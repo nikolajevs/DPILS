@@ -9,6 +9,7 @@
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
 | Claude | claude/magical-hamilton-fh8tt9 | Фото-текстуры земли (трава, асфальт, брусчатка, гравий) | src/render/textures.js, textures/detail_*.webp |
+| Claude | claude/admin-panel-b236d0 | Админка: модерация (бан, мут), монитор чата | server/admin.*, server/moderation.mjs, server/game.mjs (kick/chat), server/social.mjs (say) |
 
 ## Автономный цикл улучшений
 
