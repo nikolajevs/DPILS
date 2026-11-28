@@ -16,7 +16,7 @@ const ERR = { 'in-team': 'Вы уже в команде — сначала по�
   self: 'Это вы сами', already: 'Игрок уже в команде', full: 'В команде нет мест (максимум ' + TEAM.max + ')', 'too-many': 'Слишком много приглашений ждут ответа',
   'no-invite': 'Приглашение больше не действует', 'not-leader': 'Это может только лидер команды', 'not-member': 'Игрок не в вашей команде', rate: 'Не так быстро', bad: 'Сервер не понял запрос' };
 
-export function createSocial({ accounts, teams, now = Date.now, onTeams = () => {}, maxSessions = 6 }) {
+export function createSocial({ accounts, teams, now = Date.now, onTeams = () => {}, maxSessions = 6, mod = null, onSay = null }) {   // mod: the bans and mutes (moderation.mjs); onSay: the chat feed of the admin panel
   const users = new Map();   // lower nick → { name, sessions: Set }
   const logs = new Map();    // team id → the last lines of its chat
   const enc = m => JSON.stringify(m);
@@ -116,8 +116,15 @@ export function createSocial({ accounts, teams, now = Date.now, onTeams = () => 
         const text = String(m.text || '').replace(/[\u0000-\u001f\u007f​-‏‪-‮]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200);
         if (!text) return;
         const at = now(); if (at - s.lastSay < 600) return fail('rate'); s.lastSay = at;
+        const mu = mod ? mod.silenced(me) : null;   // the admin closed this account's chat (or banned it): the team chat is closed too
+        if (mu) {
+          const left = mu.until ? Math.max(1, Math.ceil((mu.until - at) / 60000)) : 0, span = left < 120 ? left + ' мин' : left < 2880 ? Math.round(left / 60) + ' ч' : Math.round(left / 1440) + ' дн';
+          s.conn.send(enc({ t: 'err', code: 'muted', act: m.t, text: 'Чат для вас закрыт администратором' + (left ? ' ещё на ' + span : '') + (mu.why ? ': ' + mu.why : '') }));
+          return;
+        }
         const line = { from: me, text, at }, log = logOf(t.id); log.push(line); while (log.length > 40) log.shift(); logs.set(t.id, log);
         for (const n of t.members) sendTo(n, { t: 'say', team: t.id, tag: t.tag, ...line });
+        if (onSay) try { onSay({ srv: 0, kind: 'squad', name: me, acct: me, tag: t.tag, text }); } catch (e) { /* the feed never breaks the chat */ }
         return;
       }
       case 'where': {

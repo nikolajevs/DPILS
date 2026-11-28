@@ -58,7 +58,13 @@ export function createGame(opts) {
   const arena = opts.arena ? { ...opts.arena, bases: opts.arena.bases.map(b => b.map(([x, z]) => walkSpot(x, z))) } : null;
   const area = arena || (opts.area ? { cx: opts.area.cx ?? -1487, cz: opts.area.cz ?? 1263, r: opts.area.r ?? 450 } : { cx: -1487, cz: 1263, r: 450 });   // a centre alone keeps the default radius
   const send = (p, m) => { if (p.conn) p.conn.send(JSON.stringify(m)); };
-  const all = m => { const s = JSON.stringify(m); for (const p of players.values()) if (p.conn) p.conn.send(s); };
+  const sendAll = m => { const s = JSON.stringify(m); for (const p of players.values()) if (p.conn) p.conn.send(s); };
+  // the chat feed of the admin panel (opts.onChat, admin.mjs): the players' lines, the team lines, the server's own lines
+  // and the admin's; the page's training passes no feed
+  const chatOut = (kind, line) => { if (opts.onChat) try { opts.onChat({ srv: opts.id || 1, kind, ...line }); } catch (e) { /* the feed never breaks the fight */ } };
+  const all = m => { sendAll(m); if (m.t === 'chat') chatOut('sys', { text: m.text }); };
+  // how long a ban or a mute still holds, for the player's line: minutes, hours, days
+  const spanRu = ms => { const m = Math.max(1, Math.ceil(ms / 60000)); return m < 120 ? m + ' мин' : m < 2880 ? Math.round(m / 60) + ' ч' : Math.round(m / 1440) + ' дн'; };
   const humans = () => [...players.values()].filter(p => !p.bot);
   const nameBase = s => String(s || '').replace(/[^\p{L}\p{N} _.\-]/gu, '').trim().slice(0, 16) || 'Игрок';
   const taken = n => [...players.values()].some(p => p.name === n);
@@ -623,17 +629,36 @@ export function createGame(opts) {
   }
   function removeBot() { const b = [...players.values()].reverse().find(p => p.bot); if (!b) return false; players.delete(b.id); all({ t: 'left', id: b.id }); sendBoard(); return true; }
   // the admin panel (admin.mjs): a player is put out of the fight (a bot simply goes), and the server says a line to everybody
+  const cleanWhy = why => String(why || '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
   function kick(id, why) {
     const p = players.get(+id); if (!p) return false;
     if (p.bot) { players.delete(p.id); all({ t: 'left', id: p.id }); sendBoard(); return true; }
-    all({ t: 'chat', text: p.name + ' исключён администратором' + (why ? ': ' + String(why).replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 80) : '') });
+    const w = cleanWhy(why);
+    all({ t: 'chat', text: p.name + ' исключён администратором' + (w ? ': ' + w : '') });
+    send(p, { t: 'kicked', why: w || undefined });   // the player's own screen says why the connection went
     if (p.conn) p.conn.close();   // the close of the connection takes him out (handle.close below)
     return true;
+  }
+  // the ban of an account (moderation.mjs): whoever plays with it now goes, with the term and the reason on his screen
+  function banOut(acct, ban) {
+    const out = [...players.values()].filter(p => !p.bot && p.acct && p.acct.toLowerCase() === String(acct).toLowerCase());
+    for (const p of out) {
+      all({ t: 'chat', text: p.name + ' заблокирован администратором' + (ban.why ? ': ' + ban.why : '') });
+      send(p, { t: 'banned', left: ban.until ? Math.max(0, ban.until - now()) : 0, why: ban.why || undefined });
+      if (p.conn) p.conn.close();
+    }
+    return out.length;
+  }
+  // a line to the players of one account only (the admin's mute: «чат закрыт на …»)
+  function tell(acct, text) {
+    let n = 0;
+    for (const p of players.values()) if (!p.bot && p.acct && p.acct.toLowerCase() === String(acct).toLowerCase()) { send(p, { t: 'chat', text }); n++; }
+    return n;
   }
   function say(text) {
     const s = String(text || '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140);
     if (!s) return false;
-    all({ t: 'chat', text: s }); return true;
+    sendAll({ t: 'chat', text: s }); chatOut('admin', { text: s }); return true;
   }
   // ---- messages of a player
   function attach(conn) {
@@ -649,6 +674,8 @@ export function createGame(opts) {
         if (m.t === 'join' && !p.joined) {
           const who = acc ? acc.byKey(m.key) : null;
           if (acc && !who) { send(p, { t: 'auth-required' }); conn.close(); return; }   // an account is mandatory: the key must belong to an account of this server
+          const ban = who && opts.mod ? opts.mod.banOf(who.name) : null;   // a banned account stays out (moderation.mjs): the term and the reason go to its screen
+          if (ban) { send(p, { t: 'banned', left: ban.until ? Math.max(0, ban.until - t0) : 0, why: ban.why || undefined }); conn.close(); return; }
           if (players.size >= MAX && !removeBot()) { send(p, { t: 'full' }); conn.close(); return; }
           const mkey = MATCH && validKey(m.key) ? m.key : '', out = !!mkey && stormFight() && match.out.has(mkey);
           if (MATCH && (out || (now() >= joinUntil() && !match.roster.has(mkey)))) { send(p, { t: 'closed', out: out ? 1 : undefined, ...matchPublic() }); conn.close(); return; }   // the door of the match: its first half hour; later only who plays in it comes back — not the one the storm took
@@ -699,8 +726,11 @@ export function createGame(opts) {
         else if (m.t === 'chat') {
           const text = String(m.text || '').replace(/[\u0000-\u001f\u007f​-‏‪-‮]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140);
           if (!text || t0 - p.lastChat < 700) return; p.lastChat = t0;
+          const mu = p.acct && opts.mod ? opts.mod.silenced(p.acct) : null;   // the admin closed the chat of this account (a ban closes it too)
+          if (mu) { send(p, { t: 'chat', text: '🔇 Чат для вас закрыт администратором' + (mu.until ? ' ещё на ' + spanRu(mu.until - t0) : '') + (mu.why ? ': ' + mu.why : '') }); return; }
           const say = { t: 'say', id: p.id, name: p.name, tag: p.clan ? p.clan.tag : undefined, text, teamOnly: !!m.team };
           if (m.team && p.clan) { for (const q of players.values()) if (q === p || ally(p, q)) send(q, say); } else all(say);   // the team chat: the own team of the players (without a team the line goes to everybody)
+          chatOut(m.team && p.clan ? 'team' : 'say', { id: p.id, name: p.name, acct: p.acct || '', tag: p.clan ? p.clan.tag : '', text });
         } else if (m.t === 'rtc') {   // voice chat: the game only passes the WebRTC handshake between two players
           const q = players.get(+m.to); if (!q || q === p || q.bot || !m.d || typeof m.d !== 'object') return;
           if (t0 - p.rwin > 1000) { p.rwin = t0; p.rmsgs = 0; } if (++p.rmsgs > 400) return;
@@ -1199,7 +1229,7 @@ export function createGame(opts) {
   timers.push(setInterval(() => { const t = now(), dt = Math.min(0.2, (t - last) / 1000); last = t; stepBots(dt); }, 50));
   if (MATCH) { tickMatch(); timers.push(setInterval(tickMatch, STORMC.tickMs)); }
   return {
-    attach, addBot, removeBot, kick, say, players, arena, world, mode: MODE, equip, refreshClans,   // refreshClans: the teams changed (social.mjs)   // world: the city's physics (freePath, shotPath, stepNade) — the tools and the headless checks probe it
+    attach, addBot, removeBot, kick, banOut, tell, say, players, arena, world, mode: MODE, equip, refreshClans,   // refreshClans: the teams changed (social.mjs)   // world: the city's physics (freePath, shotPath, stepNade) — the tools and the headless checks probe it
     get items() { return items; },   // the map pickups: the tests place them at a player's feet
     get zones() { return zones; },   // the smoke screens and burning patches: the tests probe them too
     get nades() { return nades; },   // the grenades in the air: the admin panel's debug picture counts them

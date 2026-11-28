@@ -21,8 +21,10 @@
      MATCH (off = no matches: endless rounds to the kill target, no storm),
      EVENTS (file of the event settings — the «Ивенты» tab of the admin panel tunes the «Царь горы» race, the cargo drop and
        the storm live, events.mjs; default server/data/events.json; off = no file, the changes stay in memory),
+     MODERATION (file of the bans and the chat mutes of the accounts set from the admin panel — moderation.mjs; default
+       server/data/moderation.json; off = no file, they stay in memory until a restart),
      ADMIN_PASS (the password of the admin panel /admin — admin.mjs, admin.html; without it the panel is off: players, accounts,
-       the leaderboard, the teams, the bots, the cargo, the events and the restart of the process from one page) */
+       the leaderboard, the teams, the chat and the moderation, the bots, the cargo, the events and the restart of the process from one page) */
 import http from 'node:http';
 import fs from 'node:fs';
 import { WebSocketServer } from 'ws';
@@ -35,6 +37,7 @@ import { createTeams } from './teams.mjs';
 import { createSocial } from './social.mjs';
 import { createAdmin } from './admin.mjs';
 import { createEvents } from './events.mjs';
+import { createModeration } from './moderation.mjs';
 import { compressible, encodingFor, packed, warm } from './compress.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -45,6 +48,13 @@ const LB_FILE = process.env.LEADERBOARD || path.join(DATA, 'leaderboard.json');
 const ACC_FILE = process.env.ACCOUNTS || path.join(DATA, 'accounts.json');
 const TM_FILE = process.env.TEAMS || path.join(DATA, 'teams.json');
 const EV_FILE = process.env.EVENTS || path.join(DATA, 'events.json');
+const MOD_FILE = process.env.MODERATION || path.join(DATA, 'moderation.json');
+// the bans and the chat mutes of the accounts (moderation.mjs): the fights refuse a banned join and a silenced line
+const MOD = createModeration({ file: process.env.MODERATION === 'off' ? null : MOD_FILE });
+// the chat feed of the admin panel: the fights and the team chat write into it; the panel is made after them, so the
+// sink is set below (a bot's «в игре» line of the start finds it empty and is not kept)
+let chatSink = null;
+const onChat = line => { if (chatSink) chatSink(line); };
 // the event settings (events.mjs): the admin panel's overrides of the race, the cargo and the storm — applied to the
 // rules before the game is made, so the first schedule already reads them
 const EVENTS = createEvents({ file: process.env.EVENTS === 'off' ? null : EV_FILE });
@@ -61,7 +71,7 @@ const BASE_NAME = String(process.env.SERVER_NAME || 'Даугавпилс').slic
 const games = Array.from({ length: N_SERVERS }, (_, i) => {
   const off = (i * STEP_MS) % DAY_LEN;
   const g = createGame({ id: i + 1, board: LB, accounts: ACC, clans, world: WORLD, win: +process.env.WIN_SCORE || 0, name: N_SERVERS > 1 ? BASE_NAME + ' ' + (i + 1) : BASE_NAME, arena: ARENAS[process.env.ARENA] || null, level: process.env.BOT_LEVEL || 'normal',
-    day: process.env.DAY_MIN === '0' ? null : { len: DAY_LEN, offset: off }, match: process.env.MATCH === 'off' ? null : { len: DAY_LEN, offset: off }, events: EVENTS });
+    day: process.env.DAY_MIN === '0' ? null : { len: DAY_LEN, offset: off }, match: process.env.MATCH === 'off' ? null : { len: DAY_LEN, offset: off }, events: EVENTS, mod: MOD, onChat });
   for (let k = 0; k < Math.max(0, Math.min(63, +process.env.BOTS || 0)); k++) g.addBot();   // up to 63 bots: with one human that fills the 64 places
   return g;
 });
@@ -71,12 +81,13 @@ const gameAt = where => { if (where === '/') return game; const m = /^\/play\/(\
 const health = () => ({ ...game.health(), servers: games.map(g => { const h = g.health(); return { id: h.id, name: h.name, players: h.players, bots: h.bots, max: h.max, day: h.day, match: h.match, storm: h.storm && { phase: h.storm.phase, alive: h.storm.alive } }; }) });
 
 // the live side of the teams (social.mjs): a team changed — the fight takes the new tags and allies at once
-const social = TM ? createSocial({ accounts: ACC, teams: TM, onTeams: () => { for (const g of games) g.refreshClans(); } }) : null;
+const social = TM ? createSocial({ accounts: ACC, teams: TM, mod: MOD, onSay: onChat, onTeams: () => { for (const g of games) g.refreshClans(); } }) : null;
 // the admin panel (admin.mjs): the page /admin and its api; off until ADMIN_PASS is set. clients() reads the WebSocket
 // crowd lazily — wss below is ready by the time the first request comes
-const ADMIN = createAdmin({ pass: process.env.ADMIN_PASS || '', games, stepMin: STEP_MS / 60000, accounts: ACC, board: LB, teams: TM, social, events: EVENTS, clients: () => wss.clients.size,
+const ADMIN = createAdmin({ pass: process.env.ADMIN_PASS || '', games, stepMin: STEP_MS / 60000, accounts: ACC, board: LB, teams: TM, social, events: EVENTS, mod: MOD, clients: () => wss.clients.size,
   sockets: () => [...wss.clients].map(c => ({ ip: (c._socket && c._socket.remoteAddress) || '?', path: c.where || '/', joined: !!(c.h && c.h.joined), age: Math.round((Date.now() - c.since) / 1000), buffered: c.bufferedAmount, alive: !!c.live })),
-  files: [{ name: 'accounts.json', path: ACC_FILE }, { name: 'leaderboard.json', path: LB_FILE }, { name: 'teams.json', path: TM_FILE }, { name: 'events.json', path: EV_FILE }] });
+  files: [{ name: 'accounts.json', path: ACC_FILE }, { name: 'leaderboard.json', path: LB_FILE }, { name: 'teams.json', path: TM_FILE }, { name: 'events.json', path: EV_FILE }, { name: 'moderation.json', path: MOD_FILE }] });
+chatSink = ADMIN.chat;   // the panel keeps the feed only while it is on (no ADMIN_PASS — no feed)
 
 /* the page itself (STATIC=dist): files of the folder, / is index.html; the bundle in assets/ has hashes in its names
    and is cached for long, the rest (the page, the city data) is checked every time */
@@ -188,8 +199,8 @@ setInterval(() => { for (const c of wss.clients) { if (!c.h.joined && Date.now()
 server.listen(PORT, () => console.log('Daugavpils shooter server on :' + PORT + ', ' + N_SERVERS + (N_SERVERS > 1 ? ' servers ' + STEP_MS / 60000 + ' min apart' : ' server') + (game.arena ? ', arena ' + game.arena.name : '') + (process.env.BOTS ? ', bots ' + process.env.BOTS + ' each' : '') + (process.env.MATCH === 'off' ? '' : ', matches of ' + DAY_LEN / 60000 + ' min with the storm at the end')));
 if (STATIC) warm(STATIC);   // the compressed copies of the page's files, made in the background (compress.mjs)
 
-if (LB || ACC) {   // the table, the accounts and the teams are saved every 20 s and when the server is stopped
-  const saveAll = () => { if (LB) LB.save(); if (ACC) ACC.save(); if (TM) TM.save(); };
+{   // the table, the accounts, the teams and the moderation are saved every 20 s and when the server is stopped
+  const saveAll = () => { if (LB) LB.save(); if (ACC) ACC.save(); if (TM) TM.save(); MOD.save(); };
   setInterval(saveAll, 20000);
   for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { saveAll(); process.exit(0); });
 }
