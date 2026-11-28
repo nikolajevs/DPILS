@@ -75,9 +75,10 @@ export function createAdmin({ pass, game: one = null, games = one ? [one] : [], 
   process.on('unhandledRejection', r => { push('error', 'unhandledRejection: ' + (r && r.stack || r)); throw r; });   // logged, then the usual crash
 
   /* ---- the chat feed: every line of the fights and of the team chat (index.mjs passes chat() to them) ---- */
-  const chatLog = []; let chatSeq = 1;
+  const chatLog = []; let chatSeq = 1, chatPlayers = 0;   // chatPlayers: the players' lines ever said — the panel's «new in the chat» badge
   function chat(line) {
     if (!line || !CHAT_KINDS.includes(line.kind)) return;
+    if (line.kind === 'say' || line.kind === 'team' || line.kind === 'squad') chatPlayers++;
     chatLog.push({ id: chatSeq++, t: Date.now(), srv: +line.srv || 0, kind: line.kind, pid: line.id || undefined, name: line.name || '', acct: line.acct || '', tag: line.tag || '', text: String(line.text || '').slice(0, 300) });
     if (chatLog.length > CHAT_CAP) chatLog.splice(0, chatLog.length - CHAT_CAP);
   }
@@ -142,7 +143,7 @@ export function createAdmin({ pass, game: one = null, games = one ? [one] : [], 
   const modView = e => e && { name: e.name, at: e.at, until: e.until, left: e.until ? Math.max(0, e.until - Date.now()) : 0, why: e.why };
   // the minutes of a term from the panel: 0 or nothing — forever; longer than ten years — forever too
   const termMs = min => { const n = +min; return Number.isFinite(n) && n > 0 && n * 60000 < MOD_MAX_MS ? Math.round(n * 60000) : 0; };
-  const termRu = ms => !ms ? 'навсегда' : ms < 7200000 ? 'на ' + Math.round(ms / 60000) + ' мин' : ms < 172800000 ? 'на ' + Math.round(ms / 3600000) + ' ч' : 'на ' + Math.round(ms / 86400000) + ' дн';
+  const termRu = ms => !ms ? 'навсегда' : ms % 86400000 === 0 ? 'на ' + ms / 86400000 + ' дн' : ms % 3600000 === 0 ? 'на ' + ms / 3600000 + ' ч' : 'на ' + Math.round(ms / 60000) + ' мин';
   // the nick of the account as it was registered; without the accounts book any nick goes as it is
   const acctName = name => { const s = String(name || '').trim().slice(0, 32); return !s ? null : accounts ? accounts.find(s) : s; };
   const rowOf = (g, p) => ({
@@ -161,7 +162,7 @@ export function createAdmin({ pass, game: one = null, games = one ? [one] : [], 
       return {
         server: game.health(), servers: games.map(g => { const h = g.health(); return { id: h.id, name: h.name, players: h.players, bots: h.bots, match: h.match || null, storm: h.storm ? { alive: h.storm.alive } : null }; }), uptime: Math.round(process.uptime()), boot: bootAt, node: process.version,
         mem: Math.round(mem.rss / 1048576), heap: Math.round(mem.heapUsed / 1048576), clients: clients(),
-        loop: { last: lagLast, max: lagMax }, journal: { errors: totals.error, warns: totals.warn, held: logs.length },
+        loop: { last: lagLast, max: lagMax }, journal: { errors: totals.error, warns: totals.warn, held: logs.length }, chat: { players: chatPlayers, last: chatSeq - 1 },
         http: { total: http.total, perMin: perMin(), s4: http.s4, s5: http.s5 },
         counts: { accounts: accounts ? accounts.count() : null, board: board ? board.count() : null, teams: teams ? teams.count() : null, online: social ? social.online() : null, bans: mod ? mod.count().bans : null, mutes: mod ? mod.count().mutes : null },
         files: files.map(f => { try { const st = fs.statSync(f.path); return { name: f.name, size: st.size, mtime: st.mtimeMs }; } catch (e) { return { name: f.name, size: 0, mtime: 0 }; } }),

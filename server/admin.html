@@ -121,7 +121,7 @@ nav button.on svg { opacity: 1; }
 .clock { font-size: 13px; color: var(--muted); }
 #srvSel { height: 34px; min-width: 210px; font-size: 13px; }
 main { width: 100%; max-width: 1280px; margin: 0 auto; padding: 24px 26px 80px; }
-section.tab { display: grid; gap: 16px; }
+section.tab { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .tab-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .tab-head h2 { margin: 0; font-size: 24px; text-transform: uppercase; letter-spacing: .06em; display: flex; align-items: center; gap: 11px; }
 .tab-head h2::before { content: ''; width: 4px; height: 21px; background: linear-gradient(180deg, var(--pulse), var(--rift)); box-shadow: 0 0 12px rgba(53, 224, 255, .5); }
@@ -237,13 +237,49 @@ pre.dump { background: #070b11; border: 1px solid var(--seam); border-radius: 8p
 #logBox .lvl-log .lb { color: #6d7d94; }
 #logBox .pause-note { color: var(--flare); padding: 6px 0; }
 
+/* ---- the chat feed: every line of the fights and the team chat, with the hand of the moderator on each ---- */
+#chatBox { background: #05080d; border: 1px solid var(--seam); border-radius: 10px; padding: 8px 6px; height: 62vh; min-height: 320px; overflow: auto; font-size: 13.5px; box-shadow: inset 0 0 40px rgba(0, 0, 0, .5); }
+#chatBox .cl { display: flex; align-items: baseline; gap: 9px; padding: 4px 8px; border-radius: 5px; }
+#chatBox .cl:hover { background: rgba(53, 224, 255, .05); }
+#chatBox .lt { flex: none; color: var(--dim); font: 11.5px var(--f-mono); }
+#chatBox .cs { flex: none; width: 26px; color: var(--muted); font: 11px var(--f-mono); }
+#chatBox .ck { flex: none; font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; padding: 1px 6px; border-radius: 3px; background: #1a2330; color: var(--muted); }
+#chatBox .cn { flex: none; font-weight: 700; color: #cfe9ff; white-space: nowrap; }
+#chatBox .cx { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+#chatBox .ca { flex: none; display: flex; gap: 4px; opacity: 0; transition: opacity .15s; }
+#chatBox .cl:hover .ca, #chatBox .ca:focus-within { opacity: 1; }
+@media (hover: none) { #chatBox .ca { opacity: 1; } }
+#chatBox .ca button { background: #0e1520; border: 1px solid var(--seam2); color: var(--muted); border-radius: 4px; font-size: 11.5px; padding: 1px 7px; }
+#chatBox .ca button:hover { color: #fff; border-color: var(--pulse); }
+#chatBox .ca button.bad:hover { color: #ffb3bb; border-color: var(--frag); background: rgba(255, 77, 94, .12); }
+#chatBox .k-team .ck, #chatBox .k-squad .ck { background: rgba(77, 163, 255, .16); color: #8cc6ff; }
+#chatBox .k-sys .cx { color: var(--muted); font-style: italic; }
+#chatBox .k-admin .ck { background: rgba(53, 224, 255, .16); color: #7ff0ff; }
+#chatBox .k-admin .cx { color: #7ff0ff; }
+#chatBox .pause-note { color: var(--flare); padding: 6px 8px; }
+.chip.ban { background: rgba(255, 77, 94, .16); color: #ff8f9a; }
+.chip.mute { background: rgba(255, 180, 84, .16); color: #ffc985; }
+.stat.red { border-left-color: var(--frag); }
+.stat.red:hover { border-left-color: var(--frag); }
+.check { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); cursor: pointer; user-select: none; }
+.check input { accent-color: var(--pulse); width: 15px; height: 15px; margin: 0; }
+.punish { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.punish .nick { flex: 1 1 170px; min-width: 0; } .punish select { flex: 0 1 170px; min-width: 0; } .punish .why { flex: 3 1 240px; min-width: 0; }
+.acts { white-space: nowrap; }
+.chip, td.num { white-space: nowrap; }
+/* the actions of a wide table stay in sight while it scrolls sideways */
+.table-wrap td.acts, .table-wrap th.acts { position: sticky; right: 0; background: #0d131c; box-shadow: -10px 0 12px -10px rgba(0, 0, 0, .8); }
+.btn-icon { padding: 4px 7px; min-width: 30px; }
+.acts .btn + .btn { margin-left: 4px; }
+
 /* ---- modal and toasts ---- */
 #modal { position: fixed; inset: 0; background: rgba(4, 7, 12, .74); backdrop-filter: blur(6px); display: flex; align-items: center; justify-content: center; z-index: 50; padding: 20px; }
 .modal-card { width: 420px; max-width: 100%; background: linear-gradient(180deg, #0e1520, #0b1018); border: 1px solid var(--seam2); border-top: 3px solid var(--pulse); border-radius: 12px; box-shadow: 0 24px 80px rgba(0, 0, 0, .65), 0 0 40px rgba(53, 224, 255, .08); padding: 20px; }
 .modal-card.danger { border-top-color: var(--frag); box-shadow: 0 24px 80px rgba(0, 0, 0, .65), 0 0 40px rgba(255, 77, 94, .1); }
 .modal-card h3 { margin: 0 0 8px; font-size: 18px; text-transform: uppercase; letter-spacing: .06em; }
 .modal-card p { margin: 0 0 14px; color: var(--muted); font-size: 13.5px; overflow-wrap: anywhere; }
-.modal-card input { width: 100%; margin-bottom: 14px; }
+.modal-card input, .modal-card select { width: 100%; margin-bottom: 14px; }
+.modal-card select { margin-bottom: 10px; }
 .modal-btns { display: flex; justify-content: flex-end; gap: 10px; }
 #toasts { position: fixed; right: 16px; bottom: 16px; display: grid; gap: 8px; z-index: 60; max-width: min(380px, calc(100vw - 32px)); }
 .toast { background: #0e1520; color: var(--text); border: 1px solid var(--seam2); border-left: 3px solid var(--respawn); border-radius: 8px; padding: 10px 14px; font-size: 13.5px; box-shadow: 0 8px 24px rgba(0, 0, 0, .5), 0 0 18px rgba(61, 220, 132, .08); animation: tin .2s ease; }
@@ -294,6 +330,8 @@ pre.dump { background: #070b11; border: 1px solid var(--seam); border-radius: 8p
     <nav id="tabs">
       <button data-tab="overview" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19a9 9 0 1 1 14 0"/><path d="m12 13 4-4"/><circle cx="12" cy="13" r="1.5"/></svg><span>Обзор</span></button>
       <button data-tab="players"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="7"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/><circle cx="12" cy="12" r="1.5"/></svg><span>Игроки</span></button>
+      <button data-tab="chat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/></svg><span>Чат</span><span class="badge" id="chatBadge" hidden>0</span></button>
+      <button data-tab="mod"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m14 4 6 6M17 7l-9 9M5 13l6 6M3 21l5-5"/></svg><span>Модерация</span></button>
       <button data-tab="accounts"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="11" r="2"/><path d="M5.5 16c.6-1.6 1.7-2.4 3-2.4s2.4.8 3 2.4M14 9h5M14 13h5"/></svg><span>Аккаунты</span></button>
       <button data-tab="board"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 5H5a3 3 0 0 0 3 4M16 5h3a3 3 0 0 1-3 4M12 13v4M8 20h8M9 17h6v3H9z"/></svg><span>Лидеры</span></button>
       <button data-tab="teams"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 5 6v5c0 5 3.5 8 7 10 3.5-2 7-5 7-10V6z"/><path d="m9.5 11.5 2 2 3.5-4"/></svg><span>Команды</span></button>
@@ -330,6 +368,7 @@ pre.dump { background: #070b11; border: 1px solid var(--seam); border-radius: 8p
           </div>
           <div class="controls">
             <input type="text" id="sayText" maxlength="120" placeholder="Сообщение в чат всем игрокам…">
+            <label class="check" id="sayAllWrap" hidden title="Строка уйдёт в чат каждого сервера списка"><input type="checkbox" id="sayAll">всем серверам</label>
             <button class="btn btn-brick btn-sm" data-act="say">Отправить</button>
           </div>
           <div class="controls" style="margin-top:12px">
@@ -346,11 +385,48 @@ pre.dump { background: #070b11; border: 1px solid var(--seam); border-radius: 8p
     </section>
 
     <section class="tab" id="tab-players" hidden>
-      <div class="tab-head"><h2>Игроки</h2><span class="hint" id="playersHint"></span><div class="grow"></div><button class="btn btn-sm" data-act="refresh">Обновить</button></div>
+      <div class="tab-head"><h2>Игроки</h2><span class="hint" id="playersHint"></span><div class="grow"></div>
+        <div class="seg" id="playersScope" hidden><button data-all="0" class="on">Этот сервер</button><button data-all="1">Все серверы</button></div>
+        <button class="btn btn-sm" data-act="refresh">Обновить</button></div>
       <div class="card table-wrap"><table>
-        <thead><tr><th>Игрок</th><th>Команда</th><th class="r">K</th><th class="r">D</th><th class="r">Урон</th><th class="r">Точн.</th><th class="r">Пинг</th><th class="r">HP</th><th>Статус</th><th class="r">Позиция</th><th class="r">В игре</th><th></th></tr></thead>
+        <thead><tr><th>Игрок</th><th class="srv-col" hidden>Сервер</th><th>Команда</th><th class="r">K</th><th class="r">D</th><th class="r">Урон</th><th class="r">Точн.</th><th class="r">Пинг</th><th class="r">HP</th><th>Статус</th><th class="r">Позиция</th><th class="r">В игре</th><th class="acts"></th></tr></thead>
         <tbody id="playersBody"></tbody>
       </table></div>
+    </section>
+
+    <section class="tab" id="tab-chat" hidden>
+      <div class="tab-head"><h2>Чат</h2><span class="hint" id="chatHint"></span><div class="grow"></div>
+        <div class="seg" id="chatKind"><button data-k="say,team,squad" class="on">Игроки</button><button data-k="">Всё</button></div>
+        <select id="chatSrv" title="Чат какого сервера показывать"><option value="0">Все серверы</option></select>
+        <button class="btn btn-sm" id="chatPause">Пауза</button>
+        <button class="btn btn-sm btn-danger" data-act="chatclear">Очистить</button>
+      </div>
+      <div class="controls"><input type="search" id="chatQ" placeholder="Поиск по нику или тексту…"></div>
+      <div id="chatBox"></div>
+      <div class="hint">Лента всех серверов и командного чата, последние 600 строк — в памяти сервера, перезапуск её очищает. «Мут» закрывает игроку чат боя и команды, «Бан» выкидывает со всех серверов и не пускает обратно.</div>
+    </section>
+
+    <section class="tab" id="tab-mod" hidden>
+      <div class="tab-head"><h2>Модерация</h2><span class="hint" id="modHint"></span><div class="grow"></div><button class="btn btn-sm" data-act="refresh">Обновить</button></div>
+      <div class="card brick"><h3>Наказать аккаунт</h3>
+        <div class="punish">
+          <input type="text" class="nick" id="pnName" maxlength="32" placeholder="Ник аккаунта">
+          <select id="pnKind"><option value="mute">🔇 Закрыть чат</option><option value="ban">⛔ Заблокировать</option></select>
+          <select id="pnTerm"></select>
+          <input type="text" class="why" id="pnWhy" maxlength="120" placeholder="Причина — игрок её увидит">
+          <button class="btn btn-brick btn-sm" data-act="punish">Применить</button>
+        </div>
+        <div class="ev-note">Бан выкидывает игрока со всех серверов и не пускает обратно до конца срока; мут закрывает чат боя и командный чат. Срок и причину игрок видит на экране. Сохраняется в <b>server/data/moderation.json</b> и переживает перезапуск.</div>
+      </div>
+      <div class="card"><h3>Блокировки</h3><div class="table-wrap"><table>
+        <thead><tr><th>Ник</th><th>Срок</th><th class="r">Осталось</th><th>Причина</th><th>Выдан</th><th>Сейчас</th><th></th></tr></thead>
+        <tbody id="modBans"></tbody></table></div></div>
+      <div class="card"><h3>Закрытый чат</h3><div class="table-wrap"><table>
+        <thead><tr><th>Ник</th><th>Срок</th><th class="r">Осталось</th><th>Причина</th><th>Выдан</th><th>Сейчас</th><th></th></tr></thead>
+        <tbody id="modMutes"></tbody></table></div></div>
+      <div class="card"><h3>История</h3><div class="table-wrap"><table>
+        <thead><tr><th>Когда</th><th>Действие</th><th>Ник</th><th>Срок</th><th>Причина</th></tr></thead>
+        <tbody id="modHistory"></tbody></table></div></div>
     </section>
 
     <section class="tab" id="tab-accounts" hidden>
@@ -359,7 +435,7 @@ pre.dump { background: #070b11; border: 1px solid var(--seam); border-radius: 8p
         <button class="btn btn-sm" data-act="refresh">Обновить</button>
       </div>
       <div class="card table-wrap"><table>
-        <thead><tr><th>Ник</th><th>Команда</th><th>Создан</th><th>Последний вход</th><th>Сейчас</th><th></th></tr></thead>
+        <thead><tr><th>Ник</th><th>Команда</th><th>Создан</th><th>Последний вход</th><th>Сейчас</th><th>Модерация</th><th class="acts"></th></tr></thead>
         <tbody id="accBody"></tbody>
       </table></div>
     </section>
@@ -543,7 +619,8 @@ pre.dump { background: #070b11; border: 1px solid var(--seam); border-radius: 8p
   <div class="modal-card" id="modalCard">
     <h3 id="modalTitle"></h3>
     <p id="modalText"></p>
-    <input id="modalInput" hidden>
+    <select id="modalSel" hidden></select>
+    <input id="modalInput" hidden maxlength="128">
     <div class="modal-btns"><button class="btn" id="modalNo">Отмена</button><button class="btn btn-brick" id="modalYes">Подтвердить</button></div>
   </div>
 </div>
@@ -554,8 +631,13 @@ pre.dump { background: #070b11; border: 1px solid var(--seam); border-radius: 8p
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ERR = { 'bad-pass': 'Неверный пароль', rate: 'Слишком много попыток — подождите 10 минут', 'no-session': 'Сессия истекла — войдите снова', off: 'Отключено на этом сервере', 'no-user': 'Аккаунт не найден', 'no-player': 'Игрок уже вышел', 'no-team': 'Команда не найдена', 'not-member': 'Игрок не в команде', active: 'Уже идёт — остановите или дождитесь конца', idle: 'Сейчас не идёт', storm: 'Идёт шторм — ивент недоступен', round: 'Раунд завершён — дождитесь нового', 'no-players': 'В бою никого нет', arena: 'Арена сервера не включает Церковную горку', siege: 'Идёт штурм крепости — ивент недоступен', 'bad-cfg': 'Неверное значение настройки', empty: 'Пустое сообщение', 'bad-request': 'Сервер не понял запрос', internal: 'Ошибка на сервере', busy: 'Сервер уже перезагружается', 'bad-name': 'Ник: 2–16 символов — буквы, цифры, пробел, _ . -', 'bad-pass-account': 'Пароль: 6–128 символов' };
+Object.assign(ERR, { 'no-ban': 'Блокировки уже нет', 'no-mute': 'Чат уже открыт' });
 const WHERE = { lobby: 'лобби', train: 'тренировка', game: 'бой', storm: 'шторм' };
-const state = { tab: 'overview', period: 'all', sort: 'kills', overview: null, debug: null, events: null, logLevel: '', logPaused: false, logCursor: 0, logLines: [], logSeenErr: 0, logErrTotal: 0, openDumps: new Set(), restarting: false };
+const state = { tab: 'overview', period: 'all', sort: 'kills', overview: null, debug: null, events: null, logLevel: '', logPaused: false, logCursor: 0, logLines: [], logSeenErr: 0, logErrTotal: 0, openDumps: new Set(), restarting: false,
+  playersAll: false, chatKind: 'say,team,squad', chatSrv: 0, chatCursor: 0, chatPaused: false, chatSeen: -1, chatTotal: 0, chatServers: 0 };
+// the terms of a ban or a mute, in minutes (0 — forever)
+const TERMS = [[15, '15 минут'], [60, '1 час'], [180, '3 часа'], [1440, '1 день'], [10080, '7 дней'], [43200, '30 дней'], [0, 'навсегда']];
+const termOpts = def => TERMS.map(([v, l]) => [String(v), l, v === def]);
 let token = sessionStorage.getItem('dpils.admin.token') || '';
 state.srv = +sessionStorage.getItem('dpils.admin.srv') || 1;   // the server the fight tabs work on (one process holds the list)
 
@@ -564,7 +646,8 @@ async function api(path, opts = {}) {
   const h = { 'x-admin-token': token };
   if (opts.body !== undefined) h['content-type'] = 'application/json';
   let r;
-  const q = (opts.q || '') + (state.srv > 1 ? ((opts.q || '').includes('?') ? '&' : '?') + 'srv=' + state.srv : '');
+  const srv = opts.srv || state.srv;   // a row of «все серверы» acts on its own server
+  const q = (opts.q || '') + (srv > 1 ? ((opts.q || '').includes('?') ? '&' : '?') + 'srv=' + srv : '');
   try { r = await fetch('/admin/api/' + path + q, { method: opts.method || 'GET', headers: h, body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined }); }
   catch (e) { throw new Error('Сервер недоступен'); }
   let j = null; try { j = await r.json(); } catch (e) { /* not json */ }
@@ -580,23 +663,26 @@ function toast(text, kind) {
 }
 async function run(fn) { try { await fn(); } catch (e) { toast(e.message, 'err'); } }
 
-/* ---- the modal: a question with an optional input; resolves the value, true, or false (cancelled) ---- */
+/* ---- the modal: a question with an optional input and an optional choice; resolves the value, true, or false
+   (cancelled); with a choice it resolves { choice, text } ---- */
 let modalResolve = null;
-function ask({ title, text = '', input = null, okText = 'Подтвердить', danger = false }) {
+function ask({ title, text = '', input = null, select = null, okText = 'Подтвердить', danger = false }) {
   return new Promise(resolve => {
     modalResolve = resolve;
     $('#modalTitle').textContent = title; $('#modalText').textContent = text;
-    const inp = $('#modalInput');
-    inp.hidden = input === null; inp.value = ''; inp.type = input === 'password' ? 'password' : 'text'; inp.placeholder = input || '';
+    const inp = $('#modalInput'), sel = $('#modalSel');
+    inp.hidden = input === null; inp.value = ''; inp.type = input === 'password' ? 'password' : 'text'; inp.placeholder = input === 'password' ? 'Новый пароль' : input || '';
+    sel.hidden = !select;
+    if (select) sel.innerHTML = select.map(([v, l, on]) => '<option value="' + esc(v) + '"' + (on ? ' selected' : '') + '>' + esc(l) + '</option>').join('');
     $('#modalCard').classList.toggle('danger', danger);
     const yes = $('#modalYes'); yes.textContent = okText; yes.className = 'btn ' + (danger ? 'btn-brick' : 'btn-plate');
     $('#modal').hidden = false;
-    (input !== null ? inp : yes).focus();
+    (input !== null ? inp : select ? sel : yes).focus();
   });
 }
 function closeModal(v) { $('#modal').hidden = true; const r = modalResolve; modalResolve = null; if (r) r(v); }
 $('#modalNo').onclick = () => closeModal(false);
-$('#modalYes').onclick = () => closeModal($('#modalInput').hidden ? true : $('#modalInput').value);
+$('#modalYes').onclick = () => closeModal(!$('#modalSel').hidden ? { choice: $('#modalSel').value, text: $('#modalInput').hidden ? '' : $('#modalInput').value.trim() } : $('#modalInput').hidden ? true : $('#modalInput').value);
 $('#modalInput').addEventListener('keydown', e => { if (e.key === 'Enter') $('#modalYes').click(); });
 $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') closeModal(false); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#modal').hidden) closeModal(false); });
@@ -613,6 +699,9 @@ function fmtAgo(t) {
 function fmtDur(sec) { sec = Math.max(0, Math.round(sec)); const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60); return h ? h + ' ч ' + p2(m) + ' мин' : m + ' мин ' + p2(sec % 60) + ' с'; }
 function fmtLeft(ms) { const s = Math.max(0, Math.ceil(ms / 1000)); return s >= 3600 ? Math.floor(s / 3600) + ':' + p2(Math.floor(s % 3600 / 60)) + ':' + p2(s % 60) : p2(Math.floor(s / 60)) + ':' + p2(s % 60); }
 function fmtSize(b) { return b >= 1048576 ? (b / 1048576).toFixed(1) + ' МБ' : Math.max(1, Math.round(b / 1024)) + ' КБ'; }
+// a term left in words: «45 мин», «5 ч», «3 дн»
+function fmtLeftLong(ms) { const m = Math.max(1, Math.ceil(ms / 60000)); return m < 120 ? m + ' мин' : m < 2880 ? Math.round(m / 60) + ' ч' : Math.round(m / 1440) + ' дн'; }
+const termOf = ms => !ms ? 'навсегда' : (TERMS.find(([v]) => v * 60000 === ms) || [0, fmtLeftLong(ms)])[1];
 function fmtPlay(sec) { const h = Math.floor(sec / 3600); return h >= 1 ? h + ' ч ' + Math.floor(sec % 3600 / 60) + ' м' : Math.max(1, Math.round(sec / 60)) + ' мин'; }
 
 /* ---- login / logout ---- */
@@ -661,6 +750,7 @@ function setTab(t) {
   for (const b of document.querySelectorAll('#tabs button')) b.classList.toggle('on', b.dataset.tab === t);
   for (const s of document.querySelectorAll('section.tab')) s.hidden = s.id !== 'tab-' + t;
   if (t === 'logs') { state.logSeenErr = state.logErrTotal; $('#logBadge').hidden = true; }
+  if (t === 'chat') { state.chatSeen = state.chatTotal; $('#chatBadge').hidden = true; }
   refresh();
 }
 $('#tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) setTab(b.dataset.tab); });
@@ -668,6 +758,8 @@ function refresh() {
   if (state.restarting) return;   // the server is down on purpose: no polling, no error toasts
   if (state.tab === 'overview') run(loadOverview);
   else if (state.tab === 'players') run(loadPlayers);
+  else if (state.tab === 'chat') run(() => loadChat(true));
+  else if (state.tab === 'mod') run(loadMod);
   else if (state.tab === 'accounts') run(loadAccounts);
   else if (state.tab === 'board') run(loadBoard);
   else if (state.tab === 'teams') run(loadTeams);
@@ -677,6 +769,17 @@ function refresh() {
 }
 setInterval(() => { if (!document.hidden && token && !$('#app').hidden && !state.restarting && (state.tab === 'overview' || state.tab === 'players' || state.tab === 'events' || state.tab === 'debug')) refresh(); }, 3000);
 setInterval(() => { if (!document.hidden && token && !$('#app').hidden && !state.restarting && state.tab === 'logs' && !state.logPaused) run(loadLogs); }, 2000);
+setInterval(() => { if (!document.hidden && token && !$('#app').hidden && !state.restarting && state.tab === 'chat' && !state.chatPaused) run(loadChat); }, 2000);
+setInterval(() => { if (!document.hidden && token && !$('#app').hidden && !state.restarting && state.tab === 'mod') run(loadMod); }, 5000);
+// the overview's counters feed the badges of the journal and the chat on every tab
+setInterval(() => { if (!document.hidden && token && !$('#app').hidden && !state.restarting && state.tab !== 'overview') api('overview').then(paintBadges).catch(() => {}); }, 10000);
+function paintBadges(j) {
+  state.logErrTotal = j.journal.errors;
+  if (state.tab !== 'logs') { const d = j.journal.errors - state.logSeenErr; const b = $('#logBadge'); b.hidden = d <= 0; b.textContent = d > 99 ? '99+' : d; }
+  state.chatTotal = j.chat ? j.chat.players : 0;
+  if (state.chatSeen < 0) state.chatSeen = state.chatTotal;   // the first look: what was said before the panel opened is not «new»
+  if (state.tab !== 'chat') { const d = state.chatTotal - state.chatSeen; const b = $('#chatBadge'); b.hidden = d <= 0; b.textContent = d > 99 ? '99+' : d; }
+}
 
 /* ---- the list of servers: the select in the header picks the one the fight tabs work on ---- */
 function paintServers(list) {
@@ -701,13 +804,15 @@ async function loadOverview() {
   $('#srvUp').textContent = 'аптайм ' + fmtDur(j.uptime);
   $('#lagChip').textContent = 'лаг ' + j.loop.last + ' мс';
   $('#lagChip').style.color = j.loop.last > 50 ? '#ffc9c4' : '';
-  state.logErrTotal = j.journal.errors;
-  if (state.tab !== 'logs') { const d = j.journal.errors - state.logSeenErr; const b = $('#logBadge'); b.hidden = d <= 0; b.textContent = d > 99 ? '99+' : d; }
-  $('#botN').value = s.bots;
+  paintBadges(j);
+  const many = (j.servers || []).length > 1;
+  $('#sayAllWrap').hidden = !many; $('#playersScope').hidden = !many;
+  if (document.activeElement !== $('#botN')) $('#botN').value = s.bots;
   const stats = [
     ['Игроки', s.players + ' / ' + s.max, ''], ['Боты', s.bots, 'blue'],
     ['Аккаунты', c.accounts == null ? 'выкл' : c.accounts, ''], ['Профили лидеров', c.board == null ? 'выкл' : c.board, 'blue'],
     ['Команды', c.teams == null ? 'выкл' : c.teams, ''], ['Онлайн (соц.)', c.online == null ? '—' : c.online, 'blue'],
+    ['Блокировки', c.bans == null ? 'выкл' : c.bans, 'red'], ['Закрытый чат', c.mutes == null ? 'выкл' : c.mutes, 'red'],
     ['Память', j.mem + ' МБ', ''], ['Соединений WS', j.clients, 'blue'],
   ];
   $('#stats').innerHTML = stats.map(([k, v, cl]) => '<div class="stat ' + cl + '"><div class="v num">' + esc(v) + '</div><div class="k">' + esc(k) + '</div></div>').join('');
@@ -740,35 +845,57 @@ async function loadOverview() {
 }
 
 /* ---- players ---- */
+// the moderation buttons of an account: open or close its chat, ban it (nothing without the accounts or the book)
+function modBtns(acct, { muted = false, banned = false, on = true, icons = false } = {}) {
+  if (!acct || !on) return '';
+  const n = ' data-name="' + esc(acct) + '"', ic = icons ? ' btn-icon' : '', lb = (icon, text) => icons ? icon : icon + ' ' + text;
+  return (muted ? '<button class="btn btn-sm' + ic + '" data-act="unmute"' + n + ' title="Снова открыть чат">' + lb('🔈', 'Чат') + '</button>' : '<button class="btn btn-sm' + ic + '" data-act="mute"' + n + ' title="Закрыть чат боя и команды">' + lb('🔇', 'Мут') + '</button>')
+    + (banned ? '<button class="btn btn-sm" data-act="unban"' + n + '>Разбан</button>' : '<button class="btn btn-sm btn-danger' + ic + '" data-act="ban"' + n + ' title="Заблокировать: выкинуть со всех серверов и не пускать">' + lb('⛔', 'Бан') + '</button>');
+}
 async function loadPlayers() {
-  const j = await api('players');
-  const rows = j.rows;
-  $('#playersHint').textContent = rows.length + ' в бою · людей ' + rows.filter(r => !r.bot).length + ' · обновление каждые 3 с';
-  if (!rows.length) { $('#playersBody').innerHTML = '<tr><td colspan="12" class="empty">В бою никого нет</td></tr>'; return; }
+  const j = await api('players', { q: state.playersAll ? '?all=1' : '' });
+  const rows = j.rows, all = !!j.all;
+  for (const th of document.querySelectorAll('#tab-players .srv-col')) th.hidden = !all;
+  $('#playersHint').textContent = all ? 'людей на всех серверах: ' + rows.length + ' · обновление каждые 3 с' : rows.length + ' в бою · людей ' + rows.filter(r => !r.bot).length + ' · обновление каждые 3 с';
+  if (!rows.length) { $('#playersBody').innerHTML = '<tr><td colspan="13" class="empty">' + (all ? 'Людей в бою нет ни на одном сервере' : 'В бою никого нет') + '</td></tr>'; return; }
   $('#playersBody').innerHTML = rows.map(p => {
     const side = p.bot ? '<span class="chip bot">БОТ</span>' : p.tag ? '<span class="chip tag">' + esc(p.tag) + '</span>' : '<span class="hint">сам за себя</span>';
     const st = p.bot ? '<span class="status"><span class="dot bot"></span>бот</span>' : p.alive ? '<span class="status"><span class="dot"></span>жив</span>' : '<span class="status"><span class="dot dead"></span>мёртв</span>';
     return '<tr' + (p.alive ? '' : ' class="dim"') + '>'
-      + '<td><b>' + esc(p.name) + '</b>' + (p.tag ? ' <span class="chip tag">' + esc(p.tag) + '</span>' : '') + (p.mark ? ' <span class="chip mark">🎯 мишень</span>' : '') + (p.acct ? '<div class="acct">' + esc(p.acct) + '</div>' : '') + '</td>'
+      + '<td><b>' + esc(p.name) + '</b>' + (p.tag ? ' <span class="chip tag">' + esc(p.tag) + '</span>' : '') + (p.mark ? ' <span class="chip mark">🎯 мишень</span>' : '') + (p.muted ? ' <span class="chip mute" title="чат закрыт администратором">🔇 мут</span>' : '') + (p.acct ? '<div class="acct">' + esc(p.acct) + '</div>' : '') + '</td>'
+      + (all ? '<td class="num">#' + p.srv + '</td>' : '')
       + '<td>' + side + '</td>'
       + '<td class="r num">' + p.kills + '</td><td class="r num">' + p.deaths + '</td><td class="r num">' + p.dmg + '</td><td class="r num">' + p.acc + '%</td>'
       + '<td class="r num">' + (p.ping == null ? '—' : p.ping) + '</td><td class="r num">' + p.hp + '</td><td>' + st + '</td>'
       + '<td class="r num hint">' + p.x + ', ' + p.z + '</td><td class="r num hint">' + (p.since ? fmtDur((Date.now() - p.since) / 1000) : '—') + '</td>'
-      + '<td class="r"><button class="btn btn-sm btn-danger" data-act="kick" data-id="' + p.id + '" data-name="' + esc(p.name) + '">Кик</button></td></tr>';
+      + '<td class="r acts">' + modBtns(p.acct, { muted: p.muted, on: j.moderation, icons: true }) + '<button class="btn btn-sm btn-danger" data-act="kick" data-id="' + p.id + '" data-srv="' + p.srv + '" data-name="' + esc(p.name) + '">Кик</button></td></tr>';
   }).join('');
 }
+$('#playersScope').addEventListener('click', e => {
+  const b = e.target.closest('[data-all]'); if (!b) return;
+  state.playersAll = b.dataset.all === '1';
+  for (const x of document.querySelectorAll('#playersScope button')) x.classList.toggle('on', x === b);
+  run(loadPlayers);
+});
 
 /* ---- accounts ---- */
 async function loadAccounts() {
   const j = await api('accounts', { q: '?q=' + encodeURIComponent($('#accQ').value.trim()) });
   $('#accHint').textContent = 'всего ' + j.total + (j.rows.length < j.total ? ' · показано ' + j.rows.length : '');
-  if (!j.rows.length) { $('#accBody').innerHTML = '<tr><td colspan="6" class="empty">Аккаунтов нет</td></tr>'; return; }
+  if (!j.rows.length) { $('#accBody').innerHTML = '<tr><td colspan="7" class="empty">Аккаунтов нет</td></tr>'; return; }
   $('#accBody').innerHTML = j.rows.map(u => '<tr>'
     + '<td><b>' + esc(u.name) + '</b></td>'
     + '<td>' + (u.tag ? '<span class="chip tag">' + esc(u.tag) + '</span>' : '<span class="hint">—</span>') + '</td>'
     + '<td class="num hint">' + fmtDate(u.created) + '</td><td class="num hint">' + fmtAgo(u.seen) + '</td>'
     + '<td>' + (u.fight ? '<span class="chip where">в бою</span>' : u.where ? '<span class="chip where">' + esc(WHERE[u.where] || u.where) + '</span>' : '<span class="hint">—</span>') + '</td>'
-    + '<td class="r" style="white-space:nowrap"><button class="btn btn-sm" data-act="pass" data-name="' + esc(u.name) + '">Пароль</button> <button class="btn btn-sm btn-danger" data-act="delacc" data-name="' + esc(u.name) + '">Удалить</button></td></tr>').join('');
+    + '<td>' + modChips(u) + '</td>'
+    + '<td class="r acts">' + modBtns(u.name, { muted: !!u.mute, banned: !!u.ban, on: j.moderation, icons: true }) + '<button class="btn btn-sm" data-act="pass" data-name="' + esc(u.name) + '">Пароль</button><button class="btn btn-sm btn-danger" data-act="delacc" data-name="' + esc(u.name) + '">Удалить</button></td></tr>').join('');
+}
+// the state of an account in the moderation book: the ban and the mute, with the time left and the reason on hover
+function modChips(u) {
+  const chip = (cls, label, e) => '<span class="chip ' + cls + '" title="' + esc((e.why ? 'Причина: ' + e.why + '. ' : '') + 'Выдан ' + fmtDate(e.at)) + '">' + label + ' · ' + (e.until ? fmtLeftLong(e.left) : '∞') + '</span>';
+  const s = (u.ban ? chip('ban', '⛔ бан', u.ban) : '') + (u.ban && u.mute ? ' ' : '') + (u.mute ? chip('mute', '🔇 мут', u.mute) : '');
+  return s || '<span class="hint">—</span>';
 }
 let accTimer = 0;
 $('#accQ').addEventListener('input', () => { clearTimeout(accTimer); accTimer = setTimeout(() => run(loadAccounts), 300); });
@@ -805,6 +932,84 @@ async function loadTeams() {
       + (t.where[m] ? ' <span class="dot" title="' + esc(WHERE[t.where[m]] || '') + '"></span>' : '')
       + '<button data-act="kickmember" data-id="' + esc(t.id) + '" data-name="' + esc(m) + '" title="Убрать из команды">×</button></span>').join('') + '</div>'
     + '<button class="btn btn-sm btn-danger" data-act="delteam" data-id="' + esc(t.id) + '" data-name="' + esc(t.name) + '">Распустить</button></div>').join('');
+}
+
+/* ---- the chat feed: the fights and the team chat, incremental like the journal ---- */
+const CHAT_KIND = { say: 'чат', team: 'свои', squad: 'команда', sys: 'сервер', admin: 'админ' };
+function chatLine(e) {
+  const d = new Date(e.t), ts = p2(d.getHours()) + ':' + p2(d.getMinutes()) + ':' + p2(d.getSeconds());
+  const who = e.name ? '<span class="cn">' + (e.tag ? '[' + esc(e.tag) + '] ' : '') + esc(e.name) + '</span>' : '';
+  const acts = e.acct ? '<span class="ca"><button data-act="mute" data-name="' + esc(e.acct) + '" title="Закрыть чат">🔇 Мут</button><button class="bad" data-act="ban" data-name="' + esc(e.acct) + '" title="Заблокировать">⛔ Бан</button></span>' : '';
+  return '<div class="cl k-' + esc(e.kind) + '"><span class="lt">' + ts + '</span><span class="cs">' + (e.srv ? '#' + e.srv : '—') + '</span><span class="ck">' + esc(CHAT_KIND[e.kind] || e.kind) + '</span>' + who + '<span class="cx">' + esc(e.text) + '</span>' + acts + '</div>';
+}
+async function loadChat(full) {
+  if (full) state.chatCursor = 0;
+  const j = await api('chat', { q: '?after=' + state.chatCursor + '&kind=' + state.chatKind + '&in=' + state.chatSrv + '&q=' + encodeURIComponent($('#chatQ').value.trim()) });
+  state.chatCursor = j.last;
+  if (j.servers !== state.chatServers) {   // the server filter follows the list of servers
+    state.chatServers = j.servers;
+    const sel = $('#chatSrv'); sel.hidden = j.servers < 2;
+    sel.innerHTML = '<option value="0">Все серверы</option>' + Array.from({ length: j.servers }, (_, i) => '<option value="' + (i + 1) + '"' + (state.chatSrv === i + 1 ? ' selected' : '') + '>Сервер №' + (i + 1) + '</option>').join('');
+  }
+  $('#chatHint').textContent = 'в ленте ' + j.held + ' / ' + j.cap + ' · обновление каждые 2 с';
+  const box = $('#chatBox');
+  if (full) box.innerHTML = '';
+  if (j.entries.length) {
+    const stick = full || box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+    const note = box.querySelector('.pause-note'); if (note) note.remove();
+    box.insertAdjacentHTML('beforeend', j.entries.map(chatLine).join(''));
+    while (box.childElementCount > 600) box.firstElementChild.remove();
+    if (stick) box.scrollTop = box.scrollHeight;
+  } else if (full) box.innerHTML = '<div class="pause-note">' + (state.chatKind ? 'Игроки пока ничего не писали' : 'Лента пуста') + '</div>';
+}
+$('#chatKind').addEventListener('click', e => {
+  const b = e.target.closest('[data-k]'); if (!b) return;
+  state.chatKind = b.dataset.k;
+  for (const x of document.querySelectorAll('#chatKind button')) x.classList.toggle('on', x === b);
+  run(() => loadChat(true));
+});
+$('#chatSrv').addEventListener('change', e => { state.chatSrv = +e.target.value || 0; run(() => loadChat(true)); });
+let chatQTimer = 0;
+$('#chatQ').addEventListener('input', () => { clearTimeout(chatQTimer); chatQTimer = setTimeout(() => run(() => loadChat(true)), 300); });
+$('#chatPause').onclick = () => {
+  state.chatPaused = !state.chatPaused;
+  $('#chatPause').textContent = state.chatPaused ? 'Продолжить' : 'Пауза';
+  $('#chatPause').classList.toggle('btn-plate', state.chatPaused);
+  if (!state.chatPaused) run(loadChat);
+};
+
+/* ---- the moderation: the live bans and mutes, the history, the form to punish an account by its nick ---- */
+const MOD_ACT = { ban: '⛔ бан', unban: 'разбан', mute: '🔇 мут', unmute: '🔈 чат открыт' };
+$('#pnTerm').innerHTML = termOpts(60).map(([v, l, on]) => '<option value="' + v + '"' + (on ? ' selected' : '') + '>' + esc(l) + '</option>').join('');
+$('#pnKind').addEventListener('change', () => { $('#pnTerm').value = $('#pnKind').value === 'ban' ? '1440' : '60'; });
+async function loadMod() {
+  const j = await api('moderation');
+  $('#modHint').textContent = 'блокировок ' + j.bans.length + ' · закрытых чатов ' + j.mutes.length;
+  const now = e => e.fight ? '<span class="chip where">в бою</span>' : e.where ? '<span class="chip where">' + esc(WHERE[e.where] || e.where) + '</span>' : '<span class="hint">не в сети</span>';
+  const rows = (list, act, empty) => list.length ? list.map(e => '<tr>'
+    + '<td><b>' + esc(e.name) + '</b></td><td class="num hint">' + (e.until ? 'до ' + fmtDate(e.until) : 'навсегда') + '</td>'
+    + '<td class="r num">' + (e.until ? fmtLeftLong(e.left) : '∞') + '</td><td>' + (e.why ? esc(e.why) : '<span class="hint">—</span>') + '</td>'
+    + '<td class="num hint">' + fmtAgo(e.at) + '</td><td>' + now(e) + '</td>'
+    + '<td class="r"><button class="btn btn-sm" data-act="' + act + '" data-name="' + esc(e.name) + '">Снять</button></td></tr>').join('') : '<tr><td colspan="7" class="empty">' + empty + '</td></tr>';
+  $('#modBans').innerHTML = rows(j.bans, 'unban', 'Блокировок нет');
+  $('#modMutes').innerHTML = rows(j.mutes, 'unmute', 'Закрытых чатов нет');
+  $('#modHistory').innerHTML = j.history.length ? j.history.map(h => '<tr><td class="num hint">' + fmtDate(h.t) + '</td><td>' + esc(MOD_ACT[h.act] || h.act) + '</td><td><b>' + esc(h.name) + '</b></td>'
+    + '<td class="hint">' + (h.act === 'ban' || h.act === 'mute' ? termOf(h.ms) : '—') + '</td><td>' + (h.why ? esc(h.why) : '<span class="hint">—</span>') + '</td></tr>').join('') : '<tr><td colspan="5" class="empty">Пока пусто</td></tr>';
+}
+// a ban or a mute: the term and the reason asked in the modal, then the door; the list in sight is reloaded
+async function punish(kind, name, min, why) {
+  const j = await api(kind, { method: 'POST', body: { name, min, why } });
+  const e = j.ban || j.mute;
+  toast(kind === 'ban' ? '⛔ ' + e.name + ' заблокирован ' + (e.until ? 'на ' + termOf(e.until - e.at) : 'навсегда') + (j.out ? ' · выкинут из боя' : '') : '🔇 Чат закрыт: ' + e.name + ' · ' + (e.until ? termOf(e.until - e.at) : 'навсегда'));
+  refresh();
+}
+async function askPunish(kind, name) {
+  const ban = kind === 'ban';
+  const v = await ask({ title: ban ? 'Заблокировать «' + name + '»' : 'Закрыть чат «' + name + '»', danger: ban,
+    text: ban ? 'Игрок вылетит со всех серверов и не сможет войти до конца срока. Срок и причину он увидит на экране.' : 'Игрок не сможет писать в чат боя и командный чат. Ему придёт строка со сроком и причиной.',
+    select: termOpts(ban ? 1440 : 60), input: 'Причина — игрок её увидит (необязательно)', okText: ban ? 'Заблокировать' : 'Закрыть чат' });
+  if (!v) return;
+  await punish(kind, name, +v.choice, v.text);
 }
 
 /* ---- events: the schedule and the rules of the city's three events ---- */
@@ -932,11 +1137,35 @@ document.addEventListener('click', e => {
     if (!ok) return;
     await api('events/cargo/remove', { method: 'POST', body: {} }); toast('Груз убран'); loadEvents();
   });
-  if (act === 'say') return run(async () => { const t = $('#sayText').value.trim(); if (!t) return toast('Напишите сообщение', 'err'); await api('say', { method: 'POST', body: { text: t } }); $('#sayText').value = ''; toast('Отправлено в чат'); });
+  if (act === 'say') return run(async () => {
+    const t = $('#sayText').value.trim(); if (!t) return toast('Напишите сообщение', 'err');
+    const all = !$('#sayAllWrap').hidden && $('#sayAll').checked;
+    const j = await api('say', { method: 'POST', body: { text: t, all } }); $('#sayText').value = '';
+    toast(all ? 'Отправлено в чат всех серверов (' + j.servers + ')' : 'Отправлено в чат');
+  });
   if (act === 'kick') return run(async () => {
-    const ok = await ask({ title: 'Кик игрока', text: 'Исключить «' + name + '» из боя? Он сможет зайти снова.', okText: 'Исключить', danger: true });
+    const why = await ask({ title: 'Кик игрока', text: 'Исключить «' + name + '» из боя? Он сможет зайти снова — для этого есть бан. Причину увидят все в чате и сам игрок.', input: 'Причина (необязательно)', okText: 'Исключить', danger: true });
+    if (why === false) return;
+    await api('kick', { method: 'POST', body: { id: +id, why }, srv: +b.dataset.srv || 0 }); toast(name + ' исключён'); loadPlayers();
+  });
+  if (act === 'mute' || act === 'ban') return run(() => askPunish(act, name));
+  if (act === 'unmute') return run(async () => { await api('unmute', { method: 'POST', body: { name } }); toast('🔈 Чат снова открыт: ' + name); refresh(); });
+  if (act === 'unban') return run(async () => {
+    const ok = await ask({ title: 'Снять блокировку', text: '«' + name + '» снова сможет заходить на серверы.', okText: 'Разблокировать' });
     if (!ok) return;
-    await api('kick', { method: 'POST', body: { id: +id } }); toast(name + ' исключён'); loadPlayers();
+    await api('unban', { method: 'POST', body: { name } }); toast('Блокировка снята: ' + name); refresh();
+  });
+  if (act === 'punish') return run(async () => {
+    const name = $('#pnName').value.trim(); if (!name) { $('#pnName').focus(); return toast('Укажите ник аккаунта', 'err'); }
+    const kind = $('#pnKind').value, min = +$('#pnTerm').value;
+    if (kind === 'ban') { const ok = await ask({ title: 'Заблокировать «' + name + '»', text: 'Срок: ' + termOf(min * 60000) + '. Игрок вылетит со всех серверов.', okText: 'Заблокировать', danger: true }); if (!ok) return; }
+    await punish(kind, name, min, $('#pnWhy').value.trim());
+    $('#pnName').value = ''; $('#pnWhy').value = '';
+  });
+  if (act === 'chatclear') return run(async () => {
+    const ok = await ask({ title: 'Очистить ленту чата', text: 'Строки ленты удалятся из памяти сервера (у игроков ничего не изменится).', okText: 'Очистить', danger: true });
+    if (!ok) return;
+    await api('chat/clear', { method: 'POST', body: {} }); toast('Лента чата очищена'); loadChat(true);
   });
   if (act === 'pass') return run(async () => {
     const v = await ask({ title: 'Новый пароль', text: 'Пароль для аккаунта «' + name + '» (6–128 символов). Результаты и ключ сохранятся.', input: 'password', okText: 'Сохранить' });
@@ -981,6 +1210,7 @@ document.addEventListener('click', e => {
   });
 });
 $('#sayText').addEventListener('keydown', e => { if (e.key === 'Enter') document.querySelector('[data-act="say"]').click(); });
+for (const id of ['#pnName', '#pnWhy']) $(id).addEventListener('keydown', e => { if (e.key === 'Enter') document.querySelector('[data-act="punish"]').click(); });
 // the auto-run segments of the events: Вкл / Выкл of the schedule
 document.addEventListener('click', e => {
   const b = e.target.closest('.seg[data-seg] button'); if (!b) return;
@@ -1077,7 +1307,7 @@ $('#logPause').onclick = () => {
 })();
 
 /* ---- deck chrome: the section title in the status bar and the live clock ---- */
-const TAB_TITLE = { overview: 'Обзор', players: 'Игроки', accounts: 'Аккаунты', board: 'Лидеры', teams: 'Команды', events: 'Ивенты', debug: 'Отладка', logs: 'Журнал' };
+const TAB_TITLE = { overview: 'Обзор', players: 'Игроки', chat: 'Чат', mod: 'Модерация', accounts: 'Аккаунты', board: 'Лидеры', teams: 'Команды', events: 'Ивенты', debug: 'Отладка', logs: 'Журнал' };
 const baseSetTab = setTab;
 setTab = function (t) { baseSetTab(t); $('#pageTitle').textContent = TAB_TITLE[t] || t; };
 const tickClock = () => { const d = new Date(); $('#clock').textContent = p2(d.getHours()) + ':' + p2(d.getMinutes()) + ':' + p2(d.getSeconds()); };
