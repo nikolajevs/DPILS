@@ -299,6 +299,15 @@ pre.dump { background: #070b11; border: 1px solid var(--seam); border-radius: 8p
   #app header { padding: 0 16px; }
   main { padding: 18px 14px 60px; }
 }
+/* a phone: the status bar keeps the section and the server, the chat line puts its text on a row of its own */
+@media (max-width: 640px) {
+  #app header { gap: 10px; }
+  #app header .live, #app header .clock { display: none; }
+  #srvSel { min-width: 0; flex: 1 1 auto; }
+  #chatBox .cl { flex-wrap: wrap; row-gap: 2px; }
+  #chatBox .ca { margin-left: auto; }
+  #chatBox .cx { flex: 1 1 100%; order: 5; }
+}
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
@@ -435,7 +444,7 @@ pre.dump { background: #070b11; border: 1px solid var(--seam); border-radius: 8p
         <button class="btn btn-sm" data-act="refresh">Обновить</button>
       </div>
       <div class="card table-wrap"><table>
-        <thead><tr><th>Ник</th><th>Команда</th><th>Создан</th><th>Последний вход</th><th>Сейчас</th><th>Модерация</th><th class="acts"></th></tr></thead>
+        <thead><tr><th>Ник</th><th>Команда</th><th>Создан</th><th>Последний вход</th><th>Сейчас</th><th class="acts"></th></tr></thead>
         <tbody id="accBody"></tbody>
       </table></div>
     </section>
@@ -882,20 +891,19 @@ $('#playersScope').addEventListener('click', e => {
 async function loadAccounts() {
   const j = await api('accounts', { q: '?q=' + encodeURIComponent($('#accQ').value.trim()) });
   $('#accHint').textContent = 'всего ' + j.total + (j.rows.length < j.total ? ' · показано ' + j.rows.length : '');
-  if (!j.rows.length) { $('#accBody').innerHTML = '<tr><td colspan="7" class="empty">Аккаунтов нет</td></tr>'; return; }
+  if (!j.rows.length) { $('#accBody').innerHTML = '<tr><td colspan="6" class="empty">Аккаунтов нет</td></tr>'; return; }
   $('#accBody').innerHTML = j.rows.map(u => '<tr>'
-    + '<td><b>' + esc(u.name) + '</b></td>'
+    + '<td><b>' + esc(u.name) + '</b>' + modChips(u) + '</td>'
     + '<td>' + (u.tag ? '<span class="chip tag">' + esc(u.tag) + '</span>' : '<span class="hint">—</span>') + '</td>'
     + '<td class="num hint">' + fmtDate(u.created) + '</td><td class="num hint">' + fmtAgo(u.seen) + '</td>'
     + '<td>' + (u.fight ? '<span class="chip where">в бою</span>' : u.where ? '<span class="chip where">' + esc(WHERE[u.where] || u.where) + '</span>' : '<span class="hint">—</span>') + '</td>'
-    + '<td>' + modChips(u) + '</td>'
     + '<td class="r acts">' + modBtns(u.name, { muted: !!u.mute, banned: !!u.ban, on: j.moderation, icons: true }) + '<button class="btn btn-sm" data-act="pass" data-name="' + esc(u.name) + '">Пароль</button><button class="btn btn-sm btn-danger" data-act="delacc" data-name="' + esc(u.name) + '">Удалить</button></td></tr>').join('');
 }
 // the state of an account in the moderation book: the ban and the mute, with the time left and the reason on hover
 function modChips(u) {
   const chip = (cls, label, e) => '<span class="chip ' + cls + '" title="' + esc((e.why ? 'Причина: ' + e.why + '. ' : '') + 'Выдан ' + fmtDate(e.at)) + '">' + label + ' · ' + (e.until ? fmtLeftLong(e.left) : '∞') + '</span>';
   const s = (u.ban ? chip('ban', '⛔ бан', u.ban) : '') + (u.ban && u.mute ? ' ' : '') + (u.mute ? chip('mute', '🔇 мут', u.mute) : '');
-  return s || '<span class="hint">—</span>';
+  return s ? ' ' + s : '';
 }
 let accTimer = 0;
 $('#accQ').addEventListener('input', () => { clearTimeout(accTimer); accTimer = setTimeout(() => run(loadAccounts), 300); });
