@@ -22,8 +22,7 @@
    WebGL runs on the GPU when one is available (tools/browser.js probes the renderer and falls back to SwiftShader
    on machines without a GPU, e.g. CI). On SwiftShader the city takes 3–5 minutes to build and each frame up to a
    few minutes: run one at a time, in the background, and give it time; on the GPU it is tens of seconds. VW and VH
-   set the size (1100 × 700). The resolution of the picture does not follow the frame rate here (PERF.dyn off): it is
-   drawn whole. */
+   set the size (1100 × 700). The views are drawn at the one level of the page, «высокая», at the full resolution. */
 'use strict';
 const { launchBrowser } = require('./browser.js');
 const URL = process.env.URL || 'http://127.0.0.1:8765/index.html';
@@ -56,10 +55,9 @@ async function warmRun(out, t, views) {
   const { browser: b } = await launchBrowser();
   const p = await b.newPage({ viewport: { width: +(process.env.VW || 1100), height: +(process.env.VH || 700) } });
   const errs = []; p.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') errs.push(m.type() + ': ' + m.text().slice(0, 300)); }); p.on('pageerror', e => errs.push('PAGEERROR ' + String(e.stack || e).slice(0, 600)));
-  await p.addInitScript(() => { try { localStorage.setItem('dpils-quality2', '1'); } catch (e) {} });   // the high quality setting
   await p.goto(URL, { waitUntil: 'load' });
   try { await p.waitForFunction(() => window.__city, null, { timeout: 600000, polling: 500 }); } catch (e) { console.log('LOAD FAIL\n' + errs.join('\n')); await b.close(); process.exit(2); }
-  await p.evaluate(t => { document.getElementById('start').hidden = true; document.getElementById('auth').hidden = true; const c = window.__city; c.STATE.started = true; c.PERF.dyn = false; c.showTime(t); c.P.fly = true; document.getElementById('hud').hidden = true; }, t);   // the free camera of the tools: P.fly, no game
+  await p.evaluate(t => { document.getElementById('start').hidden = true; document.getElementById('auth').hidden = true; const c = window.__city; c.STATE.started = true; c.showTime(t); c.P.fly = true; document.getElementById('hud').hidden = true; }, t);   // the free camera of the tools: P.fly, no game
   // the city shown at once: outside a fight src/ui/startfx.js fades it out (its observer of the start card runs after the
   // card is hidden, so the class goes on after it)
   await p.evaluate(() => new Promise(r => setTimeout(() => { const v = document.getElementById('view'); v.style.transition = 'none'; v.classList.add('shown'); r(); })));

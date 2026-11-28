@@ -1,8 +1,7 @@
 import { STATE } from '../core/state.js';
 import { big, closeMap, openMap } from '../ui/map.js';
-import { QUALITY, qi, qAuto, onQuality, setQualityMode } from '../render/lighting.js';
 import { P, keys, touch } from './player.js';
-import { SET, check, onBuild, onChange, onReset, save } from './settings.js';
+import { SET, check, onBuild, onChange, save } from './settings.js';
 import { camera, canvas } from '../render/renderer.js';
 import { $ } from '../core/env.js';
 
@@ -45,32 +44,14 @@ window.addEventListener('keyup', e => keys.delete(e.code));
 window.addEventListener('blur', () => keys.clear());
 $('bMap').onclick = openMap; $('bMapClose').onclick = closeMap; $('mini').onclick = openMap;
 $('mini').onkeydown = e => { if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); openMap(); } };
-/* Graphics quality: auto or a fixed level. The button cycles авто → высокая → средняя → низкая → минимум → авто;
-   the same choice lives in the settings panel — the group fills the «Графика» tab through onBuild. */
-$('bQuality').onclick = () => { setQualityMode(qAuto ? 0 : qi + 1 < QUALITY.length ? qi + 1 : 'auto'); canvas.focus(); };
-let qSel = null, qCur = null;
-const qShow = () => { if (qSel) qSel.value = qAuto ? 'auto' : String(qi); if (qCur) qCur.textContent = 'Сейчас: ' + QUALITY[qi].name + (qAuto ? ' · авто' : ' · фиксированное'); };
-onQuality(qShow);
-onReset(() => setQualityMode('auto'));
+/* The «Графика» tab of the settings: the graphics are always «высокая» (src/render/lighting.js), there is no level to
+   choose — only the performance line. */
 onBuild(panes => {
-  const g = document.createElement('div'); g.className = 'set-group';
-  const row = document.createElement('label'); row.className = 'set-row sel';
-  const t = document.createElement('span'); t.textContent = 'Качество графики';
-  const sel = document.createElement('select');
-  const oA = document.createElement('option'); oA.value = 'auto'; oA.textContent = 'Авто'; sel.append(oA);
-  QUALITY.forEach((q, i) => { const o = document.createElement('option'); o.value = String(i); o.textContent = q.name[0].toUpperCase() + q.name.slice(1); sel.append(o); });
-  sel.onchange = () => setQualityMode(sel.value === 'auto' ? 'auto' : +sel.value);
-  row.append(t, sel); g.append(row);
-  const hint = document.createElement('p'); hint.className = 'set-hint';
-  hint.textContent = 'Авто: старт со «средней», разрешение подстраивается под FPS, уровень графики снижается при нехватке кадров и повышается до «высокой», когда запас есть. Фиксированное: выбранный уровень и полное разрешение, без автоматических изменений.';
-  const cur = document.createElement('p'); cur.className = 'set-hint';
-  g.append(hint, cur); panes.video.append(g);
   const gp = document.createElement('div'); gp.className = 'set-group';
   gp.append(check('Счётчик производительности (F3)', 'perfHud'));
   const ph = document.createElement('p'); ph.className = 'set-hint';
   ph.textContent = 'Строка статуса внизу экрана: кадры/с, draw calls за кадр (сцена, тени, постобработка), среднее время кадра CPU и GPU. GPU замеряется, если браузер поддерживает EXT_disjoint_timer_query_webgl2, иначе «н/д».';
   gp.append(ph); panes.video.append(gp);
-  qSel = sel; qCur = cur; qShow();
 });
 /* the performance line is shown while SET.perfHud is on; the checkbox and F3 both save, so onChange applies it */
 const applyPerfHud = () => { $('stPerf').hidden = !SET.perfHud; };

@@ -4,7 +4,7 @@
 
    Run: node tools/warm.mjs            (one port, WARM_PORT=8771 by default; VW/VH set the viewport)
    It serves the repository itself (three.js CDN addresses rewritten to node_modules, as in shot-items.mjs),
-   loads the page, enters the free camera view (PERF.dyn off, P.fly on, HUD hidden) and answers on the same port:
+   loads the page, enters the free camera view (P.fly on, HUD hidden) and answers on the same port:
 
      GET  /__warm/status          {ready, renderer, errs} — shots.js probes this and uses the warm page when ready
      GET  /__warm/shot?t=0|1|2|h<hour>&x=..&z=..&h=..&tx=..&tz=..&th=..&fov=60[&w=1100&vh=700]   → JPEG of the view
@@ -31,7 +31,7 @@ const serial = fn => { const p = busy.then(fn); busy = p.catch(() => {}); return
 
 const enterView = () => page.evaluate(() => {   // the free camera of the tools: P.fly, no game (the walk mode was removed)
   document.getElementById('start').hidden = true;
-  const c = window.__city; c.STATE.started = true; c.PERF.dyn = false; c.P.fly = true; document.getElementById('hud').hidden = true;
+  const c = window.__city; c.STATE.started = true; c.P.fly = true; document.getElementById('hud').hidden = true;
   // the city shown at once: outside a fight src/ui/startfx.js fades it out, its observer runs after the card is hidden
   return new Promise(r => setTimeout(() => { const v = document.getElementById('view'); v.style.transition = 'none'; v.classList.add('shown'); r(); }));
 });
@@ -91,7 +91,6 @@ renderer = launched.renderer;
 page = await launched.browser.newPage({ viewport: { width: VW, height: VH } });
 page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') errs.push(m.type() + ': ' + m.text().slice(0, 300)); });
 page.on('pageerror', e => errs.push('PAGEERROR ' + String(e.stack || e).slice(0, 600)));
-await page.addInitScript(() => { try { localStorage.setItem('dpils-quality2', '1'); } catch (e) {} });   // the high quality setting
 console.log(`warm: loading the city on http://127.0.0.1:${PORT}/ …`);
 await page.goto(`http://127.0.0.1:${PORT}/index.html`, { waitUntil: 'load' });
 try { await waitCity(); } catch (e) { console.log('warm: LOAD FAIL\n' + errs.join('\n')); process.exit(2); }
