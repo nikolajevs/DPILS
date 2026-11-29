@@ -1371,7 +1371,7 @@ function mpTick(dt) {
     const cl = r.climb, cv = cl ? Math.abs(r.vy || 0) : 0;   // on a fire ladder: facing the wall, the legs stepping as fast as he climbs (src/buildings/ladders.js)
     if (r.av) { if (r.gunW !== p.w) { r.gunW = p.w; r.av.setGun(p.w); } r.av.update(dt, { speed: cl ? cv : r.speed || 0, vx: cl ? -cl.nx * cv : r.vx || 0, vz: cl ? -cl.nz * cv : r.vz || 0, yaw: cl ? Math.atan2(cl.nx, cl.nz) : p.yaw, pitch: p.pitch, h: p.h, air: !!r.air, vy: r.vy || 0, dead: false, shotAt: r.shotAt || 0, throwAt: r.throwAt || 0, flinch: fk ? { k: fk, zone: r.flinchZone, side } : null, lod: Math.hypot(p.x - P.x, p.z - P.z) > 70 }); }
     g.visible = true; g.position.set(p.x, p.y - p.h - 0.05 * fk * (r.flinchZone === 2 ? 1 : 0.3), p.z); g.scale.y = r.av ? 1 : p.h / 1.7;   // the model crouches by its pose (avatar.js), only the simple figure is squashed
-    g.rotation.y = p.yaw; g.rotation.x = 0.075 * fk * (r.flinchZone === 1 ? 1.35 : r.flinchZone === 2 ? 0.55 : 1); g.rotation.z = -side * 0.07 * fk;   // the flinch: the torso snaps back, a leg hit buckles the knees
+    g.rotation.y = cl ? Math.atan2(cl.nx, cl.nz) : p.yaw; g.rotation.x = 0.075 * fk * (r.flinchZone === 1 ? 1.35 : r.flinchZone === 2 ? 0.55 : 1); g.rotation.z = -side * 0.07 * fk;   // the flinch: the torso snaps back, a leg hit buckles the knees
     g.userData.head.rotation.x = p.pitch; g.userData.arm.rotation.x = p.pitch * 0.6;
     if (!r.av && r.figHead) r.figHead.rotation.x = p.pitch - 0.35 * fk;   // the simple figure's head snaps back too
     if (MP.dead && MP.specMode === 0 && r.id === MP.spec) g.visible = false;   // the first-person spectate: the watched body must not cover the eye

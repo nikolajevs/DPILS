@@ -10,7 +10,7 @@ import { roofY } from './roofs.js';
 
 /* ---------- fire ladders up to the roofs ----------
    The vertical steel ladder of a Soviet block (П1): two angle rails 0.5 m apart on brackets bolted to the wall through
-   plates, a round rung every 0.3 m, on a ladder of 10 m and more a safety cage of hoops and strips from 2.8 m over the
+   plates, a round rung every 0.3 m, on two in three ladders of 12 m and more a safety cage of hoops and strips from 2.8 m over the
    ground to the top, and at the top the rails carried 1.1 m over the parapet, with a grated bridge over it and rails
    down onto the roof.
 
@@ -32,7 +32,7 @@ import { roofY } from './roofs.js';
    moves: the full ladder (sections of 0.9 m, brackets every 2.7 m, the cage, the top) within 230 m, two bare rails out
    to 900 m, nothing farther — five draw calls for the whole city. */
 const LAD = [], WANT = [], LG = new Map(), LCELL = 32, SPACING = 25, SEC = 0.9, OFF = 0.19, HALF = 0.25, STAND = 0.6;
-const NEAR = 230, FAR = 900, CAGE_H = 10, CAGE_FROM = 2.8;
+const NEAR = 230, FAR = 900, CAGE_H = 12, CAGE_SHARE = 0.65, CAGE_FROM = 2.8;
 const lkey = (i, j) => (i + 2000) * 4096 + (j + 2000);
 const LSTAT = { want: 0, built: 0, cage: 0, pitched: 0, why: {} };
 /* a house asks for ladders: opts are the places in order of preference { x, z, nx, nz } (the foot on the face of the
@@ -75,7 +75,7 @@ function place(c, w, L) {
   if (yr - wt > 0.8 || wt - yr > 0.8) return 'steep';
   const srv = terrainH(dx, dz) + b.top - yr; if (srv > 1 || srv < -2) return 'cadastre';
   const n = Math.max(1, Math.floor((wt - g - 0.35) / SEC));
-  Object.assign(L, { x, z, nx, nz, tx, tz, g, wt, yr, bid: w.bid, n, cage: wt - g >= CAGE_H, pitched: r.k !== 0 });
+  Object.assign(L, { x, z, nx, nz, tx, tz, g, wt, yr, bid: w.bid, n, cage: wt - g >= CAGE_H && hash(Math.round(x * 10) * 131 + Math.round(z * 10)) < CAGE_SHARE, pitched: r.k !== 0 });
   return '';
 }
 function nearLadder(x, z, d) {
@@ -92,7 +92,7 @@ function ladderGrab(x, z, alt, wx, wz) {
     const dx = x - L.x, dz = z - L.z, d = dx * L.nx + dz * L.nz, t = dx * L.tx + dz * L.tz; if (Math.abs(t) > 0.55) continue;
     const inN = wx * L.nx + wz * L.nz;
     if (d > 0.02 && d < 0.95 && inN < -0.3 && alt > L.g - 0.6 && alt < L.wt - 1.3) return { L, top: false };
-    if (d <= 0.02 && d > -1.05 && inN > 0.3 && Math.abs(alt - L.yr) < 0.5) return { L, top: true };
+    if (d <= 0.02 && d > -1.05 && inN > 0.3 && Math.abs(alt - L.yr) < 0.9) return { L, top: true };   // 0.9: on a pitched roof the slope by the eaves
   }
   return null;
 }
