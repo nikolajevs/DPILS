@@ -10,7 +10,7 @@ import { terrainH } from '../world/terrain.js';
 import { GPU, LIGHTDIR, POST, U, camera, renderer, scene, sun } from './renderer.js';
 import { PU, updateProbes } from './cityprobe.js';
 import { mirrorPass } from './mirror.js';
-import { isStandIn } from './batch.js';
+import { combos, compileSome, whenReady } from './programs.js';
 import { waterSsr } from '../world/water.js';
 import { TILE, TTILE, reduceMotion } from '../core/env.js';
 
@@ -326,30 +326,23 @@ function renderFrame() {
   u.uRayC.value.set(sun.color.r, sun.color.g, sun.color.b).multiplyScalar(T.sunI * 0.3);   // Color has r/g/b, not x/y/z: copy() would give NaN
   fsPass(matFinal, null);
 }
-/* Compiles the shaders of everything in the scene before the first frame, an object at a time with a frame between
-   slices of about 40 ms, so the page stays responsive and the loading bar can follow. A shader program depends on the
-   material, on the kind of object (instanced or not, receiving shadows) and on the target drawn into, so one object
-   of each combination is compiled, into the target the scene is drawn into. renderer.compile compiles everything in
-   the scene it is given, so the scene is shown one object at a time (with its lights). */
+/* Compiles the shaders of everything in the scene before the first frame, a slice of about 40 ms at a time with a
+   frame between them, so the page stays responsive and the loading bar can follow: one object of each combination of
+   material and kind of object (src/render/programs.js combos), into the target the scene is drawn into. Then it waits
+   for the browser to finish them (whenReady): asked for and not waited for, the programs were finished by the first
+   frame, which stopped the page for 5–13 s. report(f): the first half of the bar asks, the second waits. */
 async function warmUp(report, nextFrame) {
-  const seen = new Set(), objs = [];
-  scene.traverse(o => {
-    if (!o.layers.mask || isStandIn(o)) return;   // not drawn: a mesh cut into tiles, a piece drawn by its batch (src/render/batch.js)
-    const ms = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
-    for (const m of ms) { const k = m.uuid + (o.isInstancedMesh ? 'i' : o.isBatchedMesh ? 'b' : '') + (o.receiveShadow ? 'r' : '') + (o.isPoints ? 'p' : o.isLine ? 'l' : o.isSprite ? 's' : ''); if (!seen.has(k)) { seen.add(k); objs.push(o); } }
-  });
-  const all = scene.children, lights = all.filter(o => o.isLight);
+  const objs = combos();
   const target = () => { if (!POST) return; renderer.getDrawingBufferSize(PXV); ppTargets(PXV.x, PXV.y, QUALITY[qi].msaa); renderer.setRenderTarget(PP.rt); };
   for (let i = 0; i < objs.length;) {
-    const t0 = performance.now(); target();
-    try { while (i < objs.length && performance.now() - t0 < 40) { scene.children = lights.concat([objs[i++]]); renderer.compile(scene, camera); } }
-    finally { scene.children = all; renderer.setRenderTarget(null); }
-    report(i / objs.length); await nextFrame();
+    target();
+    try { i = compileSome(objs, i, camera, 40); } finally { renderer.setRenderTarget(null); }
+    report(0.5 * i / objs.length); await nextFrame();
   }
-  // the passes after the scene, each into the kind of target it draws into (the output encoding is part of a program),
-  // one a frame
+  // the passes after the scene, each into the kind of target it draws into (the output encoding is part of a program)
   if (POST) { target(); renderer.setRenderTarget(null);
-    for (const [m, t] of [[matAO, PP.ao], [matAoBlur, PP.ao2], [matSSR, PP.ssr], [matBright, PP.bl[0]], [matDown, PP.bl[1]], [matFinal, null]]) { fsQuad.material = m; renderer.setRenderTarget(t); renderer.compile(fsScene, fsCam); renderer.setRenderTarget(null); await nextFrame(); } }
+    for (const [m, t] of [[matAO, PP.ao], [matAoBlur, PP.ao2], [matSSR, PP.ssr], [matBright, PP.bl[0]], [matDown, PP.bl[1]], [matFinal, null]]) { fsQuad.material = m; renderer.setRenderTarget(t); renderer.compile(fsScene, fsCam); renderer.setRenderTarget(null); } }
+  await whenReady(f => report(0.5 + 0.5 * f), nextFrame);
 }
 const SUNV = new THREE.Vector3(), RAYF = new THREE.Vector3();
 /* The sun shadow is redrawn only when a coarse cell of the camera state changes: the cascades snap their centres to

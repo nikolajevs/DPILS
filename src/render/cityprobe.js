@@ -3,6 +3,7 @@ import { rest } from '../core/pause.js';
 import { bridgeY, sky, terrainH } from '../world/terrain.js';
 import { GPU, POST, renderer, scene } from './renderer.js';
 import { mixCube } from './cubemix.js';
+import { combos, compileSome, whenReady } from './programs.js';
 
 /* ---------- the city in reflections ----------
    The city is static, so a full-screen SSR every frame would only noise along the Daugava, break at a look along the
@@ -45,25 +46,33 @@ async function pump() {
   try { for (let i = missing(); i >= 0 && enabled; i = missing()) await shoot(i); } finally { busy = false; }
 }
 /* One cube at a time, a frame between them; everything a shot changes (what hides from it, the sky's place, the light
-   of its time) is put back before the frame, so a shot in the middle of a game shows nowhere on the screen. */
+   of its time) is put back before the frame, so a shot in the middle of a game shows nowhere on the screen. Before the
+   first cube of a time its shader programs are asked for in its light and into a cube target, and waited for beside
+   the page (src/render/programs.js): drawn first by the cubes, the programs of the city stopped the page for 3–23 s. */
+const nextFrame = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
+// fn as in a shot at `at` in the light of time i: what hides from the shots hidden (with it the lights it carries: their
+// count is part of a program), the sky sphere — small, at the origin — carried to the probe, then all of it put back
+function asShot(i, at, fn) {
+  const hide = [];
+  scene.traverse(o => { if (o.userData.noProbe && o.visible) { hide.push(o); o.visible = false; } });
+  const skyPos = sky.position.clone();
+  try { sky.position.copy(at); lightFor(i, fn); }   // the light of time i, lent by lighting.js for the moment (a running day is between the times)
+  finally { sky.position.copy(skyPos); for (const o of hide) o.visible = true; }
+}
 async function shoot(i) {
   const list = [];
   for (const p of PROBES) {
     const rt = cubeRT(), cam = new THREE.CubeCamera(0.5, 3200, rt);
     cam.position.set(p.x, terrainH(p.x, p.z) + (p.bridge ? bridgeY(p.x, p.z, 0, 0) : 0) + p.h, p.z);
-    const hide = [];
-    scene.traverse(o => { if (o.userData.noProbe && o.visible) { hide.push(o); o.visible = false; } });
-    const skyPos = sky.position.clone(), autoUp = renderer.shadowMap.autoUpdate;
-    renderer.shadowMap.autoUpdate = false;
-    try {
-      sky.position.copy(cam.position);   // the sky sphere is small and sits at the origin: carry it to the probe
-      lightFor(i, () => {   // in the light of time i, lent by lighting.js for the moment of the shot (a running day is between the times)
-        renderer.shadowMap.needsUpdate = true; cam.update(renderer, scene); });   // one shadow map for all faces, not six
-    } finally {
-      sky.position.copy(skyPos);
-      for (const o of hide) o.visible = true;
-      renderer.shadowMap.autoUpdate = autoUp; renderer.shadowMap.needsUpdate = true;   // the cascades were fitted to the cube face: refit them to the view camera
+    if (!list.length) {   // the programs of this time, asked for as the shot will draw and finished beside the page
+      const objs = combos();
+      asShot(i, cam.position, () => { renderer.setRenderTarget(rt); try { compileSome(objs, 0, cam.children[0]); } finally { renderer.setRenderTarget(null); } });
+      await whenReady(null, nextFrame, 30000);
     }
+    const autoUp = renderer.shadowMap.autoUpdate;
+    renderer.shadowMap.autoUpdate = false;
+    try { asShot(i, cam.position, () => { renderer.shadowMap.needsUpdate = true; cam.update(renderer, scene); }); }   // one shadow map for all faces, not six
+    finally { renderer.shadowMap.autoUpdate = autoUp; renderer.shadowMap.needsUpdate = true; }   // the cascades were fitted to the cube face: refit them to the view camera
     list.push({ pos: cam.position.clone(), rt });
     await rest();
   }
