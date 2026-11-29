@@ -347,6 +347,7 @@ function makeViewmodel(parent) {
     const nd = s.nade && ikOk ? s.nade : null;
     holder.visible = !!s.show || !!nd;
     if (nd && !nadeOn) { nadeOn = true; fillNade(nd.kind || 'nade'); nadeReset(); for (const m of akMeshes) m.visible = false; guns.forEach(g => { if (g) g.box.visible = false; }); scopes.forEach(n => { if (n) n.visible = false; }); }
+    else if (nd && (nd.kind || 'nade') !== nadeKind) { fillNade(nd.kind || 'nade'); nadeReset(); }   // another kind taken straight from the one in hand (G, then B): the hand swaps it
     else if (!nd && nadeOn) { nadeOn = false; nadeBox.visible = false; nadeIn.add(pinBox); pinBox.visible = false; setWeapon(cur); }
     if (!holder.visible) { lastYaw = null; return; }
     fireT += dt; equipT += dt * 1.8;

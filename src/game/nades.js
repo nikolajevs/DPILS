@@ -788,7 +788,7 @@ function clearBlasts() {
    stroke of light with a soft shadow round it (it reads on a pale street too), growing out of the hand and brightening
    towards the target; after the first touch of ground, roof or wall the bounces and the roll go on as the same line,
    thinner and quieter. Where it goes off a disc lies on the ground, the roofs and the slopes: the reach of the blast,
-   faint in the middle and thicker to one clean rim, a bright dot at the point. Where a wall hides the line it shows
+   clear in the middle, one clean rim with a soft glow inside it, a bright dot at the point. Where a wall hides the line it shows
    through as a faint ghost of itself. The line widens with the distance, so it stays a few pixels wide on the screen.
    Shown while the grenade is in hand (G), warmed by the charge of the left mouse button. Every part is made once;
    aiming only rewrites the numbers of two small meshes. (Until 2026-11-29 there were pulses running along the arc,
@@ -821,13 +821,13 @@ arcGeo.setAttribute('aArc', new THREE.BufferAttribute(new Float32Array(ARC_MAX *
 const ARC_V = 'attribute vec3 aArc; varying vec3 vA;\nvoid main() { vA = aArc; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
 const ARC_F = `uniform float uT, uGhost, uLen; uniform vec3 uCol; varying vec3 vA;
 void main() {
-  float u = abs(vA.x), s = vA.y, fw = fwidth(vA.x) * 0.75;
-  float core = 1.0 - smoothstep(0.34 - fw, 0.34 + fw, u);   // the stroke, crisp at its edge
-  float halo = 1.0 - smoothstep(0.3, 1.0, u);              // its soft shadow
+  float u = abs(vA.x), s = vA.y, fw = fwidth(vA.x);
+  float core = 1.0 - smoothstep(0.32 - fw, 0.32 + fw, u);   // the stroke, crisp at its edge
+  float edge = 1.0 - smoothstep(0.32, 1.0, u);             // its soft dark outline
   float lead = smoothstep(0.15, 1.6, s);                   // it grows out of the hand
   float near = smoothstep(0.0, uLen, s);                    // and brightens towards the target
-  vec3 col = mix(vec3(0.03, 0.02, 0.01), uCol * (1.05 + 0.55 * near), core);
-  float a = max(core * (0.62 + 0.33 * near), halo * halo * 0.3);
+  vec3 col = mix(vec3(0.015, 0.01, 0.005), uCol * (0.95 + 0.5 * near), core);
+  float a = max(core * (0.8 + 0.2 * near), edge * edge * 0.6);
   if (vA.z > 0.5) a *= 0.45;                                // after the first touch: the bounces and the roll, quieter
   if (uGhost > 0.5) { col = uCol; a = core * 0.2 * (vA.z > 0.5 ? 0.5 : 1.0); }
   gl_FragColor = vec4(col, a * lead);`;
@@ -848,20 +848,23 @@ discGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(DISC
   discGeo.setAttribute('aL', new THREE.BufferAttribute(L, 2)); discGeo.setIndex(ix);
 }
 const DISC_V = 'attribute vec2 aL; varying vec2 vL;\nvoid main() { vL = aL; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
-// the reach: a faint tint in the middle growing to its edge, breathing slowly; the edge one clean line with a soft
-// shadow inside it (it reads on a pale street too); the point a bright dot in a small glow
+// the reach, painted in layers one over the other (over): the middle left clear (an unlit tint over the whole of it
+// browned a shaded lawn), a faint glow only in the outer third, breathing slowly, a soft shadow just inside the edge (it
+// reads on a pale street too), the edge itself one clean line; the point a bright dot in a dark ring and a small glow
 const DISC_F = `uniform float uT, uR; uniform vec3 uCol, uRim; varying vec2 vL;
+vec4 acc = vec4(0.0);
+void over(vec3 c, float a) { acc = vec4(c * a, a) + acc * (1.0 - a); }
 void main() {
   float r = length(vL), fw = fwidth(r), k = r / uR;
   float inside = 1.0 - smoothstep(uR - fw, uR + fw, r);
-  float fill = inside * (0.045 + 0.2 * k * k * k * k) * (0.88 + 0.12 * sin(uT * 2.6));
-  float rim = 1.0 - smoothstep(0.045, 0.045 + fw * 1.5, abs(r - uR));
-  float shade = inside * (1.0 - smoothstep(0.0, 0.32 + fw, uR - 0.05 - r)) * 0.32;
-  float dotc = 1.0 - smoothstep(0.1, 0.1 + fw * 1.5, r), glow = exp(-r * r * 7.0) * 0.4;
-  float aD = max(dotc, glow), aR = clamp(fill + rim * 0.95, 0.0, 1.0);
-  float a = aD + aR * (1.0 - aD), aS = shade * (1.0 - a);
-  vec3 col = (uCol * 1.7 * aD + uRim * 1.3 * aR * (1.0 - aD)) / max(a + aS, 1e-3);
-  gl_FragColor = vec4(col, a + aS);`;
+  float band = smoothstep(0.62, 1.0, k);
+  over(uRim, inside * band * band * 0.17 * (0.85 + 0.15 * sin(uT * 2.6)));
+  over(vec3(0.0), inside * (1.0 - smoothstep(0.0, 0.35 + fw, uR - 0.06 - r)) * 0.22);
+  over(uRim * 1.3, 1.0 - smoothstep(0.05, 0.05 + fw * 1.5, abs(r - uR)));
+  over(uCol * 1.4, exp(-r * r * 4.0) * 0.3);
+  over(vec3(0.0), (1.0 - smoothstep(0.21, 0.21 + fw * 1.5, r)) * 0.55);
+  over(uCol * 1.8, 1.0 - smoothstep(0.13, 0.13 + fw * 1.5, r));
+  gl_FragColor = vec4(acc.rgb / max(acc.a, 1e-3), acc.a);`;
 const disc = new THREE.Mesh(discGeo, aimMat(DISC_V, DISC_F, { ...AIM_U, uR: DISC_U }, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
 disc.renderOrder = 2;
 const aimGroup = new THREE.Group(); aimGroup.add(arcGhost, arcLine, disc); aimGroup.visible = false;
