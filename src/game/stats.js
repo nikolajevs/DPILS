@@ -13,7 +13,9 @@ function save() { if (!dirty) return; dirty = false; try { localStorage.setItem(
 window.addEventListener('pagehide', save); window.addEventListener('beforeunload', save);
 
 // one event of the game: shot, hit { head, dmg }, kill { w, head }, death, taken { dmg }, round { win, kills }, tick { dt }; train: in the game against bots
+// leave: the player went back to the lobby (mp.js leaveGame) — the numbers are saved and the series ends, as a reload did
 function statEvent(type, d = {}, train = false) {
+  if (type === 'leave') { streak = 0; save(); return; }
   for (const T of train ? [S.all, S.train] : [S.all]) {
     if (type === 'shot') T.shots++;
     else if (type === 'hit') { T.hits++; T.dmg += d.dmg || 0; }

@@ -15,17 +15,18 @@ import { firstGames } from './help.js';
 import { requireAccount } from '../ui/auth.js';
 import { gameUrl, noteServer, serverPick, serverUrl } from './server.js';
 import { addNade, addZone, endZone, douseFire, burnBodies, fireNow, blastGlow, boomNade, clearBlasts, clearNades, nadeSamples, tickNades, onNadeBounce, setNadeBodies, syncNade, liveNades, liveZones, smokeCores, smokeHides, NADE_THROW, showNadePreview, hideNadePreview } from './nades.js';
-import { KINDS, SLOT_SVG, bindInv, setItems, itemBack, itemTook, tickItems, renderInv, invTick, closeInv, toggleInv } from './inventory.js';
+import { KINDS, SLOT_SVG, bindInv, setItems, clearItems, itemBack, itemTook, tickItems, renderInv, invTick, closeInv, toggleInv } from './inventory.js';
 import { cargoDrop, cargoLand, cargoTook, cargoEnd, cargoSelf, cargoTick, cargoMap, cargoClock, cargoSample, clearCargo } from './cargo.js';
 import { setHoly, clearHoly, holyBell, holyWin, holyTick, holyMap, holyMe, holySpeedMul, holyState, holyAudio, holyEnlist, holyEnlisted } from './holy.js';
 import { setSiege, siegeYou, siegeOut, siegeWin, clearSiege, siegeTick, siegeMap, siegeNet, siegeAudio, domeHit } from './siege.js';
 import { terrainH } from '../world/terrain.js';
 import { camera, canvas, renderer, scene } from '../render/renderer.js';
-import { setCycle, setTime } from '../render/lighting.js';
+import { setCycle, setTime, setTimePref, timePref } from '../render/lighting.js';
+import { big, closeMap } from '../ui/map.js';
 import { CH, addLine, openChat } from './chat.js';
 import { createVoice } from './voice.js';
 import { openLocal } from './local.js';
-import { ambStart, ambTick } from './ambience.js';
+import { ambQuiet, ambStart, ambTick } from './ambience.js';
 import { statEvent } from './stats.js';
 import { playerKey, account } from './identity.js';
 import { initLeaders } from './leaders.js';
@@ -683,10 +684,47 @@ function die(byName, byId) {
 }
 /* ---------- the storm's dead: the place, the way back to the lobby ----------
    The storm has no respawn: the fallen watch the end of the match (the spectator camera of the dead) and see the
-   victory table; the button goes to the lobby — the hash #online opens the card of the match with the time to the
-   next one (src/ui/start.js). The next match brings the ones who stayed back on their feet. */
+   victory table; the button goes to the lobby (leaveGame) — the online card shows the match with the time to the next
+   one. The next match brings the ones who stayed back on their feet. */
 function stopStormAuto() {}
-function stormGoLobby() { location.hash = '#online'; location.reload(); }
+function stormGoLobby() { leaveGame('online'); }
+/* ---------- leaving the fight: back to the lobby, the page stays ----------
+   «Выйти из игры» of the bar, «Выйти» of the death panel, «В лобби» of the storm's dead and of a lost connection all
+   come here. They used to reload the page: the city was built again from scratch (the whole loading bar once more) and
+   the card opened on its first step, the chosen door and the lobby forgotten. Now the fight is taken apart where it
+   stands — the socket closed (the training's game in the page stops with it, local.js), the other players, the items,
+   the grenades, the marks of the fight, the events and their sounds gone, the HUD hidden, the sky back to the lobby's
+   time of day — and the start card opens on the door the player came from (src/ui/start.js, 'dpils-lobby') with the
+   lobby's figure, its settings and the list of servers as they were. The next fight starts on the same built city as
+   the first one did. The materials of the others' figures are not disposed: their programs stay compiled for it. */
+function leaveGame(step = MP.local ? 'train' : 'online') {
+  const ws = MP.ws, note = MP.note || ''; MP.ws = null; MP.note = '';
+  if (ws) { ws.onopen = ws.onmessage = ws.onerror = ws.onclose = null; try { ws.close(); } catch (e) {} }
+  if (voice) { voice.close(); voice = null; }
+  CH.send = null; statEvent('leave'); setWhere('lobby');
+  if (document.pointerLockElement) document.exitPointerLock();
+  if (!el('mpChatIn').hidden) el('mpChatIn').blur();   // an open chat box closes without taking the mouse back (chat.js)
+  nadeCancel(); NTHROW.at = 0; closeInv(); punchReset(); keys.clear();
+  if (!big.hidden) closeMap();
+  for (const id of [...remotes.keys()]) dropRemote(id);
+  marks.clear(); cargoSelf(0);
+  clearItems(); clearNades(); clearBlasts(); clearFx(); stopZoneSounds(); clearCargo(); clearHoly(); clearSiege(); clearStorm(); ambQuiet();
+  clearInterval(endTimer); clearTimeout(bannerT); flashLight.intensity = 0; near.pow = 0;
+  el('mpChatLog').textContent = ''; el('mpFeed').textContent = '';
+  Object.assign(MP, { on: false, started: false, dead: false, local: null, arena: null, match: null, board: [], id: 0, spec: 0, clan: '', tag: '', server: '', kills: 0, deaths: 0, firing: false, scope: false, zoom: 0, reloadAt: 0, kick: 0, rtt: 0, rtts: [] });
+  STATE.mp = false; STATE.started = false; STATE.mpDead = false; STATE.warmView = false; lampRush(false);
+  P.fly = false; P.crouch = false; P.speedMul = 1;
+  gun.visible = false; nadeHand.visible = false; if (vm) vm.update(0, { show: false });
+  if (camera.fov !== SET.fov) { camera.fov = SET.fov; camera.updateProjectionMatrix(); }
+  document.body.classList.remove('mp', 'dead', 'ffa', 'storm', 'storm-out', 'match-soon');   // without 'mp' the city fades out behind the card (src/ui/startfx.js)
+  $('hud').hidden = true; $('cross').hidden = true;
+  for (const id of ['mpHud', 'mpDead', 'stormDead', 'mpOver', 'mpEnd', 'mpBoard', 'mpScope', 'mpScopeMag', 'mpDot', 'mpHurt', 'mpHurtDir', 'mpBurn', 'mpFlash', 'mpBanner', 'mpHit', 'nadeUi', 'nadeWarn', 'mpHints', 'mpHelp']) el(id).hidden = true;
+  const over = el('mpOver').querySelector('h2'); if (over) over.textContent = 'Соединение с сервером потеряно';   // a kick wrote its reason there
+  startChoices();   // the respawn list of the next game: not the arena's bases or the hill of this one
+  setTimePref(timePref(), true);   // the city behind the card: the lobby's time of day again, not the fight's (lighting.js)
+  el('goPlay').disabled = false; el('goTrain').disabled = false;
+  window.dispatchEvent(new CustomEvent('dpils-lobby', { detail: { step, note } }));
+}
 let bannerT = 0;
 function banner(text, cls) { const b = el('mpBanner'); b.textContent = text; b.className = 'mp-banner ' + (cls || ''); b.hidden = false; clearTimeout(bannerT); bannerT = setTimeout(() => { b.hidden = true; }, 3200); }
 function spawnPoint(choice = MP.spawn) {
@@ -842,6 +880,10 @@ function spectate(dt, now) {
 function arenaChoices() {   // in an arena you come back on a base point (or next to a member of your team), not where you like
   const rs = el('mpRespawnAt'); rs.textContent = '';
   for (const [v, t] of [['base', 'На базе арены']].concat(MP.clan ? [['mate', 'Рядом с товарищем']] : [])) { const o = document.createElement('option'); o.value = v; o.textContent = t; rs.append(o); }
+}
+function startChoices() {   // before a game (initUi, leaveGame): every choice; 'hello' drops the teammate without a team, an arena puts its own
+  const rs = el('mpRespawnAt'); rs.textContent = '';
+  for (const [v, t] of [['mate', 'Рядом с товарищем'], ['rand', 'Случайное место']].concat(PLACES.map((p, i) => [i, p[0]]))) { const o = document.createElement('option'); o.value = v; o.textContent = t; rs.append(o); }
 }
 function freeChoices() {   // the open city (the race ended): the chosen place, a member of your team or anywhere
   const rs = el('mpRespawnAt'); rs.textContent = '';
@@ -1028,7 +1070,7 @@ function onMsg(m) {
     case 'kicked': case 'banned': {   // the admin panel put the player out (server/admin.mjs): the screen says why, in the lobby and over the fight
       const left = +m.left || 0, term = left ? ' ещё на ' + (left < 7200000 ? Math.ceil(left / 60000) + ' мин' : left < 172800000 ? Math.round(left / 3600000) + ' ч' : Math.round(left / 86400000) + ' дн') : ' навсегда';
       const text = m.t === 'kicked' ? 'Вас исключил администратор' + (m.why ? ': ' + m.why : '') + '.' : 'Аккаунт заблокирован администратором' + term + (m.why ? ': ' + m.why : '') + '.';
-      el('mpMsg').textContent = text; const h = el('mpOver').querySelector('h2'); if (h) h.textContent = text;
+      el('mpMsg').textContent = text; MP.note = text; const h = el('mpOver').querySelector('h2'); if (h) h.textContent = text;   // MP.note: the lobby shows it again after leaveGame
       break;
     }
   }
@@ -1109,10 +1151,10 @@ function initUi() {   // the fields of the player and of the training: once, whe
   const acc = account(); if (acc) el('mpName').value = acc.name;   // the account's nick belongs to its key on the server
   el('mpName').placeholder = 'Игрок' + (100 + Math.floor(Math.random() * 900));
   if (!el('mpName').value) el('mpName').value = el('mpName').placeholder;
-  const rs = el('mpRespawnAt'); rs.textContent = ''; for (const [v, t] of [['mate', 'Рядом с товарищем'], ['rand', 'Случайное место']].concat(PLACES.map((p, i) => [i, p[0]]))) { const o = document.createElement('option'); o.value = v; o.textContent = t; rs.append(o); }
+  startChoices();
   el('goPlay').onclick = () => join(); el('stormLobby').onclick = stormGoLobby; el('goTrain').onclick = () => { const o = { bots: +el('trBots').value, level: el('trLevel').value, arena: el('trArena').value }; try { localStorage.setItem('dpils.train', JSON.stringify(o)); } catch (e) {} join({ ...o, time: el('trTime').value }); };   // the time of day is kept apart (lighting.js timePref)
-  try { const t = JSON.parse(localStorage.getItem('dpils.train') || '{}'); for (const [k, id] of [['bots', 'trBots'], ['level', 'trLevel'], ['arena', 'trArena']]) if (t[k] != null && [...el(id).options].some(o => o.value === String(t[k]))) el(id).value = t[k]; } catch (e) {} el('mpRespawn').onclick = respawn; el('mpSpecCam').onclick = specCam; specCamUi(); el('mpLeave').onclick = () => location.reload(); el('mpOverBtn').onclick = () => location.reload();
-  el('bLeave').onclick = () => location.reload();
+  try { const t = JSON.parse(localStorage.getItem('dpils.train') || '{}'); for (const [k, id] of [['bots', 'trBots'], ['level', 'trLevel'], ['arena', 'trArena']]) if (t[k] != null && [...el(id).options].some(o => o.value === String(t[k]))) el(id).value = t[k]; } catch (e) {} el('mpRespawn').onclick = respawn; el('mpSpecCam').onclick = specCam; specCamUi(); el('mpLeave').onclick = () => leaveGame(); el('mpOverBtn').onclick = () => leaveGame();
+  el('bLeave').onclick = () => leaveGame();   // back to the lobby of the same door, the page stays (leaveGame)
 }
 
 /* ---------- input ---------- */

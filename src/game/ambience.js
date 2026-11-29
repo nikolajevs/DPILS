@@ -109,5 +109,12 @@ function ambTick(dt) {
   }
   if (E.road > 0.3 && (carT -= dt) <= 0) { carT = 3 + Math.random() * 9; car(); }
 }
+// out of the fight (mp.js leaveGame): the wind, the water, the traffic and the hum fade away; the next fight's first
+// probe brings them back for its own place
+function quiet() {
+  if (!ctx || !N) return;
+  for (const n of [N.wind, N.water, N.splash, N.traffic, N.hum]) set(n, 0);
+  probeT = 0; last = null;
+}
 const ambStatus = () => ({ on: !!ctx, ...(last || {}) });
-export { ambStatus, ambTick, probe as ambProbe, start as ambStart };
+export { ambStatus, ambTick, probe as ambProbe, quiet as ambQuiet, start as ambStart };

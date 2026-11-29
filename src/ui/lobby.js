@@ -166,9 +166,13 @@ function showChar(key) {
    Taken after the first figure stands on the pedestal, one at a time as the files come: each model prepared for the
    portrait's target beforehand, the shot itself in one task (the figure of the stage steps off the pedestal for it and
    is back before the next frame), its pixels read back without waiting for the GPU. Taken all at once before the first
-   figure, they stopped the page for about three seconds. */
+   figure, they stopped the page for about three seconds. A fight that begins stops the run (none is taken under it);
+   the lobby the player comes back to takes the rest (openLobby): the page is not reloaded for it any more. */
+const posed = new Set();   // the characters done with: the portrait on the card, or no file to take it from
+let shooting = false;
 function portraits() {
-  if (shots || !renderer) return shots;
+  if (shooting || !renderer || posed.size === CHAR_KEYS.length) return shots;
+  shooting = true;
   let done; shots = new Promise(r => { done = r; });
   const W = 400, H = 480, OW = 200, OH = 240;
   const rt = new THREE.WebGLRenderTarget(W, H);
@@ -182,8 +186,9 @@ function portraits() {
   const octx = out.getContext('2d');
   const made = [];   // disposed together at the end: the models of different characters may share programs
   async function shot(key) {
-    if (!hasChar(key)) return;   // its file did not come: the card keeps the silhouette
-    if (fighting()) return;   // the fight has begun: no portraits under it; the page reloads for the next lobby
+    if (posed.has(key)) return;
+    if (!hasChar(key)) { posed.add(key); return; }   // its file did not come: the card keeps the silhouette
+    if (fighting()) return;   // the fight has begun: no portraits under it; the lobby after it takes this one
     const a = makeAvatar(key); if (!a) return;
     made.push(a);
     a.update(0.016, IDLE);
@@ -203,13 +208,14 @@ function portraits() {
     octx.clearRect(0, 0, OW, OH); octx.drawImage(big, 0, 0, OW, OH);
     const c = cards[key];
     if (c) { c.img.src = out.toDataURL('image/png'); c.img.hidden = false; c.ph.hidden = true; }
+    posed.add(key);
   }
   let queue = Promise.resolve(), left = CHAR_KEYS.length;
   for (const key of CHAR_KEYS) Promise.all([loadChar(key), loadAK()]).then(() => {
     queue = queue.then(() => shot(key)).catch(e => console.error(e)).then(() => {
       if (--left) return;
       rt.dispose(); for (const a of made) disposeAvatar(a);
-      done();
+      shooting = false; done();
     });
   });
   return shots;
@@ -414,6 +420,7 @@ function openLobby(s) {
   step = s; open = true;
   for (const p of painters) p();   // prepareUi restored the selects from localStorage without a 'change'
   buildCards(); ensureRenderer(); refresh(); updateTeam();   // the renderer first: the ring takes its colour, refresh asks for the figure
+  if (av) portraits();   // back from a fight that cut them short: the rest of the portraits (the same figure asks for nothing)
   if (!raf) { lastT = performance.now(); raf = requestAnimationFrame(tick); }
   if (!matchPoll) { matchStatus(); matchPoll = setInterval(matchStatus, 10000); }
 }
