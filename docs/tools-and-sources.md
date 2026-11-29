@@ -9,6 +9,7 @@
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
 | Claude | claude/magical-hamilton-fh8tt9 | Фото-текстуры земли (трава, асфальт, брусчатка, гравий) | src/render/textures.js, textures/detail_*.webp |
+| Claude | claude/ram-consumption-c77044 | Память: копии геометрии, холстов и картинок моделей освобождаются после загрузки на видеокарту | src/render/release.js, src/main.js |
 
 ## Автономный цикл улучшений
 
