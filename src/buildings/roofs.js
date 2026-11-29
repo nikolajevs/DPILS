@@ -1,0 +1,75 @@
+import { BGRID, BLD, COL } from '../world/data.js';
+import { pip } from '../core/util.js';
+
+/* ---------- the roofs the body stands on ----------
+   A house whose roof the builder knows registers it here (roofSet): the surface over its outline — flat at one
+   height, or the slopes of a gable, a hip or the ring of an inset roof up to its flat top — in absolute metres (the
+   level the house stands at on its slope included), and the top of its walls (the eaves, or the parapet over a flat
+   roof). The walk (src/game/player.js) stands on the highest roof under the feet that is not above them (roofLift),
+   and the walls of such a house stop the body only below their top (wallTop): over the parapet the body steps off and
+   falls, from a taller roof it drops onto a lower one. The plant on a roof (the lift machine rooms of the 9-storey
+   blocks, the vent stacks) is a wall of its own height there. A house the builder does not know (a landmark, a church,
+   a canopy) keeps walls as tall as the sky, as before: nobody gets onto it.
+
+   The game server knows the houses by their cadastre height only (server/world.mjs): a body on a roof is above its
+   roof line there as long as the drawn roof and the cadastre agree, which is what src/buildings/ladders.js checks
+   before it hangs a ladder on a house. */
+const RISE = 0.4;   // a roof this much over the feet is still a step up (the walk's STEP)
+// the top of each walking-collision segment (COL), absolute; a segment not set here is as tall as the sky
+let WT = new Float32Array(0);
+function wallTopSet(c0, c1, y) {
+  if (c1 <= c0) return;
+  if (c1 > WT.length) { const n = new Float32Array(Math.max(c1, WT.length * 2, 1 << 16)).fill(Infinity); n.set(WT); WT = n; }
+  WT.fill(y, c0, c1);
+}
+const wallTop = id => id < WT.length ? WT[id] : Infinity;
+// the shortest way from (x, z) to the outline r
+function edgeDist(r, x, z) {
+  let d = 1e9; const n = r.length >> 1;
+  for (let i = 0, j = n - 1; i < n; j = i++) {
+    const ax = r[2 * j], az = r[2 * j + 1], dx = r[2 * i] - ax, dz = r[2 * i + 1] - az, l2 = dx * dx + dz * dz;
+    let t = l2 ? ((x - ax) * dx + (z - az) * dz) / l2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t;
+    const e = Math.hypot(x - ax - t * dx, z - az - t * dz); if (e < d) d = e;
+  }
+  return d;
+}
+/* the height of the roof r at (x, z) inside its outline. r.k: 0 flat at r.y; 1 a gable, the ridge r.y along the long
+   axis of the box r.o, falling r.tp a metre across; 2 a hip, the ends falling r.es a metre past r.rr from the middle;
+   3 an inset roof, rising r.tp a metre from the walls (r.e at the wall line) up to its flat top r.y */
+function roofY(r, x, z) {
+  if (r.k === 0) return r.y;
+  if (r.k === 3) return Math.min(r.y, r.e + edgeDist(r.ring, x, z) * r.tp);
+  const o = r.o, dx = x - o.cx, dz = z - o.cz, u = Math.abs(dx * o.ux + dz * o.uz), v = Math.abs(dz * o.ux - dx * o.uz);
+  return r.k === 1 ? r.y - v * r.tp : r.y - Math.max(v * r.tp, (u - r.rr) * r.es);
+}
+/* The builder has drawn house bid with the roof r (heights over the level it stands at, gb absolute), and its walls
+   are the COL segments [c0, c1). rings: its outline and courtyards. plant: the boxes on the roof
+   [{ cx, cz, ux, uz, ha, hb, y1 }] (half sizes along u and across, the top over the level), walls up there. */
+function roofSet(bid, r, gb, c0, c1, rings, plant) {
+  const b = BLD[bid], R = { ...r, y: r.y + gb, e: (r.e ?? r.y) + gb, wt: r.wt + gb };
+  R.lo = Math.min(R.y, R.e);   // the lowest point of the roof: under it a query need not look further
+  if (R.k === 3) R.ring = rings[0];
+  b.rf = R; b.rh = rings.length > 1 ? rings.slice(1) : null;   // the courtyards are open below the roof line
+  wallTopSet(c0, c1, R.wt);
+  if (plant) for (const p of plant) {
+    const vx = -p.uz, vz = p.ux, P = (su, sv) => [p.cx + p.ux * su * p.ha + vx * sv * p.hb, p.cz + p.uz * su * p.ha + vz * sv * p.hb];
+    const q = [P(-1, -1), P(1, -1), P(1, 1), P(-1, 1)], s0 = COL.s.length / 6;
+    for (let i = 0; i < 4; i++) { const a = q[i], e = q[(i + 1) % 4]; COL.add(a[0], a[1], e[0], e[1], 0, 0); }
+    wallTopSet(s0, COL.s.length / 6, p.y1 + gb);
+  }
+}
+// the highest roof under (x, z) that is not above the feet at alt (absolute), or −Infinity: the body stands on it
+function roofLift(x, z, alt) {
+  const l = BGRID.get((Math.floor(x / 60) + 2000) * 4096 + Math.floor(z / 60) + 2000); if (!l) return -Infinity;
+  let best = -Infinity; const lim = alt + RISE;
+  for (let q = 0; q < l.length; q++) {
+    const b = BLD[l[q]], r = b.rf; if (!r || r.lo > lim) continue;
+    const bb = b.bb; if (x < bb[0] || x > bb[2] || z < bb[1] || z > bb[3]) continue;
+    const y = roofY(r, x, z); if (y > lim || y <= best) continue;
+    if (!pip(x, z, b.ring) || (b.rh && b.rh.some(h => pip(x, z, h)))) continue;
+    best = y;
+  }
+  return best;
+}
+
+export { RISE, roofLift, roofSet, roofY, wallTop };

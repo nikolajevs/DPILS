@@ -10,6 +10,7 @@ import { camShake } from './nades.js';
 import { perfSample, perfTick } from './perf.js';
 import { updateTags, updateTransit } from '../transit/transit.js';
 import { lmTick } from '../landmarks/index.js';
+import { ladTick } from '../buildings/ladders.js';
 import { sky, terrainH } from '../world/terrain.js';
 import { U, camera, renderer, scene } from '../render/renderer.js';
 import { gpuBegin, gpuEnd } from '../render/gputime.js';
@@ -38,7 +39,7 @@ function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); perfTick(Math.min(5, (now - last) / 1000)); last = now; clock += dt;
   if (STATE.started) { if ($('start').hidden && big.hidden && !(MP.on && MP.dead)) step(dt); }
   else if (!STATE.warmView) { STATE.introT += reduceMotion ? 0 : dt; P.yaw = 0.6 + STATE.introT * 0.05; P.x = -1350 + Math.sin(P.yaw) * 420; P.z = 1250 + Math.cos(P.yaw) * 420; P.y = 150 + terrainH(P.x, P.z); P.pitch = -0.33; }
-  mpTick(dt); updateTransit(dt); lmTick(); dayTick();   // dayTick: the sun and the light of the running day (lighting.js)
+  mpTick(dt); updateTransit(dt); lmTick(); ladTick(); dayTick();   // dayTick: the sun and the light of the running day (lighting.js)
   stormLight();   // the storm's flashes and its dark over the day's own light (storm-fx.js): after dayTick, which rewrites it
   if (!reduceMotion) U.time.value = clock;
   staticTick(now);   // the frozen matrices of the built city: one that moved gets its own back (src/render/static-world.js)

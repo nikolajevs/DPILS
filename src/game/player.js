@@ -5,6 +5,8 @@ import { upLow } from '../world/underpass.js';
 import { rbLow } from '../world/bridge-railway.js';
 import { parkedAt, parkedPush } from '../landmarks/parking.js';
 import { staticCarPush } from '../world/cars.js';
+import { roofLift, wallTop } from '../buildings/roofs.js';
+import { ladderGrab } from '../buildings/ladders.js';
 import { SET } from './settings.js';
 import { HX, HY } from '../core/env.js';
 
@@ -13,8 +15,9 @@ import { HX, HY } from '../core/env.js';
 // vx/vz: the walk's own velocity — it ramps up and brakes (MOVE), so the strafe is not "on rails";
 // kx/kz: the blast knockback (the server's 'push'), a horizontal velocity that decays as it slides;
 // fallTop: the apex of the current flight (absolute feet height); landH: the height just landed from (mp.js reports it
-// to the server, which owns the damage); land: the camera dip of a hard landing, decaying
-const P = { x: -1487, y: 1.7, z: 1263, yaw: 0.6, pitch: 0, fly: false, walked: 0, eye: 1.7, up: 0, vy: 0, crouch: false, vx: 0, vz: 0, kx: 0, kz: 0, fallTop: 0, landH: 0, land: 0, speedMul: 1 };   // speedMul: the «Царь горы» Lutheran bell hastens the holding side (mp.js sets it)
+// to the server, which owns the damage); land: the camera dip of a hard landing, decaying;
+// lad: the fire ladder held (its feet at lf, absolute), mantle: the move over its parapet, ladCool: no new hold yet
+const P = { x: -1487, y: 1.7, z: 1263, yaw: 0.6, pitch: 0, fly: false, walked: 0, eye: 1.7, up: 0, vy: 0, crouch: false, vx: 0, vz: 0, kx: 0, kz: 0, fallTop: 0, landH: 0, land: 0, speedMul: 1, lad: null, lf: 0, mantle: null, ladCool: 0 };   // speedMul: the «Царь горы» Lutheran bell hastens the holding side (mp.js sets it)
 const JUMP = { v: 6.4, g: 21, eyeStand: 1.7, eyeCrouch: 1.1, crouchSpeed: 1.8 };
 // the weight of the walk, m/s²: accel — the ramp-up to the keyed speed (6 m/s in ~0.15 s, the sprint 11 in ~0.28 s),
 // decel — the brake when the keys are released (a ~0.3 m slide from the jog, ~1.1 m from the sprint),
@@ -30,12 +33,68 @@ function freeSpot(x, z) {
   for (let r = 4; r < 400; r += 5) for (let k = 0; k < 14; k++) { const a = k / 14 * 6.283 + r, nx = x + Math.cos(a) * r, nz = z + Math.sin(a) * r; if (!bad(nx, nz)) return [nx, nz]; }
   return [x, z];
 }
-function collide(feet) {   // feet: the height the walker stands at; under the deck of Vienības tilts only the walls under it count, on it only the walls of the deck
+// feet: the height the walker stands at; under the deck of Vienības tilts only the walls under it count, on it only the
+// walls of the deck. alt: the feet now, absolute (over feet in a jump): a house wall stops the body only below its top
+// (src/buildings/roofs.js wallTop) — on a roof, or jumping over its parapet, the walls of the house below are no wall
+function collide(feet, alt = feet) {
+  const high = alt - terrainH(P.x, P.z) > 2.5;   // up on a roof the cars in the street below do not push
   for (let it = 0; it < 2; it++) { const low = upLow(P.x, P.z, feet), rlow = rbLow(P.x, P.z, feet); COL.near(P.x, P.z, 0.45, (id, d, px, pz) => {
     const tg = COL.s[id * 6 + 5]; if (tg === 1 && low || tg === 2 && !low || tg === 3 && !rlow) return;   // tag 3: the walls under the ends of the railway bridge
+    if (alt >= wallTop(id) - 0.05) return;
     const Rr = 0.45 + COL.s[id * 6 + 4]; if (d >= Rr || d < 1e-5) return; const k = (Rr - d) / d; P.x += (P.x - px) * k; P.z += (P.z - pz) * k;
-  }); parkedPush(P); staticCarPush(P);   // and the cars parked at this time of day and the standing ones
+  }); if (!high) { parkedPush(P); staticCarPush(P); }   // and the cars parked at this time of day and the standing ones
   const [sx, sz] = shorePush(P.x, P.z, 0.45); P.x = sx; P.z = sz; }   // deep water holds its bank: slide along it, no revert
+}
+// the ground under the body: the walk's own (sidewalks, steps, decks, ramparts — walkLift, prev the ground it stood on)
+// or the roof of a house that is not above the feet at alt (src/buildings/roofs.js)
+function groundAt(x, z, prev, alt) { const g = walkLift(x, z, prev), r = roofLift(x, z, alt); return r > g ? r : g; }
+
+/* ---------- the fire ladders (src/buildings/ladders.js) ----------
+   Walking into a ladder from the street (or jumping at it) takes hold of it; so does walking over the edge of its roof
+   at the top. On it the keys towards the wall climb and away from it go down, whichever way the player looks (looking
+   at the wall W climbs, coming over the edge facing out W goes down); Shift climbs faster, the crouch key slides down
+   the rails, the jump key lets go with a push off the wall (and the fall from there hurts as any fall). At the foot the
+   body stands on the ground; at the top it goes over the parapet onto the roof (mantle), and back over it to climb
+   down. No gravity and no fall on the rungs: the server sees a body moving up and down a wall at climbing speed. */
+const CLIMB = { up: 2.4, run: 3.4, slide: 6.5, off: 0.6, cool: 0.45 };   // m/s; off: the body from the face of the wall (the rungs 0.41 m before the eyes)
+const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+function grab(G, alt) {
+  const L = G.L; P.lad = L; P.vx = P.vz = P.kx = P.kz = 0; P.vy = 0; P.up = 0; P.fallTop = 0; P.crouch = false;
+  if (G.top) {   // from the roof: up over the parapet, out and down onto the rungs, the head over the edge
+    P.lf = alt; P.mantle = { up: false, t: 0, T: 0.55, x0: P.x, z0: P.z, f0: alt, x1: L.x + L.nx * CLIMB.off, z1: L.z + L.nz * CLIMB.off, fm: Math.max(L.wt, alt) + 0.08, f1: L.wt - 1.3, k: 0.4, h0: 0.1, h1: 0.8 };
+  } else P.lf = Math.max(alt, L.g);
+}
+function climb(dt, wx, wz, run) {
+  const L = P.lad, M = P.mantle;
+  P.vx = P.vz = P.kx = P.kz = 0; P.vy = 0; P.up = 0; P.fallTop = 0; P.crouch = false;
+  P.eye += (JUMP.eyeStand - P.eye) * Math.min(1, dt * 12); P.land *= Math.exp(-7 * dt); if (P.land < 0.005) P.land = 0;
+  if (M) {   // over the parapet: the body rises over it first, then moves across, then settles (on the roof or the rungs)
+    if (M.px !== undefined && Math.hypot(P.x - M.px, P.z - M.pz) > 2) { P.mantle = null; P.lad = null; return; }   // put somewhere else meanwhile
+    M.t += dt; const u = Math.min(1, M.t / M.T), s = smooth(M.h0, M.h1, u);
+    P.x = M.px = M.x0 + (M.x1 - M.x0) * s; P.z = M.pz = M.z0 + (M.z1 - M.z0) * s;
+    P.lf = u < M.k ? M.f0 + (M.fm - M.f0) * smooth(0, 1, u / M.k) : M.fm + (M.f1 - M.fm) * smooth(0, 1, (u - M.k) / (1 - M.k));
+    P.y = P.lf + P.eye;
+    if (u >= 1) { P.mantle = null; if (M.up) { P.lad = null; P.ladCool = CLIMB.cool; } }
+    return;
+  }
+  const sx = L.x + L.nx * CLIMB.off, sz = L.z + L.nz * CLIMB.off;
+  // put somewhere else (a respawn, the server's correction, the spectator's view): let go
+  if (Math.hypot(P.x - sx, P.z - sz) > 2.5 || Math.abs(P.y - P.eye - P.lf) > 2.5) { P.lad = null; return; }
+  if (STATE.mp && keys.has(SET.keys.jump)) {   // let go with a push off the wall: a fall from here
+    P.lad = null; P.ladCool = CLIMB.cool; P.vx = L.nx * 3; P.vz = L.nz * 3; P.vy = 2.5;
+    const g = groundAt(sx, sz, L.g, P.lf); P.up = Math.max(0.002, P.lf - g); P.fallTop = P.lf; P.y = P.lf + P.eye; return;
+  }
+  const inN = wx * L.nx + wz * L.nz;   // the keys towards the wall (−) or away from it (+)
+  let v = Math.abs(inN) > 0.2 ? -Math.sign(inN) * (run ? CLIMB.run : CLIMB.up) : 0;
+  if (keys.has(SET.keys.crouch)) v = -CLIMB.slide;
+  P.lf += v * dt; P.walked += Math.abs(v) * dt * 0.5;
+  const k = Math.min(1, dt * 10); P.x += (sx - P.x) * k; P.z += (sz - P.z) * k;   // onto the rungs
+  if (v < 0 && P.lf <= L.g) { P.lf = L.g; P.lad = null; P.ladCool = 0.3; }   // down at the foot: standing on the ground
+  else if (v > 0 && P.lf >= L.wt - 1.25) {   // the head over the parapet: over it onto the roof
+    P.lf = L.wt - 1.25;
+    P.mantle = { up: true, t: 0, T: 0.6, x0: P.x, z0: P.z, f0: P.lf, x1: L.x - L.nx * 0.75, z1: L.z - L.nz * 0.75, fm: Math.max(L.wt, L.yr) + 0.08, f1: L.yr, k: 0.55, h0: 0.35, h1: 1 };
+  }
+  P.y = P.lf + P.eye;
 }
 /* The flying camera: no collisions, the ground is the floor (2 m above it) and 1500 m the ceiling. P.fly marks it;
    the game itself never flies — it is the free view of the dead man (spectate in mp.js, base 10 m/s) and the camera
@@ -64,7 +123,11 @@ function step(dt) {
   f += touch.mz; s += touch.mx;
   const run = keys.has(SET.keys.run) || keys.has('ShiftRight');
   const l = Math.hypot(f, s); if (l > 1) { f /= l; s /= l; }
-  const sy = Math.sin(P.yaw), cy = Math.cos(P.yaw);
+  const sy = Math.sin(P.yaw), cy = Math.cos(P.yaw), wx = -sy * f + cy * s, wz = -cy * f - sy * s;   // where the keys point, in the plane
+  if (P.ladCool > 0) P.ladCool -= dt;
+  if (P.lad) { climb(dt, wx, wz, run); return; }   // on a fire ladder (or going over its parapet)
+  if (P.ladCool <= 0 && l > 0.01) { const alt = P.y - P.eye, G = ladderGrab(P.x, P.z, alt, wx, wz); if (G) { grab(G, alt); climb(dt, wx, wz, run); return; } }
+  const alt0 = P.y - P.eye;   // the feet now, absolute: over the ground by P.up in a flight
   {
     const sp = (P.crouch ? JUMP.crouchSpeed : run ? 11 : 6) * (P.speedMul || 1);   // 6 m/s by default: a brisk jog, the run clip plays at its own rate; Shift is the sprint
     const tx = (-sy * f + cy * s) * sp, tz = (-cy * f - sy * s) * sp;   // where the keys want to go, m/s
@@ -78,8 +141,8 @@ function step(dt) {
       let feet = P.y - P.eye - P.up;   // where the feet stood at the last frame
       const n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.3)); dx /= n; dz /= n;
       for (let i = 0; i < n; i++) {
-        const ox = P.x, oz = P.z; P.x += dx; P.z += dz; collide(feet);
-        const gNew = walkLift(P.x, P.z, feet);
+        const ox = P.x, oz = P.z, alt = air ? alt0 : feet; P.x += dx; P.z += dz; collide(feet, alt);
+        const gNew = groundAt(P.x, P.z, feet, alt);
         if (!air && gNew - feet > STEP) { P.x = ox; P.z = oz; P.vx = P.vz = 0; break; }   // a rise too tall to step: a wall
         feet = gNew;   // a kerb or a tread: the feet follow the slab up
       }
@@ -91,8 +154,8 @@ function step(dt) {
     let feet = P.y - P.eye - P.up; const n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.3)); dx /= n; dz /= n;
     const air = P.up > 0.001 || P.vy > 0;
     for (let i = 0; i < n; i++) {
-      const ox = P.x, oz = P.z; P.x += dx; P.z += dz; collide(feet);
-      const gNew = walkLift(P.x, P.z, feet);
+      const ox = P.x, oz = P.z, alt = air ? alt0 : feet; P.x += dx; P.z += dz; collide(feet, alt);
+      const gNew = groundAt(P.x, P.z, feet, alt);
       if (!air && gNew - feet > STEP) { P.x = ox; P.z = oz; P.kx = P.kz = 0; break; }
       feet = gNew;
     }
@@ -102,8 +165,9 @@ function step(dt) {
   P.x = Math.max(-HX, Math.min(HX, P.x)); P.z = Math.max(-HY, Math.min(HY, P.z));
   const ground = P.y - P.eye - P.up;   // the ground under the feet at the last frame (walkLift uses it to tell bridges from what is under them)
   P.crouch = keys.has(SET.keys.crouch) && P.up <= 0.001;   // crouch: C (hold)
-  const gNow = walkLift(P.x, P.z, ground);
+  const gW = walkLift(P.x, P.z, ground), gR = roofLift(P.x, P.z, ground + P.up), gNow = gR > gW ? gR : gW;   // the street, or a roof not above the feet
   if (ground - gNow > 0.5 + 12 * dt) P.up += ground - gNow;   // stepped off an edge: the ground fell away faster than any slope — keep the feet where they were and fall, no teleport down
+  else if (gR > gW && gNow > ground && (P.up > 0.001 || P.vy > 0)) P.up = Math.max(0, P.up - (gNow - ground));   // came over a roof in a flight: the height over it, the feet where they are
   if (STATE.mp && keys.has(SET.keys.jump) && P.up <= 0.001 && !P.crouch) P.vy = JUMP.v;   // jump (space)
   if (P.vy !== 0 || P.up > 0) {   // in the air: a jump, a blast's kick up or a fall from an edge
     P.fallTop = Math.max(P.fallTop, gNow + P.up);   // the apex of the flight, absolute feet height

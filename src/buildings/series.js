@@ -190,7 +190,8 @@ function serQuad(b, x1, z1, x2, z2, y0, y1, nx, nz, tint, u0, u1, v0, v1, i0, i1
   const Cc = b.vert(x2, y1, z2, nx, 0, nz, tint, u1, v1, i0, i1, i2), D = b.vert(x1, y1, z1, nx, 0, nz, tint, u0, v1, i0, i1, i2);
   if ((z1 - z2) * nx + (x2 - x1) * nz > 0) { b.tri(A, B, Cc); b.tri(A, Cc, D); } else { b.tri(A, Cc, B); b.tri(A, D, Cc); }
 }
-// recognise a standard block and build it; false leaves the house to the generic builder
+// recognise a standard block and build it; false leaves the house to the generic builder. A block of the series gives
+// back its roof as the body stands on it (src/buildings/roofs.js): see serWing; Miera iela 143 and the Kandavas yard: true
 function serBuild(rec, rings, outer, T, id, seed) {
   const K = kimOf(outer); if (K) return kimBuild(rec, outer, T, id, seed, K);   // a block of Ķīmija as photographed (kimija.js)
   if (mieraOf(outer)) return mieraBuild(T, id, seed);   // Miera iela 143: two passages through the block (miera.js)
@@ -199,8 +200,7 @@ function serBuild(rec, rings, outer, T, id, seed) {
   const o = obb(outer); if (!o || o.fill < 0.93) return false;
   const type = serType(fl, 2 * o.a, 2 * o.b); if (!type) return false;
   const ent = rnd(id, 51) < 0.5 ? -1 : 1, other = type === 'k5' && rnd(id, 52) > 0.65 ? 'C' : 'B';
-  serWing(T, o, fl, type, id, seed, { ent, other, tint: hb(pick(SER[type].pal, id, 1)), pitched: type === 'k5' && rec[4] >= 16 });
-  return true;
+  return serWing(T, o, fl, type, id, seed, { ent, other, tint: hb(pick(SER[type].pal, id, 1)), pitched: type === 'k5' && rec[4] >= 16 });
 }
 // the series of a block of fl storeys, L × D m; tall blocks whose length is a whole number of 25.9 m sections are the
 // panel series, the rest are brick
@@ -212,7 +212,10 @@ function serType(fl, L, Dp) {
    other the façade of the other side ('B' balconies, 'C' plain), tint, endTint the colour of the ends, pitched,
    mode the wall (0 the atlas, 1 plaster, 2 pebble-finish panels), bands the red-brick bands, strip the stairs glazed,
    pil the brick pilasters, bal the colours of the balcony fronts, join {'-1': true, '1': true} the ends against another
-   wing (no end wall, no parapet there), wing (short wings: one section is enough). */
+   wing (no end wall, no parapet there), wing (short wings: one section is enough).
+   Returns the roof as the body stands on it (src/buildings/roofs.js): flat with its parapet or the low gable, the top
+   of the walls, the plant on it (plant: the lift machine rooms, the vent stacks) and the middle of each free end wall
+   (ends: where a fire ladder goes, src/buildings/ladders.js; len: the length of the block). */
 function serWing(T, o, fl, type, id, seed, opt) {
   const S = SER[type], G = T.m, Dd = T.d, { ux, uz, a, b } = o, vx = -uz, vz = ux, fh = 2.8, yb = S.yb, H = yb + fl * fh, L = 2 * a;
   const nSec = Math.max(opt.wing || fl >= 8 ? 1 : 2, Math.round(L / S.W)), secW = L / nSec, tint = opt.tint, join = opt.join || {};
@@ -227,7 +230,8 @@ function serWing(T, o, fl, type, id, seed, opt) {
   const plinth = hb(type === 'p5' || mode === 2 ? '#8f8c86' : '#9a968f');
   if (!join[-1] && !join[1]) { vband(G.plain, ring, 0, yb, plinth); band(G.plain, ring, offsetRing(ring, 0.06), yb, hb('#a29e97'), false); }
   else for (const [s0, t0, s1, t1, nx, nz] of serEdges(join)) wallStrip(G.plain, P(s0, t0, 0), P(s1, t1, 0), 0, yb, plinth, ux * nx + vx * nz, uz * nx + vz * nz);
-  const pitched = opt.pitched;
+  const pitched = opt.pitched, plant = [], ends = [];
+  for (const su of [-1, 1]) if (!join[su]) { const c = P(su, 0, 0); ends.push({ x: c[0], z: c[2], nx: ux * su, nz: uz * su }); }
   if (pitched) { const ov = 0.45, tp = 0.24, A = a + ov, B = b + ov, yE = H - ov * tp, yR = H + b * tp, RT = hb(pick(['#8c8f8e', '#7f8383', '#96958f', '#6f7476'], id, 3));
     for (const sv of [-1, 1]) roofFace(G.roof, [P(-1, sv, yE, A, B), P(1, sv, yE, A, B), P(1, 0, yR, A, 0), P(-1, 0, yR, A, 0)], ux, uz, RT, 1, seed);
     for (const su of [-1, 1]) polyA(G.plain, [P(su, -1, H), P(su, 1, H), P(su, 0, yR, a, 0)], sh(tint, 0.86), ux * su, 0, uz * su);
@@ -239,7 +243,8 @@ function serWing(T, o, fl, type, id, seed, opt) {
       polyA(G.plain, [[A0[0], H + 0.45, A0[2]], [A1[0], H + 0.45, A1[2]], [A1[0] - n0 * 0.3, H + 0.45, A1[2] - n1 * 0.3], [A0[0] - n0 * 0.3, H + 0.45, A0[2] - n1 * 0.3]], hb('#8e8b85'), 0, 1, 0); } }
   // roof plant: lift machine rooms of the 9-storey blocks, vent stacks of the 5-storey ones
   for (let k = 0; k < nSec; k++) { const t = (-a + (k + 0.5) * secW) / a, c = P(t, 0, 0);
-    if (fl >= 8) box(G.plain, c[0], c[2], ux, uz, 2.4, 1.7, H, H + 2.8, sh(tint, 0.94)); else if (!pitched) box(Dd.plain, c[0] + vx * 1.5, c[2] + vz * 1.5, ux, uz, 0.45, 0.35, H, H + 1.1, sh(tint, 0.85));
+    if (fl >= 8) { box(G.plain, c[0], c[2], ux, uz, 2.4, 1.7, H, H + 2.8, sh(tint, 0.94)); plant.push({ cx: c[0], cz: c[2], ux, uz, ha: 2.4, hb: 1.7, y1: H + 2.8 }); }
+    else if (!pitched) { box(Dd.plain, c[0] + vx * 1.5, c[2] + vz * 1.5, ux, uz, 0.45, 0.35, H, H + 1.1, sh(tint, 0.85)); plant.push({ cx: c[0] + vx * 1.5, cz: c[2] + vz * 1.5, ux, uz, ha: 0.45, hb: 0.35, y1: H + 1.1 }); }
     else box(Dd.plain, c[0], c[2], ux, uz, 0.4, 0.3, H + b * 0.24 - 0.6, H + b * 0.24 + 0.9, sh(tint, 0.82)); }
   // entrances: a door through the plinth, a concrete canopy, two steps
   for (let k = 0; k < nSec; k++) { const t = (-a + (k + 0.5) * secW) / a, c = P(t, ent, 0), nx = vx * ent, nz = vz * ent;
@@ -278,6 +283,8 @@ function serWing(T, o, fl, type, id, seed, opt) {
   if (opt.pil) for (const sv of [-1, 1]) for (let k = 0; k <= nSec * 2; k++) { if ((k === 0 && join[-1]) || (k === nSec * 2 && join[1])) continue;
     const t = Math.max(-1 + 0.32 / a, Math.min(1 - 0.32 / a, -1 + k / nSec)), c = P(t, sv, 0), nx = vx * sv, nz = vz * sv;
     box(Dd.plain, c[0] + nx * 0.14, c[2] + nz * 0.14, ux, uz, 0.32, 0.16, 0.2, H + 0.95, hb('#b0573a')); box(Dd.plain, c[0] + nx * 0.14, c[2] + nz * 0.14, ux, uz, 0.36, 0.2, H + 0.95, H + 1.05, hb('#e3cf98')); }
+  const roof = pitched ? { k: 1, o, tp: 0.24, y: H + b * 0.24, e: H - 0.45 * 0.24, wt: H } : { k: 0, y: H + 0.02, wt: H + (join[-1] || join[1] ? 0.02 : 0.45) };
+  return { ...roof, plant, ends, len: L };
 }
 // the edges of a wing that do not lie against another wing: [su0, sv0, su1, sv1, normal along u, normal along v]
 function serEdges(join) {
@@ -307,6 +314,7 @@ function kimBuild(rec, outer, T, id, seed, K) {
   const parts = (o.fill < 0.9 && serWings(outer, o)) || (o.fill >= 0.8 ? [{ o, join: {} }] : null);
   if (!parts) { SER_STAT.generic.push(id); return false; }   // too far from a rectangle and not cut into wings: the generic builder
   SER_STAT.kim++; if (parts.length > 1) for (const pt of parts) { if (pt.filler) SER_STAT.fillers++; else SER_STAT.wings++; }
+  let roof = null;   // the roof of the block for the walk: the first wing's, the plant of all; the ladder only on a block of one wing
   for (const pt of parts) {
     const w = pt.o, L = 2 * w.a, Dp = 2 * w.b, vx = -w.uz, vz = w.ux;
     if (pt.filler) { serFiller(T, w, fl, hb(K.c), id, seed); continue; }
@@ -319,9 +327,13 @@ function kimBuild(rec, outer, T, id, seed, K) {
       let on = false; ROAD.near(x, z, 6, (rid, dd) => { if (dd < ROAD.s[rid * 6 + 4] + 0.8) on = true; }); if (on) n++; } return n; };
       const h0 = hits(-1), h1 = hits(1); ent = h0 === h1 ? (rnd(id, 51) < 0.5 ? -1 : 1) : h0 > h1 ? -1 : 1; }
     const tint = hb(K.c), red = hb('#a24e36');
-    serWing(T, w, fl, type, id, seed, { ent, other: 'B', tint, endTint: K.re || kind.re ? red : null, mode: kind.mode || 0, bands: kind.bands, strip: kind.strip, pil: kind.pil, bal: K.bal, join: pt.join, wing: parts.length > 1, pitched: false, doors: true });
+    const r = serWing(T, w, fl, type, id, seed, { ent, other: 'B', tint, endTint: K.re || kind.re ? red : null, mode: kind.mode || 0, bands: kind.bands, strip: kind.strip, pil: kind.pil, bal: K.bal, join: pt.join, wing: parts.length > 1, pitched: false, doors: true });
+    if (!roof) roof = { ...r, plant: [], ends: [] };
+    roof.plant.push(...r.plant); if (parts.length === 1) roof.ends.push(...r.ends); roof.len = Math.max(roof.len, r.len);
   }
-  return true;
+  if (!roof) return true;
+  roof.wt = roof.y + 0.43;   // the parapet runs round the outline (the joins are inside it)
+  return roof;
 }
 /* An outline of right angles (an L, a U, a T, sections set off one from the next) cut into its wings: the outline in
    the frame of its bounding box snapped to its two axes, the grid of its corners' coordinates, then the largest
