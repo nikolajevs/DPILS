@@ -93,17 +93,18 @@ function bar(G, x0, x1, y0, y1, z0, z1, col) {   // a bar along one axis: its fo
 }
 function ladderGeos() {
   const W = [255, 255, 255], sec = new GB(false), brk = new GB(false), top = new GB(false);
-  for (const s of [-1, 1]) bar(sec, s * HALF - 0.01, s * HALF + 0.01, 0, SEC, OFF - 0.03, OFF + 0.03, W);   // the rails, flat bars 60 × 20 mm
-  for (let k = 0; k < 3; k++) { const y = 0.15 + 0.3 * k; bar(sec, -HALF, HALF, y - 0.011, y + 0.011, OFF - 0.011, OFF + 0.011, W); }   // the rungs, 22 mm
+  for (const s of [-1, 1]) bar(sec, s * HALF - 0.014, s * HALF + 0.014, 0, SEC, OFF - 0.03, OFF + 0.03, W);   // the rails, bars 60 × 28 mm
+  for (let k = 0; k < 3; k++) { const y = 0.15 + 0.3 * k; bar(sec, -HALF, HALF, y - 0.013, y + 0.013, OFF - 0.013, OFF + 0.013, W); }   // the rungs, 26 mm
   for (const s of [-1, 1]) bar(brk, s * HALF - 0.006, s * HALF + 0.006, -0.025, 0.025, 0, OFF - 0.03, W);   // the brackets into the wall
   // over the parapet: the rails rise 1 m, bend over it and come down 0.6 m onto the roof behind it
-  for (const s of [-1, 1]) { const x0 = s * HALF - 0.01, x1 = s * HALF + 0.01;
+  for (const s of [-1, 1]) { const x0 = s * HALF - 0.014, x1 = s * HALF + 0.014;
     bar(top, x0, x1, 0, 1.0, OFF - 0.03, OFF + 0.03, W); bar(top, x0, x1, 0.96, 1.0, -0.6, OFF - 0.03, W); bar(top, x0, x1, -0.6, 0.96, -0.63, -0.57, W);
     bar(top, x0 + s * 0.004, x1 - s * 0.004, -0.025, 0.025, 0, OFF - 0.03, W); }
-  bar(top, -HALF, HALF, 0.45 - 0.011, 0.45 + 0.011, OFF - 0.011, OFF + 0.011, W);
+  bar(top, -HALF, HALF, 0.45 - 0.013, 0.45 + 0.013, OFF - 0.013, OFF + 0.013, W);
   return [sec, brk, top].map(g => { const geo = g.mesh(null).geometry; geo.deleteAttribute('color'); return geo; });   // one paint per ladder: the instance colour
 }
-const PAINT = ['#4b4f52', '#575c55', '#6a4a3b', '#3f4447', '#5e5a54'];
+// the paint, dark and matt: grey, green-grey, red lead gone brown, near black, faded brown
+const PAINT = ['#34383b', '#3b4038', '#55372b', '#2b2e30', '#4a443d'];
 const MESHES = [];
 async function buildLadders() {
   // the tallest first: of two neighbours within SPACING the taller keeps its ladder
@@ -125,7 +126,7 @@ async function buildLadders() {
   for (const L of LAD) { const i = Math.floor(L.x / LCELL), j = Math.floor(L.z / LCELL);
     for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) { if (!di && !dj) continue; const fx = (i + di + 0.5) * LCELL, fz = (j + dj + 0.5) * LCELL;
       if (Math.abs(fx - L.x) < LCELL / 2 + 1.2 && Math.abs(fz - L.z) < LCELL / 2 + 1.2) { const k = lkey(i + di, j + dj); let l = LG.get(k); if (!l) LG.set(k, l = []); l.push(L); } } }
-  const [gSec, gBrk, gTop] = ladderGeos(), mat = std({ roughness: 0.62, metalness: 0.3 }, 'ladder');
+  const [gSec, gBrk, gTop] = ladderGeos(), mat = std({ roughness: 0.75, metalness: 0.1 }, 'ladder');
   const tiles = new Map();
   for (const L of LAD) { const k = lkey(Math.floor(L.x / 400), Math.floor(L.z / 400)); let t = tiles.get(k); if (!t) tiles.set(k, t = []); t.push(L); }
   const M = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), S1 = new THREE.Vector3(1, 1, 1), p = new THREE.Vector3(), col = new THREE.Color(), bx = new THREE.Box3();

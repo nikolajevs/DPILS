@@ -56,7 +56,7 @@ function groundAt(x, z, prev, alt) { const g = walkLift(x, z, prev), r = roofLif
    the rails, the jump key lets go with a push off the wall (and the fall from there hurts as any fall). At the foot the
    body stands on the ground; at the top it goes over the parapet onto the roof (mantle), and back over it to climb
    down. No gravity and no fall on the rungs: the server sees a body moving up and down a wall at climbing speed. */
-const CLIMB = { up: 2.4, run: 3.4, slide: 6.5, off: 0.5, cool: 0.45 };
+const CLIMB = { up: 2.4, run: 3.4, slide: 6.5, off: 0.6, cool: 0.45 };   // m/s; off: the body from the face of the wall (the rungs 0.41 m before the eyes)
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 function grab(G, alt) {
   const L = G.L; P.lad = L; P.vx = P.vz = P.kx = P.kz = 0; P.vy = 0; P.up = 0; P.fallTop = 0; P.crouch = false;
