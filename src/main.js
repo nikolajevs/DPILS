@@ -23,6 +23,7 @@ import { MIRROR_CITY } from './render/mirror-city.js';
 import { MIRROR } from './render/mirror.js';
 import { STATIC_WORLD, freezeWorld } from './render/static-world.js';
 import { BATCH, batchStatic } from './render/batch.js';
+import { RELEASE, releaseCanvases } from './render/release.js';
 import { splitBigMeshes } from './render/chunks.js';
 import { QUALITY, TIMES, dayInfo, qi, relight, setCycle, setQuality, setTime, setTimePref, timePref } from './render/lighting.js';
 import { P } from './game/player.js';
@@ -136,9 +137,10 @@ const step = (text, w, reported) => {
     await step('Рисую первый кадр…', W.frame); frame(performance.now());
     await loading.frame(); warmSamples(false);
     freezeWorld();   // the built city keeps its matrices: three stops recomputing ~6600 of them every frame (src/render/static-world.js)
+    releaseCanvases();   // the pixels of the big canvases go once the video card has them (src/render/release.js)
     loading.done();   // no summary line: the bar fades out and the load block leaves the start card
     if (document.body.classList.contains('mp')) $('view').classList.add('shown');   // the city fades in only in a fight; src/ui/startfx.js owns the rule
     enablePlay(); $('chTrain').focus();
-    window.__city = { PERF, ambProbe, ambStatus, statEvent, statsOf, MP, STATE, storm: stormState, SB, SHV, TX, treeStats: LIDAR_STATS, parking: PSTAT, series: SER_STAT, gubisce: GUB_STAT, setClock, P, setTime, setCycle, dayInfo, showTime: t => (/^h/i.test(String(t)) ? setCycle(+String(t).slice(1) / 24, Infinity) : setTime(+t)), fortPoint, walkLift, terrainH, setNight: on => setTime(on ? 2 : 0), setQuality, scene, renderer, camera, renderFrame, U, PP, TIMES, QUALITY, GPU, probeState, mirror: MIRROR, mirrorCity: MIRROR_CITY, staticWorld: STATIC_WORLD, batch: BATCH };
+    window.__city = { PERF, ambProbe, ambStatus, statEvent, statsOf, MP, STATE, storm: stormState, SB, SHV, TX, treeStats: LIDAR_STATS, parking: PSTAT, series: SER_STAT, gubisce: GUB_STAT, setClock, P, setTime, setCycle, dayInfo, showTime: t => (/^h/i.test(String(t)) ? setCycle(+String(t).slice(1) / 24, Infinity) : setTime(+t)), fortPoint, walkLift, terrainH, setNight: on => setTime(on ? 2 : 0), setQuality, scene, renderer, camera, renderFrame, U, PP, TIMES, QUALITY, GPU, probeState, mirror: MIRROR, mirrorCity: MIRROR_CITY, staticWorld: STATIC_WORLD, batch: BATCH, release: RELEASE };
   } catch (e) { console.error(e); loading.fail('Ошибка при сборке города: ' + e.message); }
 })();
