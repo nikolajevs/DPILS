@@ -314,7 +314,7 @@ function kimBuild(rec, outer, T, id, seed, K) {
   const parts = (o.fill < 0.9 && serWings(outer, o)) || (o.fill >= 0.8 ? [{ o, join: {} }] : null);
   if (!parts) { SER_STAT.generic.push(id); return false; }   // too far from a rectangle and not cut into wings: the generic builder
   SER_STAT.kim++; if (parts.length > 1) for (const pt of parts) { if (pt.filler) SER_STAT.fillers++; else SER_STAT.wings++; }
-  let roof = null;   // the roof of the block for the walk: the first wing's, the plant of all; the ladder only on a block of one wing
+  let roof = null;   // the roof of the block for the walk: the first wing's, the plant and the free ends (ladders) of all
   for (const pt of parts) {
     const w = pt.o, L = 2 * w.a, Dp = 2 * w.b, vx = -w.uz, vz = w.ux;
     if (pt.filler) { serFiller(T, w, fl, hb(K.c), id, seed); continue; }
@@ -329,7 +329,7 @@ function kimBuild(rec, outer, T, id, seed, K) {
     const tint = hb(K.c), red = hb('#a24e36');
     const r = serWing(T, w, fl, type, id, seed, { ent, other: 'B', tint, endTint: K.re || kind.re ? red : null, mode: kind.mode || 0, bands: kind.bands, strip: kind.strip, pil: kind.pil, bal: K.bal, join: pt.join, wing: parts.length > 1, pitched: false, doors: true });
     if (!roof) roof = { ...r, plant: [], ends: [] };
-    roof.plant.push(...r.plant); if (parts.length === 1) roof.ends.push(...r.ends); roof.len = Math.max(roof.len, r.len);
+    roof.plant.push(...r.plant); roof.ends.push(...r.ends); roof.len = Math.max(roof.len, r.len);   // the free ends of every wing
   }
   if (!roof) return true;
   roof.wt = roof.y + 0.43;   // the parapet runs round the outline (the joins are inside it)

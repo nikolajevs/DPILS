@@ -32,7 +32,8 @@ import { playerKey, account } from './identity.js';
 import { initLeaders } from './leaders.js';
 import { rest } from '../core/pause.js';
 import { $, reduceMotion } from '../core/env.js';
-import { arcCrackle, bellSound, boomSound, burnSound, crackSound, domeDownSound, domeHitSound, domeUpSound, fireBed, fireSound, hitSound, loadSounds, nadeBounce, shellTink, shotSound, smokeHiss, steamHiss, stepSound, stormBed, stormZap, thunderSound } from './sfx.js';
+import { arcCrackle, bellSound, boomSound, burnSound, crackSound, domeDownSound, domeHitSound, domeUpSound, fireBed, fireSound, hitSound, loadSounds, nadeBounce, rungSound, shellTink, shotSound, smokeHiss, steamHiss, stepSound, stormBed, stormZap, thunderSound } from './sfx.js';
+import { ladderOn } from '../buildings/ladders.js';
 import { clearStorm, setStorm, stormAudio, stormMapOverlay, stormState, stormTick } from './storm.js';
 import { carAt, carPath } from '../world/car-hit.js';
 import { setWhere } from './social.js';
@@ -1367,9 +1368,10 @@ function mpTick(dt) {
     const p = pose(r, t); if (!p) { g.visible = false; continue; }
     remoteSteps(r, p, now);
     const fk = flinchK(now, r.flinchT), side = fk ? (r.flinchDX || 0) * Math.cos(p.yaw) - (r.flinchDZ || 0) * Math.sin(p.yaw) : 0;   // the body jolts away from the bullet's path
-    if (r.av) { if (r.gunW !== p.w) { r.gunW = p.w; r.av.setGun(p.w); } r.av.update(dt, { speed: r.speed || 0, vx: r.vx || 0, vz: r.vz || 0, yaw: p.yaw, pitch: p.pitch, h: p.h, air: !!r.air, vy: r.vy || 0, dead: false, shotAt: r.shotAt || 0, throwAt: r.throwAt || 0, flinch: fk ? { k: fk, zone: r.flinchZone, side } : null, lod: Math.hypot(p.x - P.x, p.z - P.z) > 70 }); }
+    const cl = r.climb, cv = cl ? Math.abs(r.vy || 0) : 0;   // on a fire ladder: facing the wall, the legs stepping as fast as he climbs (src/buildings/ladders.js)
+    if (r.av) { if (r.gunW !== p.w) { r.gunW = p.w; r.av.setGun(p.w); } r.av.update(dt, { speed: cl ? cv : r.speed || 0, vx: cl ? -cl.nx * cv : r.vx || 0, vz: cl ? -cl.nz * cv : r.vz || 0, yaw: cl ? Math.atan2(cl.nx, cl.nz) : p.yaw, pitch: p.pitch, h: p.h, air: !!r.air, vy: r.vy || 0, dead: false, shotAt: r.shotAt || 0, throwAt: r.throwAt || 0, flinch: fk ? { k: fk, zone: r.flinchZone, side } : null, lod: Math.hypot(p.x - P.x, p.z - P.z) > 70 }); }
     g.visible = true; g.position.set(p.x, p.y - p.h - 0.05 * fk * (r.flinchZone === 2 ? 1 : 0.3), p.z); g.scale.y = r.av ? 1 : p.h / 1.7;   // the model crouches by its pose (avatar.js), only the simple figure is squashed
-    g.rotation.y = p.yaw; g.rotation.x = 0.075 * fk * (r.flinchZone === 1 ? 1.35 : r.flinchZone === 2 ? 0.55 : 1); g.rotation.z = -side * 0.07 * fk;   // the flinch: the torso snaps back, a leg hit buckles the knees
+    g.rotation.y = cl ? Math.atan2(cl.nx, cl.nz) : p.yaw; g.rotation.x = 0.075 * fk * (r.flinchZone === 1 ? 1.35 : r.flinchZone === 2 ? 0.55 : 1); g.rotation.z = -side * 0.07 * fk;   // the flinch: the torso snaps back, a leg hit buckles the knees
     g.userData.head.rotation.x = p.pitch; g.userData.arm.rotation.x = p.pitch * 0.6;
     if (!r.av && r.figHead) r.figHead.rotation.x = p.pitch - 0.35 * fk;   // the simple figure's head snaps back too
     if (MP.dead && MP.specMode === 0 && r.id === MP.spec) g.visible = false;   // the first-person spectate: the watched body must not cover the eye
@@ -1433,9 +1435,15 @@ function footstep(vol, pan, bright, low) {
   } catch (e) {}
 }
 // your own steps (one per two metres walking, three running; crouching is silent) and the thud of a landing
-let ownX = 0, ownZ = 0, ownStride = 0, wasUp = 0;
+let ownX = 0, ownZ = 0, ownStride = 0, wasUp = 0, ownY = 0, rungAcc = 0;
 function ownSteps(dt) {
   if (MP.dead) { ownX = P.x; ownZ = P.z; wasUp = 0; return; }
+  if (P.lad) {   // on a fire ladder: a ring of a rung every 0.6 m climbed (every other rung), none while going over the parapet
+    const dy = Math.abs(P.y - ownY); ownY = P.y; ownX = P.x; ownZ = P.z; wasUp = 0;
+    if (!P.mantle && (rungAcc += dy) >= 0.6) { rungAcc = 0; try { ac(); rungSound(actx, actx.master, 0.09); } catch (e) {} }
+    return;
+  }
+  ownY = P.y;
   const moved = Math.hypot(P.x - ownX, P.z - ownZ); ownX = P.x; ownZ = P.z;
   if (P.up > 0.02) { wasUp = Math.max(wasUp, P.up); return; }
   if (wasUp > 0.05) { footstep(0.16 + Math.min(0.45, wasUp * 0.035), 0, onRoad(P.x, P.z, 1.5), true); wasUp = 0; }   // the thud grows with the height fallen
@@ -1454,6 +1462,11 @@ function remoteSteps(r, p, now) {
   r.vx = warp ? 0 : (r.vx || 0) + (mx / secs - (r.vx || 0)) * k; r.vz = warp ? 0 : (r.vz || 0) + (mz / secs - (r.vz || 0)) * k;
   const vy = r.fy === undefined || warp ? 0 : (feet - r.fy) / secs; r.fy = feet;
   r.vy = (r.vy || 0) + (vy - (r.vy || 0)) * k; r.air = Math.abs(r.vy) > 2;
+  r.climb = warp ? null : ladderOn(p.x, p.z, feet);   // on a fire ladder: no flight, a ring of the rungs every 0.6 m
+  if (r.climb) { r.air = false; r.cy = (r.cy || 0) + Math.abs(feet - (r.ly ?? feet)); r.ly = feet; r.sy = p.y;
+    if (r.cy >= 0.6) { r.cy = 0; const dx = p.x - P.x, dz = p.z - P.z, d = Math.hypot(dx, dz, feet - P.y); if (d < 35) { try { ac(); rungSound(actx, actx.master, 0.22 * Math.pow(1 - d / 35, 2), d, (dx * Math.cos(P.yaw) - dz * Math.sin(P.yaw)) / (Math.hypot(dx, dz) || 1)); } catch (e) {} } }
+    return; }
+  r.ly = feet;
   if (moved / secs > 20 || moved < 0.002 || (p.h || 1.7) < 1.5 || Math.abs(p.y - (r.sy ?? p.y)) > 0.15) { r.sy = p.y; return; }   // a jump, a crouch, a teleport or standing still: no steps
   r.sy = p.y; const run = moved / secs > 8; r.stride += moved; if (r.stride < (run ? 3 : 2.1)) return; r.stride = 0;   // the run threshold sits between the jog (6) and the sprint (11)
   const dx = p.x - P.x, dz = p.z - P.z, d = Math.hypot(dx, dz); if (d > 40) return;

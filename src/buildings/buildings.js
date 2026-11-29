@@ -65,7 +65,7 @@ async function buildBuildings(from, to) {
     const small = (flags & 4) !== 0, T = tileOf(cx, cz), G = small ? T.d : T.m, D = T.d, seed = Math.floor(rnd(id, 9) * 255);
     const sr = !small && serBuild(rec, rings, outer, T, id, seed);   // a standard Soviet block of 5–9 storeys
     if (sr) {   // its roof for the walk, and a ladder on an end wall of a flat roof (src/buildings/ladders.js)
-      if (sr.k !== undefined && !ph.length) { roofSet(bid, sr, gb, c0, c1, rings, sr.plant); if (sr.k === 0 && sr.ends) ladderWant(bid, sr.ends, c0, c1, sr.len > 70); }
+      if (sr.k !== undefined && !ph.length) { roofSet(bid, sr, gb, c0, c1, rings, sr.plant); if (sr.ends && sr.ends.length) ladderWant(bid, sr.ends, c0, c1, sr.len > 50 ? 2 : 1); }
       continue;
     }
     // special structures
@@ -99,7 +99,7 @@ async function buildBuildings(from, to) {
     const plinth = mh > 0 ? 0 : Math.min(PLINTH_H[row], h * 0.22), yb = mh > 0 ? mh : plinth;
     const fh = Math.max(1.5, (h - yb) / floors), bay = BAY[row], fl = (flags & 1) ? 1 : 0;
     // roof form; walk: the roof as the body stands on it, plant: the boxes on it (src/buildings/roofs.js)
-    let walk = null; const plant = [];
+    let walk = null; const plant = [], busy = new Set();   // busy: the walls with balconies or entrances (no ladder there)
     let roof = pitched && rings.length === 1 && h - mh > 1.8 ? 'inset' : 'flat', o = null;
     if (roof === 'inset') { o = obb(outer); if (o && o.fill > 0.86 && o.b < 13) roof = (row <= 1 || row === 4) && o.b > 5 ? 'hip' : (rnd(id, 4) < (row === 5 ? 0.25 : 0.45) ? 'hip' : 'gable'); }
     if (worship) { o = o || obb(outer); roof = o && o.fill > 0.7 ? 'gable' : 'flat'; }
@@ -127,6 +127,7 @@ async function buildBuildings(from, to) {
         wallQuad(G.fac, x1 - nx * wo, z1 - nz * wo, x2 - nx * wo, z2 - nz * wo, yb, h + ext, nx, nz, tint, 0, blank ? L / bay : cnt, 0, floors + ext / fh, row, seed, fl | blank);
         if (!blank && !small) addMirrorWall(x1 - nx * wo, z1 - nz * wo, x2 - nx * wo, z2 - nz * wo, yb, h, nx, nz);   // a wall with windows: a plane the glass mirror may take (src/render/mirror.js)
         if (apart && ri === 0 && L >= 14 && cnt >= 4) {
+          busy.add(i);
           const tx = (x2 - x1) / L, tz = (z2 - z1) / L, bw = L / cnt;
           if (rnd(id, 20 + i) < 0.6) { // balconies
             const off = Math.floor(rnd(id, 40 + i) * 2), glazedAll = rnd(id, 60 + i);
@@ -195,10 +196,13 @@ async function buildBuildings(from, to) {
       walk = { k: 0, y: h + (parapet ? 0.05 : 0), wt: h + (parapet ? 0.6 : 0) };
     }
     if (worship && o) church(G.plain, STATE.goldGB, style, o, h, o.b * tanp, tint, name);
-    // the roof for the walk (src/buildings/roofs.js): not a church's, nor over a passage; a big tall flat one wants a ladder
+    // the roof for the walk (src/buildings/roofs.js): not a church's, nor over a passage
     if (walk && !worship && !ph.length) {
       roofSet(bid, walk, gb, c0, c1, rings, plant);
-      if (walk.k === 0 && !small && h >= 12 && floors >= 4 && Math.abs(area2(outer)) >= 250) ladderWant(bid, ladderEdges(outer, bay), c0, c1, false);
+      // a fire ladder (src/buildings/ladders.js): 9 m and more to the eaves, 150 m² and more, a roof not steeper than one in one
+      if (!small && h >= 9 && floors >= 3 && Math.abs(area2(outer)) >= 150 && (walk.k === 0 || walk.tp <= 1)) {
+        const ob = o || obb(outer); ladderWant(bid, ladderEdges(outer, bay, busy, walk), c0, c1, ob && ob.a > 25 ? 2 : 1);
+      }
     }
   }
 }

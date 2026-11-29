@@ -69,6 +69,10 @@ function stepSound(ctx, out, surf = 'concrete', vol = 0.1, pan = 0, low = false)
   const fam = FAM['step-' + (surf === 'grass' ? 'grass' : 'concrete')];
   return snd(ctx, out, pick(fam), { vol, pan, lp: low ? 420 : (surf === 'grass' ? 950 : 1700) * (0.85 + Math.random() * 0.3), rate: (low ? 0.7 : 0.9) + Math.random() * 0.2 });
 }
+// a hand or a boot on a steel rung of a fire ladder: a short ring of metal, brighter than a hit; d the distance
+function rungSound(ctx, out, vol = 0.1, d = 0, pan = 0) {
+  return snd(ctx, out, pick(FAM['debris-metal']), { vol, pan, lp: lpFor(d) * 0.45, delay: d / 340, rate: 1.25 + Math.random() * 0.35 });
+}
 // the explosion of a grenade: the crunch of the blast and the low rumble under it, duller and later with distance; then the
 // slap of its echo off the houses around and, near enough, the earth (surf 'ground') or the grit of the road or the roof
 // ('road', 'roof') it threw up pattering back down; a burst in the air ('air') throws nothing up
@@ -368,4 +372,4 @@ function domeHitSound(ctx, out, vol = 1, pan = 0) {
     o.connect(g); g.connect(out); o.start(t); o.stop(t + 0.12);
   } catch (e) {}
 }
-export { arcCrackle, bellSound, boomSound, burnSound, crackSound, domeDownSound, domeHitSound, domeUpSound, fireBed, fireSound, hitSound, loadSounds, nadeBounce, shellTink, shotSound, smokeHiss, steamHiss, stepSound, stormBed, stormZap, thunderSound };
+export { arcCrackle, bellSound, boomSound, burnSound, crackSound, domeDownSound, domeHitSound, domeUpSound, fireBed, fireSound, hitSound, loadSounds, nadeBounce, rungSound, shellTink, shotSound, smokeHiss, steamHiss, stepSound, stormBed, stormZap, thunderSound };
