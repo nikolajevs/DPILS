@@ -45,7 +45,18 @@ $('chTrain').onclick = () => showStep('train'); $('chOnline').onclick = () => sh
 const timeSel = $('trTime');
 timeSel.value = timePref();
 timeSel.onchange = () => setTimePref(timeSel.value);
-$('chTrain').disabled = $('chOnline').disabled = false;   // the code is here: the settings can be chosen while the city is still being built
+/* The doors open once the city is built (src/game/mp.js enablePlay sends 'dpils-ready'), not as soon as the code is
+   here: opened in the middle of the build, the lobby stood still between its slices and behind the shaders of the city
+   (the figure turned in jerks, a click waited for seconds), and its own models and shaders slowed the build down. Till
+   then the buttons stay grey under the loading bar; the lobby's stage is made ready as the last step of the loading
+   (src/ui/lobby.js warmLobby), so the first open shows the figure at once. A door asked for before that — the hash
+   #online, «К нему» of the team panel — opens when the city is ready. */
+let cityReady = false, asked = null;
+window.addEventListener('dpils-ready', () => {
+  cityReady = true; $('chTrain').disabled = $('chOnline').disabled = false;
+  if (asked && !STATE.mp) { const s = asked; asked = null; $('start').hidden = false; showStep(s); }
+});
+const openStep = s => { if (cityReady) { $('start').hidden = false; showStep(s); } else asked = s; };
 // the credits: the quiet link at the bottom of the card opens a modal with the data sources and licences
 const credits = $('credits');
 const closeCredits = () => { credits.hidden = true; $('bCredits').focus(); };
@@ -66,10 +77,11 @@ $('bHelp').onclick = () => {
 };
 
 // the dead of the storm wake up in the lobby: mp.js sends them here with the hash #online (stormGoLobby) — the card of
-// the match opens at once, over the loading city, with the time to the next one; the hash is spent so a plain refresh
-// lands on the home step again (#storm: the old links of the event door land here too)
-if (location.hash === '#online' || location.hash === '#storm') { showStep('online'); history.replaceState(null, '', location.pathname + location.search); }
+// the match opens as soon as the city is built, with the time to the next one (till then the badge of «Играть онлайн»
+// shows it); the hash is spent so a plain refresh lands on the home step again (#storm: the old links of the event door
+// land here too)
+if (location.hash === '#online' || location.hash === '#storm') { openStep('online'); history.replaceState(null, '', location.pathname + location.search); }
 // «К нему» in the team panel (src/ui/team.js): a teammate fights online — the card opens that door
-window.addEventListener('dpils-step', e => { if (STEPS[e.detail] && !STATE.mp) { $('start').hidden = false; showStep(e.detail); } });
+window.addEventListener('dpils-step', e => { if (STEPS[e.detail] && !STATE.mp) openStep(e.detail); });
 
 export { showStep };

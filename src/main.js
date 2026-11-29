@@ -6,10 +6,11 @@ import { SHV } from './landmarks/shops.js';
 import { frame } from './game/loop.js';
 import { PERF } from './game/perf.js';
 import './game/mirror-self.js';
-import { MP, enablePlay, loadModels, warmSamples } from './game/mp.js';
+import { MP, enablePlay, loadModels, prepareUi, warmSamples } from './game/mp.js';
 import { makePics } from './game/inv-icons.js';
 import { stormState } from './game/storm.js';
 import './ui/start.js';
+import { warmLobby } from './ui/lobby.js';
 import './ui/team.js';
 import { ambProbe, ambStatus } from './game/ambience.js';
 import { statEvent, statsOf } from './game/stats.js';
@@ -22,6 +23,7 @@ import { captureProbes, probeState } from './render/cityprobe.js';
 import { MIRROR_CITY } from './render/mirror-city.js';
 import { MIRROR } from './render/mirror.js';
 import { STATIC_WORLD, freezeWorld } from './render/static-world.js';
+import './render/programs.js';
 import { BATCH, batchStatic } from './render/batch.js';
 import { RELEASE, releaseCanvases } from './render/release.js';
 import { splitBigMeshes } from './render/chunks.js';
@@ -88,7 +90,7 @@ import { $, C } from './core/env.js';
    laptop with both of its GPUs (RTX 3050 and Intel UHD: 25 and 35 s of building), the shares of the two averaged; the
    shaders are given more than a second visit takes, when the browser has them compiled already. Re-measure when a
    step changes much: a step heavier than its weight slows the bar down, a lighter one leaves it behind. */
-const W = { materials: 2100, ground: 2800, lines: 1600, houses: 3100, blocks: 300, landmarks: 4000, fortress: 2400, trees: 3500, flora: 500, transit: 3500, split: 2150, probes: 1500, models: 1500, shaders: 2500, frame: 4000 };
+const W = { materials: 2100, ground: 2800, lines: 1600, houses: 3100, blocks: 300, landmarks: 4000, fortress: 2400, trees: 3500, flora: 500, transit: 3500, split: 2150, probes: 1500, models: 1500, shaders: 2500, frame: 4000, lobby: 800 };
 const WSUM = Object.values(W).reduce((a, b) => a + b, 0);
 let wDone = 0;
 const step = (text, w, reported) => {
@@ -125,19 +127,24 @@ const step = (text, w, reported) => {
       for (const o of ms) { if (due()) await pause(); const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); if (g.boundingSphere && !g.userData.terrGrown) { g.boundingSphere.radius += 70; g.userData.terrGrown = true; } }
     }
     await batchStatic(before);   // the still pieces of one material drawn by one call each (src/render/batch.js)
-    await step('Снимаю отражения города…', W.probes); await captureProbes();   // the city cubes for water and glass, once per time of day
     // the players and the guns join the scene for the warm-up: the game starts with them ready (a minute at most for slow files)
     await step('Одеваю игроков и раздаю оружие…', W.models, true); modelsStep = true; loading.part(modelsF);
     await Promise.race([models, new Promise(r => setTimeout(r, 60000))]); modelsStep = false; await warmSamples(true);
     // the pictures of the inventory (src/game/inv-icons.js): shot 5 s into the fight, they compiled ~25 programs there and
     // stopped it for a second and a half
     await makePics();
-    // the shaders of every material, a few at a time, then the first frame (shadow map, environment, post-processing)
+    // the shaders of every material, a few at a time, compiled beside the page (src/render/programs.js) before anything
+    // draws the city: the cubes of the reflections, then the first frame (shadow map, environment, post-processing)
     await step('Готовлю шейдеры…', W.shaders, true); await warmUp(f => loading.part(f), loading.frame);
+    await step('Снимаю отражения города…', W.probes); await captureProbes();   // the city cubes for water and glass, once per time of day
     await step('Рисую первый кадр…', W.frame); frame(performance.now());
     await loading.frame(); warmSamples(false);
     freezeWorld();   // the built city keeps its matrices: three stops recomputing ~6600 of them every frame (src/render/static-world.js)
     releaseCanvases();   // the pixels of the big canvases go once the video card has them (src/render/release.js)
+    // the lobby opens only now (src/ui/start.js): its stage and the chosen figure made ready first, so it opens at once
+    // (src/ui/lobby.js warmLobby; 15 s at most — a lobby that cannot come keeps its silhouette, the game goes on)
+    await step('Готовлю лобби…', W.lobby); prepareUi();
+    await Promise.race([warmLobby().catch(e => console.error(e)), new Promise(r => setTimeout(r, 15000))]);
     loading.done();   // no summary line: the bar fades out and the load block leaves the start card
     if (document.body.classList.contains('mp')) $('view').classList.add('shown');   // the city fades in only in a fight; src/ui/startfx.js owns the rule
     enablePlay(); $('chTrain').focus();

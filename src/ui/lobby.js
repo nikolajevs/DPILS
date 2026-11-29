@@ -20,9 +20,11 @@ import { $, reduceMotion } from '../core/env.js';
    Every material here is worldSpace: the page lifts all shaders by the terrain height (world/terrain.js), and the
    lobby scene stands at its own origin, not in the city. If the models or WebGL cannot come, the cards and the
    settings still work; a silhouette stands in for the figure.
-   The lobby opens while the city is still being built, so it waits for as little as it can: the chosen figure comes
-   with its own file and the AK (not with every model of the game), its shaders compile beside the page, and the
-   portraits are taken after it, one at a time (see showChar and portraits). */
+   The lobby opens once the city is built (src/ui/start.js), and its stage is made ready before that, as the last step
+   of the loading (warmLobby): the renderer, the pedestal and the chosen figure compiled and drawn once into the hidden
+   canvas, so the first open shows them at once. The figure waits for as little as it can: it comes with its own file
+   and the AK (not with every model of the game), its shaders compile beside the page, and the portraits are taken
+   after it, one at a time (see showChar and portraits). */
 
 const LORE = {
   soldier: { role: 'Штурмовик', desc: 'Оператор спецназа: тяжёлая броня, шлем и автомат наизготовку.' },
@@ -37,7 +39,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 let open = false, step = 'train';
 let renderer = null, scene = null, camera = null, spin = null, ring = null, glow = null;
 let av = null, avKey = '', want = 0, yaw = Math.PI, dist = 4.6, raf = 0, lastT = 0;
-let dragging = false, lastX = 0, idleAt = 0, cardsBuilt = false, shots = false;
+let dragging = false, lastX = 0, idleAt = 0, cardsBuilt = false, shots = null;   // shots: the promise of the portraits, once begun
 const cards = {}, figs = {};   // figs: key → the promise of its figure (null if it cannot be made), each built once
 
 const curKey = () => parseChar($('mpChar').value) || 'soldier';
@@ -166,7 +168,8 @@ function showChar(key) {
    is back before the next frame), its pixels read back without waiting for the GPU. Taken all at once before the first
    figure, they stopped the page for about three seconds. */
 function portraits() {
-  if (shots || !renderer) return; shots = true;
+  if (shots || !renderer) return shots;
+  let done; shots = new Promise(r => { done = r; });
   const W = 400, H = 480, OW = 200, OH = 240;
   const rt = new THREE.WebGLRenderTarget(W, H);
   rt.texture.colorSpace = THREE.SRGBColorSpace;
@@ -206,8 +209,10 @@ function portraits() {
     queue = queue.then(() => shot(key)).catch(e => console.error(e)).then(() => {
       if (--left) return;
       rt.dispose(); for (const a of made) disposeAvatar(a);
+      done();
     });
   });
+  return shots;
 }
 
 /* ---------- the cards and the reading under the stage ---------- */
@@ -383,6 +388,27 @@ window.addEventListener('dpils-server', e => { if (!STATE.mp) pickServer(+e.deta
 matchStatus(); matchPoll = setInterval(matchStatus, 10000);   // the poll lives from the first frame: the home door's badge must not wait for the lobby to open
 setInterval(() => { if (matchLast && !$('start').hidden) paintMatch(); }, 1000);   // the countdowns tick between the polls
 
+/* ---------- made ready while the city loads (src/main.js) ----------
+   The stage and the chosen figure, before the doors open: the figure prepared as showChar does (its shaders beside the
+   page, its textures a few at a time), the pedestal's programs compiled beside the page, then one frame drawn into the
+   hidden canvas — the shadow map's programs and the last uploads, which the first frame of an open lobby did at once
+   (0.4–1 s). The portraits, begun by showChar once the figure stands, are waited for too: taken after the doors had
+   opened, their first draws stopped the start card for up to 0.8 s at a time, right when it is clicked. */
+async function warmLobby() {
+  for (const p of painters) p();   // prepareUi restored the selects from localStorage without a 'change'
+  buildCards(); ensureRenderer(); if (!renderer) return;
+  refresh(); updateTeam();
+  const key = curKey();
+  await figure(key);
+  if (!renderer || fighting()) return;
+  await renderer.compileAsync(scene, camera);
+  if (fighting()) return;
+  if (av) av.update(0.016, IDLE);
+  spin.rotation.y = yaw; camera.position.set(0, 1.32, dist); camera.lookAt(0, 1.0, 0);
+  renderer.render(scene, camera);
+  await shots;
+}
+
 /* ---------- open / close (src/ui/start.js) ---------- */
 function openLobby(s) {
   step = s; open = true;
@@ -396,4 +422,4 @@ function closeLobby() {
   if (raf) { cancelAnimationFrame(raf); raf = 0; }
 }
 
-export { openLobby, closeLobby };
+export { openLobby, closeLobby, warmLobby };
