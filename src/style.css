@@ -96,24 +96,23 @@ button:focus-visible, a:focus-visible, .mini:focus-visible { outline: 2px solid 
 .cross .c-re circle { fill: none; stroke: #ffc24d; stroke-width: 2.5; stroke-linecap: round; stroke-dasharray: 106.81; filter: drop-shadow(0 0 1px rgba(0, 0, 0, .7)); }
 .cross.reloading .c-re { opacity: 1; }
 /* the aimed grenade throw (G): two bracket arcs round the crosshair fill from below as the held left button gathers
-   the power (pale to amber to hot), ticks at the quarters; at full power they glow and pulse and "макс" lights up. The
-   metres to where the grenade will go off sit to the right, the hint low and quiet. mp.js nadeAimTick fills the arcs. */
+   the power (pale to amber to hot); at full power they glow and pulse. The metres to where the grenade will go off sit
+   to the right; the hint low and quiet, gone after a few seconds (it comes back with the next grenade taken). No ticks
+   and no "макс": the arcs say it. mp.js nadeAimTick fills the arcs. */
 .nade-ui { position: fixed; left: 50%; top: 50%; width: 120px; height: 120px; transform: translate(-50%, -50%); z-index: 6; pointer-events: none; font: 600 12px/1.3 var(--f-body); animation: ng-in .18s ease-out; }
 .nade-ui[hidden] { display: none; }
 @keyframes ng-in { from { opacity: 0; transform: translate(-50%, -50%) scale(1.25); } }
 .nade-ui .ng { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 0 1.5px rgba(0, 0, 0, .75)); }
 .ng path { fill: none; stroke-linecap: round; }
 .ng-track { stroke: rgba(255, 244, 220, .2); stroke-width: 3; }
-.ng-tick { stroke: rgba(255, 232, 190, .55); stroke-width: 1.4; }
 .ng-fill { stroke: url(#ngGrad); stroke-width: 3.6; stroke-dasharray: 59.34; stroke-dashoffset: 59.34; }
 .nade-ui[data-full="1"] .ng-fill { filter: drop-shadow(0 0 3px rgba(255, 110, 40, .95)); animation: ng-pulse .5s ease-in-out infinite alternate; }
 @keyframes ng-pulse { to { stroke-width: 4.6; } }
 .nade-read { position: absolute; left: calc(100% - 6px); top: 50%; transform: translateY(-50%); display: flex; align-items: baseline; gap: 2px; color: #fff3d6; text-shadow: 0 1px 3px rgba(0, 0, 0, .9); white-space: nowrap; }
 .nade-read b { font: 700 15px/1 var(--f-body); font-variant-numeric: tabular-nums; letter-spacing: .02em; }
 .nade-read i { font: 600 10px/1 var(--f-body); font-style: normal; opacity: .75; }
-.nade-max { position: absolute; left: 50%; top: 6px; transform: translateX(-50%); font: 800 9px/1 var(--f-body); font-style: normal; letter-spacing: .22em; text-transform: uppercase; color: #ff8a4a; text-shadow: 0 0 6px rgba(255, 90, 36, .9), 0 1px 2px rgba(0, 0, 0, .9); opacity: 0; transition: opacity .12s; }
-.nade-ui[data-full="1"] .nade-max { opacity: 1; }
-.nade-hint { position: absolute; left: 50%; top: calc(100% + 38px); transform: translateX(-50%); white-space: nowrap; color: rgba(255, 236, 196, .72); font: 500 11px/1.3 var(--f-body); text-shadow: 0 1px 3px rgba(0, 0, 0, .9); }
+.nade-hint { position: absolute; left: 50%; top: calc(100% + 38px); transform: translateX(-50%); white-space: nowrap; color: rgba(255, 236, 196, .72); font: 500 11px/1.3 var(--f-body); text-shadow: 0 1px 3px rgba(0, 0, 0, .9); animation: nh-out .6s ease-in 3.5s forwards; }
+@keyframes nh-out { to { opacity: 0; } }
 .nade-kind { position: absolute; left: 50%; top: -22px; transform: translateX(-50%); font: 800 10px/1 var(--f-body); letter-spacing: .2em; text-transform: uppercase; color: #ffd27a; text-shadow: 0 1px 3px rgba(0, 0, 0, .9); white-space: nowrap; }
 .nade-ui[data-kind="smoke"] .nade-kind { color: #cfe0ee; }
 .nade-ui[data-kind="smoke"] .ng-fill { stroke: #cfe0ee; }
@@ -121,7 +120,7 @@ button:focus-visible, a:focus-visible, .mini:focus-visible { outline: 2px solid 
 .nade-ui[data-kind="smoke"] .nade-read { color: #e8f1f8; }
 .nade-ui[data-kind="smoke"][data-full="1"] .ng-fill { filter: drop-shadow(0 0 3px rgba(190, 215, 235, .95)); }
 .nade-ui[data-kind="napalm"] .nade-kind { color: #ff8a4a; }
-@media (prefers-reduced-motion: reduce) { .nade-ui, .nade-ui[data-full="1"] .ng-fill { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .nade-ui, .nade-ui[data-full="1"] .ng-fill { animation: none; } .nade-hint { animation-duration: .01s; } }
 
 /* start card */
 /* the start screen is an opaque designed backdrop: the 3D city stays hidden until a fight runs

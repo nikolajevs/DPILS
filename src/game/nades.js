@@ -784,15 +784,18 @@ function clearBlasts() {
 
 /* ---------- the arc of the aimed throw ----------
    The same flight the server will fly (stepNade above is the server's physics.mjs), stepped ahead from the hand for
-   the whole fuse. Up to the first touch of ground, roof or wall the arc is a ribbon of light with pulses running along
-   it to the target; after the touch the bounces and the roll are a fainter dotted trail. Where it goes off a disc lies
-   on the ground, the roofs and the slopes: the reach of the blast in a dashed red rim that turns slowly, a sonar wave
-   running out to it, the aim point in the middle and a soft beam of light standing over it, so the spot reads from far
-   away. Where a wall hides the arc it shows through as a faint ghost. The ribbon widens with the distance, so it stays
-   a few pixels wide on the screen. Shown while the grenade is in hand (G), grown and warmed by the charge of the left
-   mouse button. Every part is made once; aiming only rewrites the numbers of two small meshes. */
+   the whole fuse. Two things only, so the street stays in sight: one line and one mark. The line is a single smooth
+   stroke of light with a soft shadow round it (it reads on a pale street too), growing out of the hand and brightening
+   towards the target; after the first touch of ground, roof or wall the bounces and the roll go on as the same line,
+   thinner and quieter. Where it goes off a disc lies on the ground, the roofs and the slopes: the reach of the blast,
+   faint in the middle and thicker to one clean rim, a bright dot at the point. Where a wall hides the line it shows
+   through as a faint ghost of itself. The line widens with the distance, so it stays a few pixels wide on the screen.
+   Shown while the grenade is in hand (G), warmed by the charge of the left mouse button. Every part is made once;
+   aiming only rewrites the numbers of two small meshes. (Until 2026-11-29 there were pulses running along the arc,
+   dots after the bounce, a dashed turning rim, a second rim, a sonar wave, a ring with ticks, a beam of light over the
+   spot and a ring at the bounce: too many lines at once, the owner asked for less.) */
 const FUSE = 2.5;   // keep server/combat.mjs NADE.fuseMs in step; the reach of each kind is in KIND above
-let clock = 0;   // seconds, for the running pulses
+let clock = 0;   // seconds, for the slow breathing of the disc and the veil
 function predictNade(p, v, maxT = FUSE) {
   const n = { p: p.slice(), v: v.slice(), preview: true }, pts = [n.p.slice()], dt = 1 / 30;   // preview: the aim arc bends round the bodies too, but not round your own
   let first = -1, wall = false;
@@ -807,29 +810,27 @@ function predictNade(p, v, maxT = FUSE) {
   return { pts, first, wall, end: n.p };
 }
 const surfAt = (x, z, roof) => { const g = gnd(x, z); if (roof) { const b = buildingAt(x, z); if (b) return g + (b.top || 12); } return g; };
-const AIM_U = { uT: { value: 0 }, uCol: { value: new THREE.Color(1, 0.74, 0.34) }, uRim: { value: new THREE.Color(1, 0.24, 0.12) } };
+const AIM_U = { uT: { value: 0 }, uCol: { value: new THREE.Color(1, 0.74, 0.34) }, uRim: { value: new THREE.Color(1, 0.24, 0.12) }, uLen: { value: 10 } };
 const DISC_U = { value: 8 };   // the reach of the disc: the blast, the screen or the patch (KIND)
-// the ribbon: aArc = (across −1…1, metres along the arc, 0 before the first touch / 1 after)
+// the ribbon: aArc = (across −1…1, metres along the arc, 0 before the first touch / 1 after); uLen: the metres of the flight to the first touch
 const ARC_MAX = 96;
 const arcGeo = new THREE.BufferGeometry();
 arcGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(ARC_MAX * 6), 3).setUsage(THREE.DynamicDrawUsage));
 arcGeo.setAttribute('aArc', new THREE.BufferAttribute(new Float32Array(ARC_MAX * 6), 3).setUsage(THREE.DynamicDrawUsage));
 { const ix = []; for (let i = 0; i < ARC_MAX - 1; i++) { const a = i * 2; ix.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } arcGeo.setIndex(ix); }
 const ARC_V = 'attribute vec3 aArc; varying vec3 vA;\nvoid main() { vA = aArc; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
-const ARC_F = `uniform float uT, uGhost; uniform vec3 uCol; varying vec3 vA;
+const ARC_F = `uniform float uT, uGhost, uLen; uniform vec3 uCol; varying vec3 vA;
 void main() {
-  float u = abs(vA.x), s = vA.y;
-  float core = 1.0 - smoothstep(0.3, 0.58, u), rim = 1.0 - smoothstep(0.6, 1.0, u);   // a bright core in a dark rim: it reads on a pale street too
-  float lead = smoothstep(0.04, 0.7, s);   // fades in out of the hand
-  float ph = fract(s * 0.9 - uT * 1.9);
-  float pulse = smoothstep(0.0, 0.07, ph) * (1.0 - smoothstep(0.22, 0.42, ph));   // the pulses running to the target
-  float dots = 1.0 - smoothstep(0.16, 0.3, abs(fract(s * 2.2) - 0.5));          // after the first touch: dots
-  vec3 dark = vec3(0.07, 0.04, 0.015), col; float a;
-  if (vA.z < 0.5) { col = mix(dark, mix(uCol * 1.35, vec3(2.4, 2.05, 1.6), pulse), core); a = max(core * (0.8 + 0.2 * pulse), rim * 0.42); }
-  else { col = mix(dark, uCol * 1.15, core); a = max(core * 0.75, rim * 0.34) * dots; }
-  if (uGhost > 0.5) { col = uCol; a = core * 0.24 * (vA.z < 0.5 ? 1.0 : dots); }
-  a *= lead;
-  gl_FragColor = vec4(col, a);`;
+  float u = abs(vA.x), s = vA.y, fw = fwidth(vA.x) * 0.75;
+  float core = 1.0 - smoothstep(0.34 - fw, 0.34 + fw, u);   // the stroke, crisp at its edge
+  float halo = 1.0 - smoothstep(0.3, 1.0, u);              // its soft shadow
+  float lead = smoothstep(0.15, 1.6, s);                   // it grows out of the hand
+  float near = smoothstep(0.0, uLen, s);                    // and brightens towards the target
+  vec3 col = mix(vec3(0.03, 0.02, 0.01), uCol * (1.05 + 0.55 * near), core);
+  float a = max(core * (0.62 + 0.33 * near), halo * halo * 0.3);
+  if (vA.z > 0.5) a *= 0.45;                                // after the first touch: the bounces and the roll, quieter
+  if (uGhost > 0.5) { col = uCol; a = core * 0.2 * (vA.z > 0.5 ? 0.5 : 1.0); }
+  gl_FragColor = vec4(col, a * lead);`;
 const arcLine = new THREE.Mesh(arcGeo, aimMat(ARC_V, ARC_F, { ...AIM_U, uGhost: { value: 0 } }, { side: THREE.DoubleSide }));
 const arcGhost = new THREE.Mesh(arcGeo, aimMat(ARC_V, ARC_F, { ...AIM_U, uGhost: { value: 1 } }, { side: THREE.DoubleSide, depthFunc: THREE.GreaterDepth }));
 arcLine.renderOrder = 4; arcGhost.renderOrder = 3;
@@ -847,41 +848,23 @@ discGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(DISC
   discGeo.setAttribute('aL', new THREE.BufferAttribute(L, 2)); discGeo.setIndex(ix);
 }
 const DISC_V = 'attribute vec2 aL; varying vec2 vL;\nvoid main() { vL = aL; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
+// the reach: a faint tint in the middle growing to its edge, breathing slowly; the edge one clean line with a soft
+// shadow inside it (it reads on a pale street too); the point a bright dot in a small glow
 const DISC_F = `uniform float uT, uR; uniform vec3 uCol, uRim; varying vec2 vL;
 void main() {
   float r = length(vL), fw = fwidth(r), k = r / uR;
   float inside = 1.0 - smoothstep(uR - fw, uR + fw, r);
-  float fill = inside * (0.035 + 0.12 * k * k * k);
-  float seg = fract(atan(vL.y, vL.x) * (36.0 / 6.2831853) - uT * 0.3);
-  float dash = smoothstep(0.0, 0.06, seg) * (1.0 - smoothstep(0.52, 0.6, seg));
-  float rim = (1.0 - smoothstep(0.06, 0.06 + fw * 1.5, abs(r - uR))) * dash;
-  float rim2 = (1.0 - smoothstep(0.02, 0.02 + fw * 1.5, abs(r - uR + 0.28))) * 0.45;
-  float wave = fract(uT * 0.6), wr = wave * uR;
-  float sonar = (1.0 - smoothstep(0.0, 0.5 + fw, abs(r - wr))) * (1.0 - wave) * (1.0 - wave) * inside * 0.35;
-  float ring = 1.0 - smoothstep(0.03, 0.03 + fw * 1.5, abs(r - 0.48));
-  float dt = 1.0 - smoothstep(0.08, 0.08 + fw * 1.5, r);
-  vec2 ab = abs(vL); float m = max(ab.x, ab.y);
-  float tick = (1.0 - smoothstep(0.022, 0.022 + fw * 1.5, min(ab.x, ab.y))) * step(0.62, m) * (1.0 - step(0.92, m));
-  float aim = max(max(ring, dt), tick);
-  float aR = clamp(fill + rim * 0.9 + rim2 * 0.5 + sonar, 0.0, 1.0), aA = aim * 0.95;
-  float a = aA + aR * (1.0 - aA);
-  vec3 col = (uCol * 1.6 * aA + uRim * 1.3 * aR * (1.0 - aA)) / max(a, 1e-3);
-  gl_FragColor = vec4(col, a);`;
+  float fill = inside * (0.045 + 0.2 * k * k * k * k) * (0.88 + 0.12 * sin(uT * 2.6));
+  float rim = 1.0 - smoothstep(0.045, 0.045 + fw * 1.5, abs(r - uR));
+  float shade = inside * (1.0 - smoothstep(0.0, 0.32 + fw, uR - 0.05 - r)) * 0.32;
+  float dotc = 1.0 - smoothstep(0.1, 0.1 + fw * 1.5, r), glow = exp(-r * r * 7.0) * 0.4;
+  float aD = max(dotc, glow), aR = clamp(fill + rim * 0.95, 0.0, 1.0);
+  float a = aD + aR * (1.0 - aD), aS = shade * (1.0 - a);
+  vec3 col = (uCol * 1.7 * aD + uRim * 1.3 * aR * (1.0 - aD)) / max(a + aS, 1e-3);
+  gl_FragColor = vec4(col, a + aS);`;
 const disc = new THREE.Mesh(discGeo, aimMat(DISC_V, DISC_F, { ...AIM_U, uR: DISC_U }, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
 disc.renderOrder = 2;
-// the beam over the spot: a quad turned to the camera about the upright
-const beamGeo = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
-const beam = new THREE.Mesh(beamGeo, aimMat('varying vec2 vU;\nvoid main() { vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  `uniform float uT; uniform vec3 uCol; varying vec2 vU;
-void main() {
-  float x = 1.0 - abs(vU.x * 2.0 - 1.0), y = vU.y;
-  float a = x * x * x * (1.0 - y) * (1.0 - y) * (0.42 + 0.08 * sin(uT * 6.0));
-  gl_FragColor = vec4(uCol * 1.8, a);`, AIM_U, { blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
-beam.renderOrder = 5;
-// the first touch, when the grenade bounces on before it goes off: a small ring where it lands
-const touch = new THREE.Mesh(new THREE.RingGeometry(0.17, 0.24, 28).rotateX(-Math.PI / 2), worldSpace(new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.85, depthWrite: false, fog: false })));
-touch.renderOrder = 4;
-const aimGroup = new THREE.Group(); aimGroup.add(arcGhost, arcLine, disc, beam, touch); aimGroup.visible = false;
+const aimGroup = new THREE.Group(); aimGroup.add(arcGhost, arcLine, disc); aimGroup.visible = false;
 aimGroup.traverse(o => { o.frustumCulled = false; }); aimGroup.userData.noProbe = true; scene.add(aimGroup);
 // the aim's colours by kind: the frag warms amber to red, the smoke stays pale steel, the napalm burns orange
 const AIM_COLD = { nade: new THREE.Color(1, 0.66, 0.2), smoke: new THREE.Color(0.72, 0.8, 0.88), napalm: new THREE.Color(1, 0.45, 0.12) };
@@ -894,7 +877,7 @@ let discAt = [1e9, 0, 0];
 const ARC_Q = Array.from({ length: ARC_MAX }, () => [0, 0, 0]), ARC_S = new Float32Array(ARC_MAX);
 function showNadePreview(p, v, power = 0, from = null, kind = 'nade') {
   const K = KIND[kind] || KIND.nade;
-  const { pts, first, wall, end } = predictNade(p, v, K.fuse), n = Math.min(ARC_MAX, pts.length);
+  const { pts, first, end } = predictNade(p, v, K.fuse), n = Math.min(ARC_MAX, pts.length);
   AIM_U.uCol.value.copy(AIM_COLD[kind] || AIM_COLD.nade).lerp(AIM_HOT[kind] || AIM_HOT.nade, power);
   AIM_U.uRim.value.setRGB(...(AIM_RIM[kind] || AIM_RIM.nade));
   DISC_U.value = K.r;
@@ -904,13 +887,14 @@ function showNadePreview(p, v, power = 0, from = null, kind = 'nade') {
     const k = Math.min(1, s / 2.4), w = 1 - k * k * (3 - 2 * k), Q = ARC_Q[i];
     Q[0] = q[0] + ox * w; Q[1] = q[1] + oy * w; Q[2] = q[2] + oz * w; ARC_S[i] = s;
   }
+  AIM_U.uLen.value = Math.max(2, ARC_S[first >= 0 && first < n ? first : n - 1]);
   // the ribbon, turned to the camera point by point, about as wide on the screen near and far
   const cam = camera.position, P = arcGeo.attributes.position.array, A = arcGeo.attributes.aArc.array;
   for (let i = 0; i < n; i++) {
     const q = ARC_Q[i], a = ARC_Q[Math.max(0, i - 1)], b = ARC_Q[Math.min(n - 1, i + 1)];
     const tx = b[0] - a[0], ty = b[1] - a[1], tz = b[2] - a[2], vx = cam.x - q[0], vy = cam.y - q[1], vz = cam.z - q[2];
     const sx = ty * vz - tz * vy, sy = tz * vx - tx * vz, sz = tx * vy - ty * vx, sl = Math.hypot(sx, sy, sz) || 1;
-    const after = first >= 0 && i > first ? 1 : 0, hw = (0.001 + 0.0085 * Math.hypot(vx, vy, vz)) * (after ? 0.8 : 1) / sl;
+    const after = first >= 0 && i > first ? 1 : 0, hw = (0.001 + 0.008 * Math.hypot(vx, vy, vz)) * (after ? 0.75 : 1) / sl;
     const o = i * 6;
     P[o] = q[0] + sx * hw; P[o + 1] = q[1] + sy * hw; P[o + 2] = q[2] + sz * hw;
     P[o + 3] = q[0] - sx * hw; P[o + 4] = q[1] - sy * hw; P[o + 5] = q[2] - sz * hw;
@@ -926,10 +910,6 @@ function showNadePreview(p, v, power = 0, from = null, kind = 'nade') {
     discGeo.attributes.position.needsUpdate = true;
   }
   const air = ey - floor > 1.3;
-  beam.position.set(ex, floor, ez); beam.scale.set(0.55, Math.max(2.8, ey - floor + 0.8), 1); beam.rotation.y = Math.atan2(cam.x - ex, cam.z - ez);
-  const fp = first >= 0 ? pts[first] : null;
-  touch.visible = !!fp && !wall && Math.hypot(fp[0] - ex, fp[2] - ez) > 1.2;
-  if (touch.visible) touch.position.set(fp[0], fp[1] - 0.08, fp[2]);
   aimGroup.visible = true;
   return { dist: Math.hypot(ex - p[0], ez - p[2]), air };
 }
@@ -939,7 +919,7 @@ function hideNadePreview() { aimGroup.visible = false; discAt[0] = 1e9; }
 // the scene, for the warm-up (mp.js loadModels): their programs compiled and their drawings sent to the GPU before the first blast
 function nadeSamples() {
   const cloudSample = sys => { const m = new THREE.InstancedMesh(sys.mesh.geometry, sys.mesh.material, 1); m.setColorAt(0, new THREE.Color(1, 1, 1)); return m; };
-  const aim = [arcLine, arcGhost, disc, beam, touch].map(o => new THREE.Mesh(o.geometry, o.material));   // the aim, the streak and the spoon too
+  const aim = [arcLine, arcGhost, disc].map(o => new THREE.Mesh(o.geometry, o.material));   // the aim, the streak and the spoon too
   return [flyNade() || new THREE.Mesh(GEO, MAT), flyNade('smoke'), flyNade('napalm'), cloudSample(SMOKE), cloudSample(FIRE), cloudSample(FLAME), new THREE.Mesh(scorchGeo, scorchMat()), new THREE.Mesh(GEO, charMat), ...aim, new THREE.Mesh(trails[0].geo, trailMat), new THREE.Mesh(spoonLong, spoonMat)];
 }
 

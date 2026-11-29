@@ -224,35 +224,49 @@ function makeViewmodel(parent) {
   const NADE_S = 0.5, NADE_C = 0.066;   // the in-hand M67 at its true size (the map prop is twice as big); the middle of its body above its base
   const nadeBox = new THREE.Group(), nadeIn = new THREE.Group(), pinBox = new THREE.Group(), ringMark = new THREE.Object3D();
   nadeIn.position.y = -NADE_C; nadeBox.add(nadeIn); nadeIn.add(pinBox); nadeBox.visible = false;
-  let nadeFill = 0, nadeKind = 'nade';   // 0 nothing yet, 1 the stand-in, 2 the model; of which kind
+  let nadeFill = 0, nadeKind = '';   // 0 nothing yet, 1 the stand-in, 2 the model; of which kind
+  /* The grenade of each kind in the hand, made once and kept: its materials are cloned once (drawn over the city,
+     drawOver) and their programs are compiled with the samples of the warm-up (nadeSample, mp.js loadModels). It was
+     made anew at each change of kind, and the smoke and the napalm in the hand were not in the warm-up: the first
+     smoke taken stopped the game for 0.6–0.7 s while the browser compiled their two programs (measured 2026-11-29,
+     RTX 3050). held(kind): { body, pin, ring } — the pin and its ring (where the left hand hooks it) only on the frag —
+     or null while the model has not come. */
+  const heldK = {};
+  const keep = o => o.traverse(c => { if (c.isMesh) { c.frustumCulled = false; c.castShadow = false; c.receiveShadow = true; c.material = drawOver(worldSpace(c.material.clone())); } });
+  function held(kind) {
+    if (heldK[kind]) return heldK[kind];
+    if (kind !== 'nade') {   // the smoke and the napalm: the whole canister in the palm, no pin to pull
+      const m = prop(kind); if (!m) return null;
+      const h = new THREE.Box3().setFromObject(m).getSize(new THREE.Vector3()).y;
+      m.position.y = -NADE_C - (h - 0.2) / 2; keep(m);
+      return (heldK[kind] = { body: m, pin: null, ring: null });
+    }
+    const parts = splitNade(); if (!parts) return null;
+    keep(parts.body);
+    let ring = null;
+    if (parts.pin) { keep(parts.pin); const b = new THREE.Box3().setFromObject(parts.pin, true); ring = b.getCenter(new THREE.Vector3()); ring.x = b.max.x - 0.012; }   // measured loose: in the frame of pinBox, its parent to be
+    return (heldK.nade = { body: parts.body, pin: parts.pin, ring });
+  }
+  // the stand-ins until the models come: a ball for the frag, a tube for the others (made once each too)
+  const standK = {};
+  function standIn(kind) {
+    if (standK[kind]) return standK[kind];
+    const mat = drawOver(worldSpace(new THREE.MeshLambertMaterial({ color: kind === 'napalm' ? 0x8a2a22 : kind === 'smoke' ? 0x6a7a5a : 0x3d5a2a })));
+    const m = new THREE.Mesh(kind === 'nade' ? new THREE.SphereGeometry(0.066, 16, 12) : new THREE.CylinderGeometry(0.045, 0.045, 0.2, 12), mat);
+    m.position.y = NADE_C; m.frustumCulled = false;
+    return (standK[kind] = m);
+  }
   function fillNade(kind = 'nade') {
-    if (kind === nadeKind && nadeFill === 2) return;
-    const keep = o => o.traverse(c => { if (c.isMesh) { c.frustumCulled = false; c.castShadow = false; c.receiveShadow = true; c.material = drawOver(worldSpace(c.material.clone())); } });
+    const h = held(kind);
+    if (kind === nadeKind && nadeFill === (h ? 2 : 1)) return;
     nadeKind = kind;
     nadeIn.clear(); pinBox.clear(); nadeIn.add(pinBox);
-    if (kind !== 'nade') {   // the smoke and the napalm: the whole canister in the palm, no pin to pull
-      const m = prop(kind);
-      if (m) {
-        const h = new THREE.Box3().setFromObject(m).getSize(new THREE.Vector3()).y;
-        m.position.y = -NADE_C - (h - 0.2) / 2; keep(m); nadeIn.add(m); nadeFill = 2;
-      } else {
-        const c = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.2, 12), drawOver(worldSpace(new THREE.MeshLambertMaterial({ color: kind === 'napalm' ? 0x8a2a22 : 0x6a7a5a }))));
-        c.position.y = NADE_C; c.frustumCulled = false; nadeIn.add(c); nadeFill = 1;
-      }
-      return;
-    }
-    const parts = splitNade();
-    if (!parts && nadeFill) return;
-    if (parts) {
-      keep(parts.body); nadeIn.add(parts.body);
-      if (parts.pin) { keep(parts.pin); pinBox.add(parts.pin); const b = new THREE.Box3().setFromObject(parts.pin, true); b.getCenter(ringMark.position); ringMark.position.x = b.max.x - 0.012; pinBox.add(ringMark); }
-      nadeFill = 2;
-    } else {
-      const ball = new THREE.Mesh(new THREE.SphereGeometry(0.066, 16, 12), drawOver(worldSpace(new THREE.MeshLambertMaterial({ color: 0x3d5a2a })))); ball.position.y = NADE_C; ball.frustumCulled = false; nadeIn.add(ball);
-      nadeFill = 1;
-    }
+    if (!h) { nadeIn.add(standIn(kind)); nadeFill = 1; return; }
+    nadeIn.add(h.body);
+    if (h.pin) { pinBox.add(h.pin); ringMark.position.copy(h.ring); pinBox.add(ringMark); }
+    nadeFill = 2;
   }
-  onProps(() => fillNade(nadeKind));
+  onProps(() => fillNade(nadeKind || 'nade'));
   const NP = {   // the poses: the grenade (g…) and the left wrist (l…); the turn of the right hand from the clip's (tilt: fingers down +, roll: palm up +)
     gDown: V3([-0.16, -0.40, 0.22]), gReady: V3([-0.125, -0.115, 0.33]), gBack: V3([-0.15, 0.045, 0.16]), gFwd: V3([-0.05, -0.04, 0.43]), gFollow: V3([0.09, -0.34, 0.30]),
     lDown: V3([0.22, -0.44, 0.24]), lFwd: V3([0.17, -0.165, 0.40]),
@@ -381,7 +395,12 @@ function makeViewmodel(parent) {
     canNade: ikOk,   // the arms can hold the grenade (update with s.nade)
     nadeAt(v) { return nadeBox.getWorldPosition(v); },   // where the grenade in hand is now (the arc of the aim starts there)
     nadePoses: NP,   // the poses of the throw, for tuning them in a running page
-    nadeSample: () => nadeIn.clone(),   // the grenade in hand with its materials, for the warm-up of the shaders (mp.js loadModels)
+    // the grenades of all three kinds as the hand holds them, with their very materials, for the warm-up of the shaders (mp.js loadModels)
+    nadeSample() {
+      const g = new THREE.Group();
+      for (const k of ['nade', 'smoke', 'napalm']) { const h = held(k) || standIn(k); for (const o of [h.body || h, h.pin]) if (o) g.add(o.clone()); }
+      return g;
+    },
   };
 }
 
