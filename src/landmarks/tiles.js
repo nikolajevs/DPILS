@@ -513,9 +513,9 @@ function lmOCFacade() {
       g.fillStyle = 'rgba(190,215,230,0.16)';   // a slanted sky reflection
       g.beginPath(); g.moveTo(x0 + fr, 60); g.lineTo(x0 + w - fr, 20); g.lineTo(x0 + w - fr, 150); g.lineTo(x0 + fr, 230); g.closePath(); g.fill();
       // the same glass lit from inside at night: the quads that take it lit (aLit) glow warm, by day it stays a mirror
-      const eg = e.createLinearGradient(0, 0, 0, h); eg.addColorStop(0, '#ffe6b8'); eg.addColorStop(0.35, '#f0c486'); eg.addColorStop(1, '#9a6a34');
-      e.fillStyle = eg; e.fillRect(x0 + fr, fr, w - 2 * fr, h - 2 * fr); e.fillStyle = '#3a2c14';
-      for (let k = 0; k < 4; k++) { const bw = 30 + lr() * 60, bh = 40 + lr() * 90, bx = x0 + fr + lr() * (w - 2 * fr - bw), by = h * 0.5 + lr() * (h * 0.45 - bh); e.fillRect(bx, by, bw, bh); }
+      const eg = e.createLinearGradient(0, 0, 0, h); eg.addColorStop(0, '#f6d49c'); eg.addColorStop(0.3, '#e2b274'); eg.addColorStop(0.75, '#b88448'); eg.addColorStop(1, '#6e4a22');
+      e.fillStyle = eg; e.fillRect(x0 + fr, fr, w - 2 * fr, h - 2 * fr);
+      const sg = e.createLinearGradient(0, h * 0.62, 0, h); sg.addColorStop(0, 'rgba(40,28,12,0)'); sg.addColorStop(1, 'rgba(40,28,12,0.55)'); e.fillStyle = sg; e.fillRect(x0 + fr, h * 0.62, w - 2 * fr, h * 0.38 - fr);   // people and furniture blur into a darker foot
     } else {
       const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#c9d2cd'); gr.addColorStop(0.3, '#aeb6a6'); gr.addColorStop(1, '#7f8570');
       g.fillStyle = gr; g.fillRect(x0 + fr, fr, w - 2 * fr, h - 2 * fr);
