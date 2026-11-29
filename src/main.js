@@ -45,6 +45,7 @@ import { fortPoint } from './fortress/ground-height.js';
 import './fortress/index.js';
 import { buildLamps } from './world/lamps.js';
 import { buildBuildings, finishBuildings } from './buildings/buildings.js';
+import { LSTAT, buildLadders } from './buildings/ladders.js';
 import { buildLandmarks } from './landmarks/index.js';
 import { plantFlora } from './landmarks/flora.js';
 import './landmarks/unity-square.js';
@@ -118,6 +119,7 @@ const step = (text, w, reported) => {
     await buildShore();   // the Daugava shore: shoal, reeds, boulders and the fortress promenade (src/world/shore.js)
     await groundDepth();   // the depth grids under the ground layers, now that all of them are drawn (src/world/ground.js)
     await rest(); await buildLamps(); relight();
+    await buildLadders();   // the fire ladders up to the roofs, once every wall, fence and lamp they must keep clear of stands
     await step('Сажаю деревья…', W.trees); await buildTrees();
     await step('Сажаю цветы в парках…', W.flora); await plantFlora();   // their files were asked for with the parks
     await step('Выпускаю трамваи и автобусы на линии…', W.transit); await buildTransit();
@@ -148,6 +150,6 @@ const step = (text, w, reported) => {
     loading.done();   // no summary line: the bar fades out and the load block leaves the start card
     if (document.body.classList.contains('mp')) $('view').classList.add('shown');   // the city fades in only in a fight; src/ui/startfx.js owns the rule
     enablePlay(); $('chTrain').focus();
-    window.__city = { PERF, ambProbe, ambStatus, statEvent, statsOf, MP, STATE, storm: stormState, SB, SHV, TX, treeStats: LIDAR_STATS, parking: PSTAT, series: SER_STAT, gubisce: GUB_STAT, setClock, P, setTime, setCycle, dayInfo, showTime: t => (/^h/i.test(String(t)) ? setCycle(+String(t).slice(1) / 24, Infinity) : setTime(+t)), fortPoint, walkLift, terrainH, setNight: on => setTime(on ? 2 : 0), setQuality, scene, renderer, camera, renderFrame, U, PP, TIMES, QUALITY, GPU, probeState, mirror: MIRROR, mirrorCity: MIRROR_CITY, staticWorld: STATIC_WORLD, batch: BATCH, release: RELEASE };
+    window.__city = { PERF, ambProbe, ambStatus, statEvent, statsOf, MP, STATE, storm: stormState, SB, SHV, TX, treeStats: LIDAR_STATS, parking: PSTAT, series: SER_STAT, gubisce: GUB_STAT, setClock, P, setTime, setCycle, dayInfo, showTime: t => (/^h/i.test(String(t)) ? setCycle(+String(t).slice(1) / 24, Infinity) : setTime(+t)), fortPoint, walkLift, terrainH, setNight: on => setTime(on ? 2 : 0), setQuality, scene, renderer, camera, renderFrame, U, PP, TIMES, QUALITY, GPU, probeState, mirror: MIRROR, mirrorCity: MIRROR_CITY, staticWorld: STATIC_WORLD, batch: BATCH, release: RELEASE, ladders: LSTAT };
   } catch (e) { console.error(e); loading.fail('Ошибка при сборке города: ' + e.message); }
 })();

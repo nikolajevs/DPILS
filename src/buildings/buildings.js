@@ -13,6 +13,8 @@ import { serBuild } from './series.js';
 import { addMirrorWall } from '../render/mirror.js';
 import { addHoledCollision, passageHolesOf } from './passages.js';
 import { footprintHoles } from './passage-holes.mjs';
+import { roofSet } from './roofs.js';
+import { ladderEdges, ladderWant } from './ladders.js';
 import { ovDrops } from '../world/overpass.js';
 import { rbDrops } from '../world/bridge-railway.js';
 import { BGRID, BLD, COL, matFac, matGold, matPlain, matRoof } from '../world/data.js';
@@ -47,19 +49,25 @@ async function buildBuildings(from, to) {
     if (lmDrops(outer, bb) || fortDrops(outer, bb) || spwDrops(outer, bb) || fuelDrops(outer, bb, style) || ovDrops(outer, bb) || rbDrops(outer, bb)) continue;   // drawn by buildLandmarks or buildFortress
     // on a slope a house stands level at the height of its upper side (no more than 2.5 m over its lowest point, the
     // rest goes into the ground), and the foot of its walls reaches down to the ground on the lower side: a plinth
+    let gb = 0;   // the level the house stands at, absolute: its roof is that high over it (src/buildings/roofs.js)
     if (TERR.on) { let lo = 1e9, hi = -1e9; for (let i = 0; i < outer.length; i += 2) { const t = terrainH(outer[i], outer[i + 1]); lo = Math.min(lo, t); hi = Math.max(hi, t); }
-      const base = Math.min(hi - 0.15, lo + 2.5); STATE.GBC = (x, y, z) => { const t = terrainH(x, z); return y <= 0.05 ? Math.min(base, t) - 0.25 - t - y : base - t; }; }
+      const base = Math.min(hi - 0.15, lo + 2.5); gb = base; STATE.GBC = (x, y, z) => { const t = terrainH(x, z); return y <= 0.05 ? Math.min(base, t) - 0.25 - t - y : base - t; }; }
     const name = rec[3] >= 0 ? NAMES[rec[3]] : '';
     // the holes: closed courtyards (the inner rings) and through-passages — the same list the game server builds (server/world.mjs)
     BLD.push({ ring: outer, bb, kind: style, top: h, base: style === 12 ? Math.max(0, h - 0.25) : 0, holes: footprintHoles(id, rings) }); const bid = BLD.length - 1;   // style 12: a canopy on posts, open at the ground
     for (let i = Math.floor(bb[0] / 60); i <= Math.floor(bb[2] / 60); i++) for (let j = Math.floor(bb[1] / 60); j <= Math.floor(bb[3] / 60); j++) { const k = (i + 2000) * 4096 + j + 2000; let l = BGRID.get(k); if (!l) BGRID.set(k, l = []); l.push(bid); }
-    const ph = passageHolesOf(id, outer);   // through-passages (проезды): the openings their model cuts in the footprint
+    const ph = passageHolesOf(id, outer), c0 = COL.s.length / 6;   // through-passages (проезды): the openings their model cuts in the footprint
     if (style !== 12) { if (ph.length) addHoledCollision(rings, ph, COL); else for (const r of rings) { const n = r.length >> 1; for (let i = 0; i < n; i++) { const j = (i + 1) % n; COL.add(r[2 * i], r[2 * i + 1], r[2 * j], r[2 * j + 1], 0, 0); } } }   // the body collides with the same outline the bullet tests (a tall podium is solid too); a passage opens a walkable tunnel
+    const c1 = COL.s.length / 6;   // its walls: [c0, c1) of COL, as tall as the sky until the roof is known (roofSet)
     if (lmOwns(outer, bb)) { LM_OWNED.push({ ring: outer, bb }); continue; }   // drawn by buildLandmarks
     if (schClaim(id, rec, rings, outer, bb)) continue;   // a school: its roof is drawn now, its walls by lmSchools
     if (shopClaim(id, rec, rings, outer, bb)) continue;   // a supermarket or a part of Ditton nams or Solo: drawn by lmShops
     const small = (flags & 4) !== 0, T = tileOf(cx, cz), G = small ? T.d : T.m, D = T.d, seed = Math.floor(rnd(id, 9) * 255);
-    if (!small && serBuild(rec, rings, outer, T, id, seed)) continue;   // a standard Soviet block of 5–9 storeys
+    const sr = !small && serBuild(rec, rings, outer, T, id, seed);   // a standard Soviet block of 5–9 storeys
+    if (sr) {   // its roof for the walk, and a ladder on an end wall of a flat roof (src/buildings/ladders.js)
+      if (sr.k !== undefined && !ph.length) { roofSet(bid, sr, gb, c0, c1, rings, sr.plant); if (sr.k === 0 && sr.ends) ladderWant(bid, sr.ends, c0, c1, sr.len > 70); }
+      continue;
+    }
     // special structures
     if (style === 12) { // canopy on posts
       const col = hb('#8f9294'); flatPlain(G.plain, rings, h, col, false); flatPlain(G.plain, rings, h - 0.25, sh(col, 0.7), true); vband(G.plain, outer, h - 0.25, h, col);
@@ -90,7 +98,8 @@ async function buildBuildings(from, to) {
     const roofTint = worship ? hb(style === 8 ? '#4f7a66' : '#843e30') : pick(ROOFPAL[mat], id, 2);
     const plinth = mh > 0 ? 0 : Math.min(PLINTH_H[row], h * 0.22), yb = mh > 0 ? mh : plinth;
     const fh = Math.max(1.5, (h - yb) / floors), bay = BAY[row], fl = (flags & 1) ? 1 : 0;
-    // roof form
+    // roof form; walk: the roof as the body stands on it, plant: the boxes on it (src/buildings/roofs.js)
+    let walk = null; const plant = [];
     let roof = pitched && rings.length === 1 && h - mh > 1.8 ? 'inset' : 'flat', o = null;
     if (roof === 'inset') { o = obb(outer); if (o && o.fill > 0.86 && o.b < 13) roof = (row <= 1 || row === 4) && o.b > 5 ? 'hip' : (rnd(id, 4) < (row === 5 ? 0.25 : 0.45) ? 'hip' : 'gable'); }
     if (worship) { o = o || obb(outer); roof = o && o.fill > 0.7 ? 'gable' : 'flat'; }
@@ -146,7 +155,8 @@ async function buildBuildings(from, to) {
     }
     // roofs
     if (roof === 'gable' || roof === 'hip') {
-      const ov = row === 5 || row === 7 ? 0.45 : 0.3, A = o.a + ov, Bq = o.b + ov, yE = h - ov * tanp, yR = h + o.b * tanp;
+      const ov = row === 5 || row === 7 ? 0.45 : 0.3, A = o.a + ov, Bq = o.b + ov, yE = h - ov * tanp, yR = h + o.b * tanp, rr = roof === 'hip' ? Math.max(0, A - Bq) : 0;
+      walk = roof === 'gable' ? { k: 1, o, tp: tanp, y: yR, e: yE, wt: h } : { k: 2, o, tp: tanp, y: yR, e: yE, rr, es: (yR - yE) / Math.max(0.5, A - rr), wt: h };
       const P = (su, sv, y, a, b2) => [o.cx + o.ux * su * a - o.uz * sv * b2, y, o.cz + o.uz * su * a + o.ux * sv * b2];
       if (roof === 'gable') {
         for (const sv of [-1, 1]) roofFace(G.roof, [P(-1, sv, yE, A, Bq), P(1, sv, yE, A, Bq), P(1, 0, yR, A, 0), P(-1, 0, yR, A, 0)], o.ux, o.uz, roofTint, mat, seed);
@@ -162,7 +172,6 @@ async function buildBuildings(from, to) {
           for (let c = 0; c < cnum; c++) { const t = (rnd(id, 13 + c) - 0.5) * 1.2 * o.a, [chx, chz] = [o.cx + o.ux * t - o.uz * 0.3, o.cz + o.uz * t + o.ux * 0.3]; box(D.plain, chx, chz, o.ux, o.uz, 0.28, 0.28, yR - 1.2, yR + 0.9, hb(rnd(id, 14) < 0.6 ? '#8f4a3a' : '#9b978f')); }
         }
       } else {
-        const rr = Math.max(0, A - Bq);
         for (const sv of [-1, 1]) roofFace(G.roof, [P(-1, sv, yE, A, Bq), P(1, sv, yE, A, Bq), P(1, 0, yR, rr, 0), P(-1, 0, yR, rr, 0)], o.ux, o.uz, roofTint, mat, seed);
         for (const su of [-1, 1]) roofFace(G.roof, [P(su, -1, yE, A, Bq), P(su, 1, yE, A, Bq), P(su, 0, yR, rr, 0)], -o.uz, o.ux, roofTint, mat, seed);
         polyA(G.plain, [P(-1, -1, yE, A, Bq), P(1, -1, yE, A, Bq), P(1, 1, yE, A, Bq), P(-1, 1, yE, A, Bq)], sh(tint, 0.55), 0, -1, 0);
@@ -174,7 +183,7 @@ async function buildBuildings(from, to) {
         const tp = useLid && lid.top > h + 0.3 ? Math.max(0.1, Math.min(1.6, (lid.top - h) / d)) : tanp;   // its top at the measured one
         const eave = offsetRing(outer, ov), yE = h - ov * tp, yT = h + d * tp, n = outer.length >> 1;
         for (let i = 0; i < n; i++) { const j = (i + 1) % n, e = edgeN(outer, i); if (e[2] < 0.05) continue; roofFace(G.roof, [[eave[2 * i], yE, eave[2 * i + 1]], [eave[2 * j], yE, eave[2 * j + 1]], [inner[2 * j], yT, inner[2 * j + 1]], [inner[2 * i], yT, inner[2 * i + 1]]], -e[1], e[0], roofTint, mat, seed); }
-        flatRoof(G.roof, [inner], yT, roofTint, mat, seed);
+        flatRoof(G.roof, [inner], yT, roofTint, mat, seed); walk = { k: 3, tp, e: h, y: yT, wt: h };
         band(G.plain, outer, eave, yE, sh(tint, 0.55), true);
       } else roof = 'flat';
     }
@@ -182,9 +191,15 @@ async function buildBuildings(from, to) {
       const rm = mat === 5 || mat === 0 ? mat : 5;
       flatRoof(G.roof, rings, h + (parapet ? 0.05 : 0), roofTint, rm, seed);
       if (parapet) { const q = offsetRing(outer, -0.25), pc = sh(tint, 0.82); vband(G.plain, q, h, h + 0.6, pc, -1); band(G.plain, outer, q, h + 0.6, hb('#8e8b85'), false); }
-      if (floors >= 5 && !small) { const oo = o || obb(outer); if (oo) for (let k = 0; k < (oo.a > 30 ? 2 : 1); k++) { const t = oo.a > 30 ? (k ? 0.35 : -0.35) * oo.a : 0; box(D.plain, oo.cx + oo.ux * t, oo.cz + oo.uz * t, oo.ux, oo.uz, 2.2, 1.6, h, h + 2.4, hb('#a29f97')); } }
+      if (floors >= 5 && !small) { const oo = o || obb(outer); if (oo) for (let k = 0; k < (oo.a > 30 ? 2 : 1); k++) { const t = oo.a > 30 ? (k ? 0.35 : -0.35) * oo.a : 0; box(D.plain, oo.cx + oo.ux * t, oo.cz + oo.uz * t, oo.ux, oo.uz, 2.2, 1.6, h, h + 2.4, hb('#a29f97')); plant.push({ cx: oo.cx + oo.ux * t, cz: oo.cz + oo.uz * t, ux: oo.ux, uz: oo.uz, ha: 2.2, hb: 1.6, y1: h + 2.4 }); } }
+      walk = { k: 0, y: h + (parapet ? 0.05 : 0), wt: h + (parapet ? 0.6 : 0) };
     }
     if (worship && o) church(G.plain, STATE.goldGB, style, o, h, o.b * tanp, tint, name);
+    // the roof for the walk (src/buildings/roofs.js): not a church's, nor over a passage; a big tall flat one wants a ladder
+    if (walk && !worship && !ph.length) {
+      roofSet(bid, walk, gb, c0, c1, rings, plant);
+      if (walk.k === 0 && !small && h >= 12 && floors >= 4 && Math.abs(area2(outer)) >= 250) ladderWant(bid, ladderEdges(outer, bay), c0, c1, false);
+    }
   }
 }
 function finishBuildings() {
