@@ -9,7 +9,6 @@
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
 | Claude | claude/magical-hamilton-fh8tt9 | Фото-текстуры земли (трава, асфальт, брусчатка, гравий) | src/render/textures.js, textures/detail_*.webp |
-| Claude | claude/bots-spawn-too-close-e8bc4e | Точки появления: боты не рядом с игроком и не кучей | server/game.mjs, server/combat.mjs |
 
 ## Автономный цикл улучшений
 
