@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { scene } from './renderer.js';
 import { sky } from '../world/terrain.js';
 import { due, pause } from '../core/pause.js';
+import { itemsOf, releaseOnUpload } from './release.js';
 
 /* ---------- the still city in few draw calls ----------
    After the city is built (and its big meshes cut into tiles, src/render/chunks.js) it is a few thousand meshes that
@@ -30,6 +31,9 @@ import { due, pause } from '../core/pause.js';
    A stand-in that is moved after all (the safety net of src/render/static-world.js finds it) gets its geometry back
    from the batch and is drawn on its own again: unbatch.
 
+   The arrays of a batch are let go once they are on the video card (src/render/release.js): nothing reads them, the
+   bounds of every piece are worked out before; unbatch reads the range of its piece back from the video card.
+
    No matrix texture. A batch reads each piece's matrix from a texture in its vertex shader; the facades and the
    landmark details already use all 16 texture units of a shader, and every piece here has the identity matrix anyway.
    The batching chunks therefore give the identity: no texture is read, none is uploaded. Every BatchedMesh of this
@@ -43,7 +47,7 @@ import { due, pause } from '../core/pause.js';
 const STAT = { batches: 0, pieces: 0, geometries: 0, left: 0, given: 0, ms: 0, wall: 0 };   // ms: the work of batchStatic, wall: with its pauses
 const BATCHES = [];   // { bm, px: the stand-ins, vis: the visibility each instance has now (null: given back) }
 const PROXY = new WeakMap();   // stand-in → [its batch, its instance, where its geometry lies in the batch]
-const IDENT = new THREE.Matrix4(), EMPTY = new THREE.BufferGeometry(); EMPTY.setAttribute('position', new THREE.Float32BufferAttribute([], 3)); EMPTY.setIndex([]);
+const IDENT = new THREE.Matrix4(), BOX = new THREE.Box3(), SPH = new THREE.Sphere(), EMPTY = new THREE.BufferGeometry(); EMPTY.setAttribute('position', new THREE.Float32BufferAttribute([], 3)); EMPTY.setIndex([]);
 const O3 = THREE.Object3D.prototype;
 const moving = o => o === sky || o.isLight || o.isCamera || o.userData.moves || o.userData.moverR !== undefined;   // as src/render/static-world.js
 const layered = m => m.transparent || !m.depthWrite || !m.depthTest;
@@ -111,6 +115,9 @@ async function batchStatic(before) {
     for (const g of geos.keys()) if (!keep.has(g)) g.dispose();
     for (const o of G.list) o.geometry = EMPTY;
     bm.computeBoundingSphere(); bm.computeBoundingBox();
+    // the bounds of each piece, which three works out from the arrays when first asked: before they are let go
+    for (const at of geos.values()) { bm.getBoundingBoxAt(at.id, BOX); bm.getBoundingSphereAt(at.id, SPH); }
+    releaseOnUpload(bm.geometry);
     scene.add(bm); BATCHES.push(B);
     STAT.batches++; STAT.pieces += G.list.length;
   }
@@ -139,8 +146,8 @@ function unbatch(root) { root.traverse(giveBack); }
 function giveBack(o) {
   const r = PROXY.get(o); if (!r) return; PROXY.delete(o);
   const [B, i, at] = r, src = B.bm.geometry, g = new THREE.BufferGeometry();
-  for (const n in src.attributes) { const a = src.attributes[n], s = a.itemSize; g.setAttribute(n, new THREE.BufferAttribute(a.array.slice(at.v0 * s, (at.v0 + at.vn) * s), s, a.normalized)); }
-  const ix = src.index.array.slice(at.i0, at.i0 + at.in); for (let k = 0; k < ix.length; k++) ix[k] -= at.v0;
+  for (const n in src.attributes) { const a = src.attributes[n]; g.setAttribute(n, new THREE.BufferAttribute(itemsOf(a, at.v0, at.vn), a.itemSize, a.normalized)); }
+  const ix = itemsOf(src.index, at.i0, at.in); for (let k = 0; k < ix.length; k++) ix[k] -= at.v0;
   g.setIndex(new THREE.BufferAttribute(ix, 1)); g.boundingSphere = at.sphere.clone();
   o.geometry = g; o.layers.set(0); B.vis[i] = null; B.bm.setVisibleAt(i, false); STAT.given++;
 }
