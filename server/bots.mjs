@@ -48,6 +48,7 @@ function pickRole(level) {
 // a sprint away from danger; a crouched bot creeps at the player's own crouch speed (JUMP.crouchSpeed in src/game/player.js)
 const SPD = { roam: 7.5, sprint: 10, approach: 5.5, strafe: 4.6, retreat: 9.5, crouch: 1.8 };
 const JUMP_V = 6.4;   // the dodge hop lifts the bot at the player's own jump speed (JUMP.v), gravity FALL.g brings it down
+const ROUTE_GAP = 700;   // ms: a bot plans its next roaming route no sooner than this after its last one (the slot is shared)
 
 // g: the game's own tools: players, now(), world (freePath, ground, walkable), area { cx, cz, r }, bases, ally(a, b), WEAPONS,
 // R, shoot(p, w, rays, lagMs), throwNade(p, dir), spawn(p), roundOver(), reload(p, w, t0), items (the map pickups)
@@ -379,8 +380,11 @@ export function createBrain(g) {
         if (hl && now - (b.holyAt || 0) > 4000) { b.holyAt = now; b.path = null; }   // the race: rethink the point every few seconds (it may have changed hands)
         if (sg && now - (b.siegeAt || 0) > 4000) { b.siegeAt = now; b.path = null; }   // the siege: the altar's hold may have changed
         const stale = !b.path || b.pi >= b.path.length || now - b.wpAt > 60000;
-        if (stale && now - lastRoute >= 45) {
-          lastRoute = now; b.path = null;
+        // one route a tick for the whole field, and each bot waits its own turn: the bots think in one fixed order, so
+        // a bot that reaches its goal every tick (the garrison on its post by the altar, routed to where it already
+        // stands) took the slot every time and the bots after it never got a route — the attackers stood the whole siege
+        if (stale && now - lastRoute >= 45 && now - (b.routeAt || 0) >= ROUTE_GAP) {
+          lastRoute = now; b.routeAt = now; b.path = null;
           let goal = needItem(p);   // a kit or ammo first
           if (!goal && sg) {   // the siege: the attackers storm the cannon fountain, the garrison holds the garden round it
             const ax = SIEGE.altar.x, az = SIEGE.altar.z;

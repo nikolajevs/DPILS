@@ -720,7 +720,10 @@ export function createGame(opts) {
         else if (m.t === 'siegeJoin') {   // the registration of the siege: a side by hand, the balance keeps the sides even
           if (!siege || siege.phase !== 'reg') { send(p, { t: 'siegeDeny', reason: 'closed' }); return; }
           const side = m.side === 'a' || m.side === 'd' ? m.side : null;
-          if (side) { const c = siegeCounts(); if (c[side] - c[side === 'a' ? 'd' : 'a'] >= SIEGE.balance) { send(p, { t: 'siegeDeny', reason: 'balance' }); return; } }
+          if (side && side !== p.siege) {   // the balance counts the sides without him: a switch moves one from the other side
+            const c = siegeCounts(); if (p.siege) c[p.siege]--;
+            if (c[side] - c[side === 'a' ? 'd' : 'a'] >= SIEGE.balance) { send(p, { t: 'siegeDeny', reason: 'balance' }); return; }
+          }
           p.siege = side; send(p, { t: 'siegeYou', side }); all({ t: 'siege', ...siegePublic() });
         }
         else if (m.t === 'chat') {
@@ -1049,7 +1052,7 @@ export function createGame(opts) {
   // ---- the «Штурм Динабурга» event (SIEGE, combat.mjs): the reconstruction of the 1812 siege — Napoleon besieged the
   // fortress and never took it. Registration opens regMs ahead (the sides by hand, the balance keeps them within
   // SIEGE.balance); then the registered are teleported in — the garrison inside the walls, the attackers to the staging
-  // ground south of them — and the dome goes up for prepMs: nobody crosses it, the guns are cold. Then it falls and the
+  // ground north of them — and the dome goes up for prepMs: nobody crosses it, the guns are cold. Then it falls and the
   // assault runs durMs. The altar is the cannon fountain in the garden: the attackers hold its ring alone holdMs to win;
   // the garrison wins by holding out (the historical outcome) or by wiping the attackers. The fallen teleport back to
   // the city at once; the survivors of the winning side take the rare loot. The page draws the dome, the altar ring and
@@ -1065,7 +1068,7 @@ export function createGame(opts) {
     };
   };
   // where a participant appears: the garrison by the altar and round the fortress inside the dome, the attackers on the
-  // staging ground outside it (the south annulus, the dry land side). The spot must keep its side of the dome
+  // staging ground outside it (the north annulus — z grows to the south — the dry land side; the Daugava runs south of the fortress). The spot must keep its side of the dome
   function siegeSpot(side) {
     const inside = (x, z) => Math.hypot(x - SIEGE.cx, z - SIEGE.cz) < SIEGE.domeR - 6;
     const outside = (x, z) => { const d = Math.hypot(x - SIEGE.cx, z - SIEGE.cz); return d > SIEGE.domeR + 6 && d < SIEGE.r - 10; };
@@ -1094,7 +1097,7 @@ export function createGame(opts) {
     if (storm) return 'storm';
     if (holy) return 'holy';
     if (roundOver) return 'round';
-    if (!players.size) return 'no-players';
+    if (!humans().length) return 'no-players';   // the bots alone do not call a siege: nobody would sign up for it
     if (cargo) cargoGone(t, 'end');   // the crate steps aside: the fortress is the whole fight now
     siege = { id: siegeSeq++, phase: 'reg', t0: t, until: t + SIEGE.regMs, end: 0, prog: 0, contest: null, lastStep: t, lastBeat: t, a0: 0, d0: 0 };
     all({ t: 'siege', ...siegePublic() });
@@ -1108,7 +1111,12 @@ export function createGame(opts) {
     spawn(p, x, z, yaw, true);
   }
   function startPrep(t) {
+    // nobody signed up: the call is cancelled — the bots alone would lock the fortress, pull every bot out of the city
+    // and hold the cargo and the race off for half an hour of a battle nobody watches
+    if (!humans().some(p => p.siege)) { all({ t: 'chat', text: '🏰 Штурм Динабурга отменён: никто не записался. Следующий — через ' + fmtSpan(SIEGE.gapMs) }); endSiege(t, null, 'empty'); return; }
     for (const p of players.values()) if (p.bot) { const c = siegeCounts(); p.siege = c.a <= c.d ? 'a' : 'd'; }   // the bots even the sides out
+    const c = siegeCounts();
+    if (!c.a || !c.d) { all({ t: 'chat', text: '🏰 Штурм Динабурга отменён: ' + (c.a ? 'гарнизон' : 'штурмующие') + ' — никого, биться не с кем. Следующий — через ' + fmtSpan(SIEGE.gapMs) }); endSiege(t, null, 'empty'); return; }   // one side only: no battle
     for (const p of players.values()) if (p.siege) siegeTeleport(p);   // the registered appear in one place, each side its own
     siege.phase = 'prep'; siege.t0 = t; siege.until = t + SIEGE.prepMs; siege.lastStep = t; areaRev++;
     all({ t: 'siege', ...siegePublic() });
@@ -1163,7 +1171,8 @@ export function createGame(opts) {
       const was = p.siege; p.siege = null;
       if (!was || !p.alive) { p.siegeBack = null; continue; }
       const back = p.siegeBack; p.siegeBack = null;
-      if (back && world.walkable(back[0], back[1])) spawn(p, back[0], back[1], back[2], true);
+      if (!back) continue;   // signed up but never teleported (the call was cancelled): he stays where he is
+      if (world.walkable(back[0], back[1])) spawn(p, back[0], back[1], back[2], true);
       else { const [x, z] = areaPoint(); spawn(p, x, z, Math.random() * 6.283, true); }
     }
     all({ t: 'siegeEnd', reason, winner: winner || undefined });
@@ -1176,11 +1185,11 @@ export function createGame(opts) {
     if (roundOver) return;
     if (!siege) {
       if (!evOn('siege')) { siegeWarned = false; return; }   // the schedule is paused by the admin panel
-      if (!siegeWarned && t >= nextSiegeAt - SIEGE.warnMs && t < nextSiegeAt && players.size && !storm && !holy) { siegeWarned = true; all({ t: 'chat', text: '🏰 Штурм Динабурга через ' + Math.round(SIEGE.warnMs / 1000) + ' с — откроется регистрация сторон' }); }
-      if (t >= nextSiegeAt && players.size && !storm && !holy) startSiege(t);
+      if (!siegeWarned && t >= nextSiegeAt - SIEGE.warnMs && t < nextSiegeAt && humans().length && !storm && !holy) { siegeWarned = true; all({ t: 'chat', text: '🏰 Штурм Динабурга через ' + fmtSpan(SIEGE.warnMs) + ' — откроется регистрация сторон' }); }
+      if (t >= nextSiegeAt && humans().length && !storm && !holy) startSiege(t);
       return;
     }
-    if (siege.phase === 'reg') { if (t >= siege.until) startPrep(t); }
+    if (siege.phase === 'reg') { if (t >= siege.until) { startPrep(t); if (!siege) return; } }   // the call may be cancelled there (nobody signed up)
     else if (siege.phase === 'prep') { if (t >= siege.until) startAssault(t); }
     else {
       const dt = Math.max(0, Math.min(1, (t - siege.lastStep) / 1000)); siege.lastStep = t;
