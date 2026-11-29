@@ -30,7 +30,7 @@
       go cold until the next match, which brings everybody back with the door open; a bot outside runs in.
    3. A real bot fight on a flat arena (12 s of real time): with the small hitboxes the bots must still see,
       shoot and kill each other. */
-import { BULLET_G, CARGO, FALL, HIT, HOLY, INV, WEAPONS, NADE, NAPALM, RESERVE, SIEGE, SMOKE, W_FALL, bulletAt, bulletDir, bulletDrop, dragDist, dragTime, dragVel, fireHeat, fireUnder, napalmCells, rayHit, smokeCore, smokeDepth } from '../server/combat.mjs';
+import { BULLET_G, CARGO, FALL, HIT, HOLY, INV, WEAPONS, NADE, NAPALM, RESERVE, SIEGE, SMOKE, SPAWN, W_FALL, bulletAt, bulletDir, bulletDrop, dragDist, dragTime, dragVel, fireHeat, fireUnder, napalmCells, rayHit, smokeCore, smokeDepth } from '../server/combat.mjs';
 import { createGame, MUZZLE } from '../server/game.mjs';
 import { makePhysics } from '../server/physics.mjs';
 import { MATCH as MATCHC, STORM as STORMC, matchAt, pickFinal, stageCircle, stormField, stormPlan, stormRadii } from '../server/storm.mjs';
@@ -1287,6 +1287,7 @@ console.log('bot tactics (roles, weapons, footwork, cover, reaction):');
   const S = seat(g, conn()); msg(S, { t: 'join', name: 'Р—СЂРёС‚РµР»СЊ', x: 0, z: 0, yaw: 0 });
   const bots = [];
   for (let role = 0; role < 5; role++) { const b = g.addBot('hard'); b.bot.role = role; b.wep = role; b.bot.switchAt = 0; const a = role / 5 * 6.283; b.x = Math.cos(a) * 30; b.z = Math.sin(a) * 30; b.y = 1.7; bots.push(b); }
+  bots[1].x = 30; bots[1].z = 9;   // the spawns keep the bots apart (SPAWN): no heap at a base brings a close fight, so the shotgunner starts by the rifleman
   clock += 3000;
   const shots = bots.map(() => [0, 0, 0, 0, 0]); let idx = 0, air = 0, crouch = 0, reloads = 0; const lastReload = bots.map(() => 0);
   for (let i = 0; i < 50 * 20; i++) {
@@ -1301,8 +1302,19 @@ console.log('bot tactics (roles, weapons, footwork, cover, reaction):');
   for (let i = 0; i < 4; i++) { clock += 50; g.stepBots(0.05); g.stepItems(); }
   const safeReloaded = rb.reloadDone > clock;
   g.stop();
+  // the dodge hop, deterministic: a rifleman at its gun's distance from an enemy, hit a moment ago, hops within seconds.
+  // The free fight above shows it too, but only when its fights come close, and the spawns (SPAWN) keep the bots apart
+  let hopAir = 0;
+  {
+    const h = createGame({ world: flatWorld(), area: { cx: 0, cz: 0 }, arena: { cx: 0, cz: 0, r: 80, bases: [[[0, -60]], [[0, 60]]] }, now: () => clock, name: 'hop' });
+    const E = seat(h, conn()); msg(E, { t: 'join', name: 'Мишень', x: 0, z: 0, yaw: 0 }); const e = E.handle.player; e.x = 0; e.z = 0; e.y = 1.7;
+    const hb = h.addBot('hard'); hb.bot.role = 0; hb.wep = 0; hb.bot.switchAt = 0; hb.x = 28; hb.z = 0; hb.y = 1.7;
+    clock += 3000;   // past the spawn protection of both
+    for (let i = 0; i < 200; i++) { clock += 50; e.hp = 100; hb.hp = 100; hb.bot.hurtAt = clock; h.stepBots(0.05); h.stepBullets(); if (hb.y - (hb.eye || 1.7) > 0.3) hopAir++; }
+    h.stop();
+  }
   bots.forEach((b, i) => ok(shots[i][b.bot.role] > 0, `the ${['rifle', 'shotgun', 'sniper', 'pistol', 'machine gun'][i]} role fires its own gun`, shots[i].join('/')));
-  ok(air > 0, 'a bot dodge-hops in a fight (air time)', String(air));
+  ok(hopAir > 0, 'a bot dodge-hops in a fight (air time)', `deterministic: ${hopAir}, the free fight: ${air}`);
   ok(crouch > 0, 'a bot crouches to steady a long gun', String(crouch));
   ok(safeReloaded, 'a bot reloads when safe with a nearly empty magazine', `natural reloads in the fight: ${reloads}`);
 }
@@ -1344,6 +1356,40 @@ console.log('bot tactics (roles, weapons, footwork, cover, reaction):');
   ok(retreated, 'the bot falls back while its slow gun reloads with the enemy close');
   ok(covered, 'the bot finds a wall to hide behind');
   ok(crouched, 'the bot crouches behind the cover');
+  g.stop();
+}
+
+/* ---------- 3c. the spawns: the bots come up apart, away from the player, never on his spot ---------- */
+console.log('spawns (SPAWN: apart, away from the player, the idle bots off his spot):');
+const gaps = list => { let m = Infinity; for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) m = Math.min(m, Math.hypot(list[i].x - list[j].x, list[i].z - list[j].z)); return m; };
+const nearest = (p, list) => Math.min(...list.filter(q => q !== p && q.alive).map(q => Math.hypot(q.x - p.x, q.z - p.z)));
+{
+  // an arena of the real size with five base points: 24 bots used to heap on them, three or four within twelve metres
+  let clock = 1e6;
+  const g = createGame({ world: flatWorld(), area: { cx: 0, cz: 0 }, arena: { cx: 0, cz: 0, r: 300, bases: [[[-200, 0], [-190, 25], [-130, 90]], [[200, 0], [180, -60]]] }, now: () => clock, name: 'spawns' });
+  const bots = []; for (let i = 0; i < 24; i++) bots.push(g.addBot('normal'));
+  ok(gaps(bots) >= SPAWN.gap, 'the bots of an arena come up apart, not in a heap at a base', gaps(bots).toFixed(1) + ' m');
+  const S = seat(g, conn()); msg(S, { t: 'join', name: 'Игрок', x: 0, z: 0, yaw: 0 }); const me = S.handle.player;
+  ok(nearest(me, bots) >= SPAWN.clear, 'the player of an arena comes up with no bot round him', nearest(me, bots).toFixed(1) + ' m');
+  let worst = Infinity; for (let i = 0; i < 12; i++) { const b = bots[i]; b.alive = false; g.spawn(b); worst = Math.min(worst, Math.hypot(b.x - me.x, b.z - me.z)); }
+  ok(worst >= SPAWN.human, 'a bot respawns away from the player', worst.toFixed(1) + ' m');
+  g.stop();
+}
+{
+  // the open city: the training puts the bots on the field first, then the player appears where he chose
+  let clock = 1e6;
+  const g = createGame({ world: flatWorld(), area: { cx: 0, cz: 0, r: 450 }, now: () => clock, name: 'spawns-city' });
+  const bots = []; for (let i = 0; i < 40; i++) bots.push(g.addBot('normal'));
+  bots[0].x = 15; bots[0].z = 0;   // idle, on the player's spot: it goes
+  const busy = bots[1]; busy.x = -20; busy.z = 5; busy.bot.target = bots[2].id;   // in a fight with another bot: it stays
+  const S = seat(g, conn()); msg(S, { t: 'join', name: 'Игрок', x: 0, z: 0, yaw: 0 }); const me = S.handle.player;
+  ok(me.x === 0 && me.z === 0, 'the player of the open city appears where he chose');
+  ok(Math.hypot(bots[0].x, bots[0].z) >= SPAWN.clear && S.all('alive').some(m => m.id === bots[0].id), 'an idle bot on the player\'s spot is moved off it (and the page told)', Math.hypot(bots[0].x, bots[0].z).toFixed(1) + ' m');
+  ok(busy.x === -20 && busy.z === 5, 'a bot in a fight keeps its place');
+  ok(bots.filter(b => b !== busy).every(b => Math.hypot(b.x, b.z) >= SPAWN.clear), 'no idle bot is left round the player');
+  let worst = Infinity; for (let i = 3; i < 23; i++) { const b = bots[i]; b.alive = false; g.spawn(b); worst = Math.min(worst, Math.hypot(b.x, b.z)); }
+  ok(worst >= SPAWN.human, 'a bot of the open city respawns away from the player', worst.toFixed(1) + ' m');
+  ok(gaps(bots.filter(b => b !== busy)) >= SPAWN.gap * 0.5, 'the bots of the open city stay spread', gaps(bots.filter(b => b !== busy)).toFixed(1) + ' m');
   g.stop();
 }
 
