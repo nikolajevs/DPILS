@@ -11,7 +11,9 @@ import { timeI } from '../render/lighting.js';
    of hissing, the traffic by a street (with a car passing now and then), the hum of the city among houses.
    The night is quiet: no crickets (they were asked away). Every 0.6 s
    the place is looked at (houses, water and streets at a few distances round) and the levels glide to what it needs.
-   The volume is the one of the sounds times the one of the ambience in the settings. */
+   The volume is the one of the sounds times the one of the ambience in the settings. It plays through the audio
+   context of the game sounds (start(c), mp.js): a context of its own opened the sound device a second time, a few
+   hundred milliseconds in the first frame of the fight. */
 let ctx = null, master = null, N = null, probeT = 0, birdT = 2, carT = 4, last = null;
 function noiseBuffer(c, secs, brown) {
   const n = Math.floor(c.sampleRate * secs), b = c.createBuffer(1, n, c.sampleRate), d = b.getChannelData(0); let y = 0;
@@ -22,10 +24,10 @@ function chain(c, buf, type, freq, q, out) {
   const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = buf; s.loop = true; f.type = type; f.frequency.value = freq; f.Q.value = q; g.gain.value = 0;
   s.connect(f); f.connect(g); g.connect(out); s.start(0, Math.random() * 2); return { f, g };
 }
-function start() {
+function start(c) {
   if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
   try {
-    ctx = new (window.AudioContext || window.webkitAudioContext)(); master = ctx.createGain(); master.gain.value = SET.vol * SET.ambVol; master.connect(ctx.destination);
+    ctx = c || new (window.AudioContext || window.webkitAudioContext)(); master = ctx.createGain(); master.gain.value = SET.vol * SET.ambVol; master.connect(ctx.destination);
     const white = noiseBuffer(ctx, 3, false), brown = noiseBuffer(ctx, 4, true);
     N = { wind: chain(ctx, brown, 'lowpass', 420, 0.5, master), water: chain(ctx, white, 'bandpass', 750, 0.6, master), splash: chain(ctx, white, 'lowpass', 340, 0.5, master), traffic: chain(ctx, brown, 'lowpass', 150, 0.7, master), hum: null };
     const hum = ctx.createOscillator(), hg = ctx.createGain(); hum.type = 'sawtooth'; hum.frequency.value = 62; hg.gain.value = 0; const hf = ctx.createBiquadFilter(); hf.type = 'lowpass'; hf.frequency.value = 220; hum.connect(hf); hf.connect(hg); hg.connect(master); hum.start(); N.hum = { g: hg };

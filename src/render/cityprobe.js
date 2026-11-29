@@ -69,7 +69,9 @@ async function shoot(i) {
   }
   captured[i] = list;
 }
-async function captureProbes() { ready = true; await pump(); }
+// the build shoots the cubes of all three times whatever the time behind the card: a fixed time of the training left
+// the other two to the first online fight (its day runs), two sets of cubes shot in the middle of it
+async function captureProbes() { ready = true; every = true; await pump(); }
 // the cubes of this moment: of one time, or of two mixed into a third set (src/render/cubemix.js), mixed again as the day moves
 let mixed = null; const mixAt = { a: null, b: null, k: -1 };
 function cubesNow() {

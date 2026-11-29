@@ -17,7 +17,7 @@ function updateHud() {
   const lat = C.lat0 - P.z / C.ky, lon = C.lon0 + P.x / C.kx;
   stPos.textContent = lat.toFixed(4) + '° с. ш., ' + lon.toFixed(4) + '° в. д.';
   // the performance line (settings or F3): frame rate, draw calls of the last frame, average CPU and GPU frame time
-  stPerf.textContent = PERF.fps + ' кадр/с · ' + PERF.calls + ' вызовов · CPU ' + PERF.cpu.toFixed(1) + ' мс · GPU ' + (PERF.gpuOk && PERF.gpuSeen ? PERF.gpu.toFixed(1) + ' мс' : 'н/д') + (PERF.scale < 1 ? ' · разрешение ' + Math.round(PERF.scale * 100) + ' %' : '');
+  stPerf.textContent = PERF.fps + ' кадр/с · ' + PERF.calls + ' вызовов · CPU ' + PERF.cpu.toFixed(1) + ' мс · GPU ' + (PERF.gpuOk && PERF.gpuSeen ? PERF.gpu.toFixed(1) + ' мс' : 'н/д');
 }
 
 export { updateHud };

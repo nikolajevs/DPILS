@@ -37,7 +37,7 @@ function frame(now) {
   const t0 = performance.now();   // CPU frame time: everything below, up to perfSample
   const dt = Math.min(0.05, (now - last) / 1000); perfTick(Math.min(5, (now - last) / 1000)); last = now; clock += dt;
   if (STATE.started) { if ($('start').hidden && big.hidden && !(MP.on && MP.dead) && !STATE.cine) step(dt); }   // the collapse cinematic flies the camera itself
-  else { STATE.introT += reduceMotion ? 0 : dt; P.yaw = 0.6 + STATE.introT * 0.05; P.x = -1350 + Math.sin(P.yaw) * 420; P.z = 1250 + Math.cos(P.yaw) * 420; P.y = 150 + terrainH(P.x, P.z); P.pitch = -0.33; }
+  else if (!STATE.warmView) { STATE.introT += reduceMotion ? 0 : dt; P.yaw = 0.6 + STATE.introT * 0.05; P.x = -1350 + Math.sin(P.yaw) * 420; P.z = 1250 + Math.cos(P.yaw) * 420; P.y = 150 + terrainH(P.x, P.z); P.pitch = -0.33; }
   mpTick(dt); updateTransit(dt); lmTick(); dayTick();   // dayTick: the sun and the light of the running day (lighting.js)
   stormLight();   // the storm's flashes and its dark over the day's own light (storm-fx.js): after dayTick, which rewrites it
   if (!reduceMotion) U.time.value = clock;
@@ -49,7 +49,7 @@ function frame(now) {
      figure. It is not drawn once it has been hidden for longer than its fade (the first frames after the build are
      drawn all the same: the shadow maps and the uploads are done before the fight). perf.js leaves these frames out. */
   hiddenFor = view.classList.contains('shown') ? 0 : hiddenFor + dt;
-  STATE.cityHidden = hiddenFor > 1.5;
+  STATE.cityHidden = hiddenFor > 1.5 && !STATE.warmView;   // the place of the spawn is drawn behind the card before the fight (mp.js enterFight)
   if (STATE.cityHidden) return;
   const bob = (!P.fly && STATE.started && !reduceMotion) ? Math.sin(P.walked * 2.1) * 0.035 : 0;
   camera.position.set(P.x, P.y + bob - (reduceMotion ? 0 : P.land), P.z); camera.rotation.set(P.pitch, P.yaw, 0); aimPunch(camera); camShake(camera);   // the flinch of a hit on you, then the jolt of a grenade's blast near you; P.land: the dip of a hard landing

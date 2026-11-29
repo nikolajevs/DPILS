@@ -18,7 +18,7 @@ import { $ } from '../core/env.js';
 let av = null, key = '', root = null, gunW = -1, last = 0;
 onMirror(on => {
   if (!on) { if (root) root.visible = false; return; }
-  if (!STATE.started || P.fly || (MP.on && MP.dead)) return;
+  if (!(STATE.started || STATE.warmView) || P.fly || (MP.on && MP.dead)) return;   // warmView: made behind the card before the fight (mp.js enterFight)
   const sel = $('mpChar'), k = parseChar(sel && sel.value) || 'soldier';
   if (!av || k !== key) {
     const a = makeAvatar(k); if (!a) return;   // the files have not come yet

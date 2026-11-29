@@ -7,6 +7,7 @@ import { frame } from './game/loop.js';
 import { PERF } from './game/perf.js';
 import './game/mirror-self.js';
 import { MP, enablePlay, loadModels, warmSamples } from './game/mp.js';
+import { makePics } from './game/inv-icons.js';
 import { stormState } from './game/storm.js';
 import './ui/start.js';
 import './ui/team.js';
@@ -23,7 +24,7 @@ import { MIRROR } from './render/mirror.js';
 import { STATIC_WORLD, freezeWorld } from './render/static-world.js';
 import { BATCH, batchStatic } from './render/batch.js';
 import { splitBigMeshes } from './render/chunks.js';
-import { QUALITY, TIMES, dayInfo, qi, qAuto, relight, setCycle, setQuality, setQualityMode, setTime, setTimePref, timePref } from './render/lighting.js';
+import { QUALITY, TIMES, dayInfo, qi, relight, setCycle, setQuality, setTime, setTimePref, timePref } from './render/lighting.js';
 import { P } from './game/player.js';
 import './ui/places.js';
 import { TX, buildTransit, setClock } from './transit/transit.js';
@@ -127,6 +128,9 @@ const step = (text, w, reported) => {
     // the players and the guns join the scene for the warm-up: the game starts with them ready (a minute at most for slow files)
     await step('Одеваю игроков и раздаю оружие…', W.models, true); modelsStep = true; loading.part(modelsF);
     await Promise.race([models, new Promise(r => setTimeout(r, 60000))]); modelsStep = false; await warmSamples(true);
+    // the pictures of the inventory (src/game/inv-icons.js): shot 5 s into the fight, they compiled ~25 programs there and
+    // stopped it for a second and a half
+    await makePics();
     // the shaders of every material, a few at a time, then the first frame (shadow map, environment, post-processing)
     await step('Готовлю шейдеры…', W.shaders, true); await warmUp(f => loading.part(f), loading.frame);
     await step('Рисую первый кадр…', W.frame); frame(performance.now());
@@ -135,6 +139,6 @@ const step = (text, w, reported) => {
     loading.done();   // no summary line: the bar fades out and the load block leaves the start card
     if (document.body.classList.contains('mp')) $('view').classList.add('shown');   // the city fades in only in a fight; src/ui/startfx.js owns the rule
     enablePlay(); $('chTrain').focus();
-    window.__city = { PERF, ambProbe, ambStatus, statEvent, statsOf, MP, STATE, storm: stormState, SB, SHV, TX, treeStats: LIDAR_STATS, parking: PSTAT, series: SER_STAT, gubisce: GUB_STAT, setClock, P, setTime, setCycle, dayInfo, showTime: t => (/^h/i.test(String(t)) ? setCycle(+String(t).slice(1) / 24, Infinity) : setTime(+t)), fortPoint, walkLift, terrainH, setNight: on => setTime(on ? 2 : 0), setQuality, setQualityMode, qualityMode: () => (qAuto ? 'auto' : qi), scene, renderer, camera, renderFrame, U, PP, TIMES, QUALITY, GPU, probeState, mirror: MIRROR, mirrorCity: MIRROR_CITY, staticWorld: STATIC_WORLD, batch: BATCH };
+    window.__city = { PERF, ambProbe, ambStatus, statEvent, statsOf, MP, STATE, storm: stormState, SB, SHV, TX, treeStats: LIDAR_STATS, parking: PSTAT, series: SER_STAT, gubisce: GUB_STAT, setClock, P, setTime, setCycle, dayInfo, showTime: t => (/^h/i.test(String(t)) ? setCycle(+String(t).slice(1) / 24, Infinity) : setTime(+t)), fortPoint, walkLift, terrainH, setNight: on => setTime(on ? 2 : 0), setQuality, scene, renderer, camera, renderFrame, U, PP, TIMES, QUALITY, GPU, probeState, mirror: MIRROR, mirrorCity: MIRROR_CITY, staticWorld: STATIC_WORLD, batch: BATCH };
   } catch (e) { console.error(e); loading.fail('Ошибка при сборке города: ' + e.message); }
 })();

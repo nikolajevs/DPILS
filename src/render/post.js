@@ -291,7 +291,7 @@ function renderFrame() {
   if (!POST) { mirrorPass(0); renderer.render(scene, camera); return; }
   const q = QUALITY[qi], T = TOD;   // the light of this moment: a fixed time or the running day (lighting.js)
   renderer.getDrawingBufferSize(PXV); ppTargets(PXV.x, PXV.y, q.msaa);
-  mirrorPass(q.mirror, PP.w, PP.h, STATE.started && !SOFT, terrainH);   // the glass of the wall in view: its mirror, drawn before the scene that samples it (src/render/mirror.js)
+  mirrorPass(q.mirror, PP.w, PP.h, (STATE.started || STATE.warmView) && !SOFT, terrainH);   // the glass of the wall in view: its mirror, drawn before the scene that samples it (src/render/mirror.js)
   renderer.setRenderTarget(PP.rt); renderer.render(scene, camera);
   const th = Math.tan(camera.fov * Math.PI / 360); PROJ.set(camera.near, camera.far, th * camera.aspect, th);
   if (q.ao) {

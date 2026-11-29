@@ -11,9 +11,8 @@ import { allMats } from './materials.js';
 import { probeQuality, probeTime } from './cityprobe.js';
 import { mixCube, pmremLike } from './cubemix.js';
 import { envScene, envSky, pmrem, sky } from '../world/terrain.js';
-import { LIGHTDIR, MAXTEX, U, WEAK_GPU, hemi, renderer, scene, sun } from './renderer.js';
+import { LIGHTDIR, MAXTEX, U, hemi, renderer, scene, sun } from './renderer.js';
 import { lin } from '../core/util.js';
-import { $ } from '../core/env.js';
 import { DAY_MS, dayPhase } from '../../server/daycycle.mjs';
 
 /* ---------- lighting, sky, quality ---------- */
@@ -198,44 +197,21 @@ const QUALITY = [
   { name: 'низкая', shadow: 0, pr: 1, tree: 100, det: 360, far: 2400, msaa: 0, ao: 0, bloom: 0, ssr: 0, lamps: 8, lampSh: 0 },
   { name: 'минимум', shadow: 0, pr: 0.7, tree: 50, det: 200, far: 1500, msaa: 0, ao: 0, bloom: 0, ssr: 0, lamps: 4, lampSh: 0 }   // for weak machines: a smaller picture, near houses only
 ];   // mirror: the glass of the wall in view mirrors the scene drawn at this share of the screen's size, out to far metres (src/render/mirror.js); none on the low levels
-/* Quality mode: 'auto' — the page adapts by itself (dynamic resolution and the level, in the city and the game alike,
-   see game/perf.js); a fixed level is the player's choice and stays. Both are remembered. */
-let qAuto = true;
-try { qAuto = localStorage.getItem('dpils-quality-mode') !== 'fixed'; } catch (e) {}
-const COARSE = matchMedia('(pointer: coarse)').matches;
-let qi = WEAK_GPU || COARSE ? 1 : 0;
-try { const s = localStorage.getItem('dpils-quality2'); if (s != null) qi = Math.max(0, Math.min(QUALITY.length - 1, +s)); } catch (e) {}
-// auto never starts at the top level, whatever was remembered: the first seconds of a fight are its heaviest (the
-// buffers of the spawn upload, the shadow refits, the mirror and the probes fade in), and the top level made them
-// the worst on every machine. «Средняя» is the same picture the tools draw their views at; perf.js raises the level
-// back to «высокая» once the frames hold 55 at the full resolution, and lowers it further when they do not.
-if (qAuto) qi = Math.max(qi, 1);
-const qWatch = [];
-const onQuality = f => { qWatch.push(f); };
-function qualityBtn() {
-  const b = $('bQuality');
-  b.textContent = 'Графика: ' + (qAuto ? 'авто' : QUALITY[qi].name);
-  b.title = qAuto ? 'Качество графики: авто, подстраивается под FPS. Клик — фиксированное' : 'Качество графики: ' + QUALITY[qi].name + ', фиксированное. Клик — следующий режим';
-}
+/* The graphics are always at the top level, «высокая», on every machine: there is no choice and no automatic tuning
+   (src/game/perf.js says why — the automatic drop at the start of a fight recompiled the whole city). The city is
+   built and its shaders are compiled at this level, so the fight draws with programs that are ready. The other levels
+   stay in the table for the tools (window.__city.setQuality), not for the page. */
+let qi = 0;
 function setQuality(i) {
   qi = i; const q = QUALITY[i];
-  qualityBtn();
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, q.pr));
   lampMost(q.lamps);   // the most street lamps one point takes, nearest first (src/world/lamp-light.js)
   setLampShadows(q.lampSh);   // how many of the nearest lamps have a shadow map (src/render/lamp-shadows.js)
   const want = q.shadow > 0;
   if (want) { if (sun.shadow.map && sun.shadow.mapSize.x !== q.shadow) { sun.shadow.map.dispose(); sun.shadow.map = null; } sun.shadow.mapSize.set(q.shadow, q.shadow); }
   if (renderer.shadowMap.enabled !== want || sun.castShadow !== want) { renderer.shadowMap.enabled = want; sun.castShadow = want; for (const m of allMats) m.needsUpdate = true; matGold && (matGold.needsUpdate = true); }
-  try { localStorage.setItem('dpils-quality2', String(i)); } catch (e) {}
   resize(); STATE.lodTimer = 0; STATE.shadowDirty = true;
   probeQuality(i);   // the probes live on «высокая» and «средняя» only
-  for (const f of qWatch) f();
-}
-function setQualityMode(m) {   // 'auto' or the index of a fixed level, 0…QUALITY.length−1
-  qAuto = m === 'auto';
-  try { localStorage.setItem('dpils-quality-mode', qAuto ? 'auto' : 'fixed'); } catch (e) {}
-  if (qAuto) { qualityBtn(); for (const f of qWatch) f(); }
-  else setQuality(Math.max(0, Math.min(QUALITY.length - 1, Math.round(+m))));
 }
 
-export { QUALITY, TIMES, TOD, dayInfo, dayTick, qi, qAuto, onQuality, relight, setCycle, setQuality, setQualityMode, setTime, setTimePref, timeI, timePref };
+export { QUALITY, TIMES, TOD, dayInfo, dayTick, qi, relight, setCycle, setQuality, setTime, setTimePref, timeI, timePref };
