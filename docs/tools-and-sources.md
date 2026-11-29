@@ -9,6 +9,7 @@
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
 | Claude | claude/magical-hamilton-fh8tt9 | Фото-текстуры земли (трава, асфальт, брусчатка, гравий) | src/render/textures.js, textures/detail_*.webp |
+| Claude | claude/olimpiskais-centrs-c8632a | Olimpiskais centrs: волна фасада, стеклянный торец, бетонный барабан, площадь | src/landmarks/olympic-center.js, src/landmarks/tiles.js (OCF) |
 
 ## Автономный цикл улучшений
 
