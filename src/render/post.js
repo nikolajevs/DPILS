@@ -356,18 +356,23 @@ const SUNV = new THREE.Vector3(), RAYF = new THREE.Vector3();
    their own texel grids (SunLightShadow), so between redraws the maps stay fixed in the world and do not shimmer.
    Coverage grows with the eye's height above the ground — on foot the near cascade keeps street detail, in flight the
    slices stretch so the ground below stays inside them. The last cascade fades to no shadow at the coverage edge.
-   The running day turns the light (src/render/lighting.js): the maps are redrawn once it has turned by 1/200 of a
-   texel of the near cascade in radians — the shadow of an edge up to 200 m from where it falls moves by under a texel
-   at a time, so the shadows creep with the sun instead of jumping (a fixed 0.15° step moved the shadow of a roof 60 m
-   up the light 15 cm at once). On foot at «высокая» (texel ≈ 5.5 cm) that is about 3 redraws a second in a day of two
-   hours, ~2.5 ms each on an RTX 3050; at «средняя» and in flight the texel is larger and the redraws rarer. */
-let shadowFar = 0;
+   The running day turns the light (src/render/lighting.js), and the maps are redrawn as it turns. The shadow of an
+   edge h metres above the ground moves on the ground by up to h × angle / sin² of the light's height: a light 44° up
+   (noon) moves it twice the angle, a light 10° up thirty times. So the step of the light between redraws is
+   texel × sin² / 100 — the shadow of an edge 25 m up moves by under a quarter of a near-cascade texel at a time, and
+   the shadows creep with the sun instead of stepping. The step was one for all heights (texel/200): at noon fine, but
+   in the morning and the evening a house's shadow jumped by a few texels three times a second — the shadows ticked.
+   The redraws are at most 20 a second: on foot at «высокая» (texel ≈ 6 cm) about 3 a second at noon, 6 with the
+   sun 30° up and 20 below ~16°, ~2 ms each on an RTX 3050; at «средняя» and in flight the texel is larger and the
+   redraws rarer. The cascades' texel grid turns with the light about the eye (src/render/renderer.js), so a redraw
+   does not shift the stairs of every edge at once. */
+let shadowFar = 0, shadowT = -1e9;
 const shadowDir = new THREE.Vector3();   // the light the cascades were last drawn in
 function updateSun() {
   sun.position.copy(LIGHTDIR).multiplyScalar(1000);   // the light shines from its position towards the origin
   if (!renderer.shadowMap.enabled) return;
-  const texel = 2 * sun.shadow.getCamera(0).right / sun.shadow.mapSize.x;
-  const turned = TOD.sunI > 0.01 && LIGHTDIR.angleTo(shadowDir) > Math.min(0.0026, Math.max(0.00025, texel / 200));   // no light (the blue dusk) — nothing to redraw
+  const texel = 2 * sun.shadow.getCamera(0).right / sun.shadow.mapSize.x, s = Math.max(0.05, LIGHTDIR.y), now = performance.now();
+  const turned = TOD.sunI > 0.01 && now - shadowT >= 50 && LIGHTDIR.angleTo(shadowDir) > Math.min(0.0026, texel * s * s / 100);   // no light (the blue dusk) — nothing to redraw
   const alt = Math.max(0, P.y - terrainH(P.x, P.z));
   const far = Math.min(2400, Math.round((360 + alt * 1.8) / 20) * 20);
   const step = far * 0.02;
@@ -376,7 +381,7 @@ function updateSun() {
     Math.round(camera.fov) + ',' + Math.round(camera.near * 20) + ',' + Math.round(camera.far / 200) + ',' +
     far + ',' + timeI + ',' + qi;
   if (key !== shadowKey || STATE.shadowDirty || turned) {
-    shadowKey = key; STATE.shadowDirty = false; shadowDir.copy(LIGHTDIR);
+    shadowKey = key; STATE.shadowDirty = false; shadowDir.copy(LIGHTDIR); shadowT = now;
     if (far !== shadowFar) { shadowFar = far; sun.shadow.camera.far = far; }
     renderer.shadowMap.needsUpdate = true;
   }
