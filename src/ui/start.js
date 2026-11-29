@@ -76,12 +76,20 @@ $('bHelp').onclick = () => {
   showStep('home'); $('start').hidden = false; (STATE.started ? $('go') : $('chTrain')).focus();
 };
 
-// the dead of the storm wake up in the lobby: mp.js sends them here with the hash #online (stormGoLobby) — the card of
-// the match opens as soon as the city is built, with the time to the next one (till then the badge of «Играть онлайн»
-// shows it); the hash is spent so a plain refresh lands on the home step again (#storm: the old links of the event door
-// land here too)
+// a link with the hash #online opens the card of the match as soon as the city is built, with the time to the next one
+// (till then the badge of «Играть онлайн» shows it); the hash is spent so a plain refresh lands on the home step again
+// (#storm: the old links of the event door land here too)
 if (location.hash === '#online' || location.hash === '#storm') { openStep('online'); history.replaceState(null, '', location.pathname + location.search); }
 // «К нему» in the team panel (src/ui/team.js): a teammate fights online — the card opens that door
 window.addEventListener('dpils-step', e => { if (STEPS[e.detail] && !STATE.mp) openStep(e.detail); });
+// back from a fight (src/game/mp.js leaveGame), with no reload: the card opens on the door the player came from — the
+// training or the online lobby with its figure, its settings and its list of servers as they were; the home step shows
+// the two doors again and no «Вернуться в игру». note: why the fight ended, if the server said (a kick, a ban)
+window.addEventListener('dpils-lobby', e => {
+  const { step, note } = e.detail || {};
+  $('go').hidden = true; $('chTrain').hidden = $('chOnline').hidden = false;
+  $('start').hidden = false; showStep(STEPS[step] ? step : 'home');
+  if (note) $('mpMsg').textContent = note;
+});
 
 export { showStep };

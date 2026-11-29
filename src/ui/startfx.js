@@ -2,7 +2,8 @@
    Two jobs, both independent of the city data and three.js, so boot.js loads this module first:
 
    1. The 3D city stays hidden while the start card (or the login gate) is up: the canvas #view only
-      fades in once a fight is running (body.mp — set on join, and leaving reloads the page). While
+      fades in once a fight is running (body.mp — set on join, taken off when the player leaves for the
+      lobby: src/game/mp.js leaveGame — and the canvas fades out again). While
       the city is being built the visitor sees the designed backdrop below, not a half-built scene.
       «?» opens the card mid-fight: body.mp is still there, so the city stays visible behind it.
 

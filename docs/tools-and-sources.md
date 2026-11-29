@@ -9,6 +9,7 @@
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
 | Claude | claude/magical-hamilton-fh8tt9 | Фото-текстуры земли (трава, асфальт, брусчатка, гравий) | src/render/textures.js, textures/detail_*.webp |
+| Claude | claude/lobby-state-exit-game-f37251 | Выход из боя в лобби без перезагрузки страницы | src/game/mp.js, src/ui/start.js, src/ui/lobby.js, src/ui/startfx.js, src/game/ambience.js, src/game/stats.js, index.html |
 
 ## Автономный цикл улучшений
 
