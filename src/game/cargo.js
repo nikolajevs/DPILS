@@ -52,6 +52,9 @@ function makeBeacon() {
   ring.rotation.x = -Math.PI / 2; ring.position.y = 0.06; ring.userData.noProbe = true;
   return { beam, ring };
 }
+/* the crate, its parachute and the beacon for the warm-up of the page (mp.js loadModels): the first drop of a fight
+   used to compile their shaders in the middle of it, a second's stall half a minute in */
+export function cargoSample() { const g = makeBody(), { beam, ring } = makeBeacon(); g.add(beam); g.add(ring); return g; }
 function clearCargo() {
   if (cur) { scene.remove(cur.group); cur.group.traverse(o => { if (o.isMesh && !o.userData.shared && o.material && !o.material.userData?.shared) o.material.dispose?.(); }); cur = null; }
   banner.hidden = true; point.hidden = true; label.hidden = true; self.hidden = true; selfUntil = 0; flashUntil = 0;

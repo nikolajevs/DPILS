@@ -7,6 +7,7 @@ import { frame } from './game/loop.js';
 import { PERF } from './game/perf.js';
 import './game/mirror-self.js';
 import { MP, enablePlay, loadModels, warmSamples } from './game/mp.js';
+import { makePics } from './game/inv-icons.js';
 import { stormState } from './game/storm.js';
 import './ui/start.js';
 import './ui/team.js';
@@ -127,6 +128,9 @@ const step = (text, w, reported) => {
     // the players and the guns join the scene for the warm-up: the game starts with them ready (a minute at most for slow files)
     await step('Одеваю игроков и раздаю оружие…', W.models, true); modelsStep = true; loading.part(modelsF);
     await Promise.race([models, new Promise(r => setTimeout(r, 60000))]); modelsStep = false; await warmSamples(true);
+    // the pictures of the inventory (src/game/inv-icons.js): shot 5 s into the fight, they compiled ~25 programs there and
+    // stopped it for a second and a half
+    await makePics();
     // the shaders of every material, a few at a time, then the first frame (shadow map, environment, post-processing)
     await step('Готовлю шейдеры…', W.shaders, true); await warmUp(f => loading.part(f), loading.frame);
     await step('Рисую первый кадр…', W.frame); frame(performance.now());

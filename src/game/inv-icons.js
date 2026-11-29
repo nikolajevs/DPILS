@@ -9,8 +9,8 @@ import { akReady } from './viewmodel.js';
    A slot of the inventory (inventory.js) shows the thing as the game draws it, not a drawn sign: once the model of a
    gun or an item has come, the city's renderer shoots it once into a small target of its own — the guns from the side
    with the muzzle to the right, the items three quarters from above, on a transparent ground, lit by a little studio of
-   three lights — and the pixels are kept as a picture (an object URL). Taken one at a time, a few milliseconds each,
-   when the panel first wants them; until a picture is ready (or if a model never comes) the SVG of the slot stands in.
+   three lights — and the pixels are kept as a picture (an object URL). Taken in the build of the page, all together
+   (makePics), or when the panel first wants what had not come by then; until a picture is ready (or if a model never comes) the SVG of the slot stands in.
    Keys: 'g0'…'g7' — the guns in the order of WEAPONS (mp.js), the item kinds ('nade', 'smoke', 'napalm', 'med',
    'sight', 'optic'). */
 const KEYS = ['g0', 'g1', 'g2', 'g3', 'g4', 'g5', 'g6', 'g7', 'nade', 'smoke', 'napalm', 'med', 'sight', 'optic'];
@@ -42,8 +42,9 @@ function model(key) {
   return m;
 }
 const V = new THREE.Vector3(), PREV = new THREE.Color();
-async function shoot(key) {
-  const obj = model(key); if (!obj) return false;
+// the model of `key` put in the studio, the orthographic camera fitted to it: { key, holder, cam, W, H }, or null
+function pose(key) {
+  const obj = model(key); if (!obj) return null;
   const gun = key[0] === 'g', [W, H] = gun ? SIZE.gun : SIZE.item, sc = studio();
   const holder = new THREE.Group(); holder.add(obj); sc.add(holder); holder.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(holder, true), mid = box.getCenter(new THREE.Vector3());
@@ -58,22 +59,30 @@ async function shoot(key) {
   });
   const pad = gun ? 1.04 : 1.1, aspect = W / H;
   let hw = (x1 - x0) / 2 * pad, hh = (y1 - y0) / 2 * pad;
-  if (!(hw > 0 && hh > 0)) { sc.remove(holder); return false; }
+  if (!(hw > 0 && hh > 0)) { drop({ holder }); return null; }
   if (hw / hh > aspect) hh = hw / aspect; else hw = hh * aspect;
   const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
   cam.left = cx - hw; cam.right = cx + hw; cam.top = cy + hh; cam.bottom = cy - hh; cam.updateProjectionMatrix();
+  return { key, holder, cam, W, H };
+}
+function drop(j) {
+  studio().remove(j.holder);
+  j.holder.traverse(o => { if (o.isMesh) for (const m of Array.isArray(o.material) ? o.material : [o.material]) m.dispose(); });
+}
+// the shot of one staged model (the others of the studio hidden), its pixels kept as a picture
+async function shoot(j) {
+  const { W, H } = j, sc = studio();
   const rt = new THREE.WebGLRenderTarget(W, H, { samples: 4 });
   rt.texture.colorSpace = THREE.SRGBColorSpace;   // the target keeps sRGB, as the screen would (no tone mapping into a target)
   const prevRT = renderer.getRenderTarget(), prevA = renderer.getClearAlpha(); renderer.getClearColor(PREV);
+  const shown = sc.children.filter(o => o.isGroup && o !== j.holder && o.visible);
+  for (const o of shown) o.visible = false;
   try {
-    renderer.setRenderTarget(rt); const compiled = renderer.compileAsync(sc, cam); renderer.setRenderTarget(prevRT);
-    await compiled;
-    renderer.setRenderTarget(rt); renderer.setClearColor(0x000000, 0); renderer.clear(); renderer.render(sc, cam);
-  } finally { renderer.setRenderTarget(prevRT); renderer.setClearColor(PREV, prevA); sc.remove(holder); }
+    renderer.setRenderTarget(rt); renderer.setClearColor(0x000000, 0); renderer.clear(); renderer.render(sc, j.cam);
+  } finally { renderer.setRenderTarget(prevRT); renderer.setClearColor(PREV, prevA); for (const o of shown) o.visible = true; }
   const buf = new Uint8Array(W * H * 4);
   await renderer.readRenderTargetPixelsAsync(rt, 0, 0, W, H, buf);
   rt.dispose();
-  holder.traverse(o => { if (o.isMesh) for (const m of Array.isArray(o.material) ? o.material : [o.material]) m.dispose(); });
   // the rows come bottom up; the edges are premultiplied by their coverage (the samples averaged over a clear ground)
   const img = new ImageData(W, H), d = img.data;
   for (let y = 0; y < H; y++) {
@@ -86,19 +95,31 @@ async function shoot(key) {
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H; cv.getContext('2d').putImageData(img, 0, 0);
   const blob = await new Promise(r => cv.toBlob(r, 'image/webp', 0.92));
   if (!blob) return false;
-  pics.set(key, URL.createObjectURL(blob));
+  pics.set(j.key, URL.createObjectURL(blob));
   return true;
 }
-// shoot whatever has come and is not shot yet, one model at a time; each new picture is told to the subscribers
+/* shoot whatever has come and is not shot yet. All the models stand in the studio together first, so the browser
+   compiles their programs side by side (compileAsync: KHR_parallel_shader_compile) instead of one model after
+   another; then each is shot alone, and each new picture is told to the subscribers. The page does it once, in the
+   build (src/main.js, «Одеваю игроков…»); the panel asks again for what had not come by then. */
 async function makePics() {
   if (busy) return; busy = true;
+  const jobs = [];
   try {
     for (const key of KEYS) {
       if (pics.has(key)) continue;
-      let ok = false; try { ok = await shoot(key); } catch (e) { console.warn('inventory picture ' + key + ':', e); pics.set(key, null); }
-      if (ok) for (const f of subs) f(key);
+      try { const j = pose(key); if (j) jobs.push(j); } catch (e) { console.warn('inventory picture ' + key + ':', e); pics.set(key, null); }
     }
-  } finally { busy = false; }
+    if (!jobs.length) return;
+    const sc = studio(), probe = new THREE.WebGLRenderTarget(4, 4), prevRT = renderer.getRenderTarget();
+    try { renderer.setRenderTarget(probe); const compiled = renderer.compileAsync(sc, jobs[0].cam); renderer.setRenderTarget(prevRT); await compiled; }   // compiled for a target, as they will be drawn
+    finally { renderer.setRenderTarget(prevRT); probe.dispose(); }
+    for (const j of jobs) {
+      let ok = false; try { ok = await shoot(j); } catch (e) { console.warn('inventory picture ' + j.key + ':', e); pics.set(j.key, null); }
+      drop(j);
+      if (ok) for (const f of subs) f(j.key);
+    }
+  } finally { for (const j of jobs) if (j.holder.parent) drop(j); busy = false; }
 }
 const picUrl = key => pics.get(key) || null;
 const onPic = f => { subs.add(f); };

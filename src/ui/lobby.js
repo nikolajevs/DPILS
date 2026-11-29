@@ -125,9 +125,13 @@ async function prepare(root, cam, target) {
   let t0 = performance.now();
   for (const t of tex) {
     if (performance.now() - t0 > 50) { await later(); t0 = performance.now(); }
+    if (fighting()) return;   // the fight has begun: the rest waits for the lobby's next frame (three sends a texture at its first draw)
     renderer.initTexture(t);
   }
 }
+// a fight is starting or running (src/game/mp.js enterFight): the lobby's context sends nothing more to the GPU — its
+// uploads and portraits beside the fight's first frames stopped them for 50–90 ms at a time
+const fighting = () => !!(STATE.mp || STATE.warmView);
 function figure(key) {
   // (its own file did not come: the operator stands in, once the other files are here — makeAvatar)
   return figs[key] || (figs[key] = Promise.all([loadChar(key).then(a => a || loadAvatar()), loadAK()]).then(async () => {
@@ -176,11 +180,13 @@ function portraits() {
   const made = [];   // disposed together at the end: the models of different characters may share programs
   async function shot(key) {
     if (!hasChar(key)) return;   // its file did not come: the card keeps the silhouette
+    if (fighting()) return;   // the fight has begun: no portraits under it; the page reloads for the next lobby
     const a = makeAvatar(key); if (!a) return;
     made.push(a);
     a.update(0.016, IDLE);
     a.root.traverse(o => { if (o.isMesh) o.castShadow = true; });
     await prepare(a.root, cam, rt);
+    if (fighting()) return;
     const keep = av, keepYaw = spin.rotation.y;
     if (keep) spin.remove(keep.root);
     spin.add(a.root); spin.rotation.y = Math.PI + 0.35;

@@ -178,7 +178,8 @@ function placeSun(cx, cy, cz, R) {
 const sm = renderer.shadowMap, orig = sm.render, NOOP = () => {};
 const V4 = new THREE.Vector4(), BOX = new THREE.Box2(), V2 = new THREE.Vector2(), FACES = [];
 const STAT = { slots: 0, still: 0, stillMs: 0, moving: 0, movers: 0 };
-let last = 0, sunDyn = false, stillGap = false;
+let last = 0, sunDyn = false, stillGap = false, rush = false;
+const lampRush = on => { rush = on; };
 function draw(L, faces, root) {
   L.shadow.faces = faces; L.shadow.map = L === STILL ? RT_S : RT_W;
   const clr = renderer.clear; renderer.clear = NOOP; sm.needsUpdate = true;   // three clears the whole map before its first viewport: the tiles are cleared here instead
@@ -207,9 +208,12 @@ function frameShadows(scene) {
   if (!lampOn) { if (slotOf) freeAll(); }
   else {
     pick(tab, cx, cy, cz, fx, fz);
-    // what stands still: one lamp every other frame (a pass of ~300 draw calls), the nearest waiting one
-    let w = -1; if (!(stillGap = !stillGap)) for (let s = 0; s < K; s++) if (slots[s].lamp >= 0 && !slots[s].drawn && (w < 0 || slots[s].score < slots[w].score)) w = s;
-    if (w >= 0) {
+    // what stands still: one lamp every other frame (a pass of ~300 draw calls), the nearest waiting one; every waiting
+    // one at once while the place of the spawn is drawn behind the card (lampRush, mp.js enterFight)
+    const todo = [];
+    if (rush) { for (let s = 0; s < K; s++) if (slots[s].lamp >= 0 && !slots[s].drawn) todo.push(s); }
+    else { let w = -1; if (!(stillGap = !stillGap)) for (let s = 0; s < K; s++) if (slots[s].lamp >= 0 && !slots[s].drawn && (w < 0 || slots[s].score < slots[w].score)) w = s; if (w >= 0) todo.push(w); }
+    for (const w of todo) {
       const t0 = performance.now(), sl = slots[w], [i, j] = tileOf(w);
       clearRect(RT_S, i * TILE, j * TILE, TILE, TILE);
       hideMovers(); try { FACES.length = 0; FACES.push(sl); draw(STILL, FACES, scene); } finally { showMovers(); }
@@ -304,4 +308,4 @@ float sunMoving() {
   THREE.ShaderChunk.lights_fragment_begin = src.replace(SUNLINE, SUNLINE + '\n\t\tdirectLight.color *= receiveShadow ? sunMoving() : 1.0;');
 }
 
-export { STAT as LAMP_SHADOWS, addMover, addMoverInstances, setLampShadows };
+export { STAT as LAMP_SHADOWS, addMover, addMoverInstances, lampRush, setLampShadows };

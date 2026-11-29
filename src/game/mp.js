@@ -5,7 +5,7 @@ import { PLACES } from '../ui/places.js';
 import { buildingAt, onRoad } from '../world/data.js';
 import { PERF } from './perf.js';
 import { worldSpace } from '../render/world-space.js';
-import { addMover } from '../render/lamp-shadows.js';
+import { addMover, lampRush } from '../render/lamp-shadows.js';
 import { CHARS, CHAR_KEYS, gunModel, gunSource, loadAvatar, makeAvatar, parseChar } from './avatar.js';
 import { drawOver, loadAK, makeViewmodel } from './viewmodel.js';
 import { onProps, prop } from './props.js';
@@ -16,7 +16,7 @@ import { requireAccount } from '../ui/auth.js';
 import { gameUrl, noteServer, serverPick, serverUrl } from './server.js';
 import { addNade, addZone, endZone, douseFire, burnBodies, fireNow, blastGlow, boomNade, clearBlasts, clearNades, nadeSamples, tickNades, onNadeBounce, setNadeBodies, syncNade, liveNades, liveZones, smokeCores, smokeHides, NADE_THROW, showNadePreview, hideNadePreview } from './nades.js';
 import { KINDS, SLOT_SVG, bindInv, setItems, itemBack, itemTook, tickItems, renderInv, invTick, closeInv, toggleInv } from './inventory.js';
-import { cargoDrop, cargoLand, cargoTook, cargoEnd, cargoSelf, cargoTick, cargoMap, cargoClock, clearCargo } from './cargo.js';
+import { cargoDrop, cargoLand, cargoTook, cargoEnd, cargoSelf, cargoTick, cargoMap, cargoClock, cargoSample, clearCargo } from './cargo.js';
 import { setHoly, clearHoly, holyBell, holyWin, holyTick, holyMap, holyMe, holySpeedMul, holyState, holyAudio, holyEnlist, holyEnlisted } from './holy.js';
 import { setSiege, siegeYou, siegeOut, siegeWin, clearSiege, siegeTick, siegeMap, siegeNet, siegeAudio, domeHit, siegeCine, siegeCineBody, siegeCineAbort } from './siege.js';
 import { terrainH } from '../world/terrain.js';
@@ -183,8 +183,9 @@ function addRemote(id, name, char) {   // no sides: every player wears a hue of 
    textures sent to the GPU. So a game starts with the
    ready models from its first frame, without a pause at the first player or the first shot. The samples leave the
    scene after the first frame; their materials are not disposed, so the programs stay compiled for the players
-   to come. The boxes of makeFigure and of the gun in hand remain for a file that did not come. */
-let modelsP = null, modelsDone = false, samples = null;
+   to come. They come back once more, visible, round the spawn of the first fight (enterFight): drawn there for
+   real, with their shadows, before the card goes. The boxes of makeFigure and of the gun in hand remain for a file that did not come. */
+let modelsP = null, modelsDone = false, samples = null, kit = null;   // kit: the samples kept for enterFight
 // the character chosen on an earlier visit (initUi puts it in #mpChar later): its file is asked for first (avatar.js loadAvatar)
 const savedChar = () => { try { return parseChar(JSON.parse(localStorage.getItem('dpils.mp') || '{}').char); } catch (e) { return ''; } };
 // onPart(f): the share of the files that have come (the loading bar)
@@ -196,7 +197,7 @@ function loadModels(onPart) {
     if (k) upgradeAK(); if (a) upgradeViewmodels();
     samples = new THREE.Group(); samples.visible = false;
     for (const key of CHAR_KEYS) { const av = makeAvatar(key); if (av) samples.add(av.root); }
-    for (const o of [...fxSamples(), ...nadeSamples(), vm && vm.nadeSample(), prop('ammo'), prop('med'), prop('sight'), prop('optic')]) if (o) samples.add(o);
+    for (const o of [...fxSamples(), ...nadeSamples(), vm && vm.nadeSample(), prop('ammo'), prop('med'), prop('sight'), prop('optic'), cargoSample()]) if (o) samples.add(o);
   }).catch(e => console.error(e)).finally(() => { modelsDone = true; });
   return modelsP;
 }
@@ -204,7 +205,7 @@ function loadModels(onPart) {
 // time with a pause between them when the slice is used up (src/core/pause.js); off: out again
 async function warmSamples(on) {
   if (!samples) return;
-  if (!on) { scene.remove(samples); samples = null; return; }
+  if (!on) { scene.remove(samples); kit = samples; samples = null; return; }
   samples.userData.noProbe = true; scene.add(samples);
   const tex = new Set();
   for (const root of [samples, camera]) root.traverse(o => { for (const m of Array.isArray(o.material) ? o.material : o.material ? [o.material] : []) for (const v of Object.values(m)) if (v && v.isTexture) tex.add(v); });
@@ -879,7 +880,7 @@ function onMsg(m) {
       siegeCineAbort();   // a server teleport (siege, storm, respawn) ends the cinematic and places the player
       nadeCancel(); punchReset();
       const [x, z] = freeSpot(m.x, m.z); P.x = x; P.z = z; P.eye = 1.7; P.up = 0; P.vy = 0; P.vx = P.vz = 0; P.kx = P.kz = 0; P.fallTop = 0; P.landH = 0; P.land = 0; P.crouch = false; P.fly = false; P.y = 1.7 + terrainH(x, z); P.yaw = m.yaw; P.pitch = 0; STATE.mapTimer = 0; STATE.lodTimer = 0;
-      if (!MP.started) { MP.started = true; showGame(); }
+      if (!MP.started) { MP.started = true; enterFight(); }
       MP.loadout = Array.isArray(m.loadout) ? m.loadout.slice() : [0, 3]; MP.pack = Array.isArray(m.pack) ? m.pack.slice() : [1, 2, 4, 5, 6, 7, null, null, null, null]; MP.weapon = MP.loadout[0]; MP.scope = false; MP.dotBoostAt = 0; MP.dotBoost = 0; models.forEach((mm, k) => { mm.visible = k === MP.weapon; }); MP.hp = m.hp; MP.ammo = m.mag ? m.mag.slice() : WEAPONS.map(w => w.mag); MP.reserve = m.reserve ? m.reserve.slice() : RESERVE.slice(); MP.meds = m.meds ?? 0; MP.reloadAt = 0; MP.dead = false; STATE.mpDead = false; document.body.classList.remove('dead'); MP.spec = 0; MP.nades = m.nades ?? 2; MP.smokes = m.smokes ?? 1; MP.napalms = m.napalms ?? 1; MP.sights = m.sights ? { ...m.sights } : { sight: 0, optic: 0 }; MP.attach = Array.isArray(m.attach) ? m.attach.slice() : [null, null, null, null, null, null, null, null]; syncVm(); clearNades(); gun.visible = true; if (vm) { vm.setWeapon(MP.weapon); vm.equip(); } el('mpDead').hidden = true; el('stormDead').hidden = true; el('mpEnd').hidden = true; clearInterval(endTimer); stopStormAuto(); slotsT = performance.now() + 2600; updatePanel();   // the belt greets the spawn, then hides
       MP.ws.send(JSON.stringify({ t: 'state', x: P.x, y: P.y, z: P.z, yaw: P.yaw, pitch: P.pitch }));   // the server has the point as asked: tell it where the player really stands
       if (canvas.requestPointerLock) { canvas.focus(); try { const pr = canvas.requestPointerLock(); if (pr && pr.catch) pr.catch(() => {}); } catch (e) {} }
@@ -1032,8 +1033,45 @@ function onMsg(m) {
 }
 
 /* ---------- joining ---------- */
+/* ---------- the place of the spawn, drawn behind the card ----------
+   The first frames of a fight were its worst: the video card met the place of the spawn for the first time — the
+   buffers and the near details of the place, the sun's cascades and the shadow maps of a dozen lamps round it, the
+   first draws of the players' and the items' shaders and of their shadows (Direct3D builds a variant of a program at
+   its first draw), the arms with each gun. All of that waited for the first frames of the fight, a second and more
+   of a frozen screen while the bots could already shoot. Now the page draws the place first, with the start card
+   («Готовлю место появления…») still over the city: the loop draws from the spawn although the city is hidden
+   (STATE.warmView, loop.js), every lamp near it gets its map at once (lampRush), the samples of the warm-up stand
+   visibly a few metres ahead for the first frames (every character with its guns, the items, the cargo, the
+   grenades and the marks of the fight) and cast their shadows, and the arms take each gun in turn. Then the card
+   goes once three frames in a row take under 45 ms, after 2.5 s at most (the spawn protection of the server is
+   2.5 s), at once if a shot hits. */
+const WARM_MAX = 2500, WARM_CALM = 45, WARM_KIT = 3;
+function enterFight() {
+  const t0 = performance.now(), msg = el('mpMsg');
+  msg.textContent = 'Готовлю место появления…';
+  STATE.warmView = true; MP.on = true;   // mpTick moves the players, the items and the arms as in the fight
+  STATE.lodTimer = 0; STATE.shadowDirty = true; lampRush(true);
+  if (kit) {
+    kit.position.set(P.x - Math.sin(P.yaw) * 5, terrainH(P.x - Math.sin(P.yaw) * 5, P.z - Math.cos(P.yaw) * 5), P.z - Math.cos(P.yaw) * 5);
+    kit.visible = true; scene.add(kit); addMover(kit, 3);
+  }
+  let n = 0, calm = 0, last = t0;
+  const tick = now => {
+    const dt = now - last; last = now; n++;
+    if (n === WARM_KIT && kit) { scene.remove(kit); kit = null; }   // drawn and shadowed: the samples go (their smoke and flames fill the view)
+    if (n <= WEAPONS.length + 1) { if (vm) vm.setWeapon(n <= WEAPONS.length ? n - 1 : MP.weapon); calm = 0; }   // each gun in the hands once, then the own one
+    else calm = dt < WARM_CALM ? calm + 1 : 0;
+    if (calm < 3 && now - t0 < WARM_MAX && !MP.dead && hurtT < t0 && MP.ws && MP.ws.readyState === 1) { requestAnimationFrame(tick); return; }
+    if (kit) { scene.remove(kit); kit = null; }
+    if (vm) vm.setWeapon(MP.weapon);
+    lampRush(false); STATE.warmView = false;
+    if (msg.textContent === 'Готовлю место появления…') msg.textContent = '';
+    if (MP.ws && MP.ws.readyState === 1) showGame();
+  };
+  requestAnimationFrame(tick);
+}
 function showGame() {
-  firstGames(); ambStart(); try { loadSounds(ac()); } catch (e) {}
+  firstGames(); try { ambStart(ac()); loadSounds(ac()); } catch (e) {}
   STATE.mp = true; MP.on = true; STATE.started = true; P.fly = false; document.body.classList.add('mp');
   $('start').hidden = true; $('hud').hidden = false; el('mpHud').hidden = false; $('cross').hidden = false; STATE.lodTimer = 0;
   MP.pingT = 1;   // the first ping waits out the freeze of the start (the city around the spawn, the models, the shaders): it would be measured in it
@@ -1048,6 +1086,7 @@ function join(local) {   // local: { bots, level, mode, arena, time } for the ga
   if (!account()) { requireAccount(); return; }   // an account is mandatory for any game, the gate is already over the card
   const name = el('mpName').value.trim(), url = local ? 'local:' : serverUrl(), msg = el('mpMsg');
   try { localStorage.setItem('dpils.mp', JSON.stringify({ name, spawn: el('mpSpawn').value, char: el('mpChar').value })); } catch (e) {}
+  try { ac(); } catch (e) {}   // the audio context opens the sound device (half a second on Windows): in the click, not in the first frame of the fight
   MP.spawn = +el('mpSpawn').value; MP.url = url; MP.local = local || null; MP.match = null; loadModels(); msg.textContent = 'Подключаюсь…'; el('goPlay').disabled = true; el('goTrain').disabled = true;
   let ws; try { ws = local ? openLocal(local) : new WebSocket(gameUrl()); } catch (e) { msg.textContent = 'Неверный адрес сервера.'; el('goPlay').disabled = false; el('goTrain').disabled = false; return; }
   MP.ws = ws; MP.started = false;
