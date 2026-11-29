@@ -1052,7 +1052,7 @@ export function createGame(opts) {
   // ---- the «Штурм Динабурга» event (SIEGE, combat.mjs): the reconstruction of the 1812 siege — Napoleon besieged the
   // fortress and never took it. Registration opens regMs ahead (the sides by hand, the balance keeps them within
   // SIEGE.balance); then the registered are teleported in — the garrison inside the walls, the attackers to the staging
-  // ground south of them — and the dome goes up for prepMs: nobody crosses it, the guns are cold. Then it falls and the
+  // ground north of them — and the dome goes up for prepMs: nobody crosses it, the guns are cold. Then it falls and the
   // assault runs durMs. The altar is the cannon fountain in the garden: the attackers hold its ring alone holdMs to win;
   // the garrison wins by holding out (the historical outcome) or by wiping the attackers. The fallen teleport back to
   // the city at once; the survivors of the winning side take the rare loot. The page draws the dome, the altar ring and
@@ -1068,7 +1068,7 @@ export function createGame(opts) {
     };
   };
   // where a participant appears: the garrison by the altar and round the fortress inside the dome, the attackers on the
-  // staging ground outside it (the south annulus, the dry land side). The spot must keep its side of the dome
+  // staging ground outside it (the north annulus — z grows to the south — the dry land side; the Daugava runs south of the fortress). The spot must keep its side of the dome
   function siegeSpot(side) {
     const inside = (x, z) => Math.hypot(x - SIEGE.cx, z - SIEGE.cz) < SIEGE.domeR - 6;
     const outside = (x, z) => { const d = Math.hypot(x - SIEGE.cx, z - SIEGE.cz); return d > SIEGE.domeR + 6 && d < SIEGE.r - 10; };
