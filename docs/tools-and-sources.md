@@ -9,6 +9,7 @@
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
 | Claude | claude/magical-hamilton-fh8tt9 | Фото-текстуры земли (трава, асфальт, брусчатка, гравий) | src/render/textures.js, textures/detail_*.webp |
+| Claude | claude/tall-buildings-stairs-b462bf | Пожарные лестницы на больших высоких домах, хождение по крышам | src/buildings/ladders.js, src/buildings/roofs.js, src/buildings/buildings.js, src/buildings/series.js, src/game/player.js |
 
 ## Автономный цикл улучшений
 
