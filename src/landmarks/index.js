@@ -28,7 +28,7 @@ import { lmStationYard } from './station-yard.js';
 import { lmAutoosta } from './autoosta.js';
 import { lmTVTower } from './tv-tower.js';
 import { lmVesma } from './vesma.js';
-import { lmOlympic } from './olympic-center.js';
+import { lmOlympic, ocLedTick } from './olympic-center.js';
 import { lmRigas } from './rigas.js';
 import { lmRenesanse } from './renesanse.js';
 import { lmDULab, lmDUMain, lmDUParades } from './university.js';
@@ -51,7 +51,7 @@ import { GB } from '../core/geometry.js';
 const LMM = {}; let lmClk = null;
 function lmNight(n) {
   if (!LMM.det) return;
-  LMM.det.emissiveIntensity = n * 1.7; LMM.txt.emissiveIntensity = n * 1.5; if (LMM.ocF) LMM.ocF.emissiveIntensity = n * 2.0; LMM.ash.emissiveIntensity = n * 0.16; LMM.duw.emissiveIntensity = n * 0.06; LMM.stone.emissiveIntensity = n * 0.13; LMM.globe.emissiveIntensity = n * 3.2; LMM.clk.emissiveIntensity = 0.9 + n * 1.3;
+  LMM.det.emissiveIntensity = n * 1.7; LMM.txt.emissiveIntensity = n * 1.5; if (LMM.ocF) LMM.ocF.emissiveIntensity = n * 2.0; if (LMM.ocB) LMM.ocB.emissiveIntensity = n * 2.6; LMM.ash.emissiveIntensity = n * 0.16; LMM.duw.emissiveIntensity = n * 0.06; LMM.stone.emissiveIntensity = n * 0.13; LMM.globe.emissiveIntensity = n * 3.2; LMM.clk.emissiveIntensity = 0.9 + n * 1.3;
   if (LMM.spwLamp) LMM.spwLamp.emissiveIntensity = n * 3.4; if (LMM.spwSheet) LMM.spwSheet.emissiveIntensity = 0.32 * (1 - n); if (SPW.pools) SPW.pools.visible = n > 0.5;   // the speedway: lamps, roof sheets
   if (LMM.schDet) LMM.schDet.emissiveIntensity = n * 1.7;   // schools: the lit windows
   if (LMM.chDet) LMM.chDet.emissiveIntensity = n * 1.7;   // Church Hill: the lit windows
@@ -62,6 +62,7 @@ function lmNight(n) {
 }
 function lmTick() {
   const now = TX.ok ? TX : rigaNow(); parkTick(now.day, now.sec); gubTick();   // the cars in the car parks by the time of day, the reeds of Gubiščes ezers by the distance
+  if (LMM.ocB) ocLedTick(LMM.ocB, now.sec);   // the LED dots of the Olympic centre change colour
   if (!lmClk) return;
   const m = Math.floor(now.sec / 60) % 1440; if (m === lmClk.m) return; lmClk.m = m;
   const g = lmClk.g, W = lmClk.cv.width, H = lmClk.cv.height;
@@ -97,11 +98,13 @@ async function buildLandmarks() {
   LMM.globe = lmStd({ vertexColors: true, roughness: 0.3, metalness: 0, emissive: new THREE.Color(1, 0.82, 0.58), emissiveIntensity: 0 }, 'lm-globe');
   // the Olympic centre facade: its own atlas (glass bays, LED dots, the name letters), lit bays/dots/letters glow at night
   LMM.ocF = lmStd({ vertexColors: true, map: ocf, alphaTest: 0.5, roughness: 0.25, metalness: 0.35, emissive: new THREE.Color(1, 1, 1), emissiveMap: ocg, emissiveIntensity: 0 }, 'lm-ocf', litPatch);
+  // its aluminium wave: the same atlas, brushed metal, the LED dots glowing in the colour of the moment (ocLedTick)
+  LMM.ocB = lmStd({ vertexColors: true, map: ocf, roughness: 0.42, metalness: 0.45, emissive: new THREE.Color(1, 0.1, 0.08), emissiveMap: ocg, emissiveIntensity: 0 }, 'lm-ocb', litPatch);
   LMM.plain = lmStd({ vertexColors: true, roughness: 0.85, metalness: 0 }, 'lm-plain');
   LMM.stone = lmStd({ vertexColors: true, roughness: 0.85, metalness: 0, emissive: new THREE.Color(1, 0.84, 0.64), emissiveIntensity: 0 }, 'lm-stone');
   const ccv = mkCanvas(256, 80); lmClk = { cv: ccv, g: ccv.getContext('2d'), m: -1, tex: toTex(ccv, true, false) };
   LMM.clk = hook(new THREE.MeshStandardMaterial({ map: lmClk.tex, emissive: new THREE.Color(1, 1, 1), emissiveMap: lmClk.tex, roughness: 0.5, metalness: 0 }), 'lm-clk', LM_SAFE); allMats.push(LMM.clk); lmTick();
-  const K = { ash: new LMB(), ren: new LMB(), det: new LMB(), txt: new LMB(), ocF: new LMB(), clk: new LMB(), plain: new GB(false), stone: new GB(false), globe: new GB(false) };
+  const K = { ash: new LMB(), ren: new LMB(), det: new LMB(), txt: new LMB(), ocF: new LMB(), ocB: new LMB(), clk: new LMB(), plain: new GB(false), stone: new GB(false), globe: new GB(false) };
   K.walls = [K.ash, K.ren, new LMB(), new LMB(), new LMB(), new LMB(), new LMB(), new LMB()];
   // one landmark at a time, with a pause between them when the slice is used up (src/core/pause.js)
   for (const f of [lmUnityHouse, lmLatgola, lmSquare, lmGrounds, lmVienibasRigas, lmDUMain, lmDUParades, lmDULab, lmRenesanse, lmRigas, lmVesma, lmTVTower, lmStation, lmStationYard, lmAutoosta, lmSpeedway, lmKP, lmSC]) { await rest(); f(K); }
@@ -109,7 +112,7 @@ async function buildLandmarks() {
   await rest(); STATE.GBC = TERR.on ? vbComp : null; lmVienibas(K); STATE.GBC = null;
   for (const f of [lmParking, lmYards, lmCourtyardNorth, lmGubisce, lmSubstation, lmHospital, lmPrison, lmGriva, lmParks, lmUnderpass]) { await rest(); await f(K); }
   await rest();
-  [LMM.ash, LMM.ren, LMM.duw, LMM.brick, LMM.tile, LMM.panel, LMM.buff, LMM.sil].forEach((m, k) => K.walls[k].mesh(m)); K.det.mesh(LMM.det); K.txt.mesh(LMM.txt, false); K.ocF.mesh(LMM.ocF); K.clk.mesh(LMM.clk, false);
+  [LMM.ash, LMM.ren, LMM.duw, LMM.brick, LMM.tile, LMM.panel, LMM.buff, LMM.sil].forEach((m, k) => K.walls[k].mesh(m)); K.det.mesh(LMM.det); K.txt.mesh(LMM.txt, false); K.ocF.mesh(LMM.ocF); K.ocB.mesh(LMM.ocB); K.clk.mesh(LMM.clk, false);
   for (const [b, m] of [[K.plain, LMM.plain], [K.stone, LMM.stone]]) { const pm = b.mesh(m); if (pm) { pm.castShadow = pm.receiveShadow = true; scene.add(pm); } }
   const gm = K.globe.mesh(LMM.globe); if (gm) { gm.receiveShadow = true; scene.add(gm); }
   lmNight(U.night.value);

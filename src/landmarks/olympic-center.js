@@ -1,513 +1,331 @@
+import { STATE } from '../core/state.js';
 import { LMF, LMWHITE, lmW } from './core.js';
-import { lmBar, lmBlock, lmBoxL, lmLit, lmWF } from './helpers.js';
+import { lmBar, lmBoxL, lmLathe, lmLit } from './helpers.js';
 import { OCF } from './tiles.js';
-import { hb, sh } from '../core/util.js';
-import { polyA } from '../core/geometry.js';
+import { lmFlag } from './university.js';
+import { GB, polyA } from '../core/geometry.js';
+import { area2, hb, pip, reversed, sh, triangulate } from '../core/util.js';
 import { addLight } from '../world/lamp-light.js';
+import { M_PAVE } from '../world/data.js';
+import { TERR, bridgeOf, subTris, terrainH } from '../world/terrain.js';
+import { scene } from '../render/renderer.js';
+import { OC_BODY, OC_WALK, ocOffset, ocWalkChain } from '../buildings/passage-holes.mjs';
 
-/* ---- Daugavpils Olimpiskais centrs, Stadiona iela 1 ----
-   A large sports complex (~103×110 m bounding box, 7000 m² footprint). Built 2009–2010, houses an ice arena,
-   swimming pools, gyms and a conference hall. Architecture (reference photographs, day and night): a two-storey
-   glass curtain wall wraps the rounded public end, a white metal wave band sweeps over the top studded with a
-   matrix of small LED dots, a balcony railing ring runs between the storeys, and the white letters
-   "DAUGAVPILS OLIMPISKAIS CENTRS" are fixed straight to the glass over the entrance. The long pond-side walls
-   are white panel with ribbon windows. At night: the LED dots glow cool blue, warm interior light fills half the
-   glass bays, downlights under the wave wash the glass, and ground-recessed uplights floodlight the walls.
-   Frame oc: u inward from the main entrance (SE→NW), v along the façade (SW→NE). Origin near centre of the
-   OSM outline. OSM way 233137668. */
-function lmOlympic(K, litPatch) {
-  const f = LMF.oc, G = K.plain;
-  const at = (u, v, y) => { const w = lmW(f, u, v); return [w[0], y, w[1]]; };
-  const U = [f[2], f[3]];   // u-axis direction (into building, NW)
+/* ---- Daugavpils Olimpiskais centrs, Stadiona iela 1 (2009–2010) ----
+   The ice arena, the pools, the gyms and the conference hall under one roof, wrapped in a ribbon of brushed
+   aluminium cassettes that rises and falls round the whole building with a matrix of LED dots in it (red or cool
+   blue at night). Built from the LGIA lidar (2017, the points of the building over the plaza) and the owner's
+   photographs:
+   - the wave: its top edge measured round the outline (15 m at the low point by the entrance, 18.9 m over the glass
+     end and the drum, 20 m at the back corner by the stadium); its lower edge from the photographs — 5.7 m over the
+     entrance doors, sweeping up to 12.6 m over the two-storey glass end towards the round corner;
+   - the front towards Balvu iela: the curtain wall under the wave, the name in white letters on the glass over the
+     doors, glass canopies, and the cantilevered balcony of the upper foyer round the glass end and along the side;
+   - the drum over the pond: exposed concrete on a cantilever with a ribbon of windows under the wave. Under it the
+     covered walkway (OSM 842382228) runs from the arch on the front to the back corner: open, walkable and shootable
+     through (its footprint hole: src/buildings/passage-holes.mjs, the collision: passages.js);
+   - the roofs: the arena's barrel vault (crown 18.75 m, the axis 23.5° off the frame, 47 m between the eaves), the
+     flat roof of the pools (15.75 m), the low back block (13.6 m), the foyer strip behind the wave (12.6 m);
+   - the steel escape stair at the end of the balcony, up to a door at 12 m (the lidar sees its top landing): the
+     stair and the balcony are walked on (bridges, src/world/terrain.js).
+   Frame oc (LMF.oc): u from the middle of the building towards Balvu iela (NNW), v along the front towards the pond. */
 
-  // Colours from the photographs (Mapillary 2014/2020): white panel walls and a white curved drum on top,
-  // reflective glazing at the entrance; the facade is floodlit from below at night.
-  const CREAM = hb('#e9e7e2');
-  const BLUE = hb('#dfe1e2');
-  const CANOPY_DARK = hb('#3a3f43');
-  const ROOF_DARK = hb('#4a4e52');
-  const GLASS_DARK = hb('#2a3038');
-  const ENTRANCE_FRAME = hb('#4a4e52');
-  const WHITE_TRIM = [248, 246, 240];
-  const WARM_GLOW = [255, 220, 160];  // warm interior light spill
+const f = LMF.oc;
+const at = (u, v, y) => { const w = lmW(f, u, v); return [w[0], y, w[1]]; };
+const wdir = (du, dv) => [du * f[2] - dv * f[3], du * f[3] + dv * f[2]];   // a local direction in the world
+const P = OC_BODY, NB = P.length;
 
-  // Building footprint in local (u, v) — the OSM outline (way 233137668)
-  const body = [
-    [3.9, -43.9], [2.8, -41.4], [-10.5, -47.5], [-19.8, -51.7], [-25.2, -50.6],
-    [-28.0, -47.7], [-54.2, 9.7], [-54.1, 13.0], [-51.9, 16.5], [-24.6, 27.9],
-    [-8.9, 41.3], [-1.4, 51.7], [3.4, 55.0], [5.4, 56.3], [13.5, 57.8],
-    [19.8, 56.7], [24.1, 54.1], [26.9, 49.9], [28.9, 44.4], [29.3, 40.5],
-    [29.8, 36.0], [30.2, 31.8], [31.0, 23.6], [36.1, 7.5], [39.3, 0.3],
-    [47.7, -14.9], [48.8, -21.5], [46.9, -28.7], [41.4, -34.2], [32.3, -37.8],
-    [8.9, -42.9], [4.9, -43.7]
-  ];   // the ring closes by modulo; the OSM duplicate of the first point is dropped (a zero-length edge notches the cornice mitre)
+// the outline: edges with their length, direction, inward normal (the ring runs clockwise in u, v) and where they start
+const E = []; let PER = 0;
+for (let i = 0; i < NB; i++) { const a = P[i], b = P[(i + 1) % NB], L = Math.hypot(b[0] - a[0], b[1] - a[1]), t = [(b[0] - a[0]) / L, (b[1] - a[1]) / L]; E.push({ L, t, n: [t[1], -t[0]], s0: PER }); PER += L; }
+const MIT = P.map((p, i) => { const a = E[(i - 1 + NB) % NB].n, b = E[i].n, den = Math.max(0.35, 1 + a[0] * b[0] + a[1] * b[1]); return [(a[0] + b[0]) / den, (a[1] + b[1]) / den]; });
+// a point of edge i at k (0…1) d metres into the building (mitred at the corners): local, then world at height y
+const ptL = (i, k, d) => { const j = (i + 1) % NB, a = P[i], b = P[j], ma = MIT[i], mb = MIT[j]; return [a[0] + d * ma[0] + (b[0] + d * mb[0] - a[0] - d * ma[0]) * k, a[1] + d * ma[1] + (b[1] + d * mb[1] - a[1] - d * ma[1]) * k]; };
+const pt = (i, k, d, y) => { const q = ptL(i, k, d); return at(q[0], q[1], y); };
+const outN = i => { const w = wdir(-E[i].n[0], -E[i].n[1]); return [w[0], 0, w[1]]; };
 
-  // Heights (metres above ground)
-  const H_MAIN = 12.0;
-  const H_ENTRY = 5.5;
-  const H_CANOPY = 3.8;
-  const H_BAND = 10.0;
-  const H_BAND_TOP = 12.15;
-  const H_PARAPET = H_MAIN + 0.15;
+// a profile round the perimeter from (s, value) points: linear, then smoothed over ±3 m (cyclic)
+function profile(pts) {
+  const n = Math.ceil(PER / 0.5), raw = new Float32Array(n);
+  for (let k = 0; k < n; k++) { const s = k * 0.5; let j = 0; while (j < pts.length - 2 && pts[j + 1][0] < s) j++; const [s0, a] = pts[j], [s1, b] = pts[j + 1]; raw[k] = a + (b - a) * Math.max(0, Math.min(1, (s - s0) / (s1 - s0))); }
+  let cur = raw; for (let pass = 0; pass < 2; pass++) { const o = new Float32Array(n); for (let k = 0; k < n; k++) { let sum = 0; for (let d = -6; d <= 6; d++) sum += cur[(k + d + n) % n]; o[k] = sum / 13; } cur = o; }
+  return s => { const x = ((s % PER) + PER) % PER / 0.5, k = Math.floor(x), t = x - k; return cur[k % n] * (1 - t) + cur[(k + 1) % n] * t; };
+}
+// the top of the wave (lidar, metres over the plaza, s from corner 0 clockwise round the 333 m of the outline)
+const TOP = profile([[0, 15.9], [8, 15.6], [16, 16.1], [26, 17.4], [35, 18.8], [45, 19.9], [52, 20.15], [60, 19.7], [70, 18.4], [80, 16.7], [90, 15.4],
+  [97, 15.05], [106, 15.7], [118, 17.2], [128, 17.7], [136, 17.6], [146, 16.7], [158, 15.9], [168, 16.0], [178, 16.7], [188, 18.0], [197, 18.9], [212, 18.8],
+  [220, 18.3], [232, 16.9], [244, 15.85], [250, 16.0], [260, 17.1], [272, 17.95], [282, 18.65], [290, 18.9], [296, 18.8], [306, 17.9], [318, 16.5],
+  [328, 15.7], [PER, 15.8]]);
+// its lower edge over the drum, the arch and the glass (photographs): the swoop down to the doors and up to the glass end
+const BOT = profile([[0, 8.8], [170, 12.0], [222.1, 12.0], [226.5, 8.6], [230.4, 6.1], [236, 5.75], [243, 5.75], [247.3, 6.0], [255.1, 7.1], [263, 9.4],
+  [272.5, 11.8], [279.2, 12.4], [284, 12.6], [290, 12.4], [294.4, 12.0], [304.2, 10.9], [316, 9.7], [PER, 8.8]]);
 
-  // --- Main walls via lmBlock (uses the wall texture atlas, tex 5 = panels) ---
-  // roof: a flat dark membrane just under the parapet (without it the ground showed through from above).
-  // The white drum band and the dark coping above it are cornices: mitred strips that follow the outline.
-  // (lmBoxL between the corners of a slanted edge builds an axis-aligned box whose corners stuck out past
-  // the wall as triangles all round the roof — the cornices replace those boxes.)
-  lmBlock(K, f, {
-    poly: body,
-    top: H_MAIN,
-    st: { tex: 5, col: CREAM, plinth: 0.4, pcol: sh(CREAM, 0.7) },
-    roof: ROOF_DARK, roofY: H_MAIN,
-    cornice: [
-      [H_BAND, H_PARAPET, 0.2, BLUE],                  // the white drum, 20 cm proud of the wall
-      [H_PARAPET + 0.02, H_PARAPET + 0.2, 0.26, ROOF_DARK]   // dark coping on top, a 2 cm shadow gap under it
-    ]
-  }, []);
+const PH = 1.35, LIP = 4.4, FOOT = 2.4, DW = OC_WALK.depth, DG = 0.9, DD = 0.7;   // cassette height; the walkway's lip, the foot of its cove, its depth; glass and drum windows set back
+const kBack = 1 - OC_WALK.back / E[11].L;   // where the walkway leaves edge 11
+const zone = (i, k) => i >= 13 && i <= 20 ? 'drum' : i === 21 ? 'archF' : i === 12 || (i === 11 && k > kBack) ? 'archB' : i >= 22 && i <= 29 ? 'glass' : 'clad';
+// the doors on the front (s ranges), the balcony of the upper foyer
+const DOORS = [[232.6, 236.6], [248.2, 253.6]], BAL0 = 260, BAL1 = E[30].s0, BAL_Y = 6.05, BAL_OUT = -1.4;
 
-  // The facade atlas (own canvas, the shared atlases are full): glass bays, LED dots, the name letters.
-  // The body ring runs clockwise, so lmWF's natural normal points IN: outward = +d offset, normal = -F.n.
-  const quv = t => [t.u0, t.v0, t.u1, t.v0, t.u1, t.v1, t.u0, t.v1];
-  const STEEL = hb('#8a9096');
-  // lmWF takes plan points [x, z] — passing the 3-D at() result would read y as z and draw everything at z=0
-  const P2 = Q => [Q[0], Q[2]];
-  const edgeF = i => { const a = body[i], b = body[(i + 1) % body.length]; return lmWF(P2(at(a[0], a[1], 0)), P2(at(b[0], b[1], 0))); };
+/* ---- roofs: in the frame of the vault, a along its axis, w across ---- */
+const TH = 23.5 * Math.PI / 180, CT = Math.cos(TH), STH = Math.sin(TH);
+const toAW = (u, v) => [CT * u + STH * v, -STH * u + CT * v], fromAW = (a, w) => [CT * a - STH * w, STH * a + CT * w];
+const VAULT = { wc: -15.3, hc: 18.75, k: 0.0068, w0: -39, w1: 8.5 }, H_FLANK = 14.95, H_POOL = 15.75, H_BACK = 13.6, H_LOBBY = 12.6, A_BACK = -13;
+const region = (a, w) => w < VAULT.w0 ? 0 : w < VAULT.w1 ? 1 : a > A_BACK ? 2 : 3;
+const roofH = (r, a, w) => r === 1 ? VAULT.hc - VAULT.k * (w - VAULT.wc) ** 2 : [H_FLANK, 0, H_POOL, H_BACK][r];
 
-  // --- TWO-STOREY GLASS CURTAIN WALL on the rounded public end (edges 10..24, the photographs) ---
-  // Bays 1.5 m wide, floor slab fascia + a balcony railing ring between the storeys; some bays warm-lit at night.
-  for (let i = 10; i <= 24; i++) {
-    const F = edgeF(i);
-    const bays = Math.max(1, Math.round(F.L / 1.5));
-    for (let k = 0; k < bays; k++) {
-      const s0 = k * F.L / bays + 0.02, s1 = (k + 1) * F.L / bays - 0.02;
-      for (const [ya, yb] of [[0.4, 5.2], [5.6, 9.8]]) {
-        const t = lmLit(0.5) ? OCF.lit : OCF.glass;
-        K.ocF.q(
-          F.at(s0, ya, 0.08), F.at(s1, ya, 0.08), F.at(s1, yb, 0.08), F.at(s0, yb, 0.08),
-          [-F.nx, 0, -F.nz], quv(t), LMWHITE, t === OCF.lit ? 1 : 0
-        );
+/* ---- the LED dots change colour: red, then a cool blue-white (the two night photographs), fading between ---- */
+const LED_A = [1, 0.1, 0.08], LED_B = [0.55, 0.72, 1];
+function ocLedTick(m) {
+  const t = (Date.now() / 1000) % 40, x = t < 15 ? 0 : t < 20 ? (t - 15) / 5 : t < 35 ? 1 : 1 - (t - 35) / 5, k = x * x * (3 - 2 * x);
+  m.emissive.setRGB(LED_A[0] + (LED_B[0] - LED_A[0]) * k, LED_A[1] + (LED_B[1] - LED_A[1]) * k, LED_A[2] + (LED_B[2] - LED_A[2]) * k);
+}
+
+function lmOlympic(K) {
+  const G = K.plain;
+  // the building stands level at the height of the plaza; its walls reach down to the ground by the pond
+  let base = 0;
+  if (TERR.on) { let lo = 1e9, hi = -1e9; for (const [u, v] of P) { const [x, z] = lmW(f, u, v), t = terrainH(x, z); lo = Math.min(lo, t); hi = Math.max(hi, t); }
+    base = Math.min(hi - 0.15, lo + 2.5); STATE.GBC = (x, y, z) => { const t = terrainH(x, z); return y <= 0.05 ? Math.min(base, t) - 0.25 - t - y : base - t; }; }
+  const uvT = t => [t.u0, t.v0, t.u1, t.v0, t.u1, t.v1, t.u0, t.v1];
+  // a vertical quad on edge i between k0 and k1, d into the building, bottom ya0/ya1 and top yb0/yb1 at the two ends;
+  // the tile t is cut to the part of it that shows (vb: the fraction of its height the quad's bottom stands at)
+  const wq = (B, i, k0, k1, d, ya0, ya1, yb0, yb1, t, lit = 0, col = LMWHITE, va0 = 0, va1 = 0, vb0 = 1, vb1 = 1, inward = false) => {
+    const n = outN(i), N = inward ? [-n[0], 0, -n[2]] : n, dv = t.v1 - t.v0;
+    B.q(pt(i, k0, d, ya0), pt(i, k1, d, ya1), pt(i, k1, d, yb1), pt(i, k0, d, yb0), N,
+      [t.u0, t.v0 + dv * va0, t.u1, t.v0 + dv * va1, t.u1, t.v0 + dv * vb1, t.u0, t.v0 + dv * vb0], col, lit);
+  };
+  const pq = (i, k0, k1, d, ya0, ya1, yb0, yb1, col, inward = false) => { const n = outN(i); polyA(G, [pt(i, k0, d, ya0), pt(i, k1, d, ya1), pt(i, k1, d, yb1), pt(i, k0, d, yb0)], col, inward ? -n[0] : n[0], 0, inward ? -n[2] : n[2]); };
+  const hq = (i, k0, k1, d0, d1, y0, y1, col, up) => polyA(G, [pt(i, k0, d0, y0), pt(i, k1, d0, y1), pt(i, k1, d1, y1), pt(i, k0, d1, y0)], col, 0, up ? 1 : -1, 0);
+  const CONC = hb('#b9b6af'), CONC_D = hb('#a7a49d'), SOFF = hb('#d3d6d8'), MULL = hb('#59616a'), STEEL = hb('#8f979d'), COPE = hb('#c2c6c9'), PLINTH = hb('#6f7377');
+  const conc = (i, k0, k1, d, ya0, ya1, yb0, yb1) => { const S = 8, s0 = E[i].s0 + k0 * E[i].L, s1 = E[i].s0 + k1 * E[i].L, n = outN(i);
+    K.walls[1].q(pt(i, k0, d, ya0), pt(i, k1, d, ya1), pt(i, k1, d, yb1), pt(i, k0, d, yb0), n, [s0 / S, ya0 / S, s1 / S, ya1 / S, s1 / S, yb1 / S, s0 / S, yb0 / S], CONC); };
+
+  /* ================= the walls, edge by edge in panels of about 1.6 m ================= */
+  const segs = [];
+  for (let i = 0; i < NB; i++) {
+    const cuts = i === 11 ? [[0, kBack], [kBack, 1]] : [[0, 1]];
+    for (const [ka, kb] of cuts) { const n = Math.max(1, Math.round((kb - ka) * E[i].L / 1.6)); for (let m = 0; m < n; m++) segs.push({ i, k0: ka + (kb - ka) * m / n, k1: ka + (kb - ka) * (m + 1) / n, m }); }
+  }
+  let spotN = 0;
+  for (const sg of segs) {
+    const { i, k0, k1 } = sg, L = E[i].L, s0 = E[i].s0 + k0 * L, s1 = E[i].s0 + k1 * L, sm = (s0 + s1) / 2, z = zone(i, (k0 + k1) / 2);
+    const T0 = TOP(s0), T1 = TOP(s1);
+    // where the cassettes stop below: the band's lower edge over glass, drum and arch, the back arch's lip, the plinth
+    const lo = s => z === 'clad' ? 0.6 : z === 'archB' || z === 'archF' ? LIP : BOT(s), lo0 = lo(s0), lo1 = lo(s1);
+    const dotRows = z === 'clad' || z === 'archB' ? 3 : 99, tint = z === 'clad' || z === 'archB' ? [214, 216, 217] : [226, 228, 229];
+    // the cassettes, rows hanging from the top edge so the joints follow the wave
+    for (let r = 0; r < 20; r++) {
+      const ta = T0 - r * PH, tb = T1 - r * PH; if (ta <= lo0 + 0.02 && tb <= lo1 + 0.02) break;
+      const yt0 = Math.max(ta, lo0), yt1 = Math.max(tb, lo1), yb0 = Math.max(ta - PH, lo0), yb1 = Math.max(tb - PH, lo1), led = r < dotRows;
+      wq(K.ocB, i, k0, k1, 0, yb0, yb1, yt0, yt1, led ? OCF.alu : OCF.aluP, led ? 1 : 0, tint, 1 - (ta - yb0) / PH, 1 - (tb - yb1) / PH, 1 - (ta - yt0) / PH, 1 - (tb - yt1) / PH);
+    }
+    // the top of the wave: a coping, and its back face over the roofs
+    hq(i, k0, k1, 0, 0.35, T0, T1, COPE, true);
+    pq(i, k0, k1, 0.35, Math.max(lo0, 11.2), Math.max(lo1, 11.2), T0, T1, sh(COPE, 0.9), true);
+    if (z === 'clad') { pq(i, k0, k1, -0.03, 0, 0, 0.6, 0.6, PLINTH); continue; }
+    const B0 = BOT(s0), B1 = BOT(s1);
+    if (z === 'glass') {
+      // the soffit under the wave, downlights in it
+      hq(i, k0, k1, 0, DG, B0, B1, SOFF, false);
+      if (sg.m % 2 === 0) { const c = (k0 + k1) / 2, dk = 0.12 / L, B = BOT(sm) - 0.01; K.ocF.q(pt(i, c - dk, 0.3, B), pt(i, c + dk, 0.3, B), pt(i, c + dk, 0.55, B), pt(i, c - dk, 0.55, B), [0, -1, 0], uvT(OCF.spot), LMWHITE, 1);
+        if (spotN++ % 3 === 0) { const Q = pt(i, c, 0.45, B - 0.2); addLight(Q[0], B - 0.2, Q[2], 2, 0, B - 0.2); } }
+      // the curtain wall: the ground floor to the slab at 5.6 m, the upper foyer over it; doors in the ground floor
+      const door = DOORS.some(([a, b]) => sm > a && sm < b), g0 = Math.min(B0, 5.6), g1 = Math.min(B1, 5.6);
+      wq(K.ocF, i, k0, k1, DG, 0, 0, 2.8, 2.8, door ? OCF.door : OCF.glass, lmLit(door ? 0.8 : 0.6) ? 1 : 0);
+      { const t = OCF.glass; wq(K.ocF, i, k0, k1, DG, 2.8, 2.8, g0, g1, t, lmLit(0.6) ? 1 : 0, LMWHITE, 0, 0, (g0 - 2.8) / 2.8, (g1 - 2.8) / 2.8); }
+      if (B0 > 6.05 || B1 > 6.05) {
+        pq(i, k0, k1, DG - 0.05, 5.6, 5.6, Math.min(6.0, B0), Math.min(6.0, B1), hb('#3c4248'));
+        for (let y = 6.0; y < Math.max(B0, B1) - 0.05; y += 3.0) {
+          const ya0 = Math.min(y, B0), ya1 = Math.min(y, B1), yb0 = Math.min(y + 3, B0), yb1 = Math.min(y + 3, B1); if (yb0 - ya0 < 0.02 && yb1 - ya1 < 0.02) continue;
+          const t = OCF.glass; wq(K.ocF, i, k0, k1, DG, ya0, ya1, yb0, yb1, t, lmLit(0.55) ? 1 : 0, LMWHITE, 0, 0, Math.max(0, yb0 - y) / 3, Math.max(0, yb1 - y) / 3);
+        }
       }
-    }
-    // floor slab fascia between the storeys
-    lmBar(G, F.at(0, 5.4, 0.12), F.at(F.L, 5.4, 0.12), 0.42, hb('#3c4147'));
-    // balcony / maintenance railing ring projecting half a metre (as in the photos)
-    lmBar(G, F.at(0, 5.98, 0.5), F.at(F.L, 5.98, 0.5), 0.05, STEEL);
-    lmBar(G, F.at(0, 5.72, 0.5), F.at(F.L, 5.72, 0.5), 0.04, STEEL);
-    for (let s = 0.75; s < F.L; s += 1.5) lmBar(G, F.at(s, 5.55, 0.48), F.at(s, 5.98, 0.48), 0.03, STEEL);
-    // warm downlights tucked under the wave overhang, washing the glass and the plaza
-    const nD = Math.max(1, Math.round(F.L / 4));
-    for (let k = 0; k < nD; k++) {
-      const s = (k + 0.5) * F.L / nD;
-      K.ocF.q(
-        F.at(s - 0.09, 9.9, 0.1), F.at(s + 0.09, 9.9, 0.1), F.at(s + 0.09, 9.9, 0.3), F.at(s - 0.09, 9.9, 0.3),
-        [0, -1, 0], quv(OCF.dot), LMWHITE, 1
-      );
-      if (k % 2 === 0) { const P = F.at(s, 9.75, 0.4); addLight(P[0], 9.75, P[2], 2, 0, 9.7); }
-    }
-  }
-
-  // --- the name in white letters fixed to the glass over the entrance (edge 22, reads left→right from outside) ---
-  {
-    const a = body[22], b = body[23];
-    const Fr = lmWF(P2(at(b[0], b[1], 0)), P2(at(a[0], a[1], 0)));   // reversed: its normal points OUT, s grows to the viewer's right
-    K.ocF.q(
-      Fr.at(0.6, 6.2, -0.14), Fr.at(Fr.L - 0.6, 6.2, -0.14), Fr.at(Fr.L - 0.6, 7.2, -0.14), Fr.at(0.6, 7.2, -0.14),
-      [Fr.nx, 0, Fr.nz], [OCF.sign.u1, OCF.sign.v0, OCF.sign.u0, OCF.sign.v0, OCF.sign.u0, OCF.sign.v1, OCF.sign.u1, OCF.sign.v1], LMWHITE, 1
-    );
-  }
-
-  // --- LED DOT MATRIX on the white wave (the signature night look: rows of small cool-blue dots) ---
-  for (let i = 0; i < body.length; i++) {
-    const F = edgeF(i);
-    if (F.L < 1) continue;
-    const n = Math.max(1, Math.round(F.L / 1.7));
-    for (let k = 0; k < n; k++) {
-      const s = (k + 0.5) * F.L / n;
-      for (const y of [10.55, 11.25, 11.95]) {
-        K.ocF.q(
-          F.at(s - 0.09, y - 0.09, 0.215), F.at(s + 0.09, y - 0.09, 0.215),
-          F.at(s + 0.09, y + 0.09, 0.215), F.at(s - 0.09, y + 0.09, 0.215),
-          [-F.nx, 0, -F.nz], quv(OCF.dot), LMWHITE, 1
-        );
+      // a mullion cap at the joint of the bays
+      const M0 = pt(i, k0, DG - 0.06, 0), M1 = pt(i, k0, DG - 0.06, B0 - 0.02); lmBar(G, M0, M1, 0.07, MULL);
+      // the balcony of the upper foyer: a slab out over the plaza, steel brackets under it, a railing with three cables
+      if (s1 > BAL0 && s0 < BAL1) {
+        const ka = Math.max(k0, (BAL0 - E[i].s0) / L), kb = Math.min(k1, (BAL1 - E[i].s0) / L);
+        hq(i, ka, kb, DG, BAL_OUT, BAL_Y, BAL_Y, hb('#b4b8bb'), true); hq(i, ka, kb, DG, BAL_OUT, BAL_Y - 0.28, BAL_Y - 0.28, hb('#9fa5aa'), false);
+        pq(i, ka, kb, BAL_OUT, BAL_Y - 0.28, BAL_Y - 0.28, BAL_Y, BAL_Y, hb('#8a9196'));
+        const R = BAL_OUT + 0.1; lmBar(G, pt(i, ka, R, BAL_Y + 1.1), pt(i, kb, R, BAL_Y + 1.1), 0.06, STEEL);
+        for (const y of [BAL_Y + 0.4, BAL_Y + 0.75]) lmBar(G, pt(i, ka, R, y), pt(i, kb, R, y), 0.02, STEEL);
+        lmBar(G, pt(i, ka, R, BAL_Y), pt(i, ka, R, BAL_Y + 1.1), 0.05, STEEL);
+        lmBar(G, pt(i, ka, DG - 0.1, BAL_Y - 0.9), pt(i, ka, BAL_OUT + 0.15, BAL_Y - 0.3), 0.08, STEEL);
+        if (sg.m % 2 === 1) { const c = (ka + kb) / 2, dk = 0.1 / L, y = BAL_Y - 0.29; K.ocF.q(pt(i, c - dk, -0.5, y), pt(i, c + dk, -0.5, y), pt(i, c + dk, -0.3, y), pt(i, c - dk, -0.3, y), [0, -1, 0], uvT(OCF.spot), LMWHITE, 1);
+          if (sg.m % 6 === 1) { const Q = pt(i, c, -0.4, y - 0.15); addLight(Q[0], y - 0.15, Q[2], 2, 0, y - 0.15); } }
       }
+      continue;
     }
+    // ---- the drum and the arches: concrete on the cantilever, the cove over the walkway, the walkway itself ----
+    if (z === 'drum') {
+      hq(i, k0, k1, 0, DD, B0, B1, SOFF, false);
+      if (sg.m % 2 === 0) { const c = (k0 + k1) / 2, dk = 0.12 / L, B = BOT(sm) - 0.01; K.ocF.q(pt(i, c - dk, 0.25, B), pt(i, c + dk, 0.25, B), pt(i, c + dk, 0.45, B), pt(i, c - dk, 0.45, B), [0, -1, 0], uvT(OCF.spot), LMWHITE, 1); }
+      const t = OCF.glass; wq(K.ocF, i, k0, k1, DD, 8.9, 8.9, B0, B1, t, lmLit(0.45) ? 1 : 0, LMWHITE, 0.08, 0.08, 0.92, 0.92);
+      hq(i, k0, k1, 0, DD, 8.9, 8.9, CONC_D, true);
+      conc(i, k0, k1, 0, LIP, LIP, 8.9, 8.9);
+      pq(i, k0, k1, -0.02, 6.55, 6.55, 6.6, 6.6, CONC_D); pq(i, k0, k1, -0.02, 6.75, 6.75, 6.8, 6.8, CONC_D);   // the double groove in the concrete
+    }
+    // the cove: a quarter-pipe from the lip down into the inner wall
+    const NC = 6, cv = j => { const a = j / NC * Math.PI / 2; return [DW * Math.sin(a), FOOT + (LIP - FOOT) * Math.cos(a)]; };
+    for (let j = 0; j < NC; j++) {
+      const [da, ya] = cv(j), [db, yb] = cv(j + 1), am = (j + 0.5) / NC * Math.PI / 2, n = outN(i), no = (LIP - FOOT) * Math.sin(am), nd = DW * Math.cos(am), nl = Math.hypot(no, nd);
+      K.walls[1].q(pt(i, k0, da, ya), pt(i, k1, da, ya), pt(i, k1, db, yb), pt(i, k0, db, yb), [n[0] * no / nl, -nd / nl, n[2] * no / nl], [s0 / 8, j * 0.4, s1 / 8, j * 0.4, s1 / 8, j * 0.4 + 0.4, s0 / 8, j * 0.4 + 0.4], sh(CONC, 0.96));
+    }
+    // the inner wall with its strip of windows
+    conc(i, k0, k1, DW, 0, 0, 0.6, 0.6); conc(i, k0, k1, DW, 1.9, 1.9, FOOT, FOOT);
+    { const t = OCF.glass; wq(K.ocF, i, k0, k1, DW, 0.6, 0.6, 1.9, 1.9, t, lmLit(0.5) ? 1 : 0, LMWHITE, 0.3, 0.3, 0.75, 0.75); }
+    if (sg.m % 2 === 0) { const c = (k0 + k1) / 2, Q = pt(i, c, DW * 0.6, FOOT + 0.9); if (sg.m % 4 === 0) addLight(Q[0], FOOT + 0.9, Q[2], 2, 0, FOOT + 0.9); }
+  }
+  // the end walls of the walkway: across it at its back end (on edge 11) and at the foyer (corner 22)
+  for (const [i, k, sgn] of [[11, kBack, 1], [21, 1, -1]]) {
+    const t = E[i].t, N = wdir(t[0] * sgn, t[1] * sgn), NC = 6;
+    for (let j = 0; j < NC; j++) { const a0 = j / NC * Math.PI / 2, a1 = (j + 1) / NC * Math.PI / 2, d0 = DW * Math.sin(a0), d1 = DW * Math.sin(a1), y0 = FOOT + (LIP - FOOT) * Math.cos(a0), y1 = FOOT + (LIP - FOOT) * Math.cos(a1);
+      polyA(G, [pt(i, k, d0, 0), pt(i, k, d1, 0), pt(i, k, d1, y1), pt(i, k, d0, y0)], CONC, N[0], 0, N[1]); }
+  }
+  // the returns where the glass ends: beside the arch (corner 22) and at the stair (corner 30)
+  for (const [i, k, sgn, yb] of [[22, 0, -1, BOT(E[22].s0)], [29, 1, 1, BOT(BAL1)]]) { const t = E[i].t, N = wdir(t[0] * sgn, t[1] * sgn); polyA(G, [pt(i, k, 0, 0), pt(i, k, DG, 0), pt(i, k, DG, yb), pt(i, k, 0, yb)], sh(COPE, 0.85), N[0], 0, N[1]); }
+
+  // the name in white letters fixed to the glass over the doors (edge 22, left to right as seen from the plaza)
+  { const i = 22, L = E[i].L, ka = 2.2 / L, kb = (L - 0.4) / L; K.ocF.q(pt(i, ka, DG - 0.12, 4.3), pt(i, kb, DG - 0.12, 4.3), pt(i, kb, DG - 0.12, 5.2), pt(i, ka, DG - 0.12, 5.2), outN(i), uvT(OCF.sign), LMWHITE, 1); }
+  // glass canopies over the doors, downlights under them
+  for (const [a, b] of DOORS) {
+    const i = E.findIndex(e => a >= e.s0 && a < e.s0 + e.L), ka = (a - 0.4 - E[i].s0) / E[i].L, kb = (b + 0.4 - E[i].s0) / E[i].L, y = 3.15;
+    hq(i, ka, kb, DG, -1.8, y + 0.08, y + 0.08, hb('#a9bcc4'), true); hq(i, ka, kb, DG, -1.8, y, y, hb('#8c9aa1'), false); pq(i, ka, kb, -1.8, y, y, y + 0.08, y + 0.08, STEEL);
+    for (const k of [ka, kb]) lmBar(G, pt(i, k, -1.7, y + 0.08), pt(i, k, DG - 0.1, y + 1.5), 0.03, STEEL);
+    for (let q = 1; q <= 3; q++) { const k = ka + (kb - ka) * q / 4, dk = 0.1 / E[i].L; K.ocF.q(pt(i, k - dk, -0.9, y - 0.01), pt(i, k + dk, -0.9, y - 0.01), pt(i, k + dk, -0.7, y - 0.01), pt(i, k - dk, -0.7, y - 0.01), [0, -1, 0], uvT(OCF.spot), LMWHITE, 1); const Q = pt(i, k, -0.8, y - 0.2); addLight(Q[0], y - 0.2, Q[2], 2, 0, y - 0.2); }
   }
 
-  // --- ribbon windows on the long pond-side walls (the concrete drum in the day photograph) ---
-  for (let i = 5; i <= 9; i++) {
-    const F = edgeF(i);
-    const bays = Math.max(1, Math.round(F.L / 1.6));
-    for (let k = 0; k < bays; k++) {
-      const s0 = k * F.L / bays + 0.03, s1 = (k + 1) * F.L / bays - 0.03;
-      const t = lmLit(0.25) ? OCF.lit : OCF.glass;
-      K.ocF.q(
-        F.at(s0, 8.3, 0.06), F.at(s1, 8.3, 0.06), F.at(s1, 9.8, 0.06), F.at(s0, 9.8, 0.06),
-        [-F.nx, 0, -F.nz], quv(t), LMWHITE, t === OCF.lit ? 1 : 0
-      );
-      if (i >= 6 && i <= 8) K.ocF.q(
-        F.at(s0, 1.0, 0.06), F.at(s1, 1.0, 0.06), F.at(s1, 2.4, 0.06), F.at(s0, 2.4, 0.06),
-        [-F.nx, 0, -F.nz], quv(OCF.glass), LMWHITE, 0
-      );
-    }
-  }
+  // the clad walls: slit windows in groups, steel doors, the loading bay, a staff entrance (on the cassettes, a hair proud)
+  const over = (i, k, w, y0, y1, t, lit) => { const L = E[i].L, ka = k - w / 2 / L, kb = k + w / 2 / L; wq(K.ocF, i, ka, kb, -0.02, y0, y0, y1, y1, t, lit); };
+  const slits = (i, k, n) => { for (let q = 0; q < n; q++) over(i, k + (q - (n - 1) / 2) * 1.5 / E[i].L, 0.8, 5.4, 9.8, OCF.slot, lmLit(0.5) ? 1 : 0); };
+  slits(5, 0.18, 4); slits(5, 0.5, 4); slits(5, 0.82, 4); slits(8, 0.3, 3); slits(8, 0.75, 3); slits(9, 0.45, 4); slits(10, 0.5, 3); slits(2, 0.5, 3);
+  over(5, 0.34, 1.0, 0, 2.2, OCF.sdoor, 0); over(5, 0.66, 1.0, 0, 2.2, OCF.sdoor, 0); over(5, 0.93, 4.2, 0, 4.2, OCF.roll, 0); over(1, 0.62, 1.0, 0, 2.2, OCF.sdoor, 0); over(9, 0.85, 1.0, 0, 2.2, OCF.sdoor, 0);
+  over(8, 0.52, 2.6, 0, 2.6, OCF.door, 1);
+  { const i = 8, k = 0.52, dk = 1.8 / E[i].L; hq(i, k - dk, k + dk, 0, -1.6, 3.0, 3.0, hb('#a9bcc4'), true); hq(i, k - dk, k + dk, 0, -1.6, 2.92, 2.92, hb('#8c9aa1'), false); const Q = pt(i, k, -0.8, 2.75); addLight(Q[0], 2.75, Q[2], 2, 0, 2.75); }
 
-  // --- FACADE FLOODLIGHTING: ground-recessed uplights washing the walls and the white drum at night ---
-  // (the photographs show the building lit from below; kind-2 lamps reach 10 m up the facade)
+  /* ================= roofs ================= */
+  // the foyer strip behind the wave over the doors and the glass, 4.6 m deep from corner 22 to corner 25
+  const lobbyIn = ocOffset(P.slice(22, 26), 4.6);
+  const inner = [...P.slice(0, 23), ...lobbyIn, ...P.slice(25)];   // the outline with the foyer strip taken out
+  const innerAW = inner.map(([u, v]) => toAW(u, v)), innerFlat = new Float32Array(inner.flat());
+  const roofCol = [hb('#8b8e90'), hb('#b7bbbe'), hb('#6e7275'), hb('#76797c')];
   {
-    const ctr = at(-4, 6, 0);
-    for (let i = 0; i < body.length; i++) {
-      const a = body[i], b = body[(i + 1) % body.length];
-      const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-      if (len < 3) continue;
-      const A = at(a[0], a[1], 0), B = at(b[0], b[1], 0);
-      const mx = (A[0] + B[0]) / 2, mz = (A[2] + B[2]) / 2;
-      let ox = mx - ctr[0], oz = mz - ctr[2];
-      const ol = Math.hypot(ox, oz) || 1; ox /= ol; oz /= ol;
-      const nUp = Math.max(1, Math.round(len / 7));
-      for (let k = 0; k < nUp; k++) {
-        const t = (k + 0.5) / nUp;
-        const px = A[0] + (B[0] - A[0]) * t + ox * 0.8;
-        const pz = A[2] + (B[2] - A[2]) * t + oz * 0.8;
-        addLight(px, 0.25, pz, 2, 0, 0.2);
+    let a0 = 1e9, a1 = -1e9, w0 = 1e9, w1 = -1e9; for (const [a, w] of innerAW) { a0 = Math.min(a0, a); a1 = Math.max(a1, a); w0 = Math.min(w0, w); w1 = Math.max(w1, w); }
+    const grid = (lo, hi, br) => { const g = []; for (let x = Math.floor(lo / 2) * 2; x <= hi + 2; x += 2) g.push(x); for (const b of br) if (b > lo && b < hi) g.push(b); return [...new Set(g)].sort((p, q) => p - q); };
+    const ga = grid(a0, a1, [A_BACK]), gw = grid(w0, w1, [VAULT.w0, VAULT.w1]);
+    const clip = (poly, ax, val, keepGreater) => { const o = []; for (let k = 0; k < poly.length; k++) { const A = poly[k], B = poly[(k + 1) % poly.length], ia = keepGreater ? A[ax] >= val : A[ax] <= val, ib = keepGreater ? B[ax] >= val : B[ax] <= val;
+      if (ia) o.push(A); if (ia !== ib) { const t = (val - A[ax]) / (B[ax] - A[ax]); o.push([A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t]); } } return o; };
+    for (let p = 0; p < ga.length - 1; p++) for (let q = 0; q < gw.length - 1; q++) {
+      let poly = innerAW; poly = clip(poly, 0, ga[p], true); if (poly.length < 3) continue; poly = clip(poly, 0, ga[p + 1], false); if (poly.length < 3) continue;
+      poly = clip(poly, 1, gw[q], true); if (poly.length < 3) continue; poly = clip(poly, 1, gw[q + 1], false); if (poly.length < 3) continue;
+      const reg = region((ga[p] + ga[p + 1]) / 2, (gw[q] + gw[q + 1]) / 2), flat = []; for (const [a, w] of poly) { const [u, v] = fromAW(a, w), x = lmW(f, u, v); flat.push(x[0], x[1]); }
+      let ring = new Float32Array(flat); if (Math.abs(area2(ring)) < 1e-3) continue; if (area2(ring) < 0) { ring = reversed(ring); poly = poly.slice().reverse(); }
+      const { tris } = triangulate([ring]), col = reg === 1 ? sh(roofCol[1], p % 2 ? 0.95 : 1.02) : roofCol[reg], vs = [];
+      for (let k = 0; k < poly.length; k++) {
+        const [a, w] = poly[k], y = roofH(reg, a, w); let nx = 0, ny = 1, nz = 0;
+        if (reg === 1) { const g = 2 * VAULT.k * (w - VAULT.wc), d = wdir(-STH, CT), l = Math.hypot(g, 1); nx = d[0] * g / l; nz = d[1] * g / l; ny = 1 / l; }
+        vs.push(G.vert(ring[2 * k], y, ring[2 * k + 1], nx, ny, nz, col));
       }
+      for (let k = 0; k < tris.length; k += 3) G.triUp(vs[tris[k]], vs[tris[k + 1]], vs[tris[k + 2]]);
     }
+    // the steps between the roofs: the vault's eave over the back block, the pools over the vault's eave and the back block
+    const step = (pa, pb, hOf, nrm) => { const n = Math.ceil(Math.hypot(pb[0] - pa[0], pb[1] - pa[1])); for (let k = 0; k < n; k++) {
+      const A = [pa[0] + (pb[0] - pa[0]) * k / n, pa[1] + (pb[1] - pa[1]) * k / n], B = [pa[0] + (pb[0] - pa[0]) * (k + 1) / n, pa[1] + (pb[1] - pa[1]) * (k + 1) / n];
+      const [mu, mv] = fromAW((A[0] + B[0]) / 2, (A[1] + B[1]) / 2); if (!pip(mu, mv, innerFlat)) continue;
+      const [ya0, yb0] = hOf(A), [ya1, yb1] = hOf(B), U0 = fromAW(A[0], A[1]), U1 = fromAW(B[0], B[1]), d = wdir(...fromAW(nrm[0], nrm[1]));
+      polyA(G, [at(U0[0], U0[1], ya0), at(U1[0], U1[1], ya1), at(U1[0], U1[1], yb1), at(U0[0], U0[1], yb0)], hb('#9da1a4'), d[0], 0, d[1]); } };
+    const ve = a => roofH(1, a, VAULT.w1);
+    step([a0, VAULT.w1], [A_BACK, VAULT.w1], ([a]) => [H_BACK, ve(a)], [0, 1]);
+    step([A_BACK, VAULT.w1], [a1, VAULT.w1], ([a]) => [ve(a), H_POOL], [0, -1]);
+    step([A_BACK, VAULT.w1], [A_BACK, w1], () => [H_BACK, H_POOL], [-1, 0]);
+    // the walls over the foyer strip up to the roofs behind it
+    for (let k = 0; k < lobbyIn.length - 1; k++) { const A = lobbyIn[k], Bq = lobbyIn[k + 1], n = Math.ceil(Math.hypot(Bq[0] - A[0], Bq[1] - A[1]) / 1.5), du = Bq[0] - A[0], dv = Bq[1] - A[1], l = Math.hypot(du, dv), d = wdir(-dv / l, du / l);
+      for (let m = 0; m < n; m++) { const p0 = [A[0] + du * m / n, A[1] + dv * m / n], p1 = [A[0] + du * (m + 1) / n, A[1] + dv * (m + 1) / n], h = p => { const [a, w] = toAW(p[0] + dv / l * 0.3, p[1] - du / l * 0.3); return roofH(region(a, w), a, w); };
+        polyA(G, [at(p0[0], p0[1], H_LOBBY), at(p1[0], p1[1], H_LOBBY), at(p1[0], p1[1], h(p1)), at(p0[0], p0[1], h(p0))], hb('#a3a7aa'), d[0], 0, d[1]); } }
+    // the foyer roof: gravel
+    { const ring0 = [...P.slice(22, 26), ...lobbyIn.slice().reverse()].map(([u, v]) => lmW(f, u, v)); let r = new Float32Array(ring0.flat()); if (area2(r) < 0) r = reversed(r);
+      const { flat, tris } = triangulate([r]), v0 = G.v; G.ensure(flat.length / 2); for (let k = 0; k < flat.length; k += 2) G.vert(flat[k], H_LOBBY, flat[k + 1], 0, 1, 0, hb('#8e8b85'));
+      for (let k = 0; k < tris.length; k += 3) G.triUp(v0 + tris[k], v0 + tris[k + 1], v0 + tris[k + 2]); }
+    // plant on the flat roofs: air handlers, fans, a duct
+    for (const [u, v, w, d, h] of [[-6, 30, 7, 3.4, 2.2], [6, 38, 4, 3, 1.6], [-14, 22, 3, 3, 1.4], [-38, 10, 6, 3.2, 1.8], [-30, 2, 3, 2.4, 1.3]]) {
+      const [a, ww] = toAW(u, v), y0 = roofH(region(a, ww), a, ww); lmBoxL(G, f, u - w / 2, u + w / 2, v - d / 2, v + d / 2, y0, y0 + h, hb('#a5aaae'));
+      lmBoxL(G, f, u - w / 2 + 0.3, u - w / 2 + 1.1, v - 0.4, v + 0.4, y0 + h, y0 + h + 0.5, hb('#6d7276')); }
   }
 
-  // --- Main entrance (south-east, u≈30..48, v≈-10..+10) ---
-  {
-    const uEnt = 40, v0 = -10, v1 = 12;
+  /* ================= the escape stair at the end of the balcony (corner 30), up to a door at 12 m ================= */
+  const O = P[30], tS = E[30].t, oS = [-E[30].n[0], -E[30].n[1]];
+  const SL = (x, zz) => [O[0] + tS[0] * x + oS[0] * zz, O[1] + tS[1] * x + oS[1] * zz], SW = (x, zz) => lmW(f, ...SL(x, zz)), atS = (x, zz, y) => { const w = SW(x, zz); return [w[0], y, w[1]]; };
+  const FS = [...SW(0, 0), ...wdir(tS[0], tS[1])];   // the stair's frame for lmBoxL: x along the wall, the second axis out of it
+  const X0 = 1.4, X1 = 6.04, XL = 7.4, ZA = 2.25, ZB = 0.95, HWR = 0.55, LV = [0, 3.0, BAL_Y, 9.0, 12.0];
+  const GALV = hb('#9aa1a6'), GRATE = hb('#7d8489');
+  for (let q = 0; q < 4; q++) {   // four flights: outer run up and away from the balcony, inner run back
+    const ya = LV[q], yb = LV[q + 1], zc = q % 2 ? ZB : ZA, xa = q % 2 ? X1 : X0, xb = q % 2 ? X0 : X1, nst = 17, rise = (yb - ya) / nst, run = (xb - xa) / (nst - 1);
+    for (let k = 0; k < nst - 1; k++) { const y = ya + (k + 1) * rise, x0 = xa + k * run, x1 = x0 + run; lmBoxL(G, FS, Math.min(x0, x1), Math.max(x0, x1), zc - HWR, zc + HWR, y - 0.04, y, GRATE); }
+    for (const zz of [zc - HWR - 0.04, zc + HWR + 0.04]) lmBar(G, atS(xa, zz, ya + 0.05), atS(xb, zz, yb - 0.05), 0.2, GALV);
+    const zr = q % 2 ? zc - HWR - 0.05 : zc + HWR + 0.05; lmBar(G, atS(xa, zr, ya + 1.0), atS(xb, zr, yb + 1.0), 0.05, GALV); lmBar(G, atS(xa, zr, ya + 0.5), atS(xb, zr, yb + 0.5), 0.03, GALV);
+    lmBar(G, atS(xa, 1.6, ya + 1.0), atS(xb, 1.6, yb + 1.0), 0.045, GALV);
+  }
+  for (const [x0, x1, y, zz0] of [[X1, XL, 3.0, 0.35], [-0.6, X0, BAL_Y, 0.0], [X1, XL, 9.0, 0.35], [-0.6, X0, 12.0, 0.15]]) {   // the landings: grating on a frame, a railing round the open sides
+    lmBoxL(G, FS, x0, x1, zz0, 2.9, y - 0.08, y, GRATE);
+    const xo = x0 < 0 ? x0 : x1, zo = y === BAL_Y ? 1.5 : 0.3;   // the landing by the balcony stays open to it
+    lmBar(G, atS(xo, zo, y + 1.05), atS(xo, 2.9, y + 1.05), 0.05, GALV); lmBar(G, atS(x0, 2.9, y + 1.05), atS(x1, 2.9, y + 1.05), 0.05, GALV);
+    lmBar(G, atS(x0, 2.9, y + 0.5), atS(x1, 2.9, y + 0.5), 0.03, GALV); lmBar(G, atS(xo, zo, y + 0.5), atS(xo, 2.9, y + 0.5), 0.03, GALV);
+  }
+  for (const [x, zz] of [[-0.55, 2.85], [X0, 2.85], [X1, 2.85], [XL - 0.05, 2.85], [XL - 0.05, 0.35], [-0.55, 0.25]]) lmBar(G, atS(x, zz, 0), atS(x, zz, 13.1), 0.14, GALV);
+  { const L = E[30].L; wq(K.ocF, 30, 0.2 / L, 1.2 / L, -0.03, 12.0, 12.0, 14.2, 14.2, OCF.sdoor, 0); const Q = atS(0.7, 0.4, 14.5); addLight(Q[0], 14.5, Q[2], 2, 0, 2.5); }
+  STATE.GBC = null;
 
-    // Dark glazing panels above the doors
-    for (let v = v0; v < v1 - 0.1; v += 3.0) {
-      const vEnd = Math.min(v1, v + 3.0);
-      const Q0 = at(uEnt - 0.05, v, 0.5);
-      const Q1 = at(uEnt - 0.05, vEnd, 0.5);
-      const Fq = lmWF(P2(Q0), P2(Q1));
-      K.plain.q(
-        Fq.at(0, H_ENTRY, 0), Fq.at(Fq.L, H_ENTRY, 0),
-        Fq.at(Fq.L, 0.5, 0), Fq.at(0, 0.5, 0),
-        [-U[0], 0, -U[1]],
-        [0, 0, 1, 0, 1, 1, 0, 1],
-        GLASS_DARK, 1
-      );
-      // Warm interior glow behind the glass (emissive, dim)
-      K.det.q(
-        Fq.at(0, H_ENTRY - 0.2, 0.02), Fq.at(Fq.L, H_ENTRY - 0.2, 0.02),
-        Fq.at(Fq.L, 0.8, 0.02), Fq.at(0, 0.8, 0.02),
-        [-U[0], 0, -U[1]],
-        [0, 0, 1, 0, 1, 1, 0, 1],
-        WARM_GLOW, 1
-      );
-    }
-
-    // Entrance doors (centre, recessed)
-    const vDoor0 = -2.5, vDoor1 = 3.5;
-    lmBoxL(G, f, uEnt - 0.2, uEnt + 0.05, vDoor0, vDoor1, 0, 3.5, hb('#1a1d20'));
-
-    // Warm glow in the door recess
-    {
-      const D0 = at(uEnt - 0.05, vDoor0, 0.3);
-      const D1 = at(uEnt - 0.05, vDoor1, 0.3);
-      const Fd = lmWF(P2(D0), P2(D1));
-      K.det.q(
-        Fd.at(0, 3.2, 0.01), Fd.at(Fd.L, 3.2, 0.01),
-        Fd.at(Fd.L, 0.5, 0.01), Fd.at(0, 0.5, 0.01),
-        [-U[0], 0, -U[1]],
-        [0, 0, 1, 0, 1, 1, 0, 1],
-        [255, 200, 120], 1
-      );
-    }
-
-    // Canopy over the entrance
-    const cU = uEnt + 0.5, cD = uEnt - 4.0;
-    lmBoxL(G, f, cD, cU, v0 - 0.5, v1 + 0.5, H_CANOPY - 0.1, H_CANOPY + 0.15, CANOPY_DARK);
-
-    // LED downlights under the canopy (emissive spots + point lights)
-    for (let v = v0; v <= v1; v += 3) {
-      const [lx, lz] = at(uEnt - 1.0, v, H_CANOPY - 0.12);
-      // Emissive dot
-      K.det.q(
-        [lx - 0.08, H_CANOPY - 0.11, lz - 0.08], [lx + 0.08, H_CANOPY - 0.11, lz - 0.08],
-        [lx + 0.08, H_CANOPY - 0.11, lz + 0.08], [lx - 0.08, H_CANOPY - 0.11, lz + 0.08],
-        [0, -1, 0], [0, 0, 1, 0, 1, 1, 0, 1],
-        [240, 230, 200], 1
-      );
-      addLight(lx, H_CANOPY - 0.15, lz, 2, 0, 1.5);
-    }
-
-    // Thin steel columns
-    for (const v of [v0 + 1, vDoor0 - 0.5, vDoor1 + 0.5, v1 - 1]) {
-      lmBoxL(G, f, cU - 0.3, cU - 0.1, v - 0.15, v + 0.15, 0.3, H_CANOPY, ENTRANCE_FRAME);
-    }
-
-    // (the name letters are on the glass drum above — there is no blue board in the photographs)
+  /* ---- walking: the balcony and the stair are decks at their own heights (src/world/terrain.js bridges) ---- */
+  if (TERR.on) {
+    const abs = y => base + y, deck = (pts, h0, h1, hw) => { const B = bridgeOf(pts.flatMap(p => lmW(f, ...p)), hw); B.H0 = h0; B.H1 = h1; };
+    const balc = []; { const i0 = E.findIndex(e => BAL0 >= e.s0 && BAL0 < e.s0 + e.L); balc.push(ptL(i0, (BAL0 - E[i0].s0) / E[i0].L, BAL_OUT / 2)); for (let i = i0 + 1; i <= 30; i++) balc.push(ptL(i, 0, BAL_OUT / 2)); }
+    deck(balc, abs(BAL_Y), abs(BAL_Y), 0.65);
+    const foot = SW(X0, ZA);
+    deck([SL(X0, ZA), SL(X1, ZA)], terrainH(foot[0], foot[1]) + 0.02, abs(3.0), HWR);
+    deck([SL(X1, ZB), SL(X0, ZB)], abs(3.0), abs(BAL_Y), HWR); deck([SL(X0, ZA), SL(X1, ZA)], abs(BAL_Y), abs(9.0), HWR); deck([SL(X1, ZB), SL(X0, ZB)], abs(9.0), abs(12.0), HWR);
+    for (const y of [3.0, 9.0]) deck([SL((X1 + XL) / 2, ZB), SL((X1 + XL) / 2, ZA)], abs(y), abs(y), 0.68);
+    for (const y of [BAL_Y, 12.0]) deck([SL(0.4, 0.9), SL(0.4, 2.3)], abs(y), abs(y), 1.0);
   }
 
-  // --- Entrance lamps (globe lights on posts, already lit at night) ---
-  for (const [lu, lv] of [[42, -6], [42, 6], [42, -12], [42, 13]]) {
-    const [lx, lz] = at(lu, lv, H_CANOPY + 0.3);
-    // Post
-    K.plain.q(
-      [lx - 0.03, H_CANOPY + 0.3, lz - 0.03], [lx + 0.03, H_CANOPY + 0.3, lz - 0.03],
-      [lx + 0.03, H_CANOPY + 2.2, lz + 0.03], [lx - 0.03, H_CANOPY + 2.2, lz + 0.03],
-      [0, 0, 1], [0, 0, 0, 0, 0, 0, 0, 0], hb('#3a3e42'), 0
-    );
-    // Globe
-    const gy = H_CANOPY + 2.2;
-    const gs = 0.18;
-    K.globe.q(
-      [lx - gs, gy, lz - gs], [lx + gs, gy, lz - gs],
-      [lx + gs, gy + gs * 2, lz + gs], [lx - gs, gy + gs * 2, lz + gs],
-      [0, 1, 0], [0, 0, 1, 0, 1, 1, 0, 1], [250, 240, 220], 0
-    );
-    addLight(lx, gy + gs * 2, lz, 1, 0, 1.8);
+  /* ================= the grounds ================= */
+  const WALK = ocWalkChain();
+  // the floor of the walkway: concrete slabs on the ground under the cove
+  const ground = (ring, col, order) => {
+    let r = new Float32Array(ring.flatMap(([u, v]) => lmW(f, u, v))); if (area2(r) < 0) r = reversed(r);
+    const t0 = triangulate([r]), { flat, tris } = TERR.on ? subTris(t0.flat, t0.tris, 0.25) : t0, b = new GB(false); b.ensure(flat.length / 2); const v = b.v;
+    for (let k = 0; k < flat.length; k += 2) b.vert(flat[k], 0, flat[k + 1], 0, 1, 0, col);
+    for (let k = 0; k < tris.length; k += 3) b.triUp(v + tris[k], v + tris[k + 1], v + tris[k + 2]);
+    const m = b.mesh(M_PAVE); if (m) { m.renderOrder = order; m.frustumCulled = false; m.receiveShadow = true; scene.add(m); } };
+  ground([...ocOffset(WALK, 0.05), ...ocOffset(WALK, DW).reverse()], hb('#b3b0aa'), -36.6);
+  // the plaza in front of the arch and the doors, out to the car park: red and grey concrete pavers
+  { const front = P.slice(21, 31), dir = ocOffset(front, -1), dist = [1.5, 8, 6.5, 4, 2.5, 1.5, 1.5, 1.5, 1.5, 1.5];
+    const out = front.map((p, k) => [p[0] + (dir[k][0] - p[0]) * dist[k], p[1] + (dir[k][1] - p[1]) * dist[k]]);
+    ground([...front, ...out.reverse()], hb('#a88e84'), -36.7); }
+  // the railing round the drum's walkway over the pond, the retaining wall under it
+  for (let i = 13; i <= 20; i++) {
+    const n = Math.max(1, Math.round(E[i].L / 1.5)), N = outN(i);
+    for (let m = 0; m <= n; m++) { const k = m / n; lmBar(G, pt(i, k, 0.2, 0), pt(i, k, 0.2, 1.05), 0.05, STEEL); }
+    lmBar(G, pt(i, 0, 0.2, 1.05), pt(i, 1, 0.2, 1.05), 0.05, STEEL); lmBar(G, pt(i, 0, 0.2, 0.55), pt(i, 1, 0.2, 0.55), 0.025, STEEL);
+    polyA(G, [pt(i, 0, 0, -2.2), pt(i, 1, 0, -2.2), pt(i, 1, 0, 0.12), pt(i, 0, 0, 0.12)], CONC, N[0], 0, N[2]);
+    polyA(G, [pt(i, 0, 0, 0.12), pt(i, 1, 0, 0.12), pt(i, 1, 0.3, 0.12), pt(i, 0, 0.3, 0.12)], sh(CONC, 1.05), 0, 1, 0);
   }
-
-  // --- Side entrance (north-east, v≈55) ---
-  {
-    const uSide = 3, vSide = 55;
-    const Q0 = at(uSide - 0.05, vSide - 3, 0.3);
-    const Q1 = at(uSide - 0.05, vSide + 1, 0.3);
-    const Fq = lmWF(P2(Q0), P2(Q1));
-    K.plain.q(
-      Fq.at(0, 3.8, 0), Fq.at(Fq.L, 3.8, 0),
-      Fq.at(Fq.L, 0.3, 0), Fq.at(0, 0.3, 0),
-      [-U[0], 0, -U[1]],
-      [0, 0, 1, 0, 1, 1, 0, 1],
-      GLASS_DARK, 0
-    );
-    // Warm glow
-    K.det.q(
-      Fq.at(0, 3.5, 0.02), Fq.at(Fq.L, 3.5, 0.02),
-      Fq.at(Fq.L, 0.5, 0.02), Fq.at(0, 0.5, 0.02),
-      [-U[0], 0, -U[1]],
-      [0, 0, 1, 0, 1, 1, 0, 1],
-      WARM_GLOW, 1
-    );
-    lmBoxL(G, f, uSide, uSide - 2.5, vSide - 3, vSide + 1, 3.0, 3.2, CANOPY_DARK);
-  }
-
-  // --- Scattered windows on the side walls ---
-  for (const [uWin, vWin, w, h] of [
-    [45, -22, 3, 2.5], [45, -16, 3, 2.5], [28, 42, 3, 2.5],
-    [28, 36, 3, 2.5], [-52, 12, 3, 2.5], [-52, 20, 3, 2.5]
-  ]) {
-    const Q0 = at(uWin - 0.05, vWin, 2.5);
-    const Q1 = at(uWin - 0.05, vWin + w, 2.5);
-    const Fw = lmWF(P2(Q0), P2(Q1));
-    K.plain.q(
-      Fw.at(0, 2.5 + h, 0), Fw.at(Fw.L, 2.5 + h, 0),
-      Fw.at(Fw.L, 2.5, 0), Fw.at(0, 2.5, 0),
-      [-U[0], 0, -U[1]],
-      [0, 0, 1, 0, 1, 1, 0, 1],
-      GLASS_DARK, 0
-    );
-    // Dim interior glow
-    K.det.q(
-      Fw.at(0, 2.5 + h - 0.3, 0.02), Fw.at(Fw.L, 2.5 + h - 0.3, 0.02),
-      Fw.at(Fw.L, 2.5 + 0.3, 0.02), Fw.at(0, 2.5 + 0.3, 0.02),
-      [-U[0], 0, -U[1]],
-      [0, 0, 1, 0, 1, 1, 0, 1],
-      [255, 230, 180], 1
-    );
-  }
-
-  // ═══════════════════════════════════════════════════════════════
-  //  GROUNDS: parking, sidewalks, paths, lamps, planters, greenery
-  // ═══════════════════════════════════════════════════════════════
-  const ASPH = hb('#5a5b5d');
-  const ASPH_WORN = hb('#4e5052');
-  const CONCRETE = hb('#b8b4ac');
-  const CONCRETE_SLAB = hb('#c4c0b8');
-  const KERB = hb('#8a8680');
-  const LINE_WHITE = [230, 228, 222];
-  const LAMP_POST = hb('#3a3e42');
-  const LAMP_HEAD = hb('#2a2d30');
-  const GRASS = hb('#5a6e3f');
-  const BUSH = hb('#3d5a2a');
-
-  // --- Asphalt walkway apron around the building (2.5 m wide strip) ---
-  // Offset from the building wall outward by ~3 m, at y=0.02
-  for (let i = 0; i < body.length; i++) {
-    const a = body[i], b = body[(i + 1) % body.length];
-    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    if (len < 0.1) continue;
-    // Outward strip from wall face (d=0 to d=2.8) — a wall-aligned quad; an lmBoxL here would build an
-    // axis-aligned box per slanted edge and its corners stuck out past the apron
-    // Extended apron
-    const [Ax, Az] = at(a[0], a[1], 0.02);
-    const [Bx, Bz] = at(b[0], b[1], 0.02);
-    const F = lmWF([Ax, Az], [Bx, Bz]);
-    polyA(G, [
-      F.at(0, 0.03, 0), F.at(F.L, 0.03, 0),
-      F.at(F.L, 0.03, 2.8), F.at(0, 0.03, 2.8)
-    ], ASPH, 0, 1, 0);
-    // Kerb at outer edge
-    polyA(G, [
-      F.at(0, 0.03, 2.8), F.at(F.L, 0.03, 2.8),
-      F.at(F.L, 0.12, 2.9), F.at(0, 0.12, 2.9)
-    ], KERB, 0, 0, 1);
-  }
-
-  // --- Main entrance plaza (concrete pavers in front of the entrance) ---
-  {
-    const pU0 = 42, pU1 = 47, pV0 = -13, pV1 = 14;
-    // Concrete paver surface
-    polyA(G, [
-      at(pU0, pV0, 0.025), at(pU0, pV1, 0.025),
-      at(pU1, pV1, 0.025), at(pU1, pV0, 0.025)
-    ], CONCRETE_SLAB, 0, 1, 0);
-    // Expansion joints (grid lines every 3 m)
-    for (let v = pV0; v <= pV1; v += 3) {
-      const A = at(pU0, v, 0.026), B = at(pU1, v, 0.026);
-      lmBar(G, [A[0], 0.026, A[2]], [B[0], 0.026, B[2]], 0.015, KERB);
-    }
-  }
-
-  // --- Concrete planters/flower beds near the entrance ---
-  for (const [pu, pv, pw, pd] of [[44, -9, 1.5, 1.5], [44, 10, 1.5, 1.5]]) {
-    const y0 = 0.03, y1 = 0.55;
-    lmBoxL(G, f, pu - pw / 2, pu + pw / 2, pv - pd / 2, pv + pd / 2, y0, y1, CONCRETE);
-    // Soil/plants on top
-    polyA(G, [
-      at(pu - pw / 2 + 0.1, pv - pd / 2 + 0.1, y1),
-      at(pu - pw / 2 + 0.1, pv + pd / 2 - 0.1, y1),
-      at(pu + pw / 2 - 0.1, pv + pd / 2 - 0.1, y1),
-      at(pu + pw / 2 - 0.1, pv - pd / 2 + 0.1, y1)
-    ], hb('#4a3520'), 0, 1, 0);
-    // Low shrubs
-    for (let bx = -1; bx <= 1; bx += 2) {
-      for (let bz = -1; bz <= 1; bz += 2) {
-        const [sx, sz] = at(pu + bx * 0.25, pv + bz * 0.25, y1);
-        lmBar(G, [sx, y1, sz], [sx, y1 + 0.35, sz], 0.15, BUSH);
-      }
-    }
-  }
-
-  // --- PARKING LOT (north-east side, u≈-65..-30, v≈-10..+50) ---
-  {
-    const pkU0 = -65, pkU1 = -28, pkV0 = -15, pkV1 = 48;
-    // Main asphalt surface
-    polyA(G, [
-      at(pkU0, pkV0, 0.02), at(pkU0, pkV1, 0.02),
-      at(pkU1, pkV1, 0.02), at(pkU1, pkV0, 0.02)
-    ], ASPH_WORN, 0, 1, 0);
-
-    // Parking stall markings (white lines, 2.5 m wide stalls, 5 m deep)
-    const STALL_W = 2.5, STALL_D = 5.0, AISLE = 6.5;
-    // Rows of stalls facing the building (u negative = into parking from aisle)
-    // Row 1: along aisle at u≈-38 (stalls from u=-38 to u=-43, v spaced)
-    for (let v = pkV0 + 1; v + STALL_W <= pkV1 - 1; v += STALL_W + 0.1) {
-      // Stall outline (white T-mark)
-      const vEnd = Math.min(v + STALL_W, pkV1 - 1);
-      // Back line
-      const bk0 = at(-43, v, 0.021), bk1 = at(-43, vEnd, 0.021);
-      lmBar(G, [bk0[0], 0.021, bk0[2]], [bk1[0], 0.021, bk1[2]], 0.04, LINE_WHITE);
-      // Side lines
-      const sl0 = at(-38.5, v, 0.021), sl1 = at(-43, v, 0.021);
-      const sr0 = at(-38.5, vEnd, 0.021), sr1 = at(-43, vEnd, 0.021);
-      lmBar(G, [sl0[0], 0.021, sl0[2]], [sl1[0], 0.021, sl1[2]], 0.04, LINE_WHITE);
-      lmBar(G, [sr0[0], 0.021, sr0[2]], [sr1[0], 0.021, sr1[2]], 0.04, LINE_WHITE);
-    }
-    // Row 2: stalls on the outer side (u=-50 to -55)
-    for (let v = pkV0 + 1; v + STALL_W <= pkV1 - 1; v += STALL_W + 0.1) {
-      const vEnd = Math.min(v + STALL_W, pkV1 - 1);
-      const bk0 = at(-55, v, 0.021), bk1 = at(-55, vEnd, 0.021);
-      lmBar(G, [bk0[0], 0.021, bk0[2]], [bk1[0], 0.021, bk1[2]], 0.04, LINE_WHITE);
-      const sl0 = at(-50.5, v, 0.021), sl1 = at(-55, v, 0.021);
-      const sr0 = at(-50.5, vEnd, 0.021), sr1 = at(-55, vEnd, 0.021);
-      lmBar(G, [sl0[0], 0.021, sl0[2]], [sl1[0], 0.021, sl1[2]], 0.04, LINE_WHITE);
-      lmBar(G, [sr0[0], 0.021, sr0[2]], [sr1[0], 0.021, sr1[2]], 0.04, LINE_WHITE);
-    }
-
-    // Kerb around the parking lot
-    for (const [e0, e1] of [
-      [[pkU0, pkV0], [pkU0, pkV1]], [[pkU0, pkV0], [pkU1, pkV0]],
-      [[pkU1, pkV0], [pkU1, pkV1]], [[pkU0, pkV1], [pkU1, pkV1]]
-    ]) {
-      const A = at(e0[0], e0[1], 0.02), B = at(e1[0], e1[1], 0.02);
-      lmBar(G, [A[0], 0.02, A[2]], [B[0], 0.12, B[2]], 0.08, KERB);
-    }
-
-    // --- Parking lot lamp posts (tall poles, 8 m high) ---
-    for (const [lv] of [[-10], [5], [20], [35]]) {
-      // Two poles per row: one on each side of the aisle
-      for (const lu of [-40.5, -52.5]) {
-        const [lx, lz] = at(lu, lv, 0.03);
-        // Pole
-        K.plain.q(
-          [lx - 0.06, 0.03, lz - 0.06], [lx + 0.06, 0.03, lz - 0.06],
-          [lx + 0.06, 8.0, lz + 0.06], [lx - 0.06, 8.0, lz + 0.06],
-          [0, 0, 1], [0, 0, 0, 0, 0, 0, 0, 0], LAMP_POST, 0
-        );
-        // Luminaire head (horizontal arm + lamp)
-        const armDir = lu < -45 ? -1 : 1;  // arm extends toward aisle
-        const [ax, az] = at(lu + armDir * 2.5, lv, 7.8);
-        lmBar(G, [lx, 7.9, lz], [ax, 7.8, az], 0.04, LAMP_HEAD);
-        // Lamp housing (emissive)
-        K.det.q(
-          [ax - 0.3, 7.7, az - 0.15], [ax + 0.3, 7.7, az - 0.15],
-          [ax + 0.3, 7.85, az + 0.15], [ax - 0.3, 7.85, az + 0.15],
-          [0, -1, 0], [0, 0, 1, 0, 1, 1, 0, 1],
-          [240, 230, 200], 1
-        );
-        addLight(ax, 7.7, az, 0, 0, 7.7);
-      }
-    }
-
-    // --- Footpath from parking to the main entrance ---
-    // Diagonal path from parking aisle (u≈-38, v≈0) to entrance plaza (u≈42, v≈0)
-    const pathV0 = -2.5, pathV1 = 2.5;
-    polyA(G, [
-      at(-36, pathV0, 0.025), at(-36, pathV1, 0.025),
-      at(42, pathV1, 0.025), at(42, pathV0, 0.025)
-    ], CONCRETE_SLAB, 0, 1, 0);
-    // Path edge kerbs
-    for (const v of [pathV0, pathV1]) {
-      const A = at(-36, v, 0.025), B = at(42, v, 0.025);
-      lmBar(G, [A[0], 0.025, A[2]], [B[0], 0.10, B[2]], 0.06, KERB);
-    }
-  }
-
-  // --- Green island strips between the parking and the building ---
-  // Grass strip between the apron (d≈2.8 from wall) and the parking lot
-  for (const [gU0, gU1, gV0, gV1] of [
-    [-30, -15, -13, 47],   // main green buffer
-    [-62, -58, -13, 47],    // outer green strip
-  ]) {
-    polyA(G, [
-      at(gU0, gV0, 0.015), at(gU0, gV1, 0.015),
-      at(gU1, gV1, 0.015), at(gU1, gV0, 0.015)
-    ], GRASS, 0, 1, 0);
-  }
-
-  // --- Low ornamental bushes along the building on the NE side ---
-  for (let v = -38; v <= 42; v += 3.5) {
-    const [bx, bz] = at(-20, v, 0.03);
-    // Small bush cluster
-    for (let k = 0; k < 3; k++) {
-      const ox = (Math.random() - 0.5) * 0.6;
-      const oz = (Math.random() - 0.5) * 0.6;
-      K.plain.q(
-        [bx + ox - 0.25, 0.03, bz + oz - 0.25], [bx + ox + 0.25, 0.03, bz + oz - 0.25],
-        [bx + ox + 0.25, 0.7, bz + oz + 0.25], [bx + ox - 0.25, 0.7, bz + oz + 0.25],
-        [0, 0, 1], [0, 0, 0, 0, 0, 0, 0, 0], BUSH, 0
-      );
-    }
-  }
-
-  // --- Roof-top technical elements ---
-  for (const [ru, rv, rw, rd, rh] of [
-    [-8, -10, 10, 8, 2.5],
-    [-12, 25, 14, 10, 3.0],
-    [10, 30, 8, 7, 2.0],
-    [15, -15, 6, 6, 1.8],
-    [-40, 5, 8, 5, 2.2]
-  ]) {
-    lmBoxL(G, f, ru - rw / 2, ru + rw / 2, rv - rd / 2, rv + rd / 2,
-      H_MAIN, H_MAIN + rh, ROOF_DARK);
+  // flagpoles in front of the arch (five, the national flag on the first), benches by the doors
+  for (let q = 0; q < 5; q++) { const w = lmW(f, ...ptL(21, 0.05 + q * 0.22, -5.5));
+    if (q === 0) lmFlag(G, w[0], w[1], 0, 11, wdir(E[21].t[0], E[21].t[1]), 2.4); else { lmBar(G, [w[0], 0, w[1]], [w[0], 11, w[1]], 0.09, hb('#d9d9d6')); lmLathe(G, w[0], w[1], 11, [[0, 0], [0.08, 0.04], [0.06, 0.12], [0, 0.16]], 8, hb('#c9c9c4')); } }
+  for (const s of [239, 244, 257]) { const i = E.findIndex(e => s >= e.s0 && s < e.s0 + e.L), k = (s - E[i].s0) / E[i].L, dk = 0.9 / E[i].L;
+    hq(i, k - dk, k + dk, -2.4, -2.9, 0.45, 0.45, hb('#7a5a40'), true); for (const kk of [k - dk + 0.1 / E[i].L, k + dk - 0.1 / E[i].L]) lmBar(G, pt(i, kk, -2.65, 0), pt(i, kk, -2.65, 0.45), 0.08, hb('#55595d')); }
+  // the railing of steel frames along Balvu iela (OSM 1213650027) and the tiered flower stands inside it
+  { const A = [67.7, 24.4], Bq = [58.2, -40.2], L = Math.hypot(Bq[0] - A[0], Bq[1] - A[1]), n = Math.round(L / 2.6), RAIL = hb('#a3a9ad');
+    const p = t => at(A[0] + (Bq[0] - A[0]) * t, A[1] + (Bq[1] - A[1]) * t, 0), py = (t, y) => { const q = p(t); q[1] = y; return q; };
+    for (let m = 0; m < n; m++) { const t0 = m / n, t1 = (m + 1) / n, ta = t0 + 0.12 / L, tb = t1 - 0.12 / L;
+      lmBar(G, py(t0, 0), py(t0, 1.0), 0.07, RAIL); lmBar(G, py(ta, 0.35), py(tb, 0.35), 0.045, RAIL); lmBar(G, py(ta, 0.95), py(tb, 0.95), 0.045, RAIL); lmBar(G, py(ta, 0.35), py(ta, 0.95), 0.04, RAIL); lmBar(G, py(tb, 0.35), py(tb, 0.95), 0.04, RAIL); }
+    lmBar(G, py(1, 0), py(1, 1.0), 0.07, RAIL);
+    const nrm = [-(Bq[1] - A[1]) / L, (Bq[0] - A[0]) / L];   // towards the building
+    for (let m = 0; m < 6; m++) { const t = (m + 0.5) / 6, c = [A[0] + (Bq[0] - A[0]) * t + nrm[0] * 1.3, A[1] + (Bq[1] - A[1]) * t + nrm[1] * 1.3], w = lmW(f, ...c);
+      lmLathe(G, w[0], w[1], 0, [[0, 0], [1.1, 0], [1.1, 0.35], [0.8, 0.4], [0.8, 0.7], [0.5, 0.75], [0.5, 1.05], [0, 1.1]], 6, hb('#8d8a84'));
+      lmLathe(G, w[0], w[1], 0.3, [[0, 0], [1.0, 0.05], [0.95, 0.25], [0.7, 0.35], [0.7, 0.6], [0.45, 0.68], [0.42, 0.95], [0, 1.05]], 7, hb('#3f6a2c'));
+      for (let q = 0; q < 14; q++) { const a = q * 2.4, r = [0.95, 0.68, 0.4][q % 3], y = [0.55, 0.9, 1.2][q % 3], x = w[0] + Math.cos(a) * r, zz = w[1] + Math.sin(a) * r; lmBoxL(G, [x, zz, 1, 0], -0.09, 0.09, -0.09, 0.09, y, y + 0.14, q % 4 === 1 ? hb('#f2efe8') : hb('#c3202a')); } }
   }
 }
 
-export { lmOlympic };
+export { lmOlympic, ocLedTick };

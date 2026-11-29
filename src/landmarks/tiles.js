@@ -512,6 +512,10 @@ function lmOCFacade() {
       g.fillStyle = gr; g.fillRect(x0 + fr, fr, w - 2 * fr, h - 2 * fr);
       g.fillStyle = 'rgba(190,215,230,0.16)';   // a slanted sky reflection
       g.beginPath(); g.moveTo(x0 + fr, 60); g.lineTo(x0 + w - fr, 20); g.lineTo(x0 + w - fr, 150); g.lineTo(x0 + fr, 230); g.closePath(); g.fill();
+      // the same glass lit from inside at night: the quads that take it lit (aLit) glow warm, by day it stays a mirror
+      const eg = e.createLinearGradient(0, 0, 0, h); eg.addColorStop(0, '#f6d49c'); eg.addColorStop(0.3, '#e2b274'); eg.addColorStop(0.75, '#b88448'); eg.addColorStop(1, '#6e4a22');
+      e.fillStyle = eg; e.fillRect(x0 + fr, fr, w - 2 * fr, h - 2 * fr);
+      const sg = e.createLinearGradient(0, h * 0.62, 0, h); sg.addColorStop(0, 'rgba(40,28,12,0)'); sg.addColorStop(1, 'rgba(40,28,12,0.55)'); e.fillStyle = sg; e.fillRect(x0 + fr, h * 0.62, w - 2 * fr, h * 0.38 - fr);   // people and furniture blur into a darker foot
     } else {
       const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#c9d2cd'); gr.addColorStop(0.3, '#aeb6a6'); gr.addColorStop(1, '#7f8570');
       g.fillStyle = gr; g.fillRect(x0 + fr, fr, w - 2 * fr, h - 2 * fr);
@@ -543,6 +547,44 @@ function lmOCFacade() {
   g.fillStyle = '#7d8288'; g.fillText(txt, 516, 581); g.fillStyle = '#f5f6f7'; g.fillText(txt, 512, 576);
   e.fillStyle = '#dce8ff'; e.fillText(txt, 512, 576);
   uv('sign', 0, 512, 1024, 128);
+  // the aluminium cassettes of the wave, 1.6 × 1.35 m: brushed silver, dark joints, a rivet in each corner; one of
+  // them carries the LED fixture of the dot matrix in its middle (its glow white: the material tints it red or blue)
+  const cassette = (x0, led) => {
+    const gr = g.createLinearGradient(x0, 0, x0 + 128, 128); gr.addColorStop(0, '#d6d7d6'); gr.addColorStop(0.5, '#cccecd'); gr.addColorStop(1, '#c3c6c6');
+    g.fillStyle = gr; g.fillRect(x0, 0, 128, 128);
+    g.fillStyle = 'rgba(255,255,255,0.05)'; for (let k = 0; k < 40; k++) g.fillRect(x0, Math.floor(lr() * 128), 128, 1);   // brushing
+    g.fillStyle = '#aeb2b4'; g.fillRect(x0, 0, 128, 2); g.fillRect(x0, 126, 128, 2); g.fillRect(x0, 0, 2, 128); g.fillRect(x0 + 126, 0, 2, 128);
+    g.fillStyle = '#9da2a5'; for (const [x, y] of [[10, 10], [118, 10], [10, 118], [118, 118]]) { g.beginPath(); g.arc(x0 + x, y, 1.8, 0, 7); g.fill(); }
+    if (led) {
+      g.fillStyle = '#80868a'; g.beginPath(); g.arc(x0 + 64, 64, 6, 0, 7); g.fill(); g.fillStyle = '#b9bec1'; g.beginPath(); g.arc(x0 + 64, 64, 3, 0, 7); g.fill();
+      const eg = e.createRadialGradient(x0 + 64, 64, 0, x0 + 64, 64, 22); eg.addColorStop(0, '#ffffff'); eg.addColorStop(0.3, '#ffffff'); eg.addColorStop(0.5, '#5a5a5a'); eg.addColorStop(1, '#000000');
+      e.fillStyle = eg; e.fillRect(x0 + 40, 40, 48, 48);
+    }
+  };
+  cassette(640, true); cassette(768, false);
+  uv('alu', 642, 2, 124, 124); uv('aluP', 770, 2, 124, 124);
+  // a downlight in the soffit: a ring round a warm lens
+  g.fillStyle = '#d6d8da'; g.fillRect(896, 0, 64, 64); g.fillStyle = '#9ba1a6'; g.beginPath(); g.arc(928, 32, 24, 0, 7); g.fill(); g.fillStyle = '#fff6e0'; g.beginPath(); g.arc(928, 32, 17, 0, 7); g.fill();
+  e.fillStyle = '#fff0d0'; e.beginPath(); e.arc(928, 32, 19, 0, 7); e.fill();
+  uv('spot', 898, 2, 60, 60);
+  // a pair of glazed doors: aluminium frames, push bars, the warm lobby behind at night
+  g.fillStyle = '#4a5157'; g.fillRect(768, 128, 128, 256);
+  for (const x of [774, 834]) {
+    const gr = g.createLinearGradient(0, 140, 0, 380); gr.addColorStop(0, '#5d7283'); gr.addColorStop(1, '#2c3740'); g.fillStyle = gr; g.fillRect(x, 140, 54, 238);
+    g.fillStyle = 'rgba(200,220,235,0.18)'; g.fillRect(x + 6, 150, 10, 200); g.fillStyle = '#b9bec2'; g.fillRect(x + 6, 262, 42, 5);
+    e.fillStyle = '#c89050'; e.fillRect(x, 140, 54, 238); e.fillStyle = '#000'; e.fillRect(x + 6, 262, 42, 5);
+  }
+  uv('door', 768, 128, 128, 256);
+  // a tall slit window of the clad walls: a dark frame, sky in the glass, a warm stair or corridor at night
+  g.fillStyle = '#3c4247'; g.fillRect(896, 128, 128, 256);
+  { const gr = g.createLinearGradient(0, 136, 0, 376); gr.addColorStop(0, '#8ea6b8'); gr.addColorStop(0.5, '#556b7b'); gr.addColorStop(1, '#2f3c46'); g.fillStyle = gr; g.fillRect(904, 136, 112, 240);
+    g.fillStyle = '#3c4247'; g.fillRect(904, 252, 112, 6); e.fillStyle = '#9a7040'; e.fillRect(904, 136, 112, 240); e.fillStyle = '#000'; e.fillRect(904, 252, 112, 6); }
+  uv('slot', 896, 128, 128, 256);
+  // a steel service door with its handle, and a roller shutter of the loading bay
+  g.fillStyle = '#7b8287'; g.fillRect(512, 384, 128, 128); g.fillStyle = '#6a7176'; g.fillRect(522, 392, 108, 120); g.fillStyle = '#c5c9cc'; g.fillRect(612, 446, 10, 4);
+  uv('sdoor', 522, 392, 108, 120);
+  g.fillStyle = '#9aa0a5'; g.fillRect(640, 384, 128, 128); g.fillStyle = '#80868b'; for (let y = 388; y < 512; y += 8) g.fillRect(640, y, 128, 2);
+  uv('roll', 642, 386, 124, 124);
   const t = toTex(cv, true, false), te = toTex(gm, true, false);
   t.minFilter = te.minFilter = THREE.LinearMipmapLinearFilter;
   return [t, te];

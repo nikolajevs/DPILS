@@ -35,8 +35,24 @@ function insideRect(ua, va, du, dv, hw, hd) {
 // notch, and the jambs reach as far: 0.69 m past the bridge face. The hole itself already reaches 0.2 m past the face
 // (MIERA_MOUTH in passage-holes.mjs), so the growth adds the rest. COL is passed in so this module does not import world/data.js.
 const GROW_D = 0.49, GROW_W = 0.4;
+function pipR(x, z, r) { let c = false; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) { const xi = r[i], zi = r[i + 1], xj = r[j], zj = r[j + 1]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; }
+// the parts [t0, t1] of the segment from (x1, z1) along (dx, dz) that lie inside the ring (inside true) or outside it
+function segParts(x1, z1, dx, dz, r, inside) {
+  const ts = [0, 1], n = r.length >> 1;
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n, ax = r[2 * i], az = r[2 * i + 1], ex = r[2 * j] - ax, ez = r[2 * j + 1] - az, den = dx * ez - dz * ex; if (Math.abs(den) < 1e-12) continue;
+    const t = ((ax - x1) * ez - (az - z1) * ex) / den, s = ((ax - x1) * dz - (az - z1) * dx) / den;
+    if (t > 0 && t < 1 && s >= 0 && s <= 1) ts.push(t);
+  }
+  ts.sort((a, b) => a - b); const out = [];
+  for (let k = 0; k < ts.length - 1; k++) { const a = ts[k], b = ts[k + 1]; if (b - a < 1e-6) continue; const m = (a + b) / 2; if (pipR(x1 + dx * m, z1 + dz * m, r) === inside) out.push([a, b]); }
+  return out;
+}
+/* A hole of more than four corners is a strip along the face, open to the outside (the walkway under the cantilever of
+   the Olympic centre, passage-holes.mjs): the outline is cut where it runs inside the strip, and the strip's own edges
+   inside the house stand as walls — the inner wall of the walkway and its two closed ends. */
 function addHoledCollision(rings, holes, COL) {
-  const frames = holes.map(holeFrame);
+  const rects = holes.filter(h => h.length === 8), strips = holes.filter(h => h.length > 8), frames = rects.map(holeFrame);
   for (const r of rings) {
     const n = r.length >> 1;
     for (let i = 0; i < n; i++) {
@@ -49,7 +65,19 @@ function addHoledCollision(rings, holes, COL) {
         for (const [s, e] of pieces) { if (b <= s || a >= e) { next.push([s, e]); continue; } if (a > s) next.push([s, a]); if (b < e) next.push([b, e]); }
         pieces = next;
       }
+      for (const h of strips) {
+        const keep = segParts(x1, z1, dx, dz, h, false), next = [];
+        for (const [s, e] of pieces) for (const [a, b] of keep) { const lo = Math.max(s, a), hi = Math.min(e, b); if (hi > lo) next.push([lo, hi]); }
+        pieces = next;
+      }
       for (const [s, e] of pieces) { if (e - s < 1e-4) continue; COL.add(x1 + dx * s, z1 + dz * s, x1 + dx * e, z1 + dz * e, 0, 0); }
+    }
+  }
+  for (const h of strips) {   // the strip's edges that run inside the house: the walls round the walkway
+    const n = h.length >> 1;
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n, x1 = h[2 * i], z1 = h[2 * i + 1], dx = h[2 * j] - x1, dz = h[2 * j + 1] - z1;
+      for (const [s, e] of segParts(x1, z1, dx, dz, rings[0], true)) if (e - s > 1e-4) COL.add(x1 + dx * s, z1 + dz * s, x1 + dx * e, z1 + dz * e, 0, 0);
     }
   }
   for (const f of frames) {   // the jambs at the drawn opening width, reaching through the recesses to seal the mouth
