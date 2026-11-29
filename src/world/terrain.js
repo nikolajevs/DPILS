@@ -106,7 +106,7 @@ function setPatch(p) {
   const k0 = PATCHES.length; if (k0 >= NPATCH) throw new Error('setPatch: ' + NPATCH + ' patches at most');
   const n = p.nx * p.nz, q = new Uint16Array(n), d = new Float32Array(n), row = PATCHES.reduce((s, P) => s + P.nz, 0);
   for (let k = 0; k < n; k++) { const v = Math.max(0, Math.min(65535, Math.round((p.d[k] + 32.768) * 1000))); d[k] = v / 1000 - 32.768; q[k] = v; }
-  PATCHES.push({ x0: p.x0, z0: p.z0, s: p.s, nx: p.nx, nz: p.nz, d, q, row, ds: p.ds, dm: p.dm, bed: p.bed, bb: [p.x0, p.z0, p.x0 + (p.nx - 1) * p.s, p.z0 + (p.nz - 1) * p.s] });
+  PATCHES.push({ x0: p.x0, z0: p.z0, s: p.s, nx: p.nx, nz: p.nz, d, q, row, ds: p.ds, dm: p.dm, bed: p.bed, tc: p.tc, skip: p.skip, bb: [p.x0, p.z0, p.x0 + (p.nx - 1) * p.s, p.z0 + (p.nz - 1) * p.s] });
   // the texture again with all of them, each from its first row
   const W = Math.max(...PATCHES.map(P => P.nx)), H = row + p.nz, data = new Uint8Array(W * H * 4);
   for (const P of PATCHES) for (let j = 0; j < P.nz; j++) for (let i = 0; i < P.nx; i++) { const v = P.q[j * P.nx + i], o = 4 * ((P.row + j) * W + i); data[o] = v >> 8; data[o + 1] = v & 255; data[o + 3] = 255; }
