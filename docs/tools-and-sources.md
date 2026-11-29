@@ -9,7 +9,6 @@
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
 | Claude | claude/magical-hamilton-fh8tt9 | Фото-текстуры земли (трава, асфальт, брусчатка, гравий) | src/render/textures.js, textures/detail_*.webp |
-| Claude | claude/grenades-line-graphics-b3d06d | Граната в руке без фриза, простой прицел броска (дуга и метка) | src/game/nades.js, src/game/mp.js, src/game/viewmodel.js, index.html, src/style.css |
 
 ## Автономный цикл улучшений
 
