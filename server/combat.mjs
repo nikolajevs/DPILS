@@ -4,6 +4,14 @@ export const RULES = {
   maxPlayers: 64, hp: 100, bodyDmg: 22, headDmg: 40, range: 160, fireGapMs: 85, respawnMs: 3000, protectMs: 2500,
   runSpeed: 11, tickHz: 15,
 };
+// where somebody appears (spawnPick in server/game.mjs), metres. human: a fresh body keeps this far from a living foe
+// when a human is in the pair (a bot from the player, the player from a bot); gap: two bots keep this far apart;
+// far: past it every spot is as good — the pick among them is random, so the bots spread rather than heap in the one
+// farthest corner; seen: a foe within this with a clear line to the spot would watch the body come up — such a spot
+// is the last choice (looks: how many of the best spots get the costly line check); clear: a player who appears
+// sends the idle bots within this elsewhere; zone: the radius of a base of an arena — its share of the arena radius,
+// at least zone[1], at most zone[2]; baseBonus: a spot at a base beats one in the open arena by this much
+export const SPAWN = { human: 70, gap: 30, far: 140, seen: 160, looks: 6, jitter: 25, clear: 60, zone: [0.1, 8, 40], baseBonus: 25, tries: 32 };
 // the weapons (keep src/game/mp.js in step): pellets per shot, damage of a pellet to the body and to the head, range,
 // the least time between shots, and vel — the muzzle velocity in m/s: the bullet really flies (server/game.mjs steps it),
 // so the hit lands when it arrives, not at the click. The page draws its tracers at the same speeds (src/game/impacts.js

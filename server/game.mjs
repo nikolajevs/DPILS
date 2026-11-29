@@ -12,7 +12,7 @@
    (WEAPONS.vel) and the damage lands when the bullet arrives, not at the click. The hit is still judged against the target
    as the shooter saw it at the click (the position rewound by the shooter's lag, frozen for the flight), so “shoot where
    you see” holds while the bullet takes its time to get there. */
-import { CARGO, FALL, HIT, HOLY, INV, ITEMS, LOADOUT, NADE, NADE_KINDS, NAPALM, PACK, RELOAD_MS, RESERVE, RULES as R, SIEGE, SMOKE, WEAPONS, W_FALL, W_FIRE, W_NADE, W_STORM, bulletAt, bulletDir, dragDist, dragTime, fireUnder, napalmCells, rayHit, rayToSegment, smokeCore } from './combat.mjs';
+import { CARGO, FALL, HIT, HOLY, INV, ITEMS, LOADOUT, NADE, NADE_KINDS, NAPALM, PACK, RELOAD_MS, RESERVE, RULES as R, SIEGE, SMOKE, SPAWN, WEAPONS, W_FALL, W_FIRE, W_NADE, W_STORM, bulletAt, bulletDir, dragDist, dragTime, fireUnder, napalmCells, rayHit, rayToSegment, smokeCore } from './combat.mjs';
 import { MATCH as MATCHC, STORM as STORMC, matchAt, pickFinal, stageCircle, stormField, stormPlan } from './storm.mjs';
 import { LEVELS, botName, createBrain } from './bots.mjs';
 import { DAY_MS, dayPhase } from './daycycle.mjs';
@@ -133,22 +133,82 @@ export function createGame(opts) {
     }
     return cur;
   }
-  // where a player appears in an arena: the base point (they are everybody's) farthest from the enemies
+  // ---- where somebody appears: away from the others. It was a random spot of the field for a bot (a step from the
+  // player as likely as anywhere) and, in an arena, the one base point farthest from the enemies within twelve metres
+  // (five points for the whole arena: the bots of a squad came up in heaps of three or four, the player among them).
+  // Now a few candidate spots are judged by their nearest living foe (p's allies do not count; p may be null):
+  // a pair with a human in it keeps SPAWN.human apart, two bots SPAWN.gap — a spot nearer is the last resort; past
+  // SPAWN.far every spot is as good (the random jitter picks among them, so the bots spread over the field rather than
+  // heap in its farthest corner); and of the best few a spot no foe within SPAWN.seen can see wins (the humans always
+  // look; the bots only for a human who appears — they would open fire on him once his protection is off).
+  // the eyes of a player who has just appeared are not reported yet (spawn stands him at 1.7): his ground plus the height
+  const seesSpot = (q, x, z) => { const ey = !q.bot && q.free ? world.ground(q.x, q.z) + 1.7 : q.y, ty = world.ground(x, z) + 1.6, dx = x - q.x, dy = ty - ey, dz = z - q.z, d = Math.hypot(dx, dy, dz); return d < 2 || world.freePath([q.x, ey, q.z], [dx / d, dy / d, dz / d], d) >= d - 1.5; };
+  // cands: [x, z, bonus]; fieldR: the radius of the field — a small one caps far at its half, or everybody would come up
+  // on its rim, as far from the fight as it goes; null when there is no candidate
+  function spawnPick(p, cands, fieldR) {
+    if (!cands.length) return null;
+    const foes = [...players.values()].filter(q => q.alive && q !== p && (!p || !ally(p, q))), me = !!p && !p.bot, far = Math.min(SPAWN.far, (fieldR || Infinity) / 2);
+    const rated = cands.map(([x, z, bonus]) => {
+      let dmin = Infinity, close = false; const eyes = [];
+      for (const q of foes) {
+        const d = Math.hypot(q.x - x, q.z - z), withHuman = me || !q.bot;
+        if (d < dmin) dmin = d;
+        if (d < (withHuman ? SPAWN.human : SPAWN.gap)) close = true;
+        if (withHuman && d < SPAWN.seen) eyes.push(q);
+      }
+      return { x, z, eyes, close, s: (close ? -1000 : 0) + Math.min(dmin, far) + (bonus || 0) + Math.random() * SPAWN.jitter };
+    }).sort((a, b) => b.s - a.s);
+    for (const c of rated.slice(0, SPAWN.looks)) if (!c.close && !c.eyes.some(q => seesSpot(q, c.x, c.z))) return [c.x, c.z];
+    return [rated[0].x, rated[0].z];
+  }
+  // where somebody appears in an arena: a spot of a base (the bases are everybody's; each is a disc round its point,
+  // a tenth of the arena radius), the one farthest from the foes; a bot, when every base is crowded, comes up in the
+  // open arena instead (between its middle and its edge). Facing the middle of the arena
   function basePoint(p) {
-    const A = fieldArena();
-    const pts = A.bases.flat(), foes = [...players.values()].filter(q => q.alive && q !== p && !ally(p, q));
-    let best = pts[0], bd = -1; for (const [x, z] of pts) { const d = foes.length ? Math.min(...foes.map(q => Math.hypot(q.x - x, q.z - z))) : Math.random() * 100; if (d > bd) { bd = d; best = [x, z]; } }
-    const a = Math.random() * 6.283, r = 2 + Math.random() * 10, [x, z] = walkSpot(best[0] + Math.cos(a) * r, best[1] + Math.sin(a) * r);
+    const A = fieldArena(), pts = A.bases.flat(), zr = Math.max(SPAWN.zone[1], Math.min(SPAWN.zone[2], A.r * SPAWN.zone[0]));
+    const inside = (x, z) => Math.hypot(x - A.cx, z - A.cz) < A.r - 8 && world.walkable(x, z), cands = [];
+    for (const [bx, bz] of pts) {
+      cands.push([bx, bz, SPAWN.baseBonus]);   // the point itself stands on something walkable (walkSpot at the start)
+      for (let k = 0; k < 6; k++) { const a = Math.random() * 6.283, r = Math.sqrt(Math.random()) * zr, x = bx + Math.cos(a) * r, z = bz + Math.sin(a) * r; if (inside(x, z)) cands.push([x, z, SPAWN.baseBonus]); }
+    }
+    if (p && p.bot) for (let k = 0; k < SPAWN.tries; k++) { const a = Math.random() * 6.283, r = A.r * (0.15 + 0.7 * Math.sqrt(Math.random())), x = A.cx + Math.cos(a) * r, z = A.cz + Math.sin(a) * r; if (inside(x, z)) cands.push([x, z, 0]); }
+    const [x, z] = spawnPick(p, cands, A.r) || pts[Math.floor(Math.random() * pts.length)];
     return [x, z, Math.atan2(A.cx - x, A.cz - z) + Math.PI];   // facing the middle of the arena
   }
-  function areaPoint() { for (let k = 0; k < 30; k++) { const a = Math.random() * 6.283, r = Math.sqrt(Math.random()) * (area.r - 20), x = area.cx + Math.cos(a) * r, z = area.cz + Math.sin(a) * r; if (world.walkable(x, z)) return [x, z, Math.random() * 6.283]; } return [area.cx, area.cz, 0]; }
+  // where a bot appears in the open city (and anybody the game itself puts back on his feet): a walkable spot of the
+  // field, the best of SPAWN.tries by spawnPick
+  function areaPoint(p = null) {
+    const cands = [];
+    for (let k = 0; k < SPAWN.tries; k++) { const a = Math.random() * 6.283, r = Math.sqrt(Math.random()) * (area.r - 20), x = area.cx + Math.cos(a) * r, z = area.cz + Math.sin(a) * r; if (world.walkable(x, z)) cands.push([x, z, 0]); }
+    const best = spawnPick(p, cands, area.r);
+    return best ? [best[0], best[1], Math.random() * 6.283] : [area.cx, area.cz, 0];
+  }
+  // a human who appears (where he chose, by a teammate, at a base): the idle bots round him are sent elsewhere — the
+  // bots were there before him, and the training puts all of them on the field before the player's own join. Only a
+  // bot out of any fight (no target, no threat and no hit for a few seconds) that no other human stands near enough to
+  // watch it go; the pilgrims of the race and the sides of the siege keep their places, and the storm keeps everybody's
+  function clearAround(p) {
+    if (stormFight() || siegeFight()) return;
+    const t = now();
+    for (const b of players.values()) {
+      const k = b.bot;
+      if (!k || !b.alive || k.pilgrim || b.siege || ally(p, b) || Math.hypot(b.x - p.x, b.z - p.z) >= SPAWN.clear) continue;
+      if (k.target || t - k.threatAt < 4000 || t - k.hurtAt < 4000) continue;
+      if ([...players.values()].some(q => !q.bot && q !== p && q.joined && Math.hypot(q.x - b.x, q.z - b.z) < SPAWN.seen)) continue;
+      const [x, z, yaw] = fieldArena() ? basePoint(b) : areaPoint(b);
+      b.x = x; b.z = z; b.y = world.ground(x, z) + 1.7; b.eye = 1.7; b.yaw = yaw; b.fallTop = b.y; b.hist.length = 0;
+      k.vy = 0; k.fallTop = 0; k.kx = k.kz = 0; k.path = null; k.cover = null; k.alertCover = null; k.lastSeen = null; k.alert = null; k.crouch = false;
+      all({ t: 'alive', id: b.id });   // the page drops its interpolation of the bot: it stands at the new spot at once
+    }
+  }
   function spawn(p, x, z, yaw, exact) {   // exact: the point stands (the circle of the storm), not the arena base or the bot's own pick
     if (p.bot && p.bot.pilgrim && (!holy || p.bot.pilgrim !== holy.id)) p.bot.pilgrim = 0;   // the race is over: the pilgrim is a bot of the city again
-    if (exact) { /* as given */ } else if (fieldArena()) [x, z, yaw] = basePoint(p); else if (p.bot) [x, z, yaw] = p.bot.pilgrim ? hillSpot(p) : areaPoint();   // a pilgrim of the race comes back by the hill
+    if (exact) { /* as given */ } else if (fieldArena()) [x, z, yaw] = basePoint(p); else if (p.bot) [x, z, yaw] = p.bot.pilgrim ? hillSpot(p) : areaPoint(p);   // a pilgrim of the race comes back by the hill
     p.x = num(x, HX); p.z = num(z, HY); p.y = p.bot ? world.ground(p.x, p.z) + 1.7 : 1.7; p.yaw = num(yaw, 10); p.pitch = 0; p.hp = R.hp; p.alive = true; p.protectUntil = now() + R.protectMs; p.t = now(); p.free = true; p.hist.length = 0; p.nades = NADE.count; p.smokes = SMOKE.count; p.napalms = NAPALM.count; p.eye = 1.7; p.fallTop = p.y; if (p.bot) { p.bot.vy = 0; p.bot.fallTop = 0; }
     p.mag = WEAPONS.map(w => w.mag); p.reserve = RESERVE.slice(); p.meds = 0; p.reloadDone = 0; p.lastMed = 0;
     refill(p, 'med'); refill(p, 'nade'); refill(p, 'smoke'); refill(p, 'napalm');   // the kits and grenades stored in the pack top the ready belt up at once
     send(p, { t: 'spawn', x: p.x, z: p.z, yaw: p.yaw, hp: p.hp, nades: p.nades, smokes: p.smokes, napalms: p.napalms, mag: p.mag, reserve: p.reserve, meds: p.meds, sights: looseSights(p), attach: p.attach, loadout: p.loadout, pack: p.pack }); all({ t: 'alive', id: p.id });   // the pack, the sights and the loadout stay with the player through a death
+    if (!p.bot) clearAround(p);   // the idle bots that stood on his spot go elsewhere
   }
   // damage dmg from attacker p to v (weapon w; zone 1 head, 0 torso, 2 legs; from = where it came from): the hit and
   // the hurt messages, and the kill
@@ -541,7 +601,7 @@ export function createGame(opts) {
       p.kills = p.deaths = 0; p.streak = 0; p.st = { shots: 0, hitShots: 0, dmg: 0, heads: 0 };
       if (p.markUntil) { p.markUntil = 0; all({ t: 'unmark', id: p.id }); }
       if (p.mkey) match.roster.add(p.mkey);   // whoever is here plays the new match: a reload brings him back after the door closes
-      const [x, z, yaw] = besideMate(p, q => q.matchSeat === match.n) || areaPoint(); spawn(p, x, z, yaw); p.matchSeat = match.n;   // a team gathers in one place
+      const [x, z, yaw] = besideMate(p, q => q.matchSeat === match.n) || areaPoint(p); spawn(p, x, z, yaw); p.matchSeat = match.n;   // a team gathers in one place
     }
     sendBoard(); all({ t: 'round' }); broadcastStorm(); broadcastMatch();
     all({ t: 'chat', text: 'Новый раунд: ' + fmtMin(match.len) + ', вход открыт ' + fmtMin(match.joinUntil - match.start) + ', в конце — шторм на ' + fmtMin(match.stormMs) });
@@ -989,7 +1049,7 @@ export function createGame(opts) {
       const there = Math.hypot(p.x - H.cx, p.z - H.cz) < H.r, wanted = !!holy && p.bot.pilgrim === holy.id;
       if (!wanted && !there) { p.bot.pilgrim = 0; continue; }   // a pilgrim of a past race already in the city
       if (wanted === there || !unseen(p.x, p.z, 160)) continue;
-      const [x, z, yaw] = wanted ? hillSpot(p) : areaPoint();
+      const [x, z, yaw] = wanted ? hillSpot(p) : areaPoint(p);
       if (!unseen(x, z, 200)) continue;
       if (!wanted) p.bot.pilgrim = 0;
       spawn(p, x, z, yaw, true);
@@ -1132,7 +1192,7 @@ export function createGame(opts) {
     const back = p.siegeBack; p.siege = null; p.siegeBack = null;
     if (p.bot) return;
     send(p, { t: 'siegeOut', reason: 'dead' });
-    const [x, z] = back && world.walkable(back[0], back[1]) ? [back[0], back[1]] : areaPoint();
+    const [x, z] = back && world.walkable(back[0], back[1]) ? [back[0], back[1]] : areaPoint(p);
     spawn(p, x, z, back ? back[2] : Math.random() * 6.283, true);
   }
   // the rare loot of the survivors: the 8× optic and the red dot (if not owned and the pack has room), double reserve,
@@ -1173,7 +1233,7 @@ export function createGame(opts) {
       const back = p.siegeBack; p.siegeBack = null;
       if (!back) continue;   // signed up but never teleported (the call was cancelled): he stays where he is
       if (world.walkable(back[0], back[1])) spawn(p, back[0], back[1], back[2], true);
-      else { const [x, z] = areaPoint(); spawn(p, x, z, Math.random() * 6.283, true); }
+      else { const [x, z] = areaPoint(p); spawn(p, x, z, Math.random() * 6.283, true); }
     }
     all({ t: 'siegeEnd', reason, winner: winner || undefined });
     if (reason === 'storm') all({ t: 'chat', text: 'Штурм Динабурга прерван штормом' });
