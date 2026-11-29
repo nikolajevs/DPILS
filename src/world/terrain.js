@@ -26,23 +26,30 @@ import { C, WL } from '../core/env.js';
 const TERR = { on: false, x0: 0, z0: 0, s: 25, nx: 2, nz: 2, ref: 0, q: null };
 const NPATCH = 4;   // fine patches of the terrain the shaders read (PATCHES, below)
 U.tTerr = { value: null }; U.uTerrA = { value: new THREE.Vector4(0, 0, 0.04, 0) }; U.uTerrB = { value: new THREE.Vector4(2, 2, 0, 0) };
-for (let k = 0; k < NPATCH; k++) { U['tPatch' + k] = { value: null }; U['uPatchA' + k] = { value: new THREE.Vector4(0, 0, 1, 0) }; U['uPatchB' + k] = { value: new THREE.Vector4(2, 2, 0, 0) }; }   // the fine patches (PATCHES, below)
+// the fine patches (PATCHES, below) lie one above the other in a single texture: a material binds 16 textures at most, and
+// one sampler a patch took three of them (with a fourth patch, materials with many maps of their own lost one)
+U.tPatch = { value: null }; U.uPatchS = { value: new THREE.Vector2(1, 1) };
+for (let k = 0; k < NPATCH; k++) { U['uPatchA' + k] = { value: new THREE.Vector4(0, 0, 1, 0) }; U['uPatchB' + k] = { value: new THREE.Vector4(2, 2, 0, 0) }; }   // a patch: its corner, 1 / step, on; its size and first row in the texture
 THREE.ShaderChunk.common += `
-uniform sampler2D tTerr; uniform vec4 uTerrA; uniform vec4 uTerrB;${Array.from({ length: NPATCH }, (_, k) => ` uniform sampler2D tPatch${k}; uniform vec4 uPatchA${k}; uniform vec4 uPatchB${k};`).join('')}
+uniform sampler2D tTerr; uniform vec4 uTerrA; uniform vec4 uTerrB; uniform sampler2D tPatch; uniform vec2 uPatchS;${Array.from({ length: NPATCH }, (_, k) => ` uniform vec4 uPatchA${k}; uniform vec4 uPatchB${k};`).join('')}
 float terrTexel(vec2 i) { vec4 t = texture2D(tTerr, (i + 0.5) / uTerrB.xy); return (t.r * 65280.0 + t.g * 255.0) * 0.1; }
-float patchTexel(sampler2D tp, vec4 B, vec2 i) { vec4 t = texture2D(tp, (i + 0.5) / B.xy); return (t.r * 65280.0 + t.g * 255.0) * 0.001 - 32.768; }
-float patchOff(sampler2D tp, vec4 A, vec4 B, vec2 p) {
+float patchTexel(vec4 B, vec2 i) { vec4 t = texture2D(tPatch, (i + vec2(0.0, B.z) + 0.5) / uPatchS); return (t.r * 65280.0 + t.g * 255.0) * 0.001 - 32.768; }
+float patchOff(vec4 A, vec4 B, vec2 p) {
   if (A.w < 0.5) return 0.0;
   vec2 e = (p - A.xy) * A.z; if (e.x < 0.0 || e.y < 0.0 || e.x >= B.x - 1.001 || e.y >= B.y - 1.001) return 0.0;
   vec2 j = floor(e), k = e - j;
-  return mix(mix(patchTexel(tp, B, j), patchTexel(tp, B, j + vec2(1.0, 0.0)), k.x), mix(patchTexel(tp, B, j + vec2(0.0, 1.0)), patchTexel(tp, B, j + vec2(1.0)), k.x), k.y);
+  return mix(mix(patchTexel(B, j), patchTexel(B, j + vec2(1.0, 0.0)), k.x), mix(patchTexel(B, j + vec2(0.0, 1.0)), patchTexel(B, j + vec2(1.0)), k.x), k.y);
 }
-float terrainH(vec2 p) {
+float terrGrid(vec2 p) {   // the 20 m grid alone
   if (uTerrA.w < 0.5) return 0.0;
   vec2 g = clamp((p - uTerrA.xy) * uTerrA.z, vec2(0.0), uTerrB.xy - 1.001), i = floor(g), f = g - i;
-  float h = mix(mix(terrTexel(i), terrTexel(i + vec2(1.0, 0.0)), f.x), mix(terrTexel(i + vec2(0.0, 1.0)), terrTexel(i + vec2(1.0)), f.x), f.y) - uTerrB.z;
-  return h${Array.from({ length: NPATCH }, (_, k) => ` + patchOff(tPatch${k}, uPatchA${k}, uPatchB${k}, p)`).join('')};
-}`;
+  return mix(mix(terrTexel(i), terrTexel(i + vec2(1.0, 0.0)), f.x), mix(terrTexel(i + vec2(0.0, 1.0)), terrTexel(i + vec2(1.0)), f.x), f.y) - uTerrB.z;
+}
+float terrPatch(vec2 p) {   // the fine patches alone (the ground takes its slope from them at a finer step: src/render/materials.js)
+  if (uTerrA.w < 0.5) return 0.0;
+  return 0.0${Array.from({ length: NPATCH }, (_, k) => ` + patchOff(uPatchA${k}, uPatchB${k}, p)`).join('')};
+}
+float terrainH(vec2 p) { return terrGrid(p) + terrPatch(p); }`;
 THREE.ShaderChunk.project_vertex = `vec4 mvPosition = vec4( transformed, 1.0 );
 #ifdef USE_BATCHING
   mvPosition = batchingMatrix * mvPosition;
@@ -84,7 +91,7 @@ function gridH(x, z) {   // the height grid alone, without the fine patch
    20 m grid cannot draw: Daugavas iela under the end of Vienības tilts (src/world/underpass.js); Lielā iela under the
    south-west end of the railway bridge and the embankment at its north-east end (src/world/underpass-rail.js); the pond
    of Olimpiskais centrs in its steep banks (src/world/olympic-pond.js, 0.5 m). At most
-   NPATCH (the shader reads one texture each); they must not overlap. Inside a box the ground layers and lines are cut
+   NPATCH (the shader reads them from one texture, stacked); they must not overlap. Inside a box the ground layers and lines are cut
    finer so that they follow it (densify, subTris), and the depth grid under the ground is drawn at 2 m
    (src/world/ground.js). Kept to the millimetre, as the shaders read it. */
 const PATCHES = [];
@@ -97,11 +104,15 @@ function patchAt(x, z) { let h = 0; for (const P of PATCHES) h += patchOne(P, x,
 const inPatch = (x0, z0, x1, z1) => { for (const P of PATCHES) if (x1 >= P.bb[0] && x0 <= P.bb[2] && z1 >= P.bb[1] && z0 <= P.bb[3]) return true; return false; };
 function setPatch(p) {
   const k0 = PATCHES.length; if (k0 >= NPATCH) throw new Error('setPatch: ' + NPATCH + ' patches at most');
-  const n = p.nx * p.nz, data = new Uint8Array(n * 4), d = new Float32Array(n);
-  for (let k = 0; k < n; k++) { const v = Math.max(0, Math.min(65535, Math.round((p.d[k] + 32.768) * 1000))); d[k] = v / 1000 - 32.768; data[4 * k] = v >> 8; data[4 * k + 1] = v & 255; data[4 * k + 3] = 255; }
-  const tex = new THREE.DataTexture(data, p.nx, p.nz, THREE.RGBAFormat, THREE.UnsignedByteType); tex.minFilter = tex.magFilter = THREE.NearestFilter; tex.generateMipmaps = false; tex.needsUpdate = true;
-  PATCHES.push({ x0: p.x0, z0: p.z0, s: p.s, nx: p.nx, nz: p.nz, d, bb: [p.x0, p.z0, p.x0 + (p.nx - 1) * p.s, p.z0 + (p.nz - 1) * p.s] });
-  U['tPatch' + k0].value = tex; U['uPatchA' + k0].value.set(p.x0, p.z0, 1 / p.s, 1); U['uPatchB' + k0].value.set(p.nx, p.nz, 0, 0);
+  const n = p.nx * p.nz, q = new Uint16Array(n), d = new Float32Array(n), row = PATCHES.reduce((s, P) => s + P.nz, 0);
+  for (let k = 0; k < n; k++) { const v = Math.max(0, Math.min(65535, Math.round((p.d[k] + 32.768) * 1000))); d[k] = v / 1000 - 32.768; q[k] = v; }
+  PATCHES.push({ x0: p.x0, z0: p.z0, s: p.s, nx: p.nx, nz: p.nz, d, q, row, ds: p.ds, dm: p.dm, bed: p.bed, bb: [p.x0, p.z0, p.x0 + (p.nx - 1) * p.s, p.z0 + (p.nz - 1) * p.s] });
+  // the texture again with all of them, each from its first row
+  const W = Math.max(...PATCHES.map(P => P.nx)), H = row + p.nz, data = new Uint8Array(W * H * 4);
+  for (const P of PATCHES) for (let j = 0; j < P.nz; j++) for (let i = 0; i < P.nx; i++) { const v = P.q[j * P.nx + i], o = 4 * ((P.row + j) * W + i); data[o] = v >> 8; data[o + 1] = v & 255; data[o + 3] = 255; }
+  const tex = new THREE.DataTexture(data, W, H, THREE.RGBAFormat, THREE.UnsignedByteType); tex.minFilter = tex.magFilter = THREE.NearestFilter; tex.generateMipmaps = false; tex.needsUpdate = true;
+  if (U.tPatch.value) U.tPatch.value.dispose();
+  U.tPatch.value = tex; U.uPatchS.value.set(W, H); U['uPatchA' + k0].value.set(p.x0, p.z0, 1 / p.s, 1); U['uPatchB' + k0].value.set(p.nx, p.nz, row, 0);
 }
 /* Railways run at an even grade. On a 20 m grid the terrain model puts a node now on the bed, now on the slope of an
    embankment or the top of a cutting, so along a line its heights jump by metres. Each line (bridges left out) gets

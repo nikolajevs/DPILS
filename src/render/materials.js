@@ -141,7 +141,12 @@ function groundMaterial(tex, scale, amt, key, extra = '') {   // extra: GLSL tha
     s.uniforms.uDetail = { value: tex };
     s.vertexShader = 'varying vec2 vWxz;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvWxz = (modelMatrix * vec4(transformed, 1.0)).xz;')
       .replace('#include <beginnormal_vertex>', `vec2 tW = (modelMatrix * vec4(position, 1.0)).xz;   // ground lies flat in its geometry: its normal is that of the terrain
-        vec3 objectNormal = normalize(vec3(terrainH(tW - vec2(6.0, 0.0)) - terrainH(tW + vec2(6.0, 0.0)), 12.0, terrainH(tW - vec2(0.0, 6.0)) - terrainH(tW + vec2(0.0, 6.0))));`);
+        // the slope of the 20 m grid over 12 m (finer, its bilinear cells would light in facets), that of the fine patches
+        // over 1.5 m: the steep banks of a pond or an embankment light as slopes (src/world/terrain.js)
+        vec2 e6 = vec2(6.0, 0.0), e1 = vec2(0.75, 0.0);
+        float gX = (terrGrid(tW - e6) - terrGrid(tW + e6)) / 12.0 + (terrPatch(tW - e1) - terrPatch(tW + e1)) / 1.5;
+        float gZ = (terrGrid(tW - e6.yx) - terrGrid(tW + e6.yx)) / 12.0 + (terrPatch(tW - e1.yx) - terrPatch(tW + e1.yx)) / 1.5;
+        vec3 objectNormal = normalize(vec3(gX, 1.0, gZ));`);
     s.fragmentShader = 'uniform sampler2D uDetail; varying vec2 vWxz;\n' + SAMPLE_GLSL +
       s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
       float dt = texture2D(uDetail, vWxz * ${scale.toFixed(4)}).r * 2.0;

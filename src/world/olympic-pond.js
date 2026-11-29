@@ -12,8 +12,9 @@ import { TERR, terrainH } from './terrain.js';   // a cycle: used at run time on
    at 91.9 m. The 20 m grid of terrain.js smoothed all that into a shallow dish a metre deep, the water up to the brim,
    the bridge on it. Here a fine patch of the terrain (src/world/terrain.js, PATCHES) lays out the lidar ground of the
    place (1 m, src/world/olympic-pond-dem.js, built by tools/fine-dem.js), on a 0.5 m grid:
-   - the footprint of the centre stands level at the plaza, and so does a strip of 0.75 m round it: by the drum the
-     ground falls to the water right at the retaining wall under the railing (src/landmarks/olympic-center.js);
+   - the footprint of the centre stands level at the plaza; by the drum the ground falls to the water right at its
+     outline, where the retaining wall under the railing stands in the water (src/landmarks/olympic-center.js: the floor
+     of the walkway over the half metre the drop takes inside the outline is laid level, and walked on as a deck);
    - the ends of the footbridge stand level at its deck;
    - over the last 10 m of the box the patch fades into the grid.
    The water lies at the lowest ground round it (waterLevel): the patch keeps the bed of the pond at the level of its
@@ -47,14 +48,14 @@ function ocPondPatch(base) {
   const S = 0.5, X0 = DEM.x0 + 1, Z0 = DEM.z0 + 1, nx = Math.round((DEM.nx - 2) / S) + 1, nz = Math.round((DEM.nz - 2) / S) + 1, X1 = X0 + (nx - 1) * S, Z1 = Z0 + (nz - 1) * S, d = new Float32Array(nx * nz);
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
     const x = X0 + i * S, z = Z0 + j * S; let h = dem(x, z);
-    if (inside(x, z) > -0.75) h = OCP.plaza;
+    if (inside(x, z) >= 0) h = OCP.plaza;
     const [s, q, L] = brLocal(x, z), ws = s < 0.5 ? 1 - fss((-s - 1) / 3) : s > L - 0.5 ? 1 - fss((s - L - 1) / 3) : 0;
     if (ws > 0) h += (OCP.deck - h) * ws * (1 - fss((Math.abs(q) - 1.8) / 2.2));
     const w = fss(Math.min(x - X0, X1 - x, z - Z0, Z1 - z) / 10);
     d[j * nx + i] = (h - terrainH(x, z)) * w;
   }
   OCP.on = true;
-  return { x0: X0, z0: Z0, s: S, nx, nz, d };
+  return { x0: X0, z0: Z0, s: S, nx, nz, d, ds: 1, dm: 0.4, bed: true };   // the depth grid under it at 1 m, over the water too (src/world/ground.js)
 }
 
 // the footbridge's line in citydata.js: streets.js lays its paving on the deck and leaves the rest to lmPondBridge
