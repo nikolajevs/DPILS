@@ -9,6 +9,7 @@ import { VB, vbGround, vbLocal, vbP } from './bridge-vienibas.js';
 import { cutCarve, cutY } from './cutting.js';
 import { upPatch, upUnder } from './underpass.js';
 import { rbPatches } from './underpass-rail.js';
+import { ocPondPatch } from './olympic-pond.js';
 import { U, renderer, scene, terrUniforms } from '../render/renderer.js';
 import { SegGrid } from '../core/geometry.js';
 import { walkH } from './walkgrid.js';
@@ -23,7 +24,7 @@ import { C, WL } from '../core/env.js';
    walls down to the ground on the lower side; bridges keep a straight deck from bank to bank. Heights are relative to
    Vienības laukums. */
 const TERR = { on: false, x0: 0, z0: 0, s: 25, nx: 2, nz: 2, ref: 0, q: null };
-const NPATCH = 3;   // fine patches of the terrain the shaders read (PATCHES, below)
+const NPATCH = 4;   // fine patches of the terrain the shaders read (PATCHES, below)
 U.tTerr = { value: null }; U.uTerrA = { value: new THREE.Vector4(0, 0, 0.04, 0) }; U.uTerrB = { value: new THREE.Vector4(2, 2, 0, 0) };
 for (let k = 0; k < NPATCH; k++) { U['tPatch' + k] = { value: null }; U['uPatchA' + k] = { value: new THREE.Vector4(0, 0, 1, 0) }; U['uPatchB' + k] = { value: new THREE.Vector4(2, 2, 0, 0) }; }   // the fine patches (PATCHES, below)
 THREE.ShaderChunk.common += `
@@ -81,7 +82,8 @@ function gridH(x, z) {   // the height grid alone, without the fine patch
 }
 /* Fine patches over the grid: offsets in metres on a 1 m grid over a small box, added to the heights, for places the
    20 m grid cannot draw: Daugavas iela under the end of Vienības tilts (src/world/underpass.js); Lielā iela under the
-   south-west end of the railway bridge and the embankment at its north-east end (src/world/underpass-rail.js). At most
+   south-west end of the railway bridge and the embankment at its north-east end (src/world/underpass-rail.js); the pond
+   of Olimpiskais centrs in its steep banks (src/world/olympic-pond.js, 0.5 m). At most
    NPATCH (the shader reads one texture each); they must not overlap. Inside a box the ground layers and lines are cut
    finer so that they follow it (densify, subTris), and the depth grid under the ground is drawn at 2 m
    (src/world/ground.js). Kept to the millimetre, as the shaders read it. */
@@ -207,6 +209,7 @@ async function terrainInit() {
   U.tTerr.value = tex; U.uTerrA.value.set(T.x0, T.z0, 1 / T.step, 1); U.uTerrB.value.set(T.nx, T.nz, TERR.ref, 0);
   await rest(); const p = upPatch(); if (p) setPatch(p);   // Daugavas iela under the end of Vienības tilts (src/world/underpass.js)
   for (const q of rbPatches()) setPatch(q);   // the railway bridge: Lielā iela under its south-west end, the embankment at its north-east end (src/world/underpass-rail.js)
+  setPatch(ocPondPatch(T.base));   // the pond of Olimpiskais centrs in its steep banks, the ends of its footbridge at the deck (src/world/olympic-pond.js)
 
 }
 // a shift applied to the y of every vertex written into a GB while it is set (buildings standing level, bridge decks)

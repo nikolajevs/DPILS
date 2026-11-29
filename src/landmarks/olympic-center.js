@@ -6,10 +6,11 @@ import { lmFlag } from './university.js';
 import { GB, polyA } from '../core/geometry.js';
 import { area2, hb, pip, reversed, sh, triangulate } from '../core/util.js';
 import { addLight } from '../world/lamp-light.js';
-import { M_PAVE } from '../world/data.js';
+import { COL, M_PAVE } from '../world/data.js';
 import { TERR, bridgeOf, subTris, terrainH } from '../world/terrain.js';
 import { scene } from '../render/renderer.js';
 import { OC_BODY, OC_WALK, ocOffset, ocWalkChain } from '../buildings/passage-holes.mjs';
+import { OCP, lmPondBridge } from '../world/olympic-pond.js';
 
 /* ---- Daugavpils Olimpiskais centrs, Stadiona iela 1 (2009–2010) ----
    The ice arena, the pools, the gyms and the conference hall under one roof, wrapped in a ribbon of brushed
@@ -82,10 +83,11 @@ function ocLedTick(m) {
 
 function lmOlympic(K) {
   const G = K.plain;
-  // the building stands level at the height of the plaza; its walls reach down to the ground by the pond
+  // the building stands level at the height of the plaza (the lidar's, which the fine patch of the pond lays under the
+  // footprint: src/world/olympic-pond.js); its walls reach down to the ground where it lies lower
   let base = 0;
   if (TERR.on) { let lo = 1e9, hi = -1e9; for (const [u, v] of P) { const [x, z] = lmW(f, u, v), t = terrainH(x, z); lo = Math.min(lo, t); hi = Math.max(hi, t); }
-    base = Math.min(hi - 0.15, lo + 2.5); STATE.GBC = (x, y, z) => { const t = terrainH(x, z); return y <= 0.05 ? Math.min(base, t) - 0.25 - t - y : base - t; }; }
+    base = OCP.on ? OCP.plaza : Math.min(hi - 0.15, lo + 2.5); STATE.GBC = (x, y, z) => { const t = terrainH(x, z); return y <= 0.05 ? Math.min(base, t) - 0.25 - t - y : base - t; }; }
   const uvT = t => [t.u0, t.v0, t.u1, t.v0, t.u1, t.v1, t.u0, t.v1];
   // a vertical quad on edge i between k0 and k1, d into the building, bottom ya0/ya1 and top yb0/yb1 at the two ends;
   // the tile t is cut to the part of it that shows (vb: the fraction of its height the quad's bottom stands at)
@@ -301,14 +303,18 @@ function lmOlympic(K) {
   { const front = P.slice(21, 31), dir = ocOffset(front, -1), dist = [1.5, 8, 6.5, 4, 2.5, 1.5, 1.5, 1.5, 1.5, 1.5];
     const out = front.map((p, k) => [p[0] + (dir[k][0] - p[0]) * dist[k], p[1] + (dir[k][1] - p[1]) * dist[k]]);
     ground([...front, ...out.reverse()], hb('#a88e84'), -36.7); }
-  // the railing round the drum's walkway over the pond, the retaining wall under it
+  // the railing round the drum's walkway over the pond (it stops a walker), the retaining wall under it down to the
+  // ground before it: the water, 2.2 m under the walkway (y over the ground at the corner, which is the plaza's)
+  const foot = (i, k) => { const q = ptL(i, k, -1.6), [x, z] = lmW(f, q[0], q[1]), [x0, z0] = lmW(f, ...ptL(i, k, 0)); return TERR.on ? Math.min(-0.4, terrainH(x, z) - 0.3 - terrainH(x0, z0)) : -2.2; };
   for (let i = 13; i <= 20; i++) {
     const n = Math.max(1, Math.round(E[i].L / 1.5)), N = outN(i);
     for (let m = 0; m <= n; m++) { const k = m / n; lmBar(G, pt(i, k, 0.2, 0), pt(i, k, 0.2, 1.05), 0.05, STEEL); }
     lmBar(G, pt(i, 0, 0.2, 1.05), pt(i, 1, 0.2, 1.05), 0.05, STEEL); lmBar(G, pt(i, 0, 0.2, 0.55), pt(i, 1, 0.2, 0.55), 0.025, STEEL);
-    polyA(G, [pt(i, 0, 0, -2.2), pt(i, 1, 0, -2.2), pt(i, 1, 0, 0.12), pt(i, 0, 0, 0.12)], CONC, N[0], 0, N[2]);
+    { const a = pt(i, 0, 0.2, 0), b = pt(i, 1, 0.2, 0); COL.add(a[0], a[2], b[0], b[2], 0.05, 0); }
+    polyA(G, [pt(i, 0, 0, foot(i, 0)), pt(i, 1, 0, foot(i, 1)), pt(i, 1, 0, 0.12), pt(i, 0, 0, 0.12)], CONC, N[0], 0, N[2]);
     polyA(G, [pt(i, 0, 0, 0.12), pt(i, 1, 0, 0.12), pt(i, 1, 0.3, 0.12), pt(i, 0, 0.3, 0.12)], sh(CONC, 1.05), 0, 1, 0);
   }
+  lmPondBridge(G);   // the footbridge over the pond, east of the drum (src/world/olympic-pond.js)
   // flagpoles in front of the arch (five, the national flag on the first), benches by the doors
   for (let q = 0; q < 5; q++) { const w = lmW(f, ...ptL(21, 0.05 + q * 0.22, -5.5));
     if (q === 0) lmFlag(G, w[0], w[1], 0, 11, wdir(E[21].t[0], E[21].t[1]), 2.4); else { lmBar(G, [w[0], 0, w[1]], [w[0], 11, w[1]], 0.09, hb('#d9d9d6')); lmLathe(G, w[0], w[1], 11, [[0, 0], [0.08, 0.04], [0.06, 0.12], [0, 0.16]], 8, hb('#c9c9c4')); } }
