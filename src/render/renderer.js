@@ -39,6 +39,39 @@ const sun = new SunLight(0xffffff, 3 * Math.PI); scene.add(sun);
 sun.position.copy(LIGHTDIR).multiplyScalar(1000);
 sun.shadow.bias = -0.0002; sun.shadow.normalBias = 0.05; sun.shadow.radius = 0.8;
 sun.shadow.camera.near = 1; sun.shadow.camera.far = 360;
+/* The texel grid of the cascades turns with the light about the eye, not about the origin of the world. SunLightShadow
+   fits each cascade in the light's frame (a rotation about the origin) and snaps its centre to the texel grid of that
+   frame: while the light stands the grid is fixed in the world, but as the light turns the grid swings round the
+   origin — a kilometre from it each redraw of the running day moved the grid under the eye by some five texels, and
+   every edge of every shadow changed its stair at once: the shadows ticked with the redraws. Here the cascades are fitted
+   in the world shifted by a pivot P, and when the light turns from R to R′ the pivot turns with it about the eye:
+   P′ = C + R′Rᵀ(P − C). The grid at the eye stays where it was, a point d metres away moves by d × the angle. While
+   the light stands P stays, so the grid stays fixed in the world as the eye walks, as before. */
+{
+  const P = new THREE.Vector3(), C = new THREE.Vector3(), D = new THREE.Vector3(), UP = new THREE.Vector3(), O = new THREE.Vector3();
+  const Q = new THREE.Quaternion(), QN = new THREE.Quaternion(), QI = new THREE.Quaternion(), M = new THREE.Matrix4();
+  const fits = new WeakMap();   // a stand-in of each view camera: its own matrixWorld shifted by −P, the rest read from the camera
+  const fit = sun.shadow.updateMatrices, sh = sun.shadow;
+  let placed = false;
+  sh.updateMatrices = function (light, view) {
+    if (view === undefined || typeof this._updateMatrix !== 'function') return fit.call(this, light, view);
+    D.setFromMatrixPosition(light.matrixWorld).negate().normalize();   // the frame SunLightShadow takes
+    UP.set(0, 1, 0); if (Math.abs(UP.dot(D)) > 0.99) UP.set(0, 0, 1);
+    QN.setFromRotationMatrix(M.lookAt(O, D, UP));
+    C.setFromMatrixPosition(view.matrixWorld);
+    if (!placed || QN.angleTo(Q) > 0.02) P.copy(C);   // the first fit, or a jump of the light (another time, a shot of the city cubes): a grid anew
+    else if (!QN.equals(Q)) P.sub(C).applyQuaternion(QI.copy(Q).invert()).applyQuaternion(QN).add(C);
+    Q.copy(QN); placed = true;
+    let v = fits.get(view);
+    if (!v) { v = Object.create(view); v.matrixWorld = new THREE.Matrix4(); fits.set(view, v); }
+    v.matrixWorld.copy(view.matrixWorld); const e = v.matrixWorld.elements; e[12] -= P.x; e[13] -= P.y; e[14] -= P.z;
+    fit.call(this, light, v);
+    for (let i = 0, n = this.getViewportCount(); i < n; i++) {
+      const c = this.getCamera(i); c.position.add(P); c.updateMatrixWorld();
+      this._updateMatrix(c, this.getMatrix(i), this.getFrustum(i), this.getViewport(i));
+    }
+  };
+}
 const hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 0.15 * Math.PI); scene.add(hemi);
 // uniforms shared by many materials
 const U = { night: { value: 0 }, lit: { value: 0 }, time: { value: 0 }, sunDir: { value: LIGHTDIR }, fogGlow: { value: new THREE.Color(0, 0, 0) }, sunCol: { value: new THREE.Color(1, 1, 1) }, impFar: { value: 2600 }, mirFade: { value: new THREE.Vector2(0, 0) } };   // impFar: where the far-tree impostors fade out and their tiles stop drawing (src/render/post.js updateLod); mirFade: where the frame of the glass mirror fades out (src/render/mirror.js), 0 0 in every other pass
