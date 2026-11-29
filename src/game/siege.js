@@ -23,7 +23,7 @@ const fmt = ms => { const s = Math.max(0, Math.ceil(ms / 1000)); return Math.flo
 
 /* ---------- the dome: a living energy shield over the fortress ----------
    A low shell of hex plates in two passes: a tinted glass body (normal blending, so the shield reads against the
-   noon sky) under an additive energy shell — a triplanar hex grid (uniform plates, no pinch at the crown), a fresnel
+   noon sky) under an energy shell — a hex grid laid in the world (uniform plates, no pinch at the crown), a fresnel
    rim, a slow charge sweep climbing the shell, cells that sparkle as they charge, and ripples spreading from every
    hit (a bystander's bullet, a body thrown against the field). The rise assembles the plates from the ground up
    behind a bright front. The fall is the show: the field overloads white-hot, the plates fail one by one from the
@@ -32,33 +32,43 @@ const fmt = ms => { const s = Math.max(0, Math.ceil(ms / 1000)); return Math.flo
    picture. */
 const DOME_VS = [
   'uniform float uSquash;',
-  'varying vec2 vUv; varying vec3 vDir; varying vec3 vW; varying vec3 vN; varying vec3 vV;',
+  'varying vec3 vDir; varying vec3 vW; varying vec3 vN; varying vec3 vV; varying float vDist;',
   'void main(){',
-  '  vUv = uv; vDir = normalize(position);',
+  '  vDir = normalize(position);',
   '  vec4 wp = modelMatrix * vec4(position, 1.0); vW = wp.xyz;',
   '  vN = normalize(vec3(normal.x, normal.y / uSquash, normal.z));',   // the world normal of the squashed sphere
-  '  vV = normalize(cameraPosition - wp.xyz);',
+  '  vV = normalize(cameraPosition - wp.xyz); vDist = distance(cameraPosition, wp.xyz);',
   '  gl_Position = projectionMatrix * viewMatrix * wp;',
   '}',
 ].join('\n');
-// one hex grid on the sphere UV, no derivatives: a triplanar grid with fwidth made the ANGLE/D3D11 shader compiler
-// chew for tens of seconds, and every GL call behind it froze the page (the heartbeat then dropped the player).
-// This is the original dome's cheap topology with the whole living-shader layering on top.
+// the hex grid lies in the world, in two projections and with no derivatives (a triplanar grid with fwidth made the
+// ANGLE/D3D11 shader compiler chew for tens of seconds, and every GL call behind it froze the page): the low wall of
+// the shell takes a cylinder round the centre (uCols columns, a whole number, so the seam closes), the cap a plan view
+// from above — regular plates over the crown, where the sphere UV drew every column into one whorl at the pole. Far
+// away the lines thicken and settle to their mean, so the net does not shimmer into moiré a kilometre off.
 const DOME_FS = [
   'uniform vec3 uColor; uniform float uTime; uniform float uOpacity; uniform float uRise; uniform float uFall; uniform float uHot; uniform float uFlicker; uniform vec4 uHits[6];',
-  'varying vec2 vUv; varying vec3 vDir; varying vec3 vW; varying vec3 vN; varying vec3 vV;',
+  'uniform vec3 uCenter; uniform float uCell; uniform float uCols;',
+  'varying vec3 vDir; varying vec3 vW; varying vec3 vN; varying vec3 vV; varying float vDist;',
   'float hexDist(vec2 p){ p = abs(p); return max(dot(p, vec2(0.5, 0.8660254)), p.x); }',
   'vec4 hexCell(vec2 uv){ vec2 r = vec2(1.0, 1.7320508); vec2 h = r * 0.5; vec2 a = mod(uv, r) - h; vec2 b = mod(uv - h, r) - h; vec2 gv = dot(a, a) < dot(b, b) ? a : b; return vec4(gv, uv - gv); }',
   'float hash21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }',
   'void main(){',
-  '  vec4 cell = hexCell(vUv * vec2(220.0, 70.0));',
-  '  float hd = hexDist(cell.xy);',
-  '  float line = smoothstep(0.075, 0.0, 0.5 - hd);',
-  '  float glow = smoothstep(0.26, 0.5, hd);',
-  '  float h = hash21(cell.zw);',
+  '  vec3 rel = vW - uCenter; vec3 n = normalize(vN);',
+  '  vec4 cTop = hexCell(rel.xz / uCell);',
+  '  vec4 cSide = hexCell(vec2(atan(rel.z, rel.x) * 0.15915494 * uCols, rel.y / uCell));',
+  '  float wTop = smoothstep(0.688, 0.712, n.y);',   // the wall to the cap where the slope is about 45°: both plates stretch alike there
+  '  float rib = smoothstep(0.024, 0.006, abs(n.y - 0.7));',   // and a belt of light round the shell there: the cut plates end on a rib, not on a seam
+  '  float lw = clamp(0.075 + vDist * 0.00009, 0.075, 0.2);',   // a line keeps about a pixel of width far away
+  '  float lTop = smoothstep(lw, 0.0, 0.5 - hexDist(cTop.xy)), lSide = smoothstep(lw, 0.0, 0.5 - hexDist(cSide.xy));',
+  '  float gTop = smoothstep(0.26, 0.5, hexDist(cTop.xy)), gSide = smoothstep(0.26, 0.5, hexDist(cSide.xy));',
+  '  float lod = smoothstep(700.0, 2200.0, vDist);',
+  '  float line = mix(max(mix(lSide, lTop, wTop) * (1.0 - rib), rib), 0.3, lod * 0.8);',
+  '  float glow = mix(mix(gSide, gTop, wTop) * (1.0 - rib), 0.3, lod * 0.8);',
+  '  vec2 cid = wTop > 0.5 ? cTop.zw : cSide.zw + 91.7; float h = hash21(cid);',
   '  float pulse = 0.6 + 0.4 * sin(uTime * (0.5 + h * 0.9) + h * 40.0);',   // each cell breathes at its own rate
   '  float q = floor(uTime * 1.7); float ft = fract(uTime * 1.7);',
-  '  float spark = smoothstep(0.975, 0.995, hash21(cell.zw + q * 7.31)) * (1.0 - ft) * (1.0 - ft);',   // a few cells flash as they charge
+  '  float spark = smoothstep(0.975, 0.995, hash21(cid + q * 7.31)) * (1.0 - ft) * (1.0 - ft);',   // a few cells flash as they charge
   '  float ndv = abs(dot(normalize(vN), normalize(vV)));',
   '  float f1 = pow(1.0 - ndv, 2.0); float f2 = pow(1.0 - ndv, 5.0);',
   '  float bp = fract(vDir.y * 1.4 - uTime * 0.1);',
@@ -117,7 +127,7 @@ const DOME_RING_FS = [
   '  float ring = smoothstep(0.035, 0.0, abs(rad - 1.0));',
   '  float dash = 0.55 + 0.45 * sin(ang * 48.0 - uTime * 2.2);',
   '  float dash2 = 0.5 + 0.5 * sin(ang * 7.0 + uTime * 0.7);',
-  '  float inner = smoothstep(1.0, 0.86, rad) * 0.10;',
+  '  float inner = smoothstep(0.9, 1.0, rad) * smoothstep(1.03, 1.0, rad) * 0.10;',   // a glow at the foot of the wall only: a fill over the whole ring tinted all the fortress cyan
   '  float pulse = 0.7 + 0.3 * sin(uTime * 1.8);',
   '  float a = (ring * (0.5 + 0.5 * dash) * (0.6 + 0.4 * dash2) * pulse + inner) * uOpacity * (1.0 - uFall);',
   '  if (a < 0.005) discard;',
@@ -198,6 +208,7 @@ const UV_VS = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projection
 const domeU = {
   uTime: { value: 0 }, uOpacity: { value: 0 }, uRise: { value: 0 }, uFall: { value: 0 }, uHot: { value: 0 },
   uFlicker: { value: reduceMotion ? 0 : 1 }, uColor: { value: SHIELD.clone() }, uSquash: { value: 0.38 }, uHits: { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, 0, 0, -10)) },
+  uCenter: { value: new THREE.Vector3() }, uCell: { value: 13.4 }, uCols: { value: 220 },   // the plates about 13 m across, the wall's columns a whole number round the shell
 };
 const shellMat = new THREE.ShaderMaterial({ uniforms: domeU, vertexShader: DOME_VS, fragmentShader: DOME_FS, transparent: true, depthWrite: false, side: THREE.DoubleSide });
 const glassMat = new THREE.ShaderMaterial({ uniforms: { ...domeU }, vertexShader: DOME_VS, fragmentShader: GLASS_FS, transparent: true, depthWrite: false, side: THREE.DoubleSide });
@@ -213,6 +224,7 @@ function buildDome(d) {
   const gy = terrainH(d.cx, d.cz);
   const rise = Math.max(0, Math.min(1, d.rise || 0));
   domeU.uRise.value = rise; domeU.uFall.value = 0; domeU.uHot.value = 0; domeU.uOpacity.value = 0.9 * Math.min(1, rise * 3);
+  domeU.uCenter.value.set(d.cx, gy - 3, d.cz); domeU.uCols.value = Math.max(12, Math.round(Math.PI * 2 * d.r / domeU.uCell.value));
   for (const h of domeU.uHits.value) h.set(0, 0, 0, -10);
   shardMat.uniforms.uT.value = -1; waveMat.uniforms.uW.value = 0;
   const geo = new THREE.SphereGeometry(d.r, 96, 48, 0, Math.PI * 2, 0, Math.PI / 2);
@@ -275,7 +287,6 @@ function buildWave(dv) {
 }
 function startFall() {
   domeFall = performance.now();
-  if (CINE.mode) CINE.collapseAt = domeFall;   // the cinematic holds through the real fall, not the predicted one
   const dv = domeVis, { d, gy } = dv;
   burstShards(dv); buildWave(dv);
   const dd = Math.hypot(d.cx - P.x, d.cz - P.z);
@@ -324,69 +335,6 @@ export function domeCross(ax, ay, az, bx, by, bz) {
     return [ax + (bx - ax) * t, ay + (by - ay) * t, az + (bz - az) * t];
   }
   return null;
-}
-
-/* ---------- the collapse cinematic ----------
-   One second before the dome falls the camera leaves the body — which stays where it stood, still and vulnerable —
-   and glides to a high vantage outside the shell: the whole dome, the crown-down fracture, the rain of shards and
-   the ground shockwave in one frame. It holds through the fall with a slow push-in, then glides back and hands the
-   player his body. STATE.cine marks the show: input.js stops the mouse look, loop.js stops the walk, mp.js sends the
-   body's coordinates to the server and hides the gun and the crosshair. reduceMotion skips it entirely. */
-const CINE = { mode: 0, id: 0, t0: 0, dur: 1, from: null, body: null, vx: 0, vy: 0, vz: 0, vyaw: 0, vpitch: 0, cx: 0, cz: 0, gy: 0, r: 0, ang: 0, dist: 0, collapseAt: 0 };
-export const siegeCine = { calm: null };   // mp.js wires it: still the firing hand and the scope when the camera leaves
-export function siegeCineBody() { return CINE.body; }
-export function siegeCineAbort() { cineEnd(); }
-const ease = k => k * k * (3 - 2 * k);
-const lerp = (a, b, k) => a + (b - a) * k;
-const lerpAng = (a, b, k) => { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return a + d * k; };
-function cineEnd() {
-  if (!CINE.mode) return;
-  Object.assign(P, CINE.body); P.fly = false; P.landH = 0;
-  CINE.mode = 0; CINE.body = null; STATE.cine = false;
-  document.body.classList.remove('cine');
-  const c = $('cine'); if (c) c.hidden = true;
-}
-function cineStart(now, left) {
-  const d = S.dome; if (!d) return;
-  CINE.body = { x: P.x, y: P.y, z: P.z, yaw: P.yaw, pitch: P.pitch, eye: P.eye, up: P.up, vy: P.vy, vx: P.vx, vz: P.vz, kx: P.kx, kz: P.kz, crouch: P.crouch, fallTop: P.fallTop, land: P.land, walked: P.walked };
-  CINE.id = S.id; CINE.collapseAt = 0;
-  const gy = terrainH(d.cx, d.cz);
-  let dx = P.x - d.cx, dz = P.z - d.cz, L = Math.hypot(dx, dz);
-  if (L < 80) { dx = 0; dz = 1; L = 1; }   // a body at the centre: look from the staging side
-  dx /= L; dz /= L;
-  CINE.cx = d.cx; CINE.cz = d.cz; CINE.gy = gy; CINE.r = d.r;
-  CINE.dist = d.r * 1.5; CINE.ang = Math.atan2(dz, dx);
-  CINE.vx = d.cx + dx * CINE.dist; CINE.vz = d.cz + dz * CINE.dist; CINE.vy = gy + d.r * 0.42;   // low three-quarter aerial: the shell reads as a dome, not a flat ellipse
-  const ty = gy + d.r * 0.20;
-  CINE.vyaw = Math.atan2(-(d.cx - CINE.vx), -(d.cz - CINE.vz));
-  CINE.vpitch = Math.atan2(ty - CINE.vy, Math.hypot(d.cx - CINE.vx, d.cz - CINE.vz));
-  CINE.from = { x: P.x, y: P.y, z: P.z, yaw: P.yaw, pitch: P.pitch };
-  CINE.mode = 1; CINE.t0 = now; CINE.dur = Math.max(350, Math.min(1000, left));
-  STATE.cine = true; P.fly = true;
-  document.body.classList.add('cine');
-  const c = $('cine'); if (c) { c.hidden = false; $('cineCap').textContent = 'ШТУРМ ДИНАБУРГА · ПАДЕНИЕ КУПОЛА'; }
-  if (siegeCine.calm) siegeCine.calm();
-}
-function cineTick(dt, now) {
-  if (!CINE.mode) return;
-  if (CINE.mode === 1) {   // glide out to the vantage, arriving as the overload begins
-    const k = ease(Math.min(1, (now - CINE.t0) / CINE.dur));
-    P.x = lerp(CINE.from.x, CINE.vx, k); P.y = lerp(CINE.from.y, CINE.vy, k); P.z = lerp(CINE.from.z, CINE.vz, k);
-    P.yaw = lerpAng(CINE.from.yaw, CINE.vyaw, k); P.pitch = lerp(CINE.from.pitch, CINE.vpitch, k);
-    if (k >= 1) { CINE.mode = 2; CINE.t0 = now; }
-  } else if (CINE.mode === 2) {   // hold: a slow push-in and a whisper of orbit, so the frame is alive
-    CINE.ang += dt * 0.02; CINE.dist = Math.max(CINE.r * 1.22, CINE.dist - dt * CINE.r * 0.05);
-    P.x = CINE.cx + Math.cos(CINE.ang) * CINE.dist; P.z = CINE.cz + Math.sin(CINE.ang) * CINE.dist; P.y = CINE.vy;
-    const ty = CINE.gy + CINE.r * 0.20;
-    P.yaw = Math.atan2(-(CINE.cx - P.x), -(CINE.cz - P.z)); P.pitch = Math.atan2(ty - P.y, Math.hypot(CINE.cx - P.x, CINE.cz - P.z));
-    const since = CINE.collapseAt ? now - CINE.collapseAt : now - CINE.t0;
-    if (since >= (CINE.collapseAt ? 2400 : 3600)) { CINE.mode = 3; CINE.t0 = now; CINE.dur = 900; CINE.from = { x: P.x, y: P.y, z: P.z, yaw: P.yaw, pitch: P.pitch }; }
-  } else {   // glide home and hand the body back
-    const k = ease(Math.min(1, (now - CINE.t0) / CINE.dur)), b = CINE.body;
-    P.x = lerp(CINE.from.x, b.x, k); P.y = lerp(CINE.from.y, b.y, k); P.z = lerp(CINE.from.z, b.z, k);
-    P.yaw = lerpAng(CINE.from.yaw, b.yaw, k); P.pitch = lerp(CINE.from.pitch, b.pitch, k);
-    if (k >= 1) cineEnd();
-  }
 }
 
 /* ---------- the altar: the cannon fountain in the garden ---------- */
@@ -459,7 +407,12 @@ export function setSiege(m, mySide) {
   paintHud(first || prevPhase !== m.phase);
   return { first, prevPhase };
 }
-export function siegeYou(m) { S.mySide = m.side || null; if (S.mySide) regStop(); paintHud(false); }
+export function siegeYou(m) {
+  S.mySide = m.side || null;
+  if (S.mySide) regStop();
+  else if (S.phase === 'reg' && !regLit && !regTimers.length) regArm(true);   // the application withdrawn: the light comes back for F at once
+  paintHud(false);
+}
 export function siegeMySide() { return S.mySide; }
 function paintHud(phaseChanged) {
   const reg = S.phase === 'reg', prep = S.phase === 'prep', assault = S.phase === 'assault';
@@ -501,7 +454,7 @@ export function siegeWin(m) {
   }
 }
 export function clearSiege() {
-  regStop(); siegeCineAbort(); clearDome(); clearAltar();
+  regStop(); clearDome(); clearAltar();
   S.on = false; S.mySide = null; S.prog = 0; S.contest = null; S.dome = null; S.lastDome = null;
   $('siegeHud').hidden = true; $('siegeFlash').hidden = true;
   document.body.classList.remove('siege');
@@ -540,12 +493,6 @@ export function siegeTick(dt) {
       u.uOpacity.value = 0.9 * Math.min(1, dv.rise * 3);
     }
   }
-  // the collapse cinematic: leave the body a second before the fall, hold through it, glide home
-  if (!CINE.mode && S.phase === 'prep' && S.dome && !reduceMotion && STATE.mp && !STATE.mpDead) {
-    const left = S.left - (now - S.recvAt);
-    if (left <= 1000 && left > -400 && CINE.id !== S.id && Math.hypot(S.dome.cx - P.x, S.dome.cz - P.z) < S.dome.r * 1.6) cineStart(now, left);   // only the fighters and the near bystanders: a far watcher keeps his own view
-  }
-  cineTick(dt, now);
   // the altar marker
   if (altarVis) {
     const target = S.phase === 'assault' ? sideColor(S.contest) : NEUTRAL;
@@ -618,9 +565,14 @@ function regPaint() {
   $('siegeJoinA').classList.toggle('kbd', regLit === 'a');
   $('siegeJoinD').classList.toggle('kbd', regLit === 'd');
 }
-function regArm() {
+function regArm(quick = false) {
   regStop();
   const ba = $('siegeJoinA'), bd = $('siegeJoinD');
+  if (quick) {   // the sides are already awake (a withdrawn application): only the ping-pong of the light starts again
+    regLit = 'a'; regPaint();
+    regLoop = setInterval(() => { if (S.mySide) { regStop(); return; } regLit = regLit === 'a' ? 'd' : 'a'; regPaint(); }, REG.dwell);
+    return;
+  }
   ba.classList.add('wait'); bd.classList.add('wait');
   regTimers.push(setTimeout(() => { ba.classList.remove('wait'); ba.disabled = S.phase !== 'reg'; regLit = 'a'; regPaint(); }, REG.first));
   regTimers.push(setTimeout(() => {

@@ -1782,6 +1782,37 @@ console.log('siege of Dinaburg event (createGame, controlled clock):');
   ok(C.last('siegeEnd') && C.last('siegeEnd').winner === 'd', 'the end names the winning side');
   g.stop();
 }
+{   // the call nobody answers, the call of one side only, and a side switch held to the balance
+  let clock = 2.5e6;
+  const g = createGame({ world: flatWorld(), now: () => clock, name: 'siege3', itemCount: 4 });
+  const tick = ms => { const n = Math.max(1, Math.ceil(ms / 200)); for (let k = 0; k < n; k++) { clock += ms / n; g.stepSiege(); } };
+  g.addBot();
+  ok(g.siegeStart() === 'no-players', 'the bots alone do not call the siege');
+  const H = seat(g, conn()); msg(H, { t: 'join', name: 'Одиночка', x: -2700, z: -200, yaw: 0 });
+  const h = H.handle.player;
+  ok(g.siegeStart() === 'ok', 'a human on the server: the registration opens');
+  tick(SIEGE.regMs + 100);
+  ok(!g.siege && H.last('siegeEnd') && H.last('siegeEnd').reason === 'empty', 'nobody signed up: the call is cancelled, not a battle of bots');
+  ok(![...g.players.values()].some(p => p.siege), 'the bots are let go with it');
+  ok(g.siegeNextAt >= clock + SIEGE.gapMs - 1000, 'the next call waits the usual gap');
+  g.removeBot();
+  ok(g.siegeStart() === 'ok', 'the admin calls it again');
+  msg(H, { t: 'siegeJoin', side: 'a' });
+  tick(SIEGE.regMs + 100);
+  ok(!g.siege && H.last('siegeEnd').reason === 'empty' && H.all('chat').some(m => /гарнизон — никого/.test(m.text)), 'one side alone and no bots to fill the other: no battle');
+  ok(Math.hypot(h.x - -2700, h.z - -200) < 3 && !h.siege && !h.siegeBack, 'the signed-up attacker stays where he stood');
+  // a switch moves one from the other side: 3 attackers against him alone, his move would make it 4 to none
+  g.siegeStart(); msg(H, { t: 'siegeJoin', side: 'd' });
+  const others = [];
+  for (let i = 0; i < SIEGE.balance; i++) { const c = seat(g, conn()); msg(c, { t: 'join', name: 'Боец' + i, x: -2700, z: -200, yaw: 0 }); msg(c, { t: 'siegeJoin', side: 'a' }); others.push(c); }
+  ok(others.every(c => c.handle.player.siege === 'a'), 'three attackers against one defender is within the balance');
+  msg(H, { t: 'siegeJoin', side: 'a' });
+  ok(h.siege === 'd' && H.last('siegeDeny') && H.last('siegeDeny').reason === 'balance', 'the switch is counted without him: 4 to 0 is refused');
+  msg(others[0], { t: 'siegeJoin', side: 'd' });
+  ok(others[0].handle.player.siege === 'd', 'a switch towards the smaller side is let through');
+  g.siegeStop();
+  g.stop();
+}
 
 /* ---------- 2q. the siege dome stops bullets from either side and releases them when it falls ---------- */
 console.log('siege dome ballistics (createGame, controlled clock):');
@@ -1794,10 +1825,14 @@ console.log('siege dome ballistics (createGame, controlled clock):');
   msg(outside, { t: 'join', name: 'Снаружи', x: SIEGE.cx, z: zOut, yaw: Math.PI });
   msg(highOutside, { t: 'join', name: 'Высота', x: SIEGE.cx + 35, z: zOut, yaw: Math.PI });
   msg(inside, { t: 'join', name: 'Внутри', x: SIEGE.cx, z: zIn, yaw: 0 });
-  g.siegeStart(); clock += SIEGE.regMs - 20; g.stepSiege();
+  g.siegeStart();
+  // two who signed up (a siege nobody answers is cancelled); the three of the test watch it as bystanders
+  const fighters = ['a', 'd'].map(side => { const c = seat(g, conn()); msg(c, { t: 'join', name: 'Боец-' + side, x: SIEGE.cx + 300, z: SIEGE.cz, yaw: 0 }); msg(c, { t: 'siegeJoin', side }); return c.handle.player; });
+  clock += SIEGE.regMs - 20; g.stepSiege();
   ok(g.siege && g.siege.phase === 'reg', 'the registration stays open up to its deadline');
   msg(outside, { t: 'shoot', w: 0, rays: [[0, 0, -1]] });
   msg(highOutside, { t: 'shoot', w: 0, rays: [[0, 0.25, -0.96825]] }); clock += 40; g.stepSiege();
+  for (const f of fighters) { f.x = SIEGE.cx + 300; f.z = SIEGE.cz + (f.siege === 'a' ? -560 : 0); }   // off the line of fire of the test
   clock += 500; g.stepBullets();
   ok(g.siege && g.siege.phase === 'prep', 'the dome is active before the assault');
   ok(Math.abs(g.siegeState().dome.rise - 0.375) < 0.001, 'the dome snapshot carries the live rise for a late joiner');

@@ -9,6 +9,7 @@
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
 | Claude | claude/magical-hamilton-fh8tt9 | Фото-текстуры земли (трава, асфальт, брусчатка, гравий) | src/render/textures.js, textures/detail_*.webp |
+| Claude | claude/sturm-dinaburg-event-3d1b43 | Ивент «Штурм Динабурга»: регистрация, ход, купол | src/game/siege.js, src/ui/lobby.js, server/game.mjs (siege), server/events.mjs, server/bots.mjs |
 
 ## Автономный цикл улучшений
 
