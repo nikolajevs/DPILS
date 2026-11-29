@@ -1029,6 +1029,12 @@ function onMsg(m) {
     case 'chat': feed(m.text, 'sys'); break;
     case 'full': el('mpMsg').textContent = 'На сервере нет мест.'; break;
     case 'auth-required': el('mpMsg').textContent = 'Сервер пускает только игроков с аккаунтом: войдите или зарегистрируйтесь.'; requireAccount(); break;
+    case 'kicked': case 'banned': {   // the admin panel put the player out (server/admin.mjs): the screen says why, in the lobby and over the fight
+      const left = +m.left || 0, term = left ? ' ещё на ' + (left < 7200000 ? Math.ceil(left / 60000) + ' мин' : left < 172800000 ? Math.round(left / 3600000) + ' ч' : Math.round(left / 86400000) + ' дн') : ' навсегда';
+      const text = m.t === 'kicked' ? 'Вас исключил администратор' + (m.why ? ': ' + m.why : '') + '.' : 'Аккаунт заблокирован администратором' + term + (m.why ? ': ' + m.why : '') + '.';
+      el('mpMsg').textContent = text; const h = el('mpOver').querySelector('h2'); if (h) h.textContent = text;
+      break;
+    }
   }
 }
 
@@ -1093,7 +1099,7 @@ function join(local) {   // local: { bots, level, mode, arena, time } for the ga
   ws.onopen = () => { const s = spawnPoint(); ws.send(JSON.stringify({ t: 'join', name, char: el('mpChar').value || undefined, key: local ? undefined : playerKey() || undefined, ...s })); };
   ws.onmessage = e => { try { onMsg(JSON.parse(e.data)); } catch (err) { console.error(err); } };
   ws.onerror = () => { if (!MP.started) msg.textContent = 'Не удалось подключиться к ' + url; };
-  ws.onclose = () => { setWhere('lobby'); nadeCancel(); stopZoneSounds(); el('nadeWarn').hidden = true; clearStorm(); clearSiege(); document.body.classList.remove('storm', 'storm-out', 'match-soon'); if (MP.started) { el('mpDead').hidden = true; el('stormDead').hidden = true; el('mpOver').hidden = false; if (document.pointerLockElement) document.exitPointerLock(); } else { el('goPlay').disabled = false; el('goTrain').disabled = false; if (!/^(На сервере|Не удалось|Сервер пускает|Шторм|Раунд|Такого)/.test(msg.textContent)) msg.textContent = 'Соединение закрыто.'; } };
+  ws.onclose = () => { setWhere('lobby'); nadeCancel(); stopZoneSounds(); el('nadeWarn').hidden = true; clearStorm(); clearSiege(); document.body.classList.remove('storm', 'storm-out', 'match-soon'); if (MP.started) { el('mpDead').hidden = true; el('stormDead').hidden = true; el('mpOver').hidden = false; if (document.pointerLockElement) document.exitPointerLock(); } else { el('goPlay').disabled = false; el('goTrain').disabled = false; if (!/^(На сервере|Не удалось|Сервер пускает|Шторм|Раунд|Такого|Вас исключил|Аккаунт заблокирован)/.test(msg.textContent)) msg.textContent = 'Соединение закрыто.'; } };
 }
 let uiReady = false;
 function initUi() {   // the fields of the player and of the training: once, when the start card first needs them (or when the city is ready)

@@ -23,6 +23,12 @@
    Servers: one process holds the list of servers (index.mjs SERVERS); every door that reads or drives the fight
    works on the server named by ?srv=<n> (the first one without it), the overview lists them all, and the books
    (the accounts, the teams) reach every server at once.
+   Chat and moderation (the «Чат» and «Модерация» tabs): the fights and the team chat write every line into a ring of
+   the panel (chat(): the last 600 — the players' lines, the team lines, the server's own lines and the admin's), and
+   /admin/api/chat reads it incrementally like the journal, by kind, server and text. The bans and the mutes of the
+   accounts are a book of their own (moderation.mjs): /ban puts out whoever plays with the account on every server and
+   keeps it out, /mute closes its fight and team chat; both for a term or forever, with a reason the player reads;
+   /unban and /unmute lift them, /moderation lists the live ones and the history.
    Restart: POST /admin/api/restart saves the books, warns the fight in the chat and lets the process exit (code 0)
    after a short grace — the supervisor brings it back (pm2 autorestart, systemd Restart=always); a bare `node
    server/index.mjs` without a supervisor just stops. The sessions and the login tries live in the process memory,
@@ -35,13 +41,15 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { idOf } from './leaderboard.mjs';
 import { CARGO, HOLY, SIEGE } from './combat.mjs';
+import { MOD_MAX_MS } from './moderation.mjs';
 
-const TTL = 12 * 3600 * 1000, MAX_SESSIONS = 64, LOG_CAP = 1000;
-const ENV_KEYS = ['PORT', 'SERVER_NAME', 'SERVERS', 'SERVER_STEP_MIN', 'ARENA', 'BOTS', 'BOT_LEVEL', 'WIN_SCORE', 'MATCH', 'DAY_MIN', 'LEADERBOARD', 'ACCOUNTS', 'TEAMS', 'EVENTS', 'STATIC', 'NODE_ENV'];
+const TTL = 12 * 3600 * 1000, MAX_SESSIONS = 64, LOG_CAP = 1000, CHAT_CAP = 600;
+const ENV_KEYS = ['PORT', 'SERVER_NAME', 'SERVERS', 'SERVER_STEP_MIN', 'ARENA', 'BOTS', 'BOT_LEVEL', 'WIN_SCORE', 'MATCH', 'DAY_MIN', 'LEADERBOARD', 'ACCOUNTS', 'TEAMS', 'EVENTS', 'MODERATION', 'STATIC', 'NODE_ENV'];
+const CHAT_KINDS = ['say', 'team', 'squad', 'sys', 'admin'];
 const mb = b => Math.round(b / 1048576 * 10) / 10;
 
-export function createAdmin({ pass, game: one = null, games = one ? [one] : [], stepMin = 0, accounts = null, board = null, teams = null, social = null, events = null, clients = () => 0, sockets = () => [], files = [] }) {
-  if (!pass) return { route: () => false, note: () => {} };   // no password — no panel: the paths fall through to the usual 404
+export function createAdmin({ pass, game: one = null, games = one ? [one] : [], stepMin = 0, accounts = null, board = null, teams = null, social = null, events = null, mod = null, clients = () => 0, sockets = () => [], files = [] }) {
+  if (!pass) return { route: () => false, note: () => {}, chat: () => {} };   // no password — no panel: the paths fall through to the usual 404, the chat is not kept
   const page = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'admin.html'), 'utf8');
   const want = crypto.createHash('sha256').update(String(pass)).digest();
   const sessions = new Map();   // token → { at, ip }
@@ -65,6 +73,15 @@ export function createAdmin({ pass, game: one = null, games = one ? [one] : [], 
   process.on('warning', w => push('warn', 'process warning: ' + (w.stack || w.message)));
   process.on('uncaughtExceptionMonitor', e => push('error', 'uncaughtException: ' + (e && e.stack || e)));
   process.on('unhandledRejection', r => { push('error', 'unhandledRejection: ' + (r && r.stack || r)); throw r; });   // logged, then the usual crash
+
+  /* ---- the chat feed: every line of the fights and of the team chat (index.mjs passes chat() to them) ---- */
+  const chatLog = []; let chatSeq = 1, chatPlayers = 0;   // chatPlayers: the players' lines ever said — the panel's «new in the chat» badge
+  function chat(line) {
+    if (!line || !CHAT_KINDS.includes(line.kind)) return;
+    if (line.kind === 'say' || line.kind === 'team' || line.kind === 'squad') chatPlayers++;
+    chatLog.push({ id: chatSeq++, t: Date.now(), srv: +line.srv || 0, kind: line.kind, pid: line.id || undefined, name: line.name || '', acct: line.acct || '', tag: line.tag || '', text: String(line.text || '').slice(0, 300) });
+    if (chatLog.length > CHAT_CAP) chatLog.splice(0, chatLog.length - CHAT_CAP);
+  }
 
   /* ---- the event-loop probe and the cpu meter ---- */
   let lagLast = 0, lagMax = 0, lagPrev = Date.now(); const lagRing = [];
@@ -120,7 +137,21 @@ export function createAdmin({ pass, game: one = null, games = one ? [one] : [], 
   const pick = q => games[(+q.get('srv') || 1) - 1] || games[0];
   const refreshAll = () => { for (const g of games) g.refreshClans(); };
   const humans = () => games.flatMap(g => [...g.players.values()].filter(p => !p.bot));
-  const saveAll = () => { if (accounts) accounts.save(); if (board) board.save(); if (teams) teams.save(); };
+  const saveAll = () => { if (accounts) accounts.save(); if (board) board.save(); if (teams) teams.save(); if (mod) mod.save(); };
+  const srvNo = g => games.indexOf(g) + 1;
+  // the public view of a ban or a mute: the time left goes with it (0 — forever)
+  const modView = e => e && { name: e.name, at: e.at, until: e.until, left: e.until ? Math.max(0, e.until - Date.now()) : 0, why: e.why };
+  // the minutes of a term from the panel: 0 or nothing — forever; longer than ten years — forever too
+  const termMs = min => { const n = +min; return Number.isFinite(n) && n > 0 && n * 60000 < MOD_MAX_MS ? Math.round(n * 60000) : 0; };
+  const termRu = ms => !ms ? 'навсегда' : ms % 86400000 === 0 ? 'на ' + ms / 86400000 + ' дн' : ms % 3600000 === 0 ? 'на ' + ms / 3600000 + ' ч' : 'на ' + Math.round(ms / 60000) + ' мин';
+  // the nick of the account as it was registered; without the accounts book any nick goes as it is
+  const acctName = name => { const s = String(name || '').trim().slice(0, 32); return !s ? null : accounts ? accounts.find(s) : s; };
+  const rowOf = (g, p) => ({
+    id: p.id, srv: srvNo(g), name: p.name, acct: p.acct || '', tag: p.clan ? p.clan.tag : '', bot: !!p.bot, char: p.char,
+    kills: p.kills, deaths: p.deaths, dmg: Math.round(p.st.dmg), acc: p.st.shots ? Math.round(100 * p.st.hitShots / p.st.shots) : 0,
+    ping: p.bot ? null : Math.round(p.rtt), hp: Math.max(0, Math.round(p.hp)), alive: p.alive, x: Math.round(p.x), z: Math.round(p.z),
+    wep: p.wep, mark: p.markUntil > Date.now(), since: p.joinedAt || 0, muted: !!(mod && p.acct && mod.muteOf(p.acct)),
+  });
   const envView = () => { const e = {}; for (const k of ENV_KEYS) if (process.env[k] !== undefined) e[k] = String(process.env[k]); e.ADMIN_PASS = '(задан)'; return e; };
   const circle = c => c && { x: Math.round(c.x), z: Math.round(c.z), r: c.r == null ? 0 : Math.round(c.r) };
 
@@ -131,25 +162,73 @@ export function createAdmin({ pass, game: one = null, games = one ? [one] : [], 
       return {
         server: game.health(), servers: games.map(g => { const h = g.health(); return { id: h.id, name: h.name, players: h.players, bots: h.bots, match: h.match || null, storm: h.storm ? { alive: h.storm.alive } : null }; }), uptime: Math.round(process.uptime()), boot: bootAt, node: process.version,
         mem: Math.round(mem.rss / 1048576), heap: Math.round(mem.heapUsed / 1048576), clients: clients(),
-        loop: { last: lagLast, max: lagMax }, journal: { errors: totals.error, warns: totals.warn, held: logs.length },
+        loop: { last: lagLast, max: lagMax }, journal: { errors: totals.error, warns: totals.warn, held: logs.length }, chat: { players: chatPlayers, last: chatSeq - 1 },
         http: { total: http.total, perMin: perMin(), s4: http.s4, s5: http.s5 },
-        counts: { accounts: accounts ? accounts.count() : null, board: board ? board.count() : null, teams: teams ? teams.count() : null, online: social ? social.online() : null },
+        counts: { accounts: accounts ? accounts.count() : null, board: board ? board.count() : null, teams: teams ? teams.count() : null, online: social ? social.online() : null, bans: mod ? mod.count().bans : null, mutes: mod ? mod.count().mutes : null },
         files: files.map(f => { try { const st = fs.statSync(f.path); return { name: f.name, size: st.size, mtime: st.mtimeMs }; } catch (e) { return { name: f.name, size: 0, mtime: 0 }; } }),
         env: { name: process.env.SERVER_NAME || 'Даугавпилс', arena: process.env.ARENA || '', bots: process.env.BOTS || '0', level: process.env.BOT_LEVEL || 'normal', match: process.env.MATCH === 'off' ? 'off' : 'on', day: process.env.DAY_MIN || '120', servers: games.length, step: String(stepMin) },
       };
     },
-    'GET /players': () => ({
-      rows: [...game.players.values()].map(p => ({
-        id: p.id, name: p.name, acct: p.acct || '', tag: p.clan ? p.clan.tag : '', bot: !!p.bot, char: p.char,
-        kills: p.kills, deaths: p.deaths, dmg: Math.round(p.st.dmg), acc: p.st.shots ? Math.round(100 * p.st.hitShots / p.st.shots) : 0,
-        ping: p.bot ? null : Math.round(p.rtt), hp: Math.max(0, Math.round(p.hp)), alive: p.alive, x: Math.round(p.x), z: Math.round(p.z),
-        wep: p.wep, mark: p.markUntil > Date.now(), since: p.joinedAt || 0,
-      })).sort((a, b) => (a.bot ? 1 : 0) - (b.bot ? 1 : 0) || b.kills - a.kills || a.id - b.id),
-    }),
+    // the fight of the chosen server, or (?all=1) the people of every server at once — the bots stay on their own servers
+    'GET /players': (m, q) => {
+      const all = q.get('all') === '1';
+      const rows = all ? games.flatMap(g => [...g.players.values()].filter(p => !p.bot).map(p => rowOf(g, p))) : [...game.players.values()].map(p => rowOf(game, p));
+      return { all, moderation: !!mod, rows: rows.sort((a, b) => (a.bot ? 1 : 0) - (b.bot ? 1 : 0) || b.kills - a.kills || a.srv - b.srv || a.id - b.id) };
+    },
     'POST /kick': m => game.kick(m.id, String(m.why || '')) ? { ok: true } : { code: 404, error: 'no-player' },
+    // a line in the chat of the chosen server, or (all) of every server
     'POST /say': m => {
       const t = String(m.text || '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
-      return t && game.say('🛡 Админ: ' + t) ? { ok: true } : { code: 400, error: 'empty' };
+      if (!t) return { code: 400, error: 'empty' };
+      const to = m.all ? games : [game];
+      for (const g of to) g.say('🛡 Админ: ' + t);
+      return { ok: true, servers: to.length };
+    },
+    // the chat feed: incremental by id (?after=), by kind (?kind=say,team,…), by server (?in=<n>, 0 — all) and by text
+    'GET /chat': (m, q) => {
+      const after = +q.get('after') || 0, inSrv = +q.get('in') || 0, needle = (q.get('q') || '').toLowerCase();
+      const kinds = (q.get('kind') || '').split(',').filter(k => CHAT_KINDS.includes(k));
+      let rows = chatLog.filter(e => e.id > after);
+      if (kinds.length) rows = rows.filter(e => kinds.includes(e.kind));
+      if (inSrv) rows = rows.filter(e => e.srv === inSrv || e.kind === 'squad');   // the team chat lives above the servers
+      if (needle) rows = rows.filter(e => (e.name + ' ' + e.text).toLowerCase().includes(needle));
+      return { entries: rows.slice(-300), last: chatSeq - 1, held: chatLog.length, cap: CHAT_CAP, servers: games.length };
+    },
+    'POST /chat/clear': () => { chatLog.length = 0; return { ok: true }; },
+    // the moderation: the live bans and mutes (with where the player is now) and the history of the actions
+    'GET /moderation': () => {
+      if (!mod) return { code: 501, error: 'off' };
+      const l = mod.list(), here = name => ({ where: social ? social.whereOf(name) : null, fight: humans().filter(p => p.acct && p.acct.toLowerCase() === name.toLowerCase()).length });
+      return { bans: l.bans.map(e => ({ ...modView(e), ...here(e.name) })), mutes: l.mutes.map(e => ({ ...modView(e), ...here(e.name) })), history: mod.history(100) };
+    },
+    'POST /ban': m => {
+      if (!mod) return { code: 501, error: 'off' };
+      const name = acctName(m.name); if (!name) return { code: 404, error: 'no-user' };
+      const r = mod.ban(name, { ms: termMs(m.min), why: m.why });
+      if (r.error) return { code: 400, error: r.error };
+      let out = 0; for (const g of games) out += g.banOut(name, r.entry);   // whoever plays with it now goes, on any server
+      mod.save(); return { ok: true, ban: modView(r.entry), out };
+    },
+    'POST /unban': m => {
+      if (!mod) return { code: 501, error: 'off' };
+      if (!mod.unban(String(m.name || ''))) return { code: 404, error: 'no-ban' };
+      mod.save(); return { ok: true };
+    },
+    'POST /mute': m => {
+      if (!mod) return { code: 501, error: 'off' };
+      const name = acctName(m.name); if (!name) return { code: 404, error: 'no-user' };
+      const r = mod.mute(name, { ms: termMs(m.min), why: m.why });
+      if (r.error) return { code: 400, error: r.error };
+      const line = '🔇 Администратор закрыл вам чат ' + termRu(r.entry.until ? r.entry.until - r.entry.at : 0) + (r.entry.why ? ': ' + r.entry.why : '');
+      let told = 0; for (const g of games) told += g.tell(name, line);
+      mod.save(); return { ok: true, mute: modView(r.entry), told };
+    },
+    'POST /unmute': m => {
+      if (!mod) return { code: 501, error: 'off' };
+      const e = mod.muteOf(String(m.name || ''));
+      if (!mod.unmute(String(m.name || ''))) return { code: 404, error: 'no-mute' };
+      for (const g of games) g.tell(e.name, '🔈 Администратор снова открыл вам чат');
+      mod.save(); return { ok: true };
     },
     'POST /bots': m => {
       const n = Math.max(0, Math.min(63, Math.round(+m.n || 0)));
@@ -200,7 +279,7 @@ export function createAdmin({ pass, game: one = null, games = one ? [one] : [], 
       if (!accounts) return { code: 501, error: 'off' };
       const r = accounts.list({ q: q.get('q') || '', limit: +q.get('limit') || 200 });
       const inFight = new Set(humans().map(p => p.acct));
-      return { total: r.total, rows: r.rows.map(u => ({ ...u, tag: teams ? (teams.of(u.name) || {}).tag || '' : '', fight: inFight.has(u.name), where: social ? social.whereOf(u.name) : null })) };
+      return { total: r.total, moderation: !!mod, rows: r.rows.map(u => ({ ...u, tag: teams ? (teams.of(u.name) || {}).tag || '' : '', fight: inFight.has(u.name), where: social ? social.whereOf(u.name) : null, ban: mod ? modView(mod.banOf(u.name)) || null : null, mute: mod ? modView(mod.muteOf(u.name)) || null : null })) };
     },
     'POST /accounts/pass': m => {
       if (!accounts) return { code: 501, error: 'off' };
@@ -368,5 +447,5 @@ export function createAdmin({ pass, game: one = null, games = one ? [one] : [], 
     });
     return true;
   }
-  return { route, note };
+  return { route, note, chat };
 }

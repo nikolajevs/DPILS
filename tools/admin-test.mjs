@@ -18,6 +18,7 @@ import { createBoard, idOf } from '../server/leaderboard.mjs';
 import { createTeams } from '../server/teams.mjs';
 import { createAdmin } from '../server/admin.mjs';
 import { createEvents } from '../server/events.mjs';
+import { createModeration } from '../server/moderation.mjs';
 import { CARGO, HOLY } from '../server/combat.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -79,6 +80,29 @@ console.log('admin events (the settings store):');
   E3.reset('holy');
 }
 
+/* ---------- 1c. the moderation book ---------- */
+console.log('admin moderation (the bans and the mutes):');
+{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dpils-mod-'));
+  const file = path.join(dir, 'moderation.json');
+  let clock = 1000000;
+  const M = createModeration({ file, now: () => clock });
+  ok(M.ban('Аня', { ms: 3600000, why: '  читы\u0007  в бою ' }).entry.until === clock + 3600000 && M.banOf('аня').why === 'читы в бою', 'a ban for an hour, any case, the reason cleaned');
+  ok(M.mute('Боря', { ms: 0 }).entry.until === 0 && M.muteOf('БОРЯ') && M.silenced('боря') && M.silenced('аня'), 'a mute forever; the ban silences too');
+  ok(M.ban('', {}).error === 'no-user', 'a ban without a nick refused');
+  ok(M.list().bans.length === 1 && M.list().mutes.length === 1 && M.count().bans === 1, 'the live lists');
+  M.save();
+  const M2 = createModeration({ file, now: () => clock });
+  ok(M2.banOf('Аня') && M2.muteOf('Боря') && M2.history().length === 2 && M2.history()[0].act === 'mute', 'the book survives a reload, the history newest first');
+  clock += 3600001;
+  ok(!M2.banOf('Аня') && M2.list().bans.length === 0 && M2.muteOf('Боря'), 'the ban runs out by itself, the endless mute stays');
+  ok(M2.unmute('боря') && !M2.unmute('боря') && !M2.silenced('Боря') && M2.history()[0].act === 'unmute', 'the unmute, twice is false, in the history');
+  ok(!M2.unban('Аня'), 'lifting a ban that ran out is false');
+  for (let k = 0; k < 230; k++) M2.mute('x' + k, { ms: 60000 });
+  ok(M2.history(500).length === 200, 'the history is capped');
+  ok(createModeration({ file: null }).ban('Вася', {}).entry, 'a fileless book works in memory');
+}
+
 /* ---------- 2. the live doors ---------- */
 console.log('admin doors (a live server):');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dpils-admin-live-'));
@@ -87,7 +111,7 @@ const PORT = await freePort();
 const BASE = 'http://127.0.0.1:' + PORT;
 let child = null, serverLog = '';
 function startServer() {
-  child = spawn(process.execPath, ['server/index.mjs'], { cwd: ROOT, env: { ...process.env, PORT: String(PORT), ADMIN_PASS: 'test-admin-pass', BOTS: '2', SERVER_NAME: 'Тест', ACCOUNTS: path.join(dir, 'accounts.json'), LEADERBOARD: path.join(dir, 'leaderboard.json'), TEAMS: path.join(dir, 'teams.json'), EVENTS: path.join(dir, 'events.json') }, stdio: ['ignore', 'pipe', 'pipe'] });
+  child = spawn(process.execPath, ['server/index.mjs'], { cwd: ROOT, env: { ...process.env, PORT: String(PORT), ADMIN_PASS: 'test-admin-pass', BOTS: '2', SERVER_NAME: 'Тест', ACCOUNTS: path.join(dir, 'accounts.json'), LEADERBOARD: path.join(dir, 'leaderboard.json'), TEAMS: path.join(dir, 'teams.json'), EVENTS: path.join(dir, 'events.json'), MODERATION: path.join(dir, 'moderation.json') }, stdio: ['ignore', 'pipe', 'pipe'] });
   child.stdout.on('data', d => { serverLog += d; }); child.stderr.on('data', d => { serverLog += d; });
   return child;
 }
@@ -131,7 +155,7 @@ try {
   const api = (p, o = {}) => req('/admin/api/' + p, { ...o, token: tok });
 
   const ov = await api('overview');
-  ok(ov.j.ok && ov.j.server.bots === 2 && ov.j.counts.accounts === 0 && ov.j.server.match && ov.j.env.name === 'Тест' && ov.j.files.length === 4, 'the overview: the fight, the counts, the match, the files');
+  ok(ov.j.ok && ov.j.server.bots === 2 && ov.j.counts.accounts === 0 && ov.j.server.match && ov.j.env.name === 'Тест' && ov.j.files.length === 5 && ov.j.counts.bans === 0, 'the overview: the fight, the counts, the match, the files');
   ok(ov.j.loop && typeof ov.j.loop.last === 'number' && ov.j.journal && typeof ov.j.journal.errors === 'number' && typeof ov.j.http.total === 'number', 'the overview carries the loop lag, the journal counters and the http counters');
   // the journal: the startup line of the console and the refused login are in it
   let lg = (await api('logs')).j;
@@ -193,6 +217,66 @@ try {
   const no9 = await new Promise((res, rej) => { ws9.once('message', raw => res(JSON.parse(raw.toString()))); ws9.once('error', rej); });
   ok(no9.t === 'noserver', 'a door beyond the list is no game');
   ws9.close();
+
+  // the chat feed and the moderation: the player's line in the feed, the mute closes the chat, the ban puts out and keeps out
+  {
+    const wsA = await join('Аня', reg.j.key);
+    const heard = waitFor(wsA, m => m.t === 'say' && m.text === 'всем привет');
+    wsA.send(JSON.stringify({ t: 'chat', text: 'всем привет' }));
+    await heard;
+    const ch = (await api('chat')).j;
+    ok(ch.ok && ch.entries.some(e => e.kind === 'say' && e.name === 'Аня' && e.acct === 'Аня' && e.srv === 1 && e.text === 'всем привет'), 'the player line in the chat feed, with the account and the server');
+    ok(ch.entries.some(e => e.kind === 'sys' && e.text.includes('Аня в игре')) && ch.entries.some(e => e.kind === 'admin' && e.text.includes('проверка связи')), 'the server lines and the admin line in the feed');
+    ok((await api('chat', { q: '?kind=say' })).j.entries.every(e => e.kind === 'say') && (await api('chat', { q: '?in=3' })).j.entries.every(e => e.srv === 3 || e.kind === 'squad'), 'the feed filters by kind and by server');
+    ok((await api('chat', { q: '?after=' + ch.last + '&kind=say' })).j.entries.length === 0, 'the incremental read of the feed');
+    // the mute
+    const told = waitFor(wsA, m => m.t === 'chat' && m.text.includes('закрыл вам чат'));
+    const mu = (await api('mute', { method: 'POST', body: { name: 'аня', min: 30, why: 'спам' } })).j;
+    ok(mu.ok && mu.mute.name === 'Аня' && mu.mute.left > 29 * 60000 && mu.told === 1, 'the mute for 30 minutes, the nick as registered, the player told');
+    ok((await told).text.includes('на 30 мин: спам'), 'the player reads the term and the reason');
+    await sleep(750);   // past the chat's own rate limit
+    const refused = waitFor(wsA, m => m.t === 'chat' && m.text.includes('Чат для вас закрыт'));
+    wsA.send(JSON.stringify({ t: 'chat', text: 'а я всё равно' }));
+    ok((await refused).text.includes('спам'), 'a silenced line is refused with the reason');
+    ok(!(await api('chat')).j.entries.some(e => e.text === 'а я всё равно'), 'the silenced line never reaches the chat');
+    ok((await api('players')).j.rows.find(r => r.name === 'Аня').muted, 'the players list marks the mute');
+    ok((await api('mute', { method: 'POST', body: { name: 'Никто', min: 5 } })).status === 404, 'a mute of no account is a 404');
+    const reopened = waitFor(wsA, m => m.t === 'chat' && m.text.includes('снова открыл'));
+    ok((await api('unmute', { method: 'POST', body: { name: 'Аня' } })).j.ok, 'the unmute');
+    await reopened;
+    ok((await api('unmute', { method: 'POST', body: { name: 'Аня' } })).status === 404, 'a second unmute is a 404');
+    // the ban: out of the fight now, out of every server until lifted
+    const banned = waitFor(wsA, m => m.t === 'banned');
+    const closedA = new Promise(res => wsA.once('close', res));
+    const bn = (await api('ban', { method: 'POST', body: { name: 'Аня', min: 60, why: 'читы' } })).j;
+    ok(bn.ok && bn.out === 1 && bn.ban.until > Date.now(), 'the ban for an hour puts out the player in the fight');
+    const bm = await banned; await closedA;
+    ok(bm.why === 'читы' && bm.left > 59 * 60000, 'the player reads the term and the reason');
+    const wsB = new WebSocket('ws://127.0.0.1:' + PORT + '/play/2');
+    await new Promise((res, rej) => { wsB.once('open', res); wsB.once('error', rej); });
+    const refusedJoin = waitFor(wsB, m => m.t === 'banned' || m.t === 'hello' || m.t === 'closed');
+    wsB.send(JSON.stringify({ t: 'join', name: 'Аня', key: reg.j.key, char: 'soldier', x: -1487, z: 1263, yaw: 0 }));
+    ok((await refusedJoin).t === 'banned', 'the banned account cannot join another server');
+    wsB.close();
+    const md = (await api('moderation')).j;
+    ok(md.ok && md.bans.length === 1 && md.bans[0].name === 'Аня' && md.bans[0].why === 'читы' && md.bans[0].left > 0 && md.mutes.length === 0 && md.history[0].act === 'ban' && md.history.some(h => h.act === 'unmute'), 'the moderation list and the history');
+    ok((await api('accounts')).j.rows.find(u => u.name === 'Аня').ban.why === 'читы', 'the accounts list carries the ban');
+    ok(JSON.parse(fs.readFileSync(path.join(dir, 'moderation.json'), 'utf8')).bans['аня'], 'the ban saved to the file');
+    ok((await api('ban', { method: 'POST', body: { name: 'Никто' } })).status === 404, 'a ban of no account is a 404');
+    ok((await api('unban', { method: 'POST', body: { name: 'Аня' } })).j.ok && (await api('unban', { method: 'POST', body: { name: 'Аня' } })).status === 404, 'the unban, twice is a 404');
+    const wsC = await join('Аня', reg.j.key);
+    ok(wsC.readyState === WebSocket.OPEN, 'after the unban the account joins again');
+    // the admin's line to every server at once, and the people of every server in one list
+    const allLine = waitFor(wsC, m => m.t === 'chat' && m.text.includes('всем серверам'));
+    const sa = (await api('say', { method: 'POST', body: { text: 'всем серверам', all: true } })).j;
+    ok(sa.ok && sa.servers === 4, 'the admin line to every server');
+    await allLine;
+    ok((await api('chat', { q: '?kind=admin' })).j.entries.filter(e => e.text.includes('всем серверам')).length === 4, 'the feed keeps the line of each server');
+    const pa = (await api('players', { q: '?all=1' })).j;
+    ok(pa.all && pa.rows.length === 1 && pa.rows[0].name === 'Аня' && pa.rows[0].srv === 1, 'the players of every server: the people, not the bots');
+    ok((await api('chat/clear', { method: 'POST', body: {} })).j.ok && !(await api('chat')).j.entries.some(e => e.text.includes('всем серверам')), 'the feed cleared');
+    const goneC = new Promise(res => wsC.once('close', res)); wsC.close(); await goneC;
+  }
 
   // the cargo on demand
   ok((await api('cargo', { method: 'POST', body: {} })).j.ok, 'the cargo dropped');
@@ -260,6 +344,17 @@ try {
   const socNote = waitFor(soc, m => m.t === 'note');
   soc.send(JSON.stringify({ t: 'create', name: 'Двинские волки', tag: 'DVN' }));
   await socNote;
+  // the mute closes the team chat too; after the unmute the team line reaches the feed
+  await api('mute', { method: 'POST', body: { name: 'Аня', min: 10 } });
+  const socMuted = waitFor(soc, m => m.t === 'err' && m.code === 'muted');
+  soc.send(JSON.stringify({ t: 'say', text: 'тихо' }));
+  ok((await socMuted).text.includes('закрыт администратором'), 'the mute closes the team chat too');
+  await api('unmute', { method: 'POST', body: { name: 'Аня' } });
+  await sleep(650);   // past the team chat's own rate limit
+  const socSaid = waitFor(soc, m => m.t === 'say' && m.text === 'громко');
+  soc.send(JSON.stringify({ t: 'say', text: 'громко' }));
+  await socSaid;
+  ok((await api('chat', { q: '?kind=squad' })).j.entries.some(e => e.text === 'громко' && e.tag === 'DVN' && e.name === 'Аня'), 'the team line in the feed after the unmute');
   let teams = (await api('teams')).j;
   const team = teams.rows.find(t => t.tag === 'DVN');
   ok(team && team.leader === 'Аня' && team.members.length === 1, 'the team in the admin list');
@@ -317,6 +412,7 @@ try {
   const ov2 = await api('overview');
   ok(ov2.j.boot > bootBefore && ov2.j.server.bots === 2 && ov2.j.counts.accounts === 1, 'a new process: fresh boot, the env bots back, the accounts kept');
   ok(!(await api('board')).j.rows.some(r => r.name === 'Аня'), 'the leaderboard kept: the removed account stays removed');
+  ok((await api('moderation')).j.history.some(h => h.act === 'unban'), 'the moderation history kept through the restart');
 
   // the logout closes the session
   ok((await req('/admin/logout', { method: 'POST', token: tok })).j.ok, 'the logout');
