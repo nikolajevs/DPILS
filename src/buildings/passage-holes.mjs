@@ -79,4 +79,4 @@ function footprintHoles(id, rings) {
   return ph.length ? rings.slice(1).concat(ph) : rings.slice(1);
 }
 
-export { MIERA_BRIDGES, MIERA_MOUTH, OC_BODY, OC_WALK, UX, UZ, VX, VZ, W, footprintHoles, mieraOf, ocOffset, ocWalkChain, passageHolesOf };
+export { MIERA_BRIDGES, MIERA_MOUTH, OC_BODY, OC_F, OC_WALK, UX, UZ, VX, VZ, W, footprintHoles, mieraOf, ocOffset, ocWalkChain, passageHolesOf };

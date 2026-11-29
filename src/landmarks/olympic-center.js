@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { STATE } from '../core/state.js';
 import { LMF, LMWHITE, lmW } from './core.js';
 import { lmBar, lmBoxL, lmLathe, lmLit } from './helpers.js';
@@ -6,10 +7,11 @@ import { lmFlag } from './university.js';
 import { GB, polyA } from '../core/geometry.js';
 import { area2, hb, pip, reversed, sh, triangulate } from '../core/util.js';
 import { addLight } from '../world/lamp-light.js';
-import { M_PAVE } from '../world/data.js';
+import { COL, M_PAVE } from '../world/data.js';
 import { TERR, bridgeOf, subTris, terrainH } from '../world/terrain.js';
 import { scene } from '../render/renderer.js';
 import { OC_BODY, OC_WALK, ocOffset, ocWalkChain } from '../buildings/passage-holes.mjs';
+import { OCP, lmPondBridge } from '../world/olympic-pond.js';
 
 /* ---- Daugavpils Olimpiskais centrs, Stadiona iela 1 (2009–2010) ----
    The ice arena, the pools, the gyms and the conference hall under one roof, wrapped in a ribbon of brushed
@@ -82,10 +84,11 @@ function ocLedTick(m) {
 
 function lmOlympic(K) {
   const G = K.plain;
-  // the building stands level at the height of the plaza; its walls reach down to the ground by the pond
+  // the building stands level at the height of the plaza (the lidar's, which the fine patch of the pond lays under the
+  // footprint: src/world/olympic-pond.js); its walls reach down to the ground where it lies lower
   let base = 0;
   if (TERR.on) { let lo = 1e9, hi = -1e9; for (const [u, v] of P) { const [x, z] = lmW(f, u, v), t = terrainH(x, z); lo = Math.min(lo, t); hi = Math.max(hi, t); }
-    base = Math.min(hi - 0.15, lo + 2.5); STATE.GBC = (x, y, z) => { const t = terrainH(x, z); return y <= 0.05 ? Math.min(base, t) - 0.25 - t - y : base - t; }; }
+    base = OCP.on ? OCP.plaza : Math.min(hi - 0.15, lo + 2.5); STATE.GBC = (x, y, z) => { const t = terrainH(x, z); return y <= 0.05 ? Math.min(base, t) - 0.25 - t - y : base - t; }; }
   const uvT = t => [t.u0, t.v0, t.u1, t.v0, t.u1, t.v1, t.u0, t.v1];
   // a vertical quad on edge i between k0 and k1, d into the building, bottom ya0/ya1 and top yb0/yb1 at the two ends;
   // the tile t is cut to the part of it that shows (vb: the fraction of its height the quad's bottom stands at)
@@ -289,26 +292,40 @@ function lmOlympic(K) {
 
   /* ================= the grounds ================= */
   const WALK = ocWalkChain();
-  // the floor of the walkway: concrete slabs on the ground under the cove
-  const ground = (ring, col, order) => {
+  // the floor of the walkway: concrete slabs under the cove, level at the plaza (by the pond the ground falls away under
+  // its outer edge: src/world/olympic-pond.js); as the ground layers do not write depth, a copy that does keeps the water
+  // under it from showing through. Walked on as a deck.
+  const ground = (ring, col, order, level = false) => {
     let r = new Float32Array(ring.flatMap(([u, v]) => lmW(f, u, v))); if (area2(r) < 0) r = reversed(r);
-    const t0 = triangulate([r]), { flat, tris } = TERR.on ? subTris(t0.flat, t0.tris, 0.25) : t0, b = new GB(false); b.ensure(flat.length / 2); const v = b.v;
+    const t0 = triangulate([r]), { flat, tris } = TERR.on && !level ? subTris(t0.flat, t0.tris, 0.25) : t0, b = new GB(false); b.ensure(flat.length / 2); const v = b.v;
+    if (level && TERR.on) STATE.GBC = (x, y, z) => base - terrainH(x, z);
     for (let k = 0; k < flat.length; k += 2) b.vert(flat[k], 0, flat[k + 1], 0, 1, 0, col);
+    STATE.GBC = null;
     for (let k = 0; k < tris.length; k += 3) b.triUp(v + tris[k], v + tris[k + 1], v + tris[k + 2]);
-    const m = b.mesh(M_PAVE); if (m) { m.renderOrder = order; m.frustumCulled = false; m.receiveShadow = true; scene.add(m); } };
-  ground([...ocOffset(WALK, 0.05), ...ocOffset(WALK, DW).reverse()], hb('#b3b0aa'), -36.6);
+    const m = b.mesh(M_PAVE); if (m) { m.renderOrder = order; m.frustumCulled = false; m.receiveShadow = true; scene.add(m);
+      if (level) { const d = new THREE.Mesh(m.geometry, new THREE.MeshBasicMaterial({ colorWrite: false })); d.renderOrder = order; d.frustumCulled = false; scene.add(d); } } };
+  ground([...ocOffset(WALK, 0.05), ...ocOffset(WALK, DW).reverse()], hb('#b3b0aa'), -36.6, true);
+  if (TERR.on) { const B = bridgeOf(ocOffset(WALK, DW / 2).flatMap(([u, v]) => lmW(f, u, v)), 1.0); B.H0 = B.H1 = base; }
   // the plaza in front of the arch and the doors, out to the car park: red and grey concrete pavers
   { const front = P.slice(21, 31), dir = ocOffset(front, -1), dist = [1.5, 8, 6.5, 4, 2.5, 1.5, 1.5, 1.5, 1.5, 1.5];
     const out = front.map((p, k) => [p[0] + (dir[k][0] - p[0]) * dist[k], p[1] + (dir[k][1] - p[1]) * dist[k]]);
     ground([...front, ...out.reverse()], hb('#a88e84'), -36.7); }
-  // the railing round the drum's walkway over the pond, the retaining wall under it
+  // the railing round the drum's walkway over the pond (it stops a walker), the retaining wall under it down to the
+  // lowest ground before it along the edge: mostly the water, 2.2 m under the walkway. Over the plaza (y over base): the
+  // ground under the edge falls away
+  const foot = i => { if (!TERR.on) return -2.2; let lo = 1e9; for (let k = 0; k <= 1.001; k += 0.125) { const [x, z] = lmW(f, ...ptL(i, k, -1.6)); lo = Math.min(lo, terrainH(x, z)); }
+    return Math.min(-0.4, lo - 0.3 - base); };
+  if (TERR.on) STATE.GBC = (x, y, z) => base - terrainH(x, z);
   for (let i = 13; i <= 20; i++) {
     const n = Math.max(1, Math.round(E[i].L / 1.5)), N = outN(i);
     for (let m = 0; m <= n; m++) { const k = m / n; lmBar(G, pt(i, k, 0.2, 0), pt(i, k, 0.2, 1.05), 0.05, STEEL); }
     lmBar(G, pt(i, 0, 0.2, 1.05), pt(i, 1, 0.2, 1.05), 0.05, STEEL); lmBar(G, pt(i, 0, 0.2, 0.55), pt(i, 1, 0.2, 0.55), 0.025, STEEL);
-    polyA(G, [pt(i, 0, 0, -2.2), pt(i, 1, 0, -2.2), pt(i, 1, 0, 0.12), pt(i, 0, 0, 0.12)], CONC, N[0], 0, N[2]);
+    { const a = pt(i, 0, 0.2, 0), b = pt(i, 1, 0.2, 0); COL.add(a[0], a[2], b[0], b[2], 0.05, 0); }
+    const y0 = foot(i); polyA(G, [pt(i, 0, 0, y0), pt(i, 1, 0, y0), pt(i, 1, 0, 0.12), pt(i, 0, 0, 0.12)], CONC, N[0], 0, N[2]);
     polyA(G, [pt(i, 0, 0, 0.12), pt(i, 1, 0, 0.12), pt(i, 1, 0.3, 0.12), pt(i, 0, 0.3, 0.12)], sh(CONC, 1.05), 0, 1, 0);
   }
+  STATE.GBC = null;
+  lmPondBridge(G);   // the footbridge over the pond, east of the drum (src/world/olympic-pond.js)
   // flagpoles in front of the arch (five, the national flag on the first), benches by the doors
   for (let q = 0; q < 5; q++) { const w = lmW(f, ...ptL(21, 0.05 + q * 0.22, -5.5));
     if (q === 0) lmFlag(G, w[0], w[1], 0, 11, wdir(E[21].t[0], E[21].t[1]), 2.4); else { lmBar(G, [w[0], 0, w[1]], [w[0], 11, w[1]], 0.09, hb('#d9d9d6')); lmLathe(G, w[0], w[1], 11, [[0, 0], [0.08, 0.04], [0.06, 0.12], [0, 0.16]], 8, hb('#c9c9c4')); } }

@@ -189,19 +189,34 @@ async function terrainDepth(dip) {
       const k = j * nx + i, tw = q[k] - q[k + 1] - q[k + nx] + q[k + nx + 1] > 0; cell(top, k, tw);
     }
   }
+  /* A fine patch that lays out the bed of its water (bed: the pond of Olimpiskais centrs) has a top grid of its own, a
+     1 m lattice tc under the ground itself rather than under the chords of the base ground (with no street lowering it
+     there, a path on the ground would sink under those in a hollow), and over its water too: the bed is the surface, the
+     grid stays under it. Over a steep bank it keeps the water behind the bank from painting itself over the bank's top
+     (the water is drawn last, being transparent). Not where the patch says (skip: across the retaining wall of the drum,
+     whose triangles from the walkway down to the water would cut through the wall). */
+  for (const P of PATCHES) if (P.bed) {
+    const X0 = Math.ceil(P.bb[0]), Z0 = Math.ceil(P.bb[1]), NX = Math.floor(P.bb[2]) - X0 + 1, NZ = Math.floor(P.bb[3]) - Z0 + 1, v0 = top.v;
+    top.ensure(NX * NZ);
+    for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) top.vert(X0 + i, -(P.tc || TOP_CLEAR), Z0 + j, 0, 1, 0, C0);
+    for (let j = 0; j < NZ - 1; j++) for (let i = 0; i < NX - 1; i++) { if (P.skip && P.skip(X0 + i + 0.5, Z0 + j + 0.5)) continue; const k = v0 + j * NX + i; top.triUp(k, k + NX, k + 1); top.triUp(k + 1, k + NX, k + NX + 1); }
+  }
   /* The surface grid lies TOP_CLEAR under the grass (base ground lowered by TOP_CLEAR and by dip, which groundDepth
      drops under streets and paved grounds that sag more), and is drawn AFTER the ground colour layers but BEFORE the
      streets: a street/path that runs below the raised ground then depth-tests against the grass and is hidden, instead
      of painting its white lines over the slope; real roads above the grass pass. Objects behind a crest fail it too. */
   await rest(); const tm = top.mesh(new THREE.MeshBasicMaterial({ colorWrite: false })); if (tm) { tm.renderOrder = -37.8; tm.frustumCulled = false; scene.add(tm); }   // after ground colour (last -38), before streets (-37.5)
   /* over the fine patch (src/world/underpass.js) a 2 m grid, each node 0.5 m under the lowest ground around it, over
-     the cells of the coarse grid it replaces; the water left out as there */
+     the cells of the coarse grid it replaces; the water left out as there. A patch may ask for a finer one (ds, dm: its
+     step and depth), and one whose water lies on its bed (bed: the bed at the level of the surface, the pond of
+     Olimpiskais centrs) keeps it over the water too: there it stays under the surface, and a steep bank hides the water
+     behind it instead of the water painting itself over the bank */
   for (const PATCH of PATCHES) {
-    const S = 2, X0 = TERR.x0 + Math.floor((PATCH.bb[0] - TERR.x0) / s) * s, Z0 = TERR.z0 + Math.floor((PATCH.bb[1] - TERR.z0) / s) * s;
+    const S = PATCH.ds || 2, DM = PATCH.dm || 0.5, X0 = TERR.x0 + Math.floor((PATCH.bb[0] - TERR.x0) / s) * s, Z0 = TERR.z0 + Math.floor((PATCH.bb[1] - TERR.z0) / s) * s;
     const X1 = TERR.x0 + Math.ceil((PATCH.bb[2] - TERR.x0) / s) * s, Z1 = TERR.z0 + Math.ceil((PATCH.bb[3] - TERR.z0) / s) * s, NX = Math.round((X1 - X0) / S) + 1, NZ = Math.round((Z1 - Z0) / S) + 1, v0 = g.v;
     g.ensure(NX * NZ);
-    for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { const x = X0 + i * S, z = Z0 + j * S; let m = 1e9; for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) m = Math.min(m, terrainH(x + di * S, z + dj * S)); g.vert(x, m - terrainH(x, z) - 0.5, z, 0, 1, 0, C0); }
-    for (let j = 0; j < NZ - 1; j++) for (let i = 0; i < NX - 1; i++) { const x = X0 + i * S, z = Z0 + j * S; if (wet(x, z) || wet(x + S, z) || wet(x, z + S) || wet(x + S, z + S)) continue; const k = v0 + j * NX + i; g.triUp(k, k + NX, k + 1); g.triUp(k + 1, k + NX, k + NX + 1); }
+    for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { const x = X0 + i * S, z = Z0 + j * S; let m = 1e9; for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) m = Math.min(m, terrainH(x + di * S, z + dj * S)); g.vert(x, m - terrainH(x, z) - DM, z, 0, 1, 0, C0); }
+    for (let j = 0; j < NZ - 1; j++) for (let i = 0; i < NX - 1; i++) { const x = X0 + i * S, z = Z0 + j * S; if (!PATCH.bed && (wet(x, z) || wet(x + S, z) || wet(x, z + S) || wet(x + S, z + S)) || PATCH.skip && PATCH.skip(x + S / 2, z + S / 2)) continue; const k = v0 + j * NX + i; g.triUp(k, k + NX, k + 1); g.triUp(k + 1, k + NX, k + NX + 1); }
   }
   await rest(); const m = g.mesh(new THREE.MeshBasicMaterial({ colorWrite: false })); if (!m) return; m.renderOrder = -60; m.frustumCulled = false; m.castShadow = true; scene.add(m);
 }
@@ -232,12 +247,18 @@ async function buildGround() {
     const a = AREAS[n], tr0 = triangulate(a.rings), { flat, tris } = TERR.on ? await subTrisPaused(tr0.flat, tr0.tris, a.cls === 0 ? 0.4 : 0.35) : tr0;
     if (a.cls === 0) {
       const [wp, wi] = wet[waterDeep(a) ? 0 : 1], v0 = wp.length / 3; for (let i = 0; i < flat.length; i += 2) { if ((i & 4095) === 0 && due()) await pause(); wp.push(flat[i], TERR.on ? waterLevel(flat[i], flat[i + 1]) - 0.1 - terrainH(flat[i], flat[i + 1]) : WL, flat[i + 1]); }
-      for (let i = 0; i < tris.length; i += 3) { const A = v0 + tris[i], B = v0 + tris[i + 1], Cc = v0 + tris[i + 2]; const s = (wp[3 * B + 2] - wp[3 * A + 2]) * (wp[3 * Cc] - wp[3 * A]) - (wp[3 * B] - wp[3 * A]) * (wp[3 * Cc + 2] - wp[3 * A + 2]); if (s >= 0) wi.push(A, B, Cc); else wi.push(A, Cc, B); }
+      // in a fine patch that lays out the bed (bed) the outline of OSM runs up the banks here and there: no water where all
+      // of a triangle stands on ground 0.2 m or more over the surface (the bank, which then shows as one)
+      const onBed = (x, z) => PATCHES.some(P => P.bed && x >= P.bb[0] && x <= P.bb[2] && z >= P.bb[1] && z <= P.bb[3]);
+      const dry = k => wp[3 * k + 1] < -0.3 && onBed(wp[3 * k], wp[3 * k + 2]);
+      for (let i = 0; i < tris.length; i += 3) { const A = v0 + tris[i], B = v0 + tris[i + 1], Cc = v0 + tris[i + 2]; if (TERR.on && dry(A) && dry(B) && dry(Cc)) continue; const s =(wp[3 * B + 2] - wp[3 * A + 2]) * (wp[3 * Cc] - wp[3 * A]) - (wp[3 * B] - wp[3 * A]) * (wp[3 * Cc + 2] - wp[3 * A + 2]); if (s >= 0) wi.push(A, B, Cc); else wi.push(A, Cc, B); }
       /* the bank down to under the water where the ground stands more than 0.8 m over it; a lower bank is left out: the
-         water fades in from it (src/world/water.js), and its wall only drew the straight outline of OSM as a dark line */
+         water fades in from it (src/world/water.js), and its wall only drew the straight outline of OSM as a dark line.
+         None in a fine patch that lays out the bed (bed): its own ground holds the banks, a wall along the outline stood
+         over them as a dark fence (the pond of Olimpiskais centrs) */
       const bcol = hb('#6d6553'), low = (x, z) => TERR.on ? waterLevel(x, z) - 0.5 - terrainH(x, z) : WL - 0.4;
       for (const r0 of a.rings) { const r = TERR.on ? densify(Array.from(r0).concat([r0[0], r0[1]]), 0.3) : r0, m = r.length >> 1; for (let i = 0; i < m; i++) { if ((i & 1023) === 0 && due()) await pause(); const j = (i + 1) % m; const x1 = r[2 * i], z1 = r[2 * i + 1], x2 = r[2 * j], z2 = r[2 * j + 1]; if (Math.hypot(x2 - x1, z2 - z1) < 0.05) continue;
-        const b1 = low(x1, z1), b2 = low(x2, z2); if (TERR.on && Math.max(b1, b2) > -1.3) continue;
+        const b1 = low(x1, z1), b2 = low(x2, z2); if (TERR.on && (Math.max(b1, b2) > -1.3 || onBed(x1, z1) || onBed(x2, z2))) continue;
         polyA(bank, [[x1, 0, z1], [x2, 0, z2], [x2, b2, z2], [x1, b1, z1]], sh(bcol, 0.9 + rnd(n, i) * 0.2), 0, 0, 1); } }
       continue;
     }
