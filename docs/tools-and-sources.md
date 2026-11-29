@@ -10,7 +10,6 @@
 |---|---|---|---|
 | Claude | claude/magical-hamilton-fh8tt9 | Фото-текстуры земли (трава, асфальт, брусчатка, гравий) | src/render/textures.js, textures/detail_*.webp |
 | Claude | claude/olimpiskais-centrs-terrain-124812 | Рельеф у Olimpiskais centrs: пруд в обрыве, мостик | src/world/terrain.js, src/world/olympic-pond.js, src/landmarks/olympic-center.js |
-| Claude | claude/olimpiskais-centrs-terrain-124812 | Рельеф у Olimpiskais centrs: пруд в обрыве, мостик | src/world/terrain.js, src/world/olympic-pond.js, src/landmarks/olympic-center.js |
 
 ## Автономный цикл улучшений
 
