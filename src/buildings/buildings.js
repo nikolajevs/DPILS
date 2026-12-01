@@ -10,6 +10,7 @@ import { shopClaim } from '../landmarks/shops.js';
 import { band, church, flatPlain, flatRoof, roofFace, tileOf, tiles, vband, wallQuad } from './walls.js';
 import { lidarOf } from './lidar.js';
 import { serBuild } from './series.js';
+import { darbaOf } from './darba-houses.js';
 import { addMirrorWall } from '../render/mirror.js';
 import { addHoledCollision, passageHolesOf } from './passages.js';
 import { footprintHoles } from './passage-holes.mjs';
@@ -83,19 +84,21 @@ async function buildBuildings(from, to) {
       else flatRoof(G.roof, rings, h, hb('#dce9e8'), 6, seed);
       continue;
     }
-    const worship = style >= 8 && style <= 11, row = worship ? 0 : style;
+    const worship = style >= 8 && style <= 11; let row = worship ? 0 : style;
     /* the heights and the roof the lidar measured (src/buildings/lidar.js): the walls up to the eaves, the floors scaled
        with them where they differ by more than 2.5 m, the shape and the pitch of the roof up to its top. Not for churches
        nor for parts standing on others; a small outbuilding the lidar takes as flat keeps its pitched roof. */
     const lid = mh === 0 && !worship ? lidarOf(id) : null, useLid = !!lid && lid.eave >= 2 && lid.eave <= 120 && (lid.type !== 1 || !small || Math.abs(area2(outer)) >= 30);
     if (useLid) { const h0 = h; h = lid.eave; if (Math.abs(h - h0) > 2.5) floors = Math.max(1, Math.round(floors * h / h0)); }
-    const tint = worship ? (style === 8 ? (/Бориса/.test(name) ? hb('#a9c4e4') : hb('#f0ebe0')) : style === 9 ? hb('#f2eee6') : style === 10 ? hb('#a5503a') : hb('#e6dccb'))
+    let tint = worship ? (style === 8 ? (/Бориса/.test(name) ? hb('#a9c4e4') : hb('#f0ebe0')) : style === 9 ? hb('#f2eee6') : style === 10 ? hb('#a5503a') : hb('#e6dccb'))
       : row === 0 && floors <= 3 && fortIn(cx, cz, -60) ? pick(FORT_PAL, id, 1) : pick(WALLPAL[row], id, 1);   // the barracks and stores of the fortress
     BLD[bid].tint = tint; BLD[bid].fh = floors > 0 ? h / floors : 3;   // the colour and the storey of its walls, for the city in the glass (src/render/mirror-city.js)
     let mat = rec[4] & 15; const pitched = useLid ? lid.type >= 2 : rec[4] >= 16 || worship;
     if (!mat) mat = pitched ? (row === 5 || row === 7 ? [1, 1, 2, 1, 4][Math.floor(rnd(id, 3) * 5)] : row <= 1 ? 2 : 1) : (row === 6 && rnd(id, 3) < 0.5 ? 0 : 5);
     if (worship) mat = 2;
-    const roofTint = worship ? hb(style === 8 ? '#4f7a66' : '#843e30') : pick(ROOFPAL[mat], id, 2);
+    const DH = darbaOf(cx, cz);   // a private house of Darba iela as photographed (darba-houses.js): wall family/colour, roof colour/material
+    if (DH) { if (DH.row != null) row = DH.row; if (DH.wall) { tint = hb(DH.wall); BLD[bid].tint = tint; } if (DH.mat != null) mat = DH.mat; }
+    const roofTint = worship ? hb(style === 8 ? '#4f7a66' : '#843e30') : DH && DH.roof ? hb(DH.roof) : pick(ROOFPAL[mat], id, 2);
     const plinth = mh > 0 ? 0 : Math.min(PLINTH_H[row], h * 0.22), yb = mh > 0 ? mh : plinth;
     const fh = Math.max(1.5, (h - yb) / floors), bay = BAY[row], fl = (flags & 1) ? 1 : 0;
     // roof form; walk: the roof as the body stands on it, plant: the boxes on it (src/buildings/roofs.js)
