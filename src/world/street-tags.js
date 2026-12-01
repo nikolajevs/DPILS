@@ -59,6 +59,9 @@ const TAGS = [
   [338788513, -1686.4, 1695.7, -1687.1, 1709.6, { oneway: true, lanes: 1 }],
   [522952506, -1673.3, 1700.6, -1666.2, 1681.4, { oneway: true, lanes: 1 }],
   [694354737, -1683.7, 1677.1, -1686.4, 1695.7, { oneway: true, lanes: 1 }],
+  /* Darba iela (Кожзавод, OSM API way 107423189: highway=living_street, sidewalk=right, sidewalk:right:surface=asphalt):
+     a raised sidewalk on the right of the way only; the left is a grass verge to the fences (Mapillary 2022). */
+  [107423189, 723.1, -356.1, 849.5, -237.2, { walkSide: 1 }],
 ];
 /* Nodes of 18. novembra iela, from the same reading (x, z on the centre line of a carriageway):
    - SIGNALS: traffic lights. 'j' a node highway=traffic_signals (at a junction, or on each one-way carriageway before

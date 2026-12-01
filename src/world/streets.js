@@ -709,12 +709,14 @@ async function buildLines() {
         mark(li, dp, -si * (hw + 0.08), 0.12, CURB, 'k'); mark(li, dp, si * (hw + 0.08), 0.12, CURB, 'k');
       }
       else if (rural) { ribbon(groups[2], dp, hw + 0.6, 0.6, GRAVEL, 0, je); ribbon(groups[2], dp, -hw - 0.6, 0.6, GRAVEL, 0, je); }   // a country road: gravel shoulders, no kerb or sidewalk
-      else if (cls <= 3) { walkSlab(walk, extra, li, dp, hw + 1.4, 1.3, PAVE, je); walkSlab(walk, extra, li, dp, -hw - 1.4, 1.3, PAVE, je); mark(li, dp, hw + 0.08, 0.12, CURB, 'k'); mark(li, dp, -hw - 0.08, 0.12, CURB, 'k'); }
+      else if (cls <= 3) { const ws = tags && tags.walkSide;   // OSM sidewalk=right/left: a raised walk and kerb on one side only
+        if (!ws || ws > 0) { walkSlab(walk, extra, li, dp, hw + 1.4, 1.3, PAVE, je); mark(li, dp, hw + 0.08, 0.12, CURB, 'k'); }
+        if (!ws || ws < 0) { walkSlab(walk, extra, li, dp, -hw - 1.4, 1.3, PAVE, je); mark(li, dp, -hw - 0.08, 0.12, CURB, 'k'); } }
       if (cls === 8) { const [A, B] = railBed(li, dp, hw); ribbonV(groups[def[2]], dp, A, B, lineCol[cls], je); }
       else if (cls !== 9) ribbon(groups[def[2]], dp, 0, hw, lineCol[cls], 0, je);
       if (!l.ring && cls <= 2 && !(tags && tags.noCentre)) mark(li, dp, 0, 0.07, WHITE, 'c', [3, 9]);   // no centre line where OSM says lane_markings=no
       if (!l.ring && cls === 0) { mark(li, dp, hw - 0.45, 0.07, WHITE, 'e'); mark(li, dp, -hw + 0.45, 0.07, WHITE, 'e'); }
-      if (cls <= 3 && !rural) for (const sg of [1, -1]) mark(li, dp, sg * (hw - 0.02), 0.09, GUT, 'g');   // the gutter shadow where a kerb stands
+      if (cls <= 3 && !rural) { const ws = tags && tags.walkSide; for (const sg of [1, -1]) if (!ws || ws === sg) mark(li, dp, sg * (hw - 0.02), 0.09, GUT, 'g'); }   // the gutter shadow where a kerb stands
     }
     if (cls <= 4) { l.zone = hwC; for (let i = 0; i < n - 1; i++) addZone(pts[2 * i], pts[2 * i + 1], pts[2 * i + 2], pts[2 * i + 3], li, hwC); }
     if (cls === 8) { dashes(marks, dp, 0, 1.25, 0.25, 0.6, SLEEP); railBar(extra, dp, 0.76); railBar(extra, dp, -0.76); }   // steel rails on the sleepers
@@ -724,7 +726,7 @@ async function buildLines() {
     if (l.bridge && cls !== 10 && cls !== 11 && !fortBridgeLine(pts) && !onOv && !jn && !(cls === 8 && rbOnLine(pts)) && !pondBridgeLine(pts)) bridge(extra, dp, hw + (cls <= 3 ? 2.7 : 0.3));   // the railway bridge over the Daugava: lmRailBridge; the footbridge at Olimpiskais centrs: lmPondBridge
     STATE.GBC = null;
     if (cls <= 3 && !rural) { // street lamps every ~32 m on one side (the outer side of a carriageway of a pair); none on a country road
-      const side = dual ? -dual.side : l.ring ? -l.ring.inner : rnd(lampSeq++, 5) < 0.5 ? 1 : -1, hw = hwC; let acc = 14;
+      const side = dual ? -dual.side : l.ring ? -l.ring.inner : (tags && tags.walkSide) ? tags.walkSide : rnd(lampSeq++, 5) < 0.5 ? 1 : -1, hw = hwC; let acc = 14;
       for (let i = 0; i < n - 1; i++) {
         const x1 = pts[2 * i], z1 = pts[2 * i + 1], x2 = pts[2 * i + 2], z2 = pts[2 * i + 3], L = Math.hypot(x2 - x1, z2 - z1); if (L < 0.01) continue;
         const tx = (x2 - x1) / L, tz = (z2 - z1) / L;

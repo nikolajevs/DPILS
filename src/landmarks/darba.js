@@ -1,31 +1,32 @@
 import { STATE } from '../core/state.js';
 import { C } from '../core/env.js';
 import { box, polyA } from '../core/geometry.js';
-import { dec, hb, sh } from '../core/util.js';
+import { dec, hb, rnd, sh } from '../core/util.js';
 import { terrainH } from '../world/terrain.js';
 
 /* ---------- Darba iela: the living street of the leather-works quarter (Кожзавод) ----------
    OSM way 107423189 tags it highway=living_street, surface=asphalt, sidewalk=right (asphalt): a quiet 6 m lane of
-   one- and two-storey private houses, №7–18, behind fences. The generic builder draws the houses and the lane, but
-   the street read as bare boxes on grass. Mapillary (April 2022, sequence along the lane) shows what makes it a
-   street: sandy shoulders between the asphalt and the fences, corrugated-steel / horizontal-board / picket fences
-   with a drive gate and a pedestrian gate per plot, brick and metal chimneys, a porch or veranda on the street face,
-   a number plate by the gate, wooden utility poles carrying wires down the lane and across it, birches in the yards.
-   This module adds that streetscape over the cadastral houses (their bodies and collisions stay with the generic
-   builder and the game server). Frame: u along the lane from its south-west end, v across it (the sidewalk, +v).
-   CPU heights are relative to the ground (the standard material adds terrainH in the shader); furniture stands at
-   GBC=null, house attachments reuse the level base the generic builder gives each house. */
+   one- and two-storey private houses, №7–18, behind fences. The generic builder draws the houses and the lane; the
+   raised sidewalk is kept on the right only (street-tags walkSide). Mapillary (April 2022, sequence along the lane)
+   shows what makes it a street: sandy shoulders between the asphalt and the fences, a CONTINUOUS fence line of
+   corrugated steel / horizontal boards / pickets with a drive gate and a number plate per plot, a sandy drive apron
+   from each gate to the road, brick or metal chimneys, and a porch/veranda on some (not all) street faces. The power
+   and telecom cables are buried in Daugavpils, so there are no utility poles or overhead wires here. This module adds
+   that streetscape over the cadastral houses (their bodies and collisions stay with the generic builder and the game
+   server). Frame: u along the lane from its south-west end, v across it (the sidewalk, +v = OSM right).
+   CPU heights are relative to the ground (the standard material adds terrainH in the shader); street furniture stands
+   at GBC=null, house attachments reuse the level base the generic builder gives each house. */
 const AX = 723.1, AZ = -356.1;
 const DX = 126.4, DZ = 118.9, L = Math.hypot(DX, DZ);
 const TX = DX / L, TZ = DZ / L, NX = -TZ, NZ = TX;
 const W = (u, v) => [AX + TX * u + NX * v, AZ + TZ * u + NZ * v];
 const proj = (x, z) => [(x - AX) * TX + (z - AZ) * TZ, (x - AX) * NX + (z - AZ) * NZ];
 
-const SAND = hb('#b7a687'), SAND2 = hb('#c3b291');
+const SAND = hb('#b7a687'), SAND2 = hb('#c3b291'), DRIVE = hb('#c9b795');
 const FENCE_COL = ['#8d9093', '#6d5a48', '#7a8a7a', '#9a938a', '#5f6d7a', '#8a7a5f'];
 const WOOD = hb('#8a6f4d'), POST = hb('#6b5a42');
-const BRICK = hb('#9a5a44'), CONC = hb('#9c9a94'), DARK = hb('#2c3134'), WIRE = hb('#3a3d40');
-const WHITE = hb('#e8e6e0'), GREEN = hb('#4f7a4a');
+const BRICK = hb('#9a5a44'), CONC = hb('#9c9a94'), METAL = hb('#7d8083');
+const WHITE = hb('#e8e6e0');
 
 // the street-facing houses: centre within the lane corridor, big enough to be a house not a shed
 function houses() {
@@ -55,7 +56,7 @@ function houses() {
   return out;
 }
 
-// a flat ribbon on the ground between offsets va..vb along u0..u1 (the sandy shoulder)
+// a flat ribbon on the ground between offsets va..vb along u0..u1 (the sandy shoulder / drive apron)
 function shoulder(G, u0, u1, va, vb, col) {
   const step = 6;
   for (let u = u0; u < u1; u += step) {
@@ -98,75 +99,48 @@ function gate(G, u, v, kind, col, num) {
   if (num) { const [x, z] = W(u + 1.7, v - 0.14); box(G, x, z, t[0], t[1], 0.16, 0.02, 1.45, 1.72, WHITE); }
 }
 
-// a thin sagging wire between two world points
-function wire(G, a, b, sag = 0.5) {
-  const seg = 5;
-  for (let i = 0; i < seg; i++) {
-    const t0 = i / seg, t1 = (i + 1) / seg;
-    const y0 = a[1] - sag * 4 * t0 * (1 - t0), y1 = b[1] - sag * 4 * t1 * (1 - t1);
-    const p0 = [a[0] + (b[0] - a[0]) * t0, y0, a[2] + (b[2] - a[2]) * t0];
-    const p1 = [a[0] + (b[0] - a[0]) * t1, y1, a[2] + (b[2] - a[2]) * t1];
-    const dx = p1[0] - p0[0], dy = p1[1] - p0[1], dz = p1[2] - p0[2], Ll = Math.hypot(dx, dy, dz) || 1;
-    const [cx, cz] = [(p0[0] + p1[0]) / 2, (p0[2] + p1[2]) / 2];
-    box(G, cx, cz, dx / Ll, dz / Ll, Ll / 2, 0.015, (p0[1] + p1[1]) / 2 - 0.015, (p0[1] + p1[1]) / 2 + 0.015, WIRE, false);
-  }
-}
-
-function pole(G, u, v, h = 8) {
-  const [x, z] = W(u, v);
-  box(G, x, z, 1, 0, 0.09, 0.09, 0, h, hb('#6b5a42'));
-  box(G, x, z, TX, TZ, 0.9, 0.05, h - 0.7, h - 0.6, hb('#5f5039'));   // crossarm
-  for (const s of [-0.8, 0, 0.8]) { const [ix, iz] = [x + TX * s, z + TZ * s]; box(G, ix, iz, 1, 0, 0.03, 0.03, h - 0.6, h - 0.42, hb('#4a4f52')); }   // insulators
-  return [x, h - 0.5, z];
-}
-
 function lmDarba(K) {
   const G = K.plain;
   const HS = houses();
-  // sandy shoulders on both edges of the 6 m carriageway
-  shoulder(G, -4, L + 4, 3.05, 4.9, SAND);
-  shoulder(G, -4, L + 4, -4.9, -3.05, SAND2);
-  // fences, gates, porches, chimneys, number plates per plot
+  // right: the raised sidewalk spans 3.1..5.7, sand between its outer edge and the fence; left: grass verge with dirt at the fence base
+  shoulder(G, -4, L + 4, 5.7, 6.3, SAND);
+  shoulder(G, -4, L + 4, -6.3, -5.7, SAND2);
+  // per plot: fence with a drive gate, a sandy apron to the road, number plate; porch / chimney on the house
   HS.forEach((h, i) => {
-    const kind = i % 3, col = hb(FENCE_COL[i % FENCE_COL.length]);
+    h.kind = i % 3; h.col = hb(FENCE_COL[i % FENCE_COL.length]);
     const v = h.side * 6.3;
     const gu = h.u0 + 2.2;
-    fenceRun(G, h.u0 - 1.4, gu - 1.75, v, kind, col);
-    fenceRun(G, gu + 1.75, h.u1 + 1.4, v, kind, col);
-    gate(G, gu, v, kind, sh(col, 0.9), true);
-    // porch / veranda on the street face, and a chimney, standing at the house's level base
+    h.f0 = h.u0 - 1.4; h.f1 = h.u1 + 1.4;
+    fenceRun(G, h.f0, gu - 1.75, v, h.kind, h.col);
+    fenceRun(G, gu + 1.75, h.f1, v, h.kind, h.col);
+    gate(G, gu, v, h.kind, sh(h.col, 0.9), true);
+    shoulder(G, gu - 1.7, gu + 1.7, h.side > 0 ? 5.7 : -6.3, h.side > 0 ? 6.3 : -3.05, DRIVE);   // sandy drive from gate to road
     const prev = STATE.GBC;
     STATE.GBC = (x, y, z) => h.base - terrainH(x, z);
-    const [px, pz] = W(h.u, h.side * (h.vf - 0.9));
-    box(G, px, pz, TX, TZ, 1.3, 0.8, 0, 0.18, CONC);                       // platform
-    for (const s of [-1, 1]) { const [qx, qz] = W(h.u + s * 1.2, h.side * (h.vf - 1.6)); box(G, qx, qz, TX, TZ, 0.06, 0.06, 0.18, 2.3, WOOD); }
-    const [rx, rz] = W(h.u, h.side * (h.vf - 1.0)); box(G, rx, rz, TX, TZ, 1.45, 1.0, 2.3, 2.42, sh(WOOD, 0.8));   // porch roof
-    const [sx, sz] = W(h.u, h.side * (h.vf - 2.0)); box(G, sx, sz, TX, TZ, 0.7, 0.3, 0, 0.1, CONC);   // step
-    if (h.h >= 3) {
-      const [cx2, cz2] = W(h.u + (h.u1 - h.u0) * 0.22, h.v);
+    if (rnd(h.id, 11) < 0.5) {   // a porch / veranda on the street face of some houses (Mapillary)
+      const [px, pz] = W(h.u, h.side * (h.vf - 0.9));
+      box(G, px, pz, TX, TZ, 1.3, 0.8, 0, 0.18, CONC);                       // platform
+      for (const s of [-1, 1]) { const [qx, qz] = W(h.u + s * 1.2, h.side * (h.vf - 1.6)); box(G, qx, qz, TX, TZ, 0.06, 0.06, 0.18, 2.3, WOOD); }
+      const [rx, rz] = W(h.u, h.side * (h.vf - 1.0)); box(G, rx, rz, TX, TZ, 1.45, 1.0, 2.3, 2.42, sh(WOOD, 0.8));   // porch roof
+      const [sx, sz] = W(h.u, h.side * (h.vf - 2.0)); box(G, sx, sz, TX, TZ, 0.7, 0.3, 0, 0.1, CONC);   // step
+    }
+    const [cx2, cz2] = W(h.u + (h.u1 - h.u0) * 0.22, h.v);
+    if (h.h >= 3) {   // brick chimney with a cap
       box(G, cx2, cz2, TX, TZ, 0.26, 0.26, h.h - 0.4, h.h + 1.0, BRICK);
       box(G, cx2, cz2, TX, TZ, 0.34, 0.34, h.h + 1.0, h.h + 1.12, CONC);
+    } else if (rnd(h.id, 12) < 0.6) {   // a metal flue pipe on the single-storey roofs
+      box(G, cx2, cz2, TX, TZ, 0.09, 0.09, h.h - 0.3, h.h + 0.9, METAL);
+      box(G, cx2, cz2, TX, TZ, 0.14, 0.14, h.h + 0.9, h.h + 0.98, sh(METAL, 0.8));
     }
     STATE.GBC = prev;
   });
-  // utility poles down the sidewalk side, wires along and across the lane
-  const tops = [];
-  for (const u of [8, 45, 82, 119, 156]) tops.push(pole(G, u, 4.4));
-  for (let i = 0; i + 1 < tops.length; i++) for (const off of [-0.8, 0, 0.8]) {
-    const a = tops[i], b = tops[i + 1];
-    wire(G, [a[0] + TX * off, a[1], a[2] + TZ * off], [b[0] + TX * off, b[1], b[2] + TZ * off], 0.6);
-  }
-  for (const u of [60, 120]) {
-    const p2 = pole(G, u, -5.6, 7.5);
-    const a = tops.reduce((best, t) => Math.abs((t[0] - AX) * TX + (t[2] - AZ) * TZ - u) < Math.abs((best[0] - AX) * TX + (best[2] - AZ) * TZ - u) ? t : best, tops[0]);
-    wire(G, a, p2, 0.8);
-  }
-  // two benches on the sidewalk and a few birches in the yards
-  for (const u of [70, 125]) {
-    const [x, z] = W(u, 4.5);
-    box(G, x, z, TX, TZ, 0.8, 0.2, 0.42, 0.5, GREEN);
-    box(G, x, z, TX, TZ, 0.8, 0.05, 0.5, 0.95, GREEN);
-    for (const s of [-0.7, 0.7]) { const [lx, lz] = W(u + s, 4.5); box(G, lx, lz, TX, TZ, 0.05, 0.18, 0, 0.42, DARK); }
+  // the fence line is continuous: close the gaps between neighbouring plots on the same side
+  for (const side of [1, -1]) {
+    const row = HS.filter(h => h.side === side);
+    for (let i = 0; i + 1 < row.length; i++) {
+      const a = row[i], b = row[i + 1];
+      if (b.f0 - a.f1 > 0.4) fenceRun(G, a.f1, b.f0, side * 6.3, b.kind, b.col);
+    }
   }
 }
 
