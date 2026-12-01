@@ -23,7 +23,8 @@ const W = (u, v) => [AX + TX * u + NX * v, AZ + TZ * u + NZ * v];
 const proj = (x, z) => [(x - AX) * TX + (z - AZ) * TZ, (x - AX) * NX + (z - AZ) * NZ];
 
 const SAND = hb('#b7a687'), SAND2 = hb('#c3b291'), DRIVE = hb('#c9b795');
-const FENCE_COL = ['#8d9093', '#6d5a48', '#7a8a7a', '#9a938a', '#5f6d7a', '#8a7a5f'];
+const FENCE_COL = ['#8d9093', '#6d5a48', '#7a3a32', '#9a938a', '#5f6d7a', '#8a7a5f', '#7a4a3a'];
+const FBRICK = hb('#c9a86a');   // the yellow-brick plinth under a dark picket top (Mapillary)
 const WOOD = hb('#8a6f4d'), POST = hb('#6b5a42');
 const BRICK = hb('#9a5a44'), CONC = hb('#9c9a94'), METAL = hb('#7d8083');
 const WHITE = hb('#e8e6e0');
@@ -50,7 +51,7 @@ function houses() {
       u0 = Math.min(u0, pu); u1 = Math.max(u1, pu); vf = Math.min(vf, Math.abs(pv));
       const t = terrainH(ring[2 * i], ring[2 * i + 1]); lo = Math.min(lo, t); hi = Math.max(hi, t);
     }
-    out.push({ id, u, v, u0, u1, side: v > 0 ? 1 : -1, vf, h: rec[1] / 10, fl: rec[5], base: Math.min(hi - 0.15, lo + 2.5) });
+    out.push({ id, u, v, u0, u1, side: v > 0 ? 1 : -1, vf, h: rec[1] / 10, fl: rec[5], small: (rec[6] & 4) !== 0, base: Math.min(hi - 0.15, lo + 2.5) });
   }
   out.sort((a, b) => a.u - b.u);
   return out;
@@ -81,8 +82,11 @@ function fenceRun(G, u0, u1, v, kind, col) {
     for (let u = u0 + 0.3; u < u1; u += 0.5) { const [x, z] = at(u, 0.03); box(G, x, z, t[0], t[1], 0.02, 0.012, 0.1, H, sh(col, 0.86)); }
   } else if (kind === 1) {   // horizontal boards
     for (let k = 0; k < 6; k++) { const y = 0.18 + k * 0.28; box(G, mx, mz, t[0], t[1], (u1 - u0) / 2, 0.03, y, y + 0.2, sh(col, 0.9 + 0.15 * ((k % 3) / 3))); }
-  } else {                   // pickets
+  } else if (kind === 2) {   // pickets
     for (let u = u0 + 0.08; u < u1; u += 0.16) { const [x, z] = at(u, 0); box(G, x, z, t[0], t[1], 0.055, 0.025, 0.15, H - 0.05, sh(col, 0.9 + 0.18 * (((u * 11) % 7) / 7))); }
+  } else {                   // yellow-brick plinth with a dark timber picket top
+    box(G, mx, mz, t[0], t[1], (u1 - u0) / 2, 0.11, 0, 0.55, FBRICK);
+    for (let u = u0 + 0.08; u < u1; u += 0.16) { const [x, z] = at(u, 0); box(G, x, z, t[0], t[1], 0.055, 0.03, 0.55, H, sh(hb('#4a3626'), 0.9 + 0.18 * (((u * 11) % 7) / 7))); }
   }
 }
 
@@ -107,7 +111,7 @@ function lmDarba(K) {
   shoulder(G, -4, L + 4, -6.3, -5.7, SAND2);
   // per plot: fence with a drive gate, a sandy apron to the road, number plate; porch / chimney on the house
   HS.forEach((h, i) => {
-    h.kind = i % 3; h.col = hb(FENCE_COL[i % FENCE_COL.length]);
+    h.kind = i % 4; h.col = hb(FENCE_COL[i % FENCE_COL.length]);
     const v = h.side * 6.3;
     const gu = h.u0 + 2.2;
     h.f0 = h.u0 - 1.4; h.f1 = h.u1 + 1.4;
@@ -125,10 +129,10 @@ function lmDarba(K) {
       const [sx, sz] = W(h.u, h.side * (h.vf - 2.0)); box(G, sx, sz, TX, TZ, 0.7, 0.3, 0, 0.1, CONC);   // step
     }
     const [cx2, cz2] = W(h.u + (h.u1 - h.u0) * 0.22, h.v);
-    if (h.h >= 3) {   // brick chimney with a cap
+    if (h.small && h.h >= 3) {   // brick chimney with a cap (the generic builder already adds chimneys to the non-small houses)
       box(G, cx2, cz2, TX, TZ, 0.26, 0.26, h.h - 0.4, h.h + 1.0, BRICK);
       box(G, cx2, cz2, TX, TZ, 0.34, 0.34, h.h + 1.0, h.h + 1.12, CONC);
-    } else if (rnd(h.id, 12) < 0.6) {   // a metal flue pipe on the single-storey roofs
+    } else if (h.small && rnd(h.id, 12) < 0.6) {   // a metal flue pipe on the single-storey roofs
       box(G, cx2, cz2, TX, TZ, 0.09, 0.09, h.h - 0.3, h.h + 0.9, METAL);
       box(G, cx2, cz2, TX, TZ, 0.14, 0.14, h.h + 0.9, h.h + 0.98, sh(METAL, 0.8));
     }
