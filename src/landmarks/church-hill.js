@@ -38,9 +38,10 @@ import { scene } from '../render/renderer.js';
      hoods and pointed gables, the bell tower behind the west porch with a small gilded onion on a red drum, a large
      gilded onion on a red drum over the nave and a small blue one over the altar.
    And, away from the hill, the Catholic Church of the Divine Mercy in Ķīmiķu ciemats (2019), drawn with the same
-   means (churchKm), and the chapel of St Alexander Nevsky on Saules iela (churchNv). */
-const F = { bg: [-139.48, 1291.67, 0.7689, 0.6394], lu: [52.07, 1292.68, 0.7125, 0.7017], ca: [176.09, 1275.05, 0.7237, 0.6901], ob: [-21.39, 1039.03, 0.7248, 0.6889], km: [1153.2, -1430.6, -0.2201, -0.9755], nv: [-1422.39, 1373.99, 0.5194, 0.8545] };
-LM_KEYS.push(lmW(F.bg, 30, 11), lmW(F.lu, 15, 12), lmW(F.ca, 20, 14), lmW(F.ob, 17, 10), lmW(F.km, 20, -9), lmW(F.nv, 8, 0));   // the cadastre buildings these replace
+   means (churchKm), the chapel of St Alexander Nevsky on Saules iela (churchNv), and the Orthodox Church of the
+   Dormition of the Theotokos near Puškina iela (churchUs). */
+const F = { bg: [-139.48, 1291.67, 0.7689, 0.6394], lu: [52.07, 1292.68, 0.7125, 0.7017], ca: [176.09, 1275.05, 0.7237, 0.6901], ob: [-21.39, 1039.03, 0.7248, 0.6889], km: [1153.2, -1430.6, -0.2201, -0.9755], nv: [-1422.39, 1373.99, 0.5194, 0.8545], us: [376.3, 610.2, 0.7678, 0.6407] };
+LM_KEYS.push(lmW(F.bg, 30, 11), lmW(F.lu, 15, 12), lmW(F.ca, 20, 14), lmW(F.ob, 17, 10), lmW(F.km, 20, -9), lmW(F.nv, 8, 0), lmW(F.us, 12, -3), lmW(F.us, 3, -4), lmW(F.us, 21, -2));   // the cadastre buildings these replace
 
 let seed = 1905; const rr = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 const W3 = (f, u, v, y) => { const w = lmW(f, u, v); return [w[0], y, w[1]]; };
@@ -702,11 +703,202 @@ function churchNv(K) {
     for (let v = -FV; v <= FV; v += 2.5) { const [x, z] = lmW(f, u, v); lmBar(G, [x, 0, z], [x, 0.9, z], 0.06, hb('#8a8d90')); } }
 }
 
+/* ---- Church of the Dormition of the Theotokos (Успенский храм, near Puškina iela) ----
+   A modest Orthodox parish church modelled from the owner's three photographs (the street elevation with the
+   pedimented bay and blue dome, the west entrance with its bell tower, and the winter side view). Frame us: u from
+   the west entrance toward the east altar, v across (the nave lies at v -8..2.2). Cream-white walls on a stone
+   plinth, grey metal roofs; a pedimented bay of three tall arched windows on the north long side under the blue
+   onion on a white drum; the west porch with a panelled door, a dark semicircular canopy, granite steps and iron
+   railings, the bell tower above it with an open two-arch belfry, a bronze bell and a small blue cupola; a lower
+   altar at the east end. The plot is fenced with concrete posts and looped-top iron panels, a row of columnar
+   thujas, flower beds and a paved path from the gate to the door. */
+function churchUs(K) {
+  const f = F.us, G = K.plain, GS = K.stone, a = ang(f);
+  const WH = [243, 241, 233], TRIM = [250, 249, 244], BL = hb('#2f86c9'), BLD = hb('#2a74b4'),
+    ROOF = hb('#8d9498'), STONE = hb('#8d887e'), PAVE = hb('#a9a59d'), IRON = hb('#23262a'),
+    CANOPY = hb('#43301f'), GOLD = hb('#d9b04a'), BRONZE = hb('#6a5a3a'),
+    ST = { tex: 1, col: WH, plinth: 0.55, pcol: sh(STONE, 1.05) };
+  STATE.GBC = standOn(f, [[0, -8], [7.2, -8], [7.2, 2.2], [18.6, 2.2], [18.6, -6], [23.6, -6], [23.6, 1], [18.6, 1], [7.2, 0], [0, 0]]);
+  const win = (s, y, w, h, o) => Object.assign({ s, w, y, h, head: 'round', tile: CT.orth, trim: TRIM, tw: 0.16 }, o);
+  const rect = (u0, u1, v0, v1) => Float32Array.from([lmW(f, u0, v0), lmW(f, u1, v0), lmW(f, u1, v1), lmW(f, u0, v1)].flat());
+  const dentils = (Fw, y, s0, s1) => { for (let s = s0 + 0.12; s < s1 - 0.05; s += 0.28) lmBoxW(G, Fw, s, s + 0.14, y, y + 0.16, -0.1, 0, sh(WH, 0.96)); };
+  const panel = (Fw, s, y, w, h) => { polyA(G, [Fw.at(s - w / 2, y, -0.02), Fw.at(s + w / 2, y, -0.02), Fw.at(s + w / 2, y + h, -0.02), Fw.at(s - w / 2, y + h, -0.02)], sh(WH, 0.9), Fw.nx, 0, Fw.nz);
+    for (const [a0, b0, a1, b1] of [[s - w / 2, y, s + w / 2, y], [s - w / 2, y + h, s + w / 2, y + h], [s - w / 2, y, s - w / 2, y + h], [s + w / 2, y, s + w / 2, y + h]]) lmBar(G, Fw.at(a0, b0, -0.04), Fw.at(a1, b1, -0.04), 0.06, TRIM); };
+
+  // ---- the nave: the tall central block under the dome ----
+  const nave = walls(K, f, [[7.2, -8], [18.6, -8], [18.6, 2.2], [7.2, 2.2]], 0, 6.9, ST, e => {
+    if (e.nv < -0.9) return [win(e.s(8.5, -8), 1.5, 1.1, 2.6, { tw: 0.13 }), win(e.s(17.2, -8), 1.5, 1.1, 2.6, { tw: 0.13 })];
+    if (e.nv > 0.9) { const o = []; for (const u of [9.2, 11.6, 14.0, 16.4]) o.push(win(e.s(u, 2.2), 1.4, 1.25, 3.0)); return o; }
+    return [win(e.L / 2, 5.4, 0.8, 1.1, { tw: 0.12 })];
+  });
+  band(K, nave, 0, 0.55, 0.05, STONE); band(K, nave, 6.5, 6.62, 0.1, TRIM); band(K, nave, 6.62, 6.9, 0.26, WH);
+  for (const e of nave) if (Math.abs(e.nv) > 0.9) { for (const s of [0.3, e.L - 0.3]) pier(K, e, s, 0.5, 0.55, 6.5, 0.1, WH);
+    if (e.nv > 0.9) for (const u of [10.4, 12.8, 15.2]) panel(e.Fw, e.s(u, 2.2), 1.5, 0.7, 2.9); }
+  gable(K, f, 7.2, 18.6, -8, 2.2, 6.9, 1.7, ROOF, ST, 'u', 0.4);
+
+  // ---- the pedimented bay on the north side: three tall arched windows, a cross relief ----
+  const bay = walls(K, f, [[9.9, -8.6], [15.9, -8.6], [15.9, -8], [9.9, -8]], 0, 7.0, ST, e => {
+    if (e.nv < -0.9) { const o = []; for (const u of [11.0, 12.9, 14.8]) o.push(win(e.s(u, -8.6), 1.25, 1.3, 3.5)); return o; }
+    return [];
+  });
+  band(K, bay, 6.6, 6.72, 0.12, TRIM); band(K, bay, 6.72, 7.0, 0.3, WH);
+  { const e = bay.find(x => x.nv < -0.9), Fw = e.Fw, sc = e.s(12.9, -8.6);
+    dentils(Fw, 6.45, 0, e.L);
+    gableEnd(K, ST, Fw.at(0, 7.0, 0), Fw.at(e.L, 7.0, 0), 8.7, sh(WH, 0.95));
+    lmBar(G, Fw.at(-0.15, 7.0, -0.03), Fw.at(e.L / 2, 8.75, -0.03), 0.12, TRIM);
+    lmBar(G, Fw.at(e.L / 2, 8.75, -0.03), Fw.at(e.L + 0.15, 7.0, -0.03), 0.12, TRIM);
+    lmBoxW(G, Fw, sc - 0.13, sc + 0.13, 7.35, 8.35, -0.05, 0, sh(WH, 0.8));
+    lmBoxW(G, Fw, sc - 0.45, sc + 0.45, 7.95, 8.19, -0.05, 0, sh(WH, 0.8)); }
+
+  // ---- the blue onion on a white drum over the nave ----
+  { const [x, z] = lmW(f, 12.9, -2.9);
+    latheF(G, x, z, 8.4, [[2.3, 0], [1.85, 0.5]], 8, WH, a + Math.PI / 8);
+    const y = drum(K, x, z, 8.9, 1.7, 2.0, WH, TRIM);
+    drumOpenings(K, x, z, 1.7, 8, a + Math.PI / 8, { w: 0.5, y: 9.5, h: 1.2, head: 'round', tile: CT.orth, trim: TRIM, tw: 0.1 });
+    const yt = onion(K, x, z, y, 2.05, BL);
+    lmLathe(G, x, z, yt, [[0.16, 0], [0.1, 0.18]], 8, GOLD);
+    lmBar(G, [x, yt + 0.18, z], [x, yt + 0.85, z], 0.05, GOLD);
+    crossOn(x, z, yt + 0.85, 0.9, a); }
+
+  // ---- the lower altar at the east end ----
+  const alt = walls(K, f, [[18.6, -6], [23.6, -6], [23.6, 1], [18.6, 1]], 0, 5.0, ST, e => {
+    if (e.nu > 0.9) return [win(e.s(23.6, -2.5), 1.6, 1.0, 2.2, { tw: 0.13 })];
+    if (Math.abs(e.nv) > 0.9) return [win(e.L / 2, 1.6, 1.0, 2.2, { tw: 0.13 })];
+    return [];
+  });
+  band(K, alt, 0, 0.55, 0.05, STONE); band(K, alt, 4.6, 5.0, 0.22, WH);
+  gable(K, f, 18.6, 23.6, -6, 1, 5.0, 1.2, ROOF, ST, 'u', 0.35);
+  crossOn(...lmW(f, 23.6, -2.5), 6.2, 1.0, a);
+
+  // ---- the narthex (west block) ----
+  const nar = walls(K, f, [[0, -8], [7.2, -8], [7.2, 0], [0, 0]], 0, 5.6, ST, e => {
+    if (e.nu < -0.9) return [win(e.s(0, -7.2), 1.6, 0.7, 2.0, { tw: 0.1 }), win(e.s(0, -0.8), 1.6, 0.7, 2.0, { tw: 0.1 })];
+    if (Math.abs(e.nv) > 0.9) return [win(e.s(3.6, e.Pl[1]), 1.5, 1.1, 2.6, { tw: 0.13 })];
+    return [];
+  });
+  band(K, nar, 0, 0.55, 0.05, STONE); band(K, nar, 5.2, 5.6, 0.22, WH);
+  gable(K, f, 0, 7.2, -8, 0, 5.6, 1.3, ROOF, ST, 'u', 0.35);
+
+  // ---- the west entrance porch: panelled door, canopy, plaques, pediment ----
+  const porch = walls(K, f, [[-0.9, -6.5], [0, -6.5], [0, -1.5], [-0.9, -1.5]], 0, 5.0, ST, e => {
+    if (e.nu < -0.9) return [win(e.s(-0.9, -4), 0.2, 1.8, 2.7, { tile: CT.door, lit: false, tw: 0.22 }),
+      win(e.s(-0.9, -5.7), 1.2, 1.0, 2.2, { tw: 0.13 }), win(e.s(-0.9, -2.3), 1.2, 1.0, 2.2, { tw: 0.13 })];
+    return [];
+  });
+  band(K, porch, 4.6, 4.72, 0.12, TRIM); band(K, porch, 4.72, 5.0, 0.28, WH);
+  { const e = porch.find(x => x.nu < -0.9), Fw = e.Fw, sc = e.s(-0.9, -4);
+    dentils(Fw, 4.45, 0, e.L);
+    gableEnd(K, ST, Fw.at(0, 5.0, 0), Fw.at(e.L, 5.0, 0), 6.5, sh(WH, 0.95));
+    lmBar(G, Fw.at(-0.12, 5.0, -0.03), Fw.at(e.L / 2, 6.55, -0.03), 0.11, TRIM);
+    lmBar(G, Fw.at(e.L / 2, 6.55, -0.03), Fw.at(e.L + 0.12, 5.0, -0.03), 0.11, TRIM);
+    opening(K, Fw, { s: sc, w: 0.6, y: 5.35, h: 0.55, head: 'round', tile: CT.pom, trim: TRIM, tw: 0.1, lit: false });
+    for (let k = 0; k < 10; k++) { const t0 = Math.PI * k / 10, t1 = Math.PI * (k + 1) / 10;
+      lmBar(G, Fw.at(sc - Math.cos(t0) * 1.15, 3.8 + Math.sin(t0) * 0.5, -0.55), Fw.at(sc - Math.cos(t1) * 1.15, 3.8 + Math.sin(t1) * 0.5, -0.55), 0.07, CANOPY); }
+    polyA(G, [Fw.at(sc - 1.15, 3.8, -0.55), Fw.at(sc + 1.15, 3.8, -0.55), Fw.at(sc + 1.15, 3.8, 0), Fw.at(sc - 1.15, 3.8, 0)], CANOPY, 0, 1, 0);
+    { const [cx, , cz] = Fw.at(sc, 4.32, -0.55); crossOn(cx, cz, 4.32, 0.45, a); }
+    for (const d of [-1.0, 1.0]) { const [lx, , lz] = Fw.at(sc + d, 3.55, -0.5); lmLathe(K.globe, lx, lz, 3.55, [[0.09, 0], [0.07, 0.12]], 8, hb('#f4e9c8')); }
+    lmBoxW(G, Fw, sc - 1.75, sc - 1.15, 1.5, 2.1, -0.06, 0, hb('#5a4632')); lmBoxW(G, Fw, sc + 1.15, sc + 1.75, 1.5, 2.1, -0.06, 0, hb('#5a4632'));
+    lmBoxW(G, Fw, sc - 2.5, sc - 1.95, 1.35, 2.2, -0.08, 0, hb('#e8e6e0')); lmBoxW(G, Fw, sc + 1.95, sc + 2.35, 1.3, 1.75, -0.1, 0, hb('#2f6a3a')); }
+  // granite steps with iron railings
+  for (let k = 0; k < 5; k++) { const u0 = -0.9 - 0.32 * (k + 1), u1 = -0.9 - 0.32 * k, yt = 0.2 - 0.14 * k;
+    lmBoxL(GS, f, u0, u1, -5.5, -2.5, yt - 0.14, yt, sh(STONE, 0.96 + (k % 2) * 0.05), false); walkSlab(rect(u0, u1, -5.5, -2.5), yt); }
+  for (const sv of [-5.5, -2.5]) { const A = lmW(f, -0.9, sv), B = lmW(f, -2.5, sv);
+    lmBar(G, [A[0], 1.0, A[1]], [B[0], 0.35, B[1]], 0.06, IRON);
+    for (let k = 0; k <= 4; k++) { const [x, z] = lmW(f, -0.9 - k * 0.4, sv), y0 = 0.2 - k * 0.14; lmBar(G, [x, y0, z], [x, y0 + 0.8 - k * 0.13, z], 0.04, IRON); } }
+
+  // ---- the bell tower above the entrance ----
+  const TW = [[0.6, -6], [4.6, -6], [4.6, -2], [0.6, -2]];
+  const tw = walls(K, f, TW, 5.6, 12.5, ST, e => [win(e.L / 2, 9.3, 0.6, 1.2, { tw: 0.1 })]);
+  band(K, tw, 12.1, 12.5, 0.2, WH);
+  for (const e of tw) for (const s of [0.25, e.L - 0.25]) pier(K, e, s, 0.45, 5.6, 12.1, 0.1, WH);
+  const bf = walls(K, f, TW, 12.5, 15.3, ST, e => { const o = []; for (const d of [-0.85, 0.85]) o.push({ s: e.L / 2 + d, w: 1.05, y: 12.9, h: 1.5, head: 'round', tile: CT.arch, lit: false, trim: TRIM, tw: 0.1 }); return o; });
+  for (const e of bf) { pier(K, e, e.L / 2, 0.5, 12.5, 15.0, 0.12, WH); for (const s of [0.2, e.L - 0.2]) pier(K, e, s, 0.4, 12.5, 15.0, 0.12, WH); }
+  band(K, bf, 15.3, 15.7, 0.3, WH);
+  { const [tx, tz] = lmW(f, 2.6, -4), Fw = bf.find(e => e.nu < -0.9).Fw;
+    lmBar(G, Fw.at(0.3, 14.6, -0.2), Fw.at(3.7, 14.6, -0.2), 0.12, hb('#5a4632'));
+    lmLathe(G, tx, tz, 13.4, [[0.5, 0], [0.46, 0.1], [0.34, 0.4], [0.22, 0.75], [0.18, 0.95], [0.06, 1.05]], 12, BRONZE);
+    lmBar(G, [tx, 13.4, tz], [tx, 13.2, tz], 0.05, hb('#4a3f2a'));
+    latheF(G, tx, tz, 15.7, [[2.95, 0], [0.35, 1.5]], 4, ROOF, a + Math.PI / 4);
+    for (const e of bf) gableEnd(K, ST, e.Fw.at(0, 15.7, 0), e.Fw.at(e.L, 15.7, 0), 17.0, sh(WH, 0.95));
+    const y = drum(K, tx, tz, 17.0, 0.42, 0.6, WH, BL);
+    crossOn(tx, tz, onion(K, tx, tz, y, 0.58, BL), 0.85, a); }
+
+  // ---- the fenced plot: concrete posts, looped-top iron panels, a gate on the west ----
+  const FU0 = -6.5, FU1 = 28, FV0 = -14, FV1 = 6;
+  const fenceEdge = (Pw, Qw, gate) => {
+    const Fw = lmWF(Pw, Qw), L = Fw.L, at = (s, y, d) => Fw.at(s, y, d);
+    lmBoxW(GS, Fw, 0, L, 0, 0.25, 0, 0.14, STONE);
+    const np = Math.max(1, Math.round(L / 2.6)), ps = []; for (let k = 0; k <= np; k++) ps.push(k * L / np);
+    for (const s of ps) { if (gate && Math.abs(s - L / 2) < 1.7) continue;
+      lmBoxW(GS, Fw, s - 0.19, s + 0.19, 0.25, 1.95, -0.19, 0.19, sh(STONE, 1.02));
+      lmBoxW(G, Fw, s - 0.24, s + 0.24, 1.95, 2.05, -0.24, 0.24, sh(STONE, 0.9)); }
+    for (let i = 0; i < ps.length - 1; i++) { const s0 = ps[i] + 0.2, s1 = ps[i + 1] - 0.2; if (s1 - s0 < 0.3) continue;
+      if (gate && Math.abs((s0 + s1) / 2 - L / 2) < 1.7) continue;
+      const nb = Math.max(2, Math.round((s1 - s0) / 0.25));
+      for (let k = 0; k <= nb; k++) { const s = s0 + (s1 - s0) * k / nb; lmBar(G, at(s, 0.3, 0), at(s, 1.45, 0), 0.03, IRON); }
+      lmBar(G, at(s0, 0.4, 0), at(s1, 0.4, 0), 0.05, IRON); lmBar(G, at(s0, 1.45, 0), at(s1, 1.45, 0), 0.05, IRON);
+      for (let k = 0; k < nb; k++) { const sa = s0 + (s1 - s0) * k / nb, sb = s0 + (s1 - s0) * (k + 1) / nb, r = (sb - sa) / 2, cm = (sa + sb) / 2;
+        for (let q = 0; q < 6; q++) { const t0 = Math.PI * q / 6, t1 = Math.PI * (q + 1) / 6;
+          lmBar(G, at(cm - Math.cos(t0) * r, 1.45 + Math.sin(t0) * r, 0), at(cm - Math.cos(t1) * r, 1.45 + Math.sin(t1) * r, 0), 0.025, IRON); } } }
+    if (gate) { COL.add(...Pw, ...lmW(f, FU0, -5.7), 0, 0); COL.add(...lmW(f, FU0, -2.3), ...Qw, 0, 0);
+      for (const sv of [-1, 1]) { const H = lmW(f, FU0, -4 + sv * 1.7), T = lmW(f, FU0 - 1.3, -4 + sv * 2.6);
+        lmBar(G, [H[0], 0.4, H[1]], [T[0], 0.4, T[1]], 0.05, IRON); lmBar(G, [H[0], 1.45, H[1]], [T[0], 1.45, T[1]], 0.05, IRON);
+        for (let k = 0; k <= 5; k++) { const t = k / 5, x = H[0] + (T[0] - H[0]) * t, z = H[1] + (T[1] - H[1]) * t; lmBar(G, [x, 0.4, z], [x, 1.45, z], 0.03, IRON); } } }
+    else COL.add(...Pw, ...Qw, 0, 0);
+  };
+  fenceEdge(lmW(f, FU0, FV0), lmW(f, FU1, FV0), false); fenceEdge(lmW(f, FU1, FV0), lmW(f, FU1, FV1), false);
+  fenceEdge(lmW(f, FU1, FV1), lmW(f, FU0, FV1), false); fenceEdge(lmW(f, FU0, FV1), lmW(f, FU0, FV0), true);
+  // columnar thujas along the fence
+  const thuja = (u, v, s) => { const [x, z] = lmW(f, u, v), c = sh(hb('#36572f'), 0.85 + lr() * 0.3);
+    lmLathe(G, x, z, 0, [[0.06, 0], [0.4 * s, 0.25], [0.52 * s, 1.0 * s], [0.46 * s, 2.0 * s], [0.3 * s, 2.9 * s], [0.12 * s, 3.5 * s], [0, 3.85 * s]], 8, c); };
+  for (let u = -4; u <= 26; u += 3) { thuja(u + lr(), FV0 + 1.0, 0.5 + lr() * 0.25); thuja(u + lr(), FV1 - 1.0, 0.5 + lr() * 0.25); }
+  for (let v = -12; v <= 4; v += 3) { if (Math.abs(v + 4) < 2.2) continue; thuja(FU0 + 1.0, v + lr(), 0.5 + lr() * 0.25); thuja(FU1 - 1.0, v + lr(), 0.5 + lr() * 0.25); }
+  // flower beds (curb, painted soil, instanced plants)
+  const matFlower = lmStd({ map: lmFlowerAtlas(), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.85, metalness: 0 }, 'lm-us-flower');
+  const inst = LM_FLOWERS.map(() => []);
+  const bed = (cu, cv, hu, hv) => {
+    const b = { cu, cv, hu, hv, r: Math.min(hu, hv) * 0.4, kind: 1, lamps: [] };
+    const ring = grow => { const pts = [], H = hu + grow, V = hv + grow, r = Math.min(H, V) * 0.4;
+      for (const [sx, sy, a0] of [[1, 1, 0], [-1, 1, 0.5], [-1, -1, 1], [1, -1, 1.5]]) for (let k = 0; k <= 5; k++) { const aa = (a0 + k / 10) * Math.PI; pts.push(lmW(f, cu + sx * (H - r) + Math.cos(aa) * r, cv + sy * (V - r) + Math.sin(aa) * r)); }
+      let flat = []; for (const p of pts) flat.push(p[0], p[1]); if (area2(flat) < 0) flat = Array.from(reversed(flat)); return flat; };
+    const inner = ring(0), outer = ring(0.15);
+    vband(G, outer, 0, 0.16, hb('#9a958e')); wband(G, inner, outer, 0.16, sh(hb('#9a958e'), 1.05), false);
+    const PXM = 24, W = Math.round(2 * hu * PXM), H = Math.round(2 * hv * PXM), cv2 = mkCanvas(W, H), g2 = cv2.getContext('2d'), id = g2.createImageData(W, H), d = id.data;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const du = (x + 0.5) / PXM - hu, dv = (y + 0.5) / PXM - hv, dd = bedDist(b, cu + du, cv + dv), sp = bedSpecies(b, du, dv, dd), nn = 0.42 + lr() * 0.3;
+      const c = sp < 0 ? [92, 74, 58] : (lr() < 0.45 ? [58, 88, 40] : hb(LM_FLOWERS[sp].col)), k = 4 * (y * W + x); d[k] = c[0] * nn; d[k + 1] = c[1] * nn; d[k + 2] = c[2] * nn; d[k + 3] = 255; }
+    g2.putImageData(id, 0, 0);
+    const sp2 = [], uv = [], ix = [], [cx, cz] = lmW(f, cu, cv); sp2.push(cx, 0.12, cz); uv.push(0.5, 0.5);
+    for (let i = 0; i < inner.length / 2; i++) { const [lu, lv] = lmL(f, inner[2 * i], inner[2 * i + 1]); sp2.push(inner[2 * i], 0.12, inner[2 * i + 1]); uv.push((lu - cu + hu) / (2 * hu), 1 - (lv - cv + hv) / (2 * hv)); }
+    const n = inner.length / 2; for (let i = 0; i < n; i++) ix.push(0, 1 + (i + 1) % n, 1 + i);
+    const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(sp2, 3)); sg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    sg.setAttribute('normal', new THREE.Float32BufferAttribute(new Array(sp2.length).fill(0).map((_, k) => k % 3 === 1 ? 1 : 0), 3)); sg.setIndex(ix);
+    const sm = new THREE.Mesh(sg, lmStd({ map: toTex(cv2, true, false), roughness: 0.95, metalness: 0, side: THREE.DoubleSide }, 'lm-us-bed')); sm.receiveShadow = true; scene.add(sm);
+    for (let aa = -hu; aa < hu; aa += 0.26) for (let c = -hv; c < hv; c += 0.26) { const du = aa + (lr() - 0.5) * 0.18, dv = c + (lr() - 0.5) * 0.18, dd = bedDist(b, cu + du, cv + dv); if (dd > -0.1) continue;
+      const s = bedSpecies(b, du, dv, dd); if (s < 0) continue; const [x, z] = lmW(f, cu + du, cv + dv); inst[s].push(x, 0.12, z, lr() * 6.283, 0.8 + lr() * 0.35); }
+  };
+  bed(2, -11.5, 5.5, 1.2); bed(14, -11.5, 6.5, 1.2); bed(24, -11.5, 2.5, 1.2); bed(-3.5, 2.5, 2.0, 1.6); bed(14, 4.2, 7.0, 1.0);
+  { const M4 = new THREE.Matrix4(), Q4 = new THREE.Quaternion(), V3 = new THREE.Vector3(), S3 = new THREE.Vector3(), UPY = new THREE.Vector3(0, 1, 0), C3 = new THREE.Color();
+    LM_FLOWERS.forEach((fl, s) => { const list = inst[s], n = list.length / 5; if (!n) return;
+      const w = 0.36, h = fl.h, yt = h * 0.78, u0 = s / 8, u1 = (s + 1) / 8;
+      const pos = [-w / 2, 0, 0, w / 2, 0, 0, w / 2, h, 0, -w / 2, h, 0, 0, 0, -w / 2, 0, 0, w / 2, 0, h, w / 2, 0, h, -w / 2, -w / 2, yt, -w / 2, w / 2, yt, -w / 2, w / 2, yt, w / 2, -w / 2, yt, w / 2];
+      const uvs = [u0, 0.5, u1, 0.5, u1, 1, u0, 1, u0, 0.5, u1, 0.5, u1, 1, u0, 1, u0, 0, u1, 0, u1, 0.5, u0, 0.5];
+      const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      geo.setAttribute('normal', new THREE.Float32BufferAttribute(new Array(36).fill(0).map((_, k) => k % 3 === 1 ? 1 : 0), 3)); geo.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7, 8, 9, 10, 8, 10, 11]);
+      const im = new THREE.InstancedMesh(geo, matFlower, n);
+      for (let i = 0; i < n; i++) { const sc = list[5 * i + 4]; Q4.setFromAxisAngle(UPY, list[5 * i + 3]); M4.compose(V3.set(list[5 * i], list[5 * i + 1], list[5 * i + 2]), Q4, S3.set(sc, sc * (0.9 + lr() * 0.2), sc)); im.setMatrixAt(i, M4); const t = 0.85 + lr() * 0.25; im.setColorAt(i, C3.setRGB(t, t, t)); }
+      im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true; im.frustumCulled = false; im.receiveShadow = true; scene.add(im); }); }
+  // paved path from the gate to the door, benches and ground spotlights
+  { const r = rect(-6.5, -2.4, -5.2, -2.8); flatPlain(G, [r], 0.02, PAVE, false); walkSlab(r, 0.02); }
+  lmBench(G, f, -4.5, -7.5, 1); lmBench(G, f, -4.5, -0.5, -1);
+  for (const [u, v] of [[-5.5, -5.6], [-3.5, -5.6], [-5.5, -2.4], [-3.5, -2.4]]) { lmBoxL(G, f, u - 0.1, u + 0.1, v - 0.08, v + 0.08, 0.02, 0.16, IRON, false);
+    const [x, z] = lmW(f, u, v); lmLathe(K.globe, x, z, 0.16, [[0.07, 0], [0.05, 0.05]], 8, hb('#f4e9c8')); }
+}
+
 function lmChurchHill(K, litPatch) {
   const [dc, dorm, dglow] = chAtlas();
   LMM.chDet = lmStd({ vertexColors: true, map: dc, roughnessMap: dorm, metalnessMap: dorm, roughness: 1, metalness: 1, emissive: new THREE.Color(1, 1, 1), emissiveMap: dglow, emissiveIntensity: 0 }, 'lm-ch-det', litPatch);
   KC.det = new LMB(); KC.gold = new GB(false);
-  cathedralBG(K); cathedralLu(K); churchCa(K); churchOb(K); churchKm(K); churchNv(K);
+  cathedralBG(K); cathedralLu(K); churchCa(K); churchOb(K); churchKm(K); churchNv(K); churchUs(K);
   STATE.GBC = null;
   KC.det.mesh(LMM.chDet);
   const gm = KC.gold.mesh(matGold); if (gm) { gm.castShadow = true; gm.receiveShadow = true; scene.add(gm); }
