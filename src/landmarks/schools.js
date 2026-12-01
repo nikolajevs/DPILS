@@ -9,7 +9,7 @@ import { band, flatRoof, roofFace, tileOf, vband } from '../buildings/walls.js';
 import { ROOFPAL } from '../world/palette.js';
 import { ROAD, inBuilding } from '../world/data.js';
 import { mkCanvas, toTex } from '../render/textures.js';
-import { polyA } from '../core/geometry.js';
+import { box, polyA } from '../core/geometry.js';
 import { area2, bbox, edgeN, hb, insetOk, obb, offsetRing, pick, pip, rnd, sh } from '../core/util.js';
 
 /* ---------- schools ----------
@@ -256,7 +256,28 @@ function schSoviet(K, b, e, main) {
       }
     }
   });
-  if (!e.pitched) { const q = offsetRing(e.outer, -0.25); vband(G, q, h, top, sh(ST.col, 0.8), -1); band(G, e.outer, q, top, hb('#8e9195'), false); }
+  if (!e.pitched) { const q = offsetRing(e.outer, -0.25); vband(G, q, h, top, sh(ST.col, 0.8), -1); schRoofCap(G, e, h, top); }
+}
+
+/* The flat roof of a school reads as a bare grey slab from the street: the parapet has no flashing and the roof no
+   plant. A galvanised coping cap with a drip edge finishes the parapet, and a stair bulkhead with vent stacks stands
+   on the larger roofs — the maintained look of the renovated schools (13. / Iespēju, 2021). Heights are relative to
+   the level the part stands at; the terrain lift in the shader seats them on the roof (src/world/terrain.js). */
+function schRoofCap(G, e, h, top) {
+  const q = offsetRing(e.outer, -0.25), lip = offsetRing(e.outer, 0.05), COP = hb('#aeb4b8');
+  band(G, lip, q, top, COP, false);                       // the coping cap, a hair over the wall face
+  vband(G, lip, top - 0.07, top, sh(COP, 0.72), 1);       // its drip edge
+  const o = obb(e.outer), area = Math.abs(area2(e.outer));
+  if (o && o.a > 5 && area > 160) {
+    const bx = o.cx + o.ux * (o.a - 3.4), bz = o.cz + o.uz * (o.a - 3.4);
+    box(G, bx, bz, o.ux, o.uz, 1.5, 1.2, h, h + 2.4, hb('#d3cec6'));                 // the stair bulkhead
+    box(G, bx, bz, o.ux, o.uz, 1.6, 1.3, h + 2.4, h + 2.52, hb('#9a958c'));           // its cap
+    const nv = Math.max(2, Math.min(5, Math.round(area / 150)));
+    for (let k = 0; k < nv; k++) {
+      const t = (rnd(e.id * 3 + k, 7) - 0.5) * 1.5 * o.a, s = (rnd(e.id + k, 11) - 0.5) * 1.3 * o.b;
+      lmLathe(G, o.cx + o.ux * t - o.uz * s, o.cz + o.uz * t + o.ux * s, h, [[0.15, 0], [0.15, 0.65], [0.21, 0.68], [0.21, 0.78]], 8, hb('#8f9294'));
+    }
+  }
 }
 
 /* ---- the stalin and historic kits ---- */
