@@ -47,7 +47,7 @@ const SHOPS = [
   { id: 'n1314059910', b: 'maxima', n: 'Maxima XX', a: 'Cietokšņa iela 60', k: 'box', style: 'maximaXX', p: [-1183.7, 844.8], e: [-1224.4, 804.6], pk: [-1151.2, 829.1] },
   { id: 'w115783101', b: 'mego', n: 'Mego', a: 'Inženieru iela 3', k: 'box', p: [1332.6, -1149.9], pk: [1358, -1134] },   // the long side on the street (photographs)
   { id: 'w238279628', b: 'mego', n: 'Mego', a: 'Valkas iela 1A', k: 'box', p: [1295.4, 316.8], pk: [1280, 310.4] },
-  { id: 'n9061242848', b: 'mego', n: 'Mego', a: 'Aveņu iela 26', k: 'osm', p: [-791.3, -2082.8], pk: [-823.8, -2101.3], o: [[-789.6, -2118], [-792.7, -2113.4], [-793.8, -2111.7], [-815.2, -2080.1], [-823.6, -2067.8], [-821.8, -2066.5], [-820.1, -2065.1], [-818.5, -2063.9], [-816.1, -2051], [-812, -2048.4], [-802.1, -2063.5], [-786.7, -2053.8], [-757.9, -2096.5], [-781.2, -2112.2], [-784.9, -2114.8], [-787.3, -2116.4]] },
+  { id: 'n9061242848', b: 'fixprice', n: 'Fix Price', a: 'Aveņu iela 26', k: 'osm', model: 'magistr', p: [-791.3, -2082.8], pk: [-823.8, -2101.3], o: [[-789.6, -2118], [-792.7, -2113.4], [-793.8, -2111.7], [-815.2, -2080.1], [-823.6, -2067.8], [-821.8, -2066.5], [-820.1, -2065.1], [-818.5, -2063.9], [-816.1, -2051], [-812, -2048.4], [-802.1, -2063.5], [-786.7, -2053.8], [-757.9, -2096.5], [-781.2, -2112.2], [-784.9, -2114.8], [-787.3, -2116.4]] },
   { id: 'n4141448659', b: 'mego', n: 'Mego', a: 'Vaļņu iela 27A', k: 'box', p: [-2071.9, -482.2], pk: [-2051.2, -488.9] },
   { id: 'n1707170884', b: 'mego', n: 'Mego', a: 'Viestura iela 60', k: 'in', p: [-992.5, 1158.7] },
   { id: 'n474748343', b: 'mego', n: 'Mego', a: 'Rīgas iela 9, Solo', k: 'solo', p: [-1382.5, 1183.3], e: [-1343.5, 1186.9] },
@@ -71,6 +71,7 @@ const STY = {
   // Mego (Inženieru iela 3 in Ķīmiķu ciemats, photographs sent by the owner of the project): light grey panels, a deep dark blue canopy along the
   // front with the hours in yellow, the name in big yellow letters on the wall above it
   mego: { h: 7.6, tex: 5, wall: '#b9bdc1', plinth: '#6c7074', glaze: 0.5, gTop: 3.6, canopy: 3.0, pylon: 'mego' },
+  fixprice: { h: 6.2 },   // Aveņu iela 26: the whole complex is drawn by magistrComplex, not storeBox
   // Beta (Šaurā iela 31, photographs sent by the owner of the project): buff brick, big windows in dark frames, a sloping canopy of blue profiled
   // sheet along the front, a low hipped roof of grey metal, the name in big letters on the roof
   // Beta on Inženieru iela 1 (photographs sent by the owner of the project): four storeys, the front a curtain wall of pale
@@ -219,6 +220,30 @@ function shAtlas() {
       g.fillStyle = '#e7dfc6'; g.beginPath(); g.roundRect(X + 1.85 * PX, Y + 0.55 * PX, 1.3 * PX, 1.0 * PX, 0.4 * PX); g.fill();
       for (const [c, s] of [[g, '#3a9a3a'], [e, '#50c050']]) { c.fillStyle = s; c.beginPath(); c.ellipse(X + 2.9 * PX, Y + 0.95 * PX, 1.0 * PX, 0.22 * PX, -0.25, 0, 7); c.fill(); }
       text('SOLO', 0.4, 2.1, 4.2, 1.2, '#1f4fa3', { wt: 900, glow: '#3a74e0' }); R(0.4, 3.4, 4.2, 0.5, '#ffffff'); text('TIRDZNIECĪBAS PARKS', 0.5, 3.45, 4.0, 0.4, '#333333', { wt: 600, glow: '#000' }); }],
+    // ---- the Aveņu iela 26 complex ("Magistrs"): a Fix Price pavilion before a 1980s office block ----
+    // a module of the office ribbon window: dark bronze frame, two tinted panes, a slim transom (photographs)
+    ['ribbon', 1.6, 2.0, () => { glass(0, 0, 1.6, 2.0, ['#2b3a42', '#54666f', '#243038'], '#ffd9a0'); R(0, 0, 1.6, 0.07, '#4a3f33', 'metal'); R(0, 1.93, 1.6, 0.07, '#4a3f33', 'metal'); R(0, 0, 0.07, 2.0, '#4a3f33', 'metal'); R(1.53, 0, 0.07, 2.0, '#4a3f33', 'metal'); R(0.78, 0, 0.05, 2.0, '#4a3f33', 'metal'); R(0, 0.98, 1.6, 0.04, '#5a4d3e', 'metal'); }],
+    // the pavilion curtain wall: a glazed module with the blue Fix Price band along the bottom and a poster inside
+    ['fpGlass', 3.0, 3.6, () => { glass(0, 0, 3, 3.6, ['#33414a', '#5d6e78', '#2b363d'], '#fff0d0'); R(0.1, 0.12, 2.8, 0.1, '#f4efe2', 'glass', '#fff4dc');
+      for (let k = 0; k < 4; k++) R(0.25 + k * 0.7, 1.5, 0.5, 1.0, ['#6f6253', '#56656d', '#7d5a4c', '#5e6a52'][k], 'glass', ['#a07a50', '#6a8090', '#b06a4f', '#7a8e60'][k]);
+      R(0.4, 0.7, 0.7, 1.0, '#e8e2d4', 'glass', '#fff4dc'); R(0.45, 0.75, 0.6, 0.4, '#d8202c', 'glass', '#ff5050'); R(1.9, 0.7, 0.7, 1.0, '#e8e2d4', 'glass', '#fff4dc'); R(1.95, 0.75, 0.6, 0.4, '#1d3d8f', 'glass', '#4060d0');
+      for (const x of [0, 1.47, 2.94]) R(x, 0, 0.06, 3.6, '#23282c', 'metal'); for (const y of [0, 3.54]) R(0, y, 3, 0.06, '#23282c', 'metal');
+      R(0, 3.0, 3, 0.5, '#1d3d8f', 'gloss', '#2d5ad0'); text('Fix Price', 0.1, 3.06, 2.8, 0.38, '#ffffff', { wt: 800, glow: '#ffffff' }); }],
+    // the Fix Price name on the white fascia: blue FIX, green price (the round F logo is a separate tile)
+    ['fpSign', 5.2, 1.3, () => { R(0, 0, 5.2, 1.3, '#f4f5f4', 'gloss', '#ffffff'); text('FIX', 0.1, 0.12, 2.3, 1.05, '#1d3d8f', { wt: 900, glow: '#3a66d8', align: 'left' }); text('price', 2.35, 0.2, 2.7, 0.95, '#3a9a3a', { wt: 800, glow: '#50c050', align: 'left' }); }],
+    // the round F logo: green ring, white field, blue F
+    ['fpLogo', 1.4, 1.4, () => { for (const [c, s] of [[g, '#3a9a3a'], [e, '#50c050'], [o, ORM.gloss]]) { c.fillStyle = s; c.beginPath(); c.arc(X + 0.7 * PX, Y + 0.7 * PX, 0.68 * PX, 0, 7); c.fill(); }
+      for (const [c, s] of [[g, '#ffffff'], [e, '#ffffff']]) { c.fillStyle = s; c.beginPath(); c.arc(X + 0.7 * PX, Y + 0.7 * PX, 0.52 * PX, 0, 7); c.fill(); }
+      text('F', 0.28, 0.18, 0.84, 1.0, '#1d3d8f', { wt: 900, glow: '#3a66d8' }); }],
+    // the green Fix Price totem by the door
+    ['fpTotem', 1.2, 2.6, () => { R(0, 0, 1.2, 2.6, '#3a9a3a', 'gloss', '#50c050'); for (const [c, s] of [[g, '#ffffff'], [e, '#ffffff']]) { c.fillStyle = s; c.beginPath(); c.arc(X + 0.6 * PX, Y + 0.55 * PX, 0.34 * PX, 0, 7); c.fill(); } text('F', 0.36, 0.24, 0.48, 0.62, '#1d3d8f', { wt: 900, glow: '#3a66d8' }); text('Fix', 0.1, 1.1, 1.0, 0.5, '#ffffff', { wt: 900 }); text('Price', 0.05, 1.6, 1.1, 0.5, '#ffffff', { wt: 900 }); R(0.15, 2.2, 0.9, 0.25, '#ffffff', 'gloss', '#ffffff'); }],
+    // the big billboard on the blank gable: "space for your advertising" with the phone (photographs 1–2)
+    ['billboard', 6.0, 8.0, () => { R(0, 0, 6, 8, '#f2f1ee', 'matte', '#202020'); R(0.15, 0.15, 5.7, 7.7, '#fbfaf7', 'matte', '#2a2a2a');
+      text('BRĪVA VIETA', 0.3, 0.6, 5.4, 0.95, '#2a2d33', { wt: 800, glow: '#000' }); text('JŪSU', 0.3, 1.7, 5.4, 0.95, '#2a2d33', { wt: 800, glow: '#000' }); text('REKLĀMAI', 0.3, 2.8, 5.4, 0.95, '#2a2d33', { wt: 800, glow: '#000' });
+      text('(+371) 20219338', 0.3, 4.0, 5.4, 0.8, '#2a2d33', { wt: 700, glow: '#000' });
+      R(2.1, 5.0, 1.8, 2.7, '#1a1d22', 'gloss', '#2a2f38'); R(2.2, 5.12, 1.6, 2.35, '#39404a', 'glass', '#5a6470'); const ic = ['#d8202c', '#1d3d8f', '#3a9a3a', '#e0a020', '#7a4ab0', '#20a0a0', '#d86020', '#3060d0', '#40b040']; for (let ry = 0; ry < 3; ry++) for (let cx = 0; cx < 3; cx++) R(2.34 + cx * 0.48, 5.3 + ry * 0.62, 0.32, 0.32, ic[ry * 3 + cx], 'glass', ic[ry * 3 + cx]); }],
+    // the round LŪNA roof sign: black disc, white letters (glows at night, photograph 3)
+    ['luna', 3.0, 3.0, () => { for (const [c, s] of [[g, '#17181a'], [e, '#000000'], [o, ORM.gloss]]) { c.fillStyle = s; c.beginPath(); c.arc(X + 1.5 * PX, Y + 1.5 * PX, 1.45 * PX, 0, 7); c.fill(); } text('LŪNA', 0.25, 0.95, 2.5, 1.1, '#ffffff', { wt: 800, glow: '#ffffff' }); }],
   ];
   // the tiles with alpha are drawn on a cleared canvas; the others fill their box
   let x0 = 2, rowY = 2, rowH = 0;
@@ -694,6 +719,107 @@ function solo(K) {
   K.clk.q(c.at(0, T + 1.7, -0.26), c.at(2.8, T + 1.7, -0.26), c.at(2.8, T + 2.5, -0.26), c.at(0, T + 2.5, -0.26), N_(c), [1, 0, 0, 0, 0, 1, 1, 1], LMWHITE, 1);
 }
 
+/* ---- Aveņu iela 26, the "Magistrs" complex (photographs sent by the owner): a long single-storey Fix Price
+   pavilion with a curved white metal roof and a glazed front stands along the street; behind it a 1980s office
+   block of cream render with continuous ribbon windows in dark bronze frames, a taller blank gable carrying the
+   big "BRĪVA VIETA JŪSU REKLĀMAI" billboard and the round LŪNA roof sign. Columnar thujas and junipers on the lawn. */
+function magistrComplex(K, S, gbc) {
+  const G = K.plain, o = S.o;
+  let sd = 20261; const rr = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+  const CREAM = { tex: 1, col: hb('#e8e3d3'), plinth: 0.5, pcol: hb('#9a958a') };
+  const HO = 11.4, HT = 15.6, FH = 3.8, HP = 4.6;
+  const ringOf = pts => { let r = new Float32Array(pts.flat()); if (area2(r) < 0) r = reversed(r); return r; };
+  // ---- the office block (the big parallelogram; the narrow street strip is the pavilion) ----
+  const offPts = [o[2], o[3], o[6], o[7], o[8], o[9], o[10], o[11], o[12], o[13], o[14]];
+  const oring = ringOf(offPts); lmRegisterOutline([0, 0, 1, 0], offPts, 2);
+  STATE.GBC = gbc;
+  const on = oring.length >> 1;
+  for (let i = 0; i < on; i++) {
+    const j = (i + 1) % on, P = [oring[2 * i], oring[2 * i + 1]], Q = [oring[2 * j], oring[2 * j + 1]], Fw = lmWF(P, Q), L = Fw.L; if (L < 0.5) continue;
+    const ops = [], long = L > 9;
+    if (long) {   // continuous ribbon windows wrap every long side, as in the photographs
+      const m = Math.max(1, Math.round(L / 1.6)), mw = L / m;
+      for (let f = 0; f < 3; f++) for (let k = 0; k < m; k++) ops.push({ s0: k * mw + 0.07, s1: (k + 1) * mw - 0.07, y0: f * FH + 1.15, y1: f * FH + 3.05, d: 0.18, tile: CT.ribbon, det: KS.det, lit: rr() < 0.4 ? 1 : 0 });
+    } else if (L > 5) {
+      const m = Math.max(1, Math.floor(L / 6));
+      for (let f = 1; f < 3; f++) for (let k = 0; k < m; k++) { const s = (k + 0.5) * L / m; ops.push({ s0: s - 0.7, s1: s + 0.7, y0: f * FH + 1.2, y1: f * FH + 2.7, d: 0.18, tile: CT.ribbon, det: KS.det, lit: rr() < 0.3 ? 1 : 0 }); }
+    }
+    lmWall(K, P, Q, 0, HO, ops, CREAM);
+    lmBoxW(G, Fw, -0.1, L + 0.1, HO - 0.16, HO, -0.12, 0.3, hb('#cfc9b8'));
+  }
+  flatPlain(G, [oring], HO - 0.2, hb('#8d8a82'), false);
+  // rooftop units on the office
+  { const oc = inner(oring); for (const [a, b] of [[6, 4], [-8, -3], [12, -6]]) { const x = oc[0] + a, z = oc[1] + b; if (pip(x, z, oring)) box(G, x, z, 1, 0, 1.3, 0.9, HO - 0.2, HO + 1.0, hb('#a7abae')); } }
+  // ---- the blank gable tower with the billboard and the LŪNA sign (the NW corner, behind the pavilion) ----
+  { const P = o[3], Q = o[4], Fw = lmWF(Q, P), L = Fw.L, dep = 13, ix = -Fw.nx, iz = -Fw.nz;   // the street face looks NW; the tower body goes SE into the block
+    const c = [Q, P, [P[0] + ix * dep, P[1] + iz * dep], [Q[0] + ix * dep, Q[1] + iz * dep]];
+    for (let k = 0; k < 4; k++) lmWall(K, c[k], c[(k + 1) % 4], 0, HT, [], CREAM);
+    lmBoxW(G, Fw, -0.12, L + 0.12, HT - 0.18, HT, -0.14, 0.35, hb('#cfc9b8'));
+    flatPlain(G, [new Float32Array(c.flat())], HT - 0.2, hb('#8d8a82'), false);
+    // the billboard on the street face, above the pavilion roof
+    lmBoxW(G, Fw, L / 2 - 3.2, L / 2 + 3.2, 5.8, 14.2, -0.18, -0.02, hb('#3a3d40'));
+    flat(Fw, L / 2 - 3, L / 2 + 3, 6.0, 14.0, -0.2, CT.billboard);
+    // the round LŪNA sign standing over the roof
+    for (const q of [L / 2 - 1.2, L / 2 + 1.2]) lmBar(G, Fw.at(q, HT - 0.3, 0.3), Fw.at(q, HT + 2.6, 0.3), 0.1, hb('#4a4f53'));
+    lmBoxW(G, Fw, L / 2 - 1.6, L / 2 + 1.6, HT + 0.2, HT + 3.2, 0.18, 0.4, hb('#17181a'));
+    flat(Fw, L / 2 - 1.5, L / 2 + 1.5, HT + 0.3, HT + 3.1, 0.16, CT.luna);
+    // a roof ladder and railing on the gable
+    for (const q of [0.6, L - 0.6]) lmBar(G, Fw.at(q, HO, -0.25), Fw.at(q, HT + 0.4, -0.25), 0.07, hb('#7c8184'));
+    for (let y = HO + 0.4; y < HT; y += 0.4) lmBar(G, Fw.at(0.6, y, -0.25), Fw.at(L - 0.6, y, -0.25), 0.05, hb('#7c8184'));
+  }
+  // ---- the Fix Price pavilion: the street strip, glazed front, curved white barrel roof ----
+  const pavPts = [o[4], o[5], o[6], o[14], o[15], o[0], o[1], o[2], o[3]];
+  const pring = ringOf(pavPts); lmRegisterOutline([0, 0, 1, 0], pavPts, 2);
+  const po = obb(pring), ux = po.ux, uz = po.uz, vx = -uz, vz = ux, a = po.a, b = Math.max(po.b, 4.6);
+  const NW = [-0.83, -0.56], fs = (vx * NW[0] + vz * NW[1]) > 0 ? 1 : -1;   // the long side facing the street
+  const ctr = [po.cx, po.cz], at = (u, v, y) => [ctr[0] + ux * u + vx * v, y, ctr[1] + uz * u + vz * v], at2 = (u, v) => [ctr[0] + ux * u + vx * v, ctr[1] + uz * u + vz * v];
+  let FP = at2(-a, fs * b), FQ = at2(a, fs * b), Fw = lmWF(FP, FQ);
+  if (Fw.nx * NW[0] + Fw.nz * NW[1] < 0) { Fw = lmWF(FQ, FP); const t = FP; FP = FQ; FQ = t; }
+  const L = Fw.L, back = -fs;
+  // the side and back walls (light metal panel), the front fully glazed
+  const PAN = { tex: 5, col: hb('#d7d8d6'), plinth: 0.4, pcol: hb('#6c7074') };
+  const corners = [at2(-a, fs * b), at2(a, fs * b), at2(a, back * b), at2(-a, back * b)];
+  for (let k = 1; k < 4; k++) lmWall(K, corners[k], corners[(k + 1) % 4], 0, HP, [], PAN);
+  { const m = Math.max(2, Math.round(L / 3)), mw = L / m, md = Math.floor(m / 2), ops = [];
+    for (let k = 0; k < m; k++) ops.push({ s0: k * mw + 0.05, s1: (k + 1) * mw - 0.05, y0: 0.12, y1: HP - 0.25, d: 0.15, tile: k === md ? CT.door : CT.fpGlass, det: KS.det, lit: 1 });
+    lmWall(K, FP, FQ, 0, HP, ops, PAN);
+    // the blue band + the FIX price name and the round F logo on the fascia
+    lmBoxW(G, Fw, -0.2, L + 0.2, HP - 0.55, HP - 0.05, -0.32, -0.05, hb('#f4f5f4'));
+    const t = CT.fpSign, sw = 4.6, shh = sw * t.h / t.w, sc = L * 0.62;
+    flat(Fw, sc - sw / 2, sc + sw / 2, HP - 0.5, HP - 0.5 + shh, -0.34, t);
+    flat(Fw, sc - sw / 2 - 1.5, sc - sw / 2 - 0.1, HP - 0.55, HP + 0.85, -0.34, CT.fpLogo);
+    SHV.push({ n: 'Fix Price', a: S.a, x: Fw.at(L / 2, 0, 0)[0], z: Fw.at(L / 2, 0, 0)[2], nx: Fw.nx, nz: Fw.nz });
+    // the entrance: steps and an accessibility ramp with railings, the green totem
+    const ds = md * mw + mw / 2, floor = 0.5;
+    for (let k = 0; k < 3; k++) { const [x, , z] = Fw.at(ds, 0, -0.6 - k * 0.34); box(G, x, z, Fw.tx, Fw.tz, 1.6, 0.2, k * 0.16, k * 0.16 + 0.16, hb('#b3b2ac')); }
+    const r0 = Fw.at(ds + 2.2, floor, -0.4), r1 = Fw.at(ds + 5.2, 0, -0.4);
+    polyA(G, [r0, r1, [r1[0], 0.05, r1[2]], [r0[0], floor + 0.05, r0[2]]], hb('#b3b2ac'), Fw.nx, 0.3, Fw.nz);
+    for (const q of [ds + 2.2, ds + 3.7, ds + 5.2]) { const y = floor * (1 - (q - ds - 2.2) / 3); lmBar(G, Fw.at(q, y, -0.55), Fw.at(q, y + 0.9, -0.55), 0.05, hb('#8b9095')); }
+    lmBar(G, Fw.at(ds + 2.2, floor + 0.9, -0.55), Fw.at(ds + 5.2, 0.9, -0.55), 0.05, hb('#8b9095'));
+    { const [x, , z] = Fw.at(ds - 2.4, 0, -1.0); box(G, x, z, Fw.tx, Fw.tz, 0.5, 0.18, 0, 2.5, hb('#3a9a3a')); const P2 = lmWF([x - Fw.tx * 0.5, z - Fw.tz * 0.5], [x + Fw.tx * 0.5, z + Fw.tz * 0.5]); flat(P2, 0, 1.0, 0.2, 2.4, -0.19, CT.fpTotem); }
+  }
+  // the curved white barrel roof across the width, extruded along the length
+  { const rise = 2.1, seg = 12, bays = Math.max(4, Math.round(L / 3)), MET = hb('#e9eaeb');
+    const prof = []; for (let k = 0; k <= seg; k++) { const t = k / seg, v = -b + 2 * b * t; prof.push([v, HP + rise * Math.sin(Math.PI * t)]); }
+    for (let bi = 0; bi < bays; bi++) { const u0 = -a + (2 * a) * bi / bays, u1 = -a + (2 * a) * (bi + 1) / bays;
+      for (let k = 0; k < seg; k++) { const [v0, y0] = prof[k], [v1, y1] = prof[k + 1];
+        polyA(G, [at(u0, v0, y0), at(u1, v0, y0), at(u1, v1, y1), at(u0, v1, y1)], MET, 0, 1, 0); }
+    }
+    // the eave fascia along the street side
+    lmBoxW(G, Fw, -0.25, L + 0.25, HP - 0.1, HP + 0.25, -0.45, -0.1, hb('#dfe0e1'));
+    flatPlain(G, [new Float32Array(corners.flat())], HP - 0.15, hb('#c9cacb'), false);
+  }
+  // ---- the lawn in front: columnar thujas, junipers, a spruce, the advertising totem ----
+  const lawn = (u, d) => at(u, fs * (b + d), 0);
+  const thuja = (x, z, h, r0) => { lmLathe(G, x, z, 0, [[0.12, 0], [0.12, 0.4]], 6, hb('#5a4632'));
+    lmLathe(G, x, z, 0.3, [[r0, 0], [r0 * 0.85, h * 0.35], [r0 * 0.55, h * 0.7], [r0 * 0.22, h * 0.92], [0.03, h]], 9, hb('#2f4a2c')); };
+  for (const [u, d, h, r0] of [[-a * 0.7, 5, 8.5, 1.0], [-a * 0.45, 6.5, 9.5, 1.1], [-a * 0.1, 5.5, 8, 0.95], [a * 0.35, 6, 9, 1.05], [a * 0.7, 5, 7.5, 0.9]]) { const p = lawn(u, d); thuja(p[0], p[2], h, r0); }
+  for (const [u, d] of [[-a * 0.55, 3], [-a * 0.2, 3.5], [a * 0.15, 3], [a * 0.5, 3.5], [a * 0.8, 2.8]]) { const p = lawn(u, d); lmLathe(G, p[0], p[2], 0, [[1.3, 0], [1.0, 0.5], [0.3, 0.8]], 8, hb('#3c5236')); }
+  { const p = lawn(a * 0.9, 9); SHOP_TREES.push([p[0], p[2], 3, 0.7]); }
+  { const p = lawn(-a * 0.85, 8); const F2 = lmWF([p[0] - ux, p[2] - uz], [p[0] + ux, p[2] + uz]); lmBar(G, [p[0], 0, p[2]], [p[0], 3.2, p[2]], 0.12, hb('#6c7074')); lmBoxW(G, F2, -1.1, 1.1, 1.4, 3.4, -0.1, 0.05, hb('#f2f1ee')); flat(F2, -1.0, 1.0, 1.5, 3.3, -0.12, CT.billboard); }
+  STATE.GBC = null;
+}
+
 /* Draws the stores: their own buildings, the tenants' fronts and boards, the two shopping centres. */
 function lmShops(K, litPatch) {
   const [dc, dorm, dglow] = shAtlas();
@@ -703,9 +829,10 @@ function lmShops(K, litPatch) {
     if (S.k === 'box') { const p = SH.own.get(S.id); if (!p) console.warn('shops: no building for', S.n, S.a); else if (S.style === 'betaGlass') betaGlass(K, S, p); else storeBox(K, S, p.outer, p.H, p.gbc); }
     else if (S.k === 'osm') {
       let r = new Float32Array(S.o.flat()); if (area2(r) < 0) r = reversed(r);
-      lmRegisterOutline([0, 0, 1, 0], S.o, 4);
       let lo = 1e9, hi = -1e9; if (TERR.on) for (const [x, z] of S.o) { const t = terrainH(x, z); lo = Math.min(lo, t); hi = Math.max(hi, t); }
       const base = Math.min(hi - 0.15, lo + 2.5), gbc = TERR.on ? (x, y, z) => { const t = terrainH(x, z); return y <= 0.05 ? Math.min(base, t) - 0.25 - t - y : base - t; } : null, H = H_OF(S);
+      if (S.model === 'magistr') { magistrComplex(K, S, gbc); continue; }
+      lmRegisterOutline([0, 0, 1, 0], S.o, 4);
       STATE.GBC = gbc; flatPlain(K.plain, [r], H - 0.45, hb('#8d9194'), false);
       storeBox(K, S, r, H, gbc);
     } else if (S.k === 'in') { if (S.model === 'jyskCentre') jyskCentre(K, S, SH.custom.get(S.id)); else tenant(K, S, SH.host.get(S.id)); }
