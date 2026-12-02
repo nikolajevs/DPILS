@@ -9,6 +9,7 @@
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
 | Claude | claude/magical-hamilton-fh8tt9 | Фото-текстуры земли (трава, асфальт, брусчатка, гравий) | src/render/textures.js, textures/detail_*.webp |
+| Chatbox | chatbox/darba-end | Конец Darba iela: скруглённый поворот вместо прямых торцов | src/landmarks/darba.js |
 
 ## Автономный цикл улучшений
 
