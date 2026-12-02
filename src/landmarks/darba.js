@@ -199,7 +199,7 @@ function lmDarbaCorner(K) {
     const n = pts.length, b = new GB(false), v = b.v; b.ensure(n * 2);
     const inn = [], out = [];
     for (let i = 0; i < n; i++) {
-      const m = mit ? mit[i] : 1, a = 0.1 * m, o = 2.7 * m;
+      const m = mit ? mit[i] : 1, a = 0, o = 2.7 * m;
       const xi = pts[i][0] + nrm[i][0] * a, zi = pts[i][1] + nrm[i][1] * a, xo = pts[i][0] + nrm[i][0] * o, zo = pts[i][1] + nrm[i][1] * o;
       b.vert(xi, WH + 0.03, zi, 0, 1, 0, PAVE); b.vert(xo, WH + 0.03, zo, 0, 1, 0, sh(PAVE, 1.04));
       inn.push([xi, zi]); out.push([xo, zo]);
@@ -213,8 +213,9 @@ function lmDarbaCorner(K) {
       const [x0, z0] = out[i], [x1, z1] = out[i + 1];
       polyA(G, [[x0, -0.12, z0], [x1, -0.12, z1], [x1, WH + 0.03, z1], [x0, WH + 0.03, z0]], SC, ox / ol, 0, oz / ol);
       const [u0, z0i] = inn[i], [u1, z1i] = inn[i + 1];
-      polyA(G, [[u0, 0, z0i], [u1, 0, z1i], [u1, WH + 0.05, z1i], [u0, WH + 0.05, z0i]], sh(CURB, 0.88), -ox / ol, 0, -oz / ol);
-      polyA(G, [[u0, WH + 0.05, z0i], [u1, WH + 0.05, z1i], [u1 + nrm[i + 1][0] * 0.16, WH + 0.05, z1i + nrm[i + 1][1] * 0.16], [u0 + nrm[i][0] * 0.16, WH + 0.05, z0i + nrm[i][1] * 0.16]], sh(CURB, 1.06), 0, 1, 0);
+      const c0x = u0 - nrm[i][0] * 0.06, c0z = z0i - nrm[i][1] * 0.06, c1x = u1 - nrm[i + 1][0] * 0.06, c1z = z1i - nrm[i + 1][1] * 0.06;
+      polyA(G, [[c0x, 0, c0z], [c1x, 0, c1z], [c1x, WH + 0.05, c1z], [c0x, WH + 0.05, c0z]], sh(CURB, 0.88), -ox / ol, 0, -oz / ol);
+      polyA(G, [[c0x, WH + 0.05, c0z], [c1x, WH + 0.05, c1z], [u1 + nrm[i + 1][0] * 0.2, WH + 0.05, z1i + nrm[i + 1][1] * 0.2], [u0 + nrm[i][0] * 0.2, WH + 0.05, z0i + nrm[i][1] * 0.2]], sh(CURB, 1.06), 0, 1, 0);
       if (sand) polyA(G, [[x0, 0.04, z0], [x1, 0.04, z1], [x1 + nrm[i + 1][0] * 0.6, 0.04, z1 + nrm[i + 1][1] * 0.6], [x0 + nrm[i][0] * 0.6, 0.04, z0 + nrm[i][1] * 0.6]], sand, 0, 1, 0);
     }
     for (const [i, sgn] of [[0, -1], [n - 1, 1]]) {
