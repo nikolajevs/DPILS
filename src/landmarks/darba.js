@@ -1,8 +1,10 @@
 import { STATE } from '../core/state.js';
 import { C } from '../core/env.js';
-import { box, polyA } from '../core/geometry.js';
+import { box, polyA, GB } from '../core/geometry.js';
 import { dec, hb, rnd, sh } from '../core/util.js';
 import { terrainH } from '../world/terrain.js';
+import { M_ASPH, M_PAVE } from '../world/data.js';
+import { scene } from '../render/renderer.js';
 
 /* ---------- Darba iela: the living street of the leather-works quarter (Кожзавод) ----------
    OSM way 107423189 tags it highway=living_street, surface=asphalt, sidewalk=right (asphalt): a quiet 6 m lane of
@@ -107,8 +109,9 @@ function lmDarba(K) {
   const G = K.plain;
   const HS = houses();
   // right: the raised sidewalk spans 3.1..5.7, sand between its outer edge and the fence; left: grass verge with dirt at the fence base
-  shoulder(G, -4, L + 4, 5.7, 6.3, SAND);
-  shoulder(G, -4, L + 4, -6.3, -5.7, SAND2);
+  // the shoulders stop at the bend node: lmDarbaCorner wraps them around it
+  shoulder(G, -4, L, 5.7, 6.3, SAND);
+  shoulder(G, -4, L, -6.3, -5.7, SAND2);
   // per plot: fence with a drive gate, a sandy apron to the road, number plate; porch / chimney on the house
   HS.forEach((h, i) => {
     h.kind = i % 4; h.col = hb(FENCE_COL[i % FENCE_COL.length]);
@@ -146,6 +149,92 @@ function lmDarba(K) {
       if (b.f0 - a.f1 > 0.4) fenceRun(G, a.f1, b.f0, side * 6.3, b.kind, b.col);
     }
   }
+  lmDarbaCorner(K);
+}
+
+/* ---- the bend at the lane's end (OSM node 1234650930) ----
+   Way 1474327866 carries the living street on at a right angle toward Aizpilsētas iela, and an informal path leaves
+   the same node across the corner. The generic builder mitres joints only under 60°, so both carriageways ended in
+   square caps with a wedge of grass between and the walks stopped in square tabs — the corner read as a stamp, not a
+   bend. Here it is laid as one: a rounded asphalt fill over the wedge, the raised walks wrapped around the corner
+   (outside along a tangent arc, inside around the mitred inner corner), kerbs following the same lines, and the sandy
+   shoulders carried round outside the walks. The patches lie a couple of centimetres proud of the slabs they overlap
+   so the coplanar tops never fight; the asphalt fill uses the road's own world-mapped material, so it blends. */
+function lmDarbaCorner(K) {
+  const G = K.plain;
+  const E = W(L, 0);                                   // the bend node (849.5, -237.2)
+  const F = [902.6, -284.7];                           // way 1474327866 on to Aizpilsētas iela
+  const fl = Math.hypot(F[0] - E[0], F[1] - E[1]);
+  const w = [(F[0] - E[0]) / fl, (F[1] - E[1]) / fl];
+  const u = [TX, TZ], n1 = [NX, NZ], n2 = [-w[1], w[0]];
+  const hw = 3, WH = 0.13;
+  const P = (b, o) => [E[0] + b[0] * o, E[1] + b[1] * o];
+  const add = (p, q, s) => [p[0] + q[0] * s, p[1] + q[1] * s];
+  const int = (p, d, q, e) => { const den = d[0] * e[1] - d[1] * e[0], t = ((q[0] - p[0]) * e[1] - (q[1] - p[1]) * e[0]) / den; return add(p, d, t); };
+  const phi = Math.acos(Math.max(-1, Math.min(1, u[0] * w[0] + u[1] * w[1])));
+  // the outer corner: tangent arc of radius r between the two outer asphalt edges
+  const Mo = int(P(n1, hw), u, P(n2, hw), w);
+  const r = 3, t = r / Math.tan(phi / 2);
+  const T1 = add(Mo, u, -t), T2 = add(Mo, w, -t);
+  const C = add(T1, n1, r);
+  const nrm = a => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
+  const a1 = Math.atan2(T1[1] - C[1], T1[0] - C[0]), a2 = Math.atan2(T2[1] - C[1], T2[0] - C[0]);
+  const mo = [u[0] - w[0], u[1] - w[1]], am = Math.atan2(mo[1], mo[0]);
+  let sw = nrm(a2 - a1); if (Math.abs(nrm(am - a1)) > Math.abs(sw)) sw += sw > 0 ? -2 * Math.PI : 2 * Math.PI;
+  const NA = 10, arc = [], arcN = [];
+  for (let i = 0; i <= NA; i++) { const a = a1 + sw * i / NA; arc.push([C[0] + Math.cos(a) * r, C[1] + Math.sin(a) * r]); arcN.push([Math.cos(a), Math.sin(a)]); }
+  // asphalt fill: fan from the node over the wedge, half a metre into each carriageway so no seam shows
+  const ASPH = hb('#525355');
+  const fill = new GB(false);
+  const bound = [add(P(n1, hw), u, -1.2), T1, ...arc.slice(1, NA), T2, add(P(n2, hw), w, -1.2)];
+  const v0 = fill.v; fill.ensure(bound.length + 1);
+  fill.vert(E[0], 0.02, E[1], 0, 1, 0, ASPH);
+  for (const p of bound) fill.vert(p[0], 0.02, p[1], 0, 1, 0, sh(ASPH, 0.97 + 0.06 * ((p[0] * 7 % 13) / 13)));
+  for (let i = 0; i < bound.length; i++) fill.triUp(v0, v0 + 1 + i, v0 + 1 + (i + 1) % bound.length);
+  const fm = fill.mesh(M_ASPH); if (fm) { fm.renderOrder = -33.8; fm.receiveShadow = true; fm.frustumCulled = false; scene.add(fm); }
+  // a walk ribbon along a path with per-point outward normals: top at WH+0.03, skirt outside, kerb face inside,
+  // square end caps; each face takes its normal from the outward direction, so the path may run either way
+  const PAVE = hb('#8f897e'), CURB = hb('#a9a69e'), SC = sh(PAVE, 0.72);
+  function walkWrap(pts, nrm, mit, sand) {
+    const n = pts.length, b = new GB(false), v = b.v; b.ensure(n * 2);
+    const inn = [], out = [];
+    for (let i = 0; i < n; i++) {
+      const m = mit ? mit[i] : 1, a = 0, o = 2.7 * m;
+      const xi = pts[i][0] + nrm[i][0] * a, zi = pts[i][1] + nrm[i][1] * a, xo = pts[i][0] + nrm[i][0] * o, zo = pts[i][1] + nrm[i][1] * o;
+      b.vert(xi, WH + 0.03, zi, 0, 1, 0, PAVE); b.vert(xo, WH + 0.03, zo, 0, 1, 0, sh(PAVE, 1.04));
+      inn.push([xi, zi]); out.push([xo, zo]);
+    }
+    for (let i = 0; i < n - 1; i++) { const k = v + 2 * i; b.triUp(k, k + 1, k + 3); b.triUp(k, k + 3, k + 2); }
+    // after the carriageways and the asphalt fill (which write no depth): a walk laid earlier would be painted over
+    // by the road it meets, leaving only its kerb faces
+    const wm = b.mesh(M_PAVE); if (wm) { wm.renderOrder = -33.7; wm.receiveShadow = true; wm.frustumCulled = false; scene.add(wm); }
+    for (let i = 0; i < n - 1; i++) {
+      const ox = (nrm[i][0] + nrm[i + 1][0]) / 2, oz = (nrm[i][1] + nrm[i + 1][1]) / 2, ol = Math.hypot(ox, oz) || 1;
+      const [x0, z0] = out[i], [x1, z1] = out[i + 1];
+      polyA(G, [[x0, -0.12, z0], [x1, -0.12, z1], [x1, WH + 0.03, z1], [x0, WH + 0.03, z0]], SC, ox / ol, 0, oz / ol);
+      const [u0, z0i] = inn[i], [u1, z1i] = inn[i + 1];
+      const c0x = u0 - nrm[i][0] * 0.06, c0z = z0i - nrm[i][1] * 0.06, c1x = u1 - nrm[i + 1][0] * 0.06, c1z = z1i - nrm[i + 1][1] * 0.06;
+      polyA(G, [[c0x, 0, c0z], [c1x, 0, c1z], [c1x, WH + 0.05, c1z], [c0x, WH + 0.05, c0z]], sh(CURB, 0.88), -ox / ol, 0, -oz / ol);
+      polyA(G, [[c0x, WH + 0.05, c0z], [c1x, WH + 0.05, c1z], [u1 + nrm[i + 1][0] * 0.2, WH + 0.05, z1i + nrm[i + 1][1] * 0.2], [u0 + nrm[i][0] * 0.2, WH + 0.05, z0i + nrm[i][1] * 0.2]], sh(CURB, 1.06), 0, 1, 0);
+      if (sand) polyA(G, [[x0, 0.04, z0], [x1, 0.04, z1], [x1 + nrm[i + 1][0] * 0.6, 0.04, z1 + nrm[i + 1][1] * 0.6], [x0 + nrm[i][0] * 0.6, 0.04, z0 + nrm[i][1] * 0.6]], sand, 0, 1, 0);
+    }
+    for (const [i, sgn] of [[0, -1], [n - 1, 1]]) {
+      const j = i === 0 ? 1 : n - 2, tx = (pts[j][0] - pts[i][0]) * sgn, tz = (pts[j][1] - pts[i][1]) * sgn;
+      polyA(G, [[inn[i][0], -0.12, inn[i][1]], [out[i][0], -0.12, out[i][1]], [out[i][0], WH + 0.03, out[i][1]], [inn[i][0], WH + 0.03, inn[i][1]]], SC, tx, 0, tz);
+    }
+  }
+  // outside: from the lane's raised walk, round the tangent arc, into the continuation's walk
+  const op = [add(P(n1, hw), u, -4.5), T1, ...arc.slice(1, NA), T2, add(P(n2, hw), w, 4.5)];
+  const on = [n1, n1, ...arcN.slice(1, NA), n2, n2];
+  walkWrap(op, on, null, SAND);
+  // inside: the lane has only a grass verge, so no walk comes in on its side; the continuation's inner walk is carried
+  // round the mitred inner corner and closed with a metre of return along the lane's verge edge
+  const Ms = int(P(n1, -hw), u, P(n2, -hw), w);
+  const ip = [add(Ms, u, -1), Ms, add(P(n2, -hw), w, 2.2), add(P(n2, -hw), w, 4.5)];
+  const mn = [-(n1[0] + n2[0]), -(n1[1] + n2[1])], ml = Math.hypot(mn[0], mn[1]);
+  const mmit = 1 / Math.max(0.5, ml / 2);
+  const in2 = [-n2[0], -n2[1]], in1 = [-n1[0], -n1[1]];
+  walkWrap(ip, [in1, [mn[0] / ml, mn[1] / ml], in2, in2], [1, mmit, 1, 1], SAND2);
 }
 
 export { lmDarba };
