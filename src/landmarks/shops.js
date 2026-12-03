@@ -59,6 +59,8 @@ const SHOPS = [
   { id: 'n8365754782', b: 'rimi', n: 'Rimi', a: 'Smilšu iela 92B', k: 'box', p: [884.7, -488.5], e: [861.9, -482.1] },
   // OSM shop point plus its separately mapped main door at the east end of the former PROMO trade centre.
   { id: 'n9987023862', b: 'jysk', n: 'JYSK', a: 'Stadiona iela 3G', k: 'in', model: 'jyskCentre', p: [-1401.46, 530.05], e: [-1388.02, 550.94] },
+  // the former Madara market rebuilt in 2022 as a top! with tenants (photographs of the owner, etop.lv press release 30.03.2022)
+  { id: 'w465130550', b: 'top', n: 'top!', a: 'Arodu iela 21', k: 'box', model: 'topArodu', p: [54, 478], e: [56, 510.5] },
 ];
 // the walls of each chain: height to the top of the parapet, panels (wall texture 5) or render (1), bands [y from the top, height, colour]
 const STY = {
@@ -72,6 +74,7 @@ const STY = {
   // front with the hours in yellow, the name in big yellow letters on the wall above it
   mego: { h: 7.6, tex: 5, wall: '#b9bdc1', plinth: '#6c7074', glaze: 0.5, gTop: 3.6, canopy: 3.0, pylon: 'mego' },
   fixprice: { h: 6.2 },   // Aveņu iela 26: the whole complex is drawn by magistrComplex, not storeBox
+  top: { h: 9.0 },   // Arodu iela 21: the whole facade is drawn by topArodu, not storeBox
   // Beta (Šaurā iela 31, photographs sent by the owner of the project): buff brick, big windows in dark frames, a sloping canopy of blue profiled
   // sheet along the front, a low hipped roof of grey metal, the name in big letters on the roof
   // Beta on Inženieru iela 1 (photographs sent by the owner of the project): four storeys, the front a curtain wall of pale
@@ -244,6 +247,38 @@ function shAtlas() {
       R(2.1, 5.0, 1.8, 2.7, '#1a1d22', 'gloss', '#2a2f38'); R(2.2, 5.12, 1.6, 2.35, '#39404a', 'glass', '#5a6470'); const ic = ['#d8202c', '#1d3d8f', '#3a9a3a', '#e0a020', '#7a4ab0', '#20a0a0', '#d86020', '#3060d0', '#40b040']; for (let ry = 0; ry < 3; ry++) for (let cx = 0; cx < 3; cx++) R(2.34 + cx * 0.48, 5.3 + ry * 0.62, 0.32, 0.32, ic[ry * 3 + cx], 'glass', ic[ry * 3 + cx]); }],
     // the round LŪNA roof sign: black disc, white letters (glows at night, photograph 3)
     ['luna', 3.0, 3.0, () => { for (const [c, s] of [[g, '#17181a'], [e, '#000000'], [o, ORM.gloss]]) { c.fillStyle = s; c.beginPath(); c.arc(X + 1.5 * PX, Y + 1.5 * PX, 1.45 * PX, 0, 7); c.fill(); } text('LŪNA', 0.25, 0.95, 2.5, 1.1, '#ffffff', { wt: 800, glow: '#ffffff' }); }],
+    // ---- top! on Arodu iela 21 (the former Madara market; photographs of the owner and the 2022 press release) ----
+    // the red oval with the white name, cut out round it
+    ['top', 3.6, 1.9, () => {
+      for (const [c, s] of [[g, '#ffffff'], [e, '#ffffff'], [o, ORM.gloss]]) { c.fillStyle = s; c.beginPath(); c.ellipse(X + 1.8 * PX, Y + 0.95 * PX, 1.72 * PX, 0.88 * PX, -0.06, 0, 7); c.fill(); }
+      for (const [c, s] of [[g, '#d8202c'], [e, '#ff3a3a']]) { c.fillStyle = s; c.beginPath(); c.ellipse(X + 1.8 * PX, Y + 0.95 * PX, 1.52 * PX, 0.7 * PX, -0.06, 0, 7); c.fill(); }
+      text('top!', 0.5, 0.28, 2.6, 1.3, '#ffffff', { italic: true, wt: 900, glow: '#ffffff' }); }],
+    // the white panel over the doors: the hours and the welcome in orange
+    ['top822', 4.6, 3.1, () => { R(0, 0, 4.6, 3.1, '#f2f1ee', 'matte', '#3a3a38'); R(0.08, 0.08, 4.44, 2.94, '#fbfaf7', 'matte', '#4a4a48');
+      text('8-22', 0.4, 0.35, 3.8, 1.5, '#e8481c', { wt: 800, glow: '#ff6a3a' }); text('Laipni lūgti!', 0.4, 2.0, 3.8, 0.7, '#e8481c', { wt: 700, glow: '#ff6a3a' }); }],
+    // the tenants' boards along the top of the facade
+    ['ziedi', 3.2, 1.25, () => { R(0, 0, 3.2, 1.25, '#2e9e44', 'gloss', '#3ac05a'); text('ZIEDI', 0.15, 0.12, 2.9, 0.75, '#ffffff', { wt: 900, glow: '#ffffff' }); text('ziedu salons', 0.9, 0.85, 2.1, 0.32, '#f6d10f', { wt: 700, glow: '#ffe040' }); }],
+    ['menes', 3.2, 1.25, () => { R(0, 0, 3.2, 1.25, '#1e3f9a', 'gloss', '#3060d0'); for (const [c, s] of [[g, '#f6d10f'], [e, '#ffe040']]) { c.fillStyle = s; c.beginPath(); c.arc(X + 0.55 * PX, Y + 0.62 * PX, 0.4 * PX, 0, 7); c.fill(); c.fillStyle = '#1e3f9a'; c.beginPath(); c.arc(X + 0.75 * PX, Y + 0.5 * PX, 0.34 * PX, 0, 7); c.fill(); }
+      text('MĒNESS', 1.0, 0.12, 2.1, 0.6, '#ffffff', { wt: 900, glow: '#ffffff', align: 'left' }); text('APTIEKA', 1.0, 0.72, 2.1, 0.4, '#ffffff', { wt: 700, glow: '#ffffff', align: 'left' }); }],
+    ['zoo', 3.2, 1.25, () => { R(0, 0, 3.2, 1.25, '#c02020', 'gloss', '#e04040'); for (const [c, s] of [[g, '#ffffff'], [e, '#ffffff']]) { c.fillStyle = s; for (const [px, py, pr] of [[0.32, 0.3, 0.11], [0.62, 0.22, 0.11], [0.9, 0.3, 0.11], [0.61, 0.62, 0.24]]) { c.beginPath(); c.arc(X + px * PX, Y + py * PX, pr * PX, 0, 7); c.fill(); } }
+      text('ZOO', 1.15, 0.1, 1.95, 0.55, '#ffffff', { wt: 900, glow: '#ffffff', align: 'left' }); text('CENTRS', 1.15, 0.66, 1.95, 0.45, '#ffffff', { wt: 800, glow: '#ffffff', align: 'left' }); }],
+    ['pepco', 3.2, 1.25, () => { const gr = g.createLinearGradient(X, 0, X + 3.2 * PX, 0); gr.addColorStop(0, '#2038b0'); gr.addColorStop(1, '#b040a8'); g.fillStyle = gr; g.fillRect(X, Y, 3.2 * PX, 1.25 * PX); o.fillStyle = ORM.gloss; o.fillRect(X, Y, 3.2 * PX, 1.25 * PX); e.fillStyle = '#c060c0'; e.fillRect(X, Y, 3.2 * PX, 1.25 * PX);
+      text('pepco', 0.2, 0.2, 2.8, 0.85, '#ffffff', { wt: 800, glow: '#ffffff' }); }],
+    // three tall narrow panes in white frames (the upper floor), two small squares (the ground floor)
+    ['topWin3', 2.6, 2.0, () => { for (let k = 0; k < 3; k++) { glass(0.12 + k * 0.84, 0.1, 0.62, 1.8, ['#39454e', '#5d6e7a', '#2e3840'], '#ffd9a0'); R(0.06 + k * 0.84, 0.04, 0.74, 0.06, '#e6e8e8', 'metal'); R(0.06 + k * 0.84, 1.9, 0.74, 0.06, '#e6e8e8', 'metal'); R(0.06 + k * 0.84, 0.04, 0.06, 1.92, '#e6e8e8', 'metal'); R(0.74 + k * 0.84, 0.04, 0.06, 1.92, '#e6e8e8', 'metal'); } }],
+    ['topWin2', 2.2, 1.0, () => { for (let k = 0; k < 2; k++) { glass(0.15 + k * 1.1, 0.12, 0.7, 0.76, ['#39454e', '#5d6e7a', '#2e3840'], '#ffd9a0'); R(0.09 + k * 1.1, 0.06, 0.82, 0.06, '#e6e8e8', 'metal'); R(0.09 + k * 1.1, 0.88, 0.82, 0.06, '#e6e8e8', 'metal'); R(0.09 + k * 1.1, 0.06, 0.06, 0.88, '#e6e8e8', 'metal'); R(0.85 + k * 1.1, 0.06, 0.06, 0.88, '#e6e8e8', 'metal'); } }],
+    // the entrance: two glazed leaves with the red stripe of the chain
+    ['topDoor', 3.0, 2.8, () => { glass(0, 0, 3, 2.8, ['#2f383e', '#5d6c76', '#283035'], '#fff0d0'); R(0, 0, 3, 0.1, '#3a3d40', 'metal'); R(0, 2.7, 3, 0.1, '#3a3d40', 'metal'); R(0, 0, 0.1, 2.8, '#3a3d40', 'metal'); R(2.9, 0, 0.1, 2.8, '#3a3d40', 'metal'); R(1.47, 0, 0.06, 2.8, '#3a3d40', 'metal');
+      R(0.1, 1.25, 2.8, 0.34, '#d8202c', 'gloss', '#ff3a3a'); R(0.55, 1.05, 0.06, 0.7, '#c5c9cc', 'metal'); R(2.39, 1.05, 0.06, 0.7, '#c5c9cc', 'metal'); }],
+    // the food photograph on the gable: a bowl of salad on a dark ground (stylised after the photograph)
+    ['mural', 9.0, 7.0, () => { R(0, 0, 9, 7, '#5a5a52', 'matte', '#202018'); let sd = 41; const rr = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+      for (const [c, s] of [[g, '#e8e4d8'], [e, '#3a3a30']]) { c.fillStyle = s; c.beginPath(); c.ellipse(X + 4.5 * PX, Y + 4.4 * PX, 3.6 * PX, 2.2 * PX, 0, 0, 7); c.fill(); }
+      for (const [c, s] of [[g, '#cfc9b8'], [e, '#2a2a20']]) { c.fillStyle = s; c.beginPath(); c.ellipse(X + 4.5 * PX, Y + 3.9 * PX, 3.3 * PX, 1.7 * PX, 0, 0, 7); c.fill(); }
+      const gc = ['#4a7a30', '#6a9a40', '#3a6028', '#8ab050', '#5a8a38']; for (let k = 0; k < 90; k++) { const a = rr() * 6.28, r0 = Math.sqrt(rr()); g.fillStyle = gc[k % 5]; g.beginPath(); g.ellipse(X + (4.5 + Math.cos(a) * 3.0 * r0) * PX, Y + (3.7 + Math.sin(a) * 1.35 * r0) * PX, (0.25 + rr() * 0.3) * PX, (0.15 + rr() * 0.2) * PX, rr() * 3, 0, 7); g.fill(); }
+      for (let k = 0; k < 14; k++) { g.fillStyle = k % 2 ? '#c03028' : '#e8e0c8'; g.beginPath(); g.arc(X + (2 + rr() * 5) * PX, Y + (2.9 + rr() * 1.6) * PX, (0.12 + rr() * 0.12) * PX, 0, 7); g.fill(); } }],
+    // the narrow green vegetable panel at the far end of the street front
+    ['muralG', 2.2, 5.8, () => { R(0, 0, 2.2, 5.8, '#3a6a28', 'matte', '#1a3010'); let sd = 7; const rr = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+      for (let k = 0; k < 26; k++) { const x = 0.3 + rr() * 1.6, y = 0.3 + rr() * 5.2, r0 = 0.2 + rr() * 0.25; g.fillStyle = '#7ab050'; g.beginPath(); g.arc(X + x * PX, Y + y * PX, r0 * PX, 0, 7); g.fill(); g.fillStyle = '#a8d080'; g.beginPath(); g.arc(X + x * PX, Y + y * PX, r0 * 0.62 * PX, 0, 7); g.fill(); g.fillStyle = '#c8e8a8'; for (let q = 0; q < 5; q++) { const a = q * 1.256; g.beginPath(); g.arc(X + (x + Math.cos(a) * r0 * 0.35) * PX, Y + (y + Math.sin(a) * r0 * 0.35) * PX, 0.04 * PX, 0, 7); g.fill(); } } }],
   ];
   // the tiles with alpha are drawn on a cleared canvas; the others fill their box
   let x0 = 2, rowY = 2, rowH = 0;
@@ -820,13 +855,95 @@ function magistrComplex(K, S, gbc) {
   STATE.GBC = null;
 }
 
+/* ---- top! on Arodu iela 21, the former Madara market rebuilt in 2022 (photographs of the owner, the etop.lv
+   press release of 30.03.2022): a two-storey box of grey panels with white pilasters between the bays, the street
+   front along the south-east side: the red oval over the white 8-22 panel and the recessed doors at the near end,
+   the tenants' boards (Ziedi, Mēness aptieka, the zoo shop, pepco) along the top, a second top!/pepco entrance at
+   two thirds, tall triple windows above and small squares below; the food photograph on the near gable, a green
+   vegetable panel at the far end, the bike shelter by the corner, the white stair bulkhead with the cell mast on
+   the roof. The back and the gables stay plain grey with service doors and downpipes. */
+function topArodu(K, S, part) {
+  const G = K.plain, r = part.outer, n = r.length >> 1, H = part.H;
+  const pt = i => [r[2 * (i % n)], r[2 * (i % n) + 1]];
+  const find = (a, b) => { for (let i = 0; i < n; i++) { const P = pt(i), Q = pt(i + 1); if (Math.hypot(P[0] - a[0], P[1] - a[1]) < 0.8 && Math.hypot(Q[0] - b[0], Q[1] - b[1]) < 0.8) return { i, flip: false }; if (Math.hypot(P[0] - b[0], P[1] - b[1]) < 0.8 && Math.hypot(Q[0] - a[0], Q[1] - a[1]) < 0.8) return { i, flip: true }; } return null; };
+  const N13 = [50.7, 511.1], N1 = [84.9, 476.6], N2 = [49.2, 442.4], N3 = [23.5, 469.3], N12 = [40.2, 500.6];
+  const se = find(N13, N1), gm = find(N13, N12);
+  if (!se || !gm) { console.warn('shops: top! outline not found'); return; }
+  const Fw = edgeF(r, se.i), L = Fw.L, S_ = (u0, u1) => se.flip ? [L - u1, L - u0] : [u0, u1];
+  const atU = (u, y, d) => Fw.at(S_(u, u)[0], y, d);
+  const Fm = edgeF(r, gm.i), Lm = Fm.L, M_ = (u0, u1) => gm.flip ? [Lm - u1, Lm - u0] : [u0, u1];
+  STATE.GBC = part.gbc;
+  const WALL = { tex: 5, col: hb('#9aa0a4'), plinth: 0.45, pcol: hb('#6a6f72') }, WHT = hb('#e6e8e8'), COP = hb('#dfe2e4');
+  // the street front: openings per bay, pilasters, boards, the two entrances
+  const bays = [[8.1, 12.6], [13.4, 17.9], [18.7, 23.2], [24.0, 28.5], [34.6, 39.1], [39.9, 44.4]];
+  const ops = [];
+  const op = (u0, u1, y0, y1, tile, d) => { const [s0, s1] = S_(u0, u1); ops.push({ s0, s1, y0, y1, d, tile, det: KS.det, lit: 1 }); };
+  op(2.6, 5.6, 0.05, 2.85, CT.topDoor, 0.3); op(30.8, 33.2, 0.05, 2.85, CT.topDoor, 0.3);
+  for (const [a, b] of bays) { const c = (a + b) / 2; op(c - 1.3, c + 1.3, 4.6, 6.6, CT.topWin3, 0.18); op(c - 1.1, c + 1.1, 1.15, 2.15, CT.topWin2, 0.15); }
+  lmWall(K, Fw.P, [Fw.P[0] + Fw.tx * L, Fw.P[1] + Fw.tz * L], 0, H, ops, WALL);
+  for (const u of [0, 7.3, 12.6, 17.9, 23.2, 28.5, 33.8, 39.1, 44.4, 47.6]) { const [s0, s1] = S_(u, u + 0.9); lmBoxW(G, Fw, s0, s1, 0, H, -0.18, 0, WHT); }
+  lmBoxW(G, Fw, -0.1, L + 0.1, H - 0.16, H, -0.12, 0.28, COP);
+  // entrance 1: the white hours panel, the red oval over it, a small red sign and a bin by the doors
+  { const [p0, p1] = S_(1.6, 6.6); flat(Fw, p0, p1, 3.3, 6.6, -0.06, CT.top822);
+    const [t0, t1] = S_(2.2, 5.8); flat(Fw, t0, t1, 6.9, 8.8, -0.14, CT.top);
+    const [r0, r1] = S_(1.7, 2.3); lmBoxW(G, Fw, r0, r1, 1.3, 2.0, -0.06, 0, hb('#c02020'));   // a small red notice by the door
+    const [d0, d1] = S_(2.4, 5.8); frame(G, Fw, d0, d1, 0, 3.0, 0.16, 0.32, hb('#3a3d40'));
+    const [x, , z] = atU(6.6, 0, -0.8); box(G, x, z, Fw.tx, Fw.tz, 0.3, 0.3, 0, 0.95, hb('#3a3d40')); }
+  // the tenants' boards along the top
+  for (const [name, u] of [['ziedi', 10.3], ['menes', 15.6], ['zoo', 20.9], ['pepco', 26.2]]) { const [s0, s1] = S_(u - 1.6, u + 1.6); board(K, Fw, name, (s0 + s1) / 2, 7.0, 1.25, 0.1, null); }
+  // entrance 2: top! and pepco side by side over the hours panel
+  { const [p0, p1] = S_(29.9, 34.0); flat(Fw, p0, p1, 3.3, 6.3, -0.06, CT.top822);
+    const [t0, t1] = S_(29.7, 32.3); flat(Fw, t0, t1, 7.0, 8.4, -0.14, CT.top);
+    const [q0, q1] = S_(32.5, 34.4); board(K, Fw, 'pepco', (q0 + q1) / 2, 7.15, 1.1, 0.1, null);
+    const [d0, d1] = S_(30.6, 33.4); frame(G, Fw, d0, d1, 0, 3.0, 0.16, 0.32, hb('#3a3d40')); }
+  // the green vegetable panel at the far end
+  { const [g0, g1] = S_(45.4, 47.4); flat(Fw, g0, g1, 0.9, 6.7, -0.05, CT.muralG); }
+  // bike racks and bollards along the front
+  for (let u = 8.6; u < 14; u += 1.25) { const A = atU(u, 0, -1.0), B = atU(u, 0.8, -1.0), C2 = atU(u + 0.7, 0.8, -1.0), D = atU(u + 0.7, 0, -1.0); lmBar(G, A, B, 0.04, hb('#8b9095')); lmBar(G, B, C2, 0.04, hb('#8b9095')); lmBar(G, C2, D, 0.04, hb('#8b9095')); }
+  for (const u of [16, 22, 36, 43]) { const [x, , z] = atU(u, 0, -1.4); lmLathe(G, x, z, 0, [[0.07, 0], [0.07, 0.85]], 8, hb('#8b9095')); }
+  // the paved forecourt along the front and deeper aprons at the doors
+  { const strip = [atU(0.2, 0, -0.25), atU(48.3, 0, -0.25), atU(48.3, 0, -3.4), atU(0.2, 0, -3.4)].map(p => [p[0], p[2]]);
+    flatPlain(G, [new Float32Array(strip.flat())], 0.04, hb('#b5b4ae'), false);
+    for (const [a, b] of [[1.4, 6.8], [29.6, 34.3]]) { const ap = [atU(a, 0, -3.4), atU(b, 0, -3.4), atU(b, 0, -5.5), atU(a, 0, -5.5)].map(p => [p[0], p[2]]); flatPlain(G, [new Float32Array(ap.flat())], 0.045, hb('#b9b9b5'), false); } }
+  { const [x, , z] = atU(4.1, 0, 0); SHV.push({ n: S.n, a: S.a, x, z, nx: Fw.nx, nz: Fw.nz }); }
+  // the food photograph on the near gable, the bike shelter by its corner
+  { const [m0, m1] = M_(2.5, 11.5); flat(Fm, m0, m1, 0.7, 7.7, -0.06, CT.mural);
+    lmBoxW(G, Fm, -0.1, Lm + 0.1, H - 0.16, H, -0.12, 0.28, COP);
+    const s0 = 1.2, w = 2.4, d0 = -1.3, d1 = -5.3, prof = []; for (let k = 0; k <= 8; k++) { const a = Math.PI * k / 8; prof.push([s0 + w / 2 - Math.cos(a) * w / 2, 0.05 + Math.sin(a) * 2.1]); }
+    for (let k = 0; k < 8; k++) { const [v0, y0] = prof[k], [v1, y1] = prof[k + 1]; polyA(G, [Fm.at(v0, y0, d0), Fm.at(v1, y1, d0), Fm.at(v1, y1, d1), Fm.at(v0, y0, d1)], hb('#a8bcc2'), 0, 1, 0); }
+    for (const d of [d0, (d0 + d1) / 2, d1]) for (let k = 0; k < 8; k++) lmBar(G, Fm.at(prof[k][0], prof[k][1], d), Fm.at(prof[k + 1][0], prof[k + 1][1], d), 0.05, hb('#8b9095')); }
+  // the other walls: plain grey, service doors, a few windows, downpipes
+  for (let i = 0; i < n; i++) {
+    if (i === se.i || i === gm.i) continue;
+    const P = pt(i), Q = pt(i + 1), F2 = lmWF(P, Q), L2 = F2.L; if (L2 < 0.5) continue;
+    const ops2 = [];
+    if (L2 > 12) { ops2.push({ s0: L2 * 0.3 - 0.55, s1: L2 * 0.3 + 0.55, y0: 0.05, y1: 2.2, d: 0.12, tile: CT.door, det: KS.det, lit: 0 });
+      for (let s = 3; s < L2 - 2; s += 5.5) ops2.push({ s0: s - 0.7, s1: s + 0.7, y0: 5.0, y1: 6.4, d: 0.15, tile: CT.dark, det: KS.det, lit: 0 }); }
+    else if (L2 > 6) ops2.push({ s0: L2 / 2 - 0.7, s1: L2 / 2 + 0.7, y0: 5.0, y1: 6.4, d: 0.15, tile: CT.dark, det: KS.det, lit: 0 });
+    lmWall(K, P, Q, 0, H, ops2, WALL);
+    lmBoxW(G, F2, -0.1, L2 + 0.1, H - 0.16, H, -0.12, 0.28, COP);
+    if (L2 > 12) { for (const s of [0.8, L2 - 0.8]) lmBar(G, F2.at(s, 0.1, -0.12), F2.at(s, H - 0.4, -0.12), 0.09, hb('#9ca1a5'));
+      if (i === find(N1, N2)?.i) for (const s of [6, 9]) lmBoxW(G, F2, s, s + 0.8, 1.1, 1.75, -0.32, 0, hb('#e8eaea')); }   // the condensers low on the back wall
+  }
+  // the roof: the white stair bulkhead with the cell mast at the near end, units and vents
+  { const [bx, , bz] = atU(3.5, H - 0.45, 2.8); box(G, bx, bz, Fw.tx, Fw.tz, 1.6, 1.2, H - 0.45, H + 1.7, hb('#e8eaea'));
+    const mx = bx, mz = bz; lmBar(G, [mx, H + 1.7, mz], [mx, H + 6.6, mz], 0.09, hb('#8b9095'));
+    for (let k = 0; k < 3; k++) { const a = k * 2.094, px = mx + Math.cos(a) * 0.45, pz = mz + Math.sin(a) * 0.45; box(G, px, pz, Math.cos(a), Math.sin(a), 0.09, 0.2, H + 4.4, H + 5.9, hb('#f2f3f3')); }
+    lmBar(G, [mx - 0.7, H + 4.2, mz], [mx + 0.7, H + 4.2, mz], 0.06, hb('#8b9095')); lmBar(G, [mx, H + 6.6, mz], [mx, H + 7.6, mz], 0.04, hb('#8b9095')); }
+  { const [cx, cz] = inner(r); for (const [a, b] of [[4, 3], [-6, -4], [10, -2]]) { const x = cx + Fw.tx * a - Fw.nx * b, z = cz + Fw.tz * a - Fw.nz * b; if (pip(x, z, r)) box(G, x, z, Fw.tx, Fw.tz, 1.2, 0.8, H - 0.45, H + 0.75, hb('#a7abae')); }
+    for (const [a, b] of [[-2, 6], [8, 6]]) { const x = cx + Fw.tx * a - Fw.nx * b, z = cz + Fw.tz * a - Fw.nz * b; if (pip(x, z, r)) lmLathe(G, x, z, H - 0.45, [[0.3, 0], [0.3, 1.6], [0.55, 1.6], [0.55, 1.7]], 10, hb('#9ca1a5')); } }
+  // young trees by the near corner
+  for (const [s, d, sc] of [[9, -6.5, 0.5], [13, -7.5, 0.55]]) { const [x, , z] = Fm.at(s, 0, d); SHOP_TREES.push([x, z, 1, sc]); }
+  STATE.GBC = null;
+}
+
 /* Draws the stores: their own buildings, the tenants' fronts and boards, the two shopping centres. */
 function lmShops(K, litPatch) {
   const [dc, dorm, dglow] = shAtlas();
   LMM.shDet = lmStd({ vertexColors: true, map: dc, alphaTest: 0.5, roughnessMap: dorm, metalnessMap: dorm, roughness: 1, metalness: 1, emissive: new THREE.Color(1, 1, 1), emissiveMap: dglow, emissiveIntensity: 0 }, 'lm-sh-det', litPatch);
   KS.det = new LMB();
   for (const S of SHOPS) {
-    if (S.k === 'box') { const p = SH.own.get(S.id); if (!p) console.warn('shops: no building for', S.n, S.a); else if (S.style === 'betaGlass') betaGlass(K, S, p); else storeBox(K, S, p.outer, p.H, p.gbc); }
+    if (S.k === 'box') { const p = SH.own.get(S.id); if (!p) console.warn('shops: no building for', S.n, S.a); else if (S.style === 'betaGlass') betaGlass(K, S, p); else if (S.model === 'topArodu') topArodu(K, S, p); else storeBox(K, S, p.outer, p.H, p.gbc); }
     else if (S.k === 'osm') {
       let r = new Float32Array(S.o.flat()); if (area2(r) < 0) r = reversed(r);
       let lo = 1e9, hi = -1e9; if (TERR.on) for (const [x, z] of S.o) { const t = terrainH(x, z); lo = Math.min(lo, t); hi = Math.max(hi, t); }

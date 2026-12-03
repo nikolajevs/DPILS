@@ -9,6 +9,7 @@
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
 | Claude | claude/magical-hamilton-fh8tt9 | Фото-текстуры земли (трава, асфальт, брусчатка, гравий) | src/render/textures.js, textures/detail_*.webp |
+| Chatbox | chatbox/top-arodu | top! Arodu iela 21 (бывший рынок Madara): фасад, вывески, мурал | src/landmarks/shops.js, README.md, docs/tools-and-sources.md |
 
 ## Автономный цикл улучшений
 
