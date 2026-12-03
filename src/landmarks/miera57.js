@@ -5,7 +5,9 @@ import { lmBar, lmBoxW, lmLathe, lmWF, lmWall } from './helpers.js';
 import { LMM, lmStd } from './index.js';
 import { lmFlag } from './university.js';
 import { band, flatPlain, vband } from '../buildings/walls.js';
-import { box, polyA } from '../core/geometry.js';
+import { box, polyA, GB } from '../core/geometry.js';
+import { M_ASPH, M_PAVE } from '../world/data.js';
+import { scene } from '../render/renderer.js';
 import { area2, hb, offsetRing, reversed, sh } from '../core/util.js';
 import { mkCanvas, toTex } from '../render/textures.js';
 
@@ -149,7 +151,8 @@ function lmMiera57(K, b, litPatch) {
   const Fcn = lmWF(P.J, P.I), Lcn = Fcn.L, bw = Lcn / 12;        // courtyard face, s from the NW end
   const oCn = []; for (let k = 0; k < 12; k++) { const s = (k + 0.5) * bw; oCn.push({ s0: s - bw / 2 + 0.35, s1: s + bw / 2 - 0.35, y0: 0.3, y1: 3.0, d: 1.1, tile: T.shop, det, lit: lit(0.35), noFloor: true }); }
   lmWall(K, P.J, P.I, 0, 0.3, [], PL); lmWall(K, P.J, P.I, 0.3, 3.9, oCn, ST2);
-  lmWall(K, P.J, P.I, 3.9, wtop, winRow(Lcn, 12, 0, 0, () => 4.7, () => 6.5, T.cls), STR);
+  const UPW = { tex: 1, col: hb('#dcdcd8') };                              // the white panels of the second floor
+  lmWall(K, P.J, P.I, 3.9, wtop, winRow(Lcn, 12, 0, 0, () => 4.7, () => 6.5, T.cls), UPW);
   for (let k = 0; k <= 12; k++) { const s = Math.max(0.2, Math.min(Lcn - 0.2, k * bw));
     lmBoxW(G, Fcn, s - 0.17, s + 0.17, 0, 3.15, -2.35, -2.0, WHITE);           // the white columns of the canopy
     lmBoxW(G, Fcn, s - 0.45, s + 0.45, 3.9, 7.3, -0.05, 0, ORANGE); }         // terracotta piers of the second floor
@@ -159,7 +162,7 @@ function lmMiera57(K, b, litPatch) {
   const Fsw2 = lmWF(P.B, P.A), Lsw2 = Fsw2.L;                                 // the plain street-side face of the wing
   const oSw = []; for (let k = 0; k < 12; k++) { const s = (k + 0.5) * Lsw2 / 12; oSw.push({ s0: s - 0.8, s1: s + 0.8, y0: 0.9, y1: 3.1, d: 0.16, tile: T.big, det, lit: lit(0.15), sill: SILL }); }
   lmWall(K, P.B, P.A, 0, 0.5, [], PL); lmWall(K, P.B, P.A, 0.5, 3.9, oSw, STR);
-  lmWall(K, P.B, P.A, 3.9, wtop, winRow(Lsw2, 12, 0, 0, () => 4.7, () => 6.5, T.cls), STR);
+  lmWall(K, P.B, P.A, 3.9, wtop, winRow(Lsw2, 12, 0, 0, () => 4.7, () => 6.5, T.cls), UPW);
   const Fend = lmWF(P.A, P.J);
   lmWall(K, P.A, P.J, 0, 0.5, [], PL);
   lmWall(K, P.A, P.J, 0.5, wtop, ops([0, 1].map(f => ({ s0: Fend.L / 2 - 0.6, s1: Fend.L / 2 + 0.6, y0: 1.2 + f * 3.4, y1: 2.7 + f * 3.4, d: 0.14, tile: T.stair, det, lit: lit(0.2), sill: SILL }))), STR);
@@ -176,16 +179,18 @@ function lmMiera57(K, b, litPatch) {
   for (let k = 0; k < 2; k++) lmBoxW(G, Fst, sm - 2.2 - k * 0.3, sm + 2.2 + k * 0.3, -0.15, 0.15 - k * 0.1, -Dp - 1.6 - k * 0.32, -Dp - 1.3 - k * 0.32, hb('#a5a29b'));
   lmBar(G, Fst.at(s0 + 0.15, 0, -Dp - 0.05), Fst.at(s0 + 0.15, Hp, -Dp - 0.05), 0.1, RED);   // the red downpipe
   const pm = new LMB();
-  pm.q(Fst.at(s1 - 0.5, 1.5, -Dp - 0.03), Fst.at(s1 - 1.0, 1.5, -Dp - 0.03), Fst.at(s1 - 1.0, 2.0, -Dp - 0.03), Fst.at(s1 - 0.5, 2.0, -Dp - 0.03), [Fst.nx, 0, Fst.nz], [plates.num.u1, plates.num.v0, plates.num.u0, plates.num.v0, plates.num.u0, plates.num.v1, plates.num.u1, plates.num.v1], [255, 255, 255], 0);
-  pm.q(Fst.at(s1 - 1.2, 1.5, -Dp - 0.03), Fst.at(s1 - 2.0, 1.5, -Dp - 0.03), Fst.at(s1 - 2.0, 1.95, -Dp - 0.03), Fst.at(s1 - 1.2, 1.95, -Dp - 0.03), [Fst.nx, 0, Fst.nz], [plates.name.u1, plates.name.v0, plates.name.u0, plates.name.v0, plates.name.u0, plates.name.v1, plates.name.u1, plates.name.v1], [255, 255, 255], 0);
+  pm.q(Fst.at(s1 - 0.5, 1.5, -Dp - 0.03), Fst.at(s1 - 1.0, 1.5, -Dp - 0.03), Fst.at(s1 - 1.0, 2.0, -Dp - 0.03), Fst.at(s1 - 0.5, 2.0, -Dp - 0.03), [Fst.nx, 0, Fst.nz], [plates.num.u0, plates.num.v0, plates.num.u1, plates.num.v0, plates.num.u1, plates.num.v1, plates.num.u0, plates.num.v1], [255, 255, 255], 0);
+  pm.q(Fst.at(s1 - 1.2, 1.5, -Dp - 0.03), Fst.at(s1 - 2.0, 1.5, -Dp - 0.03), Fst.at(s1 - 2.0, 1.95, -Dp - 0.03), Fst.at(s1 - 1.2, 1.95, -Dp - 0.03), [Fst.nx, 0, Fst.nz], [plates.name.u0, plates.name.v0, plates.name.u1, plates.name.v0, plates.name.u1, plates.name.v1, plates.name.u0, plates.name.v1], [255, 255, 255], 0);
   // the brick path to the pavement, the flower bed with a birch, the information board
-  polyA(G, [Fst.at(s0 + 0.6, 0.03, -Dp - 1.6), Fst.at(s1 - 0.6, 0.03, -Dp - 1.6), Fst.at(s1 - 0.6, 0.03, -7.6), Fst.at(s0 + 0.6, 0.03, -7.6)], hb('#8a5a4a'), 0, 1, 0);
+  const path = new GB(false);
+  flatPlain(path, [ring([[s0 + 0.6, -Dp - 1.6], [s1 - 0.6, -Dp - 1.6], [s1 - 0.6, -7.6], [s0 + 0.6, -7.6]].map(([a, d]) => { const p = Fst.at(a, 0, d); return [p[0], p[2]]; }))], 0.16, hb('#7a4034'), false);
+  const pathm = path.mesh(M_PAVE); if (pathm) { pathm.renderOrder = -33.7; pathm.receiveShadow = true; pathm.frustumCulled = false; scene.add(pathm); }
   const bx = Fst.at(u(17.5), 0, -5.2), bz = bx[2];
   lmLathe(G, bx[0], bz, 0, [[2.6, 0], [2.6, 0.18], [2.45, 0.2]], 14, hb('#9a958c'));
   lmLathe(G, bx[0], bz, 0.16, [[0, 0], [2.45, 0]], 14, hb('#4a3a2c'));
   lmBar(G, [bx[0], 0.2, bz], [bx[0] + 0.25, 6.5, bz], 0.22, hb('#e8e4da'));   // the birch
   for (const [dx, dz, r] of [[0.2, 0, 1.5], [-1.4, 1.2, 1.0], [1.5, -1.1, 0.9]]) lmLathe(G, bx[0] + dx, bz + dz, 0.2, [[r, 0], [r * 0.85, 0.7], [r * 0.4, 1.1], [0, 1.25]], 10, hb('#5a7a3a'));
-  lmLathe(G, bx[0] + 0.25, bz, 6.2, [[1.6, 0], [1.3, 1.2], [0.5, 2.2], [0, 2.6]], 10, hb('#6f9440'));
+  lmLathe(G, bx[0] + 0.25, bz, 5.6, [[0.9, 0], [1.7, 0.9], [1.5, 2.0], [0.7, 2.8], [0, 3.1]], 10, hb('#6f9440'));   // the birch crown, a round blob as the city trees
   const ib = Fst.at(u(23), 0, -5.6);
   for (const t of [-0.55, 0.55]) lmBar(G, [ib[0] + t * Fst.tx, 0, ib[2] + t * Fst.tz], [ib[0] + t * Fst.tx, 1.5, ib[2] + t * Fst.tz], 0.07, hb('#8a9096'));
   polyA(G, [Fst.at(u(23) - 0.7, 0.9, -5.62), Fst.at(u(23) + 0.7, 0.9, -5.62), Fst.at(u(23) + 0.7, 1.8, -5.62), Fst.at(u(23) - 0.7, 1.8, -5.62)], hb('#e9e7e0'), Fst.nx, 0, Fst.nz);
@@ -193,9 +198,13 @@ function lmMiera57(K, b, litPatch) {
   lmFlag(G, fp[0], fp[2], 0, 8.5, [Fst.tx, Fst.tz], 1.6);
 
   /* ---- the cracked asphalt of the inner courtyard ---- */
-  const yard = [218.9, 426.1, 250.3, 455.7, 262.2, 443.1, 255.6, 421.2, 240, 407, 219, 419.4];
-  flatPlain(G, [yard], 0.02, ASPH, false);
-  for (const [mx, mz] of [[232, 432], [240, 440], [228, 424]]) lmLathe(G, mx, mz, 0.03, [[0, 0.02], [0.35, 0.02], [0.35, 0]], 10, hb('#5a5854'));
+  const yard = ring([[218.9, 426.1], [250.3, 455.7], [262.2, 443.1], [255.6, 421.2], [240, 407], [219, 419.4]]);
+  const sw = [-0.69, 0.72];                                                  // the cracked drive between the wing and Vārpa
+  const drive = ring([P.A, P.B, [P.B[0] + sw[0] * 18, P.B[1] + sw[1] * 18], [P.A[0] + sw[0] * 18, P.A[1] + sw[1] * 18]]);
+  const pav = new GB(false);
+  flatPlain(pav, [yard, drive], 0.16, ASPH, false);
+  const pm2 = pav.mesh(M_ASPH); if (pm2) { pm2.renderOrder = -33.8; pm2.receiveShadow = true; pm2.frustumCulled = false; scene.add(pm2); }
+  for (const [mx, mz] of [[232, 432], [240, 440], [228, 424]]) lmLathe(G, mx, mz, 0.17, [[0, 0.02], [0.35, 0.02], [0.35, 0]], 10, hb('#5a5854'));
 
   det.mesh(DM); txt.mesh(FM, false); pm.mesh(PM, false);
 }
