@@ -149,7 +149,7 @@ function lmMiera57(K, b, litPatch) {
 
   /* ---- the two-storey wing with the shop canopy ---- */
   const Fcn = lmWF(P.J, P.I), Lcn = Fcn.L, bw = Lcn / 12;        // courtyard face, s from the NW end
-  const oCn = []; for (let k = 0; k < 12; k++) { const s = (k + 0.5) * bw; oCn.push({ s0: s - bw / 2 + 0.35, s1: s + bw / 2 - 0.35, y0: 0.3, y1: 3.0, d: 1.1, tile: T.shop, det, lit: lit(0.35), noFloor: true }); }
+  const oCn = []; for (let k = 0; k < 12; k++) { const s = (k + 0.5) * bw; oCn.push({ s0: s - bw / 2 + 0.35, s1: s + bw / 2 - 0.35, y0: 0.3, y1: 3.0, d: 1.1, tile: T.shop, det, lit: lit(0.35), sill: SILL }); }
   lmWall(K, P.J, P.I, 0, 0.3, [], PL); lmWall(K, P.J, P.I, 0.3, 3.9, oCn, ST2);
   const UPW = { tex: 1, col: hb('#dcdcd8') };                              // the white panels of the second floor
   lmWall(K, P.J, P.I, 3.9, wtop, winRow(Lcn, 12, 0, 0, () => 4.7, () => 6.5, T.cls), UPW);
@@ -201,9 +201,11 @@ function lmMiera57(K, b, litPatch) {
   const yard = ring([[218.9, 426.1], [250.3, 455.7], [262.2, 443.1], [255.6, 421.2], [240, 407], [219, 419.4]]);
   const sw = [-0.69, 0.72];                                                  // the cracked drive between the wing and Vārpa
   const drive = ring([P.A, P.B, [P.B[0] + sw[0] * 18, P.B[1] + sw[1] * 18], [P.A[0] + sw[0] * 18, P.A[1] + sw[1] * 18]]);
-  const pav = new GB(false);
-  flatPlain(pav, [yard, drive], 0.16, ASPH, false);
-  const pm2 = pav.mesh(M_ASPH); if (pm2) { pm2.renderOrder = -33.8; pm2.receiveShadow = true; pm2.frustumCulled = false; scene.add(pm2); }
+  for (const r of [yard, drive]) {                                          // separate meshes: a second ring would be a hole
+    const pav = new GB(false);
+    flatPlain(pav, [r], 0.16, ASPH, false);
+    const pm2 = pav.mesh(M_ASPH); if (pm2) { pm2.renderOrder = -33.8; pm2.receiveShadow = true; pm2.frustumCulled = false; scene.add(pm2); }
+  }
   for (const [mx, mz] of [[232, 432], [240, 440], [228, 424]]) lmLathe(G, mx, mz, 0.17, [[0, 0.02], [0.35, 0.02], [0.35, 0]], 10, hb('#5a5854'));
 
   det.mesh(DM); txt.mesh(FM, false); pm.mesh(PM, false);
