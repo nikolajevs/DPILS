@@ -62,6 +62,12 @@ const TAGS = [
   /* Darba iela (Кожзавод, OSM API way 107423189: highway=living_street, sidewalk=right, sidewalk:right:surface=asphalt):
      a raised sidewalk on the right of the way only; the left is a grass verge to the fences (Mapillary 2022). */
   [107423189, 723.1, -356.1, 849.5, -237.2, { walkSide: 1 }],
+  /* Miera iela (OSM way 23751058, residential, no sidewalk tags): Mapillary 2020–2021 along the Jelgavas → Dobeles block
+     and on past Dobeles to Miera 41 shows the same street on both sides — an aged ASPHALT walk set well back behind a
+     broad grass verge carrying the tree row and the lamps, a kerb at the carriageway edge. OSM maps the walk itself as
+     a footway ~9.5 m off the centre line (the cls 6 lines); the raised asphalt slab laid here covers that flat footway
+     and puts the walk behind the trees, not at the kerb and not through the tree row (walk { verge, hw }, streets.js). */
+  [23751058, -298.7, 1096.5, 322.7, 429.8, { walk: { verge: 5.3, hw: 1.2 } }],
 ];
 /* Nodes of 18. novembra iela, from the same reading (x, z on the centre line of a carriageway):
    - SIGNALS: traffic lights. 'j' a node highway=traffic_signals (at a junction, or on each one-way carriageway before
