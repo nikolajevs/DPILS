@@ -5,6 +5,7 @@ import { lmBar, lmBoxW, lmLathe, lmWF, lmWall } from './helpers.js';
 import { LMM, lmStd } from './index.js';
 import { lmFlag } from './university.js';
 import { schGrounds } from './school-grounds.js';
+import { lmMiera57 } from './miera57.js';
 import { band, flatRoof, roofFace, tileOf, vband } from '../buildings/walls.js';
 import { ROOFPAL } from '../world/palette.js';
 import { ROAD, inBuilding } from '../world/data.js';
@@ -63,7 +64,7 @@ const SPEC = {
   w129571418: { kit: 'stalin', col: '#d9cfb8', trim: '#efe9dc', sign: 'DAUGAVPILS STROPU PAMATSKOLA' },                       // Abavas iela 1
   w628612275: { kit: 'soviet', wall: 'sil', accent: 'band' },                                                                 // Jelgavas iela 30A
   w115788071: { kit: 'soviet', wall: 'sil', accent: 'band', sign: 'DAUGAVPILS BŪVNIECĪBAS TEHNIKUMS' },                       // Jātnieku iela 87
-  w130274810: { kit: 'soviet', wall: 'sil', accent: 'band', sign: 'DAUGAVPILS TIRDZNIECĪBAS PROFESIONĀLĀ VIDUSSKOLA' },        // Miera iela 57
+  w130274810: { kit: 'miera57' },                                                                                          // Miera iela 57, drawn from photographs in miera57.js
   w628607655: { kit: 'soviet', wall: 'sil', accent: 'band', sign: 'DAUGAVPILS TEHNOLOĢIJU UN TŪRISMA TEHNIKUMS' },            // Strādnieku iela 16
   w366928859: { kit: 'soviet', wall: 'sil', accent: 'band' },                                                                 // Mendeļejeva iela 1
 };
@@ -387,6 +388,7 @@ function lmSchools(K, litPatch) {
   KS.det = new LMB(); KS.txt = new LMB();
   for (const b of SB) {
     if (!b.parts.length) continue;
+    if (b.spec.kit === 'miera57') { STATE.GBC = b.parts[0].gbc; lmMiera57(K, b, litPatch); STATE.GBC = null; continue; }
     const main = b.spec.kit === 'soviet' ? chooseMain(b) : null; b.main = main;
     for (const e of b.parts) { STATE.GBC = e.gbc; if (b.spec.kit === 'soviet') schSoviet(K, b, e, main); else schHist(K, b, e); }
     if (main) { STATE.GBC = main.e.gbc; schPorch(K, b, main); }
