@@ -15,11 +15,11 @@ import { mkCanvas, toTex } from '../render/textures.js';
    The college of 1962 (OSM way 130274810, one cadastre part of four storeys) is really three volumes, measured on
    the owner's Google Street View photographs of April 2024 and the Bing aerial:
    - the four-storey main block along Miera iela (D–E, 51.5 m): pale grey panel walls, terracotta piers between the
-     classroom bays on the street face, a blank stair end towards the south-west (C–D), a single-storey grey skirt
-     with barred windows along the courtyard face (H–I);
+     classroom bays on the street face and a blank stair end towards the south-west (C–D);
    - the two-storey wing (A–B–I–J) at a right angle to it: a red metal canopy on white columns over grated shop
-     fronts on the courtyard face (J–I) — FN' serviss, ugunsdrošība, darba aizsardzība, apsardze, e-apmācība — and
-     terracotta/white piers of the second floor; the street-side face (B–A) is plain render with tall windows;
+     fronts on the Vārpa-drive face (B–A) — FN' serviss, ugunsdrošība, darba aizsardzība, apsardze, e-apmācība — and
+     terracotta/white piers of the second floor; the inner-courtyard face (J–I) is plain render with tall windows;
+     the single-storey skirt with barred windows stands on the SW end (C–D), beside the porch, towards the same drive;
    - the entrance porch with its red canopy, the dark red doors, the house plate 57 and the yellow name plate,
      the flagpole, the brick path and the flower bed with a birch on the lawn in front (photograph 1).
    The white gable house across the drive is the Vārpa culture centre, not part of the school. */
@@ -123,9 +123,9 @@ function lmMiera57(K, b, litPatch) {
   const Fsw = lmWF(P.D, P.C);                                    // blank stair end towards the south-west
   lmWall(K, P.D, P.C, 0, 0.5, [], PL);
   lmWall(K, P.D, P.C, 0.5, top, ops([2, 3, 4, 5].map(f => ({ s0: 3.0, s1: 4.2, y0: 0.5 + (f - 1) * fh + 0.6, y1: 0.5 + (f - 1) * fh + 2.1, d: 0.14, tile: T.stair, det, lit: lit(0.2), sill: SILL }))), ST);
-  const Fnw = lmWF(P.I, P.H), Lnw = Fnw.L;                       // courtyard face above the skirt
-  lmWall(K, P.I, P.H, skTop, top, winRow(Lnw, 5, 1, 3, wy, wy1, T.cls), ST);
-  lmWall(K, P.I, P.H, 0, skTop, [], ST);   // behind the skirt: the blank foot of the courtyard face
+  const Fnw = lmWF(P.I, P.H), Lnw = Fnw.L;                       // the inner-courtyard face: classroom windows all four floors
+  lmWall(K, P.I, P.H, 0, 0.5, [], PL);
+  lmWall(K, P.I, P.H, 0.5, top, winRow(Lnw, 5, 0, 3, wy, wy1, T.cls), ST);
   const Fne = lmWF(P.F, P.E);                                    // the NE end
   lmWall(K, P.F, P.E, 0, 0.5, [], PL);
   lmWall(K, P.F, P.E, 0.5, top, winRow(Fne.L, 9, 0, 3, wy, wy1, T.cls), ST);
@@ -136,33 +136,33 @@ function lmMiera57(K, b, litPatch) {
   box(G, 262, 452, 0.69, -0.73, 1.6, 1.3, h, h + 2.2, hb('#c9c5bd')); box(G, 262, 452, 0.69, -0.73, 1.7, 1.4, h + 2.2, h + 2.32, REDTRIM);   // stair bulkhead
   for (let k = 0; k < 3; k++) lmLathe(G, 250 + k * 7, 462 - k * 7, h, [[0.15, 0], [0.15, 0.65], [0.21, 0.68], [0.21, 0.78]], 8, hb('#8f9294'));
 
-  /* ---- the single-storey skirt on the courtyard face, with barred windows ---- */
-  const nw = [-0.72, -0.69], dSk = 5.5;
-  const I5 = [P.I[0] + nw[0] * dSk, P.I[1] + nw[1] * dSk], H5 = [P.H[0] + nw[0] * dSk, P.H[1] + nw[1] * dSk];
-  const Fsk = lmWF(I5, H5), Lsk = Fsk.L;
-  const oSk = []; for (let k = 0; k < 6; k++) { const s = (k + 0.5) * Lsk / 6; oSk.push({ s0: s - 0.6, s1: s + 0.6, y0: 1.0, y1: 2.5, d: 0.14, tile: k < 2 ? T.gr : T.stair, det, lit: lit(0.1), sill: SILL }); }
-  lmWall(K, I5, H5, 0, 0.4, [], PL); lmWall(K, I5, H5, 0.4, skTop, oSk, ST2);
-  lmWall(K, P.I, I5, 0, skTop, [], ST2); lmWall(K, H5, P.H, 0, skTop, [{ s0: 1.6, s1: 2.6, y0: 1.0, y1: 2.4, d: 0.14, tile: T.doorR, det, lit: 0 }], ST2);
-  const rSk = ring([P.I, P.H, H5, I5]);
+  /* ---- the single-storey skirt on the SW end, towards the Vārpa drive: barred windows, steps at its NW end ---- */
+  const sw0 = [-0.69, 0.72], dSk = 5.5;
+  const D5 = [P.D[0] + sw0[0] * dSk, P.D[1] + sw0[1] * dSk], C5 = [P.C[0] + sw0[0] * dSk, P.C[1] + sw0[1] * dSk];
+  const Fsk = lmWF(D5, C5), Lsk = Fsk.L;
+  const oSk = []; for (let k = 0; k < 5; k++) { const s = (k + 0.5) * Lsk / 5; oSk.push({ s0: s - 0.6, s1: s + 0.6, y0: 1.0, y1: 2.5, d: 0.14, tile: k < 2 ? T.gr : T.stair, det, lit: lit(0.1), sill: SILL }); }
+  lmWall(K, D5, C5, 0, 0.4, [], PL); lmWall(K, D5, C5, 0.4, skTop, oSk, ST2);
+  lmWall(K, P.D, D5, 0, skTop, [], ST2); lmWall(K, C5, P.C, 0, skTop, [{ s0: 1.6, s1: 2.6, y0: 1.0, y1: 2.4, d: 0.14, tile: T.doorR, det, lit: 0 }], ST2);
+  const rSk = ring([P.D, P.C, C5, D5]);
   cap(G, rSk, skTop, sh(GREY2, 0.85)); flatPlain(G, [rSk], skTop, hb('#6f6d6a'), false);
-  for (let k = 0; k < 4; k++) lmBoxW(G, lmWF(P.I, I5), 0.4, 2.6, -0.15 + k * 0.0, 0.15 - k * 0.1, -1.9 - k * 0.32, -1.6 - k * 0.32, hb('#a5a29b'));   // steps at its end
+  for (let k = 0; k < 4; k++) lmBoxW(G, lmWF(P.C, C5), 0.4, 2.6, -0.15, 0.15 - k * 0.1, -1.9 - k * 0.32, -1.6 - k * 0.32, hb('#a5a29b'));   // steps at its NW end
 
-  /* ---- the two-storey wing with the shop canopy ---- */
-  const Fcn = lmWF(P.J, P.I), Lcn = Fcn.L, bw = Lcn / 12;        // courtyard face, s from the NW end
-  const oCn = []; for (let k = 0; k < 12; k++) { const s = (k + 0.5) * bw; oCn.push({ s0: s - bw / 2 + 0.35, s1: s + bw / 2 - 0.35, y0: 0.3, y1: 3.0, d: 1.1, tile: T.shop, det, lit: lit(0.35), sill: SILL }); }
-  lmWall(K, P.J, P.I, 0, 0.3, [], PL); lmWall(K, P.J, P.I, 0.3, 3.9, oCn, ST2);
+  /* ---- the two-storey wing: the shop canopy faces the Vārpa drive (SW), the plain windows the inner courtyard (NE) ---- */
   const UPW = { tex: 1, col: hb('#dcdcd8') };                              // the white panels of the second floor
-  lmWall(K, P.J, P.I, 3.9, wtop, winRow(Lcn, 12, 0, 0, () => 4.7, () => 6.5, T.cls), UPW);
+  const Fcn = lmWF(P.B, P.A), Lcn = Fcn.L, bw = Lcn / 12;        // the Vārpa-side face, s from the SE end
+  const oCn = []; for (let k = 0; k < 12; k++) { const s = (k + 0.5) * bw; oCn.push({ s0: s - bw / 2 + 0.35, s1: s + bw / 2 - 0.35, y0: 0.3, y1: 3.0, d: 1.1, tile: T.shop, det, lit: lit(0.35), sill: SILL }); }
+  lmWall(K, P.B, P.A, 0, 0.3, [], PL); lmWall(K, P.B, P.A, 0.3, 3.9, oCn, ST2);
+  lmWall(K, P.B, P.A, 3.9, wtop, winRow(Lcn, 12, 0, 0, () => 4.7, () => 6.5, T.cls), UPW);
   for (let k = 0; k <= 12; k++) { const s = Math.max(0.2, Math.min(Lcn - 0.2, k * bw));
     lmBoxW(G, Fcn, s - 0.17, s + 0.17, 0, 3.15, -2.35, -2.0, WHITE);           // the white columns of the canopy
     lmBoxW(G, Fcn, s - 0.45, s + 0.45, 3.9, 7.3, -0.05, 0, ORANGE); }         // terracotta piers of the second floor
   lmBoxW(G, Fcn, -0.3, Lcn + 0.3, 3.15, 3.5, -2.6, 0.1, RED);                 // the canopy slab
   lmBoxW(G, Fcn, -0.3, Lcn + 0.3, 3.5, 3.62, -2.6, 0.1, hb('#6f6d6a'));
   txt.q(Fcn.at(Lcn + 0.3, 2.72, -2.62), Fcn.at(-0.3, 2.72, -2.62), Fcn.at(-0.3, 3.15, -2.62), Fcn.at(Lcn + 0.3, 3.15, -2.62), [Fcn.nx, 0, Fcn.nz], [0, 0, 1, 0, 1, 1, 0, 1], [255, 255, 255], 0);
-  const Fsw2 = lmWF(P.B, P.A), Lsw2 = Fsw2.L;                                 // the plain street-side face of the wing
+  const Fsw2 = lmWF(P.J, P.I), Lsw2 = Fsw2.L;                                 // the inner-courtyard face: tall curtained windows
   const oSw = []; for (let k = 0; k < 12; k++) { const s = (k + 0.5) * Lsw2 / 12; oSw.push({ s0: s - 0.8, s1: s + 0.8, y0: 0.9, y1: 3.1, d: 0.16, tile: T.big, det, lit: lit(0.15), sill: SILL }); }
-  lmWall(K, P.B, P.A, 0, 0.5, [], PL); lmWall(K, P.B, P.A, 0.5, 3.9, oSw, STR);
-  lmWall(K, P.B, P.A, 3.9, wtop, winRow(Lsw2, 12, 0, 0, () => 4.7, () => 6.5, T.cls), UPW);
+  lmWall(K, P.J, P.I, 0, 0.5, [], PL); lmWall(K, P.J, P.I, 0.5, 3.9, oSw, STR);
+  lmWall(K, P.J, P.I, 3.9, wtop, winRow(Lsw2, 12, 0, 0, () => 4.7, () => 6.5, T.cls), UPW);
   const Fend = lmWF(P.A, P.J);
   lmWall(K, P.A, P.J, 0, 0.5, [], PL);
   lmWall(K, P.A, P.J, 0.5, wtop, ops([0, 1].map(f => ({ s0: Fend.L / 2 - 0.6, s1: Fend.L / 2 + 0.6, y0: 1.2 + f * 3.4, y1: 2.7 + f * 3.4, d: 0.14, tile: T.stair, det, lit: lit(0.2), sill: SILL }))), STR);
