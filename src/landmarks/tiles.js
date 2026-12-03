@@ -294,6 +294,20 @@ function lmTiles() {
   T('kpPlate', 1.3, 1.0, () => { R(0, 0, 1.3, 1.0, '#f4f4f1'); R(0.6, 0.05, 0.1, 0.12, '#2a5aa8'); for (const y of [0.22, 0.27]) R(0.2, y, 0.9, 0.018, '#7d8084'); txt('KULTŪRAS PILS', 0.65, 0.47, 0.13, '#1c1e21', '700'); txt('SPORTA ZĀLE', 0.65, 0.65, 0.13, '#1c1e21', '700'); R(0.15, 0.86, 1.0, 0.018, '#9a9c9e'); });
   T('kpRoll', 3.6, 4.0, () => { R(0, 0, 3.6, 4.0, '#9a9d9f', 1); for (let y = 0.1; y < 4; y += 0.11) line(0, y, 3.6, y, 0.025, '#7d8083'); });
   T('kpSteel', 1.1, 2.2, () => { R(0, 0, 1.1, 2.2, '#6d7175', 1); R(0.06, 0.06, 0.98, 2.1, '#7b7f83', 1); R(0.85, 1.0, 0.12, 0.04, KPH, 1); });
+  // ---- Augšdaugavas novada Kultūras centrs "Vārpa", Dobeles iela 30 (1960, renovated): the white-render upper floors
+  // carry dark-brown framed windows; the entrance foyer is glazed in bronze frames, its doors banded with frosted glass;
+  // the hall wing behind has small square windows. Photographs: kulturasdati.lv (2022), visitdaugavpils.lv (2017).
+  const VPF = '#4a3a2a', VPB = '#3a3228';
+  T('vpWin', 1.8, 1.5, () => { R(0, 0, 1.8, 1.5, VPF, 1); glass(0.06, 0.06, 0.81, 1.38, 0); glass(0.93, 0.06, 0.81, 1.38, 0); });
+  T('vpWin3', 2.4, 1.5, () => { R(0, 0, 2.4, 1.5, VPF, 1); for (let k = 0; k < 3; k++) glass(0.06 + k * 0.78, 0.06, 0.72, 1.38, 0); });
+  T('vpSide', 1.0, 1.2, () => { R(0, 0, 1.0, 1.2, VPF, 1); glass(0.07, 0.07, 0.86, 1.06, 0); });
+  T('vpGlass', 1.5, 2.4, () => { R(0, 0, 1.5, 2.4, VPB, 1); glass(0.07, 0.07, 1.36, 2.26, 1, '#ffe2b0'); R(0.07, 1.15, 1.36, 0.05, VPB, 1); });
+  T('vpDoor', 2.4, 2.2, () => { R(0, 0, 2.4, 2.2, VPB, 1); glass(0.07, 0.07, 1.06, 2.06, 1, '#fff0d6'); glass(1.27, 0.07, 1.06, 2.06, 1, '#fff0d6');
+    for (const y of [0.7, 0.98, 1.26]) { R(0.07, y, 1.06, 0.1, '#c3c9cd', 0); R(1.27, y, 1.06, 0.1, '#c3c9cd', 0); }
+    R(1.05, 0.95, 0.05, 0.4, '#c3c6c8', 1); R(1.30, 0.95, 0.05, 0.4, '#c3c6c8', 1); });
+  T('vpSign', 4.0, 1.0, () => { R(0, 0, 4.0, 1.0, '#b3aca0', 0); txt('VĀRPA', 2.0, 0.36, 0.3, '#f2efe8', '700');
+    txt('AUGŠDAUGAVAS NOVADA KULTŪRAS CENTRS', 2.0, 0.78, 0.095, '#f2efe8', '600');
+    e.fillStyle = '#ffd9a0'; e.font = '700 ' + (0.3 * PX) + 'px "Golos Text", "Trebuchet MS", sans-serif'; e.textAlign = 'center'; e.textBaseline = 'middle'; e.fillText('VĀRPA', X + 2.0 * PX, Y + 0.36 * PX); });
   // ---- heat plant No. 1, 18. novembra iela 2 (the 1911 power station): steel multi-pane windows, grey doors, the arches
   // of the front annex bricked up in red, a run of solar panels
   const SCF = '#3d3f40';
