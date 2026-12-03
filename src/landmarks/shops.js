@@ -873,7 +873,7 @@ function topArodu(K, S, part) {
   const atU = (u, y, d) => Fw.at(S_(u, u)[0], y, d);
   const Fm = edgeF(r, gm.i), Lm = Fm.L, M_ = (u0, u1) => gm.flip ? [Lm - u1, Lm - u0] : [u0, u1];
   STATE.GBC = part.gbc;
-  const WALL = { tex: 5, col: hb('#9aa0a4'), plinth: 0.45, pcol: hb('#6a6f72') }, WHT = hb('#e6e8e8'), COP = hb('#dfe2e4');
+  const WALL = { tex: 5, col: hb('#a6abb0'), plinth: 0.45, pcol: hb('#6a6f72') }, WHT = hb('#e6e8e8'), COP = hb('#dfe2e4');
   // the street front: openings per bay, pilasters, boards, the two entrances
   const bays = [[8.1, 12.6], [13.4, 17.9], [18.7, 23.2], [24.0, 28.5], [34.6, 39.1], [39.9, 44.4]];
   const ops = [];
@@ -888,28 +888,30 @@ function topArodu(K, S, part) {
     const [t0, t1] = S_(2.2, 5.8); flat(Fw, t0, t1, 6.9, 8.8, -0.14, CT.top);
     const [r0, r1] = S_(1.7, 2.3); lmBoxW(G, Fw, r0, r1, 1.3, 2.0, -0.06, 0, hb('#c02020'));   // a small red notice by the door
     const [d0, d1] = S_(2.4, 5.8); frame(G, Fw, d0, d1, 0, 3.0, 0.16, 0.32, hb('#3a3d40'));
-    const [x, , z] = atU(6.6, 0, -0.8); box(G, x, z, Fw.tx, Fw.tz, 0.3, 0.3, 0, 0.95, hb('#3a3d40')); }
+    const [x, , z] = atU(6.6, 0.15, -0.8); box(G, x, z, Fw.tx, Fw.tz, 0.3, 0.3, 0.15, 1.1, hb('#3a3d40')); }
   // the tenants' boards along the top
   for (const [name, u] of [['ziedi', 10.3], ['menes', 15.6], ['zoo', 20.9], ['pepco', 26.2]]) { const [s0, s1] = S_(u - 1.6, u + 1.6); board(K, Fw, name, (s0 + s1) / 2, 7.0, 1.25, 0.1, null); }
   // entrance 2: top! and pepco side by side over the hours panel
   { const [p0, p1] = S_(29.9, 34.0); flat(Fw, p0, p1, 3.3, 6.3, -0.06, CT.top822);
     const [t0, t1] = S_(29.7, 32.3); flat(Fw, t0, t1, 7.0, 8.4, -0.14, CT.top);
-    const [q0, q1] = S_(32.5, 34.4); board(K, Fw, 'pepco', (q0 + q1) / 2, 7.15, 1.1, 0.1, null);
+    const [q0, q1] = S_(32.5, 34.4); board(K, Fw, 'pepco', (q0 + q1) / 2, 7.3, 0.75, 0.1, null);
     const [d0, d1] = S_(30.6, 33.4); frame(G, Fw, d0, d1, 0, 3.0, 0.16, 0.32, hb('#3a3d40')); }
   // the green vegetable panel at the far end
   { const [g0, g1] = S_(45.4, 47.4); flat(Fw, g0, g1, 0.9, 6.7, -0.05, CT.muralG); }
   // bike racks and bollards along the front
-  for (let u = 8.6; u < 14; u += 1.25) { const A = atU(u, 0, -1.0), B = atU(u, 0.8, -1.0), C2 = atU(u + 0.7, 0.8, -1.0), D = atU(u + 0.7, 0, -1.0); lmBar(G, A, B, 0.04, hb('#8b9095')); lmBar(G, B, C2, 0.04, hb('#8b9095')); lmBar(G, C2, D, 0.04, hb('#8b9095')); }
-  for (const u of [16, 22, 36, 43]) { const [x, , z] = atU(u, 0, -1.4); lmLathe(G, x, z, 0, [[0.07, 0], [0.07, 0.85]], 8, hb('#8b9095')); }
+  for (let u = 8.6; u < 14; u += 1.25) { const A = atU(u, 0.15, -1.0), B = atU(u, 0.95, -1.0), C2 = atU(u + 0.7, 0.95, -1.0), D = atU(u + 0.7, 0.15, -1.0); lmBar(G, A, B, 0.04, hb('#8b9095')); lmBar(G, B, C2, 0.04, hb('#8b9095')); lmBar(G, C2, D, 0.04, hb('#8b9095')); }
+  for (const u of [16, 22, 36, 43]) { const [x, , z] = atU(u, 0.15, -1.4); lmLathe(G, x, z, 0.15, [[0.07, 0], [0.07, 0.85]], 8, hb('#8b9095')); }
   // the paved forecourt along the front and deeper aprons at the doors
-  { const strip = [atU(0.2, 0, -0.25), atU(48.3, 0, -0.25), atU(48.3, 0, -3.4), atU(0.2, 0, -3.4)].map(p => [p[0], p[2]]);
-    flatPlain(G, [new Float32Array(strip.flat())], 0.04, hb('#b5b4ae'), false);
-    for (const [a, b] of [[1.4, 6.8], [29.6, 34.3]]) { const ap = [atU(a, 0, -3.4), atU(b, 0, -3.4), atU(b, 0, -5.5), atU(a, 0, -5.5)].map(p => [p[0], p[2]]); flatPlain(G, [new Float32Array(ap.flat())], 0.045, hb('#b9b9b5'), false); } }
+  { const strip = [atU(0.2, 0, -0.25), atU(48.3, 0, -0.25), atU(48.3, 0, -16), atU(0.2, 0, -16)].map(p => [p[0], p[2]]);
+    flatPlain(G, [new Float32Array(strip.flat())], 0.2, hb('#a9a59d'), false);
+    for (let u = 7; u < 45; u += 2.6) polyA(G, [atU(u - 0.06, 0.26, -6), atU(u + 0.06, 0.26, -6), atU(u + 0.06, 0.26, -11.5), atU(u - 0.06, 0.26, -11.5)], hb('#e8e6df'), 0, 1, 0);   // the stalls of the free car park
+    for (const [a, b] of [[1.4, 6.8], [29.6, 34.3]]) { const ap = [atU(a, 0, -16), atU(b, 0, -16), atU(b, 0, -18), atU(a, 0, -18)].map(p => [p[0], p[2]]); flatPlain(G, [new Float32Array(ap.flat())], 0.22, hb('#b9b9b5'), false); } }
   { const [x, , z] = atU(4.1, 0, 0); SHV.push({ n: S.n, a: S.a, x, z, nx: Fw.nx, nz: Fw.nz }); }
   // the food photograph on the near gable, the bike shelter by its corner
-  { const [m0, m1] = M_(2.5, 11.5); flat(Fm, m0, m1, 0.7, 7.7, -0.06, CT.mural);
+  { lmWall(K, Fm.P, [Fm.P[0] + Fm.tx * Lm, Fm.P[1] + Fm.tz * Lm], 0, H, [], WALL);
+    const [m0, m1] = M_(2.5, 11.5); flat(Fm, m0, m1, 0.7, 7.7, -0.06, CT.mural);
     lmBoxW(G, Fm, -0.1, Lm + 0.1, H - 0.16, H, -0.12, 0.28, COP);
-    const s0 = 1.2, w = 2.4, d0 = -1.3, d1 = -5.3, prof = []; for (let k = 0; k <= 8; k++) { const a = Math.PI * k / 8; prof.push([s0 + w / 2 - Math.cos(a) * w / 2, 0.05 + Math.sin(a) * 2.1]); }
+    const s0 = 1.2, w = 2.4, d0 = -1.3, d1 = -5.3, prof = []; for (let k = 0; k <= 8; k++) { const a = Math.PI * k / 8; prof.push([s0 + w / 2 - Math.cos(a) * w / 2, 0.2 + Math.sin(a) * 2.1]); }
     for (let k = 0; k < 8; k++) { const [v0, y0] = prof[k], [v1, y1] = prof[k + 1]; polyA(G, [Fm.at(v0, y0, d0), Fm.at(v1, y1, d0), Fm.at(v1, y1, d1), Fm.at(v0, y0, d1)], hb('#a8bcc2'), 0, 1, 0); }
     for (const d of [d0, (d0 + d1) / 2, d1]) for (let k = 0; k < 8; k++) lmBar(G, Fm.at(prof[k][0], prof[k][1], d), Fm.at(prof[k + 1][0], prof[k + 1][1], d), 0.05, hb('#8b9095')); }
   // the other walls: plain grey, service doors, a few windows, downpipes
