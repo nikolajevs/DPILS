@@ -209,8 +209,8 @@ function slabRunV(b, sk, p, A, B, col, E = null) {
    its skirt reads as the corner kerb. Deferred into SLABS because a street laid early must still stop at a street laid
    after it. */
 const SLABS = [];
-function walkSlab(b, sk, li, p, off, hw, col, E = null) { SLABS.push({ li, p, off, hw, col, E, gbc: STATE.GBC, v: 0 }); }
-function walkSlabV(b, sk, li, p, A, B, col, E = null) { SLABS.push({ li, p, A, B, col, E, gbc: STATE.GBC, v: 1 }); }
+function walkSlab(b, sk, li, p, off, hw, col, E = null, g = null) { SLABS.push({ li, p, off, hw, col, E, gbc: STATE.GBC, v: 0, g }); }
+function walkSlabV(b, sk, li, p, A, B, col, E = null, g = null) { SLABS.push({ li, p, A, B, col, E, gbc: STATE.GBC, v: 1, g }); }
 // a kerb stone along p: a battered face towards the road (the road lies to the left of p), a flat top CH high, a back
 // face down into the sidewalk; sA < 0 mirrors it to the other side by walking p backwards, keeping the winding
 function curbBar(b, p, w, sA, col) {
@@ -246,7 +246,10 @@ async function buildLines() {
   if (TERR.on) ovPrep();
   const groups = [0, 1, 2, 3, 4, 5].map(() => new GB(false)), lineCol = {}; for (const k in LINE) lineCol[k] = hb(LINE[k][1]);
   const walk = groups[1], marks = groups[5], extra = new GB(false), wear = new GB(false);
-  const PAVE = hb('#8f897e'), CURB = hb('#a9a69e'), WHITE = hb('#e8e6df'), RAIL = hb('#4a4440'), SLEEP = hb('#635d56'), GRAVEL = hb('#8b8475');
+  /* an asphalt walk set back behind a grass verge (Miera iela, src/world/street-tags.js walk): its own group so the top
+     takes the asphalt texture, not the paving one, and stays out of the carriageway index buildRoadSurf reads */
+  const walkAsph = new GB(false);
+  const PAVE = hb('#8f897e'), ASPH_WALK = hb('#83847f'), CURB = hb('#a9a69e'), WHITE = hb('#e8e6df'), RAIL = hb('#4a4440'), SLEEP = hb('#635d56'), GRAVEL = hb('#8b8475');
   const GUT = hb('#0a0a0a');   // the gutter shadow at the kerb foot: a transparent ribbon over the asphalt (src/world/streetwear.js)
   const sorted = C.l.map(l => ({ cls: l[0], name: l[1], pts: dec(l[2]), bridge: !!l[3] }));
   // the carriageways from the least to the main streets, so a main street is laid over the service roads that join it
@@ -709,9 +712,10 @@ async function buildLines() {
         mark(li, dp, -si * (hw + 0.08), 0.12, CURB, 'k'); mark(li, dp, si * (hw + 0.08), 0.12, CURB, 'k');
       }
       else if (rural) { ribbon(groups[2], dp, hw + 0.6, 0.6, GRAVEL, 0, je); ribbon(groups[2], dp, -hw - 0.6, 0.6, GRAVEL, 0, je); }   // a country road: gravel shoulders, no kerb or sidewalk
-      else if (cls <= 3) { const ws = tags && tags.walkSide;   // OSM sidewalk=right/left: a raised walk and kerb on one side only
-        if (!ws || ws > 0) { walkSlab(walk, extra, li, dp, hw + 1.4, 1.3, PAVE, je); mark(li, dp, hw + 0.08, 0.12, CURB, 'k'); }
-        if (!ws || ws < 0) { walkSlab(walk, extra, li, dp, -hw - 1.4, 1.3, PAVE, je); mark(li, dp, -hw - 0.08, 0.12, CURB, 'k'); } }
+      else if (cls <= 3) { const ws = tags && tags.walkSide, wp = tags && tags.walk;   // OSM sidewalk=right/left: a raised walk and kerb on one side only; walk: an asphalt walk set back behind a grass verge (Miera iela, Mapillary)
+        const wo = wp ? hw + wp.verge + wp.hw : hw + 1.4, whw = wp ? wp.hw : 1.3, wg = wp ? walkAsph : walk, wcol = wp ? ASPH_WALK : PAVE;
+        if (!ws || ws > 0) { walkSlab(walk, extra, li, dp, wo, whw, wcol, je, wg); mark(li, dp, hw + 0.08, 0.12, CURB, 'k'); }
+        if (!ws || ws < 0) { walkSlab(walk, extra, li, dp, -wo, whw, wcol, je, wg); mark(li, dp, -hw - 0.08, 0.12, CURB, 'k'); } }
       if (cls === 8) { const [A, B] = railBed(li, dp, hw); ribbonV(groups[def[2]], dp, A, B, lineCol[cls], je); }
       else if (cls !== 9) ribbon(groups[def[2]], dp, 0, hw, lineCol[cls], 0, je);
       if (!l.ring && cls <= 2 && !(tags && tags.noCentre)) mark(li, dp, 0, 0.07, WHITE, 'c', [3, 9]);   // no centre line where OSM says lane_markings=no
@@ -773,6 +777,7 @@ async function buildLines() {
   for (const S of SLABS) {   // the sidewalk slabs, cut at the junctions now that every carriageway is in ZR
     if (due()) await pause();
     STATE.GBC = S.gbc;
+    const topG = S.g || walk;   // an asphalt verge walk draws its top into its own group (M_ASPH), the rest into the paving one
     const n = S.p.length >> 1, p = S.p, q0 = [], q1 = [];
     for (let i = 0; i < n; i++) {
       const [tx, tz, m] = frame(p, i, n, S.E), nx = -tz, nz = tx;
@@ -788,9 +793,9 @@ async function buildLines() {
         if (area2(ring) < 0) ring = reversed(ring);
         const { flat, tris } = triangulate([ring]), yOf = new Map();
         for (const q of A) yOf.set(q.x + ',' + q.z, q.y); for (const q of B) yOf.set(q.x + ',' + q.z, q.y);
-        const v0 = walk.v; walk.ensure(flat.length / 2);
-        for (let j = 0; j < flat.length; j += 2) walk.vert(flat[j], yOf.get(flat[j] + ',' + flat[j + 1]) ?? WH, flat[j + 1], 0, 1, 0, S.col);
-        for (let j = 0; j < tris.length; j += 3) walk.triUp(v0 + tris[j], v0 + tris[j + 1], v0 + tris[j + 2]);
+        const v0 = topG.v; topG.ensure(flat.length / 2);
+        for (let j = 0; j < flat.length; j += 2) topG.vert(flat[j], yOf.get(flat[j] + ',' + flat[j + 1]) ?? WH, flat[j + 1], 0, 1, 0, S.col);
+        for (let j = 0; j < tris.length; j += 3) topG.triUp(v0 + tris[j], v0 + tris[j + 1], v0 + tris[j + 2]);
         skirt(extra, A.flatMap(q => [q.x, q.z]), A.map(q => q.y), SC, true, A.map(q => footAt(q.x, q.z)));
         skirt(extra, B.flatMap(q => [q.x, q.z]), B.map(q => q.y), SC, false, B.map(q => footAt(q.x, q.z)));
         const cap = (u, v, sgn) => {
@@ -807,8 +812,8 @@ async function buildLines() {
         const m = r.length, pr = new Float32Array(m * 2); for (let j = 0; j < m; j++) { pr[2 * j] = r[j].x; pr[2 * j + 1] = r[j].z; }
         const E = S.E ? [r[0].i === 0 && r[0].t === 0 ? S.E[0] : null, r[m - 1].i === np - 2 && r[m - 1].t === 1 ? S.E[1] : null] : null;
         const En = E && (E[0] || E[1]) ? E : null;
-        if (S.v) slabRunV(walk, extra, pr, r.map(q => S.A[q.i] + (S.A[q.i + 1] - S.A[q.i]) * q.t), r.map(q => S.B[q.i] + (S.B[q.i + 1] - S.B[q.i]) * q.t), S.col, En);
-        else slabRun(walk, extra, pr, S.off, S.hw, S.col, En);
+        if (S.v) slabRunV(topG, extra, pr, r.map(q => S.A[q.i] + (S.A[q.i + 1] - S.A[q.i]) * q.t), r.map(q => S.B[q.i] + (S.B[q.i + 1] - S.B[q.i]) * q.t), S.col, En);
+        else slabRun(topG, extra, pr, S.off, S.hw, S.col, En);
       }
     }
   }
@@ -820,6 +825,7 @@ async function buildLines() {
   buildSignals(sorted, ZR, ZB, marks, WHITE, N18);   // traffic lights and stop lines on 18. novembra iela, give way at the roundabouts
   const orders = [-37, -37, -36, -35, -34, -33], mats = [M_LAND, M_PAVE, M_DIRT, M_BALLAST, M_ASPH, M_MARK];
   groups.forEach((g, k) => { const m = g.mesh(mats[k]); if (m) { m.renderOrder = orders[k] + (k === 0 ? -0.5 : 0); m.frustumCulled = false; m.receiveShadow = true; scene.add(m); } });
+  { const m = walkAsph.mesh(M_ASPH); if (m) { m.renderOrder = -37; m.frustumCulled = false; m.receiveShadow = true; scene.add(m); } }   // the asphalt verge walks (Miera iela)
   const em = extra.mesh(matPlain); if (em) { em.castShadow = em.receiveShadow = true; scene.add(em); }
   const wm = wear.mesh(wearMat()); if (wm) { wm.renderOrder = -33.6; wm.frustumCulled = false; wm.receiveShadow = true; scene.add(wm); }
   await buildStreetWear(sorted);   // covers, patches, stains and the weeds of the kerbs (src/world/streetwear.js)
