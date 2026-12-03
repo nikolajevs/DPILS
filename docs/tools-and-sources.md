@@ -9,7 +9,6 @@
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
 | Claude | claude/magical-hamilton-fh8tt9 | Фото-текстуры земли (трава, асфальт, брусчатка, гравий) | src/render/textures.js, textures/detail_*.webp |
-| Chatbox | chatbox/miera57-school | Школа Miera iela 57 по фото: корпуса, навесы, вывески | src/landmarks/miera57.js, schools.js, index.js |
 
 ## Автономный цикл улучшений
 
