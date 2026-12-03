@@ -56,6 +56,7 @@ function lmNight(n) {
   LMM.det.emissiveIntensity = n * 1.7; LMM.txt.emissiveIntensity = n * 1.5; if (LMM.ocF) LMM.ocF.emissiveIntensity = n * 2.0; if (LMM.ocB) LMM.ocB.emissiveIntensity = n * 2.6; LMM.ash.emissiveIntensity = n * 0.16; LMM.duw.emissiveIntensity = n * 0.06; LMM.stone.emissiveIntensity = n * 0.13; LMM.globe.emissiveIntensity = n * 3.2; LMM.clk.emissiveIntensity = 0.9 + n * 1.3;
   if (LMM.spwLamp) LMM.spwLamp.emissiveIntensity = n * 3.4; if (LMM.spwSheet) LMM.spwSheet.emissiveIntensity = 0.32 * (1 - n); if (SPW.pools) SPW.pools.visible = n > 0.5;   // the speedway: lamps, roof sheets
   if (LMM.schDet) LMM.schDet.emissiveIntensity = n * 1.7;   // schools: the lit windows
+  if (LMM.m57) LMM.m57.emissiveIntensity = n * 0.7;   // Miera 57: the shop fascia under the canopy
   if (LMM.chDet) LMM.chDet.emissiveIntensity = n * 1.7;   // Church Hill: the lit windows
   if (LMM.shDet) LMM.shDet.emissiveIntensity = n * 1.05;   // supermarkets: shop windows and boards
   parksNight(n);   // the parks: the light under the lamps, the lit fountains
