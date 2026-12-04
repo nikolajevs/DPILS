@@ -11,8 +11,9 @@ import { serverUrl, serverHttp } from '../game/server.js';
    registration; the server too refuses a join whose key is not an account key (server/game.mjs). There is one server,
    the page's own address (src/game/server.js): registration and login always go to it, there is no server field.
 
-   The login is the first stage, not a popup over the start card: src/boot.js loads this module before the city data,
-   so a new visitor sees the login screen immediately while the city downloads and builds behind it. The start card
+   The login is the first stage, not a popup over the start card: src/boot.js loads this module before the city data
+   and waits for authReady below, so a new visitor sees the login screen immediately and NOT ONE city file is asked
+   for until the login or the registration succeeds — the download and the build start only then. The start card
    (the loading bar and the «Играть» buttons) is hidden for as long as this card is open and is shown only after a
    successful login or registration (or right away for a visitor who already has an account). To run this early the
    module does not import core/env.js — that one needs the city data and three.js — so its only helper, $, is local. */
@@ -23,6 +24,11 @@ const overlay = $('auth'), form = $('authForm'), msg = $('authMsg'), title = $('
 const nameIn = $('authName'), passIn = $('authPass'), pass2In = $('authPass2'), pass2Row = $('authPass2Row');
 const tabLogin = $('authTabLogin'), tabReg = $('authTabReg');
 let mode = 'login', mandatory = false;   // mandatory: the gate over the start card, closed only by a successful auth
+/* the gate of the loader: src/boot.js awaits this before it downloads the city data and builds the world. It opens
+   for a saved account (a login already made — verify() below only re-checks it in the background) and for a fresh
+   login or registration (passGate in onsubmit). A visitor without an account keeps it closed: no file, no build. */
+let passGate;
+export const authReady = new Promise(r => { passGate = r; });
 
 const ERRORS = {
   'bad-name': 'Ник: 2–16 символов — буквы, цифры, пробел, _ . -',
@@ -113,6 +119,7 @@ form.onsubmit = async e => {
     setAccount({ url: serverUrl(), name: j.name, key: j.key, at: Date.now() });
     $('mpName').value = j.name; changed();
     renderAcct(); mandatory = false; close();
+    passGate();   // the login succeeded: now the city data and the world may load (src/boot.js)
     $('mpMsg').textContent = 'Вы вошли как ' + j.name + '. Результаты боя будут в таблице лидеров этого сервера.';
   } catch (err) {
     msg.textContent = 'Сервер не отвечает. Попробуйте ещё раз через минуту.';
@@ -136,6 +143,7 @@ setMode('login'); renderAcct(); verify();
 const hash = location.hash.replace('#', '');
 if (hash === 'login' || hash === 'register') open(hash, !account());
 else if (!account()) open('register', true);   // a new visitor creates an account before any game
+if (account()) passGate();   // a saved account is a login already made: the loader may go at once
 // a link to #login / #register on the already open page is a same-document navigation: no module runs again
 window.addEventListener('hashchange', () => {
   const h = location.hash.replace('#', '');

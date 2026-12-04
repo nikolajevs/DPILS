@@ -6,8 +6,9 @@ import { PHASE, loading } from './ui/loading.js';
 // the login gate is the first stage of the page: it opens here, before the city data are downloaded, so a new visitor
 // sees the login screen first and the start card (loading bar, «Играть» buttons) only after a successful login.
 // auth.js needs no city data (it does not import core/env.js), so it can run this early; main.js imports it too, but
-// the module is evaluated once — the gate it opens here stays until the login succeeds.
-import './ui/auth.js';
+// the module is evaluated once — the gate it opens here stays until the login succeeds. authReady is the same gate
+// for the loader: the download below waits for it, so no city file and no build runs before a successful auth.
+import { authReady } from './ui/auth.js';
 // the start screen's living backdrop: the interactive grid behind the card, and the rule that the 3D city
 // stays hidden until a fight is running (src/ui/startfx.js). Like auth.js it needs no city data, so it runs
 // this early — the grid is alive while the data are still downloading.
@@ -22,7 +23,7 @@ const mb = n => (n / 1048576).toLocaleString('ru', { minimumFractionDigits: 1, m
    drawn, in the middle of the build: the letters of the signs came out in a fallback font, and the font arrived while
    the page was busy, the text of the card laid out anew. The parts the canvases use are asked for with the data, and
    the build waits for them (three seconds at most). */
-const FONTS = document.fonts && document.fonts.load
+const loadFonts = () => document.fonts && document.fonts.load
   ? Promise.all(['400', '500', '600'].map(w => document.fonts.load(`${w} 16px "Golos Text"`, 'ĀāČčĒēĢģĪīĶķĻļŅņŠšŪūŽž'))).catch(() => {})
   : Promise.resolve();
 
@@ -54,11 +55,13 @@ async function download() {
 
 (async () => {
   try {
+    await authReady;   // the login gate (src/ui/auth.js): not one file of the city is asked for before it passes
+    const fonts = loadFonts();   // the parts of the font the canvases use, asked for with the data
     await loading.step('Загружаю данные города…', PHASE.data[0], PHASE.data[1], 0, true);
     let texts;
     try { texts = await download(); }
     catch (e) { console.error(e); loading.fail('Не удалось загрузить данные города — проверьте подключение к интернету и обновите страницу.'); return; }
-    await Promise.race([FONTS, new Promise(r => setTimeout(r, 3000))]);
+    await Promise.race([fonts, new Promise(r => setTimeout(r, 3000))]);
     await loading.step('Читаю данные и загружаю код…', PHASE.code[0], PHASE.code[1], 400);
     FILES.forEach(([name], k) => { const s = document.createElement('script'); s.text = texts[k] + '\n//# sourceURL=' + name; document.head.appendChild(s); });
     texts = null;
