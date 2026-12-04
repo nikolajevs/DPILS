@@ -9,7 +9,6 @@
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
 | Claude | claude/magical-hamilton-fh8tt9 | Фото-текстуры земли (трава, асфальт, брусчатка, гравий) | src/render/textures.js, textures/detail_*.webp |
-| Chatbox | chatbox/auth-gated-load | Загрузка данных и сборка мира только после успешного входа | src/boot.js, src/ui/auth.js, tools/warm.mjs, tools/shots.js |
 
 ## Автономный цикл улучшений
 
