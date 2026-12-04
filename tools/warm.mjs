@@ -31,6 +31,7 @@ const serial = fn => { const p = busy.then(fn); busy = p.catch(() => {}); return
 
 const enterView = () => page.evaluate(() => {   // the free camera of the tools: P.fly, no game (the walk mode was removed)
   document.getElementById('start').hidden = true;
+  document.getElementById('auth').hidden = true;
   const c = window.__city; c.STATE.started = true; c.P.fly = true; document.getElementById('hud').hidden = true;
   // the city shown at once: outside a fight src/ui/startfx.js fades it out, its observer runs after the card is hidden
   return new Promise(r => setTimeout(() => { const v = document.getElementById('view'); v.style.transition = 'none'; v.classList.add('shown'); r(); }));
@@ -92,6 +93,9 @@ page = await launched.browser.newPage({ viewport: { width: VW, height: VH } });
 page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') errs.push(m.type() + ': ' + m.text().slice(0, 300)); });
 page.on('pageerror', e => errs.push('PAGEERROR ' + String(e.stack || e).slice(0, 600)));
 console.log(`warm: loading the city on http://127.0.0.1:${PORT}/ …`);
+// the city loads only after a successful auth (src/boot.js waits for src/ui/auth.js authReady): seed an account
+// before the page loads, as tools/shot-items.mjs does — the tools' camera needs no server behind it
+await page.addInitScript(() => { try { localStorage.setItem('dpils.account', JSON.stringify({ name: 'Тест', url: 'local', key: '0123456789abcdef0123456789abcdef' })); } catch (e) {} });
 await page.goto(`http://127.0.0.1:${PORT}/index.html`, { waitUntil: 'load' });
 try { await waitCity(); } catch (e) { console.log('warm: LOAD FAIL\n' + errs.join('\n')); process.exit(2); }
 await enterView();

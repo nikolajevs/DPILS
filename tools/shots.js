@@ -55,6 +55,9 @@ async function warmRun(out, t, views) {
   const { browser: b } = await launchBrowser();
   const p = await b.newPage({ viewport: { width: +(process.env.VW || 1100), height: +(process.env.VH || 700) } });
   const errs = []; p.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') errs.push(m.type() + ': ' + m.text().slice(0, 300)); }); p.on('pageerror', e => errs.push('PAGEERROR ' + String(e.stack || e).slice(0, 600)));
+  // the city loads only after a successful auth (src/boot.js waits for src/ui/auth.js authReady): seed an account
+  // before the page loads, as tools/shot-items.mjs does
+  await p.addInitScript(() => { try { localStorage.setItem('dpils.account', JSON.stringify({ name: 'Тест', url: 'local', key: '0123456789abcdef0123456789abcdef' })); } catch (e) {} });
   await p.goto(URL, { waitUntil: 'load' });
   try { await p.waitForFunction(() => window.__city, null, { timeout: 600000, polling: 500 }); } catch (e) { console.log('LOAD FAIL\n' + errs.join('\n')); await b.close(); process.exit(2); }
   await p.evaluate(t => { document.getElementById('start').hidden = true; document.getElementById('auth').hidden = true; const c = window.__city; c.STATE.started = true; c.showTime(t); c.P.fly = true; document.getElementById('hud').hidden = true; }, t);   // the free camera of the tools: P.fly, no game
