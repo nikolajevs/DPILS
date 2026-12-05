@@ -228,11 +228,15 @@ const KNOBS = {   // what a player may change and to what: [min, max] of a numbe
 };
 const LISTS = new Set(['shadow', 'msaa', 'ao', 'bloom', 'ssr', 'mirror', 'probes']);
 const FPS = [0, 30, 60];   // the cap of the frame rate: none, 30, 60 a second
+/* The cap of the device till the player picks one: a phone or a tablet 60 a second. Their screens run at 90–120 Hz,
+   and the city drawn at that rate only heats the phone and drains it (the mobile shooters hold 60 too); the frames
+   come more evenly at a rate the phone can keep. A computer draws as often as its screen. */
+const FPS_AUTO = TOUCH ? 60 : 0;
 function knob(k, v) {   // a stored value as one the knob takes, or undefined
   const r = KNOBS[k]; if (!r || typeof v !== 'number' || !isFinite(v)) return undefined;
   return LISTS.has(k) ? (r.includes(v) ? v : undefined) : Math.max(r[0], Math.min(r[1], v));
 }
-const pref = { level: 'auto', own: {}, fps: 0 };
+const pref = { level: 'auto', own: {}, fps: FPS_AUTO };
 try {
   const s = JSON.parse(localStorage.getItem(PREF_GFX) || 'null');
   if (s && typeof s === 'object') {
@@ -276,6 +280,6 @@ function setGfx(level, own, fps) {
   compose(pref.own); applyGfx(false);
 }
 // for the settings: the choice, the level of the device, what waits for a reload
-const gfxState = () => ({ level: pref.level, own: { ...pref.own }, fps: pref.fps, qi, auto: startLevel(), wish: { ...WISH }, reload: (WISH.shadow > 0) !== (GFX.shadow > 0) });
+const gfxState = () => ({ level: pref.level, own: { ...pref.own }, fps: pref.fps, fpsAuto: FPS_AUTO, qi, auto: startLevel(), wish: { ...WISH }, reload: (WISH.shadow > 0) !== (GFX.shadow > 0) });
 
 export { GFX, KNOBS, MIRROR, QUALITY, TIMES, TOD, applyGfx, dayInfo, dayTick, gfxState, qi, relight, setCycle, setGfx, setQuality, setTime, setTimePref, timeI, timePref };
