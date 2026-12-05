@@ -300,7 +300,7 @@ async function buildLines() {
       if (inRing.has(li) || l.cls > 3) return;
       const p0 = l.pts, n0 = p0.length, startK = jKey(p0[0], p0[1]);
       const chain = [li], pts = Array.from(p0);
-      let cur = li, curEnd = 1, nodeK = jKey(p0[n0 - 2], p0[n0 - 1]), ok = false;
+      let cur = li, curEnd = 1, nodeK = jKey(p0[n0 - 2], p0[n0 - 1]), ok = false; const closed = nodeK === startK;   // one closed way (Smiltenes iela at its overpass)
       for (let guard = 0; guard < 10 && nodeK !== startK; guard++) {
         const at = ends.get(nodeK); if (!at) { ok = false; break; }
         // the ring continues tangentially (an approach leaves radially, a turn of ~90°): pick the same-class end that turns least
@@ -319,7 +319,7 @@ async function buildLines() {
         if (best.ej === 0) for (let i = 2; i < nq; i += 2) pts.push(q[i], q[i + 1]); else for (let i = nq - 4; i >= 0; i -= 2) pts.push(q[i], q[i + 1]);
         cur = best.lj; curEnd = 1 - best.ej; nodeK = jKey(pts[pts.length - 2], pts[pts.length - 1]);
       }
-      if (!ok || nodeK !== startK || chain.length < 2 || chain.length > 8) return;
+      if (!closed && (!ok || nodeK !== startK || chain.length < 2 || chain.length > 8)) return;
       const n = pts.length >> 1; if (n < 12) return;
       let cx = 0, cz = 0; for (let i = 0; i < n; i++) { cx += pts[2 * i]; cz += pts[2 * i + 1]; } cx /= n; cz /= n;
       let R = 0; for (let i = 0; i < n; i++) R += Math.hypot(pts[2 * i] - cx, pts[2 * i + 1] - cz); R /= n;
@@ -649,7 +649,7 @@ async function buildLines() {
     }
     // on the overpass of 18. novembra iela everything but the railway under it follows the corridor's own profile
     const onOv = TERR.on && cls !== 8 && cls !== 10 && cls !== 11 && ovTouches(l.bb);
-    const onBridge = l.bridge && cls !== 10 && cls !== 11 && TERR.on && !onOv, dp = onOv ? ovDensify(densify(pts)) : TERR.on ? densify(pts) : pts;
+    const onBridge = l.bridge && cls !== 10 && cls !== 11 && TERR.on && !onOv, dp = onOv ? ovDensify(densify(pts)) : onBridge && smOnLine(pts) ? ovDensify(densify(pts), 3) : TERR.on ? densify(pts) : pts;   // on Smilšu ielas pārvads a point every 3 m: the chords of its crest sank under the slab
     let jn = false; const onSm = onBridge && smOnLine(pts);   // Smilšu ielas pārvads: its own profile, lmSmilsu draws the structure
     if (onOv) STATE.GBC = ovComp;
     else if (onSm) { const B = smBridge(pts, hw + (cls <= 3 ? 2.7 : 0.3)); STATE.GBC = bridgeDeck(B); }
@@ -690,7 +690,8 @@ async function buildLines() {
     } else if (W) {   // 18. novembra iela with four lanes: a double centre line, broken lines between the lanes, the trams in the inner two
       const H = W, four = H.map(h => h >= 6);
       ribbonV(groups[def[2]], dp, H.map(h => -h), H, lineCol[cls], je);
-      walkSlabV(walk, extra, li, dp, H.map(h => h + 0.1), H.map(h => h + 2.7), PAVE, je); walkSlabV(walk, extra, li, dp, H.map(h => -h - 2.7), H.map(h => -h - 0.1), PAVE, je);
+      const ws4 = tags && tags.walkSide;   // a sidewalk on one side only (the overpass at Smilšu iela: a walkway apart on its south side)
+      if (!ws4 || ws4 > 0) walkSlabV(walk, extra, li, dp, H.map(h => h + 0.1), H.map(h => h + 2.7), PAVE, je); if (!ws4 || ws4 < 0) walkSlabV(walk, extra, li, dp, H.map(h => -h - 2.7), H.map(h => -h - 0.1), PAVE, je);
       for (const sg of [1, -1]) {
         mark(li, dp, H.map(h => sg * (h + 0.08)), 0.12, CURB, 'k'); mark(li, dp, H.map(h => sg * (h - 0.45)), 0.07, WHITE, 'e');
         mark(li, dp, sg * 0.12, 0.06, WHITE, 'c', null, four);                                            // the double centre line
@@ -702,11 +703,15 @@ async function buildLines() {
       const h1 = tags.hw || Math.max(2.6, tags.lanes * 1.75 + 0.85);
       splitApart(li, pts, dp, h1); l.je = je = jointEnds(li, dp);
       ribbon(groups[def[2]], dp, 0, h1, lineCol[cls], 0, je);
-      for (const sg of [1, -1]) { mark(li, dp, sg * (h1 + 0.08), 0.12, CURB, 'k'); mark(li, dp, sg * (h1 - 0.35), 0.07, WHITE, 'e'); }
+      // gore: a ramp that leaves the side of another carriageway (OSM starts it on that way) has no kerb or edge line over
+      // its first metres, where it still lies on the other's asphalt
+      const gk = tags.gore || tags.goreEnd ? (() => { const m = dp.length >> 1, c = [0]; for (let i = 1; i < m; i++) c.push(c[i - 1] + Math.hypot(dp[2 * i] - dp[2 * i - 2], dp[2 * i + 1] - dp[2 * i - 1]));
+        return c.map(a => a > (tags.gore || -1) && a < c[m - 1] - (tags.goreEnd || -1)); })() : null;   // goreEnd: the same at its end
+      for (const sg of [1, -1]) { mark(li, dp, sg * (h1 + 0.08), 0.12, CURB, 'k', null, gk); mark(li, dp, sg * (h1 - 0.35), 0.07, WHITE, 'e', null, gk); }
       if (tags.lanes >= 2) mark(li, dp, 0, 0.07, WHITE, 'c', [3, 9]);
       if (tags.hatch) { const m = dp.length >> 1; HATCH.push({ li, p: dp, A: new Array(m).fill(h1 - 2.25), B: new Array(m).fill(h1 - 0.35), s: tags.hatch, gbc: STATE.GBC }); }   // the hatched margin
       hwC = h1; l.h1 = h1;
-      for (const sg of [1, -1]) mark(li, dp, sg * (h1 - 0.02), 0.09, GUT, 'g');   // the gutter shadow at each kerb
+      for (const sg of [1, -1]) mark(li, dp, sg * (h1 - 0.02), 0.09, GUT, 'g', null, gk);   // the gutter shadow at each kerb
     } else {
       if (l.ring) {   // a roundabout arc: grass island kerbed inside, sidewalk and kerb outside only, no centre or edge lines
         const si = l.ring.inner;
