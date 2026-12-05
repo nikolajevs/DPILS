@@ -24,16 +24,29 @@ void main() {
   vec4 mvPosition = viewMatrix * wp; gl_Position = projectionMatrix * mvPosition;
   #include <fog_vertex>
 }`;
+/* The sky the water mirrors along R, without the city: the gradient, the glow round the sun and the clouds of the sky
+   (their uniforms: waterSkyU). The screen-space mirror (src/render/post.js) takes the same away where it finds the
+   city, wherever the city cubes do not reach (or are off, as on a software renderer); it needs uTime declared first. */
+const WATER_SKY = `uniform vec3 uSunDir; uniform vec3 uSkyTop; uniform vec3 uSkyHor; uniform vec3 uSkyGlow; uniform vec3 uCloudLit; uniform vec3 uCloudDark; uniform float uCover;
+float wh21(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+float wnoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(wh21(i), wh21(i + vec2(1.0, 0.0)), f.x), mix(wh21(i + vec2(0.0, 1.0)), wh21(i + vec2(1.0, 1.0)), f.x), f.y); }
+float wfbm(vec2 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 4; i++) { s += a * wnoise(p); p = p * 2.03 + vec2(17.1, 9.2); a *= 0.5; } return s; }
+vec3 waterSky(vec3 R) {
+  float ry = max(R.y, 0.0), sd = max(dot(R, uSunDir), 0.0);
+  vec3 skyc = mix(uSkyHor, uSkyTop, 1.0 - exp(-ry * 3.4)) + uSkyGlow * ((pow(sd, 6.0) * 0.5 + pow(sd, 48.0) * 0.6) * (0.3 + 0.7 * exp(-ry * 5.0)));
+  // the clouds of the sky, mirrored
+  vec2 cp = R.xz / (ry + 0.12) * 1.5 + uTime * vec2(0.004, 0.0015);
+  float cn = wfbm(cp) + 0.3 * wfbm(cp * 0.31 + 5.3), dn = smoothstep(0.80 - uCover * 0.4, 1.10 - uCover * 0.4, cn) * smoothstep(0.0, 0.26, ry);
+  return mix(skyc, mix(uCloudDark, uCloudLit, 0.55 + 0.45 * pow(sd, 4.0)), dn * 0.85);
+}`;
+const waterSkyU = () => { const su = sky.material.uniforms; return { uSunDir: U.sunDir, uSkyTop: su.uSkyTop, uSkyHor: su.uSkyHor, uSkyGlow: su.uSkyGlow, uCloudLit: su.uCloudLit, uCloudDark: su.uCloudDark, uCover: su.uCover }; };
 const FRAG = `uniform float uTime; uniform sampler2D uNormal; uniform sampler2D uShore; uniform vec4 uShoreA;
-uniform vec3 uSunDir; uniform vec3 uSunCol; uniform vec3 uSkyTop; uniform vec3 uSkyHor; uniform vec3 uSkyGlow; uniform vec3 uCloudLit; uniform vec3 uCloudDark;
-uniform float uCover; uniform float uNight; uniform float uShoreFix;
+uniform vec3 uSunCol; uniform float uNight; uniform float uShoreFix;
 uniform samplerCube uProbeA; uniform samplerCube uProbeB; uniform float uProbeMix; uniform float uProbeOn;
 varying vec3 vWorld;
 #include <common>
 #include <fog_pars_fragment>
-float wh21(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
-float wnoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(wh21(i), wh21(i + vec2(1.0, 0.0)), f.x), mix(wh21(i + vec2(0.0, 1.0)), wh21(i + vec2(1.0, 1.0)), f.x), f.y); }
-float wfbm(vec2 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 4; i++) { s += a * wnoise(p); p = p * 2.03 + vec2(17.1, 9.2); a *= 0.5; } return s; }
+${WATER_SKY}
 vec3 sampleN(vec2 uv) { vec3 n = texture2D(uNormal, uv).xyz * 2.0 - 1.0; return vec3(n.x, n.z, n.y); }   // the map's z up: the world's y up
 void main() {
   vec2 p = vWorld.xz;
@@ -46,12 +59,8 @@ void main() {
   vec3 V = normalize(cameraPosition - vWorld), R = reflect(-V, n);
   // Fresnel: at a grazing angle the water mirrors the sky, from above one sees into it
   float F = 0.05 + 0.95 * pow(1.0 - max(dot(n, V), 0.0), 4.0);
-  float ry = max(R.y, 0.0), sd = max(dot(R, uSunDir), 0.0);
-  vec3 skyc = mix(uSkyHor, uSkyTop, 1.0 - exp(-ry * 3.4)) + uSkyGlow * ((pow(sd, 6.0) * 0.5 + pow(sd, 48.0) * 0.6) * (0.3 + 0.7 * exp(-ry * 5.0)));
-  // the clouds of the sky, mirrored
-  vec2 cp = R.xz / (ry + 0.12) * 1.5 + uTime * vec2(0.004, 0.0015);
-  float cn = wfbm(cp) + 0.3 * wfbm(cp * 0.31 + 5.3), dn = smoothstep(0.80 - uCover * 0.4, 1.10 - uCover * 0.4, cn) * smoothstep(0.0, 0.26, ry);
-  skyc = mix(skyc, mix(uCloudDark, uCloudLit, 0.55 + 0.45 * pow(sd, 4.0)), dn * 0.85);
+  float sd = max(dot(R, uSunDir), 0.0);
+  vec3 skyc = waterSky(R);
   // the city itself in the mirror: the two nearest probes (bridge, square, Gubišče), shot once per time of day;
   // they carry the sky and the clouds too, so where they reach they replace the procedural gradient whole
   if (uProbeOn > 0.01) {
@@ -138,10 +147,25 @@ function waterMat(shoreFix = -1) {
   if (!NORMAL) { NORMAL = { value: waterNormalTex() }; NORMAL.value.wrapS = NORMAL.value.wrapT = THREE.RepeatWrapping;
     // the game's normal map once it has arrived (till then the procedural one of the city)
     new THREE.TextureLoader().load('textures/water_normal.webp', t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; NORMAL.value = t; }); }
-  const su = sky.material.uniforms, m = hook(new THREE.ShaderMaterial({ uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog]), vertexShader: VERT, fragmentShader: FRAG, fog: true, transparent: true, depthWrite: false }), 'water');
-  Object.assign(m.uniforms, PU, { uTime: U.time, uNormal: NORMAL, uShore: { value: SHORE.tex }, uShoreA: { value: SHORE.a }, uShoreFix: { value: shoreFix }, uSunDir: U.sunDir, uSunCol: U.sunCol,
-    uSkyTop: su.uSkyTop, uSkyHor: su.uSkyHor, uSkyGlow: su.uSkyGlow, uCloudLit: su.uCloudLit, uCloudDark: su.uCloudDark, uCover: su.uCover, uNight: U.night });
+  const m = hook(new THREE.ShaderMaterial({ uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog]), vertexShader: VERT, fragmentShader: FRAG, fog: true, transparent: true, depthWrite: false }), 'water');
+  Object.assign(m.uniforms, PU, waterSkyU(), { uTime: U.time, uNormal: NORMAL, uShore: { value: SHORE.tex }, uShoreA: { value: SHORE.a }, uShoreFix: { value: shoreFix }, uSunCol: U.sunCol, uNight: U.night });
   MATS.set(shoreFix, m);
+  return m;
+}
+
+/* The depth of the water's surface. The water is see-through, so it writes no depth, and the depth grids of the ground
+   leave the water out (src/world/ground.js): over the Daugava the depth buffer held nothing but the far plane, and the
+   screen-space mirror (src/render/post.js) took the river for the sky and gave up there. A copy of the water's own
+   triangles, lifted by the same shader, writes that depth and no colour, after everything opaque (renderOrder): what
+   lies under the surface (piers, hulls, the bed) is already drawn and stays seen through the water. Pushed a hair back
+   (polygonOffset), so the water drawn over it always passes the depth test, at any distance and angle. Not in the city
+   cubes (userData.noProbe, as the water) and not in the shadows. */
+const DEPTH_VERT = `#include <common>
+void main() { vec4 wp = modelMatrix * vec4(position, 1.0); wp.y += terrainH(wp.xz); gl_Position = projectionMatrix * (viewMatrix * wp); }`;
+let DEPTH_MAT = null;
+function waterDepth(geometry) {
+  if (!DEPTH_MAT) DEPTH_MAT = new THREE.ShaderMaterial({ vertexShader: DEPTH_VERT, fragmentShader: 'void main() { gl_FragColor = vec4(0.0); }', colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 });
+  const m = new THREE.Mesh(geometry, DEPTH_MAT); m.renderOrder = 50; m.frustumCulled = false; m.userData.noProbe = true;
   return m;
 }
 
@@ -149,4 +173,4 @@ function waterMat(shoreFix = -1) {
 // depth buffer and the drifting ripple map; both appear while the city is built, the normal once waterMat is made
 function waterSsr() { return { shoreTex: SHORE && SHORE.tex, shoreA: SHORE && SHORE.a, normal: NORMAL }; }
 
-export { SMALL_WATER, prepShore, waterDeep, waterMat, waterSsr };
+export { SMALL_WATER, WATER_SKY, prepShore, waterDeep, waterDepth, waterMat, waterSkyU, waterSsr };
