@@ -555,7 +555,7 @@ function setMatch(m) {
 }
 function fire(now) {
   const w = W();
-  if (MP.dead || !STATE.locked || now - MP.lastShot < w.gapMs) return;
+  if (MP.dead || !(STATE.locked || STATE.touch) || now - MP.lastShot < w.gapMs) return;   // STATE.touch: the fight buttons of a phone (src/game/mobile.js), no pointer lock there
   if (MP.match && MP.match.phase === 'over') { if (now - (MP.coldMsgAt || 0) > 3000) { MP.coldMsgAt = now; feed('Раунд завершён — следующий через ' + hms(matchLeft('left')), 'sys'); } return; }   // the guns are cold after the storm, until the next match
   if (MP.reloadAt) return;
   if (MP.ammo[MP.weapon] <= 0) { reload(now); return; }
@@ -839,7 +839,7 @@ function nadePrep(kind = 'nade') {
   MP.scope = false; MP.firing = false; closeInv();
   setNadeHand(kind); nadeSel = kind; nadeSelUi();
   el('nadeUi').hidden = false; el('nadeUi').dataset.full = '0'; el('nadeUi').dataset.kind = kind; nadeGauge(0);
-  el('nadeHint').textContent = 'ЛКМ — замах и сила · отпустить — бросок · колесо — другая граната · ПКМ или ' + keyName(SET.keys.grenade) + ' — убрать';
+  el('nadeHint').textContent = STATE.touch ? 'ОГОНЬ — замах и сила · отпустить — бросок · меню — другая граната · ПРИЦЕЛ — убрать' : 'ЛКМ — замах и сила · отпустить — бросок · колесо — другая граната · ПКМ или ' + keyName(SET.keys.grenade) + ' — убрать';
   nadeMenu(true);
   tone(340, 430, 0.07, 0.15, 'triangle');
   setTimeout(() => { if (NAIM.on && now === NAIM.at) tone(1250, 900, 0.035, 0.08, 'square'); }, 360);   // the click of the pin coming out
@@ -908,7 +908,7 @@ const NADE_FROM = new THREE.Vector3();
 // every frame while the grenade is in hand: the charge grows, the arc follows the aim and the power
 function nadeAimTick(now) {
   if (!NAIM.on) return;
-  if (!STATE.locked || MP.dead) { nadeCancel(); return; }
+  if (!(STATE.locked || STATE.touch) || MP.dead) { nadeCancel(); return; }
   if (NAIM.charging) {
     NAIM.power = Math.min(1, (now - NAIM.t0) / NADE_THROW.chargeMs);
     if (NAIM.power >= 1 && !NAIM.full) { NAIM.full = true; tone(900, 900, 0.05, 0.1, 'square'); }
@@ -1246,6 +1246,12 @@ function initUi() {   // the fields of the player and of the training: once, whe
   el('goPlay').onclick = () => join(); el('stormLobby').onclick = stormGoLobby; el('goTrain').onclick = () => { const o = { bots: +el('trBots').value, level: el('trLevel').value, arena: el('trArena').value }; try { localStorage.setItem('dpils.train', JSON.stringify(o)); } catch (e) {} join({ ...o, time: el('trTime').value }); };   // the time of day is kept apart (lighting.js timePref)
   try { const t = JSON.parse(localStorage.getItem('dpils.train') || '{}'); for (const [k, id] of [['bots', 'trBots'], ['level', 'trLevel'], ['arena', 'trArena']]) if (t[k] != null && [...el(id).options].some(o => o.value === String(t[k]))) el(id).value = t[k]; } catch (e) {} el('mpRespawn').onclick = respawn; el('mpSpecCam').onclick = e => { const b = e.target.closest('button[data-m]'); if (b) { b.blur(); specSet(+b.dataset.m); } }; specCamUi(); el('mpLeave').onclick = () => leaveGame(); el('mpOverBtn').onclick = () => leaveGame();
   el('bLeave').onclick = () => leaveGame();   // back to the lobby of the same door, the page stays (leaveGame)
+  // the HUD chips and the weapon belt answer a click too — the touch screen takes the grenade, the med kit and the
+  // weapon straight from them (src/game/mobile.js); the mouse keeps its keys and wheel, the click is a harmless extra
+  el('mpSlots').addEventListener('click', e => { const d = e.target.closest('span'); if (!d || MP.dead) return; const s = [...el('mpSlots').children].indexOf(d); if (s >= 0 && s < MP.loadout.length) switchWeapon(MP.loadout[s]); });
+  for (const k of NADE_KINDS) el(NADE_BOX[k]).addEventListener('click', () => { if (!MP.dead) nadePrep(k); });
+  el('mpMedsBox').addEventListener('click', () => { if (!MP.dead) useMed(); });
+  nmRows.forEach(r => r.addEventListener('click', () => { if (!MP.dead) nadePrep(r.dataset.kind); }));
 }
 
 /* ---------- input ---------- */
@@ -1277,8 +1283,8 @@ canvas.addEventListener('mousedown', e => {
     else specNext(1);
     return;
   }
-  if (NAIM.on) { if (STATE.locked) { NAIM.charging = true; NAIM.t0 = performance.now(); NAIM.power = 0; NAIM.full = false; } return; }   // the held left button gathers the throw instead of firing
-  MP.firing = true; if (!STATE.locked && !MP.dead) return; fire(performance.now());
+  if (NAIM.on) { if (STATE.locked || STATE.touch) { NAIM.charging = true; NAIM.t0 = performance.now(); NAIM.power = 0; NAIM.full = false; } return; }   // the held left button (or the ОГОНЬ button of a phone) gathers the throw instead of firing
+  MP.firing = true; if (!(STATE.locked || STATE.touch) && !MP.dead) return; fire(performance.now());
 });
 window.addEventListener('mouseup', e => {
   if (e.button === 0) { MP.firing = false; if (NAIM.on && NAIM.charging) { NAIM.charging = false; throwNade(NAIM.power); } }   // the release throws with the gathered power

@@ -9,22 +9,31 @@ import { $ } from '../core/env.js';
 function tryLock() { try { const p = canvas.requestPointerLock && canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) {} }
 document.addEventListener('pointerlockchange', () => { STATE.locked = document.pointerLockElement === canvas; canvas.classList.toggle('locked', STATE.locked); });   // the fight crosshair belongs to crossTick: settings and chat release the lock, but the fight goes on
 const look = (dx, dy, k) => { P.yaw -= dx * k; P.pitch = Math.max(-1.5, Math.min(1.5, P.pitch - dy * k * (SET.invertY ? -1 : 1))); };
-let drag = false, joyId = null, lookId = null, jx = 0, jy = 0, lx = 0, ly = 0;
+let drag = false, joyId = null, lookId = null, jx = 0, jy = 0, lx = 0, ly = 0, tapT = 0, tapX = 0, tapY = 0;
 canvas.addEventListener('pointerdown', e => {
   if (!STATE.started) return; canvas.focus();
   if (e.pointerType === 'touch') {
+    e.preventDefault();   // no compatibility mouse events: a tap on the view must not fire the gun (the buttons of src/game/mobile.js dispatch their own)
     if (e.clientX < window.innerWidth / 2 && joyId === null) { joyId = e.pointerId; jx = e.clientX; jy = e.clientY; const j = $('joy'); j.style.left = jx + 'px'; j.style.top = jy + 'px'; j.hidden = false; $('joyKnob').style.transform = ''; }
-    else if (lookId === null) { lookId = e.pointerId; lx = e.clientX; ly = e.clientY; }
+    else if (lookId === null) { lookId = e.pointerId; lx = e.clientX; ly = e.clientY; tapT = performance.now(); tapX = e.clientX; tapY = e.clientY; }
   } else { drag = true; if (!STATE.locked && !STATE.mpDead) tryLock(); }   // the dead man's free camera locks by its own click (mp.js)
   try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
 });
 canvas.addEventListener('pointermove', e => {
   if (e.pointerType === 'touch') {
     if (e.pointerId === joyId) { let dx = e.clientX - jx, dy = e.clientY - jy; const l = Math.hypot(dx, dy), m = 50; if (l > m) { dx *= m / l; dy *= m / l; } touch.mx = dx / m; touch.mz = -dy / m; $('joyKnob').style.transform = `translate(${dx}px,${dy}px)`; }
-    else if (e.pointerId === lookId) { look(e.clientX - lx, e.clientY - ly, 0.005); lx = e.clientX; ly = e.clientY; }
+    else if (e.pointerId === lookId) { look(e.clientX - lx, e.clientY - ly, 0.005 * SET.sens * (STATE.aimK || 1)); lx = e.clientX; ly = e.clientY; }   // the touch look follows the sensitivity and the sight's own slower turn (mp.js aimK)
   } else if (STATE.locked || drag) look(e.movementX || 0, e.movementY || 0, 0.0023 * SET.sens * camera.fov / SET.fov * (STATE.aimK || 1));   // zoomed in (the scope) the mouse turns slower; aimK: the sensitivity in the sight (Настройки → Оптика, set by mp.js)
 });
-const up = e => { if (e.pointerId === joyId) { joyId = null; touch.mx = touch.mz = 0; $('joy').hidden = true; } if (e.pointerId === lookId) lookId = null; if (e.pointerType !== 'touch') drag = false; };
+const up = e => {
+  if (e.pointerId === joyId) { joyId = null; touch.mx = touch.mz = 0; $('joy').hidden = true; }
+  if (e.pointerId === lookId) {
+    // a short still tap of the dead man's view: the next player to watch (the compatibility click was prevented above)
+    if (STATE.mpDead && performance.now() - tapT < 300 && Math.hypot(e.clientX - tapX, e.clientY - tapY) < 12) canvas.dispatchEvent(new MouseEvent('mousedown', { button: 0, bubbles: true }));
+    lookId = null;
+  }
+  if (e.pointerType !== 'touch') drag = false;
+};
 canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
 window.addEventListener('keydown', e => {
   if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;   // typing in a box (the chat) is not a command

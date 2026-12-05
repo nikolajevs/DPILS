@@ -9,6 +9,7 @@
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
 | Claude | claude/magical-hamilton-fh8tt9 | Фото-текстуры земли (трава, асфальт, брусчатка, гравий) | src/render/textures.js, textures/detail_*.webp |
+| Chatbox | chatbox/mobile-controls | Мобильное управление: экранные кнопки боя (огонь, прицел, прыжок, присед, бег, перезарядка, гранаты, аптечка, инвентарь, смена оружия, чат, таблица) | src/game/mobile.js, src/game/input.js, src/game/mp.js, src/style.css, src/main.js, tools/check.mjs |
 
 ## Автономный цикл улучшений
 

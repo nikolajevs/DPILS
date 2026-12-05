@@ -15,6 +15,7 @@ import './ui/team.js';
 import { ambProbe, ambStatus } from './game/ambience.js';
 import { statEvent, statsOf } from './game/stats.js';
 import './game/input.js';
+import './game/mobile.js';
 import './ui/auth.js';
 import './ui/hud.js';
 import './ui/map.js';
