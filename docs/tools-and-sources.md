@@ -9,7 +9,6 @@
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
 | Claude | claude/magical-hamilton-fh8tt9 | Фото-текстуры земли (трава, асфальт, брусчатка, гравий) | src/render/textures.js, textures/detail_*.webp |
-| Claude | claude/mobile-controls-20261205 | Полировка сенсорного управления и HUD | src/game/settings.js, src/game/input.js, src/style.css, index.html, README.md |
 
 ## Автономный цикл улучшений
 
