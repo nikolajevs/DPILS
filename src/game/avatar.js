@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { worldSpace } from '../render/world-space.js';
+import { modelTextures } from '../render/shrink.js';
 import { HOLD, akReady, loadAK, mountOf, muzzleOf, ownSight, showOwn } from './viewmodel.js';
 import { prop, onProps } from './props.js';
 import { alignHand, at, moveBy, reach, relMatrix, setFrame, turnBy, turnOf } from './ik.js';
@@ -55,7 +56,7 @@ let gunsP = null;
    first: the key of the chosen character (the one kept in the browser, src/game/mp.js), the soldier by default. */
 function loadAvatar(first) {
   if (!gunsP) gunsP = import('three/addons/libs/meshopt_decoder.module.js').then(({ MeshoptDecoder }) => {
-    const L = new GLTFLoader(); L.setMeshoptDecoder(MeshoptDecoder);   // the character files are packed with EXT_meshopt_compression
+    const L = modelTextures(new GLTFLoader()); L.setMeshoptDecoder(MeshoptDecoder);   // the character files are packed with EXT_meshopt_compression
     const k0 = parseChar(first) || 'soldier';
     const head = Promise.all([loadChar1(L, k0), loadAK()]);
     const rest = Promise.race([head, new Promise(r => setTimeout(r, 12000))]);

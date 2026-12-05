@@ -14,6 +14,7 @@ import { envScene, envSky, pmrem, sky } from '../world/terrain.js';
 import { LIGHTDIR, MAXTEX, U, hemi, renderer, scene, sun } from './renderer.js';
 import { lin } from '../core/util.js';
 import { DAY_MS, dayPhase } from '../../server/daycycle.mjs';
+import { MEM, TOUCH } from './device.js';
 
 /* ---------- lighting, sky, quality ---------- */
 /* Time of day. Colours are linear; sun/moon direction is "towards the light" (+x east, +z south).
@@ -201,18 +202,13 @@ const QUALITY = [
    no automatic tuning (src/game/perf.js says why — the automatic drop at the start of a fight recompiled the whole
    city). The city is built and its shaders are compiled at this level, so the fight draws with programs that are ready.
    A computer (a mouse or a touchpad: the primary pointer is fine) draws at «высокая». A phone or a tablet (the primary
-   pointer is coarse, as src/game/mobile.js reads it) starts at «низкая»: the browser of a phone closes the tab long
+   pointer is coarse, src/render/device.js) starts at «низкая»: the browser of a phone closes the tab long
    before the ~4 GB the city takes at «высокая» on a computer (two 4096 shadow cascades, four-sample float targets at
    twice the screen's pixels, the SSR, AO, bloom and mirror passes, a dozen lamp shadow maps), and its GPU could not
    draw them at a playable rate anyway. «низкая» has none of these and draws at one pixel per CSS pixel. A phone that
    tells it has 2 GB of memory or less (navigator.deviceMemory: Chrome on Android, rounded down to a power of two)
    takes «минимум». window.__city.setQuality still switches the level for the tools. */
-function startLevel() {
-  let coarse = false; try { coarse = matchMedia('(pointer: coarse)').matches; } catch (e) {}
-  if (!coarse) return 0;
-  const mem = navigator.deviceMemory;
-  return mem > 0 && mem <= 2 ? 3 : 2;
-}
+const startLevel = () => !TOUCH ? 0 : MEM > 0 && MEM <= 2 ? 3 : 2;   // the kind of the device: src/render/device.js
 let qi = startLevel(); STATE.gfx = QUALITY[qi].name;   // the name, for the «Графика» tab of the settings (src/game/input.js)
 function setQuality(i) {
   qi = i; const q = QUALITY[i]; STATE.gfx = q.name;

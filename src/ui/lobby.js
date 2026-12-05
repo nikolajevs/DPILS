@@ -5,6 +5,7 @@ import { worldSpace } from '../render/world-space.js';
 import { lastServer, serverHttp, serverPick, setServerPick } from '../game/server.js';
 import { STATE } from '../core/state.js';
 import { $, reduceMotion } from '../core/env.js';
+import { TOUCH } from '../render/device.js';
 
 /* ---------- the lobby (src/ui/start.js opens it once a game mode is chosen) ----------
    The settings of the fight stand beside a live preview of the chosen character: the same ready model the game
@@ -49,7 +50,7 @@ function ensureRenderer() {
   if (renderer) return;
   try { renderer = new THREE.WebGLRenderer({ canvas: $('lobbyView'), antialias: true, alpha: true }); }
   catch (e) { renderer = null; fallback('3D-предпросмотр недоступен в этом браузере.'); return; }
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, TOUCH ? 1 : 1.75));   // a touch screen: one pixel per CSS pixel, as the city («низкая»)
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.12;
