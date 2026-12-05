@@ -11,7 +11,7 @@ import { GPU, LIGHTDIR, POST, U, camera, renderer, scene, sun } from './renderer
 import { PU, updateProbes } from './cityprobe.js';
 import { mirrorPass } from './mirror.js';
 import { combos, compileSome, whenReady } from './programs.js';
-import { waterSsr } from '../world/water.js';
+import { WATER_SKY, waterSkyU, waterSsr } from '../world/water.js';
 import { TILE, TTILE, reduceMotion } from '../core/env.js';
 
 /* ---------- HDR post-processing: ambient occlusion from depth, bloom, tone mapping ---------- */
@@ -137,6 +137,7 @@ uniform sampler2D tScene; uniform sampler2D uShore; uniform sampler2D uNormal;
 uniform vec4 uShoreA; uniform vec2 uPx; uniform vec2 uSsrPx; uniform float uTime;
 uniform samplerCube uProbeA; uniform samplerCube uProbeB; uniform float uProbeMix; uniform float uProbeOn;
 varying vec2 vUv;
+${WATER_SKY}
 float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
 vec3 viewN(vec3 P) {
   vec3 l = posAt(vUv - vec2(uPx.x, 0.0)), r = posAt(vUv + vec2(uPx.x, 0.0)), dn = posAt(vUv - vec2(0.0, uPx.y)), up = posAt(vUv + vec2(0.0, uPx.y));
@@ -147,9 +148,14 @@ vec3 viewN(vec3 P) {
    starts on is a plane at a grazing angle, its depth steps a long way from one texel to the next, and the nearest
    texel put the ray "behind" the water itself — the river mirrored its own glints in white specks all over. h0 grows
    with the distance, as those steps do; what stands lower than that over the water mirrors into the waterline. */
+/* The steps grow by a quarter each (G), from half a metre, so the 28 of them reach maxD: they grew by a tenth after a
+   few of 0.4 m, and the ray gave up 26 m out — nothing of the far bank could ever be found. The jitter shifts them by
+   up to one step, and a hit may lie behind the depth by as much as the ray moved in depth over its last step (a
+   coarse step jumps over the surface it crosses). */
 vec3 march(vec3 P, vec3 R, float ry, float maxD, float blur, out float conf) {
   conf = 0.0;
-  float t = 0.4 + ign(gl_FragCoord.xy) * 0.4, prev = 0.0, h0 = 0.2 + P.z * 0.002;
+  const float G = 1.27;
+  float t = 0.5 * pow(G, ign(gl_FragCoord.xy)), prev = 0.0, pz = P.z, h0 = 0.2 + P.z * 0.002;
   vec2 uv = vUv; bool hit = false;
   for (int i = 0; i < 28; i++) {
     vec3 Q = P + R * t;
@@ -158,7 +164,7 @@ vec3 march(vec3 P, vec3 R, float ry, float maxD, float blur, out float conf) {
     if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) break;
     if (textureLod(tDepth, uv, 0.0).x >= 0.999999) break;   // the sky: nothing to mirror
     float dz = Q.z - zAt(uv);
-    if (t * ry > h0 && dz > 0.02 + t * 0.002 && dz < max(0.5, t * 0.06)) {   // behind the surface, but not through it
+    if (t * ry > h0 && dz > 0.02 + t * 0.002 && dz < max(0.5, abs(Q.z - pz) + t * 0.03)) {   // behind the surface, but not through it
       float lo = prev, hi = t;
       for (int k = 0; k < 5; k++) {
         float m = (lo + hi) * 0.5; vec3 Qm = P + R * m;
@@ -167,7 +173,7 @@ vec3 march(vec3 P, vec3 R, float ry, float maxD, float blur, out float conf) {
       }
       t = hi; hit = true; break;
     }
-    prev = t; t += max(0.4, t * 0.10);
+    prev = t; pz = Q.z; t *= G;
     if (t > maxD) break;
   }
   if (!hit) return vec3(0.0);
@@ -191,7 +197,7 @@ void main() {
   float shore = texture2D(uShore, (w.xz - uShoreA.xy) * uShoreA.zw).r;
   vec3 Vw = normalize(uCamPos - w);
   vec3 col = vec3(0.0); float conf = 0.0;
-  if (shore > 0.005 && w.y - th < 1.2) {   // water (the depth under it is the bed, a hand's breadth below the surface); dry ground mirrors nothing
+  if (shore > 0.005 && w.y - th < 1.2) {   // water (the depth under it is the bed, its surface: src/world/water.js waterDepth); dry ground mirrors nothing
     vec3 n1 = texture2D(uNormal, w.xz / 34.0 + uTime * vec2(0.010, 0.006)).xyz * 2.0 - 1.0;
     vec3 n2 = texture2D(uNormal, w.xz / 13.0 + uTime * vec2(-0.012, 0.018)).xyz * 2.0 - 1.0;
     vec3 wn = normalize(vec3(n1.x + n2.x, n1.z * n2.z, n1.y + n2.y));   // the map's z up, as in the water shader
@@ -202,11 +208,12 @@ void main() {
     vec3 nv = mat3(uView) * wn;
     vec3 hit = march(P, reflect(normalize(P), normalize(vec3(nv.x, nv.y, -nv.z))), Rw.y, 420.0, 0.8, conf);
     vec3 Rp = normalize(vec3(Rw.x, max(Rw.y, 0.02), Rw.z));
-    vec3 pc = mix(textureCube(uProbeA, Rp).rgb, textureCube(uProbeB, Rp).rgb, uProbeMix) * uProbeOn;
+    // what the water mirrors there now (src/world/water.js): the city cubes, or the sky beyond their reach
+    vec3 pc = conf > 0.0 ? mix(waterSky(Rw), mix(textureCube(uProbeA, Rp).rgb, textureCube(uProbeB, Rp).rgb, uProbeMix), uProbeOn) : vec3(0.0);
     // as much as the water shows over the bed (its alpha in src/world/water.js, without the foam): it fades in over
     // the first metres from the bank, and so does its mirror
     float sm = shore * 64.0, a = clamp(0.55 + 0.4 * smoothstep(3.0, 16.0, sm) + F * 0.3, 0.0, 1.0) * smoothstep(0.0, 3.5, sm);
-    col = a * F * conf * (hit - pc);   // the cube keeps the mirror where the ray found nothing
+    col = a * F * conf * (hit - pc);   // the cube (the sky) keeps the mirror where the ray found nothing
   }
   gl_FragColor = vec4(col, P.z);
 }`;
@@ -287,7 +294,7 @@ if (POST) {
   const t = () => ({ value: null }), v2 = () => ({ value: new THREE.Vector2() });
   matAO = fsMat(AO_FRAG, { tDepth: t(), uProj: { value: PROJ }, uPx: v2(), uAoRes: { value: 1 } });
   matAoBlur = fsMat(AO_BLUR_FRAG, { tSrc: t(), uDir: v2() });
-  matSSR = fsMat(SSR_FRAG, Object.assign({ tDepth: t(), tScene: t(), uProj: { value: PROJ }, uPx: v2(), uSsrPx: v2(), uShore: t(), uShoreA: { value: new THREE.Vector4() }, uNormal: t(), uTime: U.time, uView: { value: camera.matrixWorldInverse }, uCamPos: { value: new THREE.Vector3() } }, PU));
+  matSSR = fsMat(SSR_FRAG, Object.assign({ tDepth: t(), tScene: t(), uProj: { value: PROJ }, uPx: v2(), uSsrPx: v2(), uShore: t(), uShoreA: { value: new THREE.Vector4() }, uNormal: t(), uTime: U.time, uView: { value: camera.matrixWorldInverse }, uCamPos: { value: new THREE.Vector3() } }, PU, waterSkyU()));
   matBright = fsMat(BRIGHT_FRAG, { tSrc: t(), uPx: v2(), uThresh: { value: 2 }, uExposure: { value: 1 } });
   matDown = fsMat(DOWN_FRAG, { tSrc: t(), uPx: v2() });
   matFinal = fsMat(FINAL_FRAG, { tDepth: t(), uProj: { value: PROJ }, tScene: t(), tAO: t(), tSSR: t(), tB1: t(), tB2: t(), tB3: t(), uAoPx: v2(), uSsrPx: v2(), uExposure: { value: 1 }, uBloom: { value: 0 }, uAo: { value: 0 }, uContact: { value: 0 }, uSsr: { value: 0 }, uSeed: { value: 0 }, uSunUv: v2(), uRayI: { value: 0 }, uRayC: { value: new THREE.Vector3(1, 0.7, 0.4) } });
