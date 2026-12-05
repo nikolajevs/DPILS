@@ -1,9 +1,10 @@
 import { STATE } from '../core/state.js';
 import { big, closeMap, openMap } from '../ui/map.js';
 import { P, keys, touch } from './player.js';
-import { SET, check, onBuild, onChange, save } from './settings.js';
+import { SET, onChange, save } from './settings.js';
 import { camera, canvas } from '../render/renderer.js';
 import { $ } from '../core/env.js';
+import './gfx-panel.js';   // the «Графика» tab of the settings: the level, the single things over it, the performance line
 
 /* ---------- input ---------- */
 function tryLock() { if (STATE.touch) return;   // a touch screen fights without the lock: it would retarget every event to the canvas and hide the menu bar (src/game/mobile.js)
@@ -55,20 +56,6 @@ window.addEventListener('blur', () => keys.clear());
 $('bResume').onclick = () => { canvas.focus(); tryLock(); };   // «Продолжить» of the Esc menu: the mouse back to the fight
 $('bMap').onclick = openMap; $('bMapClose').onclick = closeMap; $('mini').onclick = openMap;
 $('mini').onkeydown = e => { if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); openMap(); } };
-/* The «Графика» tab of the settings: the level of the graphics is chosen by the device (src/render/lighting.js), there
-   is none to choose — only the performance line, and on a touch screen the level it was given and why. */
-onBuild(panes => {
-  const gp = document.createElement('div'); gp.className = 'set-group';
-  if (STATE.touch) {
-    const lv = document.createElement('p'); lv.className = 'set-hint';
-    lv.textContent = `Уровень графики: «${STATE.gfx}» — для сенсорного экрана. Тени, отражения и сглаживание выключены: браузер телефона закрывает вкладку, которой мало памяти.`;
-    gp.append(lv);
-  }
-  gp.append(check('Счётчик производительности (F3)', 'perfHud'));
-  const ph = document.createElement('p'); ph.className = 'set-hint';
-  ph.textContent = 'Строка статуса внизу экрана: кадры/с, draw calls за кадр (сцена, тени, постобработка), среднее время кадра CPU и GPU. GPU замеряется, если браузер поддерживает EXT_disjoint_timer_query_webgl2, иначе «н/д».';
-  gp.append(ph); panes.video.append(gp);
-});
 /* the performance line is shown while SET.perfHud is on; the checkbox and F3 both save, so onChange applies it */
 const applyPerfHud = () => { $('stPerf').hidden = !SET.perfHud; };
 onChange(applyPerfHud); applyPerfHud();

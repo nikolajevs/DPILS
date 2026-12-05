@@ -29,7 +29,7 @@ const dummy = (() => { const c = document.createElement('canvas'); c.width = c.h
 // the uniforms shared by the water and the facade: the two nearest cubes and the blend weight between them
 const PU = { uProbeA: { value: dummy }, uProbeB: { value: dummy }, uProbeMix: { value: 0 }, uProbeOn: { value: 0 } };
 const cubeRT = () => new THREE.WebGLCubeRenderTarget(SIZE, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
-function probeQuality(i) { enabled = POST && !SOFT && i <= 1; if (!enabled) PU.uProbeOn.value = 0; else pump(); }
+function probeQuality(on) { enabled = POST && !SOFT && on; if (!enabled) PU.uProbeOn.value = 0; else pump(); }
 /* p: the time of the reflections, 0 day … 2 night; between two times the cubes of both are mixed (a running day).
    all: the day needs the cubes of all three times, so they are shot one after another, not only when it gets there.
    light(i, shoot): runs shoot() in the light of time i (lighting.js lightForShot). */

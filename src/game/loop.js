@@ -2,7 +2,7 @@ import { STATE } from '../core/state.js';
 import { updateHud } from '../ui/hud.js';
 import { big, drawMini, mapFrame } from '../ui/map.js';
 import { renderFrame, updateLod, updateSun } from '../render/post.js';
-import { QUALITY, dayTick, qi } from '../render/lighting.js';
+import { GFX, dayTick } from '../render/lighting.js';
 import { P, step } from './player.js';
 import { MP, mpLabels, mpTick, aimPunch } from './mp.js';
 import { stormLight } from './storm-fx.js';
@@ -31,10 +31,20 @@ function nearPlane() {
   const n = Math.min(0.3, NEAR_REACH / corner);
   return P.fly || !STATE.started ? Math.max(n, Math.min(1, (P.y - terrainH(P.x, P.z)) * 0.01)) : n;
 }
-let last = performance.now(), clock = 0, hiddenFor = 0;
+let last = performance.now(), clock = 0, hiddenFor = 0, due = 0;
 const view = $('view');
 function frame(now) {
   requestAnimationFrame(frame);
+  /* The cap of the frame rate (the «Графика» tab, GFX.fps): a frame of the screen before its time is skipped whole —
+     the 120 Hz screen of a phone drew every frame twice as often as a 60 cap needs, for its battery and its heat. due:
+     the time the next frame may be drawn, kept on the cap's own grid, so the mean rate is the cap and not the nearest
+     divisor of the screen's rate (a 144 Hz screen draws 60, not 72 or 48); 2 ms early still counts (the timestamps of
+     the frames jitter); a whole slot missed starts the grid anew from this frame. */
+  if (GFX.fps) {
+    const iv = 1000 / GFX.fps;
+    if (now < due - 2) return;
+    due = (now - due > iv ? now : due) + iv;
+  }
   const t0 = performance.now();   // CPU frame time: everything below, up to perfSample
   const dt = Math.min(0.05, (now - last) / 1000); perfTick(Math.min(5, (now - last) / 1000)); last = now; clock += dt;
   if (STATE.started) { if ($('start').hidden && big.hidden && !(MP.on && MP.dead)) step(dt); }
@@ -54,7 +64,7 @@ function frame(now) {
   if (STATE.cityHidden) return;
   const bob = (!P.fly && STATE.started && !reduceMotion) ? Math.sin(P.walked * 2.1) * 0.035 : 0;
   camera.position.set(P.x, P.y + bob - (reduceMotion ? 0 : P.land), P.z); camera.rotation.set(P.pitch, P.yaw, 0); aimPunch(camera); camShake(camera);   // the flinch of a hit on you, then the jolt of a grenade's blast near you; P.land: the dip of a hard landing
-  const far = QUALITY[qi].far + Math.max(0, P.y - 2) * 9; scene.fog.far = far;
+  const far = GFX.far + Math.max(0, P.y - 2) * 9; scene.fog.far = far;
   const near = nearPlane();
   if (Math.abs(camera.far - (far + 100)) > 20 || Math.abs(camera.near - near) > near * 0.05) { camera.far = far + 100; camera.near = near; camera.updateProjectionMatrix(); }
   sky.position.copy(camera.position);
