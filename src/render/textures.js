@@ -30,7 +30,7 @@ function toTex(cv, srgb, repeat) {
 const loadImg = url => new Promise(res => new THREE.ImageLoader().load(url, res, undefined, () => res(null)));
 async function brickPhotos() { const [red, white] = await Promise.all([loadImg('textures/brick_red.webp'), loadImg('textures/brick_white.webp')]); return red && white ? { red, white } : null; }
 function facadeAtlas(photos) {
-  const S = 256, cv = mkCanvas(S * 4, S * 8), mk = mkCanvas(S * 4, S * 8), g = cv.getContext('2d'), m = mk.getContext('2d');
+  const S = 256, cv = mkCanvas(S * 4, S * 8), mk = mkCanvas(S * 4, S * 8), g = cv.getContext('2d'), m = mk.getContext('2d', { willReadFrequently: true });   // the mask is read back twice (grain, normals)
   const WALL = '#ff0000', TRIM = '#000000', GLASS = '#00ff00', HALF = '#5a0000';
   let ox = 0, oy = 0;
   // PBR atlas alongside the colour and the mask: R roughness, G metalness, B height (0.5 = the wall plane), A ambient

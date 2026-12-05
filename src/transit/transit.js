@@ -222,8 +222,10 @@ async function buildTransit() {
 }
 /* the stops: by the kerb on the right of the way the vehicles go there, along it, open towards the road. For a bus the
    kerb of the road it was laid on, the shelter 2.4 m beyond it on the sidewalk; for a tram the kerb of the road its
-   track runs in, or 2 m off a track on its own; moved along the kerb (up to 8 m) off a house or another carriageway,
-   else only the pole. One per stop of the feed, none within 6 m of another. */
+   track runs in, or 2.5 m off a track on its own: the roof (0.88 m to either side of the middle) then clears the tram
+   (1.24 m to either side of the track) by 0.38 m — 2 m off, it reached into the car and stood over the platform's edge
+   (the stops by Vienības nams); moved along the kerb (up to 8 m) off a house or another carriageway, else only the
+   pole. One per stop of the feed, none within 6 m of another. */
 function buildStops() {
   const b = new GB(false), POSTC = hb('#4b5054'), ROOF = hb('#5c646a'), GLASSC = hb('#9fb3ba'), BENCH = hb('#7a5a40'), SIGNB = hb('#1d5ca6'), SIGNT = hb('#c0262d');
   const placed = [], s6 = CARROAD.s;
@@ -242,7 +244,7 @@ function buildStops() {
     if (q) { tx = q.dx; tz = q.dz; let bx = q.x, bz = q.z, hw = q.hw, own = false;
       if (pat.kind === 0) { own = true; let best = 1e9; CARROAD.near(q.x, q.z, 14, (id, d, px, pz) => { const k = id * 6, ex = s6[k + 2] - s6[k], ez = s6[k + 3] - s6[k + 1], l = Math.hypot(ex, ez) || 1;
           if (d < s6[k + 4] && Math.abs((ex * tx + ez * tz) / l) > 0.9 && d < best) { best = d; bx = px; bz = pz; hw = s6[k + 4]; own = false; } }); }
-      const off = own ? 2.0 : hw + 2.4; cx = bx - tz * off; cz = bz + tx * off; }
+      const off = own ? 2.5 : hw + 2.4; cx = bx - tz * off; cz = bz + tx * off; }
     else { const o = routeAt(TX.routes[pat.shape], pat.alongU[ref[1]], [0, 0, 0, 0]); tx = o[2]; tz = o[3]; cx = o[0] - tz * 3.2; cz = o[1] + tx * 3.2; }
     const rx = -tz, rz = tx, sign = pat.kind === 0 ? SIGNT : SIGNB;
     if (placed.some(([x, z]) => Math.hypot(x - cx, z - cz) < 6)) return;

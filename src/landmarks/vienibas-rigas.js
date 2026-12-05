@@ -131,7 +131,7 @@ function lmVienibasRigas(K0) {
   // in front of the Unity House, east of the eastern track, out to the footway by the garden
   { const dA = unit(TRK_A[0], TRK_A[1]), eA = side(dA, [1, -0.6]), a0 = at(TRK_A[0], dA, 0, eA, 1.45);
     const onW = p => { const dd = eF[0] * dA[1] - eF[1] * dA[0], t = ((a0[0] - p[0]) * dA[1] - (a0[1] - p[1]) * dA[0]) / dd; return [p[0] + eF[0] * t, p[1] + eF[1] * t]; };
-    const En = at(FOOT[0], dF, 8.5, eF, 1.05), Es = at(FOOT[0], dF, 46, eF, 1.05), Wn = onW(En), Ws = onW(Es);
+    const En = at(FOOT[0], dF, 6.5, eF, 1.05), Es = at(FOOT[0], dF, 46, eF, 1.05), Wn = onW(En), Ws = onW(Es);
     platform([Wn, Ws, Es, En], Wn, Ws, [-eA[0], -eA[1]]);
     face([Es, En], 0, WH, sh(PAVE, 0.72), eF); face([Wn, En], 0, WH, sh(PAVE, 0.72), dF.map(v => -v)); face([Ws, Es], 0, WH, sh(PAVE, 0.72), dF);
   }
