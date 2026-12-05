@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { FORT } from '../fortress/index.js';
 import { AREAS, M_LAND, M_MARK, WATER, WMASK, matBank, waterMask } from './data.js';
-import { SMALL_WATER, prepShore, waterDeep, waterMat } from './water.js';
+import { SMALL_WATER, prepShore, waterDeep, waterDepth, waterMat } from './water.js';
 import { AREA_HEX, AREA_ORDER } from './palette.js';
 import { groundMaterial } from '../render/materials.js';
 import { detailTex } from '../render/textures.js';
@@ -281,6 +281,7 @@ async function buildGround() {
     for (let i = 0; i < wp.length; i += 3) { uv.push(wp[i] / 24, wp[i + 2] / 24); nrm.push(0, 1, 0); }
     water.setAttribute('position', new THREE.Float32BufferAttribute(wp, 3)); water.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); water.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     water.setIndex(wi); const wm = new THREE.Mesh(water, k ? waterMat(SMALL_WATER) : waterMat()); wm.renderOrder = -38; wm.frustumCulled = false; wm.userData.noProbe = true; scene.add(wm);   // the water does not mirror itself in the city cubes
+    scene.add(waterDepth(water));   // the depth of its surface, for the screen-space mirror (src/world/water.js)
   });
 }
 

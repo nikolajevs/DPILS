@@ -125,9 +125,14 @@ void main() {
    the scene (28 growing steps, 5 of bisection); where it finds geometry, the static city cube gives way to the true
    buildings (the delta keeps the probe as the fallback where the ray leaves the screen). The ground does not mirror:
    the damp-asphalt puddles shimmered at eye level and hid the far players. Half the resolution, faded at the screen
-   edge and with the ray's distance; «низкая»/«минимум» skip it (QUALITY.ssr). */
+   edge and with the ray's distance; «низкая»/«минимум» skip it (QUALITY.ssr).
+   The camera is the city's, in uView and uCamPos: the pass itself is drawn by fsCam, an orthographic camera at the
+   origin, so the viewMatrix and cameraPosition three.js gives a shader here are the identity and zero. With them the
+   world point of a pixel landed far from where it is, the terrain and the shore field were read there, and the mask
+   of the water almost never held: the mirror showed nothing at all. */
 const SSR_FRAG = `${DEPTH_GLSL}
 #include <common>
+uniform mat4 uView; uniform vec3 uCamPos;   // the city camera's view matrix and position (not fsCam's)
 uniform sampler2D tScene; uniform sampler2D uShore; uniform sampler2D uNormal;
 uniform vec4 uShoreA; uniform vec2 uPx; uniform vec2 uSsrPx; uniform float uTime;
 uniform samplerCube uProbeA; uniform samplerCube uProbeB; uniform float uProbeMix; uniform float uProbeOn;
@@ -175,12 +180,12 @@ void main() {
   if (textureLod(tDepth, vUv, 0.0).x >= 0.999999) return;
   vec3 P = posAt(vUv);
   vec3 n = viewN(P);
-  vec3 nw = normalize(vec3(n.x, n.y, -n.z) * mat3(viewMatrix));
+  vec3 nw = normalize(vec3(n.x, n.y, -n.z) * mat3(uView));
   if (nw.y < 0.6) return;   // the mirror lies flat: water, not walls, roofs or boats' sides
-  vec3 w = cameraPosition + vec3(P.x, P.y, -P.z) * mat3(viewMatrix);
+  vec3 w = uCamPos + vec3(P.x, P.y, -P.z) * mat3(uView);
   float th = terrainH(w.xz);
   float shore = texture2D(uShore, (w.xz - uShoreA.xy) * uShoreA.zw).r;
-  vec3 Vw = normalize(cameraPosition - w);
+  vec3 Vw = normalize(uCamPos - w);
   vec3 col = vec3(0.0); float conf = 0.0;
   if (shore > 0.02 && w.y - th < 1.2) {   // water (the depth under it is the bed, a hand's breadth below the surface); dry ground mirrors nothing
     vec3 n1 = texture2D(uNormal, w.xz / 34.0 + uTime * vec2(0.010, 0.006)).xyz * 2.0 - 1.0;
@@ -190,7 +195,7 @@ void main() {
     vec3 Rw = reflect(-Vw, wn);
     if (Rw.y < 0.03) return;   // a steep ripple would mirror the bed, not the city
     float F = 0.05 + 0.95 * pow(1.0 - max(dot(wn, Vw), 0.0), 4.0);
-    vec3 nv = mat3(viewMatrix) * wn;
+    vec3 nv = mat3(uView) * wn;
     vec3 hit = march(P, reflect(normalize(P), normalize(vec3(nv.x, nv.y, -nv.z))), 420.0, 0.8, conf);
     vec3 Rp = normalize(vec3(Rw.x, max(Rw.y, 0.02), Rw.z));
     vec3 pc = mix(textureCube(uProbeA, Rp).rgb, textureCube(uProbeB, Rp).rgb, uProbeMix) * uProbeOn;
@@ -275,7 +280,7 @@ if (POST) {
   const t = () => ({ value: null }), v2 = () => ({ value: new THREE.Vector2() });
   matAO = fsMat(AO_FRAG, { tDepth: t(), uProj: { value: PROJ }, uPx: v2(), uAoRes: { value: 1 } });
   matAoBlur = fsMat(AO_BLUR_FRAG, { tSrc: t(), uDir: v2() });
-  matSSR = fsMat(SSR_FRAG, Object.assign({ tDepth: t(), tScene: t(), uProj: { value: PROJ }, uPx: v2(), uSsrPx: v2(), uShore: t(), uShoreA: { value: new THREE.Vector4() }, uNormal: t(), uTime: U.time }, PU));
+  matSSR = fsMat(SSR_FRAG, Object.assign({ tDepth: t(), tScene: t(), uProj: { value: PROJ }, uPx: v2(), uSsrPx: v2(), uShore: t(), uShoreA: { value: new THREE.Vector4() }, uNormal: t(), uTime: U.time, uView: { value: camera.matrixWorldInverse }, uCamPos: { value: new THREE.Vector3() } }, PU));
   matBright = fsMat(BRIGHT_FRAG, { tSrc: t(), uPx: v2(), uThresh: { value: 2 }, uExposure: { value: 1 } });
   matDown = fsMat(DOWN_FRAG, { tSrc: t(), uPx: v2() });
   matFinal = fsMat(FINAL_FRAG, { tDepth: t(), uProj: { value: PROJ }, tScene: t(), tAO: t(), tSSR: t(), tB1: t(), tB2: t(), tB3: t(), uAoPx: v2(), uSsrPx: v2(), uExposure: { value: 1 }, uBloom: { value: 0 }, uAo: { value: 0 }, uContact: { value: 0 }, uSsr: { value: 0 }, uSeed: { value: 0 }, uSunUv: v2(), uRayI: { value: 0 }, uRayC: { value: new THREE.Vector3(1, 0.7, 0.4) } });
@@ -315,6 +320,7 @@ function renderFrame() {
       u.tDepth.value = PP.rt.depthTexture; u.tScene.value = PP.rt.texture;
       u.uPx.value.set(1 / PP.w, 1 / PP.h); u.uSsrPx.value.set(1 / PP.ssr.width, 1 / PP.ssr.height);
       u.uShore.value = wu.shoreTex; u.uShoreA.value.copy(wu.shoreA); u.uNormal.value = wu.normal.value;
+      u.uCamPos.value.setFromMatrixPosition(camera.matrixWorld);   // uView is camera.matrixWorldInverse itself, brought up to date by the render above
       fsPass(matSSR, PP.ssr); ssrOn = true;
     }
   }

@@ -145,8 +145,24 @@ function waterMat(shoreFix = -1) {
   return m;
 }
 
+/* The depth of the water's surface. The water is see-through, so it writes no depth, and the depth grids of the ground
+   leave the water out (src/world/ground.js): over the Daugava the depth buffer held nothing but the far plane, and the
+   screen-space mirror (src/render/post.js) took the river for the sky and gave up there. A copy of the water's own
+   triangles, lifted by the same shader, writes that depth and no colour, after everything opaque (renderOrder): what
+   lies under the surface (piers, hulls, the bed) is already drawn and stays seen through the water. Pushed a hair back
+   (polygonOffset), so the water drawn over it always passes the depth test, at any distance and angle. Not in the city
+   cubes (userData.noProbe, as the water) and not in the shadows. */
+const DEPTH_VERT = `#include <common>
+void main() { vec4 wp = modelMatrix * vec4(position, 1.0); wp.y += terrainH(wp.xz); gl_Position = projectionMatrix * (viewMatrix * wp); }`;
+let DEPTH_MAT = null;
+function waterDepth(geometry) {
+  if (!DEPTH_MAT) DEPTH_MAT = new THREE.ShaderMaterial({ vertexShader: DEPTH_VERT, fragmentShader: 'void main() { gl_FragColor = vec4(0.0); }', colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 });
+  const m = new THREE.Mesh(geometry, DEPTH_MAT); m.renderOrder = 50; m.frustumCulled = false; m.userData.noProbe = true;
+  return m;
+}
+
 // what the screen-space mirror of the water reads (src/render/post.js): the shore field that marks the water in the
 // depth buffer and the drifting ripple map; both appear while the city is built, the normal once waterMat is made
 function waterSsr() { return { shoreTex: SHORE && SHORE.tex, shoreA: SHORE && SHORE.a, normal: NORMAL }; }
 
-export { SMALL_WATER, prepShore, waterDeep, waterMat, waterSsr };
+export { SMALL_WATER, prepShore, waterDeep, waterDepth, waterMat, waterSsr };
