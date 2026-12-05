@@ -9,6 +9,7 @@
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
 | Claude | claude/magical-hamilton-fh8tt9 | Фото-текстуры земли (трава, асфальт, брусчатка, гравий) | src/render/textures.js, textures/detail_*.webp |
+| Claude | claude/five-story-entrance-canopy-d8d601 | Подъезды типовых 5–9-этажек: дверь, крыльцо, козырёк, фонарь | src/buildings/series.js, src/landmarks/yards.js |
 
 ## Автономный цикл улучшений
 
