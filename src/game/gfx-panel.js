@@ -131,4 +131,4 @@ function fill(p) {
   sync();
 }
 onBuild(panes => fill(panes.video));
-onReset(() => setGfx('auto', {}, 0));   // «Сбросить всё»: the graphics of the device again
+onReset(() => setGfx('auto', {}, gfxState().fpsAuto));   // «Сбросить всё»: the graphics of the device again (a phone's cap of 60 too)

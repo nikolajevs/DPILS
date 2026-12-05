@@ -307,7 +307,10 @@ function lmSpeedway(K) {
     const M4 = new THREE.Matrix4(), Q4 = new THREE.Quaternion(), V3 = new THREE.Vector3(), S1 = new THREE.Vector3(1, 1, 1), UPY = new THREE.Vector3(0, 1, 0), C3 = new THREE.Color(), BLUE = lin('#2b4f9e'), YEL = lin('#e1b52b');
     for (let i = 0; i < cnt; i++) { Q4.setFromAxisAngle(UPY, SEATS[5 * i + 3]); M4.compose(V3.set(SEATS[5 * i], SEATS[5 * i + 1], SEATS[5 * i + 2]), Q4, S1); im.setMatrixAt(i, M4);
       im.setColorAt(i, C3.copy(SEATS[5 * i + 4] ? YEL : BLUE).multiplyScalar(0.88 + hash(i * 13 + 5) * 0.18)); }
-    im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true; im.frustumCulled = false; im.receiveShadow = true; scene.add(im); }
+    im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true; im.receiveShadow = true;
+    // culled by the sphere of all the seats, grown as src/main.js grows the city's for the terrain the shader adds
+    // (unculled, its ≈ 6 000 seats were ≈ 150 thousand triangles of every frame anywhere in the city)
+    im.computeBoundingSphere(); im.boundingSphere.radius += 70; scene.add(im); }
 
   // ---- the lamps: lenses that glow in the evening and at night, pools of light on the track
   { const m = L.mesh(LMM.spwLamp); if (m) scene.add(m); }
