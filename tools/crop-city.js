@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Cuts the city down to a square round the origin of citydata.js: 2 × EDGE metres a side (10 × 10 km by default).
+/* Cuts the city down to a square round the origin of citydata.js: 2 × EDGE metres a side (7 × 7 km by default; it was cut to 10 × 10 km first, then to 7 × 7).
    The data are cut as they are, without downloading anything again (OpenStreetMap, the cadastre and the feeds have
    moved on since they were built, and the tools that built them clip at the old edge):
 
@@ -19,7 +19,7 @@
    Usage: node tools/crop-city.js [EDGE]          (in the root of the repository; rewrites the files in place) */
 'use strict';
 const fs = require('fs'), path = require('path');
-const ROOT = path.join(__dirname, '..'), E = +(process.argv[2] || 5000), M = 150;
+const ROOT = path.join(__dirname, '..'), E = +(process.argv[2] || 3500), M = 150;
 const inSq = (x, z, e = E) => Math.abs(x) < e && Math.abs(z) < e;
 
 // a data file: the comment before it, the object, what follows (written back the same way)
@@ -68,6 +68,8 @@ const log = (...a) => console.log(...a);
 
 // ---- citydata.js and lidar.js
 const city = load('citydata.js', 'CITY'), C = city.obj, lid = load('lidar.js', 'LIDAR');
+// it only cuts: a wider square would mark the city larger than the data it holds
+if (!(E > 0) || E > C.hx || E > C.hy) { console.error(`the city is already ${C.hx} × ${C.hy} from the origin: give a half side of at most ${Math.min(C.hx, C.hy)} m`); process.exit(1); }
 {
   const keep = []; C.b.forEach((rec, id) => { if (dec(rec[7]).every(([x, z]) => inSq(x, z))) keep.push(id); });
   const L = lid.obj, D = Buffer.from(L.d, 'base64'), lidOk = L.n === C.b.length;
