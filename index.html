@@ -6,6 +6,11 @@
 <link rel="icon" type="image/svg+xml" href="./favicon.svg">
 <link rel="apple-touch-icon" href="./apple-touch-icon.png">
 <meta name="theme-color" content="#a4432f">
+<link rel="manifest" href="./manifest.webmanifest" vite-ignore>
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Даугавпилс">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600&family=Unbounded:wght@500;700&family=PT+Sans+Narrow:wght@700&display=swap">
 <link rel="stylesheet" href="./src/style.css">
 
@@ -24,6 +29,7 @@
   <div class="panel bar">
     <div class="bar-head"><b>Меню</b><small>бой не на паузе</small></div>
     <button class="btn bar-go" id="bResume" type="button">Продолжить<kbd>ЛКМ</kbd></button>
+    <button class="btn" id="bFull" type="button" hidden>Во весь экран</button>
     <button class="btn" id="bMap">Карта<kbd>M</kbd></button>
     <button class="btn" id="bHelp">?</button>
     <button class="btn" id="bHint" title="Все клавиши, F1">Клавиши<kbd>F1</kbd></button>

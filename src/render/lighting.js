@@ -197,13 +197,25 @@ const QUALITY = [
   { name: 'низкая', shadow: 0, pr: 1, tree: 100, det: 360, far: 2400, msaa: 0, ao: 0, bloom: 0, ssr: 0, lamps: 8, lampSh: 0 },
   { name: 'минимум', shadow: 0, pr: 0.7, tree: 50, det: 200, far: 1500, msaa: 0, ao: 0, bloom: 0, ssr: 0, lamps: 4, lampSh: 0 }   // for weak machines: a smaller picture, near houses only
 ];   // mirror: the glass of the wall in view mirrors the scene drawn at this share of the screen's size, out to far metres (src/render/mirror.js); none on the low levels
-/* The graphics are always at the top level, «высокая», on every machine: there is no choice and no automatic tuning
-   (src/game/perf.js says why — the automatic drop at the start of a fight recompiled the whole city). The city is
-   built and its shaders are compiled at this level, so the fight draws with programs that are ready. The other levels
-   stay in the table for the tools (window.__city.setQuality), not for the page. */
-let qi = 0;
+/* The level is chosen once, before the city is built, by the kind of the device: there is no choice in the settings and
+   no automatic tuning (src/game/perf.js says why — the automatic drop at the start of a fight recompiled the whole
+   city). The city is built and its shaders are compiled at this level, so the fight draws with programs that are ready.
+   A computer (a mouse or a touchpad: the primary pointer is fine) draws at «высокая». A phone or a tablet (the primary
+   pointer is coarse, as src/game/mobile.js reads it) starts at «низкая»: the browser of a phone closes the tab long
+   before the ~4 GB the city takes at «высокая» on a computer (two 4096 shadow cascades, four-sample float targets at
+   twice the screen's pixels, the SSR, AO, bloom and mirror passes, a dozen lamp shadow maps), and its GPU could not
+   draw them at a playable rate anyway. «низкая» has none of these and draws at one pixel per CSS pixel. A phone that
+   tells it has 2 GB of memory or less (navigator.deviceMemory: Chrome on Android, rounded down to a power of two)
+   takes «минимум». window.__city.setQuality still switches the level for the tools. */
+function startLevel() {
+  let coarse = false; try { coarse = matchMedia('(pointer: coarse)').matches; } catch (e) {}
+  if (!coarse) return 0;
+  const mem = navigator.deviceMemory;
+  return mem > 0 && mem <= 2 ? 3 : 2;
+}
+let qi = startLevel(); STATE.gfx = QUALITY[qi].name;   // the name, for the «Графика» tab of the settings (src/game/input.js)
 function setQuality(i) {
-  qi = i; const q = QUALITY[i];
+  qi = i; const q = QUALITY[i]; STATE.gfx = q.name;
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, q.pr));
   lampMost(q.lamps);   // the most street lamps one point takes, nearest first (src/world/lamp-light.js)
   setLampShadows(q.lampSh);   // how many of the nearest lamps have a shadow map (src/render/lamp-shadows.js)

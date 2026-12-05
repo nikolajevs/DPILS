@@ -1564,6 +1564,9 @@ body.mp:has(.mp-settings:not([hidden]), .bigmap:not([hidden]), .mp-dead:not([hid
 body.mp:not(.dead) #touch .t-btn { pointer-events: auto; }
 #touch .t-btn svg { width: 56%; height: 56%; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
 #touch .t-btn.held { background: var(--hud-glass-on); transform: scale(.94); }
+/* the hint of a phone: turn it sideways, the full screen of an iPhone (src/game/mobile.js) */
+.t-tip { position: fixed; left: 50%; top: calc(124px + env(safe-area-inset-top, 0px)); transform: translateX(-50%); z-index: 9; box-sizing: border-box; width: max-content; max-width: calc(100vw - 32px); padding: 9px 14px; border-radius: 10px; border: 1px solid var(--glass-line); background: var(--glass); color: #fff; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); font: 500 13px/1.35 var(--f-body); text-align: center; animation: t-tip-in .22s ease-out; }
+@keyframes t-tip-in { from { opacity: 0; translate: 0 -6px; } }
 #touch .t-btn.on { background: rgba(255, 255, 255, .28); border-color: rgba(255, 255, 255, .55); }
 #touch .t-fire { width: 88px; height: 88px; right: var(--hud-r); bottom: calc(var(--hud-b) + 62px); border-color: rgba(255, 255, 255, .35); }
 #touch .t-fire svg { width: 46px; height: 46px; }
@@ -1593,7 +1596,7 @@ body.mp:not(.dead) #touch .t-btn { pointer-events: auto; }
   .nm-row { cursor: pointer; }
   #mpDotHint { display: none; }
   .mp-hints { display: none; }   /* the strip of keyboard keys has nothing to say on a touch screen */
-  .mp-itemhint { bottom: auto; top: calc(60px + env(safe-area-inset-top, 0px)); }   /* under the score, clear of the buttons and the belt */
+  body.mp .mp-itemhint { bottom: auto; top: calc(60px + env(safe-area-inset-top, 0px)); }   /* under the score, clear of the buttons and the belt; as specific as the bottom of body.mp above, or both edges held and the hint stretched over half the view */
 }
 @media (min-width: 641px) and (pointer: coarse) {   /* sideways: the grenade menu stands under the score, clear of the HUD chips it would cover left of the crosshair */
   .nade-menu { top: calc(64px + env(safe-area-inset-top, 0px)); right: auto; left: 50%; transform: translateX(-50%); }
