@@ -67,7 +67,12 @@ if (COARSE) {
     cycle: () => canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: 120, bubbles: true, cancelable: true })),   // the belt, the grenade menu or the optic's magnification — whatever the wheel does now
   };
   const held = new Set(), on = new Set();
+  // a window of the HUD (inventory, settings, map, chat, the death card) takes the fight away, as the released
+  // pointer lock does for the mouse: nothing pressed behind it, and a held fire lets go when it opens
+  const BLOCK = '.mp-settings:not([hidden]), .bigmap:not([hidden]), .mp-dead:not([hidden]), .mp-end:not([hidden]), .start:not([hidden]), .auth:not([hidden]), .credits:not([hidden]), .mp-chat.open';
+  const blocked = () => !!document.querySelector(BLOCK);
   const press = act => {
+    if (blocked()) return;
     if (HOLD[act]) { if (!held.has(act)) { held.add(act); HOLD[act][0](); } return; }
     if (TOGGLE[act]) {
       const k = TOGGLE[act]();
@@ -78,9 +83,9 @@ if (COARSE) {
     if (TAP[act]) TAP[act]();
   };
   const release = act => { if (HOLD[act] && held.has(act)) { held.delete(act); HOLD[act][1](); } };
-  const reset = () => {   // the window lost focus, the fighter died or left: nothing stays pressed
+  const reset = keepToggles => {   // the window lost focus, the fighter died or left: nothing stays pressed; a opened window only lets the holds go (the toggles stand, as the held keys do for the mouse)
     for (const act of [...held]) release(act);
-    for (const act of [...on]) { on.delete(act); key(TOGGLE[act](), false); layer.querySelector(`[data-act="${act}"]`).classList.remove('on'); }
+    if (!keepToggles) for (const act of [...on]) { on.delete(act); key(TOGGLE[act](), false); layer.querySelector(`[data-act="${act}"]`).classList.remove('on'); }
     layer.querySelectorAll('.t-btn.held').forEach(b => b.classList.remove('held'));
   };
   for (const b of layer.querySelectorAll('.t-btn')) {
@@ -95,6 +100,8 @@ if (COARSE) {
     b.addEventListener('pointercancel', up);
     b.addEventListener('contextmenu', e => e.preventDefault());
   }
-  window.addEventListener('blur', reset);
-  new MutationObserver(() => { const cl = document.body.classList; if (cl.contains('dead') || !cl.contains('mp')) reset(); }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+  window.addEventListener('blur', () => reset(false));
+  const mo = new MutationObserver(() => { const cl = document.body.classList; if (cl.contains('dead') || !cl.contains('mp')) reset(false); else if (blocked()) reset(true); });
+  mo.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+  for (const el of document.querySelectorAll('.mp-settings, .bigmap, .mp-dead, .mp-end, .start, .auth, .credits, .mp-chat')) mo.observe(el, { attributes: true, attributeFilter: ['hidden', 'class'] });
 }
