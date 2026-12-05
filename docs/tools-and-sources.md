@@ -9,6 +9,7 @@
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
 | Claude | claude/magical-hamilton-fh8tt9 | Фото-текстуры земли (трава, асфальт, брусчатка, гравий) | src/render/textures.js, textures/detail_*.webp |
+| Claude | claude/map-size-reduction-99837e | Город 7 × 7 км: обрезка данных до ±3500 м | citydata.js, lidar.js, lidar-trees.js, terrain.js, transit.js, intercity.js, trains.js, parking.js, parks.js, yards.js, schools.js, server/game.mjs, src/landmarks/fuel.js, README.md |
 
 ## Автономный цикл улучшений
 
