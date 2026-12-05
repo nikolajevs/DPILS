@@ -9,7 +9,6 @@
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
 | Claude | claude/magical-hamilton-fh8tt9 | Фото-текстуры земли (трава, асфальт, брусчатка, гравий) | src/render/textures.js, textures/detail_*.webp |
-| Claude | claude/autoheal-scope-settings-6b6741 | Настройки: автоаптечка, вкладка «Прицел» (вид перекрестия, оптика, прицеливание) | src/game/settings.js, src/game/mp.js, src/game/input.js, src/style.css, index.html |
 
 ## Автономный цикл улучшений
 
