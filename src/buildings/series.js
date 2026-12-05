@@ -182,6 +182,7 @@ function seriesMaterial() {
       `).replace('#include <aomap_fragment>', `
         float aoF = mix(1.0, pb.a, 0.9);
         reflectedLight.indirectDiffuse *= aoF;
+        reflectedLight.directDiffuse *= 1.0 - 0.7 * fm.g;   // the sun on a pane lights the room, not the glass (as the facades, materials.js)
 #if defined( USE_ENVMAP ) && defined( STANDARD )
         float dotNVao = saturate( dot( geometryNormal, geometryViewDir ) );
         reflectedLight.indirectSpecular *= computeSpecularOcclusion( dotNVao, aoF, material.roughness );

@@ -40,7 +40,7 @@ const MU = { tMirror: { value: BLANK }, uMirrorM: { value: new THREE.Matrix4() }
    something (not the sky, not past its far fade). wp, wn: the point and the normal of the glass in the world, wt: the
    normal of the pane itself (wn turned a little: no two panes of a wall stand quite in one plane). Needs the uniforms
    of PU (cityprobe.js) and MU.
-   The street cube is shot at the eye a few times a second (src/render/mirror-city.js): the model of the houses within
+   The street cube is shot at the eye as it moves, a face a frame (src/render/mirror-city.js): the model of the houses within
    120 m and the ground round the eye, the colour lit as in the scene and the distance from its centre in alpha (the
    sky: far beyond). One cube serves every pane in view, each with its own parallax: the ray of the reflection
    leaves the pane and steps out (each step 1.75 times the last), and where the cube shows a surface nearer its centre

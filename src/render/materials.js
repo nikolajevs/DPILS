@@ -116,6 +116,9 @@ function facadeMaterial() {
       `).replace('#include <aomap_fragment>', `
         float aoF = mix(1.0, pb.a, 0.9);   // the crevices baked from the height take less indirect light
         reflectedLight.indirectDiffuse *= aoF;
+        // the sun on a pane lights the room behind it, not the glass: a sunlit window is hardly lighter than one in the
+        // shade, and what it mirrors reads over the room (the colour of the glass in the atlas is that room)
+        reflectedLight.directDiffuse *= 1.0 - 0.7 * fm.g;
 #if defined( USE_ENVMAP ) && defined( STANDARD )
         float dotNVao = saturate( dot( geometryNormal, geometryViewDir ) );
         reflectedLight.indirectSpecular *= computeSpecularOcclusion( dotNVao, aoF, material.roughness );
