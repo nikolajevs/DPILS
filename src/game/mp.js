@@ -10,7 +10,7 @@ import { CHARS, CHAR_KEYS, gunModel, gunSource, loadAvatar, makeAvatar, parseCha
 import { drawOver, loadAK, makeViewmodel } from './viewmodel.js';
 import { onProps, prop } from './props.js';
 import { FLASH_SIZE, makeFlash } from './muzzle.js';
-import { SET, keyName, onChange } from './settings.js';
+import { SET, crossLook, keyName, onChange, rgba, save } from './settings.js';
 import { firstGames } from './help.js';
 import { requireAccount } from '../ui/auth.js';
 import { gameUrl, noteServer, serverPick, serverUrl } from './server.js';
@@ -103,9 +103,22 @@ bindInv({ useMed, switchWeapon,
 function syncVm() { if (vm) MP.attach.forEach((k, w) => vm.attach(w, k)); }
 function useMed() {
   const now = performance.now();
-  if (MP.dead || MP.meds <= 0 || MP.hp >= 100 || now - MP.lastMed < 800 || !MP.ws || MP.ws.readyState !== 1) return;
-  MP.lastMed = now; MP.ws.send(JSON.stringify({ t: 'use', kind: 'med' }));
+  if (MP.dead || MP.meds <= 0 || MP.hp >= 100 || now - MP.lastMed < 800 || !MP.ws || MP.ws.readyState !== 1) return false;
+  MP.lastMed = now; MP.ws.send(JSON.stringify({ t: 'use', kind: 'med' })); return true;
 }
+/* the med kit by itself (Настройки → Игра → Автоаптечка): when the health falls to the threshold and a kit is at hand,
+   it is spent as if the key were pressed — the server judges it the same way. The pause waits that long after the last
+   damage (out of the fire first); "keep the last" leaves one kit, on the belt or in the pack, for the hand. While the
+   answer of a kit is on its way no second one is asked, so a slow connection does not burn two kits for one wound. */
+let lastHurtAt = 0, autoMedAt = 0;
+function autoHealTick(now) {
+  if (!SET.autoHeal || MP.dead || MP.hp >= 100 || MP.hp > SET.autoHealAt || MP.meds <= 0) return;
+  if (SET.autoHealKeep && MP.meds + MP.pack.filter(x => x === 'med').length <= 1) return;
+  if (now - lastHurtAt < SET.autoHealDelay * 1000 || now - autoMedAt < 1500) return;
+  if (useMed()) autoMedAt = now;
+}
+// the HUD's med kit chip carries a small «авто» while the kit is spent by itself
+function medsBadge() { const b = el('mpMedsBox'); if (!b) return; b.dataset.auto = SET.autoHeal ? 1 : 0; b.title = 'Аптечки (' + keyName(SET.keys.med) + ')' + (SET.autoHeal ? ' · автоаптечка при ≤ ' + SET.autoHealAt + ' HP' : ''); }
 STATE.mp = false;
 initLeaders(() => (MP.on ? (MP.local ? '' : MP.url) : serverUrl()));   // the leaderboard needs no city: its buttons work from the first frame, while the town still loads
 let voice = null;
@@ -584,7 +597,7 @@ function switchWeapon(i) {
     MP.pack[pi] = MP.loadout[slot]; MP.loadout[slot] = i;   // the old gun takes the cell the new one left
     if (MP.ws && MP.ws.readyState === 1) MP.ws.send(JSON.stringify({ t: 'swap', w: i, slot }));
   }
-  MP.weapon = i; MP.firing = false; MP.scope = false; MP.dotBoostAt = 0; MP.dotBoost = 0; crossGap = CROSS[i].ring ? 20 : CROSS[i].gap; models.forEach((m, k) => { m.visible = k === i; }); if (vm) { vm.setWeapon(i); vm.equip(); } tone(300, 200, 0.06, 0.15, 'square'); slotsT = performance.now() + 1600; updatePanel();   // the reload keeps running: the server locks every weapon until it ends (server/game.mjs shoot)
+  MP.weapon = i; MP.firing = false; MP.scope = false; MP.dotBoostAt = 0; MP.dotBoost = 0; crossGap = CROSS[i].ring ? 20 : CROSS[i].gap * SET.crossGap; models.forEach((m, k) => { m.visible = k === i; }); if (vm) { vm.setWeapon(i); vm.equip(); } tone(300, 200, 0.06, 0.15, 'square'); slotsT = performance.now() + 1600; updatePanel();   // the reload keeps running: the server locks every weapon until it ends (server/game.mjs shoot)
 }
 function reload(now) {
   const w = W(); MP.scope = false;
@@ -621,7 +634,7 @@ function updatePanel() {
   nadeSelUi();
   el('mpNadeSet').title = 'Гранаты: ' + nk + ' — взять в руку и открыть меню, колесо — другая граната'; el('mpNadeKey').textContent = nk;
   el('mpNadeSet').dataset.empty = NADE_KINDS.some(k => nadeCount(k) > 0) ? 0 : 1;
-  el('mpMeds').textContent = Math.max(0, MP.meds); el('mpMedsBox').dataset.empty = MP.meds > 0 ? 0 : 1; el('mpMedsBox').title = 'Аптечки (' + mk + ')'; el('mpMedKey').textContent = mk;
+  el('mpMeds').textContent = Math.max(0, MP.meds); el('mpMedsBox').dataset.empty = MP.meds > 0 ? 0 : 1; medsBadge(); el('mpMedKey').textContent = mk;
   if (NAIM.on) nadeMenu();
   const sl = el('mpSlots'); if (sl.dataset.sig !== MP.loadout.join()) { sl.dataset.sig = MP.loadout.join(); sl.textContent = ''; MP.loadout.forEach(w => { const d = document.createElement('span'), b = document.createElement('b'), r = document.createElement('i'); d.title = WEAPONS[w].name; d.innerHTML = SLOT_SVG[w]; b.textContent = w + 1; d.append(b, r); sl.append(d); }); }
   [...sl.children].forEach((d, s) => { const w = MP.loadout[s]; d.classList.toggle('on', w === MP.weapon); d.querySelector('i').textContent = MP.reserve[w]; d.title = WEAPONS[w].name + ' · запас ' + MP.reserve[w]; });
@@ -724,7 +737,7 @@ function leaveGame(step = MP.local ? 'train' : 'online') {
   el('mpChatLog').textContent = ''; el('mpFeed').textContent = '';
   Object.assign(MP, { on: false, started: false, dead: false, local: null, arena: null, match: null, board: [], id: 0, spec: 0, clan: '', tag: '', server: '', kills: 0, deaths: 0, firing: false, scope: false, zoom: 0, reloadAt: 0, kick: 0, rtt: 0, rtts: [] });
   STATE.mp = false; STATE.started = false; STATE.mpDead = false; STATE.warmView = false; lampRush(false);
-  P.fly = false; P.crouch = false; P.speedMul = 1;
+  P.fly = false; P.crouch = false; P.speedMul = 1; STATE.aimK = 1;
   gun.visible = false; nadeHand.visible = false; if (vm) vm.update(0, { show: false });
   if (camera.fov !== SET.fov) { camera.fov = SET.fov; camera.updateProjectionMatrix(); }
   document.body.classList.remove('mp', 'dead', 'ffa', 'storm', 'storm-out', 'match-soon');   // without 'mp' the city fades out behind the card (src/ui/startfx.js)
@@ -1004,10 +1017,10 @@ function onMsg(m) {
     case 'bhit': { const body = m.v && m.v !== MP.id; hitTracer(m.bid, m.d, body);
       if (body) { const rv = remotes.get(m.v); if (rv) { rv.flinchT = performance.now(); rv.flinchZone = m.zone; const rs = remotes.get(m.by), bp = rs && rs.buf.length ? rs.buf[rs.buf.length - 1] : null; let dx = m.bd ? m.bd[0] : (bp ? m.at[0] - bp.x : Math.random() - 0.5), dz = m.bd ? m.bd[2] : (bp ? m.at[2] - bp.z : Math.random() - 0.5); const l = Math.hypot(dx, dz) || 1; rv.flinchDX = dx / l; rv.flinchDZ = dz / l; } }   // the victim jolts along the bullet's own way (bd), not merely away from the shooter
       if (body && m.by !== MP.id) { const s = spot(m.at[0], m.at[1], m.at[2]); if (s.d < 40) try { hitSound(ac(), actx.master, 'body', 0.6 * 4 / (4 + s.d) * (1 - s.d / 40), s.d, s.pan); } catch (e) {} } break; }   // the bullet reached a body: cut the tracer, bleed there; a bystander hears the impact (the shooter gets 'hit')
-    case 'hit': statEvent('hit', m, !!MP.local); hitT = performance.now(); if (m.kill) { tone(880, 880, 0.12, 0.25, 'triangle'); tone(1320, 1320, 0.25, 0.25, 'triangle', 0.1); } else tone(m.head ? 2600 : 1700, m.head ? 2200 : 1400, 0.07, 0.2, 'square'); { const r = remotes.get(m.id), g = r && r.group.visible ? r.group.position : null; if (g) { const s = spot(g.x, g.y + 1.2, g.z); try { hitSound(ac(), actx.master, m.head ? 'head' : 'body', 0.75 * 6 / (6 + s.d), s.d, s.pan); } catch (e) {} if (m.dmg > 0) dmgFloat(g.x, g.y + 1.9, g.z, String(m.dmg), m.head ? 'head' : m.kill ? 'kill' : ''); } } { const hm = el('mpHit'); hm.className = m.head ? 'head' : m.kill ? 'kill' : ''; hm.hidden = false; hm.style.animation = 'none'; void hm.offsetWidth; hm.style.animation = ''; hitDur = m.kill ? 260 : 180; } break;   // every hit pops the marker afresh, even in a long burst
+    case 'hit': statEvent('hit', m, !!MP.local); hitT = performance.now(); if (m.kill) { tone(880, 880, 0.12, 0.25, 'triangle'); tone(1320, 1320, 0.25, 0.25, 'triangle', 0.1); } else tone(m.head ? 2600 : 1700, m.head ? 2200 : 1400, 0.07, 0.2, 'square'); { const r = remotes.get(m.id), g = r && r.group.visible ? r.group.position : null; if (g) { const s = spot(g.x, g.y + 1.2, g.z); try { hitSound(ac(), actx.master, m.head ? 'head' : 'body', 0.75 * 6 / (6 + s.d), s.d, s.pan); } catch (e) {} if (m.dmg > 0) dmgFloat(g.x, g.y + 1.9, g.z, String(m.dmg), m.head ? 'head' : m.kill ? 'kill' : ''); } } if (SET.crossHit) { const hm = el('mpHit'); hm.className = m.head ? 'head' : m.kill ? 'kill' : ''; hm.hidden = false; hm.style.animation = 'none'; void hm.offsetWidth; hm.style.animation = ''; hitDur = m.kill ? 260 : 180; } break;   // every hit pops the marker afresh, even in a long burst
     case 'hurt': {
       const dmg = Math.max(0, MP.hp - m.hp);
-      statEvent('taken', { dmg }, !!MP.local); MP.hp = m.hp; hurtT = performance.now();
+      statEvent('taken', { dmg }, !!MP.local); MP.hp = m.hp; hurtT = lastHurtAt = performance.now();
       if (m.fall) { tone(70, 32, 0.3, 0.5, 'sine'); el('mpHurtDir').hidden = true; }   // a fall: no side to point at and no aim punch, the thud of the landing already sounded
       else if (m.fire) {   // burning in the napalm: no aim punch — the orange edge of the burn and the crackle of it
         MP.burnAt = performance.now(); el('mpBurn').hidden = false; el('mpHurtDir').hidden = true;
@@ -1087,7 +1100,7 @@ function onMsg(m) {
     case 'took': itemTook(m.id); if (m.to === MP.id) { feed('+ ' + KINDS[m.kind].name + (m.where === 'pack' ? ' · в рюкзак' : ''), 'sys'); tone(660, 990, 0.09, 0.22, 'triangle'); } break;
     case 'inv': MP.ammo = m.mag.slice(); MP.reserve = m.reserve.slice(); MP.nades = m.nades; MP.smokes = m.smokes ?? MP.smokes; MP.napalms = m.napalms ?? MP.napalms; MP.meds = m.meds; if (m.sights) MP.sights = { ...m.sights }; if (Array.isArray(m.attach)) { MP.attach = m.attach.slice(); syncVm(); } if (Array.isArray(m.loadout)) MP.loadout = m.loadout.slice(); if (Array.isArray(m.pack)) MP.pack = m.pack.slice(); if (!MP.loadout.includes(MP.weapon)) { MP.weapon = MP.loadout[0]; models.forEach((mm, k) => { mm.visible = k === MP.weapon; }); if (vm) { vm.setWeapon(MP.weapon); vm.equip(); } } updatePanel(); break;
     case 'attach': if (m.id === MP.id) { MP.attach = m.attach.slice(); syncVm(); updatePanel(); } else { const r = remotes.get(m.id); if (r) { r.attach = m.attach; if (r.av) m.attach.forEach((k, w) => r.av.setAttach(w, k)); } } break;
-    case 'heal': { const got = m.hp - MP.hp; MP.hp = m.hp; MP.meds = m.meds; if (!m.quiet) { feed('Аптечка: +' + got + ' HP', 'sys'); tone(440, 660, 0.16, 0.25, 'sine'); } updatePanel(); break; }   // quiet: the race's regen and the prize top-up, no kit fanfare
+    case 'heal': { const got = m.hp - MP.hp; MP.hp = m.hp; MP.meds = m.meds; if (!m.quiet) { const auto = autoMedAt && performance.now() - autoMedAt < 2000; autoMedAt = 0; feed((auto ? 'Автоаптечка' : 'Аптечка') + ': +' + got + ' HP', 'sys'); tone(440, 660, 0.16, 0.25, 'sine'); } updatePanel(); break; }   // quiet: the race's regen and the prize top-up, no kit fanfare
     case 'boom': {
       const surf = boomNade(m), dd = Math.hypot(m.x - P.x, m.z - P.z), hear = 300; if (dd < hear) { const v = 1 - dd / hear; let real = false; try { real = boomSound(ac(), actx.master, 1.1 * v, dd, spot(m.x, P.y, m.z).pan, surf); } catch (e) {} if (!real) { bang(1.1 * v, true); tone(80, 35, 0.6, 0.5 * v, 'sine'); } }
       if (dd < 14 && !MP.dead) {   // the white of the flash: full when you look at it, a little from the side or behind
@@ -1226,14 +1239,15 @@ canvas.addEventListener('wheel', e => {
   }
   if (MP.scope && MP.attach[MP.weapon] === 'optic' && !MP.reloadAt) {   // scoped through the 8×: the wheel changes the magnification (4×–8×), not the weapon
     e.preventDefault();
-    MP.opticMag = Math.max(OPTIC_MIN, Math.min(OPTIC_MAX, MP.opticMag + (e.deltaY < 0 ? 1 : -1)));
+    const mag = Math.max(OPTIC_MIN, Math.min(OPTIC_MAX, MP.opticMag + (e.deltaY < 0 ? 1 : -1)));
+    if (mag !== MP.opticMag) { MP.opticMag = SET.opticMag = mag; save(); }   // remembered: the next aim comes up with it (Настройки → Оптика)
     return;
   }
   const s = Math.max(0, MP.loadout.indexOf(MP.weapon)); switchWeapon(MP.loadout[(s + (e.deltaY > 0 ? 1 : MP.loadout.length - 1)) % MP.loadout.length]);
 }, { passive: false });
 canvas.addEventListener('contextmenu', e => { if (MP.on) e.preventDefault(); });
 canvas.addEventListener('mousedown', e => {
-  if (MP.on && e.button === 2) { if (NAIM.on) { nadeCancel(); return; } if ((W().scope || MP.attach[MP.weapon]) && !MP.dead && !MP.reloadAt) MP.scope = true; }   // right button: the sniper's own scope, or the sight mounted on any weapon
+  if (MP.on && e.button === 2) { if (NAIM.on) { nadeCancel(); return; } if ((W().scope || MP.attach[MP.weapon]) && !MP.dead && !MP.reloadAt) MP.scope = SET.aimToggle ? !MP.scope : true; }   // right button: the sniper's own scope, or the sight mounted on any weapon; held, or a click in and a click out (Настройки → Оптика)
   if (!MP.on || e.button !== 0) return;
   if (MP.dead) {   // the follow views: the click takes the next player; the free camera: it takes the mouse back
     if (MP.specMode === 2) { if (!STATE.locked && canvas.requestPointerLock) { try { const pr = canvas.requestPointerLock(); if (pr && pr.catch) pr.catch(() => {}); } catch (err) {} } }
@@ -1245,7 +1259,7 @@ canvas.addEventListener('mousedown', e => {
 });
 window.addEventListener('mouseup', e => {
   if (e.button === 0) { MP.firing = false; if (NAIM.on && NAIM.charging) { NAIM.charging = false; throwNade(NAIM.power); } }   // the release throws with the gathered power
-  if (e.button === 2) MP.scope = false;
+  if (e.button === 2 && !SET.aimToggle) MP.scope = false;
 });
 window.addEventListener('keydown', e => {
   if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;   // typing in the chat box
@@ -1284,6 +1298,17 @@ const CROSS = [
 const crossEl = $('cross'), crossRe = crossEl.querySelector('.c-re circle');
 const scopeMag = $('mpScopeMag'), dotHint = $('mpDotHint');   // the optic's magnification label, the red dot's Shift hint
 let crossGap = 6, crossKey = '';
+/* the settings of the crosshair and the sights reach the fight at once: the crosshair is drawn afresh, the red dot and
+   the reticle of the long scope take their colour, the 8× optic its magnification */
+function applySights() {
+  crossKey = '';
+  const d = el('mpDot'); d.style.setProperty('--rd', SET.redCol); d.style.setProperty('--rd1', rgba(SET.redCol, 0.75)); d.style.setProperty('--rd2', rgba(SET.redCol, 0.28)); d.style.setProperty('--rds', SET.redSize + 'px');
+  const sc = el('mpScope'); sc.dataset.ret = SET.scopeRet; sc.classList.toggle('nobdc', !SET.scopeBdc);
+  MP.opticMag = Math.round(SET.opticMag);
+  if (!SET.crossHit) el('mpHit').hidden = true;
+  medsBadge();
+}
+onChange(applySights); applySights();
 function crossTick(dt, now) {
   const cfg = CROSS[MP.weapon], w = W();
   const show = !MP.dead && MP.zoom <= 0.6;
@@ -1291,19 +1316,14 @@ function crossTick(dt, now) {
   if (show && crossEl.hidden) crossEl.hidden = false;   // whatever hid it (a lock release), the fight crosshair comes back
   if (!show) return;
   const K = canvas.clientHeight / (2 * Math.tan(camera.fov * Math.PI / 360));   // screen pixels per radian at this fov
-  const target = Math.min(80, (cfg.ring ? Math.max(10, spreadNow() * K) : Math.min(70, cfg.gap + (SET.crossDyn ? spreadNow() * K : 0))) + hurtBloom);   // a hit on you blooms the crosshair too
+  const target = Math.min(80, (cfg.ring ? Math.max(10, spreadNow() * K) : Math.min(70, cfg.gap * SET.crossGap + (SET.crossDyn ? spreadNow() * K : 0))) + (cfg.ring || SET.crossDyn ? hurtBloom : 0));   // a hit on you blooms the crosshair too (a still one stays still)
   crossGap += (target - crossGap) * Math.min(1, dt * 14);
   hurtBloom *= Math.exp(-dt * 5); if (hurtBloom < 0.1) hurtBloom = 0;
   const mag = MP.ammo[MP.weapon];
-  const col = NAIM.on ? SET.crossCol : MP.reloadAt ? '#ffc24d' : mag === 0 ? '#ff5a4d' : mag <= w.mag * 0.25 ? '#ffc24d' : SET.crossCol;   // the player's own colour while the grenade is aimed (the arcs round it tell the mode)
-  const g = Math.round(crossGap * 2) / 2, key = MP.weapon + '|' + g + '|' + col + '|' + SET.crossDot;
-  if (key !== crossKey) {
-    crossKey = key;
-    crossEl.classList.toggle('ring', !!cfg.ring); crossEl.classList.toggle('nodot', !SET.crossDot);
-    crossEl.style.setProperty('--gap', g + 'px'); crossEl.style.setProperty('--len', (cfg.len || 0) + 'px');
-    crossEl.style.setProperty('--th', cfg.th + 'px'); crossEl.style.setProperty('--col', col);
-  }
-  if (MP.reloadAt) { const p = Math.min(1, (now - MP.reloadAt) / WEAPONS[MP.reloadW].reloadMs); crossRe.style.strokeDashoffset = (106.81 * (1 - p)).toFixed(1); crossEl.classList.add('reloading'); }
+  const col = NAIM.on || !SET.crossAmmo ? SET.crossCol : MP.reloadAt ? '#ffc24d' : mag === 0 ? '#ff5a4d' : mag <= w.mag * 0.25 ? '#ffc24d' : SET.crossCol;   // the player's own colour while the grenade is aimed (the arcs round it tell the mode)
+  const g = Math.round(crossGap * 2) / 2, key = MP.weapon + '|' + g + '|' + col;
+  if (key !== crossKey) { crossKey = key; crossLook(crossEl, cfg, g, col); }   // the shape, the lines and the outline of Настройки → Прицел
+  if (MP.reloadAt && SET.crossReload) { const p = Math.min(1, (now - MP.reloadAt) / WEAPONS[MP.reloadW].reloadMs); crossRe.style.strokeDashoffset = (106.81 * (1 - p)).toFixed(1); crossEl.classList.add('reloading'); }
   else crossEl.classList.remove('reloading');
 }
 
@@ -1399,6 +1419,7 @@ function mpTick(dt) {
     const fovOptic = 2 * Math.atan(Math.tan(SET.fov * Math.PI / 360) / MP.opticMag) * 180 / Math.PI;   // true optical magnification of the mounted 8×
     const fovT = mode === 'sight' ? fovDot : at === 'optic' ? fovOptic : 20;   // red dot, the wheel-adjustable 8×, the sniper's own ~3.5×
     const fov = SET.fov - (SET.fov - fovT) * MP.zoom; if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = fov; camera.updateProjectionMatrix(); }
+    STATE.aimK = 1 + (SET.adsSens - 1) * MP.zoom;   // the mouse while aiming (input.js look), on top of the slowing by the zoom
     const scoped = MP.zoom > 0.6, dot = scoped && mode === 'sight';
     if (el('mpDot').hidden === dot) el('mpDot').hidden = !dot;   // the red dot of the collimator; the crosshair hides itself in crossTick
     if (el('mpScope').hidden === (scoped && !dot)) el('mpScope').hidden = !(scoped && !dot);
@@ -1412,7 +1433,7 @@ function mpTick(dt) {
     const rw = MP.reloadW; MP.reloadAt = 0; const k = Math.min(WEAPONS[rw].mag - MP.ammo[rw], MP.reserve[rw]);
     MP.ammo[rw] += k; MP.reserve[rw] -= k; updatePanel();
   }
-  MP.burst = Math.max(0, MP.burst - dt * 0.03); crossTick(dt, now);
+  MP.burst = Math.max(0, MP.burst - dt * 0.03); crossTick(dt, now); autoHealTick(now);
   { const pk = Math.exp(-dt * 8); punch.p *= pk; punch.y *= pk; punch.r *= pk; if (punch.p < 1e-4) punch.p = 0; if (Math.abs(punch.y) < 1e-4) punch.y = 0; if (Math.abs(punch.r) < 1e-4) punch.r = 0; }   // the aim punch springs back
   if ((MP.pingT -= dt) <= 0 && MP.ws.readyState === 1) { MP.pingT = MP.rtts.length < 5 ? 0.5 : 2; MP.ws.send(JSON.stringify({ t: 'ping', c: performance.now(), rtt: MP.rtt })); }   // the first five come fast, to fill the window
   if (MP.firing && W().auto) fire(now);
