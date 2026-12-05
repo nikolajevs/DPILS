@@ -120,6 +120,11 @@ function seriesMaterial() {
         vec2 auv = (vec2(org.x, ${SER_ROWS - 1}.0 - org.y) + clamp(f, vec2(0.002, 0.004), vec2(0.998, 0.996))) * sc;
         vec3 tcol = pow(ATLAS(uAtlas, auv, dX * sc, dY * sc).rgb, vec3(2.2));
         vec4 fm = ATLAS(uMask, auv, dX * sc, dY * sc);
+        // the window of the pane: its id is the blue of the mask, which the frame round the glass has 0 — at the edge of
+        // the pane the filtering blends it with that 0, and the id read straight (a different window, lit or not) drew
+        // a glowing line along the inside of the frame. The frame is 0 in green as well, so blue over green is the id of
+        // the glass itself, wherever the pane takes part in the filter
+        float wid = floor(fm.b / max(fm.g, 0.004) * 255.0 / 16.0 + 0.5);
         vec4 pb = ATLAS(uPbr, auv, dX * sc, dY * sc);   // R roughness, G metalness, B height, A occlusion
         float wall = step(0.5, fm.r), yv = f.y * 2.8;
         vec3 wtint = vTint;
@@ -136,7 +141,7 @@ function seriesMaterial() {
           tcol = mix(vec3(0.07, 0.1, 0.13) * (0.8 + 0.4 * f.y), vec3(0.75), clamp(mu, 0.0, 1.0)); fm.g = 1.0 - clamp(mu, 0.0, 1.0); wall = 0.0;
           pb = mix(vec4(0.12, 0.0, 0.5, 1.0), vec4(0.5, 0.0, 0.62, 1.0), clamp(mu, 0.0, 1.0));   // the glazing and its mullions, not the brick under them
         }
-        float wid = floor(fm.b * 255.0 / 16.0 + 0.5), hw = h12(cell * vec2(1.0, 1.7) + vec2(wid * 3.7, floor(sd * 41.0)));
+        float hw = h12(cell * vec2(1.0, 1.7) + vec2(wid * 3.7, floor(sd * 41.0)));
         tcol = mix(tcol, tcol * (0.75 + 0.5 * hw), fm.g);
         diffuseColor.rgb = tcol * mix(vec3(1.0), wtint, wall);
       `).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(pb.r, 0.06, fm.g);')
