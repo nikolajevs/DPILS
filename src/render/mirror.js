@@ -31,19 +31,57 @@ function addMirrorWall(x1, z1, x2, z2, y0, y1, nx, nz) {
 
 // the glass samples the mirror through these (shared by the facades, the series and the landmarks)
 const BLANK = new THREE.DataTexture(new Uint8Array(4), 1, 1); BLANK.needsUpdate = true;   // transparent black: nothing mirrored
-const MU = { tMirror: { value: BLANK }, uMirrorM: { value: new THREE.Matrix4() }, uMirrorS: { value: new THREE.Vector2(1, 1) }, uMirrorPlane: { value: new THREE.Vector4(1, 0, 0, -1e9) }, uMirrorOn: { value: 0 } };
-/* The environment of the glass: the sky (ibl, the PMREM of three), the city cubes over it where they reach, the mirror
-   of the plane over both — its alpha says where it saw something (not the sky, not past its far fade). wp, wn: the
-   point and the normal of the glass in the world. Needs the uniforms of PU (cityprobe.js) and MU. */
+// a 1×1 cube till the street cube is first shot (src/render/mirror-city.js): the sampler is bound from the first compile
+const BLANK_CUBE = (() => { const c = document.createElement('canvas'); c.width = c.height = 1; const t = new THREE.CubeTexture([c, c, c, c, c, c]); t.needsUpdate = true; return t; })();
+const MU = { tMirror: { value: BLANK }, uMirrorM: { value: new THREE.Matrix4() }, uMirrorS: { value: new THREE.Vector2(1, 1) }, uMirrorPlane: { value: new THREE.Vector4(1, 0, 0, -1e9) }, uMirrorOn: { value: 0 },
+  uStreetCube: { value: BLANK_CUBE }, uStreetC: { value: new THREE.Vector4(0, 0, 0, 0) } };   // the street cube: its centre (xyz) and its weight (w, 0: none)
+/* The environment of the glass: the sky (ibl, the PMREM of three), the city cubes over it where they reach, the houses
+   round the eye over them (the street cube, see below), the mirror of the plane over all — its alpha says where it saw
+   something (not the sky, not past its far fade). wp, wn: the point and the normal of the glass in the world, wt: the
+   normal of the pane itself (wn turned a little: no two panes of a wall stand quite in one plane). Needs the uniforms
+   of PU (cityprobe.js) and MU.
+   The street cube is shot at the eye as it moves, a face a frame (src/render/mirror-city.js): the model of the houses within
+   120 m and the ground round the eye, the colour lit as in the scene and the distance from its centre in alpha (the
+   sky: far beyond). One cube serves every pane in view, each with its own parallax: the ray of the reflection
+   leaves the pane and steps out (each step 1.75 times the last), and where the cube shows a surface nearer its centre
+   than the ray's point is, the ray has passed behind it — a few secant steps find the crossing, its colour is the
+   reflection. A ray must first leave the plane of its own wall by 0.8 m: the wall itself, seen from the eye, is in the
+   cube too. Beyond 110 m from the eye, and where the ray finds nothing within 130 m, the city cubes and the sky stay. */
 const GLASS_GLSL = `
 uniform samplerCube uProbeA; uniform samplerCube uProbeB; uniform float uProbeMix; uniform float uProbeOn;
 uniform sampler2D tMirror; uniform mat4 uMirrorM; uniform vec2 uMirrorS; uniform vec4 uMirrorPlane; uniform float uMirrorOn;
-vec3 glassEnv(vec3 ibl, vec3 wp, vec3 wn) {
-  vec3 e = ibl;
-  if (uProbeOn > 0.01) { vec3 Rw = reflect(normalize(wp - cameraPosition), wn); e = mix(e, mix(textureCube(uProbeA, Rw).rgb, textureCube(uProbeB, Rw).rgb, uProbeMix), uProbeOn); }
+uniform samplerCube uStreetCube; uniform vec4 uStreetC;
+float streetGap(vec3 p) { float a = textureLod(uStreetCube, p, 0.0).a; return length(p) - (a > 1.5 ? a : 1e5); }   // > 0: p is behind what the cube shows (the sky: far, see SKY in mirror-city.js)
+vec4 streetHit(vec3 wp, vec3 wn, vec3 R) {
+  vec3 x = wp - uStreetC.xyz;
+  float fade = 1.0 - smoothstep(70.0, 110.0, length(x)), rn = dot(R, wn);
+  if (fade <= 0.0 || rn < 0.004) return vec4(0.0);
+  float t0 = 0.0, f0 = -1.0, t = clamp(0.8 / rn, 0.8, 60.0);
+  for (int i = 0; i < 10; i++) {
+    vec3 p = x + R * t;
+    if (dot(p, p) > 16900.0) break;   // past the model of the houses
+    float f = streetGap(p);
+    if (f > 0.0) {   // crossed between t0 and t: the secant, kept inside the bracket (the far side may be the sky's 1e5)
+      for (int k = 0; k < 4; k++) {
+        float tm = t0 + (t - t0) * clamp(-f0 / (f - f0), 0.1, 0.9), fm = streetGap(x + R * tm);
+        if (fm > 0.0) { t = tm; f = fm; } else { t0 = tm; f0 = fm; }
+      }
+      vec3 ph = x + R * t;
+      return vec4(textureLod(uStreetCube, ph, 0.0).rgb, fade * (1.0 - smoothstep(100.0, 130.0, length(ph))));
+    }
+    t0 = t; f0 = f; t *= 1.75;
+  }
+  return vec4(0.0);
+}
+vec3 glassEnv(vec3 ibl, vec3 wp, vec3 wn, vec3 wt) {
+  vec3 e = ibl, Rw = reflect(normalize(wp - cameraPosition), wt);
+  if (uProbeOn > 0.01) e = mix(e, mix(textureCube(uProbeA, Rw).rgb, textureCube(uProbeB, Rw).rgb, uProbeMix), uProbeOn);
+  if (uStreetC.w > 0.0) { vec4 h = streetHit(wp, wn, Rw); e = mix(e, h.rgb, h.a * uStreetC.w); }
   if (uMirrorOn > 0.0) {   // on the plane of the mirror (the facades of a street line sit a few cm apart) and facing as it does
     float k = uMirrorOn * (1.0 - smoothstep(0.2, 0.4, abs(dot(uMirrorPlane.xyz, wp) - uMirrorPlane.w))) * smoothstep(0.985, 0.997, dot(wn, uMirrorPlane.xyz));
-    vec4 c = uMirrorM * vec4(wp, 1.0);
+    // the image of what the pane reflects 20 m out, mirrored behind the plane: for a pane in the plane it is seen
+    // through wp itself; a pane turned a little sees what lies a little aside
+    vec4 c = uMirrorM * vec4(wp + reflect(Rw, uMirrorPlane.xyz) * 20.0, 1.0);
     if (k > 0.0 && c.w > 0.0) {
       vec2 uv = c.xy / c.w, eg = smoothstep(vec2(0.0), vec2(0.03), uv) * smoothstep(vec2(1.0), vec2(0.97), uv);   // the part of the frame drawn: soft at its edge
       vec4 m = textureLod(tMirror, clamp(uv, vec2(0.002), vec2(0.998)) * uMirrorS, 0.0) * (k * eg.x * eg.y);   // premultiplied by its alpha
@@ -52,16 +90,34 @@ vec3 glassEnv(vec3 ibl, vec3 wp, vec3 wn) {
   }
   // a pane has two faces: about twice the reflectance of one (F0 0.08, not three's 0.04) at a straight look, the same
   // at a grazing one, where the Fresnel of one face is near the whole already
-  float x = pow(1.0 - clamp(dot(normalize(cameraPosition - wp), wn), 0.0, 1.0), 5.0);
+  float x = pow(1.0 - clamp(dot(normalize(cameraPosition - wp), wt), 0.0, 1.0), 5.0);
   return e * (0.08 + 0.92 * x) / (0.04 + 0.96 * x);
 }
+// the normal of a pane in a vertical wall of normal wn, turned by tilt (radians): x about the vertical, y up
+vec3 paneNormal(vec3 wn, vec2 tilt) {
+  vec3 h = vec3(-wn.z, 0.0, wn.x);   // along the wall
+  return dot(h, h) > 0.25 ? normalize(wn + h * (tilt.x * inversesqrt(dot(h, h))) + vec3(0.0, tilt.y, 0.0)) : wn;
+}
+/* The turn of a pane, for paneNormal: a window cell id (any vec2 constant over the pane) and whether it may stand open.
+   Old frames and a pane in each sash are never quite in the wall's plane: about ±0.5°, a little more in height (sashes
+   sag), each pane its own way — the reflection breaks from window to window, as on a real street, where one flat
+   mirror across the whole facade would read as a glass wall. One window in about 30 stands tilted open into the room
+   by 6–12° (the tilt-and-turn sash), its pane looking higher up the sky. */
+float paneH(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }   // h12 of materials.js: the landmarks have no SAMPLE_GLSL
+vec2 paneTilt(vec2 id, float canOpen) {
+  float a = paneH(id * 1.37 + 17.0), b = paneH(id * 2.11 + 41.0), o = paneH(id * 0.73 + 7.0);
+  vec2 t = (vec2(a, b) - 0.5) * vec2(0.018, 0.026);
+  return t + vec2(0.0, step(0.967, o) * canOpen * (0.1 + 0.11 * fract(o * 37.0)));
+}
 `;
-// lights_fragment_maps with the glass environment in place of the sky's, by the glass weight w (a GLSL expression)
-function glassLights(w) {
+// lights_fragment_maps with the glass environment in place of the sky's, by the glass weight w (a GLSL expression);
+// tilt: a GLSL vec2 expression, the turn of the pane (paneTilt), or none (the glass of the landmarks)
+function glassLights(w, tilt) {
   const src = THREE.ShaderChunk.lights_fragment_maps, line = 'radiance += iblRadiance;';
   if (!src.includes(line)) throw new Error('mirror: the radiance line of lights_fragment_maps changed (three.js update?)');
   return src.replace(line, `{ float glassW = ${w};
-    radiance += glassW > 0.01 ? mix(iblRadiance, glassEnv(iblRadiance, cameraPosition - vViewPosition * mat3(viewMatrix), normalize(geometryNormal * mat3(viewMatrix))), glassW) : iblRadiance; }`);
+    vec3 gWn = normalize(geometryNormal * mat3(viewMatrix));
+    radiance += glassW > 0.01 ? mix(iblRadiance, glassEnv(iblRadiance, cameraPosition - vViewPosition * mat3(viewMatrix), gWn, ${tilt ? `paneNormal(gWn, ${tilt})` : 'gWn'}), glassW) : iblRadiance; }`);
 }
 
 /* ---------- which wall ---------- */
@@ -141,6 +197,8 @@ const PL = new THREE.Plane(), CL = new THREE.Vector4(), QV = new THREE.Vector4()
 const hooks = [], shown = new Set(), list = [];
 const onMirror = f => { hooks.push(f); };   // f(true) just before the mirror is drawn, f(false) just after
 const mirrorShow = o => { shown.add(o); };
+let streetPass = null;   // the street cube (src/render/mirror-city.js): shot before the mirror, with its arguments
+const onStreet = f => { streetPass = f; };
 let cur = null, want = null, on = 0, pickT = 0, last = 0;
 const CC = new THREE.Color();
 // q: the mirror settings of the quality level ({ scale, far } or 0: off); w, h: the size the scene is drawn at;
@@ -148,6 +206,7 @@ const CC = new THREE.Color();
 // passed by post.js: this module stays below the modules of the world)
 function mirrorPass(q, w, h, live, terrainH) {
   const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000); last = now;
+  if (streetPass) streetPass(q, live, terrainH, dt);
   if (!q || !live) { cur = want = null; on = 0; MU.uMirrorOn.value = 0; STAT.on = 0; return; }
   camera.updateMatrixWorld();
   if ((pickT -= dt) <= 0) {
@@ -221,4 +280,4 @@ function mirrorPass(q, w, h, live, terrainH) {
   STAT.calls = renderer.info.render.calls - c0; STAT.tris = renderer.info.render.triangles - tr0;
 }
 
-export { GLASS_GLSL, MU, STAT as MIRROR, addMirrorWall, glassLights, mirrorPass, mirrorShow, onMirror };
+export { GLASS_GLSL, MU, STAT as MIRROR, addMirrorWall, glassLights, mirrorPass, mirrorShow, onMirror, onStreet };
