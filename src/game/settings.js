@@ -9,8 +9,8 @@ import { $ } from '../core/env.js';
    reset through onReset. */
 const ACTIONS = [
   ['forward', 'Вперёд', 'KeyW'], ['back', 'Назад', 'KeyS'], ['left', 'Влево', 'KeyA'], ['right', 'Вправо', 'KeyD'], ['run', 'Бег', 'ShiftLeft'],
-  ['jump', 'Прыжок', 'Space'], ['crouch', 'Присесть', 'KeyC'], ['reload', 'Перезарядка', 'KeyR'], ['grenade', 'Граната', 'KeyG'],
-  ['smoke', 'Дымовая граната', 'KeyB'], ['napalm', 'Напалм (зажигательная)', 'KeyN'],
+  ['jump', 'Прыжок', 'Space'], ['crouch', 'Присесть', 'KeyC'], ['reload', 'Перезарядка', 'KeyR'], ['grenade', 'Гранаты: меню, колесо — тип', 'KeyG'],
+  ['smoke', 'Дымовая граната (сразу)', 'KeyB'], ['napalm', 'Напалм (сразу)', 'KeyN'],
   ['w1', 'Автомат', 'Digit1'], ['w2', 'Дробовик', 'Digit2'], ['w3', 'Снайперская', 'Digit3'], ['w4', 'Пистолет', 'Digit4'], ['w5', 'Пулемёт', 'Digit5'],
   ['w6', 'M4A1', 'Digit6'], ['w7', 'SCAR-L', 'Digit7'], ['w8', 'AR-15', 'Digit8'],
   ['inv', 'Инвентарь', 'KeyI'], ['med', 'Аптечка (использовать)', 'KeyH'],

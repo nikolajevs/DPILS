@@ -22,6 +22,8 @@
   <div class="bottom">
   <div class="panel status" id="status"><span id="stHead">курс 000° С</span><span class="opt" id="stPos"></span><span class="opt" id="stPerf" title="Кадры в секунду · draw calls — команды отрисовки за кадр (сцена, тени, постобработка) · CPU — среднее время кадра на процессоре · GPU — на видеокарте (н/д, если браузер не даёт замер)"></span></div>
   <div class="panel bar">
+    <div class="bar-head"><b>Меню</b><small>бой не на паузе</small></div>
+    <button class="btn bar-go" id="bResume" type="button">Продолжить<kbd>ЛКМ</kbd></button>
     <button class="btn" id="bMap">Карта<kbd>M</kbd></button>
     <button class="btn" id="bHelp">?</button>
     <button class="btn" id="bHint" title="Все клавиши, F1">Клавиши<kbd>F1</kbd></button>
@@ -173,13 +175,18 @@
   <div class="mp-me" id="mpMe"><span class="dot" id="mpMeDot"></span><b id="mpMeName">Вы</b><span class="kd"><small>У · С</small><span id="mpScore">0 · 0</span></span></div>
   <div class="mp-slots" id="mpSlots"></div>
   <div class="mp-stat" id="mpStat">
-    <div class="mp-vitals"><small>ЗДОРОВЬЕ</small><span class="mp-hpn"><b id="mpHpN">100</b><i>HP</i></span><div class="mp-hp"><i id="mpHp"></i></div></div>
-    <div class="mp-gun"><span id="mpWeapon">Автомат</span><b id="mpAmmo">30 / 90</b><div class="mp-rl" aria-hidden="true"><i id="mpReloadFill"></i></div></div>
-    <div class="mp-items">
-      <span class="mp-it" id="mpNadesBox" title="Гранаты (G — прицельный бросок)"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="14" r="7"/><path d="M10 7h4v3h-4zM14 5l3-2"/></svg><b class="cnt" id="mpNades">×2</b><kbd id="mpNadeKey">G</kbd></span>
-      <span class="mp-it" id="mpSmokeBox" title="Дымовые гранаты (B — завеса)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="9" width="8" height="11" rx="1.5"/><path d="M10 9V7h4v2M12 7V5"/><path d="M5 5c1-1 2-1 3 0M16 4c1-1 2-1 3 0"/></svg><b class="cnt" id="mpSmokes">×1</b><kbd id="mpSmokeKey">B</kbd></span>
-      <span class="mp-it" id="mpNapalmBox" title="Напалм (N — зажигательная граната)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="9" width="8" height="11" rx="1.5"/><path d="M10 9V7h4v2M12 7V5"/><path d="M12 12c1.6 1.4 2 2.6 0 4-2-1.4-1.6-2.6 0-4z"/></svg><b class="cnt" id="mpNapalms">×1</b><kbd id="mpNapalmKey">N</kbd></span>
-      <span class="mp-it" id="mpMedsBox" title="Аптечки (H)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="6" width="16" height="14" rx="2"/><path d="M12 10v6M9 13h6M9 6V4h6v2"/></svg><b class="cnt" id="mpMeds">×0</b><kbd id="mpMedKey">H</kbd></span>
+    <div class="mp-vitals"><span class="mp-hpn"><b id="mpHpN">100</b><i>HP</i></span><div class="mp-hp"><i id="mpHp"></i></div></div>
+    <div class="mp-arms">
+      <div class="mp-items">
+        <span class="mp-it mp-nadeset" id="mpNadeSet" title="Гранаты: G — взять, колесо — тип">
+          <span class="mp-nd" id="mpNadesBox" data-kind="nade"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="14" r="7"/><path d="M10 7h4v3h-4zM14 5l3-2"/></svg><b class="cnt" id="mpNades">2</b></span>
+          <span class="mp-nd" id="mpSmokeBox" data-kind="smoke"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="9" width="8" height="11" rx="1.5"/><path d="M10 9V7h4v2M12 7V5"/><path d="M5 5c1-1 2-1 3 0M16 4c1-1 2-1 3 0"/></svg><b class="cnt" id="mpSmokes">1</b></span>
+          <span class="mp-nd" id="mpNapalmBox" data-kind="napalm"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="9" width="8" height="11" rx="1.5"/><path d="M10 9V7h4v2M12 7V5"/><path d="M12 12c1.6 1.4 2 2.6 0 4-2-1.4-1.6-2.6 0-4z"/></svg><b class="cnt" id="mpNapalms">1</b></span>
+          <kbd id="mpNadeKey">G</kbd>
+        </span>
+        <span class="mp-it" id="mpMedsBox" title="Аптечки (H)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="6" width="16" height="14" rx="2"/><path d="M12 10v6M9 13h6M9 6V4h6v2"/></svg><b class="cnt" id="mpMeds">0</b><kbd id="mpMedKey">H</kbd></span>
+      </div>
+      <div class="mp-gun"><span id="mpWeapon">Автомат</span><span class="mp-ammo" id="mpAmmo"><b id="mpMag">30</b><small id="mpRes">90</small></span><div class="mp-rl" aria-hidden="true"><i id="mpReloadFill"></i></div></div>
     </div>
   </div>
   <div class="mp-sys"><span id="mpPing"></span><span id="mpFps"></span></div>
@@ -226,7 +233,13 @@
 <div class="mp-flash" id="mpFlash" hidden></div>
 <div class="mp-burn" id="mpBurn" hidden aria-hidden="true"></div>
 <div class="nade-warn" id="nadeWarn" hidden data-edge="0" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="14" r="7"/><path d="M10 7h4v3h-4zM14 5l3-2"/></svg><i></i></div>
-<div class="nade-ui" id="nadeUi" hidden data-full="0"><svg class="ng" viewBox="0 0 120 120" aria-hidden="true"><defs><linearGradient id="ngGrad" gradientUnits="userSpaceOnUse" x1="0" y1="88" x2="0" y2="32"><stop offset="0" stop-color="#fff1c4"/><stop offset=".55" stop-color="#ffc24d"/><stop offset="1" stop-color="#ff5a24"/></linearGradient></defs><path class="ng-track" d="M81.85 86.05A34 34 0 0 0 81.85 33.95"/><path class="ng-track" d="M38.15 86.05A34 34 0 0 1 38.15 33.95"/><path class="ng-fill" d="M81.85 86.05A34 34 0 0 0 81.85 33.95"/><path class="ng-fill" d="M38.15 86.05A34 34 0 0 1 38.15 33.95"/></svg><b class="nade-kind" id="nadeKind">Граната</b><div class="nade-read"><b id="nadeDist">0</b><i>м</i></div><small class="nade-hint" id="nadeHint">ЛКМ — замах и сила · отпустить — бросок · ПКМ или G — убрать</small></div>
+<div class="nade-ui" id="nadeUi" hidden data-full="0"><svg class="ng" viewBox="0 0 120 120" aria-hidden="true"><defs><linearGradient id="ngGrad" gradientUnits="userSpaceOnUse" x1="0" y1="88" x2="0" y2="32"><stop offset="0" stop-color="#ffffff" stop-opacity=".75"/><stop offset=".6" stop-color="#ffffff"/><stop offset="1" stop-color="#ffd9c4"/></linearGradient></defs><path class="ng-track" d="M81.85 86.05A34 34 0 0 0 81.85 33.95"/><path class="ng-track" d="M38.15 86.05A34 34 0 0 1 38.15 33.95"/><path class="ng-fill" d="M81.85 86.05A34 34 0 0 0 81.85 33.95"/><path class="ng-fill" d="M38.15 86.05A34 34 0 0 1 38.15 33.95"/></svg><div class="nade-read"><b id="nadeDist">0</b><i>м</i></div><small class="nade-hint" id="nadeHint">ЛКМ — замах и сила · отпустить — бросок · колесо — другая граната · ПКМ или G — убрать</small></div>
+<div class="nade-menu" id="nadeMenu" hidden role="listbox" aria-label="Гранаты: колесо мыши — выбор">
+  <div class="nm-row" data-kind="nade" role="option"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="14" r="7"/><path d="M10 7h4v3h-4zM14 5l3-2"/></svg><b>Осколочная</b><span class="nm-n">0</span></div>
+  <div class="nm-row" data-kind="smoke" role="option"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="9" width="8" height="11" rx="1.5"/><path d="M10 9V7h4v2M12 7V5"/><path d="M5 5c1-1 2-1 3 0M16 4c1-1 2-1 3 0"/></svg><b>Дымовая</b><span class="nm-n">0</span></div>
+  <div class="nm-row" data-kind="napalm" role="option"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="9" width="8" height="11" rx="1.5"/><path d="M10 9V7h4v2M12 7V5"/><path d="M12 12c1.6 1.4 2 2.6 0 4-2-1.4-1.6-2.6 0-4z"/></svg><b>Напалм</b><span class="nm-n">0</span></div>
+  <small class="nm-hint">колесо — выбор</small>
+</div>
 <div class="mp-hints" id="mpHints" hidden></div>
 <div class="mp-settings team-modal" id="teamPanel" hidden><div class="panel" role="dialog" aria-modal="true" aria-labelledby="teamTitle"><header><h2 id="teamTitle">Команда</h2><button class="btn" id="teamClose" type="button">Закрыть <kbd>Esc</kbd></button></header><div class="tm-body" id="teamBody"></div></div></div>
 <div class="tm-toasts" id="teamToasts" aria-live="polite"></div>

@@ -80,7 +80,11 @@ const RESERVE = [90, 24, 15, 36, 200, 90, 90, 90], NADE_MAX = 2, MED_MAX = 3;   
 const NAIM = { on: false, charging: false, t0: 0, power: 0, full: false, at: 0 };
 const NTHROW = { at: 0, pw: 0, gone: false, kind: 'nade' };   // the throw just made: the arm follows through, then the weapon comes back up; gone: its grenade is in the air
 const nadeCount = k => k === 'smoke' ? MP.smokes : k === 'napalm' ? MP.napalms : MP.nades;   // the ready belt of each kind
-const NADE_NAME = { nade: 'Граната', smoke: 'Дым', napalm: 'Напалм' };   // the label over the charge arcs
+// the grenade menu (G): the three kinds in the order of the menu and of the wheel; nadeSel is the kind G takes next
+// (the last one taken, while there is one of it), the HUD chip lights it
+const NADE_KINDS = ['nade', 'smoke', 'napalm'], NADE_BOX = { nade: 'mpNadesBox', smoke: 'mpSmokeBox', napalm: 'mpNapalmBox' };
+let nadeSel = 'nade';
+const nadeNext = () => (nadeCount(nadeSel) > 0 ? nadeSel : NADE_KINDS.find(k => nadeCount(k) > 0) || nadeSel);   // what G takes now
 // the dead man's camera: 0 — from the eyes of the watched player (the default), 1 — from behind the back, 2 — a free
 // flight over the city; F cycles the three, the choice is remembered (the old two-view choice dpils.specfp migrates)
 try { const s = localStorage.getItem('dpils.specmode'); MP.specMode = s === '1' ? 1 : s === '2' ? 2 : localStorage.getItem('dpils.specfp') === '0' ? 1 : 0; } catch (e) {}
@@ -607,12 +611,18 @@ function punchReset() { punch.p = punch.y = punch.r = 0; hurtBloom = 0; hurtT = 
 function flinchK(now, t) { if (!t) return 0; const a = (now - t) / 1000; if (a < 0 || a > 0.42) return 0; return a < 0.045 ? a / 0.045 : Math.exp(-(a - 0.045) * 8.5); }
 function updatePanel() {
   el('mpHp').style.width = Math.max(0, MP.hp) + '%'; el('mpHpN').textContent = Math.max(0, Math.ceil(MP.hp)); el('mpStat').dataset.hp = MP.hp <= 25 ? 'low' : MP.hp <= 60 ? 'mid' : 'ok';
-  el('mpWeapon').textContent = W().name; el('mpAmmo').textContent = MP.reloadAt ? 'перезарядка…' : MP.ammo[MP.weapon] + ' / ' + MP.reserve[MP.weapon]; el('mpAmmo').title = 'в магазине / запас'; el('mpAmmo').dataset.empty = !MP.reloadAt && MP.ammo[MP.weapon] === 0 ? 1 : 0; el('mpAmmo').dataset.reload = MP.reloadAt ? 1 : 0;
-  const nk = keyName(SET.keys.grenade), mk = keyName(SET.keys.med), sk = keyName(SET.keys.smoke), pk = keyName(SET.keys.napalm);
-  el('mpNades').textContent = '×' + Math.max(0, MP.nades); el('mpNadesBox').dataset.empty = MP.nades > 0 ? 0 : 1; el('mpNadesBox').title = 'Гранаты (' + nk + ' — прицельный бросок)'; el('mpNadeKey').textContent = nk;
-  el('mpSmokes').textContent = '×' + Math.max(0, MP.smokes); el('mpSmokeBox').dataset.empty = MP.smokes > 0 ? 0 : 1; el('mpSmokeBox').title = 'Дымовые гранаты (' + sk + ' — завеса)'; el('mpSmokeKey').textContent = sk;
-  el('mpNapalms').textContent = '×' + Math.max(0, MP.napalms); el('mpNapalmBox').dataset.empty = MP.napalms > 0 ? 0 : 1; el('mpNapalmBox').title = 'Напалм (' + pk + ' — зажигательная граната)'; el('mpNapalmKey').textContent = pk;
-  el('mpMeds').textContent = '×' + Math.max(0, MP.meds); el('mpMedsBox').dataset.empty = MP.meds > 0 ? 0 : 1; el('mpMedsBox').title = 'Аптечки (' + mk + ')'; el('mpMedKey').textContent = mk;
+  // the rounds: the magazine large, the reserve small beside it; the word of the reload in their place while it runs
+  const am = el('mpAmmo'), mag = String(MP.ammo[MP.weapon]), res = String(MP.reserve[MP.weapon]);
+  el('mpWeapon').textContent = W().name; am.title = 'в магазине / запас'; am.dataset.empty = !MP.reloadAt && MP.ammo[MP.weapon] === 0 ? 1 : 0; am.dataset.reload = MP.reloadAt ? 1 : 0;
+  el('mpMag').textContent = MP.reloadAt ? 'перезарядка' : mag; el('mpRes').textContent = MP.reloadAt ? '' : res;
+  // the grenades: one chip for the three kinds (G opens the menu, the wheel picks), the kind last taken lit; the med kits beside
+  const nk = keyName(SET.keys.grenade), mk = keyName(SET.keys.med);
+  for (const k of NADE_KINDS) { const n = Math.max(0, nadeCount(k)), b = el(NADE_BOX[k]); b.querySelector('.cnt').textContent = n; b.dataset.empty = n > 0 ? 0 : 1; }
+  nadeSelUi();
+  el('mpNadeSet').title = 'Гранаты: ' + nk + ' — взять в руку и открыть меню, колесо — другая граната'; el('mpNadeKey').textContent = nk;
+  el('mpNadeSet').dataset.empty = NADE_KINDS.some(k => nadeCount(k) > 0) ? 0 : 1;
+  el('mpMeds').textContent = Math.max(0, MP.meds); el('mpMedsBox').dataset.empty = MP.meds > 0 ? 0 : 1; el('mpMedsBox').title = 'Аптечки (' + mk + ')'; el('mpMedKey').textContent = mk;
+  if (NAIM.on) nadeMenu();
   const sl = el('mpSlots'); if (sl.dataset.sig !== MP.loadout.join()) { sl.dataset.sig = MP.loadout.join(); sl.textContent = ''; MP.loadout.forEach(w => { const d = document.createElement('span'), b = document.createElement('b'), r = document.createElement('i'); d.title = WEAPONS[w].name; d.innerHTML = SLOT_SVG[w]; b.textContent = w + 1; d.append(b, r); sl.append(d); }); }
   [...sl.children].forEach((d, s) => { const w = MP.loadout[s]; d.classList.toggle('on', w === MP.weapon); d.querySelector('i').textContent = MP.reserve[w]; d.title = WEAPONS[w].name + ' · запас ' + MP.reserve[w]; });
   const gunInfo = i => ({ i, name: WEAPONS[i].name, mag: MP.ammo[i], magSize: WEAPONS[i].mag, reserve: MP.reserve[i], on: i === MP.weapon, key: keyName(SET.keys['w' + (i + 1)]), dmg: DMG[i].dmg, head: DMG[i].head, pellets: WEAPONS[i].pellets, gapMs: WEAPONS[i].gapMs, range: WEAPONS[i].range, reloadMs: WEAPONS[i].reloadMs, auto: WEAPONS[i].auto, scope: !!WEAPONS[i].scope, attach: MP.attach[i] });
@@ -767,31 +777,75 @@ function showStormSummary(m) {
 // the storm's win is mine: the last survivor, or his team of the players (the fallen members win with it)
 const stormWon = m => m.mvp === MP.id || (!!m.clan && m.clan === MP.clan);
 // ---------- grenades and the dead man's view ----------
-// G takes the grenade in hand (the arms bring it up and pull the pin): the mouse aims, the arc and the disc of the blast
-// show where it will go, the left button held down winds the throw up and charges it (the arcs round the crosshair),
-// the release throws; the right button or G again puts it away and the weapon comes back up
+// G opens the grenade menu and takes a grenade in hand (the arms bring it up and pull the pin): the kind taken last, or
+// the first there is. The menu left of the crosshair lists all three kinds with their counts; the mouse wheel goes
+// through those there are (the hand swaps the grenade, the pin comes out again). The mouse aims, the arc and the disc of
+// the blast show where it will go, the left button held down winds the throw up and charges it (the arcs round the
+// crosshair), the release throws; the right button or G again puts it away and the weapon comes back up. B and N stay
+// as quick keys of the smoke and the napalm: they open the same menu on their kind.
 function nadeCancel(thrown) {
   if (!NAIM.on) return;
   NAIM.on = false; NAIM.charging = false; NAIM.power = 0; NAIM.full = false;
-  hideNadePreview(); el('nadeUi').hidden = true;
+  hideNadePreview(); el('nadeUi').hidden = true; nadeMenu();
   if (!thrown && vm && !MP.dead) vm.equip();
+}
+const nadeCold = () => MP.dead || !MP.ws || MP.ws.readyState !== 1 || (MP.match && MP.match.phase === 'over');   // the grenades are cold after the storm too
+function nadeKey() {
+  if (NAIM.on) { nadeCancel(); return; }
+  if (nadeCold()) return;
+  const k = nadeNext();
+  if (nadeCount(k) <= 0) { feed('Гранат нет — ищите их на карте', 'sys'); tone(180, 120, 0.12, 0.2, 'square'); return; }
+  nadePrep(k);
 }
 function nadePrep(kind = 'nade') {
   const now = performance.now();
-  if (MP.dead || !MP.ws || MP.ws.readyState !== 1) return;
-  if (MP.match && MP.match.phase === 'over') return;   // the grenades are cold after the storm too
-  if (NAIM.on) { if (NAIM.kind === kind) { nadeCancel(); return; } nadeCancel(); }   // the same key puts it away; another kind swaps it
+  if (nadeCold()) return;
+  if (NAIM.on) { if (NAIM.kind === kind) nadeCancel(); else nadeSwap(kind); return; }   // the same key puts it away; another kind swaps it
   if (nadeCount(kind) <= 0) { feed(kind === 'smoke' ? 'Дымовых гранат нет — ищите их на карте' : kind === 'napalm' ? 'Напалма нет — ищите его на карте' : 'Гранат нет — ищите их на карте', 'sys'); tone(180, 120, 0.12, 0.2, 'square'); return; }
   if (now - MP.lastNade < 900) return;
   NAIM.on = true; NAIM.kind = kind; NAIM.charging = false; NAIM.power = 0; NAIM.full = false; NAIM.at = now; NTHROW.at = 0;
   MP.scope = false; MP.firing = false; closeInv();
-  setNadeHand(kind);
+  setNadeHand(kind); nadeSel = kind; nadeSelUi();
   el('nadeUi').hidden = false; el('nadeUi').dataset.full = '0'; el('nadeUi').dataset.kind = kind; nadeGauge(0);
-  el('nadeKind').textContent = NADE_NAME[kind];
-  el('nadeHint').textContent = 'ЛКМ — замах и сила · отпустить — бросок · ПКМ или ' + keyName(SET.keys[kind === 'nade' ? 'grenade' : kind]) + ' — убрать';
+  el('nadeHint').textContent = 'ЛКМ — замах и сила · отпустить — бросок · колесо — другая граната · ПКМ или ' + keyName(SET.keys.grenade) + ' — убрать';
+  nadeMenu(true);
   tone(340, 430, 0.07, 0.15, 'triangle');
   setTimeout(() => { if (NAIM.on && now === NAIM.at) tone(1250, 900, 0.035, 0.08, 'square'); }, 360);   // the click of the pin coming out
 }
+// another kind to the hand while one is held (the wheel, B / N): not while the throw is being wound up
+function nadeSwap(kind) {
+  if (!NAIM.on || NAIM.charging || kind === NAIM.kind || nadeCount(kind) <= 0) return;
+  const now = performance.now();
+  NAIM.kind = kind; NAIM.at = now; NAIM.power = 0; NAIM.full = false;
+  setNadeHand(kind); nadeSel = kind; nadeSelUi();
+  const u = el('nadeUi'); u.dataset.kind = kind; u.dataset.full = '0'; nadeGauge(0);
+  nadeMenu(true);
+  tone(520, 600, 0.04, 0.1, 'triangle');
+  setTimeout(() => { if (NAIM.on && now === NAIM.at) tone(1250, 900, 0.035, 0.08, 'square'); }, 360);
+}
+// one step of the wheel: the next kind down (or up) the menu that has a grenade; the empty ones are skipped
+function nadeCycle(dir) {
+  if (NAIM.charging) return;
+  const i = NADE_KINDS.indexOf(NAIM.kind), n = NADE_KINDS.length;
+  for (let s = 1; s < n; s++) { const k = NADE_KINDS[(i + dir * s + n * n) % n]; if (nadeCount(k) > 0) { nadeSwap(k); return; } }
+  nadeMenu(true); tone(200, 170, 0.05, 0.08, 'square');   // nothing else on the belt: the menu wakes, a dull tick
+}
+// the menu: the counts, the kind in hand lit, the empty ones dimmed; it fades to a whisper after a couple of quiet
+// seconds and wakes on the wheel, so it does not stand in the view while the throw is aimed
+const nmBox = el('nadeMenu'), nmRows = [...nmBox.querySelectorAll('.nm-row')];
+let nmCalm = 0;
+function nadeMenu(wake) {
+  nmBox.hidden = !NAIM.on;
+  if (!NAIM.on) { clearTimeout(nmCalm); return; }
+  for (const r of nmRows) {
+    const k = r.dataset.kind, n = Math.max(0, nadeCount(k)), on = k === NAIM.kind, c = r.querySelector('.nm-n');
+    r.classList.toggle('on', on); r.classList.toggle('empty', n <= 0); r.setAttribute('aria-selected', String(on));
+    if (c.textContent !== String(n)) c.textContent = n;
+  }
+  if (wake) { nmBox.classList.remove('calm'); clearTimeout(nmCalm); nmCalm = setTimeout(() => nmBox.classList.add('calm'), 2200); }
+}
+const nadeSelUi = () => { const s = NAIM.on ? NAIM.kind : nadeNext(); for (const k of NADE_KINDS) el(NADE_BOX[k]).classList.toggle('sel', k === s); };
+let nadeWheel = 0, nadeWheelAt = 0, nadeStepAt = 0;
 function throwNade(power) {
   const now = performance.now(), kind = NAIM.kind || 'nade';
   if (MP.dead || nadeCount(kind) <= 0 || now - MP.lastNade < 900) { nadeCancel(); return; }
@@ -1161,6 +1215,15 @@ function initUi() {   // the fields of the player and of the training: once, whe
 /* ---------- input ---------- */
 canvas.addEventListener('wheel', e => {
   if (!MP.on || MP.dead) return;
+  if (NAIM.on) {   // a grenade in hand: the wheel goes through the grenade menu, not the weapons
+    e.preventDefault();
+    // one step per notch of a mouse wheel; a touchpad's stream of small deltas is summed and stepped at most every 150 ms
+    const now = performance.now(), d = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
+    if (now - nadeWheelAt > 250) nadeWheel = 0;
+    nadeWheelAt = now; nadeWheel += d;
+    if (Math.abs(nadeWheel) >= 40 && now - nadeStepAt > 150) { nadeStepAt = now; nadeCycle(Math.sign(nadeWheel)); nadeWheel = 0; }
+    return;
+  }
   if (MP.scope && MP.attach[MP.weapon] === 'optic' && !MP.reloadAt) {   // scoped through the 8×: the wheel changes the magnification (4×–8×), not the weapon
     e.preventDefault();
     MP.opticMag = Math.max(OPTIC_MIN, Math.min(OPTIC_MAX, MP.opticMag + (e.deltaY < 0 ? 1 : -1)));
@@ -1194,7 +1257,7 @@ window.addEventListener('keydown', e => {
   else if (MP.dead && e.code === 'KeyF') specCam();
   else if (e.code === SET.keys.inv) { if (!MP.dead) { nadeCancel(); toggleInv(); } }
   else if (e.code === SET.keys.med) useMed();
-  else if (e.code === SET.keys.grenade) { closeInv(); nadePrep('nade'); }
+  else if (e.code === SET.keys.grenade) { closeInv(); nadeKey(); }
   else if (e.code === SET.keys.smoke) { closeInv(); nadePrep('smoke'); }
   else if (e.code === SET.keys.napalm) { closeInv(); nadePrep('napalm'); }
   else if (e.code === SET.keys.reload) { closeInv(); nadeCancel(); reload(performance.now()); }
@@ -1232,7 +1295,7 @@ function crossTick(dt, now) {
   crossGap += (target - crossGap) * Math.min(1, dt * 14);
   hurtBloom *= Math.exp(-dt * 5); if (hurtBloom < 0.1) hurtBloom = 0;
   const mag = MP.ammo[MP.weapon];
-  const col = NAIM.on ? '#ffd27a' : MP.reloadAt ? '#ffc24d' : mag === 0 ? '#ff5a4d' : mag <= w.mag * 0.25 ? '#ffc24d' : SET.crossCol;   // amber while the grenade is aimed
+  const col = NAIM.on ? SET.crossCol : MP.reloadAt ? '#ffc24d' : mag === 0 ? '#ff5a4d' : mag <= w.mag * 0.25 ? '#ffc24d' : SET.crossCol;   // the player's own colour while the grenade is aimed (the arcs round it tell the mode)
   const g = Math.round(crossGap * 2) / 2, key = MP.weapon + '|' + g + '|' + col + '|' + SET.crossDot;
   if (key !== crossKey) {
     crossKey = key;
