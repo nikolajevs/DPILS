@@ -143,9 +143,13 @@ vec3 viewN(vec3 P) {
   vec3 dx = abs(l.z - P.z) < abs(r.z - P.z) ? P - l : r - P, dy = abs(dn.z - P.z) < abs(up.z - P.z) ? P - dn : up - P;
   vec3 cn = cross(dy, dx); float cl = length(cn); return cl > 1e-12 ? cn / cl : vec3(0.0, 0.0, -1.0);
 }
-vec3 march(vec3 P, vec3 R, float maxD, float blur, out float conf) {
+/* ry: how fast the ray rises (the world y of R). No hit counts till the ray stands h0 over the water: the surface it
+   starts on is a plane at a grazing angle, its depth steps a long way from one texel to the next, and the nearest
+   texel put the ray "behind" the water itself — the river mirrored its own glints in white specks all over. h0 grows
+   with the distance, as those steps do; what stands lower than that over the water mirrors into the waterline. */
+vec3 march(vec3 P, vec3 R, float ry, float maxD, float blur, out float conf) {
   conf = 0.0;
-  float t = 0.4 + ign(gl_FragCoord.xy) * 0.4, prev = 0.0;
+  float t = 0.4 + ign(gl_FragCoord.xy) * 0.4, prev = 0.0, h0 = 0.2 + P.z * 0.002;
   vec2 uv = vUv; bool hit = false;
   for (int i = 0; i < 28; i++) {
     vec3 Q = P + R * t;
@@ -154,7 +158,7 @@ vec3 march(vec3 P, vec3 R, float maxD, float blur, out float conf) {
     if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) break;
     if (textureLod(tDepth, uv, 0.0).x >= 0.999999) break;   // the sky: nothing to mirror
     float dz = Q.z - zAt(uv);
-    if (dz > 0.02 + t * 0.002 && dz < max(0.5, t * 0.06)) {   // behind the surface, but not through it
+    if (t * ry > h0 && dz > 0.02 + t * 0.002 && dz < max(0.5, t * 0.06)) {   // behind the surface, but not through it
       float lo = prev, hi = t;
       for (int k = 0; k < 5; k++) {
         float m = (lo + hi) * 0.5; vec3 Qm = P + R * m;
@@ -187,7 +191,7 @@ void main() {
   float shore = texture2D(uShore, (w.xz - uShoreA.xy) * uShoreA.zw).r;
   vec3 Vw = normalize(uCamPos - w);
   vec3 col = vec3(0.0); float conf = 0.0;
-  if (shore > 0.02 && w.y - th < 1.2) {   // water (the depth under it is the bed, a hand's breadth below the surface); dry ground mirrors nothing
+  if (shore > 0.005 && w.y - th < 1.2) {   // water (the depth under it is the bed, a hand's breadth below the surface); dry ground mirrors nothing
     vec3 n1 = texture2D(uNormal, w.xz / 34.0 + uTime * vec2(0.010, 0.006)).xyz * 2.0 - 1.0;
     vec3 n2 = texture2D(uNormal, w.xz / 13.0 + uTime * vec2(-0.012, 0.018)).xyz * 2.0 - 1.0;
     vec3 wn = normalize(vec3(n1.x + n2.x, n1.z * n2.z, n1.y + n2.y));   // the map's z up, as in the water shader
@@ -196,10 +200,13 @@ void main() {
     if (Rw.y < 0.03) return;   // a steep ripple would mirror the bed, not the city
     float F = 0.05 + 0.95 * pow(1.0 - max(dot(wn, Vw), 0.0), 4.0);
     vec3 nv = mat3(uView) * wn;
-    vec3 hit = march(P, reflect(normalize(P), normalize(vec3(nv.x, nv.y, -nv.z))), 420.0, 0.8, conf);
+    vec3 hit = march(P, reflect(normalize(P), normalize(vec3(nv.x, nv.y, -nv.z))), Rw.y, 420.0, 0.8, conf);
     vec3 Rp = normalize(vec3(Rw.x, max(Rw.y, 0.02), Rw.z));
     vec3 pc = mix(textureCube(uProbeA, Rp).rgb, textureCube(uProbeB, Rp).rgb, uProbeMix) * uProbeOn;
-    col = F * conf * (hit - pc);   // the cube keeps the mirror where the ray found nothing
+    // as much as the water shows over the bed (its alpha in src/world/water.js, without the foam): it fades in over
+    // the first metres from the bank, and so does its mirror
+    float sm = shore * 64.0, a = clamp(0.55 + 0.4 * smoothstep(3.0, 16.0, sm) + F * 0.3, 0.0, 1.0) * smoothstep(0.0, 3.5, sm);
+    col = a * F * conf * (hit - pc);   // the cube keeps the mirror where the ray found nothing
   }
   gl_FragColor = vec4(col, P.z);
 }`;
@@ -248,7 +255,7 @@ void main() {
       s += t.rgb * k; w += k;
     }
     vec3 m = s / w; if (any(isnan(m)) || any(isinf(m))) m = vec3(0.0);   // one bad texel must not blacken the scene
-    col += m;
+    col += m * uExposure;   // read from the scene before its exposure, as the scene itself above
   }
   if (uBloom > 0.0) col += (texture2D(tB1, vUv).rgb * 0.45 + texture2D(tB2, vUv).rgb * 0.33 + texture2D(tB3, vUv).rgb * 0.22) * uBloom;
   if (uRayI > 0.001) {   // volumetric sun rays: march the depth from the pixel towards the sun on screen, sky texels glow
