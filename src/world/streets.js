@@ -8,6 +8,7 @@ import { gubOnLine } from '../landmarks/gubisce.js';
 import { jnFix } from '../landmarks/junction.js';
 import { spwTrackLine } from '../landmarks/speedway.js';
 import { ovComp, ovDensify, ovPrep, ovRoadHW, ovTouches } from './overpass.js';
+import { smBridge, smOnLine } from './smilsu-overpass.js';
 import { vbOnLine } from './bridge-vienibas.js';
 import { rbOnLine } from './bridge-railway.js';
 import { CROSSINGS, CROSSINGS_LAT, streetTags } from './street-tags.js';
@@ -649,8 +650,9 @@ async function buildLines() {
     // on the overpass of 18. novembra iela everything but the railway under it follows the corridor's own profile
     const onOv = TERR.on && cls !== 8 && cls !== 10 && cls !== 11 && ovTouches(l.bb);
     const onBridge = l.bridge && cls !== 10 && cls !== 11 && TERR.on && !onOv, dp = onOv ? ovDensify(densify(pts)) : TERR.on ? densify(pts) : pts;
-    let jn = false;
+    let jn = false; const onSm = onBridge && smOnLine(pts);   // Smilšu ielas pārvads: its own profile, lmSmilsu draws the structure
     if (onOv) STATE.GBC = ovComp;
+    else if (onSm) { const B = smBridge(pts, hw + (cls <= 3 ? 2.7 : 0.3)); STATE.GBC = bridgeDeck(B); }
     else if (onBridge) { const B = bridgeOf(pts, hw + (cls <= 3 ? 2.7 : 0.3)); jn = jnFix(B); STATE.GBC = bridgeDeck(B); }
     else STATE.GBC = TERR.on && cls !== 10 && cls !== 11 && cutTouches(l.bb) ? cutComp : null;   // the road of the Latgales iela cutting keeps its profile
     if (cls === 10 || cls === 11) for (let i = 0; i < n - 1; i++) STREAM.add(pts[2 * i], pts[2 * i + 1], pts[2 * i + 2], pts[2 * i + 3], hw, 0);
@@ -727,7 +729,7 @@ async function buildLines() {
     if (cls === 9) { TRAMLINES.push(pts); for (let i = 0; i < n - 1; i++) TRAMGRID.add(pts[2 * i], pts[2 * i + 1], pts[2 * i + 2], pts[2 * i + 3], 0, 0); tramLater.push({ dp, gbc: STATE.GBC }); }   // drawn once all the roads are known
     if (cls <= 4) for (let i = 0; i < n - 1; i++) CARROAD.add(pts[2 * i], pts[2 * i + 1], pts[2 * i + 2], pts[2 * i + 3], hwC, cls);
     if (cls < 10 || cls === 15) for (let i = 0; i < n - 1; i++) ROAD.add(pts[2 * i], pts[2 * i + 1], pts[2 * i + 2], pts[2 * i + 3], hwC + (cls <= 3 ? 2.6 : 0), cls <= 7 ? l.name : -1);
-    if (l.bridge && cls !== 10 && cls !== 11 && !fortBridgeLine(pts) && !onOv && !jn && !(cls === 8 && rbOnLine(pts)) && !pondBridgeLine(pts)) bridge(extra, dp, hw + (cls <= 3 ? 2.7 : 0.3));   // the railway bridge over the Daugava: lmRailBridge; the footbridge at Olimpiskais centrs: lmPondBridge
+    if (l.bridge && cls !== 10 && cls !== 11 && !fortBridgeLine(pts) && !onOv && !jn && !(cls === 8 && rbOnLine(pts)) && !pondBridgeLine(pts) && !onSm) bridge(extra, dp, hw + (cls <= 3 ? 2.7 : 0.3));   // the railway bridge over the Daugava: lmRailBridge; the footbridge at Olimpiskais centrs: lmPondBridge
     STATE.GBC = null;
     if (cls <= 3 && !rural) { // street lamps every ~32 m on one side (the outer side of a carriageway of a pair); none on a country road
       const side = dual ? -dual.side : l.ring ? -l.ring.inner : (tags && tags.walkSide) ? tags.walkSide : rnd(lampSeq++, 5) < 0.5 ? 1 : -1, hw = hwC; let acc = 14;
