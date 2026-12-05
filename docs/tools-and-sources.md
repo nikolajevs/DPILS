@@ -8,6 +8,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
+| Claude | claude/serene-cannon-hnvk73 | Окна: светящаяся кромка рам и «телевизионный шум» стёкол | src/render/materials.js, src/buildings/series.js, src/render/mirror-city.js |
 | Claude | claude/magical-hamilton-fh8tt9 | Фото-текстуры земли (трава, асфальт, брусчатка, гравий) | src/render/textures.js, textures/detail_*.webp |
 
 ## Автономный цикл улучшений
