@@ -1565,7 +1565,8 @@ body.mp:not(.dead) #touch .t-btn { pointer-events: auto; }
 #touch .t-btn svg { width: 56%; height: 56%; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
 #touch .t-btn.held { background: var(--hud-glass-on); transform: scale(.94); }
 /* the hint of a phone: turn it sideways, the full screen of an iPhone (src/game/mobile.js) */
-.t-tip { position: fixed; left: 50%; top: calc(100px + env(safe-area-inset-top, 0px)); transform: translateX(-50%); z-index: 9; box-sizing: border-box; width: max-content; max-width: calc(100vw - 32px); padding: 9px 14px; border-radius: 10px; border: 1px solid var(--glass-line); background: var(--glass); color: #fff; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); font: 500 13px/1.35 var(--f-body); text-align: center; animation: feed-in .22s ease-out; }
+.t-tip { position: fixed; left: 50%; top: calc(100px + env(safe-area-inset-top, 0px)); transform: translateX(-50%); z-index: 9; box-sizing: border-box; width: max-content; max-width: calc(100vw - 32px); padding: 9px 14px; border-radius: 10px; border: 1px solid var(--glass-line); background: var(--glass); color: #fff; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); font: 500 13px/1.35 var(--f-body); text-align: center; animation: t-tip-in .22s ease-out; }
+@keyframes t-tip-in { from { opacity: 0; translate: 0 -6px; } }
 #touch .t-btn.on { background: rgba(255, 255, 255, .28); border-color: rgba(255, 255, 255, .55); }
 #touch .t-fire { width: 88px; height: 88px; right: var(--hud-r); bottom: calc(var(--hud-b) + 62px); border-color: rgba(255, 255, 255, .35); }
 #touch .t-fire svg { width: 46px; height: 46px; }
