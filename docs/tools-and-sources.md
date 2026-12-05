@@ -9,7 +9,6 @@
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
 | Claude | claude/magical-hamilton-fh8tt9 | Фото-текстуры земли (трава, асфальт, брусчатка, гравий) | src/render/textures.js, textures/detail_*.webp |
-| Claude | claude/mobile-game-launch-fa0657 | Запуск на телефоне: уровень графики для сенсорных устройств, полный экран, альбомная ориентация, манифест | src/render/lighting.js, src/game/mobile.js, src/game/input.js, index.html, manifest.webmanifest, vite.config.mjs |
 
 ## Автономный цикл улучшений
 
