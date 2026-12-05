@@ -64,7 +64,9 @@ function lmWallTex2(kind) {
    B metalness) and the light seen through the glass at night. Tiles are drawn in metres from their top-left corner. */
 const LMT = {};
 function lmTiles() {
-  const PX = 60, AW = 2048, AH = 2048;   // 60 px per metre keeps every tile on one 2048² atlas
+  /* 56 px per metre keeps every tile on one 2048² atlas: at 60 the shelves reached 2110 px down, and the tiles of the
+     lowest one were cut off at the edge (the warning below) */
+  const PX = 56, AW = 2048, AH = 2048;
   const cv = mkCanvas(AW, AH), g = cv.getContext('2d'), om = mkCanvas(AW, AH), o = om.getContext('2d'), gm = mkCanvas(AW, AH), e = gm.getContext('2d');
   g.fillStyle = '#808080'; g.fillRect(0, 0, AW, AH); o.fillStyle = 'rgb(0,225,0)'; o.fillRect(0, 0, AW, AH); e.fillStyle = '#000'; e.fillRect(0, 0, AW, AH);
   let X = 0, Y = 0;

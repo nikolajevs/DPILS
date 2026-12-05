@@ -76,8 +76,9 @@ function lmTick() {
   lmClk.tex.needsUpdate = true;
 }
 if (!THREE.ShaderLib.physical.fragmentShader.includes('#include <opaque_fragment>')) console.warn('three.js: the landmark materials lost their NaN guard (no opaque_fragment)');
-const LM_SAFE = s => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>',
-  'if (any(isnan(outgoingLight)) || any(isinf(outgoingLight))) outgoingLight = diffuseColor.rgb * 0.3;\noutgoingLight = min( outgoingLight, vec3( 40.0 ) );\n#include <opaque_fragment>'); };
+// NaN / ±Inf by the bits of the exponent: isnan()/isinf() may be dropped by ANGLE's D3D compiler (X3577, src/render/post.js)
+const LM_SAFE = s => { s.fragmentShader = 'bool lmBadV(vec3 v) { uvec3 b = floatBitsToUint(v) & 0x7f800000u; return any(equal(b, uvec3(0x7f800000u))); }\n' + s.fragmentShader.replace('#include <opaque_fragment>',
+  'if (lmBadV(outgoingLight)) outgoingLight = diffuseColor.rgb * 0.3;\noutgoingLight = min( outgoingLight, vec3( 40.0 ) );\n#include <opaque_fragment>'); };
 // the glass of the detail atlases (roughness 0.10–0.13 in their ORM, src/landmarks/tiles.js) mirrors the city cubes and
 // the wall in view like the glass of the houses (src/render/mirror.js)
 const LM_GLASS = s => { Object.assign(s.uniforms, PU, MU); s.fragmentShader = GLASS_GLSL + s.fragmentShader.replace('#include <lights_fragment_maps>', glassLights('1.0 - smoothstep(0.16, 0.24, roughnessFactor)')); };

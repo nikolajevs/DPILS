@@ -16,9 +16,14 @@ import { TILE, TTILE, reduceMotion } from '../core/env.js';
 
 /* ---------- HDR post-processing: ambient occlusion from depth, bloom, tone mapping ---------- */
 const FS_VERT = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
+/* NaN or ±Inf: all bits of the exponent set. A test of the bits, not isnan()/isinf(): ANGLE's D3D compiler takes a
+   float for never NaN and may drop those calls (warning X3577 in the console), which left the guards below empty */
+const BAD_GLSL = `bool badF(float x) { return (floatBitsToUint(x) & 0x7f800000u) == 0x7f800000u; }
+bool badV(vec3 v) { return badF(v.x) || badF(v.y) || badF(v.z); }`;
 const DEPTH_GLSL = `uniform sampler2D tDepth; uniform vec4 uProj;
 float zAt(vec2 uv) { return uProj.x * uProj.y / (uProj.y - textureLod(tDepth, uv, 0.0).x * (uProj.y - uProj.x)); }
-vec3 posAt(vec2 uv) { float z = zAt(uv); return vec3((uv * 2.0 - 1.0) * uProj.zw * z, z); }`;
+vec3 posAt(vec2 uv) { float z = zAt(uv); return vec3((uv * 2.0 - 1.0) * uProj.zw * z, z); }
+${BAD_GLSL}`;
 /* The depth the AO and the mirror store for "nothing here" (the sky, a pixel off the water): beyond any view depth
    (the far plane stays under 18 km, the flight ceiling is 1500 m) and inside the half float of their targets (65504
    at most). It was 1e5: a GPU stores the overflow as infinity, but SwiftShader stores NaN, and the NaN of the mirror
@@ -57,7 +62,7 @@ void main() {
     }
     ao = max(0.0, 1.0 - sum * 5.0 * (R / 18.0) / (float(NS) * R * R * R * R * R * R));
   }
-  if (isnan(ao) || isinf(ao) || !(ao >= 0.0)) ao = 1.0;   // recessed windows can leave a degenerate depth stencil
+  if (badF(ao) || !(ao >= 0.0)) ao = 1.0;   // recessed windows can leave a degenerate depth stencil
   // the middle scale (3 m): courtyards enclosed by walls, porches and canopies over the pavement — occluders too big
   // for the contact spiral and too near for the large one, which reaches whole buildings at a distance. Its tap term
   // is the cosine of the tap over the surface (≤ 1), not cos/|v|: taps a few centimetres up the wall no longer drive
@@ -74,7 +79,7 @@ void main() {
       sumM += f * f * f * max((dot(v, n) - 0.003 * P.z - 0.01) / sqrt(vv + 0.01), 0.0);
     }
     aoM = max(0.0, 1.0 - sumM * 2.0 / (8.0 * Rm * Rm * Rm * Rm * Rm * Rm));
-    if (isnan(aoM) || isinf(aoM) || !(aoM >= 0.0)) aoM = 1.0;
+    if (badF(aoM) || !(aoM >= 0.0)) aoM = 1.0;
   }
   ao *= 0.25 + 0.75 * aoM;
   // contact shadows: a second, tight spiral (35 cm) that darkens the seams where geometry meets — wall bases, curbs,
@@ -90,7 +95,7 @@ void main() {
       sumC += f * f * f * max((dot(v, n) - 0.002 * P.z - 0.006) / (vv + 0.005), 0.0);
     }
     contact = max(0.0, 1.0 - sumC * 6.5 / (8.0 * Rc * Rc * Rc * Rc * Rc * Rc));
-    if (isnan(contact) || isinf(contact) || !(contact >= 0.0)) contact = 1.0;
+    if (badF(contact) || !(contact >= 0.0)) contact = 1.0;
   }
   gl_FragColor = vec4(ao, P.z, contact, 1.0);
 }`;
@@ -250,7 +255,7 @@ void main() {
       vec3 s = textureLod(tAO, vUv + vec2(float(i), float(j)) * uAoPx, 0.0).rgb;
       float k = max(0.0, 1.0 - abs(s.g - z) / (0.08 * z + 0.05)) + 1e-3; a += s.r * k; c += s.b * k; w += k;
     }
-    a /= w; c /= w; if (isnan(a) || isinf(a)) a = 1.0; if (isnan(c) || isinf(c)) c = 1.0;
+    a /= w; c /= w; if (badF(a)) a = 1.0; if (badF(c)) c = 1.0;
     a = mix(a, 1.0, clamp(dot(col, vec3(0.2126, 0.7152, 0.0722)) * 0.4, 0.0, 0.65));   // sunlit surfaces keep most of their brightness
     col *= mix(1.0, a, uAo * (1.0 - smoothstep(1500.0, 3000.0, z)));
     col *= mix(1.0, c, uContact * (1.0 - smoothstep(40.0, 140.0, z)));   // contact seams fade out before they alias
@@ -262,7 +267,7 @@ void main() {
       float k = (t.a < ${NOZ} ? max(0.0, 1.0 - abs(t.a - z) / (0.05 * z + 0.03)) : 0.0) + 1e-3;   // off the water: NOZ
       s += t.rgb * k; w += k;
     }
-    vec3 m = s / w; if (any(isnan(m)) || any(isinf(m))) m = vec3(0.0);   // one bad texel must not blacken the scene
+    vec3 m = s / w; if (badV(m)) m = vec3(0.0);   // one bad texel must not blacken the scene
     col += m * uExposure;   // read from the scene before its exposure, as the scene itself above
   }
   if (uBloom > 0.0) col += (texture2D(tB1, vUv).rgb * 0.45 + texture2D(tB2, vUv).rgb * 0.33 + texture2D(tB3, vUv).rgb * 0.22) * uBloom;

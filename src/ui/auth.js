@@ -1,5 +1,5 @@
 import { account, setAccount, clearAccount } from '../game/identity.js';
-import { serverUrl, serverHttp } from '../game/server.js';
+import { serverReady, serverUrl, serverHttp } from '../game/server.js';
 
 /* ---------- the login and registration page: the first stage of the page ----------
    A full-screen card over the city, in the style of the start card. It opens from the start card («Войти /
@@ -88,10 +88,13 @@ function renderAcct() {
   }
 }
 
-/* is the saved account still valid on the server (only an explicit 401 drops it: an old server without /auth answers 404) */
+/* is the saved account still valid on the server (only an explicit 401 drops it: an old server without /auth answers 404).
+   It waits for the address of the server (serverReady): on localhost the page may come from a plain static server, and
+   asked before the /health probe had settled, the check went to it instead of the game and came back 404. */
 async function verify() {
   const a = account(); if (!a) return;
   try {
+    await serverReady;
     const r = await fetch(serverHttp() + '/auth/me?key=' + encodeURIComponent(a.key), { cache: 'no-store' });
     if (r.status === 401) { clearAccount(); renderAcct(); changed(); open('login', true); return; }
     if (r.ok) { const j = await r.json(); if (j && j.ok && j.name && j.name !== a.name) { setAccount({ ...a, name: j.name }); renderAcct(); } }

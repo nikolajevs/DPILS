@@ -73,6 +73,8 @@ const srv = http.createServer(async (req, res) => {
       return json(res, { error: 'unknown endpoint' }, 404);
     }
   } catch (e) { return json(res, { error: String(e.message || e).slice(0, 500) }, 500); }
+  // no game behind this page: the page's /health probe (src/game/server.js) gets a plain "no", not a 404 in the console
+  if (u.pathname === '/health') return json(res, { ok: false });
   // static files of the repository (the page itself)
   let f = decodeURIComponent(u.pathname);
   if (f === '/') f = '/index.html';

@@ -392,12 +392,73 @@ async function buildLines() {
       if (Math.abs((px - x) * tx + (pz - z) * tz) > 0.3 * d) return;
       if (!best || d < best.d) best = { d, s: Math.sign((px - x) * -tz + (pz - z) * tx) || 1 }; });
     return best; };
-  function dualOf(li, pts, dp, lanes) {   // per point of dp: the distance to the other carriageway and the half width; null if not a pair
-    let n = 0, hit = 0;
+  /* A fork: a two-way road splits into the two carriageways of a pair, and they draw apart further than the road is wide
+     (Vienības iela north of the Unity House: the road 6 m wide, its carriageways 9 m apart 30 m on and 14 m by Parādes
+     iela). OSM starts both from the road's end node, and each was laid there as a whole road of two lanes, its width
+     taken from the distance the two settle at further on: over the first 20 m they lay on top of each other, their edge
+     and lane lines crossing in the middle of the road. Now each starts in its half of the road (one lane of it) and eases
+     out to its own line over FORK metres, the distance between the two and their width growing with it, so the outer
+     kerbs carry on the road's and the gore between them is painted (a double line, then hatching) until it is wide
+     enough for the ground. forkOf: the road's half width hS, its way r out of the node, where this carriageway's line
+     starts (ox, oz) and the points q of the other one; null where the two would fit side by side within the road (the
+     west end of the overpass bridge, where they are laid straight on instead, below). */
+  const FORK = 30;
+  const segDist = (x, z, q) => { let b = Infinity;
+    for (let i = 0; i < q.length - 2; i += 2) { const ax = q[i], az = q[i + 1], dx = q[i + 2] - ax, dz = q[i + 3] - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); b = Math.min(b, Math.hypot(ax + dx * t - x, az + dz * t - z)); }
+    return b; };
+  const ptFrom = (p, end, s) => { const n = p.length >> 1; let acc = 0;   // the point s metres along p from its end; null past its far end
+    for (let k = 1; k < n; k++) { const i = end ? n - k : k - 1, j = end ? n - 1 - k : k, l = Math.hypot(p[2 * j] - p[2 * i], p[2 * j + 1] - p[2 * i + 1]);
+      if (acc + l >= s) { const t = (s - acc) / (l || 1); return [p[2 * i] + (p[2 * j] - p[2 * i]) * t, p[2 * i + 1] + (p[2 * j + 1] - p[2 * i + 1]) * t]; } acc += l; }
+    return null; };
+  const lenOf = p => { let s = 0; for (let i = 2; i < p.length; i += 2) s += Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]); return s; };
+  // at end `end` of line li: the other carriageway (lj, its end oe at the node) and the road (o, its way b out of the node), when just these two of the street end there
+  function forkNode(li, end) {
+    const me = sorted[li], p = me.pts, np = p.length, ex = end ? p[np - 2] : p[0], ez = end ? p[np - 1] : p[1], a = dirFrom(p, end);
+    let pair = null, road = null, k = 0;
+    for (const [x, z, lj] of ENDS) { if (lj === li || Math.abs(x - ex) > 2.5 || Math.abs(z - ez) > 2.5) continue; const o = sorted[lj]; if (o.name !== me.name || o.cls !== me.cls) continue;
+      k++; const oe = x === o.pts[0] && z === o.pts[1] ? 0 : 1, b = dirFrom(o.pts, oe), c = a[0] * b[0] + a[1] * b[1];
+      if (c > 0.7) pair = { lj, oe }; else if (c < -0.7) road = { o, b }; }
+    return k === 2 && pair && road ? { pair, road, ex, ez } : null;
+  }
+  // long enough for a fork at this end: FORK m and 15 more, or two forks with 5 m between where the other end is one too (the islands of Telts iela)
+  const forkRoom = (li, end) => lenOf(sorted[li].pts) >= (forkNode(li, 1 - end) ? 2 * FORK + 5 : FORK + 15);
+  // decided the same way from either carriageway of the pair, so both are laid as a fork or neither
+  function forkOf(li, end) {
+    const nd = forkNode(li, end); if (!nd) return null;
+    const { pair, road, ex, ez } = nd, pts = sorted[li].pts, q = sorted[pair.lj].pts, t = streetTags(road.o.pts), tq = streetTags(q);
+    if ((t && t.oneway) || (tq && tq.oneway) || !isPair(pair.lj) || !forkRoom(li, end) || !forkRoom(pair.lj, pair.oe)) return null;
+    const hS = t && t.lanes >= 4 ? 6.5 : t && t.hw ? t.hw : LINE[road.o.cls][0] / 2;
+    const O = ptFrom(pts, end, FORK), Q = ptFrom(q, pair.oe, FORK);
+    if ((segDist(O[0], O[1], q) + segDist(Q[0], Q[1], pts)) / 4 <= hS) return null;   // the two fit side by side in the road
+    const r = road.b, nx = -r[1], nz = r[0], sg = Math.sign((O[0] - Q[0]) * nx + (O[1] - Q[1]) * nz) || 1;
+    return { hS, r, ox: ex + nx * sg * hS / 2, oz: ez + nz * sg * hS / 2, q };
+  }
+  const revPairs = a => { for (let i = 0, j = a.length - 2; i < j; i += 2, j -= 2) { const x = a[i], z = a[i + 1]; a[i] = a[j]; a[i + 1] = a[j + 1]; a[j] = x; a[j + 1] = z; } };
+  // dp (an array) laid from its end at the node out to its own line at FORK m, a point every 2.5 m; per new point from the end: [weight of its own line, distance of that to the other one]
+  function layFork(dp, end, f) {
+    if (end) revPairs(dp);
+    const cum = [0]; for (let i = 2; i < dp.length; i += 2) cum.push(cum[cum.length - 1] + Math.hypot(dp[i] - dp[i - 2], dp[i + 1] - dp[i - 1]));
+    const head = [], info = [];
+    for (let s = 0; s <= FORK; s += 2.5) { const O = ptFrom(dp, 0, s), u = s / FORK, w = u * u * (3 - 2 * u), tx = f.ox - f.r[0] * s, tz = f.oz - f.r[1] * s;
+      head.push(tx + (O[0] - tx) * w, tz + (O[1] - tz) * w); info.push([w, segDist(O[0], O[1], f.q)]); }
+    let k = 0; while (cum[k] <= FORK + 0.5) k++;   // the first point past the end of the fork
+    dp.splice(0, 2 * k, ...head);
+    if (end) revPairs(dp);
+    return info;
+  }
+  // most of the line has another way of the same street beside it: one carriageway of a pair (memoised on the line)
+  function isPair(li) {
+    const l = sorted[li]; if (l.pairHit !== undefined) return l.pairHit;
+    const pts = l.pts; let n = 0, hit = 0;
     for (let i = 0; i < pts.length - 2; i += 2) { const dx = pts[i + 2] - pts[i], dz = pts[i + 3] - pts[i + 1], sl = Math.hypot(dx, dz); if (sl < 0.5) continue; const tx = dx / sl, tz = dz / sl;
       for (let s = 0; s < sl; s += 6) { n++; if (partner(li, pts[i] + tx * s, pts[i + 1] + tz * s, tx, tz)) hit++; } }
-    if (!n || hit / n < 0.5) return null;
+    return (l.pairHit = !!n && hit / n >= 0.5);
+  }
+  function dualOf(li, pts, dp, lanes) {   // per point of dp: the distance to the other carriageway and the half width; null if not a pair
+    if (!isPair(li)) return null;
+    const fk = [0, 1].map(end => { const f = Array.isArray(dp) && dp !== pts ? forkOf(li, end) : null; return f && { hS: f.hS, info: layFork(dp, end, f) }; });   // before the distances: it adds points
     const m = dp.length >> 1, D = new Array(m).fill(null), S = new Array(m).fill(0);
+    const inFork = fn => { for (const end of [0, 1]) if (fk[end]) fk[end].info.forEach((v, k) => fn(end ? m - 1 - k : k, v, fk[end].hS)); };
     for (let i = 0; i < m; i++) { const a = Math.max(0, i - 1), c = Math.min(m - 1, i + 1), tx = dp[2 * c] - dp[2 * a], tz = dp[2 * c + 1] - dp[2 * a + 1], l = Math.hypot(tx, tz) || 1;
       const q = partner(li, dp[2 * i], dp[2 * i + 1], tx / l, tz / l); if (q) { D[i] = q.d; S[i] = q.s; } }
     // the side most of it has; where the other way is missing (past its ends) the nearest known distance; smoothed
@@ -411,7 +472,7 @@ async function buildLines() {
        each carriageway is laid straight on, the way it comes from 30вЂ“55 m out: the two stay apart at the distance they
        settled at, and carry on the edges of the road they split from. */
     if (dp !== pts) for (const end of [0, 1]) {
-      const np = pts.length; if (splitAt(li, end ? pts[np - 2] : pts[0], end ? pts[np - 1] : pts[1]) < 1) continue;   // one same-name way carrying on is enough: the pair splits off it (the fortress ring approaches)
+      const np = pts.length; if (fk[end] || splitAt(li, end ? pts[np - 2] : pts[0], end ? pts[np - 1] : pts[1]) < 1) continue;   // one same-name way carrying on is enough: the pair splits off it (the fortress ring approaches)
       const idx = Array.from({ length: m }, (_, k) => end ? m - 1 - k : k), cum = [0]; let acc = 0;
       for (let k = 1; k < m; k++) { const i = idx[k], j = idx[k - 1]; acc += Math.hypot(dp[2 * i] - dp[2 * j], dp[2 * i + 1] - dp[2 * j + 1]); cum.push(acc); }
       if (acc < 45) continue;
@@ -421,10 +482,12 @@ async function buildLines() {
       const kA = cum.findIndex(c => c >= 30), dRef = D[idx[kA]];
       for (let k = 0; k < kA; k++) { const i = idx[k], r = 30 - cum[k]; dp[2 * i] = A[0] + tx * r; dp[2 * i + 1] = A[1] + tz * r; if (D[i] < dRef) D[i] = dRef; }
     }
+    inFork((i, [w, d], hS) => { D[i] = (1 - w) * hS + w * d; });   // in a fork: from the width of the road to the distance of the two lines
     const Ds = D.map((_, i) => { let a = 0, k = 0; for (let j = Math.max(0, i - 2); j <= Math.min(m - 1, i + 2); j++) { a += D[j]; k++; } return a / k; });
     /* lanes of 3.25 m where OSM gives their number (where the two carriageways run closer than their width, up to the
        middle between them); otherwise guessed from the distance */
     const H = Ds.map(d => lanes ? Math.min(lanes * 1.625, Math.max(1.85, d / 2)) : Math.max(1.85, Math.min(3.4, 1.85 + (d - 8) * 0.5)));
+    inFork((i, [w], hS) => { H[i] = (1 - w) * hS / 2 + w * H[i]; });   // and from a lane of the road to its own width
     const trm = Ds.map((d, i) => { const a = Math.max(0, i - 1), c = Math.min(m - 1, i + 1), tx = dp[2 * c] - dp[2 * a], tz = dp[2 * c + 1] - dp[2 * a + 1], l = Math.hypot(tx, tz) || 1;
       const cx = dp[2 * i] - tz / l * side * d / 2, cz = dp[2 * i + 1] + tx / l * side * d / 2; let t = false; TRK.near(cx, cz, Math.max(0.5, d / 2 - 0.6 * H[i]), () => { t = true; }); return t; });
     /* A narrow median is asphalt: painted under 4 m, or under 4.5 m where tram tracks run in it (by the overpass bridge):
