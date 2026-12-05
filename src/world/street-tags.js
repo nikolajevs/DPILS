@@ -68,6 +68,19 @@ const TAGS = [
      a footway ~9.5 m off the centre line (the cls 6 lines); the raised asphalt slab laid here covers that flat footway
      and puts the walk behind the trees, not at the kerb and not through the tree row (walk { verge, hw }, streets.js). */
   [23751058, -298.7, 1096.5, 322.7, 429.8, { walk: { verge: 5.3, hw: 1.2 } }],
+  /* Smiltenes iela at Smilšu ielas pārvads (OSM API, December 2026; photographs 2020–2021): four lanes over the bridge,
+     its walkway apart on the south side (a footway of its own), none on the north side (walkSide: the kerb and walk on
+     one side only). West of it one-way ramps of one lane each to and from the roundabout (way 806911994), the slip road
+     from the bridge straight to Smiltenes iela north past the ring (under its noise wall), the ring's entry and exit to
+     the north. */
+  [180889515, -378.5, 451.4, -596.8, 485.9, { lanes: 4, walkSide: -1 }],
+  [0, -267.6, 440.4, -378.5, 451.4, { lanes: 4, walkSide: -1 }],
+  [701653833, -596.8, 485.9, -650.9, 478.2, { oneway: true, lanes: 1, gore: 24 }],   // gore: no kerbs where the two ramps still share the bridge's asphalt
+  [701653834, -655.3, 492.8, -608.3, 489.9, { oneway: true, lanes: 1, goreEnd: 12 }],
+  [1293028537, -608.3, 489.9, -596.8, 485.9, { oneway: true, lanes: 1, gore: 99 }],
+  [701653837, -610.2, 487.2, -689.1, 424.2, { oneway: true, lanes: 1, gore: 22 }],
+  [701653832, -665.4, 463.9, -685.4, 435.5, { oneway: true, lanes: 1 }],
+  [806911993, -685.4, 435.5, -680.6, 469, { oneway: true, lanes: 1 }],
 ];
 /* Nodes of 18. novembra iela, from the same reading (x, z on the centre line of a carriageway):
    - SIGNALS: traffic lights. 'j' a node highway=traffic_signals (at a junction, or on each one-way carriageway before
