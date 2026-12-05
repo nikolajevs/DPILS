@@ -172,12 +172,20 @@ function setup(extra = {}) {
   const join = (name, m = {}) => { const c = seat(g, conn()); msg(c, { t: 'join', name, key: A.keyOf(name), x: 0, z: 0, yaw: 0, ...m }); return c; };
   return { g, join, team, tick: ms => { clock += ms; }, get clock() { return clock; } };
 }
-// p shoots q, both standing still 20 m apart: true when q was hurt
+// a shoots b, both standing still 20 m apart on a clear line: true when b was hurt. Everybody else (the teammate who
+// came up 3–8 m from Аня at a random angle, the bots) stands aside for the shot and goes back after it: a foe of the
+// shooter left in the lane rightly takes the bullet, and the check failed about once in a hundred runs
 function shootAt(T, a, b) {
   const pa = a.handle.player, pb = b.handle.player;
+  const aside = [...T.g.players.values()].filter(q => q !== pa && q !== pb).map((q, i) => {
+    const was = { q, x: q.x, z: q.z, hist: q.hist };
+    q.x = 100 + 5 * i; q.z = 100; q.hist = [];   // behind the shooter and off the line: the shot flies towards −z
+    return was;
+  });
   pa.x = 0; pa.z = 0; pa.y = 1.7; pb.x = 0; pb.z = -20; pb.y = 1.7; pa.hist.length = pb.hist.length = 0;
   const hp = pb.hp, d = [0, (1.1 - 1.7) / 20, -1], l = Math.hypot(...d);
   T.tick(400); msg(a, { t: 'shoot', w: 0, rays: [[d[0] / l, d[1] / l, d[2] / l]] }); T.tick(120); T.g.stepBullets();
+  for (const { q, x, z, hist } of aside) { q.x = x; q.z = z; q.hist = hist; }
   return pb.hp < hp;
 }
 {
