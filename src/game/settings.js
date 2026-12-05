@@ -1,7 +1,7 @@
 import { $ } from '../core/env.js';
 
 /* ---------- player settings ----------
-   Mouse sensitivity, field of view, the volume of the sounds and of the voices, inverted look, the med kit used by
+   Mouse and touch look sensitivity, field of view, the volume of the sounds and of the voices, inverted look, the med kit used by
    itself, the look of the crosshair and of the sights, and the keys of the game. Kept in localStorage (the page works
    without it). The panel opens with the "Настройки" button or O.
    The panel is split into tabs: Игра, Графика, Звук, Прицел, Оптика, Клавиши. The active tab is remembered between
@@ -27,7 +27,7 @@ const OPTIC_DEF = { aimToggle: false, adsSens: 1, redCol: '#ff2a1a', redSize: 6,
 /* the med kit by itself (the Игра tab): spent as the health falls to the threshold, after a pause with no new damage,
    the last kit kept for the hand if asked */
 const HEAL_DEF = { autoHeal: false, autoHealAt: 40, autoHealDelay: 0, autoHealKeep: false };
-const DEFAULTS = { sens: 1, fov: 66, vol: 0.8, voiceVol: 1, ambVol: 0.6, invertY: false, ...CROSS_DEF, ...OPTIC_DEF, ...HEAL_DEF, perfHud: true };
+const DEFAULTS = { sens: 1, touchSens: 1, fov: 66, vol: 0.8, voiceVol: 1, ambVol: 0.6, invertY: false, ...CROSS_DEF, ...OPTIC_DEF, ...HEAL_DEF, perfHud: true };
 const CROSS_COLS = ['#ffffff', '#8dff7a', '#5ad7ff', '#ffd75a', '#ff6a5a', '#ff7ad9'];
 const RED_COLS = ['#ff2a1a', '#3dff5a', '#ffb21a', '#ff2ad4', '#2ad8ff'];
 const STYLES = ['cross', 'tee', 'circle', 'crossCircle', 'dot', 'none'];
@@ -42,7 +42,7 @@ const onReset = f => { resetHooks.push(f); };
 const clamp = (v, lo, hi, d) => (typeof v === 'number' && isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d);
 try {
   const s = JSON.parse(localStorage.getItem('dpils.settings') || '{}'), num = clamp;
-  SET.sens = num(s.sens, 0.2, 3, 1); SET.fov = num(s.fov, 60, 100, 66); SET.vol = num(s.vol, 0, 1, 0.8); SET.voiceVol = num(s.voiceVol, 0, 1, 1); SET.ambVol = num(s.ambVol, 0, 1, 0.6); SET.invertY = s.invertY === true;
+  SET.sens = num(s.sens, 0.2, 3, 1); SET.touchSens = num(s.touchSens, 0.4, 2.5, 1); SET.fov = num(s.fov, 60, 100, 66); SET.vol = num(s.vol, 0, 1, 0.8); SET.voiceVol = num(s.voiceVol, 0, 1, 1); SET.ambVol = num(s.ambVol, 0, 1, 0.6); SET.invertY = s.invertY === true;
   for (const [k, [lo, hi]] of Object.entries(RANGE)) SET[k] = num(s[k], lo, hi, DEFAULTS[k]);
   SET.opticMag = Math.round(SET.opticMag);
   for (const k of ['crossDot', 'crossDyn', 'crossAmmo', 'crossReload', 'crossHit', 'scopeBdc']) SET[k] = s[k] !== false;   // on unless turned off
@@ -287,8 +287,10 @@ function build() {
   }
   paneEls.game.append(group(
     slider('Чувствительность мыши', 'sens', 0.2, 3, 0.05, v => '×' + v.toFixed(2)),
+    slider('Чувствительность сенсорного экрана', 'touchSens', 0.4, 2.5, 0.05, v => '×' + v.toFixed(2)),
     slider('Поле зрения', 'fov', 60, 100, 1, v => Math.round(v) + '°'),
-    check('Инвертировать вертикаль мыши', 'invertY')),
+    check('Инвертировать вертикаль', 'invertY')),
+    hint('Чувствительность сенсорного экрана меняет поворот от движения пальца по правой половине экрана. Она не зависит от настройки мыши.'),
     head('Аптечка'),
     group(check('Автоаптечка: лечиться самому, когда здоровье падает', 'autoHeal'),
       slider('Порог здоровья', 'autoHealAt', 10, 90, 5, v => '≤ ' + Math.round(v) + ' HP'),
