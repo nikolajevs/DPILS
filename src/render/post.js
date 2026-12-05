@@ -197,7 +197,7 @@ void main() {
   float shore = texture2D(uShore, (w.xz - uShoreA.xy) * uShoreA.zw).r;
   vec3 Vw = normalize(uCamPos - w);
   vec3 col = vec3(0.0); float conf = 0.0;
-  if (shore > 0.005 && w.y - th < 1.2) {   // water (the depth under it is the bed, its surface: src/world/water.js waterDepth); dry ground mirrors nothing
+  if (shore > 0.005 && w.y - th < 1.2) {   // water (the depth there is its surface: waterDepth in src/world/water.js); dry ground mirrors nothing
     vec3 n1 = texture2D(uNormal, w.xz / 34.0 + uTime * vec2(0.010, 0.006)).xyz * 2.0 - 1.0;
     vec3 n2 = texture2D(uNormal, w.xz / 13.0 + uTime * vec2(-0.012, 0.018)).xyz * 2.0 - 1.0;
     vec3 wn = normalize(vec3(n1.x + n2.x, n1.z * n2.z, n1.y + n2.y));   // the map's z up, as in the water shader
@@ -205,6 +205,7 @@ void main() {
     vec3 Rw = reflect(-Vw, wn);
     if (Rw.y < 0.03) return;   // a steep ripple would mirror the bed, not the city
     float F = 0.05 + 0.95 * pow(1.0 - max(dot(wn, Vw), 0.0), 4.0);
+    if (F < 0.06) return;   // seen from high above (a flight), the water mirrors next to nothing: no march
     vec3 nv = mat3(uView) * wn;
     vec3 hit = march(P, reflect(normalize(P), normalize(vec3(nv.x, nv.y, -nv.z))), Rw.y, 420.0, 0.8, conf);
     vec3 Rp = normalize(vec3(Rw.x, max(Rw.y, 0.02), Rw.z));
@@ -212,7 +213,7 @@ void main() {
     vec3 pc = conf > 0.0 ? mix(waterSky(Rw), mix(textureCube(uProbeA, Rp).rgb, textureCube(uProbeB, Rp).rgb, uProbeMix), uProbeOn) : vec3(0.0);
     // as much as the water shows over the bed (its alpha in src/world/water.js, without the foam): it fades in over
     // the first metres from the bank, and so does its mirror
-    float sm = shore * 64.0, a = clamp(0.55 + 0.4 * smoothstep(3.0, 16.0, sm) + F * 0.3, 0.0, 1.0) * smoothstep(0.0, 3.5, sm);
+    float sm = shore * 64.0, a = clamp(0.55 + 0.4 * smoothstep(3.0, 16.0, sm) + F * 0.3, 0.0, 1.0) * smoothstep(0.0, 3.5, sm) * smoothstep(0.06, 0.12, F);
     col = a * F * conf * (hit - pc);   // the cube (the sky) keeps the mirror where the ray found nothing
   }
   gl_FragColor = vec4(col, P.z);
