@@ -42,6 +42,7 @@ window.addEventListener('keydown', e => {
 });
 window.addEventListener('keyup', e => keys.delete(e.code));
 window.addEventListener('blur', () => keys.clear());
+$('bResume').onclick = () => { canvas.focus(); tryLock(); };   // «Продолжить» of the Esc menu: the mouse back to the fight
 $('bMap').onclick = openMap; $('bMapClose').onclick = closeMap; $('mini').onclick = openMap;
 $('mini').onkeydown = e => { if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); openMap(); } };
 /* The «Графика» tab of the settings: the graphics are always «высокая» (src/render/lighting.js), there is no level to
