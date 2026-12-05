@@ -1,120 +1,160 @@
 import * as THREE from 'three';
-import { COL, M_MARK, M_PAVE } from '../world/data.js';
+import { STATE } from '../core/state.js';
+import { COL, M_ASPH, M_MARK, M_PAVE } from '../world/data.js';
 import { WH, walkSlab as walkRing } from '../world/walkgrid.js';
+import { TERR, subTris } from '../world/terrain.js';
 import { scene } from '../render/renderer.js';
 import { GB, polyA } from '../core/geometry.js';
 import { area2, hb, reversed, sh, triangulate } from '../core/util.js';
 import { lmBar, lmBoxL, lmLathe } from './helpers.js';
+import { lmBench } from './heat-plant.js';
 import { mkCanvas, toTex } from '../render/textures.js';
 import { std } from '../render/materials.js';
 import { addLight } from '../world/lamp-light.js';
+import { CC, CR, FOOT, HW, K, KERB, NODE, P_RING, SPLAT, T1, T2, TRK_A, TRK_B, at, cornerArc, dE2, dF, dN, dW, eE2, eF, eN, eastEdge, meet, nW, side, unit, wN } from './vienibas-paving.js';
 
-/* ---- Vienības iela × Rīgas iela, by the Unity House ----
-   The four-way node where Vienības iela (tram in its own bed, the tree alley on the Unity House side) meets Rīgas iela.
-   OSM gives only the centre lines, so the generic street layer left a bare asphalt box: sidewalks cut square at the
-   junction, one guessed zebra, no corner returns, no tactile paving, no furniture. Photographs of the corridor
-   (Mapillary, July 2020 and 2016, the sequence along Vienības iela) show a ballasted tram bed and a wide grass alley
-   with a second path, benches and black lantern poles on the Unity House side. This module finishes the node itself:
-   rounded corner sidewalks with a returned kerb, blister tactile pads at every crossing, zebras on all four legs,
-   corner bollards, a street-name sign, and the bench / lantern / tree row down the south-east approach. Frame: metres,
-   x east, z south; the node and the four leg directions measured from the OSM centre lines in citydata.js. */
-const N = [-1538.5, 1329.5];
-const LEGS = [[0.54, 0.84], [0.81, -0.58], [-0.55, -0.83], [-0.82, 0.57]];   // SE (Vienības), NE (Rīgas), NW (Vienības), SW (Rīgas)
-const WI = 3.1, WO = 5.7, R = 5, S0 = 3.0, ZC = WI + R + 1.6;   // kerb line, sidewalk outer edge, corner radius, stub start, zebra station
-const perp = d => [-d[1], d[0]];
-const add = (p, q, s) => [p[0] + q[0] * s, p[1] + q[1] * s];
-const norm = v => { const l = Math.hypot(v[0], v[1]) || 1; return [v[0] / l, v[1] / l]; };
+/* ---- Vienības iela × Rīgas iela and Vienības iela in front of the Unity House ----
+   Drawn after the Mapillary panoramas of July 2021 (the newest of the place); the shapes are in
+   src/landmarks/vienibas-paving.js. The tram runs in paving from the north end of Vienības laukums through the node
+   and down Vienības iela to Saules iela; Vienības iela there is a shared street paved from the house fronts to the
+   garden of the Unity House. This module lays that floor of concrete pavers (the street layer draws the rails flush
+   in it and leaves out its own kerbs and sidewalks there) with a flush granite kerb where it meets the asphalt of the
+   node, the rounded corner between Vienības iela from the north and Rīgas iela to the west (raised sidewalk, kerb
+   arc, asphalt filled to it), the raised platforms of the two "Vienības nams" stops with a yellow tactile edge, the
+   black guard railing at the back of the platform along the square, the zebras of both crossings with blister pads
+   and crossing signs, the street-name sign on the corner, and benches and tall lamps along the garden. The trees by the garden are
+   src/world/trees.js's (VR_TREES). Frame: metres, x east, z south. */
+const CH = 0.15;   // the kerb's top above the road, as the street layer's (src/world/streets.js)
 
-function lmVienibasRigas(K) {
-  const G = K.plain, PAVE = hb('#988779'), CURB = hb('#a9a69e'), WHITE = hb('#e8e6df'), DARK = hb('#3a3d40'), STEEL = hb('#5b6064');
-  const pave = new GB(false), mark = new GB(false);
-  const quad = (b, pts, y, col) => { const k = pts.map(([x, z]) => b.vert(x, y, z, 0, 1, 0, col)); b.triUp(k[0], k[1], k[2]); b.triUp(k[0], k[2], k[3]); };
+function lmVienibasRigas(K0) {
+  const G = K0.plain, PAVE = hb('#a19584'), GRANITE = hb('#b1aca3'), CURB = hb('#a9a69e'), ASPH = hb('#525355'), IRON = hb('#1d2023'), STEEL = hb('#5b6064');
+  const floor = new GB(false), slab = new GB(false), band = new GB(false), asph = new GB(false), mark = new GB(false), WHITE = hb('#e8e6df');
+  // a flat polygon (pairs x, z) into builder b at height y, split to follow the terrain where it is on
+  const flat = (b, pts, y, col, fine = true) => {
+    let r = new Float32Array(pts.flat()); if (area2(r) < 0) r = reversed(r);
+    const t0 = triangulate([r]), { flat: f, tris } = TERR.on && fine ? subTris(t0.flat, t0.tris, 0.2) : t0; b.ensure(f.length / 2); const v0 = b.v;
+    for (let i = 0; i < f.length; i += 2) b.vert(f[i], y, f[i + 1], 0, 1, 0, col);
+    for (let i = 0; i < tris.length; i += 3) b.triUp(v0 + tris[i], v0 + tris[i + 1], v0 + tris[i + 2]);
+    return r;
+  };
+  // a strip of half width w along the polyline L at height y
+  const strip = (b, L, w, y, col) => { for (let i = 0; i < L.length - 1; i++) { const d = unit(L[i], L[i + 1]), n = [-d[1] * w, d[0] * w];
+    const k = [[L[i][0] + n[0], L[i][1] + n[1]], [L[i + 1][0] + n[0], L[i + 1][1] + n[1]], [L[i + 1][0] - n[0], L[i + 1][1] - n[1]], [L[i][0] - n[0], L[i][1] - n[1]]].map(([x, z]) => b.vert(x, y, z, 0, 1, 0, col));
+    b.triUp(k[0], k[1], k[2]); b.triUp(k[0], k[2], k[3]); } };
+  // a vertical face along the polyline L from y0 to y1, facing the side of normal ref
+  const face = (L, y0, y1, col, ref) => { for (let i = 0; i < L.length - 1; i++) { const n = side(unit(L[i], L[i + 1]), ref);
+    polyA(G, [[L[i][0], y0, L[i][1]], [L[i + 1][0], y0, L[i + 1][1]], [L[i + 1][0], y1, L[i + 1][1]], [L[i][0], y1, L[i][1]]], col, n[0], 0, n[1]); } };
 
-  // corner returns: the sidewalk block of each corner with its inner corner rounded by a kerb arc tangent to both legs
-  for (let c = 0; c < 4; c++) {
-    const d1 = LEGS[c], d2 = LEGS[(c + 1) % 4], m = norm(add(d1, d2, 1));
-    let n1 = perp(d1), n2 = perp(d2);
-    if (n1[0] * m[0] + n1[1] * m[1] < 0) n1 = [-n1[0], -n1[1]];
-    if (n2[0] * m[0] + n2[1] * m[1] < 0) n2 = [-n2[0], -n2[1]];
-    const C = add(add(N, n1, WI + R), n2, WI + R);
-    const arc = rad => { const o = []; for (let k = 0; k <= 12; k++) { const u = norm(add([-n1[0], -n1[1]], [-n2[0], -n2[1]], k / 12)); o.push(add(C, u, rad)); } return o; };
-    const inner = arc(R);
-    const A = add(add(N, d1, S0), n1, WI), D = add(add(N, d2, S0), n2, WI), E = add(add(N, d2, S0), n2, WO);
-    const F = add(add(N, n1, WO), n2, WO), Gp = add(add(N, d1, S0), n1, WO);
-    const ring = [A, inner[0], ...inner.slice(1), D, E, F, Gp];
-    let flat = []; for (const [x, z] of ring) flat.push(x, z);
-    if (area2(flat) < 0) flat = Array.from(reversed(flat));
-    const { flat: ff, tris } = triangulate([flat]), v0 = pave.v; pave.ensure(ff.length / 2);
-    for (let i = 0; i < ff.length; i += 2) pave.vert(ff[i], WH + 0.01, ff[i + 1], 0, 1, 0, PAVE);
-    for (let i = 0; i < tris.length; i += 3) pave.triUp(v0 + tris[i], v0 + tris[i + 1], v0 + tris[i + 2]);
-    walkRing(flat, WH);
-    // the returned kerb: a battered face towards the road along the arc and the two stubs, with a flat top
-    const kerbLine = [A, ...inner, D];
-    for (let i = 0; i < kerbLine.length - 1; i++) {
-      const [x0, z0] = kerbLine[i], [x1, z1] = kerbLine[i + 1], dx = x1 - x0, dz = z1 - z0, L = Math.hypot(dx, dz) || 1;
-      const nx = -dz / L, nz = dx / L, sgn = (nx * (N[0] - x0) + nz * (N[1] - z0)) > 0 ? 1 : -1;
-      polyA(G, [[x0, WH + 0.01, z0], [x1, WH + 0.01, z1], [x1, WH + 0.16, z1], [x0, WH + 0.16, z0]], sh(CURB, 0.88), nx * sgn, 0, nz * sgn);
-      polyA(G, [[x0, WH + 0.16, z0], [x1, WH + 0.16, z1], [x1 - nx * sgn * 0.12, WH + 0.16, z1 - nz * sgn * 0.12], [x0 - nx * sgn * 0.12, WH + 0.16, z0 - nz * sgn * 0.12]], sh(CURB, 1.06), 0, 1, 0);
+  // the paved floor, and the flush granite kerb where it meets the asphalt of the node (P_RING 4 … 14)
+  flat(floor, P_RING, 0, PAVE);
+  strip(band, P_RING.slice(4, 15), 0.09, 0.004, GRANITE);
+
+  // the west corner: raised sidewalk, kerb arc of radius CR, the asphalt filled out to it
+  { const T1o = at(T1, dN, 0, wN, 2.62), T2o = at(T2, dW, 0, nW, 2.62), Ko = meet(T1o, dN, T2o, dW);
+    const inner = cornerArc(CR - 0.02), ring = flat(slab, [T1o, ...inner, T2o, Ko], WH + 0.003, PAVE, false); walkRing(ring, WH);
+    face([T2o, Ko, T1o], 0, WH, sh(PAVE, 0.72), [dN[0] + dW[0], dN[1] + dW[1]]);
+    // the asphalt out to the kerb, from the edges of the two carriageways (HW) round the arc
+    const Kin = meet(at(NODE, dN, 0, wN, HW - 0.1), dN, at(NODE, dW, 0, nW, HW - 0.1), dW);
+    flat(asph, [Kin, at(T1, wN, 0, wN, -(KERB - HW + 0.1)), ...cornerArc(CR + 0.05), at(T2, nW, 0, nW, -(KERB - HW + 0.1))], 0, ASPH, false);
+    const out = cornerArc(CR + 0.06), mid = cornerArc(CR + 0.03), back = cornerArc(CR - 0.06);
+    for (let i = 0; i < out.length - 1; i++) {
+      const o = [(out[i][0] + out[i + 1][0]) / 2 - CC[0], (out[i][1] + out[i + 1][1]) / 2 - CC[1]], l = Math.hypot(o[0], o[1]), nx = o[0] / l, nz = o[1] / l, f = 0.95 + (i % 3) * 0.04;
+      polyA(G, [[out[i][0], 0, out[i][1]], [out[i + 1][0], 0, out[i + 1][1]], [mid[i + 1][0], CH, mid[i + 1][1]], [mid[i][0], CH, mid[i][1]]], sh(CURB, 0.88 * f), nx, 0.2, nz);
+      polyA(G, [[mid[i][0], CH, mid[i][1]], [mid[i + 1][0], CH, mid[i + 1][1]], [back[i + 1][0], CH, back[i + 1][1]], [back[i][0], CH, back[i][1]]], sh(CURB, 1.06 * f), 0, 1, 0);
+      polyA(G, [[back[i][0], WH, back[i][1]], [back[i + 1][0], WH, back[i + 1][1]], [back[i + 1][0], CH, back[i + 1][1]], [back[i][0], CH, back[i][1]]], sh(CURB, 0.8), -nx, 0, -nz);
     }
-    for (const u of [[-n1[0], -n1[1]], [-m[0], -m[1]], [-n2[0], -n2[1]]]) {
-      const p = add(C, u, R + 1.0);
-      lmLathe(G, p[0], p[1], WH, [[0.09, 0], [0.09, 0.72], [0.06, 0.84], [0, 0.9]], 10, DARK);
-      COL.add(p[0], p[1], p[0] + 0.01, p[1], 0.1, 0);
-    }
+    // the street-name sign on the corner: a pole with a plate for each street
+    const b = at(Ko, unit(Ko, CC), 0.9, [0, 0], 0);
+    lmBar(G, [b[0], WH, b[1]], [b[0], WH + 3.1, b[1]], 0.07, STEEL);
+    for (const [d, y] of [[dN, 2.75], [dW, 2.35]]) for (const s of [1, -1]) polyA(G, [[b[0] - d[0] * 0.8, WH + y, b[1] - d[1] * 0.8], [b[0] + d[0] * 0.8, WH + y, b[1] + d[1] * 0.8], [b[0] + d[0] * 0.8, WH + y + 0.34, b[1] + d[1] * 0.8], [b[0] - d[0] * 0.8, WH + y + 0.34, b[1] - d[1] * 0.8]].map(([x, yy, z]) => [x - d[1] * s * 0.015, yy, z + d[0] * s * 0.015]), hb('#2b4a7b'), -d[1] * s, 0, d[0] * s);
   }
 
-  // zebras on all four legs
-  for (const d of LEGS) {
-    const n = perp(d);
-    for (let c = -(WI - 0.5); c <= WI - 0.5; c += 1.1)
-      quad(mark, [add(add(N, d, ZC - 2), n, c - 0.25), add(add(N, d, ZC + 2), n, c - 0.25), add(add(N, d, ZC + 2), n, c + 0.25), add(add(N, d, ZC - 2), n, c + 0.25)], 0.03, WHITE);
-  }
-
-  // blister tactile pads where each crossing meets the sidewalk (a canvas of dots, one quad per pad)
+  // yellow blister paving (a canvas of dots), one material for the crossing pads and the platform edges
   const cv = mkCanvas(64, 64), g2 = cv.getContext('2d', { willReadFrequently: true });
-  g2.fillStyle = '#c9c4b8'; g2.fillRect(0, 0, 64, 64); g2.fillStyle = '#a9a496';
-  for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { g2.beginPath(); g2.arc(8 + x * 16, 8 + y * 16, 5, 0, 7); g2.fill(); }
+  g2.fillStyle = '#9c8436'; g2.fillRect(0, 0, 64, 64); g2.fillStyle = '#d6b44c'; g2.fillRect(1, 1, 62, 62); g2.fillStyle = '#b8952f';
+  for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { g2.beginPath(); g2.arc(8 + x * 16, 8 + y * 16, 4.5, 0, 7); g2.fill(); }
   const tp = [], tu = [], ti = [];
-  for (const d of LEGS) {
-    const n = perp(d);
-    for (const sg of [-1, 1]) {
-      const p = add(add(N, d, ZC - 1.1), n, sg * (WI + 0.8)), k = tp.length / 3;
-      for (const [a, b, u, v] of [[-0.4, -0.6, 0, 0], [0.4, -0.6, 1, 0], [0.4, 0.6, 1, 1], [-0.4, 0.6, 0, 1]]) {
-        const q = add(add(p, d, a), n, b); tp.push(q[0], WH + 0.02, q[1]); tu.push(u, v);
-      }
-      ti.push(k, k + 1, k + 2, k, k + 2, k + 3);
+  const tact = (A, B, w, y) => {   // a band of half width w from A to B, in tiles of 0.3 m
+    const d = unit(A, B), n = [-d[1] * w, d[0] * w], L = Math.hypot(B[0] - A[0], B[1] - A[1]), k = tp.length / 3;
+    for (const [p, u, v] of [[[A[0] + n[0], A[1] + n[1]], 0, 0], [[B[0] + n[0], B[1] + n[1]], L / 0.3, 0], [[B[0] - n[0], B[1] - n[1]], L / 0.3, 2 * w / 0.3], [[A[0] - n[0], A[1] - n[1]], 0, 2 * w / 0.3]]) { tp.push(p[0], y, p[1]); tu.push(u, v); }
+    ti.push(k, k + 1, k + 2, k, k + 2, k + 3);
+  };
+
+  /* the zebras where OSM's footways cross the two asphalt legs (the street layer guesses zebras on main streets only):
+     stripes 0.5 m wide and 4 m long along the street as there, a blister pad where each meets the kerb and a crossing
+     sign at each end */
+  // a crossing sign at p = [x, z, y]; toward: where the plate looks
+  const sign = (p, toward) => { const y0 = p[2]; lmBar(G, [p[0], y0, p[1]], [p[0], y0 + 2.75, p[1]], 0.06, STEEL);
+    const s = [-toward[1], toward[0]], c = [p[0] - toward[0] * 0.05, p[1] - toward[1] * 0.05], P = (a, h) => [c[0] + s[0] * a, y0 + h, c[1] + s[1] * a];
+    polyA(G, [P(-0.3, 2.15), P(0.3, 2.15), P(0.3, 2.75), P(-0.3, 2.75)], hb('#1f56a8'), toward[0], 0, toward[1]); polyA(G, [P(-0.3, 2.15), P(0.3, 2.15), P(0.3, 2.75), P(-0.3, 2.75)], hb('#8c9196'), -toward[0], 0, -toward[1]);
+    const c2 = [c[0] + toward[0] * 0.01, c[1] + toward[1] * 0.01], Q = (a, h) => [c2[0] + s[0] * a, y0 + h, c2[1] + s[1] * a];
+    polyA(G, [Q(-0.24, 2.21), Q(0.24, 2.21), Q(0, 2.66)], hb('#f1f1ee'), toward[0], 0, toward[1]); };
+  for (const [Z, d, nA, nB, yA, yB] of [[[-1543.6, 1323.5], dN, wN, eN, WH, 0], [[-1546.9, 1335.2], dW, nW, [-nW[0], -nW[1]], WH, 0]]) {
+    const s = (Z[0] - NODE[0]) * d[0] + (Z[1] - NODE[1]) * d[1], n = [-d[1], d[0]];
+    for (let j = 0; j < 5; j++) { const c = -2.2 + j * 1.1, v = mark.v;
+      for (const [a, b] of [[-2, -0.25], [-2, 0.25], [2, -0.25], [2, 0.25]]) { const p = at(NODE, d, s + a, n, c + b); mark.vert(p[0], 0, p[1], 0, 1, 0, WHITE); }
+      mark.triUp(v, v + 1, v + 3); mark.triUp(v, v + 3, v + 2); }
+    for (const [n, y] of [[nA, yA], [nB, yB]]) {
+      tact(at(NODE, d, s - 1.5, n, KERB + 0.45), at(NODE, d, s + 1.5, n, KERB + 0.45), 0.3, y + 0.012);
+      // traffic keeps right: on this side it comes from out the leg (d) when n is right of its heading −d
+      const fromOut = n[0] * d[1] - n[1] * d[0] > 0, p = at(NODE, d, fromOut ? s + 2.6 : s - 2.6, n, KERB + 0.55);
+      sign([p[0], p[1], y], fromOut ? d : [-d[0], -d[1]]);
     }
+  }
+
+  // a raised platform: ring (pairs), its edge towards the track (A → B) with the kerb face and the tactile band
+  const platform = (ring, A, B, toward) => {
+    const r = flat(slab, ring, WH + 0.003, PAVE, false); walkRing(r, WH);
+    const n = side(unit(A, B), toward);
+    face([A, B], 0, WH, sh(GRANITE, 0.85), n); strip(slab, [at(A, n, 0, [0, 0], 0), at(B, n, 0, [0, 0], 0)].map(p => [p[0] - n[0] * 0.09, p[1] - n[1] * 0.09]), 0.09, WH + 0.006, GRANITE);
+    const a = [A[0] - n[0] * 0.55, A[1] - n[1] * 0.55], b = [B[0] - n[0] * 0.55, B[1] - n[1] * 0.55], d = unit(a, b);
+    tact([a[0] + d[0] * 0.6, a[1] + d[1] * 0.6], [b[0] - d[0] * 0.6, b[1] - d[1] * 0.6], 0.2, WH + 0.009);
+  };
+  /* along the square, west of the western track, in line with the east sidewalk of Vienības iela; north of where the
+     northbound carriageway splits off it narrows between that and the track, and ends where 2 m are left */
+  { const dB = unit(TRK_B[0], TRK_B[1]), wB = side(dB, [-1, 0.6]), e0 = at(TRK_B[0], dB, 0, wB, 1.45);
+    const wide = p => (p[0] - e0[0]) * wB[0] + (p[1] - e0[1]) * wB[1];   // how far p lies west of the edge towards the track
+    const Ws = at(NODE, dN, SPLAT, eN, 5.62), M = eastEdge(5.62), rate = dE2[0] * wB[0] + dE2[1] * wB[1];
+    const Wn = at(M, dE2, rate < 0 ? Math.max(0, wide(M) - 2) / -rate : 0, eE2, 0), En = at(Wn, wB, -wide(Wn), eE2, 0), Es = meet(Ws, eN, e0, dB);
+    platform([Ws, M, Wn, En, Es], Es, En, [-wB[0], -wB[1]]);
+    face([Es, Ws], 0, WH, sh(PAVE, 0.72), dN.map(v => -v)); face([Wn, En], 0, WH, sh(PAVE, 0.72), dB.map(v => -v));
+    // the guard railing at its back, behind the kerb of the carriageway, open at the crossing
+    const rl = [at(NODE, dN, SPLAT + 0.4, eN, 3.45), eastEdge(3.45), at(Wn, eE2, -(5.62 - 3.45), dE2, 0)];
+    for (let i = 0; i < rl.length - 1; i++) {
+      const A = rl[i], B = rl[i + 1], L = Math.hypot(B[0] - A[0], B[1] - A[1]), d = unit(A, B), P = (s, y) => [A[0] + d[0] * s, WH + y, A[1] + d[1] * s];
+      lmBar(G, P(0, 0.98), P(L, 0.98), 0.05, IRON); lmBar(G, P(0, 0.16), P(L, 0.16), 0.04, IRON);
+      for (let s = 0; s <= L; s += 2.5) lmBar(G, P(s, 0), P(s, 1.0), 0.06, IRON);
+      for (let s = 0.2; s < L; s += 0.2) lmBar(G, P(s, 0.16), P(s, 0.98), 0.018, IRON);
+      COL.add(A[0], A[1], B[0], B[1], 0.04, 0);
+    }
+  }
+  // in front of the Unity House, east of the eastern track, out to the footway by the garden
+  { const dA = unit(TRK_A[0], TRK_A[1]), eA = side(dA, [1, -0.6]), a0 = at(TRK_A[0], dA, 0, eA, 1.45);
+    const onW = p => { const dd = eF[0] * dA[1] - eF[1] * dA[0], t = ((a0[0] - p[0]) * dA[1] - (a0[1] - p[1]) * dA[0]) / dd; return [p[0] + eF[0] * t, p[1] + eF[1] * t]; };
+    const En = at(FOOT[0], dF, 8.5, eF, 1.05), Es = at(FOOT[0], dF, 46, eF, 1.05), Wn = onW(En), Ws = onW(Es);
+    platform([Wn, Ws, Es, En], Wn, Ws, [-eA[0], -eA[1]]);
+    face([Es, En], 0, WH, sh(PAVE, 0.72), eF); face([Wn, En], 0, WH, sh(PAVE, 0.72), dF.map(v => -v)); face([Ws, Es], 0, WH, sh(PAVE, 0.72), dF);
   }
   const tg = new THREE.BufferGeometry();
   tg.setAttribute('position', new THREE.Float32BufferAttribute(tp, 3)); tg.setAttribute('uv', new THREE.Float32BufferAttribute(tu, 2));
   tg.setAttribute('normal', new THREE.Float32BufferAttribute(tp.map((_, i) => i % 3 === 1 ? 1 : 0), 3)); tg.setIndex(ti);
 
-  // street-name sign at the north-east corner: pole with two plates, one per street
-  { const m = norm(add(LEGS[0], LEGS[1], 1)), b = add(N, m, WO + 1.4);
-    lmBar(G, [b[0], WH, b[1]], [b[0], WH + 3.1, b[1]], 0.07, STEEL);
-    for (const [d, y] of [[LEGS[0], 2.75], [LEGS[1], 2.35]]) { const n = perp(d);
-      polyA(G, [[b[0] - n[0] * 0.8, WH + y, b[1] - n[1] * 0.8], [b[0] + n[0] * 0.8, WH + y, b[1] + n[1] * 0.8], [b[0] + n[0] * 0.8, WH + y + 0.34, b[1] + n[1] * 0.8], [b[0] - n[0] * 0.8, WH + y + 0.34, b[1] - n[1] * 0.8]], hb('#2b4a7b'), n[0], 0, n[1]); }
+  // benches along the garden (on the platform facing the tracks, further south on the floor) and tall lamps
+  const fB = t => { const p = at(FOOT[0], dF, t, eF, 0.35); return [p[0], p[1], eF[0], eF[1]]; };
+  const gbc = STATE.GBC;
+  for (const [t, y] of [[15, WH], [26, WH], [37, WH], [53, 0], [64, 0]]) { STATE.GBC = () => y; lmBench(G, fB(t), 0, 0, -1); }
+  STATE.GBC = gbc;
+  for (const [t, y] of [[11.5, WH], [41, WH], [70, 0]]) {
+    const p = at(FOOT[0], dF, t, eF, 0.55), arm = [-eF[0], -eF[1]], h = [p[0] + arm[0] * 1.4, p[1] + arm[1] * 1.4];
+    lmLathe(G, p[0], p[1], y, [[0.15, 0], [0.11, 0.6], [0.075, 9.0], [0.06, 9.6]], 10, STEEL);
+    lmBar(G, [p[0], y + 9.3, p[1]], [h[0], y + 9.55, h[1]], 0.07, STEEL);
+    lmBoxL(K0.globe, [h[0], h[1], arm[0], arm[1]], -0.3, 0.3, -0.14, 0.14, y + 9.38, y + 9.56, hb('#f2efe6'));
+    addLight(h[0], y + 9.35, h[1], 0, Math.atan2(arm[1], arm[0]));
   }
 
-  // the alley down the south-east approach (Unity House side): benches, black lantern poles, a row of trees
-  const d = LEGS[0], nNE = [d[1], -d[0]];
-  const WOOD = hb('#7a5c3e'), LEAF = hb('#4d7a3a'), TRUNK = hb('#6b4f38');
-  for (let t = 12; t <= 40; t += 8) {
-    const p = add(add(N, d, t), nNE, WO + 4.0), f = [p[0], p[1], d[0], d[1]];
-    lmBoxL(G, f, -0.9, 0.9, -0.26, 0.26, WH + 0.42, WH + 0.5, WOOD);
-    lmBoxL(G, f, -0.9, 0.9, 0.2, 0.3, WH + 0.5, WH + 0.95, WOOD);
-    for (const u of [-0.75, 0.75]) lmBoxL(G, f, u - 0.06, u + 0.06, -0.22, 0.22, WH, WH + 0.42, DARK);
-    const q = add(add(N, d, t + 4), nNE, WO + 2.6);
-    lmBar(G, [q[0], WH, q[1]], [q[0], WH + 4.0, q[1]], 0.06, DARK);
-    lmLathe(K.globe, q[0], q[1], WH + 4.0, [[0, 0], [0.16, 0.06], [0.2, 0.2], [0.12, 0.34], [0, 0.38]], 12, hb('#f2efe6')); addLight(q[0], WH + 4.19, q[1], 1, 0, 4.4);
-    const r = add(add(N, d, t + 2), nNE, WO + 7.5);
-    lmLathe(G, r[0], r[1], WH, [[0.16, 0], [0.14, 2.0], [0.1, 2.4]], 8, TRUNK);
-    lmLathe(G, r[0], r[1], WH + 2.2, [[0, 0], [1.5, 0.3], [2.0, 1.3], [1.5, 2.5], [0, 3.1]], 10, sh(LEAF, 0.9 + (t % 3) * 0.06));
-  }
-
-  const pm = pave.mesh(M_PAVE); if (pm) { pm.renderOrder = -36.8; pm.frustumCulled = false; pm.receiveShadow = true; scene.add(pm); }
-  const mm = mark.mesh(M_MARK); if (mm) { mm.renderOrder = -32.9; mm.frustumCulled = false; mm.receiveShadow = true; scene.add(mm); }
-  const tm = new THREE.Mesh(tg, std({ map: toTex(cv, true, false), roughness: 0.9, metalness: 0 }, 'lm-vr-tact'));
+  const add = (b, mat, order) => { const m = b.mesh(mat); if (m) { m.renderOrder = order; m.frustumCulled = false; m.receiveShadow = true; scene.add(m); } };
+  add(floor, M_PAVE, -33.95); add(band, M_PAVE, -33.9); add(asph, M_ASPH, -34.3); add(slab, M_PAVE, -33.8); add(mark, M_MARK, -32.9);
+  const tm = new THREE.Mesh(tg, std({ map: toTex(cv, true, true), roughness: 0.9, metalness: 0 }, 'lm-vr-tact'));
   tm.renderOrder = -32.8; tm.frustumCulled = false; tm.receiveShadow = true; scene.add(tm);
 }
 
