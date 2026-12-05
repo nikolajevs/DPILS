@@ -945,8 +945,8 @@ body.mp .storm-top { background: rgba(9, 13, 26, .42); } body.mp .holy-top { bac
 /* the Esc menu: with a mouse, Esc frees it and the button bar comes up as a column of glass in the middle of the screen
    over a light veil — «Продолжить» first (the mouse back to the fight; a click on the city does the same), the
    windows, «Выйти из игры» last. It stays away while a window of its own, the map, the chat, the death card or the
-   round's table is open. The fight does not stop: the caption says so. Without a mouse (a touch screen) the bar stays
-   a row at the bottom. */
+   round's table is open. The fight does not stop: the caption says so. A touch screen opens the same menu with the ☰
+   button of the fight (the touch rules further down, src/game/mobile.js). */
 .bar-head, .bar #bResume { display: none; }
 body.mp .bar { border-radius: 12px; color: #fff; }
 body.mp .bar .btn { color: #fff; border-color: var(--hud-line); }
@@ -972,13 +972,6 @@ body.mp .bar kbd { color: var(--hud-dim); }
   body.mp .bar #bLeave::before { content: ""; position: absolute; left: 12px; right: 12px; top: -6px; height: 1px; background: var(--hud-line); }
   body.mp .bar .tm-badge { margin-left: auto; margin-right: 8px; }
 }
-/* a touch screen: the bar is a row at the bottom all the time, the blocks of the fight step up above it */
-@media (pointer: coarse), (pointer: none) {
-  body.mp .mp-stat { bottom: calc(var(--hud-b) + 58px); }
-  body.mp .mp-slots { bottom: calc(var(--hud-b) + 184px); }
-  body.mp .mp-hints, body.mp .mp-itemhint { bottom: calc(var(--hud-b) + 194px); }
-  body.mp .mp-chat { bottom: calc(var(--hud-b) + 122px); }
-}
 @media (max-width: 640px) {
   .nade-menu { right: auto; left: 50%; top: calc(50% + 74px); transform: translateX(-50%); width: auto; grid-auto-flow: column; }
   .nm-row { grid-template-columns: 16px auto auto; gap: 6px; padding: 6px 8px; }
@@ -998,12 +991,6 @@ body.mp .bar kbd { color: var(--hud-dim); }
   .mp-feed { left: 10px; top: 136px; }
   .mp-top { top: 8px; left: 10px; transform: none; } .mp-teams b { padding: 7px 10px; font-size: 13px; }   /* left, clear of the minimap */
   body.mp #status, .mp-sys { display: none; }   /* no room in the corner: the street stays */
-}
-@media (max-width: 560px) and (pointer: coarse) {   /* the bar of a phone wraps into two rows: the blocks step up over it */
-  body.mp .mp-stat { bottom: calc(var(--hud-b) + 110px); }
-  body.mp .mp-slots { bottom: calc(var(--hud-b) + 222px); }
-  body.mp .mp-hints, body.mp .mp-itemhint { bottom: calc(var(--hud-b) + 232px); }
-  body.mp .mp-chat { bottom: calc(var(--hud-b) + 170px); }
 }
 @media (prefers-reduced-motion: reduce) { .mp-feed div, .nade-menu { animation: none; } .mp-slots, .mp-slots span, .nade-menu, .nm-row, .mp-nd, body.mp .bar { transition: none; } }
 /* the death card: what killed you, the way back and the spectator's camera on one pane of the HUD's glass, low in the
@@ -1089,12 +1076,10 @@ body.dead .mp-hints, body.dead .mp-itemhint { display: none; }
   .dc-cams { flex: 1 1 auto; } .dc-cams button { flex: 1 1 0; padding: 8px 6px; }
   .mp-spec span { display: none; }
 }
-/* a touch screen: no keys to show; the button bar is a row at the bottom (it has «Выйти из игры»), the card stands over it */
+/* a touch screen: no keys to show; the menu bar is hidden behind ☰ (src/game/mobile.js), so the card keeps its own «В лобби» */
 @media (pointer: coarse), (pointer: none) {
-  .mp-dead { padding-bottom: calc(var(--hud-b) + 62px); }
-  #mpRespawn kbd, .dc-cams kbd, .mp-spec span, #mpLeave, .storm-auto { display: none; }
+  #mpRespawn kbd, .dc-cams kbd, .mp-spec span, .storm-auto { display: none; }
 }
-@media (max-width: 560px) and (pointer: coarse) { .mp-dead { padding-bottom: calc(var(--hud-b) + 114px); } }
 @media (prefers-reduced-motion: reduce) { .mp-dead::after, .mp-dead .panel, #mpRespawn:disabled::before { animation: none; } .mp-dead::after { opacity: 0; } }
 
 /* The graphics notice outside the fight (src/game/perf.js): a small toast above the toolbar, fades in and out. */
@@ -1556,82 +1541,125 @@ body.storm .mp-top { display: none; }
 .mp-chat .line.clan { color: #c9f7cf; } .mp-chat .line b.clan { color: #7fd98f; }
 
 /* ---------- the fight buttons of a touch screen (src/game/mobile.js) ----------
-   The layer of the right thumb: fire big in the corner, aim over it, jump and reload beside, run and crouch further
-   left; the small actions (grenade, med kit, inventory, next weapon, chat, held scoreboard) in a row above. The
-   walking joystick and the look stay on the view itself (src/game/input.js). The layer lives only in a living fight
-   and fades under the windows; the buttons keep their pointer events while faded, so a held fire still gets its
-   release. On phones the HUD keeps health and equipment in the left lane, the main fight buttons in the right lane,
-   the utility controls in a compact rail, and the weapon belt scrolls within the screen width. The menu bar is one row. */
+   Laid out the way the mobile shooters lay them (CoD Mobile, PUBG Mobile, Standoff 2), so the thumbs find them
+   without looking: the left thumb walks with the joystick (resting dim bottom-left, src/game/input.js) and has a
+   second, smaller fire over it; the right thumb has the big fire low in the corner and round it in an arc the sight
+   (up and left), the jump (over it), the reload (left) and the crouch (down and left), a little farther out the
+   grenade and the med kit with their counts. A row of small square buttons at the top left: the menu, the held
+   scoreboard, the chat, the inventory and, online, the held radio. The two weapons, the health and the magazine
+   stand in the bottom middle, between the thumbs. Round glass buttons with an icon and no words; the size and the
+   places grow with --tk on a tablet. The layer lives only in a living fight and fades under the windows and the
+   menu; the buttons keep their pointer events while faded, so a held fire still gets its release. */
+:root { --tk: 1; }   /* the scale of the touch controls and of the bottom middle of the HUD (a tablet: below) */
 #touch { position: fixed; inset: 0; z-index: 7; pointer-events: none; opacity: 0; transition: opacity .18s; }
 body.mp:not(.dead) #touch { opacity: 1; }
-body.mp:has(.mp-settings:not([hidden]), .bigmap:not([hidden]), .mp-dead:not([hidden]), .mp-end:not([hidden]), .start:not([hidden]), .auth:not([hidden]), .credits:not([hidden])) #touch { opacity: 0; }
-#touch .t-btn { position: absolute; display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border-radius: 50%; border: 1px solid var(--hud-line); background: var(--hud-glass); color: #fff; backdrop-filter: var(--hud-blur); -webkit-backdrop-filter: var(--hud-blur); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; cursor: pointer; pointer-events: none; transition: background-color .12s, transform .08s; }
+body.tmenu #touch, body.mp:has(.mp-settings:not([hidden]), .bigmap:not([hidden]), .mp-dead:not([hidden]), .mp-end:not([hidden]), .start:not([hidden]), .auth:not([hidden]), .credits:not([hidden]), .mp-chat.open) #touch { opacity: 0; }
+#touch .t-btn { position: absolute; display: grid; place-items: center; width: calc(52px * var(--tk)); height: calc(52px * var(--tk)); padding: 0; border-radius: 50%; border: 1.5px solid rgba(255, 255, 255, .3); background: rgba(12, 16, 22, .3); color: #fff; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; cursor: pointer; pointer-events: none; transition: background-color .12s, border-color .12s, transform .08s, opacity .15s; }
 body.mp:not(.dead) #touch .t-btn { pointer-events: auto; }
-#touch .t-btn svg { width: 56%; height: 56%; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
-#touch .t-btn.held { background: var(--hud-glass-on); transform: scale(.94); }
+#touch .t-btn svg { width: 48%; height: 48%; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .35)); }
+#touch .t-btn.held { background: rgba(255, 255, 255, .28); border-color: rgba(255, 255, 255, .75); transform: scale(.93); }
+#touch .t-btn.on { background: rgba(255, 255, 255, .88); border-color: #fff; color: #10141a; }   /* the crouch, held in */
+#touch .t-btn.on svg { filter: none; }
+#touch .t-btn[data-empty="1"] { opacity: .42; }
+/* the right thumb */
+#touch .t-fire { width: calc(80px * var(--tk)); height: calc(80px * var(--tk)); right: calc(var(--hud-r) + 22px * var(--tk)); bottom: calc(var(--hud-b) + 38px * var(--tk)); border: 2px solid rgba(255, 255, 255, .55); background: rgba(12, 16, 22, .38); }
+#touch .t-fire svg { width: 42%; height: 42%; }
+#touch .t-fire.held, #touch .t-lfire.held { background: rgba(232, 76, 61, .42); border-color: #ff9285; }
+#touch .t-jump { width: calc(54px * var(--tk)); height: calc(54px * var(--tk)); right: calc(var(--hud-r) + 20px * var(--tk)); bottom: calc(var(--hud-b) + 138px * var(--tk)); }
+#touch .t-aim { width: calc(56px * var(--tk)); height: calc(56px * var(--tk)); right: calc(var(--hud-r) + 84px * var(--tk)); bottom: calc(var(--hud-b) + 122px * var(--tk)); }
+#touch .t-aim svg { width: 54%; height: 54%; }
+#touch .t-reload { right: calc(var(--hud-r) + 123px * var(--tk)); bottom: calc(var(--hud-b) + 67px * var(--tk)); }
+#touch .t-crouch { right: calc(var(--hud-r) + 108px * var(--tk)); bottom: calc(var(--hud-b) + 2px * var(--tk)); }
+#touch .t-nade, #touch .t-med { width: calc(46px * var(--tk)); height: calc(46px * var(--tk)); }
+#touch .t-nade { right: calc(var(--hud-r) + 154px * var(--tk)); bottom: calc(var(--hud-b) + 151px * var(--tk)); }
+#touch .t-med { right: calc(var(--hud-r) + 189px * var(--tk)); bottom: calc(var(--hud-b) + 95px * var(--tk)); }
+#touch .t-nade[data-kind="smoke"] { color: #cfe0ee; } #touch .t-nade[data-kind="napalm"] { color: #ff9a6a; }
+#touch .t-cnt { position: absolute; right: -4px; bottom: -4px; min-width: 18px; height: 18px; padding: 0 4px; box-sizing: border-box; border-radius: 9px; background: #fff; color: #10141a; font: 700 11px/18px var(--f-body); font-variant-numeric: tabular-nums; text-align: center; pointer-events: none; }
+/* the left thumb: the second fire, over the joystick's place */
+#touch .t-lfire { width: calc(58px * var(--tk)); height: calc(58px * var(--tk)); left: calc(var(--hud-l) + 6px * var(--tk)); bottom: calc(var(--hud-b) + 172px * var(--tk)); border-color: rgba(255, 255, 255, .45); }
+#touch .t-lfire svg { width: 44%; height: 44%; }
+/* the top left: the small buttons of the fight */
+#touch .t-util { position: absolute; left: var(--hud-l); top: calc(10px + env(safe-area-inset-top, 0px)); display: flex; gap: 6px; pointer-events: none; }
+#touch .t-util .t-btn { position: static; width: calc(36px * var(--tk)); height: calc(36px * var(--tk)); border-radius: 10px; border-width: 1px; background: rgba(12, 16, 22, .34); }
+#touch .t-util .t-btn svg { width: 52%; height: 52%; stroke-width: 1.9; }
+#touch .t-mic.held { background: #2f9e44; border-color: #7ddc92; }
+body.mp-local #touch .t-mic { display: none; }   /* the training: nobody to talk to */
+/* the walking joystick: floating in the left half, resting dim in its place bottom-left during a fight; over it the
+   sprint (pushed on forward past the ring) and the lock of the sprint (slid up to it and let go) */
+.joy { display: none; left: calc(var(--hud-l) + 92px); top: calc(100% - var(--hud-b) - 92px); }
+.joy.on { display: block; }
+@media (pointer: coarse) { body.mp:not(.dead):not(.tmenu) .joy { display: block; } }
+.joy:not(.on) { opacity: .42; } .joy.lock { opacity: .8; }
+.joy .joy-run { position: absolute; left: 50%; top: -60px; width: 30px; height: 30px; margin-left: -15px; border-radius: 50%; border: 1.5px solid rgba(255, 255, 255, .45); background: rgba(12, 16, 22, .3); color: #fff; display: none; place-items: center; transition: background-color .12s, color .12s; }
+.joy.on .joy-run, .joy.lock .joy-run { display: grid; }
+.joy .joy-run svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; grid-area: 1 / 1; }
+.joy .joy-run .lk { display: none; }
+.joy.run .joy-run { background: rgba(255, 255, 255, .3); border-color: #fff; }
+.joy.arm .joy-run, .joy.lock .joy-run { background: #fff; color: #10141a; border-color: #fff; }
+.joy.arm .joy-run .lk, .joy.lock .joy-run .lk { display: block; } .joy.arm .joy-run svg:not(.lk), .joy.lock .joy-run svg:not(.lk) { display: none; }
 /* the hint of a phone: turn it sideways, the full screen of an iPhone (src/game/mobile.js) */
 .t-tip { position: fixed; left: 50%; top: calc(124px + env(safe-area-inset-top, 0px)); transform: translateX(-50%); z-index: 9; box-sizing: border-box; width: max-content; max-width: calc(100vw - 32px); padding: 9px 14px; border-radius: 10px; border: 1px solid var(--glass-line); background: var(--glass); color: #fff; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); font: 500 13px/1.35 var(--f-body); text-align: center; animation: t-tip-in .22s ease-out; }
 @keyframes t-tip-in { from { opacity: 0; translate: 0 -6px; } }
-#touch .t-btn.on { background: rgba(255, 255, 255, .28); border-color: rgba(255, 255, 255, .55); }
-#touch .t-fire { width: 88px; height: 88px; right: var(--hud-r); bottom: calc(var(--hud-b) + 62px); border-color: rgba(255, 255, 255, .35); }
-#touch .t-fire svg { width: 46px; height: 46px; }
-#touch .t-aim { width: 56px; height: 56px; right: calc(var(--hud-r) + 16px); bottom: calc(var(--hud-b) + 162px); }
-#touch .t-jump { width: 60px; height: 60px; right: calc(var(--hud-r) + 102px); bottom: calc(var(--hud-b) + 66px); }
-#touch .t-reload { right: calc(var(--hud-r) + 108px); bottom: calc(var(--hud-b) + 138px); }
-#touch .t-run { right: calc(var(--hud-r) + 182px); bottom: calc(var(--hud-b) + 120px); }
-#touch .t-crouch { right: calc(var(--hud-r) + 182px); bottom: calc(var(--hud-b) + 62px); }
-#touch .t-acts { position: absolute; right: var(--hud-r); bottom: calc(var(--hud-b) + 224px); display: flex; gap: 8px; }
-#touch .t-acts .t-btn { position: static; width: 44px; height: 44px; }
 @media (pointer: coarse), (pointer: none) {
-  /* the menu bar: one row, scrolled sideways; the status line yields its corner */
+  /* the menu: the button bar as a column of glass over a veil, opened by ☰ (the Esc menu of a computer); two columns,
+     so it fits the height of a phone held sideways; the keys and the «?» of a keyboard are left out */
   body.mp #status { display: none; }
-  body.mp .bar { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; max-width: 100%; scrollbar-width: none; touch-action: pan-x; }
-  body.mp .bar::-webkit-scrollbar { display: none; }
-  body.mp .bar .btn { flex: none; padding: 8px 10px; }
-  body.mp .bar .btn kbd { display: none; }
-  /* the bottom row: health and weapon together at the left, the right corner belongs to the fire cluster */
-  body.mp .mp-stat { bottom: calc(var(--hud-b) + 58px); justify-content: flex-start; gap: 10px; }
-  body.mp .mp-slots { left: var(--hud-l); right: auto; bottom: calc(var(--hud-b) + 160px); width: min(50vw, 420px); max-width: calc(100vw - var(--hud-l) - 120px); overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: none; touch-action: pan-x; opacity: 1; translate: 0 0; pointer-events: auto; }
-  body.mp .mp-slots::-webkit-scrollbar { display: none; }
-  body.mp .mp-slots span { flex: none; cursor: pointer; }
-  body.mp .mp-chat { bottom: calc(var(--hud-b) + 170px); }
+  body.mp .bar { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(440px, calc(100vw - 32px)); max-height: calc(100vh - 20px); overflow-y: auto; box-sizing: border-box; margin: 0; padding: 10px; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; border-radius: 16px; box-shadow: 0 0 0 100vmax rgba(6, 9, 14, .45); opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .18s, visibility 0s linear .18s; }
+  body.mp.tmenu .bar { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity .18s; }
+  body.mp.tmenu .hud { z-index: 8; }
+  body.mp .bar .bar-head { grid-column: 1 / -1; display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 4px 8px 8px; }
+  body.mp .bar .bar-head b { font: 600 15px/1 var(--f-body); letter-spacing: .02em; }
+  body.mp .bar .bar-head small { font: 500 10.5px/1 var(--f-body); color: var(--hud-faint); }
+  body.mp .bar .btn { justify-content: center; width: 100%; box-sizing: border-box; padding: 13px 10px; border: 0; border-radius: 10px; background: rgba(255, 255, 255, .07); font: 500 14px/1 var(--f-body); }
+  body.mp .bar .btn kbd, body.mp .bar #bHelp, body.mp .bar #bHint { display: none; }
+  body.mp .bar .btn:disabled { opacity: .45; }
+  body.mp .bar #bResume { grid-column: 1 / -1; display: flex; background: #fff; color: #10141a; font-weight: 600; }
+  body.mp .bar #bLeave { grid-column: 1 / -1; color: #ffb4ab; }
+  body.mp .bar .tm-badge { margin-left: 8px; }
+  /* the bottom middle, between the thumbs: the two weapons (a tap takes one), under them the health and the magazine;
+     the chips of the grenades and the med kits give way to the buttons of the right thumb, which carry their counts */
+  body.mp .mp-stat { left: 50%; right: auto; bottom: var(--hud-b); transform: translateX(-50%); display: flex; flex-direction: row; align-items: stretch; justify-content: center; gap: 6px; }
+  body.mp .mp-vitals { width: calc(140px * var(--tk)); padding: 6px 10px; gap: 8px; border-radius: 10px; }
+  body.mp .mp-stat .mp-hpn b { font-size: 18px; }
+  body.mp .mp-items { display: none; }
+  body.mp .mp-arms { gap: 0; }
+  body.mp .mp-gun { min-width: 0; padding: 6px 10px 6px; border-radius: 10px; row-gap: 3px; justify-content: center; }
+  body.mp .mp-stat .mp-gun #mpWeapon { display: none; }
+  body.mp .mp-ammo b { font-size: 18px; }
+  body.mp .mp-stat .mp-ammo small { font-size: 11px; }
+  body.mp .mp-stat .mp-gun #mpAmmo[data-reload="1"] b { font: 600 10px/18px var(--f-body); }
+  body.mp .mp-slots { left: 50%; right: auto; transform: translateX(-50%); bottom: calc(var(--hud-b) + 42px); width: auto; max-width: none; overflow: visible; opacity: 1; translate: 0 0; pointer-events: auto; gap: 6px; }
+  body.mp .mp-slots span { width: calc(62px * var(--tk)); height: calc(34px * var(--tk)); cursor: pointer; }
+  /* the top left belongs to the small buttons: the player's chip goes (the score plate says «Вы N»), the radio is the
+     mic button, the kill feed and the speakers come under the row, three lines at most */
+  body.mp .mp-me, body.mp .mp-voice .mic, .mp-hints, #mpDotHint { display: none; }
+  body.mp .mp-voice { top: calc(56px + env(safe-area-inset-top, 0px)); }
+  body.mp .mp-feed { top: calc(56px + env(safe-area-inset-top, 0px)); max-width: min(300px, 40vw); }
+  body.mp .mp-feed div:nth-last-child(n+4) { display: none; }
+  body.mp .mp-chat { bottom: calc(var(--hud-b) + 96px); width: min(360px, 46vw); }
   .mp-it, .mp-nd { pointer-events: auto; cursor: pointer; }
   .mp-it kbd, .mp-nadeset kbd { display: none; }
   .nade-menu { pointer-events: auto; }
   .nm-row { cursor: pointer; }
-  #mpDotHint { display: none; }
-  .mp-hints { display: none; }   /* the strip of keyboard keys has nothing to say on a touch screen */
-  body.mp .mp-itemhint { bottom: auto; top: calc(60px + env(safe-area-inset-top, 0px)); }   /* under the score, clear of the buttons and the belt; as specific as the bottom of body.mp above, or both edges held and the hint stretched over half the view */
+  body.mp .mp-itemhint { bottom: auto; top: calc(60px + env(safe-area-inset-top, 0px)); }   /* under the score, clear of the buttons and the belt; as specific as the bottom of body.mp, or both edges held and the hint stretched over half the view */
 }
 @media (min-width: 641px) and (pointer: coarse) {   /* sideways: the grenade menu stands under the score, clear of the HUD chips it would cover left of the crosshair */
   .nade-menu { top: calc(64px + env(safe-area-inset-top, 0px)); right: auto; left: 50%; transform: translateX(-50%); }
 }
-@media (max-width: 700px) and (min-height: 501px) and (pointer: coarse) {   /* a phone held upright: status stays in the left lane; the right-thumb actions form a narrow utility rail above fire */
-  body.mp .mp-stat { flex-direction: column; align-items: flex-start; gap: 6px; }
-  body.mp .mp-slots { bottom: calc(var(--hud-b) + 270px); }
-  body.mp .mp-chat { bottom: calc(var(--hud-b) + 224px); }
-  #touch .t-fire { width: 84px; height: 84px; bottom: calc(var(--hud-b) + 60px); }
-  #touch .t-aim { width: 52px; height: 52px; right: calc(var(--hud-r) + 14px); bottom: calc(var(--hud-b) + 152px); }
-  #touch .t-jump { width: 56px; height: 56px; right: calc(var(--hud-r) + 104px); bottom: calc(var(--hud-b) + 64px); }
-  #touch .t-reload { width: 46px; height: 46px; right: calc(var(--hud-r) + 106px); bottom: calc(var(--hud-b) + 132px); }
-  #touch .t-crouch { width: 46px; height: 46px; right: calc(var(--hud-r) + 104px); bottom: calc(var(--hud-b) + 188px); }
-  #touch .t-run { width: 46px; height: 46px; right: calc(var(--hud-r) + 160px); bottom: calc(var(--hud-b) + 188px); }
-  #touch .t-acts { display: grid; grid-template-columns: repeat(2, 42px); bottom: calc(var(--hud-b) + 284px); gap: 6px; }
-  #touch .t-acts .t-btn { width: 42px; height: 42px; }
-  .nade-menu { top: calc(50% - 130px); }   /* the row of kinds over the crosshair, clear of the action row under it */
+@media (min-height: 600px) and (min-width: 900px) and (pointer: coarse) { :root { --tk: 1.2; } }   /* a tablet: larger buttons, farther apart */
+@media (max-width: 700px) and (min-height: 501px) and (pointer: coarse) {   /* a phone held upright (the game asks to turn it): the score, the health and the weapons in the left lane under the small buttons; the grenade and the med kit over the arc, clear of the joystick */
+  body.mp .mp-top { top: calc(54px + env(safe-area-inset-top, 0px)); left: var(--hud-l); transform: none; }
+  body.mp .mp-stat { left: var(--hud-l); transform: none; bottom: auto; top: calc(98px + env(safe-area-inset-top, 0px)); }
+  body.mp .mp-slots { left: var(--hud-l); transform: none; bottom: auto; top: calc(142px + env(safe-area-inset-top, 0px)); }
+  body.mp .mp-feed, body.mp .mp-voice { top: calc(186px + env(safe-area-inset-top, 0px)); }
+  #touch .t-nade { right: calc(var(--hud-r) + 30px); bottom: calc(var(--hud-b) + 204px); }
+  #touch .t-med { right: calc(var(--hud-r) + 88px); bottom: calc(var(--hud-b) + 190px); }
+  .t-tip { top: 40%; }
+  .nade-menu { top: calc(50% - 130px); }
 }
-@media (max-height: 500px) and (pointer: coarse) {   /* a phone held sideways: a smaller minimap and cluster, the corner texts yield */
+@media (max-height: 500px) and (pointer: coarse) {   /* a phone held sideways: a smaller minimap, the corner texts yield */
   :root { --mm: 90px; }
   .mini canvas { width: 90px; height: 90px; }
   body.mp .where, body.mp .mp-sys { display: none; }
-  body.mp .mp-slots { bottom: calc(var(--hud-b) + 150px); }
-  #touch .t-fire { width: 76px; height: 76px; bottom: calc(var(--hud-b) + 54px); }
-  #touch .t-aim { width: 48px; height: 48px; right: calc(var(--hud-r) + 12px); bottom: calc(var(--hud-b) + 138px); }
-  #touch .t-jump { width: 52px; height: 52px; right: calc(var(--hud-r) + 96px); bottom: calc(var(--hud-b) + 58px); }
-  #touch .t-reload { width: 44px; height: 44px; right: calc(var(--hud-r) + 100px); bottom: calc(var(--hud-b) + 120px); }
-  #touch .t-run { width: 44px; height: 44px; right: calc(var(--hud-r) + 154px); bottom: calc(var(--hud-b) + 108px); }
-  #touch .t-crouch { width: 44px; height: 44px; right: calc(var(--hud-r) + 154px); bottom: calc(var(--hud-b) + 54px); }
-  #touch .t-acts { bottom: calc(var(--hud-b) + 192px); gap: 6px; }
-  #touch .t-acts .t-btn { width: 40px; height: 40px; }
 }
-@media (prefers-reduced-motion: reduce) { #touch, #touch .t-btn { transition: none; } }
+@media (prefers-reduced-motion: reduce) { #touch, #touch .t-btn, .joy .joy-run { transition: none; } }

@@ -12,23 +12,51 @@ function tryLock() { if (STATE.touch) return;   // a touch screen fights without
 document.addEventListener('pointerlockchange', () => { STATE.locked = document.pointerLockElement === canvas; canvas.classList.toggle('locked', STATE.locked); });   // the fight crosshair belongs to crossTick: settings and chat release the lock, but the fight goes on
 const look = (dx, dy, k) => { P.yaw -= dx * k; P.pitch = Math.max(-1.5, Math.min(1.5, P.pitch - dy * k * (SET.invertY ? -1 : 1))); };
 let drag = false, joyId = null, lookId = null, jx = 0, jy = 0, lx = 0, ly = 0, tapT = 0, tapX = 0, tapY = 0;
+/* ---------- the walking joystick of a touch screen ----------
+   It floats: a touch anywhere in the left half of the view puts its ring there; let go, it goes back to its place of
+   rest bottom-left, drawn dim there during a fight (the thumb knows where to come back). The knob goes as far as the
+   ring (R px), the walk follows its share. Pushed on forward past the ring (within ~40° of straight up) it sprints —
+   the run key held, as Shift; slid further up to the lock over it (LOCK × R above the centre) and let go there, the
+   sprint stays without the thumb (the mobile shooters' auto-run): the next touch of the left half, a window, a death
+   or the end of the fight lets it go (stopTouchMove, called by src/game/mobile.js). */
+const R = 50, LOCK = 2;
+const joyEl = $('joy'), knob = $('joyKnob'), JOY = { run: false, arm: false, lock: false };
+function setRun(v) { if (v === JOY.run) return; JOY.run = v; if (v) keys.add(SET.keys.run); else keys.delete(SET.keys.run); joyEl.classList.toggle('run', v); }
+function joyRest() {
+  joyEl.classList.remove('on', 'arm'); joyEl.style.left = joyEl.style.top = '';
+  if (JOY.lock) { touch.mx = 0; touch.mz = 1; knob.style.transform = `translate(0,${-R}px)`; setRun(true); }
+  else { touch.mx = touch.mz = 0; knob.style.transform = ''; setRun(false); }
+  joyEl.classList.toggle('lock', JOY.lock);
+}
+function stopTouchMove() { joyId = null; JOY.lock = JOY.arm = false; joyRest(); }
+// the view turned by a finger: the free right half, and the fire and sight buttons held and dragged (src/game/mobile.js)
+const touchLook = (dx, dy) => look(dx, dy, 0.005 * SET.touchSens * (STATE.aimK || 1));   // touch has its own sensitivity; aimK still slows the sight's turn (mp.js)
 canvas.addEventListener('pointerdown', e => {
   if (!STATE.started) return; canvas.focus();
   if (e.pointerType === 'touch') {
     e.preventDefault();   // no compatibility mouse events: a tap on the view must not fire the gun (the buttons of src/game/mobile.js dispatch their own)
-    if (e.clientX < window.innerWidth / 2 && joyId === null) { joyId = e.pointerId; jx = e.clientX; jy = e.clientY; const j = $('joy'); j.style.left = jx + 'px'; j.style.top = jy + 'px'; j.hidden = false; $('joyKnob').style.transform = ''; }
+    if (e.clientX < window.innerWidth / 2 && joyId === null) {
+      joyId = e.pointerId; jx = e.clientX; jy = e.clientY; JOY.lock = false; touch.mx = touch.mz = 0; setRun(false);
+      joyEl.style.left = jx + 'px'; joyEl.style.top = jy + 'px'; joyEl.classList.remove('lock'); joyEl.classList.add('on'); knob.style.transform = '';
+    }
     else if (lookId === null) { lookId = e.pointerId; lx = e.clientX; ly = e.clientY; tapT = performance.now(); tapX = e.clientX; tapY = e.clientY; }
   } else { drag = true; if (!STATE.locked && !STATE.mpDead) tryLock(); }   // the dead man's free camera locks by its own click (mp.js)
   try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
 });
 canvas.addEventListener('pointermove', e => {
   if (e.pointerType === 'touch') {
-    if (e.pointerId === joyId) { let dx = e.clientX - jx, dy = e.clientY - jy; const l = Math.hypot(dx, dy), m = 50; if (l > m) { dx *= m / l; dy *= m / l; } touch.mx = dx / m; touch.mz = -dy / m; $('joyKnob').style.transform = `translate(${dx}px,${dy}px)`; }
-    else if (e.pointerId === lookId) { look(e.clientX - lx, e.clientY - ly, 0.005 * SET.touchSens * (STATE.aimK || 1)); lx = e.clientX; ly = e.clientY; }   // touch has its own sensitivity; aimK still slows the sight's turn (mp.js)
+    if (e.pointerId === joyId) {
+      const rx = e.clientX - jx, ry = e.clientY - jy, l = Math.hypot(rx, ry), k = l > R ? R / l : 1, dx = rx * k, dy = ry * k;
+      touch.mx = dx / R; touch.mz = -dy / R; knob.style.transform = `translate(${dx}px,${dy}px)`;
+      const fwd = -ry > Math.abs(rx) * 1.2;   // within ~40° of straight up
+      setRun(fwd && l > R * 1.1);
+      JOY.arm = fwd && -ry > R * LOCK; joyEl.classList.toggle('arm', JOY.arm);
+    }
+    else if (e.pointerId === lookId) { touchLook(e.clientX - lx, e.clientY - ly); lx = e.clientX; ly = e.clientY; }
   } else if (STATE.locked || drag) look(e.movementX || 0, e.movementY || 0, 0.0023 * SET.sens * camera.fov / SET.fov * (STATE.aimK || 1));   // zoomed in (the scope) the mouse turns slower; aimK: the sensitivity in the sight (Настройки → Оптика, set by mp.js)
 });
 const up = e => {
-  if (e.pointerId === joyId) { joyId = null; touch.mx = touch.mz = 0; $('joy').hidden = true; }
+  if (e.pointerId === joyId) { joyId = null; JOY.lock = JOY.arm; JOY.arm = false; joyRest(); }   // let go over the lock: the sprint stays
   if (e.pointerId === lookId) {
     // a short still tap of the dead man's view: the next player to watch (the compatibility click was prevented above)
     if (STATE.mpDead && performance.now() - tapT < 300 && Math.hypot(e.clientX - tapX, e.clientY - tapY) < 12) canvas.dispatchEvent(new MouseEvent('mousedown', { button: 0, bubbles: true }));
@@ -52,7 +80,7 @@ window.addEventListener('keydown', e => {
   else if (e.code === 'F3') { SET.perfHud = !SET.perfHud; save(); }   // the performance line of the status
 });
 window.addEventListener('keyup', e => keys.delete(e.code));
-window.addEventListener('blur', () => keys.clear());
+window.addEventListener('blur', () => { keys.clear(); JOY.run = false; stopTouchMove(); });
 $('bResume').onclick = () => { canvas.focus(); tryLock(); };   // «Продолжить» of the Esc menu: the mouse back to the fight
 $('bMap').onclick = openMap; $('bMapClose').onclick = closeMap; $('mini').onclick = openMap;
 $('mini').onkeydown = e => { if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); openMap(); } };
@@ -65,3 +93,5 @@ $('go').onclick = () => {
   $('start').hidden = true; $('hud').hidden = false;
   canvas.focus(); if (matchMedia('(pointer: fine)').matches) tryLock();
 };
+
+export { stopTouchMove, touchLook };

@@ -2,16 +2,25 @@ import { STATE } from '../core/state.js';
 import { SET } from './settings.js';
 import { canvas } from '../render/renderer.js';
 import { TOUCH } from '../render/device.js';
+import { stopTouchMove, touchLook } from './input.js';
 
 /* ---------- the fight buttons of a touch screen ----------
-   A phone or a tablet (the primary pointer is coarse) fights without a mouse and a keyboard: the left half of the
-   view is the walking joystick, the right half the look (src/game/input.js), and this layer adds the buttons of the
-   fight around them — fire, aim, jump, crouch, run, reload, the grenade, the med kit, the inventory, the next
-   weapon, the chat and the held scoreboard. The buttons speak the same language as the mouse and the keys: they
-   dispatch synthetic MouseEvent (fire / aim — the canvas and window listeners of mp.js), KeyboardEvent (the actions
-   of SET.keys, so a remapped key follows) and WheelEvent (the weapon belt, the grenade menu, the optic's
-   magnification). No game logic lives here. STATE.touch tells mp.js that the fight is engaged without a pointer
-   lock: the gates of fire(), the grenade's charge and throw accept it beside STATE.locked.
+   A phone or a tablet (the primary pointer is coarse) fights without a mouse and a keyboard, laid out the way the
+   mobile shooters have taught the hands (CoD Mobile, PUBG Mobile, Standoff 2):
+   - the left thumb: the walking joystick, floating in the left half of the view, resting bottom-left; pushed on
+     forward past its ring it sprints, slid up to the lock over it and let go it keeps sprinting (src/game/input.js);
+     a second, smaller fire button over it shoots while the right thumb aims;
+   - the right thumb: the big fire button low in the corner, round it in an arc the sight, the jump, the reload and
+     the crouch, a little farther out the grenade and the med kit with their counts. Fire and the sight held and
+     dragged turn the view, as the free right half does — the gun keeps firing while it turns;
+   - the top left: a row of small buttons — the menu (the column the Esc menu is on a computer: the map, the stats,
+     the leaders, the team, the settings, «Выйти из игры»), the held scoreboard, the chat, the inventory and, online,
+     the held radio;
+   - the bottom middle (src/style.css): the two weapons of the belt (a tap takes one), the health and the magazine.
+   The buttons speak the same language as the mouse and the keys: they dispatch synthetic MouseEvent (fire / aim —
+   the canvas and window listeners of mp.js), KeyboardEvent (the actions of SET.keys, so a remapped key follows).
+   No game logic lives here. STATE.touch tells mp.js that the fight is engaged without a pointer lock: the gates of
+   fire(), the grenade's charge and throw accept it beside STATE.locked.
    The layer is drawn only in a living fight (body.mp, not .dead) and fades under the windows of the HUD; its
    buttons keep their pointer events while faded, so a fire held when a window opens still receives its release. */
 const COARSE = TOUCH;   // src/render/device.js
@@ -20,58 +29,67 @@ STATE.touch = COARSE;
 if (COARSE) {
   const svg = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
   const ICON = {
-    fire: svg('<circle cx="12" cy="12" r="7.5"/><path d="M12 1.5v4M12 18.5v4M1.5 12h4M18.5 12h4"/><circle cx="12" cy="12" r="2" fill="currentColor" stroke="none"/>'),
-    aim: svg('<circle cx="12" cy="12" r="6"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/>'),
-    jump: svg('<path d="M12 19V5M6 11l6-6 6 6"/>'),
-    crouch: svg('<path d="M12 5v14M6 13l6 6 6-6"/>'),
-    run: svg('<path d="M13 2 4.5 13.5H11L9.5 22 19 10h-6.5z"/>'),
-    reload: svg('<path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v4h-4"/>'),
+    fire: svg('<path d="M12 2.5c2.1 1.7 3.2 4.1 3.2 6.8V17H8.8V9.3c0-2.7 1.1-5.1 3.2-6.8z"/><path d="M8.8 12h6.4M7.5 20.5h9"/>'),
+    aim: svg('<circle cx="12" cy="12" r="6.5"/><path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4"/><circle cx="12" cy="12" r="1.3" fill="currentColor" stroke="none"/>'),
+    jump: svg('<path d="M6 12.5l6-6 6 6M6 18.5l6-6 6 6"/>'),
+    crouch: svg('<path d="M6 6.5l6 6 6-6"/><path d="M4.5 18h15"/><path d="M8 14.5h8" opacity=".55"/>'),
+    reload: svg('<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4v4.2h-4.2"/>'),
     nade: svg('<circle cx="12" cy="14" r="7"/><path d="M10 7h4v3h-4zM14 5l3-2"/>'),
     med: svg('<rect x="4" y="6" width="16" height="14" rx="2"/><path d="M12 10v6M9 13h6M9 6V4h6v2"/>'),
-    inv: svg('<rect x="4" y="7" width="16" height="13" rx="2"/><path d="M9 7V5a3 3 0 0 1 6 0v2M4 12h16"/>'),
-    cycle: svg('<path d="M4 8h13M14 4l4 4-4 4M20 16H7M10 12l-4 4 4 4"/>'),
-    chat: svg('<path d="M4 5h16v10H10l-6 5z"/>'),
-    board: svg('<path d="M5 6h14M5 12h14M5 18h9"/>'),
+    menu: svg('<path d="M4.5 7h15M4.5 12h15M4.5 17h15"/>'),
+    board: svg('<rect x="4" y="5" width="16" height="14" rx="2"/><path d="M4 10h16M9.5 10v9"/>'),
+    chat: svg('<path d="M4.5 5.5h15v10h-9l-6 4.5z"/>'),
+    inv: svg('<path d="M8.5 7.5V6a3.5 3.5 0 0 1 7 0v1.5"/><rect x="5" y="7.5" width="14" height="13" rx="3"/><path d="M9 13.5h6"/>'),
+    mic: svg('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>'),
   };
   const nmHint = document.querySelector('.nm-hint'); if (nmHint) nmHint.textContent = 'касание — выбор';
   const layer = document.createElement('div'); layer.id = 'touch';
   const mk = (act, label, cls) => {
     const b = document.createElement('button');
     b.type = 'button'; b.className = 't-btn ' + cls; b.dataset.act = act;
-    b.setAttribute('aria-label', label); b.innerHTML = ICON[act];
+    b.setAttribute('aria-label', label); b.innerHTML = ICON[act.replace(/^l/, '')] || ICON[act];
     return b;
   };
-  // the row above the fire cluster: the small actions of the fight
-  const acts = document.createElement('div'); acts.className = 't-acts';
-  acts.append(mk('nade', 'Граната', 't-nade'), mk('med', 'Аптечка', 't-med'), mk('inv', 'Инвентарь', 't-inv'), mk('cycle', 'Следующее оружие', 't-cycle'), mk('chat', 'Чат', 't-chat'), mk('board', 'Таблица очков (удерживать)', 't-board'));
-  layer.append(acts);
-  // the cluster of the right thumb
-  layer.append(mk('run', 'Бег', 't-run'), mk('crouch', 'Присесть', 't-crouch'), mk('reload', 'Перезарядка', 't-reload'), mk('jump', 'Прыжок', 't-jump'), mk('aim', 'Прицел', 't-aim'), mk('fire', 'Огонь', 't-fire'));
+  // the top left: the small buttons of the fight
+  const util = document.createElement('div'); util.className = 't-util';
+  util.append(mk('menu', 'Меню', 't-menu'), mk('board', 'Таблица очков (удерживать)', 't-board'), mk('chat', 'Чат', 't-chat'), mk('inv', 'Инвентарь', 't-inv'), mk('mic', 'Рация (удерживать)', 't-mic'));
+  layer.append(util);
+  // the left thumb: the fire over the joystick; the right thumb: fire and its arc, the grenade and the med kit farther out
+  layer.append(mk('lfire', 'Огонь (левая рука)', 't-lfire'),
+    mk('crouch', 'Присесть', 't-crouch'), mk('reload', 'Перезарядка', 't-reload'), mk('aim', 'Прицел', 't-aim'), mk('jump', 'Прыжок', 't-jump'),
+    mk('med', 'Аптечка', 't-med'), mk('nade', 'Граната', 't-nade'), mk('fire', 'Огонь', 't-fire'));
+  // the counts on the grenade and the med kit (the chips of the HUD stay hidden on a touch screen)
+  const cnt = b => { const c = document.createElement('b'); c.className = 't-cnt'; b.append(c); return c; };
+  const nadeBtn = layer.querySelector('.t-nade'), medBtn = layer.querySelector('.t-med'), nadeCnt = cnt(nadeBtn), medCnt = cnt(medBtn);
   document.body.appendChild(layer);
 
   /* the synthetic events: the same paths a mouse and a keyboard take (mp.js, input.js, player.js) */
   const mouse = (button, down) => (down ? canvas : window).dispatchEvent(new MouseEvent(down ? 'mousedown' : 'mouseup', { button, bubbles: true, cancelable: true }));
   const key = (code, down) => window.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code, bubbles: true, cancelable: true }));
   const tapKey = code => { key(code, true); key(code, false); };
+  let fireN = 0;   // the two fire buttons: the gun fires while either is held
+  const fireDown = () => { if (fireN++ === 0) mouse(0, true); }, fireUp = () => { if (fireN > 0 && --fireN === 0) mouse(0, false); };
   const HOLD = {   // pressed — down, released — up
-    fire: [() => mouse(0, true), () => mouse(0, false)],
+    fire: [fireDown, fireUp], lfire: [fireDown, fireUp],
     aim: [() => mouse(2, true), () => mouse(2, false)],
     jump: [() => key(SET.keys.jump, true), () => key(SET.keys.jump, false)],
     board: [() => key(SET.keys.board, true), () => key(SET.keys.board, false)],
+    mic: [() => key(SET.keys.voice, true), () => key(SET.keys.voice, false)],
   };
-  const TOGGLE = { crouch: () => SET.keys.crouch, run: () => SET.keys.run };   // a tap in, a tap out
+  const TOGGLE = { crouch: () => SET.keys.crouch };   // a tap in, a tap out
   const TAP = {
     reload: () => tapKey(SET.keys.reload),
     nade: () => tapKey(SET.keys.grenade),
     med: () => tapKey(SET.keys.med),
     inv: () => tapKey(SET.keys.inv),
     chat: () => tapKey(SET.keys.chat),
-    cycle: () => canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: 120, bubbles: true, cancelable: true })),   // the belt, the grenade menu or the optic's magnification — whatever the wheel does now
+    menu: () => menu(true),
   };
+  const DRAG = new Set(['fire', 'aim']);   // held and dragged, they turn the view (the right thumb never leaves the gun)
   const held = new Set(), on = new Set();
-  // a window of the HUD (inventory, settings, map, chat, the death card) takes the fight away, as the released
-  // pointer lock does for the mouse: nothing pressed behind it, and a held fire lets go when it opens
-  const BLOCK = '.mp-settings:not([hidden]), .bigmap:not([hidden]), .mp-dead:not([hidden]), .mp-end:not([hidden]), .start:not([hidden]), .auth:not([hidden]), .credits:not([hidden]), .mp-chat.open';
+  // a window of the HUD (inventory, settings, map, chat, the death card, the menu) takes the fight away, as the
+  // released pointer lock does for the mouse: nothing pressed behind it, and a held fire lets go when it opens
+  const BLOCK = 'body.tmenu, .mp-settings:not([hidden]), .bigmap:not([hidden]), .mp-dead:not([hidden]), .mp-end:not([hidden]), .start:not([hidden]), .auth:not([hidden]), .credits:not([hidden]), .mp-chat.open';
   const blocked = () => !!document.querySelector(BLOCK);
   const press = act => {
     if (blocked()) return;
@@ -87,15 +105,22 @@ if (COARSE) {
   const release = act => { if (HOLD[act] && held.has(act)) { held.delete(act); HOLD[act][1](); } };
   const reset = () => {   // the window lost focus, a window of the HUD opened, the fighter died or left: nothing stays pressed (the chat clears the keys anyway — a toggle left lit would lie)
     for (const act of [...held]) release(act);
+    fireN = 0;
     for (const act of [...on]) { on.delete(act); key(TOGGLE[act](), false); layer.querySelector(`[data-act="${act}"]`).classList.remove('on'); }
     layer.querySelectorAll('.t-btn.held').forEach(b => b.classList.remove('held'));
+    stopTouchMove();   // the joystick home, its sprint lock let go
   };
   for (const b of layer.querySelectorAll('.t-btn')) {
-    const act = b.dataset.act;
+    const act = b.dataset.act; let px = 0, py = 0;
     b.addEventListener('pointerdown', e => {
       e.preventDefault();   // no compatibility mouse events, no focus stolen from the view
       try { b.setPointerCapture(e.pointerId); } catch (err) {}
+      px = e.clientX; py = e.clientY;
       b.classList.add('held'); press(act);
+    });
+    if (DRAG.has(act)) b.addEventListener('pointermove', e => {
+      if (!b.classList.contains('held') || blocked()) return;
+      touchLook(e.clientX - px, e.clientY - py); px = e.clientX; py = e.clientY;
     });
     const up = () => { b.classList.remove('held'); release(act); };
     b.addEventListener('pointerup', up);
@@ -103,9 +128,33 @@ if (COARSE) {
     b.addEventListener('contextmenu', e => e.preventDefault());
   }
   window.addEventListener('blur', reset);
-  const mo = new MutationObserver(() => { const cl = document.body.classList; if (cl.contains('dead') || !cl.contains('mp') || blocked()) reset(); });
+  const mo = new MutationObserver(() => { const cl = document.body.classList; if (cl.contains('dead') || !cl.contains('mp') || blocked()) reset(); if (!cl.contains('mp') || cl.contains('dead')) menu(false); });
   mo.observe(document.body, { attributes: true, attributeFilter: ['class'] });
   for (const el of document.querySelectorAll('.mp-settings, .bigmap, .mp-dead, .mp-end, .start, .auth, .credits, .mp-chat')) mo.observe(el, { attributes: true, attributeFilter: ['hidden', 'class'] });
+
+  /* the menu: the button bar of the page as a column over a veil (the Esc menu of a computer). «Продолжить», a tap
+     on the veil or any of its buttons (the window it opens takes its place) closes it; the fight goes on behind. */
+  function menu(open) { if (document.body.classList.contains('tmenu') !== open) document.body.classList.toggle('tmenu', open); }
+  const bar = document.querySelector('.hud .bar');
+  if (bar) bar.addEventListener('click', e => { if (e.target.closest('button')) menu(false); });
+  window.addEventListener('pointerdown', e => {   // the veil: before the view takes the touch for the joystick or the look
+    if (!document.body.classList.contains('tmenu') || (bar && bar.contains(e.target))) return;
+    e.preventDefault(); e.stopPropagation(); menu(false);
+  }, true);
+
+  /* the grenade the button takes (the kind lit in the HUD's chip, or the first there is) with its count, the med kits */
+  const counts = () => {
+    const kinds = [...document.querySelectorAll('#mpNadeSet .mp-nd')], n = k => +(k.querySelector('.cnt').textContent) || 0;
+    const sel = kinds.find(k => k.classList.contains('sel') && n(k) > 0) || kinds.find(k => n(k) > 0) || kinds[0];
+    if (sel) {
+      if (nadeBtn.dataset.kind !== sel.dataset.kind) { nadeBtn.dataset.kind = sel.dataset.kind; nadeBtn.querySelector('svg').outerHTML = sel.querySelector('svg').outerHTML; }
+      nadeCnt.textContent = n(sel); nadeBtn.dataset.empty = kinds.some(k => n(k) > 0) ? 0 : 1;
+    }
+    const meds = document.getElementById('mpMeds'); medCnt.textContent = meds ? meds.textContent : '0'; medBtn.dataset.empty = +medCnt.textContent > 0 ? 0 : 1;
+  };
+  const stat = document.getElementById('mpStat');
+  if (stat) new MutationObserver(counts).observe(stat, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class', 'data-empty'] });
+  counts();
 }
 
 /* ---------- the whole screen, held sideways ----------
