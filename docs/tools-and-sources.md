@@ -8,7 +8,6 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
-| Claude | claude/hud-design-grenade-menu-f8537d | HUD: плоский стеклянный дизайн, меню гранат на G с выбором колесом | src/style.css, index.html, src/game/mp.js, src/game/help.js, src/game/settings.js |
 | Claude | claude/magical-hamilton-fh8tt9 | Фото-текстуры земли (трава, асфальт, брусчатка, гравий) | src/render/textures.js, textures/detail_*.webp |
 
 ## Автономный цикл улучшений
