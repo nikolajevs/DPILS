@@ -9,6 +9,7 @@
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
 | Claude | claude/magical-hamilton-fh8tt9 | Фото-текстуры земли (трава, асфальт, брусчатка, гравий) | src/render/textures.js, textures/detail_*.webp |
+| Claude | claude/mobile-perf-fa0657 | Оптимизация для телефонов: память и кадр на сенсорном экране | src/render/shrink.js, src/render/release.js, src/render/device.js, src/render/lighting.js (уровни графики) |
 
 ## Автономный цикл улучшений
 
