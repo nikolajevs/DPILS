@@ -9,7 +9,7 @@
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
 | Claude | claude/magical-hamilton-fh8tt9 | Фото-текстуры земли (трава, асфальт, брусчатка, гравий) | src/render/textures.js, textures/detail_*.webp |
-| Claude | claude/vienibas-nams-square-design-0202eb | Площадь перед Домом Единства: тротуары, бордюры, деревья, столбики | src/landmarks/unity-square.js, src/landmarks/vienibas-rigas.js |
+| Claude | claude/vienibas-nams-square-design-0202eb | Площадь перед Домом Единства: тротуары, бордюры, деревья, столбики | src/landmarks/vienibas-rigas.js, src/landmarks/vienibas-paving.js, src/world/streets.js, src/world/street-tags.js, src/world/trees.js |
 
 ## Автономный цикл улучшений
 
