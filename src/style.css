@@ -956,7 +956,7 @@ body.mp .bar kbd { color: var(--hud-dim); }
   .mp-me { left: 10px; top: 56px; padding: 6px 10px; } .mp-me > b { max-width: 90px; }   /* under the score plate: at 480px they share the top row */
   .mp-voice { left: 10px; top: 100px; }
   .mp-feed { left: 10px; top: 136px; }
-  .mp-top { top: 8px; } .mp-teams b { padding: 7px 10px; font-size: 13px; }
+  .mp-top { top: 8px; left: 10px; transform: none; } .mp-teams b { padding: 7px 10px; font-size: 13px; }   /* left, clear of the minimap */
   body.mp #status, .mp-sys { display: none; }   /* no room in the corner: the street stays */
 }
 @media (max-width: 560px) and (pointer: coarse) {   /* the bar of a phone wraps into two rows: the blocks step up over it */
