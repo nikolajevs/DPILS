@@ -12,11 +12,12 @@ import { U, camera, renderer } from './renderer.js';
    The map is drawn by three's own shadow renderer, as the lamp maps of src/render/lamp-shadows.js are: only what casts
    a shadow (not the sky, the water, the glass, the smoke), with the same depth materials (the alpha cut-outs of the
    leaves), and what moves is left out (sm.render of lamp-shadows.js hides it). Like those maps it is drawn inside
-   the render of the frame, in its shadow step: outside renderer.render three has no state of a frame to draw with. One catch: for a one-sided material the
-   shadow renderer draws the back faces (the trick against shadow acne), and from straight above the back of a roof is
-   its underside, or nothing — of a box of a house only the edges of its walls would be left in the map. So the camera
-   is mirrored (its top and bottom swapped): every triangle turns its winding on the screen, and the faces three asks
-   for as the back ones are the front ones, the tops of the roofs and the decks.
+   the render of the frame, in its shadow step: outside renderer.render three has no state of a frame to draw with. One
+   catch: for a one-sided material the shadow renderer draws the back faces (the trick against shadow acne), and from
+   straight above the back of a roof is its underside, or nothing; and the deck of a bridge casts no shadow of its own
+   (tram-wires.js), only its steel and concrete underside does, which faces down. So in this pass every depth material
+   is drawn from both sides (onBeforeShadow, for this pass only): the map keeps the topmost face over each point, up
+   or down, roof or soffit.
    A 96 m square round the eye at 512² (19 cm a texel), drawn again only when the eye has gone 12 m from its middle or
    20 m up or down: a pass like one map of a lamp (a few hundred draw calls), every couple of seconds at a run. Only
    while the storm's weather is near and only with shadows on (the page always has them, «высокая»); without the map
@@ -26,7 +27,7 @@ const STAT = { draws: 0, ms: 0, on: false };   // for checks: window.__city.rain
 
 class CoverShadow extends THREE.LightShadow {
   constructor() {
-    super(new THREE.OrthographicCamera(-HALF, HALF, -HALF, HALF, 1, UP + DOWN));   // top −HALF, bottom HALF: the mirror
+    super(new THREE.OrthographicCamera(-HALF, HALF, HALF, -HALF, 1, UP + DOWN));
     this.mapSize.set(RES, RES); this.fr = new THREE.Frustum();
   }
   getFrustum() { return this.fr; }
@@ -34,9 +35,11 @@ class CoverShadow extends THREE.LightShadow {
 }
 const LIGHT = { name: 'rain cover', castShadow: true, shadow: new CoverShadow() };
 const cam = LIGHT.shadow.camera;
-cam.up.set(0, 0, -1);   // north up the map: with the mirror, u grows with x and v with z (see rainRoof)
+cam.up.set(0, 0, -1);   // north up the map: u grows with x, v against z (see rainRoof)
 let rt = null, cx = 0, cy = -1e9, cz = 0;
 const M4 = new THREE.Matrix4(), CC = new THREE.Color();
+const O3 = THREE.Object3D.prototype, ownShadow = O3.onBeforeShadow;
+function bothSides(r, o, c, sc, g, depth) { depth.side = THREE.DoubleSide; }   // three sets the side anew at each use: the sun's next pass has its own
 
 U.tRainCover = { value: null };
 U.uRainCover = { value: new THREE.Vector4(0, 0, 1 / (2 * HALF), 0) };   // the middle of the map x, z; 1 / its side; on
@@ -59,8 +62,8 @@ function draw(sc, x, y, z) {
   LIGHT.shadow.map = rt;
   // the shadow renderer leaves its white clear colour behind and spends the flag of the sun's cascades: both put back
   renderer.getClearColor(CC); const ca = renderer.getClearAlpha(), nu = sm.needsUpdate;
-  sm.needsUpdate = true;
-  try { base.call(sm, [LIGHT], sc, cam); } finally { sm.needsUpdate = nu; renderer.setClearColor(CC, ca); }
+  sm.needsUpdate = true; O3.onBeforeShadow = bothSides;
+  try { base.call(sm, [LIGHT], sc, cam); } finally { O3.onBeforeShadow = ownShadow; sm.needsUpdate = nu; renderer.setClearColor(CC, ca); }
   U.uRainCover.value.set(cx, cz, 1 / (2 * HALF), 1);
   U.uRainCoverY.value.set(cy + UP - 1, UP + DOWN - 1);   // orthographic: the depth is linear from the near plane (1 m under the camera) to the far
   STAT.draws++; STAT.ms = +(performance.now() - t0).toFixed(2);
@@ -96,7 +99,7 @@ float rainRoofAt(vec2 uv) {
 }
 float rainRoof(vec2 p) {
   if (uRainCover.w < 0.5) return -1e4;
-  vec2 uv = 0.5 + (p - uRainCover.xy) * uRainCover.z;
+  vec2 uv = 0.5 + (p - uRainCover.xy) * vec2(uRainCover.z, -uRainCover.z);
   if (uv.x <= 0.0 || uv.y <= 0.0 || uv.x >= 1.0 || uv.y >= 1.0) return -1e4;
   return rainRoofAt(uv);
 }
@@ -105,7 +108,7 @@ float rainRoof(vec2 p) {
 // bench is), and the map gives way to the open sky over its last fifth, so its edge never shows
 float rainCovered(vec2 p, float y) {
   if (uRainCover.w < 0.5) return 0.0;
-  vec2 uv = 0.5 + (p - uRainCover.xy) * uRainCover.z, e = abs(uv - 0.5) * 2.0;
+  vec2 uv = 0.5 + (p - uRainCover.xy) * vec2(uRainCover.z, -uRainCover.z), e = abs(uv - 0.5) * 2.0;
   float edge = 1.0 - smoothstep(0.8, 0.98, max(e.x, e.y));
   if (edge <= 0.0) return 0.0;
   vec2 g = uv * ${RES.toFixed(1)} - 0.5, i = floor(g), f = g - i, tx = vec2(${(1 / RES).toFixed(6)});
