@@ -7,7 +7,7 @@ import { airOnLine } from '../landmarks/air-bridge.js';
 import { gubOnLine } from '../landmarks/gubisce.js';
 import { jnFix } from '../landmarks/junction.js';
 import { spwTrackLine } from '../landmarks/speedway.js';
-import { VR_CAPS, vrTramPaved } from '../landmarks/vienibas-paving.js';
+import { VR_CAPS, vrTramPaved, vrTrim } from '../landmarks/vienibas-paving.js';
 import { ovComp, ovDensify, ovPrep, ovRoadHW, ovTouches } from './overpass.js';
 import { smBridge, smOnLine } from './smilsu-overpass.js';
 import { vbOnLine } from './bridge-vienibas.js';
@@ -724,7 +724,8 @@ async function buildLines() {
         if (!ws || ws > 0) { walkSlab(walk, extra, li, dp, wo, whw, wcol, je, wg); mark(li, dp, hw + 0.08, 0.12, CURB, 'k'); }
         if (!ws || ws < 0) { walkSlab(walk, extra, li, dp, -wo, whw, wcol, je, wg); mark(li, dp, -hw - 0.08, 0.12, CURB, 'k'); } }
       if (cls === 8) { const [A, B] = railBed(li, dp, hw); ribbonV(groups[def[2]], dp, A, B, lineCol[cls], je); }
-      else if (cls !== 9 && !paved) ribbon(groups[def[2]], dp, 0, hw, lineCol[cls], 0, je);
+      else if (cls !== 9 && !paved) { const [rp, c0, c1] = cls <= 3 ? vrTrim(dp) : [dp, false, false];   // cut back where it runs out under a paved floor (src/landmarks/vienibas-paving.js)
+        ribbon(groups[def[2]], rp, 0, hw, lineCol[cls], 0, je && (c0 || c1) ? [c0 ? null : je[0], c1 ? null : je[1]] : je); }
       if (!l.ring && !paved && cls <= 2 && !(tags && tags.noCentre)) mark(li, dp, 0, 0.07, WHITE, 'c', [3, 9]);   // no centre line where OSM says lane_markings=no
       if (!l.ring && cls === 0) { mark(li, dp, hw - 0.45, 0.07, WHITE, 'e'); mark(li, dp, -hw + 0.45, 0.07, WHITE, 'e'); }
       if (cls <= 3 && !rural && !paved) { const ws = tags && tags.walkSide; for (const sg of [1, -1]) if (!ws || ws === sg) mark(li, dp, sg * (hw - 0.02), 0.09, GUT, 'g'); }   // the gutter shadow where a kerb stands

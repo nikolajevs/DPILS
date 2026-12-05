@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { STATE } from '../core/state.js';
-import { COL, M_ASPH, M_PAVE } from '../world/data.js';
+import { COL, M_ASPH, M_MARK, M_PAVE } from '../world/data.js';
 import { WH, walkSlab as walkRing } from '../world/walkgrid.js';
 import { TERR, subTris } from '../world/terrain.js';
 import { scene } from '../render/renderer.js';
@@ -11,7 +11,7 @@ import { lmBench } from './heat-plant.js';
 import { mkCanvas, toTex } from '../render/textures.js';
 import { std } from '../render/materials.js';
 import { addLight } from '../world/lamp-light.js';
-import { CC, CR, FOOT, HW, K, KERB, NODE, P_RING, SPLAT, T1, T2, TRK_A, TRK_B, VN_N, at, cornerArc, dF, dN, dW, eF, eN, nW, offLine, side, unit, wN } from './vienibas-paving.js';
+import { CC, CR, FOOT, HW, K, KERB, NODE, P_RING, SPLAT, T1, T2, TRK_A, TRK_B, at, cornerArc, dE2, dF, dN, dW, eE2, eF, eN, eastEdge, meet, nW, side, unit, wN } from './vienibas-paving.js';
 
 /* ---- Vienības iela × Rīgas iela and Vienības iela in front of the Unity House ----
    Drawn after the Mapillary panoramas of July 2021 (the newest of the place); the shapes are in
@@ -21,16 +21,14 @@ import { CC, CR, FOOT, HW, K, KERB, NODE, P_RING, SPLAT, T1, T2, TRK_A, TRK_B, V
    in it and leaves out its own kerbs and sidewalks there) with a flush granite kerb where it meets the asphalt of the
    node, the rounded corner between Vienības iela from the north and Rīgas iela to the west (raised sidewalk, kerb
    arc, asphalt filled to it), the raised platforms of the two "Vienības nams" stops with a yellow tactile edge, the
-   black guard railing at the back of the platform along the square, blister pads and crossing signs at both zebras,
-   the street-name sign on the corner, and benches and tall lamps along the garden. The trees by the garden are
+   black guard railing at the back of the platform along the square, the zebras of both crossings with blister pads
+   and crossing signs, the street-name sign on the corner, and benches and tall lamps along the garden. The trees by the garden are
    src/world/trees.js's (VR_TREES). Frame: metres, x east, z south. */
 const CH = 0.15;   // the kerb's top above the road, as the street layer's (src/world/streets.js)
-// where the line a + s·da meets b + t·db
-const meet = (a, da, b, db) => { const den = da[0] * db[1] - da[1] * db[0], t = ((b[0] - a[0]) * db[1] - (b[1] - a[1]) * db[0]) / den; return [a[0] + da[0] * t, a[1] + da[1] * t]; };
 
 function lmVienibasRigas(K0) {
   const G = K0.plain, PAVE = hb('#a19584'), GRANITE = hb('#b1aca3'), CURB = hb('#a9a69e'), ASPH = hb('#525355'), IRON = hb('#1d2023'), STEEL = hb('#5b6064');
-  const floor = new GB(false), slab = new GB(false), band = new GB(false), asph = new GB(false);
+  const floor = new GB(false), slab = new GB(false), band = new GB(false), asph = new GB(false), mark = new GB(false), WHITE = hb('#e8e6df');
   // a flat polygon (pairs x, z) into builder b at height y, split to follow the terrain where it is on
   const flat = (b, pts, y, col, fine = true) => {
     let r = new Float32Array(pts.flat()); if (area2(r) < 0) r = reversed(r);
@@ -82,8 +80,9 @@ function lmVienibasRigas(K0) {
     ti.push(k, k + 1, k + 2, k, k + 2, k + 3);
   };
 
-  /* the zebras (the street layer lays them where OSM's crossings are): a blister pad where each meets the kerb, and a
-     crossing sign at each end */
+  /* the zebras where OSM's footways cross the two asphalt legs (the street layer guesses zebras on main streets only):
+     stripes 0.5 m wide and 4 m long along the street as there, a blister pad where each meets the kerb and a crossing
+     sign at each end */
   // a crossing sign at p = [x, z, y]; toward: where the plate looks
   const sign = (p, toward) => { const y0 = p[2]; lmBar(G, [p[0], y0, p[1]], [p[0], y0 + 2.75, p[1]], 0.06, STEEL);
     const s = [-toward[1], toward[0]], c = [p[0] - toward[0] * 0.05, p[1] - toward[1] * 0.05], P = (a, h) => [c[0] + s[0] * a, y0 + h, c[1] + s[1] * a];
@@ -91,7 +90,10 @@ function lmVienibasRigas(K0) {
     const c2 = [c[0] + toward[0] * 0.01, c[1] + toward[1] * 0.01], Q = (a, h) => [c2[0] + s[0] * a, y0 + h, c2[1] + s[1] * a];
     polyA(G, [Q(-0.24, 2.21), Q(0.24, 2.21), Q(0, 2.66)], hb('#f1f1ee'), toward[0], 0, toward[1]); };
   for (const [Z, d, nA, nB, yA, yB] of [[[-1543.6, 1323.5], dN, wN, eN, WH, 0], [[-1546.9, 1335.2], dW, nW, [-nW[0], -nW[1]], WH, 0]]) {
-    const s = (Z[0] - NODE[0]) * d[0] + (Z[1] - NODE[1]) * d[1];
+    const s = (Z[0] - NODE[0]) * d[0] + (Z[1] - NODE[1]) * d[1], n = [-d[1], d[0]];
+    for (let j = 0; j < 5; j++) { const c = -2.2 + j * 1.1, v = mark.v;
+      for (const [a, b] of [[-2, -0.25], [-2, 0.25], [2, -0.25], [2, 0.25]]) { const p = at(NODE, d, s + a, n, c + b); mark.vert(p[0], 0, p[1], 0, 1, 0, WHITE); }
+      mark.triUp(v, v + 1, v + 3); mark.triUp(v, v + 3, v + 2); }
     for (const [n, y] of [[nA, yA], [nB, yB]]) {
       tact(at(NODE, d, s - 1.5, n, KERB + 0.45), at(NODE, d, s + 1.5, n, KERB + 0.45), 0.3, y + 0.012);
       // traffic keeps right: on this side it comes from out the leg (d) when n is right of its heading −d
@@ -108,14 +110,16 @@ function lmVienibasRigas(K0) {
     const a = [A[0] - n[0] * 0.55, A[1] - n[1] * 0.55], b = [B[0] - n[0] * 0.55, B[1] - n[1] * 0.55], d = unit(a, b);
     tact([a[0] + d[0] * 0.6, a[1] + d[1] * 0.6], [b[0] - d[0] * 0.6, b[1] - d[1] * 0.6], 0.2, WH + 0.009);
   };
-  // along the square, west of the western track, in line with the east sidewalk of Vienības iela
-  { const dB = unit(TRK_B[0], TRK_B[1]), wB = side(dB, [-1, 0.6]), e0 = at(TRK_B[0], dB, 0, wB, 1.45), W = offLine(VN_N, 5.62, [1, -0.6]);
-    const onE = (p, dir) => { const dd = dir[0] * dB[1] - dir[1] * dB[0], t = ((e0[0] - p[0]) * dB[1] - (e0[1] - p[1]) * dB[0]) / dd; return [p[0] + dir[0] * t, p[1] + dir[1] * t]; };
-    const Ws = at(NODE, dN, SPLAT, eN, 5.62), Wn = W[1], Es = onE(Ws, eN), En = onE(Wn, unit(P_RING[1], P_RING[0]));
-    platform([Ws, W[2], Wn, En, Es], Es, En, [-wB[0], -wB[1]]);
-    face([Es, Ws], 0, WH, sh(PAVE, 0.72), dN.map(v => -v)); face([Wn, En], 0, WH, sh(PAVE, 0.72), dN);
+  /* along the square, west of the western track, in line with the east sidewalk of Vienības iela; north of where the
+     northbound carriageway splits off it narrows between that and the track, and ends where 2 m are left */
+  { const dB = unit(TRK_B[0], TRK_B[1]), wB = side(dB, [-1, 0.6]), e0 = at(TRK_B[0], dB, 0, wB, 1.45);
+    const wide = p => (p[0] - e0[0]) * wB[0] + (p[1] - e0[1]) * wB[1];   // how far p lies west of the edge towards the track
+    const Ws = at(NODE, dN, SPLAT, eN, 5.62), M = eastEdge(5.62), rate = dE2[0] * wB[0] + dE2[1] * wB[1];
+    const Wn = at(M, dE2, rate < 0 ? Math.max(0, wide(M) - 2) / -rate : 0, eE2, 0), En = at(Wn, wB, -wide(Wn), eE2, 0), Es = meet(Ws, eN, e0, dB);
+    platform([Ws, M, Wn, En, Es], Es, En, [-wB[0], -wB[1]]);
+    face([Es, Ws], 0, WH, sh(PAVE, 0.72), dN.map(v => -v)); face([Wn, En], 0, WH, sh(PAVE, 0.72), dB.map(v => -v));
     // the guard railing at its back, behind the kerb of the carriageway, open at the crossing
-    const R = offLine(VN_N, 3.45, [1, -0.6]), rl = [at(NODE, dN, SPLAT + 0.4, eN, 3.45), R[2], R[1]];
+    const rl = [at(NODE, dN, SPLAT + 0.4, eN, 3.45), eastEdge(3.45), at(Wn, eE2, -(5.62 - 3.45), dE2, 0)];
     for (let i = 0; i < rl.length - 1; i++) {
       const A = rl[i], B = rl[i + 1], L = Math.hypot(B[0] - A[0], B[1] - A[1]), d = unit(A, B), P = (s, y) => [A[0] + d[0] * s, WH + y, A[1] + d[1] * s];
       lmBar(G, P(0, 0.98), P(L, 0.98), 0.05, IRON); lmBar(G, P(0, 0.16), P(L, 0.16), 0.04, IRON);
@@ -149,7 +153,7 @@ function lmVienibasRigas(K0) {
   }
 
   const add = (b, mat, order) => { const m = b.mesh(mat); if (m) { m.renderOrder = order; m.frustumCulled = false; m.receiveShadow = true; scene.add(m); } };
-  add(floor, M_PAVE, -33.95); add(band, M_PAVE, -33.9); add(asph, M_ASPH, -34.3); add(slab, M_PAVE, -33.8);
+  add(floor, M_PAVE, -33.95); add(band, M_PAVE, -33.9); add(asph, M_ASPH, -34.3); add(slab, M_PAVE, -33.8); add(mark, M_MARK, -32.9);
   const tm = new THREE.Mesh(tg, std({ map: toTex(cv, true, true), roughness: 0.9, metalness: 0 }, 'lm-vr-tact'));
   tm.renderOrder = -32.8; tm.frustumCulled = false; tm.receiveShadow = true; scene.add(tm);
 }

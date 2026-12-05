@@ -13,6 +13,7 @@ import { pip } from '../core/util.js';
    as citydata.js keeps them. */
 const NODE = [-1539.7, 1330.4];
 const VN_N = [[-1599.0, 1238.6], [-1579.1, 1269.7], [-1564.7, 1288.6], [-1539.7, 1330.4]];   // Vienības iela north of the node
+const VN_E = [[-1564.7, 1288.6], [-1575.1, 1258.6]];          // its northbound carriageway, split off at VN_N[2]
 const VN_S = [[-1528.0, 1333.1], [-1491.5, 1394.3]];          // and south of it (its slight bend straightened)
 const RG_W = [[-1539.7, 1330.4], [-1546.9, 1335.2], [-1634.0, 1386.8]];   // Rīgas iela west of the node
 const FOOT = [[-1525.2, 1319.8], [-1481.2, 1391.0]];          // the footway along the garden of the Unity House
@@ -46,6 +47,7 @@ const sW = side(dW, [0.6, 1]);     // south of the western leg
 const nW = [-sW[0], -sW[1]];       // north of it, towards the corner
 const dS = unit(VN_S[0], VN_S[1]), eS = side(dS, [1, -0.6]);
 const dF = unit(FOOT[0], FOOT[1]), eF = side(dF, [1, -0.6]);
+const dE2 = unit(VN_E[0], VN_E[1]), eE2 = side(dE2, [1, -0.6]);   // up the northbound carriageway, and east of it
 
 /* The west corner: kerb lines KERB off both asphalt legs, rounded with radius CR. K is where the two kerb lines meet,
    T1 / T2 where the arc leaves them, CC the arc's centre. */
@@ -72,20 +74,43 @@ const ARC_E = (() => {   // the asphalt's outer corner east of the node: a quart
   const o = []; for (let k = 0; k <= 8; k++) { const a = a0 + da * k / 8; o.push([NODE[0] + Math.cos(a) * KERB, NODE[1] + Math.sin(a) * KERB]); } return o; })();
 const SAULES = [[-1486.4, 1394.6], [-1469.1, 1382.9]], dSa = unit(SAULES[0], SAULES[1]), nSa = side(dSa, [-0.5, -1]);   // the floor stops 3.2 m short of Saules iela
 const cutS = at(SAULES[0], dSa, 0, nSa, HW + 0.2);
-const sideN = offLine(VN_N, 5.6, [1, -0.6]);   // under the outer edge of the platform
+/* north of VN_N[2] the street is a pair of carriageways; the floor runs up the outer edge of the east sidewalk of the
+   eastern (northbound) one: the point at offset t east of both carriageways where they meet, and on the eastern one */
+const eastEdge = t => meet(at(VN_N[2], dN, 0, eN, t), dN, at(VN_E[0], dE2, 0, eE2, t), dE2);
+const P_N0 = [-1558.7, 1263.8], P_N1 = [-1574.6, 1266.3];   // the north end of the floor, across both tracks
 const P_RING = [
-  [-1558.7, 1263.8], [-1574.6, 1266.3],                        // the north end, across both tracks
-  sideN[2], at(NODE, dN, SPLAT, eN, 5.6), at(NODE, dN, SPLAT, eN, KERB), at(NODE, dN, 0, eN, KERB),
+  P_N0, meet(P_N0, unit(P_N0, P_N1), at(VN_E[0], dE2, 0, eE2, 5.6), dE2),
+  eastEdge(5.6), at(NODE, dN, SPLAT, eN, 5.6), at(NODE, dN, SPLAT, eN, KERB), at(NODE, dN, 0, eN, KERB),
   ...ARC_E.slice(1, -1),
   at(NODE, dW, 0, sW, KERB), at(NODE, dW, 13.8, sW, KERB), [-1545.9, 1346.5], [-1531.4, 1338.1],   // Rīgas iela 22, its north front
   meet(at(VN_S[0], dS, 0, eS, -4.6), dS, cutS, dSa), meet(at(FOOT[0], dF, 0, eF, 1.05), dF, cutS, dSa),
   meet(at(FOOT[0], dF, 0, eF, 1.05), dF, [-1523.4, 1325.0], [0.8528, -0.5223]),   // up the footway to the square's south edge
-  [-1523.4, 1325.0], [-1526.4, 1320.5], [-1529.7, 1315.3], [-1547.7, 1285.4]
+  // the straight west edge of the square (OSM's pedestrian area) taken 0.25 m into it, so that no ground shows between
+  [-1523.19, 1324.87], [-1547.49, 1285.27]
 ];
 const P_FLAT = new Float32Array(P_RING.flat());
 const P_BB = [Math.min(...P_RING.map(p => p[0])), Math.min(...P_RING.map(p => p[1])), Math.max(...P_RING.map(p => p[0])), Math.max(...P_RING.map(p => p[1]))];
 // whether (x, z) lies on the paved floor: the street layer lays tram rails there flush, without ballast or sleepers
 function vrTramPaved(x, z) { return x >= P_BB[0] && x <= P_BB[2] && z >= P_BB[1] && z <= P_BB[3] && pip(x, z, P_FLAT); }
+
+/* The stub of Rīgas iela east of the node runs on to the edge of the square, where the pedestrian Rīgas iela goes on:
+   its asphalt lies under the floor, but its square end stuck out over the paving of the square. The street layer starts
+   a carriageway that ends at one of these points (within 1.5 m) so many metres in from it: [x, z, metres]. */
+const VR_TRIM = [[-1525.2, 1319.8, 6.0]];
+// the points p (pairs x, z flat) of a carriageway, cut back at an end listed in VR_TRIM; [points, start cut, end cut]
+function vrTrim(p) {
+  let a = p, cut0 = false, cut1 = false;
+  const back = (q, d) => {   // q with its first d metres cut off
+    let s = 0;
+    for (let i = 0; i + 3 < q.length; i += 2) { const l = Math.hypot(q[i + 2] - q[i], q[i + 3] - q[i + 1]); if (s + l > d) { const t = (d - s) / l, o = [q[i] + (q[i + 2] - q[i]) * t, q[i + 1] + (q[i + 3] - q[i + 1]) * t]; return Float32Array.from([...o, ...q.slice(i + 2)]); } s += l; }
+    return q; };
+  const rev = q => { const o = new Float32Array(q.length); for (let i = 0; i < q.length; i += 2) { o[i] = q[q.length - 2 - i]; o[i + 1] = q[q.length - 1 - i]; } return o; };
+  for (const [x, z, d] of VR_TRIM) {
+    if (Math.hypot(a[0] - x, a[1] - z) < 1.5) { a = back(a, d); cut0 = true; }
+    else if (Math.hypot(a[a.length - 2] - x, a[a.length - 1] - z) < 1.5) { a = rev(back(rev(a), d)); cut1 = true; }
+  }
+  return [a, cut0, cut1];
+}
 
 /* Capsules [x1, z1, x2, z2, r] where the street layer's own kerbs, raised sidewalks, gutters and markings stop: on the
    paved stub of Rīgas iela east of the node, on the south side of Rīgas iela by the corner house, at the end of the
@@ -109,4 +134,4 @@ const VR_CAPS = [
 const VR_TREES = [[-1516.4, 1322.0, 1, 5.2, 13.6], [-1500.2, 1311.6, 1, 5.6, 15.8]];
 for (let k = 0; k < 7; k++) { const p = at(FOOT[0], dF, 22 + k * 5.5, eF, 3.5); VR_TREES.push([p[0], p[1], 1, 1.1, 10.5 + (k % 3) * 0.6]); }
 
-export { CC, CR, FOOT, HW, K, KERB, NODE, P_RING, RG_W, SPLAT, T1, T2, TRK_A, TRK_B, VN_N, VN_S, VR_CAPS, VR_TREES, along, at, cornerArc, dF, dN, dS, dW, eF, eN, eS, nW, offLine, sT1, sT2, sW, side, unit, vrTramPaved, wN };
+export { CC, CR, FOOT, HW, K, KERB, NODE, P_RING, RG_W, SPLAT, T1, T2, TRK_A, TRK_B, VN_E, VN_N, VN_S, VR_CAPS, VR_TREES, VR_TRIM, along, at, cornerArc, dE2, dF, dN, dS, dW, eE2, eF, eN, eS, eastEdge, meet, nW, offLine, sT1, sT2, sW, side, unit, vrTramPaved, vrTrim, wN };
