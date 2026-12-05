@@ -9,7 +9,6 @@
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
 | Claude | claude/magical-hamilton-fh8tt9 | Фото-текстуры земли (трава, асфальт, брусчатка, гравий) | src/render/textures.js, textures/detail_*.webp |
-| Claude | claude/incomplete-phone-task-40c52a | Телефон рисует меньше треугольников (доводка claude/mobile-perf-fa0657) | src/render/chunks.js, src/render/near.js, src/world/trees.js, src/world/lamps.js, src/core/env.js |
 
 ## Автономный цикл улучшений
 
