@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { U, camera, renderer, scene } from './renderer.js';
+import { U, camera, renderer } from './renderer.js';
 
 /* ---------- the cover of the rain: what stands over each point near the eye ----------
    The rain of the storm (src/game/storm-fx.js) fell through everything: the deck of a bridge, the vault of a passage,
@@ -11,7 +11,8 @@ import { U, camera, renderer, scene } from './renderer.js';
    stays dry under it.
    The map is drawn by three's own shadow renderer, as the lamp maps of src/render/lamp-shadows.js are: only what casts
    a shadow (not the sky, the water, the glass, the smoke), with the same depth materials (the alpha cut-outs of the
-   leaves), and what moves is left out (sm.render of lamp-shadows.js hides it). One catch: for a one-sided material the
+   leaves), and what moves is left out (sm.render of lamp-shadows.js hides it). Like those maps it is drawn inside
+   the render of the frame, in its shadow step: outside renderer.render three has no state of a frame to draw with. One catch: for a one-sided material the
    shadow renderer draws the back faces (the trick against shadow acne), and from straight above the back of a roof is
    its underside, or nothing — of a box of a house only the edges of its walls would be left in the map. So the camera
    is mirrored (its top and bottom swapped): every triangle turns its winding on the screen, and the faces three asks
@@ -47,8 +48,10 @@ function target() {
   const t = new THREE.WebGLRenderTarget(RES, RES, { format: THREE.RedFormat, depthTexture: d, generateMipmaps: false });
   renderer.initRenderTarget(t); return t;
 }
-function draw(x, y, z) {
-  const t0 = performance.now(), sm = renderer.shadowMap, tx = 2 * HALF / RES;
+const sm = renderer.shadowMap;
+let base = null, want = false;
+function draw(sc, x, y, z) {
+  const t0 = performance.now(), tx = 2 * HALF / RES;
   cx = Math.round(x / tx) * tx; cz = Math.round(z / tx) * tx; cy = y;   // on the map's own texel grid: a roof edge does not crawl from one drawing to the next
   cam.position.set(cx, cy + UP, cz); cam.lookAt(cx, cy + UP - 1, cz); cam.updateMatrixWorld();
   LIGHT.shadow.fr.setFromProjectionMatrix(M4.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse), cam.coordinateSystem);
@@ -57,18 +60,30 @@ function draw(x, y, z) {
   // the shadow renderer leaves its white clear colour behind and spends the flag of the sun's cascades: both put back
   renderer.getClearColor(CC); const ca = renderer.getClearAlpha(), nu = sm.needsUpdate;
   sm.needsUpdate = true;
-  try { sm.render([LIGHT], scene, cam); } finally { sm.needsUpdate = nu; renderer.setClearColor(CC, ca); }
+  try { base.call(sm, [LIGHT], sc, cam); } finally { sm.needsUpdate = nu; renderer.setClearColor(CC, ca); }
   U.uRainCover.value.set(cx, cz, 1 / (2 * HALF), 1);
   U.uRainCoverY.value.set(cy + UP - 1, UP + DOWN - 1);   // orthographic: the depth is linear from the near plane (1 m under the camera) to the far
   STAT.draws++; STAT.ms = +(performance.now() - t0).toFixed(2);
 }
-// each frame of the storm (storm-fx.js): on — the storm's rain or its wet ground may be within the map
+/* the shadow step of every render: after the maps of the frame (the sun's, the lamps'), for the main camera only, the
+   cover when it is wanted and the eye has gone far enough. Hooked over sm.render at the first frame of the storm, when
+   lamp-shadows.js has long hooked its own: so this is the outer one, the lamp maps' own passes do not come here, and
+   this pass, through theirs, has what moves hidden. */
+function hook() {
+  base = sm.render;
+  sm.render = function (lights, sc, c) {
+    base.call(this, lights, sc, c);
+    if (!want || c !== camera || !sm.enabled) return;
+    const p = camera.position;
+    if (U.uRainCover.value.w === 0 || Math.max(Math.abs(p.x - cx), Math.abs(p.z - cz)) > STEP || Math.abs(p.y - cy) > LIFT) draw(sc, p.x, p.y, p.z);
+  };
+}
+// each frame of the storm (storm-fx.js): on — the storm's rain or its wet ground may be within the map; the map itself
+// is drawn in the render of the frame that follows
 function rainCoverTick(on) {
-  const u = U.uRainCover.value;
-  STAT.on = on = on && renderer.shadowMap.enabled;
-  if (!on) { u.w = 0; return; }
-  const p = camera.position;
-  if (u.w === 0 || Math.max(Math.abs(p.x - cx), Math.abs(p.z - cz)) > STEP || Math.abs(p.y - cy) > LIFT) draw(p.x, p.y, p.z);
+  STAT.on = want = on && sm.enabled;
+  if (want && !base) hook();
+  if (!want) U.uRainCover.value.w = 0;
 }
 
 /* GLSL for a shader that reads the map (the uniforms are U.tRainCover, U.uRainCover, U.uRainCoverY) */
