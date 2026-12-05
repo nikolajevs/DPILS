@@ -1555,8 +1555,8 @@ body.storm .mp-top { display: none; }
    left; the small actions (grenade, med kit, inventory, next weapon, chat, held scoreboard) in a row above. The
    walking joystick and the look stay on the view itself (src/game/input.js). The layer lives only in a living fight
    and fades under the windows; the buttons keep their pointer events while faded, so a held fire still gets its
-   release. The HUD yields the bottom corners: the health and the weapon stand together at the left, the belt is
-   always out and answers a tap, the menu bar is one scrollable row. */
+   release. On phones the HUD keeps health and equipment in the left lane, the main fight buttons in the right lane,
+   the utility controls in a compact rail, and the weapon belt scrolls within the screen width. The menu bar is one row. */
 #touch { position: fixed; inset: 0; z-index: 7; pointer-events: none; opacity: 0; transition: opacity .18s; }
 body.mp:not(.dead) #touch { opacity: 1; }
 body.mp:has(.mp-settings:not([hidden]), .bigmap:not([hidden]), .mp-dead:not([hidden]), .mp-end:not([hidden]), .start:not([hidden]), .auth:not([hidden]), .credits:not([hidden])) #touch { opacity: 0; }
@@ -1583,8 +1583,9 @@ body.mp:not(.dead) #touch .t-btn { pointer-events: auto; }
   body.mp .bar .btn kbd { display: none; }
   /* the bottom row: health and weapon together at the left, the right corner belongs to the fire cluster */
   body.mp .mp-stat { bottom: calc(var(--hud-b) + 58px); justify-content: flex-start; gap: 10px; }
-  body.mp .mp-slots { left: var(--hud-l); right: auto; bottom: calc(var(--hud-b) + 160px); opacity: 1; translate: 0 0; pointer-events: auto; }
-  body.mp .mp-slots span { cursor: pointer; }
+  body.mp .mp-slots { left: var(--hud-l); right: auto; bottom: calc(var(--hud-b) + 160px); width: min(50vw, 420px); max-width: calc(100vw - var(--hud-l) - 120px); overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: none; touch-action: pan-x; opacity: 1; translate: 0 0; pointer-events: auto; }
+  body.mp .mp-slots::-webkit-scrollbar { display: none; }
+  body.mp .mp-slots span { flex: none; cursor: pointer; }
   body.mp .mp-chat { bottom: calc(var(--hud-b) + 170px); }
   .mp-it, .mp-nd { pointer-events: auto; cursor: pointer; }
   .mp-it kbd, .mp-nadeset kbd { display: none; }
@@ -1597,9 +1598,9 @@ body.mp:not(.dead) #touch .t-btn { pointer-events: auto; }
 @media (min-width: 641px) and (pointer: coarse) {   /* sideways: the grenade menu stands under the score, clear of the HUD chips it would cover left of the crosshair */
   .nade-menu { top: calc(64px + env(safe-area-inset-top, 0px)); right: auto; left: 50%; transform: translateX(-50%); }
 }
-@media (max-width: 700px) and (min-height: 501px) and (pointer: coarse) {   /* a phone held upright: the left column stacks, the cluster climbs over it */
+@media (max-width: 700px) and (min-height: 501px) and (pointer: coarse) {   /* a phone held upright: status stays in the left lane; the right-thumb actions form a narrow utility rail above fire */
   body.mp .mp-stat { flex-direction: column; align-items: flex-start; gap: 6px; }
-  body.mp .mp-slots { bottom: calc(var(--hud-b) + 216px); }
+  body.mp .mp-slots { bottom: calc(var(--hud-b) + 270px); }
   body.mp .mp-chat { bottom: calc(var(--hud-b) + 224px); }
   #touch .t-fire { width: 84px; height: 84px; bottom: calc(var(--hud-b) + 60px); }
   #touch .t-aim { width: 52px; height: 52px; right: calc(var(--hud-r) + 14px); bottom: calc(var(--hud-b) + 152px); }
@@ -1607,7 +1608,7 @@ body.mp:not(.dead) #touch .t-btn { pointer-events: auto; }
   #touch .t-reload { width: 46px; height: 46px; right: calc(var(--hud-r) + 106px); bottom: calc(var(--hud-b) + 132px); }
   #touch .t-crouch { width: 46px; height: 46px; right: calc(var(--hud-r) + 104px); bottom: calc(var(--hud-b) + 188px); }
   #touch .t-run { width: 46px; height: 46px; right: calc(var(--hud-r) + 160px); bottom: calc(var(--hud-b) + 188px); }
-  #touch .t-acts { bottom: calc(var(--hud-b) + 268px); gap: 6px; }
+  #touch .t-acts { display: grid; grid-template-columns: repeat(2, 42px); bottom: calc(var(--hud-b) + 284px); gap: 6px; }
   #touch .t-acts .t-btn { width: 42px; height: 42px; }
   .nade-menu { top: calc(50% - 130px); }   /* the row of kinds over the crosshair, clear of the action row under it */
 }

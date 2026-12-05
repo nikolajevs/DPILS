@@ -23,7 +23,7 @@ canvas.addEventListener('pointerdown', e => {
 canvas.addEventListener('pointermove', e => {
   if (e.pointerType === 'touch') {
     if (e.pointerId === joyId) { let dx = e.clientX - jx, dy = e.clientY - jy; const l = Math.hypot(dx, dy), m = 50; if (l > m) { dx *= m / l; dy *= m / l; } touch.mx = dx / m; touch.mz = -dy / m; $('joyKnob').style.transform = `translate(${dx}px,${dy}px)`; }
-    else if (e.pointerId === lookId) { look(e.clientX - lx, e.clientY - ly, 0.005 * SET.sens * (STATE.aimK || 1)); lx = e.clientX; ly = e.clientY; }   // the touch look follows the sensitivity and the sight's own slower turn (mp.js aimK)
+    else if (e.pointerId === lookId) { look(e.clientX - lx, e.clientY - ly, 0.005 * SET.touchSens * (STATE.aimK || 1)); lx = e.clientX; ly = e.clientY; }   // touch has its own sensitivity; aimK still slows the sight's turn (mp.js)
   } else if (STATE.locked || drag) look(e.movementX || 0, e.movementY || 0, 0.0023 * SET.sens * camera.fov / SET.fov * (STATE.aimK || 1));   // zoomed in (the scope) the mouse turns slower; aimK: the sensitivity in the sight (Настройки → Оптика, set by mp.js)
 });
 const up = e => {
