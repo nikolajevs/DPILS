@@ -16,8 +16,8 @@ import { U, camera, renderer } from './renderer.js';
    catch: for a one-sided material the shadow renderer draws the back faces (the trick against shadow acne), and from
    straight above the back of a roof is its underside, or nothing; and the deck of a bridge casts no shadow of its own
    (tram-wires.js), only its steel and concrete underside does, which faces down. So in this pass every depth material
-   is drawn from both sides (onBeforeShadow, for this pass only): the map keeps the topmost face over each point, up
-   or down, roof or soffit.
+   is drawn from both sides (onBeforeShadow of meshes and batches, for this pass only): the map keeps the topmost face
+   over each point, up or down, roof or soffit.
    A 96 m square round the eye at 512² (19 cm a texel), drawn again only when the eye has gone 12 m from its middle or
    20 m up or down: a pass like one map of a lamp (a few hundred draw calls), every couple of seconds at a run. Only
    while the storm's weather is near and only with shadows on (the page always has them, «высокая»); without the map
@@ -38,8 +38,11 @@ const cam = LIGHT.shadow.camera;
 cam.up.set(0, 0, -1);   // north up the map: u grows with x, v against z (see rainRoof)
 let rt = null, cx = 0, cy = -1e9, cz = 0;
 const M4 = new THREE.Matrix4(), CC = new THREE.Color();
-const O3 = THREE.Object3D.prototype, ownShadow = O3.onBeforeShadow;
-function bothSides(r, o, c, sc, g, depth) { depth.side = THREE.DoubleSide; }   // three sets the side anew at each use: the sun's next pass has its own
+// both sides for this pass: three sets the side anew at each use, so the sun's next pass has its own. A BatchedMesh (the
+// houses, src/render/batch.js) has an onBeforeShadow of its own (it culls its pieces for the shadow camera): wrapped too
+const O3 = THREE.Object3D.prototype, BM = THREE.BatchedMesh.prototype, o3Shadow = O3.onBeforeShadow, bmShadow = BM.onBeforeShadow;
+function o3Both(r, o, c, sc, g, depth) { depth.side = THREE.DoubleSide; }
+function bmBoth(r, o, c, sc, g, depth, grp) { bmShadow.call(this, r, o, c, sc, g, depth, grp); depth.side = THREE.DoubleSide; }
 
 U.tRainCover = { value: null };
 U.uRainCover = { value: new THREE.Vector4(0, 0, 1 / (2 * HALF), 0) };   // the middle of the map x, z; 1 / its side; on
@@ -62,8 +65,8 @@ function draw(sc, x, y, z) {
   LIGHT.shadow.map = rt;
   // the shadow renderer leaves its white clear colour behind and spends the flag of the sun's cascades: both put back
   renderer.getClearColor(CC); const ca = renderer.getClearAlpha(), nu = sm.needsUpdate;
-  sm.needsUpdate = true; O3.onBeforeShadow = bothSides;
-  try { base.call(sm, [LIGHT], sc, cam); } finally { O3.onBeforeShadow = ownShadow; sm.needsUpdate = nu; renderer.setClearColor(CC, ca); }
+  sm.needsUpdate = true; O3.onBeforeShadow = o3Both; BM.onBeforeShadow = bmBoth;
+  try { base.call(sm, [LIGHT], sc, cam); } finally { O3.onBeforeShadow = o3Shadow; BM.onBeforeShadow = bmShadow; sm.needsUpdate = nu; renderer.setClearColor(CC, ca); }
   U.uRainCover.value.set(cx, cz, 1 / (2 * HALF), 1);
   U.uRainCoverY.value.set(cy + UP - 1, UP + DOWN - 1);   // orthographic: the depth is linear from the near plane (1 m under the camera) to the far
   STAT.draws++; STAT.ms = +(performance.now() - t0).toFixed(2);
