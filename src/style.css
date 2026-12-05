@@ -80,18 +80,21 @@ body { margin: 0; background: var(--page); color: var(--ink); font-family: var(-
 button:focus-visible, a:focus-visible, .mini:focus-visible { outline: 2px solid var(--brick); outline-offset: 2px; }
 
 /* the crosshair: four lines and a centre dot (a ring for the shotgun); the gap follows the real spread of the shots,
-   the colour warns about the magazine, and a ring around it counts the reload down. Sizes come from mp.js as custom properties. */
-.cross { position: fixed; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; z-index: 6; --gap: 6px; --len: 9px; --th: 2px; --col: rgba(255, 255, 255, .92); }
-.cross i, .cross .c-dot { position: absolute; background: var(--col); box-shadow: 0 0 0 1px rgba(0, 0, 0, .45); }
+   the colour warns about the magazine, and a ring around it counts the reload down. Sizes come from mp.js as custom
+   properties (settings.js crossLook): --gap/--len/--th the lines, --rr/--rth the ring, --dot the dot, --ol the dark
+   outline, --alpha how see-through the marks are. data-style is the shape of Настройки → Прицел: cross, tee (no top
+   line), circle, crossCircle, dot, none; ring is the shotgun's pellet cone. The panel's preview uses the same marks. */
+.cross { position: fixed; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; z-index: 6; --gap: 6px; --len: 9px; --th: 2px; --col: rgba(255, 255, 255, .92); --rr: 0px; --rth: 2px; --dot: 2px; --ol: rgba(0, 0, 0, .45); --alpha: 1; }
+.cross i, .cross .c-dot { position: absolute; background: var(--col); box-shadow: 0 0 0 1px var(--ol); opacity: var(--alpha); }
 .cross .c-t { width: var(--th); height: var(--len); left: calc(var(--th) / -2); bottom: var(--gap); }
 .cross .c-b { width: var(--th); height: var(--len); left: calc(var(--th) / -2); top: var(--gap); }
 .cross .c-l { height: var(--th); width: var(--len); top: calc(var(--th) / -2); right: var(--gap); }
 .cross .c-r { height: var(--th); width: var(--len); top: calc(var(--th) / -2); left: var(--gap); }
-.cross .c-dot { width: 2px; height: 2px; margin: -1px 0 0 -1px; border-radius: 50%; }
+.cross .c-dot { width: var(--dot); height: var(--dot); margin: calc(var(--dot) / -2) 0 0 calc(var(--dot) / -2); border-radius: 50%; }
 .cross.nodot .c-dot { display: none; }
-.cross .c-ring { display: none; position: absolute; box-sizing: border-box; width: calc(var(--gap) * 2); height: calc(var(--gap) * 2); margin: calc(var(--gap) * -1) 0 0 calc(var(--gap) * -1); border-radius: 50%; border: var(--th) solid var(--col); box-shadow: 0 0 0 1px rgba(0, 0, 0, .45), inset 0 0 0 1px rgba(0, 0, 0, .45); }
-.cross.ring i { display: none; }
-.cross.ring .c-ring { display: block; }
+.cross .c-ring { display: none; position: absolute; box-sizing: border-box; width: calc(var(--rr) * 2); height: calc(var(--rr) * 2); margin: calc(var(--rr) * -1) 0 0 calc(var(--rr) * -1); border-radius: 50%; border: var(--rth) solid var(--col); box-shadow: 0 0 0 1px var(--ol), inset 0 0 0 1px var(--ol); opacity: var(--alpha); }
+.cross[data-style="tee"] .c-t, .cross[data-style="circle"] i, .cross[data-style="ring"] i, .cross[data-style="dot"] i, .cross[data-style="none"] i { display: none; }
+.cross[data-style="circle"] .c-ring, .cross[data-style="crossCircle"] .c-ring, .cross[data-style="ring"] .c-ring { display: block; }
 .cross .c-re { position: absolute; left: -21px; top: -21px; width: 42px; height: 42px; transform: rotate(-90deg); opacity: 0; transition: opacity .12s; }
 .cross .c-re circle { fill: none; stroke: #ffc24d; stroke-width: 2.5; stroke-linecap: round; stroke-dasharray: 106.81; filter: drop-shadow(0 0 1px rgba(0, 0, 0, .7)); }
 .cross.reloading .c-re { opacity: 1; }
@@ -294,9 +297,16 @@ button:focus-visible, a:focus-visible, .mini:focus-visible { outline: 2px solid 
 .mp-scope .r1 { top: 50%; left: calc(50% + 6vmin); } .mp-scope .r2 { top: 50%; left: calc(50% + 12vmin); } .mp-scope .r3 { top: 50%; left: calc(50% + 18vmin); }
 .mp-scope em { left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px 0 0 -2px; border-radius: 50%; background: #e03528; box-shadow: 0 0 3px rgba(224, 53, 40, .7); }
 /* the red dot of a mounted collimator: the arms stay in view, only the dot replaces the crosshair */
-.mp-dot { position: fixed; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: #ff2a1a; box-shadow: 0 0 6px 2px rgba(255, 42, 26, .75), 0 0 18px 6px rgba(255, 42, 26, .28); pointer-events: none; z-index: 4; }
+.mp-dot { --rd: #ff2a1a; --rd1: rgba(255, 42, 26, .75); --rd2: rgba(255, 42, 26, .28); --rds: 6px; position: fixed; left: 50%; top: 50%; width: var(--rds); height: var(--rds); margin: calc(var(--rds) / -2) 0 0 calc(var(--rds) / -2); border-radius: 50%; background: var(--rd); box-shadow: 0 0 6px 2px var(--rd1), 0 0 18px 6px var(--rd2); pointer-events: none; z-index: 4; }   /* colour and size: Настройки → Оптика (mp.js applySights) */
 .mp-dot .dot-hint { position: absolute; left: 50%; top: 16px; transform: translateX(-50%); white-space: nowrap; font: 600 11px/1 'Segoe UI', system-ui, sans-serif; letter-spacing: .3px; color: rgba(255, 255, 255, .82); text-shadow: 0 1px 3px rgba(0, 0, 0, .9); transition: opacity .2s; }
 .mp-dot .dot-hint.cd { opacity: .35; }
+/* the illuminated reticle (Настройки → Оптика → Сетка): the thin lines, the dots and the range marks glow in the chosen
+   colour, the thick posts stay black; without the range marks (BDC) only the cross and the mil dots are left */
+.mp-scope[data-ret="red"] { --ret: #ff3b2a; --ret-glow: rgba(255, 59, 42, .75); }
+.mp-scope[data-ret="green"] { --ret: #46f05a; --ret-glow: rgba(70, 240, 90, .7); }
+.mp-scope[data-ret="red"] i, .mp-scope[data-ret="red"] s, .mp-scope[data-ret="green"] i, .mp-scope[data-ret="green"] s, .mp-scope[data-ret="green"] em { background: var(--ret); box-shadow: 0 0 3px var(--ret-glow); }
+.mp-scope[data-ret="red"] s.b1::after, .mp-scope[data-ret="red"] s.b3::after, .mp-scope[data-ret="green"] s.b1::after, .mp-scope[data-ret="green"] s.b3::after { color: var(--ret); text-shadow: 0 0 3px var(--ret-glow); }
+.mp-scope.nobdc s.b1, .mp-scope.nobdc s.b2, .mp-scope.nobdc s.b3 { display: none; }
 .mp-scope .sc-mag { left: 50%; top: calc(50% + 30vmin); transform: translateX(-50%); background: none; font: 600 12px/1 'Segoe UI', system-ui, sans-serif; letter-spacing: .5px; color: rgba(225, 230, 235, .8); text-shadow: 0 1px 2px rgba(0, 0, 0, .8); }
 .mp-settings { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; background: rgba(0, 0, 0, .45); padding: 12px; }
 .mp-settings[hidden] { display: none; }
@@ -305,6 +315,9 @@ button:focus-visible, a:focus-visible, .mini:focus-visible { outline: 2px solid 
 .mp-settings h3 { margin: 4px 0 0; font: 500 12px/1.3 var(--f-body); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .set-group { display: grid; gap: 10px; } .set-row { display: grid; grid-template-columns: 190px 1fr 64px; gap: 10px; align-items: center; font: 500 14px/1.3 var(--f-body); }
 .set-row.check { grid-template-columns: auto 1fr; } .set-row b { text-align: right; font-weight: 600; }
+/* the columns may shrink below their content, the slider with them, so a long label never pushes the panel wider than
+   the screen; on a phone the label of a slider takes a line of its own above it (the 560px rule below) */
+.set-pane, .set-group { grid-template-columns: minmax(0, 1fr); } .set-row input[type="range"] { min-width: 0; } .set-row > span { min-width: 0; overflow-wrap: break-word; hyphens: auto; }
 .set-row.swatches, .set-row.sel { grid-template-columns: 190px 1fr; }
 .set-row select { font: 500 14px/1.3 var(--f-body); padding: 7px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-solid); color: var(--ink); min-width: 0; }
 .set-row select:focus { outline: 2px solid var(--brick); outline-offset: 0; border-color: transparent; }
@@ -329,7 +342,46 @@ button:focus-visible, a:focus-visible, .mini:focus-visible { outline: 2px solid 
 .mp-settings footer { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding-top: 12px; border-top: 1px solid var(--line); }
 .set-note { margin: 0; font: 400 12px/1.35 var(--f-body); color: var(--muted); }
 .set-key .btn.waiting { outline: 2px solid var(--brick); outline-offset: 1px; color: var(--brick); }
-@media (max-width: 560px) { .set-row { grid-template-columns: 1fr 1fr 52px; } .set-row.sel, .set-row.swatches { grid-template-columns: 1fr; } .set-keys { grid-template-columns: 1fr; } .set-tab { padding: 10px 9px 12px; font-size: 12.5px; gap: 5px; } .set-tab svg { width: 14px; height: 14px; } .set-note { display: none; } }
+/* Настройки → Прицел and Оптика: the previews, the ready crosshairs, the shapes, a colour of one's own, the code */
+.cross-prev { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); height: 88px; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); }
+.cross-prev > div { position: relative; }
+.cross-prev .cp-sky { background: linear-gradient(180deg, #a9cbe6, #dfeaf1); }
+.cross-prev .cp-leaf { background: radial-gradient(circle at 30% 35%, #8db35f 0 18%, transparent 19%), radial-gradient(circle at 72% 68%, #4f7a33 0 22%, transparent 23%), linear-gradient(160deg, #6f9a48, #3b5f2a); }
+.cross-prev .cp-wall { background: repeating-linear-gradient(0deg, #2a2d31 0 13px, #24272b 13px 14px), #2a2d31; }
+.cross.preview { position: absolute; z-index: 0; }
+@media (min-height: 560px) { .cross-prev { position: sticky; top: -16px; z-index: 2; box-shadow: 0 8px 14px -10px rgba(0, 0, 0, .45); } }
+.set-presets { display: flex; flex-wrap: wrap; gap: 6px; }
+.set-presets .btn { border-radius: 999px; padding: 7px 12px; }
+.set-seg { display: flex; flex-wrap: wrap; gap: 6px; }
+.set-seg button { min-width: 38px; height: 34px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--ink); font: 500 13px/1 var(--f-body); cursor: pointer; display: inline-grid; place-items: center; }
+.set-seg button.ico { padding: 0 8px; }
+.set-seg button svg { width: 20px; height: 20px; }
+.set-seg button:hover { background: var(--line); }
+.set-seg button[aria-pressed="true"] { border-color: var(--brick); color: var(--brick); box-shadow: inset 0 0 0 1px var(--brick); }
+.sw-pick { position: relative; display: inline-block; box-sizing: border-box; background: conic-gradient(#ff4d4d, #ffd84d, #6dff4d, #4dfff0, #4d6dff, #e04dff, #ff4d4d); }
+.sw-pick::after { content: ""; position: absolute; inset: 4px; border-radius: 50%; background: var(--pick, #fff); box-shadow: 0 0 0 1px rgba(0, 0, 0, .3); }
+.sw-pick input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: 0; padding: 0; }
+.sw-pick:focus-within { outline: 2px solid var(--brick); outline-offset: 2px; }
+.set-code { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin: 0; }
+.set-code input { font: 500 13px/1.3 ui-monospace, 'Cascadia Mono', Consolas, monospace; padding: 7px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-solid); color: var(--ink); min-width: 0; }
+.set-code input:focus { outline: 2px solid var(--brick); outline-offset: 0; border-color: transparent; }
+.set-hint.bad { color: var(--brick); font-weight: 600; }
+.set-sub-reset { justify-self: start; }
+.scope-prev { display: grid; grid-template-columns: 1fr 1fr; height: 88px; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); }
+.scope-prev .sp-red { position: relative; background: linear-gradient(180deg, #8fb2cf, #c9d8e2 60%, #6d7f64 61%, #55684c); }
+.scope-prev .sp-dot { --rd: #ff2a1a; --rd1: rgba(255, 42, 26, .75); --rd2: rgba(255, 42, 26, .28); --rds: 6px; position: absolute; left: 50%; top: 50%; width: var(--rds); height: var(--rds); margin: calc(var(--rds) / -2) 0 0 calc(var(--rds) / -2); border-radius: 50%; background: var(--rd); box-shadow: 0 0 6px 2px var(--rd1), 0 0 18px 6px var(--rd2); }
+.scope-prev .sp-ret { position: relative; background: radial-gradient(circle at 50% 50%, #b9c9d4 0, #93a7b5 52%, #0b0d0f 54%); --ret: rgba(10, 10, 10, .9); --ret-glow: transparent; }
+.scope-prev[data-ret="red"] .sp-ret { --ret: #ff3b2a; --ret-glow: rgba(255, 59, 42, .75); }
+.scope-prev[data-ret="green"] .sp-ret { --ret: #46f05a; --ret-glow: rgba(70, 240, 90, .7); }
+.scope-prev .sp-ret i, .scope-prev .sp-ret s, .scope-prev .sp-ret b { position: absolute; background: var(--ret); box-shadow: 0 0 3px var(--ret-glow); }
+.scope-prev .sp-ret i.h { left: 18%; right: 18%; top: 50%; height: 1px; }
+.scope-prev .sp-ret i.v { top: 8%; bottom: 8%; left: 50%; width: 1px; }
+.scope-prev .sp-ret b.sp-c { left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px 0 0 -2px; border-radius: 50%; background: #e03528; }
+.scope-prev[data-ret="green"] .sp-ret b.sp-c { background: var(--ret); }
+.scope-prev .sp-ret s { left: 50%; width: 9px; height: 1px; margin-left: -4.5px; }
+.scope-prev .sp-ret s.b1 { top: 60%; } .scope-prev .sp-ret s.b2 { top: 68%; } .scope-prev .sp-ret s.b3 { top: 77%; }
+.scope-prev.nobdc .sp-ret s { display: none; }
+@media (max-width: 560px) { .set-row { grid-template-columns: minmax(0, 1fr) 64px; row-gap: 4px; } .set-row > span:first-child { grid-column: 1 / -1; } .set-row.sel, .set-row.swatches { grid-template-columns: 1fr; } .set-keys { grid-template-columns: 1fr; } .set-tab { padding: 10px 9px 12px; font-size: 12.5px; gap: 5px; } .set-tab svg { width: 14px; height: 14px; } .set-note { display: none; } }
 .mp-dead { pointer-events: none; place-items: end center; padding-bottom: 96px; background: linear-gradient(transparent 55%, rgba(120, 0, 0, .5)); }
 .mp-dead .panel { pointer-events: auto; text-align: center; }
 .mp-dead#mpOver { pointer-events: auto; place-items: center; padding: 0; background: rgba(0, 0, 0, .55); }
@@ -819,6 +871,8 @@ body.mp .bar { background: var(--glass); border-color: var(--glass-line); color:
 .mp-stat .mp-it .cnt { position: static; padding: 0; border-radius: 0; background: none; color: #fff; font: 600 13px/1 var(--f-body); font-variant-numeric: tabular-nums; }
 .mp-it kbd { position: static; font: 600 9.5px/1 var(--f-body); color: var(--hud-dim); padding: 3px 5px; border: 1px solid var(--hud-line); border-radius: 4px; }
 .mp-it[data-empty="1"] { opacity: .5; }
+/* the med kit spent by itself (Настройки → Игра → Автоаптечка): a small green «авто» over the chip (mp.js medsBadge) */
+.mp-it[data-auto="1"]::after { content: "авто"; position: absolute; right: -4px; top: -7px; padding: 2px 4px; border-radius: 5px; background: #3f9b58; color: #fff; font: 700 8px/1 var(--f-body); letter-spacing: .05em; text-transform: uppercase; box-shadow: 0 1px 3px rgba(0, 0, 0, .45); pointer-events: none; }
 /* the grenades: one chip, the three kinds with their counts, the one G takes next lit */
 .mp-nadeset { gap: 2px; padding: 0 8px 0 3px; }
 .mp-nd { display: flex; align-items: center; gap: 4px; padding: 4px 6px; border-radius: 7px; color: var(--hud-dim); transition: background-color .15s, color .15s; }
