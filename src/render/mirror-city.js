@@ -25,7 +25,7 @@ const mat = std({ vertexColors: true, roughness: 0.9, metalness: 0 }, 'mirror-ci
   s.fragmentShader = 'uniform float uNight; uniform float uLit; varying vec3 vWall;\n' + SAMPLE_GLSL + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
     vec2 wc = vec2(vWall.x / 3.2, vWall.y / vWall.z), wf = fract(wc), wi = floor(wc);
     float win = step(0.24, wf.x) * step(wf.x, 0.76) * step(0.3, wf.y) * step(wf.y, 0.82) * step(0.5, vWall.y);
-    float wl = step(1.0 - uLit, h12(wi + vec2(vWall.z * 37.0, 0.0)));   // the lit windows of the evening
+    float wl = step(1.0 - uLit, h12(wi + vec2(floor(vWall.z * 100.0 + 0.5) * 0.37, 0.0)));   // the lit windows of the evening (the storey height in whole cm: an interpolated constant drifts by an ulp, and the hash would speckle)
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.03, 0.04, 0.05), win);`)
     .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, 0.12, win);')
     .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += win * wl * uNight * vec3(1.0, 0.68, 0.36) * 1.3;');

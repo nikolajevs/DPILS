@@ -19,6 +19,12 @@ const FS_VERT = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(pos
 const DEPTH_GLSL = `uniform sampler2D tDepth; uniform vec4 uProj;
 float zAt(vec2 uv) { return uProj.x * uProj.y / (uProj.y - textureLod(tDepth, uv, 0.0).x * (uProj.y - uProj.x)); }
 vec3 posAt(vec2 uv) { float z = zAt(uv); return vec3((uv * 2.0 - 1.0) * uProj.zw * z, z); }`;
+/* The depth the AO and the mirror store for "nothing here" (the sky, a pixel off the water): beyond any view depth
+   (the far plane stays under 18 km, the flight ceiling is 1500 m) and inside the half float of their targets (65504
+   at most). It was 1e5: a GPU stores the overflow as infinity, but SwiftShader stores NaN, and the NaN of the mirror
+   turned every pixel that writes depth black — buildings, trees, wires — at «высокая» and «средняя». A depth tested
+   with "< NOZ" is real: the sentinel fails it, and so do a NaN and an infinity. */
+const NOZ = '6e4';
 /* Scalable ambient obscurance (McGuire et al.): a spiral of depth taps around the pixel, normal rebuilt from depth.
    The pass runs at half resolution, so the centre of its pixel falls on the border of two depth texels, and so do
    its ±1 px neighbours: the nearest fetch picked either side, a neighbour could read the very texel of the centre and
@@ -32,7 +38,7 @@ float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00
 vec3 posT(vec2 uv) { return posAt((floor(uv / uPx) + 0.5) * uPx); }
 void main() {
   vec2 uv0 = (floor(vUv / uPx - 0.5 + 1e-3) + 0.5) * uPx;
-  if (textureLod(tDepth, uv0, 0.0).x >= 0.999999) { gl_FragColor = vec4(1.0, 1e5, 1.0, 1.0); return; }
+  if (textureLod(tDepth, uv0, 0.0).x >= 0.999999) { gl_FragColor = vec4(1.0, ${NOZ}, 1.0, 1.0); return; }
   vec3 P = posAt(uv0);
   vec3 l = posAt(uv0 - vec2(uPx.x, 0.0)), r = posAt(uv0 + vec2(uPx.x, 0.0)), dn = posAt(uv0 - vec2(0.0, uPx.y)), up = posAt(uv0 + vec2(0.0, uPx.y));
   vec3 dx = abs(l.z - P.z) < abs(r.z - P.z) ? P - l : r - P, dy = abs(dn.z - P.z) < abs(up.z - P.z) ? P - dn : up - P;
@@ -98,7 +104,7 @@ void main() {
 const AO_BLUR_FRAG = `uniform sampler2D tSrc; uniform vec2 uDir; varying vec2 vUv;
 void main() {
   vec4 c = textureLod(tSrc, vUv, 0.0);
-  if (!(c.g < 6e4)) { gl_FragColor = c; return; }   // the sky (1e5 overflows the half float to infinity)
+  if (!(c.g < ${NOZ})) { gl_FragColor = c; return; }   // the sky (NOZ)
   float q0 = 1.0 / c.g, ql = 1.0 / textureLod(tSrc, vUv - uDir, 0.0).g, qr = 1.0 / textureLod(tSrc, vUv + uDir, 0.0).g;
   float sq = abs(qr - q0) < abs(q0 - ql) ? qr - q0 : q0 - ql, tol = 0.015 * c.g + 0.03;
   float a = c.r, w = 1.0, k5 = c.b, w5 = 1.0;
@@ -107,7 +113,7 @@ void main() {
     float fi = float(i);
     vec4 t = textureLod(tSrc, vUv + uDir * fi, 0.0);
     float qe = q0 + sq * fi;
-    float k = qe > 0.0 && t.g < 6e4 ? exp(-fi * fi / 8.0) * max(0.0, 1.0 - abs(t.g - 1.0 / qe) / tol) : 0.0;
+    float k = qe > 0.0 && t.g < ${NOZ} ? exp(-fi * fi / 8.0) * max(0.0, 1.0 - abs(t.g - 1.0 / qe) / tol) : 0.0;
     a += t.r * k; w += k;
     if (abs(i) <= 2) { k5 += t.b * k; w5 += k; }
   }
@@ -165,7 +171,7 @@ vec3 march(vec3 P, vec3 R, float maxD, float blur, out float conf) {
     + textureLod(tScene, uv + vec2(0.0, e.y), 0.0).rgb + textureLod(tScene, uv - vec2(0.0, e.y), 0.0).rgb) * 0.15;
 }
 void main() {
-  gl_FragColor = vec4(0.0, 0.0, 0.0, 1e5);
+  gl_FragColor = vec4(0.0, 0.0, 0.0, ${NOZ});   // no mirror here (NOZ)
   if (textureLod(tDepth, vUv, 0.0).x >= 0.999999) return;
   vec3 P = posAt(vUv);
   vec3 n = viewN(P);
@@ -233,10 +239,11 @@ void main() {
     float z = zAt(vUv); vec3 s = vec3(0.0); float w = 0.0;
     for (int j = 0; j < 2; j++) for (int i = 0; i < 2; i++) {
       vec4 t = textureLod(tSSR, vUv + (vec2(float(i), float(j)) - 0.5) * uSsrPx, 0.0);
-      float k = max(0.0, 1.0 - abs(t.a - z) / (0.05 * z + 0.03)) + 1e-3;
+      float k = (t.a < ${NOZ} ? max(0.0, 1.0 - abs(t.a - z) / (0.05 * z + 0.03)) : 0.0) + 1e-3;   // off the water: NOZ
       s += t.rgb * k; w += k;
     }
-    col += s / w;
+    vec3 m = s / w; if (any(isnan(m)) || any(isinf(m))) m = vec3(0.0);   // one bad texel must not blacken the scene
+    col += m;
   }
   if (uBloom > 0.0) col += (texture2D(tB1, vUv).rgb * 0.45 + texture2D(tB2, vUv).rgb * 0.33 + texture2D(tB3, vUv).rgb * 0.22) * uBloom;
   if (uRayI > 0.001) {   // volumetric sun rays: march the depth from the pixel towards the sun on screen, sky texels glow

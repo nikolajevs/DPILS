@@ -38,7 +38,11 @@ function facadeMaterial() {
     s.fragmentShader = 'uniform sampler2D uAtlas; uniform sampler2D uMask; uniform sampler2D uPbr; uniform sampler2D uNrm; uniform float uNight; uniform float uLit; uniform float uTime;\nvarying vec2 vCellUv; varying vec3 vInfo; varying vec3 vTint; varying float vWy;\n' + SAMPLE_GLSL + GLASS_GLSL +
       s.fragmentShader.replace('#include <map_fragment>', `
         vec2 dX = dFdx(vCellUv), dY = dFdy(vCellUv);
-        float row = vInfo.x, sd = vInfo.y / 255.0, fl = vInfo.z;
+        // interpolated constants drift by an ulp, and the hashes below (the window cell, the lit column, the stairwell,
+        // the bright fifth, the television) would turn that into speckle: whole columns of panes flickered pixel by pixel
+        // like TV static where a hash sat on its threshold (the series round them the same way)
+        vec3 inf = floor(vInfo + 0.5);
+        float row = inf.x, sd = inf.y / 255.0, fl = inf.z;
         bool shopF = mod(fl, 2.0) > 0.5, blank = fl > 1.5;
         vec2 cell = floor(vCellUv), f = fract(vCellUv);
         float hc = h12(cell + sd * 97.0);
@@ -126,10 +130,11 @@ function roofMaterial() {
     s.fragmentShader = 'uniform sampler2D uAtlas;\nvarying vec2 vCellUv; varying vec3 vInfo; varying vec3 vTint;\n' + SAMPLE_GLSL +
       s.fragmentShader.replace('#include <map_fragment>', `
         vec2 dX = dFdx(vCellUv), dY = dFdy(vCellUv);
-        float mt = vInfo.x; vec2 f = fract(vCellUv);
+        vec3 inf = floor(vInfo + 0.5);   // interpolated constants drift by an ulp: 3.9999 would take another tile
+        float mt = inf.x; vec2 f = fract(vCellUv);
         vec2 auv = (vec2(mod(mt, 4.0), 1.0 - floor(mt / 4.0)) + clamp(f, 0.003, 0.997)) * vec2(0.25, 0.5);
         vec3 tcol = pow(ATLAS(uAtlas, auv, dX * vec2(0.25, 0.5), dY * vec2(0.25, 0.5)).rgb, vec3(2.2));
-        diffuseColor.rgb = tcol * vTint * (0.92 + 0.16 * h12(floor(vCellUv * 0.5) + vInfo.y));
+        diffuseColor.rgb = tcol * vTint * (0.92 + 0.16 * h12(floor(vCellUv * 0.5) + inf.y));
       `).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vInfo.z / 255.0;');
   });
   m.extensions = { derivatives: true }; return m;
