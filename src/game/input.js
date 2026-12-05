@@ -55,10 +55,15 @@ window.addEventListener('blur', () => keys.clear());
 $('bResume').onclick = () => { canvas.focus(); tryLock(); };   // «Продолжить» of the Esc menu: the mouse back to the fight
 $('bMap').onclick = openMap; $('bMapClose').onclick = closeMap; $('mini').onclick = openMap;
 $('mini').onkeydown = e => { if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); openMap(); } };
-/* The «Графика» tab of the settings: the graphics are always «высокая» (src/render/lighting.js), there is no level to
-   choose — only the performance line. */
+/* The «Графика» tab of the settings: the level of the graphics is chosen by the device (src/render/lighting.js), there
+   is none to choose — only the performance line, and on a touch screen the level it was given and why. */
 onBuild(panes => {
   const gp = document.createElement('div'); gp.className = 'set-group';
+  if (STATE.touch) {
+    const lv = document.createElement('p'); lv.className = 'set-hint';
+    lv.textContent = `Уровень графики: «${STATE.gfx}» — для сенсорного экрана. Тени, отражения и сглаживание выключены: браузер телефона закрывает вкладку, которой мало памяти.`;
+    gp.append(lv);
+  }
   gp.append(check('Счётчик производительности (F3)', 'perfHud'));
   const ph = document.createElement('p'); ph.className = 'set-hint';
   ph.textContent = 'Строка статуса внизу экрана: кадры/с, draw calls за кадр (сцена, тени, постобработка), среднее время кадра CPU и GPU. GPU замеряется, если браузер поддерживает EXT_disjoint_timer_query_webgl2, иначе «н/д».';

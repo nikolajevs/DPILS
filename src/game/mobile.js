@@ -106,3 +106,61 @@ if (COARSE) {
   mo.observe(document.body, { attributes: true, attributeFilter: ['class'] });
   for (const el of document.querySelectorAll('.mp-settings, .bigmap, .mp-dead, .mp-end, .start, .auth, .credits, .mp-chat')) mo.observe(el, { attributes: true, attributeFilter: ['hidden', 'class'] });
 }
+
+/* ---------- the whole screen, held sideways ----------
+   A phone fights without the bars of the browser: the tap on «Тренироваться» or «Играть» of the start card (a gesture
+   of the user, as the Fullscreen API wants) asks for the whole screen and then locks it sideways — Chrome on Android
+   locks the orientation only in the full screen. Leaving the fight unlocks the orientation, the screen stays whole.
+   iPhone Safari has no full screen for a page: there the game opens without the address bar from the home screen
+   («Поделиться» → «На экран „Домой“», manifest.webmanifest and the apple-mobile-web-app meta of index.html), and a
+   fight held upright gets a short hint to turn the phone. A page opened from the home screen (display-mode fullscreen
+   or standalone) asks for nothing: the manifest gives it the whole screen and the landscape. The «Во весь экран»
+   button of the menu bar takes the screen back after a swipe gave it to the browser, or on iPhone tells the way. */
+if (COARSE) {
+  const doc = document, root = doc.documentElement;
+  const fsEl = () => doc.fullscreenElement || doc.webkitFullscreenElement || null;
+  const fsReq = root.requestFullscreen || root.webkitRequestFullscreen;
+  const app = () => { try { return navigator.standalone === true || matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches; } catch (e) { return false; } };
+  const lock = () => { try { const o = screen.orientation; if (o && o.lock) o.lock('landscape').catch(() => {}); } catch (e) {} };
+  const unlock = () => { try { const o = screen.orientation; if (o && o.unlock) o.unlock(); } catch (e) {} };
+  const whole = () => {
+    if (app()) return;
+    if (fsEl()) { lock(); return; }
+    if (!fsReq) return;
+    try { const p = fsReq.call(root, { navigationUI: 'hide' }); if (p && p.then) p.then(lock, () => {}); else lock(); } catch (e) {}
+  };
+
+  // a short line under the score, gone by itself or at a touch
+  const tip = doc.createElement('div'); tip.className = 't-tip'; tip.hidden = true; tip.setAttribute('role', 'status');
+  doc.body.appendChild(tip);
+  let tipT = 0, tipKind = '';
+  const say = (kind, text, ms) => { tipKind = kind; tip.textContent = text; tip.hidden = false; clearTimeout(tipT); tipT = setTimeout(() => { tip.hidden = true; }, ms); };
+  tip.addEventListener('pointerdown', () => { tip.hidden = true; });
+
+  // a phone held upright in the fight: told once each time the fight begins, the hint goes when the phone turns
+  const upright = matchMedia('(orientation: portrait) and (max-width: 700px)');
+  let told = false;
+  const look = () => {
+    if (!doc.body.classList.contains('mp')) { told = false; return; }
+    if (!upright.matches) { if (tipKind === 'turn') tip.hidden = true; return; }
+    if (!told) { told = true; say('turn', 'Поверните телефон горизонтально — так бой удобнее', 6000); }
+  };
+  if (upright.addEventListener) upright.addEventListener('change', look);
+
+  const bFull = doc.getElementById('bFull');
+  const showFull = () => { if (bFull) bFull.hidden = app() || !!fsEl(); };
+  if (bFull) bFull.onclick = () => {
+    if (fsReq) whole();
+    else say('ios', 'Полный экран на iPhone: «Поделиться» → «На экран „Домой“» — игра откроется оттуда без адресной строки', 9000);
+  };
+  doc.addEventListener('fullscreenchange', showFull); doc.addEventListener('webkitfullscreenchange', showFull);
+  showFull();
+
+  for (const id of ['goTrain', 'goPlay']) { const b = doc.getElementById(id); if (b) b.addEventListener('click', whole); }
+  let inFight = false;
+  new MutationObserver(() => {
+    const now = doc.body.classList.contains('mp');
+    if (inFight && !now) unlock();
+    inFight = now; look();
+  }).observe(doc.body, { attributes: true, attributeFilter: ['class'] });
+}
