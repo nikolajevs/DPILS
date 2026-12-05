@@ -41,6 +41,7 @@ import { LMB } from './core.js';
 import { lmTramWires, lmVienibas } from '../world/tram-wires.js';
 import { lmUnderpass } from '../world/underpass.js';
 import { lmOverpass } from '../world/overpass.js';
+import { lmSmilsu } from '../world/smilsu-overpass.js';
 import { allMats, std } from '../render/materials.js';
 import { PU } from '../render/cityprobe.js';
 import { GLASS_GLSL, MU, glassLights } from '../render/mirror.js';
@@ -111,7 +112,7 @@ async function buildLandmarks() {
   K.walls = [K.ash, K.ren, new LMB(), new LMB(), new LMB(), new LMB(), new LMB(), new LMB()];
   // one landmark at a time, with a pause between them when the slice is used up (src/core/pause.js)
   for (const f of [lmUnityHouse, lmLatgola, lmSquare, lmGrounds, lmVienibasRigas, lmDUMain, lmDUParades, lmDULab, lmRenesanse, lmRigas, lmVesma, lmTVTower, lmStation, lmStationYard, lmAutoosta, lmSpeedway, lmKP, lmSC]) { await rest(); f(K); }
-  for (const f of [lmFuel, lmOverpass, lmTramWires, lmAirBridge, lmRailBridge, lmJunction, lmSchools, lmChurchHill, lmShops, lmOlympic]) { await rest(); f(K, litPatch); }
+  for (const f of [lmFuel, lmOverpass, lmSmilsu, lmTramWires, lmAirBridge, lmRailBridge, lmJunction, lmSchools, lmChurchHill, lmShops, lmOlympic]) { await rest(); f(K, litPatch); }
   await rest(); STATE.GBC = TERR.on ? vbComp : null; lmVienibas(K); STATE.GBC = null;
   for (const f of [lmParking, lmYards, lmCourtyardNorth, lmDarba, lmGubisce, lmSubstation, lmHospital, lmPrison, lmVarpa, lmGriva, lmParks, lmUnderpass]) { await rest(); await f(K); }
   await rest();
