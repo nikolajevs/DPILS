@@ -5,6 +5,7 @@ import { worldSpace } from '../render/world-space.js';
 import { lastServer, serverHttp, serverPick, setServerPick } from '../game/server.js';
 import { STATE } from '../core/state.js';
 import { $, reduceMotion } from '../core/env.js';
+import { TOUCH } from '../render/device.js';
 
 /* ---------- the lobby (src/ui/start.js opens it once a game mode is chosen) ----------
    The settings of the fight stand beside a live preview of the chosen character: the same ready model the game
@@ -49,7 +50,7 @@ function ensureRenderer() {
   if (renderer) return;
   try { renderer = new THREE.WebGLRenderer({ canvas: $('lobbyView'), antialias: true, alpha: true }); }
   catch (e) { renderer = null; fallback('3D-предпросмотр недоступен в этом браузере.'); return; }
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, TOUCH ? 1 : 1.75));   // a touch screen: one pixel per CSS pixel, as the city («низкая»)
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.12;
@@ -118,6 +119,8 @@ const later = () => new Promise(r => setTimeout(r, 0));
 // without the tone mapping, so its programs are other ones), then its textures sent to the GPU (~0.1 s for a figure
 // and its AK), letting the build of the city go on every 50 ms: each pause hands it a slice of up to a few hundred ms
 async function prepare(root, cam, target) {
+  if (waking) await waking;   // the context let go during a fight is asked back first (sleepLobby, wakeLobby)
+  if (!renderer || lost) return;
   renderer.setRenderTarget(target);
   const compiled = renderer.compileAsync(root, cam, scene);
   renderer.setRenderTarget(null);
@@ -295,7 +298,7 @@ $('lobbyNext').addEventListener('click', () => cycle(1));
 /* ---------- the loop: only while the lobby is on screen ---------- */
 function tick(t) {
   raf = requestAnimationFrame(tick);
-  if (!open || !renderer || document.hidden || $('start').hidden) { lastT = t; return; }
+  if (!open || !renderer || lost || waking || document.hidden || $('start').hidden) { lastT = t; return; }
   const dt = clamp((t - lastT) / 1000 || 0.016, 0.001, 0.05); lastT = t;
   if (!dragging && !reduceMotion && t - idleAt > 2600) yaw += dt * 0.28;
   spin.rotation.y = yaw;
@@ -415,12 +418,62 @@ async function warmLobby() {
   await shots;
 }
 
+/* ---------- asleep while the fight runs ----------
+   The lobby's context keeps its own copy of everything it has drawn: the figures and the AK with their textures (the
+   same pictures the fight draws, uploaded a second time), their programs, the shadow map of the pedestal. A fight never
+   shows the lobby, so once the fight is on screen (the body gets the class mp, src/game/mp.js showGame) the context is
+   let go (WEBGL_lose_context: the browser frees what it held — on a computer the second copy of the characters' maps,
+   ~0.4 GB of video memory). The scene stays as it was, its geometry and pictures in the page. Back in the lobby
+   (openLobby) the context is asked back: three starts its state anew, and while the programs compile beside the page and
+   the figure's textures are sent the stage shows «Готовлю лобби…»; the figure turns again once it is ready, as on the
+   first open, and the portraits a fight cut short are taken after it. What is under way when the fight begins (a figure
+   being prepared, a portrait) stops at its next check of fighting() and is waited for (3 s at most): a compile left on
+   a lost context would wait till the context came back. */
+let lost = false, sleeping = null, waking = null;
+function sleepLobby() {
+  if (!renderer || lost || sleeping) return;
+  sleeping = (async () => {
+    const busy = [shots, ...Object.values(figs)].filter(Boolean);
+    await Promise.race([Promise.allSettled(busy), new Promise(r => setTimeout(r, 3000))]);
+    if (fighting() && renderer && !waking) { renderer.forceContextLoss(); lost = true; }
+    sleeping = null;
+  })();
+}
+function wakeLobby() {
+  if (waking) return waking;
+  waking = (async () => {
+    if (sleeping) await sleeping;
+    if (!lost) return;
+    const cv = renderer.domElement;
+    fallback('Готовлю лобби…'); $('lobbyStageView').classList.add('waking');
+    const back = new Promise(r => cv.addEventListener('webglcontextrestored', r, { once: true }));
+    renderer.forceContextRestore();
+    await Promise.race([back, new Promise(r => setTimeout(r, 5000))]);
+    lost = false;
+    await renderer.compileAsync(scene, camera);   // the pedestal, the lights and the figure, beside the page
+    const tex = new Set();
+    scene.traverse(o => { if (o.isMesh) for (const m of Array.isArray(o.material) ? o.material : [o.material]) for (const v of Object.values(m)) if (v && v.isTexture) tex.add(v); });
+    let t0 = performance.now();
+    for (const t of tex) { if (performance.now() - t0 > 50) { await later(); t0 = performance.now(); } renderer.initTexture(t); }
+    if (av) av.update(0.016, IDLE);
+    spin.rotation.y = yaw; camera.position.set(0, 1.32, dist); camera.lookAt(0, 1.0, 0);
+    renderer.render(scene, camera);
+  })().catch(e => console.error(e)).finally(() => {
+    waking = null; $('lobbyStageView').classList.remove('waking');
+    if (av) $('lobbyFallback').hidden = true; else if (avKey) fallback('Загружаю модель персонажа…');
+  });
+  return waking;
+}
+new MutationObserver(() => { if (document.body.classList.contains('mp') && fighting()) sleepLobby(); })
+  .observe(document.body, { attributes: true, attributeFilter: ['class'] });
+
 /* ---------- open / close (src/ui/start.js) ---------- */
 function openLobby(s) {
   step = s; open = true;
   for (const p of painters) p();   // prepareUi restored the selects from localStorage without a 'change'
   buildCards(); ensureRenderer(); refresh(); updateTeam();   // the renderer first: the ring takes its colour, refresh asks for the figure
-  if (av) portraits();   // back from a fight that cut them short: the rest of the portraits (the same figure asks for nothing)
+  if (lost || sleeping) wakeLobby().then(() => { if (av) portraits(); });   // back from a fight: the context first, then the rest of the portraits
+  else if (av) portraits();   // back from a fight that cut them short: the rest of the portraits (the same figure asks for nothing)
   if (!raf) { lastT = performance.now(); raf = requestAnimationFrame(tick); }
   if (!matchPoll) { matchStatus(); matchPoll = setInterval(matchStatus, 10000); }
 }
@@ -429,4 +482,6 @@ function closeLobby() {
   if (raf) { cancelAnimationFrame(raf); raf = 0; }
 }
 
-export { openLobby, closeLobby, warmLobby };
+const lobbyState = () => ({ renderer: !!renderer, lost, sleeping: !!sleeping, waking: !!waking });   // for the tools (window.__city.lobby)
+
+export { openLobby, closeLobby, lobbyState, warmLobby };

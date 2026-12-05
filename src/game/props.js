@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { worldSpace } from '../render/world-space.js';
+import { modelTextures } from '../render/shrink.js';
 
 const FILES = { ammo: 'models/item_ammo.glb', nade: 'models/item_nade.glb', smoke: 'models/item_smoke.glb', napalm: 'models/item_napalm.glb', med: 'models/item_med.glb', sight: 'models/item_sight.glb', optic: 'models/item_optic.glb', cargo: 'models/cargo.glb' };
 const templates = {};
@@ -12,7 +13,7 @@ let left = Object.keys(FILES).length;
 const done = () => { if (--left <= 0) for (const w of waiters.splice(0)) w(); };
 
 import('three/addons/libs/meshopt_decoder.module.js').then(({ MeshoptDecoder }) => {
-  const L = new GLTFLoader();
+  const L = modelTextures(new GLTFLoader());   // smaller pictures on a touch screen (src/render/shrink.js)
   L.setMeshoptDecoder(MeshoptDecoder);
   for (const [kind, f] of Object.entries(FILES)) L.load(f, g => {
     // геометрия и материалы общие на все клоны: пометка, чтобы чистка предметов их не диспоузила

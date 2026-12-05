@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { worldSpace } from '../render/world-space.js';
+import { modelTextures } from '../render/shrink.js';
 import { makeFlash } from './muzzle.js';
 import { at, reach, relMatrix, setFrame, turnBy, turnOf } from './ik.js';
 import { prop, onProps, splitNade } from './props.js';
@@ -56,7 +57,7 @@ const showOwn = (i, list, kind) => { const off = !!kind && !!OWN_SIGHT[i] && OWN
 let loading = null, ak = null, settled = false;
 function loadAK() {
   if (!loading) loading = new Promise(res => import('three/addons/libs/meshopt_decoder.module.js').then(({ MeshoptDecoder }) => {   // the decoder of the packed geometry comes only with the game
-    const L = new GLTFLoader(); L.setMeshoptDecoder(MeshoptDecoder);
+    const L = modelTextures(new GLTFLoader()); L.setMeshoptDecoder(MeshoptDecoder);   // smaller pictures on a touch screen (src/render/shrink.js)
     L.load(FILE, g => {
       const gun = g.scene.getObjectByName('AK47_static'); if (gun) gun.removeFromParent();
       g.scene.updateMatrixWorld(true);

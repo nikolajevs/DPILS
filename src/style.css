@@ -363,6 +363,10 @@ button:focus-visible, a:focus-visible, .mini:focus-visible { outline: 2px solid 
 .set-code input:focus { outline: 2px solid var(--brick); outline-offset: 0; border-color: transparent; }
 .set-hint.bad { color: var(--brick); font-weight: 600; }
 .set-sub-reset { justify-self: start; }
+/* the «Графика» tab (src/game/gfx-panel.js): a knob that does nothing now (the lamp shadows without the sun's) is dimmed;
+   the note of what waits for a reload of the page, with its button */
+.set-row.off { opacity: .45; } .set-row.off input, .set-row.off button { cursor: not-allowed; }
+.set-reload { display: grid; gap: 8px; justify-items: start; }
 .scope-prev { display: grid; grid-template-columns: 1fr 1fr; height: 88px; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); }
 .scope-prev .sp-red { position: relative; background: linear-gradient(180deg, #8fb2cf, #c9d8e2 60%, #6d7f64 61%, #55684c); }
 .scope-prev .sp-dot { --rd: #ff2a1a; --rd1: rgba(255, 42, 26, .75); --rd2: rgba(255, 42, 26, .28); --rds: 6px; position: absolute; left: 50%; top: 50%; width: var(--rds); height: var(--rds); margin: calc(var(--rds) / -2) 0 0 calc(var(--rds) / -2); border-radius: 50%; background: var(--rd); box-shadow: 0 0 6px 2px var(--rd1), 0 0 18px 6px var(--rd2); }
@@ -1121,6 +1125,7 @@ body.dead .mp-hints, body.dead .mp-itemhint { display: none; }
 .stage-fallback { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 12px; pointer-events: none; }
 .stage-fallback svg { width: 84px; fill: rgba(255, 255, 255, .16); }
 .stage-fallback span { font: 500 12px/1.4 var(--f-body); color: rgba(255, 255, 255, .5); text-align: center; max-width: 26ch; }
+.stage-view.waking .stage-fallback span::after { content: ""; display: block; width: 22px; height: 22px; margin: 10px auto 0; border: 2px solid rgba(255, 255, 255, .16); border-top-color: rgba(255, 255, 255, .7); border-radius: 50%; animation: lb-spin .9s linear infinite; }   /* the lobby asked back after a fight (src/ui/lobby.js wakeLobby) */
 .stage-top { position: absolute; left: 10px; right: 10px; top: 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px; pointer-events: none; }
 .stage-team { display: inline-flex; align-items: center; gap: 7px; padding: 6px 11px; border-radius: 999px; background: var(--glass); border: 1px solid var(--glass-line); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
 .stage-team i { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); flex: none; }

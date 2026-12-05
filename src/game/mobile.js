@@ -1,6 +1,7 @@
 import { STATE } from '../core/state.js';
 import { SET } from './settings.js';
 import { canvas } from '../render/renderer.js';
+import { TOUCH } from '../render/device.js';
 
 /* ---------- the fight buttons of a touch screen ----------
    A phone or a tablet (the primary pointer is coarse) fights without a mouse and a keyboard: the left half of the
@@ -13,7 +14,7 @@ import { canvas } from '../render/renderer.js';
    lock: the gates of fire(), the grenade's charge and throw accept it beside STATE.locked.
    The layer is drawn only in a living fight (body.mp, not .dead) and fades under the windows of the HUD; its
    buttons keep their pointer events while faded, so a fire held when a window opens still receives its release. */
-const COARSE = matchMedia('(pointer: coarse)').matches;
+const COARSE = TOUCH;   // src/render/device.js
 STATE.touch = COARSE;
 
 if (COARSE) {

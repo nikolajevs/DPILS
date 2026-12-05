@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { STATE } from '../core/state.js';
 import { clock } from '../game/loop.js';
-import { QUALITY, TOD, qi, timeI } from './lighting.js';
+import { GFX, MIRROR, TOD, timeI } from './lighting.js';
 import { P } from '../game/player.js';
 import { IMP_HI, IMP_U, ITILE, impTiles, treeTiles } from '../world/trees.js';
 import { floraLod } from '../landmarks/flora.js';
@@ -130,7 +130,7 @@ void main() {
    the scene (28 growing steps, 5 of bisection); where it finds geometry, the static city cube gives way to the true
    buildings (the delta keeps the probe as the fallback where the ray leaves the screen). The ground does not mirror:
    the damp-asphalt puddles shimmered at eye level and hid the far players. Half the resolution, faded at the screen
-   edge and with the ray's distance; «низкая»/«минимум» skip it (QUALITY.ssr).
+   edge and with the ray's distance; «низкая»/«минимум» skip it (GFX.ssr, lighting.js).
    The camera is the city's, in uView and uCamPos: the pass itself is drawn by fsCam, an orthographic camera at the
    origin, so the viewMatrix and cameraPosition three.js gives a shader here are the identity and zero. With them the
    world point of a pixel landed far from where it is, the terrain and the shore field were read there, and the mask
@@ -321,9 +321,9 @@ function renderFrame() {
   renderer.info.reset();
   updateProbes(camera.position.x, camera.position.z);   // the two nearest city cubes for the water and the glass
   if (!POST) { mirrorPass(0); renderer.render(scene, camera); return; }
-  const q = QUALITY[qi], T = TOD;   // the light of this moment: a fixed time or the running day (lighting.js)
+  const q = GFX, T = TOD;   // the light of this moment: a fixed time or the running day (lighting.js)
   renderer.getDrawingBufferSize(PXV); ppTargets(PXV.x, PXV.y, q.msaa);
-  mirrorPass(q.mirror, PP.w, PP.h, (STATE.started || STATE.warmView) && !SOFT, terrainH);   // the glass of the wall in view: its mirror, drawn before the scene that samples it (src/render/mirror.js)
+  mirrorPass(MIRROR[q.mirror], PP.w, PP.h, (STATE.started || STATE.warmView) && !SOFT, terrainH);   // the glass of the wall in view: its mirror, drawn before the scene that samples it (src/render/mirror.js)
   renderer.setRenderTarget(PP.rt); renderer.render(scene, camera);
   const th = Math.tan(camera.fov * Math.PI / 360); PROJ.set(camera.near, camera.far, th * camera.aspect, th);
   if (q.ao) {
@@ -366,7 +366,7 @@ function renderFrame() {
    frame, which stopped the page for 5–13 s. report(f): the first half of the bar asks, the second waits. */
 async function warmUp(report, nextFrame) {
   const objs = combos();
-  const target = () => { if (!POST) return; renderer.getDrawingBufferSize(PXV); ppTargets(PXV.x, PXV.y, QUALITY[qi].msaa); renderer.setRenderTarget(PP.rt); };
+  const target = () => { if (!POST) return; renderer.getDrawingBufferSize(PXV); ppTargets(PXV.x, PXV.y, GFX.msaa); renderer.setRenderTarget(PP.rt); };
   for (let i = 0; i < objs.length;) {
     target();
     try { i = compileSome(objs, i, camera, 40); } finally { renderer.setRenderTarget(null); }
@@ -405,7 +405,7 @@ function updateSun() {
   const key = Math.round(camera.position.x / step) + ',' + Math.round(camera.position.z / step) + ',' +
     Math.round(camera.rotation.y / 0.05) + ',' + Math.round(camera.rotation.x / 0.08) + ',' +
     Math.round(camera.fov) + ',' + Math.round(camera.near * 20) + ',' + Math.round(camera.far / 200) + ',' +
-    far + ',' + timeI + ',' + qi;
+    far + ',' + timeI + ',' + GFX.shadow;
   if (key !== shadowKey || STATE.shadowDirty || turned) {
     shadowKey = key; STATE.shadowDirty = false; shadowDir.copy(LIGHTDIR); shadowT = now;
     if (far !== shadowFar) { shadowFar = far; sun.shadow.camera.far = far; }
@@ -416,7 +416,7 @@ let shadowKey = ''; STATE.shadowDirty = true;
 renderer.shadowMap.autoUpdate = false;
 STATE.lodTimer = 0;
 function updateLod() {
-  const q = QUALITY[qi], x = camera.position.x, z = camera.position.z, y = Math.max(0, camera.position.y - terrainH(x, z));
+  const q = GFX, x = camera.position.x, z = camera.position.z, y = Math.max(0, camera.position.y - terrainH(x, z));
   const dist = (x0, z0, s) => { const dx = Math.max(x0 - x, 0, x - x0 - s), dz = Math.max(z0 - z, 0, z - z0 - s); return Math.hypot(dx, dz, y * 0.5); };
   for (const t of tiles.values()) { const v = dist(t.x0, t.z0, TILE) < q.det; for (const m of t.det) m.visible = v; }
   floraLod(x, z, y, q.tree);   // the flowers of the parks: drawn as far as the near trees (src/landmarks/flora.js)
