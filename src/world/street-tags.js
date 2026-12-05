@@ -68,6 +68,12 @@ const TAGS = [
      a footway ~9.5 m off the centre line (the cls 6 lines); the raised asphalt slab laid here covers that flat footway
      and puts the walk behind the trees, not at the kerb and not through the tree row (walk { verge, hw }, streets.js). */
   [23751058, -298.7, 1096.5, 322.7, 429.8, { walk: { verge: 5.3, hw: 1.2 } }],
+  /* Vienības iela in front of the Unity House, from Rīgas iela to Saules iela (OSM ways 233139569 and the one-way link
+     1025572401 into the node: surface=paved, motor_vehicle=destination): a shared street paved wall to wall with the
+     tram rails flush in it (Mapillary panoramas, July 2021). No asphalt, kerb, sidewalk or line; the landmark lays the
+     floor (src/landmarks/vienibas-rigas.js). */
+  [233139569, -1486.4, 1394.6, -1528.0, 1333.1, { paved: true }],
+  [1025572401, -1528.0, 1333.1, -1539.7, 1330.4, { paved: true }],
 ];
 /* Nodes of 18. novembra iela, from the same reading (x, z on the centre line of a carriageway):
    - SIGNALS: traffic lights. 'j' a node highway=traffic_signals (at a junction, or on each one-way carriageway before
