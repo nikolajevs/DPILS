@@ -1,0 +1,104 @@
+import * as THREE from 'three';
+import { U, camera, renderer, scene } from './renderer.js';
+
+/* ---------- the cover of the rain: what stands over each point near the eye ----------
+   The rain of the storm (src/game/storm-fx.js) fell through everything: the deck of a bridge, the vault of a passage,
+   a bus shelter, the crown of a tree. Now the city round the eye is drawn from straight above into a depth map, each
+   texel the height of the topmost thing over that point — the «collision height texture» of the rain in the
+   Threejs-Punk demo (github.com/ektogamat/threejs-conference, MIT), here in WebGL and with no compute: the drops of
+   the storm are worked out from the time in their vertex shader, so each just reads the map where it falls. A drop
+   under the height is not drawn (it is under a roof), a splash lands on it, and the wet ground (src/render/wet.js)
+   stays dry under it.
+   The map is drawn by three's own shadow renderer, as the lamp maps of src/render/lamp-shadows.js are: only what casts
+   a shadow (not the sky, the water, the glass, the smoke), with the same depth materials (the alpha cut-outs of the
+   leaves), and what moves is left out (sm.render of lamp-shadows.js hides it). One catch: for a one-sided material the
+   shadow renderer draws the back faces (the trick against shadow acne), and from straight above the back of a roof is
+   its underside, or nothing — of a box of a house only the edges of its walls would be left in the map. So the camera
+   is mirrored (its top and bottom swapped): every triangle turns its winding on the screen, and the faces three asks
+   for as the back ones are the front ones, the tops of the roofs and the decks.
+   A 96 m square round the eye at 512² (19 cm a texel), drawn again only when the eye has gone 12 m from its middle or
+   20 m up or down: a pass like one map of a lamp (a few hundred draw calls), every couple of seconds at a run. Only
+   while the storm's weather is near and only with shadows on (the page always has them, «высокая»); without the map
+   the rain falls everywhere, as before. */
+const RES = 512, HALF = 48, STEP = 12, LIFT = 20, UP = 150, DOWN = 60;
+const STAT = { draws: 0, ms: 0, on: false };   // for checks: window.__city.rainCover
+
+class CoverShadow extends THREE.LightShadow {
+  constructor() {
+    super(new THREE.OrthographicCamera(-HALF, HALF, -HALF, HALF, 1, UP + DOWN));   // top −HALF, bottom HALF: the mirror
+    this.mapSize.set(RES, RES); this.fr = new THREE.Frustum();
+  }
+  getFrustum() { return this.fr; }
+  updateMatrices() {}   // placed by draw()
+}
+const LIGHT = { name: 'rain cover', castShadow: true, shadow: new CoverShadow() };
+const cam = LIGHT.shadow.camera;
+cam.up.set(0, 0, -1);   // north up the map: with the mirror, u grows with x and v with z (see rainRoof)
+let rt = null, cx = 0, cy = -1e9, cz = 0;
+const M4 = new THREE.Matrix4(), CC = new THREE.Color();
+
+U.tRainCover = { value: null };
+U.uRainCover = { value: new THREE.Vector4(0, 0, 1 / (2 * HALF), 0) };   // the middle of the map x, z; 1 / its side; on
+U.uRainCoverY = { value: new THREE.Vector2(0, 1) };   // depth → height: y = x − depth · y
+
+function target() {
+  const d = new THREE.DepthTexture(RES, RES, THREE.UnsignedIntType);
+  d.format = THREE.DepthFormat; d.compareFunction = null; d.minFilter = d.magFilter = THREE.NearestFilter;   // read as heights, not compared
+  const t = new THREE.WebGLRenderTarget(RES, RES, { format: THREE.RedFormat, depthTexture: d, generateMipmaps: false });
+  renderer.initRenderTarget(t); return t;
+}
+function draw(x, y, z) {
+  const t0 = performance.now(), sm = renderer.shadowMap, tx = 2 * HALF / RES;
+  cx = Math.round(x / tx) * tx; cz = Math.round(z / tx) * tx; cy = y;   // on the map's own texel grid: a roof edge does not crawl from one drawing to the next
+  cam.position.set(cx, cy + UP, cz); cam.lookAt(cx, cy + UP - 1, cz); cam.updateMatrixWorld();
+  LIGHT.shadow.fr.setFromProjectionMatrix(M4.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse), cam.coordinateSystem);
+  if (!rt) { rt = target(); U.tRainCover.value = rt.depthTexture; }
+  LIGHT.shadow.map = rt;
+  // the shadow renderer leaves its white clear colour behind and spends the flag of the sun's cascades: both put back
+  renderer.getClearColor(CC); const ca = renderer.getClearAlpha(), nu = sm.needsUpdate;
+  sm.needsUpdate = true;
+  try { sm.render([LIGHT], scene, cam); } finally { sm.needsUpdate = nu; renderer.setClearColor(CC, ca); }
+  U.uRainCover.value.set(cx, cz, 1 / (2 * HALF), 1);
+  U.uRainCoverY.value.set(cy + UP - 1, UP + DOWN - 1);   // orthographic: the depth is linear from the near plane (1 m under the camera) to the far
+  STAT.draws++; STAT.ms = +(performance.now() - t0).toFixed(2);
+}
+// each frame of the storm (storm-fx.js): on — the storm's rain or its wet ground may be within the map
+function rainCoverTick(on) {
+  const u = U.uRainCover.value;
+  STAT.on = on = on && renderer.shadowMap.enabled;
+  if (!on) { u.w = 0; return; }
+  const p = camera.position;
+  if (u.w === 0 || Math.max(Math.abs(p.x - cx), Math.abs(p.z - cz)) > STEP || Math.abs(p.y - cy) > LIFT) draw(p.x, p.y, p.z);
+}
+
+/* GLSL for a shader that reads the map (the uniforms are U.tRainCover, U.uRainCover, U.uRainCoverY) */
+const COVER_GLSL = `
+uniform sampler2D tRainCover; uniform vec4 uRainCover; uniform vec2 uRainCoverY;
+// the height of the topmost thing over (x, z) that stops the rain: −1e4 where nothing does, or off the map
+float rainRoofAt(vec2 uv) {
+  float d = texture2D(tRainCover, uv).x;
+  return d >= 1.0 ? -1e4 : uRainCoverY.x - d * uRainCoverY.y;
+}
+float rainRoof(vec2 p) {
+  if (uRainCover.w < 0.5) return -1e4;
+  vec2 uv = 0.5 + (p - uRainCover.xy) * uRainCover.z;
+  if (uv.x <= 0.0 || uv.y <= 0.0 || uv.x >= 1.0 || uv.y >= 1.0) return -1e4;
+  return rainRoofAt(uv);
+}
+// how far the point p at the height y is under a roof (0 open sky … 1 under it): the four texels round it, so the edge
+// of a dry patch is soft, not in steps of the map; a roof is anything 0.4 m and more over the point (a kerb is not, a
+// bench is), and the map gives way to the open sky over its last fifth, so its edge never shows
+float rainCovered(vec2 p, float y) {
+  if (uRainCover.w < 0.5) return 0.0;
+  vec2 uv = 0.5 + (p - uRainCover.xy) * uRainCover.z, e = abs(uv - 0.5) * 2.0;
+  float edge = 1.0 - smoothstep(0.8, 0.98, max(e.x, e.y));
+  if (edge <= 0.0) return 0.0;
+  vec2 g = uv * ${RES.toFixed(1)} - 0.5, i = floor(g), f = g - i, tx = vec2(${(1 / RES).toFixed(6)});
+  vec2 u0 = (i + 0.5) * tx;
+  float y0 = y + 0.4;
+  float a = step(y0, rainRoofAt(u0)), b = step(y0, rainRoofAt(u0 + vec2(tx.x, 0.0)));
+  float c = step(y0, rainRoofAt(u0 + vec2(0.0, tx.y))), d = step(y0, rainRoofAt(u0 + tx));
+  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y) * edge;
+}`;
+
+export { COVER_GLSL, STAT as RAIN_COVER, rainCoverTick };

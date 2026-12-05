@@ -3,6 +3,7 @@ import { STATE } from '../core/state.js';
 import { U, hook } from './renderer.js';
 import { PU } from './cityprobe.js';
 import { GLASS_GLSL, MU, glassLights } from './mirror.js';
+import { wetGround, wetUniforms } from './wet.js';
 
 /* ---------- materials ---------- */
 // vertex colours are given in sRGB: they are made linear as they are read. Since three.js r15x vColor is a vec4 and
@@ -135,10 +136,12 @@ function roofMaterial() {
 }
 const RELIEF = 0.05;   // depth of the ground relief in metres at colour amount 1
 /* The ground is dry and matte: the grain of the detail varies the roughness slightly, nothing more. The damp asphalt
-   patches that mirrored the lamps and the sky are gone — at eye level their sheen shimmered and hid the far players. */
+   patches that mirrored the lamps and the sky are gone — at eye level their sheen shimmered and hid the far players.
+   Wet it is only beyond the wall of the storm, where it rains (src/render/wet.js). */
 function groundMaterial(tex, scale, amt, key, extra = '') {   // extra: GLSL that may change diffuseColor at the world point vWxz
+  const wet = wetGround(key);
   return std({ vertexColors: true, roughness: 0.96, metalness: 0, depthWrite: false }, 'ground-' + key, s => {
-    s.uniforms.uDetail = { value: tex };
+    s.uniforms.uDetail = { value: tex }; wetUniforms(s);
     s.vertexShader = 'varying vec2 vWxz;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvWxz = (modelMatrix * vec4(transformed, 1.0)).xz;')
       .replace('#include <beginnormal_vertex>', `vec2 tW = (modelMatrix * vec4(position, 1.0)).xz;   // ground lies flat in its geometry: its normal is that of the terrain
         // the slope of the 20 m grid over 12 m (finer, its bilinear cells would light in facets), that of the fine patches
@@ -147,12 +150,12 @@ function groundMaterial(tex, scale, amt, key, extra = '') {   // extra: GLSL tha
         float gX = (terrGrid(tW - e6) - terrGrid(tW + e6)) / 12.0 + (terrPatch(tW - e1) - terrPatch(tW + e1)) / 1.5;
         float gZ = (terrGrid(tW - e6.yx) - terrGrid(tW + e6.yx)) / 12.0 + (terrPatch(tW - e1.yx) - terrPatch(tW + e1.yx)) / 1.5;
         vec3 objectNormal = normalize(vec3(gX, 1.0, gZ));`);
-    s.fragmentShader = 'uniform sampler2D uDetail; varying vec2 vWxz;\n' + SAMPLE_GLSL +
+    s.fragmentShader = 'uniform sampler2D uDetail; varying vec2 vWxz;\n' + SAMPLE_GLSL + wet.pars +
       s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
       float dt = texture2D(uDetail, vWxz * ${scale.toFixed(4)}).r * 2.0;
       float dt2 = texture2D(uDetail, vWxz * ${(scale * 0.137).toFixed(4)} + 0.37).r * 2.0;
-      diffuseColor.rgb *= mix(1.0, dt, ${amt.toFixed(3)}) * mix(1.0, dt2, ${(amt * 0.6).toFixed(3)});${extra}`)
-      .replace('#include <roughnessmap_fragment>', `float roughnessFactor = roughness * (0.9 + 0.1 * dt);`)
+      diffuseColor.rgb *= mix(1.0, dt, ${amt.toFixed(3)}) * mix(1.0, dt2, ${(amt * 0.6).toFixed(3)});${extra}${wet.color}`)
+      .replace('#include <roughnessmap_fragment>', `float roughnessFactor = roughness * (0.9 + 0.1 * dt);${wet.rough}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       #if ${amt > 0 ? 1 : 0}
       {   // bump from the detail photograph: its grey is the height (relief ${(RELIEF).toFixed(2)} m × colour amount). The slope comes from texture
@@ -164,7 +167,7 @@ function groundMaterial(tex, scale, amt, key, extra = '') {   // extra: GLSL tha
         vec3 slope = mat3(viewMatrix) * vec3(-gx, 0.0, -gz) * k * (1.0 - smoothstep(20.0, 90.0, length(vViewPosition)));
         normal = normalize(normal + slope);
       }
-      #endif`);
+      #endif${wet.normal}`);
   });
 }
 

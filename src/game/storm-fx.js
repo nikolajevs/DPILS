@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { $, reduceMotion } from '../core/env.js';
 import { camera, hemi, renderer, scene, sun, U, WEAK_GPU } from '../render/renderer.js';
 import { worldSpace } from '../render/world-space.js';
+import { COVER_GLSL, rainCoverTick } from '../render/rain-cover.js';
+import { setWet } from '../render/wet.js';
 import { sky, terrainH } from '../world/terrain.js';
 
 /* ---------- the electric storm: the lightning, the arcs, the charged air and the light of the flashes ----------
@@ -20,14 +22,17 @@ import { sky, terrainH } from '../world/terrain.js';
    – arcs: short sparks crawling along the foot of the wall near the camera, and over the ground around you when you
      stand in the storm, re-forming every few hundredths of a second, with their crackle;
    – the air of the storm: charged motes drifting up and blinking, and slanted rain that glints at every flash —
-     both wrapped in a box round the camera and drawn only beyond the edge of the circle;
+     both wrapped in a box round the camera and drawn only beyond the edge of the circle. The rain does not fall
+     through a roof, a bridge, a passage or a tree: a drop is cut where it goes under the map of what stands over the
+     ground (src/render/rain-cover.js), and splashes flash where the drops land, on the ground or on a roof; the ground
+     out there is wet, and dry under a roof (src/render/wet.js);
    – inside the storm (the camera beyond the edge) the day itself goes dark: the sun dims, the haze thickens and turns
      indigo, the sky closes with cloud — and the low hum of the wall (stormAudio.bed) swells as you come near it.
    reduceMotion: one stroke per bolt, a fraction of the flash light, no white screen, no flicker of the arcs. */
 
 export const stormAudio = { thunder: null, zap: null, bed: null, arc: null };   // mp.js hooks the game's own audio context in (one context, one volume knob)
 
-const FX = { on: false, light: 0, outK: 0, lit: 0, nextWall: 0, nextNear: 0, nextArc: 0, lastArcSnd: 0, bed: null, flashHide: 0 };
+const FX = { on: false, light: 0, outK: 0, lit: 0, wet: 0, nextWall: 0, nextNear: 0, nextArc: 0, lastArcSnd: 0, bed: null, flashHide: 0 };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const V = new THREE.Vector3(), FWD = new THREE.Vector3();
 const UPX = { value: 0.002 };   // metres per pixel at one metre of depth: the least width of a ribbon
@@ -141,7 +146,7 @@ function fork(R, p, at, H, len, hw, I, s0, floor, depth) {
 const BOLT_N = 4, ARC_N = 10;
 let built = false;
 const bolts = [], arcs = [];
-let motes = null, rain = null;
+let motes = null, rain = null, splash = null;
 function glowTex() {
   const c = document.createElement('canvas'); c.width = c.height = 64;
   const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
@@ -176,28 +181,79 @@ void main() {
   #include <colorspace_fragment>
 }`;
 // the rain: slanted streaks falling through the same kind of box; they take the light of the haze and glint white at a flash
-const RAIN_VS = `
+// A streak is cut where it goes under the cover (rainRoof, src/render/rain-cover.js, read at its head): vCut is its
+// height over the roof there, linear along the streak, so the cut falls exactly on the roof's surface
+const RAIN_VS = `${COVER_GLSL}
 attribute vec4 aSeed; attribute float aEnd;
 uniform vec3 uCam; uniform float uTime, uBox, uR, uCx, uCz, uK;
-varying float vA;
+varying float vA; varying float vCut;
 void main() {
   vec3 vel = vec3(3.2, -15.0 - aSeed.w * 6.0, 1.5);
   vec3 q = mod(aSeed.xyz * uBox + vel * uTime - uCam, uBox) - 0.5 * uBox;
-  vec3 p = uCam + q - vel * (0.055 * aEnd);
+  vec3 head = uCam + q, p = head - vel * (0.055 * aEnd);
   float r = length(q);
   float edge = (1.0 - smoothstep(0.28, 0.5, r / uBox)) * smoothstep(0.8, 2.5, r);
   float out_ = smoothstep(uR, uR + 3.0, length(p.xz - vec2(uCx, uCz)));
   gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
   vA = edge * out_ * uK * (1.0 - 0.7 * aEnd);
+  vCut = p.y - rainRoof(head.xz);
 }`;
 const RAIN_FS = `
 uniform vec3 uAmb; uniform float uLit;
-varying float vA;
+varying float vA; varying float vCut;
 void main() {
+  if (vCut < 0.0) discard;
   gl_FragColor = vec4(uAmb * 1.7 + vec3(1.6, 1.9, 2.6) * uLit, vA * (0.3 + 0.4 * uLit));
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
+/* the splashes: where a drop lands — on the ground, on a kerb, on a roof (the cover map) — a crown flashes for 0.16 s:
+   a ring flattening on the surface and five droplets thrown up. Worked out from the time like the drops: each splash
+   lands at a new spot of the box round the camera every fall of its own period. Its material is not worldSpace: it
+   reads the terrain (terrainH of the shared chunks, src/world/terrain.js) for the ground under it. */
+const SPLASH_VS = `#include <common>
+${COVER_GLSL}
+attribute vec4 aSeed;
+uniform vec3 uCam; uniform float uTime, uBox, uR, uCx, uCz, uK, uPx;
+varying float vA; varying float vPh;
+void main() {
+  float per = 0.45 + 0.5 * aSeed.w, cyc = uTime / per + aSeed.z * 7.0, n = floor(cyc), life = 0.16 / per;
+  vec2 h = fract(aSeed.xy + vec2(0.6180340, 0.4142136) * n);   // a new spot each fall
+  vec2 q = mod(h * uBox - uCam.xz, uBox) - 0.5 * uBox, xz = uCam.xz + q;
+  vec4 mv = viewMatrix * vec4(xz.x, max(rainRoof(xz), terrainH(xz)) + 0.03, xz.y, 1.0);
+  float dist = -mv.z;
+  vPh = fract(cyc) / life;
+  vA = step(vPh, 1.0) * (1.0 - smoothstep(0.3, 0.5, length(q) / uBox)) * smoothstep(uR, uR + 3.0, length(xz - vec2(uCx, uCz))) * uK * (1.0 - smoothstep(9.0, 20.0, dist));
+  gl_Position = vA > 0.003 && dist > 0.3 ? projectionMatrix * mv : vec4(2.0, 2.0, 2.0, 1.0);   // the rest off the screen
+  gl_PointSize = clamp(0.4 / (max(0.3, dist) * uPx), 4.0, 56.0);
+}`;
+const SPLASH_FS = `
+uniform vec3 uAmb; uniform float uLit;
+varying float vA; varying float vPh;
+void main() {
+  vec2 c = vec2(gl_PointCoord.x - 0.5, 0.5 - gl_PointCoord.y);   // the landing point in the middle, y up
+  float t = clamp(vPh, 0.0, 1.0), e = length(vec2(c.x, c.y * 3.0)) - (0.05 + 0.3 * t);
+  float a = exp(-e * e * 550.0) * (1.0 - t) * 0.7;   // the ring, flattened on the surface
+  for (int i = 0; i < 5; i++) {   // the crown: droplets thrown up and out on parabolas
+    float fi = float(i) - 2.0;
+    vec2 d = c - vec2(fi * 0.075 * (0.35 + t), 1.1 * t * (1.0 - t) * (1.0 - 0.2 * abs(fi)));
+    a += exp(-dot(d, d) * 320.0) * (1.0 - t * t);
+  }
+  a *= vA;
+  if (a < 0.004) discard;
+  gl_FragColor = vec4(uAmb * 1.7 + vec3(1.6, 1.9, 2.6) * uLit, min(1.0, a) * (0.45 + 0.4 * uLit));
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`;
+function splashCloud(n, uniforms) {
+  const g = new THREE.BufferGeometry(), seed = new Float32Array(n * 4);
+  for (let i = 0; i < seed.length; i++) seed[i] = Math.random();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute('aSeed', new THREE.BufferAttribute(seed, 4));
+  const m = new THREE.ShaderMaterial({ uniforms, vertexShader: SPLASH_VS, fragmentShader: SPLASH_FS, transparent: true, depthWrite: false });
+  const o = new THREE.Points(g, m); o.frustumCulled = false; o.visible = false; o.renderOrder = 22; o.userData.noProbe = true;
+  scene.add(o);
+  return o;
+}
 function airCloud(n, verts, vs, fs, uniforms, blend, Ctor) {
   const g = new THREE.BufferGeometry(), seed = new Float32Array(n * verts * 4), pos = new Float32Array(n * verts * 3), end = new Float32Array(n * verts);
   for (let i = 0; i < n; i++) { const s = [Math.random(), Math.random(), Math.random(), Math.random()]; for (let k = 0; k < verts; k++) { seed.set(s, (i * verts + k) * 4); end[i * verts + k] = k; } }
@@ -208,6 +264,7 @@ function airCloud(n, verts, vs, fs, uniforms, blend, Ctor) {
   return o;
 }
 function airU(extra) { return Object.assign({ uCam: { value: new THREE.Vector3() }, uTime: { value: 0 }, uBox: { value: 60 }, uR: { value: 1e5 }, uCx: { value: 0 }, uCz: { value: 0 }, uK: { value: 0 } }, extra); }
+const coverU = () => ({ tRainCover: U.tRainCover, uRainCover: U.uRainCover, uRainCoverY: U.uRainCoverY });   // the cover map (src/render/rain-cover.js)
 
 function build() {
   if (built) return; built = true;
@@ -220,8 +277,11 @@ function build() {
   }
   for (let i = 0; i < ARC_N; i++) arcs.push({ R: ribbon(48, 23, [2.6, 3.4, 5.6], [0.4, 0.32, 1.5]), t: 9, life: 0, regen: 0, x: 0, z: 0, tx: 1, tz: 0, len: 10, hgt: 1 });
   motes = airCloud(WEAK_GPU ? 260 : 560, 1, MOTE_VS, MOTE_FS, airU({ uPx: UPX }), THREE.AdditiveBlending, THREE.Points);
-  rain = airCloud(WEAK_GPU ? 1000 : 2200, 2, RAIN_VS, RAIN_FS, airU({ uAmb: { value: new THREE.Color() }, uLit: { value: 0 } }), THREE.NormalBlending, THREE.LineSegments);
+  rain = airCloud(WEAK_GPU ? 1000 : 2200, 2, RAIN_VS, RAIN_FS, airU({ uAmb: { value: new THREE.Color() }, uLit: { value: 0 }, ...coverU() }), THREE.NormalBlending, THREE.LineSegments);
   rain.material.uniforms.uBox.value = 46;
+  const ru = rain.material.uniforms;
+  splash = splashCloud(WEAK_GPU ? 350 : 800, airU({ uPx: UPX, uAmb: ru.uAmb, uLit: ru.uLit, ...coverU() }));   // the light of the rain, shared
+  splash.material.uniforms.uBox.value = 26;
 }
 
 /* ---------- a strike ---------- */
@@ -372,7 +432,12 @@ export function fxTick(dt, now, c, phase) {
   // the air of the storm round the camera
   const airK = fight ? clamp(1.2 - (outside ? 0 : wallD) / 60, 0, 1) : 0, rainK = fight ? clamp((dist - c.r + 3) / 6, 0, 1) : 0;
   FX.lit = clamp(L * 1.4, 0, 1);
-  for (const [o, k] of [[motes, airK], [rain, rainK]]) {
+  // the map of what stands over the ground, while the rain or the wet ground beyond the wall can be in it; the wet
+  // ground: beyond the wall while the fight goes on, drying in half a minute after it (src/render/wet.js)
+  rainCoverTick(fight && dist > c.r - 70);
+  FX.wet += ((fight ? 1 : 0) - FX.wet) * Math.min(1, dt * (fight ? 0.5 : 0.05));
+  setWet(c.x, c.z, c.r, FX.wet, reduceMotion ? 0 : rainK);
+  for (const [o, k] of [[motes, airK], [rain, rainK], [splash, reduceMotion ? 0 : rainK]]) {
     const u = o.material.uniforms;
     o.visible = k > 0.01;
     if (!o.visible) continue;
@@ -402,7 +467,9 @@ export function fxWall(u) {
   for (const [k, B] of [['uS1', a], ['uS2', b]]) { if (B) u[k].value.set(B.ang, B.I * (B.ground ? 1 : 0.8), B.hy, B.reach); else u[k].value.y = 0; }
 }
 export function fxClear() {
-  FX.on = false; FX.light = 0; FX.outK = 0; FX.lit = 0;
+  FX.on = false; FX.light = 0; FX.outK = 0; FX.lit = 0; FX.wet = 0;
+  rainCoverTick(false); setWet(0, 0, 1e9, 0, 0);
+  if (splash) splash.visible = false;
   for (const B of bolts) { B.t = B.end; B.I = 0; B.R.mesh.visible = false; B.glow.visible = false; }
   for (const A of arcs) { A.t = A.life; A.R.mesh.visible = false; }
   if (motes) { motes.visible = false; rain.visible = false; }
