@@ -32,6 +32,7 @@ if (COARSE) {
     chat: svg('<path d="M4 5h16v10H10l-6 5z"/>'),
     board: svg('<path d="M5 6h14M5 12h14M5 18h9"/>'),
   };
+  const nmHint = document.querySelector('.nm-hint'); if (nmHint) nmHint.textContent = 'касание — выбор';
   const layer = document.createElement('div'); layer.id = 'touch';
   const mk = (act, label, cls) => {
     const b = document.createElement('button');
@@ -83,9 +84,9 @@ if (COARSE) {
     if (TAP[act]) TAP[act]();
   };
   const release = act => { if (HOLD[act] && held.has(act)) { held.delete(act); HOLD[act][1](); } };
-  const reset = keepToggles => {   // the window lost focus, the fighter died or left: nothing stays pressed; a opened window only lets the holds go (the toggles stand, as the held keys do for the mouse)
+  const reset = () => {   // the window lost focus, a window of the HUD opened, the fighter died or left: nothing stays pressed (the chat clears the keys anyway — a toggle left lit would lie)
     for (const act of [...held]) release(act);
-    if (!keepToggles) for (const act of [...on]) { on.delete(act); key(TOGGLE[act](), false); layer.querySelector(`[data-act="${act}"]`).classList.remove('on'); }
+    for (const act of [...on]) { on.delete(act); key(TOGGLE[act](), false); layer.querySelector(`[data-act="${act}"]`).classList.remove('on'); }
     layer.querySelectorAll('.t-btn.held').forEach(b => b.classList.remove('held'));
   };
   for (const b of layer.querySelectorAll('.t-btn')) {
@@ -100,8 +101,8 @@ if (COARSE) {
     b.addEventListener('pointercancel', up);
     b.addEventListener('contextmenu', e => e.preventDefault());
   }
-  window.addEventListener('blur', () => reset(false));
-  const mo = new MutationObserver(() => { const cl = document.body.classList; if (cl.contains('dead') || !cl.contains('mp')) reset(false); else if (blocked()) reset(true); });
+  window.addEventListener('blur', reset);
+  const mo = new MutationObserver(() => { const cl = document.body.classList; if (cl.contains('dead') || !cl.contains('mp') || blocked()) reset(); });
   mo.observe(document.body, { attributes: true, attributeFilter: ['class'] });
   for (const el of document.querySelectorAll('.mp-settings, .bigmap, .mp-dead, .mp-end, .start, .auth, .credits, .mp-chat')) mo.observe(el, { attributes: true, attributeFilter: ['hidden', 'class'] });
 }

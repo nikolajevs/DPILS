@@ -1591,6 +1591,11 @@ body.mp:not(.dead) #touch .t-btn { pointer-events: auto; }
   .nade-menu { pointer-events: auto; }
   .nm-row { cursor: pointer; }
   #mpDotHint { display: none; }
+  .mp-hints { display: none; }   /* the strip of keyboard keys has nothing to say on a touch screen */
+  .mp-itemhint { bottom: auto; top: calc(60px + env(safe-area-inset-top, 0px)); }   /* under the score, clear of the buttons and the belt */
+}
+@media (min-width: 641px) and (pointer: coarse) {   /* sideways: the grenade menu stands under the score, clear of the HUD chips it would cover left of the crosshair */
+  .nade-menu { top: calc(64px + env(safe-area-inset-top, 0px)); right: auto; left: 50%; transform: translateX(-50%); }
 }
 @media (max-width: 700px) and (min-height: 501px) and (pointer: coarse) {   /* a phone held upright: the left column stacks, the cluster climbs over it */
   body.mp .mp-stat { flex-direction: column; align-items: flex-start; gap: 6px; }
@@ -1604,9 +1609,11 @@ body.mp:not(.dead) #touch .t-btn { pointer-events: auto; }
   #touch .t-run { width: 46px; height: 46px; right: calc(var(--hud-r) + 160px); bottom: calc(var(--hud-b) + 188px); }
   #touch .t-acts { bottom: calc(var(--hud-b) + 268px); gap: 6px; }
   #touch .t-acts .t-btn { width: 42px; height: 42px; }
+  .nade-menu { top: calc(50% - 130px); }   /* the row of kinds over the crosshair, clear of the action row under it */
 }
 @media (max-height: 500px) and (pointer: coarse) {   /* a phone held sideways: a smaller minimap and cluster, the corner texts yield */
-  :root { --mm: 100px; }
+  :root { --mm: 90px; }
+  .mini canvas { width: 90px; height: 90px; }
   body.mp .where, body.mp .mp-sys { display: none; }
   body.mp .mp-slots { bottom: calc(var(--hud-b) + 150px); }
   #touch .t-fire { width: 76px; height: 76px; bottom: calc(var(--hud-b) + 54px); }
