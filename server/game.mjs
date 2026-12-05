@@ -17,7 +17,7 @@ import { MATCH as MATCHC, STORM as STORMC, matchAt, pickFinal, stageCircle, stor
 import { LEVELS, botName, createBrain } from './bots.mjs';
 import { DAY_MS, dayPhase } from './daycycle.mjs';
 
-const HX = 5200, HY = 4200;   // bounds a bit wider than the city
+const HX = 5000, HY = 5000;   // the city: a square of 10 × 10 km round the origin (hx, hy of citydata.js, cut by tools/crop-city.js)
 const num = (v, lim) => (typeof v === 'number' && isFinite(v) ? Math.max(-lim, Math.min(lim, v)) : 0);
 const okWeapon = w => Number.isInteger(w) && w >= 0 && w < WEAPONS.length;
 export const MUZZLE = 0.6;   // the barrel stands this far along the ray from the eye; a wall nearer rests the muzzle on it (keep src/game/mp.js in step)
