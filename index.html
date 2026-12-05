@@ -254,15 +254,21 @@
 <div class="mp-chat" id="mpChat"><div id="mpChatLog" aria-live="polite"></div><input id="mpChatIn" maxlength="140" autocomplete="off" hidden></div>
 <div class="mp-voice" id="mpVoice" data-mic="off" data-talk="0"><span class="mic">V — рация</span><small class="denied">микрофон не разрешён</small><span id="mpVoiceList"></span></div>
 <div class="mp-board" id="mpBoard" hidden><div class="panel"><header class="bd-head"><div class="bd-title"><h2 id="mpBoardTitle">Счёт</h2><small id="mpBoardSub"></small></div><div class="bd-score" id="mpBoardScore"></div></header><div class="bd-cols" id="mpBoardCols"></div><div class="bd-body" id="mpBoardList"></div><footer class="bd-foot"><span id="mpBoardCount"></span><span class="bd-hint">удерживайте <kbd id="mpBoardKey">Tab</kbd></span></footer></div></div>
-<div class="mp-dead" id="mpDead" hidden><div class="panel"><h2 id="mpDeadBy">Вы погибли</h2><div id="mpSpec" class="mp-spec"></div><button class="btn" id="mpSpecCam" aria-pressed="true">Из-за спины (F)</button><label class="mp-at">Возродиться<select id="mpRespawnAt"></select></label><button class="go" id="mpRespawn" disabled>…</button><button class="btn" id="mpLeave">Выйти</button></div></div>
-<div class="mp-dead storm-dead" id="stormDead" hidden><div class="panel">
-  <h2 id="stormDeadTitle">Вы погибли в шторме</h2>
-  <div class="storm-place" id="stormPlace"></div>
-  <div class="storm-deadby" id="stormDeadBy"></div>
-  <button class="go" id="stormLobby">В лобби</button>
+<div class="mp-dead" id="mpDead" hidden><div class="panel" role="dialog" aria-labelledby="mpDeadBy">
+  <div class="dc-who"><small class="dc-kick" id="mpDeadKick">Вас убил</small><h2 id="mpDeadBy">Вы погибли</h2><div class="dc-how" id="mpDeadHow"></div></div>
+  <div class="dc-back"><label class="mp-at" title="Где возродиться"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0C18.5 15.4 12 21 12 21z"/><circle cx="12" cy="10" r="2.3"/></svg><select id="mpRespawnAt" aria-label="Где возродиться"></select></label><button class="go" id="mpRespawn" type="button" disabled><span>Возродиться</span><b id="mpRespawnN">3</b><kbd id="mpRespawnK"></kbd></button></div>
+  <div class="dc-watch"><div id="mpSpec" class="mp-spec"><small id="mpSpecLbl">Наблюдение</small><b id="mpSpecWho"></b><span id="mpSpecHint"></span></div>
+    <div class="dc-cams" id="mpSpecCam" role="radiogroup" aria-label="Камера"><button type="button" role="radio" data-m="0">Глазами</button><button type="button" role="radio" data-m="1">Из-за спины</button><button type="button" role="radio" data-m="2">Свободная</button><kbd>F</kbd></div>
+    <button class="btn" id="mpLeave" type="button">В лобби</button></div>
+</div></div>
+<div class="mp-dead storm-dead" id="stormDead" hidden><div class="panel" role="dialog" aria-labelledby="stormDeadTitle">
+  <div class="dc-who"><small class="dc-kick" id="stormDeadTitle">Вы выбыли из шторма</small>
+    <div class="storm-place" id="stormPlace"><b id="stormPlaceN">—</b><span>место<br><i id="stormPlaceT"></i></span></div>
+    <div class="storm-deadby" id="stormDeadBy"></div></div>
+  <div class="dc-back"><button class="go" id="stormLobby" type="button">В лобби</button></div>
   <small class="storm-auto" id="stormAuto">Можно досмотреть финал: ← → — другой игрок, F — камера</small>
 </div></div>
-<div class="mp-dead" id="mpOver" hidden><div class="panel"><h2>Соединение с сервером потеряно</h2><button class="go" id="mpOverBtn">В лобби</button></div></div>
+<div class="mp-dead" id="mpOver" hidden><div class="panel" role="alertdialog" aria-labelledby="mpOverT"><div class="dc-who"><small class="dc-kick">Нет связи</small><h2 id="mpOverT">Соединение с сервером потеряно</h2><div class="dc-how"><span>Бой прерван — из лобби можно зайти снова</span></div></div><button class="go" id="mpOverBtn" type="button">В лобби</button></div></div>
 <div class="joy" id="joy" hidden><i id="joyKnob"></i></div>
 
 <script>

@@ -686,12 +686,31 @@ function drawBoard() {
 function feed(text, cls) {
   const f = el('mpFeed'), d = document.createElement('div'); d.textContent = text; if (cls) d.className = cls; f.prepend(d); while (f.children.length > 6) f.lastChild.remove(); setTimeout(() => d.remove(), 7000);
 }
-function die(byName, byId) {
+// the death card (#mpDead): a small caption («Вас убил», or «Вы погибли» when nobody did), the big line (the killer, or
+// what it was) and the line of how: the weapon, the head, how far. The last 'hurt' brings the death with the killer's
+// name (die), the 'kill' that follows it the weapon and the distance (deadHow)
+const DEATH_WHY = { fall: 'Падение с высоты', fire: 'Огонь напалма', storm: 'Шторм за кругом', nade: 'Своя граната' };
+function deadCard(kick, title, how) {
+  const k = el('mpDeadKick'), h = el('mpDeadHow'); k.textContent = kick; k.hidden = !kick; el('mpDeadBy').textContent = title; h.textContent = '';
+  for (const [t, c] of how) { const s = document.createElement('span'); s.textContent = t; if (c) s.className = c; h.append(s); }
+}
+function deadHow(m) {
+  if (m.killer === m.victim || m.w === 10 || m.w === 12) { const why = DEATH_WHY[{ 9: 'nade', 10: 'fall', 11: 'fire', 12: 'storm' }[m.w]]; if (why) deadCard('Вы погибли', why, []); return; }
+  const d = Math.hypot(m.dx || 0, m.dz || 0), how = [[m.w === 9 ? 'Граната' : m.w === 11 ? 'Напалм' : (WEAPONS[m.w] || {}).name]];
+  if (m.head) how.push(['в голову', 'hd']);
+  if (m.w < 9 && d >= 2) how.push([Math.round(d) + ' м']);
+  deadCard('Вас убил', labelOf(m.killer, m.kn), how.filter(h => h[0]));
+}
+function die(byName, byId, why) {
   STATE.mpDead = true; document.body.classList.add('dead'); MP.spec = remotes.has(byId) ? byId : 0;   // watch the one who killed you first
   MP.dead = true; MP.deadAt = performance.now(); MP.firing = false; MP.scope = false; gun.visible = false; closeInv(); nadeCancel(); punchReset();
   if (document.pointerLockElement) document.exitPointerLock();
   if (stormOn()) { el('mpDead').hidden = true; el('stormDead').hidden = false; }   // one life in the storm: the place comes with 'stormDead', no respawn — the dead watch the end
-  else { el('mpDead').hidden = false; el('mpDeadBy').textContent = byName ? 'Вас убил ' + byName : 'Вы погибли'; }
+  else {
+    const self = !byName || byId === MP.id, r = DEATH_WHY[why];
+    deadCard(self ? (r ? 'Вы погибли' : '') : 'Вас убил', self ? r || 'Вы погибли' : byName, []);
+    MP.rsKey = null; el('mpRespawn').disabled = true; MP.specLbl = ''; el('mpDead').hidden = false;   // the countdown fills the button from empty (style.css #mpRespawn:disabled::before)
+  }
 }
 /* ---------- the storm's dead: the place, the way back to the lobby ----------
    The storm has no respawn: the fallen watch the end of the match (the spectator camera of the dead) and see the
@@ -905,31 +924,35 @@ function specNext(dir) {
   const l = specList(); if (!l.length) { MP.spec = 0; return; }
   const i = l.indexOf(MP.spec); MP.spec = l[i < 0 ? 0 : (i + dir + l.length) % l.length];
 }
-function specCam() {   // F or the button on the death panel: the eyes → behind the back → free flight → the eyes
-  MP.specMode = (MP.specMode + 1) % 3;
+function specSet(mode) {   // the three buttons of the death card pick a view; F cycles them (specCam)
+  MP.specMode = mode;
   try { localStorage.setItem('dpils.specmode', String(MP.specMode)); } catch (e) {}
   specCamUi();
 }
-function specCamUi() { const b = el('mpSpecCam'); b.textContent = ['Из-за спины (F)', 'Свободная камера (F)', 'От первого лица (F)'][MP.specMode]; b.setAttribute('aria-pressed', String(MP.specMode === 0)); }
+function specCam() { specSet((MP.specMode + 1) % 3); }   // F: the eyes → behind the back → free flight → the eyes
+function specCamUi() { for (const b of el('mpSpecCam').querySelectorAll('button')) { const on = +b.dataset.m === MP.specMode; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); } }
+function specLabel(lbl, who, hint) {   // the spectator's line of the death card, touched only when it changes (spectate runs every frame)
+  const k = lbl + '|' + who + '|' + hint; if (MP.specLbl === k) return; MP.specLbl = k;
+  el('mpSpecLbl').textContent = lbl; el('mpSpecWho').textContent = who; el('mpSpecHint').textContent = hint;
+}
 // dead: the camera rides a living player's eyes (first person, the default) or follows from behind — the killer first,
 // then teammates — until the respawn; the third view is a free flight over the city (WASD, the mouse, E / Space up,
 // Q down, Shift faster — flyStep of player.js), it starts where the last view stood and goes through walls and roofs;
 // F cycles the three views, the choice is remembered for the next death
 function spectate(dt, now) {
   if (!MP.dead) return;
-  const label = el('mpSpec');
   if (MP.specMode === 2) {   // the free camera: P.fly lifts the near plane and the shadow reach with the height (loop.js, post.js)
     P.fly = true; flyStep(dt, 10);
-    const t = 'Свободная камера · W A S D — лететь · пробел / E — выше, Q — ниже · Shift — быстрее · F — режим'; if (label.textContent !== t) label.textContent = t;
+    specLabel('Полёт', '', 'W A S D · пробел — выше · Q — ниже');
     return;
   }
   P.fly = false;
   let r = remotes.get(MP.spec); if (!r || !specAble(r)) { specNext(1); r = remotes.get(MP.spec); }
-  if (!r) { const t = 'Некого показывать · F — свободная камера'; if (label.textContent !== t) label.textContent = t; return; }
+  if (!r) { specLabel('Наблюдение', '', 'некого показывать'); return; }
   const p = pose(r, now - 120); if (!p) return;
   if (MP.specMode === 0) { P.x = p.x; P.y = p.y; P.z = p.z; P.yaw = p.yaw; P.pitch = p.pitch; }   // from the eyes: the watched body is hidden in mpTick
   else { P.yaw = p.yaw; P.pitch = -0.14; P.x = p.x + Math.sin(p.yaw) * 3.2; P.z = p.z + Math.cos(p.yaw) * 3.2; P.y = p.y + 0.6; }
-  const t = 'Наблюдение: ' + r.name + (isMate(r) ? ' (свой)' : '') + ' · ← → или щелчок — другой · F — ' + (MP.specMode === 0 ? 'из-за спины' : 'свободная камера'); if (label.textContent !== t) label.textContent = t;
+  specLabel('Наблюдение', r.name + (isMate(r) ? ' · свой' : ''), '← → — другой');
 }
 // ---------- the arena: the choices of the respawn, the edge, the ring and the bases on the maps ----------
 function arenaChoices() {   // in an arena you come back on a base point (or next to a member of your team), not where you like
@@ -1033,7 +1056,7 @@ function onMsg(m) {
       }
       hurtAmp = Math.min(1, 0.5 + dmg / 70); el('mpHurt').style.opacity = String(hurtAmp);
       el('mpHurt').hidden = false; updatePanel();
-      if (m.hp <= 0) die(m.fall ? '' : nameOf(m.by), m.by);
+      if (m.hp <= 0) die(m.fall ? '' : nameOf(m.by), m.by, m.fall ? 'fall' : m.storm ? 'storm' : m.fire ? 'fire' : '');
       break;
     }
     case 'push': {   // the blast throws: the server sends the velocity, the jump carries it up and the slide aside (player.js)
@@ -1043,7 +1066,7 @@ function onMsg(m) {
       P.vy = Math.min(P.vy + m.vy, 16);
       break;
     }
-    case 'kill': { feed(m.w === 12 ? labelOf(m.victim, m.vn) + '  ⚡ поглощён штормом' : labelOf(m.killer, m.kn) + '  ➜  ' + labelOf(m.victim, m.vn) + (m.w === 9 ? '  (граната)' : m.w === 11 ? '  (напалм)' : m.w === 10 ? '  (падение)' : m.head ? '  (в голову)' : ''), m.killer === MP.id ? 'mine' : m.victim === MP.id ? 'dead' : ''); if (m.killer === MP.id) { MP.kills++; if (m.victim !== MP.id) statEvent('kill', m, !!MP.local); } if (m.victim === MP.id) { MP.deaths++; statEvent('death', {}, !!MP.local); if (!MP.dead) die(m.w === 10 ? '' : m.kn, m.killer); } else { const rv = remotes.get(m.victim); if (rv && rv.buf.length) { rv.fallT = performance.now(); rv.corpse = corpseOf(rv, m); } } updatePanel(); break; }
+    case 'kill': { feed(m.w === 12 ? labelOf(m.victim, m.vn) + '  ⚡ поглощён штормом' : labelOf(m.killer, m.kn) + '  ➜  ' + labelOf(m.victim, m.vn) + (m.w === 9 ? '  (граната)' : m.w === 11 ? '  (напалм)' : m.w === 10 ? '  (падение)' : m.head ? '  (в голову)' : ''), m.killer === MP.id ? 'mine' : m.victim === MP.id ? 'dead' : ''); if (m.killer === MP.id) { MP.kills++; if (m.victim !== MP.id) statEvent('kill', m, !!MP.local); } if (m.victim === MP.id) { MP.deaths++; statEvent('death', {}, !!MP.local); if (!MP.dead) die(m.w === 10 ? '' : m.kn, m.killer); if (!stormOn()) deadHow(m); } else { const rv = remotes.get(m.victim); if (rv && rv.buf.length) { rv.fallT = performance.now(); rv.corpse = corpseOf(rv, m); } } updatePanel(); break; }
     case 'alive': { const r = remotes.get(m.id); if (r) { r.buf.length = 0; r.fallT = 0; } break; }
     case 'board': MP.board = m.board; { const me = m.board.find(e => e.id === MP.id); if (me) { MP.clan = me.clan || ''; MP.tag = me.tag || ''; holyMe(holyUnit()); P.speedMul = holySpeedMul(); } }   // the own team first: the others' tags are read against it
       for (const e of m.board) { const r = addRemote(e.id, e.name, e.char); if (r) { r.name = label(e); r.clan = e.clan || ''; r.tag.textContent = r.name; r.tag.classList.toggle('clan', !!MP.clan && r.clan === MP.clan); const char = parseChar(e.char); if (char !== r.char) { r.char = char; rebuildAvatar(r); } } if (e.id === MP.id) { MP.kills = e.kills; MP.deaths = e.deaths; } } for (const id of [...remotes.keys()]) if (!m.board.some(e => e.id === id)) dropRemote(id); drawBoard(); updatePanel(); if (voice) voice.setPeers(m.board.filter(e => e.id !== MP.id && !e.bot).map(e => e.id)); break;
@@ -1113,7 +1136,7 @@ function onMsg(m) {
       break;
     }
     case 'stormDead': {
-      el('stormPlace').textContent = 'Место: ' + m.place + ' из ' + m.total;
+      el('stormPlaceN').textContent = m.place; el('stormPlaceT').textContent = 'из ' + m.total;
       el('stormDeadBy').textContent = m.by === 'storm' ? 'Вас поглотил шторм за пределами круга' : m.by ? 'Вас убил ' + m.by : 'Вы погибли';
       break;
     }
@@ -1208,7 +1231,7 @@ function initUi() {   // the fields of the player and of the training: once, whe
   if (!el('mpName').value) el('mpName').value = el('mpName').placeholder;
   startChoices();
   el('goPlay').onclick = () => join(); el('stormLobby').onclick = stormGoLobby; el('goTrain').onclick = () => { const o = { bots: +el('trBots').value, level: el('trLevel').value, arena: el('trArena').value }; try { localStorage.setItem('dpils.train', JSON.stringify(o)); } catch (e) {} join({ ...o, time: el('trTime').value }); };   // the time of day is kept apart (lighting.js timePref)
-  try { const t = JSON.parse(localStorage.getItem('dpils.train') || '{}'); for (const [k, id] of [['bots', 'trBots'], ['level', 'trLevel'], ['arena', 'trArena']]) if (t[k] != null && [...el(id).options].some(o => o.value === String(t[k]))) el(id).value = t[k]; } catch (e) {} el('mpRespawn').onclick = respawn; el('mpSpecCam').onclick = specCam; specCamUi(); el('mpLeave').onclick = () => leaveGame(); el('mpOverBtn').onclick = () => leaveGame();
+  try { const t = JSON.parse(localStorage.getItem('dpils.train') || '{}'); for (const [k, id] of [['bots', 'trBots'], ['level', 'trLevel'], ['arena', 'trArena']]) if (t[k] != null && [...el(id).options].some(o => o.value === String(t[k]))) el(id).value = t[k]; } catch (e) {} el('mpRespawn').onclick = respawn; el('mpSpecCam').onclick = e => { const b = e.target.closest('button[data-m]'); if (b) { b.blur(); specSet(+b.dataset.m); } }; specCamUi(); el('mpLeave').onclick = () => leaveGame(); el('mpOverBtn').onclick = () => leaveGame();
   el('bLeave').onclick = () => leaveGame();   // back to the lobby of the same door, the page stays (leaveGame)
 }
 
@@ -1416,7 +1439,10 @@ function mpTick(dt) {
   { const pk = Math.exp(-dt * 8); punch.p *= pk; punch.y *= pk; punch.r *= pk; if (punch.p < 1e-4) punch.p = 0; if (Math.abs(punch.y) < 1e-4) punch.y = 0; if (Math.abs(punch.r) < 1e-4) punch.r = 0; }   // the aim punch springs back
   if ((MP.pingT -= dt) <= 0 && MP.ws.readyState === 1) { MP.pingT = MP.rtts.length < 5 ? 0.5 : 2; MP.ws.send(JSON.stringify({ t: 'ping', c: performance.now(), rtt: MP.rtt })); }   // the first five come fast, to fill the window
   if (MP.firing && W().auto) fire(now);
-  if (MP.dead) { const left = Math.max(0, 3 - (now - MP.deadAt) / 1000); el('mpRespawn').disabled = left > 0; el('mpRespawn').textContent = left > 0 ? 'Возрождение через ' + Math.ceil(left) : MP.specMode === 2 ? 'Возродиться (Enter)' : 'Возродиться (пробел)'; }
+  if (MP.dead) {   // the respawn button: the seconds left while it fills, then the key (in the free camera Space flies up: Enter)
+    const left = Math.max(0, 3 - (now - MP.deadAt) / 1000), k = left > 0 ? Math.ceil(left) : MP.specMode === 2 ? 'Enter' : 'Пробел';
+    if (MP.rsKey !== k) { MP.rsKey = k; el('mpRespawn').disabled = left > 0; el('mpRespawnN').textContent = left > 0 ? k : ''; el('mpRespawnK').textContent = left > 0 ? '' : k; }
+  }
   else if ((MP.sendT -= dt) <= 0 && MP.ws.readyState === 1) { MP.sendT = 0.05; MP.ws.send(JSON.stringify({ t: 'state', x: +P.x.toFixed(2), y: +P.y.toFixed(2), z: +P.z.toFixed(2), yaw: +P.yaw.toFixed(3), pitch: +P.pitch.toFixed(3), h: +P.eye.toFixed(2), w: MP.weapon })); }
   let nb = 0;   // the living bodies, for the napalm's fire to catch (nades.js burnBodies)
   for (const r of remotes.values()) {
