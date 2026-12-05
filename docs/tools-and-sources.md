@@ -9,6 +9,7 @@
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
 | Claude | claude/magical-hamilton-fh8tt9 | Фото-текстуры земли (трава, асфальт, брусчатка, гравий) | src/render/textures.js, textures/detail_*.webp |
+| Claude | claude/city-lidar-processing-caf22a | Рельеф всего города сеткой 5 м из лидара | terrain.js, terrain.bin, tools/terrain-lidar.js, src/world/terrain.js, src/world/ground.js, src/boot.js, server/world.mjs |
 
 ## Автономный цикл улучшений
 
