@@ -239,18 +239,14 @@ button:focus-visible, a:focus-visible, .mini:focus-visible { outline: 2px solid 
 .mp-feed .mine { background: rgba(60, 130, 40, .75); } .mp-feed .dead { background: rgba(160, 30, 30, .75); } .mp-feed .sys { opacity: .8; font-weight: 500; }
 .mp-board, .mp-dead { position: fixed; inset: 0; display: grid; place-items: center; z-index: 8; }
 .mp-board { pointer-events: none; }
-.mp-dead { background: rgba(120, 0, 0, .35); }
-.mp-board .panel, .mp-dead .panel { padding: 16px 20px; min-width: 300px; display: grid; gap: 10px; }
-.mp-board h2, .mp-dead h2 { margin: 0; font: 500 18px/1.2 var(--f-display); }
+.mp-board .panel { padding: 16px 20px; min-width: 300px; display: grid; gap: 10px; }
+.mp-board h2 { margin: 0; font: 500 18px/1.2 var(--f-display); }
 
-.mp-dead .go { margin: 0; }
 #bLeave { display: none; }
 .mp #bLeave { display: inline-block; }
 .mp-teams { grid-column: 1 / 3; font: 600 14px/1.2 var(--f-body); }
 .mp-teams small { opacity: .8; font-weight: 500; }
 .mp-banner { position: fixed; left: 50%; top: 22%; transform: translateX(-50%); z-index: 9; padding: 14px 24px; border-radius: 10px; font: 700 22px/1.2 var(--f-display); color: #fff; background: var(--team); pointer-events: none; text-align: center; }
-.mp-at { display: grid; gap: 4px; font: 500 12px/1.2 var(--f-body); color: var(--muted); }
-.mp-at select { font: 500 14px/1.3 var(--f-body); padding: 7px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-solid); color: var(--ink); }
 .mp-chat { position: fixed; left: 14px; bottom: 190px; width: min(420px, 60vw); z-index: 7; font: 500 13px/1.3 var(--f-body); color: #fff; text-shadow: 0 1px 3px #000; pointer-events: none; display: none; }
 .mp .mp-chat { display: block; }
 #mpChatLog { max-height: 150px; overflow: hidden; display: grid; gap: 2px; }
@@ -382,10 +378,6 @@ button:focus-visible, a:focus-visible, .mini:focus-visible { outline: 2px solid 
 .scope-prev .sp-ret s.b1 { top: 60%; } .scope-prev .sp-ret s.b2 { top: 68%; } .scope-prev .sp-ret s.b3 { top: 77%; }
 .scope-prev.nobdc .sp-ret s { display: none; }
 @media (max-width: 560px) { .set-row { grid-template-columns: minmax(0, 1fr) 64px; row-gap: 4px; } .set-row > span:first-child { grid-column: 1 / -1; } .set-row.sel, .set-row.swatches { grid-template-columns: 1fr; } .set-keys { grid-template-columns: 1fr; } .set-tab { padding: 10px 9px 12px; font-size: 12.5px; gap: 5px; } .set-tab svg { width: 14px; height: 14px; } .set-note { display: none; } }
-.mp-dead { pointer-events: none; place-items: end center; padding-bottom: 96px; background: linear-gradient(transparent 55%, rgba(120, 0, 0, .5)); }
-.mp-dead .panel { pointer-events: auto; text-align: center; }
-.mp-dead#mpOver { pointer-events: auto; place-items: center; padding: 0; background: rgba(0, 0, 0, .55); }
-.mp-spec { font: 500 14px/1.3 var(--f-body); color: var(--muted); min-height: 1.3em; }
 .mp-flash { position: fixed; inset: 0; z-index: 9; background: #fff; opacity: 0; pointer-events: none; transition: opacity .2s; }
 .mp-flash[hidden] { display: none; }
 /* the orange edge of the screen while burning in the napalm (mp.js, the fire's hurt) */
@@ -400,11 +392,6 @@ button:focus-visible, a:focus-visible, .mini:focus-visible { outline: 2px solid 
 .nade-warn svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .nade-warn i { display: none; }
 .nade-warn[data-edge="1"] i { display: block; position: absolute; left: 50%; top: 50%; width: 15px; height: 15px; margin: -7.5px; background: currentColor; clip-path: polygon(0 0, 100% 50%, 0 100%); transform: rotate(var(--ang)) translateX(31px); }
-.mp-dead:not(#mpOver) { padding-bottom: 84px; }
-.mp-dead:not(#mpOver) .panel { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: center; min-width: 0; max-width: min(700px, 94vw); padding: 10px 14px; }
-.mp-dead:not(#mpOver) h2 { font-size: 16px; } .mp-dead:not(#mpOver) .mp-spec { flex-basis: 100%; }
-.mp-dead:not(#mpOver) .go { padding: 10px 14px; font-size: 15px; } #mpLeave { display: none; }
-.mp-dead#mpOver #mpLeave { display: none; }
 body.dead .mp-stat { display: none; }
 
 /* hints, help, the end of a round */
@@ -692,12 +679,12 @@ body.mp .bar { background: var(--glass); border-color: var(--glass-line); color:
 /* windows: settings, statistics, leaders, keys, the round, the table of the score */
 .mp-settings, .mp-end { background: rgba(8, 12, 18, .55); backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px); animation: veil-in .18s ease-out; }
 @keyframes veil-in { from { opacity: 0; } } @keyframes pop-in { from { opacity: 0; transform: translateY(10px) scale(.98); } }
-.mp-settings .panel, .mp-end .panel, .mp-board .panel, .mp-dead .panel { border-radius: 16px; border: 1px solid var(--line); box-shadow: 0 24px 70px rgba(0, 0, 0, .38); animation: pop-in .2s ease-out; }
+.mp-settings .panel, .mp-end .panel, .mp-board .panel { border-radius: 16px; border: 1px solid var(--line); box-shadow: 0 24px 70px rgba(0, 0, 0, .38); animation: pop-in .2s ease-out; }
 /* box-sizing и min-width: 0 — как у .card: padding внутри ширины, иначе на телефоне панель вылезает за экран */
 .mp-settings .panel { box-sizing: border-box; width: min(680px, 100%); min-width: 0; padding: 0 22px 16px; }
 .mp-settings header { position: relative; z-index: 2; margin: 0 -22px; padding: 16px 22px 12px; background: var(--panel-solid); border-bottom: 1px solid var(--line); border-radius: 16px 16px 0 0; }
 /* без декоративной полоски header::after: под таб-баром она читалась как второй активный таб */
-.mp-settings h2, .mp-end h2, .mp-board h2, .mp-dead h2 { letter-spacing: -.005em; } .mp-settings h2 { font: 700 21px/1.2 var(--f-display); }
+.mp-settings h2, .mp-end h2, .mp-board h2 { letter-spacing: -.005em; } .mp-settings h2 { font: 700 21px/1.2 var(--f-display); }
 .mp-settings header .btn { border-radius: 999px; padding: 8px 14px; }
 .mp-settings h3 { margin: 10px 0 2px; color: var(--brick); font-weight: 600; }
 .set-tabs { margin: 0 -22px; padding: 0 14px; }
@@ -708,7 +695,7 @@ body.mp .bar { background: var(--glass); border-color: var(--glass-line); color:
 .st-row { padding: 7px 10px; }   /* the leaderboard rows carry their own padding in the leaderboard block */
 .st-weapons .st-w i { background: linear-gradient(90deg, var(--brick), #d8725a); }
 /* the table of the score (Tab) */
-.mp-board .panel, .mp-dead .panel { background: var(--glass); color: #fff; border: 1px solid var(--glass-line); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+.mp-board .panel { background: var(--glass); color: #fff; border: 1px solid var(--glass-line); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
 .mp-board { z-index: 9; }   /* above the death card: the held table is readable while you wait to respawn */
 .mp-board .panel { pointer-events: auto; width: min(680px, 94vw); min-width: 0; padding: 0; gap: 0; overflow: hidden; }
 .bd-head { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 14px 18px 12px; border-bottom: 1px solid var(--glass-line); background: rgba(255, 255, 255, .05); }
@@ -754,11 +741,6 @@ body.mp .bar { background: var(--glass); border-color: var(--glass-line); color:
   .bd-cols { font-size: 9px; letter-spacing: .02em; }
   .bd-head { flex-wrap: wrap; }
 }
-/* death: a dark card with a big red caption */
-.mp-dead:not(#mpOver) .panel { background: rgba(18, 8, 8, .78); border-color: rgba(255, 90, 80, .35); } .mp-dead h2 { font: 700 20px/1.2 var(--f-display); }
-.mp-dead .mp-spec { color: rgba(255, 255, 255, .7); } .mp-dead #mpSpecCam { background: rgba(255, 255, 255, .1); color: #fff; border-color: var(--glass-line); } .mp-dead #mpSpecCam:hover { background: rgba(255, 255, 255, .22); } .mp-dead #mpSpecCam[aria-pressed="true"] { background: rgba(255, 90, 80, .3); border-color: rgba(255, 90, 80, .5); color: #fff; } .mp-at { color: rgba(255, 255, 255, .7); } .mp-at select { background: rgba(255, 255, 255, .1); color: #fff; border-color: var(--glass-line); } .mp-at select option { color: #111; }
-.mp-dead { background: radial-gradient(ellipse at center, transparent 35%, rgba(120, 0, 0, .55)); }
-.mp-dead#mpOver .panel { background: var(--panel-solid); color: var(--ink); }
 .mp-end .panel { border-radius: 16px; padding: 20px 24px; } .mp-end h2 { border-radius: 10px; letter-spacing: .01em; }
 .end-row.me { background: rgba(164, 67, 47, .18); box-shadow: inset 3px 0 0 var(--brick); }
 .mp-hints span { background: var(--glass); border: 1px solid var(--glass-line); border-radius: 7px; padding: 5px 10px; backdrop-filter: blur(8px); }
@@ -1020,6 +1002,96 @@ body.mp .bar kbd { color: var(--hud-dim); }
   body.mp .mp-chat { bottom: calc(var(--hud-b) + 170px); }
 }
 @media (prefers-reduced-motion: reduce) { .mp-feed div, .nade-menu { animation: none; } .mp-slots, .mp-slots span, .nade-menu, .nm-row, .mp-nd, body.mp .bar { transition: none; } }
+/* the death card: what killed you, the way back and the spectator's camera on one pane of the HUD's glass, low in the
+   middle — the view stays open for the camera of the dead (mp.js die, deadHow, spectate). The world loses some of its
+   colour while you are dead, a red edge flashes once and fades. The respawn button fills over the three seconds of
+   the wait and then shows its key. The storm's dead and a lost connection are the same glass. */
+.mp-dead { pointer-events: none; place-items: end center; padding: 0 var(--hud-r) calc(var(--hud-b) + 4px) var(--hud-l); background: none; color: #fff; }
+.mp-dead::before { content: ""; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, transparent 48%, rgba(8, 10, 14, .38)); backdrop-filter: saturate(.5); -webkit-backdrop-filter: saturate(.5); }
+.mp-dead::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, transparent 38%, rgba(200, 26, 18, .55)); animation: dc-hit 1.6s ease-out both; }
+@keyframes dc-hit { from { opacity: 1; } to { opacity: 0; } }
+.mp-dead .panel { position: relative; z-index: 1; box-sizing: border-box; min-width: 0; margin: 0; padding: 14px 16px; border: 1px solid var(--hud-line); border-radius: 16px; background: rgba(16, 20, 26, .42); box-shadow: none; color: #fff; text-align: left; text-shadow: var(--hud-shade); pointer-events: auto; backdrop-filter: var(--hud-blur); -webkit-backdrop-filter: var(--hud-blur); animation: dc-in .26s ease-out; }
+@keyframes dc-in { from { opacity: 0; transform: translateY(10px); } }
+#mpDead .panel { width: min(720px, 100%); display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "who back" "watch watch"; align-items: center; gap: 12px 20px; }
+/* who: the caption with a red point, the name big, the weapon · the head · the distance */
+.dc-who { grid-area: who; display: grid; gap: 4px; min-width: 0; }
+.dc-kick { display: flex; align-items: center; gap: 7px; font: 600 10.5px/1 var(--f-body); letter-spacing: .14em; text-transform: uppercase; color: var(--hud-low); }
+.dc-kick::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; box-shadow: 0 0 8px currentColor; }
+.mp-dead h2 { margin: 0; font: 600 22px/1.15 var(--f-body); letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dc-how { display: flex; flex-wrap: wrap; gap: 2px 8px; font: 500 12.5px/1.3 var(--f-body); color: var(--hud-dim); }
+.dc-how:empty { display: none; }
+.dc-how span + span::before { content: "·"; margin-right: 8px; color: var(--hud-faint); }
+.dc-how .hd { color: var(--hud-low); font-weight: 600; }
+/* back: where (a pin and the list) and the button */
+.dc-back { grid-area: back; display: flex; align-items: stretch; gap: 8px; }
+.mp-at { display: flex; align-items: center; gap: 6px; height: 42px; box-sizing: border-box; padding: 0 10px; border: 1px solid var(--hud-line); border-radius: 10px; background: rgba(255, 255, 255, .06); color: var(--hud-dim); cursor: pointer; }
+.mp-at:hover, .mp-at:focus-within { border-color: rgba(255, 255, 255, .34); background: rgba(255, 255, 255, .1); }
+.mp-at svg { flex: none; width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
+.mp-at select { appearance: none; -webkit-appearance: none; min-width: 0; max-width: 168px; margin: 0; padding: 0 16px 0 0; border: 0; outline: none; background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23fff' stroke-opacity='.65' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") right center / 10px 6px no-repeat; color: #fff; font: 500 13px/1.2 var(--f-body); text-overflow: ellipsis; cursor: pointer; }
+.mp-at select option { color: #10141a; background: #fff; }
+#mpRespawn, #stormLobby, #mpOverBtn { position: relative; overflow: hidden; display: inline-flex; align-items: center; justify-content: space-between; gap: 14px; height: 42px; box-sizing: border-box; margin: 0; padding: 0 12px 0 16px; border: 0; border-radius: 10px; background: #fff; color: #10141a; font: 600 14px/1 var(--f-body); text-shadow: none; white-space: nowrap; cursor: pointer; transition: background-color .2s, color .2s; }
+#mpRespawn { min-width: 190px; }
+#stormLobby, #mpOverBtn { justify-content: center; padding: 0 20px; }
+#mpRespawn:hover, #mpRespawn:focus-visible, #stormLobby:hover, #stormLobby:focus-visible, #mpOverBtn:hover, #mpOverBtn:focus-visible { background: rgba(255, 255, 255, .86); outline: none; }
+#mpRespawn > * { position: relative; }
+#mpRespawn b { font: 600 15px/1 var(--f-body); font-variant-numeric: tabular-nums; }
+#mpRespawn kbd { padding: 3px 6px; border: 1px solid rgba(16, 20, 26, .2); border-radius: 5px; background: none; box-shadow: none; font: 600 10.5px/1 var(--f-body); color: rgba(16, 20, 26, .6); }
+#mpRespawn b:empty, #mpRespawn kbd:empty { display: none; }
+#mpRespawn:disabled { background: rgba(255, 255, 255, .08); color: var(--hud-dim); box-shadow: inset 0 0 0 1px var(--hud-line); cursor: default; }
+#mpRespawn:disabled b { color: #fff; }
+#mpRespawn:disabled::before { content: ""; position: absolute; inset: 0; background: rgba(255, 255, 255, .17); transform-origin: left; animation: dc-fill 3s linear both; }
+@keyframes dc-fill { from { transform: scaleX(0); } }
+/* watch: whom the camera follows, the three views (F), the way out */
+.dc-watch { grid-area: watch; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; padding-top: 11px; border-top: 1px solid var(--hud-line); }
+.mp-spec { display: flex; flex: 1 1 200px; align-items: baseline; gap: 8px; min-width: 0; font: 500 12.5px/1.3 var(--f-body); color: var(--hud-faint); }
+.mp-spec small { flex: none; font: 600 10px/1 var(--f-body); letter-spacing: .12em; text-transform: uppercase; color: var(--hud-faint); }
+.mp-spec b { flex: 0 1 auto; min-width: 0; font-weight: 600; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mp-spec b:empty { display: none; }
+.mp-spec span { flex: 0 100 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }   /* the hint gives way before the name */
+.dc-cams { display: flex; align-items: center; gap: 2px; padding: 2px; border: 1px solid var(--hud-line); border-radius: 9px; }
+.dc-cams button { padding: 6px 10px; border: 0; border-radius: 7px; background: transparent; color: var(--hud-dim); font: 500 12px/1 var(--f-body); text-shadow: inherit; cursor: pointer; transition: background-color .12s, color .12s; }
+.dc-cams button:hover { color: #fff; background: rgba(255, 255, 255, .08); }
+.dc-cams button.on { background: var(--hud-glass-on); color: #fff; font-weight: 600; }
+.dc-cams kbd, .storm-auto kbd { margin: 0 4px 0 6px; padding: 3px 6px; border: 1px solid var(--hud-line); border-radius: 5px; background: none; box-shadow: none; font: 600 10.5px/1 var(--f-body); color: var(--hud-dim); }
+#mpLeave { padding: 7px 2px 7px 12px; border: 0; border-left: 1px solid var(--hud-line); border-radius: 0; background: none; color: var(--hud-faint); font: 500 12px/1 var(--f-body); }
+#mpLeave:hover, #mpLeave:focus-visible { color: #ffb4ab; outline: none; }
+/* the storm's dead: the place, big; the cool flash of the storm instead of the red */
+.storm-dead::after { background: radial-gradient(ellipse at center, transparent 38%, rgba(70, 110, 230, .5)); }
+#stormDead .panel { width: min(440px, 100%); display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "who back" "hint hint"; align-items: center; gap: 12px 20px; }
+#stormDead .dc-kick { color: #7fd0ff; }
+.storm-place { display: flex; align-items: center; gap: 10px; margin: 2px 0; }
+.storm-place b { font: 600 34px/1 var(--f-body); font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+.storm-place span { font: 500 11px/1.25 var(--f-body); letter-spacing: .06em; text-transform: uppercase; color: var(--hud-faint); }
+.storm-place i { font-style: normal; letter-spacing: 0; text-transform: none; font-size: 13px; color: var(--hud-dim); }
+.storm-deadby { font: 500 12.5px/1.3 var(--f-body); color: var(--hud-dim); }
+.storm-deadby:empty { display: none; }
+.storm-auto { grid-area: hint; padding-top: 10px; border-top: 1px solid var(--hud-line); font: 500 11.5px/1.3 var(--f-body); color: var(--hud-faint); }
+/* the lost connection: the same glass in the middle, over a veil — the fight is gone, nothing to watch */
+#mpOver { pointer-events: auto; place-items: center; padding: 0 var(--hud-r) 0 var(--hud-l); background: rgba(6, 9, 14, .5); }
+#mpOver::before, #mpOver::after { content: none; }
+#mpOver .panel { width: min(380px, 100%); display: grid; gap: 16px; padding: 18px; background: rgba(16, 20, 26, .6); }
+#mpOver .dc-who { grid-area: auto; }
+#mpOver .dc-kick { color: var(--hud-mid); }
+#mpOver h2 { font-size: 19px; white-space: normal; }
+#mpOverBtn { justify-self: start; }
+/* dead, the strip of the keys of the fight has nothing to say */
+body.dead .mp-hints, body.dead .mp-itemhint { display: none; }
+@media (max-width: 640px) {
+  #mpDead .panel, #stormDead .panel { grid-template-columns: minmax(0, 1fr); grid-template-areas: "who" "back" "watch"; gap: 10px; padding: 12px; }
+  #stormDead .panel { grid-template-areas: "who" "back" "hint"; }
+  .mp-dead h2 { font-size: 19px; }
+  .dc-back > * { flex: 1 1 0; min-width: 0; } .mp-at select { flex: 1; max-width: none; }
+  #mpRespawn { min-width: 0; }
+  .dc-cams { flex: 1 1 auto; } .dc-cams button { flex: 1 1 0; padding: 8px 6px; }
+  .mp-spec span { display: none; }
+}
+/* a touch screen: no keys to show; the button bar is a row at the bottom (it has «Выйти из игры»), the card stands over it */
+@media (pointer: coarse), (pointer: none) {
+  .mp-dead { padding-bottom: calc(var(--hud-b) + 62px); }
+  #mpRespawn kbd, .dc-cams kbd, .mp-spec span, #mpLeave, .storm-auto { display: none; }
+}
+@media (max-width: 560px) and (pointer: coarse) { .mp-dead { padding-bottom: calc(var(--hud-b) + 114px); } }
+@media (prefers-reduced-motion: reduce) { .mp-dead::after, .mp-dead .panel, #mpRespawn:disabled::before { animation: none; } .mp-dead::after { opacity: 0; } }
 
 /* The graphics notice outside the fight (src/game/perf.js): a small toast above the toolbar, fades in and out. */
 
@@ -1233,14 +1305,6 @@ body.storm .mp-top { display: none; }
 .mp-end.storm-end .end-row span:nth-child(2) { text-align: left; }
 .mp-end.storm-end .end-row.me { background: rgba(87, 200, 255, .14); box-shadow: inset 3px 0 0 #57c8ff; }
 @media (max-width: 560px) { .mp-end.storm-end .end-row { grid-template-columns: 40px 1fr 44px 44px 0; } .mp-end.storm-end .end-row span:nth-child(5) { display: none; } }
-/* the dead of the storm: the place and the way back to the lobby */
-.mp-dead.storm-dead { background: radial-gradient(ellipse at center, transparent 30%, rgba(24, 16, 64, .72)); }
-.mp-dead.storm-dead:not(#mpOver) .panel { background: rgba(12, 10, 30, .88); border-color: rgba(87, 200, 255, .4); text-align: center; display: grid; gap: 10px; justify-items: center; min-width: 320px; }
-.storm-dead:not(#mpOver) h2 { font-size: 18px; color: #fff; }
-.storm-place { font: 700 26px/1 var(--f-display); color: #ffd24d; text-shadow: 0 0 18px rgba(255, 210, 77, .4); }
-.storm-deadby { font: 500 13px/1.4 var(--f-body); color: rgba(255, 255, 255, .65); }
-.storm-dead .go { background: linear-gradient(180deg, #7fd8ff, #2f9dd8); color: #06121f; width: 100%; }
-.storm-auto { font: 500 11px/1.2 var(--f-body); color: rgba(255, 255, 255, .45); }
 @media (max-width: 700px) {
   .storm-top { gap: 10px; padding: 7px 10px; }
   .storm-radar { display: none; }
