@@ -9,6 +9,7 @@
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
 | Claude | claude/magical-hamilton-fh8tt9 | Фото-текстуры земли (трава, асфальт, брусчатка, гравий) | src/render/textures.js, textures/detail_*.webp |
+| Claude | claude/ecstatic-ptolemy-9w17fv | Дождь шторма не идёт сквозь крыши (карта высот сверху), брызги, мокрая земля за стеной шторма | src/render/rain-cover.js, src/render/wet.js, src/game/storm-fx.js, src/render/materials.js (groundMaterial) |
 
 ## Автономный цикл улучшений
 
