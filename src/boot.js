@@ -16,7 +16,7 @@ import './ui/startfx.js';
 
 // the files and their sizes, used for the bar only until the server tells the real size (it does not when it
 // compresses them on the fly, as GitHub Pages does)
-const FILES = [['citydata.js', 4.33e6], ['transit.js', 2.7e5], ['fortress.js', 2.6e4], ['terrain.js', 1.07e6], ['schools.js', 3.4e4], ['parks.js', 8.4e4], ['lidar.js', 3.3e5], ['lidar-trees.js', 1.18e6], ['trains.js', 2.2e4], ['intercity.js', 2.8e5], ['parking.js', 7e4], ['yards.js', 1e4]];
+const FILES = [['citydata.js', 3.52e6], ['transit.js', 2.6e5], ['fortress.js', 2.6e4], ['terrain.js', 6.7e5], ['schools.js', 3.4e4], ['parks.js', 9.1e4], ['lidar.js', 2.7e5], ['lidar-trees.js', 8.4e5], ['trains.js', 1.9e4], ['intercity.js', 2.8e5], ['parking.js', 6.8e4], ['yards.js', 1.1e4]];
 const mb = n => (n / 1048576).toLocaleString('ru', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 /* The signs of the landmarks are drawn on canvases in Golos Text, with the Latvian letters (Ā, Ē, Ī, Ģ…) of its
    latin-ext part, which nothing on the start card uses. The browser asked for that file only when the first sign was

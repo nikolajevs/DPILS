@@ -1404,8 +1404,8 @@ console.log('the match and the storm (createGame match, controlled clock):');
   ok(sh2.start === 5 * MATCHC.lenMs + Q && sh2.n === s.n && sh2.joinUntil - sh2.start === 1800000 && sh2.end - sh2.stormAt === 1200000, 'a shifted server: its next match starts 30 minutes later, with the same door and storm');
   ok(matchAt(5 * MATCHC.lenMs + Q, MATCHC.lenMs, 0).joinUntil === sh2.start, 'with the step of the door the next door opens as the one before closes');
   ok(dayPhase(5 * MATCHC.lenMs + Q, MATCHC.lenMs, Q) === 0 && Math.abs(dayPhase(5 * MATCHC.lenMs, MATCHC.lenMs, Q) - 0.75) < 1e-9, 'its day starts with its match: midnight 30 minutes later');
-  const f = stormField(null, 5200, 4200);
-  ok(f.r0 > Math.hypot(5200, 4200) && f.c.x === 0 && f.c.z === 0, 'the first circle holds every corner of the field', String(f.r0));
+  const f = stormField(null, 5000, 5000);
+  ok(f.r0 > Math.hypot(5000, 5000) && f.c.x === 0 && f.c.z === 0, 'the first circle holds every corner of the field', String(f.r0));
   const fa = stormField({ cx: 10, cz: 20, r: 300 });
   ok(fa.r0 > 300 && fa.c.x === 10 && fa.c.z === 20 && fa.fin.r < 300, 'an arena: the circle over the arena, the final point in its middle');
   const R = stormRadii(f.r0);
@@ -1454,12 +1454,12 @@ const LEN = MATCHC.lenMs, KA = 'a'.repeat(32), KB = 'b'.repeat(32), KC = 'c'.rep
   ok(A2.all('chat').some(m => /Шторм через 5 мин/.test(m.text)), 'the chat warns of the storm five minutes ahead');
   B.handle.player.alive = false; B.handle.player.diedAt = clock;   // fallen in the fight just before the storm
   clock = 3 * LEN + LEN - 1200000; g.stepMatch();
-  const st = g.storm, field = stormField(null, 5200, 4200);
+  const st = g.storm, field = stormField(null, 5000, 5000);
   ok(st && st.phase === 'play' && g.match.n === 3 && A2.last('match').phase === 'storm', 'the storm starts twenty minutes before the end of the match');
   ok(Math.abs(st.cur.r - field.r0) < 1e-6 && st.cur.x === 0 && st.cur.z === 0, 'the first circle covers the whole field', String(st.cur.r));
   ok(A2.last('storm') && A2.last('storm').phase === 'play' && A2.last('storm').final, 'the page gets the storm and its final point');
   ok(B.handle.player.alive, 'the fallen of the fight stand up for the storm');
-  B.handle.player.x = 5000; B.handle.player.z = 4100;   // the far corner of the field: inside the first circle
+  B.handle.player.x = 5000; B.handle.player.z = 5000;   // the far corner of the field (10 × 10 km): inside the first circle
   clock += 2600; g.stepMatch();
   ok(B.handle.player.hp === 100, 'the far corner of the field is inside the first circle');
   B.handle.player.x = st.cur.r + 50; B.handle.player.z = 0;   // set directly: a 7 km teleport is no legal 'state'
@@ -1521,7 +1521,7 @@ const LEN = MATCHC.lenMs, KA = 'a'.repeat(32), KB = 'b'.repeat(32), KC = 'c'.rep
   const bot = g.addBot('normal');
   clock = 9 * LEN + LEN - 1200000; g.stepMatch();   // the storm starts
   const c = g.storm.cur;
-  bot.x = 5000; bot.z = 3900; bot.y = 1.7;   // beyond the 0.9·r edge, inside the field: the run begins
+  bot.x = 4950; bot.z = 4950; bot.y = 1.7;   // beyond the 0.9·r edge, inside the field: the run begins
   A.handle.player.x = c.x; A.handle.player.z = c.z;
   const d0 = Math.hypot(bot.x - c.x, bot.z - c.z);
   for (let i = 0; i < 200; i++) { clock += 50; g.stepMatch(); g.stepBots(0.05); }   // ten seconds of the sprint
