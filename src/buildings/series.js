@@ -136,7 +136,9 @@ function seriesMaterial() {
           pb.r = mix(pb.r, 0.92, wall); pb.b = mix(pb.b, 0.5 + (h12(floor(g)) - 0.5) * 0.1 * amp, wall); pb.b = mix(pb.b, 0.28, (1.0 - joint) * wall);
         } else if (wm > 0.5) { tcol = mix(tcol, vec3(0.7) * (0.97 + 0.06 * h12(floor(vCellUv * vec2(4.0, 1.0)))), wall); pb.r = mix(pb.r, 0.8, wall); pb.b = mix(pb.b, 0.5, wall); }
         if (mod(fb, 2.0) > 0.5 && ((yv > 2.08 && yv < 2.36) || (yv > 0.58 && yv < 0.82))) wtint = vec3(0.33, 0.085, 0.045);   // red-brick bands
+        float canOpen = 1.0;   // the sash may stand tilted open (paneTilt, src/render/mirror.js); not the glazing of the stairs
         if (fb > 1.5 && abs(f.x - 0.5) < 0.62 / sw && !(cell.y < 0.5 && yv < 2.65)) {   // the stairs glazed from the door to the roof
+          canOpen = 0.0;
           float mu = step(fract(yv / 0.933), 0.07) + step(0.62 / sw - 0.006, abs(f.x - 0.5));
           tcol = mix(vec3(0.07, 0.1, 0.13) * (0.8 + 0.4 * f.y), vec3(0.75), clamp(mu, 0.0, 1.0)); fm.g = 1.0 - clamp(mu, 0.0, 1.0); wall = 0.0;
           pb = mix(vec4(0.12, 0.0, 0.5, 1.0), vec4(0.5, 0.0, 0.62, 1.0), clamp(mu, 0.0, 1.0));   // the glazing and its mullions, not the brick under them
@@ -146,7 +148,7 @@ function seriesMaterial() {
         diffuseColor.rgb = tcol * mix(vec3(1.0), wtint, wall);
       `).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(pb.r, 0.06, fm.g);')
         .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = pb.g * (1.0 - fm.g);')
-        .replace('#include <lights_fragment_maps>', glassLights('fm.g'))
+        .replace('#include <lights_fragment_maps>', glassLights('fm.g', 'paneTilt(cell * vec2(1.0, 1.7) + vec2(wid * 3.7, floor(sd * 41.0)), canOpen)'))   // each pane turned its own way
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         {   // the baked tangent-space normal map (Sobel of the PBR height + brick pores / concrete sand), on a tangent
             // frame from the wall's uv; none on glass, fading out with distance (the blocks are read from farther away)

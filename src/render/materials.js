@@ -73,7 +73,9 @@ function facadeMaterial() {
         diffuseColor.rgb *= mix(0.55, 1.0, smoothstep(0.0, 2.4, vWy));
       `).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(pb.r, 0.06, fm.g);')
         .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = pb.g * (1.0 - fm.g);')
-        .replace('#include <lights_fragment_maps>', glassLights('fm.g'))   // the glass: the sky, the city cubes where they reach, the mirror of the wall in view (src/render/mirror.js)
+        // the glass: the sky, the city cubes where they reach, the houses round the eye, the mirror of the wall in view;
+        // each sash of a window turned its own way, a shop window never open (src/render/mirror.js)
+        .replace('#include <lights_fragment_maps>', glassLights('fm.g', 'paneTilt(cell + sd * 97.0 + vec2(step(0.5, f.x) * 0.5, 0.0), col > 2.5 ? 0.0 : 1.0)'))
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         {   // the baked tangent-space normal map (Sobel of the PBR height + the micro-grain of the material, see
             // bakeNormals): one fetch, laid on a tangent frame taken from the wall's uv; none on glass, fading out
