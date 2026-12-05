@@ -9,6 +9,7 @@
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
 | Claude | claude/magical-hamilton-fh8tt9 | Фото-текстуры земли (трава, асфальт, брусчатка, гравий) | src/render/textures.js, textures/detail_*.webp |
+| Claude | claude/laughing-newton-h12pui | Отражения воды (SSR): настоящая камера в проходе, глубина под рекой | src/render/post.js, src/world/water.js, src/world/ground.js, README.md |
 
 ## Автономный цикл улучшений
 
