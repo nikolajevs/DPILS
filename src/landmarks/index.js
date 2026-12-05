@@ -6,6 +6,7 @@ import { lmChurchHill } from './church-hill.js';
 import { lmShops } from './shops.js';
 import { lmParking, parkTick } from './parking.js';
 import { lmYards } from './yards.js';
+import { serLamps } from '../buildings/series.js';
 import { lmCourtyardNorth } from './courtyard-north.js';
 import { lmDarba } from './darba.js';
 import { gubTick, lmGubisce } from './gubisce.js';
@@ -118,6 +119,7 @@ async function buildLandmarks() {
   await rest();
   [LMM.ash, LMM.ren, LMM.duw, LMM.brick, LMM.tile, LMM.panel, LMM.buff, LMM.sil].forEach((m, k) => K.walls[k].mesh(m)); K.det.mesh(LMM.det); K.txt.mesh(LMM.txt, false); K.ocF.mesh(LMM.ocF); K.ocB.mesh(LMM.ocB); K.clk.mesh(LMM.clk, false);
   for (const [b, m] of [[K.plain, LMM.plain], [K.stone, LMM.stone]]) { const pm = b.mesh(m); if (pm) { pm.castShadow = pm.receiveShadow = true; scene.add(pm); } }
+  serLamps(K.globe);   // the glass of the lit entrance lamps of the standard blocks (src/buildings/series.js)
   const gm = K.globe.mesh(LMM.globe); if (gm) { gm.receiveShadow = true; scene.add(gm); }
   lmNight(U.night.value);
 }
