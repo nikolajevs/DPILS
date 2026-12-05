@@ -9,7 +9,6 @@
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
 | Claude | claude/magical-hamilton-fh8tt9 | Фото-текстуры земли (трава, асфальт, брусчатка, гравий) | src/render/textures.js, textures/detail_*.webp |
-| Claude | claude/tram-shelter-clearance-75a08a | Развилка Vienības iela (и вилки улиц на пары проезжих частей), павильоны у Vienības nams, предупреждения консоли | src/world/streets.js, src/transit/transit.js, src/landmarks/vienibas-rigas.js, src/landmarks/index.js, src/landmarks/tiles.js, src/render/post.js, src/render/textures.js (одна строка), src/ui/auth.js, tools/warm.mjs |
 
 ## Автономный цикл улучшений
 
