@@ -9,6 +9,7 @@
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
 | Claude | claude/magical-hamilton-fh8tt9 | Фото-текстуры земли (трава, асфальт, брусчатка, гравий) | src/render/textures.js, textures/detail_*.webp |
+| Claude | claude/window-reflections-5a916b | Отражения в окнах (стекло фасадов, серий, ориентиров) | src/render/mirror.js, src/render/materials.js, src/buildings/series.js |
 
 ## Автономный цикл улучшений
 
