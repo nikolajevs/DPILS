@@ -42,7 +42,8 @@ float groundWet(vec2 p, float y) {
   if (uWet.w <= 0.0) return 0.0;
   float k = uWet.w * smoothstep(uWet.z, uWet.z + 10.0, length(p - uWet.xy));
   return k > 0.0 ? k * (1.0 - rainCovered(p, y)) : 0.0;
-}`;
+}
+`;   // the newline: three's own shader follows, and it opens with a #define
 
 // the GLSL groundMaterial puts into its shader for the ground of this key: pars (before main), and the colour,
 // roughness and normal steps (each after the material's own; gWet is the wetness at the fragment)
