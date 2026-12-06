@@ -11,7 +11,7 @@ import { perfSample, perfTick } from './perf.js';
 import { updateTags, updateTransit } from '../transit/transit.js';
 import { lmTick } from '../landmarks/index.js';
 import { ladTick } from '../buildings/ladders.js';
-import { sky, terrainH } from '../world/terrain.js';
+import { detailEye, sky, terrainH } from '../world/terrain.js';
 import { U, camera, renderer, scene } from '../render/renderer.js';
 import { gpuBegin, gpuEnd } from '../render/gputime.js';
 import { staticTick } from '../render/static-world.js';
@@ -67,7 +67,7 @@ function frame(now) {
   const far = GFX.far + Math.max(0, P.y - 2) * 9; scene.fog.far = far;
   const near = nearPlane();
   if (Math.abs(camera.far - (far + 100)) > 20 || Math.abs(camera.near - near) > near * 0.05) { camera.far = far + 100; camera.near = near; camera.updateProjectionMatrix(); }
-  sky.position.copy(camera.position);
+  sky.position.copy(camera.position); detailEye(camera.position);   // the 1 m detail of the ground fades out far from the eye (src/world/terrain.js)
   updateSun();
   if ((STATE.lodTimer -= dt) <= 0) { STATE.lodTimer = 0.3; updateLod(); }
   const gpuMeasure = STATE.started;   // GPU frame time (gputime.js): only while the HUD is live — during the build and the intro three streams textures, and the counter is hidden anyway

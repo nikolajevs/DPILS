@@ -96,13 +96,24 @@ function terrainHeights(T) {
 /* The fine detail as a lookup: per block of the lattice (row by row, d.nbx × d.nbz) its tile + 1 or 0, and the tiles of
    (b + 1) × (b + 1) values — a block with the first row and column of its neighbours to the east and south (0 where
    there is none), so that the bilinear value inside a block needs nothing else; the page sends the same tiles to the
-   GPU. keep(x, z), if given, scales the value at each node (the page levels some places: src/world/terrain.js). */
+   GPU. keep(x, z), if given, scales the value at each node (the page levels some places: src/world/terrain.js).
+   A block of the file with nothing of its own but beside one with values on their common edge gets a tile too (its own
+   values 0): the ground in its last row and column of cells runs up to its neighbours' first values. Without it the
+   detail dropped to 0 there, a step along the edge (18 700 blocks, 65 of them by more than half a metre). */
 function detailTiles(T, det, keep) {
-  const { nbx, nbz, b } = T.d, n = det.blocks.length, a = b + 1, bb = b * b, idx = new Int32Array(nbx * nbz), t = new Int8Array(n * a * a);
+  const { nbx, nbz, b } = T.d, n0 = det.blocks.length, a = b + 1, bb = b * b, idx = new Int32Array(nbx * nbz);
   det.blocks.forEach((k, i) => { idx[k] = i + 1; });
-  const at = (bi, bj, i, j) => { if (bi >= nbx || bj >= nbz) return 0; const id = idx[bj * nbx + bi]; return id ? det.v[(id - 1) * bb + j * b + i] : 0; };
+  const at = (bi, bj, i, j) => { if (bi >= nbx || bj >= nbz) return 0; const id = idx[bj * nbx + bi]; return id && id <= n0 ? det.v[(id - 1) * bb + j * b + i] : 0; };
+  const blocks = det.blocks.slice();
+  for (let bj = 0; bj < nbz; bj++) for (let bi = 0; bi < nbx; bi++) {
+    if (idx[bj * nbx + bi]) continue;
+    let e = at(bi + 1, bj + 1, 0, 0); for (let k = 0; k < b && !e; k++) e = at(bi + 1, bj, 0, k) || at(bi, bj + 1, k, 0);
+    if (e) blocks.push(bj * nbx + bi);
+  }
+  for (let s = n0; s < blocks.length; s++) idx[blocks[s]] = s + 1;
+  const n = blocks.length, t = new Int8Array(n * a * a);
   for (let s = 0; s < n; s++) {
-    const k = det.blocks[s], bi = k % nbx, bj = (k - bi) / nbx, o = s * a * a;
+    const k = blocks[s], bi = k % nbx, bj = (k - bi) / nbx, o = s * a * a;
     for (let j = 0; j < a; j++) for (let i = 0; i < a; i++) {
       let v = at(bi + (i === b ? 1 : 0), bj + (j === b ? 1 : 0), i % b, j % b);
       if (v && keep) v = Math.round(v * keep(T.d.x0 + (bi * b + i) * T.d.s, T.d.z0 + (bj * b + j) * T.d.s));
