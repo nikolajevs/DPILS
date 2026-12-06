@@ -107,7 +107,7 @@ function jnRails(G) {
 }
 /* The retaining walls at the foot of the slopes by the bridges (OSM barrier=retaining_wall): concrete, from the profile
    of the cutting (the sidewalks run just before them) up to the ground behind, with a coping; under a railway bridge
-   only up to its underside, the bridge resting on it. The 20 m grid of the ground can't stand a wall: it still rises in
+   only up to its underside, the bridge resting on it. The height grid of the ground (5 m) can't stand a wall: it still rises in
    front of one, so a level verge on the profile covers the ground from the road to the foot of the wall (drawn with the
    land, under the sidewalks and the road), and past each end of the wall it narrows with the level bottom of the
    cutting (src/world/cutting.js). */

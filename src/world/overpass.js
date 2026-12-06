@@ -79,6 +79,14 @@ function lmOverpass(K) {
     for (const s of S) { const f = fr(s); for (const d of [f.hl, 0, -f.hr]) { const P = W3(f, d, -0.06); g.vert(P[0], P[1], P[2], 0, 1, 0, ASPH); } }
     for (let k = 0; k < S.length - 1; k++) for (let j = 0; j < 2; j++) { const a = k * 3 + j; g.triUp(a, a + 3, a + 1); g.triUp(a + 1, a + 3, a + 4); }
     const m = g.mesh(mat); m.renderOrder = -70; m.frustumCulled = false; m.receiveShadow = m.castShadow = true; scene.add(m); }
+  /* a polygon lit by its slope in the world. Its points are heights over the ground (GB lifts them onto the terrain), and
+     polyA takes its normal from those alone: on the lidar grid the ground under the slopes changes from piece to piece,
+     and the slopes lit in light and dark patches */
+  const polyW = (P, col, dx, dy, dz) => { const W = P.map(p => [p[0], p[1] + terrainH(p[0], p[2]), p[2]]), [A, B] = W, D = W[W.length - 1];
+    let nx = (B[1] - A[1]) * (D[2] - A[2]) - (B[2] - A[2]) * (D[1] - A[1]), ny = (B[2] - A[2]) * (D[0] - A[0]) - (B[0] - A[0]) * (D[2] - A[2]), nz = (B[0] - A[0]) * (D[1] - A[1]) - (B[1] - A[1]) * (D[0] - A[0]);
+    const l = Math.hypot(nx, ny, nz) || 1, fl = nx * dx + ny * dy + nz * dz < 0 ? -1 : 1; nx *= fl / l; ny *= fl / l; nz *= fl / l;
+    const k = P.map(p => G.vert(p[0], p[1], p[2], nx, ny, nz, col));
+    if (fl < 0) { G.tri(k[0], k[2], k[1]); if (k.length === 4) G.tri(k[0], k[3], k[2]); } else { G.tri(k[0], k[1], k[2]); if (k.length === 4) G.tri(k[0], k[2], k[3]); } };
   // ---- the embankments: a concrete edge under the railing, grassed slopes down to the ground (1 : 1.5)
   const ramp = [[0, sW], [sE, L]];
   for (const [a, b] of ramp) { const S = steps(a, b, 3);
@@ -86,9 +94,16 @@ function lmOverpass(K) {
       for (const sd of [1, -1]) { const e0 = edge(f0, sd), e1 = edge(f1, sd), A = W3(f0, e0, -0.3), B = W3(f1, e1, -0.3), H0 = Math.max(0, A[1] + 0.3), H1 = Math.max(0, B[1] + 0.3);
         if (H0 < 0.05 && H1 < 0.05) continue;
         const T0 = W3(f0, e0 + sd * 1.5 * H0, 0), T1 = W3(f1, e1 + sd * 1.5 * H1, 0); T0[1] = 0; T1[1] = 0;
-        polyA(G, [A, B, T1, T0], GRASS, f0.nl[0] * sd, 1.2, f0.nl[1] * sd);
-        polyA(G, [W3(f0, e0, -0.3), W3(f1, e1, -0.3), W3(f1, e1, 0.2), W3(f0, e0, 0.2)], CON, f0.nl[0] * sd, 0, f0.nl[1] * sd);
-        polyA(G, [W3(f0, e0, 0.2), W3(f1, e1, 0.2), W3(f1, e1 - sd * 0.4, 0.2), W3(f0, e0 - sd * 0.4, 0.2)], sh(CON, 1.06), 0, 1, 0); } } }
+        /* the lidar grid has the embankment in the ground, now a little under this slope, now a little over it. The slope
+           is cut across into pieces of a metre, each corner at least 0.25 m over the ground (the foot on it): the depth
+           grid under the drawn ground (src/world/ground.js) lies up to 0.15 m over the height grid, the drawn ground being
+           the chords of its triangles */
+        const n = Math.max(1, Math.ceil(1.5 * Math.max(H0, H1)));
+        const P = (P0, P1, t) => { const x = P0[0] + (P1[0] - P0[0]) * t, z = P0[2] + (P1[2] - P0[2]) * t, H = terrainH(x, z);
+          return [x, Math.max((P0[1] + terrainH(P0[0], P0[2])) * (1 - t) + (P1[1] + terrainH(P1[0], P1[2])) * t - H, t < 1 ? 0.25 : 0), z]; };
+        for (let k = 0; k < n; k++) polyW([P(A, T0, k / n), P(B, T1, k / n), P(B, T1, (k + 1) / n), P(A, T0, (k + 1) / n)], GRASS, f0.nl[0] * sd, 1.2, f0.nl[1] * sd);
+        polyW([W3(f0, e0, -0.3), W3(f1, e1, -0.3), W3(f1, e1, 0.2), W3(f0, e0, 0.2)], CON, f0.nl[0] * sd, 0, f0.nl[1] * sd);
+        polyW([W3(f0, e0, 0.2), W3(f1, e1, 0.2), W3(f1, e1 - sd * 0.4, 0.2), W3(f0, e0 - sd * 0.4, 0.2)], sh(CON, 1.06), 0, 1, 0); } } }
   // ---- the abutments: concrete walls closing the embankments towards the tracks
   for (const [s, dir] of [[sW, 1], [sE, -1]]) { const f = fr(s), Hl = W3(f, f.hl, 0)[1], Hr = W3(f, -f.hr, 0)[1];
     const A = W3(f, f.hl + 1.5 * Hl, 0), B = W3(f, -f.hr - 1.5 * Hr, 0); A[1] = 0; B[1] = 0;

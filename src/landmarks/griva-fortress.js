@@ -10,7 +10,8 @@ import { C } from '../core/env.js';
 /* ---------- Daugavgrīva fortress (Grīva, left bank): the bridgehead fort of the Dinaburg fortress,
    now the Daugavgrīvas cietums prison. 55°52'47"N 26°29'29"E, Lielā iela 1.
    The star-shaped earthen rampart comes from OSM (two crest lines, citydata lines 690 and 13445):
-   the ground is raised between and around them (gfCarve), the moats dug to the water polygons.
+   on a coarse height grid the ground is raised between and around them (gfCarve), the moats dug to the water
+   polygons; the lidar 5 m grid has them already.
    Photographs (Mapillary, 2019–2025): the south face carries a concrete panel prison wall with a
    barbed-wire outrigger along the road; the east and west banks are grass and scrub; two watchtowers
    stand on the corners (OSM ways 1453360931/933); inside are a dirt football pitch with a running
