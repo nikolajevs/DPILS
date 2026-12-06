@@ -5,7 +5,7 @@ import { PU } from './cityprobe.js';
 import { GLASS_GLSL, MU, glassLights } from './mirror.js';
 import { wetGround, wetUniforms } from './wet.js';
 import { TOUCH } from './device.js';
-import { macroTex } from './textures.js';
+import { ATLAS_ROWS, macroTex } from './textures.js';
 
 /* ---------- materials ---------- */
 // vertex colours are given in sRGB: they are made linear as they are read. Since three.js r15x vColor is a vec4 and
@@ -60,27 +60,38 @@ function facadeMaterial() {
         // like TV static where a hash sat on its threshold (the series round them the same way)
         vec3 inf = floor(vInfo + 0.5);
         float row = inf.x, sd = inf.y / 255.0, fl = inf.z;
-        bool shopF = mod(fl, 2.0) > 0.5, blank = fl > 1.5;
+        // fl: 1 a shop floor, 2 a blank wall, 4 the front of a shed or a garage (its door, its gates: src/buildings/buildings.js)
+        bool shopF = mod(fl, 2.0) > 0.5, blank = mod(floor(fl * 0.5), 2.0) > 0.5, front = fl > 3.5;
+        // the rows of the atlas (src/render/textures.js): 0–7 the styles, 8 board sheds, 9 log houses, 10 concrete
+        // panels of the industry, 11 brick garages
+        bool timber = (row > 4.5 && row < 5.5) || (row > 8.5 && row < 9.5), indus = (row > 5.5 && row < 6.5) || (row > 9.5 && row < 10.5);
+        bool shed = (row > 6.5 && row < 8.5) || row > 10.5;
         vec2 cell = floor(vCellUv), f = fract(vCellUv);
         float hc = h12(cell + sd * 97.0);
         float col = 0.0;
         if (row < 1.5) col = floor(sd * 2.999);
         else if (row < 3.5) { col = hc < 0.2 + sd * 0.55 ? 2.0 : 0.0; if (row > 2.5 && sd < 0.3 && col < 1.0) col = 1.0; if (row < 2.5 && hc > 0.9) col = 1.0; }
         else if (row < 4.5) col = sd < 0.55 ? 0.0 : (sd < 0.85 ? 1.0 : 2.0);
-        else if (row < 5.5) col = hc < 0.25 ? 2.0 : (sd < 0.5 ? 0.0 : 1.0);
+        else if (timber) col = hc < 0.25 ? 2.0 : (sd < 0.5 ? 0.0 : 1.0);
         else if (row < 6.5) col = sd < 0.45 ? 0.0 : (sd < 0.75 ? 2.0 : 1.0);
-        else col = hc < 0.15 ? 1.0 : 0.0;
+        else if (row > 10.5) col = front && cell.y < 0.5 ? 1.0 + floor(hc * 2.999) : 0.0;   // a gate in every bay of the front, each its own colour
+        else if (shed) {   // blocks or boards: plain walls with a rare small window; on the front the door in the first bay
+          col = hc < 0.1 ? 1.0 : (hc < 0.55 ? 0.0 : 2.0);
+          if (front && cell.y < 0.5) col = cell.x < 0.5 ? 3.0 : (hc < 0.35 ? 1.0 : col);
+        }
+        else col = sd < 0.5 ? 0.0 : (sd < 0.8 ? 2.0 : 1.0);   // concrete panels: a ribbon of windows, a tall window, plain
         if (cell.y < 0.5) {
           if (shopF && row < 4.5) col = 3.0;
-          else if (row > 4.5 && row < 5.5 && hc > 0.86) col = 3.0;
-          else if (row > 5.5 && row < 6.5 && hc > 0.8) col = 3.0;
-          else if (row > 6.5) col = sd > 0.6 ? 2.0 : (hc > 0.82 ? 3.0 : col);
+          else if (timber && hc > 0.86) col = 3.0;
+          else if (indus && hc > 0.8) col = 3.0;
         }
         vec2 sc = vec2(1.0);
-        if (blank) { col = (row > 4.5 && row < 5.5) ? 2.0 : 0.0; f.x = 0.04 + fract(vCellUv.x * 4.0) * 0.12; sc.x = 0.48; }
-        if (row > 5.5 && row < 6.5 && blank) col = 1.0;
-        vec2 auv = (vec2(col, 7.0 - row) + clamp(f, 0.003, 0.997)) * vec2(0.25, 0.125);
-        vec2 gx = dX * sc * vec2(0.25, 0.125), gy = dY * sc * vec2(0.25, 0.125);
+        // a blank wall: the plain cell of a material laid as it is; a style with no plain cell takes a strip of wall
+        if (blank && row > 4.5) col = timber ? 2.0 : (indus ? 1.0 : 0.0);
+        else if (blank) { col = 0.0; f.x = 0.04 + fract(vCellUv.x * 4.0) * 0.12; sc.x = 0.48; }
+        const vec2 AT = vec2(0.25, 1.0 / ${ATLAS_ROWS}.0);
+        vec2 auv = (vec2(col, ${ATLAS_ROWS - 1}.0 - row) + clamp(f, 0.003, 0.997)) * AT;
+        vec2 gx = dX * sc * AT, gy = dY * sc * AT;
         vec3 tcol = pow(ATLAS(uAtlas, auv, gx, gy).rgb, vec3(2.2));
         vec4 fm = ATLAS(uMask, auv, gx, gy);
         vec4 pb = ATLAS(uPbr, auv, gx, gy);   // R roughness, G metalness, B height, A occlusion (src/render/textures.js)
@@ -104,7 +115,7 @@ function facadeMaterial() {
           vec3 p2 = cross(dp2, normal), p1 = cross(normal, dp1);
           vec3 tT = p2 * du1.x + p1 * du2.x, tB = p2 * du1.y + p1 * du2.y;
           float im = inversesqrt(max(max(dot(tT, tT), dot(tB, tB)), 1e-12));
-          float bw = (1.0 - step(0.1, fm.g)) * (blank ? 0.0 : 1.0) * (1.0 - smoothstep(15.0, 80.0, length(vViewPosition)));
+          float bw = (1.0 - step(0.1, fm.g)) * (blank && row < 4.5 ? 0.0 : 1.0) * (1.0 - smoothstep(15.0, 80.0, length(vViewPosition)));
           normal = normalize(normal + (nm.x * tT + nm.y * tB) * im * bw);
         }`).replace('#include <emissivemap_fragment>', `
         // the evening reads in columns and floors, not random cells: a column with the curtains drawn stays dark,
@@ -113,8 +124,8 @@ function facadeMaterial() {
         float hcol = h12(vec2(cell.x, 0.0) + sd * 57.0 + 11.0);
         float hfl = h12(vec2(0.0, cell.y) + sd * 71.0 + 23.0);
         float hw = h12(cell + sd * 13.1 + 5.0);
-        float p = uLit * (hcol < 0.18 ? 0.12 : 1.0) * (hfl < 0.14 ? 0.25 : 1.0);
-        float stair = step(0.86, hcol);
+        float p = uLit * (hcol < 0.18 ? 0.12 : 1.0) * (hfl < 0.14 ? 0.25 : 1.0) * (shed ? 0.1 : 1.0);   // a shed or a garage is seldom lit
+        float stair = step(0.86, hcol) * (shed ? 0.0 : 1.0);
         float lit = max(step(1.0 - p, hw), stair);
         vec3 lc = mix(vec3(1.0, 0.68, 0.36), vec3(0.74, 0.83, 1.0), stair * 0.6);
         // only the brightest fifth of the lit windows crosses the bloom threshold of the evening: the halo sits on

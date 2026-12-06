@@ -19,7 +19,7 @@ import { ladderEdges, ladderWant } from './ladders.js';
 import { ovDrops } from '../world/overpass.js';
 import { rbDrops } from '../world/bridge-railway.js';
 import { BGRID, BLD, COL, matFac, matGold, matPlain, matRoof } from '../world/data.js';
-import { BAY, PLINTH, PLINTH_H, ROOFPAL, WALLPAL } from '../world/palette.js';
+import { BAY, LOGPAL, PLINTH, PLINTH_H, ROOFPAL, SHEDPAL, WALLPAL } from '../world/palette.js';
 import { TERR, terrainH } from '../world/terrain.js';
 import { scene } from '../render/renderer.js';
 import { box, lathe, polyA } from '../core/geometry.js';
@@ -98,9 +98,26 @@ async function buildBuildings(from, to) {
     if (worship) mat = 2;
     const DH = darbaOf(cx, cz);   // a private house of Darba iela as photographed (darba-houses.js): wall family/colour, roof colour/material
     if (DH) { if (DH.row != null) row = DH.row; if (DH.wall) { tint = hb(DH.wall); BLD[bid].tint = tint; } if (DH.mat != null) mat = DH.mat; }
+    /* the facade in the atlas (src/render/textures.js): the style's own row, or a variant of the most common facades —
+       the small timber buildings are board sheds (8), a share of the timber houses are of logs (9), the industry is of
+       steel sheet (6) or of concrete panels (10, more often the bigger it is), and the small buildings of the garage
+       height (2.7 m in citydata.js) are brick garages (11), the gates on their front */
+    let arow = row;
+    if (!DH && !worship) {
+      if (row === 5) arow = small ? 8 : rnd(id, 15) < 0.3 ? 9 : 5;
+      else if (row === 6) { const A = Math.abs(area2(outer)); arow = rnd(id, 16) < (A > 1500 ? 0.7 : A > 400 ? 0.5 : 0.25) ? 10 : 6; }
+      else if (row === 7 && small && rec[1] === 27) arow = 11;
+    }
+    if (arow === 8 && rnd(id, 17) < 0.65) tint = pick(SHEDPAL, id, 1);   // most sheds are bare weathered boards, the rest painted
+    else if (arow === 9 && rnd(id, 17) < 0.6) tint = pick(LOGPAL, id, 1);
+    else if (arow === 11) tint = pick(WALLPAL[rnd(id, 17) < 0.7 ? 2 : 1], id, 1);   // silicate brick, some red
+    BLD[bid].tint = tint;
+    // the front of a shed or a garage: its longest wall takes the door, the gates (fl 4 in the facade shader)
+    let front = -1;
+    if (arow === 7 || arow === 8 || arow === 11) { let best = 0; const n = outer.length >> 1; for (let i = 0; i < n; i++) { const L = edgeN(outer, i)[2]; if (L > best) { best = L; front = i; } } }
     const roofTint = worship ? hb(style === 8 ? '#4f7a66' : '#843e30') : DH && DH.roof ? hb(DH.roof) : pick(ROOFPAL[mat], id, 2);
-    const plinth = mh > 0 ? 0 : Math.min(PLINTH_H[row], h * 0.22), yb = mh > 0 ? mh : plinth;
-    const fh = Math.max(1.5, (h - yb) / floors), bay = BAY[row], fl = (flags & 1) ? 1 : 0;
+    const plinth = mh > 0 ? 0 : Math.min(arow === 8 ? 0.2 : PLINTH_H[row], h * 0.22), yb = mh > 0 ? mh : plinth;
+    const fh = Math.max(1.5, (h - yb) / floors), bay = arow === 11 ? 3.4 : BAY[row], fl = (flags & 1) ? 1 : 0;   // a garage box is ≈ 3.4 m
     // roof form; walk: the roof as the body stands on it, plant: the boxes on it (src/buildings/roofs.js)
     let walk = null; const plant = [], busy = new Set();   // busy: the walls with balconies or entrances (no ladder there)
     let roof = pitched && rings.length === 1 && h - mh > 1.8 ? 'inset' : 'flat', o = null;
@@ -127,7 +144,7 @@ async function buildBuildings(from, to) {
         const cnt = Math.max(1, Math.round(L / bay)), blank = L < bay * 0.55 || (small && row !== 5 && L < 2.5) ? 2 : 0;
         const ext = parapet ? 0.6 : 0;
         const wo = facadeSink(id, nx, nz, x1, z1);
-        wallQuad(G.fac, x1 - nx * wo, z1 - nz * wo, x2 - nx * wo, z2 - nz * wo, yb, h + ext, nx, nz, tint, 0, blank ? L / bay : cnt, 0, floors + ext / fh, row, seed, fl | blank);
+        wallQuad(G.fac, x1 - nx * wo, z1 - nz * wo, x2 - nx * wo, z2 - nz * wo, yb, h + ext, nx, nz, tint, 0, blank ? L / bay : cnt, 0, floors + ext / fh, arow, seed, fl | blank | (ri === 0 && i === front ? 4 : 0));
         if (!blank && !small) addMirrorWall(x1 - nx * wo, z1 - nz * wo, x2 - nx * wo, z2 - nz * wo, yb, h, nx, nz);   // a wall with windows: a plane the glass mirror may take (src/render/mirror.js)
         if (apart && ri === 0 && L >= 14 && cnt >= 4) {
           busy.add(i);
@@ -167,7 +184,7 @@ async function buildBuildings(from, to) {
         for (const sv of [-1, 1]) roofFace(G.roof, [P(-1, sv, yE, A, Bq), P(1, sv, yE, A, Bq), P(1, 0, yR, A, 0), P(-1, 0, yR, A, 0)], o.ux, o.uz, roofTint, mat, seed);
         for (const su of [-1, 1]) {
           const t1 = P(su, -1, h, o.a, o.b), t2 = P(su, 1, h, o.a, o.b), t3 = P(su, 0, yR, o.a, 0);
-          const v0 = floors, k = [t1, t2, t3].map((p, q) => G.fac.vert(p[0], p[1], p[2], o.ux * su, 0, o.uz * su, tint, q === 0 ? 0 : q === 1 ? 2 * o.b / bay : o.b / bay, q < 2 ? v0 : v0 + (yR - h) / fh, row, seed, 2));
+          const v0 = floors, k = [t1, t2, t3].map((p, q) => G.fac.vert(p[0], p[1], p[2], o.ux * su, 0, o.uz * su, tint, q === 0 ? 0 : q === 1 ? 2 * o.b / bay : o.b / bay, q < 2 ? v0 : v0 + (yR - h) / fh, arow, seed, 2));
           if (su > 0) G.fac.tri(k[0], k[1], k[2]); else G.fac.tri(k[0], k[2], k[1]);
         }
         polyA(G.plain, [P(-1, -1, yE, A, Bq), P(1, -1, yE, A, Bq), P(1, 1, yE, A, Bq), P(-1, 1, yE, A, Bq)], sh(tint, 0.55), 0, -1, 0);
