@@ -10,6 +10,7 @@ import { P } from './player.js';
 import { camera, scene } from '../render/renderer.js';
 import { worldSpace } from '../render/world-space.js';
 import { addMover } from '../render/lamp-shadows.js';
+import { edgePoint } from '../ui/hud.js';
 import { $ } from '../core/env.js';
 import { prop, onProps } from './props.js';
 
@@ -156,12 +157,10 @@ export function cargoTick(dt) {
     const on = !behind && Math.abs(V.x) < 0.95 && Math.abs(V.y) < 0.95;
     if (on) point.hidden = true;
     else {
-      const dx = sx - w / 2, dy = sy - h / 2, m = 46;
-      const k = Math.min((w / 2 - m) / Math.max(1e-6, Math.abs(dx)), (h / 2 - m) / Math.max(1e-6, Math.abs(dy)));
-      const px = w / 2 + dx * k, py = h / 2 + dy * k;
+      const [px, py, rot] = edgePoint(sx, sy, w, h, 46, 46);   // clear of the score, the event panels and the thumbs (ui/hud.js)
       point.hidden = false;
       point.style.transform = 'translate(-50%,-50%) translate(' + px.toFixed(0) + 'px,' + py.toFixed(0) + 'px)';
-      pointArr.style.transform = 'rotate(' + Math.atan2(dy, dx).toFixed(3) + 'rad)';
+      pointArr.style.transform = 'rotate(' + rot.toFixed(3) + 'rad)';
       const txt = Math.max(1, Math.round(d)) + ' м'; if (pointD.textContent !== txt) pointD.textContent = txt;
     }
   } else point.hidden = true;

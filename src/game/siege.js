@@ -414,6 +414,8 @@ export function siegeYou(m) {
   paintHud(false);
 }
 export function siegeMySide() { return S.mySide; }
+// a touch screen has no F: the note asks for a tap on a side (the F badge is hidden there by style.css)
+function touchScreen() { try { return matchMedia('(pointer: coarse)').matches; } catch (e) { return false; } }
 function paintHud(phaseChanged) {
   const reg = S.phase === 'reg', prep = S.phase === 'prep', assault = S.phase === 'assault';
   // the registration window stays with the fighters only: once the registration is over, whoever did not sign up
@@ -430,7 +432,7 @@ function paintHud(phaseChanged) {
   $('siegeAltar').hidden = !assault;
   const note = $('siegeNote');
   let nt = '';
-  if (reg) nt = S.mySide ? 'Вы — ' + S.names[S.mySide].toLowerCase() + '. После регистрации — телепорт и купол на подготовке.' : 'Выберите сторону: штурмующие берут алтарь, гарнизон выставляет оборону. F — записаться в подсвеченную.';
+  if (reg) nt = S.mySide ? 'Вы — ' + S.names[S.mySide].toLowerCase() + '. После регистрации — телепорт и купол на подготовке.' : 'Выберите сторону: штурмующие берут алтарь, гарнизон выставляет оборону. ' + (touchScreen() ? 'Нажмите на сторону, чтобы записаться.' : 'F — записаться в подсвеченную.');
   else if (prep) nt = S.mySide ? 'Вы — ' + S.names[S.mySide].toLowerCase() + '. Купол не пускает и не выпускает, оружие на замке.' : 'Купол вокруг крепости: регистрация закрыта, вы вне штурма.';
   else nt = S.mySide === 'a' ? 'Вы — штурмующие: удержите алтарь (пушку в саду) одну минуту.' : S.mySide === 'd' ? 'Вы — гарнизон: не дайте штурмующим удержать алтарь минуту.' : 'Идёт штурм: алтарь — пушка в саду крепости.';
   if (note.textContent !== nt) note.textContent = nt;

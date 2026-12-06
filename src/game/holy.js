@@ -19,6 +19,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { STATE } from '../core/state.js';
 import { P } from './player.js';
+import { edgePoint } from '../ui/hud.js';
 import { POST, camera, renderer, scene } from '../render/renderer.js';
 import { worldSpace } from '../render/world-space.js';
 import { terrainH } from '../world/terrain.js';
@@ -589,7 +590,7 @@ export function holyTick(dt) {
 }
 /* The way to the hill while you are away: a medallion with the crown, its four gems the four altars in their holders'
    colours, the distance under it. While the crown is on screen the medallion hangs over it on a thread of light;
-   when it is not, the medallion rides the screen edge (clear of the HUD at the top and the slots at the bottom) and a
+   when it is not, the medallion rides the screen edge (clear of the score and the event panels: edgePoint) and a
    pointer on its rim turns towards the hill. When one side holds all four it takes that side's colour. */
 function pointTick(away, dHill, w, h) {
   const el = $('holyPoint'), H = S.hill;
@@ -597,16 +598,14 @@ function pointTick(away, dHill, w, h) {
   V.set(H.cx, terrainH(H.cx, H.cz) + POINT_TOP, H.cz).project(camera);
   const behind = V.z > 1;
   let sx = (V.x + 1) / 2 * w, sy = (1 - V.y) / 2 * h;
-  const top = Math.min(200, h * 0.32), bot = h - Math.min(120, h * 0.22), mx = 80;   // the medallion and its label: kept whole on the screen
-  if (behind) { sx = (w - sx >= w / 2 ? 4 : -3) * w; sy = (top + bot) / 2 + h * 0.8; }   // behind you: at the side to turn to, the pointer aslant down
-  const on = !behind && sx > mx && sx < w - mx && sy > top + 60 && sy < bot;
+  // the medallion and its label (MX, MY: half their size and a margin) stand in the box of edgePoint (ui/hud.js): off
+  // the score, the column of the event panels and the thumbs. Hanging over the crown it rises ~110 px above that point
+  if (behind) { sx = (w - sx >= w / 2 ? 4 : -3) * w; sy = h * 1.3; }   // behind you: at the side to turn to, the pointer aslant down
+  const MX = 76, MY = 56, on = !behind && edgePoint(sx, sy - 55, w, h, MX, MY)[3] >= 1;   // the hanging medallion is whole inside the box
   let px = sx, py = sy;
   if (!on) {
-    const cx = w / 2, cy = (top + bot) / 2, dx = sx - cx, dy = sy - cy;
-    const kx = dx > 0 ? (w - mx - cx) / dx : dx < 0 ? (mx - cx) / dx : Infinity, ky = dy > 0 ? (bot - cy) / dy : dy < 0 ? (top - cy) / dy : Infinity;
-    const k = Math.min(kx, ky, 1e4);
-    px = cx + dx * k; py = cy + dy * k;
-    $('holyPointArr').setAttribute('transform', 'rotate(' + (Math.atan2(dy, dx) * 180 / Math.PI + 90).toFixed(1) + ')');
+    let rot; [px, py, rot] = edgePoint(sx, sy, w, h, MX, MY);
+    $('holyPointArr').setAttribute('transform', 'rotate(' + (rot * 180 / Math.PI + 90).toFixed(1) + ')');
   }
   el.hidden = false; el.classList.toggle('edge', !on);
   el.style.transform = (on ? 'translate(-50%,-100%)' : 'translate(-50%,-50%)') + ' translate(' + px.toFixed(0) + 'px,' + py.toFixed(0) + 'px)';
