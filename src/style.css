@@ -1432,8 +1432,8 @@ body.storm { --ev-top: calc(14px + env(safe-area-inset-top, 0px)); }
    nobody is carried there. The panel rides in the column of the events: the caption and the event clock with the
    distance to the hill while you are away, a chip per altar (its buff, its holder in his colour on the top edge and in
    the line under the name, the capture bar), then in one row the three-minute hold countdown when one side holds all
-   four, the buffs you hold and the note that you are in the race. The arrow with the distance points to the hill
-   while you are away (over its crown or at the screen edge). The altars, the columns of light, the rings, the bells
+   four, the buffs you hold and the note that you are in the race. The medallion of the way with the distance points to
+   the hill while you are away (over its crown or at the screen edge). The altars, the columns of light, the rings, the bells
    and the crown in the world are drawn by src/game/holy.js. */
 .holy-hud[hidden], .holy-flash[hidden], .holy-point[hidden], .holy-in[hidden] { display: none; }
 .holy-top { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px 6px; padding: 10px 12px 11px; }
@@ -1463,10 +1463,32 @@ body.storm { --ev-top: calc(14px + env(safe-area-inset-top, 0px)); }
 .holy-buff svg { width: 15px; height: 15px; fill: none; stroke: var(--ev); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .holy-in { display: flex; align-items: center; gap: 6px; padding: 5px 10px 5px 8px; border: 1px solid var(--hud-line); border-radius: 999px; font: 500 11px/1.2 var(--f-body); color: var(--hud-dim); }
 .holy-in svg { flex: none; width: 13px; height: 13px; fill: none; stroke: var(--ev); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.holy-point b { color: var(--ev); letter-spacing: .08em; }
+/* the way to the hill (holy.js pointTick): a medallion with the crown, the four altars as gems on its rim, a pointer
+   that turns to the hill at the screen edge, a thread of light down to the crown while it is on screen */
+.holy-point { --hc: var(--ev); --hg: rgba(255, 176, 46, .75); gap: 2px; }
+.holy-point.hold-mine { --hc: #ffc04a; --hg: rgba(255, 160, 30, .95); }
+.holy-point.hold-rival { --hc: #ff6a4e; --hg: rgba(232, 69, 44, .9); }
+.hp-medal { width: 72px; height: 72px; overflow: visible; filter: drop-shadow(0 0 7px var(--hg)) drop-shadow(0 1px 2px rgba(0, 0, 0, .7)); }
+.hp-disc { fill: rgba(30, 20, 4, .78); stroke: var(--hc); stroke-width: 1.7; }
+.hp-runes { fill: none; stroke: var(--hc); stroke-width: 1.1; stroke-dasharray: 1.2 2.4; opacity: .7; transform-box: fill-box; transform-origin: center; animation: hp-spin 14s linear infinite; }
+.hp-wave { fill: none; stroke: var(--hc); stroke-width: 1.4; opacity: 0; transform-box: fill-box; transform-origin: center; animation: hp-wave 2.4s ease-out infinite; }
+.hp-wave2 { animation-delay: 1.2s; }
+.hp-crown { fill: color-mix(in srgb, var(--hc) 28%, transparent); stroke: var(--hc); stroke-width: 1.5; stroke-linejoin: round; }
+.hp-tip { fill: #fff3d0; }
+#holyPointGems circle { fill: rgba(255, 244, 220, .3); stroke: rgba(255, 238, 200, .9); stroke-width: 1; transition: fill .3s; }
+#holyPointGems circle.mine { fill: #ffb02e; stroke: #fff2c8; }
+#holyPointGems circle.rival { fill: #e8452c; stroke: #ffd0c4; }
+#holyPointGems circle.contest { animation: hp-contest .5s steps(2) infinite; }
+.hp-dir { fill: var(--hc); stroke: rgba(40, 26, 0, .85); stroke-width: 1; stroke-linejoin: round; opacity: 0; transition: opacity .2s; }
+.holy-point.edge .hp-dir { opacity: 1; }
+.holy-point b { color: var(--hc); letter-spacing: .1em; padding: 4px 10px; border-color: color-mix(in srgb, var(--hc) 45%, transparent); border-radius: 999px; }
 .holy-point em { margin-left: 5px; font: 600 11px/1 var(--f-body); font-style: normal; letter-spacing: 0; color: #fff; }
-.holy-point:not(.edge) i { animation: holy-bob 1.4s ease-in-out infinite; }
-@keyframes holy-bob { 50% { translate: 0 4px; } }
+.holy-point:not(.edge)::after { content: ""; width: 2px; height: 20px; margin-top: 1px; border-radius: 1px; background: linear-gradient(var(--hc), transparent); box-shadow: 0 0 6px var(--hg); }
+.holy-point:not(.edge) .hp-medal { animation: holy-bob 1.8s ease-in-out infinite; }
+@keyframes holy-bob { 50% { translate: 0 -3px; } }
+@keyframes hp-spin { to { transform: rotate(360deg); } }
+@keyframes hp-wave { 0% { opacity: .75; transform: scale(1); } 100% { opacity: 0; transform: scale(1.7); } }
+@keyframes hp-contest { 50% { fill: #fff; } }
 .holy-flash { position: fixed; inset: 0; z-index: 6; pointer-events: none; background: radial-gradient(ellipse at center, rgba(255, 228, 158, .55), rgba(255, 196, 70, .28) 58%, transparent 82%); transition: opacity .4s ease-out; }
 
 /* ---------- the «Штурм Динабурга» event: the siege panel, the world label, the prize flash ----------
@@ -1516,6 +1538,7 @@ body.storm { --ev-top: calc(14px + env(safe-area-inset-top, 0px)); }
   .holy-chip svg { width: 14px; height: 14px; }
   .holy-chip b { font-size: 11px; } .holy-who { font-size: 10px; }
   .holy-hold b { font-size: 15px; }
+  .hp-medal { width: 56px; height: 56px; } .holy-point b { font-size: 10px; }
   .siege-side { padding: 7px 6px 7px 8px; font-size: 12px; gap: 6px; }
   .siege-note { font-size: 10.5px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
   .cargo-banner { padding: 6px 11px 6px 9px; } .cargo-banner svg { width: 19px; height: 19px; }
@@ -1557,7 +1580,7 @@ body.mp.ev-on .mp-feed { max-width: clamp(120px, calc(50vw - var(--ev-wid) / 2 -
 body.ev-on .t-tip { top: max(40%, calc(var(--ev-top) + var(--evh) + 10px)); }   /* the hint of a phone comes under the column */
 @media (min-width: 641px) and (pointer: coarse) { body.ev-on .nade-menu { top: calc(var(--ev-top) + var(--evh) + 8px); } }
 @media (pointer: coarse), (pointer: none) { body.mp.ev-on .mp-itemhint { top: calc(var(--ev-top) + var(--evh) + 8px); } }
-@media (prefers-reduced-motion: reduce) { .storm-hurt, .storm-dist, .storm-pulse, .ch-badge, body.match-soon .mp-teams > small, .cargo-banner, .cargo-self, .holy-hold, .holy-chip.contest, .holy-point i, .siege-side.kbd { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .storm-hurt, .storm-dist, .storm-pulse, .ch-badge, body.match-soon .mp-teams > small, .cargo-banner, .cargo-self, .holy-hold, .holy-chip.contest, .hp-medal, .hp-runes, .hp-wave, #holyPointGems circle.contest, .siege-side.kbd { animation: none; } }
 
 /* ---------- the teams of the players (src/ui/team.js) ----------
    The «Команда» row of the start card, the line of the lobby, the panel (a modal of the settings family), the cards in
