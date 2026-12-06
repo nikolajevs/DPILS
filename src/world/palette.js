@@ -3,6 +3,9 @@ import { PB } from '../core/util.js';
 /* ---------- colours ---------- */
 const AREA_HEX = { 0: '#4b6670', 1: '#3f5636', 2: '#536b3e', 3: '#5d7042', 4: '#566c3e', 5: '#586a46', 6: '#b3a37a', 7: '#827f55', 8: '#6c7254', 9: '#7d7a72', 10: '#4f7a3f', 11: '#62724a', 12: '#8e877c', 13: '#a08d68' };
 const AREA_ORDER = [8, 7, 9, 11, 3, 2, 1, 4, 5, 6, 12, 13, 10, 0];
+// the kind of ground of each area class for its macro field (src/render/materials.js MACRO_GLSL): 0 grass, 1 forest
+// floor, 2 fields, 3 a yard, 4 industrial ground, 5 sand, 6 a pitch, 8 paving
+const AREA_GRP = { 1: 1, 2: 1, 3: 0, 4: 0, 5: 0, 6: 5, 7: 2, 8: 3, 9: 4, 10: 6, 11: 2, 12: 8, 13: 5 };
 // line classes: width (m), colour, paint group (0 water, 1 paving, 2 dirt, 3 ballast, 4 asphalt)
 const LINE = {
   0: [11, '#47484a', 4], 1: [9, '#4a4b4d', 4], 2: [7.5, '#4d4e50', 4], 3: [6, '#525355', 4], 4: [3.6, '#58595a', 4],
@@ -28,4 +31,4 @@ const ROUGH = [235, 240, 130, 225, 240, 215, 20, 245];
 const BAY = [3.6, 3.4, 3.1, 3.2, 3.4, 3.0, 6.0, 4.0];
 const PLINTH_H = [0.9, 0.8, 0.6, 0.7, 0.45, 0.5, 0.3, 0.15];
 
-export { AREA_HEX, AREA_ORDER, BAY, LINE, PLINTH, PLINTH_H, ROOFPAL, ROUGH, WALLPAL };
+export { AREA_GRP, AREA_HEX, AREA_ORDER, BAY, LINE, PLINTH, PLINTH_H, ROOFPAL, ROUGH, WALLPAL };

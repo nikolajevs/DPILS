@@ -15,7 +15,7 @@ import { rbOnLine } from './bridge-railway.js';
 import { CROSSINGS, CROSSINGS_LAT, streetTags } from './street-tags.js';
 import { cutComp, cutTouches } from './cutting.js';
 import { buildSignals } from './signals.js';
-import { COL, LINES, M_ASPH, M_BALLAST, M_DIRT, M_LAND, M_MARK, M_PAVE, ROAD, STREAM, TRAMLINES, inWater, matPlain } from './data.js';
+import { COL, LINES, M_ASPH, M_BALLAST, M_DIRT, M_MARK, M_PAVE, M_STREAM, ROAD, STREAM, TRAMLINES, inWater, matPlain } from './data.js';
 import { LINE } from './palette.js';
 import { TERR, bridgeDeck, bridgeOf, densify, terrainH } from './terrain.js';
 import { pondBridgeLine } from './olympic-pond.js';
@@ -1127,7 +1127,7 @@ async function buildLines() {
   for (const Hh of HATCH) { if (due()) await pause(); STATE.GBC = Hh.gbc; hatch(marks, Hh.p, Hh.A, Hh.B, Hh.s, WHITE, (x, z, tx, tz) => inZones(zonesNear(Hh.li, x, z, 0.2, tx, tz), 'c', x, z)); }
   STATE.GBC = null;
   buildSignals(sorted, ZR, ZB, marks, WHITE, N18, outFil);   // traffic lights and stop lines on 18. novembra iela, give way at the roundabouts
-  const orders = [-37, -37, -36, -35, -34, -33], mats = [M_LAND, M_PAVE, M_DIRT, M_BALLAST, M_ASPH, M_MARK];
+  const orders = [-37, -37, -36, -35, -34, -33], mats = [M_STREAM, M_PAVE, M_DIRT, M_BALLAST, M_ASPH, M_MARK];
   groups.forEach((g, k) => { const m = g.mesh(mats[k]); if (m) { m.renderOrder = orders[k] + (k === 0 ? -0.5 : 0); m.frustumCulled = false; m.receiveShadow = true; scene.add(m); } });
   { const m = walkAsph.mesh(M_ASPH); if (m) { m.renderOrder = -37; m.frustumCulled = false; m.receiveShadow = true; scene.add(m); } }   // the asphalt verge walks (Miera iela)
   const em = extra.mesh(matPlain); if (em) { em.castShadow = em.receiveShadow = true; scene.add(em); }

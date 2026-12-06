@@ -307,6 +307,26 @@ function detailNoise(kind) {
   }
   g.putImageData(id, 0, 0); return toTex(cv, false, true);
 }
+/* The macro field of the ground (src/render/materials.js MACRO_GLSL): four tileable noises of different grain in the
+   four channels of one 256² picture, each flattened to an even spread over 0…1 (rank by rank), so a threshold of 0.8
+   in the shader is a fifth of the ground. R ≈ 4 blobs across the picture, G 8, B 16, A 64 (with a little grain).
+   Made at start (≈ 40 ms), no file; one texture shared by every ground material. A DataTexture, not a canvas: a canvas
+   keeps its colour premultiplied by the alpha, and the fourth noise in the alpha would eat the other three. */
+let macroCache = null;
+function macroTex() {
+  if (macroCache) return macroCache;
+  const S = 256, ch = [fbm(S, [4, 8, 16], 501), fbm(S, [8, 16, 32], 517), fbm(S, [16, 32, 64], 533), fbm(S, [64, 128], 549)];
+  const d = new Uint8Array(S * S * 4), ord = new Uint32Array(S * S);
+  ch.forEach((n, c) => {
+    for (let i = 0; i < ord.length; i++) ord[i] = i;
+    ord.sort((a, b) => n[a] - n[b]);
+    for (let r = 0; r < ord.length; r++) d[4 * ord[r] + c] = Math.min(255, Math.floor(r * 256 / ord.length));
+  });
+  const t = macroCache = new THREE.DataTexture(d, S, S, THREE.RGBAFormat);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = ANISO;
+  t.needsUpdate = true;
+  return t;
+}
 function waterNormalTex() {
   const S = 256, cv = mkCanvas(S, S), g = cv.getContext('2d'), id = g.createImageData(S, S), d = id.data;
   const W = [[3, 1, 0.5], [-2, 4, 0.35], [7, -3, 0.18], [-9, -6, 0.12], [13, 11, 0.06], [5, 17, 0.05]];
@@ -319,4 +339,4 @@ function waterNormalTex() {
 }
 function glowTex() { const cv = mkCanvas(128, 128), g = cv.getContext('2d'), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.4, 'rgba(255,255,255,0.45)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); return toTex(cv, false, false); }
 
-export { R, bakeAO, bakeNormals, brickPhotos, detailTex, facadeAtlas, fbm, glowTex, mkCanvas, roofAtlas, toTex, valueNoise, waterNormalTex };
+export { R, bakeAO, bakeNormals, brickPhotos, detailTex, facadeAtlas, fbm, glowTex, macroTex, mkCanvas, roofAtlas, toTex, valueNoise, waterNormalTex };
