@@ -12,7 +12,7 @@
    (WEAPONS.vel) and the damage lands when the bullet arrives, not at the click. The hit is still judged against the target
    as the shooter saw it at the click (the position rewound by the shooter's lag, frozen for the flight), so “shoot where
    you see” holds while the bullet takes its time to get there. */
-import { CARGO, FALL, HIT, HOLY, INV, ITEMS, LOADOUT, NADE, NADE_KINDS, NAPALM, PACK, RELOAD_MS, RESERVE, RULES as R, SIEGE, SMOKE, SPAWN, WEAPONS, W_FALL, W_FIRE, W_NADE, W_STORM, bulletAt, bulletDir, domeFront, dragDist, dragTime, fireUnder, napalmCells, rayHit, rayToSegment, smokeCore } from './combat.mjs';
+import { CARGO, FALL, HIT, HOLY, INV, ITEMS, LOADOUT, NADE, NADE_KINDS, NADE_STEP, NAPALM, PACK, RELOAD_MS, RESERVE, RULES as R, SIEGE, SMOKE, SPAWN, WEAPONS, W_FALL, W_FIRE, W_NADE, W_STORM, bulletAt, bulletDir, domeFront, dragDist, dragTime, fireUnder, napalmCells, rayHit, rayToSegment, smokeCore } from './combat.mjs';
 import { MATCH as MATCHC, STORM as STORMC, matchAt, pickFinal, stageCircle, stormField, stormPlan } from './storm.mjs';
 import { LEVELS, botName, createBrain } from './bots.mjs';
 import { DAY_MS, dayPhase } from './daycycle.mjs';
@@ -303,8 +303,9 @@ export function createGame(opts) {
   function explode(n) {
     nades.delete(n.id);
     if (n.kind === 'smoke' || n.kind === 'napalm') { layZone(n); return; }
-    all({ t: 'boom', id: n.id, x: n.p[0], y: n.p[1], z: n.p[2] });
-    if (roundOver) return; const thrower = players.get(n.by);
+    // under water (n.wet): the page throws a column of water (w: the surface) and the water takes the fragments — no blow
+    all({ t: 'boom', id: n.id, x: n.p[0], y: n.p[1], z: n.p[2], w: n.wet ? +n.ws.toFixed(2) : undefined });
+    if (roundOver || n.wet) return; const thrower = players.get(n.by);
     const blocked = (o, pt) => { const bx = pt[0] - o[0], by = pt[1] - o[1], bz = pt[2] - o[2], l = Math.hypot(bx, by, bz); return l > 0.6 && world.freePath(o, [bx / l, by / l, bz / l], l) < l - 0.7; };
     for (const v of players.values()) {
       if (!v.alive || !thrower) continue; if (ally(thrower, v)) continue;   // the own side (the own team in the free-for-all) is spared
@@ -441,6 +442,7 @@ export function createGame(opts) {
             if (h && h.t <= reach + grace && (!best || h.t < best.t)) best = { t: Math.min(h.t, reach), zone: h.zone, v };
           }
           for (const n of nades.values()) {   // a grenade in the air can be shot down: the bullet detonates it where they meet
+            if (n.wet) continue;   // under water: the bullet does not reach it
             const ta = (t - b.nadeLag - n.simT) / 1000, tb = (nt - b.nadeLag - n.simT) / 1000;   // rewound by the shooter's lag and swept over the substep
             const a = [n.p[0] + n.v[0] * ta, n.p[1] + n.v[1] * ta, n.p[2] + n.v[2] * ta];
             const c = [n.p[0] + n.v[0] * tb, n.p[1] + n.v[1] * tb, n.p[2] + n.v[2] * tb];
@@ -1282,12 +1284,19 @@ export function createGame(opts) {
   }, 1000 / R.tickHz));
   timers.push(setInterval(() => { for (const p of players.values()) if (p.prof) p.prof.add('secs'); }, 1000));   // the time played
   timers.push(setInterval(() => { if (players.size) sendBoard(); }, 2000));   // the held Tab keeps living: damage, accuracy, ping and the fallen refresh between kills
+  // the flight goes by the clock, not by the ticks: each grenade is stepped by NADE_STEP as many times as the time since
+  // its last step holds (n.simT: the time its state is at), so a late or bunched timer neither slows nor speeds it, and it
+  // flies exactly as the page's copy and the aim arc fly it (they step by NADE_STEP too). At most 8 steps at once: after
+  // a stall the grenade catches up over a few ticks rather than in one long burst
+  const STEP_MS = NADE_STEP * 1000;
   function stepNades() {
     const t = now();
     for (const n of [...nades.values()]) {
-      const bodies = [...players.values()].filter(v => v.alive && v.id !== n.by).map(v => ({ x: v.x, y: v.y, z: v.z, eye: v.eye }));   // the thrower's own body does not stop their grenade
-      world.stepNade(n, 1 / 30, NADE.g, bodies); n.simT = t;
-      if (n.bounce && n.bounce.kind === 'body') all({ t: 'nbounce', id: n.id, p: n.p, v: n.v });   // the page resyncs its copy onto the bounced flight
+      for (let k = 0; k < 8 && t - n.simT >= STEP_MS - 1e-6; k++) {
+        const bodies = n.wet ? null : [...players.values()].filter(v => v.alive && v.id !== n.by).map(v => ({ x: v.x, y: v.y, z: v.z, eye: v.eye }));   // the thrower's own body does not stop their grenade
+        world.stepNade(n, NADE_STEP, NADE.g, bodies); n.simT += STEP_MS;
+        if (n.bounce && n.bounce.kind === 'body') all({ t: 'nbounce', id: n.id, p: n.p, v: n.v, s: n.s.map(q => +q.toFixed(3)) });   // the page resyncs its copy onto the bounced flight (and its spin)
+      }
       if (t >= n.t) explode(n);
     }
   }

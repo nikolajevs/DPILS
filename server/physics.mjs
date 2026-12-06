@@ -1,7 +1,8 @@
 /* The physics of the shots and the grenades, for the server and for the training game in the page: the same rules over
-   two functions the caller brings, which house stands at a point (with its height in .top) and how high the ground is. */
+   the functions the caller brings, which house stands at a point (with its height in .top), how high the ground is and,
+   optionally, water(x, z): the surface of a river or a pond at the point, or null on dry land (the grenade plunges in). */
 import { NADE, bulletDrop, segToSegment } from './combat.mjs';
-export function makePhysics(buildingAt, ground) {
+export function makePhysics(buildingAt, ground, water = null) {
   // how far from o along d (unit) a shot flies before the ground, a hill slope or a roof line stops it; len if it does
   // not. The scan steps 0.2 m all the way (the old 1.5 m coarse step jumped clean over a half-metre shed at distance,
   // and a wall the shooter leans on must stop the shot too); 0.2 m is the smallest penetration budget, so no punchable
@@ -71,60 +72,108 @@ export function makePhysics(buildingAt, ground) {
     }
     return best;
   }
-  // one step of a grenade n = { p: [x, y, z], v: [vx, vy, vz] }: gravity, bounces on the ground, the roofs and the walls of
-  // houses. On a slope the bounce reflects about the ground's normal and the settled grenade rolls downhill, so a rampart
-  // throws it back the way it should instead of straight up. A real touch sets n.bounce = { sp, kind } (the impact speed and
-  // 'ground' | 'roof' | 'wall' | 'body') for the page to clink; flat ground keeps exactly the old feel.
-  // bodies, when given, are the living players the grenade can bounce off: { x, y, z, eye } (y at the eyes), each a capsule
-  // from the feet to the crown. The caller leaves the thrower out — one's own body does not stop one's own grenade. The
-  // bounce is physical only: no damage, no push; the server reports it ('nbounce') so the page can resync its copy.
+  /* The flight of a grenade n = { p: [x, y, z], v: [vx, vy, vz] } over one step dt (NADE_STEP: the server, the page's
+     copy and the aim arc all step by it, so the three fly alike). The step is cut into sub-steps no longer than NADE.sub,
+     so the strongest throw (0.8 m a step) meets the corner, the shed, the edge of the roof it would have jumped.
+     A sub-step: the air (drag·v²) and gravity; then the touch of a wall, a roof, the ground or the water, and the bodies.
+     The touch (touch below) is a ball's: it springs back by NADE.bounce of the speed into the surface and is gripped
+     along it (NADE.mu) until it rolls; the spin it takes (n.s, the speed its spin would roll at: ω·r as a vector) it
+     keeps through the air, so a grenade that skidded off a wall lands spinning and a rolling one runs on without a skid.
+     Slower than NADE.rest into the surface it rolls: down a slope (5/7 of gravity along it, a solid ball) and slowed by
+     NADE.roll, so it stops on gentle ground and runs down a rampart. In the water it plunges in, sinks and lies on the
+     bottom (n.wet; n.ws the surface).
+     A real touch sets n.bounce = { sp, kind } (the impact speed and 'ground' | 'roof' | 'wall' | 'body' | 'water') for the
+     page to clink and splash; n.touch tells any contact in the step (the aim arc marks its first), n.on what it rolls on
+     ('ground' | 'roof' | null) and n.rest that it lies still.
+     bodies, when given, are the living players the grenade can bounce off: { x, y, z, eye } (y at the eyes), each a
+     capsule from the feet to the crown. The caller leaves the thrower out — one's own body does not stop one's own
+     grenade. The bounce is physical only: no damage, no push; the server reports it ('nbounce') so the page can resync
+     its copy. */
   function stepNade(n, dt, g, bodies) {
-    const [px, py, pz] = n.p; n.v[1] -= g * dt;
-    let x = px + n.v[0] * dt, y = py + n.v[1] * dt, z = pz + n.v[2] * dt;
-    const b = buildingAt(x, z, y), gr = ground(x, z, y);
+    if (!n.s) n.s = [0, 0, 0];
+    const sp = Math.hypot(n.v[0], n.v[1], n.v[2]), k = Math.max(1, Math.min(8, Math.ceil(sp * dt / NADE.sub)));
+    let best = null; n.touch = false;
+    for (let i = 0; i < k; i++) {
+      subStep(n, dt / k, g, bodies);
+      const b = n.bounce;   // the step reports its strongest touch; a body (the server resyncs the copies by it) and the plunge win
+      if (b && (!best || (best.kind !== 'body' && (b.kind === 'body' || b.kind === 'water' || (best.kind !== 'water' && b.sp > best.sp))))) best = b;
+    }
+    n.bounce = best;
+  }
+  // a touch of a surface whose normal N (unit, out of the surface) the grenade moves into: gives the speed into it. A
+  // touch faster than NADE.rest springs back by e of it; the grip works on the skid of the contact point — the speed
+  // along the surface plus the spin's own (N × s) — with the force of the touch (Coulomb: mu times the push it takes)
+  // and spins the grenade up until it rolls: on a solid ball (I = 2/5·m·r²) a grip j slows it by j and spins it by
+  // 5/2·j, so the skid falls 7/2·j and dies at j = 2/7 of it. A slower touch is rolling: no spring, and the roll's drag.
+  function touch(n, nx, ny, nz, e, h) {
+    const v = n.v, s = n.s, vn = v[0] * nx + v[1] * ny + v[2] * nz;
+    if (vn >= 0) return 0;
+    const sp = -vn, rolling = sp < NADE.rest, rn = rolling ? 0 : sp * e;
+    let tx = v[0] - vn * nx, ty = v[1] - vn * ny, tz = v[2] - vn * nz;
+    const kx = tx + ny * s[2] - nz * s[1], ky = ty + nz * s[0] - nx * s[2], kz = tz + nx * s[1] - ny * s[0], kl = Math.hypot(kx, ky, kz);
+    const j = Math.min(NADE.mu * (sp + rn), kl * 2 / 7);
+    if (j > 0 && kl > 1e-9) {
+      const ux = kx / kl, uy = ky / kl, uz = kz / kl;
+      tx -= j * ux; ty -= j * uy; tz -= j * uz;
+      s[0] += 2.5 * j * (ny * uz - nz * uy); s[1] += 2.5 * j * (nz * ux - nx * uz); s[2] += 2.5 * j * (nx * uy - ny * ux);
+    }
+    // a grenade is no ball: its lumpy body and the lever scuff off a share of the speed along the surface at every hit,
+    // and a rolling one is braked by the ground (a steady drag, which holds it on gentle ground, and one that grows with
+    // the speed, the grass and the grit) — the speed and the spin alike, so a rolling grenade rolls on
+    const tl = Math.hypot(tx, ty, tz);
+    const f = rolling ? (tl > 1e-9 ? Math.max(0, tl - NADE.roll * Math.max(0, ny) * h) / (1 + NADE.rollK * h) / tl : 0) : NADE.scuff;
+    tx *= f; ty *= f; tz *= f; s[0] *= f; s[1] *= f; s[2] *= f;
+    v[0] = tx + rn * nx; v[1] = ty + rn * ny; v[2] = tz + rn * nz;
+    return sp;
+  }
+  function subStep(n, h, g, bodies) {
+    const [px, py, pz] = n.p, v = n.v;
     n.bounce = null;
+    if (n.wet) {   // under water: lighter by the water it displaces, braked hard (sinks at NADE.water.sink at most), down to the bottom
+      const W = NADE.water, ge = g * (1 - W.lift), sp = Math.hypot(v[0], v[1], v[2]), f = 1 / (1 + ge / (W.sink * W.sink) * sp * h);
+      v[0] *= f; v[1] = v[1] * f - ge * h; v[2] *= f;
+      const bottom = n.ws - W.depth;
+      let y = py + v[1] * h;
+      if (y <= bottom) { y = bottom; v[0] = v[1] = v[2] = 0; n.s[0] = n.s[1] = n.s[2] = 0; }
+      n.p = [px + v[0] * h, y, pz + v[2] * h]; n.on = null; n.rest = y === bottom && !v[0] && !v[2];
+      return;
+    }
+    { const sp = Math.hypot(v[0], v[1], v[2]), f = 1 / (1 + NADE.drag * sp * h); v[0] *= f; v[1] *= f; v[2] *= f; }   // the air, stepped implicitly
+    v[1] -= g * h;
+    let x = px + v[0] * h, y = py + v[1] * h, z = pz + v[2] * h, on = null;
+    const b = buildingAt(x, z, y), gr = ground(x, z, y);
     if (b) {
       const top = gr + (b.top || 12);
-      if (py >= top - 0.05) {   // lands on the roof
+      if (py >= top - 0.05) {   // lands on the roof (and rolls on it, and off its edge)
         if (y < top + 0.1) {
-          y = top + 0.1;
-          if (n.v[1] < 0) { const sp = -n.v[1]; n.v[1] *= -0.35; n.v[0] *= 0.8; n.v[2] *= 0.8; if (sp > 1.2) n.bounce = { sp, kind: 'roof' }; if (Math.abs(n.v[1]) < 0.8) n.v[1] = 0; }
+          y = top + 0.1; on = 'roof';
+          const sp = touch(n, 0, 1, 0, NADE.bounce, h); if (sp) n.touch = true; if (sp > 1.2) n.bounce = { sp, kind: 'roof' };
         }
-      } else {   // hits a wall: reflect about the normal of the edge actually crossed (the bastion, the diagonal street),
-        // not about the world axes — the normal takes 0.4, the slide along the face keeps 0.7, as the ground bounce does
-        let sp = 0;
-        const h = b.ring && !buildingAt(px, pz, py) ? ringHit(b.ring, px, pz, x, z) : null;
-        if (h) {
-          const vn = n.v[0] * h.nx + n.v[2] * h.nz;
-          if (vn < 0) {
-            sp = -vn;
-            const tx = n.v[0] - vn * h.nx, tz = n.v[2] - vn * h.nz;
-            n.v[0] = tx * 0.7 - 0.4 * vn * h.nx; n.v[2] = tz * 0.7 - 0.4 * vn * h.nz;
-            x = h.x + h.nx * 0.03; z = h.z + h.nz * 0.03;   // stand it just off the face, outside
-          } else { x = px; z = pz; sp = Math.hypot(n.v[0], n.v[2]); n.v[0] *= -0.4; n.v[2] *= -0.4; }
-        } else {   // already inside (a fast step jumped the face) or a vertex graze: the old axis turn
-          if (!buildingAt(px, z, y)) { x = px; sp = Math.abs(n.v[0]); n.v[0] *= -0.4; }
-          else if (!buildingAt(x, pz, y)) { z = pz; sp = Math.abs(n.v[2]); n.v[2] *= -0.4; }
-          else { x = px; z = pz; sp = Math.hypot(n.v[0], n.v[2]); n.v[0] *= -0.4; n.v[2] *= -0.4; }
-        }
-        if (sp > 1.2) n.bounce = { sp, kind: 'wall' };
+      } else {   // hits a wall: the touch about the normal of the edge actually crossed (the bastion, the diagonal street),
+        // not about the world axes
+        let N = null;
+        const hit = b.ring && !buildingAt(px, pz, py) ? ringHit(b.ring, px, pz, x, z) : null;
+        if (hit && v[0] * hit.nx + v[2] * hit.nz < 0) { N = [hit.nx, hit.nz]; x = hit.x + hit.nx * 0.03; z = hit.z + hit.nz * 0.03; }   // stand it just off the face, outside
+        else if (!hit && !buildingAt(px, z, y)) { N = [-Math.sign(v[0]) || 1, 0]; x = px; }   // already inside (a fast step jumped the face) or a vertex graze: the axis turn
+        else if (!hit && !buildingAt(x, pz, y)) { N = [0, -Math.sign(v[2]) || 1]; z = pz; }
+        else { const l = Math.hypot(v[0], v[2]) || 1; N = [-v[0] / l, -v[2] / l]; x = px; z = pz; }   // nowhere clean: straight back
+        const sp = touch(n, N[0], 0, N[1], NADE.wallBounce, h);
+        n.touch = true; if (sp > 1.2) n.bounce = { sp, kind: 'wall' };
       }
-    } else if (y < gr + 0.12) {
-      y = gr + 0.12;
-      const e = 0.5, hx = (ground(x + e, z) - ground(x - e, z)) / (2 * e), hz = (ground(x, z + e) - ground(x, z - e)) / (2 * e);
-      if (hx * hx + hz * hz > 0.0064) {   // a slope: reflect about its normal, then roll downhill
-        const L = Math.hypot(hx, 1, hz), nx = -hx / L, ny = 1 / L, nz = -hz / L;
-        const vn = n.v[0] * nx + n.v[1] * ny + n.v[2] * nz;
-        if (vn < 0) {
-          const sp = -vn, tx = n.v[0] - vn * nx, ty = n.v[1] - vn * ny, tz = n.v[2] - vn * nz;
-          let rn = sp * 0.4; if (rn < 0.8) rn = 0; else if (sp > 1.2) n.bounce = { sp, kind: 'ground' };
-          n.v[0] = tx * 0.7 + rn * nx; n.v[1] = ty * 0.7 + rn * ny; n.v[2] = tz * 0.7 + rn * nz;
+    } else {
+      const ws = water && y < gr + 1.5 ? water(x, z) : null;   // near the ground only: the water's surface there, or null
+      if (ws != null && gr <= ws + 0.3) {   // the water (not a bank its outline runs up): it plunges in
+        if (y < ws + 0.12) {
+          const sp = Math.hypot(v[0], v[1], v[2]), K = NADE.water.keep;
+          v[0] *= K; v[1] *= K; v[2] *= K; n.s[0] = n.s[1] = n.s[2] = 0;
+          n.wet = true; n.ws = ws; y = Math.min(y, ws); n.touch = true; n.bounce = { sp, kind: 'water' };
         }
-        const k = g / (1 + hx * hx + hz * hz);   // gravity along the slope, into the horizontal
-        n.v[0] -= hx * k * dt; n.v[2] -= hz * k * dt;
-      } else if (n.v[1] < 0) {   // flat: the old bounce
-        const sp = -n.v[1]; n.v[1] *= -0.4; n.v[0] *= 0.7; n.v[2] *= 0.7; if (sp > 1.2) n.bounce = { sp, kind: 'ground' }; if (Math.abs(n.v[1]) < 0.8) n.v[1] = 0;
-      } else { n.v[0] *= 0.7; n.v[2] *= 0.7; }
+      } else if (y < gr + 0.12) {   // the ground: about its normal, so a slope throws it the way it should and a rampart rolls it down
+        y = gr + 0.12; on = 'ground';
+        const e = 0.5, hx = (ground(x + e, z) - ground(x - e, z)) / (2 * e), hz = (ground(x, z + e) - ground(x, z - e)) / (2 * e), L = Math.hypot(hx, 1, hz);
+        const sp = touch(n, -hx / L, 1 / L, -hz / L, NADE.bounce, h);
+        if (sp) n.touch = true; if (sp > 1.2) n.bounce = { sp, kind: 'ground' };
+      }
     }
     if (bodies) for (const bd of bodies) {   // a player: the swept path of the grenade against the body's capsule
       const f = bd.y - (bd.eye || 1.7), R = NADE.bodyR + NADE.r;
@@ -144,8 +193,9 @@ export function makePhysics(buildingAt, ground) {
         n.v[0] = tx * 0.85 - 0.45 * vn * nx; n.v[1] = ty * 0.85 - 0.45 * vn * ny; n.v[2] = tz * 0.85 - 0.45 * vn * nz;
         if (sp > 1.2) n.bounce = { sp, kind: 'body' };
       }
+      n.touch = true; on = null;
     }
-    n.p = [x, y, z];
+    n.p = [x, y, z]; n.on = on; n.rest = !!on && !v[0] && !v[1] && !v[2];
   }
   // where a person can stand: no house, not in the river, a pond or a moat (the ground more than two metres under the square)
   const walkable = (x, z) => !buildingAt(x, z, 1) && ground(x, z) > -2;   // a standing body: open canopies and passages are walkable
