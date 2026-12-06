@@ -8,6 +8,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
+| Claude | claude/weapon-gunshot-sounds-cfa40b | Звуки выстрелов каждого оружия: свои голоса 5.56, механика, эхо улиц | src/game/sfx.js, src/game/mp.js (звук выстрела), sounds/README.md |
 | Claude | claude/magical-hamilton-fh8tt9 | Фото-текстуры земли (трава, асфальт, брусчатка, гравий) | src/render/textures.js, textures/detail_*.webp |
 
 ## Автономный цикл улучшений
