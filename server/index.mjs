@@ -23,6 +23,8 @@
        the storm live, events.mjs; default server/data/events.json; off = no file, the changes stay in memory),
      MODERATION (file of the bans and the chat mutes of the accounts set from the admin panel — moderation.mjs; default
        server/data/moderation.json; off = no file, they stay in memory until a restart),
+     STASH (file of the stashes of the accounts — the coins, the things won and bought, the kit put together in the lobby,
+       stash.mjs; default server/data/stash.json; off = no stash: everybody fights with the full free kit as before; needs the accounts),
      ADMIN_PASS (the password of the admin panel /admin — admin.mjs, admin.html; without it the panel is off: players, accounts,
        the leaderboard, the teams, the chat and the moderation, the bots, the cargo, the events and the restart of the process from one page) */
 import http from 'node:http';
@@ -38,6 +40,7 @@ import { createSocial } from './social.mjs';
 import { createAdmin } from './admin.mjs';
 import { createEvents } from './events.mjs';
 import { createModeration } from './moderation.mjs';
+import { createStash } from './stash.mjs';
 import { compressible, encodingFor, packed, warm } from './compress.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -49,6 +52,7 @@ const ACC_FILE = process.env.ACCOUNTS || path.join(DATA, 'accounts.json');
 const TM_FILE = process.env.TEAMS || path.join(DATA, 'teams.json');
 const EV_FILE = process.env.EVENTS || path.join(DATA, 'events.json');
 const MOD_FILE = process.env.MODERATION || path.join(DATA, 'moderation.json');
+const ST_FILE = process.env.STASH || path.join(DATA, 'stash.json');
 // the bans and the chat mutes of the accounts (moderation.mjs): the fights refuse a banned join and a silenced line
 const MOD = createModeration({ file: process.env.MODERATION === 'off' ? null : MOD_FILE });
 // the chat feed of the admin panel: the fights and the team chat write into it; the panel is made after them, so the
@@ -62,6 +66,8 @@ const LB = process.env.LEADERBOARD === 'off' ? null : createBoard({ file: LB_FIL
 const ACC = process.env.ACCOUNTS === 'off' ? null : createAccounts({ file: ACC_FILE });
 // the teams of the players (teams.mjs) live on the accounts: a fight reads the tag and the allies of a nick through clans
 const TM = !ACC || process.env.TEAMS === 'off' ? null : createTeams({ file: TM_FILE });
+// the stashes of the accounts (stash.mjs): the fights take the kit out at the join and put the things back on leaving alive
+const STASH = !ACC || process.env.STASH === 'off' ? null : createStash({ file: ST_FILE });
 const clans = TM ? name => { const t = TM.of(name); return t && { id: t.id, tag: t.tag, name: t.name }; } : null;
 const DAY_LEN = (+process.env.DAY_MIN || 120) * 60000;   // one match is one day of the game: midnight to midnight
 // the list of servers: the n-th starts its matches (and its day) (n−1)·STEP later than the first; the bots fill each one
@@ -71,7 +77,7 @@ const BASE_NAME = String(process.env.SERVER_NAME || 'Даугавпилс').slic
 const games = Array.from({ length: N_SERVERS }, (_, i) => {
   const off = (i * STEP_MS) % DAY_LEN;
   const g = createGame({ id: i + 1, board: LB, accounts: ACC, clans, world: WORLD, win: +process.env.WIN_SCORE || 0, name: N_SERVERS > 1 ? BASE_NAME + ' ' + (i + 1) : BASE_NAME, arena: ARENAS[process.env.ARENA] || null, level: process.env.BOT_LEVEL || 'normal',
-    day: process.env.DAY_MIN === '0' ? null : { len: DAY_LEN, offset: off }, match: process.env.MATCH === 'off' ? null : { len: DAY_LEN, offset: off }, events: EVENTS, mod: MOD, onChat });
+    day: process.env.DAY_MIN === '0' ? null : { len: DAY_LEN, offset: off }, match: process.env.MATCH === 'off' ? null : { len: DAY_LEN, offset: off }, events: EVENTS, mod: MOD, stash: STASH, onChat });
   for (let k = 0; k < Math.max(0, Math.min(63, +process.env.BOTS || 0)); k++) g.addBot();   // up to 63 bots: with one human that fills the 64 places
   return g;
 });
@@ -84,9 +90,9 @@ const health = () => ({ ...game.health(), servers: games.map(g => { const h = g.
 const social = TM ? createSocial({ accounts: ACC, teams: TM, mod: MOD, onSay: onChat, onTeams: () => { for (const g of games) g.refreshClans(); } }) : null;
 // the admin panel (admin.mjs): the page /admin and its api; off until ADMIN_PASS is set. clients() reads the WebSocket
 // crowd lazily — wss below is ready by the time the first request comes
-const ADMIN = createAdmin({ pass: process.env.ADMIN_PASS || '', games, stepMin: STEP_MS / 60000, accounts: ACC, board: LB, teams: TM, social, events: EVENTS, mod: MOD, clients: () => wss.clients.size,
+const ADMIN = createAdmin({ pass: process.env.ADMIN_PASS || '', games, stepMin: STEP_MS / 60000, accounts: ACC, board: LB, teams: TM, social, events: EVENTS, mod: MOD, stash: STASH, clients: () => wss.clients.size,
   sockets: () => [...wss.clients].map(c => ({ ip: (c._socket && c._socket.remoteAddress) || '?', path: c.where || '/', joined: !!(c.h && c.h.joined), age: Math.round((Date.now() - c.since) / 1000), buffered: c.bufferedAmount, alive: !!c.live })),
-  files: [{ name: 'accounts.json', path: ACC_FILE }, { name: 'leaderboard.json', path: LB_FILE }, { name: 'teams.json', path: TM_FILE }, { name: 'events.json', path: EV_FILE }, { name: 'moderation.json', path: MOD_FILE }] });
+  files: [{ name: 'accounts.json', path: ACC_FILE }, { name: 'leaderboard.json', path: LB_FILE }, { name: 'teams.json', path: TM_FILE }, { name: 'events.json', path: EV_FILE }, { name: 'moderation.json', path: MOD_FILE }, { name: 'stash.json', path: ST_FILE }] });
 chatSink = ADMIN.chat;   // the panel keeps the feed only while it is on (no ADMIN_PASS — no feed)
 
 /* the page itself (STATIC=dist): files of the folder, / is index.html; the bundle in assets/ has hashes in its names
@@ -166,11 +172,42 @@ function authRoute(req, res) {
   authReply(res, 404, { ok: false, error: 'bad-request' });
 }
 
+/* the stash of an account (stash.mjs): POST /stash with {key, op, …} — the key of the account in the body, never in the
+   address. op: 'get' the view; 'kit' {kit} the kit put together in the lobby; 'buy' / 'sell' {item, n} the shop. The
+   answer is the new view {ok, name, coins, items, kit, short} or {ok: false, error}. A limit per address of its own:
+   the lobby's clicks are many, the passwords' 30 in 10 minutes would choke it. */
+const stashHits = new Map();
+function stashRateOk(ip) {
+  const t = Date.now(); let h = stashHits.get(ip);
+  if (!h || t - h.t > 60000) { h = { n: 0, t }; stashHits.set(ip, h); }
+  if (stashHits.size > 4096) for (const [k, v] of stashHits) if (t - v.t > 60000) stashHits.delete(k);
+  return ++h.n <= 240;
+}
+function stashRoute(req, res) {
+  res.setHeader('access-control-allow-origin', '*');
+  if (req.method === 'OPTIONS') { res.writeHead(204, { 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'content-type', 'access-control-max-age': '600' }); res.end(); return; }
+  if (!STASH) { authReply(res, 501, { ok: false, error: 'off' }); return; }
+  if (req.method !== 'POST') { authReply(res, 405, { ok: false, error: 'bad-request' }); return; }
+  if (!stashRateOk(req.socket.remoteAddress || '?')) { authReply(res, 429, { ok: false, error: 'rate' }); return; }
+  let body = '';
+  req.on('data', c => { body += c; if (body.length > 8192) { authReply(res, 413, { ok: false, error: 'bad-request' }); req.destroy(); } });
+  req.on('end', () => {
+    if (res.writableEnded) return;
+    let m; try { m = JSON.parse(body || '{}'); } catch (e) { authReply(res, 400, { ok: false, error: 'bad-request' }); return; }
+    const who = ACC.byKey(m && m.key);
+    if (!who) { authReply(res, 401, { ok: false, error: 'no-account' }); return; }
+    const op = m.op, r = op === 'kit' ? STASH.setKit(who.name, m.kit) : op === 'buy' ? STASH.buy(who.name, m.item, m.n) : op === 'sell' ? STASH.sell(who.name, m.item, m.n) : op === 'get' ? { ok: true } : { error: 'bad-request' };
+    if (r.error) { authReply(res, r.error === 'bad-request' ? 400 : 409, { ok: false, error: r.error, ...STASH.view(who.name) }); return; }
+    authReply(res, 200, { ok: true, ...STASH.view(who.name), cost: r.cost, gain: r.gain });
+  });
+}
+
 const server = http.createServer((req, res) => {
   res.on('finish', () => ADMIN.note(res.statusCode));   // the admin panel's http counters
   if (ADMIN.route(req, res)) return;
   if (req.url === '/health') { res.writeHead(200, { 'content-type': 'application/json', 'access-control-allow-origin': '*' }); res.end(JSON.stringify(health())); return; }
   if (req.url.split('?')[0].startsWith('/auth/')) { authRoute(req, res); return; }
+  if (req.url.split('?')[0] === '/stash') { stashRoute(req, res); return; }
   if (LB && req.url.startsWith('/leaderboard')) {   // ?period=all|week&sort=kills|kd|acc|wins&limit=50&me=<id: sha256 of the key, 32 hex>
     const q = new URL(req.url, 'http://x').searchParams, me = q.get('me');
     res.writeHead(200, { 'content-type': 'application/json', 'access-control-allow-origin': '*', 'cache-control': 'max-age=5' });
@@ -200,7 +237,8 @@ server.listen(PORT, () => console.log('Daugavpils shooter server on :' + PORT + 
 if (STATIC) warm(STATIC);   // the compressed copies of the page's files, made in the background (compress.mjs)
 
 {   // the table, the accounts, the teams and the moderation are saved every 20 s and when the server is stopped
-  const saveAll = () => { if (LB) LB.save(); if (ACC) ACC.save(); if (TM) TM.save(); MOD.save(); };
+  const saveAll = () => { if (LB) LB.save(); if (ACC) ACC.save(); if (TM) TM.save(); MOD.save(); if (STASH) STASH.save(); };
   setInterval(saveAll, 20000);
-  for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { saveAll(); process.exit(0); });
+  // a stop (pm2 restart on an update) puts the things of everybody alive in a fight back into their stashes first
+  for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { for (const g of games) try { g.bankAll(); } catch (e) { console.error(e); } saveAll(); process.exit(0); });
 }

@@ -252,7 +252,27 @@ export const ITEMS = {
   sight: { name: 'Коллиматор', respawnMs: 45000 },   // the red dot: fast aim, tighter spread, on any weapon
   optic: { name: 'Оптика 8x', respawnMs: 60000 },   // the long scope: strong zoom with its overlay, on any weapon
 };
-export const INV = { nadeMax: 2, medMax: 3, reserveCap: 2, itemCount: 24, pickR: 1.7, medGapMs: 800, sightMax: 1, opticMax: 1, weaponSlots: 2, packSlots: 30 };   // reserveCap: reserve up to RESERVE × this; nadeMax/medMax: the ready belt (grenades of one kind / med kits) — the surplus rides in the pack and refills the belt as it is spent; sightMax/opticMax: owned of each kind, in the pack + mounted; weaponSlots: equipped guns; packSlots: the backpack
+export const INV = { nadeMax: 2, medMax: 3, reserveCap: 2, itemCount: 24, pickR: 1.7, medGapMs: 800, sightMax: 2, opticMax: 2, weaponSlots: 2, packSlots: 30 };   // reserveCap: reserve up to RESERVE × this; nadeMax/medMax: the ready belt (grenades of one kind / med kits) — the surplus rides in the pack and refills the belt as it is spent; sightMax/opticMax: owned of each kind, in the pack + mounted (one for each equipped gun); weaponSlots: equipped guns; packSlots: the backpack
+/* The stash and the loot (server/stash.mjs, server/game.mjs, src/game/stash.js): what a player owns lives in the stash
+   of his account between the fights — the guns, the sights, the med kits and the grenades he won or bought — with the
+   coins (латы, Ls). In the lobby he puts a kit together from the stash; the join takes it out of the stash into the
+   fight. What he carries is at risk: a death drops all of it in a backpack where he fell, for anybody to pick up by
+   walking over it (the bag lies bagMs, then is gone); leaving the fight alive puts it back into the stash — unless he
+   was hurt within logoutMs (leaving in the middle of a fight drops the bag as a death would). Over the kit the fight
+   lends the free kit (казённое: the rifle and the pistol in the slots the kit leaves empty, the starting grenades of
+   the belt): it is spent first, never dropped and never banked. The coins come for the kills (a human, a bot, a
+   headshot on top), the cargo, the storm's win and the events' prizes; the shop sells at price and buys back at
+   sell × price. A fallen bot drops a bag with a chance of a little loot (botDrop: [key, chance]).
+   Keys: 'g0'…'g7' the guns (the order of WEAPONS), 'sight', 'optic', 'med', 'nade', 'smoke', 'napalm'. */
+export const ECON = {
+  start: { coins: 1000, items: { g5: 1, sight: 1, med: 2 }, kit: { guns: [5, null], attach: ['sight', null], pack: ['med', 'med'] } },   // a new stash: an M4A1 with a red dot and two kits, put on as the first kit
+  price: { g0: 500, g1: 450, g2: 1100, g3: 120, g4: 1300, g5: 800, g6: 950, g7: 900, sight: 300, optic: 650, med: 60, nade: 80, smoke: 70, napalm: 120 },
+  sell: 0.4,   // the shop buys back at 40 % of the price
+  kill: 25, botKill: 10, head: 10, cargo: 60, win: 500, holy: 250, siege: 300,   // the coins
+  bagMs: 300000, bagR: 1.9, bagMax: 60, logoutMs: 10000, itemMax: 999,   // the dropped bag lies 5 minutes, walked over within 1.9 m, at most 60 on the field (the oldest goes); at most 999 of a key in the stash
+  botDrop: [['med', 0.45], ['nade', 0.25], ['smoke', 0.12], ['napalm', 0.1], ['sight', 0.05], ['optic', 0.03], ['gun', 0.07]],   // 'gun': one of the rifles, the shotgun, the SVD or the machine gun
+};
+export const ITEM_KEYS = ['g0', 'g1', 'g2', 'g3', 'g4', 'g5', 'g6', 'g7', 'sight', 'optic', 'med', 'nade', 'smoke', 'napalm'];
 // ---- the ballistics of a flying bullet: gravity and air drag. The path is parameterised by the distance s along the
 // initial (unit) direction d. The drag v(t) = v0/(1 + k·v0·t) integrates to s(t) = ln(1 + k·v0·t)/k, so in distance the
 // speed reads v(s) = v0·e^(−k·s) and the time to reach s is t(s) = (e^(k·s) − 1)/(k·v0); the bullet sinks ½·g·t(s)²

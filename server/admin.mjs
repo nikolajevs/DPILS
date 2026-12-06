@@ -48,7 +48,7 @@ const ENV_KEYS = ['PORT', 'SERVER_NAME', 'SERVERS', 'SERVER_STEP_MIN', 'ARENA', 
 const CHAT_KINDS = ['say', 'team', 'squad', 'sys', 'admin'];
 const mb = b => Math.round(b / 1048576 * 10) / 10;
 
-export function createAdmin({ pass, game: one = null, games = one ? [one] : [], stepMin = 0, accounts = null, board = null, teams = null, social = null, events = null, mod = null, clients = () => 0, sockets = () => [], files = [] }) {
+export function createAdmin({ pass, game: one = null, games = one ? [one] : [], stepMin = 0, accounts = null, board = null, teams = null, social = null, events = null, mod = null, stash = null, clients = () => 0, sockets = () => [], files = [] }) {
   if (!pass) return { route: () => false, note: () => {}, chat: () => {} };   // no password — no panel: the paths fall through to the usual 404, the chat is not kept
   const page = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'admin.html'), 'utf8');
   const want = crypto.createHash('sha256').update(String(pass)).digest();
@@ -294,6 +294,7 @@ export function createAdmin({ pass, game: one = null, games = one ? [one] : [], 
       for (const g of games) for (const p of [...g.players.values()]) if (p.key === r.key) g.kick(p.id, 'аккаунт удалён');   // whoever plays with it now goes too, on any server
       if (teams && teams.of(r.name)) teams.leave(r.name);   // the team seat goes, the lead passes on
       if (board) board.remove(idOf(r.key));   // and the results of the key
+      if (stash) { stash.remove(r.name); stash.save(); }   // and the stash (after the kick: leaving alive put the things back into it)
       refreshAll(); saveAll();
       return { ok: true, name: r.name };
     },
