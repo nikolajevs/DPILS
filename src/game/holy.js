@@ -18,6 +18,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { STATE } from '../core/state.js';
 import { P } from './player.js';
+import { edgePoint } from '../ui/hud.js';
 import { camera, scene } from '../render/renderer.js';
 import { worldSpace } from '../render/world-space.js';
 import { terrainH } from '../world/terrain.js';
@@ -501,9 +502,7 @@ export function holyTick(dt) {
     const on = !behind && Math.abs(V.x) < 0.92 && Math.abs(V.y) < 0.9;
     let px = sx, py = sy, rot = Math.PI / 2;
     if (!on) {
-      const dx = sx - w / 2, dy = sy - h / 2, mx = 90, my = 54;   // the label is wide: keep it whole on the screen
-      const k = Math.min((w / 2 - mx) / Math.max(1e-6, Math.abs(dx)), (h / 2 - my) / Math.max(1e-6, Math.abs(dy)));
-      px = w / 2 + dx * k; py = h / 2 + dy * k; rot = Math.atan2(dy, dx);
+      [px, py, rot] = edgePoint(sx, sy, w, h, 90, 54);   // the label is wide: keep it whole on the screen, clear of the HUD (ui/hud.js)
     }
     pointEl.hidden = false; pointEl.classList.toggle('edge', !on);
     pointEl.style.transform = 'translate(-50%,-50%) translate(' + px.toFixed(0) + 'px,' + py.toFixed(0) + 'px)';
