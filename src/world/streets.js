@@ -726,7 +726,9 @@ async function buildLines() {
     }
     // on the overpass of 18. novembra iela everything but the railway under it follows the corridor's own profile
     const onOv = TERR.on && cls !== 8 && cls !== 10 && cls !== 11 && ovTouches(l.bb);
-    const onBridge = l.bridge && cls !== 10 && cls !== 11 && TERR.on && !onOv, dp = onOv ? ovDensify(densify(pts)) : TERR.on ? densify(pts) : pts;
+    // cut where the ground bends under the middle or under the outer edges of the sidewalks (or the gravel shoulders)
+    const reach = (tag0 && tag0.lanes >= 4 ? Math.max(hw, 6.5) : hw) + (cls > 3 ? 0.3 : tag0 && tag0.rural ? 1.2 : tag0 && tag0.walk ? tag0.walk.verge + 2 * tag0.walk.hw : 2.7);
+    const onBridge = l.bridge && cls !== 10 && cls !== 11 && TERR.on && !onOv, dp = onOv ? ovDensify(densify(pts, 0.15, reach)) : TERR.on ? densify(pts, 0.15, reach) : pts;
     let jn = false; const onSm = onBridge && smOnLine(pts);   // Smilšu ielas pārvads: its own profile, lmSmilsu draws the structure
     if (onOv) STATE.GBC = ovComp;
     else if (onSm) { const B = smBridge(pts, hw + (cls <= 3 ? 2.7 : 0.3)); STATE.GBC = bridgeDeck(B); }

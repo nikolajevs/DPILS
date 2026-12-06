@@ -425,12 +425,20 @@ function lineGap(ax, az, bx, bz, ha, hb, tol) {
   const D = TERR.det; return walk(D.s, D.x0, D.z0, baseH, tol);
 }
 /* polylines cut where the ground bends, so that ribbons laid on them follow it (to within tol metres; the midpoint
-   alone, as before, let streets run under hummocks it did not see) */
-function densify(p, tol = 0.15) {
+   alone, as before, let streets run under hummocks it did not see). w: how far the ribbons laid on the line reach to
+   either side (a street with its sidewalks): the lines that far to the left and to the right follow the ground too. The
+   1 m detail levels the ground under a street, so its middle often runs straight for a hundred metres and more while
+   the sidewalks beside it cross banks and hummocks: cut by the middle alone, a sidewalk was one chord over them, metres
+   under the ground in places (and groundDepth, src/world/ground.js, sank the depth grids that far to show it). */
+function densify(p, tol = 0.15, w = 0) {
   const n = p.length >> 1, o = [p[0], p[1]];
+  const side = (x0, z0, x1, z1, L, k) => { const ox = -(z1 - z0) / L * k, oz = (x1 - x0) / L * k, ax = x0 + ox, az = z0 + oz, bx = x1 + ox, bz = z1 + oz;
+    return lineGap(ax, az, bx, bz, terrainH(ax, az), terrainH(bx, bz), tol) > tol; };
   const seg = (x0, z0, x1, z1, h0, h1, d) => { const L = Math.hypot(x1 - x0, z1 - z0), mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
-    const fine = inPatch(Math.min(x0, x1), Math.min(z0, z1), Math.max(x0, x1), Math.max(z0, z1)), mn = fine ? 1 : L <= 0.3 * TERR.s && detIn(Math.min(x0, x1), Math.min(z0, z1), Math.max(x0, x1), Math.max(z0, z1)) ? 0.5 : 0.3 * TERR.s;
-    if (d < (fine ? 18 : 14) && L > mn && lineGap(x0, z0, x1, z1, h0, h1, tol) > tol) { const hm = terrainH(mx, mz); seg(x0, z0, mx, mz, h0, hm, d + 1); seg(mx, mz, x1, z1, hm, h1, d + 1); } else o.push(x1, z1); };
+    const bx0 = Math.min(x0, x1) - w, bz0 = Math.min(z0, z1) - w, bx1 = Math.max(x0, x1) + w, bz1 = Math.max(z0, z1) + w;
+    const fine = inPatch(bx0, bz0, bx1, bz1), mn = fine ? 1 : L <= 0.3 * TERR.s && detIn(bx0, bz0, bx1, bz1) ? 0.5 : 0.3 * TERR.s;
+    if (d < (fine ? 18 : 14) && L > mn && (lineGap(x0, z0, x1, z1, h0, h1, tol) > tol || w > 0 && (side(x0, z0, x1, z1, L, w) || side(x0, z0, x1, z1, L, -w)))) {
+      const hm = terrainH(mx, mz); seg(x0, z0, mx, mz, h0, hm, d + 1); seg(mx, mz, x1, z1, hm, h1, d + 1); } else o.push(x1, z1); };
   for (let i = 1; i < n; i++) seg(p[2 * i - 2], p[2 * i - 1], p[2 * i], p[2 * i + 1], terrainH(p[2 * i - 2], p[2 * i - 1]), terrainH(p[2 * i], p[2 * i + 1]), 0);
   return o;
 }

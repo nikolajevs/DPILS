@@ -287,31 +287,50 @@ async function buildGround() {
 }
 
 /* After the streets, sidewalks, rails and paved grounds (src/world/streets.js, src/landmarks/), the depth grids. Across
-   a street its ribbon is straight while the ground may arch under it (up to 1.5 m on a crowned dam): the deep grid is
-   lowered there too, so that it does not hide the street. A look at the midpoints of the sides and the middle of each
-   of their triangles, and where those sag more than TOP_CLEAR - 0.15 under the terrain, the lattice of noteDips: DIP
-   then carries the surface grid (TOP_CLEAR under the base) below the ribbon with a 0.15 m margin. */
+   a street its ribbon is straight while the ground may arch under it (up to 1.5 m on a crowned dam): the grids are
+   lowered there (DIP), so that they do not hide the street, with a 0.15 m margin under it. A look at the midpoints of
+   the sides and the middle of each triangle picks those that sag more than TOP_CLEAR - 0.15 under the terrain; such a
+   triangle is cut into pieces no longer than a cell, and each piece lowers only the nodes under itself by its own sag.
+   Lowered over the box of the whole triangle by its deepest sag, as it was, a sidewalk hundreds of metres long sagging
+   metres under a bank sank the grids that much over the whole box: every hill, bank and embankment around it let the
+   houses and the trees behind show through its slopes. A piece more than DIP_MAX under the ground lowers nothing: it is
+   buried, and the grass over it is what is seen there. */
+const DIP_MAX = 1.5;
 async function groundDepth() {
   if (!TERR.on) return;
-  const nx = TERR.nx, nz = TERR.nz, s = TERR.s, H = terrainH, n = 8, list = [];
+  const nx = TERR.nx, nz = TERR.nz, s = TERR.s, H = terrainH, m = 4, list = [], S = [];
   scene.updateMatrixWorld(true);
   scene.traverse(o => {
     const mt = o.material; if (!o.isMesh || !(o.renderOrder > -50 && o.renderOrder < -29.5) || o.renderOrder === -40 || !o.geometry.index || !mt || Array.isArray(mt) || mt.colorWrite === false || mt.transparent || mt === M_MARK) return;   // the markings lie on the asphalt and the sidewalks, which have lowered the grid under them
     list.push(o);
   });
+  const lower = (x0, z0, x1, z1, d) => {
+    for (let j = Math.max(0, Math.floor((z0 - TERR.z0) / s)), j1 = Math.min(nz - 1, Math.ceil((z1 - TERR.z0) / s)); j <= j1; j++)
+      for (let i = Math.max(0, Math.floor((x0 - TERR.x0) / s)), i1 = Math.min(nx - 1, Math.ceil((x1 - TERR.x0) / s)); i <= i1; i++) if (DIP[j * nx + i] < d) DIP[j * nx + i] = d; };
   for (const o of list) {
     const A = o.geometry.attributes.position.array, I = o.geometry.index.array, e = o.matrixWorld.elements, ox = e[12], oy = e[13], oz = e[14];
     for (let t = 0; t < I.length; t += 3) {
       if ((t & 1023) === 0 && due()) await pause();
       const a = 3 * I[t], b = 3 * I[t + 1], c = 3 * I[t + 2], ax = A[a] + ox, az = A[a + 2] + oz, bx = A[b] + ox, bz = A[b + 2] + oz, cx = A[c] + ox, cz = A[c + 2] + oz;
-      const x0 = Math.min(ax, bx, cx), x1 = Math.max(ax, bx, cx), z0 = Math.min(az, bz, cz), z1 = Math.max(az, bz, cz); if (inPatch(x0, z0, x1, z1)) continue;
+      if (inPatch(Math.min(ax, bx, cx), Math.min(az, bz, cz), Math.max(ax, bx, cx), Math.max(az, bz, cz))) continue;
       const ya = A[a + 1] + oy + H(ax, az), yb = A[b + 1] + oy + H(bx, bz), yc = A[c + 1] + oy + H(cx, cz);
       const gap = (u, v) => H(ax + (bx - ax) * u + (cx - ax) * v, az + (bz - az) * u + (cz - az) * v) - ya - (yb - ya) * u - (yc - ya) * v;
       if (Math.max(gap(0.5, 0), gap(0.5, 0.5), gap(0, 0.5), gap(1 / 3, 1 / 3)) < TOP_CLEAR - 0.15) continue;
-      let d = 0; for (let i = 0; i <= n; i++) for (let j = 0; i + j <= n; j++) d = Math.max(d, gap(i / n, j / n));
-      d += 0.15 - TOP_CLEAR; if (d <= 0) continue;
-      for (let j = Math.max(0, Math.floor((z0 - TERR.z0) / s)), j1 = Math.min(nz - 1, Math.ceil((z1 - TERR.z0) / s)); j <= j1; j++)
-        for (let i = Math.max(0, Math.floor((x0 - TERR.x0) / s)), i1 = Math.min(nx - 1, Math.ceil((x1 - TERR.x0) / s)); i <= i1; i++) if (DIP[j * nx + i] < d) DIP[j * nx + i] = d;
+      // pieces: x, z and the ribbon's height at their corners, halved across the longest side down to a cell
+      S.length = 0; S.push(ax, az, ya, bx, bz, yb, cx, cz, yc);
+      while (S.length) {
+        const qy = S.pop(), qz = S.pop(), qx = S.pop(), py = S.pop(), pz = S.pop(), px = S.pop(), ry = S.pop(), rz = S.pop(), rx = S.pop();
+        const l0 = (px - rx) ** 2 + (pz - rz) ** 2, l1 = (qx - px) ** 2 + (qz - pz) ** 2, l2 = (rx - qx) ** 2 + (rz - qz) ** 2, L = Math.max(l0, l1, l2);
+        if (L > s * s) {
+          if (L === l0) { const hx = (rx + px) / 2, hz = (rz + pz) / 2, hy = (ry + py) / 2; S.push(rx, rz, ry, hx, hz, hy, qx, qz, qy, hx, hz, hy, px, pz, py, qx, qz, qy); }
+          else if (L === l1) { const hx = (px + qx) / 2, hz = (pz + qz) / 2, hy = (py + qy) / 2; S.push(px, pz, py, hx, hz, hy, rx, rz, ry, hx, hz, hy, qx, qz, qy, rx, rz, ry); }
+          else { const hx = (qx + rx) / 2, hz = (qz + rz) / 2, hy = (qy + ry) / 2; S.push(qx, qz, qy, hx, hz, hy, px, pz, py, hx, hz, hy, rx, rz, ry, px, pz, py); }
+          continue;
+        }
+        let d = 0; for (let i = 0; i <= m; i++) for (let j = 0; i + j <= m; j++) { const u = i / m, v = j / m;
+          d = Math.max(d, H(rx + (px - rx) * u + (qx - rx) * v, rz + (pz - rz) * u + (qz - rz) * v) - ry - (py - ry) * u - (qy - ry) * v); }
+        d += 0.15 - TOP_CLEAR; if (d > 0 && d <= DIP_MAX) lower(Math.min(rx, px, qx), Math.min(rz, pz, qz), Math.max(rx, px, qx), Math.max(rz, pz, qz), d);
+      }
     }
   }
   await rest(); await terrainDepth(DIP);
