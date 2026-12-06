@@ -44,7 +44,8 @@ if (evStack && typeof ResizeObserver === 'function') {
    screen (mx, my: half its size and a margin), off the score plate and the column of the event panels at the top and,
    on a touch screen, off the thumbs' buttons: the box's middle stands a little above the screen's, so a pointer to
    the side rises over the arc of the right thumb, and its bottom stays over the weapons and the health. Returns
-   [x, y, angle of the ray]. */
+   [x, y, angle of the ray, k]: k >= 1 when the target itself stands inside the box (holy.js hangs its medallion over
+   the crown then). */
 const coarse = (() => { try { return matchMedia('(pointer: coarse)'); } catch (e) { return { matches: false }; } })();
 function edgePoint(sx, sy, w, h, mx, my) {
   const touch = coarse.matches;
@@ -55,7 +56,7 @@ function edgePoint(sx, sy, w, h, mx, my) {
   const kx = dx > 0 ? (R - cx) / dx : dx < 0 ? (cx - L) / -dx : Infinity;
   const ky = dy > 0 ? (B - cy) / dy : dy < 0 ? (cy - T) / -dy : Infinity;
   const k = Math.max(0, Math.min(kx, ky));
-  return [cx + dx * k, cy + dy * k, Math.atan2(dy, dx)];
+  return [cx + dx * k, cy + dy * k, Math.atan2(dy, dx), k];
 }
 
 export { updateHud, edgePoint };
