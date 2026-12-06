@@ -9,7 +9,6 @@
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
 | Claude | claude/magical-hamilton-fh8tt9 | Фото-текстуры земли (трава, асфальт, брусчатка, гравий) | src/render/textures.js, textures/detail_*.webp |
-| Claude | claude/grenade-physics-f2582e | Физика гранат: шаг без проскоков, качение, поверхности, вода | server/physics.mjs, server/combat.mjs, server/game.mjs (stepNades), src/game/nades.js |
 
 ## Автономный цикл улучшений
 
