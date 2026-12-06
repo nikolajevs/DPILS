@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { STATE } from '../core/state.js';
 import { lr } from '../landmarks/tiles.js';
-import { band, flatRoof, roofFace, vband } from './walls.js';
+import { band, flatRoof, gableTrim, roofFace, vband } from './walls.js';
 import { SAMPLE_GLSL, WEAR_GLSL, std } from '../render/materials.js';
 import { bakeAO, bakeNormals, mkCanvas, toTex } from '../render/textures.js';
 import { U } from '../render/renderer.js';
@@ -248,7 +248,8 @@ function serWing(T, o, fl, type, id, seed, opt) {
   if (pitched) { const ov = 0.45, tp = 0.24, A = a + ov, B = b + ov, yE = H - ov * tp, yR = H + b * tp, RT = hb(pick(['#8c8f8e', '#7f8383', '#96958f', '#6f7476'], id, 3));
     for (const sv of [-1, 1]) roofFace(G.roof, [P(-1, sv, yE, A, B), P(1, sv, yE, A, B), P(1, 0, yR, A, 0), P(-1, 0, yR, A, 0)], ux, uz, RT, 1, seed);
     for (const su of [-1, 1]) polyA(G.plain, [P(su, -1, H), P(su, 1, H), P(su, 0, yR, a, 0)], sh(tint, 0.86), ux * su, 0, uz * su);
-    polyA(G.plain, [P(-1, -1, yE, A, B), P(1, -1, yE, A, B), P(1, 1, yE, A, B), P(-1, 1, yE, A, B)], sh(tint, 0.5), 0, -1, 0); }
+    polyA(G.plain, [P(-1, -1, yE, A, B), P(1, -1, yE, A, B), P(1, 1, yE, A, B), P(-1, 1, yE, A, B)], sh(tint, 0.5), 0, -1, 0);
+    gableTrim(Dd.plain, P, ux, uz, a, A, B, yE, yR, tp, sh(RT, 0.86), sh(RT, 0.74), sh(tint, 0.5)); }
   else { const q = offsetRing(ring, -0.3), pc = sh(tint, 0.9); flatRoof(G.roof, [ring], H + 0.02, hb(pick(['#5d5f60', '#666867', '#545657'], id, 3)), 5, seed);
     if (!join[-1] && !join[1]) { vband(G.plain, ring, H, H + 0.45, pc); vband(G.plain, q, H, H + 0.45, sh(pc, 0.85), -1); band(G.plain, ring, q, H + 0.45, hb('#8e8b85'), false); }
     else for (const [s0, t0, s1, t1, nx, nz] of serEdges(join)) { const n0 = ux * nx + vx * nz, n1 = uz * nx + vz * nz, A0 = P(s0, t0, 0), A1 = P(s1, t1, 0);

@@ -1,6 +1,6 @@
 import { ROUGH } from '../world/palette.js';
 import { GB, lathe, polyA } from '../core/geometry.js';
-import { edgeN, hb, triangulate } from '../core/util.js';
+import { edgeN, hb, obb, triangulate } from '../core/util.js';
 import { TILE } from '../core/env.js';
 
 /* ---------- buildings ---------- */
@@ -21,10 +21,50 @@ function roofFace(b, P, ex, ez, tint, mat, seed) {
   const k = P.map(p => b.vert(p[0], p[1], p[2], nx, ny, nz, tint, (p[0] * ux + p[2] * uz) / 3, (p[1] - y0) / Math.sqrt(1 - cos * cos + 1e-6) / 3 * (1 - cos * cos > 1e-4 ? 1 : 0) + (1 - cos * cos > 1e-4 ? 0 : (-p[0] * uz + p[2] * ux) / 3), mat, seed, ROUGH[mat]));
   for (let i = 1; i < k.length - 1; i++) { if (flip) b.tri(k[0], k[i + 1], k[i]); else b.tri(k[0], k[i], k[i + 1]); }
 }
+// a flat roof; uv in metres across and along the long side of its outline, so the rolls, slabs and seams of the atlas
+// run along the house, not along the axes of the city
 function flatRoof(b, rings, y, tint, mat, seed) {
-  const { flat, tris } = triangulate(rings), v = b.v; b.ensure(flat.length / 2);
-  for (let i = 0; i < flat.length; i += 2) b.vert(flat[i], y, flat[i + 1], 0, 1, 0, tint, flat[i] / 3, flat[i + 1] / 3, mat, seed, ROUGH[mat]);
+  const { flat, tris } = triangulate(rings), v = b.v, o = obb(rings[0]), ux = o ? o.ux : 1, uz = o ? o.uz : 0; b.ensure(flat.length / 2);
+  for (let i = 0; i < flat.length; i += 2) { const x = flat[i], z = flat[i + 1]; b.vert(x, y, z, 0, 1, 0, tint, (z * ux - x * uz) / 3, (x * ux + z * uz) / 3, mat, seed, ROUGH[mat]); }
   for (let i = 0; i < tris.length; i += 3) b.triUp(v + tris[i], v + tris[i + 1], v + tris[i + 2]);
+}
+/* The cap bent over a ridge or a hip p–q of a roof: a wing w metres down each of the two faces beside it (n1, n2 their
+   upward normals), lifted a few centimetres off them, the fold standing proud over the line. */
+function roofCap(b, p, q, n1, n2, col, w = 0.17) {
+  const lx = q[0] - p[0], ly = q[1] - p[1], lz = q[2] - p[2], ll = Math.hypot(lx, ly, lz) || 1;
+  let ax = n1[0] + n2[0], ay = n1[1] + n2[1], az = n1[2] + n2[2]; const al = Math.hypot(ax, ay, az) || 1; ax /= al; ay /= al; az /= al;
+  const top = P => [P[0] + ax * 0.07, P[1] + ay * 0.07, P[2] + az * 0.07];
+  for (const n of [n1, n2]) {
+    let dx = (ly * n[2] - lz * n[1]) / ll, dy = (lz * n[0] - lx * n[2]) / ll, dz = (lx * n[1] - ly * n[0]) / ll;   // down the face, square to the line
+    if (dy > 0) { dx = -dx; dy = -dy; dz = -dz; }
+    const dl = (Math.hypot(dx, dy, dz) || 1) / w, wing = P => [P[0] + dx / dl + n[0] * 0.03, P[1] + dy / dl + n[1] * 0.03, P[2] + dz / dl + n[2] * 0.03];
+    polyA(b, [top(p), top(q), wing(q), wing(p)], col, n[0] + ax, n[1] + ay, n[2] + az);
+  }
+}
+// the fascia board along an eave p–q (both at the eave height), facing out along (nx, nz)
+function fascia(b, p, q, nx, nz, col, h = 0.16) { polyA(b, [p, q, [q[0], q[1] - h, q[2]], [p[0], p[1] - h, p[2]]], col, nx, 0, nz); }
+/* The trim of a gable roof over the box P (P(su, sv, y, a, b): su along the ridge, sv across it, ux, uz the ridge's
+   direction): the cap over the ridge, the fascia boards along both eaves and the barge boards along the verges, and
+   the underside of each verge overhang from the gable wall (a) out to the end of the roof (A): without it the slope
+   is seen through from below. A, B the roof with its overhang, yE its eaves, yR its ridge, tp its pitch. */
+function gableTrim(b, P, ux, uz, a, A, B, yE, yR, tp, capC, fasC, sofC) {
+  const vx = -uz, vz = ux, l = Math.hypot(tp, 1), nS = sv => [vx * sv * tp / l, 1 / l, vz * sv * tp / l];
+  roofCap(b, P(-1, 0, yR, A, 0), P(1, 0, yR, A, 0), nS(-1), nS(1), capC);
+  for (const sv of [-1, 1]) fascia(b, P(-1, sv, yE, A, B), P(1, sv, yE, A, B), vx * sv, vz * sv, fasC);
+  for (const su of [-1, 1]) for (const sv of [-1, 1]) {
+    fascia(b, P(su, sv, yE, A, B), P(su, 0, yR, A, 0), ux * su, uz * su, fasC);
+    const n = nS(sv); polyA(b, [P(su, sv, yE, A, B), P(su, 0, yR, A, 0), P(su, 0, yR, a, 0), P(su, sv, yE, a, B)], sofC, -n[0], -n[1], -n[2]);
+  }
+}
+// the trim of a hip roof: the caps over the ridge (rr: its half length) and the four hips, the fascia all round; es the
+// pitch of the ends
+function hipTrim(b, P, ux, uz, A, B, rr, yE, yR, tp, es, capC, fasC) {
+  const vx = -uz, vz = ux, l = Math.hypot(tp, 1), nS = sv => [vx * sv * tp / l, 1 / l, vz * sv * tp / l];
+  const le = Math.hypot(es, 1), nE = su => [ux * su * es / le, 1 / le, uz * su * es / le];
+  if (rr > 0.1) roofCap(b, P(-1, 0, yR, rr, 0), P(1, 0, yR, rr, 0), nS(-1), nS(1), capC);
+  for (const su of [-1, 1]) for (const sv of [-1, 1]) roofCap(b, P(su, 0, yR, rr, 0), P(su, sv, yE, A, B), nS(sv), nE(su), capC);
+  for (const sv of [-1, 1]) fascia(b, P(-1, sv, yE, A, B), P(1, sv, yE, A, B), vx * sv, vz * sv, fasC);
+  for (const su of [-1, 1]) fascia(b, P(su, -1, yE, A, B), P(su, 1, yE, A, B), ux * su, uz * su, fasC);
 }
 function flatPlain(b, rings, y, col, down) {
   const { flat, tris } = triangulate(rings), v = b.v; b.ensure(flat.length / 2);
@@ -58,4 +98,4 @@ function church(b, gold, kind, o, h, r, wallCol, name) {
   } else { const w = Math.max(1.2, o.b * 0.3); lathe(b, o.cx, o.cz, h + r * 0.6, [[w, 0], [w, 2], [0, 2 + w * 1.6]], 6, 0, wallCol); }
 }
 
-export { band, church, flatPlain, flatRoof, roofFace, tileOf, tiles, vband, wallQuad };
+export { band, church, flatPlain, flatRoof, gableTrim, hipTrim, roofFace, tileOf, tiles, vband, wallQuad };
