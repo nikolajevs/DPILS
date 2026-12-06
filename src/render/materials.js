@@ -34,9 +34,9 @@ float wvn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f)
   return mix(mix(h12(i), h12(i + vec2(1.0, 0.0)), f.x), mix(h12(i + vec2(0.0, 1.0)), h12(i + vec2(1.0, 1.0)), f.x), f.y); }
 vec3 wallWear(vec3 col, vec2 m, float sd, float pxm) {
   float b = wvn(m * vec2(0.08, 0.11) + sd * 37.0) * 0.65 + wvn(m * vec2(0.25, 0.3) + sd * 11.0 + 5.0) * 0.35;
-  col *= mix(vec3(1.04, 1.03, 1.02), vec3(0.85, 0.83, 0.79), smoothstep(0.35, 0.8, b));
+  col *= mix(vec3(1.05, 1.04, 1.02), vec3(0.83, 0.81, 0.77), smoothstep(0.3, 0.8, b));
   float amp = clamp(1.6 - pxm * 4.0, 0.0, 1.0);
-  if (amp > 0.0) col *= 1.0 - 0.15 * smoothstep(0.6, 0.95, wvn(vec2(m.x * 2.2 + sd * 53.0, m.y * 0.16 + sd * 3.0))) * amp;
+  if (amp > 0.0) col *= 1.0 - 0.19 * smoothstep(0.6, 0.95, wvn(vec2(m.x * 2.2 + sd * 53.0, m.y * 0.16 + sd * 3.0))) * amp;
   return col;
 }
 `;
@@ -233,7 +233,7 @@ vec3 groundMacro(vec3 c, vec2 w, float grp, float dt) {
 #endif
   float mid = mStr(s1.g, s2.r, 0.5), small = mStr(s1.b, s2.g, 0.6), fine = mStr(s2.b, s2.a, 0.4);
   float L = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  vec3 soil = vec3(1.45, 0.97, 0.52) * L * mix(1.0, dt, 0.7);
+  vec3 soil = vec3(1.3, 0.98, 0.68) * L * mix(1.0, dt, 0.7);
   if (grp < 0.5 || (grp > 2.5 && grp < 3.5)) {
     float yard = step(2.5, grp);
     float dry = max(smoothstep(0.5, 0.9, mStr(big, small, 0.25)), 0.6 * smoothstep(0.62, 0.9, small));
@@ -242,7 +242,7 @@ vec3 groundMacro(vec3 c, vec2 w, float grp, float dt) {
     c *= mix(vec3(1.0), vec3(0.74, 0.96, 0.66), lush * 0.85);
     c *= mix(vec3(1.06, 1.03, 0.86), vec3(0.94, 0.98, 1.1), mid);   // yellower and bluer greens, clump by clump
     c *= (0.8 + 0.4 * mid) * (0.86 + 0.28 * fine);
-    float bare = smoothstep(0.85 - 0.1 * yard, 0.95 - 0.08 * yard, mStr(small, fine, 0.45));
+    float bare = smoothstep(0.87 - 0.12 * yard, 0.96 - 0.09 * yard, mStr(small, fine, 0.45));
     c = mix(c, soil, bare * (0.6 + 0.3 * yard));
   } else if (grp < 1.5) {
     float litter = smoothstep(0.35, 0.8, mStr(mid, fine, 0.4));
