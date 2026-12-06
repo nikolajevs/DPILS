@@ -8,42 +8,11 @@
    stash through POST /stash (index.mjs): get, kit, buy, sell. */
 import fs from 'node:fs';
 import path from 'node:path';
-import { ECON, INV, ITEM_KEYS, WEAPONS } from './combat.mjs';
+import { ECON, ITEM_KEYS, cleanKit, kitCounts } from './combat.mjs';
 
 const KEYS = new Set(ITEM_KEYS);
-const isGunKey = k => /^g\d$/.test(k) && +k.slice(1) < WEAPONS.length;
-const isSight = k => k === 'sight' || k === 'optic';
 const clampN = n => Math.max(1, Math.min(ECON.itemMax, Math.round(+n) || 1));
-
-/* a kit from the page, cleaned: two gun slots (distinct guns or empty), a sight on a filled slot only, the pack of known
-   keys that fit its cells — a gun of the pack not one of the slots and not twice, the sights of a kind (mounted and
-   stored) within INV.sightMax / opticMax. What does not fit is dropped, so a stale page cannot store a broken kit */
-export function cleanKit(k) {
-  const out = { guns: [null, null], attach: [null, null], pack: [] };
-  if (!k || typeof k !== 'object') return out;
-  const guns = Array.isArray(k.guns) ? k.guns : [];
-  for (let s = 0; s < 2; s++) { const w = guns[s]; if (Number.isInteger(w) && w >= 0 && w < WEAPONS.length && !out.guns.includes(w)) out.guns[s] = w; }
-  const owned = { sight: 0, optic: 0 }, cap = kind => INV[kind + 'Max'];
-  const att = Array.isArray(k.attach) ? k.attach : [];
-  for (let s = 0; s < 2; s++) { const a = att[s]; if (out.guns[s] != null && isSight(a) && owned[a] < cap(a)) { out.attach[s] = a; owned[a]++; } }
-  const seen = new Set(out.guns.filter(w => w != null).map(w => 'g' + w));
-  for (const key of Array.isArray(k.pack) ? k.pack : []) {
-    if (out.pack.length >= INV.packSlots) break;
-    if (typeof key !== 'string' || !KEYS.has(key)) continue;
-    if (isGunKey(key)) { if (seen.has(key)) continue; seen.add(key); }
-    if (isSight(key)) { if (owned[key] >= cap(key)) continue; owned[key]++; }
-    out.pack.push(key);
-  }
-  return out;
-}
-// how many of each key the kit names: the guns of the slots, the mounted sights and the pack
-export function kitCounts(kit) {
-  const c = {};
-  const add = k => { c[k] = (c[k] || 0) + 1; };
-  kit.guns.forEach((w, s) => { if (w != null) add('g' + w); if (kit.attach[s]) add(kit.attach[s]); });
-  for (const k of kit.pack) add(k);
-  return c;
-}
+export { cleanKit, kitCounts };   // the shared rules of the kit live in combat.mjs: the page cleans and counts by the same code
 
 export function createStash({ file, now = Date.now } = {}) {
   let data = { v: 1, users: {} }, dirty = false;

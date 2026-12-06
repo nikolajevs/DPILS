@@ -273,6 +273,40 @@ export const ECON = {
   botDrop: [['med', 0.45], ['nade', 0.25], ['smoke', 0.12], ['napalm', 0.1], ['sight', 0.05], ['optic', 0.03], ['gun', 0.07]],   // 'gun': one of the rifles, the shotgun, the SVD or the machine gun
 };
 export const ITEM_KEYS = ['g0', 'g1', 'g2', 'g3', 'g4', 'g5', 'g6', 'g7', 'sight', 'optic', 'med', 'nade', 'smoke', 'napalm'];
+const KIT_KEYS = new Set(ITEM_KEYS);
+const isGunKey = k => /^g\d$/.test(k) && +k.slice(1) < WEAPONS.length;
+const isSightKey = k => k === 'sight' || k === 'optic';
+
+/* a kit from the page, cleaned: two gun slots (distinct guns or empty), a sight on a filled slot only, the pack of known
+   keys that fit its cells — a gun of the pack not one of the slots and not twice, the sights of a kind (mounted and
+   stored) within INV.sightMax / opticMax. What does not fit is dropped, so a stale page cannot store a broken kit */
+export function cleanKit(k) {
+  const out = { guns: [null, null], attach: [null, null], pack: [] };
+  if (!k || typeof k !== 'object') return out;
+  const guns = Array.isArray(k.guns) ? k.guns : [];
+  for (let s = 0; s < 2; s++) { const w = guns[s]; if (Number.isInteger(w) && w >= 0 && w < WEAPONS.length && !out.guns.includes(w)) out.guns[s] = w; }
+  const owned = { sight: 0, optic: 0 }, cap = kind => INV[kind + 'Max'];
+  const att = Array.isArray(k.attach) ? k.attach : [];
+  for (let s = 0; s < 2; s++) { const a = att[s]; if (out.guns[s] != null && isSightKey(a) && owned[a] < cap(a)) { out.attach[s] = a; owned[a]++; } }
+  const seen = new Set(out.guns.filter(w => w != null).map(w => 'g' + w));
+  for (const key of Array.isArray(k.pack) ? k.pack : []) {
+    if (out.pack.length >= INV.packSlots) break;
+    if (typeof key !== 'string' || !KIT_KEYS.has(key)) continue;
+    if (isGunKey(key)) { if (seen.has(key)) continue; seen.add(key); }
+    if (isSightKey(key)) { if (owned[key] >= cap(key)) continue; owned[key]++; }
+    out.pack.push(key);
+  }
+  return out;
+}
+// how many of each key the kit names: the guns of the slots, the mounted sights and the pack
+export function kitCounts(kit) {
+  const c = {};
+  const add = k => { c[k] = (c[k] || 0) + 1; };
+  kit.guns.forEach((w, s) => { if (w != null) add('g' + w); if (kit.attach[s]) add(kit.attach[s]); });
+  for (const k of kit.pack) add(k);
+  return c;
+}
+
 // ---- the ballistics of a flying bullet: gravity and air drag. The path is parameterised by the distance s along the
 // initial (unit) direction d. The drag v(t) = v0/(1 + k·v0·t) integrates to s(t) = ln(1 + k·v0·t)/k, so in distance the
 // speed reads v(s) = v0·e^(−k·s) and the time to reach s is t(s) = (e^(k·s) − 1)/(k·v0); the bullet sinks ½·g·t(s)²
