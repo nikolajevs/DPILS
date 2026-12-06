@@ -55,7 +55,21 @@ export const FALL = { safe: 3, k: 8, g: 21, maxH: 80 };
 // push: the knockback — the blast throws the living with a velocity (m/s) that fades from `push` at the centre to 0 at
 // the radius, like the damage, plus a `pushUp` kick up so even a blast at chest height lifts one off the ground. The
 // server sends it to the player ('push'), the client adds it to the jump and a decaying slide; a bot slides on the server.
-export const NADE = { count: 2, speed: 15, minSpeed: 6, maxSpeed: 24, loft: 0.17, g: 18, fuseMs: 2500, radius: 8, dmg: 100, cooldownMs: 900, self: 0.5, push: 15, pushUp: 3, r: 0.1, hitR: 0.25, bodyR: 0.3 };
+// The flight and the touch (physics.mjs stepNade): `drag` — the air brakes the grenade by drag·v² (m/s² at v m/s: 1.4
+// at the strongest throw, the arc comes down steeper than it went up); `sub` — no sub-step flies farther than this (m),
+// so a full throw does not jump a corner, a shed or the edge of a roof; `bounce` / `wallBounce` — the share of the speed
+// into the ground or a roof / a wall that springs back; `mu` — the grip of a touch: the skid of the contact point
+// (the speed along the surface plus the spin) is gripped until the grenade rolls — a solid ball keeps 5/7 of a skid
+// as roll, and a spinning one lands with the spin it took off a wall or the ground before; `scuff` — the share of the
+// speed along the surface its lumpy body and the lever keep at every hit; `rest` — a touch slower than this does not
+// spring, the grenade rolls; `roll` + `rollK`·v — the drag of a rolling grenade (m/s²; the ground's push sets the first,
+// the grass and the grit the second), so it rolls on a few metres after it lands, stays put on ground gentler than
+// about 11° and runs down a rampart at a walking pace. `water`: a grenade that comes down on a river or a pond plunges in — `keep` of its speed goes under with it —,
+// sinks no faster than `sink` m/s (`lift`: the share of its weight the water carries) and lies `depth` metres under
+// the surface; a frag that goes off there throws a column of water and no fragments (game.mjs explode).
+export const NADE = { count: 2, speed: 15, minSpeed: 6, maxSpeed: 24, loft: 0.17, g: 18, fuseMs: 2500, radius: 8, dmg: 100, cooldownMs: 900, self: 0.5, push: 15, pushUp: 3, r: 0.1, hitR: 0.25, bodyR: 0.3,
+  drag: 0.0025, sub: 0.2, bounce: 0.42, wallBounce: 0.4, mu: 0.45, scuff: 0.8, rest: 2, roll: 2.5, rollK: 1.2, water: { keep: 0.3, sink: 2.2, lift: 0.34, depth: 1.2 } };
+export const NADE_STEP = 1 / 30;   // the step of the flight (s): the server, the page's copy and the aim arc all fly by it, so they fly alike
 // the two special grenades (keep src/game/nades.js and src/game/mp.js in step): they fly and bounce by the same rules
 // (speed, loft, g, cooldown of NADE above), but go off into a zone instead of a blast. The smoke (M18) lays a screen
 // that hides the street for `durMs` — no damage, but the bots cannot see through it; the napalm (AN-M14) bursts into a

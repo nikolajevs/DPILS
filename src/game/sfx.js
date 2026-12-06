@@ -78,6 +78,15 @@ function rungSound(ctx, out, vol = 0.1, d = 0, pan = 0) {
 // ('road', 'roof') it threw up pattering back down; a burst in the air ('air') throws nothing up
 function boomSound(ctx, out, vol = 1, d = 0, pan = 0, surf = 'ground') {
   const delay = d / 340, lp = Math.min(9000, 7000 / (1 + d * 0.04));
+  if (surf === 'water') {   // under water: the crunch dulled by the water over it, the thump, then the column falling back
+    if (!snd(ctx, out, pick('explosionCrunch', 4), { vol: vol * 0.55, pan, lp: Math.min(lp, 650), delay, rate: 0.7 + Math.random() * 0.1 })) return false;
+    snd(ctx, out, pick('lowFrequency_explosion', 2), { vol: vol * 0.8, pan, lp: 260, delay: delay + 0.01, rate: 0.85 + Math.random() * 0.1 });
+    try {
+      noisePlay(ctx, out, { type: 'lowpass', freq: Math.min(2600, lpFor(d)), q: 0.4, vol: vol * 0.5, dur: 1.9, attack: 0.35, delay: delay + 0.1, pan });   // the spray up and down
+      for (let i = 0; i < 14; i++) noisePlay(ctx, out, { type: 'bandpass', freq: 900 + Math.random() * 2600, q: 1.6, vol: vol * 0.18 * Math.random(), dur: 0.05 + Math.random() * 0.06, attack: 0.004, delay: delay + 0.9 + Math.random() * 1.6, pan: pan + (Math.random() - 0.5) * 0.6 });   // the rain of drops
+    } catch (e) {}
+    return true;
+  }
   if (!snd(ctx, out, pick('explosionCrunch', 4), { vol, pan, lp, delay, rate: 0.9 + Math.random() * 0.15 })) return false;
   snd(ctx, out, pick('lowFrequency_explosion', 2), { vol: vol * 0.9, pan, lp: 340, delay: delay + 0.02, rate: 0.9 + Math.random() * 0.1 });
   snd(ctx, out, pick('explosionCrunch', 4), { vol: vol * 0.25, pan: -pan * 0.5, lp: Math.min(lp, 1600), delay: delay + 0.12 + Math.random() * 0.2, rate: 0.8 + Math.random() * 0.08 });
@@ -102,6 +111,22 @@ function nadeBounce(ctx, out, kind = 'ground', vol = 1, d = 0, pan = 0) {
   snd(ctx, out, pick(FAM[metal ? 'debris-stone' : 'debris-soft']), { vol: vol * 0.5, pan, lp: Math.min(lp, metal ? 4000 : 1200), delay: delay + 0.012, rate: 0.8 + Math.random() * 0.2 });
   if (metal && Math.random() < 0.5) snd(ctx, out, pick(FAM['debris-metal']), { vol: vol * 0.4, pan, lp, delay: delay + 0.05, rate: 1.4 + Math.random() * 0.4 });
   return played;
+}
+// a grenade plunging into the water: the hollow 'bloop' of the cavity closing over it (a sine falling from the mouth of
+// the hole's ring), the slap of the hit and a few drops falling back. No recording of water is in the sets: always
+// synthesised; vol carries the speed it went in with and the distance, the sound arrives at d / 340.
+function splashSound(ctx, out, vol = 0.5, d = 0, pan = 0) {
+  try {
+    const t = ctx.currentTime + d / 340, lp = lpFor(d), f0 = 520 + Math.random() * 220;
+    const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sine';
+    o.frequency.setValueAtTime(f0, t + 0.02); o.frequency.exponentialRampToValueAtTime(f0 * 0.32, t + 0.14);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(0.002, vol * 0.35), t + 0.03); g.gain.exponentialRampToValueAtTime(0.0006, t + 0.18);
+    let tail = g;
+    if (pan) { const p = ctx.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, pan)); g.connect(p); tail = p; }
+    o.connect(g); tail.connect(out); o.start(t); o.stop(t + 0.22);
+    noisePlay(ctx, out, { type: 'bandpass', freq: Math.min(lp, 1700), q: 0.7, vol: vol * 0.5, dur: 0.28, attack: 0.004, delay: d / 340, pan });   // the slap
+    for (let i = 0, n = 2 + Math.floor(vol * 6); i < n; i++) noisePlay(ctx, out, { type: 'bandpass', freq: Math.min(lp, 2200 + Math.random() * 2600), q: 2, vol: vol * 0.12 * Math.random(), dur: 0.03 + Math.random() * 0.03, attack: 0.003, delay: d / 340 + 0.25 + Math.random() * 0.6, pan });   // the drops
+  } catch (e) {}
 }
 // a spent case touching down: the thin ring of brass on stone — three decaying partials of a small metal body,
 // brighter and longer on a roof or a sidewalk (hard), duller on the earth. No recording of a case exists in the sets,
@@ -432,4 +457,4 @@ function domeHum(ctx, out) {
     stop() { try { const n = ctx.currentTime; pos.gain.cancelScheduledValues(n); pos.gain.setTargetAtTime(0, n, 0.12); for (const x of src) x.stop(n + 0.8); } catch (e) {} },
   };
 }
-export { arcCrackle, bellSound, boomSound, burnSound, crackSound, domeDownSound, domeHitSound, domeHum, domeUpSound, fireBed, fireSound, hitSound, loadSounds, nadeBounce, rungSound, shellTink, shotSound, smokeHiss, steamHiss, stepSound, stormBed, stormZap, thunderSound };
+export { arcCrackle, bellSound, boomSound, splashSound, burnSound, crackSound, domeDownSound, domeHitSound, domeHum, domeUpSound, fireBed, fireSound, hitSound, loadSounds, nadeBounce, rungSound, shellTink, shotSound, smokeHiss, steamHiss, stepSound, stormBed, stormZap, thunderSound };
