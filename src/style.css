@@ -1373,18 +1373,37 @@ body.storm .mp-top { display: none; }
 .holy-buff svg { width: 16px; height: 16px; fill: none; stroke: #ffd98a; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .holy-in { display: flex; align-items: center; gap: 6px; font: 600 10px/1.2 var(--f-body); color: #ffe9b0; padding: 4px 11px 4px 8px; border-radius: 999px; background: rgba(255, 176, 46, .14); border: 1px solid rgba(255, 210, 122, .5); }
 .holy-in svg { width: 14px; height: 14px; fill: none; stroke: #ffd27a; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
-.holy-point { position: fixed; left: 0; top: 0; z-index: 6; display: grid; justify-items: center; gap: 4px; pointer-events: none; will-change: transform; }
-.holy-point i { width: 30px; height: 30px; display: block; filter: drop-shadow(0 0 6px rgba(255, 176, 46, .85)) drop-shadow(0 1px 2px rgba(0, 0, 0, .8)); }
-.holy-point i svg { width: 100%; height: 100%; fill: none; stroke: #ffd27a; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
-.holy-point b { font: 700 10.5px/1 var(--f-display); letter-spacing: .06em; color: #ffd98a; background: rgba(28, 19, 4, .78); border: 1px solid rgba(255, 210, 122, .55); padding: 4px 8px; border-radius: 5px; white-space: nowrap; box-shadow: 0 0 14px rgba(255, 176, 46, .25); }
-.holy-point em { font: 600 11px/1 var(--f-body); font-style: normal; color: #fff; margin-left: 4px; letter-spacing: 0; }
-.holy-point:not(.edge) i { animation: holy-bob 1.4s ease-in-out infinite; }
-@keyframes holy-bob { 50% { translate: 0 4px; } }
+/* the way to the hill (holy.js pointTick): a medallion with the crown, the four altars as gems on its rim, a pointer
+   that turns to the hill at the screen edge, a thread of light down to the crown while it is on screen */
+.holy-point { --hc: #ffd27a; --hg: rgba(255, 176, 46, .75); position: fixed; left: 0; top: 0; z-index: 6; display: grid; justify-items: center; gap: 2px; pointer-events: none; will-change: transform; }
+.holy-point.hold-mine { --hc: #ffc04a; --hg: rgba(255, 160, 30, .95); }
+.holy-point.hold-rival { --hc: #ff6a4e; --hg: rgba(232, 69, 44, .9); }
+.hp-medal { width: 64px; height: 64px; overflow: visible; filter: drop-shadow(0 0 7px var(--hg)) drop-shadow(0 1px 2px rgba(0, 0, 0, .7)); }
+.hp-disc { fill: rgba(30, 20, 4, .78); stroke: var(--hc); stroke-width: 1.7; }
+.hp-runes { fill: none; stroke: var(--hc); stroke-width: 1.1; stroke-dasharray: 1.2 2.4; opacity: .7; transform-box: fill-box; transform-origin: center; animation: hp-spin 14s linear infinite; }
+.hp-wave { fill: none; stroke: var(--hc); stroke-width: 1.4; opacity: 0; transform-box: fill-box; transform-origin: center; animation: hp-wave 2.4s ease-out infinite; }
+.hp-wave2 { animation-delay: 1.2s; }
+.hp-crown { fill: color-mix(in srgb, var(--hc) 28%, transparent); stroke: var(--hc); stroke-width: 1.5; stroke-linejoin: round; }
+.hp-tip { fill: #fff3d0; }
+#holyPointGems circle { fill: rgba(255, 255, 255, .16); stroke: rgba(255, 238, 200, .7); stroke-width: .9; transition: fill .3s; }
+#holyPointGems circle.mine { fill: #ffb02e; stroke: #fff2c8; }
+#holyPointGems circle.rival { fill: #e8452c; stroke: #ffd0c4; }
+#holyPointGems circle.contest { animation: hp-contest .5s steps(2) infinite; }
+.hp-dir { fill: var(--hc); stroke: rgba(40, 26, 0, .85); stroke-width: 1; stroke-linejoin: round; opacity: 0; transition: opacity .2s; }
+.holy-point.edge .hp-dir { opacity: 1; }
+.holy-point b { font: 700 9.5px/1 var(--f-display); letter-spacing: .12em; color: var(--hc); background: linear-gradient(180deg, rgba(40, 28, 6, .86), rgba(22, 15, 3, .86)); border: 1px solid color-mix(in srgb, var(--hc) 60%, transparent); padding: 4px 9px 4px 10px; border-radius: 999px; white-space: nowrap; box-shadow: 0 0 14px color-mix(in srgb, var(--hc) 30%, transparent); }
+.holy-point em { font: 700 11.5px/1 var(--f-body); font-style: normal; color: #fff; margin-left: 5px; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+.holy-point:not(.edge)::after { content: ""; width: 2px; height: 20px; margin-top: 1px; border-radius: 1px; background: linear-gradient(var(--hc), transparent); box-shadow: 0 0 6px var(--hg); }
+.holy-point:not(.edge) .hp-medal { animation: holy-bob 1.8s ease-in-out infinite; }
+@keyframes holy-bob { 50% { translate: 0 -3px; } }
+@keyframes hp-spin { to { transform: rotate(360deg); } }
+@keyframes hp-wave { 0% { opacity: .75; transform: scale(1); } 100% { opacity: 0; transform: scale(1.7); } }
+@keyframes hp-contest { 50% { fill: #fff; } }
 .holy-label { position: absolute; left: 0; top: 0; font: 700 11px/1 var(--f-body); letter-spacing: .04em; color: #fff; background: rgba(16, 13, 8, .82); padding: 4px 7px; border-radius: 4px; border: 1px solid rgba(255, 210, 122, .6); border-left: 3px solid #ffd27a; white-space: nowrap; box-shadow: 0 1px 5px rgba(0, 0, 0, .55); }
 .holy-flash { position: fixed; inset: 0; z-index: 6; pointer-events: none; background: radial-gradient(ellipse at center, rgba(255, 228, 158, .55), rgba(255, 196, 70, .28) 58%, transparent 82%); transition: opacity .4s ease-out; }
 .mp-banner.holy { background: linear-gradient(135deg, #5a4210, #c9962a); border: 1px solid rgba(255, 210, 122, .7); box-shadow: 0 0 34px rgba(255, 200, 80, .4), var(--shadow); letter-spacing: .05em; color: #fff; }
-@media (prefers-reduced-motion: reduce) { .holy-hold, .holy-chip.contest, .holy-point i { animation: none; } }
-@media (max-width: 700px) { .holy-top { padding: 7px 10px; gap: 6px; } .holy-chip { min-width: 64px; padding: 4px 6px; } .holy-chip b { font-size: 9px; } .holy-timer { font-size: 18px; min-width: 52px; } .holy-t b { font-size: 11px; } .holy-hold b { font-size: 16px; } }
+@media (prefers-reduced-motion: reduce) { .holy-hold, .holy-chip.contest, .hp-medal, .hp-runes, .hp-wave, #holyPointGems circle.contest { animation: none !important; } }
+@media (max-width: 700px) { .hp-medal { width: 50px; height: 50px; } .holy-point b { font-size: 8.5px; } .holy-point em { font-size: 10.5px; } .holy-top { padding: 7px 10px; gap: 6px; } .holy-chip { min-width: 64px; padding: 4px 6px; } .holy-chip b { font-size: 9px; } .holy-timer { font-size: 18px; min-width: 52px; } .holy-t b { font-size: 11px; } .holy-hold b { font-size: 16px; } }
 
 /* ---------- the «Штурм Динабурга» event: the siege HUD, the world label, the prize flash ----------
    The reconstruction of the 1812 siege (server/game.mjs, SIEGE): registration of the two sides, the protective dome
