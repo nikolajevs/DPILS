@@ -111,9 +111,9 @@ const LAMP_NONE = { value: new THREE.DataTexture(new Uint32Array(4), 1, 1, THREE
 LAMP_NONE.value.internalFormat = 'RGBA32UI'; LAMP_NONE.value.needsUpdate = true;
 function terrUniforms(s, r) {
   s.uniforms.tTerr = U.tTerr; s.uniforms.uTerrA = U.uTerrA; s.uniforms.uTerrB = U.uTerrB;
-  for (const k in U) if (/^(tPatch|uPatch|tLamp|uLamp|tSh|uSh)/.test(k)) s.uniforms[k] = U[k];
+  for (const k in U) if (/^(tPatch|uPatch|tDet|uDet|tLamp|uLamp|tSh|uSh)/.test(k)) s.uniforms[k] = U[k];
   if (r && r !== renderer) {
-    for (const k in s.uniforms) if (/^t(Terr|Patch)/.test(k)) s.uniforms[k] = TEX_NONE;
+    for (const k in s.uniforms) if (/^t(Terr|Patch|Det)/.test(k)) s.uniforms[k] = TEX_NONE;
     s.uniforms.uTerrA = OFF; s.uniforms.tLamp = LAMP_NONE; s.uniforms.uLampOn = OFF; s.uniforms.tShAtlas = SH_NONE; s.uniforms.uShSun = OFF;
   }
 }

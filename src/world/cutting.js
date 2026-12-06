@@ -66,7 +66,7 @@ function wallSide(x, z, d, ax, az) {
 const cutH = s => { const k = Math.max(0, Math.min(CUT.h.length - 1.001, s / 5)), i = Math.floor(k), f = k - i; return CUT.h[i] + (CUT.h[Math.min(CUT.h.length - 1, i + 1)] - CUT.h[i]) * f; };   // absolute metres
 
 /* Called by terrainInit on the raw grid (decimetres) before it becomes the height texture. */
-function cutCarve(T, q) {
+function cutCarve(T, q, keep) {   // keep: per node of the grid, how much of the fine detail stays (none where it is dug)
   const nx = T.nx, nz = T.nz, st = T.step, hm = (x, z) => { const gx = Math.max(0, Math.min(nx - 1.001, (x - T.x0) / st)), gz = Math.max(0, Math.min(nz - 1.001, (z - T.z0) / st)), i = Math.floor(gx), j = Math.floor(gz), fx = gx - i, fz = gz - j, k = j * nx + i;
     return ((q[k] * (1 - fx) + q[k + 1] * fx) * (1 - fz) + (q[k + nx] * (1 - fx) + q[k + nx + 1] * fx) * fz) * 0.1; };
   // the two carriageways (one-way lines named Latgales iela) and the axis midway between them, every 5 m
@@ -115,7 +115,7 @@ function cutCarve(T, q) {
     if (d > 9 && ENDS.some(e => Math.hypot(x - e[0], z - e[1]) < 22)) continue;
     const ws = d > CUT.FLAT ? wallSide(x, z, d, ax, az) : null; if (ws && !ws.over) continue;
     const flat = ws ? CUT.FLAT + Math.max(0, ws.wd - CUT.FLAT) * (1 - ws.over / WTAPER) : CUT.FLAT;
-    const lim = cutH(s) + Math.max(0, d - flat) * CUT.SLOPE, k = j * nx + i; if (q[k] * 0.1 > lim) q[k] = Math.round(lim * 10); }
+    const lim = cutH(s) + Math.max(0, d - flat) * CUT.SLOPE, k = j * nx + i; if (q[k] * 0.1 > lim) { q[k] = Math.round(lim * 10); if (keep) keep[k] = 0; } }
 }
 // how far the profile of the cutting is from the ground at a point on its road (negative: lower), 0 off it; in front of
 // a retaining wall all the way to the wall, behind it 0; past a wall's end the level bottom narrows back over 20 m

@@ -29,17 +29,59 @@ function encodeHeights(q, nx, nz) {
   return out.join('');
 }
 
-// the text → Int16Array of nx × nz heights
-function decodeHeights(s, nx, nz) {
-  const q = new Int16Array(nx * nz); let p = 0;
+// nx × nz values of the text from character p into q (from element o): the character after them
+function decodeAt(s, p, q, o, nx, nz) {
+  const v = o ? q.subarray(o, o + nx * nz) : q;
   for (let j = 0, k = 0; j < nz; j++) for (let i = 0; i < nx; i++, k++) {
     let z = CODE[s.charCodeAt(p++)];
     if (z === ESC) { z = (CODE[s.charCodeAt(p)] * B + CODE[s.charCodeAt(p + 1)]) * B + CODE[s.charCodeAt(p + 2)]; p += 3; }
     if (z < 0) throw new Error('terrain: bad character at ' + (p - 1));
-    q[k] = guess(q, k, i, j, nx) + (z & 1 ? -(z + 1) / 2 : z / 2);
+    v[k] = guess(v, k, i, j, nx) + (z & 1 ? -(z + 1) / 2 : z / 2);
   }
+  return p;
+}
+// the text → Int16Array of nx × nz heights
+function decodeHeights(s, nx, nz) {
+  const q = new Int16Array(nx * nz), p = decodeAt(s, 0, q, 0, nx, nz);
   if (p !== s.length) throw new Error('terrain: ' + (s.length - p) + ' characters left over');
   return q;
+}
+
+/* The fine detail of the ground (terrain.js d, dm, dh: tools/terrain.js): what the 1 m lattice of the lidar adds to the
+   bilinear heights of the coarse grid, in blocks of b × b nodes, only the blocks where it adds something. dm lists the
+   blocks that are there, row by row: before each, the number of blocks skipped (one character of ALPHA under 85, else
+   the character ALPHA[85] and four more, base 86). dh holds their values (in steps of d.q metres), block after block,
+   each block like the heights above (the median guess inside the block). */
+function encodeGaps(list) {
+  const out = []; let prev = -1;
+  for (const k of list) { const g = k - prev - 1; prev = k;
+    if (g < ESC) out.push(ALPHA[g]);
+    else out.push(ALPHA[ESC], ALPHA[Math.floor(g / (B * B * B)) % B], ALPHA[Math.floor(g / (B * B)) % B], ALPHA[Math.floor(g / B) % B], ALPHA[g % B]); }
+  return out.join('');
+}
+function decodeGaps(s) {
+  const out = []; let prev = -1;
+  for (let p = 0; p < s.length;) {
+    let g = CODE[s.charCodeAt(p++)];
+    if (g === ESC) { g = ((CODE[s.charCodeAt(p)] * B + CODE[s.charCodeAt(p + 1)]) * B + CODE[s.charCodeAt(p + 2)]) * B + CODE[s.charCodeAt(p + 3)]; p += 4; }
+    if (g < 0) throw new Error('terrain: bad block list at ' + (p - 1));
+    out.push(prev += g + 1);
+  }
+  return out;
+}
+// the blocks (their indices, row by row, and Int16Array of b × b values each) → { dm, dh }
+function encodeDetail(blocks, v, b) {
+  const n = b * b, out = [];
+  for (let t = 0; t < blocks.length; t++) out.push(encodeHeights(v.subarray(t * n, (t + 1) * n), b, b));
+  return { dm: encodeGaps(blocks), dh: out.join('') };
+}
+// a parsed terrain.js → { blocks: [index …], v: Int16Array of b × b values a block } or null
+function terrainDetail(T) {
+  if (!T.d || !T.dm) return null;
+  const b = T.d.b, blocks = decodeGaps(T.dm), v = new Int16Array(blocks.length * b * b); let p = 0;
+  for (let t = 0; t < blocks.length; t++) p = decodeAt(T.dh, p, v, t * b * b, b, b);
+  if (p !== T.dh.length) throw new Error('terrain: ' + (T.dh.length - p) + ' characters of detail left over');
+  return { blocks, v };
 }
 
 /* The grid of a parsed terrain.js (window.TERRAIN): the heights of the text (enc 'med'), or of the older base64 of
@@ -51,4 +93,32 @@ function terrainHeights(T) {
   return q;
 }
 
-export { decodeHeights, encodeHeights, terrainHeights };
+/* The fine detail as a lookup: per block of the lattice (row by row, d.nbx × d.nbz) its tile + 1 or 0, and the tiles of
+   (b + 1) × (b + 1) values — a block with the first row and column of its neighbours to the east and south (0 where
+   there is none), so that the bilinear value inside a block needs nothing else; the page sends the same tiles to the
+   GPU. keep(x, z), if given, scales the value at each node (the page levels some places: src/world/terrain.js). */
+function detailTiles(T, det, keep) {
+  const { nbx, nbz, b } = T.d, n = det.blocks.length, a = b + 1, bb = b * b, idx = new Int32Array(nbx * nbz), t = new Int8Array(n * a * a);
+  det.blocks.forEach((k, i) => { idx[k] = i + 1; });
+  const at = (bi, bj, i, j) => { if (bi >= nbx || bj >= nbz) return 0; const id = idx[bj * nbx + bi]; return id ? det.v[(id - 1) * bb + j * b + i] : 0; };
+  for (let s = 0; s < n; s++) {
+    const k = det.blocks[s], bi = k % nbx, bj = (k - bi) / nbx, o = s * a * a;
+    for (let j = 0; j < a; j++) for (let i = 0; i < a; i++) {
+      let v = at(bi + (i === b ? 1 : 0), bj + (j === b ? 1 : 0), i % b, j % b);
+      if (v && keep) v = Math.round(v * keep(T.d.x0 + (bi * b + i) * T.d.s, T.d.z0 + (bj * b + j) * T.d.s));
+      t[o + j * a + i] = Math.max(-127, Math.min(127, v));
+    }
+  }
+  return { nbx, nbz, b, a, x0: T.d.x0, z0: T.d.z0, s: T.d.s, q: T.d.q, idx, t, n };
+}
+// the detail at a point (metres) from detailTiles
+function detailAt(D, x, z) {
+  const gx = (x - D.x0) / D.s, gz = (z - D.z0) / D.s, bi = Math.floor(gx / D.b), bj = Math.floor(gz / D.b);
+  if (bi < 0 || bj < 0 || bi >= D.nbx || bj >= D.nbz) return 0;
+  const id = D.idx[bj * D.nbx + bi]; if (!id) return 0;
+  let lx = gx - bi * D.b, lz = gz - bj * D.b, i = Math.floor(lx), j = Math.floor(lz);
+  if (i > D.b - 1) i = D.b - 1; if (j > D.b - 1) j = D.b - 1; const fx = lx - i, fz = lz - j, a = D.a, o = (id - 1) * a * a + j * a + i, t = D.t;
+  return ((t[o] * (1 - fx) + t[o + 1] * fx) * (1 - fz) + (t[o + a] * (1 - fx) + t[o + a + 1] * fx) * fz) * D.q;
+}
+
+export { decodeHeights, detailAt, detailTiles, encodeDetail, encodeHeights, terrainDetail, terrainHeights };

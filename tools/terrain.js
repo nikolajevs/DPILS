@@ -140,7 +140,129 @@ async function fromLas(dir) {
     if (m) V[k] = s / m; }
   for (let k = 0; k < nx * nz; k++) H[k] = V[k];
   console.log(`${files.length} tiles; nodes: ${nG} ground, ${nW} water surface, ${nF} filled`);
+  CELLS = { GS, GC, WS, WC, CX0, CZ0, CNX, CNZ };
   return `the LGIA lidar point clouds (airborne laser scanning 2013–2019; ground points, class 2, the water surface where there are none, class 14)`;
+}
+let CELLS = null;
+
+/* --las, the fine detail (DETAIL=0 leaves it out). The ground on a 1 m lattice, smoothed: each node the mean of the ground
+   points of the cells round it under a Gaussian of SIGMA (1.2 m), a cell weighing as many points as it has, up to 4
+   (normalized convolution: a node beside a gap in the points takes the ones it has). Where the ground points are too
+   few, the water surface the same way; with neither, the STEP grid (H, filled as above) under the few there are. The
+   noise of the scanner (a few centimetres) and what is smaller than a metre or two go, the slopes stay. */
+const SIGMA = +(process.env.SIGMA || 1.2), DS = 1;
+function fineGround() {
+  const { GS, GC, WS, WC, CX0, CZ0, CNX, CNZ } = CELLS, NX = Math.round(2 * hx / DS) + 1, NZ = Math.round(2 * hy / DS) + 1, N = NX * NZ;
+  const R = 3, KW = []; for (let o = -R; o < R; o++) { const d = o + 0.5; KW.push(Math.exp(-d * d / (2 * SIGMA * SIGMA))); }   // cells x + o, centred at x + o + 0.5
+  const conv = A => {   // the cells → the nodes, a row and then a column at a time
+    const O = new Float32Array(NX * CNZ);
+    for (let r = 0; r < CNZ; r++) { const row = r * CNX; for (let i = 0; i < NX; i++) { const c0 = row + Math.round(-hx + i * DS) - CX0; let s = 0; for (let o = -R; o < R; o++) s += KW[o + R] * A[c0 + o]; O[r * NX + i] = s; } }
+    const P = new Float32Array(N);
+    for (let j = 0; j < NZ; j++) { const r0 = Math.round(-hy + j * DS) - CZ0; for (let i = 0; i < NX; i++) { let s = 0; for (let o = -R; o < R; o++) s += KW[o + R] * O[(r0 + o) * NX + i]; P[j * NX + i] = s; } }
+    return P;
+  };
+  const wv = (S, Cn) => { const w = new Float32Array(CNX * CNZ), v = new Float32Array(CNX * CNZ); for (let c = 0; c < w.length; c++) if (Cn[c]) { w[c] = Math.min(Cn[c], 4); v[c] = w[c] * (80 + S[c] / Cn[c]); } return [w, v]; };
+  let [w, v] = wv(GS, GC); const WG = conv(w), VG = conv(v); [w, v] = wv(WS, WC); const WW = conv(w), VW = conv(v); w = v = null;
+  let sk = 0; for (const k of KW) sk += k; const FULL = 4 * sk * sk, w0 = 0.04 * FULL;
+  const h = new Float32Array(N), kind = new Uint8Array(N);   // kind: 1 ground, 2 water, 0 from the STEP grid
+  const coarse = (x, z) => { let gx = (x + hx) / STEP, gz = (z + hy) / STEP; gx = Math.max(0, Math.min(nx - 1.001, gx)); gz = Math.max(0, Math.min(nz - 1.001, gz));
+    const i = Math.floor(gx), j = Math.floor(gz), fx = gx - i, fz = gz - j, k = j * nx + i; return (H[k] * (1 - fx) + H[k + 1] * fx) * (1 - fz) + (H[k + nx] * (1 - fx) + H[k + nx + 1] * fx) * fz; };
+  for (let j = 0, k = 0; j < NZ; j++) for (let i = 0; i < NX; i++, k++) {
+    const g = WG[k], f = coarse(-hx + i * DS, -hy + j * DS);
+    if (g >= 0.15 * FULL || g > 0.3 * WW[k] && g > 0.05 * FULL) { h[k] = (VG[k] + w0 * f) / (g + w0); kind[k] = 1; }
+    else if (WW[k] >= 0.1 * FULL) { h[k] = VW[k] / WW[k]; kind[k] = 2; }
+    else { const a = g / (0.15 * FULL); h[k] = g > 0 ? (VG[k] + w0 * f) / (g + w0) * a + f * (1 - a) : f; }
+  }
+  return { h, kind, NX, NZ };
+}
+
+/* Streets lie level across and run evenly along. The lidar ground of a street is its asphalt, kerbs and gutters with it,
+   and where the line of OSM runs off the middle, the verge, the ditch or the slope of the dam beside it: the ribbons of
+   the page, laid on it, leaned and rocked. Each street (classes 0-5, not on a bridge) gets a profile along its line —
+   every 2 m the median of the ground across the middle of the carriageway, then the median over ±10 m and the mean
+   over ±14 m (both narrowing to the ends, so that streets meeting at a junction meet), no steeper than 10 % — and the
+   ground takes it level across the carriageway and its sidewalks (2.7 m beyond the kerb on a street, 0.6 m on a lane),
+   blending back to the lidar over GRADE_OUT metres. Where streets meet, their profiles are averaged (the nearer axis
+   counting more). Water is left as it is. */
+const LANE = { 0: 11, 1: 9, 2: 7.5, 3: 6, 4: 3.6, 5: 6 }, GRADE_OUT = 3;
+function gradeStreets(F) {
+  const { h, kind, NX, NZ } = F, N = NX * NZ, S = new Float32Array(N), W = new Float32Array(N), M = new Float32Array(N);
+  const { streetTags } = require('../src/world/street-tags.js'), fss = t => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
+  const at = (x, z) => { let gx = (x + hx) / DS, gz = (z + hy) / DS; gx = Math.max(0, Math.min(NX - 1.001, gx)); gz = Math.max(0, Math.min(NZ - 1.001, gz));
+    const i = Math.floor(gx), j = Math.floor(gz), fx = gx - i, fz = gz - j, k = j * NX + i; return (h[k] * (1 - fx) + h[k + 1] * fx) * (1 - fz) + (h[k + NX] * (1 - fx) + h[k + NX + 1] * fx) * fz; };
+  const dec = a => { const o = []; let x = 0, z = 0; for (let i = 0; i + 1 < a.length; i += 2) { x += a[i]; z += a[i + 1]; o.push(x / 10, z / 10); } return o; };
+  /* the decks of the bridges (road and rail), in cells of 50 m: under a bridge that crosses it a street is levelled across
+     its carriageway alone and blends back within 1.5 m (from 15 m to 30 m off the deck it widens to the rest). Levelled
+     with its sidewalks there, a street under a railway bridge dug 4–5 m into the embankment at the abutments */
+  const BR = new Map(), bkey = (i, j) => i * 4099 + j;
+  for (const l of C.l) { if (!l[3]) continue; const p = dec(l[2]);
+    for (let i = 0; i + 3 < p.length; i += 2) { const sgm = [p[i], p[i + 1], p[i + 2], p[i + 3]];
+      for (let a = Math.floor((Math.min(sgm[0], sgm[2]) - 30) / 50); a <= Math.floor((Math.max(sgm[0], sgm[2]) + 30) / 50); a++) for (let b = Math.floor((Math.min(sgm[1], sgm[3]) - 30) / 50); b <= Math.floor((Math.max(sgm[1], sgm[3]) + 30) / 50); b++) { const k = bkey(a, b); if (!BR.has(k)) BR.set(k, []); BR.get(k).push(sgm); } } }
+  const crossing = (x, z, tx, tz) => { let best = 1e9;   // the distance to the nearest deck crossing the way (tx, tz)
+    for (const g of BR.get(bkey(Math.floor(x / 50), Math.floor(z / 50))) || []) { const dx = g[2] - g[0], dz = g[3] - g[1], l2 = dx * dx + dz * dz || 1; if (Math.abs(dx * tx + dz * tz) > 0.7 * Math.sqrt(l2)) continue;
+      const t = Math.max(0, Math.min(1, ((x - g[0]) * dx + (z - g[1]) * dz) / l2)); best = Math.min(best, Math.hypot(x - g[0] - dx * t, z - g[1] - dz * t)); }
+    return best; };
+  let lines = 0, len = 0;
+  for (const l of C.l) {
+    const cls = l[0]; if (!(cls in LANE) || l[3]) continue;
+    const p = dec(l[2]), n = p.length >> 1; let L = 0; const cum = [0]; for (let i = 1; i < n; i++) cum.push(L += Math.hypot(p[2 * i] - p[2 * i - 2], p[2 * i + 1] - p[2 * i - 1])); if (L < 4) continue;
+    const tg = cls <= 3 ? streetTags(p) : null, hw = tg && tg.lanes >= 4 ? 6.5 : tg && tg.hw ? tg.hw : LANE[cls] / 2, side = cls <= 3 ? 2.7 : 0.6;
+    const ST = 2, M2 = Math.ceil(L / ST) + 1, X = new Float32Array(M2), Z = new Float32Array(M2), raw = new Float32Array(M2), med = new Float32Array(M2), pr = new Float32Array(M2), IN = new Float32Array(M2), OUT = new Float32Array(M2);
+    let sg = 0;
+    for (let k = 0; k < M2; k++) {
+      const d = Math.min(L, k * L / (M2 - 1)); while (sg < n - 2 && cum[sg + 1] < d) sg++; const sl = Math.max(1e-6, cum[sg + 1] - cum[sg]), t = (d - cum[sg]) / sl;
+      X[k] = p[2 * sg] + (p[2 * sg + 2] - p[2 * sg]) * t; Z[k] = p[2 * sg + 1] + (p[2 * sg + 3] - p[2 * sg + 1]) * t;
+      const ux = -(p[2 * sg + 3] - p[2 * sg + 1]) / sl, uz = (p[2 * sg + 2] - p[2 * sg]) / sl, a = [];
+      for (let o = -0.6 * hw; o <= 0.6 * hw + 1e-6; o += Math.max(0.5, 0.3 * hw)) a.push(at(X[k] + ux * o, Z[k] + uz * o));
+      a.sort((u, v) => u - v); raw[k] = a[a.length >> 1];
+      const f = fss((crossing(X[k], Z[k], uz, -ux) - 15) / 15); IN[k] = hw + 0.3 + (side - 0.3) * f; OUT[k] = IN[k] + 1.5 + (GRADE_OUT - 1.5) * f;
+    }
+    for (let k = 0; k < M2; k++) { const w = Math.min(5, k, M2 - 1 - k), a = Array.from(raw.subarray(k - w, k + w + 1)).sort((u, v) => u - v); med[k] = a[w]; }
+    for (let k = 0; k < M2; k++) { const w = Math.min(7, k, M2 - 1 - k); let t = 0; for (let j = -w; j <= w; j++) t += med[k + j]; pr[k] = t / (2 * w + 1); }
+    const g = 0.10 * L / (M2 - 1); for (let k = 1; k < M2; k++) pr[k] = Math.max(pr[k - 1] - g, Math.min(pr[k - 1] + g, pr[k])); for (let k = M2 - 2; k >= 0; k--) pr[k] = Math.max(pr[k + 1] - g, Math.min(pr[k + 1] + g, pr[k]));
+    for (let k = 0; k < M2 - 1; k++) {
+      const x1 = X[k], z1 = Z[k], dx = X[k + 1] - x1, dz = Z[k + 1] - z1, l2 = dx * dx + dz * dz || 1, ob = Math.max(OUT[k], OUT[k + 1]);
+      const i0 = Math.max(0, Math.floor((Math.min(x1, x1 + dx) - ob + hx) / DS)), i1 = Math.min(NX - 1, Math.ceil((Math.max(x1, x1 + dx) + ob + hx) / DS));
+      const j0 = Math.max(0, Math.floor((Math.min(z1, z1 + dz) - ob + hy) / DS)), j1 = Math.min(NZ - 1, Math.ceil((Math.max(z1, z1 + dz) + ob + hy) / DS));
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+        const c = j * NX + i; if (kind[c] === 2) continue;
+        const x = -hx + i * DS, z = -hy + j * DS, t = Math.max(0, Math.min(1, ((x - x1) * dx + (z - z1) * dz) / l2)), d = Math.hypot(x - x1 - dx * t, z - z1 - dz * t);
+        const inner = IN[k] + (IN[k + 1] - IN[k]) * t, outer = OUT[k] + (OUT[k + 1] - OUT[k]) * t;
+        if (d >= outer) continue;
+        const w = d <= inner ? 1 : 1 - fss((d - inner) / (outer - inner)), wt = w / (1 + d);
+        S[c] += wt * (pr[k] + (pr[k + 1] - pr[k]) * t); W[c] += wt; if (w > M[c]) M[c] = w;
+      }
+    }
+    lines++; len += L;
+  }
+  let moved = 0, most = 0;
+  for (let c = 0; c < N; c++) if (M[c] > 0) { const v = h[c] * (1 - M[c]) + S[c] / W[c] * M[c], e = Math.abs(v - h[c]); if (e > 0.05) moved++; if (e > most) most = e; h[c] = v; }
+  console.log(`streets: ${lines} lines, ${(len / 1000).toFixed(0)} km graded; ${moved} nodes moved more than 5 cm, at most ${most.toFixed(2)} m`);
+}
+
+/* The STEP grid from the fine ground (its nodes), and the detail: what the fine ground adds to the bilinear heights of
+   the grid, less T0 (12 cm: the bumps under it go, and what is over it grows from nothing, with no step where it
+   starts), in steps of DQ (2 cm), in blocks of DB × DB nodes where it is anything. */
+const T0 = +(process.env.T0 || 0.12), DQ = 0.02, DB = 8;
+function detailOf(F, base) {
+  const { h, NX, NZ } = F, r = STEP / DS;
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) H[j * nx + i] = h[Math.min(NZ - 1, j * r) * NX + Math.min(NX - 1, i * r)];
+  const q = new Int16Array(nx * nz); for (let k = 0; k < q.length; k++) q[k] = Math.round((H[k] - base) * 10);
+  const coarse = (x, z) => { let gx = (x + hx) / STEP, gz = (z + hy) / STEP; gx = Math.max(0, Math.min(nx - 1.001, gx)); gz = Math.max(0, Math.min(nz - 1.001, gz));
+    const i = Math.floor(gx), j = Math.floor(gz), fx = gx - i, fz = gz - j, k = j * nx + i; return ((q[k] * (1 - fx) + q[k + 1] * fx) * (1 - fz) + (q[k + nx] * (1 - fx) + q[k + nx + 1] * fx) * fz) * 0.1 + base; };
+  const nbx = Math.ceil(NX / DB), nbz = Math.ceil(NZ / DB), blocks = [], vals = [], blk = new Int16Array(DB * DB); let nonzero = 0, clipped = 0;
+  for (let bj = 0; bj < nbz; bj++) for (let bi = 0; bi < nbx; bi++) {
+    let any = false;
+    for (let j = 0; j < DB; j++) for (let i = 0; i < DB; i++) {
+      const I = bi * DB + i, J = bj * DB + j; let v = 0;
+      if (I < NX && J < NZ) { const e = h[J * NX + I] - coarse(-hx + I * DS, -hy + J * DS), a = Math.abs(e) - T0; if (a > 0) { v = Math.round(Math.sign(e) * a / DQ); if (Math.abs(v) > 127) { v = Math.sign(v) * 127; clipped++; } } }
+      blk[j * DB + i] = v; if (v) { any = true; nonzero++; }
+    }
+    if (any) { blocks.push(bj * nbx + bi); vals.push(Int16Array.from(blk)); }
+  }
+  const v = new Int16Array(blocks.length * DB * DB); vals.forEach((b, t) => v.set(b, t * DB * DB));
+  console.log(`detail: ${blocks.length} blocks of ${DB} m (${(100 * blocks.length / (nbx * nbz)).toFixed(1)} %), ${(100 * nonzero / (NX * NZ)).toFixed(1)} % of the nodes, ${clipped} clipped at ±${(127 * DQ).toFixed(2)} m`);
+  return { d: { x0: -hx, z0: -hy, s: DS, b: DB, nbx, nbz, q: DQ }, blocks, v };
 }
 
 // minimal PNG reader: 8-bit RGB or RGBA, non-interlaced
@@ -202,10 +324,13 @@ async function fromTiles(cacheDir) {
 (async () => {
   const what = mode === '--las' ? await fromLas(src) : mode === '--lgia' ? await fromLgia(src) : await fromTiles(src);
   if (H.some(v => !Number.isFinite(v))) throw new Error('holes in the grid');
+  let F = null; if (mode === '--las' && process.env.DETAIL !== '0') { F = fineGround(); CELLS = null; gradeStreets(F); }
   let lo = 1e9, hi = -1e9; for (const v of H) { if (v < lo) lo = v; if (v > hi) hi = v; }
-  const base = Math.floor(lo), q = new Int16Array(nx * nz); for (let k = 0; k < q.length; k++) q[k] = Math.round((H[k] - base) * 10);
-  const { encodeHeights } = require('../src/world/terrain-code.mjs'), txt = encodeHeights(q, nx, nz);
-  fs.writeFileSync(outFile, `/* Ground heights over Daugavpils, ${STEP} m grid, decimetres above ${base} m, from ${what} (built by tools/terrain.js; the text of h: src/world/terrain-code.mjs) */\nwindow.TERRAIN = ${JSON.stringify({ x0: -hx, z0: -hy, step: STEP, nx, nz, base, enc: 'med' })};\nwindow.TERRAIN.h = '${txt}';\n`);
-  const br = zlib.brotliCompressSync(Buffer.from(txt), { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 9 } }).length;
-  console.log(`${nx} × ${nz} heights, ${base}–${hi.toFixed(1)} m, ${(txt.length / 1024).toFixed(0)} KB (${(br / 1024).toFixed(0)} KB in brotli)`);
+  if (F) for (let k = 0; k < F.h.length; k++) { if (F.h[k] < lo) lo = F.h[k]; if (F.h[k] > hi) hi = F.h[k]; }
+  const base = Math.floor(lo), det = F ? detailOf(F, base) : null, q = new Int16Array(nx * nz); for (let k = 0; k < q.length; k++) q[k] = Math.round((H[k] - base) * 10);
+  const { encodeHeights, encodeDetail } = require('../src/world/terrain-code.mjs'), txt = encodeHeights(q, nx, nz), dt = det ? encodeDetail(det.blocks, det.v, det.d.b) : null;
+  const head = { x0: -hx, z0: -hy, step: STEP, nx, nz, base, enc: 'med' }; if (det) head.d = det.d;
+  fs.writeFileSync(outFile, `/* Ground heights over Daugavpils, ${STEP} m grid, decimetres above ${base} m, from ${what}${det ? `; d: the detail of the ground on a ${DS} m lattice, smoothed, the streets levelled, in steps of ${DQ * 100} cm, in blocks of ${DB} m (dm the blocks, dh their values)` : ''} (built by tools/terrain.js; the text of h, dm, dh: src/world/terrain-code.mjs) */\nwindow.TERRAIN = ${JSON.stringify(head)};\nwindow.TERRAIN.h = '${txt}';\n` + (dt ? `window.TERRAIN.dm = '${dt.dm}';\nwindow.TERRAIN.dh = '${dt.dh}';\n` : ''));
+  const brs = s => zlib.brotliCompressSync(Buffer.from(s), { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 9 } }).length;
+  console.log(`${nx} × ${nz} heights, ${base}–${hi.toFixed(1)} m, ${(txt.length / 1024).toFixed(0)} KB (${(brs(txt) / 1024).toFixed(0)} KB in brotli)` + (dt ? `; detail ${((dt.dm.length + dt.dh.length) / 1048576).toFixed(1)} MB (${(brs(dt.dm + dt.dh) / 1048576).toFixed(2)} MB in brotli)` : ''));
 })().catch(e => { console.error(e); process.exit(1); });
