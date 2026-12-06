@@ -32,7 +32,7 @@ import { playerKey, account } from './identity.js';
 import { initLeaders } from './leaders.js';
 import { rest } from '../core/pause.js';
 import { $, reduceMotion } from '../core/env.js';
-import { arcCrackle, bellSound, boomSound, burnSound, crackSound, domeDownSound, domeHitSound, domeUpSound, fireBed, fireSound, hitSound, loadSounds, nadeBounce, rungSound, shellTink, shotSound, smokeHiss, steamHiss, stepSound, stormBed, stormZap, thunderSound } from './sfx.js';
+import { arcCrackle, bellSound, boomSound, burnSound, crackSound, domeDownSound, domeHitSound, domeHum, domeUpSound, fireBed, fireSound, hitSound, loadSounds, nadeBounce, rungSound, shellTink, shotSound, smokeHiss, steamHiss, stepSound, stormBed, stormZap, thunderSound } from './sfx.js';
 import { ladderOn } from '../buildings/ladders.js';
 import { clearStorm, setStorm, stormAudio, stormMapOverlay, stormState, stormTick } from './storm.js';
 import { carAt, carPath } from '../world/car-hit.js';
@@ -410,6 +410,7 @@ holyAudio.bell = (f0, vol, d, pan, delay) => bellSound(ac(), actx.master, f0, vo
 siegeAudio.up = (vol, d, pan) => domeUpSound(ac(), actx.master, vol, d, pan);   // the siege dome speaks through the same audio: its rise, its fall, the slap of a hit
 siegeAudio.down = (vol, d, pan) => domeDownSound(ac(), actx.master, vol, d, pan);
 siegeAudio.hit = (vol, pan) => domeHitSound(ac(), actx.master, vol, pan);
+siegeAudio.hum = () => domeHum(ac(), actx.master);   // the field's hum while the dome stands: loud by the glass
 siegeNet.join = side => { if (MP.ws) MP.ws.send(JSON.stringify({ t: 'siegeJoin', side })); };   // the siege registration buttons send through the socket
 // a blast close by (k: 1 at the heart, 0 at the edge): after its bang the world goes dull and the ears ring, the closer the longer
 function deafen(k, delay) {

@@ -12,7 +12,7 @@
    (WEAPONS.vel) and the damage lands when the bullet arrives, not at the click. The hit is still judged against the target
    as the shooter saw it at the click (the position rewound by the shooter's lag, frozen for the flight), so “shoot where
    you see” holds while the bullet takes its time to get there. */
-import { CARGO, FALL, HIT, HOLY, INV, ITEMS, LOADOUT, NADE, NADE_KINDS, NAPALM, PACK, RELOAD_MS, RESERVE, RULES as R, SIEGE, SMOKE, SPAWN, WEAPONS, W_FALL, W_FIRE, W_NADE, W_STORM, bulletAt, bulletDir, dragDist, dragTime, fireUnder, napalmCells, rayHit, rayToSegment, smokeCore } from './combat.mjs';
+import { CARGO, FALL, HIT, HOLY, INV, ITEMS, LOADOUT, NADE, NADE_KINDS, NAPALM, PACK, RELOAD_MS, RESERVE, RULES as R, SIEGE, SMOKE, SPAWN, WEAPONS, W_FALL, W_FIRE, W_NADE, W_STORM, bulletAt, bulletDir, domeFront, dragDist, dragTime, fireUnder, napalmCells, rayHit, rayToSegment, smokeCore } from './combat.mjs';
 import { MATCH as MATCHC, STORM as STORMC, matchAt, pickFinal, stageCircle, stormField, stormPlan } from './storm.mjs';
 import { LEVELS, botName, createBrain } from './bots.mjs';
 import { DAY_MS, dayPhase } from './daycycle.mjs';
@@ -396,11 +396,12 @@ export function createGame(opts) {
   // arc's tangent at its start (over one 60 Hz substep the arc bends less than 2 mm — well inside HIT.grace). A wall or the
   // ground (freePath along the same arc at the muzzle) ends the flight. Pellets of one shot that hit the same body are
   // summed and reported once (the shotgun reads as one blow).
-  // The siege shield uses the same squashed hemisphere and rising front as the page. Test each short flight segment so
-  // in-flight rounds stop only where the visible shell has formed, then report that impact to every client.
+  // The siege shield uses the same squashed hemisphere and rising front as the page (domeFront in combat.mjs: the
+  // plates lock from the foot up). Test each short flight segment so in-flight rounds stop only where the visible shell
+  // has formed, then report that impact to every client.
   function siegeDomeHit(a, b, time0, time1) {
     if (!siege || siege.phase !== 'prep') return null;
-    const r = SIEGE.domeR, ry = r * 0.38, y0 = world.ground(SIEGE.cx, SIEGE.cz) - 3;
+    const r = SIEGE.domeR, ry = r * SIEGE.domeSquash, y0 = world.ground(SIEGE.cx, SIEGE.cz) - 3;
     const px = (a[0] - SIEGE.cx) / r, py = (a[1] - y0) / ry, pz = (a[2] - SIEGE.cz) / r;
     const dx = (b[0] - a[0]) / r, dy = (b[1] - a[1]) / ry, dz = (b[2] - a[2]) / r;
     const A = dx * dx + dy * dy + dz * dz; if (A < 1e-12) return null;
@@ -409,8 +410,7 @@ export function createGame(opts) {
     const sq = Math.sqrt(disc);
     for (const t of [(-B - sq) / (2 * A), (-B + sq) / (2 * A)]) {
       if (t < 0 || t > 1 || py + dy * t < 0) continue;
-      const rise = Math.min(1, Math.max(0, (time0 + (time1 - time0) * t - siege.t0) / 1000 * 0.75));
-      if (py + dy * t > rise * 1.18) continue;   // bullets meet only the part of the field the rising light has reached
+      if (py + dy * t > domeFront(time0 + (time1 - time0) * t - siege.t0)) continue;   // bullets meet only the plates already locked
       return { t, at: [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t] };
     }
     return null;
@@ -1124,7 +1124,7 @@ export function createGame(opts) {
       id: siege.id, phase: siege.phase, left: Math.max(0, siege.until - t), end: siege.end, t0: siege.t0,
       counts: siegeCounts(), prog: +siege.prog.toFixed(3), contest: siege.contest, holdMs: SIEGE.holdMs, capR: SIEGE.capR, balance: SIEGE.balance,
       names: { ...SIEGE.names }, altar: { x: SIEGE.altar.x, z: SIEGE.altar.z, gy: world.ground(SIEGE.altar.x, SIEGE.altar.z) },
-      area: { cx: SIEGE.cx, cz: SIEGE.cz, r: SIEGE.r }, dome: siege.phase === 'prep' ? { cx: SIEGE.cx, cz: SIEGE.cz, r: SIEGE.domeR, rise: Math.min(1, Math.max(0, (t - siege.t0) / 1000 * 0.75)) } : null,
+      area: { cx: SIEGE.cx, cz: SIEGE.cz, r: SIEGE.r }, dome: siege.phase === 'prep' ? { cx: SIEGE.cx, cz: SIEGE.cz, r: SIEGE.domeR, age: Math.max(0, t - siege.t0) } : null,   // age: ms since it went up, so a late joiner sees the rise where it stands
     };
   };
   // where a participant appears: the garrison by the altar and round the fortress inside the dome, the attackers on the

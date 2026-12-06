@@ -30,7 +30,7 @@
       go cold until the next match, which brings everybody back with the door open; a bot outside runs in.
    3. A real bot fight on a flat arena (12 s of real time): with the small hitboxes the bots must still see,
       shoot and kill each other. */
-import { BULLET_G, CARGO, FALL, HIT, HOLY, INV, WEAPONS, NADE, NAPALM, RESERVE, SIEGE, SMOKE, SPAWN, W_FALL, bulletAt, bulletDir, bulletDrop, dragDist, dragTime, dragVel, fireHeat, fireUnder, napalmCells, rayHit, smokeCore, smokeDepth } from '../server/combat.mjs';
+import { BULLET_G, CARGO, DOME_RISE, FALL, HIT, HOLY, INV, WEAPONS, NADE, NAPALM, RESERVE, SIEGE, SMOKE, SPAWN, W_FALL, bulletAt, bulletDir, bulletDrop, dragDist, dragTime, dragVel, fireHeat, fireUnder, napalmCells, rayHit, smokeCore, smokeDepth } from '../server/combat.mjs';
 import { createGame, MUZZLE } from '../server/game.mjs';
 import { makePhysics } from '../server/physics.mjs';
 import { MATCH as MATCHC, STORM as STORMC, matchAt, pickFinal, stageCircle, stormField, stormPlan, stormRadii } from '../server/storm.mjs';
@@ -1876,17 +1876,27 @@ console.log('siege dome ballistics (createGame, controlled clock):');
   const fighters = ['a', 'd'].map(side => { const c = seat(g, conn()); msg(c, { t: 'join', name: 'Боец-' + side, x: SIEGE.cx + 300, z: SIEGE.cz, yaw: 0 }); msg(c, { t: 'siegeJoin', side }); return c.handle.player; });
   clock += SIEGE.regMs - 20; g.stepSiege();
   ok(g.siege && g.siege.phase === 'reg', 'the registration stays open up to its deadline');
-  msg(outside, { t: 'shoot', w: 0, rays: [[0, 0, -1]] });
-  msg(highOutside, { t: 'shoot', w: 0, rays: [[0, 0.25, -0.96825]] }); clock += 40; g.stepSiege();
-  for (const f of fighters) { f.x = SIEGE.cx + 300; f.z = SIEGE.cz + (f.siege === 'a' ? -560 : 0); }   // off the line of fire of the test
-  clock += 500; g.stepBullets();
+  clock += 40; g.stepSiege();
   ok(g.siege && g.siege.phase === 'prep', 'the dome is active before the assault');
-  ok(Math.abs(g.siegeState().dome.rise - 0.375) < 0.001, 'the dome snapshot carries the live rise for a late joiner');
-  ok(inside.handle.player.hp === 100 && outside.all('domeHit').length === 1 && inside.all('domeHit').length === 1, 'a low round in flight is stopped as the rising field reaches it, while the high round passes through the still-open crown');
+  for (const f of fighters) { f.x = SIEGE.cx + 300; f.z = SIEGE.cz + (f.siege === 'a' ? -560 : 0); }   // off the line of fire of the test
+  const t0 = g.siege.t0, at = s => { clock = t0 + s * 1000; };   // the dome's own clock: seconds since it went up
+  at(0.5); g.stepBullets();
+  ok(Math.abs(g.siegeState().dome.age - 500) < 1, 'the dome snapshot carries its age: a late joiner sees the rise where it stands');
+  // the fuse and the ribs: no plate has locked yet, a round passes the shell
+  msg(outside, { t: 'shoot', w: 0, rays: [[0, 0, -1]] }); at(0.8); g.stepBullets();
+  ok(!outside.all('domeHit').length && inside.handle.player.hp < 100, 'before the first plates lock a round passes the shell');
+  inside.handle.player.hp = 100;
+  // the plates lock from the foot up (domeFront): the low round meets the locked foot, the high one crosses the shell
+  // higher than the front and passes the still-open crown
+  at(DOME_RISE.t0 + DOME_RISE.jit + 0.15);
+  msg(outside, { t: 'shoot', w: 0, rays: [[0, 0, -1]] });
+  msg(highOutside, { t: 'shoot', w: 0, rays: [[0, 0.25, -0.96825]] }); clock += 500; g.stepBullets();
+  ok(inside.handle.player.hp === 100 && outside.all('domeHit').length === 1 && inside.all('domeHit').length === 1, 'a low round is stopped by the locked foot of the rising shell, while the high round passes through the still-open crown');
   msg(outside, { t: 'shoot', w: 0, rays: [[0, 0, -1]] }); clock += 500; g.stepBullets();
   ok(inside.handle.player.hp === 100 && outside.all('domeHit').length === 2 && inside.all('domeHit').length === 2, 'an outside shot ends in a shield ripple, not on the defender');
   msg(inside, { t: 'shoot', w: 0, rays: [[0, 0, 1]] }); clock += 500; g.stepBullets();
   ok(outside.handle.player.hp === 100 && outside.all('domeHit').length === 3 && inside.all('domeHit').length === 3, 'the same shield stops a shot from the inside');
+  at(DOME_RISE.t0 + DOME_RISE.span + DOME_RISE.jit + 0.2);
   msg(highOutside, { t: 'shoot', w: 0, rays: [[0, 0.25, -0.96825]] }); clock += 500; g.stepBullets();
   ok(outside.all('domeHit').length === 4 && inside.all('domeHit').length === 4, 'the fully raised shell now stops fire aimed over the ramparts');
   tick(SIEGE.prepMs + 100);
