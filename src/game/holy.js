@@ -64,7 +64,8 @@ const BEAM_FS = [
   '  vec2 cell = vec2(floor(vUv.x * 14.0), floor(h * 0.45 - uTime * uSpeed * 1.6));',
   '  float glint = uCore * step(0.92, hash(cell)) * (0.5 + 0.5 * sin(uTime * 9.0 + hash(cell + 3.7) * 40.0));',
   '  float a = (uOpacity * (bands + ring * (0.7 + 0.5 * (1.0 - uCore)) + glint * 0.7) + uFlash * 0.9) * fall * edge;',
-  '  vec3 c = mix(uColor, vec3(1.0, 0.97, 0.88), uCore * edge * 0.6) * (1.0 + uCore * 0.35 + ring * 0.3 + glint + uFlash * 0.7);',
+  '  vec3 base = mix(uColor, uColor * uColor, 0.45 * (1.0 - uCore));',   // the veil a deeper gold (red), so that it holds its colour against a bright sky
+  '  vec3 c = mix(base, vec3(1.0, 0.97, 0.88), uCore * edge * 0.6) * (1.0 + uCore * 0.35 + ring * 0.3 + glint + uFlash * 0.7);',
   '  gl_FragColor = vec4(c, clamp(a, 0.0, 1.0));',
   '}',
 ].join('\n');
@@ -315,7 +316,7 @@ function buildPoint(pt) {
   const beamU = core => ({ uColor: { value: NEUTRAL.clone() }, uTime: { value: 0 }, uOpacity: { value: 0.3 }, uFlash: { value: 0 }, uSpeed: { value: 2.2 }, uH: { value: BEAM_H }, uCore: { value: core } });
   const beamOpt = { side: THREE.DoubleSide };
   const core = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 1.5, BEAM_H, 20, 1, true), glow(BEAM_VS, BEAM_FS, beamU(1), beamOpt));
-  const halo = new THREE.Mesh(new THREE.CylinderGeometry(3.6, 7.2, BEAM_H, 28, 1, true), tint(BEAM_VS, BEAM_FS, beamU(0), beamOpt));
+  const halo = new THREE.Mesh(new THREE.CylinderGeometry(5.2, 6.6, BEAM_H, 28, 1, true), tint(BEAM_VS, BEAM_FS, beamU(0), beamOpt));
   const helix = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 3.4, BEAM_H, 36, 1, true), glow(BEAM_VS, HELIX_FS, { uColor: { value: NEUTRAL.clone() }, uTime: { value: 0 }, uOpacity: { value: 0.5 }, uSpeed: { value: 1 }, uH: { value: BEAM_H } }, beamOpt));
   for (const b of [core, halo, helix]) { b.position.y = body.top + BEAM_H / 2; b.renderOrder = 20; b.frustumCulled = false; b.userData.noProbe = true; g.add(b); }
   const NS = 90, sSeed = new Float32Array(NS * 4);
@@ -341,7 +342,7 @@ function buildPoint(pt) {
   motes.frustumCulled = false; motes.userData.noProbe = true; g.add(motes);
   scene.add(g);
   const label = document.createElement('div'); label.className = 'holy-label'; label.hidden = true; $('mpTags').append(label);
-  return { group: g, ring, core, halo, helix, sparks, flare, bell: bell.pivot, bellMat: bell.mat, lamps, lampMat, clothMat, banners, motes, label, gy, top: body.top, col: NEUTRAL.clone(), cloth: CLOTH.clone(), dispProg: 0, swing: 0, flash: 0, wave: 0, burst: 0 };
+  return { group: g, ring, core, halo, helix, sparks, flare, bell: bell.pivot, bellMat: bell.mat, lamps, lampMat, clothMat, banners, motes, label, gy, top: body.top, col: NEUTRAL.clone(), cloth: CLOTH.clone(), dispProg: 0, swing: 0, flash: 0, wave: 0, burst: 0, ph: Math.random() * 100 };
 }
 /* ---------- the crown over the hill and the arcs to it ---------- */
 function crownGeo() {
@@ -487,23 +488,25 @@ function tickPoint(pt, vis, dt, t) {
   if (vis.wave > 0) vis.wave = vis.wave + dt * 0.55 >= 1 ? 0 : vis.wave + dt * 0.55;
   const capturing = pt.prog > 0.02 && pt.prog < 0.999 && pt.owner !== pt.progSide;
   const d = Math.hypot(pt.x - P.x, pt.z - P.z), near = Math.max(0.12, Math.min(1, (d - 10) / 45));   // the column fades round you when you stand at it
-  // the column: its core and veil, widened far away so that it stays a few pixels wide across the city
-  const spd = capturing ? 3 : 1, slow = reduceMotion ? 0.25 : 1;
-  for (const [b, op, wide] of [[vis.core, pt.owner ? 0.75 : 0.55, 450], [vis.halo, pt.owner ? 0.44 : 0.32, 700]]) {
+  // the column: its core and veil, widened far away so that it stays a few pixels wide across the city. Its clock
+  // runs three times quicker while the altar is being taken (and in the burst of a capture): a phase of its own, so
+  // that the bands and the sparks speed up instead of jumping
+  vis.ph += dt * (reduceMotion ? 0.25 : 1) * ((capturing ? 3 : 1) + vis.burst * 2);
+  for (const [b, op, wide] of [[vis.core, pt.owner ? 0.8 : 0.62, 320], [vis.halo, pt.owner ? 0.62 : 0.5, 380]]) {
     const u = b.material.uniforms, s = Math.max(1, d / wide);
-    u.uColor.value.copy(vis.col); u.uTime.value = t * slow; u.uOpacity.value = op * near; u.uFlash.value = vis.flash * near; u.uSpeed.value = 2.2 * spd;
+    u.uColor.value.copy(vis.col); u.uTime.value = vis.ph; u.uOpacity.value = op * near; u.uFlash.value = vis.flash * near;
     b.scale.set(s, 1, s);
   }
   // the ribbons and the sparks: the near column's finery, faded out across the city where they would only flicker
   const fine = near * (1 - Math.min(1, Math.max(0, (d - 700) / 900)));
   const hu = vis.helix.material.uniforms;
-  hu.uColor.value.copy(capturing ? ownerColor(pt.progSide) : vis.col); hu.uTime.value = t * slow; hu.uSpeed.value = spd + vis.burst * 3; hu.uOpacity.value = (pt.owner ? 0.55 : 0.4) * fine + vis.flash * 0.5 * near;
+  hu.uColor.value.copy(capturing ? ownerColor(pt.progSide) : vis.col); hu.uTime.value = vis.ph; hu.uOpacity.value = (pt.owner ? 0.55 : 0.4) * fine + vis.flash * 0.5 * near;
   vis.helix.visible = hu.uOpacity.value > 0.004;
   const su = vis.sparks.material.uniforms;
-  su.uColor.value.copy(capturing ? ownerColor(pt.progSide) : vis.col); su.uTime.value = t * slow; su.uSpeed.value = spd + vis.burst * 2; su.uOpacity.value = (0.75 + vis.burst * 0.5) * fine;
+  su.uColor.value.copy(capturing ? ownerColor(pt.progSide) : vis.col); su.uTime.value = vis.ph; su.uOpacity.value = (0.75 + vis.burst * 0.5) * fine;
   vis.sparks.visible = su.uOpacity.value > 0.004;
   const fu = vis.flare.material.uniforms;
-  fu.uColor.value.copy(vis.col); fu.uTime.value = t * slow; fu.uOpacity.value = (pt.owner ? 0.95 : 0.7) * (0.85 + 0.15 * Math.sin(t * 2.3 + pt.i)) * Math.max(0.35, near) + vis.flash;
+  fu.uColor.value.copy(vis.col); fu.uTime.value = t * (reduceMotion ? 0.25 : 1); fu.uOpacity.value = (pt.owner ? 0.95 : 0.7) * (0.85 + 0.15 * Math.sin(t * 2.3 + pt.i)) * Math.max(0.35, near) + vis.flash;
   fu.uSize.value = Math.max(7, d / 60) * (1 + vis.flash * 0.6);
   // the ring
   const ru = vis.ring.material.uniforms;
@@ -594,8 +597,8 @@ function pointTick(away, dHill, w, h) {
   V.set(H.cx, terrainH(H.cx, H.cz) + POINT_TOP, H.cz).project(camera);
   const behind = V.z > 1;
   let sx = (V.x + 1) / 2 * w, sy = (1 - V.y) / 2 * h;
-  if (behind) { sx = w - sx; sy = h - sy; }
-  const top = Math.min(200, h * 0.32), bot = h - Math.min(120, h * 0.22), mx = 76;   // the medallion and its label: kept whole on the screen
+  const top = Math.min(200, h * 0.32), bot = h - Math.min(120, h * 0.22), mx = 80;   // the medallion and its label: kept whole on the screen
+  if (behind) { sx = (w - sx >= w / 2 ? 4 : -3) * w; sy = (top + bot) / 2 + h * 0.8; }   // behind you: at the side to turn to, the pointer aslant down
   const on = !behind && sx > mx && sx < w - mx && sy > top + 60 && sy < bot;
   let px = sx, py = sy;
   if (!on) {
