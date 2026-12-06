@@ -210,7 +210,7 @@ function promenade(ring, N) {
     if (run.length > main.length) main = run;
     const pave = [], rail = [];
     for (const i of run) { const x = ring[2 * i], z = ring[2 * i + 1], [nx, nz] = N[i]; pave.push(x + nx * 6.5, z + nz * 6.5); rail.push(x + nx * 3.6, z + nz * 3.6); }
-    bandAlong(surf, pave, false, 2.1, hb('#b3a795'), null);
+    bandAlong(surf, densify(pave, 0.15, 2.1), false, 2.1, hb('#b3a795'), null);   // cut where the ground bends: the bank ring is cut to 3 m only, and a band on it lay metres deep in the dam
     railing(rail);
     let acc = 12, bacc = 30;
     for (let k = 0; k + 1 < run.length; k++) {
@@ -332,7 +332,7 @@ function esplanade(ring, N) {
   if (!runs.length) return;
   STATE.GBC = null;
   const surf = new GB(false);
-  for (const run of runs) { const rp = []; for (const k of run) rp.push(pts[2 * k], pts[2 * k + 1]); bandAlong(surf, rp, false, 1.6, hb('#b8b2a6'), null); }
+  for (const run of runs) { const rp = []; for (const k of run) rp.push(pts[2 * k], pts[2 * k + 1]); bandAlong(surf, densify(rp, 0.15, 1.6), false, 1.6, hb('#b8b2a6'), null); }   // on the ground, as the promenade
   groundMesh(surf, groundMaterial(detailTex(2), 1 / 3.2, 0.45, 'shore-esplanade'), -33);
   // boulders at the foot of the slope, beside the path
   STATE.GBC = ABS;

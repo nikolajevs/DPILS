@@ -726,7 +726,9 @@ async function buildLines() {
     }
     // on the overpass of 18. novembra iela everything but the railway under it follows the corridor's own profile
     const onOv = TERR.on && cls !== 8 && cls !== 10 && cls !== 11 && ovTouches(l.bb);
-    const onBridge = l.bridge && cls !== 10 && cls !== 11 && TERR.on && !onOv, dp = onOv ? ovDensify(densify(pts)) : TERR.on ? densify(pts) : pts;
+    // cut where the ground bends under the middle or under the outer edges of the sidewalks (or the gravel shoulders)
+    const reach = (tag0 && tag0.lanes >= 4 ? Math.max(hw, 6.5) : hw) + (cls > 3 ? 0.3 : tag0 && tag0.rural ? 1.2 : tag0 && tag0.walk ? tag0.walk.verge + 2 * tag0.walk.hw : 2.7);
+    const onBridge = l.bridge && cls !== 10 && cls !== 11 && TERR.on && !onOv, dp = onOv ? ovDensify(densify(pts, 0.15, reach)) : TERR.on ? densify(pts, 0.15, reach) : pts;
     let jn = false; const onSm = onBridge && smOnLine(pts);   // Smilšu ielas pārvads: its own profile, lmSmilsu draws the structure
     if (onOv) STATE.GBC = ovComp;
     else if (onSm) { const B = smBridge(pts, hw + (cls <= 3 ? 2.7 : 0.3)); STATE.GBC = bridgeDeck(B); }
@@ -1041,12 +1043,27 @@ async function buildLines() {
         let ring = []; for (const q of A) ring.push(q.x, q.z); if (eArc) for (const q of eArc.pts) ring.push(q.x, q.z);
         for (let j = B.length - 1; j >= 0; j--) ring.push(B[j].x, B[j].z); if (sArc) for (const q of sArc.pts) ring.push(q.x, q.z);
         if (area2(ring) < 0) ring = reversed(ring);
-        const { flat, tris } = triangulate([ring]), yOf = new Map();
-        for (const q of A) yOf.set(q.x + ',' + q.z, q.y); for (const q of B) yOf.set(q.x + ',' + q.z, q.y);
-        for (const E of [eArc, sArc]) if (E) for (const q of E.pts) yOf.set(q.x + ',' + q.z, q.y);
-        const v0 = topG.v; topG.ensure(flat.length / 2);
-        for (let j = 0; j < flat.length; j += 2) topG.vert(flat[j], yOf.get(flat[j] + ',' + flat[j + 1]) ?? WH, flat[j + 1], 0, 1, 0, S.col);
-        for (let j = 0; j < tris.length; j += 3) topG.triUp(v0 + tris[j], v0 + tris[j + 1], v0 + tris[j + 2]);
+        /* The top: a ladder between the two edges, each step from a point of one to the next point of either, whichever
+           comes first along the line; an end cut along an arc is closed by earcut. Earcut over the whole ring fanned a
+           straight run from one far point: slivers up to 450 m long that sagged metres under the ground between the
+           points the line is cut at (densify), so the depth grids sank under them and the hills around showed through. */
+        const na = A.length, nb = B.length, v0 = topG.v;
+        topG.ensure(na + nb + (eArc ? eArc.pts.length : 0) + (sArc ? sArc.pts.length : 0));
+        for (const q of A) topG.vert(q.x, q.y, q.z, 0, 1, 0, S.col); for (const q of B) topG.vert(q.x, q.y, q.z, 0, 1, 0, S.col);
+        const along = q => { const i = Math.max(0, Math.min(q.i, n - 2)), x0 = p[2 * i], z0 = p[2 * i + 1], dx = p[2 * i + 2] - x0, dz = p[2 * i + 3] - z0, l2 = dx * dx + dz * dz;
+          return i + (l2 > 1e-12 ? Math.max(0, Math.min(1, ((q.x - x0) * dx + (q.z - z0) * dz) / l2)) : 0); };
+        const ua = A.map(along), ub = B.map(along);
+        for (let i = 0, j = 0; i < na - 1 || j < nb - 1;)
+          if (j === nb - 1 || i < na - 1 && ua[i + 1] <= ub[j + 1]) { topG.triUp(v0 + i, v0 + i + 1, v0 + na + j); i++; }
+          else { topG.triUp(v0 + i, v0 + na + j + 1, v0 + na + j); j++; }
+        const arcTop = (iu, E, iw) => {   // the polygon from vertex iu along the arc to vertex iw
+          const m = E.pts.length + 2, k0 = topG.v; let r = [topG.pos[3 * iu], topG.pos[3 * iu + 2]]; for (const q of E.pts) r.push(q.x, q.z); r.push(topG.pos[3 * iw], topG.pos[3 * iw + 2]);
+          for (const q of E.pts) topG.vert(q.x, q.y, q.z, 0, 1, 0, S.col);
+          const rev = area2(r) < 0; if (rev) r = reversed(r);
+          const at = j => { const k = rev ? m - 1 - j : j; return k === 0 ? iu : k === m - 1 ? iw : k0 + k - 1; };
+          const { tris } = triangulate([r]); for (let j = 0; j < tris.length; j += 3) topG.triUp(at(tris[j]), at(tris[j + 1]), at(tris[j + 2])); };
+        if (eArc) arcTop(v0 + na - 1, eArc, v0 + na + nb - 1);
+        if (sArc) arcTop(v0 + na, sArc, v0);
         skirt(extra, A.flatMap(q => [q.x, q.z]), A.map(q => q.y), SC, true, A.map(q => footAt(q.x, q.z)));
         skirt(extra, B.flatMap(q => [q.x, q.z]), B.map(q => q.y), SC, false, B.map(q => footAt(q.x, q.z)));
         const cap = (u, v, sgn) => {
