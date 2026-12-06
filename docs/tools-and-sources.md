@@ -9,6 +9,7 @@
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
 | Claude | claude/magical-hamilton-fh8tt9 | Фото-текстуры земли (трава, асфальт, брусчатка, гравий) | src/render/textures.js, textures/detail_*.webp |
+| Claude | claude/roof-surfaces-detail-687377 | Поверхности крыш: рельеф, PBR, детали покрытий | src/render/materials.js (roofMaterial), src/render/textures.js (roofAtlas), src/buildings/walls.js |
 
 ## Автономный цикл улучшений
 
