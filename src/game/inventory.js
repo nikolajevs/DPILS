@@ -103,7 +103,7 @@ function tickItems(dt, now) {
    gun, a stored grenade into its pocket. The server owns the contents (server/game.mjs); mp.js passes them and the
    actions through bindInv. The slots are built once per opening; renderInv repaints them in place on every change,
    invTick moves the reload bar every frame. */
-// silhouettes in the order of WEAPONS in mp.js: the AK, the shotgun, the SVD, the pistol, the machine gun, the M4A1, the SCAR-L, the AR-15
+// silhouettes in the order of WEAPONS in mp.js: the AK, the shotgun, the SVD, the pistol, the machine gun, the M4A1, the SCAR-L, the AR-15, the RG-6
 const SLOT_SVG = [
   '<svg viewBox="0 0 40 20" aria-hidden="true"><rect x="24" y="9" width="14" height="2"/><rect x="8" y="8" width="17" height="5"/><polygon points="1,9 8,8 8,13 3,14"/><polygon points="14,13 19,13 17,19 13,19"/><polygon points="20,13 23,13 22,17 19,17"/><rect x="26" y="7" width="2" height="2"/></svg>',
   '<svg viewBox="0 0 40 20" aria-hidden="true"><rect x="14" y="9" width="24" height="2.5"/><rect x="18" y="11.5" width="7" height="3"/><polygon points="1,9 14,9 14,13 4,15"/><rect x="10" y="8.5" width="8" height="4"/></svg>',
@@ -113,6 +113,7 @@ const SLOT_SVG = [
   '<svg viewBox="0 0 40 20" aria-hidden="true"><rect x="25" y="9" width="13" height="2"/><rect x="9" y="8" width="17" height="5"/><rect x="4" y="9" width="6" height="2.5"/><polygon points="1,8 4,8 4,14 1,14"/><polygon points="14,13 18,13 17,19 13,19"/><polygon points="20,13 23,13 22,17 19,17"/><rect x="13" y="6" width="5" height="2"/><rect x="27" y="7" width="2" height="2"/></svg>',   // M4A1: telescoping stock, flat top with a red dot, straight magazine
   '<svg viewBox="0 0 40 20" aria-hidden="true"><rect x="25" y="9" width="13" height="2"/><rect x="9" y="7.5" width="17" height="5.5"/><polygon points="1,7 9,7.5 9,14 3,15"/><rect x="9" y="6" width="17" height="1.5"/><path d="M14 13h4l-1.5 6h-3z"/><polygon points="20,13 23,13 22,17 19,17"/><rect x="11" y="13" width="3" height="4"/></svg>',   // SCAR-L: the tall butt, the full-length top rail, the curved magazine
   '<svg viewBox="0 0 40 20" aria-hidden="true"><rect x="25" y="9" width="13" height="2"/><rect x="9" y="8" width="17" height="5"/><polygon points="1,8 9,8 9,14 2,15"/><rect x="12" y="5" width="7" height="3"/><polygon points="14,13 18,13 17,19 13,19"/><polygon points="20,13 23,13 22,17 19,17"/><rect x="27" y="7" width="2" height="2"/></svg>',   // AR-15: the fixed stock, the ACOG hump, the straight magazine
+  '<svg viewBox="0 0 40 20" aria-hidden="true"><rect x="26" y="8.5" width="12" height="2.6"/><rect x="17" y="5.5" width="10" height="11" rx="2.5"/><rect x="2" y="7" width="15" height="1.8"/><rect x="1" y="5.5" width="2.2" height="7"/><rect x="9" y="8" width="8" height="3"/><polygon points="10,11 14,11 13,17 9.5,17"/><rect x="30.5" y="11" width="2" height="6"/><rect x="12" y="4" width="17" height="1.5"/></svg>',   // RG-6: the thin stock, the fat drum, the short barrel with its fore grip
 ];
 const ITEM_SVG = {   // stroke icons of the items (the gun silhouettes are filled)
   nade: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="14" r="7"/><path d="M10 7h4v3h-4zM14 5l3-2"/></svg>',
@@ -135,7 +136,7 @@ const ABOUT = {
 const SHORT = { nade: 'Граната', smoke: 'Дым', napalm: 'Напалм', med: 'Аптечка', sight: 'Коллиматор', optic: 'Оптика 8×' };
 const BELT = ['nade', 'smoke', 'napalm', 'med'];
 const BELT_NAME = { nade: 'Осколочная граната', smoke: 'Дымовая граната', napalm: 'Напалм', med: 'Аптечка' };
-const gunTag = w => (w.pellets > 1 ? w.pellets + ' дробин за выстрел' : w.scope ? 'встроенная оптика' : w.auto ? 'автоматический огонь' : 'одиночный огонь');
+const gunTag = w => (w.launcher ? 'гранатомёт: граната рвётся от удара' : w.pellets > 1 ? w.pellets + ' дробин за выстрел' : w.scope ? 'встроенная оптика' : w.auto ? 'автоматический огонь' : 'одиночный огонь');
 const fmt1 = x => (Math.round(x * 10) / 10).toString().replace('.', ',');
 const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const isGun = it => !!it && typeof it.i === 'number';
@@ -345,11 +346,12 @@ function showCard() {
       const bar = mk('span', 'inv-bar'), bf = mk('i'); bf.style.width = Math.round(frac * 100) + '%'; bar.append(bf);
       const r = mk('span', 'inv-st'); if (tip) r.title = tip; r.append(mk('small', '', label), bar, mk('b', '', val)); stats.append(r);
     };
-    stat('урон', w.pellets > 1 ? w.dmg + '×' + w.pellets : String(w.dmg), w.dmg * w.pellets / maxDmg, 'в тело ' + w.dmg + ' · в голову ' + w.head + (w.pellets > 1 ? ' — за одну дробину' : ''));
+    stat('урон', w.pellets > 1 ? w.dmg + '×' + w.pellets : String(w.dmg), w.dmg * w.pellets / maxDmg, w.launcher ? 'взрыв: ' + w.dmg + ' в центре, к краю радиуса — ноль' : 'в тело ' + w.dmg + ' · в голову ' + w.head + (w.pellets > 1 ? ' — за одну дробину' : ''));
     stat('темп', Math.round(60000 / w.gapMs) + '/мин', (60000 / w.gapMs) / maxRate);
     stat('дальность', w.range + ' м', w.range / maxRange);
     txt.append(stats);
-    p(gunTag(w) + ' · магазин ' + w.magSize + ' · перезарядка ' + fmt1(w.reloadMs / 1000) + ' с · прицел: ' + (w.attach ? SHORT[w.attach].toLowerCase() : 'нет'));
+    p(gunTag(w) + (w.launcher ? ' · барабан ' : ' · магазин ') + w.magSize + ' · перезарядка ' + fmt1(w.reloadMs / 1000) + ' с · прицел: ' + (w.attach ? SHORT[w.attach].toLowerCase() : 'нет'));
+    if (w.launcher) p('ПКМ — дуга полёта и место разрыва. Граната взводится через 10 м полёта: ближе она не взрывается. Не стреляйте себе под ноги.');
     hint.textContent = x.where === 'pack' ? 'Щелчок или ' + w.key + ' — поменять с оружием в руках · или перетащите на любой слот оружия'
       : w.on ? 'В руках · ' + data.reloadKey + ' — перезарядка · колесо мыши — второй ствол' : 'Щелчок или ' + w.key + ' — взять в руки';
   } else if (x.t === 'att') {
@@ -390,7 +392,7 @@ function showCard() {
   }
   card.append(pic, txt, hint);
 }
-const AMMO_GIVE = [30, 8, 5, 12, 50, 30, 30, 30];   // keep server/combat.mjs ITEMS.ammo.give in step
+const AMMO_GIVE = [30, 8, 5, 12, 50, 30, 30, 30, 3];   // keep server/combat.mjs ITEMS.ammo.give in step
 
 /* ---------- the pointer: hover shows the card, a click acts, a drag moves ---------- */
 const sameSlot = (a, b) => (a && b ? a.z === b.z && a.i === b.i : a === b);
