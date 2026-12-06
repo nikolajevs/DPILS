@@ -155,6 +155,33 @@ This work is based on "Low Poly BMW X6M Competition" (https://sketchfab.com/3d-m
 
 Итог: седан 36 КБ / 4.0 тыс. треугольников (длина 4.78 м), хэтчбек 44 КБ / 4.0 тыс. (4.32 м), SUV 36 КБ / 4.0 тыс. (4.94 м), полицейский 38 КБ / 4.0 тыс. Белая краска тонируется цветом инстанса: материал `carMat` в [src/world/cars.js](../src/world/cars.js) пропускает `instanceColor` только на почти белые вершины (маска краски в шейдере), поэтому стёкла, шины, хром и полицейская полоса сохраняют свой цвет. Парковки города инстансят эти геометрии сами ([src/landmarks/parking.js](../src/landmarks/parking.js), машины появляются и исчезают по времени суток); полиция крепости, больница, площадь Единства и Дворец культуры регистрируют статичные машины через `addStaticCar`. Для скачивания с Sketchfab нужен аккаунт и его API-токен.
 
+## Машины для езды (`car_*.glb`)
+
+Три машины для транспорта игроков: подробные, с текстурами и отдельными колёсами. В отличие от парковочных BMW, их будет немного, поэтому они не урезаны. Все три — **CC BY 4.0**, атрибуции обязательны:
+
+| Файл | Модель | Автор | Лицензия | Итог |
+|---|---|---|---|---|
+| `car_uaz469.glb` | [U469](https://sketchfab.com/3d-models/u469-b5a9f983a5a143f2a6994e083ef2b867) — УАЗ-469, армейский, потёртый, тент | buh | [CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/) | 2,0 МБ, 49 тыс. трис, 7 вызовов |
+| `car_vaz2107.glb` | [Lada 2107](https://sketchfab.com/3d-models/lada-2107-55bd23c141284e758e4eacc01df14037) — ВАЗ-2107, серебристый, с салоном | Aslan | [CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/) | 2,8 МБ, 107 тыс. трис, 21 вызов |
+| `car_gaz24.glb` | [GAZ 24 Volga](https://sketchfab.com/3d-models/gaz-24-volga-19074d0e6287462ea5e2be3e0a115665) — Волга ГАЗ-24, зелёная, с салоном | maxdragonn | [CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/) | 1,4 МБ, 36 тыс. трис, 25 вызовов |
+
+This work is based on "U469" (https://sketchfab.com/3d-models/u469-b5a9f983a5a143f2a6994e083ef2b867) by buh (https://sketchfab.com/buh-late) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/).
+
+This work is based on "Lada 2107" (https://sketchfab.com/3d-models/lada-2107-55bd23c141284e758e4eacc01df14037) by Aslan (https://sketchfab.com/Aslan_) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/).
+
+This work is based on "GAZ 24 Volga" (https://sketchfab.com/3d-models/gaz-24-volga-19074d0e6287462ea5e2be3e0a115665) by maxdragonn (https://sketchfab.com/maxdragon) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/).
+
+Собирает [tools/car.mjs](../tools/car.mjs): `node tools/car.mjs [.claude/car-src] [uaz469|vaz2107|gaz24|all]`, исходники — `scene.gltf` в подпапках `uaz469/`, `vaz2107/`, `gaz24/` (скачивание — `node tools/sf-dl.mjs <uid> <zip> gltf`, uid в шапке скрипта). Что делает:
+
+- **оси города**: метры, нос вдоль +x, верх +y, сторона водителя (левая) −z, низ шин на y = 0, середина колёсной базы и колеи в начале координат. Масштаб берётся из настоящей колёсной базы (УАЗ 2,38 м, ВАЗ 2,424 м, Волга 2,80 м), а не из длины; длина вышла 4,02 / 4,14 / 4,80 м (по паспорту 4,025 / 4,145 / 4,735);
+- **узлы**: `car` → `body` (всё неподвижное, слито по материалам), `wheel_fl`, `wheel_fr`, `wheel_rl`, `wheel_rr` (шина, диск, колпак, тормоз; узел стоит в ступице: качение — поворот вокруг локальной z, руление передней пары — вокруг y), `steer` (руль со спицами у ВАЗа и Волги, узел в ступице руля; у УАЗа руль слит с салоном и отдельно не крутится). Колесо — всё, что лежит внутри диска шины и отцентровано по ступице;
+- **размеры для кода езды** — в extras узла `car` (в three.js это `userData`): `length`, `width` (вместе с зеркалами), `height`, `box`, `wheelbase`, `track`, `wheelR`, `hubs` (четыре ступицы), `steerHub`, `steerAxis`;
+- **материалы**: `KHR_materials_transmission` (стекло Волги — в three.js это лишний рендер всей сцены), specular и clearcoat сняты, стекло — обычное полупрозрачное; материалы без текстур слиты в палитру, детали каждого узла — в один меш на материал (у Волги было 136 мешей и 400 вызовов отрисовки, стало 25);
+- **нормали**, смотревшие против обхода граней, развёрнуты (у Волги правая задняя дверь блестела серым вместо зелёного — 16 таких деталей);
+- текстуры WebP: цвет и нормали до 2048 px, остальное до 1024 px; геометрия — `EXT_meshopt_compression`.
+
+Пока страница их не загружает: это заготовка под машины игроков.
+
 ## Предметы (`item_*.glb`)
 
 Все пять — **CC-BY-4.0** со Sketchfab, атрибуция обязательна:
