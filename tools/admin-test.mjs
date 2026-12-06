@@ -111,7 +111,7 @@ const PORT = await freePort();
 const BASE = 'http://127.0.0.1:' + PORT;
 let child = null, serverLog = '';
 function startServer() {
-  child = spawn(process.execPath, ['server/index.mjs'], { cwd: ROOT, env: { ...process.env, PORT: String(PORT), ADMIN_PASS: 'test-admin-pass', BOTS: '2', SERVER_NAME: 'Тест', ACCOUNTS: path.join(dir, 'accounts.json'), LEADERBOARD: path.join(dir, 'leaderboard.json'), TEAMS: path.join(dir, 'teams.json'), EVENTS: path.join(dir, 'events.json'), MODERATION: path.join(dir, 'moderation.json') }, stdio: ['ignore', 'pipe', 'pipe'] });
+  child = spawn(process.execPath, ['server/index.mjs'], { cwd: ROOT, env: { ...process.env, PORT: String(PORT), ADMIN_PASS: 'test-admin-pass', BOTS: '2', SERVER_NAME: 'Тест', ACCOUNTS: path.join(dir, 'accounts.json'), LEADERBOARD: path.join(dir, 'leaderboard.json'), TEAMS: path.join(dir, 'teams.json'), EVENTS: path.join(dir, 'events.json'), MODERATION: path.join(dir, 'moderation.json'), STASH: path.join(dir, 'stash.json') }, stdio: ['ignore', 'pipe', 'pipe'] });
   child.stdout.on('data', d => { serverLog += d; }); child.stderr.on('data', d => { serverLog += d; });
   return child;
 }
@@ -155,7 +155,7 @@ try {
   const api = (p, o = {}) => req('/admin/api/' + p, { ...o, token: tok });
 
   const ov = await api('overview');
-  ok(ov.j.ok && ov.j.server.bots === 2 && ov.j.counts.accounts === 0 && ov.j.server.match && ov.j.env.name === 'Тест' && ov.j.files.length === 5 && ov.j.counts.bans === 0, 'the overview: the fight, the counts, the match, the files');
+  ok(ov.j.ok && ov.j.server.bots === 2 && ov.j.counts.accounts === 0 && ov.j.server.match && ov.j.env.name === 'Тест' && ov.j.files.length === 6 && ov.j.counts.bans === 0, 'the overview: the fight, the counts, the match, the files');
   ok(ov.j.loop && typeof ov.j.loop.last === 'number' && ov.j.journal && typeof ov.j.journal.errors === 'number' && typeof ov.j.http.total === 'number', 'the overview carries the loop lag, the journal counters and the http counters');
   // the journal: the startup line of the console and the refused login are in it
   let lg = (await api('logs')).j;
@@ -172,6 +172,16 @@ try {
   // a human comes in over a real WebSocket: the account, the fight, the kick, the chat
   const reg = await req('/auth/register', { method: 'POST', body: { name: 'Аня', pass: 'parol123' } });
   ok(reg.j.ok && reg.j.key, 'an account registered');
+  // the stash of the account over http (POST /stash, server/stash.mjs): the key in the body, never in the address
+  const sv = await req('/stash', { method: 'POST', body: { key: reg.j.key, op: 'get' } });
+  ok(sv.status === 200 && sv.j.ok && sv.j.coins > 0 && sv.j.kit.guns[0] === 5 && !JSON.stringify(sv.j).includes(reg.j.key), 'the stash answers the account: the coins and the starting kit, never the key');
+  ok((await req('/stash', { method: 'POST', body: { key: 'f'.repeat(32), op: 'get' } })).status === 401, 'the stash of no account is refused');
+  ok((await req('/stash')).status === 405, 'the stash is not read by GET');
+  const sb = await req('/stash', { method: 'POST', body: { key: reg.j.key, op: 'buy', item: 'med', n: 2 } });
+  ok(sb.j.ok && sb.j.coins === sv.j.coins - sb.j.cost && sb.j.items.med === sv.j.items.med + 2, 'buying in the shop takes the coins and adds the things');
+  ok((await req('/stash', { method: 'POST', body: { key: reg.j.key, op: 'sell', item: 'optic' } })).j.error === 'none', 'a thing the stash has not cannot be sold');
+  const sk = await req('/stash', { method: 'POST', body: { key: reg.j.key, op: 'kit', kit: { guns: [5, 5], attach: ['sight', null], pack: ['med', 'med', 'med', 'med'] } } });
+  ok(sk.j.ok && sk.j.kit.guns.join() === '5,' && sk.j.kit.pack.length === 4, 'the kit is set and cleaned');
   const ws = await join('Аня', reg.j.key);
   let pl = (await api('players')).j.rows;
   const anya = pl.find(r => !r.bot);
@@ -180,6 +190,8 @@ try {
   const pd = (await api('player', { q: '?id=' + anya.id })).j;
   ok(pd.ok && Array.isArray(pd.player.mag) && pd.player.mag.length === 8 && pd.player.reloadLeft >= 0 && !('key' in pd.player) && !JSON.stringify(pd).includes(reg.j.key), 'the player dump: the inventory and the timers, never the key');
   ok((await api('player', { q: '?id=99999' })).status === 404, 'a dump of nobody is a 404');
+  ok(pd.player.loadout[0] === 5 && pd.player.attach[5] === 'sight' && pd.player.issued.g3 === 1 && pd.player.meds === 3, 'the join put the kit from the stash on, the free pistol lent', JSON.stringify(pd.player.loadout) + JSON.stringify(pd.player.issued));
+  ok((await req('/stash', { method: 'POST', body: { key: reg.j.key, op: 'get' } })).j.items.g5 === undefined, 'the kit left the stash for the fight');
   const said = waitFor(ws, m => m.t === 'chat' && m.text.includes('Админ'));
   ok((await api('say', { method: 'POST', body: { text: 'проверка связи' } })).j.ok, 'the server line sent');
   ok((await said).text.includes('проверка связи'), 'the line reached the player');
