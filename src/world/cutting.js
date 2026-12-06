@@ -104,8 +104,8 @@ function cutCarve(T, q) {
   const i0 = Math.max(0, Math.floor((CUT.bb[0] - T.x0) / st)), i1 = Math.min(nx - 1, Math.ceil((CUT.bb[2] - T.x0) / st)), j0 = Math.max(0, Math.floor((CUT.bb[1] - T.z0) / st)), j1 = Math.min(nz - 1, Math.ceil((CUT.bb[3] - T.z0) / st));
   const ENDS = JN.flatMap(J => [J.S, J.N]);
   /* the retaining walls (17–25 m off the axis, the sidewalks at the bottom run just before them): the grid on their
-     side is not dug past 15 m, the ground there keeps its height and the wall takes the step. The 20 m grid can't stand a
-     wall, so the ground in front of it still rises towards it: a level verge covers that and the sidewalks there take
+     side is not dug past 15 m, the ground there keeps its height and the wall takes the step. The height grid (5 m) can't
+     stand a wall, so the ground in front of it still rises towards it: a level verge covers that and the sidewalks there take
      the profile (cutY), the wall itself reaches up to the ground behind it (src/landmarks/junction.js). Past each end of
      a wall the level bottom narrows back to 15 m over 20 m, the slope behind it wrapping round the end, so the sidewalks
      there climb out of the cutting instead of stepping up at the end. */
