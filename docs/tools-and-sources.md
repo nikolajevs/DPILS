@@ -9,6 +9,7 @@
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
 | Claude | claude/magical-hamilton-fh8tt9 | Фото-текстуры земли (трава, асфальт, брусчатка, гравий) | src/render/textures.js, textures/detail_*.webp |
+| Claude | claude/grid-20m-5m-447dc6 | Рельеф: сетка 5 м из лидара вместо 20 м | terrain.js, tools/terrain.js, src/world/terrain.js, src/world/ground.js, server/world.mjs |
 
 ## Автономный цикл улучшений
 
