@@ -69,6 +69,7 @@
       <div class="sec-btns">
         <button class="btn" id="bSetStart" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9.6M18.4 7H20M4 17h3.6M12.4 17H20"/><circle cx="16" cy="7" r="2.4"/><circle cx="10" cy="17" r="2.4"/></svg>Настройки</button>
         <button class="btn" id="bStatsStart" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16M7 20v-6M12 20V9M17 20v-9"/></svg>Моя статистика</button>
+        <button class="btn" id="bStashStart" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9l9-5 9 5v11H3z"/><path d="M7 20v-7h10v7M7 16h10"/></svg>Склад и гараж</button>
         <button class="btn" id="bLeadersStart" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4h8v5a4 4 0 0 1-8 0zM8 5H5c0 3 1.5 4.5 3 4.5M16 5h3c0 3-1.5 4.5-3 4.5M12 13v4M8 20h8l-1-3h-6z"/></svg>Таблица лидеров</button>
       </div>
     </div>
@@ -123,6 +124,11 @@
             <h3>Серверы</h3>
             <div class="srv-list" id="srvList" role="radiogroup" aria-label="Серверы" hidden></div>
             <div class="storm-status" id="matchStatus" role="status"><i class="storm-pulse" aria-hidden="true"></i><span id="matchStatusText">Узнаю, что на сервере…</span></div>
+          </div>
+          <div class="step-part lobby-sec kit-sec" data-for="online" id="lobbyKit">
+            <div class="kit-head"><h3>Снаряжение</h3><span class="stash-coins" id="lobbyCoins" hidden></span></div>
+            <div class="kit-row" id="lobbyKitRow"><span class="kit-note">Загружаю склад…</span></div>
+            <button class="btn kit-open" id="bStashLobby" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9l9-5 9 5v11H3z"/><path d="M7 20v-7h10v7M7 16h10"/></svg>Склад, магазин и гараж</button>
           </div>
           <fieldset class="player step-part lobby-sec" data-for="train online">
             <legend>Игрок</legend>
@@ -254,6 +260,7 @@
 <div class="mp-settings" id="mpLeaders" hidden><div class="panel"><header><h2>Таблица лидеров</h2><button class="btn" id="mpLeadersClose">Закрыть</button></header><div id="mpLeadersBody" class="st"></div></div></div>
 <div class="mp-settings" id="mpStats" hidden><div class="panel"><header><h2>Статистика</h2><button class="btn" id="mpStatsClose">Закрыть</button></header><div id="mpStatsBody" class="st"></div><footer><button class="btn" id="mpStatsReset">Сбросить статистику</button></footer></div></div>
 <div class="mp-settings" id="mpHelp" hidden><div class="panel"><header><h2>Клавиши</h2><button class="btn" id="mpHelpClose">Закрыть</button></header><div id="mpHelpBody" class="help-grid"></div></div></div>
+<div class="mp-settings stash-modal" id="stashPanel" hidden><div class="panel" role="dialog" aria-modal="true" aria-labelledby="stashTitle" tabindex="-1"><header><h2 id="stashTitle">Склад</h2><span class="stash-coins" id="stashCoins" title="Латы (Ls) на складе: за убийства, груз, победы и призы"></span><button class="btn" id="stashClose" type="button">Закрыть <kbd>Esc</kbd></button></header><nav class="stash-tabs" id="stashTabs" role="tablist" aria-label="Разделы склада"><button type="button" role="tab" data-tab="kit">Снаряжение</button><button type="button" role="tab" data-tab="shop">Магазин</button><button type="button" role="tab" data-tab="garage">Гараж</button></nav><div class="stash-msg" id="stashMsg" role="status"></div><div class="stash-body" id="stashBody" tabindex="-1"></div></div></div>
 <div class="mp-settings" id="mpInv" hidden><div class="panel" tabindex="-1"><header><h2>Инвентарь</h2><div class="inv-me" id="mpInvMe"></div><button class="btn" id="mpInvClose">Закрыть <kbd>Esc</kbd></button></header><div id="mpInvBody" tabindex="-1"></div></div></div>
 <div class="mp-itemhint" id="mpItemHint" hidden></div>
 <div class="mp-end" id="mpEnd" hidden><div class="panel"><h2 id="mpEndTitle"></h2><div id="mpEndMvp"></div><div class="end-table" id="mpEndTable"></div><div id="mpEndNext"></div></div></div>
@@ -263,7 +270,7 @@
 <div class="mp-voice" id="mpVoice" data-mic="off" data-talk="0"><span class="mic">V — рация</span><small class="denied">микрофон не разрешён</small><span id="mpVoiceList"></span></div>
 <div class="mp-board" id="mpBoard" hidden><div class="panel"><header class="bd-head"><div class="bd-title"><h2 id="mpBoardTitle">Счёт</h2><small id="mpBoardSub"></small></div><div class="bd-score" id="mpBoardScore"></div></header><div class="bd-cols" id="mpBoardCols"></div><div class="bd-body" id="mpBoardList"></div><footer class="bd-foot"><span id="mpBoardCount"></span><span class="bd-hint">удерживайте <kbd id="mpBoardKey">Tab</kbd></span></footer></div></div>
 <div class="mp-dead" id="mpDead" hidden><div class="panel" role="dialog" aria-labelledby="mpDeadBy">
-  <div class="dc-who"><small class="dc-kick" id="mpDeadKick">Вас убил</small><h2 id="mpDeadBy">Вы погибли</h2><div class="dc-how" id="mpDeadHow"></div></div>
+  <div class="dc-who"><small class="dc-kick" id="mpDeadKick">Вас убил</small><h2 id="mpDeadBy">Вы погибли</h2><div class="dc-how" id="mpDeadHow"></div><div class="dc-bag" id="mpDeadBag" hidden></div></div>
   <div class="dc-back"><label class="mp-at" title="Где возродиться"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0C18.5 15.4 12 21 12 21z"/><circle cx="12" cy="10" r="2.3"/></svg><select id="mpRespawnAt" aria-label="Где возродиться"></select></label><button class="go" id="mpRespawn" type="button" disabled><span>Возродиться</span><b id="mpRespawnN">3</b><kbd id="mpRespawnK"></kbd></button></div>
   <div class="dc-watch"><div id="mpSpec" class="mp-spec"><small id="mpSpecLbl">Наблюдение</small><b id="mpSpecWho"></b><span id="mpSpecHint"></span></div>
     <div class="dc-cams" id="mpSpecCam" role="radiogroup" aria-label="Камера"><button type="button" role="radio" data-m="0">Глазами</button><button type="button" role="radio" data-m="1">Из-за спины</button><button type="button" role="radio" data-m="2">Свободная</button><kbd>F</kbd></div>

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CHARS, CHAR_KEYS, hasChar, loadAvatar, loadChar, makeAvatar, parseChar } from '../game/avatar.js';
+import { CHARS, CHAR_KEYS, hasChar, loadAvatar, loadChar, makeAvatar, parseChar, ready as gunsReady } from '../game/avatar.js';
 import { akReady, loadAK } from '../game/viewmodel.js';
 import { worldSpace } from '../render/world-space.js';
 import { lastServer, serverHttp, serverPick, setServerPick } from '../game/server.js';
@@ -141,6 +141,7 @@ function figure(key) {
   // (its own file did not come: the operator stands in, once the other files are here — makeAvatar)
   return figs[key] || (figs[key] = Promise.all([loadChar(key).then(a => a || loadAvatar()), loadAK()]).then(async () => {
     const a = makeAvatar(key); if (!a) return null;
+    const g = gunsReady(); if (g && g.guns) gunned.add(a);   // made with the gun models: it can hold the gun of the kit
     a.root.traverse(o => { if (o.isMesh) o.castShadow = true; });
     a.update(0.016, IDLE);
     await prepare(a.root, camera, null);
@@ -150,8 +151,19 @@ function figure(key) {
 function put(a) {
   if (av === a) return;
   if (av) spin.remove(av.root);
-  av = a; if (a) spin.add(a.root);
+  av = a; if (a) { spin.add(a.root); wield(a); }
 }
+/* the gun of the kit in the figure's hands (src/game/stash.js: the first slot as the fight will fill it, with its
+   sight). Only a figure made once the gun models had come holds it — one made before has the stand-in rifles for
+   the other guns, so it keeps the AK; the next figure (another character, the next visit) takes it. */
+let kitGun = null;
+const gunned = new WeakSet();
+function wield(a) {
+  if (!a) return;
+  const w = kitGun && gunned.has(a) ? kitGun.gun : 0;
+  a.setGun(w); a.setAttach(w, w === (kitGun && kitGun.gun) ? kitGun.attach || null : null);
+}
+function setLobbyKit(k) { kitGun = k && Number.isInteger(k.gun) ? k : null; wield(av); }
 function showChar(key) {
   if (!renderer || key === avKey) return;
   avKey = key; const my = ++want;
@@ -484,4 +496,4 @@ function closeLobby() {
 
 const lobbyState = () => ({ renderer: !!renderer, lost, sleeping: !!sleeping, waking: !!waking });   // for the tools (window.__city.lobby)
 
-export { openLobby, closeLobby, lobbyState, warmLobby };
+export { openLobby, closeLobby, lobbyState, setLobbyKit, warmLobby };

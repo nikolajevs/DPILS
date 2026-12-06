@@ -3,6 +3,7 @@ import { prepareUi } from '../game/mp.js';
 import { setTimePref, timePref } from '../render/lighting.js';
 import { $ } from '../core/env.js';
 import { openLobby, closeLobby } from './lobby.js';
+import { lobbyStash } from '../game/stash.js';
 
 /* ---------- the start card, in steps ----------
    First a choice: a training against bots or a game on a server (the city walk was removed — the city is the arena of
@@ -32,6 +33,7 @@ function showStep(step) {
   $('stepTitle').textContent = STEPS[step].title; $('stepHint').textContent = STEPS[step].hint; $('stepHint').hidden = !STEPS[step].hint;
   follow();
   openLobby(step);
+  if (step === 'online') lobbyStash();   // the kit line and the coins of the stash, fresh from the server
   $('stepTitle').focus({ preventScroll: true }); $('start').scrollTop = 0;
 }
 // the settings that depend on others

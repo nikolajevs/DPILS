@@ -26,10 +26,10 @@ const KINDS = {
   sight: { name: 'Коллиматор', color: 0xff5040, hint: 'быстрый прицел с красной точкой — хранится в рюкзаке, ставится на оружие' },
   optic: { name: 'Оптика 8x', color: 0x7fb2ff, hint: 'дальний зум с сеткой — хранится в рюкзаке, ставится на оружие' },
 };
-// the name of a stash key ('g0'…'g7' the guns, the kinds): the bag hints, the pickup lines and the stash panel (stash.js)
+// the name of a stash key ('g0'…'g8' the guns, the kinds): the bag hints, the pickup lines and the stash panel (stash.js)
 const itemName = k => (k[0] === 'g' && WSRV[+k.slice(1)] ? WSRV[+k.slice(1)].name : KINDS[k] ? KINDS[k].name : k);
 // { key: n } in words: the guns first, then the sights, then the kits and grenades — «SCAR-L, коллиматор, 2 × аптечка»
-const KEY_ORDER = ['g0', 'g1', 'g2', 'g3', 'g4', 'g5', 'g6', 'g7', 'optic', 'sight', 'med', 'nade', 'smoke', 'napalm'];
+const KEY_ORDER = ['g0', 'g1', 'g2', 'g3', 'g4', 'g5', 'g6', 'g7', 'g8', 'optic', 'sight', 'med', 'nade', 'smoke', 'napalm'];
 const itemsLine = (it, max = 6) => {
   const keys = KEY_ORDER.filter(k => it && it[k] > 0), out = keys.slice(0, max).map(k => (it[k] > 1 ? it[k] + ' × ' : '') + itemName(k).toLowerCase().replace(/^(m4a1|scar-l|ar-15)$/, m => m.toUpperCase()));
   return out.join(', ') + (keys.length > max ? ' и ещё ' + (keys.length - max) : '');
@@ -547,4 +547,4 @@ window.addEventListener('keydown', e => { if (e.code === 'Escape' && open) { clo
 $('mpInvClose').onclick = closeInv;
 box.addEventListener('click', e => { if (e.target === box) closeInv(); });
 
-export { KINDS, SLOT_SVG, ITEM_SVG, ABOUT, itemName, itemsLine, bindInv, setItems, itemBack, itemTook, clearItems, tickItems, renderInv, invTick, openInv, closeInv, toggleInv, invOpen, addBag, setBags, bagEnd, bagOf, clearBags };
+export { KINDS, SLOT_SVG, ITEM_SVG, ABOUT, SHORT, KEY_ORDER, gunTag, setPic, itemName, itemsLine, bindInv, setItems, itemBack, itemTook, clearItems, tickItems, renderInv, invTick, openInv, closeInv, toggleInv, invOpen, addBag, setBags, bagEnd, bagOf, clearBags };
