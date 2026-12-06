@@ -33,8 +33,18 @@ const snd = (ctx, out, name, o) => { const b = BUF.get(name); if (!b) return fal
 const pick = (fam, n = 5) => fam + '_00' + Math.floor(Math.random() * n);
 // a shot of weapon w heard at distance d from the side pan: near — one of the two close recordings, far — the tail
 function shotSound(ctx, out, w, vol = 1, d = 0, pan = 0) {
+  if (w === 8) return launcherSound(ctx, out, vol, d, pan);
   const g = GUN[w] || 'ak', near = d < 90, name = near ? g + '-' + (1 + Math.floor(Math.random() * 2)) : g + '-far';
   return snd(ctx, out, name, { vol, pan, lp: near ? lpFor(d) : Math.min(2600, lpFor(d)), delay: d / 340, rate: 0.97 + Math.random() * 0.06 });
+}
+// the RG-6 (weapon 8): no crack of a bullet but the dull 'thoomp' of a 40 mm round pushed out of a short barrel — the
+// shotgun's blast pitched far down and muffled, a low push under it, and near by the clack of the drum turning on
+function launcherSound(ctx, out, vol = 1, d = 0, pan = 0) {
+  const delay = d / 340, lp = lpFor(d);
+  if (!snd(ctx, out, 'sg-' + (1 + Math.floor(Math.random() * 2)), { vol: vol * 0.85, pan, lp: Math.min(lp, 1100), delay, rate: 0.5 + Math.random() * 0.05 })) return false;
+  snd(ctx, out, pick('lowFrequency_explosion', 2), { vol: vol * 0.5, pan, lp: 240, delay, rate: 1.6 + Math.random() * 0.2 });
+  if (d < 40) snd(ctx, out, pick(FAM['debris-metal']), { vol: vol * 0.3 * (1 - d / 40), pan, lp, delay: delay + 0.09, rate: 1.4 + Math.random() * 0.2 });
+  return true;
 }
 // a bullet past the head: the crack of the shock wave (no distance delay — it is born at the ear)
 function crackSound(ctx, out, vol = 1, pan = 0) {

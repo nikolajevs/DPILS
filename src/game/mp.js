@@ -14,7 +14,7 @@ import { SET, crossLook, keyName, onChange, rgba, save } from './settings.js';
 import { firstGames } from './help.js';
 import { requireAccount } from '../ui/auth.js';
 import { gameUrl, noteServer, serverPick, serverUrl } from './server.js';
-import { addNade, addZone, endZone, douseFire, burnBodies, fireNow, blastGlow, boomNade, clearBlasts, clearNades, nadeSamples, tickNades, onNadeBounce, setNadeBodies, syncNade, liveNades, liveZones, smokeCores, smokeHides, NADE_THROW, showNadePreview, hideNadePreview } from './nades.js';
+import { addNade, dudNade, addZone, endZone, douseFire, burnBodies, fireNow, blastGlow, boomNade, clearBlasts, clearNades, nadeSamples, tickNades, onNadeBounce, setNadeBodies, syncNade, liveNades, liveZones, smokeCores, smokeHides, NADE_THROW, showNadePreview, hideNadePreview } from './nades.js';
 import { KINDS, SLOT_SVG, bindInv, setItems, clearItems, itemBack, itemTook, tickItems, renderInv, invTick, closeInv, toggleInv } from './inventory.js';
 import { cargoDrop, cargoLand, cargoTook, cargoEnd, cargoSelf, cargoTick, cargoMap, cargoClock, cargoSample, clearCargo } from './cargo.js';
 import { setHoly, clearHoly, holyBell, holyWin, holyTick, holyMap, holyMe, holySpeedMul, holyState, holyAudio, holyEnlist, holyEnlisted } from './holy.js';
@@ -38,7 +38,7 @@ import { clearStorm, setStorm, stormAudio, stormMapOverlay, stormState, stormTic
 import { carAt, carPath } from '../world/car-hit.js';
 import { setWhere } from './social.js';
 import { fxSamples, tracerShot, bindTracer, hitTracer, tickFx, clearFx, dmgFloat, ejectShell, onShellBounce, muzzleSmoke } from './impacts.js';
-import { WEAPONS as WSRV, NAPALM, SMOKE, bulletAt, bulletDrop } from '../../server/combat.mjs';   // the server's own ballistics: the muzzle velocities, the drag and the bullet's fall
+import { WEAPONS as WSRV, GL, NAPALM, SMOKE, bulletAt, bulletDrop } from '../../server/combat.mjs';   // the server's own ballistics: the muzzle velocities, the drag and the bullet's fall
 import { makePhysics } from '../../server/physics.mjs';   // the server's own shot scan: the page predicts the punched walls by the same code
 
 /* ---------- online shooter: deathmatch on the city map ----------
@@ -58,6 +58,9 @@ const WEAPONS = [
   { name: 'M4A1', mag: 30, reloadMs: 1700, gapMs: 90, range: 170, pellets: 1, cone: 0, auto: true, base: 0.0018, burst: 0.0018, cap: 0.03, kick: 0.003, vol: 0.35, hear: 220 },
   { name: 'SCAR-L', mag: 30, reloadMs: 2000, gapMs: 110, range: 180, pellets: 1, cone: 0, auto: true, base: 0.0022, burst: 0.0026, cap: 0.04, kick: 0.0045, vol: 0.42, hear: 240 },
   { name: 'AR-15', mag: 30, reloadMs: 1800, gapMs: 105, range: 200, pellets: 1, cone: 0, auto: true, base: 0.0015, burst: 0.0015, cap: 0.025, kick: 0.0028, vol: 0.33, hear: 230 },
+  // the RG-6 hand grenade launcher: the trigger held fires the drum round by round; each is a grenade the server flies
+  // (combat.mjs GL), not a bullet — range is only the inventory's bar (its sight is graduated to 350 m)
+  { name: 'РГ-6', mag: 6, reloadMs: 3600, gapMs: 320, range: 350, pellets: 1, cone: 0, auto: true, launcher: true, base: 0.006, burst: 0.004, cap: 0.02, kick: 0.03, vol: 0.5, hear: 220 },
 ];
 // what the weapons of the table do not say themselves: the kick of one shot, how loud, how far it is heard, the size of the gun in your hands
 const FEEL = { kick: 0.0035, vol: 0.35, hear: 220, vm: 0.55 };
@@ -72,10 +75,11 @@ const DMG = [
   { dmg: 20, head: 36 },
   { dmg: 24, head: 44 },
   { dmg: 22, head: 42 },
+  { dmg: GL.dmg, head: GL.dmg },   // the RG-6: the blow at the heart of its blast (combat.mjs GL), the head no different
 ];
-const MP = { storm: false, on: false, ws: null, id: 0, name: '', clan: '', tag: '', hp: 100, dead: false, deadAt: 0, weapon: 0, nades: 2, smokes: 1, napalms: 1, lastNade: 0, burnAt: 0, lastBurnSnd: 0, spec: 0, specMode: 0, scope: false, zoom: 0, opticMag: 8, dotBoost: 0, dotBoostAt: 0, dotBoostCd: 0, ammo: [30, 6, 5, 12, 100, 30, 30, 30], reserve: [90, 24, 15, 36, 200, 90, 90, 90], meds: 0, lastMed: 0, noAmmoAt: 0, reloadAt: 0, reloadW: 0, lastShot: 0, firing: false, burst: 0, rtt: 0, rtts: [], pingT: 0, server: '', kills: 0, deaths: 0, board: [], win: 30, spawn: 0, kick: 0, sendT: 0, sights: { sight: 0, optic: 0 }, attach: [null, null, null, null, null, null, null, null], loadout: [0, 3], pack: [1, 2, 4, 5, 6, 7, ...Array(24).fill(null)] };   // two equipped guns + the ten-cell backpack (server/combat.mjs LOADOUT/PACK): a cell holds a gun index or a stored item ('sight', 'optic', 'med', 'nade'); sights: loose in the pack, attach: mounted per weapon
+const MP = { storm: false, on: false, ws: null, id: 0, name: '', clan: '', tag: '', hp: 100, dead: false, deadAt: 0, weapon: 0, nades: 2, smokes: 1, napalms: 1, lastNade: 0, burnAt: 0, lastBurnSnd: 0, spec: 0, specMode: 0, scope: false, zoom: 0, opticMag: 8, dotBoost: 0, dotBoostAt: 0, dotBoostCd: 0, ammo: [30, 6, 5, 12, 100, 30, 30, 30, 6], reserve: [90, 24, 15, 36, 200, 90, 90, 90, 18], meds: 0, lastMed: 0, noAmmoAt: 0, reloadAt: 0, reloadW: 0, lastShot: 0, firing: false, burst: 0, rtt: 0, rtts: [], pingT: 0, server: '', kills: 0, deaths: 0, board: [], win: 30, spawn: 0, kick: 0, sendT: 0, sights: { sight: 0, optic: 0 }, attach: [null, null, null, null, null, null, null, null, null], loadout: [0, 3], pack: [1, 2, 4, 5, 6, 7, 8, ...Array(23).fill(null)], glAim: false };   // two equipped guns + the ten-cell backpack (server/combat.mjs LOADOUT/PACK): a cell holds a gun index or a stored item ('sight', 'optic', 'med', 'nade'); sights: loose in the pack, attach: mounted per weapon
 // the pockets (keep server/combat.mjs in step: RESERVE and INV): the server owns them, the page only shows and predicts
-const RESERVE = [90, 24, 15, 36, 200, 90, 90, 90], NADE_MAX = 2, MED_MAX = 3;   // the ready belt caps: the surplus rides in the pack and refills the belt as it is spent
+const RESERVE = [90, 24, 15, 36, 200, 90, 90, 90, 18], NADE_MAX = 2, MED_MAX = 3;   // the ready belt caps: the surplus rides in the pack and refills the belt as it is spent
 // the aimed grenade throw: G takes the grenade in hand, the mouse aims it, the left button held down charges the power
 const NAIM = { on: false, charging: false, t0: 0, power: 0, full: false, at: 0 };
 const NTHROW = { at: 0, pw: 0, gone: false, kind: 'nade' };   // the throw just made: the arm follows through, then the weapon comes back up; gone: its grenade is in the air
@@ -295,10 +299,10 @@ function corpseOf(r, m) {
   c.vel = { x: (c.x - p.x) / dt, y: (c.y - p.y) / dt, z: (c.z - p.z) / dt };
   let dx, dz, spread;
   if (m.bd) { dx = m.bd[0]; dz = m.bd[2]; spread = 0.2; }   // the bullet's way: the body falls along it, into the struck zone
-  else { dx = -(m.dx || 0); dz = -(m.dz || 0); spread = m.w === 9 ? 0.24 : 1.1; }   // the blast's normal, almost exact
+  else { dx = -(m.dx || 0); dz = -(m.dz || 0); spread = m.w === 9 || m.w === 8 ? 0.24 : 1.1; }   // the blast's normal (a grenade, the RG-6's round), almost exact
   if (Math.hypot(dx, dz) < 0.01) { const a = Math.random() * 6.283; dx = Math.sin(a); dz = Math.cos(a); }   // no direction known: any way
   const a = Math.atan2(dx, dz) + (Math.random() - 0.5) * spread;
-  c.fall = { x: Math.sin(a), z: Math.cos(a), y: m.bd ? m.bd[1] : 0, zone: m.zone == null ? (m.head ? 1 : 0) : m.zone, head: !!m.head, nade: m.w === 9, soft: m.w === 10 || m.w === 11, vf: m.vf == null ? 1 : m.vf, roll: (Math.random() - 0.5) * 0.5 };   // a fall crumples in place
+  c.fall = { x: Math.sin(a), z: Math.cos(a), y: m.bd ? m.bd[1] : 0, zone: m.zone == null ? (m.head ? 1 : 0) : m.zone, head: !!m.head, nade: m.w === 9 || m.w === 8, soft: m.w === 10 || m.w === 11, vf: m.vf == null ? 1 : m.vf, roll: (Math.random() - 0.5) * 0.5 };   // a fall crumples in place
   return c;
 }
 function pose(r, t) {
@@ -329,11 +333,13 @@ const HAND_BOX = [   // [right hand, left hand] on the fallback boxes of each we
   [[0, -0.10, 0.14], [0, -0.03, -0.20]], [[0, -0.07, 0.24], [0, -0.03, -0.30]], [[0, -0.08, 0.02], [0, -0.04, -0.30]],
   [[0, -0.05, 0.02], [-0.06, -0.07, 0.0]], [[0, -0.06, 0.05], [0, -0.03, -0.18]],
   [[0, -0.10, 0.14], [0, -0.03, -0.20]], [[0, -0.10, 0.14], [0, -0.03, -0.22]], [[0, -0.10, 0.14], [0, -0.03, -0.20]],   // M4A1, SCAR-L, AR-15: rifle-like
+  [[0, -0.10, 0.12], [0, -0.06, -0.24]],   // RG-6: the pistol grip, the left hand on the fore grip ahead of the drum
 ];
 const HAND_REAL = [   // the same on the ready models (their grip is at the holder's origin, shifted in upgradeViewmodels)
   [[0.05, -0.06, 0.12], [0.03, -0.03, -0.18]], [[0.05, -0.05, 0.13], [0.02, -0.04, 0.0]], [[0.05, -0.05, 0.12], [0.02, -0.03, -0.04]],
   [[0.05, 0.045, 0.03], [0.02, 0.025, 0.015]], [[0.05, -0.05, 0.12], [0.02, -0.03, -0.01]],
   [[0.05, -0.06, 0.12], [0.02, -0.03, -0.01]], [[0.05, -0.06, 0.12], [0.02, -0.03, -0.01]], [[0.05, -0.06, 0.12], [0.02, -0.03, -0.01]],   // M4A1, SCAR-L, AR-15
+  [[0.05, -0.06, 0.12], [0.02, -0.07, -0.2]],   // RG-6
 ];
 function makeArm(dir) {   // a fist with a wrist and a sleeve reaching toward the elbow (off the frame)
   const g = new THREE.Group(), d = new THREE.Vector3(...dir).normalize(), z = new THREE.Vector3(0, 0, 1);
@@ -469,7 +475,7 @@ function zoneSoundTick(now0 = false) {
 function stopZoneSounds() { for (const h of zoneSnd.values()) h.stop(); zoneSnd.clear(); }
 function spot(x, y, z) { SV.set(x, y, z).applyMatrix4(camera.matrixWorldInverse); const d = SV.length(); return { d, pan: d > 0.5 ? 0.85 * SV.x / Math.max(0.5, Math.hypot(SV.x, SV.z)) : 0 }; }
 // the recorded shots are louder than the old synthetic bang: their own volumes, in the order of WEAPONS
-const SHOT_VOL = [0.55, 0.7, 0.75, 0.45, 0.55, 0.5, 0.6, 0.5];
+const SHOT_VOL = [0.55, 0.7, 0.75, 0.45, 0.55, 0.5, 0.6, 0.5, 0.8];
 // what a bullet hits, by the facade style of the cadastre (tools/process.js): wood, brick, plaster or metal
 const WALL_MAT = { 0: 'concrete', 1: 'stone', 2: 'stone', 3: 'concrete', 4: 'concrete', 5: 'wood', 6: 'metal', 12: 'metal', 13: 'metal', 14: 'concrete' };
 // a bullet stopped by a wall or the ground at distance len along d from o: the sound of the hit, if it is near enough to hear
@@ -521,6 +527,23 @@ function otherShot(m, rs) {
     }
   }
 }
+// a round of the RG-6 left a barrel (server/game.mjs launch; its 'nade' message is the shot): its copy flies from the
+// muzzle. Your own thump and flash were made at the click (launch); another's come now — the dull 'thoomp' later and
+// duller with distance, the flash lighting the street, the recoil of the figure
+function glShot(m) {
+  const own = m.by === MP.id;
+  if (own) { if (vm && vm.has(8)) vm.muzzle(MV); else ownFlash().group.getWorldPosition(MV); }
+  addNade(m, own && MP.weapon === 8 ? MV : null);
+  if (own) return;
+  const rs = remotes.get(m.by); if (rs) rs.shotAt = performance.now();
+  const s = spot(m.p[0], m.p[1], m.p[2]), hear = WEAPONS[8].hear;
+  if (s.d < 60) { near.x = m.p[0]; near.y = m.p[1] - 0.15; near.z = m.p[2]; near.t = 0; near.pow = 0.9 * (1 - s.d / 60); }
+  if (s.d < hear) {
+    const v = (1 - s.d / hear) * 25 / (25 + s.d);
+    let real = false; try { real = shotSound(ac(), actx.master, 8, SHOT_VOL[8] * v, s.d, s.pan); } catch (e) {}
+    if (!real) { bang(WEAPONS[8].vol * 0.85 * (1 - s.d / hear), true); tone(120, 45, 0.18, 0.3 * v, 'sine', s.d / 340); }
+  }
+}
 function tone(f0, f1, dur, vol, type = 'sine', delay = 0) {
   try {
     ac();
@@ -562,6 +585,7 @@ function fire(now) {
   if (MP.ammo[MP.weapon] <= 0) { reload(now); return; }
   statEvent('shot', {}, !!MP.local); MP.lastShot = now; MP.ammo[MP.weapon]--; MP.kick = 1;
   const eye = [P.x, P.y, P.z], rays = [], mine = [], yaw0 = P.yaw + punch.y, pitch0 = P.pitch + punch.p;   // the rays fly where the crosshair stands (the aim punch included): the shot's own recoil kicks the view only after they are computed — kicking first lifted every sniper shot 0.03 rad (1.7°) over the target, a clean miss past ~40 m
+  if (w.launcher) { launch(now, w, yaw0, pitch0); return; }
   for (let i = 0; i < w.pellets; i++) {
     const sp = spreadNow(), ang = Math.random() * 6.283, rad = sp * Math.sqrt(Math.random());
     const d = aim(yaw0 + Math.cos(ang) * rad, pitch0 + Math.sin(ang) * rad);
@@ -585,6 +609,21 @@ function fire(now) {
   if (MP.ammo[MP.weapon] <= 0) reload(now);
   updatePanel();
 }
+// the RG-6: one round along the aim (its spread already in the direction); the server flies it (game.mjs launch) and its
+// 'nade' brings the copy, which starts at the muzzle drawn here. The kick is a shove, not a bullet's twitch; the drum
+// turns, so no case flies out
+function launch(now, w, yaw0, pitch0) {
+  const sp = spreadNow(), ang = Math.random() * 6.283, rad = sp * Math.sqrt(Math.random()), d = aim(yaw0 + Math.cos(ang) * rad, pitch0 + Math.sin(ang) * rad);
+  MP.ws.send(JSON.stringify({ t: 'shoot', w: MP.weapon, rays: [[+d[0].toFixed(4), +d[1].toFixed(4), +d[2].toFixed(4)]] }));
+  P.pitch = Math.min(1.5, P.pitch + w.kick); P.yaw += (Math.random() - 0.5) * 0.012; MP.burst = Math.min(w.cap, MP.burst + w.burst);
+  if (vm && vm.has(MP.weapon)) { vm.fire(FLASH_SIZE[MP.weapon]); vm.muzzle(MV); }
+  else { const f = ownFlash(); f.fire(1, FLASH_SIZE[MP.weapon]); gun.updateWorldMatrix(true, false); f.group.getWorldPosition(MV); }
+  muzzleSmoke(MV.x, MV.y, MV.z, aim()); muzzleSmoke(MV.x, MV.y, MV.z, aim());   // a 40 mm round leaves a fat puff
+  let real = false; try { real = shotSound(ac(), actx.master, MP.weapon, SHOT_VOL[MP.weapon]); } catch (e) {}
+  if (!real) { bang(w.vol, true); tone(120, 45, 0.18, 0.35, 'sine'); }
+  if (MP.ammo[MP.weapon] <= 0) reload(now);
+  updatePanel();
+}
 let slotsT = 0;   // the weapon belt stays visible until this moment: a switch (keys, wheel, inventory) or a spawn shows it, then it fades away
 // take weapon i in hand: an equipped gun (a loadout slot) switches at once; a gun from the backpack is swapped into the
 // active slot first (the server is told, the page predicts the swap so the gun appears without waiting for the echo)
@@ -598,7 +637,7 @@ function switchWeapon(i) {
     MP.pack[pi] = MP.loadout[slot]; MP.loadout[slot] = i;   // the old gun takes the cell the new one left
     if (MP.ws && MP.ws.readyState === 1) MP.ws.send(JSON.stringify({ t: 'swap', w: i, slot }));
   }
-  MP.weapon = i; MP.firing = false; MP.scope = false; MP.dotBoostAt = 0; MP.dotBoost = 0; crossGap = CROSS[i].ring ? 20 : CROSS[i].gap * SET.crossGap; models.forEach((m, k) => { m.visible = k === i; }); if (vm) { vm.setWeapon(i); vm.equip(); } tone(300, 200, 0.06, 0.15, 'square'); slotsT = performance.now() + 1600; updatePanel();   // the reload keeps running: the server locks every weapon until it ends (server/game.mjs shoot)
+  MP.weapon = i; MP.firing = false; MP.scope = false; MP.glAim = false; MP.dotBoostAt = 0; MP.dotBoost = 0; crossGap = CROSS[i].ring ? 20 : CROSS[i].gap * SET.crossGap; models.forEach((m, k) => { m.visible = k === i; }); if (vm) { vm.setWeapon(i); vm.equip(); } tone(300, 200, 0.06, 0.15, 'square'); slotsT = performance.now() + 1600; updatePanel();   // the reload keeps running: the server locks every weapon until it ends (server/game.mjs shoot)
 }
 function reload(now) {
   const w = W(); MP.scope = false;
@@ -639,7 +678,7 @@ function updatePanel() {
   if (NAIM.on) nadeMenu();
   const sl = el('mpSlots'); if (sl.dataset.sig !== MP.loadout.join()) { sl.dataset.sig = MP.loadout.join(); sl.textContent = ''; MP.loadout.forEach(w => { const d = document.createElement('span'), b = document.createElement('b'), r = document.createElement('i'); d.title = WEAPONS[w].name; d.innerHTML = SLOT_SVG[w]; b.textContent = w + 1; d.append(b, r); sl.append(d); }); }
   [...sl.children].forEach((d, s) => { const w = MP.loadout[s]; d.classList.toggle('on', w === MP.weapon); d.querySelector('i').textContent = MP.reserve[w]; d.title = WEAPONS[w].name + ' · запас ' + MP.reserve[w]; });
-  const gunInfo = i => ({ i, name: WEAPONS[i].name, mag: MP.ammo[i], magSize: WEAPONS[i].mag, reserve: MP.reserve[i], on: i === MP.weapon, key: keyName(SET.keys['w' + (i + 1)]), dmg: DMG[i].dmg, head: DMG[i].head, pellets: WEAPONS[i].pellets, gapMs: WEAPONS[i].gapMs, range: WEAPONS[i].range, reloadMs: WEAPONS[i].reloadMs, auto: WEAPONS[i].auto, scope: !!WEAPONS[i].scope, attach: MP.attach[i] });
+  const gunInfo = i => ({ i, name: WEAPONS[i].name, mag: MP.ammo[i], magSize: WEAPONS[i].mag, reserve: MP.reserve[i], on: i === MP.weapon, key: keyName(SET.keys['w' + (i + 1)]), dmg: DMG[i].dmg, head: DMG[i].head, pellets: WEAPONS[i].pellets, gapMs: WEAPONS[i].gapMs, range: WEAPONS[i].range, reloadMs: WEAPONS[i].reloadMs, auto: WEAPONS[i].auto, scope: !!WEAPONS[i].scope, launcher: !!WEAPONS[i].launcher, attach: MP.attach[i] });
   renderInv({ weapons: MP.loadout.map(gunInfo), pack: MP.pack.map(w => w == null ? null : typeof w === 'number' ? gunInfo(w) : { kind: w, name: KINDS[w].name }), nades: MP.nades, smokes: MP.smokes, napalms: MP.napalms, nadeMax: NADE_MAX, meds: MP.meds, medMax: MED_MAX, sights: MP.sights, hp: MP.hp, medKey: keyName(SET.keys.med), nadeKey: keyName(SET.keys.grenade), smokeKey: keyName(SET.keys.smoke), napalmKey: keyName(SET.keys.napalm), reloadKey: keyName(SET.keys.reload), reloadW: MP.reloadAt ? MP.loadout.indexOf(MP.reloadW) : -1, reloadAt: MP.reloadAt, name: MP.name, kills: MP.kills, deaths: MP.deaths });
   el('mpScore').textContent = MP.kills + ' · ' + MP.deaths; el('mpFps').textContent = PERF.fps + ' кадр/с';
   el('mpMeName').textContent = MP.name ? (MP.tag ? '[' + MP.tag + '] ' : '') + MP.name : 'Вы'; el('mpMeDot').className = 'dot tf';
@@ -703,21 +742,21 @@ function feed(text, cls) {
 // the death card (#mpDead): a small caption («Вас убил», or «Вы погибли» when nobody did), the big line (the killer, or
 // what it was) and the line of how: the weapon, the head, how far. The last 'hurt' brings the death with the killer's
 // name (die), the 'kill' that follows it the weapon and the distance (deadHow)
-const DEATH_WHY = { fall: 'Падение с высоты', fire: 'Огонь напалма', storm: 'Шторм за кругом', nade: 'Своя граната' };
+const DEATH_WHY = { fall: 'Падение с высоты', fire: 'Огонь напалма', storm: 'Шторм за кругом', nade: 'Своя граната', gl: 'Своя граната РГ-6' };
 function deadCard(kick, title, how) {
   const k = el('mpDeadKick'), h = el('mpDeadHow'); k.textContent = kick; k.hidden = !kick; el('mpDeadBy').textContent = title; h.textContent = '';
   for (const [t, c] of how) { const s = document.createElement('span'); s.textContent = t; if (c) s.className = c; h.append(s); }
 }
 function deadHow(m) {
-  if (m.killer === m.victim || m.w === 10 || m.w === 12) { const why = DEATH_WHY[{ 9: 'nade', 10: 'fall', 11: 'fire', 12: 'storm' }[m.w]]; if (why) deadCard('Вы погибли', why, []); return; }
+  if (m.killer === m.victim || m.w === 10 || m.w === 12) { const why = DEATH_WHY[{ 8: 'gl', 9: 'nade', 10: 'fall', 11: 'fire', 12: 'storm' }[m.w]]; if (why) deadCard('Вы погибли', why, []); return; }
   const d = Math.hypot(m.dx || 0, m.dz || 0), how = [[m.w === 9 ? 'Граната' : m.w === 11 ? 'Напалм' : (WEAPONS[m.w] || {}).name]];
   if (m.head) how.push(['в голову', 'hd']);
-  if (m.w < 9 && d >= 2) how.push([Math.round(d) + ' м']);
+  if (m.w < 8 && d >= 2) how.push([Math.round(d) + ' м']);   // the distance to the shooter, not to a grenade's blast
   deadCard('Вас убил', labelOf(m.killer, m.kn), how.filter(h => h[0]));
 }
 function die(byName, byId, why) {
   STATE.mpDead = true; document.body.classList.add('dead'); MP.spec = remotes.has(byId) ? byId : 0;   // watch the one who killed you first
-  MP.dead = true; MP.deadAt = performance.now(); MP.firing = false; MP.scope = false; gun.visible = false; closeInv(); nadeCancel(); punchReset();
+  MP.dead = true; MP.deadAt = performance.now(); MP.firing = false; MP.scope = false; MP.glAim = false; gun.visible = false; closeInv(); nadeCancel(); punchReset();
   if (document.pointerLockElement) document.exitPointerLock();
   if (stormOn()) { el('mpDead').hidden = true; el('stormDead').hidden = false; }   // one life in the storm: the place comes with 'stormDead', no respawn — the dead watch the end
   else {
@@ -906,6 +945,20 @@ function nadeView(now) {
 const nadeArcs = [...document.querySelectorAll('#nadeUi .ng-fill')];
 function nadeGauge(pw) { const o = (59.34 * (1 - pw)).toFixed(2); for (const a of nadeArcs) a.style.strokeDashoffset = o; }
 const NADE_FROM = new THREE.Vector3();
+/* The RG-6's sight: with the right button the flight of its round is drawn — the same step the server flies it
+   (nades.js showNadePreview, kind 'gl') from the muzzle along the aim — to where it strikes, and the disc of its blast
+   lies there; a strike nearer than GL.arm shows no disc (a dud). The distance shows under the crosshair as for a throw. */
+let glArc = false;
+function glAimTick() {
+  const on = MP.glAim && W().launcher && !MP.dead && !NAIM.on && (STATE.locked || STATE.touch);
+  if (!on) { if (glArc) { glArc = false; hideNadePreview(); el('nadeUi').hidden = true; } return; }
+  const d = aim(P.yaw + punch.y, P.pitch + punch.p);
+  if (vm && vm.has(MP.weapon)) vm.muzzle(NADE_FROM); else ownFlash().group.getWorldPosition(NADE_FROM);
+  const r = showNadePreview([P.x + d[0] * MUZZLE, P.y + d[1] * MUZZLE, P.z + d[2] * MUZZLE], [d[0] * GL.speed, d[1] * GL.speed, d[2] * GL.speed], 0.5, NADE_FROM, 'gl');
+  if (!glArc) { const u = el('nadeUi'); u.hidden = false; u.dataset.full = '0'; u.dataset.kind = 'gl'; nadeGauge(0); el('nadeHint').textContent = 'РГ-6: ЛКМ — огонь · граната взводится через ' + GL.arm + ' м · отпустить ПКМ — убрать дугу'; }
+  glArc = true;
+  const m = r.hit ? String(Math.round(r.dist)) : '—'; if (el('nadeDist').textContent !== m) el('nadeDist').textContent = m;
+}
 // every frame while the grenade is in hand: the charge grows, the arc follows the aim and the power
 function nadeAimTick(now) {
   if (!NAIM.on) return;
@@ -1012,7 +1065,7 @@ function onMsg(m) {
       nadeCancel(); punchReset();
       const [x, z] = freeSpot(m.x, m.z); P.x = x; P.z = z; P.eye = 1.7; P.up = 0; P.vy = 0; P.vx = P.vz = 0; P.kx = P.kz = 0; P.fallTop = 0; P.landH = 0; P.land = 0; P.crouch = false; P.fly = false; P.y = 1.7 + terrainH(x, z); P.yaw = m.yaw; P.pitch = 0; STATE.mapTimer = 0; STATE.lodTimer = 0;
       if (!MP.started) { MP.started = true; enterFight(); }
-      MP.loadout = Array.isArray(m.loadout) ? m.loadout.slice() : [0, 3]; MP.pack = Array.isArray(m.pack) ? m.pack.slice() : [1, 2, 4, 5, 6, 7, null, null, null, null]; MP.weapon = MP.loadout[0]; MP.scope = false; MP.dotBoostAt = 0; MP.dotBoost = 0; models.forEach((mm, k) => { mm.visible = k === MP.weapon; }); MP.hp = m.hp; MP.ammo = m.mag ? m.mag.slice() : WEAPONS.map(w => w.mag); MP.reserve = m.reserve ? m.reserve.slice() : RESERVE.slice(); MP.meds = m.meds ?? 0; MP.reloadAt = 0; MP.dead = false; STATE.mpDead = false; document.body.classList.remove('dead'); MP.spec = 0; MP.nades = m.nades ?? 2; MP.smokes = m.smokes ?? 1; MP.napalms = m.napalms ?? 1; MP.sights = m.sights ? { ...m.sights } : { sight: 0, optic: 0 }; MP.attach = Array.isArray(m.attach) ? m.attach.slice() : [null, null, null, null, null, null, null, null]; syncVm(); clearNades(); gun.visible = true; if (vm) { vm.setWeapon(MP.weapon); vm.equip(); } el('mpDead').hidden = true; el('stormDead').hidden = true; el('mpEnd').hidden = true; clearInterval(endTimer); stopStormAuto(); slotsT = performance.now() + 2600; updatePanel();   // the belt greets the spawn, then hides
+      MP.loadout = Array.isArray(m.loadout) ? m.loadout.slice() : [0, 3]; MP.pack = Array.isArray(m.pack) ? m.pack.slice() : [1, 2, 4, 5, 6, 7, 8, ...Array(23).fill(null)]; MP.weapon = MP.loadout[0]; MP.scope = false; MP.dotBoostAt = 0; MP.dotBoost = 0; models.forEach((mm, k) => { mm.visible = k === MP.weapon; }); MP.hp = m.hp; MP.ammo = m.mag ? m.mag.slice() : WEAPONS.map(w => w.mag); MP.reserve = m.reserve ? m.reserve.slice() : RESERVE.slice(); MP.meds = m.meds ?? 0; MP.reloadAt = 0; MP.dead = false; STATE.mpDead = false; document.body.classList.remove('dead'); MP.spec = 0; MP.nades = m.nades ?? 2; MP.smokes = m.smokes ?? 1; MP.napalms = m.napalms ?? 1; MP.sights = m.sights ? { ...m.sights } : { sight: 0, optic: 0 }; MP.attach = Array.isArray(m.attach) ? m.attach.slice() : WEAPONS.map(() => null); syncVm(); clearNades(); gun.visible = true; if (vm) { vm.setWeapon(MP.weapon); vm.equip(); } el('mpDead').hidden = true; el('stormDead').hidden = true; el('mpEnd').hidden = true; clearInterval(endTimer); stopStormAuto(); slotsT = performance.now() + 2600; updatePanel();   // the belt greets the spawn, then hides
       MP.ws.send(JSON.stringify({ t: 'state', x: P.x, y: P.y, z: P.z, yaw: P.yaw, pitch: P.pitch }));   // the server has the point as asked: tell it where the player really stands
       if (!STATE.touch && canvas.requestPointerLock) { canvas.focus(); try { const pr = canvas.requestPointerLock(); if (pr && pr.catch) pr.catch(() => {}); } catch (e) {} }   // the touch fight has no pointer lock (src/game/mobile.js)
       break;
@@ -1080,12 +1133,13 @@ function onMsg(m) {
       P.vy = Math.min(P.vy + m.vy, 16);
       break;
     }
-    case 'kill': { feed(m.w === 12 ? labelOf(m.victim, m.vn) + '  ⚡ поглощён штормом' : labelOf(m.killer, m.kn) + '  ➜  ' + labelOf(m.victim, m.vn) + (m.w === 9 ? '  (граната)' : m.w === 11 ? '  (напалм)' : m.w === 10 ? '  (падение)' : m.head ? '  (в голову)' : ''), m.killer === MP.id ? 'mine' : m.victim === MP.id ? 'dead' : ''); if (m.killer === MP.id) { MP.kills++; if (m.victim !== MP.id) statEvent('kill', m, !!MP.local); } if (m.victim === MP.id) { MP.deaths++; statEvent('death', {}, !!MP.local); if (!MP.dead) die(m.w === 10 ? '' : m.kn, m.killer); if (!stormOn()) deadHow(m); } else { const rv = remotes.get(m.victim); if (rv && rv.buf.length) { rv.fallT = performance.now(); rv.corpse = corpseOf(rv, m); } } updatePanel(); break; }
+    case 'kill': { feed(m.w === 12 ? labelOf(m.victim, m.vn) + '  ⚡ поглощён штормом' : labelOf(m.killer, m.kn) + '  ➜  ' + labelOf(m.victim, m.vn) + (m.w === 9 ? '  (граната)' : m.w === 8 ? '  (РГ-6)' : m.w === 11 ? '  (напалм)' : m.w === 10 ? '  (падение)' : m.head ? '  (в голову)' : ''), m.killer === MP.id ? 'mine' : m.victim === MP.id ? 'dead' : ''); if (m.killer === MP.id) { MP.kills++; if (m.victim !== MP.id) statEvent('kill', m, !!MP.local); } if (m.victim === MP.id) { MP.deaths++; statEvent('death', {}, !!MP.local); if (!MP.dead) die(m.w === 10 ? '' : m.kn, m.killer); if (!stormOn()) deadHow(m); } else { const rv = remotes.get(m.victim); if (rv && rv.buf.length) { rv.fallT = performance.now(); rv.corpse = corpseOf(rv, m); } } updatePanel(); break; }
     case 'alive': { const r = remotes.get(m.id); if (r) { r.buf.length = 0; r.fallT = 0; } break; }
     case 'board': MP.board = m.board; { const me = m.board.find(e => e.id === MP.id); if (me) { MP.clan = me.clan || ''; MP.tag = me.tag || ''; holyMe(holyUnit()); P.speedMul = holySpeedMul(); } }   // the own team first: the others' tags are read against it
       for (const e of m.board) { const r = addRemote(e.id, e.name, e.char); if (r) { r.name = label(e); r.clan = e.clan || ''; r.tag.textContent = r.name; r.tag.classList.toggle('clan', !!MP.clan && r.clan === MP.clan); const char = parseChar(e.char); if (char !== r.char) { r.char = char; rebuildAvatar(r); } } if (e.id === MP.id) { MP.kills = e.kills; MP.deaths = e.deaths; } } for (const id of [...remotes.keys()]) if (!m.board.some(e => e.id === id)) dropRemote(id); drawBoard(); updatePanel(); if (voice) voice.setPeers(m.board.filter(e => e.id !== MP.id && !e.bot).map(e => e.id)); break;
     case 'left': dropRemote(m.id); break;
-    case 'nade': { const own = m.by === MP.id && !!NTHROW.at; addNade(m, own ? (vm && vm.canNade ? vm.nadeAt(MV) : nadeBall.getWorldPosition(MV)) : null); if (own) NTHROW.gone = true; } if (m.by !== MP.id) { const rt = remotes.get(m.by); if (rt) rt.throwAt = performance.now(); const dd = Math.hypot(m.p[0] - P.x, m.p[2] - P.z); if (dd < 40) tone(500, 300, 0.08, 0.1 * (1 - dd / 40), 'triangle'); } break;
+    case 'dud': { dudNade(m); const s = spot(m.x, m.y, m.z); if (s.d < 50) { try { nadeBounce(ac(), actx.master, 'ground', 0.6 * (1 - s.d / 50), s.d, s.pan); } catch (e) {} } break; }   // an RG-6 round struck short of arming: a clink, no blast
+    case 'nade': if (m.kind === 'gl') { glShot(m); break; } { const own = m.by === MP.id && !!NTHROW.at; addNade(m, own ? (vm && vm.canNade ? vm.nadeAt(MV) : nadeBall.getWorldPosition(MV)) : null); if (own) NTHROW.gone = true; } if (m.by !== MP.id) { const rt = remotes.get(m.by); if (rt) rt.throwAt = performance.now(); const dd = Math.hypot(m.p[0] - P.x, m.p[2] - P.z); if (dd < 40) tone(500, 300, 0.08, 0.1 * (1 - dd / 40), 'triangle'); } break;
     case 'zone': {   // the smoke screen or the burning patch: the grenade's copy goes into it (nades.js)
       addZone(m);
       const dd = Math.hypot(m.x - P.x, m.z - P.z), hear = 120;
@@ -1126,13 +1180,14 @@ function onMsg(m) {
     case 'attach': if (m.id === MP.id) { MP.attach = m.attach.slice(); syncVm(); updatePanel(); } else { const r = remotes.get(m.id); if (r) { r.attach = m.attach; if (r.av) m.attach.forEach((k, w) => r.av.setAttach(w, k)); } } break;
     case 'heal': { const got = m.hp - MP.hp; MP.hp = m.hp; MP.meds = m.meds; if (!m.quiet) { const auto = autoMedAt && performance.now() - autoMedAt < 2000; autoMedAt = 0; feed((auto ? 'Автоаптечка' : 'Аптечка') + ': +' + got + ' HP', 'sys'); tone(440, 660, 0.16, 0.25, 'sine'); } updatePanel(); break; }   // quiet: the race's regen and the prize top-up, no kit fanfare
     case 'boom': {
-      const surf = boomNade(m), dd = Math.hypot(m.x - P.x, m.z - P.z), hear = 300; if (dd < hear) { const v = 1 - dd / hear; let real = false; try { real = boomSound(ac(), actx.master, 1.1 * v, dd, spot(m.x, P.y, m.z).pan, surf); } catch (e) {} if (!real) { bang(1.1 * v, true); tone(80, 35, 0.6, 0.5 * v, 'sine'); } }
+      const gl = m.k === 'gl', K = gl ? 0.75 : 1;   // the RG-6's round: a smaller blast — quieter, a shorter reach of the flash and the deafness
+      const surf = boomNade(m), dd = Math.hypot(m.x - P.x, m.z - P.z), hear = 300; if (dd < hear) { const v = (1 - dd / hear) * K; let real = false; try { real = boomSound(ac(), actx.master, 1.1 * v, dd, spot(m.x, P.y, m.z).pan, surf); } catch (e) {} if (!real) { bang(1.1 * v, true); tone(80, 35, 0.6, 0.5 * v, 'sine'); } }
       if (m.w != null) { if (dd < 6 && !MP.dead) deafen(0.4 * (1 - dd / 6), dd / 340); break; }   // under water: no flash, a dull thump
-      if (dd < 14 && !MP.dead) {   // the white of the flash: full when you look at it, a little from the side or behind
+      if (dd < 14 * K && !MP.dead) {   // the white of the flash: full when you look at it, a little from the side or behind
         const look = dd < 1 ? 1 : Math.max(0, -(Math.sin(P.yaw) * (m.x - P.x) + Math.cos(P.yaw) * (m.z - P.z)) / dd);
-        el('mpFlash').hidden = false; el('mpFlash').style.opacity = String(0.8 * (1 - dd / 14) * (0.3 + 0.7 * look)); setTimeout(() => { el('mpFlash').hidden = true; }, 220);
+        el('mpFlash').hidden = false; el('mpFlash').style.opacity = String(0.8 * (1 - dd / (14 * K)) * (0.3 + 0.7 * look)); setTimeout(() => { el('mpFlash').hidden = true; }, 220);
       }
-      if (dd < 11 && !MP.dead) deafen(1 - dd / 11, dd / 340);
+      if (dd < 11 * K && !MP.dead) deafen(1 - dd / (11 * K), dd / 340);
       break;
     }
     case 'say': addLine(m, MP.id); if (m.id !== MP.id) tone(900, 700, 0.05, 0.08, 'sine'); break;
@@ -1278,7 +1333,7 @@ canvas.addEventListener('wheel', e => {
 }, { passive: false });
 canvas.addEventListener('contextmenu', e => { if (MP.on) e.preventDefault(); });
 canvas.addEventListener('mousedown', e => {
-  if (MP.on && e.button === 2) { if (NAIM.on) { nadeCancel(); return; } if ((W().scope || MP.attach[MP.weapon]) && !MP.dead && !MP.reloadAt) MP.scope = SET.aimToggle ? !MP.scope : true; }   // right button: the sniper's own scope, or the sight mounted on any weapon; held, or a click in and a click out (Настройки → Оптика)
+  if (MP.on && e.button === 2) { if (NAIM.on) { nadeCancel(); return; } if ((W().scope || MP.attach[MP.weapon]) && !MP.dead && !MP.reloadAt) MP.scope = SET.aimToggle ? !MP.scope : true; if (W().launcher && !MP.dead) MP.glAim = SET.aimToggle ? !MP.glAim : true; }   // right button: the sniper's own scope, or the sight mounted on any weapon; held, or a click in and a click out (Настройки → Оптика). The RG-6: the arc of its round (glAimTick)
   if (!MP.on || e.button !== 0) return;
   if (MP.dead) {   // the follow views: the click takes the next player; the free camera: it takes the mouse back
     if (MP.specMode === 2) { if (!STATE.touch && !STATE.locked && canvas.requestPointerLock) { try { const pr = canvas.requestPointerLock(); if (pr && pr.catch) pr.catch(() => {}); } catch (err) {} } }
@@ -1290,7 +1345,7 @@ canvas.addEventListener('mousedown', e => {
 });
 window.addEventListener('mouseup', e => {
   if (e.button === 0) { MP.firing = false; if (NAIM.on && NAIM.charging) { NAIM.charging = false; throwNade(NAIM.power); } }   // the release throws with the gathered power
-  if (e.button === 2 && !SET.aimToggle) MP.scope = false;
+  if (e.button === 2 && !SET.aimToggle) { MP.scope = false; MP.glAim = false; }
 });
 window.addEventListener('keydown', e => {
   if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;   // typing in the chat box
@@ -1307,7 +1362,7 @@ window.addEventListener('keydown', e => {
   else if (e.code === SET.keys.napalm) { closeInv(); nadePrep('napalm'); }
   else if (e.code === SET.keys.reload) { closeInv(); nadeCancel(); reload(performance.now()); }
   else if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') { const t = performance.now(); if (MP.scope && MP.attach[MP.weapon] === 'sight' && !MP.dead && !MP.reloadAt && MP.zoom > 0.6 && !MP.dotBoostAt && t >= MP.dotBoostCd) { MP.dotBoostAt = t; tone(680, 920, 0.06, 0.14, 'sine'); } }   // the red dot's brief extra zoom on Shift, only while aiming through it (a press starts one peek; holding does not extend it)
-  else if (e.code === SET.keys.w1) switchWeapon(0); else if (e.code === SET.keys.w2) switchWeapon(1); else if (e.code === SET.keys.w3) switchWeapon(2); else if (e.code === SET.keys.w4) switchWeapon(3); else if (e.code === SET.keys.w5) switchWeapon(4); else if (e.code === SET.keys.w6) switchWeapon(5); else if (e.code === SET.keys.w7) switchWeapon(6); else if (e.code === SET.keys.w8) switchWeapon(7);
+  else if (e.code === SET.keys.w1) switchWeapon(0); else if (e.code === SET.keys.w2) switchWeapon(1); else if (e.code === SET.keys.w3) switchWeapon(2); else if (e.code === SET.keys.w4) switchWeapon(3); else if (e.code === SET.keys.w5) switchWeapon(4); else if (e.code === SET.keys.w6) switchWeapon(5); else if (e.code === SET.keys.w7) switchWeapon(6); else if (e.code === SET.keys.w8) switchWeapon(7); else if (e.code === SET.keys.w9) switchWeapon(8);
   else if (e.code === SET.keys.board) { e.preventDefault(); el('mpBoard').hidden = false; drawBoard(); }
   else if ((e.code === 'Enter' || (e.code === 'Space' && MP.specMode !== 2)) && MP.dead) { e.preventDefault(); respawn(); }   // in the free camera Space is up, Enter respawns
 });
@@ -1325,7 +1380,8 @@ const CROSS = [
   { gap: 8, len: 10, th: 2.5 },   // machine gun
   { gap: 5, len: 9, th: 2 },        // M4A1
   { gap: 6, len: 9, th: 2.2 },      // SCAR-L
-  { gap: 4.5, len: 8, th: 1.8 } ];  // AR-15
+  { gap: 4.5, len: 8, th: 1.8 },    // AR-15
+  { gap: 7, len: 8, th: 2.2 } ];    // RG-6
 const crossEl = $('cross'), crossRe = crossEl.querySelector('.c-re circle');
 const scopeMag = $('mpScopeMag'), dotHint = $('mpDotHint');   // the optic's magnification label, the red dot's Shift hint
 let crossGap = 6, crossKey = '';
@@ -1398,7 +1454,7 @@ function nadeWarnTick() {
   const w = el('nadeWarn');
   let best = null, bd = 1e9;
   for (const n of liveNades()) {
-    if (n.by === MP.id || n.kind === 'smoke' || (n.wet && n.kind === 'nade')) continue;   // the smoke is cover, not a threat; a frag under water hurts nobody
+    if (n.by === MP.id || n.kind === 'smoke' || n.kind === 'gl' || (n.wet && n.kind === 'nade')) continue;   // gl: the RG-6's round is there before any warning could help   // the smoke is cover, not a threat; a frag under water hurts nobody
     const r = remotes.get(n.by); if (r && isMate(r)) continue;   // the own team's grenades spare us
     const d = Math.hypot(n.p[0] - P.x, n.p[1] - P.y, n.p[2] - P.z);
     if (d < 12 && d < bd) { bd = d; best = n; }
@@ -1458,7 +1514,7 @@ function mpTick(dt) {
     if (scoped && !dot) { scopeBdc(fov); if (at === 'optic') { scopeMag.hidden = false; const lbl = MP.opticMag + '×'; if (scopeMag.textContent !== lbl) scopeMag.textContent = lbl; } else scopeMag.hidden = true; }
     if (dot) { dotHint.hidden = !!MP.dotBoostAt; dotHint.classList.toggle('cd', !MP.dotBoostAt && now < MP.dotBoostCd); }   // the hint dims while the peek recharges
     gun.visible = !MP.dead && !nv && (mode === 'sight' || MP.zoom < 0.5); }   // the grenade in hand (and the throw) replaces the gun; the long zoom hides the arms, the red dot keeps them
-  ownSteps(dt); tickNades(dt); zoneSoundTick(); nadeWarnTick(); tickItems(dt, now); cargoTick(dt); holyTick(dt); siegeTick(dt); spectate(dt, now); nadeAimTick(now); nadeHandTick(nv);
+  ownSteps(dt); tickNades(dt); zoneSoundTick(); nadeWarnTick(); tickItems(dt, now); cargoTick(dt); holyTick(dt); siegeTick(dt); spectate(dt, now); nadeAimTick(now); glAimTick(); nadeHandTick(nv);
   if (marks.size) MARK_MAT.opacity = 0.26 + 0.1 * Math.sin(now * 0.006);   // the mark's pillar breathes
   if (P.landH > 0) { const h = P.landH; P.landH = 0; if (h > FALL.safe && !MP.dead && MP.ws.readyState === 1) MP.ws.send(JSON.stringify({ t: 'fall', h: +h.toFixed(2) })); }   // a hard landing: the height goes to the server, which owns the damage
   if (MP.reloadAt && now - MP.reloadAt >= WEAPONS[MP.reloadW].reloadMs) {   // the local picture of the reload; the server's 'inv' message is the truth. It finishes on the weapon that started it, even if another is in hand now

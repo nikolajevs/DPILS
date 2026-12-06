@@ -58,6 +58,18 @@ This work is based on the models above, each by its author, licensed under [CC-B
 
 Итог: M4A1 2,04 МБ / 58,6 тыс. треугольников, SCAR-L 0,86 МБ / 21,4 тыс., AR-15 1,07 МБ / 28,5 тыс. Хват обеих рук, площадка коллиматора и место оптики 8x для каждого — в таблицах `HOLD`, `SIGHT_MOUNT` и `OPTIC_MOUNT` ([src/game/viewmodel.js](../src/game/viewmodel.js)); статы — в `WEAPONS` ([server/combat.mjs](../server/combat.mjs) и [src/game/mp.js](../src/game/mp.js)). Все три лежат в рюкзаке с начала боя (`PACK`) и меняются с экипированным стволом клавишами 6–8 или из инвентаря. Для скачивания с Sketchfab нужен аккаунт и его API-токен.
 
+## Ручной гранатомёт РГ-6 (`fp_rg6.glb`)
+
+**CC BY 4.0**, атрибуция обязательна:
+
+| Слот | Файл | Модель | Автор | Лицензия |
+|---|---|---|---|---|
+| 9 РГ-6 | `fp_rg6.glb` | [RG-6 Grenade Launcher](https://sketchfab.com/3d-models/rg-6-grenade-launcher-d911c28d568c4dec838d67760f323d98) | [Sassiska](https://sketchfab.com/Sassiska) | [CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/) |
+
+This work is based on "RG-6 Grenade Launcher" by Sassiska, licensed under [CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/).
+
+Собирается тем же [tools/fp-weapons.mjs](../tools/fp-weapons.mjs) (`node tools/fp-weapons.mjs rg6 <каталог>`, в каталоге подпапка `rg6/` с `scene.gltf` из zip со Sketchfab). Источник — один меш в произвольных единицах (1295 по длине), дуло уже на +z, верх на +y: масштаб 0,00058 (0,75 м в игре, барабан ≈ 0,2 м), начало координат — верх пистолетной рукояти; текстуры 2048 px сжаты в WebP 1024 (metal/rough — 512). Итог 0,61 МБ / 18,6 тыс. треугольников. Хват: правая рука на пистолетной рукояти, левая на передней вертикальной ручке под стволом (`HOLD` в [src/game/viewmodel.js](../src/game/viewmodel.js)).
+
 ## Персонажи
 
 Четыре выбираемых персонажа игры (прежние мужчина и женщина Quaternius и пешеходы удалены). Тела и анимации — **CC BY 4.0** (Sketchfab), атрибуции ниже. Сборка — [tools/character.mjs](../tools/character.mjs) (обобщён из [tools/soldier.mjs](../tools/soldier.mjs)): штатное оружие и витринные подставки вырезаны, текстуры сжаты в WebP ≤1024 px, клипы ретаргетятся на скелет каждого тела (Mixamo напрямую, 2B — через таблицу костей 3ds Max biped; руки клипа Carry — по абсолютной мировой ориентации источника), файл пакуется meshopt. Клипы тела после этого пересобраны [tools/char-clips.mjs](../tools/char-clips.mjs) (от bind-позы, с клипами шагов во все стороны и приседа — ниже). **Модели не перекрашиваются** — текстуры сохраняются как есть ради качества; в будущем у двух команд будут свои модели.

@@ -12,7 +12,7 @@
    (WEAPONS.vel) and the damage lands when the bullet arrives, not at the click. The hit is still judged against the target
    as the shooter saw it at the click (the position rewound by the shooter's lag, frozen for the flight), so “shoot where
    you see” holds while the bullet takes its time to get there. */
-import { CARGO, FALL, HIT, HOLY, INV, ITEMS, LOADOUT, NADE, NADE_KINDS, NADE_STEP, NAPALM, PACK, RELOAD_MS, RESERVE, RULES as R, SIEGE, SMOKE, SPAWN, WEAPONS, W_FALL, W_FIRE, W_NADE, W_STORM, bulletAt, bulletDir, domeFront, dragDist, dragTime, fireUnder, napalmCells, rayHit, rayToSegment, smokeCore } from './combat.mjs';
+import { CARGO, FALL, GL, HIT, HOLY, INV, ITEMS, LOADOUT, NADE, NADE_KINDS, NADE_STEP, NAPALM, PACK, RELOAD_MS, RESERVE, RULES as R, SIEGE, SMOKE, SPAWN, WEAPONS, W_FALL, W_FIRE, W_GL, W_NADE, W_STORM, bulletAt, bulletDir, domeFront, dragDist, dragTime, fireUnder, napalmCells, rayHit, rayToSegment, smokeCore } from './combat.mjs';
 import { MATCH as MATCHC, STORM as STORMC, matchAt, pickFinal, stageCircle, stormField, stormPlan } from './storm.mjs';
 import { LEVELS, botName, createBrain } from './bots.mjs';
 import { DAY_MS, dayPhase } from './daycycle.mjs';
@@ -303,19 +303,21 @@ export function createGame(opts) {
   function explode(n) {
     nades.delete(n.id);
     if (n.kind === 'smoke' || n.kind === 'napalm') { layZone(n); return; }
+    // the frag's blast, or the smaller one of the launcher's round (GL): its reach, its blow, its push, its line in the kill feed
+    const K = n.kind === 'gl' ? GL : NADE, W = n.kind === 'gl' ? W_GL : W_NADE;
     // under water (n.wet): the page throws a column of water (w: the surface) and the water takes the fragments — no blow
-    all({ t: 'boom', id: n.id, x: n.p[0], y: n.p[1], z: n.p[2], w: n.wet ? +n.ws.toFixed(2) : undefined });
+    all({ t: 'boom', id: n.id, x: n.p[0], y: n.p[1], z: n.p[2], w: n.wet ? +n.ws.toFixed(2) : undefined, k: n.kind === 'gl' ? 'gl' : undefined });
     if (roundOver || n.wet) return; const thrower = players.get(n.by);
     const blocked = (o, pt) => { const bx = pt[0] - o[0], by = pt[1] - o[1], bz = pt[2] - o[2], l = Math.hypot(bx, by, bz); return l > 0.6 && world.freePath(o, [bx / l, by / l, bz / l], l) < l - 0.7; };
     for (const v of players.values()) {
       if (!v.alive || !thrower) continue; if (ally(thrower, v)) continue;   // the own side (the own team in the free-for-all) is spared
       const c = [v.x, v.y - 0.41 * v.eye, v.z], o = [n.p[0], n.p[1] + 0.3, n.p[2]], dx = c[0] - o[0], dy = c[1] - o[1], dz = c[2] - o[2], d = Math.hypot(dx, dy, dz);
-      if (d >= NADE.radius || (v !== thrower && now() <= v.protectUntil)) continue;
+      if (d >= K.radius || (v !== thrower && now() <= v.protectUntil)) continue;
       // two rays, chest and head: a corner that hides one leaves the other half the blow; only both closed is a bunker
       const cover = (blocked(o, c) ? 1 : 0) + (blocked(o, [v.x, v.y - HIT.headDrop, v.z]) ? 1 : 0);
       if (cover === 2) continue;
-      const k = (1 - d / NADE.radius) * (cover ? 0.5 : 1), self = v === thrower ? NADE.self : 1;
-      hurt(thrower, v, Math.round(NADE.dmg * k * self), 0, W_NADE, n.p);
+      const k = (1 - d / K.radius) * (cover ? 0.5 : 1), self = v === thrower ? K.self : 1;
+      hurt(thrower, v, Math.round(K.dmg * k * self), 0, W, n.p);
       if (!v.alive) continue;   // the dead stay where they fell
       // the blast throws too: a velocity away from the blast, fading with the damage, plus a kick up (NADE.push).
       // The player's client adds it to the jump and a decaying slide ('push'), a bot slides here on the server.
@@ -323,7 +325,7 @@ export function createGame(opts) {
       let ux, uy, uz;
       if (d < 0.5) { const a = Math.random() * 6.283, l = Math.hypot(1, 0.8); ux = Math.cos(a) / l; uz = Math.sin(a) / l; uy = 0.8 / l; }
       else { ux = dx / d; uy = dy / d; uz = dz / d; }
-      const s = NADE.push * k * self, vx = ux * s, vz = uz * s, vy = Math.max(0, uy) * s + NADE.pushUp * k * self;
+      const s = K.push * k * self, vx = ux * s, vz = uz * s, vy = Math.max(0, uy) * s + K.pushUp * k * self;
       if (v.bot) { v.bot.kx += vx; v.bot.kz += vz; v.bot.vy = (v.bot.vy || 0) + vy; }
       else send(v, { t: 'push', vx: +vx.toFixed(2), vy: +vy.toFixed(2), vz: +vz.toFixed(2) });
     }
@@ -498,6 +500,7 @@ export function createGame(opts) {
     if (t0 < p.reloadDone) return;   // still reloading
     if (p.mag[wi] <= 0) { if (p.bot) beginReload(p, wi, t0); return; }   // a bot reloads by itself; a player asks with 'reload'
     p.mag[wi]--; p.lastShot = t0;
+    if (W.launcher) { launch(p, rays[0], t0); return; }   // the grenade launcher: a round, not a bullet
     advanceBullets(t0);   // land the bullets already in the air before loosing new ones
     const eye = [p.x, p.y, p.z], out = [];
     // every living enemy as the shooter saw them at the click (lag-compensated), frozen for the whole flight: the page
@@ -521,6 +524,17 @@ export function createGame(opts) {
     if (!out.length) return;
     p.st.shots++; if (p.prof) p.prof.add('shots');
     all({ t: 'shot', id: p.id, w: wi, o: eye, rays: out });
+  }
+  // the launcher's round (GL): out of the barrel along the aim the client sent (its spread already in it), at the
+  // round's speed, no loft. It starts MUZZLE along the aim, or at the wall that stands nearer (then it strikes at once,
+  // unarmed: a dud). The 'nade' message is its shot too: the page draws the round, the flash and the thump from it.
+  function launch(p, ray, t0) {
+    if (!Array.isArray(ray)) return;
+    const d = [num(ray[0], 1), num(ray[1], 1), num(ray[2], 1)], l = Math.hypot(...d); if (l < 0.5) return; d.forEach((x, i) => d[i] = x / l);
+    const eye = [p.x, p.y, p.z], wall = world.freePath(eye, d, MUZZLE + 0.3), mz = Math.max(0, Math.min(MUZZLE, wall - 0.15)), id = nextNade++;
+    const o = [eye[0] + d[0] * mz, eye[1] + d[1] * mz, eye[2] + d[2] * mz];
+    const n = { id, by: p.id, kind: 'gl', p: o, o: o.slice(), v: d.map(x => x * GL.speed), t: t0 + GL.maxMs, simT: t0, g: GL.g, drag: GL.drag, impact: true };
+    nades.set(id, n); all({ t: 'nade', id, by: p.id, kind: 'gl', p: n.p, v: n.v, fuse: GL.maxMs });
   }
   function throwNade(p, u, sp = NADE.speed, kind = 'nade') {
     if (!NADE_KINDS.includes(kind)) kind = 'nade';
@@ -1294,10 +1308,15 @@ export function createGame(opts) {
     for (const n of [...nades.values()]) {
       for (let k = 0; k < 8 && t - n.simT >= STEP_MS - 1e-6; k++) {
         const bodies = n.wet ? null : [...players.values()].filter(v => v.alive && v.id !== n.by).map(v => ({ x: v.x, y: v.y, z: v.z, eye: v.eye }));   // the thrower's own body does not stop their grenade
-        world.stepNade(n, NADE_STEP, NADE.g, bodies); n.simT += STEP_MS;
+        world.stepNade(n, NADE_STEP, n.g || NADE.g, bodies); n.simT += STEP_MS;
+        if (n.impact && n.touch) { n.struck = true; break; }   // the launcher's round struck: it goes off there (or is a dud)
         if (n.bounce && n.bounce.kind === 'body') all({ t: 'nbounce', id: n.id, p: n.p, v: n.v, s: n.s.map(q => +q.toFixed(3)) });   // the page resyncs its copy onto the bounced flight (and its spin)
       }
-      if (t >= n.t) explode(n);
+      if (n.struck) {
+        // armed only past GL.arm metres of flight: nearer it is a dud that clinks and lies dead (the page drops its copy)
+        if (Math.hypot(n.p[0] - n.o[0], n.p[1] - n.o[1], n.p[2] - n.o[2]) >= GL.arm || n.wet) explode(n);
+        else { nades.delete(n.id); all({ t: 'dud', id: n.id, x: +n.p[0].toFixed(2), y: +n.p[1].toFixed(2), z: +n.p[2].toFixed(2) }); }
+      } else if (t >= n.t) explode(n);
     }
   }
   const tickNades = () => { stepNades(); stepZones(); };   // the grenades in the air and the zones they left, one clock

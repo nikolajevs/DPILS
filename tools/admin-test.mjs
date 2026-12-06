@@ -178,7 +178,7 @@ try {
   ok(anya && anya.name === 'Аня' && anya.acct === 'Аня' && anya.since > 0 && anya.alive, 'the human in the players list, with the account and the join time');
   ok((await api('debug')).j.sockets.some(s => s.joined && s.path === '/'), 'the socket list shows the joined player on his door');
   const pd = (await api('player', { q: '?id=' + anya.id })).j;
-  ok(pd.ok && Array.isArray(pd.player.mag) && pd.player.mag.length === 8 && pd.player.reloadLeft >= 0 && !('key' in pd.player) && !JSON.stringify(pd).includes(reg.j.key), 'the player dump: the inventory and the timers, never the key');
+  ok(pd.ok && Array.isArray(pd.player.mag) && pd.player.mag.length === 9 && pd.player.reloadLeft >= 0 && !('key' in pd.player) && !JSON.stringify(pd).includes(reg.j.key), 'the player dump: the inventory and the timers, never the key');
   ok((await api('player', { q: '?id=99999' })).status === 404, 'a dump of nobody is a 404');
   const said = waitFor(ws, m => m.t === 'chat' && m.text.includes('Админ'));
   ok((await api('say', { method: 'POST', body: { text: 'проверка связи' } })).j.ok, 'the server line sent');

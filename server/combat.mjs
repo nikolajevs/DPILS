@@ -25,6 +25,7 @@ export const SPAWN = { human: 70, gap: 30, far: 140, seen: 160, looks: 6, jitter
 // The bullet falls while it flies: BULLET_G below, the same arc on the server, in the page's tracer and in the bots' aim.
 // Real gravity with the drag's longer flight time: a 7.62 (820 m/s) at 400 m is ~0.50 s in the air and sinks ~1.23 m —
 // long shots need holdover, and the scope's lower marks are calibrated against exactly this arc (src/game/mp.js).
+const GL_VEL = 76;   // the launcher's muzzle velocity (m/s), the RG-6's real one: WEAPONS[8].vel and GL.speed
 export const WEAPONS = [
   { name: 'Автомат', mag: 30, gapMs: 85, pellets: 1, dmg: 22, head: 40, range: 160, vel: 560, drag: 0.0012, pen: 0.45 },
   { name: 'Дробовик', mag: 6, gapMs: 750, pellets: 8, dmg: 9, head: 16, range: 45, vel: 380, drag: 0.01, pen: 0 },
@@ -37,6 +38,10 @@ export const WEAPONS = [
   { name: 'M4A1', mag: 30, gapMs: 75, pellets: 1, dmg: 20, head: 36, range: 170, vel: 620, drag: 0.0011, pen: 0.45 },
   { name: 'SCAR-L', mag: 30, gapMs: 95, pellets: 1, dmg: 24, head: 44, range: 180, vel: 590, drag: 0.001, pen: 0.55 },
   { name: 'AR-15', mag: 30, gapMs: 90, pellets: 1, dmg: 22, head: 42, range: 200, vel: 700, drag: 0.0008, pen: 0.4 },
+  // the hand automatic grenade launcher (model fp_rg6, the RG-6 drum, CC BY 4.0, models/README.md): it fires no bullets —
+  // each pull of the held trigger lobs a small grenade (GL below) that flies the grenade's own step and goes off where
+  // it strikes. pellets 0: the bullet code has nothing to fly for it (game.mjs shoot hands it to launch)
+  { name: 'РГ-6', mag: 6, gapMs: 300, pellets: 0, dmg: 0, head: 0, range: 0, vel: GL_VEL, drag: 0, pen: 0, launcher: true },
 ];   // mag: the magazine size (keep src/game/mp.js in step); the reserve and the reload time are below
 // the grenade (keep src/game/nades.js in step): thrown along the aim lifted by `loft`, falls with `g`, bounces on the
 // ground, off walls and off players (bodyR + r is the capsule it meets), goes off after `fuseMs`; damage falls linearly
@@ -46,6 +51,7 @@ export const WEAPONS = [
 // throw of the bots and of a message without a speed.
 // the number put in a kill message for a grenade (the weapons are 0 … WEAPONS.length − 1)
 export const W_NADE = 9;
+export const W_GL = 8;   // the grenade launcher's blast in a kill message: its own weapon index (the RG-6 of WEAPONS)
 export const W_FALL = 10;   // the kill feed: a fall, not a weapon
 export const W_FIRE = 11;   // the kill feed: burnt in the napalm's patch
 export const W_STORM = 12;   // the kill feed: taken by the storm outside the safe circle (the «Шторм» event, storm.mjs)
@@ -70,6 +76,15 @@ export const FALL = { safe: 3, k: 8, g: 21, maxH: 80 };
 export const NADE = { count: 2, speed: 15, minSpeed: 6, maxSpeed: 24, loft: 0.17, g: 18, fuseMs: 2500, radius: 8, dmg: 100, cooldownMs: 900, self: 0.5, push: 15, pushUp: 3, r: 0.1, hitR: 0.25, bodyR: 0.3,
   drag: 0.0025, sub: 0.2, bounce: 0.42, wallBounce: 0.4, mu: 0.45, scuff: 0.8, rest: 2, roll: 2.5, rollK: 1.2, water: { keep: 0.3, sink: 2.2, lift: 0.34, depth: 1.2 } };
 export const NADE_STEP = 1 / 30;   // the step of the flight (s): the server, the page's copy and the aim arc all fly by it, so they fly alike
+/* The round of the hand grenade launcher (WEAPONS[8], the RG-6): a 40 mm grenade fired along the aim at `speed` m/s with
+   no loft, falling with real gravity `g` and braked by the air (`drag`·v², the grenade's own law, NADE.drag being the
+   thrown grenade's) — the same step as a thrown grenade (physics.mjs stepNade; `impact` stops it at the first touch),
+   so the server, the page's copy and the sight's arc fly it alike. It goes off where it strikes — the ground, a wall,
+   a roof, a body (the shooter's own body is not in its way) — but only once it has flown `arm` metres from the muzzle,
+   as a real fuse arms: nearer, a touch is a dud ('dud') that only clinks. One still in the air after `maxMs` blows
+   itself up (the self-destruct of the real round). Its blast is the frag's, smaller: `dmg` at the heart falling
+   linearly to 0 at `radius`, the shooter takes `self` of it, the push as NADE's. In the water it plunges and dies quiet. */
+export const GL = { speed: GL_VEL, g: 9.81, drag: 0.0005, arm: 10, maxMs: 12000, dmg: 70, radius: 6, self: 0.5, push: 10, pushUp: 2.5 };
 // the two special grenades (keep src/game/nades.js and src/game/mp.js in step): they fly and bounce by the same rules
 // (speed, loft, g, cooldown of NADE above), but go off into a zone instead of a blast. The smoke (M18) lays a screen
 // that hides the street for `durMs` — no damage, but the bots cannot see through it; the napalm (AN-M14) bursts into a
@@ -232,19 +247,19 @@ export function domeFront(ms) {
 }
 // the inventory (keep src/game/mp.js and src/game/inventory.js in step): the reserve each weapon starts with, the time
 // of its reload, and the items that lie on the map and are picked up by walking over them
-export const RESERVE = [90, 24, 15, 36, 200, 90, 90, 90];
-export const RELOAD_MS = [1800, 2600, 2800, 1400, 4500, 1700, 2000, 1800];
+export const RESERVE = [90, 24, 15, 36, 200, 90, 90, 90, 18];
+export const RELOAD_MS = [1800, 2600, 2800, 1400, 4500, 1700, 2000, 1800, 3600];   // the RG-6's drum is refilled round by round: the slowest
 // the loadout (keep src/game/mp.js in step): only two weapons are equipped on the player at a time — the rifle and the
-// pistol by default. The other six ride in the backpack (PACK): 30 cells, six filled with them at the start and
-// 24 free for loot. A weapon index lives in exactly one place — a loadout slot or a pack cell — never both. Swapping exchanges a
+// pistol by default. The other seven ride in the backpack (PACK): 30 cells, seven filled with them at the start and
+// 23 free for loot. A weapon index lives in exactly one place — a loadout slot or a pack cell — never both. Swapping exchanges a
 // pack cell with a loadout slot (server/game.mjs swapWeapon); the magazines and the reserve stay per weapon type.
 // A pack cell holds a weapon index or an item kind string ('sight', 'optic', 'med', 'nade', 'smoke', 'napalm'): the sights live in the pack
 // until mounted (mounting frees the cell, taking off returns the sight to a free cell), and the med kits and grenades
 // beyond the ready belt (INV.medMax / INV.nadeMax) are stored here — the belt refills from the pack as it is spent.
 export const LOADOUT = [0, 3];
-export const PACK = [1, 2, 4, 5, 6, 7, ...Array(24).fill(null)];   // the six guns not equipped (the three rifles among them: swap one into a slot from the inventory, I) and 24 free cells
+export const PACK = [1, 2, 4, 5, 6, 7, 8, ...Array(23).fill(null)];   // the seven guns not equipped (the three rifles and the grenade launcher among them: swap one into a slot from the inventory, I) and 23 free cells
 export const ITEMS = {
-  ammo: { name: 'Патроны', respawnMs: 25000, give: [30, 8, 5, 12, 50, 30, 30, 30] },   // reserve added per weapon
+  ammo: { name: 'Патроны', respawnMs: 25000, give: [30, 8, 5, 12, 50, 30, 30, 30, 3] },   // reserve added per weapon
   nade: { name: 'Граната', respawnMs: 30000 },
   smoke: { name: 'Дымовая граната', respawnMs: 35000 },
   napalm: { name: 'Напалм', respawnMs: 40000 },
