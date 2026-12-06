@@ -9,7 +9,6 @@
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
 | Claude | claude/magical-hamilton-fh8tt9 | Фото-текстуры земли (трава, асфальт, брусчатка, гравий) | src/render/textures.js, textures/detail_*.webp |
-| Claude | claude/suspicious-mcnulty-83009b | Модель mirror-city не рисуется в обычном кадре (серый диск вместо земли) | src/render/mirror-city.js |
 
 ## Автономный цикл улучшений
 
