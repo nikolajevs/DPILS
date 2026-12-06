@@ -9,7 +9,6 @@
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
 | Claude | claude/magical-hamilton-fh8tt9 | Фото-текстуры земли (трава, асфальт, брусчатка, гравий) | src/render/textures.js, textures/detail_*.webp |
-| Claude | claude/realistic-borders-a832d7 | Реалистичные бордюры: отдельные камни со швами, фаска, понижение у переходов | src/world/streets.js (curbBar) |
 
 ## Автономный цикл улучшений
 
