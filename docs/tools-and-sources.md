@@ -9,7 +9,6 @@
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
 | Claude | claude/magical-hamilton-fh8tt9 | Фото-текстуры земли (трава, асфальт, брусчатка, гравий) | src/render/textures.js, textures/detail_*.webp |
-| Claude | claude/transparent-halls-ab0b07 | Прозрачные склоны холмов и насыпей: сетки глубины (DIP), тротуары по земле | src/world/ground.js, src/world/terrain.js, src/world/streets.js |
 
 ## Автономный цикл улучшений
 
