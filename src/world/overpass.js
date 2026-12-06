@@ -75,7 +75,7 @@ function lmOverpass(K) {
   const steps = (a, b, st) => { const o = []; for (let s = a; s < b - 1e-6; s += st) o.push(s); o.push(b); return o; };
   // ---- the asphalt over the whole corridor, under the lines of the carriageways, tracks and sidewalks. Unlike the ground
   // layers it writes depth, and before them: the lines then lie on it and what passes under the bridge stays hidden
-  { const g = new GB(false), S = steps(0, L, 2), mat = groundMaterial(detailTex(1), 1 / 5, 0.45, 'ov-deck'); mat.depthWrite = true;
+  { const g = new GB(false), S = steps(0, L, 2), mat = groundMaterial(detailTex(1), 1 / 4, 0.45, 'ov-deck'); mat.depthWrite = true;
     for (const s of S) { const f = fr(s); for (const d of [f.hl, 0, -f.hr]) { const P = W3(f, d, -0.06); g.vert(P[0], P[1], P[2], 0, 1, 0, ASPH); } }
     for (let k = 0; k < S.length - 1; k++) for (let j = 0; j < 2; j++) { const a = k * 3 + j; g.triUp(a, a + 3, a + 1); g.triUp(a + 1, a + 3, a + 4); }
     const m = g.mesh(mat); m.renderOrder = -70; m.frustumCulled = false; m.receiveShadow = m.castShadow = true; scene.add(m); }
