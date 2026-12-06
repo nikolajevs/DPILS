@@ -94,7 +94,7 @@ function lmVienibas(K) {
       for (const [d, sg] of [[d0, -1], [d1, 1]]) if (faces.includes(sg > 0 ? 'o' : 'i')) polyA(B, [P(a, d, y(a) + dy0), P(b, d, y(b) + dy0), P(b, d, y(b) + dy1), P(a, d, y(a) + dy1)], col, N[0] * sg, 0, N[1] * sg); }
     for (const [s, sg] of [[s0, -1], [s1, 1]]) polyA(B, [P(s, d0, y(s) + dy0), P(s, d1, y(s) + dy0), P(s, d1, y(s) + dy1), P(s, d0, y(s) + dy1)], sh(col, 0.9), T[0] * sg, 0, T[1] * sg); };
   // ---- the deck: asphalt between raised sidewalks, markings, curbs, the concrete cornice with its panel joints
-  const asph = groundMaterial(detailTex(1), 1 / 5, 0.45, 'vb-asph'), pave = groundMaterial(detailTex(2), 1 / 4, 0.5, 'vb-pave'); asph.depthWrite = pave.depthWrite = true;
+  const asph = groundMaterial(detailTex(1), 1 / 4, 0.45, 'vb-asph'), pave = groundMaterial(detailTex(2), 1 / 4, 0.5, 'vb-pave'); asph.depthWrite = pave.depthWrite = true;
   const RD = new GB(false), SW_ = new GB(false), MK = new GB(false);
   deckBox(RD, 0, L, -5.3, 5.3, -0.25, 0, hb('#4a4b4d'), 't');
   for (const sg of [-1, 1]) { const a = Math.min(sg * 5.3, sg * 6.95), b = Math.max(sg * 5.3, sg * 6.95); deckBox(SW_, 0, L, a, b, -0.2, 0.18, hb('#9a9488'), 't');
