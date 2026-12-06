@@ -134,6 +134,9 @@ button:focus-visible, a:focus-visible, .mini:focus-visible { outline: 2px solid 
     radial-gradient(135% 105% at 50% 46%, transparent 52%, color-mix(in srgb, var(--page) 80%, var(--ink)) 100%),
     var(--page); }
 .start-fx { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
+/* the card and the big map over a fight (the «?» and «Карта» buttons): above the HUD, the column of the event panels, the
+   labels in the world and the round's end (z 4–9), under the account, the settings and the credits (20–40) */
+.start, .bigmap { z-index: 10; }
 .start > .card { position: relative; z-index: 1; }
 .card { width: min(540px, 100%); padding: clamp(20px, 4vw, 32px); display: grid; gap: 16px; background: var(--panel-solid); backdrop-filter: none; -webkit-backdrop-filter: none; }   /* opaque: nothing to blur, and the loading bar redraws it */
 .card .eyebrow { font: 500 11px/1 var(--f-body); letter-spacing: .12em; text-transform: uppercase; color: var(--brick); }
@@ -663,6 +666,28 @@ label.chk { display: flex; align-items: center; gap: 8px; font-size: 13px; color
   .inv-card-txt { grid-area: auto; }
   .inv-card-hint { grid-area: auto; white-space: normal; }
   .inv-stats { gap: 8px; }
+  .inv-help { display: none; }
+}
+/* a phone held sideways (a low screen): the two columns stay, the weapon cards and the item card get low, the backpack
+   takes 6 cells a row instead of 10, so a cell stays big enough for a finger and its label, and the body scrolls */
+@media (max-height: 500px) {
+  #mpInv .panel { padding: 0 14px 10px; }
+  #mpInv header { margin: 0 -14px; padding: 8px 14px; }
+  #mpInv header h2 { font-size: 16px; }
+  #mpInvBody { grid-template-columns: minmax(220px, 320px) minmax(0, 1fr); gap: 10px 16px; padding-top: 10px; }
+  .inv-col { gap: 10px; }
+  .inv-ws { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .inv-w { grid-template-columns: minmax(0, 1fr) 48px; grid-template-rows: 50px auto; padding: 6px 10px 11px; }
+  .inv-w > .inv-pic { height: 50px; }
+  .inv-w .inv-att { width: 48px; height: 48px; }
+  .inv-hand { right: 64px; }
+  .inv-w-mag { right: 68px; }
+  .inv-belt { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  .inv-pack { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; }
+  .inv-card { grid-template-columns: minmax(0, 1fr); height: auto; min-height: 0; }
+  .inv-card-pic { display: none; }
+  .inv-card-txt { grid-area: auto; }
+  .inv-card-hint { grid-area: auto; white-space: normal; }
   .inv-help { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .inv-slot, .inv-hpbar i { transition: none; } .inv-hp[data-hp="low"] b { animation: none; } }
@@ -1336,7 +1361,7 @@ body.storm { --ev-top: calc(14px + env(safe-area-inset-top, 0px)); }
 .ev-stack { position: fixed; left: 50%; top: var(--ev-top); z-index: 7; width: var(--ev-wid); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; color: #fff; text-shadow: var(--hud-shade); }
 .ev-stack > * { box-sizing: border-box; max-width: 100%; }
 .storm-hud, .holy-hud, .siege-hud { display: grid; justify-items: center; gap: 6px; }
-.holy-hud, .siege-hud { align-self: stretch; }
+.holy-hud, .siege-hud { align-self: stretch; grid-template-columns: minmax(0, 1fr); }   /* the track keeps to the column: a long name shrinks, not widens it */
 .storm-hud { --ev: #7fd8ff; } .holy-hud, .holy-point { --ev: #ffd27a; } .siege-hud { --ev: #9fc2ff; } .cargo-banner, .cargo-point { --ev: #ffb02a; }
 /* the pane */
 .ev-stack .panel, .cargo-banner, .cargo-self { box-sizing: border-box; max-width: 100%; border: 1px solid var(--hud-line); border-radius: 14px; background: var(--ev-glass); box-shadow: none; backdrop-filter: var(--hud-blur); -webkit-backdrop-filter: var(--hud-blur); }
@@ -1412,7 +1437,7 @@ body.storm { --ev-top: calc(14px + env(safe-area-inset-top, 0px)); }
    and the crown in the world are drawn by src/game/holy.js. */
 .holy-hud[hidden], .holy-flash[hidden], .holy-point[hidden], .holy-in[hidden] { display: none; }
 .holy-top { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px 6px; padding: 10px 12px 11px; }
-.holy-title, .holy-points { flex: 1 1 100%; }
+.holy-title, .holy-points { flex: 1 1 100%; min-width: 0; }
 .holy-points { display: grid; grid-template-columns: repeat(4, minmax(0, auto)); gap: 6px; }   /* a short name keeps a narrow chip, the long one gets the rest */
 .holy-chip { --own: rgba(255, 255, 255, .45); display: grid; grid-template-columns: 16px minmax(0, 1fr); grid-template-areas: "ico name" "ico who" "bar bar"; align-items: center; column-gap: 6px; row-gap: 2px; min-width: 0; padding: 7px 8px 6px; border: 1px solid var(--hud-line); border-radius: 9px; background: rgba(255, 255, 255, .05); box-shadow: inset 0 2px 0 var(--own); transition: border-color .3s, background-color .3s; }
 .holy-chip svg { grid-area: ico; width: 16px; height: 16px; fill: none; stroke: var(--own); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; opacity: .8; }
@@ -1500,6 +1525,11 @@ body.storm { --ev-top: calc(14px + env(safe-area-inset-top, 0px)); }
 @media (max-height: 500px) {
   .holy-t, .siege-t { display: flex; align-items: baseline; gap: 8px; }
   .holy-t small, .siege-t small { font-size: 11px; }
+}
+/* ...and with the thumbs' buttons: a tall column (two events at once) comes down to the grenade button, the highest
+   left one of the right cluster (style.css, «#touch .t-nade»), so the column stays narrower than the gap between them */
+@media (max-height: 500px) and (pointer: coarse) {
+  :root { --ev-wid: max(300px, min(440px, calc(100vw - 2 * var(--ev-side)), calc(100vw - 2 * (var(--hud-r) + 208px * var(--tk))))); }
 }
 /* a phone held upright: the corners are full (the touch buttons, the score, the health and the weapons in the left
    lane, the minimap on the right), so the column spans the screen under them and the kill feed goes under it */
@@ -1652,7 +1682,7 @@ body.ev-on .t-tip { top: max(40%, calc(var(--ev-top) + var(--evh) + 10px)); }   
 :root { --tk: 1; }   /* the scale of the touch controls and of the bottom middle of the HUD (a tablet: below) */
 #touch { position: fixed; inset: 0; z-index: 7; pointer-events: none; opacity: 0; transition: opacity .18s; }
 body.mp:not(.dead) #touch { opacity: 1; }
-body.tmenu #touch, body.mp:has(.mp-settings:not([hidden]), .bigmap:not([hidden]), .mp-dead:not([hidden]), .mp-end:not([hidden]), .start:not([hidden]), .auth:not([hidden]), .credits:not([hidden]), .mp-chat.open) #touch { opacity: 0; }
+body.tmenu #touch, body.mp:has(.mp-settings:not([hidden]), .bigmap:not([hidden]), .mp-dead:not([hidden]), .mp-end:not([hidden]), .start:not([hidden]), .auth:not([hidden]), .credits:not([hidden]), .mp-chat.open) :is(#touch, .joy) { opacity: 0; }
 #touch .t-btn { position: absolute; display: grid; place-items: center; width: calc(52px * var(--tk)); height: calc(52px * var(--tk)); padding: 0; border-radius: 50%; border: 1.5px solid rgba(255, 255, 255, .3); background: rgba(12, 16, 22, .3); color: #fff; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; cursor: pointer; pointer-events: none; transition: background-color .12s, border-color .12s, transform .08s, opacity .15s; }
 body.mp:not(.dead) #touch .t-btn { pointer-events: auto; }
 #touch .t-btn svg { width: 48%; height: 48%; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .35)); }
