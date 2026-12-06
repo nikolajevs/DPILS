@@ -9,6 +9,7 @@
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
 | Claude | claude/magical-hamilton-fh8tt9 | Фото-текстуры земли (трава, асфальт, брусчатка, гравий) | src/render/textures.js, textures/detail_*.webp |
+| Claude | claude/light-pillars-tsar-mountain-5f17dc | «Царь горы»: столбы света за домами, выше и волшебнее; новая подсказка направления | src/game/holy.js, index.html (holyPoint), src/style.css (.holy-point) |
 
 ## Автономный цикл улучшений
 
