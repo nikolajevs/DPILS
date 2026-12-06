@@ -24,7 +24,7 @@ const rnd = (a, b) => a + Math.random() * (b - a), gauss = () => { let s = 0; fo
 export const botName = i => NAMES[i % NAMES.length] + (i < NAMES.length ? '' : ' ' + (1 + (i / NAMES.length | 0))) + ' (бот)';
 
 // ---- the guns and how each is fought (indices of WEAPONS: 0 rifle, 1 shotgun, 2 sniper, 3 pistol, 4 machine gun,
-// 5 M4A1, 6 SCAR-L, 7 AR-15)
+// 5 M4A1, 6 SCAR-L, 7 AR-15; 8, the RG-6 grenade launcher, is the players' alone — selectWeapon skips it)
 // want: the distance the gun likes to keep; core: where it is at its best; outer: past this it is a poor choice.
 const WANT = [28, 8, 90, 14, 55, 26, 32, 45];
 const CORE = [[12, 90], [0, 14], [60, 250], [4, 25], [25, 90], [10, 85], [12, 95], [20, 140]];
@@ -99,7 +99,7 @@ export function createBrain(g) {
     while (idx < cells.length) { let far = idx; for (let t = cells.length - 1; t > idx; t--) if (lineFree(at[0], at[1], cells[t][0], cells[t][1])) { far = t; break; } out.push(cells[far]); at = cells[far]; idx = far + 1; }
     return out;
   }
-  const lowAmmo = p => p.reserve[p.wep] <= 0 || p.reserve.reduce((a, b) => a + b, 0) < 40;
+  const lowAmmo = p => p.reserve[p.wep] <= 0 || p.reserve.reduce((a, b, i) => a + (g.WEAPONS[i] && g.WEAPONS[i].launcher ? 0 : b), 0) < 40;   // the launcher's rounds are not the bots' ammo
   // a pickup the bot wants and can reach: a kit when hurt and the belt not full, ammo when dry, a grenade when the belt
   // is short, a smoke when it has none to cover a retreat with, a napalm when it has none to smoke a camper out with.
   // The nearest within 45 m.
@@ -156,7 +156,7 @@ export function createBrain(g) {
     if (!p.loadout.includes(p.wep)) g.equip(p, p.wep);
     let best = -1, bs = -1;
     for (let w = 0; w < g.WEAPONS.length; w++) {
-      if (!ammo(w)) continue;
+      if (!ammo(w) || g.WEAPONS[w].launcher) continue;   // the grenade launcher (RG-6) is the players' alone: the bots fight with the guns
       const s = fit(w, dist) * (w === b.role ? 2 : 1) * (w === p.wep ? 1.2 : 1);
       if (s > bs) { bs = s; best = w; }
     }

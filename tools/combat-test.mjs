@@ -30,7 +30,7 @@
       go cold until the next match, which brings everybody back with the door open; a bot outside runs in.
    3. A real bot fight on a flat arena (12 s of real time): with the small hitboxes the bots must still see,
       shoot and kill each other. */
-import { BULLET_G, CARGO, DOME_RISE, FALL, HIT, HOLY, INV, WEAPONS, NADE, NADE_STEP, NAPALM, RESERVE, SIEGE, SMOKE, SPAWN, W_FALL, bulletAt, bulletDir, bulletDrop, dragDist, dragTime, dragVel, fireHeat, fireUnder, napalmCells, rayHit, smokeCore, smokeDepth } from '../server/combat.mjs';
+import { BULLET_G, CARGO, DOME_RISE, FALL, GL, HIT, HOLY, INV, WEAPONS, NADE, NADE_STEP, NAPALM, RELOAD_MS, RESERVE, SIEGE, SMOKE, SPAWN, W_FALL, W_GL, bulletAt, bulletDir, bulletDrop, dragDist, dragTime, dragVel, fireHeat, fireUnder, napalmCells, rayHit, smokeCore, smokeDepth } from '../server/combat.mjs';
 import { createGame, MUZZLE } from '../server/game.mjs';
 import { makePhysics } from '../server/physics.mjs';
 import { MATCH as MATCHC, STORM as STORMC, matchAt, pickFinal, stageCircle, stormField, stormPlan, stormRadii } from '../server/storm.mjs';
@@ -584,6 +584,78 @@ console.log('blast push (explode):');
   g.stop();
 }
 
+/* ---------- 2c'. the hand grenade launcher (RG-6, WEAPONS[8]) ---------- */
+console.log('the grenade launcher (RG-6: the round, the impact, the dud, the self-destruct):');
+{
+  // an equipped RG-6 fires a round, not a bullet: it flies the grenade's step and goes off where it strikes
+  let clock = 1e6;
+  const house = (x, z) => (x > 10 && x < 14 && z > -22 && z < -18) ? { top: 12 } : null;   // a house to the side: the round goes off at its wall
+  const g = createGame({ world: flatWorld(house), area: { cx: 0, cz: 0 }, now: () => clock, name: 'gl' });
+  const A = seat(g, conn()), B = seat(g, conn()), C = seat(g, conn());
+  msg(A, { t: 'join', name: 'Гранатомётчик', x: 0, z: 0, yaw: 0 });
+  msg(B, { t: 'join', name: 'Мишень', x: 0, z: -30, yaw: 0 });
+  msg(C, { t: 'join', name: 'За домом', x: 12, z: -26, yaw: 0 });
+  clock += 3000;   // past the spawn protection
+  msg(A, { t: 'state', x: 0, y: 1.7, z: 0, yaw: 0, pitch: 0 });
+  msg(B, { t: 'state', x: 0, y: 1.7, z: -30, yaw: 0, pitch: 0 });
+  msg(C, { t: 'state', x: 12, y: 1.7, z: -26, yaw: 0, pitch: 0 });
+  const fly = ms => { for (let t = 0; t < ms; t += 1000 / 30) { clock += 1000 / 30; g.stepNades(); } };
+  const fire = (dx, dy, dz) => { const l = Math.hypot(dx, dy, dz); msg(A, { t: 'shoot', w: 8, rays: [[dx / l, dy / l, dz / l]] }); return A.last('nade'); };
+  ok(WEAPONS[8].launcher && WEAPONS[8].name === 'РГ-6', 'the ninth gun is the RG-6 grenade launcher');
+  ok(fire(0, 0.5, -1) === undefined && A.all('shot').length === 1, 'the RG-6 fires only when equipped (it rides in the backpack at the start): the gun in hand fires instead');
+  arm(A, 8);
+  ok(A.handle.player.loadout.includes(8), 'the RG-6 is swapped into a loadout slot', A.handle.player.loadout.join());
+  clock += 400; g.stepBullets();
+  const nm = fire(0, -0.02, -1);
+  ok(nm && nm.kind === 'gl' && near(Math.hypot(...nm.v), GL.speed, 0.01) && nm.v[2] < -70, 'the shot is a round at the RG-6 muzzle speed along the aim', JSON.stringify(nm));
+  ok(A.all('shot').length === 1 && A.handle.player.mag[8] === WEAPONS[8].mag - 1, 'no bullet flies, the drum gives one round', String(A.handle.player.mag[8]));
+  fly(1000);
+  const bm = A.last('boom'), hp1 = B.handle.player.hp;
+  ok(bm && bm.k === 'gl' && near(bm.z, -30, 1.5) && bm.y < 1.8, 'the round strikes the target (30 m off) and goes off there', JSON.stringify(bm));
+  ok(hp1 > 0 && hp1 < 100 - GL.dmg * 0.7, 'a round at the feet takes most of the blow but does not kill', String(hp1));
+  fire(0, -0.02, -1); fly(1000);
+  const km = A.all('kill').find(m => m.victim === B.handle.player.id);
+  ok(km && km.w === W_GL && W_GL === 8, 'the second round kills: the kill feed names the RG-6 (w 8)', JSON.stringify(km));
+
+  // the wall: the round goes off at the face it struck, the one behind the house is not touched
+  clock += 400;
+  const hc = C.handle.player.hp;
+  fire(12, -0.2, -18); fly(800);
+  const bw = A.last('boom');
+  ok(bw && near(bw.z, -18, 0.6) && bw.x > 10 && bw.x < 14, 'the round goes off at the wall it struck', JSON.stringify(bw));
+  ok(C.handle.player.hp === hc, 'the one behind the house is shielded');
+
+  // nearer than GL.arm the fuse is not armed: a dud that only clinks
+  clock += 400;
+  const nb = A.all('boom').length;
+  fire(0, -1, -1.2); fly(600);
+  const dud = A.last('dud');
+  ok(dud && A.all('boom').length === nb && Math.hypot(dud.x, dud.z) < GL.arm, 'a round that strikes within 10 m is a dud: no blast', JSON.stringify(dud));
+  ok(A.handle.player.hp === 100, 'the dud does not hurt the shooter');
+
+  // straight up: still in the air after GL.maxMs, it blows itself up there
+  clock += 400;
+  const nb2 = A.all('boom').length;
+  fire(0, 1, 0.001); fly(GL.maxMs - 500);
+  ok(A.all('boom').length === nb2, 'the round fired up is still flying before the self-destruct');
+  fly(800);
+  const bu = A.last('boom');
+  ok(A.all('boom').length === nb2 + 1 && bu.y > 50, 'after 12 s the round blows itself up in the air', JSON.stringify(bu));
+
+  // the gap between rounds and the drum: 6 rounds, then the reload from the reserve of 18
+  clock += 400;
+  const p = A.handle.player, left = p.mag[8], n0 = A.all('nade').length;
+  fire(0, 0.3, -1); fire(0, 0.3, -1);
+  ok(A.all('nade').length === n0 + 1, 'the rounds are 300 ms apart: a second pull at once does nothing');
+  for (let i = 1; i < left; i++) { clock += WEAPONS[8].gapMs; fire(0, 0.3, -1); }
+  ok(p.mag[8] === 0 && A.all('nade').length === n0 + left, 'the drum empties after its rounds', String(p.mag[8]));
+  clock += WEAPONS[8].gapMs; fire(0, 0.3, -1);
+  ok(A.all('nade').length === n0 + left, 'an empty drum fires nothing');
+  msg(A, { t: 'reload', w: 8 }); clock += RELOAD_MS[8] + 50; g.stepItems();   // the reload lands on the item tick
+  ok(p.mag[8] === WEAPONS[8].mag && p.reserve[8] === RESERVE[8] - WEAPONS[8].mag, 'the reload refills the drum from the reserve', p.mag[8] + ' / ' + p.reserve[8]);
+  g.stop();
+}
+
 /* ---------- 2d. the grenade meets the players and the bullets ---------- */
 console.log('grenade: the body bounce and the shot-down:');
 {
@@ -935,7 +1007,7 @@ console.log('the loadout (two guns + the backpack):');
   msg(A, { t: 'join', name: 'Стрелок', x: 0, z: 0, yaw: 0 });
   const p = A.handle.player;
   ok(p.loadout.length === 2 && p.loadout.join() === '0,3', 'the player spawns with two guns equipped (rifle + pistol)', p.loadout.join());
-  ok(p.pack.length === 30 && p.pack.filter(w => w !== null).length === 6 && p.pack.filter(w => w === null).length === 24, 'the backpack has 30 cells: six guns and 24 free', JSON.stringify(p.pack));
+  ok(p.pack.length === 30 && p.pack.filter(w => w !== null).length === 7 && p.pack.filter(w => w === null).length === 23, 'the backpack has 30 cells: seven guns (the RG-6 among them) and 23 free', JSON.stringify(p.pack));
   const sp = A.last('spawn');
   ok(sp && Array.isArray(sp.loadout) && Array.isArray(sp.pack), 'the spawn message carries the loadout and the pack');
   clock += 3000;
@@ -945,7 +1017,7 @@ console.log('the loadout (two guns + the backpack):');
   msg(A, { t: 'swap', w: 1, slot: 0 });
   ok(p.loadout[0] === 1 && p.pack.includes(0) && !p.pack.includes(1), 'the swap exchanges the pack gun with the equipped slot', p.loadout.join() + ' / ' + JSON.stringify(p.pack));
   ok(A.last('inv') && A.last('inv').loadout[0] === 1, 'the swap is reported in the inv message');
-  ok(new Set([...p.loadout, ...p.pack.filter(w => w !== null)]).size === 8, 'every gun lives in exactly one place after the swap');
+  ok(new Set([...p.loadout, ...p.pack.filter(w => w !== null)]).size === 9, 'every gun lives in exactly one place after the swap');
   msg(A, { t: 'swap', w: 1, slot: 1 });   // already equipped: ignored
   ok(p.loadout[1] === 3, 'swapping an already-equipped gun does nothing', p.loadout.join());
   msg(A, { t: 'swap', w: 9, slot: 0 });   // not a weapon: ignored
@@ -1338,6 +1410,7 @@ console.log('bot fight (8 hard bots, 12 s of real time):');
   console.log(`  bots: ${shots} shots, ${kills.length} kills (${heads} headshots)`);
   ok(shots > 20, 'the bots shoot');
   ok(kills.length >= 2, 'the bots kill with the small hitboxes', String(kills.length));
+  ok(!S.all('nade').some(m => m.kind === 'gl') && !kills.some(m => m.w === W_GL), 'the bots never fire the RG-6 (selectWeapon skips the launcher)');
 }
 
 /* ---------- 3b. bot tactics: roles, weapons, footwork, cover, reaction (controlled clock) ---------- */

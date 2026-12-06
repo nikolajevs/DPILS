@@ -88,13 +88,17 @@ export function makePhysics(buildingAt, ground, water = null) {
      bodies, when given, are the living players the grenade can bounce off: { x, y, z, eye } (y at the eyes), each a
      capsule from the feet to the crown. The caller leaves the thrower out — one's own body does not stop one's own
      grenade. The bounce is physical only: no damage, no push; the server reports it ('nbounce') so the page can resync
-     its copy. */
+     its copy.
+     The launcher's round (combat.mjs GL) flies the same step: n.drag is its own air (the thrown grenade's NADE.drag
+     otherwise), up to 16 sub-steps keep its 76 m/s to ~0.16 m each (a thrown grenade never needs more than 8), and
+     n.impact stops the step at the first touch — the point where it struck is where it goes off. */
   function stepNade(n, dt, g, bodies) {
     if (!n.s) n.s = [0, 0, 0];
-    const sp = Math.hypot(n.v[0], n.v[1], n.v[2]), k = Math.max(1, Math.min(8, Math.ceil(sp * dt / NADE.sub)));
+    const sp = Math.hypot(n.v[0], n.v[1], n.v[2]), k = Math.max(1, Math.min(16, Math.ceil(sp * dt / NADE.sub)));
     let best = null; n.touch = false;
     for (let i = 0; i < k; i++) {
       subStep(n, dt / k, g, bodies);
+      if (n.impact && n.touch) { best = n.bounce || { sp, kind: n.wet ? 'water' : n.on || 'wall' }; break; }   // struck: stop where it hit
       const b = n.bounce;   // the step reports its strongest touch; a body (the server resyncs the copies by it) and the plunge win
       if (b && (!best || (best.kind !== 'body' && (b.kind === 'body' || b.kind === 'water' || (best.kind !== 'water' && b.sp > best.sp))))) best = b;
     }
@@ -138,7 +142,7 @@ export function makePhysics(buildingAt, ground, water = null) {
       n.p = [px + v[0] * h, y, pz + v[2] * h]; n.on = null; n.rest = y === bottom && !v[0] && !v[2];
       return;
     }
-    { const sp = Math.hypot(v[0], v[1], v[2]), f = 1 / (1 + NADE.drag * sp * h); v[0] *= f; v[1] *= f; v[2] *= f; }   // the air, stepped implicitly
+    { const sp = Math.hypot(v[0], v[1], v[2]), f = 1 / (1 + (n.drag ?? NADE.drag) * sp * h); v[0] *= f; v[1] *= f; v[2] *= f; }   // the air, stepped implicitly
     v[1] -= g * h;
     let x = px + v[0] * h, y = py + v[1] * h, z = pz + v[2] * h, on = null;
     const b = buildingAt(x, z, y), gr = ground(x, z, y);
