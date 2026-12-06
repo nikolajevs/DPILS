@@ -9,6 +9,7 @@
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
 | Claude | claude/magical-hamilton-fh8tt9 | Фото-текстуры земли (трава, асфальт, брусчатка, гравий) | src/render/textures.js, textures/detail_*.webp |
+| Claude | claude/1m-lidar-migration-a33925 | Рельеф: детализация 1 м из лидара, сглаживание, дороги на новом рельефе | terrain.js, tools/terrain.js, src/world/terrain*.js, src/world/ground.js, server/world.mjs |
 
 ## Автономный цикл улучшений
 
