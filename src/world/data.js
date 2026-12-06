@@ -63,7 +63,7 @@ function shorePush(x, z, r) {
   return [x + nx * push, z + nz * push];
 }
 
-let matFac, matRoof, matPlain, matGold, matBank, M_LAND, M_PAVE, M_DIRT, M_BALLAST, M_ASPH, M_MARK;   // the water's material: src/world/water.js
+let matFac, matRoof, matPlain, matGold, matBank, M_LAND, M_STREAM, M_PAVE, M_DIRT, M_BALLAST, M_ASPH, M_MARK;   // the water's material: src/world/water.js
 async function makeMaterials() {
   [STATE.facTex, STATE.facMask, STATE.facPbr, STATE.facNrm] = facadeAtlas(await brickPhotos()); await rest(); STATE.roofTex = roofAtlas(); await rest();
   const dGrass = detailTex(0), dAsph = detailTex(1), dPave = detailTex(2), dGravel = detailTex(3); await rest();
@@ -74,9 +74,9 @@ async function makeMaterials() {
   // the bank behind it, instead of the bank showing through the slope (it used to be a decal tested only against the
   // deep grid, which lies ~0.9 m under the ground). The offset lets the grass win the coincident top edge.
   matBank = std({ vertexColors: true, roughness: 1, metalness: 0, side: THREE.DoubleSide, depthWrite: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }, 'bank');
-  M_LAND = groundMaterial(dGrass, 1 / 7, 0.55, 'land'); M_PAVE = groundMaterial(dPave, 1 / 4, 0.5, 'pave'); M_DIRT = groundMaterial(dGrass, 1 / 3, 0.7, 'dirt');
+  M_LAND = groundMaterial(dGrass, 1 / 7, 0.55, 'land'); M_STREAM = groundMaterial(dGrass, 1 / 7, 0.55, 'land-stream');   // the streams drawn as lines: no macro field of the grass on them M_PAVE = groundMaterial(dPave, 1 / 4, 0.5, 'pave'); M_DIRT = groundMaterial(dGrass, 1 / 3, 0.7, 'dirt');
   M_BALLAST = groundMaterial(dGravel, 1 / 2, 0.6, 'ballast'); M_ASPH = groundMaterial(dAsph, 1 / 4, 0.45, 'asph');
   M_MARK = std({ vertexColors: true, roughness: 0.8, metalness: 0, depthWrite: false }, 'mark'); M_MARK.userData.nearOnly = 1;   // a touch screen draws the markings only as far as the detail of the houses (src/render/near.js)
 }
 
-export { AREAS, BGRID, BLD, COL, LINES, M_ASPH, M_BALLAST, M_DIRT, M_LAND, M_MARK, M_PAVE, ROAD, STREAM, TRAMLINES, WATER, WMASK, buildingAt, inBuilding, inWater, makeMaterials, matBank, matFac, matGold, matPlain, matRoof, onRoad, shorePush, waterAt, waterMask, wetTree };
+export { AREAS, BGRID, BLD, COL, LINES, M_ASPH, M_BALLAST, M_DIRT, M_LAND, M_MARK, M_PAVE, M_STREAM, ROAD, STREAM, TRAMLINES, WATER, WMASK, buildingAt, inBuilding, inWater, makeMaterials, matBank, matFac, matGold, matPlain, matRoof, onRoad, shorePush, waterAt, waterMask, wetTree };

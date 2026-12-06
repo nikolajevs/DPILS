@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { STATE } from '../core/state.js';
 import { lr } from '../landmarks/tiles.js';
 import { band, flatRoof, roofFace, vband } from './walls.js';
-import { SAMPLE_GLSL, std } from '../render/materials.js';
+import { SAMPLE_GLSL, WEAR_GLSL, std } from '../render/materials.js';
 import { bakeAO, bakeNormals, mkCanvas, toTex } from '../render/textures.js';
 import { U } from '../render/renderer.js';
 import { PU } from '../render/cityprobe.js';
@@ -110,7 +110,7 @@ function seriesMaterial() {
     Object.assign(s.uniforms, PU, MU);   // the glass mirrors the city cubes and the wall in view, as the facades do (src/render/mirror.js)
     s.vertexShader = 'attribute vec2 aUv; attribute vec3 aInfo; attribute vec3 aTint;\nvarying vec2 vCellUv; varying vec3 vInfo; varying vec3 vTint;\n' +
       s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvCellUv = aUv; vInfo = aInfo; vTint = pow(aTint, vec3(2.2));');
-    s.fragmentShader = 'uniform sampler2D uAtlas; uniform sampler2D uMask; uniform sampler2D uPbr; uniform sampler2D uNrm; uniform float uNight;\nvarying vec2 vCellUv; varying vec3 vInfo; varying vec3 vTint;\n' + SAMPLE_GLSL + GLASS_GLSL +
+    s.fragmentShader = 'uniform sampler2D uAtlas; uniform sampler2D uMask; uniform sampler2D uPbr; uniform sampler2D uNrm; uniform float uNight;\nvarying vec2 vCellUv; varying vec3 vInfo; varying vec3 vTint;\n' + SAMPLE_GLSL + WEAR_GLSL + GLASS_GLSL +
       s.fragmentShader.replace('#include <map_fragment>', `
         vec2 cell = floor(vCellUv), f = fract(vCellUv), dX = dFdx(vCellUv), dY = dFdy(vCellUv);
         vec3 inf = floor(vInfo + 0.5);   // interpolated constants drift by an ulp, and the hashes below would turn that into speckle
@@ -149,6 +149,8 @@ function seriesMaterial() {
         float hw = h12(cell * vec2(1.0, 1.7) + vec2(wid * 3.7, floor(sd * 41.0)));
         tcol = mix(tcol, tcol * (0.75 + 0.5 * hw), fm.g);
         diffuseColor.rgb = tcol * mix(vec3(1.0), wtint, wall);
+        // weathered patches and rain streaks on the wall (a section is sw metres, a storey 2.8 m), not on the glass
+        diffuseColor.rgb = mix(diffuseColor.rgb, wallWear(diffuseColor.rgb, vCellUv * vec2(sw, 2.8), sd, length(vec2(dX.x, dY.x)) * sw), wall * (1.0 - fm.g));
       `).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(pb.r, 0.06, fm.g);')
         .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = pb.g * (1.0 - fm.g);')
         .replace('#include <lights_fragment_maps>', glassLights('fm.g', 'paneTilt(cell * vec2(1.0, 1.7) + vec2(wid * 3.7, floor(sd * 41.0)), canOpen)'))   // each pane turned its own way

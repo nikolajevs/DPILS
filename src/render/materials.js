@@ -5,6 +5,7 @@ import { PU } from './cityprobe.js';
 import { GLASS_GLSL, MU, glassLights } from './mirror.js';
 import { wetGround, wetUniforms } from './wet.js';
 import { TOUCH } from './device.js';
+import { macroTex } from './textures.js';
 
 /* ---------- materials ---------- */
 // vertex colours are given in sRGB: they are made linear as they are read. Since three.js r15x vColor is a vec4 and
@@ -24,6 +25,21 @@ const SAMPLE_GLSL = `
 #endif
 float h12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 `;
+/* The weathering of walls and roofs: a smooth value noise of the hash above (no texture unit: the facades use all 16).
+   wallWear: big faded and dirtier patches a few storeys across, and rain streaks — narrow across, long down — that fade
+   out where a pixel grows wider than a streak (pxm: the size of a pixel in metres along the wall). m: metres along the
+   wall and up it; sd: the seed of the building, so every house is weathered its own way. */
+const WEAR_GLSL = `
+float wvn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(h12(i), h12(i + vec2(1.0, 0.0)), f.x), mix(h12(i + vec2(0.0, 1.0)), h12(i + vec2(1.0, 1.0)), f.x), f.y); }
+vec3 wallWear(vec3 col, vec2 m, float sd, float pxm) {
+  float b = wvn(m * vec2(0.08, 0.11) + sd * 37.0) * 0.65 + wvn(m * vec2(0.25, 0.3) + sd * 11.0 + 5.0) * 0.35;
+  col *= mix(vec3(1.04, 1.03, 1.02), vec3(0.85, 0.83, 0.79), smoothstep(0.35, 0.8, b));
+  float amp = clamp(1.6 - pxm * 4.0, 0.0, 1.0);
+  if (amp > 0.0) col *= 1.0 - 0.15 * smoothstep(0.6, 0.95, wvn(vec2(m.x * 2.2 + sd * 53.0, m.y * 0.16 + sd * 3.0))) * amp;
+  return col;
+}
+`;
 const allMats = [];
 function std(opts, key, patch) {
   const m = hook(new THREE.MeshStandardMaterial(opts), key, s => { s.vertexShader = s.vertexShader.replace('#include <color_vertex>', SRGB_COLOR_VERTEX); if (patch) patch(s); });
@@ -36,7 +52,7 @@ function facadeMaterial() {
     Object.assign(s.uniforms, PU, MU);   // the city cubes and the mirror of the wall in view: the glass mirrors the street, not the filtered sky
     s.vertexShader = 'attribute vec2 aUv; attribute vec3 aInfo; attribute vec3 aTint;\nvarying vec2 vCellUv; varying vec3 vInfo; varying vec3 vTint; varying float vWy;\n' +
       s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvCellUv = aUv; vInfo = aInfo; vTint = pow(aTint, vec3(2.2)); vWy = (modelMatrix * vec4(transformed, 1.0)).y;');
-    s.fragmentShader = 'uniform sampler2D uAtlas; uniform sampler2D uMask; uniform sampler2D uPbr; uniform sampler2D uNrm; uniform float uNight; uniform float uLit; uniform float uTime;\nvarying vec2 vCellUv; varying vec3 vInfo; varying vec3 vTint; varying float vWy;\n' + SAMPLE_GLSL + GLASS_GLSL +
+    s.fragmentShader = 'uniform sampler2D uAtlas; uniform sampler2D uMask; uniform sampler2D uPbr; uniform sampler2D uNrm; uniform float uNight; uniform float uLit; uniform float uTime;\nvarying vec2 vCellUv; varying vec3 vInfo; varying vec3 vTint; varying float vWy;\n' + SAMPLE_GLSL + WEAR_GLSL + GLASS_GLSL +
       s.fragmentShader.replace('#include <map_fragment>', `
         vec2 dX = dFdx(vCellUv), dY = dFdy(vCellUv);
         // interpolated constants drift by an ulp, and the hashes below (the window cell, the lit column, the stairwell,
@@ -71,6 +87,8 @@ function facadeMaterial() {
         float hc2 = h12(cell * 1.7 + sd * 31.0 + 3.0);
         tcol = mix(tcol, tcol * (0.7 + 0.6 * hc2) + vec3(0.02, 0.015, 0.0) * step(0.7, hc2), fm.g);
         diffuseColor.rgb = tcol * mix(vec3(1.0), vTint, fm.r);
+        // weathered patches and rain streaks on the wall (bays ≈ 3.4 m, storeys ≈ 3 m), not on the glass
+        diffuseColor.rgb = mix(diffuseColor.rgb, wallWear(diffuseColor.rgb, vCellUv * vec2(3.4, 3.0), sd, length(vec2(dX.x, dY.x)) * 3.4), fm.r * (1.0 - fm.g));
         diffuseColor.rgb *= mix(0.55, 1.0, smoothstep(0.0, 2.4, vWy));
       `).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(pb.r, 0.06, fm.g);')
         .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = pb.g * (1.0 - fm.g);')
@@ -133,14 +151,21 @@ function roofMaterial() {
     s.uniforms.uAtlas = { value: STATE.roofTex };
     s.vertexShader = 'attribute vec2 aUv; attribute vec3 aInfo; attribute vec3 aTint;\nvarying vec2 vCellUv; varying vec3 vInfo; varying vec3 vTint;\n' +
       s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvCellUv = aUv; vInfo = aInfo; vTint = pow(aTint, vec3(2.2));');
-    s.fragmentShader = 'uniform sampler2D uAtlas;\nvarying vec2 vCellUv; varying vec3 vInfo; varying vec3 vTint;\n' + SAMPLE_GLSL +
+    s.fragmentShader = 'uniform sampler2D uAtlas;\nvarying vec2 vCellUv; varying vec3 vInfo; varying vec3 vTint;\n' + SAMPLE_GLSL + WEAR_GLSL +
       s.fragmentShader.replace('#include <map_fragment>', `
         vec2 dX = dFdx(vCellUv), dY = dFdy(vCellUv);
         vec3 inf = floor(vInfo + 0.5);   // interpolated constants drift by an ulp: 3.9999 would take another tile
         float mt = inf.x; vec2 f = fract(vCellUv);
         vec2 auv = (vec2(mod(mt, 4.0), 1.0 - floor(mt / 4.0)) + clamp(f, 0.003, 0.997)) * vec2(0.25, 0.5);
         vec3 tcol = pow(ATLAS(uAtlas, auv, dX * vec2(0.25, 0.5), dY * vec2(0.25, 0.5)).rgb, vec3(2.2));
-        diffuseColor.rgb = tcol * vTint * (0.92 + 0.16 * h12(floor(vCellUv * 0.5) + inf.y));
+        // smooth stains instead of 6 m squares of brightness: big patches, darker water marks, and moss on the old
+        // slate, clay and wooden roofs (the tiles are 3 m: rm in metres)
+        vec2 rm = vCellUv * 3.0;
+        float rb = wvn(rm * 0.06 + inf.y * 0.37) * 0.6 + wvn(rm * 0.19 + inf.y * 0.11 + 7.0) * 0.4;
+        float stn = smoothstep(0.58, 0.88, wvn(rm * 0.33 + inf.y * 0.53 + 3.0));
+        diffuseColor.rgb = tcol * vTint * (0.86 + 0.26 * rb) * (1.0 - 0.16 * stn);
+        float moss = (abs(mt - 1.0) < 0.5 || abs(mt - 3.0) < 0.5 || abs(mt - 7.0) < 0.5) ? smoothstep(0.62, 0.9, wvn(rm * 0.21 + inf.y * 0.71 + 11.0)) : 0.0;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.055, 0.07, 0.03) * (0.8 + 0.4 * rb), moss * 0.45);
       `).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vInfo.z / 255.0;');
   });
   m.extensions = { derivatives: true }; return m;
@@ -180,6 +205,76 @@ vec2 hexNormal(sampler2D t, HexT h, vec2 dx, vec2 dy, vec3 W) {   // the slope o
        + W.z * (transpose(h.r3) * (ATLAS(t, h.uv3, h.r3 * dx, h.r3 * dy).xy * 2.0 - 1.0));
 }
 `;
+/* The macro field of the ground: one colour per area and a photograph of a few metres made every lawn, yard and forest
+   one even green, the same from the eye and from the air. A field of tileable noise in world metres (macroTex, src/render/textures.js:
+   four even-spread channels, read at three scales turned against each other so nothing repeats within a kilometre)
+   now varies the ground the way each kind of it varies (grp):
+   0 grass — dry straw-coloured stretches over tens of metres, deep green damp ones, brighter and darker clumps, a few
+     bare spots of earth; 3 a yard — the same, drier, with more trodden earth; 1 forest floor — needles and leaves over
+     moss; 2 fields and allotments — crops, stubble and ploughed earth in big patches; 4 industrial ground — gravel,
+     oily earth, weeds; 5 sand — damp hollows; 6 a pitch — hardly anything; 7 asphalt — older lighter and newer darker
+     stretches; 8 paving — weathered patches; 9 earth and gravel.
+   The earth that shows through takes the luminance of the colour it replaces, so the time of day and the tint of the
+   area hold. The field is smooth and organic (no grid, no tiles); a touch screen skips the widest scale (2 reads, not 3).
+   The land of the city brings its kind per vertex (aGrp, src/world/ground.js); other materials by their key (macroOf). */
+const MACRO_GLSL = `
+uniform sampler2D uMacro;
+// two even-spread noises mixed (w: the share of b), stretched back to about the spread of one: a mix of two is narrower
+// and its thresholds would rarely be crossed
+float mStr(float a, float b, float w) { return clamp((mix(a, b, w) - 0.5) * inversesqrt(w * w + (1.0 - w) * (1.0 - w)) + 0.5, 0.0, 1.0); }
+vec3 groundMacro(vec3 c, vec2 w, float grp, float dt) {
+  vec4 s1 = texture2D(uMacro, w * 0.00288);
+  vec4 s2 = texture2D(uMacro, mat2(0.866, 0.5, -0.5, 0.866) * w * 0.0103 + 0.31);
+#if ${TOUCH ? 0 : 1}
+  vec4 s3 = texture2D(uMacro, mat2(0.342, 0.94, -0.94, 0.342) * w * 0.00076 + 0.7);
+  float big = mStr(s1.r, s3.g, 0.45);
+#else
+  float big = s1.r;
+#endif
+  float mid = mStr(s1.g, s2.r, 0.5), small = mStr(s1.b, s2.g, 0.6), fine = mStr(s2.b, s2.a, 0.4);
+  float L = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  vec3 soil = vec3(1.45, 0.97, 0.52) * L * mix(1.0, dt, 0.7);
+  if (grp < 0.5 || (grp > 2.5 && grp < 3.5)) {
+    float yard = step(2.5, grp);
+    float dry = max(smoothstep(0.5, 0.9, mStr(big, small, 0.25)), 0.6 * smoothstep(0.62, 0.9, small));
+    float lush = smoothstep(0.55, 0.92, 1.0 - mStr(big, mid, 0.4));
+    c *= mix(vec3(1.0), vec3(1.36, 1.14, 0.56), dry * (0.8 + 0.2 * yard));
+    c *= mix(vec3(1.0), vec3(0.74, 0.96, 0.66), lush * 0.85);
+    c *= mix(vec3(1.06, 1.03, 0.86), vec3(0.94, 0.98, 1.1), mid);   // yellower and bluer greens, clump by clump
+    c *= (0.8 + 0.4 * mid) * (0.86 + 0.28 * fine);
+    float bare = smoothstep(0.85 - 0.1 * yard, 0.95 - 0.08 * yard, mStr(small, fine, 0.45));
+    c = mix(c, soil, bare * (0.6 + 0.3 * yard));
+  } else if (grp < 1.5) {
+    float litter = smoothstep(0.35, 0.8, mStr(mid, fine, 0.4));
+    c = mix(c * vec3(0.82, 1.03, 0.76), vec3(1.5, 1.05, 0.6) * L * mix(1.0, dt, 0.6), litter * 0.8);
+    c *= 0.78 + 0.4 * big;
+  } else if (grp < 2.5) {
+    float st = smoothstep(0.35, 0.7, big), pl = smoothstep(0.6, 0.8, mid);
+    c = mix(c * vec3(0.78, 1.06, 0.66), c * vec3(1.28, 1.1, 0.72), st);
+    c = mix(c, soil * 0.85, pl * 0.75);
+    c *= 0.86 + 0.28 * small;
+  } else if (grp < 4.5) {
+    float weed = smoothstep(0.55, 0.85, mStr(mid, small, 0.4)), oil = smoothstep(0.78, 0.94, mStr(small, fine, 0.5));
+    c *= 0.84 + 0.32 * big;
+    c = mix(c, vec3(0.72, 1.18, 0.46) * L, weed * 0.65);
+    c *= 1.0 - 0.35 * oil;
+  } else if (grp < 5.5) {
+    c *= (0.86 + 0.26 * mid) * (1.0 - 0.18 * smoothstep(0.75, 0.92, small));
+  } else if (grp < 6.5) {
+    c *= 0.95 + 0.1 * small;
+  } else if (grp < 7.5) {
+    c *= (0.88 + 0.24 * mStr(big, mid, 0.5)) * (0.96 + 0.08 * fine);
+  } else if (grp < 8.5) {
+    c *= (0.88 + 0.22 * mid) * (1.0 - 0.12 * smoothstep(0.7, 0.92, small));
+  } else {
+    c *= (0.84 + 0.32 * mid) * (0.94 + 0.12 * fine);
+  }
+  return c;
+}
+`;
+// the kind of ground of a material key (the land of the city: per vertex, vGrp); -1: no macro field (the markings)
+const macroOf = key => key === 'land' ? 'vGrp' : /pitch/.test(key) ? 6 : /lawn|base/.test(key) ? 0 : /asph|deck/.test(key) ? 7
+  : /pave|esplanade/.test(key) ? 8 : /sand/.test(key) ? 5 : /dirt|ground|track|ballast/.test(key) ? 9 : -1;
 /* The ground is dry and matte: the grain of the detail varies the roughness slightly, nothing more. The damp asphalt
    patches that mirrored the lamps and the sky are gone — at eye level their sheen shimmered and hid the far players.
    Wet it is only beyond the wall of the storm, where it rains (src/render/wet.js).
@@ -188,6 +283,10 @@ vec2 hexNormal(sampler2D t, HexT h, vec2 dx, vec2 dy, vec3 W) {   // the slope o
    a computer only: a touch screen reads it once, as before. */
 function groundMaterial(tex, scale, amt, key, extra = '') {   // extra: GLSL that may change diffuseColor at the world point vWxz
   const wet = wetGround(key), nrm = amt > 0 && tex.userData.nrm, hex = !!(nrm && tex.userData.hex && !TOUCH), sc = scale.toFixed(4);
+  const grp = macroOf(key), mac = grp === -1 ? '' : `\n      diffuseColor.rgb = groundMacro(diffuseColor.rgb, vWxz, ${typeof grp === 'number' ? grp.toFixed(1) : grp}, dt);`;
+  // the land of the city brings its kind per vertex (0…9, normalised bytes); a mesh of it without one reads 0, grass —
+  // and whatever else a stray generic attribute value says is taken for grass as well
+  const grpV = grp === 'vGrp' ? ['attribute float aGrp; varying float vGrp;\n', '\nvGrp = floor(aGrp * 255.0 + 0.5); if (vGrp > 9.5) vGrp = 0.0;', 'varying float vGrp;\n'] : ['', '', ''];
   // the normal map is read only where it still tilts the light (it fades out from 20 to 90 m)
   const detail = hex ? `
       vec2 hq = vWxz * ${sc}, hdx = dFdx(hq), hdy = dFdy(hq); HexT ht = hexTiles(hq); vec3 hW;
@@ -200,8 +299,8 @@ function groundMaterial(tex, scale, amt, key, extra = '') {   // extra: GLSL tha
       if (nFade > 0.0) dN = (ATLAS(uDetailN, nq, ndx, ndy).xy * 2.0 - 1.0) * nFade;` : `
       float dt = texture2D(uDetail, vWxz * ${sc}).r * 2.0;`;
   return std({ vertexColors: true, roughness: 0.96, metalness: 0, depthWrite: false }, 'ground-' + key + (hex ? '-hex' : ''), s => {
-    s.uniforms.uDetail = { value: tex }; if (nrm) s.uniforms.uDetailN = { value: nrm }; wetUniforms(s);
-    s.vertexShader = 'varying vec2 vWxz;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvWxz = (modelMatrix * vec4(transformed, 1.0)).xz;')
+    s.uniforms.uDetail = { value: tex }; if (nrm) s.uniforms.uDetailN = { value: nrm }; if (mac) s.uniforms.uMacro = { value: macroTex() }; wetUniforms(s);
+    s.vertexShader = 'varying vec2 vWxz;\n' + grpV[0] + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvWxz = (modelMatrix * vec4(transformed, 1.0)).xz;' + grpV[1])
       .replace('#include <beginnormal_vertex>', `vec2 tW = (modelMatrix * vec4(position, 1.0)).xz;   // ground lies flat in its geometry: its normal is that of the terrain
         // the smooth slope of the height grid (terrSlope: its bilinear cells would light in facets), that of the 1 m
         // detail and the fine patches over 1.5 m: ditches, banks and embankments light as slopes (src/world/terrain.js)
@@ -209,10 +308,10 @@ function groundMaterial(tex, scale, amt, key, extra = '') {   // extra: GLSL tha
         float gX = -sl.x + (terrFine(tW - e1) - terrFine(tW + e1)) / 1.5;
         float gZ = -sl.y + (terrFine(tW - e1.yx) - terrFine(tW + e1.yx)) / 1.5;
         vec3 objectNormal = normalize(vec3(gX, 1.0, gZ));`);
-    s.fragmentShader = 'uniform sampler2D uDetail; varying vec2 vWxz;\n' + (nrm ? 'uniform sampler2D uDetailN;\n' : '') + SAMPLE_GLSL + (hex ? HEX_GLSL : '') + wet.pars +
+    s.fragmentShader = 'uniform sampler2D uDetail; varying vec2 vWxz;\n' + grpV[2] + (nrm ? 'uniform sampler2D uDetailN;\n' : '') + SAMPLE_GLSL + (hex ? HEX_GLSL : '') + (mac ? MACRO_GLSL : '') + wet.pars +
       s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>${detail}
       float dt2 = texture2D(uDetail, vWxz * ${(scale * 0.137).toFixed(4)} + 0.37).r * 2.0;
-      diffuseColor.rgb *= mix(1.0, dt, ${amt.toFixed(3)}) * mix(1.0, dt2, ${(amt * 0.6).toFixed(3)});${extra}${wet.color}`)
+      diffuseColor.rgb *= mix(1.0, dt, ${amt.toFixed(3)}) * mix(1.0, dt2, ${(amt * 0.6).toFixed(3)});${extra}${mac}${wet.color}`)
       .replace('#include <roughnessmap_fragment>', `float roughnessFactor = roughness * (0.9 + 0.1 * dt);${wet.rough}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       #if ${nrm ? 1 : 0}
@@ -234,4 +333,4 @@ function groundMaterial(tex, scale, amt, key, extra = '') {   // extra: GLSL tha
   });
 }
 
-export { SAMPLE_GLSL, allMats, facadeMaterial, groundMaterial, roofMaterial, std };
+export { SAMPLE_GLSL, WEAR_GLSL, allMats, facadeMaterial, groundMaterial, roofMaterial, std };
