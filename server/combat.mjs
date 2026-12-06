@@ -205,7 +205,17 @@ export const SIEGE = {
   cx: -2817.4, cz: -218.1, domeR: 470, r: 560,   // the centre of the main rampart, the dome over it, the edge of the fight
   altar: { x: -2815.6, z: -442.5 },   // the cannon fountain in the fortress garden (FORT_FOUNTAIN, src/fortress/monuments.js)
   names: { a: 'Штурмующие', d: 'Гарнизон' },
+  domeSquash: 0.38,   // the shell is a low ellipsoid over the ramparts: its height is domeR × this (the page and the bullets alike)
 };
+/* The rise of the siege dome, shared by the page (src/game/siege-dome.js draws it) and the server (the bullets stop on
+   it): the plates of the shell lock from the foot up — the plate at the normalised height h (0 the foot, 1 the crown)
+   locks t0 + span·h^0.9 seconds after the dome went up, plus up to jit seconds of its own. domeFront(ms) is the
+   normalised height below which every plate has locked ms after the dome went up (−1: none yet, 1.2: the whole shell). */
+export const DOME_RISE = { t0: 1.2, span: 2.8, jit: 0.25 };
+export function domeFront(ms) {
+  const k = (ms / 1000 - DOME_RISE.t0 - DOME_RISE.jit) / DOME_RISE.span;
+  return k <= 0 ? -1 : k >= 1 ? 1.2 : Math.pow(k, 1 / 0.9);
+}
 // the inventory (keep src/game/mp.js and src/game/inventory.js in step): the reserve each weapon starts with, the time
 // of its reload, and the items that lie on the map and are picked up by walking over them
 export const RESERVE = [90, 24, 15, 36, 200, 90, 90, 90];
