@@ -351,12 +351,16 @@ function splash(x, y, z, sp) {
   }
 }
 function waterBlast(x, y, z) {
-  for (let i = 0; i < 20; i++) {   // the column of spray: dense white billows shot up, slowing and falling back
-    const a = rnd(0, 6.283), r = rnd(0, 0.7), up = rnd(5, 12), out = rnd(0.2, 1.6);
-    emit(SMOKE, { x: x + Math.cos(a) * r, y: y + 0.3, z: z + Math.sin(a) * r, vx: Math.cos(a) * out, vy: up, vz: Math.sin(a) * out, grav: -7, drag: 0.5, life: rnd(1.8, 2.8), s0: rnd(0.5, 0.9), s1: rnd(1.6, 2.8), grow: 2, roll: rnd(0, 6.28), spin: rnd(-0.5, 0.5), c0: FOAM_C, c1: WATER_C, op: rnd(0.75, 0.95), fin: 0.02, fout: 0.45, floor: y, frame: i % 3 });
+  for (let i = 0; i < 9; i++) {   // the heave: the surface bulges up in a white dome at once
+    const a = rnd(0, 6.283), r = rnd(0, 1.2);
+    emit(SMOKE, { x: x + Math.cos(a) * r, y: y + 0.4, z: z + Math.sin(a) * r, vx: Math.cos(a) * rnd(0.5, 2), vy: rnd(1.5, 4), vz: Math.sin(a) * rnd(0.5, 2), grav: -6, drag: 1, life: rnd(1, 1.6), s0: rnd(1.2, 1.8), s1: rnd(2.6, 3.6), grow: 3, roll: rnd(0, 6.28), spin: rnd(-0.4, 0.4), c0: FOAM_C, c1: WATER_C, op: 0.9, fout: 0.4, floor: y, frame: i % 3 });
   }
-  for (let i = 0; i < 48; i++) {   // the rain of drops flung up and out
-    const a = rnd(0, 6.283), el = rnd(0.85, 1.5), sp = rnd(4, 13), ce = Math.cos(el);
+  for (let i = 0; i < 30; i++) {   // the column of spray: dense white billows shot up six to nine metres, slowing and falling back
+    const a = rnd(0, 6.283), r = rnd(0, 0.6), up = rnd(7, 15), out = rnd(0.2, 1.4);
+    emit(SMOKE, { x: x + Math.cos(a) * r, y: y + 0.3, z: z + Math.sin(a) * r, vx: Math.cos(a) * out, vy: up, vz: Math.sin(a) * out, grav: -9, drag: 0.3, life: rnd(2, 3), s0: rnd(0.6, 1), s1: rnd(2, 3.2), grow: 2, roll: rnd(0, 6.28), spin: rnd(-0.5, 0.5), c0: FOAM_C, c1: WATER_C, op: rnd(0.8, 1), fin: 0.02, fout: 0.45, floor: y, frame: i % 3 });
+  }
+  for (let i = 0; i < 60; i++) {   // the rain of drops flung up and out
+    const a = rnd(0, 6.283), el = rnd(0.85, 1.5), sp = rnd(5, 15), ce = Math.cos(el);
     emit(SMOKE, { x, y: y + 0.2, z, vx: Math.cos(a) * ce * sp, vy: Math.sin(el) * sp, vz: Math.sin(a) * ce * sp, grav: -9.8, drag: 0.15, life: 3, s0: rnd(0.05, 0.13), s1: rnd(0.04, 0.1), roll: rnd(0, 6.28), spin: rnd(-6, 6), c0: FOAM_C, c1: WATER_C, op: 0.9, fout: 0.9, frame: 3, drop: true, floor: y });
   }
   for (let i = 0, n = 16; i < n; i++) {   // the ring of white water running out on the surface
