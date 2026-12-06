@@ -9,6 +9,7 @@
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
 | Claude | claude/magical-hamilton-fh8tt9 | Фото-текстуры земли (трава, асфальт, брусчатка, гравий) | src/render/textures.js, textures/detail_*.webp |
+| Claude | claude/common-facades-textures-aa1403 | Текстуры самых частых фасадов (дерево, сараи, промзона, штукатурка) | src/render/textures.js (facadeAtlas), src/render/materials.js (facadeMaterial), textures/facade_*.webp |
 
 ## Автономный цикл улучшений
 
