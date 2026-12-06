@@ -15,7 +15,7 @@ import { hb } from '../core/util.js';
    lanes coming in, 1.2 m before the carriageway it crosses or 0.8 m before the zebra in front of it, and a signal on a
    post at the right kerb by the stop line, facing the drivers: three lenses that go through the cycle below (they glow
    the same by day and night). At the signalled zebras pedestrian signals stand at both kerbs. */
-function buildSignals(sorted, ZR, ZB, marks, WHITE, N18) {
+function buildSignals(sorted, ZR, ZB, marks, WHITE, N18, outFil = null) {   // outFil: a post on the asphalt of a rounded corner moved back onto the sidewalk (src/world/streets.js)
   // the junctions: signal nodes chained within 35 m
   const par = SIGNALS.map((_, i) => i), root = i => par[i] === i ? i : (par[i] = root(par[i]));
   for (let i = 0; i < SIGNALS.length; i++) for (let j = i + 1; j < SIGNALS.length; j++) if (Math.hypot(SIGNALS[i][0] - SIGNALS[j][0], SIGNALS[i][1] - SIGNALS[j][1]) < 35) par[root(i)] = root(j);
@@ -50,6 +50,7 @@ function buildSignals(sorted, ZR, ZB, marks, WHITE, N18) {
   }
   // a signal on a post at (bx, bz), its head facing (fx, fz): three lenses for traffic, two for pedestrians
   function signal(bx, bz, fx, fz, ped, role) {
+    if (outFil) [bx, bz] = outFil(bx, bz, 0.6);
     if (inBuilding(bx, bz)) return;
     const lift = walkH(bx, bz);   // the post stands on the raised sidewalk
     const y0 = (ped ? 1.95 : 2.3) + lift, y1 = (ped ? 2.65 : 3.4) + lift, hx = bx + fx * 0.05, hz = bz + fz * 0.05;
