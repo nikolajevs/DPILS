@@ -11,6 +11,7 @@ import { band, church, flatPlain, flatRoof, gableTrim, hipTrim, roofFace, tileOf
 import { lidarOf } from './lidar.js';
 import { serBuild } from './series.js';
 import { darbaOf } from './darba-houses.js';
+import { frontOf, frontsDone } from './fronts.js';
 import { addMirrorWall } from '../render/mirror.js';
 import { addHoledCollision, passageHolesOf } from './passages.js';
 import { footprintHoles } from './passage-holes.mjs';
@@ -112,9 +113,7 @@ async function buildBuildings(from, to) {
     else if (arow === 9 && rnd(id, 17) < 0.6) tint = pick(LOGPAL, id, 1);
     else if (arow === 11) tint = pick(WALLPAL[rnd(id, 17) < 0.7 ? 2 : 1], id, 1);   // silicate brick, some red
     BLD[bid].tint = tint;
-    // the front of a shed or a garage: its longest wall takes the door, the gates (fl 4 in the facade shader)
-    let front = -1;
-    if (arow === 7 || arow === 8 || arow === 11) { let best = 0; const n = outer.length >> 1; for (let i = 0; i < n; i++) { const L = edgeN(outer, i)[2]; if (L > best) { best = L; front = i; } } }
+    const front = arow === 7 || arow === 8 || arow === 11 ? frontOf(id, outer, arow === 11, Math.abs(area2(outer))) : -1;   // the wall with the door, the gates (fronts.js)
     const roofTint = worship ? hb(style === 8 ? '#4f7a66' : '#843e30') : DH && DH.roof ? hb(DH.roof) : pick(ROOFPAL[mat], id, 2);
     const plinth = mh > 0 ? 0 : Math.min(arow === 8 ? 0.2 : PLINTH_H[row], h * 0.22), yb = mh > 0 ? mh : plinth;
     const fh = Math.max(1.5, (h - yb) / floors), bay = arow === 11 ? 3.4 : BAY[row], fl = (flags & 1) ? 1 : 0;   // a garage box is ≈ 3.4 m
@@ -229,7 +228,7 @@ async function buildBuildings(from, to) {
   }
 }
 function finishBuildings() {
-  STATE.GBC = null;
+  STATE.GBC = null; frontsDone();
   for (const t of tiles.values()) {
     for (const [set, list] of [[t.m, t.meshes], [t.d, t.det]]) {
       const ms = [set.fac.mesh(matFac), set.roof.mesh(matRoof), set.plain.mesh(matPlain), set.ser.mesh(STATE.matSer)];
