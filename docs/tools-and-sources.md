@@ -8,7 +8,6 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
-| Claude | claude/event-tables-glass-responsive-124ea0 | Панели ивентов (Шторм, Груз, Царь горы, Штурм) и итоги раунда в плоском стекле, адаптивный HUD и окна для телефонов | src/style.css, index.html, src/game/mp.js (баннер, итоги) |
 | Claude | claude/magical-hamilton-fh8tt9 | Фото-текстуры земли (трава, асфальт, брусчатка, гравий) | src/render/textures.js, textures/detail_*.webp |
 
 ## Автономный цикл улучшений
