@@ -16,15 +16,19 @@ import { SegGrid } from '../core/geometry.js';
 import { walkH } from './walkgrid.js';
 import { dec } from '../core/util.js';
 import { C, WL } from '../core/env.js';
+import { terrainHeights } from './terrain-code.mjs';
 
 /* ---------- terrain ----------
-   The ground rises and falls with the heights of terrain.js (the LGIA lidar terrain model, 20 m grid, built by tools/terrain.js). The
+   The ground rises and falls with the heights of terrain.js (the ground points of the LGIA lidar point clouds on a 5 m
+   grid, built by tools/las-ground.js and tools/terrain.js; the step is read from the file). The
    shared vertex chunks of three.js lift every vertex of every material, shadows included, by the height under it, so
    the ground, streets, trees, vehicles and lamps follow it without being rebuilt. Generic buildings are first shifted
    in their geometry so that each stands level at the height of the upper side of its outline, with the foot of its
    walls down to the ground on the lower side; bridges keep a straight deck from bank to bank. Heights are relative to
    Vienības laukums. */
-const TERR = { on: false, x0: 0, z0: 0, s: 25, nx: 2, nz: 2, ref: 0, q: null };
+// mt: the smallest triangle subTris cuts outside the fine patches, 0.6 of a step (12 m on the old 20 m grid, 3 m on
+// 5 m), so that the drawn ground can follow what the grid holds
+const TERR = { on: false, x0: 0, z0: 0, s: 25, nx: 2, nz: 2, ref: 0, q: null, mt: 12 };
 const NPATCH = 5;   // fine patches of the terrain the shaders read (PATCHES, below)
 U.tTerr = { value: null }; U.uTerrA = { value: new THREE.Vector4(0, 0, 0.04, 0) }; U.uTerrB = { value: new THREE.Vector4(2, 2, 0, 0) };
 // the fine patches (PATCHES, below) lie one above the other in a single texture: a material binds 16 textures at most, and
@@ -41,10 +45,21 @@ float patchOff(vec4 A, vec4 B, vec2 p) {
   vec2 j = floor(e), k = e - j;
   return mix(mix(patchTexel(B, j), patchTexel(B, j + vec2(1.0, 0.0)), k.x), mix(patchTexel(B, j + vec2(0.0, 1.0)), patchTexel(B, j + vec2(1.0)), k.x), k.y);
 }
-float terrGrid(vec2 p) {   // the 20 m grid alone
+float terrGrid(vec2 p) {   // the height grid alone
   if (uTerrA.w < 0.5) return 0.0;
   vec2 g = clamp((p - uTerrA.xy) * uTerrA.z, vec2(0.0), uTerrB.xy - 1.001), i = floor(g), f = g - i;
   return mix(mix(terrTexel(i), terrTexel(i + vec2(1.0, 0.0)), f.x), mix(terrTexel(i + vec2(0.0, 1.0)), terrTexel(i + vec2(1.0)), f.x), f.y) - uTerrB.z;
+}
+/* the slope of the height grid (dh/dx, dh/dz), smooth: the central differences at the four nodes round p blended like
+   the heights. The slope of the bilinear cells themselves jumps from cell to cell: on the 5 m grid the vertex normals of
+   the ground took those jumps, and embankments lit in diamonds the size of a cell (src/render/materials.js) */
+vec2 terrSlope(vec2 p) {
+  if (uTerrA.w < 0.5) return vec2(0.0);
+  vec2 g = clamp((p - uTerrA.xy) * uTerrA.z, vec2(1.0), uTerrB.xy - 2.001), i = floor(g), f = g - i;
+  float a = terrTexel(i + vec2(0.0, -1.0)), b = terrTexel(i + vec2(1.0, -1.0)), c = terrTexel(i + vec2(-1.0, 0.0)), d = terrTexel(i),
+    e = terrTexel(i + vec2(1.0, 0.0)), h = terrTexel(i + vec2(2.0, 0.0)), k = terrTexel(i + vec2(-1.0, 1.0)), l = terrTexel(i + vec2(0.0, 1.0)),
+    m = terrTexel(i + vec2(1.0)), n = terrTexel(i + vec2(2.0, 1.0)), o = terrTexel(i + vec2(0.0, 2.0)), r = terrTexel(i + vec2(1.0, 2.0));
+  return mix(mix(vec2(e - c, l - a), vec2(h - d, m - b), f.x), mix(vec2(m - k, o - d), vec2(n - l, r - e), f.x), f.y) * 0.5 * uTerrA.z;
 }
 float terrPatch(vec2 p) {   // the fine patches alone (the ground takes its slope from them at a finer step: src/render/materials.js)
   if (uTerrA.w < 0.5) return 0.0;
@@ -89,7 +104,8 @@ function gridH(x, z) {   // the height grid alone, without the fine patch
   return ((a + (b - a) * fx) * (1 - fz) + (c + (d - c) * fx) * fz) * 0.1 - TERR.ref;
 }
 /* Fine patches over the grid: offsets in metres on a 1 m grid over a small box, added to the heights, for places the
-   20 m grid cannot draw: Daugavas iela under the end of Vienības tilts (src/world/underpass.js); Lielā iela under the
+   height grid cannot draw (laid out on the old 20 m grid; being offsets from terrainH, they fit any grid): Daugavas
+   iela under the end of Vienības tilts (src/world/underpass.js); Lielā iela under the
    south-west end of the railway bridge and the embankment at its north-east end (src/world/underpass-rail.js); the pond
    of Olimpiskais centrs in its steep banks (src/world/olympic-pond.js, 0.5 m); the west embankment of Smilšu ielas
    pārvads (src/world/smilsu-overpass.js). At most
@@ -116,14 +132,16 @@ function setPatch(p) {
   if (U.tPatch.value) U.tPatch.value.dispose();
   U.tPatch.value = tex; U.uPatchS.value.set(W, H); U['uPatchA' + k0].value.set(p.x0, p.z0, 1 / p.s, 1); U['uPatchB' + k0].value.set(p.nx, p.nz, row, 0);
 }
-/* Railways run at an even grade. On a 20 m grid the terrain model puts a node now on the bed, now on the slope of an
-   embankment or the top of a cutting, so along a line its heights jump by metres. Each line (bridges left out) gets
-   a profile — the median of the heights over ±70 m, then their mean over ±150 m, both narrowing towards its ends so
-   that ways meeting at a switch meet, and no steeper than 1.2 % — and the grid takes it within 10 m of the track,
-   blending back to the terrain by 30 m: the embankment or the cutting the track runs on. */
+/* Railways run at an even grade. On the old 20 m grid the terrain model put a node now on the bed, now on the slope of
+   an embankment or the top of a cutting, so along a line its heights jumped by metres; the 5 m grid of the lidar holds
+   the bed itself, but a node beside the rails still takes in the shoulder, the ditch or a platform edge. Each line
+   (bridges left out) gets a profile — the median of the heights over ±70 m, then their mean over ±150 m, both
+   narrowing towards its ends so that ways meeting at a switch meet, and no steeper than 1.2 % — and the grid takes it
+   within R0 of the track (half a step, 4 m at least: 10 m on the 20 m grid, the bed on 5 m), blending back to the
+   terrain by R (1.5 steps, 12 m at least): the embankment or the cutting the track runs on. */
 function terrainRails(T, q) {
   const nx = T.nx, nz = T.nz, s = T.step, hm = (x, z) => { let gx = Math.max(0, Math.min(nx - 1.001, (x - T.x0) / s)), gz = Math.max(0, Math.min(nz - 1.001, (z - T.z0) / s)); const i = Math.floor(gx), j = Math.floor(gz), fx = gx - i, fz = gz - j, k = j * nx + i; return ((q[k] * (1 - fx) + q[k + 1] * fx) * (1 - fz) + (q[k + nx] * (1 - fx) + q[k + nx + 1] * fx) * fz) * 0.1; };
-  const dmin = new Float32Array(nx * nz).fill(1e9), tgt = new Float32Array(nx * nz), R = 30, ST = 10;
+  const dmin = new Float32Array(nx * nz).fill(1e9), tgt = new Float32Array(nx * nz), R0 = Math.max(4, s / 2), R = Math.max(12, 1.5 * s), ST = 10;
   for (const l of C.l) {
     if (l[0] !== 8 || l[3]) continue;
     const p = dec(l[2]), n = p.length >> 1; let L = 0; const cum = [0]; for (let i = 1; i < n; i++) cum.push(L += Math.hypot(p[2 * i] - p[2 * i - 2], p[2 * i + 1] - p[2 * i - 1])); if (L < 20) continue;
@@ -142,14 +160,16 @@ function terrainRails(T, q) {
       }
     }
   }
-  for (let c = 0; c < q.length; c++) if (dmin[c] < R) { const w = dmin[c] < 10 ? 1 : 1 - fss((dmin[c] - 10) / (R - 10)); q[c] = Math.round(q[c] * (1 - w) + tgt[c] * 10 * w); }
+  for (let c = 0; c < q.length; c++) if (dmin[c] < R) { const w = dmin[c] < R0 ? 1 : 1 - fss((dmin[c] - R0) / (R - R0)); q[c] = Math.round(q[c] * (1 - w) + tgt[c] * 10 * w); }
 }
 /* Streets on dams. Daugavas iela runs on the flood dam along the Daugava, between the two top edges OSM draws as
-   embankments. On the 20 m grid its nodes fall now on the crest, now on a slope: the street rose and fell by 2-3 m every
-   few tens of metres and leaned by up to 2 m across. A street with an embankment line along it within 15 m on both
-   sides (40 m and more from any bridge: the Vienības bridge has ramps of its own) gets the crest as its profile — the highest ground within 6 m across, the
-   median over ±60 m, then the mean over ±60 m, narrowing towards the ends of the stretch, no steeper than 3 % — and the
-   grid takes it within 14 m of the axis, blending back to the terrain by 34 m: a level crest with the slopes below. */
+   embankments. On the old 20 m grid its nodes fell now on the crest, now on a slope: the street rose and fell by 2-3 m
+   every few tens of metres and leaned by up to 2 m across. A street with an embankment line along it within 15 m on
+   both sides (40 m and more from any bridge: the Vienības bridge has ramps of its own) gets the crest as its profile —
+   the highest ground within 6 m across, the median over ±60 m, then the mean over ±60 m, narrowing towards the ends of
+   the stretch, no steeper than 3 % — and the grid takes it within R0 of the axis (0.7 of a step, 7 m at least: 14 m on
+   the 20 m grid, the carriageway on 5 m, whose nodes hold the crest itself and the slopes beside it), blending back to
+   the terrain by R (1.7 steps, 16 m at least): a level crest with the slopes below. */
 function terrainDams(T, q) {
   const nx = T.nx, nz = T.nz, s = T.step, hm = (x, z) => { const gx = Math.max(0, Math.min(nx - 1.001, (x - T.x0) / s)), gz = Math.max(0, Math.min(nz - 1.001, (z - T.z0) / s)), i = Math.floor(gx), j = Math.floor(gz), fx = gx - i, fz = gz - j, k = j * nx + i; return ((q[k] * (1 - fx) + q[k + 1] * fx) * (1 - fz) + (q[k + nx] * (1 - fx) + q[k + nx + 1] * fx) * fz) * 0.1; };
   // the embankment lines and the bridges, as segments in 50 m cells
@@ -165,7 +185,7 @@ function terrainDams(T, q) {
     }
     return [L, R, B];
   };
-  const dmin = new Float32Array(nx * nz).fill(1e9), tgt = new Float32Array(nx * nz), R0 = 14, R = 34, ST = 10;
+  const dmin = new Float32Array(nx * nz).fill(1e9), tgt = new Float32Array(nx * nz), R0 = Math.max(7, 0.7 * s), R = Math.max(16, 1.7 * s), ST = 10;
   for (const l of C.l) {
     if (l[0] > 5 || l[3]) continue;
     const p = dec(l[2]), n = p.length >> 1; let Ltot = 0; const cum = [0]; for (let i = 1; i < n; i++) cum.push(Ltot += Math.hypot(p[2 * i] - p[2 * i - 2], p[2 * i + 1] - p[2 * i - 1])); if (Ltot < 60) continue;
@@ -198,9 +218,8 @@ function terrainDams(T, q) {
 }
 async function terrainInit() {
   const T = window.TERRAIN; if (!T || !T.h) return;
-  const bin = atob(T.h), n = bin.length >> 1, q = new Int16Array(n);
-  for (let k = 0; k < n; k++) q[k] = (bin.charCodeAt(2 * k) | bin.charCodeAt(2 * k + 1) << 8) << 16 >> 16;
-  Object.assign(TERR, { x0: T.x0, z0: T.z0, s: T.step, nx: T.nx, nz: T.nz, q });
+  const q = terrainHeights(T), n = q.length; T.h = null;   // the text (2 MB) is not needed once read
+  Object.assign(TERR, { x0: T.x0, z0: T.z0, s: T.step, nx: T.nx, nz: T.nz, q, mt: Math.max(2.5, 0.6 * T.step) });
   terrainRails(T, q); await rest();
   terrainDams(T, q); await rest();   // streets on dams: a level crest
   // the fortress keeps a level site: inside it the height of the ground round it, blending out over 200 m
@@ -215,10 +234,14 @@ async function terrainInit() {
     let s = 0, m = 0; for (let k = 0; k < n; k++) if (at(k) < 50) { s += q[k]; m++; }
     if (m) { const c = s / m; for (let k = 0; k < n; k++) { const d = at(k); if (d < 140) q[k] = Math.round(c + (q[k] - c) * fss((d - 90) / 50)); } } }
   await rest(); cutCarve(T, q);   // Latgales iela in its cutting, deeper than the model shows it (src/world/cutting.js)
-  gfCarve(T, q);   // the Grīva bridgehead fort: rampart band raised, moats dug (src/landmarks/griva-fortress.js)
+  // the Grīva bridgehead fort: rampart band raised, moats dug (src/landmarks/griva-fortress.js) — on a coarse grid only:
+  // the lidar 5 m grid has its ramparts (half of the band 1.7 m and more over the ground round it) and moats (3.5 m
+  // deep) already, and the carve doubled them
+  if (T.step > 10) gfCarve(T, q);
   TERR.on = true; TERR.ref = 0; TERR.ref = terrainH(-1487, 1263);
-  const data = new Uint8Array(n * 4); for (let k = 0; k < n; k++) { const v = Math.max(0, q[k]); data[4 * k] = v >> 8; data[4 * k + 1] = v & 255; data[4 * k + 3] = 255; }
-  const tex = new THREE.DataTexture(data, T.nx, T.nz, THREE.RGBAFormat, THREE.UnsignedByteType); tex.minFilter = tex.magFilter = THREE.NearestFilter; tex.generateMipmaps = false; tex.needsUpdate = true;
+  // two bytes a node (RG): the 5 m grid is 1401 × 1401 nodes, 3.9 MB on the GPU (RGBA doubled it for nothing)
+  const data = new Uint8Array(n * 2); for (let k = 0; k < n; k++) { const v = Math.max(0, q[k]); data[2 * k] = v >> 8; data[2 * k + 1] = v & 255; }
+  const tex = new THREE.DataTexture(data, T.nx, T.nz, THREE.RGFormat, THREE.UnsignedByteType); tex.minFilter = tex.magFilter = THREE.NearestFilter; tex.generateMipmaps = false; tex.unpackAlignment = 2; tex.needsUpdate = true;
   U.tTerr.value = tex; U.uTerrA.value.set(T.x0, T.z0, 1 / T.step, 1); U.uTerrB.value.set(T.nx, T.nz, TERR.ref, 0);
   await rest(); const p = upPatch(); if (p) setPatch(p);   // Daugavas iela under the end of Vienības tilts (src/world/underpass.js)
   for (const q of rbPatches()) setPatch(q);   // the railway bridge: Lielā iela under its south-west end, the embankment at its north-east end (src/world/underpass-rail.js)
@@ -292,6 +315,9 @@ function lineGap(ax, az, bx, bz, ha, hb, tol) {
       const f1 = gap(t1), fm = gap((t0 + t1) / 2), C = 2 * (f0 + f1 - 2 * fm), B = f1 - f0 - C, u = C !== 0 ? -B / (2 * C) : -1;
       e = Math.max(e, Math.abs(f1), Math.abs(fm), u > 0 && u < 1 ? Math.abs(f0 + B * u + C * u * u) : 0); t0 = t1; f0 = f1;
     }
+    // the end reached: a last piece shorter than 1e-9 of the line (t0 = 1 − 2e-14 after the crossings) moved neither t0
+    // nor the next lines, and the loop never ended (met on the 5 m grid, never on the 20 m one)
+    if (t1 >= 1) break;
     if (tx <= t1) gx += sx; if (tz <= t1) gz += sz;
   }
   return e;
@@ -302,7 +328,7 @@ function densify(p, tol = 0.15) {
   const n = p.length >> 1, o = [p[0], p[1]];
   const seg = (x0, z0, x1, z1, h0, h1, d) => { const L = Math.hypot(x1 - x0, z1 - z0), mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
     const fine = inPatch(Math.min(x0, x1), Math.min(z0, z1), Math.max(x0, x1), Math.max(z0, z1));
-    if (d < (fine ? 18 : 12) && L > (fine ? 1 : 6) && lineGap(x0, z0, x1, z1, h0, h1, tol) > tol) { const hm = terrainH(mx, mz); seg(x0, z0, mx, mz, h0, hm, d + 1); seg(mx, mz, x1, z1, hm, h1, d + 1); } else o.push(x1, z1); };
+    if (d < (fine ? 18 : 12) && L > (fine ? 1 : 0.3 * TERR.s) && lineGap(x0, z0, x1, z1, h0, h1, tol) > tol) { const hm = terrainH(mx, mz); seg(x0, z0, mx, mz, h0, hm, d + 1); seg(mx, mz, x1, z1, hm, h1, d + 1); } else o.push(x1, z1); };
   for (let i = 1; i < n; i++) seg(p[2 * i - 2], p[2 * i - 1], p[2 * i], p[2 * i + 1], terrainH(p[2 * i - 2], p[2 * i - 1]), terrainH(p[2 * i], p[2 * i + 1]), 0);
   return o;
 }
@@ -347,7 +373,7 @@ function* subTrisSteps(flat, tris, tol) {
     if ((++k & 1023) === 0) yield;
     const d = st.pop(), c = st.pop(), b = st.pop(), a = st.pop(), ax = F[2 * a], az = F[2 * a + 1], bx = F[2 * b], bz = F[2 * b + 1], cx = F[2 * c], cz = F[2 * c + 1];
     const lab = Math.hypot(bx - ax, bz - az), lbc = Math.hypot(cx - bx, cz - bz), lca = Math.hypot(ax - cx, az - cz), lm = Math.max(lab, lbc, lca);
-    const fine = inPatch(Math.min(ax, bx, cx), Math.min(az, bz, cz), Math.max(ax, bx, cx), Math.max(az, bz, cz)), mn = fine ? 1.5 : 12, dm = fine ? 24 : 16;
+    const fine = inPatch(Math.min(ax, bx, cx), Math.min(az, bz, cz), Math.max(ax, bx, cx), Math.max(az, bz, cz)), mn = fine ? 1.5 : TERR.mt, dm = fine ? 24 : 20;
     if (lm > mn && d < dm && (lm > 400 || off(a, b, c, fine))) {
       if (lab === lm) { const m = split(a, b); st.push(a, m, c, d + 1, m, b, c, d + 1); }
       else if (lbc === lm) { const m = split(b, c); st.push(a, b, m, d + 1, a, m, c, d + 1); }

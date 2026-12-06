@@ -4,6 +4,7 @@ import { U, hook } from './renderer.js';
 import { PU } from './cityprobe.js';
 import { GLASS_GLSL, MU, glassLights } from './mirror.js';
 import { wetGround, wetUniforms } from './wet.js';
+import { TOUCH } from './device.js';
 
 /* ---------- materials ---------- */
 // vertex colours are given in sRGB: they are made linear as they are read. Since three.js r15x vColor is a vec4 and
@@ -145,29 +146,81 @@ function roofMaterial() {
   m.extensions = { derivatives: true }; return m;
 }
 const RELIEF = 0.05;   // depth of the ground relief in metres at colour amount 1
+const NRM_K = 2.0;    // how strongly the scanned normal map of a detail photograph (the asphalt) tilts the light
+/* Hex tiling (Mikkelsen, «Practical Real-Time Hex-Tiling», JCGT 2022, after Heitz & Neyret 2018): the plane is cut into
+   hexagons, each shows the photograph shifted and turned at random, and the three hexagons round a point blend at their
+   rims, weighted toward the brighter grain so the seams keep their contrast. A photograph of a few metres then never
+   shows a grid of repeats. Three reads instead of one, with the derivatives of the turned coordinates (no seams of the
+   mipmaps). The normal map is read through the same hexagons and turned back into the world. One arithmetic hash per
+   hexagon gives its shift and its angle (no sine hashes), the falloff power is multiplied out. */
+const HEX_GLSL = `
+struct HexT { vec2 uv1, uv2, uv3; mat2 r1, r2, r3; vec3 w; };
+vec3 hexRnd(vec2 v) { vec3 p = fract(vec3(v.xyx) * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.xxy + p.yzz) * p.zyx); }
+void hexCell(vec2 st, vec2 v, out vec2 uv, out mat2 r) {
+  vec3 h = hexRnd(v); float a = h.z * 6.2831853, c = cos(a), s = sin(a); r = mat2(c, -s, s, c);
+  vec2 cen = vec2(v.x + 0.5 * v.y, 0.8660254 * v.y) / 3.4641016;
+  uv = r * (st - cen) + cen + h.xy;
+}
+HexT hexTiles(vec2 st) {
+  vec2 sk = st * 3.4641016; sk = vec2(sk.x - 0.57735027 * sk.y, 1.15470054 * sk.y);
+  vec2 b = floor(sk); vec3 t = vec3(fract(sk), 0.0); t.z = 1.0 - t.x - t.y;
+  float s = step(0.0, -t.z), s2 = 2.0 * s - 1.0;
+  HexT h; h.w = vec3(-t.z * s2, s - t.y * s2, s - t.x * s2);
+  hexCell(st, b + vec2(s), h.uv1, h.r1); hexCell(st, b + vec2(s, 1.0 - s), h.uv2, h.r2); hexCell(st, b + vec2(1.0 - s, s), h.uv3, h.r3);
+  return h;
+}
+float hexGrey(sampler2D t, HexT h, vec2 dx, vec2 dy, out vec3 W) {
+  vec3 g = vec3(ATLAS(t, h.uv1, h.r1 * dx, h.r1 * dy).r, ATLAS(t, h.uv2, h.r2 * dx, h.r2 * dy).r, ATLAS(t, h.uv3, h.r3 * dx, h.r3 * dy).r);
+  vec3 w2 = h.w * h.w; W = mix(vec3(1.0), g, 0.6) * w2 * w2 * w2 * h.w; W /= W.x + W.y + W.z;   // falloff power 7
+  return dot(W, g);
+}
+vec2 hexNormal(sampler2D t, HexT h, vec2 dx, vec2 dy, vec3 W) {   // the slope of the normal map along the plane's own axes
+  return W.x * (transpose(h.r1) * (ATLAS(t, h.uv1, h.r1 * dx, h.r1 * dy).xy * 2.0 - 1.0))
+       + W.y * (transpose(h.r2) * (ATLAS(t, h.uv2, h.r2 * dx, h.r2 * dy).xy * 2.0 - 1.0))
+       + W.z * (transpose(h.r3) * (ATLAS(t, h.uv3, h.r3 * dx, h.r3 * dy).xy * 2.0 - 1.0));
+}
+`;
 /* The ground is dry and matte: the grain of the detail varies the roughness slightly, nothing more. The damp asphalt
    patches that mirrored the lamps and the sky are gone — at eye level their sheen shimmered and hid the far players.
-   Wet it is only beyond the wall of the storm, where it rains (src/render/wet.js). */
+   Wet it is only beyond the wall of the storm, where it rains (src/render/wet.js).
+   A detail photograph with a scanned normal map (tex.userData.nrm: the asphalt, src/render/textures.js detailTex) tilts
+   the light by it instead of the bump guessed from the grey; with tex.userData.hex it is laid in hexagons (HEX_GLSL) — on
+   a computer only: a touch screen reads it once, as before. */
 function groundMaterial(tex, scale, amt, key, extra = '') {   // extra: GLSL that may change diffuseColor at the world point vWxz
-  const wet = wetGround(key);
-  return std({ vertexColors: true, roughness: 0.96, metalness: 0, depthWrite: false }, 'ground-' + key, s => {
-    s.uniforms.uDetail = { value: tex }; wetUniforms(s);
+  const wet = wetGround(key), nrm = amt > 0 && tex.userData.nrm, hex = !!(nrm && tex.userData.hex && !TOUCH), sc = scale.toFixed(4);
+  // the normal map is read only where it still tilts the light (it fades out from 20 to 90 m)
+  const detail = hex ? `
+      vec2 hq = vWxz * ${sc}, hdx = dFdx(hq), hdy = dFdy(hq); HexT ht = hexTiles(hq); vec3 hW;
+      float dt = hexGrey(uDetail, ht, hdx, hdy, hW) * 2.0;
+      float nFade = 1.0 - smoothstep(20.0, 90.0, length(vViewPosition)); vec2 dN = vec2(0.0);
+      if (nFade > 0.0) dN = hexNormal(uDetailN, ht, hdx, hdy, hW) * nFade;` : nrm ? `
+      vec2 nq = vWxz * ${sc}, ndx = dFdx(nq), ndy = dFdy(nq);   // derivatives outside the branch below
+      float dt = texture2D(uDetail, nq).r * 2.0;
+      float nFade = 1.0 - smoothstep(20.0, 90.0, length(vViewPosition)); vec2 dN = vec2(0.0);
+      if (nFade > 0.0) dN = (ATLAS(uDetailN, nq, ndx, ndy).xy * 2.0 - 1.0) * nFade;` : `
+      float dt = texture2D(uDetail, vWxz * ${sc}).r * 2.0;`;
+  return std({ vertexColors: true, roughness: 0.96, metalness: 0, depthWrite: false }, 'ground-' + key + (hex ? '-hex' : ''), s => {
+    s.uniforms.uDetail = { value: tex }; if (nrm) s.uniforms.uDetailN = { value: nrm }; wetUniforms(s);
     s.vertexShader = 'varying vec2 vWxz;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvWxz = (modelMatrix * vec4(transformed, 1.0)).xz;')
       .replace('#include <beginnormal_vertex>', `vec2 tW = (modelMatrix * vec4(position, 1.0)).xz;   // ground lies flat in its geometry: its normal is that of the terrain
-        // the slope of the 20 m grid over 12 m (finer, its bilinear cells would light in facets), that of the fine patches
-        // over 1.5 m: the steep banks of a pond or an embankment light as slopes (src/world/terrain.js)
-        vec2 e6 = vec2(6.0, 0.0), e1 = vec2(0.75, 0.0);
-        float gX = (terrGrid(tW - e6) - terrGrid(tW + e6)) / 12.0 + (terrPatch(tW - e1) - terrPatch(tW + e1)) / 1.5;
-        float gZ = (terrGrid(tW - e6.yx) - terrGrid(tW + e6.yx)) / 12.0 + (terrPatch(tW - e1.yx) - terrPatch(tW + e1.yx)) / 1.5;
+        // the smooth slope of the height grid (terrSlope: its bilinear cells would light in facets), that of the fine
+        // patches over 1.5 m: the steep banks of a pond or an embankment light as slopes (src/world/terrain.js)
+        vec2 e1 = vec2(0.75, 0.0), sl = terrSlope(tW);
+        float gX = -sl.x + (terrPatch(tW - e1) - terrPatch(tW + e1)) / 1.5;
+        float gZ = -sl.y + (terrPatch(tW - e1.yx) - terrPatch(tW + e1.yx)) / 1.5;
         vec3 objectNormal = normalize(vec3(gX, 1.0, gZ));`);
-    s.fragmentShader = 'uniform sampler2D uDetail; varying vec2 vWxz;\n' + SAMPLE_GLSL + wet.pars +
-      s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
-      float dt = texture2D(uDetail, vWxz * ${scale.toFixed(4)}).r * 2.0;
+    s.fragmentShader = 'uniform sampler2D uDetail; varying vec2 vWxz;\n' + (nrm ? 'uniform sampler2D uDetailN;\n' : '') + SAMPLE_GLSL + (hex ? HEX_GLSL : '') + wet.pars +
+      s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>${detail}
       float dt2 = texture2D(uDetail, vWxz * ${(scale * 0.137).toFixed(4)} + 0.37).r * 2.0;
       diffuseColor.rgb *= mix(1.0, dt, ${amt.toFixed(3)}) * mix(1.0, dt2, ${(amt * 0.6).toFixed(3)});${extra}${wet.color}`)
       .replace('#include <roughnessmap_fragment>', `float roughnessFactor = roughness * (0.9 + 0.1 * dt);${wet.rough}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-      #if ${amt > 0 ? 1 : 0}
+      #if ${nrm ? 1 : 0}
+      {   // the scanned normal map (OpenGL, green up): its u runs along world x and its v along world z, so its slope tilts
+          // the normal in the world plane; dN has already faded out with distance (nFade), like the bump below
+        normal = normalize(normal + mat3(viewMatrix) * vec3(dN.x, 0.0, dN.y) * ${NRM_K.toFixed(3)});
+      }
+      #elif ${amt > 0 ? 1 : 0}
       {   // bump from the detail photograph: its grey is the height (relief ${(RELIEF).toFixed(2)} m × colour amount). The slope comes from texture
           // differences along the world axes (the ground is flat), not from screen derivatives, so it is smooth; it fades out with distance
         float e = 1.5 / 512.0, k = ${(RELIEF * amt * 512 * scale / 3).toFixed(4)};

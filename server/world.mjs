@@ -1,6 +1,6 @@
 /* The city for the server: building outlines with heights and the ground, read from the same files the page uses
    (citydata.js, terrain.js), so the server can tell whether a wall stands in the line of fire. The ground is the raw
-   20 m grid of the lidar terrain model (the page also levels the fortress, the speedway and the railway, a few metres
+   5 m grid of the lidar ground points (the page also levels the fortress, the speedway and the railway, a few metres
    at most): the check below leaves a metre of margin for that.
    The holes of a footprint are open as in the page: closed courtyards (the inner rings of the data) and the
    through-passages (проезды) whose openings a model cuts, both from src/buildings/passage-holes.mjs — the very list the
@@ -10,6 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { makePhysics } from './physics.mjs';
 import { footprintHoles } from '../src/buildings/passage-holes.mjs';
+import { terrainHeights } from '../src/world/terrain-code.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
@@ -29,7 +30,7 @@ export function loadWorld() {
     for (let i = Math.floor(x0 / 60); i <= Math.floor(x1 / 60); i++) for (let j = Math.floor(z0 / 60); j <= Math.floor(z1 / 60); j++) { const k = (i + 2000) * 4096 + j + 2000; let l = grid.get(k); if (!l) grid.set(k, l = []); l.push(b); }
   }
   const ts = read('terrain.js'), head = JSON.parse(ts.match(/window\.TERRAIN\s*=\s*(\{.*?\});/)[1]), hs = ts.match(/window\.TERRAIN\.h\s*=\s*'([^']*)'/)[1];
-  const bin = Buffer.from(hs, 'base64'), q = new Int16Array(bin.length >> 1); for (let k = 0; k < q.length; k++) q[k] = bin.readInt16LE(2 * k);
+  const q = terrainHeights({ ...head, h: hs });   // the text of src/world/terrain-code.mjs, as the page reads it
   const raw = (x, z) => {
     let gx = (x - head.x0) / head.step, gz = (z - head.z0) / head.step; gx = Math.max(0, Math.min(head.nx - 1.001, gx)); gz = Math.max(0, Math.min(head.nz - 1.001, gz));
     const i = Math.floor(gx), j = Math.floor(gz), fx = gx - i, fz = gz - j, k = j * head.nx + i, a = q[k], b = q[k + 1], c = q[k + head.nx], d = q[k + head.nx + 1];

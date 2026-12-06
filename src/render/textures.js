@@ -276,13 +276,22 @@ function roofAtlas() {
   g.putImageData(id, 0, 0);
   const t = toTex(cv, false, false); t.minFilter = THREE.LinearMipmapLinearFilter; return t;
 }
-const DETAIL_FILES = ['grass', 'asph', 'pave', 'gravel'], detailCache = [];
+const DETAIL_FILES = ['grass', 'asph', 'pave', 'gravel'], DETAIL_NORMAL = [false, true, false, false], detailCache = [];
 // Photographic detail (ambientCG CC0, textures/detail_*.webp, grey ≈ 128 means "no change"). The procedural noise below stands in
 // until the photograph has come; the texture object is kept, only its image swaps. One texture per kind is shared by all materials.
+// The asphalt (Road012A) also has the normal map of its scan (detail_asph_n.webp, OpenGL green-up) in userData.nrm, flat
+// until it has come, and userData.hex: groundMaterial lays it in hexagons turned at random, so its 4 m tile never shows a
+// grid of repeats (src/render/materials.js HEX_GLSL). The grey is the scan's luminance × AO in three bands (models/README.md).
 function detailTex(kind) {
   if (detailCache[kind]) return detailCache[kind];
   const t = detailCache[kind] = detailNoise(kind);
-  new THREE.TextureLoader().load(`textures/detail_${DETAIL_FILES[kind]}.webp`, img => { t.image = img.image; t.needsUpdate = true; }, undefined, () => {});
+  const load = (file, tex) => new THREE.TextureLoader().load(file, img => { tex.image = img.image; tex.needsUpdate = true; }, undefined, () => {});
+  load(`textures/detail_${DETAIL_FILES[kind]}.webp`, t);
+  if (DETAIL_NORMAL[kind]) {
+    const cv = mkCanvas(4, 4), g = cv.getContext('2d'); g.fillStyle = 'rgb(128,128,255)'; g.fillRect(0, 0, 4, 4);
+    t.userData.nrm = toTex(cv, false, true); t.userData.hex = true;
+    load(`textures/detail_${DETAIL_FILES[kind]}_n.webp`, t.userData.nrm);
+  }
   return t;
 }
 function detailNoise(kind) {

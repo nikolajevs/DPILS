@@ -181,15 +181,16 @@ for (const [file, name] of [['yards.js', 'YARDS'], ['schools.js', 'SCHOOLS']]) {
   if (gone) { console.warn(`${file}: ${gone} records outside — check that nothing indexed them`); save(f); } else log(`${file}: all inside`);
 }
 
-// ---- terrain.js: the nodes of the 20 m grid over the square
+// ---- terrain.js: the nodes of its grid over the square (the text of src/world/terrain-code.mjs)
 {
   const src = fs.readFileSync(path.join(ROOT, 'terrain.js'), 'utf8'), m = src.match(/window\.TERRAIN = (\{.*?\});/), H = JSON.parse(m[1]), hs = src.match(/window\.TERRAIN\.h = '([^']*)'/);
   if (hs) {
-    const b = Buffer.from(hs[1], 'base64'), s = H.step, i0 = Math.max(0, Math.floor((-E - H.x0) / s)), j0 = Math.max(0, Math.floor((-E - H.z0) / s));
-    const i1 = Math.min(H.nx - 1, Math.ceil((E - H.x0) / s)), j1 = Math.min(H.nz - 1, Math.ceil((E - H.z0) / s)), nx = i1 - i0 + 1, nz = j1 - j0 + 1, o = Buffer.alloc(nx * nz * 2);
-    for (let j = 0; j < nz; j++) b.copy(o, j * nx * 2, ((j0 + j) * H.nx + i0) * 2, ((j0 + j) * H.nx + i1 + 1) * 2);
-    const H2 = { ...H, x0: H.x0 + i0 * s, z0: H.z0 + j0 * s, nx, nz };
+    const { encodeHeights, terrainHeights } = require('../src/world/terrain-code.mjs');
+    const q = terrainHeights({ ...H, h: hs[1] }), s = H.step, i0 = Math.max(0, Math.floor((-E - H.x0) / s)), j0 = Math.max(0, Math.floor((-E - H.z0) / s));
+    const i1 = Math.min(H.nx - 1, Math.ceil((E - H.x0) / s)), j1 = Math.min(H.nz - 1, Math.ceil((E - H.z0) / s)), nx = i1 - i0 + 1, nz = j1 - j0 + 1, o = new Int16Array(nx * nz);
+    for (let j = 0; j < nz; j++) o.set(q.subarray((j0 + j) * H.nx + i0, (j0 + j) * H.nx + i1 + 1), j * nx);
+    const H2 = { ...H, x0: H.x0 + i0 * s, z0: H.z0 + j0 * s, nx, nz, enc: 'med' };
     log(`terrain ${H.nx} × ${H.nz} → ${nx} × ${nz} (x ${H2.x0}…${H2.x0 + (nx - 1) * s}, z ${H2.z0}…${H2.z0 + (nz - 1) * s})`);
-    fs.writeFileSync(path.join(ROOT, 'terrain.js'), src.replace(m[1], JSON.stringify(H2)).replace(hs[1], o.toString('base64')));
+    fs.writeFileSync(path.join(ROOT, 'terrain.js'), src.replace(m[1], JSON.stringify(H2)).replace(hs[1], () => encodeHeights(o, nx, nz)));
   }
 }

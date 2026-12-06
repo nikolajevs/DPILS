@@ -81,14 +81,15 @@ function groundSurf(x, z) {
 }
 function releaseGroundSurf() { GS = null; LANDSUB = null; }
 /* The ground layers lie within their tol of the ground (subTris: 0.35 m), so above a grid DEEP under it. A triangle
-   that got as small as subTris cuts (12 m) can dip deeper under a sharp edge: the grid is lowered under it, on the nodes
-   of the cells it touches, by what it dips deeper (dip: per node of the height grid, in metres). */
+   that got as small as subTris cuts (TERR.mt: 3 m on the 5 m grid) can dip deeper under a sharp edge: the grid is
+   lowered under it, on the nodes of the cells it touches, by what it dips deeper (dip: per node of the height grid, in
+   metres). */
 async function noteDips(flat, tris, dip) {
   const nx = TERR.nx, nz = TERR.nz, s = TERR.s, n = 8;
   for (let t = 0; t < tris.length; t += 3) {
     if ((t & 4095) === 0 && due()) await pause();
     const a = tris[t], b = tris[t + 1], c = tris[t + 2], ax = flat[2 * a], az = flat[2 * a + 1], bx = flat[2 * b], bz = flat[2 * b + 1], cx = flat[2 * c], cz = flat[2 * c + 1];
-    if (Math.max(Math.hypot(bx - ax, bz - az), Math.hypot(cx - bx, cz - bz), Math.hypot(ax - cx, az - cz)) > 12.01) continue;
+    if (Math.max(Math.hypot(bx - ax, bz - az), Math.hypot(cx - bx, cz - bz), Math.hypot(ax - cx, az - cz)) > TERR.mt + 0.01) continue;
     const x0 = Math.min(ax, bx, cx), x1 = Math.max(ax, bx, cx), z0 = Math.min(az, bz, cz), z1 = Math.max(az, bz, cz); if (inPatch(x0, z0, x1, z1)) continue;
     const ha = terrainH(ax, az), hb = terrainH(bx, bz), hc = terrainH(cx, cz); let e = 0;
     for (let i = 0; i <= n; i++) for (let j = 0; i + j <= n; j++) { const u = i / n, v = j / n; e = Math.max(e, terrainH(ax + (bx - ax) * u + (cx - ax) * v, az + (bz - az) * u + (cz - az) * v) - ha - (hb - ha) * u - (hc - ha) * v); }
