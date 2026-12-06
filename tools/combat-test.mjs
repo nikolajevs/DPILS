@@ -30,7 +30,7 @@
       go cold until the next match, which brings everybody back with the door open; a bot outside runs in.
    3. A real bot fight on a flat arena (12 s of real time): with the small hitboxes the bots must still see,
       shoot and kill each other. */
-import { BULLET_G, CARGO, DOME_RISE, FALL, HIT, HOLY, INV, WEAPONS, NADE, NAPALM, RESERVE, SIEGE, SMOKE, SPAWN, W_FALL, bulletAt, bulletDir, bulletDrop, dragDist, dragTime, dragVel, fireHeat, fireUnder, napalmCells, rayHit, smokeCore, smokeDepth } from '../server/combat.mjs';
+import { BULLET_G, CARGO, DOME_RISE, FALL, HIT, HOLY, INV, WEAPONS, NADE, NADE_STEP, NAPALM, RESERVE, SIEGE, SMOKE, SPAWN, W_FALL, bulletAt, bulletDir, bulletDrop, dragDist, dragTime, dragVel, fireHeat, fireUnder, napalmCells, rayHit, smokeCore, smokeDepth } from '../server/combat.mjs';
 import { createGame, MUZZLE } from '../server/game.mjs';
 import { makePhysics } from '../server/physics.mjs';
 import { MATCH as MATCHC, STORM as STORMC, matchAt, pickFinal, stageCircle, stormField, stormPlan, stormRadii } from '../server/storm.mjs';
@@ -66,8 +66,8 @@ console.log('hitbox geometry (rayHit):');
 }
 
 /* ---------- the helpers for the game tests ---------- */
-function flatWorld(buildingAt = () => null, ground = () => 0) {
-  const phys = makePhysics(buildingAt, ground);
+function flatWorld(buildingAt = () => null, ground = () => 0, water = null) {
+  const phys = makePhysics(buildingAt, ground, water);
   return { ...phys, ground, buildingAt, walkable: (x, z) => !buildingAt(x, z) && ground(x, z) > -2 };
 }
 function conn() {
@@ -433,6 +433,78 @@ console.log('grenade physics (stepNade):');
   const r = { p: [0, 13, 0], v: [0, -5, 0] };
   const re = run(R, r, 30);
   ok(re && re.kind === 'roof', 'roof: the touch reports a roof', JSON.stringify(re));
+  // no tunnelling: the strongest throw (0.8 m a step) meets a 0.4 m fence wall instead of jumping it, at any height and offset
+  const fence = { top: 3, ring: [5, -3, 5.4, -3, 5.4, 3, 5, 3] }, FW = makePhysics((x, z) => (x > 5 && x < 5.4 && Math.abs(z) < 3) ? fence : null, () => 0);
+  let through = 0;
+  for (let k = 0; k < 40; k++) { const t = { p: [0, 1.2, (k - 20) * 0.1], v: [NADE.maxSpeed, 1 + k * 0.05, 0] }; run(FW, t, 30); if (t.p[0] > 5.4) through++; }
+  ok(through === 0, 'sub-steps: no full-speed throw passes a 0.4 m wall', String(through));
+  // the roll: a grenade thrown along flat ground lands, rolls on a few metres past its first touch, and lies still
+  const fl = { p: [0, 1.5, 0], v: [10, 2, 0] }, F2 = makePhysics(() => null, () => 0);
+  let land = null; for (let i = 0; i < 150 && !fl.rest; i++) { F2.stepNade(fl, NADE_STEP, NADE.g); if (fl.touch && land == null) land = fl.p[0]; }
+  ok(land != null && fl.p[0] - land > 1.5 && fl.p[0] - land < 8, 'roll: it rolls on 1.5–8 m past its first touch', JSON.stringify({ land, end: fl.p[0] }));
+  ok(fl.rest && fl.v[0] === 0 && near(fl.p[1], 0.12, 0.001), 'roll: then it lies still on the ground', JSON.stringify(fl));
+  ok(fl.s && Math.abs(fl.s[2]) < 1e-9, 'roll: the spin is gone with the speed', JSON.stringify(fl.s));
+  // a rolling grenade turns as it rolls: right after the touch its spin matches its speed (no skid)
+  const sk = { p: [0, 0.3, 0], v: [6, -3, 0] }, F3 = makePhysics(() => null, () => 0);
+  for (let i = 0; i < 6; i++) F3.stepNade(sk, NADE_STEP, NADE.g);
+  ok(near(-sk.s[2], sk.v[0], 0.05), 'roll: after the touch the spin rolls with the speed (s = N × v)', JSON.stringify({ v: sk.v, s: sk.s }));
+  // gentle ground holds it, a rampart rolls it down, faster the steeper
+  const settle = tn => { const P = makePhysics(() => null, x => -tn * x), n = { p: [0, 0.2, 0], v: [0, 0, 0] }; run(P, n, 90); return n.p[0]; };
+  ok(settle(0.12) < 0.05, 'slope: a 7° slope holds a grenade put on it', String(settle(0.12)));
+  ok(settle(0.5) > 2 && settle(0.8) > settle(0.5), 'slope: it rolls down a rampart, farther down a steeper one', settle(0.5) + ' ' + settle(0.8));
+  // the air: a long throw comes down short of the airless arc
+  const air = { p: [0, 1.5, 0], v: [20, 8, 0] }, F4 = makePhysics(() => null, () => 0); let lx = null;
+  for (let i = 0; i < 90 && lx == null; i++) { F4.stepNade(air, NADE_STEP, NADE.g); if (air.touch) lx = air.p[0]; }
+  const tf = (8 + Math.sqrt(64 + 2 * NADE.g * 1.38)) / NADE.g;
+  ok(lx != null && lx < 20 * tf - 0.3 && lx > 20 * tf - 3, 'drag: a 20 m/s throw lands a little short of the airless arc', JSON.stringify({ lx, airless: 20 * tf }));
+  // the water: it plunges in (a 'water' touch), sinks no faster than NADE.water.sink and lies at NADE.water.depth
+  const WP = makePhysics(() => null, () => -5, (x) => x > 3 ? -5 : null);
+  const wn = { p: [0, -3, 0], v: [6, 2, 0] }; let we2 = null, vmax = 0;
+  for (let i = 0; i < 75; i++) { WP.stepNade(wn, NADE_STEP, NADE.g); if (wn.bounce && !we2) we2 = wn.bounce; if (wn.wet && i > 10) vmax = Math.max(vmax, -wn.v[1]); }
+  ok(we2 && we2.kind === 'water' && wn.wet, 'water: it plunges in', JSON.stringify(we2));
+  ok(vmax <= NADE.water.sink + 0.3, 'water: it sinks no faster than the water lets it', String(vmax));
+  ok(wn.rest && near(wn.p[1], -5 - NADE.water.depth, 0.001), 'water: it lies on the bottom', JSON.stringify(wn.p));
+  const bank = makePhysics(() => null, x => x > 3 ? -4.5 : -5, x => x > 3 ? -5 : null), bn = { p: [0, -3, 0], v: [6, 2, 0] };   // a bank the outline runs up (0.5 m over the water): ground
+  run(bank, bn, 75); ok(!bn.wet, 'water: a bank inside the outline stays ground', JSON.stringify(bn.p));
+}
+
+/* ---------- 2b'. the server flies the grenade by the clock; a frag under water hurts nobody ---------- */
+console.log('grenade: the clock of the flight, the water:');
+{
+  // late, early and bunched ticks (a stall of 300 ms among them) fly it exactly as even ones: it lies on the same spot
+  const fly = ticks => {
+    let clock = 1e6;
+    const g = createGame({ world: flatWorld(), area: { cx: 0, cz: 0 }, now: () => clock, name: 'nadeclock' });
+    const A = seat(g, conn()), B = seat(g, conn());
+    msg(A, { t: 'join', name: 'Стрелок', x: 0, z: 0, yaw: 0 }); msg(B, { t: 'join', name: 'Мишень', x: 40, z: 40, yaw: 0 });
+    clock += 3000; msg(A, { t: 'state', x: 0, y: 1.7, z: 0, yaw: 0, pitch: 0 });
+    msg(A, { t: 'throw', dx: 0, dy: 0.3, dz: -1, sp: 8 });
+    for (const dt of ticks) { clock += dt; g.stepNades(); }
+    g.stop(); return A.last('boom');
+  };
+  const even = fly(Array(96).fill(1000 / 30)), jit = [];
+  for (let s = 0, i = 0; s < 3200; i++) { const dt = [12, 61, 33, 5, 48, 300, 20, 41][i % 8]; jit.push(dt); s += dt; }
+  const odd = fly(jit);
+  ok(even && odd && Math.abs(even.x - odd.x) < 1e-9 && Math.abs(even.z - odd.z) < 1e-9, 'the flight goes by the clock, not by the ticks', JSON.stringify({ even, odd }));
+}
+{
+  // a frag that plunges into the water throws a column of water ('boom' with the surface) and hurts nobody;
+  // the same throw onto dry ground hurts the player beside it
+  const blow = wet => {
+    let clock = 1e6;
+    const g = createGame({ world: flatWorld(() => null, () => 0, wet ? ((x, z) => z < -4 ? 0 : null) : null), area: { cx: 0, cz: 0 }, now: () => clock, name: 'nadewet' });
+    const A = seat(g, conn()), B = seat(g, conn());
+    msg(A, { t: 'join', name: 'Стрелок', x: 0, z: 0, yaw: 0 }); msg(B, { t: 'join', name: 'Мишень', x: 3, z: -3, yaw: 0 });
+    clock += 3000;
+    msg(A, { t: 'state', x: 0, y: 1.7, z: 0, yaw: 0, pitch: 0 }); msg(B, { t: 'state', x: 3, y: 1.7, z: -3, yaw: 0, pitch: 0 });
+    msg(A, { t: 'throw', dx: 0, dy: 0.2, dz: -1, sp: 9 });
+    for (let i = 0; i < 90; i++) { clock += 1000 / 30; g.stepNades(); }
+    g.stop(); return { boom: A.last('boom'), hp: B.handle.player.hp, push: B.all('push').length };
+  };
+  const w = blow(true), d = blow(false);
+  ok(w.boom && w.boom.w === 0 && w.boom.y < -NADE.water.depth + 0.2, 'water: the frag goes off on the bottom, the surface in the message', JSON.stringify(w.boom));
+  ok(w.hp === 100 && w.push === 0, 'water: the blast under water hurts and throws nobody', JSON.stringify(w));
+  ok(d.boom && d.boom.w === undefined && d.hp < 100, 'water: the same throw onto dry ground hurts', JSON.stringify(d));
 }
 
 /* ---------- 2c. the blast push: the explosion throws the living ---------- */
@@ -796,7 +868,7 @@ console.log('grenade: the edge normal bounce:');
   ok(n.v[2] > 2 && n.v[0] > 0, 'the bounce slides along the 45° face (+z), not back along −x', JSON.stringify(n.v));
   ok(!dia(n.p[0], n.p[2]), 'the grenade stands outside the outline after the bounce', JSON.stringify(n.p));
   // the normal takes 0.4, the tangent keeps 0.7: |v'| = sqrt((0.7·vt)² + (0.4·vn)²) of the 45° hit
-  ok(near(Math.hypot(n.v[0], n.v[2]), Math.hypot(0.7 * 7.071, 0.4 * 7.071), 0.35), 'the bounce keeps the agreed numbers (0.4 normal, 0.7 tangent)', String(Math.hypot(n.v[0], n.v[2])));
+  ok(near(Math.hypot(n.v[0], n.v[2]), Math.hypot(5 / 7 * NADE.scuff * 7.071, NADE.wallBounce * 7.071), 0.35), 'the bounce keeps the numbers (wallBounce normal; the grip to rolling, 5/7, and the scuff along the face)', String(Math.hypot(n.v[0], n.v[2])));
 }
 
 /* ---------- 2h. the blast judges two rays: chest and head ---------- */

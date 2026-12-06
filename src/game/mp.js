@@ -32,7 +32,7 @@ import { playerKey, account } from './identity.js';
 import { initLeaders } from './leaders.js';
 import { rest } from '../core/pause.js';
 import { $, reduceMotion } from '../core/env.js';
-import { arcCrackle, bellSound, boomSound, burnSound, crackSound, domeDownSound, domeHitSound, domeHum, domeUpSound, fireBed, fireSound, hitSound, loadSounds, nadeBounce, rungSound, shellTink, shotSound, smokeHiss, steamHiss, stepSound, stormBed, stormZap, thunderSound } from './sfx.js';
+import { arcCrackle, bellSound, boomSound, splashSound, burnSound, crackSound, domeDownSound, domeHitSound, domeHum, domeUpSound, fireBed, fireSound, hitSound, loadSounds, nadeBounce, rungSound, shellTink, shotSound, smokeHiss, steamHiss, stepSound, stormBed, stormZap, thunderSound } from './sfx.js';
 import { ladderOn } from '../buildings/ladders.js';
 import { clearStorm, setStorm, stormAudio, stormMapOverlay, stormState, stormTick } from './storm.js';
 import { carAt, carPath } from '../world/car-hit.js';
@@ -1031,7 +1031,7 @@ function onMsg(m) {
     }
     case 'shot': { const rs = remotes.get(m.id); if (rs) rs.shotAt = performance.now(); if (m.id === MP.id) { if (ownTracers) { m.rays.forEach((r, i) => bindTracer(r[4], ownTracers[i])); ownTracers = null; } } else otherShot(m, rs); break; }
     case 'domeHit': hitTracer(m.bid, m.d, 'dome'); break;   // the server stopped the round at the shield and gives every page the exact point
-    case 'nbounce': syncNade(m.id, m.p, m.v); break;   // the server bounced the grenade off a body: the copy follows its flight
+    case 'nbounce': syncNade(m.id, m.p, m.v, m.s); break;   // the server bounced the grenade off a body: the copy follows its flight
     case 'nshot': {   // a bullet shot the grenade down: cut the tracer, sparks there; the blast ('boom') follows at once
       hitTracer(m.bid, m.d, 'nade');
       if (m.by === MP.id) { feed('Граната сбита', 'sys'); tone(1200, 1800, 0.09, 0.25, 'triangle'); }
@@ -1127,6 +1127,7 @@ function onMsg(m) {
     case 'heal': { const got = m.hp - MP.hp; MP.hp = m.hp; MP.meds = m.meds; if (!m.quiet) { const auto = autoMedAt && performance.now() - autoMedAt < 2000; autoMedAt = 0; feed((auto ? 'Автоаптечка' : 'Аптечка') + ': +' + got + ' HP', 'sys'); tone(440, 660, 0.16, 0.25, 'sine'); } updatePanel(); break; }   // quiet: the race's regen and the prize top-up, no kit fanfare
     case 'boom': {
       const surf = boomNade(m), dd = Math.hypot(m.x - P.x, m.z - P.z), hear = 300; if (dd < hear) { const v = 1 - dd / hear; let real = false; try { real = boomSound(ac(), actx.master, 1.1 * v, dd, spot(m.x, P.y, m.z).pan, surf); } catch (e) {} if (!real) { bang(1.1 * v, true); tone(80, 35, 0.6, 0.5 * v, 'sine'); } }
+      if (m.w != null) { if (dd < 6 && !MP.dead) deafen(0.4 * (1 - dd / 6), dd / 340); break; }   // under water: no flash, a dull thump
       if (dd < 14 && !MP.dead) {   // the white of the flash: full when you look at it, a little from the side or behind
         const look = dd < 1 ? 1 : Math.max(0, -(Math.sin(P.yaw) * (m.x - P.x) + Math.cos(P.yaw) * (m.z - P.z)) / dd);
         el('mpFlash').hidden = false; el('mpFlash').style.opacity = String(0.8 * (1 - dd / 14) * (0.3 + 0.7 * look)); setTimeout(() => { el('mpFlash').hidden = true; }, 220);
@@ -1363,6 +1364,7 @@ onNadeBounce((p, b) => {
   if (!MP.on || MP.dead) return;
   const d = Math.hypot(p[0] - P.x, p[2] - P.z); if (d > 50) return;
   const s = spot(p[0], p[1], p[2]), vol = Math.min(1, b.sp / 12) * (1 - d / 50);
+  if (b.kind === 'water') { try { splashSound(ac(), actx.master, Math.min(1, b.sp / 14) * (1 - d / 50), d, s.pan); } catch (e) {} return; }   // the plunge: always synthesised
   let real = false; try { real = nadeBounce(ac(), actx.master, b.kind, vol, d, s.pan); } catch (e) {}
   if (!real) tone(1100, 650, 0.05, 0.16 * vol, 'triangle');
 });
@@ -1396,7 +1398,7 @@ function nadeWarnTick() {
   const w = el('nadeWarn');
   let best = null, bd = 1e9;
   for (const n of liveNades()) {
-    if (n.by === MP.id || n.kind === 'smoke') continue;   // the smoke is cover, not a threat
+    if (n.by === MP.id || n.kind === 'smoke' || (n.wet && n.kind === 'nade')) continue;   // the smoke is cover, not a threat; a frag under water hurts nobody
     const r = remotes.get(n.by); if (r && isMate(r)) continue;   // the own team's grenades spare us
     const d = Math.hypot(n.p[0] - P.x, n.p[1] - P.y, n.p[2] - P.z);
     if (d < 12 && d < bd) { bd = d; best = n; }

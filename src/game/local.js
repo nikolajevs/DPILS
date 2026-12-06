@@ -4,6 +4,7 @@ import { ARENAS } from '../../server/arenas.mjs';
 import { DAY_MS } from '../../server/daycycle.mjs';
 import { buildingAt } from '../world/data.js';
 import { walkLift } from '../world/terrain.js';
+import { nadeWater } from './nade-water.js';
 
 /* ---------- the game against bots, with no server ----------
    The rules of the game are the ones of the server (server/game.mjs: the same code runs here, in the page): the page
@@ -13,7 +14,7 @@ import { walkLift } from '../world/terrain.js';
 // fortress ramparts, the speedway and the bridge decks (prev = the query height less an eye, so a deck is taken only
 // by one already on it). Bullets, grenades and bots therefore meet the city the body stands in, not the raw lidar grid.
 const ground = (x, z, y = null) => walkLift(x, z, y == null ? null : y - 1.7);
-const world = { ...makePhysics(buildingAt, ground), buildingAt, ground };
+const world = { ...makePhysics(buildingAt, ground, nadeWater), buildingAt, ground };   // nadeWater: a grenade plunges into the drawn river
 // opts: { bots, level: easy | normal | hard, arena: center | fortress | station | '', time: auto | 0 | 1 | 2 }
 // time 'auto': the game keeps the clock of the server's day (server/daycycle.mjs); a fixed time of day needs no clock
 class LocalSocket {
