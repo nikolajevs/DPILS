@@ -11,12 +11,12 @@ import { upPatch, upUnder } from './underpass.js';
 import { rbPatches } from './underpass-rail.js';
 import { ocPondPatch } from './olympic-pond.js';
 import { smPatch } from './smilsu-overpass.js';
-import { U, renderer, scene, terrUniforms } from '../render/renderer.js';
+import { MAXTEX, U, renderer, scene, terrUniforms } from '../render/renderer.js';
 import { SegGrid } from '../core/geometry.js';
 import { walkH } from './walkgrid.js';
 import { dec } from '../core/util.js';
 import { C, WL } from '../core/env.js';
-import { terrainHeights } from './terrain-code.mjs';
+import { detailAt, detailTiles, terrainDetail, terrainHeights } from './terrain-code.mjs';
 
 /* ---------- terrain ----------
    The ground rises and falls with the heights of terrain.js (the ground points of the LGIA lidar point clouds on a 5 m
@@ -27,17 +27,52 @@ import { terrainHeights } from './terrain-code.mjs';
    walls down to the ground on the lower side; bridges keep a straight deck from bank to bank. Heights are relative to
    Vienības laukums. */
 // mt: the smallest triangle subTris cuts outside the fine patches, 0.6 of a step (12 m on the old 20 m grid, 3 m on
-// 5 m), so that the drawn ground can follow what the grid holds
-const TERR = { on: false, x0: 0, z0: 0, s: 25, nx: 2, nz: 2, ref: 0, q: null, mt: 12 };
+// 5 m), so that the drawn ground can follow what the grid holds; dmt: the same where the fine detail is (det, below)
+const TERR = { on: false, x0: 0, z0: 0, s: 25, nx: 2, nz: 2, ref: 0, q: null, mt: 12, det: null, dmt: 1.2 };
 const NPATCH = 5;   // fine patches of the terrain the shaders read (PATCHES, below)
 U.tTerr = { value: null }; U.uTerrA = { value: new THREE.Vector4(0, 0, 0.04, 0) }; U.uTerrB = { value: new THREE.Vector4(2, 2, 0, 0) };
 // the fine patches (PATCHES, below) lie one above the other in a single texture: a material binds 16 textures at most, and
 // one sampler a patch took three of them (with a fourth patch, materials with many maps of their own lost one)
 U.tPatch = { value: null }; U.uPatchS = { value: new THREE.Vector2(1, 1) };
 for (let k = 0; k < NPATCH; k++) { U['uPatchA' + k] = { value: new THREE.Vector4(0, 0, 1, 0) }; U['uPatchB' + k] = { value: new THREE.Vector4(2, 2, 0, 0) }; }   // a patch: its corner, 1 / step, on; its size and first row in the texture
+/* The fine detail of the 1 m lattice of the lidar (terrain.js d, src/world/terrain-code.mjs detailTiles): one RGBA8
+   texture, in layers. Layer 0 begins with the index — per block of 8 × 8 m one texel, its tile + 1 in RGB (0: no detail
+   there), k rows of blocks side by side in a row of texels — and the tiles of 9 × 9 values follow, four in each square
+   of 9 × 9 texels (one a channel), rows of squares, on into the next layers. The texture filters linearly: one fetch
+   inside a square gives the bilinear value of all four tiles (the tiles carry the first row and column of their
+   neighbours), and the index is read texel by texel (texelFetch) — two fetches a point, where three texels of index and
+   four of values were seven (a vertex of the city went 2–4 ms slower a frame with them). One sampler for all of it: the
+   materials bind 16 textures at most (above).
+   Far from the eye the shaders leave the detail out: from DET_FAR[0] to DET_FAR[1] metres it fades away (450 m off a
+   pixel is some 0.6 m, the detail mostly decimetres), and the vertices beyond fetch nothing — even two fetches a vertex
+   were 1–3 ms of a frame, most of the vertices of a view lie far, and so do those of the shadow maps. The page (terrainH
+   below: the walk, the bake of what stands level) keeps all of it.
+   uDetA: the corner of the lattice, 1 / its step, on; uDetB: blocks across and down, squares a row, metres a step of the
+   values; uDetC: the first row of squares (the index above it), rows of squares a layer, k; uDetE: the eye (x, z), where
+   the detail ends, 1 / the length of its fade (detailEye, each frame). */
+const DET_FAR = [300, 450];
+U.tDet = { value: null }; U.uDetA = { value: new THREE.Vector4(0, 0, 1, 0) }; U.uDetB = { value: new THREE.Vector4(1, 1, 1, 0) }; U.uDetC = { value: new THREE.Vector4(0, 1, 0, 0) }; U.uDetE = { value: new THREE.Vector4(0, 0, 1e9, 1) };
+const detailEye = p => U.uDetE.value.set(p.x, p.z, DET_FAR[1], 1 / (DET_FAR[1] - DET_FAR[0]));
 THREE.ShaderChunk.common += `
 uniform sampler2D tTerr; uniform vec4 uTerrA; uniform vec4 uTerrB; uniform sampler2D tPatch; uniform vec2 uPatchS;${Array.from({ length: NPATCH }, (_, k) => ` uniform vec4 uPatchA${k}; uniform vec4 uPatchB${k};`).join('')}
+uniform highp sampler2DArray tDet; uniform vec4 uDetA; uniform vec4 uDetB; uniform vec4 uDetC; uniform vec4 uDetE;
 float terrTexel(vec2 i) { vec4 t = texture2D(tTerr, (i + 0.5) / uTerrB.xy); return (t.r * 65280.0 + t.g * 255.0) * 0.1; }
+float terrDetail(vec2 p) {   // the fine detail alone
+  if (uTerrA.w < 0.5 || uDetA.w < 0.5) return 0.0;
+  float fd = clamp((uDetE.z - distance(p, uDetE.xy)) * uDetE.w, 0.0, 1.0);   // the fade far from the eye
+  if (fd <= 0.0) return 0.0;
+  vec2 g = (p - uDetA.xy) * uDetA.z, b = floor(g * 0.125);
+  if (b.x < 0.0 || b.y < 0.0 || b.x >= uDetB.x || b.y >= uDetB.y) return 0.0;
+  float ir = floor((b.y + 0.5) / uDetC.z);
+  vec3 ix = floor(texelFetch(tDet, ivec3(int(b.x + (b.y - ir * uDetC.z) * uDetB.x), int(ir), 0), 0).rgb * 255.0 + 0.5);
+  float id = dot(ix, vec3(65536.0, 256.0, 1.0));
+  if (id < 0.5) return 0.0;
+  id -= 1.0;
+  float sq = floor((id + 0.5) * 0.25), ch = id - sq * 4.0, tr = floor((sq + 0.5) / uDetB.z), tc = sq - tr * uDetB.z, gr = tr + uDetC.x, ly = floor((gr + 0.5) / uDetC.y), lr = gr - ly * uDetC.y;
+  vec2 l = clamp(g - b * 8.0, 0.0, 8.0);
+  vec4 v = textureLod(tDet, vec3((vec2(tc, lr) * 9.0 + l + 0.5) / (vec2(uDetB.z, uDetC.y) * 9.0), ly), 0.0);
+  return (dot(v, vec4(equal(vec4(ch), vec4(0.0, 1.0, 2.0, 3.0)))) * 255.0 - 128.0) * uDetB.w * fd;
+}
 float patchTexel(vec4 B, vec2 i) { vec4 t = texture2D(tPatch, (i + vec2(0.0, B.z) + 0.5) / uPatchS); return (t.r * 65280.0 + t.g * 255.0) * 0.001 - 32.768; }
 float patchOff(vec4 A, vec4 B, vec2 p) {
   if (A.w < 0.5) return 0.0;
@@ -61,11 +96,13 @@ vec2 terrSlope(vec2 p) {
     m = terrTexel(i + vec2(1.0)), n = terrTexel(i + vec2(2.0, 1.0)), o = terrTexel(i + vec2(0.0, 2.0)), r = terrTexel(i + vec2(1.0, 2.0));
   return mix(mix(vec2(e - c, l - a), vec2(h - d, m - b), f.x), mix(vec2(m - k, o - d), vec2(n - l, r - e), f.x), f.y) * 0.5 * uTerrA.z;
 }
-float terrPatch(vec2 p) {   // the fine patches alone (the ground takes its slope from them at a finer step: src/render/materials.js)
+float terrPatch(vec2 p) {   // the fine patches alone
   if (uTerrA.w < 0.5) return 0.0;
   return 0.0${Array.from({ length: NPATCH }, (_, k) => ` + patchOff(uPatchA${k}, uPatchB${k}, p)`).join('')};
 }
-float terrainH(vec2 p) { return terrGrid(p) + terrPatch(p); }`;
+// what is finer than the grid: the detail and the patches (the ground takes their slope at a finer step: src/render/materials.js)
+float terrFine(vec2 p) { return terrDetail(p) + terrPatch(p); }
+float terrainH(vec2 p) { return terrGrid(p) + terrDetail(p) + terrPatch(p); }`;
 THREE.ShaderChunk.project_vertex = `vec4 mvPosition = vec4( transformed, 1.0 );
 #ifdef USE_BATCHING
   mvPosition = batchingMatrix * mvPosition;
@@ -92,11 +129,28 @@ THREE.ShaderChunk.worldpos_vertex = `#if defined( USE_ENVMAP ) || defined( DISTA
 // terrain they would miss the camera and leave the environment black
 const TERR_OFF = { value: new THREE.Vector4(0, 0, 0, 0) };
 THREE.Material.prototype.onBeforeCompile = function (s, r) { terrUniforms(s, r); if (/^PMREM/.test(this.name) || this.userData.noTerr) s.uniforms.uTerrA = TERR_OFF; };
-// the same bilinear height as the shaders, from the same decimetres
+// the same bilinear height as the shaders, from the same decimetres (and the same steps of the detail)
 function terrainH(x, z) {
   if (!TERR.on) return 0;
-  return PATCHES.length ? gridH(x, z) + patchAt(x, z) : gridH(x, z);
+  const h = TERR.det ? gridH(x, z) + detailAt(TERR.det, x, z) : gridH(x, z);
+  return PATCHES.length ? h + patchAt(x, z) : h;
 }
+// the grid and the detail, without the fine patches
+const baseH = (x, z) => TERR.det ? gridH(x, z) + detailAt(TERR.det, x, z) : gridH(x, z);
+/* the largest value of the tiles of the fine detail in the box, 0 where it has none (superblocks of 8 × 8 blocks
+   first, each with the largest value of its tiles: most of a long side's box is empty) */
+function detAmp(x0, z0, x1, z1) {
+  const D = TERR.det; if (!D) return 0;
+  const m = D.b * D.s, bi0 = Math.max(0, Math.floor((x0 - D.x0) / m)), bi1 = Math.min(D.nbx - 1, Math.floor((x1 - D.x0) / m)), bj0 = Math.max(0, Math.floor((z0 - D.z0) / m)), bj1 = Math.min(D.nbz - 1, Math.floor((z1 - D.z0) / m));
+  let a = 0;
+  for (let sj = bj0 >> 3; sj <= bj1 >> 3; sj++) for (let si = bi0 >> 3; si <= bi1 >> 3; si++) {
+    const sa = D.sb[sj * D.nsx + si]; if (sa <= a) continue;
+    if (bi0 <= si << 3 && bi1 >= (si << 3) + 7 && bj0 <= sj << 3 && bj1 >= (sj << 3) + 7) { a = sa; continue; }   // the whole superblock in the box
+    for (let bj = Math.max(bj0, sj << 3); bj <= Math.min(bj1, (sj << 3) + 7); bj++) for (let bi = Math.max(bi0, si << 3); bi <= Math.min(bi1, (si << 3) + 7); bi++) { const id = D.idx[bj * D.nbx + bi]; if (id && D.amp[id - 1] > a) a = D.amp[id - 1]; }
+  }
+  return a;
+}
+const detIn = (x0, z0, x1, z1) => detAmp(x0, z0, x1, z1) > 0;   // whether the fine detail has a tile in the box
 function gridH(x, z) {   // the height grid alone, without the fine patch
   const nx = TERR.nx, q = TERR.q; let gx = (x - TERR.x0) / TERR.s, gz = (z - TERR.z0) / TERR.s;
   gx = gx < 0 ? 0 : gx > nx - 1.001 ? nx - 1.001 : gx; gz = gz < 0 ? 0 : gz > TERR.nz - 1.001 ? TERR.nz - 1.001 : gz;
@@ -139,7 +193,7 @@ function setPatch(p) {
    narrowing towards its ends so that ways meeting at a switch meet, and no steeper than 1.2 % — and the grid takes it
    within R0 of the track (half a step, 4 m at least: 10 m on the 20 m grid, the bed on 5 m), blending back to the
    terrain by R (1.5 steps, 12 m at least): the embankment or the cutting the track runs on. */
-function terrainRails(T, q) {
+function terrainRails(T, q, keep) {
   const nx = T.nx, nz = T.nz, s = T.step, hm = (x, z) => { let gx = Math.max(0, Math.min(nx - 1.001, (x - T.x0) / s)), gz = Math.max(0, Math.min(nz - 1.001, (z - T.z0) / s)); const i = Math.floor(gx), j = Math.floor(gz), fx = gx - i, fz = gz - j, k = j * nx + i; return ((q[k] * (1 - fx) + q[k + 1] * fx) * (1 - fz) + (q[k + nx] * (1 - fx) + q[k + nx + 1] * fx) * fz) * 0.1; };
   const dmin = new Float32Array(nx * nz).fill(1e9), tgt = new Float32Array(nx * nz), R0 = Math.max(4, s / 2), R = Math.max(12, 1.5 * s), ST = 10;
   for (const l of C.l) {
@@ -160,7 +214,7 @@ function terrainRails(T, q) {
       }
     }
   }
-  for (let c = 0; c < q.length; c++) if (dmin[c] < R) { const w = dmin[c] < R0 ? 1 : 1 - fss((dmin[c] - R0) / (R - R0)); q[c] = Math.round(q[c] * (1 - w) + tgt[c] * 10 * w); }
+  for (let c = 0; c < q.length; c++) if (dmin[c] < R) { const w = dmin[c] < R0 ? 1 : 1 - fss((dmin[c] - R0) / (R - R0)); q[c] = Math.round(q[c] * (1 - w) + tgt[c] * 10 * w); keep[c] = Math.min(keep[c], 1 - w); }
 }
 /* Streets on dams. Daugavas iela runs on the flood dam along the Daugava, between the two top edges OSM draws as
    embankments. On the old 20 m grid its nodes fell now on the crest, now on a slope: the street rose and fell by 2-3 m
@@ -170,7 +224,7 @@ function terrainRails(T, q) {
    the stretch, no steeper than 3 % — and the grid takes it within R0 of the axis (0.7 of a step, 7 m at least: 14 m on
    the 20 m grid, the carriageway on 5 m, whose nodes hold the crest itself and the slopes beside it), blending back to
    the terrain by R (1.7 steps, 16 m at least): a level crest with the slopes below. */
-function terrainDams(T, q) {
+function terrainDams(T, q, keep) {
   const nx = T.nx, nz = T.nz, s = T.step, hm = (x, z) => { const gx = Math.max(0, Math.min(nx - 1.001, (x - T.x0) / s)), gz = Math.max(0, Math.min(nz - 1.001, (z - T.z0) / s)), i = Math.floor(gx), j = Math.floor(gz), fx = gx - i, fz = gz - j, k = j * nx + i; return ((q[k] * (1 - fx) + q[k + 1] * fx) * (1 - fz) + (q[k + nx] * (1 - fx) + q[k + nx + 1] * fx) * fz) * 0.1; };
   // the embankment lines and the bridges, as segments in 50 m cells
   const cells = new Map(), key = (i, j) => i * 100003 + j, put = (seg, r) => { for (let i = Math.floor((Math.min(seg[0], seg[2]) - r) / 50); i <= Math.floor((Math.max(seg[0], seg[2]) + r) / 50); i++) for (let j = Math.floor((Math.min(seg[1], seg[3]) - r) / 50); j <= Math.floor((Math.max(seg[1], seg[3]) + r) / 50); j++) { const k = key(i, j); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(seg); } };
@@ -214,40 +268,78 @@ function terrainDams(T, q) {
       k0 = k1 + 1;
     }
   }
-  for (let c = 0; c < q.length; c++) if (dmin[c] < R) { const w = dmin[c] < R0 ? 1 : 1 - fss((dmin[c] - R0) / (R - R0)); q[c] = Math.round(q[c] * (1 - w) + tgt[c] * 10 * w); }
+  for (let c = 0; c < q.length; c++) if (dmin[c] < R) { const w = dmin[c] < R0 ? 1 : 1 - fss((dmin[c] - R0) / (R - R0)); q[c] = Math.round(q[c] * (1 - w) + tgt[c] * 10 * w); keep[c] = Math.min(keep[c], 1 - w); }
 }
 async function terrainInit() {
   const T = window.TERRAIN; if (!T || !T.h) return;
   const q = terrainHeights(T), n = q.length; T.h = null;   // the text (2 MB) is not needed once read
+  const det = terrainDetail(T); T.dm = T.dh = null;   // the fine detail (11 MB of text)
   Object.assign(TERR, { x0: T.x0, z0: T.z0, s: T.step, nx: T.nx, nz: T.nz, q, mt: Math.max(2.5, 0.6 * T.step) });
-  terrainRails(T, q); await rest();
-  terrainDams(T, q); await rest();   // streets on dams: a level crest
+  /* Where the page levels the ground itself (the railways, the dams, the fortress, the speedway, the cutting), the
+     fine detail of the lidar would stand on the levelled grid as a second relief: keep (per node of the grid) is how
+     much of it stays there */
+  const keep = new Float32Array(n).fill(1);
+  terrainRails(T, q, keep); await rest();
+  terrainDams(T, q, keep); await rest();   // streets on dams: a level crest
   // the fortress keeps a level site: inside it the height of the ground round it, blending out over 200 m
   if (FORT.ok) {
     const at = k => Math.hypot(T.x0 + (k % T.nx) * T.step - FORT.cx, T.z0 + Math.floor(k / T.nx) * T.step - FORT.cz);
     let s = 0, m = 0; for (let k = 0; k < n; k++) { const d = at(k); if (d > FORT.R + 60 && d < FORT.R + 160) { s += q[k]; m++; } }
-    const c = m ? s / m : 0; for (let k = 0; k < n; k++) { const d = at(k); if (d < FORT.R + 260) q[k] = Math.round(c + (q[k] - c) * fss((d - FORT.R - 60) / 200)); }
+    const c = m ? s / m : 0; for (let k = 0; k < n; k++) { const d = at(k); if (d < FORT.R + 260) { const f = fss((d - FORT.R - 60) / 200); q[k] = Math.round(c + (q[k] - c) * f); keep[k] = Math.min(keep[k], f); } }
   }
   // the speedway stadium lies level: the track, both stands and the paddock at the mean height of the track (the ground
   // there falls 1.5 m towards Jelgavas iela), blending back to the terrain between 90 and 140 m from the axis of the track
   { const at = k => spwCap(T.x0 + (k % T.nx) * T.step, T.z0 + Math.floor(k / T.nx) * T.step);
     let s = 0, m = 0; for (let k = 0; k < n; k++) if (at(k) < 50) { s += q[k]; m++; }
-    if (m) { const c = s / m; for (let k = 0; k < n; k++) { const d = at(k); if (d < 140) q[k] = Math.round(c + (q[k] - c) * fss((d - 90) / 50)); } } }
-  await rest(); cutCarve(T, q);   // Latgales iela in its cutting, deeper than the model shows it (src/world/cutting.js)
+    if (m) { const c = s / m; for (let k = 0; k < n; k++) { const d = at(k); if (d < 140) { const f = fss((d - 90) / 50); q[k] = Math.round(c + (q[k] - c) * f); keep[k] = Math.min(keep[k], f); } } } }
+  await rest(); cutCarve(T, q, keep);   // Latgales iela in its cutting, deeper than the model shows it (src/world/cutting.js)
   // the Grīva bridgehead fort: rampart band raised, moats dug (src/landmarks/griva-fortress.js) — on a coarse grid only:
   // the lidar 5 m grid has its ramparts (half of the band 1.7 m and more over the ground round it) and moats (3.5 m
   // deep) already, and the carve doubled them
   if (T.step > 10) gfCarve(T, q);
-  TERR.on = true; TERR.ref = 0; TERR.ref = terrainH(-1487, 1263);
+  TERR.on = true; TERR.ref = 0; TERR.ref = gridH(-1487, 1263);   // the grid alone, as the server reads it (server/world.mjs)
   // two bytes a node (RG): the 5 m grid is 1401 × 1401 nodes, 3.9 MB on the GPU (RGBA doubled it for nothing)
   const data = new Uint8Array(n * 2); for (let k = 0; k < n; k++) { const v = Math.max(0, q[k]); data[2 * k] = v >> 8; data[2 * k + 1] = v & 255; }
   const tex = new THREE.DataTexture(data, T.nx, T.nz, THREE.RGFormat, THREE.UnsignedByteType); tex.minFilter = tex.magFilter = THREE.NearestFilter; tex.generateMipmaps = false; tex.unpackAlignment = 2; tex.needsUpdate = true;
   U.tTerr.value = tex; U.uTerrA.value.set(T.x0, T.z0, 1 / T.step, 1); U.uTerrB.value.set(T.nx, T.nz, TERR.ref, 0);
+  if (det) { await rest(); detailInit(T, det, keep); }
   await rest(); const p = upPatch(); if (p) setPatch(p);   // Daugavas iela under the end of Vienības tilts (src/world/underpass.js)
   for (const q of rbPatches()) setPatch(q);   // the railway bridge: Lielā iela under its south-west end, the embankment at its north-east end (src/world/underpass-rail.js)
   setPatch(ocPondPatch(T.base));   // the pond of Olimpiskais centrs in its steep banks, the ends of its footbridge at the deck (src/world/olympic-pond.js)
   setPatch(smPatch());   // Smilšu ielas pārvads: its profile, the embankment of its west approach (src/world/smilsu-overpass.js)
 
+}
+/* The fine detail (terrain.js d: the 1 m lattice of the lidar, smoothed, with the streets levelled, over the bilinear
+   grid; tools/terrain.js) into TERR.det for terrainH, and into one texture for the shaders (tDet, above). keep scales it
+   at the nodes of the grid where the page levelled the ground. */
+function detailInit(T, det, keep) {
+  const nx = T.nx, nz = T.nz, s = T.step;
+  const kAt = (x, z) => { const gx = Math.max(0, Math.min(nx - 1.001, (x - T.x0) / s)), gz = Math.max(0, Math.min(nz - 1.001, (z - T.z0) / s)), i = Math.floor(gx), j = Math.floor(gz), fx = gx - i, fz = gz - j, k = j * nx + i;
+    return (keep[k] * (1 - fx) + keep[k + 1] * fx) * (1 - fz) + (keep[k + nx] * (1 - fx) + keep[k + nx + 1] * fx) * fz; };
+  const D = detailTiles(T, det, (x, z) => { const v = kAt(x, z); return v > 0.999 ? 1 : v; }), A = D.a * D.a;
+  // the largest value of each tile (subTris lets a block of it pass whole when the grid and it stay within the tolerance)
+  // and superblocks of 8 × 8 blocks with the largest value of their tiles (detAmp)
+  D.amp = new Float32Array(D.n); for (let t = 0; t < D.n; t++) { let m = 0; for (let k = t * A; k < (t + 1) * A; k++) m = Math.max(m, Math.abs(D.t[k])); D.amp[t] = m * D.q; }
+  D.nsx = Math.ceil(D.nbx / 8); D.nsz = Math.ceil(D.nbz / 8); D.sb = new Float32Array(D.nsx * D.nsz);
+  for (let k = 0; k < D.idx.length; k++) if (D.idx[k]) { const bi = k % D.nbx, bj = (k - bi) / D.nbx, c = (bj >> 3) * D.nsx + (bi >> 3); D.sb[c] = Math.max(D.sb[c], D.amp[D.idx[k] - 1]); }
+  /* the texture (tDet, above): W wide (as many squares of 9 texels as fit in 4096), the index in the rows of layer 0
+     that the first rows of squares skip, then the squares row by row, the rows shared out evenly between as few layers
+     as the largest side the GPU takes allows (200 700 tiles: one layer of 4095 × 1224 texels, 20 MB) */
+  const TPR = Math.floor(Math.min(MAXTEX, 4096) / 9), W = TPR * 9, k = Math.floor(W / D.nbx), IR = Math.ceil(Math.ceil(D.nbz / Math.max(1, k)) / 9);
+  const rows = IR + Math.ceil(Math.ceil(D.n / 4) / TPR), L = Math.ceil(rows / Math.floor(MAXTEX / 9)), RL = Math.ceil(rows / L), H = RL * 9;
+  if (!k) { console.warn('terrain: no fine detail, the GPU takes ' + MAXTEX + ' texels a side'); return; }
+  const data = new Uint8Array(W * H * L * 4);
+  for (let c = 0; c < D.idx.length; c++) { const id = D.idx[c]; if (!id) continue; const bi = c % D.nbx, bj = (c - bi) / D.nbx, o = (Math.floor(bj / k) * W + bi + bj % k * D.nbx) * 4; data[o] = id >> 16; data[o + 1] = id >> 8 & 255; data[o + 2] = id & 255; }
+  for (let t = 0; t < D.n; t++) {
+    const sq = t >> 2, gr = IR + Math.floor(sq / TPR), tc = sq % TPR, ly = Math.floor(gr / RL), y0 = (gr - ly * RL) * 9, o0 = (ly * W * H + y0 * W + tc * 9) * 4 + (t & 3);
+    for (let j = 0; j < 9; j++) for (let i = 0; i < 9; i++) data[o0 + (j * W + i) * 4] = D.t[t * A + j * D.a + i] + 128;
+  }
+  const tex = new THREE.DataArrayTexture(data, W, H, L); tex.format = THREE.RGBAFormat; tex.type = THREE.UnsignedByteType;
+  tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.generateMipmaps = false; tex.needsUpdate = true;
+  tex.onUpdate = () => { tex.image.data = null; };   // 20 MB the page never reads again (the tiles stay in D.t); a lost context reloads the page (src/render/release.js)
+  U.tDet.value = tex; U.uDetA.value.set(D.x0, D.z0, 1 / D.s, 1); U.uDetB.value.set(D.nbx, D.nbz, TPR, D.q); U.uDetC.value.set(IR, RL, k, 0);
+  TERR.det = D;
+  console.log(`terrain: fine detail ${D.n} tiles of ${D.b * D.s} m, ${W} × ${H} × ${L} texels`);
 }
 // a shift applied to the y of every vertex written into a GB while it is set (buildings standing level, bridge decks)
 STATE.GBC = null;
@@ -297,38 +389,48 @@ const walkLift = (x, z, prev = null) => fortGround(x, z) + (upUnder(x, z, 0, 0, 
 function waterLevel(x, z) { let m = terrainH(x, z); for (const r of [20, 50]) for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4; m = Math.min(m, terrainH(x + Math.cos(a) * r, z + Math.sin(a) * r)); } return m; }
 /* The largest gap between the ground and the straight line from (ax, az) at height ha to (bx, bz) at hb, looked at until
    it passes tol. Along the line the gap is a parabola between the points where it crosses the lines of the height grid:
-   from the ends and the middle of each piece its peak is exact. In the fine patch: a look every half metre. Its
-   midpoint is looked at first. */
+   from the ends and the middle of each piece its peak is exact. Where the line passes tiles of the fine detail, the
+   grid alone answers first, give or take the largest value of those tiles (detAmp; half of the tiles stay within 10 cm):
+   only a line it leaves in doubt walks the lines of the 1 m lattice (the 5 m lines are among them) — walked every time,
+   the lattice took most of the time the ground took to build. In the fine patch: a look every half metre. Its midpoint
+   is looked at first. */
 function lineGap(ax, az, bx, bz, ha, hb, tol) {
-  const dx = bx - ax, dz = bz - az, dh = hb - ha;
-  if (inPatch(Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz))) {
+  const dx = bx - ax, dz = bz - az, dh = hb - ha, x0 = Math.min(ax, bx), z0 = Math.min(az, bz), x1 = Math.max(ax, bx), z1 = Math.max(az, bz);
+  if (inPatch(x0, z0, x1, z1)) {
     const n = 2 * Math.max(1, Math.ceil(Math.hypot(dx, dz) / Math.min(...PATCHES.map(P => P.s)))); let e = Math.abs(terrainH(ax + dx / 2, az + dz / 2) - ha - dh / 2);
     for (let k = 1; k < n && e <= tol; k++) { const t = k / n; e = Math.max(e, Math.abs(terrainH(ax + dx * t, az + dz * t) - ha - dh * t)); }
     return e;
   }
-  const S = TERR.s, X0 = TERR.x0, Z0 = TERR.z0, gap = t => gridH(ax + dx * t, az + dz * t) - ha - dh * t, sx = dx > 0 ? 1 : -1, sz = dz > 0 ? 1 : -1;
-  let gx = dx > 0 ? Math.floor((ax - X0) / S) + 1 : Math.ceil((ax - X0) / S) - 1, gz = dz > 0 ? Math.floor((az - Z0) / S) + 1 : Math.ceil((az - Z0) / S) - 1;
-  let t0 = 0, f0 = gap(0), e = Math.max(Math.abs(f0), Math.abs(gap(0.5)));
-  while (t0 < 1 && e <= tol) {
-    const tx = Math.abs(dx) > 1e-9 ? (X0 + gx * S - ax) / dx : 2, tz = Math.abs(dz) > 1e-9 ? (Z0 + gz * S - az) / dz : 2, t1 = Math.min(tx, tz, 1);
-    if (t1 > t0 + 1e-9) {
-      const f1 = gap(t1), fm = gap((t0 + t1) / 2), C = 2 * (f0 + f1 - 2 * fm), B = f1 - f0 - C, u = C !== 0 ? -B / (2 * C) : -1;
-      e = Math.max(e, Math.abs(f1), Math.abs(fm), u > 0 && u < 1 ? Math.abs(f0 + B * u + C * u * u) : 0); t0 = t1; f0 = f1;
+  const walk = (S, X0, Z0, H, tol) => {
+    const gap = t => H(ax + dx * t, az + dz * t) - ha - dh * t, sx = dx > 0 ? 1 : -1, sz = dz > 0 ? 1 : -1;
+    let gx = dx > 0 ? Math.floor((ax - X0) / S) + 1 : Math.ceil((ax - X0) / S) - 1, gz = dz > 0 ? Math.floor((az - Z0) / S) + 1 : Math.ceil((az - Z0) / S) - 1;
+    let t0 = 0, f0 = gap(0), e = Math.max(Math.abs(f0), Math.abs(gap(0.5)));
+    while (t0 < 1 && e <= tol) {
+      const tx = Math.abs(dx) > 1e-9 ? (X0 + gx * S - ax) / dx : 2, tz = Math.abs(dz) > 1e-9 ? (Z0 + gz * S - az) / dz : 2, t1 = Math.min(tx, tz, 1);
+      if (t1 > t0 + 1e-9) {
+        const f1 = gap(t1), fm = gap((t0 + t1) / 2), C = 2 * (f0 + f1 - 2 * fm), B = f1 - f0 - C, u = C !== 0 ? -B / (2 * C) : -1;
+        e = Math.max(e, Math.abs(f1), Math.abs(fm), u > 0 && u < 1 ? Math.abs(f0 + B * u + C * u * u) : 0); t0 = t1; f0 = f1;
+      }
+      // the end reached: a last piece shorter than 1e-9 of the line (t0 = 1 − 2e-14 after the crossings) moved neither t0
+      // nor the next lines, and the loop never ended (met on the 5 m grid, never on the 20 m one)
+      if (t1 >= 1) break;
+      if (tx <= t1) gx += sx; if (tz <= t1) gz += sz;
     }
-    // the end reached: a last piece shorter than 1e-9 of the line (t0 = 1 − 2e-14 after the crossings) moved neither t0
-    // nor the next lines, and the loop never ended (met on the 5 m grid, never on the 20 m one)
-    if (t1 >= 1) break;
-    if (tx <= t1) gx += sx; if (tz <= t1) gz += sz;
-  }
-  return e;
+    return e;
+  };
+  const a = detAmp(x0, z0, x1, z1);
+  if (!a) return walk(TERR.s, TERR.x0, TERR.z0, gridH, tol);
+  const eg = walk(TERR.s, TERR.x0, TERR.z0, gridH, tol + a);   // the detail moves the gap by a at most
+  if (eg > tol + a || eg + a <= tol) return eg > tol + a ? eg - a : eg;
+  const D = TERR.det; return walk(D.s, D.x0, D.z0, baseH, tol);
 }
 /* polylines cut where the ground bends, so that ribbons laid on them follow it (to within tol metres; the midpoint
    alone, as before, let streets run under hummocks it did not see) */
 function densify(p, tol = 0.15) {
   const n = p.length >> 1, o = [p[0], p[1]];
   const seg = (x0, z0, x1, z1, h0, h1, d) => { const L = Math.hypot(x1 - x0, z1 - z0), mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
-    const fine = inPatch(Math.min(x0, x1), Math.min(z0, z1), Math.max(x0, x1), Math.max(z0, z1));
-    if (d < (fine ? 18 : 12) && L > (fine ? 1 : 0.3 * TERR.s) && lineGap(x0, z0, x1, z1, h0, h1, tol) > tol) { const hm = terrainH(mx, mz); seg(x0, z0, mx, mz, h0, hm, d + 1); seg(mx, mz, x1, z1, hm, h1, d + 1); } else o.push(x1, z1); };
+    const fine = inPatch(Math.min(x0, x1), Math.min(z0, z1), Math.max(x0, x1), Math.max(z0, z1)), mn = fine ? 1 : L <= 0.3 * TERR.s && detIn(Math.min(x0, x1), Math.min(z0, z1), Math.max(x0, x1), Math.max(z0, z1)) ? 0.5 : 0.3 * TERR.s;
+    if (d < (fine ? 18 : 14) && L > mn && lineGap(x0, z0, x1, z1, h0, h1, tol) > tol) { const hm = terrainH(mx, mz); seg(x0, z0, mx, mz, h0, hm, d + 1); seg(mx, mz, x1, z1, hm, h1, d + 1); } else o.push(x1, z1); };
   for (let i = 1; i < n; i++) seg(p[2 * i - 2], p[2 * i - 1], p[2 * i], p[2 * i + 1], terrainH(p[2 * i - 2], p[2 * i - 1]), terrainH(p[2 * i], p[2 * i + 1]), 0);
   return o;
 }
@@ -366,14 +468,41 @@ function* subTrisSteps(flat, tris, tol) {
     return false;
   };
   const coarse = (i, j) => q[j * nx + i] * 0.1 - ref, onH = (i, j) => terrainH(X0 + i * S, Z0 + j * S), onPatch = P => (i, j) => terrainH(P.x0 + i * P.s, P.z0 + j * P.s);
-  const off = (a, b, c, fine) => sideOff(a, b) || sideOff(b, c) || sideOff(c, a) || nodesOff(a, b, c, X0, Z0, S, nx, nz, fine ? onH : coarse) || fine && PATCHES.some(P => nodesOff(a, b, c, P.x0, P.z0, P.s, P.nx, P.nz, onPatch(P)));
+  /* the nodes of the fine detail inside the triangle (in a cell of its 1 m lattice the ground is bilinear too, the gap a
+     saddle): block by block where it has a tile, and only where the grid can be off the plane there by more than tol
+     less the largest value of the tile (the grid minus a plane is bilinear in each of its cells: its extremes over the
+     cells round the block are on their corners) */
+  const D = TERR.det, DM = D ? D.b * D.s : 1;
+  const detOff = (a, b, c) => {
+    const ax = F[2 * a], az = F[2 * a + 1], bx = F[2 * b], bz = F[2 * b + 1], cx = F[2 * c], cz = F[2 * c + 1], ha = hAt(a), hb = hAt(b), hc = hAt(c);
+    const det = (bx - ax) * (cz - az) - (cx - ax) * (bz - az); if (Math.abs(det) < 1e-9) return false;
+    const gx = ((hb - ha) * (cz - az) - (hc - ha) * (bz - az)) / det, gz = ((hc - ha) * (bx - ax) - (hb - ha) * (cx - ax)) / det, pl = (x, z) => ha + gx * (x - ax) + gz * (z - az);
+    const x0 = Math.min(ax, bx, cx), x1 = Math.max(ax, bx, cx), z0 = Math.min(az, bz, cz), z1 = Math.max(az, bz, cz);
+    const cut = (z, px, pz, qx, qz, lr) => z < Math.min(pz, qz) || z > Math.max(pz, qz) ? lr * Infinity : pz === qz ? (lr < 0 ? Math.max(px, qx) : Math.min(px, qx)) : px + (qx - px) * (z - pz) / (qz - pz);
+    for (let bj = Math.max(0, Math.floor((z0 - D.z0) / DM)), bj1 = Math.min(D.nbz - 1, Math.floor((z1 - D.z0) / DM)); bj <= bj1; bj++)
+      for (let bi = Math.max(0, Math.floor((x0 - D.x0) / DM)), bi1 = Math.min(D.nbx - 1, Math.floor((x1 - D.x0) / DM)); bi <= bi1; bi++) {
+        const id = D.idx[bj * D.nbx + bi]; if (!id) continue;
+        const BX = D.x0 + bi * DM, BZ = D.z0 + bj * DM; let e = 0;
+        for (let j = Math.max(0, Math.floor((BZ - Z0) / S)), je = Math.min(nz - 1, Math.ceil((BZ + DM - Z0) / S)); j <= je; j++)
+          for (let i = Math.max(0, Math.floor((BX - X0) / S)), ie = Math.min(nx - 1, Math.ceil((BX + DM - X0) / S)); i <= ie; i++) e = Math.max(e, Math.abs(coarse(i, j) - pl(X0 + i * S, Z0 + j * S)));
+        if (e + D.amp[id - 1] <= tol) continue;
+        for (let j = 0; j < D.b; j++) {
+          const z = BZ + j * D.s; if (z < z0 || z > z1) continue;
+          const xl = Math.min(cut(z, ax, az, bx, bz, 1), cut(z, bx, bz, cx, cz, 1), cut(z, cx, cz, ax, az, 1)), xr = Math.max(cut(z, ax, az, bx, bz, -1), cut(z, bx, bz, cx, cz, -1), cut(z, cx, cz, ax, az, -1));
+          for (let i = Math.max(0, Math.ceil((xl - BX) / D.s)), ie = Math.min(D.b - 1, Math.floor((xr - BX) / D.s)); i <= ie; i++) { const x = BX + i * D.s; if (Math.abs(baseH(x, z) - pl(x, z)) > tol) return true; }
+        }
+      }
+    return false;
+  };
+  const off = (a, b, c, fine) => sideOff(a, b) || sideOff(b, c) || sideOff(c, a) || nodesOff(a, b, c, X0, Z0, S, nx, nz, fine ? onH : coarse) || D && !fine && detOff(a, b, c) || fine && PATCHES.some(P => nodesOff(a, b, c, P.x0, P.z0, P.s, P.nx, P.nz, onPatch(P)));
   const st = []; for (let t = 0; t < tris.length; t += 3) st.push(tris[t], tris[t + 1], tris[t + 2], 0);
   let k = 0;
   while (st.length) {
     if ((++k & 1023) === 0) yield;
     const d = st.pop(), c = st.pop(), b = st.pop(), a = st.pop(), ax = F[2 * a], az = F[2 * a + 1], bx = F[2 * b], bz = F[2 * b + 1], cx = F[2 * c], cz = F[2 * c + 1];
     const lab = Math.hypot(bx - ax, bz - az), lbc = Math.hypot(cx - bx, cz - bz), lca = Math.hypot(ax - cx, az - cz), lm = Math.max(lab, lbc, lca);
-    const fine = inPatch(Math.min(ax, bx, cx), Math.min(az, bz, cz), Math.max(ax, bx, cx), Math.max(az, bz, cz)), mn = fine ? 1.5 : TERR.mt, dm = fine ? 24 : 20;
+    const tx0 = Math.min(ax, bx, cx), tz0 = Math.min(az, bz, cz), tx1 = Math.max(ax, bx, cx), tz1 = Math.max(az, bz, cz), fine = inPatch(tx0, tz0, tx1, tz1);
+    const mn = fine ? 1.5 : lm <= TERR.mt && D && detIn(tx0, tz0, tx1, tz1) ? TERR.dmt : TERR.mt, dm = fine ? 24 : 22;
     if (lm > mn && d < dm && (lm > 400 || off(a, b, c, fine))) {
       if (lab === lm) { const m = split(a, b); st.push(a, m, c, d + 1, m, b, c, d + 1); }
       else if (lbc === lm) { const m = split(b, c); st.push(a, b, m, d + 1, a, m, c, d + 1); }
@@ -452,4 +581,4 @@ sky.renderOrder = -100; sky.frustumCulled = false; scene.add(sky);
 const envScene = new THREE.Scene(); const envSky = new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), skyMaterial()); envScene.add(envSky);
 const pmrem = new THREE.PMREMGenerator(renderer); STATE.envRT = null;
 
-export { BRIDGES, BRSEG, PATCHES, TERR, bridgeDeck, bridgeOf, bridgeY, densify, envScene, envSky, inPatch, pmrem, sky, subTris, subTrisPaused, terrainH, terrainInit, vbComp, vbLift, walkLift, waterLevel };
+export { BRIDGES, BRSEG, PATCHES, TERR, bridgeDeck, bridgeOf, bridgeY, densify, detailEye, envScene, envSky, inPatch, pmrem, sky, subTris, subTrisPaused, terrainH, terrainInit, vbComp, vbLift, walkLift, waterLevel };

@@ -191,6 +191,16 @@ for (const [file, name] of [['yards.js', 'YARDS'], ['schools.js', 'SCHOOLS']]) {
     for (let j = 0; j < nz; j++) o.set(q.subarray((j0 + j) * H.nx + i0, (j0 + j) * H.nx + i1 + 1), j * nx);
     const H2 = { ...H, x0: H.x0 + i0 * s, z0: H.z0 + j0 * s, nx, nz, enc: 'med' };
     log(`terrain ${H.nx} × ${H.nz} → ${nx} × ${nz} (x ${H2.x0}…${H2.x0 + (nx - 1) * s}, z ${H2.z0}…${H2.z0 + (nz - 1) * s})`);
-    fs.writeFileSync(path.join(ROOT, 'terrain.js'), src.replace(m[1], JSON.stringify(H2)).replace(hs[1], () => encodeHeights(o, nx, nz)));
+    let out = src.replace(m[1], JSON.stringify(H2)).replace(hs[1], () => encodeHeights(o, nx, nz));
+    // the fine detail: the blocks that touch the square (its lattice stays where it is)
+    const dm = src.match(/window\.TERRAIN\.dm = '([^']*)'/), dh = src.match(/window\.TERRAIN\.dh = '([^']*)'/);
+    if (H.d && dm && dh) {
+      const { terrainDetail, encodeDetail } = require('../src/world/terrain-code.mjs'), det = terrainDetail({ ...H, dm: dm[1], dh: dh[1] }), b = H.d.b, bm = b * H.d.s, n = b * b, keep = [];
+      det.blocks.forEach((k, t) => { const bi = k % H.d.nbx, bj = (k - bi) / H.d.nbx, x = H.d.x0 + bi * bm, z = H.d.z0 + bj * bm; if (x < E && x + bm > -E && z < E && z + bm > -E) keep.push(t); });
+      const v = new Int16Array(keep.length * n); keep.forEach((t, i) => v.set(det.v.subarray(t * n, (t + 1) * n), i * n));
+      const e = encodeDetail(keep.map(t => det.blocks[t]), v, b); out = out.replace(/window\.TERRAIN\.dm = '[^']*'/, () => `window.TERRAIN.dm = '${e.dm}'`).replace(/window\.TERRAIN\.dh = '[^']*'/, () => `window.TERRAIN.dh = '${e.dh}'`);
+      log(`terrain detail: ${det.blocks.length} → ${keep.length} blocks`);
+    }
+    fs.writeFileSync(path.join(ROOT, 'terrain.js'), out);
   }
 }
