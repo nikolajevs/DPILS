@@ -9,6 +9,7 @@
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
 | Claude | claude/magical-hamilton-fh8tt9 | Фото-текстуры земли (трава, асфальт, брусчатка, гравий) | src/render/textures.js, textures/detail_*.webp |
+| Claude | claude/car-models-weight-a46fcf | Модель машины для транспорта игроков (отдельные колёса, лёгкий GLB) | models/car_*.glb, tools/car.mjs, models/README.md |
 
 ## Автономный цикл улучшений
 
