@@ -256,26 +256,6 @@ function bakeNormals(pctx, mctx, W, H, CW, CH, kindAt, strength) {
   n.putImageData(id, 0, 0);
   return nk;
 }
-/* Roof atlas, 4 × 2 tiles of 3 m: 0 concrete, 1 asbestos slate, 2 metal, 3 clay tiles, 4 shingles, 5 membrane, 6 glass, 7 wooden shingles */
-function roofAtlas() {
-  const S = 256, cv = mkCanvas(S * 4, S * 2), g = cv.getContext('2d');
-  const id = g.createImageData(cv.width, cv.height), d = id.data, nz = fbm(256, [4, 16, 64], 9), nz2 = valueNoise(256, 32, 21);
-  for (let y = 0; y < cv.height; y++) for (let x = 0; x < cv.width; x++) {
-    const t = (x >> 8) + 4 * (y >> 8), u = x & 255, v = y & 255, n = nz[v * 256 + u], fine = Math.random();
-    let r = 220, gg = 220, b = 216, f = 1;
-    if (t === 0) f = 0.85 + n * 0.25 + fine * 0.08;
-    else if (t === 1) { const w = Math.sin(u / 256 * Math.PI * 2 * 14); f = 0.86 + 0.12 * w + (v % 96 < 4 ? -0.25 : 0) + (n - 0.5) * 0.3; if (nz2[v * 256 + u] > 0.72) { r = 160; gg = 175; b = 120; } }
-    else if (t === 2) { const s = u % 43; f = 0.95 + (s < 2 ? 0.18 : s < 4 ? -0.15 : 0) + (n - 0.5) * 0.12; }
-    else if (t === 3) { const row = v % 32, col = (u + (Math.floor(v / 32) % 2) * 16) % 32; f = 0.8 + 0.25 * Math.sin(col / 32 * Math.PI) - (row > 27 ? 0.3 : 0) + (n - 0.5) * 0.15; }
-    else if (t === 4) { const row = v % 20, col = (u + (Math.floor(v / 20) % 2) * 16) % 32; f = 0.9 + (row > 16 ? -0.35 : 0) + (col < 2 ? -0.25 : 0) + (n - 0.5) * 0.25 + fine * 0.1; }
-    else if (t === 5) { f = 0.85 + (n - 0.5) * 0.35 + fine * 0.1 + (u % 85 < 2 ? 0.1 : 0); }
-    else if (t === 6) { const s = u % 64, q = v % 128; f = s < 4 || q < 4 ? 0.55 : 1.0; r = 205; gg = 225; b = 228; }
-    else { const row = v % 14, col = (u + (Math.floor(v / 14) % 3) * 7) % 21; f = 0.88 + (row > 11 ? -0.35 : 0) + (col < 1 ? -0.3 : 0) + (fine - 0.5) * 0.18; }
-    const k = (y * cv.width + x) * 4; d[k] = Math.max(0, Math.min(255, r * f)); d[k + 1] = Math.max(0, Math.min(255, gg * f)); d[k + 2] = Math.max(0, Math.min(255, b * f)); d[k + 3] = 255;
-  }
-  g.putImageData(id, 0, 0);
-  const t = toTex(cv, false, false); t.minFilter = THREE.LinearMipmapLinearFilter; return t;
-}
 const DETAIL_FILES = ['grass', 'asph', 'pave', 'gravel'], DETAIL_NORMAL = [false, true, false, false], detailCache = [];
 // Photographic detail (ambientCG CC0, textures/detail_*.webp, grey ≈ 128 means "no change"). The procedural noise below stands in
 // until the photograph has come; the texture object is kept, only its image swaps. One texture per kind is shared by all materials.
@@ -339,4 +319,4 @@ function waterNormalTex() {
 }
 function glowTex() { const cv = mkCanvas(128, 128), g = cv.getContext('2d'), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.4, 'rgba(255,255,255,0.45)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); return toTex(cv, false, false); }
 
-export { R, bakeAO, bakeNormals, brickPhotos, detailTex, facadeAtlas, fbm, glowTex, macroTex, mkCanvas, roofAtlas, toTex, valueNoise, waterNormalTex };
+export { R, bakeAO, bakeNormals, brickPhotos, detailTex, facadeAtlas, fbm, glowTex, macroTex, mkCanvas, toTex, valueNoise, waterNormalTex };

@@ -146,27 +146,134 @@ function facadeMaterial() {
   });
   m.extensions = { derivatives: true }; return m;
 }
+/* The pieces of each tile of the roof atlas (src/render/roof-atlas.js): how many across its 3 m along the eave and up
+   the slope, and the stagger — half a piece every other row, or (negative) every other column. roofCell gives the
+   piece a point lies in, numbered over the whole roof, so every sheet, panel, tile and tab gets a shade of its own
+   and the 3 m repeat of the atlas never shows as a grid. The wooden shingles are uneven in the atlas itself. */
+const ROOF_GLSL = `
+vec3 roofCells(float mt) {
+  if (mt < 0.5) return vec3(3.0, 1.0, 0.0);    // concrete slabs a metre wide
+  if (mt < 1.5) return vec3(3.0, 2.0, 0.0);    // slate sheets 1 × 1.5 m
+  if (mt < 2.5) return vec3(4.0, 3.0, -0.5);   // metal panels, the cross seams staggered
+  if (mt < 3.5) return vec3(12.0, 9.0, 0.0);   // clay pantiles
+  if (mt < 4.5) return vec3(9.0, 22.0, 0.5);   // shingle tabs
+  if (mt < 5.5) return vec3(3.0, 1.0, 0.0);    // rolls a metre wide
+  if (mt < 6.5) return vec3(4.0, 2.0, 0.0);    // panes
+  return vec3(0.0);
+}
+vec2 roofCell(vec2 uv, vec3 c) {
+  if (c.x < 0.5) return vec2(0.0);
+  vec2 p = uv * c.xy;
+  if (c.z > 0.0) { float r = floor(p.y); return vec2(floor(p.x + c.z * mod(r, 2.0)), r); }
+  float k = floor(p.x); return vec2(k, floor(p.y - c.z * mod(k, 2.0)));
+}
+`;
+/* The roofs: the atlas of the materials (colour, occlusion, where the weather takes hold; normal and roughness: see
+   roof-atlas.js) in the building's tint, every piece shaded its own way, and the weather of each material on top —
+   smooth fields in metres (rm), seeded per building (sd), nothing on a grid:
+   – big lighter and darker patches and water marks on every roof, and on a slope rain streaks running down it;
+   – moss in the troughs, laps and gaps of the old slate, clay and wooden roofs, more on a slope facing north (the
+     world z points south), and lichen on the slate and the concrete: small spots near, an even pale cast far off;
+   – rust along the seams of painted metal; galvanised (a grey tint) is a dull metal, painted sheet is not;
+   – on the roll roofing of the flat roofs darker, smoother patches of repairs and the silt of dried puddles with a
+     darker tide line at the rim.
+   The relief: the normal map in a tangent frame taken from the roof's uv (x along the eave, y up the slope), fading
+   out past 250 m where the mip chain has flattened it anyway, and under moss; a touch screen skips it (one read less).
+   The occlusion of the crevices dims the light of the sky and, by half, the sun's. */
 function roofMaterial() {
   const m = std({ roughness: 0.85, metalness: 0 }, 'roof', s => {
-    s.uniforms.uAtlas = { value: STATE.roofTex };
+    s.uniforms.uAtlas = { value: STATE.roofTex }; s.uniforms.uRoofN = { value: STATE.roofNrm };
     s.vertexShader = 'attribute vec2 aUv; attribute vec3 aInfo; attribute vec3 aTint;\nvarying vec2 vCellUv; varying vec3 vInfo; varying vec3 vTint;\n' +
       s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvCellUv = aUv; vInfo = aInfo; vTint = pow(aTint, vec3(2.2));');
-    s.fragmentShader = 'uniform sampler2D uAtlas;\nvarying vec2 vCellUv; varying vec3 vInfo; varying vec3 vTint;\n' + SAMPLE_GLSL + WEAR_GLSL +
+    s.fragmentShader = 'uniform sampler2D uAtlas; uniform sampler2D uRoofN;\nvarying vec2 vCellUv; varying vec3 vInfo; varying vec3 vTint;\n' + SAMPLE_GLSL + WEAR_GLSL + ROOF_GLSL +
       s.fragmentShader.replace('#include <map_fragment>', `
         vec2 dX = dFdx(vCellUv), dY = dFdy(vCellUv);
         vec3 inf = floor(vInfo + 0.5);   // interpolated constants drift by an ulp: 3.9999 would take another tile
-        float mt = inf.x; vec2 f = fract(vCellUv);
-        vec2 auv = (vec2(mod(mt, 4.0), 1.0 - floor(mt / 4.0)) + clamp(f, 0.003, 0.997)) * vec2(0.25, 0.5);
-        vec3 tcol = pow(ATLAS(uAtlas, auv, dX * vec2(0.25, 0.5), dY * vec2(0.25, 0.5)).rgb, vec3(2.2));
-        // smooth stains instead of 6 m squares of brightness: big patches, darker water marks, and moss on the old
-        // slate, clay and wooden roofs (the tiles are 3 m: rm in metres)
+        float mt = inf.x, sd = inf.y; vec2 f = fract(vCellUv);
+        vec2 auv = (vec2(mod(mt, 4.0), 1.0 - floor(mt / 4.0)) + clamp(f, 0.002, 0.998)) * vec2(0.25, 0.5);
+        vec2 gx = dX * vec2(0.25, 0.5), gy = dY * vec2(0.25, 0.5);
+        vec4 ra = ATLAS(uAtlas, auv, gx, gy);    // R albedo, G occlusion, B where the weather takes hold
+        vec4 rn = ATLAS(uRoofN, auv, gx, gy);    // RG normal, B roughness
+        float aoR = ra.g, wk = ra.b, rough = rn.b, metal = 0.0;
+        vec3 tint = vTint;
         vec2 rm = vCellUv * 3.0;
-        float rb = wvn(rm * 0.06 + inf.y * 0.37) * 0.6 + wvn(rm * 0.19 + inf.y * 0.11 + 7.0) * 0.4;
-        float stn = smoothstep(0.58, 0.88, wvn(rm * 0.33 + inf.y * 0.53 + 3.0));
-        diffuseColor.rgb = tcol * vTint * (0.86 + 0.26 * rb) * (1.0 - 0.16 * stn);
-        float moss = (abs(mt - 1.0) < 0.5 || abs(mt - 3.0) < 0.5 || abs(mt - 7.0) < 0.5) ? smoothstep(0.62, 0.9, wvn(rm * 0.21 + inf.y * 0.71 + 11.0)) : 0.0;
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.055, 0.07, 0.03) * (0.8 + 0.4 * rb), moss * 0.45);
-      `).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vInfo.z / 255.0;');
+        float pxm = max(length(dX), length(dY)) * 3.0;   // the size of a pixel on the roof, in metres
+        vec3 wN = inverseTransformDirection(normalize(vNormal), viewMatrix);
+        float slope = smoothstep(0.03, 0.15, 1.0 - wN.y), north = clamp(-wN.z * 2.5, 0.0, 1.0) * slope;
+        bool isSlate = abs(mt - 1.0) < 0.5, isMetal = abs(mt - 2.0) < 0.5, isClay = abs(mt - 3.0) < 0.5;
+        bool isRoll = abs(mt - 5.0) < 0.5, isWood = mt > 6.5, isConc = mt < 0.5;
+        // every piece its own shade: sheets of different years, tiles of different firings, blended shingle tabs
+        vec2 cl = roofCell(vCellUv, roofCells(mt));
+        float hp = h12(cl + sd * 0.41 + mt * 7.0), hq = h12(cl * 1.37 + sd * 0.17 + 5.0);
+        float pv = isClay ? 0.26 : abs(mt - 4.0) < 0.5 ? 0.2 : isSlate ? 0.14 : isMetal ? 0.06 : 0.08;
+        tint *= 1.0 + (hp - 0.5) * pv;
+        if (isClay) tint = mix(tint, tint * vec3(1.12, 0.92, 0.8), hq * 0.5) * (hp > 0.95 ? 1.18 : 1.0);   // browner or brighter, a new one here and there
+        if (isSlate) tint *= mix(vec3(1.0), hq < 0.5 ? vec3(0.97, 1.0, 0.96) : vec3(1.03, 1.0, 0.95), abs(hq - 0.5) * 0.6) * (hp > 0.94 ? 1.12 : 1.0);
+        vec3 col = pow(ra.r, 2.2) * tint * mix(1.0, aoR, 0.5);
+        // the big patches and water marks of every roof (as before), and the streaks of rain down a slope
+        float rb = wvn(rm * 0.06 + sd * 0.37) * 0.6 + wvn(rm * 0.19 + sd * 0.11 + 7.0) * 0.4;
+        float stn = smoothstep(0.58, 0.88, wvn(rm * 0.33 + sd * 0.53 + 3.0));
+        col *= (0.88 + 0.24 * rb) * (1.0 - 0.14 * stn);
+        float near = clamp(1.6 - pxm * 5.0, 0.0, 1.0);   // a streak a third of a metre wide is gone at ≈ 0.3 m a pixel
+        float streak = smoothstep(0.55, 0.95, wvn(vec2(rm.x * 3.2 + sd * 13.0, rm.y * 0.14 + sd * 5.0)));
+        col *= 1.0 - (0.15 * near + 0.05) * streak * slope * (0.4 + 0.6 * wk);
+        // moss and lichen on the old roofs
+        float gF = wvn(rm * 0.23 + sd * 0.71 + 11.0) * 0.65 + wvn(rm * 0.9 + sd * 0.3 + 2.0) * 0.35;
+        float mossK = isSlate ? 0.85 : isClay ? 0.8 : isWood ? 1.0 : abs(mt - 4.0) < 0.5 ? 0.35 : isConc ? 0.3 : 0.0;
+        float moss = smoothstep(0.42, 0.7, gF + wk * 0.38 + north * 0.24 - 0.22) * mossK;
+        vec3 mossC = mix(vec3(0.035, 0.05, 0.015), vec3(0.09, 0.1, 0.03), smoothstep(0.3, 0.8, rb)) * (isWood ? vec3(1.2, 1.25, 1.1) : vec3(1.0));
+        col = mix(col, mossC, moss * (0.35 + 0.4 * wk));
+        if (isSlate || isConc) {   // round rosettes up to 20 cm on a jittered lattice of 25 cm, as dense as the growth field
+          float lA = smoothstep(0.34, 0.66, gF) * (isSlate ? 0.8 : 0.5);
+          vec2 lp = rm * 4.0 + sd * 0.13, lc0 = floor(lp), lfr = fract(lp);
+          vec3 lh = vec3(h12(lc0 + 3.7), h12(lc0 * 1.31 + 9.1), h12(lc0 * 0.77 + 1.9));
+          float lr = 0.1 + 0.28 * lh.z, ld = length(lfr - (lr + (1.0 - 2.0 * lr) * lh.xy)) / lr;
+          float spots = (1.0 - smoothstep(0.7, 1.0, ld)) * step(h12(lc0 * 2.13 + 4.4), lA);
+          vec3 lc = h12(lc0 * 5.1 + 2.0) > 0.88 ? vec3(0.4, 0.22, 0.06) : vec3(0.33, 0.34, 0.25);   // pale grey-green, now and then orange
+          col = mix(col, lc, mix(lA * 0.09, spots * 0.7, clamp(1.6 - pxm * 9.0, 0.0, 1.0)));
+        }
+        // metal: rust along the seams of painted sheet; galvanised (a grey tint) is a dull metal
+        if (isMetal) {
+          float sat = (max(tint.r, max(tint.g, tint.b)) - min(tint.r, min(tint.g, tint.b))) / max(max(tint.r, max(tint.g, tint.b)), 1e-3);
+          float galv = 1.0 - smoothstep(0.08, 0.3, sat);
+          float rust = smoothstep(0.55, 0.8, wvn(rm * 0.7 + sd * 0.9 + 4.0) * 0.55 + wk * 0.45 + streak * 0.15 * slope) * (0.45 + 0.55 * smoothstep(0.3, 0.7, rb));
+          metal = galv * 0.55 * (1.0 - rust); rough = mix(mix(rough, 0.36, galv), 0.86, rust);
+          col = mix(col, mix(vec3(0.16, 0.055, 0.02), vec3(0.3, 0.12, 0.045), hq), rust * 0.85);
+        }
+        // roll roofing: repairs and dried puddles (on the flat, not on a slope)
+        if (isRoll) {
+          float onFlat = 1.0 - slope;
+          float pf = wvn(rm * 0.16 + sd * 0.9 + 21.0) + (wvn(rm * 1.3 + sd) - 0.5) * 0.12;
+          float rep = smoothstep(0.66, 0.672, pf);
+          col = mix(col, col * 0.6, rep); rough = mix(rough, 0.72, rep);
+          float pd = wvn(rm * 0.11 + sd * 0.37 + 31.0) + (wvn(rm * 0.8 + sd * 1.7) - 0.5) * 0.08;
+          float silt = smoothstep(0.7, 0.73, pd) * onFlat, rim = smoothstep(0.69, 0.7, pd) * (1.0 - smoothstep(0.7, 0.712, pd)) * onFlat;
+          col = mix(col, vec3(dot(col, vec3(0.333)) * 1.3 + 0.025), silt * 0.5);
+          col *= 1.0 - 0.3 * rim * clamp(1.5 - pxm * 6.0, 0.0, 1.0);
+        }
+        rough = mix(rough, 0.95, moss);
+        diffuseColor.rgb = col;
+      `).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = rough;')
+        .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = metal;')
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+#if ${TOUCH ? 0 : 1}
+        {   // the relief of the atlas laid on a tangent frame taken from the roof's uv (as the facades do)
+          vec3 nm; nm.xy = rn.xy * 2.0 - 1.0;
+          nm.xy *= (1.0 - smoothstep(60.0, 250.0, length(vViewPosition))) * (1.0 - 0.6 * moss);
+          nm.z = sqrt(max(0.0, 1.0 - dot(nm.xy, nm.xy)));
+          vec3 pp = -vViewPosition, dp1 = dFdx(pp), dp2 = dFdy(pp);
+          vec3 p2 = cross(dp2, normal), p1 = cross(normal, dp1);
+          vec3 tT = p2 * dX.x + p1 * dY.x, tB = p2 * dX.y + p1 * dY.y;
+          float im = inversesqrt(max(max(dot(tT, tT), dot(tB, tB)), 1e-12));
+          normal = normalize(tT * (nm.x * im) + tB * (nm.y * im) + normal * nm.z);
+        }
+#endif`).replace('#include <aomap_fragment>', `
+        reflectedLight.indirectDiffuse *= aoR;
+#if defined( USE_ENVMAP ) && defined( STANDARD )
+        float dotNVao = saturate( dot( geometryNormal, geometryViewDir ) );
+        reflectedLight.indirectSpecular *= computeSpecularOcclusion( dotNVao, aoR, material.roughness );
+#endif
+      `);
   });
   m.extensions = { derivatives: true }; return m;
 }
