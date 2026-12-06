@@ -1828,7 +1828,8 @@ body.mp-local #touch .t-mic { display: none; }   /* the training: nobody to talk
 .stash-coins svg { width: 17px; height: 17px; fill: none; stroke: var(--warn); stroke-width: 1.7; }
 .stash-modal .panel { box-sizing: border-box; width: min(1180px, 100%); height: min(820px, calc(100vh - 24px)); padding: 0 22px 14px; background: rgba(13, 17, 24, .93); color: #fff; border-color: var(--glass-line); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
 .stash-modal .panel:focus { outline: none; }
-.stash-modal header { gap: 16px; margin: 0 -22px; padding: 14px 22px 12px; border-bottom: 1px solid var(--glass-line); }
+.stash-modal header { gap: 16px; margin: 0 -22px; padding: 14px 22px 12px; background: rgba(13, 17, 24, .95); color: #fff; border-bottom: 1px solid var(--glass-line); }
+.stash-modal header::after { background: var(--warn); }
 .stash-modal header h2 { font: 700 19px/1 var(--f-display); letter-spacing: .04em; text-transform: uppercase; }
 .stash-modal header .stash-coins { margin-left: auto; }
 .stash-modal .btn { color: #fff; border-color: var(--glass-line); }

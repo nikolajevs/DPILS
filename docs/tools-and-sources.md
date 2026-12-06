@@ -9,7 +9,6 @@
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
 | Claude | claude/magical-hamilton-fh8tt9 | Фото-текстуры земли (трава, асфальт, брусчатка, гравий) | src/render/textures.js, textures/detail_*.webp |
-| Claude | claude/inventory-loot-system-807670 | Склад (лут, покупки), снаряжение в лобби, рюкзак при смерти | server/stash.mjs, server/game.mjs, server/combat.mjs, server/index.mjs, src/game/stash.js, src/game/inventory.js, src/game/mp.js, src/ui/lobby.js |
 
 ## Автономный цикл улучшений
 
