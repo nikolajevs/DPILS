@@ -9,7 +9,6 @@
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
 | Claude | claude/magical-hamilton-fh8tt9 | Фото-текстуры земли (трава, асфальт, брусчатка, гравий) | src/render/textures.js, textures/detail_*.webp |
-| Claude | claude/manual-mortar-420a90 | Ручной миномёт: девятый ствол, мина с ударным взрывателем | server/combat.mjs, server/game.mjs, server/physics.mjs, src/game/mp.js, src/game/nades.js, src/game/inventory.js, src/game/viewmodel.js, src/game/avatar.js, src/game/sfx.js |
 
 ## Автономный цикл улучшений
 

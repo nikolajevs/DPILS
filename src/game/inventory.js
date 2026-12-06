@@ -136,7 +136,7 @@ const ABOUT = {
 const SHORT = { nade: 'Граната', smoke: 'Дым', napalm: 'Напалм', med: 'Аптечка', sight: 'Коллиматор', optic: 'Оптика 8×' };
 const BELT = ['nade', 'smoke', 'napalm', 'med'];
 const BELT_NAME = { nade: 'Осколочная граната', smoke: 'Дымовая граната', napalm: 'Напалм', med: 'Аптечка' };
-const gunTag = w => (w.launcher ? 'гранатомёт: граната рвётся от удара' : w.pellets > 1 ? w.pellets + ' дробин за выстрел' : w.scope ? 'встроенная оптика' : w.auto ? 'автоматический огонь' : 'одиночный огонь');
+const gunTag = w => (w.launcher ? 'граната рвётся от удара, взвод через 10 м · ПКМ — дуга' : w.pellets > 1 ? w.pellets + ' дробин за выстрел' : w.scope ? 'встроенная оптика' : w.auto ? 'автоматический огонь' : 'одиночный огонь');
 const fmt1 = x => (Math.round(x * 10) / 10).toString().replace('.', ',');
 const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const isGun = it => !!it && typeof it.i === 'number';
@@ -351,7 +351,6 @@ function showCard() {
     stat('дальность', w.range + ' м', w.range / maxRange);
     txt.append(stats);
     p(gunTag(w) + (w.launcher ? ' · барабан ' : ' · магазин ') + w.magSize + ' · перезарядка ' + fmt1(w.reloadMs / 1000) + ' с · прицел: ' + (w.attach ? SHORT[w.attach].toLowerCase() : 'нет'));
-    if (w.launcher) p('ПКМ — дуга полёта и место разрыва. Граната взводится через 10 м полёта: ближе она не взрывается. Не стреляйте себе под ноги.');
     hint.textContent = x.where === 'pack' ? 'Щелчок или ' + w.key + ' — поменять с оружием в руках · или перетащите на любой слот оружия'
       : w.on ? 'В руках · ' + data.reloadKey + ' — перезарядка · колесо мыши — второй ствол' : 'Щелчок или ' + w.key + ' — взять в руки';
   } else if (x.t === 'att') {
