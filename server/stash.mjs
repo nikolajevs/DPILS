@@ -5,12 +5,16 @@
    The kit is a template, not a reservation: { guns: [w|null, w|null], attach: [kind|null, kind|null], pack: [key…] }.
    It stays as it was set, and the join takes out of the stash what of it the stash still holds (take); what the fight
    gives back (put) lands in the stash, so the same kit is ready for the next join. The page reads and changes the
-   stash through POST /stash (index.mjs): get, kit, buy, sell. */
+   stash through POST /stash (index.mjs): get, kit, buy, sell.
+   The garage (CARS of combat.mjs) is a part of it: the cars are keys of the same stash, at most one of each, bought and
+   sold in the same shop; kit.car names the car for the fight, and the join only reads it (car) — a car never leaves the
+   garage and is never lost with the bag. */
 import fs from 'node:fs';
 import path from 'node:path';
-import { ECON, ITEM_KEYS, cleanKit, kitCounts } from './combat.mjs';
+import { ECON, STASH_KEYS, cleanKit, isCarKey, kitCounts } from './combat.mjs';
 
-const KEYS = new Set(ITEM_KEYS);
+const KEYS = new Set(STASH_KEYS);
+const maxOf = k => (isCarKey(k) ? 1 : ECON.itemMax);   // the garage keeps one car of each model
 const clampN = n => Math.max(1, Math.min(ECON.itemMax, Math.round(+n) || 1));
 export { cleanKit, kitCounts };   // the shared rules of the kit live in combat.mjs: the page cleans and counts by the same code
 
@@ -30,7 +34,7 @@ export function createStash({ file, now = Date.now } = {}) {
   const count = (u, k) => Math.max(0, u.items[k] | 0);
   function addItem(u, k, n) {
     if (!KEYS.has(k) || !(n > 0)) return 0;
-    const was = count(u, k), now = Math.min(ECON.itemMax, was + n);
+    const was = count(u, k), now = Math.min(maxOf(k), was + n);
     if (now > 0) u.items[k] = now; else delete u.items[k];
     return now - was;
   }
@@ -41,6 +45,7 @@ export function createStash({ file, now = Date.now } = {}) {
     const u = rec(name); if (!u) return null;
     const need = kitCounts(u.kit), short = {};
     for (const [k, n] of Object.entries(need)) if (count(u, k) < n) short[k] = n - count(u, k);
+    if (u.kit.car && !count(u, u.kit.car)) short[u.kit.car] = 1;
     return { name: u.name, coins: u.coins, items: { ...u.items }, kit: u.kit, short };
   }
   function setKit(name, kit) { const u = rec(name); if (!u) return { error: 'no-user' }; u.kit = cleanKit(kit); u.seen = now(); dirty = true; return { ok: true }; }
@@ -50,7 +55,7 @@ export function createStash({ file, now = Date.now } = {}) {
     n = clampN(n);
     const cost = ECON.price[key] * n;
     if (u.coins < cost) return { error: 'coins' };
-    if (count(u, key) + n > ECON.itemMax) return { error: 'full' };
+    if (count(u, key) + n > maxOf(key)) return { error: isCarKey(key) ? 'have' : 'full' };
     u.coins -= cost; addItem(u, key, n); u.seen = now(); dirty = true;
     return { ok: true, cost };
   }
@@ -61,6 +66,7 @@ export function createStash({ file, now = Date.now } = {}) {
     if (count(u, key) < n) return { error: 'none' };
     const gain = Math.floor(ECON.price[key] * ECON.sell) * n;
     takeItem(u, key, n); u.coins += gain; u.seen = now(); dirty = true;
+    if (u.kit.car === key && !count(u, key)) u.kit = cleanKit({ ...u.kit, car: null });   // the sold car leaves the kit too
     return { ok: true, gain };
   }
   /* the join: what of the kit the stash holds now leaves the stash into the fight — { guns, attach, pack } in the kit's
@@ -78,11 +84,13 @@ export function createStash({ file, now = Date.now } = {}) {
     u.seen = now(); dirty = true;
     return out;
   }
+  // the car of the kit, if the garage has it: the join reads it into the player (it stays in the garage)
+  function car(name) { const u = rec(name); return u && u.kit.car && count(u, u.kit.car) ? u.kit.car : null; }
   // the fight gives things back (leaving alive): { key: n }; returns what was stored
   function put(name, items) {
     const u = rec(name); if (!u || !items) return {};
     const got = {};
-    for (const [k, n] of Object.entries(items)) { const a = addItem(u, k, Math.round(+n) || 0); if (a > 0) got[k] = a; }
+    for (const [k, n] of Object.entries(items)) { if (isCarKey(k)) continue; const a = addItem(u, k, Math.round(+n) || 0); if (a > 0) got[k] = a; }
     u.seen = now(); dirty = true;
     return got;
   }
@@ -98,5 +106,5 @@ export function createStash({ file, now = Date.now } = {}) {
     if (!file || !dirty) return; dirty = false;
     try { fs.mkdirSync(path.dirname(file), { recursive: true }); const tmp = file + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(data)); fs.renameSync(tmp, file); } catch (e) { dirty = true; console.error('stash not saved:', e.message); }
   }
-  return { view, setKit, buy, sell, take, put, earn, remove, save, count: () => Object.keys(data.users).length };
+  return { view, setKit, buy, sell, take, car, put, earn, remove, save, count: () => Object.keys(data.users).length };
 }

@@ -123,6 +123,7 @@ button:focus-visible, a:focus-visible, .mini:focus-visible { outline: 2px solid 
 .nade-ui[data-kind="smoke"][data-full="1"] .ng-fill { filter: drop-shadow(0 0 3px rgba(190, 215, 235, .95)); }
 .nade-ui[data-kind="napalm"] .ng-fill { stroke: #ff9a6a; }
 .nade-ui[data-kind="napalm"][data-full="1"] .ng-fill { filter: drop-shadow(0 0 3px rgba(255, 140, 90, .95)); }
+.nade-ui[data-kind="gl"] .ng { display: none; }   /* the RG-6's arc (mp.js glAimTick): no throw to charge, only the distance to the strike */
 @media (prefers-reduced-motion: reduce) { .nade-ui, .nade-ui[data-full="1"] .ng-fill { animation: none; } .nade-hint { animation-duration: .01s; } }
 
 /* start card */

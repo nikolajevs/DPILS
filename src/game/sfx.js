@@ -5,17 +5,22 @@
      (www.kenney.nl, "Impact Sounds" and "RPG Audio", CC0). Chrome and Firefox decode OGG themselves; where a browser
      cannot (Safari) the buffer simply stays absent and the caller plays its own synthesis, as before the recordings.
    Every function returns false when its buffers have not come yet: mp.js then synthesises the sound itself. */
-const GUN = ['ak', 'sg', 'sn', 'pi', 'mg', 'mg', 'ak', 'mg'];   // the new rifles share the recorded families: the 5.56 M4A1 and AR-15 the Minimi's crack, the heavier SCAR-L the AK's punch
-const NAMES = [...GUN.flatMap(g => [g + '-1', g + '-2', g + '-far']), 'hit-body-1', 'hit-body-2', 'hit-body-3', 'hit-body-4', 'hit-head', 'hit-wall-1', 'hit-wall-2', 'hit-wall-3', 'hit-ground', 'ricochet', 'crack-1', 'crack-2'];
+const GUNS = ['ak', 'sg', 'sn', 'pi', 'mg'];   // the five recorded guns (sounds/README.md); the nine in the hands are voiced out of them (VOICE)
+const NAMES = [...GUNS.flatMap(g => [g + '-1', g + '-2', g + '-far']), 'hit-body-1', 'hit-body-2', 'hit-body-3', 'hit-body-4', 'hit-head', 'hit-wall-1', 'hit-wall-2', 'hit-wall-3', 'hit-ground', 'ricochet', 'crack-1', 'crack-2'];
 // the families of Kenney: five variants each (the explosion four, plus two low rumbles)
 const FAM = { 'step-concrete': 'footstep_concrete', 'step-grass': 'footstep_grass', 'debris-wood': 'impactWood_medium', 'debris-stone': 'impactMining', 'debris-concrete': 'impactGeneric_light', 'debris-metal': 'impactMetal', 'debris-soft': 'impactSoft_medium' };
 const OGG = [...Object.values(FAM).flatMap(f => [0, 1, 2, 3, 4].map(i => f + '_00' + i)), ...[0, 1, 2, 3].map(i => 'explosionCrunch_00' + i), ...[0, 1].map(i => 'lowFrequency_explosion_00' + i)];
-const BUF = new Map();
+const BUF = new Map(), PEAK = new Map();   // the decoded recordings; the moment of the loudest sample of each in its first 80 ms (s)
 function loadSounds(ctx) {
   if (BUF.size || !ctx) return;
-  const grab = (name, ext) => fetch('sounds/' + name + '.' + ext).then(r => { if (!r.ok) throw new Error(name); return r.arrayBuffer(); }).then(b => ctx.decodeAudioData(b)).then(buf => BUF.set(name, buf)).catch(() => {});
+  const grab = (name, ext) => fetch('sounds/' + name + '.' + ext).then(r => { if (!r.ok) throw new Error(name); return r.arrayBuffer(); }).then(b => ctx.decodeAudioData(b)).then(buf => { BUF.set(name, buf); PEAK.set(name, peakOf(buf)); }).catch(() => {});
   for (const n of NAMES) grab(n, 'mp3');
   for (const n of OGG) grab(n, 'ogg');
+}
+function peakOf(buf) {
+  const d = buf.getChannelData(0), n = Math.min(d.length, Math.round(buf.sampleRate * 0.08)); let m = 0, at = 0;
+  for (let i = 0; i < n; i++) { const a = Math.abs(d[i]); if (a > m) { m = a; at = i; } }
+  return at / buf.sampleRate;
 }
 // one buffer: its volume, side, dullness with distance, delay (the speed of sound) and pitch
 function pl(ctx, out, buf, o = {}) {
@@ -31,10 +36,235 @@ function pl(ctx, out, buf, o = {}) {
 const lpFor = d => Math.min(18000, 16000 / (1 + d * 0.06));   // the air eats the highs with distance
 const snd = (ctx, out, name, o) => { const b = BUF.get(name); if (!b) return false; pl(ctx, out, b, o); return true; };
 const pick = (fam, n = 5) => fam + '_00' + Math.floor(Math.random() * n);
-// a shot of weapon w heard at distance d from the side pan: near — one of the two close recordings, far — the tail
-function shotSound(ctx, out, w, vol = 1, d = 0, pan = 0) {
-  const g = GUN[w] || 'ak', near = d < 90, name = near ? g + '-' + (1 + Math.floor(Math.random() * 2)) : g + '-far';
-  return snd(ctx, out, name, { vol, pan, lp: near ? lpFor(d) : Math.min(2600, lpFor(d)), delay: d / 340, rate: 0.97 + Math.random() * 0.06 });
+const src = (ctx, buf, rate = 1) => { const s = ctx.createBufferSource(); s.buffer = buf; s.playbackRate.value = rate; return s; };
+const biquad = (ctx, type, f, gain = 0, q = 0) => { const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.gain.value = gain; if (q) b.Q.value = q; return b; };
+function toOut(ctx, out, node, pan) {
+  if (!pan) { node.connect(out); return; }
+  const p = ctx.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, pan)); node.connect(p); p.connect(out);
+}
+
+/* ---------- the voices of the guns ----------
+   Five guns were recorded, nine are in the hands: each gets a voice of its own out of those recordings and a few layers
+   written here. The four 5.56 guns share the one 5.56 recording (the AR-15) and part by barrel and action.
+   body   — the near recording the shot stands on: its family, pitch (rate, ±2.5 % each shot) and colour (eq: [type, Hz,
+            dB, Q]);
+   crack  — [level, high-pass Hz]: the first fifth of a second of the AK's bright recording above that pitch, its peak laid
+            onto the body's (PEAK) so the two are one shot: the supersonic snap of a rifle bullet the dark 5.56 and .30-06
+            recordings lack, sharper from a short barrel;
+   act    — the action (ACT), heard at the gun only: from your own hands and from another's gun within ACT_HEAR m;
+   thump  — the sub-bass push of the blast in your own chest: [Hz from, Hz to, s, level]; own shots only;
+   far    — the family whose far recording (-far) carries the shot from afar, at farRate;
+   wet    — how much of the shot the street throws back (the room bus, below), 1 if not given.
+   Near (d < 60 m) the body is heard, far (d > 160 m) the far recording, between the two cross-fade. */
+const VOICE = [
+  // АК-47, 7.62×39: the recorded AK, bright at its microphone, given the deep bark a 7.62 has at the shooter; the heavy
+  // carrier slamming back and home, the dust cover rattling
+  { body: 'ak', rate: 1, eq: [['lowshelf', 260, 7], ['peaking', 600, 2, 0.9], ['highshelf', 5000, -3.5]], act: 'ak', thump: [90, 42, 0.09, 0.15], far: 'ak' },
+  // Remington 870, 12 ga: the Nova's boom (a pump gun too), a push in the chest; the pump racked back and forward when
+  // the hull flies (impacts.js, 0.32 s)
+  { body: 'sg', rate: 0.98, eq: [['lowshelf', 140, 2]], act: 'pump', thump: [66, 30, 0.16, 0.25], far: 'sg', wet: 1.25 },
+  // СВД, 7.62×54R: the Tikka's .30-06 — the loudest blast — with the snap of its bullet; the carrier of a gas gun
+  { body: 'sn', rate: 1, eq: [['peaking', 1400, 1.5, 0.8]], crack: [0.4, 2800], act: 'svd', thump: [78, 28, 0.2, 0.28], far: 'sn', wet: 1.4 },
+  // ПМ, 9×18: the PPQ's 9 mm a little higher and drier (a weaker round); the slide back and home
+  { body: 'pi', rate: 1.05, eq: [['lowshelf', 200, -2], ['peaking', 2600, 2.5, 1]], act: 'slide', thump: [120, 60, 0.05, 0.08], far: 'pi', farRate: 1.05, wet: 0.8 },
+  // FN Minimi, 5.56: the AR-15 lower and heavier (a heavy barrel, a heavy gun); the open bolt and the links of the belt
+  { body: 'mg', rate: 0.93, eq: [['lowshelf', 200, 4], ['peaking', 1000, 2, 0.8]], crack: [0.22, 3200], act: 'belt', thump: [82, 38, 0.11, 0.18], far: 'mg', farRate: 0.94, wet: 1.1 },
+  // M4A1, 5.56 from a 14.5″ barrel: the AR-15 shorter and harsher — less body, more blast and snap; the buffer spring
+  // ringing in the stock at the cheek
+  { body: 'mg', rate: 1.06, eq: [['lowshelf', 240, -3.5], ['peaking', 2600, 3, 0.9], ['highshelf', 4500, 4]], crack: [0.55, 2300], act: 'buffer', thump: [100, 50, 0.07, 0.12], far: 'mg', farRate: 1.05 },
+  // SCAR-L, 5.56 from a piston gun: a punch in the low mids, less fizz; the thud of the piston, the handle riding along
+  { body: 'mg', rate: 0.97, eq: [['peaking', 520, 4, 0.9]], crack: [0.32, 2200], act: 'piston', thump: [88, 42, 0.09, 0.15], far: 'mg', farRate: 0.97 },
+  // AR-15, 5.56 from a rifle barrel: the recording as it is, its crack a little clearer; a softer rifle buffer
+  { body: 'mg', rate: 1.01, eq: [['peaking', 3000, 2.5, 1]], crack: [0.32, 3400], act: 'buffer2', thump: [95, 48, 0.07, 0.1], far: 'mg' },
+  // РГ-6, 40 mm (launcherSound): no crack, the dull 'thoomp' of a round pushed out of a short barrel, the drum turning on
+  { act: 'drum', thump: [55, 26, 0.24, 0.25], wet: 1.2 },
+];
+/* The actions, written sample by sample (no recording of them is in the sets): a few events on a short timeline, time in
+   s after the shot —
+     c: a clank of steel, [click Hz, [[mode Hz, amplitude, decay s]…]]: a click of noise in a band, the modes of the part
+        ringing out;
+     s: a slide of steel on steel, [Hz, Q, attack s, length s]: a band of noise swelling and dying;
+     r: a spring ringing, [Hz from, Hz to, glide s, decay s]: a mode gliding down to its pitch, an overtone over it.
+   Three takes of each kind, each a little different in timing and pitch, are written on the first shot of the gun and
+   peak at 0.9; ACT_VOL sets each kind against the shot. */
+const ACT = {
+  ak: [['c', 0.018, 0.6, 2200, [[1180, 1, 0.03], [2750, 0.55, 0.022], [4300, 0.3, 0.014]]], ['c', 0.03, 0.22, 5200, [[6100, 1, 0.008]]],
+    ['c', 0.062, 0.9, 1700, [[940, 1, 0.04], [2200, 0.5, 0.03], [3600, 0.25, 0.02]]]],
+  pump: [['s', 0.265, 0.35, 1200, 0.8, 0.012, 0.075], ['c', 0.3, 0.45, 2600, [[1500, 1, 0.02], [3400, 0.5, 0.012]]], ['c', 0.345, 0.85, 1700, [[820, 1, 0.04], [1960, 0.6, 0.03], [3100, 0.3, 0.02]]],
+    ['s', 0.425, 0.3, 1500, 0.8, 0.01, 0.06], ['c', 0.475, 1, 2100, [[1050, 1, 0.05], [2480, 0.6, 0.03], [3900, 0.3, 0.02]]]],
+  svd: [['c', 0.02, 0.6, 1800, [[900, 1, 0.04], [2100, 0.55, 0.03], [3500, 0.3, 0.02]]], ['c', 0.075, 0.85, 1600, [[800, 1, 0.05], [1900, 0.5, 0.035], [3200, 0.25, 0.02]]]],
+  slide: [['c', 0.006, 0.6, 3600, [[2400, 1, 0.015], [5100, 0.5, 0.01]]], ['c', 0.032, 0.7, 3200, [[2100, 1, 0.02], [4600, 0.5, 0.012]]]],
+  belt: [['c', 0.03, 1, 1300, [[620, 1, 0.05], [1500, 0.6, 0.035], [2600, 0.3, 0.02]]], ['s', 0.022, 0.25, 2400, 1, 0.005, 0.035],
+    ['c', 0.045, 0.28, 5200, [[4300, 1, 0.02], [6900, 0.5, 0.012]]], ['c', 0.07, 0.22, 4700, [[3900, 1, 0.018], [6200, 0.5, 0.01]]]],
+  buffer: [['c', 0.012, 0.45, 3000, [[1600, 1, 0.02], [3800, 0.5, 0.012]]], ['r', 0.016, 0.4, 2100, 1750, 0.04, 0.075], ['c', 0.05, 0.6, 2500, [[1350, 1, 0.03], [3100, 0.5, 0.02]]]],
+  buffer2: [['c', 0.014, 0.4, 2800, [[1500, 1, 0.02], [3600, 0.5, 0.012]]], ['r', 0.018, 0.26, 1900, 1650, 0.04, 0.065], ['c', 0.056, 0.55, 2400, [[1300, 1, 0.03], [3000, 0.5, 0.02]]]],
+  piston: [['c', 0.01, 0.5, 1500, [[700, 1, 0.04], [1650, 0.55, 0.03], [2900, 0.3, 0.02]]], ['c', 0.045, 0.75, 1900, [[880, 1, 0.045], [2050, 0.5, 0.03], [3300, 0.25, 0.02]]],
+    ['c', 0.047, 0.3, 4200, [[5000, 1, 0.01]]]],
+  drum: [['c', 0.09, 0.8, 1600, [[700, 1, 0.04], [1800, 0.5, 0.03]]], ['c', 0.14, 0.5, 2400, [[1300, 1, 0.02], [2900, 0.4, 0.012]]]],
+};
+const ACT_VOL = { ak: 0.1, pump: 0.18, svd: 0.1, slide: 0.09, belt: 0.12, buffer: 0.08, buffer2: 0.065, piston: 0.1, drum: 0.25 };
+const ACT_HEAR = 18;   // m: another's action is heard this near
+const ACTS = new Map();   // kind → its three takes
+function actBuf(ctx, kind) {
+  let takes = ACTS.get(kind);
+  if (!takes) { takes = [0, 1, 2].map(() => writeAct(ctx, ACT[kind])); ACTS.set(kind, takes); }
+  return takes[Math.random() * 3 | 0];
+}
+function writeAct(ctx, ev) {
+  const sr = ctx.sampleRate, j = (x, k) => x * (1 + (Math.random() - 0.5) * k);
+  const o = new Float32Array(Math.round((Math.max(...ev.map(e => e[1])) + 0.3) * sr));
+  for (const [k, t0, lv, ...a] of ev) {
+    const t = Math.max(0, t0 + (Math.random() - 0.5) * 0.008);
+    if (k === 'c') {   // the click, the part's body ringing as noise in a narrow band (steel, not a bell), and its modes, short
+      band(o, sr, t, 0.006, j(a[0], 0.16), 1.2, lv, 0.0004);
+      band(o, sr, t, 0.028, j(a[1][0][0], 0.1), 5, lv * 0.7, 0.001);
+      for (const [f, am, dec] of a[1]) { const fj = j(f, 0.1); ring(o, sr, t, fj, fj, 0, dec * 0.7, lv * am * 0.2); }
+    } else if (k === 's') band(o, sr, t, a[3], j(a[0], 0.16), a[1], lv, a[2]);
+    else {   // the spring: two modes a breath apart (they beat), an overtone, the zing of its coils in a band of noise
+      const f = j(a[0], 0.08), g = a[1] / a[0];
+      ring(o, sr, t, f, f * g, a[2], a[3], lv * 0.6); ring(o, sr, t, f * 1.017, f * 1.017 * g, a[2], a[3] * 0.8, lv * 0.45); ring(o, sr, t, f * 2.43, f * 2.43 * g, a[2], a[3] * 0.5, lv * 0.25);
+      band(o, sr, t, a[3] * 0.6, f * 1.6, 3, lv * 0.8, 0.002);
+    }
+  }
+  let m = 0; for (const x of o) m = Math.max(m, Math.abs(x));
+  for (let i = 0; i < o.length; i++) o[i] *= 0.9 / (m || 1);
+  const buf = ctx.createBuffer(1, o.length, sr); buf.getChannelData(0).set(o); return buf;
+}
+// noise through a band-pass (RBJ), swelling over att and dying to −40 dB at dur
+function band(o, sr, t, dur, f, q, vol, att) {
+  const w = 2 * Math.PI * Math.min(f, sr * 0.45) / sr, al = Math.sin(w) / (2 * q), a0 = 1 + al, b0 = al / a0, a1 = -2 * Math.cos(w) / a0, a2 = (1 - al) / a0;
+  const i0 = Math.round(t * sr), n = Math.min(o.length - i0, Math.round(dur * sr)); let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+  for (let i = 0; i < n; i++) {
+    const tt = i / sr, x = Math.random() * 2 - 1, y = b0 * (x - x2) - a1 * y1 - a2 * y2;
+    x2 = x1; x1 = x; y2 = y1; y1 = y;
+    o[i0 + i] += vol * Math.min(1, tt / att) * Math.exp(-4.6 * tt / dur) * y;
+  }
+}
+// a decaying mode: its pitch glides from f0 to f1 over glide s (none: f0 throughout), its level falls by e every dec s
+function ring(o, sr, t, f0, f1, glide, dec, vol) {
+  const i0 = Math.round(t * sr), n = Math.min(o.length - i0, Math.round(dec * 6 * sr)), k = Math.exp(-1 / (dec * sr));
+  let ph = Math.random() * 6.283, e = vol;
+  for (let i = 0; i < n; i++) {
+    const tt = i / sr, f = glide > 0 && tt < glide ? f0 * Math.pow(f1 / f0, tt / glide) : f1;
+    ph += 2 * Math.PI * f / sr; o[i0 + i] += e * Math.sin(ph); e *= k;
+  }
+}
+// the push of the blast: a sine falling in pitch, gone in dur
+function thump(ctx, dest, t, [f0, f1, dur, lv]) {
+  const o = ctx.createOscillator(), g = ctx.createGain();
+  o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(lv, t + 0.005); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g); g.connect(dest); o.start(t); o.stop(t + dur + 0.02);
+}
+// the action of gun w at t: own (full) or another's d m away (fading out at ACT_HEAR)
+function action(ctx, dest, w, t, d) {
+  const v = VOICE[w]; if (!v || !v.act || d >= ACT_HEAR) return;
+  const s = src(ctx, actBuf(ctx, v.act)), g = ctx.createGain(); g.gain.value = ACT_VOL[v.act] * (d < 1 ? 1 : (1 - d / ACT_HEAR) ** 2);
+  s.connect(g); g.connect(dest); s.start(t);
+}
+
+/* ---------- the echo of the street ----------
+   A shot in a town is answered by its houses: the facades near the ear slap it back, each at its own delay (there and
+   back, 2d / 340) and side, duller the farther; the farther houses and the yards roll it on for a second or two. The bus
+   is one per audio context: six taps of the slaps (mp.js setRoom finds the walls round the listener four times a
+   second: eight rays at the height of the head and one up), and the roll — a convolver with a written city response:
+   a scatter of late slaps, then a diffuse tail whose highs die faster than its lows. The roll swells in a street canyon
+   and under a roof, and stays faint in an open field. Every shot sends into it (shotSound echo). */
+const BUSES = new WeakMap(), WET = 0.9;
+function gunBus(ctx, out) {
+  let b = BUSES.get(ctx); if (b) return b;
+  const inp = ctx.createGain(), hp = biquad(ctx, 'highpass', 140, 0, 0.7), taps = [];   // the walls give back little of the lowest boom
+  inp.connect(hp);
+  for (let i = 0; i < 6; i++) {
+    const dl = ctx.createDelay(0.6), f = biquad(ctx, 'lowpass', 3000), g = ctx.createGain(), p = ctx.createStereoPanner();
+    dl.delayTime.value = 0.1; g.gain.value = 0; hp.connect(dl); dl.connect(f); f.connect(g); g.connect(p); p.connect(out); taps.push({ dl, f, g, p });
+  }
+  const cv = ctx.createConvolver(), late = ctx.createGain(); cv.normalize = false; cv.buffer = cityIR(ctx); late.gain.value = 0.16;
+  hp.connect(cv); cv.connect(late); late.connect(out);
+  b = { inp, taps, late }; BUSES.set(ctx, b); return b;
+}
+function cityIR(ctx) {
+  const sr = ctx.sampleRate, len = Math.round(sr * 1.7), buf = ctx.createBuffer(2, len, sr);
+  for (let c = 0; c < 2; c++) {
+    const d = buf.getChannelData(c);
+    for (let i = 0; i < 24; i++) {   // the scattered slaps of the farther houses: duller, weaker and more smeared the later
+      const t = 0.035 + Math.pow(Math.random(), 1.3) * 0.5, a = Math.exp(-t / 0.2) * (0.35 + 0.65 * Math.random()), i0 = Math.round(t * sr), w = Math.round(sr * (0.0006 + t * 0.006));
+      let s = 0; for (let k = 0; k < w * 5 && i0 + k < len; k++) { s += 0.35 * ((Math.random() * 2 - 1) - s); d[i0 + k] += a * Math.exp(-k / w) * s * 3; }
+    }
+    let lp = 0;
+    for (let i = Math.round(0.05 * sr); i < len; i++) {   // the diffuse roll: its one-pole low-pass closes from ~3 kHz to ~300 Hz
+      const t = i / sr, cut = 0.04 + 0.3 * Math.exp(-t / 0.4);
+      lp += cut * ((Math.random() * 2 - 1) - lp);
+      d[i] += lp * Math.min(1, (t - 0.05) / 0.07) * Math.exp(-t / 0.24) * 0.7;
+    }
+  }
+  let e = 0; for (let c = 0; c < 2; c++) for (const x of buf.getChannelData(c)) e += x * x;
+  const k = 1 / Math.sqrt(e / 2 || 1); for (let c = 0; c < 2; c++) { const d = buf.getChannelData(c); for (let i = 0; i < len; i++) d[i] *= k; }
+  return buf;
+}
+// the walls round the listener (mp.js): [{ d: m, pan }] along the rays that met one, roof — something overhead
+function setRoom(ctx, out, walls, roof = false) {
+  const b = gunBus(ctx, out), n = ctx.currentTime, near = walls.filter(w => w.d < 90).sort((p, q) => p.d - q.d);
+  b.taps.forEach((tp, i) => {
+    const w = near[i];
+    if (!w) { tp.g.gain.setTargetAtTime(0, n, 0.1); return; }
+    const d = Math.max(2, w.d);
+    tp.dl.delayTime.setTargetAtTime(Math.min(0.58, 2 * d / 340), n, 0.08);
+    tp.g.gain.setTargetAtTime(Math.min(0.3, 0.6 / (1 + d / 6)), n, 0.1);   // a wall at arm's length colours the shot, it does not double it
+    tp.f.frequency.setTargetAtTime(Math.max(900, 5200 / (1 + d / 40)), n, 0.1);
+    tp.p.pan.setTargetAtTime(Math.max(-1, Math.min(1, w.pan)), n, 0.1);
+  });
+  const encl = near.filter(w => w.d < 45).length / 8;
+  b.late.gain.setTargetAtTime(0.1 + 0.3 * encl + (roof ? 0.25 : 0), n, 0.3);
+}
+// a shot into the echo: its sound (pre-pan) at level lvl
+function echo(ctx, out, node, lvl) { const s = ctx.createGain(); s.gain.value = lvl * WET; node.connect(s); s.connect(gunBus(ctx, out).inp); }
+
+// a shot of weapon w heard d m away from the side pan (d 0: your own), occ 0…1 — a house between it and the ear: near,
+// one of the two close recordings in the gun's voice; far, the far recording; between, both. Its echo goes into the bus.
+function shotSound(ctx, out, w, vol = 1, d = 0, pan = 0, occ = 0) {
+  if (w === 8) return launcherSound(ctx, out, vol, d, pan, occ);
+  const v = VOICE[w] || VOICE[0], own = d < 1, t = ctx.currentTime + d / 340, k = 0.975 + Math.random() * 0.05;
+  const x = Math.min(1, Math.max(0, (d - 60) / 100)), nearK = Math.cos(x * Math.PI / 2), farK = Math.sin(x * Math.PI / 2);
+  const bn = v.body + '-' + (1 + (Math.random() * 2 | 0)), body = nearK > 0.02 ? BUF.get(bn) : null, far = farK > 0.02 ? BUF.get(v.far + '-far') : null;
+  if (!body && !far) return false;
+  const mix = ctx.createGain(), air = biquad(ctx, 'lowpass', lpFor(d)); mix.connect(air);
+  if (body) {
+    const s = src(ctx, body, v.rate * k); let head = s;
+    for (const [type, f, gain, q] of v.eq || []) { const b = biquad(ctx, type, f, gain, q); head.connect(b); head = b; }
+    const g = ctx.createGain(); g.gain.value = nearK; head.connect(g); g.connect(mix); s.start(t);
+    const cn = 'ak-' + (1 + (Math.random() * 2 | 0)), cb = v.crack && BUF.get(cn);
+    if (cb) {   // the crack's peak onto the body's: wait for it, or skip into it
+      const pk = (PEAK.get(bn) || 0) / (v.rate * k), lag = pk - (PEAK.get(cn) || 0) / k, t0 = t + Math.max(0, lag);
+      const c = src(ctx, cb, k), hp = biquad(ctx, 'highpass', v.crack[1], 0, 0.7), cg = ctx.createGain();
+      cg.gain.setValueAtTime(v.crack[0] * nearK, t0); cg.gain.setTargetAtTime(0, t + pk + 0.006, 0.02);
+      c.connect(hp); hp.connect(cg); cg.connect(mix); c.start(t0, Math.max(0, -lag) * k, 0.2);
+    }
+  }
+  if (far) { const s = src(ctx, far, (v.farRate || 1) * k), lp = biquad(ctx, 'lowpass', 2600), g = ctx.createGain(); g.gain.value = farK; s.connect(lp); lp.connect(g); g.connect(mix); s.start(t); }
+  action(ctx, mix, w, t, d);
+  if (own && v.thump) thump(ctx, mix, t, v.thump);
+  return voiceOut(ctx, out, air, vol * (0.92 + Math.random() * 0.16), d, pan, occ, v.wet);
+}
+// the end of a shot's chain: the direct sound (dulled by a house in the way) to its side, and its echo
+function voiceOut(ctx, out, air, vol, d, pan, occ, wet = 1) {
+  const dir = ctx.createGain(); dir.gain.value = vol * (1 - 0.6 * occ);
+  if (occ > 0) { const f = biquad(ctx, 'lowpass', 450 + 2000 * (1 - occ), 0, 0.5); air.connect(f); f.connect(dir); } else air.connect(dir);
+  toOut(ctx, out, dir, pan);
+  echo(ctx, out, air, vol * wet * Math.min(3, 1 + d / 70) * (1 + 0.5 * occ));
+  return true;
+}
+// the RG-6 (weapon 8): no crack of a bullet but the dull 'thoomp' of a 40 mm round pushed out of a short barrel — the
+// shotgun's blast pitched far down and muffled, a low push under it, and near by the clack of the drum turning on
+function launcherSound(ctx, out, vol = 1, d = 0, pan = 0, occ = 0) {
+  const b = BUF.get('sg-' + (1 + Math.floor(Math.random() * 2))); if (!b) return false;
+  const t = ctx.currentTime + d / 340, mix = ctx.createGain(), air = biquad(ctx, 'lowpass', Math.min(lpFor(d), 1100)); mix.connect(air);
+  const s = src(ctx, b, 0.5 + Math.random() * 0.05), g = ctx.createGain(); g.gain.value = 0.85; s.connect(g); g.connect(mix); s.start(t);
+  const r = BUF.get(pick('lowFrequency_explosion', 2));
+  if (r) { const s2 = src(ctx, r, 1.6 + Math.random() * 0.2), lp = biquad(ctx, 'lowpass', 240), g2 = ctx.createGain(); g2.gain.value = 0.5; s2.connect(lp); lp.connect(g2); g2.connect(mix); s2.start(t); }
+  action(ctx, mix, 8, t, d);
+  if (d < 1) thump(ctx, mix, t, VOICE[8].thump);
+  return voiceOut(ctx, out, air, vol, d, pan, occ, VOICE[8].wet);
 }
 // a bullet past the head: the crack of the shock wave (no distance delay — it is born at the ear)
 function crackSound(ctx, out, vol = 1, pan = 0) {
@@ -457,4 +687,4 @@ function domeHum(ctx, out) {
     stop() { try { const n = ctx.currentTime; pos.gain.cancelScheduledValues(n); pos.gain.setTargetAtTime(0, n, 0.12); for (const x of src) x.stop(n + 0.8); } catch (e) {} },
   };
 }
-export { arcCrackle, bellSound, boomSound, splashSound, burnSound, crackSound, domeDownSound, domeHitSound, domeHum, domeUpSound, fireBed, fireSound, hitSound, loadSounds, nadeBounce, rungSound, shellTink, shotSound, smokeHiss, steamHiss, stepSound, stormBed, stormZap, thunderSound };
+export { arcCrackle, bellSound, boomSound, splashSound, burnSound, crackSound, domeDownSound, domeHitSound, domeHum, domeUpSound, fireBed, fireSound, hitSound, loadSounds, nadeBounce, rungSound, setRoom, shellTink, shotSound, smokeHiss, steamHiss, stepSound, stormBed, stormZap, thunderSound };

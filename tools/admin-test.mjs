@@ -188,7 +188,7 @@ try {
   ok(anya && anya.name === 'Аня' && anya.acct === 'Аня' && anya.since > 0 && anya.alive, 'the human in the players list, with the account and the join time');
   ok((await api('debug')).j.sockets.some(s => s.joined && s.path === '/'), 'the socket list shows the joined player on his door');
   const pd = (await api('player', { q: '?id=' + anya.id })).j;
-  ok(pd.ok && Array.isArray(pd.player.mag) && pd.player.mag.length === 8 && pd.player.reloadLeft >= 0 && !('key' in pd.player) && !JSON.stringify(pd).includes(reg.j.key), 'the player dump: the inventory and the timers, never the key');
+  ok(pd.ok && Array.isArray(pd.player.mag) && pd.player.mag.length === 9 && pd.player.reloadLeft >= 0 && !('key' in pd.player) && !JSON.stringify(pd).includes(reg.j.key), 'the player dump: the inventory and the timers, never the key');
   ok((await api('player', { q: '?id=99999' })).status === 404, 'a dump of nobody is a 404');
   ok(pd.player.loadout[0] === 5 && pd.player.attach[5] === 'sight' && pd.player.issued.g3 === 1 && pd.player.meds === 3, 'the join put the kit from the stash on, the free pistol lent', JSON.stringify(pd.player.loadout) + JSON.stringify(pd.player.issued));
   ok((await req('/stash', { method: 'POST', body: { key: reg.j.key, op: 'get' } })).j.items.g5 === undefined, 'the kit left the stash for the fight');

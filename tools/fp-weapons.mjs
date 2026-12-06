@@ -8,6 +8,8 @@
        https://sketchfab.com/3d-models/none-dbf03ce95c834cb7b07edba799dcd46a
      models/fp_mg.glb       LMG (FN Minimi) by DJMaesen
        https://sketchfab.com/3d-models/none-8c24d7374ea64bdab1c30f49c69d5ed8
+     models/fp_rg6.glb      RG-6 grenade launcher by Sassiska (the hand automatic grenade launcher, weapon 8)
+       https://sketchfab.com/3d-models/rg-6-grenade-launcher-d911c28d568c4dec838d67760f323d98
    The download needs a Sketchfab account (the API's /v3/models/<uid>/download with its token, see sketchfab.token):
    each zip holds scene.gltf + scene.bin + textures/. Unzip them into one directory, then:
      npm i --no-save @gltf-transform/core@4 @gltf-transform/extensions@4 @gltf-transform/functions@4 sharp meshoptimizer
@@ -27,7 +29,7 @@ import { MeshoptEncoder } from 'meshoptimizer';
 import sharp from 'sharp';
 
 const [which, srcDir] = process.argv.slice(2);
-if (!which || !srcDir) { console.error('usage: node tools/fp-weapons.mjs <shotgun|sniper|pistol|mg|m4|scar|ar15|all> <unzipped-dir>'); process.exit(1); }
+if (!which || !srcDir) { console.error('usage: node tools/fp-weapons.mjs <shotgun|sniper|pistol|mg|m4|scar|ar15|rg6|all> <unzipped-dir>'); process.exit(1); }
 const CFG = {
   // grip: the point of the model that becomes the origin; rotY: turns the barrel onto +z; k: scale to metres
   shotgun: { file: 'shotgun/scene.gltf', out: 'models/fp_shotgun.glb', rotY: -Math.PI / 2, grip: [-0.20, 0.045, 0], k: 1, tex: 1024 },
@@ -41,6 +43,10 @@ const CFG = {
   m4: { file: 'm4/scene.gltf', out: 'models/fp_m4.glb', rotY: 0, grip: [0, -2, -13], k: 0.0085, tex: 1024 },
   scar: { file: 'scar/scene.gltf', out: 'models/fp_scar.glb', rotY: Math.PI, grip: [0, 0.016, 0.13], k: 1, tex: 1024 },
   ar15: { file: 'ar15/scene.gltf', out: 'models/fp_ar15.glb', rotY: Math.PI, grip: [0, -0.27, 0.62], k: 0.133, tex: 1024, drop: ['bullets', 'gps'] },
+  // the RG-6 (CC BY 4.0, credits in models/README.md): one mesh in arbitrary units (1295 long), the muzzle already on +z,
+  // the top on +y. k makes it 0.75 m long with a drum 0.2 m across; grip: the top of its pistol grip under the receiver
+  // (the barrel's axis is 0.6 cm above it, the vertical fore grip hangs 0.43 m ahead)
+  rg6: { file: 'rg6/scene.gltf', out: 'models/fp_rg6.glb', rotY: 0, grip: [0, -10, -545], k: 0.00058, tex: 1024 },
 };
 await MeshoptEncoder.ready;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder });
