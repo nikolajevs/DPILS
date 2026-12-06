@@ -26,6 +26,7 @@ const DEEP = 0.5, DEEP_MARGIN = 0.1;
 const TOP_CLEAR = 0.2;
 let DIP = null;   // per node of the height grid: how much deeper the deep grid goes (noteDips)
 let BASESUB = null;   // the subdivided base ground (flat/tris), reused to hug the top depth grid to the visible grass
+let VLOW = null;   // per vertex of BASESUB: how much lower the top grid goes there, under a street its chord would hide (groundDepth)
 let LANDSUB = null;   // the land-use colour layer (flat/tris), the other half of the visible ground
 /* The visible ground as a height field: the base ground and the land-use colour over it, each within its subTris tol of
    the bilinear heights but sagging under them on a crest by up to that tol. A paving ribbon laid on the bilinear heights
@@ -178,7 +179,7 @@ async function terrainDepth(dip) {
       keep.push(a, b, c);
     }
     top.ensure(F.length / 2);
-    for (let i = 0; i < F.length; i += 2) top.vert(F[i], (DEEP + 0.4) - offAt(F[i], F[i + 1]) - TOP_CLEAR, F[i + 1], 0, 1, 0, C0);
+    for (let i = 0; i < F.length; i += 2) top.vert(F[i], (DEEP + 0.4) - offAt(F[i], F[i + 1]) - TOP_CLEAR - (VLOW ? VLOW[i >> 1] : 0), F[i + 1], 0, 1, 0, C0);
     for (let t = 0; t < keep.length; t += 3) top.triUp(keep[t], keep[t + 1], keep[t + 2]);
   } else {
     top.ensure(nx * nz);
@@ -311,6 +312,35 @@ async function groundDepth() {
   const lower = (x0, z0, x1, z1, d) => {
     for (let j = Math.max(0, Math.floor((z0 - TERR.z0) / s)), j1 = Math.min(nz - 1, Math.ceil((z1 - TERR.z0) / s)); j <= j1; j++)
       for (let i = Math.max(0, Math.floor((x0 - TERR.x0) / s)), i1 = Math.min(nx - 1, Math.ceil((x1 - TERR.x0) / s)); i <= i1; i++) if (DIP[j * nx + i] < d) DIP[j * nx + i] = d; };
+  /* The top grid is the base ground lowered TOP_CLEAR (terrainDepth), and the base ground keeps only within 0.35 m of the
+     heights (subTris): over a shallow hollow its chord stood more than TOP_CLEAR above a street that follows the heights
+     and the grid hid the asphalt there (the grass over the mouth of an approach of the roundabout on Kandavas iela).
+     Under the corners and the middle of every street triangle the base triangle is found; where its chord stands more
+     than TOP_CLEAR - 0.05 above the street, the corners of that base triangle go down by the difference in the top grid
+     (VLOW), up to DIP_MAX. */
+  globalThis.__GDT0 = performance.now();   // DEBUG
+  const BF = BASESUB ? BASESUB.flat : null, BT = BASESUB ? BASESUB.tris : null, BC = 16, bKey = (x, z) => Math.floor((x + 8192) / BC) * 2048 + Math.floor((z + 8192) / BC);
+  let BH = null; const BCELL = new Map();
+  if (BF) {
+    VLOW = new Float32Array(BF.length >> 1); BH = new Float32Array(BF.length >> 1);
+    for (let v = 0; v < BH.length; v++) BH[v] = H(BF[2 * v], BF[2 * v + 1]);
+    for (let t = 0; t < BT.length; t += 3) {
+      if ((t & 16383) === 0 && due()) await pause();
+      const a = BT[t], b = BT[t + 1], c = BT[t + 2];
+      const i0 = Math.floor((Math.min(BF[2 * a], BF[2 * b], BF[2 * c]) + 8192) / BC), i1 = Math.floor((Math.max(BF[2 * a], BF[2 * b], BF[2 * c]) + 8192) / BC);
+      const j0 = Math.floor((Math.min(BF[2 * a + 1], BF[2 * b + 1], BF[2 * c + 1]) + 8192) / BC), j1 = Math.floor((Math.max(BF[2 * a + 1], BF[2 * b + 1], BF[2 * c + 1]) + 8192) / BC);
+      for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const k = i * 2048 + j; let l = BCELL.get(k); if (!l) BCELL.set(k, l = []); l.push(t); }
+    }
+  }
+  // the base triangle under (x, z) and the height of its chord there, into CH ([t, h]); false where there is none
+  const CH = [0, 0];
+  const chordAt = (x, z) => { const l = BCELL.get(bKey(x, z)); if (!l) return false;
+    for (let q = 0; q < l.length; q++) { const t = l[q], a = BT[t], b = BT[t + 1], c = BT[t + 2], ax = BF[2 * a], az = BF[2 * a + 1];
+      const ux = BF[2 * b] - ax, uz = BF[2 * b + 1] - az, vx = BF[2 * c] - ax, vz = BF[2 * c + 1] - az, den = ux * vz - uz * vx; if (Math.abs(den) < 1e-9) continue;
+      const s = ((x - ax) * vz - (z - az) * vx) / den, r = (ux * (z - az) - uz * (x - ax)) / den; if (s < -1e-6 || r < -1e-6 || s + r > 1 + 1e-6) continue;
+      CH[0] = t; CH[1] = BH[a] + (BH[b] - BH[a]) * s + (BH[c] - BH[a]) * r; return true; }
+    return false; };
+  const SAMP = [0, 0, 1, 0, 0, 1, 1 / 3, 1 / 3];
   for (const o of list) {
     const A = o.geometry.attributes.position.array, I = o.geometry.index.array, e = o.matrixWorld.elements, ox = e[12], oy = e[13], oz = e[14];
     for (let t = 0; t < I.length; t += 3) {
@@ -318,6 +348,9 @@ async function groundDepth() {
       const a = 3 * I[t], b = 3 * I[t + 1], c = 3 * I[t + 2], ax = A[a] + ox, az = A[a + 2] + oz, bx = A[b] + ox, bz = A[b + 2] + oz, cx = A[c] + ox, cz = A[c + 2] + oz;
       if (inPatch(Math.min(ax, bx, cx), Math.min(az, bz, cz), Math.max(ax, bx, cx), Math.max(az, bz, cz))) continue;
       const ya = A[a + 1] + oy + H(ax, az), yb = A[b + 1] + oy + H(bx, bz), yc = A[c + 1] + oy + H(cx, cz);
+      if (BF) for (let k = 0; k < 8; k += 2) { const u = SAMP[k], v = SAMP[k + 1], x = ax + (bx - ax) * u + (cx - ax) * v, z = az + (bz - az) * u + (cz - az) * v;
+        if (!chordAt(x, z)) continue; const d = CH[1] - (ya + (yb - ya) * u + (yc - ya) * v) - (TOP_CLEAR - 0.05); if (d <= 0 || d > DIP_MAX) continue;
+        for (let w = 0; w < 3; w++) { const vi = BT[CH[0] + w]; if (VLOW[vi] < d) VLOW[vi] = d; } }
       const gap = (u, v) => H(ax + (bx - ax) * u + (cx - ax) * v, az + (bz - az) * u + (cz - az) * v) - ya - (yb - ya) * u - (yc - ya) * v;
       if (Math.max(gap(0.5, 0), gap(0.5, 0.5), gap(0, 0.5), gap(1 / 3, 1 / 3)) < TOP_CLEAR - 0.15) continue;
       // pieces: x, z and the ribbon's height at their corners, halved across the longest side down to a cell
@@ -337,7 +370,8 @@ async function groundDepth() {
       }
     }
   }
-  await rest(); await terrainDepth(DIP);
+  globalThis.__DIP = DIP; globalThis.__VLOWN = VLOW && VLOW.reduce((n, v) => n + (v > 0), 0); globalThis.__GDT = performance.now() - globalThis.__GDT0;   // DEBUG
+  await rest(); await terrainDepth(DIP); VLOW = null;
 }
 
 export { buildGround, groundDepth, groundSurf, releaseGroundSurf };

@@ -105,14 +105,14 @@ async function buildRoutes() {
   for (const l of LINES) {
     if (l.cls === 9) tw.push({ pts: l.pts });
     else if (l.cls <= 4) {
-      const hw = l.zone || LINE[l.cls][0] / 2, side = l.side || 0, pair = side !== 0 || l.one;
+      const hw = l.zone || LINE[l.cls][0] / 2, side = l.side || 0, pair = side !== 0 || l.one || !!l.ring;   // a roundabout: one way round, anticlockwise as its points run (src/world/roundabouts.js)
       // the buses' driveway along the bus station's platform: one way (south), the buses standing at the platform
       const p = l.pts, n = p.length, ao = Math.hypot(p[0] - AO.lane[0][0], p[1] - AO.lane[0][1]) < 2 && Math.hypot(p[n - 2] - AO.lane[1][0], p[n - 1] - AO.lane[1][1]) < 2;
-      bw.push({ pts: l.pts, bridge: !!l.bridge, cf: side > 0 ? 4 : 1, cb: side < 0 || l.one ? 4 : 1, back: ao ? false : undefined });
+      bw.push({ pts: l.pts, bridge: !!l.bridge, cf: side > 0 ? 4 : 1, cb: side < 0 || l.one ? 4 : 1, back: ao || l.ring ? false : undefined, ao });
       const off = ao ? AO.laneOff : pair ? Math.max(0.3, hw - 1.7) : Math.max(1.4, Math.min(3.0, hw / 2)); bInfo.push({ off, hw, dp: l.isDual && l.dp !== l.pts ? l.dp : null });
     }
   }
-  const nets = [buildNet(tw), buildNet(bw, { cross: true })], aoWay = bw.findIndex(w => w.back === false);
+  const nets = [buildNet(tw), buildNet(bw, { cross: true })], aoWay = bw.findIndex(w => w.ao);
   TX.routes = TX.shapes.map(() => null); TX.stopAt = TX.shapes.map(() => null);
   for (const p of TX.pats) {
     if (due()) await pause();
