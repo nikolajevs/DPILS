@@ -22,6 +22,7 @@ import { pondBridgeLine } from './olympic-pond.js';
 import { groundSurf, releaseGroundSurf } from './ground.js';
 import { WH, walkStrip, walkStripV, walkSlab as walkRing } from './walkgrid.js';
 import { buildStreetWear, wearMat } from './streetwear.js';
+import { KL, KerbB, PROF_N, kerbMaterial, kerbProfile, profileP } from './kerbs.js';
 import { scene } from '../render/renderer.js';
 import { GB, SegGrid, box, polyA } from '../core/geometry.js';
 import { area2, bbox, dec, hb, reversed, rnd, sh, triangulate } from '../core/util.js';
@@ -213,26 +214,29 @@ function slabRunV(b, sk, p, A, B, col, E = null) {
 const SLABS = [];
 function walkSlab(b, sk, li, p, off, hw, col, E = null, g = null) { SLABS.push({ li, p, off, hw, col, E, gbc: STATE.GBC, v: 0, g }); }
 function walkSlabV(b, sk, li, p, A, B, col, E = null, g = null) { SLABS.push({ li, p, A, B, col, E, gbc: STATE.GBC, v: 1, g }); }
-// a kerb stone along p: a battered face towards the road (the road lies to the left of p), a flat top CH high, a back
-// face down into the sidewalk; sA < 0 mirrors it to the other side by walking p backwards, keeping the winding
-function curbBar(b, p, w, sA, col) {
-  let q = p;
-  if (sA < 0) { q = []; for (let i = (p.length >> 1) - 1; i >= 0; i--) q.push(p[2 * i], p[2 * i + 1]); }
-  const n = q.length >> 1; if (n < 2) return; const v0 = b.v; b.ensure(n * 6);
-  const top = sh(col, 1.06), face = sh(col, 0.88), back = sh(col, 0.78);
-  for (let i = 0; i < n; i++) {
-    const [tx, tz, m] = frame(q, i, n, null), nx = -tz, nz = tx, x = q[2 * i], z = q[2 * i + 1], P = (t, y) => [x + nx * t * m, y, z + nz * t * m];
-    const f = 0.95 + rnd(i, 7) * 0.1, fc = sh(face, f), tc = sh(top, f), bc = sh(back, f), dirty = sh(fc, 0.8);   // each stone weathers its own way, dirt at its foot
-    const a = P(-w, 0), c = P(-w + 0.03, CH), d = P(w, CH), e = P(w, 0);
-    b.vert(a[0], a[1], a[2], -nx, 0, -nz, dirty); b.vert(c[0], c[1], c[2], -nx, 0, -nz, fc);
-    b.vert(c[0], c[1], c[2], 0, 1, 0, tc); b.vert(d[0], d[1], d[2], 0, 1, 0, tc);
-    b.vert(d[0], d[1], d[2], nx, 0, nz, bc); b.vert(e[0], e[1], e[2], nx, 0, nz, sh(bc, 0.85));
-  }
-  for (let i = 0; i < n - 1; i++) { const k = v0 + 6 * i, r = k + 6;
-    b.tri(k, k + 1, r); b.tri(k + 1, r + 1, r); b.tri(k + 2, k + 3, r + 2); b.tri(k + 3, r + 3, r + 2); b.tri(k + 5, r + 5, k + 4); b.tri(k + 4, r + 5, r + 4); }
-  const cap = (i, sgn) => { const [tx, tz, m] = frame(q, i, n, null), nx = -tz, nz = tx, x = q[2 * i], z = q[2 * i + 1], P = (t, y) => [x + nx * t * m, y, z + nz * t * m];
-    polyA(b, [P(-w, 0), P(-w + 0.03, CH), P(w, CH), P(w, 0)], face, tx * sgn, 0, tz * sgn); };
-  cap(0, -1); cap(n - 1, 1);
+/* a run of kerb stones along p (src/world/kerbs.js): the profile swept along it, the road to the left of p; sA < 0
+   mirrors it to the other side by walking p backwards, keeping the winding. s0: where the run starts in the stones (a
+   whole number of them, so each run weathers its own way); H: per point the height of the kerb (CH, less where it is
+   lowered at a crossing), CH all along when absent. The ends get the profile as a cap. */
+const KP = new Float32Array(PROF_N * 4), KP0 = new Float32Array(PROF_N * 4), KPP = new Float32Array(PROF_N);
+function kerbRun(b, p, w, sA, s0, H = null) {
+  let q = p, Hq = H;
+  if (sA < 0) { q = []; for (let i = (p.length >> 1) - 1; i >= 0; i--) q.push(p[2 * i], p[2 * i + 1]); if (H) Hq = H.slice().reverse(); }
+  const n = q.length >> 1; if (n < 2) return; const v0 = b.v; b.ensure(n * PROF_N + 2 * PROF_N);
+  profileP(kerbProfile(w, CH, KP0), KPP);   // p of the full profile, lowered or not
+  const S = new Float64Array(n); S[0] = s0; for (let i = 1; i < n; i++) S[i] = S[i - 1] + Math.hypot(q[2 * i] - q[2 * i - 2], q[2 * i + 1] - q[2 * i - 1]);
+  const ring = (i, nrmT) => {   // the profile at point i; nrmT: the cap's normal along the run instead of the profile's own
+    const [tx, tz, m] = frame(q, i, n, null), nx = -tz, nz = tx, x = q[2 * i], z = q[2 * i + 1], P = kerbProfile(w, Hq ? Hq[i] : CH, KP), k = b.v;
+    for (let j = 0; j < PROF_N; j++) { const t = P[4 * j] * m;
+      if (nrmT) b.vert(x + nx * t, P[4 * j + 1], z + nz * t, tx * nrmT, 0, tz * nrmT, S[i], KPP[j]);
+      else b.vert(x + nx * t, P[4 * j + 1], z + nz * t, nx * P[4 * j + 2], P[4 * j + 3], nz * P[4 * j + 2], S[i], KPP[j]); }
+    return k; };
+  for (let i = 0; i < n; i++) ring(i, 0);
+  for (let i = 0; i < n - 1; i++) { const k = v0 + PROF_N * i, r = k + PROF_N;
+    for (let j = 0; j < PROF_N - 1; j++) { b.tri(k + j, k + j + 1, r + j); b.tri(k + j + 1, r + j + 1, r + j); } }
+  // the caps: a fan over the (convex) profile, facing out along the run
+  const c0 = ring(0, -1), c1 = ring(n - 1, 1);
+  for (let j = 1; j < PROF_N - 1; j++) { b.tri(c0, c0 + j + 1, c0 + j); b.tri(c1, c1 + j, c1 + j + 1); }
 }
 /* 18. novembra iela across the overpass has four lanes (Street View, April 2024): the carriageway along the centre line
    of the corridor reaches to 0.4 m short of the guard rails. Per point of dp the half width, the ordinary one past the
@@ -615,15 +619,16 @@ async function buildLines() {
     end(); return runs;
   }
   // one edge of a slab (a point per point of p, with its height), cut outside the same capsules; the cut follows the
-  // crossing carriageway's own edge, so a skewed junction gets a clean corner instead of a square tab poking into it
+  // crossing carriageway's own edge, so a skewed junction gets a clean corner instead of a square tab poking into it.
+  // A point added between those of p (the ramp of a crossing, slabRamp) carries si, the segment of p it lies on
   function clipEdge(li, p, q) {
     const n = q.length, runs = []; let cur = null;
     const end = () => { if (cur && cur.length >= 2) { let len = 0; for (let k = 0; k < cur.length - 1; k++) len += Math.hypot(cur[k + 1].x - cur[k].x, cur[k + 1].z - cur[k].z); if (len > 0.4) runs.push(cur); } cur = null; };
     for (let i = 0; i < n - 1; i++) {
       const ax = q[i].x, az = q[i].z, dx = q[i + 1].x - ax, dz = q[i + 1].z - az; if (dx * dx + dz * dz < 1e-8) continue;
-      const Z = segZones(li, p, i); let iv = null;
+      const si = q[i].si ?? i, Z = segZones(li, p, si); let iv = null;
       for (const c of Z) { if (c[6] === 2) continue; const r = capInt(ax, az, dx, dz, c); if (r) (iv || (iv = [])).push(r); }
-      const pt = t => ({ x: ax + dx * t, z: az + dz * t, y: q[i].y + (q[i + 1].y - q[i].y) * t, i, t });
+      const pt = t => ({ x: ax + dx * t, z: az + dz * t, y: q[i].y + (q[i + 1].y - q[i].y) * t, i: si, t });
       if (!iv) { if (!cur) cur = [pt(0)]; cur.push(pt(1)); continue; }
       iv.sort((a, b) => a[0] - b[0]); let t = 0;
       for (const [u, v] of iv) { if (v <= t) continue; if (u > t + 1e-6) { if (!cur) cur = [pt(t)]; cur.push(pt(u)); } end(); t = v; }
@@ -846,19 +851,53 @@ async function buildLines() {
       for (const [a, b] of [[-2, -0.25], [-2, 0.25], [2, -0.25], [2, 0.25]]) marks.vert(Z.x + Z.tx * a + nx * (c + b), 0, Z.z + Z.tz * a + nz * (c + b), 0, 1, 0, WHITE);
       marks.triUp(v, v + 1, v + 3); marks.triUp(v, v + 3, v + 2); }
   }
+  /* Lowered kerbs at the pedestrian crossings: across a zebra the kerb of its street drops to a lip of KDROP and rises
+     back to CH over a metre either side, and the road edge of the sidewalk slab comes down with it — the ramps of the
+     crossings of the city. A kerb run or a slab edge gets points where the drop starts and ends, so the stones step
+     down and the slab slopes where they should (kerbDrop, slabRamp). */
+  const KDROP = 0.03, KD0 = 2.2, KD1 = 3.2;
+  // the zebras of street li near the points P ({x, z}); null where there are none
+  function zebrasOf(li, P) {
+    let near = null;
+    for (let i = 0; i < P.length - 1; i++) { const a = P[i], b = P[i + 1];
+      ZEB.near((a.x + b.x) / 2, (a.z + b.z) / 2, Math.hypot(b.x - a.x, b.z - a.z) / 2 + KD1 + 1, id => { const Z = ZB[id]; if (Z && Z.li === li) (near || (near = new Set())).add(Z); }); }
+    return near ? [...near] : null; }
+  const zAlong = (Z, x, z) => (x - Z.x) * Z.tx + (z - Z.z) * Z.tz;
+  // the height of the kerb at (x, z) by the zebras Zs: KDROP across them, CH past the ramps
+  function dropH(Zs, x, z) {
+    let h = CH;
+    for (const Z of Zs) { if (Math.abs((x - Z.x) * -Z.tz + (z - Z.z) * Z.tx) > Z.hw + 1.5) continue;
+      const d = Math.abs(zAlong(Z, x, z)), hz = d <= KD0 ? KDROP : d >= KD1 ? CH : KDROP + (CH - KDROP) * (d - KD0) / (KD1 - KD0); if (hz < h) h = hz; }
+    return h; }
+  // the points P with points added where a drop starts and ends, made by lerp(a, b, t, i) between P[i] and P[i + 1]
+  function dropSplit(Zs, P, lerp) {
+    const out = [];
+    for (let i = 0; i < P.length; i++) { const a = P[i]; out.push(a); if (i === P.length - 1) break;
+      const b = P[i + 1], ts = [];
+      for (const Z of Zs) { const da = zAlong(Z, a.x, a.z), db = zAlong(Z, b.x, b.z); if (Math.abs(db - da) < 1e-6) continue;
+        for (const D of [-KD1, -KD0, KD0, KD1]) { const t = (D - da) / (db - da); if (t > 1e-4 && t < 1 - 1e-4) ts.push(t); } }
+      ts.sort((u, v) => u - v); for (const t of ts) out.push(lerp(a, b, t, i)); }
+    return out; }
+  // the road edge q of a slab of street li ({x, z, y, si}) brought down with the kerb at the crossings
+  function slabRamp(li, q) {
+    const Zs = zebrasOf(li, q); if (!Zs) return q;
+    const out = dropSplit(Zs, q, (a, b, t, i) => ({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, y: a.y + (b.y - a.y) * t, si: a.si ?? i }));
+    for (const o of out) o.y -= CH - dropH(Zs, o.x, o.z);
+    return out; }
   buildRoadSurf(groups[4]);   // the carriageways the skirt feet must meet (src/world/streets.js, footAt)
   zSeen = new Int32Array(ZR.s.length / 6);
   for (const S of SLABS) {   // the sidewalk slabs, cut at the junctions now that every carriageway is in ZR
     if (due()) await pause();
     STATE.GBC = S.gbc;
     const topG = S.g || walk;   // an asphalt verge walk draws its top into its own group (M_ASPH), the rest into the paving one
-    const n = S.p.length >> 1, p = S.p, q0 = [], q1 = [];
+    const n = S.p.length >> 1, p = S.p; let q0 = [], q1 = [];
     for (let i = 0; i < n; i++) {
       const [tx, tz, m] = frame(p, i, n, S.E), nx = -tz, nz = tx;
       const oa = S.v ? S.A[i] : S.off - S.hw, ob = S.v ? S.B[i] : S.off + S.hw, fall = Math.abs(oa) < Math.abs(ob);
-      q0.push({ x: p[2 * i] + nx * oa * m, z: p[2 * i + 1] + nz * oa * m, y: WH + (fall ? 0 : 0.02) });
-      q1.push({ x: p[2 * i] + nx * ob * m, z: p[2 * i + 1] + nz * ob * m, y: WH + (fall ? 0.02 : 0) });
+      q0.push({ x: p[2 * i] + nx * oa * m, z: p[2 * i + 1] + nz * oa * m, y: WH + (fall ? 0 : 0.02), si: i });
+      q1.push({ x: p[2 * i] + nx * ob * m, z: p[2 * i + 1] + nz * ob * m, y: WH + (fall ? 0.02 : 0), si: i });
     }
+    if (n >= 2) { const a0 = S.v ? S.A[0] : S.off - S.hw, b0 = S.v ? S.B[0] : S.off + S.hw; if (Math.abs(a0) < Math.abs(b0)) q0 = slabRamp(S.li, q0); else q1 = slabRamp(S.li, q1); }   // the ramps of the crossings on the road edge
     const r0 = clipEdge(S.li, p, q0), r1 = clipEdge(S.li, p, q1), SC = sh(S.col, 0.72);
     if (r0.length && r0.length === r1.length) {
       for (let k = 0; k < r0.length; k++) {
@@ -892,8 +931,20 @@ async function buildLines() {
     }
   }
   STATE.GBC = null;
+  function kerbDrop(li, run) {
+    const P = []; for (let i = 0; i < run.length; i += 2) P.push({ x: run[i], z: run[i + 1] });
+    const Zs = zebrasOf(li, P); if (!Zs) return null;
+    const Q = dropSplit(Zs, P, (a, b, t) => ({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t })), H = Q.map(o => dropH(Zs, o.x, o.z));
+    return H.some(h => h < CH) ? { q: Q.flatMap(o => [o.x, o.z]), H } : null;
+  }
+  const kerbs = new KerbB(); let kSeq = 0;
   for (const J of JOBS) { if (due()) await pause(); STATE.GBC = J.gbc; const tgt = J.kind === 'w' || J.kind === 'g' ? wear : marks;   // wheel polish and gutter shadow go to the transparent wear sheet
-    for (const run of clipRuns(J)) { if (J.dash) dashes(tgt, run, 0, J.w, J.dash[0], J.dash[1], J.col); else ribbon(tgt, run, 0, J.w, J.col); if (J.kind === 'k') curbBar(extra, run, J.w, J.sA, CURB); } }
+    for (const run of clipRuns(J)) {
+      if (J.kind === 'k') {   // the stones, each run starting at its own whole stone (src/world/kerbs.js)
+        const s0 = Math.floor(rnd(kSeq++, 13) * 4000) * KL, d = kerbDrop(J.li, run);
+        if (d) kerbRun(kerbs, d.q, J.w, J.sA, s0, d.H); else kerbRun(kerbs, run, J.w, J.sA, s0);
+        continue; }
+      if (J.dash) dashes(tgt, run, 0, J.w, J.dash[0], J.dash[1], J.col); else ribbon(tgt, run, 0, J.w, J.col); } }
   for (const Hh of HATCH) { if (due()) await pause(); STATE.GBC = Hh.gbc; hatch(marks, Hh.p, Hh.A, Hh.B, Hh.s, WHITE, (x, z, tx, tz) => inZones(zonesNear(Hh.li, x, z, 0.2, tx, tz), 'c', x, z)); }
   STATE.GBC = null;
   buildSignals(sorted, ZR, ZB, marks, WHITE, N18);   // traffic lights and stop lines on 18. novembra iela, give way at the roundabouts
@@ -901,6 +952,7 @@ async function buildLines() {
   groups.forEach((g, k) => { const m = g.mesh(mats[k]); if (m) { m.renderOrder = orders[k] + (k === 0 ? -0.5 : 0); m.frustumCulled = false; m.receiveShadow = true; scene.add(m); } });
   { const m = walkAsph.mesh(M_ASPH); if (m) { m.renderOrder = -37; m.frustumCulled = false; m.receiveShadow = true; scene.add(m); } }   // the asphalt verge walks (Miera iela)
   const em = extra.mesh(matPlain); if (em) { em.castShadow = em.receiveShadow = true; scene.add(em); }
+  const km = kerbs.mesh(kerbMaterial()); if (km) { km.castShadow = km.receiveShadow = true; scene.add(km); }   // the kerb stones (src/world/kerbs.js)
   const wm = wear.mesh(wearMat()); if (wm) { wm.renderOrder = -33.6; wm.frustumCulled = false; wm.receiveShadow = true; scene.add(wm); }
   await buildStreetWear(sorted);   // covers, patches, stains and the weeds of the kerbs (src/world/streetwear.js)
   releaseGroundSurf(); RS = null;   // the drawn-ground and road indexes were only needed to foot the skirts on them
