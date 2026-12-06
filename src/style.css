@@ -1413,7 +1413,7 @@ body.storm { --ev-top: calc(14px + env(safe-area-inset-top, 0px)); }
 .holy-hud[hidden], .holy-flash[hidden], .holy-point[hidden], .holy-in[hidden] { display: none; }
 .holy-top { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px 6px; padding: 10px 12px 11px; }
 .holy-title, .holy-points { flex: 1 1 100%; }
-.holy-points { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.holy-points { display: grid; grid-template-columns: repeat(4, minmax(0, auto)); gap: 6px; }   /* a short name keeps a narrow chip, the long one gets the rest */
 .holy-chip { --own: rgba(255, 255, 255, .45); display: grid; grid-template-columns: 16px minmax(0, 1fr); grid-template-areas: "ico name" "ico who" "bar bar"; align-items: center; column-gap: 6px; row-gap: 2px; min-width: 0; padding: 7px 8px 6px; border: 1px solid var(--hud-line); border-radius: 9px; background: rgba(255, 255, 255, .05); box-shadow: inset 0 2px 0 var(--own); transition: border-color .3s, background-color .3s; }
 .holy-chip svg { grid-area: ico; width: 16px; height: 16px; fill: none; stroke: var(--own); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; opacity: .8; }
 .holy-chip b { grid-area: name; min-width: 0; font: 600 12px/1.1 var(--f-body); color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1466,6 +1466,7 @@ body.storm { --ev-top: calc(14px + env(safe-area-inset-top, 0px)); }
 .siege-side.kbd { border-color: var(--side); background: color-mix(in srgb, var(--side) 18%, transparent); animation: siegeKbdPulse 1.2s ease-in-out infinite; }
 .siege-kbd { display: none; padding: 3px 5px; border: 1px solid rgba(255, 255, 255, .35); border-radius: 5px; background: none; font: 600 10px/1 var(--f-body); color: #fff; }
 .siege-side.kbd .siege-kbd { display: inline-block; }
+@media (pointer: coarse), (pointer: none) { .siege-side.kbd .siege-kbd { display: none; } }   /* no keyboard: a tap on the side */
 @keyframes siegeKbdPulse { 50% { border-color: color-mix(in srgb, var(--side) 30%, transparent); } }
 .siege-n { flex: none; padding: 3px 7px; border-radius: 6px; background: rgba(255, 255, 255, .12); font: 600 12px/1 var(--f-body); font-variant-numeric: tabular-nums; }
 .siege-altar { display: grid; gap: 5px; }
@@ -1517,7 +1518,13 @@ body.storm { --ev-top: calc(14px + env(safe-area-inset-top, 0px)); }
 /* the kill feed (top left) keeps clear of the column beside it; the grenade menu and the item hint of a touch screen,
    which stand under the score, go under the column; the banner comes under it */
 body.mp.ev-on .mp-feed { max-width: clamp(120px, calc(50vw - var(--ev-wid) / 2 - var(--hud-l) - 12px), 380px); }
-@media (max-width: 700px) and (min-height: 501px) and (pointer: coarse), (max-width: 560px) and (pointer: fine) { body.mp.ev-on .mp-feed { max-width: min(380px, 60vw); } }
+@media (max-width: 700px) and (min-height: 501px) and (pointer: coarse), (max-width: 560px) and (pointer: fine) { body.mp.ev-on .mp-feed { max-width: max(150px, calc(50vw - var(--hud-l) - 26px)); } }   /* under the column it stays left of the crosshair */
+@media (pointer: coarse), (pointer: none) { body.mp .mp-feed div { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; } }   /* a long message of a phone: three lines at most */
+@media (max-height: 500px) and (pointer: coarse) {   /* sideways, beside the column: two short messages over the left thumb's fire */
+  body.mp.ev-on .mp-feed div { -webkit-line-clamp: 2; }
+  body.mp.ev-on .mp-feed div:nth-last-child(n+3) { display: none; }
+}
+body.ev-on .t-tip { top: max(40%, calc(var(--ev-top) + var(--evh) + 10px)); }   /* the hint of a phone comes under the column */
 @media (min-width: 641px) and (pointer: coarse) { body.ev-on .nade-menu { top: calc(var(--ev-top) + var(--evh) + 8px); } }
 @media (pointer: coarse), (pointer: none) { body.mp.ev-on .mp-itemhint { top: calc(var(--ev-top) + var(--evh) + 8px); } }
 @media (prefers-reduced-motion: reduce) { .storm-hurt, .storm-dist, .storm-pulse, .ch-badge, body.match-soon .mp-teams > small, .cargo-banner, .cargo-self, .holy-hold, .holy-chip.contest, .holy-point i, .siege-side.kbd { animation: none; } }

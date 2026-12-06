@@ -24,14 +24,38 @@ function updateHud() {
    height goes to CSS as --evh on :root, and body.ev-on while any of them shows, so the kill feed, the grenade menu, the
    item hint and the banner of a phone step aside from it (style.css, «the event panels»). */
 const evStack = $('evStack');
+let evBottom = 0;   // the lower edge of the column on the screen while a panel shows, else 0 (for edgePoint)
 if (evStack && typeof ResizeObserver === 'function') {
   let evH = -1;
+  const evEdge = () => { const r = evStack.getBoundingClientRect(); evBottom = r.height > 0 ? r.bottom : 0; };
   new ResizeObserver(() => {
+    evEdge();
     const h = Math.round(evStack.getBoundingClientRect().height);
     if (h === evH) return; evH = h;
     document.documentElement.style.setProperty('--evh', h + 'px');
     document.body.classList.toggle('ev-on', h > 0);
   }).observe(evStack);
+  // the column moves without changing its size: to the top in the storm (body.storm), with the window's shape
+  new MutationObserver(evEdge).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+  window.addEventListener('resize', evEdge);
+}
+/* Where a pointer at the screen edge (to the crate: cargo.js, to the hill: holy.js) may stand. The ray from the middle
+   of the view towards the target (sx, sy: its place on the screen) ends on a box that keeps the pointer whole on the
+   screen (mx, my: half its size and a margin), off the score plate and the column of the event panels at the top and,
+   on a touch screen, off the thumbs' buttons: the box's middle stands a little above the screen's, so a pointer to
+   the side rises over the arc of the right thumb, and its bottom stays over the weapons and the health. Returns
+   [x, y, angle of the ray]. */
+const coarse = (() => { try { return matchMedia('(pointer: coarse)'); } catch (e) { return { matches: false }; } })();
+function edgePoint(sx, sy, w, h, mx, my) {
+  const touch = coarse.matches;
+  const T = Math.max(my, Math.max(evBottom, 50) + 30), B = touch ? h - Math.max(150, h * 0.34) : h - my;
+  const L = touch ? mx + 60 : mx, R = w - mx;
+  const cx = w / 2, cy = Math.min(B - 1, Math.max(T + 1, touch ? h * 0.4 : h / 2));
+  const dx = sx - cx, dy = sy - cy;
+  const kx = dx > 0 ? (R - cx) / dx : dx < 0 ? (cx - L) / -dx : Infinity;
+  const ky = dy > 0 ? (B - cy) / dy : dy < 0 ? (cy - T) / -dy : Infinity;
+  const k = Math.max(0, Math.min(kx, ky));
+  return [cx + dx * k, cy + dy * k, Math.atan2(dy, dx)];
 }
 
-export { updateHud };
+export { updateHud, edgePoint };
