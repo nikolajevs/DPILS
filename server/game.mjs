@@ -12,7 +12,7 @@
    (WEAPONS.vel) and the damage lands when the bullet arrives, not at the click. The hit is still judged against the target
    as the shooter saw it at the click (the position rewound by the shooter's lag, frozen for the flight), so “shoot where
    you see” holds while the bullet takes its time to get there. */
-import { CARGO, FALL, GL, HIT, HOLY, INV, ITEMS, LOADOUT, NADE, NADE_KINDS, NADE_STEP, NAPALM, PACK, RELOAD_MS, RESERVE, RULES as R, SIEGE, SMOKE, SPAWN, WEAPONS, W_FALL, W_FIRE, W_GL, W_NADE, W_STORM, bulletAt, bulletDir, domeFront, dragDist, dragTime, fireUnder, napalmCells, rayHit, rayToSegment, smokeCore } from './combat.mjs';
+import { CARGO, ECON, FALL, GL, HIT, HOLY, INV, ITEMS, LOADOUT, NADE, NADE_KINDS, NADE_STEP, NAPALM, PACK, RELOAD_MS, RESERVE, RULES as R, SIEGE, SMOKE, SPAWN, WEAPONS, W_FALL, W_FIRE, W_GL, W_NADE, W_STORM, bulletAt, bulletDir, domeFront, dragDist, dragTime, fireUnder, napalmCells, rayHit, rayToSegment, smokeCore } from './combat.mjs';
 import { MATCH as MATCHC, STORM as STORMC, matchAt, pickFinal, stageCircle, stormField, stormPlan } from './storm.mjs';
 import { LEVELS, botName, createBrain } from './bots.mjs';
 import { DAY_MS, dayPhase } from './daycycle.mjs';
@@ -118,7 +118,8 @@ export function createGame(opts) {
   const newPlayer = () => ({ id: nextId++, conn: null, bot: null, name: '', char: '', joined: false, joinedAt: 0, x: 0, y: 1.7, z: 0, yaw: 0, pitch: 0, hp: 0, alive: false, kills: 0, deaths: 0, st: { shots: 0, hitShots: 0, dmg: 0, heads: 0 }, wep: 0, lastShot: 0, lastNade: 0, nades: 0, smokes: 0, napalms: 0, lastChat: 0, rwin: 0, rmsgs: 0, eye: 1.7, rtt: 80, hist: [], diedAt: 0, protectUntil: 0, t: 0, msgs: 0, win: now(),
     mag: WEAPONS.map(w => w.mag), reserve: RESERVE.slice(), meds: 0, reloadDone: 0, reloadW: 0, lastMed: 0, markUntil: 0,
     attach: WEAPONS.map(() => null),
-    loadout: LOADOUT.slice(), pack: PACK.slice() });   // two equipped guns + the backpack (guns and stored items); one sight mounted per weapon
+    loadout: LOADOUT.slice(), pack: PACK.slice(),   // two equipped guns + the backpack (guns and stored items); one sight mounted per weapon
+    issued: {}, kitted: false, hurtAt: 0, car: null });   // issued: the free kit lent by the fight (key → count, ECON in combat.mjs); kitted: the body carries its kit (false after a death: the next spawn lends the free one); hurtAt: the last blow of another
   // where the player stood at time t (the shooter saw the target 120 ms in the past plus half the round trip);
   // the eye height and the heading are rewound with the position, so a crouch or a turn back then counts as it looked
   function poseAt(p, t) {
@@ -204,10 +205,10 @@ export function createGame(opts) {
   function spawn(p, x, z, yaw, exact) {   // exact: the point stands (the circle of the storm), not the arena base or the bot's own pick
     if (p.bot && p.bot.pilgrim && (!holy || p.bot.pilgrim !== holy.id)) p.bot.pilgrim = 0;   // the race is over: the pilgrim is a bot of the city again
     if (exact) { /* as given */ } else if (fieldArena()) [x, z, yaw] = basePoint(p); else if (p.bot) [x, z, yaw] = p.bot.pilgrim ? hillSpot(p) : areaPoint(p);   // a pilgrim of the race comes back by the hill
-    p.x = num(x, HX); p.z = num(z, HY); p.y = p.bot ? world.ground(p.x, p.z) + 1.7 : 1.7; p.yaw = num(yaw, 10); p.pitch = 0; p.hp = R.hp; p.alive = true; p.protectUntil = now() + R.protectMs; p.t = now(); p.free = true; p.hist.length = 0; p.nades = NADE.count; p.smokes = SMOKE.count; p.napalms = NAPALM.count; p.eye = 1.7; p.fallTop = p.y; if (p.bot) { p.bot.vy = 0; p.bot.fallTop = 0; }
-    p.mag = WEAPONS.map(w => w.mag); p.reserve = RESERVE.slice(); p.meds = 0; p.reloadDone = 0; p.lastMed = 0;
+    p.x = num(x, HX); p.z = num(z, HY); p.y = p.bot ? world.ground(p.x, p.z) + 1.7 : 1.7; p.yaw = num(yaw, 10); p.pitch = 0; p.hp = R.hp; p.alive = true; p.protectUntil = now() + R.protectMs; p.t = now(); p.free = true; p.hist.length = 0; if (!p.kitted) newKit(p); p.eye = 1.7; p.fallTop = p.y; if (p.bot) { p.bot.vy = 0; p.bot.fallTop = 0; }
+    p.mag = WEAPONS.map(w => w.mag); p.reserve = RESERVE.slice(); p.reloadDone = 0; p.lastMed = 0;
     refill(p, 'med'); refill(p, 'nade'); refill(p, 'smoke'); refill(p, 'napalm');   // the kits and grenades stored in the pack top the ready belt up at once
-    send(p, { t: 'spawn', x: p.x, z: p.z, yaw: p.yaw, hp: p.hp, nades: p.nades, smokes: p.smokes, napalms: p.napalms, mag: p.mag, reserve: p.reserve, meds: p.meds, sights: looseSights(p), attach: p.attach, loadout: p.loadout, pack: p.pack }); all({ t: 'alive', id: p.id });   // the pack, the sights and the loadout stay with the player through a death
+    send(p, { t: 'spawn', x: p.x, z: p.z, yaw: p.yaw, hp: p.hp, nades: p.nades, smokes: p.smokes, napalms: p.napalms, mag: p.mag, reserve: p.reserve, meds: p.meds, sights: looseSights(p), attach: p.attach, loadout: p.loadout, pack: p.pack, issued: p.issued }); all({ t: 'alive', id: p.id });   // a living body keeps what it carries; after a death it comes up with the free kit (newKit)
     if (!p.bot) clearAround(p);   // the idle bots that stood on his spot go elsewhere
   }
   // damage dmg from attacker p to v (weapon w; zone 1 head, 0 torso, 2 legs; from = where it came from): the hit and
@@ -216,7 +217,7 @@ export function createGame(opts) {
   function hurt(p, v, dmg, zone, w, from, bd, vf) {
     if (!v.alive || dmg <= 0) return; const t0 = now(), head = zone === 1;
     if (v.bot && p !== v) v.bot.hurtFrom = { x: p.x, z: p.z, at: t0, id: p.id };   // the bot turns on an attacker it cannot see (think in bots.mjs)
-    v.hp -= dmg; if (p !== v) { const d = dmg + Math.min(0, v.hp); p.st.dmg += d; if (p.prof) p.prof.add('dmg', d); } send(v, { t: 'hurt', by: p.id, hp: Math.max(0, v.hp), dx: from[0] - v.x, dz: from[2] - v.z, bd: r3(bd), vf: vf == null ? undefined : +vf.toFixed(3), fall: w === W_FALL ? 1 : undefined, fire: w === W_FIRE ? 1 : undefined, storm: w === W_STORM ? 1 : undefined }); if (p !== v) send(p, { t: 'hit', id: v.id, head, zone, kill: v.hp <= 0, dmg: Math.min(dmg, dmg + Math.min(0, v.hp)) });
+    v.hp -= dmg; if (p !== v) { v.hurtAt = t0; const d = dmg + Math.min(0, v.hp); p.st.dmg += d; if (p.prof) p.prof.add('dmg', d); } send(v, { t: 'hurt', by: p.id, hp: Math.max(0, v.hp), dx: from[0] - v.x, dz: from[2] - v.z, bd: r3(bd), vf: vf == null ? undefined : +vf.toFixed(3), fall: w === W_FALL ? 1 : undefined, fire: w === W_FIRE ? 1 : undefined, storm: w === W_STORM ? 1 : undefined }); if (p !== v) send(p, { t: 'hit', id: v.id, head, zone, kill: v.hp <= 0, dmg: Math.min(dmg, dmg + Math.min(0, v.hp)) });
     if (v.hp > 0) return;
     v.alive = false; v.deaths++; v.diedAt = t0; v.streak = 0; if (v.prof) v.prof.add('deaths');
     if (stormFight()) {   // the storm keeps the order of the fallen: the dead man's place goes to his page, and he is out of the match
@@ -224,8 +225,9 @@ export function createGame(opts) {
       if (v.conn) send(v, { t: 'stormDead', place: [...players.values()].filter(q => q.alive).length + 1, total: players.size, by: p === v ? (w === W_STORM ? 'storm' : '') : p.name, w });
     }
     if (v.markUntil) { v.markUntil = 0; all({ t: 'unmark', id: v.id }); }   // the cargo mark dies with its carrier
-    if (p !== v) { p.kills++; if (head) p.st.heads++; if (p.prof) { p.prof.add('kills'); if (head) p.prof.add('heads'); p.streak = (p.streak || 0) + 1; p.prof.max('best', p.streak); } }
+    if (p !== v) { p.kills++; earn(p, (v.bot ? ECON.botKill : ECON.kill) + (head ? ECON.head : 0), 'kill'); if (head) p.st.heads++; if (p.prof) { p.prof.add('kills'); if (head) p.prof.add('heads'); p.streak = (p.streak || 0) + 1; p.prof.max('best', p.streak); } }
     all({ t: 'kill', killer: p.id, victim: v.id, kn: p.name, vn: v.name, head, w, zone: bd ? zone : undefined, bd: r3(bd), vf: vf == null ? undefined : +vf.toFixed(3), dx: +(from[0] - v.x).toFixed(2), dz: +(from[2] - v.z).toFixed(2) }); sendBoard();   // dx/dz: where the blow came from; bd: the bullet's own way at the hit — the body falls along it (ragdoll.js)
+    dropBag(v, t0, p !== v && !p.bot);   // what he carried falls in a backpack where he fell (a bot killed by a human adds a little loot)
     if (siegeFight() && v.siege) siegeDrop(v);   // send the kill before the spawn: the client must not mark a freshly spawned player dead again
     if (p !== v && p.kills >= WIN) endRound(p);
   }
@@ -331,7 +333,7 @@ export function createGame(opts) {
     }
   }
   // ---- the inventory: the server keeps the magazines and the reserve; a reload takes time and fills from the reserve ----
-  const invMsg = p => send(p, { t: 'inv', mag: p.mag, reserve: p.reserve, nades: p.nades, smokes: p.smokes, napalms: p.napalms, meds: p.meds, sights: looseSights(p), attach: p.attach, loadout: p.loadout, pack: p.pack });
+  const invMsg = p => send(p, { t: 'inv', mag: p.mag, reserve: p.reserve, nades: p.nades, smokes: p.smokes, napalms: p.napalms, meds: p.meds, sights: looseSights(p), attach: p.attach, loadout: p.loadout, pack: p.pack, issued: p.issued });
   // the sights ride in the backpack until mounted: the loose count the panel shows is what the pack holds
   const looseSights = p => ({ sight: p.pack.filter(k => k === 'sight').length, optic: p.pack.filter(k => k === 'optic').length });
   // the ready belt (med kits, grenades of each kind) refills from the pack as it is spent, up to the cap of its kind
@@ -342,6 +344,133 @@ export function createGame(opts) {
     for (let i = 0; i < p.pack.length && n < cap; i++) if (p.pack[i] === kind) { p.pack[i] = null; n++; }
     p[field] = n;
   }
+  // ---- the kit, the stash and the dropped backpack (ECON in combat.mjs, stash.mjs). What a body carries is its own
+  // (won, bought, brought from the stash) or lent by the fight (p.issued: the free kit — key → count, spent first, never
+  // dropped and never banked). With the stash a human is lent the rifle and the pistol; without it (the training, a
+  // server with STASH=off) and every bot the full kit of eight guns, as before. A death drops the own things in a
+  // backpack where the body fell; leaving the fight alive puts them back into the stash of the account.
+  const stash = opts.stash || null;
+  const FREE_FULL = { loadout: LOADOUT, pack: PACK }, FREE_SLIM = { loadout: LOADOUT, pack: PACK.map(() => null) };
+  const freeOf = p => (stash && !p.bot ? FREE_SLIM : FREE_FULL);
+  const gk = w => 'g' + w, gunOf = k => (/^g\d$/.test(k) ? +k.slice(1) : -1);
+  function newKit(p) {   // the free kit, all of it lent: the guns of the slots (and the pack), the starting grenades
+    const F = freeOf(p);
+    p.loadout = F.loadout.slice(); p.pack = F.pack.slice(); while (p.pack.length < INV.packSlots) p.pack.push(null);
+    p.attach = WEAPONS.map(() => null);
+    p.nades = NADE.count; p.smokes = SMOKE.count; p.napalms = NAPALM.count; p.meds = 0;
+    p.issued = { nade: NADE.count, smoke: SMOKE.count, napalm: NAPALM.count };
+    for (const w of [...p.loadout, ...p.pack]) if (typeof w === 'number') p.issued[gk(w)] = 1;
+    p.kitted = true;
+  }
+  // the kit taken from the stash (stash.take) over the free one: its guns take their slots — a free gun it names becomes
+  // the own one, a free gun it pushes out goes back to the fight — its sights go on them, its things into the pack
+  function wearKit(p, kit) {
+    if (!kit) return;
+    const lo = p.loadout.slice();
+    for (let s = 0; s < 2; s++) {
+      const w = kit.guns[s]; if (!okWeapon(w)) continue;
+      const at = lo.indexOf(w); if (at >= 0 && at !== s) lo[at] = lo[s];
+      lo[s] = w; delete p.issued[gk(w)];
+      const pi = p.pack.indexOf(w); if (pi >= 0) p.pack[pi] = null;
+    }
+    for (const w of p.loadout) if (!lo.includes(w) && p.issued[gk(w)]) { delete p.issued[gk(w)]; const pi = p.pack.indexOf(w); if (pi < 0) continue; p.pack[pi] = null; }
+    p.loadout = lo;
+    kit.guns.forEach((w, s) => { const a = kit.attach[s]; if (okWeapon(w) && (a === 'sight' || a === 'optic')) p.attach[w] = a; });
+    for (const k of kit.pack) {
+      const w = gunOf(k);
+      if (w >= 0) { if (held(p, w)) { delete p.issued[k]; continue; } const pi = p.pack.indexOf(w); if (pi >= 0) { delete p.issued[k]; continue; } }
+      const fi = p.pack.indexOf(null); if (fi < 0) break;
+      p.pack[fi] = w >= 0 ? w : k;
+    }
+    for (const k of ['med', 'nade', 'smoke', 'napalm']) refill(p, k);
+  }
+  // the own things a body carries, { key: n }: the guns of the slots and the pack, the sights, the belt — less the lent
+  function ownItems(p) {
+    const out = {}, add = (k, n = 1) => { if (n > 0) out[k] = (out[k] || 0) + n; };
+    for (const w of p.loadout) if (okWeapon(w)) add(gk(w));
+    for (const it of p.pack) if (it != null) add(typeof it === 'number' ? gk(it) : it);
+    for (const k of p.attach) if (k) add(k);
+    add('med', p.meds); add('nade', p.nades); add('smoke', p.smokes); add('napalm', p.napalms);
+    for (const [k, n] of Object.entries(p.issued)) if (out[k]) { out[k] -= n; if (out[k] <= 0) delete out[k]; }
+    return out;
+  }
+  const spendIssued = (p, k) => { if (p.issued[k] > 0) p.issued[k]--; };   // the lent grenade or kit goes first
+  // the coins of a kill or a prize: straight into the stash of the account, the page hears the new balance
+  function earn(p, n, why) {
+    if (!stash || p.bot || !p.acct || !(n > 0)) return;
+    const coins = stash.earn(p.acct, n);
+    send(p, { t: 'coins', coins, add: n, why });
+  }
+  // leaving the fight alive: the own things go back into the stash
+  function bank(p) {
+    if (!stash || p.bot || !p.acct) return null;
+    const got = stash.put(p.acct, ownItems(p));
+    newKit(p); p.kitted = false;
+    return got;
+  }
+  // a little loot of a bot a human killed (ECON.botDrop): 'gun' is one of the long guns
+  function botLoot() {
+    const out = {};
+    for (const [k, ch] of ECON.botDrop) if (Math.random() < ch) { const key = k === 'gun' ? gk([0, 1, 2, 4, 5, 6, 7][Math.random() * 7 | 0]) : k; out[key] = (out[key] || 0) + 1; }
+    return out;
+  }
+  // the dropped backpacks: id → { id, x, y, z, own, name, items: { key: n }, until }. y: the feet of the fallen
+  const bags = new Map(); let nextBag = 1;
+  const bagMsg = b => ({ t: 'bag', id: b.id, x: +b.x.toFixed(2), y: +b.y.toFixed(2), z: +b.z.toFixed(2), own: b.own, name: b.name, items: b.items, left: Math.max(0, b.until - now()) });
+  function dropBag(p, t, loot) {
+    const items = ownItems(p);
+    if (loot && p.bot) for (const [k, n] of Object.entries(botLoot())) items[k] = (items[k] || 0) + n;
+    newKit(p); p.kitted = false;   // the body carries nothing of its own now; the next spawn lends the free kit again
+    if (p.conn) invMsg(p);
+    if (!Object.keys(items).length) return null;
+    const b = { id: nextBag++, x: p.x, y: p.y - (p.eye || 1.7), z: p.z, own: p.id, name: p.name, items, until: t + ECON.bagMs };
+    bags.set(b.id, b);
+    while (bags.size > ECON.bagMax) { const old = bags.values().next().value; bags.delete(old.id); all({ t: 'bagEnd', id: old.id }); }
+    all(bagMsg(b));
+    return b;
+  }
+  // one thing of a bag into a body: a gun it has not (into a free cell) or holds only lent (now its own), a sight within
+  // the cap, a grenade or a kit to the belt or a free cell. false: it does not fit
+  function putIn(p, k) {
+    const w = gunOf(k);
+    if (w >= 0) {
+      if (held(p, w) || p.pack.includes(w)) { if (!p.issued[k]) return false; delete p.issued[k]; return true; }
+      const fi = p.pack.indexOf(null); if (fi < 0) return false; p.pack[fi] = w; return true;
+    }
+    if (k === 'sight' || k === 'optic') {
+      const owned = p.pack.filter(x => x === k).length + p.attach.filter(a => a === k).length;
+      if (owned >= INV[k + 'Max']) return false;
+      const fi = p.pack.indexOf(null); if (fi < 0) return false; p.pack[fi] = k; return true;
+    }
+    if (!beltOf[k]) return false;
+    const [field, cap] = beltOf[k];
+    if (p[field] < cap) { p[field]++; return true; }
+    const fi = p.pack.indexOf(null); if (fi < 0) return false; p.pack[fi] = k; return true;
+  }
+  function lootBag(p, b) {
+    const got = {};
+    for (const k of Object.keys(b.items)) {
+      let n = b.items[k];
+      while (n > 0 && putIn(p, k)) { n--; got[k] = (got[k] || 0) + 1; }
+      if (n > 0) b.items[k] = n; else delete b.items[k];
+    }
+    return got;
+  }
+  function stepBags(t) {
+    for (const b of [...bags.values()]) {
+      if (t >= b.until) { bags.delete(b.id); all({ t: 'bagEnd', id: b.id }); continue; }
+      for (const p of players.values()) {
+        if (!p.alive || Math.hypot(p.x - b.x, p.z - b.z) > ECON.bagR || Math.abs((p.y - (p.eye || 1.7)) - b.y) > 2.5) continue;
+        const got = lootBag(p, b);
+        if (!Object.keys(got).length) continue;   // nothing of it fits: the bag stays for someone else
+        if (p.conn) { send(p, { t: 'bagTook', id: b.id, items: got, name: b.name, own: b.own === p.id ? 1 : undefined }); invMsg(p); }
+        if (p.bot) for (const k of ['sight', 'optic']) if (p.pack.includes(k)) setSight(p, p.wep, k);
+        if (Object.keys(b.items).length) all(bagMsg(b)); else { bags.delete(b.id); all({ t: 'bagEnd', id: b.id }); }
+        break;
+      }
+    }
+  }
+  function clearBags() { for (const b of bags.values()) all({ t: 'bagEnd', id: b.id }); bags.clear(); }
   // ---- the loadout: two equipped guns (loadout) and a backpack of 30 cells (pack). A weapon index lives in exactly one
   // place. A human swaps a pack cell with a loadout slot ('swap'); a bot equips a gun by pulling it into a slot (equip).
   const held = (p, w) => p.loadout.includes(w);
@@ -386,7 +515,7 @@ export function createGame(opts) {
   }
   function useMed(p, t0) {
     if (!p.alive || p.meds <= 0 || p.hp >= R.hp || t0 - p.lastMed < INV.medGapMs) return false;
-    p.lastMed = t0; p.meds--; p.hp = Math.min(R.hp, p.hp + ITEMS.med.heal);
+    p.lastMed = t0; p.meds--; spendIssued(p, 'med'); p.hp = Math.min(R.hp, p.hp + ITEMS.med.heal);
     refill(p, 'med');   // a stored kit takes the spent one's place on the belt
     send(p, { t: 'heal', hp: p.hp, meds: p.meds }); invMsg(p); return true;
   }
@@ -540,7 +669,7 @@ export function createGame(opts) {
     if (!NADE_KINDS.includes(kind)) kind = 'nade';
     const [field] = beltOf[kind], t0 = now();
     if (!p.alive || p[field] <= 0 || t0 - p.lastNade < NADE.cooldownMs || roundOver || (siege && siege.phase === 'prep' && p.siege)) return;
-    p[field]--; p.lastNade = t0; refill(p, kind); invMsg(p);   // a stored grenade takes the thrown one's place on the belt
+    p[field]--; spendIssued(p, kind); p.lastNade = t0; refill(p, kind); invMsg(p);   // a stored grenade takes the thrown one's place on the belt
     sp = Math.max(NADE.minSpeed, Math.min(NADE.maxSpeed, sp)); const id = nextNade++;   // the charged throw: the client sends the speed it gathered holding the mouse
     const fuse = kind === 'smoke' ? SMOKE.fuseMs : kind === 'napalm' ? NAPALM.fuseMs : NADE.fuseMs;
     const n = { id, by: p.id, kind, p: [p.x + u[0] * 0.6, p.y - 0.2 + u[1] * 0.6, p.z + u[2] * 0.6], v: [u[0] * sp, u[1] * sp + NADE.loft * sp, u[2] * sp], t: t0 + fuse, simT: t0 };
@@ -555,7 +684,7 @@ export function createGame(opts) {
     const rows = [...players.values()].map(p => ({ id: p.id, name: p.name, tag: p.clan ? p.clan.tag : undefined, kills: p.kills, deaths: p.deaths, heads: p.st.heads, dmg: Math.round(p.st.dmg), acc: p.st.shots ? Math.round(100 * p.st.hitShots / p.st.shots) : 0 }));
     rows.sort((a, b) => b.kills - a.kills || b.dmg - a.dmg || a.deaths - b.deaths);
     all({ t: 'win', mode: MODE, name: winner.name, rows, mvp: rows.length ? rows[0].id : 0, nextMs: 10000 });
-    timers.push(setTimeout(() => { for (const p of players.values()) { p.kills = p.deaths = 0; p.st = { shots: 0, hitShots: 0, dmg: 0, heads: 0 }; if (p.markUntil) { p.markUntil = 0; all({ t: 'unmark', id: p.id }); } } roundOver = false; sendBoard(); all({ t: 'round' }); all({ t: 'chat', text: 'Новый раунд' }); for (const it of items.values()) { it.active = true; it.respawnAt = 0; all(itemMsg(it)); } for (const z of zones.values()) all({ t: 'zoneEnd', id: z.id }); zones.clear(); if (cargo) { all({ t: 'cargoEnd', id: cargo.id }); cargo = null; } nextCargoAt = now() + CARGO.firstMs; }, 10000));
+    timers.push(setTimeout(() => { for (const p of players.values()) { p.kills = p.deaths = 0; p.st = { shots: 0, hitShots: 0, dmg: 0, heads: 0 }; if (p.markUntil) { p.markUntil = 0; all({ t: 'unmark', id: p.id }); } } roundOver = false; sendBoard(); all({ t: 'round' }); all({ t: 'chat', text: 'Новый раунд' }); for (const it of items.values()) { it.active = true; it.respawnAt = 0; all(itemMsg(it)); } clearBags(); for (const z of zones.values()) all({ t: 'zoneEnd', id: z.id }); zones.clear(); if (cargo) { all({ t: 'cargoEnd', id: cargo.id }); cargo = null; } nextCargoAt = now() + CARGO.firstMs; }, 10000));
   }
   // ---- the match (storm.mjs): two hours by the wall clock — the day of the game. The fight with respawns; the door open
   // for the first half hour (a reload or a dropped connection of one who already plays in it gets back in later); the
@@ -613,6 +742,7 @@ export function createGame(opts) {
     if (holy) { holy = null; all({ t: 'holyEnd', reason: 'match', arena: arenaPub(arena) }); } nextHolyAt = now() + HOLY.firstMs; holyWarned = false;
     if (siege) endSiege(now(), null, 'match'); nextSiegeAt = now() + SIEGE.firstMs; siegeWarned = false;
     for (const it of items.values()) { it.active = true; it.respawnAt = 0; all(itemMsg(it)); }
+    clearBags();   // the backpacks of the last match are gone with it
     for (const p of players.values()) {
       p.kills = p.deaths = 0; p.streak = 0; p.st = { shots: 0, hitShots: 0, dmg: 0, heads: 0 };
       if (p.markUntil) { p.markUntil = 0; all({ t: 'unmark', id: p.id }); }
@@ -639,7 +769,7 @@ export function createGame(opts) {
     Object.assign(storm, { phase: 'end', kind: 'hold', t0: t, t1: match.end, dps: 0 });
     roundOver = true;
     const contest = storm.units0 >= 2;   // a win needs somebody to win against: alone (or one team alone) nobody takes a win
-    for (const p of players.values()) if (p.prof) { p.prof.add('rounds'); if (contest && won(p)) p.prof.add('wins'); }
+    for (const p of players.values()) { if (p.prof) { p.prof.add('rounds'); if (contest && won(p)) p.prof.add('wins'); } if (contest && won(p)) earn(p, ECON.win, 'win'); }
     const rows = order.map(p => ({ id: p.id, name: p.name, tag: p.clan ? p.clan.tag : undefined, kills: p.kills, deaths: p.deaths, heads: p.st.heads, dmg: Math.round(p.st.dmg), acc: p.st.shots ? Math.round(100 * p.st.hitShots / p.st.shots) : 0, place: place.get(p.id), alive: p.alive }));
     const squad = winner && winner.clan && [...players.values()].filter(won).length > 1 ? winner.clan : null;   // a team of the players won together
     const name = !winner ? 'Шторм' : squad ? '[' + squad.tag + '] ' + squad.name : winner.name;
@@ -741,7 +871,12 @@ export function createGame(opts) {
     const p = newPlayer(); p.conn = conn;
     const handle = {
       get joined() { return p.joined; }, get player() { return p; },
-      close() { if (p.joined && players.delete(p.id)) { all({ t: 'left', id: p.id }); sendBoard(); all({ t: 'chat', text: p.name + ' вышел' }); } },
+      close() {
+        if (!p.joined || !players.delete(p.id)) return;
+        // leaving alive puts the own things back into the stash; leaving in the middle of a fight (hurt within ECON.logoutMs) drops them as a death would
+        if (p.alive) { if (now() - p.hurtAt < ECON.logoutMs) dropBag(p, now(), false); else bank(p); }
+        all({ t: 'left', id: p.id }); sendBoard(); all({ t: 'chat', text: p.name + ' вышел' });
+      },
       message(raw) {
         const t0 = now(); if (t0 - p.win > 1000) { p.win = t0; p.msgs = 0; }
         let m; try { m = typeof raw === 'string' ? JSON.parse(raw) : JSON.parse(String(raw)); } catch { return; }
@@ -759,7 +894,8 @@ export function createGame(opts) {
           if (lb && m.board !== false && validKey(m.key) && ![...players.values()].some(q => q.key === m.key)) { p.key = m.key; const r = lb.identify(m.key, nameBase(m.name), n => !taken(n)); p.name = r.name; p.prof = r.prof; } else p.name = cleanName(m.name);
           p.acct = who ? who.name : ''; p.clan = clanOf(p);
           p.char = cleanChar(m.char); p.joined = true; p.joinedAt = t0; players.set(p.id, p);
-          send(p, { t: 'hello', mode: MODE, id: p.id, server: NAME, srv: opts.id || 1, name: p.name, win: WIN, clan: p.clan || undefined, now: now(), arena: arenaPub(fieldArena()), holy: holyPublic() || undefined, siege: siegePublic() || undefined, mySide: p.siege || undefined, rules: { hp: R.hp, range: R.range }, day: dayNow() || undefined, board: board(), items: [...items.values()].filter(i => i.active).map(i => ({ id: i.id, kind: i.kind, x: i.x, z: i.z })), zones: [...zones.values()].map(z => ({ ...zoneMsg(z), left: Math.max(0, z.until - now()) })), cargo: cargoMsg(), marks: marks(), attach: Object.fromEntries([...players.values()].map(q => [q.id, q.attach])), match: matchPublic() || undefined, storm: stormPublic() || undefined });
+          newKit(p); if (stash && p.acct) { wearKit(p, stash.take(p.acct)); p.car = stash.car(p.acct); }   // the free kit, and over it the kit the player put together in the lobby, out of his stash; p.car: the car of the garage chosen for the fight (it stays in the garage — the driving of the cars takes it from here)
+          send(p, { t: 'hello', mode: MODE, id: p.id, car: p.car || undefined, server: NAME, srv: opts.id || 1, name: p.name, win: WIN, clan: p.clan || undefined, now: now(), arena: arenaPub(fieldArena()), holy: holyPublic() || undefined, siege: siegePublic() || undefined, mySide: p.siege || undefined, rules: { hp: R.hp, range: R.range }, day: dayNow() || undefined, board: board(), items: [...items.values()].filter(i => i.active).map(i => ({ id: i.id, kind: i.kind, x: i.x, z: i.z })), zones: [...zones.values()].map(z => ({ ...zoneMsg(z), left: Math.max(0, z.until - now()) })), bags: [...bags.values()].map(bagMsg), cargo: cargoMsg(), marks: marks(), attach: Object.fromEntries([...players.values()].map(q => [q.id, q.attach])), match: matchPublic() || undefined, storm: stormPublic() || undefined });
           const mate = besideMate(p);   // a team appears together: next to a living teammate (in an arena the base decides)
           if (stormFight()) { const [sx, sz, syaw] = mate || stormSpawnPoint(); spawn(p, sx, sz, syaw, true); }   // a join in the storm appears inside the circle
           else if (mate && !fieldArena()) spawn(p, mate[0], mate[1], mate[2]); else spawn(p, m.x, m.z, m.yaw);
@@ -839,6 +975,7 @@ export function createGame(opts) {
   const itemMsg = it => ({ t: 'item', id: it.id, kind: it.kind, x: it.x, z: it.z });
   itemSpots().forEach(([x, z], i) => { const it = { id: nextItem++, kind: ['ammo', 'nade', 'med', 'ammo', 'sight', 'optic', 'smoke', 'napalm'][i % 8], x, z, active: true, respawnAt: 0 }; items.set(it.id, it); });
   function tickItems(t) {
+    stepBags(t);   // the dropped backpacks: walked over, emptied, gone after ECON.bagMs
     for (const it of items.values()) {
       if (!it.active) { if (t >= it.respawnAt) { it.active = true; all(itemMsg(it)); } continue; }
       for (const p of players.values()) {
@@ -934,7 +1071,7 @@ export function createGame(opts) {
       if (Math.abs((p.y - p.eye) - cargo.gy) > 3) continue;   // on the ground next to the crate, not flying over it
       const got = cargoLoot(p);
       if (!got.length) continue;   // the belt and the pack are full: the crate stays for someone else
-      cargo.tookBy = p.id; cargo.tookName = p.name;
+      cargo.tookBy = p.id; cargo.tookName = p.name; earn(p, ECON.cargo, 'cargo');
       p.markUntil = t + CARGO.markMs;
       if (p.bot) for (const k of ['sight', 'optic']) if (p.pack.includes(k)) setSight(p, p.wep, k);   // a bot mounts the rare sight at once
       if (p.conn) invMsg(p);
@@ -1030,7 +1167,7 @@ export function createGame(opts) {
   function holyPrize(u, t) {
     const winners = [...players.values()].filter(p => unitOf(p) === u);
     for (const p of winners) {
-      p.kills += HOLY.prizeKills;
+      p.kills += HOLY.prizeKills; earn(p, ECON.holy, 'holy');
       p.hp = R.hp; p.nades = NADE.count; p.smokes = SMOKE.count; p.napalms = NAPALM.count; p.meds = INV.medMax; p.reserve = RESERVE.slice(); p.mag = WEAPONS.map(w => w.mag); p.reloadDone = 0;
       if (!p.alive) { const [x, z, yaw] = hillSpot(p); spawn(p, x, z, yaw, true); }   // the fallen of the winning side stand up on the hill for the prize
       else { send(p, { t: 'heal', hp: p.hp, meds: p.meds, quiet: 1 }); invMsg(p); }
@@ -1224,7 +1361,7 @@ export function createGame(opts) {
         const fi = p.pack.indexOf(null); if (fi < 0) continue;
         p.pack[fi] = k; got.add(k);
       }
-      p.kills += SIEGE.prizeKills;
+      p.kills += SIEGE.prizeKills; earn(p, ECON.siege, 'siege');
       send(p, { t: 'heal', hp: p.hp, meds: p.meds, quiet: 1 }); invMsg(p);
     }
     return { winners: winners.length, loot: [...got] };
@@ -1328,6 +1465,9 @@ export function createGame(opts) {
   return {
     attach, addBot, removeBot, kick, banOut, tell, say, players, arena, world, mode: MODE, equip, refreshClans,   // refreshClans: the teams changed (social.mjs)   // world: the city's physics (freePath, shotPath, stepNade) — the tools and the headless checks probe it
     get items() { return items; },   // the map pickups: the tests place them at a player's feet
+    get bags() { return bags; },   // the dropped backpacks: the tests walk over them
+    stepBags: () => stepBags(now()),   // and pick them up by the test clock
+    bankAll() { let n = 0; for (const p of players.values()) if (p.alive && !p.bot && p.acct && stash) { bank(p); n++; } return n; },   // the server stops (index.mjs): whoever is alive keeps his things in the stash
     get zones() { return zones; },   // the smoke screens and burning patches: the tests probe them too
     get nades() { return nades; },   // the grenades in the air: the admin panel's debug picture counts them
     get bullets() { return bullets; },   // and the bullets in flight

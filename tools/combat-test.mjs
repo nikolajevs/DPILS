@@ -1022,11 +1022,12 @@ console.log('the loadout (two guns + the backpack):');
   ok(p.loadout[1] === 3, 'swapping an already-equipped gun does nothing', p.loadout.join());
   msg(A, { t: 'swap', w: 9, slot: 0 });   // not a weapon: ignored
   ok(p.loadout[0] === 1, 'swapping an unknown index does nothing');
-  // the loadout survives a death: die, respawn, still the swapped guns
-  p.hp = 0; p.alive = false; p.diedAt = clock;
+  // a death lends the free kit anew (ECON in combat.mjs): the swapped guns were lent, so nothing of them drops
+  p.fallTop = p.y + 50; msg(A, { t: 'fall', h: 50 });   // a long fall kills
+  ok(!p.alive && g.bags.size === 0, 'a death with only the lent kit drops no backpack', String(g.bags.size));
   clock += 3100;
   msg(A, { t: 'respawn' });
-  ok(p.alive && p.loadout[0] === 1 && p.pack.includes(0), 'the loadout and the pack survive the respawn', p.loadout.join());
+  ok(p.alive && p.loadout.join() === '0,3' && p.pack.filter(w => typeof w === 'number').length === WEAPONS.length - 2, 'the respawn lends the free kit again: the rifle and the pistol, the other guns in the pack', p.loadout.join());
   g.stop();
 }
 
@@ -1072,8 +1073,10 @@ console.log('the ready belt and the backpack stores:');
   pick('optic');
   msg(A, { t: 'attach', w: 0, kind: 'optic' });
   ok(p.attach[0] === 'optic' && p.pack.includes('sight') && !p.pack.includes('optic'), 'swapping the sight returns the old one to the cell the new one left');
-  const sIt = pick('sight');   // one of a kind is owned (in the pack): the second is refused
-  ok(sIt.active && p.pack.filter(k => k === 'sight').length === 1, 'a second collimator is refused while one is owned');
+  const s2 = pick('sight');   // two of a kind may be owned — one for each equipped gun
+  ok(!s2.active && p.pack.filter(k => k === 'sight').length === 2, 'a second collimator is taken (one for each gun)');
+  const s3 = pick('sight');   // the third is refused while two are owned
+  ok(s3.active && p.pack.filter(k => k === 'sight').length === 2, 'a third collimator is refused while two are owned');
   // a full pack refuses the take-off
   let guard = 0;
   while (p.pack.includes(null) && guard++ < 40) pick('med');
@@ -1085,13 +1088,21 @@ console.log('the ready belt and the backpack stores:');
   p.meds = 1;
   msg(A, { t: 'ready', kind: 'med' });
   ok(p.meds === 2 && p.pack.filter(k => k === 'med').length === mBefore - 1, 'the ready message moves a stored kit to the belt');
-  // the respawn tops the belt up from the pack (the belt is born empty and refilled from what is stored)
-  const medsStored = p.pack.filter(k => k === 'med').length;
-  p.hp = 0; p.alive = false; p.diedAt = clock;
+  // a death drops the own things in a backpack where the body fell (the lent grenades of the start do not drop);
+  // the respawn lends the free kit, and walking over the backpack gives the things back
+  const medsOwn = p.meds + p.pack.filter(k => k === 'med').length;
+  p.fallTop = p.y + 50; msg(A, { t: 'fall', h: 50 });
+  const bag = [...g.bags.values()].find(b => b.own === p.id);
+  ok(!p.alive && bag && bag.items.optic === 1 && bag.items.sight === 2 && bag.items.med === medsOwn, 'the death drops the own things in a backpack', JSON.stringify(bag && bag.items));
+  ok(bag && bag.items.nade === 2 && !bag.items.smoke && !bag.items.g0, 'the picked grenades drop, the lent smoke and guns do not', JSON.stringify(bag && bag.items));
+  ok(A.last('bag') && A.last('bag').own === p.id, 'everybody hears of the backpack');
   clock += 3100;
   msg(A, { t: 'respawn' });
-  ok(p.alive && p.meds === Math.min(INV.medMax, medsStored) && p.nades === 2, 'the respawn tops the belt up from the pack', p.meds + '/' + p.nades);
-  ok(p.attach[0] === 'optic' && p.pack.includes('sight'), 'the mounted sight and the stored one survive the death');
+  ok(p.alive && p.meds === 0 && p.nades === 2 && p.attach[0] === null && !p.pack.includes('sight'), 'the respawn lends the free kit: the own things lie in the backpack', p.meds + '/' + p.nades);
+  p.x = bag.x; p.z = bag.z; g.stepBags();
+  ok(p.pack.includes('optic') && p.pack.filter(k => k === 'sight').length === 2 && p.meds === 3 && !p.pack.includes(null), 'walking over the backpack gives back what fits', JSON.stringify(p.pack));
+  ok(g.bags.size === 1 && Object.keys(bag.items).length > 0 && A.last('bag').id === bag.id, 'what does not fit stays in the backpack', JSON.stringify(bag.items));
+  ok(A.last('bagTook') && A.last('bagTook').own === 1, 'the pickup of the own backpack is reported');
   g.stop();
 }
 

@@ -8,12 +8,15 @@ import { addMover } from '../render/lamp-shadows.js';
 import { $ } from '../core/env.js';
 import { prop, onProps } from './props.js';
 import { makePics, onPic, picUrl } from './inv-icons.js';
+import { WEAPONS as WSRV } from '../../server/combat.mjs';
 
 /* ---------- the inventory ----------
    The server owns what a player carries (server/game.mjs: magazines, reserve, grenades, med kits); this module draws
    the items that lie on the map and the panel that shows the pockets (I). mp.js passes the data and the actions through
    bindInv, so there is no circle of imports. Items are picked up by walking over them; a taken item comes back after a
-   while, and the server says so ('item' / 'took' messages). */
+   while, and the server says so ('item' / 'took' messages). A death drops the own things of the fallen in a backpack
+   where he fell ('bag' / 'bagEnd', server/game.mjs dropBag): it lies on the ground for a few minutes and is taken by
+   walking over it too — what fits; the rest stays in it. */
 const KINDS = {
   ammo: { name: 'Патроны', color: 0x9aa85a, hint: 'запас патронов ко всему оружию' },
   nade: { name: 'Граната', color: 0x6d8a44, hint: 'до 2 готовы к броску, излишки — в рюкзак' },
@@ -22,6 +25,14 @@ const KINDS = {
   med: { name: 'Аптечка', color: 0xf2f2f2, hint: 'лечит 50 HP · до 3 готовы, излишки — в рюкзак' },
   sight: { name: 'Коллиматор', color: 0xff5040, hint: 'быстрый прицел с красной точкой — хранится в рюкзаке, ставится на оружие' },
   optic: { name: 'Оптика 8x', color: 0x7fb2ff, hint: 'дальний зум с сеткой — хранится в рюкзаке, ставится на оружие' },
+};
+// the name of a stash key ('g0'…'g8' the guns, the kinds): the bag hints, the pickup lines and the stash panel (stash.js)
+const itemName = k => (k[0] === 'g' && WSRV[+k.slice(1)] ? WSRV[+k.slice(1)].name : KINDS[k] ? KINDS[k].name : k);
+// { key: n } in words: the guns first, then the sights, then the kits and grenades — «SCAR-L, коллиматор, 2 × аптечка»
+const KEY_ORDER = ['g0', 'g1', 'g2', 'g3', 'g4', 'g5', 'g6', 'g7', 'g8', 'optic', 'sight', 'med', 'nade', 'smoke', 'napalm'];
+const itemsLine = (it, max = 6) => {
+  const keys = KEY_ORDER.filter(k => it && it[k] > 0), out = keys.slice(0, max).map(k => (it[k] > 1 ? it[k] + ' × ' : '') + itemName(k).toLowerCase().replace(/^(m4a1|scar-l|ar-15)$/, m => m.toUpperCase()));
+  return out.join(', ') + (keys.length > max ? ' и ещё ' + (keys.length - max) : '');
 };
 const items = new Map();   // id → { kind, group, baseY, active }
 let cb = { useMed: () => {}, switchWeapon: () => {}, swap: () => {}, ready: () => {}, attach: () => {}, nade: () => {}, beep: () => {} };
@@ -72,7 +83,39 @@ function addItem(it) {
 function setItems(list) { clearItems(); for (const it of list || []) addItem(it); }
 function itemBack(it) { const r = items.get(it.id); if (r) { r.active = true; r.group.visible = true; } else addItem(it); }
 function itemTook(id) { const r = items.get(id); if (r) { r.active = false; r.group.visible = false; } }
-function clearItems() { for (const r of items.values()) { scene.remove(r.group); r.group.traverse(o => { if (o.isMesh && !o.userData.shared) o.material.dispose(); }); } items.clear(); }
+function clearItems() { for (const r of items.values()) { scene.remove(r.group); r.group.traverse(o => { if (o.isMesh && !o.userData.shared) o.material.dispose(); }); } items.clear(); clearBags(); }
+
+/* ---------- the dropped backpacks ----------
+   A soldier's pack of olive canvas lying on its back where the body fell: the bag, its flap, the front pocket and the
+   two straps, with an amber ring on the ground — the colour of the free-for-all, not of any item. It does not spin and
+   bob like a pickup: it lies, the ring breathes. One set of materials for all the bags. */
+const BAG_MAT = { canvas: mat(0x55603a), dark: mat(0x3d4529), strap: mat(0x2b2f22) };
+const BAG_RING = worldSpace(new THREE.MeshBasicMaterial({ color: 0xf0b429, transparent: true, opacity: 0.4, depthWrite: false }));
+const bags = new Map();   // id → { group, ring, b: { id, x, y, z, own, name, items, left }, until }
+function bagMesh() {
+  const g = new THREE.Group(), body = new THREE.Group();
+  const box = (m, sx, sy, sz, x, y, z) => { const o = new THREE.Mesh(GEO.box, m); o.scale.set(sx, sy, sz); o.position.set(x, y, z); o.castShadow = true; body.add(o); };
+  box(BAG_MAT.canvas, 0.42, 0.2, 0.52, 0, 0.1, 0);   // the bag on its back
+  box(BAG_MAT.dark, 0.44, 0.05, 0.2, 0, 0.215, -0.17);   // the flap over its top
+  box(BAG_MAT.canvas, 0.3, 0.08, 0.22, 0, 0.23, 0.08);   // the front pocket
+  box(BAG_MAT.strap, 0.05, 0.02, 0.5, -0.12, 0.005, 0); box(BAG_MAT.strap, 0.05, 0.02, 0.5, 0.12, 0.005, 0);   // the straps under it
+  box(BAG_MAT.strap, 0.04, 0.03, 0.12, 0, 0.25, -0.27);   // the carry loop
+  body.rotation.y = Math.random() * 6.283; g.add(body);
+  const ring = new THREE.Mesh(GEO.ring, BAG_RING); ring.scale.setScalar(1.25); ring.position.y = 0.02; g.add(ring);
+  g.userData.noProbe = true;
+  return { g, ring };
+}
+function addBag(b) {
+  const had = bags.get(b.id);
+  if (had) { had.b = b; return; }   // the same bag, emptied a little: its contents change, it stays where it lies
+  const { g, ring } = bagMesh(), y = Number.isFinite(b.y) ? Math.max(b.y, terrainH(b.x, b.z) - 0.3) : terrainH(b.x, b.z);
+  g.position.set(b.x, y, b.z); scene.add(g); addMover(g, 0.7);
+  bags.set(b.id, { group: g, ring, b, until: performance.now() + (b.left || 0) });
+}
+function setBags(list) { clearBags(); for (const b of list || []) addBag(b); }
+function bagEnd(id) { const r = bags.get(id); if (!r) return; scene.remove(r.group); bags.delete(id); }
+function clearBags() { for (const r of bags.values()) scene.remove(r.group); bags.clear(); }
+const bagOf = id => (bags.get(id) || {}).b || null;
 const hint = $('mpItemHint');
 function tickItems(dt, now) {
   if (!STATE.mp) { if (!hint.hidden) hint.hidden = true; return; }
@@ -86,7 +129,16 @@ function tickItems(dt, now) {
     r.group.position.y = r.baseY + 0.06 + (Math.sin(now * 0.002 + id) * 0.5 + 0.5) * 0.08;
     if (!STATE.mpDead && d < nd) { nd = d; near = r; }
   }
-  if (near) { const t = KINDS[near.kind].name + ' · ' + Math.max(1, Math.round(nd)) + ' м — подойдите, чтобы подобрать'; if (hint.textContent !== t) hint.textContent = t; hint.hidden = false; }
+  let nearBag = null, bd = 8;
+  for (const r of bags.values()) {
+    const d = Math.hypot(r.group.position.x - P.x, r.group.position.z - P.z);
+    r.group.visible = d < 200;
+    if (!r.group.visible) continue;
+    r.ring.scale.setScalar(1.15 + 0.15 * Math.sin(now * 0.004 + r.b.id));
+    if (!STATE.mpDead && d < bd && d < nd) { bd = d; nearBag = r; }
+  }
+  if (nearBag) { const b = nearBag.b, t = (b.own === STATE.mpId ? 'Ваш рюкзак' : 'Рюкзак ' + b.name) + ' · ' + itemsLine(b.items, 4) + ' · ' + Math.max(1, Math.round(bd)) + ' м — подойдите, чтобы забрать'; if (hint.textContent !== t) hint.textContent = t; hint.hidden = false; }
+  else if (near) { const t = KINDS[near.kind].name + ' · ' + Math.max(1, Math.round(nd)) + ' м — подойдите, чтобы подобрать'; if (hint.textContent !== t) hint.textContent = t; hint.hidden = false; }
   else if (!hint.hidden) hint.hidden = true;
 }
 
@@ -140,6 +192,7 @@ const gunTag = w => (w.launcher ? 'граната рвётся от удара, 
 const fmt1 = x => (Math.round(x * 10) / 10).toString().replace('.', ',');
 const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const isGun = it => !!it && typeof it.i === 'number';
+const lent = k => !!(data && data.issued && data.issued[k] > 0);   // a thing the fight lent (the free kit): never dropped, never banked
 const isSight = k => k === 'sight' || k === 'optic';
 
 const box = $('mpInv'), body = $('mpInvBody'), meChip = $('mpInvMe');
@@ -275,7 +328,7 @@ function paint() {
   data.weapons.forEach((w, s) => {
     const r = R.w[s]; if (!r) return;
     const reloading = data.reloadW === s;
-    r.c.classList.toggle('on', w.on); r.c.classList.toggle('reloading', reloading);
+    r.c.classList.toggle('on', w.on); r.c.classList.toggle('reloading', reloading); r.c.classList.toggle('lent', lent('g' + w.i));
     r.c.setAttribute('aria-pressed', w.on ? 'true' : 'false');
     r.c.setAttribute('aria-label', w.name + (w.on ? ', в руках' : ', взять в руки — ' + w.key));
     r.key.textContent = w.key;
@@ -301,6 +354,7 @@ function paint() {
     const it = pk[n];
     r.c.classList.toggle('filled', !!it); r.c.classList.toggle('empty', !it);
     r.c.dataset.kind = !it ? '' : isGun(it) ? 'gun' : it.kind;
+    r.c.classList.toggle('lent', isGun(it) && lent('g' + it.i));
     if (it) { r.c.setAttribute('role', 'button'); r.c.tabIndex = 0; r.c.setAttribute('aria-label', it.name); }
     else { r.c.removeAttribute('role'); r.c.tabIndex = -1; r.c.removeAttribute('aria-label'); }
     setPic(r.pic, !it ? '' : isGun(it) ? 'g' + it.i : it.kind);
@@ -325,7 +379,7 @@ function showCard() {
   let x = hov && thing(hov.z, hov.i);
   if (!x) x = thing('w', Math.max(0, data.weapons.findIndex(w => w.on)));
   if (!x) return;
-  const sig = JSON.stringify([x, x.t === 'belt' || x.t === 'item' || x.t === 'att' ? [beltN(x.kind || 'med'), packN(x.kind), data.hp >= 100, data.sights] : 0, data.reloadKey]);
+  const sig = JSON.stringify([x, x.t === 'belt' || x.t === 'item' || x.t === 'att' ? [beltN(x.kind || 'med'), packN(x.kind), data.hp >= 100, data.sights] : 0, data.reloadKey, data.issued]);
   if (sig === cardSig) return;
   cardSig = sig;
   const card = refs.card; card.textContent = ''; card.dataset.t = x.t;
@@ -351,6 +405,7 @@ function showCard() {
     stat('дальность', w.range + ' м', w.range / maxRange);
     txt.append(stats);
     p(gunTag(w) + (w.launcher ? ' · барабан ' : ' · магазин ') + w.magSize + ' · перезарядка ' + fmt1(w.reloadMs / 1000) + ' с · прицел: ' + (w.attach ? SHORT[w.attach].toLowerCase() : 'нет'));
+    if (lent('g' + w.i)) p('Казённое: выдано на бой. После гибели не выпадает в рюкзак и на склад не уходит.').classList.add('inv-card-lent');
     hint.textContent = x.where === 'pack' ? 'Щелчок или ' + w.key + ' — поменять с оружием в руках · или перетащите на любой слот оружия'
       : w.on ? 'В руках · ' + data.reloadKey + ' — перезарядка · колесо мыши — второй ствол' : 'Щелчок или ' + w.key + ' — взять в руки';
   } else if (x.t === 'att') {
@@ -370,6 +425,8 @@ function showCard() {
     setPic(pic, k); title.textContent = BELT_NAME[k]; tag.textContent = 'разгрузка';
     p(ABOUT[k]);
     p('Готово: ' + n + ' из ' + beltMax(k) + (more ? ' · в рюкзаке ещё ' + more + ' — сами пополнят разгрузку' : ' · излишки ложатся в рюкзак'));
+    const ln = Math.min(n, (data.issued && data.issued[k]) || 0);
+    if (ln > 0) p('Из них казённых ' + ln + ' — тратятся первыми, после гибели не выпадают.').classList.add('inv-card-lent');
     hint.textContent = n <= 0 ? 'Нет — ищите на карте' : k === 'med' ? (data.hp >= 100 ? 'Здоровье полное · ' + beltKey(k) + ' — использовать' : 'Щелчок или ' + beltKey(k) + ' — использовать')
       : 'Щелчок или ' + beltKey(k) + ' — взять в руку · зажатая ЛКМ — сила броска';
   } else if (x.t === 'item') {
@@ -386,7 +443,7 @@ function showCard() {
     }
   } else {
     pic.classList.add('none'); title.textContent = 'Свободный слот'; tag.textContent = 'рюкзак';
-    p('Подбирайте вещи на карте — просто пройдите мимо. Ящик патронов пополняет запас каждого ствола (+' + AMMO_GIVE.join(' / +') + ').');
+    p('Подбирайте вещи на карте и из рюкзаков павших — просто пройдите мимо. Ящик патронов пополняет запас каждого ствола (+' + AMMO_GIVE.join(' / +') + ').');
     hint.textContent = (data.pack || []).filter(it => !it).length + ' свободно из ' + (data.pack || []).length;
   }
   card.append(pic, txt, hint);
@@ -490,4 +547,4 @@ window.addEventListener('keydown', e => { if (e.code === 'Escape' && open) { clo
 $('mpInvClose').onclick = closeInv;
 box.addEventListener('click', e => { if (e.target === box) closeInv(); });
 
-export { KINDS, SLOT_SVG, bindInv, setItems, itemBack, itemTook, clearItems, tickItems, renderInv, invTick, openInv, closeInv, toggleInv, invOpen };
+export { KINDS, SLOT_SVG, ITEM_SVG, ABOUT, SHORT, KEY_ORDER, gunTag, setPic, itemName, itemsLine, bindInv, setItems, itemBack, itemTook, clearItems, tickItems, renderInv, invTick, openInv, closeInv, toggleInv, invOpen, addBag, setBags, bagEnd, bagOf, clearBags };

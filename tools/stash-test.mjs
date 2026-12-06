@@ -1,0 +1,201 @@
+/* The stash tests, no browser needed: node tools/stash-test.mjs (npm test runs it).
+   1. The book (server/stash.mjs): a new stash has the starting coins, things and kit; the kit is cleaned (distinct
+      guns, a sight on a filled slot, the sight caps, the pack cells); the shop buys at the price and sells back at
+      ECON.sell; take moves out of the stash what of the kit it holds and leaves the kit as it was; put and earn; save.
+   2. The fight with the stash (server/game.mjs, opts.stash): the join takes the kit out of the stash over the free kit
+      (the free gun fills the slot the kit leaves empty, the lent things are marked); leaving alive puts the own things
+      back and never the lent ones; leaving right after a blow drops the backpack; a death drops the own things where
+      the body fell, the killer earns coins, another player walks over the backpack and takes them — a gun he holds
+      only lent becomes his own; the bag goes after ECON.bagMs; a bot a human killed may drop a little loot. */
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { ECON, INV, PACK, WEAPONS } from '../server/combat.mjs';
+import { cleanKit, createStash, kitCounts } from '../server/stash.mjs';
+import { createGame } from '../server/game.mjs';
+import { makePhysics } from '../server/physics.mjs';
+
+let pass = 0, fail = 0;
+const ok = (cond, name, extra = '') => { if (cond) { pass++; console.log('  ok   ' + name); } else { fail++; console.log('  FAIL ' + name + (extra ? ' — ' + extra : '')); } };
+
+/* ---------- 1. the book ---------- */
+console.log('the stash book:');
+{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dpils-stash-')), file = path.join(dir, 'stash.json');
+  const st = createStash({ file });
+  const v = st.view('Тест');
+  ok(v.coins === ECON.start.coins && v.items.g5 === 1 && v.items.sight === 1 && v.items.med === 2, 'a new stash has the starting coins and things', JSON.stringify(v));
+  ok(v.kit.guns[0] === 5 && v.kit.attach[0] === 'sight' && v.kit.pack.join() === 'med,med' && !Object.keys(v.short).length, 'and the starting kit, filled from the stash', JSON.stringify(v.kit));
+  ok(st.view('тест').coins === v.coins, 'the stash is the account\'s whatever the case of the nick');
+  ok(v.items.car_vaz2107 === 1 && v.kit.car === 'car_vaz2107' && st.car('Тест') === 'car_vaz2107', 'a new stash has a «семёрка» in the garage, chosen for the fight', JSON.stringify(v.kit));
+  // the kit is cleaned
+  const k = cleanKit({ guns: [2, 2], attach: ['optic', 'sight'], pack: ['g2', 'g0', 'g0', 'sight', 'sight', 'sight', 'med', 'junk', 5] });
+  ok(k.guns.join() === '2,' && k.attach[0] === 'optic' && k.attach[1] === null, 'the kit keeps distinct guns and sights on the filled slots', JSON.stringify(k));
+  ok(k.pack.join() === 'g0,sight,sight,med', 'the pack drops a gun of the slots, a repeated gun, the sights over the cap and the unknown keys', k.pack.join());
+  ok(cleanKit({ pack: Array(40).fill('med') }).pack.length === INV.packSlots, 'the pack fits its cells');
+  ok(JSON.stringify(kitCounts(k)) === JSON.stringify({ g2: 1, optic: 1, g0: 1, sight: 2, med: 1 }), 'the kit counts its things', JSON.stringify(kitCounts(k)));
+  // the shop
+  ok(st.buy('Тест', 'optic').ok && st.view('Тест').coins === ECON.start.coins - ECON.price.optic && st.view('Тест').items.optic === 1, 'buying takes the price and adds the thing');
+  ok(st.buy('Тест', 'g4', 5).error === 'coins', 'buying past the coins is refused');
+  ok(st.buy('Тест', 'rocket').error === 'bad-item', 'an unknown thing is not sold');
+  const c0 = st.view('Тест').coins;
+  ok(st.sell('Тест', 'optic').ok && st.view('Тест').coins === c0 + Math.floor(ECON.price.optic * ECON.sell) && !st.view('Тест').items.optic, 'selling gives back the share of the price');
+  ok(st.sell('Тест', 'optic').error === 'none', 'a thing the stash has not cannot be sold');
+  // the garage
+  st.earn('Гараж', 10000);
+  ok(st.buy('Гараж', 'car_uaz469').ok && st.view('Гараж').items.car_uaz469 === 1, 'a car is bought into the garage');
+  ok(st.buy('Гараж', 'car_uaz469').error === 'have', 'the garage keeps one car of a model');
+  ok(st.setKit('Гараж', { ...st.view('Гараж').kit, car: 'car_uaz469' }).ok && st.car('Гараж') === 'car_uaz469', 'the kit takes the chosen car to the fight');
+  ok(cleanKit({ car: 'car_tank' }).car === null && cleanKit({ car: 'car_gaz24' }).car === 'car_gaz24', 'the kit keeps only a known car');
+  st.setKit('Гараж', { car: 'car_gaz24' });
+  ok(st.view('Гараж').short.car_gaz24 === 1 && st.car('Гараж') === null, 'a car the garage has not is short and goes to no fight');
+  st.setKit('Гараж', { car: 'car_uaz469' }); st.take('Гараж');
+  ok(st.view('Гараж').items.car_uaz469 === 1 && st.car('Гараж') === 'car_uaz469', 'the join leaves the car in the garage');
+  ok(JSON.stringify(st.put('Гараж', { car_gaz24: 1 })) === '{}', 'the fight cannot put a car into the garage');
+  const c1 = st.view('Гараж').coins;
+  ok(st.sell('Гараж', 'car_uaz469').ok && st.view('Гараж').coins === c1 + Math.floor(ECON.price.car_uaz469 * ECON.sell) && st.view('Гараж').kit.car === null, 'a sold car leaves the garage and the kit');
+  // the kit and the take
+  ok(st.setKit('Тест', { guns: [5, 3], attach: ['sight', 'optic'], pack: ['med', 'med', 'med', 'nade'] }).ok, 'the kit is set');
+  const v2 = st.view('Тест');
+  ok(v2.short.g3 === 1 && v2.short.optic === 1 && v2.short.med === 1 && v2.short.nade === 1, 'the view says what the stash lacks for the kit', JSON.stringify(v2.short));
+  const got = st.take('Тест'), v3 = st.view('Тест');
+  ok(got.guns.join() === '5,' && got.attach[0] === 'sight' && got.attach[1] === null && got.pack.join() === 'med,med', 'take moves out what of the kit the stash holds', JSON.stringify(got));
+  ok(!v3.items.g5 && !v3.items.sight && !v3.items.med && v3.kit.guns.join() === '5,3', 'the things leave the stash, the kit stays as it was', JSON.stringify(v3));
+  ok(JSON.stringify(st.put('Тест', { g5: 1, sight: 1, med: 3, rocket: 4 })) === JSON.stringify({ g5: 1, sight: 1, med: 3 }), 'put stores the known things back');
+  ok(st.earn('Тест', 25) === v3.coins + 25, 'earn adds the coins');
+  st.save();
+  const again = createStash({ file });
+  ok(again.view('Тест').coins === v3.coins + 25 && again.view('Тест').items.med === 3, 'the stash is kept in its file');
+  ok(again.remove('Тест') && again.view('Тест').coins === ECON.start.coins, 'a removed stash starts anew');
+  fs.rmSync(dir, { recursive: true, force: true });
+}
+
+/* ---------- 2. the fight with the stash ---------- */
+function flatWorld() {
+  const buildingAt = () => null, ground = () => 0;
+  return { ...makePhysics(buildingAt, ground, null), ground, buildingAt, walkable: () => true };
+}
+function conn() {
+  const msgs = [];
+  return { msgs, send: m => msgs.push(JSON.parse(m)), close() {}, last: t => [...msgs].reverse().find(m => m.t === t), all: t => msgs.filter(m => m.t === t) };
+}
+const msg = (c, m) => c.handle.message(JSON.stringify(m));
+const seat = (g, c) => { c.handle = g.attach(c); return c; };
+// the accounts of the test: the key is the nick padded to 32 hex
+const keyOf = n => Buffer.from(n).toString('hex').padEnd(32, '0').slice(0, 32);
+const accounts = { byKey: k => { for (const n of ['Анна', 'Борис', 'Вера']) if (keyOf(n) === k) return { name: n }; return null; } };
+
+console.log('the fight with the stash:');
+{
+  let clock = 1e6;
+  const st = createStash({});
+  st.earn('Анна', 5000); st.buy('Анна', 'g6'); st.buy('Анна', 'optic'); st.buy('Анна', 'nade');
+  st.setKit('Анна', { guns: [6, null], attach: ['optic', null], pack: ['med', 'med', 'nade'], car: 'car_vaz2107' });
+  const g = createGame({ world: flatWorld(), area: { cx: 0, cz: 0 }, now: () => clock, name: 'stash', accounts, stash: st });
+  const A = seat(g, conn());
+  msg(A, { t: 'join', name: 'Анна', key: keyOf('Анна'), x: 0, z: 0, yaw: 0 });
+  const p = A.handle.player;
+  ok(p.loadout.join() === '6,3' && p.attach[6] === 'optic', 'the join puts the kit on: the SCAR-L with the optic in the first slot', p.loadout.join());
+  ok(p.issued.g3 === 1 && !p.issued.g6 && !p.issued.g0, 'the free pistol fills the empty slot and is lent; the rifle the kit pushed out is gone', JSON.stringify(p.issued));
+  ok(p.pack.filter(x => x !== null).length === 1 && p.meds === 2 && p.nades === 2, 'with the stash the pack carries only the kit (the stored grenade waits, the belt holds the lent ones)', JSON.stringify(p.pack) + ' ' + p.meds);
+  ok(!st.view('Анна').items.g6 && !st.view('Анна').items.optic && !st.view('Анна').items.med, 'the kit left the stash', JSON.stringify(st.view('Анна').items));
+  ok(A.last('spawn').issued && A.last('spawn').issued.g3 === 1, 'the spawn message marks the lent things');
+  ok(p.car === 'car_vaz2107' && A.last('hello').car === 'car_vaz2107' && st.view('Анна').items.car_vaz2107 === 1, 'the car of the kit goes to the fight with the player and stays in the garage');
+  // a grenade thrown is a lent one first
+  clock += 3000;
+  msg(A, { t: 'throw', dx: 0, dy: 0.3, dz: -1 });
+  ok(p.issued.nade === 1 && p.nades === 2 && !p.pack.includes('nade'), 'a thrown grenade is a lent one; the own one refills the belt', JSON.stringify(p.issued));
+  // leaving alive: the own things go back, the lent ones do not
+  A.handle.close();
+  const v = st.view('Анна');
+  ok(v.items.g6 === 1 && v.items.optic === 1 && v.items.med === 2 && v.items.nade === 1 && !v.items.g3 && !v.items.smoke, 'leaving alive puts the own things back into the stash, never the lent ones', JSON.stringify(v.items));
+  ok(g.bags.size === 0, 'no backpack is left behind');
+  // join again: the same kit comes back out of the stash
+  const A2 = seat(g, conn());
+  msg(A2, { t: 'join', name: 'Анна', key: keyOf('Анна'), x: 0, z: 0, yaw: 0 });
+  const p2 = A2.handle.player;
+  ok(p2.loadout[0] === 6 && p2.attach[6] === 'optic', 'the next join takes the same kit again');
+  // a blow, then leaving at once: the backpack drops as a death would
+  const B = seat(g, conn());
+  msg(B, { t: 'join', name: 'Борис', key: keyOf('Борис'), x: 5, z: 0, yaw: 0 });
+  const q = B.handle.player;
+  clock += 3000;
+  msg(A2, { t: 'state', x: 0, y: 1.7, z: 0, yaw: 0, pitch: 0 }); msg(B, { t: 'state', x: 5, y: 1.7, z: 0, yaw: 0, pitch: 0 });
+  q.protectUntil = 0; p2.protectUntil = 0;
+  // B shoots A2 once with his pistol
+  msg(B, { t: 'shoot', w: 3, rays: [[-1, 0, 0]] }); clock += 100; g.stepBullets();
+  ok(p2.hp < 100 && p2.hurtAt > 0, 'the pistol hurts', String(p2.hp));
+  A2.handle.close();
+  const bag = [...g.bags.values()][0];
+  ok(bag && bag.items.g6 === 1 && bag.items.optic === 1 && bag.name === 'Анна', 'leaving right after a blow drops the backpack', JSON.stringify(bag && bag.items));
+  ok(!st.view('Анна').items.g6, 'and nothing goes back into the stash');
+  // Борис walks over it: the SCAR-L and the optic are his now
+  q.x = bag.x; q.z = bag.z; g.stepBags();
+  ok(q.pack.includes(6) && q.pack.includes('optic') && !g.bags.size, 'another player takes the backpack by walking over it', JSON.stringify(q.pack));
+  ok(B.last('bagTook') && B.last('bagTook').items.g6 === 1 && B.last('bagTook').name === 'Анна', 'the pickup tells him what and whose');
+  B.handle.close();
+  ok(st.view('Борис').items.g6 === 1 && st.view('Борис').items.optic === 1, 'he leaves alive: the trophies are in his stash', JSON.stringify(st.view('Борис').items));
+  g.stop();
+}
+
+console.log('the kill, the coins and the bot loot:');
+{
+  let clock = 1e6;
+  const st = createStash({});
+  st.setKit('Вера', { guns: [5, null], attach: ['sight', null], pack: [] });
+  const g = createGame({ world: flatWorld(), area: { cx: 0, cz: 0 }, now: () => clock, name: 'coins', accounts, stash: st });
+  const V = seat(g, conn()), A = seat(g, conn());
+  msg(V, { t: 'join', name: 'Вера', key: keyOf('Вера'), x: 0, z: 0, yaw: 0 });
+  msg(A, { t: 'join', name: 'Анна', key: keyOf('Анна'), x: 3, z: 0, yaw: 0 });
+  const v = V.handle.player, a = A.handle.player;
+  clock += 3000;
+  msg(V, { t: 'state', x: 0, y: 1.7, z: 0, yaw: 0, pitch: 0 }); msg(A, { t: 'state', x: 3, y: 1.7, z: 0, yaw: 0, pitch: 0 });
+  v.protectUntil = a.protectUntil = 0;
+  const coins0 = st.view('Анна').coins;
+  for (let k = 0; k < 12 && v.alive; k++) { msg(A, { t: 'shoot', w: 3, rays: [[-1, 0, 0]] }); clock += 200; g.stepBullets(); }
+  ok(!v.alive, 'Вера falls', String(v.hp));
+  const got = st.view('Анна').coins - coins0;
+  ok(got === ECON.kill || got === ECON.kill + ECON.head, 'the killer earns the coins of a kill', String(got));
+  ok(A.last('coins') && A.last('coins').why === 'kill' && A.last('coins').coins === st.view('Анна').coins, 'the page hears the new balance');
+  const bag = [...g.bags.values()].find(b => b.own === v.id);
+  ok(bag && bag.items.g5 === 1 && bag.items.sight === 1 && !bag.items.g3, 'her backpack holds the kit, not the lent pistol', JSON.stringify(bag && bag.items));
+  // Анна came with the starting kit — her own M4A1: a gun she already owns stays in the bag
+  const before = a.pack.slice();
+  a.x = bag.x; a.z = bag.z; g.stepBags();
+  ok(a.pack.includes('sight'), 'the sight is taken', JSON.stringify(a.pack));
+  ok(bag.items.g5 === 1 && g.bags.size === 1, 'a gun she already owns stays in the backpack', JSON.stringify(bag.items) + ' ' + JSON.stringify(before));
+  // the bag goes after ECON.bagMs
+  clock += ECON.bagMs + 1; g.stepBags();
+  ok(g.bags.size === 0 && A.last('bagEnd'), 'the backpack is gone after its time');
+  // a gun held only lent is made the own one by a bag that has it
+  const b2 = { id: 999, x: a.x, y: 0, z: a.z, own: 0, name: 'x', items: { g3: 1 }, until: clock + 1000 };
+  ok(a.issued.g3 === 1, 'the free pistol is lent');
+  g.bags.set(999, b2); g.stepBags();
+  ok(!a.issued.g3 && !g.bags.size, 'a pistol from a backpack makes the lent one her own');
+  // a bot a human killed may drop loot; the chances are rolled, so roll many
+  const r0 = Math.random; let seq = 0; Math.random = () => (seq++ % 2 ? 0.001 : 0.002);   // every chance passes
+  const bot = g.addBot('easy'); bot.protectUntil = 0; bot.x = a.x - 3; bot.z = a.z; bot.y = 1.7; bot.hist.length = 0; bot.bot.target = 0;
+  for (let k = 0; k < 20 && bot.alive; k++) { msg(A, { t: 'state', x: a.x, y: 1.7, z: a.z, yaw: 0, pitch: 0 }); msg(A, { t: 'shoot', w: 3, rays: [[-1, 0, 0]] }); clock += 200; g.stepBullets(); bot.x = a.x - 3; bot.z = a.z; }
+  Math.random = r0;
+  const bb = [...g.bags.values()].find(b => b.own === bot.id);
+  ok(!bot.alive && bb && bb.items.med >= 1 && bb.items.optic >= 1, 'a bot a human killed drops a little loot', JSON.stringify(bb && bb.items));
+  ok(bb && Object.keys(bb.items).filter(k => /^g\d$/.test(k)).length === 1, 'its lent guns stay with it: only the one rolled gun drops', JSON.stringify(bb && bb.items));
+  ok(A.last('coins').why === 'kill', 'a bot kill earns coins too');
+  g.stop();
+}
+
+console.log('without the stash (the training):');
+{
+  let clock = 1e6;
+  const g = createGame({ world: flatWorld(), area: { cx: 0, cz: 0 }, now: () => clock, name: 'train' });
+  const A = seat(g, conn());
+  msg(A, { t: 'join', name: 'Ученик', x: 0, z: 0, yaw: 0 });
+  const p = A.handle.player;
+  ok(p.loadout.join() === '0,3' && p.pack.filter(w => typeof w === 'number').length === PACK.filter(w => w != null).length && Object.keys(p.issued).filter(k => /^g/.test(k)).length === WEAPONS.length, 'the full free kit of every gun, all lent', JSON.stringify(p.issued));
+  A.handle.close();
+  ok(g.bags.size === 0 && !A.last('coins'), 'leaving banks nothing and earns nothing');
+  g.stop();
+}
+
+console.log((fail ? fail + ' FAILED, ' : 'all ') + pass + (fail ? ' passed' : ' tests passed'));
+process.exit(fail ? 1 : 0);
