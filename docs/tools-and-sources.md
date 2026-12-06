@@ -9,7 +9,6 @@
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
 | Claude | claude/magical-hamilton-fh8tt9 | Фото-текстуры земли (трава, асфальт, брусчатка, гравий) | src/render/textures.js, textures/detail_*.webp |
-| Claude | claude/dinaburg-sphere-redesign-a33c7e | Новый купол-сфера «Штурма Динабурга»: подъём, оболочка, распад | src/game/siege.js, src/game/sfx.js (звуки купола) |
 
 ## Автономный цикл улучшений
 

@@ -1,28 +1,31 @@
 /* The dome of the «Штурм Динабурга» siege: the shield that stands over the fortress for the two minutes of the prep
-   (src/game/siege.js runs the event on the page, server/game.mjs the rules). It is not a painted grid on a smooth
-   shell: it is a geodesic dome of real plates — a Goldberg tiling of the sphere (the dual of an icosphere: hexagons and
-   twelve pentagons, one of them the keystone at the crown), laid on the low ellipsoid the server shares (SIEGE.domeR,
-   SIEGE.domeSquash) by the arc of its meridian, so the plates keep their size from the foot to the crown. Each plate is
-   six glass wedges round a jittered apex: a faceted gem that throws the sun back facet by facet, with a hot rim, a
-   bevel and the thin seams of its wedges in metres (constant width, no derivatives).
+   (src/game/siege.js runs the event on the page, server/game.mjs the rules). A whole skin of force on the low
+   ellipsoid the server shares (SIEGE.domeR, SIEGE.domeSquash): no grid on it — every pattern of the field is worked
+   out per pixel from the place on the shell, so nothing in it follows the triangles under it. The mesh is a Goldberg
+   tiling (the dual of an icosphere, laid on the ellipsoid by the arc of its meridian so the cells keep their size from
+   the foot to the crown), each cell cut into six wedges round a jittered apex, seamless while the dome stands: the
+   wedges are there for the fall, when every one of them tears off as a shard of its own.
 
    All the motion is on the GPU, one draw per pass, a handful of uniforms per frame:
    - the rise (DOME_RISE in server/combat.mjs, the server stops bullets on the same front): a fuse of light runs round
-     the foot both ways from the north, ten ribs climb the meridians and meet at the crown in a star, then four thousand
-     plates fly in from outside, spinning, and lock into place from the foot up behind a crawl of lightning; a pulse of
-     light runs down from the crown when the shell closes;
-   - the idle field: an energy flow over the plates, a charge climbing the shell, two rivers of light streaming round it
-     on slowly turning great circles, cells flashing as they charge, lightning crawling over the glass, a curtain of
+     the foot both ways from the north, ten ribs climb the meridians and meet at the crown in a star, then the skin
+     grows up from the foot behind a ragged front of light, a crawl of lightning along it; a pulse of light runs down
+     from the crown when the shell closes, and the ribs fade;
+   - the idle field: clear blue-tinted glass (the fortress shows through it, a thin-film rainbow and the sky by the
+     silhouette, the rim held to a few pixels of it), veins of charge — the contour lines of a slowly warped noise —
+     wandering over it in drifting patches, a finer set flowing the other way, a charge climbing the shell, two rivers
+     of light with violet packets on slowly turning great circles, lightning crawling over the glass, a curtain of
      light at the foot, sparks thrown up from the ring, motes drifting inside, the shell lighting the fortress;
-   - a hit (a bullet, a body thrown against the field): a ripple runs out over the plates and pushes them in, a bolt
-     cracks from the point, the plate rings;
+   - a hit (a bullet, a body thrown against the field): a flare at the point, a ring of light running out over the
+     skin and denting it, a bolt cracking from the point, an electric slap;
    - the fall at the start of the assault (no camera move: the show plays in the world): the field overloads and
-     strobes white-hot while the plates shake, the crown bursts and the break runs down to the foot, every wedge tears
-     off and tumbles down as a shard of its own (twenty-five thousand of them, ballistic in the vertex shader), white at
-     the break and cooling to orange, the shockwave rings the ramparts, the light flashes and the earth jolts; the
-     shards land, lie glowing on the ground and burn away from their rims.
+     strobes white-hot while the skin shivers, the crown bursts and a band of cracks runs down to the foot, every wedge
+     tears off and tumbles down as a splinter of the field's glass (twenty-five thousand of them, ballistic in the
+     vertex shader), white-hot at the break and cooling to the field's blue, the shockwave rings the ramparts, the
+     light flashes and the earth jolts; the shards land, lie glowing on the ground and burn away from their rims.
    The shaders are compiled beside the page (compileAsync, as the race's columns in src/game/holy.js) before the dome
-   is first shown. Without the HDR pipeline (POST off) the light is squeezed under 1 (LDR). */
+   is first shown. Without the HDR pipeline (POST off) the light is squeezed under 1 (LDR); on a phone (coarse
+   pointer) the finer currents are left out (LITE). */
 import * as THREE from 'three';
 import { POST, U, camera, renderer, scene } from '../render/renderer.js';
 import { terrainH } from '../world/terrain.js';
@@ -33,13 +36,13 @@ import { quake } from './nades.js';
 
 export const siegeAudio = { up: null, down: null, hit: null, hum: null };   // mp.js wires it to the game's one audio context (sfx.js dome voices)
 const SQ = SIEGE.domeSquash;
-const SHIELD = new THREE.Color('#57c8ff');
+// the palette: electric cyan at the foot deepening into royal blue at the crown, violet in the packets of charge
+const COL_A = new THREE.Color('#22d3ff'), COL_B = new THREE.Color('#2f5bff'), COL_C = new THREE.Color('#a66bff');
 const coarse = (() => { try { return matchMedia('(pointer: coarse)').matches; } catch (e) { return false; } })();
 const FREQ = coarse ? 18 : 28;   // the icosphere's frequency: ~4200 plates about 16 m across on a desktop, ~1700 on a phone
-const INSET = 0.94;   // the plates are drawn in from their corners: a dark seam between them
 const G = 22;   // the shards fall a little faster than a stone: the rain lasts four seconds, not six
 // the timeline of the rise (seconds after the dome went up) and of the fall (seconds after it began)
-const RISE = { ring: 0.7, rib0: 0.35, rib1: 1.5, fly: 0.75, close: DOME_RISE.t0 + DOME_RISE.span + DOME_RISE.jit + 0.15 };
+const RISE = { ring: 0.7, rib0: 0.35, rib1: 1.5, close: DOME_RISE.t0 + DOME_RISE.span + DOME_RISE.jit + 0.15 };
 const FALL = { brk: 0.85, spread: 1.2, end: 9.5 };
 const NR = 10, NPR = 44, NB = 18, NBP = 20;   // the ribs and their points; the pool of lightning bolts and their points
 
@@ -129,7 +132,7 @@ function shellGeometry(R, ox, oy, oz) {
     const n = pts[i], t1 = nrm3(Math.abs(n[1]) < 0.95 ? cross3(n, [0, 1, 0]) : cross3(n, [1, 0, 0])), t2 = cross3(n, t1);
     const ring = adj[i].map(ti => cen[ti]).sort((a, b) => Math.atan2(dot3(a, t2), dot3(a, t1)) - Math.atan2(dot3(b, t2), dot3(b, t1)));
     const cc = toShell(n, R, RY), cn = shellN(cc, R, RY), seed = Math.random(), h = Math.max(0, cc[1] / RY);
-    const k = ring.map(c => { const q = toShell(c, R, RY); return [cc[0] + (q[0] - cc[0]) * INSET, cc[1] + (q[1] - cc[1]) * INSET, cc[2] + (q[2] - cc[2]) * INSET]; });
+    const k = ring.map(c => toShell(c, R, RY));   // no seam between the plates: the skin is whole until it breaks
     // the apex off the centre: the six wedges are six different shards, not slices of a pie
     const j0 = Math.floor(Math.random() * k.length), j1 = (j0 + 2) % k.length, r1 = (Math.random() * 2 - 1) * 0.24, r2 = (Math.random() * 2 - 1) * 0.14;
     const ap = [0, 1, 2].map(c => cc[c] + (k[j0][c] - cc[c]) * r1 + (k[j1][c] - cc[c]) * r2);
@@ -243,71 +246,44 @@ function pointsGeometry(R, RY, ox, oy, oz) {
 /* ---------- the shaders ---------- */
 const PLATE_VS = `
 #define G ${G.toFixed(1)}
-uniform float uRiseT; uniform float uFallT; uniform float uTime; uniform float uR; uniform float uRy; uniform vec3 uRise; uniform vec4 uHits[8]; uniform float uMotion;
+uniform float uFallT; uniform float uTime; uniform float uR; uniform float uRy; uniform vec4 uHits[8]; uniform float uMotion;
 attribute vec3 aPiv; attribute vec4 aCell; attribute vec3 aEdge; attribute vec3 aVel; attribute vec2 aMisc;
-varying vec3 vW; varying vec3 vN; varying vec3 vEdge; varying vec4 vS; varying vec4 vF; varying float vDist;
+varying vec3 vW; varying vec3 vL; varying vec3 vN; varying vec3 vEdge; varying vec4 vS; varying vec4 vF; varying float vDist;
 float h11(float x) { return fract(sin(x * 91.3458) * 47453.5453); }
 vec3 rotAx(vec3 v, vec3 k, float a) { float c = cos(a), s = sin(a); return v * c + cross(k, v) * s + k * dot(k, v) * (1.0 - c); }
 void main() {
   vec3 c = aCell.xyz, p = position; float seed = aCell.w, ws = aMisc.x;
-  vec3 n = normalize(vec3(c.x / (uR * uR), c.y / (uRy * uRy), c.z / (uR * uR)));
+  vec3 n = normalize(vec3(p.x / (uR * uR), p.y / (uRy * uRy), p.z / (uR * uR)));   // the shell's own normal at the vertex: smooth from plate to plate
   float h = clamp(c.y / uRy, 0.0, 1.0);
-  float flash = 0.0, alpha = 1.0, hot = 0.0, ember = 0.0, dis = 0.0, gone = 0.0;
-  // the rise: the plate flies in from outside and below, spinning and growing, and locks into its place with a flash
-  float tLock = uRise.x + uRise.y * pow(max(h, 1e-4), 0.9) + seed * uRise.z;
-  float k = clamp((uRiseT - tLock + ${RISE.fly.toFixed(2)}) / ${RISE.fly.toFixed(2)}, 0.0, 1.0);
-  if (k < 1.0) {
-    float e = 1.0 - k, e3 = e * e * e;
-    p = c + rotAx(p - c, n, e3 * (2.5 + seed * 5.0)) * (1.0 - 0.8 * e3) + n * (e3 * (50.0 + 60.0 * seed)) - vec3(0.0, 30.0 * e3, 0.0);
-    alpha = smoothstep(0.0, 0.3, k);
-    flash = 1.3 * e;
-  } else flash = 2.4 * exp(-(uRiseT - tLock) * 4.5);
-  // the shell closed: a pulse of light runs down from the crown to the foot
-  float pu = uRiseT - ${RISE.close.toFixed(2)};
-  if (pu > 0.0 && pu < 1.5) { float q = (h - 1.0 + pu / 1.15) * 6.0; flash += 1.8 * exp(-q * q); }
-  // the idle field: a slow flow over the plates and a charge climbing the shell
-  float energy = 0.5 + 0.5 * sin(dot(c, vec3(0.011, 0.016, 0.009)) + uTime * 0.55) * sin(dot(c, vec3(-0.012, 0.007, 0.014)) - uTime * 0.42);
-  float bp = fract(h * 0.85 - uTime * 0.11);
-  energy += smoothstep(0.0, 0.05, bp) * (1.0 - smoothstep(0.05, 0.18, bp)) * 0.9;
-  // two rivers of light streaming round the shell on slowly turning great circles, packets of charge running along
-  vec3 un = normalize(c / vec3(uR, uRy, uR));
-  for (int r = 0; r < 2; r++) {
-    float fr = float(r);
-    vec3 pl = normalize(vec3(sin(uTime * 0.05 + fr * 2.1), 0.55 + 0.3 * fr, cos(uTime * 0.04 + fr * 1.7)));
-    vec3 e1 = normalize(cross(pl, vec3(0.001, 1.0, 0.0))), e2 = cross(pl, e1);
-    float dd = dot(un, pl), ang = atan(dot(un, e2), dot(un, e1));
-    float pk = 0.5 + 0.5 * sin(ang * 5.0 - uTime * (1.6 + fr * 0.7)); pk *= pk; pk *= pk; pk *= pk;
-    energy += exp(-dd * dd * 900.0) * (0.25 + 1.6 * pk);
-  }
-  // a few cells flash as they charge
-  float q2 = floor(uTime * 1.3 + seed * 7.0), ft = fract(uTime * 1.3 + seed * 7.0);
-  flash += step(0.985, h11(seed * 131.0 + q2)) * (1.0 - ft) * (1.0 - ft) * 1.6;
-  // the hits: a ring running out over the plates from the point, pushing them in
+  float crack = 0.0, hot = 0.0, ember = 0.0, dis = 0.0, gone = 0.0;
+  // a hit dents the field: a ring running out from the point pushes the glass in — by the vertex, not by the plate,
+  // so the shell bends as one skin
   float push = 0.0;
   for (int i = 0; i < 8; i++) {
     vec4 hh = uHits[i]; float age = uTime - hh.w;
     if (age > 0.0 && age < 1.6) {
-      float d = distance(c, hh.xyz), q = (d - age * 110.0) * 0.07;
-      float ring = exp(-q * q) * (1.0 - age / 1.6), core = exp(-d * 0.06) * exp(-age * 5.0);
-      flash += ring * 1.4 + core * 3.0; push += ring * 1.8 + core * 2.5;
+      float d = distance(p, hh.xyz), q = (d - age * 110.0) * 0.06;
+      push += exp(-q * q) * (1.0 - age / 1.6) * 1.8 + exp(-d * 0.06) * exp(-age * 5.0) * 2.5;
     }
   }
   p -= n * push * uMotion;
-  n = normalize(n + (vec3(h11(ws * 1.7), h11(ws * 4.3), h11(ws * 6.1)) - 0.5) * 0.07);   // each wedge a facet of its own: the sun glints facet by facet
-  // the fall: the overload shakes the plates white-hot, then the break runs down from the crown and every wedge
-  // tears off as a shard: thrown, spinning, falling, lying down where it lands and burning away
+  // the fall: the overload sets the skin shivering white-hot, cracks run through it just before it gives, then the
+  // break runs down from the crown and every wedge tears off as a shard: thrown, spinning, falling, lying down where it
+  // lands and burning away
   if (uFallT >= 0.0) {
     float ov = clamp(uFallT / ${FALL.brk.toFixed(2)}, 0.0, 1.0);
     float t = uFallT - (${FALL.brk.toFixed(2)} + ${FALL.spread.toFixed(2)} * (1.0 - h) + seed * 0.22 + ws * 0.1);
     if (t <= 0.0) {
       hot = ov * ov + smoothstep(-0.2, 0.0, t);
-      p += n * sin(uTime * 70.0 + seed * 60.0) * ov * ov * 0.9 * uMotion;
+      crack = smoothstep(-0.16, -0.02, t);   // only at the break front: a ragged band of cracks running down the shell
+      p += n * sin(uTime * 70.0 + dot(position, vec3(0.09, 0.13, 0.07))) * ov * ov * 0.9 * uMotion;
     } else {
       float tl = aMisc.y, tt = min(t, tl);
+      vec3 fn = normalize(normalize(vec3(c.x / (uR * uR), c.y / (uRy * uRy), c.z / (uR * uR))) + (vec3(h11(ws * 1.7), h11(ws * 4.3), h11(ws * 6.1)) - 0.5) * 0.15);
       vec3 ax = normalize(vec3(h11(ws * 3.1) - 0.5, h11(ws * 5.7) - 0.5, h11(ws * 7.3) - 0.5) + vec3(0.001, 0.002, 0.0));
       float w = (1.6 + 4.4 * h11(ws * 9.9)) * (h11(ws * 2.3) > 0.5 ? 1.0 : -1.0) * tt;
       vec3 o = rotAx(p - aPiv, ax, w);
-      n = rotAx(n, ax, w);
+      n = rotAx(fn, ax, w);
       if (t > tl) { float fl = min(1.0, (t - tl) * 5.0); o.y *= max(0.05, 1.0 - fl); n = normalize(mix(n, vec3(0.0, n.y < 0.0 ? -1.0 : 1.0, 0.0), fl)); }
       p = aPiv + aVel * tt + vec3(0.0, -0.5 * G * tt * tt, 0.0) + o;
       gone = 1.0; ember = 2.2 * exp(-t * 0.85) + 0.3;
@@ -315,18 +291,72 @@ void main() {
     }
   }
   vec4 wp = modelMatrix * vec4(p, 1.0);
-  vW = wp.xyz; vN = n; vEdge = aEdge; vDist = distance(cameraPosition, wp.xyz);
-  vS = vec4(energy, flash, hot, alpha); vF = vec4(ember, dis, gone, ws);
+  vW = wp.xyz; vL = position; vN = n; vEdge = aEdge; vDist = distance(cameraPosition, wp.xyz);
+  vS = vec4(push, crack, hot, 0.0); vF = vec4(ember, dis, gone, ws);
   gl_Position = projectionMatrix * viewMatrix * wp;
 }`;
 // premultiplied: the glass dims what is behind it by its own alpha and adds its reflection, the light of the field is
-// added on top whatever the alpha (CustomBlending ONE, ONE_MINUS_SRC_ALPHA)
+// added on top whatever the alpha (CustomBlending ONE, ONE_MINUS_SRC_ALPHA). Every pattern is worked out per pixel
+// from the place on the shell (vL), so nothing in the field follows the plates
 const PLATE_FS = `
-uniform vec3 uColor; uniform vec3 uSunDir; uniform vec3 uSunCol; uniform float uNight; uniform float uStrobe; uniform float uTime;
-varying vec3 vW; varying vec3 vN; varying vec3 vEdge; varying vec4 vS; varying vec4 vF; varying float vDist;
+uniform vec3 uColA; uniform vec3 uColB; uniform vec3 uColC; uniform vec3 uSunDir; uniform vec3 uSunCol; uniform float uNight; uniform float uStrobe;
+uniform float uTime; uniform float uOutside; uniform float uRiseT; uniform float uR; uniform float uRy; uniform vec3 uRise; uniform vec4 uHits[8];
+varying vec3 vW; varying vec3 vL; varying vec3 vN; varying vec3 vEdge; varying vec4 vS; varying vec4 vF; varying float vDist;
+float hash3(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float vnoise(vec3 x) {
+  vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(hash3(i), hash3(i + vec3(1.0, 0.0, 0.0)), f.x), mix(hash3(i + vec3(0.0, 1.0, 0.0)), hash3(i + vec3(1.0, 1.0, 0.0)), f.x), f.y),
+             mix(mix(hash3(i + vec3(0.0, 0.0, 1.0)), hash3(i + vec3(1.0, 0.0, 1.0)), f.x), mix(hash3(i + vec3(0.0, 1.0, 1.0)), hash3(i + vec3(1.0, 1.0, 1.0)), f.x), f.y), f.z);
+}
 float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 void main() {
-  if (vS.w < 0.01) discard;
+  vec3 un = normalize(vL / vec3(uR, uRy, uR));
+  float h = clamp(vL.y / uRy, 0.0, 1.0), t = uTime;
+  // the hits: a ring of light running out over the skin from the point, a flare at the point itself
+  float ring = 0.0, core = 0.0;
+  for (int i = 0; i < 8; i++) {
+    vec4 hh = uHits[i]; float age = t - hh.w;
+    if (age > 0.0 && age < 1.6) {
+      float d = distance(vL, hh.xyz), q = (d - age * 110.0) / (4.0 + age * 10.0), k = 1.0 - age / 1.6;
+      ring += exp(-q * q) * k * k; core += exp(-d * 0.045) * exp(-age * 4.0);
+    }
+  }
+  // the currents of the field: the contour lines of a slowly warped noise — veins of charge that wander over the
+  // glass, gather, part and fade, never the same twice; a finer set flows the other way under them, and the whole
+  // net of them breathes in drifting patches. Worked out before any discard (fwidth keeps the lines a pixel or two wide)
+  vec3 wq = un * 2.2 + vec3(0.0, -t * 0.045, t * 0.03);
+#ifdef LITE
+  vec3 warp = vec3(vnoise(wq) - 0.5, 0.0, 0.0);
+#else
+  vec3 warp = vec3(vnoise(wq), vnoise(wq + 17.3), vnoise(wq + 41.7)) - 0.5;
+#endif
+  float n1 = vnoise(un * 3.4 + warp * 1.7 + vec3(t * 0.02, -t * 0.05, 0.0) + ring * 0.07);
+  float d1 = abs(n1 - 0.5), w1 = fwidth(n1) + 0.003;
+  float vein = 1.0 - smoothstep(0.0, w1 * 1.5, d1), veinGlow = exp(-d1 * 38.0);
+#ifdef LITE
+  float fine = 0.0;
+#else
+  float n2 = vnoise(un * 8.5 - warp * 0.9 + vec3(0.0, t * 0.08, -t * 0.03));
+  float d2 = abs(n2 - 0.5), fine = (1.0 - smoothstep(0.0, (fwidth(n2) + 0.003) * 1.2, d2)) * 0.45 + exp(-d2 * 28.0) * 0.1;
+#endif
+  // the view: the rim of the field is held to the silhouette in pixels (ndv over its own screen derivative), not by a
+  // power of the fresnel term — the dome is low, and from the ground nearly all of it is seen at a grazing look
+  vec3 V = normalize(cameraPosition - vW), N = normalize(vN);
+#ifdef BACK
+  N = -N;   // the inner face (three.js draws a BackSide material with the winding flipped: gl_FrontFacing says nothing here)
+#endif
+  float ndv = clamp(dot(N, V), 0.0, 1.0), f1 = 1.0 - ndv, f2 = f1 * f1, f4 = f2 * f2;
+  float px = ndv / max(fwidth(ndv), 1e-5);
+  // the rise: the skin grows up from the foot behind a ragged front of light (the server stops bullets on the same
+  // front, domeFront in server/combat.mjs: it lags this one by the jitter, so no bullet stops on empty air)
+  float alpha = 1.0, front = 0.0;
+  if (uRiseT < ${(RISE.close + 0.5).toFixed(2)}) {
+    float jit = vnoise(un * 9.0) * 0.7 + vnoise(un * 27.0) * 0.3;
+    float e = uRiseT - (uRise.x + uRise.y * pow(max(h, 1e-4), 0.9) + jit * uRise.z);
+    if (e < 0.0) discard;
+    front = exp(-e * 4.0) * 1.6 + (1.0 - smoothstep(0.0, 0.07, e)) * 7.0;
+    alpha = smoothstep(0.0, 0.6, e);
+  }
   // a landed shard burns away from its rim inward, its edge glowing
   float burn = 0.0;
   if (vF.y > 0.0) {
@@ -334,43 +364,75 @@ void main() {
     if (m < th) discard;
     burn = 1.0 - smoothstep(0.0, 0.08, m - th);
   }
-  vec3 V = normalize(cameraPosition - vW), N = normalize(vN);
-  if (!gl_FrontFacing) N = -N;
-  float ndv = clamp(dot(N, V), 0.0, 1.0), f1 = 1.0 - ndv, f2 = f1 * f1, f4 = f2 * f2;
-  // the rim, the bevel inside it and the seams of the wedges, in metres: about a pixel wide far away
-  float lw = clamp(0.3 + vDist * 0.0017, 0.3, 4.5);
-  float rim = 1.0 - smoothstep(0.0, lw, vEdge.x);
-  float bevel = 1.0 - smoothstep(0.0, lw * 0.6, abs(vEdge.x - 1.2 - lw));
-  float facet = 1.0 - smoothstep(0.0, lw * 0.4, min(vEdge.y, vEdge.z));
-  float far = smoothstep(1500.0, 3200.0, vDist);
-  rim = mix(rim, 0.2, far); bevel *= 1.0 - far; facet *= 1.0 - far;
-  float energy = vS.x, flash = vS.y, hot = clamp(vS.z, 0.0, 1.0);
-  // the glass: the sky (or the ground) in it and the sun's glint on its facet
-  vec3 R = reflect(-V, N);
-  float up = clamp(R.y, 0.0, 1.0);
-  vec3 sky = mix(mix(vec3(0.62, 0.74, 0.88), vec3(0.05, 0.07, 0.12), uNight), mix(vec3(0.12, 0.3, 0.68), vec3(0.008, 0.015, 0.04), uNight), sqrt(up));
-  sky = mix(sky, vec3(0.08, 0.09, 0.08) * (1.0 - uNight * 0.8), step(R.y, 0.0) * 0.7);
-  float sp = max(dot(R, uSunDir), 0.0);
-  vec3 glint = uSunCol * (pow(sp, 1400.0) * 90.0 + pow(sp, 90.0) * 1.2) * mix(1.0, 0.25, uNight);
-  float aBody = (0.06 + 0.45 * f2 + 0.35 * f4) * vS.w;
-  vec3 glass = mix(uColor * 0.16 + vec3(0.0, 0.015, 0.04), sky, 0.3 + 0.55 * f2);
-  // the light of the field
-  float em = rim * (1.4 + 2.6 * energy) + bevel * (0.25 + 0.5 * energy) + facet * 0.3 + f4 * 1.2 + 0.04 + 0.1 * energy;
-  em += flash * (rim * 2.8 + bevel * 0.8 + 0.3);
-  vec3 emi = uColor * em * mix(1.0, 0.6, uNight);
-  // the overload: the plates go white-hot and strobe
-  float st = mix(1.0, 0.55 + 0.45 * sin(uTime * 53.0 + vF.w * 6.0), uStrobe);
-  emi = mix(emi, vec3(1.0, 0.96, 0.88) * (em * 1.8 + 1.2) * st, hot * 0.85);
-  // a shard: white at the break, orange as it cools, an ember on the ground
-  if (vF.z > 0.5) {
-    float e = vF.x;
-    vec3 ec = e > 1.0 ? mix(vec3(1.0, 0.42, 0.1), vec3(1.0, 0.93, 0.8), clamp(e - 1.0, 0.0, 1.0)) : mix(uColor * 0.5, vec3(1.0, 0.42, 0.1), clamp(e, 0.0, 1.0));
-    emi = ec * (rim * 3.2 + facet * 1.4 + 0.35 + f4) * (0.35 + e * 0.9) + uColor * f4 * 0.5;
-    aBody *= 0.8;
+  float far = smoothstep(900.0, 2600.0, vDist);
+  float zone = smoothstep(0.28, 0.72, vnoise(un * 1.3 + vec3(t * 0.03, -t * 0.06, 0.0)));
+  float energy = (vein * (0.5 + 1.6 * zone) + veinGlow * (0.08 + 0.4 * zone) + fine * zone) * (1.0 - 0.75 * far);
+  // the charge climbing the shell: a soft band rising from the foot, rippled by the currents
+  float bp = fract(h * 0.85 - t * 0.11 + (n1 - 0.5) * 0.1);
+  float band = smoothstep(0.0, 0.035, bp) * (1.0 - smoothstep(0.035, 0.22, bp));
+  energy += band * (0.25 + 1.3 * veinGlow);
+  // two rivers of light streaming round the shell on slowly turning great circles, packets of charge running along
+  float riv = 0.0;
+  for (int r = 0; r < 2; r++) {
+    float fr = float(r);
+    vec3 pl = normalize(vec3(sin(t * 0.05 + fr * 2.1), 0.55 + 0.3 * fr, cos(t * 0.04 + fr * 1.7)));
+    vec3 e1 = normalize(cross(pl, vec3(0.001, 1.0, 0.0))), e2 = cross(pl, e1);
+    float dd = dot(un, pl) + (n1 - 0.5) * 0.025, ang = atan(dot(un, e2), dot(un, e1));
+    float pk = 0.5 + 0.5 * sin(ang * 5.0 - t * (1.6 + fr * 0.7)); pk *= pk; pk *= pk; pk *= pk;
+    float lane = exp(-dd * dd * 1400.0);
+    energy += lane * (0.2 + 0.9 * pk); riv += lane * pk;
   }
-  emi += vec3(1.0, 0.55, 0.2) * burn * 5.0;
-  float side = gl_FrontFacing ? 1.0 : 0.5;   // from inside the field is a veil: the city and the attackers stay readable
-  vec3 col = (glass * aBody + glint * vS.w + emi * vS.w) * side;
+  // the light running over it: the ring of a hit, the front of the rise, the pulse down from the crown as the shell closes
+  float flash = ring * 2.4 + core * 4.0 + front;
+  float pu = uRiseT - ${RISE.close.toFixed(2)};
+  if (pu > 0.0 && pu < 1.5) { float q = (h - 1.0 + pu / 1.15) * 6.0; flash += 1.8 * exp(-q * q); }
+  vec3 field = mix(uColA, uColB, smoothstep(0.05, 0.95, h));
+  // the glass: nearly clear face-on (the fortress shows through), the sky in it at a grazing look, coloured by a thin
+  // film — a soap bubble's rainbow running with the angle of view and the slow swirl of the currents — and the sun's glint
+  vec3 Rf = reflect(-V, N);
+  float up = clamp(Rf.y, 0.0, 1.0);
+  vec3 sky = mix(mix(vec3(0.55, 0.66, 0.8), vec3(0.04, 0.05, 0.1), uNight), mix(vec3(0.1, 0.24, 0.6), vec3(0.006, 0.01, 0.03), uNight), sqrt(up));
+  sky = mix(sky, vec3(0.06, 0.07, 0.06) * (1.0 - uNight * 0.8), step(Rf.y, 0.0) * 0.7);
+  vec3 iri = 0.5 + 0.5 * cos(6.2832 * (ndv * 1.5 + h * 0.4 + warp.x * 1.6 + vec3(0.0, 0.33, 0.67)));
+  float sp = max(dot(Rf, uSunDir), 0.0);
+  vec3 glint = uSunCol * (pow(sp, 900.0) * 30.0 + pow(sp, 60.0) * 0.2) * mix(1.0, 0.25, uNight);
+  // The light behind is not washed out by a haze of light added over it (the day sky is brighter than any glow):
+  // the glass tints it — what shows through is drawn a seventh of the way towards the colour of the field — and
+  // gives back the sky in a band by the silhouette
+  float sil = exp(-px / 45.0), aBody = (0.14 + 0.25 * sil) * alpha;
+  vec3 tint = field * mix(0.42, 0.05, uNight) + vec3(0.0, 0.006, 0.02);
+  vec3 glass = mix(tint, sky * mix(field * 0.9 + 0.25, iri * 1.3, 0.45), 0.08 + 0.6 * sil);
+  // the light of the field: the silhouette where the skin is seen edge-on, the currents, the magenta of the packets
+  float rimGlow = exp(-px / 5.0) * 2.6 + sil * 0.7;
+  float em = 0.02 + rimGlow + energy * (0.9 + 0.3 * f2) + flash * (0.5 + 1.8 * vein + 0.6 * veinGlow);
+  vec3 emi = field * em + vec3(0.75, 0.92, 1.0) * (vein * zone * 0.35 + front * 0.6 + core * 0.8 + ring * 0.5) + uColC * riv * (0.8 + 1.5 * vein);
+  emi *= mix(1.0, 0.65, uNight);
+  // the overload: the skin goes white-hot and strobes; the cracks run through it just before each piece gives
+  float hot = clamp(vS.z, 0.0, 1.0);
+  float st = mix(1.0, 0.55 + 0.45 * sin(t * 53.0 + h * 9.0), uStrobe);
+  emi = mix(emi, mix(field, vec3(1.0), 0.6) * (em * 1.4 + 0.7) * st, hot * 0.7);
+  float lw = clamp(0.25 + vDist * 0.0016, 0.25, 4.0);
+  float edge = 1.0 - smoothstep(0.0, lw, min(vEdge.x, min(vEdge.y, vEdge.z)));
+  emi += vec3(1.0, 0.97, 0.92) * edge * vS.y * 6.0;
+  // a shard: a splinter of the field's own glass, white-hot at the break and cooling to the field's colour, each a
+  // little brighter or dimmer than the next (no lines round them: the pieces read by their light, not as a net),
+  // flashing the sun as it tumbles; on the ground it burns away with a cold edge
+  float whole = 1.0;
+  if (vF.z > 0.5) {
+    float e = vF.x, k = 0.55 + 0.9 * fract(vF.w * 7.31);
+    vec3 sc = mix(field, vec3(0.85, 0.95, 1.0), clamp(e - 1.0, 0.0, 1.0) * 0.75);
+    emi = sc * (0.3 + e * 1.0) * k + field * f4 * 0.4;
+    aBody *= 0.8; whole = 0.0;
+  }
+  emi += mix(field, vec3(1.0), 0.5) * burn * 5.0;
+  // the far side of the shell seen through the near one is dimmer (it only deepens the field); from inside, where
+  // every face is the inner one, the field is a veil and the city stays readable
+#ifdef BACK
+  float side = mix(1.0, mix(0.55, 0.38, uOutside), whole);   // a falling shard is the same both sides
+#else
+  float side = 1.0;
+#endif
+  vec3 col = (glass * aBody + glint * alpha + emi * alpha) * side;
 #ifdef LDR
   col = 1.0 - exp(-col);
 #endif
@@ -385,7 +447,7 @@ void main() {
   gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
 }`;
 const GROUND_FS = `
-uniform vec3 uColor; uniform float uTime; uniform float uRiseT; uniform float uFallT; uniform float uNight; uniform float uHot;
+uniform vec3 uColA; uniform vec3 uColB; uniform float uTime; uniform float uRiseT; uniform float uFallT; uniform float uNight; uniform float uHot;
 varying vec3 vG;
 void main() {
   float kind = vG.x, az = vG.y, m = vG.z, I = 0.0;
@@ -394,7 +456,7 @@ void main() {
     float tw = clamp((uFallT - ${FALL.brk.toFixed(2)}) / 2.6, 0.0, 1.0), q = (m - tw) * 16.0;
     float trail = smoothstep(tw - 0.35, tw, m) * (1.0 - step(tw, m)) * 0.25, fade = (1.0 - tw) * (1.0 - tw);
     I = (exp(-q * q) * 2.6 + trail) * fade;
-    col = mix(vec3(1.0, 0.95, 0.85), uColor, clamp(m * 1.2, 0.0, 1.0));
+    col = mix(vec3(1.0, 0.95, 0.85), mix(uColA, uColB, m), clamp(m * 1.2, 0.0, 1.0));
   } else {
     // the fuse of the rise: two fronts run round the foot from the north and meet in the south
     float dn = abs(fract(az - 0.25) - 0.5) * 2.0, ig = clamp(uRiseT / ${RISE.ring.toFixed(2)}, 0.0, 1.0);
@@ -403,13 +465,13 @@ void main() {
       float core = exp(-m * m * 0.6), glow = exp(-abs(m) * 0.1);
       float dash = smoothstep(0.35, 0.95, sin(az * 6.2832 * 240.0 - uTime * 2.4));
       float comet = fract(az * 4.0 - uTime * 0.09); comet *= comet; comet *= comet;
-      I = lit * (core * (2.6 + 2.0 * comet) + glow * (0.3 + 0.3 * dash + 0.6 * comet) * mix(0.5, 1.0, uNight)) + head * (core * 14.0 + glow * 3.0);
-      col = mix(uColor, vec3(1.0), clamp(core * 0.5 + head, 0.0, 1.0));
+      I = lit * (core * (2.6 + 2.0 * comet) + glow * (0.18 + 0.2 * dash + 0.45 * comet) * mix(0.45, 1.0, uNight)) + head * (core * 14.0 + glow * 3.0);
+      col = mix(uColA, vec3(0.85, 0.95, 1.0), clamp(core * 0.45 + head, 0.0, 1.0));
     } else {   // the curtain of light standing at the foot of the wall, streaked and flickering
       float fade = (1.0 - m) * (1.0 - m) * smoothstep(0.0, 0.04, m);
       float st = 0.5 + 0.5 * sin(az * 6.2832 * 600.0 + 3.0 * sin(az * 6.2832 * 70.0 + uTime * 0.8) + uTime * 1.3); st *= st; st *= st;
-      I = (lit * (0.22 + 0.9 * st) * (0.8 + 0.2 * sin(uTime * 9.0 + az * 400.0)) + head * 4.0) * fade;
-      col = mix(uColor, vec3(0.85, 0.97, 1.0), st * 0.4);
+      I = (lit * (0.16 + 0.7 * st) * (0.8 + 0.2 * sin(uTime * 9.0 + az * 400.0)) * mix(0.6, 1.0, uNight) + head * 4.0) * fade;
+      col = mix(uColA, uColB, m * 0.8) * (1.0 + st * 0.3);
     }
     // the fall: brighter with the overload, a last flare at the break, then gone
     I *= uFallT < 0.0 ? 1.0 : (uFallT < ${FALL.brk.toFixed(2)} ? 1.0 + uHot * 2.5 : 3.0 * exp(-(uFallT - ${FALL.brk.toFixed(2)}) * 3.0));
@@ -434,7 +496,7 @@ void main() {
   gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
 }`;
 const LINE_FS = `
-uniform vec3 uColor; uniform float uTime; uniform float uRiseT; uniform float uFallT;
+uniform vec3 uColA; uniform vec3 uColB; uniform vec3 uColC; uniform float uTime; uniform float uRiseT; uniform float uFallT;
 varying vec4 vL; varying vec2 vB;
 void main() {
   float x = vL.x, u = vL.y, core = exp(-x * x * 16.0), halo = exp(-x * x * 3.0) * 0.4, I;
@@ -443,16 +505,16 @@ void main() {
     float hk = clamp((uRiseT - ${RISE.rib0.toFixed(2)}) / ${(RISE.rib1 - RISE.rib0).toFixed(2)}, 0.0, 1.0); hk = hk * hk * (3.0 - 2.0 * hk);
     float hd = (u - hk) * 26.0, head = exp(-hd * hd) * (1.0 - step(1.0, hk)), shown = 1.0 - step(hk, u);
     float pk = 0.5 + 0.5 * sin(u * 16.0 - uTime * 2.6 + vL.w * 30.0); pk *= pk; pk *= pk; pk *= pk;
-    float done = smoothstep(1.5, 2.8, uRiseT);
-    I = shown * mix(1.6, 0.16 + 0.9 * pk, done) + head * 7.0;
+    float done = smoothstep(${(RISE.close - 0.3).toFixed(2)}, ${(RISE.close + 1.2).toFixed(2)}, uRiseT);
+    I = shown * (1.6 + 1.2 * pk) * (1.0 - done) + head * 7.0;
     if (uFallT >= 0.0) I *= uFallT < ${FALL.brk.toFixed(2)} ? 1.0 + 5.0 * uFallT : 0.0;
     I *= core * 2.0 + halo;
-    col = mix(uColor, vec3(1.0, 0.98, 0.92), clamp(core * 0.6 + head, 0.0, 1.0));
+    col = mix(mix(uColA, uColB, u), vec3(0.95, 0.95, 1.0), clamp(core * 0.5 + head, 0.0, 1.0));
   } else {   // a bolt: it crawls from its start in the first quarter of its life, flickers and dies
     float age = uTime - vB.x, k = age / vB.y;
     float shown = 1.0 - step(clamp(k * 4.0, 0.0, 1.0) + 0.001, u);
     I = shown * (1.0 - k) * (0.55 + 0.45 * sin(age * 95.0 + vL.w * 30.0)) * (core * 6.0 + halo * 1.5);
-    col = mix(uColor * 1.15, vec3(0.92, 0.97, 1.0), core);
+    col = mix(mix(uColB, uColC, vL.w), vec3(0.95, 0.92, 1.0), core);
   }
   if (I < 0.003) discard;
   vec3 o = col * I;
@@ -490,11 +552,11 @@ void main() {
   gl_Position = a > 0.001 ? projectionMatrix * mv : vec4(2.0, 2.0, 2.0, 1.0);
 }`;
 const POINT_FS = `
-uniform vec3 uColor; varying float vA; varying float vK; varying float vS;
+uniform vec3 uColA; uniform vec3 uColB; varying float vA; varying float vK; varying float vS;
 void main() {
   vec2 q = gl_PointCoord * 2.0 - 1.0; float r = length(q), I;
   vec3 col;
-  if (vK < 0.5) { I = (1.0 - smoothstep(0.1, 1.0, r)) * vA * 0.7; col = vec3(0.55, 0.85, 1.0); }
+  if (vK < 0.5) { I = (1.0 - smoothstep(0.1, 1.0, r)) * vA * 0.8; col = mix(uColA, uColB, vS) + 0.25; }
   else if (vK < 1.5) {   // the star: a white-hot core, a halo, a long horizontal streak, a short vertical one, faint diagonals
     float core = exp(-r * r * 70.0), halo = exp(-r * 5.5) * 0.45;
     float sx = exp(-abs(q.y) * 120.0) * exp(-abs(q.x) * 1.8), sy = exp(-abs(q.x) * 140.0) * exp(-abs(q.y) * 3.5);
@@ -502,8 +564,8 @@ void main() {
     float sd = (exp(-abs(d.y) * 160.0) * exp(-abs(d.x) * 5.0) + exp(-abs(d.x) * 160.0) * exp(-abs(d.y) * 5.0)) * 0.35;
     float rr = (r - 0.5) * (r - 0.5), ring = exp(-rr * 500.0) * 0.12;
     I = (core * 10.0 + halo + sx * 3.0 + sy * 1.4 + sd + ring) * vA * (1.0 - smoothstep(0.85, 1.0, r));
-    col = mix(uColor, vec3(1.0, 0.98, 0.94), clamp(core + sx * 0.6, 0.0, 1.0));
-  } else { I = (1.0 - smoothstep(0.0, 1.0, r)) * vA * 3.0; col = mix(vec3(1.0, 0.85, 0.6), vec3(0.75, 0.95, 1.0), vS); }
+    col = mix(mix(uColB, uColA, sx), vec3(1.0, 0.97, 1.0), clamp(core + sx * 0.4, 0.0, 1.0));
+  } else { I = (1.0 - smoothstep(0.0, 1.0, r)) * vA * 3.0; col = mix(vec3(0.75, 0.95, 1.0), mix(uColA, uColB, 0.5) + 0.3, vS); }
   if (I < 0.003) discard;
   vec3 o = col * I;
 #ifdef LDR
@@ -516,14 +578,14 @@ void main() {
 const DU = {
   uTime: { value: 0 }, uRiseT: { value: 99 }, uFallT: { value: -1 }, uR: { value: SIEGE.domeR }, uRy: { value: SIEGE.domeR * SQ },
   uRise: { value: new THREE.Vector3(DOME_RISE.t0, DOME_RISE.span, DOME_RISE.jit) }, uHits: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, 0, -99)) },
-  uMotion: { value: reduceMotion ? 0.3 : 1 }, uStrobe: { value: reduceMotion ? 0 : 1 }, uColor: { value: SHIELD.clone() },
-  uSunDir: U.sunDir, uSunCol: U.sunCol, uNight: U.night, uHot: { value: 0 }, uFlare: { value: 0 }, uPx: { value: 1 },
+  uMotion: { value: reduceMotion ? 0.3 : 1 }, uStrobe: { value: reduceMotion ? 0 : 1 }, uColA: { value: COL_A.clone() }, uColB: { value: COL_B.clone() }, uColC: { value: COL_C.clone() },
+  uSunDir: U.sunDir, uSunCol: U.sunCol, uNight: U.night, uOutside: { value: 1 }, uHot: { value: 0 }, uFlare: { value: 0 }, uPx: { value: 1 },
 };
 let M = null;
 function mats() {
   if (M) return M;
-  const defines = POST ? {} : { LDR: 1 };
-  const plate = side => new THREE.ShaderMaterial({ uniforms: DU, vertexShader: PLATE_VS, fragmentShader: PLATE_FS, defines, transparent: true, depthWrite: false, side, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
+  const defines = POST ? {} : { LDR: 1 }, pd = coarse ? { ...defines, LITE: 1 } : defines;
+  const plate = side => new THREE.ShaderMaterial({ uniforms: DU, vertexShader: PLATE_VS, fragmentShader: PLATE_FS, defines: side === THREE.BackSide ? { ...pd, BACK: 1 } : pd, transparent: true, depthWrite: false, side, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
   const light = (vs, fs, side) => new THREE.ShaderMaterial({ uniforms: DU, vertexShader: vs, fragmentShader: fs, defines, transparent: true, depthWrite: false, side, blending: THREE.AdditiveBlending });
   M = { back: plate(THREE.BackSide), front: plate(THREE.FrontSide), ground: light(GROUND_VS, GROUND_FS, THREE.DoubleSide), lines: light(LINE_VS, LINE_FS, THREE.DoubleSide), points: light(POINT_VS, POINT_FS, THREE.FrontSide) };
   return M;
@@ -547,9 +609,9 @@ function reveal(root) {
 let D = null;
 // the light of the shell: in the scene from the start (intensity 0, parked under the ground) — a light added mid-fight
 // changes the light count and recompiles every shader of the city (mp.js flashLight and the fire of nades.js live so)
-const domeLight = new THREE.PointLight(0xbfe6ff, 0, 1300, 1.3);
+const domeLight = new THREE.PointLight(0x8fa8ff, 0, 1300, 1.3);
 domeLight.position.set(0, -500, 0); scene.add(domeLight);
-const LIGHT_IDLE = new THREE.Color(0xbfe6ff), LIGHT_HOT = new THREE.Color(0xfff1dc), LIGHT_EMBER = new THREE.Color(0xff9a52);
+const LIGHT_IDLE = new THREE.Color(0x8fa8ff), LIGHT_HOT = new THREE.Color(0xfff1dc), LIGHT_EMBER = new THREE.Color(0x6fbfff);
 const panOf = (x, z) => { const dx = x - P.x, dz = z - P.z, d = Math.hypot(dx, dz); return d > 0.01 ? Math.max(-1, Math.min(1, (Math.cos(P.yaw) * dx - Math.sin(P.yaw) * dz) / d)) : 0; };
 export function domeShow(d) {
   domeClear();
@@ -589,6 +651,15 @@ export function domeClear() {
 export const domeUp = () => !!D && !D.fall;
 export const domeFallAge = () => (D && D.fall ? (performance.now() - D.fall) / 1000 : -1);
 export const domeInfo = () => (D ? { plates: D.geos[0].attributes.position.count / 3, root: D.root, riseT: DU.uRiseT.value, fallT: DU.uFallT.value } : null);
+// for the headless checks (a frame of the rise or the fall is caught by setting the dome's clock): rise — seconds since
+// the dome went up, fall — seconds since it began to fall (the fall starts if it has not)
+export function domeClock(rise, fall) {
+  if (!D) return false;
+  const now = performance.now();
+  if (rise != null) D.start = now - rise * 1000;
+  if (fall != null) { if (!D.fall) domeFall(); D.fall = now - fall * 1000; D.quaked = fall > FALL.brk; }
+  return true;
+}
 
 /* ---------- lightning: bolts crawling over the shell ---------- */
 // a bolt from a to b (directions on the unit sphere, mapped onto the shell), jagged by a random walk across its path,
@@ -659,6 +730,9 @@ export function domeTick(dt) {
   const now = performance.now(), T = (now - D.t0) / 1000, RT = (now - D.start) / 1000, { d, R, RY } = D;
   DU.uTime.value = T; DU.uRiseT.value = RT;
   DU.uPx.value = Math.max(0.5, Math.min(2, renderer.domElement.height / 900));
+  const ex = camera.position.x - d.cx, ey = camera.position.y - D.oy, ez = camera.position.z - d.cz;
+  const e = Math.sqrt((ex / R) * (ex / R) + (ey / RY) * (ey / RY) + (ez / R) * (ez / R));   // the camera's place against the shell: < 1 inside
+  DU.uOutside.value = Math.max(0, Math.min(1, (e - 0.995) / 0.02));
   const night = U.night.value || 0;
   let flare = 0.06 + flarePeak(RT, RISE.rib1, 1.1, 1.8) + flarePeak(RT, RISE.close, 1.3, 1.5);
   let li = (220 + 520 * night) * Math.min(1, Math.max(0, (RT - RISE.ring) / 2));   // the shell lights the fortress, more by night
@@ -698,8 +772,7 @@ export function domeTick(dt) {
   }
   // the hum of the field: loud by the glass, faint across the fortress, gone a few hundred metres out
   if (D.hum) {
-    const cx = camera.position.x - d.cx, cy = camera.position.y - D.oy, cz = camera.position.z - d.cz;
-    const e = Math.sqrt((cx / R) * (cx / R) + (cy / RY) * (cy / RY) + (cz / R) * (cz / R)), gap = Math.abs(e - 1) * R;
+    const gap = Math.abs(e - 1) * R;
     const fallK = D.fall ? Math.max(0, 1 - (now - D.fall) / 1000 / FALL.brk) * 1.6 : 1;
     D.hum.set(Math.max(0, Math.min(1, (RT - RISE.ring) / 2)) * (0.05 + 0.3 * Math.exp(-gap / 60)) * fallK, e < 1 ? 0 : panOf(d.cx, d.cz) * 0.6, D.fall ? Math.min(1, (now - D.fall) / 1000 / FALL.brk) : 0);
   }
