@@ -98,4 +98,4 @@ function church(b, gold, kind, o, h, r, wallCol, name) {
   } else { const w = Math.max(1.2, o.b * 0.3); lathe(b, o.cx, o.cz, h + r * 0.6, [[w, 0], [w, 2], [0, 2 + w * 1.6]], 6, 0, wallCol); }
 }
 
-export { band, church, fascia, flatPlain, flatRoof, gableTrim, hipTrim, roofCap, roofFace, tileOf, tiles, vband, wallQuad };
+export { band, church, flatPlain, flatRoof, gableTrim, hipTrim, roofFace, tileOf, tiles, vband, wallQuad };

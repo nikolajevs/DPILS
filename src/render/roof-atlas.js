@@ -1,10 +1,12 @@
 import * as THREE from 'three';
 import { rest } from '../core/pause.js';
 import { hash } from '../core/util.js';
+import { TOUCH } from './device.js';
 import { fbm, mkCanvas, toTex, valueNoise } from './textures.js';
 
 /* ---------- the roof atlas ----------
-   4 × 2 tiles of 3 m, 512 px each (≈ 6 mm a pixel, close enough for a body standing on the roof): 0 concrete slabs,
+   4 × 2 tiles of 3 m, 512 px each (≈ 6 mm a pixel, close enough for a body standing on the roof; 256 on a touch
+   screen, which draws no relief and could not afford 16 MB more of pictures nor the time to draw them): 0 concrete slabs,
    1 asbestos-cement slate, 2 metal with folded seams, 3 clay pantiles, 4 bitumen shingles, 5 roll roofing, 6 glass,
    7 wooden shingles. Each tile is drawn from a height field in metres — the waves, seams, laps and grain of its
    material, tileable both ways — and gives two pictures:
@@ -14,9 +16,10 @@ import { fbm, mkCanvas, toTex, valueNoise } from './textures.js';
    The alpha stays opaque: a canvas keeps its colour premultiplied by it and would eat the data. The pieces of a tile
    (slabs, sheets, panels, tiles, tabs, rolls, panes) lie on whole fractions of it, staggered the same way as the cells
    of ROOF_GLSL (src/render/materials.js), so the shader knows each piece and shades it its own way: the 3 m repeat
-   of the atlas then never shows as a grid. Drawn tile by tile, resting between them (≈ 40 ms a tile).
+   of the atlas then never shows as a grid. Drawn tile by tile, resting between them (≈ 50 ms a tile at 512 px on a
+   laptop, ≈ 0.45 s in all).
    Tile coordinates: tu along the eave, tv up the slope, both 0…1 over the 3 m; the canvas row goes down, tv up. */
-const S = 512, MASK = S - 1, PX = 3 / S;
+const S = TOUCH ? 256 : 512, MASK = S - 1, PX = 3 / S;
 const sstep = (a, b, x) => { const t = x <= a ? 0 : x >= b ? 1 : (x - a) / (b - a); return t * t * (3 - 2 * t); };
 const fr = x => x - Math.floor(x);
 const cl01 = x => (x < 0 ? 0 : x > 1 ? 1 : x);
@@ -46,7 +49,7 @@ function slate(H, A, M, R) {
     const fy = fr(tv * 2), fx = fr(tu * 3), edge = sstep(0, 0.012, fy), side = sstep(0, 0.012, fx);
     H[i] = 0.019 * c + 0.011 * (1 - fy) * edge + 0.004 * (1 - fx) * side + (fib[i] - 0.5) * 0.001 + (n1[i] - 0.5) * 0.002;
     const under = sstep(0.9, 1, fy);
-    A[i] = 0.8 + (n1[i] - 0.5) * 0.14 + (fib[i] - 0.5) * 0.07 + (g - 0.5) * 0.04 + (n3[i] - 0.5) * 0.06 - trough * 0.09 - under * 0.12;
+    A[i] = 0.75 + (n1[i] - 0.5) * 0.14 + (fib[i] - 0.5) * 0.07 + (g - 0.5) * 0.04 + (n3[i] - 0.5) * 0.06 - trough * 0.09 - under * 0.12;
     M[i] = cl01(trough * 0.5 + under * 0.45 + (1 - edge) * 0.2 + (n3[i] - 0.5) * 0.4);
     R[i] = 0.9 + (fib[i] - 0.5) * 0.06;
   }
@@ -169,14 +172,14 @@ async function roofAtlas() {
   for (let t = 0; t < TILES.length; t++) {
     TILES[t](H, A, M, R);
     // the occlusion: how far a pixel lies below the average round it, at a joint's width and at a wave's
-    const b1 = blurWrap(H, 4), b2 = blurWrap(H, 12);
+    const b1 = blurWrap(H, Math.max(1, S >> 7)), b2 = blurWrap(H, Math.max(2, (S * 3) >> 7));
     const ci = g.createImageData(S, S), ni = gn.createImageData(S, S), c = ci.data, nd = ni.data;
     for (let py = 0; py < S; py++) for (let px = 0; px < S; px++) {
       const i = py * S + px, k = i * 4, xm = (px - 1) & MASK, xp = (px + 1) & MASK, ym = ((py - 1) & MASK) * S, yp = ((py + 1) & MASK) * S, y0 = py * S;
       // Sobel: the rise of the height per pixel along +u and along the canvas row (−v), made a slope in metres
       const su = (H[ym + xp] + 2 * H[y0 + xp] + H[yp + xp] - H[ym + xm] - 2 * H[y0 + xm] - H[yp + xm]) / 8 / PX;
       const sv = -(H[yp + xm] + 2 * H[yp + px] + H[yp + xp] - H[ym + xm] - 2 * H[ym + px] - H[ym + xp]) / 8 / PX;
-      const l = Math.hypot(su, sv, 1), cav = Math.max(0, 0.6 * (b1[i] - H[i]) + 0.4 * (b2[i] - H[i]));
+      const l = Math.sqrt(su * su + sv * sv + 1), cav = Math.max(0, 0.6 * (b1[i] - H[i]) + 0.4 * (b2[i] - H[i]));
       c[k] = Math.round(cl01(A[i]) * 255); c[k + 1] = Math.round((1 - Math.min(0.5, cav * 30)) * 255); c[k + 2] = Math.round(M[i] * 255); c[k + 3] = 255;
       nd[k] = Math.round((-su / l * 0.5 + 0.5) * 255); nd[k + 1] = Math.round((-sv / l * 0.5 + 0.5) * 255); nd[k + 2] = Math.round(cl01(R[i]) * 255); nd[k + 3] = 255;
     }

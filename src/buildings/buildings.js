@@ -194,8 +194,8 @@ async function buildBuildings(from, to) {
       } else roof = 'flat';
     }
     if (roof === 'flat') {
-      const rm = mat === 5 || mat === 0 ? mat : 5;
-      flatRoof(G.roof, rings, h + (parapet ? 0.05 : 0), roofTint, rm, seed);
+      const rm = mat === 5 || mat === 0 ? mat : 5;   // a flat roof is roll roofing or concrete: tiles, slate or sheet tagged on one take the colour of the rolls too
+      flatRoof(G.roof, rings, h + (parapet ? 0.05 : 0), rm === mat || worship || DH?.roof ? roofTint : pick(ROOFPAL[5], id, 2), rm, seed);
       if (parapet) { const q = offsetRing(outer, -0.25), pc = sh(tint, 0.82); vband(G.plain, q, h, h + 0.6, pc, -1); band(G.plain, outer, q, h + 0.6, hb('#8e8b85'), false); }
       if (floors >= 5 && !small) { const oo = o || obb(outer); if (oo) for (let k = 0; k < (oo.a > 30 ? 2 : 1); k++) { const t = oo.a > 30 ? (k ? 0.35 : -0.35) * oo.a : 0; box(D.plain, oo.cx + oo.ux * t, oo.cz + oo.uz * t, oo.ux, oo.uz, 2.2, 1.6, h, h + 2.4, hb('#a29f97')); plant.push({ cx: oo.cx + oo.ux * t, cz: oo.cz + oo.uz * t, ux: oo.ux, uz: oo.uz, ha: 2.2, hb: 1.6, y1: h + 2.4 }); } }
       walk = { k: 0, y: h + (parapet ? 0.05 : 0), wt: h + (parapet ? 0.6 : 0) };

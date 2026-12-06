@@ -224,13 +224,14 @@ function roofMaterial() {
         vec3 mossC = mix(vec3(0.035, 0.05, 0.015), vec3(0.09, 0.1, 0.03), smoothstep(0.3, 0.8, rb)) * (isWood ? vec3(1.2, 1.25, 1.1) : vec3(1.0));
         col = mix(col, mossC, moss * (0.35 + 0.4 * wk));
         if (isSlate || isConc) {   // round rosettes up to 20 cm on a jittered lattice of 25 cm, as dense as the growth field
-          float lA = smoothstep(0.34, 0.66, gF) * (isSlate ? 0.8 : 0.5);
+          float lA = smoothstep(0.42, 0.75, gF) * (isSlate ? 0.4 : 0.3);
           vec2 lp = rm * 4.0 + sd * 0.13, lc0 = floor(lp), lfr = fract(lp);
           vec3 lh = vec3(h12(lc0 + 3.7), h12(lc0 * 1.31 + 9.1), h12(lc0 * 0.77 + 1.9));
           float lr = 0.1 + 0.28 * lh.z, ld = length(lfr - (lr + (1.0 - 2.0 * lr) * lh.xy)) / lr;
-          float spots = (1.0 - smoothstep(0.7, 1.0, ld)) * step(h12(lc0 * 2.13 + 4.4), lA);
-          vec3 lc = h12(lc0 * 5.1 + 2.0) > 0.88 ? vec3(0.4, 0.22, 0.06) : vec3(0.33, 0.34, 0.25);   // pale grey-green, now and then orange
-          col = mix(col, lc, mix(lA * 0.09, spots * 0.7, clamp(1.6 - pxm * 9.0, 0.0, 1.0)));
+          ld *= 0.7 + 0.6 * wvn(rm * 22.0 + lc0 * 3.3);   // a ragged rim, thinner and thicker
+          float spots = (1.0 - smoothstep(0.55, 1.0, ld)) * step(h12(lc0 * 2.13 + 4.4), lA) * (0.35 + 0.65 * h12(lc0 * 0.61 + 8.2));
+          vec3 lc = h12(lc0 * 5.1 + 2.0) > 0.94 ? vec3(0.34, 0.2, 0.06) : vec3(0.27, 0.28, 0.21);   // pale grey-green, now and then orange
+          col = mix(col, lc, mix(lA * 0.04, spots * 0.5, clamp(1.6 - pxm * 9.0, 0.0, 1.0)));
         }
         // metal: rust along the seams of painted sheet; galvanised (a grey tint) is a dull metal
         if (isMetal) {
@@ -246,9 +247,9 @@ function roofMaterial() {
           float pf = wvn(rm * 0.16 + sd * 0.9 + 21.0) + (wvn(rm * 1.3 + sd) - 0.5) * 0.12;
           float rep = smoothstep(0.66, 0.672, pf);
           col = mix(col, col * 0.6, rep); rough = mix(rough, 0.72, rep);
-          float pd = wvn(rm * 0.11 + sd * 0.37 + 31.0) + (wvn(rm * 0.8 + sd * 1.7) - 0.5) * 0.08;
-          float silt = smoothstep(0.7, 0.73, pd) * onFlat, rim = smoothstep(0.69, 0.7, pd) * (1.0 - smoothstep(0.7, 0.712, pd)) * onFlat;
-          col = mix(col, vec3(dot(col, vec3(0.333)) * 1.3 + 0.025), silt * 0.5);
+          float pd = wvn(rm * 0.17 + sd * 0.37 + 31.0) + (wvn(rm * 1.1 + sd * 1.7) - 0.5) * 0.08;
+          float silt = smoothstep(0.73, 0.76, pd) * onFlat, rim = smoothstep(0.72, 0.73, pd) * (1.0 - smoothstep(0.73, 0.742, pd)) * onFlat;
+          col = mix(col, vec3(dot(col, vec3(0.333)) * 1.15 + 0.012), silt * 0.32);
           col *= 1.0 - 0.3 * rim * clamp(1.5 - pxm * 6.0, 0.0, 1.0);
         }
         rough = mix(rough, 0.95, moss);
