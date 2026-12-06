@@ -45,7 +45,12 @@ const mat = std({ vertexColors: true, roughness: 0.9, metalness: 0 }, 'mirror-ci
 });
 const mesh = new THREE.Mesh(geo, mat);
 mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.castShadow = false; mesh.userData.noProbe = true;
-scene.add(mesh); mirrorShow(mesh);   // visible (and empty) till the first mirror: the warm-up of the shaders compiles it
+/* Never in the frame itself: its walls and its grey disc of ground would cover the city's textured streets round the
+   eye. Shown only inside its own passes — the mirror (onMirror below) and the faces of the street cube (shootFace) —
+   and hidden again after each. In the scene all the same, hidden: the warm-up of the shaders (src/render/post.js
+   warmUp) finds it by scene.traverse, and renderer.compile prepares the materials of hidden meshes too. */
+mesh.visible = false;
+scene.add(mesh); mirrorShow(mesh);
 const STAT = { walls: 0, at: null, ms: 0, cube: null };   // for window.__city.mirrorCity (ms: the last build)
 let cx = 1e9, cz = 1e9;
 function build(x, z) {
@@ -127,7 +132,7 @@ function begin(p, now) {
 // face f of the cube being shot: only the lights and the model in the scene for it
 function shootFace(f) {
   const t0 = performance.now(), rt = rts[front ^ 1];
-  const nu = renderer.shadowMap.needsUpdate, cc = renderer.getClearColor(CC), ca = renderer.getClearAlpha(), all = scene.children, vis = mesh.visible, obr = scene.onBeforeRender;
+  const nu = renderer.shadowMap.needsUpdate, cc = renderer.getClearColor(CC), ca = renderer.getClearAlpha(), all = scene.children, obr = scene.onBeforeRender;
   const tgt = renderer.getRenderTarget(), tf = renderer.getActiveCubeFace(), tm = renderer.getActiveMipmapLevel();
   list.length = 0; for (const o of all) if (o.isLight) list.push(o);
   list.push(mesh);
@@ -139,7 +144,7 @@ function shootFace(f) {
     renderer.setRenderTarget(rt, f); renderer.render(scene, cam.children[f]);
   } finally {
     renderer.setRenderTarget(tgt, tf, tm);
-    scene.children = all; scene.onBeforeRender = obr; mesh.visible = vis; uDist.value.w = 0;
+    scene.children = all; scene.onBeforeRender = obr; mesh.visible = false; uDist.value.w = 0;   // hidden, not as it was: the frame never sees it (the mirror shows it for its own pass)
     renderer.setClearColor(cc, ca); renderer.shadowMap.needsUpdate = nu;
   }
   ms = Math.max(ms, performance.now() - t0);
