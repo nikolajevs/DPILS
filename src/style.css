@@ -246,7 +246,12 @@ button:focus-visible, a:focus-visible, .mini:focus-visible { outline: 2px solid 
 .mp #bLeave { display: inline-block; }
 .mp-teams { grid-column: 1 / 3; font: 600 14px/1.2 var(--f-body); }
 .mp-teams small { opacity: .8; font-weight: 500; }
-.mp-banner { position: fixed; left: 50%; top: 22%; transform: translateX(-50%); z-index: 9; padding: 14px 24px; border-radius: 10px; font: 700 22px/1.2 var(--f-display); color: #fff; background: var(--team); pointer-events: none; text-align: center; }
+/* the banner of an event or a new round (mp.js banner): a pane of the HUD's glass across the middle, its point in the
+   colour of the event (--ev, the event blocks set it), under the column of the event panels when they are up */
+.mp-banner { --ev: #fff; position: fixed; left: 50%; top: max(22%, calc(var(--ev-top) + var(--evh) + 14px)); transform: translateX(-50%); z-index: 9; display: flex; align-items: center; gap: 10px; box-sizing: border-box; width: max-content; max-width: calc(100vw - 32px); padding: 11px 18px 11px 15px; border: 1px solid var(--hud-line); border-radius: 14px; background: rgba(16, 20, 26, .5); box-shadow: none; color: #fff; font: 600 17px/1.25 var(--f-body); letter-spacing: .1em; text-transform: uppercase; text-align: center; text-wrap: balance; text-shadow: var(--hud-shade); pointer-events: none; backdrop-filter: var(--hud-blur); -webkit-backdrop-filter: var(--hud-blur); animation: bn-in .25s ease-out; }
+.mp-banner::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--ev); box-shadow: 0 0 10px var(--ev); }
+@keyframes bn-in { from { opacity: 0; translate: 0 8px; } }
+@media (max-width: 700px), (max-height: 500px) { .mp-banner { gap: 8px; padding: 9px 14px 9px 12px; font-size: 14px; letter-spacing: .08em; } }
 .mp-chat { position: fixed; left: 14px; bottom: 190px; width: min(420px, 60vw); z-index: 7; font: 500 13px/1.3 var(--f-body); color: #fff; text-shadow: 0 1px 3px #000; pointer-events: none; display: none; }
 .mp .mp-chat { display: block; }
 #mpChatLog { max-height: 150px; overflow: hidden; display: grid; gap: 2px; }
@@ -679,7 +684,7 @@ label.chk { display: flex; align-items: center; gap: 8px; font-size: 13px; color
 /* the bar of buttons hides while the mouse is captured: Esc brings it back */
 body.mp .bar { transition: opacity .25s; } body.mp:has(#view.locked) .bar { opacity: 0; pointer-events: none; }
 body.mp .bar { background: var(--glass); border-color: var(--glass-line); color: #fff; backdrop-filter: blur(10px); } body.mp .bar .btn { color: #fff; border-color: var(--glass-line); } body.mp .bar .btn:hover { background: rgba(255, 255, 255, .16); } body.mp .bar kbd { color: rgba(255, 255, 255, .6); }
-.mp-chat .line b, .mp-banner { text-shadow: none; }
+.mp-chat .line b { text-shadow: none; }
 /* windows: settings, statistics, leaders, keys, the round, the table of the score */
 .mp-settings, .mp-end { background: rgba(8, 12, 18, .55); backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px); animation: veil-in .18s ease-out; }
 @keyframes veil-in { from { opacity: 0; } } @keyframes pop-in { from { opacity: 0; transform: translateY(10px) scale(.98); } }
@@ -748,7 +753,6 @@ body.mp .bar { background: var(--glass); border-color: var(--glass-line); color:
 .mp-end .panel { border-radius: 16px; padding: 20px 24px; } .mp-end h2 { border-radius: 10px; letter-spacing: .01em; }
 .end-row.me { background: rgba(164, 67, 47, .18); box-shadow: inset 3px 0 0 var(--brick); }
 .mp-hints span { background: var(--glass); border: 1px solid var(--glass-line); border-radius: 7px; padding: 5px 10px; backdrop-filter: blur(8px); }
-.mp-banner { border-radius: 12px; box-shadow: var(--shadow); letter-spacing: .01em; animation: pop-in .25s ease-out; }
 /* the start card */
 .card { width: min(620px, 100%); border-radius: 18px; box-shadow: 0 24px 70px rgba(0, 0, 0, .28); }
 .play { gap: 10px; }
@@ -1081,6 +1085,57 @@ body.dead .mp-hints, body.dead .mp-itemhint { display: none; }
   #mpRespawn kbd, .dc-cams kbd, .mp-spec span, .storm-auto { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .mp-dead::after, .mp-dead .panel, #mpRespawn:disabled::before { animation: none; } .mp-dead::after { opacity: 0; } }
+/* the end of a round and the table of the score (Tab): the same glass as the death card, in the middle. The round's
+   end comes over a light veil: the title (a cyan point for the storm), the best player in gold, the table — it scrolls
+   when the server was full, its head stays — and the time to the next round. The held table of the score is a pane of
+   the same glass over the fight. Both fit the height of a phone held sideways. */
+.mp-end { box-sizing: border-box; padding: 12px var(--hud-r) 12px var(--hud-l); background: rgba(6, 9, 14, .4); backdrop-filter: none; -webkit-backdrop-filter: none; }
+.mp-end .panel { box-sizing: border-box; width: min(640px, 100%); min-width: 0; max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); display: flex; flex-direction: column; gap: 10px; padding: 16px 18px 14px; border: 1px solid var(--hud-line); border-radius: 16px; background: rgba(16, 20, 26, .62); box-shadow: none; color: #fff; text-shadow: var(--hud-shade); pointer-events: auto; backdrop-filter: var(--hud-blur); -webkit-backdrop-filter: var(--hud-blur); animation: dc-in .26s ease-out; }
+.mp-end h2, .mp-end h2.tf, .mp-end h2.storm-title { flex: none; margin: 0; padding: 0; border-radius: 0; background: none; color: #fff; font: 600 20px/1.2 var(--f-body); letter-spacing: -.01em; text-wrap: balance; }
+.mp-end h2.storm-title::before { content: ""; display: inline-block; width: 8px; height: 8px; margin: 0 10px 0 1px; border-radius: 50%; background: #7fd8ff; box-shadow: 0 0 10px #7fd8ff; vertical-align: .14em; }
+.mp-end #mpEndMvp { flex: none; font: 500 13px/1.35 var(--f-body); color: #ffd479; }
+.mp-end #mpEndMvp:empty { display: none; }
+.mp-end .end-table { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; gap: 1px; margin: 0 -6px; padding: 0 6px; }
+.mp-end .end-row { grid-template-columns: minmax(0, 1fr) 60px 60px 64px 56px 70px; gap: 6px; padding: 6px 8px; border-radius: 7px; font: 500 13.5px/1.25 var(--f-body); font-variant-numeric: tabular-nums; }
+.mp-end .end-row span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mp-end .end-row.tf { border-left: 0; }
+.mp-end .end-row.head { position: sticky; top: 0; z-index: 1; padding-block: 4px 7px; border-bottom: 1px solid var(--hud-line); border-radius: 0; background: rgba(24, 28, 34, .94); color: var(--hud-faint); font: 600 10px/1.2 var(--f-body); letter-spacing: .08em; text-transform: uppercase; text-shadow: none; }
+.mp-end .end-row.me { background: var(--hud-glass-on); box-shadow: inset 2px 0 0 #fff; font-weight: 600; }
+.mp-end #mpEndNext { flex: none; font: 500 12px/1.3 var(--f-body); color: var(--hud-faint); text-align: center; }
+/* the table of places of the storm: место · игрок · убийств · урон · точность (mp.js showStormSummary) */
+.mp-end.storm-end .end-row { grid-template-columns: 52px minmax(0, 1fr) 64px 60px 76px; }
+.mp-end.storm-end .end-row span:nth-child(2) { text-align: left; }
+.mp-end.storm-end .end-row.me { background: rgba(127, 216, 255, .14); box-shadow: inset 2px 0 0 #7fd8ff; }
+@media (max-width: 560px) {
+  .mp-end .end-row { grid-template-columns: minmax(0, 1fr) 44px 44px 44px; } .mp-end .end-row span:nth-child(n+5) { display: none; }
+  .mp-end.storm-end .end-row { grid-template-columns: 36px minmax(0, 1fr) 44px 48px; } .mp-end.storm-end .end-row span:nth-child(5) { display: none; }
+}
+@media (max-width: 560px), (max-height: 500px) {
+  .mp-end .panel { gap: 8px; padding: 12px 12px 10px; border-radius: 14px; }
+  .mp-end h2, .mp-end h2.tf, .mp-end h2.storm-title { font-size: 17px; }
+  .mp-end .end-row { padding: 5px 7px; font-size: 13px; }
+}
+/* the table of the score (Tab; the held button of a touch screen) */
+.mp-board { box-sizing: border-box; padding: 12px var(--hud-r) 12px var(--hud-l); }
+.mp-board .panel { box-sizing: border-box; width: min(680px, 100%); max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); display: flex; flex-direction: column; border: 1px solid var(--hud-line); border-radius: 16px; background: rgba(16, 20, 26, .6); box-shadow: none; text-shadow: var(--hud-shade); backdrop-filter: var(--hud-blur); -webkit-backdrop-filter: var(--hud-blur); animation: dc-in .2s ease-out; }
+.mp-board .bd-head { flex: none; border-bottom-color: var(--hud-line); background: none; }
+.mp-board .bd-title h2 { font: 600 18px/1.2 var(--f-body); letter-spacing: -.01em; }
+.mp-board .bd-title small { color: var(--hud-faint); }
+.mp-board .bd-score { font: 600 15px/1 var(--f-body); }
+.mp-board .bd-score b.lead { background: var(--hud-glass-on); }
+.mp-board .bd-cols { flex: none; color: var(--hud-faint); }
+.mp-board .bd-body { flex: 0 1 auto; min-height: 0; overscroll-behavior: contain; }
+.mp-board .bd-row.me { background: var(--hud-glass-on); box-shadow: inset 2px 0 0 #fff; }
+.mp-board .bd-foot { flex: none; border-top-color: var(--hud-line); color: var(--hud-faint); }
+.mp-board .bd-foot kbd { border-color: var(--hud-line); background: none; }
+@media (max-height: 500px) {
+  .mp-board .bd-head { padding: 9px 14px 8px; } .mp-board .bd-title h2 { font-size: 16px; }
+  .mp-board .bd-cols { padding-top: 7px; padding-bottom: 4px; }
+  .mp-board .bd-row { padding-block: 4px; font-size: 13px; }
+  .mp-board .bd-foot { padding: 6px 14px; }
+}
+@media (pointer: coarse), (pointer: none) { .mp-board .bd-hint { display: none; } }   /* no Tab to hold: the board is the held button of the touch layer */
+@media (prefers-reduced-motion: reduce) { .mp-end .panel, .mp-board .panel { animation: none; } }
 
 /* The graphics notice outside the fight (src/game/perf.js): a small toast above the toolbar, fades in and out. */
 
@@ -1259,26 +1314,54 @@ body.dead .mp-hints, body.dead .mp-itemhint { display: none; }
 /* the fight: the score chip counts down to the storm (blinking in its last five minutes); in the storm its HUD takes the top */
 body.match-soon .mp-teams > small { color: #ffd24d; opacity: 1; animation: storm-blink 1.6s ease-in-out infinite; }
 body.storm .mp-top { display: none; }
-/* the storm HUD over the fight */
-.storm-hud { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 7; display: grid; justify-items: center; gap: 8px; pointer-events: none; }
-.storm-top { display: flex; align-items: center; gap: 16px; padding: 9px 14px; background: rgba(9, 13, 26, .78); border: 1px solid rgba(87, 200, 255, .35); border-radius: 12px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); box-shadow: 0 6px 24px rgba(0, 0, 0, .35); }
-.storm-phase { display: flex; align-items: center; gap: 10px; }
-.storm-ico { width: 22px; height: 22px; fill: #57c8ff; filter: drop-shadow(0 0 6px rgba(87, 200, 255, .8)); flex: none; }
-.storm-ph-t { display: grid; gap: 2px; }
-.storm-ph-t b { font: 700 13px/1 var(--f-display); letter-spacing: .06em; color: #fff; }
-.storm-ph-t b[data-kind="shrink"] { color: #7fd8ff; }
-.storm-ph-t b[data-kind="sudden"] { color: #ff8a7a; }
-.storm-ph-t small { font: 500 10px/1.2 var(--f-body); color: rgba(255, 255, 255, .55); }
-.storm-timer { font: 700 22px/1 var(--f-display); color: #7fd8ff; font-variant-numeric: tabular-nums; text-shadow: 0 0 14px rgba(87, 200, 255, .5); min-width: 64px; text-align: center; }
-.storm-hud[data-phase="sudden"] .storm-timer { color: #ff8a7a; text-shadow: 0 0 14px rgba(255, 90, 77, .5); }
-.storm-alive { display: grid; justify-items: center; gap: 1px; padding-left: 14px; border-left: 1px solid rgba(255, 255, 255, .14); }
-.storm-alive b { font: 700 20px/1 var(--f-display); color: #ffd24d; }
-.storm-alive small { font: 600 8.5px/1 var(--f-body); letter-spacing: .14em; text-transform: uppercase; color: rgba(255, 255, 255, .5); }
-.storm-radar { width: 76px; height: 76px; border-radius: 50%; border: 1px solid rgba(87, 200, 255, .3); background: rgba(8, 12, 24, .6); }
-.storm-dist { display: flex; align-items: center; gap: 9px; padding: 7px 13px; background: rgba(30, 10, 40, .8); border: 1px solid rgba(255, 90, 77, .5); border-radius: 10px; animation: storm-blink 1.2s ease-in-out infinite; }
-.storm-dist svg { width: 20px; height: 20px; fill: #ff8a7a; transition: transform .12s linear; }
-.storm-dist b { font: 700 14px/1 var(--f-display); color: #fff; display: block; }
-.storm-dist small { font: 500 9.5px/1.2 var(--f-body); color: rgba(255, 255, 255, .6); }
+
+/* ---------- the event panels at the top: one column of the HUD's flat glass ----------
+   The storm, the «Царь горы» race, the «Штурм Динабурга» siege and the cargo drop share one column at the top in the
+   middle (#evStack in index.html): under the score plate (in the storm, which hides the plate, at the very top) and as
+   wide as the corners leave (the minimap on the right), so two events at once stack instead of lying on each other.
+   Every panel is the same thin pane of frosted glass as the HUD's corners — a light smoke tint, a hairline edge, no
+   shadow, no gradient, no glow — with white type and the system font of the HUD; the colour of the event (--ev: the
+   storm's cyan, the hill's gold, the siege's steel blue, the crate's amber) only in its icon, its caption with the
+   point, its bars and the edge of what is yours. src/ui/hud.js gives the column's height to CSS (--evh, body.ev-on), so
+   the kill feed, the grenade menu, the item hint and the banner step aside from it. A phone held upright and a narrow
+   window put the column across the screen under the corners (the rules at the end of this block). */
+:root {
+  --evh: 0px;                                              /* the height of the column now (src/ui/hud.js) */
+  --ev-top: calc(56px + env(safe-area-inset-top, 0px));    /* under the score plate */
+  --ev-side: calc(var(--mm) + 48px);                       /* what each corner keeps: the minimap and its margins */
+  --ev-wid: min(440px, calc(100vw - 2 * var(--ev-side)));
+  --ev-glass: rgba(16, 20, 26, .42);                       /* a shade denser than the corners: it stands over the sky */
+}
+body.storm { --ev-top: calc(14px + env(safe-area-inset-top, 0px)); }
+.ev-stack { position: fixed; left: 50%; top: var(--ev-top); z-index: 7; width: var(--ev-wid); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; color: #fff; text-shadow: var(--hud-shade); }
+.ev-stack > * { box-sizing: border-box; max-width: 100%; }
+.storm-hud, .holy-hud, .siege-hud { display: grid; justify-items: center; gap: 6px; }
+.holy-hud, .siege-hud { align-self: stretch; }
+.storm-hud { --ev: #7fd8ff; } .holy-hud, .holy-point { --ev: #ffd27a; } .siege-hud { --ev: #9fc2ff; } .cargo-banner, .cargo-point { --ev: #ffb02a; }
+/* the pane */
+.ev-stack .panel, .cargo-banner, .cargo-self { box-sizing: border-box; max-width: 100%; border: 1px solid var(--hud-line); border-radius: 14px; background: var(--ev-glass); box-shadow: none; backdrop-filter: var(--hud-blur); -webkit-backdrop-filter: var(--hud-blur); }
+/* the head of a panel: the icon, the caption in the event's colour with its point over what is going on, the clock */
+.storm-phase, .holy-title, .siege-title { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.storm-ico, .holy-ico, .siege-ico { flex: none; width: 20px; height: 20px; fill: none; stroke: var(--ev); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; filter: none; }
+.storm-ico { fill: var(--ev); stroke: none; }
+.storm-ph-t, .holy-t, .siege-t { display: grid; gap: 5px; min-width: 0; }
+.storm-ph-t b, .holy-t b, .siege-t b { display: flex; align-items: center; gap: 7px; font: 600 10.5px/1 var(--f-body); letter-spacing: .14em; text-transform: uppercase; color: var(--ev); white-space: nowrap; }
+.storm-ph-t b::before, .holy-t b::before, .siege-t b::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: currentColor; box-shadow: 0 0 8px currentColor; }
+.storm-ph-t small, .holy-t small, .siege-t small { min-width: 0; font: 500 12px/1.25 var(--f-body); color: var(--hud-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.storm-timer, .holy-timer, .siege-timer { flex: none; margin-left: auto; padding-left: 8px; font: 600 24px/1 var(--f-body); font-variant-numeric: tabular-nums; letter-spacing: -.01em; color: #fff; text-align: right; }
+
+/* the storm: the phase and its clock, the living, the radar; while you burn, the way into the circle under it */
+.storm-top { display: flex; align-items: center; gap: 14px; padding: 9px 10px 9px 12px; }
+.storm-ph-t b[data-kind="sudden"], .storm-hud[data-phase="sudden"] .storm-timer { color: var(--hud-low); }
+.storm-alive { flex: none; display: grid; justify-items: center; gap: 4px; padding-left: 14px; border-left: 1px solid var(--hud-line); }
+.storm-alive b { font: 600 20px/1 var(--f-body); font-variant-numeric: tabular-nums; color: #fff; }
+.storm-alive small { font: 600 9px/1 var(--f-body); letter-spacing: .12em; text-transform: uppercase; color: var(--hud-faint); }
+.storm-radar { flex: none; width: 64px; height: 64px; border-radius: 50%; border: 1px solid var(--hud-line); background: rgba(8, 12, 24, .45); }
+.storm-dist { display: flex; align-items: center; gap: 9px; padding: 7px 13px 7px 10px; border-color: rgba(255, 107, 94, .6); animation: ev-warn 1.2s ease-in-out infinite; }
+.storm-dist svg { flex: none; width: 18px; height: 18px; fill: var(--hud-low); transition: transform .12s linear; }
+.storm-dist b { display: block; font: 600 14px/1 var(--f-body); font-variant-numeric: tabular-nums; color: #fff; }
+.storm-dist small { display: block; margin-top: 3px; font: 500 10.5px/1.2 var(--f-body); color: var(--hud-dim); }
+@keyframes ev-warn { 50% { border-color: rgba(255, 107, 94, .16); } }
 /* the burn outside: the electric edge of the screen and the cold tint of the storm */
 .storm-hurt { position: fixed; inset: 0; z-index: 6; pointer-events: none; background: radial-gradient(ellipse at center, transparent 42%, rgba(64, 40, 160, .38) 78%, rgba(120, 60, 220, .62)); animation: storm-edge 1.1s ease-in-out infinite; }
 .storm-hurt.hit { animation: storm-edge 1.1s ease-in-out infinite, storm-hit .45s ease-out; }
@@ -1286,149 +1369,158 @@ body.storm .mp-top { display: none; }
 @keyframes storm-hit { 0% { filter: brightness(2.1); } 100% { filter: brightness(1); } }
 .storm-tint { position: fixed; inset: 0; z-index: 5; pointer-events: none; background: rgba(30, 40, 110, .14); }
 .storm-flash { position: fixed; inset: 0; z-index: 6; pointer-events: none; background: rgba(190, 225, 255, .9); transition: opacity .16s ease-out; }
-/* the storm banner and the victory table */
-.mp-banner.storm { background: linear-gradient(135deg, #172554, #2f9dd8); border: 1px solid rgba(87, 200, 255, .6); box-shadow: 0 0 34px rgba(87, 200, 255, .35), var(--shadow); letter-spacing: .05em; }
-.mp-end h2.storm-title { background: linear-gradient(135deg, #172554, #2f9dd8); letter-spacing: .03em; }
-/* the table of places: it comes when the storm is already over, so it carries its own class (mp.js showStormSummary) */
-.mp-end.storm-end .panel { border-color: rgba(87, 200, 255, .4); }
-.mp-end.storm-end .end-row { grid-template-columns: 56px 1fr 70px 64px 76px; }   /* место · игрок · убийств · урон · точность */
-.mp-end.storm-end .end-row span:nth-child(2) { text-align: left; }
-.mp-end.storm-end .end-row.me { background: rgba(87, 200, 255, .14); box-shadow: inset 3px 0 0 #57c8ff; }
-@media (max-width: 560px) { .mp-end.storm-end .end-row { grid-template-columns: 40px 1fr 44px 44px 0; } .mp-end.storm-end .end-row span:nth-child(5) { display: none; } }
-@media (max-width: 700px) {
-  .storm-top { gap: 10px; padding: 7px 10px; }
-  .storm-radar { display: none; }
-  .storm-timer { font-size: 18px; min-width: 52px; }
-  .storm-ph-t b { font-size: 11px; }
-}
-@media (prefers-reduced-motion: reduce) { .storm-hurt, .storm-dist, .storm-pulse, .ch-badge, body.match-soon .mp-teams > small { animation: none; } }
+/* the storm banner and the victory table: in the flat glass of the round's end (the death card's block) */
+.mp-banner.storm { --ev: #7fd8ff; } .mp-banner.holy { --ev: #ffd27a; } .mp-banner.siege { --ev: #9fc2ff; }
 
 /* ---------- the cargo event: the drop banner, the mark on you, the pointer to the crate ----------
    The server drops a supply crate on a parachute every few minutes (server/game.mjs, CARGO); a smoke beacon marks
-   the landing, the taker is marked for everyone for a minute. The banner rides under the team score, the red chip
-   under it counts the mark's minute down, the gold arrow at the screen edge points at the crate when it is off screen. */
+   the landing, the taker is marked for everyone for a minute. The banner and, under it, the red chip that counts the
+   mark's minute down ride in the column of the event panels; the amber arrow at the screen edge points at the crate
+   when it is off screen, the chip over the crate in the world says how far it is. */
 .cargo-banner[hidden], .cargo-self[hidden], .cargo-point[hidden] { display: none; }
-.cargo-banner { position: fixed; left: 50%; top: 58px; transform: translateX(-50%); z-index: 6; display: flex; gap: 10px; align-items: center; padding: 8px 14px; border-radius: 8px; background: rgba(16, 13, 8, .74); border: 1px solid rgba(255, 176, 42, .4); border-left: 3px solid #ffb02a; backdrop-filter: blur(6px); pointer-events: none; animation: cargo-in .3s ease-out; max-width: min(480px, 92vw); }
-.cargo-banner svg { flex: none; width: 24px; height: 24px; fill: none; stroke: #ffb02a; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.cargo-banner b { display: block; font: 700 14px/1.2 var(--f-display); color: #ffd98a; letter-spacing: .02em; }
-.cargo-banner small { display: block; font: 500 12px/1.3 var(--f-body); color: rgba(255, 255, 255, .78); }
-.cargo-banner.mine { border-color: rgba(255, 90, 60, .55); border-left-color: #ff3b2a; }
-.cargo-banner.mine svg { stroke: #ff6a5a; }
-.cargo-banner.mine b { color: #ff9b8f; }
-@keyframes cargo-in { from { opacity: 0; transform: translateX(-50%) translateY(-8px); } to { opacity: 1; transform: translateX(-50%) translateY(0); } }
-.cargo-self { position: fixed; left: 50%; top: 116px; transform: translateX(-50%); z-index: 6; display: flex; gap: 8px; align-items: center; padding: 6px 12px; border-radius: 6px; background: rgba(150, 26, 18, .88); border: 1px solid #ff6a5a; color: #fff; font: 700 13px/1 var(--f-body); letter-spacing: .08em; pointer-events: none; animation: cargo-pulse 1.1s ease-in-out infinite; }
-.cargo-self svg { width: 16px; height: 16px; fill: none; stroke: #fff; stroke-width: 1.8; stroke-linecap: round; }
-.cargo-self span { font-variant-numeric: tabular-nums; background: rgba(0, 0, 0, .3); padding: 3px 6px; border-radius: 4px; }
-.cargo-self.low { animation-duration: .45s; background: rgba(190, 20, 12, .95); }
-@keyframes cargo-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(255, 60, 40, .55); } 50% { box-shadow: 0 0 14px 3px rgba(255, 60, 40, .55); } }
-.cargo-point { position: fixed; left: 0; top: 0; z-index: 6; display: grid; justify-items: center; gap: 3px; pointer-events: none; will-change: transform; }
-.cargo-point i { width: 30px; height: 30px; display: block; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, .8)); }
-.cargo-point i svg { width: 100%; height: 100%; fill: none; stroke: #ffb02a; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
-.cargo-point b { font: 700 11px/1 var(--f-body); color: #ffd98a; background: rgba(0, 0, 0, .55); padding: 3px 6px; border-radius: 4px; text-shadow: none; }
-.cargo-label { position: absolute; left: 0; top: 0; font: 700 12px/1 var(--f-body); letter-spacing: .05em; color: #1a1408; background: #ffb02a; padding: 4px 7px; border-radius: 4px; white-space: nowrap; box-shadow: 0 1px 5px rgba(0, 0, 0, .55); }
+.cargo-banner { display: flex; gap: 10px; align-items: center; padding: 8px 14px 8px 11px; animation: ev-in .3s ease-out; }
+.cargo-banner svg { flex: none; width: 22px; height: 22px; fill: none; stroke: var(--ev); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.cargo-banner > div { min-width: 0; }
+.cargo-banner b { display: block; font: 600 13.5px/1.2 var(--f-body); color: #fff; }
+.cargo-banner small { display: block; margin-top: 2px; font: 500 12px/1.3 var(--f-body); color: var(--hud-dim); }
+.cargo-banner.mine { --ev: var(--hud-low); border-color: rgba(255, 107, 94, .5); }
+@keyframes ev-in { from { opacity: 0; translate: 0 -6px; } }
+.cargo-self { display: flex; gap: 8px; align-items: center; padding: 5px 6px 5px 11px; border-color: rgba(255, 107, 94, .65); background: rgba(120, 22, 16, .5); font: 600 12px/1 var(--f-body); letter-spacing: .12em; animation: ev-warn 1.1s ease-in-out infinite; }
+.cargo-self svg { flex: none; width: 15px; height: 15px; fill: none; stroke: var(--hud-low); stroke-width: 1.9; stroke-linecap: round; }
+.cargo-self span { padding: 4px 7px; border-radius: 8px; background: rgba(255, 255, 255, .12); font-variant-numeric: tabular-nums; letter-spacing: 0; }
+.cargo-self.low { animation-duration: .45s; background: rgba(160, 24, 16, .62); }
+/* the pointers at the screen edge (the crate, the hill): the arrow and a small glass chip with the distance */
+.cargo-point, .holy-point { position: fixed; left: 0; top: 0; z-index: 6; display: grid; justify-items: center; gap: 4px; pointer-events: none; will-change: transform; }
+.cargo-point i, .holy-point i { width: 28px; height: 28px; display: block; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .8)); }
+.cargo-point i svg, .holy-point i svg { width: 100%; height: 100%; fill: none; stroke: var(--ev); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.cargo-point b, .holy-point b { padding: 4px 8px; border: 1px solid var(--hud-line); border-radius: 7px; background: rgba(16, 20, 26, .62); color: #fff; font: 600 11px/1 var(--f-body); font-variant-numeric: tabular-nums; white-space: nowrap; text-shadow: none; }
+/* the chips in the world: over the crate, the altars and the cannon; the edge in the colour of the holder (holy.js, siege.js set it) */
+.cargo-label, .holy-label, .siege-label { position: absolute; left: 0; top: 0; padding: 4px 8px; border: 1px solid var(--hud-line); border-left-width: 3px; border-radius: 6px; background: rgba(16, 20, 26, .7); color: #fff; font: 600 11.5px/1 var(--f-body); letter-spacing: .03em; white-space: nowrap; text-shadow: none; box-shadow: none; }
+.cargo-label { border-color: rgba(255, 176, 42, .75); color: #ffd98a; }
+.holy-label, .siege-label { border-color: rgba(255, 210, 122, .6); }
 .mp-tag.marked { box-shadow: 0 0 0 2px #ff3b2a, 0 0 10px rgba(255, 60, 40, .6); }
 .mp-tag.marked::before { content: "🎯 "; }
 .bd-mark { flex: none; font: 700 9px/1 var(--f-body); font-style: normal; letter-spacing: .06em; text-transform: uppercase; padding: 2.5px 5px; border-radius: 3px; border: 1px solid rgba(255, 176, 42, .7); color: #ffd98a; }
-@media (prefers-reduced-motion: reduce) { .cargo-banner, .cargo-self { animation: none; } }
-@media (max-width: 700px) { .cargo-banner { top: 52px; padding: 6px 10px; } .cargo-banner b { font-size: 12px; } .cargo-self { top: 104px; font-size: 11px; } }
 
-/* ---------- the «Царь горы» event: the bell-tower HUD, the way to the hill, the world labels, the prize flash ----------
+/* ---------- the «Царь горы» event: the bell-tower panel, the way to the hill, the world labels, the prize flash ----------
    The server calls Church Hill every few minutes (server/game.mjs, HOLY); four temples become capture points, and
-   nobody is carried there. The HUD rides at the top like the storm's: the title and the event clock (the distance to
-   the hill while you are away), a chip per altar (its buff, its holder in his colour, the capture bar), the
-   three-minute hold countdown when one side holds all four, the buffs you hold and the note that you are in the race.
-   The arrow with the distance points to the hill while you are away (over its crown or at the screen edge).
-   The altars, the columns of light, the rings, the bells and the crown in the world are drawn by src/game/holy.js. */
+   nobody is carried there. The panel rides in the column of the events: the caption and the event clock with the
+   distance to the hill while you are away, a chip per altar (its buff, its holder in his colour on the top edge and in
+   the line under the name, the capture bar), then in one row the three-minute hold countdown when one side holds all
+   four, the buffs you hold and the note that you are in the race. The arrow with the distance points to the hill
+   while you are away (over its crown or at the screen edge). The altars, the columns of light, the rings, the bells
+   and the crown in the world are drawn by src/game/holy.js. */
 .holy-hud[hidden], .holy-flash[hidden], .holy-point[hidden], .holy-in[hidden] { display: none; }
-.holy-hud { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 7; display: grid; justify-items: center; gap: 8px; pointer-events: none; max-width: 94vw; }
-.holy-top { display: grid; justify-items: center; gap: 8px; padding: 10px 16px; background: rgba(20, 16, 8, .8); border: 1px solid rgba(255, 210, 122, .4); border-radius: 12px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); box-shadow: 0 6px 24px rgba(0, 0, 0, .35); }
-.holy-title { display: flex; align-items: center; gap: 10px; }
-.holy-ico { width: 22px; height: 22px; fill: none; stroke: #ffd27a; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 6px rgba(255, 210, 122, .7)); flex: none; }
-.holy-t { display: grid; gap: 2px; }
-.holy-t b { font: 700 13px/1 var(--f-display); letter-spacing: .06em; color: #ffd98a; }
-.holy-t small { font: 500 10px/1.2 var(--f-body); color: rgba(255, 255, 255, .55); }
-.holy-timer { font: 700 22px/1 var(--f-display); color: #ffd27a; font-variant-numeric: tabular-nums; text-shadow: 0 0 14px rgba(255, 210, 122, .5); min-width: 64px; text-align: center; }
-.holy-points { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
-.holy-chip { --own: #ffe2a0; display: grid; justify-items: center; gap: 3px; min-width: 92px; padding: 6px 8px 7px; background: linear-gradient(180deg, rgba(255, 226, 160, .06), rgba(0, 0, 0, .3)); border: 1px solid rgba(255, 255, 255, .12); border-top: 2px solid var(--own); border-radius: 8px; transition: border-color .3s, box-shadow .3s; }
-.holy-chip svg { width: 17px; height: 17px; fill: none; stroke: var(--own); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; opacity: .75; }
-.holy-chip b { font: 700 10.5px/1 var(--f-display); letter-spacing: .03em; color: #fff; }
-.holy-who { font: 600 9px/1.1 var(--f-body); color: rgba(255, 255, 255, .55); max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.holy-chip.owned svg { opacity: 1; filter: drop-shadow(0 0 4px var(--own)); }
+.holy-top { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px 6px; padding: 10px 12px 11px; }
+.holy-title, .holy-points { flex: 1 1 100%; }
+.holy-points { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.holy-chip { --own: rgba(255, 255, 255, .45); display: grid; grid-template-columns: 16px minmax(0, 1fr); grid-template-areas: "ico name" "ico who" "bar bar"; align-items: center; column-gap: 6px; row-gap: 2px; min-width: 0; padding: 7px 8px 6px; border: 1px solid var(--hud-line); border-radius: 9px; background: rgba(255, 255, 255, .05); box-shadow: inset 0 2px 0 var(--own); transition: border-color .3s, background-color .3s; }
+.holy-chip svg { grid-area: ico; width: 16px; height: 16px; fill: none; stroke: var(--own); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; opacity: .8; }
+.holy-chip b { grid-area: name; min-width: 0; font: 600 12px/1.1 var(--f-body); color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.holy-who { grid-area: who; min-width: 0; font: 500 10.5px/1.15 var(--f-body); color: var(--hud-faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.holy-chip.owned svg { opacity: 1; }
 .holy-chip.owned .holy-who { color: var(--own); }
-.holy-chip.mine { border-color: rgba(255, 176, 46, .75); box-shadow: 0 0 12px rgba(255, 176, 46, .3), inset 0 0 12px rgba(255, 176, 46, .12); }
-.holy-chip.rival { border-color: rgba(232, 69, 44, .6); }
+.holy-chip.mine { border-color: rgba(255, 255, 255, .45); background: var(--hud-glass-on); }
+.holy-chip.rival { border-color: rgba(255, 107, 94, .45); }
 .holy-chip.contest { animation: holy-contest .5s steps(2) infinite; }
 .holy-chip.contest .holy-who { color: #fff; }
-@keyframes holy-contest { 50% { border-color: rgba(255, 255, 255, .7); } }
-.holy-prog { width: 100%; height: 3px; background: rgba(255, 255, 255, .14); border-radius: 2px; overflow: hidden; }
-.holy-prog i { display: block; height: 100%; width: 0; background: #ffd27a; transition: width .2s linear; }
-.holy-hold { display: flex; align-items: center; gap: 9px; padding: 5px 13px; background: rgba(120, 90, 10, .5); border: 1px solid rgba(255, 210, 122, .6); border-radius: 8px; animation: holy-pulse 1.1s ease-in-out infinite; }
-.holy-hold b { font: 700 20px/1 var(--f-display); color: #ffe9b0; font-variant-numeric: tabular-nums; text-shadow: 0 0 12px rgba(255, 210, 122, .5); }
-.holy-hold small { font: 600 10px/1.2 var(--f-body); color: rgba(255, 255, 255, .72); max-width: 180px; }
-.holy-hold.mine { background: rgba(150, 110, 20, .55); border-color: #ffd27a; }
-@keyframes holy-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(255, 210, 122, .4); } 50% { box-shadow: 0 0 14px 2px rgba(255, 210, 122, .5); } }
-.holy-buffs { display: flex; gap: 6px; }
+@keyframes holy-contest { 50% { border-color: rgba(255, 255, 255, .75); } }
+.holy-prog { grid-area: bar; height: 2px; margin-top: 4px; border-radius: 1px; background: rgba(255, 255, 255, .14); overflow: hidden; }
+.holy-prog i { display: block; height: 100%; width: 0; background: var(--ev); transition: width .2s linear; }
+.holy-hold { display: flex; align-items: center; gap: 8px; padding: 4px 10px 4px 8px; border: 1px solid rgba(255, 210, 122, .5); border-radius: 9px; background: rgba(255, 210, 122, .1); animation: holy-pulse 1.1s ease-in-out infinite; }
+.holy-hold b { font: 600 17px/1 var(--f-body); font-variant-numeric: tabular-nums; color: #fff; }
+.holy-hold small { font: 500 11.5px/1.2 var(--f-body); color: var(--hud-dim); }
+.holy-hold.mine { border-color: rgba(255, 255, 255, .6); background: var(--hud-glass-on); }
+@keyframes holy-pulse { 50% { border-color: rgba(255, 210, 122, .15); } }
+.holy-buffs { display: flex; gap: 4px; }
 .holy-buffs:empty { display: none; }
-.holy-buff { width: 27px; height: 27px; display: grid; place-items: center; background: rgba(255, 210, 122, .16); border: 1px solid rgba(255, 210, 122, .5); border-radius: 6px; }
-.holy-buff svg { width: 16px; height: 16px; fill: none; stroke: #ffd98a; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.holy-in { display: flex; align-items: center; gap: 6px; font: 600 10px/1.2 var(--f-body); color: #ffe9b0; padding: 4px 11px 4px 8px; border-radius: 999px; background: rgba(255, 176, 46, .14); border: 1px solid rgba(255, 210, 122, .5); }
-.holy-in svg { width: 14px; height: 14px; fill: none; stroke: #ffd27a; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
-.holy-point { position: fixed; left: 0; top: 0; z-index: 6; display: grid; justify-items: center; gap: 4px; pointer-events: none; will-change: transform; }
-.holy-point i { width: 30px; height: 30px; display: block; filter: drop-shadow(0 0 6px rgba(255, 176, 46, .85)) drop-shadow(0 1px 2px rgba(0, 0, 0, .8)); }
-.holy-point i svg { width: 100%; height: 100%; fill: none; stroke: #ffd27a; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
-.holy-point b { font: 700 10.5px/1 var(--f-display); letter-spacing: .06em; color: #ffd98a; background: rgba(28, 19, 4, .78); border: 1px solid rgba(255, 210, 122, .55); padding: 4px 8px; border-radius: 5px; white-space: nowrap; box-shadow: 0 0 14px rgba(255, 176, 46, .25); }
-.holy-point em { font: 600 11px/1 var(--f-body); font-style: normal; color: #fff; margin-left: 4px; letter-spacing: 0; }
+.holy-buff { width: 26px; height: 26px; box-sizing: border-box; display: grid; place-items: center; border: 1px solid var(--hud-line); border-radius: 8px; background: rgba(255, 255, 255, .06); }
+.holy-buff svg { width: 15px; height: 15px; fill: none; stroke: var(--ev); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.holy-in { display: flex; align-items: center; gap: 6px; padding: 5px 10px 5px 8px; border: 1px solid var(--hud-line); border-radius: 999px; font: 500 11px/1.2 var(--f-body); color: var(--hud-dim); }
+.holy-in svg { flex: none; width: 13px; height: 13px; fill: none; stroke: var(--ev); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.holy-point b { color: var(--ev); letter-spacing: .08em; }
+.holy-point em { margin-left: 5px; font: 600 11px/1 var(--f-body); font-style: normal; letter-spacing: 0; color: #fff; }
 .holy-point:not(.edge) i { animation: holy-bob 1.4s ease-in-out infinite; }
 @keyframes holy-bob { 50% { translate: 0 4px; } }
-.holy-label { position: absolute; left: 0; top: 0; font: 700 11px/1 var(--f-body); letter-spacing: .04em; color: #fff; background: rgba(16, 13, 8, .82); padding: 4px 7px; border-radius: 4px; border: 1px solid rgba(255, 210, 122, .6); border-left: 3px solid #ffd27a; white-space: nowrap; box-shadow: 0 1px 5px rgba(0, 0, 0, .55); }
 .holy-flash { position: fixed; inset: 0; z-index: 6; pointer-events: none; background: radial-gradient(ellipse at center, rgba(255, 228, 158, .55), rgba(255, 196, 70, .28) 58%, transparent 82%); transition: opacity .4s ease-out; }
-.mp-banner.holy { background: linear-gradient(135deg, #5a4210, #c9962a); border: 1px solid rgba(255, 210, 122, .7); box-shadow: 0 0 34px rgba(255, 200, 80, .4), var(--shadow); letter-spacing: .05em; color: #fff; }
-@media (prefers-reduced-motion: reduce) { .holy-hold, .holy-chip.contest, .holy-point i { animation: none; } }
-@media (max-width: 700px) { .holy-top { padding: 7px 10px; gap: 6px; } .holy-chip { min-width: 64px; padding: 4px 6px; } .holy-chip b { font-size: 9px; } .holy-timer { font-size: 18px; min-width: 52px; } .holy-t b { font-size: 11px; } .holy-hold b { font-size: 16px; } }
 
-/* ---------- the «Штурм Динабурга» event: the siege HUD, the world label, the prize flash ----------
+/* ---------- the «Штурм Динабурга» event: the siege panel, the world label, the prize flash ----------
    The reconstruction of the 1812 siege (server/game.mjs, SIEGE): registration of the two sides, the protective dome
-   of the prep, the assault on the cannon-fountain altar in the garden. The HUD rides at the top like the race's: the
-   title and the phase clock, the two side buttons (the attackers blue, the garrison red), the altar progress of the
-   assault. The dome, the altar ring and the label in the world are drawn by src/game/siege.js. */
+   of the prep, the assault on the cannon-fountain altar in the garden. The panel rides in the column of the events:
+   the caption and the phase clock, the two side buttons side by side (the attackers blue, the garrison red; a click
+   or a tap signs up), the altar progress of the assault, the note of what to do. The dome, the altar ring and the
+   label in the world are drawn by src/game/siege.js. */
 .siege-hud[hidden], .siege-flash[hidden] { display: none; }
-.siege-hud { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 7; display: grid; justify-items: center; gap: 8px; pointer-events: none; max-width: 94vw; }
-.siege-top { display: grid; justify-items: center; gap: 8px; padding: 10px 16px; background: rgba(14, 16, 22, .82); border: 1px solid rgba(120, 160, 220, .38); border-radius: 12px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); box-shadow: 0 6px 24px rgba(0, 0, 0, .35); }
-.siege-title { display: flex; align-items: center; gap: 10px; }
-.siege-ico { width: 22px; height: 22px; fill: none; stroke: #9fc2ff; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 6px rgba(120, 160, 220, .7)); flex: none; }
-.siege-t { display: grid; gap: 2px; }
-.siege-t b { font: 700 13px/1 var(--f-display); letter-spacing: .06em; color: #cfe0ff; }
-.siege-t small { font: 500 10px/1.2 var(--f-body); color: rgba(255, 255, 255, .55); }
-.siege-timer { font: 700 22px/1 var(--f-display); color: #9fc2ff; font-variant-numeric: tabular-nums; text-shadow: 0 0 14px rgba(120, 160, 220, .5); min-width: 64px; text-align: center; }
-.siege-sides { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
-.siege-side { pointer-events: auto; display: flex; align-items: center; gap: 7px; padding: 7px 12px; border-radius: 9px; border: 1px solid rgba(255, 255, 255, .16); background: rgba(0, 0, 0, .3); color: #fff; cursor: pointer; font: 700 11px/1 var(--f-display); letter-spacing: .04em; transition: border-color .15s, box-shadow .15s, background .15s; }
-.siege-side svg { width: 17px; height: 17px; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.siege-side.a svg { stroke: #6fa3ff; }
-.siege-side.d svg { stroke: #ff8a70; }
-.siege-side.a:hover:not(:disabled) { border-color: rgba(111, 163, 255, .8); background: rgba(63, 127, 214, .18); }
-.siege-side.d:hover:not(:disabled) { border-color: rgba(255, 138, 112, .8); background: rgba(216, 67, 49, .18); }
-.siege-side.a.mine { border-color: #6fa3ff; box-shadow: 0 0 12px rgba(63, 127, 214, .45); background: rgba(63, 127, 214, .26); }
-.siege-side.d.mine { border-color: #ff8a70; box-shadow: 0 0 12px rgba(216, 67, 49, .45); background: rgba(216, 67, 49, .26); }
+.siege-top { display: grid; gap: 8px; padding: 10px 12px 11px; }
+.siege-sides { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.siege-side { --side: #6fa3ff; pointer-events: auto; display: flex; align-items: center; gap: 8px; min-width: 0; padding: 8px 7px 8px 10px; border: 1px solid var(--hud-line); border-radius: 10px; background: rgba(255, 255, 255, .06); color: #fff; font: 600 13px/1 var(--f-body); text-shadow: inherit; cursor: pointer; transition: border-color .15s, background-color .15s; }
+.siege-side.d { --side: #ff8a70; }
+.siege-side svg { flex: none; width: 17px; height: 17px; fill: none; stroke: var(--side); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.siege-side b { flex: 1 1 auto; min-width: 0; font-weight: 600; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.siege-side:hover:not(:disabled) { border-color: color-mix(in srgb, var(--side) 70%, transparent); background: color-mix(in srgb, var(--side) 14%, transparent); }
+.siege-side:focus-visible { outline: 2px solid var(--side); outline-offset: 2px; }
+.siege-side.mine { border-color: var(--side); background: color-mix(in srgb, var(--side) 24%, transparent); }
 .siege-side:disabled { cursor: default; opacity: .82; }
 /* the keyboard entrance: the sides wake in turn (.wait), the lit one (.kbd) is what F signs up for */
 .siege-side.wait { opacity: .35; }
-.siege-side.a.kbd { border-color: rgba(111, 163, 255, .9); background: rgba(63, 127, 214, .24); box-shadow: 0 0 0 1px rgba(111, 163, 255, .65), 0 0 16px rgba(63, 127, 214, .5); }
-.siege-side.d.kbd { border-color: rgba(255, 138, 112, .9); background: rgba(216, 67, 49, .24); box-shadow: 0 0 0 1px rgba(255, 138, 112, .65), 0 0 16px rgba(216, 67, 49, .5); }
-.siege-kbd { display: none; margin-left: 2px; padding: 2px 5px; border-radius: 4px; border: 1px solid rgba(255, 255, 255, .35); background: rgba(255, 255, 255, .14); font: 700 9px/1 var(--f-body); letter-spacing: .04em; color: #fff; }
+.siege-side.kbd { border-color: var(--side); background: color-mix(in srgb, var(--side) 18%, transparent); animation: siegeKbdPulse 1.2s ease-in-out infinite; }
+.siege-kbd { display: none; padding: 3px 5px; border: 1px solid rgba(255, 255, 255, .35); border-radius: 5px; background: none; font: 600 10px/1 var(--f-body); color: #fff; }
 .siege-side.kbd .siege-kbd { display: inline-block; }
-@keyframes siegeKbdPulse { 0%, 100% { filter: brightness(1); } 50% { filter: brightness(1.22); } }
-.siege-side.kbd { animation: siegeKbdPulse 1.2s ease-in-out infinite; }
-@media (prefers-reduced-motion: reduce) { .siege-side.kbd { animation: none; } }
-.siege-n { font: 700 13px/1 var(--f-display); font-variant-numeric: tabular-nums; padding: 2px 7px; border-radius: 6px; background: rgba(255, 255, 255, .12); }
-.siege-altar { display: grid; gap: 4px; width: min(340px, 80vw); }
-.siege-prog { width: 100%; height: 7px; background: rgba(255, 255, 255, .14); border-radius: 4px; overflow: hidden; }
-.siege-prog i { display: block; height: 100%; width: 0; background: #ffd27a; transition: width .2s linear; }
-.siege-altar small { font: 600 10px/1.3 var(--f-body); color: rgba(255, 255, 255, .72); text-align: center; }
-.siege-note { font: 500 10.5px/1.35 var(--f-body); color: rgba(255, 255, 255, .6); text-align: center; max-width: 420px; }
-.siege-label { position: absolute; left: 0; top: 0; font: 700 11px/1 var(--f-body); letter-spacing: .04em; color: #fff; background: rgba(12, 14, 20, .82); padding: 4px 7px; border-radius: 4px; border: 1px solid rgba(255, 210, 122, .6); border-left: 3px solid #ffd27a; white-space: nowrap; box-shadow: 0 1px 5px rgba(0, 0, 0, .55); }
+@keyframes siegeKbdPulse { 50% { border-color: color-mix(in srgb, var(--side) 30%, transparent); } }
+.siege-n { flex: none; padding: 3px 7px; border-radius: 6px; background: rgba(255, 255, 255, .12); font: 600 12px/1 var(--f-body); font-variant-numeric: tabular-nums; }
+.siege-altar { display: grid; gap: 5px; }
+.siege-prog { height: 4px; border-radius: 2px; background: rgba(255, 255, 255, .14); overflow: hidden; }
+.siege-prog i { display: block; height: 100%; width: 0; background: var(--ev); transition: width .2s linear; }
+.siege-altar small { font: 500 11px/1.3 var(--f-body); color: var(--hud-dim); text-align: center; }
+.siege-note { font: 500 11.5px/1.35 var(--f-body); color: var(--hud-faint); text-align: center; text-wrap: balance; }
+.siege-note:empty { display: none; }
 .siege-flash { position: fixed; inset: 0; z-index: 6; pointer-events: none; transition: opacity .4s ease-out; }
-.mp-banner.siege { background: linear-gradient(135deg, #1d2c4a, #3f6fd6); border: 1px solid rgba(159, 194, 255, .7); box-shadow: 0 0 34px rgba(80, 130, 220, .4), var(--shadow); letter-spacing: .05em; color: #fff; }
-@media (max-width: 700px) { .siege-top { padding: 7px 10px; gap: 6px; } .siege-side { padding: 5px 8px; font-size: 9.5px; } .siege-timer { font-size: 18px; min-width: 52px; } .siege-t b { font-size: 11px; } .siege-note { font-size: 9.5px; } }
+
+/* the panels on a phone (held either way) and in a small window: tighter panes, smaller type and clock */
+@media (max-width: 700px), (max-height: 500px) {
+  .ev-stack { gap: 5px; }
+  .ev-stack .panel, .cargo-banner { border-radius: 12px; }
+  .storm-top { gap: 10px; padding: 7px 8px 7px 10px; }
+  .storm-alive { padding-left: 10px; }
+  .storm-radar { width: 48px; height: 48px; }
+  .holy-top, .siege-top { gap: 6px 5px; padding: 8px 9px 9px; }
+  .storm-timer, .holy-timer, .siege-timer { font-size: 20px; }
+  .holy-points { gap: 4px; }
+  .holy-chip { grid-template-columns: 14px minmax(0, 1fr); column-gap: 5px; padding: 5px 6px; }
+  .holy-chip svg { width: 14px; height: 14px; }
+  .holy-chip b { font-size: 11px; } .holy-who { font-size: 10px; }
+  .holy-hold b { font-size: 15px; }
+  .siege-side { padding: 7px 6px 7px 8px; font-size: 12px; gap: 6px; }
+  .siege-note { font-size: 10.5px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  .cargo-banner { padding: 6px 11px 6px 9px; } .cargo-banner svg { width: 19px; height: 19px; }
+  .cargo-banner b { font-size: 12.5px; } .cargo-banner small { font-size: 11px; }
+}
+/* a phone held sideways: the caption and what is going on share one line, the height goes to the view */
+@media (max-height: 500px) {
+  .holy-t, .siege-t { display: flex; align-items: baseline; gap: 8px; }
+  .holy-t small, .siege-t small { font-size: 11px; }
+}
+/* a phone held upright: the corners are full (the touch buttons, the score, the health and the weapons in the left
+   lane, the minimap on the right), so the column spans the screen under them and the kill feed goes under it */
+@media (max-width: 700px) and (min-height: 501px) and (pointer: coarse) {
+  :root, body.storm { --ev-top: calc(190px + env(safe-area-inset-top, 0px)); }
+  :root { --ev-wid: calc(100vw - var(--hud-l) - var(--hud-r)); }
+  body.mp.ev-on .mp-feed, body.mp.ev-on .mp-voice { top: calc(var(--ev-top) + var(--evh) + 8px); }
+  body.ev-on .nade-menu { top: max(calc(50% - 130px), calc(var(--ev-top) + var(--evh) + 8px)); }
+}
+/* a narrow window with a mouse: the score and the player's chip stand top left, the column goes under the street plate */
+@media (max-width: 560px) and (pointer: fine) {
+  :root, body.storm { --ev-top: calc(var(--mm) + 66px + env(safe-area-inset-top, 0px)); }
+  :root { --ev-wid: calc(100vw - 20px); }
+  body.mp.ev-on .mp-feed { top: calc(var(--ev-top) + var(--evh) + 8px); }
+}
+/* the kill feed (top left) keeps clear of the column beside it; the grenade menu and the item hint of a touch screen,
+   which stand under the score, go under the column; the banner comes under it */
+body.mp.ev-on .mp-feed { max-width: clamp(120px, calc(50vw - var(--ev-wid) / 2 - var(--hud-l) - 12px), 380px); }
+@media (max-width: 700px) and (min-height: 501px) and (pointer: coarse), (max-width: 560px) and (pointer: fine) { body.mp.ev-on .mp-feed { max-width: min(380px, 60vw); } }
+@media (min-width: 641px) and (pointer: coarse) { body.ev-on .nade-menu { top: calc(var(--ev-top) + var(--evh) + 8px); } }
+@media (pointer: coarse), (pointer: none) { body.mp.ev-on .mp-itemhint { top: calc(var(--ev-top) + var(--evh) + 8px); } }
+@media (prefers-reduced-motion: reduce) { .storm-hurt, .storm-dist, .storm-pulse, .ch-badge, body.match-soon .mp-teams > small, .cargo-banner, .cargo-self, .holy-hold, .holy-chip.contest, .holy-point i, .siege-side.kbd { animation: none; } }
 
 /* ---------- the teams of the players (src/ui/team.js) ----------
    The «Команда» row of the start card, the line of the lobby, the panel (a modal of the settings family), the cards in

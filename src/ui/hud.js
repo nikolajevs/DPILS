@@ -20,4 +20,18 @@ function updateHud() {
   stPerf.textContent = PERF.fps + ' кадр/с · ' + PERF.calls + ' вызовов · CPU ' + PERF.cpu.toFixed(1) + ' мс · GPU ' + (PERF.gpuOk && PERF.gpuSeen ? PERF.gpu.toFixed(1) + ' мс' : 'н/д');
 }
 
+/* The stack of the event panels at the top of the fight (#evStack: Шторм, Царь горы, Штурм Динабурга, Груз). Its
+   height goes to CSS as --evh on :root, and body.ev-on while any of them shows, so the kill feed, the grenade menu, the
+   item hint and the banner of a phone step aside from it (style.css, «the event panels»). */
+const evStack = $('evStack');
+if (evStack && typeof ResizeObserver === 'function') {
+  let evH = -1;
+  new ResizeObserver(() => {
+    const h = Math.round(evStack.getBoundingClientRect().height);
+    if (h === evH) return; evH = h;
+    document.documentElement.style.setProperty('--evh', h + 'px');
+    document.body.classList.toggle('ev-on', h > 0);
+  }).observe(evStack);
+}
+
 export { updateHud };
