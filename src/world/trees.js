@@ -18,7 +18,7 @@ import { AREAS, inBuilding, onRoad, wetTree } from './data.js';
 import { treeRoom } from './tree-room.js';
 import { inParking } from '../landmarks/parking.js';
 import { std } from '../render/materials.js';
-import { R, mkCanvas } from '../render/textures.js';
+import { R, loadInto, mkCanvas } from '../render/textures.js';
 import { terrainH } from './terrain.js';
 import { U, renderer, scene, terrUniforms } from '../render/renderer.js';
 import { TOUCH } from '../render/device.js';
@@ -233,16 +233,19 @@ const TREE_VERT = `
 let matTree, matTreeDepth, matTreeFar;
 // the bark photographs, tileable and neutral: birch white with black lenticels (tools/gen-birch-bark.py),
 // pine plates and spruce scales in grey (tools/gen-bark.py) so the trunk's vertex colour tints them.
-// A white pixel stands in until the file has come.
+// A white pixel stands in until the file has come. Made once, with the material, not in its onBeforeCompile: that runs
+// at every compile of the program (a change of the graphics level recompiles the city), and there each compile made three
+// new textures and loads — the white pixel drawn at once, the photograph then pushed into its 1 × 1 storage («Offset
+// overflows texture dimensions» three times on «высокая» → «низкая», white bark after it), the old ones never let go.
 function barkTex(file) {
   const c = mkCanvas(1, 1), g = c.getContext('2d'); g.fillStyle = '#ffffff'; g.fillRect(0, 0, 1, 1);
   const t = new THREE.Texture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true;
-  new THREE.TextureLoader().load(file, img => { t.image = img.image; t.needsUpdate = true; }, undefined, () => {});
-  return t;
+  return loadInto(file, t);
 }
 function treeMaterials(leaf) {
+  const bark = { uBark: { value: barkTex('textures/bark_birch.webp') }, uBarkPine: { value: barkTex('textures/bark_pine.webp') }, uBarkSpruce: { value: barkTex('textures/bark_spruce.webp') } };
   matTree = std({ vertexColors: true, roughness: 0.78, metalness: 0 }, 'tree', s => {
-    s.uniforms.uBark = { value: barkTex('textures/bark_birch.webp') }; s.uniforms.uBarkPine = { value: barkTex('textures/bark_pine.webp') }; s.uniforms.uBarkSpruce = { value: barkTex('textures/bark_spruce.webp') };
+    Object.assign(s.uniforms, bark);
     s.uniforms.uLeaf = { value: leaf }; s.uniforms.uTime = U.time; s.uniforms.uSunW = U.sunDir; s.uniforms.uSunC = U.sunCol;
     s.vertexShader = 'attribute vec4 aCard; uniform float uTime; varying vec3 vCard; varying vec3 vBark;\n' + s.vertexShader.replace('#include <project_vertex>', TREE_VERT.replace('/*NORMAL*/', 'vNormal = normalize(vNormal + vec3(tO, 0.0) * (0.55 / max(length(tC), 1e-3)));'));
     s.fragmentShader = 'uniform sampler2D uLeaf; uniform sampler2D uBark; uniform sampler2D uBarkPine; uniform sampler2D uBarkSpruce; uniform vec3 uSunW; uniform vec3 uSunC; varying vec3 vCard; varying vec3 vBark;\n' + LEAF_GLSL + s.fragmentShader.replace('#include <map_fragment>', `

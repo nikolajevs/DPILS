@@ -9,6 +9,7 @@
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
 | Claude | claude/magical-hamilton-fh8tt9 | Фото-текстуры земли (трава, асфальт, брусчатка, гравий) | src/render/textures.js, textures/detail_*.webp |
+| Claude | claude/practical-babbage-dz7zpu | Предупреждение WebGL «Offset overflows texture dimensions» при смене графики: кора деревьев создавалась заново при каждой перекомпиляции | src/world/trees.js, src/render/textures.js (loadInto), src/landmarks/parks.js |
 
 ## Автономный цикл улучшений
 
