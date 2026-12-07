@@ -5,6 +5,7 @@ import { upLow } from '../world/underpass.js';
 import { rbLow } from '../world/bridge-railway.js';
 import { parkedAt, parkedPush } from '../landmarks/parking.js';
 import { staticCarPush } from '../world/cars.js';
+import { vehPush } from './veh-col.js';
 import { roofLift, wallTop } from '../buildings/roofs.js';
 import { STAND, ladderGrab } from '../buildings/ladders.js';
 import { SET } from './settings.js';
@@ -42,7 +43,7 @@ function collide(feet, alt = feet) {
     const tg = COL.s[id * 6 + 5]; if (tg === 1 && low || tg === 2 && !low || tg === 3 && !rlow) return;   // tag 3: the walls under the ends of the railway bridge
     if (alt >= wallTop(id) - 0.05) return;
     const Rr = 0.45 + COL.s[id * 6 + 4]; if (d >= Rr || d < 1e-5) return; const k = (Rr - d) / d; P.x += (P.x - px) * k; P.z += (P.z - pz) * k;
-  }); if (!high) { parkedPush(P); staticCarPush(P); }   // and the cars parked at this time of day and the standing ones
+  }); if (!high) { parkedPush(P); staticCarPush(P); } vehPush(P, alt);   // and the cars parked at this time of day and the standing ones, and the players' cars (veh-col.js)
   const [sx, sz] = shorePush(P.x, P.z, 0.45); P.x = sx; P.z = sz; }   // deep water holds its bank: slide along it, no revert
 }
 // the ground under the body: the walk's own (sidewalks, steps, decks, ramparts — walkLift, prev the ground it stood on)
