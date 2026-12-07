@@ -16,6 +16,7 @@ import { ECON, STASH_KEYS, cleanKit, isCarKey, kitCounts } from './combat.mjs';
 const KEYS = new Set(STASH_KEYS);
 const maxOf = k => (isCarKey(k) ? 1 : ECON.itemMax);   // the garage keeps one car of each model
 const clampN = n => Math.max(1, Math.min(ECON.itemMax, Math.round(+n) || 1));
+export const COIN_MAX = 1e9;   // the most coins a stash holds: the admin panel credits up to it
 export { cleanKit, kitCounts };   // the shared rules of the kit live in combat.mjs: the page cleans and counts by the same code
 
 export function createStash({ file, now = Date.now } = {}) {
@@ -100,11 +101,20 @@ export function createStash({ file, now = Date.now } = {}) {
     n = Math.round(+n) || 0; if (n) { u.coins = Math.max(0, u.coins + n); dirty = true; }
     return u.coins;
   }
+  // the admin panel: the balance of an account without making its stash (no stash yet — it starts with the starting coins)
+  function coinsOf(name) { const u = data.users[lower(name)]; return u ? u.coins : ECON.start.coins; }
+  // the admin panel credits or takes coins (add) or sets the balance (set): { coins, add } — the new balance and the real change
+  function setCoins(name, { add = 0, set = null } = {}) {
+    const u = rec(name); if (!u) return null;
+    const was = u.coins, v = set != null ? +set : was + (+add || 0);
+    u.coins = Math.max(0, Math.min(COIN_MAX, Math.round(v) || 0)); u.seen = now(); dirty = true;
+    return { coins: u.coins, add: u.coins - was };
+  }
   // the admin panel removed the account: its stash goes with it
   function remove(name) { const k = lower(name); if (!data.users[k]) return false; delete data.users[k]; dirty = true; return true; }
   function save() {
     if (!file || !dirty) return; dirty = false;
     try { fs.mkdirSync(path.dirname(file), { recursive: true }); const tmp = file + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(data)); fs.renameSync(tmp, file); } catch (e) { dirty = true; console.error('stash not saved:', e.message); }
   }
-  return { view, setKit, buy, sell, take, car, put, earn, remove, save, count: () => Object.keys(data.users).length };
+  return { view, setKit, buy, sell, take, car, put, earn, coinsOf, setCoins, remove, save, count: () => Object.keys(data.users).length };
 }

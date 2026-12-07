@@ -890,6 +890,12 @@ export function createGame(opts) {
     return out.length;
   }
   // a line to the players of one account only (the admin's mute: «чат закрыт на …»)
+  // the admin panel changed the coins of an account: whoever plays with it hears the new balance
+  function coinsTo(acct, coins, add) {
+    let n = 0;
+    for (const p of players.values()) if (!p.bot && p.acct && p.acct.toLowerCase() === String(acct).toLowerCase()) { send(p, { t: 'coins', coins, add, why: 'admin' }); n++; }
+    return n;
+  }
   function tell(acct, text) {
     let n = 0;
     for (const p of players.values()) if (!p.bot && p.acct && p.acct.toLowerCase() === String(acct).toLowerCase()) { send(p, { t: 'chat', text }); n++; }
@@ -1525,7 +1531,7 @@ export function createGame(opts) {
   timers.push(setInterval(() => { const t = now(), dt = Math.min(0.2, (t - last) / 1000); last = t; stepBots(dt); }, 50));
   if (MATCH) { tickMatch(); timers.push(setInterval(tickMatch, STORMC.tickMs)); }
   return {
-    attach, addBot, removeBot, kick, banOut, tell, say, players, arena, world, mode: MODE, equip, refreshClans,   // refreshClans: the teams changed (social.mjs)   // world: the city's physics (freePath, shotPath, stepNade) — the tools and the headless checks probe it
+    attach, addBot, removeBot, kick, banOut, tell, coinsTo, say, players, arena, world, mode: MODE, equip, refreshClans,   // refreshClans: the teams changed (social.mjs)   // world: the city's physics (freePath, shotPath, stepNade) — the tools and the headless checks probe it
     get items() { return items; },   // the map pickups: the tests place them at a player's feet
     get bags() { return bags; },   // the dropped backpacks: the tests walk over them
     stepBags: () => stepBags(now()),   // and pick them up by the test clock
