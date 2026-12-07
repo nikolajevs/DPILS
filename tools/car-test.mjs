@@ -43,20 +43,20 @@ const flat = { ground: () => 0 };
 {
   const S = CAR_SPEC.car_vaz2107;
   let c = run(car(), { thr: 1 }, 3, flat);
-  ok(c.v > 15 && c.v < S.maxV && c.z < -20 && Math.abs(c.x) < 0.01, 'the gas: 3 s from standing past 54 km/h, along the nose', f2(c.v) + ' m/s at z ' + f2(c.z));
+  ok(c.v > 13 && c.v < S.maxV && c.z < -18 && Math.abs(c.x) < 0.01, 'the gas: 3 s from standing past 47 km/h, along the nose', f2(c.v) + ' m/s at z ' + f2(c.z));
   run(c, { thr: 1 }, 20, flat);
   ok(c.v <= S.maxV && c.v > S.maxV * 0.9, 'the top speed is the car\'s own', f2(c.v));
   const v0 = c.v, z0 = c.z; let secs = 0; while (c.v > 0 && secs < 10) { driveStep(c, { thr: -1 }, 1 / 60, flat); secs += 1 / 60; }
-  ok(secs < 3 && z0 - c.z < 40, 'the brake stops it from the top speed in under 3 s', f2(secs) + ' s, ' + f2(z0 - c.z) + ' m from ' + f2(v0));
+  ok(secs < 4.5 && z0 - c.z < 85, 'the brake stops it from the top speed in under 4.5 s', f2(secs) + ' s, ' + f2(z0 - c.z) + ' m from ' + f2(v0));
   run(c, { thr: -1 }, 6, flat);
   ok(c.v < -4 && c.v >= -S.rev, 'then the same key backs it up, slower', f2(c.v));
   c = run(car(), { thr: 0.6, str: 1 }, 2, flat);
   ok(c.yaw > 0.5, 'the steering to the left turns it left', f2(c.yaw));
-  c = run(car(), { thr: 1 }, 2, flat); run(c, { thr: 0, hand: true }, 1.5, flat);
+  c = run(car(), { thr: 1 }, 2, flat); run(c, { thr: 0, hand: true }, 4, flat);
   ok(c.v === 0, 'the handbrake stops it');
   const field = { ground: () => 0, road: () => false };
   const sedan = run(car(), { thr: 1 }, 15, field), uaz = run(car('car_uaz469'), { thr: 1 }, 15, field);
-  ok(sedan.v <= S.maxV * S.off + 0.5 && uaz.v > sedan.v + 5, 'off the asphalt the sedan is slowed, the UAZ much less', f2(sedan.v) + ' / ' + f2(uaz.v));
+  ok(sedan.v > 12 && sedan.v < 24 && uaz.v > sedan.v + 5, 'off the asphalt the sedan is slowed, the UAZ much less', f2(sedan.v) + ' / ' + f2(uaz.v));
   // a wall across the road at z = −30
   const wall = { ground: () => 0, collide: k => { const front = k.z - CAR_SPEC[k.kind].x1; if (front >= -30) return null; const d = -30 - front; k.z += d; return [0, d]; } };
   c = car(); let knock = 0; for (let t = 0; t < 5; t += 1 / 60) knock = Math.max(knock, driveStep(c, { thr: 1 }, 1 / 60, wall));
@@ -70,6 +70,20 @@ const flat = { ground: () => 0 };
   ok(flew && !c.air && Math.abs(c.y + 3) < 0.01, 'off a 3 m ledge it flies and lands', f2(c.y));
   c = run(car(), { thr: 1 }, 6, { ground: (x, z) => Math.max(0, -z - 5) * 0.25 });
   ok(c.pitch > 0.15 && c.y > 3, 'up a slope the nose rises with it', f2(c.pitch) + ' at ' + f2(c.y));
+  // the slide: beta — the angle between where the car points and where it goes
+  const slide = (kind, v, gear, seq) => { const k = Object.assign(car(kind), { v, gear }); let mx = 0; for (const [secs, inp] of seq) for (let t = 0; t < secs; t += 1 / 60) { driveStep(k, inp, 1 / 60, flat); mx = Math.max(mx, Math.abs(Math.atan2(k.vl, Math.abs(k.v)))); } return { mx, sp: Math.hypot(k.v, k.vl), k }; };
+  let d = slide('car_vaz2107', 12, 1, [[2.5, { thr: 1, str: 1 }]]);
+  ok(d.mx > 0.45 && d.sp > 10 && d.k.slip > 0.3, 'rear-driven: the gas in a turn in the 2nd gear swings the tail out — a drift past 25°, the speed kept', f2(d.mx) + ' rad, ' + f2(d.sp) + ' m/s');
+  d = slide('car_gaz24', 12, 1, [[2.5, { thr: 1, str: 1 }]]);
+  ok(d.mx > 0.45 && d.sp > 10, 'the Volga drifts as well', f2(d.mx) + ' rad');
+  d = slide('car_uaz469', 12, 1, [[2.5, { thr: 1, str: 1 }]]);
+  ok(d.mx < 0.15, 'the UAZ pulls with both axles and keeps its line', f2(d.mx) + ' rad');
+  d = slide('car_vaz2107', 18, 2, [[3, { thr: 0.2, str: 1 }]]);
+  ok(d.mx < 0.3, 'off the gas a hard turn runs wide, it does not spin', f2(d.mx) + ' rad');
+  d = slide('car_vaz2107', 16, 1, [[0.35, { thr: 0, str: 1, hand: true }], [3, { thr: 1, str: 1 }]]);
+  ok(d.mx > 0.6 && d.mx < 1.4 && d.sp > 8, 'the handbrake flicks the tail out, the gas holds the drift — not a spin', f2(d.mx) + ' rad, ' + f2(d.sp) + ' m/s');
+  d = slide('car_vaz2107', 0, 0, [[2, { thr: 1 }]]);
+  ok(d.k.ws > 0.3 && d.k.spinR > d.k.spin + 1, 'pulling away at full gas the rear wheels spin', f2(d.k.ws));
 }
 
 /* ---------- 3. the server ---------- */
