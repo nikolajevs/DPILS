@@ -11,6 +11,9 @@
    per side (8 compass sectors, as seen from the building's centre), the newest year first, then the distance closest
    to ideal; each view is aimed at the middle of the building and framed to its width and height.
    --at                the target is the camera: one panorama at the point, headings --heading (0,90,180,270)
+   --walls             a big building: along each outer wall a view square onto it every ~30 m, in order round the
+                       outline (walls against a neighbouring part are skipped); the side is where the wall faces
+   --name <dir>        the name of the output folder (default: from the target)
    --n 8               views per target at most          --heading 0,90,…   headings for --at
    --h <m>             height to frame (default: citydata height or floors × 3)
    --w <m>             width of a target that is not a building (20)
@@ -39,7 +42,7 @@ const API = 'https://maps.googleapis.com/maps/api/streetview';
 const SIDES = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'], EYE = 2.5, KEEP_DAYS = 30, FREE = 10000;
 
 // ---- arguments
-const FLAGS = new Set(['at', 'any', 'dry', 'paid']), opt = { n: 8, far: 90, size: '640x480', max: 40, out: path.join(ROOT, '.claude', 'streetview') }, targets = [];
+const FLAGS = new Set(['at', 'walls', 'any', 'dry', 'paid']), opt = { n: 8, far: 90, size: '640x480', max: 40, out: path.join(ROOT, '.claude', 'streetview') }, targets = [];
 for (let i = 2; i < process.argv.length; i++) {
   const a = process.argv[i];
   if (!a.startsWith('--')) targets.push(a); else if (FLAGS.has(a.slice(2))) opt[a.slice(2)] = true; else opt[a.slice(2)] = process.argv[++i];
@@ -167,19 +170,54 @@ async function fetchImage(v, file) {
   if (code !== '200') { fs.rmSync(file, { force: true }); return `HTTP ${code}`; }
   return 'ok';
 }
-function sheet(dir, views) {
-  const args = ['-background', '#1e1e1e', '-fill', '#eeeeee', '-pointsize', '13', '-geometry', `${Math.round(W / 2)}x${Math.round(H / 2)}+3+3`, '-tile', '4x'];
-  for (const v of views) args.push('-label', `${v.n} ${v.side} ${v.date} ${v.d} m`, path.join(dir, v.file));
-  args.push(path.join(dir, 'sheet.jpg'));
-  for (const [cmd, pre] of [['montage', []], ['magick', ['montage']]]) { const r = spawnSync(cmd, pre.concat(args)); if (!r.error && r.status === 0) return path.join(dir, 'sheet.jpg'); }
-  return null;
+function sheet(dir, views) {   // 12 frames a sheet: sheet.jpg, or sheet-1.jpg, sheet-2.jpg … for more
+  const made = [];
+  for (let k = 0; k < views.length; k += 12) {
+    const name = views.length > 12 ? `sheet-${k / 12 + 1}.jpg` : 'sheet.jpg', args = ['-background', '#1e1e1e', '-fill', '#eeeeee', '-pointsize', '13', '-geometry', `${Math.round(W / 2)}x${Math.round(H / 2)}+3+3`, '-tile', '4x'];
+    for (const v of views.slice(k, k + 12)) args.push('-label', `${v.n} ${v.side} ${v.date} ${v.d} m`, path.join(dir, v.file));
+    args.push(path.join(dir, name));
+    for (const [cmd, pre] of [['montage', []], ['magick', ['montage']]]) { const r = spawnSync(cmd, pre.concat(args)); if (!r.error && r.status === 0) { made.push(path.relative(ROOT, path.join(dir, name))); break; } }
+  }
+  return made.length ? made.join(', ') : null;
+}
+
+// ---- --walls: along each outer wall of a big building, a view square onto it every ~30 m (the side: where the wall faces)
+async function wallViews(t, b) {
+  const p = b.p, n = p.length, samples = [], S = 30;
+  for (let i = 0; i < n; i++) {
+    const [ax, az] = p[i], [bx, bz] = p[(i + 1) % n], L = Math.hypot(bx - ax, bz - az); if (L < 10) continue;
+    const ux = (bx - ax) / L, uz = (bz - az) / L; let nx = uz, nz = -ux;
+    const mx = (ax + bx) / 2, mz = (az + bz) / 2; if (pip(mx + nx * 0.5, mz + nz * 0.5, p)) { nx = -nx; nz = -nz; }
+    if (BLD.some(o => o !== b && pip(mx + nx * 1.5, mz + nz * 1.5, o.p))) continue;   // a wall against a neighbouring part
+    const k = Math.max(1, Math.round(L / S));
+    for (let j = 0; j < k; j++) { const sl = (j + 0.5) * L / k, fx = ax + ux * sl, fz = az + uz * sl; samples.push({ fx, fz, ux, uz, nx, nz, half: L / k / 2, side: SIDES[Math.round(bearing(0, 0, nx, nz) / 45) % 8] }); }
+  }
+  const res = await pool(samples, 8, q => { const [lat, lon] = toLL(q.fx + q.nx * 16, q.fz + q.nz * 16); return meta(lat, lon, 14); }), seen = new Map();
+  for (const m of res) if (m && !seen.has(m.pano_id)) { const [x, z] = toXZ(m.location.lat, m.location.lng); seen.set(m.pano_id, { pano: m.pano_id, date: m.date || '?', copyright: m.copyright, x, z }); }
+  const found = [...seen.values()], tall = opt.h || Math.max(b.h, b.fl * 3, 4), views = [];
+  for (const q of samples) {
+    let best = null;
+    for (const c of found) {
+      const vx = c.x - q.fx, vz = c.z - q.fz, front = vx * q.nx + vz * q.nz, along = Math.abs(vx * q.ux + vz * q.uz), d = Math.hypot(vx, vz), year = parseInt(c.date) || 0;
+      if (front < 6 || d > 50 || along > q.half + 15 || pip(c.x, c.z, b.p) || (opt.since && year < opt.since)) continue;
+      const score = -year * 1000 + Math.abs(front - 18) + along * 0.5;
+      if (!best || score < best.score) best = { ...c, score, d };
+    }
+    if (!best) continue;
+    const top = Math.atan2(tall * 1.05 + 1 - EYE, best.d) * DEG, bot = Math.atan2(-EYE, best.d) * DEG;
+    views.push({ ...best, side: q.side, heading: bearing(best.x, best.z, q.fx, q.fz), fov: opt.fov || clamp(2 * Math.atan((q.half + 4) / best.d) * DEG, 45, 110), pitch: opt.pitch ?? clamp((top + bot) / 2, -10, 40) });
+  }
+  return { views: views.filter((v, i) => !views.slice(0, i).some(u => u.pano === v.pano && Math.abs(wrap(u.heading - v.heading)) < 12)), found };
 }
 
 // ---- one target
 async function run(arg) {
-  const t = resolve(arg), slug = norm(t.label).replace(/[^\p{L}\p{N}.]+/gu, '-').replace(/^-|-$/g, '') || 'view', dir = path.join(opt.out, slug);
+  const t = resolve(arg), slug = norm(opt.name || t.label).replace(/[^\p{L}\p{N}.]+/gu, '-').replace(/^-|-$/g, '') || 'view', dir = path.join(opt.out, slug);
   let views = [], found = [];
-  if (opt.at) {
+  if (opt.walls) {
+    const b = buildingOf(t); if (!b) throw new Error(`--walls: no building of citydata.js at ${t.label}`);
+    ({ views, found } = await wallViews(t, b)); t.building = { id: b.id, name: b.name, h: b.h, floors: b.fl };
+  } else if (opt.at) {
     const [lat, lon] = toLL(t.x, t.z), m = await meta(lat, lon, 30);
     if (!m) throw new Error(`no panorama within 30 m of ${t.label}`);
     const [x, z] = toXZ(m.location.lat, m.location.lng), c = { pano: m.pano_id, date: m.date || '?', copyright: m.copyright, x, z, d: 20 };
@@ -222,7 +260,7 @@ async function run(arg) {
     views: out.map(v => ({ file: v.file, pano: v.pano, date: v.date, copyright: v.copyright, side: v.side, x: +v.x.toFixed(1), z: +v.z.toFixed(1), lat: v.lat, lon: v.lon, d: v.d, heading: +v.heading.toFixed(1), fov: +v.fov.toFixed(0), pitch: +v.pitch.toFixed(1), shot: v.shot })) }, null, 1));
   fs.writeFileSync(path.join(dir, 'shots.txt'), `VW=${W} VH=${H} node tools/shots.js ${path.relative(ROOT, dir).split(path.sep).join('/')}/game 0 ${out.map(v => v.shot).join(' ')}\n`);
   const sh = out.length ? sheet(dir, out) : null;
-  console.log(`  ${sh ? 'sheet ' + path.relative(ROOT, sh) : 'no sheet (needs ImageMagick montage)'}; the same views in the game: ${path.relative(ROOT, path.join(dir, 'shots.txt'))}`);
+  console.log(`  ${sh ? 'sheet ' + sh : 'no sheet (needs ImageMagick montage)'}; the same views in the game: ${path.relative(ROOT, path.join(dir, 'shots.txt'))}`);
 }
 
 let failed = 0;
