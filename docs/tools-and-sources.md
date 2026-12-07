@@ -9,7 +9,6 @@
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
 | Claude | claude/magical-hamilton-fh8tt9 | Фото-текстуры земли (трава, асфальт, брусчатка, гравий) | src/render/textures.js, textures/detail_*.webp |
-| Codex | codex/speed-blur-strong | Усиление размытия скорости при вождении | src/game/vehicles.js, src/render/renderer.js, src/render/post.js, src/style.css, docs/game.md |
 
 ## Автономный цикл улучшений
 
