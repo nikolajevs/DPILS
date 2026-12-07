@@ -421,7 +421,7 @@ function updateLod() {
   const dist = (x0, z0, s) => { const dx = Math.max(x0 - x, 0, x - x0 - s), dz = Math.max(z0 - z, 0, z - z0 - s); return Math.hypot(dx, dz, y * 0.5); };
   for (const t of tiles.values()) { const v = dist(t.x0, t.z0, TILE) < q.det; for (const m of t.det) m.visible = v; }
   floraLod(x, z, y, q.tree);   // the flowers of the parks: drawn as far as the near trees (src/landmarks/flora.js)
-  nearLod(x, z, y, q.det);   // a touch screen: the markings and the lamp posts only near (src/render/near.js)
+  nearLod(x, z, y, q.det);   // LITE: the markings and the lamp posts only near (src/render/near.js)
   // Far-tree impostors fade into the haze and their tiles stop drawing past impFar: at eye level a few hundred tile
   // draws of sub-pixel trees in fog were a large share of the frame (worst on Firefox, slow per draw). The radius
   // grows with height so a flight still sees the forest out to where the haze closes; the shader fades over the last
@@ -436,7 +436,7 @@ function updateLod() {
     if (v) { if (nHi < IMP_HI) hiKeys[nHi++] = t.key; else if (!lodWarned) { lodWarned = true; console.warn('updateLod: more tree tiles near than IMP_HI, their impostors stay'); } }
   }
   IMP_U.n.value = nHi;
-  treeNear(x, z, q.tree);   // a touch screen: the models of the near trees one by one (src/world/trees.js)
+  treeNear(x, z, q.tree);   // LITE: the models of the near trees one by one (src/world/trees.js)
   for (const it of impTiles) { let lo = false; if (dist(it.x0, it.z0, ITILE) < impFar) for (const t of it.subs) if (!t.near) { lo = true; break; } it.lo.visible = lo; }
 }
 let lodWarned = false;

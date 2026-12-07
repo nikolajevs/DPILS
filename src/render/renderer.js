@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { SunLight } from 'three/addons/lights/SunLight.js';
 import { $, progress } from '../core/env.js';
+import { FLOAT_RT, LITE } from './device.js';
 
 /* ---------- renderer & scene ---------- */
 // Colours stay as the city was tuned under three.js r128, before it managed colour spaces: hex values and vertex
@@ -9,10 +10,9 @@ import { $, progress } from '../core/env.js';
 // setTime): three.js no longer scales them by π itself.
 THREE.ColorManagement.enabled = false;
 const canvas = $('view');
-// The HDR pipeline (scene → float target → ambient occlusion, bloom, tone mapping) needs WebGL 2 with float render targets;
-// without them the scene is drawn straight to the screen as before.
-let POST = false;
-try { const g = document.createElement('canvas').getContext('webgl2'); POST = !!(g && g.getExtension('EXT_color_buffer_float')); const lc = g && g.getExtension('WEBGL_lose_context'); if (lc) lc.loseContext(); } catch (e) {}
+// The HDR pipeline (scene → float target → ambient occlusion, bloom, tone mapping) needs WebGL 2 with float render targets
+// (asked of the probe context of src/render/device.js); without them the scene is drawn straight to the screen as before.
+const POST = FLOAT_RT;
 let renderer;
 try { renderer = new THREE.WebGLRenderer({ canvas, antialias: !POST, powerPreference: 'high-performance' }); }
 catch (e) { progress.textContent = 'Браузер не смог запустить 3D-графику (WebGL).'; throw new Error('the city cannot be built'); }
@@ -24,7 +24,9 @@ renderer.shadowMap.type = THREE.PCFShadowMap;   // r18x PCF: 5 Vogel-disk sample
 renderer.info.autoReset = false;
 const GL2 = true, MAXTEX = renderer.capabilities.maxTextureSize, ANISO = Math.min(8, renderer.capabilities.getMaxAnisotropy());
 let GPU = ''; try { const gl = renderer.getContext(), e = gl.getExtension('WEBGL_debug_renderer_info'); if (e) GPU = String(gl.getParameter(e.UNMASKED_RENDERER_WEBGL) || ''); } catch (e) {}
-const WEAK_GPU = /Intel|Iris|Mali|Adreno|PowerVR|SwiftShader|llvmpipe|Basic Render/i.test(GPU) && !/\bArc\b/i.test(GPU);
+// a weak video card (fewer drops of the storm's rain, src/game/storm-fx.js): the built-in Intel graphics and the touch
+// screens as src/render/device.js tells them (LITE, its override included), the GPUs of phones, the software renderers
+const WEAK_GPU = LITE || /Mali|Adreno|PowerVR|SwiftShader|llvmpipe|Basic Render/i.test(GPU);
 const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(0xffffff, 1e-4, 3000);     // .near carries the haze density, .far the distance where the world fades out
 const camera = new THREE.PerspectiveCamera(66, 1, 0.3, 3200);
