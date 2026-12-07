@@ -279,6 +279,30 @@ function shAtlas() {
     // the narrow green vegetable panel at the far end of the street front
     ['muralG', 2.2, 5.8, () => { R(0, 0, 2.2, 5.8, '#3a6a28', 'matte', '#1a3010'); let sd = 7; const rr = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
       for (let k = 0; k < 26; k++) { const x = 0.3 + rr() * 1.6, y = 0.3 + rr() * 5.2, r0 = 0.2 + rr() * 0.25; g.fillStyle = '#7ab050'; g.beginPath(); g.arc(X + x * PX, Y + y * PX, r0 * PX, 0, 7); g.fill(); g.fillStyle = '#a8d080'; g.beginPath(); g.arc(X + x * PX, Y + y * PX, r0 * 0.62 * PX, 0, 7); g.fill(); g.fillStyle = '#c8e8a8'; for (let q = 0; q < 5; q++) { const a = q * 1.256; g.beginPath(); g.arc(X + (x + Math.cos(a) * r0 * 0.35) * PX, Y + (y + Math.sin(a) * r0 * 0.35) * PX, 0.04 * PX, 0, 7); g.fill(); } } }],
+    // ---- Ditton nams (Street View 2024–26): ribbed steel of the market halls, white and silver, the red panel between them
+    ['ribW', 3.0, 5.6, () => { R(0, 0, 3, 5.6, '#e2e5e7', 'gloss'); for (let k = 0; k < 15; k++) { R(k * 0.2, 0, 0.045, 5.6, '#b3b9be', 'gloss'); R(k * 0.2 + 0.045, 0, 0.03, 5.6, '#f5f7f8', 'gloss'); } }],
+    ['ribS', 3.0, 5.6, () => { R(0, 0, 3, 5.6, '#b5babe', 'metal'); for (let k = 0; k < 15; k++) { R(k * 0.2, 0, 0.045, 5.6, '#8a9095', 'metal'); R(k * 0.2 + 0.045, 0, 0.03, 5.6, '#d0d4d7', 'metal'); } }],
+    ['panR', 3.0, 5.6, () => { R(0, 0, 3, 5.6, '#c3272c', 'gloss'); for (const x of [0, 1.5]) R(x, 0, 0.03, 5.6, '#9b1d21', 'gloss'); for (const y of [0, 2.8]) R(0, y, 3, 0.03, '#9b1d21', 'gloss'); }],
+    // billboards of the bays: plain designs in the manner of the real ones (sales, fresh food, furniture, an event)
+    ['ad1', 4.0, 3.0, () => { R(0, 0, 4, 3, '#e3252f', 'matte', '#801018'); text('ATLAIDES', 0.2, 0.25, 3.6, 0.8, '#ffffff', { wt: 900, glow: '#a04048' }); text('-50%', 0.3, 1.15, 3.4, 1.4, '#ffe14a', { wt: 900, glow: '#a08a30' }); }],
+    ['ad2', 4.0, 3.0, () => { R(0, 0, 4, 3, '#f1efe8', 'matte', '#605e58'); R(0.2, 0.2, 1.8, 2.6, '#8a6a4c', 'matte', '#403020'); R(0.35, 1.5, 1.5, 0.9, '#c9b48e', 'matte', '#605040'); text('MĒBELES', 2.1, 0.5, 1.75, 0.55, '#1f2a44', { wt: 900, glow: '#303848' }); text('jūsu mājām', 2.1, 1.2, 1.75, 0.4, '#1f2a44', { wt: 500, glow: '#303848' }); R(2.1, 2.1, 1.7, 0.55, '#d8202c', 'matte', '#801018'); text('-30%', 2.1, 2.12, 1.7, 0.5, '#ffffff', { wt: 900, glow: '#806060' }); }],
+    ['ad3', 4.0, 3.0, () => { R(0, 0, 4, 3, '#ffffff', 'matte', '#707070'); for (const [x, y, r] of [[0.7, 1.9, 0.55], [1.5, 2.2, 0.5], [2.4, 1.95, 0.6], [3.3, 2.25, 0.45], [1.1, 1.3, 0.45], [2.9, 1.35, 0.5]]) { g.fillStyle = '#d8232a'; g.beginPath(); g.arc(X + x * PX, Y + y * PX, r * PX, 0, 7); g.fill(); g.fillStyle = '#3c8a2a'; g.fillRect(X + (x - 0.12) * PX, Y + (y - r - 0.08) * PX, 0.24 * PX, 0.14 * PX); }
+      text('SVAIGI', 0.2, 0.15, 3.6, 0.6, '#d8232a', { wt: 900, glow: '#802020' }); text('katru dienu 8-22', 0.4, 0.72, 3.2, 0.32, '#333333', { wt: 700, glow: '#303030' }); }],
+    ['ad4', 4.0, 3.0, () => { R(0, 0, 4, 3, '#22205a', 'matte', '#141238'); R(0, 2.2, 4, 0.8, '#f0b429', 'matte', '#806020'); text('KONCERTS', 0.2, 0.3, 3.6, 0.8, '#ffffff', { wt: 900, glow: '#8080a0' }); text('26. DECEMBRĪ', 0.3, 1.2, 3.4, 0.6, '#f0b429', { wt: 800, glow: '#806020' }); text('BIĻETES KASĒ', 0.3, 2.3, 3.4, 0.6, '#22205a', { wt: 800, glow: '#202040' }); }],
+    // tenant boards: the pylon by the drum, the shop fronts, the corner tower, the Hanza wall
+    ['rimi822', 6.0, 1.5, () => { RR(0, 0, 6, 1.5, 0.15, '#d8202c', '#ff3a3a'); text('rimi', 0.25, 0.12, 2.4, 1.15, '#ffffff', { wt: 900, glow: '#ffffff', align: 'left' }); text('SUPER', 2.35, 0.95, 1.2, 0.38, '#ffffff', { wt: 800, glow: '#ffffff', align: 'left' }); text('8-22', 3.7, 0.2, 2.1, 1.0, '#ffffff', { wt: 800, glow: '#ffffff' }); }],
+    ['tenants', 6.0, 4.2, () => { R(0, 0, 6, 4.2, '#1d1f21', 'gloss', '#101010'); const N = [['APAVI', '#e2a33b'], ['OPTIKA', '#4fa3d8'], ['KAFIJA', '#c07a4a'], ['ZIEDI', '#e0567a'], ['APTIEKA', '#3aa55a'], ['SPORTS', '#e0402c'], ['GIVEN', '#ffffff'], ['ROTAS', '#d8c070']];
+      N.forEach(([s, c], k) => { const x = 0.15 + (k % 2) * 2.95, y = 0.15 + Math.floor(k / 2) * 1.0; R(x, y, 2.75, 0.85, '#2c2f32', 'gloss', '#181818'); text(s, x + 0.1, y + 0.1, 2.55, 0.65, c, { wt: 900, glow: c }); }); }],
+    ['dinoZoo', 4.4, 1.0, () => { R(0, 0, 4.4, 1.0, '#ffffff', 'gloss', '#ffffff'); text('dino', 0.15, 0.05, 2.0, 0.9, '#3a9a3a', { wt: 900, glow: '#50c050', align: 'left' }); text('ZOO', 2.25, 0.05, 2.0, 0.9, '#1f62b0', { wt: 900, glow: '#3a7ae0' }); }],
+    ['klondaika', 5.0, 1.0, () => { R(0, 0, 5, 1.0, '#ffffff', 'gloss', '#ffffff'); text('KLONDAIKA', 0.15, 0.08, 4.0, 0.84, '#1d3d8f', { wt: 900, glow: '#3a66d8' }); g.fillStyle = '#d8202c'; g.beginPath(); for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + k * Math.PI / 5, rr = k % 2 ? 0.18 : 0.42; g.lineTo(X + (4.55 + Math.cos(a) * rr) * PX, Y + (0.5 + Math.sin(a) * rr) * PX); } g.fill(); }],
+    ['bite', 1.8, 2.4, () => { R(0, 0, 1.8, 2.4, '#7ab829', 'gloss', '#90d040'); text('b', 0.2, 0.1, 1.4, 1.4, '#ffffff', { wt: 900, glow: '#ffffff' }); text('bite', 0.15, 1.55, 1.5, 0.7, '#ffffff', { wt: 800, glow: '#ffffff' }); }],
+    ['rdel', 6.0, 1.0, () => { R(0, 0, 6, 1.0, '#0b4ea2', 'gloss', '#2a6ad0'); text('RD Electronics', 0.2, 0.08, 5.6, 0.84, '#ffffff', { wt: 800, glow: '#ffffff' }); }],
+    ['danija', 4.4, 1.0, () => { R(0, 0, 4.4, 1.0, '#d71920', 'gloss', '#ff3030'); text('DANIJA', 0.2, 0.06, 4.0, 0.88, '#ffffff', { wt: 900, glow: '#ffffff' }); }],
+    ['pepco', 3.4, 1.4, () => { RR(0, 0, 3.4, 1.4, 0.2, '#1f4da1', '#3a6ad8'); text('pepco', 0.2, 0.1, 3.0, 1.15, '#ffffff', { wt: 900, glow: '#ffffff' }); }],
+    ['drogas', 4.2, 1.0, () => { R(0, 0, 4.2, 1.0, '#ffffff', 'gloss', '#ffffff'); text('Drogas', 0.2, 0.05, 3.8, 0.9, '#e2001a', { italic: true, wt: 800, glow: '#ff3040' }); }],
+    ['sportsDirect', 9.0, 1.4, () => { R(0, 0, 4.4, 1.4, '#1a3d8f', 'gloss', '#3a66d8'); R(4.4, 0, 4.6, 1.4, '#e2231a', 'gloss', '#ff4030'); text('SPORTS', 0.15, 0.15, 4.1, 1.1, '#ffffff', { wt: 900, glow: '#ffffff' }); text('DIRECT', 4.55, 0.15, 4.3, 1.1, '#ffffff', { wt: 900, glow: '#ffffff' }); }],
+    ['dittonW', 9.0, 1.6, () => { text('DITTON', 0, 0.05, 9, 1.5, '#f4f4f2', { wt: 800, glow: '#ffffff' }); }],
+    ['atlaides', 6.4, 3.0, () => { R(0, 0, 6.4, 3.0, '#d6246e', 'matte', '#801040'); text('ATLAIDES', 0.3, 0.25, 5.8, 1.1, '#ffffff', { wt: 900, glow: '#a06080' }); text('LĪDZ -70%', 0.4, 1.5, 5.6, 1.2, '#ffe14a', { wt: 900, glow: '#a08a30' }); }],
   ];
   // the tiles with alpha are drawn on a cleared canvas; the others fill their box
   let x0 = 2, rowY = 2, rowH = 0;
@@ -623,32 +647,177 @@ function betaGlass(K, S, part) {
   flat(Fw, sn - w / 2, sn + w / 2, H + 0.1, H + 0.1 + hh, 0.3, t);
 }
 
-/* ---- Ditton nams (Cietokšņa iela 60), from the photograph of 2011 (Wikimedia Commons, "Ditton nams - panoramio"):
-   the long building of silver-grey panels along the tram line, its rounded north corner a glazed drum in a cage of
-   red steel braces under a ring of a canopy with the gilded letters DITTON NAMS on top; along the other side a
-   colonnade of round columns under a canopy; red frames round the windows of the upper floor; shop windows below.
-   The parts: Galerija (the main hall with the corner), Pasāža, Hanza and the glass porch. Rimi is in the hall. */
+/* ---- Ditton nams (Cietokšņa iela 60), from Google Street View panoramas of 2024–2026 (tools/streetview.mjs, 37 views
+   round the complex) over the photograph of 2011 (Wikimedia Commons, "Ditton nams - panoramio"). Four parts:
+   - the main hall Galerija (key -1400): on the south corner the glazed drum in a cage of red steel braces under a ring
+     canopy with the gilded letters DITTON NAMS; beside it on the south-east front a tall grey pylon of tenant boards
+     (Rimi 8-22 on top, Dino Zoo, Klondaika, Bite), then shop fronts under a red fascia with billboards over the roof
+     (RD Electronics, Danija). The south-west front along Cietokšņa iela is white panels: a glazed curtain wall under a
+     projecting roof at the north end, a glazed ribbon under steel lattice frames on the roof edge, a buff brick stair
+     tower with a glass slot, red accents along the top over the shop fronts (Drogas). The north-west end is anthracite
+     panels with DITTON in white and sale banners, a glazed corner tower with the Pepco board. The back (north-east) is
+     buff brick under white panels, roof plant on top.
+   - the old market halls Pasāža (-1290) and Hanza (-1210): buff brick up to 3.3 m, above it bays of a red panel with a
+     billboard between white ribbed shoulders sloping down to valleys between the bays; dark shop fronts under the bays
+     of the Pasāža's south-east front, small shop doors on its north-west side to the car park. Hanza's south-east front
+     is red with white panels rising over the roof and windows in red frames, its north-east end silver ribbed panels
+     with red window bays, its north-west wall a Sports Direct board.
+   - the glass porch (-1268) of the Pasāža entrance. */
+// an atlas tile repeated along s0..s1 from y0 up to a straight top line t0 (at s0) .. t1 (at s1), d out of the wall
+function tileSpan(Fw, s0, s1, y0, t0, t1, d, t, lit = 0) {
+  const top = s => t0 + (t1 - t0) * (s - s0) / (s1 - s0 || 1), v = y => t.v0 + Math.min(1, (y - y0) / t.h) * (t.v1 - t.v0);
+  for (let a = s0; a < s1 - 0.01; a += t.w) {
+    const b = Math.min(s1, a + t.w), ub = t.u1 - (b - a) / t.w * (t.u1 - t.u0), ya = top(a), yb = top(b);
+    KS.det.q(Fw.at(a, y0, d), Fw.at(b, y0, d), Fw.at(b, yb, d), Fw.at(a, ya, d), N_(Fw), [t.u1, t.v0, ub, t.v0, ub, v(yb), t.u1, v(ya)], LMWHITE, lit);
+  }
+}
 function ditton(K) {
-  const G = K.plain, PAN = { tex: 5, col: hb('#c3c7cb'), plinth: 0.5, pcol: hb('#6f7377') }, RED = hb('#c8262c'), BEIGE = hb('#e2d3b2');
-  const C = [-1360.3, 1064.0], RC = 8.3;   // the rounded corner of the hall
-  const H = { [-1210]: 8.0, [-1290]: 8.6, [-1400]: 10.2, [-1268]: 6.2 };
-  for (const part of SH.mall.ditton) {
-    const r = part.outer, n = r.length >> 1, top = H[part.key[0]] || 8, glassPart = part.key[0] === -1268; STATE.GBC = part.gbc;
+  const G = K.plain, RED = hb('#c8262c'), BEIGE = hb('#e2d3b2'), STEEL = hb('#7d8387'), CAP = hb('#9da2a6'), BACK = hb('#8d9195');
+  const BRK = { tex: 6, col: hb('#ffffff'), plinth: 0.3, pcol: hb('#857b6d') }, WH = { tex: 5, col: hb('#e6e9eb') }, AN = { tex: 5, col: hb('#50555a') }, RW = { tex: 5, col: hb('#c3282d') }, SIL = { tex: 5, col: hb('#b6bbbf') };
+  const C = [-1360.3, 1064.0], RC = 8.3, BH = 3.3;   // the rounded corner of the hall; the top of the brick of the market halls
+  const H = { [-1210]: 8.0, [-1290]: 8.6, [-1400]: 10.2, [-1268]: 6.2 }, ROOF = { [-1210]: 6.1, [-1290]: 6.7, [-1400]: 9.95, [-1268]: 5.95 };
+  const parts = SH.mall.ditton, ADS = ['ad1', 'ad2', 'ad3', 'ad4']; let adk = 0;
+  const end = Fw => [Fw.P[0] + Fw.tx * Fw.L, Fw.P[1] + Fw.tz * Fw.L];
+  const cap = (Fw, s0, s1, y) => lmBoxW(G, Fw, s0 - 0.05, s1 + 0.05, y - 0.12, y + 0.06, -0.18, 0.25, CAP);
+  const back = (Fw, s0, s1, y0, t0, t1) => { if (Math.max(t0, t1) > y0 + 0.05) polyA(G, [Fw.at(s1, y0, 0.25), Fw.at(s0, y0, 0.25), Fw.at(s0, Math.max(y0, t0), 0.25), Fw.at(s1, Math.max(y0, t1), 0.25)], BACK, -Fw.nx, 0, -Fw.nz); };
+  const win = (s0, s1, y0, y1, tile = CT.dark, lit = 1) => ({ s0, s1, y0, y1, d: 0.18, tile, det: KS.det, lit });
+  const ad = (Fw, s, y, h) => board(K, Fw, ADS[adk++ % ADS.length], s, y, h, 0.14, '#2e3033');
+
+  // the market halls: brick, then bays of a red panel between white ribbed shoulders; sign: the board of a bay instead of an ad
+  const market = (Fw, top, roof, front, signs = {}) => {
+    const L = Fw.L, nb = Math.max(1, Math.round(L / 16)), bw = L / nb, yv = top - 1.6, ops = [];
+    for (let b = 0; b < nb; b++) {
+      const c = (b + 0.5) * bw, wr = Math.min(7, bw * 0.45);
+      if (front) ops.push(win(c - wr / 2 + 0.2, c + wr / 2 - 0.2, 0.3, BH - 0.35));
+      else { ops.push(win(c - 2.7, c - 1.1, 0, 2.5, CT.door)); if (bw > 9) ops.push(win(c + 1.4, c + 2.8, 0.9, 2.3)); }
+    }
+    lmWall(K, Fw.P, end(Fw), 0, BH, ops, BRK);
+    lmBoxW(G, Fw, -0.05, L + 0.05, BH - 0.1, BH + 0.06, -0.22, 0, CAP);
+    for (let b = 0; b < nb; b++) {
+      const s0 = b * bw, s1 = s0 + bw, c = s0 + bw / 2, wr = Math.min(7, bw * 0.45), r0 = c - wr / 2, r1 = c + wr / 2;
+      tileSpan(Fw, s0, r0, BH, yv, top - 0.35, -0.06, CT.ribW); tileSpan(Fw, r1, s1, BH, top - 0.35, yv, -0.06, CT.ribW); tileSpan(Fw, r0, r1, BH, top, top, 0, CT.panR);
+      cap(Fw, r0, r1, top); back(Fw, s0, r0, roof, yv, top - 0.35); back(Fw, r0, r1, roof, top, top); back(Fw, r1, s1, roof, top - 0.35, yv);
+      const sg = signs[b] || (b === nb - 1 ? signs.last : null);
+      if (sg) board(K, Fw, sg, c, top - 2.2, 1.3, 0.14, null); else ad(Fw, c, BH + 0.7, Math.min(top - BH - 1.4, (wr - 0.9) * 0.75));
+    }
+  };
+  // Hanza's south-east front: red over brick, white panels rising over the roof between bays, windows in red frames
+  const hanza = (Fw, top, roof) => {
+    const L = Fw.L, nb = Math.max(1, Math.round(L / 9)), bw = L / nb, ops = [];
+    for (let b = 0; b < nb; b++) { const c = (b + 0.5) * bw; for (const q of [-1.6, 1.6]) ops.push(win(c + q - 0.7, c + q + 0.7, 4.3, 6.3)); }
+    lmWall(K, Fw.P, end(Fw), 0, 2.8, [win(L * 0.12, L * 0.12 + 3.2, 0.1, 2.6, CT.door)], BRK);
+    lmWall(K, Fw.P, end(Fw), 2.8, top, ops, RW);
+    for (let b = 0; b < nb; b++) { const c = (b + 0.5) * bw; for (const q of [-1.6, 1.6]) frame(G, Fw, c + q - 0.85, c + q + 0.85, 4.15, 6.45, 0.15, 0.12, hb('#a51f24')); }
+    for (let b = 0; b <= nb; b++) { const s = b * bw, s0 = Math.max(0, s - 1.2), s1 = Math.min(L, s + 1.2), t = top + (b % 2 ? 1.1 : 0.7);
+      tileSpan(Fw, s0, s1, 2.8, t, t - 0.4, -0.2, CT.ribW); back(Fw, s0, s1, roof, t, t - 0.4); }
+    cap(Fw, 0, L, top); back(Fw, 0, L, roof, top, top);
+  };
+  // Hanza's north-east end: silver ribbed panels over brick, red bays of windows, white panels over the roof
+  const silver = (Fw, top, roof) => {
+    const L = Fw.L, nb = Math.max(1, Math.round(L / 12)), bw = L / nb;
+    lmWall(K, Fw.P, end(Fw), 0, 3.0, [], BRK);
+    tileSpan(Fw, 0, L, 3.0, top, top, -0.04, CT.ribS);
+    for (let b = 0; b < nb; b++) {
+      const c = (b + 0.5) * bw; lmBoxW(G, Fw, c - 1.7, c + 1.7, 3.0, top - 0.2, -0.2, 0, RED);
+      for (const q of [-0.8, 0.8]) for (const y of [3.6, 5.6]) flat(Fw, c + q - 0.6, c + q + 0.6, y, y + 1.6, -0.21, CT.dark, 1);
+      tileSpan(Fw, c + 2.0, c + 4.2, 3.0, top + 1.0, top + 1.0, -0.15, CT.ribW); back(Fw, c + 2.0, c + 4.2, roof, top + 1.0, top + 1.0);
+    }
+    cap(Fw, 0, L, top); back(Fw, 0, L, roof, top, top);
+  };
+  // the hall's back (north-east): buff brick under white panels, service doors
+  const backWall = (Fw, top, roof) => {
+    const L = Fw.L, ops = []; for (let s = 6; s < L - 3; s += 19) ops.push(win(s, s + 1.4, 0, 2.3, CT.door, 0));
+    lmWall(K, Fw.P, end(Fw), 0, 4.6, ops, BRK); lmWall(K, Fw.P, end(Fw), 4.6, top, L > 30 ? [win(L * 0.3, L * 0.3 + 1.6, 6.2, 7.4)] : [], WH);
+    lmBoxW(G, Fw, -0.05, L + 0.05, 4.5, 4.65, -0.15, 0, CAP); cap(Fw, 0, L, top); back(Fw, 0, L, roof, top, top);
+    if (L > 40) ad(Fw, L * 0.7, top - 4.4, 3.8);
+  };
+  // the south-west front along Cietokšņa iela, one long wall. A wall's frame runs with the outline, its s turned 90° from
+  // the outward normal: here from the south end (by the drum) to the north end; the layout below counts n from the north
+  const southWest = (Fw, top, roof) => {
+    const L = Fw.L, S = n => L - n, lo = [], up = [], w = (n0, n1, y0, y1, t) => win(S(n1), S(n0), y0, y1, t);
+    for (let n = 3; n < 22; n += 3.2) lo.push(w(n, n + 3.0, 0.3, 3.7, CT.glass));
+    for (let n = 32; n < 84; n += 13) lo.push(w(n, n + 2.2, 1.0, 2.8));
+    for (let n = 100; n < L - 3; n += 3.2) lo.push(w(n, n + 3.0, 0.3, 3.7, (n - 100) % 16 < 3 ? CT.door : CT.glass));
+    for (let n = 1; n < 24; n += 2) up.push(w(n, n + 2.0, 4.4, top - 0.4));
+    for (let n = 26; n < 88; n += 2) up.push(w(n, n + 2.0, 6.3, 8.9));
+    lo.reverse(); up.reverse();
+    lmWall(K, Fw.P, end(Fw), 0, 4.2, lo, WH); lmWall(K, Fw.P, end(Fw), 4.2, top, up, WH);
+    lmBoxW(G, Fw, -0.1, L + 0.1, 3.9, 4.25, -0.7, 0, hb('#c9cdd0')); cap(Fw, 0, L, top); back(Fw, 0, L, roof, top, top);
+    lmBoxW(G, Fw, S(25), L + 0.5, top - 0.1, top + 0.35, -2.6, 0.5, hb('#d7dadc'));   // the roof plate over the curtain wall
+    for (let n = 28; n < 88; n += 9) {   // lattice frames on the roof edge
+      const A = Fw.at(S(n), top, 0.4), B = Fw.at(S(n + 4), top, 0.4), T1 = Fw.at(S(n), top + 2.8, 0.4), T2 = Fw.at(S(n + 4), top + 2.8, 0.4);
+      lmBar(G, A, T1, 0.14, STEEL); lmBar(G, B, T2, 0.14, STEEL); lmBar(G, T1, T2, 0.12, STEEL); lmBar(G, A, T2, 0.08, STEEL); lmBar(G, B, T1, 0.08, STEEL);
+    }
+    { const t0 = S(98.5), t1 = S(90.5), P = Fw.at(t0, 0, -0.6), Q = Fw.at(t1, 0, -0.6), T = top + 1.4;   // the brick stair tower with a glass slot
+      lmWall(K, [P[0], P[2]], [Q[0], Q[2]], 0, T, [win(3.3, 4.7, 1.2, T - 0.8)], BRK);
+      for (const [a, b] of [[Fw.at(t0, 0, 0), P], [Q, Fw.at(t1, 0, 0)]]) lmWall(K, [a[0], a[2]], [b[0], b[2]], 0, T, [], BRK);
+      lmBoxW(G, Fw, t0 - 0.05, t1 + 0.05, T, T + 0.15, -0.7, 0.2, CAP); }
+    for (let n = 102; n < L - 2; n += 6.2) lmBoxW(G, Fw, S(n + 1.5), S(n), top - 1.7, top - 0.5, -0.1, 0, RED);
+    board(K, Fw, 'drogas', S(106), 4.35, 0.9, 0.12, null);
+  };
+  // a short piece of the south-west front by the drum: shop fronts under the canopy, white panels with red accents
+  const shopFront = (Fw, top, roof) => {
+    const L = Fw.L, lo = []; for (let s = 0.5; s < L - 3; s += 3.2) lo.push(win(s, s + 3.0, 0.3, 3.7, CT.glass));
+    lmWall(K, Fw.P, end(Fw), 0, 4.2, lo, WH); lmWall(K, Fw.P, end(Fw), 4.2, top, [], WH);
+    lmBoxW(G, Fw, -0.1, L + 0.1, 3.9, 4.25, -0.7, 0, hb('#c9cdd0')); cap(Fw, 0, L, top); back(Fw, 0, L, roof, top, top);
+    for (let s = 2; s < L - 2; s += 6.2) lmBoxW(G, Fw, s, s + 1.5, top - 1.7, top - 0.5, -0.1, 0, RED);
+  };
+  // the north-west end: anthracite panels, DITTON in white, sale banners; the glazed corner tower with the Pepco board
+  const northWest = (Fw, top, roof) => {
+    const L = Fw.L, lo = []; for (let s = 9; s < L - 3; s += 3.2) if (Math.abs(s + 1.5 - 34) > 4.5) lo.push(win(s, s + 3.0, 0.3, 3.6, CT.glass));
+    lmWall(K, Fw.P, end(Fw), 0, 4.2, lo, WH); lmWall(K, Fw.P, end(Fw), 4.2, top, [], AN);
+    lmBoxW(G, Fw, -0.1, L + 0.1, 3.9, 4.25, -0.6, 0, hb('#c9cdd0')); cap(Fw, 0, L, top); back(Fw, 0, L, roof, top, top);
+    board(K, Fw, 'dittonW', 47, 7.6, 1.5, 0.05, null); board(K, Fw, 'atlaides', 21, 5.0, 3.0, 0.1, null);
+    const T = 13.4, s0 = 0, s1 = 7.5, d0 = -4.2, cw = (a, b) => { const F = lmWF([a[0], a[2]], [b[0], b[2]]); lmWall(K, [a[0], a[2]], [b[0], b[2]], 0, 4.3, [], WH);
+      for (let s = 0; s < F.L - 0.1; s += 2) flat(F, s, Math.min(F.L, s + 2), 4.3, T - 0.3, -0.02, CT.dark, 1); lmBoxW(G, F, -0.1, F.L + 0.1, T - 0.3, T, -0.15, 0.1, CAP); return F; };
+    const c = [Fw.at(s0, 0, 0), Fw.at(s0, 0, d0), Fw.at(s1, 0, d0), Fw.at(s1, 0, 0)], F1 = cw(c[1], c[2]); cw(c[0], c[1]); cw(c[2], c[3]);
+    polyA(G, c.map(p => [p[0], T, p[2]]), hb('#6f7377'), 0, 1, 0);
+    board(K, F1, 'pepco', F1.L / 2, 9.6, 1.5, 0.12, null);
+  };
+  // the south-east front: shop fronts under a red fascia, silver panels, billboards over the roof; the pylon of boards by the drum
+  const southEast = (Fw, top, roof, pylon) => {
+    const L = Fw.L, lo = []; for (let s = 1; s < L - (pylon ? 13 : 3); s += 3.2) lo.push(win(s, s + 3.0, 0.3, 3.5, CT.glass));
+    lmWall(K, Fw.P, end(Fw), 0, 3.6, lo, SIL); lmWall(K, Fw.P, end(Fw), 3.6, top, [], SIL);
+    lmBoxW(G, Fw, -0.1, L + 0.1, 3.6, 4.4, -0.45, 0, RED); cap(Fw, 0, L, top); back(Fw, 0, L, roof, top, top);
+    if (pylon) {   // 9 m wide, 13.2 m high
+      const m = L - 5.5;   // the middle of the pylon, 9 m wide and 13.2 m high, at the drum end of the wall
+      lmBoxW(G, Fw, m - 4.7, m + 4.7, 0, 13.2, -1.6, 0, hb('#9aa0a4')); lmBoxW(G, Fw, m - 4.9, m + 4.9, 13.2, 13.45, -1.8, 0.2, CAP);
+      board(K, Fw, 'rimi822', m, 11.3, 1.6, 1.72, null); board(K, Fw, 'tenants', m, 6.5, 4.2, 1.72, null);
+      board(K, Fw, 'dinoZoo', m + 2.1, 4.6, 0.9, 1.72, null); board(K, Fw, 'klondaika', m - 2.4, 4.6, 0.85, 1.72, null);   // s runs right to left here
+      board(K, Fw, 'bite', m - 6.7, 6.0, 2.4, 0.14, null);
+    } else {
+      board(K, Fw, 'rdel', L * 0.45, 4.55, 0.85, 0.12, null); board(K, Fw, 'danija', L * 0.85, 4.55, 0.85, 0.12, null);
+      for (const q of [0.2, 0.5, 0.78]) ad(Fw, L * q, 7.4, 3.6);
+    }
+  };
+
+  for (const part of parts) {
+    const r = part.outer, n = r.length >> 1, key = part.key[0], top = H[key] || 8, roof = ROOF[key] || top - 0.25; STATE.GBC = part.gbc;
     for (let i = 0; i < n; i++) {
       const j = (i + 1) % n, P = [r[2 * i], r[2 * i + 1]], Q = [r[2 * j], r[2 * j + 1]], Fw = lmWF(P, Q), L = Fw.L; if (L < 0.05) continue;
-      const mid = [(P[0] + Q[0]) / 2, (P[1] + Q[1]) / 2], corner = Math.hypot(mid[0] - C[0], mid[1] - C[1]) < RC + 1.5;
-      const ops = [];
-      if (glassPart || corner) { ops.push({ s0: 0, s1: L, y0: 0, y1: top, d: 0.05, tile: CT.dark, det: KS.det, lit: 1 }); lmWall(K, P, Q, 0, top, ops, PAN); continue; }
-      if (L > 6) {   // shop windows in the ground floor, square windows in red frames above
-        const m = Math.max(1, Math.floor((L - 1) / 3.2)), mw = (L - 1) / m;
-        for (let k = 0; k < m; k++) ops.push({ s0: 0.5 + k * mw + 0.1, s1: 0.5 + (k + 1) * mw - 0.1, y0: 0.5, y1: 3.6, d: 0.2, tile: k % 4 === 1 ? CT.door : CT.glass, det: KS.det, lit: 1 });
-        if (top > 8) { const w = Math.floor((L - 4) / 12); for (let k = 0; k < w; k++) { const s = 2 + (k + 0.5) * (L - 4) / w; ops.push({ s0: s - 1.3, s1: s + 1.3, y0: 5.2, y1: 7.6, d: 0.2, tile: CT.dark, det: KS.det, lit: 0 }); frame(G, Fw, s - 1.9, s + 1.9, 4.6, 8.2, 0.6, 0.25, RED); } }
+      const mid = [(P[0] + Q[0]) / 2, (P[1] + Q[1]) / 2], face = (Math.atan2(Fw.nx, -Fw.nz) * 180 / Math.PI + 360) % 360, q = Math.round(((face - 58 + 360) % 360) / 90) % 4;   // 0 NE, 1 SE, 2 SW, 3 NW
+      if (key === -1268 || Math.hypot(mid[0] - C[0], mid[1] - C[1]) < RC + 1.5) { lmWall(K, P, Q, 0, top, [{ s0: 0, s1: L, y0: 0, y1: top, d: 0.05, tile: CT.dark, det: KS.det, lit: 1 }], SIL); back(Fw, 0, L, roof, top, top); continue; }
+      const inner = parts.some(o => o !== part && pip(mid[0] + Fw.nx * 1.5, mid[1] + Fw.nz * 1.5, o.outer));
+      if (inner) { lmWall(K, P, Q, 0, top, [], WH); continue; }
+      if (L < 6) {
+        if (key === -1400) { lmWall(K, P, Q, 0, top, [], WH); cap(Fw, 0, L, top); back(Fw, 0, L, roof, top, top); }
+        else { const t = top - 1.6; lmWall(K, P, Q, 0, BH, [], BRK); tileSpan(Fw, 0, L, BH, t, t, -0.06, CT.ribW); back(Fw, 0, L, roof, t, t); }
+        continue;
       }
-      lmWall(K, P, Q, 0, top, ops, PAN);
-      lmBoxW(G, Fw, -0.1, L + 0.1, top - 0.3, top, -0.15, 0.3, hb('#9da2a6')); lmBoxW(G, Fw, -0.05, L + 0.05, 3.9, 4.25, -0.35, 0, hb('#b3b7bb'));
+      if (key === -1400) {
+        if (q === 1 && L > 15) southEast(Fw, top, roof, Math.hypot(Q[0] - C[0], Q[1] - C[1]) < RC + 6);
+        else if (q === 2 && L > 100) southWest(Fw, top, roof); else if (q === 2) shopFront(Fw, top, roof); else if (q === 3 && L > 40) northWest(Fw, top, roof); else backWall(Fw, top, roof);
+      } else if (key === -1210) {
+        if (q === 1) hanza(Fw, top, roof); else if (q === 0) silver(Fw, top, roof); else market(Fw, top, roof, false, { 0: 'sportsDirect' });
+      } else if (q === 1) market(Fw, top, roof, true); else if (q === 3) market(Fw, top, roof, false, { last: 'pepco' }); else backWall(Fw, top, roof);
     }
-    flatPlain(G, part.rings, top - 0.25, hb('#8b8f92'), false);
+    flatPlain(G, part.rings, roof, hb('#8b8f92'), false);
   }
+  // roof plant on the hall: boxes of air handling units, condensers
+  const hall = parts.find(p => p.key[0] === -1400);
+  if (hall) { STATE.GBC = hall.gbc;
+    for (const [x, z, w, d, h] of [[-1392, 930, 3.2, 1.6, 1.6], [-1385, 944, 2.4, 1.4, 1.2], [-1372, 960, 4.0, 2.0, 1.8], [-1360, 975, 2.6, 1.6, 1.4], [-1350, 990, 3.4, 1.8, 1.6], [-1415, 925, 2.2, 1.2, 1.1], [-1340, 1010, 2.8, 1.6, 1.4]])
+      if (pip(x, z, hall.outer)) box(G, x, z, 0.53, 0.85, w / 2, d / 2, ROOF[-1400], ROOF[-1400] + h, hb('#b9bec2')); }
   // the glazed drum on the corner, the cage of red braces, the ring canopy and the letters
   STATE.GBC = (SH.mall.ditton.find(p => p.key[0] === -1400) || {}).gbc || null;
   const [cx, cz] = C, R0 = RC - 0.6, R1 = RC + 1.4, Y = 11.6, seg = 16, a0 = Math.atan2(C[1] - 989.5, C[0] + 1363.5);
@@ -668,14 +837,6 @@ function ditton(K) {
   { const d = [Math.cos(a0), Math.sin(a0)], tx = -d[1], tz = d[0], w = 13, P = [cx + d[0] * (R0 - 1) - tx * w / 2, cz + d[1] * (R0 - 1) - tz * w / 2], Q = [cx + d[0] * (R0 - 1) + tx * w / 2, cz + d[1] * (R0 - 1) + tz * w / 2], Fw = lmWF(P, Q);
     for (const s of [1, 6.5, 12]) lmBar(G, Fw.at(s, Y + 0.75, 0.2), Fw.at(s, Y + 3.4, 0.2), 0.12, hb('#6d7276'));
     flat(Fw, 0, w, Y + 0.85, Y + 0.85 + 2.4, 0, CT.ditton, 1); }
-  // the colonnade along the north-east side of the hall, the Rimi board over its entrance
-  const hall = SH.mall.ditton.find(p => p.key[0] === -1400);
-  if (hall) {
-    const r = hall.outer, S = SHOPS.find(s => s.k === 'ditton'), i = frontEdge(r, S), Fw = edgeF(r, i);
-    for (let s = 2; s < Fw.L - 1; s += 4.5) { const [x, , z] = Fw.at(s, 0, -3); lmLathe(G, x, z, 0, [[0.36, 0], [0.36, 3.9]], 10, BEIGE); }
-    lmBoxW(G, Fw, 0.5, Fw.L - 0.5, 3.9, 4.3, -3.6, 0, hb('#b3b7bb'));
-    board(K, Fw, 'rimi', Math.max(3, Math.min(Fw.L - 3, along(r, i, S.p))), 5.4, 1.8, 0.12, null);
-  }
   // The entrance list and placement follow the centre's 2021 visitor notice and OSM's mapped Hanza/Passāža doors.
   // Each sign sits on the wall, with a glazed door, a shallow canopy, a paved apron and (at the Kandavas upper door) stairs.
   const part = key => SH.mall.ditton.find(p => p.key[0] === key);
