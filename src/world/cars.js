@@ -1,10 +1,10 @@
 /* ---------- the cars of the city: removed ----------
-   The standing and parked cars (the BMW GLBs baked by tools/bmw.mjs) are taken out by the owner's request: the models
+   The standing and parked cars (BMW models) are taken out by the owner's request: the models
    looked wrong, and they were the largest part of the frame — every parking stall of the city kept a 4000-triangle
    model, drawn out to 1.5 km (some 7000 cars, 8–9 million triangles a frame, the city at 15 fps on a weak machine).
    The car parks themselves stay (src/landmarks/parking.js): the ground, the stalls, the lines, the kerbs, the signs.
-   The models remain in models/ (credits in models/README.md) should a lighter car ever replace them; nothing loads
-   them now. The collision API stays: with no car registered it finds nothing, so a walker passes through the empty
+   The BMW models and their baking script were deleted from the repository later; a car that returns needs a new,
+   lighter model. The collision API stays: with no car registered it finds nothing, so a walker passes through the empty
    stalls and a bullet flies on. */
 const staticCars = [];   // no car is registered any more
 const HL = [1.4, 1.15, 1.55];   // half-length of the axis by body kind (kept for the day a car returns)

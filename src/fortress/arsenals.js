@@ -348,7 +348,7 @@ function fortClassic(K, B) {
    the lawn, the railing along the front with its gap at the path to the door, and the police car park behind the
    house (OSM amenity=parking, 110 × 34 m) with service and private cars. Frame as FORT_CLASSIC 'kom'. */
 function fortCar(G, x, z, dx, dz, col, police, seed) {
-  // a ready BMW (src/world/cars.js) instead of the old boxes: nose along (dx, dz), the paint tinted per instance; the
+  // a static car (src/world/cars.js, none drawn now): nose along (dx, dz), the paint tinted per instance; the
   // police car takes the liveried model. G is kept in the signature for the callers (the squares draw through here too)
   const kind = police ? 0 : Math.floor(hash(x * 3.17 + z * 7.31 + (seed || 0)) * 3);
   addStaticCar(x, z, Math.atan2(-dz, dx), kind, col, police);

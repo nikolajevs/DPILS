@@ -7,7 +7,7 @@
      node tools/sf-dl.mjs <uid> .claude/car-src/zip/<name>.zip gltf   and unzip it into .claude/car-src/<name>/
      node tools/car.mjs [<source dir, .claude/car-src by default>] [uaz469|vaz2107|gaz24|all]
 
-   Unlike the parked BMWs (tools/bmw.mjs: one vertex-coloured mesh of 4000 triangles), these are meant to be driven, so
+   Unlike the removed parked BMWs (one vertex-coloured mesh of 4000 triangles), these are meant to be driven, so
    they keep their detail, their textures and their cabin, and their wheels come apart. Every file leaves here in the
    city's convention: metres, the nose along +x, the top along +y, the driver's side (left) along −z, the tyres on
    y = 0 and the middle of the wheelbase and track at the origin. The scene holds one node 'car' with:

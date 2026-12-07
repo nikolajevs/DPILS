@@ -187,7 +187,7 @@ function grounds(K) {
   for (const v of [-143, -137, -128, -122, -115, -109])
     beam(K.plain, HF, [-171.2, v, 0.1], [-74.8, v, 0.1], 0.04, mark);
   const car = (u, v, color) => {
-    // a ready BMW (src/world/cars.js): nose along +v of the hospital frame, paint tinted per instance (col is already
+    // a static car (src/world/cars.js, none drawn now): nose along +v of the hospital frame, paint tinted per instance (col is already
     // sRGB bytes from hb). The campus is flattened to its own base by STATE.GBC, so the car stands on that platform
     const p = lmW(HF, u, v), dx = -HF[3], dz = HF[2];
     const y = 0.06 + (STATE.GBC ? STATE.GBC(p[0], 0.06, p[1]) : 0);
