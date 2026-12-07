@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { rest } from '../core/pause.js';
 import { hash } from '../core/util.js';
-import { TOUCH } from './device.js';
+import { LITE } from './device.js';
 import { fbm, mkCanvas, toTex, valueNoise } from './textures.js';
 
 /* ---------- the roof atlas ----------
@@ -17,9 +17,10 @@ import { fbm, mkCanvas, toTex, valueNoise } from './textures.js';
    (slabs, sheets, panels, tiles, tabs, rolls, panes) lie on whole fractions of it, staggered the same way as the cells
    of ROOF_GLSL (src/render/materials.js), so the shader knows each piece and shades it its own way: the 3 m repeat
    of the atlas then never shows as a grid. Drawn tile by tile, resting between them (≈ 50 ms a tile at 512 px on a
-   laptop, ≈ 0.45 s in all).
+   laptop, ≈ 0.45 s in all). The built-in Intel graphics (LITE, src/render/device.js) take the 256 px of a touch screen:
+   their memory is the machine's, and the relief they do not draw either.
    Tile coordinates: tu along the eave, tv up the slope, both 0…1 over the 3 m; the canvas row goes down, tv up. */
-const S = TOUCH ? 256 : 512, MASK = S - 1, PX = 3 / S;
+const S = LITE ? 256 : 512, MASK = S - 1, PX = 3 / S;
 const sstep = (a, b, x) => { const t = x <= a ? 0 : x >= b ? 1 : (x - a) / (b - a); return t * t * (3 - 2 * t); };
 const fr = x => x - Math.floor(x);
 const cl01 = x => (x < 0 ? 0 : x > 1 ? 1 : x);

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { TERR, terrainH } from '../world/terrain.js';
 import { due, pause } from '../core/pause.js';
-import { TOUCH } from './device.js';
+import { LITE } from './device.js';
 import { nearOnly } from './near.js';
 
 /* ---------- big meshes cut into tiles ----------
@@ -23,18 +23,19 @@ import { nearOnly } from './near.js';
    The mesh itself stays where it was, holding its tiles as children, and is no longer drawn itself (its layers are
    emptied): code that keeps it to show or hide it still works.
 
-   A touch screen cuts them into tiles of 500 m (FINE). A tile of 1.5 km in view was drawn whole, mostly behind the eye
-   or to its side: at the spawn of the training (by Vienības nams) the plain geometry of the landmarks alone was ≈ 850
-   thousand triangles of a phone's frame. The pieces stay batched (src/render/batch.js: more ranges in the same call),
+   A touch screen and the built-in Intel graphics (LITE, src/render/device.js) cut them into tiles of 500 m (FINE). A
+   tile of 1.5 km in view was drawn whole, mostly behind the eye or to its side: at the spawn of the training (by
+   Vienības nams) the plain geometry of the landmarks alone was ≈ 850 thousand triangles of a phone's frame, and on a
+   laptop with Iris Xe these tiles held 4.6 million triangles of «низкая» even with the distances of «минимум». The pieces stay batched (src/render/batch.js: more ranges in the same call),
    and most tiles now keep their indices in 16 bits. The layers painted without depth that share their place in the
    painting order with another (the paving, the asphalt) are not batched — every tile of theirs is a draw call of its
    own, so they keep the 1.5 km tiles; a layer alone in its place is batched and cut fine, and so is a material drawn
-   only near (userData.nearOnly: the street markings), registered for src/render/near.js. A computer keeps the 1.5 km tiles (its shadow cascades see
-   far, and its frame is not bound by the triangles). */
+   only near (userData.nearOnly: the street markings), registered for src/render/near.js. A computer with a video card
+   of its own keeps the 1.5 km tiles (its shadow cascades see far, and its frame is not bound by the triangles). */
 const CHUNK = 1500, FINE = 500, MIN_TRIS = 40000;
 const layered = m => m.transparent || !m.depthWrite || !m.depthTest;   // as src/render/batch.js
 // the size of the tiles of a mesh; alone: the layered materials of each place in the painting order
-const chunkOf = (o, alone) => { const m = o.material; return TOUCH && (!layered(m) || m.userData.nearOnly || alone.get(o.renderOrder).size === 1) ? FINE : CHUNK; };
+const chunkOf = (o, alone) => { const m = o.material; return LITE && (!layered(m) || m.userData.nearOnly || alone.get(o.renderOrder).size === 1) ? FINE : CHUNK; };
 // what the cut mesh keeps: a valid geometry with nothing in it (it is not drawn any more)
 const IDENT = new THREE.Matrix4(), EMPTY = new THREE.BufferGeometry(); EMPTY.setAttribute('position', new THREE.Float32BufferAttribute([], 3)); EMPTY.setIndex([]);
 

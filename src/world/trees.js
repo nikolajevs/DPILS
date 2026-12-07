@@ -21,7 +21,7 @@ import { std } from '../render/materials.js';
 import { R, loadInto, mkCanvas } from '../render/textures.js';
 import { terrainH } from './terrain.js';
 import { U, renderer, scene, terrUniforms } from '../render/renderer.js';
-import { TOUCH } from '../render/device.js';
+import { LITE } from '../render/device.js';
 import { STATE } from '../core/state.js';
 import { due, pause, rest } from '../core/pause.js';
 import { hash, hb, pip, rnd } from '../core/util.js';
@@ -39,15 +39,15 @@ const treeTiles = new Map();
    impostor is an attribute of its own (aTile, the key of its tree tile), and the keys of the tree tiles shown as models
    are a uniform (uImpHi, at most IMP_HI: the tiles within 300 m of the eye are at most 3 × 3); the vertex shader folds
    such an impostor into a point.
-   A touch screen shows as models only the trees within GFX.tree of the eye, one by one (treeNear): a tree tile near the
-   eye put all its 500 × 500 m up as models — at «низкая» (100 m) up to four tiles, a square kilometre of crowns of leaf
+   A touch screen and the built-in Intel graphics (LITE, src/render/device.js) show as models only the trees within
+   GFX.tree of the eye, one by one (treeNear): a tree tile near the eye put all its 500 × 500 m up as models — at «низкая» (100 m) up to four tiles, a square kilometre of crowns of leaf
    cards for the trees of a hundred metres. Its models are four instanced meshes, one per kind, refilled when the eye
    has moved; the impostors of a near tile fold only within the same radius of the same point (eye, r), so each tree
-   is one or the other. A computer keeps the tiles (r stays endless). */
+   is one or the other. A computer with a video card of its own keeps the tiles (r stays endless). */
 const ITILE = TTILE * 2, IMP_HI = 16;
 const impTiles = [];   // { x0, z0, lo: the impostors, subs: its tree tiles }
-// the keys of the tree tiles shown as models and how many; the point and the radius of a touch screen's models
-const IMP_U = { hi: { value: new Float32Array(IMP_HI).fill(-1) }, n: { value: 0 }, eye: { value: new THREE.Vector2() }, r: { value: TOUCH ? 0 : 1e9 } };
+// the keys of the tree tiles shown as models and how many; the point and the radius of the models one by one (LITE)
+const IMP_U = { hi: { value: new Float32Array(IMP_HI).fill(-1) }, n: { value: 0 }, eye: { value: new THREE.Vector2() }, r: { value: LITE ? 0 : 1e9 } };
 const tileKey = (i, j) => (i + 100) * 1000 + j + 100;
 const LIDAR_STATS = { moved: 0, narrower: 0, out: 0 };   // what treeRoom did to the lidar trees (for checks: window.__city.treeStats)
 // Leaf atlas, 2 × 2 cells: 0 broadleaf, 1 birch, 2 pine needles, 3 spruce twigs
@@ -435,8 +435,8 @@ async function buildTrees() {
     L.position.set(cx, 0, cz); L.instanceMatrix.needsUpdate = true; L.instanceColor.needsUpdate = true; L.onBeforeRender = a2cOn; L.onAfterRender = a2cOff; L.userData.noProbe = true; scene.add(L);
     impTiles.push({ x0: g.x0, z0: g.z0, lo: L, subs: g.subs });
   }
-  // a touch screen: the models of the near trees one by one (treeNear), none by tiles
-  if (TOUCH) {
+  // LITE: the models of the near trees one by one (treeNear), none by tiles
+  if (LITE) {
     const make = (k, cap) => {
       const old = NT.meshes[k]; if (old) { scene.remove(old); old.dispose(); }
       const m = new THREE.InstancedMesh(hi[k], matTree, cap); m.count = 0; m.boundingSphere = new THREE.Sphere();

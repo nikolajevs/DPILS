@@ -12,6 +12,8 @@
      POST /__warm/reload          reload the page (after changed data/src) and enter the free camera view again
      POST /__warm/eval            body: JS expression evaluated in the page, JSON result (for custom checks)
 
+   LITE=1 / LITE=0 set the page's localStorage['dpils-lite'] (src/render/device.js: the built-in Intel graphics' level,
+   resolution and lighter geometry, or not), as in tools/shots.js.
    Requests are served one at a time (a single page). State persists between shots: time, camera and whatever
    /__warm/eval changed — POST /__warm/reload returns a clean view. Stop with Ctrl+C or by killing the process. */
 import http from 'node:http';
@@ -97,7 +99,7 @@ page.on('pageerror', e => errs.push('PAGEERROR ' + String(e.stack || e).slice(0,
 console.log(`warm: loading the city on http://127.0.0.1:${PORT}/ …`);
 // the city loads only after a successful auth (src/boot.js waits for src/ui/auth.js authReady): seed an account
 // before the page loads, as tools/shot-items.mjs does — the tools' camera needs no server behind it
-await page.addInitScript(() => { try { localStorage.setItem('dpils.account', JSON.stringify({ name: 'Тест', url: 'local', key: '0123456789abcdef0123456789abcdef' })); } catch (e) {} });
+await page.addInitScript(lite => { try { localStorage.setItem('dpils.account', JSON.stringify({ name: 'Тест', url: 'local', key: '0123456789abcdef0123456789abcdef' })); if (lite === '0' || lite === '1') localStorage.setItem('dpils-lite', lite); } catch (e) {} }, process.env.LITE || '');
 await page.goto(`http://127.0.0.1:${PORT}/index.html`, { waitUntil: 'load' });
 try { await waitCity(); } catch (e) { console.log('warm: LOAD FAIL\n' + errs.join('\n')); process.exit(2); }
 await enterView();
