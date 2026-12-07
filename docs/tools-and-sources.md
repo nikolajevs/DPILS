@@ -9,6 +9,7 @@
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
 | Claude | claude/magical-hamilton-fh8tt9 | Фото-текстуры земли (трава, асфальт, брусчатка, гравий) | src/render/textures.js, textures/detail_*.webp |
+| Claude | claude/bmw-e60-drift-tuning-8e5a39 | Дрифт: газ в заносе, отсечка, бублики, сцепление шин | server/vehicles.mjs, tools/car-test.mjs, docs/game.md |
 
 ## Автономный цикл улучшений
 

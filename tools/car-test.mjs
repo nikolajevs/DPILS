@@ -8,7 +8,7 @@
       driver in at the door and not from afar, the car reported by the driver's state and put back when too fast, the
       run-over (the damage, the throw, the pause, the kill in the feed), the bullet stopped by the door and not by the
       window, the driver out, the car released by his death and gone with him. */
-import { CAR_SPEC, driveStep, bodyRay, pushOut, seatOf, inBody, exitSpots } from '../server/vehicles.mjs';
+import { CAR_SPEC, driveStep, gearRpm, bodyRay, pushOut, seatOf, inBody, exitSpots } from '../server/vehicles.mjs';
 import { W_CAR } from '../server/combat.mjs';
 import { createGame } from '../server/game.mjs';
 import { makePhysics } from '../server/physics.mjs';
@@ -71,7 +71,12 @@ const flat = { ground: () => 0 };
   c = run(car(), { thr: 1 }, 6, { ground: (x, z) => Math.max(0, -z - 5) * 0.25 });
   ok(c.pitch > 0.15 && c.y > 3, 'up a slope the nose rises with it', f2(c.pitch) + ' at ' + f2(c.y));
   // the slide: beta — the angle between where the car points and where it goes
-  const slide = (kind, v, gear, seq) => { const k = Object.assign(car(kind), { v, gear }); let mx = 0; for (const [secs, inp] of seq) for (let t = 0; t < secs; t += 1 / 60) { driveStep(k, inp, 1 / 60, flat); mx = Math.max(mx, Math.abs(Math.atan2(k.vl, Math.abs(k.v)))); } return { mx, sp: Math.hypot(k.v, k.vl), k }; };
+  // mx: the widest angle, back: the widest the other way (a left turn's slide is negative), end: the angle at the end (+ the left turn's); an input may be a function of the car and the time
+  const slide = (kind, v, gear, seq) => {
+    const k = Object.assign(car(kind), { v, gear }); let mx = 0, back = 0, T = 0;
+    for (const [secs, inp] of seq) for (let t = 0; t < secs; t += 1 / 60) { driveStep(k, typeof inp === 'function' ? inp(k, T) : inp, 1 / 60, flat); T += 1 / 60; const b = Math.atan2(k.vl, Math.abs(k.v)); mx = Math.max(mx, Math.abs(b)); back = Math.max(back, b); }
+    return { mx, back, end: -Math.atan2(k.vl, Math.abs(k.v)), sp: Math.hypot(k.v, k.vl), k };
+  };
   let d = slide('car_vaz2107', 12, 1, [[2.5, { thr: 1, str: 1 }]]);
   ok(d.mx > 0.45 && d.sp > 10 && d.k.slip > 0.3, 'rear-driven: the gas in a turn in the 2nd gear swings the tail out — a drift past 25°, the speed kept', f2(d.mx) + ' rad, ' + f2(d.sp) + ' m/s');
   d = slide('car_gaz24', 12, 1, [[2.5, { thr: 1, str: 1 }]]);
@@ -81,9 +86,32 @@ const flat = { ground: () => 0 };
   d = slide('car_vaz2107', 18, 2, [[3, { thr: 0.2, str: 1 }]]);
   ok(d.mx < 0.3, 'off the gas a hard turn runs wide, it does not spin', f2(d.mx) + ' rad');
   d = slide('car_vaz2107', 16, 1, [[0.35, { thr: 0, str: 1, hand: true }], [3, { thr: 1, str: 1 }]]);
-  ok(d.mx > 0.6 && d.mx < 1.4 && d.sp > 8, 'the handbrake flicks the tail out, the gas holds the drift — not a spin', f2(d.mx) + ' rad, ' + f2(d.sp) + ' m/s');
+  ok(d.mx > 0.5 && d.mx < 1.4 && d.end > 0.4 && d.sp > 8, 'the handbrake flicks the tail out, the gas holds the drift — not a spin', f2(d.mx) + ' rad, at the end ' + f2(d.end) + ', ' + f2(d.sp) + ' m/s');
   d = slide('car_vaz2107', 0, 0, [[2, { thr: 1 }]]);
   ok(d.k.ws > 0.3 && d.k.spinR > d.k.spin + 1, 'pulling away at full gas the rear wheels spin', f2(d.k.ws));
+  // the drift held with the gas: the M5 E60 swung out in a left turn at 54 km/h in the 2nd, the wheel held into the
+  // turn, the gas pulsed (a key) at a share of the time
+  const pulsed = (kind, share) => {
+    let sb = 0, sp = 0, n = 0, lo = 9, hi = 0;
+    const k = slide(kind, 15, 1, [[0.7, { thr: 1, str: 1 }], [5, (c, t) => {
+      if (t > 2.7) { const b = Math.abs(Math.atan2(c.vl, Math.abs(c.v))); sb += b; lo = Math.min(lo, b); hi = Math.max(hi, b); sp += Math.hypot(c.v, c.vl); n++; }
+      return { thr: (t % 0.3) < 0.3 * share ? 1 : 0, str: 1 };
+    }]]).k;
+    return { b: sb / n, wide: hi - lo, sp: sp / n, k };
+  };
+  const full = pulsed('car_e60', 1), part = pulsed('car_e60', 0.4);
+  ok(full.b > 0.55 && full.b < CAR_SPEC.car_e60.beta + 0.1 && full.wide < 0.15 && full.sp > 11, 'the M5 E60 holds a drift on the gas: the angle steady, the speed kept', f2(full.b) + ' ± ' + f2(full.wide / 2) + ' rad, ' + f2(full.sp) + ' m/s');
+  ok(part.b < full.b - 0.08 && part.b > 0.3 && part.sp > 11, 'less gas, a smaller angle — the drift still goes on, the car does not die', f2(part.b) + ' rad, ' + f2(part.sp) + ' m/s');
+  ok(full.k.gear === 1 && full.k.rpm > gearRpm(CAR_SPEC.car_e60, full.k.v, 1) + 1000, 'in the drift the box holds the 2nd and the revs follow the spinning wheels', full.k.gear + 1 + ', ' + Math.round(full.k.rpm) + ' rpm');
+  d = slide('car_e60', 15, 1, [[1.4, { thr: 1, str: 1 }], [3, { thr: 0 }]]);
+  ok(d.mx > 0.45 && d.back < 0.1 && Math.abs(d.end) < 0.05 && d.sp > 10, 'off the gas the drift closes, the tail does not snap to the other side', f2(d.mx) + ' rad, the other way ' + f2(d.back));
+  d = slide('car_e60', 15, 1, [[1.4, { thr: 1, str: 1 }], [4, { thr: 1, str: -1 }]]);
+  ok(d.end < -0.45 && d.end > -CAR_SPEC.car_e60.beta - 0.1 && d.sp > 10, 'the wheel against the slide swings it into a drift the other way, held', f2(d.end) + ' rad, ' + f2(d.sp) + ' m/s');
+  // the donuts: the gas and the wheel from standing spin the car round on the spot, the rear wheels smoking
+  const k = car('car_e60'), pts = [];
+  for (let t = 0; t < 8; t += 1 / 60) { driveStep(k, { thr: 1, str: 1 }, 1 / 60, flat); if (t > 2) pts.push([k.x, k.z]); }
+  const mx = pts.reduce((a, p) => a + p[0], 0) / pts.length, mz = pts.reduce((a, p) => a + p[1], 0) / pts.length, far = Math.max(...pts.map(p => Math.hypot(p[0] - mx, p[1] - mz)));
+  ok(k.yaw > 1.9 * 2 * Math.PI && far < 4.5 && k.ws > 5 && k.slip > 0.8, 'the donuts: the gas and the wheel from standing spin the M5 round on the spot', f2(k.yaw / 2 / Math.PI) + ' turns in 8 s, within ' + f2(far) + ' m');
 }
 
 /* ---------- 3. the server ---------- */

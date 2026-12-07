@@ -136,7 +136,7 @@ function carCorrect(m) {
   const c = CAR.me; if (!c) return false;
   if (Array.isArray(m.c)) { const [, , x, y, z, yaw, pitch, roll] = m.c; Object.assign(c, { x, y, z, yaw, pitch, roll }); }
   else { const [sx, , sz] = seatOf(c); c.x += m.x - sx; c.z += m.z - sz; }
-  c.v = 0; c.vl = 0; c.r = 0; c.ws = 0; c.vy = 0; c.air = false; c.wy = null; seat(c);
+  c.v = 0; c.vl = 0; c.r = 0; c.ws = 0; c.dq = 0; c.bc = 0; c.vy = 0; c.air = false; c.wy = null; seat(c);
   return true;
 }
 function carDied() { if (CAR.me) leaveSeat(); }
@@ -215,7 +215,7 @@ function freeAt(x, z, c) {
 
 /* ---------- at the wheel ---------- */
 function takeSeat(c) {
-  CAR.me = c; CAR.wantIn = 0; c.v = 0; c.vl = 0; c.r = 0; c.ws = 0; c.gear = 0; c.slip = 0; c.rpm = 0; c.vy = 0; c.air = false; c.wy = null; c.steer = 0; c.gv = 0; c.buf.length = 0;
+  CAR.me = c; CAR.wantIn = 0; c.v = 0; c.vl = 0; c.r = 0; c.ws = 0; c.dq = 0; c.bc = 0; c.gear = 0; c.slip = 0; c.rpm = 0; c.vy = 0; c.air = false; c.wy = null; c.steer = 0; c.gv = 0; c.buf.length = 0;
   P.yaw = c.yaw; P.pitch = CAR.view ? 0 : -0.15; CAR.lastYaw = P.yaw; CAR.lastPitch = P.pitch; CAR.lookT = 0; CAR.camD = 0; CAR.tipT = performance.now();
   seat(c); document.body.classList.add('driving'); document.body.classList.remove('carnear'); H.onEnter();
 }
