@@ -339,6 +339,16 @@ try {
   ok((await api('accounts?q=' + encodeURIComponent('аня'))).j.rows.length === 1, 'the search works over http');
   ok((await api('accounts/pass', { method: 'POST', body: { name: 'Аня', pass: 'novyj-parol' } })).j.ok, 'the password reset over http');
   ok((await req('/auth/login', { method: 'POST', body: { name: 'Аня', pass: 'novyj-parol' } })).j.key === reg.j.key, 'the new password opens, the key stayed');
+  // the coins of an account: credit, take, set (POST /accounts/coins, server/stash.mjs)
+  const c0 = acc.rows[0].coins;
+  ok(acc.stash && Number.isFinite(c0), 'the accounts list shows the coins of the stash');
+  const cr = (await api('accounts/coins', { method: 'POST', body: { name: 'аня', add: 50000 } })).j;
+  ok(cr.ok && cr.name === 'Аня' && cr.coins === c0 + 50000 && cr.add === 50000, 'the admin credits coins', JSON.stringify(cr));
+  ok((await api('accounts/coins', { method: 'POST', body: { name: 'Аня', add: -1e12 } })).j.coins === 0, 'taking more than there is leaves zero');
+  ok((await api('accounts/coins', { method: 'POST', body: { name: 'Аня', set: 12345 } })).j.coins === 12345, 'the admin sets the balance');
+  ok((await req('/stash', { method: 'POST', body: { key: reg.j.key, op: 'get' } })).j.coins === 12345, 'the stash of the account has the new balance');
+  ok((await api('accounts/coins', { method: 'POST', body: { name: 'Аня', add: 'abc' } })).status === 400, 'a sum that is not a number is refused');
+  ok((await api('accounts/coins', { method: 'POST', body: { name: 'Нетакого', add: 5 } })).status === 404, 'no account, no coins');
   // the leaderboard: the join wrote the profile
   let board = (await api('board')).j;
   const prof = board.rows.find(r => r.name === 'Аня');

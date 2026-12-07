@@ -444,7 +444,7 @@ pre.dump { background: #070b11; border: 1px solid var(--seam); border-radius: 8p
         <button class="btn btn-sm" data-act="refresh">Обновить</button>
       </div>
       <div class="card table-wrap"><table>
-        <thead><tr><th>Ник</th><th>Команда</th><th>Создан</th><th>Последний вход</th><th>Сейчас</th><th class="acts"></th></tr></thead>
+        <thead><tr><th>Ник</th><th>Команда</th><th class="num">Ls</th><th>Создан</th><th>Последний вход</th><th>Сейчас</th><th class="acts"></th></tr></thead>
         <tbody id="accBody"></tbody>
       </table></div>
     </section>
@@ -640,7 +640,7 @@ pre.dump { background: #070b11; border: 1px solid var(--seam); border-radius: 8p
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ERR = { 'bad-pass': 'Неверный пароль', rate: 'Слишком много попыток — подождите 10 минут', 'no-session': 'Сессия истекла — войдите снова', off: 'Отключено на этом сервере', 'no-user': 'Аккаунт не найден', 'no-player': 'Игрок уже вышел', 'no-team': 'Команда не найдена', 'not-member': 'Игрок не в команде', active: 'Уже идёт — остановите или дождитесь конца', idle: 'Сейчас не идёт', storm: 'Идёт шторм — ивент недоступен', round: 'Раунд завершён — дождитесь нового', 'no-players': 'В бою никого нет', arena: 'Арена сервера не включает Церковную горку', siege: 'Идёт штурм крепости — ивент недоступен', 'bad-cfg': 'Неверное значение настройки', empty: 'Пустое сообщение', 'bad-request': 'Сервер не понял запрос', internal: 'Ошибка на сервере', busy: 'Сервер уже перезагружается', 'bad-name': 'Ник: 2–16 символов — буквы, цифры, пробел, _ . -', 'bad-pass-account': 'Пароль: 6–128 символов' };
-Object.assign(ERR, { 'no-ban': 'Блокировки уже нет', 'no-mute': 'Чат уже открыт' });
+Object.assign(ERR, { 'no-ban': 'Блокировки уже нет', 'no-mute': 'Чат уже открыт', 'bad-coins': 'Сумма: число, например 5000, -200 или =10000' });
 const WHERE = { lobby: 'лобби', train: 'тренировка', game: 'бой', storm: 'шторм' };
 const state = { tab: 'overview', period: 'all', sort: 'kills', overview: null, debug: null, events: null, logLevel: '', logPaused: false, logCursor: 0, logLines: [], logSeenErr: 0, logErrTotal: 0, openDumps: new Set(), restarting: false,
   playersAll: false, chatKind: 'say,team,squad', chatSrv: 0, chatCursor: 0, chatPaused: false, chatSeen: -1, chatTotal: 0, chatServers: 0 };
@@ -891,13 +891,14 @@ $('#playersScope').addEventListener('click', e => {
 async function loadAccounts() {
   const j = await api('accounts', { q: '?q=' + encodeURIComponent($('#accQ').value.trim()) });
   $('#accHint').textContent = 'всего ' + j.total + (j.rows.length < j.total ? ' · показано ' + j.rows.length : '');
-  if (!j.rows.length) { $('#accBody').innerHTML = '<tr><td colspan="6" class="empty">Аккаунтов нет</td></tr>'; return; }
+  if (!j.rows.length) { $('#accBody').innerHTML = '<tr><td colspan="7" class="empty">Аккаунтов нет</td></tr>'; return; }
   $('#accBody').innerHTML = j.rows.map(u => '<tr>'
     + '<td><b>' + esc(u.name) + '</b>' + modChips(u) + '</td>'
     + '<td>' + (u.tag ? '<span class="chip tag">' + esc(u.tag) + '</span>' : '<span class="hint">—</span>') + '</td>'
+    + '<td class="num">' + (u.coins == null ? '<span class="hint">—</span>' : '<b>' + u.coins.toLocaleString('ru-RU') + '</b>') + '</td>'
     + '<td class="num hint">' + fmtDate(u.created) + '</td><td class="num hint">' + fmtAgo(u.seen) + '</td>'
     + '<td>' + (u.fight ? '<span class="chip where">в бою</span>' : u.where ? '<span class="chip where">' + esc(WHERE[u.where] || u.where) + '</span>' : '<span class="hint">—</span>') + '</td>'
-    + '<td class="r acts">' + modBtns(u.name, { muted: !!u.mute, banned: !!u.ban, on: j.moderation, icons: true }) + '<button class="btn btn-sm" data-act="pass" data-name="' + esc(u.name) + '">Пароль</button><button class="btn btn-sm btn-danger" data-act="delacc" data-name="' + esc(u.name) + '">Удалить</button></td></tr>').join('');
+    + '<td class="r acts">' + modBtns(u.name, { muted: !!u.mute, banned: !!u.ban, on: j.moderation, icons: true }) + (j.stash ? '<button class="btn btn-sm btn-plate" data-act="coins" data-name="' + esc(u.name) + '" data-coins="' + u.coins + '" title="Начислить или списать монеты">Ls ±</button>' : '') + '<button class="btn btn-sm" data-act="pass" data-name="' + esc(u.name) + '">Пароль</button><button class="btn btn-sm btn-danger" data-act="delacc" data-name="' + esc(u.name) + '">Удалить</button></td></tr>').join('');
 }
 // the state of an account in the moderation book: the ban and the mute, with the time left and the reason on hover
 function modChips(u) {
@@ -1174,6 +1175,16 @@ document.addEventListener('click', e => {
     const ok = await ask({ title: 'Очистить ленту чата', text: 'Строки ленты удалятся из памяти сервера (у игроков ничего не изменится).', okText: 'Очистить', danger: true });
     if (!ok) return;
     await api('chat/clear', { method: 'POST', body: {} }); toast('Лента чата очищена'); loadChat(true);
+  });
+  if (act === 'coins') return run(async () => {
+    const have = +b.dataset.coins || 0;
+    const v = await ask({ title: 'Монеты «' + name + '»', text: 'На складе ' + have.toLocaleString('ru-RU') + ' Ls. Введите сумму: 5000 — начислить, -200 — списать, =10000 — поставить баланс (до 1 000 000 000). Игрок в бою увидит строку сразу.', input: '5000', okText: 'Применить' });
+    if (v === false) return;
+    const s = String(v).replace(/[\s\u00a0]/g, '').replace(',', '.'), set = s.startsWith('=');
+    const n = Math.round(+(set ? s.slice(1) : s));
+    if (!s || !Number.isFinite(n) || (set ? n < 0 : !n)) return toast(ERR['bad-coins'], 'err');
+    const r = await api('accounts/coins', { method: 'POST', body: set ? { name, set: n } : { name, add: n } });
+    toast((r.add >= 0 ? '+' : '') + r.add.toLocaleString('ru-RU') + ' Ls · ' + name + ' · теперь ' + r.coins.toLocaleString('ru-RU') + ' Ls'); loadAccounts();
   });
   if (act === 'pass') return run(async () => {
     const v = await ask({ title: 'Новый пароль', text: 'Пароль для аккаунта «' + name + '» (6–128 символов). Результаты и ключ сохранятся.', input: 'password', okText: 'Сохранить' });
