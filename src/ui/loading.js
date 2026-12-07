@@ -8,7 +8,10 @@
    fast the steps of the city so far ran on this one. The bar reaches 75 % of the step by the expected time and then
    goes on, slower, towards 99 % by two and a half times it: a step longer than expected slows the bar down but does
    not stop it. Every step starts from where the bar visibly stands, and the bar never moves faster than 12 % of its
-   length a second, so a step that ends early does not make it jump: it catches up over the next ones. */
+   length a second, so a step that ends early does not make it jump: it catches up over the next ones.
+   The percent beside the bar is read from the same path at every frame the page draws (between the pauses of the
+   steps), so it says where the bar stands; it was set only when a step began or a download reported, and during a
+   long step it stood still while the bar went on. It never goes back, and it shows 100 % only when the city is ready. */
 const $ = id => document.getElementById(id);
 const box = $('load'), fill = $('loadFill'), label = $('progress'), pct = $('loadPct');
 
@@ -20,6 +23,8 @@ let shown = 0;              // fraction the bar is heading to
 let step = null;            // the running step: { a, b, w, t0, cal }
 let speed = 1;              // real milliseconds per reference millisecond on this machine (refined as steps finish)
 let spentW = 0, spentT = 0;
+let pctShown = -1;          // the percent written beside the bar
+let ticking = false;        // the percent follows the bar at every frame (from the first step to done or fail)
 
 const frame = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));   // after the next frame is drawn
 /* where the bar stands on the screen now, from its path and the clock: not from its computed style, whose animation
@@ -43,7 +48,12 @@ function move(points, fast) {
   for (const [tt, f] of stops) frames.push({ transform: `scaleX(${f.toFixed(4)})`, offset: tt / t });
   anim = fill.animate(frames, { duration: t * 1000, easing: 'linear' });
 }
-const percent = f => { pct.textContent = Math.floor(Math.max(0, Math.min(1, f)) * 100) + ' %'; };
+// the percent of the bar, never back; 100 only from done() (before it a step may have run its bar to its end)
+function percent(f, ready) {
+  const v = ready ? 100 : Math.min(99, Math.floor(Math.max(0, Math.min(1, f)) * 100));
+  if (v > pctShown) { pctShown = v; pct.textContent = v + ' %'; }
+}
+function tick() { if (!ticking) return; percent(at()); requestAnimationFrame(tick); }
 
 function finishStep() {
   if (!step) return;
@@ -62,6 +72,7 @@ const loading = {
   async step(text, a, b, w, reported = false) {
     finishStep();
     label.textContent = text; percent(at());
+    if (!ticking) { ticking = true; requestAnimationFrame(tick); }
     step = { a, b, w: reported ? 0 : w, t0: performance.now(), cal: !reported && w > 0 && a >= PHASE.build[0] };
     if (reported || !(b > a)) move([[0, a]]);
     else { const E = Math.max(0.15, w * speed / 1000); move([[E, a + K1 * (b - a)], [(T2 - 1) * E, a + 0.99 * (b - a)]]); }
@@ -73,19 +84,19 @@ const loading = {
     if (text != null) label.textContent = text;
     if (!step) return;
     const v = step.a + (step.b - step.a) * Math.max(0, Math.min(1, f));
-    if (v > shown) { move([[0.25, v]]); percent(at()); }
+    if (v > shown) move([[0.25, v]]);
   },
   /** The city is ready. Without a text there is no summary line: the label empties, the bar and the percent fade
       out (style.css, .load.done), and once they are gone the whole block leaves the card. */
   done(text) {
-    finishStep(); move([[0.35, 1]], true); percent(1);
+    finishStep(); ticking = false; move([[0.35, 1]], true); percent(1, true);
     box.classList.add('done');
     if (text != null) { label.textContent = text; return; }
     label.textContent = '';
     setTimeout(() => { box.hidden = true; }, 1200);   // the fade takes .6s of delay + .5s
   },
   fail(text) {
-    finishStep(); const p = at(); if (anim) anim.cancel(); track = null; shown = p; fill.style.transform = `scaleX(${p.toFixed(4)})`; label.textContent = text;
+    finishStep(); ticking = false; const p = at(); if (anim) anim.cancel(); track = null; shown = p; fill.style.transform = `scaleX(${p.toFixed(4)})`; label.textContent = text;
     box.classList.add('failed');
   },
   frame,
