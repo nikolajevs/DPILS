@@ -351,6 +351,16 @@ function bakeNormals(pctx, mctx, W, H, CW, CH, kindAt, strength) {
   n.putImageData(id, 0, 0);
   return nk;
 }
+/* The photograph `file` into the texture `tex`, in place of its stand-in (a pixel, a noise), once it has come: the texture
+   object stays, so the materials keep it. Its copy on the video card is let go first: three keeps the storage it
+   allocated for the stand-in and uploads a new picture of the same source into it (texSubImage2D), so a stand-in drawn
+   before the file came — a slow network, a material compiled anew — took a picture larger than itself: the warning
+   «GL_INVALID_VALUE: glTexSubImage2D: Offset overflows texture dimensions» and the stand-in for good. A texture not
+   uploaded yet has nothing to let go. A file that fails leaves the stand-in. */
+function loadInto(file, tex) {
+  new THREE.TextureLoader().load(file, img => { tex.dispose(); tex.image = img.image; tex.needsUpdate = true; }, undefined, () => {});
+  return tex;
+}
 const DETAIL_FILES = ['grass', 'asph', 'pave', 'gravel'], DETAIL_NORMAL = [false, true, false, false], detailCache = [];
 // Photographic detail (ambientCG CC0, textures/detail_*.webp, grey ≈ 128 means "no change"). The procedural noise below stands in
 // until the photograph has come; the texture object is kept, only its image swaps. One texture per kind is shared by all materials.
@@ -360,12 +370,11 @@ const DETAIL_FILES = ['grass', 'asph', 'pave', 'gravel'], DETAIL_NORMAL = [false
 function detailTex(kind) {
   if (detailCache[kind]) return detailCache[kind];
   const t = detailCache[kind] = detailNoise(kind);
-  const load = (file, tex) => new THREE.TextureLoader().load(file, img => { tex.image = img.image; tex.needsUpdate = true; }, undefined, () => {});
-  load(`textures/detail_${DETAIL_FILES[kind]}.webp`, t);
+  loadInto(`textures/detail_${DETAIL_FILES[kind]}.webp`, t);
   if (DETAIL_NORMAL[kind]) {
     const cv = mkCanvas(4, 4), g = cv.getContext('2d'); g.fillStyle = 'rgb(128,128,255)'; g.fillRect(0, 0, 4, 4);
     t.userData.nrm = toTex(cv, false, true); t.userData.hex = true;
-    load(`textures/detail_${DETAIL_FILES[kind]}_n.webp`, t.userData.nrm);
+    loadInto(`textures/detail_${DETAIL_FILES[kind]}_n.webp`, t.userData.nrm);
   }
   return t;
 }
@@ -414,4 +423,4 @@ function waterNormalTex() {
 }
 function glowTex() { const cv = mkCanvas(128, 128), g = cv.getContext('2d'), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.4, 'rgba(255,255,255,0.45)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); return toTex(cv, false, false); }
 
-export { ATLAS_ROWS, R, bakeAO, bakeNormals, detailTex, facadeAtlas, facadePhotos, fbm, glowTex, macroTex, mkCanvas, toTex, valueNoise, waterNormalTex };
+export { ATLAS_ROWS, R, bakeAO, bakeNormals, detailTex, facadeAtlas, facadePhotos, fbm, glowTex, loadInto, macroTex, mkCanvas, toTex, valueNoise, waterNormalTex };
