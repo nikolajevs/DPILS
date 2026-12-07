@@ -119,13 +119,17 @@ function findRings(sorted) {
     lead.pts = Float32Array.from(C); lead.cls = cls; lead.ring = ring;
     // which side of the line the island lies: the frame normal of streets.js (−tz, tx) is the right of the way it runs
     const tx = C[2] - C[0], tz = C[3] - C[1]; ring.inner = Math.sign(-tz * (cx - C[0]) + tx * (cz - C[1])) || 1;
-    rings.push(ring);
+    rings.push(ring); RING_AREAS.push([cx, cz, R + ring.hw + 25]);
   }
   // the other members leave the list: the first one draws the whole ring
   const drop = new Set(); for (const r of rings) for (const m of r.members) if (m !== r.lead) drop.add(m);
   for (let i = sorted.length - 1; i >= 0; i--) if (drop.has(sorted[i])) sorted.splice(i, 1);
   return rings;
 }
+
+/* the places of the rings drawn ([x, z, radius]: the ring with its mouths), for the depth grid of the ground
+   (src/world/ground.js groundDepth: the circle runs where the ground was not laid out for a street) */
+const RING_AREAS = [];
 
 /* The rounded corner between a kerb running into a roundabout and the ring's outer kerb: an arc of radius r tangent to
    the kerb line and to the circle (O, Rk) from outside, on the side s of the kerb line (the sidewalk, or an island).
@@ -143,4 +147,4 @@ function ringFillet(ox, oz, Rk, ax, az, dx, dz, sx, sz, r) {
   return { fx, fz, r, cut: t, t1x: ax - dx * t, t1z: az - dz * t, t2x: ox + (fx - ox) * Rk / fl, t2z: oz + (fz - oz) * Rk / fl, cx: ax + dx * u, cz: az + dz * u };
 }
 
-export { findRings, ringFillet, ringHW, tagsOf };
+export { RING_AREAS, findRings, ringFillet, ringHW, tagsOf };

@@ -7,6 +7,7 @@ import { groundMaterial } from '../render/materials.js';
 import { detailTex } from '../render/textures.js';
 import { PATCHES, TERR, densify, inPatch, subTrisPaused, terrainH, waterLevel } from './terrain.js';
 import { CUT, cutFloor, cutInward, cutTouches } from './cutting.js';
+import { RING_AREAS } from './roundabouts.js';
 import { scene } from '../render/renderer.js';
 import { due, pause, rest } from '../core/pause.js';
 import { GB, polyA } from '../core/geometry.js';
@@ -313,22 +314,24 @@ async function groundDepth() {
     for (let j = Math.max(0, Math.floor((z0 - TERR.z0) / s)), j1 = Math.min(nz - 1, Math.ceil((z1 - TERR.z0) / s)); j <= j1; j++)
       for (let i = Math.max(0, Math.floor((x0 - TERR.x0) / s)), i1 = Math.min(nx - 1, Math.ceil((x1 - TERR.x0) / s)); i <= i1; i++) if (DIP[j * nx + i] < d) DIP[j * nx + i] = d; };
   /* The top grid is the base ground lowered TOP_CLEAR (terrainDepth), and the base ground keeps only within 0.35 m of the
-     heights (subTris): over a shallow hollow its chord stood more than TOP_CLEAR above a street that follows the heights
-     and the grid hid the asphalt there (the grass over the mouth of an approach of the roundabout on Kandavas iela).
-     Under the corners and the middle of every street triangle the base triangle is found; where its chord stands more
+     heights (subTris): over a shallow hollow its chord can stand more than TOP_CLEAR above a street that follows the
+     heights, and the grid then hides the asphalt. The roundabouts are drawn as true circles (src/world/roundabouts.js),
+     off the lines of OSM, and at Kandavas iela the grass covered the mouth of an approach. Round each ring (RING_AREAS)
+     the base triangle under the corners and the middle of every street triangle is found; where its chord stands more
      than TOP_CLEAR - 0.05 above the street, the corners of that base triangle go down by the difference in the top grid
-     (VLOW), up to DIP_MAX. */
-  globalThis.__GDT0 = performance.now();   // DEBUG
-  const BF = BASESUB ? BASESUB.flat : null, BT = BASESUB ? BASESUB.tris : null, BC = 16, bKey = (x, z) => Math.floor((x + 8192) / BC) * 2048 + Math.floor((z + 8192) / BC);
+     (VLOW), up to DIP_MAX. Only there: under every street of the city the look-up would cost seconds of loading. */
+  const BF = BASESUB && RING_AREAS.length ? BASESUB.flat : null, BT = BASESUB ? BASESUB.tris : null, BC = 16, bKey = (x, z) => Math.floor((x + 8192) / BC) * 2048 + Math.floor((z + 8192) / BC);
+  const nearRing = (x0, z0, x1, z1) => { for (const [x, z, r] of RING_AREAS) if (x1 > x - r && x0 < x + r && z1 > z - r && z0 < z + r) return true; return false; };
   let BH = null; const BCELL = new Map();
   if (BF) {
     VLOW = new Float32Array(BF.length >> 1); BH = new Float32Array(BF.length >> 1);
-    for (let v = 0; v < BH.length; v++) BH[v] = H(BF[2 * v], BF[2 * v + 1]);
     for (let t = 0; t < BT.length; t += 3) {
       if ((t & 16383) === 0 && due()) await pause();
       const a = BT[t], b = BT[t + 1], c = BT[t + 2];
-      const i0 = Math.floor((Math.min(BF[2 * a], BF[2 * b], BF[2 * c]) + 8192) / BC), i1 = Math.floor((Math.max(BF[2 * a], BF[2 * b], BF[2 * c]) + 8192) / BC);
-      const j0 = Math.floor((Math.min(BF[2 * a + 1], BF[2 * b + 1], BF[2 * c + 1]) + 8192) / BC), j1 = Math.floor((Math.max(BF[2 * a + 1], BF[2 * b + 1], BF[2 * c + 1]) + 8192) / BC);
+      const x0 = Math.min(BF[2 * a], BF[2 * b], BF[2 * c]), x1 = Math.max(BF[2 * a], BF[2 * b], BF[2 * c]), z0 = Math.min(BF[2 * a + 1], BF[2 * b + 1], BF[2 * c + 1]), z1 = Math.max(BF[2 * a + 1], BF[2 * b + 1], BF[2 * c + 1]);
+      if (!nearRing(x0, z0, x1, z1)) continue;
+      for (const v of [a, b, c]) if (!BH[v]) BH[v] = H(BF[2 * v], BF[2 * v + 1]) || 1e-6;
+      const i0 = Math.floor((x0 + 8192) / BC), i1 = Math.floor((x1 + 8192) / BC), j0 = Math.floor((z0 + 8192) / BC), j1 = Math.floor((z1 + 8192) / BC);
       for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const k = i * 2048 + j; let l = BCELL.get(k); if (!l) BCELL.set(k, l = []); l.push(t); }
     }
   }
@@ -348,7 +351,7 @@ async function groundDepth() {
       const a = 3 * I[t], b = 3 * I[t + 1], c = 3 * I[t + 2], ax = A[a] + ox, az = A[a + 2] + oz, bx = A[b] + ox, bz = A[b + 2] + oz, cx = A[c] + ox, cz = A[c + 2] + oz;
       if (inPatch(Math.min(ax, bx, cx), Math.min(az, bz, cz), Math.max(ax, bx, cx), Math.max(az, bz, cz))) continue;
       const ya = A[a + 1] + oy + H(ax, az), yb = A[b + 1] + oy + H(bx, bz), yc = A[c + 1] + oy + H(cx, cz);
-      if (BF) for (let k = 0; k < 8; k += 2) { const u = SAMP[k], v = SAMP[k + 1], x = ax + (bx - ax) * u + (cx - ax) * v, z = az + (bz - az) * u + (cz - az) * v;
+      if (BF && nearRing(Math.min(ax, bx, cx), Math.min(az, bz, cz), Math.max(ax, bx, cx), Math.max(az, bz, cz))) for (let k = 0; k < 8; k += 2) { const u = SAMP[k], v = SAMP[k + 1], x = ax + (bx - ax) * u + (cx - ax) * v, z = az + (bz - az) * u + (cz - az) * v;
         if (!chordAt(x, z)) continue; const d = CH[1] - (ya + (yb - ya) * u + (yc - ya) * v) - (TOP_CLEAR - 0.05); if (d <= 0 || d > DIP_MAX) continue;
         for (let w = 0; w < 3; w++) { const vi = BT[CH[0] + w]; if (VLOW[vi] < d) VLOW[vi] = d; } }
       const gap = (u, v) => H(ax + (bx - ax) * u + (cx - ax) * v, az + (bz - az) * u + (cz - az) * v) - ya - (yb - ya) * u - (yc - ya) * v;
@@ -370,7 +373,6 @@ async function groundDepth() {
       }
     }
   }
-  globalThis.__DIP = DIP; globalThis.__VLOWN = VLOW && VLOW.reduce((n, v) => n + (v > 0), 0); globalThis.__GDT = performance.now() - globalThis.__GDT0;   // DEBUG
   await rest(); await terrainDepth(DIP); VLOW = null;
 }
 

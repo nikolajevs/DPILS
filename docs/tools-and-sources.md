@@ -9,7 +9,6 @@
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
 | Claude | claude/magical-hamilton-fh8tt9 | Фото-текстуры земли (трава, асфальт, брусчатка, гравий) | src/render/textures.js, textures/detail_*.webp |
-| Claude | claude/roundabout-design-0757d4 | Круговые развязки: круглые кольца, скруглённые входы и выходы, островки | src/world/roundabouts.js, src/world/streets.js, src/world/signals.js, src/transit/transit.js, src/world/ground.js |
 
 ## Автономный цикл улучшений
 

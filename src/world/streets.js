@@ -1022,8 +1022,12 @@ async function buildLines() {
       if (!RINGS.length) return;
       const ringLi = new Set(RINGS.filter(R => R.li !== undefined).map(R => R.li)), skipRing = lj => ringLi.has(lj);
       const SETT = hb('#7b746b'), wrapA = a => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
-      // whether street li has a sidewalk slab on side sA of its line (the kerb of a one-way ramp or a pair's median has none)
-      const hasWalk = (li, sA) => SLABS.some(S => S.li === li && !S.pri && Math.sign(S.v ? S.A[0] + S.B[0] : S.off) === sA);
+      /* the width of the sidewalk slab of street li on side sA of its line at its end nearest (x, z); 0 where it has none
+         (the kerb of a one-way ramp or of a pair's median) */
+      const walkW = (li, sA, x, z) => { let w = 0, bd = Infinity;
+        for (const S of SLABS) { if (S.li !== li || S.pri || Math.sign(S.v ? S.A[0] + S.B[0] : S.off) !== sA) continue; const n = S.p.length >> 1;
+          for (const i of [0, n - 1]) { const d = Math.hypot(S.p[2 * i] - x, S.p[2 * i + 1] - z); if (d < bd) { bd = d; w = S.v ? Math.abs(S.B[i] - S.A[i]) : 2 * S.hw; } } }
+        return w; };
       // the runs of a polyline on the ring outside the angular spans [mid, half] (about the centre cx, cz)
       function clipAng(runs, cx, cz, spans) {
         const out = [], inside = (x, z) => { const a = Math.atan2(z - cz, x - cx); return spans.some(([m, h]) => Math.abs(wrapA(a - m)) < h); };
@@ -1095,7 +1099,7 @@ async function buildLines() {
             clash = true; for (const O of [A, B]) { O.c.r *= 0.8; O.g = O.c.r >= 2.5 ? fit(O.c) : null; } }
           arcs = arcs.filter(o => o.g); if (!clash) break;
         }
-        const spans = []; (globalThis.__RDBG || (globalThis.__RDBG = [])).push({ cx, cz, R: R.R, cand: cand.map(c => [c.x, c.z, c.dx, c.dz, c.sx, c.sz, c.J.li]), arcs: arcs.map(({ c, g }) => ({ li: c.J.li, x: c.x, z: c.z, r: g.r, cut: g.cut, F: [g.fx, g.fz], T1: [g.t1x, g.t1z], T2: [g.t2x, g.t2z], C: [g.cx, g.cz], da: g.da, span: g.span })) });   // DEBUG
+        const spans = [];
         for (const { c, g } of arcs) {
           const J = c.J, run = cutRun(J.runs[c.ri], c.e, g.cut); if (!run) continue;
           J.runs[c.ri] = run; (J.rEnd || (J.rEnd = new Set())).add(c.ri * 2 + c.e);
@@ -1104,18 +1108,32 @@ async function buildLines() {
           const ns = Math.max(6, Math.ceil(Math.abs(g.da) / (Math.PI / 40))), arc = rad => { const o = []; for (let k = 0; k <= ns; k++) { const a = g.a1 + g.da * k / ns; o.push(g.fx + Math.cos(a) * rad, g.fz + Math.sin(a) * rad); } return o; };
           const ka = arc(g.r), ks = sideOf(ka, g.fx, g.fz), kd = kerbDrop(J.li, ka, R.li), k0 = Math.floor(rnd(kSeq++, 13) * 4000) * KL;
           if (kd) kerbRun(kerbs, kd.q, J.w, ks, k0, kd.H); else kerbRun(kerbs, ka, J.w, ks, k0);
-          // the asphalt of the street: a fan from the corner over the arc
-          const gr = groups[4], col = lineCol[sorted[J.li].cls], v0 = gr.v; gr.ensure(ka.length / 2 + 1);
-          gr.vert(g.cx, 0, g.cz, 0, 1, 0, col); for (let k = 0; k < ka.length; k += 2) gr.vert(ka[k], 0, ka[k + 1], 0, 1, 0, col);
-          for (let k = 1; k < ka.length / 2; k++) gr.triUp(v0, v0 + k, v0 + k + 1);
+          /* the asphalt of the street: a fan from the corner of the road edges (0.08 m off the kerbs' lines, where the street's
+             and the ring's carriageways end) over the arc, from and to the road edges at the tangents: the strip the kerb
+             stood on is asphalt now (the ground showed through it as a green seam) */
+          const ex = c.x - c.sx * 0.08, ez = c.z - c.sz * 0.08, hx = ex - cx, hz = ez - cz, hd = hx * c.dx + hz * c.dz, dc = hd * hd - hx * hx - hz * hz + (Rk - 0.08) * (Rk - 0.08);
+          const u = dc >= 0 ? -hd - Math.sqrt(dc) : 0, crx = dc >= 0 ? ex + c.dx * u : g.cx, crz = dc >= 0 ? ez + c.dz * u : g.cz;
+          const outF = (x, z) => [x + (x - g.fx) / g.r * 0.08, z + (z - g.fz) / g.r * 0.08], P = [...outF(g.t1x, g.t1z), ...ka, ...outF(g.t2x, g.t2z)];
+          const gr = groups[4], col = lineCol[sorted[J.li].cls], v0 = gr.v; gr.ensure(P.length / 2 + 1);
+          gr.vert(crx, 0, crz, 0, 1, 0, col); for (let k = 0; k < P.length; k += 2) gr.vert(P[k], 0, P[k + 1], 0, 1, 0, col);
+          for (let k = 1; k < P.length / 2; k++) gr.triUp(v0, v0 + k, v0 + k + 1);
+          // the street's gutter shadow along this kerb stops where the kerb does; the arc gets its own
+          for (const G of JOBS) { if (G.kind !== 'g' || G.li !== J.li) continue; if (!G.runs) G.runs = clipRuns(G);
+            G.runs.forEach((r, ri) => { const n = r.length >> 1; if (n < 2) return;
+              for (const e of [0, 1]) { const i = e ? n - 1 : 0; if (Math.hypot(r[2 * i] - c.x, r[2 * i + 1] - c.z) > 0.45) continue;
+                const q = cutRun(r, e, g.cut); if (q) G.runs[ri] = q; else G.runs[ri] = []; return; } }); }
           ribbon(wear, arc(g.r + 0.1), 0, 0.09, GUT);
           // the cutter of the slabs: the kite of the corner, the tangent points (pushed out into the roads) and the arc's centre
           const away = (x, z, k) => { const l = Math.hypot(x - g.fx, z - g.fz) || 1; return [x + (x - g.fx) / l * k, z + (z - g.fz) / l * k]; };
           const K = [away(g.cx, g.cz, 0.6), away(g.t1x, g.t1z, 0.7), [g.fx, g.fz], away(g.t2x, g.t2z, 0.7)];
           let s2 = 0; for (let k = 0; k < 4; k++) { const p = K[k], q = K[(k + 1) & 3]; s2 += p[0] * q[1] - q[0] * p[1]; }
           FIL.add(g.cx, g.cz, g.fx, g.fz, FILS.length, 0); FILS.push({ ox: g.fx, oz: g.fz, Rk: g.r, Rs: g.r - 0.02, K, sg: s2 > 0 ? 1 : -1 });
-          // the sidewalk round the arc, between the kerb and its centre: a slab of the street, laid first
-          if (hasWalk(J.li, J.sA) && g.r > 3) SLABS.push({ li: J.li, p: ka, off: ks * 1.32, hw: 1.3, col: PAVE, E: null, gbc: STATE.GBC, v: 0, g: null, pri: -1 });
+          /* the sidewalk round the arc, between the kerb and its centre: a slab of the street, laid first, as wide as the
+             street's own where it starts and as the ring's (2.6 m) where it ends, so that neither meets it with a step */
+          const wA = walkW(J.li, J.sA, c.x, c.z);
+          if (wA > 0.3 && g.r > 3) { const wB = Math.min(2.6, g.r - 0.4), A = [], B = [];
+            for (let k = 0; k <= ns; k++) { const f = k / ns, w = Math.min(g.r - 0.4, wA + (wB - wA) * f * f * (3 - 2 * f)); A.push(ks * 0.02); B.push(ks * (0.02 + w)); }
+            SLABS.push({ li: J.li, p: ka, A, B, col: PAVE, E: null, gbc: STATE.GBC, v: 1, g: null, pri: -1 }); }
         }
         // the ring's kerb and gutter stop at the corners
         for (const J of JOBS) if (J.ro === R) { if (!J.runs) J.runs = clipRuns(J); J.runs = clipAng(J.runs, cx, cz, spans); }
