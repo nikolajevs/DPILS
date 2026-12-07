@@ -9,6 +9,7 @@
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
 | Claude | claude/magical-hamilton-fh8tt9 | Фото-текстуры земли (трава, асфальт, брусчатка, гравий) | src/render/textures.js, textures/detail_*.webp |
+| Codex | codex/bmw-e60-remove-seatbelts | Удаление отдельного ремня безопасности BMW M5 E60 | tools/car.mjs, models/car_e60.glb, models/README.md |
 
 ## Автономный цикл улучшений
 

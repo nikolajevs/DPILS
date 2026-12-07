@@ -44,7 +44,7 @@ const CFG = {
   gaz24: { out: 'models/car_gaz24.glb', yaw: Math.PI / 2, wheelbase: 2.8, tyre: /^Gumi\./, steer: /^Torus\.001/, glass: /^glass1$/ },
   e39: { out: 'models/car_e39.glb', yaw: -Math.PI / 2, wheelbase: 2.83, tyre: /^Object_39\.00\d$/, steer: /^Object_35\.002$/, glass: /^window$/ },
   e60: { out: 'models/car_e60.glb', yaw: -Math.PI / 2, wheelbase: 2.888, tyre: /^WHEEL_LF_RT_Battistrada_0/, glass: /^RearWindow1Mtl/,
-    metal: /^(Hub1|Upperarm1|Upperarmb1|Springtop1|Cupper1|W1)Mtl/, glow: /^(Gauges1|LeftDrlHeadlights1)Mtl/ },
+    metal: /^(Hub1|Upperarm1|Upperarmb1|Springtop1|Cupper1|W1)Mtl/, glow: /^(Gauges1|LeftDrlHeadlights1)Mtl/, drop: /^RightSetabelt1Mtl/ },
 };
 const DROP_EXT = ['KHR_materials_transmission', 'KHR_materials_volume', 'KHR_materials_specular', 'KHR_materials_ior', 'KHR_materials_clearcoat'];
 
@@ -80,10 +80,10 @@ const under = (n, re) => { for (let p = n; p; p = p.getParentNode()) if (re.test
 
 // a fresh copy of the mesh with M baked into its vertices: positions, normals by the inverse transpose; tangents are
 // dropped (three.js derives them per pixel) and a mirroring matrix flips the winding so the faces keep facing out
-function bakedMesh(doc, mesh, M) {
+function bakedMesh(doc, mesh, M, dropMaterial) {
   const out = doc.createMesh(mesh.getName()), N = normalMat(M), flip = det3(M) < 0;
   for (const p of mesh.listPrimitives()) {
-    if (p.getMode() !== 4) continue;   // triangles only
+    if (p.getMode() !== 4 || dropMaterial?.test(p.getMaterial()?.getName() || '')) continue;   // triangles only; the E60 seat belt is intentionally omitted
     const q = doc.createPrimitive().setMaterial(p.getMaterial());
     for (const sem of p.listSemantics()) {
       if (sem === 'TANGENT') continue;
@@ -138,7 +138,7 @@ async function build(name) {
   flippedNormals = 0;
   const cfg = CFG[name], doc = await io.read(`${srcDir}/${name}/scene.gltf`), root = doc.getRoot();
   const scene = root.getDefaultScene() || root.listScenes()[0];
-  const meshNodes = root.listNodes().filter(n => n.getMesh() && listScene(n) === scene);
+  const meshNodes = root.listNodes().filter(n => n.getMesh() && listScene(n) === scene && n.getMesh().listPrimitives().some(p => p.getMode() === 4 && !cfg.drop?.test(p.getMaterial()?.getName() || '')));
 
   // 1. the turn to the city's axes, then the scale from the wheelbase measured between the tyres
   const R = rotY(cfg.yaw);
@@ -195,7 +195,7 @@ async function build(name) {
     if (!list.length) continue;
     const pivot = g === 'body' ? [0, 0, 0] : g === 'steer' ? steer.hub : wheels.find(w => w.name === g).hub;
     const node = doc.createNode(g).setTranslation(pivot); car.addChild(node);
-    for (const { n, W } of list) node.addChild(doc.createNode('').setMesh(bakedMesh(doc, n.getMesh(), mul(trans(-pivot[0], -pivot[1], -pivot[2]), W))));
+    for (const { n, W } of list) node.addChild(doc.createNode('').setMesh(bakedMesh(doc, n.getMesh(), mul(trans(-pivot[0], -pivot[1], -pivot[2]), W), cfg.drop)));
   }
   root.setDefaultScene(fresh);
   for (const s of root.listScenes()) if (s !== fresh) s.dispose();
