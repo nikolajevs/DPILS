@@ -285,18 +285,20 @@ export const INV = { nadeMax: 2, medMax: 3, reserveCap: 2, itemCount: 24, pickR:
    reads it into the player (p.car, game.mjs) without taking it out of the garage: the driving of the cars hangs on it. */
 export const ECON = {
   start: { coins: 1000, items: { g5: 1, sight: 1, med: 2, car_vaz2107: 1 }, kit: { guns: [5, null], attach: ['sight', null], pack: ['med', 'med'], car: 'car_vaz2107' } },   // a new stash: an M4A1 with a red dot and two kits, put on as the first kit, and a «семёрка» in the garage
-  price: { g0: 500, g1: 450, g2: 1100, g3: 120, g4: 1300, g5: 800, g6: 950, g7: 900, g8: 1600, car_vaz2107: 2500, car_gaz24: 3500, car_uaz469: 5000, sight: 300, optic: 650, med: 60, nade: 80, smoke: 70, napalm: 120 },
+  price: { g0: 500, g1: 450, g2: 1100, g3: 120, g4: 1300, g5: 800, g6: 950, g7: 900, g8: 1600, car_vaz2107: 2500, car_gaz24: 3500, car_uaz469: 5000, car_e39: 7000, car_e60: 9000, sight: 300, optic: 650, med: 60, nade: 80, smoke: 70, napalm: 120 },
   sell: 0.4,   // the shop buys back at 40 % of the price
   kill: 25, botKill: 10, head: 10, cargo: 60, win: 500, holy: 250, siege: 300,   // the coins
   bagMs: 300000, bagR: 1.9, bagMax: 60, logoutMs: 10000, itemMax: 999,   // the dropped bag lies 5 minutes, walked over within 1.9 m, at most 60 on the field (the oldest goes); at most 999 of a key in the stash
   botDrop: [['med', 0.45], ['nade', 0.25], ['smoke', 0.12], ['napalm', 0.1], ['sight', 0.05], ['optic', 0.03], ['gun', 0.07]],   // 'gun': one of the rifles, the shotgun, the SVD or the machine gun
 };
 export const ITEM_KEYS = ['g0', 'g1', 'g2', 'g3', 'g4', 'g5', 'g6', 'g7', 'g8', 'sight', 'optic', 'med', 'nade', 'smoke', 'napalm'];
-// the garage: the three cars for the players (models/car_<model>.glb), cheapest first; at most one of each in a stash
+// the garage: the cars for the players (models/car_<model>.glb), cheapest first; at most one of each in a stash
 export const CARS = [
   { key: 'car_vaz2107', name: 'ВАЗ-2107', file: 'models/car_vaz2107.glb', about: '«Семёрка»: лёгкая и юркая, четыре двери, салон на пятерых.' },
   { key: 'car_gaz24', name: 'Волга ГАЗ-24', file: 'models/car_gaz24.glb', about: 'Длинная и тяжёлая «Волга»: много железа между вами и пулей.' },
   { key: 'car_uaz469', name: 'УАЗ-469', file: 'models/car_uaz469.glb', about: 'Армейский вездеход под тентом: высокий, полный привод, бездорожье.' },
+  { key: 'car_e39', name: 'BMW M5 E39', file: 'models/car_e39.glb', about: 'Классика конца девяностых: V8, задний привод, салон в бежевой коже.' },
+  { key: 'car_e60', name: 'BMW M5 E60', file: 'models/car_e60.glb', about: 'V10 до 8250 оборотов и семь передач: самая быстрая машина гаража.' },
 ];
 export const CAR_KEYS = CARS.map(c => c.key);
 export const STASH_KEYS = [...ITEM_KEYS, ...CAR_KEYS];   // what a stash can hold and the shop can sell
