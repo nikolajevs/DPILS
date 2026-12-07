@@ -34,6 +34,7 @@ node tools/shots.js shots 0 square:-1440,1300,25:-1487,1263,0 bridge:-1760,1640,
 - Нужен Playwright с Chromium. В облачных сессиях Claude они уже стоят; в другом окружении: `npm i -D playwright` и `npx playwright install chromium`.
 - Страница сама даёт отладке `window.__city`: игрок `P`, `camera`, `terrainH(x, z)`, `setTime` и др. (см. конец [src/main.js](../src/main.js)). Вид ставится напрямую: `STATE.started = true`, `P.fly = true` и координаты `P` (режима прогулки на странице больше нет).
 - Если поднят тёплый браузер (`tools/warm.mjs`), `shots.js` сам берёт кадры из него за секунды, без загрузки города заново.
+- Уровень кадров — тот, что страница выбирает сама: на SwiftShader и на своей видеокарте «высокая». `LITE=1` рисует виды как на встроенной графике Intel («низкая» с разрешением 0,75 и облегчённой геометрией телефона), `LITE=0` — как на любом другом компьютере (и на машине с Intel): это `localStorage['dpils-lite']` страницы ([src/render/device.js](../src/render/device.js)). Тёплый браузер берёт `LITE` при своём запуске.
 
 ## Тесты боя без браузера: `tools/combat-test.mjs`
 
