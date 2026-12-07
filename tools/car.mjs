@@ -3,9 +3,11 @@
      models/car_uaz469.glb   UAZ-469, army green, worn      by buh-late       (b5a9f983a5a143f2a6994e083ef2b867)
      models/car_vaz2107.glb  VAZ-2107 «Zhiguli», with cabin by Aslan_         (55bd23c141284e758e4eacc01df14037)
      models/car_gaz24.glb    GAZ-24 «Volga», with cabin     by maxdragon      (19074d0e6287462ea5e2be3e0a115665)
+     models/car_e39.glb      BMW M5 E39, red, with cabin    by BlackSnow02    (531a5a93da5d493d9918eb36f011c20d)
+     models/car_e60.glb      BMW M5 E60, blue, with cabin   by lostbobcat4952812 (f4e5d063bbd9473c89b5fc5f17283982)
    The download needs a Sketchfab account and its token (sketchfab.token, see tools/sf-dl.mjs):
      node tools/sf-dl.mjs <uid> .claude/car-src/zip/<name>.zip gltf   and unzip it into .claude/car-src/<name>/
-     node tools/car.mjs [<source dir, .claude/car-src by default>] [uaz469|vaz2107|gaz24|all]
+     node tools/car.mjs [<source dir, .claude/car-src by default>] [uaz469|vaz2107|gaz24|e39|e60|all]
 
    Unlike the removed parked BMWs (one vertex-coloured mesh of 4000 triangles), these are meant to be driven, so
    they keep their detail, their textures and their cabin, and their wheels come apart. Every file leaves here in the
@@ -33,11 +35,16 @@ import sharp from 'sharp';
 
 const srcDir = process.argv[2] || '.claude/car-src', which = process.argv[3] || 'all';
 // yaw: the turn about +y that brings the source's nose to +x; tyre: the nodes holding the four tyres (the four lowest
-// win, so a spare wheel is left in the body); steer: the steering wheel's node; wheelbase: the real one, metres
+// win, so a spare wheel is left in the body); steer: the steering wheel's node; wheelbase: the real one, metres;
+// metal: materials left in a modeller's marker colour (the E60's pink hubs, purple and orange arms) painted dark steel;
+// glow: when given, only these materials keep their emissive (the E60 lit its badges, stitching and screws at night)
 const CFG = {
   uaz469: { out: 'models/car_uaz469.glb', yaw: Math.PI / 2, wheelbase: 2.38, tyre: /^u wheel(\.\d+)?$/, glass: /^glass$/ },
   vaz2107: { out: 'models/car_vaz2107.glb', yaw: 0, wheelbase: 2.424, tyre: /^KAMA_E224_/, steer: /^Steering wheel/, glass: /glass/i },
   gaz24: { out: 'models/car_gaz24.glb', yaw: Math.PI / 2, wheelbase: 2.8, tyre: /^Gumi\./, steer: /^Torus\.001/, glass: /^glass1$/ },
+  e39: { out: 'models/car_e39.glb', yaw: -Math.PI / 2, wheelbase: 2.83, tyre: /^Object_39\.00\d$/, steer: /^Object_35\.002$/, glass: /^window$/ },
+  e60: { out: 'models/car_e60.glb', yaw: -Math.PI / 2, wheelbase: 2.888, tyre: /^WHEEL_LF_RT_Battistrada_0/, glass: /^RearWindow1Mtl/,
+    metal: /^(Hub1|Upperarm1|Upperarmb1|Springtop1|Cupper1|W1)Mtl/, glow: /^(Gauges1|LeftDrlHeadlights1)Mtl/ },
 };
 const DROP_EXT = ['KHR_materials_transmission', 'KHR_materials_volume', 'KHR_materials_specular', 'KHR_materials_ior', 'KHR_materials_clearcoat'];
 
@@ -199,6 +206,8 @@ async function build(name) {
   // 5. materials: no transmission (an extra render of the whole scene), no specular; the glass is plain alpha blend
   for (const m of root.listMaterials()) {
     for (const e of DROP_EXT) m.setExtension(e, null);
+    if (cfg.metal?.test(m.getName())) m.setBaseColorFactor([0.16, 0.16, 0.17, 1]).setMetallicFactor(0.7).setRoughnessFactor(0.45);
+    if (cfg.glow && !cfg.glow.test(m.getName())) m.setEmissiveFactor([0, 0, 0]).setEmissiveTexture(null);
     if (cfg.glass.test(m.getName())) {
       const c = m.getBaseColorFactor();
       m.setAlphaMode('BLEND').setBaseColorFactor([Math.min(c[0], 0.12), Math.min(c[1], 0.14), Math.min(c[2], 0.15), Math.max(0.35, Math.min(c[3], 0.55))]).setMetallicFactor(0).setRoughnessFactor(0.05).setDoubleSided(true);

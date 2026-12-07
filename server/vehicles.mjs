@@ -2,7 +2,7 @@
    The car of the garage (CARS of combat.mjs, the models/car_*.glb of tools/car.mjs) goes into the fight with its
    owner (p.car, game.mjs): it waits beside him at his spawn, E puts him behind the wheel and takes him out again.
    This module is shared by the server and the page:
-   - the shapes of the three cars, measured from the models (the extras tools/car.mjs writes into each file): the body
+   - the shapes of the cars, measured from the models (the extras tools/car.mjs writes into each file): the body
      from the rear bumper to the front one along the car's own x (nose +x), the half-width of the body without the
      mirrors, the roof, the beltline — the metal below it stops a bullet, the glass above lets it through — the hubs,
      the radius of the wheels and the driver's eye (the driver sits on the left, −z);
@@ -15,7 +15,8 @@
      sidewalks, bridge decks, ramparts), a kerb climbed and a wall stopped, the flight off a ledge. The server does not
      run it: it checks the speed of the car the driver reports and judges the run-over and the bullets against it.
    The numbers are a game's, not a test bench's: the "семёрка" quick and nimble, the Volga long, heavy and the fastest
-   on a straight, the UAZ slower on the asphalt but the one that keeps its speed on the grass and climbs a high kerb. */
+   on a straight, the UAZ slower on the asphalt but the one that keeps its speed on the grass and climbs a high kerb, the
+   two BMW M5 the quickest of all on the asphalt and the worst off it. */
 /* the drive (driveStep below): drive — the driven axle ('rwd': the rear, the "семёрка" and the Volga drift; '4wd': the
    UAZ pulls with both and keeps its line), cg — the share of the wheelbase from the front axle to the centre of mass
    (a front engine: more weight on the front wheels), hcg — its height (the load the braking throws onto the front
@@ -34,6 +35,14 @@ export const CAR_SPEC = {
   car_uaz469: { x0: -2.177, x1: 1.845, hw: 0.89, h: 1.93, belt: 1.18, clear: 0.32, wb: 2.38, track: 1.498, wheelR: 0.371, seat: [-0.3, 1.5, -0.42],
     drive: '4wd', rg: 1.15, cg: 0.46, hcg: 0.78, mu: 0.95, muOff: 0.85, gears: [4.12, 2.64, 1.58, 1.0], fin: 5.13, idle: 750, red: 4500,
     accel: 9.5, maxV: 31, brake: 9, rev: 7, steer: 0.6, roll: 0.18, rollOff: 0.35, offK: 0.012, step: 0.48, cam: 6.6 },
+  // the two BMW M5: the weight split half and half, wide tyres that grip, the E39's six-speed box and V8, the E60's
+  // seven-speed SMG and V10 revving to 8250; the quickest of the garage, the E60 a little more than the E39
+  car_e39: { x0: -2.497, x1: 2.265, hw: 0.9, h: 1.43, belt: 0.98, clear: 0.15, wb: 2.83, track: 1.506, wheelR: 0.333, seat: [-0.2, 1.12, -0.38],
+    drive: 'rwd', rg: 1.07, cg: 0.5, hcg: 0.5, mu: 1.1, muOff: 0.6, gears: [4.23, 2.53, 1.67, 1.23, 1.0, 0.83], fin: 3.15, idle: 750, red: 7000,
+    accel: 12.5, maxV: 52, brake: 11, rev: 8, steer: 0.58, roll: 0.15, rollOff: 1.0, offK: 0.1, step: 0.3, cam: 6.8 },
+  car_e60: { x0: -2.525, x1: 2.288, hw: 0.92, h: 1.45, belt: 0.98, clear: 0.14, wb: 2.888, track: 1.601, wheelR: 0.33, seat: [-0.2, 1.13, -0.37],
+    drive: 'rwd', rg: 1.07, cg: 0.5, hcg: 0.5, mu: 1.12, muOff: 0.6, gears: [3.985, 2.652, 1.806, 1.392, 1.159, 1.0, 0.833], fin: 3.62, idle: 800, red: 8250,
+    accel: 14.5, maxV: 55, brake: 11.5, rev: 8, steer: 0.57, roll: 0.15, rollOff: 1.0, offK: 0.1, step: 0.3, cam: 6.9 },
 };
 export const CAR_KINDS = Object.keys(CAR_SPEC);
 export const isCarKind = k => Object.prototype.hasOwnProperty.call(CAR_SPEC, k);
