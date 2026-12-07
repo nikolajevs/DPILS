@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { HX, HY } from '../core/env.js';
+import { HX, HY, reduceMotion } from '../core/env.js';
 import { scene } from '../render/renderer.js';
 import { worldSpace } from '../render/world-space.js';
 import { modelTextures } from '../render/shrink.js';
@@ -222,7 +222,7 @@ function takeSeat(c) {
 function leaveSeat() {
   const c = CAR.me; CAR.me = null; document.body.classList.remove('driving');
   if (c) { c.v = 0; c.vl = 0; c.r = 0; c.steer = 0; c.slip = 0; c.rpm = 0; c.cut = false; }
-  CAR.fov = 0; engineStop(CAR.eng); CAR.eng = null; hud.hidden = true;
+  CAR.fov = 0; speedFx.style.setProperty('--car-speed-k', '0'); engineStop(CAR.eng); CAR.eng = null; hud.hidden = true;
   P.eye = 1.7;
 }
 function seat(c) {   // the player is where the driver's eyes are: the server takes the same from the car (seatOf)
@@ -317,7 +317,7 @@ function carCam(cam, dt) {
   const c = CAR.me; if (!c) return false;
   const S = CAR_SPEC[c.kind];
   // the speed widens the view (the street rushes past at the edges); the mp.js zoom sets the fov back each frame, this comes after it
-  const sp = Math.hypot(c.v, c.vl || 0), fovT = SET.fov + Math.max(0, Math.min(13, (sp - 8) * 0.38)) * (CAR.view ? 0.6 : 1);
+  const sp = Math.hypot(c.v, c.vl || 0), fovT = SET.fov + (reduceMotion ? 0 : Math.max(0, Math.min(13, (sp - 8) * 0.38))) * (CAR.view ? 0.6 : 1);
   CAR.fov = CAR.fov ? CAR.fov + (fovT - CAR.fov) * Math.min(1, dt * 3) : fovT;
   if (Math.abs(cam.fov - CAR.fov) > 0.05) { cam.fov = CAR.fov; cam.updateProjectionMatrix(); }
   if (CAR.view) {
@@ -463,7 +463,8 @@ function crash(k) {
 /* ---------- the HUD: the speed at the wheel, the hint by the car ---------- */
 const hud = document.createElement('div'); hud.className = 'car-hud'; hud.hidden = true; hud.innerHTML = '<b>0</b><small>км/ч</small><span class="car-gear">1</span><i class="car-rpm"><u></u></i>';
 const tip = document.createElement('div'); tip.className = 'car-tip'; tip.hidden = true; tip.setAttribute('role', 'status');
-document.body.append(hud, tip);
+const speedFx = document.createElement('div'); speedFx.className = 'car-speed-fx'; speedFx.setAttribute('aria-hidden', 'true');
+document.body.append(speedFx, hud, tip);
 const kmh = hud.querySelector('b'), gearEl = hud.querySelector('.car-gear'), rpmEl = hud.querySelector('.car-rpm'), rpmFill = rpmEl.querySelector('u');
 
 // every frame of a fight (mp.js mpTick): the cars drawn where they are, their wheels, the engines, the hints
@@ -498,6 +499,10 @@ function carTick(dt) {
   const c = CAR.me;
   if (c) {
     if (!CAR.eng) CAR.eng = engineMake(true);
+    const sp = Math.hypot(c.v, c.vl || 0), k = reduceMotion ? 0 : Math.min(1, Math.max(0, (sp - 11) / 30) + Math.min(0.12, Math.abs(c.vl || 0) * 0.008));
+    const speedK = (Math.round(k * 50) / 50).toFixed(2), blur = (k * 16).toFixed(1) + 'px';
+    if (speedFx.style.getPropertyValue('--car-speed-k') !== speedK) speedFx.style.setProperty('--car-speed-k', speedK);
+    if (speedFx.style.getPropertyValue('--car-speed-blur') !== blur) speedFx.style.setProperty('--car-speed-blur', blur);
     const thr = Math.abs((keys.has(SET.keys.forward) || keys.has('ArrowUp') ? 1 : 0) - (keys.has(SET.keys.back) || keys.has('ArrowDown') ? 1 : 0) + touch.mz);
     engineSet(CAR.eng, c, Math.min(1, thr), 0.075, 0, dt);
     hud.hidden = false; const v = String(Math.round(Math.hypot(c.v, c.vl || 0) * 3.6)); if (kmh.textContent !== v) kmh.textContent = v;

@@ -1950,6 +1950,11 @@ body.mp-local #touch .t-mic { display: none; }   /* the training: nobody to talk
 }
 
 /* ---------- the car at the wheel (src/game/vehicles.js): the speed, the hint by the car ---------- */
+.car-speed-fx { display: none; position: fixed; inset: -2%; z-index: 3; overflow: hidden; pointer-events: none; background: rgba(0, 0, 0, .001); opacity: var(--car-speed-k, 0); transition: opacity .24s ease-out; -webkit-backdrop-filter: blur(var(--car-speed-blur, 0px)); backdrop-filter: blur(var(--car-speed-blur, 0px)); -webkit-mask-image: radial-gradient(ellipse at 50% 46%, transparent 0 42%, #000 84%); mask-image: radial-gradient(ellipse at 50% 46%, transparent 0 42%, #000 84%); }
+.car-speed-fx::after { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 46%, transparent 48%, rgba(5, 10, 17, .12) 100%); }
+body.driving .car-speed-fx { display: block; }
+body:not(.mp) .car-speed-fx, body.dead .car-speed-fx { display: none; }
+@media (prefers-reduced-motion: reduce) { .car-speed-fx { -webkit-backdrop-filter: none; backdrop-filter: none; } }
 .car-hud { position: fixed; right: var(--hud-r, 16px); bottom: var(--hud-b, 16px); z-index: 6; display: flex; align-items: baseline; justify-content: flex-end; gap: 6px; min-width: 150px; box-sizing: border-box; padding: 9px 14px 10px; border-radius: 12px; color: #fff; pointer-events: none;
   background: var(--hud-glass, rgba(14, 19, 24, .62)); border: 1px solid var(--hud-line, rgba(255, 255, 255, .14)); backdrop-filter: var(--hud-blur, blur(8px)); -webkit-backdrop-filter: var(--hud-blur, blur(8px)); text-shadow: var(--hud-shade, none); }
 .car-hud b { font: 700 30px/1 var(--f-body); font-variant-numeric: tabular-nums; min-width: 2.2ch; text-align: right; }
