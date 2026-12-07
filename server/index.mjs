@@ -111,8 +111,11 @@ function serveFile(req, res) {
     // 304 without its body. Without that every visit downloaded the city data and the models (~25 MB) again.
     // The text and the models go compressed (compress.mjs); the tag of a compressed copy has its encoding at the end,
     // and any copy of an unchanged file is still good.
+    // x-file-size: the size of the file as it is, on every answer (304 too, so the browser keeps it with its copy). The
+    // content-length of a compressed answer is the compressed size, and the loading bar (src/boot.js) adds the city
+    // data up by the bytes the page gets.
     const etag = 'W/"' + st.size.toString(16) + '-' + Math.floor(st.mtimeMs).toString(16) + '"';
-    const cache = { 'cache-control': rel.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache', 'last-modified': st.mtime.toUTCString(), etag };
+    const cache = { 'cache-control': rel.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache', 'last-modified': st.mtime.toUTCString(), etag, 'x-file-size': st.size };
     if (compressible(file)) cache.vary = 'Accept-Encoding';
     const inm = req.headers['if-none-match'], ims = Date.parse(req.headers['if-modified-since'] || '');
     const good = inm && inm.split(',').map(t => t.trim()).find(t => t === '*' || t.replace(/-(br|gzip)"$/, '"') === etag);
