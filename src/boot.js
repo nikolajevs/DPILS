@@ -14,10 +14,21 @@ import { authReady } from './ui/auth.js';
 // this early — the grid is alive while the data are still downloading.
 import './ui/startfx.js';
 
-// the files and their sizes, used for the bar only until the server tells the real size (it does not when it
-// compresses them on the fly, as GitHub Pages does)
-const FILES = [['citydata.js', 2.73e6], ['transit.js', 2.5e5], ['fortress.js', 2.6e4], ['terrain.js', 1.92e6], ['schools.js', 3.4e4], ['parks.js', 9.1e4], ['lidar.js', 2.1e5], ['lidar-trees.js', 5.2e5], ['trains.js', 1.7e4], ['intercity.js', 2.7e5], ['parking.js', 6.5e4], ['yards.js', 1.1e4]];
+/* The files of the city data, in the order they run. Their sizes are not written here: the total of the bar is the sum
+   of what the answers tell. The page kept its own guesses of the sizes for the compressed answers, and they fell
+   behind the files: terrain.js grew from 1.9 to 13.8 MB (the relief from the 1 m lidar, 17a4ff6), the guess stayed
+   1.92 MB, and the bar ran to the end of the data at a third of the bytes while «… из … МБ» kept growing. */
+const FILES = ['citydata.js', 'transit.js', 'fortress.js', 'terrain.js', 'schools.js', 'parks.js', 'lidar.js', 'lidar-trees.js', 'trains.js', 'intercity.js', 'parking.js', 'yards.js'];
 const mb = n => (n / 1048576).toLocaleString('ru', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+/* The size of the file of an answer, in the bytes the page gets: x-file-size of the game server (server/index.mjs,
+   which sends the data compressed, and the content-length of a compressed answer is the compressed size), else the
+   content-length of an answer that is not compressed (the dev servers); 0 when the answer does not tell it. */
+function sizeOf(r) {
+  const own = +r.headers.get('x-file-size');
+  if (own > 0) return own;
+  const len = +r.headers.get('content-length');
+  return len > 0 && !r.headers.get('content-encoding') ? len : 0;
+}
 /* The signs of the landmarks are drawn on canvases in Golos Text, with the Latvian letters (Ā, Ē, Ī, Ģ…) of its
    latin-ext part, which nothing on the start card uses. The browser asked for that file only when the first sign was
    drawn, in the middle of the build: the letters of the signs came out in a fallback font, and the font arrived while
@@ -27,26 +38,34 @@ const loadFonts = () => document.fonts && document.fonts.load
   ? Promise.all(['400', '500', '600'].map(w => document.fonts.load(`${w} 16px "Golos Text"`, 'ĀāČčĒēĢģĪīĶķĻļŅņŠšŪūŽž'))).catch(() => {})
   : Promise.resolve();
 
+/* All the files are asked for at once. The bar starts once every answer has come (their headers come long before the
+   bodies, and the bodies are read meanwhile), so its total is known from the start and does not change: the share of
+   the bar is the bytes got over the bytes of all the files. If some answer does not tell its size (a server in front
+   compressing on the fly), the files share the bar equally, each by its own bytes when its size is known, and the label
+   shows the megabytes without a total: never a total that is not true. */
 async function download() {
-  const got = FILES.map(() => 0), size = FILES.map(f => f[1]);
-  let shownAt = 0;
+  const n = FILES.length, got = FILES.map(() => 0), size = FILES.map(() => 0), done = FILES.map(() => false);
+  let answered = 0, exact = false, shownAt = 0;
   const update = force => {
+    if (answered < n) return;
     const now = performance.now(); if (!force && now - shownAt < 60) return; shownAt = now;
-    const g = got.reduce((a, b) => a + b, 0), t = size.reduce((a, b) => a + b, 0);
-    loading.part(g / t, `Загружаю данные города: ${mb(g)} из ${mb(t)} МБ`);
+    const g = got.reduce((a, b) => a + b, 0);
+    if (exact) { const t = size.reduce((a, b) => a + b, 0); loading.part(g / t, `Загружаю данные города: ${mb(g)} из ${mb(t)} МБ`); return; }
+    const f = FILES.reduce((s, _, k) => s + (done[k] ? 1 : size[k] > 0 ? Math.min(1, got[k] / size[k]) : 0), 0) / n;
+    loading.part(f, `Загружаю данные города: ${mb(g)} МБ`);
   };
-  const texts = await Promise.all(FILES.map(async ([name], k) => {
+  const texts = await Promise.all(FILES.map(async (name, k) => {
     const r = await fetch(name);
     if (!r.ok) throw new Error(`${name}: HTTP ${r.status}`);
-    const len = +r.headers.get('content-length');
-    if (len > 0 && !r.headers.get('content-encoding')) size[k] = len;
-    if (!r.body || !r.body.getReader) { const t = await r.text(); got[k] = size[k] = t.length; update(true); return t; }
+    size[k] = sizeOf(r);
+    if (++answered === n) { exact = size.every(s => s > 0); update(true); }
+    if (!r.body || !r.body.getReader) { const t = await r.text(); got[k] = size[k] = size[k] || t.length; done[k] = true; update(true); return t; }
     const reader = r.body.getReader(), parts = [];
     for (;;) {
-      const { done, value } = await reader.read(); if (done) break;
-      parts.push(value); got[k] += value.length; if (got[k] > size[k]) size[k] = got[k]; update(false);
+      const { done: end, value } = await reader.read(); if (end) break;
+      parts.push(value); got[k] += value.length; if (size[k] > 0 && got[k] > size[k]) size[k] = got[k]; update(false);
     }
-    size[k] = got[k]; update(true);
+    size[k] = got[k]; done[k] = true; update(true);
     const all = new Uint8Array(got[k]); let o = 0; for (const p of parts) { all.set(p, o); o += p.length; }
     return new TextDecoder().decode(all);
   }));
@@ -63,7 +82,7 @@ async function download() {
     catch (e) { console.error(e); loading.fail('Не удалось загрузить данные города — проверьте подключение к интернету и обновите страницу.'); return; }
     await Promise.race([fonts, new Promise(r => setTimeout(r, 3000))]);
     await loading.step('Читаю данные и загружаю код…', PHASE.code[0], PHASE.code[1], 400);
-    FILES.forEach(([name], k) => { const s = document.createElement('script'); s.text = texts[k] + '\n//# sourceURL=' + name; document.head.appendChild(s); });
+    FILES.forEach((name, k) => { const s = document.createElement('script'); s.text = texts[k] + '\n//# sourceURL=' + name; document.head.appendChild(s); });
     texts = null;
     await import('./main.js');
   } catch (e) {

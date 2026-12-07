@@ -97,11 +97,15 @@ import { $, C } from './core/env.js';
    shaders are given more than a second visit takes, when the browser has them compiled already. Re-measure when a
    step changes much: a step heavier than its weight slows the bar down, a lighter one leaves it behind. */
 const W = { materials: 2100, ground: 2800, lines: 1600, houses: 3100, blocks: 300, landmarks: 4000, fortress: 2400, trees: 3500, flora: 500, transit: 3500, split: 2150, probes: 1500, models: 1500, shaders: 2500, frame: 4000, lobby: 800 };
-const WSUM = Object.values(W).reduce((a, b) => a + b, 0);
+/* The total of the bar is the sum of W, and a step names its weight by its key (with the part of it that it takes: the
+   houses go in parts that add up to one), so the steps and the total cannot part ways. A step without a weight, or a
+   weight that no step took by the end, would make the bar stand or jump at the end: both are told in the console. */
+const WSUM = Object.values(W).reduce((a, b) => a + b, 0), wLeft = new Set(Object.keys(W));
 let wDone = 0;
-const step = (text, w, reported) => {
-  const [a, b] = PHASE.build, f0 = a + (b - a) * wDone / WSUM; wDone += w;
-  return loading.step(text, f0, a + (b - a) * wDone / WSUM, w, reported);
+const step = (key, text, share = 1, reported = false) => {
+  if (!(key in W)) console.error(`loading bar: the step «${key}» has no weight in W (src/main.js)`);
+  const w = (W[key] || 0) * share, [a, b] = PHASE.build, f0 = a + (b - a) * Math.min(1, wDone / WSUM); wDone += w; wLeft.delete(key);
+  return loading.step(text, f0, a + (b - a) * Math.min(1, wDone / WSUM), w, reported);
 };
 (async () => {
   try {
@@ -109,33 +113,33 @@ const step = (text, w, reported) => {
     // the players and the guns of the game: their files come while the city is built (src/game/mp.js loadModels)
     let modelsF = 0, modelsStep = false;
     const models = loadModels(f => { modelsF = f; if (modelsStep) loading.part(f); });
-    await step('Рисую фасады и крыши…', W.materials); await makeMaterials(); STATE.goldGB = new GB(false); await rest();
+    await step('materials', 'Рисую фасады и крыши…'); await makeMaterials(); STATE.goldGB = new GB(false); await rest();
     // time of day: the choice of the training, kept in the browser; «авто» (and the first visit) — the day of the server's clock
     setTimePref(timePref(), true); await rest();
     applyGfx(true);   // the level and the player's own choices (src/render/lighting.js): the city is compiled with its shadows
     await terrainInit();
-    await step('Заливаю Даугаву и озёра…', W.ground); await buildGround();
-    await step('Прокладываю улицы, тротуары и рельсы…', W.lines); await buildLines();
+    await step('ground', 'Заливаю Даугаву и озёра…'); await buildGround();
+    await step('lines', 'Прокладываю улицы, тротуары и рельсы…'); await buildLines();
     const N = C.b.length;
-    for (let i = 0; i < N; i += 4000) { const j = Math.min(N, i + 4000); await step('Строю дома: ' + j.toLocaleString('ru') + ' из ' + N.toLocaleString('ru') + '…', W.houses * (j - i) / N); await buildBuildings(i, j); }
-    await step('Собираю кварталы…', W.blocks); finishBuildings();
-    await step('Строю Дом Единства, «Латголу», университет и школы…', W.landmarks); await buildLandmarks();
-    await step('Насыпаю валы и копаю рвы крепости…', W.fortress); await buildFortress();
+    for (let i = 0; i < N; i += 4000) { const j = Math.min(N, i + 4000); await step('houses', 'Строю дома: ' + j.toLocaleString('ru') + ' из ' + N.toLocaleString('ru') + '…', (j - i) / N); await buildBuildings(i, j); }
+    await step('blocks', 'Собираю кварталы…'); finishBuildings();
+    await step('landmarks', 'Строю Дом Единства, «Латголу», университет и школы…'); await buildLandmarks();
+    await step('fortress', 'Насыпаю валы и копаю рвы крепости…'); await buildFortress();
     await buildShore();   // the Daugava shore: shoal, reeds, boulders and the fortress promenade (src/world/shore.js)
     await groundDepth();   // the depth grids under the ground layers, now that all of them are drawn (src/world/ground.js)
     await rest(); await buildLamps(); relight();
     await buildLadders();   // the fire ladders up to the roofs, once every wall, fence and lamp they must keep clear of stands
-    await step('Сажаю деревья…', W.trees); await buildTrees();
-    await step('Сажаю цветы в парках…', W.flora); await plantFlora();   // their files were asked for with the parks
-    await step('Выпускаю трамваи и автобусы на линии…', W.transit); await buildTransit();
-    await step('Делю землю и улицы на участки…', W.split); await splitBigMeshes(scene);   // the meshes over the whole city, cut into tiles that can be culled (src/render/chunks.js)
+    await step('trees', 'Сажаю деревья…'); await buildTrees();
+    await step('flora', 'Сажаю цветы в парках…'); await plantFlora();   // their files were asked for with the parks
+    await step('transit', 'Выпускаю трамваи и автобусы на линии…'); await buildTransit();
+    await step('split', 'Делю землю и улицы на участки…'); await splitBigMeshes(scene);   // the meshes over the whole city, cut into tiles that can be culled (src/render/chunks.js)
     if (TERR.on) {
       const ms = []; scene.traverse(o => { if (o.isMesh && o.frustumCulled && o.geometry) ms.push(o); });
       for (const o of ms) { if (due()) await pause(); const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); if (g.boundingSphere && !g.userData.terrGrown) { g.boundingSphere.radius += 70; g.userData.terrGrown = true; } }
     }
     await batchStatic(before);   // the still pieces of one material drawn by one call each (src/render/batch.js)
     // the players and the guns join the scene for the warm-up: the game starts with them ready (a minute at most for slow files)
-    await step('Одеваю игроков и раздаю оружие…', W.models, true); modelsStep = true; loading.part(modelsF);
+    await step('models', 'Одеваю игроков и раздаю оружие…', 1, true); modelsStep = true; loading.part(modelsF);
     await Promise.race([models, new Promise(r => setTimeout(r, 60000))]); modelsStep = false; await warmSamples(true);
     // the pictures of the inventory (src/game/inv-icons.js): shot 5 s into the fight, they compiled ~25 programs there and
     // stopped it for a second and a half
@@ -143,16 +147,17 @@ const step = (text, w, reported) => {
     // the shaders of every material, a few at a time, compiled beside the page (src/render/programs.js) before anything
     // draws the city: the cubes of the reflections, then the first frame (shadow map, environment, post-processing)
     shrinkCanvases(scene);   // a touch screen: the big canvases of the city at half their size, before they are uploaded (src/render/shrink.js)
-    await step('Готовлю шейдеры…', W.shaders, true); await warmUp(f => loading.part(f), loading.frame);
-    await step('Снимаю отражения города…', W.probes); await captureProbes();   // the city cubes for water and glass, once per time of day
-    await step('Рисую первый кадр…', W.frame); frame(performance.now());
+    await step('shaders', 'Готовлю шейдеры…', 1, true); await warmUp(f => loading.part(f), loading.frame);
+    await step('probes', 'Снимаю отражения города…'); await captureProbes();   // the city cubes for water and glass, once per time of day
+    await step('frame', 'Рисую первый кадр…'); frame(performance.now());
     await loading.frame(); warmSamples(false);
     freezeWorld();   // the built city keeps its matrices: three stops recomputing ~6600 of them every frame (src/render/static-world.js)
     releaseCanvases();   // the pixels of the big canvases go once the video card has them (src/render/release.js)
     // the lobby opens only now (src/ui/start.js): its stage and the chosen figure made ready first, so it opens at once
     // (src/ui/lobby.js warmLobby; 15 s at most — a lobby that cannot come keeps its silhouette, the game goes on)
-    await step('Готовлю лобби…', W.lobby); prepareUi();
+    await step('lobby', 'Готовлю лобби…'); prepareUi();
     await Promise.race([warmLobby().catch(e => console.error(e)), new Promise(r => setTimeout(r, 15000))]);
+    if (wLeft.size) console.error(`loading bar: weights in W (src/main.js) that no step took: ${[...wLeft].join(', ')}`);
     loading.done();   // no summary line: the bar fades out and the load block leaves the start card
     if (document.body.classList.contains('mp')) $('view').classList.add('shown');   // the city fades in only in a fight; src/ui/startfx.js owns the rule
     enablePlay(); $('chTrain').focus();
