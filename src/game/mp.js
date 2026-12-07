@@ -36,9 +36,10 @@ import { arcCrackle, bellSound, boomSound, splashSound, burnSound, crackSound, d
 import { ladderOn } from '../buildings/ladders.js';
 import { clearStorm, setStorm, stormAudio, stormMapOverlay, stormState, stormTick } from './storm.js';
 import { carAt, carPath } from '../world/car-hit.js';
+import { carInit, carHello, carMsg, carGone, carSnap, carCorrect, carDied, carClear, carSpawned, carUse, carView, carState, carTick, driving, carHidden } from './vehicles.js';
 import { setWhere } from './social.js';
 import { fxSamples, tracerShot, bindTracer, hitTracer, tickFx, clearFx, dmgFloat, ejectShell, onShellBounce, muzzleSmoke } from './impacts.js';
-import { WEAPONS as WSRV, GL, NAPALM, SMOKE, bulletAt, bulletDrop } from '../../server/combat.mjs';   // the server's own ballistics: the muzzle velocities, the drag and the bullet's fall
+import { WEAPONS as WSRV, GL, NAPALM, SMOKE, W_CAR, bulletAt, bulletDrop } from '../../server/combat.mjs';   // the server's own ballistics: the muzzle velocities, the drag and the bullet's fall
 import { makePhysics } from '../../server/physics.mjs';   // the server's own shot scan: the page predicts the punched walls by the same code
 
 /* ---------- online shooter: deathmatch on the city map ----------
@@ -418,6 +419,13 @@ siegeAudio.down = (vol, d, pan) => domeDownSound(ac(), actx.master, vol, d, pan)
 siegeAudio.hit = (vol, pan) => domeHitSound(ac(), actx.master, vol, pan);
 siegeAudio.hum = () => domeHum(ac(), actx.master);   // the field's hum while the dome stands: loud by the glass
 siegeNet.join = side => { if (MP.ws) MP.ws.send(JSON.stringify({ t: 'siegeJoin', side })); };   // the siege registration buttons send through the socket
+carInit({   // the cars of the garage (vehicles.js): the socket, the living player, the arena's edge and the game's own audio
+  send: m => { if (MP.ws && MP.ws.readyState === 1) MP.ws.send(JSON.stringify(m)); },
+  me: () => MP.id, alive: () => MP.on && MP.started && !MP.dead, arena: () => MP.arena,
+  audio: () => { try { return { ctx: ac(), out: actx.master }; } catch (e) { return null; } },
+  spot: (x, y, z) => spot(x, y, z),
+  onEnter: () => { nadeCancel(); closeInv(); MP.firing = false; MP.scope = false; MP.glAim = false; },   // the hands go to the wheel
+});
 // a blast close by (k: 1 at the heart, 0 at the edge): after its bang the world goes dull and the ears ring, the closer the longer
 function deafen(k, delay) {
   try {
@@ -600,6 +608,7 @@ function setMatch(m) {
 }
 function fire(now) {
   const w = W();
+  if (driving()) return;   // the hands are on the wheel
   if (MP.dead || !(STATE.locked || STATE.touch) || now - MP.lastShot < w.gapMs) return;   // STATE.touch: the fight buttons of a phone (src/game/mobile.js), no pointer lock there
   if (MP.match && MP.match.phase === 'over') { if (now - (MP.coldMsgAt || 0) > 3000) { MP.coldMsgAt = now; feed('Раунд завершён — следующий через ' + hms(matchLeft('left')), 'sys'); } return; }   // the guns are cold after the storm, until the next match
   if (MP.reloadAt) return;
@@ -770,12 +779,13 @@ function deadCard(kick, title, how) {
 }
 function deadHow(m) {
   if (m.killer === m.victim || m.w === 10 || m.w === 12) { const why = DEATH_WHY[{ 8: 'gl', 9: 'nade', 10: 'fall', 11: 'fire', 12: 'storm' }[m.w]]; if (why) deadCard('Вы погибли', why, []); return; }
-  const d = Math.hypot(m.dx || 0, m.dz || 0), how = [[m.w === 9 ? 'Граната' : m.w === 11 ? 'Напалм' : (WEAPONS[m.w] || {}).name]];
+  const d = Math.hypot(m.dx || 0, m.dz || 0), how = [[m.w === W_CAR ? 'Сбит машиной' : m.w === 9 ? 'Граната' : m.w === 11 ? 'Напалм' : (WEAPONS[m.w] || {}).name]];
   if (m.head) how.push(['в голову', 'hd']);
   if (m.w < 8 && d >= 2) how.push([Math.round(d) + ' м']);   // the distance to the shooter, not to a grenade's blast
   deadCard('Вас убил', labelOf(m.killer, m.kn), how.filter(h => h[0]));
 }
 function die(byName, byId, why) {
+  carDied();   // out of the seat: the car stays where it stopped
   STATE.mpDead = true; document.body.classList.add('dead'); MP.spec = remotes.has(byId) ? byId : 0;   // watch the one who killed you first
   MP.dead = true; MP.deadAt = performance.now(); MP.firing = false; MP.scope = false; MP.glAim = false; gun.visible = false; closeInv(); nadeCancel(); punchReset();
   if (document.pointerLockElement) document.exitPointerLock();
@@ -811,6 +821,7 @@ function leaveGame(step = MP.local ? 'train' : 'online') {
   nadeCancel(); NTHROW.at = 0; closeInv(); punchReset(); keys.clear();
   if (!big.hidden) closeMap();
   for (const id of [...remotes.keys()]) dropRemote(id);
+  carClear();   // the cars of the fight (vehicles.js)
   marks.clear(); cargoSelf(0);
   clearItems(); clearNades(); clearBlasts(); clearFx(); stopZoneSounds(); clearCargo(); clearHoly(); clearSiege(); clearStorm(); ambQuiet();
   clearInterval(endTimer); clearTimeout(bannerT); flashLight.intensity = 0; near.pow = 0;
@@ -1081,6 +1092,7 @@ function onMsg(m) {
       if (m.cargo) { cargoDrop(m.cargo); if (m.cargo.state === 'landed') cargoLand(m.cargo); }
       for (const mk of m.marks || []) { marks.set(mk.id, mk.until); if (mk.id === MP.id) cargoSelf(mk.until); else markRemote(mk.id, true); }
       for (const [id, a] of Object.entries(m.attach || {})) { const r = remotes.get(+id); if (r && Array.isArray(a)) { r.attach = a; if (r.av) a.forEach((k, w) => r.av.setAttach(w, k)); } } clearHoly(); hillChoice(false); holyMe(holyUnit()); if (m.holy) setHoly(m.holy); P.speedMul = holySpeedMul(); clearSiege(); if (m.siege) setSiege(m.siege, m.mySide); if (MP.arena) { arenaChoices(); feed('Арена: ' + MP.arena.name, 'sys'); }
+      carHello(m);   // the cars on the field, and the own car of the garage (vehicles.js)
       if (MP.local) feed('Тренировка с ботами: ' + MP.board.filter(e => e.bot).length + ', уровень «' + ({ easy: 'лёгкий', normal: 'средний', hard: 'трудный' }[MP.local.level] || '') + '»', 'sys'); break;
     case 'spawn': {
       nadeCancel(); punchReset();
@@ -1088,6 +1100,7 @@ function onMsg(m) {
       if (!MP.started) { MP.started = true; enterFight(); }
       MP.loadout = Array.isArray(m.loadout) ? m.loadout.slice() : [0, 3]; MP.pack = Array.isArray(m.pack) ? m.pack.slice() : [1, 2, 4, 5, 6, 7, 8, ...Array(23).fill(null)]; MP.weapon = MP.loadout[0]; MP.scope = false; MP.dotBoostAt = 0; MP.dotBoost = 0; models.forEach((mm, k) => { mm.visible = k === MP.weapon; }); MP.hp = m.hp; MP.ammo = m.mag ? m.mag.slice() : WEAPONS.map(w => w.mag); MP.reserve = m.reserve ? m.reserve.slice() : RESERVE.slice(); MP.meds = m.meds ?? 0; MP.reloadAt = 0; MP.dead = false; STATE.mpDead = false; document.body.classList.remove('dead'); MP.spec = 0; MP.nades = m.nades ?? 2; MP.smokes = m.smokes ?? 1; MP.napalms = m.napalms ?? 1; MP.sights = m.sights ? { ...m.sights } : { sight: 0, optic: 0 }; MP.attach = Array.isArray(m.attach) ? m.attach.slice() : WEAPONS.map(() => null); MP.issued = m.issued || {}; el('mpDeadBag').hidden = true; syncVm(); clearNades(); gun.visible = true; if (vm) { vm.setWeapon(MP.weapon); vm.equip(); } el('mpDead').hidden = true; el('stormDead').hidden = true; el('mpEnd').hidden = true; clearInterval(endTimer); stopStormAuto(); slotsT = performance.now() + 2600; updatePanel();   // the belt greets the spawn, then hides
       MP.ws.send(JSON.stringify({ t: 'state', x: P.x, y: P.y, z: P.z, yaw: P.yaw, pitch: P.pitch }));   // the server has the point as asked: tell it where the player really stands
+      carSpawned();   // the car of the garage waits beside him (vehicles.js)
       if (!STATE.touch && canvas.requestPointerLock) { canvas.focus(); try { const pr = canvas.requestPointerLock(); if (pr && pr.catch) pr.catch(() => {}); } catch (e) {} }   // the touch fight has no pointer lock (src/game/mobile.js)
       break;
     }
@@ -1095,12 +1108,13 @@ function onMsg(m) {
       const s = MP.rtts; s.push(performance.now() - m.c); if (s.length > 5) s.shift();
       MP.rtt = Math.round(Math.min(...s)); el('mpPing').textContent = 'пинг ' + MP.rtt + ' мс'; updatePanel(); if (!el('mpBoard').hidden) drawBoard(); break;
     }
-    case 'correct': P.x = m.x; P.z = m.z; if (m.out) edgeNotice(); else if (m.dome) { domeNotice(); domeHit(m.x, (m.y ?? P.y) + 1.0, m.z, 1); } break;   // thrown against the field: a ripple spreads from the body
+    case 'correct': if (!carCorrect(m)) { P.x = m.x; P.z = m.z; } if (m.out) edgeNotice(); else if (m.dome) { domeNotice(); domeHit(m.x, (m.y ?? P.y) + 1.0, m.z, 1); } break;   // thrown against the field: a ripple spreads from the body
     case 'snap': {
       cargoClock(m.now);
       const t = performance.now(), seen = new Set();
       for (const [id, x, y, z, yaw, pitch, h, w] of m.p) { if (id === MP.id) continue; seen.add(id); const r = remotes.get(id) || addRemote(id, nameOf(id)); r.buf.push({ t, x, y, z, yaw, pitch, h, w }); if (r.buf.length > 12) r.buf.shift(); }
       for (const [id, r] of remotes) if (!seen.has(id) && !r.fallT) { r.group.visible = false; r.buf.length = 0; }
+      carSnap(m.c);   // the cars on the move
       break;
     }
     case 'shot': { const rs = remotes.get(m.id); if (rs) rs.shotAt = performance.now(); if (m.id === MP.id) { if (ownTracers) { m.rays.forEach((r, i) => bindTracer(r[4], ownTracers[i])); ownTracers = null; } } else otherShot(m, rs); break; }
@@ -1154,11 +1168,13 @@ function onMsg(m) {
       P.vy = Math.min(P.vy + m.vy, 16);
       break;
     }
-    case 'kill': { feed(m.w === 12 ? labelOf(m.victim, m.vn) + '  ⚡ поглощён штормом' : labelOf(m.killer, m.kn) + '  ➜  ' + labelOf(m.victim, m.vn) + (m.w === 9 ? '  (граната)' : m.w === 8 ? '  (РГ-6)' : m.w === 11 ? '  (напалм)' : m.w === 10 ? '  (падение)' : m.head ? '  (в голову)' : ''), m.killer === MP.id ? 'mine' : m.victim === MP.id ? 'dead' : ''); if (m.killer === MP.id) { MP.kills++; if (m.victim !== MP.id) statEvent('kill', m, !!MP.local); } if (m.victim === MP.id) { MP.deaths++; statEvent('death', {}, !!MP.local); if (!MP.dead) die(m.w === 10 ? '' : m.kn, m.killer); if (!stormOn()) deadHow(m); } else { const rv = remotes.get(m.victim); if (rv && rv.buf.length) { rv.fallT = performance.now(); rv.corpse = corpseOf(rv, m); } } updatePanel(); break; }
+    case 'kill': { feed(m.w === 12 ? labelOf(m.victim, m.vn) + '  ⚡ поглощён штормом' : labelOf(m.killer, m.kn) + '  ➜  ' + labelOf(m.victim, m.vn) + (m.w === W_CAR ? '  (сбит машиной)' : m.w === 9 ? '  (граната)' : m.w === 8 ? '  (РГ-6)' : m.w === 11 ? '  (напалм)' : m.w === 10 ? '  (падение)' : m.head ? '  (в голову)' : ''), m.killer === MP.id ? 'mine' : m.victim === MP.id ? 'dead' : ''); if (m.killer === MP.id) { MP.kills++; if (m.victim !== MP.id) statEvent('kill', m, !!MP.local); } if (m.victim === MP.id) { MP.deaths++; statEvent('death', {}, !!MP.local); if (!MP.dead) die(m.w === 10 ? '' : m.kn, m.killer); if (!stormOn()) deadHow(m); } else { const rv = remotes.get(m.victim); if (rv && rv.buf.length) { rv.fallT = performance.now(); rv.corpse = corpseOf(rv, m); } } updatePanel(); break; }
     case 'alive': { const r = remotes.get(m.id); if (r) { r.buf.length = 0; r.fallT = 0; } break; }
     case 'board': MP.board = m.board; { const me = m.board.find(e => e.id === MP.id); if (me) { MP.clan = me.clan || ''; MP.tag = me.tag || ''; holyMe(holyUnit()); P.speedMul = holySpeedMul(); } }   // the own team first: the others' tags are read against it
       for (const e of m.board) { const r = addRemote(e.id, e.name, e.char); if (r) { r.name = label(e); r.clan = e.clan || ''; r.tag.textContent = r.name; r.tag.classList.toggle('clan', !!MP.clan && r.clan === MP.clan); const char = parseChar(e.char); if (char !== r.char) { r.char = char; rebuildAvatar(r); } } if (e.id === MP.id) { MP.kills = e.kills; MP.deaths = e.deaths; } } for (const id of [...remotes.keys()]) if (!m.board.some(e => e.id === id)) dropRemote(id); drawBoard(); updatePanel(); if (voice) voice.setPeers(m.board.filter(e => e.id !== MP.id && !e.bot).map(e => e.id)); break;
     case 'left': dropRemote(m.id); break;
+    case 'car': carMsg(m.c); break;   // a car parked, taken or let go (vehicles.js)
+    case 'carGone': carGone(m.id); break;   // its owner left the fight
     case 'dud': { dudNade(m); const s = spot(m.x, m.y, m.z); if (s.d < 50) { try { nadeBounce(ac(), actx.master, 'ground', 0.6 * (1 - s.d / 50), s.d, s.pan); } catch (e) {} } break; }   // an RG-6 round struck short of arming: a clink, no blast
     case 'nade': if (m.kind === 'gl') { glShot(m); break; } { const own = m.by === MP.id && !!NTHROW.at; addNade(m, own ? (vm && vm.canNade ? vm.nadeAt(MV) : nadeBall.getWorldPosition(MV)) : null); if (own) NTHROW.gone = true; } if (m.by !== MP.id) { const rt = remotes.get(m.by); if (rt) rt.throwAt = performance.now(); const dd = Math.hypot(m.p[0] - P.x, m.p[2] - P.z); if (dd < 40) tone(500, 300, 0.08, 0.1 * (1 - dd / 40), 'triangle'); } break;
     case 'zone': {   // the smoke screen or the burning patch: the grenade's copy goes into it (nades.js)
@@ -1307,7 +1323,7 @@ function join(local) {   // local: { bots, level, mode, arena, time } for the ga
   MP.spawn = +el('mpSpawn').value; MP.url = url; MP.local = local || null; MP.match = null; loadModels(); msg.textContent = 'Подключаюсь…'; el('goPlay').disabled = true; el('goTrain').disabled = true;
   let ws; try { ws = local ? openLocal(local) : new WebSocket(gameUrl()); } catch (e) { msg.textContent = 'Неверный адрес сервера.'; el('goPlay').disabled = false; el('goTrain').disabled = false; return; }
   MP.ws = ws; MP.started = false;
-  ws.onopen = () => { const s = spawnPoint(); ws.send(JSON.stringify({ t: 'join', name, char: el('mpChar').value || undefined, key: local ? undefined : playerKey() || undefined, ...s })); };
+  ws.onopen = () => { const s = spawnPoint(); ws.send(JSON.stringify({ t: 'join', name, char: el('mpChar').value || undefined, key: local ? undefined : playerKey() || undefined, car: local ? (STATE.kitCar === undefined ? 'car_vaz2107' : STATE.kitCar || undefined) : undefined, ...s })); };   // car: the training has no stash on its server — the page names the car of the kit (stash.js), a seven when the stash did not answer
   ws.onmessage = e => { try { onMsg(JSON.parse(e.data)); } catch (err) { console.error(err); } };
   ws.onerror = () => { if (!MP.started) msg.textContent = 'Не удалось подключиться к ' + url; };
   ws.onclose = () => { setWhere('lobby'); nadeCancel(); stopZoneSounds(); el('nadeWarn').hidden = true; clearStorm(); clearSiege(); document.body.classList.remove('storm', 'storm-out', 'match-soon'); if (MP.started) { el('mpDead').hidden = true; el('stormDead').hidden = true; el('mpOver').hidden = false; if (document.pointerLockElement) document.exitPointerLock(); } else { el('goPlay').disabled = false; el('goTrain').disabled = false; if (!/^(На сервере|Не удалось|Сервер пускает|Шторм|Раунд|Такого|Вас исключил|Аккаунт заблокирован)/.test(msg.textContent)) msg.textContent = 'Соединение закрыто.'; } };
@@ -1338,7 +1354,7 @@ function initUi() {   // the fields of the player and of the training: once, whe
 
 /* ---------- input ---------- */
 canvas.addEventListener('wheel', e => {
-  if (!MP.on || MP.dead) return;
+  if (!MP.on || MP.dead || driving()) return;
   if (NAIM.on) {   // a grenade in hand: the wheel goes through the grenade menu, not the weapons
     e.preventDefault();
     // one step per notch of a mouse wheel; a touchpad's stream of small deltas is summed and stepped at most every 150 ms
@@ -1358,7 +1374,7 @@ canvas.addEventListener('wheel', e => {
 }, { passive: false });
 canvas.addEventListener('contextmenu', e => { if (MP.on) e.preventDefault(); });
 canvas.addEventListener('mousedown', e => {
-  if (MP.on && e.button === 2) { if (NAIM.on) { nadeCancel(); return; } if ((W().scope || MP.attach[MP.weapon]) && !MP.dead && !MP.reloadAt) MP.scope = SET.aimToggle ? !MP.scope : true; if (W().launcher && !MP.dead) MP.glAim = SET.aimToggle ? !MP.glAim : true; }   // right button: the sniper's own scope, or the sight mounted on any weapon; held, or a click in and a click out (Настройки → Оптика). The RG-6: the arc of its round (glAimTick)
+  if (MP.on && e.button === 2 && !driving()) { if (NAIM.on) { nadeCancel(); return; } if ((W().scope || MP.attach[MP.weapon]) && !MP.dead && !MP.reloadAt) MP.scope = SET.aimToggle ? !MP.scope : true; if (W().launcher && !MP.dead) MP.glAim = SET.aimToggle ? !MP.glAim : true; }   // right button: the sniper's own scope, or the sight mounted on any weapon; held, or a click in and a click out (Настройки → Оптика). The RG-6: the arc of its round (glAimTick)
   if (!MP.on || e.button !== 0) return;
   if (MP.dead) {   // the follow views: the click takes the next player; the free camera: it takes the mouse back
     if (MP.specMode === 2) { if (!STATE.touch && !STATE.locked && canvas.requestPointerLock) { try { const pr = canvas.requestPointerLock(); if (pr && pr.catch) pr.catch(() => {}); } catch (err) {} } }
@@ -1377,6 +1393,9 @@ window.addEventListener('keydown', e => {
   if (!MP.on || e.repeat) return;
   if (e.code === SET.keys.voice && voice) { if (!voice.hasMic) { voice.enableMic().then(ok => { el('mpVoice').dataset.mic = ok ? 'on' : 'denied'; }); } else voice.talk(true); }
   else if (!MP.dead && (e.code === SET.keys.chat || e.code === SET.keys.teamChat || e.code === 'Enter')) { e.preventDefault(); nadeCancel(); openChat(e.code === SET.keys.teamChat && !!MP.clan); }
+  else if (!MP.dead && e.code === SET.keys.use) carUse();   // the car of the garage: in at its door, out of it (vehicles.js)
+  else if (!MP.dead && driving() && e.code === SET.keys.carView) carView();
+  else if (!MP.dead && driving() && e.code !== SET.keys.inv && e.code !== SET.keys.med && e.code !== SET.keys.board) {}   // at the wheel the hands are on it: no gun, no grenade, no reload
   else if (MP.dead && MP.specMode !== 2 && (e.code === 'ArrowRight' || e.code === 'KeyE')) specNext(1);   // in the free camera E / Q are up / down
   else if (MP.dead && MP.specMode !== 2 && (e.code === 'ArrowLeft' || e.code === 'KeyQ')) specNext(-1);
   else if (MP.dead && e.code === 'KeyF') specCam();
@@ -1538,8 +1557,8 @@ function mpTick(dt) {
     if (el('mpScope').hidden === (scoped && !dot)) el('mpScope').hidden = !(scoped && !dot);
     if (scoped && !dot) { scopeBdc(fov); if (at === 'optic') { scopeMag.hidden = false; const lbl = MP.opticMag + '×'; if (scopeMag.textContent !== lbl) scopeMag.textContent = lbl; } else scopeMag.hidden = true; }
     if (dot) { dotHint.hidden = !!MP.dotBoostAt; dotHint.classList.toggle('cd', !MP.dotBoostAt && now < MP.dotBoostCd); }   // the hint dims while the peek recharges
-    gun.visible = !MP.dead && !nv && (mode === 'sight' || MP.zoom < 0.5); }   // the grenade in hand (and the throw) replaces the gun; the long zoom hides the arms, the red dot keeps them
-  ownSteps(dt); tickNades(dt); zoneSoundTick(); roomTick(now); nadeWarnTick(); tickItems(dt, now); cargoTick(dt); holyTick(dt); siegeTick(dt); spectate(dt, now); nadeAimTick(now); glAimTick(); nadeHandTick(nv);
+    gun.visible = !MP.dead && !nv && !driving() && (mode === 'sight' || MP.zoom < 0.5); }   // the grenade in hand (and the throw) replaces the gun; the long zoom hides the arms, the red dot keeps them
+  if (!driving()) ownSteps(dt); carTick(dt); tickNades(dt); zoneSoundTick(); roomTick(now); nadeWarnTick(); tickItems(dt, now); cargoTick(dt); holyTick(dt); siegeTick(dt); spectate(dt, now); nadeAimTick(now); glAimTick(); nadeHandTick(nv);
   if (marks.size) MARK_MAT.opacity = 0.26 + 0.1 * Math.sin(now * 0.006);   // the mark's pillar breathes
   if (P.landH > 0) { const h = P.landH; P.landH = 0; if (h > FALL.safe && !MP.dead && MP.ws.readyState === 1) MP.ws.send(JSON.stringify({ t: 'fall', h: +h.toFixed(2) })); }   // a hard landing: the height goes to the server, which owns the damage
   if (MP.reloadAt && now - MP.reloadAt >= WEAPONS[MP.reloadW].reloadMs) {   // the local picture of the reload; the server's 'inv' message is the truth. It finishes on the weapon that started it, even if another is in hand now
@@ -1554,7 +1573,7 @@ function mpTick(dt) {
     const left = Math.max(0, 3 - (now - MP.deadAt) / 1000), k = left > 0 ? Math.ceil(left) : MP.specMode === 2 ? 'Enter' : 'Пробел';
     if (MP.rsKey !== k) { MP.rsKey = k; el('mpRespawn').disabled = left > 0; el('mpRespawnN').textContent = left > 0 ? k : ''; el('mpRespawnK').textContent = left > 0 ? '' : k; }
   }
-  else if ((MP.sendT -= dt) <= 0 && MP.ws.readyState === 1) { MP.sendT = 0.05; MP.ws.send(JSON.stringify({ t: 'state', x: +P.x.toFixed(2), y: +P.y.toFixed(2), z: +P.z.toFixed(2), yaw: +P.yaw.toFixed(3), pitch: +P.pitch.toFixed(3), h: +P.eye.toFixed(2), w: MP.weapon })); }
+  else if ((MP.sendT -= dt) <= 0 && MP.ws.readyState === 1) { MP.sendT = 0.05; MP.ws.send(JSON.stringify({ t: 'state', x: +P.x.toFixed(2), y: +P.y.toFixed(2), z: +P.z.toFixed(2), yaw: +P.yaw.toFixed(3), pitch: +P.pitch.toFixed(3), h: +P.eye.toFixed(2), w: MP.weapon, c: carState() })); }   // c: the car at the wheel (vehicles.js)
   let nb = 0;   // the living bodies, for the napalm's fire to catch (nades.js burnBodies)
   for (const r of remotes.values()) {
     const g = r.group;
@@ -1566,6 +1585,7 @@ function mpTick(dt) {
       g.rotation.order = 'YXZ'; g.rotation.y = c.fall ? Math.atan2(c.fall.x, c.fall.z) : c.yaw + Math.PI; g.rotation.x = 1.5 * k * (2 - k); g.rotation.z = (c.fall ? c.fall.roll : 0) * k; continue;
     }
     const p = pose(r, t); if (!p) { g.visible = false; continue; }
+    if (carHidden(r.id)) { g.visible = false; continue; }   // at the wheel: the figure sits in the car (vehicles.js)
     remoteSteps(r, p, now);
     const fk = flinchK(now, r.flinchT), side = fk ? (r.flinchDX || 0) * Math.cos(p.yaw) - (r.flinchDZ || 0) * Math.sin(p.yaw) : 0;   // the body jolts away from the bullet's path
     const cl = r.climb, cv = cl ? Math.abs(r.vy || 0) : 0;   // on a fire ladder: facing the wall, the legs stepping as fast as he climbs (src/buildings/ladders.js)

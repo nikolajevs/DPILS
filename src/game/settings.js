@@ -17,6 +17,7 @@ const ACTIONS = [
   ['inv', 'Инвентарь', 'KeyI'], ['med', 'Аптечка (использовать)', 'KeyH'],
   ['voice', 'Рация (удерживать)', 'KeyV'], ['chat', 'Чат всем', 'KeyY'], ['teamChat', 'Чат команде', 'KeyU'], ['board', 'Таблица очков', 'Tab'],
   ['team', 'Команда: состав, приглашения, чат', 'KeyP'],
+  ['use', 'Машина: сесть / выйти', 'KeyE'], ['carView', 'Машина: вид сзади / из салона', 'KeyT'],
 ];
 /* the crosshair (the Прицел tab): its shape, the colour and how see-through it is, the scale of its lines and of the
    gap, the dot, the dark outline; then what it tells: the spread, the magazine, the reload, the hits */
