@@ -272,6 +272,7 @@ function cloud(geo, mat, max, order) {
 const smokeMat = particleMat(new THREE.MeshLambertMaterial({ map: SMOKE_TEX, transparent: true, depthWrite: false }), 'nade-smoke', true);
 const fireMat = particleMat(new THREE.MeshBasicMaterial({ map: FIRE_TEX, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }), 'nade-fire');
 const SMOKE = cloud(bentQuad(), smokeMat, 900, 1), FIRE = cloud(new THREE.PlaneGeometry(1, 1), fireMat, 320, 2);
+const TYRE = cloud(bentQuad(), smokeMat, 420, 1);   // the smoke of the cars' tyres and the dust off their wheels (vehicles.js): the same lit puffs, a pool of their own so a drift takes nothing from a smoke screen
 // the napalm's carpet of flame: ordinary blending, not additive — added light washes out on a sunlit street, while
 // solid flame quads read by day as well as by night; the additive FIRE on top of them gives the bloom its glow
 const flameMat = particleMat(new THREE.MeshBasicMaterial({ map: FIRE_TEX, transparent: true, depthWrite: false, fog: false }), 'nade-flame');
@@ -850,7 +851,7 @@ function tickNades(dt) {
   tickSpoons(dt);
   tickZones(dt);
   glow.t += dt; shake.t += dt;
-  stepCloud(SMOKE, dt); stepCloud(FIRE, dt); stepCloud(FLAME, dt); drawCloud(SMOKE, true); drawCloud(FIRE, false); drawCloud(FLAME, false);
+  stepCloud(SMOKE, dt); stepCloud(FIRE, dt); stepCloud(FLAME, dt); stepCloud(TYRE, dt); drawCloud(TYRE, true); drawCloud(SMOKE, true); drawCloud(FIRE, false); drawCloud(FLAME, false);
   for (let i = scorches.length - 1; i >= 0; i--) {
     const d = scorches[i]; d.t += dt;
     if (d.t >= SCORCH_LIFE) { scene.remove(d.mesh); d.mesh.material.dispose(); scorches.splice(i, 1); continue; }
@@ -875,7 +876,7 @@ function camShake(cam) {
 function clearNades() { for (const n of list.values()) { scene.remove(n.mesh); freeTrail(n.trail); } list.clear(); for (const s of spoons) { s.on = false; s.g.visible = false; } }
 // a new game: no smoke, fire or scorch of the last one
 function clearBlasts() {
-  for (const s of [SMOKE, FIRE, FLAME]) { s.free.push(...s.list); s.list.length = 0; s.mesh.count = 0; }
+  for (const s of [SMOKE, FIRE, FLAME, TYRE]) { s.free.push(...s.list); s.list.length = 0; s.mesh.count = 0; }
   for (const d of scorches) { scene.remove(d.mesh); d.mesh.material.dispose(); } scorches.length = 0;
   for (const z of zones.values()) if (z.can) scene.remove(z.can);
   for (const c of spent) scene.remove(c.m); spent.length = 0;
@@ -1040,4 +1041,5 @@ function quake(x, y, z, a) {
   const d = camera.position.distanceTo(V.set(x, y, z));
   if (a >= shake.a * Math.exp(-Math.max(0, shake.t) * 5)) { shake.a = a; shake.t = -Math.min(1.2, d / 340); for (let i = 0; i < 6; i++) shake.ph[i] = rnd(0, 6.283); }
 }
-export { nadeSamples, addNade, dudNade, addZone, endZone, douseFire, burnBodies, fireNow, boomNade, blastGlow, camShake, quake, clearBlasts, clearNades, tickNades, onNadeBounce, setNadeBodies, syncNade, liveNades, liveZones, smokeCores, smokeHides, inSmoke, NADE_THROW, showNadePreview, hideNadePreview };
+const tyrePuff = o => emit(TYRE, o);
+export { tyrePuff, nadeSamples, addNade, dudNade, addZone, endZone, douseFire, burnBodies, fireNow, boomNade, blastGlow, camShake, quake, clearBlasts, clearNades, tickNades, onNadeBounce, setNadeBodies, syncNade, liveNades, liveZones, smokeCores, smokeHides, inSmoke, NADE_THROW, showNadePreview, hideNadePreview };
