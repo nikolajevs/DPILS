@@ -7,7 +7,7 @@ import { upNoLamp } from './underpass.js';
 import { walkH } from './walkgrid.js';
 import { addLight, buildLampLight, lampLight } from './lamp-light.js';
 import { scene } from '../render/renderer.js';
-import { TOUCH } from '../render/device.js';
+import { LITE } from '../render/device.js';
 import { nearOnly } from '../render/near.js';
 import { std } from '../render/materials.js';
 import { GB, box, lathe, polyA } from '../core/geometry.js';
@@ -22,9 +22,10 @@ import { hb, lin } from '../core/util.js';
    The light itself is not drawn here: each lamp is a light of src/world/lamp-light.js, which every lit material takes
    (the flat additive discs that stood for it lit grass as brightly as asphalt and never touched a wall or a car). At
    night only the glass under the head glows; the housing stays grey metal.
-   A touch screen draws the posts only near (src/render/near.js: 1.5 × the distance of the detail of the houses), by
-   tiles of 300 m; their halos at night stay to the haze. */
-const LTILE = TOUCH ? 300 : 1000, LAMP_NEAR = 1.5;
+   A touch screen and the built-in Intel graphics (LITE, src/render/device.js) draw the posts only near
+   (src/render/near.js: 1.5 × the distance of the detail of the houses), by tiles of 300 m; their halos at night stay to
+   the haze. */
+const LTILE = LITE ? 300 : 1000, LAMP_NEAR = 1.5;
 let lampHalos = null, matLamp = null;
 // a byte colour that the vertex shader (pow 2.2, src/render/materials.js) turns into the exact linear colour of hex
 const vcol = hex => { const c = lin(hex); return [c.r, c.g, c.b].map(v => Math.round(255 * Math.pow(v, 1 / 2.2))); };

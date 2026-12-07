@@ -4,7 +4,7 @@ import { U, hook } from './renderer.js';
 import { PU } from './cityprobe.js';
 import { GLASS_GLSL, MU, glassLights } from './mirror.js';
 import { wetGround, wetUniforms } from './wet.js';
-import { TOUCH } from './device.js';
+import { LITE } from './device.js';
 import { ATLAS_ROWS, macroTex } from './textures.js';
 
 /* ---------- materials ---------- */
@@ -189,7 +189,8 @@ vec2 roofCell(vec2 uv, vec3 c) {
    – on the roll roofing of the flat roofs darker, smoother patches of repairs and the silt of dried puddles with a
      darker tide line at the rim.
    The relief: the normal map in a tangent frame taken from the roof's uv (x along the eave, y up the slope), fading
-   out past 250 m where the mip chain has flattened it anyway, and under moss; a touch screen skips it (one read less).
+   out past 250 m where the mip chain has flattened it anyway, and under moss; a touch screen and the built-in Intel
+   graphics (LITE, src/render/device.js) skip it.
    The occlusion of the crevices dims the light of the sky and, by half, the sun's. */
 function roofMaterial() {
   const m = std({ roughness: 0.85, metalness: 0 }, 'roof', s => {
@@ -268,7 +269,7 @@ function roofMaterial() {
       `).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = rough;')
         .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = metal;')
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-#if ${TOUCH ? 0 : 1}
+#if ${LITE ? 0 : 1}
         {   // the relief of the atlas laid on a tangent frame taken from the roof's uv (as the facades do)
           vec3 nm; nm.xy = rn.xy * 2.0 - 1.0;
           nm.xy *= (1.0 - smoothstep(60.0, 250.0, length(vViewPosition))) * (1.0 - 0.6 * moss);
@@ -334,7 +335,8 @@ vec2 hexNormal(sampler2D t, HexT h, vec2 dx, vec2 dy, vec3 W) {   // the slope o
      oily earth, weeds; 5 sand — damp hollows; 6 a pitch — hardly anything; 7 asphalt — older lighter and newer darker
      stretches; 8 paving — weathered patches; 9 earth and gravel.
    The earth that shows through takes the luminance of the colour it replaces, so the time of day and the tint of the
-   area hold. The field is smooth and organic (no grid, no tiles); a touch screen skips the widest scale (2 reads, not 3).
+   area hold. The field is smooth and organic (no grid, no tiles); a touch screen and the built-in Intel graphics (LITE)
+   skip the widest scale (2 reads, not 3).
    The land of the city brings its kind per vertex (aGrp, src/world/ground.js); other materials by their key (macroOf). */
 const MACRO_GLSL = `
 uniform sampler2D uMacro;
@@ -344,7 +346,7 @@ float mStr(float a, float b, float w) { return clamp((mix(a, b, w) - 0.5) * inve
 vec3 groundMacro(vec3 c, vec2 w, float grp, float dt) {
   vec4 s1 = texture2D(uMacro, w * 0.00288);
   vec4 s2 = texture2D(uMacro, mat2(0.866, 0.5, -0.5, 0.866) * w * 0.0103 + 0.31);
-#if ${TOUCH ? 0 : 1}
+#if ${LITE ? 0 : 1}
   vec4 s3 = texture2D(uMacro, mat2(0.342, 0.94, -0.94, 0.342) * w * 0.00076 + 0.7);
   float big = mStr(s1.r, s3.g, 0.45);
 #else
@@ -399,9 +401,10 @@ const macroOf = key => key === 'land' ? 'vGrp' : /pitch/.test(key) ? 6 : /lawn|b
    Wet it is only beyond the wall of the storm, where it rains (src/render/wet.js).
    A detail photograph with a scanned normal map (tex.userData.nrm: the asphalt, src/render/textures.js detailTex) tilts
    the light by it instead of the bump guessed from the grey; with tex.userData.hex it is laid in hexagons (HEX_GLSL) — on
-   a computer only: a touch screen reads it once, as before. */
+   a computer with a video card of its own only: a touch screen and the built-in Intel graphics (LITE) read it once, as
+   before. */
 function groundMaterial(tex, scale, amt, key, extra = '') {   // extra: GLSL that may change diffuseColor at the world point vWxz
-  const wet = wetGround(key), nrm = amt > 0 && tex.userData.nrm, hex = !!(nrm && tex.userData.hex && !TOUCH), sc = scale.toFixed(4);
+  const wet = wetGround(key), nrm = amt > 0 && tex.userData.nrm, hex = !!(nrm && tex.userData.hex && !LITE), sc = scale.toFixed(4);
   const grp = macroOf(key), mac = grp === -1 ? '' : `\n      diffuseColor.rgb = groundMacro(diffuseColor.rgb, vWxz, ${typeof grp === 'number' ? grp.toFixed(1) : grp}, dt);`;
   // the land of the city brings its kind per vertex (0…9, normalised bytes); a mesh of it without one reads 0, grass —
   // and whatever else a stray generic attribute value says is taken for grass as well

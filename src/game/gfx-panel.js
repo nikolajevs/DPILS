@@ -2,7 +2,7 @@ import { STATE } from '../core/state.js';
 import { check, onBuild, onReset } from './settings.js';
 import { KNOBS, QUALITY, gfxState, setGfx } from '../render/lighting.js';
 import { GPU, POST } from '../render/renderer.js';
-import { MEM, TOUCH } from '../render/device.js';
+import { IGPU, MEM, TOUCH } from '../render/device.js';
 
 /* ---------- the «Графика» tab of the settings ----------
    The level of the graphics («авто» is the device's: src/render/lighting.js says which and why) and, over it, each thing
@@ -18,7 +18,8 @@ const LEVELS = [['auto', 'Авто'], [0, 'Высокая'], [1, 'Средняя
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const metres = v => Math.round(v).toLocaleString('ru') + ' м';
 const dpr = () => window.devicePixelRatio || 1;
-const device = auto => (auto === 0 ? 'компьютер' : auto === 3 ? `сенсорный экран, ${MEM} ГБ памяти` : 'сенсорный экран');
+const pxH = v => Math.round(window.innerHeight * Math.min(dpr(), v)) + 'p';   // the rows a resolution draws
+const device = auto => (TOUCH ? (auto === 3 ? `сенсорный экран, ${MEM} ГБ памяти` : 'сенсорный экран') : IGPU ? 'встроенная графика Intel' : 'компьютер');
 
 let syncs = [];
 function put(k, v) {   // one knob changed: over the same level
@@ -78,7 +79,7 @@ function fill(p) {
   const warn = el('p', 'set-hint bad');
   syncs.push(s => {
     const n = Object.keys(s.own).length, name = `«${QUALITY[s.qi].name}»`;
-    about.textContent = (s.level === 'auto' ? `Авто для этого устройства (${device(s.auto)}) — ${name}.` : `Уровень ${name}.`) +
+    about.textContent = (s.level === 'auto' ? `Авто для этого устройства (${device(s.auto)}) — ${name}` + (s.prAuto ? `, разрешение ${pxH(s.prAuto)}.` : '.') : `Уровень ${name}.`) +
       (n ? ` Изменено настроек: ${n}.` : '');
     back.hidden = !n;
     warn.hidden = !(TOUCH && (s.qi <= 1 || s.wish.shadow > 0));
@@ -93,7 +94,6 @@ function fill(p) {
     rText.textContent = `Тени солнца ${s.wish.shadow > 0 ? 'включатся' : 'выключатся'} после перезагрузки страницы: с ними заново собираются шейдеры всего города.` + (STATE.mp ? ' Текущий бой при этом прервётся.' : '');
   });
   const prMax = Math.max(1, Math.min(KNOBS.pr[1], dpr()));
-  const pxH = v => Math.round(window.innerHeight * Math.min(dpr(), v)) + 'p';
   const post = POST, glass = POST && !SOFT;
   p.append(...[
     group(lvRow), about, back, warn,
