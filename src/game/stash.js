@@ -193,7 +193,7 @@ function paintGarage() {
       + '<div class="gar-name"><b>' + esc(c.name) + '</b><span class="gar-tag">' + tag + '</span></div><p>' + esc(c.about) + '</p><div class="gar-btns">' + btns + '</div></div>';
   }).join('');
   return '<div class="gar"><div class="gar-stage" id="garStage"><div class="gar-note" id="garNote">Загружаю модель…</div><span class="gar-hint">потяните, чтобы повернуть</span></div>'
-    + '<div class="gar-list">' + list + '<p class="sk-note">Машина не теряется: при гибели она остаётся в гараже. Езда по городу появится скоро — выбранная машина будет ждать вас в бою.</p></div></div>';
+    + '<div class="gar-list">' + list + '<p class="sk-note">Машина не теряется: при гибели она остаётся в гараже. В бою выбранная машина ждёт у точки появления: E — сесть, T — вид сзади или из салона.</p></div></div>';
 }
 function paint() {
   STATE.kitCar = V ? (V.kit.car && V.items[V.kit.car] ? V.kit.car : '') : undefined;   // the car the training takes (mp.js join): the kit's, none if the kit has none, undefined while the stash is unknown
