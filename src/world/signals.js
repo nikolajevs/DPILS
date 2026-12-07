@@ -157,25 +157,17 @@ function buildSignals(sorted, ZR, ZB, marks, WHITE, N18, outFil = null) {   // o
   if (lm) scene.add(lm);
   return groups.size;
 }
-/* Give way at the roundabouts: the traffic on the ring goes first. A ring is a closed street of classes 0–3 drawn round
-   (16 points or more, every one within 10 % of the mean radius, 8–40 m): the two of Latgales iela, Vidzemes, Smiltenes
-   iela and a few more. Every street that ends on it gets the broken transverse line across the lanes coming in, 0.8 m
+/* Give way at the roundabouts: the traffic on the ring goes first. The rings are those streets.js found and drew as one
+   closed circle each (src/world/roundabouts.js, L.ring): the two of Latgales iela, the fortress, Vidzemes, Smiltenes
+   iela and the rest. Every street that ends on it gets the broken transverse line across the lanes coming in, 0.8 m
    out from the outer edge of the ring, or past a zebra that lies right there. OSM keeps a one-way way in its direction, so
    of the one-way carriageways at a ring (a pair split from one node, or of the same street side by side, both ends
    within 40 m and leaving the same way) the one that ends there comes in, across its whole width, and the one that
    starts there goes out. A two-way street gets the line on the right half, the lanes coming in. */
 function roundabouts(sorted, ZB, quad) {
   const rings = [];
-  sorted.forEach((L, li) => { const p = L.pts, n = p.length >> 1; if (L.cls > 3 || !L.zone || n < 16 || Math.hypot(p[0] - p[2 * n - 2], p[1] - p[2 * n - 1]) > 1) return;
-    let cx = 0, cz = 0, R = 0; for (let i = 0; i < n - 1; i++) { cx += p[2 * i]; cz += p[2 * i + 1]; } cx /= n - 1; cz /= n - 1;
-    for (let i = 0; i < n - 1; i++) R += Math.hypot(p[2 * i] - cx, p[2 * i + 1] - cz); R /= n - 1; if (R < 8 || R > 40) return;
-    for (let i = 0; i < n - 1; i++) if (Math.abs(Math.hypot(p[2 * i] - cx, p[2 * i + 1] - cz) - R) > 0.1 * R) return;
-    rings.push({ li, cx, cz, R, hw: L.zone, members: new Set([li]) }); });
-  // rings OSM splits into arcs: streets.js chains them and flags the members (the fortress ring)
-  sorted.forEach((L, li) => { if (!L.ring || rings.some(g => g.members.has(li))) return;
-    const g = { li: -1, cx: L.ring.cx, cz: L.ring.cz, R: L.ring.R, hw: L.ring.hw, members: new Set() };
-    sorted.forEach((M, mj) => { if (M.ring === L.ring) g.members.add(mj); });
-    rings.push(g); });
+  sorted.forEach(L => { const O = L.ring; if (!O || rings.some(g => g.O === O)) return;
+    rings.push({ O, cx: O.cx, cz: O.cz, R: O.R, hw: O.hw, members: new Set(sorted.flatMap((M, mj) => M.ring === O ? [mj] : [])) }); });
   for (const G of rings) {
     // the streets ending on the ring: the end (0 the first point, 1 the last), the points from it out, the way out
     const ends = [];
