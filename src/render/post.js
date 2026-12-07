@@ -8,7 +8,7 @@ import { nearLod } from './near.js';
 import { floraLod } from '../landmarks/flora.js';
 import { tiles } from '../buildings/walls.js';
 import { terrainH } from '../world/terrain.js';
-import { GPU, LIGHTDIR, POST, U, camera, renderer, scene, sun } from './renderer.js';
+import { CAR_SPEED, GPU, LIGHTDIR, POST, U, camera, renderer, scene, sun } from './renderer.js';
 import { PU, updateProbes } from './cityprobe.js';
 import { mirrorPass } from './mirror.js';
 import { combos, compileSome, whenReady } from './programs.js';
@@ -238,7 +238,7 @@ const DOWN_FRAG = `uniform sampler2D tSrc; uniform vec2 uPx; varying vec2 vUv;
 void main() { gl_FragColor = vec4((texture2D(tSrc, vUv + uPx * vec2(-1.0, -1.0)).rgb + texture2D(tSrc, vUv + uPx * vec2(1.0, -1.0)).rgb + texture2D(tSrc, vUv + uPx * vec2(-1.0, 1.0)).rgb + texture2D(tSrc, vUv + uPx).rgb) * 0.25, 1.0); }`;
 const FINAL_FRAG = `${DEPTH_GLSL}
 uniform sampler2D tScene; uniform sampler2D tAO; uniform sampler2D tSSR; uniform sampler2D tB1; uniform sampler2D tB2; uniform sampler2D tB3;
-uniform vec2 uAoPx; uniform vec2 uSsrPx; uniform float uExposure; uniform float uBloom; uniform float uAo; uniform float uContact; uniform float uSsr; uniform float uSeed;
+uniform vec2 uAoPx; uniform vec2 uSsrPx; uniform float uExposure; uniform float uBloom; uniform float uAo; uniform float uContact; uniform float uSsr; uniform float uSeed; uniform float uCarSpeed;
 uniform vec2 uSunUv; uniform float uRayI; uniform vec3 uRayC;
 varying vec2 vUv;
 vec3 fit(vec3 v) { vec3 a = v * (v + 0.0245786) - 0.000090537; vec3 b = v * (0.983729 * v + 0.4329510) + 0.238081; return a / b; }
@@ -249,7 +249,17 @@ vec3 aces(vec3 c) {
 }
 float h12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 void main() {
-  vec3 col = texture2D(tScene, vUv).rgb * uExposure;
+  vec3 sceneCol = texture2D(tScene, vUv).rgb;
+  vec2 radial = vUv - vec2(0.5, 0.46); float speedBlur = uCarSpeed * smoothstep(0.10, 0.72, length(radial));
+  if (speedBlur > 0.001) {
+    vec2 shift = radial * (speedBlur * 0.095);
+    vec3 blurred = sceneCol * 0.40;
+    blurred += texture2D(tScene, clamp(vUv - shift * 0.25, vec2(0.001), vec2(0.999))).rgb * 0.25;
+    blurred += texture2D(tScene, clamp(vUv - shift * 0.50, vec2(0.001), vec2(0.999))).rgb * 0.20;
+    blurred += texture2D(tScene, clamp(vUv - shift, vec2(0.001), vec2(0.999))).rgb * 0.15;
+    sceneCol = mix(sceneCol, blurred, smoothstep(0.02, 0.20, speedBlur));
+  }
+  vec3 col = sceneCol * uExposure;
   if (uAo > 0.0 && textureLod(tDepth, vUv, 0.0).x < 0.999999) {
     float z = zAt(vUv), a = 0.0, c = 0.0, w = 0.0;
     for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
@@ -304,7 +314,7 @@ if (POST) {
   matSSR = fsMat(SSR_FRAG, Object.assign({ tDepth: t(), tScene: t(), uProj: { value: PROJ }, uPx: v2(), uSsrPx: v2(), uShore: t(), uShoreA: { value: new THREE.Vector4() }, uNormal: t(), uTime: U.time, uView: { value: camera.matrixWorldInverse }, uCamPos: { value: new THREE.Vector3() } }, PU, waterSkyU()));
   matBright = fsMat(BRIGHT_FRAG, { tSrc: t(), uPx: v2(), uThresh: { value: 2 }, uExposure: { value: 1 } });
   matDown = fsMat(DOWN_FRAG, { tSrc: t(), uPx: v2() });
-  matFinal = fsMat(FINAL_FRAG, { tDepth: t(), uProj: { value: PROJ }, tScene: t(), tAO: t(), tSSR: t(), tB1: t(), tB2: t(), tB3: t(), uAoPx: v2(), uSsrPx: v2(), uExposure: { value: 1 }, uBloom: { value: 0 }, uAo: { value: 0 }, uContact: { value: 0 }, uSsr: { value: 0 }, uSeed: { value: 0 }, uSunUv: v2(), uRayI: { value: 0 }, uRayC: { value: new THREE.Vector3(1, 0.7, 0.4) } });
+  matFinal = fsMat(FINAL_FRAG, { tDepth: t(), uProj: { value: PROJ }, tScene: t(), tAO: t(), tSSR: t(), tB1: t(), tB2: t(), tB3: t(), uAoPx: v2(), uSsrPx: v2(), uExposure: { value: 1 }, uBloom: { value: 0 }, uAo: { value: 0 }, uContact: { value: 0 }, uSsr: { value: 0 }, uSeed: { value: 0 }, uCarSpeed: CAR_SPEED, uSunUv: v2(), uRayI: { value: 0 }, uRayC: { value: new THREE.Vector3(1, 0.7, 0.4) } });
 }
 function ppTargets(w, h, msaa) {
   w = Math.max(1, Math.round(w * PP.scale)); h = Math.max(1, Math.round(h * PP.scale));
