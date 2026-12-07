@@ -16,17 +16,27 @@
      run it: it checks the speed of the car the driver reports and judges the run-over and the bullets against it.
    The numbers are a game's, not a test bench's: the "семёрка" quick and nimble, the Volga long, heavy and the fastest
    on a straight, the UAZ slower on the asphalt but the one that keeps its speed on the grass and climbs a high kerb. */
+/* the drive (driveStep below): drive — the driven axle ('rwd': the rear, the "семёрка" and the Volga drift; '4wd': the
+   UAZ pulls with both and keeps its line), cg — the share of the wheelbase from the front axle to the centre of mass
+   (a front engine: more weight on the front wheels), hcg — its height (the load the braking throws onto the front
+   wheels and the gas onto the rear), mu / muOff — the grip of the tyres on the asphalt and off it, gears / fin — the
+   gearbox and the final drive, rg — the rear tyres' grip over the front ones', idle / red — the engine's revs, accel — the pull in the first gear at the torque's peak
+   (m/s²), maxV — the top speed in the top gear (the drag of the air is set to stop it there), brake — the pedal's
+   deceleration, rev — the top speed backwards, steer — the full lock of the front wheels (rad), roll / rollOff —
+   the rolling drag on the road and off it (offK: more of it the faster the car goes on the grass), step — the kerb the wheels climb, cam — the chase camera's distance */
 export const CAR_SPEC = {
   car_vaz2107: { x0: -2.28, x1: 1.857, hw: 0.81, h: 1.41, belt: 0.95, clear: 0.2, wb: 2.424, track: 1.39, wheelR: 0.285, seat: [-0.18, 1.1, -0.33],
-    maxV: 32, accel: 8, brake: 17, rev: 9, steer: 0.64, off: 0.55, step: 0.32, cam: 6.2 },
+    drive: 'rwd', rg: 1.07, cg: 0.45, hcg: 0.52, mu: 1.05, muOff: 0.62, gears: [3.67, 2.1, 1.36, 1.0], fin: 4.1, idle: 850, red: 6200,
+    accel: 10.5, maxV: 41, brake: 10, rev: 8, steer: 0.62, roll: 0.15, rollOff: 0.9, offK: 0.1, step: 0.32, cam: 6.2 },
   car_gaz24: { x0: -2.609, x1: 2.188, hw: 0.94, h: 1.51, belt: 1.0, clear: 0.2, wb: 2.8, track: 1.48, wheelR: 0.33, seat: [-0.2, 1.18, -0.42],
-    maxV: 35, accel: 6.5, brake: 15, rev: 9, steer: 0.56, off: 0.5, step: 0.32, cam: 6.8 },
+    drive: 'rwd', rg: 1.07, cg: 0.47, hcg: 0.56, mu: 1.0, muOff: 0.6, gears: [3.5, 2.26, 1.45, 1.0], fin: 4.1, idle: 750, red: 5000,
+    accel: 9.5, maxV: 40, brake: 9.5, rev: 8, steer: 0.56, roll: 0.15, rollOff: 1.0, offK: 0.1, step: 0.32, cam: 6.8 },
   car_uaz469: { x0: -2.177, x1: 1.845, hw: 0.89, h: 1.93, belt: 1.18, clear: 0.32, wb: 2.38, track: 1.498, wheelR: 0.371, seat: [-0.3, 1.5, -0.42],
-    maxV: 27, accel: 7, brake: 15, rev: 8, steer: 0.6, off: 0.92, step: 0.48, cam: 6.6 },
+    drive: '4wd', rg: 1.15, cg: 0.46, hcg: 0.78, mu: 0.95, muOff: 0.85, gears: [4.12, 2.64, 1.58, 1.0], fin: 5.13, idle: 750, red: 4500,
+    accel: 9.5, maxV: 31, brake: 9, rev: 7, steer: 0.6, roll: 0.18, rollOff: 0.35, offK: 0.012, step: 0.48, cam: 6.6 },
 };
 export const CAR_KINDS = Object.keys(CAR_SPEC);
 export const isCarKind = k => Object.prototype.hasOwnProperty.call(CAR_SPEC, k);
-const GRIP = 14;
 export const ENTER_R = 4.5;   // how near the driver's door a player must stand to get in (m, from the middle of the car)
 export const RUN = { minV: 4, k: 7, max: 200, gapMs: 900 };   // the run-over: from 4 m/s, (v − 3)·7 hp, the same body once in 0.9 s
 
@@ -80,61 +90,152 @@ export function pushOut(c, x, z, r, feet = null) {
 export function wheelSpots(c) { const S = CAR_SPEC[c.kind], h = S.wb / 2, t = S.track / 2; return [toWorld(c, h, -t), toWorld(c, h, t), toWorld(c, -h, -t), toWorld(c, -h, t)]; }
 
 /* ---------- the drive ----------
-   c: the car { kind, x, y, z, yaw, v (m/s along its nose, negative in reverse), steer (rad, + to the left), vy, pitch,
-   roll (+ the right side up), air, wy (the ground under each wheel), spin (the wheels' roll angle) }.
+   c: the car { kind, x, y, z, yaw, v (m/s along its nose, negative backwards), vl (m/s sideways, + to the left: the
+   slide), r (the yaw rate, + to the left), steer (rad, + to the left), gear (−1 the reverse, 0… the forward gears),
+   rpm, ws (how much faster the driven wheels turn than the road goes: the spin), vy, pitch, roll (+ the right side
+   up), air, wy (the ground under each wheel), spin / spinR (the roll angles of the front and the rear wheels), ax / ay
+   (the felt acceleration forward and to the left, for the body's sway), slip (0…1: how hard the tyres slide — the
+   smoke, the marks and the squeal) }.
    inp: { thr (−1 … 1: the gas, the brake and the reverse), str (−1 … 1, + to the left), hand (the handbrake) }.
    env: { ground(x, z, prev) — the height of the ground (prev: the height the wheel stood at, for the bridges and the
    ramparts), collide(c) — moves the car out of the walls, returns the push [dx, dz] or null, blocked(c) — the body
-   in a house all the same (the move is undone), road(x, z) — asphalt under the car (else the field slows a sedan) }.
+   in a house all the same (the move is undone), road(x, z) — asphalt under the car (off it the tyres grip less and
+   the field drags) }.
+   The car is a body on two axles (the bicycle model of the cars' dynamics): each axle's tyres pull sideways by their
+   slip angle (tyre: the peak near 11°, a little less once they slide), up to the grip of the load on them — the gas
+   throws the load onto the rear wheels, the brake onto the front ones (hcg). The driven tyres share that grip
+   between the pull and the side (the friction ellipse): a rear-driven car given the gas in a turn loses the rear's
+   hold, and its tail comes round — the drift; more gas spins the wheels (ws) and widens the angle, the front wheels
+   turned into the slide (the countersteer, helped by the self-aligning of the wheels: they lean where the car goes)
+   hold it. The handbrake locks the rear wheels: they slide and the tail swings out. An automatic gearbox chooses the
+   gear, the engine's torque follows its revs, the limiter cuts it at the red line.
    Returns the hardest knock of the step (m/s into a wall, a landing), for the sound and the camera's own jolt. */
 const G = 20;   // the players' own gravity (JUMP.g 21 in src/game/player.js): a car off a ledge falls as a man does
+const GT = 9.8;   // the true one: the load on the tyres
+const RPM = 60 / (2 * Math.PI);
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+function torque(S, rpm) { const x = (rpm - S.idle) / (S.red - S.idle); return x < 0.55 ? 1 - 0.25 * ((x - 0.55) / 0.55) ** 2 : 1 - 0.2 * ((x - 0.55) / 0.45) ** 2; }
+const tyre = a => Math.sin(1.5 * Math.atan(9 * a));   // the side pull of a tyre at the slip angle a (rad), of its grip: 1 near 11°, 0.77 sliding broadside
+export const gearRpm = (S, v, g) => Math.abs(v) / S.wheelR * S.gears[g] * S.fin * RPM;
+// the drag of the air: the top gear's pull at maxV is all spent on it and the rolling
+for (const S of Object.values(CAR_SPEC)) { const g = S.gears.length - 1; S.cd = Math.max(3e-4, (S.accel * torque(S, gearRpm(S, S.maxV, g)) * S.gears[g] / S.gears[0] - S.roll) / (S.maxV * S.maxV)); }
+
 export function driveStep(c, inp, dt, env) {
   const S = CAR_SPEC[c.kind]; if (!S || !(dt > 0)) return 0;
   let knock = 0;
-  c.v = c.v || 0; c.steer = c.steer || 0; c.pitch = c.pitch || 0; c.roll = c.roll || 0; c.vy = c.vy || 0;
+  for (const k of ['v', 'vl', 'r', 'ws', 'steer', 'pitch', 'roll', 'vy', 'ax', 'ay', 'slip', 'spin', 'spinR', 'shiftT']) c[k] = c[k] || 0;
+  if (c.gear == null) c.gear = 0;
   if (!c.wy) c.wy = [c.y, c.y, c.y, c.y];
-  // the steering: less of it the faster the car goes (no flip at a twitch of the wheel), turned at the speed of the hands
-  const sMax = S.steer / (1 + Math.abs(c.v) / 13), want = Math.max(-1, Math.min(1, inp.str || 0)) * sMax;
-  c.steer += Math.max(-2.6 * dt, Math.min(2.6 * dt, want - c.steer));
-  // the engine and the brakes
-  const top = S.maxV * (!env.road || env.road(c.x, c.z) ? 1 : S.off), thr = Math.max(-1, Math.min(1, inp.thr || 0));
-  let a;
-  if (c.air) a = 0;   // no grip in the air
-  else if (inp.hand) a = -Math.sign(c.v) * Math.min(Math.abs(c.v) / dt, 11);
-  else if (thr > 0.05) a = c.v < -0.3 ? S.brake * thr : S.accel * thr * Math.max(0, 1 - (c.v / top) ** 2);
-  else if (thr < -0.05) a = c.v > 0.3 ? S.brake * thr : -S.accel * 0.7 * -thr * Math.max(0, 1 - (c.v / S.rev) ** 2);
-  else a = -Math.sign(c.v) * Math.min(Math.abs(c.v) / dt, 1.2 + 0.012 * c.v * c.v);   // the rolling and the air
-  if (!c.air) {
-    if (c.v > top + 0.5) a = Math.min(a, -4);   // off the asphalt the field brakes a sedan to its pace
-    a -= 9.8 * Math.sin(c.pitch || 0) * 0.9;   // a hill slows the climb and speeds the descent: a rampart's flank is climbed at a crawl, if at all
+  const thr = clamp(inp.thr || 0, -1, 1), str = clamp(inp.str || 0, -1, 1), hand = !!inp.hand;
+  const L = S.wb, a = L * S.cg, b = L - a, road = !env.road || env.road(c.x, c.z), mu = road ? S.mu : S.muOff;
+  const u0 = c.v;
+  // the steering: less lock the faster the car goes (a key is all or nothing), turned at the speed of the hands; going
+  // forward the wheels lean where the front axle goes (the self-aligning of the tyres): into a slide they countersteer
+  const bf = u0 > 3 ? Math.atan2(c.vl + c.r * a, u0) : 0;
+  const sMax = Math.max(0.1, S.steer / (1 + Math.abs(u0) / 11));
+  const lock = str * bf > 0 ? Math.max(sMax, Math.min(S.steer, Math.abs(bf) + 0.15)) : sMax;   // countersteering the hands get the lock the slide needs
+  const want = clamp(str * lock + bf * ((str ? 0.5 : 0.85) + 0.35 * Math.min(1, Math.abs(bf) / 0.6)), -S.steer, S.steer);   // the wider the slide, the more the wheels countersteer by themselves
+  c.steer += clamp(want - c.steer, -3.6 * dt, 3.6 * dt);
+  // the gearbox: an automatic; the reverse from a crawl with the brake held
+  if (thr < -0.05 && u0 < 0.5 && !hand) c.gear = -1; else if (c.gear < 0 && (thr > 0.05 || u0 > 0.5)) c.gear = 0;
+  if (c.gear >= 0) {
+    const rr = gearRpm(S, Math.abs(u0) + c.ws * 0.5, c.gear);
+    if (c.gear < S.gears.length - 1 && !c.shiftT && rr > S.red * (thr > 0.6 ? 0.93 : 0.7)) { c.gear++; c.shiftT = 0.2; }
+    else if (c.gear > 0 && rr < S.idle + (S.red - S.idle) * 0.22) { c.gear--; c.shiftT = 0.12; }
   }
-  c.v += a * dt;
-  if (Math.abs(c.v) < 0.04 && Math.abs(thr) < 0.05) c.v = 0;
-  // the turn: the bicycle model, softened at speed (an arcade car understeers rather than spins)
-  // and held by the grip of the tyres: at most GRIP m/s² sideways (about 1.4 g), so a fast car takes a wide turn
-  if (!c.air) { const w = c.v * Math.tan(c.steer) / S.wb / (1 + (c.v / 30) ** 2), wMax = GRIP / Math.max(1, Math.abs(c.v)); c.yaw += Math.max(-wMax, Math.min(wMax, w)) * dt; }
-  // the move, in steps of at most 0.25 m: a wall stops it, a rise above the car's step is a wall too
-  const n = Math.min(10, Math.max(1, Math.ceil(Math.abs(c.v) * dt / 0.25))), h = dt / n;
+  c.shiftT = Math.max(0, c.shiftT - dt);
+  const gr = c.gear < 0 ? S.gears[0] * 0.95 : S.gears[c.gear];
+  let rpm = (Math.abs(u0) + Math.min(c.ws, 4)) / S.wheelR * gr * S.fin * RPM;
+  if (c.gear <= 0) rpm = Math.max(rpm, S.idle + 1800 * Math.abs(thr));   // pulling away the clutch slips: the engine keeps its revs
+  rpm = Math.max(rpm, S.idle);
+  c.cut = rpm >= S.red; c.rpm = Math.min(S.red + 120, rpm);
+  // the engine's pull at the driven wheels and the brakes (m/s², per kilogram of the car)
+  let drive = 0;
+  if (!c.shiftT && !c.cut && !hand) {
+    if (c.gear >= 0 && thr > 0.05) drive = thr * S.accel * torque(S, c.rpm) * gr / S.gears[0];
+    else if (c.gear < 0 && thr < -0.05) drive = thr * S.accel * 0.8 * Math.max(0, 1 - (u0 / S.rev) ** 2);
+  }
+  const brake = thr < -0.05 && u0 > 0.5 ? -thr * S.brake : thr > 0.05 && u0 < -0.5 ? thr * S.brake : 0;
+  const eb = Math.abs(thr) < 0.05 && c.gear >= 0 && Math.abs(u0) > 1 ? 0.25 + 0.1 * gr : 0;   // the engine brakes with the gas off
+  const four = S.drive === '4wd';
+  // the loads on the axles: the gas sits the car on its rear wheels, the brake on its front ones
+  const tx = clamp(c.ax, -5, 5) * S.hcg / L, nf = Math.max(0.15 * GT, GT * b / L - tx), nr = Math.max(0.15 * GT, GT * a / L + tx), Ff = mu * nf, Fr = mu * nr * S.rg;   // rg: the rear holds a little better than the front — off the gas the car runs wide, it does not spin
+  const n = Math.min(14, Math.max(Math.ceil(dt * 120), Math.ceil(Math.hypot(c.v, c.vl) * dt / 0.25))), h = dt / n;
+  let sumU = 0, sumL = 0, slip = 0, spinV = c.v;
   for (let i = 0; i < n; i++) {
-    const ox = c.x, oz = c.z, fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw);
-    c.x += fx * c.v * h; c.z += fz * c.v * h;
+    const u = c.v, vl = c.vl, r = c.r;
+    let Fu = 0, Fl = 0;
+    if (!c.air) {
+      const sd = Math.sin(c.steer), cd = Math.cos(c.steer);
+      // the front axle: its own frame turned by the steering
+      const fu = u * cd + (vl + r * a) * sd, fl = -u * sd + (vl + r * a) * cd;
+      let fx = (four ? drive * 0.5 : 0) - Math.sign(fu) * brake * 0.62;
+      if (Math.abs(fx) > Ff * 0.95) fx = Math.sign(fx) * Ff * 0.95;   // the front wheels are not locked: the driver eases off at the edge
+      const capF = Math.sqrt(Math.max(0, Ff * Ff - fx * fx));
+      const fy = clamp(-Ff * tyre(Math.atan2(fl, Math.max(Math.abs(fu), 1.5))), -capF, capF);
+      // the rear axle
+      const rl = vl - r * b;
+      let rx, ry;
+      if (hand) {   // locked: the tyres slide against the way the axle goes
+        const sp = Math.hypot(u, rl), k = sp > 1e-3 ? Fr * 0.8 * Math.min(1, sp / 0.6) / sp : 0;
+        rx = -u * k; ry = -rl * k;
+        slip = Math.max(slip, clamp((sp - 2) / 6, 0, 1));
+      } else {
+        const pull = (four ? drive * 0.5 : drive), wantX = pull - Math.sign(u) * (brake * 0.38 + eb);
+        let cap;
+        if (pull && Math.abs(wantX) > Fr) c.ws = Math.min(10, c.ws + (Math.abs(wantX) - Fr) * 5 * h);   // more pull than grip: the wheels spin up
+        else c.ws = Math.max(0, c.ws - 16 * h);
+        if (c.ws > 0.3) { rx = Math.sign(wantX) * Fr * 0.88; cap = Fr * (0.7 - 0.3 * Math.min(1, c.ws / 6)); }   // spinning tyres pull at their sliding grip and hold the side worse
+        else if (Math.abs(wantX) > Fr) { rx = Math.sign(wantX) * Fr * 0.85; cap = Fr * 0.35; }   // the brake locks the rear wheels: the tail goes light
+        else { rx = wantX; cap = Fr * (1 - 0.6 * (rx / Fr) ** 2); }   // the pull takes its share of the grip: little at a touch of gas, a lot at full
+        ry = clamp(-Fr * tyre(Math.atan2(rl, Math.max(Math.abs(u), 1.5))), -cap, cap);
+        slip = Math.max(slip, clamp((Math.abs(rl) - 1.6) / 5, 0, 1), clamp((c.ws - 1) / 6, 0, 1));
+      }
+      slip = Math.max(slip, clamp((Math.abs(fl) - 2.5) / 9, 0, 0.6));   // the front scrubbing wide squeals too
+      Fu = rx + fx * cd - fy * sd; Fl = ry + fy * cd + fx * sd;
+      const drag = Math.sign(u) * Math.min(Math.abs(u) / h, (road ? S.roll : S.rollOff + S.offK * Math.abs(u)) + S.cd * u * u) + GT * Math.sin(c.pitch) * 0.9;
+      let u1 = u + (Fu - drag + r * vl) * h;
+      if (brake && u1 * u < 0) u1 = 0;   // the brake stops the car, it does not drive it back
+      c.v = u1; c.vl = vl + (Fl - r * u) * h; c.r = r + (a * (fy * cd + fx * sd) - b * ry) / (a * b) * h;
+      const low = Math.max(0, 1 - Math.abs(c.v) / 2.5);   // at a crawl the car turns as its wheels point, no sliding
+      if (low > 0) { const k = Math.min(1, h * 14 * low); c.r += (c.v * Math.tan(c.steer) / L - c.r) * k; c.vl -= c.vl * k; }
+      const bc = Math.abs(c.v) > 3 ? Math.atan2(c.vl, Math.abs(c.v)) : 0;
+      if (Math.abs(bc) > 0.6) c.r += 6 * (bc - Math.sign(bc) * 0.6) * h;   // past ~35° the tail is held back: a drift, not a spin (a game's help, as a driver's feet would)
+      if (Math.abs(c.v) < (hand ? 0.3 : 0.05) && Math.abs(thr) < 0.05) { c.v = 0; if (hand) c.vl = 0; }   // the handbrake holds a car that has stopped
+      spinV = hand && Math.hypot(u, rl) > 0.3 ? 0 : c.v + Math.sign(drive || c.v || 1) * c.ws;   // the locked wheels stand, the spinning ones run ahead of the road
+    } else c.r *= 1 - h * 0.5;
+    sumU += Fu; sumL += Fl;
+    c.yaw += c.r * h;
+    // the move: a wall stops it, a rise above the car's step is a wall too
+    const ox = c.x, oz = c.z, fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw), lx = -Math.cos(c.yaw), lz = Math.sin(c.yaw);
+    c.x += (fx * c.v + lx * c.vl) * h; c.z += (fz * c.v + lz * c.vl) * h;
     const push = env.collide ? env.collide(c) : null;
     if (push) {
       const pl = Math.hypot(push[0], push[1]);
       if (pl > 1e-6) {
-        const into = (fx * push[0] + fz * push[1]) / pl * Math.sign(c.v || 1);   // −1: head on, 0: along the wall
-        if (into < -0.05) { knock = Math.max(knock, Math.abs(c.v) * -into); c.v *= Math.max(0, 1 + into) * 0.92; }
+        const nx = push[0] / pl, nz = push[1] / pl;
+        let vx = fx * c.v + lx * c.vl, vz = fz * c.v + lz * c.vl;
+        const vn = vx * nx + vz * nz;
+        if (vn < -0.3) {   // into the wall: the speed into it is gone (a little bounce), the scrape along it eats some of the rest
+          knock = Math.max(knock, -vn);
+          vx -= 1.2 * vn * nx; vz -= 1.2 * vn * nz;
+          const k = 1 - Math.min(0.5, -vn * 0.03); vx *= k; vz *= k;
+          c.v = vx * fx + vz * fz; c.vl = vx * lx + vz * lz; c.r *= 0.6;
+        }
       }
     }
-    if (env.blocked && env.blocked(c)) { c.x = ox; c.z = oz; knock = Math.max(knock, Math.abs(c.v)); c.v *= -0.15; break; }   // a corner in a house all the same: back out
+    if (env.blocked && env.blocked(c)) { c.x = ox; c.z = oz; knock = Math.max(knock, Math.hypot(c.v, c.vl)); c.v *= -0.15; c.vl = 0; c.r = 0; break; }   // a corner in a house all the same: back out
     const W = wheelSpots(c), hs = W.map(([x, z], k) => env.ground(x, z, c.air ? c.y : c.wy[k]));
     // a rise under a wheel all at once (a kerb, a step, a platform's edge) above what the wheels climb: a wall. A slope
     // rises little in a step and is left to the engine against the hill; in the air the ground is met by the bottom
     if (hs.some((g, k) => g - (c.air ? c.y : c.wy[k]) > S.step)) {
-      c.x = ox; c.z = oz; knock = Math.max(knock, Math.abs(c.v)); c.v *= -0.15; break;
+      c.x = ox; c.z = oz; knock = Math.max(knock, Math.hypot(c.v, c.vl)); c.v *= -0.15; c.vl = 0; c.r = 0; break;
     }
     c.wy = hs;
   }
+  // what the driver feels (the body's sway on its springs): the pull forward and the side
+  const kf = Math.min(1, dt * 8); c.ax += (sumU / n - c.ax) * kf; c.ay += (sumL / n - c.ay) * kf;
+  c.slip += (slip - c.slip) * Math.min(1, dt * (slip > c.slip ? 12 : 4));
   // the body over the four wheels: the height, the pitch and the roll of the plane they touch
   const [h0, h1, h2, h3] = c.wy, gy = (h0 + h1 + h2 + h3) / 4;
   const pitchT = Math.atan2((h0 + h1) / 2 - (h2 + h3) / 2, S.wb), rollT = Math.atan2((h1 + h3) / 2 - (h0 + h2) / 2, S.track);
@@ -146,8 +247,9 @@ export function driveStep(c, inp, dt, env) {
   } else c.y = gy;   // on the ground: kerbs and slopes followed (a rise in one step, a slope down as it comes)
   c.gv = c.air ? 0 : (c.y - y0) / dt;   // the climbing speed: driven off the top of a ramp it carries the car up
   const k = Math.min(1, dt * (c.air ? 1.5 : 12));
-  c.pitch = (c.pitch || 0) + ((c.air ? Math.min(c.pitch || 0, 0.25) - 0.05 : pitchT) - (c.pitch || 0)) * k;
-  c.roll = (c.roll || 0) + ((c.air ? 0 : rollT) - (c.roll || 0)) * k;
-  c.spin = ((c.spin || 0) + c.v * dt / S.wheelR) % (Math.PI * 2);
+  c.pitch += ((c.air ? Math.min(c.pitch, 0.25) - 0.05 : pitchT) - c.pitch) * k;
+  c.roll += ((c.air ? 0 : rollT) - c.roll) * k;
+  const T = Math.PI * 2;
+  c.spin = (c.spin + c.v * dt / S.wheelR) % T; c.spinR = (c.spinR + spinV * dt / S.wheelR) % T;
   return knock;
 }
