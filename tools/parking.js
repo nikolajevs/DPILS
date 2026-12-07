@@ -4,7 +4,7 @@
    Usage: node tools/parking.js <citydata.js> parking.js map1.osm map2.osm …
    where the maps cover the city frame in squares the OSM API will give (0.03° × 0.02°, a few MB each), e.g.
    https://api.openstreetmap.org/api/0.6/map?bbox=26.505,55.865,26.535,55.885 (Overpass does not answer from the cloud;
-   the loop that fetches the squares is in README.md, «Как обновить parking.js»).
+   the loop that fetches the squares is in docs/data.md, «Как обновить стоянки parking.js»).
 
    Kept, within the frame of citydata.js:
    - every car park (amenity=parking; ways and multipolygons with their holes): its kind (parking=surface, street_side,

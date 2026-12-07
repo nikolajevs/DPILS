@@ -9,7 +9,7 @@ import { passageHolesOf } from './passage-holes.mjs';
    same holes clip the outline collision, and the two jamb walls of each opening are added, so the body walks (and
    drives) through exactly where the model opens the wall, between the piers it leaves standing.
 
-   RULE: every through-passage in a building must be passable — see README «Проезды сквозь здания» and CLAUDE.md. The
+   RULE: every through-passage in a building must be passable — see docs/city-streets.md «Проезды сквозь здания» and CLAUDE.md. The
    model cuts the opening; passageHolesOf (passage-holes.mjs) returns it as footprint holes, buildings.js puts them
    into BLD and addHoledCollision opens the collision to match. When a new block with a passage is modelled, register
    its holes in passageHolesOf. */

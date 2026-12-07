@@ -4,7 +4,7 @@
    Usage: node tools/yards.js <citydata.js> yards.js --relation 5464161 [--relation …] [--box x0,z0,x1,z1 …] [--merge] map1.osm map2.osm …
    - --box: a district by a rectangle in the frame of citydata.js (metres); --merge: add to the yards.js already there
    - the districts are boundary relations of OpenStreetMap (5464161: Ķīmiķu ciemats), read from the maps (the OSM API
-     squares of README.md, «Как обновить parking.js»);
+     squares of docs/data.md, «Как обновить стоянки parking.js»);
    - left out is what lies on a school ground (schools.js) or in a park (parks.js), next to citydata.js: those draw
      their own.
    Kept, inside the districts:
