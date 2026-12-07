@@ -9,6 +9,7 @@
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
 | Claude | claude/magical-hamilton-fh8tt9 | Фото-текстуры земли (трава, асфальт, брусчатка, гравий) | src/render/textures.js, textures/detail_*.webp |
+| Claude | claude/finish-session-c37581 | Езда на машинах гаража (УАЗ-469, ВАЗ-2107, ГАЗ-24) | server/vehicles.mjs, server/game.mjs, src/game/vehicles.js, src/game/veh-col.js, src/game/mp.js, src/game/loop.js, src/game/player.js, src/game/settings.js, src/game/mobile.js |
 
 ## Автономный цикл улучшений
 
