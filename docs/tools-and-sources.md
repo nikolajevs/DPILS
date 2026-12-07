@@ -9,6 +9,7 @@
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
 | Claude | claude/magical-hamilton-fh8tt9 | Фото-текстуры земли (трава, асфальт, брусчатка, гравий) | src/render/textures.js, textures/detail_*.webp |
+| Claude | claude/laughing-goldberg-c5dplq | Встроенная графика Intel: «авто» — «низкая», разрешение 0,75, облегчённая геометрия телефона | src/render/device.js, lighting.js, chunks.js, near.js, materials.js, roof-atlas.js, src/core/env.js, src/world/lamps.js, trees.js, src/game/gfx-panel.js |
 
 ## Автономный цикл улучшений
 
