@@ -9,7 +9,7 @@
 Единственный рабочий сайт проекта — **https://dvinsk.lat** (VPS `kicad-vps`, pm2-процесс `dpils` с `STATIC=dist` отдаёт собранный `dist/`). GitHub Pages больше не используется: ни как цель деплоя, ни как место проверки результата.
 
 - Владелец смотрит результат только на https://dvinsk.lat; в итоговом ответе агента ссылка тоже на него.
-- После мержа PR агент **сам обновляет VPS**: `ssh kicad-vps "bash -lc 'source ~/.nvm/nvm.sh; cd ~/dpils && git pull && npm run build && pm2 restart dpils'"` (подробности — [server/deploy/README.md](server/deploy/README.md)). Без этого шага задача не считается доведённой до сайта.
+- После мержа PR VPS **обновляется сам**: workflow Deploy ([.github/workflows/deploy.yml](.github/workflows/deploy.yml)) после зелёного CI на `main` запускает по SSH [server/deploy/update.sh](server/deploy/update.sh). Агент проверяет прогон Deploy своего мерж-коммита; если он красный — чинит, если в нём предупреждение «Автодеплой выключен» (нет секретов) — обновляет вручную: `ssh kicad-vps "bash -lc 'source ~/.nvm/nvm.sh; cd ~/dpils && git pull && npm run build && pm2 restart dpils'"` (подробности — [server/deploy/README.md](server/deploy/README.md#автодеплой)). Без обновлённого VPS задача не считается доведённой до сайта.
 - VPS отдаёт только собранный `dist/`: каждый новый runtime-файл (текстура, модель, звук, данные) обязан попасть в список `STATIC` в [vite.config.mjs](vite.config.mjs), иначе на сайте 404.
 
 ## 1. Каждый агент — в своём worktree
