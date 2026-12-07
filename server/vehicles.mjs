@@ -26,6 +26,7 @@ export const CAR_SPEC = {
 };
 export const CAR_KINDS = Object.keys(CAR_SPEC);
 export const isCarKind = k => Object.prototype.hasOwnProperty.call(CAR_SPEC, k);
+const GRIP = 14;
 export const ENTER_R = 4.5;   // how near the driver's door a player must stand to get in (m, from the middle of the car)
 export const RUN = { minV: 4, k: 7, max: 200, gapMs: 900 };   // the run-over: from 4 m/s, (v − 3)·7 hp, the same body once in 0.9 s
 
@@ -110,7 +111,8 @@ export function driveStep(c, inp, dt, env) {
   c.v += a * dt;
   if (Math.abs(c.v) < 0.04 && Math.abs(thr) < 0.05) c.v = 0;
   // the turn: the bicycle model, softened at speed (an arcade car understeers rather than spins)
-  if (!c.air) c.yaw += c.v * Math.tan(c.steer) / S.wb / (1 + (c.v / 30) ** 2) * dt;
+  // and held by the grip of the tyres: at most GRIP m/s² sideways (about 1.4 g), so a fast car takes a wide turn
+  if (!c.air) { const w = c.v * Math.tan(c.steer) / S.wb / (1 + (c.v / 30) ** 2), wMax = GRIP / Math.max(1, Math.abs(c.v)); c.yaw += Math.max(-wMax, Math.min(wMax, w)) * dt; }
   // the move, in steps of at most 0.25 m: a wall stops it, a rise above the car's step is a wall too
   const n = Math.min(10, Math.max(1, Math.ceil(Math.abs(c.v) * dt / 0.25))), h = dt / n;
   for (let i = 0; i < n; i++) {
