@@ -11,7 +11,7 @@ import { upPatch, upUnder } from './underpass.js';
 import { rbPatches } from './underpass-rail.js';
 import { ocPondPatch } from './olympic-pond.js';
 import { smPatch } from './smilsu-overpass.js';
-import { rigasArchPatch } from './rigas-arch.js';
+import { rigasArchPatch, rigasArchRoadLift } from './rigas-arch.js';
 import { MAXTEX, U, renderer, scene, terrUniforms } from '../render/renderer.js';
 import { SegGrid } from '../core/geometry.js';
 import { walkH } from './walkgrid.js';
@@ -365,6 +365,8 @@ function bridgeDeck(B) {   // GBC for the geometry of one bridge: everything abo
 // a bridge: given a heading (dx, dz), only a deck running the same way counts; given the height one stands at (prev),
 // only a deck within reach of it, so a walker under the bridge stays on the ground and one on it stays on the deck
 function bridgeY(x, z, dx = 0, dz = 0, prev = null) {
+  const arch = rigasArchRoadLift(x, z, dx, dz, prev);
+  if (arch !== null) return arch;
   let r = 0, bd = 1e9; const dl = Math.hypot(dx, dz), S = BRSEG.s;
   BRSEG.near(x, z, 16, (id, d, px, pz) => { const o = id * 6, B = BRIDGES[S[o + 4]]; if (d >= (B.hws ? B.hws[S[o + 5]] : B.hw) + 1 || d >= bd) return;
     if (dl > 0) { const sx = S[o + 2] - S[o], sz = S[o + 3] - S[o + 1], sl = Math.hypot(sx, sz) || 1; if (Math.abs(sx * dx + sz * dz) < 0.7 * sl * dl) return; }
@@ -385,7 +387,13 @@ function vbLift(x, z) {
 }
 function vbComp(x, y, z) { if (y <= WL + 0.5) return 0; const [s, d] = vbLocal(x, z); if (y <= 0.05 && Math.abs(d) > VB.HW + 0.01) return 0; return vbLine(s) - terrainH(x, z); }
 // the height a walker stands at above the level city
-const walkLift = (x, z, prev = null) => fortGround(x, z) + (upUnder(x, z, 0, 0, prev) ? 0 : vbGround(x, z) + vbLift(x, z)) + terrainH(x, z) + bridgeY(x, z, 0, 0, prev) + spwGround(x, z) + walkH(x, z);   // under the end of Vienības tilts: on Daugavas iela; walkH: the raised sidewalk slabs
+function walkLift(x, z, prev = null) {
+  const floor = terrainH(x, z), bridge = bridgeY(x, z, 0, 0, prev);
+  // The sidewalks above the Rīgas iela passage have no raised edge on the lower ramp.
+  const underArch = prev !== null && prev <= floor + 1 && rigasArchRoadLift(x, z, 0, 0, null) > 1.2 && !bridge;
+  return fortGround(x, z) + (upUnder(x, z, 0, 0, prev) ? 0 : vbGround(x, z) + vbLift(x, z))
+    + floor + bridge + spwGround(x, z) + (underArch ? 0 : walkH(x, z));
+}
 // the surface of a river or lake at a point: in the terrain model water is the lowest ground around, so the lowest
 // height within 50 m keeps the water level right up to its banks
 function waterLevel(x, z) { let m = terrainH(x, z); for (const r of [20, 50]) for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4; m = Math.min(m, terrainH(x + Math.cos(a) * r, z + Math.sin(a) * r)); } return m; }

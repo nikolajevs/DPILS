@@ -12,6 +12,7 @@ import { ovComp, ovDensify, ovPrep, ovRoadHW, ovTouches } from './overpass.js';
 import { smBridge, smOnLine } from './smilsu-overpass.js';
 import { vbOnLine } from './bridge-vienibas.js';
 import { rbOnLine } from './bridge-railway.js';
+import { rigasArchPath, rigasArchRoadComp } from './rigas-arch.js';
 import { CROSSINGS, CROSSINGS_LAT } from './street-tags.js';
 import { findRings, ringFillet, tagsOf } from './roundabouts.js';
 import { cutComp, cutTouches } from './cutting.js';
@@ -27,7 +28,7 @@ import { KL, KerbB, PROF_N, kerbMaterial, kerbProfile, profileP } from './kerbs.
 import { scene } from '../render/renderer.js';
 import { GB, SegGrid, box, polyA } from '../core/geometry.js';
 import { area2, bbox, dec, hb, reversed, rnd, sh } from '../core/util.js';
-import { C, HX, HY, WL } from '../core/env.js';
+import { C, HX, HY, NAMES, WL } from '../core/env.js';
 
 /* ---------- streets, sidewalks, rails, bridges, walls ---------- */
 /* The direction a ribbon along p (n points) runs at point i and the mitre that keeps its width there, into FR as
@@ -742,8 +743,12 @@ async function buildLines() {
     // cut where the ground bends under the middle or under the outer edges of the sidewalks (or the gravel shoulders)
     const reach = (tag0 && tag0.lanes >= 4 ? Math.max(hw, 6.5) : hw) + (cls > 3 ? 0.3 : tag0 && tag0.rural ? 1.2 : tag0 && tag0.walk ? tag0.walk.verge + 2 * tag0.walk.hw : 2.7);
     const onBridge = l.bridge && cls !== 10 && cls !== 11 && TERR.on && !onOv, dp = onOv ? ovDensify(densify(pts, 0.15, reach)) : TERR.on ? densify(pts, 0.15, reach) : pts;
+    const archPath = TERR.on && cls === 4 ? rigasArchPath(pts) : pts;
     let jn = false; const onSm = onBridge && smOnLine(pts);   // Smilšu ielas pārvads: its own profile, lmSmilsu draws the structure
-    if (onOv) STATE.GBC = ovComp;
+    const onRigasArch = TERR.on && NAMES[l.name] === 'Daugavas iela'
+      && l.bb[0] < -1918 && l.bb[2] > -1918 && l.bb[1] < 1608 && l.bb[3] > 1608;
+    if (onRigasArch) STATE.GBC = rigasArchRoadComp;
+    else if (onOv) STATE.GBC = ovComp;
     else if (onSm) { const B = smBridge(pts, hw + (cls <= 3 ? 2.7 : 0.3)); STATE.GBC = bridgeDeck(B); }
     else if (onBridge) { const B = bridgeOf(pts, hw + (cls <= 3 ? 2.7 : 0.3)); jn = jnFix(B); STATE.GBC = bridgeDeck(B); }
     else STATE.GBC = TERR.on && cls !== 10 && cls !== 11 && cutTouches(l.bb) ? cutComp : null;   // the road of the Latgales iela cutting keeps its profile
@@ -815,6 +820,7 @@ async function buildLines() {
         if (!ws || ws > 0) { walkSlab(walk, extra, li, dp, wo, whw, wcol, je, wg); mark(li, dp, hw + 0.08, 0.12, CURB, 'k'); }
         if (!ws || ws < 0) { walkSlab(walk, extra, li, dp, -wo, whw, wcol, je, wg); mark(li, dp, -hw - 0.08, 0.12, CURB, 'k'); } }
       if (cls === 8) { const [A, B] = railBed(li, dp, hw); ribbonV(groups[def[2]], dp, A, B, lineCol[cls], je); }
+      else if (archPath !== pts) { if (archPath.length) ribbon(groups[def[2]], densify(archPath, 0.12, reach), 0, hw, lineCol[cls]); }
       else if (cls !== 9 && !paved && !l.ring) { const [rp, c0, c1] = cls <= 3 ? vrTrim(dp) : [dp, false, false];   // cut back where it runs out under a paved floor (src/landmarks/vienibas-paving.js)
         ribbon(groups[def[2]], rp, 0, hw, lineCol[cls], 0, je && (c0 || c1) ? [c0 ? null : je[0], c1 ? null : je[1]] : je); }
       if (!l.ring && !paved && cls <= 2 && !(tags && tags.noCentre)) mark(li, dp, 0, 0.07, WHITE, 'c', [3, 9]);   // no centre line where OSM says lane_markings=no
@@ -822,7 +828,8 @@ async function buildLines() {
       if (cls <= 3 && !rural && !paved && !l.ring) { const ws = tags && tags.walkSide; for (const sg of [1, -1]) if (!ws || ws === sg) mark(li, dp, sg * (hw - 0.02), 0.09, GUT, 'g'); }   // the gutter shadow where a kerb stands
     }
     if (cls <= 4) { l.zone = hwC; const shut = n > 2 && pts[0] === pts[2 * n - 2] && pts[1] === pts[2 * n - 1];   // a closed line has no ends
-      for (let i = 0; i < n - 1; i++) addZone(pts[2 * i], pts[2 * i + 1], pts[2 * i + 2], pts[2 * i + 3], li, hwC, shut ? 0 : (i === 0 ? 1 : 0) | (i === n - 2 ? 2 : 0)); }
+      const count = archPath.length >> 1;
+      for (let i = 0; i < count - 1; i++) addZone(archPath[2 * i], archPath[2 * i + 1], archPath[2 * i + 2], archPath[2 * i + 3], li, hwC, shut ? 0 : (i === 0 ? 1 : 0) | (i === count - 2 ? 2 : 0)); }
     if (cls === 8) { dashes(marks, dp, 0, 1.25, 0.25, 0.6, SLEEP); railBar(extra, dp, 0.76); railBar(extra, dp, -0.76); }   // steel rails on the sleepers
     if (cls === 9) { TRAMLINES.push(pts); for (let i = 0; i < n - 1; i++) TRAMGRID.add(pts[2 * i], pts[2 * i + 1], pts[2 * i + 2], pts[2 * i + 3], 0, 0); tramLater.push({ dp, gbc: STATE.GBC }); }   // drawn once all the roads are known
     if (cls <= 4) for (let i = 0; i < n - 1; i++) CARROAD.add(pts[2 * i], pts[2 * i + 1], pts[2 * i + 2], pts[2 * i + 3], hwC, cls);

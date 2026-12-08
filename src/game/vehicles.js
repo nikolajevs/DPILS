@@ -8,6 +8,7 @@ import { CARS } from '../../server/combat.mjs';
 import { CAR_SPEC, ENTER_R, driveStep, exitSpots, gearRpm, isCarKind, pushOut, seatOf, toWorld, wheelSpots } from '../../server/vehicles.mjs';
 import { COL, ROAD, inBuilding, inWater, onRoad, shorePush } from '../world/data.js';
 import { terrainH, walkLift } from '../world/terrain.js';
+import { archWallBlocks } from '../world/rigas-arch-profile.mjs';
 import { upLow } from '../world/underpass.js';
 import { rbLow } from '../world/bridge-railway.js';
 import { wallTop } from '../buildings/roofs.js';
@@ -271,6 +272,7 @@ function carCollide(c) {
     const [cx, cz] = toWorld(c, lx, 0); let px = 0, pz = 0;
     COL.near(cx, cz, r + 0.6, (id, d, qx, qz) => {
       const tg = COL.s[id * 6 + 5]; if (tg === 1 && low || tg === 2 && !low || tg === 3 && !rlow) return;   // under the deck of Vienības only its walls, on it only its own
+      if (!archWallBlocks(tg, qx, qz, feet + S.clear)) return;
       if (feet + S.clear >= wallTop(id)) return;   // a wall lower than the bottom of the car
       const R = r + COL.s[id * 6 + 4]; if (d >= R || d < 1e-5) return;
       const k = (R - d) / d; px += (cx - qx) * k; pz += (cz - qz) * k;
