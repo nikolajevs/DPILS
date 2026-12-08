@@ -9,7 +9,6 @@
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
 | Claude | claude/magical-hamilton-fh8tt9 | Фото-текстуры земли (трава, асфальт, брусчатка, гравий) | src/render/textures.js, textures/detail_*.webp |
-| Codex | codex/parades-arch | Арка дамбы у начала Rīgas iela и выход к пристани | src/landmarks/rigas-arch.js, src/landmarks/index.js, src/world/rigas-arch.js, docs/city-places.md |
 
 ## Автономный цикл улучшений
 
