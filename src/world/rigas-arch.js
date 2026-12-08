@@ -1,51 +1,39 @@
 import { terrainH } from './terrain.js';
+import { RA, archDeck, archFaceT, archLocal, archRoadBlend, makeRigasArchPatch, rigasArchPoint } from './rigas-arch-profile.mjs';
 
-/* The passage below the Daugava flood dike at the old Rīgas iela landing. The axis follows the existing footpath from
-   the city side down to the river; the transverse direction follows the dike. This small height patch carries a walkable
-   ramp through the lidar ridge and keeps the model, feet and shots on the same ground. */
-const RA = { x: -1918.0, z: 1611.5, tx: -0.4472136, tz: 0.8944272, t0: -14, t1: 27, h: null };
-const smooth = t => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
-function rigasArchPoint(t, v = 0) { return [RA.x + RA.tx * t - RA.tz * v, RA.z + RA.tz * t + RA.tx * v]; }
-function baseAt(t) { const [x, z] = rigasArchPoint(t); return terrainH(x, z); }
-function lerpKeys(keys, t) {
-  let i = 0; while (i + 1 < keys.length - 1 && keys[i + 1][0] < t) i++;
-  const a = keys[i], b = keys[i + 1], f = Math.max(0, Math.min(1, (t - a[0]) / (b[0] - a[0])));
-  return a[1] + (b[1] - a[1]) * f;
-}
-function rigasArchH(t) {
-  if (!RA.h) return baseAt(t);
-  const q = Math.max(0, Math.min(RA.h.length - 1.001, t - RA.t0)), i = Math.floor(q), f = q - i;
-  return RA.h[i] + (RA.h[i + 1] - RA.h[i]) * f;
+const rigasArchPatch = () => makeRigasArchPatch(terrainH);
+
+function rigasArchRoadComp(x, y, z) {
+  const [, v] = archLocal(x, z);
+  const w = archRoadBlend(v);
+  return w ? (archDeck(v) - terrainH(x, z)) * w : 0;
 }
 
-function rigasArchPatch() {
-  const keys = [
-    [RA.t0, baseAt(RA.t0)], [-12, baseAt(-12)], [-8, baseAt(-8)], [-6, baseAt(-6)], [-4, 0.35], [0, -0.8],
-    [3, -1.45], [5.5, -2.0], [8, baseAt(8)], [14, baseAt(14)], [20, baseAt(20)], [RA.t1, baseAt(RA.t1)],
-  ];
-  const h = new Float32Array(RA.t1 - RA.t0 + 1);
-  for (let i = 0; i < h.length; i++) h[i] = lerpKeys(keys, RA.t0 + i);
-  // Soften the joins and keep the path grade continuous where the lidar ridge drops away.
-  const raw = h.slice();
-  for (let i = 1; i < h.length - 1; i++) h[i] = raw[i - 1] * 0.2 + raw[i] * 0.6 + raw[i + 1] * 0.2;
-  for (let i = 1; i < h.length; i++) h[i] = Math.max(h[i - 1] - 0.28, Math.min(h[i - 1] + 0.28, h[i]));
-  for (let i = h.length - 2; i >= 0; i--) h[i] = Math.max(h[i + 1] - 0.28, Math.min(h[i + 1] + 0.28, h[i]));
-  RA.h = h;
+// Restore the road level only for actors already on the deck or following Daugavas iela.
+function rigasArchRoadLift(x, z, dx, dz, prev) {
+  if (Math.abs(x - RA.x) > 24 || Math.abs(z - RA.z) > 24) return null;
+  const [t, v] = archLocal(x, z), center = archFaceT(-5.258, v);
+  if (Math.abs(t - center) > 8.32 || !archRoadBlend(v)) return null;
+  const length = Math.hypot(dx, dz);
+  if (length && Math.abs(dx * RA.tx + dz * RA.tz) > 0.45 * length) return null;
+  const lift = rigasArchRoadComp(x, 0, z);
+  if (prev !== null && Math.abs(terrainH(x, z) + lift - prev) > 1.2) return null;
+  return lift;
+}
 
-  const cut0 = -6, cut1 = 14, cutV = 8.5, corners = [];
-  for (const t of [cut0, cut1]) for (const v of [-cutV, cutV]) corners.push(rigasArchPoint(t, v));
-  const x0 = Math.floor(Math.min(...corners.map(p => p[0]))), x1 = Math.ceil(Math.max(...corners.map(p => p[0])));
-  const z0 = Math.floor(Math.min(...corners.map(p => p[1]))), z1 = Math.ceil(Math.max(...corners.map(p => p[1])));
-  const nx = x1 - x0 + 1, nz = z1 - z0 + 1, d = new Float32Array(nx * nz);
-  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
-    const x = x0 + i, z = z0 + j, dx = x - RA.x, dz = z - RA.z;
-    const t = dx * RA.tx + dz * RA.tz, v = -dx * RA.tz + dz * RA.tx;
-    if (t <= cut0 || t >= cut1 || Math.abs(v) >= cutV) continue;
-    const H = terrainH(x, z), side = Math.abs(v), channel = rigasArchH(t) + Math.max(0, side - 4.15) * 0.65;
-    const w = side <= 4.2 ? 1 : 1 - smooth((side - 4.2) / (cutV - 4.2));
-    d[j * nx + i] = (channel - H) * w;
+// Remove only the two mapped stubs laid over the bespoke lower ramp. Their original lines still guide traffic.
+const ARCH_RIVER_JOIN = 12;
+function rigasArchPath(pts) {
+  if (pts.length !== 4 || Math.abs(pts[0] - RA.x) > 24 || Math.abs(pts[1] - RA.z) > 36) return pts;
+  const [a, u] = archLocal(pts[0], pts[1]), [b, v] = archLocal(pts[2], pts[3]);
+  if (Math.max(Math.abs(u), Math.abs(v)) > 2.2) return pts;
+  if (Math.min(a, b) < -15 && Math.min(a, b) > -17 && Math.max(a, b) > -10 && Math.max(a, b) < -8) return [];
+  if (Math.min(a, b) < 3 && Math.min(a, b) > 2 && Math.max(a, b) > 30 && Math.max(a, b) < 33) {
+    const point = t => rigasArchPoint(t, u + (v - u) * (t - a) / (b - a));
+    const join = point(ARCH_RIVER_JOIN), shore = point(28.3);
+    return a < b ? [...join, ...shore] : [...shore, ...join];
   }
-  return { x0, z0, s: 1, nx, nz, d };
+  return pts;
 }
 
-export { RA, rigasArchH, rigasArchPatch, rigasArchPoint };
+export { ARCH_RIVER_JOIN, rigasArchPatch, rigasArchPath, rigasArchRoadComp, rigasArchRoadLift };
