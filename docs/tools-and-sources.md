@@ -8,7 +8,6 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
-| Codex | codex/rigas-arch-rebuild | Арка и дорога на гребне дамбы | src/world/rigas-arch*, terrain.js, streets.js, src/landmarks/rigas-arch.js, src/game/player.js, vehicles.js, local.js, nades.js, server/world.mjs, docs/city-places.md |
 | Claude | claude/magical-hamilton-fh8tt9 | Фото-текстуры земли (трава, асфальт, брусчатка, гравий) | src/render/textures.js, textures/detail_*.webp |
 
 ## Автономный цикл улучшений

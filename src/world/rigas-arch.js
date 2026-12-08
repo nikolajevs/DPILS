@@ -29,8 +29,9 @@ function rigasArchPath(pts) {
   if (Math.max(Math.abs(u), Math.abs(v)) > 2.2) return pts;
   if (Math.min(a, b) < -15 && Math.min(a, b) > -17 && Math.max(a, b) > -10 && Math.max(a, b) < -8) return [];
   if (Math.min(a, b) < 3 && Math.min(a, b) > 2 && Math.max(a, b) > 30 && Math.max(a, b) < 33) {
-    const join = rigasArchPoint(ARCH_RIVER_JOIN, u + (v - u) * (ARCH_RIVER_JOIN - a) / (b - a));
-    return a < b ? [...join, pts[2], pts[3]] : [pts[0], pts[1], ...join];
+    const point = t => rigasArchPoint(t, u + (v - u) * (t - a) / (b - a));
+    const join = point(ARCH_RIVER_JOIN), shore = point(28.3);
+    return a < b ? [...join, ...shore] : [...shore, ...join];
   }
   return pts;
 }

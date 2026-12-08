@@ -60,9 +60,12 @@ function portal(K, t, side) {
         textured(P(v0, y0), P(v1, y0), P(v1, y2), P(v0, y1), stone[Math.floor(hash(id * 19) * stone.length)], v0, v1);
       }
     }
-    // Narrow end returns sink into the bank and close the silhouette from the side.
-    const deep = t - side * 0.64, y = Math.min(toe, ground(t, edge) - 0.18);
-    quad(K.plain, [P(edge, y), wallPoint(deep, edge, y), wallPoint(deep, edge, cap(edge)), P(edge, cap(edge))], concrete, [-sign * tz, 0, sign * tx]);
+    // Turn the ends into the embankment, away from the raised sidewalk.
+    const bankT = t + side * 0.34, bankV = edge + sign * 0.48;
+    const endY = Math.min(cap(edge) - 0.04, ground(archFaceT(t, edge), edge) - 0.025);
+    const bankY = Math.min(cap(edge) - 0.04, ground(archFaceT(bankT, bankV), bankV));
+    quad(K.plain, [P(edge, endY), wallPoint(bankT, bankV, bankY),
+      wallPoint(bankT, bankV, bankY + 0.03), P(edge, cap(edge))], concrete, n);
   }
   for (const [v, y, paths] of [
     [3.58, spring - 0.38, [
