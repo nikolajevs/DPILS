@@ -25,7 +25,9 @@ import { mkCanvas, toTex } from '../render/textures.js';
    - k 'box': the store is a building of its own; its cadastre part (the one holding p) is drawn here with the
      chain's walls, glazed front, canopy, board and, for the big ones, a pylon.
    - k 'osm': the same, but the building is missing from citydata (built after the cadastre extract), so its outline
-     o comes from OSM; the canopy parts that citydata has for it are dropped.
+     o comes from OSM; the canopy parts that citydata has for it are dropped. A building drawn whole by a model of its
+     own (model 'magistr', Kandavas iela 19) goes this way too: o is its citydata outline, so the generic house under it
+     is dropped while its walls still collide.
    - k 'in': the store is a tenant of a larger building drawn by the generic generator: its glazed front and board
      are laid on the wall that faces its entrance e, or the car park pk, or the nearest street.
    - k 'ditton' / 'solo': the store is in one of the two shopping centres modelled below.
@@ -47,7 +49,9 @@ const SHOPS = [
   { id: 'n1314059910', b: 'maxima', n: 'Maxima XX', a: 'Cietokšņa iela 60', k: 'box', style: 'maximaXX', p: [-1183.7, 844.8], e: [-1224.4, 804.6], pk: [-1151.2, 829.1] },
   { id: 'w115783101', b: 'mego', n: 'Mego', a: 'Inženieru iela 3', k: 'box', p: [1332.6, -1149.9], pk: [1358, -1134] },   // the long side on the street (photographs)
   { id: 'w238279628', b: 'mego', n: 'Mego', a: 'Valkas iela 1A', k: 'box', p: [1295.4, 316.8], pk: [1280, 310.4] },
-  { id: 'n9061242848', b: 'fixprice', n: 'Fix Price', a: 'Aveņu iela 26', k: 'osm', model: 'magistr', p: [-791.3, -2082.8], pk: [-823.8, -2101.3], o: [[-789.6, -2118], [-792.7, -2113.4], [-793.8, -2111.7], [-815.2, -2080.1], [-823.6, -2067.8], [-821.8, -2066.5], [-820.1, -2065.1], [-818.5, -2063.9], [-816.1, -2051], [-812, -2048.4], [-802.1, -2063.5], [-786.7, -2053.8], [-757.9, -2096.5], [-781.2, -2112.2], [-784.9, -2114.8], [-787.3, -2116.4]] },
+  { id: 'n9061242848', b: 'mego', n: 'Mego', a: 'Aveņu iela 26', k: 'osm', p: [-791.3, -2082.8], pk: [-823.8, -2101.3], o: [[-789.6, -2118], [-792.7, -2113.4], [-793.8, -2111.7], [-815.2, -2080.1], [-823.6, -2067.8], [-821.8, -2066.5], [-820.1, -2065.1], [-818.5, -2063.9], [-816.1, -2051], [-812, -2048.4], [-802.1, -2063.5], [-786.7, -2053.8], [-757.9, -2096.5], [-781.2, -2112.2], [-784.9, -2114.8], [-787.3, -2116.4]] },
+  // Kandavas iela 19 ("Magistrs", across the roundabout from Maxima XX): the whole building is drawn by magistrComplex on the citydata outline
+  { id: 'w161665542', b: 'fixprice', n: 'Fix Price', a: 'Kandavas iela 19', k: 'osm', model: 'magistr', p: [-1316.5, 784.5], o: [[-1311.7, 772.7], [-1344, 758.4], [-1351.3, 775], [-1329.8, 784.6], [-1332.4, 790.5], [-1321.7, 795.2]] },
   { id: 'n4141448659', b: 'mego', n: 'Mego', a: 'Vaļņu iela 27A', k: 'box', p: [-2071.9, -482.2], pk: [-2051.2, -488.9] },
   { id: 'n1707170884', b: 'mego', n: 'Mego', a: 'Viestura iela 60', k: 'in', p: [-992.5, 1158.7] },
   { id: 'n474748343', b: 'mego', n: 'Mego', a: 'Rīgas iela 9, Solo', k: 'solo', p: [-1382.5, 1183.3], e: [-1343.5, 1186.9] },
@@ -73,7 +77,7 @@ const STY = {
   // Mego (Inženieru iela 3 in Ķīmiķu ciemats, photographs sent by the owner of the project): light grey panels, a deep dark blue canopy along the
   // front with the hours in yellow, the name in big yellow letters on the wall above it
   mego: { h: 7.6, tex: 5, wall: '#b9bdc1', plinth: '#6c7074', glaze: 0.5, gTop: 3.6, canopy: 3.0, pylon: 'mego' },
-  fixprice: { h: 6.2 },   // Aveņu iela 26: the whole complex is drawn by magistrComplex, not storeBox
+  fixprice: { h: 6.2 },   // Kandavas iela 19: the whole building is drawn by magistrComplex, not storeBox
   top: { h: 9.0 },   // Arodu iela 21: the whole facade is drawn by topArodu, not storeBox
   // Beta (Šaurā iela 31, photographs sent by the owner of the project): buff brick, big windows in dark frames, a sloping canopy of blue profiled
   // sheet along the front, a low hipped roof of grey metal, the name in big letters on the roof
@@ -223,7 +227,7 @@ function shAtlas() {
       g.fillStyle = '#e7dfc6'; g.beginPath(); g.roundRect(X + 1.85 * PX, Y + 0.55 * PX, 1.3 * PX, 1.0 * PX, 0.4 * PX); g.fill();
       for (const [c, s] of [[g, '#3a9a3a'], [e, '#50c050']]) { c.fillStyle = s; c.beginPath(); c.ellipse(X + 2.9 * PX, Y + 0.95 * PX, 1.0 * PX, 0.22 * PX, -0.25, 0, 7); c.fill(); }
       text('SOLO', 0.4, 2.1, 4.2, 1.2, '#1f4fa3', { wt: 900, glow: '#3a74e0' }); R(0.4, 3.4, 4.2, 0.5, '#ffffff'); text('TIRDZNIECĪBAS PARKS', 0.5, 3.45, 4.0, 0.4, '#333333', { wt: 600, glow: '#000' }); }],
-    // ---- the Aveņu iela 26 complex ("Magistrs"): a Fix Price pavilion before a 1980s office block ----
+    // ---- Kandavas iela 19 ("Magistrs"): a Fix Price pavilion before a 1980s office block ----
     // a module of the office ribbon window: dark bronze frame, two tinted panes, a slim transom (photographs)
     ['ribbon', 1.6, 2.0, () => { glass(0, 0, 1.6, 2.0, ['#2b3a42', '#54666f', '#243038'], '#ffd9a0'); R(0, 0, 1.6, 0.07, '#4a3f33', 'metal'); R(0, 1.93, 1.6, 0.07, '#4a3f33', 'metal'); R(0, 0, 0.07, 2.0, '#4a3f33', 'metal'); R(1.53, 0, 0.07, 2.0, '#4a3f33', 'metal'); R(0.78, 0, 0.05, 2.0, '#4a3f33', 'metal'); R(0, 0.98, 1.6, 0.04, '#5a4d3e', 'metal'); }],
     // the pavilion curtain wall: a glazed module with the blue Fix Price band along the bottom and a poster inside
@@ -915,104 +919,140 @@ function solo(K) {
   K.clk.q(c.at(0, T + 1.7, -0.26), c.at(2.8, T + 1.7, -0.26), c.at(2.8, T + 2.5, -0.26), c.at(0, T + 2.5, -0.26), N_(c), [1, 0, 0, 0, 0, 1, 1, 1], LMWHITE, 1);
 }
 
-/* ---- Aveņu iela 26, the "Magistrs" complex (photographs sent by the owner): a long single-storey Fix Price
-   pavilion with a curved white metal roof and a glazed front stands along the street; behind it a 1980s office
-   block of cream render with continuous ribbon windows in dark bronze frames, a taller blank gable carrying the
-   big "BRĪVA VIETA JŪSU REKLĀMAI" billboard and the round LŪNA roof sign. Columnar thujas and junipers on the lawn. */
+/* ---- Kandavas iela 19, the "Magistrs" building across the roundabout from Maxima XX (photographs of the owner,
+   Mapillary panoramas of 25.05.2024). Its OSM outline (building 1000 of citydata, whose walls collide) is an L: a
+   35 × 18 m block along Sporta iela and, at its east end, a 12 × 6.6 m wing towards Kandavas iela. A single-storey Fix
+   Price pavilion fills the east end and the wing: a glazed curtain wall in dark frames with the blue Fix Price band, a
+   bullnose eave of white metal that rolls round the corners, the round F logo and FIX price on it over the door, a
+   landing with steps and a ramp with railings, the green totem. Behind it the three-storey 1980s office block of cream
+   render: shop windows on the raised ground floor (the tenants' door with its steps on the north front), continuous
+   ribbon windows in dark bronze frames on the two floors above, a blank west gable with small stair windows. Over the
+   wing a taller stair tower: a dark slit of windows on its south face, the big "BRĪVA VIETA JŪSU REKLĀMAI" billboard on
+   its east face over the pavilion roof, the round LŪNA sign on its roof. Thujas, junipers and a spruce by the pavilion. */
 function magistrComplex(K, S, gbc) {
-  const G = K.plain, o = S.o;
+  const G = K.plain, [A, B, C, D, E] = S.o;
+  // the frame of the building: s from the east end (A) along the north front to the west end (B), t from the north
+  // front southwards, towards Kandavas iela
+  const LS = Math.hypot(B[0] - A[0], B[1] - A[1]), es = [(B[0] - A[0]) / LS, (B[1] - A[1]) / LS];
+  let et = [-es[1], es[0]]; if ((C[0] - B[0]) * et[0] + (C[1] - B[1]) * et[1] < 0) et = [es[1], -es[0]];
+  const W = (s, t) => [A[0] + es[0] * s + et[0] * t, A[1] + es[1] * s + et[1] * t];
+  const loc = P => [(P[0] - A[0]) * es[0] + (P[1] - A[1]) * es[1], (P[0] - A[0]) * et[0] + (P[1] - A[1]) * et[1]];
+  const SW = LS, TB = loc(C)[1], SD = loc(D)[0], TS = loc(E)[1];   // the west gable, the block's south front, the wing's west side and south front
+  const SP = 7, T0 = TB - 3, T1 = TS - 1.5;   // the pavilion is s < SP (and the wing); the tower s SP..SD, t T0..T1
+  const HP = 4.2, R = 1.0, OV = 0.45, RT = HP + R, HO = 11.5, HT = 15.2, FL = 0.5;   // pavilion glazing, eave radius and overhang, its roof; office, tower; the pavilion floor
+  // a wall between two points of the frame whose outward side is (os, ot): its lmWF frame, its far end Q, u() the
+  // along-wall coordinate of a point of the frame
+  const face = (s0, t0, s1, t1, os, ot) => {
+    let P = W(s0, t0), Q = W(s1, t1); const ox = es[0] * os + et[0] * ot, oz = es[1] * os + et[1] * ot, F0 = lmWF(P, Q);
+    if (F0.nx * ox + F0.nz * oz < 0) [P, Q] = [Q, P];
+    const F = lmWF(P, Q); F.Q = Q; F.u = (s, t) => { const p = W(s, t); return (p[0] - P[0]) * F.tx + (p[1] - P[1]) * F.tz; };
+    F.span = (s0, t0, s1, t1) => { const a = F.u(s0, t0), b = F.u(s1, t1); return [Math.min(a, b), Math.max(a, b)]; };
+    return F; };
+  const ring = pts => { let r = new Float32Array(pts.map(([s, t]) => W(s, t)).flat()); if (area2(r) < 0) r = reversed(r); return r; };
   let sd = 20261; const rr = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
-  const CREAM = { tex: 1, col: hb('#e8e3d3'), plinth: 0.5, pcol: hb('#9a958a') };
-  const HO = 11.4, HT = 15.6, FH = 3.8, HP = 4.6;
-  const ringOf = pts => { let r = new Float32Array(pts.flat()); if (area2(r) < 0) r = reversed(r); return r; };
-  // ---- the office block (the big parallelogram; the narrow street strip is the pavilion) ----
-  const offPts = [o[2], o[3], o[6], o[7], o[8], o[9], o[10], o[11], o[12], o[13], o[14]];
-  const oring = ringOf(offPts); lmRegisterOutline([0, 0, 1, 0], offPts, 2);
+  const CREAM = { tex: 1, col: hb('#e8e3d3'), plinth: 0.6, pcol: hb('#9a958a') }, COR = hb('#cfc9b8'), ROOF = hb('#8d8a82'), STEP = hb('#b3b2ac'), RAIL = hb('#8b9095');
+  const RIB = [[5.45, 7.45], [8.75, 10.75]];   // the two ribbons of the upper floors
+  const ribbons = (ops, [u0, u1]) => { const m = Math.max(1, Math.round((u1 - u0) / 1.6)), mw = (u1 - u0) / m;
+    for (const [y0, y1] of RIB) for (let k = 0; k < m; k++) ops.push({ s0: u0 + k * mw + 0.06, s1: u0 + (k + 1) * mw - 0.06, y0, y1, d: 0.18, tile: CT.ribbon, det: KS.det, lit: rr() < 0.4 ? 1 : 0 }); };
+  const shopWins = (ops, [u0, u1], gap) => { const m = Math.max(1, Math.round((u1 - u0) / 3.6)), mw = (u1 - u0) / m;
+    for (let k = 0; k < m; k++) { const a = u0 + k * mw + 0.35, b = u0 + (k + 1) * mw - 0.35; if (gap && b > gap[0] && a < gap[1]) continue;
+      ops.push({ s0: a, s1: b, y0: 0.95, y1: 3.75, d: 0.2, tile: CT.glass, det: KS.det, lit: 1 }); } };
+  const cornice = (F, y) => lmBoxW(G, F, -0.1, F.L + 0.1, y - 0.16, y, -0.12, 0.3, COR);
   STATE.GBC = gbc;
-  const on = oring.length >> 1;
-  for (let i = 0; i < on; i++) {
-    const j = (i + 1) % on, P = [oring[2 * i], oring[2 * i + 1]], Q = [oring[2 * j], oring[2 * j + 1]], Fw = lmWF(P, Q), L = Fw.L; if (L < 0.5) continue;
-    const ops = [], long = L > 9;
-    if (long) {   // continuous ribbon windows wrap every long side, as in the photographs
-      const m = Math.max(1, Math.round(L / 1.6)), mw = L / m;
-      for (let f = 0; f < 3; f++) for (let k = 0; k < m; k++) ops.push({ s0: k * mw + 0.07, s1: (k + 1) * mw - 0.07, y0: f * FH + 1.15, y1: f * FH + 3.05, d: 0.18, tile: CT.ribbon, det: KS.det, lit: rr() < 0.4 ? 1 : 0 });
-    } else if (L > 5) {
-      const m = Math.max(1, Math.floor(L / 6));
-      for (let f = 1; f < 3; f++) for (let k = 0; k < m; k++) { const s = (k + 0.5) * L / m; ops.push({ s0: s - 0.7, s1: s + 0.7, y0: f * FH + 1.2, y1: f * FH + 2.7, d: 0.18, tile: CT.ribbon, det: KS.det, lit: rr() < 0.3 ? 1 : 0 }); }
+
+  // ---- the office block: s SP..SW, t 0..TB ----
+  { const F = face(SP, 0, SW, 0, 0, -1), ops = [], ud = F.u(SP + 13, 0);   // the north front; the tenants' door (the sushi bar)
+    ribbons(ops, F.span(SP + 0.5, 0, SW - 1.4, 0)); shopWins(ops, F.span(SP + 0.6, 0, SW - 1.2, 0), [ud - 1.5, ud + 1.5]);
+    ops.push({ s0: ud - 1.1, s1: ud + 1.1, y0: 0.6, y1: 3.5, d: 0.25, tile: CT.door, det: KS.det, lit: 1 });
+    lmWall(K, F.P, F.Q, 0, HO, ops, CREAM); cornice(F, HO);
+    lmBoxW(G, F, ud - 1.7, ud + 1.7, 0, 0.6, -1.3, 0, STEP); lmBoxW(G, F, ud - 1.7, ud + 1.7, 0, 0.4, -1.65, -1.3, STEP); lmBoxW(G, F, ud - 1.7, ud + 1.7, 0, 0.2, -2.0, -1.65, STEP);
+    for (const q of [ud - 1.6, ud + 1.6]) { lmBar(G, F.at(q, 0.2, -1.95), F.at(q, 0.6 + 0.95, -0.2), 0.05, RAIL); lmBar(G, F.at(q, 0.6, -0.2), F.at(q, 0.6 + 0.95, -0.2), 0.05, RAIL); lmBar(G, F.at(q, 0.2, -1.95), F.at(q, 1.15, -1.95), 0.05, RAIL); } }
+  { const F = face(SW, 0, SW, TB, 1, 0), L = F.L, ops = [], sq = (u, y, w, h) => ops.push({ s0: u - w / 2, s1: u + w / 2, y0: y, y1: y + h, d: 0.18, tile: CT.dark, det: KS.det, lit: rr() < 0.3 ? 1 : 0 });
+    for (const y of [5.9, 9.3]) sq(L * 0.25, y, 0.9, 0.9);   // the blank west gable: small windows and the stair slit
+    for (const y of [1.6, 5.4, 8.7]) sq(L * 0.6, y, 0.7, 1.4);
+    sq(L * 0.8, 4.7, 0.7, 5.8);
+    lmWall(K, F.P, F.Q, 0, HO, ops, CREAM); cornice(F, HO);
+    lmBoxW(G, F, L * 0.42 - 0.55, L * 0.42 + 0.55, 0.05, 2.2, -0.04, 0, hb('#5b6064')); }   // a steel service door
+  { const F = face(SD, TB, SW, TB, 0, 1), ops = [];   // the south front, west of the tower
+    ribbons(ops, F.span(SD + 0.5, TB, SW - 1.4, TB)); shopWins(ops, F.span(SD + 0.8, TB, SW - 1.2, TB));
+    lmWall(K, F.P, F.Q, 0, HO, ops, CREAM); cornice(F, HO); }
+  { const F = face(SP, 0, SP, T0, -1, 0), ops = [];   // the east wall over the pavilion roof
+    ribbons(ops, F.span(SP, 0.6, SP, T0 - 0.3)); lmWall(K, F.P, F.Q, RT - 0.1, HO, ops, CREAM); cornice(F, HO); }
+  flatPlain(G, [ring([[SP, 0], [SW, 0], [SW, TB], [SP, TB]])], HO - 0.2, ROOF, false);
+  for (const [s, t] of [[17, 6], [24, 12], [30, 5]]) { const [x, z] = W(s, t); box(G, x, z, es[0], es[1], 1.2, 0.8, HO - 0.2, HO + 0.9, hb('#a7abae')); }
+
+  // ---- the stair tower over the wing: the billboard over the pavilion, LŪNA on the roof ----
+  { const Fe = face(SP, T0, SP, T1, -1, 0), Fs = face(SP, T1, SD, T1, 0, 1), Fw = face(SD, T0, SD, T1, 1, 0), Fn = face(SP, T0, SD, T0, 0, -1);
+    const ops = [], mid = Fs.L / 2;
+    for (let y = RT + 0.5; y + 1.9 < HT - 0.6; y += 2.05) ops.push({ s0: mid - 0.75, s1: mid + 0.75, y0: y, y1: y + 1.9, d: 0.2, tile: CT.dark, det: KS.det, lit: rr() < 0.5 ? 1 : 0 });
+    lmWall(K, Fs.P, Fs.Q, RT - 0.1, HT, ops, CREAM);
+    lmWall(K, Fe.P, Fe.Q, RT - 0.1, HT, [], CREAM); lmWall(K, Fn.P, Fn.Q, HO - 0.3, HT, [], CREAM);
+    lmWall(K, Fw.P, Fw.Q, HP, HT, [], CREAM);   // the west face rises from the pavilion's west wall, edge to edge in one plane
+    for (const F of [Fe, Fs, Fw, Fn]) lmBoxW(G, F, -0.12, F.L + 0.12, HT - 0.18, HT, -0.14, 0.35, COR);
+    flatPlain(G, [ring([[SP, T0], [SD, T0], [SD, T1], [SP, T1]])], HT - 0.2, ROOF, false);
+    const bm = Fe.L / 2;
+    lmBoxW(G, Fe, bm - 3.2, bm + 3.2, 5.8, 14.2, -0.18, -0.02, hb('#3a3d40')); flat(Fe, bm - 3, bm + 3, 6.0, 14.0, -0.2, CT.billboard);
+    for (const q of [bm - 1.2, bm + 1.2]) lmBar(G, Fe.at(q, HT - 0.3, 0.6), Fe.at(q, HT + 2.6, 0.6), 0.1, hb('#4a4f53'));
+    lmBoxW(G, Fe, bm - 1.6, bm + 1.6, HT + 0.2, HT + 3.2, 0.3, 0.55, hb('#17181a')); flat(Fe, bm - 1.5, bm + 1.5, HT + 0.3, HT + 3.1, 0.28, CT.luna); }
+
+  // ---- the Fix Price pavilion: the east end (s 0..SP) and the wing (t TB..TS), glazed all round ----
+  const PAN = { tex: 5, col: hb('#d7d8d6'), plinth: 0.45, pcol: hb('#6c7074') };
+  const glazed = (F, uDoor) => { const m = Math.max(2, Math.round(F.L / 3)), mw = F.L / m, kd = uDoor === undefined ? -1 : Math.min(m - 1, Math.max(0, Math.floor(uDoor / mw))), ops = [];
+    for (let k = 0; k < m; k++) ops.push({ s0: k * mw + 0.05, s1: (k + 1) * mw - 0.05, y0: k === kd ? FL : 0.45, y1: HP - 0.15, d: 0.15, tile: k === kd ? CT.door : CT.fpGlass, det: KS.det, lit: 1 });
+    lmWall(K, F.P, F.Q, 0, HP, ops, PAN); return (kd + 0.5) * mw; };
+  const Ff = face(0, 0, 0, TS, -1, 0), ud = glazed(Ff, Ff.u(0, 4.6));   // the east front, the door near its north end
+  glazed(face(SP, 0, 0, 0, 0, -1)); glazed(face(0, TS, SD, TS, 0, 1));
+  { const F = face(SD, TB, SD, TS, 1, 0); lmWall(K, F.P, F.Q, 0, HP, [], PAN); lmBoxW(G, F, F.L / 2 - 0.55, F.L / 2 + 0.55, 0.05, 2.2, -0.04, 0, hb('#5b6064')); }
+  flatPlain(G, [ring([[SP, R - OV], [R - OV, R - OV], [R - OV, TS - R + OV], [SD - R + OV, TS - R + OV], [SD - R + OV, T1], [SP, T1]])], RT - 0.02, hb('#c9cacb'), false);
+  // the bullnose eave: a quarter round of white metal from the lip over the glazing up to the roof, swept along the free
+  // sides and turned round the three corners; capped where it meets the office and the tower
+  { const NS = 7, MET = hb('#eceded'), a = R - OV, prof = [];
+    for (let k = 0; k <= NS; k++) { const f = k / NS * Math.PI / 2; prof.push([-OV + R - R * Math.cos(f), HP + R * Math.sin(f), f]); }   // [inset from the wall, height, angle]
+    const path = [[SP, 0], [0, 0], [0, TS], [SD, TS], [SD, T1]], outs = [[0, -1], [-1, 0], [0, 1], [1, 0]];
+    const wv = ([os, ot]) => [es[0] * os + et[0] * ot, es[1] * os + et[1] * ot];
+    for (let i = 0; i < 4; i++) {
+      const p = path[i], q = path[i + 1], dl = Math.hypot(q[0] - p[0], q[1] - p[1]), dir = [(q[0] - p[0]) / dl, (q[1] - p[1]) / dl];
+      const tp = i > 0 ? a : 0, tq = i < 3 ? a : 0;   // the corners give way to the turned caps
+      const F = face(p[0], p[1], q[0], q[1], ...outs[i]), u0 = F.u(p[0] + dir[0] * tp, p[1] + dir[1] * tp), u1 = F.u(q[0] - dir[0] * tq, q[1] - dir[1] * tq);
+      for (let k = 0; k < NS; k++) { const [w0, y0, f0] = prof[k], [w1, y1, f1] = prof[k + 1], fm = (f0 + f1) / 2;
+        polyA(G, [F.at(u0, y0, w0), F.at(u1, y0, w0), F.at(u1, y1, w1), F.at(u0, y1, w1)], MET, F.nx * Math.cos(fm), Math.sin(fm), F.nz * Math.cos(fm)); }
+      lmBoxW(G, F, Math.min(u0, u1), Math.max(u0, u1), HP - 0.16, HP, -OV, 0, hb('#dfe0e1'));   // the fascia and the soffit under the lip
+      for (const [open, u, sg] of [[i === 0, u0, Math.sign(u0 - u1)], [i === 3, u1, Math.sign(u1 - u0)]]) if (open) {   // a quarter-disc cap on an open end
+        const c = F.at(u, HP, a); for (let k = 0; k < NS; k++) polyA(G, [c, F.at(u, prof[k][1], prof[k][0]), F.at(u, prof[k + 1][1], prof[k + 1][0])], MET, F.tx * sg, 0, F.tz * sg); }
     }
-    lmWall(K, P, Q, 0, HO, ops, CREAM);
-    lmBoxW(G, Fw, -0.1, L + 0.1, HO - 0.16, HO, -0.12, 0.3, hb('#cfc9b8'));
-  }
-  flatPlain(G, [oring], HO - 0.2, hb('#8d8a82'), false);
-  // rooftop units on the office
-  { const oc = inner(oring); for (const [a, b] of [[6, 4], [-8, -3], [12, -6]]) { const x = oc[0] + a, z = oc[1] + b; if (pip(x, z, oring)) box(G, x, z, 1, 0, 1.3, 0.9, HO - 0.2, HO + 1.0, hb('#a7abae')); } }
-  // ---- the blank gable tower with the billboard and the LŪNA sign (the NW corner, behind the pavilion) ----
-  { const P = o[3], Q = o[4], Fw = lmWF(Q, P), L = Fw.L, dep = 13, ix = -Fw.nx, iz = -Fw.nz;   // the street face looks NW; the tower body goes SE into the block
-    const c = [Q, P, [P[0] + ix * dep, P[1] + iz * dep], [Q[0] + ix * dep, Q[1] + iz * dep]];
-    for (let k = 0; k < 4; k++) lmWall(K, c[k], c[(k + 1) % 4], 0, HT, [], CREAM);
-    lmBoxW(G, Fw, -0.12, L + 0.12, HT - 0.18, HT, -0.14, 0.35, hb('#cfc9b8'));
-    flatPlain(G, [new Float32Array(c.flat())], HT - 0.2, hb('#8d8a82'), false);
-    // the billboard on the street face, above the pavilion roof
-    lmBoxW(G, Fw, L / 2 - 3.2, L / 2 + 3.2, 5.8, 14.2, -0.18, -0.02, hb('#3a3d40'));
-    flat(Fw, L / 2 - 3, L / 2 + 3, 6.0, 14.0, -0.2, CT.billboard);
-    // the round LŪNA sign standing over the roof
-    for (const q of [L / 2 - 1.2, L / 2 + 1.2]) lmBar(G, Fw.at(q, HT - 0.3, 0.3), Fw.at(q, HT + 2.6, 0.3), 0.1, hb('#4a4f53'));
-    lmBoxW(G, Fw, L / 2 - 1.6, L / 2 + 1.6, HT + 0.2, HT + 3.2, 0.18, 0.4, hb('#17181a'));
-    flat(Fw, L / 2 - 1.5, L / 2 + 1.5, HT + 0.3, HT + 3.1, 0.16, CT.luna);
-    // a roof ladder and railing on the gable
-    for (const q of [0.6, L - 0.6]) lmBar(G, Fw.at(q, HO, -0.25), Fw.at(q, HT + 0.4, -0.25), 0.07, hb('#7c8184'));
-    for (let y = HO + 0.4; y < HT; y += 0.4) lmBar(G, Fw.at(0.6, y, -0.25), Fw.at(L - 0.6, y, -0.25), 0.05, hb('#7c8184'));
-  }
-  // ---- the Fix Price pavilion: the street strip, glazed front, curved white barrel roof ----
-  const pavPts = [o[4], o[5], o[6], o[14], o[15], o[0], o[1], o[2], o[3]];
-  const pring = ringOf(pavPts); lmRegisterOutline([0, 0, 1, 0], pavPts, 2);
-  const po = obb(pring), ux = po.ux, uz = po.uz, vx = -uz, vz = ux, a = po.a, b = Math.max(po.b, 4.6);
-  const NW = [-0.83, -0.56], fs = (vx * NW[0] + vz * NW[1]) > 0 ? 1 : -1;   // the long side facing the street
-  const ctr = [po.cx, po.cz], at = (u, v, y) => [ctr[0] + ux * u + vx * v, y, ctr[1] + uz * u + vz * v], at2 = (u, v) => [ctr[0] + ux * u + vx * v, ctr[1] + uz * u + vz * v];
-  let FP = at2(-a, fs * b), FQ = at2(a, fs * b), Fw = lmWF(FP, FQ);
-  if (Fw.nx * NW[0] + Fw.nz * NW[1] < 0) { Fw = lmWF(FQ, FP); const t = FP; FP = FQ; FQ = t; }
-  const L = Fw.L, back = -fs;
-  // the side and back walls (light metal panel), the front fully glazed
-  const PAN = { tex: 5, col: hb('#d7d8d6'), plinth: 0.4, pcol: hb('#6c7074') };
-  const corners = [at2(-a, fs * b), at2(a, fs * b), at2(a, back * b), at2(-a, back * b)];
-  for (let k = 1; k < 4; k++) lmWall(K, corners[k], corners[(k + 1) % 4], 0, HP, [], PAN);
-  { const m = Math.max(2, Math.round(L / 3)), mw = L / m, md = Math.floor(m / 2), ops = [];
-    for (let k = 0; k < m; k++) ops.push({ s0: k * mw + 0.05, s1: (k + 1) * mw - 0.05, y0: 0.12, y1: HP - 0.25, d: 0.15, tile: k === md ? CT.door : CT.fpGlass, det: KS.det, lit: 1 });
-    lmWall(K, FP, FQ, 0, HP, ops, PAN);
-    // the blue band + the FIX price name and the round F logo on the fascia
-    lmBoxW(G, Fw, -0.2, L + 0.2, HP - 0.55, HP - 0.05, -0.32, -0.05, hb('#f4f5f4'));
-    const t = CT.fpSign, sw = 4.6, shh = sw * t.h / t.w, sc = L * 0.62;
-    flat(Fw, sc - sw / 2, sc + sw / 2, HP - 0.5, HP - 0.5 + shh, -0.34, t);
-    flat(Fw, sc - sw / 2 - 1.5, sc - sw / 2 - 0.1, HP - 0.55, HP + 0.85, -0.34, CT.fpLogo);
-    SHV.push({ n: 'Fix Price', a: S.a, x: Fw.at(L / 2, 0, 0)[0], z: Fw.at(L / 2, 0, 0)[2], nx: Fw.nx, nz: Fw.nz });
-    // the entrance: steps and an accessibility ramp with railings, the green totem
-    const ds = md * mw + mw / 2, floor = 0.5;
-    for (let k = 0; k < 3; k++) { const [x, , z] = Fw.at(ds, 0, -0.6 - k * 0.34); box(G, x, z, Fw.tx, Fw.tz, 1.6, 0.2, k * 0.16, k * 0.16 + 0.16, hb('#b3b2ac')); }
-    const r0 = Fw.at(ds + 2.2, floor, -0.4), r1 = Fw.at(ds + 5.2, 0, -0.4);
-    polyA(G, [r0, r1, [r1[0], 0.05, r1[2]], [r0[0], floor + 0.05, r0[2]]], hb('#b3b2ac'), Fw.nx, 0.3, Fw.nz);
-    for (const q of [ds + 2.2, ds + 3.7, ds + 5.2]) { const y = floor * (1 - (q - ds - 2.2) / 3); lmBar(G, Fw.at(q, y, -0.55), Fw.at(q, y + 0.9, -0.55), 0.05, hb('#8b9095')); }
-    lmBar(G, Fw.at(ds + 2.2, floor + 0.9, -0.55), Fw.at(ds + 5.2, 0.9, -0.55), 0.05, hb('#8b9095'));
-    { const [x, , z] = Fw.at(ds - 2.4, 0, -1.0); box(G, x, z, Fw.tx, Fw.tz, 0.5, 0.18, 0, 2.5, hb('#3a9a3a')); const P2 = lmWF([x - Fw.tx * 0.5, z - Fw.tz * 0.5], [x + Fw.tx * 0.5, z + Fw.tz * 0.5]); flat(P2, 0, 1.0, 0.2, 2.4, -0.19, CT.fpTotem); }
-  }
-  // the curved white barrel roof across the width, extruded along the length
-  { const rise = 2.1, seg = 12, bays = Math.max(4, Math.round(L / 3)), MET = hb('#e9eaeb');
-    const prof = []; for (let k = 0; k <= seg; k++) { const t = k / seg, v = -b + 2 * b * t; prof.push([v, HP + rise * Math.sin(Math.PI * t)]); }
-    for (let bi = 0; bi < bays; bi++) { const u0 = -a + (2 * a) * bi / bays, u1 = -a + (2 * a) * (bi + 1) / bays;
-      for (let k = 0; k < seg; k++) { const [v0, y0] = prof[k], [v1, y1] = prof[k + 1];
-        polyA(G, [at(u0, v0, y0), at(u1, v0, y0), at(u1, v1, y1), at(u0, v1, y1)], MET, 0, 1, 0); }
+    for (let i = 1; i < 4; i++) {   // the corners: the profile turned through a quarter round an axis set in by a from both walls
+      const n1 = wv(outs[i - 1]), n2 = wv(outs[i]), K0 = W(path[i][0], path[i][1]), X = [K0[0] - (n1[0] + n2[0]) * a, K0[1] - (n1[1] + n2[1]) * a], NT = 4;
+      const dv = th => [n1[0] * Math.cos(th) + n2[0] * Math.sin(th), n1[1] * Math.cos(th) + n2[1] * Math.sin(th)];
+      for (let j = 0; j < NT; j++) { const d0 = dv(j / NT * Math.PI / 2), d1 = dv((j + 1) / NT * Math.PI / 2), dm = dv((j + 0.5) / NT * Math.PI / 2);
+        for (let k = 0; k < NS; k++) { const [, y0, f0] = prof[k], [, y1, f1] = prof[k + 1], r0 = R * Math.cos(f0), r1 = R * Math.cos(f1), fm = (f0 + f1) / 2;
+          polyA(G, [[X[0] + d0[0] * r0, y0, X[1] + d0[1] * r0], [X[0] + d1[0] * r0, y0, X[1] + d1[1] * r0], [X[0] + d1[0] * r1, y1, X[1] + d1[1] * r1], [X[0] + d0[0] * r1, y1, X[1] + d0[1] * r1]], MET, dm[0] * Math.cos(fm), Math.sin(fm), dm[1] * Math.cos(fm)); }
+        polyA(G, [[X[0], HP - 0.02, X[1]], [X[0] + d0[0] * R, HP - 0.02, X[1] + d0[1] * R], [X[0] + d1[0] * R, HP - 0.02, X[1] + d1[1] * R]], hb('#dfe0e1'), 0, -1, 0); }   // the soffit under the turned lip
     }
-    // the eave fascia along the street side
-    lmBoxW(G, Fw, -0.25, L + 0.25, HP - 0.1, HP + 0.25, -0.45, -0.1, hb('#dfe0e1'));
-    flatPlain(G, [new Float32Array(corners.flat())], HP - 0.15, hb('#c9cacb'), false);
   }
-  // ---- the lawn in front: columnar thujas, junipers, a spruce, the advertising totem ----
-  const lawn = (u, d) => at(u, fs * (b + d), 0);
-  const thuja = (x, z, h, r0) => { lmLathe(G, x, z, 0, [[0.12, 0], [0.12, 0.4]], 6, hb('#5a4632'));
-    lmLathe(G, x, z, 0.3, [[r0, 0], [r0 * 0.85, h * 0.35], [r0 * 0.55, h * 0.7], [r0 * 0.22, h * 0.92], [0.03, h]], 9, hb('#2f4a2c')); };
-  for (const [u, d, h, r0] of [[-a * 0.7, 5, 8.5, 1.0], [-a * 0.45, 6.5, 9.5, 1.1], [-a * 0.1, 5.5, 8, 0.95], [a * 0.35, 6, 9, 1.05], [a * 0.7, 5, 7.5, 0.9]]) { const p = lawn(u, d); thuja(p[0], p[2], h, r0); }
-  for (const [u, d] of [[-a * 0.55, 3], [-a * 0.2, 3.5], [a * 0.15, 3], [a * 0.5, 3.5], [a * 0.8, 2.8]]) { const p = lawn(u, d); lmLathe(G, p[0], p[2], 0, [[1.3, 0], [1.0, 0.5], [0.3, 0.8]], 8, hb('#3c5236')); }
-  { const p = lawn(a * 0.9, 9); SHOP_TREES.push([p[0], p[2], 3, 0.7]); }
-  { const p = lawn(-a * 0.85, 8); const F2 = lmWF([p[0] - ux, p[2] - uz], [p[0] + ux, p[2] + uz]); lmBar(G, [p[0], 0, p[2]], [p[0], 3.2, p[2]], 0.12, hb('#6c7074')); lmBoxW(G, F2, -1.1, 1.1, 1.4, 3.4, -0.1, 0.05, hb('#f2f1ee')); flat(F2, -1.0, 1.0, 1.5, 3.3, -0.12, CT.billboard); }
+  // the name on the eave over the door: FIX price and the round F logo on the viewer's left
+  flat(Ff, ud - 2.9, ud + 1.5, HP + 0.05, HP + 1.15, -OV - 0.08, CT.fpSign); flat(Ff, ud + 1.6, ud + 2.95, HP - 0.05, HP + 1.3, -OV - 0.1, CT.fpLogo);
+  SHV.push({ n: 'Fix Price', a: S.a, x: Ff.at(ud, 0, 0)[0], z: Ff.at(ud, 0, 0)[2], nx: Ff.nx, nz: Ff.nz });
+  // the entrance: a landing before the door, steps off it and a ramp with railings along the front to the south
+  { const sg = Math.sign(Ff.u(0, 12) - Ff.u(0, 4.6)) || 1, ua = ud + sg * 1.6, ub = ud + sg * 6.2, l0 = Math.min(ud - sg * 1.5, ua), l1 = Math.max(ud - sg * 1.5, ua);
+    lmBoxW(G, Ff, l0, l1, 0, FL, -1.5, 0, STEP);
+    const s0 = Math.min(ud - sg * 1.5, ud + sg * 0.9), s1 = Math.max(ud - sg * 1.5, ud + sg * 0.9);
+    lmBoxW(G, Ff, s0, s1, 0, FL * 2 / 3, -1.85, -1.5, STEP); lmBoxW(G, Ff, s0, s1, 0, FL / 3, -2.2, -1.85, STEP);
+    polyA(G, [Ff.at(ua, FL, -0.02), Ff.at(ub, 0.03, -0.02), Ff.at(ub, 0.03, -1.35), Ff.at(ua, FL, -1.35)], STEP, 0, 1, 0);
+    polyA(G, [Ff.at(ua, 0, -1.35), Ff.at(ub, 0, -1.35), Ff.at(ub, 0.03, -1.35), Ff.at(ua, FL, -1.35)], STEP, Ff.nx, 0, Ff.nz);
+    const yAt = u => FL + (0.03 - FL) * (u - ua) / (ub - ua);
+    for (let k = 0; k <= 3; k++) { const u = ua + (ub - ua) * k / 3; lmBar(G, Ff.at(u, yAt(u), -1.3), Ff.at(u, yAt(u) + 0.95, -1.3), 0.05, RAIL); }
+    lmBar(G, Ff.at(ua, FL + 0.95, -1.3), Ff.at(ub, 0.98, -1.3), 0.05, RAIL);
+    lmBar(G, Ff.at(ua, FL + 0.95, -1.3), Ff.at(ud + sg * 0.9, FL + 0.95, -1.45), 0.05, RAIL);
+    // the green totem on the other side of the door
+    const [x, , z] = Ff.at(ud - sg * 2.6, 0, -2.4); box(G, x, z, Ff.tx, Ff.tz, 0.5, 0.18, 0, 2.5, hb('#3a9a3a'));
+    const P2 = lmWF([x - Ff.tx * 0.5, z - Ff.tz * 0.5], [x + Ff.tx * 0.5, z + Ff.tz * 0.5]); flat(P2, 0, 1.0, 0.2, 2.4, -0.19, CT.fpTotem); }
+
+  // ---- the planting: low junipers along the east front, columnar thujas at the corners of the pavilion, a spruce by the wing ----
+  const thuja = (x, z, h, r0) => { lmLathe(G, x, z, 0, [[0.1, 0], [0.1, 0.35]], 6, hb('#5a4632'));
+    lmLathe(G, x, z, 0.25, [[r0, 0], [r0 * 0.85, h * 0.35], [r0 * 0.55, h * 0.7], [r0 * 0.22, h * 0.92], [0.03, h]], 9, hb('#2f4a2c')); };
+  for (const [s, t, h, r0] of [[-3.3, 21.5, 4.6, 0.7], [SD + 1.4, TS - 1.0, 5.4, 0.75]]) { const [x, z] = W(s, t); thuja(x, z, h, r0); }
+  for (const [s, t] of [[-1.8, 11.5], [-2.0, 15.5], [-1.8, 19.5], [-1.9, 23.2]]) { const [x, z] = W(s, t); lmLathe(G, x, z, 0, [[1.0, 0], [0.8, 0.45], [0.25, 0.75]], 8, hb('#3c5236')); }
+  { const [x, z] = W(SD + 2.2, TB + 1.4); SHOP_TREES.push([x, z, 3, 0.75]); }
   STATE.GBC = null;
 }
 
