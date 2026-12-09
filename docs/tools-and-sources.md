@@ -8,7 +8,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
-| Claude | claude/magical-hamilton-fh8tt9 | Фото-текстуры земли (трава, асфальт, брусчатка, гравий) | src/render/textures.js, textures/detail_*.webp |
+| Claude | claude/smilsu-barriers-ring | PR #345: путепровод Smilšu iela — барьеры, кольцо, съезды | src/world/smilsu-overpass.js, src/world/street-tags.js, src/world/streets.js |
 
 ## Автономный цикл улучшений
 

@@ -31,11 +31,10 @@ const SM = { on: false, N: [[-597.9, 478.1], [-537.8, 468.7], [-510.3, 463.9], [
   xW: -597, xE: -268, yard: [-520, -412], CLR: 7.0, G: 0.06, pr: null, X0: -620, ST: 1 };
 // the west approach: Smiltenes iela on its embankment (both carriageways, the walkway) from the abutment westwards
 const RAMPS = [[[-596.8, 485.9], [-650.9, 478.2]], [[-596.8, 485.9], [-608.3, 489.9], [-655.3, 492.8]], [[-610.2, 487.2], [-628, 483], [-639, 475], [-657, 457], [-689, 424]], [[-596, 494], [-625, 507]]];
-// the noise wall of the slip road (OSM way 893051160) and the give-way lines at the roundabout's entries: a point on the
-// ring's outer edge and the way the traffic comes from
+// the noise wall of the slip road (OSM way 893051160); the give-way lines at the roundabout's entries are those of every
+// ring (src/world/signals.js, roundabouts)
 const WALL = [[-709.1, 352.4], [-680.8, 426.2], [-676.1, 433.1], [-637, 473.3], [-629.2, 478], [-620.3, 480.3]];
-const GIVE = [[-647, 478.8, -0.99, -0.14], [-681.2, 465, 0.14, 0.99]];   // x, z, the way the traffic runs
-// the two ramps between the bridge and the roundabout (OSM ways 701653833 in, 701653834 out), for the island between them
+// the two ramps between the bridge and the roundabout (OSM ways 701653833 in, 701653834 out), for the lines between them
 const IN = [[-596.8, 485.9], [-639.8, 485.3], [-650.9, 478.2]], OUT = [[-655.3, 492.8], [-633.1, 491.8], [-608.3, 489.9]];
 const lineZ = (P, x) => { const Q = P[0][0] < P[P.length - 1][0] ? P : P.slice().reverse(); return edgeZ(Q, x); };
 const fss = t => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
@@ -135,26 +134,15 @@ function lmSmilsu(K) {
         polyA(G, [[x0 - nx * 0.1, 4, z0 - nz * 0.1], [x1 - nx * 0.1, 4, z1 - nz * 0.1], [x1 + nx * 0.1, 4, z1 + nz * 0.1], [x0 + nx * 0.1, 4, z0 + nz * 0.1]], sh(WG, 1.05), 0, 1, 0);
         box(G, x0, z0, tx, tz, 0.1, 0.16, -0.4, 4.15, WP); }
       COL.add(ax, az, bx, bz, 0.15, 0); } }
-  // ---- the splitter island between the ramp into the roundabout and the ramp out of it: grass on a kerb 0.12 m high,
-  // from where the two lanes part (2.7 m from each line: the lane, its margin and the kerb) to the ring
-  { const zIn = x => lineZ(IN, x), zOut = x => lineZ(OUT, x), GR = hb('#6b8a4a'), KB = hb('#c9c6bd'), xs = [];
-    for (let x = -647; x <= -611; x += 1.5) xs.push(x);
-    const E = xs.map(x => { const a = zIn(x) + 2.75, b = zOut(x) - 2.75; return b - a > 0.3 ? [a, b] : null; });
-    for (let k = 0; k < xs.length - 1; k++) { const p = E[k], q = E[k + 1]; if (!p || !q) continue; const x0 = xs[k], x1 = xs[k + 1];
-      polyA(G, [[x0, 0.12, p[0]], [x1, 0.12, q[0]], [x1, 0.12, q[1]], [x0, 0.12, p[1]]], GR, 0, 1, 0);
-      polyA(G, [[x0, -0.05, p[0]], [x1, -0.05, q[0]], [x1, 0.12, q[0]], [x0, 0.12, p[0]]], KB, 0, 0, -1);
-      polyA(G, [[x0, -0.05, p[1]], [x1, -0.05, q[1]], [x1, 0.12, q[1]], [x0, 0.12, p[1]]], KB, 0, 0, 1); } }
-  // ---- the lines where the ramps still share the bridge's asphalt: a double centre line from the bridge to the nose of
-  // the island, edge lines along both outer edges
+  /* ---- the lines where the ramps still share the bridge's asphalt: a double centre line from the bridge to where they
+     part, edge lines along both outer edges. Further on the ground between them is the splitter island: their kerbs
+     bound it and round its nose at the ring (streets.js, ringArms) */
   { const zIn = x => lineZ(IN, x), zOut = x => lineZ(OUT, x), WH = hb('#e8e8e2');
     let tip = -647; for (let x = -611; x >= -647; x -= 0.5) if (zOut(x) - zIn(x) - 5.5 > 0.3) { tip = x; break; }
     const strip = (x0, x1, zf, w) => { for (let x = x0; x > x1 + 1e-6; x -= 1.5) { const xb = Math.max(x1, x - 1.5);
       polyA(G, [[x, 0.035, zf(x) - w / 2], [xb, 0.035, zf(xb) - w / 2], [xb, 0.035, zf(xb) + w / 2], [x, 0.035, zf(x) + w / 2]], WH, 0, 1, 0); } };
     for (const o of [-0.12, 0.12]) strip(SM.xW, tip, x => (zIn(x) + zOut(x)) / 2 + o, 0.1);
     strip(SM.xW, -622, x => zIn(x) - 2.4, 0.12); strip(SM.xW, -622, x => zOut(x) + 2.4, 0.12); }
-  // ---- give way at the entries to the roundabout: a row of white triangles across the lane, points towards the driver
-  for (const [x, z, dx, dz] of GIVE) { const l = Math.hypot(dx, dz), tx = dx / l, tz = dz / l, nx = -tz, nz = tx;
-    for (let k = -3; k <= 3; k++) { const c = k * 0.95; polyA(G, [[x + nx * (c - 0.3), 0.04, z + nz * (c - 0.3)], [x + nx * (c + 0.3), 0.04, z + nz * (c + 0.3)], [x - tx * 0.6 + nx * c, 0.04, z - tz * 0.6 + nz * c]], hb('#e8e8e2'), 0, 1, 0); } }
   // ---- the piers: three columns under a cap beam across the deck, every ~30 m, off the tracks
   const rails = []; for (const l of C.l) if (l[0] === 8) { const p = dec(l[2]); for (let i = 0; i < p.length - 2; i += 2) if (Math.max(p[i], p[i + 2]) > SM.xW - 5 && Math.min(p[i], p[i + 2]) < SM.xE + 5) rails.push(p.slice(i, i + 4)); }
   const offRail = (x, z) => rails.every(([ax, az, bx, bz]) => { const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)); return Math.hypot(x - ax - dx * t, z - az - dz * t) > 3.2; });
