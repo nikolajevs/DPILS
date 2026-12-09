@@ -44,7 +44,8 @@ function cube(b, x0, x1, y0, y1, z0, z1, col) {
 }
 function lampMaterial() {
   return std({ vertexColors: true, roughness: 1, metalness: 0, emissive: new THREE.Color(1.0, 0.8, 0.55), emissiveIntensity: 0 }, 'lamp', s => {
-    s.vertexShader = 'attribute vec2 aRL; varying vec2 vRL;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvRL = aRL;');
+    // a knocked lamp (src/world/poles.js) is tilted: its glass is dark (the instance's up no longer up)
+    s.vertexShader = 'attribute vec2 aRL; varying vec2 vRL;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvRL = aRL;\n#ifdef USE_INSTANCING\nvRL.y *= step( 0.95, instanceMatrix[ 1 ][ 1 ] );\n#endif');
     s.fragmentShader = 'varying vec2 vRL;\n' + s.fragmentShader.replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vRL.x;')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= vRL.y;');
   });
@@ -149,19 +150,19 @@ async function buildLamps() {
   return ok.length;
 }
 /* lamp k of the tile `lamps`, its foot at (x, by, z) in the tile's frame, its arm at angle a: knocked down
-   (src/world/poles.js) it turns th off the upright towards (fx, fz) about its foot, its arm turning flat on the way
-   (along the axis it falls about, the nearer way round); off the upright its light and its halo are out. light(): the
-   index of its light, halo(): [the halos of its tile, its instance] */
+   (src/world/poles.js) it turns th off the upright towards (fx, fz) about its foot (moved s metres that way), its arm
+   turning flat on the way (along the axis it falls about, the nearer way round); off the upright its light and its
+   halo are out. light(): the index of its light, halo(): [the halos of its tile, its instance] */
 function lampFall(lamps, k, x, by, z, a, light, halo) {
   const M = new THREE.Matrix4(), q = new THREE.Quaternion(), qf = new THREE.Quaternion(), qy = new THREE.Quaternion(), ax = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), p = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1);
   let dark = false, grown = false;
-  return { h: 8.2, set(th, fx, fz) {
+  return { h: 8.2, set(th, fx, fz, s = 0) {
     let d = Math.atan2(fx, fz) - a; d = Math.atan2(Math.sin(d), Math.cos(d)); if (d > Math.PI / 2) d -= Math.PI; else if (d < -Math.PI / 2) d += Math.PI;
     const t = Math.min(1, th / 1.2), yaw = a + d * t * t * (3 - 2 * t);
     qf.setFromAxisAngle(ax.set(fz, 0, -fx).normalize(), th); qy.setFromAxisAngle(up, yaw); q.multiplyQuaternions(qf, qy);
-    M.compose(p.set(x, by + 0.11 * Math.sin(th), z), q, S); lamps.setMatrixAt(k, M);
+    M.compose(p.set(x + fx * s, by + 0.11 * Math.sin(th), z + fz * s), q, S); lamps.setMatrixAt(k, M);
     lamps.instanceMatrix.addUpdateRange(k * 16, 16); lamps.instanceMatrix.needsUpdate = true;
-    if (!grown && th > 0) { grown = true; const bs = lamps.boundingSphere, r = p.set(x, by, z).distanceTo(bs.center) + 10; if (r > bs.radius) bs.radius = r; }
+    if (!grown && th > 0) { grown = true; const bs = lamps.boundingSphere, r = p.set(x, by, z).distanceTo(bs.center) + 26; if (r > bs.radius) bs.radius = r; }
     if (dark !== th > 0) {
       dark = th > 0; lampDark(light(), dark);
       const hl = halo(); if (hl) { const [m, i] = hl; if (dark) { m.getMatrixAt(i, M); hl.m = M.clone(); M.makeScale(0, 0, 0); } else M.copy(hl.m); m.setMatrixAt(i, M); m.instanceMatrix.needsUpdate = true; }
