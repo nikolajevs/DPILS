@@ -8,6 +8,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
+| Claude (magistr) | claude/magistr-building-map-010681 | Комплекс Magistrs — на Kandavas iela 19 (напротив Maxima XX), на Aveņu iela 26 снова Mego | src/landmarks/shops.js, docs/city-places.md |
 
 ## Автономный цикл улучшений
 
