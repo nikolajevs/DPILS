@@ -8,6 +8,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
+| Claude (invisible-wall) | claude/invisible-wall-collision-927bd3 | Невидимая стена на дороге у 18. novembra iela (55.8683, 26.5331) | коллизии, TBD |
 
 ## Автономный цикл улучшений
 
