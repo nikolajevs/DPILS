@@ -2,11 +2,12 @@ import * as THREE from 'three';
 import { FORT } from '../fortress/index.js';
 import { AREAS, M_LAND, M_MARK, WATER, WMASK, matBank, waterMask } from './data.js';
 import { SMALL_WATER, prepShore, waterDeep, waterDepth, waterMat } from './water.js';
-import { AREA_HEX, AREA_ORDER } from './palette.js';
+import { AREA_GRP, AREA_HEX, AREA_ORDER } from './palette.js';
 import { groundMaterial } from '../render/materials.js';
 import { detailTex } from '../render/textures.js';
 import { PATCHES, TERR, densify, inPatch, subTrisPaused, terrainH, waterLevel } from './terrain.js';
 import { CUT, cutFloor, cutInward, cutTouches } from './cutting.js';
+import { RING_AREAS } from './roundabouts.js';
 import { scene } from '../render/renderer.js';
 import { due, pause, rest } from '../core/pause.js';
 import { GB, polyA } from '../core/geometry.js';
@@ -26,6 +27,7 @@ const DEEP = 0.5, DEEP_MARGIN = 0.1;
 const TOP_CLEAR = 0.2;
 let DIP = null;   // per node of the height grid: how much deeper the deep grid goes (noteDips)
 let BASESUB = null;   // the subdivided base ground (flat/tris), reused to hug the top depth grid to the visible grass
+let VLOW = null;   // per vertex of BASESUB: how much lower the top grid goes there, under a street its chord would hide (groundDepth)
 let LANDSUB = null;   // the land-use colour layer (flat/tris), the other half of the visible ground
 /* The visible ground as a height field: the base ground and the land-use colour over it, each within its subTris tol of
    the bilinear heights but sagging under them on a crest by up to that tol. A paving ribbon laid on the bilinear heights
@@ -81,14 +83,15 @@ function groundSurf(x, z) {
 }
 function releaseGroundSurf() { GS = null; LANDSUB = null; }
 /* The ground layers lie within their tol of the ground (subTris: 0.35 m), so above a grid DEEP under it. A triangle
-   that got as small as subTris cuts (12 m) can dip deeper under a sharp edge: the grid is lowered under it, on the nodes
-   of the cells it touches, by what it dips deeper (dip: per node of the height grid, in metres). */
+   that got as small as subTris cuts (TERR.mt: 3 m on the 5 m grid) can dip deeper under a sharp edge: the grid is
+   lowered under it, on the nodes of the cells it touches, by what it dips deeper (dip: per node of the height grid, in
+   metres). */
 async function noteDips(flat, tris, dip) {
   const nx = TERR.nx, nz = TERR.nz, s = TERR.s, n = 8;
   for (let t = 0; t < tris.length; t += 3) {
     if ((t & 4095) === 0 && due()) await pause();
     const a = tris[t], b = tris[t + 1], c = tris[t + 2], ax = flat[2 * a], az = flat[2 * a + 1], bx = flat[2 * b], bz = flat[2 * b + 1], cx = flat[2 * c], cz = flat[2 * c + 1];
-    if (Math.max(Math.hypot(bx - ax, bz - az), Math.hypot(cx - bx, cz - bz), Math.hypot(ax - cx, az - cz)) > 12.01) continue;
+    if (Math.max(Math.hypot(bx - ax, bz - az), Math.hypot(cx - bx, cz - bz), Math.hypot(ax - cx, az - cz)) > TERR.mt + 0.01) continue;
     const x0 = Math.min(ax, bx, cx), x1 = Math.max(ax, bx, cx), z0 = Math.min(az, bz, cz), z1 = Math.max(az, bz, cz); if (inPatch(x0, z0, x1, z1)) continue;
     const ha = terrainH(ax, az), hb = terrainH(bx, bz), hc = terrainH(cx, cz); let e = 0;
     for (let i = 0; i <= n; i++) for (let j = 0; i + j <= n; j++) { const u = i / n, v = j / n; e = Math.max(e, terrainH(ax + (bx - ax) * u + (cx - ax) * v, az + (bz - az) * u + (cz - az) * v) - ha - (hb - ha) * u - (hc - ha) * v); }
@@ -177,7 +180,7 @@ async function terrainDepth(dip) {
       keep.push(a, b, c);
     }
     top.ensure(F.length / 2);
-    for (let i = 0; i < F.length; i += 2) top.vert(F[i], (DEEP + 0.4) - offAt(F[i], F[i + 1]) - TOP_CLEAR, F[i + 1], 0, 1, 0, C0);
+    for (let i = 0; i < F.length; i += 2) top.vert(F[i], (DEEP + 0.4) - offAt(F[i], F[i + 1]) - TOP_CLEAR - (VLOW ? VLOW[i >> 1] : 0), F[i + 1], 0, 1, 0, C0);
     for (let t = 0; t < keep.length; t += 3) top.triUp(keep[t], keep[t + 1], keep[t + 2]);
   } else {
     top.ensure(nx * nz);
@@ -242,6 +245,7 @@ async function buildGround() {
   await prepShore();   // the distance from the banks that waterDeep and the water read, in parts (src/world/water.js)
   const colors = {}; for (const k in AREA_HEX) colors[k] = hb(AREA_HEX[k]);
   const land = new GB(false), wet = [[[], []], [[], []]], bank = new GB(false);   // the water: [positions, indices] with the field of src/world/water.js, then the small ponds
+  let grpN = new Uint8Array(1 << 16);   // the kind of ground of each vertex of the land, for its macro field (AREA_GRP)
   for (let n = 0; n < AREAS.length; n++) {
     if (due()) await pause();
     const a = AREAS[n], tr0 = triangulate(a.rings), { flat, tris } = TERR.on ? await subTrisPaused(tr0.flat, tr0.tris, a.cls === 0 ? 0.4 : 0.35) : tr0;
@@ -268,10 +272,13 @@ async function buildGround() {
       for (let i = 0; i < tris.length; i += 3) LANDSUB.tris.push(tris[i] + w0, tris[i + 1] + w0, tris[i + 2] + w0); }
     const v0 = land.v, col = sh(colors[a.cls], 0.94 + rnd(n, 3) * 0.12);
     land.ensure(flat.length / 2);
+    if (grpN.length < v0 + flat.length / 2) { const g2 = new Uint8Array(Math.max(grpN.length * 2, v0 + flat.length / 2)); g2.set(grpN); grpN = g2; }
+    grpN.fill(AREA_GRP[a.cls] || 0, v0, v0 + flat.length / 2);
     for (let i = 0; i < flat.length; i += 2) land.vert(flat[i], 0, flat[i + 1], 0, 1, 0, col);
     for (let i = 0; i < tris.length; i += 3) land.triUp(v0 + tris[i], v0 + tris[i + 1], v0 + tris[i + 2]);
   }
-  await rest(); const lm = land.mesh(M_LAND); if (lm) { lm.renderOrder = -40; lm.frustumCulled = false; lm.receiveShadow = true; scene.add(lm); }
+  const nv = land.v;
+  await rest(); const lm = land.mesh(M_LAND); if (lm) { lm.geometry.setAttribute('aGrp', new THREE.BufferAttribute(grpN.slice(0, nv), 1, true)); lm.renderOrder = -40; lm.frustumCulled = false; lm.receiveShadow = true; scene.add(lm); }
   buildGroundSurf();   // the drawn ground as a height field, for the paving laid on it (src/world/streets.js)
   // before the ground colour layers: the bank writes depth, so the grass drawn over it hides the bank behind a hummock
   const bm = bank.mesh(matBank); if (bm) { bm.renderOrder = -55; bm.frustumCulled = false; scene.add(bm); }
@@ -286,34 +293,87 @@ async function buildGround() {
 }
 
 /* After the streets, sidewalks, rails and paved grounds (src/world/streets.js, src/landmarks/), the depth grids. Across
-   a street its ribbon is straight while the ground may arch under it (up to 1.5 m on a crowned dam): the deep grid is
-   lowered there too, so that it does not hide the street. A look at the midpoints of the sides and the middle of each
-   of their triangles, and where those sag more than TOP_CLEAR - 0.15 under the terrain, the lattice of noteDips: DIP
-   then carries the surface grid (TOP_CLEAR under the base) below the ribbon with a 0.15 m margin. */
+   a street its ribbon is straight while the ground may arch under it (up to 1.5 m on a crowned dam): the grids are
+   lowered there (DIP), so that they do not hide the street, with a 0.15 m margin under it. A look at the midpoints of
+   the sides and the middle of each triangle picks those that sag more than TOP_CLEAR - 0.15 under the terrain; such a
+   triangle is cut into pieces no longer than a cell, and each piece lowers only the nodes under itself by its own sag.
+   Lowered over the box of the whole triangle by its deepest sag, as it was, a sidewalk hundreds of metres long sagging
+   metres under a bank sank the grids that much over the whole box: every hill, bank and embankment around it let the
+   houses and the trees behind show through its slopes. A piece more than DIP_MAX under the ground lowers nothing: it is
+   buried, and the grass over it is what is seen there. */
+const DIP_MAX = 1.5;
 async function groundDepth() {
   if (!TERR.on) return;
-  const nx = TERR.nx, nz = TERR.nz, s = TERR.s, H = terrainH, n = 8, list = [];
+  const nx = TERR.nx, nz = TERR.nz, s = TERR.s, H = terrainH, m = 4, list = [], S = [];
   scene.updateMatrixWorld(true);
   scene.traverse(o => {
     const mt = o.material; if (!o.isMesh || !(o.renderOrder > -50 && o.renderOrder < -29.5) || o.renderOrder === -40 || !o.geometry.index || !mt || Array.isArray(mt) || mt.colorWrite === false || mt.transparent || mt === M_MARK) return;   // the markings lie on the asphalt and the sidewalks, which have lowered the grid under them
     list.push(o);
   });
+  const lower = (x0, z0, x1, z1, d) => {
+    for (let j = Math.max(0, Math.floor((z0 - TERR.z0) / s)), j1 = Math.min(nz - 1, Math.ceil((z1 - TERR.z0) / s)); j <= j1; j++)
+      for (let i = Math.max(0, Math.floor((x0 - TERR.x0) / s)), i1 = Math.min(nx - 1, Math.ceil((x1 - TERR.x0) / s)); i <= i1; i++) if (DIP[j * nx + i] < d) DIP[j * nx + i] = d; };
+  /* The top grid is the base ground lowered TOP_CLEAR (terrainDepth), and the base ground keeps only within 0.35 m of the
+     heights (subTris): over a shallow hollow its chord can stand more than TOP_CLEAR above a street that follows the
+     heights, and the grid then hides the asphalt. The roundabouts are drawn as true circles (src/world/roundabouts.js),
+     off the lines of OSM, and at Kandavas iela the grass covered the mouth of an approach. Round each ring (RING_AREAS)
+     the base triangle under the corners and the middle of every street triangle is found; where its chord stands more
+     than TOP_CLEAR - 0.05 above the street, the corners of that base triangle go down by the difference in the top grid
+     (VLOW), up to DIP_MAX. Only there: under every street of the city the look-up would cost seconds of loading. */
+  const BF = BASESUB && RING_AREAS.length ? BASESUB.flat : null, BT = BASESUB ? BASESUB.tris : null, BC = 16, bKey = (x, z) => Math.floor((x + 8192) / BC) * 2048 + Math.floor((z + 8192) / BC);
+  const nearRing = (x0, z0, x1, z1) => { for (const [x, z, r] of RING_AREAS) if (x1 > x - r && x0 < x + r && z1 > z - r && z0 < z + r) return true; return false; };
+  let BH = null; const BCELL = new Map();
+  if (BF) {
+    VLOW = new Float32Array(BF.length >> 1); BH = new Float32Array(BF.length >> 1);
+    for (let t = 0; t < BT.length; t += 3) {
+      if ((t & 16383) === 0 && due()) await pause();
+      const a = BT[t], b = BT[t + 1], c = BT[t + 2];
+      const x0 = Math.min(BF[2 * a], BF[2 * b], BF[2 * c]), x1 = Math.max(BF[2 * a], BF[2 * b], BF[2 * c]), z0 = Math.min(BF[2 * a + 1], BF[2 * b + 1], BF[2 * c + 1]), z1 = Math.max(BF[2 * a + 1], BF[2 * b + 1], BF[2 * c + 1]);
+      if (!nearRing(x0, z0, x1, z1)) continue;
+      for (const v of [a, b, c]) if (!BH[v]) BH[v] = H(BF[2 * v], BF[2 * v + 1]) || 1e-6;
+      const i0 = Math.floor((x0 + 8192) / BC), i1 = Math.floor((x1 + 8192) / BC), j0 = Math.floor((z0 + 8192) / BC), j1 = Math.floor((z1 + 8192) / BC);
+      for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const k = i * 2048 + j; let l = BCELL.get(k); if (!l) BCELL.set(k, l = []); l.push(t); }
+    }
+  }
+  // the base triangle under (x, z) and the height of its chord there, into CH ([t, h]); false where there is none
+  const CH = [0, 0];
+  const chordAt = (x, z) => { const l = BCELL.get(bKey(x, z)); if (!l) return false;
+    for (let q = 0; q < l.length; q++) { const t = l[q], a = BT[t], b = BT[t + 1], c = BT[t + 2], ax = BF[2 * a], az = BF[2 * a + 1];
+      const ux = BF[2 * b] - ax, uz = BF[2 * b + 1] - az, vx = BF[2 * c] - ax, vz = BF[2 * c + 1] - az, den = ux * vz - uz * vx; if (Math.abs(den) < 1e-9) continue;
+      const s = ((x - ax) * vz - (z - az) * vx) / den, r = (ux * (z - az) - uz * (x - ax)) / den; if (s < -1e-6 || r < -1e-6 || s + r > 1 + 1e-6) continue;
+      CH[0] = t; CH[1] = BH[a] + (BH[b] - BH[a]) * s + (BH[c] - BH[a]) * r; return true; }
+    return false; };
+  const SAMP = [0, 0, 1, 0, 0, 1, 1 / 3, 1 / 3];
   for (const o of list) {
     const A = o.geometry.attributes.position.array, I = o.geometry.index.array, e = o.matrixWorld.elements, ox = e[12], oy = e[13], oz = e[14];
     for (let t = 0; t < I.length; t += 3) {
       if ((t & 1023) === 0 && due()) await pause();
       const a = 3 * I[t], b = 3 * I[t + 1], c = 3 * I[t + 2], ax = A[a] + ox, az = A[a + 2] + oz, bx = A[b] + ox, bz = A[b + 2] + oz, cx = A[c] + ox, cz = A[c + 2] + oz;
-      const x0 = Math.min(ax, bx, cx), x1 = Math.max(ax, bx, cx), z0 = Math.min(az, bz, cz), z1 = Math.max(az, bz, cz); if (inPatch(x0, z0, x1, z1)) continue;
+      if (inPatch(Math.min(ax, bx, cx), Math.min(az, bz, cz), Math.max(ax, bx, cx), Math.max(az, bz, cz))) continue;
       const ya = A[a + 1] + oy + H(ax, az), yb = A[b + 1] + oy + H(bx, bz), yc = A[c + 1] + oy + H(cx, cz);
+      if (BF && nearRing(Math.min(ax, bx, cx), Math.min(az, bz, cz), Math.max(ax, bx, cx), Math.max(az, bz, cz))) for (let k = 0; k < 8; k += 2) { const u = SAMP[k], v = SAMP[k + 1], x = ax + (bx - ax) * u + (cx - ax) * v, z = az + (bz - az) * u + (cz - az) * v;
+        if (!chordAt(x, z)) continue; const d = CH[1] - (ya + (yb - ya) * u + (yc - ya) * v) - (TOP_CLEAR - 0.05); if (d <= 0 || d > DIP_MAX) continue;
+        for (let w = 0; w < 3; w++) { const vi = BT[CH[0] + w]; if (VLOW[vi] < d) VLOW[vi] = d; } }
       const gap = (u, v) => H(ax + (bx - ax) * u + (cx - ax) * v, az + (bz - az) * u + (cz - az) * v) - ya - (yb - ya) * u - (yc - ya) * v;
       if (Math.max(gap(0.5, 0), gap(0.5, 0.5), gap(0, 0.5), gap(1 / 3, 1 / 3)) < TOP_CLEAR - 0.15) continue;
-      let d = 0; for (let i = 0; i <= n; i++) for (let j = 0; i + j <= n; j++) d = Math.max(d, gap(i / n, j / n));
-      d += 0.15 - TOP_CLEAR; if (d <= 0) continue;
-      for (let j = Math.max(0, Math.floor((z0 - TERR.z0) / s)), j1 = Math.min(nz - 1, Math.ceil((z1 - TERR.z0) / s)); j <= j1; j++)
-        for (let i = Math.max(0, Math.floor((x0 - TERR.x0) / s)), i1 = Math.min(nx - 1, Math.ceil((x1 - TERR.x0) / s)); i <= i1; i++) if (DIP[j * nx + i] < d) DIP[j * nx + i] = d;
+      // pieces: x, z and the ribbon's height at their corners, halved across the longest side down to a cell
+      S.length = 0; S.push(ax, az, ya, bx, bz, yb, cx, cz, yc);
+      while (S.length) {
+        const qy = S.pop(), qz = S.pop(), qx = S.pop(), py = S.pop(), pz = S.pop(), px = S.pop(), ry = S.pop(), rz = S.pop(), rx = S.pop();
+        const l0 = (px - rx) ** 2 + (pz - rz) ** 2, l1 = (qx - px) ** 2 + (qz - pz) ** 2, l2 = (rx - qx) ** 2 + (rz - qz) ** 2, L = Math.max(l0, l1, l2);
+        if (L > s * s) {
+          if (L === l0) { const hx = (rx + px) / 2, hz = (rz + pz) / 2, hy = (ry + py) / 2; S.push(rx, rz, ry, hx, hz, hy, qx, qz, qy, hx, hz, hy, px, pz, py, qx, qz, qy); }
+          else if (L === l1) { const hx = (px + qx) / 2, hz = (pz + qz) / 2, hy = (py + qy) / 2; S.push(px, pz, py, hx, hz, hy, rx, rz, ry, hx, hz, hy, qx, qz, qy, rx, rz, ry); }
+          else { const hx = (qx + rx) / 2, hz = (qz + rz) / 2, hy = (qy + ry) / 2; S.push(qx, qz, qy, hx, hz, hy, px, pz, py, hx, hz, hy, rx, rz, ry, px, pz, py); }
+          continue;
+        }
+        let d = 0; for (let i = 0; i <= m; i++) for (let j = 0; i + j <= m; j++) { const u = i / m, v = j / m;
+          d = Math.max(d, H(rx + (px - rx) * u + (qx - rx) * v, rz + (pz - rz) * u + (qz - rz) * v) - ry - (py - ry) * u - (qy - ry) * v); }
+        d += 0.15 - TOP_CLEAR; if (d > 0 && d <= DIP_MAX) lower(Math.min(rx, px, qx), Math.min(rz, pz, qz), Math.max(rx, px, qx), Math.max(rz, pz, qz), d);
+      }
     }
   }
-  await rest(); await terrainDepth(DIP);
+  await rest(); await terrainDepth(DIP); VLOW = null;
 }
 
 export { buildGround, groundDepth, groundSurf, releaseGroundSurf };

@@ -4,7 +4,7 @@
    the same function, so online a bullet, a grenade and a bot pass a courtyard or a passage exactly where they pass it
    in the training game and where the body walks. No imports from the page: Node runs this file on the server.
 
-   RULE: every through-passage in a building must be passable — see README «Проезды сквозь здания» and CLAUDE.md.
+   RULE: every through-passage in a building must be passable — see docs/city-streets.md «Проезды сквозь здания» and CLAUDE.md.
    When a new block with a passage is modelled, register its holes in passageHolesOf: the model, the body, the shots,
    the grenades and the bots then all open it, in the page and on the server. */
 

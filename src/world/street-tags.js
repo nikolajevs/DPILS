@@ -81,6 +81,12 @@ const TAGS = [
   [701653837, -610.2, 487.2, -689.1, 424.2, { oneway: true, lanes: 1, gore: 22 }],
   [701653832, -665.4, 463.9, -685.4, 435.5, { oneway: true, lanes: 1 }],
   [806911993, -685.4, 435.5, -680.6, 469, { oneway: true, lanes: 1 }],
+  /* Vienības iela in front of the Unity House, from Rīgas iela to Saules iela (OSM ways 233139569 and the one-way link
+     1025572401 into the node: surface=paved, motor_vehicle=destination): a shared street paved wall to wall with the
+     tram rails flush in it (Mapillary panoramas, July 2021). No asphalt, kerb, sidewalk or line; the landmark lays the
+     floor (src/landmarks/vienibas-rigas.js). */
+  [233139569, -1486.4, 1394.6, -1528.0, 1333.1, { paved: true }],
+  [1025572401, -1528.0, 1333.1, -1539.7, 1330.4, { paved: true }],
 ];
 /* Nodes of 18. novembra iela, from the same reading (x, z on the centre line of a carriageway):
    - SIGNALS: traffic lights. 'j' a node highway=traffic_signals (at a junction, or on each one-way carriageway before

@@ -9,7 +9,7 @@
    of sight to where it was last seen, turns on an unseen attacker that hit it, picks up the kits and ammo it needs,
    reloads when safe, throws a grenade at a cluster and a napalm at an enemy who sits still, keeps out of the fire
    and comes back after the death by itself. */
-import { FALL, HIT, INV, NADE, NAPALM, SIEGE, SMOKE, bulletDrop, fireHeat, smokeCore, smokeDepth } from './combat.mjs';
+import { FALL, HIT, INV, NADE, NADE_STEP, NAPALM, SIEGE, SMOKE, bulletDrop, fireHeat, smokeCore, smokeDepth } from './combat.mjs';
 const NAMES = ['Андрис', 'Янис', 'Артур', 'Лиена', 'Виктор', 'Ольга', 'Эдгар', 'Дайна', 'Максим', 'Илзе', 'Роман', 'Кристап', 'Анна', 'Игорь', 'Мартиньш', 'Светлана'];
 // sigma: the aim error in radians — tuned for the small hitboxes (a torso half a metre wide, a head 0.36 m), so the
 // error is about half of what it was against the old metre-wide capsule; head: the share of shots aimed at the head
@@ -24,7 +24,7 @@ const rnd = (a, b) => a + Math.random() * (b - a), gauss = () => { let s = 0; fo
 export const botName = i => NAMES[i % NAMES.length] + (i < NAMES.length ? '' : ' ' + (1 + (i / NAMES.length | 0))) + ' (бот)';
 
 // ---- the guns and how each is fought (indices of WEAPONS: 0 rifle, 1 shotgun, 2 sniper, 3 pistol, 4 machine gun,
-// 5 M4A1, 6 SCAR-L, 7 AR-15)
+// 5 M4A1, 6 SCAR-L, 7 AR-15; 8, the RG-6 grenade launcher, is the players' alone — selectWeapon skips it)
 // want: the distance the gun likes to keep; core: where it is at its best; outer: past this it is a poor choice.
 const WANT = [28, 8, 90, 14, 55, 26, 32, 45];
 const CORE = [[12, 90], [0, 14], [60, 250], [4, 25], [25, 90], [10, 85], [12, 95], [20, 140]];
@@ -99,7 +99,7 @@ export function createBrain(g) {
     while (idx < cells.length) { let far = idx; for (let t = cells.length - 1; t > idx; t--) if (lineFree(at[0], at[1], cells[t][0], cells[t][1])) { far = t; break; } out.push(cells[far]); at = cells[far]; idx = far + 1; }
     return out;
   }
-  const lowAmmo = p => p.reserve[p.wep] <= 0 || p.reserve.reduce((a, b) => a + b, 0) < 40;
+  const lowAmmo = p => p.reserve[p.wep] <= 0 || p.reserve.reduce((a, b, i) => a + (g.WEAPONS[i] && g.WEAPONS[i].launcher ? 0 : b), 0) < 40;   // the launcher's rounds are not the bots' ammo
   // a pickup the bot wants and can reach: a kit when hurt and the belt not full, ammo when dry, a grenade when the belt
   // is short, a smoke when it has none to cover a retreat with, a napalm when it has none to smoke a camper out with.
   // The nearest within 45 m.
@@ -156,7 +156,7 @@ export function createBrain(g) {
     if (!p.loadout.includes(p.wep)) g.equip(p, p.wep);
     let best = -1, bs = -1;
     for (let w = 0; w < g.WEAPONS.length; w++) {
-      if (!ammo(w)) continue;
+      if (!ammo(w) || g.WEAPONS[w].launcher) continue;   // the grenade launcher (RG-6) is the players' alone: the bots fight with the guns
       const s = fit(w, dist) * (w === b.role ? 2 : 1) * (w === p.wep ? 1.2 : 1);
       if (s > bs) { bs = s; best = w; }
     }
@@ -221,11 +221,22 @@ export function createBrain(g) {
     }
     return sw ? { x: sx / sw, z: sz / sw, zone } : null;
   }
-  // where a throw from p along u (unit) at speed sp lies when its fuse runs out: the server's own flight (physics.mjs)
+  // where a throw from p along u (unit) at speed sp is when its fuse runs out: the server's own flight (physics.mjs,
+  // by its own step) — { p, wet } (wet: it went into the water)
   function landing(p, u, sp, fuseMs) {
     const n = { p: [p.x + u[0] * 0.6, p.y - 0.2 + u[1] * 0.6, p.z + u[2] * 0.6], v: [u[0] * sp, u[1] * sp + NADE.loft * sp, u[2] * sp] };
-    for (let t = 0; t < fuseMs; t += 1000 / 30) world.stepNade(n, 1 / 30, NADE.g);
-    return n.p;
+    for (let t = 0; t < fuseMs - 1e-6; t += NADE_STEP * 1000) { world.stepNade(n, NADE_STEP, NADE.g); if (n.rest) break; }
+    return n;
+  }
+  // the speed of a throw along u that comes to rest nearest (x, z) when the fuse runs out, by the server's own flight: a
+  // coarse sweep, then closer round the best. ok(n) may refuse a throw (into the water, onto the bot itself). { sp, d }
+  // or null
+  function sweepThrow(p, u, x, z, fuseMs, ok) {
+    let best = null, bd = 1e9;
+    const tryAt = sp => { const n = landing(p, u, sp, fuseMs), d = Math.hypot(n.p[0] - x, n.p[2] - z); if (d < bd && ok(n)) { bd = d; best = sp; } };
+    for (let sp = NADE.minSpeed; sp <= NADE.maxSpeed; sp += 1.5) tryAt(sp);
+    for (const h of [0.75, 0.375]) { const c = best; if (c != null) { tryAt(Math.max(NADE.minSpeed, c - h)); tryAt(Math.min(NADE.maxSpeed, c + h)); } }
+    return best == null ? null : { sp: best, d: bd };
   }
   function visible(p, q, cores = smokeCores(g.now())) {
     const dx = q.x - p.x, dz = q.z - p.z, dy = (q.y - 0.5) - p.y, d = Math.hypot(dx, dy, dz);
@@ -458,15 +469,9 @@ export function createBrain(g) {
     if (!L.nades || !(p.napalms > 0) || now - cs.at < 2500 || hd < 10 || hd > 26 || now - p.lastNade < NADE.cooldownMs || now < (b.napalmAt || 0)) return false;
     b.napalmAt = now + 9000;   // tried: not again for a while, thrown or not
     const l = Math.hypot(1, 0.36), u = [(q.x - p.x) / hd / l, 0.36 / l, (q.z - p.z) / hd / l], fy = q.y - (q.eye || 1.7);
-    let best = null, bd = 1e9;
-    const tryAt = sp => {
-      const e = landing(p, u, sp, NAPALM.fuseMs), d = Math.hypot(e[0] - q.x, e[2] - q.z);
-      if (d < bd && Math.abs(e[1] - 0.12 - fy) < 1.5 && Math.hypot(e[0] - p.x, e[2] - p.z) > NAPALM.radius + 2) { bd = d; best = sp; }
-    };
-    for (let sp = NADE.minSpeed; sp <= NADE.maxSpeed; sp += 1.5) tryAt(sp);   // the coarse sweep, then closer round the best
-    for (const h of [0.75, 0.375]) { const c = best; if (c != null) { tryAt(Math.max(NADE.minSpeed, c - h)); tryAt(Math.min(NADE.maxSpeed, c + h)); } }
-    if (best == null || bd > 2.5) return false;
-    g.throwNade(p, u, best, 'napalm');
+    const t = sweepThrow(p, u, q.x, q.z, NAPALM.fuseMs, n => Math.abs(n.p[1] - 0.12 - fy) < 1.5 && Math.hypot(n.p[0] - p.x, n.p[2] - p.z) > NAPALM.radius + 2);
+    if (!t || t.d > 2.5) return false;
+    g.throwNade(p, u, t.sp, 'napalm');
     return true;
   }
   function fight(p, q, dist, now, L) {
@@ -475,7 +480,14 @@ export function createBrain(g) {
     // a grenade at a cluster of enemies (or now and then at one), never into one's own feet
     if (L.nades && p.nades > 0 && dist > 10 && dist < 28 && now - p.lastNade > NADE.cooldownMs) {
       let cluster = 0; for (const r of g.players.values()) if (r !== p && r.alive && !g.ally(p, r) && Math.hypot(r.x - q.x, r.z - q.z) < 6) cluster++;
-      if (cluster >= 2 || Math.random() < L.nades * 3) { const d = [q.x - p.x, 0.28 * dist / 20, q.z - p.z], l = Math.hypot(...d); g.throwNade(p, d.map(x => x / l)); return; }
+      // aimed by the server's own flight (the bounces and the roll), at the target with a miss of the bot's level, so it
+      // lies there when it goes off; none that ends in the water or within the bot's own reach of the blast
+      if (cluster >= 2 || Math.random() < L.nades * 3) {
+        const miss = L.sigma * 300 * Math.sqrt(Math.random()), ma = Math.random() * 6.283, tx = q.x + Math.cos(ma) * miss, tz = q.z + Math.sin(ma) * miss;
+        const hd = Math.hypot(tx - p.x, tz - p.z) || 1, l = Math.hypot(1, 0.36), u = [(tx - p.x) / hd / l, 0.36 / l, (tz - p.z) / hd / l];
+        const t = sweepThrow(p, u, tx, tz, NADE.fuseMs, n => !n.wet && Math.hypot(n.p[0] - p.x, n.p[2] - p.z) > NADE.radius * 0.8);
+        if (t && t.d < 4) { g.throwNade(p, u, t.sp); return; }
+      }
     }
     if (napalmCamper(p, q, now, L)) return;
     if (now < b.pauseUntil || now < b.nextShot) return;

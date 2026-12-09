@@ -50,11 +50,41 @@ PORT=3000 STATIC=dist SERVER_NAME=Даугавпилс BOTS=4 pm2 start server/i
 cd ~/dpils && git pull && npm ci && npm run build && pm2 restart dpils
 ```
 
-Агент обновляет VPS после каждого мержа одной командой со своей машины (`npm ci` — только если менялись зависимости):
+### Автодеплой
+
+После каждого мержа в `main` VPS обновляется сам: workflow Deploy ([.github/workflows/deploy.yml](../../.github/workflows/deploy.yml)) ждёт зелёного CI на этом коммите и по SSH запускает на VPS [update.sh](update.sh). Скрипт подтягивает `~/dpils` до проверенного коммита (только fast-forward), ставит зависимости (`npm ci`), если менялись `package.json` или `package-lock.json`, собирает `dist/`, делает `pm2 restart dpils` и ждёт ответа `http://127.0.0.1:3000/health`; если сервер молчит минуту, прогон красный, а в его логе — хвост `pm2 logs`. Если изменились только `.md`-файлы, сборка и перезапуск пропускаются: перезапуск выкидывает игроков из боя. Последний развёрнутый коммит записан в `.git/dpils-deployed`, поэтому повторный прогон ничего не делает, а после упавшей сборки следующий собирает заново. Прогоны идут по одному; запустить вручную — Actions → Deploy → Run workflow (только с `main`). GitHub Pages в этом не участвует.
+
+Автодеплой включён 07.12.2026: в репозитории заданы секреты `VPS_HOST` и `VPS_SSH_KEY`, первый прогон (Run workflow, коммит `ee77799`) поставил зависимости, собрал страницу и перезапустил `dpils`. Секреты — [Settings → Secrets and variables → Actions](https://github.com/nikolajevs/DPILS/settings/secrets/actions) → New repository secret (в поле Name — имя, в поле Secret — значение). Без `VPS_HOST` или `VPS_SSH_KEY` прогон Deploy зелёный, но с предупреждением «Автодеплой выключен» и ничего не делает.
+
+| Секрет | Что положить |
+|---|---|
+| `VPS_HOST` | адрес VPS для SSH: `curl -s ifconfig.me` на VPS (он же `hostname` из `ssh -G kicad-vps`) |
+| `VPS_SSH_KEY` | приватный ключ, заведённый только для деплоя, целиком, со строками `BEGIN`/`END` |
+| `VPS_KNOWN_HOSTS` | ключ хоста (команда ниже); без него ключ берётся `ssh-keyscan` без проверки, прогон предупреждает |
+| `VPS_USER` | необязательно, по умолчанию `administrator` |
+| `VPS_PORT` | необязательно, по умолчанию `22` |
+
+Ключ для деплоя заводится прямо на VPS. У других проектов на этом VPS свои ключи GitHub Actions (`github-actions`, `gh-actions-sscom`, `gh-actions-ss-bot` в `~/.ssh/authorized_keys`) — их не брать, чтобы отзыв одного не ломал деплой другого.
+
+```bash
+ssh-keygen -t ed25519 -N "" -C gh-actions-dpils -f ~/.ssh/gh_actions_dpils
+cat ~/.ssh/gh_actions_dpils.pub >> ~/.ssh/authorized_keys
+cat ~/.ssh/gh_actions_dpils
+curl -s ifconfig.me; echo
+awk -v h="$(curl -s ifconfig.me)" '{print h, $1, $2}' /etc/ssh/ssh_host_ed25519_key.pub
+```
+
+Третья команда печатает приватный ключ для `VPS_SSH_KEY`, четвёртая — адрес для `VPS_HOST`, пятая — строку для `VPS_KNOWN_HOSTS` (при порте не 22 адрес в ней пишется как `[IP]:порт`). Отозвать доступ — удалить строку `gh-actions-dpils` из `~/.ssh/authorized_keys`. Порт SSH должен быть доступен из интернета: GitHub Actions подключается снаружи.
+
+Если Deploy красный, в логе прогона (`gh run view <id> --log-failed`) — вывод `update.sh`: `git merge`, `npm`, сборка, `pm2`. Причина временная — перезапустить: Actions → Deploy → Run workflow или `gh workflow run deploy.yml --ref main`. Строки `npm warn install-scripts … esbuild` в логе — норма: npm на VPS новее и без разрешения не запускает postinstall, а бинарник esbuild приходит отдельным пакетом, сборка от этого не зависит. Успешные выходы `update.sh` сделаны через `return`, а не `exit 0`: в login-shell (`bash -l`) builtin `exit` запускает `~/.bash_logout`, где под унаследованным `set -e` падает `clear_console` без терминала, и Deploy краснел на каждом мерже только с документацией (07.12.2026).
+
+Обновлять VPS вручную по SSH — только если Deploy не может достучаться до VPS или пишет «Автодеплой выключен» (`npm ci` — если менялись зависимости):
 
 ```bash
 ssh kicad-vps "bash -lc 'source ~/.nvm/nvm.sh; cd ~/dpils && git pull && npm run build && pm2 restart dpils'"
 ```
+
+Из Git Bash можно запустить тот же сценарий, что и у автодеплоя: `ssh kicad-vps 'bash -l -s' < server/deploy/update.sh` — он заодно сдвигает маркер `.git/dpils-deployed`, и следующий Deploy не пересобирает то же самое.
 
 Аккаунты включены по умолчанию и хранятся в `server/data/accounts.json` рядом с таблицей лидеров. После обновления сервера страницы входа и регистрации (`#login`, `#register`) работают против `wss://dvinsk.lat` (страницу отдаёт тот же процесс); до обновления сервера страница предлагает играть без аккаунта.
 

@@ -6,6 +6,7 @@ import { lmChurchHill } from './church-hill.js';
 import { lmShops } from './shops.js';
 import { lmParking, parkTick } from './parking.js';
 import { lmYards } from './yards.js';
+import { serLamps } from '../buildings/series.js';
 import { lmCourtyardNorth } from './courtyard-north.js';
 import { lmDarba } from './darba.js';
 import { gubTick, lmGubisce } from './gubisce.js';
@@ -36,6 +37,7 @@ import { lmRenesanse } from './renesanse.js';
 import { lmDULab, lmDUMain, lmDUParades } from './university.js';
 import { lmLatgola } from './latgola.js';
 import { lmUnityHouse } from './unity-house.js';
+import { lmRigasArch } from './rigas-arch.js';
 import { lmOCFacade, lmSigns, lmTiles, lmWallTex } from './tiles.js';
 import { LMB } from './core.js';
 import { lmTramWires, lmVienibas } from '../world/tram-wires.js';
@@ -75,8 +77,9 @@ function lmTick() {
   lmClk.tex.needsUpdate = true;
 }
 if (!THREE.ShaderLib.physical.fragmentShader.includes('#include <opaque_fragment>')) console.warn('three.js: the landmark materials lost their NaN guard (no opaque_fragment)');
-const LM_SAFE = s => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>',
-  'if (any(isnan(outgoingLight)) || any(isinf(outgoingLight))) outgoingLight = diffuseColor.rgb * 0.3;\noutgoingLight = min( outgoingLight, vec3( 40.0 ) );\n#include <opaque_fragment>'); };
+// NaN / ±Inf by the bits of the exponent: isnan()/isinf() may be dropped by ANGLE's D3D compiler (X3577, src/render/post.js)
+const LM_SAFE = s => { s.fragmentShader = 'bool lmBadV(vec3 v) { uvec3 b = floatBitsToUint(v) & 0x7f800000u; return any(equal(b, uvec3(0x7f800000u))); }\n' + s.fragmentShader.replace('#include <opaque_fragment>',
+  'if (lmBadV(outgoingLight)) outgoingLight = diffuseColor.rgb * 0.3;\noutgoingLight = min( outgoingLight, vec3( 40.0 ) );\n#include <opaque_fragment>'); };
 // the glass of the detail atlases (roughness 0.10–0.13 in their ORM, src/landmarks/tiles.js) mirrors the city cubes and
 // the wall in view like the glass of the houses (src/render/mirror.js)
 const LM_GLASS = s => { Object.assign(s.uniforms, PU, MU); s.fragmentShader = GLASS_GLSL + s.fragmentShader.replace('#include <lights_fragment_maps>', glassLights('1.0 - smoothstep(0.16, 0.24, roughnessFactor)')); };
@@ -111,13 +114,14 @@ async function buildLandmarks() {
   const K = { ash: new LMB(), ren: new LMB(), det: new LMB(), txt: new LMB(), ocF: new LMB(), ocB: new LMB(), clk: new LMB(), plain: new GB(false), stone: new GB(false), globe: new GB(false) };
   K.walls = [K.ash, K.ren, new LMB(), new LMB(), new LMB(), new LMB(), new LMB(), new LMB()];
   // one landmark at a time, with a pause between them when the slice is used up (src/core/pause.js)
-  for (const f of [lmUnityHouse, lmLatgola, lmSquare, lmGrounds, lmVienibasRigas, lmDUMain, lmDUParades, lmDULab, lmRenesanse, lmRigas, lmVesma, lmTVTower, lmStation, lmStationYard, lmAutoosta, lmSpeedway, lmKP, lmSC]) { await rest(); f(K); }
+  for (const f of [lmUnityHouse, lmLatgola, lmSquare, lmGrounds, lmVienibasRigas, lmDUMain, lmDUParades, lmDULab, lmRenesanse, lmRigas, lmRigasArch, lmVesma, lmTVTower, lmStation, lmStationYard, lmAutoosta, lmSpeedway, lmKP, lmSC]) { await rest(); f(K); }
   for (const f of [lmFuel, lmOverpass, lmSmilsu, lmTramWires, lmAirBridge, lmRailBridge, lmJunction, lmSchools, lmChurchHill, lmShops, lmOlympic]) { await rest(); f(K, litPatch); }
   await rest(); STATE.GBC = TERR.on ? vbComp : null; lmVienibas(K); STATE.GBC = null;
   for (const f of [lmParking, lmYards, lmCourtyardNorth, lmDarba, lmGubisce, lmSubstation, lmHospital, lmPrison, lmVarpa, lmGriva, lmParks, lmUnderpass]) { await rest(); await f(K); }
   await rest();
   [LMM.ash, LMM.ren, LMM.duw, LMM.brick, LMM.tile, LMM.panel, LMM.buff, LMM.sil].forEach((m, k) => K.walls[k].mesh(m)); K.det.mesh(LMM.det); K.txt.mesh(LMM.txt, false); K.ocF.mesh(LMM.ocF); K.ocB.mesh(LMM.ocB); K.clk.mesh(LMM.clk, false);
   for (const [b, m] of [[K.plain, LMM.plain], [K.stone, LMM.stone]]) { const pm = b.mesh(m); if (pm) { pm.castShadow = pm.receiveShadow = true; scene.add(pm); } }
+  serLamps(K.globe);   // the glass of the lit entrance lamps of the standard blocks (src/buildings/series.js)
   const gm = K.globe.mesh(LMM.globe); if (gm) { gm.receiveShadow = true; scene.add(gm); }
   lmNight(U.night.value);
 }

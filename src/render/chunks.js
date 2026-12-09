@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { TERR, terrainH } from '../world/terrain.js';
 import { due, pause } from '../core/pause.js';
+import { LITE } from './device.js';
+import { nearOnly } from './near.js';
 
 /* ---------- big meshes cut into tiles ----------
    The ground layers, the street markings, the depth grid under the ground and the plain geometry of the landmarks
@@ -19,8 +21,21 @@ import { due, pause } from '../core/pause.js';
    is the old one.
 
    The mesh itself stays where it was, holding its tiles as children, and is no longer drawn itself (its layers are
-   emptied): code that keeps it to show or hide it still works. */
-const CHUNK = 1500, MIN_TRIS = 40000;
+   emptied): code that keeps it to show or hide it still works.
+
+   A touch screen and the built-in Intel graphics (LITE, src/render/device.js) cut them into tiles of 500 m (FINE). A
+   tile of 1.5 km in view was drawn whole, mostly behind the eye or to its side: at the spawn of the training (by
+   Vienības nams) the plain geometry of the landmarks alone was ≈ 850 thousand triangles of a phone's frame, and on a
+   laptop with Iris Xe these tiles held 4.6 million triangles of «низкая» even with the distances of «минимум». The pieces stay batched (src/render/batch.js: more ranges in the same call),
+   and most tiles now keep their indices in 16 bits. The layers painted without depth that share their place in the
+   painting order with another (the paving, the asphalt) are not batched — every tile of theirs is a draw call of its
+   own, so they keep the 1.5 km tiles; a layer alone in its place is batched and cut fine, and so is a material drawn
+   only near (userData.nearOnly: the street markings), registered for src/render/near.js. A computer with a video card
+   of its own keeps the 1.5 km tiles (its shadow cascades see far, and its frame is not bound by the triangles). */
+const CHUNK = 1500, FINE = 500, MIN_TRIS = 40000;
+const layered = m => m.transparent || !m.depthWrite || !m.depthTest;   // as src/render/batch.js
+// the size of the tiles of a mesh; alone: the layered materials of each place in the painting order
+const chunkOf = (o, alone) => { const m = o.material; return LITE && (!layered(m) || m.userData.nearOnly || alone.get(o.renderOrder).size === 1) ? FINE : CHUNK; };
 // what the cut mesh keeps: a valid geometry with nothing in it (it is not drawn any more)
 const IDENT = new THREE.Matrix4(), EMPTY = new THREE.BufferGeometry(); EMPTY.setAttribute('position', new THREE.Float32BufferAttribute([], 3)); EMPTY.setIndex([]);
 
@@ -94,20 +109,21 @@ async function splitGeometry(g, size, lift) {
 
 // cuts every big mesh of the scene that spans more than two tiles; returns how many meshes were cut
 async function splitBigMeshes(scene) {
-  const todo = [];
+  const todo = [], alone = new Map();
+  scene.traverse(o => { const m = o.material; if (o.isMesh && m && !Array.isArray(m) && layered(m)) { const s = alone.get(o.renderOrder) || new Set(); s.add(m); alone.set(o.renderOrder, s); } });
   for (const o of scene.children) {
     if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || !o.geometry || !o.geometry.index || Array.isArray(o.material) || o.geometry.groups.length || o.geometry.morphAttributes.position || o.children.length) continue;
     if (Object.values(o.geometry.attributes).some(a => a.isInterleavedBufferAttribute)) continue;
     o.updateMatrixWorld(); if (!o.matrixWorld.equals(IDENT)) continue;   // the tiles and the terrain lift are taken in the frame of the city
     const g = o.geometry; if (g.index.count / 3 < MIN_TRIS) continue;
     if (!g.boundingBox) g.computeBoundingBox(); const b = g.boundingBox;
-    if (Math.max(b.max.x - b.min.x, b.max.z - b.min.z) < 2 * CHUNK) continue;
+    if (Math.max(b.max.x - b.min.x, b.max.z - b.min.z) < 2 * chunkOf(o, alone)) continue;
     todo.push(o);
   }
   for (const o of todo) {
     // does the material lift its vertices by the terrain (all built-in ones do, through project_vertex)?
     const m = o.material, lifts = TERR.on && !m.userData.noTerr && (!m.isShaderMaterial || /terrainH|project_vertex/.test(m.vertexShader));
-    for (const g of await splitGeometry(o.geometry, CHUNK, lifts ? terrainH : null)) {
+    for (const g of await splitGeometry(o.geometry, chunkOf(o, alone), lifts ? terrainH : null)) {
       const c = new THREE.Mesh(g, o.material);
       c.renderOrder = o.renderOrder; c.castShadow = o.castShadow; c.receiveShadow = o.receiveShadow; c.customDepthMaterial = o.customDepthMaterial; c.customDistanceMaterial = o.customDistanceMaterial;
       c.onBeforeRender = o.onBeforeRender; c.onAfterRender = o.onAfterRender; c.userData = o.userData; c.frustumCulled = true;
@@ -115,6 +131,8 @@ async function splitBigMeshes(scene) {
     }
     o.geometry.dispose(); o.geometry = EMPTY; o.layers.disableAll();
   }
+  // drawn only near on a touch screen: the tiles just cut and the meshes too small to be cut
+  scene.traverse(o => { const m = o.material, k = m && !Array.isArray(m) && m.userData.nearOnly; if (k && o.isMesh && o.geometry.index && o.geometry.index.count) nearOnly(o, k); });
   return todo.length;
 }
 

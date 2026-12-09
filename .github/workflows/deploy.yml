@@ -1,0 +1,79 @@
+name: Deploy
+# Автодеплой на VPS (https://dvinsk.lat): после зелёного CI на main запускает по SSH
+# server/deploy/update.sh — pull до проверенного коммита, сборка dist/, pm2 restart dpils.
+# Секреты (Settings → Secrets and variables → Actions): VPS_HOST, VPS_SSH_KEY,
+# необязательные VPS_USER (по умолчанию administrator), VPS_PORT (22), VPS_KNOWN_HOSTS.
+# Без VPS_HOST или VPS_SSH_KEY прогон завершается зелёным с предупреждением и ничего не делает.
+# Подробности — server/deploy/README.md, раздел «Автодеплой».
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-vps
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  vps:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: SSH
+        id: ssh
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_PORT: ${{ secrets.VPS_PORT }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          if [ -z "$VPS_HOST" ] || [ -z "$VPS_SSH_KEY" ]; then
+            echo "::warning title=Автодеплой выключен::Нет секретов VPS_HOST и VPS_SSH_KEY — VPS не обновлён, обновите его вручную (server/deploy/README.md)."
+            echo "skip=1" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          if [ -n "$VPS_KNOWN_HOSTS" ]; then
+            printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          else
+            echo "::warning::Нет секрета VPS_KNOWN_HOSTS: ключ хоста взят ssh-keyscan без проверки."
+            ssh-keyscan -p "${VPS_PORT:-22}" -T 15 "$VPS_HOST" > ~/.ssh/known_hosts
+          fi
+
+      - name: Сценарий обновления
+        if: steps.ssh.outputs.skip != '1'
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          sparse-checkout: server/deploy
+          persist-credentials: false
+
+      - name: Обновить VPS
+        if: steps.ssh.outputs.skip != '1'
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_PORT: ${{ secrets.VPS_PORT }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+        run: |
+          case "$SHA" in
+            *[!0-9a-f]* | "") echo "bad sha: $SHA"; exit 1 ;;
+          esac
+          echo "Разворачиваю ${SHA:0:7} на ${VPS_USER:-administrator}@VPS"
+          ssh -i ~/.ssh/deploy_key -p "${VPS_PORT:-22}" \
+            -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=20 -o ServerAliveInterval=30 \
+            "${VPS_USER:-administrator}@${VPS_HOST}" "DEPLOY_SHA=$SHA bash -l -s" < server/deploy/update.sh

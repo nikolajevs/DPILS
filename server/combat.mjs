@@ -25,6 +25,7 @@ export const SPAWN = { human: 70, gap: 30, far: 140, seen: 160, looks: 6, jitter
 // The bullet falls while it flies: BULLET_G below, the same arc on the server, in the page's tracer and in the bots' aim.
 // Real gravity with the drag's longer flight time: a 7.62 (820 m/s) at 400 m is ~0.50 s in the air and sinks ~1.23 m —
 // long shots need holdover, and the scope's lower marks are calibrated against exactly this arc (src/game/mp.js).
+const GL_VEL = 76;   // the launcher's muzzle velocity (m/s), the RG-6's real one: WEAPONS[8].vel and GL.speed
 export const WEAPONS = [
   { name: 'Автомат', mag: 30, gapMs: 85, pellets: 1, dmg: 22, head: 40, range: 160, vel: 560, drag: 0.0012, pen: 0.45 },
   { name: 'Дробовик', mag: 6, gapMs: 750, pellets: 8, dmg: 9, head: 16, range: 45, vel: 380, drag: 0.01, pen: 0 },
@@ -37,6 +38,10 @@ export const WEAPONS = [
   { name: 'M4A1', mag: 30, gapMs: 75, pellets: 1, dmg: 20, head: 36, range: 170, vel: 620, drag: 0.0011, pen: 0.45 },
   { name: 'SCAR-L', mag: 30, gapMs: 95, pellets: 1, dmg: 24, head: 44, range: 180, vel: 590, drag: 0.001, pen: 0.55 },
   { name: 'AR-15', mag: 30, gapMs: 90, pellets: 1, dmg: 22, head: 42, range: 200, vel: 700, drag: 0.0008, pen: 0.4 },
+  // the hand automatic grenade launcher (model fp_rg6, the RG-6 drum, CC BY 4.0, models/README.md): it fires no bullets —
+  // each pull of the held trigger lobs a small grenade (GL below) that flies the grenade's own step and goes off where
+  // it strikes. pellets 0: the bullet code has nothing to fly for it (game.mjs shoot hands it to launch)
+  { name: 'РГ-6', mag: 6, gapMs: 300, pellets: 0, dmg: 0, head: 0, range: 0, vel: GL_VEL, drag: 0, pen: 0, launcher: true },
 ];   // mag: the magazine size (keep src/game/mp.js in step); the reserve and the reload time are below
 // the grenade (keep src/game/nades.js in step): thrown along the aim lifted by `loft`, falls with `g`, bounces on the
 // ground, off walls and off players (bodyR + r is the capsule it meets), goes off after `fuseMs`; damage falls linearly
@@ -46,16 +51,41 @@ export const WEAPONS = [
 // throw of the bots and of a message without a speed.
 // the number put in a kill message for a grenade (the weapons are 0 … WEAPONS.length − 1)
 export const W_NADE = 9;
+export const W_GL = 8;   // the grenade launcher's blast in a kill message: its own weapon index (the RG-6 of WEAPONS)
 export const W_FALL = 10;   // the kill feed: a fall, not a weapon
 export const W_FIRE = 11;   // the kill feed: burnt in the napalm's patch
 export const W_STORM = 12;   // the kill feed: taken by the storm outside the safe circle (the «Шторм» event, storm.mjs)
+export const W_CAR = 13;   // the kill feed: run over by a player's car (the cars of the garage, server/vehicles.mjs)
 // a fall hurts above the safe height: k hp per metre over safe (10 m costs 56, above 15 m kills); g is the player's jump
 // gravity (JUMP in src/game/player.js) so the bots fall at the same rate; maxH caps the client's landing report
 export const FALL = { safe: 3, k: 8, g: 21, maxH: 80 };
 // push: the knockback — the blast throws the living with a velocity (m/s) that fades from `push` at the centre to 0 at
 // the radius, like the damage, plus a `pushUp` kick up so even a blast at chest height lifts one off the ground. The
 // server sends it to the player ('push'), the client adds it to the jump and a decaying slide; a bot slides on the server.
-export const NADE = { count: 2, speed: 15, minSpeed: 6, maxSpeed: 24, loft: 0.17, g: 18, fuseMs: 2500, radius: 8, dmg: 100, cooldownMs: 900, self: 0.5, push: 15, pushUp: 3, r: 0.1, hitR: 0.25, bodyR: 0.3 };
+// The flight and the touch (physics.mjs stepNade): `drag` — the air brakes the grenade by drag·v² (m/s² at v m/s: 1.4
+// at the strongest throw, the arc comes down steeper than it went up); `sub` — no sub-step flies farther than this (m),
+// so a full throw does not jump a corner, a shed or the edge of a roof; `bounce` / `wallBounce` — the share of the speed
+// into the ground or a roof / a wall that springs back; `mu` — the grip of a touch: the skid of the contact point
+// (the speed along the surface plus the spin) is gripped until the grenade rolls — a solid ball keeps 5/7 of a skid
+// as roll, and a spinning one lands with the spin it took off a wall or the ground before; `scuff` — the share of the
+// speed along the surface its lumpy body and the lever keep at every hit; `rest` — a touch slower than this does not
+// spring, the grenade rolls; `roll` + `rollK`·v — the drag of a rolling grenade (m/s²; the ground's push sets the first,
+// the grass and the grit the second), so it rolls on a few metres after it lands, stays put on ground gentler than
+// about 11° and runs down a rampart at a walking pace. `water`: a grenade that comes down on a river or a pond plunges in — `keep` of its speed goes under with it —,
+// sinks no faster than `sink` m/s (`lift`: the share of its weight the water carries) and lies `depth` metres under
+// the surface; a frag that goes off there throws a column of water and no fragments (game.mjs explode).
+export const NADE = { count: 2, speed: 15, minSpeed: 6, maxSpeed: 24, loft: 0.17, g: 18, fuseMs: 2500, radius: 8, dmg: 100, cooldownMs: 900, self: 0.5, push: 15, pushUp: 3, r: 0.1, hitR: 0.25, bodyR: 0.3,
+  drag: 0.0025, sub: 0.2, bounce: 0.42, wallBounce: 0.4, mu: 0.45, scuff: 0.8, rest: 2, roll: 2.5, rollK: 1.2, water: { keep: 0.3, sink: 2.2, lift: 0.34, depth: 1.2 } };
+export const NADE_STEP = 1 / 30;   // the step of the flight (s): the server, the page's copy and the aim arc all fly by it, so they fly alike
+/* The round of the hand grenade launcher (WEAPONS[8], the RG-6): a 40 mm grenade fired along the aim at `speed` m/s with
+   no loft, falling with real gravity `g` and braked by the air (`drag`·v², the grenade's own law, NADE.drag being the
+   thrown grenade's) — the same step as a thrown grenade (physics.mjs stepNade; `impact` stops it at the first touch),
+   so the server, the page's copy and the sight's arc fly it alike. It goes off where it strikes — the ground, a wall,
+   a roof, a body (the shooter's own body is not in its way) — but only once it has flown `arm` metres from the muzzle,
+   as a real fuse arms: nearer, a touch is a dud ('dud') that only clinks. One still in the air after `maxMs` blows
+   itself up (the self-destruct of the real round). Its blast is the frag's, smaller: `dmg` at the heart falling
+   linearly to 0 at `radius`, the shooter takes `self` of it, the push as NADE's. In the water it plunges and dies quiet. */
+export const GL = { speed: GL_VEL, g: 9.81, drag: 0.0005, arm: 10, maxMs: 12000, dmg: 70, radius: 6, self: 0.5, push: 10, pushUp: 2.5 };
 // the two special grenades (keep src/game/nades.js and src/game/mp.js in step): they fly and bounce by the same rules
 // (speed, loft, g, cooldown of NADE above), but go off into a zone instead of a blast. The smoke (M18) lays a screen
 // that hides the street for `durMs` — no damage, but the bots cannot see through it; the napalm (AN-M14) bursts into a
@@ -205,22 +235,32 @@ export const SIEGE = {
   cx: -2817.4, cz: -218.1, domeR: 470, r: 560,   // the centre of the main rampart, the dome over it, the edge of the fight
   altar: { x: -2815.6, z: -442.5 },   // the cannon fountain in the fortress garden (FORT_FOUNTAIN, src/fortress/monuments.js)
   names: { a: 'Штурмующие', d: 'Гарнизон' },
+  domeSquash: 0.38,   // the shell is a low ellipsoid over the ramparts: its height is domeR × this (the page and the bullets alike)
 };
+/* The rise of the siege dome, shared by the page (src/game/siege-dome.js draws it) and the server (the bullets stop on
+   it): the plates of the shell lock from the foot up — the plate at the normalised height h (0 the foot, 1 the crown)
+   locks t0 + span·h^0.9 seconds after the dome went up, plus up to jit seconds of its own. domeFront(ms) is the
+   normalised height below which every plate has locked ms after the dome went up (−1: none yet, 1.2: the whole shell). */
+export const DOME_RISE = { t0: 1.2, span: 2.8, jit: 0.25 };
+export function domeFront(ms) {
+  const k = (ms / 1000 - DOME_RISE.t0 - DOME_RISE.jit) / DOME_RISE.span;
+  return k <= 0 ? -1 : k >= 1 ? 1.2 : Math.pow(k, 1 / 0.9);
+}
 // the inventory (keep src/game/mp.js and src/game/inventory.js in step): the reserve each weapon starts with, the time
 // of its reload, and the items that lie on the map and are picked up by walking over them
-export const RESERVE = [90, 24, 15, 36, 200, 90, 90, 90];
-export const RELOAD_MS = [1800, 2600, 2800, 1400, 4500, 1700, 2000, 1800];
+export const RESERVE = [90, 24, 15, 36, 200, 90, 90, 90, 18];
+export const RELOAD_MS = [1800, 2600, 2800, 1400, 4500, 1700, 2000, 1800, 3600];   // the RG-6's drum is refilled round by round: the slowest
 // the loadout (keep src/game/mp.js in step): only two weapons are equipped on the player at a time — the rifle and the
-// pistol by default. The other six ride in the backpack (PACK): 30 cells, six filled with them at the start and
-// 24 free for loot. A weapon index lives in exactly one place — a loadout slot or a pack cell — never both. Swapping exchanges a
+// pistol by default. The other seven ride in the backpack (PACK): 30 cells, seven filled with them at the start and
+// 23 free for loot. A weapon index lives in exactly one place — a loadout slot or a pack cell — never both. Swapping exchanges a
 // pack cell with a loadout slot (server/game.mjs swapWeapon); the magazines and the reserve stay per weapon type.
 // A pack cell holds a weapon index or an item kind string ('sight', 'optic', 'med', 'nade', 'smoke', 'napalm'): the sights live in the pack
 // until mounted (mounting frees the cell, taking off returns the sight to a free cell), and the med kits and grenades
 // beyond the ready belt (INV.medMax / INV.nadeMax) are stored here — the belt refills from the pack as it is spent.
 export const LOADOUT = [0, 3];
-export const PACK = [1, 2, 4, 5, 6, 7, ...Array(24).fill(null)];   // the six guns not equipped (the three rifles among them: swap one into a slot from the inventory, I) and 24 free cells
+export const PACK = [1, 2, 4, 5, 6, 7, 8, ...Array(23).fill(null)];   // the seven guns not equipped (the three rifles and the grenade launcher among them: swap one into a slot from the inventory, I) and 23 free cells
 export const ITEMS = {
-  ammo: { name: 'Патроны', respawnMs: 25000, give: [30, 8, 5, 12, 50, 30, 30, 30] },   // reserve added per weapon
+  ammo: { name: 'Патроны', respawnMs: 25000, give: [30, 8, 5, 12, 50, 30, 30, 30, 3] },   // reserve added per weapon
   nade: { name: 'Граната', respawnMs: 30000 },
   smoke: { name: 'Дымовая граната', respawnMs: 35000 },
   napalm: { name: 'Напалм', respawnMs: 40000 },
@@ -228,7 +268,76 @@ export const ITEMS = {
   sight: { name: 'Коллиматор', respawnMs: 45000 },   // the red dot: fast aim, tighter spread, on any weapon
   optic: { name: 'Оптика 8x', respawnMs: 60000 },   // the long scope: strong zoom with its overlay, on any weapon
 };
-export const INV = { nadeMax: 2, medMax: 3, reserveCap: 2, itemCount: 24, pickR: 1.7, medGapMs: 800, sightMax: 1, opticMax: 1, weaponSlots: 2, packSlots: 30 };   // reserveCap: reserve up to RESERVE × this; nadeMax/medMax: the ready belt (grenades of one kind / med kits) — the surplus rides in the pack and refills the belt as it is spent; sightMax/opticMax: owned of each kind, in the pack + mounted; weaponSlots: equipped guns; packSlots: the backpack
+export const INV = { nadeMax: 2, medMax: 3, reserveCap: 2, itemCount: 24, pickR: 1.7, medGapMs: 800, sightMax: 2, opticMax: 2, weaponSlots: 2, packSlots: 30 };   // reserveCap: reserve up to RESERVE × this; nadeMax/medMax: the ready belt (grenades of one kind / med kits) — the surplus rides in the pack and refills the belt as it is spent; sightMax/opticMax: owned of each kind, in the pack + mounted (one for each equipped gun); weaponSlots: equipped guns; packSlots: the backpack
+/* The stash and the loot (server/stash.mjs, server/game.mjs, src/game/stash.js): what a player owns lives in the stash
+   of his account between the fights — the guns, the sights, the med kits and the grenades he won or bought — with the
+   coins (латы, Ls). In the lobby he puts a kit together from the stash; the join takes it out of the stash into the
+   fight. What he carries is at risk: a death drops all of it in a backpack where he fell, for anybody to pick up by
+   walking over it (the bag lies bagMs, then is gone); leaving the fight alive puts it back into the stash — unless he
+   was hurt within logoutMs (leaving in the middle of a fight drops the bag as a death would). Over the kit the fight
+   lends the free kit (казённое: the rifle and the pistol in the slots the kit leaves empty, the starting grenades of
+   the belt): it is spent first, never dropped and never banked. The coins come for the kills (a human, a bot, a
+   headshot on top), the cargo, the storm's win and the events' prizes; the shop sells at price and buys back at
+   sell × price. A fallen bot drops a bag with a chance of a little loot (botDrop: [key, chance]).
+   Keys: 'g0'…'g8' the guns (the order of WEAPONS), 'sight', 'optic', 'med', 'nade', 'smoke', 'napalm'.
+   The garage is a part of the stash: the cars (CARS, the models/car_*.glb of tools/car.mjs) are bought and sold in the
+   same shop, one of each model, and are never at risk — the kit names the car taken to the fight (kit.car), the join
+   reads it into the player (p.car, game.mjs) without taking it out of the garage: the driving of the cars hangs on it. */
+export const ECON = {
+  start: { coins: 1000, items: { g5: 1, sight: 1, med: 2, car_vaz2107: 1 }, kit: { guns: [5, null], attach: ['sight', null], pack: ['med', 'med'], car: 'car_vaz2107' } },   // a new stash: an M4A1 with a red dot and two kits, put on as the first kit, and a «семёрка» in the garage
+  price: { g0: 500, g1: 450, g2: 1100, g3: 120, g4: 1300, g5: 800, g6: 950, g7: 900, g8: 1600, car_vaz2107: 2500, car_gaz24: 3500, car_uaz469: 5000, car_e39: 7000, car_e60: 9000, sight: 300, optic: 650, med: 60, nade: 80, smoke: 70, napalm: 120 },
+  sell: 0.4,   // the shop buys back at 40 % of the price
+  kill: 25, botKill: 10, head: 10, cargo: 60, win: 500, holy: 250, siege: 300,   // the coins
+  bagMs: 300000, bagR: 1.9, bagMax: 60, logoutMs: 10000, itemMax: 999,   // the dropped bag lies 5 minutes, walked over within 1.9 m, at most 60 on the field (the oldest goes); at most 999 of a key in the stash
+  botDrop: [['med', 0.45], ['nade', 0.25], ['smoke', 0.12], ['napalm', 0.1], ['sight', 0.05], ['optic', 0.03], ['gun', 0.07]],   // 'gun': one of the rifles, the shotgun, the SVD or the machine gun
+};
+export const ITEM_KEYS = ['g0', 'g1', 'g2', 'g3', 'g4', 'g5', 'g6', 'g7', 'g8', 'sight', 'optic', 'med', 'nade', 'smoke', 'napalm'];
+// the garage: the cars for the players (models/car_<model>.glb), cheapest first; at most one of each in a stash
+export const CARS = [
+  { key: 'car_vaz2107', name: 'ВАЗ-2107', file: 'models/car_vaz2107.glb', about: '«Семёрка»: лёгкая и юркая, четыре двери, салон на пятерых.' },
+  { key: 'car_gaz24', name: 'Волга ГАЗ-24', file: 'models/car_gaz24.glb', about: 'Длинная и тяжёлая «Волга»: много железа между вами и пулей.' },
+  { key: 'car_uaz469', name: 'УАЗ-469', file: 'models/car_uaz469.glb', about: 'Армейский вездеход под тентом: высокий, полный привод, бездорожье.' },
+  { key: 'car_e39', name: 'BMW M5 E39', file: 'models/car_e39.glb', about: 'Классика конца девяностых: V8, задний привод, салон в бежевой коже.' },
+  { key: 'car_e60', name: 'BMW M5 E60', file: 'models/car_e60.glb', about: 'V10 до 8250 оборотов и семь передач: самая быстрая машина гаража.' },
+];
+export const CAR_KEYS = CARS.map(c => c.key);
+export const STASH_KEYS = [...ITEM_KEYS, ...CAR_KEYS];   // what a stash can hold and the shop can sell
+export const isCarKey = k => CAR_KEYS.includes(k);
+const KIT_KEYS = new Set(ITEM_KEYS);
+const isGunKey = k => /^g\d$/.test(k) && +k.slice(1) < WEAPONS.length;
+const isSightKey = k => k === 'sight' || k === 'optic';
+
+/* a kit from the page, cleaned: two gun slots (distinct guns or empty), a sight on a filled slot only, the pack of known
+   keys that fit its cells — a gun of the pack not one of the slots and not twice, the sights of a kind (mounted and
+   stored) within INV.sightMax / opticMax. What does not fit is dropped, so a stale page cannot store a broken kit */
+export function cleanKit(k) {
+  const out = { guns: [null, null], attach: [null, null], pack: [], car: null };
+  if (!k || typeof k !== 'object') return out;
+  if (isCarKey(k.car)) out.car = k.car;
+  const guns = Array.isArray(k.guns) ? k.guns : [];
+  for (let s = 0; s < 2; s++) { const w = guns[s]; if (Number.isInteger(w) && w >= 0 && w < WEAPONS.length && !out.guns.includes(w)) out.guns[s] = w; }
+  const owned = { sight: 0, optic: 0 }, cap = kind => INV[kind + 'Max'];
+  const att = Array.isArray(k.attach) ? k.attach : [];
+  for (let s = 0; s < 2; s++) { const a = att[s]; if (out.guns[s] != null && isSightKey(a) && owned[a] < cap(a)) { out.attach[s] = a; owned[a]++; } }
+  const seen = new Set(out.guns.filter(w => w != null).map(w => 'g' + w));
+  for (const key of Array.isArray(k.pack) ? k.pack : []) {
+    if (out.pack.length >= INV.packSlots) break;
+    if (typeof key !== 'string' || !KIT_KEYS.has(key)) continue;
+    if (isGunKey(key)) { if (seen.has(key)) continue; seen.add(key); }
+    if (isSightKey(key)) { if (owned[key] >= cap(key)) continue; owned[key]++; }
+    out.pack.push(key);
+  }
+  return out;
+}
+// how many of each key the kit names: the guns of the slots, the mounted sights and the pack
+export function kitCounts(kit) {
+  const c = {};
+  const add = k => { c[k] = (c[k] || 0) + 1; };
+  kit.guns.forEach((w, s) => { if (w != null) add('g' + w); if (kit.attach[s]) add(kit.attach[s]); });
+  for (const k of kit.pack) add(k);
+  return c;
+}
+
 // ---- the ballistics of a flying bullet: gravity and air drag. The path is parameterised by the distance s along the
 // initial (unit) direction d. The drag v(t) = v0/(1 + k·v0·t) integrates to s(t) = ln(1 + k·v0·t)/k, so in distance the
 // speed reads v(s) = v0·e^(−k·s) and the time to reach s is t(s) = (e^(k·s) − 1)/(k·v0); the bullet sinks ½·g·t(s)²

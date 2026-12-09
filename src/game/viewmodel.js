@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { worldSpace } from '../render/world-space.js';
+import { modelTextures } from '../render/shrink.js';
 import { makeFlash } from './muzzle.js';
 import { at, reach, relMatrix, setFrame, turnBy, turnOf } from './ik.js';
 import { prop, onProps, splitNade } from './props.js';
@@ -23,7 +24,7 @@ const EYE = new THREE.Vector3(0, 1.598, 0.022);
 // the AK in the coordinates of its own file (the arms' bone carries it), the others from their grip (HOLD).
 // The top of the receiver was measured off the models (tools/sights.mjs builds the sights to the same convention).
 // The pistol's is on the top of its slide once avatar.js has levelled it.
-const SIGHT_MOUNT = [[-0.13, 1.5, 0.24], [0, 0.088, 0.1], [0, 0.045, 0.05], [0.01, 0.063, -0.055], [0, 0.112, 0], [0, 0.104, 0.04], [0, 0.084, 0.15], [0, 0.069, 0.28]];
+const SIGHT_MOUNT = [[-0.13, 1.5, 0.24], [0, 0.088, 0.1], [0, 0.045, 0.05], [0.01, 0.063, -0.055], [0, 0.112, 0], [0, 0.104, 0.04], [0, 0.084, 0.15], [0, 0.069, 0.28], [0, 0.083, 0.05]];   // the RG-6's on the flat top of its frame, behind the drum
 /* The 8× optic (item_optic.glb) is 36 cm long: its rings stand 7.5 cm apart (their feet 5.5 cm behind and 2 cm ahead of
    the origin of the file, at y=0), and its tube is not in the middle of the box — the side turret pushes the box out, so
    the tube's axis is 7.6 mm to the right of the origin (x −0.0076) and 3.65 cm above the feet. Where the red dot's spot
@@ -44,6 +45,7 @@ const OPTIC_MOUNT = [
   [0.0006 + OPTIC_X, 0.104, 0.085],   // M4A1: on the flat top, over the folded rear sight; its EOTech goes (OWN_SIGHT)
   [OPTIC_X, 0.084, 0.21],   // SCAR-L: on the rail between the rear aperture and the front sight post
   [0.001 + OPTIC_X, 0.074, 0.13],   // AR-15: on the flat top in place of its ACOG (OWN_SIGHT)
+  [OPTIC_X, 0.084, 0.06],   // RG-6: on the flat top of the frame, the objective short of the bracket over the drum
 ];
 // where a sight of this kind sits on weapon i (the frame of its file, as SIGHT_MOUNT)
 const mountOf = (kind, i) => (kind === 'optic' ? OPTIC_MOUNT : SIGHT_MOUNT)[i];
@@ -56,7 +58,7 @@ const showOwn = (i, list, kind) => { const off = !!kind && !!OWN_SIGHT[i] && OWN
 let loading = null, ak = null, settled = false;
 function loadAK() {
   if (!loading) loading = new Promise(res => import('three/addons/libs/meshopt_decoder.module.js').then(({ MeshoptDecoder }) => {   // the decoder of the packed geometry comes only with the game
-    const L = new GLTFLoader(); L.setMeshoptDecoder(MeshoptDecoder);
+    const L = modelTextures(new GLTFLoader()); L.setMeshoptDecoder(MeshoptDecoder);   // smaller pictures on a touch screen (src/render/shrink.js)
     L.load(FILE, g => {
       const gun = g.scene.getObjectByName('AK47_static'); if (gun) gun.removeFromParent();
       g.scene.updateMatrixWorld(true);
@@ -102,6 +104,7 @@ const HOLD = [null,
   { grip: [-0.034, -0.034, -0.03], fore: [0.034, 0.028, 0.3], shift: [0, 0, 0] },   // M4A1: the pistol grip, the left hand under the railed handguard (origin at the grip top, below the bore)
   { grip: [-0.034, -0.066, -0.025], fore: [0.034, -0.02, 0.33], shift: [0, 0, 0] },   // SCAR-L: the pistol grip, the left hand under the handguard
   { grip: [-0.034, -0.07, -0.015], fore: [0.034, -0.02, 0.29], shift: [0, 0, 0] },   // AR-15: the pistol grip, the left hand under the handguard ahead of the ACOG
+  { grip: [-0.034, -0.045, -0.03], fore: [0.034, -0.065, 0.44], shift: [0, 0, 0], draw: [0, 0, -0.07] },   // RG-6: its short pistol grip; the left hand round the vertical fore grip ahead of the drum, far out as the shotgun's pump
 ];
 const GIVE = 0.1;   // how far the left shoulder may come forward after the hand (metres)
 const V3 = a => new THREE.Vector3(...a);

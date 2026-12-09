@@ -1,2 +1,4 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+# shell scripts run on the VPS through bash: always LF
+*.sh text eol=lf

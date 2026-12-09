@@ -105,14 +105,14 @@ async function buildRoutes() {
   for (const l of LINES) {
     if (l.cls === 9) tw.push({ pts: l.pts });
     else if (l.cls <= 4) {
-      const hw = l.zone || LINE[l.cls][0] / 2, side = l.side || 0, pair = side !== 0 || l.one;
+      const hw = l.zone || LINE[l.cls][0] / 2, side = l.side || 0, pair = side !== 0 || l.one || !!l.ring;   // a roundabout: one way round, anticlockwise as its points run (src/world/roundabouts.js)
       // the buses' driveway along the bus station's platform: one way (south), the buses standing at the platform
       const p = l.pts, n = p.length, ao = Math.hypot(p[0] - AO.lane[0][0], p[1] - AO.lane[0][1]) < 2 && Math.hypot(p[n - 2] - AO.lane[1][0], p[n - 1] - AO.lane[1][1]) < 2;
-      bw.push({ pts: l.pts, bridge: !!l.bridge, cf: side > 0 ? 4 : 1, cb: side < 0 || l.one ? 4 : 1, back: ao ? false : undefined });
+      bw.push({ pts: l.pts, bridge: !!l.bridge, cf: side > 0 ? 4 : 1, cb: side < 0 || l.one ? 4 : 1, back: ao || l.ring ? false : undefined, ao });
       const off = ao ? AO.laneOff : pair ? Math.max(0.3, hw - 1.7) : Math.max(1.4, Math.min(3.0, hw / 2)); bInfo.push({ off, hw, dp: l.isDual && l.dp !== l.pts ? l.dp : null });
     }
   }
-  const nets = [buildNet(tw), buildNet(bw, { cross: true })], aoWay = bw.findIndex(w => w.back === false);
+  const nets = [buildNet(tw), buildNet(bw, { cross: true })], aoWay = bw.findIndex(w => w.ao);
   TX.routes = TX.shapes.map(() => null); TX.stopAt = TX.shapes.map(() => null);
   for (const p of TX.pats) {
     if (due()) await pause();
@@ -222,14 +222,17 @@ async function buildTransit() {
 }
 /* the stops: by the kerb on the right of the way the vehicles go there, along it, open towards the road. For a bus the
    kerb of the road it was laid on, the shelter 2.4 m beyond it on the sidewalk; for a tram the kerb of the road its
-   track runs in, or 2 m off a track on its own; moved along the kerb (up to 8 m) off a house or another carriageway,
-   else only the pole. One per stop of the feed, none within 6 m of another. */
+   track runs in, or 2.5 m off a track on its own: the roof (0.88 m to either side of the middle) then clears the tram
+   (1.24 m to either side of the track) by 0.38 m — 2 m off, it reached into the car and stood over the platform's edge
+   (the stops by Vienības nams); moved along the kerb (up to 8 m) off a house or another carriageway, else only the
+   pole. One per stop of the feed, none within 6 m of another. */
 function buildStops() {
   const b = new GB(false), POSTC = hb('#4b5054'), ROOF = hb('#5c646a'), GLASSC = hb('#9fb3ba'), BENCH = hb('#7a5a40'), SIGNB = hb('#1d5ca6'), SIGNT = hb('#c0262d');
   const placed = [], s6 = CARROAD.s;
   const onCarriage = (x, z) => { let on = false; CARROAD.near(x, z, 12, (id, d) => { if (d < s6[id * 6 + 4] + 0.4) on = true; }); return on; };
   TR.stops.forEach((st, si) => {
     if (si >= TR.cityStops) return;   // the regional buses stop at the city's stops; the bus station has its platform (lmAutoosta)
+    if (!st[0]) return;   // a stop with no name is where a run crosses the edge of the map (tools/crop-city.js): nothing stands there
     let ref = TX.stopRefs[si][0];
     if (!ref) { for (let pi = 0; pi < TX.pats.length && !ref; pi++) { const k = TX.pats[pi].stops.indexOf(si); if (k >= 0) ref = [pi, k]; } }
     if (!ref) return;
@@ -241,7 +244,7 @@ function buildStops() {
     if (q) { tx = q.dx; tz = q.dz; let bx = q.x, bz = q.z, hw = q.hw, own = false;
       if (pat.kind === 0) { own = true; let best = 1e9; CARROAD.near(q.x, q.z, 14, (id, d, px, pz) => { const k = id * 6, ex = s6[k + 2] - s6[k], ez = s6[k + 3] - s6[k + 1], l = Math.hypot(ex, ez) || 1;
           if (d < s6[k + 4] && Math.abs((ex * tx + ez * tz) / l) > 0.9 && d < best) { best = d; bx = px; bz = pz; hw = s6[k + 4]; own = false; } }); }
-      const off = own ? 2.0 : hw + 2.4; cx = bx - tz * off; cz = bz + tx * off; }
+      const off = own ? 2.5 : hw + 2.4; cx = bx - tz * off; cz = bz + tx * off; }
     else { const o = routeAt(TX.routes[pat.shape], pat.alongU[ref[1]], [0, 0, 0, 0]); tx = o[2]; tz = o[3]; cx = o[0] - tz * 3.2; cz = o[1] + tx * 3.2; }
     const rx = -tz, rz = tx, sign = pat.kind === 0 ? SIGNT : SIGNB;
     if (placed.some(([x, z]) => Math.hypot(x - cx, z - cz) < 6)) return;

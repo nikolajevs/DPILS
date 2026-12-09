@@ -58,6 +58,18 @@ This work is based on the models above, each by its author, licensed under [CC-B
 
 Итог: M4A1 2,04 МБ / 58,6 тыс. треугольников, SCAR-L 0,86 МБ / 21,4 тыс., AR-15 1,07 МБ / 28,5 тыс. Хват обеих рук, площадка коллиматора и место оптики 8x для каждого — в таблицах `HOLD`, `SIGHT_MOUNT` и `OPTIC_MOUNT` ([src/game/viewmodel.js](../src/game/viewmodel.js)); статы — в `WEAPONS` ([server/combat.mjs](../server/combat.mjs) и [src/game/mp.js](../src/game/mp.js)). Все три лежат в рюкзаке с начала боя (`PACK`) и меняются с экипированным стволом клавишами 6–8 или из инвентаря. Для скачивания с Sketchfab нужен аккаунт и его API-токен.
 
+## Ручной гранатомёт РГ-6 (`fp_rg6.glb`)
+
+**CC BY 4.0**, атрибуция обязательна:
+
+| Слот | Файл | Модель | Автор | Лицензия |
+|---|---|---|---|---|
+| 9 РГ-6 | `fp_rg6.glb` | [RG-6 Grenade Launcher](https://sketchfab.com/3d-models/rg-6-grenade-launcher-d911c28d568c4dec838d67760f323d98) | [Sassiska](https://sketchfab.com/Sassiska) | [CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/) |
+
+This work is based on "RG-6 Grenade Launcher" by Sassiska, licensed under [CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/).
+
+Собирается тем же [tools/fp-weapons.mjs](../tools/fp-weapons.mjs) (`node tools/fp-weapons.mjs rg6 <каталог>`, в каталоге подпапка `rg6/` с `scene.gltf` из zip со Sketchfab). Источник — один меш в произвольных единицах (1295 по длине), дуло уже на +z, верх на +y: масштаб 0,00058 (0,75 м в игре, барабан ≈ 0,2 м), начало координат — верх пистолетной рукояти; текстуры 2048 px сжаты в WebP 1024 (metal/rough — 512). Итог 0,61 МБ / 18,6 тыс. треугольников. Хват: правая рука на пистолетной рукояти, левая на передней вертикальной ручке под стволом (`HOLD` в [src/game/viewmodel.js](../src/game/viewmodel.js)).
+
 ## Персонажи
 
 Четыре выбираемых персонажа игры (прежние мужчина и женщина Quaternius и пешеходы удалены). Тела и анимации — **CC BY 4.0** (Sketchfab), атрибуции ниже. Сборка — [tools/character.mjs](../tools/character.mjs) (обобщён из [tools/soldier.mjs](../tools/soldier.mjs)): штатное оружие и витринные подставки вырезаны, текстуры сжаты в WebP ≤1024 px, клипы ретаргетятся на скелет каждого тела (Mixamo напрямую, 2B — через таблицу костей 3ds Max biped; руки клипа Carry — по абсолютной мировой ориентации источника), файл пакуется meshopt. Клипы тела после этого пересобраны [tools/char-clips.mjs](../tools/char-clips.mjs) (от bind-позы, с клипами шагов во все стороны и приседа — ниже). **Модели не перекрашиваются** — текстуры сохраняются как есть ради качества; в будущем у двух команд будут свои модели.
@@ -90,7 +102,7 @@ This work is based on the models above, each by its author, licensed under [CC-B
 
 This work is based on "Walk Left", "Walk Right", "ST Idle Crouching Aiming" by fauze, "Synth Running Forward 2.0", "Synth Strafe Left 2.0", "Synth Running Backward 2.0" by vadimfedenko, "Walking Backwards" by Appsbypaulhamilton, "Crouched Walking character" by merks11 and "Crouched Sneaking Left" by roffa (Sketchfab), licensed under [CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/).
 
-Клипы тел (всё, кроме Carry) ретаргетит [tools/char-clips.mjs](../tools/char-clips.mjs): `node tools/char-clips.mjs <каталог клипов>` перезаписывает их в четырёх файлах (исходники качаются `tools/sf-dl.mjs` под именами из таблицы `SRC` в шапке скрипта). Поворот каждого сустава переносится от **bind-позы** скина (обратные bind-матрицы — чистая T/A-поза с прямыми ногами), а не от поз узлов файла: те — кадр чужой анимации (спартанец стоял с согнутыми коленями, 2B — полусидя с поднятыми руками), и прежний ретаргет `character.mjs` переносил эту разницу во все клипы (у 2B ноги разлетались в стороны при ходьбе и висели в воздухе в приседе). Высота таза подбирается так, чтобы нижняя ступня цели была над землёй ровно на столько, на сколько у источника, — ноги стоят на земле при любой длине. У клипов шагов в extras записаны скорость по земле, фаза постановки и отрыва левой ступни и направление; у прыжка — моменты отрыва, вершины и касания (см. шапку скрипта и «Движения в бою» в README). Файлы выросли на 0,03–0,37 МБ: оператор 2,5 МБ, спартанец 3,6, пришелец 1,4, 2B 1,1.
+Клипы тел (всё, кроме Carry) ретаргетит [tools/char-clips.mjs](../tools/char-clips.mjs): `node tools/char-clips.mjs <каталог клипов>` перезаписывает их в четырёх файлах (исходники качаются `tools/sf-dl.mjs` под именами из таблицы `SRC` в шапке скрипта). Поворот каждого сустава переносится от **bind-позы** скина (обратные bind-матрицы — чистая T/A-поза с прямыми ногами), а не от поз узлов файла: те — кадр чужой анимации (спартанец стоял с согнутыми коленями, 2B — полусидя с поднятыми руками), и прежний ретаргет `character.mjs` переносил эту разницу во все клипы (у 2B ноги разлетались в стороны при ходьбе и висели в воздухе в приседе). Высота таза подбирается так, чтобы нижняя ступня цели была над землёй ровно на столько, на сколько у источника, — ноги стоят на земле при любой длине. У клипов шагов в extras записаны скорость по земле, фаза постановки и отрыва левой ступни и направление; у прыжка — моменты отрыва, вершины и касания (см. шапку скрипта и «Движения в бою» в [docs/game.md](../docs/game.md)). Файлы выросли на 0,03–0,37 МБ: оператор 2,5 МБ, спартанец 3,6, пришелец 1,4, 2B 1,1.
 
 Используется в [src/game/avatar.js](../src/game/avatar.js): реестр `CHARS` (файл, имя в панели, рост, поворот), выбор ездит в протоколе ключом `char`. Чтобы добавить персонажа, достаточно собрать его файл `tools/character.mjs` и добавить строку в `CHARS` (и в список сервера `server/game.mjs`).
 
@@ -106,40 +118,51 @@ This work is based on "Walk Left", "Walk Right", "ST Idle Crouching Aiming" by f
 
 Инстансятся по газонам парков в [src/landmarks/flora.js](../src/landmarks/flora.js), минуя дорожки, клумбы и площадки. Текстуры земли `textures/ground_grass.webp` и `textures/ground_dirt.webp` — оттуда же (MIT).
 
-Детальные карты земли `textures/detail_grass|asph|pave|gravel.webp` — серые 512 px, из фотографий [ambientCG](https://ambientcg.com) (**CC0**: Grass001, Asphalt012, PavingStones070, Gravel021). Яркость умножается на цвет вершин в `groundMaterial` (серый 128 = «без изменений»), подгружаются из `detailTex` ([src/render/textures.js](../src/render/textures.js)); пока файл не пришёл, стоит процедурный шум.
+Детальные карты земли `textures/detail_grass|asph|pave|gravel.webp` — серые, из фотографий [ambientCG](https://ambientcg.com) (**CC0**: Grass001, Road012A, PavingStones070, Gravel021). Трава, плитка и гравий — 512 px, асфальт — 1024 px. Яркость умножается на цвет вершин в `groundMaterial` (серый 128 = «без изменений»), подгружаются из `detailTex` ([src/render/textures.js](../src/render/textures.js)); пока файл не пришёл, стоит процедурный шум.
 
-Те же карты дают рельеф земли: `groundMaterial` берёт серое как высоту (0,05 м × доля цвета) и наклоняет нормаль по разности текстуры вдоль осей мира, так что при низком солнце видны швы брусчатки и зерно асфальта. Рельеф гаснет с расстоянием (20–90 м), чтобы дальняя земля не мерцала.
+Те же карты дают рельеф земли: `groundMaterial` берёт серое как высоту (0,05 м × доля цвета) и наклоняет нормаль по разности текстуры вдоль осей мира, так что при низком солнце видны швы брусчатки. Рельеф гаснет с расстоянием (20–90 м), чтобы дальняя земля не мерцала. У асфальта рельефа по яркости нет: у него своя карта нормалей скана Road012A (`textures/detail_asph_n.webp`, OpenGL), и он уложен hex-тайлингом без повторов — см. [docs/graphics.md](../docs/graphics.md#асфальт-скан-без-повторов) «Асфальт: скан без повторов». Деталь асфальта собрана из 1K-JPG скана так: яркость × AO, три полосы (размытие 24 px, 5 px, 1,2 px) с разбросом 7, 10 и 28 вокруг 128, webp q82; нормаль — NormalGL, 1024 px, webp q84.
 
-Кирпич фасадов: строки 1 (красный) и 2 (силикатный) атласа фасадов в `facadeAtlas` ([src/render/textures.js](../src/render/textures.js)) рисуют не процедурную кладку, а серые 256 px плитки `textures/brick_red.webp` и `textures/brick_white.webp` (ambientCG, **CC0**: Bricks097 и Bricks016); цвет даёт тон здания. Плитки грузятся до сборки атласа (`brickPhotos`), если файла нет, остаётся прежняя нарисованная кладка.
+Кирпич фасадов: строки 1 (красный) и 2 (силикатный) атласа фасадов в `facadeAtlas` ([src/render/textures.js](../src/render/textures.js)) рисуют не процедурную кладку, а серые 256 px плитки `textures/brick_red.webp` и `textures/brick_white.webp` (ambientCG, **CC0**: Bricks097 и Bricks016); цвет даёт тон здания. Плитки грузятся до сборки атласа (`facadePhotos`), если файла нет, остаётся прежняя нарисованная кладка.
+
+Материалы частых фасадов — `textures/facade_wood|boards|logs|metal|concrete|block.webp` (вагонка, доски сарая, бревно, профлист, бетонные стеновые панели, шлакоблок; 256 px, без потерь) — нарисованы скриптом [tools/gen-facade-textures.py](../tools/gen-facade-textures.py), готовых бесшовных плиток «одна ячейка = пролёт × этаж» в CC0-каталогах нет. В пикселе R — серое альбедо, G — высота, B — доля тона здания (где B < 255, видна голая древесина, ржавчина или блок под облупившейся побелкой). Пересобрать: `python tools/gen-facade-textures.py [имена] [--preview <папка>]`. Устройство — [docs/graphics.md](../docs/graphics.md#самые-частые-фасады) «Самые частые фасады».
 
 Рельеф фасадов: `facadeMaterial` ([src/render/materials.js](../src/render/materials.js)) берёт серое цветового атласа за высоту (швы, наличники и рамы — ниже) и наклоняет нормаль по разности двух выборок атласа на касательном базисе из uv стены. На стёклах рельефа нет, с 15 до 80 м он гаснет. Сила — `FACADE_RELIEF`.
 
 Кора берёзы: `textures/bark_birch.webp` (512 px, белая с чёрными горизонтальными чечевичками и тёмными пятнами) делается скриптом [tools/gen-birch-bark.py](../tools/gen-birch-bark.py) — готовой бесшовной берёзовой коры в CC0-каталогах нет. Ствол и ветки берёзы в `treeGeo` ([src/world/trees.js](../src/world/trees.js)) получают uv цилиндра (в `aCard.xyz` сплошных частей), целое число повторов по окружности, 0,7 м на повтор; пятна из геометрии убраны. Дальние деревья-импостеры по-прежнему с гладким стволом.
 
-## Машины (`bmw_*.glb`)
+## Машины для езды (`car_*.glb`)
 
-Готовые модели **BMW** вместо прежних процедурных коробок. Все четыре — **CC BY 4.0**, атрибуции обязательны:
+Пять машин для транспорта игроков: подробные, с текстурами и отдельными колёсами. Их будет немного, поэтому они не урезаны: треугольники, салон и текстуры остаются как у автора. Все пять — **CC BY 4.0**, атрибуции обязательны:
 
-| Файл | Модель | Автор | Лицензия |
-|---|---|---|---|
-| `bmw_sedan.glb` | [Low Poly BMW G80 M3](https://sketchfab.com/3d-models/low-poly-bmw-g80-m3-ea3e807ff69e40fe82c5577ee9f0a2f4) | SharkyStudios | [CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/) |
-| `bmw_hatch.glb` | [2018 BMW M140i](https://sketchfab.com/3d-models/2018-bmw-m140i-24f09cc46773424fb2a3922427f1c37d) | Ddiaz Design | [CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/) |
-| `bmw_suv.glb` | [Low Poly BMW X6M Competition](https://sketchfab.com/3d-models/low-poly-bmw-x6m-competition-dbc45a151624413aac9a378b570ddd02) | SharkyStudios | [CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/) |
-| `bmw_police.glb` | производная от G80 M3 (белый кузов, синяя полоса, мигалка) | SharkyStudios | [CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/) |
+| Файл | Модель | Автор | Лицензия | Итог |
+|---|---|---|---|---|
+| `car_uaz469.glb` | [U469](https://sketchfab.com/3d-models/u469-b5a9f983a5a143f2a6994e083ef2b867) — УАЗ-469, армейский, потёртый, тент | buh | [CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/) | 2,0 МБ, 49 тыс. трис, 7 вызовов |
+| `car_vaz2107.glb` | [Lada 2107](https://sketchfab.com/3d-models/lada-2107-55bd23c141284e758e4eacc01df14037) — ВАЗ-2107, серебристый, с салоном | Aslan | [CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/) | 2,8 МБ, 107 тыс. трис, 21 вызов |
+| `car_gaz24.glb` | [GAZ 24 Volga](https://sketchfab.com/3d-models/gaz-24-volga-19074d0e6287462ea5e2be3e0a115665) — Волга ГАЗ-24, зелёная, с салоном | maxdragonn | [CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/) | 1,4 МБ, 36 тыс. трис, 25 вызовов |
+| `car_e39.glb` | [BMW E39 Free](https://sketchfab.com/3d-models/bmw-e39-free-531a5a93da5d493d9918eb36f011c20d) — BMW M5 E39, красный, салон в бежевой коже | Black Snow | [CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/) | 2,0 МБ, 287 тыс. трис на экране (239 тыс. в файле: одинаковые диски хранятся один раз), 15 вызовов |
+| `car_e60.glb` | [2009 BMW M5](https://sketchfab.com/3d-models/2009-bmw-m5-f4e5d063bbd9473c89b5fc5f17283982) — BMW M5 E60, синий, с подробным салоном без ремня безопасности | lostbobcat4952812 | [CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/) | 3,7 МБ, 270 тыс. трис, 33 вызова |
 
-This work is based on "Low Poly BMW G80 M3" (https://sketchfab.com/3d-models/low-poly-bmw-g80-m3-ea3e807ff69e40fe82c5577ee9f0a2f4) by SharkyStudios (https://sketchfab.com/sharkycat109) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/).
+This work is based on "U469" (https://sketchfab.com/3d-models/u469-b5a9f983a5a143f2a6994e083ef2b867) by buh (https://sketchfab.com/buh-late) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/).
 
-This work is based on "2018 BMW M140i" (https://sketchfab.com/3d-models/2018-bmw-m140i-24f09cc46773424fb2a3922427f1c37d) by Ddiaz Design (https://sketchfab.com/ddiaz-design) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/).
+This work is based on "Lada 2107" (https://sketchfab.com/3d-models/lada-2107-55bd23c141284e758e4eacc01df14037) by Aslan (https://sketchfab.com/Aslan_) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/).
 
-This work is based on "Low Poly BMW X6M Competition" (https://sketchfab.com/3d-models/low-poly-bmw-x6m-competition-dbc45a151624413aac9a378b570ddd02) by SharkyStudios (https://sketchfab.com/sharkycat109) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/).
+This work is based on "GAZ 24 Volga" (https://sketchfab.com/3d-models/gaz-24-volga-19074d0e6287462ea5e2be3e0a115665) by maxdragonn (https://sketchfab.com/maxdragon) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/).
 
-[tools/bmw.mjs](../tools/bmw.mjs) собирает их из скачанных с Sketchfab glTF (`node tools/bmw.mjs <каталог> [треугольники]`; каталог содержит подпапки `sedan-g80/`, `hatch-m140/`, `suv-x6m/` с `scene.gltf`). Конвейер:
+This work is based on "BMW E39 Free" (https://sketchfab.com/3d-models/bmw-e39-free-531a5a93da5d493d9918eb36f011c20d) by Black Snow (https://sketchfab.com/BlackSnow02) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/).
 
-- вершины запекаются в мировые координаты города (метры, нос вдоль +x, колёса на y = 0, пятно по центру), иерархия узлов удаляется;
-- материалы сводятся к одному вершинно-цветному: краска — строго белая (255), стекло тёмное, интерьер и невидимые «рёбра» SketchUp выброшены; полицейская версия получает синюю полосу по боковинам и мигалку на крыше;
-- вершины свариваются по позиции и цвету с усреднением нормалей, сетка упрощается `MeshoptSimplifier` до ~4000 треугольников и упаковывается `EXT_meshopt_compression` (декодер подключается в [src/world/cars.js](../src/world/cars.js)).
+This work is based on "2009 BMW M5" (https://sketchfab.com/3d-models/2009-bmw-m5-f4e5d063bbd9473c89b5fc5f17283982) by lostbobcat4952812 (https://sketchfab.com/lostbobcat4952812) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/).
 
-Итог: седан 36 КБ / 4.0 тыс. треугольников (длина 4.78 м), хэтчбек 44 КБ / 4.0 тыс. (4.32 м), SUV 36 КБ / 4.0 тыс. (4.94 м), полицейский 38 КБ / 4.0 тыс. Белая краска тонируется цветом инстанса: материал `carMat` в [src/world/cars.js](../src/world/cars.js) пропускает `instanceColor` только на почти белые вершины (маска краски в шейдере), поэтому стёкла, шины, хром и полицейская полоса сохраняют свой цвет. Парковки города инстансят эти геометрии сами ([src/landmarks/parking.js](../src/landmarks/parking.js), машины появляются и исчезают по времени суток); полиция крепости, больница, площадь Единства и Дворец культуры регистрируют статичные машины через `addStaticCar`. Для скачивания с Sketchfab нужен аккаунт и его API-токен.
+Собирает [tools/car.mjs](../tools/car.mjs): `node tools/car.mjs [.claude/car-src] [uaz469|vaz2107|gaz24|e39|e60|all]`, исходники — `scene.gltf` в подпапках `uaz469/`, `vaz2107/`, `gaz24/`, `e39/`, `e60/` (скачивание — `node tools/sf-dl.mjs <uid> <zip> gltf`, uid в шапке скрипта). Что делает:
+
+- **оси города**: метры, нос вдоль +x, верх +y, сторона водителя (левая) −z, низ шин на y = 0, середина колёсной базы и колеи в начале координат. Масштаб берётся из настоящей колёсной базы (УАЗ 2,38 м, ВАЗ 2,424 м, Волга 2,80 м, E39 2,83 м, E60 2,888 м), а не из длины; длина вышла 4,02 / 4,14 / 4,80 м (по паспорту 4,025 / 4,145 / 4,735);
+- **узлы**: `car` → `body` (всё неподвижное, слито по материалам), `wheel_fl`, `wheel_fr`, `wheel_rl`, `wheel_rr` (шина, диск, колпак, тормоз; узел стоит в ступице: качение — поворот вокруг локальной z, руление передней пары — вокруг y), `steer` (руль со спицами у ВАЗа и Волги, узел в ступице руля; у УАЗа руль слит с салоном и отдельно не крутится). Колесо — всё, что лежит внутри диска шины и отцентровано по ступице;
+- **размеры для кода езды** — в extras узла `car` (в three.js это `userData`): `length`, `width` (вместе с зеркалами), `height`, `box`, `wheelbase`, `track`, `wheelR`, `hubs` (четыре ступицы), `steerHub`, `steerAxis`;
+- **материалы**: `KHR_materials_transmission` (стекло Волги — в three.js это лишний рендер всей сцены), specular и clearcoat сняты, стекло — обычное полупрозрачное; материалы без текстур слиты в палитру, детали каждого узла — в один меш на материал (у Волги было 136 мешей и 400 вызовов отрисовки, стало 25);
+- **E60**: отдельный ремень безопасности (`RightSetabelt1Mtl`) убран вместе с его картами base и normal: это уменьшило GLB с 5,06 до 3,84 МБ; остальные детали салона и кузова сохранены. Ступицы и рычаги подвески были покрашены служебными цветами автора (розовый, фиолетовый, оранжевый) — они стали тёмной сталью (`metal` в `CFG`); подсветка (emissive) осталась только у приборки и дневных огней, эмблемы, строчка и винты ночью больше не светятся (`glow`). Руль у E60 слит с салоном в общие меши по материалам, поэтому он не поворачивается; у E39 руль отдельный и крутится.
+- **нормали**, смотревшие против обхода граней, развёрнуты (у Волги правая задняя дверь блестела серым вместо зелёного — 16 таких деталей);
+- текстуры WebP: цвет и нормали до 2048 px, остальное до 1024 px; геометрия — `EXT_meshopt_compression`.
+
+Их грузят гараж ([src/game/garage-view.js](../src/game/garage-view.js)) и езда в бою ([src/game/vehicles.js](../src/game/vehicles.js), см. [«Езда на машинах гаража»](../docs/game.md#езда-на-машинах-гаража)): модель грузится, когда машина появилась в бою, колёса крутятся и поворачиваются по узлам `wheel_*`, руль — по `steer`. Размеры кузова и место водителя для физики, пуль и наезда — `CAR_SPEC` в [server/vehicles.mjs](../server/vehicles.mjs), сняты с тех же моделей.
 
 ## Предметы (`item_*.glb`)
 

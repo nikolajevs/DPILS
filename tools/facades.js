@@ -4,7 +4,7 @@
 
    Usage: node tools/facades.js <citydata.js> <out dir> --relation <OSM id> map1.osm map2.osm …
    - the district is the boundary relation of OpenStreetMap (e.g. 5464161, Ķīmiķu ciemats), read from the maps, which
-     also give the addresses of the blocks (the OSM API squares of README.md, «Как обновить parking.js», will do);
+     also give the addresses of the blocks (the OSM API squares of docs/data.md, «Как обновить стоянки parking.js», will do);
    - the blocks are the houses of citydata.js flagged as apartment blocks with their centre inside the district;
    - the photographs come from the Mapillary API (graph.mapillary.com; the key goes in the Authorization header, which
      the cloud environment's proxy adds — see docs/tools-and-sources.md): within 12–70 m in front of the side, looking

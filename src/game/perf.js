@@ -4,8 +4,10 @@ import { gpuOk, gpuPoll } from '../render/gputime.js';
 /* ---------- frame rate ----------
    PERF.fps is the frame rate of the last second or so; it is only shown (the HUD corner, the F3 line of the status).
 
-   The graphics are always at the top level («высокая», src/render/lighting.js) and the picture always at the full
-   resolution: there is no automatic tuning any more. It used to lower the resolution and then the level when the
+   The level of the graphics is chosen once, before the city is built — by the device («высокая» on a computer with a
+   video card of its own, «низкая» at 0.75 of the pixels on Intel's built-in graphics, «низкая» on a touch screen:
+   src/render/device.js) or by the player in the «Графика» tab (src/render/lighting.js, src/game/gfx-panel.js) — and
+   only the player changes it: there is no automatic tuning any more. It used to lower the resolution and then the level when the
    frames were slow — and the first seconds of a fight, while the buffers of the spawn point upload, always looked
    slow to it: it dropped «средняя» to «низкая» there, which turns the shadows off and recompiles the shader of every
    material of the city (≈100 programs, seconds to tens of seconds on Direct3D), and later raised it back with the

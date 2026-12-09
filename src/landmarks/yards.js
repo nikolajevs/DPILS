@@ -72,7 +72,7 @@ function lmYards(K) {
   for (let i = 0; i < SER_DOORS.length; i += 4) {
     const dx = SER_DOORS[i], dz = SER_DOORS[i + 1], nx = SER_DOORS[i + 2], nz = SER_DOORS[i + 3]; if (hash(Math.round(dx * 7) * 131 + Math.round(dz * 3)) < 0.5) continue;
     if (benches.some(b => Math.hypot(b[2] - dx, b[3] - dz) < 8)) continue;
-    const s = hash(Math.round(dx) * 17 + Math.round(dz)) < 0.5 ? -1 : 1, x = dx + nz * s * 2.3 + nx * 0.9, z = dz - nx * s * 2.3 + nz * 0.9;
+    const s = hash(Math.round(dx) * 17 + Math.round(dz)) < 0.5 ? -1 : 1, x = dx + nz * s * 2.7 + nx * 0.9, z = dz - nx * s * 2.7 + nz * 0.9;   // clear of the porch (series.js serEntrance)
     if (inBuilding(x, z)) continue;
     bench(G, x, z, Math.atan2(nx, -nz));
   }

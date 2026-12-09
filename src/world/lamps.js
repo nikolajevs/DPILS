@@ -7,6 +7,8 @@ import { upNoLamp } from './underpass.js';
 import { walkH } from './walkgrid.js';
 import { addLight, buildLampLight, lampLight } from './lamp-light.js';
 import { scene } from '../render/renderer.js';
+import { LITE } from '../render/device.js';
+import { nearOnly } from '../render/near.js';
 import { std } from '../render/materials.js';
 import { GB, box, lathe, polyA } from '../core/geometry.js';
 import { hb, lin } from '../core/util.js';
@@ -19,8 +21,11 @@ import { hb, lin } from '../core/util.js';
    vertices carry their roughness and whether they glow at night (aRL): matte grey pole, satin head, glossy glass.
    The light itself is not drawn here: each lamp is a light of src/world/lamp-light.js, which every lit material takes
    (the flat additive discs that stood for it lit grass as brightly as asphalt and never touched a wall or a car). At
-   night only the glass under the head glows; the housing stays grey metal. */
-const LTILE = 1000;
+   night only the glass under the head glows; the housing stays grey metal.
+   A touch screen and the built-in Intel graphics (LITE, src/render/device.js) draw the posts only near
+   (src/render/near.js: 1.5 × the distance of the detail of the houses), by tiles of 300 m; their halos at night stay to
+   the haze. */
+const LTILE = LITE ? 300 : 1000, LAMP_NEAR = 1.5;
 let lampHalos = null, matLamp = null;
 // a byte colour that the vertex shader (pow 2.2, src/render/materials.js) turns into the exact linear colour of hex
 const vcol = hex => { const c = lin(hex); return [c.r, c.g, c.b].map(v => Math.round(255 * Math.pow(v, 1 / 2.2))); };
@@ -81,28 +86,42 @@ async function buildLamps() {
   const halo = new THREE.PlaneGeometry(1, 1);
   matLamp = lampMaterial();
   const matHalo = haloMaterial();
-  const tiles = new Map();
-  for (const i of ok) { const k = Math.floor(LAMPS[3 * i] / LTILE) * 1000 + Math.floor(LAMPS[3 * i + 1] / LTILE); let t = tiles.get(k); if (!t) tiles.set(k, t = []); t.push(i); }
+  // the lamps by square tiles of `size` metres (their indices)
+  const tilesOf = size => { const m = new Map(); for (const i of ok) { const k = Math.floor(LAMPS[3 * i] / size) * 1000 + Math.floor(LAMPS[3 * i + 1] / size); let t = m.get(k); if (!t) m.set(k, t = []); t.push(i); } return m; };
+  const centre = list => { let cx = 0, cz = 0; for (const i of list) { cx += LAMPS[3 * i]; cz += LAMPS[3 * i + 1]; } return [cx / list.length, cz / list.length]; };
   const M = new THREE.Matrix4(), q = new THREE.Quaternion(), q0 = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), S1 = new THREE.Vector3(1, 1, 1), bx = new THREE.Box3(), bp = new THREE.Vector3();
-  lampHalos = [];
-  for (const list of tiles.values()) {
-    let cx = 0, cz = 0; for (const i of list) { cx += LAMPS[3 * i]; cz += LAMPS[3 * i + 1]; } cx /= list.length; cz /= list.length;
-    const lamps = new THREE.InstancedMesh(lg, matLamp, list.length), halos = new THREE.InstancedMesh(halo, matHalo, list.length);
+  const foot = new Float32Array(LAMPS.length / 3);   // per lamp: the height of its foot (a bridge deck, a walkway)
+  // the culling box of a tile round (cx, cz): the poles reach 8.2 m up; the shaders lift all by the terrain
+  const grow = (x, z, cx, cz, by) => { const y = by + terrainH(x, z); bx.expandByPoint(bp.set(x - cx - 3, y - 1, z - cz - 3)); bx.expandByPoint(bp.set(x - cx + 3, y + 10, z - cz + 3)); };
+  // the posts with their heads, and the lights under the glass, by tiles of LTILE
+  for (const list of tilesOf(LTILE).values()) {
+    const [cx, cz] = centre(list), lamps = new THREE.InstancedMesh(lg, matLamp, list.length);
     bx.makeEmpty();
     list.forEach((i, k) => {
       const x = LAMPS[3 * i], z = LAMPS[3 * i + 1], a = LAMPS[3 * i + 2]; q.setFromAxisAngle(up, a);
-      const ld = [Math.sin(a), Math.cos(a)], by = bridgeY(x, z, ld[0], ld[1]) + walkH(x, z);   // ld: along the road (the arm is across it)
+      const ld = [Math.sin(a), Math.cos(a)], by = foot[i] = bridgeY(x, z, ld[0], ld[1]) + walkH(x, z);   // ld: along the road (the arm is across it)
       M.compose(bp.set(x - cx, by, z - cz), q, S1); lamps.setMatrixAt(k, M);
       const hx = x + Math.cos(-a) * 1.37, hz = z + Math.sin(-a) * 1.37;
-      M.compose(bp.set(hx - cx, by + 7.86, hz - cz), q0, S1); halos.setMatrixAt(k, M);
       addLight(hx, by + 7.84, hz, 0, -a, 7.84 + walkH(x, z));   // the light under the glass, its arm towards the road
-      // the culling sphere of the tile: the poles reach 8.2 m up; the shaders lift all by the terrain
-      const y = by + terrainH(x, z); bx.expandByPoint(bp.set(x - cx - 3, y - 1, z - cz - 3)); bx.expandByPoint(bp.set(x - cx + 3, y + 10, z - cz + 3));
+      grow(x, z, cx, cz, by);
       COL.add(x, z, x + 0.01, z, 0.15, 0);
     });
-    const sphere = bx.getBoundingSphere(new THREE.Sphere());
-    for (const m of [lamps, halos]) { m.position.set(cx, 0, cz); m.boundingSphere = sphere; m.instanceMatrix.needsUpdate = true; scene.add(m); }
-    lamps.castShadow = true; halos.visible = false; halos.renderOrder = 5; halos.userData.noProbe = true;
+    lamps.position.set(cx, 0, cz); lamps.boundingSphere = bx.getBoundingSphere(new THREE.Sphere()); lamps.instanceMatrix.needsUpdate = true; lamps.castShadow = true; scene.add(lamps);
+    nearOnly(lamps, LAMP_NEAR, bx.clone().translate(bp.set(cx, 0, cz)));
+  }
+  // the halos round the glass, lit at night, by tiles of a kilometre: as far as the haze on a touch screen too
+  lampHalos = [];
+  for (const list of tilesOf(1000).values()) {
+    const [cx, cz] = centre(list), halos = new THREE.InstancedMesh(halo, matHalo, list.length);
+    bx.makeEmpty();
+    list.forEach((i, k) => {
+      const x = LAMPS[3 * i], z = LAMPS[3 * i + 1], a = LAMPS[3 * i + 2], by = foot[i];
+      const hx = x + Math.cos(-a) * 1.37, hz = z + Math.sin(-a) * 1.37;
+      M.compose(bp.set(hx - cx, by + 7.86, hz - cz), q0, S1); halos.setMatrixAt(k, M);
+      grow(x, z, cx, cz, by);
+    });
+    halos.position.set(cx, 0, cz); halos.boundingSphere = bx.getBoundingSphere(new THREE.Sphere()); halos.instanceMatrix.needsUpdate = true; scene.add(halos);
+    halos.visible = false; halos.renderOrder = 5; halos.userData.noProbe = true;
     lampHalos.push(halos);
   }
   await buildLampLight();   // the park lamps and the lamps of the landmarks are registered by now (buildLandmarks)

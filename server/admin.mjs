@@ -48,7 +48,7 @@ const ENV_KEYS = ['PORT', 'SERVER_NAME', 'SERVERS', 'SERVER_STEP_MIN', 'ARENA', 
 const CHAT_KINDS = ['say', 'team', 'squad', 'sys', 'admin'];
 const mb = b => Math.round(b / 1048576 * 10) / 10;
 
-export function createAdmin({ pass, game: one = null, games = one ? [one] : [], stepMin = 0, accounts = null, board = null, teams = null, social = null, events = null, mod = null, clients = () => 0, sockets = () => [], files = [] }) {
+export function createAdmin({ pass, game: one = null, games = one ? [one] : [], stepMin = 0, accounts = null, board = null, teams = null, social = null, events = null, mod = null, stash = null, clients = () => 0, sockets = () => [], files = [] }) {
   if (!pass) return { route: () => false, note: () => {}, chat: () => {} };   // no password — no panel: the paths fall through to the usual 404, the chat is not kept
   const page = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'admin.html'), 'utf8');
   const want = crypto.createHash('sha256').update(String(pass)).digest();
@@ -279,13 +279,24 @@ export function createAdmin({ pass, game: one = null, games = one ? [one] : [], 
       if (!accounts) return { code: 501, error: 'off' };
       const r = accounts.list({ q: q.get('q') || '', limit: +q.get('limit') || 200 });
       const inFight = new Set(humans().map(p => p.acct));
-      return { total: r.total, moderation: !!mod, rows: r.rows.map(u => ({ ...u, tag: teams ? (teams.of(u.name) || {}).tag || '' : '', fight: inFight.has(u.name), where: social ? social.whereOf(u.name) : null, ban: mod ? modView(mod.banOf(u.name)) || null : null, mute: mod ? modView(mod.muteOf(u.name)) || null : null })) };
+      return { total: r.total, moderation: !!mod, stash: !!stash, rows: r.rows.map(u => ({ ...u, coins: stash ? stash.coinsOf(u.name) : null, tag: teams ? (teams.of(u.name) || {}).tag || '' : '', fight: inFight.has(u.name), where: social ? social.whereOf(u.name) : null, ban: mod ? modView(mod.banOf(u.name)) || null : null, mute: mod ? modView(mod.muteOf(u.name)) || null : null })) };
     },
     'POST /accounts/pass': m => {
       if (!accounts) return { code: 501, error: 'off' };
       const r = accounts.setPass(m.name, m.pass);
       if (r.error) return { code: r.error === 'no-user' ? 404 : 400, error: r.error };
       accounts.save(); return { ok: true, name: r.name };
+    },
+    // the coins of an account: {name, add} credits (or takes, below zero) coins, {name, set} sets the balance (0…COIN_MAX)
+    'POST /accounts/coins': m => {
+      if (!accounts || !stash) return { code: 501, error: 'off' };
+      const name = accounts.find(m.name); if (!name) return { code: 404, error: 'no-user' };
+      const set = m.set != null && m.set !== '' ? +m.set : null, add = +m.add;
+      if (set != null ? !Number.isFinite(set) || set < 0 : !Number.isFinite(add) || !Math.round(add)) return { code: 400, error: 'bad-coins' };
+      const r = stash.setCoins(name, set != null ? { set } : { add });
+      stash.save();
+      for (const g of games) if (g.coinsTo) g.coinsTo(name, r.coins, r.add);   // the player in a fight sees it at once
+      return { ok: true, name, coins: r.coins, add: r.add };
     },
     'POST /accounts/delete': m => {
       if (!accounts) return { code: 501, error: 'off' };
@@ -294,6 +305,7 @@ export function createAdmin({ pass, game: one = null, games = one ? [one] : [], 
       for (const g of games) for (const p of [...g.players.values()]) if (p.key === r.key) g.kick(p.id, 'аккаунт удалён');   // whoever plays with it now goes too, on any server
       if (teams && teams.of(r.name)) teams.leave(r.name);   // the team seat goes, the lead passes on
       if (board) board.remove(idOf(r.key));   // and the results of the key
+      if (stash) { stash.remove(r.name); stash.save(); }   // and the stash (after the kick: leaving alive put the things back into it)
       refreshAll(); saveAll();
       return { ok: true, name: r.name };
     },
@@ -373,7 +385,7 @@ export function createAdmin({ pass, game: one = null, games = one ? [one] : [], 
         joinedAt: p.joinedAt, alive: p.alive, hp: r2(p.hp), diedAt: p.diedAt,
         x: r2(p.x), y: r2(p.y), z: r2(p.z), yaw: r2(p.yaw), pitch: r2(p.pitch), eye: p.eye, free: !!p.free, fallTop: p.fallTop == null ? null : r2(p.fallTop),
         wep: p.wep, loadout: p.loadout, attach: p.attach, mag: p.mag, reserve: p.reserve, pack: p.pack,
-        meds: p.meds, nades: p.nades, smokes: p.smokes, napalms: p.napalms,
+        meds: p.meds, nades: p.nades, smokes: p.smokes, napalms: p.napalms, issued: p.issued, car: p.car,
         reloadW: p.reloadW, reloadLeft: Math.max(0, p.reloadDone - t), protectLeft: Math.max(0, p.protectUntil - t), markLeft: Math.max(0, p.markUntil - t),
         kills: p.kills, deaths: p.deaths, st: { ...p.st, dmg: Math.round(p.st.dmg) }, streak: p.streak || 0,
         ping: p.bot ? null : Math.round(p.rtt), msgs: p.msgs, hist: p.hist.length, histLast: p.hist.slice(-3),

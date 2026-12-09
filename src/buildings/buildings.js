@@ -7,10 +7,11 @@ import { LM_OWNED } from '../landmarks/rigas.js';
 import { lmDrops, lmOwns } from '../landmarks/core.js';
 import { schClaim } from '../landmarks/schools.js';
 import { shopClaim } from '../landmarks/shops.js';
-import { band, church, flatPlain, flatRoof, roofFace, tileOf, tiles, vband, wallQuad } from './walls.js';
+import { band, church, flatPlain, flatRoof, gableTrim, hipTrim, roofFace, tileOf, tiles, vband, wallQuad } from './walls.js';
 import { lidarOf } from './lidar.js';
 import { serBuild } from './series.js';
 import { darbaOf } from './darba-houses.js';
+import { frontOf, frontsDone } from './fronts.js';
 import { addMirrorWall } from '../render/mirror.js';
 import { addHoledCollision, passageHolesOf } from './passages.js';
 import { footprintHoles } from './passage-holes.mjs';
@@ -19,7 +20,7 @@ import { ladderEdges, ladderWant } from './ladders.js';
 import { ovDrops } from '../world/overpass.js';
 import { rbDrops } from '../world/bridge-railway.js';
 import { BGRID, BLD, COL, matFac, matGold, matPlain, matRoof } from '../world/data.js';
-import { BAY, PLINTH, PLINTH_H, ROOFPAL, WALLPAL } from '../world/palette.js';
+import { BAY, LOGPAL, PLINTH, PLINTH_H, ROOFPAL, SHEDPAL, WALLPAL } from '../world/palette.js';
 import { TERR, terrainH } from '../world/terrain.js';
 import { scene } from '../render/renderer.js';
 import { box, lathe, polyA } from '../core/geometry.js';
@@ -98,9 +99,24 @@ async function buildBuildings(from, to) {
     if (worship) mat = 2;
     const DH = darbaOf(cx, cz);   // a private house of Darba iela as photographed (darba-houses.js): wall family/colour, roof colour/material
     if (DH) { if (DH.row != null) row = DH.row; if (DH.wall) { tint = hb(DH.wall); BLD[bid].tint = tint; } if (DH.mat != null) mat = DH.mat; }
+    /* the facade in the atlas (src/render/textures.js): the style's own row, or a variant of the most common facades —
+       the small timber buildings are board sheds (8), a share of the timber houses are of logs (9), the industry is of
+       steel sheet (6) or of concrete panels (10, more often the bigger it is), and the small buildings of the garage
+       height (2.7 m in citydata.js) are brick garages (11), the gates on their front */
+    let arow = row;
+    if (!DH && !worship) {
+      if (row === 5) arow = small ? 8 : rnd(id, 15) < 0.3 ? 9 : 5;
+      else if (row === 6) { const A = Math.abs(area2(outer)); arow = rnd(id, 16) < (A > 1500 ? 0.7 : A > 400 ? 0.5 : 0.25) ? 10 : 6; }
+      else if (row === 7 && small && rec[1] === 27) arow = 11;
+    }
+    if (arow === 8 && rnd(id, 17) < 0.65) tint = pick(SHEDPAL, id, 1);   // most sheds are bare weathered boards, the rest painted
+    else if (arow === 9 && rnd(id, 17) < 0.6) tint = pick(LOGPAL, id, 1);
+    else if (arow === 11) tint = pick(WALLPAL[rnd(id, 17) < 0.7 ? 2 : 1], id, 1);   // silicate brick, some red
+    BLD[bid].tint = tint;
+    const front = arow === 7 || arow === 8 || arow === 11 ? frontOf(id, outer, arow === 11, Math.abs(area2(outer))) : -1;   // the wall with the door, the gates (fronts.js)
     const roofTint = worship ? hb(style === 8 ? '#4f7a66' : '#843e30') : DH && DH.roof ? hb(DH.roof) : pick(ROOFPAL[mat], id, 2);
-    const plinth = mh > 0 ? 0 : Math.min(PLINTH_H[row], h * 0.22), yb = mh > 0 ? mh : plinth;
-    const fh = Math.max(1.5, (h - yb) / floors), bay = BAY[row], fl = (flags & 1) ? 1 : 0;
+    const plinth = mh > 0 ? 0 : Math.min(arow === 8 ? 0.2 : PLINTH_H[row], h * 0.22), yb = mh > 0 ? mh : plinth;
+    const fh = Math.max(1.5, (h - yb) / floors), bay = arow === 11 ? 3.4 : BAY[row], fl = (flags & 1) ? 1 : 0;   // a garage box is ≈ 3.4 m
     // roof form; walk: the roof as the body stands on it, plant: the boxes on it (src/buildings/roofs.js)
     let walk = null; const plant = [], busy = new Set();   // busy: the walls with balconies or entrances (no ladder there)
     let roof = pitched && rings.length === 1 && h - mh > 1.8 ? 'inset' : 'flat', o = null;
@@ -127,7 +143,7 @@ async function buildBuildings(from, to) {
         const cnt = Math.max(1, Math.round(L / bay)), blank = L < bay * 0.55 || (small && row !== 5 && L < 2.5) ? 2 : 0;
         const ext = parapet ? 0.6 : 0;
         const wo = facadeSink(id, nx, nz, x1, z1);
-        wallQuad(G.fac, x1 - nx * wo, z1 - nz * wo, x2 - nx * wo, z2 - nz * wo, yb, h + ext, nx, nz, tint, 0, blank ? L / bay : cnt, 0, floors + ext / fh, row, seed, fl | blank);
+        wallQuad(G.fac, x1 - nx * wo, z1 - nz * wo, x2 - nx * wo, z2 - nz * wo, yb, h + ext, nx, nz, tint, 0, blank ? L / bay : cnt, 0, floors + ext / fh, arow, seed, fl | blank | (ri === 0 && i === front ? 4 : 0));
         if (!blank && !small) addMirrorWall(x1 - nx * wo, z1 - nz * wo, x2 - nx * wo, z2 - nz * wo, yb, h, nx, nz);   // a wall with windows: a plane the glass mirror may take (src/render/mirror.js)
         if (apart && ri === 0 && L >= 14 && cnt >= 4) {
           busy.add(i);
@@ -162,15 +178,16 @@ async function buildBuildings(from, to) {
       const ov = row === 5 || row === 7 ? 0.45 : 0.3, A = o.a + ov, Bq = o.b + ov, yE = h - ov * tanp, yR = h + o.b * tanp, rr = roof === 'hip' ? Math.max(0, A - Bq) : 0;
       walk = roof === 'gable' ? { k: 1, o, tp: tanp, y: yR, e: yE, wt: h } : { k: 2, o, tp: tanp, y: yR, e: yE, rr, es: (yR - yE) / Math.max(0.5, A - rr), wt: h };
       const P = (su, sv, y, a, b2) => [o.cx + o.ux * su * a - o.uz * sv * b2, y, o.cz + o.uz * su * a + o.ux * sv * b2];
+      const capC = sh(roofTint, mat === 3 ? 0.8 : mat === 2 ? 0.93 : 0.86), fasC = sh(roofTint, 0.74);   // the ridge cap and the boards
       if (roof === 'gable') {
         for (const sv of [-1, 1]) roofFace(G.roof, [P(-1, sv, yE, A, Bq), P(1, sv, yE, A, Bq), P(1, 0, yR, A, 0), P(-1, 0, yR, A, 0)], o.ux, o.uz, roofTint, mat, seed);
         for (const su of [-1, 1]) {
           const t1 = P(su, -1, h, o.a, o.b), t2 = P(su, 1, h, o.a, o.b), t3 = P(su, 0, yR, o.a, 0);
-          const v0 = floors, k = [t1, t2, t3].map((p, q) => G.fac.vert(p[0], p[1], p[2], o.ux * su, 0, o.uz * su, tint, q === 0 ? 0 : q === 1 ? 2 * o.b / bay : o.b / bay, q < 2 ? v0 : v0 + (yR - h) / fh, row, seed, 2));
+          const v0 = floors, k = [t1, t2, t3].map((p, q) => G.fac.vert(p[0], p[1], p[2], o.ux * su, 0, o.uz * su, tint, q === 0 ? 0 : q === 1 ? 2 * o.b / bay : o.b / bay, q < 2 ? v0 : v0 + (yR - h) / fh, arow, seed, 2));
           if (su > 0) G.fac.tri(k[0], k[1], k[2]); else G.fac.tri(k[0], k[2], k[1]);
-          polyA(G.plain, [P(su, -1, yE, A, Bq), P(su, 1, yE, A, Bq), P(su, 0, yR, A, 0)], sh(roofTint, 0.6), o.ux * su, 0.01, o.uz * su);
         }
         polyA(G.plain, [P(-1, -1, yE, A, Bq), P(1, -1, yE, A, Bq), P(1, 1, yE, A, Bq), P(-1, 1, yE, A, Bq)], sh(tint, 0.55), 0, -1, 0);
+        gableTrim(D.plain, P, o.ux, o.uz, o.a, A, Bq, yE, yR, tanp, capC, fasC, sh(tint, 0.55));   // the ridge cap, the boards, the verge soffits (walls.js)
         if ((row === 0 || row === 1 || row === 2 || row === 5) && floors <= 2 && !small) { // chimneys
           const cnum = rnd(id, 12) < 0.5 ? 1 : 2;
           for (let c = 0; c < cnum; c++) { const t = (rnd(id, 13 + c) - 0.5) * 1.2 * o.a, [chx, chz] = [o.cx + o.ux * t - o.uz * 0.3, o.cz + o.uz * t + o.ux * 0.3]; box(D.plain, chx, chz, o.ux, o.uz, 0.28, 0.28, yR - 1.2, yR + 0.9, hb(rnd(id, 14) < 0.6 ? '#8f4a3a' : '#9b978f')); }
@@ -179,6 +196,7 @@ async function buildBuildings(from, to) {
         for (const sv of [-1, 1]) roofFace(G.roof, [P(-1, sv, yE, A, Bq), P(1, sv, yE, A, Bq), P(1, 0, yR, rr, 0), P(-1, 0, yR, rr, 0)], o.ux, o.uz, roofTint, mat, seed);
         for (const su of [-1, 1]) roofFace(G.roof, [P(su, -1, yE, A, Bq), P(su, 1, yE, A, Bq), P(su, 0, yR, rr, 0)], -o.uz, o.ux, roofTint, mat, seed);
         polyA(G.plain, [P(-1, -1, yE, A, Bq), P(1, -1, yE, A, Bq), P(1, 1, yE, A, Bq), P(-1, 1, yE, A, Bq)], sh(tint, 0.55), 0, -1, 0);
+        hipTrim(D.plain, P, o.ux, o.uz, A, Bq, rr, yE, yR, tanp, walk.es, capC, fasC);
       }
     } else if (roof === 'inset') {
       const ov = 0.3; let d = Math.min(6, o ? o.b * 0.95 : 4), inner = null;
@@ -188,12 +206,12 @@ async function buildBuildings(from, to) {
         const eave = offsetRing(outer, ov), yE = h - ov * tp, yT = h + d * tp, n = outer.length >> 1;
         for (let i = 0; i < n; i++) { const j = (i + 1) % n, e = edgeN(outer, i); if (e[2] < 0.05) continue; roofFace(G.roof, [[eave[2 * i], yE, eave[2 * i + 1]], [eave[2 * j], yE, eave[2 * j + 1]], [inner[2 * j], yT, inner[2 * j + 1]], [inner[2 * i], yT, inner[2 * i + 1]]], -e[1], e[0], roofTint, mat, seed); }
         flatRoof(G.roof, [inner], yT, roofTint, mat, seed); walk = { k: 3, tp, e: h, y: yT, wt: h };
-        band(G.plain, outer, eave, yE, sh(tint, 0.55), true);
+        band(G.plain, outer, eave, yE, sh(tint, 0.55), true); vband(D.plain, eave, yE - 0.16, yE, sh(roofTint, 0.74));   // the soffit, the fascia
       } else roof = 'flat';
     }
     if (roof === 'flat') {
-      const rm = mat === 5 || mat === 0 ? mat : 5;
-      flatRoof(G.roof, rings, h + (parapet ? 0.05 : 0), roofTint, rm, seed);
+      const rm = mat === 5 || mat === 0 ? mat : 5;   // a flat roof is roll roofing or concrete: tiles, slate or sheet tagged on one take the colour of the rolls too
+      flatRoof(G.roof, rings, h + (parapet ? 0.05 : 0), rm === mat || worship || DH?.roof ? roofTint : pick(ROOFPAL[5], id, 2), rm, seed);
       if (parapet) { const q = offsetRing(outer, -0.25), pc = sh(tint, 0.82); vband(G.plain, q, h, h + 0.6, pc, -1); band(G.plain, outer, q, h + 0.6, hb('#8e8b85'), false); }
       if (floors >= 5 && !small) { const oo = o || obb(outer); if (oo) for (let k = 0; k < (oo.a > 30 ? 2 : 1); k++) { const t = oo.a > 30 ? (k ? 0.35 : -0.35) * oo.a : 0; box(D.plain, oo.cx + oo.ux * t, oo.cz + oo.uz * t, oo.ux, oo.uz, 2.2, 1.6, h, h + 2.4, hb('#a29f97')); plant.push({ cx: oo.cx + oo.ux * t, cz: oo.cz + oo.uz * t, ux: oo.ux, uz: oo.uz, ha: 2.2, hb: 1.6, y1: h + 2.4 }); } }
       walk = { k: 0, y: h + (parapet ? 0.05 : 0), wt: h + (parapet ? 0.6 : 0) };
@@ -210,7 +228,7 @@ async function buildBuildings(from, to) {
   }
 }
 function finishBuildings() {
-  STATE.GBC = null;
+  STATE.GBC = null; frontsDone();
   for (const t of tiles.values()) {
     for (const [set, list] of [[t.m, t.meshes], [t.d, t.det]]) {
       const ms = [set.fac.mesh(matFac), set.roof.mesh(matRoof), set.plain.mesh(matPlain), set.ser.mesh(STATE.matSer)];

@@ -66,7 +66,7 @@ function wallSide(x, z, d, ax, az) {
 const cutH = s => { const k = Math.max(0, Math.min(CUT.h.length - 1.001, s / 5)), i = Math.floor(k), f = k - i; return CUT.h[i] + (CUT.h[Math.min(CUT.h.length - 1, i + 1)] - CUT.h[i]) * f; };   // absolute metres
 
 /* Called by terrainInit on the raw grid (decimetres) before it becomes the height texture. */
-function cutCarve(T, q) {
+function cutCarve(T, q, keep) {   // keep: per node of the grid, how much of the fine detail stays (none where it is dug)
   const nx = T.nx, nz = T.nz, st = T.step, hm = (x, z) => { const gx = Math.max(0, Math.min(nx - 1.001, (x - T.x0) / st)), gz = Math.max(0, Math.min(nz - 1.001, (z - T.z0) / st)), i = Math.floor(gx), j = Math.floor(gz), fx = gx - i, fz = gz - j, k = j * nx + i;
     return ((q[k] * (1 - fx) + q[k + 1] * fx) * (1 - fz) + (q[k + nx] * (1 - fx) + q[k + nx + 1] * fx) * fz) * 0.1; };
   // the two carriageways (one-way lines named Latgales iela) and the axis midway between them, every 5 m
@@ -104,8 +104,8 @@ function cutCarve(T, q) {
   const i0 = Math.max(0, Math.floor((CUT.bb[0] - T.x0) / st)), i1 = Math.min(nx - 1, Math.ceil((CUT.bb[2] - T.x0) / st)), j0 = Math.max(0, Math.floor((CUT.bb[1] - T.z0) / st)), j1 = Math.min(nz - 1, Math.ceil((CUT.bb[3] - T.z0) / st));
   const ENDS = JN.flatMap(J => [J.S, J.N]);
   /* the retaining walls (17–25 m off the axis, the sidewalks at the bottom run just before them): the grid on their
-     side is not dug past 15 m, the ground there keeps its height and the wall takes the step. The 20 m grid can't stand a
-     wall, so the ground in front of it still rises towards it: a level verge covers that and the sidewalks there take
+     side is not dug past 15 m, the ground there keeps its height and the wall takes the step. The height grid (5 m) can't
+     stand a wall, so the ground in front of it still rises towards it: a level verge covers that and the sidewalks there take
      the profile (cutY), the wall itself reaches up to the ground behind it (src/landmarks/junction.js). Past each end of
      a wall the level bottom narrows back to 15 m over 20 m, the slope behind it wrapping round the end, so the sidewalks
      there climb out of the cutting instead of stepping up at the end. */
@@ -115,7 +115,7 @@ function cutCarve(T, q) {
     if (d > 9 && ENDS.some(e => Math.hypot(x - e[0], z - e[1]) < 22)) continue;
     const ws = d > CUT.FLAT ? wallSide(x, z, d, ax, az) : null; if (ws && !ws.over) continue;
     const flat = ws ? CUT.FLAT + Math.max(0, ws.wd - CUT.FLAT) * (1 - ws.over / WTAPER) : CUT.FLAT;
-    const lim = cutH(s) + Math.max(0, d - flat) * CUT.SLOPE, k = j * nx + i; if (q[k] * 0.1 > lim) q[k] = Math.round(lim * 10); }
+    const lim = cutH(s) + Math.max(0, d - flat) * CUT.SLOPE, k = j * nx + i; if (q[k] * 0.1 > lim) { q[k] = Math.round(lim * 10); if (keep) keep[k] = 0; } }
 }
 // how far the profile of the cutting is from the ground at a point on its road (negative: lower), 0 off it; in front of
 // a retaining wall all the way to the wall, behind it 0; past a wall's end the level bottom narrows back over 20 m

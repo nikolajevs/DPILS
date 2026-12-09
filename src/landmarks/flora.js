@@ -5,6 +5,7 @@ import { due, pause } from '../core/pause.js';
 import { area2, bbox, hash, pip } from '../core/util.js';
 import { inBuilding, inWater, onRoad } from '../world/data.js';
 import { scene } from '../render/renderer.js';
+import { modelTextures } from '../render/shrink.js';
 
 /* ---------- the flowers of the parks (ez-tree, MIT, models/ez-tree/) ----------
    Three kinds of flowers instanced over the lawn of every park, gathered by the quarter of the city they stand in, so
@@ -21,7 +22,7 @@ const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3
    the city is ready. */
 function initFlora() {
   if (models || !PARK_RINGS.length) return;
-  const L = new GLTFLoader(), grab = f => new Promise(r => L.load(f, g => r(g.scene), undefined, () => r(null)));
+  const L = modelTextures(new GLTFLoader()), grab = f => new Promise(r => L.load(f, g => r(g.scene), undefined, () => r(null)));
   models = Promise.all([grab('models/ez-tree/flower_blue.glb'), grab('models/ez-tree/flower_white.glb'), grab('models/ez-tree/flower_yellow.glb')]);
 }
 async function plantFlora() { if (models) await build((await models).filter(Boolean)); }

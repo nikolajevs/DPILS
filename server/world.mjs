@@ -1,7 +1,7 @@
 /* The city for the server: building outlines with heights and the ground, read from the same files the page uses
    (citydata.js, terrain.js), so the server can tell whether a wall stands in the line of fire. The ground is the raw
-   20 m grid of the lidar terrain model (the page also levels the fortress, the speedway and the railway, a few metres
-   at most): the check below leaves a metre of margin for that.
+   5 m grid of the lidar ground points with its 1 m detail (the page also levels the fortress, the speedway and the
+   railway, a few metres at most, and drops the detail there): the check below leaves a metre of margin for that.
    The holes of a footprint are open as in the page: closed courtyards (the inner rings of the data) and the
    through-passages (проезды) whose openings a model cuts, both from src/buildings/passage-holes.mjs — the very list the
    page's buildingAt uses, so online a bullet, a grenade and a bot pass a courtyard or a passage as in the training game. */
@@ -10,6 +10,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { makePhysics } from './physics.mjs';
 import { footprintHoles } from '../src/buildings/passage-holes.mjs';
+import { detailAt, detailTiles, terrainDetail, terrainHeights } from '../src/world/terrain-code.mjs';
+import { waterAtRaster, waterRaster } from '../src/world/water-mask.mjs';
+import { archPatchOffset, archTraceGround, makeRigasArchPatch } from '../src/world/rigas-arch-profile.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
@@ -28,17 +31,24 @@ export function loadWorld() {
     const top = rec[1] / 10, b = { ring, bb: [x0, z0, x1, z1], top, base: rec[0] === 12 ? Math.max(0, top - 0.25) : 0, holes: holes.length ? holes : null }; B.push(b);   // style 12: a canopy on posts, open at the ground
     for (let i = Math.floor(x0 / 60); i <= Math.floor(x1 / 60); i++) for (let j = Math.floor(z0 / 60); j <= Math.floor(z1 / 60); j++) { const k = (i + 2000) * 4096 + j + 2000; let l = grid.get(k); if (!l) grid.set(k, l = []); l.push(b); }
   }
-  const ts = read('terrain.js'), head = JSON.parse(ts.match(/window\.TERRAIN\s*=\s*(\{.*?\});/)[1]), hs = ts.match(/window\.TERRAIN\.h\s*=\s*'([^']*)'/)[1];
-  const bin = Buffer.from(hs, 'base64'), q = new Int16Array(bin.length >> 1); for (let k = 0; k < q.length; k++) q[k] = bin.readInt16LE(2 * k);
+  const ts = read('terrain.js'), head = JSON.parse(ts.match(/window\.TERRAIN\s*=\s*(\{.*?\});/)[1]), str = k => { const m = ts.match(new RegExp(`window\\.TERRAIN\\.${k}\\s*=\\s*'([^']*)'`)); return m ? m[1] : null; };
+  const T = { ...head, h: str('h'), dm: str('dm'), dh: str('dh') }, q = terrainHeights(T);   // the text of src/world/terrain-code.mjs, as the page reads it
+  const det = terrainDetail(T), D = det ? detailTiles(T, det) : null;   // the 1 m detail of the lidar (the page drops it where it levels the ground)
   const raw = (x, z) => {
     let gx = (x - head.x0) / head.step, gz = (z - head.z0) / head.step; gx = Math.max(0, Math.min(head.nx - 1.001, gx)); gz = Math.max(0, Math.min(head.nz - 1.001, gz));
     const i = Math.floor(gx), j = Math.floor(gz), fx = gx - i, fz = gz - j, k = j * head.nx + i, a = q[k], b = q[k + 1], c = q[k + head.nx], d = q[k + head.nx + 1];
     return ((a + (b - a) * fx) * (1 - fz) + (c + (d - c) * fx) * fz) * 0.1;
   };
-  const ref = raw(-1487, 1263), ground = (x, z) => raw(x, z) - ref;
+  const ref = raw(-1487, 1263), baseGround = D ? (x, z) => raw(x, z) + detailAt(D, x, z) - ref : (x, z) => raw(x, z) - ref;
+  const arch = makeRigasArchPatch(baseGround);
+  const ground = (x, z) => baseGround(x, z) + archPatchOffset(arch, x, z);
+  // the water: the polygons of the page (areas of class 0) in the page's own raster (src/world/water-mask.mjs). The lidar
+  // grid lies flat on the water's surface, so the ground there is the surface a grenade plunges through (physics.mjs)
+  const wpolys = C.a.filter(a => a[0] === 0).map(a => { const rings = a.slice(1).map(dec), r = rings[0]; let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (let i = 0; i < r.length; i += 2) { x0 = Math.min(x0, r[i]); x1 = Math.max(x1, r[i]); z0 = Math.min(z0, r[i + 1]); z1 = Math.max(z1, r[i + 1]); } return { rings, bb: [x0, z0, x1, z1] }; });
+  const wmask = waterRaster(wpolys, C.hx, C.hy), waterAt = (x, z) => waterAtRaster(wmask, wpolys, x, z), water = (x, z) => waterAt(x, z) ? ground(x, z) : null;
   // a point inside the outline but in a hole (a courtyard, a passage) is open, as in the page's buildingAt (src/world/data.js)
   function buildingAt(x, z, y = 1) { const l = grid.get(cell(x, z)); if (!l) return null; for (const b of l) { const bb = b.bb; if (x >= bb[0] && x <= bb[2] && z >= bb[1] && z <= bb[3] && y >= (b.base || 0) && pip(x, z, b.ring) && !(b.holes && b.holes.some(h => pip(x, z, h)))) return b; } return null; }
-  const phys = makePhysics(buildingAt, ground);
-  console.log(`world: ${B.length} buildings (${nHoles} courtyards and passages open), ${q.length} ground points, ${Date.now() - t0} ms`);
-  return { ...phys, ground, buildingAt, count: B.length };
+  const phys = makePhysics(buildingAt, (x, z, y) => archTraceGround(x, z, y, ground(x, z)), water);
+  console.log(`world: ${B.length} buildings (${nHoles} courtyards and passages open), ${wpolys.length} waters, ${q.length} ground points${D ? ` and ${D.n} tiles of 1 m detail` : ''}, ${Date.now() - t0} ms`);
+  return { ...phys, ground, buildingAt, water, waterAt, count: B.length };
 }

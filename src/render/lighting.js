@@ -14,6 +14,7 @@ import { envScene, envSky, pmrem, sky } from '../world/terrain.js';
 import { LIGHTDIR, MAXTEX, U, hemi, renderer, scene, sun } from './renderer.js';
 import { lin } from '../core/util.js';
 import { DAY_MS, dayPhase } from '../../server/daycycle.mjs';
+import { IGPU, MEM, TOUCH } from './device.js';
 
 /* ---------- lighting, sky, quality ---------- */
 /* Time of day. Colours are linear; sun/moon direction is "towards the light" (+x east, +z south).
@@ -190,28 +191,111 @@ function setTimePref(v, keep) {
 }
 
 // shadow: the map size of EACH sun cascade (the two cascades share one atlas twice as wide, hence the MAXTEX/2 cap);
-// lampSh: how many of the nearest lamps throw shadows from a depth map of their own (src/render/lamp-shadows.js)
+// lampSh: how many of the nearest lamps throw shadows from a depth map of their own (src/render/lamp-shadows.js);
+// mirror: the glass of the wall in view as a mirror, an index of MIRROR (src/render/mirror.js); probes: the city in the
+// reflections of the water and the glass (src/render/cityprobe.js)
 const QUALITY = [
-  { name: 'высокая', shadow: Math.min(4096, MAXTEX >> 1), pr: 2, tree: 300, det: 700, far: 4200, msaa: 4, ao: 1, bloom: 1, ssr: 1, lamps: 16, lampSh: 12, mirror: { scale: 0.5, far: 180 } },
-  { name: 'средняя', shadow: Math.min(2048, MAXTEX >> 1), pr: 1.25, tree: 170, det: 520, far: 3000, msaa: 4, ao: 1, bloom: 1, ssr: 1, lamps: 12, lampSh: 6, mirror: { scale: 0.4, far: 120 } },
-  { name: 'низкая', shadow: 0, pr: 1, tree: 100, det: 360, far: 2400, msaa: 0, ao: 0, bloom: 0, ssr: 0, lamps: 8, lampSh: 0 },
-  { name: 'минимум', shadow: 0, pr: 0.7, tree: 50, det: 200, far: 1500, msaa: 0, ao: 0, bloom: 0, ssr: 0, lamps: 4, lampSh: 0 }   // for weak machines: a smaller picture, near houses only
-];   // mirror: the glass of the wall in view mirrors the scene drawn at this share of the screen's size, out to far metres (src/render/mirror.js); none on the low levels
-/* The graphics are always at the top level, «высокая», on every machine: there is no choice and no automatic tuning
-   (src/game/perf.js says why — the automatic drop at the start of a fight recompiled the whole city). The city is
-   built and its shaders are compiled at this level, so the fight draws with programs that are ready. The other levels
-   stay in the table for the tools (window.__city.setQuality), not for the page. */
-let qi = 0;
-function setQuality(i) {
-  qi = i; const q = QUALITY[i];
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, q.pr));
-  lampMost(q.lamps);   // the most street lamps one point takes, nearest first (src/world/lamp-light.js)
-  setLampShadows(q.lampSh);   // how many of the nearest lamps have a shadow map (src/render/lamp-shadows.js)
-  const want = q.shadow > 0;
-  if (want) { if (sun.shadow.map && sun.shadow.mapSize.x !== q.shadow) { sun.shadow.map.dispose(); sun.shadow.map = null; } sun.shadow.mapSize.set(q.shadow, q.shadow); }
-  if (renderer.shadowMap.enabled !== want || sun.castShadow !== want) { renderer.shadowMap.enabled = want; sun.castShadow = want; for (const m of allMats) m.needsUpdate = true; matGold && (matGold.needsUpdate = true); }
-  resize(); STATE.lodTimer = 0; STATE.shadowDirty = true;
-  probeQuality(i);   // the probes live on «высокая» and «средняя» only
+  { name: 'высокая', shadow: Math.min(4096, MAXTEX >> 1), pr: 2, tree: 300, det: 700, far: 4200, msaa: 4, ao: 1, bloom: 1, ssr: 1, lamps: 16, lampSh: 12, mirror: 2, probes: 1 },
+  { name: 'средняя', shadow: Math.min(2048, MAXTEX >> 1), pr: 1.25, tree: 170, det: 520, far: 3000, msaa: 4, ao: 1, bloom: 1, ssr: 1, lamps: 12, lampSh: 6, mirror: 1, probes: 1 },
+  { name: 'низкая', shadow: 0, pr: 1, tree: 100, det: 360, far: 2400, msaa: 0, ao: 0, bloom: 0, ssr: 0, lamps: 8, lampSh: 0, mirror: 0, probes: 0 },
+  { name: 'минимум', shadow: 0, pr: 0.7, tree: 50, det: 200, far: 1500, msaa: 0, ao: 0, bloom: 0, ssr: 0, lamps: 4, lampSh: 0, mirror: 0, probes: 0 }   // for weak machines: a smaller picture, near houses only
+];
+// the mirror of the glass: the scene drawn at this share of the screen's size, out to far metres; none on the low levels
+const MIRROR = [null, { scale: 0.4, far: 120 }, { scale: 0.5, far: 180 }];
+/* ---------- the graphics: the level and the player's own choices ----------
+   The level is chosen before the city is built, as the city is built and its shaders are compiled with or without the
+   sun's shadows: the fight then draws with programs that are ready. There is no automatic tuning (src/game/perf.js says
+   why — the automatic drop at the start of a fight recompiled the whole city). By default («авто») the level is the
+   device's (src/render/device.js), chosen once:
+   – a computer with a video card of its own (a mouse or a touchpad: the primary pointer is fine) draws at «высокая»;
+   – a computer on Intel's graphics built into the processor (IGPU: Iris Xe, UHD) draws at «низкая», at 0.75 of a
+     physical pixel along each side (prAuto), with the lighter geometry of a touch screen (LITE). On a laptop with Iris
+     Xe and 8 GB at 1920 × 1200 «высокая» drew 12–18 frames a second and the browser closed short of memory, «низкая»
+     20–25, and at 0.75 of the pixels 30–32: its frame is bound by the pixels and by the vertices at once
+     (docs/graphics.md, «Встроенная графика Intel»);
+   – a phone or a tablet (the primary pointer is coarse) starts at «низкая»: the browser of a phone closes the tab long
+     before the ~4 GB the city takes at «высокая» on a computer (two 4096 shadow cascades, four-sample float targets at
+     twice the screen's pixels, the SSR, AO, bloom and mirror passes, a dozen lamp shadow maps), and its GPU could not
+     draw them at a playable rate anyway. «низкая» has none of these and draws at one pixel per CSS pixel. A phone that
+     tells it has 2 GB of memory or less (navigator.deviceMemory: Chrome on Android, rounded down to a power of two)
+     takes «минимум».
+   The resolution of the device belongs to «авто», as its cap of the frame rate (FPS_AUTO): the «Графика» tab shows it
+   as the level's value, not as the player's own, and a level picked by the player draws as that level says.
+   The «Графика» tab of the settings (src/game/gfx-panel.js) picks another level or changes single things over it (own:
+   the knobs that differ from the level), kept in the browser (dpils.gfx), plus a cap of the frame rate. All of it
+   applies at once, but the sun's shadows switched on or off: that recompiles the shader of every material of the city
+   (≈100 programs, seconds to tens of seconds on Direct3D), so the switch waits for the next load of the page (WISH has
+   it, GFX not yet; gfxState().reload). A shadow map of another size, with the shadows on, is taken at once.
+   GFX is what is drawn now: the frame loop (src/game/loop.js), the post passes and the detail (src/render/post.js)
+   read it every frame. window.__city.setQuality(i) still switches a level for the tools (shadows included). */
+const startLevel = () => (TOUCH ? (MEM > 0 && MEM <= 2 ? 3 : 2) : IGPU ? 2 : 0);   // the kind of the device: src/render/device.js
+const PREF_GFX = 'dpils.gfx';
+const KNOBS = {   // what a player may change and to what: [min, max] of a number, or the list of the values allowed
+  shadow: [0, 1024, 2048, 4096].filter(v => v <= MAXTEX >> 1), pr: [0.5, 2], far: [1000, 5000], det: [150, 900], tree: [30, 400],
+  msaa: [0, 2, 4], ao: [0, 1], bloom: [0, 1], ssr: [0, 1], lamps: [2, 16], lampSh: [0, 12], mirror: [0, 1, 2], probes: [0, 1]
+};
+const LISTS = new Set(['shadow', 'msaa', 'ao', 'bloom', 'ssr', 'mirror', 'probes']);
+const FPS = [0, 30, 60];   // the cap of the frame rate: none, 30, 60 a second
+/* The cap of the device till the player picks one: a phone or a tablet 60 a second. Their screens run at 90–120 Hz,
+   and the city drawn at that rate only heats the phone and drains it (the mobile shooters hold 60 too); the frames
+   come more evenly at a rate the phone can keep. A computer draws as often as its screen. */
+const FPS_AUTO = TOUCH ? 60 : 0;
+/* The resolution of the device at «авто»: the built-in Intel graphics draw at most 0.75 of a physical pixel along each
+   side, 0.75 × devicePixelRatio (down to the step of the slider of the «Графика» tab): 0.75 on a screen of one pixel per
+   CSS pixel; on a HiDPI laptop «низкая» (one pixel per CSS pixel) is under it already. 0: the level's own. Read when the
+   level is composed, as the pixel ratio itself is (applyGfx). */
+const prAuto = () => (IGPU ? Math.max(KNOBS.pr[0], Math.floor(0.75 * (window.devicePixelRatio || 1) * 20) / 20) : 0);
+// the level i as it is drawn here: at «авто» (dev) with the resolution of the device
+function levelOf(i, dev) { const q = { ...QUALITY[i] }, pr = dev ? prAuto() : 0; if (pr) q.pr = Math.min(q.pr, pr); return q; }
+function knob(k, v) {   // a stored value as one the knob takes, or undefined
+  const r = KNOBS[k]; if (!r || typeof v !== 'number' || !isFinite(v)) return undefined;
+  return LISTS.has(k) ? (r.includes(v) ? v : undefined) : Math.max(r[0], Math.min(r[1], v));
 }
+const pref = { level: 'auto', own: {}, fps: FPS_AUTO };
+try {
+  const s = JSON.parse(localStorage.getItem(PREF_GFX) || 'null');
+  if (s && typeof s === 'object') {
+    if ([0, 1, 2, 3].includes(s.level)) pref.level = s.level;
+    if (s.own && typeof s.own === 'object') for (const k in KNOBS) { const v = knob(k, s.own[k]); if (v !== undefined) pref.own[k] = v; }
+    if (FPS.includes(s.fps)) pref.fps = s.fps;
+  }
+} catch (e) {}
+const WISH = {}, GFX = {};   // WISH: what the player chose; GFX: what is drawn now (the shadows as the shaders were built)
+let qi = pref.level === 'auto' ? startLevel() : pref.level, dev = pref.level === 'auto';   // dev: the level is the device's («авто»)
+function compose(own) {
+  Object.assign(WISH, levelOf(qi, dev), own); WISH.fps = pref.fps;
+  Object.assign(GFX, WISH);
+  const n = Object.keys(own).length;
+  STATE.gfx = QUALITY[qi].name + (n ? ' (изменена)' : '');   // the name, for the tools and the settings
+}
+compose(pref.own);
+/* What GFX says onto the renderer. full: the sun's shadows may be switched on or off, every material recompiled (before
+   the build, and for the tools); otherwise they stay as they are and the map only takes another size. */
+function applyGfx(full) {
+  const on = renderer.shadowMap.enabled && sun.castShadow, want = GFX.shadow > 0;
+  if (!full && want !== on) GFX.shadow = on ? sun.shadow.mapSize.x : 0;   // till the next load of the page
+  const g = GFX, sh = g.shadow > 0;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, g.pr));
+  lampMost(g.lamps);   // the most street lamps one point takes, nearest first (src/world/lamp-light.js)
+  setLampShadows(sh ? g.lampSh : 0);   // how many of the nearest lamps have a shadow map (src/render/lamp-shadows.js); they need the sun's
+  if (sh) { if (sun.shadow.map && sun.shadow.mapSize.x !== g.shadow) { sun.shadow.map.dispose(); sun.shadow.map = null; } sun.shadow.mapSize.set(g.shadow, g.shadow); }
+  if (renderer.shadowMap.enabled !== sh || sun.castShadow !== sh) { renderer.shadowMap.enabled = sh; sun.castShadow = sh; for (const m of allMats) m.needsUpdate = true; matGold && (matGold.needsUpdate = true); }
+  resize(); STATE.lodTimer = 0; STATE.shadowDirty = true;
+  probeQuality(!!g.probes);   // the city cubes: shot when first wanted, a frame between them
+}
+// a level for the tools: the player's own choices left aside (not stored), the shadows switched at once
+function setQuality(i) { qi = i; dev = false; compose({}); applyGfx(true); }
+// the choice of the settings: a level ('auto' or 0–3), the own knobs over it, the cap of the frame rate; stored
+function setGfx(level, own, fps) {
+  pref.level = [0, 1, 2, 3].includes(level) ? level : 'auto'; pref.fps = FPS.includes(fps) ? fps : 0;
+  qi = pref.level === 'auto' ? startLevel() : pref.level; dev = pref.level === 'auto';
+  pref.own = {};
+  const lv = levelOf(qi, dev);
+  for (const k in own) { const v = knob(k, own[k]); if (v !== undefined && v !== lv[k]) pref.own[k] = v; }   // a knob back at the level's value is not own any more
+  try { localStorage.setItem(PREF_GFX, JSON.stringify(pref)); } catch (e) {}
+  compose(pref.own); applyGfx(false);
+}
+// for the settings: the choice, the level of the device and its resolution (0: the level's), what waits for a reload
+const gfxState = () => ({ level: pref.level, own: { ...pref.own }, fps: pref.fps, fpsAuto: FPS_AUTO, qi, auto: startLevel(), prAuto: prAuto(), wish: { ...WISH }, reload: (WISH.shadow > 0) !== (GFX.shadow > 0) });
 
-export { QUALITY, TIMES, TOD, dayInfo, dayTick, qi, relight, setCycle, setQuality, setTime, setTimePref, timeI, timePref };
+export { GFX, KNOBS, MIRROR, QUALITY, TIMES, TOD, applyGfx, dayInfo, dayTick, gfxState, qi, relight, setCycle, setGfx, setQuality, setTime, setTimePref, timeI, timePref };

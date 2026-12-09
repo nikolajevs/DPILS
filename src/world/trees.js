@@ -4,6 +4,7 @@ import { fortTreeY } from '../fortress/build.js';
 import { fortNoTree } from '../fortress/ground-height.js';
 import { SQ_SPRUCES } from '../landmarks/unity-square.js';
 import { SHOP_TREES } from '../landmarks/shops.js';
+import { VR_TREES } from '../landmarks/vienibas-paving.js';
 import { upNoTree } from './underpass.js';
 import { PARK_RINGS, PARK_TREES, parkNoTree } from '../landmarks/parks.js';
 import { fuelNoTree } from '../landmarks/fuel.js';
@@ -17,9 +18,11 @@ import { AREAS, inBuilding, onRoad, wetTree } from './data.js';
 import { treeRoom } from './tree-room.js';
 import { inParking } from '../landmarks/parking.js';
 import { std } from '../render/materials.js';
-import { R, mkCanvas } from '../render/textures.js';
+import { R, loadInto, mkCanvas } from '../render/textures.js';
 import { terrainH } from './terrain.js';
 import { U, renderer, scene, terrUniforms } from '../render/renderer.js';
+import { LITE } from '../render/device.js';
+import { STATE } from '../core/state.js';
 import { due, pause, rest } from '../core/pause.js';
 import { hash, hb, pip, rnd } from '../core/util.js';
 import { C, HX, HY, TTILE } from '../core/env.js';
@@ -35,10 +38,16 @@ const treeTiles = new Map();
    models while the eye is near it (updateLod in src/render/post.js) — its impostors then must not draw. The tile of an
    impostor is an attribute of its own (aTile, the key of its tree tile), and the keys of the tree tiles shown as models
    are a uniform (uImpHi, at most IMP_HI: the tiles within 300 m of the eye are at most 3 × 3); the vertex shader folds
-   such an impostor into a point. */
+   such an impostor into a point.
+   A touch screen and the built-in Intel graphics (LITE, src/render/device.js) show as models only the trees within
+   GFX.tree of the eye, one by one (treeNear): a tree tile near the eye put all its 500 × 500 m up as models — at «низкая» (100 m) up to four tiles, a square kilometre of crowns of leaf
+   cards for the trees of a hundred metres. Its models are four instanced meshes, one per kind, refilled when the eye
+   has moved; the impostors of a near tile fold only within the same radius of the same point (eye, r), so each tree
+   is one or the other. A computer with a video card of its own keeps the tiles (r stays endless). */
 const ITILE = TTILE * 2, IMP_HI = 16;
 const impTiles = [];   // { x0, z0, lo: the impostors, subs: its tree tiles }
-const IMP_U = { hi: { value: new Float32Array(IMP_HI).fill(-1) }, n: { value: 0 } };   // the keys of the tree tiles shown as models, and how many
+// the keys of the tree tiles shown as models and how many; the point and the radius of the models one by one (LITE)
+const IMP_U = { hi: { value: new Float32Array(IMP_HI).fill(-1) }, n: { value: 0 }, eye: { value: new THREE.Vector2() }, r: { value: LITE ? 0 : 1e9 } };
 const tileKey = (i, j) => (i + 100) * 1000 + j + 100;
 const LIDAR_STATS = { moved: 0, narrower: 0, out: 0 };   // what treeRoom did to the lidar trees (for checks: window.__city.treeStats)
 // Leaf atlas, 2 × 2 cells: 0 broadleaf, 1 birch, 2 pine needles, 3 spruce twigs
@@ -224,16 +233,19 @@ const TREE_VERT = `
 let matTree, matTreeDepth, matTreeFar;
 // the bark photographs, tileable and neutral: birch white with black lenticels (tools/gen-birch-bark.py),
 // pine plates and spruce scales in grey (tools/gen-bark.py) so the trunk's vertex colour tints them.
-// A white pixel stands in until the file has come.
+// A white pixel stands in until the file has come. Made once, with the material, not in its onBeforeCompile: that runs
+// at every compile of the program (a change of the graphics level recompiles the city), and there each compile made three
+// new textures and loads — the white pixel drawn at once, the photograph then pushed into its 1 × 1 storage («Offset
+// overflows texture dimensions» three times on «высокая» → «низкая», white bark after it), the old ones never let go.
 function barkTex(file) {
   const c = mkCanvas(1, 1), g = c.getContext('2d'); g.fillStyle = '#ffffff'; g.fillRect(0, 0, 1, 1);
   const t = new THREE.Texture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true;
-  new THREE.TextureLoader().load(file, img => { t.image = img.image; t.needsUpdate = true; }, undefined, () => {});
-  return t;
+  return loadInto(file, t);
 }
 function treeMaterials(leaf) {
+  const bark = { uBark: { value: barkTex('textures/bark_birch.webp') }, uBarkPine: { value: barkTex('textures/bark_pine.webp') }, uBarkSpruce: { value: barkTex('textures/bark_spruce.webp') } };
   matTree = std({ vertexColors: true, roughness: 0.78, metalness: 0 }, 'tree', s => {
-    s.uniforms.uBark = { value: barkTex('textures/bark_birch.webp') }; s.uniforms.uBarkPine = { value: barkTex('textures/bark_pine.webp') }; s.uniforms.uBarkSpruce = { value: barkTex('textures/bark_spruce.webp') };
+    Object.assign(s.uniforms, bark);
     s.uniforms.uLeaf = { value: leaf }; s.uniforms.uTime = U.time; s.uniforms.uSunW = U.sunDir; s.uniforms.uSunC = U.sunCol;
     s.vertexShader = 'attribute vec4 aCard; uniform float uTime; varying vec3 vCard; varying vec3 vBark;\n' + s.vertexShader.replace('#include <project_vertex>', TREE_VERT.replace('/*NORMAL*/', 'vNormal = normalize(vNormal + vec3(tO, 0.0) * (0.55 / max(length(tC), 1e-3)));'));
     s.fragmentShader = 'uniform sampler2D uLeaf; uniform sampler2D uBark; uniform sampler2D uBarkPine; uniform sampler2D uBarkSpruce; uniform vec3 uSunW; uniform vec3 uSunC; varying vec3 vCard; varying vec3 vBark;\n' + LEAF_GLSL + s.fragmentShader.replace('#include <map_fragment>', `
@@ -295,10 +307,10 @@ async function buildTrees() {
   // impostor: an upright quad that turns towards the camera plus a flat cap for the view from above
   matTreeFar = std({ roughness: 0.85, metalness: 0 }, 'treefar', s => {
     s.uniforms.uImp = { value: imp }; s.uniforms.uImpFar = U.impFar; s.uniforms.uCap = { value: hi.map(g => new THREE.Vector2(g.userData.R / (g.userData.H / 2), g.userData.capY / g.userData.H)) };
-    s.uniforms.uImpHi = IMP_U.hi; s.uniforms.uImpHiN = IMP_U.n;
-    s.vertexShader = 'attribute float aQ; attribute float aType; attribute float aTile; uniform vec2 uCap[4]; uniform float uImpHi[' + IMP_HI + ']; uniform float uImpHiN; varying vec3 vImp;\n' + s.vertexShader.replace('#include <project_vertex>', `
+    s.uniforms.uImpHi = IMP_U.hi; s.uniforms.uImpHiN = IMP_U.n; s.uniforms.uTreeEye = IMP_U.eye; s.uniforms.uTreeR = IMP_U.r;
+    s.vertexShader = 'attribute float aQ; attribute float aType; attribute float aTile; uniform vec2 uCap[4]; uniform float uImpHi[' + IMP_HI + ']; uniform float uImpHiN; uniform vec2 uTreeEye; uniform float uTreeR; varying vec3 vImp;\n' + s.vertexShader.replace('#include <project_vertex>', `
       vec3 iC = (modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xyz; iC.y += terrainH(iC.xz); float iW = instanceMatrix[0].x, iH = instanceMatrix[1].y;
-      for (int k = 0; k < ${IMP_HI}; k++) if (float(k) < uImpHiN && aTile == uImpHi[k]) { iW = 0.0; iH = 0.0; }   // its tree tile shows the models: a point
+      for (int k = 0; k < ${IMP_HI}; k++) if (float(k) < uImpHiN && aTile == uImpHi[k] && distance(iC.xz, uTreeEye) < uTreeR) { iW = 0.0; iH = 0.0; }   // its tree tile shows the models (a touch screen: the tree itself is near): a point
       vec3 iTo = cameraPosition - iC; vec2 iR = normalize(vec2(iTo.z, -iTo.x) + vec2(1e-5, 0.0));
       vec3 iP, iN; vec2 iCap = uCap[int(aType + 0.5)];
       if (aQ < 0.5) { iP = iC + vec3(iR.x, 0.0, iR.y) * (position.x * iW) + vec3(0.0, position.y * iH, 0.0); iN = vec3(iR.x, 0.0, iR.y) * (position.x * 0.9) + vec3(-iR.y, 0.0, iR.x) * 0.55 + vec3(0.0, position.y * 1.3 - 0.35, 0.0); }
@@ -339,6 +351,8 @@ async function buildTrees() {
   const HAND = [];
   SQ_SPRUCES.forEach(([x, z, sc], k) => { add(x, z, 3, sc, rnd(k, 5)); HAND.push(x, z); });   // the spruces by Vienības laukums
   SHOP_TREES.forEach(([x, z, type, sc], k) => { add(x, z, type, sc, rnd(k, 11)); HAND.push(x, z); });   // trees on the lawns of the stores
+  // by the garden of the Unity House: the two horse chestnuts (the lidar took them for spruces) and the columnar row
+  VR_TREES.forEach(([x, z, type, r, h], k) => { const g = hi[type].userData; add(x, z, type, r / g.R, rnd(k, 17), h / g.H); HAND.push(x, z); });
   if (!LT) PARK_TREES.forEach(([x, z, type, sc], k) => add(x, z, type, sc, rnd(k, 13)));   // the rows of trees in the parks
   if (LT) {
     const near = new Set(); for (let k = 0; k < HAND.length; k += 2) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) near.add((Math.floor(HAND[k] / 4) + a) * 100000 + Math.floor(HAND[k + 1] / 4) + b);
@@ -421,6 +435,20 @@ async function buildTrees() {
     L.position.set(cx, 0, cz); L.instanceMatrix.needsUpdate = true; L.instanceColor.needsUpdate = true; L.onBeforeRender = a2cOn; L.onAfterRender = a2cOff; L.userData.noProbe = true; scene.add(L);
     impTiles.push({ x0: g.x0, z0: g.z0, lo: L, subs: g.subs });
   }
+  // LITE: the models of the near trees one by one (treeNear), none by tiles
+  if (LITE) {
+    const make = (k, cap) => {
+      const old = NT.meshes[k]; if (old) { scene.remove(old); old.dispose(); }
+      const m = new THREE.InstancedMesh(hi[k], matTree, cap); m.count = 0; m.boundingSphere = new THREE.Sphere();
+      m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3).setUsage(THREE.DynamicDrawUsage);
+      m.customDepthMaterial = matTreeDepth; m.castShadow = true; m.receiveShadow = true; m.onBeforeRender = a2cOn; m.onAfterRender = a2cOff; m.userData.noProbe = true;
+      scene.add(m); NT.meshes[k] = m; return m;
+    };
+    NT = { meshes: [], pick: [[], [], [], []], x: NaN, z: NaN, r: -1, sig: '', make, M, q, up, tint };
+    for (let k = 0; k < 4; k++) make(k, 256);
+    for (const t of treeTiles.values()) { count += t.list.length / 6; t.hi = []; }
+    return count;
+  }
   // the models, by tree tiles
   for (const t of treeTiles.values()) {
     if (due()) await pause();
@@ -440,4 +468,39 @@ async function buildTrees() {
   return count;
 }
 
-export { IMP_HI, IMP_U, ITILE, LIDAR_STATS, buildTrees, impTiles, treeTiles };
+/* The near trees of a touch screen as models (from updateLod in src/render/post.js, after it has marked the near tree
+   tiles): the trees of those tiles within r of the eye (x, z), refilled when the eye has moved a metre, the radius
+   changed or another tile came near; the impostors take the same point and radius. */
+let NT = null;
+const V3 = new THREE.Vector3(), S3 = new THREE.Vector3();
+function treeNear(x, z, r) {
+  if (!NT) return;
+  let sig = ''; for (const t of treeTiles.values()) if (t.near) sig += t.key + ',';
+  if (sig === NT.sig && r === NT.r && Math.hypot(x - NT.x, z - NT.z) < 1) return;
+  NT.sig = sig; NT.r = r; NT.x = x; NT.z = z;
+  const r2 = r * r, pick = NT.pick;
+  for (const p of pick) p.length = 0;
+  for (const t of treeTiles.values()) {
+    if (!t.near) continue;
+    const l = t.list, n = l.length / 6;
+    for (let i = 0; i < n; i++) { const dx = l[6 * i] - x, dz = l[6 * i + 1] - z; if (dx * dx + dz * dz < r2) pick[l[6 * i + 2]].push(l, i); }
+  }
+  const { M, q, up, tint } = NT, y = terrainH(x, z);
+  for (let k = 0; k < 4; k++) {
+    const p = pick[k], n = p.length / 2;
+    let m = NT.meshes[k]; if (n > m.instanceMatrix.count) { let cap = m.instanceMatrix.count; while (cap < n) cap *= 2; m = NT.make(k, cap); }
+    for (let j = 0; j < n; j++) {
+      const l = p[2 * j], i = p[2 * j + 1], tx = l[6 * i], tz = l[6 * i + 1], sc = l[6 * i + 3], v = l[6 * i + 4], sy = l[6 * i + 5];
+      q.setFromAxisAngle(up, v * 6.283); M.compose(V3.set(tx, fortTreeY(tx, tz), tz), q, S3.set(sc, sy, sc)); m.setMatrixAt(j, M); m.setColorAt(j, tint(v));
+    }
+    m.count = n; m.boundingSphere.set(V3.set(x, y + 10, z), r + 40);
+    if (n) {
+      m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, n * 16); m.instanceMatrix.needsUpdate = true;
+      m.instanceColor.clearUpdateRanges(); m.instanceColor.addUpdateRange(0, n * 3); m.instanceColor.needsUpdate = true;
+    }
+  }
+  IMP_U.eye.value.set(x, z); IMP_U.r.value = r;
+  STATE.shadowDirty = true;
+}
+
+export { IMP_HI, IMP_U, ITILE, LIDAR_STATS, buildTrees, impTiles, treeNear, treeTiles };

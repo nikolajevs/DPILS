@@ -1,15 +1,18 @@
 import * as THREE from 'three';
 import { STATE } from '../core/state.js';
 import { lr } from '../landmarks/tiles.js';
-import { band, flatRoof, roofFace, vband } from './walls.js';
-import { SAMPLE_GLSL, std } from '../render/materials.js';
+import { band, flatRoof, gableTrim, roofFace, vband } from './walls.js';
+import { SAMPLE_GLSL, WEAR_GLSL, std } from '../render/materials.js';
 import { bakeAO, bakeNormals, mkCanvas, toTex } from '../render/textures.js';
 import { U } from '../render/renderer.js';
 import { PU } from '../render/cityprobe.js';
 import { GLASS_GLSL, MU, addMirrorWall, glassLights } from '../render/mirror.js';
 import { box, polyA } from '../core/geometry.js';
 import { area2, hb, obb, offsetRing, pick, reversed, rnd, sh } from '../core/util.js';
-import { ROAD } from '../world/data.js';
+import { COL, ROAD } from '../world/data.js';
+import { walkSlab } from '../world/walkgrid.js';
+import { addLight } from '../world/lamp-light.js';
+import { lmBar } from '../landmarks/helpers.js';
 import { KIM_HOUSES } from './kimija.js';
 import { mieraBuild, mieraOf } from './miera.js';
 import { kandBuild, kandOf } from './kandavas.js';
@@ -107,7 +110,7 @@ function seriesMaterial() {
     Object.assign(s.uniforms, PU, MU);   // the glass mirrors the city cubes and the wall in view, as the facades do (src/render/mirror.js)
     s.vertexShader = 'attribute vec2 aUv; attribute vec3 aInfo; attribute vec3 aTint;\nvarying vec2 vCellUv; varying vec3 vInfo; varying vec3 vTint;\n' +
       s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvCellUv = aUv; vInfo = aInfo; vTint = pow(aTint, vec3(2.2));');
-    s.fragmentShader = 'uniform sampler2D uAtlas; uniform sampler2D uMask; uniform sampler2D uPbr; uniform sampler2D uNrm; uniform float uNight;\nvarying vec2 vCellUv; varying vec3 vInfo; varying vec3 vTint;\n' + SAMPLE_GLSL + GLASS_GLSL +
+    s.fragmentShader = 'uniform sampler2D uAtlas; uniform sampler2D uMask; uniform sampler2D uPbr; uniform sampler2D uNrm; uniform float uNight;\nvarying vec2 vCellUv; varying vec3 vInfo; varying vec3 vTint;\n' + SAMPLE_GLSL + WEAR_GLSL + GLASS_GLSL +
       s.fragmentShader.replace('#include <map_fragment>', `
         vec2 cell = floor(vCellUv), f = fract(vCellUv), dX = dFdx(vCellUv), dY = dFdy(vCellUv);
         vec3 inf = floor(vInfo + 0.5);   // interpolated constants drift by an ulp, and the hashes below would turn that into speckle
@@ -136,7 +139,9 @@ function seriesMaterial() {
           pb.r = mix(pb.r, 0.92, wall); pb.b = mix(pb.b, 0.5 + (h12(floor(g)) - 0.5) * 0.1 * amp, wall); pb.b = mix(pb.b, 0.28, (1.0 - joint) * wall);
         } else if (wm > 0.5) { tcol = mix(tcol, vec3(0.7) * (0.97 + 0.06 * h12(floor(vCellUv * vec2(4.0, 1.0)))), wall); pb.r = mix(pb.r, 0.8, wall); pb.b = mix(pb.b, 0.5, wall); }
         if (mod(fb, 2.0) > 0.5 && ((yv > 2.08 && yv < 2.36) || (yv > 0.58 && yv < 0.82))) wtint = vec3(0.33, 0.085, 0.045);   // red-brick bands
-        if (fb > 1.5 && abs(f.x - 0.5) < 0.62 / sw && !(cell.y < 0.5 && yv < 2.65)) {   // the stairs glazed from the door to the roof
+        float canOpen = 1.0;   // the sash may stand tilted open (paneTilt, src/render/mirror.js); not the glazing of the stairs
+        if (fb > 1.5 && abs(f.x - 0.5) < 0.62 / sw && !(cell.y < 0.5 && yv < 1.8)) {   // the stairs glazed from the canopy to the roof (the lintel under the canopy hides its foot)
+          canOpen = 0.0;
           float mu = step(fract(yv / 0.933), 0.07) + step(0.62 / sw - 0.006, abs(f.x - 0.5));
           tcol = mix(vec3(0.07, 0.1, 0.13) * (0.8 + 0.4 * f.y), vec3(0.75), clamp(mu, 0.0, 1.0)); fm.g = 1.0 - clamp(mu, 0.0, 1.0); wall = 0.0;
           pb = mix(vec4(0.12, 0.0, 0.5, 1.0), vec4(0.5, 0.0, 0.62, 1.0), clamp(mu, 0.0, 1.0));   // the glazing and its mullions, not the brick under them
@@ -144,9 +149,11 @@ function seriesMaterial() {
         float hw = h12(cell * vec2(1.0, 1.7) + vec2(wid * 3.7, floor(sd * 41.0)));
         tcol = mix(tcol, tcol * (0.75 + 0.5 * hw), fm.g);
         diffuseColor.rgb = tcol * mix(vec3(1.0), wtint, wall);
+        // weathered patches and rain streaks on the wall (a section is sw metres, a storey 2.8 m), not on the glass
+        diffuseColor.rgb = mix(diffuseColor.rgb, wallWear(diffuseColor.rgb, vCellUv * vec2(sw, 2.8), sd, length(vec2(dX.x, dY.x)) * sw), wall * (1.0 - fm.g));
       `).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(pb.r, 0.06, fm.g);')
         .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = pb.g * (1.0 - fm.g);')
-        .replace('#include <lights_fragment_maps>', glassLights('fm.g'))
+        .replace('#include <lights_fragment_maps>', glassLights('fm.g', 'paneTilt(cell * vec2(1.0, 1.7) + vec2(wid * 3.7, floor(sd * 41.0)), canOpen)'))   // each pane turned its own way
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         {   // the baked tangent-space normal map (Sobel of the PBR height + brick pores / concrete sand), on a tangent
             // frame from the wall's uv; none on glass, fading out with distance (the blocks are read from farther away)
@@ -180,6 +187,7 @@ function seriesMaterial() {
       `).replace('#include <aomap_fragment>', `
         float aoF = mix(1.0, pb.a, 0.9);
         reflectedLight.indirectDiffuse *= aoF;
+        reflectedLight.directDiffuse *= 1.0 - 0.7 * fm.g;   // the sun on a pane lights the room, not the glass (as the facades, materials.js)
 #if defined( USE_ENVMAP ) && defined( STANDARD )
         float dotNVao = saturate( dot( geometryNormal, geometryViewDir ) );
         reflectedLight.indirectSpecular *= computeSpecularOcclusion( dotNVao, aoF, material.roughness );
@@ -240,7 +248,8 @@ function serWing(T, o, fl, type, id, seed, opt) {
   if (pitched) { const ov = 0.45, tp = 0.24, A = a + ov, B = b + ov, yE = H - ov * tp, yR = H + b * tp, RT = hb(pick(['#8c8f8e', '#7f8383', '#96958f', '#6f7476'], id, 3));
     for (const sv of [-1, 1]) roofFace(G.roof, [P(-1, sv, yE, A, B), P(1, sv, yE, A, B), P(1, 0, yR, A, 0), P(-1, 0, yR, A, 0)], ux, uz, RT, 1, seed);
     for (const su of [-1, 1]) polyA(G.plain, [P(su, -1, H), P(su, 1, H), P(su, 0, yR, a, 0)], sh(tint, 0.86), ux * su, 0, uz * su);
-    polyA(G.plain, [P(-1, -1, yE, A, B), P(1, -1, yE, A, B), P(1, 1, yE, A, B), P(-1, 1, yE, A, B)], sh(tint, 0.5), 0, -1, 0); }
+    polyA(G.plain, [P(-1, -1, yE, A, B), P(1, -1, yE, A, B), P(1, 1, yE, A, B), P(-1, 1, yE, A, B)], sh(tint, 0.5), 0, -1, 0);
+    gableTrim(Dd.plain, P, ux, uz, a, A, B, yE, yR, tp, sh(RT, 0.86), sh(RT, 0.74), sh(tint, 0.5)); }
   else { const q = offsetRing(ring, -0.3), pc = sh(tint, 0.9); flatRoof(G.roof, [ring], H + 0.02, hb(pick(['#5d5f60', '#666867', '#545657'], id, 3)), 5, seed);
     if (!join[-1] && !join[1]) { vband(G.plain, ring, H, H + 0.45, pc); vband(G.plain, q, H, H + 0.45, sh(pc, 0.85), -1); band(G.plain, ring, q, H + 0.45, hb('#8e8b85'), false); }
     else for (const [s0, t0, s1, t1, nx, nz] of serEdges(join)) { const n0 = ux * nx + vx * nz, n1 = uz * nx + vz * nz, A0 = P(s0, t0, 0), A1 = P(s1, t1, 0);
@@ -251,11 +260,11 @@ function serWing(T, o, fl, type, id, seed, opt) {
     if (fl >= 8) { box(G.plain, c[0], c[2], ux, uz, 2.4, 1.7, H, H + 2.8, sh(tint, 0.94)); plant.push({ cx: c[0], cz: c[2], ux, uz, ha: 2.4, hb: 1.7, y1: H + 2.8 }); }
     else if (!pitched) { box(Dd.plain, c[0] + vx * 1.5, c[2] + vz * 1.5, ux, uz, 0.45, 0.35, H, H + 1.1, sh(tint, 0.85)); plant.push({ cx: c[0] + vx * 1.5, cz: c[2] + vz * 1.5, ux, uz, ha: 0.45, hb: 0.35, y1: H + 1.1 }); }
     else box(Dd.plain, c[0], c[2], ux, uz, 0.4, 0.3, H + b * 0.24 - 0.6, H + b * 0.24 + 0.9, sh(tint, 0.82)); }
-  // entrances: a door through the plinth, a concrete canopy, two steps
+  // entrances: the porch, the door in its frame, the canopy, the lamp (serEntrance), one in the middle of each section
+  const est = serEntStyle(type, id, yb, tint);
   for (let k = 0; k < nSec; k++) { const t = (-a + (k + 0.5) * secW) / a, c = P(t, ent, 0), nx = vx * ent, nz = vz * ent;
     if (opt.doors) SER_DOORS.push(c[0], c[2], nx, nz);
-    polyA(Dd.plain, [[c[0] - ux * 0.6 + nx * 0.03, 0, c[2] - uz * 0.6 + nz * 0.03], [c[0] + ux * 0.6 + nx * 0.03, 0, c[2] + uz * 0.6 + nz * 0.03], [c[0] + ux * 0.6 + nx * 0.03, yb + 0.02, c[2] + uz * 0.6 + nz * 0.03], [c[0] - ux * 0.6 + nx * 0.03, yb + 0.02, c[2] - uz * 0.6 + nz * 0.03]], hb('#4a3e34'), nx, 0, nz);
-    box(Dd.plain, c[0] + nx * 0.65, c[2] + nz * 0.65, ux, uz, 1.25, 0.65, 2.45, 2.6, hb('#9d9a93')); box(Dd.plain, c[0] + nx * 0.55, c[2] + nz * 0.55, ux, uz, 1.0, 0.55, 0, 0.3, hb('#8f8c86')); }
+    serEntrance(Dd.plain, c, ux, uz, nx, nz, est, id, k); }
   // balconies, loggias; their fronts in one colour, or each its own of the colours photographed
   const own = opt.bal, bcol0 = hb(pick(['#e1ddd3', '#c9b48e', '#a9b4a0', '#d8d0c0', '#8a6f52', '#b9b6ae'], id, 7)), GL = hb('#8394a0');
   const bcolAt = (k, f, fallback) => own ? hb(own[Math.floor(rnd(id * 7 + k * 3, f + 11) * own.length)]) : fallback;
@@ -297,6 +306,98 @@ function serEdges(join) {
 }
 function wallStrip(G, A, B, y0, y1, col, nx, nz) { polyA(G, [[A[0], y0, A[2]], [B[0], y0, B[2]], [B[0], y1, B[2]], [A[0], y1, A[2]]], col, nx, 0, nz); }
 
+/* ---- the entrances (street photographs of Mapillary 2020–22, CC BY-SA 4.0: Jātnieku iela 77–79, Inženieru iela 4) ----
+   A door in the middle of each section: a concrete landing two or three risers over the ground with its steps out to
+   the path (more of them on the low side of a house on a slope, where the landing stands high over the ground); the
+   opening 1.5 × 2.3 m in a plastered surround or between deep painted jambs that read as its reveal; a double door,
+   of steel or of old wood with glass, the transom over it; over all a concrete canopy slab wrapped in sheet metal, on
+   two steel posts, on steel brackets or on brick side walls; a lamp beside the door or under the canopy that lights
+   the landing at night (a light of src/world/lamp-light.js; its glass glows in the landmarks' globe mesh: serLamps),
+   the plate of the flat numbers on the lintel, an intercom, a handrail where the flight is long. The canopy stays
+   under the stair window of the façade (2.2 m over the plinth). The body walks up the treads (walkSlab); the posts
+   and the side walls stop it. */
+const ENT_STEEL = ['#5a3b28', '#4b3427', '#5d6163', '#3f4f45', '#5e302a', '#44484c', '#6a4a33'], ENT_WOOD = ['#7a5232', '#6b4a2e', '#8a6a44', '#5f6b4f'];
+const ENT_SHEET = ['#aab0b3', '#a1a7aa', '#b5babc', '#aab0b3', '#6d4c3a', '#4b4d4f', '#5d6b59'];
+const SER_LAMPS = [];   // the glass of the lit lamps: [x, z, ux, uz, half along the wall, half out of it, y0, y1] (y as the house stands)
+// the entrances of one block share their landing, canopy and frame; the doors differ
+function serEntStyle(type, id, yb, tint) {
+  const hp = type === 'k5' && rnd(id, 70) < 0.45 ? 0.3 : 0.45, tall = type === 'n9' || type === 't9';
+  const u = rnd(id, 71), sup = tall ? (u < 0.5 ? 2 : u < 0.8 ? 0 : 1) : type === 'p5' ? (u < 0.35 ? 2 : u < 0.7 ? 0 : 1) : (u < 0.45 ? 0 : u < 0.8 ? 1 : 2);
+  const frame = rnd(id, 75) < 0.5 ? 0 : 1, fw = frame ? 0.14 : 0.2, fd = frame ? 0.3 : 0.08;
+  const fc = frame ? (rnd(id, 79) < 0.55 ? hb(pick(['#5a3d2b', '#4e3527', '#6b4b36'], id, 74)) : sh(tint, 0.9)) : hb(pick(['#dcd8cf', '#d2cec4', '#e3e0d8'], id, 74));
+  return { hp, pw: 2.3 + rnd(id, 72) * 0.3, pd: 1.3 + rnd(id, 73) * 0.25, sup, frame, fw, fd, fc, yc: Math.min(hp + 2.5, yb + 2.02), wall: sh(tint, 0.95),
+    conc: hb(pick(['#a6a29a', '#9f9b93', '#aaa69d'], id, 77)), sheet: hb(pick(ENT_SHEET, id, 76)), steel: hb(pick(['#4a3b31', '#55585a', '#3e4a40', '#2f3133'], id, 78)) };
+}
+// a box of the entrance in its frame: s along the wall, d out of it, y up; faces: F front, B back, L/R the ends, T top, D underside
+function eBox(G, E, s0, s1, d0, d1, y0, y1, col, faces = 'FLRT') {
+  const P = (s, d, y) => [E.x + E.ux * s + E.nx * d, y, E.z + E.uz * s + E.nz * d];
+  for (const f of faces) {
+    if (f === 'F') polyA(G, [P(s0, d1, y0), P(s1, d1, y0), P(s1, d1, y1), P(s0, d1, y1)], col, E.nx, 0, E.nz);
+    else if (f === 'B') polyA(G, [P(s0, d0, y0), P(s1, d0, y0), P(s1, d0, y1), P(s0, d0, y1)], col, -E.nx, 0, -E.nz);
+    else if (f === 'L') polyA(G, [P(s0, d0, y0), P(s0, d1, y0), P(s0, d1, y1), P(s0, d0, y1)], sh(col, 0.92), -E.ux, 0, -E.uz);
+    else if (f === 'R') polyA(G, [P(s1, d0, y0), P(s1, d1, y0), P(s1, d1, y1), P(s1, d0, y1)], sh(col, 0.92), E.ux, 0, E.uz);
+    else if (f === 'T') polyA(G, [P(s0, d0, y1), P(s1, d0, y1), P(s1, d1, y1), P(s0, d1, y1)], sh(col, 1.06), 0, 1, 0);
+    else if (f === 'D') polyA(G, [P(s0, d0, y0), P(s1, d0, y0), P(s1, d1, y0), P(s0, d1, y0)], sh(col, 0.8), 0, -1, 0);
+  }
+}
+// one entrance: c the middle of the door on the wall, (ux, uz) along the wall, (nx, nz) out of it, St the block's serEntStyle
+function serEntrance(G, c, ux, uz, nx, nz, St, id, k) {
+  const E = { x: c[0], z: c[2], ux, uz, nx, nz }, P = (s, d, y) => [E.x + ux * s + nx * d, y, E.z + uz * s + nz * d], key = id * 7 + k;
+  const { hp, pw, pd, yc, sup, fw, fd, fc, conc, sheet, steel } = St, ow = 0.75, oh = 2.3, fo = ow + fw;   // the half width and height of the opening, the outer edge of its frame
+  // the porch stands with the house; on a slope its foot reaches down to the ground (base − terrain: g0 of buildBuildings)
+  const g0 = STATE.GBC, lift = (s, d) => { const p = P(s, d, 0); return g0 ? g0(p[0], 1, p[2]) : 0; };
+  const drop = Math.max(-hp, lift(0, pd + 0.5)), R = hp + drop, n = R < 0.08 ? 0 : Math.min(14, Math.max(1, Math.round(R / 0.16))), r = n ? R / n : 0, td = n > 6 ? 0.28 : 0.3;
+  const ybot = -Math.max(0, drop) - 0.35, hw = pw / 2;
+  if (g0) STATE.GBC = (x, y, z) => g0(x, 1, z);
+  const slab = (s0, s1, d0, d1, y) => { const h = y + lift((s0 + s1) / 2, (d0 + d1) / 2); if (h > 0.02) walkSlab([P(s0, d0, 0), P(s1, d0, 0), P(s1, d1, 0), P(s0, d1, 0)].flatMap(p => [p[0], p[2]]), h); };
+  // the landing and the flight down from it; each tread is a slab the body stands on
+  eBox(G, E, -hw, hw, 0, pd, ybot, hp, conc); slab(-hw, hw, 0, pd, hp);
+  for (let i = 1; i < n; i++) { const d0 = pd + (i - 1) * td; eBox(G, E, -hw, hw, d0, d0 + td, ybot, hp - i * r, conc); slab(-hw, hw, d0, d0 + td, hp - i * r); }
+  // the opening: dark behind the leaves, the double door (a wide and a narrow leaf, or two alike), the transom
+  const wood = rnd(key, 80) < 0.2, dc = hb(wood ? pick(ENT_WOOD, key, 81) : rnd(key, 82) < 0.55 ? pick(ENT_STEEL, id, 83) : pick(ENT_STEEL, key, 83));
+  const GLASS = hb('#2c3840'), xs = rnd(key, 84) < 0.4 ? 0 : rnd(key, 85) < 0.5 ? 0.18 : -0.18, y1 = hp + 2.07;
+  eBox(G, E, -ow, ow, 0, 0.03, hp, hp + oh, hb('#1d1b19'), 'F');
+  for (const [a, b] of [[-ow + 0.02, xs - 0.012], [xs + 0.012, ow - 0.02]]) { eBox(G, E, a, b, 0.03, 0.07, hp + 0.015, y1, dc, 'FLR');
+    if (wood) eBox(G, E, a + 0.1, b - 0.1, 0.07, 0.074, hp + 1.15, hp + 1.9, GLASS, 'F'); }
+  const main = xs <= 0 ? 1 : -1, xh = xs + main * 0.09;   // the handle on the wider leaf, by the joint
+  eBox(G, E, xh - 0.02, xh + 0.02, 0.07, 0.11, hp + 0.95, hp + 1.13, hb('#2b2b2b'), 'FLRT');
+  eBox(G, E, -ow, ow, 0.03, 0.05, y1 + 0.02, hp + oh, wood || rnd(key, 86) < 0.5 ? GLASS : dc, 'F');
+  // the frame: two jambs and the lintel up to the canopy
+  for (const s of [-1, 1]) eBox(G, E, s < 0 ? -fo : ow, s < 0 ? -ow : fo, 0, fd, hp, yc, fc, 'FLR');
+  eBox(G, E, -ow, ow, 0, fd, hp + oh, yc, fc, 'FD');
+  // the plate of the flat numbers on the lintel, the intercom on a jamb by the steel door
+  eBox(G, E, -0.2, 0.2, fd, fd + 0.015, hp + oh + 0.03, Math.min(yc - 0.02, hp + oh + 0.17), hb('#e6e4dc'), 'F');
+  eBox(G, E, -0.12, 0.12, fd + 0.015, fd + 0.018, hp + oh + 0.08, hp + oh + 0.12, hb('#2c3a5a'), 'F');
+  if (!wood && rnd(key, 87) < 0.8) { const si = -main * (ow + fw / 2); eBox(G, E, si - 0.05, si + 0.05, fd, fd + 0.03, hp + 1.25, hp + 1.5, hb('#8d9093'), 'FLRT'); eBox(G, E, si - 0.035, si + 0.035, fd + 0.03, fd + 0.034, hp + 1.28, hp + 1.4, hb('#2f3336'), 'F'); }
+  // the canopy: a concrete slab wrapped in sheet metal, on posts, on brackets or on brick side walls
+  const cw = sup === 2 ? hw + 0.3 : hw + 0.15, cd = pd + 0.15;
+  eBox(G, E, -cw, cw, 0, cd, yc, yc + 0.15, conc, 'D'); eBox(G, E, -cw, cw, 0, cd, yc, yc + 0.15, sheet);
+  for (const s of [-1, 1]) {
+    if (sup === 0) { const sp = s * (hw - 0.12), dp = pd - 0.12, q = P(sp, dp, 0); lmBar(G, P(sp, dp, hp), P(sp, dp, yc), 0.07, steel); COL.add(q[0], q[2], q[0], q[2], 0.04, 0); }
+    else if (sup === 1) { const sp = s * (cw - 0.3); lmBar(G, P(sp, 0.02, yc - 0.04), P(sp, cd - 0.2, yc - 0.04), 0.06, steel); lmBar(G, P(sp, 0.02, yc - 0.85), P(sp, cd - 0.35, yc - 0.06), 0.06, steel); }
+    else { eBox(G, E, s < 0 ? -hw - 0.25 : hw, s < 0 ? -hw : hw + 0.25, 0, pd, ybot, yc, St.wall, 'FLR'); const a = P(s * (hw + 0.125), 0, 0), b = P(s * (hw + 0.125), pd, 0); COL.add(a[0], a[2], b[0], b[2], 0.125, 0); }
+  }
+  // the lamp: on the wall beside the door, or under the canopy; most of them burn at night
+  const lit = rnd(key, 90) < 0.85, ceil = sup === 2 || rnd(key, 91) < 0.35, side = rnd(key, 92) < 0.5 ? -1 : 1;
+  const L = ceil ? { s: 0, d: cd / 2, ha: 0.13, hb: 0.13, y0: yc - 0.08, y1: yc, ld: cd / 2, ly: yc - 0.25 } : { s: side * (fo + 0.32), d: 0.07, ha: 0.11, hb: 0.05, y0: Math.min(hp + 2.15, yc - 0.2) - 0.11, y1: Math.min(hp + 2.15, yc - 0.2) + 0.11, ld: 0.4, ly: Math.min(hp + 2.05, yc - 0.3) };
+  if (!ceil) eBox(G, E, L.s - 0.13, L.s + 0.13, 0, 0.02, L.y0 - 0.02, L.y1 + 0.02, hb('#3a3b3c'), 'FLRTD');
+  if (lit) { const q = P(L.s, L.d, 0), off = lift(L.s, L.d); SER_LAMPS.push(q[0], q[2], ux, uz, L.ha, L.hb, L.y0 + off, L.y1 + off); const lp = P(L.s, L.ld, L.ly); addLight(lp[0], L.ly, lp[2], 2); }
+  else eBox(G, E, L.s - L.ha, L.s + L.ha, L.d - L.hb, L.d + L.hb, L.y0, L.y1, hb('#d6d3ca'), ceil ? 'FBLRD' : 'FLRTD');
+  // a handrail of steel pipe down a longer flight, on both sides of a long one
+  if (n >= 3 && (n >= 4 || rnd(key, 95) < 0.4)) for (const s of n >= 5 ? [-1, 1] : [rnd(key, 96) < 0.5 ? -1 : 1]) {
+    const sp = s * (hw - 0.06), da = sup === 2 ? pd + 0.05 : pd - 0.15, ya = sup === 2 ? hp - r : hp, db = pd + (n - 1) * td - 0.12, yb2 = hp - (n - 1) * r;
+    lmBar(G, P(sp, da, ya), P(sp, da, ya + 0.9), 0.045, steel); lmBar(G, P(sp, db, yb2), P(sp, db, yb2 + 0.9), 0.045, steel); lmBar(G, P(sp, da, ya + 0.9), P(sp, db, yb2 + 0.9), 0.045, steel);
+  }
+  STATE.GBC = g0; SER_STAT.ent++;
+}
+// the glass of the lit entrance lamps, into the landmarks' glowing mesh (LMM.globe: it glows at night)
+function serLamps(G) {
+  const C = hb('#efeadd'), g0 = STATE.GBC; STATE.GBC = null;
+  for (let i = 0; i < SER_LAMPS.length; i += 8) { const [x, z, ux, uz, ha, hb2, y0, y1] = SER_LAMPS.slice(i, i + 8); box(G, x, z, ux, uz, ha, hb2, y0, y1, C);
+    const vx = -uz, vz = ux, Q = (su, sv) => [x + ux * su * ha + vx * sv * hb2, y0, z + uz * su * ha + vz * sv * hb2]; polyA(G, [Q(-1, -1), Q(1, -1), Q(1, 1), Q(-1, 1)], C, 0, -1, 0); }
+  STATE.GBC = g0;
+}
+
 // a piece where wings meet: plain walls in the colour of the block, the flat roof with its parapet
 function serFiller(T, o, fl, tint, id, seed) {
   const { ux, uz, a, b } = o, vx = -uz, vz = ux, H = 1.0 + fl * 2.8, P = (su, sv) => [o.cx + ux * su * a + vx * sv * b, o.cz + uz * su * a + vz * sv * b];
@@ -313,7 +414,7 @@ function kimOf(outer) {
 }
 const KIM_KIND = { R: { bands: 1, strip: 1 }, S: {}, B: {}, G: { mode: 2 }, P: { mode: 2, pil: 1, re: 1 }, W: { mode: 1 }, T: { strip: 1, tall: 1 }, T5: { strip: 1 }, N: { mode: 2, tall: 1 } };
 const BEARING = { N: 0, NE: 45, E: 90, SE: 135, S: 180, SW: 225, W: 270, NW: 315 };
-const SER_STAT = { kim: 0, wings: 0, fillers: 0, generic: [] }, SER_DOORS = [];   // SER_DOORS: [x, z, out x, out z] of each door of those blocks (for the benches of yards.js)   // the blocks of Ķīmija drawn from kimija.js (for checks: window.__city.series)
+const SER_STAT = { kim: 0, wings: 0, fillers: 0, generic: [], ent: 0 }, SER_DOORS = [];   // SER_DOORS: [x, z, out x, out z] of each door of those blocks (for the benches of yards.js)   // the blocks of Ķīmija drawn from kimija.js (for checks: window.__city.series)
 function kimBuild(rec, outer, T, id, seed, K) {
   const kind = KIM_KIND[K.p] || {}, fl = K.fl || rec[5], o = obb(outer); if (!o) { SER_STAT.generic.push(id); return false; }
   const parts = (o.fill < 0.9 && serWings(outer, o)) || (o.fill >= 0.8 ? [{ o, join: {} }] : null);
@@ -387,4 +488,4 @@ function serWings(outer, o) {
   return out;
 }
 
-export { SER, SER_DOORS, SER_STAT, serBuild, serFiller, serQuad, serWing, serWings, seriesAtlas, seriesMaterial, wallStrip };
+export { SER, SER_DOORS, SER_STAT, serBuild, serFiller, serLamps, serQuad, serWing, serWings, seriesAtlas, seriesMaterial, wallStrip };

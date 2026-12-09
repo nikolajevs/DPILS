@@ -1,6 +1,6 @@
 # Правила для агентов Claude
 
-Даугавпилс в 3D: страница на three.js, модули в `src/`, данные в `citydata.js`, `transit.js`, `fortress.js`, `terrain.js`, `schools.js`, `parks.js`. Устройство проекта описано в [README.md](README.md).
+Даугавпилс в 3D: страница на three.js, модули в `src/`, данные в `citydata.js`, `transit.js`, `fortress.js`, `terrain.js`, `schools.js`, `parks.js`. Обзор проекта и карта документации — в [README.md](README.md), подробные описания частей — в `docs/` (игра, город, графика, разработка, данные).
 
 Источники данных и фото (OSM API, Mapillary, лидар и ортофото LGIA, Commons), инструменты (рендер видов без экрана `tools/shots.js`, координаты LKS-92 `tools/lks92.js`) и таблица «Кто чем занят» — в [docs/tools-and-sources.md](docs/tools-and-sources.md). Над городом могут работать несколько агентов: перед началом задачи впиши себя в эту таблицу, после мержа убери строку.
 
@@ -16,7 +16,7 @@
 
 ## Проезды и проходы всегда проходимы
 
-Любой проезд сквозь здание (арка, `tunnel=building_passage`) и проход во дворе делай проходимым: тело, пули, гранаты и боты проходят там же, где модель открывает стену. Проём — дырка контура (`holes` в `BLD`) из [src/buildings/passage-holes.mjs](src/buildings/passage-holes.mjs), коллизию тела по тем же дыркам открывает [src/buildings/passages.js](src/buildings/passages.js) (`addHoledCollision`), а онлайн-сервер (`server/world.mjs`) берёт их из того же модуля. У нового дома с проездом зарегистрируй его дырки в `passageHolesOf` (passage-holes.mjs). Подробности и правило — в README «Проезды сквозь здания».
+Любой проезд сквозь здание (арка, `tunnel=building_passage`) и проход во дворе делай проходимым: тело, пули, гранаты и боты проходят там же, где модель открывает стену. Проём — дырка контура (`holes` в `BLD`) из [src/buildings/passage-holes.mjs](src/buildings/passage-holes.mjs), коллизию тела по тем же дыркам открывает [src/buildings/passages.js](src/buildings/passages.js) (`addHoledCollision`), а онлайн-сервер (`server/world.mjs`) берёт их из того же модуля. У нового дома с проездом зарегистрируй его дырки в `passageHolesOf` (passage-holes.mjs). Подробности и правило — в [docs/city-streets.md](docs/city-streets.md#проезды-сквозь-здания) «Проезды сквозь здания».
 
 ## Задача доводится до сайта без вопросов
 
@@ -27,11 +27,11 @@
    - `npm run check` и `npm run build`;
    - в браузере: сервер `dpils` из `.claude/launch.json` (http://localhost:8766/), нет ошибок в консоли, изменённое место выглядит как задумано. Без экрана (облачная сессия) — рендер видов `tools/shots.js`, он же выводит ошибки консоли.
    - новый runtime-файл (текстура, модель, звук, данные) добавлен в список `STATIC` в `vite.config.mjs`: VPS отдаёт только `dist/`, файл вне списка даст 404.
-3. Описать сделанное в README.md, если это новая часть города или заметное изменение.
+3. Описать сделанное в документации, если это новая часть города или заметное изменение: раздел в подходящем файле `docs/` (`game.md`, `city-places.md`, `city-streets.md`, `city-districts.md`, `graphics.md`, `development.md`, `data.md`). README.md — короткий обзор и карта документации: в него добавляй строку, только если появилась совсем новая часть проекта.
 4. Закоммитить, запушить ветку, открыть PR в `main`.
 5. Включить авто-мерж обычным merge-коммитом: `gh pr merge <номер> --auto --merge --delete-branch` (в приложении Claude — его авто-мерж PR с методом `merge`). В репозитории авто-мерж разрешён: GitHub сам смержит PR, когда CI станет зелёным, сидеть и ждать CI не нужно. Если GitHub отвечает, что PR «in clean status», значит CI уже зелёный и мержить можно сразу: `gh pr merge <номер> --merge`.
 6. Если CI красный, исправить и запушить снова: красный PR GitHub не смержит. Если есть конфликт с `main`, влить `main` в ветку, разрешить конфликт, проверить ещё раз.
-7. После мержа агент сам обновляет VPS: `ssh kicad-vps "bash -lc 'source ~/.nvm/nvm.sh; cd ~/dpils && git pull && npm run build && pm2 restart dpils'"` (`npm ci` — если менялись зависимости; установка и обновление — в [server/deploy/README.md](server/deploy/README.md)). Живые проверки на сайте делает владелец; агент не открывает продакшен-сайт и не гоняет по нему браузер: работа заканчивается на зелёном CI, смерженном PR и обновлённом VPS.
+7. После мержа VPS обновляется сам — автодеплой включён с 07.12.2026: workflow Deploy ([.github/workflows/deploy.yml](.github/workflows/deploy.yml)) ждёт зелёного CI на `main` и по SSH запускает [server/deploy/update.sh](server/deploy/update.sh) — fast-forward до проверенного коммита, `npm ci` при смене зависимостей, сборка, `pm2 restart dpils`, проверка `/health`; если изменились только `.md`-файлы, сборки и перезапуска нет. Сам агент VPS не обновляет: лишний `pm2 restart` выкидывает игроков из боя. Он смотрит прогон Deploy своего мерж-коммита (`gh run list --workflow deploy.yml --branch main -L 3`): зелёный — VPS обновлён; красный — разобрать лог (`gh run view <id> --log-failed`) и исправить новым PR, а если причина временная — перезапустить (`gh workflow run deploy.yml --ref main`). Обновлять VPS вручную по SSH — только если Deploy не может достучаться до VPS или в прогоне предупреждение «Автодеплой выключен» (пропали секреты); команды — в [server/deploy/README.md](server/deploy/README.md#автодеплой). Живые проверки на сайте делает владелец; агент не открывает продакшен-сайт и не гоняет по нему браузер: работа заканчивается на зелёном CI, смерженном PR и обновлённом VPS.
 8. В итоговом ответе дать ссылку https://dvinsk.lat и сказать, где смотреть: улицу, место или координаты.
 
 Нельзя: force-push в `main`, коммиты прямо в `main` мимо PR, пропуск хуков и проверок.

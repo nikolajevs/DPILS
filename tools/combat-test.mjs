@@ -30,7 +30,7 @@
       go cold until the next match, which brings everybody back with the door open; a bot outside runs in.
    3. A real bot fight on a flat arena (12 s of real time): with the small hitboxes the bots must still see,
       shoot and kill each other. */
-import { BULLET_G, CARGO, FALL, HIT, HOLY, INV, WEAPONS, NADE, NAPALM, RESERVE, SIEGE, SMOKE, SPAWN, W_FALL, bulletAt, bulletDir, bulletDrop, dragDist, dragTime, dragVel, fireHeat, fireUnder, napalmCells, rayHit, smokeCore, smokeDepth } from '../server/combat.mjs';
+import { BULLET_G, CARGO, DOME_RISE, FALL, GL, HIT, HOLY, INV, WEAPONS, NADE, NADE_STEP, NAPALM, RELOAD_MS, RESERVE, SIEGE, SMOKE, SPAWN, W_FALL, W_GL, bulletAt, bulletDir, bulletDrop, dragDist, dragTime, dragVel, fireHeat, fireUnder, napalmCells, rayHit, smokeCore, smokeDepth } from '../server/combat.mjs';
 import { createGame, MUZZLE } from '../server/game.mjs';
 import { makePhysics } from '../server/physics.mjs';
 import { MATCH as MATCHC, STORM as STORMC, matchAt, pickFinal, stageCircle, stormField, stormPlan, stormRadii } from '../server/storm.mjs';
@@ -66,8 +66,8 @@ console.log('hitbox geometry (rayHit):');
 }
 
 /* ---------- the helpers for the game tests ---------- */
-function flatWorld(buildingAt = () => null, ground = () => 0) {
-  const phys = makePhysics(buildingAt, ground);
+function flatWorld(buildingAt = () => null, ground = () => 0, water = null) {
+  const phys = makePhysics(buildingAt, ground, water);
   return { ...phys, ground, buildingAt, walkable: (x, z) => !buildingAt(x, z) && ground(x, z) > -2 };
 }
 function conn() {
@@ -433,6 +433,78 @@ console.log('grenade physics (stepNade):');
   const r = { p: [0, 13, 0], v: [0, -5, 0] };
   const re = run(R, r, 30);
   ok(re && re.kind === 'roof', 'roof: the touch reports a roof', JSON.stringify(re));
+  // no tunnelling: the strongest throw (0.8 m a step) meets a 0.4 m fence wall instead of jumping it, at any height and offset
+  const fence = { top: 3, ring: [5, -3, 5.4, -3, 5.4, 3, 5, 3] }, FW = makePhysics((x, z) => (x > 5 && x < 5.4 && Math.abs(z) < 3) ? fence : null, () => 0);
+  let through = 0;
+  for (let k = 0; k < 40; k++) { const t = { p: [0, 1.2, (k - 20) * 0.1], v: [NADE.maxSpeed, 1 + k * 0.05, 0] }; run(FW, t, 30); if (t.p[0] > 5.4) through++; }
+  ok(through === 0, 'sub-steps: no full-speed throw passes a 0.4 m wall', String(through));
+  // the roll: a grenade thrown along flat ground lands, rolls on a few metres past its first touch, and lies still
+  const fl = { p: [0, 1.5, 0], v: [10, 2, 0] }, F2 = makePhysics(() => null, () => 0);
+  let land = null; for (let i = 0; i < 150 && !fl.rest; i++) { F2.stepNade(fl, NADE_STEP, NADE.g); if (fl.touch && land == null) land = fl.p[0]; }
+  ok(land != null && fl.p[0] - land > 1.5 && fl.p[0] - land < 8, 'roll: it rolls on 1.5–8 m past its first touch', JSON.stringify({ land, end: fl.p[0] }));
+  ok(fl.rest && fl.v[0] === 0 && near(fl.p[1], 0.12, 0.001), 'roll: then it lies still on the ground', JSON.stringify(fl));
+  ok(fl.s && Math.abs(fl.s[2]) < 1e-9, 'roll: the spin is gone with the speed', JSON.stringify(fl.s));
+  // a rolling grenade turns as it rolls: right after the touch its spin matches its speed (no skid)
+  const sk = { p: [0, 0.3, 0], v: [6, -3, 0] }, F3 = makePhysics(() => null, () => 0);
+  for (let i = 0; i < 6; i++) F3.stepNade(sk, NADE_STEP, NADE.g);
+  ok(near(-sk.s[2], sk.v[0], 0.05), 'roll: after the touch the spin rolls with the speed (s = N × v)', JSON.stringify({ v: sk.v, s: sk.s }));
+  // gentle ground holds it, a rampart rolls it down, faster the steeper
+  const settle = tn => { const P = makePhysics(() => null, x => -tn * x), n = { p: [0, 0.2, 0], v: [0, 0, 0] }; run(P, n, 90); return n.p[0]; };
+  ok(settle(0.12) < 0.05, 'slope: a 7° slope holds a grenade put on it', String(settle(0.12)));
+  ok(settle(0.5) > 2 && settle(0.8) > settle(0.5), 'slope: it rolls down a rampart, farther down a steeper one', settle(0.5) + ' ' + settle(0.8));
+  // the air: a long throw comes down short of the airless arc
+  const air = { p: [0, 1.5, 0], v: [20, 8, 0] }, F4 = makePhysics(() => null, () => 0); let lx = null;
+  for (let i = 0; i < 90 && lx == null; i++) { F4.stepNade(air, NADE_STEP, NADE.g); if (air.touch) lx = air.p[0]; }
+  const tf = (8 + Math.sqrt(64 + 2 * NADE.g * 1.38)) / NADE.g;
+  ok(lx != null && lx < 20 * tf - 0.3 && lx > 20 * tf - 3, 'drag: a 20 m/s throw lands a little short of the airless arc', JSON.stringify({ lx, airless: 20 * tf }));
+  // the water: it plunges in (a 'water' touch), sinks no faster than NADE.water.sink and lies at NADE.water.depth
+  const WP = makePhysics(() => null, () => -5, (x) => x > 3 ? -5 : null);
+  const wn = { p: [0, -3, 0], v: [6, 2, 0] }; let we2 = null, vmax = 0;
+  for (let i = 0; i < 75; i++) { WP.stepNade(wn, NADE_STEP, NADE.g); if (wn.bounce && !we2) we2 = wn.bounce; if (wn.wet && i > 10) vmax = Math.max(vmax, -wn.v[1]); }
+  ok(we2 && we2.kind === 'water' && wn.wet, 'water: it plunges in', JSON.stringify(we2));
+  ok(vmax <= NADE.water.sink + 0.3, 'water: it sinks no faster than the water lets it', String(vmax));
+  ok(wn.rest && near(wn.p[1], -5 - NADE.water.depth, 0.001), 'water: it lies on the bottom', JSON.stringify(wn.p));
+  const bank = makePhysics(() => null, x => x > 3 ? -4.5 : -5, x => x > 3 ? -5 : null), bn = { p: [0, -3, 0], v: [6, 2, 0] };   // a bank the outline runs up (0.5 m over the water): ground
+  run(bank, bn, 75); ok(!bn.wet, 'water: a bank inside the outline stays ground', JSON.stringify(bn.p));
+}
+
+/* ---------- 2b'. the server flies the grenade by the clock; a frag under water hurts nobody ---------- */
+console.log('grenade: the clock of the flight, the water:');
+{
+  // late, early and bunched ticks (a stall of 300 ms among them) fly it exactly as even ones: it lies on the same spot
+  const fly = ticks => {
+    let clock = 1e6;
+    const g = createGame({ world: flatWorld(), area: { cx: 0, cz: 0 }, now: () => clock, name: 'nadeclock' });
+    const A = seat(g, conn()), B = seat(g, conn());
+    msg(A, { t: 'join', name: 'Стрелок', x: 0, z: 0, yaw: 0 }); msg(B, { t: 'join', name: 'Мишень', x: 40, z: 40, yaw: 0 });
+    clock += 3000; msg(A, { t: 'state', x: 0, y: 1.7, z: 0, yaw: 0, pitch: 0 });
+    msg(A, { t: 'throw', dx: 0, dy: 0.3, dz: -1, sp: 8 });
+    for (const dt of ticks) { clock += dt; g.stepNades(); }
+    g.stop(); return A.last('boom');
+  };
+  const even = fly(Array(96).fill(1000 / 30)), jit = [];
+  for (let s = 0, i = 0; s < 3200; i++) { const dt = [12, 61, 33, 5, 48, 300, 20, 41][i % 8]; jit.push(dt); s += dt; }
+  const odd = fly(jit);
+  ok(even && odd && Math.abs(even.x - odd.x) < 1e-9 && Math.abs(even.z - odd.z) < 1e-9, 'the flight goes by the clock, not by the ticks', JSON.stringify({ even, odd }));
+}
+{
+  // a frag that plunges into the water throws a column of water ('boom' with the surface) and hurts nobody;
+  // the same throw onto dry ground hurts the player beside it
+  const blow = wet => {
+    let clock = 1e6;
+    const g = createGame({ world: flatWorld(() => null, () => 0, wet ? ((x, z) => z < -4 ? 0 : null) : null), area: { cx: 0, cz: 0 }, now: () => clock, name: 'nadewet' });
+    const A = seat(g, conn()), B = seat(g, conn());
+    msg(A, { t: 'join', name: 'Стрелок', x: 0, z: 0, yaw: 0 }); msg(B, { t: 'join', name: 'Мишень', x: 3, z: -3, yaw: 0 });
+    clock += 3000;
+    msg(A, { t: 'state', x: 0, y: 1.7, z: 0, yaw: 0, pitch: 0 }); msg(B, { t: 'state', x: 3, y: 1.7, z: -3, yaw: 0, pitch: 0 });
+    msg(A, { t: 'throw', dx: 0, dy: 0.2, dz: -1, sp: 9 });
+    for (let i = 0; i < 90; i++) { clock += 1000 / 30; g.stepNades(); }
+    g.stop(); return { boom: A.last('boom'), hp: B.handle.player.hp, push: B.all('push').length };
+  };
+  const w = blow(true), d = blow(false);
+  ok(w.boom && w.boom.w === 0 && w.boom.y < -NADE.water.depth + 0.2, 'water: the frag goes off on the bottom, the surface in the message', JSON.stringify(w.boom));
+  ok(w.hp === 100 && w.push === 0, 'water: the blast under water hurts and throws nobody', JSON.stringify(w));
+  ok(d.boom && d.boom.w === undefined && d.hp < 100, 'water: the same throw onto dry ground hurts', JSON.stringify(d));
 }
 
 /* ---------- 2c. the blast push: the explosion throws the living ---------- */
@@ -509,6 +581,78 @@ console.log('blast push (explode):');
   clock += 300;   // the think tick takes dt 0.2 of it: the bot slides and the push decays
   await new Promise(r => setTimeout(r, 250));   // let the real think clock fire
   ok(Math.hypot(bot.bot.kx, bot.bot.kz) < k0, 'the bot slide decays');
+  g.stop();
+}
+
+/* ---------- 2c'. the hand grenade launcher (RG-6, WEAPONS[8]) ---------- */
+console.log('the grenade launcher (RG-6: the round, the impact, the dud, the self-destruct):');
+{
+  // an equipped RG-6 fires a round, not a bullet: it flies the grenade's step and goes off where it strikes
+  let clock = 1e6;
+  const house = (x, z) => (x > 10 && x < 14 && z > -22 && z < -18) ? { top: 12 } : null;   // a house to the side: the round goes off at its wall
+  const g = createGame({ world: flatWorld(house), area: { cx: 0, cz: 0 }, now: () => clock, name: 'gl' });
+  const A = seat(g, conn()), B = seat(g, conn()), C = seat(g, conn());
+  msg(A, { t: 'join', name: 'Гранатомётчик', x: 0, z: 0, yaw: 0 });
+  msg(B, { t: 'join', name: 'Мишень', x: 0, z: -30, yaw: 0 });
+  msg(C, { t: 'join', name: 'За домом', x: 12, z: -26, yaw: 0 });
+  clock += 3000;   // past the spawn protection
+  msg(A, { t: 'state', x: 0, y: 1.7, z: 0, yaw: 0, pitch: 0 });
+  msg(B, { t: 'state', x: 0, y: 1.7, z: -30, yaw: 0, pitch: 0 });
+  msg(C, { t: 'state', x: 12, y: 1.7, z: -26, yaw: 0, pitch: 0 });
+  const fly = ms => { for (let t = 0; t < ms; t += 1000 / 30) { clock += 1000 / 30; g.stepNades(); } };
+  const fire = (dx, dy, dz) => { const l = Math.hypot(dx, dy, dz); msg(A, { t: 'shoot', w: 8, rays: [[dx / l, dy / l, dz / l]] }); return A.last('nade'); };
+  ok(WEAPONS[8].launcher && WEAPONS[8].name === 'РГ-6', 'the ninth gun is the RG-6 grenade launcher');
+  ok(fire(0, 0.5, -1) === undefined && A.all('shot').length === 1, 'the RG-6 fires only when equipped (it rides in the backpack at the start): the gun in hand fires instead');
+  arm(A, 8);
+  ok(A.handle.player.loadout.includes(8), 'the RG-6 is swapped into a loadout slot', A.handle.player.loadout.join());
+  clock += 400; g.stepBullets();
+  const nm = fire(0, -0.02, -1);
+  ok(nm && nm.kind === 'gl' && near(Math.hypot(...nm.v), GL.speed, 0.01) && nm.v[2] < -70, 'the shot is a round at the RG-6 muzzle speed along the aim', JSON.stringify(nm));
+  ok(A.all('shot').length === 1 && A.handle.player.mag[8] === WEAPONS[8].mag - 1, 'no bullet flies, the drum gives one round', String(A.handle.player.mag[8]));
+  fly(1000);
+  const bm = A.last('boom'), hp1 = B.handle.player.hp;
+  ok(bm && bm.k === 'gl' && near(bm.z, -30, 1.5) && bm.y < 1.8, 'the round strikes the target (30 m off) and goes off there', JSON.stringify(bm));
+  ok(hp1 > 0 && hp1 < 100 - GL.dmg * 0.7, 'a round at the feet takes most of the blow but does not kill', String(hp1));
+  fire(0, -0.02, -1); fly(1000);
+  const km = A.all('kill').find(m => m.victim === B.handle.player.id);
+  ok(km && km.w === W_GL && W_GL === 8, 'the second round kills: the kill feed names the RG-6 (w 8)', JSON.stringify(km));
+
+  // the wall: the round goes off at the face it struck, the one behind the house is not touched
+  clock += 400;
+  const hc = C.handle.player.hp;
+  fire(12, -0.2, -18); fly(800);
+  const bw = A.last('boom');
+  ok(bw && near(bw.z, -18, 0.6) && bw.x > 10 && bw.x < 14, 'the round goes off at the wall it struck', JSON.stringify(bw));
+  ok(C.handle.player.hp === hc, 'the one behind the house is shielded');
+
+  // nearer than GL.arm the fuse is not armed: a dud that only clinks
+  clock += 400;
+  const nb = A.all('boom').length;
+  fire(0, -1, -1.2); fly(600);
+  const dud = A.last('dud');
+  ok(dud && A.all('boom').length === nb && Math.hypot(dud.x, dud.z) < GL.arm, 'a round that strikes within 10 m is a dud: no blast', JSON.stringify(dud));
+  ok(A.handle.player.hp === 100, 'the dud does not hurt the shooter');
+
+  // straight up: still in the air after GL.maxMs, it blows itself up there
+  clock += 400;
+  const nb2 = A.all('boom').length;
+  fire(0, 1, 0.001); fly(GL.maxMs - 500);
+  ok(A.all('boom').length === nb2, 'the round fired up is still flying before the self-destruct');
+  fly(800);
+  const bu = A.last('boom');
+  ok(A.all('boom').length === nb2 + 1 && bu.y > 50, 'after 12 s the round blows itself up in the air', JSON.stringify(bu));
+
+  // the gap between rounds and the drum: 6 rounds, then the reload from the reserve of 18
+  clock += 400;
+  const p = A.handle.player, left = p.mag[8], n0 = A.all('nade').length;
+  fire(0, 0.3, -1); fire(0, 0.3, -1);
+  ok(A.all('nade').length === n0 + 1, 'the rounds are 300 ms apart: a second pull at once does nothing');
+  for (let i = 1; i < left; i++) { clock += WEAPONS[8].gapMs; fire(0, 0.3, -1); }
+  ok(p.mag[8] === 0 && A.all('nade').length === n0 + left, 'the drum empties after its rounds', String(p.mag[8]));
+  clock += WEAPONS[8].gapMs; fire(0, 0.3, -1);
+  ok(A.all('nade').length === n0 + left, 'an empty drum fires nothing');
+  msg(A, { t: 'reload', w: 8 }); clock += RELOAD_MS[8] + 50; g.stepItems();   // the reload lands on the item tick
+  ok(p.mag[8] === WEAPONS[8].mag && p.reserve[8] === RESERVE[8] - WEAPONS[8].mag, 'the reload refills the drum from the reserve', p.mag[8] + ' / ' + p.reserve[8]);
   g.stop();
 }
 
@@ -796,7 +940,7 @@ console.log('grenade: the edge normal bounce:');
   ok(n.v[2] > 2 && n.v[0] > 0, 'the bounce slides along the 45° face (+z), not back along −x', JSON.stringify(n.v));
   ok(!dia(n.p[0], n.p[2]), 'the grenade stands outside the outline after the bounce', JSON.stringify(n.p));
   // the normal takes 0.4, the tangent keeps 0.7: |v'| = sqrt((0.7·vt)² + (0.4·vn)²) of the 45° hit
-  ok(near(Math.hypot(n.v[0], n.v[2]), Math.hypot(0.7 * 7.071, 0.4 * 7.071), 0.35), 'the bounce keeps the agreed numbers (0.4 normal, 0.7 tangent)', String(Math.hypot(n.v[0], n.v[2])));
+  ok(near(Math.hypot(n.v[0], n.v[2]), Math.hypot(5 / 7 * NADE.scuff * 7.071, NADE.wallBounce * 7.071), 0.35), 'the bounce keeps the numbers (wallBounce normal; the grip to rolling, 5/7, and the scuff along the face)', String(Math.hypot(n.v[0], n.v[2])));
 }
 
 /* ---------- 2h. the blast judges two rays: chest and head ---------- */
@@ -863,7 +1007,7 @@ console.log('the loadout (two guns + the backpack):');
   msg(A, { t: 'join', name: 'Стрелок', x: 0, z: 0, yaw: 0 });
   const p = A.handle.player;
   ok(p.loadout.length === 2 && p.loadout.join() === '0,3', 'the player spawns with two guns equipped (rifle + pistol)', p.loadout.join());
-  ok(p.pack.length === 30 && p.pack.filter(w => w !== null).length === 6 && p.pack.filter(w => w === null).length === 24, 'the backpack has 30 cells: six guns and 24 free', JSON.stringify(p.pack));
+  ok(p.pack.length === 30 && p.pack.filter(w => w !== null).length === 7 && p.pack.filter(w => w === null).length === 23, 'the backpack has 30 cells: seven guns (the RG-6 among them) and 23 free', JSON.stringify(p.pack));
   const sp = A.last('spawn');
   ok(sp && Array.isArray(sp.loadout) && Array.isArray(sp.pack), 'the spawn message carries the loadout and the pack');
   clock += 3000;
@@ -873,16 +1017,17 @@ console.log('the loadout (two guns + the backpack):');
   msg(A, { t: 'swap', w: 1, slot: 0 });
   ok(p.loadout[0] === 1 && p.pack.includes(0) && !p.pack.includes(1), 'the swap exchanges the pack gun with the equipped slot', p.loadout.join() + ' / ' + JSON.stringify(p.pack));
   ok(A.last('inv') && A.last('inv').loadout[0] === 1, 'the swap is reported in the inv message');
-  ok(new Set([...p.loadout, ...p.pack.filter(w => w !== null)]).size === 8, 'every gun lives in exactly one place after the swap');
+  ok(new Set([...p.loadout, ...p.pack.filter(w => w !== null)]).size === 9, 'every gun lives in exactly one place after the swap');
   msg(A, { t: 'swap', w: 1, slot: 1 });   // already equipped: ignored
   ok(p.loadout[1] === 3, 'swapping an already-equipped gun does nothing', p.loadout.join());
   msg(A, { t: 'swap', w: 9, slot: 0 });   // not a weapon: ignored
   ok(p.loadout[0] === 1, 'swapping an unknown index does nothing');
-  // the loadout survives a death: die, respawn, still the swapped guns
-  p.hp = 0; p.alive = false; p.diedAt = clock;
+  // a death lends the free kit anew (ECON in combat.mjs): the swapped guns were lent, so nothing of them drops
+  p.fallTop = p.y + 50; msg(A, { t: 'fall', h: 50 });   // a long fall kills
+  ok(!p.alive && g.bags.size === 0, 'a death with only the lent kit drops no backpack', String(g.bags.size));
   clock += 3100;
   msg(A, { t: 'respawn' });
-  ok(p.alive && p.loadout[0] === 1 && p.pack.includes(0), 'the loadout and the pack survive the respawn', p.loadout.join());
+  ok(p.alive && p.loadout.join() === '0,3' && p.pack.filter(w => typeof w === 'number').length === WEAPONS.length - 2, 'the respawn lends the free kit again: the rifle and the pistol, the other guns in the pack', p.loadout.join());
   g.stop();
 }
 
@@ -928,8 +1073,10 @@ console.log('the ready belt and the backpack stores:');
   pick('optic');
   msg(A, { t: 'attach', w: 0, kind: 'optic' });
   ok(p.attach[0] === 'optic' && p.pack.includes('sight') && !p.pack.includes('optic'), 'swapping the sight returns the old one to the cell the new one left');
-  const sIt = pick('sight');   // one of a kind is owned (in the pack): the second is refused
-  ok(sIt.active && p.pack.filter(k => k === 'sight').length === 1, 'a second collimator is refused while one is owned');
+  const s2 = pick('sight');   // two of a kind may be owned — one for each equipped gun
+  ok(!s2.active && p.pack.filter(k => k === 'sight').length === 2, 'a second collimator is taken (one for each gun)');
+  const s3 = pick('sight');   // the third is refused while two are owned
+  ok(s3.active && p.pack.filter(k => k === 'sight').length === 2, 'a third collimator is refused while two are owned');
   // a full pack refuses the take-off
   let guard = 0;
   while (p.pack.includes(null) && guard++ < 40) pick('med');
@@ -941,13 +1088,21 @@ console.log('the ready belt and the backpack stores:');
   p.meds = 1;
   msg(A, { t: 'ready', kind: 'med' });
   ok(p.meds === 2 && p.pack.filter(k => k === 'med').length === mBefore - 1, 'the ready message moves a stored kit to the belt');
-  // the respawn tops the belt up from the pack (the belt is born empty and refilled from what is stored)
-  const medsStored = p.pack.filter(k => k === 'med').length;
-  p.hp = 0; p.alive = false; p.diedAt = clock;
+  // a death drops the own things in a backpack where the body fell (the lent grenades of the start do not drop);
+  // the respawn lends the free kit, and walking over the backpack gives the things back
+  const medsOwn = p.meds + p.pack.filter(k => k === 'med').length;
+  p.fallTop = p.y + 50; msg(A, { t: 'fall', h: 50 });
+  const bag = [...g.bags.values()].find(b => b.own === p.id);
+  ok(!p.alive && bag && bag.items.optic === 1 && bag.items.sight === 2 && bag.items.med === medsOwn, 'the death drops the own things in a backpack', JSON.stringify(bag && bag.items));
+  ok(bag && bag.items.nade === 2 && !bag.items.smoke && !bag.items.g0, 'the picked grenades drop, the lent smoke and guns do not', JSON.stringify(bag && bag.items));
+  ok(A.last('bag') && A.last('bag').own === p.id, 'everybody hears of the backpack');
   clock += 3100;
   msg(A, { t: 'respawn' });
-  ok(p.alive && p.meds === Math.min(INV.medMax, medsStored) && p.nades === 2, 'the respawn tops the belt up from the pack', p.meds + '/' + p.nades);
-  ok(p.attach[0] === 'optic' && p.pack.includes('sight'), 'the mounted sight and the stored one survive the death');
+  ok(p.alive && p.meds === 0 && p.nades === 2 && p.attach[0] === null && !p.pack.includes('sight'), 'the respawn lends the free kit: the own things lie in the backpack', p.meds + '/' + p.nades);
+  p.x = bag.x; p.z = bag.z; g.stepBags();
+  ok(p.pack.includes('optic') && p.pack.filter(k => k === 'sight').length === 2 && p.meds === 3 && !p.pack.includes(null), 'walking over the backpack gives back what fits', JSON.stringify(p.pack));
+  ok(g.bags.size === 1 && Object.keys(bag.items).length > 0 && A.last('bag').id === bag.id, 'what does not fit stays in the backpack', JSON.stringify(bag.items));
+  ok(A.last('bagTook') && A.last('bagTook').own === 1, 'the pickup of the own backpack is reported');
   g.stop();
 }
 
@@ -1266,6 +1421,7 @@ console.log('bot fight (8 hard bots, 12 s of real time):');
   console.log(`  bots: ${shots} shots, ${kills.length} kills (${heads} headshots)`);
   ok(shots > 20, 'the bots shoot');
   ok(kills.length >= 2, 'the bots kill with the small hitboxes', String(kills.length));
+  ok(!S.all('nade').some(m => m.kind === 'gl') && !kills.some(m => m.w === W_GL), 'the bots never fire the RG-6 (selectWeapon skips the launcher)');
 }
 
 /* ---------- 3b. bot tactics: roles, weapons, footwork, cover, reaction (controlled clock) ---------- */
@@ -1404,8 +1560,8 @@ console.log('the match and the storm (createGame match, controlled clock):');
   ok(sh2.start === 5 * MATCHC.lenMs + Q && sh2.n === s.n && sh2.joinUntil - sh2.start === 1800000 && sh2.end - sh2.stormAt === 1200000, 'a shifted server: its next match starts 30 minutes later, with the same door and storm');
   ok(matchAt(5 * MATCHC.lenMs + Q, MATCHC.lenMs, 0).joinUntil === sh2.start, 'with the step of the door the next door opens as the one before closes');
   ok(dayPhase(5 * MATCHC.lenMs + Q, MATCHC.lenMs, Q) === 0 && Math.abs(dayPhase(5 * MATCHC.lenMs, MATCHC.lenMs, Q) - 0.75) < 1e-9, 'its day starts with its match: midnight 30 minutes later');
-  const f = stormField(null, 5200, 4200);
-  ok(f.r0 > Math.hypot(5200, 4200) && f.c.x === 0 && f.c.z === 0, 'the first circle holds every corner of the field', String(f.r0));
+  const f = stormField(null, 3500, 3500);
+  ok(f.r0 > Math.hypot(3500, 3500) && f.c.x === 0 && f.c.z === 0, 'the first circle holds every corner of the field', String(f.r0));
   const fa = stormField({ cx: 10, cz: 20, r: 300 });
   ok(fa.r0 > 300 && fa.c.x === 10 && fa.c.z === 20 && fa.fin.r < 300, 'an arena: the circle over the arena, the final point in its middle');
   const R = stormRadii(f.r0);
@@ -1454,15 +1610,15 @@ const LEN = MATCHC.lenMs, KA = 'a'.repeat(32), KB = 'b'.repeat(32), KC = 'c'.rep
   ok(A2.all('chat').some(m => /Шторм через 5 мин/.test(m.text)), 'the chat warns of the storm five minutes ahead');
   B.handle.player.alive = false; B.handle.player.diedAt = clock;   // fallen in the fight just before the storm
   clock = 3 * LEN + LEN - 1200000; g.stepMatch();
-  const st = g.storm, field = stormField(null, 5200, 4200);
+  const st = g.storm, field = stormField(null, 3500, 3500);
   ok(st && st.phase === 'play' && g.match.n === 3 && A2.last('match').phase === 'storm', 'the storm starts twenty minutes before the end of the match');
   ok(Math.abs(st.cur.r - field.r0) < 1e-6 && st.cur.x === 0 && st.cur.z === 0, 'the first circle covers the whole field', String(st.cur.r));
   ok(A2.last('storm') && A2.last('storm').phase === 'play' && A2.last('storm').final, 'the page gets the storm and its final point');
   ok(B.handle.player.alive, 'the fallen of the fight stand up for the storm');
-  B.handle.player.x = 5000; B.handle.player.z = 4100;   // the far corner of the field: inside the first circle
+  B.handle.player.x = 3500; B.handle.player.z = 3500;   // the far corner of the field (7 × 7 km): inside the first circle
   clock += 2600; g.stepMatch();
   ok(B.handle.player.hp === 100, 'the far corner of the field is inside the first circle');
-  B.handle.player.x = st.cur.r + 50; B.handle.player.z = 0;   // set directly: a 7 km teleport is no legal 'state'
+  B.handle.player.x = st.cur.r + 50; B.handle.player.z = 0;   // set directly: a 5 km teleport is no legal 'state'
   for (const p of [A2, D]) { p.handle.player.x = 0; p.handle.player.z = 0; }
   const hp0 = B.handle.player.hp; clock += 500; g.stepMatch();
   ok(B.handle.player.hp < hp0 && A2.handle.player.hp === 100, 'the storm burns outside the circle, inside is safe', hp0 + ' -> ' + B.handle.player.hp);
@@ -1521,7 +1677,7 @@ const LEN = MATCHC.lenMs, KA = 'a'.repeat(32), KB = 'b'.repeat(32), KC = 'c'.rep
   const bot = g.addBot('normal');
   clock = 9 * LEN + LEN - 1200000; g.stepMatch();   // the storm starts
   const c = g.storm.cur;
-  bot.x = 5000; bot.z = 3900; bot.y = 1.7;   // beyond the 0.9·r edge, inside the field: the run begins
+  bot.x = 3450; bot.z = 3450; bot.y = 1.7;   // beyond the 0.9·r edge, inside the field: the run begins
   A.handle.player.x = c.x; A.handle.player.z = c.z;
   const d0 = Math.hypot(bot.x - c.x, bot.z - c.z);
   for (let i = 0; i < 200; i++) { clock += 50; g.stepMatch(); g.stepBots(0.05); }   // ten seconds of the sprint
@@ -1876,17 +2032,27 @@ console.log('siege dome ballistics (createGame, controlled clock):');
   const fighters = ['a', 'd'].map(side => { const c = seat(g, conn()); msg(c, { t: 'join', name: 'Боец-' + side, x: SIEGE.cx + 300, z: SIEGE.cz, yaw: 0 }); msg(c, { t: 'siegeJoin', side }); return c.handle.player; });
   clock += SIEGE.regMs - 20; g.stepSiege();
   ok(g.siege && g.siege.phase === 'reg', 'the registration stays open up to its deadline');
-  msg(outside, { t: 'shoot', w: 0, rays: [[0, 0, -1]] });
-  msg(highOutside, { t: 'shoot', w: 0, rays: [[0, 0.25, -0.96825]] }); clock += 40; g.stepSiege();
-  for (const f of fighters) { f.x = SIEGE.cx + 300; f.z = SIEGE.cz + (f.siege === 'a' ? -560 : 0); }   // off the line of fire of the test
-  clock += 500; g.stepBullets();
+  clock += 40; g.stepSiege();
   ok(g.siege && g.siege.phase === 'prep', 'the dome is active before the assault');
-  ok(Math.abs(g.siegeState().dome.rise - 0.375) < 0.001, 'the dome snapshot carries the live rise for a late joiner');
-  ok(inside.handle.player.hp === 100 && outside.all('domeHit').length === 1 && inside.all('domeHit').length === 1, 'a low round in flight is stopped as the rising field reaches it, while the high round passes through the still-open crown');
+  for (const f of fighters) { f.x = SIEGE.cx + 300; f.z = SIEGE.cz + (f.siege === 'a' ? -560 : 0); }   // off the line of fire of the test
+  const t0 = g.siege.t0, at = s => { clock = t0 + s * 1000; };   // the dome's own clock: seconds since it went up
+  at(0.5); g.stepBullets();
+  ok(Math.abs(g.siegeState().dome.age - 500) < 1, 'the dome snapshot carries its age: a late joiner sees the rise where it stands');
+  // the fuse and the ribs: no plate has locked yet, a round passes the shell
+  msg(outside, { t: 'shoot', w: 0, rays: [[0, 0, -1]] }); at(0.8); g.stepBullets();
+  ok(!outside.all('domeHit').length && inside.handle.player.hp < 100, 'before the first plates lock a round passes the shell');
+  inside.handle.player.hp = 100;
+  // the plates lock from the foot up (domeFront): the low round meets the locked foot, the high one crosses the shell
+  // higher than the front and passes the still-open crown
+  at(DOME_RISE.t0 + DOME_RISE.jit + 0.15);
+  msg(outside, { t: 'shoot', w: 0, rays: [[0, 0, -1]] });
+  msg(highOutside, { t: 'shoot', w: 0, rays: [[0, 0.25, -0.96825]] }); clock += 500; g.stepBullets();
+  ok(inside.handle.player.hp === 100 && outside.all('domeHit').length === 1 && inside.all('domeHit').length === 1, 'a low round is stopped by the locked foot of the rising shell, while the high round passes through the still-open crown');
   msg(outside, { t: 'shoot', w: 0, rays: [[0, 0, -1]] }); clock += 500; g.stepBullets();
   ok(inside.handle.player.hp === 100 && outside.all('domeHit').length === 2 && inside.all('domeHit').length === 2, 'an outside shot ends in a shield ripple, not on the defender');
   msg(inside, { t: 'shoot', w: 0, rays: [[0, 0, 1]] }); clock += 500; g.stepBullets();
   ok(outside.handle.player.hp === 100 && outside.all('domeHit').length === 3 && inside.all('domeHit').length === 3, 'the same shield stops a shot from the inside');
+  at(DOME_RISE.t0 + DOME_RISE.span + DOME_RISE.jit + 0.2);
   msg(highOutside, { t: 'shoot', w: 0, rays: [[0, 0.25, -0.96825]] }); clock += 500; g.stepBullets();
   ok(outside.all('domeHit').length === 4 && inside.all('domeHit').length === 4, 'the fully raised shell now stops fire aimed over the ramparts');
   tick(SIEGE.prepMs + 100);

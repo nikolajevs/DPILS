@@ -6,6 +6,7 @@ import { bandAlong, bench, fillPoly, groundMesh, groundsOf } from './school-grou
 import { GB, box, polyA } from '../core/geometry.js';
 import { area2, bbox, hash, hb, pip, reversed, sh, triangulate } from '../core/util.js';
 import { groundMaterial } from '../render/materials.js';
+import { loadInto } from '../render/textures.js';
 import { addLight } from '../world/lamp-light.js';
 import { scene } from '../render/renderer.js';
 import { TERR, subTris, terrainH } from '../world/terrain.js';
@@ -83,8 +84,7 @@ function groundTex(url) {
   const g = c.getContext('2d'); g.fillStyle = '#ffffff'; g.fillRect(0, 0, 1, 1);
   const t = new THREE.Texture(c);   // a plain Texture: both the canvas and the loaded image upload as TexImageSource (a DataTexture would not take the image)
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.LinearFilter; t.needsUpdate = true;
-  new THREE.TextureLoader().load(url, img => { t.image = img.image; t.needsUpdate = true; }, undefined, () => {});
-  return t;
+  return loadInto(url, t);   // the pixel's storage let go first, if it was drawn already (src/render/textures.js)
 }
 
 // ---- park furniture

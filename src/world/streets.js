@@ -7,24 +7,28 @@ import { airOnLine } from '../landmarks/air-bridge.js';
 import { gubOnLine } from '../landmarks/gubisce.js';
 import { jnFix } from '../landmarks/junction.js';
 import { spwTrackLine } from '../landmarks/speedway.js';
+import { VR_CAPS, vrTramPaved, vrTrim } from '../landmarks/vienibas-paving.js';
 import { ovComp, ovDensify, ovPrep, ovRoadHW, ovTouches } from './overpass.js';
 import { smBridge, smOnLine } from './smilsu-overpass.js';
 import { vbOnLine } from './bridge-vienibas.js';
 import { rbOnLine } from './bridge-railway.js';
-import { CROSSINGS, CROSSINGS_LAT, streetTags } from './street-tags.js';
+import { rigasArchPath, rigasArchRoadComp } from './rigas-arch.js';
+import { CROSSINGS, CROSSINGS_LAT } from './street-tags.js';
+import { findRings, ringFillet, tagsOf } from './roundabouts.js';
 import { cutComp, cutTouches } from './cutting.js';
 import { buildSignals } from './signals.js';
-import { COL, LINES, M_ASPH, M_BALLAST, M_DIRT, M_LAND, M_MARK, M_PAVE, ROAD, STREAM, TRAMLINES, inWater, matPlain } from './data.js';
+import { COL, LINES, M_ASPH, M_BALLAST, M_DIRT, M_MARK, M_PAVE, M_STREAM, ROAD, STREAM, TRAMLINES, inWater, matPlain } from './data.js';
 import { LINE } from './palette.js';
 import { TERR, bridgeDeck, bridgeOf, densify, terrainH } from './terrain.js';
 import { pondBridgeLine } from './olympic-pond.js';
 import { groundSurf, releaseGroundSurf } from './ground.js';
-import { WH, walkStrip, walkStripV, walkSlab as walkRing } from './walkgrid.js';
+import { WH, walkSlab as walkRing } from './walkgrid.js';
 import { buildStreetWear, wearMat } from './streetwear.js';
+import { KL, KerbB, PROF_N, kerbMaterial, kerbProfile, profileP } from './kerbs.js';
 import { scene } from '../render/renderer.js';
 import { GB, SegGrid, box, polyA } from '../core/geometry.js';
-import { area2, bbox, dec, hb, reversed, rnd, sh, triangulate } from '../core/util.js';
-import { C, HX, HY, WL } from '../core/env.js';
+import { area2, bbox, dec, hb, reversed, rnd, sh } from '../core/util.js';
+import { C, HX, HY, NAMES, WL } from '../core/env.js';
 
 /* ---------- streets, sidewalks, rails, bridges, walls ---------- */
 /* The direction a ribbon along p (n points) runs at point i and the mitre that keeps its width there, into FR as
@@ -83,10 +87,10 @@ function railBar(b, p, off, hw = 0.036, h = 0.17) {
    The sidewalk is a slab WH above the road: a paved top with a slight fall towards the kerb, concrete skirts down
    to the ground on both edges and caps at the ends, so it reads as a slab from the street, not a painted sheet. The
    top goes into the paving group, the skirts into the plain concrete one; the strip is registered for walkH, which
-   lifts the player, the lamps, the signals and the stops onto it. The kerb is a stone CH high along the
-   road edge, laid over the same clipped runs as its painted apron: a battered face towards the road, a flat top, a
-   back face hidden in the sidewalk slab. Where the runs stop at a junction the slab's own skirt shows as the corner
-   kerb. CH stands a little above WH so the kerb reads against the paving. */
+   lifts the player, the lamps, the signals and the stops onto it. The kerb is a row of stones CH high along the
+   road edge (src/world/kerbs.js, kerbRun), laid over the clipped runs of the markings, lowered at the zebras and
+   rounded at the corners of the blocks (corners in buildLines). CH stands a little above WH so the kerb reads
+   against the paving. */
 const CH = 0.15;
 /* The foot of a skirt: the drawn ground under the point, not the bilinear heights. The ground layers sag under those on
    a crest by up to their subTris tol (0.35 m), so a skirt standing at y = 0 ended in the air above the grass — the
@@ -163,75 +167,38 @@ function skirt(sk, q, y, col, flip, F = null) {
   for (let i = 0; i < n - 1; i++) { const k = v0 + 2 * i;
     if (flip) { sk.tri(k, k + 1, k + 3); sk.tri(k, k + 3, k + 2); } else { sk.tri(k, k + 2, k + 3); sk.tri(k, k + 3, k + 1); } }
 }
-function slabRun(b, sk, p, off, hw, col, E = null) {
-  const n = p.length >> 1; if (n < 2) return;
-  const e0 = off - hw, e1 = off + hw, y0 = WH + (Math.abs(e0) < Math.abs(e1) ? 0 : 0.02), y1 = WH + (Math.abs(e0) < Math.abs(e1) ? 0.02 : 0);
-  const v0 = b.v; b.ensure(n * 2); const q0 = [], q1 = [];
-  for (let i = 0; i < n; i++) {
-    const [tx, tz, m] = frame(p, i, n, E), nx = -tz, nz = tx;
-    const x0 = p[2 * i] + nx * e0 * m, z0 = p[2 * i + 1] + nz * e0 * m, x1 = p[2 * i] + nx * e1 * m, z1 = p[2 * i + 1] + nz * e1 * m;
-    b.vert(x0, y0, z0, 0, 1, 0, col); b.vert(x1, y1, z1, 0, 1, 0, col);
-    q0.push(x0, z0); q1.push(x1, z1);
-  }
-  for (let i = 0; i < n - 1; i++) { const k = v0 + 2 * i; b.triUp(k, k + 1, k + 3); b.triUp(k, k + 3, k + 2); }
-  const SC = sh(col, 0.72);
-  const f0 = [], f1 = []; for (let i = 0; i < n; i++) { f0.push(footAt(q0[2 * i], q0[2 * i + 1])); f1.push(footAt(q1[2 * i], q1[2 * i + 1])); }
-  skirt(sk, q0, y0, SC, true, f0); skirt(sk, q1, y1, SC, false, f1);
-  const cap = (i, sgn) => { const [tx, tz, m] = frame(p, i, n, E), nx = -tz, nz = tx;
-    const xa = p[2 * i] + nx * e0 * m, za = p[2 * i + 1] + nz * e0 * m, xb = p[2 * i] + nx * e1 * m, zb = p[2 * i + 1] + nz * e1 * m;
-    polyA(sk, [[xa, footAt(xa, za), za], [xa, y0, za], [xb, y1, zb], [xb, footAt(xb, zb), zb]], SC, tx * sgn, 0, tz * sgn); };
-  cap(0, -1); cap(n - 1, 1);
-  walkStrip(p, off, hw);
-}
-// the same slab between edges A[i], B[i] that change along the line (A < B throughout)
-function slabRunV(b, sk, p, A, B, col, E = null) {
-  const n = p.length >> 1; if (n < 2) return;
-  const v0 = b.v; b.ensure(n * 2); const q0 = [], q1 = [], yA = [], yB = [];
-  for (let i = 0; i < n; i++) {
-    const [tx, tz, m] = frame(p, i, n, E), nx = -tz, nz = tx, a = A[i] * m, bb = B[i] * m;
-    const x0 = p[2 * i] + nx * a, z0 = p[2 * i + 1] + nz * a, x1 = p[2 * i] + nx * bb, z1 = p[2 * i + 1] + nz * bb;
-    const ya = WH + (Math.abs(A[i]) < Math.abs(B[i]) ? 0 : 0.02), yb = WH + (Math.abs(A[i]) < Math.abs(B[i]) ? 0.02 : 0);
-    b.vert(x0, ya, z0, 0, 1, 0, col); b.vert(x1, yb, z1, 0, 1, 0, col);
-    q0.push(x0, z0); q1.push(x1, z1); yA.push(ya); yB.push(yb);
-  }
-  for (let i = 0; i < n - 1; i++) { const k = v0 + 2 * i; b.triUp(k, k + 1, k + 3); b.triUp(k, k + 3, k + 2); }
-  const SC = sh(col, 0.72);
-  const f0 = [], f1 = []; for (let i = 0; i < n; i++) { f0.push(footAt(q0[2 * i], q0[2 * i + 1])); f1.push(footAt(q1[2 * i], q1[2 * i + 1])); }
-  skirt(sk, q0, yA, SC, true, f0); skirt(sk, q1, yB, SC, false, f1);
-  const cap = (i, sgn) => { const [tx, tz, m] = frame(p, i, n, E), nx = -tz, nz = tx;
-    const xa = p[2 * i] + nx * A[i] * m, za = p[2 * i + 1] + nz * A[i] * m, xb = p[2 * i] + nx * B[i] * m, zb = p[2 * i + 1] + nz * B[i] * m;
-    polyA(sk, [[xa, footAt(xa, za), za], [xa, yA[i], za], [xb, yB[i], zb], [xb, footAt(xb, zb), zb]], SC, tx * sgn, 0, tz * sgn); };
-  cap(0, -1); cap(n - 1, 1);
-  walkStripV(p, A, B);
-}
 /* The slab stops at junctions like the kerb does: raised WH above the road, it would otherwise lie across the
-   carriageway of every street that crosses or joins (a paved bar with skirts and end caps over the asphalt, city-wide).
-   The runs are cut once all the carriageways are known, the same capsules as clipRuns, and each run gets square caps:
-   its skirt reads as the corner kerb. Deferred into SLABS because a street laid early must still stop at a street laid
-   after it. */
+   carriageway of every street that crosses, joins or runs alongside (a paved bar with skirts and end caps over the
+   asphalt, city-wide). Its two edges are cut once all the carriageways are known (cutsOf: the same capsules as clipRuns,
+   the arcs of the rounded corners, the slabs laid before it), and where one edge is cut and the other free the piece
+   narrows along the cut (slabPieces); the end caps face out of the piece, their skirts read as the corner kerb.
+   Deferred into SLABS because a street laid early must still stop at a street laid after it. */
 const SLABS = [];
 function walkSlab(b, sk, li, p, off, hw, col, E = null, g = null) { SLABS.push({ li, p, off, hw, col, E, gbc: STATE.GBC, v: 0, g }); }
 function walkSlabV(b, sk, li, p, A, B, col, E = null, g = null) { SLABS.push({ li, p, A, B, col, E, gbc: STATE.GBC, v: 1, g }); }
-// a kerb stone along p: a battered face towards the road (the road lies to the left of p), a flat top CH high, a back
-// face down into the sidewalk; sA < 0 mirrors it to the other side by walking p backwards, keeping the winding
-function curbBar(b, p, w, sA, col) {
-  let q = p;
-  if (sA < 0) { q = []; for (let i = (p.length >> 1) - 1; i >= 0; i--) q.push(p[2 * i], p[2 * i + 1]); }
-  const n = q.length >> 1; if (n < 2) return; const v0 = b.v; b.ensure(n * 6);
-  const top = sh(col, 1.06), face = sh(col, 0.88), back = sh(col, 0.78);
-  for (let i = 0; i < n; i++) {
-    const [tx, tz, m] = frame(q, i, n, null), nx = -tz, nz = tx, x = q[2 * i], z = q[2 * i + 1], P = (t, y) => [x + nx * t * m, y, z + nz * t * m];
-    const f = 0.95 + rnd(i, 7) * 0.1, fc = sh(face, f), tc = sh(top, f), bc = sh(back, f), dirty = sh(fc, 0.8);   // each stone weathers its own way, dirt at its foot
-    const a = P(-w, 0), c = P(-w + 0.03, CH), d = P(w, CH), e = P(w, 0);
-    b.vert(a[0], a[1], a[2], -nx, 0, -nz, dirty); b.vert(c[0], c[1], c[2], -nx, 0, -nz, fc);
-    b.vert(c[0], c[1], c[2], 0, 1, 0, tc); b.vert(d[0], d[1], d[2], 0, 1, 0, tc);
-    b.vert(d[0], d[1], d[2], nx, 0, nz, bc); b.vert(e[0], e[1], e[2], nx, 0, nz, sh(bc, 0.85));
-  }
-  for (let i = 0; i < n - 1; i++) { const k = v0 + 6 * i, r = k + 6;
-    b.tri(k, k + 1, r); b.tri(k + 1, r + 1, r); b.tri(k + 2, k + 3, r + 2); b.tri(k + 3, r + 3, r + 2); b.tri(k + 5, r + 5, k + 4); b.tri(k + 4, r + 5, r + 4); }
-  const cap = (i, sgn) => { const [tx, tz, m] = frame(q, i, n, null), nx = -tz, nz = tx, x = q[2 * i], z = q[2 * i + 1], P = (t, y) => [x + nx * t * m, y, z + nz * t * m];
-    polyA(b, [P(-w, 0), P(-w + 0.03, CH), P(w, CH), P(w, 0)], face, tx * sgn, 0, tz * sgn); };
-  cap(0, -1); cap(n - 1, 1);
+/* a run of kerb stones along p (src/world/kerbs.js): the profile swept along it, the road to the left of p; sA < 0
+   mirrors it to the other side by walking p backwards, keeping the winding. s0: where the run starts in the stones (a
+   whole number of them, so each run weathers its own way); H: per point the height of the kerb (CH, less where it is
+   lowered at a crossing), CH all along when absent. The ends get the profile as a cap. */
+const KP = new Float32Array(PROF_N * 4), KP0 = new Float32Array(PROF_N * 4), KPP = new Float32Array(PROF_N);
+function kerbRun(b, p, w, sA, s0, H = null) {
+  let q = p, Hq = H;
+  if (sA < 0) { q = []; for (let i = (p.length >> 1) - 1; i >= 0; i--) q.push(p[2 * i], p[2 * i + 1]); if (H) Hq = H.slice().reverse(); }
+  const n = q.length >> 1; if (n < 2) return; const v0 = b.v; b.ensure(n * PROF_N + 2 * PROF_N);
+  profileP(kerbProfile(w, CH, KP0), KPP);   // p of the full profile, lowered or not
+  const S = new Float64Array(n); S[0] = s0; for (let i = 1; i < n; i++) S[i] = S[i - 1] + Math.hypot(q[2 * i] - q[2 * i - 2], q[2 * i + 1] - q[2 * i - 1]);
+  const ring = (i, nrmT) => {   // the profile at point i; nrmT: the cap's normal along the run instead of the profile's own
+    const [tx, tz, m] = frame(q, i, n, null), nx = -tz, nz = tx, x = q[2 * i], z = q[2 * i + 1], P = kerbProfile(w, Hq ? Hq[i] : CH, KP), k = b.v;
+    for (let j = 0; j < PROF_N; j++) { const t = P[4 * j] * m;
+      if (nrmT) b.vert(x + nx * t, P[4 * j + 1], z + nz * t, tx * nrmT, 0, tz * nrmT, S[i], KPP[j]);
+      else b.vert(x + nx * t, P[4 * j + 1], z + nz * t, nx * P[4 * j + 2], P[4 * j + 3], nz * P[4 * j + 2], S[i], KPP[j]); }
+    return k; };
+  for (let i = 0; i < n; i++) ring(i, 0);
+  for (let i = 0; i < n - 1; i++) { const k = v0 + PROF_N * i, r = k + PROF_N;
+    for (let j = 0; j < PROF_N - 1; j++) { b.tri(k + j, k + j + 1, r + j); b.tri(k + j + 1, r + j + 1, r + j); } }
+  // the caps: a fan over the (convex) profile, facing out along the run
+  const c0 = ring(0, -1), c1 = ring(n - 1, 1);
+  for (let j = 1; j < PROF_N - 1; j++) { b.tri(c0, c0 + j + 1, c0 + j); b.tri(c1, c1 + j, c1 + j + 1); }
 }
 /* 18. novembra iela across the overpass has four lanes (Street View, April 2024): the carriageway along the centre line
    of the corridor reaches to 0.4 m short of the guard rails. Per point of dp the half width, the ordinary one past the
@@ -257,6 +224,9 @@ async function buildLines() {
   // (the comparator used to leave the other lines in between, which left that order to the sort and let some service roads lie over 18. novembra iela)
   const rank = l => l.cls <= 4 ? 4 - l.cls : 5;
   sorted.sort((a, b) => rank(a) - rank(b));
+  /* the roundabouts (src/world/roundabouts.js): each becomes one closed circle (its first line, l.ring), the others of
+     a chain leave the list, and the streets ending on it are snapped onto the circle; again in the order of the classes */
+  const RINGS = findRings(sorted); sorted.sort((a, b) => rank(a) - rank(b));
   /* Joints. OSM splits a street into ways at many nodes where nothing else meets it, and each piece was laid with square
      ends across its own last segment: where the two turn there, even by a few degrees, a wedge of ground showed between
      them from the centre line out, widest at the outer edge of the sidewalk (in the fortress by the Konstantin gate,
@@ -285,52 +255,6 @@ async function buildLines() {
       MITER.add(li + ':' + lj); MITER.add(lj + ':' + li);
     }
   });
-  /* Roundabouts that OSM splits into arcs at every approach: the closed-line test in signals.js never sees them (the
-     fortress ring is four unnamed primary arcs). Chain class 0-3 lines end to end into a closed loop and keep the loop
-     if it is round (12+ points, every one within 10% of the mean radius 8-40 m). Members draw as one ring: a narrow
-     carriageway without a centre line, a grass island kerbed inside, sidewalk outside only; signals.js gives the
-     approaches their give-way lines. */
-  const RING_HW = 3.5;
-  {
-    const ends = new Map();
-    sorted.forEach((l, li) => { if (l.cls > 3) return; const p = l.pts, n = p.length;
-      for (const e of [0, 1]) { const k = jKey(e ? p[n - 2] : p[0], e ? p[n - 1] : p[1]); let a = ends.get(k); if (!a) ends.set(k, a = []); a.push([li, e]); } });
-    const inRing = new Set();
-    sorted.forEach((l, li) => {
-      if (inRing.has(li) || l.cls > 3) return;
-      const p0 = l.pts, n0 = p0.length, startK = jKey(p0[0], p0[1]);
-      const chain = [li], pts = Array.from(p0);
-      let cur = li, curEnd = 1, nodeK = jKey(p0[n0 - 2], p0[n0 - 1]), ok = false; const closed = nodeK === startK;   // one closed way (Smiltenes iela at its overpass)
-      for (let guard = 0; guard < 10 && nodeK !== startK; guard++) {
-        const at = ends.get(nodeK); if (!at) { ok = false; break; }
-        // the ring continues tangentially (an approach leaves radially, a turn of ~90°): pick the same-class end that turns least
-        const ix = pts[pts.length - 2] - pts[pts.length - 4], iz = pts[pts.length - 1] - pts[pts.length - 3], il = Math.hypot(ix, iz) || 1;
-        let best = null;
-        for (const [lj, ej] of at) {
-          if (lj === cur || lj === li || chain.includes(lj) || sorted[lj].cls !== l.cls) continue;
-          const q = sorted[lj].pts, nq = q.length;
-          const ax = ej ? q[nq - 2] : q[0], az = ej ? q[nq - 1] : q[1], bx = ej ? q[nq - 4] : q[2], bz = ej ? q[nq - 3] : q[3];
-          const ux = bx - ax, uz = bz - az, ul = Math.hypot(ux, uz) || 1, d = (ix * ux + iz * uz) / (il * ul);
-          if (d > 0.5 && (!best || d > best.d)) best = { lj, ej, d };
-        }
-        if (!best) { ok = false; break; }
-        ok = true; chain.push(best.lj);
-        const q = sorted[best.lj].pts, nq = q.length;
-        if (best.ej === 0) for (let i = 2; i < nq; i += 2) pts.push(q[i], q[i + 1]); else for (let i = nq - 4; i >= 0; i -= 2) pts.push(q[i], q[i + 1]);
-        cur = best.lj; curEnd = 1 - best.ej; nodeK = jKey(pts[pts.length - 2], pts[pts.length - 1]);
-      }
-      if (!closed && (!ok || nodeK !== startK || chain.length < 2 || chain.length > 8)) return;
-      const n = pts.length >> 1; if (n < 12) return;
-      let cx = 0, cz = 0; for (let i = 0; i < n; i++) { cx += pts[2 * i]; cz += pts[2 * i + 1]; } cx /= n; cz /= n;
-      let R = 0; for (let i = 0; i < n; i++) R += Math.hypot(pts[2 * i] - cx, pts[2 * i + 1] - cz); R /= n;
-      if (R < 8 || R > 40) return;
-      for (let i = 0; i < n; i++) if (Math.abs(Math.hypot(pts[2 * i] - cx, pts[2 * i + 1] - cz) - R) > 0.1 * R) return;
-      const dx = pts[2] - pts[0], dz = pts[3] - pts[1], dl = Math.hypot(dx, dz) || 1;
-      const inner = Math.sign((-dz / dl) * (cx - pts[0]) + (dx / dl) * (cz - pts[1])) || 1;   // which side of the line the island lies
-      const ring = { id: li, cx, cz, R, inner, hw: RING_HW };
-      chain.forEach(a => { inRing.add(a); sorted[a].ring = ring; });
-    });
-  }
   // for line li laid along dp: [first, last] the directions its ends are cut across (frame's E), null for a square end
   function jointEnds(li, dp) {
     const l = sorted[li]; if (l.cls === 9) return null;   // the tram tracks are laid in runs of their own
@@ -366,7 +290,7 @@ async function buildLines() {
      teardrop junction at VienД«bas tilts: OSM starts both from the road's end node, so their kerbs and edge lines crossed
      in a V. Each is laid in its half of the road it splits from (a lane's half width aside at the node), turning back to
      its own line over 30 m. */
-  const ONE = []; sorted.forEach((l, li) => { if (l.cls <= 3) { const t = streetTags(l.pts); if (t && t.oneway) { const p = l.pts, n = p.length; ONE.push([p[0], p[1], li, 0], [p[n - 2], p[n - 1], li, 1]); } } });
+  const ONE = []; sorted.forEach((l, li) => { if (l.cls <= 3) { const t = tagsOf(l.pts); if (t && t.oneway) { const p = l.pts, n = p.length; ONE.push([p[0], p[1], li, 0], [p[n - 2], p[n - 1], li, 1]); } } });
   const dirFrom = (p, end) => { const n = p.length >> 1; let acc = 0, x = end ? p[2 * n - 2] : p[0], z = end ? p[2 * n - 1] : p[1]; const x0 = x, z0 = z;
     for (let k = 1; k < n && acc < 15; k++) { const i = end ? n - 1 - k : k; acc += Math.hypot(p[2 * i] - x, p[2 * i + 1] - z); x = p[2 * i]; z = p[2 * i + 1]; }
     const l = Math.hypot(x - x0, z - z0) || 1; return [(x - x0) / l, (z - z0) / l]; };
@@ -386,17 +310,78 @@ async function buildLines() {
     return seen.size; };
   const partner = (li, x, z, tx, tz) => { const me = sorted[li]; let best = null;
     PAIR.near(x, z, 26, (id, d, px, pz) => { const s = PAIR.s, lj = s[id * 6 + 4], o = sorted[lj]; if (lj === li || o.cls !== me.cls || o.name !== me.name || d < 3) return;
-      if (o.oneTag === undefined) { const t = streetTags(o.pts); o.oneTag = !!t && !!t.oneway; } if (o.oneTag) return;   // a one-way ramp is no carriageway of a pair (Daugavas iela at the bridge)
+      if (o.oneTag === undefined) { const t = tagsOf(o.pts); o.oneTag = !!t && !!t.oneway; } if (o.oneTag) return;   // a one-way ramp is no carriageway of a pair (Daugavas iela at the bridge)
       const dx = s[id * 6 + 2] - s[id * 6], dz = s[id * 6 + 3] - s[id * 6 + 1], l = Math.hypot(dx, dz) || 1; if (Math.abs((dx * tx + dz * tz) / l) < 0.9) return;
       if (Math.abs((px - x) * tx + (pz - z) * tz) > 0.3 * d) return;
       if (!best || d < best.d) best = { d, s: Math.sign((px - x) * -tz + (pz - z) * tx) || 1 }; });
     return best; };
-  function dualOf(li, pts, dp, lanes) {   // per point of dp: the distance to the other carriageway and the half width; null if not a pair
-    let n = 0, hit = 0;
+  /* A fork: a two-way road splits into the two carriageways of a pair, and they draw apart further than the road is wide
+     (Vienības iela north of the Unity House: the road 6 m wide, its carriageways 9 m apart 30 m on and 14 m by Parādes
+     iela). OSM starts both from the road's end node, and each was laid there as a whole road of two lanes, its width
+     taken from the distance the two settle at further on: over the first 20 m they lay on top of each other, their edge
+     and lane lines crossing in the middle of the road. Now each starts in its half of the road (one lane of it) and eases
+     out to its own line over FORK metres, the distance between the two and their width growing with it, so the outer
+     kerbs carry on the road's and the gore between them is painted (a double line, then hatching) until it is wide
+     enough for the ground. forkOf: the road's half width hS, its way r out of the node, where this carriageway's line
+     starts (ox, oz) and the points q of the other one; null where the two would fit side by side within the road (the
+     west end of the overpass bridge, where they are laid straight on instead, below). */
+  const FORK = 30;
+  const segDist = (x, z, q) => { let b = Infinity;
+    for (let i = 0; i < q.length - 2; i += 2) { const ax = q[i], az = q[i + 1], dx = q[i + 2] - ax, dz = q[i + 3] - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); b = Math.min(b, Math.hypot(ax + dx * t - x, az + dz * t - z)); }
+    return b; };
+  const ptFrom = (p, end, s) => { const n = p.length >> 1; let acc = 0;   // the point s metres along p from its end; null past its far end
+    for (let k = 1; k < n; k++) { const i = end ? n - k : k - 1, j = end ? n - 1 - k : k, l = Math.hypot(p[2 * j] - p[2 * i], p[2 * j + 1] - p[2 * i + 1]);
+      if (acc + l >= s) { const t = (s - acc) / (l || 1); return [p[2 * i] + (p[2 * j] - p[2 * i]) * t, p[2 * i + 1] + (p[2 * j + 1] - p[2 * i + 1]) * t]; } acc += l; }
+    return null; };
+  const lenOf = p => { let s = 0; for (let i = 2; i < p.length; i += 2) s += Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]); return s; };
+  // at end `end` of line li: the other carriageway (lj, its end oe at the node) and the road (o, its way b out of the node), when just these two of the street end there
+  function forkNode(li, end) {
+    const me = sorted[li], p = me.pts, np = p.length, ex = end ? p[np - 2] : p[0], ez = end ? p[np - 1] : p[1], a = dirFrom(p, end);
+    let pair = null, road = null, k = 0;
+    for (const [x, z, lj] of ENDS) { if (lj === li || Math.abs(x - ex) > 2.5 || Math.abs(z - ez) > 2.5) continue; const o = sorted[lj]; if (o.name !== me.name || o.cls !== me.cls) continue;
+      k++; const oe = x === o.pts[0] && z === o.pts[1] ? 0 : 1, b = dirFrom(o.pts, oe), c = a[0] * b[0] + a[1] * b[1];
+      if (c > 0.7) pair = { lj, oe }; else if (c < -0.7) road = { o, b }; }
+    return k === 2 && pair && road ? { pair, road, ex, ez } : null;
+  }
+  // long enough for a fork at this end: FORK m and 15 more, or two forks with 5 m between where the other end is one too (the islands of Telts iela)
+  const forkRoom = (li, end) => lenOf(sorted[li].pts) >= (forkNode(li, 1 - end) ? 2 * FORK + 5 : FORK + 15);
+  // decided the same way from either carriageway of the pair, so both are laid as a fork or neither
+  function forkOf(li, end) {
+    const nd = forkNode(li, end); if (!nd) return null;
+    const { pair, road, ex, ez } = nd, pts = sorted[li].pts, q = sorted[pair.lj].pts, t = tagsOf(road.o.pts), tq = tagsOf(q);
+    if ((t && t.oneway) || (tq && tq.oneway) || !isPair(pair.lj) || !forkRoom(li, end) || !forkRoom(pair.lj, pair.oe)) return null;
+    const hS = t && t.lanes >= 4 ? 6.5 : t && t.hw ? t.hw : LINE[road.o.cls][0] / 2;
+    const O = ptFrom(pts, end, FORK), Q = ptFrom(q, pair.oe, FORK);
+    if ((segDist(O[0], O[1], q) + segDist(Q[0], Q[1], pts)) / 4 <= hS) return null;   // the two fit side by side in the road
+    const r = road.b, nx = -r[1], nz = r[0], sg = Math.sign((O[0] - Q[0]) * nx + (O[1] - Q[1]) * nz) || 1;
+    return { hS, r, ox: ex + nx * sg * hS / 2, oz: ez + nz * sg * hS / 2, q };
+  }
+  const revPairs = a => { for (let i = 0, j = a.length - 2; i < j; i += 2, j -= 2) { const x = a[i], z = a[i + 1]; a[i] = a[j]; a[i + 1] = a[j + 1]; a[j] = x; a[j + 1] = z; } };
+  // dp (an array) laid from its end at the node out to its own line at FORK m, a point every 2.5 m; per new point from the end: [weight of its own line, distance of that to the other one]
+  function layFork(dp, end, f) {
+    if (end) revPairs(dp);
+    const cum = [0]; for (let i = 2; i < dp.length; i += 2) cum.push(cum[cum.length - 1] + Math.hypot(dp[i] - dp[i - 2], dp[i + 1] - dp[i - 1]));
+    const head = [], info = [];
+    for (let s = 0; s <= FORK; s += 2.5) { const O = ptFrom(dp, 0, s), u = s / FORK, w = u * u * (3 - 2 * u), tx = f.ox - f.r[0] * s, tz = f.oz - f.r[1] * s;
+      head.push(tx + (O[0] - tx) * w, tz + (O[1] - tz) * w); info.push([w, segDist(O[0], O[1], f.q)]); }
+    let k = 0; while (cum[k] <= FORK + 0.5) k++;   // the first point past the end of the fork
+    dp.splice(0, 2 * k, ...head);
+    if (end) revPairs(dp);
+    return info;
+  }
+  // most of the line has another way of the same street beside it: one carriageway of a pair (memoised on the line)
+  function isPair(li) {
+    const l = sorted[li]; if (l.pairHit !== undefined) return l.pairHit;
+    const pts = l.pts; let n = 0, hit = 0;
     for (let i = 0; i < pts.length - 2; i += 2) { const dx = pts[i + 2] - pts[i], dz = pts[i + 3] - pts[i + 1], sl = Math.hypot(dx, dz); if (sl < 0.5) continue; const tx = dx / sl, tz = dz / sl;
       for (let s = 0; s < sl; s += 6) { n++; if (partner(li, pts[i] + tx * s, pts[i + 1] + tz * s, tx, tz)) hit++; } }
-    if (!n || hit / n < 0.5) return null;
+    return (l.pairHit = !!n && hit / n >= 0.5);
+  }
+  function dualOf(li, pts, dp, lanes) {   // per point of dp: the distance to the other carriageway and the half width; null if not a pair
+    if (!isPair(li)) return null;
+    const fk = [0, 1].map(end => { const f = Array.isArray(dp) && dp !== pts ? forkOf(li, end) : null; return f && { hS: f.hS, info: layFork(dp, end, f) }; });   // before the distances: it adds points
     const m = dp.length >> 1, D = new Array(m).fill(null), S = new Array(m).fill(0);
+    const inFork = fn => { for (const end of [0, 1]) if (fk[end]) fk[end].info.forEach((v, k) => fn(end ? m - 1 - k : k, v, fk[end].hS)); };
     for (let i = 0; i < m; i++) { const a = Math.max(0, i - 1), c = Math.min(m - 1, i + 1), tx = dp[2 * c] - dp[2 * a], tz = dp[2 * c + 1] - dp[2 * a + 1], l = Math.hypot(tx, tz) || 1;
       const q = partner(li, dp[2 * i], dp[2 * i + 1], tx / l, tz / l); if (q) { D[i] = q.d; S[i] = q.s; } }
     // the side most of it has; where the other way is missing (past its ends) the nearest known distance; smoothed
@@ -410,7 +395,7 @@ async function buildLines() {
        each carriageway is laid straight on, the way it comes from 30вЂ“55 m out: the two stay apart at the distance they
        settled at, and carry on the edges of the road they split from. */
     if (dp !== pts) for (const end of [0, 1]) {
-      const np = pts.length; if (splitAt(li, end ? pts[np - 2] : pts[0], end ? pts[np - 1] : pts[1]) < 1) continue;   // one same-name way carrying on is enough: the pair splits off it (the fortress ring approaches)
+      const np = pts.length; if (fk[end] || splitAt(li, end ? pts[np - 2] : pts[0], end ? pts[np - 1] : pts[1]) < 1) continue;   // one same-name way carrying on is enough: the pair splits off it (the fortress ring approaches)
       const idx = Array.from({ length: m }, (_, k) => end ? m - 1 - k : k), cum = [0]; let acc = 0;
       for (let k = 1; k < m; k++) { const i = idx[k], j = idx[k - 1]; acc += Math.hypot(dp[2 * i] - dp[2 * j], dp[2 * i + 1] - dp[2 * j + 1]); cum.push(acc); }
       if (acc < 45) continue;
@@ -420,10 +405,12 @@ async function buildLines() {
       const kA = cum.findIndex(c => c >= 30), dRef = D[idx[kA]];
       for (let k = 0; k < kA; k++) { const i = idx[k], r = 30 - cum[k]; dp[2 * i] = A[0] + tx * r; dp[2 * i + 1] = A[1] + tz * r; if (D[i] < dRef) D[i] = dRef; }
     }
+    inFork((i, [w, d], hS) => { D[i] = (1 - w) * hS + w * d; });   // in a fork: from the width of the road to the distance of the two lines
     const Ds = D.map((_, i) => { let a = 0, k = 0; for (let j = Math.max(0, i - 2); j <= Math.min(m - 1, i + 2); j++) { a += D[j]; k++; } return a / k; });
     /* lanes of 3.25 m where OSM gives their number (where the two carriageways run closer than their width, up to the
        middle between them); otherwise guessed from the distance */
     const H = Ds.map(d => lanes ? Math.min(lanes * 1.625, Math.max(1.85, d / 2)) : Math.max(1.85, Math.min(3.4, 1.85 + (d - 8) * 0.5)));
+    inFork((i, [w], hS) => { H[i] = (1 - w) * hS / 2 + w * H[i]; });   // and from a lane of the road to its own width
     const trm = Ds.map((d, i) => { const a = Math.max(0, i - 1), c = Math.min(m - 1, i + 1), tx = dp[2 * c] - dp[2 * a], tz = dp[2 * c + 1] - dp[2 * a + 1], l = Math.hypot(tx, tz) || 1;
       const cx = dp[2 * i] - tz / l * side * d / 2, cz = dp[2 * i + 1] + tx / l * side * d / 2; let t = false; TRK.near(cx, cz, Math.max(0.5, d / 2 - 0.6 * H[i]), () => { t = true; }); return t; });
     /* A narrow median is asphalt: painted under 4 m, or under 4.5 m where tram tracks run in it (by the overpass bridge):
@@ -464,7 +451,13 @@ async function buildLines() {
      median. The pedestrian crossings OSM maps as short footways across a main street get a zebra, and the centre and
      lane lines stop at it. */
   const ZR = new SegGrid(30), ZEB = new SegGrid(20), JOBS = [], HATCH = []; let zMax = 1;   // ZR: carriageways and painted medians
-  const addZone = (x1, z1, x2, z2, li, hw) => { ZR.add(x1, z1, x2, z2, li, hw); if (hw > zMax) zMax = hw; };
+  /* ZFL: per zone, its ends that are the ends of the line (1 the first point, 2 the last). The asphalt ends square there,
+     so the capsule does too: a round cap reached past it, into the far side of the road a street ends at and into the
+     kerbs and slabs of the narrower street that carries on from a wider one */
+  const ZFL = [], addZone = (x1, z1, x2, z2, li, hw, fl = 0) => { ZR.add(x1, z1, x2, z2, li, hw); ZFL.push(fl); if (hw > zMax) zMax = hw; };
+  // a landmark's paved floor over a junction (src/landmarks/vienibas-paving.js): every kerb, raised sidewalk, gutter and marking stops there
+  const PVZ = new SegGrid(30); for (const c of VR_CAPS) PVZ.add(c[0], c[1], c[2], c[3], -1, c[4]);
+  const FIL = new SegGrid(20), FILS = [];   // the rounded corners of the kerbs (corners, below): a segment from the corner to the centre of its arc
   // the polyline p moved off to the side (off: a number, or one per point), mitred at the joints like a ribbon (E as in frame)
   function offPoly(p, off, E = null) {
     const n = p.length >> 1, q = new Array(2 * n);
@@ -479,32 +472,47 @@ async function buildLines() {
     let s = -1; for (let i = 0; i <= n; i++) { const k = i < n && keep[i]; if (k && s < 0) s = i; if (!k && s >= 0) { if (i - s >= 2) job(q.slice(2 * s, 2 * i), s); s = -1; } } }
   /* the zones near (x, z) within r that may cut a marking of line li running along (tx, tz): the carriageways of the
      streets that cross it and the painted medians (type 0), service roads (1, only the kerbs stop at them) and the zebras
-     (2, only the centre and lane lines); each [x1, z1, dx, dz, |d|ВІ, radiusВІ, type] */
+     (2, only the centre and lane lines); each [x1, z1, dx, dz, |d|², radius², type, alongside, flat ends (ZFL)].
+     A carriageway running alongside (within 20°: a road beside this one, a ramp or a street forking off at a shallow
+     angle) cuts only the kerbs, the gutters and the slabs: the painted lines of the two carriageways of a pair run
+     inside each other's capsules, but no kerb or sidewalk may lie on the asphalt of another road (they did, across the
+     mouth of every slip road and along the roads that run side by side). */
   const ZNONE = []; let zSeen = null, zStamp = 0;
-  function zonesNear(li, x, z, r, tx, tz) {
+  function zonesNear(li, x, z, r, tx, tz, skip = null) {   // skip(lj): the lines whose carriageways are not wanted
     const me = sorted[li], s = ZR.s, e = ZEB.s; let out = ZNONE; zStamp++;
-    const put = (k, g, rr, type) => { const dx = g[k + 2] - g[k], dz = g[k + 3] - g[k + 1]; if (out === ZNONE) out = []; out.push([g[k], g[k + 1], dx, dz, dx * dx + dz * dz || 1e-9, rr * rr, type]); };
-    ZR.near(x, z, r + zMax, id => { if (zSeen[id] === zStamp) return; zSeen[id] = zStamp; const k = id * 6, lj = s[k + 4]; if (lj === li) return; const o = sorted[lj];
+    const put = (k, g, rr, type, al = false, fl = 0) => { const dx = g[k + 2] - g[k], dz = g[k + 3] - g[k + 1]; if (out === ZNONE) out = []; out.push([g[k], g[k + 1], dx, dz, dx * dx + dz * dz || 1e-9, rr * rr, type, al, fl]); };
+    ZR.near(x, z, r + zMax, id => { if (zSeen[id] === zStamp) return; zSeen[id] = zStamp; const k = id * 6, lj = s[k + 4]; if (lj === li || (skip && lj >= 0 && skip(lj))) return; const o = sorted[lj];
       if (me.name >= 0 && o.name === me.name && o.cls === me.cls && !(me.one && o.one) && MITER.has(li + ':' + lj)) return;   // the same street continuing through a mitred joint (one-way ramps crossing in a junction do cut each other); a fork of the same name is a crossing
-      const dx = s[k + 2] - s[k], dz = s[k + 3] - s[k + 1], l = Math.hypot(dx, dz) || 1; if (Math.abs((dx * tx + dz * tz) / l) > 0.94) return;   // alongside
-      put(k, s, s[k + 5] + 0.15, o.cls === 4 ? 1 : 0); });
+      const dx = s[k + 2] - s[k], dz = s[k + 3] - s[k + 1], l = Math.hypot(dx, dz) || 1;
+      put(k, s, s[k + 5] + 0.15, o.cls === 4 ? 1 : 0, Math.abs((dx * tx + dz * tz) / l) > 0.94, ZFL[id]); });
     ZEB.near(x, z, r + 3, id => put(id * 6, e, e[id * 6 + 5], 2));
+    PVZ.near(x, z, r + 6, id => put(id * 6, PVZ.s, PVZ.s[id * 6 + 5], 0));
+    // the island and the carriageway of a roundabout as one disc out to the middle of the ring (its band is in ZR): no
+    // kerb, gutter, sidewalk or line of another street on the island (src/world/roundabouts.js)
+    for (const O of RINGS) { if (O.li === undefined || O.li === li || (skip && skip(O.li))) continue;
+      const dx = x - O.cx, dz = z - O.cz, rr = O.R + r; if (dx * dx + dz * dz >= rr * rr) continue;
+      if (out === ZNONE) out = []; out.push([O.cx, O.cz, 0, 0, 1e-9, O.R * O.R, 0, false, 0]); }
     return out; }
+  // whether zone c applies to a marking of this kind ('s': a sidewalk slab)
+  const zoneCuts = (c, kind) => !((c[6] === 1 && kind !== 'k' && kind !== 'g' && kind !== 's') || (c[6] === 2 && kind !== 'c') || (c[7] && kind !== 'k' && kind !== 'g' && kind !== 's'));
   function inZones(Z, kind, x, z) {
-    for (let j = 0; j < Z.length; j++) { const c = Z[j]; if ((c[6] === 1 && kind !== 'k' && kind !== 'g') || (c[6] === 2 && kind !== 'c')) continue;
-      let t = ((x - c[0]) * c[2] + (z - c[1]) * c[3]) / c[4]; t = t < 0 ? 0 : t > 1 ? 1 : t; const ex = x - c[0] - c[2] * t, ez = z - c[1] - c[3] * t; if (ex * ex + ez * ez < c[5]) return true; }
+    for (let j = 0; j < Z.length; j++) { const c = Z[j]; if (!zoneCuts(c, kind)) continue;
+      let t = ((x - c[0]) * c[2] + (z - c[1]) * c[3]) / c[4]; if ((t < 0 && c[8] & 1) || (t > 1 && c[8] & 2)) continue;
+      t = t < 0 ? 0 : t > 1 ? 1 : t; const ex = x - c[0] - c[2] * t, ez = z - c[1] - c[3] * t; if (ex * ex + ez * ez < c[5]) return true; }
     return false; }
   // the zones near segment i of the polyline p that line li is drawn along, found once for all the markings of the line
+  // (by p: the arc of a sidewalk round the corner of a roundabout's approach is laid as a slab of that street, ringArms)
   const zCache = new Map();
   function segZones(li, p, i) {
-    let c = zCache.get(li); if (!c) zCache.set(li, c = []);
+    let c = zCache.get(p); if (!c) zCache.set(p, c = []);
     if (c[i] === undefined) { const ax = p[2 * i], az = p[2 * i + 1], bx = p[2 * i + 2], bz = p[2 * i + 3], L = Math.hypot(bx - ax, bz - az) || 1e-9;
       c[i] = zonesNear(li, (ax + bx) / 2, (az + bz) / 2, L / 2 + 9, (bx - ax) / L, (bz - az) / L); }
     return c[i]; }
   // the part of the segment (ax, az) + t (dx, dz), 0 в‰¤ t в‰¤ 1, inside the capsule c (a zone): [t0, t1], or null
   function capInt(ax, az, dx, dz, c) {
     const px = c[0], pz = c[1], ex = c[2], ez = c[3], el2 = c[4], r2 = c[5], dd = dx * dx + dz * dz || 1e-12; let lo = Infinity, hi = -Infinity;
-    for (const [cx, cz] of [[px, pz], [px + ex, pz + ez]]) {   // the round ends
+    for (const [cx, cz, fe] of [[px, pz, 1], [px + ex, pz + ez, 2]]) {   // the round ends (not where the line ends: flat there)
+      if (c[8] & fe) continue;
       const fx = ax - cx, fz = az - cz, b = fx * dx + fz * dz, disc = b * b - dd * (fx * fx + fz * fz - r2); if (disc <= 0) continue;
       const sq = Math.sqrt(disc); lo = Math.min(lo, (-b - sq) / dd); hi = Math.max(hi, (-b + sq) / dd); }
     // the band between them: 0 в‰¤ along в‰¤ 1 and |across| < r, both linear in t
@@ -522,7 +530,7 @@ async function buildLines() {
     for (let i = 0; i < n - 1; i++) {
       const ax = q[2 * i], az = q[2 * i + 1], bx = q[2 * i + 2], bz = q[2 * i + 3], dx = bx - ax, dz = bz - az; if (dx * dx + dz * dz < 1e-8) continue;
       const Z = segZones(J.li, J.p, J.i0 + i); let iv = null;
-      for (let j = 0; j < Z.length; j++) { const c = Z[j]; if ((c[6] === 1 && kind !== 'k' && kind !== 'g') || (c[6] === 2 && kind !== 'c')) continue; const r = capInt(ax, az, dx, dz, c); if (r) (iv || (iv = [])).push(r); }
+      for (let j = 0; j < Z.length; j++) { const c = Z[j]; if (!zoneCuts(c, kind)) continue; const r = capInt(ax, az, dx, dz, c); if (r) (iv || (iv = [])).push(r); }
       if (!iv) { if (!cur) cur = [ax, az]; cur.push(bx, bz); continue; }
       iv.sort((a, b) => a[0] - b[0]); let t = 0;
       for (const [u, v] of iv) { if (v <= t) continue; if (u > t + 1e-6) { if (!cur) cur = [ax + dx * t, az + dz * t]; cur.push(ax + dx * u, az + dz * u); } end(); t = v; }
@@ -530,39 +538,122 @@ async function buildLines() {
     }
     end(); return runs;
   }
-  // the runs of the centre line p outside the carriageways that cross it: points as {x, z, i, t} (segment i, fraction t);
-  // service roads cut the slab too (a driveway crosses it), zebras do not (the crossing meets the sidewalk)
-  function clipSlab(li, p) {
-    const n = p.length >> 1, runs = []; let cur = null;
-    const end = () => { if (cur && cur.length >= 2) { let len = 0; for (let k = 0; k < cur.length - 1; k++) len += Math.hypot(cur[k + 1].x - cur[k].x, cur[k + 1].z - cur[k].z); if (len > 0.4) runs.push(cur); } cur = null; };
-    const pt = (i, t) => ({ x: p[2 * i] + (p[2 * i + 2] - p[2 * i]) * t, z: p[2 * i + 1] + (p[2 * i + 3] - p[2 * i + 1]) * t, i, t });
-    for (let i = 0; i < n - 1; i++) {
-      const ax = p[2 * i], az = p[2 * i + 1], dx = p[2 * i + 2] - ax, dz = p[2 * i + 3] - az; if (dx * dx + dz * dz < 1e-8) continue;
-      const Z = segZones(li, p, i); let iv = null;
-      for (const c of Z) { if (c[6] === 2) continue; const r = capInt(ax, az, dx, dz, c); if (r) (iv || (iv = [])).push(r); }
-      if (!iv) { if (!cur) cur = [pt(i, 0)]; cur.push(pt(i, 1)); continue; }
-      iv.sort((a, b) => a[0] - b[0]); let t = 0;
-      for (const [u, v] of iv) { if (v <= t) continue; if (u > t + 1e-6) { if (!cur) cur = [pt(i, t)]; cur.push(pt(i, u)); } end(); t = v; }
-      if (t < 1 - 1e-6) cur = [pt(i, t), pt(i, 1)];
-    }
-    end(); return runs;
-  }
-  // one edge of a slab (a point per point of p, with its height), cut outside the same capsules; the cut follows the
-  // crossing carriageway's own edge, so a skewed junction gets a clean corner instead of a square tab poking into it
+  /* ---------- cutting the sidewalk slabs ----------
+     Every point of a slab edge carries s, where it lies along the line: i at the point i of p, in between as the edge
+     runs (a ramp's point, a cut). At one s the two edges face each other across the slab, so a cross-section of it is
+     the segment between their points at that s. */
+  // the laid slab tops, the cutters of the slabs laid after them: triangles [ax, az, bx, bz, cx, cz, li] in cells of OWC m
+  const OWC = 12, OWN = new Map(); let OT = new Float32Array(7 << 16), oN = 0, oSeen = new Int32Array(1 << 16), oStamp = 0, fSeen = new Int32Array(0), fStamp = 0;
+  function ownAdd(ax, az, bx, bz, cx, cz, li) {
+    if ((ax - bx) * (cz - az) - (cx - ax) * (bz - az) === 0) return;   // no area, nothing to cut with
+    if ((oN + 1) * 7 > OT.length) { const g = new Float32Array(OT.length * 2); g.set(OT); OT = g; }
+    const id = oN++, k = id * 7; OT[k] = ax; OT[k + 1] = az; OT[k + 2] = bx; OT[k + 3] = bz; OT[k + 4] = cx; OT[k + 5] = cz; OT[k + 6] = li;
+    for (let i = Math.floor(Math.min(ax, bx, cx) / OWC); i <= Math.floor(Math.max(ax, bx, cx) / OWC); i++)
+      for (let j = Math.floor(Math.min(az, bz, cz) / OWC); j <= Math.floor(Math.max(az, bz, cz) / OWC); j++) { const key = (i + 2000) * 4096 + (j + 2000); let l = OWN.get(key); if (!l) OWN.set(key, l = []); l.push(id); } }
+  // the part of the segment (ax, az) + t (dx, dz), 0 ≤ t ≤ 1, inside the laid triangle id: [t0, t1], or null
+  function triInt(ax, az, dx, dz, id) {
+    const k = id * 7, sg = (OT[k + 2] - OT[k]) * (OT[k + 5] - OT[k + 1]) - (OT[k + 4] - OT[k]) * (OT[k + 3] - OT[k + 1]) > 0 ? 1 : -1; let t0 = 0, t1 = 1;
+    for (let e = 0; e < 3; e++) { const px = OT[k + 2 * e], pz = OT[k + 2 * e + 1], f = (e + 1) % 3, qx = OT[k + 2 * f], qz = OT[k + 2 * f + 1], nx = -(qz - pz) * sg, nz = (qx - px) * sg;
+      const num = (ax - px) * nx + (az - pz) * nz, dn = dx * nx + dz * nz;
+      if (Math.abs(dn) < 1e-12) { if (num <= 0) return null; continue; }
+      const t = -num / dn; if (dn > 0) t0 = Math.max(t0, t); else t1 = Math.min(t1, t); if (t1 - t0 < 1e-6) return null; }
+    return [t0, t1]; }
+  /* the parts of the segment (ax, az) + t (dx, dz) along segment si of the line p of street li that no slab of li may
+     cover, into out as [t0, t1, F]: the carriageways of the other streets (alongside ones too), a landmark's paved floor,
+     the asphalt of the rounded corners (F: the corner) and the slabs of other streets laid before this one (not the next
+     piece of the same street through a mitred joint) */
+  function cutsOf(li, p, si, ax, az, dx, dz, out) {
+    for (const c of segZones(li, p, si)) { if (!zoneCuts(c, 's')) continue; const r = capInt(ax, az, dx, dz, c); if (r) out.push(r); }
+    const L = Math.hypot(dx, dz), mx = ax + dx / 2, mz = az + dz / 2;
+    if (FILS.length) { if (fSeen.length < FILS.length) fSeen = new Int32Array(FILS.length); fStamp++;
+      FIL.near(mx, mz, L / 2 + 9, id => { if (fSeen[id] === fStamp) return; fSeen[id] = fStamp; const F = FILS[id]; for (const r of filInt(ax, az, dx, dz, F)) out.push([r[0], r[1], F]); }); }
+    if (oN) { oStamp++; if (oSeen.length < oN) { const g = new Int32Array(oN * 2); g.set(oSeen); oSeen = g; }
+      for (let i = Math.floor(Math.min(ax, ax + dx) / OWC); i <= Math.floor(Math.max(ax, ax + dx) / OWC); i++)
+        for (let j = Math.floor(Math.min(az, az + dz) / OWC); j <= Math.floor(Math.max(az, az + dz) / OWC); j++) { const l = OWN.get((i + 2000) * 4096 + (j + 2000)); if (!l) continue;
+          for (const id of l) { if (oSeen[id] === oStamp) continue; oSeen[id] = oStamp; const lj = OT[id * 7 + 6]; if (lj === li || MITER.has(li + ':' + lj)) continue;
+            const r = triInt(ax, az, dx, dz, id); if (r) out.push(r); } } }
+    return out; }
+  // one edge of a slab ({x, z, y, si, s}), cut outside cutsOf: its runs, each point with the segment of p it lies on (i) and s
   function clipEdge(li, p, q) {
-    const n = q.length, runs = []; let cur = null;
-    const end = () => { if (cur && cur.length >= 2) { let len = 0; for (let k = 0; k < cur.length - 1; k++) len += Math.hypot(cur[k + 1].x - cur[k].x, cur[k + 1].z - cur[k].z); if (len > 0.4) runs.push(cur); } cur = null; };
+    const n = q.length, runs = [], iv = []; let cur = null;
+    const end = () => { if (cur && cur.length >= 2) { let len = 0; for (let k = 0; k < cur.length - 1; k++) len += Math.hypot(cur[k + 1].x - cur[k].x, cur[k + 1].z - cur[k].z); if (len > 0.2) runs.push(cur); } cur = null; };
     for (let i = 0; i < n - 1; i++) {
-      const ax = q[i].x, az = q[i].z, dx = q[i + 1].x - ax, dz = q[i + 1].z - az; if (dx * dx + dz * dz < 1e-8) continue;
-      const Z = segZones(li, p, i); let iv = null;
-      for (const c of Z) { if (c[6] === 2) continue; const r = capInt(ax, az, dx, dz, c); if (r) (iv || (iv = [])).push(r); }
-      const pt = t => ({ x: ax + dx * t, z: az + dz * t, y: q[i].y + (q[i + 1].y - q[i].y) * t, i, t });
-      if (!iv) { if (!cur) cur = [pt(0)]; cur.push(pt(1)); continue; }
-      iv.sort((a, b) => a[0] - b[0]); let t = 0;
+      const a = q[i], b = q[i + 1], ax = a.x, az = a.z, dx = b.x - ax, dz = b.z - az; if (dx * dx + dz * dz < 1e-8) continue;
+      const si = a.si; iv.length = 0; cutsOf(li, p, si, ax, az, dx, dz, iv);
+      const pt = t => ({ x: ax + dx * t, z: az + dz * t, y: a.y + (b.y - a.y) * t, i: si, s: a.s + (b.s - a.s) * t });
+      if (!iv.length) { if (!cur) cur = [pt(0)]; cur.push(pt(1)); continue; }
+      iv.sort((u, v) => u[0] - v[0]); let t = 0;
       for (const [u, v] of iv) { if (v <= t) continue; if (u > t + 1e-6) { if (!cur) cur = [pt(t)]; cur.push(pt(u)); } end(); t = v; }
       if (t < 1 - 1e-6) cur = [pt(t), pt(1)];
     }
     end(); return runs;
+  }
+  /* The inner side of a sharp bend: an edge offset further than the bend's radius folds back on itself, a loop of slab over
+     the carriageway and over the slab itself. A point of the edge that lies closer to the line than its own offset
+     (o, from segments of p within reach along it) is in the fold and goes; the points either side of the fold join. */
+  function unfold(q, p) {
+    const n = p.length >> 1; if (n < 3) return q;
+    const cum = new Float64Array(n); for (let i = 1; i < n; i++) cum[i] = cum[i - 1] + Math.hypot(p[2 * i] - p[2 * i - 2], p[2 * i + 1] - p[2 * i - 1]);
+    // the turn of each vertex: a straight run of the line folds nothing, and most of the city is straight
+    const bend = new Uint8Array(n); for (let i = 1; i < n - 1; i++) { const ax = p[2 * i] - p[2 * i - 2], az = p[2 * i + 1] - p[2 * i - 1], bx = p[2 * i + 2] - p[2 * i], bz = p[2 * i + 3] - p[2 * i + 1], l = Math.hypot(ax, az) * Math.hypot(bx, bz);
+      if (l > 1e-9 && (ax * bx + az * bz) / l < 0.985) bend[i] = 1; }
+    const segD = (x, z, j) => { const ax = p[2 * j], az = p[2 * j + 1], dx = p[2 * j + 2] - ax, dz = p[2 * j + 3] - az, l2 = dx * dx + dz * dz || 1e-12; let t = ((x - ax) * dx + (z - az) * dz) / l2; t = t < 0 ? 0 : t > 1 ? 1 : t; return Math.hypot(ax + dx * t - x, az + dz * t - z); };
+    const out = [];
+    for (const o of q) {
+      const d = o.o - 0.1, si = Math.min(n - 2, o.si), reach = 4 * o.o + 2; let keep = true;
+      if (d > 0.2) {
+        let j0 = si, j1 = si; while (j0 > 0 && cum[si] - cum[j0] < reach) j0--; while (j1 < n - 2 && cum[j1] - cum[si + 1] < reach) j1++;
+        let any = false; for (let j = j0 + 1; j <= j1; j++) if (bend[j]) { any = true; break; }
+        if (any) for (let j = j0; j <= j1 && keep; j++) if (segD(o.x, o.z, j) < d) keep = false;
+      }
+      if (keep) out.push(o);
+    }
+    return out;
+  }
+  // the point of the edge P (points with s, ascending) at s
+  function atS(P, s) {
+    if (s <= P[0].s) return P[0]; const m = P.length; if (s >= P[m - 1].s) return P[m - 1];
+    let lo = 0, hi = m - 1; while (hi - lo > 1) { const h = (lo + hi) >> 1; if (P[h].s <= s) lo = h; else hi = h; }
+    const a = P[lo], b = P[hi], t = (s - a.s) / ((b.s - a.s) || 1);
+    return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, y: a.y + (b.y - a.y) * t, s }; }
+  /* The pieces of a slab, from the runs r0, r1 of its two edges q0, q1: a piece lies wherever at least one edge is free.
+     Where the other edge is cut, that side follows the first cut across from the free edge, cross-section by
+     cross-section: a slab ends along the edge of the carriageway that crosses it at any angle, round the arc of a
+     rounded corner, along the slab of the street it meets, and narrows beside a road that runs alongside it. The two
+     edges used to be cut each on its own and paired run by run; where the counts differed (a capsule grazing one edge, a
+     fork) the slab was laid uncut with square ends on the runs of the centre line — a third of the slabs of the city,
+     lying across the carriageways they met. */
+  function slabPieces(li, p, q0, q1, r0, r1) {
+    const n = p.length >> 1, cum = new Float64Array(n); for (let i = 1; i < n; i++) cum[i] = cum[i - 1] + Math.hypot(p[2 * i] - p[2 * i - 2], p[2 * i + 1] - p[2 * i - 1]);
+    const metres = s => { const i = Math.max(0, Math.min(n - 2, Math.floor(s))); return cum[i] + (cum[i + 1] - cum[i]) * (s - i); };
+    const I = r => r.map(run => [run[0].s, run[run.length - 1].s]), I0 = I(r0), I1 = I(r1);
+    const comps = []; for (const [a, b] of [...I0, ...I1].sort((u, v) => u[0] - v[0])) { const c = comps[comps.length - 1]; if (c && a <= c[1] + 1e-6) c[1] = Math.max(c[1], b); else comps.push([a, b]); }
+    const iv = [];
+    // the X side of a piece over [sa, sb], where X (the original edge qX) is cut and Y (runs rY) is free: cross-sections from Y towards X
+    const narrow = (qX, rY, IY, sa, sb, out, first, last) => {
+      const S = [sa, sb], m0 = metres(sa), m1 = metres(sb), step = m1 - m0 < 15 ? 0.4 : 1.5;
+      for (let k = 1, K = Math.floor((m1 - m0) / step); k <= K; k++) { const mt = m0 + k * step; let lo = sa, hi = sb; for (let it = 0; it < 30; it++) { const h = (lo + hi) / 2; if (metres(h) < mt) lo = h; else hi = h; } S.push(lo); }
+      for (const P of [qX, ...rY]) for (const o of P) if (o.s > sa && o.s < sb) S.push(o.s);
+      S.sort((u, v) => u - v);
+      for (let k = 0; k < S.length; k++) { const s = S[k]; if ((k === 0 && !first) || (k === S.length - 1 && !last) || (k > 0 && s - S[k - 1] < 1e-5)) continue;
+        let ry = 0; while (ry < IY.length - 1 && IY[ry][1] < s) ry++;
+        const Y = atS(rY[ry], s), X = atS(qX, s), dx = X.x - Y.x, dz = X.z - Y.z, L = Math.hypot(dx, dz), si = Math.max(0, Math.min(n - 2, Math.floor(s)));
+        let t = 1; if (L > 1e-3) { iv.length = 0; cutsOf(li, p, si, Y.x, Y.z, dx, dz, iv); for (const c of iv) if (c[0] < t) t = c[0]; t = Math.max(0, t - 0.03 / L); }
+        out.push({ x: Y.x + dx * t, z: Y.z + dz * t, y: Y.y + (X.y - Y.y) * t, i: si, s }); } };
+    const side = (rX, IX, qX, rY, IY, ca, cb) => {
+      const out = [], runs = rX.filter((_, k) => IX[k][0] >= ca - 1e-6 && IX[k][1] <= cb + 1e-6); let s = ca, prev = false;
+      for (const run of runs) { if (run[0].s > s + 1e-4) narrow(qX, rY, IY, s, run[0].s, out, !prev, false); for (const o of run) out.push(o); s = run[run.length - 1].s; prev = true; }
+      if (cb > s + 1e-4) narrow(qX, rY, IY, s, cb, out, !prev, true);
+      return out; };
+    const pieces = [];
+    for (const [ca, cb] of comps) {
+      // the runs of the other edge within the piece, for the cross-sections
+      const sub = (r, I) => { const R = [], J = []; r.forEach((run, k) => { if (I[k][0] >= ca - 1e-6 && I[k][1] <= cb + 1e-6) { R.push(run); J.push(I[k]); } }); return [R, J]; };
+      const [R0, J0] = sub(r0, I0), [R1, J1] = sub(r1, I1);
+      const A = R0.length || R1.length ? side(R0, J0, q0, R1, J1, ca, cb) : [], B = side(R1, J1, q1, R0, J0, ca, cb);
+      if (A.length >= 2 && B.length >= 2) pieces.push([A, B]);
+    }
+    return pieces;
   }
   // pedestrian crossings: a short footway (under 45 m) across the carriageway of a main street (classes 0-2) at more than 65В°
   function zebras() {
@@ -633,7 +724,7 @@ async function buildLines() {
     }
     l.bb = bbox(pts); l.w = def[0]; LINES.push(l);
     if (spwTrackLine(cls, pts)) continue;   // the speedway track: lmSpeedway lays the whole track, the line stays on the map
-    const tag0 = cls <= 3 ? streetTags(pts) : null, hw = l.ring ? RING_HW : tag0 && tag0.hw && !tag0.oneway ? tag0.hw : def[0] / 2;   // a narrower country road where OSM says so (src/world/street-tags.js); a roundabout arc is a lane and a half each way
+    const tag0 = cls <= 3 && !l.ring ? tagsOf(pts) : null, hw = l.ring ? l.ring.hw : tag0 && tag0.hw && !tag0.oneway ? tag0.hw : def[0] / 2;   // a narrower country road where OSM says so (src/world/street-tags.js); a roundabout by its size (src/world/roundabouts.js)
     if (l.bridge && vbOnLine(pts)) {   // on VienД«bas tilts: lmVienibas draws the deck, the line still guides traffic and walking
       if (cls <= 4) for (let i = 0; i < n - 1; i++) CARROAD.add(pts[2 * i], pts[2 * i + 1], pts[2 * i + 2], pts[2 * i + 3], hw, cls);
       for (let i = 0; i < n - 1; i++) ROAD.add(pts[2 * i], pts[2 * i + 1], pts[2 * i + 2], pts[2 * i + 3], hw + (cls <= 3 ? 2.6 : 0), cls <= 7 ? l.name : -1);
@@ -649,18 +740,25 @@ async function buildLines() {
     }
     // on the overpass of 18. novembra iela everything but the railway under it follows the corridor's own profile
     const onOv = TERR.on && cls !== 8 && cls !== 10 && cls !== 11 && ovTouches(l.bb);
-    const onBridge = l.bridge && cls !== 10 && cls !== 11 && TERR.on && !onOv, dp = onOv ? ovDensify(densify(pts)) : onBridge && smOnLine(pts) ? ovDensify(densify(pts), 3) : TERR.on ? densify(pts) : pts;   // on Smilšu ielas pārvads a point every 3 m: the chords of its crest sank under the slab
+    // cut where the ground bends under the middle or under the outer edges of the sidewalks (or the gravel shoulders)
+    const reach = (tag0 && tag0.lanes >= 4 ? Math.max(hw, 6.5) : hw) + (cls > 3 ? 0.3 : tag0 && tag0.rural ? 1.2 : tag0 && tag0.walk ? tag0.walk.verge + 2 * tag0.walk.hw : 2.7);
+    const onBridge = l.bridge && cls !== 10 && cls !== 11 && TERR.on && !onOv;
+    const dp = onOv ? ovDensify(densify(pts, 0.15, reach)) : onBridge && smOnLine(pts) ? ovDensify(densify(pts, 0.15, reach), 3) : TERR.on ? densify(pts, 0.15, reach) : pts;   // on Smilšu ielas pārvads a point every 3 m: the chords of its crest sank under the slab
+    const archPath = TERR.on && cls === 4 ? rigasArchPath(pts) : pts;
     let jn = false; const onSm = onBridge && smOnLine(pts);   // Smilšu ielas pārvads: its own profile, lmSmilsu draws the structure
-    if (onOv) STATE.GBC = ovComp;
+    const onRigasArch = TERR.on && NAMES[l.name] === 'Daugavas iela'
+      && l.bb[0] < -1918 && l.bb[2] > -1918 && l.bb[1] < 1608 && l.bb[3] > 1608;
+    if (onRigasArch) STATE.GBC = rigasArchRoadComp;
+    else if (onOv) STATE.GBC = ovComp;
     else if (onSm) { const B = smBridge(pts, hw + (cls <= 3 ? 2.7 : 0.3)); STATE.GBC = bridgeDeck(B); }
     else if (onBridge) { const B = bridgeOf(pts, hw + (cls <= 3 ? 2.7 : 0.3)); jn = jnFix(B); STATE.GBC = bridgeDeck(B); }
     else STATE.GBC = TERR.on && cls !== 10 && cls !== 11 && cutTouches(l.bb) ? cutComp : null;   // the road of the Latgales iela cutting keeps its profile
     if (cls === 10 || cls === 11) for (let i = 0; i < n - 1; i++) STREAM.add(pts[2 * i], pts[2 * i + 1], pts[2 * i + 2], pts[2 * i + 3], hw, 0);
     l.gbc = STATE.GBC;
     l.isDual = false;
-    const tags = cls <= 3 ? streetTags(pts) : null, lanes4 = !!tags && tags.lanes >= 4, rural = !!tags && !!tags.rural, one = !!tags && !!tags.oneway; l.one = one;
+    const tags = cls <= 3 && !l.ring ? tagsOf(pts) : null, lanes4 = !!tags && tags.lanes >= 4, rural = !!tags && !!tags.rural, one = !!tags && !!tags.oneway, paved = !!tags && !!tags.paved; l.one = one;
     l.hw = hw; l.rural = rural; l.lanes4 = lanes4;   // read by the street wear (covers, patches, weeds)
-    const dual = cls <= 3 && l.name >= 0 && !jn && !one ? dualOf(li, pts, dp, tags && tags.lanes) : null; l.isDual = !!dual; l.side = dual ? dual.side : 0;   // side: where the other carriageway of a pair is (+1 right of the line, the way it runs)
+    const dual = cls <= 3 && l.name >= 0 && !jn && !one && !l.ring ? dualOf(li, pts, dp, tags && tags.lanes) : null; l.isDual = !!dual; l.side = dual ? dual.side : 0;   // side: where the other carriageway of a pair is (+1 right of the line, the way it runs)
     let je = jointEnds(li, dp); l.dp = dp; l.je = je;   // after dualOf, which may move the ends of dp
     // four lanes: across the overpass from guard rail to guard rail, elsewhere 13 m where OSM says so
     const W = dual ? null : onOv && cls === 0 ? ovWidths(dp, lanes4 ? 6.5 : hw) : lanes4 ? new Array(dp.length >> 1).fill(6.5) : null;
@@ -713,31 +811,39 @@ async function buildLines() {
       hwC = h1; l.h1 = h1;
       for (const sg of [1, -1]) mark(li, dp, sg * (h1 - 0.02), 0.09, GUT, 'g', null, gk);   // the gutter shadow at each kerb
     } else {
-      if (l.ring) {   // a roundabout arc: grass island kerbed inside, sidewalk and kerb outside only, no centre or edge lines
-        const si = l.ring.inner;
+      if (l.ring) {   /* a roundabout: the sidewalk, the kerb and its gutter outside only, the line between the lanes of a large
+           one; the carriageway, the island and the corners of the approaches are laid once every street is known (ringArms) */
+        const R = l.ring, si = R.inner; R.dp = dp; R.je = je; R.li = li;
         walkSlab(walk, extra, li, dp, -si * (hw + 1.4), 1.3, PAVE, je);
-        mark(li, dp, -si * (hw + 0.08), 0.12, CURB, 'k'); mark(li, dp, si * (hw + 0.08), 0.12, CURB, 'k');
+        mark(li, dp, -si * (hw + 0.08), 0.12, CURB, 'k'); JOBS[JOBS.length - 1].ro = R;
+        mark(li, dp, -si * (hw - 0.02), 0.09, GUT, 'g'); JOBS[JOBS.length - 1].ro = R;
+        if (R.lanes > 1) mark(li, dp, 0, 0.07, WHITE, 'c', [2, 5]);
       }
       else if (rural) { ribbon(groups[2], dp, hw + 0.6, 0.6, GRAVEL, 0, je); ribbon(groups[2], dp, -hw - 0.6, 0.6, GRAVEL, 0, je); }   // a country road: gravel shoulders, no kerb or sidewalk
-      else if (cls <= 3) { const ws = tags && tags.walkSide, wp = tags && tags.walk;   // OSM sidewalk=right/left: a raised walk and kerb on one side only; walk: an asphalt walk set back behind a grass verge (Miera iela, Mapillary)
+      else if (paved) { /* a shared street paved wall to wall (OSM surface=paved, motor_vehicle=destination): the landmark lays the floor, no kerb, sidewalk or line */ }
+      else if (cls <= 3 && !paved) { const ws = tags && tags.walkSide, wp = tags && tags.walk;   // OSM sidewalk=right/left: a raised walk and kerb on one side only; walk: an asphalt walk set back behind a grass verge (Miera iela, Mapillary)
         const wo = wp ? hw + wp.verge + wp.hw : hw + 1.4, whw = wp ? wp.hw : 1.3, wg = wp ? walkAsph : walk, wcol = wp ? ASPH_WALK : PAVE;
         if (!ws || ws > 0) { walkSlab(walk, extra, li, dp, wo, whw, wcol, je, wg); mark(li, dp, hw + 0.08, 0.12, CURB, 'k'); }
         if (!ws || ws < 0) { walkSlab(walk, extra, li, dp, -wo, whw, wcol, je, wg); mark(li, dp, -hw - 0.08, 0.12, CURB, 'k'); } }
       if (cls === 8) { const [A, B] = railBed(li, dp, hw); ribbonV(groups[def[2]], dp, A, B, lineCol[cls], je); }
-      else if (cls !== 9) ribbon(groups[def[2]], dp, 0, hw, lineCol[cls], 0, je);
-      if (!l.ring && cls <= 2 && !(tags && tags.noCentre)) mark(li, dp, 0, 0.07, WHITE, 'c', [3, 9]);   // no centre line where OSM says lane_markings=no
+      else if (archPath !== pts) { if (archPath.length) ribbon(groups[def[2]], densify(archPath, 0.12, reach), 0, hw, lineCol[cls]); }
+      else if (cls !== 9 && !paved && !l.ring) { const [rp, c0, c1] = cls <= 3 ? vrTrim(dp) : [dp, false, false];   // cut back where it runs out under a paved floor (src/landmarks/vienibas-paving.js)
+        ribbon(groups[def[2]], rp, 0, hw, lineCol[cls], 0, je && (c0 || c1) ? [c0 ? null : je[0], c1 ? null : je[1]] : je); }
+      if (!l.ring && !paved && cls <= 2 && !(tags && tags.noCentre)) mark(li, dp, 0, 0.07, WHITE, 'c', [3, 9]);   // no centre line where OSM says lane_markings=no
       if (!l.ring && cls === 0) { mark(li, dp, hw - 0.45, 0.07, WHITE, 'e'); mark(li, dp, -hw + 0.45, 0.07, WHITE, 'e'); }
-      if (cls <= 3 && !rural) { const ws = tags && tags.walkSide; for (const sg of [1, -1]) if (!ws || ws === sg) mark(li, dp, sg * (hw - 0.02), 0.09, GUT, 'g'); }   // the gutter shadow where a kerb stands
+      if (cls <= 3 && !rural && !paved && !l.ring) { const ws = tags && tags.walkSide; for (const sg of [1, -1]) if (!ws || ws === sg) mark(li, dp, sg * (hw - 0.02), 0.09, GUT, 'g'); }   // the gutter shadow where a kerb stands
     }
-    if (cls <= 4) { l.zone = hwC; for (let i = 0; i < n - 1; i++) addZone(pts[2 * i], pts[2 * i + 1], pts[2 * i + 2], pts[2 * i + 3], li, hwC); }
+    if (cls <= 4) { l.zone = hwC; const shut = n > 2 && pts[0] === pts[2 * n - 2] && pts[1] === pts[2 * n - 1];   // a closed line has no ends
+      const count = archPath.length >> 1;
+      for (let i = 0; i < count - 1; i++) addZone(archPath[2 * i], archPath[2 * i + 1], archPath[2 * i + 2], archPath[2 * i + 3], li, hwC, shut ? 0 : (i === 0 ? 1 : 0) | (i === count - 2 ? 2 : 0)); }
     if (cls === 8) { dashes(marks, dp, 0, 1.25, 0.25, 0.6, SLEEP); railBar(extra, dp, 0.76); railBar(extra, dp, -0.76); }   // steel rails on the sleepers
     if (cls === 9) { TRAMLINES.push(pts); for (let i = 0; i < n - 1; i++) TRAMGRID.add(pts[2 * i], pts[2 * i + 1], pts[2 * i + 2], pts[2 * i + 3], 0, 0); tramLater.push({ dp, gbc: STATE.GBC }); }   // drawn once all the roads are known
     if (cls <= 4) for (let i = 0; i < n - 1; i++) CARROAD.add(pts[2 * i], pts[2 * i + 1], pts[2 * i + 2], pts[2 * i + 3], hwC, cls);
     if (cls < 10 || cls === 15) for (let i = 0; i < n - 1; i++) ROAD.add(pts[2 * i], pts[2 * i + 1], pts[2 * i + 2], pts[2 * i + 3], hwC + (cls <= 3 ? 2.6 : 0), cls <= 7 ? l.name : -1);
     if (l.bridge && cls !== 10 && cls !== 11 && !fortBridgeLine(pts) && !onOv && !jn && !(cls === 8 && rbOnLine(pts)) && !pondBridgeLine(pts) && !onSm) bridge(extra, dp, hw + (cls <= 3 ? 2.7 : 0.3));   // the railway bridge over the Daugava: lmRailBridge; the footbridge at Olimpiskais centrs: lmPondBridge
     STATE.GBC = null;
-    if (cls <= 3 && !rural) { // street lamps every ~32 m on one side (the outer side of a carriageway of a pair); none on a country road
-      const side = dual ? -dual.side : l.ring ? -l.ring.inner : (tags && tags.walkSide) ? tags.walkSide : rnd(lampSeq++, 5) < 0.5 ? 1 : -1, hw = hwC; let acc = 14;
+    if (cls <= 3 && !rural && !paved && !l.ring) { // street lamps every ~32 m on one side (the outer side of a carriageway of a pair); none on a country road or a paved shared street (the landmark lights it)
+      const side = dual ? -dual.side : (tags && tags.walkSide) ? tags.walkSide : rnd(lampSeq++, 5) < 0.5 ? 1 : -1, hw = hwC; let acc = 14;
       for (let i = 0; i < n - 1; i++) {
         const x1 = pts[2 * i], z1 = pts[2 * i + 1], x2 = pts[2 * i + 2], z2 = pts[2 * i + 3], L = Math.hypot(x2 - x1, z2 - z1); if (L < 0.01) continue;
         const tx = (x2 - x1) / L, tz = (z2 - z1) / L;
@@ -752,18 +858,21 @@ async function buildLines() {
     }
   }
   /* Tram tracks: where a track runs inside a carriageway its rails lie flush in a concrete strip, with no sleepers (on
-     the overpass and along most streets); on a track bed of its own, ballast with sleepers and steel rails on them. */
-  const TSLAB = hb('#57585a'), TSTEEL = hb('#a19d96');
+     the overpass and along most streets); on a track bed of its own, ballast with sleepers and steel rails on them; on
+     a landmark's paved floor (Vienības laukums and Vienības iela, src/landmarks/vienibas-paving.js) flush in the
+     pavers, a row of grey setts along each rail. */
+  const TSLAB = hb('#57585a'), TSTEEL = hb('#a19d96'), TSETT = hb('#77736c');
   for (const T of tramLater) {
     if (due()) await pause();
     STATE.GBC = T.gbc; const p = T.dp, m = p.length >> 1; let run = [p[0], p[1]], emb = null;
     const flush = () => { if (run.length < 4) return;
-      if (emb) { ribbon(groups[4], run, 0, 1.25, TSLAB); for (const o of [0.76, -0.76]) { ribbon(marks, run, o, 0.04, TSTEEL); ribbon(marks, run, o - Math.sign(o) * 0.07, 0.015, RAIL); } }
+      if (emb === 2) for (const o of [0.76, -0.76]) { ribbon(marks, run, o + Math.sign(o) * 0.1, 0.1, TSETT); ribbon(marks, run, o - Math.sign(o) * 0.1, 0.1, TSETT); ribbon(marks, run, o, 0.04, TSTEEL); ribbon(marks, run, o - Math.sign(o) * 0.07, 0.015, RAIL); }
+      else if (emb) { ribbon(groups[4], run, 0, 1.25, TSLAB); for (const o of [0.76, -0.76]) { ribbon(marks, run, o, 0.04, TSTEEL); ribbon(marks, run, o - Math.sign(o) * 0.07, 0.015, RAIL); } }
       else { ribbon(groups[3], run, 0, LINE[9][0] / 2, lineCol[9]); dashes(marks, run, 0, 1.25, 0.25, 0.6, SLEEP); railBar(extra, run, 0.76); railBar(extra, run, -0.76); } };
     for (let i = 0; i < m - 1; i++) {
-      const mx = (p[2 * i] + p[2 * i + 2]) / 2, mz = (p[2 * i + 1] + p[2 * i + 3]) / 2; let e = false;
-      CARROAD.near(mx, mz, 8, (id, d) => { if (CARROAD.s[id * 6 + 5] <= 3 && d < CARROAD.s[id * 6 + 4] - 0.3) e = true; });
-      if (!e) MED.near(mx, mz, 6, (id, d) => { if (d < MED.s[id * 6 + 4]) e = true; });
+      const mx = (p[2 * i] + p[2 * i + 2]) / 2, mz = (p[2 * i + 1] + p[2 * i + 3]) / 2; let e = vrTramPaved(mx, mz) ? 2 : 0;
+      if (!e) CARROAD.near(mx, mz, 8, (id, d) => { if (CARROAD.s[id * 6 + 5] <= 3 && d < CARROAD.s[id * 6 + 4] - 0.3) e = 1; });
+      if (!e) MED.near(mx, mz, 6, (id, d) => { if (d < MED.s[id * 6 + 4]) e = 1; });
       if (emb === null) emb = e; if (e !== emb) { flush(); run = [p[2 * i], p[2 * i + 1]]; emb = e; }
       run.push(p[2 * i + 2], p[2 * i + 3]);
     }
@@ -779,61 +888,409 @@ async function buildLines() {
       for (const [a, b] of [[-2, -0.25], [-2, 0.25], [2, -0.25], [2, 0.25]]) marks.vert(Z.x + Z.tx * a + nx * (c + b), 0, Z.z + Z.tz * a + nz * (c + b), 0, 1, 0, WHITE);
       marks.triUp(v, v + 1, v + 3); marks.triUp(v, v + 3, v + 2); }
   }
+  /* Lowered kerbs at the pedestrian crossings: across a zebra the kerb of its street drops to a lip of KDROP and rises
+     back to CH over a metre either side, and the road edge of the sidewalk slab comes down with it — the ramps of the
+     crossings of the city. A kerb run or a slab edge gets points where the drop starts and ends, so the stones step
+     down and the slab slopes where they should (kerbDrop, slabRamp). */
+  const KDROP = 0.03, KD0 = 2.2, KD1 = 3.2;
+  // the zebras of street li near the points P ({x, z}); null where there are none
+  function zebrasOf(li, P) {
+    let near = null;
+    for (let i = 0; i < P.length - 1; i++) { const a = P[i], b = P[i + 1];
+      ZEB.near((a.x + b.x) / 2, (a.z + b.z) / 2, Math.hypot(b.x - a.x, b.z - a.z) / 2 + KD1 + 1, id => { const Z = ZB[id]; if (Z && Z.li === li) (near || (near = new Set())).add(Z); }); }
+    return near ? [...near] : null; }
+  const zAlong = (Z, x, z) => (x - Z.x) * Z.tx + (z - Z.z) * Z.tz;
+  // the height of the kerb at (x, z) by the zebras Zs: KDROP across them, CH past the ramps
+  function dropH(Zs, x, z) {
+    let h = CH;
+    for (const Z of Zs) { if (Math.abs((x - Z.x) * -Z.tz + (z - Z.z) * Z.tx) > Z.hw + 1.5) continue;
+      const d = Math.abs(zAlong(Z, x, z)), hz = d <= KD0 ? KDROP : d >= KD1 ? CH : KDROP + (CH - KDROP) * (d - KD0) / (KD1 - KD0); if (hz < h) h = hz; }
+    return h; }
+  // the points P with points added where a drop starts and ends, made by lerp(a, b, t, i) between P[i] and P[i + 1]
+  function dropSplit(Zs, P, lerp) {
+    const out = [];
+    for (let i = 0; i < P.length; i++) { const a = P[i]; out.push(a); if (i === P.length - 1) break;
+      const b = P[i + 1], ts = [];
+      for (const Z of Zs) { const da = zAlong(Z, a.x, a.z), db = zAlong(Z, b.x, b.z); if (Math.abs(db - da) < 1e-6) continue;
+        for (const D of [-KD1, -KD0, KD0, KD1]) { const t = (D - da) / (db - da); if (t > 1e-4 && t < 1 - 1e-4) ts.push(t); } }
+      ts.sort((u, v) => u - v); for (const t of ts) out.push(lerp(a, b, t, i)); }
+    return out; }
+  // the road edge q of a slab of street li ({x, z, y, si}) brought down with the kerb at the crossings
+  function slabRamp(li, q) {
+    const Zs = zebrasOf(li, q); if (!Zs) return q;
+    const out = dropSplit(Zs, q, (a, b, t, i) => ({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, y: a.y + (b.y - a.y) * t, si: a.si ?? i, s: a.s + (b.s - a.s) * t, o: a.o + (b.o - a.o) * t }));
+    for (const o of out) o.y -= CH - dropH(Zs, o.x, o.z);
+    return out; }
+  /* ---------- rounded corners ----------
+     The kerbs of two streets used to end at a junction in a sharp corner, each running on into the other's stone, and
+     the sidewalk slabs met there square: every block of the city had right-angled corners of stone. A real corner is
+     rounded. Where the kerb runs of two streets end within 0.9 m of each other at the corner of a block (the sidewalk
+     inside the angle, 35-145°), both are cut back to the tangent points of an arc — 6 m at a primary or secondary street,
+     5 m at a tertiary, 4 m between residential ones (by the smaller street), less where a run is too short, 3 m at least
+     — and a kerb is laid round the arc; the asphalt of the main street fills the corner outside it, with its gutter
+     shadow, and the sidewalk slabs of both streets are cut along the arc (clipEdge, filInt: inside the kite of the corner
+     and outside the circle). Not on bridges or in the cutting, not at roundabouts or on the one-way ramps, not where a
+     tram track or a landmark's paved floor runs through the corner. Lamps and signal posts that stood on the corner are
+     moved back onto the sidewalk (outFil). */
+  const KR = [6, 6, 5, 4], kerbs = new KerbB(); let kSeq = 0;
+  const runLen = r => { let L = 0; for (let k = 0; k < r.length - 2; k += 2) L += Math.hypot(r[k + 2] - r[k], r[k + 3] - r[k + 1]); return L; };
+  const flipPairs = r => { const o = []; for (let k = r.length - 2; k >= 0; k -= 2) o.push(r[k], r[k + 1]); return o; };
+  // the run r (x, z pairs) without its last (e = 1) or first (e = 0) L metres; null if it is not that long
+  function cutRun(r, e, L) {
+    const q = e ? r : flipPairs(r), n = q.length >> 1; let acc = 0;
+    for (let i = n - 1; i > 0; i--) { const dx = q[2 * i] - q[2 * i - 2], dz = q[2 * i + 1] - q[2 * i - 1], sl = Math.hypot(dx, dz);
+      if (acc + sl >= L && sl > 1e-9) { const f = (L - acc) / sl, out = q.slice(0, 2 * i); out.push(q[2 * i] - dx * f, q[2 * i + 1] - dz * f); return e ? out : flipPairs(out); }
+      acc += sl; }
+    return null; }
+  // the part of the segment (ax, az) + t (dx, dz), 0 ≤ t ≤ 1, inside the kite F.K and outside the circle (F.ox, F.oz, F.Rs): intervals [t0, t1]
+  function filInt(ax, az, dx, dz, F) {
+    let t0 = 0, t1 = 1; const K = F.K;
+    for (let k = 0; k < 4; k++) { const p = K[k], q = K[(k + 1) & 3], nx = -(q[1] - p[1]) * F.sg, nz = (q[0] - p[0]) * F.sg;   // the inward normal of the edge
+      const num = (ax - p[0]) * nx + (az - p[1]) * nz, dn = dx * nx + dz * nz;
+      if (Math.abs(dn) < 1e-12) { if (num < 0) return []; continue; }
+      const t = -num / dn; if (dn > 0) t0 = Math.max(t0, t); else t1 = Math.min(t1, t); if (t0 >= t1) return []; }
+    const fx = ax - F.ox, fz = az - F.oz, a2 = dx * dx + dz * dz, b = fx * dx + fz * dz, disc = b * b - a2 * (fx * fx + fz * fz - F.Rs * F.Rs);
+    if (disc <= 0) return [[t0, t1]];
+    const sq = Math.sqrt(disc), d0 = (-b - sq) / a2, d1 = (-b + sq) / a2, out = [];
+    if (Math.min(t1, d0) > t0 + 1e-6) out.push([t0, Math.min(t1, d0)]);
+    if (t1 > Math.max(t0, d1) + 1e-6) out.push([Math.max(t0, d1), t1]);
+    return out; }
+  const inKite = (F, x, z) => { for (let k = 0; k < 4; k++) { const p = F.K[k], q = F.K[(k + 1) & 3]; if (((x - p[0]) * -(q[1] - p[1]) + (z - p[1]) * (q[0] - p[0])) * F.sg < 0) return false; } return true; };
+  // a point that lies on the asphalt of a rounded corner (or within m of its kerb) moved back onto the sidewalk, m from the kerb
+  function outFil(x, z, m) {
+    if (!FILS.length) return [x, z];
+    let px = x, pz = z;
+    FIL.near(x, z, 10, id => { const F = FILS[id], d = Math.hypot(px - F.ox, pz - F.oz); if (d > F.Rk - m && d > 1e-6 && inKite(F, px, pz)) { const k = (F.Rk - m) / d; px = F.ox + (px - F.ox) * k; pz = F.oz + (pz - F.oz) * k; } });
+    return [px, pz]; }
+  function kerbDrop(li, run, li2 = -1) {   // li2: the other street of a rounded corner, whose zebras lower the arc too
+    const P = []; for (let i = 0; i < run.length; i += 2) P.push({ x: run[i], z: run[i + 1] });
+    const Zs = [...(zebrasOf(li, P) || []), ...(li2 >= 0 && zebrasOf(li2, P) || [])]; if (!Zs.length) return null;
+    const Q = dropSplit(Zs, P, (a, b, t) => ({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t })), H = Q.map(o => dropH(Zs, o.x, o.z));
+    return H.some(h => h < CH) ? { q: Q.flatMap(o => [o.x, o.z]), H } : null;
+  }
+  function corners() {
+    const cell = 2, grid = new Map(), ends = [];
+    for (const J of JOBS) {
+      if (J.kind !== 'k') continue; J.runs = clipRuns(J);
+      const L = sorted[J.li]; if (J.gbc || L.ring || L.one) continue;
+      J.runs.forEach((r, ri) => { const n = r.length >> 1; if (n < 2) return;
+        for (const e of [0, 1]) {
+          const i = e ? n - 1 : 0, ex = r[2 * i], ez = r[2 * i + 1]; let k = e ? n - 2 : 1;
+          while (k > 0 && k < n - 1 && Math.hypot(r[2 * k] - ex, r[2 * k + 1] - ez) < 1) k += e ? -1 : 1;   // the direction over a metre at least
+          let dx = ex - r[2 * k], dz = ez - r[2 * k + 1]; const dl = Math.hypot(dx, dz); if (dl < 0.05) continue; dx /= dl; dz /= dl;
+          const wx = e ? dx : -dx, wz = e ? dz : -dz;   // the way the run goes; the sidewalk lies to its right for a kerb right of the line (sA > 0)
+          const E = { J, ri, e, x: ex, z: ez, dx, dz, sx: -wz * J.sA, sz: wx * J.sA, used: false };
+          ends.push(E); const key = Math.floor(ex / cell) + ',' + Math.floor(ez / cell); let a = grid.get(key); if (!a) grid.set(key, a = []); a.push(E); } }); }
+    // the corner of ends A and B (A, B: ends of kerb runs pointing out along their runs), or null
+    const straight = (r, e, len, E) => { const n = r.length >> 1; let acc = 0;
+      for (let s = 1; s < n; s++) { const i = e ? n - 1 - s : s, j = e ? i + 1 : i - 1; acc += Math.hypot(r[2 * i] - r[2 * j], r[2 * i + 1] - r[2 * j + 1]);
+        if (Math.abs((r[2 * i] - E.x) * E.dz - (r[2 * i + 1] - E.z) * E.dx) > 0.15) return false; if (acc > len) break; }
+      return true; };
+    function fillet(A, B) {
+      const u1x = -A.dx, u1z = -A.dz, u2x = -B.dx, u2z = -B.dz, cs = u1x * u2x + u1z * u2z;
+      if (cs > 0.82 || cs < -0.82) return null;
+      if (A.sx * u2x + A.sz * u2z < 0.3 || B.sx * u1x + B.sz * u1z < 0.3) return null;   // the sidewalk inside the angle, the roads outside
+      const den = A.dx * B.dz - A.dz * B.dx; if (Math.abs(den) < 1e-6) return null;
+      const lA = ((B.x - A.x) * B.dz - (B.z - A.z) * B.dx) / den, lB = ((B.x - A.x) * A.dz - (B.z - A.z) * A.dx) / den;   // the corner: A + lA dA = B + lB dB
+      if (Math.abs(lA) > 1.2 || Math.abs(lB) > 1.2) return null;
+      const cx = A.x + A.dx * lA, cz = A.z + A.dz * lA, th = Math.acos(cs), tn = Math.tan(th / 2), sn = Math.sin(th / 2);
+      const LA = sorted[A.J.li], LB = sorted[B.J.li], rA = A.J.runs[A.ri], rB = B.J.runs[B.ri];
+      const tMax = Math.min(runLen(rA) + lA, runLen(rB) + lB) - 0.6;   // what is left of each run: 0.6 m at least
+      const R = Math.min(KR[Math.min(3, Math.max(LA.cls, LB.cls))], tMax * tn + 0.08); if (R < 3) return null;
+      const Rk = R - 0.08, t = Rk / tn;   // the kerb's line lies 0.08 m behind the road edge: its arc is that much tighter
+      if (!straight(rA, A.e, t - lA + 0.2, A) || !straight(rB, B.e, t - lB + 0.2, B)) return null;
+      let bx = u1x + u2x, bz = u1z + u2z; const bl = Math.hypot(bx, bz); bx /= bl; bz /= bl;   // the bisector, into the sidewalk
+      const ox = cx + bx * Rk / sn, oz = cz + bz * Rk / sn;
+      const F = { A, B, lA, lB, cx, cz, bx, bz, sn, Rk, ox, oz, t, tax: cx + u1x * t, taz: cz + u1z * t, tbx: cx + u2x * t, tbz: cz + u2z * t, cls: Math.min(LA.cls, LB.cls) };
+      /* nothing that the asphalt must not cover: a tram track on a bed of its own that cuts the corner (points inside the
+         corner, 0.3-0.7 of the way from the corner to the arc, within 1 m of a track; a track in the carriageway keeps
+         1.25 m from its edge), a landmark's paved floor */
+      let hit = false;
+      for (const f of [0.15, 0.5, 0.85]) { const a = Math.atan2(F.taz - oz, F.tax - ox), b = Math.atan2(F.tbz - oz, F.tbx - ox); let d = b - a;
+        while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
+        const ax = ox + Math.cos(a + d * f) * Rk, az = oz + Math.sin(a + d * f) * Rk;
+        for (const k of [0.3, 0.7]) TRK.near(cx + (ax - cx) * k, cz + (az - cz) * k, 1, () => { hit = true; }); }
+      PVZ.near(cx, cz, R + 1, () => { hit = true; });
+      return hit ? null : F; }
+    /* ---------- roundabouts (src/world/roundabouts.js) ----------
+       The ring was laid in the main loop as its outer sidewalk, kerb and gutter. Now that every kerb run is known:
+       - the corner between each approach and the ring is rounded. Where a kerb run ends at the ring's outer kerb (within
+         1.5 m of the circle, running in towards it) it is cut back to the tangent point of an arc that meets the circle
+         from outside (ringFillet): on the right of a street coming in (the entry) 6–12 m by the size of the ring, on its
+         left (the exit) 8–15 m, smaller where the run is too short or not straight, where the arc would reach into another
+         carriageway or a tram bed, or where two corners would overlap on the ring. The ring's kerb and gutter stop at the
+         arc's other tangent point; the asphalt of the street fills the corner, a kerb with its gutter runs round the arc
+         and a sidewalk slab follows it (where the street has a sidewalk on that side), laid before every other slab so
+         that the street's and the ring's stop at its square ends, which lie radially to the arc just as their own
+         cross-sections do there. The slabs and the lamps are kept off the corner (FILS) as at a rounded block corner.
+       - the carriageway: one closed ribbon over the ends of the approaches, mitred at its seam, laid last so the ring
+         reads as one circle;
+       - the island: a kerb at the edge of the carriageway; on a ring large enough a truck apron of setts inside it (the
+         kerb lowered to 7 cm so a lorry's rear wheels can climb it, the setts rising 2 cm, then the island's own kerb
+         of full height), walked on; the gutter shadow at the foot; broken where a tram track crosses the island;
+       - the lamps: every ~30 m on the outer sidewalk, the arm over the ring, none in a mouth, a corner or on a tram bed;
+         those of the approaches that stood on the ring or its island go.
+       The kerb run ends rounded here are marked (J.rEnd) for the corners of the blocks to leave alone. */
+    function ringArms() {
+      if (!RINGS.length) return;
+      const ringLi = new Set(RINGS.filter(R => R.li !== undefined).map(R => R.li)), skipRing = lj => ringLi.has(lj);
+      const SETT = hb('#7b746b'), wrapA = a => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
+      /* the width of the sidewalk slab of street li on side sA of its line at its end nearest (x, z); 0 where it has none
+         (the kerb of a one-way ramp or of a pair's median) */
+      const walkW = (li, sA, x, z) => { let w = 0, bd = Infinity;
+        for (const S of SLABS) { if (S.li !== li || S.pri || Math.sign(S.v ? S.A[0] + S.B[0] : S.off) !== sA) continue; const n = S.p.length >> 1;
+          for (const i of [0, n - 1]) { const d = Math.hypot(S.p[2 * i] - x, S.p[2 * i + 1] - z); if (d < bd) { bd = d; w = S.v ? Math.abs(S.B[i] - S.A[i]) : 2 * S.hw; } } }
+        return w; };
+      // the runs of a polyline on the ring outside the angular spans [mid, half] (about the centre cx, cz)
+      function clipAng(runs, cx, cz, spans) {
+        const out = [], inside = (x, z) => { const a = Math.atan2(z - cz, x - cx); return spans.some(([m, h]) => Math.abs(wrapA(a - m)) < h); };
+        for (const r of runs) {
+          const n = r.length >> 1; let cur = null, pin = inside(r[0], r[1]);
+          const flush = () => { if (cur && cur.length >= 4 && runLen(cur) > 0.3) out.push(cur); cur = null; };
+          if (!pin) cur = [r[0], r[1]];
+          for (let i = 1; i < n; i++) {
+            const ax = r[2 * i - 2], az = r[2 * i - 1], bx = r[2 * i], bz = r[2 * i + 1], qin = inside(bx, bz);
+            if (qin !== pin) { let lo = 0, hi = 1; for (let it = 0; it < 24; it++) { const m = (lo + hi) / 2; if (inside(ax + (bx - ax) * m, az + (bz - az) * m) === pin) lo = m; else hi = m; }
+              const px = ax + (bx - ax) * lo, pz = az + (bz - az) * lo; if (!pin) { cur.push(px, pz); flush(); } else cur = [px, pz]; }
+            if (!qin) cur.push(bx, bz);
+            pin = qin; }
+          flush(); }
+        return out; }
+      // a circle round (cx, cz) at radius rad as runs in the ring's direction, broken within gap m of a tram track
+      function circleRuns(cx, cz, rad, gap) {
+        const N = Math.max(36, Math.ceil(2 * Math.PI * rad / 0.8)), P = [], hit = [];
+        for (let k = 0; k <= N; k++) { const a = -2 * Math.PI * k / N, x = cx + Math.cos(a) * rad, z = cz + Math.sin(a) * rad; let t = false; TRK.near(x, z, gap, () => { t = true; }); P.push(x, z); hit.push(t); }
+        if (!hit.some(h => h)) return [P];
+        const k0 = hit.indexOf(true), runs = []; let cur = null;   // start at a gap so that no run is split by the seam
+        for (let s = 1; s <= N; s++) { const k = (k0 + s) % N; if (hit[k]) { if (cur && cur.length >= 6) runs.push(cur); cur = null; } else (cur || (cur = [])).push(P[2 * k], P[2 * k + 1]); }
+        if (cur && cur.length >= 6) runs.push(cur);
+        return runs; }
+      // the side of a run on the circle that its centre lies on, as kerbRun's sA: the road outside
+      const sideOf = (r, cx, cz) => { const wx = r[2] - r[0], wz = r[3] - r[1]; return (cx - r[0]) * -wz + (cz - r[1]) * wx > 0 ? 1 : -1; };
+      for (const R of RINGS) {
+        if (R.li === undefined) continue;
+        const L = sorted[R.li], cx = R.cx, cz = R.cz, Rk = R.R + R.hw + 0.08, Ri = R.R - R.hw;
+        STATE.GBC = L.gbc || null;
+        const rE = Math.max(6, Math.min(12, 0.6 * R.R)), rX = Math.max(8, Math.min(15, 0.75 * R.R));
+        // the kerb runs of the approaches that end at the ring's outer kerb, running in towards it
+        const cand = [];
+        for (const J of JOBS) {
+          if (J.kind !== 'k' || ringLi.has(J.li) || !J.runs || (J.gbc || null) !== (L.gbc || null)) continue;
+          J.runs.forEach((r, ri) => { const n = r.length >> 1; if (n < 2) return;
+            for (const e of [0, 1]) {
+              const i = e ? n - 1 : 0, ex = r[2 * i], ez = r[2 * i + 1], dO = Math.hypot(ex - cx, ez - cz); if (dO < Rk - 1.2 || dO > Rk + 2.5) continue;
+              let k = e ? n - 2 : 1; while (k > 0 && k < n - 1 && Math.hypot(r[2 * k] - ex, r[2 * k + 1] - ez) < 1) k += e ? -1 : 1;
+              let dx = ex - r[2 * k], dz = ez - r[2 * k + 1]; const dl = Math.hypot(dx, dz); if (dl < 0.05) continue; dx /= dl; dz /= dl;
+              if ((dx * (cx - ex) + dz * (cz - ez)) / dO < 0.15) continue;
+              const wx = e ? dx : -dx, wz = e ? dz : -dz, sx = -wz * J.sA, sz = wx * J.sA;
+              cand.push({ J, ri, e, x: ex, z: ez, dx, dz, sx, sz, r: (-sx * dz + sz * dx) > 0 ? rE : rX }); } });
+        }
+        // the arc at the candidate's radius, or null where it does not fit
+        const fit = c => {
+          const run = c.J.runs[c.ri], avail = runLen(run) - 0.6;
+          for (; c.r >= 2.5; c.r *= 0.85) {
+            const g = ringFillet(cx, cz, Rk, c.x, c.z, c.dx, c.dz, c.sx, c.sz, c.r); if (!g) return null;
+            if (g.cut > avail || !straight(run, c.e, g.cut + 0.2, c)) continue;
+            const a1 = Math.atan2(g.t1z - g.fz, g.t1x - g.fx), da = wrapA(Math.atan2(g.t2z - g.fz, g.t2x - g.fx) - a1);
+            let hit = false;
+            for (let k = 1; k < 8 && !hit; k++) { const a = a1 + da * k / 8, x = g.fx + Math.cos(a) * g.r, z = g.fz + Math.sin(a) * g.r;
+              if (inZones(zonesNear(c.J.li, x, z, 0.3, -Math.sin(a), Math.cos(a), skipRing), 'k', x, z)) hit = true;
+              for (const f of [0.35, 0.7]) TRK.near(g.cx + (x - g.cx) * f, g.cz + (z - g.cz) * f, 1, () => { hit = true; }); }
+            if (hit) continue;
+            g.a1 = a1; g.da = da; g.span = [Math.atan2(g.t2z - cz, g.t2x - cx), Math.atan2(g.cz - cz, g.cx - cx)];
+            return g; }
+          return null; };
+        let arcs = cand.map(c => ({ c, g: fit(c) })).filter(o => o.g);
+        // two corners overlapping on the ring (two approaches side by side): both smaller, until they part or give up
+        for (let it = 0; it < 10; it++) {
+          let clash = false;
+          for (let a = 0; a < arcs.length; a++) for (let b = a + 1; b < arcs.length; b++) {
+            const A = arcs[a], B = arcs[b]; if (!A.g || !B.g) continue;
+            const am = A.g.span[0] + wrapA(A.g.span[1] - A.g.span[0]) / 2, ah = Math.abs(wrapA(A.g.span[1] - A.g.span[0])) / 2 + 0.4 / Rk;
+            const bm = B.g.span[0] + wrapA(B.g.span[1] - B.g.span[0]) / 2, bh = Math.abs(wrapA(B.g.span[1] - B.g.span[0])) / 2 + 0.4 / Rk;
+            if (Math.abs(wrapA(am - bm)) >= ah + bh) continue;
+            clash = true; for (const O of [A, B]) { O.c.r *= 0.8; O.g = O.c.r >= 2.5 ? fit(O.c) : null; } }
+          arcs = arcs.filter(o => o.g); if (!clash) break;
+        }
+        const spans = [];
+        for (const { c, g } of arcs) {
+          const J = c.J, run = cutRun(J.runs[c.ri], c.e, g.cut); if (!run) continue;
+          J.runs[c.ri] = run; (J.rEnd || (J.rEnd = new Set())).add(c.ri * 2 + c.e);
+          const mid = g.span[0] + wrapA(g.span[1] - g.span[0]) / 2, half = Math.abs(wrapA(g.span[1] - g.span[0])) / 2;
+          spans.push([mid + Math.sign(wrapA(g.span[1] - g.span[0])) * 0.3 / Rk, half + 0.3 / Rk]);   // on to the mouth a little past the corner
+          const ns = Math.max(6, Math.ceil(Math.abs(g.da) / (Math.PI / 40))), arc = rad => { const o = []; for (let k = 0; k <= ns; k++) { const a = g.a1 + g.da * k / ns; o.push(g.fx + Math.cos(a) * rad, g.fz + Math.sin(a) * rad); } return o; };
+          const ka = arc(g.r), ks = sideOf(ka, g.fx, g.fz), kd = kerbDrop(J.li, ka, R.li), k0 = Math.floor(rnd(kSeq++, 13) * 4000) * KL;
+          if (kd) kerbRun(kerbs, kd.q, J.w, ks, k0, kd.H); else kerbRun(kerbs, ka, J.w, ks, k0);
+          /* the asphalt of the street: a fan from the corner of the road edges (0.08 m off the kerbs' lines, where the street's
+             and the ring's carriageways end) over the arc, from and to the road edges at the tangents: the strip the kerb
+             stood on is asphalt now (the ground showed through it as a green seam) */
+          const ex = c.x - c.sx * 0.08, ez = c.z - c.sz * 0.08, hx = ex - cx, hz = ez - cz, hd = hx * c.dx + hz * c.dz, dc = hd * hd - hx * hx - hz * hz + (Rk - 0.08) * (Rk - 0.08);
+          const u = dc >= 0 ? -hd - Math.sqrt(dc) : 0, crx = dc >= 0 ? ex + c.dx * u : g.cx, crz = dc >= 0 ? ez + c.dz * u : g.cz;
+          const outF = (x, z) => [x + (x - g.fx) / g.r * 0.08, z + (z - g.fz) / g.r * 0.08], P = [...outF(g.t1x, g.t1z), ...ka, ...outF(g.t2x, g.t2z)];
+          const gr = groups[4], col = lineCol[sorted[J.li].cls], v0 = gr.v; gr.ensure(P.length / 2 + 1);
+          gr.vert(crx, 0, crz, 0, 1, 0, col); for (let k = 0; k < P.length; k += 2) gr.vert(P[k], 0, P[k + 1], 0, 1, 0, col);
+          for (let k = 1; k < P.length / 2; k++) gr.triUp(v0, v0 + k, v0 + k + 1);
+          // the street's gutter shadow along this kerb stops where the kerb does; the arc gets its own
+          for (const G of JOBS) { if (G.kind !== 'g' || G.li !== J.li) continue; if (!G.runs) G.runs = clipRuns(G);
+            G.runs.forEach((r, ri) => { const n = r.length >> 1; if (n < 2) return;
+              for (const e of [0, 1]) { const i = e ? n - 1 : 0; if (Math.hypot(r[2 * i] - c.x, r[2 * i + 1] - c.z) > 0.45) continue;
+                const q = cutRun(r, e, g.cut); if (q) G.runs[ri] = q; else G.runs[ri] = []; return; } }); }
+          ribbon(wear, arc(g.r + 0.1), 0, 0.09, GUT);
+          // the cutter of the slabs: the kite of the corner, the tangent points (pushed out into the roads) and the arc's centre
+          const away = (x, z, k) => { const l = Math.hypot(x - g.fx, z - g.fz) || 1; return [x + (x - g.fx) / l * k, z + (z - g.fz) / l * k]; };
+          const K = [away(g.cx, g.cz, 0.6), away(g.t1x, g.t1z, 0.7), [g.fx, g.fz], away(g.t2x, g.t2z, 0.7)];
+          let s2 = 0; for (let k = 0; k < 4; k++) { const p = K[k], q = K[(k + 1) & 3]; s2 += p[0] * q[1] - q[0] * p[1]; }
+          FIL.add(g.cx, g.cz, g.fx, g.fz, FILS.length, 0); FILS.push({ ox: g.fx, oz: g.fz, Rk: g.r, Rs: g.r - 0.02, K, sg: s2 > 0 ? 1 : -1 });
+          /* the sidewalk round the arc, between the kerb and its centre: a slab of the street, laid first, as wide as the
+             street's own where it starts and as the ring's (2.6 m) where it ends, so that neither meets it with a step */
+          const wA = walkW(J.li, J.sA, c.x, c.z);
+          if (wA > 0.3 && g.r > 3) { const wB = Math.min(2.6, g.r - 0.4), A = [], B = [];
+            for (let k = 0; k <= ns; k++) { const f = k / ns, w = Math.min(g.r - 0.4, wA + (wB - wA) * f * f * (3 - 2 * f)); A.push(ks * 0.02); B.push(ks * (0.02 + w)); }
+            SLABS.push({ li: J.li, p: ka, A, B, col: PAVE, E: null, gbc: STATE.GBC, v: 1, g: null, pri: -1 }); }
+        }
+        // the ring's kerb and gutter stop at the corners
+        for (const J of JOBS) if (J.ro === R) { if (!J.runs) J.runs = clipRuns(J); J.runs = clipAng(J.runs, cx, cz, spans); }
+        // the carriageway, over the ends of the approaches
+        ribbon(groups[4], R.dp, 0, R.hw, lineCol[L.cls], 0, R.je);
+        // the island
+        const wA = Ri >= 7 ? Math.min(2.4, Math.max(1.2, (Ri - 4) * 0.35)) : 0;
+        for (const r of circleRuns(cx, cz, Ri - 0.08, 2.2)) {
+          const s = sideOf(r, cx, cz), k0 = Math.floor(rnd(kSeq++, 13) * 4000) * KL;
+          kerbRun(kerbs, r, 0.12, s, k0, wA ? new Array(r.length >> 1).fill(0.07) : null);
+          ribbon(wear, r.map((v, i) => i & 1 ? cz + (v - cz) * (Ri + 0.02) / (Ri - 0.08) : cx + (v - cx) * (Ri + 0.02) / (Ri - 0.08)), 0, 0.09, GUT);
+          if (!wA) continue;
+          // the apron: setts from behind the low kerb to the island's kerb, rising 2 cm inwards
+          const ra = Ri - 0.18, rb = Ri - wA, n = r.length >> 1, v0 = walk.v; walk.ensure(2 * n);
+          for (let i = 0; i < n; i++) { const ux = (r[2 * i] - cx) / (Ri - 0.08), uz = (r[2 * i + 1] - cz) / (Ri - 0.08);
+            walk.vert(cx + ux * ra, 0.07, cz + uz * ra, 0, 1, 0, SETT); walk.vert(cx + ux * rb, 0.09, cz + uz * rb, 0, 1, 0, sh(SETT, 0.94)); }
+          for (let i = 0; i < n - 1; i++) { const k = v0 + 2 * i; walk.triUp(k, k + 1, k + 3); walk.triUp(k, k + 3, k + 2); }
+          for (let i = 0; i < n - 1; i += 12) { const j = Math.min(n - 1, i + 12), ring = [];
+            for (let q = i; q <= j; q++) ring.push(cx + (r[2 * q] - cx) * (Ri - 0.06) / (Ri - 0.08), cz + (r[2 * q + 1] - cz) * (Ri - 0.06) / (Ri - 0.08));
+            for (let q = j; q >= i; q--) ring.push(cx + (r[2 * q] - cx) * rb / (Ri - 0.08), cz + (r[2 * q + 1] - cz) * rb / (Ri - 0.08));
+            walkRing(ring, 0.08); }
+          const ri = r.map((v, i) => i & 1 ? cz + (v - cz) * (rb - 0.06) / (Ri - 0.08) : cx + (v - cx) * (rb - 0.06) / (Ri - 0.08));
+          kerbRun(kerbs, ri, 0.1, s, Math.floor(rnd(kSeq++, 13) * 4000) * KL);
+        }
+        /* the lamps: those of the approaches that stood on the ring, or on the asphalt of another street in the mouths
+           round it, go; the ring's own stand on its outer sidewalk, where its kerb runs (1.5 m clear of the ends) */
+        const onRoad = (x, z, m) => { let hit = false; CARROAD.near(x, z, 16, (id, d) => { if (d < CARROAD.s[id * 6 + 4] + m) hit = true; }); return hit; };
+        for (let i = LAMPS.length - 3; i >= 0; i -= 3) { const d = Math.hypot(LAMPS[i] - cx, LAMPS[i + 1] - cz); if (d < R.R + R.hw + 0.5 || (d < R.R + R.hw + 20 && onRoad(LAMPS[i], LAMPS[i + 1], 0.3))) LAMPS.splice(i, 3); }
+        const kerbArcs = [];   // the outer kerb's runs as [start angle, length] the way the ring runs (angles falling)
+        for (const J of JOBS) if (J.ro === R && J.kind === 'k') for (const r of J.runs) { const n = r.length >> 1, a0 = Math.atan2(r[1] - cz, r[0] - cx);
+          let L = 0; for (let i = 1; i < n; i++) L += -wrapA(Math.atan2(r[2 * i + 1] - cz, r[2 * i] - cx) - Math.atan2(r[2 * i - 1] - cz, r[2 * i - 2] - cx));
+          if (L < 0) kerbArcs.push([Math.atan2(r[2 * n - 1] - cz, r[2 * n - 2] - cx), -L]); else kerbArcs.push([a0, L]); }
+        const Rl = R.R + R.hw + 0.65, K = Math.max(3, Math.round(2 * Math.PI * Rl / 30)), a0 = Math.atan2(R.dp[1] - cz, R.dp[0] - cx) + Math.PI / K, mA = 1.5 / Rl;
+        for (let k = 0; k < K; k++) {
+          const a = a0 - 2 * Math.PI * k / K, x = cx + Math.cos(a) * Rl, z = cz + Math.sin(a) * Rl;
+          if (!kerbArcs.some(([s, L]) => { let u = s - a; while (u < 0) u += 2 * Math.PI; while (u >= 2 * Math.PI) u -= 2 * Math.PI; return u > mA && u < L - mA; })) continue;
+          let bad = onRoad(x, z, 0.5); TRK.near(x, z, 2.2, () => { bad = true; });
+          if (!bad) LAMPS.push(x, z, Math.PI - a);
+        }
+      }
+      STATE.GBC = null;
+    }
+    ringArms();
+    const ringEnd = E => E.J.rEnd && E.J.rEnd.has(E.ri * 2 + E.e);
+    for (const A of ends) {
+      if (A.used || ringEnd(A)) continue; let best = null, bd = 0.9;
+      const ci = Math.floor(A.x / cell), cj = Math.floor(A.z / cell);
+      for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) for (const B of grid.get(i + ',' + j) || []) {
+        if (B === A || B.used || ringEnd(B) || (B.J === A.J && B.ri === A.ri)) continue;
+        const d = Math.hypot(B.x - A.x, B.z - A.z); if (d >= bd) continue; const F = fillet(A, B); if (F) { bd = d; best = F; } }
+      if (!best) continue;
+      const F = best, rA = cutRun(A.J.runs[A.ri], A.e, F.t - F.lA), rB = cutRun(F.B.J.runs[F.B.ri], F.B.e, F.t - F.lB); if (!rA || !rB) continue;
+      A.J.runs[A.ri] = rA; F.B.J.runs[F.B.ri] = rB; A.used = F.B.used = true;
+      // the arc from the tangent point on A's kerb to that on B's, at radius r round the centre
+      const a0 = Math.atan2(F.taz - F.oz, F.tax - F.ox); let da = Math.atan2(F.tbz - F.oz, F.tbx - F.ox) - a0;
+      while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
+      const ns = Math.max(4, Math.ceil(Math.abs(da) / (Math.PI / 32))), arc = r => { const o = []; for (let k = 0; k <= ns; k++) { const a = a0 + da * k / ns; o.push(F.ox + Math.cos(a) * r, F.oz + Math.sin(a) * r); } return o; };
+      const ka = arc(F.Rk), wx = ka[2] - ka[0], wz = ka[3] - ka[1];
+      const kd = kerbDrop(A.J.li, ka, F.B.J.li), kw = Math.max(A.J.w, F.B.J.w), ks = (F.ox - ka[0]) * -wz + (F.oz - ka[1]) * wx > 0 ? 1 : -1, k0 = Math.floor(rnd(kSeq++, 13) * 4000) * KL;   // the road outside the circle: on the left when the centre is on the right
+      if (kd) kerbRun(kerbs, kd.q, kw, ks, k0, kd.H); else kerbRun(kerbs, ka, kw, ks, k0);
+      // the asphalt: a fan from the corner of the road edges over the arc (0.08 m out from the kerb's line at the tangents)
+      const g = groups[4], col = lineCol[F.cls], crx = F.cx - F.bx * 0.08 / F.sn, crz = F.cz - F.bz * 0.08 / F.sn;
+      const out = (x, z, k) => [x + (x - F.ox) / F.Rk * k, z + (z - F.oz) / F.Rk * k];
+      const P = [...out(F.tax, F.taz, 0.08), ...ka, ...out(F.tbx, F.tbz, 0.08)], v0 = g.v; g.ensure(P.length / 2 + 1);
+      g.vert(crx, 0, crz, 0, 1, 0, col); for (let k = 0; k < P.length; k += 2) g.vert(P[k], 0, P[k + 1], 0, 1, 0, col);
+      for (let k = 1; k < P.length / 2; k++) g.triUp(v0, v0 + k, v0 + k + 1);
+      ribbon(wear, arc(F.Rk + 0.1), 0, 0.09, GUT);   // the gutter shadow round the arc
+      // the cutter of the slabs: the kite of corner, tangent points (pushed out towards the roads) and centre
+      const K = [[crx - F.bx * 0.6, crz - F.bz * 0.6], out(F.tax, F.taz, 0.7), [F.ox, F.oz], out(F.tbx, F.tbz, 0.7)];
+      let s2 = 0; for (let k = 0; k < 4; k++) { const p = K[k], q = K[(k + 1) & 3]; s2 += p[0] * q[1] - q[0] * p[1]; }
+      FIL.add(F.cx, F.cz, F.ox, F.oz, FILS.length, 0); FILS.push({ ox: F.ox, oz: F.oz, Rk: F.Rk, Rs: F.Rk - 0.02, K, sg: s2 > 0 ? 1 : -1 });
+    }
+    for (let i = 0; i < LAMPS.length; i += 3) { const q = outFil(LAMPS[i], LAMPS[i + 1], 0.5); LAMPS[i] = q[0]; LAMPS[i + 1] = q[1]; }
+  }
+  STATE.GBC = null; zSeen = new Int32Array(ZR.s.length / 6);   // clipRuns (corners) needs it before the slabs
+  corners();
   buildRoadSurf(groups[4]);   // the carriageways the skirt feet must meet (src/world/streets.js, footAt)
-  zSeen = new Int32Array(ZR.s.length / 6);
-  for (const S of SLABS) {   // the sidewalk slabs, cut at the junctions now that every carriageway is in ZR
+  /* The slabs in the order of their streets: the main streets first, the longer line first among equals. Where two
+     slabs would overlap (the corner square of every junction, where the sidewalks of both streets reached up to the
+     other's kerb; two streets running side by side) the slab laid later is cut by the one laid before, so each piece of
+     pavement belongs to one slab: no doubled tops fighting in depth, no skirt of one standing through the other. */
+  const order = SLABS.map((S, k) => { S.len = lenOf(S.p); return k; });
+  order.sort((a, b) => (SLABS[a].pri || 0) - (SLABS[b].pri || 0) || sorted[SLABS[a].li].cls - sorted[SLABS[b].li].cls || SLABS[b].len - SLABS[a].len || a - b);
+  for (const k of order) {   // the sidewalk slabs, cut at the junctions now that every carriageway is in ZR
     if (due()) await pause();
+    const S = SLABS[k];
     STATE.GBC = S.gbc;
     const topG = S.g || walk;   // an asphalt verge walk draws its top into its own group (M_ASPH), the rest into the paving one
-    const n = S.p.length >> 1, p = S.p, q0 = [], q1 = [];
+    const n = S.p.length >> 1, p = S.p; if (n < 2) continue;
+    let q0 = [], q1 = [];
     for (let i = 0; i < n; i++) {
       const [tx, tz, m] = frame(p, i, n, S.E), nx = -tz, nz = tx;
       const oa = S.v ? S.A[i] : S.off - S.hw, ob = S.v ? S.B[i] : S.off + S.hw, fall = Math.abs(oa) < Math.abs(ob);
-      q0.push({ x: p[2 * i] + nx * oa * m, z: p[2 * i + 1] + nz * oa * m, y: WH + (fall ? 0 : 0.02) });
-      q1.push({ x: p[2 * i] + nx * ob * m, z: p[2 * i + 1] + nz * ob * m, y: WH + (fall ? 0.02 : 0) });
+      q0.push({ x: p[2 * i] + nx * oa * m, z: p[2 * i + 1] + nz * oa * m, y: WH + (fall ? 0 : 0.02), si: Math.min(i, n - 2), s: i, o: Math.abs(oa) });
+      q1.push({ x: p[2 * i] + nx * ob * m, z: p[2 * i + 1] + nz * ob * m, y: WH + (fall ? 0.02 : 0), si: Math.min(i, n - 2), s: i, o: Math.abs(ob) });
     }
-    const r0 = clipEdge(S.li, p, q0), r1 = clipEdge(S.li, p, q1), SC = sh(S.col, 0.72);
-    if (r0.length && r0.length === r1.length) {
-      for (let k = 0; k < r0.length; k++) {
-        const A = r0[k], B = r1[k];
-        let ring = []; for (const q of A) ring.push(q.x, q.z); for (let j = B.length - 1; j >= 0; j--) ring.push(B[j].x, B[j].z);
-        if (area2(ring) < 0) ring = reversed(ring);
-        const { flat, tris } = triangulate([ring]), yOf = new Map();
-        for (const q of A) yOf.set(q.x + ',' + q.z, q.y); for (const q of B) yOf.set(q.x + ',' + q.z, q.y);
-        const v0 = topG.v; topG.ensure(flat.length / 2);
-        for (let j = 0; j < flat.length; j += 2) topG.vert(flat[j], yOf.get(flat[j] + ',' + flat[j + 1]) ?? WH, flat[j + 1], 0, 1, 0, S.col);
-        for (let j = 0; j < tris.length; j += 3) topG.triUp(v0 + tris[j], v0 + tris[j + 1], v0 + tris[j + 2]);
-        skirt(extra, A.flatMap(q => [q.x, q.z]), A.map(q => q.y), SC, true, A.map(q => footAt(q.x, q.z)));
-        skirt(extra, B.flatMap(q => [q.x, q.z]), B.map(q => q.y), SC, false, B.map(q => footAt(q.x, q.z)));
-        const cap = (u, v, sgn) => {
-          if (Math.hypot(u.x - v.x, u.z - v.z) < 1e-6) return;
-          const [tx, tz] = frame(p, u.i, n, S.E);
-          polyA(extra, [[u.x, footAt(u.x, u.z), u.z], [u.x, u.y, u.z], [v.x, v.y, v.z], [v.x, footAt(v.x, v.z), v.z]], SC, tx * sgn, 0, tz * sgn);
-        };
-        cap(A[0], B[0], -1); cap(A[A.length - 1], B[B.length - 1], 1);
-        walkRing(ring, WH);
-      }
-    } else {   // the edges disagree on the number of runs (a capsule grazing one edge): square caps on centre-line runs
-      const np = n;
-      for (const r of clipSlab(S.li, p)) {
-        const m = r.length, pr = new Float32Array(m * 2); for (let j = 0; j < m; j++) { pr[2 * j] = r[j].x; pr[2 * j + 1] = r[j].z; }
-        const E = S.E ? [r[0].i === 0 && r[0].t === 0 ? S.E[0] : null, r[m - 1].i === np - 2 && r[m - 1].t === 1 ? S.E[1] : null] : null;
-        const En = E && (E[0] || E[1]) ? E : null;
-        if (S.v) slabRunV(topG, extra, pr, r.map(q => S.A[q.i] + (S.A[q.i + 1] - S.A[q.i]) * q.t), r.map(q => S.B[q.i] + (S.B[q.i + 1] - S.B[q.i]) * q.t), S.col, En);
-        else slabRun(topG, extra, pr, S.off, S.hw, S.col, En);
-      }
+    { const a0 = S.v ? S.A[0] : S.off - S.hw, b0 = S.v ? S.B[0] : S.off + S.hw; if (Math.abs(a0) < Math.abs(b0)) q0 = slabRamp(S.li, q0); else q1 = slabRamp(S.li, q1); }   // the ramps of the crossings on the road edge
+    q0 = unfold(q0, p); q1 = unfold(q1, p); if (q0.length < 2 || q1.length < 2) continue;
+    const SC = sh(S.col, 0.72);
+    for (const [A, B] of slabPieces(S.li, p, q0, q1, clipEdge(S.li, p, q0), clipEdge(S.li, p, q1))) {
+      let ring = []; for (const q of A) ring.push(q.x, q.z); for (let j = B.length - 1; j >= 0; j--) ring.push(B[j].x, B[j].z);
+      const ar = area2(ring); if (Math.abs(ar) < 2 * 1.5) continue;   // a scrap under 1.5 m² left between the cuts
+      // a strip never a metre wide: a sliver left between two carriageways running side by side, or between a road and the slab of another street
+      let wMax = 0; for (const a of A) { const b = atS(B, a.s); wMax = Math.max(wMax, Math.hypot(a.x - b.x, a.z - b.z)); } if (wMax < 1) continue;
+      if (ar < 0) ring = reversed(ring);
+      /* The top: a ladder between the two edges, each step from a point of one to the next point of either, whichever
+         comes first along the line. Earcut over the whole ring fanned a straight run from one far point: slivers up to
+         450 m long that sagged metres under the ground between the points the line is cut at (densify), so the depth
+         grids sank under them and the hills around showed through. */
+      const na = A.length, nb = B.length, v0 = topG.v; topG.ensure(na + nb);
+      for (const q of A) topG.vert(q.x, q.y, q.z, 0, 1, 0, S.col); for (const q of B) topG.vert(q.x, q.y, q.z, 0, 1, 0, S.col);
+      const tri = (a, b, c) => { topG.triUp(v0 + a, v0 + b, v0 + c); const P = j => j < na ? A[j] : B[j - na];
+        const u = P(a), v = P(b), w = P(c); ownAdd(u.x, u.z, v.x, v.z, w.x, w.z, S.li); };
+      for (let i = 0, j = 0; i < na - 1 || j < nb - 1;)
+        if (j === nb - 1 || i < na - 1 && A[i + 1].s <= B[j + 1].s) { tri(i, i + 1, na + j); i++; }
+        else { tri(i, na + j + 1, na + j); j++; }
+      skirt(extra, A.flatMap(q => [q.x, q.z]), A.map(q => q.y), SC, true, A.map(q => footAt(q.x, q.z)));
+      skirt(extra, B.flatMap(q => [q.x, q.z]), B.map(q => q.y), SC, false, B.map(q => footAt(q.x, q.z)));
+      // the ends: a skirt across from edge to edge, facing out of the piece (none where the slab narrowed to a point)
+      const cap = (u, v, w) => {
+        let nx = -(v.z - u.z), nz = v.x - u.x; const l = Math.hypot(nx, nz); if (l < 0.02) return;
+        if (nx * (w.x - u.x) + nz * (w.z - u.z) > 0) { nx = -nx; nz = -nz; }
+        polyA(extra, [[u.x, footAt(u.x, u.z), u.z], [u.x, u.y, u.z], [v.x, v.y, v.z], [v.x, footAt(v.x, v.z), v.z]], SC, nx / l, 0, nz / l);
+      };
+      cap(A[0], B[0], A[Math.min(1, na - 1)]); cap(A[na - 1], B[nb - 1], A[Math.max(0, na - 2)]);
+      walkRing(ring, WH);
     }
   }
   STATE.GBC = null;
   for (const J of JOBS) { if (due()) await pause(); STATE.GBC = J.gbc; const tgt = J.kind === 'w' || J.kind === 'g' ? wear : marks;   // wheel polish and gutter shadow go to the transparent wear sheet
-    for (const run of clipRuns(J)) { if (J.dash) dashes(tgt, run, 0, J.w, J.dash[0], J.dash[1], J.col); else ribbon(tgt, run, 0, J.w, J.col); if (J.kind === 'k') curbBar(extra, run, J.w, J.sA, CURB); } }
+    for (const run of J.runs || clipRuns(J)) {   // the kerbs' runs were cut already, and cut back at the rounded corners (corners)
+      if (J.kind === 'k') {   // the stones, each run starting at its own whole stone (src/world/kerbs.js)
+        const s0 = Math.floor(rnd(kSeq++, 13) * 4000) * KL, d = kerbDrop(J.li, run);
+        if (d) kerbRun(kerbs, d.q, J.w, J.sA, s0, d.H); else kerbRun(kerbs, run, J.w, J.sA, s0);
+        continue; }
+      if (J.dash) dashes(tgt, run, 0, J.w, J.dash[0], J.dash[1], J.col); else ribbon(tgt, run, 0, J.w, J.col); } }
   for (const Hh of HATCH) { if (due()) await pause(); STATE.GBC = Hh.gbc; hatch(marks, Hh.p, Hh.A, Hh.B, Hh.s, WHITE, (x, z, tx, tz) => inZones(zonesNear(Hh.li, x, z, 0.2, tx, tz), 'c', x, z)); }
   STATE.GBC = null;
-  buildSignals(sorted, ZR, ZB, marks, WHITE, N18);   // traffic lights and stop lines on 18. novembra iela, give way at the roundabouts
-  const orders = [-37, -37, -36, -35, -34, -33], mats = [M_LAND, M_PAVE, M_DIRT, M_BALLAST, M_ASPH, M_MARK];
+  buildSignals(sorted, ZR, ZB, marks, WHITE, N18, outFil);   // traffic lights and stop lines on 18. novembra iela, give way at the roundabouts
+  const orders = [-37, -37, -36, -35, -34, -33], mats = [M_STREAM, M_PAVE, M_DIRT, M_BALLAST, M_ASPH, M_MARK];
   groups.forEach((g, k) => { const m = g.mesh(mats[k]); if (m) { m.renderOrder = orders[k] + (k === 0 ? -0.5 : 0); m.frustumCulled = false; m.receiveShadow = true; scene.add(m); } });
   { const m = walkAsph.mesh(M_ASPH); if (m) { m.renderOrder = -37; m.frustumCulled = false; m.receiveShadow = true; scene.add(m); } }   // the asphalt verge walks (Miera iela)
   const em = extra.mesh(matPlain); if (em) { em.castShadow = em.receiveShadow = true; scene.add(em); }
+  const km = kerbs.mesh(kerbMaterial()); if (km) { km.castShadow = km.receiveShadow = true; scene.add(km); }   // the kerb stones (src/world/kerbs.js)
   const wm = wear.mesh(wearMat()); if (wm) { wm.renderOrder = -33.6; wm.frustumCulled = false; wm.receiveShadow = true; scene.add(wm); }
   await buildStreetWear(sorted);   // covers, patches, stains and the weeds of the kerbs (src/world/streetwear.js)
   releaseGroundSurf(); RS = null;   // the drawn-ground and road indexes were only needed to foot the skirts on them

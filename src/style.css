@@ -80,46 +80,50 @@ body { margin: 0; background: var(--page); color: var(--ink); font-family: var(-
 button:focus-visible, a:focus-visible, .mini:focus-visible { outline: 2px solid var(--brick); outline-offset: 2px; }
 
 /* the crosshair: four lines and a centre dot (a ring for the shotgun); the gap follows the real spread of the shots,
-   the colour warns about the magazine, and a ring around it counts the reload down. Sizes come from mp.js as custom properties. */
-.cross { position: fixed; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; z-index: 6; --gap: 6px; --len: 9px; --th: 2px; --col: rgba(255, 255, 255, .92); }
-.cross i, .cross .c-dot { position: absolute; background: var(--col); box-shadow: 0 0 0 1px rgba(0, 0, 0, .45); }
+   the colour warns about the magazine, and a ring around it counts the reload down. Sizes come from mp.js as custom
+   properties (settings.js crossLook): --gap/--len/--th the lines, --rr/--rth the ring, --dot the dot, --ol the dark
+   outline, --alpha how see-through the marks are. data-style is the shape of Настройки → Прицел: cross, tee (no top
+   line), circle, crossCircle, dot, none; ring is the shotgun's pellet cone. The panel's preview uses the same marks. */
+.cross { position: fixed; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; z-index: 6; --gap: 6px; --len: 9px; --th: 2px; --col: rgba(255, 255, 255, .92); --rr: 0px; --rth: 2px; --dot: 2px; --ol: rgba(0, 0, 0, .45); --alpha: 1; }
+.cross i, .cross .c-dot { position: absolute; background: var(--col); box-shadow: 0 0 0 1px var(--ol); opacity: var(--alpha); }
 .cross .c-t { width: var(--th); height: var(--len); left: calc(var(--th) / -2); bottom: var(--gap); }
 .cross .c-b { width: var(--th); height: var(--len); left: calc(var(--th) / -2); top: var(--gap); }
 .cross .c-l { height: var(--th); width: var(--len); top: calc(var(--th) / -2); right: var(--gap); }
 .cross .c-r { height: var(--th); width: var(--len); top: calc(var(--th) / -2); left: var(--gap); }
-.cross .c-dot { width: 2px; height: 2px; margin: -1px 0 0 -1px; border-radius: 50%; }
+.cross .c-dot { width: var(--dot); height: var(--dot); margin: calc(var(--dot) / -2) 0 0 calc(var(--dot) / -2); border-radius: 50%; }
 .cross.nodot .c-dot { display: none; }
-.cross .c-ring { display: none; position: absolute; box-sizing: border-box; width: calc(var(--gap) * 2); height: calc(var(--gap) * 2); margin: calc(var(--gap) * -1) 0 0 calc(var(--gap) * -1); border-radius: 50%; border: var(--th) solid var(--col); box-shadow: 0 0 0 1px rgba(0, 0, 0, .45), inset 0 0 0 1px rgba(0, 0, 0, .45); }
-.cross.ring i { display: none; }
-.cross.ring .c-ring { display: block; }
+.cross .c-ring { display: none; position: absolute; box-sizing: border-box; width: calc(var(--rr) * 2); height: calc(var(--rr) * 2); margin: calc(var(--rr) * -1) 0 0 calc(var(--rr) * -1); border-radius: 50%; border: var(--rth) solid var(--col); box-shadow: 0 0 0 1px var(--ol), inset 0 0 0 1px var(--ol); opacity: var(--alpha); }
+.cross[data-style="tee"] .c-t, .cross[data-style="circle"] i, .cross[data-style="ring"] i, .cross[data-style="dot"] i, .cross[data-style="none"] i { display: none; }
+.cross[data-style="circle"] .c-ring, .cross[data-style="crossCircle"] .c-ring, .cross[data-style="ring"] .c-ring { display: block; }
 .cross .c-re { position: absolute; left: -21px; top: -21px; width: 42px; height: 42px; transform: rotate(-90deg); opacity: 0; transition: opacity .12s; }
 .cross .c-re circle { fill: none; stroke: #ffc24d; stroke-width: 2.5; stroke-linecap: round; stroke-dasharray: 106.81; filter: drop-shadow(0 0 1px rgba(0, 0, 0, .7)); }
 .cross.reloading .c-re { opacity: 1; }
 /* the aimed grenade throw (G): two bracket arcs round the crosshair fill from below as the held left button gathers
-   the power (pale to amber to hot); at full power they glow and pulse. The metres to where the grenade will go off sit
-   to the right; the hint low and quiet, gone after a few seconds (it comes back with the next grenade taken). No ticks
-   and no "макс": the arcs say it. mp.js nadeAimTick fills the arcs. */
+   the power (white, the smoke ice-blue, the napalm orange); at full power they glow and pulse. The metres to where the
+   grenade will go off sit to the right; the hint low and quiet, gone after a few seconds (it comes back with the next
+   grenade taken). No ticks and no "макс": the arcs say it. The kind in hand is named by the grenade menu left of the
+   crosshair (.nade-menu, the flat-glass pass below). mp.js nadeAimTick fills the arcs. */
 .nade-ui { position: fixed; left: 50%; top: 50%; width: 120px; height: 120px; transform: translate(-50%, -50%); z-index: 6; pointer-events: none; font: 600 12px/1.3 var(--f-body); animation: ng-in .18s ease-out; }
 .nade-ui[hidden] { display: none; }
 @keyframes ng-in { from { opacity: 0; transform: translate(-50%, -50%) scale(1.25); } }
 .nade-ui .ng { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 0 1.5px rgba(0, 0, 0, .75)); }
 .ng path { fill: none; stroke-linecap: round; }
-.ng-track { stroke: rgba(255, 244, 220, .2); stroke-width: 3; }
+.ng-track { stroke: rgba(255, 255, 255, .22); stroke-width: 3; }
 .ng-fill { stroke: url(#ngGrad); stroke-width: 3.6; stroke-dasharray: 59.34; stroke-dashoffset: 59.34; }
-.nade-ui[data-full="1"] .ng-fill { filter: drop-shadow(0 0 3px rgba(255, 110, 40, .95)); animation: ng-pulse .5s ease-in-out infinite alternate; }
+.nade-ui[data-full="1"] .ng-fill { filter: drop-shadow(0 0 3px rgba(255, 255, 255, .9)); animation: ng-pulse .5s ease-in-out infinite alternate; }
 @keyframes ng-pulse { to { stroke-width: 4.6; } }
-.nade-read { position: absolute; left: calc(100% - 6px); top: 50%; transform: translateY(-50%); display: flex; align-items: baseline; gap: 2px; color: #fff3d6; text-shadow: 0 1px 3px rgba(0, 0, 0, .9); white-space: nowrap; }
+.nade-read { position: absolute; left: calc(100% - 6px); top: 50%; transform: translateY(-50%); display: flex; align-items: baseline; gap: 2px; color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, .75); white-space: nowrap; }
 .nade-read b { font: 700 15px/1 var(--f-body); font-variant-numeric: tabular-nums; letter-spacing: .02em; }
 .nade-read i { font: 600 10px/1 var(--f-body); font-style: normal; opacity: .75; }
-.nade-hint { position: absolute; left: 50%; top: calc(100% + 38px); transform: translateX(-50%); white-space: nowrap; color: rgba(255, 236, 196, .72); font: 500 11px/1.3 var(--f-body); text-shadow: 0 1px 3px rgba(0, 0, 0, .9); animation: nh-out .6s ease-in 3.5s forwards; }
+.nade-hint { position: absolute; left: 50%; top: calc(100% + 38px); transform: translateX(-50%); white-space: nowrap; color: rgba(255, 255, 255, .7); font: 500 11px/1.3 var(--f-body); text-shadow: 0 1px 3px rgba(0, 0, 0, .8); animation: nh-out .6s ease-in 3.5s forwards; }
 @keyframes nh-out { to { opacity: 0; } }
-.nade-kind { position: absolute; left: 50%; top: -22px; transform: translateX(-50%); font: 800 10px/1 var(--f-body); letter-spacing: .2em; text-transform: uppercase; color: #ffd27a; text-shadow: 0 1px 3px rgba(0, 0, 0, .9); white-space: nowrap; }
-.nade-ui[data-kind="smoke"] .nade-kind { color: #cfe0ee; }
 .nade-ui[data-kind="smoke"] .ng-fill { stroke: #cfe0ee; }
 .nade-ui[data-kind="smoke"] .ng-track { stroke: rgba(207, 224, 238, .22); }
 .nade-ui[data-kind="smoke"] .nade-read { color: #e8f1f8; }
 .nade-ui[data-kind="smoke"][data-full="1"] .ng-fill { filter: drop-shadow(0 0 3px rgba(190, 215, 235, .95)); }
-.nade-ui[data-kind="napalm"] .nade-kind { color: #ff8a4a; }
+.nade-ui[data-kind="napalm"] .ng-fill { stroke: #ff9a6a; }
+.nade-ui[data-kind="napalm"][data-full="1"] .ng-fill { filter: drop-shadow(0 0 3px rgba(255, 140, 90, .95)); }
+.nade-ui[data-kind="gl"] .ng { display: none; }   /* the RG-6's arc (mp.js glAimTick): no throw to charge, only the distance to the strike */
 @media (prefers-reduced-motion: reduce) { .nade-ui, .nade-ui[data-full="1"] .ng-fill { animation: none; } .nade-hint { animation-duration: .01s; } }
 
 /* start card */
@@ -131,6 +135,9 @@ button:focus-visible, a:focus-visible, .mini:focus-visible { outline: 2px solid 
     radial-gradient(135% 105% at 50% 46%, transparent 52%, color-mix(in srgb, var(--page) 80%, var(--ink)) 100%),
     var(--page); }
 .start-fx { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
+/* the card and the big map over a fight (the «?» and «Карта» buttons): above the HUD, the column of the event panels, the
+   labels in the world and the round's end (z 4–9), under the account, the settings and the credits (20–40) */
+.start, .bigmap { z-index: 10; }
 .start > .card { position: relative; z-index: 1; }
 .card { width: min(540px, 100%); padding: clamp(20px, 4vw, 32px); display: grid; gap: 16px; background: var(--panel-solid); backdrop-filter: none; -webkit-backdrop-filter: none; }   /* opaque: nothing to blur, and the loading bar redraws it */
 .card .eyebrow { font: 500 11px/1 var(--f-body); letter-spacing: .12em; text-transform: uppercase; color: var(--brick); }
@@ -236,18 +243,19 @@ button:focus-visible, a:focus-visible, .mini:focus-visible { outline: 2px solid 
 .mp-feed .mine { background: rgba(60, 130, 40, .75); } .mp-feed .dead { background: rgba(160, 30, 30, .75); } .mp-feed .sys { opacity: .8; font-weight: 500; }
 .mp-board, .mp-dead { position: fixed; inset: 0; display: grid; place-items: center; z-index: 8; }
 .mp-board { pointer-events: none; }
-.mp-dead { background: rgba(120, 0, 0, .35); }
-.mp-board .panel, .mp-dead .panel { padding: 16px 20px; min-width: 300px; display: grid; gap: 10px; }
-.mp-board h2, .mp-dead h2 { margin: 0; font: 500 18px/1.2 var(--f-display); }
+.mp-board .panel { padding: 16px 20px; min-width: 300px; display: grid; gap: 10px; }
+.mp-board h2 { margin: 0; font: 500 18px/1.2 var(--f-display); }
 
-.mp-dead .go { margin: 0; }
 #bLeave { display: none; }
 .mp #bLeave { display: inline-block; }
 .mp-teams { grid-column: 1 / 3; font: 600 14px/1.2 var(--f-body); }
 .mp-teams small { opacity: .8; font-weight: 500; }
-.mp-banner { position: fixed; left: 50%; top: 22%; transform: translateX(-50%); z-index: 9; padding: 14px 24px; border-radius: 10px; font: 700 22px/1.2 var(--f-display); color: #fff; background: var(--team); pointer-events: none; text-align: center; }
-.mp-at { display: grid; gap: 4px; font: 500 12px/1.2 var(--f-body); color: var(--muted); }
-.mp-at select { font: 500 14px/1.3 var(--f-body); padding: 7px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-solid); color: var(--ink); }
+/* the banner of an event or a new round (mp.js banner): a pane of the HUD's glass across the middle, its point in the
+   colour of the event (--ev, the event blocks set it), under the column of the event panels when they are up */
+.mp-banner { --ev: #fff; position: fixed; left: 50%; top: max(22%, calc(var(--ev-top) + var(--evh) + 14px)); transform: translateX(-50%); z-index: 9; display: flex; align-items: center; gap: 10px; box-sizing: border-box; width: max-content; max-width: calc(100vw - 32px); padding: 11px 18px 11px 15px; border: 1px solid var(--hud-line); border-radius: 14px; background: rgba(16, 20, 26, .5); box-shadow: none; color: #fff; font: 600 17px/1.25 var(--f-body); letter-spacing: .1em; text-transform: uppercase; text-align: center; text-wrap: balance; text-shadow: var(--hud-shade); pointer-events: none; backdrop-filter: var(--hud-blur); -webkit-backdrop-filter: var(--hud-blur); animation: bn-in .25s ease-out; }
+.mp-banner::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--ev); box-shadow: 0 0 10px var(--ev); }
+@keyframes bn-in { from { opacity: 0; translate: 0 8px; } }
+@media (max-width: 700px), (max-height: 500px) { .mp-banner { gap: 8px; padding: 9px 14px 9px 12px; font-size: 14px; letter-spacing: .08em; } }
 .mp-chat { position: fixed; left: 14px; bottom: 190px; width: min(420px, 60vw); z-index: 7; font: 500 13px/1.3 var(--f-body); color: #fff; text-shadow: 0 1px 3px #000; pointer-events: none; display: none; }
 .mp .mp-chat { display: block; }
 #mpChatLog { max-height: 150px; overflow: hidden; display: grid; gap: 2px; }
@@ -294,9 +302,16 @@ button:focus-visible, a:focus-visible, .mini:focus-visible { outline: 2px solid 
 .mp-scope .r1 { top: 50%; left: calc(50% + 6vmin); } .mp-scope .r2 { top: 50%; left: calc(50% + 12vmin); } .mp-scope .r3 { top: 50%; left: calc(50% + 18vmin); }
 .mp-scope em { left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px 0 0 -2px; border-radius: 50%; background: #e03528; box-shadow: 0 0 3px rgba(224, 53, 40, .7); }
 /* the red dot of a mounted collimator: the arms stay in view, only the dot replaces the crosshair */
-.mp-dot { position: fixed; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: #ff2a1a; box-shadow: 0 0 6px 2px rgba(255, 42, 26, .75), 0 0 18px 6px rgba(255, 42, 26, .28); pointer-events: none; z-index: 4; }
+.mp-dot { --rd: #ff2a1a; --rd1: rgba(255, 42, 26, .75); --rd2: rgba(255, 42, 26, .28); --rds: 6px; position: fixed; left: 50%; top: 50%; width: var(--rds); height: var(--rds); margin: calc(var(--rds) / -2) 0 0 calc(var(--rds) / -2); border-radius: 50%; background: var(--rd); box-shadow: 0 0 6px 2px var(--rd1), 0 0 18px 6px var(--rd2); pointer-events: none; z-index: 4; }   /* colour and size: Настройки → Оптика (mp.js applySights) */
 .mp-dot .dot-hint { position: absolute; left: 50%; top: 16px; transform: translateX(-50%); white-space: nowrap; font: 600 11px/1 'Segoe UI', system-ui, sans-serif; letter-spacing: .3px; color: rgba(255, 255, 255, .82); text-shadow: 0 1px 3px rgba(0, 0, 0, .9); transition: opacity .2s; }
 .mp-dot .dot-hint.cd { opacity: .35; }
+/* the illuminated reticle (Настройки → Оптика → Сетка): the thin lines, the dots and the range marks glow in the chosen
+   colour, the thick posts stay black; without the range marks (BDC) only the cross and the mil dots are left */
+.mp-scope[data-ret="red"] { --ret: #ff3b2a; --ret-glow: rgba(255, 59, 42, .75); }
+.mp-scope[data-ret="green"] { --ret: #46f05a; --ret-glow: rgba(70, 240, 90, .7); }
+.mp-scope[data-ret="red"] i, .mp-scope[data-ret="red"] s, .mp-scope[data-ret="green"] i, .mp-scope[data-ret="green"] s, .mp-scope[data-ret="green"] em { background: var(--ret); box-shadow: 0 0 3px var(--ret-glow); }
+.mp-scope[data-ret="red"] s.b1::after, .mp-scope[data-ret="red"] s.b3::after, .mp-scope[data-ret="green"] s.b1::after, .mp-scope[data-ret="green"] s.b3::after { color: var(--ret); text-shadow: 0 0 3px var(--ret-glow); }
+.mp-scope.nobdc s.b1, .mp-scope.nobdc s.b2, .mp-scope.nobdc s.b3 { display: none; }
 .mp-scope .sc-mag { left: 50%; top: calc(50% + 30vmin); transform: translateX(-50%); background: none; font: 600 12px/1 'Segoe UI', system-ui, sans-serif; letter-spacing: .5px; color: rgba(225, 230, 235, .8); text-shadow: 0 1px 2px rgba(0, 0, 0, .8); }
 .mp-settings { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; background: rgba(0, 0, 0, .45); padding: 12px; }
 .mp-settings[hidden] { display: none; }
@@ -305,6 +320,9 @@ button:focus-visible, a:focus-visible, .mini:focus-visible { outline: 2px solid 
 .mp-settings h3 { margin: 4px 0 0; font: 500 12px/1.3 var(--f-body); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .set-group { display: grid; gap: 10px; } .set-row { display: grid; grid-template-columns: 190px 1fr 64px; gap: 10px; align-items: center; font: 500 14px/1.3 var(--f-body); }
 .set-row.check { grid-template-columns: auto 1fr; } .set-row b { text-align: right; font-weight: 600; }
+/* the columns may shrink below their content, the slider with them, so a long label never pushes the panel wider than
+   the screen; on a phone the label of a slider takes a line of its own above it (the 560px rule below) */
+.set-pane, .set-group { grid-template-columns: minmax(0, 1fr); } .set-row input[type="range"] { min-width: 0; } .set-row > span { min-width: 0; overflow-wrap: break-word; hyphens: auto; }
 .set-row.swatches, .set-row.sel { grid-template-columns: 190px 1fr; }
 .set-row select { font: 500 14px/1.3 var(--f-body); padding: 7px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-solid); color: var(--ink); min-width: 0; }
 .set-row select:focus { outline: 2px solid var(--brick); outline-offset: 0; border-color: transparent; }
@@ -329,11 +347,50 @@ button:focus-visible, a:focus-visible, .mini:focus-visible { outline: 2px solid 
 .mp-settings footer { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding-top: 12px; border-top: 1px solid var(--line); }
 .set-note { margin: 0; font: 400 12px/1.35 var(--f-body); color: var(--muted); }
 .set-key .btn.waiting { outline: 2px solid var(--brick); outline-offset: 1px; color: var(--brick); }
-@media (max-width: 560px) { .set-row { grid-template-columns: 1fr 1fr 52px; } .set-row.sel, .set-row.swatches { grid-template-columns: 1fr; } .set-keys { grid-template-columns: 1fr; } .set-tab { padding: 10px 9px 12px; font-size: 12.5px; gap: 5px; } .set-tab svg { width: 14px; height: 14px; } .set-note { display: none; } }
-.mp-dead { pointer-events: none; place-items: end center; padding-bottom: 96px; background: linear-gradient(transparent 55%, rgba(120, 0, 0, .5)); }
-.mp-dead .panel { pointer-events: auto; text-align: center; }
-.mp-dead#mpOver { pointer-events: auto; place-items: center; padding: 0; background: rgba(0, 0, 0, .55); }
-.mp-spec { font: 500 14px/1.3 var(--f-body); color: var(--muted); min-height: 1.3em; }
+/* Настройки → Прицел and Оптика: the previews, the ready crosshairs, the shapes, a colour of one's own, the code */
+.cross-prev { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); height: 88px; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); }
+.cross-prev > div { position: relative; }
+.cross-prev .cp-sky { background: linear-gradient(180deg, #a9cbe6, #dfeaf1); }
+.cross-prev .cp-leaf { background: radial-gradient(circle at 30% 35%, #8db35f 0 18%, transparent 19%), radial-gradient(circle at 72% 68%, #4f7a33 0 22%, transparent 23%), linear-gradient(160deg, #6f9a48, #3b5f2a); }
+.cross-prev .cp-wall { background: repeating-linear-gradient(0deg, #2a2d31 0 13px, #24272b 13px 14px), #2a2d31; }
+.cross.preview { position: absolute; z-index: 0; }
+@media (min-height: 560px) { .cross-prev { position: sticky; top: -16px; z-index: 2; box-shadow: 0 8px 14px -10px rgba(0, 0, 0, .45); } }
+.set-presets { display: flex; flex-wrap: wrap; gap: 6px; }
+.set-presets .btn { border-radius: 999px; padding: 7px 12px; }
+.set-seg { display: flex; flex-wrap: wrap; gap: 6px; }
+.set-seg button { min-width: 38px; height: 34px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--ink); font: 500 13px/1 var(--f-body); cursor: pointer; display: inline-grid; place-items: center; }
+.set-seg button.ico { padding: 0 8px; }
+.set-seg button svg { width: 20px; height: 20px; }
+.set-seg button:hover { background: var(--line); }
+.set-seg button[aria-pressed="true"] { border-color: var(--brick); color: var(--brick); box-shadow: inset 0 0 0 1px var(--brick); }
+.sw-pick { position: relative; display: inline-block; box-sizing: border-box; background: conic-gradient(#ff4d4d, #ffd84d, #6dff4d, #4dfff0, #4d6dff, #e04dff, #ff4d4d); }
+.sw-pick::after { content: ""; position: absolute; inset: 4px; border-radius: 50%; background: var(--pick, #fff); box-shadow: 0 0 0 1px rgba(0, 0, 0, .3); }
+.sw-pick input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: 0; padding: 0; }
+.sw-pick:focus-within { outline: 2px solid var(--brick); outline-offset: 2px; }
+.set-code { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin: 0; }
+.set-code input { font: 500 13px/1.3 ui-monospace, 'Cascadia Mono', Consolas, monospace; padding: 7px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-solid); color: var(--ink); min-width: 0; }
+.set-code input:focus { outline: 2px solid var(--brick); outline-offset: 0; border-color: transparent; }
+.set-hint.bad { color: var(--brick); font-weight: 600; }
+.set-sub-reset { justify-self: start; }
+/* the «Графика» tab (src/game/gfx-panel.js): a knob that does nothing now (the lamp shadows without the sun's) is dimmed;
+   the note of what waits for a reload of the page, with its button */
+.set-row.off { opacity: .45; } .set-row.off input, .set-row.off button { cursor: not-allowed; }
+.set-reload { display: grid; gap: 8px; justify-items: start; }
+.scope-prev { display: grid; grid-template-columns: 1fr 1fr; height: 88px; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); }
+.scope-prev .sp-red { position: relative; background: linear-gradient(180deg, #8fb2cf, #c9d8e2 60%, #6d7f64 61%, #55684c); }
+.scope-prev .sp-dot { --rd: #ff2a1a; --rd1: rgba(255, 42, 26, .75); --rd2: rgba(255, 42, 26, .28); --rds: 6px; position: absolute; left: 50%; top: 50%; width: var(--rds); height: var(--rds); margin: calc(var(--rds) / -2) 0 0 calc(var(--rds) / -2); border-radius: 50%; background: var(--rd); box-shadow: 0 0 6px 2px var(--rd1), 0 0 18px 6px var(--rd2); }
+.scope-prev .sp-ret { position: relative; background: radial-gradient(circle at 50% 50%, #b9c9d4 0, #93a7b5 52%, #0b0d0f 54%); --ret: rgba(10, 10, 10, .9); --ret-glow: transparent; }
+.scope-prev[data-ret="red"] .sp-ret { --ret: #ff3b2a; --ret-glow: rgba(255, 59, 42, .75); }
+.scope-prev[data-ret="green"] .sp-ret { --ret: #46f05a; --ret-glow: rgba(70, 240, 90, .7); }
+.scope-prev .sp-ret i, .scope-prev .sp-ret s, .scope-prev .sp-ret b { position: absolute; background: var(--ret); box-shadow: 0 0 3px var(--ret-glow); }
+.scope-prev .sp-ret i.h { left: 18%; right: 18%; top: 50%; height: 1px; }
+.scope-prev .sp-ret i.v { top: 8%; bottom: 8%; left: 50%; width: 1px; }
+.scope-prev .sp-ret b.sp-c { left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px 0 0 -2px; border-radius: 50%; background: #e03528; }
+.scope-prev[data-ret="green"] .sp-ret b.sp-c { background: var(--ret); }
+.scope-prev .sp-ret s { left: 50%; width: 9px; height: 1px; margin-left: -4.5px; }
+.scope-prev .sp-ret s.b1 { top: 60%; } .scope-prev .sp-ret s.b2 { top: 68%; } .scope-prev .sp-ret s.b3 { top: 77%; }
+.scope-prev.nobdc .sp-ret s { display: none; }
+@media (max-width: 560px) { .set-row { grid-template-columns: minmax(0, 1fr) 64px; row-gap: 4px; } .set-row > span:first-child { grid-column: 1 / -1; } .set-row.sel, .set-row.swatches { grid-template-columns: 1fr; } .set-keys { grid-template-columns: 1fr; } .set-tab { padding: 10px 9px 12px; font-size: 12.5px; gap: 5px; } .set-tab svg { width: 14px; height: 14px; } .set-note { display: none; } }
 .mp-flash { position: fixed; inset: 0; z-index: 9; background: #fff; opacity: 0; pointer-events: none; transition: opacity .2s; }
 .mp-flash[hidden] { display: none; }
 /* the orange edge of the screen while burning in the napalm (mp.js, the fire's hurt) */
@@ -348,11 +405,6 @@ button:focus-visible, a:focus-visible, .mini:focus-visible { outline: 2px solid 
 .nade-warn svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .nade-warn i { display: none; }
 .nade-warn[data-edge="1"] i { display: block; position: absolute; left: 50%; top: 50%; width: 15px; height: 15px; margin: -7.5px; background: currentColor; clip-path: polygon(0 0, 100% 50%, 0 100%); transform: rotate(var(--ang)) translateX(31px); }
-.mp-dead:not(#mpOver) { padding-bottom: 84px; }
-.mp-dead:not(#mpOver) .panel { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: center; min-width: 0; max-width: min(700px, 94vw); padding: 10px 14px; }
-.mp-dead:not(#mpOver) h2 { font-size: 16px; } .mp-dead:not(#mpOver) .mp-spec { flex-basis: 100%; }
-.mp-dead:not(#mpOver) .go { padding: 10px 14px; font-size: 15px; } #mpLeave { display: none; }
-.mp-dead#mpOver #mpLeave { display: none; }
 body.dead .mp-stat { display: none; }
 
 /* hints, help, the end of a round */
@@ -369,7 +421,7 @@ body.dead .mp-stat { display: none; }
 .end-row.me { background: rgba(164, 67, 47, .16); font-weight: 700; }
 #mpEndNext { color: var(--muted); font: 500 13px/1.3 var(--f-body); text-align: center; }
 @media (max-width: 560px) { .end-row { grid-template-columns: 1fr 44px 44px 44px 0 0; } .end-row span:nth-child(n+5) { display: none; } }
-#bHint { display: none; } .mp #bHint { display: inline-block; }
+#bHint { display: none; } .mp #bHint { display: inline-flex; }
 .mp-tag.tf { background: rgba(60, 60, 60, .7); } .end-row.tf { border-left: 4px solid #8a8a8a; }
 .mp-end h2.tf { background: #5a5f66; }
 .train { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .train label { display: grid; gap: 3px; font: 500 12px/1.2 var(--f-body); color: var(--muted); }
@@ -617,6 +669,28 @@ label.chk { display: flex; align-items: center; gap: 8px; font-size: 13px; color
   .inv-stats { gap: 8px; }
   .inv-help { display: none; }
 }
+/* a phone held sideways (a low screen): the two columns stay, the weapon cards and the item card get low, the backpack
+   takes 6 cells a row instead of 10, so a cell stays big enough for a finger and its label, and the body scrolls */
+@media (max-height: 500px) {
+  #mpInv .panel { padding: 0 14px 10px; }
+  #mpInv header { margin: 0 -14px; padding: 8px 14px; }
+  #mpInv header h2 { font-size: 16px; }
+  #mpInvBody { grid-template-columns: minmax(220px, 320px) minmax(0, 1fr); gap: 10px 16px; padding-top: 10px; }
+  .inv-col { gap: 10px; }
+  .inv-ws { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .inv-w { grid-template-columns: minmax(0, 1fr) 48px; grid-template-rows: 50px auto; padding: 6px 10px 11px; }
+  .inv-w > .inv-pic { height: 50px; }
+  .inv-w .inv-att { width: 48px; height: 48px; }
+  .inv-hand { right: 64px; }
+  .inv-w-mag { right: 68px; }
+  .inv-belt { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  .inv-pack { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; }
+  .inv-card { grid-template-columns: minmax(0, 1fr); height: auto; min-height: 0; }
+  .inv-card-pic { display: none; }
+  .inv-card-txt { grid-area: auto; }
+  .inv-card-hint { grid-area: auto; white-space: normal; }
+  .inv-help { display: none; }
+}
 @media (prefers-reduced-motion: reduce) { .inv-slot, .inv-hpbar i { transition: none; } .inv-hp[data-hp="low"] b { animation: none; } }
 .mp-itemhint { position: fixed; left: 50%; bottom: 132px; transform: translateX(-50%); z-index: 6; background: var(--glass); border: 1px solid var(--glass-line); padding: 6px 12px; border-radius: 8px; font: 600 13px/1.3 var(--f-body); color: #fff; pointer-events: none; }
 .mp-itemhint[hidden] { display: none; }
@@ -636,16 +710,16 @@ label.chk { display: flex; align-items: center; gap: 8px; font-size: 13px; color
 /* the bar of buttons hides while the mouse is captured: Esc brings it back */
 body.mp .bar { transition: opacity .25s; } body.mp:has(#view.locked) .bar { opacity: 0; pointer-events: none; }
 body.mp .bar { background: var(--glass); border-color: var(--glass-line); color: #fff; backdrop-filter: blur(10px); } body.mp .bar .btn { color: #fff; border-color: var(--glass-line); } body.mp .bar .btn:hover { background: rgba(255, 255, 255, .16); } body.mp .bar kbd { color: rgba(255, 255, 255, .6); }
-.mp-chat .line b, .mp-banner { text-shadow: none; }
+.mp-chat .line b { text-shadow: none; }
 /* windows: settings, statistics, leaders, keys, the round, the table of the score */
 .mp-settings, .mp-end { background: rgba(8, 12, 18, .55); backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px); animation: veil-in .18s ease-out; }
 @keyframes veil-in { from { opacity: 0; } } @keyframes pop-in { from { opacity: 0; transform: translateY(10px) scale(.98); } }
-.mp-settings .panel, .mp-end .panel, .mp-board .panel, .mp-dead .panel { border-radius: 16px; border: 1px solid var(--line); box-shadow: 0 24px 70px rgba(0, 0, 0, .38); animation: pop-in .2s ease-out; }
+.mp-settings .panel, .mp-end .panel, .mp-board .panel { border-radius: 16px; border: 1px solid var(--line); box-shadow: 0 24px 70px rgba(0, 0, 0, .38); animation: pop-in .2s ease-out; }
 /* box-sizing и min-width: 0 — как у .card: padding внутри ширины, иначе на телефоне панель вылезает за экран */
 .mp-settings .panel { box-sizing: border-box; width: min(680px, 100%); min-width: 0; padding: 0 22px 16px; }
 .mp-settings header { position: relative; z-index: 2; margin: 0 -22px; padding: 16px 22px 12px; background: var(--panel-solid); border-bottom: 1px solid var(--line); border-radius: 16px 16px 0 0; }
 /* без декоративной полоски header::after: под таб-баром она читалась как второй активный таб */
-.mp-settings h2, .mp-end h2, .mp-board h2, .mp-dead h2 { letter-spacing: -.005em; } .mp-settings h2 { font: 700 21px/1.2 var(--f-display); }
+.mp-settings h2, .mp-end h2, .mp-board h2 { letter-spacing: -.005em; } .mp-settings h2 { font: 700 21px/1.2 var(--f-display); }
 .mp-settings header .btn { border-radius: 999px; padding: 8px 14px; }
 .mp-settings h3 { margin: 10px 0 2px; color: var(--brick); font-weight: 600; }
 .set-tabs { margin: 0 -22px; padding: 0 14px; }
@@ -656,7 +730,7 @@ body.mp .bar { background: var(--glass); border-color: var(--glass-line); color:
 .st-row { padding: 7px 10px; }   /* the leaderboard rows carry their own padding in the leaderboard block */
 .st-weapons .st-w i { background: linear-gradient(90deg, var(--brick), #d8725a); }
 /* the table of the score (Tab) */
-.mp-board .panel, .mp-dead .panel { background: var(--glass); color: #fff; border: 1px solid var(--glass-line); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+.mp-board .panel { background: var(--glass); color: #fff; border: 1px solid var(--glass-line); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
 .mp-board { z-index: 9; }   /* above the death card: the held table is readable while you wait to respawn */
 .mp-board .panel { pointer-events: auto; width: min(680px, 94vw); min-width: 0; padding: 0; gap: 0; overflow: hidden; }
 .bd-head { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 14px 18px 12px; border-bottom: 1px solid var(--glass-line); background: rgba(255, 255, 255, .05); }
@@ -702,15 +776,9 @@ body.mp .bar { background: var(--glass); border-color: var(--glass-line); color:
   .bd-cols { font-size: 9px; letter-spacing: .02em; }
   .bd-head { flex-wrap: wrap; }
 }
-/* death: a dark card with a big red caption */
-.mp-dead:not(#mpOver) .panel { background: rgba(18, 8, 8, .78); border-color: rgba(255, 90, 80, .35); } .mp-dead h2 { font: 700 20px/1.2 var(--f-display); }
-.mp-dead .mp-spec { color: rgba(255, 255, 255, .7); } .mp-dead #mpSpecCam { background: rgba(255, 255, 255, .1); color: #fff; border-color: var(--glass-line); } .mp-dead #mpSpecCam:hover { background: rgba(255, 255, 255, .22); } .mp-dead #mpSpecCam[aria-pressed="true"] { background: rgba(255, 90, 80, .3); border-color: rgba(255, 90, 80, .5); color: #fff; } .mp-at { color: rgba(255, 255, 255, .7); } .mp-at select { background: rgba(255, 255, 255, .1); color: #fff; border-color: var(--glass-line); } .mp-at select option { color: #111; }
-.mp-dead { background: radial-gradient(ellipse at center, transparent 35%, rgba(120, 0, 0, .55)); }
-.mp-dead#mpOver .panel { background: var(--panel-solid); color: var(--ink); }
 .mp-end .panel { border-radius: 16px; padding: 20px 24px; } .mp-end h2 { border-radius: 10px; letter-spacing: .01em; }
 .end-row.me { background: rgba(164, 67, 47, .18); box-shadow: inset 3px 0 0 var(--brick); }
 .mp-hints span { background: var(--glass); border: 1px solid var(--glass-line); border-radius: 7px; padding: 5px 10px; backdrop-filter: blur(8px); }
-.mp-banner { border-radius: 12px; box-shadow: var(--shadow); letter-spacing: .01em; animation: pop-in .25s ease-out; }
 /* the start card */
 .card { width: min(620px, 100%); border-radius: 18px; box-shadow: 0 24px 70px rgba(0, 0, 0, .28); }
 .play { gap: 10px; }
@@ -755,87 +823,345 @@ body.mp .bar { background: var(--glass); border-color: var(--glass-line); color:
 .play .player label.chk { align-self: end; padding-bottom: 8px; }
 @media (max-width: 560px) { .play .player { grid-template-columns: 1fr; } .play .step-head h2 { font-size: 19px; } .choice { padding: 13px 40px 13px 14px; } }
 
-/* ================= game interface, third pass: the arena console =================
-   All combat reading sits in one bottom console: health | rounds and the reload bar | grenades and med kits.
-   Above it a belt of weapon cards with silhouettes; the player's chip and the kill feed move to the top left. */
-/* the console */
-.mp-stat { left: 50%; right: auto; bottom: 18px; transform: translateX(-50%); width: min(660px, 94vw); grid-template-columns: 185px minmax(0, 1fr) 150px; gap: 20px; align-items: center; padding: 14px 20px; border-radius: 16px; }
-.mp-stat::before { content: ""; position: absolute; left: 12%; right: 12%; top: -1px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, transparent, rgba(224, 70, 58, .85), transparent); }
-.mp-vitals { display: grid; grid-template-columns: 1fr; gap: 5px; align-items: center; }
-.mp-vitals > small { font: 600 8.5px/1 var(--f-body); letter-spacing: .18em; opacity: .55; }
-.mp-vitals .mp-hpn b { font-size: 29px; }
-.mp-vitals .mp-hp { height: 8px; }
-.mp-gun { display: grid; grid-template-columns: 1fr; grid-template-areas: none; justify-items: center; text-align: center; row-gap: 6px; border-inline: 1px solid rgba(255, 255, 255, .1); padding-inline: 14px; }
-.mp-gun #mpWeapon { grid-area: auto; font: 600 9.5px/1 var(--f-body); letter-spacing: .2em; opacity: .6; }
-.mp-stat .mp-gun #mpAmmo { grid-area: auto; grid-column: auto; font: 700 32px/1 var(--f-display); }
-.mp-stat .mp-gun #mpAmmo[data-reload="1"] { font: 600 14px/2.3 var(--f-body); letter-spacing: .08em; text-transform: uppercase; color: var(--warn); }
-.mp-rl { width: 150px; max-width: 100%; height: 3px; border-radius: 2px; background: rgba(255, 255, 255, .12); overflow: hidden; }
-.mp-rl i { display: block; height: 100%; width: 0; background: var(--warn); }
-/* grenades and med kits: square chips with a count badge and the key */
-.mp-items { display: flex; gap: 10px; justify-content: flex-end; }
-.mp-it { position: relative; width: 56px; height: 56px; border-radius: 12px; border: 1px solid var(--glass-line); background: rgba(255, 255, 255, .06); display: grid; place-items: center; }
-.mp-it svg { width: 24px; height: 24px; fill: none; stroke: rgba(255, 255, 255, .85); stroke-width: 1.7; }
-.mp-it .cnt { position: absolute; right: -5px; top: -6px; font: 700 10px/1 var(--f-body); font-variant-numeric: tabular-nums; background: var(--warn); color: #1a1206; border-radius: 999px; padding: 3px 6px; }
-.mp-it kbd { position: absolute; left: 5px; bottom: 4px; font: 700 8.5px/1 var(--f-body); color: rgba(255, 255, 255, .55); }
-.mp-it[data-empty="1"] { opacity: .45; } .mp-it[data-empty="1"] .cnt { background: rgba(255, 255, 255, .25); color: #fff; }
-#mpSmokeBox svg { stroke: #b9c9d6; } #mpSmokeBox .cnt { background: #9fb4c4; color: #10141a; }
-#mpNapalmBox svg { stroke: #ff8a4a; } #mpNapalmBox .cnt { background: #ff6a2a; color: #1a0d06; }
-/* the weapon belt above the console */
-.mp-slots { position: absolute; left: 50%; bottom: 128px; transform: translateX(-50%); display: flex; gap: 8px; align-items: flex-end; opacity: 0; translate: 0 12px; pointer-events: none; transition: opacity .22s ease, translate .22s ease; }   /* the belt hides itself after the choice: src/game/mp.js shows it on a switch or the wheel */
+/* ================= game interface, fourth pass: flat glass =================
+   The fight's HUD is flat, translucent glass that leaves the view open: no console across the bottom of the screen,
+   the corners carry it. Health bottom left; the grenades, the med kits, the weapon and its rounds bottom right; the
+   player's chip and the kill feed top left; the score a slim plate at the top; the street, ping, the heading, the
+   coordinates and the performance line small and quiet under the minimap, top right. Every block is a thin pane of
+   frosted glass — a light smoke tint, a hairline edge, no shadow, no gradient — with white type; colour only where it
+   means something (low health, an empty magazine, the kind of a grenade). The weapon belt shows over the weapon block
+   on a switch. G takes a grenade and opens the grenade menu left of the crosshair (mp.js nadeMenu). Esc frees the mouse
+   and opens the menu: the button bar becomes a column of the same glass in the middle of the screen over a light veil. */
+:root {
+  --hud-glass: rgba(16, 20, 26, .26);
+  --hud-glass-on: rgba(255, 255, 255, .16);
+  --hud-line: rgba(255, 255, 255, .15);
+  --hud-dim: rgba(255, 255, 255, .64);
+  --hud-faint: rgba(255, 255, 255, .42);
+  --hud-blur: blur(14px) saturate(1.2);
+  --hud-low: #ff6b5e;
+  --hud-mid: #ffd36b;
+  --hud-good: #7be08a;
+  --hud-shade: 0 1px 2px rgba(0, 0, 0, .4);
+  --hud-l: max(18px, env(safe-area-inset-left, 0px));
+  --hud-r: max(18px, env(safe-area-inset-right, 0px));
+  --hud-b: calc(18px + env(safe-area-inset-bottom, 0px));
+  --mm: clamp(110px, 17vw, 190px);   /* the side of the minimap canvas (.mini canvas) */
+}
+/* the glass every block of the fight is made of */
+.mp-vitals, .mp-gun, .mp-it, .mp-me, .mp-teams, .mp-feed div, .mp-hints span, .mp-itemhint, .mp-slots span, .mp-voice .mic, .nade-menu, body.mp .mini, body.mp .bar, body.mp .plate {
+  background: var(--hud-glass); border: 1px solid var(--hud-line); box-shadow: none;
+  backdrop-filter: var(--hud-blur); -webkit-backdrop-filter: var(--hud-blur);
+}
+.mp-hud { color: #fff; text-shadow: var(--hud-shade); }
+
+/* the bottom row: a frame-less strip from corner to corner, its blocks in the corners */
+.mp-stat { left: var(--hud-l); right: var(--hud-r); bottom: var(--hud-b); width: auto; transform: none; display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.mp-stat::before { content: none; }
+/* health: the number and a thin bar, white; yellow from 60, red from 25 */
+.mp-vitals { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 12px; width: 220px; box-sizing: border-box; padding: 9px 14px; border-radius: 12px; }
+.mp-stat .mp-hpn { display: flex; align-items: baseline; gap: 3px; }
+.mp-stat .mp-hpn b { font: 600 26px/1 var(--f-body); font-variant-numeric: tabular-nums; letter-spacing: -.01em; min-width: 2ch; }
+.mp-stat .mp-hpn i { font: 600 10px/1 var(--f-body); font-style: normal; letter-spacing: .12em; color: var(--hud-dim); opacity: 1; }
+.mp-stat .mp-hp { height: 4px; border-radius: 2px; background: rgba(255, 255, 255, .16); box-shadow: none; overflow: hidden; }
+.mp-stat .mp-hp i { border-radius: 2px; background: #fff; transition: width .18s, background-color .3s; }
+.mp-stat[data-hp="mid"] .mp-hp i { background: var(--hud-mid); }
+.mp-stat[data-hp="low"] .mp-hp i { background: var(--hud-low); } .mp-stat[data-hp="low"] .mp-hpn b { color: var(--hud-low); }
+/* the right corner: the grenades and the med kits over the weapon */
+.mp-arms { display: grid; justify-items: end; gap: 8px; }
+.mp-gun { display: grid; grid-template-columns: auto; grid-template-areas: none; justify-items: end; text-align: right; row-gap: 5px; min-width: 150px; box-sizing: border-box; padding: 9px 14px 10px; border-radius: 12px; }
+.mp-stat .mp-gun #mpWeapon { grid-area: auto; font: 600 10px/1 var(--f-body); letter-spacing: .16em; text-transform: uppercase; color: var(--hud-dim); opacity: 1; }
+.mp-stat .mp-gun #mpAmmo { grid-area: auto; grid-column: auto; display: flex; align-items: baseline; gap: 6px; font: inherit; color: #fff; }
+.mp-ammo b { font: 600 30px/1 var(--f-body); font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+.mp-stat .mp-ammo small { grid-column: auto; font: 500 14px/1 var(--f-body); font-variant-numeric: tabular-nums; color: var(--hud-dim); opacity: 1; }
+.mp-ammo small::before { content: "/ "; }
+.mp-ammo small:empty { display: none; }
+.mp-stat .mp-gun #mpAmmo[data-empty="1"] b { color: var(--hud-low); }
+.mp-stat .mp-gun #mpAmmo[data-reload="1"] b { font: 600 12px/30px var(--f-body); letter-spacing: .14em; text-transform: uppercase; color: var(--hud-dim); }
+.mp-rl { width: 100%; height: 2px; border-radius: 1px; background: rgba(255, 255, 255, .14); overflow: hidden; opacity: 0; transition: opacity .2s; }
+.mp-gun:has(#mpAmmo[data-reload="1"]) .mp-rl { opacity: 1; }
+.mp-rl i { display: block; height: 100%; width: 0; background: #fff; }
+.mp-items { display: flex; gap: 6px; justify-content: flex-end; }
+.mp-it { position: relative; width: auto; height: 34px; box-sizing: border-box; display: flex; align-items: center; gap: 7px; padding: 0 9px; border-radius: 10px; }
+.mp-it svg { width: 16px; height: 16px; fill: none; stroke: #fff; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.mp-stat .mp-it .cnt { position: static; padding: 0; border-radius: 0; background: none; color: #fff; font: 600 13px/1 var(--f-body); font-variant-numeric: tabular-nums; }
+.mp-it kbd { position: static; font: 600 9.5px/1 var(--f-body); color: var(--hud-dim); padding: 3px 5px; border: 1px solid var(--hud-line); border-radius: 4px; }
+.mp-it[data-empty="1"] { opacity: .5; }
+/* the med kit spent by itself (Настройки → Игра → Автоаптечка): a small green «авто» over the chip (mp.js medsBadge) */
+.mp-it[data-auto="1"]::after { content: "авто"; position: absolute; right: -4px; top: -7px; padding: 2px 4px; border-radius: 5px; background: #3f9b58; color: #fff; font: 700 8px/1 var(--f-body); letter-spacing: .05em; text-transform: uppercase; box-shadow: 0 1px 3px rgba(0, 0, 0, .45); pointer-events: none; }
+/* the grenades: one chip, the three kinds with their counts, the one G takes next lit */
+.mp-nadeset { gap: 2px; padding: 0 8px 0 3px; }
+.mp-nd { display: flex; align-items: center; gap: 4px; padding: 4px 6px; border-radius: 7px; color: var(--hud-dim); transition: background-color .15s, color .15s; }
+.mp-nd svg { stroke: currentColor; }
+.mp-stat .mp-nd .cnt { color: inherit; font-size: 12px; }
+.mp-nd.sel { background: var(--hud-glass-on); color: #fff; }
+.mp-nd[data-empty="1"] { opacity: .4; }
+.mp-nd[data-kind="smoke"] svg { stroke: #cfe0ee; } .mp-nd[data-kind="napalm"] svg { stroke: #ff9a6a; }
+.mp-nadeset kbd { margin-left: 5px; }
+
+/* the weapon belt: over the weapon block, shown on a switch, then it fades (mp.js slotsT) */
+.mp-slots { position: absolute; left: auto; right: var(--hud-r); bottom: calc(var(--hud-b) + 126px); transform: none; display: flex; gap: 6px; align-items: flex-end; opacity: 0; translate: 0 8px; pointer-events: none; transition: opacity .22s ease, translate .22s ease; }
 .mp-slots.show { opacity: 1; translate: 0 0; pointer-events: auto; }
-.mp-slots span { position: relative; width: 62px; height: 60px; padding: 0; border-radius: 12px; background: rgba(13, 17, 24, .5); border: 1px solid rgba(255, 255, 255, .12); display: grid; place-items: center; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); transition: height .15s, background .2s, border-color .2s; }
-.mp-slots span svg { width: 40px; height: 20px; fill: rgba(255, 255, 255, .62); }
-.mp-slots span b { position: absolute; left: 6px; top: 5px; font: 700 9px/1 var(--f-body); color: rgba(255, 255, 255, .5); }
-.mp-slots span i { position: absolute; right: 6px; bottom: 4px; font: 600 8.5px/1 var(--f-body); font-variant-numeric: tabular-nums; color: rgba(255, 255, 255, .4); opacity: 1; }
-.mp-slots span.on { height: 70px; background: rgba(30, 22, 16, .72); border-color: rgba(240, 180, 41, .75); box-shadow: 0 0 18px rgba(240, 180, 41, .28), 0 10px 24px rgba(0, 0, 0, .45); color: inherit; }
-.mp-slots span.on svg { fill: var(--warn); }
-.mp-slots span.on b { color: var(--warn); } .mp-slots span.on i { color: rgba(240, 180, 41, .8); opacity: 1; }
+.mp-slots span { position: relative; width: 58px; height: 38px; padding: 0; border-radius: 9px; display: grid; place-items: center; color: inherit; transition: background-color .2s, border-color .2s; }
+.mp-slots span svg { width: 36px; height: 18px; fill: var(--hud-dim); }
+.mp-slots span b { position: absolute; left: 5px; top: 4px; font: 600 9px/1 var(--f-body); color: var(--hud-faint); }
+.mp-slots span i { position: absolute; right: 5px; bottom: 3px; font: 500 8.5px/1 var(--f-body); font-style: normal; font-variant-numeric: tabular-nums; color: var(--hud-faint); opacity: 1; }
+.mp-slots span.on { background: var(--hud-glass-on); border-color: rgba(255, 255, 255, .5); box-shadow: none; color: inherit; }
+.mp-slots span.on svg { fill: #fff; } .mp-slots span.on b, .mp-slots span.on i { color: #fff; }
 body.dead .mp-slots { display: none; }
-/* the player's chip: name, team colour, kills · deaths */
-.mp-me { position: absolute; left: 16px; top: 14px; display: flex; align-items: center; gap: 9px; padding: 8px 13px; border-radius: 12px; background: var(--glass); border: 1px solid var(--glass-line); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); box-shadow: var(--shadow); }
-.mp-me .dot { width: 9px; height: 9px; border-radius: 50%; background: #8a8a8a; flex: none; }
-.mp-me > b { font: 600 13.5px/1 var(--f-body); max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mp-me .kd { font: 600 12px/1 var(--f-body); font-variant-numeric: tabular-nums; color: rgba(255, 255, 255, .75); border-left: 1px solid var(--glass-line); padding-left: 9px; }
-.mp-me .kd small { display: block; font: 500 8px/1 var(--f-body); letter-spacing: .1em; opacity: .55; margin-bottom: 3px; }
-/* ping and fps: a quiet line in the corner */
-.mp-sys { position: absolute; right: 18px; bottom: 14px; display: flex; gap: 8px; font: 500 9.5px/1 var(--f-body); letter-spacing: .06em; color: rgba(255, 255, 255, .6); text-shadow: 0 1px 3px #000, 0 0 6px rgba(0, 0, 0, .8); }
-.mp-sys span:empty { display: none; }
-/* the kill feed under the player's chip, on the left */
-.mp-feed { left: 16px; right: auto; top: 96px; justify-items: start; max-width: min(380px, 60vw); }
-.mp-feed div { animation: feed-in-l .22s ease-out; }
+
+/* the top left: the player's chip, the radio line and the kill feed under them */
+.mp-me { position: absolute; left: var(--hud-l); top: 14px; display: flex; align-items: center; gap: 9px; padding: 7px 12px; border-radius: 10px; }
+.mp-me .dot { width: 8px; height: 8px; border-radius: 50%; background: #8a8a8a; flex: none; }
+.mp-me > b { font: 600 13px/1 var(--f-body); max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mp-me .kd { font: 600 12px/1 var(--f-body); font-variant-numeric: tabular-nums; color: var(--hud-dim); border-left: 1px solid var(--hud-line); padding-left: 9px; }
+.mp-me .kd small { display: block; font: 500 8px/1 var(--f-body); letter-spacing: .1em; opacity: .7; margin-bottom: 3px; }
+.mp-voice { left: var(--hud-l); top: 60px; text-shadow: var(--hud-shade); }
+.mp-voice .mic { padding: 4px 9px; border-radius: 7px; }
+.mp-feed { left: var(--hud-l); right: auto; top: 96px; justify-items: start; gap: 4px; max-width: min(380px, 60vw); font: 500 12.5px/1.25 var(--f-body); }
+.mp-feed div { padding: 5px 10px; border-radius: 8px; border-left-width: 2px; animation: feed-in-l .22s ease-out; }
+.mp-feed .mine, .mp-feed .dead { background: var(--hud-glass); }
+.mp-feed .mine { border-left-color: var(--hud-good); } .mp-feed .dead { border-left-color: var(--hud-low); }
 @keyframes feed-in-l { from { transform: translateX(-14px); opacity: 0; } }
-/* the score: team plates with a label and a big number, the limit between them */
-.mp-teams b { display: flex; align-items: center; gap: 9px; padding: 9px 16px; }
-.mp-teams b small { display: inline; padding: 0; font: 600 9px/1 var(--f-body); letter-spacing: .16em; text-transform: uppercase; opacity: .85; }
-.mp-teams b span { font: 700 19px/1 var(--f-display); font-variant-numeric: tabular-nums; }
-.mp-teams > small { display: grid; place-items: center; padding: 0 14px; font: 600 10px/1.3 var(--f-body); letter-spacing: .08em; text-transform: uppercase; opacity: .75; text-align: center; }
-/* the button bar returns on Esc: the console and the belt step up above it */
-body.mp:not(:has(#view.locked)) .mp-stat { bottom: 76px; }
-body.mp:not(:has(#view.locked)) .mp-slots { bottom: 186px; }
-body.mp:not(:has(#view.locked)) .mp-hints, body.mp:not(:has(#view.locked)) .mp-itemhint { bottom: 270px; }
-body.mp:not(:has(#view.locked)) .mp-sys { bottom: 64px; }   /* above the returned button bar, not inside its right end */
-/* hints, the item hint and the chat live above the belt now */
-.mp-hints { bottom: 212px; }
-.mp-itemhint { bottom: 212px; }
-.mp-chat { bottom: 214px; }
+/* the score: a slim plate at the top — you, the leader, the limit */
+.mp-top { top: 14px; }
+.mp-teams { border-radius: 10px; overflow: hidden; font: 600 14px/1 var(--f-body); }
+.mp-teams b { display: flex; align-items: center; gap: 8px; padding: 8px 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.mp-teams b.me { background: var(--hud-glass-on); }
+.mp-teams b.lead { font-size: 14px; font-weight: 500; color: var(--hud-dim); }
+.mp-teams b small { display: inline; padding: 0; font: 600 9px/1 var(--f-body); letter-spacing: .14em; text-transform: uppercase; opacity: .8; }
+.mp-teams b span { font: 600 16px/1 var(--f-body); font-variant-numeric: tabular-nums; }
+.mp-teams > small { display: grid; place-items: center; padding: 0 12px; font: 500 10px/1.3 var(--f-body); letter-spacing: .06em; text-transform: uppercase; color: var(--hud-dim); opacity: 1; text-align: center; border-left: 1px solid var(--hud-line); }
+/* the top right: the minimap in glass; under it the street, then ping and frames, then the heading, the coordinates and
+   the performance line (F3) — small, quiet, right-aligned in the corner */
+body.mp .mini { padding: 4px; border-radius: 12px; }
+body.mp .mini canvas { border-radius: 8px; }
+body.mp .mini .n { background: rgba(16, 20, 26, .6); color: #fff; }
+body.mp .where { position: fixed; left: auto; right: var(--hud-r); top: calc(var(--mm) + 32px + env(safe-area-inset-top, 0px)); align-items: flex-end; }
+body.mp .plate { font: 600 12px/1.2 var(--f-body); letter-spacing: .02em; padding: 5px 9px; border-radius: 7px; color: #fff; max-width: calc(var(--mm) + 10px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: var(--hud-shade); }
+.mp-sys { position: absolute; display: flex; left: auto; right: calc(var(--hud-r) + 1px); bottom: auto; top: calc(var(--mm) + 64px + env(safe-area-inset-top, 0px)); gap: 8px; font: 500 10px/1 var(--f-body); letter-spacing: .03em; color: var(--hud-dim); text-shadow: var(--hud-shade); }
+body.mp #status { position: fixed; left: auto; right: calc(var(--hud-r) + 1px); bottom: auto; top: calc(var(--mm) + 80px + env(safe-area-inset-top, 0px)); display: grid; justify-items: end; gap: 4px; max-width: none; padding: 0; border: 0; border-radius: 0; background: none; backdrop-filter: none; -webkit-backdrop-filter: none; font: 500 10px/1.2 var(--f-body); letter-spacing: .02em; color: rgba(255, 255, 255, .72); text-shadow: 0 1px 2px rgba(0, 0, 0, .65), 0 0 6px rgba(0, 0, 0, .3); pointer-events: none; white-space: nowrap; }
+.mp-sys { text-shadow: 0 1px 2px rgba(0, 0, 0, .65), 0 0 6px rgba(0, 0, 0, .3); }   /* bare text over the city: a touch more shade than the glass needs */
+.mp-sys span:empty { display: none; }
+body.mp #status span + span::before { content: none; }
+body.mp #status [hidden], body.mp #status span:empty { display: none; }
+/* hints over the bottom corners; the chat above the health */
+.mp-hints { bottom: calc(var(--hud-b) + 136px); }
+.mp-hints span { border-radius: 7px; padding: 5px 10px; text-shadow: none; }
+.mp-itemhint { bottom: calc(var(--hud-b) + 136px); border-radius: 9px; padding: 6px 12px; font: 500 12.5px/1.3 var(--f-body); }
+.mp-chat { left: var(--hud-l); bottom: calc(var(--hud-b) + 64px); }
+.mp-chat.open #mpChatLog { background: var(--hud-glass); border: 1px solid var(--hud-line); backdrop-filter: var(--hud-blur); -webkit-backdrop-filter: var(--hud-blur); border-radius: 10px; padding: 6px 8px; }
+/* the event panels at the top keep their colours, in the same thin glass */
+body.mp .storm-top, body.mp .holy-top, body.mp .siege-top, body.mp .cargo-banner { box-shadow: none; backdrop-filter: var(--hud-blur); -webkit-backdrop-filter: var(--hud-blur); }
+body.mp .storm-top { background: rgba(9, 13, 26, .42); } body.mp .holy-top { background: rgba(20, 16, 8, .42); } body.mp .siege-top { background: rgba(14, 16, 22, .44); } body.mp .cargo-banner { background: rgba(16, 13, 8, .44); }
+
+/* the grenade menu (G): the three kinds left of the crosshair, the one in hand lit, the empty ones dimmed; the wheel
+   picks; a couple of quiet seconds and it fades to a whisper (mp.js nadeMenu) */
+.nade-menu { position: fixed; top: 50%; right: calc(50% + 84px); transform: translateY(-50%); z-index: 6; display: grid; gap: 2px; width: 172px; box-sizing: border-box; padding: 5px; border-radius: 12px; pointer-events: none; color: #fff; text-shadow: var(--hud-shade); transition: opacity .3s; animation: nm-in .16s ease-out; }
+.nade-menu[hidden] { display: none; }
+.nade-menu { background: rgba(16, 20, 26, .4); }   /* a shade denser than the corners: it stands over the middle of the view, often a bright wall */
+.nade-menu.calm { opacity: .42; }
+@keyframes nm-in { from { opacity: 0; } }
+.nm-row { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 9px; padding: 7px 9px; border-radius: 8px; color: var(--hud-dim); transition: background-color .12s, color .12s; }
+.nm-row svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.nm-row b { font: 500 13px/1 var(--f-body); white-space: nowrap; }
+.nm-n { font: 600 12px/1 var(--f-body); font-variant-numeric: tabular-nums; }
+.nm-row.on { background: var(--hud-glass-on); color: #fff; box-shadow: inset 2px 0 0 #fff; }
+.nm-row.on b { font-weight: 600; }
+.nm-row.empty { opacity: .38; }
+.nm-row[data-kind="smoke"] svg { stroke: #cfe0ee; } .nm-row[data-kind="napalm"] svg { stroke: #ff9a6a; }
+.nm-hint { padding: 5px 9px 2px; font: 500 10px/1.2 var(--f-body); letter-spacing: .04em; color: var(--hud-faint); }
+
+/* the Esc menu: with a mouse, Esc frees it and the button bar comes up as a column of glass in the middle of the screen
+   over a light veil — «Продолжить» first (the mouse back to the fight; a click on the city does the same), the
+   windows, «Выйти из игры» last. It stays away while a window of its own, the map, the chat, the death card or the
+   round's table is open. The fight does not stop: the caption says so. A touch screen opens the same menu with the ☰
+   button of the fight (the touch rules further down, src/game/mobile.js). */
+.bar-head, .bar #bResume { display: none; }
+body.mp .bar { border-radius: 12px; color: #fff; }
+body.mp .bar .btn { color: #fff; border-color: var(--hud-line); }
+body.mp .bar .btn:hover { background: var(--hud-glass-on); }
+body.mp .bar kbd { color: var(--hud-dim); }
+@media (pointer: fine) {
+  body.mp .bar { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 290px; box-sizing: border-box; margin: 0; padding: 10px; display: flex; flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 2px; border-radius: 16px; box-shadow: 0 0 0 100vmax rgba(6, 9, 14, .32); opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .18s, visibility 0s linear .18s; }
+  body.mp:not(:has(#view.locked, .mp-settings:not([hidden]), .bigmap:not([hidden]), .mp-dead:not([hidden]), .mp-end:not([hidden]), .mp-board:not([hidden]), .start:not([hidden]), .auth:not([hidden]), .credits:not([hidden]), .mp-chat.open)) .bar { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity .18s; }
+  body.mp:not(:has(#view.locked, .mp-settings:not([hidden]), .bigmap:not([hidden]), .mp-dead:not([hidden]), .mp-end:not([hidden]), .mp-board:not([hidden]), .start:not([hidden]), .auth:not([hidden]), .credits:not([hidden]), .mp-chat.open)) .hud { z-index: 8; }   /* over the HUD of the fight (z-index 5–7) */
+  body.mp .bar .bar-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 6px 12px 10px; }
+  body.mp .bar .bar-head b { font: 600 15px/1 var(--f-body); letter-spacing: .02em; }
+  body.mp .bar .bar-head small { font: 500 10.5px/1 var(--f-body); color: var(--hud-faint); }
+  body.mp .bar .btn { justify-content: space-between; width: 100%; box-sizing: border-box; padding: 11px 12px; border: 0; border-radius: 9px; background: transparent; font: 500 14px/1 var(--f-body); text-align: left; }
+  body.mp .bar .btn:hover, body.mp .bar .btn:focus-visible { background: var(--hud-glass-on); outline: none; }
+  body.mp .bar .btn kbd { margin-left: 12px; padding: 3px 6px; border: 1px solid var(--hud-line); border-radius: 5px; font: 600 10.5px/1 var(--f-body); color: var(--hud-dim); }
+  body.mp .bar .btn:disabled { opacity: .45; cursor: default; }
+  body.mp .bar .btn:disabled:hover { background: transparent; }
+  body.mp .bar #bResume { display: flex; margin-bottom: 6px; background: #fff; color: #10141a; font-weight: 600; }
+  body.mp .bar #bResume:hover, body.mp .bar #bResume:focus-visible { background: rgba(255, 255, 255, .86); }
+  body.mp .bar #bResume kbd { color: rgba(16, 20, 26, .55); border-color: rgba(16, 20, 26, .18); }
+  body.mp .bar #bHelp { display: none; }   /* the start card's «?»: its windows are all in this menu */
+  body.mp .bar #bLeave { position: relative; margin-top: 9px; color: #ffb4ab; }
+  body.mp .bar #bLeave::before { content: ""; position: absolute; left: 12px; right: 12px; top: -6px; height: 1px; background: var(--hud-line); }
+  body.mp .bar .tm-badge { margin-left: auto; margin-right: 8px; }
+}
+@media (max-width: 640px) {
+  .nade-menu { right: auto; left: 50%; top: calc(50% + 74px); transform: translateX(-50%); width: auto; grid-auto-flow: column; }
+  .nm-row { grid-template-columns: 16px auto auto; gap: 6px; padding: 6px 8px; }
+  .nm-row b { font-size: 12px; }
+  .nm-hint { display: none; }
+}
 @media (max-width: 560px) {
-  .mp-stat { width: min(430px, 96vw); grid-template-columns: 118px minmax(0, 1fr) 108px; gap: 10px; padding: 10px 12px; }
-  .mp-vitals .mp-hpn b { font-size: 24px; } .mp-stat .mp-gun #mpAmmo { font-size: 24px; }
-  .mp-it { width: 46px; height: 46px; } .mp-it svg { width: 20px; height: 20px; }
-  .mp-slots { bottom: 150px; gap: 5px; } .mp-slots span { width: 50px; height: 50px; } .mp-slots span.on { height: 58px; } .mp-slots span svg { width: 32px; height: 16px; }
-  .mp-me { left: 10px; top: 56px; padding: 6px 10px; } .mp-me > b { max-width: 90px; }   /* under the score plates: at 480px they share the top row */
+  .mp-vitals { width: 150px; gap: 8px; padding: 7px 10px; }
+  .mp-stat .mp-hpn b { font-size: 21px; }
+  .mp-gun { min-width: 0; padding: 7px 10px 8px; }
+  .mp-ammo b { font-size: 24px; } .mp-stat .mp-ammo small { font-size: 12px; }
+  .mp-it { height: 30px; padding: 0 7px; } .mp-it svg { width: 14px; height: 14px; } .mp-it kbd { display: none; }
+  .mp-nd { padding: 3px 4px; }
+  .mp-slots { bottom: calc(var(--hud-b) + 112px); gap: 5px; } .mp-slots span { width: 48px; height: 34px; } .mp-slots span svg { width: 30px; height: 15px; }
+  .mp-me { left: 10px; top: 56px; padding: 6px 10px; } .mp-me > b { max-width: 90px; }   /* under the score plate: at 480px they share the top row */
   .mp-voice { left: 10px; top: 100px; }
   .mp-feed { left: 10px; top: 136px; }
-  .mp-hints, .mp-itemhint { bottom: 216px; } .mp-chat { bottom: 220px; }
-  body.mp #status { display: none; }   /* the status line would sit under the console here */
-  /* the button bar wraps into two rows on a narrow screen: the console steps up above it */
-  body.mp:not(:has(#view.locked)) .mp-stat { bottom: 156px; }
-  body.mp:not(:has(#view.locked)) .mp-slots { bottom: 264px; }
-  body.mp:not(:has(#view.locked)) .mp-hints, body.mp:not(:has(#view.locked)) .mp-itemhint { bottom: 348px; }
-  body.mp:not(:has(#view.locked)) .mp-chat { bottom: 352px; }
-  body.mp:not(:has(#view.locked)) .mp-sys { display: none; }
+  .mp-top { top: 8px; left: 10px; transform: none; } .mp-teams b { padding: 7px 10px; font-size: 13px; }   /* left, clear of the minimap */
+  body.mp #status, .mp-sys { display: none; }   /* no room in the corner: the street stays */
 }
-@media (prefers-reduced-motion: reduce) { .mp-feed div { animation: none; } .mp-slots, .mp-slots span { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .mp-feed div, .nade-menu { animation: none; } .mp-slots, .mp-slots span, .nade-menu, .nm-row, .mp-nd, body.mp .bar { transition: none; } }
+/* the death card: what killed you, the way back and the spectator's camera on one pane of the HUD's glass, low in the
+   middle — the view stays open for the camera of the dead (mp.js die, deadHow, spectate). The world loses some of its
+   colour while you are dead, a red edge flashes once and fades. The respawn button fills over the three seconds of
+   the wait and then shows its key. The storm's dead and a lost connection are the same glass. */
+.mp-dead { pointer-events: none; place-items: end center; padding: 0 var(--hud-r) calc(var(--hud-b) + 4px) var(--hud-l); background: none; color: #fff; }
+.mp-dead::before { content: ""; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, transparent 48%, rgba(8, 10, 14, .38)); backdrop-filter: saturate(.5); -webkit-backdrop-filter: saturate(.5); }
+.mp-dead::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, transparent 38%, rgba(200, 26, 18, .55)); animation: dc-hit 1.6s ease-out both; }
+@keyframes dc-hit { from { opacity: 1; } to { opacity: 0; } }
+.mp-dead .panel { position: relative; z-index: 1; box-sizing: border-box; min-width: 0; margin: 0; padding: 14px 16px; border: 1px solid var(--hud-line); border-radius: 16px; background: rgba(16, 20, 26, .42); box-shadow: none; color: #fff; text-align: left; text-shadow: var(--hud-shade); pointer-events: auto; backdrop-filter: var(--hud-blur); -webkit-backdrop-filter: var(--hud-blur); animation: dc-in .26s ease-out; }
+@keyframes dc-in { from { opacity: 0; transform: translateY(10px); } }
+#mpDead .panel { width: min(720px, 100%); display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "who back" "watch watch"; align-items: center; gap: 12px 20px; }
+/* who: the caption with a red point, the name big, the weapon · the head · the distance */
+.dc-who { grid-area: who; display: grid; gap: 4px; min-width: 0; }
+.dc-kick { display: flex; align-items: center; gap: 7px; font: 600 10.5px/1 var(--f-body); letter-spacing: .14em; text-transform: uppercase; color: var(--hud-low); }
+.dc-kick::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; box-shadow: 0 0 8px currentColor; }
+.mp-dead h2 { margin: 0; font: 600 22px/1.15 var(--f-body); letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dc-how { display: flex; flex-wrap: wrap; gap: 2px 8px; font: 500 12.5px/1.3 var(--f-body); color: var(--hud-dim); }
+.dc-how:empty { display: none; }
+.dc-how span + span::before { content: "·"; margin-right: 8px; color: var(--hud-faint); }
+.dc-how .hd { color: var(--hud-low); font-weight: 600; }
+/* back: where (a pin and the list) and the button */
+.dc-back { grid-area: back; display: flex; align-items: stretch; gap: 8px; }
+.mp-at { display: flex; align-items: center; gap: 6px; height: 42px; box-sizing: border-box; padding: 0 10px; border: 1px solid var(--hud-line); border-radius: 10px; background: rgba(255, 255, 255, .06); color: var(--hud-dim); cursor: pointer; }
+.mp-at:hover, .mp-at:focus-within { border-color: rgba(255, 255, 255, .34); background: rgba(255, 255, 255, .1); }
+.mp-at svg { flex: none; width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
+.mp-at select { appearance: none; -webkit-appearance: none; min-width: 0; max-width: 168px; margin: 0; padding: 0 16px 0 0; border: 0; outline: none; background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23fff' stroke-opacity='.65' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") right center / 10px 6px no-repeat; color: #fff; font: 500 13px/1.2 var(--f-body); text-overflow: ellipsis; cursor: pointer; }
+.mp-at select option { color: #10141a; background: #fff; }
+#mpRespawn, #stormLobby, #mpOverBtn { position: relative; overflow: hidden; display: inline-flex; align-items: center; justify-content: space-between; gap: 14px; height: 42px; box-sizing: border-box; margin: 0; padding: 0 12px 0 16px; border: 0; border-radius: 10px; background: #fff; color: #10141a; font: 600 14px/1 var(--f-body); text-shadow: none; white-space: nowrap; cursor: pointer; transition: background-color .2s, color .2s; }
+#mpRespawn { min-width: 190px; }
+#stormLobby, #mpOverBtn { justify-content: center; padding: 0 20px; }
+#mpRespawn:hover, #mpRespawn:focus-visible, #stormLobby:hover, #stormLobby:focus-visible, #mpOverBtn:hover, #mpOverBtn:focus-visible { background: rgba(255, 255, 255, .86); outline: none; }
+#mpRespawn > * { position: relative; }
+#mpRespawn b { font: 600 15px/1 var(--f-body); font-variant-numeric: tabular-nums; }
+#mpRespawn kbd { padding: 3px 6px; border: 1px solid rgba(16, 20, 26, .2); border-radius: 5px; background: none; box-shadow: none; font: 600 10.5px/1 var(--f-body); color: rgba(16, 20, 26, .6); }
+#mpRespawn b:empty, #mpRespawn kbd:empty { display: none; }
+#mpRespawn:disabled { background: rgba(255, 255, 255, .08); color: var(--hud-dim); box-shadow: inset 0 0 0 1px var(--hud-line); cursor: default; }
+#mpRespawn:disabled b { color: #fff; }
+#mpRespawn:disabled::before { content: ""; position: absolute; inset: 0; background: rgba(255, 255, 255, .17); transform-origin: left; animation: dc-fill 3s linear both; }
+@keyframes dc-fill { from { transform: scaleX(0); } }
+/* watch: whom the camera follows, the three views (F), the way out */
+.dc-watch { grid-area: watch; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; padding-top: 11px; border-top: 1px solid var(--hud-line); }
+.mp-spec { display: flex; flex: 1 1 200px; align-items: baseline; gap: 8px; min-width: 0; font: 500 12.5px/1.3 var(--f-body); color: var(--hud-faint); }
+.mp-spec small { flex: none; font: 600 10px/1 var(--f-body); letter-spacing: .12em; text-transform: uppercase; color: var(--hud-faint); }
+.mp-spec b { flex: 0 1 auto; min-width: 0; font-weight: 600; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mp-spec b:empty { display: none; }
+.mp-spec span { flex: 0 100 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }   /* the hint gives way before the name */
+.dc-cams { display: flex; align-items: center; gap: 2px; padding: 2px; border: 1px solid var(--hud-line); border-radius: 9px; }
+.dc-cams button { padding: 6px 10px; border: 0; border-radius: 7px; background: transparent; color: var(--hud-dim); font: 500 12px/1 var(--f-body); text-shadow: inherit; cursor: pointer; transition: background-color .12s, color .12s; }
+.dc-cams button:hover { color: #fff; background: rgba(255, 255, 255, .08); }
+.dc-cams button.on { background: var(--hud-glass-on); color: #fff; font-weight: 600; }
+.dc-cams kbd, .storm-auto kbd { margin: 0 4px 0 6px; padding: 3px 6px; border: 1px solid var(--hud-line); border-radius: 5px; background: none; box-shadow: none; font: 600 10.5px/1 var(--f-body); color: var(--hud-dim); }
+#mpLeave { padding: 7px 2px 7px 12px; border: 0; border-left: 1px solid var(--hud-line); border-radius: 0; background: none; color: var(--hud-faint); font: 500 12px/1 var(--f-body); }
+#mpLeave:hover, #mpLeave:focus-visible { color: #ffb4ab; outline: none; }
+/* the storm's dead: the place, big; the cool flash of the storm instead of the red */
+.storm-dead::after { background: radial-gradient(ellipse at center, transparent 38%, rgba(70, 110, 230, .5)); }
+#stormDead .panel { width: min(440px, 100%); display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "who back" "hint hint"; align-items: center; gap: 12px 20px; }
+#stormDead .dc-kick { color: #7fd0ff; }
+.storm-place { display: flex; align-items: center; gap: 10px; margin: 2px 0; }
+.storm-place b { font: 600 34px/1 var(--f-body); font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+.storm-place span { font: 500 11px/1.25 var(--f-body); letter-spacing: .06em; text-transform: uppercase; color: var(--hud-faint); }
+.storm-place i { font-style: normal; letter-spacing: 0; text-transform: none; font-size: 13px; color: var(--hud-dim); }
+.storm-deadby { font: 500 12.5px/1.3 var(--f-body); color: var(--hud-dim); }
+.storm-deadby:empty { display: none; }
+.storm-auto { grid-area: hint; padding-top: 10px; border-top: 1px solid var(--hud-line); font: 500 11.5px/1.3 var(--f-body); color: var(--hud-faint); }
+/* the lost connection: the same glass in the middle, over a veil — the fight is gone, nothing to watch */
+#mpOver { pointer-events: auto; place-items: center; padding: 0 var(--hud-r) 0 var(--hud-l); background: rgba(6, 9, 14, .5); }
+#mpOver::before, #mpOver::after { content: none; }
+#mpOver .panel { width: min(380px, 100%); display: grid; gap: 16px; padding: 18px; background: rgba(16, 20, 26, .6); }
+#mpOver .dc-who { grid-area: auto; }
+#mpOver .dc-kick { color: var(--hud-mid); }
+#mpOver h2 { font-size: 19px; white-space: normal; }
+#mpOverBtn { justify-self: start; }
+/* dead, the strip of the keys of the fight has nothing to say */
+body.dead .mp-hints, body.dead .mp-itemhint { display: none; }
+@media (max-width: 640px) {
+  #mpDead .panel, #stormDead .panel { grid-template-columns: minmax(0, 1fr); grid-template-areas: "who" "back" "watch"; gap: 10px; padding: 12px; }
+  #stormDead .panel { grid-template-areas: "who" "back" "hint"; }
+  .mp-dead h2 { font-size: 19px; }
+  .dc-back > * { flex: 1 1 0; min-width: 0; } .mp-at select { flex: 1; max-width: none; }
+  #mpRespawn { min-width: 0; }
+  .dc-cams { flex: 1 1 auto; } .dc-cams button { flex: 1 1 0; padding: 8px 6px; }
+  .mp-spec span { display: none; }
+}
+/* a touch screen: no keys to show; the menu bar is hidden behind ☰ (src/game/mobile.js), so the card keeps its own «В лобби» */
+@media (pointer: coarse), (pointer: none) {
+  #mpRespawn kbd, .dc-cams kbd, .mp-spec span, .storm-auto { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .mp-dead::after, .mp-dead .panel, #mpRespawn:disabled::before { animation: none; } .mp-dead::after { opacity: 0; } }
+/* the end of a round and the table of the score (Tab): the same glass as the death card, in the middle. The round's
+   end comes over a light veil: the title (a cyan point for the storm), the best player in gold, the table — it scrolls
+   when the server was full, its head stays — and the time to the next round. The held table of the score is a pane of
+   the same glass over the fight. Both fit the height of a phone held sideways. */
+.mp-end { box-sizing: border-box; padding: 12px var(--hud-r) 12px var(--hud-l); background: rgba(6, 9, 14, .4); backdrop-filter: none; -webkit-backdrop-filter: none; }
+.mp-end .panel { box-sizing: border-box; width: min(640px, 100%); min-width: 0; max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); display: flex; flex-direction: column; gap: 10px; padding: 16px 18px 14px; border: 1px solid var(--hud-line); border-radius: 16px; background: rgba(16, 20, 26, .62); box-shadow: none; color: #fff; text-shadow: var(--hud-shade); pointer-events: auto; backdrop-filter: var(--hud-blur); -webkit-backdrop-filter: var(--hud-blur); animation: dc-in .26s ease-out; }
+.mp-end h2, .mp-end h2.tf, .mp-end h2.storm-title { flex: none; margin: 0; padding: 0; border-radius: 0; background: none; color: #fff; font: 600 20px/1.2 var(--f-body); letter-spacing: -.01em; text-wrap: balance; }
+.mp-end h2.storm-title::before { content: ""; display: inline-block; width: 8px; height: 8px; margin: 0 10px 0 1px; border-radius: 50%; background: #7fd8ff; box-shadow: 0 0 10px #7fd8ff; vertical-align: .14em; }
+.mp-end #mpEndMvp { flex: none; font: 500 13px/1.35 var(--f-body); color: #ffd479; }
+.mp-end #mpEndMvp:empty { display: none; }
+.mp-end .end-table { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; gap: 1px; margin: 0 -6px; padding: 0 6px; }
+.mp-end .end-row { grid-template-columns: minmax(0, 1fr) 60px 60px 64px 56px 70px; gap: 6px; padding: 6px 8px; border-radius: 7px; font: 500 13.5px/1.25 var(--f-body); font-variant-numeric: tabular-nums; }
+.mp-end .end-row span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mp-end .end-row.tf { border-left: 0; }
+.mp-end .end-row.head { position: sticky; top: 0; z-index: 1; padding-block: 4px 7px; border-bottom: 1px solid var(--hud-line); border-radius: 0; background: rgba(24, 28, 34, .94); color: var(--hud-faint); font: 600 10px/1.2 var(--f-body); letter-spacing: .08em; text-transform: uppercase; text-shadow: none; }
+.mp-end .end-row.me { background: var(--hud-glass-on); box-shadow: inset 2px 0 0 #fff; font-weight: 600; }
+.mp-end #mpEndNext { flex: none; font: 500 12px/1.3 var(--f-body); color: var(--hud-faint); text-align: center; }
+/* the table of places of the storm: место · игрок · убийств · урон · точность (mp.js showStormSummary) */
+.mp-end.storm-end .end-row { grid-template-columns: 52px minmax(0, 1fr) 64px 60px 76px; }
+.mp-end.storm-end .end-row span:nth-child(2) { text-align: left; }
+.mp-end.storm-end .end-row.me { background: rgba(127, 216, 255, .14); box-shadow: inset 2px 0 0 #7fd8ff; }
+@media (max-width: 560px) {
+  .mp-end .end-row { grid-template-columns: minmax(0, 1fr) 44px 44px 44px; } .mp-end .end-row span:nth-child(n+5) { display: none; }
+  .mp-end.storm-end .end-row { grid-template-columns: 36px minmax(0, 1fr) 44px 48px; } .mp-end.storm-end .end-row span:nth-child(5) { display: none; }
+}
+@media (max-width: 560px), (max-height: 500px) {
+  .mp-end .panel { gap: 8px; padding: 12px 12px 10px; border-radius: 14px; }
+  .mp-end h2, .mp-end h2.tf, .mp-end h2.storm-title { font-size: 17px; }
+  .mp-end .end-row { padding: 5px 7px; font-size: 13px; }
+}
+/* the table of the score (Tab; the held button of a touch screen) */
+.mp-board { box-sizing: border-box; padding: 12px var(--hud-r) 12px var(--hud-l); }
+.mp-board .panel { box-sizing: border-box; width: min(680px, 100%); max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); display: flex; flex-direction: column; border: 1px solid var(--hud-line); border-radius: 16px; background: rgba(16, 20, 26, .6); box-shadow: none; text-shadow: var(--hud-shade); backdrop-filter: var(--hud-blur); -webkit-backdrop-filter: var(--hud-blur); animation: dc-in .2s ease-out; }
+.mp-board .bd-head { flex: none; border-bottom-color: var(--hud-line); background: none; }
+.mp-board .bd-title h2 { font: 600 18px/1.2 var(--f-body); letter-spacing: -.01em; }
+.mp-board .bd-title small { color: var(--hud-faint); }
+.mp-board .bd-score { font: 600 15px/1 var(--f-body); }
+.mp-board .bd-score b.lead { background: var(--hud-glass-on); }
+.mp-board .bd-cols { flex: none; color: var(--hud-faint); }
+.mp-board .bd-body { flex: 0 1 auto; min-height: 0; overscroll-behavior: contain; }
+.mp-board .bd-row.me { background: var(--hud-glass-on); box-shadow: inset 2px 0 0 #fff; }
+.mp-board .bd-foot { flex: none; border-top-color: var(--hud-line); color: var(--hud-faint); }
+.mp-board .bd-foot kbd { border-color: var(--hud-line); background: none; }
+@media (max-height: 500px) {
+  .mp-board .bd-head { padding: 9px 14px 8px; } .mp-board .bd-title h2 { font-size: 16px; }
+  .mp-board .bd-cols { padding-top: 7px; padding-bottom: 4px; }
+  .mp-board .bd-row { padding-block: 4px; font-size: 13px; }
+  .mp-board .bd-foot { padding: 6px 14px; }
+}
+@media (pointer: coarse), (pointer: none) { .mp-board .bd-hint { display: none; } }   /* no Tab to hold: the board is the held button of the touch layer */
+@media (prefers-reduced-motion: reduce) { .mp-end .panel, .mp-board .panel { animation: none; } }
 
 /* The graphics notice outside the fight (src/game/perf.js): a small toast above the toolbar, fades in and out. */
 
@@ -865,6 +1191,7 @@ body.mp:not(:has(#view.locked)) .mp-sys { bottom: 64px; }   /* above the returne
 .stage-fallback { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 12px; pointer-events: none; }
 .stage-fallback svg { width: 84px; fill: rgba(255, 255, 255, .16); }
 .stage-fallback span { font: 500 12px/1.4 var(--f-body); color: rgba(255, 255, 255, .5); text-align: center; max-width: 26ch; }
+.stage-view.waking .stage-fallback span::after { content: ""; display: block; width: 22px; height: 22px; margin: 10px auto 0; border: 2px solid rgba(255, 255, 255, .16); border-top-color: rgba(255, 255, 255, .7); border-radius: 50%; animation: lb-spin .9s linear infinite; }   /* the lobby asked back after a fight (src/ui/lobby.js wakeLobby) */
 .stage-top { position: absolute; left: 10px; right: 10px; top: 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px; pointer-events: none; }
 .stage-team { display: inline-flex; align-items: center; gap: 7px; padding: 6px 11px; border-radius: 999px; background: var(--glass); border: 1px solid var(--glass-line); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
 .stage-team i { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); flex: none; }
@@ -1013,26 +1340,54 @@ body.mp:not(:has(#view.locked)) .mp-sys { bottom: 64px; }   /* above the returne
 /* the fight: the score chip counts down to the storm (blinking in its last five minutes); in the storm its HUD takes the top */
 body.match-soon .mp-teams > small { color: #ffd24d; opacity: 1; animation: storm-blink 1.6s ease-in-out infinite; }
 body.storm .mp-top { display: none; }
-/* the storm HUD over the fight */
-.storm-hud { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 7; display: grid; justify-items: center; gap: 8px; pointer-events: none; }
-.storm-top { display: flex; align-items: center; gap: 16px; padding: 9px 14px; background: rgba(9, 13, 26, .78); border: 1px solid rgba(87, 200, 255, .35); border-radius: 12px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); box-shadow: 0 6px 24px rgba(0, 0, 0, .35); }
-.storm-phase { display: flex; align-items: center; gap: 10px; }
-.storm-ico { width: 22px; height: 22px; fill: #57c8ff; filter: drop-shadow(0 0 6px rgba(87, 200, 255, .8)); flex: none; }
-.storm-ph-t { display: grid; gap: 2px; }
-.storm-ph-t b { font: 700 13px/1 var(--f-display); letter-spacing: .06em; color: #fff; }
-.storm-ph-t b[data-kind="shrink"] { color: #7fd8ff; }
-.storm-ph-t b[data-kind="sudden"] { color: #ff8a7a; }
-.storm-ph-t small { font: 500 10px/1.2 var(--f-body); color: rgba(255, 255, 255, .55); }
-.storm-timer { font: 700 22px/1 var(--f-display); color: #7fd8ff; font-variant-numeric: tabular-nums; text-shadow: 0 0 14px rgba(87, 200, 255, .5); min-width: 64px; text-align: center; }
-.storm-hud[data-phase="sudden"] .storm-timer { color: #ff8a7a; text-shadow: 0 0 14px rgba(255, 90, 77, .5); }
-.storm-alive { display: grid; justify-items: center; gap: 1px; padding-left: 14px; border-left: 1px solid rgba(255, 255, 255, .14); }
-.storm-alive b { font: 700 20px/1 var(--f-display); color: #ffd24d; }
-.storm-alive small { font: 600 8.5px/1 var(--f-body); letter-spacing: .14em; text-transform: uppercase; color: rgba(255, 255, 255, .5); }
-.storm-radar { width: 76px; height: 76px; border-radius: 50%; border: 1px solid rgba(87, 200, 255, .3); background: rgba(8, 12, 24, .6); }
-.storm-dist { display: flex; align-items: center; gap: 9px; padding: 7px 13px; background: rgba(30, 10, 40, .8); border: 1px solid rgba(255, 90, 77, .5); border-radius: 10px; animation: storm-blink 1.2s ease-in-out infinite; }
-.storm-dist svg { width: 20px; height: 20px; fill: #ff8a7a; transition: transform .12s linear; }
-.storm-dist b { font: 700 14px/1 var(--f-display); color: #fff; display: block; }
-.storm-dist small { font: 500 9.5px/1.2 var(--f-body); color: rgba(255, 255, 255, .6); }
+
+/* ---------- the event panels at the top: one column of the HUD's flat glass ----------
+   The storm, the «Царь горы» race, the «Штурм Динабурга» siege and the cargo drop share one column at the top in the
+   middle (#evStack in index.html): under the score plate (in the storm, which hides the plate, at the very top) and as
+   wide as the corners leave (the minimap on the right), so two events at once stack instead of lying on each other.
+   Every panel is the same thin pane of frosted glass as the HUD's corners — a light smoke tint, a hairline edge, no
+   shadow, no gradient, no glow — with white type and the system font of the HUD; the colour of the event (--ev: the
+   storm's cyan, the hill's gold, the siege's steel blue, the crate's amber) only in its icon, its caption with the
+   point, its bars and the edge of what is yours. src/ui/hud.js gives the column's height to CSS (--evh, body.ev-on), so
+   the kill feed, the grenade menu, the item hint and the banner step aside from it. A phone held upright and a narrow
+   window put the column across the screen under the corners (the rules at the end of this block). */
+:root {
+  --evh: 0px;                                              /* the height of the column now (src/ui/hud.js) */
+  --ev-top: calc(56px + env(safe-area-inset-top, 0px));    /* under the score plate */
+  --ev-side: calc(var(--mm) + 48px);                       /* what each corner keeps: the minimap and its margins */
+  --ev-wid: min(440px, calc(100vw - 2 * var(--ev-side)));
+  --ev-glass: rgba(16, 20, 26, .42);                       /* a shade denser than the corners: it stands over the sky */
+}
+body.storm { --ev-top: calc(14px + env(safe-area-inset-top, 0px)); }
+.ev-stack { position: fixed; left: 50%; top: var(--ev-top); z-index: 7; width: var(--ev-wid); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; color: #fff; text-shadow: var(--hud-shade); }
+.ev-stack > * { box-sizing: border-box; max-width: 100%; }
+.storm-hud, .holy-hud, .siege-hud { display: grid; justify-items: center; gap: 6px; }
+.holy-hud, .siege-hud { align-self: stretch; grid-template-columns: minmax(0, 1fr); }   /* the track keeps to the column: a long name shrinks, not widens it */
+.storm-hud { --ev: #7fd8ff; } .holy-hud, .holy-point { --ev: #ffd27a; } .siege-hud { --ev: #9fc2ff; } .cargo-banner, .cargo-point { --ev: #ffb02a; }
+/* the pane */
+.ev-stack .panel, .cargo-banner, .cargo-self { box-sizing: border-box; max-width: 100%; border: 1px solid var(--hud-line); border-radius: 14px; background: var(--ev-glass); box-shadow: none; backdrop-filter: var(--hud-blur); -webkit-backdrop-filter: var(--hud-blur); }
+/* the head of a panel: the icon, the caption in the event's colour with its point over what is going on, the clock */
+.storm-phase, .holy-title, .siege-title { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.storm-ico, .holy-ico, .siege-ico { flex: none; width: 20px; height: 20px; fill: none; stroke: var(--ev); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; filter: none; }
+.storm-ico { fill: var(--ev); stroke: none; }
+.storm-ph-t, .holy-t, .siege-t { display: grid; gap: 5px; min-width: 0; }
+.storm-ph-t b, .holy-t b, .siege-t b { display: flex; align-items: center; gap: 7px; font: 600 10.5px/1 var(--f-body); letter-spacing: .14em; text-transform: uppercase; color: var(--ev); white-space: nowrap; }
+.storm-ph-t b::before, .holy-t b::before, .siege-t b::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: currentColor; box-shadow: 0 0 8px currentColor; }
+.storm-ph-t small, .holy-t small, .siege-t small { min-width: 0; font: 500 12px/1.25 var(--f-body); color: var(--hud-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.storm-timer, .holy-timer, .siege-timer { flex: none; margin-left: auto; padding-left: 8px; font: 600 24px/1 var(--f-body); font-variant-numeric: tabular-nums; letter-spacing: -.01em; color: #fff; text-align: right; }
+
+/* the storm: the phase and its clock, the living, the radar; while you burn, the way into the circle under it */
+.storm-top { display: flex; align-items: center; gap: 14px; padding: 9px 10px 9px 12px; }
+.storm-ph-t b[data-kind="sudden"], .storm-hud[data-phase="sudden"] .storm-timer { color: var(--hud-low); }
+.storm-alive { flex: none; display: grid; justify-items: center; gap: 4px; padding-left: 14px; border-left: 1px solid var(--hud-line); }
+.storm-alive b { font: 600 20px/1 var(--f-body); font-variant-numeric: tabular-nums; color: #fff; }
+.storm-alive small { font: 600 9px/1 var(--f-body); letter-spacing: .12em; text-transform: uppercase; color: var(--hud-faint); }
+.storm-radar { flex: none; width: 64px; height: 64px; border-radius: 50%; border: 1px solid var(--hud-line); background: rgba(8, 12, 24, .45); }
+.storm-dist { display: flex; align-items: center; gap: 9px; padding: 7px 13px 7px 10px; border-color: rgba(255, 107, 94, .6); animation: ev-warn 1.2s ease-in-out infinite; }
+.storm-dist svg { flex: none; width: 18px; height: 18px; fill: var(--hud-low); transition: transform .12s linear; }
+.storm-dist b { display: block; font: 600 14px/1 var(--f-body); font-variant-numeric: tabular-nums; color: #fff; }
+.storm-dist small { display: block; margin-top: 3px; font: 500 10.5px/1.2 var(--f-body); color: var(--hud-dim); }
+@keyframes ev-warn { 50% { border-color: rgba(255, 107, 94, .16); } }
 /* the burn outside: the electric edge of the screen and the cold tint of the storm */
 .storm-hurt { position: fixed; inset: 0; z-index: 6; pointer-events: none; background: radial-gradient(ellipse at center, transparent 42%, rgba(64, 40, 160, .38) 78%, rgba(120, 60, 220, .62)); animation: storm-edge 1.1s ease-in-out infinite; }
 .storm-hurt.hit { animation: storm-edge 1.1s ease-in-out infinite, storm-hit .45s ease-out; }
@@ -1040,157 +1395,193 @@ body.storm .mp-top { display: none; }
 @keyframes storm-hit { 0% { filter: brightness(2.1); } 100% { filter: brightness(1); } }
 .storm-tint { position: fixed; inset: 0; z-index: 5; pointer-events: none; background: rgba(30, 40, 110, .14); }
 .storm-flash { position: fixed; inset: 0; z-index: 6; pointer-events: none; background: rgba(190, 225, 255, .9); transition: opacity .16s ease-out; }
-/* the storm banner and the victory table */
-.mp-banner.storm { background: linear-gradient(135deg, #172554, #2f9dd8); border: 1px solid rgba(87, 200, 255, .6); box-shadow: 0 0 34px rgba(87, 200, 255, .35), var(--shadow); letter-spacing: .05em; }
-.mp-end h2.storm-title { background: linear-gradient(135deg, #172554, #2f9dd8); letter-spacing: .03em; }
-/* the table of places: it comes when the storm is already over, so it carries its own class (mp.js showStormSummary) */
-.mp-end.storm-end .panel { border-color: rgba(87, 200, 255, .4); }
-.mp-end.storm-end .end-row { grid-template-columns: 56px 1fr 70px 64px 76px; }   /* место · игрок · убийств · урон · точность */
-.mp-end.storm-end .end-row span:nth-child(2) { text-align: left; }
-.mp-end.storm-end .end-row.me { background: rgba(87, 200, 255, .14); box-shadow: inset 3px 0 0 #57c8ff; }
-@media (max-width: 560px) { .mp-end.storm-end .end-row { grid-template-columns: 40px 1fr 44px 44px 0; } .mp-end.storm-end .end-row span:nth-child(5) { display: none; } }
-/* the dead of the storm: the place and the way back to the lobby */
-.mp-dead.storm-dead { background: radial-gradient(ellipse at center, transparent 30%, rgba(24, 16, 64, .72)); }
-.mp-dead.storm-dead:not(#mpOver) .panel { background: rgba(12, 10, 30, .88); border-color: rgba(87, 200, 255, .4); text-align: center; display: grid; gap: 10px; justify-items: center; min-width: 320px; }
-.storm-dead:not(#mpOver) h2 { font-size: 18px; color: #fff; }
-.storm-place { font: 700 26px/1 var(--f-display); color: #ffd24d; text-shadow: 0 0 18px rgba(255, 210, 77, .4); }
-.storm-deadby { font: 500 13px/1.4 var(--f-body); color: rgba(255, 255, 255, .65); }
-.storm-dead .go { background: linear-gradient(180deg, #7fd8ff, #2f9dd8); color: #06121f; width: 100%; }
-.storm-auto { font: 500 11px/1.2 var(--f-body); color: rgba(255, 255, 255, .45); }
-@media (max-width: 700px) {
-  .storm-top { gap: 10px; padding: 7px 10px; }
-  .storm-radar { display: none; }
-  .storm-timer { font-size: 18px; min-width: 52px; }
-  .storm-ph-t b { font-size: 11px; }
-}
-@media (prefers-reduced-motion: reduce) { .storm-hurt, .storm-dist, .storm-pulse, .ch-badge, body.match-soon .mp-teams > small { animation: none; } }
+/* the storm banner and the victory table: in the flat glass of the round's end (the death card's block) */
+.mp-banner.storm { --ev: #7fd8ff; } .mp-banner.holy { --ev: #ffd27a; } .mp-banner.siege { --ev: #9fc2ff; }
 
 /* ---------- the cargo event: the drop banner, the mark on you, the pointer to the crate ----------
    The server drops a supply crate on a parachute every few minutes (server/game.mjs, CARGO); a smoke beacon marks
-   the landing, the taker is marked for everyone for a minute. The banner rides under the team score, the red chip
-   under it counts the mark's minute down, the gold arrow at the screen edge points at the crate when it is off screen. */
+   the landing, the taker is marked for everyone for a minute. The banner and, under it, the red chip that counts the
+   mark's minute down ride in the column of the event panels; the amber arrow at the screen edge points at the crate
+   when it is off screen, the chip over the crate in the world says how far it is. */
 .cargo-banner[hidden], .cargo-self[hidden], .cargo-point[hidden] { display: none; }
-.cargo-banner { position: fixed; left: 50%; top: 58px; transform: translateX(-50%); z-index: 6; display: flex; gap: 10px; align-items: center; padding: 8px 14px; border-radius: 8px; background: rgba(16, 13, 8, .74); border: 1px solid rgba(255, 176, 42, .4); border-left: 3px solid #ffb02a; backdrop-filter: blur(6px); pointer-events: none; animation: cargo-in .3s ease-out; max-width: min(480px, 92vw); }
-.cargo-banner svg { flex: none; width: 24px; height: 24px; fill: none; stroke: #ffb02a; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.cargo-banner b { display: block; font: 700 14px/1.2 var(--f-display); color: #ffd98a; letter-spacing: .02em; }
-.cargo-banner small { display: block; font: 500 12px/1.3 var(--f-body); color: rgba(255, 255, 255, .78); }
-.cargo-banner.mine { border-color: rgba(255, 90, 60, .55); border-left-color: #ff3b2a; }
-.cargo-banner.mine svg { stroke: #ff6a5a; }
-.cargo-banner.mine b { color: #ff9b8f; }
-@keyframes cargo-in { from { opacity: 0; transform: translateX(-50%) translateY(-8px); } to { opacity: 1; transform: translateX(-50%) translateY(0); } }
-.cargo-self { position: fixed; left: 50%; top: 116px; transform: translateX(-50%); z-index: 6; display: flex; gap: 8px; align-items: center; padding: 6px 12px; border-radius: 6px; background: rgba(150, 26, 18, .88); border: 1px solid #ff6a5a; color: #fff; font: 700 13px/1 var(--f-body); letter-spacing: .08em; pointer-events: none; animation: cargo-pulse 1.1s ease-in-out infinite; }
-.cargo-self svg { width: 16px; height: 16px; fill: none; stroke: #fff; stroke-width: 1.8; stroke-linecap: round; }
-.cargo-self span { font-variant-numeric: tabular-nums; background: rgba(0, 0, 0, .3); padding: 3px 6px; border-radius: 4px; }
-.cargo-self.low { animation-duration: .45s; background: rgba(190, 20, 12, .95); }
-@keyframes cargo-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(255, 60, 40, .55); } 50% { box-shadow: 0 0 14px 3px rgba(255, 60, 40, .55); } }
-.cargo-point { position: fixed; left: 0; top: 0; z-index: 6; display: grid; justify-items: center; gap: 3px; pointer-events: none; will-change: transform; }
-.cargo-point i { width: 30px; height: 30px; display: block; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, .8)); }
-.cargo-point i svg { width: 100%; height: 100%; fill: none; stroke: #ffb02a; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
-.cargo-point b { font: 700 11px/1 var(--f-body); color: #ffd98a; background: rgba(0, 0, 0, .55); padding: 3px 6px; border-radius: 4px; text-shadow: none; }
-.cargo-label { position: absolute; left: 0; top: 0; font: 700 12px/1 var(--f-body); letter-spacing: .05em; color: #1a1408; background: #ffb02a; padding: 4px 7px; border-radius: 4px; white-space: nowrap; box-shadow: 0 1px 5px rgba(0, 0, 0, .55); }
+.cargo-banner { display: flex; gap: 10px; align-items: center; padding: 8px 14px 8px 11px; animation: ev-in .3s ease-out; }
+.cargo-banner svg { flex: none; width: 22px; height: 22px; fill: none; stroke: var(--ev); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.cargo-banner > div { min-width: 0; }
+.cargo-banner b { display: block; font: 600 13.5px/1.2 var(--f-body); color: #fff; }
+.cargo-banner small { display: block; margin-top: 2px; font: 500 12px/1.3 var(--f-body); color: var(--hud-dim); }
+.cargo-banner.mine { --ev: var(--hud-low); border-color: rgba(255, 107, 94, .5); }
+@keyframes ev-in { from { opacity: 0; translate: 0 -6px; } }
+.cargo-self { display: flex; gap: 8px; align-items: center; padding: 5px 6px 5px 11px; border-color: rgba(255, 107, 94, .65); background: rgba(120, 22, 16, .5); font: 600 12px/1 var(--f-body); letter-spacing: .12em; animation: ev-warn 1.1s ease-in-out infinite; }
+.cargo-self svg { flex: none; width: 15px; height: 15px; fill: none; stroke: var(--hud-low); stroke-width: 1.9; stroke-linecap: round; }
+.cargo-self span { padding: 4px 7px; border-radius: 8px; background: rgba(255, 255, 255, .12); font-variant-numeric: tabular-nums; letter-spacing: 0; }
+.cargo-self.low { animation-duration: .45s; background: rgba(160, 24, 16, .62); }
+/* the pointers at the screen edge (the crate, the hill): the arrow and a small glass chip with the distance */
+.cargo-point, .holy-point { position: fixed; left: 0; top: 0; z-index: 6; display: grid; justify-items: center; gap: 4px; pointer-events: none; will-change: transform; }
+.cargo-point i, .holy-point i { width: 28px; height: 28px; display: block; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .8)); }
+.cargo-point i svg, .holy-point i svg { width: 100%; height: 100%; fill: none; stroke: var(--ev); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.cargo-point b, .holy-point b { padding: 4px 8px; border: 1px solid var(--hud-line); border-radius: 7px; background: rgba(16, 20, 26, .62); color: #fff; font: 600 11px/1 var(--f-body); font-variant-numeric: tabular-nums; white-space: nowrap; text-shadow: none; }
+/* the chips in the world: over the crate, the altars and the cannon; the edge in the colour of the holder (holy.js, siege.js set it) */
+.cargo-label, .holy-label, .siege-label { position: absolute; left: 0; top: 0; padding: 4px 8px; border: 1px solid var(--hud-line); border-left-width: 3px; border-radius: 6px; background: rgba(16, 20, 26, .7); color: #fff; font: 600 11.5px/1 var(--f-body); letter-spacing: .03em; white-space: nowrap; text-shadow: none; box-shadow: none; }
+.cargo-label { border-color: rgba(255, 176, 42, .75); color: #ffd98a; }
+.holy-label, .siege-label { border-color: rgba(255, 210, 122, .6); }
 .mp-tag.marked { box-shadow: 0 0 0 2px #ff3b2a, 0 0 10px rgba(255, 60, 40, .6); }
 .mp-tag.marked::before { content: "🎯 "; }
 .bd-mark { flex: none; font: 700 9px/1 var(--f-body); font-style: normal; letter-spacing: .06em; text-transform: uppercase; padding: 2.5px 5px; border-radius: 3px; border: 1px solid rgba(255, 176, 42, .7); color: #ffd98a; }
-@media (prefers-reduced-motion: reduce) { .cargo-banner, .cargo-self { animation: none; } }
-@media (max-width: 700px) { .cargo-banner { top: 52px; padding: 6px 10px; } .cargo-banner b { font-size: 12px; } .cargo-self { top: 104px; font-size: 11px; } }
 
-/* ---------- the «Царь горы» event: the bell-tower HUD, the way to the hill, the world labels, the prize flash ----------
+/* ---------- the «Царь горы» event: the bell-tower panel, the way to the hill, the world labels, the prize flash ----------
    The server calls Church Hill every few minutes (server/game.mjs, HOLY); four temples become capture points, and
-   nobody is carried there. The HUD rides at the top like the storm's: the title and the event clock (the distance to
-   the hill while you are away), a chip per altar (its buff, its holder in his colour, the capture bar), the
-   three-minute hold countdown when one side holds all four, the buffs you hold and the note that you are in the race.
-   The arrow with the distance points to the hill while you are away (over its crown or at the screen edge).
-   The altars, the columns of light, the rings, the bells and the crown in the world are drawn by src/game/holy.js. */
+   nobody is carried there. The panel rides in the column of the events: the caption and the event clock with the
+   distance to the hill while you are away, a chip per altar (its buff, its holder in his colour on the top edge and in
+   the line under the name, the capture bar), then in one row the three-minute hold countdown when one side holds all
+   four, the buffs you hold and the note that you are in the race. The medallion of the way with the distance points to
+   the hill while you are away (over its crown or at the screen edge). The altars, the columns of light, the rings, the bells
+   and the crown in the world are drawn by src/game/holy.js. */
 .holy-hud[hidden], .holy-flash[hidden], .holy-point[hidden], .holy-in[hidden] { display: none; }
-.holy-hud { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 7; display: grid; justify-items: center; gap: 8px; pointer-events: none; max-width: 94vw; }
-.holy-top { display: grid; justify-items: center; gap: 8px; padding: 10px 16px; background: rgba(20, 16, 8, .8); border: 1px solid rgba(255, 210, 122, .4); border-radius: 12px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); box-shadow: 0 6px 24px rgba(0, 0, 0, .35); }
-.holy-title { display: flex; align-items: center; gap: 10px; }
-.holy-ico { width: 22px; height: 22px; fill: none; stroke: #ffd27a; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 6px rgba(255, 210, 122, .7)); flex: none; }
-.holy-t { display: grid; gap: 2px; }
-.holy-t b { font: 700 13px/1 var(--f-display); letter-spacing: .06em; color: #ffd98a; }
-.holy-t small { font: 500 10px/1.2 var(--f-body); color: rgba(255, 255, 255, .55); }
-.holy-timer { font: 700 22px/1 var(--f-display); color: #ffd27a; font-variant-numeric: tabular-nums; text-shadow: 0 0 14px rgba(255, 210, 122, .5); min-width: 64px; text-align: center; }
-.holy-points { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
-.holy-chip { --own: #ffe2a0; display: grid; justify-items: center; gap: 3px; min-width: 92px; padding: 6px 8px 7px; background: linear-gradient(180deg, rgba(255, 226, 160, .06), rgba(0, 0, 0, .3)); border: 1px solid rgba(255, 255, 255, .12); border-top: 2px solid var(--own); border-radius: 8px; transition: border-color .3s, box-shadow .3s; }
-.holy-chip svg { width: 17px; height: 17px; fill: none; stroke: var(--own); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; opacity: .75; }
-.holy-chip b { font: 700 10.5px/1 var(--f-display); letter-spacing: .03em; color: #fff; }
-.holy-who { font: 600 9px/1.1 var(--f-body); color: rgba(255, 255, 255, .55); max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.holy-chip.owned svg { opacity: 1; filter: drop-shadow(0 0 4px var(--own)); }
+.holy-top { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px 6px; padding: 10px 12px 11px; }
+.holy-title, .holy-points { flex: 1 1 100%; min-width: 0; }
+.holy-points { display: grid; grid-template-columns: repeat(4, minmax(0, auto)); gap: 6px; }   /* a short name keeps a narrow chip, the long one gets the rest */
+.holy-chip { --own: rgba(255, 255, 255, .45); display: grid; grid-template-columns: 16px minmax(0, 1fr); grid-template-areas: "ico name" "ico who" "bar bar"; align-items: center; column-gap: 6px; row-gap: 2px; min-width: 0; padding: 7px 8px 6px; border: 1px solid var(--hud-line); border-radius: 9px; background: rgba(255, 255, 255, .05); box-shadow: inset 0 2px 0 var(--own); transition: border-color .3s, background-color .3s; }
+.holy-chip svg { grid-area: ico; width: 16px; height: 16px; fill: none; stroke: var(--own); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; opacity: .8; }
+.holy-chip b { grid-area: name; min-width: 0; font: 600 12px/1.1 var(--f-body); color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.holy-who { grid-area: who; min-width: 0; font: 500 10.5px/1.15 var(--f-body); color: var(--hud-faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.holy-chip.owned svg { opacity: 1; }
 .holy-chip.owned .holy-who { color: var(--own); }
-.holy-chip.mine { border-color: rgba(255, 176, 46, .75); box-shadow: 0 0 12px rgba(255, 176, 46, .3), inset 0 0 12px rgba(255, 176, 46, .12); }
-.holy-chip.rival { border-color: rgba(232, 69, 44, .6); }
+.holy-chip.mine { border-color: rgba(255, 255, 255, .45); background: var(--hud-glass-on); }
+.holy-chip.rival { border-color: rgba(255, 107, 94, .45); }
 .holy-chip.contest { animation: holy-contest .5s steps(2) infinite; }
 .holy-chip.contest .holy-who { color: #fff; }
-@keyframes holy-contest { 50% { border-color: rgba(255, 255, 255, .7); } }
-.holy-prog { width: 100%; height: 3px; background: rgba(255, 255, 255, .14); border-radius: 2px; overflow: hidden; }
-.holy-prog i { display: block; height: 100%; width: 0; background: #ffd27a; transition: width .2s linear; }
-.holy-hold { display: flex; align-items: center; gap: 9px; padding: 5px 13px; background: rgba(120, 90, 10, .5); border: 1px solid rgba(255, 210, 122, .6); border-radius: 8px; animation: holy-pulse 1.1s ease-in-out infinite; }
-.holy-hold b { font: 700 20px/1 var(--f-display); color: #ffe9b0; font-variant-numeric: tabular-nums; text-shadow: 0 0 12px rgba(255, 210, 122, .5); }
-.holy-hold small { font: 600 10px/1.2 var(--f-body); color: rgba(255, 255, 255, .72); max-width: 180px; }
-.holy-hold.mine { background: rgba(150, 110, 20, .55); border-color: #ffd27a; }
-@keyframes holy-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(255, 210, 122, .4); } 50% { box-shadow: 0 0 14px 2px rgba(255, 210, 122, .5); } }
-.holy-buffs { display: flex; gap: 6px; }
+@keyframes holy-contest { 50% { border-color: rgba(255, 255, 255, .75); } }
+.holy-prog { grid-area: bar; height: 2px; margin-top: 4px; border-radius: 1px; background: rgba(255, 255, 255, .14); overflow: hidden; }
+.holy-prog i { display: block; height: 100%; width: 0; background: var(--ev); transition: width .2s linear; }
+.holy-hold { display: flex; align-items: center; gap: 8px; padding: 4px 10px 4px 8px; border: 1px solid rgba(255, 210, 122, .5); border-radius: 9px; background: rgba(255, 210, 122, .1); animation: holy-pulse 1.1s ease-in-out infinite; }
+.holy-hold b { font: 600 17px/1 var(--f-body); font-variant-numeric: tabular-nums; color: #fff; }
+.holy-hold small { font: 500 11.5px/1.2 var(--f-body); color: var(--hud-dim); }
+.holy-hold.mine { border-color: rgba(255, 255, 255, .6); background: var(--hud-glass-on); }
+@keyframes holy-pulse { 50% { border-color: rgba(255, 210, 122, .15); } }
+.holy-buffs { display: flex; gap: 4px; }
 .holy-buffs:empty { display: none; }
-.holy-buff { width: 27px; height: 27px; display: grid; place-items: center; background: rgba(255, 210, 122, .16); border: 1px solid rgba(255, 210, 122, .5); border-radius: 6px; }
-.holy-buff svg { width: 16px; height: 16px; fill: none; stroke: #ffd98a; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.holy-in { display: flex; align-items: center; gap: 6px; font: 600 10px/1.2 var(--f-body); color: #ffe9b0; padding: 4px 11px 4px 8px; border-radius: 999px; background: rgba(255, 176, 46, .14); border: 1px solid rgba(255, 210, 122, .5); }
-.holy-in svg { width: 14px; height: 14px; fill: none; stroke: #ffd27a; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
-.holy-point { position: fixed; left: 0; top: 0; z-index: 6; display: grid; justify-items: center; gap: 4px; pointer-events: none; will-change: transform; }
-.holy-point i { width: 30px; height: 30px; display: block; filter: drop-shadow(0 0 6px rgba(255, 176, 46, .85)) drop-shadow(0 1px 2px rgba(0, 0, 0, .8)); }
-.holy-point i svg { width: 100%; height: 100%; fill: none; stroke: #ffd27a; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
-.holy-point b { font: 700 10.5px/1 var(--f-display); letter-spacing: .06em; color: #ffd98a; background: rgba(28, 19, 4, .78); border: 1px solid rgba(255, 210, 122, .55); padding: 4px 8px; border-radius: 5px; white-space: nowrap; box-shadow: 0 0 14px rgba(255, 176, 46, .25); }
-.holy-point em { font: 600 11px/1 var(--f-body); font-style: normal; color: #fff; margin-left: 4px; letter-spacing: 0; }
-.holy-point:not(.edge) i { animation: holy-bob 1.4s ease-in-out infinite; }
-@keyframes holy-bob { 50% { translate: 0 4px; } }
-.holy-label { position: absolute; left: 0; top: 0; font: 700 11px/1 var(--f-body); letter-spacing: .04em; color: #fff; background: rgba(16, 13, 8, .82); padding: 4px 7px; border-radius: 4px; border: 1px solid rgba(255, 210, 122, .6); border-left: 3px solid #ffd27a; white-space: nowrap; box-shadow: 0 1px 5px rgba(0, 0, 0, .55); }
+.holy-buff { width: 26px; height: 26px; box-sizing: border-box; display: grid; place-items: center; border: 1px solid var(--hud-line); border-radius: 8px; background: rgba(255, 255, 255, .06); }
+.holy-buff svg { width: 15px; height: 15px; fill: none; stroke: var(--ev); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.holy-in { display: flex; align-items: center; gap: 6px; padding: 5px 10px 5px 8px; border: 1px solid var(--hud-line); border-radius: 999px; font: 500 11px/1.2 var(--f-body); color: var(--hud-dim); }
+.holy-in svg { flex: none; width: 13px; height: 13px; fill: none; stroke: var(--ev); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+/* the way to the hill (holy.js pointTick): a medallion with the crown, the four altars as gems on its rim, a pointer
+   that turns to the hill at the screen edge, a thread of light down to the crown while it is on screen */
+.holy-point { --hc: var(--ev); --hg: rgba(255, 176, 46, .75); gap: 2px; }
+.holy-point.hold-mine { --hc: #ffc04a; --hg: rgba(255, 160, 30, .95); }
+.holy-point.hold-rival { --hc: #ff6a4e; --hg: rgba(232, 69, 44, .9); }
+.hp-medal { width: 72px; height: 72px; overflow: visible; filter: drop-shadow(0 0 7px var(--hg)) drop-shadow(0 1px 2px rgba(0, 0, 0, .7)); }
+.hp-disc { fill: rgba(30, 20, 4, .78); stroke: var(--hc); stroke-width: 1.7; }
+.hp-runes { fill: none; stroke: var(--hc); stroke-width: 1.1; stroke-dasharray: 1.2 2.4; opacity: .7; transform-box: fill-box; transform-origin: center; animation: hp-spin 14s linear infinite; }
+.hp-wave { fill: none; stroke: var(--hc); stroke-width: 1.4; opacity: 0; transform-box: fill-box; transform-origin: center; animation: hp-wave 2.4s ease-out infinite; }
+.hp-wave2 { animation-delay: 1.2s; }
+.hp-crown { fill: color-mix(in srgb, var(--hc) 28%, transparent); stroke: var(--hc); stroke-width: 1.5; stroke-linejoin: round; }
+.hp-tip { fill: #fff3d0; }
+#holyPointGems circle { fill: rgba(255, 244, 220, .3); stroke: rgba(255, 238, 200, .9); stroke-width: 1; transition: fill .3s; }
+#holyPointGems circle.mine { fill: #ffb02e; stroke: #fff2c8; }
+#holyPointGems circle.rival { fill: #e8452c; stroke: #ffd0c4; }
+#holyPointGems circle.contest { animation: hp-contest .5s steps(2) infinite; }
+.hp-dir { fill: var(--hc); stroke: rgba(40, 26, 0, .85); stroke-width: 1; stroke-linejoin: round; opacity: 0; transition: opacity .2s; }
+.holy-point.edge .hp-dir { opacity: 1; }
+.holy-point b { color: var(--hc); letter-spacing: .1em; padding: 4px 10px; border-color: color-mix(in srgb, var(--hc) 45%, transparent); border-radius: 999px; }
+.holy-point em { margin-left: 5px; font: 600 11px/1 var(--f-body); font-style: normal; letter-spacing: 0; color: #fff; }
+.holy-point:not(.edge)::after { content: ""; width: 2px; height: 20px; margin-top: 1px; border-radius: 1px; background: linear-gradient(var(--hc), transparent); box-shadow: 0 0 6px var(--hg); }
+.holy-point:not(.edge) .hp-medal { animation: holy-bob 1.8s ease-in-out infinite; }
+@keyframes holy-bob { 50% { translate: 0 -3px; } }
+@keyframes hp-spin { to { transform: rotate(360deg); } }
+@keyframes hp-wave { 0% { opacity: .75; transform: scale(1); } 100% { opacity: 0; transform: scale(1.7); } }
+@keyframes hp-contest { 50% { fill: #fff; } }
 .holy-flash { position: fixed; inset: 0; z-index: 6; pointer-events: none; background: radial-gradient(ellipse at center, rgba(255, 228, 158, .55), rgba(255, 196, 70, .28) 58%, transparent 82%); transition: opacity .4s ease-out; }
-.mp-banner.holy { background: linear-gradient(135deg, #5a4210, #c9962a); border: 1px solid rgba(255, 210, 122, .7); box-shadow: 0 0 34px rgba(255, 200, 80, .4), var(--shadow); letter-spacing: .05em; color: #fff; }
-@media (prefers-reduced-motion: reduce) { .holy-hold, .holy-chip.contest, .holy-point i { animation: none; } }
-@media (max-width: 700px) { .holy-top { padding: 7px 10px; gap: 6px; } .holy-chip { min-width: 64px; padding: 4px 6px; } .holy-chip b { font-size: 9px; } .holy-timer { font-size: 18px; min-width: 52px; } .holy-t b { font-size: 11px; } .holy-hold b { font-size: 16px; } }
 
-/* ---------- the «Штурм Динабурга» event: the siege HUD, the world label, the prize flash ----------
+/* ---------- the «Штурм Динабурга» event: the siege panel, the world label, the prize flash ----------
    The reconstruction of the 1812 siege (server/game.mjs, SIEGE): registration of the two sides, the protective dome
-   of the prep, the assault on the cannon-fountain altar in the garden. The HUD rides at the top like the race's: the
-   title and the phase clock, the two side buttons (the attackers blue, the garrison red), the altar progress of the
-   assault. The dome, the altar ring and the label in the world are drawn by src/game/siege.js. */
+   of the prep, the assault on the cannon-fountain altar in the garden. The panel rides in the column of the events:
+   the caption and the phase clock, the two side buttons side by side (the attackers blue, the garrison red; a click
+   or a tap signs up), the altar progress of the assault, the note of what to do. The dome, the altar ring and the
+   label in the world are drawn by src/game/siege.js. */
 .siege-hud[hidden], .siege-flash[hidden] { display: none; }
-.siege-hud { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 7; display: grid; justify-items: center; gap: 8px; pointer-events: none; max-width: 94vw; }
-.siege-top { display: grid; justify-items: center; gap: 8px; padding: 10px 16px; background: rgba(14, 16, 22, .82); border: 1px solid rgba(120, 160, 220, .38); border-radius: 12px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); box-shadow: 0 6px 24px rgba(0, 0, 0, .35); }
-.siege-title { display: flex; align-items: center; gap: 10px; }
-.siege-ico { width: 22px; height: 22px; fill: none; stroke: #9fc2ff; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 6px rgba(120, 160, 220, .7)); flex: none; }
-.siege-t { display: grid; gap: 2px; }
-.siege-t b { font: 700 13px/1 var(--f-display); letter-spacing: .06em; color: #cfe0ff; }
-.siege-t small { font: 500 10px/1.2 var(--f-body); color: rgba(255, 255, 255, .55); }
-.siege-timer { font: 700 22px/1 var(--f-display); color: #9fc2ff; font-variant-numeric: tabular-nums; text-shadow: 0 0 14px rgba(120, 160, 220, .5); min-width: 64px; text-align: center; }
-.siege-sides { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
-.siege-side { pointer-events: auto; display: flex; align-items: center; gap: 7px; padding: 7px 12px; border-radius: 9px; border: 1px solid rgba(255, 255, 255, .16); background: rgba(0, 0, 0, .3); color: #fff; cursor: pointer; font: 700 11px/1 var(--f-display); letter-spacing: .04em; transition: border-color .15s, box-shadow .15s, background .15s; }
-.siege-side svg { width: 17px; height: 17px; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.siege-side.a svg { stroke: #6fa3ff; }
-.siege-side.d svg { stroke: #ff8a70; }
-.siege-side.a:hover:not(:disabled) { border-color: rgba(111, 163, 255, .8); background: rgba(63, 127, 214, .18); }
-.siege-side.d:hover:not(:disabled) { border-color: rgba(255, 138, 112, .8); background: rgba(216, 67, 49, .18); }
-.siege-side.a.mine { border-color: #6fa3ff; box-shadow: 0 0 12px rgba(63, 127, 214, .45); background: rgba(63, 127, 214, .26); }
-.siege-side.d.mine { border-color: #ff8a70; box-shadow: 0 0 12px rgba(216, 67, 49, .45); background: rgba(216, 67, 49, .26); }
+.siege-top { display: grid; gap: 8px; padding: 10px 12px 11px; }
+.siege-sides { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.siege-side { --side: #6fa3ff; pointer-events: auto; display: flex; align-items: center; gap: 8px; min-width: 0; padding: 8px 7px 8px 10px; border: 1px solid var(--hud-line); border-radius: 10px; background: rgba(255, 255, 255, .06); color: #fff; font: 600 13px/1 var(--f-body); text-shadow: inherit; cursor: pointer; transition: border-color .15s, background-color .15s; }
+.siege-side.d { --side: #ff8a70; }
+.siege-side svg { flex: none; width: 17px; height: 17px; fill: none; stroke: var(--side); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.siege-side b { flex: 1 1 auto; min-width: 0; font-weight: 600; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.siege-side:hover:not(:disabled) { border-color: color-mix(in srgb, var(--side) 70%, transparent); background: color-mix(in srgb, var(--side) 14%, transparent); }
+.siege-side:focus-visible { outline: 2px solid var(--side); outline-offset: 2px; }
+.siege-side.mine { border-color: var(--side); background: color-mix(in srgb, var(--side) 24%, transparent); }
 .siege-side:disabled { cursor: default; opacity: .82; }
 /* the keyboard entrance: the sides wake in turn (.wait), the lit one (.kbd) is what F signs up for */
 .siege-side.wait { opacity: .35; }
-.siege-side.a.kbd { border-color: rgba(111, 163, 255, .9); background: rgba(63, 127, 214, .24); box-shadow: 0 0 0 1px rgba(111, 163, 255, .65), 0 0 16px rgba(63, 127, 214, .5); }
-.siege-side.d.kbd { border-color: rgba(255, 138, 112, .9); background: rgba(216, 67, 49, .24); box-shadow: 0 0 0 1px rgba(255, 138, 112, .65), 0 0 16px rgba(216, 67, 49, .5); }
-.siege-kbd { display: none; margin-left: 2px; padding: 2px 5px; border-radius: 4px; border: 1px solid rgba(255, 255, 255, .35); background: rgba(255, 255, 255, .14); font: 700 9px/1 var(--f-body); letter-spacing: .04em; color: #fff; }
+.siege-side.kbd { border-color: var(--side); background: color-mix(in srgb, var(--side) 18%, transparent); animation: siegeKbdPulse 1.2s ease-in-out infinite; }
+.siege-kbd { display: none; padding: 3px 5px; border: 1px solid rgba(255, 255, 255, .35); border-radius: 5px; background: none; font: 600 10px/1 var(--f-body); color: #fff; }
 .siege-side.kbd .siege-kbd { display: inline-block; }
-@keyframes siegeKbdPulse { 0%, 100% { filter: brightness(1); } 50% { filter: brightness(1.22); } }
-.siege-side.kbd { animation: siegeKbdPulse 1.2s ease-in-out infinite; }
-@media (prefers-reduced-motion: reduce) { .siege-side.kbd { animation: none; } }
-.siege-n { font: 700 13px/1 var(--f-display); font-variant-numeric: tabular-nums; padding: 2px 7px; border-radius: 6px; background: rgba(255, 255, 255, .12); }
-.siege-altar { display: grid; gap: 4px; width: min(340px, 80vw); }
-.siege-prog { width: 100%; height: 7px; background: rgba(255, 255, 255, .14); border-radius: 4px; overflow: hidden; }
-.siege-prog i { display: block; height: 100%; width: 0; background: #ffd27a; transition: width .2s linear; }
-.siege-altar small { font: 600 10px/1.3 var(--f-body); color: rgba(255, 255, 255, .72); text-align: center; }
-.siege-note { font: 500 10.5px/1.35 var(--f-body); color: rgba(255, 255, 255, .6); text-align: center; max-width: 420px; }
-.siege-label { position: absolute; left: 0; top: 0; font: 700 11px/1 var(--f-body); letter-spacing: .04em; color: #fff; background: rgba(12, 14, 20, .82); padding: 4px 7px; border-radius: 4px; border: 1px solid rgba(255, 210, 122, .6); border-left: 3px solid #ffd27a; white-space: nowrap; box-shadow: 0 1px 5px rgba(0, 0, 0, .55); }
+@media (pointer: coarse), (pointer: none) { .siege-side.kbd .siege-kbd { display: none; } }   /* no keyboard: a tap on the side */
+@keyframes siegeKbdPulse { 50% { border-color: color-mix(in srgb, var(--side) 30%, transparent); } }
+.siege-n { flex: none; padding: 3px 7px; border-radius: 6px; background: rgba(255, 255, 255, .12); font: 600 12px/1 var(--f-body); font-variant-numeric: tabular-nums; }
+.siege-altar { display: grid; gap: 5px; }
+.siege-prog { height: 4px; border-radius: 2px; background: rgba(255, 255, 255, .14); overflow: hidden; }
+.siege-prog i { display: block; height: 100%; width: 0; background: var(--ev); transition: width .2s linear; }
+.siege-altar small { font: 500 11px/1.3 var(--f-body); color: var(--hud-dim); text-align: center; }
+.siege-note { font: 500 11.5px/1.35 var(--f-body); color: var(--hud-faint); text-align: center; text-wrap: balance; }
+.siege-note:empty { display: none; }
 .siege-flash { position: fixed; inset: 0; z-index: 6; pointer-events: none; transition: opacity .4s ease-out; }
-.mp-banner.siege { background: linear-gradient(135deg, #1d2c4a, #3f6fd6); border: 1px solid rgba(159, 194, 255, .7); box-shadow: 0 0 34px rgba(80, 130, 220, .4), var(--shadow); letter-spacing: .05em; color: #fff; }
-@media (max-width: 700px) { .siege-top { padding: 7px 10px; gap: 6px; } .siege-side { padding: 5px 8px; font-size: 9.5px; } .siege-timer { font-size: 18px; min-width: 52px; } .siege-t b { font-size: 11px; } .siege-note { font-size: 9.5px; } }
+
+/* the panels on a phone (held either way) and in a small window: tighter panes, smaller type and clock */
+@media (max-width: 700px), (max-height: 500px) {
+  .ev-stack { gap: 5px; }
+  .ev-stack .panel, .cargo-banner { border-radius: 12px; }
+  .storm-top { gap: 10px; padding: 7px 8px 7px 10px; }
+  .storm-alive { padding-left: 10px; }
+  .storm-radar { width: 48px; height: 48px; }
+  .holy-top, .siege-top { gap: 6px 5px; padding: 8px 9px 9px; }
+  .storm-timer, .holy-timer, .siege-timer { font-size: 20px; }
+  .holy-points { gap: 4px; }
+  .holy-chip { grid-template-columns: 14px minmax(0, 1fr); column-gap: 5px; padding: 5px 6px; }
+  .holy-chip svg { width: 14px; height: 14px; }
+  .holy-chip b { font-size: 11px; } .holy-who { font-size: 10px; }
+  .holy-hold b { font-size: 15px; }
+  .hp-medal { width: 56px; height: 56px; } .holy-point b { font-size: 10px; }
+  .siege-side { padding: 7px 6px 7px 8px; font-size: 12px; gap: 6px; }
+  .siege-note { font-size: 10.5px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  .cargo-banner { padding: 6px 11px 6px 9px; } .cargo-banner svg { width: 19px; height: 19px; }
+  .cargo-banner b { font-size: 12.5px; } .cargo-banner small { font-size: 11px; }
+}
+/* a phone held sideways: the caption and what is going on share one line, the height goes to the view */
+@media (max-height: 500px) {
+  .holy-t, .siege-t { display: flex; align-items: baseline; gap: 8px; }
+  .holy-t small, .siege-t small { font-size: 11px; }
+}
+/* ...and with the thumbs' buttons: a tall column (two events at once) comes down to the grenade button, the highest
+   left one of the right cluster (style.css, «#touch .t-nade»), so the column stays narrower than the gap between them */
+@media (max-height: 500px) and (pointer: coarse) {
+  :root { --ev-wid: max(300px, min(440px, calc(100vw - 2 * var(--ev-side)), calc(100vw - 2 * (var(--hud-r) + 208px * var(--tk))))); }
+}
+/* a phone held upright: the corners are full (the touch buttons, the score, the health and the weapons in the left
+   lane, the minimap on the right), so the column spans the screen under them and the kill feed goes under it */
+@media (max-width: 700px) and (min-height: 501px) and (pointer: coarse) {
+  :root, body.storm { --ev-top: calc(190px + env(safe-area-inset-top, 0px)); }
+  :root { --ev-wid: calc(100vw - var(--hud-l) - var(--hud-r)); }
+  body.mp.ev-on .mp-feed, body.mp.ev-on .mp-voice { top: calc(var(--ev-top) + var(--evh) + 8px); }
+  body.ev-on .nade-menu { top: max(calc(50% - 130px), calc(var(--ev-top) + var(--evh) + 8px)); }
+}
+/* a narrow window with a mouse: the score and the player's chip stand top left, the column goes under the street plate */
+@media (max-width: 560px) and (pointer: fine) {
+  :root, body.storm { --ev-top: calc(var(--mm) + 66px + env(safe-area-inset-top, 0px)); }
+  :root { --ev-wid: calc(100vw - 20px); }
+  body.mp.ev-on .mp-feed { top: calc(var(--ev-top) + var(--evh) + 8px); }
+}
+/* the kill feed (top left) keeps clear of the column beside it; the grenade menu and the item hint of a touch screen,
+   which stand under the score, go under the column; the banner comes under it */
+body.mp.ev-on .mp-feed { max-width: clamp(120px, calc(50vw - var(--ev-wid) / 2 - var(--hud-l) - 12px), 380px); }
+@media (max-width: 700px) and (min-height: 501px) and (pointer: coarse), (max-width: 560px) and (pointer: fine) { body.mp.ev-on .mp-feed { max-width: max(150px, calc(50vw - var(--hud-l) - 26px)); } }   /* under the column it stays left of the crosshair */
+@media (pointer: coarse), (pointer: none) { body.mp .mp-feed div { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; } }   /* a long message of a phone: three lines at most */
+@media (max-height: 500px) and (pointer: coarse) {   /* sideways, beside the column: two short messages over the left thumb's fire */
+  body.mp.ev-on .mp-feed div { -webkit-line-clamp: 2; }
+  body.mp.ev-on .mp-feed div:nth-last-child(n+3) { display: none; }
+}
+body.ev-on .t-tip { top: max(40%, calc(var(--ev-top) + var(--evh) + 10px)); }   /* the hint of a phone comes under the column */
+@media (min-width: 641px) and (pointer: coarse) { body.ev-on .nade-menu { top: calc(var(--ev-top) + var(--evh) + 8px); } }
+@media (pointer: coarse), (pointer: none) { body.mp.ev-on .mp-itemhint { top: calc(var(--ev-top) + var(--evh) + 8px); } }
+@media (prefers-reduced-motion: reduce) { .storm-hurt, .storm-dist, .storm-pulse, .ch-badge, body.match-soon .mp-teams > small, .cargo-banner, .cargo-self, .holy-hold, .holy-chip.contest, .hp-medal, .hp-runes, .hp-wave, #holyPointGems circle.contest, .siege-side.kbd { animation: none; } }
 
 /* ---------- the teams of the players (src/ui/team.js) ----------
    The «Команда» row of the start card, the line of the lobby, the panel (a modal of the settings family), the cards in
@@ -1301,3 +1692,279 @@ body.storm .mp-top { display: none; }
 .bd-row.ally { box-shadow: inset 3px 0 0 #5fcf6a; background: rgba(95, 207, 106, .1); }
 .bd-row.ally .bd-tag { background: #3f9b58; }
 .mp-chat .line.clan { color: #c9f7cf; } .mp-chat .line b.clan { color: #7fd98f; }
+
+/* ---------- the fight buttons of a touch screen (src/game/mobile.js) ----------
+   Laid out the way the mobile shooters lay them (CoD Mobile, PUBG Mobile, Standoff 2), so the thumbs find them
+   without looking: the left thumb walks with the joystick (resting dim bottom-left, src/game/input.js) and has a
+   second, smaller fire over it; the right thumb has the big fire low in the corner and round it in an arc the sight
+   (up and left), the jump (over it), the reload (left) and the crouch (down and left), a little farther out the
+   grenade and the med kit with their counts. A row of small square buttons at the top left: the menu, the held
+   scoreboard, the chat, the inventory and, online, the held radio. The two weapons, the health and the magazine
+   stand in the bottom middle, between the thumbs. Round glass buttons with an icon and no words; the size and the
+   places grow with --tk on a tablet. The layer lives only in a living fight and fades under the windows and the
+   menu; the buttons keep their pointer events while faded, so a held fire still gets its release. */
+:root { --tk: 1; }   /* the scale of the touch controls and of the bottom middle of the HUD (a tablet: below) */
+#touch { position: fixed; inset: 0; z-index: 7; pointer-events: none; opacity: 0; transition: opacity .18s; }
+body.mp:not(.dead) #touch { opacity: 1; }
+body.tmenu #touch, body.mp:has(.mp-settings:not([hidden]), .bigmap:not([hidden]), .mp-dead:not([hidden]), .mp-end:not([hidden]), .start:not([hidden]), .auth:not([hidden]), .credits:not([hidden]), .mp-chat.open) :is(#touch, .joy) { opacity: 0; }
+#touch .t-btn { position: absolute; display: grid; place-items: center; width: calc(52px * var(--tk)); height: calc(52px * var(--tk)); padding: 0; border-radius: 50%; border: 1.5px solid rgba(255, 255, 255, .3); background: rgba(12, 16, 22, .3); color: #fff; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; cursor: pointer; pointer-events: none; transition: background-color .12s, border-color .12s, transform .08s, opacity .15s; }
+body.mp:not(.dead) #touch .t-btn { pointer-events: auto; }
+#touch .t-btn svg { width: 48%; height: 48%; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .35)); }
+#touch .t-btn.held { background: rgba(255, 255, 255, .28); border-color: rgba(255, 255, 255, .75); transform: scale(.93); }
+#touch .t-btn.on { background: rgba(255, 255, 255, .88); border-color: #fff; color: #10141a; }   /* the crouch, held in */
+#touch .t-btn.on svg { filter: none; }
+#touch .t-btn[data-empty="1"] { opacity: .42; }
+/* the right thumb */
+#touch .t-fire { width: calc(80px * var(--tk)); height: calc(80px * var(--tk)); right: calc(var(--hud-r) + 22px * var(--tk)); bottom: calc(var(--hud-b) + 38px * var(--tk)); border: 2px solid rgba(255, 255, 255, .55); background: rgba(12, 16, 22, .38); }
+#touch .t-fire svg { width: 42%; height: 42%; }
+#touch .t-fire.held, #touch .t-lfire.held { background: rgba(232, 76, 61, .42); border-color: #ff9285; }
+#touch .t-jump { width: calc(54px * var(--tk)); height: calc(54px * var(--tk)); right: calc(var(--hud-r) + 20px * var(--tk)); bottom: calc(var(--hud-b) + 138px * var(--tk)); }
+#touch .t-aim { width: calc(56px * var(--tk)); height: calc(56px * var(--tk)); right: calc(var(--hud-r) + 84px * var(--tk)); bottom: calc(var(--hud-b) + 122px * var(--tk)); }
+#touch .t-aim svg { width: 54%; height: 54%; }
+#touch .t-reload { right: calc(var(--hud-r) + 123px * var(--tk)); bottom: calc(var(--hud-b) + 67px * var(--tk)); }
+#touch .t-crouch { right: calc(var(--hud-r) + 108px * var(--tk)); bottom: calc(var(--hud-b) + 2px * var(--tk)); }
+#touch .t-nade, #touch .t-med { width: calc(46px * var(--tk)); height: calc(46px * var(--tk)); }
+#touch .t-nade { right: calc(var(--hud-r) + 154px * var(--tk)); bottom: calc(var(--hud-b) + 151px * var(--tk)); }
+#touch .t-med { right: calc(var(--hud-r) + 189px * var(--tk)); bottom: calc(var(--hud-b) + 95px * var(--tk)); }
+#touch .t-nade[data-kind="smoke"] { color: #cfe0ee; } #touch .t-nade[data-kind="napalm"] { color: #ff9a6a; }
+#touch .t-cnt { position: absolute; right: -4px; bottom: -4px; min-width: 18px; height: 18px; padding: 0 4px; box-sizing: border-box; border-radius: 9px; background: #fff; color: #10141a; font: 700 11px/18px var(--f-body); font-variant-numeric: tabular-nums; text-align: center; pointer-events: none; }
+/* the car of the garage (src/game/vehicles.js): the steering wheel shows by the own car and at its wheel; at the wheel the
+   gun's buttons go — the jump button is the handbrake, the left thumb's joystick the gas, the brake and the steering */
+#touch .t-use { display: none; width: calc(58px * var(--tk)); height: calc(58px * var(--tk)); right: calc(var(--hud-r) + 22px * var(--tk)); bottom: calc(var(--hud-b) + 210px * var(--tk)); border-color: rgba(255, 214, 120, .7); color: #ffe3a3; }
+body.carnear #touch .t-use, body.driving #touch .t-use { display: grid; }
+body.driving #touch .t-fire, body.driving #touch .t-lfire, body.driving #touch .t-aim, body.driving #touch .t-reload, body.driving #touch .t-crouch, body.driving #touch .t-nade { display: none; }
+/* the left thumb: the second fire, over the joystick's place */
+#touch .t-lfire { width: calc(58px * var(--tk)); height: calc(58px * var(--tk)); left: calc(var(--hud-l) + 6px * var(--tk)); bottom: calc(var(--hud-b) + 172px * var(--tk)); border-color: rgba(255, 255, 255, .45); }
+#touch .t-lfire svg { width: 44%; height: 44%; }
+/* the top left: the small buttons of the fight */
+#touch .t-util { position: absolute; left: var(--hud-l); top: calc(10px + env(safe-area-inset-top, 0px)); display: flex; gap: 6px; pointer-events: none; }
+#touch .t-util .t-btn { position: static; width: calc(36px * var(--tk)); height: calc(36px * var(--tk)); border-radius: 10px; border-width: 1px; background: rgba(12, 16, 22, .34); }
+#touch .t-util .t-btn svg { width: 52%; height: 52%; stroke-width: 1.9; }
+#touch .t-mic.held { background: #2f9e44; border-color: #7ddc92; }
+body.mp-local #touch .t-mic { display: none; }   /* the training: nobody to talk to */
+/* the walking joystick: floating in the left half, resting dim in its place bottom-left during a fight; over it the
+   sprint (pushed on forward past the ring) and the lock of the sprint (slid up to it and let go) */
+.joy { display: none; left: calc(var(--hud-l) + 92px); top: calc(100% - var(--hud-b) - 92px); }
+.joy.on { display: block; }
+@media (pointer: coarse) { body.mp:not(.dead):not(.tmenu) .joy { display: block; } }
+.joy:not(.on) { opacity: .42; } .joy.lock { opacity: .8; }
+.joy .joy-run { position: absolute; left: 50%; top: -60px; width: 30px; height: 30px; margin-left: -15px; border-radius: 50%; border: 1.5px solid rgba(255, 255, 255, .45); background: rgba(12, 16, 22, .3); color: #fff; display: none; place-items: center; transition: background-color .12s, color .12s; }
+.joy.on .joy-run, .joy.lock .joy-run { display: grid; }
+.joy .joy-run svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; grid-area: 1 / 1; }
+.joy .joy-run .lk { display: none; }
+.joy.run .joy-run { background: rgba(255, 255, 255, .3); border-color: #fff; }
+.joy.arm .joy-run, .joy.lock .joy-run { background: #fff; color: #10141a; border-color: #fff; }
+.joy.arm .joy-run .lk, .joy.lock .joy-run .lk { display: block; } .joy.arm .joy-run svg:not(.lk), .joy.lock .joy-run svg:not(.lk) { display: none; }
+/* the hint of a phone: turn it sideways, the full screen of an iPhone (src/game/mobile.js) */
+.t-tip { position: fixed; left: 50%; top: calc(124px + env(safe-area-inset-top, 0px)); transform: translateX(-50%); z-index: 9; box-sizing: border-box; width: max-content; max-width: calc(100vw - 32px); padding: 9px 14px; border-radius: 10px; border: 1px solid var(--glass-line); background: var(--glass); color: #fff; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); font: 500 13px/1.35 var(--f-body); text-align: center; animation: t-tip-in .22s ease-out; }
+@keyframes t-tip-in { from { opacity: 0; translate: 0 -6px; } }
+@media (pointer: coarse), (pointer: none) {
+  /* the menu: the button bar as a column of glass over a veil, opened by ☰ (the Esc menu of a computer); two columns,
+     so it fits the height of a phone held sideways; the keys and the «?» of a keyboard are left out */
+  body.mp #status { display: none; }
+  body.mp .bar { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(440px, calc(100vw - 32px)); max-height: calc(100vh - 20px); overflow-y: auto; box-sizing: border-box; margin: 0; padding: 10px; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; border-radius: 16px; box-shadow: 0 0 0 100vmax rgba(6, 9, 14, .45); opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .18s, visibility 0s linear .18s; }
+  body.mp.tmenu .bar { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity .18s; }
+  body.mp.tmenu .hud { z-index: 8; }
+  body.mp .bar .bar-head { grid-column: 1 / -1; display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 4px 8px 8px; }
+  body.mp .bar .bar-head b { font: 600 15px/1 var(--f-body); letter-spacing: .02em; }
+  body.mp .bar .bar-head small { font: 500 10.5px/1 var(--f-body); color: var(--hud-faint); }
+  body.mp .bar .btn { justify-content: center; width: 100%; box-sizing: border-box; padding: 13px 10px; border: 0; border-radius: 10px; background: rgba(255, 255, 255, .07); font: 500 14px/1 var(--f-body); }
+  body.mp .bar .btn kbd, body.mp .bar #bHelp, body.mp .bar #bHint { display: none; }
+  body.mp .bar .btn:disabled { opacity: .45; }
+  body.mp .bar #bResume { grid-column: 1 / -1; display: flex; background: #fff; color: #10141a; font-weight: 600; }
+  body.mp .bar #bLeave { grid-column: 1 / -1; color: #ffb4ab; }
+  body.mp .bar .tm-badge { margin-left: 8px; }
+  /* the bottom middle, between the thumbs: the two weapons (a tap takes one), under them the health and the magazine;
+     the chips of the grenades and the med kits give way to the buttons of the right thumb, which carry their counts */
+  body.mp .mp-stat { left: 50%; right: auto; bottom: var(--hud-b); transform: translateX(-50%); display: flex; flex-direction: row; align-items: stretch; justify-content: center; gap: 6px; }
+  body.mp .mp-vitals { width: calc(140px * var(--tk)); padding: 6px 10px; gap: 8px; border-radius: 10px; }
+  body.mp .mp-stat .mp-hpn b { font-size: 18px; }
+  body.mp .mp-items { display: none; }
+  body.mp .mp-arms { gap: 0; }
+  body.mp .mp-gun { min-width: 0; padding: 6px 10px 6px; border-radius: 10px; row-gap: 3px; justify-content: center; }
+  body.mp .mp-stat .mp-gun #mpWeapon { display: none; }
+  body.mp .mp-ammo b { font-size: 18px; }
+  body.mp .mp-stat .mp-ammo small { font-size: 11px; }
+  body.mp .mp-stat .mp-gun #mpAmmo[data-reload="1"] b { font: 600 10px/18px var(--f-body); }
+  body.mp .mp-slots { left: 50%; right: auto; transform: translateX(-50%); bottom: calc(var(--hud-b) + 42px); width: auto; max-width: none; overflow: visible; opacity: 1; translate: 0 0; pointer-events: auto; gap: 6px; }
+  body.mp .mp-slots span { width: calc(62px * var(--tk)); height: calc(34px * var(--tk)); cursor: pointer; }
+  /* the top left belongs to the small buttons: the player's chip goes (the score plate says «Вы N»), the radio is the
+     mic button, the kill feed and the speakers come under the row, three lines at most */
+  body.mp .mp-me, body.mp .mp-voice .mic, .mp-hints, #mpDotHint { display: none; }
+  body.mp .mp-voice { top: calc(56px + env(safe-area-inset-top, 0px)); }
+  body.mp .mp-feed { top: calc(56px + env(safe-area-inset-top, 0px)); max-width: min(300px, 40vw); }
+  body.mp .mp-feed div:nth-last-child(n+4) { display: none; }
+  body.mp .mp-chat { bottom: calc(var(--hud-b) + 96px); width: min(360px, 46vw); }
+  .mp-it, .mp-nd { pointer-events: auto; cursor: pointer; }
+  .mp-it kbd, .mp-nadeset kbd { display: none; }
+  .nade-menu { pointer-events: auto; }
+  .nm-row { cursor: pointer; }
+  body.mp .mp-itemhint { bottom: auto; top: calc(60px + env(safe-area-inset-top, 0px)); }   /* under the score, clear of the buttons and the belt; as specific as the bottom of body.mp, or both edges held and the hint stretched over half the view */
+}
+@media (min-width: 641px) and (pointer: coarse) {   /* sideways: the grenade menu stands under the score, clear of the HUD chips it would cover left of the crosshair */
+  .nade-menu { top: calc(64px + env(safe-area-inset-top, 0px)); right: auto; left: 50%; transform: translateX(-50%); }
+}
+@media (min-height: 600px) and (min-width: 900px) and (pointer: coarse) { :root { --tk: 1.2; } }   /* a tablet: larger buttons, farther apart */
+@media (max-width: 700px) and (min-height: 501px) and (pointer: coarse) {   /* a phone held upright (the game asks to turn it): the score, the health and the weapons in the left lane under the small buttons; the grenade and the med kit over the arc, clear of the joystick */
+  body.mp .mp-top { top: calc(54px + env(safe-area-inset-top, 0px)); left: var(--hud-l); transform: none; }
+  body.mp .mp-stat { left: var(--hud-l); transform: none; bottom: auto; top: calc(98px + env(safe-area-inset-top, 0px)); }
+  body.mp .mp-slots { left: var(--hud-l); transform: none; bottom: auto; top: calc(142px + env(safe-area-inset-top, 0px)); }
+  body.mp .mp-feed, body.mp .mp-voice { top: calc(186px + env(safe-area-inset-top, 0px)); }
+  #touch .t-nade { right: calc(var(--hud-r) + 30px); bottom: calc(var(--hud-b) + 204px); }
+  #touch .t-med { right: calc(var(--hud-r) + 88px); bottom: calc(var(--hud-b) + 190px); }
+  .t-tip { top: 40%; }
+  .nade-menu { top: calc(50% - 130px); }
+}
+@media (max-height: 500px) and (pointer: coarse) {   /* a phone held sideways: a smaller minimap, the corner texts yield */
+  :root { --mm: 90px; }
+  .mini canvas { width: 90px; height: 90px; }
+  body.mp .where, body.mp .mp-sys { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { #touch, #touch .t-btn, .joy .joy-run { transition: none; } }
+
+/* ---------- the stash, the shop and the garage (src/game/stash.js, garage-view.js) ---------- */
+.mp-feed .coin { border-left-color: var(--warn); color: #ffe3a3; }
+.inv-slot.lent::before { content: "казённое"; position: absolute; right: 4px; top: 4px; z-index: 1; padding: 2px 4px; border-radius: 3px; background: rgba(0, 0, 0, .55); color: rgba(255, 255, 255, .62); font: 700 8px/1 var(--f-body); letter-spacing: .08em; text-transform: uppercase; pointer-events: none; }
+.inv-card-lent { color: rgba(255, 255, 255, .5) !important; font-style: italic; }
+.dc-bag { margin-top: 4px; padding: 6px 9px; border-radius: 8px; border-left: 3px solid var(--warn); background: rgba(240, 180, 41, .12); font: 500 12.5px/1.35 var(--f-body); color: #ffe3a3; }
+.dc-bag[hidden] { display: none; }
+.stash-coins { display: inline-flex; align-items: center; gap: 6px; font: 500 13px/1 var(--f-body); color: rgba(255, 255, 255, .62); white-space: nowrap; }
+.stash-coins b { font: 700 16px/1 var(--f-display); color: var(--warn); font-variant-numeric: tabular-nums; }
+.stash-coins svg { width: 17px; height: 17px; fill: none; stroke: var(--warn); stroke-width: 1.7; }
+.stash-modal .panel { box-sizing: border-box; width: min(1180px, 100%); height: min(820px, calc(100vh - 24px)); padding: 0 22px 14px; background: rgba(13, 17, 24, .93); color: #fff; border-color: var(--glass-line); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+.stash-modal .panel:focus { outline: none; }
+.stash-modal header { gap: 16px; margin: 0 -22px; padding: 14px 22px 12px; background: rgba(13, 17, 24, .95); color: #fff; border-bottom: 1px solid var(--glass-line); }
+.stash-modal header::after { background: var(--warn); }
+.stash-modal header h2 { font: 700 19px/1 var(--f-display); letter-spacing: .04em; text-transform: uppercase; }
+.stash-modal header .stash-coins { margin-left: auto; }
+.stash-modal .btn { color: #fff; border-color: var(--glass-line); }
+.stash-modal .btn:hover:not(:disabled) { background: rgba(255, 255, 255, .12); }
+.stash-modal .btn:disabled { opacity: .38; cursor: default; }
+.stash-modal .btn kbd { color: rgba(255, 255, 255, .55); }
+.stash-tabs { display: flex; gap: 2px; margin: 0 -22px; padding: 0 14px; border-bottom: 1px solid var(--glass-line); overflow-x: auto; scrollbar-width: none; }
+.stash-tabs button { position: relative; padding: 12px 14px 13px; border: 0; background: none; color: rgba(255, 255, 255, .55); font: 600 13.5px/1 var(--f-body); cursor: pointer; white-space: nowrap; }
+.stash-tabs button::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: -1px; height: 3px; border-radius: 3px 3px 0 0; background: var(--warn); transform: scaleX(0); transition: transform .18s ease-out; }
+.stash-tabs button:hover { color: #fff; }
+.stash-tabs button.on { color: var(--warn); }
+.stash-tabs button.on::after { transform: scaleX(1); }
+.stash-tabs button:focus-visible { outline: 2px solid var(--warn); outline-offset: -2px; border-radius: 6px; }
+.stash-msg { min-height: 18px; padding: 8px 2px 0; font: 500 13px/1.35 var(--f-body); color: rgba(255, 255, 255, .7); }
+.stash-msg[data-kind="bad"] { color: #ff8b7d; } .stash-msg[data-kind="warn"] { color: var(--warn); } .stash-msg[data-kind="good"] { color: #8fe39a; }
+.stash-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 8px 2px 4px; }
+.stash-body:focus { outline: none; }
+.stash-modal.busy .stash-body { cursor: progress; }
+.sk-grid { display: grid; grid-template-columns: minmax(300px, 440px) minmax(0, 1fr); gap: 16px 26px; align-items: start; }
+.sk-col { display: grid; gap: 10px; min-width: 0; }
+.sk-col .inv-head h3 { margin: 6px 0 0; font: 600 11.5px/1 var(--f-body); letter-spacing: .18em; text-transform: uppercase; color: var(--warn); }
+.sk-guns { display: grid; gap: 8px; }
+.sk-gun { display: grid; grid-template-columns: minmax(0, 1fr) 64px; gap: 8px; padding: 8px; }
+.sk-gun.empty { border-style: dashed; background: rgba(255, 255, 255, .015); }
+.sk-gun-main { display: grid; grid-template-rows: 62px auto auto; gap: 3px; min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.sk-gun.empty .sk-gun-main { grid-template-rows: auto auto; align-content: center; min-height: 92px; }
+.sk-gun-main b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 14px/1.1 var(--f-body); }
+.sk-gun-main small, .sk-gun .sk-empty + small { font: 500 11.5px/1.3 var(--f-body); color: rgba(255, 255, 255, .5); }
+.sk-empty { font: 600 13px/1.2 var(--f-body); color: rgba(255, 255, 255, .62); }
+.sk-gpic { position: relative; height: 62px; }
+.sk-gun:hover { border-color: rgba(240, 180, 41, .5); }
+.sk-att { display: grid; grid-template-rows: minmax(0, 1fr) auto; place-items: center; gap: 2px; padding: 6px 2px 5px; cursor: pointer; }
+.sk-att .inv-pic { position: relative; width: 100%; height: 100%; min-height: 40px; font: 300 26px/1 var(--f-body); color: rgba(255, 255, 255, .3); }
+.sk-att small { font: 600 9.5px/1 var(--f-body); letter-spacing: .06em; text-transform: uppercase; color: rgba(255, 255, 255, .5); }
+.sk-att:not(.filled) { border-style: dashed; }
+.sk-att:disabled { opacity: .35; cursor: default; }
+.sk-cell { cursor: pointer; }
+.sk-cell.spent { opacity: .42; }
+.sk-ghost { display: grid; place-items: center; color: rgba(255, 255, 255, .22); font: 300 22px/1 var(--f-body); cursor: default; }
+.sk-pack, .sk-items { --cols: 6; }
+.sk-items { --cols: 6; }
+.sk-no { position: absolute; left: 4px; bottom: 4px; z-index: 1; padding: 2px 5px; border-radius: 3px; background: rgba(224, 70, 58, .85); color: #fff; font: 700 9px/1 var(--f-body); letter-spacing: .06em; text-transform: uppercase; font-style: normal; pointer-events: none; }
+.sk-gun-main .sk-no { position: static; justify-self: start; }
+.short { box-shadow: inset 0 0 0 1px rgba(224, 70, 58, .6); }
+.short .inv-pic { opacity: .45; }
+.sk-in { position: absolute; left: 4px; top: 4px; z-index: 1; padding: 2px 4px; border-radius: 3px; background: rgba(240, 180, 41, .9); color: #1a1408; font: 800 9px/1 var(--f-body); font-style: normal; pointer-events: none; }
+.sk-car { display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; align-items: center; gap: 10px; margin-top: 4px; padding: 9px 12px; border-radius: 9px; border: 1px solid rgba(255, 255, 255, .1); background: rgba(255, 255, 255, .03); color: #fff; font: inherit; text-align: left; cursor: pointer; }
+.sk-car:hover { border-color: rgba(240, 180, 41, .5); }
+.sk-car svg { width: 30px; height: 30px; fill: none; stroke: var(--warn); stroke-width: 1.5; }
+.sk-car small { display: block; font: 600 10px/1 var(--f-body); letter-spacing: .14em; text-transform: uppercase; color: rgba(255, 255, 255, .45); }
+.sk-car b { display: block; margin-top: 4px; font: 600 14px/1.1 var(--f-body); }
+.sk-car i { font: 600 12px/1 var(--f-body); font-style: normal; color: var(--warn); }
+.sk-note, .sk-warn, .sk-empty-note { margin: 4px 0 0; font: 400 12.5px/1.45 var(--f-body); color: rgba(255, 255, 255, .5); }
+.sk-warn { color: #ff9b8e; }
+.sk-empty-note { grid-column: 1 / -1; padding: 14px; border: 1px dashed rgba(255, 255, 255, .12); border-radius: 8px; }
+.shop { display: grid; gap: 14px; }
+.shop-group { display: grid; gap: 8px; }
+.shop-group .inv-head h3 { margin: 4px 0 0; font: 600 11.5px/1 var(--f-body); letter-spacing: .18em; text-transform: uppercase; color: var(--warn); }
+.shop-list { display: grid; gap: 6px; }
+.shop-row { display: grid; grid-template-columns: 92px minmax(0, 1fr) auto auto auto; align-items: center; gap: 12px; padding: 6px 10px 6px 6px; border-radius: 9px; border: 1px solid rgba(255, 255, 255, .08); background: rgba(255, 255, 255, .025); }
+.shop-pic { height: 54px; aspect-ratio: auto; }
+.shop-pic > .inv-pic { position: absolute; inset: 5px; }
+.shop-txt { display: grid; gap: 3px; min-width: 0; }
+.shop-txt b { font: 600 14px/1.15 var(--f-body); }
+.shop-txt small { font: 400 12px/1.35 var(--f-body); color: rgba(255, 255, 255, .55); }
+.stash-modal .shop-row .btn { min-width: 136px; justify-content: center; }
+.shop-have { font: 500 12px/1 var(--f-body); color: rgba(255, 255, 255, .6); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.stash-modal .shop-buy:not(:disabled) { border-color: rgba(240, 180, 41, .6); color: #ffe3a3; }
+.stash-modal .shop-sell.ask { border-color: rgba(224, 70, 58, .8); color: #ffb3a8; background: rgba(224, 70, 58, .14); }
+.gar { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(280px, 1fr); gap: 18px; align-items: start; }
+.gar-stage { position: relative; height: clamp(240px, 52vh, 480px); border-radius: 12px; border: 1px solid rgba(255, 255, 255, .08); background: radial-gradient(ellipse at 50% 70%, rgba(240, 180, 41, .1), transparent 62%), linear-gradient(180deg, #151b23, #0c1016); overflow: hidden; }
+.gar-view { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+.gar-view:active { cursor: grabbing; }
+.gar-note { position: absolute; inset: 0; display: grid; place-items: center; font: 500 13px/1 var(--f-body); color: rgba(255, 255, 255, .5); pointer-events: none; }
+.gar-note[hidden] { display: none; }
+.gar-hint { position: absolute; left: 12px; bottom: 10px; font: 500 11px/1 var(--f-body); color: rgba(255, 255, 255, .35); pointer-events: none; }
+.gar-list { display: grid; gap: 8px; }
+.gar-car { display: grid; gap: 6px; padding: 11px 13px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, .1); background: rgba(255, 255, 255, .03); cursor: pointer; }
+.gar-car:hover { border-color: rgba(255, 255, 255, .22); }
+.gar-car.sel { border-color: rgba(240, 180, 41, .7); background: rgba(240, 180, 41, .07); }
+.gar-car:focus-visible { outline: 2px solid var(--warn); outline-offset: 1px; }
+.gar-name { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.gar-name b { font: 700 16px/1.1 var(--f-display); color: #fff; }
+.gar-tag { font: 600 10.5px/1 var(--f-body); letter-spacing: .12em; text-transform: uppercase; color: rgba(255, 255, 255, .5); white-space: nowrap; }
+.gar-car.own .gar-tag { color: #8fe39a; }
+.gar-car.ride .gar-tag { color: var(--warn); }
+.gar-car p { margin: 0; font: 400 12.5px/1.4 var(--f-body); color: rgba(255, 255, 255, .6); }
+.gar-btns { display: flex; flex-wrap: wrap; gap: 6px; }
+.stash-modal .gar-btns .btn.on { border-color: rgba(240, 180, 41, .7); color: var(--warn); }
+.kit-sec .kit-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.kit-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(0, .8fr); gap: 6px; }
+.kit-row .kit-note { grid-column: 1 / -1; font: 500 12px/1.4 var(--f-body); color: rgba(255, 255, 255, .5); }
+.kit-gun, .kit-misc { display: grid; grid-template-rows: 34px auto auto; gap: 2px; min-width: 0; padding: 6px 8px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, .1); background: rgba(255, 255, 255, .03); }
+.kit-misc { grid-template-rows: auto auto; align-content: center; }
+.kit-gun .inv-pic { position: relative; height: 34px; }
+.kit-gun b, .kit-misc b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 12.5px/1.15 var(--f-body); color: #fff; }
+.kit-gun small, .kit-misc small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 10.5px/1.2 var(--f-body); color: rgba(255, 255, 255, .5); }
+.kit-gun.lent { border-style: dashed; }
+.kit-gun.lent small { font-style: italic; }
+.lobby .kit-open { justify-self: start; gap: 8px; color: #fff; border-color: rgba(240, 180, 41, .55); }
+.lobby .kit-open:hover { background: rgba(240, 180, 41, .14); }
+#stepHome > .sec-btns { grid-template-columns: repeat(2, 1fr); }
+.kit-open svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; }
+@media (max-width: 860px) { .sk-grid, .gar { grid-template-columns: 1fr; } .gar-stage { height: 240px; } }
+@media (max-width: 560px) {
+  .stash-modal .panel { padding: 0 12px 10px; height: calc(100vh - 16px); }
+  .stash-modal header, .stash-tabs { margin: 0 -12px; padding-left: 12px; padding-right: 12px; }
+  .stash-modal header .stash-coins b { font-size: 14px; }
+  .sk-items, .sk-pack { --cols: 5; }
+  .shop-row { grid-template-columns: 64px minmax(0, 1fr) auto; grid-template-areas: "pic txt txt" "pic have have" "buy buy sell"; row-gap: 6px; }
+  .shop-pic { grid-area: pic; height: 46px; } .shop-txt { grid-area: txt; } .shop-have { grid-area: have; } .shop-buy { grid-area: buy; justify-content: center; } .shop-sell { grid-area: sell; justify-content: center; }
+  .kit-row { grid-template-columns: 1fr 1fr; } .kit-misc { grid-column: 1 / -1; }
+}
+
+/* ---------- the car at the wheel (src/game/vehicles.js): the speed, the hint by the car ---------- */
+.car-speed-fx { display: none; position: fixed; inset: -2%; z-index: 3; overflow: hidden; pointer-events: none; background: rgba(0, 0, 0, .001); opacity: var(--car-speed-k, 0); -webkit-backdrop-filter: blur(var(--car-speed-blur, 0px)); backdrop-filter: blur(var(--car-speed-blur, 0px)); clip-path: url(#car-speed-ring-fallback); }
+body.driving .car-speed-fx { display: block; }
+body:not(.mp) .car-speed-fx, body.dead .car-speed-fx { display: none; }
+@media (prefers-reduced-motion: reduce) { .car-speed-fx { -webkit-backdrop-filter: none; backdrop-filter: none; } }
+.car-hud { position: fixed; right: var(--hud-r, 16px); bottom: var(--hud-b, 16px); z-index: 6; display: flex; align-items: baseline; justify-content: flex-end; gap: 6px; min-width: 150px; box-sizing: border-box; padding: 9px 14px 10px; border-radius: 12px; color: #fff; pointer-events: none;
+  background: var(--hud-glass, rgba(14, 19, 24, .62)); border: 1px solid var(--hud-line, rgba(255, 255, 255, .14)); backdrop-filter: var(--hud-blur, blur(8px)); -webkit-backdrop-filter: var(--hud-blur, blur(8px)); text-shadow: var(--hud-shade, none); }
+.car-hud b { font: 700 30px/1 var(--f-body); font-variant-numeric: tabular-nums; min-width: 2.2ch; text-align: right; }
+.car-hud small { font: 600 12px/1 var(--f-body); opacity: .75; letter-spacing: .04em; }
+.car-hud .car-gear { margin-left: 8px; padding-left: 9px; border-left: 1px solid var(--hud-line, rgba(255, 255, 255, .2)); font: 700 22px/1 var(--f-body); min-width: 1.1ch; text-align: center; }
+.car-hud .car-rpm { position: absolute; left: 12px; right: 12px; bottom: 4px; height: 3px; border-radius: 2px; background: rgba(255, 255, 255, .14); overflow: hidden; }
+.car-hud .car-rpm u { position: absolute; inset: 0; background: #e8e2d4; transform-origin: 0 50%; transform: scaleX(0); }
+.car-hud .car-rpm.red u { background: #e0533c; }   /* the red line: the gearbox is about to change up, or the limiter cuts */
+.car-tip { position: fixed; left: 50%; bottom: calc(var(--hud-b, 16px) + 136px); transform: translateX(-50%); z-index: 6; padding: 6px 12px; border-radius: 9px; color: #fff; font: 500 12.5px/1.3 var(--f-body); pointer-events: none; white-space: nowrap;
+  background: var(--hud-glass, rgba(14, 19, 24, .62)); border: 1px solid var(--hud-line, rgba(255, 255, 255, .14)); backdrop-filter: var(--hud-blur, blur(8px)); -webkit-backdrop-filter: var(--hud-blur, blur(8px)); }
+/* at the wheel the hands are off the gun: its panel, the grenades, the crosshair and the walking key hints give way to the speedometer (in the gun's place) and the car tip */
+body.driving .mp-gun, body.driving .mp-items, body.driving #cross, body.driving #mpHints, body.carnear #mpHints { display: none !important; }
+.car-hud[hidden], .car-tip[hidden], body:not(.mp) .car-hud, body:not(.mp) .car-tip, body.dead .car-hud, body.dead .car-tip { display: none; }
+@media (pointer: coarse) { .car-hud { bottom: auto; top: calc(60px + env(safe-area-inset-top, 0px)); right: var(--hud-r, 12px); } .car-tip { bottom: auto; top: calc(108px + env(safe-area-inset-top, 0px)); } }

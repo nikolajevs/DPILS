@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import { STATE } from '../core/state.js';
 import { clock } from '../game/loop.js';
-import { QUALITY, TOD, qi, timeI } from './lighting.js';
+import { GFX, MIRROR, TOD, timeI } from './lighting.js';
 import { P } from '../game/player.js';
-import { IMP_HI, IMP_U, ITILE, impTiles, treeTiles } from '../world/trees.js';
+import { IMP_HI, IMP_U, ITILE, impTiles, treeNear, treeTiles } from '../world/trees.js';
+import { nearLod } from './near.js';
 import { floraLod } from '../landmarks/flora.js';
 import { tiles } from '../buildings/walls.js';
 import { terrainH } from '../world/terrain.js';
-import { GPU, LIGHTDIR, POST, U, camera, renderer, scene, sun } from './renderer.js';
+import { CAR_SPEED, GPU, LIGHTDIR, POST, U, camera, renderer, scene, sun } from './renderer.js';
 import { PU, updateProbes } from './cityprobe.js';
 import { mirrorPass } from './mirror.js';
 import { combos, compileSome, whenReady } from './programs.js';
@@ -16,9 +17,14 @@ import { TILE, TTILE, reduceMotion } from '../core/env.js';
 
 /* ---------- HDR post-processing: ambient occlusion from depth, bloom, tone mapping ---------- */
 const FS_VERT = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
+/* NaN or ±Inf: all bits of the exponent set. A test of the bits, not isnan()/isinf(): ANGLE's D3D compiler takes a
+   float for never NaN and may drop those calls (warning X3577 in the console), which left the guards below empty */
+const BAD_GLSL = `bool badF(float x) { return (floatBitsToUint(x) & 0x7f800000u) == 0x7f800000u; }
+bool badV(vec3 v) { return badF(v.x) || badF(v.y) || badF(v.z); }`;
 const DEPTH_GLSL = `uniform sampler2D tDepth; uniform vec4 uProj;
 float zAt(vec2 uv) { return uProj.x * uProj.y / (uProj.y - textureLod(tDepth, uv, 0.0).x * (uProj.y - uProj.x)); }
-vec3 posAt(vec2 uv) { float z = zAt(uv); return vec3((uv * 2.0 - 1.0) * uProj.zw * z, z); }`;
+vec3 posAt(vec2 uv) { float z = zAt(uv); return vec3((uv * 2.0 - 1.0) * uProj.zw * z, z); }
+${BAD_GLSL}`;
 /* The depth the AO and the mirror store for "nothing here" (the sky, a pixel off the water): beyond any view depth
    (the far plane stays under 18 km, the flight ceiling is 1500 m) and inside the half float of their targets (65504
    at most). It was 1e5: a GPU stores the overflow as infinity, but SwiftShader stores NaN, and the NaN of the mirror
@@ -57,7 +63,7 @@ void main() {
     }
     ao = max(0.0, 1.0 - sum * 5.0 * (R / 18.0) / (float(NS) * R * R * R * R * R * R));
   }
-  if (isnan(ao) || isinf(ao) || !(ao >= 0.0)) ao = 1.0;   // recessed windows can leave a degenerate depth stencil
+  if (badF(ao) || !(ao >= 0.0)) ao = 1.0;   // recessed windows can leave a degenerate depth stencil
   // the middle scale (3 m): courtyards enclosed by walls, porches and canopies over the pavement — occluders too big
   // for the contact spiral and too near for the large one, which reaches whole buildings at a distance. Its tap term
   // is the cosine of the tap over the surface (≤ 1), not cos/|v|: taps a few centimetres up the wall no longer drive
@@ -74,7 +80,7 @@ void main() {
       sumM += f * f * f * max((dot(v, n) - 0.003 * P.z - 0.01) / sqrt(vv + 0.01), 0.0);
     }
     aoM = max(0.0, 1.0 - sumM * 2.0 / (8.0 * Rm * Rm * Rm * Rm * Rm * Rm));
-    if (isnan(aoM) || isinf(aoM) || !(aoM >= 0.0)) aoM = 1.0;
+    if (badF(aoM) || !(aoM >= 0.0)) aoM = 1.0;
   }
   ao *= 0.25 + 0.75 * aoM;
   // contact shadows: a second, tight spiral (35 cm) that darkens the seams where geometry meets — wall bases, curbs,
@@ -90,7 +96,7 @@ void main() {
       sumC += f * f * f * max((dot(v, n) - 0.002 * P.z - 0.006) / (vv + 0.005), 0.0);
     }
     contact = max(0.0, 1.0 - sumC * 6.5 / (8.0 * Rc * Rc * Rc * Rc * Rc * Rc));
-    if (isnan(contact) || isinf(contact) || !(contact >= 0.0)) contact = 1.0;
+    if (badF(contact) || !(contact >= 0.0)) contact = 1.0;
   }
   gl_FragColor = vec4(ao, P.z, contact, 1.0);
 }`;
@@ -125,7 +131,7 @@ void main() {
    the scene (28 growing steps, 5 of bisection); where it finds geometry, the static city cube gives way to the true
    buildings (the delta keeps the probe as the fallback where the ray leaves the screen). The ground does not mirror:
    the damp-asphalt puddles shimmered at eye level and hid the far players. Half the resolution, faded at the screen
-   edge and with the ray's distance; «низкая»/«минимум» skip it (QUALITY.ssr).
+   edge and with the ray's distance; «низкая»/«минимум» skip it (GFX.ssr, lighting.js).
    The camera is the city's, in uView and uCamPos: the pass itself is drawn by fsCam, an orthographic camera at the
    origin, so the viewMatrix and cameraPosition three.js gives a shader here are the identity and zero. With them the
    world point of a pixel landed far from where it is, the terrain and the shore field were read there, and the mask
@@ -232,7 +238,7 @@ const DOWN_FRAG = `uniform sampler2D tSrc; uniform vec2 uPx; varying vec2 vUv;
 void main() { gl_FragColor = vec4((texture2D(tSrc, vUv + uPx * vec2(-1.0, -1.0)).rgb + texture2D(tSrc, vUv + uPx * vec2(1.0, -1.0)).rgb + texture2D(tSrc, vUv + uPx * vec2(-1.0, 1.0)).rgb + texture2D(tSrc, vUv + uPx).rgb) * 0.25, 1.0); }`;
 const FINAL_FRAG = `${DEPTH_GLSL}
 uniform sampler2D tScene; uniform sampler2D tAO; uniform sampler2D tSSR; uniform sampler2D tB1; uniform sampler2D tB2; uniform sampler2D tB3;
-uniform vec2 uAoPx; uniform vec2 uSsrPx; uniform float uExposure; uniform float uBloom; uniform float uAo; uniform float uContact; uniform float uSsr; uniform float uSeed;
+uniform vec2 uAoPx; uniform vec2 uSsrPx; uniform float uExposure; uniform float uBloom; uniform float uAo; uniform float uContact; uniform float uSsr; uniform float uSeed; uniform float uCarSpeed;
 uniform vec2 uSunUv; uniform float uRayI; uniform vec3 uRayC;
 varying vec2 vUv;
 vec3 fit(vec3 v) { vec3 a = v * (v + 0.0245786) - 0.000090537; vec3 b = v * (0.983729 * v + 0.4329510) + 0.238081; return a / b; }
@@ -243,14 +249,24 @@ vec3 aces(vec3 c) {
 }
 float h12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 void main() {
-  vec3 col = texture2D(tScene, vUv).rgb * uExposure;
+  vec3 sceneCol = texture2D(tScene, vUv).rgb;
+  vec2 radial = vUv - vec2(0.5, 0.46); float speedBlur = uCarSpeed * smoothstep(0.10, 0.72, length(radial));
+  if (speedBlur > 0.001) {
+    vec2 shift = radial * (speedBlur * 0.095);
+    vec3 blurred = sceneCol * 0.40;
+    blurred += texture2D(tScene, clamp(vUv - shift * 0.25, vec2(0.001), vec2(0.999))).rgb * 0.25;
+    blurred += texture2D(tScene, clamp(vUv - shift * 0.50, vec2(0.001), vec2(0.999))).rgb * 0.20;
+    blurred += texture2D(tScene, clamp(vUv - shift, vec2(0.001), vec2(0.999))).rgb * 0.15;
+    sceneCol = mix(sceneCol, blurred, smoothstep(0.02, 0.20, speedBlur));
+  }
+  vec3 col = sceneCol * uExposure;
   if (uAo > 0.0 && textureLod(tDepth, vUv, 0.0).x < 0.999999) {
     float z = zAt(vUv), a = 0.0, c = 0.0, w = 0.0;
     for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
       vec3 s = textureLod(tAO, vUv + vec2(float(i), float(j)) * uAoPx, 0.0).rgb;
       float k = max(0.0, 1.0 - abs(s.g - z) / (0.08 * z + 0.05)) + 1e-3; a += s.r * k; c += s.b * k; w += k;
     }
-    a /= w; c /= w; if (isnan(a) || isinf(a)) a = 1.0; if (isnan(c) || isinf(c)) c = 1.0;
+    a /= w; c /= w; if (badF(a)) a = 1.0; if (badF(c)) c = 1.0;
     a = mix(a, 1.0, clamp(dot(col, vec3(0.2126, 0.7152, 0.0722)) * 0.4, 0.0, 0.65));   // sunlit surfaces keep most of their brightness
     col *= mix(1.0, a, uAo * (1.0 - smoothstep(1500.0, 3000.0, z)));
     col *= mix(1.0, c, uContact * (1.0 - smoothstep(40.0, 140.0, z)));   // contact seams fade out before they alias
@@ -262,7 +278,7 @@ void main() {
       float k = (t.a < ${NOZ} ? max(0.0, 1.0 - abs(t.a - z) / (0.05 * z + 0.03)) : 0.0) + 1e-3;   // off the water: NOZ
       s += t.rgb * k; w += k;
     }
-    vec3 m = s / w; if (any(isnan(m)) || any(isinf(m))) m = vec3(0.0);   // one bad texel must not blacken the scene
+    vec3 m = s / w; if (badV(m)) m = vec3(0.0);   // one bad texel must not blacken the scene
     col += m * uExposure;   // read from the scene before its exposure, as the scene itself above
   }
   if (uBloom > 0.0) col += (texture2D(tB1, vUv).rgb * 0.45 + texture2D(tB2, vUv).rgb * 0.33 + texture2D(tB3, vUv).rgb * 0.22) * uBloom;
@@ -298,7 +314,7 @@ if (POST) {
   matSSR = fsMat(SSR_FRAG, Object.assign({ tDepth: t(), tScene: t(), uProj: { value: PROJ }, uPx: v2(), uSsrPx: v2(), uShore: t(), uShoreA: { value: new THREE.Vector4() }, uNormal: t(), uTime: U.time, uView: { value: camera.matrixWorldInverse }, uCamPos: { value: new THREE.Vector3() } }, PU, waterSkyU()));
   matBright = fsMat(BRIGHT_FRAG, { tSrc: t(), uPx: v2(), uThresh: { value: 2 }, uExposure: { value: 1 } });
   matDown = fsMat(DOWN_FRAG, { tSrc: t(), uPx: v2() });
-  matFinal = fsMat(FINAL_FRAG, { tDepth: t(), uProj: { value: PROJ }, tScene: t(), tAO: t(), tSSR: t(), tB1: t(), tB2: t(), tB3: t(), uAoPx: v2(), uSsrPx: v2(), uExposure: { value: 1 }, uBloom: { value: 0 }, uAo: { value: 0 }, uContact: { value: 0 }, uSsr: { value: 0 }, uSeed: { value: 0 }, uSunUv: v2(), uRayI: { value: 0 }, uRayC: { value: new THREE.Vector3(1, 0.7, 0.4) } });
+  matFinal = fsMat(FINAL_FRAG, { tDepth: t(), uProj: { value: PROJ }, tScene: t(), tAO: t(), tSSR: t(), tB1: t(), tB2: t(), tB3: t(), uAoPx: v2(), uSsrPx: v2(), uExposure: { value: 1 }, uBloom: { value: 0 }, uAo: { value: 0 }, uContact: { value: 0 }, uSsr: { value: 0 }, uSeed: { value: 0 }, uCarSpeed: CAR_SPEED, uSunUv: v2(), uRayI: { value: 0 }, uRayC: { value: new THREE.Vector3(1, 0.7, 0.4) } });
 }
 function ppTargets(w, h, msaa) {
   w = Math.max(1, Math.round(w * PP.scale)); h = Math.max(1, Math.round(h * PP.scale));
@@ -316,9 +332,9 @@ function renderFrame() {
   renderer.info.reset();
   updateProbes(camera.position.x, camera.position.z);   // the two nearest city cubes for the water and the glass
   if (!POST) { mirrorPass(0); renderer.render(scene, camera); return; }
-  const q = QUALITY[qi], T = TOD;   // the light of this moment: a fixed time or the running day (lighting.js)
+  const q = GFX, T = TOD;   // the light of this moment: a fixed time or the running day (lighting.js)
   renderer.getDrawingBufferSize(PXV); ppTargets(PXV.x, PXV.y, q.msaa);
-  mirrorPass(q.mirror, PP.w, PP.h, (STATE.started || STATE.warmView) && !SOFT, terrainH);   // the glass of the wall in view: its mirror, drawn before the scene that samples it (src/render/mirror.js)
+  mirrorPass(MIRROR[q.mirror], PP.w, PP.h, (STATE.started || STATE.warmView) && !SOFT, terrainH);   // the glass of the wall in view: its mirror, drawn before the scene that samples it (src/render/mirror.js)
   renderer.setRenderTarget(PP.rt); renderer.render(scene, camera);
   const th = Math.tan(camera.fov * Math.PI / 360); PROJ.set(camera.near, camera.far, th * camera.aspect, th);
   if (q.ao) {
@@ -361,7 +377,7 @@ function renderFrame() {
    frame, which stopped the page for 5–13 s. report(f): the first half of the bar asks, the second waits. */
 async function warmUp(report, nextFrame) {
   const objs = combos();
-  const target = () => { if (!POST) return; renderer.getDrawingBufferSize(PXV); ppTargets(PXV.x, PXV.y, QUALITY[qi].msaa); renderer.setRenderTarget(PP.rt); };
+  const target = () => { if (!POST) return; renderer.getDrawingBufferSize(PXV); ppTargets(PXV.x, PXV.y, GFX.msaa); renderer.setRenderTarget(PP.rt); };
   for (let i = 0; i < objs.length;) {
     target();
     try { i = compileSome(objs, i, camera, 40); } finally { renderer.setRenderTarget(null); }
@@ -400,7 +416,7 @@ function updateSun() {
   const key = Math.round(camera.position.x / step) + ',' + Math.round(camera.position.z / step) + ',' +
     Math.round(camera.rotation.y / 0.05) + ',' + Math.round(camera.rotation.x / 0.08) + ',' +
     Math.round(camera.fov) + ',' + Math.round(camera.near * 20) + ',' + Math.round(camera.far / 200) + ',' +
-    far + ',' + timeI + ',' + qi;
+    far + ',' + timeI + ',' + GFX.shadow;
   if (key !== shadowKey || STATE.shadowDirty || turned) {
     shadowKey = key; STATE.shadowDirty = false; shadowDir.copy(LIGHTDIR); shadowT = now;
     if (far !== shadowFar) { shadowFar = far; sun.shadow.camera.far = far; }
@@ -411,10 +427,11 @@ let shadowKey = ''; STATE.shadowDirty = true;
 renderer.shadowMap.autoUpdate = false;
 STATE.lodTimer = 0;
 function updateLod() {
-  const q = QUALITY[qi], x = camera.position.x, z = camera.position.z, y = Math.max(0, camera.position.y - terrainH(x, z));
+  const q = GFX, x = camera.position.x, z = camera.position.z, y = Math.max(0, camera.position.y - terrainH(x, z));
   const dist = (x0, z0, s) => { const dx = Math.max(x0 - x, 0, x - x0 - s), dz = Math.max(z0 - z, 0, z - z0 - s); return Math.hypot(dx, dz, y * 0.5); };
   for (const t of tiles.values()) { const v = dist(t.x0, t.z0, TILE) < q.det; for (const m of t.det) m.visible = v; }
   floraLod(x, z, y, q.tree);   // the flowers of the parks: drawn as far as the near trees (src/landmarks/flora.js)
+  nearLod(x, z, y, q.det);   // LITE: the markings and the lamp posts only near (src/render/near.js)
   // Far-tree impostors fade into the haze and their tiles stop drawing past impFar: at eye level a few hundred tile
   // draws of sub-pixel trees in fog were a large share of the frame (worst on Firefox, slow per draw). The radius
   // grows with height so a flight still sees the forest out to where the haze closes; the shader fades over the last
@@ -429,6 +446,7 @@ function updateLod() {
     if (v) { if (nHi < IMP_HI) hiKeys[nHi++] = t.key; else if (!lodWarned) { lodWarned = true; console.warn('updateLod: more tree tiles near than IMP_HI, their impostors stay'); } }
   }
   IMP_U.n.value = nHi;
+  treeNear(x, z, q.tree);   // LITE: the models of the near trees one by one (src/world/trees.js)
   for (const it of impTiles) { let lo = false; if (dist(it.x0, it.z0, ITILE) < impFar) for (const t of it.subs) if (!t.near) { lo = true; break; } it.lo.visible = lo; }
 }
 let lodWarned = false;

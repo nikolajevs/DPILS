@@ -12,12 +12,13 @@
    (WEAPONS.vel) and the damage lands when the bullet arrives, not at the click. The hit is still judged against the target
    as the shooter saw it at the click (the position rewound by the shooter's lag, frozen for the flight), so “shoot where
    you see” holds while the bullet takes its time to get there. */
-import { CARGO, FALL, HIT, HOLY, INV, ITEMS, LOADOUT, NADE, NADE_KINDS, NAPALM, PACK, RELOAD_MS, RESERVE, RULES as R, SIEGE, SMOKE, SPAWN, WEAPONS, W_FALL, W_FIRE, W_NADE, W_STORM, bulletAt, bulletDir, dragDist, dragTime, fireUnder, napalmCells, rayHit, rayToSegment, smokeCore } from './combat.mjs';
+import { CARGO, ECON, FALL, GL, HIT, HOLY, INV, ITEMS, LOADOUT, NADE, NADE_KINDS, NADE_STEP, NAPALM, PACK, RELOAD_MS, RESERVE, RULES as R, SIEGE, SMOKE, SPAWN, WEAPONS, W_CAR, W_FALL, W_FIRE, W_GL, W_NADE, W_STORM, bulletAt, bulletDir, domeFront, dragDist, dragTime, fireUnder, napalmCells, rayHit, rayToSegment, smokeCore } from './combat.mjs';
 import { MATCH as MATCHC, STORM as STORMC, matchAt, pickFinal, stageCircle, stormField, stormPlan } from './storm.mjs';
 import { LEVELS, botName, createBrain } from './bots.mjs';
 import { DAY_MS, dayPhase } from './daycycle.mjs';
+import { CAR_SPEC, ENTER_R, RUN, bodyRay, inBody, isCarKind, seatOf, toLocal } from './vehicles.mjs';
 
-const HX = 5200, HY = 4200;   // bounds a bit wider than the city
+const HX = 3500, HY = 3500;   // the city: a square of 7 × 7 km round the origin (hx, hy of citydata.js, cut by tools/crop-city.js)
 const num = (v, lim) => (typeof v === 'number' && isFinite(v) ? Math.max(-lim, Math.min(lim, v)) : 0);
 const okWeapon = w => Number.isInteger(w) && w >= 0 && w < WEAPONS.length;
 export const MUZZLE = 0.6;   // the barrel stands this far along the ray from the eye; a wall nearer rests the muzzle on it (keep src/game/mp.js in step)
@@ -58,6 +59,35 @@ export function createGame(opts) {
   const arena = opts.arena ? { ...opts.arena, bases: opts.arena.bases.map(b => b.map(([x, z]) => walkSpot(x, z))) } : null;
   const area = arena || (opts.area ? { cx: opts.area.cx ?? -1487, cz: opts.area.cz ?? 1263, r: opts.area.r ?? 450 } : { cx: -1487, cz: 1263, r: 450 });   // a centre alone keeps the default radius
   const send = (p, m) => { if (p.conn) p.conn.send(JSON.stringify(m)); };
+  /* ---- the cars of the players (server/vehicles.mjs): the car of the garage (p.car) waits by its owner ----
+     The page parks it beside him at his spawn ('park': the page knows the walls, the kerbs and the streets), E gets
+     him in ('enter', at the driver's door) and out ('exit'). The one at the wheel drives it on his page and reports it
+     with his state (c): the server checks its speed, seats the driver in it, judges the run-over and stops the bullets
+     at its metal. Only the owner drives his car; it goes when he leaves, it stays where it stood when he dies. */
+  const cars = new Map();   // the owner's id → his car: { id, kind, x, y, z, yaw, pitch, roll, v, steer, driver }
+  const carPub = c => [c.id, c.kind, +c.x.toFixed(2), +c.y.toFixed(2), +c.z.toFixed(2), +c.yaw.toFixed(3), +(c.pitch || 0).toFixed(3), +(c.roll || 0).toFixed(3), c.driver || 0];
+  const carMsg = c => sendAll({ t: 'car', c: carPub(c) });
+  function releaseCar(p) {   // the driver is out of it: stepped out, killed, gone — the car stops where it is
+    const c = p.drive; if (!c) return;
+    p.drive = null; c.driver = 0; c.v = 0; c.steer = 0; carMsg(c);
+  }
+  function dropCar(p) { releaseCar(p); if (cars.delete(p.id)) sendAll({ t: 'carGone', id: p.id }); }
+  // the run-over: the bodies the moving car met (its whole box and 0.3 m round it, at the knees) take (v − 3)·7 and a throw
+  function runOver(p, c, t0) {
+    const sp = Math.abs(c.v); if (sp < RUN.minV || (MATCH && roundOver)) return;
+    const dir = Math.sign(c.v), fx = -Math.sin(c.yaw) * dir, fz = -Math.cos(c.yaw) * dir, rx = Math.cos(c.yaw), rz = -Math.sin(c.yaw);
+    for (const q of players.values()) {
+      if (q === p || !q.alive || q.drive || ally(p, q) || t0 <= q.protectUntil || t0 - (q.runAt || 0) < RUN.gapMs) continue;
+      if (!inBody(c, q.x, q.y - q.eye + 0.3, q.z, 0.3)) continue;
+      q.runAt = t0;
+      hurt(p, q, Math.round(Math.min(RUN.max, (sp - 3) * RUN.k)), 0, W_CAR, [c.x, c.y + 0.6, c.z], [fx, 0, fz]);
+      if (!q.alive) continue;
+      const side = Math.sign(toLocal(c, q.x, q.z)[1] || 1);   // thrown along the car and off the side it was met by, a little up
+      const vx = (fx * 0.7 + rx * side * 0.5) * sp, vz = (fz * 0.7 + rz * side * 0.5) * sp, vy = Math.min(7, 2 + sp * 0.2);
+      if (q.bot) { q.bot.kx += vx; q.bot.kz += vz; q.bot.vy = (q.bot.vy || 0) + vy; }
+      else send(q, { t: 'push', vx: +vx.toFixed(2), vy: +vy.toFixed(2), vz: +vz.toFixed(2) });
+    }
+  }
   const sendAll = m => { const s = JSON.stringify(m); for (const p of players.values()) if (p.conn) p.conn.send(s); };
   // the chat feed of the admin panel (opts.onChat, admin.mjs): the players' lines, the team lines, the server's own lines
   // and the admin's; the page's training passes no feed
@@ -118,7 +148,8 @@ export function createGame(opts) {
   const newPlayer = () => ({ id: nextId++, conn: null, bot: null, name: '', char: '', joined: false, joinedAt: 0, x: 0, y: 1.7, z: 0, yaw: 0, pitch: 0, hp: 0, alive: false, kills: 0, deaths: 0, st: { shots: 0, hitShots: 0, dmg: 0, heads: 0 }, wep: 0, lastShot: 0, lastNade: 0, nades: 0, smokes: 0, napalms: 0, lastChat: 0, rwin: 0, rmsgs: 0, eye: 1.7, rtt: 80, hist: [], diedAt: 0, protectUntil: 0, t: 0, msgs: 0, win: now(),
     mag: WEAPONS.map(w => w.mag), reserve: RESERVE.slice(), meds: 0, reloadDone: 0, reloadW: 0, lastMed: 0, markUntil: 0,
     attach: WEAPONS.map(() => null),
-    loadout: LOADOUT.slice(), pack: PACK.slice() });   // two equipped guns + the backpack (guns and stored items); one sight mounted per weapon
+    loadout: LOADOUT.slice(), pack: PACK.slice(),   // two equipped guns + the backpack (guns and stored items); one sight mounted per weapon
+    issued: {}, kitted: false, hurtAt: 0, car: null });   // issued: the free kit lent by the fight (key → count, ECON in combat.mjs); kitted: the body carries its kit (false after a death: the next spawn lends the free one); hurtAt: the last blow of another
   // where the player stood at time t (the shooter saw the target 120 ms in the past plus half the round trip);
   // the eye height and the heading are rewound with the position, so a crouch or a turn back then counts as it looked
   function poseAt(p, t) {
@@ -203,11 +234,12 @@ export function createGame(opts) {
   }
   function spawn(p, x, z, yaw, exact) {   // exact: the point stands (the circle of the storm), not the arena base or the bot's own pick
     if (p.bot && p.bot.pilgrim && (!holy || p.bot.pilgrim !== holy.id)) p.bot.pilgrim = 0;   // the race is over: the pilgrim is a bot of the city again
+    if (p.drive) releaseCar(p);   // put somewhere else while at the wheel: the car stays where it was
     if (exact) { /* as given */ } else if (fieldArena()) [x, z, yaw] = basePoint(p); else if (p.bot) [x, z, yaw] = p.bot.pilgrim ? hillSpot(p) : areaPoint(p);   // a pilgrim of the race comes back by the hill
-    p.x = num(x, HX); p.z = num(z, HY); p.y = p.bot ? world.ground(p.x, p.z) + 1.7 : 1.7; p.yaw = num(yaw, 10); p.pitch = 0; p.hp = R.hp; p.alive = true; p.protectUntil = now() + R.protectMs; p.t = now(); p.free = true; p.hist.length = 0; p.nades = NADE.count; p.smokes = SMOKE.count; p.napalms = NAPALM.count; p.eye = 1.7; p.fallTop = p.y; if (p.bot) { p.bot.vy = 0; p.bot.fallTop = 0; }
-    p.mag = WEAPONS.map(w => w.mag); p.reserve = RESERVE.slice(); p.meds = 0; p.reloadDone = 0; p.lastMed = 0;
+    p.x = num(x, HX); p.z = num(z, HY); p.y = p.bot ? world.ground(p.x, p.z) + 1.7 : 1.7; p.yaw = num(yaw, 10); p.pitch = 0; p.hp = R.hp; p.alive = true; p.protectUntil = now() + R.protectMs; p.t = now(); p.free = true; p.hist.length = 0; if (!p.kitted) newKit(p); p.eye = 1.7; p.fallTop = p.y; if (p.bot) { p.bot.vy = 0; p.bot.fallTop = 0; }
+    p.mag = WEAPONS.map(w => w.mag); p.reserve = RESERVE.slice(); p.reloadDone = 0; p.lastMed = 0;
     refill(p, 'med'); refill(p, 'nade'); refill(p, 'smoke'); refill(p, 'napalm');   // the kits and grenades stored in the pack top the ready belt up at once
-    send(p, { t: 'spawn', x: p.x, z: p.z, yaw: p.yaw, hp: p.hp, nades: p.nades, smokes: p.smokes, napalms: p.napalms, mag: p.mag, reserve: p.reserve, meds: p.meds, sights: looseSights(p), attach: p.attach, loadout: p.loadout, pack: p.pack }); all({ t: 'alive', id: p.id });   // the pack, the sights and the loadout stay with the player through a death
+    send(p, { t: 'spawn', x: p.x, z: p.z, yaw: p.yaw, hp: p.hp, nades: p.nades, smokes: p.smokes, napalms: p.napalms, mag: p.mag, reserve: p.reserve, meds: p.meds, sights: looseSights(p), attach: p.attach, loadout: p.loadout, pack: p.pack, issued: p.issued }); all({ t: 'alive', id: p.id });   // a living body keeps what it carries; after a death it comes up with the free kit (newKit)
     if (!p.bot) clearAround(p);   // the idle bots that stood on his spot go elsewhere
   }
   // damage dmg from attacker p to v (weapon w; zone 1 head, 0 torso, 2 legs; from = where it came from): the hit and
@@ -216,16 +248,18 @@ export function createGame(opts) {
   function hurt(p, v, dmg, zone, w, from, bd, vf) {
     if (!v.alive || dmg <= 0) return; const t0 = now(), head = zone === 1;
     if (v.bot && p !== v) v.bot.hurtFrom = { x: p.x, z: p.z, at: t0, id: p.id };   // the bot turns on an attacker it cannot see (think in bots.mjs)
-    v.hp -= dmg; if (p !== v) { const d = dmg + Math.min(0, v.hp); p.st.dmg += d; if (p.prof) p.prof.add('dmg', d); } send(v, { t: 'hurt', by: p.id, hp: Math.max(0, v.hp), dx: from[0] - v.x, dz: from[2] - v.z, bd: r3(bd), vf: vf == null ? undefined : +vf.toFixed(3), fall: w === W_FALL ? 1 : undefined, fire: w === W_FIRE ? 1 : undefined, storm: w === W_STORM ? 1 : undefined }); if (p !== v) send(p, { t: 'hit', id: v.id, head, zone, kill: v.hp <= 0, dmg: Math.min(dmg, dmg + Math.min(0, v.hp)) });
+    v.hp -= dmg; if (p !== v) { v.hurtAt = t0; const d = dmg + Math.min(0, v.hp); p.st.dmg += d; if (p.prof) p.prof.add('dmg', d); } send(v, { t: 'hurt', by: p.id, hp: Math.max(0, v.hp), dx: from[0] - v.x, dz: from[2] - v.z, bd: r3(bd), vf: vf == null ? undefined : +vf.toFixed(3), fall: w === W_FALL ? 1 : undefined, fire: w === W_FIRE ? 1 : undefined, storm: w === W_STORM ? 1 : undefined }); if (p !== v) send(p, { t: 'hit', id: v.id, head, zone, kill: v.hp <= 0, dmg: Math.min(dmg, dmg + Math.min(0, v.hp)) });
     if (v.hp > 0) return;
     v.alive = false; v.deaths++; v.diedAt = t0; v.streak = 0; if (v.prof) v.prof.add('deaths');
+    if (v.drive) releaseCar(v);   // the dead driver lets go: the car stops where he fell
     if (stormFight()) {   // the storm keeps the order of the fallen: the dead man's place goes to his page, and he is out of the match
       storm.deaths.push({ id: v.id, at: t0 }); if (v.mkey) match.out.add(v.mkey);
       if (v.conn) send(v, { t: 'stormDead', place: [...players.values()].filter(q => q.alive).length + 1, total: players.size, by: p === v ? (w === W_STORM ? 'storm' : '') : p.name, w });
     }
     if (v.markUntil) { v.markUntil = 0; all({ t: 'unmark', id: v.id }); }   // the cargo mark dies with its carrier
-    if (p !== v) { p.kills++; if (head) p.st.heads++; if (p.prof) { p.prof.add('kills'); if (head) p.prof.add('heads'); p.streak = (p.streak || 0) + 1; p.prof.max('best', p.streak); } }
+    if (p !== v) { p.kills++; earn(p, (v.bot ? ECON.botKill : ECON.kill) + (head ? ECON.head : 0), 'kill'); if (head) p.st.heads++; if (p.prof) { p.prof.add('kills'); if (head) p.prof.add('heads'); p.streak = (p.streak || 0) + 1; p.prof.max('best', p.streak); } }
     all({ t: 'kill', killer: p.id, victim: v.id, kn: p.name, vn: v.name, head, w, zone: bd ? zone : undefined, bd: r3(bd), vf: vf == null ? undefined : +vf.toFixed(3), dx: +(from[0] - v.x).toFixed(2), dz: +(from[2] - v.z).toFixed(2) }); sendBoard();   // dx/dz: where the blow came from; bd: the bullet's own way at the hit — the body falls along it (ragdoll.js)
+    dropBag(v, t0, p !== v && !p.bot);   // what he carried falls in a backpack where he fell (a bot killed by a human adds a little loot)
     if (siegeFight() && v.siege) siegeDrop(v);   // send the kill before the spawn: the client must not mark a freshly spawned player dead again
     if (p !== v && p.kills >= WIN) endRound(p);
   }
@@ -303,18 +337,21 @@ export function createGame(opts) {
   function explode(n) {
     nades.delete(n.id);
     if (n.kind === 'smoke' || n.kind === 'napalm') { layZone(n); return; }
-    all({ t: 'boom', id: n.id, x: n.p[0], y: n.p[1], z: n.p[2] });
-    if (roundOver) return; const thrower = players.get(n.by);
+    // the frag's blast, or the smaller one of the launcher's round (GL): its reach, its blow, its push, its line in the kill feed
+    const K = n.kind === 'gl' ? GL : NADE, W = n.kind === 'gl' ? W_GL : W_NADE;
+    // under water (n.wet): the page throws a column of water (w: the surface) and the water takes the fragments — no blow
+    all({ t: 'boom', id: n.id, x: n.p[0], y: n.p[1], z: n.p[2], w: n.wet ? +n.ws.toFixed(2) : undefined, k: n.kind === 'gl' ? 'gl' : undefined });
+    if (roundOver || n.wet) return; const thrower = players.get(n.by);
     const blocked = (o, pt) => { const bx = pt[0] - o[0], by = pt[1] - o[1], bz = pt[2] - o[2], l = Math.hypot(bx, by, bz); return l > 0.6 && world.freePath(o, [bx / l, by / l, bz / l], l) < l - 0.7; };
     for (const v of players.values()) {
       if (!v.alive || !thrower) continue; if (ally(thrower, v)) continue;   // the own side (the own team in the free-for-all) is spared
       const c = [v.x, v.y - 0.41 * v.eye, v.z], o = [n.p[0], n.p[1] + 0.3, n.p[2]], dx = c[0] - o[0], dy = c[1] - o[1], dz = c[2] - o[2], d = Math.hypot(dx, dy, dz);
-      if (d >= NADE.radius || (v !== thrower && now() <= v.protectUntil)) continue;
+      if (d >= K.radius || (v !== thrower && now() <= v.protectUntil)) continue;
       // two rays, chest and head: a corner that hides one leaves the other half the blow; only both closed is a bunker
       const cover = (blocked(o, c) ? 1 : 0) + (blocked(o, [v.x, v.y - HIT.headDrop, v.z]) ? 1 : 0);
       if (cover === 2) continue;
-      const k = (1 - d / NADE.radius) * (cover ? 0.5 : 1), self = v === thrower ? NADE.self : 1;
-      hurt(thrower, v, Math.round(NADE.dmg * k * self), 0, W_NADE, n.p);
+      const k = (1 - d / K.radius) * (cover ? 0.5 : 1), self = v === thrower ? K.self : 1;
+      hurt(thrower, v, Math.round(K.dmg * k * self), 0, W, n.p);
       if (!v.alive) continue;   // the dead stay where they fell
       // the blast throws too: a velocity away from the blast, fading with the damage, plus a kick up (NADE.push).
       // The player's client adds it to the jump and a decaying slide ('push'), a bot slides here on the server.
@@ -322,13 +359,13 @@ export function createGame(opts) {
       let ux, uy, uz;
       if (d < 0.5) { const a = Math.random() * 6.283, l = Math.hypot(1, 0.8); ux = Math.cos(a) / l; uz = Math.sin(a) / l; uy = 0.8 / l; }
       else { ux = dx / d; uy = dy / d; uz = dz / d; }
-      const s = NADE.push * k * self, vx = ux * s, vz = uz * s, vy = Math.max(0, uy) * s + NADE.pushUp * k * self;
+      const s = K.push * k * self, vx = ux * s, vz = uz * s, vy = Math.max(0, uy) * s + K.pushUp * k * self;
       if (v.bot) { v.bot.kx += vx; v.bot.kz += vz; v.bot.vy = (v.bot.vy || 0) + vy; }
       else send(v, { t: 'push', vx: +vx.toFixed(2), vy: +vy.toFixed(2), vz: +vz.toFixed(2) });
     }
   }
   // ---- the inventory: the server keeps the magazines and the reserve; a reload takes time and fills from the reserve ----
-  const invMsg = p => send(p, { t: 'inv', mag: p.mag, reserve: p.reserve, nades: p.nades, smokes: p.smokes, napalms: p.napalms, meds: p.meds, sights: looseSights(p), attach: p.attach, loadout: p.loadout, pack: p.pack });
+  const invMsg = p => send(p, { t: 'inv', mag: p.mag, reserve: p.reserve, nades: p.nades, smokes: p.smokes, napalms: p.napalms, meds: p.meds, sights: looseSights(p), attach: p.attach, loadout: p.loadout, pack: p.pack, issued: p.issued });
   // the sights ride in the backpack until mounted: the loose count the panel shows is what the pack holds
   const looseSights = p => ({ sight: p.pack.filter(k => k === 'sight').length, optic: p.pack.filter(k => k === 'optic').length });
   // the ready belt (med kits, grenades of each kind) refills from the pack as it is spent, up to the cap of its kind
@@ -339,6 +376,133 @@ export function createGame(opts) {
     for (let i = 0; i < p.pack.length && n < cap; i++) if (p.pack[i] === kind) { p.pack[i] = null; n++; }
     p[field] = n;
   }
+  // ---- the kit, the stash and the dropped backpack (ECON in combat.mjs, stash.mjs). What a body carries is its own
+  // (won, bought, brought from the stash) or lent by the fight (p.issued: the free kit — key → count, spent first, never
+  // dropped and never banked). With the stash a human is lent the rifle and the pistol; without it (the training, a
+  // server with STASH=off) and every bot the full kit of eight guns, as before. A death drops the own things in a
+  // backpack where the body fell; leaving the fight alive puts them back into the stash of the account.
+  const stash = opts.stash || null;
+  const FREE_FULL = { loadout: LOADOUT, pack: PACK }, FREE_SLIM = { loadout: LOADOUT, pack: PACK.map(() => null) };
+  const freeOf = p => (stash && !p.bot ? FREE_SLIM : FREE_FULL);
+  const gk = w => 'g' + w, gunOf = k => (/^g\d$/.test(k) ? +k.slice(1) : -1);
+  function newKit(p) {   // the free kit, all of it lent: the guns of the slots (and the pack), the starting grenades
+    const F = freeOf(p);
+    p.loadout = F.loadout.slice(); p.pack = F.pack.slice(); while (p.pack.length < INV.packSlots) p.pack.push(null);
+    p.attach = WEAPONS.map(() => null);
+    p.nades = NADE.count; p.smokes = SMOKE.count; p.napalms = NAPALM.count; p.meds = 0;
+    p.issued = { nade: NADE.count, smoke: SMOKE.count, napalm: NAPALM.count };
+    for (const w of [...p.loadout, ...p.pack]) if (typeof w === 'number') p.issued[gk(w)] = 1;
+    p.kitted = true;
+  }
+  // the kit taken from the stash (stash.take) over the free one: its guns take their slots — a free gun it names becomes
+  // the own one, a free gun it pushes out goes back to the fight — its sights go on them, its things into the pack
+  function wearKit(p, kit) {
+    if (!kit) return;
+    const lo = p.loadout.slice();
+    for (let s = 0; s < 2; s++) {
+      const w = kit.guns[s]; if (!okWeapon(w)) continue;
+      const at = lo.indexOf(w); if (at >= 0 && at !== s) lo[at] = lo[s];
+      lo[s] = w; delete p.issued[gk(w)];
+      const pi = p.pack.indexOf(w); if (pi >= 0) p.pack[pi] = null;
+    }
+    for (const w of p.loadout) if (!lo.includes(w) && p.issued[gk(w)]) { delete p.issued[gk(w)]; const pi = p.pack.indexOf(w); if (pi < 0) continue; p.pack[pi] = null; }
+    p.loadout = lo;
+    kit.guns.forEach((w, s) => { const a = kit.attach[s]; if (okWeapon(w) && (a === 'sight' || a === 'optic')) p.attach[w] = a; });
+    for (const k of kit.pack) {
+      const w = gunOf(k);
+      if (w >= 0) { if (held(p, w)) { delete p.issued[k]; continue; } const pi = p.pack.indexOf(w); if (pi >= 0) { delete p.issued[k]; continue; } }
+      const fi = p.pack.indexOf(null); if (fi < 0) break;
+      p.pack[fi] = w >= 0 ? w : k;
+    }
+    for (const k of ['med', 'nade', 'smoke', 'napalm']) refill(p, k);
+  }
+  // the own things a body carries, { key: n }: the guns of the slots and the pack, the sights, the belt — less the lent
+  function ownItems(p) {
+    const out = {}, add = (k, n = 1) => { if (n > 0) out[k] = (out[k] || 0) + n; };
+    for (const w of p.loadout) if (okWeapon(w)) add(gk(w));
+    for (const it of p.pack) if (it != null) add(typeof it === 'number' ? gk(it) : it);
+    for (const k of p.attach) if (k) add(k);
+    add('med', p.meds); add('nade', p.nades); add('smoke', p.smokes); add('napalm', p.napalms);
+    for (const [k, n] of Object.entries(p.issued)) if (out[k]) { out[k] -= n; if (out[k] <= 0) delete out[k]; }
+    return out;
+  }
+  const spendIssued = (p, k) => { if (p.issued[k] > 0) p.issued[k]--; };   // the lent grenade or kit goes first
+  // the coins of a kill or a prize: straight into the stash of the account, the page hears the new balance
+  function earn(p, n, why) {
+    if (!stash || p.bot || !p.acct || !(n > 0)) return;
+    const coins = stash.earn(p.acct, n);
+    send(p, { t: 'coins', coins, add: n, why });
+  }
+  // leaving the fight alive: the own things go back into the stash
+  function bank(p) {
+    if (!stash || p.bot || !p.acct) return null;
+    const got = stash.put(p.acct, ownItems(p));
+    newKit(p); p.kitted = false;
+    return got;
+  }
+  // a little loot of a bot a human killed (ECON.botDrop): 'gun' is one of the long guns
+  function botLoot() {
+    const out = {};
+    for (const [k, ch] of ECON.botDrop) if (Math.random() < ch) { const key = k === 'gun' ? gk([0, 1, 2, 4, 5, 6, 7][Math.random() * 7 | 0]) : k; out[key] = (out[key] || 0) + 1; }
+    return out;
+  }
+  // the dropped backpacks: id → { id, x, y, z, own, name, items: { key: n }, until }. y: the feet of the fallen
+  const bags = new Map(); let nextBag = 1;
+  const bagMsg = b => ({ t: 'bag', id: b.id, x: +b.x.toFixed(2), y: +b.y.toFixed(2), z: +b.z.toFixed(2), own: b.own, name: b.name, items: b.items, left: Math.max(0, b.until - now()) });
+  function dropBag(p, t, loot) {
+    const items = ownItems(p);
+    if (loot && p.bot) for (const [k, n] of Object.entries(botLoot())) items[k] = (items[k] || 0) + n;
+    newKit(p); p.kitted = false;   // the body carries nothing of its own now; the next spawn lends the free kit again
+    if (p.conn) invMsg(p);
+    if (!Object.keys(items).length) return null;
+    const b = { id: nextBag++, x: p.x, y: p.y - (p.eye || 1.7), z: p.z, own: p.id, name: p.name, items, until: t + ECON.bagMs };
+    bags.set(b.id, b);
+    while (bags.size > ECON.bagMax) { const old = bags.values().next().value; bags.delete(old.id); all({ t: 'bagEnd', id: old.id }); }
+    all(bagMsg(b));
+    return b;
+  }
+  // one thing of a bag into a body: a gun it has not (into a free cell) or holds only lent (now its own), a sight within
+  // the cap, a grenade or a kit to the belt or a free cell. false: it does not fit
+  function putIn(p, k) {
+    const w = gunOf(k);
+    if (w >= 0) {
+      if (held(p, w) || p.pack.includes(w)) { if (!p.issued[k]) return false; delete p.issued[k]; return true; }
+      const fi = p.pack.indexOf(null); if (fi < 0) return false; p.pack[fi] = w; return true;
+    }
+    if (k === 'sight' || k === 'optic') {
+      const owned = p.pack.filter(x => x === k).length + p.attach.filter(a => a === k).length;
+      if (owned >= INV[k + 'Max']) return false;
+      const fi = p.pack.indexOf(null); if (fi < 0) return false; p.pack[fi] = k; return true;
+    }
+    if (!beltOf[k]) return false;
+    const [field, cap] = beltOf[k];
+    if (p[field] < cap) { p[field]++; return true; }
+    const fi = p.pack.indexOf(null); if (fi < 0) return false; p.pack[fi] = k; return true;
+  }
+  function lootBag(p, b) {
+    const got = {};
+    for (const k of Object.keys(b.items)) {
+      let n = b.items[k];
+      while (n > 0 && putIn(p, k)) { n--; got[k] = (got[k] || 0) + 1; }
+      if (n > 0) b.items[k] = n; else delete b.items[k];
+    }
+    return got;
+  }
+  function stepBags(t) {
+    for (const b of [...bags.values()]) {
+      if (t >= b.until) { bags.delete(b.id); all({ t: 'bagEnd', id: b.id }); continue; }
+      for (const p of players.values()) {
+        if (!p.alive || Math.hypot(p.x - b.x, p.z - b.z) > ECON.bagR || Math.abs((p.y - (p.eye || 1.7)) - b.y) > 2.5) continue;
+        const got = lootBag(p, b);
+        if (!Object.keys(got).length) continue;   // nothing of it fits: the bag stays for someone else
+        if (p.conn) { send(p, { t: 'bagTook', id: b.id, items: got, name: b.name, own: b.own === p.id ? 1 : undefined }); invMsg(p); }
+        if (p.bot) for (const k of ['sight', 'optic']) if (p.pack.includes(k)) setSight(p, p.wep, k);
+        if (Object.keys(b.items).length) all(bagMsg(b)); else { bags.delete(b.id); all({ t: 'bagEnd', id: b.id }); }
+        break;
+      }
+    }
+  }
+  function clearBags() { for (const b of bags.values()) all({ t: 'bagEnd', id: b.id }); bags.clear(); }
   // ---- the loadout: two equipped guns (loadout) and a backpack of 30 cells (pack). A weapon index lives in exactly one
   // place. A human swaps a pack cell with a loadout slot ('swap'); a bot equips a gun by pulling it into a slot (equip).
   const held = (p, w) => p.loadout.includes(w);
@@ -383,7 +547,7 @@ export function createGame(opts) {
   }
   function useMed(p, t0) {
     if (!p.alive || p.meds <= 0 || p.hp >= R.hp || t0 - p.lastMed < INV.medGapMs) return false;
-    p.lastMed = t0; p.meds--; p.hp = Math.min(R.hp, p.hp + ITEMS.med.heal);
+    p.lastMed = t0; p.meds--; spendIssued(p, 'med'); p.hp = Math.min(R.hp, p.hp + ITEMS.med.heal);
     refill(p, 'med');   // a stored kit takes the spent one's place on the belt
     send(p, { t: 'heal', hp: p.hp, meds: p.meds }); invMsg(p); return true;
   }
@@ -396,11 +560,12 @@ export function createGame(opts) {
   // arc's tangent at its start (over one 60 Hz substep the arc bends less than 2 mm — well inside HIT.grace). A wall or the
   // ground (freePath along the same arc at the muzzle) ends the flight. Pellets of one shot that hit the same body are
   // summed and reported once (the shotgun reads as one blow).
-  // The siege shield uses the same squashed hemisphere and rising front as the page. Test each short flight segment so
-  // in-flight rounds stop only where the visible shell has formed, then report that impact to every client.
+  // The siege shield uses the same squashed hemisphere and rising front as the page (domeFront in combat.mjs: the
+  // plates lock from the foot up). Test each short flight segment so in-flight rounds stop only where the visible shell
+  // has formed, then report that impact to every client.
   function siegeDomeHit(a, b, time0, time1) {
     if (!siege || siege.phase !== 'prep') return null;
-    const r = SIEGE.domeR, ry = r * 0.38, y0 = world.ground(SIEGE.cx, SIEGE.cz) - 3;
+    const r = SIEGE.domeR, ry = r * SIEGE.domeSquash, y0 = world.ground(SIEGE.cx, SIEGE.cz) - 3;
     const px = (a[0] - SIEGE.cx) / r, py = (a[1] - y0) / ry, pz = (a[2] - SIEGE.cz) / r;
     const dx = (b[0] - a[0]) / r, dy = (b[1] - a[1]) / ry, dz = (b[2] - a[2]) / r;
     const A = dx * dx + dy * dy + dz * dz; if (A < 1e-12) return null;
@@ -409,8 +574,7 @@ export function createGame(opts) {
     const sq = Math.sqrt(disc);
     for (const t of [(-B - sq) / (2 * A), (-B + sq) / (2 * A)]) {
       if (t < 0 || t > 1 || py + dy * t < 0) continue;
-      const rise = Math.min(1, Math.max(0, (time0 + (time1 - time0) * t - siege.t0) / 1000 * 0.75));
-      if (py + dy * t > rise * 1.18) continue;   // bullets meet only the part of the field the rising light has reached
+      if (py + dy * t > domeFront(time0 + (time1 - time0) * t - siege.t0)) continue;   // bullets meet only the plates already locked
       return { t, at: [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t] };
     }
     return null;
@@ -441,6 +605,7 @@ export function createGame(opts) {
             if (h && h.t <= reach + grace && (!best || h.t < best.t)) best = { t: Math.min(h.t, reach), zone: h.zone, v };
           }
           for (const n of nades.values()) {   // a grenade in the air can be shot down: the bullet detonates it where they meet
+            if (n.wet) continue;   // under water: the bullet does not reach it
             const ta = (t - b.nadeLag - n.simT) / 1000, tb = (nt - b.nadeLag - n.simT) / 1000;   // rewound by the shooter's lag and swept over the substep
             const a = [n.p[0] + n.v[0] * ta, n.p[1] + n.v[1] * ta, n.p[2] + n.v[2] * ta];
             const c = [n.p[0] + n.v[0] * tb, n.p[1] + n.v[1] * tb, n.p[2] + n.v[2] * tb];
@@ -496,6 +661,7 @@ export function createGame(opts) {
     if (t0 < p.reloadDone) return;   // still reloading
     if (p.mag[wi] <= 0) { if (p.bot) beginReload(p, wi, t0); return; }   // a bot reloads by itself; a player asks with 'reload'
     p.mag[wi]--; p.lastShot = t0;
+    if (W.launcher) { launch(p, rays[0], t0); return; }   // the grenade launcher: a round, not a bullet
     advanceBullets(t0);   // land the bullets already in the air before loosing new ones
     const eye = [p.x, p.y, p.z], out = [];
     // every living enemy as the shooter saw them at the click (lag-compensated), frozen for the whole flight: the page
@@ -506,9 +672,11 @@ export function createGame(opts) {
       if (!Array.isArray(ray)) continue;
       const d = [num(ray[0], 1), num(ray[1], 1), num(ray[2], 1)], l = Math.hypot(...d); if (l < 0.5) continue; d.forEach((x, i) => d[i] = x / l);
       const sp = world.shotPath(eye, d, W.range, W.vel || 560, W.drag || 0, W.pen || 0);   // the wall along the falling arc, thin walls punched by the budget; pressed to a wall the barrel rests on it, the flight is zero
-      const wallEye = sp.dist, mz = Math.min(MUZZLE, wallEye);
+      let wallEye = sp.dist;
+      for (const c of cars.values()) if (c !== p.drive) { const t = bodyRay(c, eye, d, wallEye); if (t < wallEye) wallEye = t; }   // the metal of a car below its beltline stops the bullet as a wall does (the glass lets it through)
+      const mz = Math.min(MUZZLE, wallEye);
       const o = [eye[0] + d[0] * mz, eye[1] + d[1] * mz, eye[2] + d[2] * mz], wall = wallEye - mz, bid = nextBid++;
-      const walls = sp.walls.map(w => ({ at: w.at - mz, f: w.f }));   // the exit faces from the barrel, and the speed left after each
+      const walls = sp.walls.filter(w => w.at < wallEye).map(w => ({ at: w.at - mz, f: w.f }));   // the exit faces from the barrel, and the speed left after each
       // the grenade's copy on the page flies without the interpolation buffer the bodies have, so it is seen a whole rtt
       // in the past: lagMs is 120 + rtt/2, and 2·(lagMs − 120) gives that rtt back (0 for a bot, which sees the live world)
       const nadeLag = lagMs > 0 ? Math.min(600, Math.max(0, 2 * (lagMs - 120))) : 0;
@@ -520,11 +688,22 @@ export function createGame(opts) {
     p.st.shots++; if (p.prof) p.prof.add('shots');
     all({ t: 'shot', id: p.id, w: wi, o: eye, rays: out });
   }
+  // the launcher's round (GL): out of the barrel along the aim the client sent (its spread already in it), at the
+  // round's speed, no loft. It starts MUZZLE along the aim, or at the wall that stands nearer (then it strikes at once,
+  // unarmed: a dud). The 'nade' message is its shot too: the page draws the round, the flash and the thump from it.
+  function launch(p, ray, t0) {
+    if (!Array.isArray(ray)) return;
+    const d = [num(ray[0], 1), num(ray[1], 1), num(ray[2], 1)], l = Math.hypot(...d); if (l < 0.5) return; d.forEach((x, i) => d[i] = x / l);
+    const eye = [p.x, p.y, p.z], wall = world.freePath(eye, d, MUZZLE + 0.3), mz = Math.max(0, Math.min(MUZZLE, wall - 0.15)), id = nextNade++;
+    const o = [eye[0] + d[0] * mz, eye[1] + d[1] * mz, eye[2] + d[2] * mz];
+    const n = { id, by: p.id, kind: 'gl', p: o, o: o.slice(), v: d.map(x => x * GL.speed), t: t0 + GL.maxMs, simT: t0, g: GL.g, drag: GL.drag, impact: true };
+    nades.set(id, n); all({ t: 'nade', id, by: p.id, kind: 'gl', p: n.p, v: n.v, fuse: GL.maxMs });
+  }
   function throwNade(p, u, sp = NADE.speed, kind = 'nade') {
     if (!NADE_KINDS.includes(kind)) kind = 'nade';
     const [field] = beltOf[kind], t0 = now();
     if (!p.alive || p[field] <= 0 || t0 - p.lastNade < NADE.cooldownMs || roundOver || (siege && siege.phase === 'prep' && p.siege)) return;
-    p[field]--; p.lastNade = t0; refill(p, kind); invMsg(p);   // a stored grenade takes the thrown one's place on the belt
+    p[field]--; spendIssued(p, kind); p.lastNade = t0; refill(p, kind); invMsg(p);   // a stored grenade takes the thrown one's place on the belt
     sp = Math.max(NADE.minSpeed, Math.min(NADE.maxSpeed, sp)); const id = nextNade++;   // the charged throw: the client sends the speed it gathered holding the mouse
     const fuse = kind === 'smoke' ? SMOKE.fuseMs : kind === 'napalm' ? NAPALM.fuseMs : NADE.fuseMs;
     const n = { id, by: p.id, kind, p: [p.x + u[0] * 0.6, p.y - 0.2 + u[1] * 0.6, p.z + u[2] * 0.6], v: [u[0] * sp, u[1] * sp + NADE.loft * sp, u[2] * sp], t: t0 + fuse, simT: t0 };
@@ -539,7 +718,7 @@ export function createGame(opts) {
     const rows = [...players.values()].map(p => ({ id: p.id, name: p.name, tag: p.clan ? p.clan.tag : undefined, kills: p.kills, deaths: p.deaths, heads: p.st.heads, dmg: Math.round(p.st.dmg), acc: p.st.shots ? Math.round(100 * p.st.hitShots / p.st.shots) : 0 }));
     rows.sort((a, b) => b.kills - a.kills || b.dmg - a.dmg || a.deaths - b.deaths);
     all({ t: 'win', mode: MODE, name: winner.name, rows, mvp: rows.length ? rows[0].id : 0, nextMs: 10000 });
-    timers.push(setTimeout(() => { for (const p of players.values()) { p.kills = p.deaths = 0; p.st = { shots: 0, hitShots: 0, dmg: 0, heads: 0 }; if (p.markUntil) { p.markUntil = 0; all({ t: 'unmark', id: p.id }); } } roundOver = false; sendBoard(); all({ t: 'round' }); all({ t: 'chat', text: 'Новый раунд' }); for (const it of items.values()) { it.active = true; it.respawnAt = 0; all(itemMsg(it)); } for (const z of zones.values()) all({ t: 'zoneEnd', id: z.id }); zones.clear(); if (cargo) { all({ t: 'cargoEnd', id: cargo.id }); cargo = null; } nextCargoAt = now() + CARGO.firstMs; }, 10000));
+    timers.push(setTimeout(() => { for (const p of players.values()) { p.kills = p.deaths = 0; p.st = { shots: 0, hitShots: 0, dmg: 0, heads: 0 }; if (p.markUntil) { p.markUntil = 0; all({ t: 'unmark', id: p.id }); } } roundOver = false; sendBoard(); all({ t: 'round' }); all({ t: 'chat', text: 'Новый раунд' }); for (const it of items.values()) { it.active = true; it.respawnAt = 0; all(itemMsg(it)); } clearBags(); for (const z of zones.values()) all({ t: 'zoneEnd', id: z.id }); zones.clear(); if (cargo) { all({ t: 'cargoEnd', id: cargo.id }); cargo = null; } nextCargoAt = now() + CARGO.firstMs; }, 10000));
   }
   // ---- the match (storm.mjs): two hours by the wall clock — the day of the game. The fight with respawns; the door open
   // for the first half hour (a reload or a dropped connection of one who already plays in it gets back in later); the
@@ -597,6 +776,7 @@ export function createGame(opts) {
     if (holy) { holy = null; all({ t: 'holyEnd', reason: 'match', arena: arenaPub(arena) }); } nextHolyAt = now() + HOLY.firstMs; holyWarned = false;
     if (siege) endSiege(now(), null, 'match'); nextSiegeAt = now() + SIEGE.firstMs; siegeWarned = false;
     for (const it of items.values()) { it.active = true; it.respawnAt = 0; all(itemMsg(it)); }
+    clearBags();   // the backpacks of the last match are gone with it
     for (const p of players.values()) {
       p.kills = p.deaths = 0; p.streak = 0; p.st = { shots: 0, hitShots: 0, dmg: 0, heads: 0 };
       if (p.markUntil) { p.markUntil = 0; all({ t: 'unmark', id: p.id }); }
@@ -623,7 +803,7 @@ export function createGame(opts) {
     Object.assign(storm, { phase: 'end', kind: 'hold', t0: t, t1: match.end, dps: 0 });
     roundOver = true;
     const contest = storm.units0 >= 2;   // a win needs somebody to win against: alone (or one team alone) nobody takes a win
-    for (const p of players.values()) if (p.prof) { p.prof.add('rounds'); if (contest && won(p)) p.prof.add('wins'); }
+    for (const p of players.values()) { if (p.prof) { p.prof.add('rounds'); if (contest && won(p)) p.prof.add('wins'); } if (contest && won(p)) earn(p, ECON.win, 'win'); }
     const rows = order.map(p => ({ id: p.id, name: p.name, tag: p.clan ? p.clan.tag : undefined, kills: p.kills, deaths: p.deaths, heads: p.st.heads, dmg: Math.round(p.st.dmg), acc: p.st.shots ? Math.round(100 * p.st.hitShots / p.st.shots) : 0, place: place.get(p.id), alive: p.alive }));
     const squad = winner && winner.clan && [...players.values()].filter(won).length > 1 ? winner.clan : null;   // a team of the players won together
     const name = !winner ? 'Шторм' : squad ? '[' + squad.tag + '] ' + squad.name : winner.name;
@@ -710,6 +890,12 @@ export function createGame(opts) {
     return out.length;
   }
   // a line to the players of one account only (the admin's mute: «чат закрыт на …»)
+  // the admin panel changed the coins of an account: whoever plays with it hears the new balance
+  function coinsTo(acct, coins, add) {
+    let n = 0;
+    for (const p of players.values()) if (!p.bot && p.acct && p.acct.toLowerCase() === String(acct).toLowerCase()) { send(p, { t: 'coins', coins, add, why: 'admin' }); n++; }
+    return n;
+  }
   function tell(acct, text) {
     let n = 0;
     for (const p of players.values()) if (!p.bot && p.acct && p.acct.toLowerCase() === String(acct).toLowerCase()) { send(p, { t: 'chat', text }); n++; }
@@ -725,7 +911,13 @@ export function createGame(opts) {
     const p = newPlayer(); p.conn = conn;
     const handle = {
       get joined() { return p.joined; }, get player() { return p; },
-      close() { if (p.joined && players.delete(p.id)) { all({ t: 'left', id: p.id }); sendBoard(); all({ t: 'chat', text: p.name + ' вышел' }); } },
+      close() {
+        if (!p.joined || !players.delete(p.id)) return;
+        dropCar(p);   // his car leaves the field with him
+        // leaving alive puts the own things back into the stash; leaving in the middle of a fight (hurt within ECON.logoutMs) drops them as a death would
+        if (p.alive) { if (now() - p.hurtAt < ECON.logoutMs) dropBag(p, now(), false); else bank(p); }
+        all({ t: 'left', id: p.id }); sendBoard(); all({ t: 'chat', text: p.name + ' вышел' });
+      },
       message(raw) {
         const t0 = now(); if (t0 - p.win > 1000) { p.win = t0; p.msgs = 0; }
         let m; try { m = typeof raw === 'string' ? JSON.parse(raw) : JSON.parse(String(raw)); } catch { return; }
@@ -743,7 +935,8 @@ export function createGame(opts) {
           if (lb && m.board !== false && validKey(m.key) && ![...players.values()].some(q => q.key === m.key)) { p.key = m.key; const r = lb.identify(m.key, nameBase(m.name), n => !taken(n)); p.name = r.name; p.prof = r.prof; } else p.name = cleanName(m.name);
           p.acct = who ? who.name : ''; p.clan = clanOf(p);
           p.char = cleanChar(m.char); p.joined = true; p.joinedAt = t0; players.set(p.id, p);
-          send(p, { t: 'hello', mode: MODE, id: p.id, server: NAME, srv: opts.id || 1, name: p.name, win: WIN, clan: p.clan || undefined, now: now(), arena: arenaPub(fieldArena()), holy: holyPublic() || undefined, siege: siegePublic() || undefined, mySide: p.siege || undefined, rules: { hp: R.hp, range: R.range }, day: dayNow() || undefined, board: board(), items: [...items.values()].filter(i => i.active).map(i => ({ id: i.id, kind: i.kind, x: i.x, z: i.z })), zones: [...zones.values()].map(z => ({ ...zoneMsg(z), left: Math.max(0, z.until - now()) })), cargo: cargoMsg(), marks: marks(), attach: Object.fromEntries([...players.values()].map(q => [q.id, q.attach])), match: matchPublic() || undefined, storm: stormPublic() || undefined });
+          newKit(p); if (stash && p.acct) { wearKit(p, stash.take(p.acct)); p.car = stash.car(p.acct); } else if (!stash && isCarKind(m.car)) p.car = m.car;   // no stash (the training in the page): the car the page names   // the free kit, and over it the kit the player put together in the lobby, out of his stash; p.car: the car of the garage chosen for the fight (it stays in the garage — the driving of the cars takes it from here)
+          send(p, { t: 'hello', mode: MODE, id: p.id, car: p.car || undefined, cars: [...cars.values()].map(carPub), server: NAME, srv: opts.id || 1, name: p.name, win: WIN, clan: p.clan || undefined, now: now(), arena: arenaPub(fieldArena()), holy: holyPublic() || undefined, siege: siegePublic() || undefined, mySide: p.siege || undefined, rules: { hp: R.hp, range: R.range }, day: dayNow() || undefined, board: board(), items: [...items.values()].filter(i => i.active).map(i => ({ id: i.id, kind: i.kind, x: i.x, z: i.z })), zones: [...zones.values()].map(z => ({ ...zoneMsg(z), left: Math.max(0, z.until - now()) })), bags: [...bags.values()].map(bagMsg), cargo: cargoMsg(), marks: marks(), attach: Object.fromEntries([...players.values()].map(q => [q.id, q.attach])), match: matchPublic() || undefined, storm: stormPublic() || undefined });
           const mate = besideMate(p);   // a team appears together: next to a living teammate (in an arena the base decides)
           if (stormFight()) { const [sx, sz, syaw] = mate || stormSpawnPoint(); spawn(p, sx, sz, syaw, true); }   // a join in the storm appears inside the circle
           else if (mate && !fieldArena()) spawn(p, mate[0], mate[1], mate[2]); else spawn(p, m.x, m.z, m.yaw);
@@ -753,16 +946,24 @@ export function createGame(opts) {
         if (!p.joined) return;
         if (m.t === 'state' && p.alive) {
           const dt = Math.max(0.02, Math.min(0.5, (t0 - p.t) / 1000)); p.t = t0;
-          const x = num(m.x, HX), z = num(m.z, HY), y = Math.max(-50, Math.min(400, num(m.y, 400)));
+          let x = num(m.x, HX), z = num(m.z, HY), y = Math.max(-50, Math.min(400, num(m.y, 400)));
+          const car = p.drive; let nc = null;
+          if (car) {   // at the wheel: the state carries the car, and the driver sits where his car is (not where his page says he is)
+            if (!Array.isArray(m.c)) return;   // a state sent before the page knew it was driving
+            nc = { kind: car.kind, x: num(m.c[0], HX), y: Math.max(-50, Math.min(400, num(m.c[1], 400))), z: num(m.c[2], HY), yaw: num(m.c[3], 100), pitch: num(m.c[4], 1.2), roll: num(m.c[5], 1.2), v: Math.max(-15, Math.min(45, num(m.c[6], 45))), steer: num(m.c[7], 1), slip: Math.max(0, Math.min(1, num(m.c[8], 1))) };   // slip: how hard the tyres slide (the smoke and the squeal for the others)
+            [x, y, z] = seatOf(nc);
+          }
+          const back = extra => send(p, { t: 'correct', x: p.x, y: p.y, z: p.z, ...extra, c: car ? carPub(car) : undefined });   // put back; a car goes back whole
           const FA = siegeFight() && p.siege ? SIEGE_AREA : fieldArena();   // the siege keeps its own fighters within the fortress field
-          if (FA && Math.hypot(x - FA.cx, z - FA.cz) > FA.r) { send(p, { t: 'correct', x: p.x, y: p.y, z: p.z, out: true }); return; }   // beyond the edge of the arena
+          if (FA && Math.hypot(x - FA.cx, z - FA.cz) > FA.r) { back({ out: true }); return; }   // beyond the edge of the arena
           if (siege && siege.phase === 'prep') {   // the dome lets nobody across, in or out — the bystanders too
             const d0 = Math.hypot(p.x - SIEGE.cx, p.z - SIEGE.cz), d1 = Math.hypot(x - SIEGE.cx, z - SIEGE.cz);
-            if ((d0 < SIEGE.domeR) !== (d1 < SIEGE.domeR)) { send(p, { t: 'correct', x: p.x, y: p.y, z: p.z, dome: true }); return; }
+            if ((d0 < SIEGE.domeR) !== (d1 < SIEGE.domeR)) { back({ dome: true }); return; }
           }
           const far = Math.hypot(x - p.x, z - p.z), first = p.free && far < 80; p.free = false;   // right after a spawn the client may nudge itself off a wall or out of the water
-          if (!first && far > R.runSpeed * speedMul(p) * dt * 1.6 + 3) send(p, { t: 'correct', x: p.x, y: p.y, z: p.z });   // too fast: put back
-          else { p.x = x; p.z = z; p.y = y; }
+          const cap = car ? CAR_SPEC[car.kind].maxV * 1.3 : R.runSpeed * speedMul(p) * 1.6;   // the car's own top speed for a driver
+          if (!first && far > cap * dt + 3) back({});   // too fast: put back
+          else { p.x = x; p.z = z; p.y = y; if (car) { Object.assign(car, nc); runOver(p, car, t0); } }
           p.fallTop = Math.max(p.fallTop ?? p.y, p.y);   // the highest point since the last landing: the fall report is capped by it
           p.yaw = num(m.yaw, 100); p.pitch = num(m.pitch, 1.6); p.eye = Math.max(0.9, Math.min(1.8, num(m.h, 1.8) || 1.7)); p.wep = okWeapon(m.w) && held(p, m.w) ? m.w : p.loadout[0];   // the gun in hand must be one of the two equipped
           p.hist.push([t0, p.x, p.y, p.z, p.eye, p.yaw]); while (p.hist.length > 2 && t0 - p.hist[0][0] > 1000) p.hist.shift();
@@ -774,7 +975,25 @@ export function createGame(opts) {
           const [field, cap] = beltOf[m.kind], pi = p.pack.indexOf(m.kind);
           if (pi >= 0 && p[field] < cap) { p.pack[pi] = null; p[field]++; invMsg(p); }
         }
-        else if (m.t === 'fall' && p.alive) fall(p, num(m.h, FALL.maxH));   // the client landed from a height: the damage is the server's
+        else if (m.t === 'fall' && p.alive && !p.drive) fall(p, num(m.h, FALL.maxH));   // the client landed from a height: the damage is the server's
+        else if (m.t === 'park' && p.alive && p.car && !p.drive) {   // the car waits by its owner: the page found it a place beside his spawn
+          const x = num(m.x, HX), z = num(m.z, HY), c0 = cars.get(p.id);
+          if (Math.hypot(x - p.x, z - p.z) > 30) return;
+          if (c0 && (c0.driver || Math.hypot(c0.x - p.x, c0.z - p.z) < 120)) return;   // it stands near already: no car out of thin air for a wall
+          const c = c0 || { id: p.id, driver: 0 };
+          Object.assign(c, { kind: p.car, x, z, y: Math.max(-50, Math.min(400, num(m.y, 400))), yaw: num(m.yaw, 100), pitch: 0, roll: 0, v: 0, steer: 0 });
+          cars.set(p.id, c); carMsg(c);
+        }
+        else if (m.t === 'enter' && p.alive && !p.drive) {   // behind the wheel of his own car, from beside it
+          const c = cars.get(p.id); if (!c || c.driver || Math.hypot(c.x - p.x, c.z - p.z) > ENTER_R + 1.5) return;
+          c.driver = p.id; p.drive = c; p.free = true;
+          [p.x, p.y, p.z] = seatOf(c); p.eye = 1.1; p.fallTop = p.y; carMsg(c);
+        }
+        else if (m.t === 'exit' && p.drive) {   // out at his door (the page found the spot free), at most a few metres from the car
+          const c = p.drive, x = num(m.x, HX), z = num(m.z, HY); releaseCar(p);
+          if (Math.hypot(x - c.x, z - c.z) < 6) { p.x = x; p.z = z; p.y = Math.max(-50, Math.min(400, num(m.y, 400))); }
+          p.free = true; p.fallTop = p.y; p.eye = 1.7;
+        }
         else if (m.t === 'attach') setSight(p, okWeapon(m.w) ? m.w : p.wep, m.kind === 'sight' || m.kind === 'optic' ? m.kind : null);
         else if (m.t === 'swap' && p.alive) swapWeapon(p, m.w, m.slot);   // exchange a backpack gun with an equipped slot
         else if (m.t === 'siegeJoin') {   // the registration of the siege: a side by hand, the balance keeps the sides even
@@ -823,6 +1042,7 @@ export function createGame(opts) {
   const itemMsg = it => ({ t: 'item', id: it.id, kind: it.kind, x: it.x, z: it.z });
   itemSpots().forEach(([x, z], i) => { const it = { id: nextItem++, kind: ['ammo', 'nade', 'med', 'ammo', 'sight', 'optic', 'smoke', 'napalm'][i % 8], x, z, active: true, respawnAt: 0 }; items.set(it.id, it); });
   function tickItems(t) {
+    stepBags(t);   // the dropped backpacks: walked over, emptied, gone after ECON.bagMs
     for (const it of items.values()) {
       if (!it.active) { if (t >= it.respawnAt) { it.active = true; all(itemMsg(it)); } continue; }
       for (const p of players.values()) {
@@ -918,7 +1138,7 @@ export function createGame(opts) {
       if (Math.abs((p.y - p.eye) - cargo.gy) > 3) continue;   // on the ground next to the crate, not flying over it
       const got = cargoLoot(p);
       if (!got.length) continue;   // the belt and the pack are full: the crate stays for someone else
-      cargo.tookBy = p.id; cargo.tookName = p.name;
+      cargo.tookBy = p.id; cargo.tookName = p.name; earn(p, ECON.cargo, 'cargo');
       p.markUntil = t + CARGO.markMs;
       if (p.bot) for (const k of ['sight', 'optic']) if (p.pack.includes(k)) setSight(p, p.wep, k);   // a bot mounts the rare sight at once
       if (p.conn) invMsg(p);
@@ -1014,7 +1234,7 @@ export function createGame(opts) {
   function holyPrize(u, t) {
     const winners = [...players.values()].filter(p => unitOf(p) === u);
     for (const p of winners) {
-      p.kills += HOLY.prizeKills;
+      p.kills += HOLY.prizeKills; earn(p, ECON.holy, 'holy');
       p.hp = R.hp; p.nades = NADE.count; p.smokes = SMOKE.count; p.napalms = NAPALM.count; p.meds = INV.medMax; p.reserve = RESERVE.slice(); p.mag = WEAPONS.map(w => w.mag); p.reloadDone = 0;
       if (!p.alive) { const [x, z, yaw] = hillSpot(p); spawn(p, x, z, yaw, true); }   // the fallen of the winning side stand up on the hill for the prize
       else { send(p, { t: 'heal', hp: p.hp, meds: p.meds, quiet: 1 }); invMsg(p); }
@@ -1124,7 +1344,7 @@ export function createGame(opts) {
       id: siege.id, phase: siege.phase, left: Math.max(0, siege.until - t), end: siege.end, t0: siege.t0,
       counts: siegeCounts(), prog: +siege.prog.toFixed(3), contest: siege.contest, holdMs: SIEGE.holdMs, capR: SIEGE.capR, balance: SIEGE.balance,
       names: { ...SIEGE.names }, altar: { x: SIEGE.altar.x, z: SIEGE.altar.z, gy: world.ground(SIEGE.altar.x, SIEGE.altar.z) },
-      area: { cx: SIEGE.cx, cz: SIEGE.cz, r: SIEGE.r }, dome: siege.phase === 'prep' ? { cx: SIEGE.cx, cz: SIEGE.cz, r: SIEGE.domeR, rise: Math.min(1, Math.max(0, (t - siege.t0) / 1000 * 0.75)) } : null,
+      area: { cx: SIEGE.cx, cz: SIEGE.cz, r: SIEGE.r }, dome: siege.phase === 'prep' ? { cx: SIEGE.cx, cz: SIEGE.cz, r: SIEGE.domeR, age: Math.max(0, t - siege.t0) } : null,   // age: ms since it went up, so a late joiner sees the rise where it stands
     };
   };
   // where a participant appears: the garrison by the altar and round the fortress inside the dome, the attackers on the
@@ -1208,7 +1428,7 @@ export function createGame(opts) {
         const fi = p.pack.indexOf(null); if (fi < 0) continue;
         p.pack[fi] = k; got.add(k);
       }
-      p.kills += SIEGE.prizeKills;
+      p.kills += SIEGE.prizeKills; earn(p, ECON.siege, 'siege');
       send(p, { t: 'heal', hp: p.hp, meds: p.meds, quiet: 1 }); invMsg(p);
     }
     return { winners: winners.length, loot: [...got] };
@@ -1278,17 +1498,30 @@ export function createGame(opts) {
   let last = now();
   timers.push(setInterval(() => {
     const list = [...players.values()].filter(p => p.alive).map(p => [p.id, +p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2), +p.yaw.toFixed(3), +p.pitch.toFixed(3), +p.eye.toFixed(2), p.wep]);
-    if (players.size) all({ t: 'snap', now: now(), p: list });
+    const cl = []; for (const c of cars.values()) if (c.driver) cl.push([c.id, +c.x.toFixed(2), +c.y.toFixed(2), +c.z.toFixed(2), +c.yaw.toFixed(3), +c.pitch.toFixed(3), +c.roll.toFixed(3), +c.v.toFixed(2), +c.steer.toFixed(3), +(c.slip || 0).toFixed(2)]);   // the cars on the move; a standing one is sent once, by 'car'
+    if (players.size) all({ t: 'snap', now: now(), p: list, c: cl.length ? cl : undefined });
   }, 1000 / R.tickHz));
   timers.push(setInterval(() => { for (const p of players.values()) if (p.prof) p.prof.add('secs'); }, 1000));   // the time played
   timers.push(setInterval(() => { if (players.size) sendBoard(); }, 2000));   // the held Tab keeps living: damage, accuracy, ping and the fallen refresh between kills
+  // the flight goes by the clock, not by the ticks: each grenade is stepped by NADE_STEP as many times as the time since
+  // its last step holds (n.simT: the time its state is at), so a late or bunched timer neither slows nor speeds it, and it
+  // flies exactly as the page's copy and the aim arc fly it (they step by NADE_STEP too). At most 8 steps at once: after
+  // a stall the grenade catches up over a few ticks rather than in one long burst
+  const STEP_MS = NADE_STEP * 1000;
   function stepNades() {
     const t = now();
     for (const n of [...nades.values()]) {
-      const bodies = [...players.values()].filter(v => v.alive && v.id !== n.by).map(v => ({ x: v.x, y: v.y, z: v.z, eye: v.eye }));   // the thrower's own body does not stop their grenade
-      world.stepNade(n, 1 / 30, NADE.g, bodies); n.simT = t;
-      if (n.bounce && n.bounce.kind === 'body') all({ t: 'nbounce', id: n.id, p: n.p, v: n.v });   // the page resyncs its copy onto the bounced flight
-      if (t >= n.t) explode(n);
+      for (let k = 0; k < 8 && t - n.simT >= STEP_MS - 1e-6; k++) {
+        const bodies = n.wet ? null : [...players.values()].filter(v => v.alive && v.id !== n.by).map(v => ({ x: v.x, y: v.y, z: v.z, eye: v.eye }));   // the thrower's own body does not stop their grenade
+        world.stepNade(n, NADE_STEP, n.g || NADE.g, bodies); n.simT += STEP_MS;
+        if (n.impact && n.touch) { n.struck = true; break; }   // the launcher's round struck: it goes off there (or is a dud)
+        if (n.bounce && n.bounce.kind === 'body') all({ t: 'nbounce', id: n.id, p: n.p, v: n.v, s: n.s.map(q => +q.toFixed(3)) });   // the page resyncs its copy onto the bounced flight (and its spin)
+      }
+      if (n.struck) {
+        // armed only past GL.arm metres of flight: nearer it is a dud that clinks and lies dead (the page drops its copy)
+        if (Math.hypot(n.p[0] - n.o[0], n.p[1] - n.o[1], n.p[2] - n.o[2]) >= GL.arm || n.wet) explode(n);
+        else { nades.delete(n.id); all({ t: 'dud', id: n.id, x: +n.p[0].toFixed(2), y: +n.p[1].toFixed(2), z: +n.p[2].toFixed(2) }); }
+      } else if (t >= n.t) explode(n);
     }
   }
   const tickNades = () => { stepNades(); stepZones(); };   // the grenades in the air and the zones they left, one clock
@@ -1298,11 +1531,15 @@ export function createGame(opts) {
   timers.push(setInterval(() => { const t = now(), dt = Math.min(0.2, (t - last) / 1000); last = t; stepBots(dt); }, 50));
   if (MATCH) { tickMatch(); timers.push(setInterval(tickMatch, STORMC.tickMs)); }
   return {
-    attach, addBot, removeBot, kick, banOut, tell, say, players, arena, world, mode: MODE, equip, refreshClans,   // refreshClans: the teams changed (social.mjs)   // world: the city's physics (freePath, shotPath, stepNade) — the tools and the headless checks probe it
+    attach, addBot, removeBot, kick, banOut, tell, coinsTo, say, players, arena, world, mode: MODE, equip, refreshClans,   // refreshClans: the teams changed (social.mjs)   // world: the city's physics (freePath, shotPath, stepNade) — the tools and the headless checks probe it
     get items() { return items; },   // the map pickups: the tests place them at a player's feet
+    get bags() { return bags; },   // the dropped backpacks: the tests walk over them
+    stepBags: () => stepBags(now()),   // and pick them up by the test clock
+    bankAll() { let n = 0; for (const p of players.values()) if (p.alive && !p.bot && p.acct && stash) { bank(p); n++; } return n; },   // the server stops (index.mjs): whoever is alive keeps his things in the stash
     get zones() { return zones; },   // the smoke screens and burning patches: the tests probe them too
     get nades() { return nades; },   // the grenades in the air: the admin panel's debug picture counts them
     get bullets() { return bullets; },   // and the bullets in flight
+    get cars() { return cars; },   // the cars of the players on the field: the tests park and drive them
     get doorAt() { return MATCH ? joinUntil() : 0; },   // when the door of the match closes (with the restart grace)
     get cargo() { return cargo; },   // the supply drop in flight or on the ground: the tests drive it by their own clock
     stepCargo: () => stepCargo(now()),   // the drop, the landing, the pickup and the mark's minute, for the tests

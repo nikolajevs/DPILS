@@ -1,7 +1,8 @@
 /* The «Царь горы» event on the page (server/game.mjs owns the rules, HOLY in server/combat.mjs): the four temples of
    Church Hill become capture points for a few minutes. Nobody is carried there — the players find their own way, so the
-   picture is also the way: from anywhere in the city the four columns of light over the temples and the crown of light
-   over the hill show where the race is, and an arrow at the screen edge and on the minimap points there.
+   picture is also the way: the four columns of light over the temples (420 m, hidden by what stands in front of them)
+   and the crown of light over the hill show where the race is, and the medallion of the way (over the crown, or at the
+   screen edge with a pointer) and its twin on the minimap point there.
    Beside each temple stands an altar — a small stone belfry in the manner of its confession (the Orthodox blue tent
    under a gilded onion, the Catholic dark bulb, the Lutheran spire, the Old Believers' red drum) with a bronze bell
    that swings when the altar is taken, lanterns and four banners on the edge of the ring in the holder's colour.
@@ -18,7 +19,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { STATE } from '../core/state.js';
 import { P } from './player.js';
-import { camera, scene } from '../render/renderer.js';
+import { edgePoint } from '../ui/hud.js';
+import { POST, camera, renderer, scene } from '../render/renderer.js';
 import { worldSpace } from '../render/world-space.js';
 import { terrainH } from '../world/terrain.js';
 import { $, reduceMotion } from '../core/env.js';
@@ -38,20 +40,72 @@ export function holySpeedMul() { return myBuffs().speed ? S.buffs.speed : 1; }
 // the confession of each temple decides the roof of its altar (the order of HOLY.temples)
 const STYLE = ['orth', 'cath', 'luth', 'old'];
 const ICO = { dmg: 'M6 3l12 12M18 3L6 15M4 17l3 3M17 4l3 3', regen: 'M12 5v14M5 12h14', speed: 'M13 2 4.5 13.5H11L9.5 22 19 10h-6.5z', reload: 'M4 12a8 8 0 1 1 2.3 5.7M4 12V7m0 5h5' };
-const BEAM_H = 150, CROWN_H = 80, CROWN_S = 1.5, ARC_H = 58;   // the column of light over an altar, the crown over the hill (and its scale), where the arcs leave the columns
+const BEAM_H = 420, CROWN_H = 80, CROWN_S = 1.5, ARC_H = 58;   // the column of light over an altar, the crown over the hill (and its scale), where the arcs leave the columns
+const POINT_TOP = CROWN_H + 14;   // the way to the hill hangs over the tips of the crown
 
 /* ---------- the shaders ---------- */
-// the column of light: soft sides (it is light, not a tube), brighter at the foot, bands rising up it
+/* The column of light rises 420 m from the cross of each altar. It is drawn with the depth test like everything else:
+   a house, a tree or a hill in front of it hides it (it used to be drawn over the whole city). Five layers, all of
+   them light: the white-hot core (a fresnel: brightest where you look straight into it) with glints running up it,
+   the coloured veil round it with rings of light rising along it, three ribbons spiralling up between the two, the
+   sparks winding up the column and the star where the column leaves the cross. Far away the core and the veil are
+   widened (tickPoint) so that the column stays a few pixels wide across the city. */
 const BEAM_VS = 'varying vec2 vUv; varying vec3 vN; varying vec3 vV; void main(){ vUv = uv; vec4 wp = modelMatrix * vec4(position, 1.0); vN = normalize(mat3(modelMatrix) * normal); vV = normalize(cameraPosition - wp.xyz); gl_Position = projectionMatrix * viewMatrix * wp; }';
+// the core (uCore 1, added light) and the veil (uCore 0, coloured light): one program for both
 const BEAM_FS = [
-  'uniform vec3 uColor; uniform float uTime; uniform float uOpacity; uniform float uFlash; uniform float uSpeed;',
+  'uniform vec3 uColor; uniform float uTime; uniform float uOpacity; uniform float uFlash; uniform float uSpeed; uniform float uH; uniform float uCore;',
   'varying vec2 vUv; varying vec3 vN; varying vec3 vV;',
+  'float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }',
   'void main(){',
-  '  float fall = pow(clamp(1.0 - vUv.y, 0.0, 1.0), 1.5) * smoothstep(0.0, 0.025, vUv.y);',
-  '  float edge = pow(clamp(abs(dot(normalize(vN), normalize(vV))), 0.0, 1.0), 1.8);',
-  '  float bands = 0.7 + 0.3 * sin(vUv.y * 70.0 - uTime * uSpeed);',
-  '  float a = (uOpacity * bands + uFlash * 0.9) * fall * edge;',
-  '  gl_FragColor = vec4(uColor * (1.0 + uFlash * 0.6), a);',
+  '  float y = vUv.y, h = y * uH;',
+  '  float fall = pow(clamp(1.0 - y, 0.0, 1.0), mix(1.25, 0.9, uCore)) * smoothstep(0.0, 0.012, y);',
+  '  float edge = pow(clamp(abs(dot(normalize(vN), normalize(vV))), 0.0, 1.0), mix(1.5, 2.2, uCore));',
+  '  float bands = 0.78 + 0.22 * sin(h * 0.32 - uTime * uSpeed);',
+  '  float ring = smoothstep(0.84, 0.97, fract(h / 55.0 - uTime * uSpeed * 0.14)) * (1.0 - smoothstep(0.97, 1.0, fract(h / 55.0 - uTime * uSpeed * 0.14)));',
+  '  vec2 cell = vec2(floor(vUv.x * 14.0), floor(h * 0.45 - uTime * uSpeed * 1.6));',
+  '  float glint = uCore * step(0.92, hash(cell)) * (0.5 + 0.5 * sin(uTime * 9.0 + hash(cell + 3.7) * 40.0));',
+  '  float a = (uOpacity * (bands + ring * (0.7 + 0.5 * (1.0 - uCore)) + glint * 0.7) + uFlash * 0.9) * fall * edge;',
+  '  vec3 base = mix(uColor, uColor * uColor, 0.45 * (1.0 - uCore));',   // the veil a deeper gold (red), so that it holds its colour against a bright sky
+  '  vec3 c = mix(base, vec3(1.0, 0.97, 0.88), uCore * edge * 0.6) * (1.0 + uCore * 0.35 + ring * 0.3 + glint + uFlash * 0.7);',
+  '  gl_FragColor = vec4(c, clamp(a, 0.0, 1.0));',
+  '}',
+].join('\n');
+// the three ribbons spiralling up the column, the far side of the spiral fainter
+const HELIX_FS = [
+  'uniform vec3 uColor; uniform float uTime; uniform float uOpacity; uniform float uSpeed; uniform float uH;',
+  'varying vec2 vUv;',
+  'void main(){',
+  '  float y = vUv.y, h = y * uH;',
+  '  float fall = pow(clamp(1.0 - y, 0.0, 1.0), 1.7) * smoothstep(0.0, 0.02, y);',
+  '  float s = fract(vUv.x * 3.0 + h / 26.0 - uTime * uSpeed * 0.12);',
+  '  float rib = smoothstep(0.0, 0.05, s) * (1.0 - smoothstep(0.09, 0.2, s));',
+  '  float a = uOpacity * rib * fall * (gl_FrontFacing ? 1.0 : 0.45);',
+  '  if (a < 0.004) discard;',
+  '  gl_FragColor = vec4(mix(uColor, vec3(1.0), 0.35) * 1.4, a);',
+  '}',
+].join('\n');
+// the sparks winding up the column: a spiral each, quicker and wider at the foot, gone by two thirds of the height
+const SPARK_VS = [
+  'attribute vec4 aSeed; uniform float uTime; uniform float uSpeed; uniform float uSize; uniform float uH; uniform float uR; varying float vA;',
+  'void main(){',
+  '  float ph = aSeed.w, h = mod(uTime * (6.0 + 14.0 * aSeed.z) * uSpeed + ph * uH, uH), k = h / uH;',
+  '  float ang = aSeed.x * 6.2832 + uTime * (0.5 + aSeed.y) * 1.1 + h * 0.035, r = uR * (0.3 + aSeed.y) * (1.0 - 0.55 * k);',
+  '  vec4 mv = modelViewMatrix * vec4(cos(ang) * r, h, sin(ang) * r, 1.0); gl_Position = projectionMatrix * mv;',
+  '  gl_PointSize = clamp(uSize * (0.6 + 0.8 * fract(ph * 5.3)) * 300.0 / max(1.0, -mv.z), 1.0, 22.0);',
+  '  vA = smoothstep(0.0, 0.04, k) * (1.0 - smoothstep(0.35, 0.7, k)) * (0.65 + 0.35 * sin(uTime * 8.0 + ph * 50.0));',
+  '}',
+].join('\n');
+// the star where the column leaves the cross: a card turned to the camera, a hot middle, a glow and four slow rays
+const FLARE_VS = 'uniform float uSize; varying vec2 vQ; void main(){ vQ = position.xy; vec4 mv = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0); mv.xy += position.xy * uSize; gl_Position = projectionMatrix * mv; }';
+const FLARE_FS = [
+  'uniform vec3 uColor; uniform float uTime; uniform float uOpacity; varying vec2 vQ;',
+  'void main(){',
+  '  float r = length(vQ), an = atan(vQ.y, vQ.x) + uTime * 0.25;',
+  '  float hot = exp(-r * r * 30.0), halo = exp(-r * 5.0) * 0.55;',
+  '  float rays = (pow(abs(cos(an * 2.0)), 60.0) + 0.45 * pow(abs(cos(an * 2.0 + 0.785)), 90.0)) * exp(-r * 2.6);',
+  '  float a = (hot + halo + rays * 0.8) * uOpacity * (1.0 - smoothstep(0.75, 1.0, r));',
+  '  if (a < 0.004) discard;',
+  '  gl_FragColor = vec4(mix(uColor, vec3(1.0, 0.98, 0.92), hot) * 1.5, a);',
   '}',
 ].join('\n');
 // the ring on the ground: draped over the slope by the terrain height of the city (terrain.js puts terrainH into the
@@ -258,12 +312,21 @@ function buildPoint(pt) {
   // the banners
   const clothMat = worldSpace(new THREE.MeshStandardMaterial({ color: CLOTH.clone(), roughness: 0.85, side: THREE.DoubleSide, emissive: 0x000000 }));
   const banners = poles.map(pl => { const b = makeBanner(clothMat); b.position.set(pl.x, pl.y + 5.6, pl.z); b.rotation.y = -pl.a + Math.PI / 2; g.add(b); return b; });
-  // the column of light from the cross into the sky: a bright core and a wide soft glow
-  const beamU = () => ({ uColor: { value: NEUTRAL.clone() }, uTime: { value: 0 }, uOpacity: { value: 0.3 }, uFlash: { value: 0 }, uSpeed: { value: 2.2 } });
-  const beamOpt = { depthTest: false, side: THREE.DoubleSide };
-  const core = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 1.3, BEAM_H, 16, 1, true), glow(BEAM_VS, BEAM_FS, beamU(), beamOpt));
-  const halo = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 5.6, BEAM_H, 24, 1, true), tint(BEAM_VS, BEAM_FS, beamU(), beamOpt));
-  for (const b of [core, halo]) { b.position.y = body.top + BEAM_H / 2; b.renderOrder = 20; b.frustumCulled = false; b.userData.noProbe = true; g.add(b); }
+  // the column of light from the cross into the sky (see the shaders): the core, the veil, the ribbons, the sparks and
+  // the star. Depth-tested: what stands in front of it hides it
+  const beamU = core => ({ uColor: { value: NEUTRAL.clone() }, uTime: { value: 0 }, uOpacity: { value: 0.3 }, uFlash: { value: 0 }, uSpeed: { value: 2.2 }, uH: { value: BEAM_H }, uCore: { value: core } });
+  const beamOpt = { side: THREE.DoubleSide };
+  const core = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 1.5, BEAM_H, 20, 1, true), glow(BEAM_VS, BEAM_FS, beamU(1), beamOpt));
+  const halo = new THREE.Mesh(new THREE.CylinderGeometry(5.2, 6.6, BEAM_H, 28, 1, true), tint(BEAM_VS, BEAM_FS, beamU(0), beamOpt));
+  const helix = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 3.4, BEAM_H, 36, 1, true), glow(BEAM_VS, HELIX_FS, { uColor: { value: NEUTRAL.clone() }, uTime: { value: 0 }, uOpacity: { value: 0.5 }, uSpeed: { value: 1 }, uH: { value: BEAM_H } }, beamOpt));
+  for (const b of [core, halo, helix]) { b.position.y = body.top + BEAM_H / 2; b.renderOrder = 20; b.frustumCulled = false; b.userData.noProbe = true; g.add(b); }
+  const NS = 90, sSeed = new Float32Array(NS * 4);
+  for (let k = 0; k < NS; k++) sSeed.set([Math.random(), Math.random(), Math.random(), Math.random()], k * 4);
+  const sparkGeo = new THREE.BufferGeometry(); sparkGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(NS * 3), 3)); sparkGeo.setAttribute('aSeed', new THREE.BufferAttribute(sSeed, 4));
+  const sparks = new THREE.Points(sparkGeo, glow(SPARK_VS, MOTE_FS, { uColor: { value: NEUTRAL.clone() }, uTime: { value: 0 }, uSpeed: { value: 1 }, uSize: { value: 0.9 }, uH: { value: BEAM_H * 0.7 }, uR: { value: 4.2 }, uOpacity: { value: 0.9 } }));
+  sparks.position.y = body.top; sparks.renderOrder = 20; sparks.frustumCulled = false; sparks.userData.noProbe = true; g.add(sparks);
+  const flare = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), glow(FLARE_VS, FLARE_FS, { uColor: { value: NEUTRAL.clone() }, uTime: { value: 0 }, uOpacity: { value: 0.8 }, uSize: { value: 7 } }));
+  flare.position.y = body.top + 0.6; flare.renderOrder = 21; flare.frustumCulled = false; flare.userData.noProbe = true; g.add(flare);
   // the ring on the slope, wide enough for the wave of a capture
   const half = R * 2.9 + 1, ringGeo = new THREE.PlaneGeometry(half * 2, half * 2, 64, 64).rotateX(-Math.PI / 2);
   const ring = new THREE.Mesh(ringGeo, new THREE.ShaderMaterial({
@@ -280,7 +343,7 @@ function buildPoint(pt) {
   motes.frustumCulled = false; motes.userData.noProbe = true; g.add(motes);
   scene.add(g);
   const label = document.createElement('div'); label.className = 'holy-label'; label.hidden = true; $('mpTags').append(label);
-  return { group: g, ring, core, halo, bell: bell.pivot, bellMat: bell.mat, lamps, lampMat, clothMat, banners, motes, label, gy, top: body.top, col: NEUTRAL.clone(), cloth: CLOTH.clone(), dispProg: 0, swing: 0, flash: 0, wave: 0, burst: 0 };
+  return { group: g, ring, core, halo, helix, sparks, flare, bell: bell.pivot, bellMat: bell.mat, lamps, lampMat, clothMat, banners, motes, label, gy, top: body.top, col: NEUTRAL.clone(), cloth: CLOTH.clone(), dispProg: 0, swing: 0, flash: 0, wave: 0, burst: 0, ph: Math.random() * 100 };
 }
 /* ---------- the crown over the hill and the arcs to it ---------- */
 function crownGeo() {
@@ -309,9 +372,26 @@ function buildCrown() {
   });
   S.crown = { crown, arcs, col: NEUTRAL.clone(), glow: 0.6, fill: 0 };
 }
+/* The shaders of the race are compiled beside the page (compileAsync: KHR_parallel_shader_compile) before the altars
+   are first drawn: drawn at once, the call to the hill stopped the game while the browser compiled them. They are
+   compiled for a target, as the scene is drawn (into the float target of post.js; straight to the screen without it). */
+let probe = null;
+function reveal(roots) {
+  for (const r of roots) r.visible = false;
+  let done;
+  try {
+    if (POST && !probe) probe = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType });
+    const prev = renderer.getRenderTarget();
+    renderer.setRenderTarget(POST ? probe : null);
+    try { done = Promise.all(roots.map(r => renderer.compileAsync(r, camera, scene))); } finally { renderer.setRenderTarget(prev); }
+  } catch (e) { done = Promise.resolve(); }
+  done.catch(() => {}).then(() => { for (const r of roots) r.visible = true; });
+}
 function build() {
-  for (const pt of S.points) if (!pt.vis) pt.vis = buildPoint(pt);
-  if (!S.crown && S.points.length && S.points.every(pt => pt.vis)) buildCrown();
+  const fresh = [];
+  for (const pt of S.points) if (!pt.vis) { pt.vis = buildPoint(pt); fresh.push(pt.vis.group, pt.vis.ring); }
+  if (!S.crown && S.points.length && S.points.every(pt => pt.vis)) { buildCrown(); fresh.push(S.crown.crown, ...S.crown.arcs); }
+  if (fresh.length) reveal(fresh);
 }
 function drop(o) {
   scene.remove(o);
@@ -409,11 +489,26 @@ function tickPoint(pt, vis, dt, t) {
   if (vis.wave > 0) vis.wave = vis.wave + dt * 0.55 >= 1 ? 0 : vis.wave + dt * 0.55;
   const capturing = pt.prog > 0.02 && pt.prog < 0.999 && pt.owner !== pt.progSide;
   const d = Math.hypot(pt.x - P.x, pt.z - P.z), near = Math.max(0.12, Math.min(1, (d - 10) / 45));   // the column fades round you when you stand at it
-  // the columns
-  for (const [b, op] of [[vis.core, pt.owner ? 0.7 : 0.5], [vis.halo, pt.owner ? 0.42 : 0.3]]) {
-    const u = b.material.uniforms;
-    u.uColor.value.copy(vis.col); u.uTime.value = t; u.uOpacity.value = op * near; u.uFlash.value = vis.flash * near; u.uSpeed.value = capturing ? 7 : 2.2;
+  // the column: its core and veil, widened far away so that it stays a few pixels wide across the city. Its clock
+  // runs three times quicker while the altar is being taken (and in the burst of a capture): a phase of its own, so
+  // that the bands and the sparks speed up instead of jumping
+  vis.ph += dt * (reduceMotion ? 0.25 : 1) * ((capturing ? 3 : 1) + vis.burst * 2);
+  for (const [b, op, wide] of [[vis.core, pt.owner ? 0.8 : 0.62, 320], [vis.halo, pt.owner ? 0.62 : 0.5, 380]]) {
+    const u = b.material.uniforms, s = Math.max(1, d / wide);
+    u.uColor.value.copy(vis.col); u.uTime.value = vis.ph; u.uOpacity.value = op * near; u.uFlash.value = vis.flash * near;
+    b.scale.set(s, 1, s);
   }
+  // the ribbons and the sparks: the near column's finery, faded out across the city where they would only flicker
+  const fine = near * (1 - Math.min(1, Math.max(0, (d - 700) / 900)));
+  const hu = vis.helix.material.uniforms;
+  hu.uColor.value.copy(capturing ? ownerColor(pt.progSide) : vis.col); hu.uTime.value = vis.ph; hu.uOpacity.value = (pt.owner ? 0.55 : 0.4) * fine + vis.flash * 0.5 * near;
+  vis.helix.visible = hu.uOpacity.value > 0.004;
+  const su = vis.sparks.material.uniforms;
+  su.uColor.value.copy(capturing ? ownerColor(pt.progSide) : vis.col); su.uTime.value = vis.ph; su.uOpacity.value = (0.75 + vis.burst * 0.5) * fine;
+  vis.sparks.visible = su.uOpacity.value > 0.004;
+  const fu = vis.flare.material.uniforms;
+  fu.uColor.value.copy(vis.col); fu.uTime.value = t * (reduceMotion ? 0.25 : 1); fu.uOpacity.value = (pt.owner ? 0.95 : 0.7) * (0.85 + 0.15 * Math.sin(t * 2.3 + pt.i)) * Math.max(0.35, near) + vis.flash;
+  fu.uSize.value = Math.max(7, d / 60) * (1 + vis.flash * 0.6);
   // the ring
   const ru = vis.ring.material.uniforms;
   ru.uColor.value.copy(vis.col); ru.uProgColor.value.copy(ownerColor(pt.progSide)); ru.uTime.value = t; ru.uProg.value = vis.dispProg; ru.uOwner.value = pt.owner ? 1 : 0;
@@ -491,25 +586,37 @@ export function holyTick(dt) {
     } else vis.label.hidden = true;
   }
   tickCrown(dt, t);
-  // the way to the hill while you are away: over the crown when it is on screen, at the screen edge when not
-  const pointEl = $('holyPoint');
-  if (away && !STATE.mpDead) {
-    V.set(H.cx, terrainH(H.cx, H.cz) + CROWN_H - 6, H.cz).project(camera);
-    const behind = V.z > 1;
-    let sx = (V.x + 1) / 2 * w, sy = (1 - V.y) / 2 * h;
-    if (behind) { sx = w - sx; sy = h - sy; }
-    const on = !behind && Math.abs(V.x) < 0.92 && Math.abs(V.y) < 0.9;
-    let px = sx, py = sy, rot = Math.PI / 2;
-    if (!on) {
-      const dx = sx - w / 2, dy = sy - h / 2, mx = 90, my = 54;   // the label is wide: keep it whole on the screen
-      const k = Math.min((w / 2 - mx) / Math.max(1e-6, Math.abs(dx)), (h / 2 - my) / Math.max(1e-6, Math.abs(dy)));
-      px = w / 2 + dx * k; py = h / 2 + dy * k; rot = Math.atan2(dy, dx);
-    }
-    pointEl.hidden = false; pointEl.classList.toggle('edge', !on);
-    pointEl.style.transform = 'translate(-50%,-50%) translate(' + px.toFixed(0) + 'px,' + py.toFixed(0) + 'px)';
-    $('holyPointArr').style.transform = 'rotate(' + rot.toFixed(3) + 'rad)';
-    const txt = fmtD(dHill); const de = $('holyPointD'); if (de.textContent !== txt) de.textContent = txt;
-  } else pointEl.hidden = true;
+  pointTick(away, dHill, w, h);
+}
+/* The way to the hill while you are away: a medallion with the crown, its four gems the four altars in their holders'
+   colours, the distance under it. While the crown is on screen the medallion hangs over it on a thread of light;
+   when it is not, the medallion rides the screen edge (clear of the score and the event panels: edgePoint) and a
+   pointer on its rim turns towards the hill. When one side holds all four it takes that side's colour. */
+function pointTick(away, dHill, w, h) {
+  const el = $('holyPoint'), H = S.hill;
+  if (!away || STATE.mpDead) { el.hidden = true; return; }
+  V.set(H.cx, terrainH(H.cx, H.cz) + POINT_TOP, H.cz).project(camera);
+  const behind = V.z > 1;
+  let sx = (V.x + 1) / 2 * w, sy = (1 - V.y) / 2 * h;
+  // the medallion and its label (MX, MY: half their size and a margin) stand in the box of edgePoint (ui/hud.js): off
+  // the score, the column of the event panels and the thumbs. Hanging over the crown it rises ~110 px above that point
+  if (behind) { sx = (w - sx >= w / 2 ? 4 : -3) * w; sy = h * 1.3; }   // behind you: at the side to turn to, the pointer aslant down
+  const MX = 76, MY = 56, on = !behind && edgePoint(sx, sy - 55, w, h, MX, MY)[3] >= 1;   // the hanging medallion is whole inside the box
+  let px = sx, py = sy;
+  if (!on) {
+    let rot; [px, py, rot] = edgePoint(sx, sy, w, h, MX, MY);
+    $('holyPointArr').setAttribute('transform', 'rotate(' + (rot * 180 / Math.PI + 90).toFixed(1) + ')');
+  }
+  el.hidden = false; el.classList.toggle('edge', !on);
+  el.style.transform = (on ? 'translate(-50%,-100%)' : 'translate(-50%,-50%)') + ' translate(' + px.toFixed(0) + 'px,' + py.toFixed(0) + 'px)';
+  const txt = fmtD(dHill); const de = $('holyPointD'); if (de.textContent !== txt) de.textContent = txt;
+  const hold = S.hold ? (S.hold.side === ME.unit ? 'mine' : 'rival') : '';
+  if (el.dataset.hold !== hold) { el.dataset.hold = hold; el.classList.toggle('hold-mine', hold === 'mine'); el.classList.toggle('hold-rival', hold === 'rival'); }
+  const gems = $('holyPointGems').children, key = S.points.map(pt => (pt.owner ? (pt.owner === ME.unit ? 'm' : 'r') : '-') + (pt.contest ? '!' : '')).join('');
+  if (el.dataset.gems !== key) {
+    el.dataset.gems = key;
+    S.points.forEach((pt, i) => { const g = gems[i]; if (!g) return; g.setAttribute('class', pt.owner ? (pt.owner === ME.unit ? 'mine' : 'rival') : ''); g.classList.toggle('contest', !!pt.contest); });
+  }
 }
 
 /* ---------- the temples on the minimap (mp.js draws it into STATE.mapOverlay) ---------- */
@@ -517,14 +624,19 @@ export function holyMap(ctx, cx, cz, ppm, w, h) {
   if (!S.on) return;
   const now = performance.now(), H = S.hill;
   ctx.save();
-  // the hill: a dashed ring round it, or an arrow at the edge of the map pointing there
+  // the hill: a dashed ring round it, or at the edge of the map the medallion of the way (a crown, a pointer to the hill)
   const hx = w / 2 + (H.cx - cx) * ppm, hy = h / 2 + (H.cz - cz) * ppm, hr = H.r * ppm;
   if (hx + hr < 0 || hy + hr < 0 || hx - hr > w || hy - hr > h) {
-    const dx = hx - w / 2, dy = hy - h / 2, m = 13, k = Math.min((w / 2 - m) / Math.max(1e-6, Math.abs(dx)), (h / 2 - m) / Math.max(1e-6, Math.abs(dy)));
-    const s = 1 + 0.12 * Math.sin(now * 0.006);
-    ctx.save(); ctx.translate(w / 2 + dx * k, h / 2 + dy * k); ctx.rotate(Math.atan2(dy, dx));
-    ctx.beginPath(); ctx.moveTo(9 * s, 0); ctx.lineTo(-6 * s, -7 * s); ctx.lineTo(-2.5 * s, 0); ctx.lineTo(-6 * s, 7 * s); ctx.closePath();
-    ctx.fillStyle = '#ffd27a'; ctx.fill(); ctx.lineWidth = 1.3; ctx.strokeStyle = 'rgba(40, 26, 0, .85)'; ctx.stroke();
+    const dx = hx - w / 2, dy = hy - h / 2, m = 17, k = Math.min((w / 2 - m) / Math.max(1e-6, Math.abs(dx)), (h / 2 - m) / Math.max(1e-6, Math.abs(dy)));
+    const s = 1 + 0.1 * Math.sin(now * 0.006), gold = S.hold ? (S.hold.side === ME.unit ? '#ffc04a' : '#ff6a4e') : '#ffd27a';
+    ctx.save(); ctx.translate(w / 2 + dx * k, h / 2 + dy * k);
+    ctx.save(); ctx.rotate(Math.atan2(dy, dx));
+    ctx.beginPath(); ctx.moveTo(14 * s, 0); ctx.lineTo(8, -5.5); ctx.lineTo(8, 5.5); ctx.closePath();
+    ctx.fillStyle = gold; ctx.fill(); ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(40, 26, 0, .85)'; ctx.stroke();
+    ctx.restore();
+    ctx.beginPath(); ctx.arc(0, 0, 8, 0, 6.283); ctx.fillStyle = 'rgba(30, 20, 4, .85)'; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = gold; ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-4.4, 3); ctx.lineTo(4.4, 3); ctx.lineTo(5, -2.6); ctx.lineTo(2.2, -0.2); ctx.lineTo(0, -4.2); ctx.lineTo(-2.2, -0.2); ctx.lineTo(-5, -2.6); ctx.closePath();   // the crown
+    ctx.fillStyle = gold; ctx.fill();
     ctx.restore();
   } else if (hr > 14) {
     ctx.beginPath(); ctx.arc(hx, hy, hr, 0, 6.283); ctx.setLineDash([6, 6]); ctx.lineWidth = 1.6; ctx.strokeStyle = 'rgba(255, 210, 122, .55)'; ctx.stroke(); ctx.setLineDash([]);

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { buildingAt, onRoad } from '../world/data.js';
 import { sky, terrainH, walkLift } from '../world/terrain.js';
+import { archTraceGround } from '../world/rigas-arch-profile.mjs';
 import { STATE } from '../core/state.js';
 import { U, camera, scene } from '../render/renderer.js';
 import { worldSpace } from '../render/world-space.js';
@@ -8,16 +9,19 @@ import { reduceMotion } from '../core/env.js';
 import { fbm } from './muzzle.js';
 import { prop, onProps } from './props.js';
 import { makePhysics } from '../../server/physics.mjs';
-import { NAPALM as NPM, SMOKE as SMK, fireHeat, fireUnder, smokeCore, smokeDepth } from '../../server/combat.mjs';
+import { GL, NADE_STEP, NAPALM as NPM, SMOKE as SMK, fireHeat, fireUnder, smokeCore, smokeDepth } from '../../server/combat.mjs';
+import { nadeWater, nadeWaterMp } from './nade-water.js';
 
 /* ---------- grenades ----------
    The server flies every grenade and says where and when it goes off (server/game.mjs, damage and all). Each page
    also flies its own copy of it, with the same rules (keep NADE and the step in step with server/combat.mjs and
-   server/physics.mjs), so that it moves smoothly; at the blast the copy is put where the server's grenade was. */
+   server/physics.mjs), so that it moves smoothly; at the blast the copy is put where the server's grenade was.
+   The copy steps by the server's own step (NADE_STEP), by the clock, and is drawn between its last two steps: the
+   flight, the bounces and the roll do not depend on the frame rate, so the copy, the aim arc and the server agree. */
 const NADE = { g: 18 };
 // the three grenades (keep server/combat.mjs NADE/SMOKE/NAPALM in step): the frag blasts, the smoke lays a screen,
 // the napalm a burning patch — the fuse and the reach of each, for the aim arc and its disc
-const KIND = { nade: { fuse: 2.5, r: 8 }, smoke: { fuse: 2, r: 6 }, napalm: { fuse: 2, r: 4 } };
+const KIND = { nade: { fuse: 2.5, r: 8 }, smoke: { fuse: 2, r: 6 }, napalm: { fuse: 2, r: 4 }, gl: { fuse: GL.maxMs / 1000, r: GL.radius } };   // gl: the round of the RG-6 (its fuse: the self-destruct)
 // the charged throw (keep server/combat.mjs NADE in step): the left mouse button held down gathers the speed from min
 // to max over chargeMs; loft lifts the velocity a little above the aim, exactly as the server does
 const NADE_THROW = { min: 6, max: 24, loft: 0.17, chargeMs: 1100 };
@@ -30,18 +34,21 @@ const MATS = { smoke: worldSpace(new THREE.MeshLambertMaterial({ color: 0x6a7a5a
 // matches it (terrainH); in the training game the city is the walk's own (walkLift: sidewalks, platforms, ramparts, decks),
 // so the copy, the aim arc and the local server stand on the same ground the body does.
 const gnd = (x, z) => STATE.mp ? terrainH(x, z) : walkLift(x, z, null);
-const gnd3 = (x, z, y = null) => STATE.mp ? terrainH(x, z) : walkLift(x, z, y == null ? null : y - 1.7);
-const stepNade = (() => { const s = makePhysics(buildingAt, gnd3).stepNade; return (n, dt) => s(n, dt, NADE.g, bodiesFn ? bodiesFn(n) : undefined); })();
+const gnd3 = (x, z, y = null) => archTraceGround(x, z, y, STATE.mp ? terrainH(x, z) : walkLift(x, z, y == null ? null : y - 1.7));
+// the water it plunges into: the drawn surface in the training game, the server's in the network one (nade-water.js)
+const wat = (x, z) => STATE.mp ? nadeWaterMp(x, z) : nadeWater(x, z);
+const stepNade = (() => { const s = makePhysics(buildingAt, gnd3, wat).stepNade; return (n, dt) => s(n, dt, n.g || NADE.g, bodiesFn && !n.wet ? bodiesFn(n) : undefined); })();   // n.g, n.drag, n.impact: the launcher's round (GL) carries its own
 let bounceCb = null;
 const onNadeBounce = cb => { bounceCb = cb; };   // mp.js plays the clink of a touch it can hear
 let bodiesFn = null;
 const setNadeBodies = fn => { bodiesFn = fn; };   // mp.js gives the living bodies the grenade bounces off (the thrower is left out, as on the server)
-// the server's bounce off a body ('nbounce'): put the copy back onto the server's flight, the trail starts afresh
-function syncNade(id, p, v) { const n = list.get(id); if (!n) return; n.p = p.slice(); n.v = v.slice(); n.hist.length = 0; }
-const liveNades = () => [...list.values()].map(n => ({ p: n.p, age: n.age, by: n.by, kind: n.kind }));   // for the danger indicator
+// the server's bounce off a body ('nbounce'): put the copy back onto the server's flight (and its spin), the trail starts afresh
+function syncNade(id, p, v, s) { const n = list.get(id); if (!n) return; n.p = p.slice(); n.prev = n.p; n.v = v.slice(); if (Array.isArray(s)) n.s = s.slice(); n.hist.length = 0; }
+const liveNades = () => [...list.values()].map(n => ({ p: n.p, age: n.age, by: n.by, kind: n.kind, wet: !!n.wet }));   // for the danger indicator (wet: under water, harmless)
 /* модель гранаты посажена дном в ноль (так она стоит на карте); в полёте центруем её вокруг точки сервера. На карте она
    вдвое крупнее настоящей, чтобы её было видно; в полёте — почти настоящего размера, как в руке (viewmodel.js) */
 const FLY_S = 0.55, FLY_LOW = 0.06;   // the scale in flight; how far the drawn middle sits under the server's point (it keeps 12 cm over the ground)
+const ROLL_R = 0.05, TP = [0, 0, 0];   // the drawn radius it rolls on (its spin turns it by the speed over this); the drawn point of the streak
 function flyNade(kind = 'nade') {
   const m = prop(kind); if (!m) return null;
   const c = new THREE.Box3().setFromObject(m).getCenter(new THREE.Vector3());   // the model stands bottom at 0: centre it on the server's point
@@ -58,7 +65,7 @@ const aimMat = (vert, frag, uniforms, o = {}) => {
    It tumbles end over end along its throw (and rolls along the ground once it runs out of bounce), draws a faint
    streak of disturbed air behind it while it flies fast, and at the throw its spoon springs off and clatters down
    beside the thrower, as the lever of a real fuse does. The streaks and the spoons are small pools made once. */
-const TR_N = 24, TR_MAX = 8, TR_LEN = 2.6;
+const TR_N = 24, TR_MAX = 12, TR_LEN = 2.6;   // 12: a drum of the RG-6 in the air and a grenade or two besides
 const trailMat = aimMat('attribute vec3 aT; varying vec3 vT;\nvoid main() { vT = aT; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
   `varying vec3 vT;
 void main() {
@@ -74,9 +81,9 @@ const trails = Array.from({ length: TR_MAX }, () => {
 });
 function freeTrail(t) { if (t) { t.used = false; t.mesh.visible = false; } }
 // the streak of a grenade: its last positions, turned to the camera, thinning and fading to the tail
-function drawTrail(n, dt) {
+function drawTrail(n, dt, p) {
   const t = n.trail; if (!t) return;
-  const h = n.hist, p = n.p;
+  const h = n.hist;
   if (!h.length || Math.hypot(p[0] - h[0][0], p[1] - h[0][1], p[2] - h[0][2]) > 0.08) { h.unshift(p.slice()); if (h.length > TR_N) h.pop(); } else h[0] = p.slice();
   n.ta += ((Math.hypot(n.v[0], n.v[1], n.v[2]) > 5 ? 1 : 0) - n.ta) * Math.min(1, dt * (n.ta > 0.5 ? 5 : 12));
   if (n.ta < 0.01 || h.length < 2) { t.mesh.visible = false; return; }
@@ -127,14 +134,35 @@ function tickSpoons(dt) {
     s.g.position.set(s.p[0], s.p[1], s.p[2]); s.g.quaternion.premultiply(QT.setFromAxisAngle(s.ax, s.w * dt));
   }
 }
+/* The round of the RG-6 (kind 'gl', server/combat.mjs GL): a 40 mm grenade, a short olive body with a rounded brass nose,
+   flying nose first. It flies the grenade's own step with its own gravity and air (n.g, n.drag) and stops at the first
+   touch (n.impact): the server's 'boom' takes it there, or its 'dud' leaves it lying where it struck. No spoon, no fuse
+   smoke — only the streak of the air behind it. */
+const GL_GEO = new THREE.CylinderGeometry(0.02, 0.02, 0.07, 10).rotateX(Math.PI / 2), GL_NOSE = new THREE.SphereGeometry(0.02, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(Math.PI / 2).translate(0, 0, 0.035);
+const GL_MAT = worldSpace(new THREE.MeshLambertMaterial({ color: 0x4f5634 })), GL_BRASS = worldSpace(new THREE.MeshLambertMaterial({ color: 0xb08a3c }));
+const ZF = new THREE.Vector3(0, 0, 1);
+function glRound() { const g = new THREE.Group(); g.add(new THREE.Mesh(GL_GEO, GL_MAT), new THREE.Mesh(GL_NOSE, GL_BRASS)); return g; }
+// the server's 'dud': the round struck nearer than GL.arm and lies there dead — the copy is put where it lay, and goes in a few seconds
+function dudNade(m) {
+  const n = list.get(m.id); if (!n) return;
+  n.p = [m.x, m.y, m.z]; n.prev = n.p; n.v = [0, 0, 0]; n.hit = true; n.dud = n.age;
+  n.mesh.position.set(m.x, m.y, m.z); n.mesh.rotateX(rnd(-0.5, 0.5)); n.mesh.rotateY(rnd(1, 2));   // fallen over on its side
+}
 // from: where the grenade in hand was drawn when it left it (your own throw): the flying copy starts there and slides onto
 // the server's flight within a tenth of a second
 function addNade(m, from = null) {
-  const kind = m.kind || 'nade', model = flyNade(kind);
+  const kind = m.kind || 'nade';
+  if (kind === 'gl') {
+    const mesh = glRound(); mesh.position.set(m.p[0], m.p[1], m.p[2]); mesh.quaternion.setFromUnitVectors(ZF, V.set(m.v[0], m.v[1], m.v[2]).normalize()); mesh.userData.noProbe = true; scene.add(mesh);
+    const trail = trails.find(t => !t.used) || null; if (trail) trail.used = true;
+    list.set(m.id, { mesh, model: true, kind, p: m.p.slice(), prev: m.p.slice(), acc: 0, v: m.v.slice(), s: [0, 0, 0], age: 0, w: 0, trail, hist: [], ta: 0, fz: 0, by: m.by, g: GL.g, drag: GL.drag, impact: true, off: from ? [from.x - m.p[0], from.y - m.p[1], from.z - m.p[2]] : null });
+    return;
+  }
+  const model = flyNade(kind);
   const mesh = model || new THREE.Mesh(GEO, MATS[kind] || MAT); if (!model) mesh.scale.setScalar(FLY_S); mesh.position.set(m.p[0], m.p[1], m.p[2]);
   mesh.quaternion.setFromAxisAngle(V.set(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).normalize(), rnd(0, 6.283)); mesh.userData.noProbe = true; scene.add(mesh);
   const trail = trails.find(t => !t.used) || null; if (trail) trail.used = true;
-  list.set(m.id, { mesh, model: !!model, kind, p: m.p.slice(), v: m.v.slice(), age: 0, w: rnd(10, 15), trail, hist: [], ta: 0, fz: 0, by: m.by, off: from ? [from.x - m.p[0], from.y - m.p[1], from.z - m.p[2]] : null });
+  list.set(m.id, { mesh, model: !!model, kind, p: m.p.slice(), prev: m.p.slice(), acc: 0, v: m.v.slice(), s: [0, 0, 0], age: 0, w: rnd(10, 15), trail, hist: [], ta: 0, fz: 0, by: m.by, off: from ? [from.x - m.p[0], from.y - m.p[1], from.z - m.p[2]] : null });
   popSpoon(from ? [from.x, from.y, from.z] : m.p, m.v);
 }
 onProps(() => {
@@ -245,6 +273,7 @@ function cloud(geo, mat, max, order) {
 const smokeMat = particleMat(new THREE.MeshLambertMaterial({ map: SMOKE_TEX, transparent: true, depthWrite: false }), 'nade-smoke', true);
 const fireMat = particleMat(new THREE.MeshBasicMaterial({ map: FIRE_TEX, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }), 'nade-fire');
 const SMOKE = cloud(bentQuad(), smokeMat, 900, 1), FIRE = cloud(new THREE.PlaneGeometry(1, 1), fireMat, 320, 2);
+const TYRE = cloud(bentQuad(), smokeMat, 420, 1);   // the smoke of the cars' tyres and the dust off their wheels (vehicles.js): the same lit puffs, a pool of their own so a drift takes nothing from a smoke screen
 // the napalm's carpet of flame: ordinary blending, not additive — added light washes out on a sunlit street, while
 // solid flame quads read by day as well as by night; the additive FIRE on top of them gives the bloom its glow
 const flameMat = particleMat(new THREE.MeshBasicMaterial({ map: FIRE_TEX, transparent: true, depthWrite: false, fog: false }), 'nade-flame');
@@ -254,8 +283,9 @@ const WHITE = [1, 1, 1];
 // drag towards the air around (rise: the speed it climbs at, wind: how much of the wind takes it), gravity, colour from
 // c0 to c1 (sy: its height over its width — a flame tongue stands tall), opacity (fin: the fade-in, fout: the share of its life before it fades out), the glow of the fire for heatT
 // seconds, the atlas cell; len and w make a streak along the flight; a clod falls to the ground and may trail dust
-const PD = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, t: 0, life: 1, s0: 1, s1: 1, sy: 1, grow: 2, roll: 0, spin: 0, drag: 0, rise: 0, wind: 0, grav: 0, c0: WHITE, c1: WHITE, op: 1, fin: 0, fout: 0.5, heat: 0, heatT: 0.25, frame: 0, len: 0, w: 0, floor: -1e9, clod: false, roof: 0, trail: 0, tt: 0, dust: WHITE, d: 0, zone: null, body: false };
-// zone: the smoke screen a puff belongs to (it thins with it, see drawCloud); body: it is one of the screen's own count
+const PD = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, t: 0, life: 1, s0: 1, s1: 1, sy: 1, grow: 2, roll: 0, spin: 0, drag: 0, rise: 0, wind: 0, grav: 0, c0: WHITE, c1: WHITE, op: 1, fin: 0, fout: 0.5, heat: 0, heatT: 0.25, frame: 0, len: 0, w: 0, floor: -1e9, clod: false, roof: 0, trail: 0, tt: 0, dust: WHITE, d: 0, zone: null, body: false, drop: false };
+// zone: the smoke screen a puff belongs to (it thins with it, see drawCloud); body: it is one of the screen's own count;
+// drop: a drop of water, gone when it falls back through the surface (floor)
 function emit(sys, o) {
   const p = sys.free.pop() || sys.list.shift();
   if (p.body && p.zone) p.zone.n--;   // the oldest taken from a screen: the screen makes it up
@@ -278,54 +308,102 @@ function dir(air, up) {
   l = Math.hypot(x, y, z); return [x / l, y / l, z / l];
 }
 const glow = { x: 0, y: 0, z: 0, t: 9 }, shake = { a: 0, t: 9, ph: [0, 0, 0, 0, 0, 0] };
-function blast(x, y, z) {
+// k: its size (1 the frag; the RG-6's 40 mm round 0.7) — fewer and smaller billows, a shorter reach of the jolt, a smaller scorch
+function blast(x, y, z, k = 1) {
   const gr = gnd(x, z), b = buildingAt(x, z, y), top = b ? gr + (b.top || 12) : -1e9, onRoof = !!b && y > top - 0.6;
   const floor = onRoof ? top : gr, air = y - floor > 1.3, kind = air ? 'air' : onRoof ? 'roof' : onRoad(x, z, 0.5) ? 'road' : 'ground', S = SURF[kind];
   const cy = air ? y : floor + 0.12;   // the heart of the burst
   // the flash: a white-hot core and a wide glow in the air, gone in a few hundredths of a second
-  emit(FIRE, { x, y: cy + 0.4, z, life: 0.08, s0: 3, s1: 5, grow: 1, c0: [6.5, 4.4, 2], c1: [3.5, 1.5, 0.4], fout: 0, frame: 2 });
-  emit(FIRE, { x, y: cy + 0.7, z, life: 0.25, s0: 7, s1: 10, c0: [1.8, 0.85, 0.3], c1: [0.8, 0.22, 0.04], op: 0.55, fout: 0, frame: 2 });
+  emit(FIRE, { x, y: cy + 0.4, z, life: 0.08, s0: 3 * k, s1: 5 * k, grow: 1, c0: [6.5, 4.4, 2], c1: [3.5, 1.5, 0.4], fout: 0, frame: 2 });
+  emit(FIRE, { x, y: cy + 0.7, z, life: 0.25, s0: 7 * k, s1: 10 * k, c0: [1.8, 0.85, 0.3], c1: [0.8, 0.22, 0.04], op: 0.55, fout: 0, frame: 2 });
   // the fireball: billows of flame thrown out a metre or two and burnt out in a fifth of a second
-  for (let i = 0; i < 14; i++) {
-    const [dx, dy, dz] = dir(air, 0.2), sp = rnd(6, 14);
-    emit(FIRE, { x: x + dx * 0.3, y: cy + 0.35 + dy * 0.3, z: z + dz * 0.3, vx: dx * sp, vy: dy * sp, vz: dz * sp, drag: 8, life: rnd(0.14, 0.3), s0: rnd(0.9, 1.3), s1: rnd(2.2, 3.4), grow: 2.5, roll: rnd(0, 6.28), spin: rnd(-3, 3), c0: [5, 2.6, 0.9], c1: [1.3, 0.28, 0.04], op: 0.95, fout: 0.3, frame: i & 1 });
+  for (let i = 0, n = Math.round(14 * k); i < n; i++) {
+    const [dx, dy, dz] = dir(air, 0.2), sp = rnd(6, 14) * k;
+    emit(FIRE, { x: x + dx * 0.3, y: cy + 0.35 + dy * 0.3, z: z + dz * 0.3, vx: dx * sp, vy: dy * sp, vz: dz * sp, drag: 8, life: rnd(0.14, 0.3), s0: rnd(0.9, 1.3) * k, s1: rnd(2.2, 3.4) * k, grow: 2.5, roll: rnd(0, 6.28), spin: rnd(-3, 3), c0: [5, 2.6, 0.9], c1: [1.3, 0.28, 0.04], op: 0.95, fout: 0.3, frame: i & 1 });
   }
   // hot fragments: fast streaks out in every direction (from a surface — along it and up)
-  for (let i = 0; i < 34; i++) {
+  for (let i = 0, n = Math.round(34 * k); i < n; i++) {
     const [dx, dy, dz] = dir(air, 0.03), sp = rnd(28, 70);
     emit(FIRE, { x, y: cy + 0.15, z, vx: dx * sp, vy: dy * sp, vz: dz * sp, drag: 1.2, grav: -9.8, life: rnd(0.07, 0.28), len: rnd(0.7, 1.6), w: rnd(0.035, 0.06), c0: [4, 2.6, 1.1], c1: [2.6, 0.9, 0.2], fout: 0.4, frame: 3 });
   }
   // the cloud: dark smoke and dust shot up and out, glowing from the fire inside for a moment, then rising, drifting and greying
-  for (let i = 0; i < 28; i++) {
-    const [dx, dy, dz] = dir(air, 0.35), sp = rnd(3, 10);
-    emit(SMOKE, { x: x + dx * 0.3, y: cy + 0.25 + dy * 0.3, z: z + dz * 0.3, vx: dx * sp, vy: dy * sp, vz: dz * sp, drag: 2.6, rise: rnd(0.12, 0.45), wind: 1, life: rnd(6, 10), s0: rnd(0.8, 1.2), s1: rnd(3.6, 5.8), grow: 3, roll: rnd(0, 6.28), spin: rnd(-0.5, 0.5), c0: S.soot, c1: S.dust, op: rnd(0.85, 1), fin: 0.03, fout: 0.4, heat: rnd(0.5, 1), heatT: rnd(0.15, 0.35), floor, frame: i % 3 });
+  for (let i = 0, n = Math.round(28 * k); i < n; i++) {
+    const [dx, dy, dz] = dir(air, 0.35), sp = rnd(3, 10) * k;
+    emit(SMOKE, { x: x + dx * 0.3, y: cy + 0.25 + dy * 0.3, z: z + dz * 0.3, vx: dx * sp, vy: dy * sp, vz: dz * sp, drag: 2.6, rise: rnd(0.12, 0.45), wind: 1, life: rnd(6, 10), s0: rnd(0.8, 1.2) * k, s1: rnd(3.6, 5.8) * k, grow: 3, roll: rnd(0, 6.28), spin: rnd(-0.5, 0.5), c0: S.soot, c1: S.dust, op: rnd(0.85, 1), fin: 0.03, fout: 0.4, heat: rnd(0.5, 1), heatT: rnd(0.15, 0.35), floor, frame: i % 3 });
   }
   glow.x = x; glow.y = cy + 0.8; glow.z = z; glow.t = 0;
-  const d = camera.position.distanceTo(V.set(x, cy, z)), a = clamp(1 - d / 32) ** 1.6;   // the jolt, when the shock reaches the camera
+  const d = camera.position.distanceTo(V.set(x, cy, z)), a = clamp(1 - d / (32 * k)) ** 1.6;   // the jolt, when the shock reaches the camera
   if (a > 0.01 && a >= shake.a * Math.exp(-Math.max(0, shake.t) * 5)) { shake.a = a; shake.t = -d / 340; for (let i = 0; i < 6; i++) shake.ph[i] = rnd(0, 6.283); }
   if (air) return kind;
   // the skirt: the shock throws dust out along the surface in a ring that slows, rolls and settles
-  for (let i = 0, n = 22; i < n; i++) {
-    const an = (i + rnd(-0.3, 0.3)) / n * 6.283, ca = Math.cos(an), sa = Math.sin(an), sp = rnd(8, 15);
-    emit(SMOKE, { x: x + ca * 0.5, y: floor + 0.4, z: z + sa * 0.5, vx: ca * sp, vy: rnd(0.3, 1.5), vz: sa * sp, drag: 3.2, rise: rnd(0.1, 0.35), wind: 1, life: rnd(3.5, 5.5), s0: 0.8, s1: rnd(3.2, 4.6), grow: 3, roll: rnd(0, 6.28), spin: rnd(-0.6, 0.6), c0: S.dust, c1: S.dust, op: 0.7, fin: 0.03, fout: 0.3, floor, frame: i % 3 });
+  for (let i = 0, n = Math.round(22 * k); i < n; i++) {
+    const an = (i + rnd(-0.3, 0.3)) / n * 6.283, ca = Math.cos(an), sa = Math.sin(an), sp = rnd(8, 15) * k;
+    emit(SMOKE, { x: x + ca * 0.5, y: floor + 0.4, z: z + sa * 0.5, vx: ca * sp, vy: rnd(0.3, 1.5), vz: sa * sp, drag: 3.2, rise: rnd(0.1, 0.35), wind: 1, life: rnd(3.5, 5.5), s0: 0.8 * k, s1: rnd(3.2, 4.6) * k, grow: 3, roll: rnd(0, 6.28), spin: rnd(-0.6, 0.6), c0: S.dust, c1: S.dust, op: 0.7, fin: 0.03, fout: 0.3, floor, frame: i % 3 });
   }
   // a low haze of dust that hangs on longest
-  for (let i = 0; i < 4; i++) {
-    const an = rnd(0, 6.283), r = rnd(0.5, 2), ca = Math.cos(an), sa = Math.sin(an);
-    emit(SMOKE, { x: x + ca * r, y: floor + 0.8, z: z + sa * r, vx: ca * 1.5, vz: sa * 1.5, drag: 1.5, rise: 0.12, wind: 1, life: rnd(9, 13), s0: 2, s1: rnd(5, 7), roll: rnd(0, 6.28), spin: rnd(-0.15, 0.15), c0: S.dust, c1: S.dust, op: 0.4, fin: 0.4, fout: 0.25, floor, frame: i % 3 });
+  for (let i = 0, n = Math.round(4 * k); i < n; i++) {
+    const an = rnd(0, 6.283), r = rnd(0.5, 2) * k, ca = Math.cos(an), sa = Math.sin(an);
+    emit(SMOKE, { x: x + ca * r, y: floor + 0.8, z: z + sa * r, vx: ca * 1.5, vz: sa * 1.5, drag: 1.5, rise: 0.12, wind: 1, life: rnd(9, 13), s0: 2 * k, s1: rnd(5, 7) * k, roll: rnd(0, 6.28), spin: rnd(-0.15, 0.15), c0: S.dust, c1: S.dust, op: 0.4, fin: 0.4, fout: 0.25, floor, frame: i % 3 });
   }
   // clods flung up (the bigger ones trail dust), falling back and lying a moment
-  for (let i = 0; i < 28; i++) {
-    const an = rnd(0, 6.283), el = rnd(0.35, 1.45), sp = rnd(5, 12), ce = Math.cos(el), s = rnd(0.06, 0.17);
+  for (let i = 0, n = Math.round(28 * k); i < n; i++) {
+    const an = rnd(0, 6.283), el = rnd(0.35, 1.45), sp = rnd(5, 12) * Math.sqrt(k), ce = Math.cos(el), s = rnd(0.06, 0.17);
     emit(SMOKE, { x, y: floor + 0.1, z, vx: Math.cos(an) * ce * sp, vy: Math.sin(el) * sp, vz: Math.sin(an) * ce * sp, grav: -9.8, drag: 0.25, life: rnd(1.4, 2.4), s0: s, s1: s, roll: rnd(0, 6.28), spin: rnd(-12, 12), c0: S.dirt, c1: S.dirt, fout: 0.85, frame: 3, clod: true, roof: onRoof ? top : 0, trail: i < 12 ? 0.06 : 0, dust: S.dust });
   }
-  scorch(x, floor, z, onRoof);
+  scorch(x, floor, z, onRoof, rnd(3.2, 4.2) * k);
   return kind;
 }
-// the server's blast: the flying copy goes, the blast is drawn; gives what it went off on ('ground', 'road', 'roof' or 'air') for its sound
+/* ---------- the water ----------
+   A grenade that comes down on a river or a pond plunges in (server/physics.mjs): a crown of drops is thrown up and out
+   round the hole, a spout of spray stands over it for a moment and a ring of foam runs out on the surface — the harder
+   it went in, the bigger. A frag that goes off under water throws no fire and no fragments over the surface: the water
+   heaves up in a column of white spray many metres high that falls back in a rain of drops, a ring of white water runs
+   out, a mist drifts off with the wind; the shock is felt much less than in the air. */
+const WATER_C = [0.8, 0.86, 0.9], FOAM_C = [0.95, 0.97, 0.98];
+const waterTop = (x, z, y) => { const w = nadeWater(x, z); return w != null ? w : y; };   // the drawn surface, else the one given
+function splash(x, y, z, sp) {
+  const k = Math.min(1, sp / 18);
+  for (let i = 0, n = 10 + Math.round(16 * k); i < n; i++) {   // the crown of drops
+    const a = rnd(0, 6.283), out = rnd(0.5, 1.8) * (0.6 + k), up = rnd(2, 4.2) * (0.6 + 0.7 * k);
+    emit(SMOKE, { x: x + Math.cos(a) * 0.1, y: y + 0.04, z: z + Math.sin(a) * 0.1, vx: Math.cos(a) * out, vy: up, vz: Math.sin(a) * out, grav: -9.8, life: 1.6, s0: rnd(0.04, 0.08), s1: rnd(0.03, 0.06), roll: rnd(0, 6.28), spin: rnd(-4, 4), c0: FOAM_C, c1: WATER_C, op: 0.9, fout: 0.85, frame: 3, drop: true, floor: y });
+  }
+  for (let i = 0, n = 3 + Math.round(4 * k); i < n; i++)   // the spout of spray
+    emit(SMOKE, { x: x + rnd(-0.1, 0.1), y: y + 0.1, z: z + rnd(-0.1, 0.1), vx: rnd(-0.4, 0.4), vy: rnd(1.2, 2.6) * (0.5 + k), vz: rnd(-0.4, 0.4), drag: 2.5, rise: -0.5, life: rnd(0.5, 0.9), s0: 0.12, s1: rnd(0.5, 0.9) * (0.6 + 0.6 * k), grow: 2.5, roll: rnd(0, 6.28), spin: rnd(-0.6, 0.6), c0: FOAM_C, c1: WATER_C, op: 0.6, fin: 0.02, fout: 0.3, floor: y, frame: i % 3 });
+  for (let i = 0, n = 9; i < n; i++) {   // the ring of foam
+    const an = (i + rnd(-0.3, 0.3)) / n * 6.283, ca = Math.cos(an), sa = Math.sin(an), v = rnd(0.5, 1.1) * (0.6 + 0.6 * k);
+    emit(SMOKE, { x: x + ca * 0.25, y: y + 0.03, z: z + sa * 0.25, vx: ca * v, vz: sa * v, drag: 1.3, life: rnd(1.2, 1.9), s0: 0.25, s1: rnd(0.6, 0.9), sy: 0.35, roll: rnd(0, 6.28), c0: FOAM_C, c1: FOAM_C, op: 0.45, fin: 0.05, fout: 0.3, floor: y, frame: i % 3 });
+  }
+}
+function waterBlast(x, y, z) {
+  for (let i = 0; i < 9; i++) {   // the heave: the surface bulges up in a white dome at once
+    const a = rnd(0, 6.283), r = rnd(0, 1.2);
+    emit(SMOKE, { x: x + Math.cos(a) * r, y: y + 0.4, z: z + Math.sin(a) * r, vx: Math.cos(a) * rnd(0.5, 2), vy: rnd(1.5, 4), vz: Math.sin(a) * rnd(0.5, 2), grav: -6, drag: 1, life: rnd(1, 1.6), s0: rnd(1.2, 1.8), s1: rnd(2.6, 3.6), grow: 3, roll: rnd(0, 6.28), spin: rnd(-0.4, 0.4), c0: FOAM_C, c1: WATER_C, op: 0.9, fout: 0.4, floor: y, frame: i % 3 });
+  }
+  for (let i = 0; i < 30; i++) {   // the column of spray: dense white billows shot up six to nine metres, slowing and falling back
+    const a = rnd(0, 6.283), r = rnd(0, 0.6), up = rnd(7, 15), out = rnd(0.2, 1.4);
+    emit(SMOKE, { x: x + Math.cos(a) * r, y: y + 0.3, z: z + Math.sin(a) * r, vx: Math.cos(a) * out, vy: up, vz: Math.sin(a) * out, grav: -9, drag: 0.3, life: rnd(2, 3), s0: rnd(0.6, 1), s1: rnd(2, 3.2), grow: 2, roll: rnd(0, 6.28), spin: rnd(-0.5, 0.5), c0: FOAM_C, c1: WATER_C, op: rnd(0.8, 1), fin: 0.02, fout: 0.45, floor: y, frame: i % 3 });
+  }
+  for (let i = 0; i < 60; i++) {   // the rain of drops flung up and out
+    const a = rnd(0, 6.283), el = rnd(0.85, 1.5), sp = rnd(5, 15), ce = Math.cos(el);
+    emit(SMOKE, { x, y: y + 0.2, z, vx: Math.cos(a) * ce * sp, vy: Math.sin(el) * sp, vz: Math.sin(a) * ce * sp, grav: -9.8, drag: 0.15, life: 3, s0: rnd(0.05, 0.13), s1: rnd(0.04, 0.1), roll: rnd(0, 6.28), spin: rnd(-6, 6), c0: FOAM_C, c1: WATER_C, op: 0.9, fout: 0.9, frame: 3, drop: true, floor: y });
+  }
+  for (let i = 0, n = 16; i < n; i++) {   // the ring of white water running out on the surface
+    const an = (i + rnd(-0.3, 0.3)) / n * 6.283, ca = Math.cos(an), sa = Math.sin(an), v = rnd(3, 6);
+    emit(SMOKE, { x: x + ca * 0.6, y: y + 0.1, z: z + sa * 0.6, vx: ca * v, vy: 0, vz: sa * v, drag: 1.6, life: rnd(2.5, 3.6), s0: 0.6, s1: rnd(2, 3), sy: 0.4, roll: rnd(0, 6.28), spin: rnd(-0.3, 0.3), c0: FOAM_C, c1: FOAM_C, op: 0.6, fin: 0.04, fout: 0.35, floor: y, frame: i % 3 });
+  }
+  for (let i = 0; i < 5; i++) {   // the mist that hangs and drifts off with the wind
+    const an = rnd(0, 6.283), r = rnd(0.5, 2.5);
+    emit(SMOKE, { x: x + Math.cos(an) * r, y: y + rnd(1, 3), z: z + Math.sin(an) * r, vx: Math.cos(an) * 0.8, vy: 0.4, vz: Math.sin(an) * 0.8, drag: 1.2, rise: 0.15, wind: 1, life: rnd(5, 7), s0: 2, s1: rnd(4.5, 6.5), roll: rnd(0, 6.28), spin: rnd(-0.12, 0.12), c0: FOAM_C, c1: WATER_C, op: 0.28, fin: 0.3, fout: 0.3, floor: y, frame: i % 3 });
+  }
+  const d = camera.position.distanceTo(V.set(x, y, z)), a = 0.5 * clamp(1 - d / 22) ** 1.6;   // the jolt: the water takes most of it
+  if (a > 0.01 && a >= shake.a * Math.exp(-Math.max(0, shake.t) * 5)) { shake.a = a; shake.t = -d / 340; for (let i = 0; i < 6; i++) shake.ph[i] = rnd(0, 6.283); }
+  return 'water';
+}
+// the server's blast: the flying copy goes, the blast is drawn; gives what it went off on ('ground', 'road', 'roof', 'air' or 'water') for its sound
 function boomNade(m) {
   const n = list.get(m.id); if (n) { scene.remove(n.mesh); freeTrail(n.trail); list.delete(m.id); }
-  return blast(m.x, m.y, m.z);
+  if (m.w != null) return waterBlast(m.x, waterTop(m.x, m.z, m.w), m.z);   // under water (the server says the surface)
+  return blast(m.x, m.y, m.z, m.k === 'gl' ? 0.7 : 1);   // the RG-6's 40 mm round: the same blast, smaller
 }
 /* ---------- the scorch marks ---------- */
 const scorches = [], SCORCH_MAX = 10, SCORCH_LIFE = 45;
@@ -678,6 +756,7 @@ function stepCloud(sys, dt) {
       p.vx = tx + (p.vx - tx) * e; p.vy = p.rise + (p.vy - p.rise) * e; p.vz = tz + (p.vz - tz) * e;
     }
     p.vy += p.grav * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.roll += p.spin * dt;
+    if (p.drop && p.vy < 0 && p.y < p.floor) { p.life = p.t; continue; }   // a drop back in the water
     if (p.clod) {
       if (p.trail && p.t < 0.7 && (p.tt -= dt) <= 0 && sys.free.length) {   // a wisp of dust behind it (only from the spare particles: none is taken away mid-loop)
         p.tt = p.trail;
@@ -727,29 +806,53 @@ function drawCloud(sys, sort) {
 function tickNades(dt) {
   clock += dt; AIM_U.uT.value = clock;
   for (const [id, n] of list) {
-    for (let t = 0; t < dt; t += 1 / 30) stepNade(n, Math.min(1 / 30, dt - t));
-    n.age += dt;
-    const k = n.off ? Math.max(0, 1 - n.age / 0.12) ** 2 : 0, rest = n.v[1] === 0 ? FLY_LOW : FLY_LOW * Math.min(1, n.age * 4);
-    n.mesh.position.set(n.p[0] + (k ? n.off[0] * k : 0), n.p[1] - rest + (k ? n.off[1] * k : 0), n.p[2] + (k ? n.off[2] * k : 0));
-    // end over end about the level axis across its way; on the ground it rolls as far as it goes
-    const vh = Math.hypot(n.v[0], n.v[2]);
-    if (vh > 0.03) {
-      const w = n.v[1] === 0 ? vh / 0.07 : n.w; n.w *= Math.exp(-dt * 0.5);
-      n.mesh.quaternion.premultiply(QT.setFromAxisAngle(TA.set(n.v[2] / vh, 0, -n.v[0] / vh), w * dt));
+    // the server's step, by the clock: as many as the time holds (a stall of more than a few seconds is dropped, the copy
+    // goes at 4 s anyway); each touch clinks (mp.js) and a plunge splashes
+    n.acc += dt;
+    for (let s = 0; n.acc >= NADE_STEP && s < 150 && !n.hit; s++) {
+      n.prev = n.p; stepNade(n, NADE_STEP); n.acc -= NADE_STEP;
+      if (n.impact && n.touch) { n.hit = true; n.prev = n.p; n.acc = 0; break; }   // the round struck: it waits there for the server's blast (or dud)
+      const b = n.bounce; if (!b) continue;
+      if (bounceCb) bounceCb(n.p, b);
+      if (b.kind === 'water') splash(n.p[0], waterTop(n.p[0], n.p[2], n.ws), n.p[2], b.sp);
     }
-    drawTrail(n, dt);
-    if (n.bounce && bounceCb) bounceCb(n.p, n.bounce);
-    if (n.age < 2.5 && (n.fz -= dt) <= 0) {   // the fuse: a wisp of smoke and now and then a spark, so it reads at night too
+    if (n.acc >= NADE_STEP) n.acc = 0;
+    n.age += dt;
+    if (n.impact) {   // the RG-6's round: nose along its flight, no tumble, no fuse; gone if the server's word got lost
+      if (n.dud == null) {
+        const a = n.acc / NADE_STEP, q = n.prev, P = n.p, k = n.off ? Math.max(0, 1 - n.age / 0.12) ** 2 : 0;
+        TP[0] = q[0] + (P[0] - q[0]) * a + (k ? n.off[0] * k : 0); TP[1] = q[1] + (P[1] - q[1]) * a + (k ? n.off[1] * k : 0); TP[2] = q[2] + (P[2] - q[2]) * a + (k ? n.off[2] * k : 0);
+        n.mesh.position.set(TP[0], TP[1], TP[2]);
+        if (!n.hit && Math.hypot(n.v[0], n.v[1], n.v[2]) > 1) n.mesh.quaternion.setFromUnitVectors(ZF, V.set(n.v[0], n.v[1], n.v[2]).normalize());
+        if (n.hit) n.ta = 0;   // the streak goes out with the strike
+        drawTrail(n, dt, TP);
+      } else if (n.trail) { freeTrail(n.trail); n.trail = null; }
+      if (n.hit && n.hitAt == null) n.hitAt = n.age;
+      const lost = n.dud == null ? n.age > KIND.gl.fuse + 1.5 || (n.hitAt != null && n.age - n.hitAt > 1.5) : n.age - n.dud > 6;   // a dud lies a few seconds
+      if (lost) { scene.remove(n.mesh); freeTrail(n.trail); list.delete(id); }
+      continue;
+    }
+    const a = n.acc / NADE_STEP, q = n.prev, P = n.p, ix = q[0] + (P[0] - q[0]) * a, iy = q[1] + (P[1] - q[1]) * a, iz = q[2] + (P[2] - q[2]) * a;   // drawn between its last two steps
+    const k = n.off ? Math.max(0, 1 - n.age / 0.12) ** 2 : 0, rest = n.on ? FLY_LOW : FLY_LOW * Math.min(1, n.age * 4);
+    n.mesh.position.set(ix + (k ? n.off[0] * k : 0), iy - rest + (k ? n.off[1] * k : 0), iz + (k ? n.off[2] * k : 0));
+    // its spin is the physics' own once it has touched something (n.s: the speed the spin would roll at, so a rolling
+    // grenade turns as far as it goes and one that skidded off a wall flies on spinning); before that, end over end
+    // about the level axis across its way, as the hand let it go
+    const sp = n.s, sl = Math.hypot(sp[0], sp[1], sp[2]), vh = Math.hypot(n.v[0], n.v[2]);
+    if (sl > 0.05) n.mesh.quaternion.premultiply(QT.setFromAxisAngle(TA.set(sp[0] / sl, sp[1] / sl, sp[2] / sl), sl / ROLL_R * dt));
+    else if (vh > 0.03 && !n.on && !n.wet) { n.mesh.quaternion.premultiply(QT.setFromAxisAngle(TA.set(n.v[2] / vh, 0, -n.v[0] / vh), n.w * dt)); n.w *= Math.exp(-dt * 0.5); }
+    TP[0] = ix; TP[1] = iy; TP[2] = iz; drawTrail(n, dt, TP);
+    if (n.age < 2.5 && !n.wet && (n.fz -= dt) <= 0) {   // the fuse: a wisp of smoke and now and then a spark, so it reads at night too (none under water)
       n.fz = 0.07;
-      emit(SMOKE, { x: n.p[0], y: n.p[1] + 0.05, z: n.p[2], vx: rnd(-0.2, 0.2), vy: rnd(0.3, 0.7), vz: rnd(-0.2, 0.2), drag: 2, rise: 0.4, wind: 1, life: rnd(0.4, 0.7), s0: 0.05, s1: rnd(0.18, 0.3), roll: rnd(0, 6.28), c0: [0.8, 0.8, 0.78], c1: [0.7, 0.7, 0.68], op: 0.3, fin: 0.05, fout: 0.3, frame: (Math.random() * 3) | 0 });
-      if (Math.random() < 0.3) emit(FIRE, { x: n.p[0], y: n.p[1] + 0.05, z: n.p[2], vx: rnd(-1, 1), vy: rnd(0.5, 2), vz: rnd(-1, 1), grav: -9.8, life: rnd(0.05, 0.12), s0: 0.03, s1: 0.05, c0: [4, 2.6, 1], c1: [2, 0.8, 0.2], fout: 0.2, frame: 2 });
+      emit(SMOKE, { x: ix, y: iy + 0.05, z: iz, vx: rnd(-0.2, 0.2), vy: rnd(0.3, 0.7), vz: rnd(-0.2, 0.2), drag: 2, rise: 0.4, wind: 1, life: rnd(0.4, 0.7), s0: 0.05, s1: rnd(0.18, 0.3), roll: rnd(0, 6.28), c0: [0.8, 0.8, 0.78], c1: [0.7, 0.7, 0.68], op: 0.3, fin: 0.05, fout: 0.3, frame: (Math.random() * 3) | 0 });
+      if (Math.random() < 0.3) emit(FIRE, { x: ix, y: iy + 0.05, z: iz, vx: rnd(-1, 1), vy: rnd(0.5, 2), vz: rnd(-1, 1), grav: -9.8, life: rnd(0.05, 0.12), s0: 0.03, s1: 0.05, c0: [4, 2.6, 1], c1: [2, 0.8, 0.2], fout: 0.2, frame: 2 });
     }
     if (n.age > 4) { scene.remove(n.mesh); freeTrail(n.trail); list.delete(id); }   // the server's blast message got lost
   }
   tickSpoons(dt);
   tickZones(dt);
   glow.t += dt; shake.t += dt;
-  stepCloud(SMOKE, dt); stepCloud(FIRE, dt); stepCloud(FLAME, dt); drawCloud(SMOKE, true); drawCloud(FIRE, false); drawCloud(FLAME, false);
+  stepCloud(SMOKE, dt); stepCloud(FIRE, dt); stepCloud(FLAME, dt); stepCloud(TYRE, dt); drawCloud(TYRE, true); drawCloud(SMOKE, true); drawCloud(FIRE, false); drawCloud(FLAME, false);
   for (let i = scorches.length - 1; i >= 0; i--) {
     const d = scorches[i]; d.t += dt;
     if (d.t >= SCORCH_LIFE) { scene.remove(d.mesh); d.mesh.material.dispose(); scorches.splice(i, 1); continue; }
@@ -774,7 +877,7 @@ function camShake(cam) {
 function clearNades() { for (const n of list.values()) { scene.remove(n.mesh); freeTrail(n.trail); } list.clear(); for (const s of spoons) { s.on = false; s.g.visible = false; } }
 // a new game: no smoke, fire or scorch of the last one
 function clearBlasts() {
-  for (const s of [SMOKE, FIRE, FLAME]) { s.free.push(...s.list); s.list.length = 0; s.mesh.count = 0; }
+  for (const s of [SMOKE, FIRE, FLAME, TYRE]) { s.free.push(...s.list); s.list.length = 0; s.mesh.count = 0; }
   for (const d of scorches) { scene.remove(d.mesh); d.mesh.material.dispose(); } scorches.length = 0;
   for (const z of zones.values()) if (z.can) scene.remove(z.can);
   for (const c of spent) scene.remove(c.m); spent.length = 0;
@@ -796,18 +899,19 @@ function clearBlasts() {
    spot and a ring at the bounce: too many lines at once, the owner asked for less.) */
 const FUSE = 2.5;   // keep server/combat.mjs NADE.fuseMs in step; the reach of each kind is in KIND above
 let clock = 0;   // seconds, for the slow breathing of the disc and the veil
-function predictNade(p, v, maxT = FUSE) {
-  const n = { p: p.slice(), v: v.slice(), preview: true }, pts = [n.p.slice()], dt = 1 / 30;   // preview: the aim arc bends round the bodies too, but not round your own
-  let first = -1, wall = false;
-  for (let t = 0; t < maxT - 1e-6; t += dt) {
-    const vx = n.v[0], vy = n.v[1], vz = n.v[2];
+// o: the launcher's round (g, drag, impact: it ends at the first touch) and `every`, a point of the line kept every so many steps
+function predictNade(p, v, maxT = FUSE, o = null) {
+  const n = { p: p.slice(), v: v.slice(), preview: true, ...o }, pts = [n.p.slice()], dt = NADE_STEP, every = (o && o.every) || 1;   // preview: the aim arc bends round the bodies too, but not round your own
+  let first = -1;
+  for (let t = 0, i = 1; t < maxT - 1e-6; t += dt, i++) {
     stepNade(n, dt);
+    if (n.impact && n.touch) { pts.push(n.p.slice()); first = pts.length - 1; break; }   // the round strikes: there it goes off
+    if (i % every) continue;
     pts.push(n.p.slice());
-    // a bounce changes the velocity beyond gravity alone; a wall turns the way along the ground back
-    if (first < 0 && (Math.abs(n.v[0] - vx) > 1e-9 || Math.abs(n.v[2] - vz) > 1e-9 || n.v[1] > vy - NADE.g * dt + 1e-9)) { first = pts.length - 1; wall = vx * n.v[0] < 0 || vz * n.v[2] < 0; }
-    if (first >= 0 && n.v[1] === 0 && Math.abs(n.v[0]) + Math.abs(n.v[2]) < 0.02) break;   // lies still: the rest of the fuse adds nothing
+    if (first < 0 && n.touch) first = pts.length - 1;   // the first touch of ground, roof, wall, body or water
+    if (first >= 0 && n.rest) break;   // lies still: the rest of the fuse adds nothing
   }
-  return { pts, first, wall, end: n.p };
+  return { pts, first, end: n.p, wet: !!n.wet };
 }
 const surfAt = (x, z, roof) => { const g = gnd(x, z); if (roof) { const b = buildingAt(x, z); if (b) return g + (b.top || 12); } return g; };
 const AIM_U = { uT: { value: 0 }, uCol: { value: new THREE.Color(1, 0.74, 0.34) }, uRim: { value: new THREE.Color(1, 0.24, 0.12) }, uLen: { value: 10 } };
@@ -878,9 +982,11 @@ let discAt = [1e9, 0, 0];
 // the grenade in hand is drawn, the arc starts there and sweeps into the true flight within a couple of metres.
 // Gives the metres along the ground to where it goes off, and whether it bursts in the air
 const ARC_Q = Array.from({ length: ARC_MAX }, () => [0, 0, 0]), ARC_S = new Float32Array(ARC_MAX);
+// kind 'gl': the RG-6's round — its own gravity and air, the line ends where it strikes (up to ~400 m of flight, a point
+// every two steps), and the disc lies there only if it strikes armed, GL.arm metres or more from the muzzle
 function showNadePreview(p, v, power = 0, from = null, kind = 'nade') {
-  const K = KIND[kind] || KIND.nade;
-  const { pts, first, end } = predictNade(p, v, K.fuse), n = Math.min(ARC_MAX, pts.length);
+  const K = KIND[kind] || KIND.nade, gl = kind === 'gl';
+  const { pts, first, end, wet } = gl ? predictNade(p, v, ARC_MAX * 2 * NADE_STEP, { g: GL.g, drag: GL.drag, impact: true, every: 2 }) : predictNade(p, v, K.fuse), n = Math.min(ARC_MAX, pts.length);
   AIM_U.uCol.value.copy(AIM_COLD[kind] || AIM_COLD.nade).lerp(AIM_HOT[kind] || AIM_HOT.nade, power);
   AIM_U.uRim.value.setRGB(...(AIM_RIM[kind] || AIM_RIM.nade));
   DISC_U.value = K.r;
@@ -913,8 +1019,10 @@ function showNadePreview(p, v, power = 0, from = null, kind = 'nade') {
     discGeo.attributes.position.needsUpdate = true;
   }
   const air = ey - floor > 1.3;
+  const armed = !gl || (first >= 0 && Math.hypot(ex - p[0], ey - p[1], ez - p[2]) >= GL.arm);   // a round that strikes nearer is a dud
+  disc.visible = gl ? armed && !wet : !(wet && kind === 'nade');   // a frag that ends under water hurts nobody: no reach to show
   aimGroup.visible = true;
-  return { dist: Math.hypot(ex - p[0], ez - p[2]), air };
+  return { dist: Math.hypot(ex - p[0], ez - p[2]), air, wet, armed, hit: first >= 0 };
 }
 function hideNadePreview() { aimGroup.visible = false; discAt[0] = 1e9; }
 
@@ -923,7 +1031,7 @@ function hideNadePreview() { aimGroup.visible = false; discAt[0] = 1e9; }
 function nadeSamples() {
   const cloudSample = sys => { const m = new THREE.InstancedMesh(sys.mesh.geometry, sys.mesh.material, 1); m.setColorAt(0, new THREE.Color(1, 1, 1)); return m; };
   const aim = [arcLine, arcGhost, disc].map(o => new THREE.Mesh(o.geometry, o.material));   // the aim, the streak and the spoon too
-  return [flyNade() || new THREE.Mesh(GEO, MAT), flyNade('smoke'), flyNade('napalm'), cloudSample(SMOKE), cloudSample(FIRE), cloudSample(FLAME), new THREE.Mesh(scorchGeo, scorchMat()), new THREE.Mesh(GEO, charMat), ...aim, new THREE.Mesh(trails[0].geo, trailMat), new THREE.Mesh(spoonLong, spoonMat)];
+  return [flyNade() || new THREE.Mesh(GEO, MAT), flyNade('smoke'), flyNade('napalm'), cloudSample(SMOKE), cloudSample(FIRE), cloudSample(FLAME), new THREE.Mesh(scorchGeo, scorchMat()), new THREE.Mesh(GEO, charMat), ...aim, new THREE.Mesh(trails[0].geo, trailMat), new THREE.Mesh(spoonLong, spoonMat), glRound()];   // glRound: the RG-6's round
 }
 
 // a jolt with its own amplitude (the siege dome's collapse, siege.js): the blast's shake reaches 32 m, but the fall
@@ -934,4 +1042,5 @@ function quake(x, y, z, a) {
   const d = camera.position.distanceTo(V.set(x, y, z));
   if (a >= shake.a * Math.exp(-Math.max(0, shake.t) * 5)) { shake.a = a; shake.t = -Math.min(1.2, d / 340); for (let i = 0; i < 6; i++) shake.ph[i] = rnd(0, 6.283); }
 }
-export { nadeSamples, addNade, addZone, endZone, douseFire, burnBodies, fireNow, boomNade, blastGlow, camShake, quake, clearBlasts, clearNades, tickNades, onNadeBounce, setNadeBodies, syncNade, liveNades, liveZones, smokeCores, smokeHides, inSmoke, NADE_THROW, showNadePreview, hideNadePreview };
+const tyrePuff = o => emit(TYRE, o);
+export { tyrePuff, nadeSamples, addNade, dudNade, addZone, endZone, douseFire, burnBodies, fireNow, boomNade, blastGlow, camShake, quake, clearBlasts, clearNades, tickNades, onNadeBounce, setNadeBodies, syncNade, liveNades, liveZones, smokeCores, smokeHides, inSmoke, NADE_THROW, showNadePreview, hideNadePreview };

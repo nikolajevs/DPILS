@@ -22,7 +22,10 @@
    WebGL runs on the GPU when one is available (tools/browser.js probes the renderer and falls back to SwiftShader
    on machines without a GPU, e.g. CI). On SwiftShader the city takes 3–5 minutes to build and each frame up to a
    few minutes: run one at a time, in the background, and give it time; on the GPU it is tens of seconds. VW and VH
-   set the size (1100 × 700). The views are drawn at the one level of the page, «высокая», at the full resolution. */
+   set the size (1100 × 700). The views are drawn at the level the page picks for this browser: «высокая» at the full
+   resolution on SwiftShader and on a video card of its own. LITE=1 draws them as on Intel's built-in graphics (the
+   «низкая» of «авто» at 0.75 of the pixels and the lighter geometry, src/render/device.js), LITE=0 as on any other
+   computer (on an Intel machine too): the page's localStorage['dpils-lite']. A warm browser takes it at its start. */
 'use strict';
 const { launchBrowser } = require('./browser.js');
 const URL = process.env.URL || 'http://127.0.0.1:8765/index.html';
@@ -57,7 +60,7 @@ async function warmRun(out, t, views) {
   const errs = []; p.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') errs.push(m.type() + ': ' + m.text().slice(0, 300)); }); p.on('pageerror', e => errs.push('PAGEERROR ' + String(e.stack || e).slice(0, 600)));
   // the city loads only after a successful auth (src/boot.js waits for src/ui/auth.js authReady): seed an account
   // before the page loads, as tools/shot-items.mjs does
-  await p.addInitScript(() => { try { localStorage.setItem('dpils.account', JSON.stringify({ name: 'Тест', url: 'local', key: '0123456789abcdef0123456789abcdef' })); } catch (e) {} });
+  await p.addInitScript(lite => { try { localStorage.setItem('dpils.account', JSON.stringify({ name: 'Тест', url: 'local', key: '0123456789abcdef0123456789abcdef' })); if (lite === '0' || lite === '1') localStorage.setItem('dpils-lite', lite); } catch (e) {} }, process.env.LITE || '');
   await p.goto(URL, { waitUntil: 'load' });
   try { await p.waitForFunction(() => window.__city, null, { timeout: 600000, polling: 500 }); } catch (e) { console.log('LOAD FAIL\n' + errs.join('\n')); await b.close(); process.exit(2); }
   await p.evaluate(t => { document.getElementById('start').hidden = true; document.getElementById('auth').hidden = true; const c = window.__city; c.STATE.started = true; c.showTime(t); c.P.fly = true; document.getElementById('hud').hidden = true; }, t);   // the free camera of the tools: P.fly, no game
