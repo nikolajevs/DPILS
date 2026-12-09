@@ -6,7 +6,7 @@ import { worldSpace } from '../render/world-space.js';
 import { modelTextures } from '../render/shrink.js';
 import { addMover } from '../render/lamp-shadows.js';
 import { CARS } from '../../server/combat.mjs';
-import { CAR_SPEC, ENTER_R, driveStep, exitSpots, gearRpm, groundPose, isCarKind, pushOut, seatOf, toWorld, wheelSpots } from '../../server/vehicles.mjs';
+import { CAR_SPEC, ENTER_R, driveStep, exitSpots, gearRpm, groundPose, isCarKind, pushOut, seatOf, settleParkedCar, toWorld, wheelSpots, wheelStroke } from '../../server/vehicles.mjs';
 import { AREAS, CARROAD, COL, POLE_DOWN, POLE_TAG, inBuilding, inWater, onCarriage, onRoad, shorePush } from '../world/data.js';
 import { pip } from '../core/util.js';
 import { parkingPaved } from '../landmarks/parking.js';
@@ -82,15 +82,14 @@ function partsOf(m) {   // the nodes tools/car.mjs leaves apart: the four wheels
   const wheels = ['wheel_fl', 'wheel_fr', 'wheel_rl', 'wheel_rr'].map(n => m.getObjectByName(n) || null);
   for (const w of wheels) if (w) w.rotation.order = 'YZX';   // rolled about the axle, then steered
   const steer = m.getObjectByName('steer'), ax = root && root.userData.steerAxis ? new THREE.Vector3(...root.userData.steerAxis).normalize() : null;
-  const sway = [m.getObjectByName('body'), steer].filter(Boolean).map(o => ({ o, p: o.position.clone(), q: o.quaternion.clone() }));   // what sits on the springs: the body (and in it the steering wheel)
-  return { wheels, wheelR: root?.userData.wheelR, steer: steer && ax ? steer : null, ax, sway };
+  return { wheels, wheelR: root?.userData.wheelR, steer: steer && ax ? steer : null, ax };
 }
 function carOf(id, kind) {
   let c = cars.get(id);
   if (c && c.kind !== kind) { removeCar(id); c = null; }
   if (!c) {
     c = { id, kind, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, v: 0, vl: 0, steer: 0, spin: 0, spinR: 0, slip: 0, vy: 0, air: false, wy: null, driver: 0, buf: [], g: new THREE.Group(), parts: null, eng: null,
-      sw: [0, 0, 0, 0], pv: 0, pyaw: 0, ax: 0, ay: 0, trk: [{ on: false, puffs: 0 }, { on: false, puffs: 0 }] };
+      pitchRate: 0, rollRate: 0, loads: null, settled: false, pyaw: 0, ax: 0, ay: 0, trk: [{ on: false, puffs: 0 }, { on: false, puffs: 0 }] };
     const spec = CAR_SPEC[kind];
     c.contact = makeCarContact(spec);
     c.g.visible = false; c.g.name = 'car-' + kind; c.g.userData.noProbe = true;
@@ -107,36 +106,26 @@ function removeCar(id) {
 }
 function rebuildDrivers() { drivers.clear(); for (const c of cars.values()) if (c.driver) drivers.add(c.driver); }
 
-// the body on the ground: the nose (+x of the model) along the yaw, tilted by the pitch and the roll the wheels found
-const MB = new THREE.Matrix4(), VX = new THREE.Vector3(), VY = new THREE.Vector3(), VZ = new THREE.Vector3(), QS = new THREE.Quaternion(), EU = new THREE.Euler(), PIV = new THREE.Vector3();
-// the springs: the roll follows the side pull (out of the turn), the pitch the pull forward (the nose up at the gas, down at the brake), with a little overshoot
-function swayTick(c, dt) {
-  const tr = Math.max(-0.09, Math.min(0.09, c.ay * 0.011)), tp = Math.max(-0.06, Math.min(0.05, c.ax * 0.006)), w2 = 70, z = 2 * 0.45 * Math.sqrt(w2), s = c.sw, h = Math.min(dt, 0.05);
-  s[2] += (w2 * (tr - s[0]) - z * s[2]) * h; s[0] += s[2] * h; s[3] += (w2 * (tp - s[1]) - z * s[3]) * h; s[1] += s[3] * h;
-}
+// The same sprung chassis frame used for the driver's seat and transmitted to observers.
+const MB = new THREE.Matrix4(), VX = new THREE.Vector3(), VY = new THREE.Vector3(), VZ = new THREE.Vector3();
 function place(c) {
-  const fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw), cp = Math.cos(c.pitch), cr = Math.cos(c.roll);
-  VX.set(fx * cp, Math.sin(c.pitch), fz * cp);
-  VZ.set(Math.cos(c.yaw) * cr, Math.sin(c.roll), -Math.sin(c.yaw) * cr);
-  VY.crossVectors(VZ, VX).normalize(); VZ.crossVectors(VX, VY).normalize();
+  const fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw), cp = Math.cos(c.pitch), sp = Math.sin(c.pitch), cr = Math.cos(c.roll), sr = Math.sin(c.roll);
+  VX.set(fx * cp, sp, fz * cp);
+  VZ.set(-fz * cr - fx * sp * sr, cp * sr, fx * cr - fz * sp * sr);
+  VY.crossVectors(VZ, VX);
   c.g.quaternion.setFromRotationMatrix(MB.makeBasis(VX, VY, VZ)); c.g.position.set(c.x, c.y, c.z); c.g.visible = true;
   const p = c.parts; if (!p) return;
-  const spec = CAR_SPEC[c.kind], travel = 0.06 + 0.55 * spec.clear;
+  const spec = CAR_SPEC[c.kind], radius = p.wheelR ?? spec.wheelR;
   for (let i = 0; i < 4; i++) {
     const w = p.wheels[i]; if (!w) continue;
     const baseY = c.y + w.position.x * VX.y + w.position.z * VZ.y;
-    const stroke = c.air ? -travel : c.wy ? (c.wy[i] - baseY) / VY.y : 0;
-    w.position.y = (p.wheelR ?? spec.wheelR) + THREE.MathUtils.clamp(stroke, -travel, travel);
+    const axleY = i < 2 ? VX.y * Math.sin(c.steer) + VZ.y * Math.cos(c.steer) : VZ.y;
+    const radiusY = radius * Math.sqrt(Math.max(0, 1 - axleY * axleY));
+    const stroke = c.wy ? (c.wy[i] - baseY + radiusY) / VY.y - radius : 0;
+    w.position.y = radius + THREE.MathUtils.clamp(stroke, -spec.droop, spec.bump);
     w.rotation.y = i < 2 ? c.steer : 0; w.rotation.z = -(i < 2 ? c.spin : c.spinR);
   }
-  // the body leans on its springs: out of a turn, back at the gas, onto its nose at the brake (sw: the roll and the pitch, kept by swayTick)
-  QS.setFromEuler(EU.set(c.sw[0], 0, c.sw[1])); PIV.set(0, CAR_SPEC[c.kind].belt * 0.55, 0);
-  for (const s of p.sway) {
-    s.o.position.copy(s.p).sub(PIV).applyQuaternion(QS).add(PIV);
-    if (s.o === p.steer) s.o.quaternion.setFromAxisAngle(p.ax, -c.steer * 6).premultiply(QS);   // the steering wheel: six turns of it to the wheels' one
-    else s.o.quaternion.copy(s.q).premultiply(QS);
-  }
-  if (p.steer && !p.sway.some(s => s.o === p.steer)) p.steer.quaternion.setFromAxisAngle(p.ax, -c.steer * 6);
+  if (p.steer) p.steer.quaternion.setFromAxisAngle(p.ax, -c.steer * 6);
 }
 
 /* ---------- the messages of the server ---------- */
@@ -150,9 +139,11 @@ function carHello(m) {
 function carMsg(a) {
   if (!Array.isArray(a) || !isCarKind(a[1])) return;
   const [id, kind, x, y, z, yaw, pitch, roll, d] = a, c = carOf(id, kind), me = H.me();
+  const localPark = !c.driver && c.wy && d === me && CAR.wantIn && Math.hypot(c.x - x, c.z - z) < 0.03 && Math.abs(c.yaw - yaw) < 0.002;
   c.driver = d || 0; rebuildDrivers();
   if (CAR.me === c) { if (c.driver === me) return; leaveSeat(); }   // the server let go of me (a death, a respawn): out of the seat
-  Object.assign(c, { x, y, z, yaw, pitch, roll, v: 0, vl: 0, steer: 0, slip: 0, wy: null, air: false, pyaw: yaw, pv: 0 }); c.buf.length = 0;
+  if (localPark) { takeSeat(c); return; }   // retain the parked suspension pose the driver is looking at
+  Object.assign(c, { x, y, z, yaw, pitch, roll, v: 0, vl: 0, steer: 0, slip: 0, wy: null, loads: null, air: false, settled: false, vy: 0, pitchRate: 0, rollRate: 0, ax: 0, ay: 0, pyaw: yaw }); c.buf.length = 0;
   c.trk[0].on = c.trk[1].on = false;
   if (c.driver && c.driver === me && CAR.wantIn) takeSeat(c);   // the server put me behind the wheel
 }
@@ -167,7 +158,7 @@ function carCorrect(m) {
   const c = CAR.me; if (!c) return false;
   if (Array.isArray(m.c)) { const [, , x, y, z, yaw, pitch, roll] = m.c; Object.assign(c, { x, y, z, yaw, pitch, roll }); }
   else { const [sx, , sz] = seatOf(c); c.x += m.x - sx; c.z += m.z - sz; }
-  c.v = 0; c.vl = 0; c.r = 0; c.ws = 0; c.dq = 0; c.bc = 0; c.vy = 0; c.air = false; c.wy = null; seat(c);
+  c.v = 0; c.vl = 0; c.r = 0; c.ws = 0; c.dq = 0; c.bc = 0; c.vy = c.pitchRate = c.rollRate = c.ax = c.ay = 0; c.air = false; c.wy = c.loads = null; seat(c);
   return true;
 }
 function carDied() { if (CAR.me) leaveSeat(); }
@@ -256,13 +247,17 @@ function freeAt(x, z, c) {
 
 /* ---------- at the wheel ---------- */
 function takeSeat(c) {
-  CAR.me = c; CAR.wantIn = 0; c.v = 0; c.vl = 0; c.r = 0; c.ws = 0; c.dq = 0; c.bc = 0; c.gear = 0; c.slip = 0; c.rpm = 0; c.vy = 0; c.air = false; c.wy = null; c.steer = 0; c.gv = 0; c.buf.length = 0;
+  CAR.me = c; CAR.wantIn = 0; c.v = 0; c.vl = 0; c.r = 0; c.ws = 0; c.dq = 0; c.bc = 0; c.gear = 0; c.slip = 0; c.rpm = 0; c.steer = 0; c.buf.length = 0;
+  if (!c.wy) {
+    c.wy = wheelSpots(c).map(([x, z]) => wheelGround(x, z, c.y));
+    Object.assign(c, groundPose(CAR_SPEC[c.kind], c.wy));
+  }
   P.yaw = c.yaw; P.pitch = CAR.view ? 0 : -0.15; CAR.lastYaw = P.yaw; CAR.lastPitch = P.pitch; CAR.lookT = 0; CAR.camD = 0; CAR.tipT = performance.now();
   seat(c); document.body.classList.add('driving'); document.body.classList.remove('carnear'); H.onEnter();
 }
 function leaveSeat() {
   const c = CAR.me; CAR.me = null; document.body.classList.remove('driving');
-  if (c) { c.v = 0; c.vl = 0; c.r = 0; c.steer = 0; c.slip = 0; c.rpm = 0; c.cut = false; }
+  if (c) { c.v = 0; c.vl = 0; c.r = 0; c.steer = 0; c.slip = 0; c.rpm = 0; c.cut = false; c.ax = c.ay = 0; c.settled = false; }
   CAR.fov = 0; speedFxSet(0); engineStop(CAR.eng); CAR.eng = null; hud.hidden = true;
   P.eye = 1.7;
 }
@@ -383,8 +378,8 @@ function carCam(cam, dt) {
   CAR.fov = CAR.fov ? CAR.fov + (fovT - CAR.fov) * Math.min(1, dt * 3) : fovT;
   if (Math.abs(cam.fov - CAR.fov) > 0.05) { cam.fov = CAR.fov; cam.updateProjectionMatrix(); }
   if (CAR.view) {
-    const [x, y, z] = seatOf(c), q = Math.cos(P.yaw - c.yaw); cam.position.set(x, y, z);
-    cam.rotation.set(P.pitch + (c.pitch + c.sw[1] * 0.6) * q, P.yaw, (-c.roll + c.sw[0] * 0.6) * q); return true;   // the head goes with the body's lean
+    const [x, y, z] = seatOf(c), look = P.yaw - c.yaw, q = Math.cos(look), t = Math.sin(look); cam.position.set(x, y, z);
+    cam.rotation.set(P.pitch + c.pitch * q - c.roll * t, P.yaw, c.roll * q + c.pitch * t); return true;
   }
   const pitch = P.pitch, tx = c.x, ty = c.y + S.h + 0.45, tz = c.z;
   const dist = S.cam + Math.min(2.5, Math.abs(c.v) * 0.06), dx = Math.sin(P.yaw) * Math.cos(pitch), dy = -Math.sin(pitch), dz = Math.cos(P.yaw) * Math.cos(pitch);
@@ -494,6 +489,7 @@ function wheelFx(c, dt) {
   // Each rear tyre lays rubber on paving or throws dust on loose ground, including when straddling a verge.
   for (let k = 0; k < 2; k++) {
     const t = c.trk[k], [x, z] = W[2 + k], y = c.wy?.[2 + k] ?? wheelGround(x, z, c.y);
+    if (c.loads ? c.loads[2 + k] <= 0 : wheelStroke(c, S, 2 + k, y) <= -S.droop) { t.on = false; continue; }
     const road = tyrePaved(x, z, y);
     if (road && sl > 0.22) {
       const a = Math.min(0.6, sl * 0.75), markY = y + 0.015;
@@ -593,20 +589,23 @@ function carTick(dt) {
         Object.assign(c, p);
       }
       const R = CAR_SPEC[c.kind].wheelR; c.spin = (c.spin + c.v * dt / R) % (Math.PI * 2); c.spinR = (c.spinR + (c.v + Math.sign(c.v || 1) * c.slip * 6) * dt / R) % (Math.PI * 2);
-      if (dt > 0) { const k = Math.min(1, dt * 6), dy = Math.atan2(Math.sin(c.yaw - c.pyaw), Math.cos(c.yaw - c.pyaw)); c.ax += ((c.v - c.pv) / dt - c.ax) * k; c.ay += (c.v * dy / dt - c.ay) * k; }
       if (!near) c.wy = null;
-      else if (!c.wy || c.x !== c.g.position.x || c.y !== c.g.position.y || c.z !== c.g.position.z || c.yaw !== c.pyaw) {
+      else if (!c.wy || c.x !== c.g.position.x || (c.driver && c.y !== c.g.position.y) || c.z !== c.g.position.z || c.yaw !== c.pyaw) {
         c.wy = wheelSpots(c).map(([x, z]) => wheelGround(x, z, c.y));
-        c.air = c.wy.every(h => c.y - h > 0.4);
       }
-      c.pv = c.v; c.pyaw = c.yaw;
+      if (c.wy) {
+        const spec = CAR_SPEC[c.kind];
+        if (c.driver) c.air = c.wy.every((y, i) => wheelStroke(c, spec, i, y) <= -spec.droop);
+        else if (!c.settled) c.settled = settleParkedCar(c, dt);
+      }
+      c.pyaw = c.yaw;
       VEH.push(c);
       // the engine of another's car on the move, heard within 70 m
       const s = c.driver ? H.spot(c.x, c.y + 0.6, c.z) : null;
       if (s && s.d < 70) { if (!c.eng) c.eng = engineMake(false); engineSet(c.eng, c, Math.min(1, Math.abs(c.v) / 10), 0.07 * (1 - s.d / 70) ** 2, s.pan, dt); }
       else if (c.eng) { engineStop(c.eng); c.eng = null; }
     }
-    swayTick(c, dt); wheelFx(c, dt);
+    wheelFx(c, dt);
     place(c);
     placeCarContact(c.contact, c, near);
   }

@@ -58,7 +58,12 @@ export function toWorld(c, lx, lz) { const [fx, fz, rx, rz] = ax(c); return [c.x
 // a point of the map in the car's own frame
 export function toLocal(c, x, z) { const [fx, fz, rx, rz] = ax(c), dx = x - c.x, dz = z - c.z; return [dx * fx + dz * fz, dx * rx + dz * rz]; }
 // the driver's eye on the map: x, y, z
-export function seatOf(c) { const S = CAR_SPEC[c.kind], [x, z] = toWorld(c, S.seat[0], S.seat[2]); return [x, c.y + S.seat[1], z]; }
+export function seatOf(c) {
+  const [forward, up, right] = CAR_SPEC[c.kind].seat;
+  const pitch = c.pitch || 0, roll = c.roll || 0, upright = up * Math.cos(roll) + right * Math.sin(roll);
+  const [x, z] = toWorld(c, forward * Math.cos(pitch) - upright * Math.sin(pitch), right * Math.cos(roll) - up * Math.sin(roll));
+  return [x, c.y + forward * Math.sin(pitch) + upright * Math.cos(pitch), z];
+}
 // where the driver stands after getting out: beside his door, then the other side, behind, before — the first spot ok(x, z) takes
 export function exitSpots(c) {
   const S = CAR_SPEC[c.kind], out = S.hw + 0.65;
@@ -211,6 +216,17 @@ function suspensionStep(c, s, heights, h) {
   return impact * 0.6;
 }
 
+// On exit the server parks the car at its last reported pose. Let a compressed or airborne body
+// settle on those four stationary contact points, then sleep until the car moves again.
+export function settleParkedCar(c, dt) {
+  if (!c.wy || !(dt > 0)) return false;
+  const s = CAR_SPEC[c.kind], n = Math.ceil(dt * 120);
+  c.loads ??= [0, 0, 0, 0];
+  for (let i = 0; i < n; i++) suspensionStep(c, s, c.wy, dt / n);
+  return !c.air && Math.abs(c.vy) + Math.abs(c.pitchRate) + Math.abs(c.rollRate) < 0.001 &&
+    Math.abs(c.loads[0] + c.loads[1] + c.loads[2] + c.loads[3] - GT) < 0.02;
+}
+
 export function driveStep(c, inp, dt, env) {
   const S = CAR_SPEC[c.kind]; if (!S || !(dt > 0)) return 0;
   let knock = 0;
@@ -222,9 +238,9 @@ export function driveStep(c, inp, dt, env) {
   const thr = clamp(inp.thr || 0, -1, 1), str = clamp(inp.str || 0, -1, 1), hand = !!inp.hand;
   const L = S.wb, a = L * S.cg, b = L - a;
   const paved = env.road ? contacts.map(([x, z], i) => Number(!!env.road(x, z, c.wy[i]))) : [1, 1, 1, 1];
-  const frontRoad = (paved[0] + paved[1]) / 2, rearRoad = (paved[2] + paved[3]) / 2;
-  const frontMu = S.muOff + (S.mu - S.muOff) * frontRoad;
   const mu = paved.map(on => on ? S.mu : S.muOff);
+  const frontLoad = c.loads[0] + c.loads[1];
+  const frontMu = frontLoad > 0 ? (c.loads[0] * mu[0] + c.loads[1] * mu[1]) / frontLoad : S.mu;
   const u0 = c.v;
   // Self-align the front wheels progressively as the front axle slips. Releasing the steering unwinds a slide.
   const bf = u0 > 1.5 ? Math.atan2(c.vl + c.r * a, u0) * Math.min(1, (u0 - 1.5) / 2.5) : 0;   // where the front axle goes, off the nose (faded in from a crawl)
@@ -302,6 +318,8 @@ export function driveStep(c, inp, dt, env) {
         // Stay on the rising side of the traction curve, reserving part of the tyre force for lateral load.
         // Only a sliding rear axle can sustain a power slide. Straightening up lets the wheels bite again under power.
         const cornerDemand = Math.min(1, Math.abs(y));
+        const rearLoad = loads[2] + loads[3];
+        const rearRoad = rearLoad > 0 ? (loads[2] * paved[2] + loads[3] * paved[3]) / rearLoad : 0;
         const gripSlip = (0.85 + 0.25 * (1 - rearRoad)) * Math.sqrt(1 - 0.95 * cornerDemand * cornerDemand);
         const holdSlide = c.dq * Math.abs(str) * clamp((Math.abs(rl) - 0.7) / 1.5, 0, 1) * clamp((u - 3) / 4, 0, 1);
         c.dq = Math.max(holdSlide, c.dq - 3 * h);
