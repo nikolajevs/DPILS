@@ -8,7 +8,6 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
-| Claude | claude/smilsu-barriers-ring | PR #345: путепровод Smilšu iela — барьеры, кольцо, съезды | src/world/smilsu-overpass.js, src/world/street-tags.js, src/world/streets.js |
 
 ## Автономный цикл улучшений
 
