@@ -104,6 +104,12 @@ const flat = { ground: () => 0 };
   ok(bend.yaw > 0.1 && sideslip(bend) < 0.2 && lockedSlip > sideslip(bend) + 0.12 && slideSpeed < Math.hypot(bend.v, bend.vl) - 0.5,
     'the handbrake swings the tail wider and sheds speed through the same bend',
     'sideslip coasting ' + f2(sideslip(bend)) + ' rad, handbrake ' + f2(lockedSlip) + ' rad');
+  const flick = run(Object.assign(car('car_e60'), { v: 16, gear: 1 }), { str: 1, hand: true }, 0.55, flat);
+  const held = run({ ...flick }, { thr: 1, str: 1 }, 2, flat);
+  const eased = run({ ...flick }, { thr: 0.25, str: 1 }, 2, flat);
+  ok(sideslip(held) > 0.4 && sideslip(held) < CAR_SPEC.car_e60.beta + 0.1 && held.v > 6 && sideslip(eased) + 0.1 < sideslip(held),
+    'after a deliberate flick the driver can hold the slide and narrow it with part throttle',
+    'full / part throttle ' + [held, eased].map(k => f2(sideslip(k))).join(' / ') + ' rad');
   run(slide, { thr: 1 }, 3, flat);
   ok(sideslip(slide) < 0.09 && slide.slip < 0.15 && slide.v > slideSpeed + 2,
     'releasing the handbrake and unwinding the wheel restores rear grip under power',
@@ -115,6 +121,11 @@ const flat = { ground: () => 0 };
   run(reversing, { thr: 1 }, 4, flat);
   ok(reversing.gear >= 0 && reversing.v > 5 && sideslip(reversing) < 0.09,
     'the accelerator brakes a reversing car and then drives it forward', f2(reversing.v) + ' m/s');
+
+  const launch = road => run(car('car_e60'), { thr: 1 }, 2, { ...flat, road }).v;
+  const dry = launch(() => true), loose = launch(() => false), half = launch(x => x > 0);
+  ok(half > loose + 1 && half < dry - 1, 'two tyres on a soft verge give traction between grass and asphalt',
+    [loose, half, dry].map(f2).join(' / ') + ' m/s');
 }
 
 /* ---------- 3. the server ---------- */
@@ -135,9 +146,10 @@ const seat = (g, c) => { c.handle = g.attach(c); return c; };
   msg(A, { t: 'state', x: 0, y: 1.7, z: 0, yaw: 0, pitch: 0 }); msg(B, { t: 'state', x: 14, y: 1.7, z: -20, yaw: 0, pitch: 0 }); msg(C, { t: 'state', x: 3, y: 1.7, z: -20.8, yaw: 0, pitch: 0 });
   msg(A, { t: 'park', x: 45, y: 0, z: 0, yaw: 0 });
   ok(!g.cars.size, 'a car is not parked 45 m from its owner');
-  msg(A, { t: 'park', x: 14, y: 0, z: 0, yaw: 0 });
+  msg(A, { t: 'park', x: 14, y: 0, z: 0, yaw: 0, pitch: 0.08, roll: -0.035 });
   const car0 = g.cars.get(a.id), cm = B.last('car');
   ok(car0 && car0.x === 14 && cm && cm.c[0] === a.id && cm.c[1] === 'car_vaz2107' && cm.c[8] === 0, 'parked beside him, and everybody is told', JSON.stringify(cm));
+  ok(cm.c[6] === 0.08 && cm.c[7] === -0.035, 'observers get the pitch and roll of the parking place before anyone gets in');
   msg(A, { t: 'park', x: 0, y: 0, z: 10, yaw: 0 });
   ok(car0.x === 14, 'a car that stands near is not moved again');
   msg(B, { t: 'enter' });

@@ -118,7 +118,7 @@ export function groundPose(spec, [fl, fr, rl, rr]) {
    inp: { thr (−1 … 1: the gas, the brake and the reverse), str (−1 … 1, + to the left), hand (the handbrake) }.
    env: { ground(x, z, prev) — the height of the ground (prev: the height the wheel stood at, for the bridges and the
    ramparts), collide(c) — moves the car out of the walls, returns the push [dx, dz] or null, blocked(c) — the body
-   in a house all the same (the move is undone), road(x, z) — asphalt under the car (off it the tyres grip less and
+   in a house all the same (the move is undone), road(x, z, groundY) — pavement under a tyre (off it the tyres grip less and
    the field drags) }.
    The car is a body on two axles (the bicycle model of the cars' dynamics): each axle's tyres pull sideways by their
    slip angle (tyre: the peak near 11°, a little less once they slide), up to the grip of the load on them — the gas
@@ -159,7 +159,7 @@ export function driveStep(c, inp, dt, env) {
   if (!c.wy) c.wy = contacts.map(([x, z]) => env.ground(x, z, c.y));
   const thr = clamp(inp.thr || 0, -1, 1), str = clamp(inp.str || 0, -1, 1), hand = !!inp.hand;
   const L = S.wb, a = L * S.cg, b = L - a;
-  const paved = env.road ? contacts.map(([x, z]) => Number(!!env.road(x, z))) : [1, 1, 1, 1];
+  const paved = env.road ? contacts.map(([x, z], i) => Number(!!env.road(x, z, c.wy[i]))) : [1, 1, 1, 1];
   const frontRoad = (paved[0] + paved[1]) / 2, rearRoad = (paved[2] + paved[3]) / 2;
   const frontMu = S.muOff + (S.mu - S.muOff) * frontRoad, rearMu = S.muOff + (S.mu - S.muOff) * rearRoad;
   const offRoad = 1 - (frontRoad + rearRoad) / 2;
@@ -169,11 +169,11 @@ export function driveStep(c, inp, dt, env) {
   // Full lock for parking. At speed a held key asks for a radius the tyres can actually follow (v² / lateral acceleration).
   const sMax = Math.atan(1 / (1 / Math.tan(S.steer) + u0 * u0 / (L * GT * frontMu * 1.15)));
   const sl = clamp((Math.abs(bf) - 0.05) / 0.15, 0, 1);   // 0: the tyres grip, 1: the car slides
-  const gripSteer = str * sMax + bf * (str ? 0.5 : 0.85);
+  const gripSteer = str * sMax + bf * (0.85 - 0.35 * Math.abs(str));
   const slideSteer = bf + str * Math.max(sMax, 0.16);
   const lim = S.steer + (S.lock - S.steer) * sl;
   const want = clamp(gripSteer + (slideSteer - gripSteer) * sl, -lim, lim);
-  const steerStep = (sMax * (str ? 4 : 6) + 3 * sl) * dt;
+  const steerStep = (sMax * (6 - 2 * Math.abs(str)) + 3 * sl) * dt;
   c.steer += clamp(want - c.steer, -steerStep, steerStep);
   /* the gearbox: an automatic; the reverse from a crawl with the brake held. It changes up by the road's speed, not by
      the wheels spinning, and holds its gear through a drift (on the limiter, as a driver would); down by the wheels' own
@@ -273,9 +273,9 @@ export function driveStep(c, inp, dt, env) {
         c.ws = (c.ws - (u1 - u) + h * (fe + kf * c.ws) / J) / (1 + h * (kx + kf) / J);
         c.ws = clamp(c.ws, -Math.max(0, u1), S.red * 1.01 / kr - u1);
       }
-      const low = Math.max(0, 1 - Math.abs(c.v) / 2.5) * clamp(1.5 - c.ws / 2, 0, 1);   // at a crawl the car turns as its wheels point, no sliding — unless the wheels spin it round (the donuts)
+      const low = Math.max(0, 1 - Math.abs(c.v) / 2.5) * clamp(1.5 - c.ws / 2, 0, 1);   // parking-speed turning radius from wheelbase and steering lock
       if (low > 0) { const k = Math.min(1, h * 14 * low); c.r += (c.v * Math.tan(c.steer) / L - c.r) * k; c.vl -= c.vl * k; }
-      // past S.beta the tail is held back: a drift, not a spin (a game's help, as a driver's feet would); not at a crawl, where the car spins round on the spot
+      // At speed, damp a slide beyond the car's controllable angle.
       const sp = Math.hypot(c.v, c.vl), bc = betaOf(c), ka = clamp((sp - 5) / 6, 0, 1);
       if (ka && Math.abs(bc) > S.beta) c.r += 6 * ka * (bc - Math.sign(bc) * S.beta) * h;
       // in a slide the angle is damped (the body turns with the way the car goes): the tail does not swing to and fro, the

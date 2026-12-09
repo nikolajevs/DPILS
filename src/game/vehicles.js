@@ -7,9 +7,13 @@ import { modelTextures } from '../render/shrink.js';
 import { addMover } from '../render/lamp-shadows.js';
 import { CARS } from '../../server/combat.mjs';
 import { CAR_SPEC, ENTER_R, driveStep, exitSpots, gearRpm, groundPose, isCarKind, pushOut, seatOf, toWorld, wheelSpots } from '../../server/vehicles.mjs';
-import { COL, ROAD, inBuilding, inWater, onRoad, shorePush } from '../world/data.js';
+import { AREAS, COL, inBuilding, inWater, onRoad, shorePush } from '../world/data.js';
+import { CARROAD } from '../transit/transit.js';
+import { pip } from '../core/util.js';
+import { parkingPaved } from '../landmarks/parking.js';
 import { terrainH, walkLift } from '../world/terrain.js';
-import { wheelGround } from '../world/road-surface.js';
+import { roadHeightAt, wheelGround } from '../world/road-surface.js';
+import { walkH } from '../world/walkgrid.js';
 import { archWallBlocks } from '../world/rigas-arch-profile.mjs';
 import { upLow } from '../world/underpass.js';
 import { rbLow } from '../world/bridge-railway.js';
@@ -83,7 +87,7 @@ function carOf(id, kind) {
   if (c && c.kind !== kind) { removeCar(id); c = null; }
   if (!c) {
     c = { id, kind, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, v: 0, vl: 0, steer: 0, spin: 0, spinR: 0, slip: 0, vy: 0, air: false, wy: null, driver: 0, buf: [], g: new THREE.Group(), parts: null, eng: null,
-      sw: [0, 0, 0, 0], pv: 0, pyaw: 0, ax: 0, ay: 0, trk: [{ on: false }, { on: false }], fxT: 0 };
+      sw: [0, 0, 0, 0], pv: 0, pyaw: 0, ax: 0, ay: 0, trk: [{ on: false, puffs: 0 }, { on: false, puffs: 0 }] };
     const spec = CAR_SPEC[kind];
     c.contact = makeCarContact(spec);
     c.g.visible = false; c.g.name = 'car-' + kind; c.g.userData.noProbe = true;
@@ -199,12 +203,12 @@ function fits(c) {
   if (Math.hypot(P.x - c.x, P.z - c.z) < 2.6) return false;   // not on the player himself
   Object.assign(c, groundPose(S, hs)); return true;
 }
-// by the kerb of the street nearest a point: the right-hand side, along the street (the nearest segment of ROAD)
+// CARROAD holds the carriageway width. The pedestrian ROAD grid includes the sidewalks in that width.
 function kerbside(t) {
-  let best = null; ROAD.near(t.x, t.z, 14, (id, d, px, pz) => { if (!best || d < best.d) best = { id, d, px, pz }; });
+  let best = null; CARROAD.near(t.x, t.z, 14, (id, d, px, pz) => { if (!best || d < best.d) best = { id, d, px, pz }; });
   if (!best) return false;
-  const s = ROAD.s, k = best.id * 6, dx = s[k + 2] - s[k], dz = s[k + 3] - s[k + 1], l = Math.hypot(dx, dz), hw = s[k + 4];
-  if (l < 1e-3 || hw < 2.2) return false;
+  const s = CARROAD.s, k = best.id * 6, dx = s[k + 2] - s[k], dz = s[k + 3] - s[k + 1], l = Math.hypot(dx, dz), hw = s[k + 4];
+  if (l < 1e-3 || hw < CAR_SPEC[t.kind].hw + 0.6) return false;
   let nx = -dz / l, nz = dx / l; if ((t.x - best.px) * nx + (t.z - best.pz) * nz < 0) { nx = -nx; nz = -nz; }   // the side of the street the point is on
   const off = hw - CAR_SPEC[t.kind].hw - 0.45;
   t.x = best.px + nx * off; t.z = best.pz + nz * off; t.yaw = Math.atan2(-nz, nx);   // the street's side on the car's right
@@ -212,6 +216,7 @@ function kerbside(t) {
 }
 function parkSpot(kind) {
   const A = H.arena(), feet = P.y - P.eye, t = { kind, x: 0, y: feet, z: 0, yaw: 0 };
+  let parked = null;
   for (const road of [true, false]) for (let r = 5; r <= 26; r += 3) for (let k = 0; k < 16; k++) {
     const a = P.yaw + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * Math.PI / 8;   // in front of the player first, then round to the sides
     const x = P.x - Math.sin(a) * r, z = P.z - Math.cos(a) * r;
@@ -219,14 +224,22 @@ function parkSpot(kind) {
     const yaws = [];
     t.x = x; t.z = z; if (road && kerbside(t)) yaws.push(t.yaw, t.yaw + Math.PI);
     if (!road) yaws.push(a + Math.PI / 2, a - Math.PI / 2, a);
+    if (Math.hypot(t.x - P.x, t.z - P.z) > 29.9) continue;   // the server accepts parking within 30 m of the player
     for (const yaw of yaws) {
       if (A && Math.hypot(t.x - A.cx, t.z - A.cz) > A.r - 6) continue;
       t.yaw = yaw; t.y = walkLift(t.x, t.z, feet);
       if (Math.abs(t.y - feet) > 3) continue;
-      if (fits(t)) return t;
+      if (!fits(t)) continue;
+      parked ??= { ...t };
+      const probe = { ...t };
+      const roomAhead = [1.5, 3].every(d => {
+        [probe.x, probe.z] = toWorld(t, d, 0);
+        return fits(probe);
+      });
+      if (roomAhead) return t;
     }
   }
-  return null;
+  return parked;   // in a confined yard keep a valid parking space even if the driver must reverse
 }
 // a spot to step out onto: no house, no deep water, no wall, no car, the ground near the car's own
 function freeAt(x, z, c) {
@@ -316,7 +329,20 @@ function inHouse(c) {
   }
   return false;
 }
-const ENV = { ground: wheelGround, road: (x, z) => onRoad(x, z, 0), collide: carCollide, blocked: inHouse };
+let squares;
+function tyrePaved(x, z, y) {
+  if (roadHeightAt(x, z, y) !== null || walkH(x, z) > 0) return true;
+  const lot = parkingPaved(x, z); if (lot !== null) return lot;
+  squares ??= AREAS.filter(a => a.cls === 12);
+  for (const a of squares) {
+    const [x0, z0, x1, z1] = a.bb;
+    if (x >= x0 && z >= z0 && x <= x1 && z <= z1 && pip(x, z, a.rings[0]) && !a.rings.slice(1).some(h => pip(x, z, h))) return true;
+  }
+  // Landmark bridges draw their own decks, outside the street mesh.
+  let paved = false;
+  CARROAD.near(x, z, 14, (id, d) => { if (d < CARROAD.s[id * 6 + 4]) paved = true; });
+  return paved;
+}
 const clamp1 = v => Math.max(-1, Math.min(1, v));
 // the frame of the driver (instead of the walk, src/game/loop.js)
 function carDrive(dt) {
@@ -325,7 +351,8 @@ function carDrive(dt) {
   if (Math.abs(P.yaw - CAR.lastYaw) > 1e-5 || Math.abs(P.pitch - CAR.lastPitch) > 1e-5) CAR.lookT = now;   // the mouse (or the finger) turned the look
   const f = (keys.has(SET.keys.forward) || keys.has('ArrowUp') ? 1 : 0) - (keys.has(SET.keys.back) || keys.has('ArrowDown') ? 1 : 0) + touch.mz;
   const s = (keys.has(SET.keys.left) || keys.has('ArrowLeft') ? 1 : 0) - (keys.has(SET.keys.right) || keys.has('ArrowRight') ? 1 : 0) - touch.mx;
-  const yaw0 = c.yaw, knock = driveStep(c, { thr: clamp1(f), str: clamp1(s), hand: keys.has(SET.keys.jump) }, dt, ENV);
+  const input = { thr: clamp1(f), str: clamp1(s), hand: keys.has(SET.keys.jump) };
+  const yaw0 = c.yaw, knock = driveStep(c, input, dt, { ground: wheelGround, road: tyrePaved, collide: carCollide, blocked: inHouse });
   P.yaw += c.yaw - yaw0;   // the look turns with the car
   if (!CAR.view && now - CAR.lookT > 1100 && Math.abs(c.v) > 2) {   // the mouse at rest: the camera drifts back behind the car — in a drift between the nose and where the car goes, so the slide is seen from its side
     const aim = c.yaw + (c.v > 3 ? 0.6 * Math.atan2(c.vl || 0, c.v) : 0), off = Math.atan2(Math.sin(P.yaw - aim), Math.cos(P.yaw - aim)); P.yaw -= off * Math.min(1, dt * 2.2);
@@ -449,28 +476,29 @@ function skidQuad(t, x, y, z, a, hw) {
 const rnd = (a, b) => a + Math.random() * (b - a);
 const SMK = [[0.86, 0.86, 0.85], [0.76, 0.76, 0.76]], DUST = [[0.6, 0.53, 0.42], [0.52, 0.47, 0.39]];
 function wheelFx(c, dt) {
-  if (!c.g.visible || Math.abs(c.x - P.x) > 150 || Math.abs(c.z - P.z) > 150) { c.trk[0].on = c.trk[1].on = false; return; }
-  const S = CAR_SPEC[c.kind], sp = Math.hypot(c.v, c.vl || 0), road = onRoad(c.x, c.z, 1.5), sl = c.air ? 0 : c.slip || 0;
+  const sp = Math.hypot(c.v, c.vl || 0), sl = c.slip || 0;
+  if (!c.g.visible || c.air || sp < 1.5 || Math.abs(c.x - P.x) > 150 || Math.abs(c.z - P.z) > 150) { c.trk[0].on = c.trk[1].on = false; return; }
+  const S = CAR_SPEC[c.kind];
   const W = wheelSpots(c), fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw), lx = -Math.cos(c.yaw), lz = Math.sin(c.yaw);
   const vx = fx * c.v + lx * (c.vl || 0), vz = fz * c.v + lz * (c.vl || 0);
-  // the marks of the rear wheels, laid while they slide on the asphalt
+  // Each rear tyre lays rubber on paving or throws dust on loose ground, including when straddling a verge.
   for (let k = 0; k < 2; k++) {
-    const t = c.trk[k], [x, z] = W[2 + k], y = (c.wy ? c.wy[2 + k] : c.y) + 0.03, a = Math.min(0.6, sl * 0.75);
-    if (road && sl > 0.22 && sp > 1.5) {
-      if (!t.on) Object.assign(t, { on: true, x, y, z, a });
-      else if (Math.hypot(x - t.x, z - t.z) > 0.4) { skidQuad(t, x, y, z, a, S.wheelR * 0.33); Object.assign(t, { x, y, z, a }); }
+    const t = c.trk[k], [x, z] = W[2 + k], y = c.wy?.[2 + k] ?? wheelGround(x, z, c.y);
+    const road = tyrePaved(x, z, y);
+    if (road && sl > 0.22) {
+      const a = Math.min(0.6, sl * 0.75), markY = y + 0.015;
+      if (!t.on) Object.assign(t, { on: true, x, y: markY, z, a });
+      else if (Math.hypot(x - t.x, z - t.z) > 0.4) { skidQuad(t, x, markY, z, a, S.wheelR * 0.33); Object.assign(t, { x, y: markY, z, a }); }
     } else t.on = false;
-  }
-  // the smoke of the sliding tyres, the dust of the field
-  const dust = !road && !c.air && sp > 4, amt = road ? (sl > 0.2 ? sl : 0) : (dust ? Math.min(1, sp / 18) * 0.6 + sl * 0.4 : 0);
-  if (!amt) return;
-  c.fxT += dt * (road ? 34 : 18) * amt;
-  while (c.fxT >= 1) {
-    c.fxT -= 1;
-    const wheel = Math.random() < 0.5 ? 2 : 3, [x, z] = W[wheel], y = c.wy?.[wheel] ?? c.y, col = road ? SMK : DUST;
-    tyrePuff({ x: x + rnd(-0.2, 0.2), y: y + 0.25, z: z + rnd(-0.2, 0.2), vx: vx * 0.25 + rnd(-0.6, 0.6), vy: rnd(0.3, 0.9), vz: vz * 0.25 + rnd(-0.6, 0.6), drag: 1.3, rise: 0.35, wind: 1,
-      life: rnd(1.6, 2.8) * (road ? 1 : 0.8), s0: 0.5, s1: rnd(2.4, 3.6) * (road ? 1 : 0.8), grow: 2.5, roll: rnd(0, 6.28), spin: rnd(-0.4, 0.4), c0: col[0], c1: col[1],
-      op: (road ? 0.2 + 0.3 * amt : 0.16 + 0.2 * amt), fin: 0.08, fout: 0.35, frame: (Math.random() * 3) | 0, floor: y });
+    const amt = road ? (sl > 0.2 ? sl : 0) : (sp > 4 ? Math.min(1, sp / 18) * 0.6 + sl * 0.4 : 0);
+    t.puffs += dt * (road ? 17 : 9) * amt;
+    while (t.puffs >= 1) {
+      t.puffs--;
+      const col = road ? SMK : DUST;
+      tyrePuff({ x: x + rnd(-0.2, 0.2), y: y + 0.25, z: z + rnd(-0.2, 0.2), vx: vx * 0.25 + rnd(-0.6, 0.6), vy: rnd(0.3, 0.9), vz: vz * 0.25 + rnd(-0.6, 0.6), drag: 1.3, rise: 0.35, wind: 1,
+        life: rnd(1.6, 2.8) * (road ? 1 : 0.8), s0: 0.5, s1: rnd(2.4, 3.6) * (road ? 1 : 0.8), grow: 2.5, roll: rnd(0, 6.28), spin: rnd(-0.4, 0.4), c0: col[0], c1: col[1],
+        op: (road ? 0.2 + 0.3 * amt : 0.16 + 0.2 * amt), fin: 0.08, fout: 0.35, frame: (Math.random() * 3) | 0, floor: y });
+    }
   }
 }
 

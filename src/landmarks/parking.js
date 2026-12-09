@@ -106,7 +106,7 @@ function lmParking(K) {
     const rings = a.slice(7).map((p, i) => { let r = Float32Array.from(p); if ((area2(r) < 0) === (i === 0)) r = reversed(r); return r; });
     if (rings[0].length < 6) return;
     const bb = bbox(rings[0]), A = Math.abs(area2(rings[0])) / 2 - rings.slice(1).reduce((s, h) => s + Math.abs(area2(h)) / 2, 0), cx = (bb[0] + bb[2]) / 2, cz = (bb[1] + bb[3]) / 2;
-    if (OWN_ID.has(id) || owned(cx, cz)) { PARKING_LOTS.push({ r: rings[0], bb, isl: [] }); return; }   // a landmark draws it: only the trees are kept off it
+    if (OWN_ID.has(id) || owned(cx, cz)) { PARKING_LOTS.push({ r: rings[0], bb, isl: [], holes: rings.slice(1), surf }); return; }
     if (inBuilding(cx, cz) && A < 600) return;
     const L = { id, kind, surf, cap, acc, fee, prof, rings, bb, A, seed: hash(Math.abs(id) % 1e9), isl: [], stalls: [] };
     byData.set(k, L); LOTS.push(L);
@@ -196,7 +196,7 @@ function lmParking(K) {
     // the lines between the stalls (on paved ground; in about half of the yards)
     if ((surf === 0 || surf === 1 || surf === 4) && (L.prof !== 0 || L.seed < 0.5)) for (const s of L.stalls) { const [R, , , par] = S[s]; if (par) continue;
       for (const sv of [-1, 1]) { const [x1, z1] = corner(R, -1, sv), [x2, z2] = corner(R, 1, sv), wx = -R[3] * 0.05, wz = R[2] * 0.05; quad(lines, [[x1 - wx, z1 - wz], [x2 - wx, z2 - wz], [x2 + wx, z2 + wz], [x1 + wx, z1 + wz]], WHITE); } }
-    PARKING_LOTS.push({ r: L.rings[0], bb: L.bb, isl: L.isl });
+    PARKING_LOTS.push({ r: L.rings[0], bb: L.bb, isl: L.isl, holes: L.rings.slice(1), surf });
     AREAS.push({ cls: 14, rings: L.rings, bb: L.bb });   // on the map
   }
   GR.forEach((b, k) => { const [mat] = SURF[k](), m = b.mesh(mat); if (m) { m.renderOrder = -34.4; m.frustumCulled = false; m.receiveShadow = true; scene.add(m); } });
@@ -257,10 +257,19 @@ function parkedCarAt(x, y, z) {
 carProbes.push(parkedCarAt);
 // is (x, z) in a drawn car park (for the trees scattered over the woods)
 let LGRID = null;
-function inParking(x, z) {
+function lotAt(x, z) {
   if (!LGRID) { LGRID = new Map(); for (const L of PARKING_LOTS) for (let i = Math.floor(L.bb[0] / 50); i <= Math.floor(L.bb[2] / 50); i++) for (let j = Math.floor(L.bb[1] / 50); j <= Math.floor(L.bb[3] / 50); j++) { const k = i * 100000 + j; let l = LGRID.get(k); if (!l) LGRID.set(k, l = []); l.push(L); } }
-  for (const L of LGRID.get(Math.floor(x / 50) * 100000 + Math.floor(z / 50)) || []) if (x >= L.bb[0] && x <= L.bb[2] && z >= L.bb[1] && z <= L.bb[3] && pip(x, z, L.r)) return true;
-  return false;
+  for (const L of LGRID.get(Math.floor(x / 50) * 100000 + Math.floor(z / 50)) || []) if (x >= L.bb[0] && x <= L.bb[2] && z >= L.bb[1] && z <= L.bb[3] && pip(x, z, L.r)) return L;
+  return null;
+}
+const inParking = (x, z) => !!lotAt(x, z);
+// null outside the parking surface, false on gravel, earth and grass islands.
+function parkingPaved(x, z) {
+  const lot = lotAt(x, z);
+  if (!lot || lot.holes.some(h => pip(x, z, h))) return null;
+  if (lot.surf === 2 || lot.surf === 3) return false;
+  for (let i = 0; i < lot.isl.length; i += 2) if (Math.hypot(x - lot.isl[i], z - lot.isl[i + 1]) < 1.38) return false;
+  return true;
 }
 
-export { PARKING_LOTS, PSTAT, inParking, lmParking, parkTick, parkedAt, parkedCarAt, parkedPush, placeParkingCars };
+export { PARKING_LOTS, PSTAT, inParking, lmParking, parkTick, parkedAt, parkedCarAt, parkedPush, parkingPaved, placeParkingCars };
