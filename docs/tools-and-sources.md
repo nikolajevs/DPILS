@@ -8,7 +8,6 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
-| Codex | codex/car-road-contact | Сцепление, управляемость, контакт колёс и тень автомобиля | server/vehicles.mjs, server/game.mjs, src/game/vehicles.js, src/game/car-contact.js, src/world/streets.js, src/world/road-surface.js, src/landmarks/parking.js, tools/car-test.mjs, docs/game.md |
 
 ## Автономный цикл улучшений
 

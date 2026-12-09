@@ -7,8 +7,7 @@ import { modelTextures } from '../render/shrink.js';
 import { addMover } from '../render/lamp-shadows.js';
 import { CARS } from '../../server/combat.mjs';
 import { CAR_SPEC, ENTER_R, driveStep, exitSpots, gearRpm, groundPose, isCarKind, pushOut, seatOf, toWorld, wheelSpots } from '../../server/vehicles.mjs';
-import { AREAS, COL, POLE_DOWN, POLE_TAG, inBuilding, inWater, onRoad, shorePush } from '../world/data.js';
-import { CARROAD } from '../transit/transit.js';
+import { AREAS, CARROAD, COL, POLE_DOWN, POLE_TAG, inBuilding, inWater, onCarriage, onRoad, shorePush } from '../world/data.js';
 import { pip } from '../core/util.js';
 import { parkingPaved } from '../landmarks/parking.js';
 import { hitPole, knockByKey, poleFx, raisePoles, tickPoles } from '../world/poles.js';
@@ -352,9 +351,7 @@ function tyrePaved(x, z, y) {
     if (x >= x0 && z >= z0 && x <= x1 && z <= z1 && pip(x, z, a.rings[0]) && !a.rings.slice(1).some(h => pip(x, z, h))) return true;
   }
   // Landmark bridges draw their own decks, outside the street mesh.
-  let paved = false;
-  CARROAD.near(x, z, 14, (id, d) => { if (d < CARROAD.s[id * 6 + 4]) paved = true; });
-  return paved;
+  return onCarriage(x, z);
 }
 const clamp1 = v => Math.max(-1, Math.min(1, v));
 // the frame of the driver (instead of the walk, src/game/loop.js)
