@@ -7,10 +7,11 @@ import { modelTextures } from '../render/shrink.js';
 import { addMover } from '../render/lamp-shadows.js';
 import { CARS } from '../../server/combat.mjs';
 import { CAR_SPEC, ENTER_R, driveStep, exitSpots, gearRpm, groundPose, isCarKind, pushOut, seatOf, toWorld, wheelSpots } from '../../server/vehicles.mjs';
-import { AREAS, COL, inBuilding, inWater, onRoad, shorePush } from '../world/data.js';
+import { AREAS, COL, POLE_DOWN, POLE_TAG, inBuilding, inWater, onRoad, shorePush } from '../world/data.js';
 import { CARROAD } from '../transit/transit.js';
 import { pip } from '../core/util.js';
 import { parkingPaved } from '../landmarks/parking.js';
+import { hitPole, knockByKey, poleFx, raisePoles, tickPoles } from '../world/poles.js';
 import { terrainH, walkLift } from '../world/terrain.js';
 import { roadHeightAt, wheelGround } from '../world/road-surface.js';
 import { walkH } from '../world/walkgrid.js';
@@ -42,7 +43,10 @@ import { tyrePuff } from './nades.js';
    The others see the car standing ('car') or moving (the snapshots' c, drawn 120 ms in the past like the bodies), with
    its wheels turning and steering and the driver's figure hidden inside; their engines are heard within 70 m.
    The car never leaves the garage: it is the owner's alone, it stays where it stood when he dies and goes with him
-   when he leaves the fight. */
+   when he leaves the fight.
+   The poles by the streets do not stop it (src/world/poles.js): a lamp, a traffic light or a stop's sign met faster
+   than a walk is knocked down — it rings, falls away from the car and lies; the car loses a little of its speed — and
+   the page tells the server ('knock'), which tells the others; a tram pole lets it through. */
 const H = { send: () => {}, me: () => 0, alive: () => false, arena: () => null, audio: () => null, spot: () => ({ d: 1e9, pan: 0 }), onEnter: () => {} };
 function carInit(hooks) { Object.assign(H, hooks); }
 const CAR = { kind: '', me: null, view: 0, wantIn: 0, lookT: 0, lastYaw: 0, lastPitch: 0, camD: 0, crashAt: 0, tipT: 0, eng: null, sayT: 0, fov: 0 };
@@ -170,6 +174,7 @@ function carCorrect(m) {
 function carDied() { if (CAR.me) leaveSeat(); }
 function carClear() {
   for (const id of [...cars.keys()]) removeCar(id);
+  raisePoles();   // the poles knocked down in the fight stand again
   CAR.kind = ''; CAR.me = null; CAR.wantIn = 0; VEH.length = 0; drivers.clear();
   engineStop(CAR.eng); CAR.eng = null;
   hud.hidden = true; tip.hidden = true; document.body.classList.remove('driving', 'carnear');
@@ -296,13 +301,21 @@ function carView() {
 function carCollide(c) {
   const S = CAR_SPEC[c.kind], r = S.hw, x0 = c.x, z0 = c.z, feet = c.y, low = upLow(c.x, c.z, feet), rlow = rbLow(c.x, c.z, feet);
   const L = [S.x1 - r, (S.x0 + S.x1) / 2, S.x0 + r];   // three circles along the body
+  const sp = Math.hypot(c.v, c.vl || 0), fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw), lx0 = -Math.cos(c.yaw), lz0 = Math.sin(c.yaw);
   for (let it = 0; it < 2; it++) for (const lx of L) {
     const [cx, cz] = toWorld(c, lx, 0); let px = 0, pz = 0;
     COL.near(cx, cz, r + 0.6, (id, d, qx, qz) => {
-      const tg = COL.s[id * 6 + 5]; if (tg === 1 && low || tg === 2 && !low || tg === 3 && !rlow) return;   // under the deck of Vienības only its walls, on it only its own
+      const tg = COL.s[id * 6 + 5]; if (tg === 1 && low || tg === 2 && !low || tg === 3 && !rlow || tg === POLE_DOWN) return;   // under the deck of Vienības only its walls, on it only its own; a knocked pole lies
       if (!archWallBlocks(tg, qx, qz, feet + S.clear)) return;
       if (feet + S.clear >= wallTop(id)) return;   // a wall lower than the bottom of the car
       const R = r + COL.s[id * 6 + 4]; if (d >= R || d < 1e-5) return;
+      if (tg === POLE_TAG) {   // a pole by the street: knocked down away from the car, driven through, or (met at a crawl) a wall
+        const vx = fx * c.v + lx0 * (c.vl || 0), vz = fz * c.v + lz0 * (c.vl || 0), ox = qx - cx, oz = qz - cz, ol = Math.hypot(ox, oz) || 1;
+        let dx = (vx / (sp || 1)) * 0.7 + ox / ol * 0.3, dz = (vz / (sp || 1)) * 0.7 + oz / ol * 0.3; const dl = Math.hypot(dx, dz) || 1; dx /= dl; dz /= dl;
+        const got = hitPole(id, dx, dz, sp);
+        if (got === 'pass') return;
+        if (got !== 'wall') { c.v *= 0.86; c.vl = (c.vl || 0) * 0.86; poleClang(qx, qz, sp, true); H.send({ t: 'knock', k: got, dx: +dx.toFixed(2), dz: +dz.toFixed(2), v: +sp.toFixed(1) }); return; }
+      }
       const k = (R - d) / d; px += (cx - qx) * k; pz += (cz - qz) * k;
     });
     const pl = Math.hypot(px, pz); if (pl > r) { px *= r / pl; pz *= r / pl; }   // a wall counted twice (it lies in two cells of the grid) pushes once
@@ -502,6 +515,38 @@ function wheelFx(c, dt) {
   }
 }
 
+/* a pole met by a car: the clang of hollow steel (a few partials of its ringing, the higher ones dying first, over a
+   short knock of noise), loud for the driver (own), as far as 80 m for the others; and the thud of a pole that falls
+   onto the ground (poleFx.land: src/world/poles.js) */
+function poleClang(x, z, v, own) {
+  const A = H.audio(); if (!A) return;
+  const s = own ? { d: 0, pan: 0 } : H.spot(x, 1, z); if (s.d > 80) return;
+  try {
+    const ctx = A.ctx, t = ctx.currentTime, vol = Math.min(0.55, 0.15 + v * 0.025) * (own ? 1 : (1 - s.d / 80) ** 2), pan = ctx.createStereoPanner(); pan.pan.value = s.pan; pan.connect(A.out);
+    for (const [f, a, dec] of [[211, 1, 1.1], [557, 0.6, 0.7], [1093, 0.35, 0.45], [1870, 0.2, 0.25]]) {
+      const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = f * (0.96 + Math.random() * 0.08);
+      g.gain.setValueAtTime(vol * a * 0.5, t); g.gain.exponentialRampToValueAtTime(0.0005, t + dec); o.connect(g); g.connect(pan); o.start(t); o.stop(t + dec + 0.05);
+    }
+    const n = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    n.buffer = noiseBuf(ctx); f.type = 'bandpass'; f.frequency.value = 900; f.Q.value = 0.8;
+    g.gain.setValueAtTime(vol * 0.9, t); g.gain.exponentialRampToValueAtTime(0.0005, t + 0.18); n.connect(f); f.connect(g); g.connect(pan); n.start(t); n.stop(t + 0.2);
+  } catch (e) {}
+}
+poleFx.land = (x, z, k) => {
+  const A = H.audio(); if (!A) return;
+  const s = H.spot(x, 0.5, z); if (s.d > 70) return;
+  try {
+    const ctx = A.ctx, t = ctx.currentTime, vol = (0.12 + 0.3 * k) * (1 - s.d / 70) ** 2, pan = ctx.createStereoPanner(); pan.pan.value = s.pan; pan.connect(A.out);
+    const n = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    n.buffer = noiseBuf(ctx); f.type = 'lowpass'; f.frequency.value = 700; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0005, t + 0.35);
+    n.connect(f); f.connect(g); g.connect(pan); n.start(t); n.stop(t + 0.4);
+    const o = ctx.createOscillator(), go = ctx.createGain(); o.frequency.value = 140 + Math.random() * 30;
+    go.gain.setValueAtTime(vol * 0.5, t); go.gain.exponentialRampToValueAtTime(0.0005, t + 0.6); o.connect(go); go.connect(pan); o.start(t); o.stop(t + 0.65);
+  } catch (e) {}
+};
+// another driver knocked a pole down ('knock' of the server)
+function carKnock(m) { if (knockByKey(m.k, +m.dx || 0, +m.dz || 0, +m.v || 0)) { const id = String(m.k).split(','); poleClang(+id[0] / 10, +id[1] / 10, +m.v || 5, false); } }
+
 function crash(k) {
   const now = performance.now(); if (now - CAR.crashAt < 300) return; CAR.crashAt = now;
   const A = H.audio(); if (!A) return;
@@ -534,6 +579,7 @@ const kmh = hud.querySelector('b'), gearEl = hud.querySelector('.car-gear'), rpm
 // every frame of a fight (mp.js mpTick): the cars drawn where they are, their wheels, the engines, the hints
 function carTick(dt) {
   const now = performance.now(), t = now - 120;
+  tickPoles(dt, P.x, P.z);   // the knocked poles fall, lie and stand up again (src/world/poles.js)
   if (CAR.wantIn && now - CAR.wantIn > 2000) CAR.wantIn = 0;   // the server said no (the car taken, too far): forget the ask
   VEH.length = 0;
   for (const c of cars.values()) {
@@ -593,4 +639,4 @@ function carTick(dt) {
   }
 }
 
-export { carInit, carHello, carMsg, carGone, carSnap, carCorrect, carDied, carClear, carSpawned, carUse, carView, carDrive, carCam, carState, carTick, driving, carHidden };
+export { carInit, carHello, carKnock, carMsg, carGone, carSnap, carCorrect, carDied, carClear, carSpawned, carUse, carView, carDrive, carCam, carState, carTick, driving, carHidden };

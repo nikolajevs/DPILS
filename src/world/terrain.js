@@ -361,6 +361,18 @@ function bridgeDeck(B) {   // GBC for the geometry of one bridge: everything abo
       const t = Math.max(0, Math.min(1, ((x - x1) * dx + (z - z1) * dz) / l2)), px = x1 + dx * t, pz = z1 + dz * t, d = Math.hypot(x - px, z - pz); if (d < best) { best = d; v = bridgeAt(B, i, px, pz); } }
     return v - terrainH(x, z); };
 }
+/* which ends of a deck land on the ground: its height there within a kerb of the ground (the bridges of the streets,
+   whose ends are the ground by bridgeOf, the overpass of 18. novembra iela at its feet). Such a deck ends at that end:
+   past it the street runs on the ground. The nearest point of the deck there is the end itself, so out to the half width
+   the deck stood a round cap at the end's height over the ground falling away: at the west foot of the overpass (half
+   width 14 m) a plateau that ended in a step of 0.9 m across 18. novembra iela, an invisible wall the cars stopped at. A
+   deck that ends in the air (a balcony, the top of a flight of stairs, two decks meeting over a road) keeps its cap. Read
+   once, on the first question: the landmarks set their decks' heights right after bridgeOf. */
+function landsOf(B) {
+  if (!B.lands) { const n = B.pts.length >> 1, h0 = B.prof ? B.prof(0) : B.H0, h1 = B.prof ? B.prof(B.L) : B.H1;
+    B.lands = [Math.abs(h0 - terrainH(B.pts[0], B.pts[1])) < 0.25, Math.abs(h1 - terrainH(B.pts[2 * n - 2], B.pts[2 * n - 1])) < 0.25]; }
+  return B.lands;
+}
 // how far a point on a bridge deck is above the ground under it (for walkers, vehicles and lamps). A road can run under
 // a bridge: given a heading (dx, dz), only a deck running the same way counts; given the height one stands at (prev),
 // only a deck within reach of it, so a walker under the bridge stays on the ground and one on it stays on the deck
@@ -368,7 +380,12 @@ function bridgeY(x, z, dx = 0, dz = 0, prev = null) {
   const arch = rigasArchRoadLift(x, z, dx, dz, prev);
   if (arch !== null) return arch;
   let r = 0, bd = 1e9; const dl = Math.hypot(dx, dz), S = BRSEG.s;
-  BRSEG.near(x, z, 16, (id, d, px, pz) => { const o = id * 6, B = BRIDGES[S[o + 4]]; if (d >= (B.hws ? B.hws[S[o + 5]] : B.hw) + 1 || d >= bd) return;
+  BRSEG.near(x, z, 16, (id, d, px, pz) => { const o = id * 6, B = BRIDGES[S[o + 4]], i = S[o + 5]; if (d >= (B.hws ? B.hws[i] : B.hw) + 1 || d >= bd) return;
+    const last = (B.pts.length >> 1) - 2;
+    if (i === 0 || i === last) {   // past an end that lands on the ground: no deck there (landsOf)
+      const t = (x - S[o]) * (S[o + 2] - S[o]) + (z - S[o + 1]) * (S[o + 3] - S[o + 1]), l2 = (S[o + 2] - S[o]) ** 2 + (S[o + 3] - S[o + 1]) ** 2;
+      if (i === 0 && t < 0 && landsOf(B)[0] || i === last && t > l2 && landsOf(B)[1]) return;
+    }
     if (dl > 0) { const sx = S[o + 2] - S[o], sz = S[o + 3] - S[o + 1], sl = Math.hypot(sx, sz) || 1; if (Math.abs(sx * dx + sz * dz) < 0.7 * sl * dl) return; }
     const h = bridgeAt(B, S[o + 5], px, pz); if (prev !== null && Math.abs(h - prev) > 1.6) return;
     bd = d; r = h - terrainH(x, z); });

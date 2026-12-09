@@ -38,6 +38,7 @@ const STAT = { lights: 0, cells: 0, entries: 0, maxPerCell: 0, ms: 0 };
 function addLight(x, y, z, kind = 1, dir = 0, foot = y) {
   if (STATE.GBC) y += STATE.GBC(x, y, z);
   L.push(x, y, z, kind, dir, foot);
+  return L.length / LS - 1;   // its index (lampDark)
 }
 
 const COS = new Float32Array(ND), SIN = new Float32Array(ND);
@@ -152,6 +153,15 @@ function lampSlot(j, s) {
   TAB.tex.addUpdateRange(k, 1); TAB.tex.needsUpdate = true;
 }
 
+// light j out (a street lamp knocked down: src/world/poles.js) or on again: its head sunk far under the ground, out of
+// every reach (and out of the choice of the depth maps, which weighs the height too)
+const DARK = new Set();
+function lampDark(j, dark) {
+  if (!TAB || j == null || j < 0 || j >= TAB.n || DARK.has(j) === dark) return;
+  if (dark) DARK.add(j); else DARK.delete(j);
+  TAB.F[4 * j + 1] += dark ? -1e4 : 1e4; TAB.tex.addUpdateRange(4 * j + 1, 1); TAB.tex.needsUpdate = true;
+}
+
 U.tLamp = { value: null };
 U.uLampGrid = { value: new THREE.Vector4(0, 0, 1 / CS, 0) };   // x0, z0 of the grid, 1 / the cell, cells across
 U.uLampOn = { value: new THREE.Vector4(0, 16, 0, 0) };   // strength, the most lamps a point takes, cells down
@@ -239,4 +249,4 @@ if ( uLampOn.x > 0.0 ) {
 #endif
 `;
 
-export { STAT as LAMP_LIGHT, REACH as LAMP_REACH, addLight, buildLampLight, lampLight, lampMost, lampSlot, lampTable };
+export { STAT as LAMP_LIGHT, REACH as LAMP_REACH, addLight, buildLampLight, lampDark, lampLight, lampMost, lampSlot, lampTable };

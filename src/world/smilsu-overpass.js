@@ -1,7 +1,10 @@
 import { lmBar, lmLathe } from '../landmarks/helpers.js';
 import { COL } from './data.js';
 import { BRIDGES, BRSEG, terrainH } from './terrain.js';   // a cycle: used at run time only
-import { box, polyA } from '../core/geometry.js';
+import * as THREE from 'three';
+import { GB, box, polyA } from '../core/geometry.js';
+import { lmStd } from '../landmarks/index.js';
+import { scene } from '../render/renderer.js';
 import { dec, hb, sh } from '../core/util.js';
 import { C } from '../core/env.js';
 
@@ -28,6 +31,12 @@ const SM = { on: false, N: [[-597.9, 478.1], [-537.8, 468.7], [-510.3, 463.9], [
   xW: -597, xE: -268, yard: [-520, -412], CLR: 7.0, G: 0.06, pr: null, X0: -620, ST: 1 };
 // the west approach: Smiltenes iela on its embankment (both carriageways, the walkway) from the abutment westwards
 const RAMPS = [[[-596.8, 485.9], [-650.9, 478.2]], [[-596.8, 485.9], [-608.3, 489.9], [-655.3, 492.8]], [[-610.2, 487.2], [-628, 483], [-639, 475], [-657, 457], [-689, 424]], [[-596, 494], [-625, 507]]];
+// the noise wall of the slip road (OSM way 893051160); the give-way lines at the roundabout's entries are those of every
+// ring (src/world/signals.js, roundabouts)
+const WALL = [[-709.1, 352.4], [-680.8, 426.2], [-676.1, 433.1], [-637, 473.3], [-629.2, 478], [-620.3, 480.3]];
+// the two ramps between the bridge and the roundabout (OSM ways 701653833 in, 701653834 out), for the lines between them
+const IN = [[-596.8, 485.9], [-639.8, 485.3], [-650.9, 478.2]], OUT = [[-655.3, 492.8], [-633.1, 491.8], [-608.3, 489.9]];
+const lineZ = (P, x) => { const Q = P[0][0] < P[P.length - 1][0] ? P : P.slice().reverse(); return edgeZ(Q, x); };
 const fss = t => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
 const edgeZ = (E, x) => { if (x <= E[0][0]) return E[0][1]; for (let i = 0; i < E.length - 1; i++) if (x <= E[i + 1][0]) return E[i][1] + (E[i + 1][1] - E[i][1]) * (x - E[i][0]) / (E[i + 1][0] - E[i][0]); return E[E.length - 1][1]; };
 // across the deck at x: the north and south edges
@@ -78,13 +87,16 @@ function smEmb(x, z) { let up = 0; for (const R of RAMPS) for (let s = 0; s < R.
 
 function lmSmilsu(K) {
   if (!SM.on) return;
-  const G = K.plain, CON = hb('#b4b1a9'), DARK = sh(hb('#b4b1a9'), 0.78), RAILC = hb('#6f7a80');
+  const G = K.plain, CON = hb('#b4b1a9'), DARK = sh(hb('#b4b1a9'), 0.78);
   const W3 = (x, z, h) => [x, h - terrainH(x, z), z];   // a point at an absolute height
   const xs = []; for (let x = SM.xW; x < SM.xE - 1e-6; x += 3) xs.push(x); xs.push(SM.xE);
   const H = x => smH(x), clr = x => H(x) - Math.max(terrainH(x, smN(x)), terrainH(x, smS(x)), terrainH(x, (smN(x) + smS(x)) / 2));
+  // the top of the slab is drawn before the ground layers and writes depth: the lines of the road then lie on it (drawn
+  // later in K.plain it covered their markings), and what passes under the bridge stays hidden
+  const TOP = new GB(false);
   // ---- the top of the slab between and beside the lines (they lie on it), its underside, the cornices on both edges
   for (let k = 0; k < xs.length - 1; k++) { const a = xs[k], b = xs[k + 1], na = smN(a), nb = smN(b), sa = smS(a), sb = smS(b);
-    polyA(G, [W3(a, na, H(a) - 0.06), W3(b, nb, H(b) - 0.06), W3(b, sb, H(b) - 0.06), W3(a, sa, H(a) - 0.06)], sh(hb('#55565a'), 1), 0, 1, 0);
+    polyA(TOP, [W3(a, na, H(a) - 0.06), W3(b, nb, H(b) - 0.06), W3(b, sb, H(b) - 0.06), W3(a, sa, H(a) - 0.06)], sh(hb('#55565a'), 1), 0, 1, 0);
     polyA(G, [W3(a, na, H(a) - 0.5), W3(b, nb, H(b) - 0.5), W3(b, sb, H(b) - 0.5), W3(a, sa, H(a) - 0.5)], DARK, 0, -1, 0);
     for (const [za, zb, sg] of [[na, nb, -1], [sa, sb, 1]]) {
       polyA(G, [W3(a, za, H(a) - 1.0), W3(b, zb, H(b) - 1.0), W3(b, zb, H(b) + 0.35), W3(a, za, H(a) + 0.35)], CON, 0, 0, sg);   // cornice and the parapet's outer face
@@ -99,10 +111,38 @@ function lmSmilsu(K) {
       for (const w of [-0.6, 0.6]) polyA(G, [W3(a, za + w, H(a) - 0.5), W3(b, zb + w, H(b) - 0.5), W3(b, zb + w, H(b) - 1.7), W3(a, za + w, H(a) - 1.7)], sh(CON, 0.86), 0, 0, Math.sign(w));
       polyA(G, [W3(a, za - 0.6, H(a) - 1.7), W3(b, zb - 0.6, H(b) - 1.7), W3(b, zb + 0.6, H(b) - 1.7), W3(a, za + 0.6, H(a) - 1.7)], sh(CON, 0.74), 0, -1, 0); }
   }
-  // ---- railings: steel posts and rails on the parapets
+  { const tm = lmStd({ vertexColors: true, roughness: 0.9, metalness: 0 }, 'sm-deck'), m = TOP.mesh(tm); if (m) { m.renderOrder = -70; m.receiveShadow = true; scene.add(m); } }
+  // ---- the noise barriers on both parapets (photographs 2020): black steel posts every 2 m that rise 3.4 m and bend in
+  // over the road at the top, clear panels between them, a teal handrail on the inside at 1.1 m
+  const glass = new GB(false), POST = hb('#1e2124'), TEAL = hb('#2f6f73'), PAN = hb('#d4e4ea');
+  const bend = [[0, 0.35], [0, 2.2], [0.12, 2.9], [0.4, 3.45], [0.75, 3.8]];   // [inwards, up] over the parapet
   for (const E of [smN, smS]) { const sg = E === smN ? 1 : -1;
-    for (let x = SM.xW; x < SM.xE - 2; x += 2.5) { const x2 = Math.min(SM.xE, x + 2.5), z1 = E(x) + sg * 0.2, z2 = E(x2) + sg * 0.2;
-      lmBar(G, W3(x, z1, H(x) + 0.35), W3(x, z1, H(x) + 1.25), 0.06, RAILC); lmBar(G, W3(x, z1, H(x) + 1.2), W3(x2, z2, H(x2) + 1.2), 0.05, RAILC); lmBar(G, W3(x, z1, H(x) + 0.8), W3(x2, z2, H(x2) + 0.8), 0.035, RAILC); } }
+    const at = (x, k) => { const [u, v] = bend[k]; return W3(x, E(x) + sg * (0.2 + u), H(x) + v); };
+    for (let x = SM.xW; x < SM.xE - 0.5; x += 2) { const x2 = Math.min(SM.xE, x + 2);
+      for (let k = 0; k < bend.length - 1; k++) { lmBar(G, at(x, k), at(x, k + 1), 0.11, POST); polyA(glass, [at(x, k), at(x2, k), at(x2, k + 1), at(x, k + 1)], PAN, 0, 0, sg); }
+      lmBar(G, W3(x, E(x) + sg * 0.32, H(x) + 1.1), W3(x2, E(x2) + sg * 0.32, H(x2) + 1.1), 0.05, TEAL);
+      lmBar(G, at(x, 1), at(x2, 1), 0.04, POST); }
+    lmBar(G, at(SM.xE, 0), at(SM.xE, 1), 0.11, POST); }
+  const gm = lmStd({ vertexColors: true, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide, roughness: 0.08, metalness: 0 }, 'sm-barrier');
+  const gmesh = glass.mesh(gm); if (gmesh) { gmesh.renderOrder = 5; scene.add(gmesh); }
+  /* ---- the noise wall along the slip road from the bridge to Smiltenes iela north (OSM way 893051160, barrier=wall):
+     grey panels 4 m high between steel posts every 4 m, on the ground and the embankment, closing off the houses beyond */
+  { const P = WALL, WG = hb('#8f918d'), WP = hb('#5d6064');
+    for (let i = 0; i < P.length - 1; i++) { const [ax, az] = P[i], [bx, bz] = P[i + 1], L = Math.hypot(bx - ax, bz - az), tx = (bx - ax) / L, tz = (bz - az) / L, nx = -tz, nz = tx, m = Math.max(1, Math.round(L / 4));
+      for (let k = 0; k < m; k++) { const x0 = ax + tx * L * k / m, z0 = az + tz * L * k / m, x1 = ax + tx * L * (k + 1) / m, z1 = az + tz * L * (k + 1) / m;
+        for (const sd of [1, -1]) polyA(G, [[x0 + nx * 0.1 * sd, -0.4, z0 + nz * 0.1 * sd], [x1 + nx * 0.1 * sd, -0.4, z1 + nz * 0.1 * sd], [x1 + nx * 0.1 * sd, 4, z1 + nz * 0.1 * sd], [x0 + nx * 0.1 * sd, 4, z0 + nz * 0.1 * sd]], sh(WG, sd > 0 ? 1 : 0.94), nx * sd, 0, nz * sd);
+        polyA(G, [[x0 - nx * 0.1, 4, z0 - nz * 0.1], [x1 - nx * 0.1, 4, z1 - nz * 0.1], [x1 + nx * 0.1, 4, z1 + nz * 0.1], [x0 + nx * 0.1, 4, z0 + nz * 0.1]], sh(WG, 1.05), 0, 1, 0);
+        box(G, x0, z0, tx, tz, 0.1, 0.16, -0.4, 4.15, WP); }
+      COL.add(ax, az, bx, bz, 0.15, 0); } }
+  /* ---- the lines where the ramps still share the bridge's asphalt: a double centre line from the bridge to where they
+     part, edge lines along both outer edges. Further on the ground between them is the splitter island: their kerbs
+     bound it and round its nose at the ring (streets.js, ringArms) */
+  { const zIn = x => lineZ(IN, x), zOut = x => lineZ(OUT, x), WH = hb('#e8e8e2');
+    let tip = -647; for (let x = -611; x >= -647; x -= 0.5) if (zOut(x) - zIn(x) - 5.5 > 0.3) { tip = x; break; }
+    const strip = (x0, x1, zf, w) => { for (let x = x0; x > x1 + 1e-6; x -= 1.5) { const xb = Math.max(x1, x - 1.5);
+      polyA(G, [[x, 0.035, zf(x) - w / 2], [xb, 0.035, zf(xb) - w / 2], [xb, 0.035, zf(xb) + w / 2], [x, 0.035, zf(x) + w / 2]], WH, 0, 1, 0); } };
+    for (const o of [-0.12, 0.12]) strip(SM.xW, tip, x => (zIn(x) + zOut(x)) / 2 + o, 0.1);
+    strip(SM.xW, -622, x => zIn(x) - 2.4, 0.12); strip(SM.xW, -622, x => zOut(x) + 2.4, 0.12); }
   // ---- the piers: three columns under a cap beam across the deck, every ~30 m, off the tracks
   const rails = []; for (const l of C.l) if (l[0] === 8) { const p = dec(l[2]); for (let i = 0; i < p.length - 2; i += 2) if (Math.max(p[i], p[i + 2]) > SM.xW - 5 && Math.min(p[i], p[i + 2]) < SM.xE + 5) rails.push(p.slice(i, i + 4)); }
   const offRail = (x, z) => rails.every(([ax, az, bx, bz]) => { const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)); return Math.hypot(x - ax - dx * t, z - az - dz * t) > 3.2; });

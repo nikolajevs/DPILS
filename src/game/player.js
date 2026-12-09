@@ -1,5 +1,5 @@
 import { STATE } from '../core/state.js';
-import { COL, inBuilding, inWater, onRoad, shorePush } from '../world/data.js';
+import { COL, POLE_DOWN, inBuilding, inWater, onRoad, shorePush } from '../world/data.js';
 import { terrainH, walkLift } from '../world/terrain.js';
 import { upLow } from '../world/underpass.js';
 import { rbLow } from '../world/bridge-railway.js';
@@ -41,7 +41,7 @@ function freeSpot(x, z) {
 function collide(feet, alt = feet) {
   const high = alt - terrainH(P.x, P.z) > 2.5;   // up on a roof the cars in the street below do not push
   for (let it = 0; it < 2; it++) { const low = upLow(P.x, P.z, feet), rlow = rbLow(P.x, P.z, feet); COL.near(P.x, P.z, 0.45, (id, d, px, pz) => {
-    const tg = COL.s[id * 6 + 5]; if (tg === 1 && low || tg === 2 && !low || tg === 3 && !rlow) return;   // tag 3: the walls under the ends of the railway bridge
+    const tg = COL.s[id * 6 + 5]; if (tg === 1 && low || tg === 2 && !low || tg === 3 && !rlow || tg === POLE_DOWN) return;   // tag 3: the walls under the ends of the railway bridge; a knocked pole lies on the ground (src/world/poles.js)
     if (!archWallBlocks(tg, px, pz, alt)) return;
     if (alt >= wallTop(id) - 0.05) return;
     const Rr = 0.45 + COL.s[id * 6 + 4]; if (d >= Rr || d < 1e-5) return; const k = (Rr - d) / d; P.x += (P.x - px) * k; P.z += (P.z - pz) * k;

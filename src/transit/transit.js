@@ -5,7 +5,8 @@ import { TOD } from '../render/lighting.js';
 import { P } from '../game/player.js';
 import { vbGround } from '../world/bridge-vienibas.js';
 import { upUnder } from '../world/underpass.js';
-import { COL, LINES, inBuilding, matPlain } from '../world/data.js';
+import { CARROAD, COL, LINES, inBuilding, matPlain } from '../world/data.js';
+import { addPole, poleSpot, rangeFall } from '../world/poles.js';
 import { LINE } from '../world/palette.js';
 import { buildNet, dDir, laneRoute, matchShape, nearOn, routeAt } from './route-match.js';
 import { TRN, buildTrains, updateTrains } from './trains.js';
@@ -36,7 +37,7 @@ function mergeFeeds(a, b) {
 }
 const TR = mergeFeeds(window.TRANSIT || null, window.INTERCITY || null);
 const DAY0 = Date.UTC(2026, 0, 1) / 864e5;
-const CARROAD = new SegGrid(30), TRAMGRID = new SegGrid(20);
+const TRAMGRID = new SegGrid(20);   // CARROAD: src/world/data.js
 const SPEEDS = [1, 10, 60];   // the clock of the live schedule runs at ×1; the faster steps belonged to the removed walk
 const TX = { ok: false, day: 0, sec: 0, si: 0, live: true, scan: 0, resync: 0, shapes: [], pats: [], trips: [], svc: [], dayMin: 0, dayMax: 0, stopRefs: [], act: [], placed: [], trams: 0, buses: 0, glow: [] };
 function rigaNow() {
@@ -225,9 +226,10 @@ async function buildTransit() {
    track runs in, or 2.5 m off a track on its own: the roof (0.88 m to either side of the middle) then clears the tram
    (1.24 m to either side of the track) by 0.38 m — 2 m off, it reached into the car and stood over the platform's edge
    (the stops by Vienības nams); moved along the kerb (up to 8 m) off a house or another carriageway, else only the
-   pole. One per stop of the feed, none within 6 m of another. */
+   pole. One per stop of the feed, none within 6 m of another. The pole with its sign stands off every carriageway
+   (moved along the kerb, or left out) and is a mesh of its own: a car knocks it down (src/world/poles.js). */
 function buildStops() {
-  const b = new GB(false), POSTC = hb('#4b5054'), ROOF = hb('#5c646a'), GLASSC = hb('#9fb3ba'), BENCH = hb('#7a5a40'), SIGNB = hb('#1d5ca6'), SIGNT = hb('#c0262d');
+  const b = new GB(false), bp = new GB(false), poles = [], POSTC = hb('#4b5054'), ROOF = hb('#5c646a'), GLASSC = hb('#9fb3ba'), BENCH = hb('#7a5a40'), SIGNB = hb('#1d5ca6'), SIGNT = hb('#c0262d');
   const placed = [], s6 = CARROAD.s;
   const onCarriage = (x, z) => { let on = false; CARROAD.near(x, z, 12, (id, d) => { if (d < s6[id * 6 + 4] + 0.4) on = true; }); return on; };
   TR.stops.forEach((st, si) => {
@@ -252,7 +254,8 @@ function buildStops() {
     let ok = false; for (const sft of [0, 2, -2, 4, -4, 6, -6, 8, -8]) { const x = cx + tx * sft, z = cz + tz * sft; if (!inBuilding(x, z) && !inBuilding(x + rx * 0.8, z + rz * 0.8) && !onCarriage(x, z)) { cx = x; cz = z; ok = true; break; } }
     placed.push([cx, cz]);
     const lift = walkH(cx, cz); STATE.GBC = () => lift;   // the shelter and its pole stand on the raised sidewalk
-    const pole = (x, z) => { lathe(b, x, z, 0, [[0.045, 0], [0.045, 2.95]], 6, 0, POSTC); box(b, x, z, tx, tz, 0.02, 0.24, 2.45, 2.93, sign); COL.add(x, z, x + 0.01, z, 0.08, 0); };
+    const pole = (x0, z0) => { const q = poleSpot(x0, z0, 0.045, tx, tz, (x, z) => !inBuilding(x, z), 6); if (!q) return; const [x, z] = q, v0 = bp.v;
+      lathe(bp, x, z, 0, [[0.045, 0], [0.045, 2.95]], 6, 0, POSTC); box(bp, x, z, tx, tz, 0.02, 0.24, 2.45, 2.93, sign); poles.push([x, z, lift, v0, bp.v]); };
     if (!ok) { pole(cx - rx * 1.2, cz - rz * 1.2); return; }
     box(b, cx + rx * 0.68, cz + rz * 0.68, tx, tz, 2.0, 0.035, 0.12, 2.28, GLASSC);
     box(b, cx, cz, tx, tz, 2.15, 0.88, 2.3, 2.42, ROOF);
@@ -264,6 +267,9 @@ function buildStops() {
   });
   STATE.GBC = null;
   const m = b.mesh(matPlain); if (m) { m.castShadow = m.receiveShadow = true; scene.add(m); }
+  const pm = bp.mesh(matPlain); if (!pm) return;   // the poles keep their own geometry (not batched), so a knocked one turns its vertices
+  pm.castShadow = pm.receiveShadow = true; pm.userData.moves = true; scene.add(pm);
+  for (const [x, z, y0, v0, v1] of poles) addPole(x, z, 0.08, rangeFall([{ geo: pm.geometry, v0, v1, nrm: true }], x, y0, z, 2.95, 0.045));
 }
 function scanActive() {
   const s = TX.sec, act = []; let trams = 0, buses = 0, coaches = 0;
