@@ -4,10 +4,12 @@ import { HX, HY, reduceMotion } from '../core/env.js';
 import { CAR_SPEED, POST, scene } from '../render/renderer.js';
 import { worldSpace } from '../render/world-space.js';
 import { modelTextures } from '../render/shrink.js';
+import { addMover } from '../render/lamp-shadows.js';
 import { CARS } from '../../server/combat.mjs';
-import { CAR_SPEC, ENTER_R, driveStep, exitSpots, gearRpm, isCarKind, pushOut, seatOf, toWorld, wheelSpots } from '../../server/vehicles.mjs';
+import { CAR_SPEC, ENTER_R, driveStep, exitSpots, gearRpm, groundPose, isCarKind, pushOut, seatOf, toWorld, wheelSpots } from '../../server/vehicles.mjs';
 import { COL, ROAD, inBuilding, inWater, onRoad, shorePush } from '../world/data.js';
 import { terrainH, walkLift } from '../world/terrain.js';
+import { wheelGround } from '../world/road-surface.js';
 import { archWallBlocks } from '../world/rigas-arch-profile.mjs';
 import { upLow } from '../world/underpass.js';
 import { rbLow } from '../world/bridge-railway.js';
@@ -15,6 +17,7 @@ import { wallTop } from '../buildings/roofs.js';
 import { P, keys, touch } from './player.js';
 import { SET, keyName } from './settings.js';
 import { VEH } from './veh-col.js';
+import { makeCarContact, placeCarContact } from './car-contact.js';
 import { tyrePuff } from './nades.js';
 
 /* ---------- the cars of the players: driving the car of the garage (server/vehicles.mjs, game.mjs) ----------
@@ -73,7 +76,7 @@ function partsOf(m) {   // the nodes tools/car.mjs leaves apart: the four wheels
   for (const w of wheels) if (w) w.rotation.order = 'YZX';   // rolled about the axle, then steered
   const steer = m.getObjectByName('steer'), ax = root && root.userData.steerAxis ? new THREE.Vector3(...root.userData.steerAxis).normalize() : null;
   const sway = [m.getObjectByName('body'), steer].filter(Boolean).map(o => ({ o, p: o.position.clone(), q: o.quaternion.clone() }));   // what sits on the springs: the body (and in it the steering wheel)
-  return { wheels, steer: steer && ax ? steer : null, ax, sway };
+  return { wheels, wheelR: root?.userData.wheelR, steer: steer && ax ? steer : null, ax, sway };
 }
 function carOf(id, kind) {
   let c = cars.get(id);
@@ -81,7 +84,10 @@ function carOf(id, kind) {
   if (!c) {
     c = { id, kind, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, v: 0, vl: 0, steer: 0, spin: 0, spinR: 0, slip: 0, vy: 0, air: false, wy: null, driver: 0, buf: [], g: new THREE.Group(), parts: null, eng: null,
       sw: [0, 0, 0, 0], pv: 0, pyaw: 0, ax: 0, ay: 0, trk: [{ on: false }, { on: false }], fxT: 0 };
-    c.g.visible = false; c.g.name = 'car-' + kind; scene.add(c.g); cars.set(id, c);
+    const spec = CAR_SPEC[kind];
+    c.contact = makeCarContact(spec);
+    c.g.visible = false; c.g.name = 'car-' + kind; c.g.userData.noProbe = true;
+    scene.add(c.g, c.contact); addMover(c.g, Math.hypot(-spec.x0, spec.hw, spec.h)); cars.set(id, c);
     model(kind).then(t => { if (!t || cars.get(id) !== c) return; const m = t.clone(true); c.g.add(m); c.parts = partsOf(m); });
   }
   return c;
@@ -89,7 +95,8 @@ function carOf(id, kind) {
 function removeCar(id) {
   const c = cars.get(id); if (!c) return;
   if (CAR.me === c) leaveSeat();
-  scene.remove(c.g); engineStop(c.eng); c.eng = null; cars.delete(id); rebuildDrivers();
+  scene.remove(c.g, c.contact); c.contact.geometry.dispose(); c.contact.material.dispose();
+  engineStop(c.eng); c.eng = null; cars.delete(id); rebuildDrivers();
 }
 function rebuildDrivers() { drivers.clear(); for (const c of cars.values()) if (c.driver) drivers.add(c.driver); }
 
@@ -107,7 +114,14 @@ function place(c) {
   VY.crossVectors(VZ, VX).normalize(); VZ.crossVectors(VX, VY).normalize();
   c.g.quaternion.setFromRotationMatrix(MB.makeBasis(VX, VY, VZ)); c.g.position.set(c.x, c.y, c.z); c.g.visible = true;
   const p = c.parts; if (!p) return;
-  for (let i = 0; i < 4; i++) { const w = p.wheels[i]; if (!w) continue; w.rotation.y = i < 2 ? c.steer : 0; w.rotation.z = -(i < 2 ? c.spin : c.spinR); }   // the rear wheels spin up in a burnout, stand locked by the handbrake
+  const spec = CAR_SPEC[c.kind], travel = 0.06 + 0.55 * spec.clear;
+  for (let i = 0; i < 4; i++) {
+    const w = p.wheels[i]; if (!w) continue;
+    const baseY = c.y + w.position.x * VX.y + w.position.z * VZ.y;
+    const stroke = c.air ? -travel : c.wy ? (c.wy[i] - baseY) / VY.y : 0;
+    w.position.y = (p.wheelR ?? spec.wheelR) + THREE.MathUtils.clamp(stroke, -travel, travel);
+    w.rotation.y = i < 2 ? c.steer : 0; w.rotation.z = -(i < 2 ? c.spin : c.spinR);
+  }
   // the body leans on its springs: out of a turn, back at the gas, onto its nose at the brake (sw: the roll and the pitch, kept by swayTick)
   QS.setFromEuler(EU.set(c.sw[0], 0, c.sw[1])); PIV.set(0, CAR_SPEC[c.kind].belt * 0.55, 0);
   for (const s of p.sway) {
@@ -131,7 +145,8 @@ function carMsg(a) {
   const [id, kind, x, y, z, yaw, pitch, roll, d] = a, c = carOf(id, kind), me = H.me();
   c.driver = d || 0; rebuildDrivers();
   if (CAR.me === c) { if (c.driver === me) return; leaveSeat(); }   // the server let go of me (a death, a respawn): out of the seat
-  Object.assign(c, { x, y, z, yaw, pitch, roll, v: 0, steer: 0 }); c.buf.length = 0;
+  Object.assign(c, { x, y, z, yaw, pitch, roll, v: 0, vl: 0, steer: 0, slip: 0, wy: null, air: false, pyaw: yaw, pv: 0 }); c.buf.length = 0;
+  c.trk[0].on = c.trk[1].on = false;
   if (c.driver && c.driver === me && CAR.wantIn) takeSeat(c);   // the server put me behind the wheel
 }
 function carGone(id) { removeCar(id); }
@@ -162,7 +177,7 @@ function carSpawned() {
   const own = cars.get(H.me());
   if (own && (own.driver || Math.hypot(own.x - P.x, own.z - P.z) < 120)) return;
   const s = parkSpot(CAR.kind);
-  if (s) H.send({ t: 'park', x: +s.x.toFixed(2), y: +s.y.toFixed(2), z: +s.z.toFixed(2), yaw: +s.yaw.toFixed(3) });
+  if (s) H.send({ t: 'park', x: r2(s.x), y: r2(s.y), z: r2(s.z), yaw: r3(s.yaw), pitch: r3(s.pitch), roll: r3(s.roll) });
 }
 
 /* ---------- where the car can stand ---------- */
@@ -178,11 +193,11 @@ function fits(c) {
     COL.near(x, z, S.hw + 0.8, (id, d) => { if (!wall && d < S.hw + 0.25 + COL.s[id * 6 + 4] && c.y + S.clear < wallTop(id)) wall = true; });
   }
   if (wall) return false;
-  const hs = wheelSpots(c).map(([x, z]) => walkLift(x, z, c.y));
+  const hs = wheelSpots(c).map(([x, z]) => wheelGround(x, z, c.y));
   if (Math.max(...hs) - Math.min(...hs) > 0.45) return false;
   for (const o of cars.values()) if (o !== c && Math.hypot(o.x - c.x, o.z - c.z) < 5.5) return false;
   if (Math.hypot(P.x - c.x, P.z - c.z) < 2.6) return false;   // not on the player himself
-  c.y = (hs[0] + hs[1] + hs[2] + hs[3]) / 4; return true;
+  Object.assign(c, groundPose(S, hs)); return true;
 }
 // by the kerb of the street nearest a point: the right-hand side, along the street (the nearest segment of ROAD)
 function kerbside(t) {
@@ -282,7 +297,7 @@ function carCollide(c) {
     c.x += sx - cx; c.z += sz - cz;
   }
   for (const o of VEH) {   // the other cars: the circles of the two bodies apart
-    if (Math.abs(o.x - c.x) > 10 || Math.abs(o.z - c.z) > 10) continue;
+    if (o === c || Math.abs(o.x - c.x) > 10 || Math.abs(o.z - c.z) > 10) continue;
     const So = CAR_SPEC[o.kind];
     for (const lx of L) for (const ox of [So.x1 - So.hw, (So.x0 + So.x1) / 2, So.x0 + So.hw]) {
       const [cx, cz] = toWorld(c, lx, 0), [qx, qz] = toWorld(o, ox, 0), d = Math.hypot(cx - qx, cz - qz), R = r + So.hw;
@@ -301,7 +316,7 @@ function inHouse(c) {
   }
   return false;
 }
-const ENV = { ground: (x, z, prev) => walkLift(x, z, prev), road: (x, z) => onRoad(x, z, 1.5), collide: carCollide, blocked: inHouse };
+const ENV = { ground: wheelGround, road: (x, z) => onRoad(x, z, 0), collide: carCollide, blocked: inHouse };
 const clamp1 = v => Math.max(-1, Math.min(1, v));
 // the frame of the driver (instead of the walk, src/game/loop.js)
 function carDrive(dt) {
@@ -345,7 +360,7 @@ function carCam(cam, dt) {
 }
 // what the state message carries for the driver: the car's pose and motion
 const r2 = v => +v.toFixed(2), r3 = v => +v.toFixed(3);
-function carState() { const c = CAR.me; return c ? [r2(c.x), r2(c.y), r2(c.z), r3(c.yaw), r3(c.pitch), r3(c.roll), r2(c.v), r3(c.steer), r2(c.slip || 0)] : undefined; }
+function carState() { const c = CAR.me; return c ? [r2(c.x), r2(c.y), r2(c.z), r3(Math.atan2(Math.sin(c.yaw), Math.cos(c.yaw))), r3(c.pitch), r3(c.roll), r2(c.v), r3(c.steer), r2(c.slip || 0)] : undefined; }
 const driving = () => !!CAR.me;
 const carHidden = id => drivers.has(id);
 
@@ -452,7 +467,7 @@ function wheelFx(c, dt) {
   c.fxT += dt * (road ? 34 : 18) * amt;
   while (c.fxT >= 1) {
     c.fxT -= 1;
-    const [x, z] = W[2 + (Math.random() < 0.5 ? 0 : 1)], y = (c.wy ? Math.min(c.wy[2], c.wy[3]) : c.y), col = road ? SMK : DUST;
+    const wheel = Math.random() < 0.5 ? 2 : 3, [x, z] = W[wheel], y = c.wy?.[wheel] ?? c.y, col = road ? SMK : DUST;
     tyrePuff({ x: x + rnd(-0.2, 0.2), y: y + 0.25, z: z + rnd(-0.2, 0.2), vx: vx * 0.25 + rnd(-0.6, 0.6), vy: rnd(0.3, 0.9), vz: vz * 0.25 + rnd(-0.6, 0.6), drag: 1.3, rise: 0.35, wind: 1,
       life: rnd(1.6, 2.8) * (road ? 1 : 0.8), s0: 0.5, s1: rnd(2.4, 3.6) * (road ? 1 : 0.8), grow: 2.5, roll: rnd(0, 6.28), spin: rnd(-0.4, 0.4), c0: col[0], c1: col[1],
       op: (road ? 0.2 + 0.3 * amt : 0.16 + 0.2 * amt), fin: 0.08, fout: 0.35, frame: (Math.random() * 3) | 0, floor: y });
@@ -494,6 +509,7 @@ function carTick(dt) {
   if (CAR.wantIn && now - CAR.wantIn > 2000) CAR.wantIn = 0;   // the server said no (the car taken, too far): forget the ask
   VEH.length = 0;
   for (const c of cars.values()) {
+    const near = Math.abs(c.x - P.x) < 80 && Math.abs(c.z - P.z) < 80;
     if (c !== CAR.me) {
       if (c.driver && c.buf.length) {
         const b = c.buf; let p = b[b.length - 1];
@@ -507,6 +523,11 @@ function carTick(dt) {
       }
       const R = CAR_SPEC[c.kind].wheelR; c.spin = (c.spin + c.v * dt / R) % (Math.PI * 2); c.spinR = (c.spinR + (c.v + Math.sign(c.v || 1) * c.slip * 6) * dt / R) % (Math.PI * 2);
       if (dt > 0) { const k = Math.min(1, dt * 6), dy = Math.atan2(Math.sin(c.yaw - c.pyaw), Math.cos(c.yaw - c.pyaw)); c.ax += ((c.v - c.pv) / dt - c.ax) * k; c.ay += (c.v * dy / dt - c.ay) * k; }
+      if (!near) c.wy = null;
+      else if (!c.wy || c.x !== c.g.position.x || c.y !== c.g.position.y || c.z !== c.g.position.z || c.yaw !== c.pyaw) {
+        c.wy = wheelSpots(c).map(([x, z]) => wheelGround(x, z, c.y));
+        c.air = c.wy.every(h => c.y - h > 0.4);
+      }
       c.pv = c.v; c.pyaw = c.yaw;
       VEH.push(c);
       // the engine of another's car on the move, heard within 70 m
@@ -516,6 +537,7 @@ function carTick(dt) {
     }
     swayTick(c, dt); wheelFx(c, dt);
     place(c);
+    placeCarContact(c.contact, c, near);
   }
   const c = CAR.me;
   if (c) {

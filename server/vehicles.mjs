@@ -99,6 +99,13 @@ export function pushOut(c, x, z, r, feet = null) {
 }
 // the four contacts of the wheels: front left, front right, rear left, rear right — x, z on the map
 export function wheelSpots(c) { const S = CAR_SPEC[c.kind], h = S.wb / 2, t = S.track / 2; return [toWorld(c, h, -t), toWorld(c, h, t), toWorld(c, -h, -t), toWorld(c, -h, t)]; }
+export function groundPose(spec, [fl, fr, rl, rr]) {
+  return {
+    y: (fl + fr + rl + rr) / 4,
+    pitch: Math.atan2((fl + fr - rl - rr) / 2, spec.wb),
+    roll: Math.atan2((fr + rr - fl - rl) / 2, spec.track),
+  };
+}
 
 /* ---------- the drive ----------
    c: the car { kind, x, y, z, yaw, v (m/s along its nose, negative backwards), vl (m/s sideways, + to the left: the
@@ -157,18 +164,15 @@ export function driveStep(c, inp, dt, env) {
   const frontMu = S.muOff + (S.mu - S.muOff) * frontRoad, rearMu = S.muOff + (S.mu - S.muOff) * rearRoad;
   const offRoad = 1 - (frontRoad + rearRoad) / 2;
   const u0 = c.v;
-  /* the steering, turned at the speed of the hands. Gripping: less lock the faster the car goes (a key is all or
-     nothing), the wheels leaning a little where the front axle goes (the self-aligning of the tyres). Sliding: the
-     wheels follow the front axle by themselves (the countersteer, up to the drift lock S.lock), and the hands set how
-     far into the turn they point past it — nothing held: a little, and the drift holds (the gas sets its angle); against
-     the slide: a little out, and the angle closes; into the turn: the full lock, and the angle opens */
+  // Self-align the front wheels progressively as the front axle slips. Releasing the steering unwinds a slide.
   const bf = u0 > 1.5 ? Math.atan2(c.vl + c.r * a, u0) * Math.min(1, (u0 - 1.5) / 2.5) : 0;   // where the front axle goes, off the nose (faded in from a crawl)
   // Full lock for parking. At speed a held key asks for a radius the tyres can actually follow (v² / lateral acceleration).
   const sMax = Math.atan(1 / (1 / Math.tan(S.steer) + u0 * u0 / (L * GT * frontMu * 1.15)));
   const sl = clamp((Math.abs(bf) - 0.05) / 0.15, 0, 1);   // 0: the tyres grip, 1: the car slides
-  const af = str * Math.max(sMax, 0.16);   // steer past the direction of travel to open a drift, or against it to close it
+  const gripSteer = str * sMax + bf * (str ? 0.5 : 0.85);
+  const slideSteer = bf + str * Math.max(sMax, 0.16);
   const lim = S.steer + (S.lock - S.steer) * sl;
-  const want = clamp(str * sMax + bf * (str ? 0.5 : 0.85) + (bf + af - str * sMax - bf * (str ? 0.5 : 0.85)) * sl, -lim, lim);
+  const want = clamp(gripSteer + (slideSteer - gripSteer) * sl, -lim, lim);
   const steerStep = (sMax * (str ? 4 : 6) + 3 * sl) * dt;
   c.steer += clamp(want - c.steer, -steerStep, steerStep);
   /* the gearbox: an automatic; the reverse from a crawl with the brake held. It changes up by the road's speed, not by
@@ -318,8 +322,7 @@ export function driveStep(c, inp, dt, env) {
   c.rpm = Math.min(S.red + 120, engine((c.gear < 0 ? Math.abs(c.v) + Math.max(0, c.ws) : Math.max(0, c.v + c.ws)) * kr)[0]);
   c.cut = thr > 0.05 && c.gear >= 0 && c.rpm > S.red - 60;
   // the body over the four wheels: the height, the pitch and the roll of the plane they touch
-  const [h0, h1, h2, h3] = c.wy, gy = (h0 + h1 + h2 + h3) / 4;
-  const pitchT = Math.atan2((h0 + h1) / 2 - (h2 + h3) / 2, S.wb), rollT = Math.atan2((h1 + h3) / 2 - (h0 + h2) / 2, S.track);
+  const { y: gy, pitch: pitchT, roll: rollT } = groundPose(S, c.wy);
   const y0 = c.y;
   if (c.air || c.y - gy > 0.4) {   // in the air: off a ledge, over a ramp's lip
     if (!c.air) { c.air = true; c.vy = Math.max(0, c.gv || 0); }

@@ -8,7 +8,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
-| Codex | codex/car-road-contact | Сцепление, управляемость, контакт колёс и тень автомобиля | server/vehicles.mjs, src/game/vehicles.js, src/world/cars.js, tools/car-test.mjs, docs/game.md |
+| Codex | codex/car-road-contact | Сцепление, управляемость, контакт колёс и тень автомобиля | server/vehicles.mjs, server/game.mjs, src/game/vehicles.js, src/game/car-contact.js, src/world/streets.js, tools/car-test.mjs, docs/game.md |
 | Claude | claude/magical-hamilton-fh8tt9 | Фото-текстуры земли (трава, асфальт, брусчатка, гравий) | src/render/textures.js, textures/detail_*.webp |
 
 ## Автономный цикл улучшений
