@@ -12,6 +12,7 @@ import { lmClear, lmL } from './core.js';
 import { HF, RF } from './hospital.js';
 import { spwNoTree } from './speedway.js';
 import { fuelNoTree } from './fuel.js';
+import { addPole } from '../world/poles.js';
 
 /* ---- the car parks of the city (parking.js, from OpenStreetMap: every amenity=parking with its aisles and spaces) ----
    - the ground by its surface: asphalt, concrete, paving, gravel or earth, grass pavers; a low kerb where it borders
@@ -218,7 +219,7 @@ function lmParking(K) {
     box(G, x + fx * 0.08, z + fz * 0.08, tx, tz, 0.28, 0.005, 1.75, 2.31, BLUE);
     const P = (a, b, y0, y1) => box(G, x + fx * 0.09 + tx * (a + b) / 2, z + fz * 0.09 + tz * (a + b) / 2, tx, tz, (b - a) / 2, 0.004, y0, y1, WHITE);
     P(-0.13, -0.06, 1.83, 2.23); P(-0.06, 0.06, 2.16, 2.23); P(-0.06, 0.06, 1.99, 2.06); P(0.06, 0.12, 2.0, 2.22);
-    COL.add(x, z, x + 0.01, z, 0.06, 0); H.add([x, z, 1, 0, 0.3, 0.3]);
+    addPole(x, z, 0.06); H.add([x, z, 1, 0, 0.3, 0.3]);   // a car drives through the sign's pole (src/world/poles.js)
   }
   for (const [k, x, z, dx, dz] of D.gates) { if (!byData.has(k)) continue; const nx = -dz, nz = dx, hx = x + nx * 2.3, hz = z + nz * 2.3;
     box(G, hx, hz, dx, dz, 0.16, 0.16, 0, 1.05, hb('#e4e2dc')); box(G, hx, hz, dx, dz, 0.18, 0.18, 0.75, 1.05, RED);

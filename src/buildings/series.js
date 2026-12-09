@@ -9,7 +9,7 @@ import { PU } from '../render/cityprobe.js';
 import { GLASS_GLSL, MU, addMirrorWall, glassLights } from '../render/mirror.js';
 import { box, polyA } from '../core/geometry.js';
 import { area2, hb, obb, offsetRing, pick, reversed, rnd, sh } from '../core/util.js';
-import { COL, ROAD } from '../world/data.js';
+import { COL, ROAD, onCarriage } from '../world/data.js';
 import { walkSlab } from '../world/walkgrid.js';
 import { addLight } from '../world/lamp-light.js';
 import { lmBar } from '../landmarks/helpers.js';
@@ -343,11 +343,13 @@ function eBox(G, E, s0, s1, d0, d1, y0, y1, col, faces = 'FLRT') {
 // one entrance: c the middle of the door on the wall, (ux, uz) along the wall, (nx, nz) out of it, St the block's serEntStyle
 function serEntrance(G, c, ux, uz, nx, nz, St, id, k) {
   const E = { x: c[0], z: c[2], ux, uz, nx, nz }, P = (s, d, y) => [E.x + ux * s + nx * d, y, E.z + uz * s + nz * d], key = id * 7 + k;
-  const { hp, pw, pd, yc, sup, fw, fd, fc, conc, sheet, steel } = St, ow = 0.75, oh = 2.3, fo = ow + fw;   // the half width and height of the opening, the outer edge of its frame
+  const { hp, pw, pd, yc, fw, fd, fc, conc, sheet, steel } = St, ow = 0.75, oh = 2.3, fo = ow + fw;   // the half width and height of the opening, the outer edge of its frame
   // the porch stands with the house; on a slope its foot reaches down to the ground (base − terrain: g0 of buildBuildings)
   const g0 = STATE.GBC, lift = (s, d) => { const p = P(s, d, 0); return g0 ? g0(p[0], 1, p[2]) : 0; };
   const drop = Math.max(-hp, lift(0, pd + 0.5)), R = hp + drop, n = R < 0.08 ? 0 : Math.min(14, Math.max(1, Math.round(R / 0.16))), r = n ? R / n : 0, td = n > 6 ? 0.28 : 0.3;
   const ybot = -Math.max(0, drop) - 0.35, hw = pw / 2;
+  // a canopy's posts would stand on a carriageway (a yard road drawn along the house): it hangs on brackets instead
+  const sup = St.sup === 0 && [-1, 1].some(s => { const q = P(s * (hw - 0.12), pd - 0.12, 0); return onCarriage(q[0], q[2], 0.3); }) ? 1 : St.sup;
   if (g0) STATE.GBC = (x, y, z) => g0(x, 1, z);
   const slab = (s0, s1, d0, d1, y) => { const h = y + lift((s0 + s1) / 2, (d0 + d1) / 2); if (h > 0.02) walkSlab([P(s0, d0, 0), P(s1, d0, 0), P(s1, d1, 0), P(s0, d1, 0)].flatMap(p => [p[0], p[2]]), h); };
   // the landing and the flight down from it; each tread is a slab the body stands on

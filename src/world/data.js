@@ -14,6 +14,11 @@ import { inWaterPolys, waterAtRaster, waterRaster } from './water-mask.mjs';
 /* ---------- world data kept for map, collisions and lookups ---------- */
 const AREAS = [], LINES = [], BLD = [], WATER = [];
 const ROAD = new SegGrid(40), COL = new SegGrid(20), BGRID = new Map(), STREAM = new SegGrid(20);
+/* the carriageways: the streets and service roads a car drives (line classes 0–4), each segment at the half-width of
+   its asphalt (src/world/streets.js fills it). COL tags of the poles the cars meet (src/world/poles.js): POLE_TAG —
+   a pole a car knocks down or drives through, the walk is stopped by it as by a wall; POLE_DOWN — a knocked pole lying
+   on the ground, nothing stops there */
+const CARROAD = new SegGrid(30), POLE_TAG = 6, POLE_DOWN = 7;
 const TRAMLINES = [];
 // the building whose footprint holds the point and is solid at height y (for the line of fire, the body and the
 // walkable grid alike). y defaults to 1 m — a standing body. b.base is the underside of the solid part: a canopy on
@@ -41,6 +46,8 @@ function wetTree(x, z) {
   if (v === 2 && (inWater(x, z) || inWater(x + 1.2, z) || inWater(x - 1.2, z) || inWater(x, z + 1.2) || inWater(x, z - 1.2))) return true;
   let wet = false; STREAM.near(x, z, 6, (id, d) => { if (d < STREAM.s[id * 6 + 4] + 1.0) wet = true; }); return wet;
 }
+// (x, z) on a carriageway or within r of its edge
+function onCarriage(x, z, r = 0) { let on = false; CARROAD.near(x, z, 16, (id, d) => { if (d < CARROAD.s[id * 6 + 4] + r) on = true; }); return on; }
 function onRoad(x, z, margin) { let ok = false; ROAD.near(x, z, 14, (id, d) => { if (d < ROAD.s[id * 6 + 4] + margin) ok = true; }); return ok; }
 /* the shore as a contour: the water polygons' outer edges in a segment grid, built once. A capsule that steps into
    deep water is pushed back out along the bank's normal (shorePush) instead of being teleported to where it stood,
@@ -81,4 +88,4 @@ async function makeMaterials() {
   M_MARK = std({ vertexColors: true, roughness: 0.8, metalness: 0, depthWrite: false }, 'mark'); M_MARK.userData.nearOnly = 1;   // a touch screen draws the markings only as far as the detail of the houses (src/render/near.js)
 }
 
-export { AREAS, BGRID, BLD, COL, LINES, M_ASPH, M_BALLAST, M_DIRT, M_LAND, M_MARK, M_PAVE, M_STREAM, ROAD, STREAM, TRAMLINES, WATER, WMASK, buildingAt, inBuilding, inWater, makeMaterials, matBank, matFac, matGold, matPlain, matRoof, onRoad, shorePush, waterAt, waterMask, wetTree };
+export { AREAS, BGRID, BLD, CARROAD, COL, LINES, M_ASPH, M_BALLAST, M_DIRT, M_LAND, M_MARK, M_PAVE, M_STREAM, ROAD, STREAM, TRAMLINES, WATER, WMASK, buildingAt, inBuilding, inWater, makeMaterials, matBank, matFac, matGold, matPlain, matRoof, onCarriage, onRoad, POLE_DOWN, POLE_TAG, shorePush, waterAt, waterMask, wetTree };

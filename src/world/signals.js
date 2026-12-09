@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { SIGNALS } from './street-tags.js';
-import { COL, inBuilding, matPlain } from './data.js';
+import { inBuilding, matPlain } from './data.js';
+import { addPole, poleSpot, rangeFall } from './poles.js';
 import { STATE } from '../core/state.js';
 import { U, hook, scene } from '../render/renderer.js';
 import { GB, box, lathe, polyA } from '../core/geometry.js';
@@ -14,7 +15,9 @@ import { hb } from '../core/util.js';
    of the carriageway, on a pair of one-way carriageways the one on the right. Each approach gets a stop line across the
    lanes coming in, 1.2 m before the carriageway it crosses or 0.8 m before the zebra in front of it, and a signal on a
    post at the right kerb by the stop line, facing the drivers: three lenses that go through the cycle below (they glow
-   the same by day and night). At the signalled zebras pedestrian signals stand at both kerbs. */
+   the same by day and night). At the signalled zebras pedestrian signals stand at both kerbs. A post that would stand
+   on the asphalt of another street is slid along its own (along the approach, or along the zebra's street) off it, or
+   left out; a car knocks it down — the post with its head and lenses falls about its foot (src/world/poles.js). */
 function buildSignals(sorted, ZR, ZB, marks, WHITE, N18, outFil = null) {   // outFil: a post on the asphalt of a rounded corner moved back onto the sidewalk (src/world/streets.js)
   // the junctions: signal nodes chained within 35 m
   const par = SIGNALS.map((_, i) => i), root = i => par[i] === i ? i : (par[i] = root(par[i]));
@@ -25,6 +28,7 @@ function buildSignals(sorted, ZR, ZB, marks, WHITE, N18, outFil = null) {   // o
   const DIM = { r: hb('#3d1713'), a: hb('#3b2d12'), g: hb('#12301d') }, LIT = { r: [255, 38, 26], a: [255, 168, 24], g: [40, 255, 130] };
   const ROLE = { A: 0.2, B: 0.4, PA: 0.6, PB: 0.8 }, COLR = { r: 0.25, a: 0.5, g: 0.75 };
   const s = ZR.s; let offset = 0;   // the junction's place in the cycle, a fraction of it
+  const posts = [];   // per signal: its foot, height and vertices in the post and lens builders (the fall)
   // painted shapes on the road (corners [x, z] in order around)
   const quad = (a, b, c, d) => { const v = marks.v; for (const p of [a, b, c, d]) marks.vert(p[0], 0, p[1], 0, 1, 0, WHITE); marks.triUp(v, v + 1, v + 2); marks.triUp(v, v + 2, v + 3); };
   const tri = (a, b, c) => { const v = marks.v; for (const p of [a, b, c]) marks.vert(p[0], 0, p[1], 0, 1, 0, WHITE); marks.triUp(v, v + 1, v + 2); };
@@ -52,7 +56,8 @@ function buildSignals(sorted, ZR, ZB, marks, WHITE, N18, outFil = null) {   // o
   function signal(bx, bz, fx, fz, ped, role) {
     if (outFil) [bx, bz] = outFil(bx, bz, 0.6);
     if (inBuilding(bx, bz)) return;
-    const lift = walkH(bx, bz);   // the post stands on the raised sidewalk
+    const spot = poleSpot(bx, bz, 0.07, ped ? -fz : fx, ped ? fx : fz, (x, z) => !inBuilding(x, z), 6); if (!spot) return; [bx, bz] = spot;
+    const lift = walkH(bx, bz), p0 = post.v, l0 = lens.v;   // the post stands on the raised sidewalk
     const y0 = (ped ? 1.95 : 2.3) + lift, y1 = (ped ? 2.65 : 3.4) + lift, hx = bx + fx * 0.05, hz = bz + fz * 0.05;
     lathe(post, bx, bz, lift, [[0.07, 0], [0.06, y1 + 0.15]], 6, 0, POLE);
     box(post, hx, hz, fx, fz, 0.12, ped ? 0.14 : 0.17, y0, y1, HEAD);
@@ -60,7 +65,7 @@ function buildSignals(sorted, ZR, ZB, marks, WHITE, N18, outFil = null) {   // o
     const lx = hx + fx * 0.125, lz = hz + fz * 0.125;
     if (ped) { lensAt(lx, 2.45 + lift, lz, fx, fz, 0.1, 'r', role); lensAt(lx, 2.15 + lift, lz, fx, fz, 0.1, 'g', role); }
     else { lensAt(lx, 3.12 + lift, lz, fx, fz, 0.11, 'r', role); lensAt(lx, 2.85 + lift, lz, fx, fz, 0.11, 'a', role); lensAt(lx, 2.58 + lift, lz, fx, fz, 0.11, 'g', role); }
-    COL.add(bx, bz, bx + 0.01, bz, 0.12, 0);
+    posts.push([bx, bz, lift, y1 + 0.15, p0, post.v, l0, lens.v]);
   }
   // the lines of the streets near (cx, cz): each with its point nearest the junction
   function approaches(cx, cz) {
@@ -149,12 +154,17 @@ function buildSignals(sorted, ZR, ZB, marks, WHITE, N18, outFil = null) {   // o
     }
   });
   roundabouts(sorted, ZB, quad);
-  const pm = post.mesh(matPlain); if (pm) { pm.castShadow = pm.receiveShadow = true; scene.add(pm); }
+  // both meshes keep their own geometry (not batched: userData.moves), so a knocked post can turn its vertices
+  const pm = post.mesh(matPlain); if (pm) { pm.castShadow = pm.receiveShadow = true; pm.userData.moves = true; scene.add(pm); }
   const lm = lens.mesh(hook(new THREE.MeshBasicMaterial({ vertexColors: true }), 'signal-lens', sh => {
     sh.uniforms.uSigTime = U.time;
     sh.vertexShader = 'uniform float uSigTime;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n' + CYCLE);
   }));
-  if (lm) scene.add(lm);
+  if (lm) { lm.userData.moves = true; scene.add(lm); }
+  if (pm) for (const [bx, bz, lift, top, p0, p1, l0, l1] of posts) {
+    const parts = [{ geo: pm.geometry, v0: p0, v1: p1, nrm: true }]; if (lm && l1 > l0) parts.push({ geo: lm.geometry, v0: l0, v1: l1 });   // the lenses' normals carry their roles
+    addPole(bx, bz, 0.12, rangeFall(parts, bx, lift, bz, top - lift, 0.07));
+  }
   return groups.size;
 }
 /* Give way at the roundabouts: the traffic on the ring goes first. The rings are those streets.js found and drew as one

@@ -4,7 +4,8 @@ import { lmBar, lmLathe } from '../landmarks/helpers.js';
 import { ovDensify } from './overpass.js';
 import { VB, vbEmb, vbGround, vbP, vbY } from './bridge-vienibas.js';
 import { UP, upGap } from './underpass.js';
-import { COL, TRAMLINES, inBuilding } from './data.js';
+import { COL, TRAMLINES, inBuilding, onCarriage } from './data.js';
+import { addPole } from './poles.js';
 import { groundMaterial } from '../render/materials.js';
 import { detailTex } from '../render/textures.js';
 import { bridgeY, vbLift } from './terrain.js';
@@ -22,7 +23,9 @@ import { addLight } from './lamp-light.js';
    overpass) a pole on the side away from the street carries a long bracket over both tracks; on a bed between two
    carriageways or out on its own a centre pole carries an arm over each; a single track has a pole beside it, on the
    side away from the street. A pair of tracks gets one support, put up by one of them. Heights follow bridges and the
-   overpass like the vehicles do. */
+   overpass like the vehicles do. No pole stands on a carriageway: a support whose pole would stand on the asphalt of a
+   crossing street moves along the track (2 m at a time, up to 8 m) to where all its poles stand off it. The span wires
+   hang on the poles, so a car does not knock them down: it drives through them (src/world/poles.js). */
 function lmTramWires(K) {
   const G = K.plain, POLE = hb('#7b8084'), WIRE = hb('#2b2d2f'), CW = 5.8, TL = TRAMLINES; if (!TL.length) return;
   const lift = (x, z) => vbGround(x, z) + vbLift(x, z) + bridgeY(x, z) + walkH(x, z), P3 = (x, z, y) => [x, y + lift(x, z), z];
@@ -33,7 +36,8 @@ function lmTramWires(K) {
     CARROAD.near(x, z, r, (id, d, px, pz) => { const k = id * 6; if (s[k + 5] > 3) return; const dx = s[k + 2] - s[k], dz = s[k + 3] - s[k + 1], l = Math.hypot(dx, dz) || 1; if (Math.abs((dx * tx + dz * tz) / l) < 0.8) return;
       const o = (px - x) * nx + (pz - z) * nz; iv.push([o - s[k + 4], o + s[k + 4]]); });
     return iv; };
-  const pole = (x, z, h) => { lmLathe(G, x, z, lift(x, z), [[0.17, 0], [0.13, 0.4], [0.09, h]], 8, POLE); COL.add(x, z, x + 0.01, z, 0.15, 0); };
+  const pole = (x, z, h) => { lmLathe(G, x, z, lift(x, z), [[0.17, 0], [0.13, 0.4], [0.09, h]], 8, POLE); addPole(x, z, 0.15); };
+  const onCar = (x, z) => onCarriage(x, z, 0.4);   // a pole there would stand on a carriageway: the support moves (false)
   function support(li, x, z, tx, tz) {
     const nx = -tz, nz = tx; let q = null, qd = 1e9, qli = -1;
     grid.near(x, z, 5.5, (id, d, px, pz) => { const s = grid.s, lj = s[id * 6 + 4]; if (lj === li || d < 2.2) return; const dx = s[id * 6 + 2] - s[id * 6], dz = s[id * 6 + 3] - s[id * 6 + 1], l = Math.hypot(dx, dz) || 1;
@@ -51,6 +55,7 @@ function lmTramWires(K) {
       for (let grew = true; grew;) { grew = false; for (const [a, b] of iv) { if (b > hi && a < hi + 6.5) { hi = b; grew = true; } if (a < lo && b > lo - 6.5) { lo = a; grew = true; } } }
       const A = [x + nx * (hi + 0.9), z + nz * (hi + 0.9)], B = [x + nx * (lo - 0.9), z + nz * (lo - 0.9)];
       if (inBuilding(A[0], A[1]) || inBuilding(B[0], B[1])) return;
+      if (onCar(A[0], A[1]) || onCar(B[0], B[1])) return false;
       pole(A[0], A[1], 8.6); pole(B[0], B[1], 8.6); lmBar(G, P3(A[0], A[1], 7.4), P3(B[0], B[1], 7.4), 0.025, WIRE);
       for (const c of tracks) { const k = (c[0] - A[0]) * (B[0] - A[0]) + (c[1] - A[1]) * (B[1] - A[1]), L2 = (B[0] - A[0]) ** 2 + (B[1] - A[1]) ** 2, f = Math.max(0, Math.min(1, k / L2)), sx = A[0] + (B[0] - A[0]) * f, sz = A[1] + (B[1] - A[1]) * f;
         lmBar(G, P3(sx, sz, 7.4), P3(c[0], c[1], CW + 0.05), 0.02, WIRE); }
@@ -60,15 +65,15 @@ function lmTramWires(K) {
       if (left !== right) {   // a track bed beside the street (18. novembra iela west of the overpass): a pole on the far side, a long bracket over both tracks
         const sd = right ? -1 : 1, far = Math.max(...tracks.map(c => ((c[0] - cx) * nx + (c[1] - cz) * nz) * sd)), near = Math.min(...tracks.map(c => ((c[0] - cx) * nx + (c[1] - cz) * nz) * sd));
         const px = cx + nx * sd * (far + 2.1), pz = cz + nz * sd * (far + 2.1), ex = cx + nx * sd * (near - 0.6), ez = cz + nz * sd * (near - 0.6);
-        if (inBuilding(px, pz)) return; pole(px, pz, 7.6);
+        if (inBuilding(px, pz)) return; if (onCar(px, pz)) return false; pole(px, pz, 7.6);
         lmBar(G, P3(px, pz, 6.6), P3(ex, ez, 6.6), 0.08, POLE); lmBar(G, P3(px, pz, 7.55), P3(ex, ez, 6.66), 0.03, POLE);
         for (const c of tracks) lmBar(G, P3(c[0], c[1], 6.6), P3(c[0], c[1], CW + 0.05), 0.02, WIRE);
       } else {   // between two carriageways, or on its own: a centre pole with an arm over each track
-        if (inBuilding(cx, cz)) return; pole(cx, cz, 7.2);
+        if (inBuilding(cx, cz)) return; if (onCar(cx, cz)) return false; pole(cx, cz, 7.2);
         for (const c of tracks) { lmBar(G, P3(cx, cz, 6.6), P3(c[0], c[1], 6.6), 0.08, POLE); lmBar(G, P3(cx, cz, 7.15), P3(c[0], c[1], 6.64), 0.03, POLE); lmBar(G, P3(c[0], c[1], 6.6), P3(c[0], c[1], CW + 0.05), 0.02, WIRE); }
       }
     } else {
-      const sd = inRoad(x + nx * 3, z + nz * 3) !== null ? -1 : 1, px = x + nx * 2.6 * sd, pz = z + nz * 2.6 * sd; if (inBuilding(px, pz)) return; pole(px, pz, 7.2);
+      const sd = inRoad(x + nx * 3, z + nz * 3) !== null ? -1 : 1, px = x + nx * 2.6 * sd, pz = z + nz * 2.6 * sd; if (inBuilding(px, pz)) return; if (onCar(px, pz)) return false; pole(px, pz, 7.2);
       lmBar(G, P3(px, pz, 6.6), P3(x, z, 6.6), 0.08, POLE); lmBar(G, P3(px, pz, 7.15), P3(x, z, 6.64), 0.03, POLE); lmBar(G, P3(x, z, 6.6), P3(x, z, CW + 0.05), 0.02, WIRE);
     }
   }
@@ -77,7 +82,7 @@ function lmTramWires(K) {
     const w = ovDensify(Array.from(p), 8); for (let i = 0; i < w.length - 2; i += 2) lmBar(G, P3(w[i], w[i + 1], CW), P3(w[i + 2], w[i + 3], CW), 0.03, WIRE);   // the contact wire
     let acc = 12;
     for (let i = 0; i < n - 1; i++) { const x1 = p[2 * i], z1 = p[2 * i + 1], L = Math.hypot(p[2 * i + 2] - x1, p[2 * i + 3] - z1); if (L < 0.01) continue; const tx = (p[2 * i + 2] - x1) / L, tz = (p[2 * i + 3] - z1) / L;
-      while (acc < L) { support(li, x1 + tx * acc, z1 + tz * acc, tx, tz); acc += 32; } acc -= L; }
+      while (acc < L) { for (const o of [0, 2, -2, 4, -4, 6, -6, 8, -8]) { const t = acc + o; if (t >= 0 && t <= L && support(li, x1 + tx * t, z1 + tz * t, tx, tz) !== false) break; } acc += 32; } acc -= L; }
   });
 }
 function lmVienibas(K) {
