@@ -120,8 +120,8 @@ export function wheelSpots(c) { const S = CAR_SPEC[c.kind], h = S.wb / 2, t = S.
    the tyre pulls against (the friction circle). A rear-driven car given the gas in a turn spins its rear wheels, the
    pull turns along the car, the tail lets go and comes round — the drift; the more spin, the less the rear holds the
    side, so the gas sets the drift's angle, and off the gas the wheels slow to the road and the tail grips again. A
-   traction control caps the spin a key's full gas gives (a launch just past the tyre's peak, a drift that holds its
-   angle, a burnout for the donuts). The front wheels follow the slide by themselves (the countersteer) and the keys
+   traction control reserves grip for cornering on a normal launch. A handbrake flick lets the driver sustain a slide
+   with steering and throttle. The front wheels follow the slide (countersteer assistance) and the keys
    open or close the angle; the angle is damped and held back past S.beta. The handbrake locks the rear wheels: they
    slide and the tail swings out. An automatic gearbox chooses the gear and holds it through a drift; the engine's
    revs come from the driven wheels, its torque follows them, the limiter holds them at the red line.
@@ -137,7 +137,7 @@ const tyre = a => Math.sin(1.5 * Math.atan(9 * a));   // the side pull of a tyre
    across it (AP: the tangent of 11°, as tyre's). pk(s) is the pull at the combined slip s (in the peaks' units) over s:
    the force is the grip × pk × (the slip along, the slip across), pointed as the slip is — a wheel spinning hard pulls
    along the car and hardly holds the side */
-const KP = 0.13, AP = Math.tan(0.192), XG = 1.3, XD = 5, KD = 2.5;
+const KP = 0.13, AP = Math.tan(0.192), KD = 2.5;
 const pk = s => (s > 1e-6 ? Math.sin(1.5 * Math.atan(1.732 * s)) / s : 2.598);
 export const gearRpm = (S, v, g) => Math.abs(v) / S.wheelR * S.gears[g] * S.fin * RPM;
 // the drag of the air: the top gear's pull at maxV is all spent on it and the rolling
@@ -148,9 +148,14 @@ export function driveStep(c, inp, dt, env) {
   let knock = 0;
   for (const k of ['v', 'vl', 'r', 'ws', 'steer', 'pitch', 'roll', 'vy', 'ax', 'ay', 'slip', 'spin', 'spinR', 'shiftT', 'dq', 'bc']) c[k] = c[k] || 0;
   if (c.gear == null) c.gear = 0;
-  if (!c.wy) c.wy = [c.y, c.y, c.y, c.y];
+  const contacts = wheelSpots(c);
+  if (!c.wy) c.wy = contacts.map(([x, z]) => env.ground(x, z, c.y));
   const thr = clamp(inp.thr || 0, -1, 1), str = clamp(inp.str || 0, -1, 1), hand = !!inp.hand;
-  const L = S.wb, a = L * S.cg, b = L - a, road = !env.road || env.road(c.x, c.z), mu = road ? S.mu : S.muOff;
+  const L = S.wb, a = L * S.cg, b = L - a;
+  const paved = env.road ? contacts.map(([x, z]) => Number(!!env.road(x, z))) : [1, 1, 1, 1];
+  const frontRoad = (paved[0] + paved[1]) / 2, rearRoad = (paved[2] + paved[3]) / 2;
+  const frontMu = S.muOff + (S.mu - S.muOff) * frontRoad, rearMu = S.muOff + (S.mu - S.muOff) * rearRoad;
+  const offRoad = 1 - (frontRoad + rearRoad) / 2;
   const u0 = c.v;
   /* the steering, turned at the speed of the hands. Gripping: less lock the faster the car goes (a key is all or
      nothing), the wheels leaning a little where the front axle goes (the self-aligning of the tyres). Sliding: the
@@ -158,13 +163,14 @@ export function driveStep(c, inp, dt, env) {
      far into the turn they point past it — nothing held: a little, and the drift holds (the gas sets its angle); against
      the slide: a little out, and the angle closes; into the turn: the full lock, and the angle opens */
   const bf = u0 > 1.5 ? Math.atan2(c.vl + c.r * a, u0) * Math.min(1, (u0 - 1.5) / 2.5) : 0;   // where the front axle goes, off the nose (faded in from a crawl)
-  const sMax = Math.max(0.1, S.steer / (1 + Math.abs(u0) / 11));
+  // Full lock for parking. At speed a held key asks for a radius the tyres can actually follow (v² / lateral acceleration).
+  const sMax = Math.atan(1 / (1 / Math.tan(S.steer) + u0 * u0 / (L * GT * frontMu * 1.15)));
   const sl = clamp((Math.abs(bf) - 0.05) / 0.15, 0, 1);   // 0: the tyres grip, 1: the car slides
-  const side = -Math.sign(bf), si = str * side;   // side: the inside of the turn; si: +1 the hands into it, −1 against the slide
-  const af = side * (si >= 0 ? 0.06 + si * Math.max(0, sMax - 0.06) : 0.06 + si * 0.16);   // the front tyres' slip angle the hands ask for
+  const af = str * Math.max(sMax, 0.16);   // steer past the direction of travel to open a drift, or against it to close it
   const lim = S.steer + (S.lock - S.steer) * sl;
   const want = clamp(str * sMax + bf * (str ? 0.5 : 0.85) + (bf + af - str * sMax - bf * (str ? 0.5 : 0.85)) * sl, -lim, lim);
-  c.steer += clamp(want - c.steer, -(3.6 + 2.4 * sl) * dt, (3.6 + 2.4 * sl) * dt);
+  const steerStep = (sMax * (str ? 4 : 6) + 3 * sl) * dt;
+  c.steer += clamp(want - c.steer, -steerStep, steerStep);
   /* the gearbox: an automatic; the reverse from a crawl with the brake held. It changes up by the road's speed, not by
      the wheels spinning, and holds its gear through a drift (on the limiter, as a driver would); down by the wheels' own
      turning — the revs the engine really has */
@@ -195,13 +201,14 @@ export function driveStep(c, inp, dt, env) {
   const four = S.drive === '4wd';
   const wheel = c.gear >= 0 && !hand && !brake;   // the driven wheels turn by their own: the engine against the road
   // the loads on the axles: the gas sits the car on its rear wheels, the brake on its front ones
-  const tx = clamp(c.ax, -5, 5) * S.hcg / L, nf = Math.max(0.15 * GT, GT * b / L - tx), nr = Math.max(0.15 * GT, GT * a / L + tx), Ff = mu * nf, Fr = mu * nr * S.rg;   // rg: the rear holds a little better than the front — off the gas the car runs wide, it does not spin
+  const tx = clamp(c.ax, -5, 5) * S.hcg / L, nf = Math.max(0.15 * GT, GT * b / L - tx), nr = Math.max(0.15 * GT, GT * a / L + tx);
+  const Ff = frontMu * nf, Fr = rearMu * nr * S.rg;
   const n = Math.min(14, Math.max(Math.ceil(dt * 120), Math.ceil(Math.hypot(c.v, c.vl) * dt / 0.25))), h = dt / n;
   let sumU = 0, sumL = 0, slip = 0, spinV = c.v;
   for (let i = 0; i < n; i++) {
     const u = c.v, vl = c.vl, r = c.r;
     let Fu = 0, Fl = 0;
-    const drive = engine((u + c.ws) * kr)[1];
+    const drive = brake ? 0 : engine((u + c.ws) * kr)[1];
     if (!c.air) {
       const sd = Math.sin(c.steer), cd = Math.cos(c.steer);
       // the front axle: its own frame turned by the steering
@@ -217,6 +224,7 @@ export function driveStep(c, inp, dt, env) {
         const sp = Math.hypot(u, rl), k = sp > 1e-3 ? Fr * 0.8 * Math.min(1, sp / 0.6) / sp : 0;
         rx = -u * k; ry = -rl * k;
         c.ws -= clamp(c.ws, -16 * h, 16 * h);
+        c.dq = clamp(Math.abs(rl) / 2, 0, 1);
         slip = Math.max(slip, clamp((sp - 2) / 6, 0, 1));
       } else if (wheel) {
         /* the driven wheels turning by their own, ws faster than the road: the tyre's slip along it (ws, its peak KP of
@@ -226,14 +234,13 @@ export function driveStep(c, inp, dt, env) {
            the more spin, the less side hold, so the gas sets the drift's angle; off the gas the wheels slow to the
            road and the tail grips again */
         const V = Math.max(Math.abs(u), 1.5), y = rl / (AP * V);
-        /* how much spin the gas may give (the car's "M Dynamic" traction control): going straight a little past the
-           tyre's peak — a quick launch with a chirp (on the grass and the earth the wheels dig: more spin, less pull);
-           with the wheel turned or the tail out up to XD peaks, so that the
-           drift holds its angle at full gas (a key is all or nothing) instead of spinning the tyres to the limiter;
-           at a crawl with the wheel turned a burnout, for the donuts */
-        c.dq = Math.max(clamp(Math.max(Math.abs(str), (Math.abs(y) - 0.5) / 1.5), 0, 1), c.dq - h / 1.5);   // kept 1.5 s past the slide: the drift swinging back is not caught
-        const q = c.dq;
-        const xg = road ? XG : 3, wsMax = Math.max(KP * V * (xg + (XD - xg) * q), 12 * q * clamp(1 - Math.abs(u) / 12, 0, 1)), band = 0.2 * wsMax + 0.3;
+        // Stay on the rising side of the traction curve, reserving part of the tyre force for lateral load.
+        // Only a sliding rear axle can sustain a power slide. Straightening up lets the wheels bite again under power.
+        const cornerDemand = Math.min(1, Math.abs(y));
+        const gripSlip = (0.85 + 0.25 * (1 - rearRoad)) * Math.sqrt(1 - 0.95 * cornerDemand * cornerDemand);
+        const holdSlide = c.dq * Math.abs(str) * clamp((Math.abs(rl) - 0.7) / 1.5, 0, 1) * clamp((u - 3) / 4, 0, 1);
+        c.dq = Math.max(holdSlide, c.dq - 3 * h);
+        const wsMax = KP * V * (gripSlip + 4.5 * holdSlide), band = 0.25 * wsMax;
         let f0 = four ? drive * 0.5 : drive;
         if (f0 > 0 && c.ws > wsMax - band) { if (c.ws < wsMax) kf = f0 / band; f0 *= clamp((wsMax - c.ws) / band, 0, 1); }
         fe = f0 - Math.sign(u) * eb;
@@ -253,12 +260,13 @@ export function driveStep(c, inp, dt, env) {
       }
       slip = Math.max(slip, clamp((Math.abs(fl) - 2.5) / 9, 0, 0.6));   // the front scrubbing wide squeals too
       Fu = rx + fx * cd - fy * sd; Fl = ry + fy * cd + fx * sd;
-      const drag = Math.sign(u) * Math.min(Math.abs(u) / h, (road ? S.roll : S.rollOff + S.offK * Math.abs(u)) + S.cd * u * u) + GT * Math.sin(c.pitch) * 0.9;
+      const rolling = S.roll + offRoad * (S.rollOff + S.offK * Math.abs(u) - S.roll);
+      const drag = Math.sign(u) * Math.min(Math.abs(u) / h, rolling + S.cd * u * u) + GT * Math.sin(c.pitch) * 0.9;
       let u1 = u + (Fu - drag + r * vl) * h;
       if (brake && u1 * u < 0) u1 = 0;   // the brake stops the car, it does not drive it back
       c.v = u1; c.vl = vl + (Fl - r * u) * h; c.r = r + (a * (fy * cd + fx * sd) - b * ry) / (a * b) * h;
       if (wheel) {   // the spin: the engine's pull against the tyre's (implicit, so the stiff tyre does not ring), up to the limiter
-        c.ws = (c.ws + h * (fe + kf * c.ws) / J) / (1 + h * (kx + kf) / J);
+        c.ws = (c.ws - (u1 - u) + h * (fe + kf * c.ws) / J) / (1 + h * (kx + kf) / J);
         c.ws = clamp(c.ws, -Math.max(0, u1), S.red * 1.01 / kr - u1);
       }
       const low = Math.max(0, 1 - Math.abs(c.v) / 2.5) * clamp(1.5 - c.ws / 2, 0, 1);   // at a crawl the car turns as its wheels point, no sliding — unless the wheels spin it round (the donuts)
