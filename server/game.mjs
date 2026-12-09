@@ -989,6 +989,14 @@ export function createGame(opts) {
           c.driver = p.id; p.drive = c; p.free = true;
           [p.x, p.y, p.z] = seatOf(c); p.eye = 1.1; p.fallTop = p.y; carMsg(c);
         }
+        else if (m.t === 'knock' && p.drive) {   // his car knocked a pole of the street down (src/world/poles.js): the others' pages knock the same one; nothing of the fight depends on it
+          if (t0 - (p.knockT || 0) > 1000) { p.knockT = t0; p.knockN = 0; }
+          const k = String(m.k || '');
+          if (p.knockN++ < 20 && /^-?\d{1,6},-?\d{1,6}$/.test(k)) {
+            const s = JSON.stringify({ t: 'knock', k, dx: +num(m.dx, 1).toFixed(2), dz: +num(m.dz, 1).toFixed(2), v: +Math.max(0, num(m.v, 60)).toFixed(1) });
+            for (const q of players.values()) if (q !== p && q.conn) q.conn.send(s);
+          }
+        }
         else if (m.t === 'exit' && p.drive) {   // out at his door (the page found the spot free), at most a few metres from the car
           const c = p.drive, x = num(m.x, HX), z = num(m.z, HY); releaseCar(p);
           if (Math.hypot(x - c.x, z - c.z) < 6) { p.x = x; p.z = z; p.y = Math.max(-50, Math.min(400, num(m.y, 400))); }
