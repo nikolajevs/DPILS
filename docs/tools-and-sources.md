@@ -8,6 +8,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
+| Claude | `claude/road-poles-collision-ce279b` | столбы убраны с проезжей части, машина их сбивает | `src/world/poles.js`, `src/world/lamps.js`, `src/world/streets.js`, `src/world/signals.js`, `src/world/tram-wires.js`, `src/transit/transit.js`, `src/game/vehicles.js`, `src/game/player.js` |
 
 ## Автономный цикл улучшений
 
