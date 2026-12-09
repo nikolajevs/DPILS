@@ -950,7 +950,8 @@ export function createGame(opts) {
           const car = p.drive; let nc = null;
           if (car) {   // at the wheel: the state carries the car, and the driver sits where his car is (not where his page says he is)
             if (!Array.isArray(m.c)) return;   // a state sent before the page knew it was driving
-            nc = { kind: car.kind, x: num(m.c[0], HX), y: Math.max(-50, Math.min(400, num(m.c[1], 400))), z: num(m.c[2], HY), yaw: num(m.c[3], 100), pitch: num(m.c[4], 1.2), roll: num(m.c[5], 1.2), v: Math.max(-15, Math.min(45, num(m.c[6], 45))), steer: num(m.c[7], 1), slip: Math.max(0, Math.min(1, num(m.c[8], 1))) };   // slip: how hard the tyres slide (the smoke and the squeal for the others)
+            const speedLimit = CAR_SPEC[car.kind].maxV * 1.3;
+            nc = { kind: car.kind, x: num(m.c[0], HX), y: Math.max(-50, Math.min(400, num(m.c[1], 400))), z: num(m.c[2], HY), yaw: num(m.c[3], 100), pitch: num(m.c[4], 1.2), roll: num(m.c[5], 1.2), v: Math.max(-15, num(m.c[6], speedLimit)), steer: num(m.c[7], 1), slip: Math.max(0, Math.min(1, num(m.c[8], 1))) };   // slip: how hard the tyres slide (the smoke and the squeal for the others)
             [x, y, z] = seatOf(nc);
           }
           const back = extra => send(p, { t: 'correct', x: p.x, y: p.y, z: p.z, ...extra, c: car ? carPub(car) : undefined });   // put back; a car goes back whole
@@ -981,7 +982,7 @@ export function createGame(opts) {
           if (Math.hypot(x - p.x, z - p.z) > 30) return;
           if (c0 && (c0.driver || Math.hypot(c0.x - p.x, c0.z - p.z) < 120)) return;   // it stands near already: no car out of thin air for a wall
           const c = c0 || { id: p.id, driver: 0 };
-          Object.assign(c, { kind: p.car, x, z, y: Math.max(-50, Math.min(400, num(m.y, 400))), yaw: num(m.yaw, 100), pitch: 0, roll: 0, v: 0, steer: 0 });
+          Object.assign(c, { kind: p.car, x, z, y: Math.max(-50, Math.min(400, num(m.y, 400))), yaw: num(m.yaw, 100), pitch: num(m.pitch, 1.2), roll: num(m.roll, 1.2), v: 0, steer: 0 });
           cars.set(p.id, c); carMsg(c);
         }
         else if (m.t === 'enter' && p.alive && !p.drive) {   // behind the wheel of his own car, from beside it
