@@ -8,6 +8,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
+| Claude | claude/differential-car-physics-28a501 | Дифференциал ведущих колёс, контактная тень на бордюре, скатывание после ручника на склоне | server/vehicles.mjs, src/game/car-contact.js, src/game/vehicles.js, server/game.mjs, tools/car-test.mjs, docs/game.md |
 
 ## Автономный цикл улучшений
 
