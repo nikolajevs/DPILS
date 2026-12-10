@@ -70,7 +70,7 @@ export function createGame(opts) {
   function releaseCar(p) {   // the driver is out of it: stepped out, killed, gone — the car stops where it is
     const c = p.drive; if (!c) return;
     p.drive = null;
-    Object.assign(c, { driver: 0, v: 0, vl: 0, steer: 0, slip: 0, vy: 0, pitchRate: 0, rollRate: 0, ax: 0, ay: 0, air: false, loads: null });
+    Object.assign(c, { driver: 0, v: 0, vl: 0, steer: 0, slip: 0, brakeCode: null, vy: 0, pitchRate: 0, rollRate: 0, ax: 0, ay: 0, air: false, loads: null });
     carMsg(c);
   }
   function dropCar(p) { releaseCar(p); if (cars.delete(p.id)) sendAll({ t: 'carGone', id: p.id }); }
@@ -956,6 +956,7 @@ export function createGame(opts) {
             nc = { kind: car.kind, x: num(m.c[0], HX), y: Math.max(-50, Math.min(400, num(m.c[1], 400))), z: num(m.c[2], HY), yaw: num(m.c[3], 100), pitch: num(m.c[4], 1.2), roll: num(m.c[5], 1.2), v: Math.max(-15, num(m.c[6], speedLimit)), steer: num(m.c[7], 1), slip: Math.max(0, Math.min(1, num(m.c[8], 1))) };   // slip: how hard the tyres slide (the smoke and the squeal for the others)
             // These are the rendered road/deck heights at this exact pose. Older clients omit them.
             const hs = m.c[9], spec = CAR_SPEC[car.kind];
+            nc.brakeCode = Number.isInteger(m.c[10]) && m.c[10] >= 0 && m.c[10] <= 0xffff ? m.c[10] : null;
             nc.wy = Array.isArray(hs) && hs.length === 4 && hs.every((h, i) =>
               Number.isFinite(h) && h >= -50 && h <= 400 && wheelStroke(nc, spec, i, h) <= spec.step + 0.1) ? hs : null;
             [x, y, z] = seatOf(nc);
@@ -1513,7 +1514,12 @@ export function createGame(opts) {
   let last = now();
   timers.push(setInterval(() => {
     const list = [...players.values()].filter(p => p.alive).map(p => [p.id, +p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2), +p.yaw.toFixed(3), +p.pitch.toFixed(3), +p.eye.toFixed(2), p.wep]);
-    const cl = []; for (const c of cars.values()) if (c.driver) cl.push([c.id, +c.x.toFixed(2), +c.y.toFixed(2), +c.z.toFixed(2), +c.yaw.toFixed(3), +c.pitch.toFixed(3), +c.roll.toFixed(3), +c.v.toFixed(2), +c.steer.toFixed(3), +(c.slip || 0).toFixed(2)]);   // the cars on the move; a standing one is sent once, by 'car'
+    const cl = [];
+    for (const c of cars.values()) if (c.driver) {
+      const pose = [c.id, +c.x.toFixed(2), +c.y.toFixed(2), +c.z.toFixed(2), +c.yaw.toFixed(3), +c.pitch.toFixed(3), +c.roll.toFixed(3), +c.v.toFixed(2), +c.steer.toFixed(3), +(c.slip || 0).toFixed(2)];
+      if (c.brakeCode != null) pose.push(c.brakeCode);
+      cl.push(pose);
+    }
     if (players.size) all({ t: 'snap', now: now(), p: list, c: cl.length ? cl : undefined });
   }, 1000 / R.tickHz));
   timers.push(setInterval(() => { for (const p of players.values()) if (p.prof) p.prof.add('secs'); }, 1000));   // the time played

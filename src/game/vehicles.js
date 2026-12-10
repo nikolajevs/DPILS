@@ -89,7 +89,8 @@ function carOf(id, kind) {
   if (c && c.kind !== kind) { removeCar(id); c = null; }
   if (!c) {
     c = { id, kind, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, v: 0, vl: 0, steer: 0, spin: 0, spinR: 0, slip: 0, vy: 0, air: false, wy: null, driver: 0, buf: [], g: new THREE.Group(), parts: null, eng: null,
-      pitchRate: 0, rollRate: 0, loads: null, settled: false, pyaw: 0, ax: 0, ay: 0, trk: [{ on: false, puffs: 0 }, { on: false, puffs: 0 }] };
+      pitchRate: 0, rollRate: 0, loads: null, settled: false, pyaw: 0, ax: 0, ay: 0,
+      wheelSpin: [0, 0, 0, 0], brakeSlip: null, trk: Array.from({ length: 4 }, () => ({ on: false, puffs: 0 })) };
     const spec = CAR_SPEC[kind];
     c.contact = makeCarContact(spec);
     c.g.visible = false; c.g.name = 'car-' + kind; c.g.userData.noProbe = true;
@@ -105,6 +106,10 @@ function removeCar(id) {
   engineStop(c.eng); c.eng = null; cars.delete(id); rebuildDrivers();
 }
 function rebuildDrivers() { drivers.clear(); for (const c of cars.values()) if (c.driver) drivers.add(c.driver); }
+function resetBrakes(c) {
+  c.brakePedal = 0; c.brakeRim = c.brakeSlip = null;
+  for (const t of c.trk) { t.on = false; t.puffs = 0; }
+}
 
 // The same sprung chassis frame used for the driver's seat and transmitted to observers.
 const MB = new THREE.Matrix4(), VX = new THREE.Vector3(), VY = new THREE.Vector3(), VZ = new THREE.Vector3();
@@ -123,7 +128,7 @@ function place(c) {
     const radiusY = radius * Math.sqrt(Math.max(0, 1 - axleY * axleY));
     const stroke = c.wy ? (c.wy[i] - baseY + radiusY) / VY.y - radius : 0;
     w.position.y = radius + THREE.MathUtils.clamp(stroke, -spec.droop, spec.bump);
-    w.rotation.y = i < 2 ? c.steer : 0; w.rotation.z = -(i < 2 ? c.spin : c.spinR);
+    w.rotation.y = i < 2 ? c.steer : 0; w.rotation.z = -c.wheelSpin[i];
   }
   if (p.steer) p.steer.quaternion.setFromAxisAngle(p.ax, -c.steer * 6);
 }
@@ -144,14 +149,19 @@ function carMsg(a) {
   if (CAR.me === c) { if (c.driver === me) return; leaveSeat(); }   // the server let go of me (a death, a respawn): out of the seat
   if (localPark) { takeSeat(c); return; }   // retain the parked suspension pose the driver is looking at
   Object.assign(c, { x, y, z, yaw, pitch, roll, v: 0, vl: 0, steer: 0, slip: 0, wy: null, loads: null, air: false, settled: false, vy: 0, pitchRate: 0, rollRate: 0, ax: 0, ay: 0, pyaw: yaw }); c.buf.length = 0;
-  c.trk[0].on = c.trk[1].on = false;
+  resetBrakes(c);
   if (c.driver && c.driver === me && CAR.wantIn) takeSeat(c);   // the server put me behind the wheel
 }
 function carGone(id) { removeCar(id); }
-// the cars on the move in a snapshot: [id, x, y, z, yaw, pitch, roll, v, steer, slip]
+// Moving cars optionally carry four brake slip ratios in one integer, from the front left to the rear right.
 function carSnap(list) {
   const t = performance.now();
-  for (const a of list || []) { const c = cars.get(a[0]); if (!c || c === CAR.me) continue; c.buf.push({ t, x: a[1], y: a[2], z: a[3], yaw: a[4], pitch: a[5], roll: a[6], v: a[7], steer: a[8], slip: a[9] || 0 }); if (c.buf.length > 12) c.buf.shift(); }
+  for (const a of list || []) {
+    const c = cars.get(a[0]); if (!c || c === CAR.me) continue;
+    const brakeSlip = a[10] == null ? null : Array.from({ length: 4 }, (_, i) => ((a[10] >>> (4 * i)) & 15) / 15);
+    c.buf.push({ t, x: a[1], y: a[2], z: a[3], yaw: a[4], pitch: a[5], roll: a[6], v: a[7], steer: a[8], slip: a[9] || 0, brakeSlip });
+    if (c.buf.length > 12) c.buf.shift();
+  }
 }
 // the server put the driver back (too fast, the edge of the arena, the dome): the car goes back whole
 function carCorrect(m) {
@@ -159,6 +169,7 @@ function carCorrect(m) {
   if (Array.isArray(m.c)) { const [, , x, y, z, yaw, pitch, roll] = m.c; Object.assign(c, { x, y, z, yaw, pitch, roll }); }
   else { const [sx, , sz] = seatOf(c); c.x += m.x - sx; c.z += m.z - sz; }
   c.v = 0; c.vl = 0; c.r = 0; c.ws = 0; c.dq = 0; c.bc = 0; c.vy = c.pitchRate = c.rollRate = c.ax = c.ay = 0; c.air = false; c.wy = c.loads = null; seat(c);
+  resetBrakes(c);
   return true;
 }
 function carDied() { if (CAR.me) leaveSeat(); }
@@ -248,6 +259,7 @@ function freeAt(x, z, c) {
 /* ---------- at the wheel ---------- */
 function takeSeat(c) {
   CAR.me = c; CAR.wantIn = 0; c.v = 0; c.vl = 0; c.r = 0; c.ws = 0; c.dq = 0; c.bc = 0; c.gear = 0; c.slip = 0; c.rpm = 0; c.steer = 0; c.buf.length = 0;
+  resetBrakes(c);
   if (!c.wy) {
     c.wy = wheelSpots(c).map(([x, z]) => wheelGround(x, z, c.y));
     Object.assign(c, groundPose(CAR_SPEC[c.kind], c.wy));
@@ -257,7 +269,7 @@ function takeSeat(c) {
 }
 function leaveSeat() {
   const c = CAR.me; CAR.me = null; document.body.classList.remove('driving');
-  if (c) { c.v = 0; c.vl = 0; c.r = 0; c.steer = 0; c.slip = 0; c.rpm = 0; c.cut = false; c.ax = c.ay = 0; c.settled = false; }
+  if (c) { c.v = 0; c.vl = 0; c.r = 0; c.steer = 0; c.slip = 0; c.rpm = 0; c.cut = false; c.ax = c.ay = 0; c.settled = false; resetBrakes(c); }
   CAR.fov = 0; speedFxSet(0); engineStop(CAR.eng); CAR.eng = null; hud.hidden = true;
   P.eye = 1.7;
 }
@@ -394,7 +406,9 @@ function carCam(cam, dt) {
 const r2 = v => +v.toFixed(2), r3 = v => +v.toFixed(3);
 function carState() {
   const c = CAR.me; if (!c) return;
-  return [r2(c.x), r2(c.y), r2(c.z), r3(Math.atan2(Math.sin(c.yaw), Math.cos(c.yaw))), r3(c.pitch), r3(c.roll), r2(c.v), r3(c.steer), r2(c.slip || 0), c.wy?.map(r2)];
+  const pose = [r2(c.x), r2(c.y), r2(c.z), r3(Math.atan2(Math.sin(c.yaw), Math.cos(c.yaw))), r3(c.pitch), r3(c.roll), r2(c.v), r3(c.steer), r2(c.slip || 0), c.wy?.map(r2)];
+  if (c.brakeSlip) pose.push(c.brakeSlip.reduce((bits, ratio, i) => bits | (Math.round(ratio * 15) << (4 * i)), 0));
+  return pose;
 }
 const driving = () => !!CAR.me;
 const carHidden = id => drivers.has(id);
@@ -436,6 +450,10 @@ function engineMake(own) {
 function revsOf(c) {
   const S = CAR_SPEC[c.kind]; let g = 0;
   while (g < S.gears.length - 1 && gearRpm(S, c.v, g) > S.red * 0.8) g++;
+  if (c.brakeSlip) {
+    const rim = Math.abs(c.v) * (1 - (c.brakeSlip[2] + c.brakeSlip[3]) / 2);
+    return Math.max(S.idle, Math.min(S.red, gearRpm(S, rim, g)));
+  }
   return Math.min(S.red, Math.max(S.idle, gearRpm(S, c.v, g)) + (c.slip || 0) * 1800);
 }
 function engineSet(e, c, load, vol, pan, dt) {
@@ -459,9 +477,8 @@ function engineStop(e) {
 }
 
 /* ---------- the tyres on the road: the smoke, the dust and the marks ----------
-   A car sliding (its slip, driveStep's for the own one, the snapshots' for the others) blows smoke off its rear
-   wheels — the lit puffs of the smoke screens (nades.js tyrePuff), from a pool of their own — and lays two dark marks
-   on the asphalt; off the asphalt its wheels throw dust as they go. The marks are one mesh of quads written in a ring:
+   Each sliding tyre lays rubber on the asphalt and throws dust on loose ground. A power slide smokes the rear pair,
+   while under braking the slip is available for all four wheels. The marks are one mesh of quads written in a ring:
    the oldest give their place to the new ones. */
 const SKID_MAX = 3000;
 const skidGeo = new THREE.BufferGeometry();
@@ -484,15 +501,16 @@ function skidQuad(t, x, y, z, a, hw) {
 const rnd = (a, b) => a + Math.random() * (b - a);
 const SMK = [[0.86, 0.86, 0.85], [0.76, 0.76, 0.76]], DUST = [[0.6, 0.53, 0.42], [0.52, 0.47, 0.39]];
 function wheelFx(c, dt) {
-  const sp = Math.hypot(c.v, c.vl || 0), sl = c.slip || 0;
-  if (!c.g.visible || c.air || sp < 1.5 || Math.abs(c.x - P.x) > 150 || Math.abs(c.z - P.z) > 150) { c.trk[0].on = c.trk[1].on = false; return; }
+  const sp = Math.hypot(c.v, c.vl || 0);
+  if (!c.g.visible || c.air || sp < 1.5 || Math.abs(c.x - P.x) > 150 || Math.abs(c.z - P.z) > 150) { for (const t of c.trk) t.on = false; return; }
   const S = CAR_SPEC[c.kind];
   const W = wheelSpots(c), fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw), lx = -Math.cos(c.yaw), lz = Math.sin(c.yaw);
   const vx = fx * c.v + lx * (c.vl || 0), vz = fz * c.v + lz * (c.vl || 0);
-  // Each rear tyre lays rubber on paving or throws dust on loose ground, including when straddling a verge.
-  for (let k = 0; k < 2; k++) {
-    const t = c.trk[k], [x, z] = W[2 + k], y = c.wy?.[2 + k] ?? wheelGround(x, z, c.y);
-    if (c.loads ? c.loads[2 + k] <= 0 : wheelStroke(c, S, 2 + k, y) <= -S.droop) { t.on = false; continue; }
+  for (let k = 0; k < 4; k++) {
+    const t = c.trk[k], sl = c.brakeSlip ? THREE.MathUtils.clamp((c.brakeSlip[k] - 0.13) / 0.65, 0, 1) : (c.slip || 0);
+    if (k < 2 && (!c.brakeSlip || sl <= 0.2)) { t.on = false; continue; }
+    const [x, z] = W[k], y = c.wy?.[k] ?? wheelGround(x, z, c.y);
+    if (c.loads ? c.loads[k] <= 0 : wheelStroke(c, S, k, y) <= -S.droop) { t.on = false; continue; }
     const road = tyrePaved(x, z, y);
     if (road && sl > 0.22) {
       const a = Math.min(0.6, sl * 0.75), markY = y + 0.015;
@@ -585,13 +603,18 @@ function carTick(dt) {
         const b = c.buf; let p = b[b.length - 1];
         for (let i = b.length - 2; i >= 0; i--) if (b[i].t <= t) {
           const a = b[i], n = b[i + 1], k = Math.min(1, (t - a.t) / Math.max(1, n.t - a.t)), wy = Math.atan2(Math.sin(n.yaw - a.yaw), Math.cos(n.yaw - a.yaw));
-          p = { x: a.x + (n.x - a.x) * k, y: a.y + (n.y - a.y) * k, z: a.z + (n.z - a.z) * k, yaw: a.yaw + wy * k, pitch: a.pitch + (n.pitch - a.pitch) * k, roll: a.roll + (n.roll - a.roll) * k, v: a.v + (n.v - a.v) * k, steer: a.steer + (n.steer - a.steer) * k, slip: a.slip + (n.slip - a.slip) * k };
+          p = { x: a.x + (n.x - a.x) * k, y: a.y + (n.y - a.y) * k, z: a.z + (n.z - a.z) * k, yaw: a.yaw + wy * k, pitch: a.pitch + (n.pitch - a.pitch) * k, roll: a.roll + (n.roll - a.roll) * k, v: a.v + (n.v - a.v) * k, steer: a.steer + (n.steer - a.steer) * k, slip: a.slip + (n.slip - a.slip) * k,
+            brakeSlip: k < 0.5 ? a.brakeSlip : n.brakeSlip };
           break;
         }
         if (b[0].t > t) p = b[0];
         Object.assign(c, p);
       }
-      const R = CAR_SPEC[c.kind].wheelR; c.spin = (c.spin + c.v * dt / R) % (Math.PI * 2); c.spinR = (c.spinR + (c.v + Math.sign(c.v || 1) * c.slip * 6) * dt / R) % (Math.PI * 2);
+      const R = CAR_SPEC[c.kind].wheelR;
+      for (let i = 0; i < 4; i++) {
+        const rim = c.brakeSlip ? c.v * (1 - c.brakeSlip[i]) : c.v + (i < 2 ? 0 : Math.sign(c.v || 1) * c.slip * 6);
+        c.wheelSpin[i] = (c.wheelSpin[i] + rim * dt / R) % (Math.PI * 2);
+      }
       if (!near) c.wy = null;
       else if (!c.wy || c.x !== c.g.position.x || (c.driver && c.y !== c.g.position.y) || c.z !== c.g.position.z || c.yaw !== c.pyaw) {
         c.wy = wheelSpots(c).map(([x, z]) => wheelGround(x, z, c.y));
@@ -605,7 +628,7 @@ function carTick(dt) {
       VEH.push(c);
       // the engine of another's car on the move, heard within 70 m
       const s = c.driver ? H.spot(c.x, c.y + 0.6, c.z) : null;
-      if (s && s.d < 70) { if (!c.eng) c.eng = engineMake(false); engineSet(c.eng, c, Math.min(1, Math.abs(c.v) / 10), 0.07 * (1 - s.d / 70) ** 2, s.pan, dt); }
+      if (s && s.d < 70) { if (!c.eng) c.eng = engineMake(false); engineSet(c.eng, c, c.brakeSlip ? 0 : Math.min(1, Math.abs(c.v) / 10), 0.07 * (1 - s.d / 70) ** 2, s.pan, dt); }
       else if (c.eng) { engineStop(c.eng); c.eng = null; }
     }
     wheelFx(c, dt);
@@ -617,8 +640,9 @@ function carTick(dt) {
     if (!CAR.eng) CAR.eng = engineMake(true);
     const sp = Math.hypot(c.v, c.vl || 0), k = reduceMotion ? 0 : Math.min(1, Math.max(0, (sp - 11) / 30) + Math.min(0.12, Math.abs(c.vl || 0) * 0.008));
     speedFxSet(k);
-    const thr = Math.abs((keys.has(SET.keys.forward) || keys.has('ArrowUp') ? 1 : 0) - (keys.has(SET.keys.back) || keys.has('ArrowDown') ? 1 : 0) + touch.mz);
-    engineSet(CAR.eng, c, Math.min(1, thr), 0.075, 0, dt);
+    const pedal = (keys.has(SET.keys.forward) || keys.has('ArrowUp') ? 1 : 0) - (keys.has(SET.keys.back) || keys.has('ArrowDown') ? 1 : 0) + touch.mz;
+    const throttle = c.brakePedal ? 0 : THREE.MathUtils.clamp(c.gear < 0 ? -pedal : pedal, 0, 1);
+    engineSet(CAR.eng, c, throttle, 0.075, 0, dt);
     hud.hidden = false; const v = String(Math.round(Math.hypot(c.v, c.vl || 0) * 3.6)); if (kmh.textContent !== v) kmh.textContent = v;
     const S = CAR_SPEC[c.kind], gt = c.gear < 0 ? 'R' : String((c.gear || 0) + 1), rx = Math.max(0, Math.min(1, ((c.rpm || S.idle) - S.idle) / (S.red - S.idle)));
     if (gearEl.textContent !== gt) gearEl.textContent = gt; rpmFill.style.transform = 'scaleX(' + rx.toFixed(3) + ')'; rpmEl.classList.toggle('red', rx > 0.9);

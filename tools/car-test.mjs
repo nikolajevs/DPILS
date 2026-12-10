@@ -128,6 +128,64 @@ const flat = { ground: () => 0 };
     [loose, half, dry].map(f2).join(' / ') + ' m/s');
 }
 
+/* ---------- service brakes ---------- */
+console.log('the brakes:');
+{
+  const entry = kind => Object.assign(car(kind), { v: 60 / 3.6, gear: 2 });
+  const rightOnGrass = x => x < 0;
+  const stop = (road, { kind = 'car_e60', fps = 60, countersteer = false } = {}) => {
+    const c = entry(kind), env = { ...flat, road };
+    let distance = 0;
+    for (let frame = 0; frame < 4 * fps && c.v > 0.24; frame++) {
+      const { x, z } = c;
+      const str = countersteer && frame / fps >= 0.5 && frame / fps < 0.83 ? -1 : 0;
+      driveStep(c, { thr: -1, str }, 1 / fps, env);
+      distance += Math.hypot(c.x - x, c.z - z);
+    }
+    return { c, distance };
+  };
+  const dry = stop(() => true), grass = stop(() => false), right = stop(rightOnGrass), left = stop(x => x > 0);
+  ok([dry, grass, left, right].every(r => r.c.v <= 0.24) && Math.abs(dry.c.yaw) < 0.001 && Math.abs(grass.c.yaw) < 0.001 &&
+    dry.distance + 0.5 < right.distance && right.distance + 0.5 < grass.distance,
+    'from 60 km/h the stop lengthens from asphalt through split grip to grass', [dry, right, grass].map(r => f2(r.distance)).join(' / '));
+  ok(right.c.yaw > 0.07 && left.c.yaw < -0.07 && right.c.x < -0.2 && left.c.x > 0.2 &&
+    Math.abs(right.c.yaw + left.c.yaw) < 0.01 && Math.abs(right.distance - left.distance) < 0.05,
+    'swapping the grass verge mirrors both the yaw and the path towards the asphalt');
+  const corrected = stop(rightOnGrass, { countersteer: true });
+  ok(Math.abs(corrected.c.yaw) < right.c.yaw * 0.4 && Math.abs(corrected.c.x) < -right.c.x * 0.5,
+    'a brief press of the opposite steering key keeps the BMW on line during a split-grip stop');
+  const env = { ...flat, road: rightOnGrass }, classic = run(entry('car_vaz2107'), { thr: -1 }, 0.5, env);
+  const [fl, fr, rl, rr] = classic.brakeSlip;
+  ok(fr > 0.98 && rr > 0.98 && fl < 0.2 && rl < 0.2 && classic.brakeRim[1] < 0.1 && classic.brakeRim[0] > 8,
+    'only the two VAZ wheels on grass lock while the asphalt wheels keep rolling');
+  ok(classic.gear > 0, 'a locked rear wheel cannot demand first gear at 45 km/h');
+  const partial = run(entry('car_vaz2107'), { thr: -0.55 }, 0.5, env);
+  ok(partial.brakeSlip.every(r => r < 0.15) && partial.v > classic.v + 0.5 && partial.yaw < classic.yaw / 3,
+    'less brake pressure keeps the verge wheels turning and reduces the pull');
+  const gentle = run(entry('car_e60'), { thr: -1 }, 1 / 60, flat), earlyLoss = 60 / 3.6 - gentle.v;
+  run(gentle, { thr: -1 }, 0.2, flat);
+  const before = gentle.v; driveStep(gentle, { thr: -1 }, 1 / 60, flat);
+  ok(earlyLoss > 0 && before - gentle.v > earlyLoss * 3,
+    'a short brake tap builds less deceleration than a held pedal');
+  const exitSpeed = classic.v;
+  run(classic, { thr: 1 }, 0.1, env);
+  ok(classic.brakePedal === 0 && classic.brakeSlip?.[1] > 0.2 && classic.brakeSlip[1] < 0.85 && classic.brakeRim[1] > 1,
+    'a released front wheel spins back up progressively on the verge');
+  run(classic, { thr: 1 }, 1.15, env);
+  ok(classic.brakeSlip === null && classic.v > exitSpeed + 1 && Math.abs(classic.vl) < 0.6,
+    'coming off the brake lets a locked tyre grip and accelerate out of the manoeuvre');
+  for (const kind of ['car_e39', 'car_e60']) {
+    const bend = run(entry(kind), { thr: -1, str: 0.7 }, 0.6, env);
+    ok(bend.brakeSlip.every(r => r < 0.18) && bend.yaw > 0.13 && bend.x < -0.25 && bend.v < 13,
+      kind + ' keeps the wheels rolling and steers under ABS on mixed ground');
+  }
+  for (const kind of ['car_vaz2107', 'car_e60']) {
+    const stops = [30, 60, 120].map(fps => stop(rightOnGrass, { kind, fps }));
+    ok(stops.every(r => Math.abs(r.distance - stops[1].distance) < 0.15 && Math.abs(r.c.yaw - stops[1].c.yaw) < 0.04),
+      kind + ' has a consistent split-grip stopping distance and heading at 30, 60 and 120 fps');
+  }
+}
+
 /* ---------- suspension, wheel loads and contact ---------- */
 console.log('the suspension:');
 {
@@ -247,6 +305,17 @@ const seat = (g, c) => { c.handle = g.attach(c); return c; };
   clock += 500; msg(A, { t: 'state', x: 0, y: 1.1, z: 0, yaw: 0, pitch: 0, h: 1.1, c: [14, 0, -10, 0, 0, 0, 20, 0] });
   ok(car0.z === -10 && Math.abs(a.z - seatOf(car0)[2]) < 0.01, 'the driver\'s state moves the car, and him with it, whatever his own x and z say', f2(car0.z) + ' / ' + f2(a.z));
   const snap = () => new Promise(r => setTimeout(r, 1000 / 15 + 20));
+  const brakes = (...code) => {
+    clock += 150; msg(A, { t: 'state', h: 1.1, c: [14, 0, -10, 0, 0, 0, 12, 0, 0, null, ...code] });
+  };
+  brakes(0xf1f1); await snap();
+  ok(B.last('snap')?.c?.[0][10] === 0xf1f1, 'a spectator receives the slip of all four braking wheels in order');
+  brakes(0); await snap();
+  ok(B.last('snap')?.c?.[0][10] === 0, 'a rolling wheel on every corner is a valid brake sample');
+  brakes(); await snap();
+  ok(B.last('snap')?.c?.[0].length === 10 && car0.brakeCode === null, 'a legacy or coasting state clears the last brake sample');
+  brakes(0x10000);
+  ok(car0.brakeCode === null, 'out-of-range wheel slips are discarded');
   clock += 500; msg(A, { t: 'state', x: 0, y: 1.1, z: 0, yaw: 0, pitch: 0, h: 1.1, c: [14, 0, -60, 0, 0, 0, 30, 0] });
   const cor = A.last('correct');
   ok(car0.z === -10 && cor && cor.c && cor.c[4] === -10, 'faster than the car goes: put back, the car with him', JSON.stringify(cor));
@@ -269,9 +338,10 @@ const seat = (g, c) => { c.handle = g.attach(c); return c; };
   ok(!shoot(dy - 0.45) && a.hp === 100, 'the door stops a bullet at the driver\'s chest', String(a.hp));
   ok(shoot(dy - 0.05) && a.hp < 100, 'the side window lets one through to his head', String(a.hp));
   // out, and the car stays
-  clock += 300; msg(A, { t: 'state', x: 0, y: 1.7, z: 0, yaw: 0, pitch: 0, c: [14, 0.65, -21, 0, 0, 0, 0, 0, 0, [0.13, 0, 0.13, 0]] });
+  clock += 300; msg(A, { t: 'state', x: 0, y: 1.7, z: 0, yaw: 0, pitch: 0, c: [14, 0.65, -21, 0, 0, 0, 0, 0, 0, [0.13, 0, 0.13, 0], 0xffff] });
   msg(A, { t: 'exit', x: 12.5, y: 1.7, z: -20.8 });
   ok(!a.drive && !car0.driver && a.x === 12.5 && A.last('car').c[8] === 0 && g.cars.size === 1, 'out at his door: the car stands where it stopped', JSON.stringify(A.last('car')));
+  ok(car0.brakeCode === null, 'parking clears wheel locks before the next driver update');
   for (let i = 0; i < 20 && car0.wy; i++) { clock += 180; await snap(); }
   const resting = C.last('car').c;
   ok(!car0.wy && Math.abs(car0.y - 0.065) < 0.005 && car0.roll < -0.07 && Math.abs(resting[3] - car0.y) < 0.006 && Math.abs(resting[7] - car0.roll) < 0.002,
