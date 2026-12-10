@@ -389,6 +389,10 @@ const seat = (g, c) => { c.handle = g.attach(c); return c; };
   ok(B.last('snap')?.c?.[0].length === 10 && car0.brakeCode === null, 'a legacy or coasting state clears the last brake sample');
   brakes(0x10000);
   ok(car0.brakeCode === null, 'out-of-range wheel slips are discarded');
+  brakes(null, 0x3c); await snap();
+  ok(B.last('snap')?.c?.[0][10] === null && B.last('snap')?.c?.[0][11] === 0x3c, 'a spectator receives the slip of each driven rear tyre without a brake sample');
+  brakes(null, 0x100);
+  ok(car0.spinCode === null, 'an out-of-range rear tyre slip is discarded');
   clock += 500; msg(A, { t: 'state', x: 0, y: 1.1, z: 0, yaw: 0, pitch: 0, h: 1.1, c: [14, 0, -60, 0, 0, 0, 30, 0] });
   const cor = A.last('correct');
   ok(car0.z === -10 && cor && cor.c && cor.c[4] === -10, 'faster than the car goes: put back, the car with him', JSON.stringify(cor));
@@ -414,7 +418,7 @@ const seat = (g, c) => { c.handle = g.attach(c); return c; };
   clock += 300; msg(A, { t: 'state', x: 0, y: 1.7, z: 0, yaw: 0, pitch: 0, c: [14, 0.65, -21, 0, 0, 0, 0, 0, 0, [0.13, 0, 0.13, 0], 0xffff] });
   msg(A, { t: 'exit', x: 12.5, y: 1.7, z: -20.8 });
   ok(!a.drive && !car0.driver && a.x === 12.5 && A.last('car').c[8] === 0 && g.cars.size === 1, 'out at his door: the car stands where it stopped', JSON.stringify(A.last('car')));
-  ok(car0.brakeCode === null, 'parking clears wheel locks before the next driver update');
+  ok(car0.brakeCode === null && car0.spinCode === null, 'parking clears wheel locks and spin before the next driver update');
   for (let i = 0; i < 20 && car0.wy; i++) { clock += 180; await snap(); }
   const resting = C.last('car').c;
   ok(!car0.wy && Math.abs(car0.y - 0.065) < 0.005 && car0.roll < -0.07 && Math.abs(resting[3] - car0.y) < 0.006 && Math.abs(resting[7] - car0.roll) < 0.002,

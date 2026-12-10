@@ -64,5 +64,24 @@ function wheelGround(x, z, prev) {
   if (!RS || walkH(x, z) > 0) return level;   // raised pavement, platforms and steps have their own surface
   return roadHeightAt(x, z, level) ?? level;
 }
+/* The drawn top under a point, for the contact shade of a car (src/game/car-contact.js): wheelGround's surface, and
+   between the asphalt and a pavement, where neither is drawn, the kerb stone. It stands CH = 0.15 astride its line
+   0.08 m behind the road edge (src/world/streets.js), 2 cm above the pavement slab (WH = 0.13), so a point with a
+   pavement a hand's width on one side and the asphalt on the other is on its top. shadeKind tells what the last point
+   was: 0 the ground, 1 the asphalt, 2 a pavement, 3 a kerb. */
+let shadeKind = 0;
+const KERB_REACH = 0.2, KERB_PROUD = 0.02, AXES = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+function shadeGround(x, z, prev) {
+  const level = walkLift(x, z, prev);
+  if (walkH(x, z) > 0) { shadeKind = 2; return level; }
+  const road = roadHeightAt(x, z, level);
+  if (road !== null) { shadeKind = 1; return road; }
+  for (const [dx, dz] of AXES) {
+    const wx = x + dx * KERB_REACH, wz = z + dz * KERB_REACH;
+    if (walkH(wx, wz) > 0 && roadHeightAt(x - dx * KERB_REACH, z - dz * KERB_REACH, level) !== null) { shadeKind = 3; return walkLift(wx, wz, prev) + KERB_PROUD; }
+  }
+  shadeKind = 0;
+  return level;
+}
 
-export { buildRoadSurf, roadHeightAt, wheelGround };
+export { buildRoadSurf, roadHeightAt, shadeGround, shadeKind, wheelGround };
