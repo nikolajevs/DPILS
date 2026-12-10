@@ -79,12 +79,13 @@ vec3 glassEnv(vec3 ibl, vec3 wp, vec3 wn, vec3 wt) {
   if (uStreetC.w > 0.0) { vec4 h = streetHit(wp, wn, Rw); e = mix(e, h.rgb, h.a * uStreetC.w); }
   if (uMirrorOn > 0.0) {   // on the plane of the mirror (the facades of a street line sit a few cm apart) and facing as it does
     float k = uMirrorOn * (1.0 - smoothstep(0.2, 0.4, abs(dot(uMirrorPlane.xyz, wp) - uMirrorPlane.w))) * smoothstep(0.985, 0.997, dot(wn, uMirrorPlane.xyz));
-    // the image of what the pane reflects 20 m out, mirrored behind the plane: for a pane in the plane it is seen
-    // through wp itself; a pane turned a little sees what lies a little aside
-    vec4 c = uMirrorM * vec4(wp + reflect(Rw, uMirrorPlane.xyz) * 20.0, 1.0);
+    // The target was drawn from the reflected eye. For flat glass wp + Rw * t projects to wp for any t.
+    // A tilted sash looks slightly aside; approximate its reflected subject at street width.
+    vec4 c = uMirrorM * vec4(wp + Rw * 20.0, 1.0);
     if (k > 0.0 && c.w > 0.0) {
-      vec2 uv = c.xy / c.w, eg = smoothstep(vec2(0.0), vec2(0.03), uv) * smoothstep(vec2(1.0), vec2(0.97), uv);   // the part of the frame drawn: soft at its edge
-      vec4 m = textureLod(tMirror, clamp(uv, vec2(0.002), vec2(0.998)) * uMirrorS, 0.0) * (k * eg.x * eg.y);   // premultiplied by its alpha
+      vec2 uv = c.xy / c.w, eg = smoothstep(vec2(0.0), vec2(0.03), min(uv, 1.0 - uv));
+      vec2 halfTexel = 0.5 / vec2(textureSize(tMirror, 0));
+      vec4 m = textureLod(tMirror, clamp(uv * uMirrorS, halfTexel, uMirrorS - halfTexel), 0.0) * (k * eg.x * eg.y);
       e = e * (1.0 - m.a) + m.rgb;
     }
   }
@@ -124,6 +125,37 @@ function glassLights(w, tilt) {
 const RANGE = 46, HOLD = 0.7, PICK_EVERY = 0.12;
 const FR = new THREE.Frustum(), M4 = new THREE.Matrix4(), Q = new THREE.Vector3(), seen = new Set(), groups = [];
 const fres = c => 0.04 + 0.96 * Math.pow(1 - Math.max(0, c), 5);
+// Clip the whole windowed wall. At arm's length even a full-screen window can fall between sample points.
+// Clipping a convex quad against six planes adds at most six vertices. Reuse both buffers across walls.
+const wallPoly = Array.from({ length: 10 }, () => new THREE.Vector3());
+const clipPoly = wallPoly.map(() => new THREE.Vector3());
+function wallScore(x1, z1, x2, z2, bottom, top, nx, nz) {
+  let poly = wallPoly, out = clipPoly, count = 4;
+  poly[0].set(x1, bottom, z1); poly[1].set(x2, bottom, z2);
+  poly[2].set(x2, top, z2); poly[3].set(x1, top, z1);
+  for (const plane of FR.planes) {
+    let n = 0, prev = poly[count - 1], dp = plane.distanceToPoint(prev);
+    for (let i = 0; i < count; i++) {
+      const p = poly[i], d = plane.distanceToPoint(p);
+      if (dp * d < 0) out[n++].lerpVectors(prev, p, dp / (dp - d));
+      if (d >= 0) out[n++].copy(p);
+      prev = p; dp = d;
+    }
+    if (n < 3) return 0;
+    const swap = poly; poly = out; out = swap; count = n;
+  }
+  // Solid angle of each visible triangle at the eye, weighted by Fresnel at its mean direction.
+  for (let i = 0; i < count; i++) poly[i].sub(camera.position).normalize();
+  let score = 0;
+  const a = poly[0];
+  for (let i = 2; i < count; i++) {
+    const b = poly[i - 1], c = poly[i];
+    const angle = 2 * Math.atan2(Math.abs(a.dot(Q.crossVectors(b, c))), 1 + a.dot(b) + b.dot(c) + c.dot(a));
+    Q.copy(a).add(b).add(c).normalize();
+    score += angle * fres(-Q.x * nx - Q.z * nz);
+  }
+  return score;
+}
 function pickPlane(terrainH) {
   const c = camera.position;
   if (c.y - terrainH(c.x, c.z) > 60) return null;   // high over the city: no wall is near enough to mirror much
@@ -134,20 +166,12 @@ function pickPlane(terrainH) {
     if (seen.has(id)) return; seen.add(id);
     const o = id * 6, x1 = s[o], z1 = s[o + 1], dx = s[o + 2] - x1, dz = s[o + 3] - z1, L = Math.hypot(dx, dz), tx = dx / L, tz = dz / L, nx = tz, nz = -tx;
     const front = (c.x - x1) * nx + (c.z - z1) * nz; if (front < 0.2) return;   // the eye is behind it or in it
-    const g = terrainH(x1 + dx / 2, z1 + dz / 2), y0 = g + s[o + 4], y1 = g + Math.min(s[o + 5], s[o + 4] + 15), top = g + s[o + 5];
-    // the wall as a grid of patches: each the solid angle it fills, times the reflectance of glass at its angle
-    const nu = Math.min(10, Math.max(2, Math.ceil(L / 3))), nv = Math.min(4, Math.max(1, Math.ceil((y1 - y0) / 3.5))), du = L / nu, dv = (y1 - y0) / nv;
-    let sc = 0;
-    for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) {
-      Q.set(x1 + tx * (i + 0.5) * du, y0 + (j + 0.5) * dv, z1 + tz * (i + 0.5) * du);
-      if (!FR.containsPoint(Q)) continue;
-      const vx = c.x - Q.x, vy = c.y - Q.y, vz = c.z - Q.z, r2 = vx * vx + vy * vy + vz * vz, r = Math.sqrt(r2), cs = (vx * nx + vz * nz) / r;
-      sc += du * dv * cs / Math.max(r2, 1) * fres(cs);
-    }
+    const g = terrainH(x1 + dx / 2, z1 + dz / 2), y0 = g + s[o + 4], top = g + s[o + 5];
+    let sc = wallScore(x1, z1, x1 + dx, z1 + dz, y0, top, nx, nz);
     if (sc <= 0) return;
     // your own image: the foot of the eye on this wall, and the mirrored chest in the view
     const ft = (c.x - x1) * tx + (c.z - z1) * tz;
-    if (ft > 0.2 && ft < L - 0.2 && c.y > y0 && c.y < y1 + 1 && front < 25) {
+    if (ft > 0.2 && ft < L - 0.2 && c.y > y0 && c.y < top + 1 && front < 25) {
       Q.set(c.x - 2 * front * nx, c.y - 0.5, c.z - 2 * front * nz);
       if (FR.containsPoint(Q)) sc += 0.12 / (1 + front / 8);
     }
@@ -222,7 +246,7 @@ function mirrorPass(q, w, h, live, terrainH) {
   if (!cur || on <= 0) { MU.uMirrorOn.value = 0; STAT.on = 0; return; }
   const t0 = performance.now();
   // the eye mirrored behind the plane (three's Reflector): its position, its look and its up reflected
-  N.set(cur.nx, 0, cur.nz); const d = cur.d + 0.04;   // the clip just before the facade (it is sunk a few cm into the ring)
+  N.set(cur.nx, 0, cur.nz); const d = cur.d;
   CP.setFromMatrixPosition(camera.matrixWorld);
   const s = N.dot(CP) - d; if (s <= 0.05) { MU.uMirrorOn.value = 0; return; }
   V.copy(CP).addScaledVector(N, -2 * s);
@@ -239,7 +263,7 @@ function mirrorPass(q, w, h, live, terrainH) {
   MU.uMirrorM.value.copy(BIAS).multiply(vcam.projectionMatrix).multiply(vcam.matrixWorldInverse);
   MU.uMirrorS.value.set(vw / tw, vh / th);
   // the oblique near plane (Lengyel): the frame starts at the wall, the house and what is behind it are cut away
-  PL.setFromNormalAndCoplanarPoint(N, Q.copy(N).multiplyScalar(d)).applyMatrix4(vcam.matrixWorldInverse);
+  PL.setFromNormalAndCoplanarPoint(N, Q.copy(N).multiplyScalar(d + 0.04)).applyMatrix4(vcam.matrixWorldInverse);
   CL.set(PL.normal.x, PL.normal.y, PL.normal.z, PL.constant);
   const e = vcam.projectionMatrix.elements;
   QV.set((Math.sign(CL.x) + e[8]) / e[0], (Math.sign(CL.y) + e[9]) / e[5], -1, (1 + e[10]) / e[14]);
