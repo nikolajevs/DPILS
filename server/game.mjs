@@ -70,7 +70,7 @@ export function createGame(opts) {
   function releaseCar(p) {   // the driver is out of it: stepped out, killed, gone — the car stops where it is
     const c = p.drive; if (!c) return;
     p.drive = null;
-    Object.assign(c, { driver: 0, v: 0, vl: 0, steer: 0, slip: 0, brakeCode: null, vy: 0, pitchRate: 0, rollRate: 0, ax: 0, ay: 0, air: false, loads: null });
+    Object.assign(c, { driver: 0, v: 0, vl: 0, steer: 0, slip: 0, brakeCode: null, spinCode: null, vy: 0, pitchRate: 0, rollRate: 0, ax: 0, ay: 0, air: false, loads: null });
     carMsg(c);
   }
   function dropCar(p) { releaseCar(p); if (cars.delete(p.id)) sendAll({ t: 'carGone', id: p.id }); }
@@ -957,6 +957,8 @@ export function createGame(opts) {
             // These are the rendered road/deck heights at this exact pose. Older clients omit them.
             const hs = m.c[9], spec = CAR_SPEC[car.kind];
             nc.brakeCode = Number.isInteger(m.c[10]) && m.c[10] >= 0 && m.c[10] <= 0xffff ? m.c[10] : null;
+            // the slip of the two driven rear tyres (4 bits each, the left one low): a wheel spinning alone on the grass
+            nc.spinCode = Number.isInteger(m.c[11]) && m.c[11] >= 0 && m.c[11] <= 0xff ? m.c[11] : null;
             nc.wy = Array.isArray(hs) && hs.length === 4 && hs.every((h, i) =>
               Number.isFinite(h) && h >= -50 && h <= 400 && wheelStroke(nc, spec, i, h) <= spec.step + 0.1) ? hs : null;
             [x, y, z] = seatOf(nc);
@@ -1517,7 +1519,8 @@ export function createGame(opts) {
     const cl = [];
     for (const c of cars.values()) if (c.driver) {
       const pose = [c.id, +c.x.toFixed(2), +c.y.toFixed(2), +c.z.toFixed(2), +c.yaw.toFixed(3), +c.pitch.toFixed(3), +c.roll.toFixed(3), +c.v.toFixed(2), +c.steer.toFixed(3), +(c.slip || 0).toFixed(2)];
-      if (c.brakeCode != null) pose.push(c.brakeCode);
+      if (c.brakeCode != null || c.spinCode != null) pose.push(c.brakeCode);
+      if (c.spinCode != null) pose.push(c.spinCode);
       cl.push(pose);
     }
     if (players.size) all({ t: 'snap', now: now(), p: list, c: cl.length ? cl : undefined });

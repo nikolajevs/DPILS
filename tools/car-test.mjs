@@ -90,7 +90,9 @@ const flat = { ground: () => 0 };
       kind + ' pulls forward into the requested turn', f2(turn) + ' rad, at ' + [xTurn, zTurn].map(f2).join());
     run(k, { thr: 1 }, 2, flat);
     const distance = Math.hypot(k.x - xTurn, k.z - zTurn);
-    ok(k.v > 10 && k.v > vTurn + 2 && distance > 12 && Math.abs(k.yaw - turn) < 0.6 && sideslip(k) < 0.09 && k.slip < 0.15,
+    // An open differential lets the unloaded inner rear wheel of the Soviet cars chirp at full lock, so their tail is a
+    // little further round when the wheel is centred (the VAZ ~0.62 rad); the limited-slip M5 stay near 0.39.
+    ok(k.v > 10 && k.v > vTurn + 2 && distance > 12 && Math.abs(k.yaw - turn) < 0.65 && sideslip(k) < 0.09 && k.slip < 0.15,
       kind + ' grips and accelerates out of the junction with the wheel centred',
       f2(k.v) + ' m/s over ' + f2(distance) + ' m, further yaw ' + f2(k.yaw - turn) + ', sideslip ' + f2(sideslip(k)) + ', slip ' + f2(k.slip));
   }
@@ -126,6 +128,76 @@ const flat = { ground: () => 0 };
   const dry = launch(() => true), loose = launch(() => false), half = launch(x => x > 0);
   ok(half > loose + 1 && half < dry - 1, 'two tyres on a soft verge give traction between grass and asphalt',
     [loose, half, dry].map(f2).join(' / ') + ' m/s');
+}
+
+/* ---------- the differential and the hill ---------- */
+console.log('the differential and the hill:');
+{
+  // A tight left circle at walking pace: each rear wheel turns as far as its own path, the inner one far less.
+  const S = CAR_SPEC.car_vaz2107, c = car();
+  const path = [0, 0, 0, 0], roll = [0, 0, 0, 0];
+  let spots = wheelSpots(c), spin = null;
+  for (let frame = 0; frame < 8 * 60; frame++) {
+    driveStep(c, { thr: frame < 120 ? 0.35 : 0.12, str: 1 }, 1 / 60, flat);
+    const now = wheelSpots(c);
+    if (spin) for (let k = 0; k < 4; k++) {
+      const d = c.wheelSpin[k] - spin[k];
+      roll[k] += Math.atan2(Math.sin(d), Math.cos(d)) * S.wheelR;
+      path[k] += Math.hypot(now[k][0] - spots[k][0], now[k][1] - spots[k][1]);
+    }
+    spots = now; spin = [...c.wheelSpin];
+  }
+  ok([2, 3].every(k => Math.abs(roll[k] - path[k]) < 0.06 * path[k]) && roll[2] < 0.7 * roll[3],
+    'in a tight turn the inner rear wheel turns less than the outer one, each as far as it travels',
+    'path ' + path.slice(2).map(f2).join(' / ') + ' m, turned ' + roll.slice(2).map(f2).join(' / ') + ' m');
+
+  // The left wheels on the grass: the open differential of the VAZ lets that rear wheel spin alone; back on the
+  // asphalt it bites again. The limited-slip differential of the M5 keeps both rear wheels turning together.
+  const verge = { ...flat, road: x => x > 0 }, paved = { ...flat, road: () => true };
+  const vaz = run(car(), { thr: 1 }, 2, verge), onGrass = [...vaz.rearSpin];
+  run(vaz, { thr: 1 }, 0.5, paved);
+  ok(onGrass[0] > 1 && onGrass[0] > 5 * onGrass[1] && Math.abs(vaz.rearSpin[0] - vaz.rearSpin[1]) < 0.05 && vaz.rearSpin[0] < 1,
+    'the VAZ rear wheel on the grass spins on its own and grips again on the asphalt',
+    'grass / asphalt ' + onGrass.map(f2).join(' / ') + ' m/s, then ' + vaz.rearSpin.map(f2).join(' / '));
+  const m5 = run(car('car_e60'), { thr: 1 }, 2, verge);
+  ok(Math.abs(m5.rearSpin[0] - m5.rearSpin[1]) < 0.05 && m5.v > vaz.v,
+    'the limited-slip differential of the M5 drives both rear wheels on split ground', m5.rearSpin.map(f2).join(' / '));
+
+  // The handbrake on a 12 % descent: it holds; let go, the car rolls under its own weight. A level road or a
+  // 1 % slope keeps it where it stands.
+  const parkThenRelease = grade => {
+    const env = { ground: (x, z) => grade * z }, k = car();
+    Object.assign(k, groundPose(S, wheelSpots(k).map(p => env.ground(...p))));
+    run(k, { hand: true }, 2, env);
+    const heldV = k.v, z0 = k.z;
+    run(k, {}, 3, env);
+    return { heldV, rolled: z0 - k.z, v: k.v };
+  };
+  const steep = parkThenRelease(0.12), gentle = parkThenRelease(0.01), level = parkThenRelease(0);
+  ok(steep.heldV === 0 && steep.rolled > 2.5 && steep.v > 1.5,
+    'released on a 12 % descent the car starts rolling by itself', f2(steep.rolled) + ' m in 3 s, ' + f2(steep.v) + ' m/s');
+  ok(gentle.rolled === 0 && level.rolled === 0, 'on the level and on a 1 % slope it stays put');
+
+  // A start up a 12 % hill: the handbrake let go, the car rolls back a little; the gas takes it forward through the
+  // slipping clutch without a brake, without a jolt.
+  for (const thr of [1, 0.5]) {
+    const env = { ground: (x, z) => -0.12 * z }, k = car();
+    Object.assign(k, groundPose(S, wheelSpots(k).map(p => env.ground(...p))));
+    run(k, { hand: true }, 2, env);
+    const z0 = k.z;
+    run(k, {}, 0.4, env);
+    let back = 0, jerk = 0, braked = 0, reverse = false, a0 = null, v0 = k.v;
+    for (let frame = 0; frame < 90; frame++) {
+      driveStep(k, { thr }, 1 / 60, env);
+      const a = (k.v - v0) * 60; v0 = k.v;
+      if (a0 !== null) jerk = Math.max(jerk, Math.abs(a - a0) * 60);
+      a0 = a; back = Math.min(back, k.v); braked = Math.max(braked, k.brakePedal || 0); reverse ||= k.gear < 0;
+    }
+    run(k, { thr }, 2.5, env);
+    ok(back < -0.1 && back > -0.6 && !braked && !reverse && jerk < 60 && z0 - k.z > (thr === 1 ? 25 : 14),
+      'up a 12 % hill at throttle ' + thr + ' the car rolls back a little, then takes the gas smoothly',
+      'back ' + f2(back) + ' m/s, jerk ' + f2(jerk) + ' m/s³, ' + f2(z0 - k.z) + ' m in 4 s');
+  }
 }
 
 /* ---------- service brakes ---------- */
@@ -203,13 +275,14 @@ console.log('the suspension:');
   ok(slow.y > 0.015 && slow.pitch > 0.008 && slow.roll < -0.02 && !slow.air,
     'the chassis follows that corner in pitch and roll while the other wheels stay on the road', [slow.y, slow.pitch, slow.roll].map(f2).join());
 
+  // 0.3 s: the clutch takes up the drive over a third of a second
   const overhang = { ground: (x, z) => z > 0 ? -1.5 : 0 };
-  const rear = run(car('car_e60'), { thr: 1 }, 0.1, overhang);
-  const four = run(car('car_uaz469'), { thr: 1 }, 0.1, overhang);
+  const rear = run(car('car_e60'), { thr: 1 }, 0.3, overhang);
+  const four = run(car('car_uaz469'), { thr: 1 }, 0.3, overhang);
   ok(rear.loads[2] + rear.loads[3] === 0 && four.loads[2] + four.loads[3] === 0 && Math.abs(rear.v) < 0.01 && four.v > 0.2,
     'with the rear axle hanging free only the four-wheel-drive car can pull forward', [rear.v, four.v].map(f2).join());
   const oneLoose = { ground: (x, z) => x > 0 && z > 0 ? -1 : 0 };
-  const shortPull = road => run(car('car_e60'), { thr: 1 }, 0.1, { ...oneLoose, road });
+  const shortPull = road => run(car('car_e60'), { thr: 1 }, 0.3, { ...oneLoose, road });
   const grass = shortPull(() => false), pavedBelowGap = shortPull((x, z) => x > 0 && z > 0), pavedUnderLoad = shortPull(x => x < 0);
   ok(grass.loads[3] === 0 && Math.abs(grass.v - pavedBelowGap.v) < 0.001 && pavedUnderLoad.v > grass.v + 0.08,
     'only paving underneath a loaded driven tyre increases traction', [grass.v, pavedBelowGap.v, pavedUnderLoad.v].map(f2).join());
@@ -316,6 +389,10 @@ const seat = (g, c) => { c.handle = g.attach(c); return c; };
   ok(B.last('snap')?.c?.[0].length === 10 && car0.brakeCode === null, 'a legacy or coasting state clears the last brake sample');
   brakes(0x10000);
   ok(car0.brakeCode === null, 'out-of-range wheel slips are discarded');
+  brakes(null, 0x3c); await snap();
+  ok(B.last('snap')?.c?.[0][10] === null && B.last('snap')?.c?.[0][11] === 0x3c, 'a spectator receives the slip of each driven rear tyre without a brake sample');
+  brakes(null, 0x100);
+  ok(car0.spinCode === null, 'an out-of-range rear tyre slip is discarded');
   clock += 500; msg(A, { t: 'state', x: 0, y: 1.1, z: 0, yaw: 0, pitch: 0, h: 1.1, c: [14, 0, -60, 0, 0, 0, 30, 0] });
   const cor = A.last('correct');
   ok(car0.z === -10 && cor && cor.c && cor.c[4] === -10, 'faster than the car goes: put back, the car with him', JSON.stringify(cor));
@@ -341,7 +418,7 @@ const seat = (g, c) => { c.handle = g.attach(c); return c; };
   clock += 300; msg(A, { t: 'state', x: 0, y: 1.7, z: 0, yaw: 0, pitch: 0, c: [14, 0.65, -21, 0, 0, 0, 0, 0, 0, [0.13, 0, 0.13, 0], 0xffff] });
   msg(A, { t: 'exit', x: 12.5, y: 1.7, z: -20.8 });
   ok(!a.drive && !car0.driver && a.x === 12.5 && A.last('car').c[8] === 0 && g.cars.size === 1, 'out at his door: the car stands where it stopped', JSON.stringify(A.last('car')));
-  ok(car0.brakeCode === null, 'parking clears wheel locks before the next driver update');
+  ok(car0.brakeCode === null && car0.spinCode === null, 'parking clears wheel locks and spin before the next driver update');
   for (let i = 0; i < 20 && car0.wy; i++) { clock += 180; await snap(); }
   const resting = C.last('car').c;
   ok(!car0.wy && Math.abs(car0.y - 0.065) < 0.005 && car0.roll < -0.07 && Math.abs(resting[3] - car0.y) < 0.006 && Math.abs(resting[7] - car0.roll) < 0.002,
