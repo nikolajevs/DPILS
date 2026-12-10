@@ -240,7 +240,7 @@ export function settleParkedCar(c, dt) {
 
 // Foot brake. Each rotor slows against the longitudinal and lateral slip at its own patch.
 // Integrate the rim speed implicitly, so a light wheel can lock and spin up again at low frame rates.
-function serviceBrakes(c, s, grip, brake, hand, h) {
+function serviceBrakes(c, s, grip, brake, drive, hand, h) {
   const wheelMass = 0.013;   // wheel rotational inertia / (radius² × vehicle mass)
   c.brakeRim ??= new Array(4);
   c.brakeSlip ??= [0, 0, 0, 0];
@@ -255,11 +255,12 @@ function serviceBrakes(c, s, grip, brake, hand, h) {
     const sideSlip = across / (AP * scale), rimScale = KP * scale;
     const stiffness = grip[i] * pk(Math.hypot((initial - along) / rimScale, sideSlip)) / rimScale;
     const inertia = wheelMass + h * stiffness;
-    const freeRim = (wheelMass * initial + h * stiffness * along) / inertia;
+    const pull = drive * (s.drive === '4wd' ? 0.25 : front ? 0 : 0.5);
+    const freeRim = (wheelMass * initial + h * (stiffness * along + pull)) / inertia;
     const torque = brake * (front ? s.brakeBias : 1 - s.brakeBias) / 2;
     let rim = Math.sign(freeRim) * Math.max(0, Math.abs(freeRim) - h * torque / inertia);
     if (hand && !front) rim = 0;
-    else if (s.abs && grip[i] > 0 && Math.abs(along) > 2 && freeRim * along > 0) {
+    else if (brake && s.abs && grip[i] > 0 && Math.abs(along) > 2 && freeRim * along > 0) {
       // ABS can release pressure up to free rolling speed. Reserve more lateral grip in a turn.
       const target = Math.abs(along) * (1 - KP / Math.sqrt(1 + sideSlip * sideSlip));
       rim = Math.sign(along) * Math.min(Math.abs(freeRim), Math.max(Math.abs(rim), target));
@@ -308,11 +309,11 @@ export function driveStep(c, inp, dt, env) {
   c.steer += clamp(want - c.steer, -steerStep, steerStep);
   /* the gearbox: an automatic; the reverse from a crawl with the brake held. It changes up by the road's speed, not by
      the wheels spinning, and holds its gear through a drift (on the limiter, as a driver would); down by the wheels' own
-     turning — the revs the engine really has */
+     turning, but a locked tyre cannot request a downshift below the gear for the road speed */
   const drifting = c.slip > 0.35 || (Math.abs(u0) > 3 && Math.abs(c.vl) > Math.abs(u0) * 0.2);
   if (thr < -0.05 && u0 < 0.5 && !hand) c.gear = -1; else if (c.gear < 0 && (thr > 0.05 || u0 > 0.5)) c.gear = 0;
   if (c.gear >= 0) {
-    const ru = gearRpm(S, u0, c.gear), rw = gearRpm(S, Math.max(0, u0 + c.ws), c.gear);
+    const ru = gearRpm(S, u0, c.gear), rw = gearRpm(S, Math.max(0, u0 + Math.max(0, c.ws)), c.gear);
     if (c.gear < S.gears.length - 1 && !c.shiftT && ru > S.red * (drifting ? 0.98 : thr > 0.6 ? 0.93 : 0.7)) { c.gear++; c.shiftT = 0.2; }
     else if (c.gear > 0 && rw < S.idle + (S.red - S.idle) * 0.22) { c.gear--; c.shiftT = 0.12; }
   }
@@ -336,15 +337,20 @@ export function driveStep(c, inp, dt, env) {
   const four = S.drive === '4wd';
   const staticFront = GT * (1 - S.cg) / 2, staticRear = GT * S.cg / 2;
   const grip = [0, 0, 0, 0];
+  const hadFootBrake = !!c.brakeRim;
   const n = Math.min(14, Math.max(Math.ceil(dt * 120), Math.ceil(Math.hypot(c.v, c.vl) * dt / 0.25))), h = dt / n;
   let sumU = 0, sumL = 0, slip = 0, spinV = c.v;
   for (let i = 0; i < n; i++) {
     const u = c.v, vl = c.vl, r = c.r;
     let Fu = 0, Fl = 0;
     c.brakePedal += clamp(brakeDemand - c.brakePedal, -12 * h, 7 * h);
-    const brake = c.brakePedal * S.brake, wheel = c.gear >= 0 && !hand && !brake;
+    const brake = c.brakePedal * S.brake;
+    const drive = brake ? 0 : engine((u + c.ws) * kr)[1];
     for (let k = 0; k < 4; k++) grip[k] = k < 2 ? tyreGrip(c.loads[k], staticFront, mu[k]) : S.rg * tyreGrip(c.loads[k], staticRear, mu[k]);
-    const braked = brake ? serviceBrakes(c, S, grip, brake, hand, h) : null;
+    // A locked wheel still has to spin back up after pedal release. Apply gas through the same contact until it rolls.
+    const recovering = !brake && c.brakeRim && !hand && Math.abs(u) > 1 && c.brakeSlip.some((slip, k) => slip > KP && grip[k] > 0.35);
+    const braked = brake || recovering ? serviceBrakes(c, S, grip, brake, drive, hand, h) : null;
+    const wheel = c.gear >= 0 && !hand && !braked;
     if (!braked) {
       c.brakeRim = null;
       if (hand) {
@@ -353,7 +359,6 @@ export function driveStep(c, inp, dt, env) {
         c.brakeSlip[2] = c.brakeSlip[3] = 1;
       } else c.brakeSlip = null;
     }
-    const drive = brake ? 0 : engine((u + c.ws) * kr)[1];
     if (!c.air) {
       const loads = c.loads;
       const Ff = grip[0] + grip[1], Fr = grip[2] + grip[3];
@@ -485,6 +490,7 @@ export function driveStep(c, inp, dt, env) {
   c.bc = betaOf(c);
   // what the driver feels (the body's sway on its springs): the pull forward and the side
   const kf = Math.min(1, dt * 8); c.ax += (sumU / n - c.ax) * kf; c.ay += (sumL / n - c.ay) * kf;
+  if (hadFootBrake && !c.brakeSlip) c.slip = Math.min(c.slip, slip);   // a released wheel lock is not rear wheelspin
   c.slip += (slip - c.slip) * Math.min(1, dt * (slip > c.slip ? 12 : 4));
   // the revs the engine has: the driven wheels' turning through the gear (the clutch slipping at a crawl), flutter at the limiter
   c.rpm = Math.min(S.red + 120, engine((c.gear < 0 ? Math.abs(c.v) + Math.max(0, c.ws) : Math.max(0, c.v + c.ws)) * kr)[0]);
