@@ -23,28 +23,29 @@
    wheels and the gas onto the rear), mu / muOff — the grip of the tyres on the asphalt and off it, gears / fin — the
    gearbox and the final drive, rg — the rear tyres' grip over the front ones', idle / red — the engine's revs, accel — the pull in the first gear at the torque's peak
    (m/s²), maxV — the top speed in the top gear (the drag of the air is set to stop it there), brake — the pedal's
-   deceleration, rev — the top speed backwards, steer — the full lock of the front wheels (rad), lock — their lock in
+   deceleration, brakeBias — its front axle share, abs — independent pressure relief above crawling speed,
+   rev — the top speed backwards, steer — the full lock of the front wheels (rad), lock — their lock in
    a slide (the countersteer: a drift car's, more than the road's), beta — the slide's angle past which the tail is
    held back (rad), roll / rollOff —
    the rolling drag on the road and off it (offK: more of it the faster the car goes on the grass), step — the kerb the wheels climb,
    droop / bump — wheel travel below / above its loaded ride height (m), cam — the chase camera's distance */
 export const CAR_SPEC = {
   car_vaz2107: { x0: -2.28, x1: 1.857, hw: 0.81, h: 1.41, belt: 0.95, clear: 0.2, wb: 2.424, track: 1.39, wheelR: 0.285, seat: [-0.18, 1.1, -0.33],
-    droop: 0.125, bump: 0.16, drive: 'rwd', rg: 1.07, cg: 0.45, hcg: 0.52, mu: 1.05, muOff: 0.62, gears: [3.67, 2.1, 1.36, 1.0], fin: 4.1, idle: 850, red: 6200,
+    droop: 0.125, bump: 0.16, brakeBias: 0.64, abs: false, drive: 'rwd', rg: 1.07, cg: 0.45, hcg: 0.52, mu: 1.05, muOff: 0.62, gears: [3.67, 2.1, 1.36, 1.0], fin: 4.1, idle: 850, red: 6200,
     accel: 10.5, maxV: 41, brake: 10, rev: 8, steer: 0.62, lock: 0.8, beta: 0.9, roll: 0.15, rollOff: 0.9, offK: 0.1, step: 0.32, cam: 6.2 },
   car_gaz24: { x0: -2.609, x1: 2.188, hw: 0.94, h: 1.51, belt: 1.0, clear: 0.2, wb: 2.8, track: 1.48, wheelR: 0.33, seat: [-0.2, 1.18, -0.42],
-    droop: 0.14, bump: 0.17, drive: 'rwd', rg: 1.07, cg: 0.47, hcg: 0.56, mu: 1.0, muOff: 0.6, gears: [3.5, 2.26, 1.45, 1.0], fin: 4.1, idle: 750, red: 5000,
+    droop: 0.14, bump: 0.17, brakeBias: 0.64, abs: false, drive: 'rwd', rg: 1.07, cg: 0.47, hcg: 0.56, mu: 1.0, muOff: 0.6, gears: [3.5, 2.26, 1.45, 1.0], fin: 4.1, idle: 750, red: 5000,
     accel: 9.5, maxV: 40, brake: 9.5, rev: 8, steer: 0.56, lock: 0.75, beta: 0.85, roll: 0.15, rollOff: 1.0, offK: 0.1, step: 0.32, cam: 6.8 },
   car_uaz469: { x0: -2.177, x1: 1.845, hw: 0.89, h: 1.93, belt: 1.18, clear: 0.32, wb: 2.38, track: 1.498, wheelR: 0.371, seat: [-0.3, 1.5, -0.42],
-    droop: 0.19, bump: 0.23, drive: '4wd', rg: 1.15, cg: 0.46, hcg: 0.78, mu: 0.95, muOff: 0.85, gears: [4.12, 2.64, 1.58, 1.0], fin: 5.13, idle: 750, red: 4500,
+    droop: 0.19, bump: 0.23, brakeBias: 0.62, abs: false, drive: '4wd', rg: 1.15, cg: 0.46, hcg: 0.78, mu: 0.95, muOff: 0.85, gears: [4.12, 2.64, 1.58, 1.0], fin: 5.13, idle: 750, red: 4500,
     accel: 9.5, maxV: 31, brake: 9, rev: 7, steer: 0.6, lock: 0.7, beta: 0.7, roll: 0.18, rollOff: 0.35, offK: 0.012, step: 0.48, cam: 6.6 },
   // the two BMW M5: the weight split half and half, wide tyres that grip, the E39's six-speed box and V8, the E60's
   // seven-speed SMG and V10 revving to 8250; the quickest of the garage, the E60 a little more than the E39
   car_e39: { x0: -2.497, x1: 2.265, hw: 0.9, h: 1.43, belt: 0.98, clear: 0.15, wb: 2.83, track: 1.506, wheelR: 0.333, seat: [-0.2, 1.12, -0.38],
-    droop: 0.095, bump: 0.14, drive: 'rwd', rg: 1.07, cg: 0.5, hcg: 0.5, mu: 1.1, muOff: 0.6, gears: [4.23, 2.53, 1.67, 1.23, 1.0, 0.83], fin: 3.15, idle: 750, red: 7000,
+    droop: 0.095, bump: 0.14, brakeBias: 0.64, abs: true, drive: 'rwd', rg: 1.07, cg: 0.5, hcg: 0.5, mu: 1.1, muOff: 0.6, gears: [4.23, 2.53, 1.67, 1.23, 1.0, 0.83], fin: 3.15, idle: 750, red: 7000,
     accel: 12.5, maxV: 52, brake: 11, rev: 8, steer: 0.58, lock: 0.85, beta: 0.95, roll: 0.15, rollOff: 1.0, offK: 0.1, step: 0.3, cam: 6.8 },
   car_e60: { x0: -2.525, x1: 2.288, hw: 0.92, h: 1.45, belt: 0.98, clear: 0.14, wb: 2.888, track: 1.601, wheelR: 0.33, seat: [-0.2, 1.13, -0.37],
-    droop: 0.09, bump: 0.14, drive: 'rwd', rg: 1.07, cg: 0.5, hcg: 0.5, mu: 1.12, muOff: 0.6, gears: [3.985, 2.652, 1.806, 1.392, 1.159, 1.0, 0.833], fin: 3.62, idle: 800, red: 8250,
+    droop: 0.09, bump: 0.14, brakeBias: 0.65, abs: true, drive: 'rwd', rg: 1.07, cg: 0.5, hcg: 0.5, mu: 1.12, muOff: 0.6, gears: [3.985, 2.652, 1.806, 1.392, 1.159, 1.0, 0.833], fin: 3.62, idle: 800, red: 8250,
     accel: 14.5, maxV: 55, brake: 11.5, rev: 8, steer: 0.57, lock: 0.9, beta: 1.0, roll: 0.15, rollOff: 1.0, offK: 0.1, step: 0.3, cam: 6.9 },
 };
 export const CAR_KINDS = Object.keys(CAR_SPEC);
@@ -237,11 +238,53 @@ export function settleParkedCar(c, dt) {
     Math.abs(c.loads[0] + c.loads[1] + c.loads[2] + c.loads[3] - GT) < 0.02;
 }
 
+// Foot brake. Each rotor slows against the longitudinal and lateral slip at its own patch.
+// Integrate the rim speed implicitly, so a light wheel can lock and spin up again at low frame rates.
+function serviceBrakes(c, s, grip, brake, hand, h) {
+  const wheelMass = 0.013;   // wheel rotational inertia / (radius² × vehicle mass)
+  c.brakeRim ??= new Array(4);
+  c.brakeSlip ??= [0, 0, 0, 0];
+  const sin = Math.sin(c.steer), cos = Math.cos(c.steer);
+  let forward = 0, lateral = 0, moment = 0, skid = 0;
+  for (let i = 0; i < 4; i++) {
+    const front = i < 2, arm = s.wb * (front ? s.cg : s.cg - 1), side = (i % 2 - 0.5) * s.track;
+    const sd = front ? sin : 0, cd = front ? cos : 1;
+    const u = c.v + side * c.r, v = c.vl + arm * c.r;
+    const along = u * cd + v * sd, across = v * cd - u * sd, scale = Math.max(1.5, Math.abs(along));
+    const initial = c.brakeRim[i] ?? (front ? along : along + (c.gear < 0 ? -c.ws : c.ws));
+    const sideSlip = across / (AP * scale), rimScale = KP * scale;
+    const stiffness = grip[i] * pk(Math.hypot((initial - along) / rimScale, sideSlip)) / rimScale;
+    const inertia = wheelMass + h * stiffness;
+    const freeRim = (wheelMass * initial + h * stiffness * along) / inertia;
+    const torque = brake * (front ? s.brakeBias : 1 - s.brakeBias) / 2;
+    let rim = Math.sign(freeRim) * Math.max(0, Math.abs(freeRim) - h * torque / inertia);
+    if (hand && !front) rim = 0;
+    else if (s.abs && grip[i] > 0 && Math.abs(along) > 2 && freeRim * along > 0) {
+      // ABS can release pressure up to free rolling speed. Reserve more lateral grip in a turn.
+      const target = Math.abs(along) * (1 - KP / Math.sqrt(1 + sideSlip * sideSlip));
+      rim = Math.sign(along) * Math.min(Math.abs(freeRim), Math.max(Math.abs(rim), target));
+    }
+    const ratio = clamp((along - rim) * Math.sign(along) / Math.max(0.3, Math.abs(along)), 0, 1);
+    c.brakeRim[i] = rim; c.brakeSlip[i] = ratio;
+    const x = (rim - along) / rimScale, p = grip[i] * pk(Math.hypot(x, sideSlip));
+    const locked = clamp((ratio - 0.65) / 0.3, 0, 1);
+    const slide = 0.8 * grip[i] / Math.max(0.6, Math.hypot(along, across));
+    const fx = (1 - locked) * p * x - locked * slide * along;
+    const fy = -(1 - locked) * p * sideSlip - locked * slide * across;
+    const bodyX = fx * cd - fy * sd, bodyY = fy * cd + fx * sd;
+    forward += bodyX; lateral += bodyY; moment += arm * bodyY + side * bodyX;
+    if (grip[i] > 0) skid = Math.max(skid, clamp((ratio - 0.13) / 0.65, 0, 1) * Math.min(1, Math.abs(along) / 3));
+  }
+  return { forward, lateral, moment, skid };
+}
+
 export function driveStep(c, inp, dt, env) {
   const S = CAR_SPEC[c.kind]; if (!S || !(dt > 0)) return 0;
   let knock = 0;
   for (const k of ['v', 'vl', 'r', 'ws', 'steer', 'pitch', 'roll', 'vy', 'pitchRate', 'rollRate', 'ax', 'ay', 'slip', 'spin', 'spinR', 'shiftT', 'dq', 'bc']) c[k] = c[k] || 0;
   if (c.gear == null) c.gear = 0;
+  c.brakePedal ??= 0;
+  c.wheelSpin ??= [c.spin, c.spin, c.spinR, c.spinR];
   const contacts = wheelSpots(c);
   if (!c.wy) c.wy = contacts.map(([x, z]) => env.ground(x, z, c.y));
   if (!c.loads) { c.loads = [0, 0, 0, 0]; suspensionStep(c, S, c.wy, 0); }
@@ -288,32 +331,47 @@ export function driveStep(c, inp, dt, env) {
     }
     return [rpm, f];
   };
-  const brake = thr < -0.05 && u0 > 0.5 ? -thr * S.brake : thr > 0.05 && u0 < -0.5 ? thr * S.brake : 0;
+  const brakeDemand = thr < -0.05 && u0 > 0.5 ? -thr : thr > 0.05 && u0 < -0.5 ? thr : 0;
   const eb = Math.abs(thr) < 0.05 && c.gear >= 0 && Math.abs(u0) > 1 ? 0.25 + 0.1 * gr : 0;   // the engine brakes with the gas off
   const four = S.drive === '4wd';
-  const wheel = c.gear >= 0 && !hand && !brake;   // the driven wheels turn by their own: the engine against the road
   const staticFront = GT * (1 - S.cg) / 2, staticRear = GT * S.cg / 2;
+  const grip = [0, 0, 0, 0];
   const n = Math.min(14, Math.max(Math.ceil(dt * 120), Math.ceil(Math.hypot(c.v, c.vl) * dt / 0.25))), h = dt / n;
   let sumU = 0, sumL = 0, slip = 0, spinV = c.v;
   for (let i = 0; i < n; i++) {
     const u = c.v, vl = c.vl, r = c.r;
     let Fu = 0, Fl = 0;
+    c.brakePedal += clamp(brakeDemand - c.brakePedal, -12 * h, 7 * h);
+    const brake = c.brakePedal * S.brake, wheel = c.gear >= 0 && !hand && !brake;
+    for (let k = 0; k < 4; k++) grip[k] = k < 2 ? tyreGrip(c.loads[k], staticFront, mu[k]) : S.rg * tyreGrip(c.loads[k], staticRear, mu[k]);
+    const braked = brake ? serviceBrakes(c, S, grip, brake, hand, h) : null;
+    if (!braked) {
+      c.brakeRim = null;
+      if (hand) {
+        c.brakeSlip ??= [0, 0, 1, 1];
+        c.brakeSlip[0] = c.brakeSlip[1] = 0;
+        c.brakeSlip[2] = c.brakeSlip[3] = 1;
+      } else c.brakeSlip = null;
+    }
     const drive = brake ? 0 : engine((u + c.ws) * kr)[1];
     if (!c.air) {
       const loads = c.loads;
-      const Ff = tyreGrip(loads[0], staticFront, mu[0]) + tyreGrip(loads[1], staticFront, mu[1]);
-      const Fr = S.rg * (tyreGrip(loads[2], staticRear, mu[2]) + tyreGrip(loads[3], staticRear, mu[3]));
+      const Ff = grip[0] + grip[1], Fr = grip[2] + grip[3];
       const sd = Math.sin(c.steer), cd = Math.cos(c.steer);
       // the front axle: its own frame turned by the steering
       const fu = u * cd + (vl + r * a) * sd, fl = -u * sd + (vl + r * a) * cd;
-      let fx = (four ? drive * 0.5 : 0) - Math.sign(fu) * brake * 0.62;
+      let fx = four ? drive * 0.5 : 0;
       if (Math.abs(fx) > Ff * 0.95) fx = Math.sign(fx) * Ff * 0.95;   // the front wheels are not locked: the driver eases off at the edge
       const capF = Math.sqrt(Math.max(0, Ff * Ff - fx * fx));
       const fy = clamp(-Ff * tyre(Math.atan2(fl, Math.max(Math.abs(fu), 1.5))), -capF, capF);
       // the rear axle
       const rl = vl - r * b;
       let rx, ry, kx = 0, kf = 0, fe = 0;
-      if (hand) {   // locked: the tyres slide against the way the axle goes
+      if (braked) {
+        rx = ry = 0;   // all four forces and their moments come from serviceBrakes
+        c.dq = hand ? clamp(Math.abs(rl) / 2, 0, 1) : Math.max(0, c.dq - 3 * h);
+        slip = Math.max(slip, braked.skid);
+      } else if (hand) {   // locked: the tyres slide against the way the axle goes
         const sp = Math.hypot(u, rl), k = sp > 1e-3 ? Fr * 0.8 * Math.min(1, sp / 0.6) / sp : 0;
         rx = -u * k; ry = -rl * k;
         c.ws -= clamp(c.ws, -16 * h, 16 * h);
@@ -342,26 +400,28 @@ export function driveStep(c, inp, dt, env) {
         const x = c.ws / (KP * V), p = Fr * pk(Math.hypot(x, y));
         rx = p * x; ry = -p * y; kx = p / (KP * V);   // rx = kx·ws
         slip = Math.max(slip, clamp((Math.abs(rl) - 1.6) / 5, 0, 1), clamp((x - 1.6) / 3, 0, 1));   // the spin smokes past the traction control's launch slip
-      } else {   // the brake or the reverse: the wheels roll with the road, up to their grip
-        const wantX = (four ? drive * 0.5 : drive) - Math.sign(u) * brake * 0.38;
+      } else {   // reverse: the wheels roll with the road, up to their grip
+        const wantX = four ? drive * 0.5 : drive;
         let cap;
         if (drive && Math.abs(wantX) > Fr) c.ws = Math.min(10, c.ws + (Math.abs(wantX) - Fr) * 5 * h);   // more pull than grip: the wheels spin up
         else c.ws -= clamp(c.ws, -16 * h, 16 * h);
         if (c.ws > 0.3) { rx = Math.sign(wantX) * Fr * 0.88; cap = Fr * (0.7 - 0.3 * Math.min(1, c.ws / 6)); }   // spinning tyres pull at their sliding grip and hold the side worse
-        else if (Math.abs(wantX) > Fr) { rx = Math.sign(wantX) * Fr * 0.85; cap = Fr * 0.35; }   // the brake locks the rear wheels: the tail goes light
+        else if (Math.abs(wantX) > Fr) { rx = Math.sign(wantX) * Fr * 0.85; cap = Fr * 0.35; }   // the driven tyres slip
         else { rx = wantX; cap = Fr > 0 ? Fr * (1 - 0.6 * (rx / Fr) ** 2) : 0; }   // the pull takes its share of the grip
         ry = clamp(-Fr * tyre(Math.atan2(rl, Math.max(Math.abs(u), 1.5))), -cap, cap);
         slip = Math.max(slip, clamp((Math.abs(rl) - 1.6) / 5, 0, 1), clamp((c.ws - 1) / 6, 0, 1));
       }
       slip = Math.max(slip, clamp((Math.abs(fl) - 2.5) / 9, 0, 0.6));   // the front scrubbing wide squeals too
-      Fu = rx + fx * cd - fy * sd; Fl = ry + fy * cd + fx * sd;
+      Fu = braked ? braked.forward : rx + fx * cd - fy * sd;
+      Fl = braked ? braked.lateral : ry + fy * cd + fx * sd;
+      const yawMoment = braked ? braked.moment : a * (fy * cd + fx * sd) - b * ry;
       let rolling = 0;
       for (let k = 0; k < 4; k++) rolling += loads[k] / GT * (paved[k] ? S.roll : S.rollOff + S.offK * Math.abs(u));
       const grade = Ff && Fr ? (c.wy[0] + c.wy[1] - c.wy[2] - c.wy[3]) / (2 * L) : 0;
       const drag = Math.sign(u) * Math.min(Math.abs(u) / h, rolling + S.cd * u * u) + GT * Math.sin(Math.atan(grade)) * 0.9;
       let u1 = u + (Fu - drag + r * vl) * h;
       if (brake && u1 * u < 0) u1 = 0;   // the brake stops the car, it does not drive it back
-      c.v = u1; c.vl = vl + (Fl - r * u) * h; c.r = r + (a * (fy * cd + fx * sd) - b * ry) / (a * b) * h;
+      c.v = u1; c.vl = vl + (Fl - r * u) * h; c.r = r + yawMoment / (a * b) * h;
       if (wheel) {   // the spin: the engine's pull against the tyre's (implicit, so the stiff tyre does not ring), up to the limiter
         c.ws = (c.ws - (u1 - u) + h * (fe + kf * c.ws) / J) / (1 + h * (kx + kf) / J);
         c.ws = clamp(c.ws, -Math.max(0, u1), S.red * 1.01 / kr - u1);
@@ -385,6 +445,14 @@ export function driveStep(c, inp, dt, env) {
       const direction = c.gear < 0 ? -1 : 1, rim = u + direction * c.ws;
       spinV = hand ? 0 : clamp(rim + (drive - Math.sign(rim) * Math.min(brake + eb, Math.abs(rim) * J / h)) * h / J, -S.rev, S.red / kr);
       c.ws = direction * (spinV - c.v);
+    }
+    if (braked) {
+      spinV = (c.brakeRim[2] + c.brakeRim[3]) / 2;
+      c.ws = (c.gear < 0 ? -1 : 1) * (spinV - c.v);
+    }
+    for (let k = 0; k < 4; k++) {
+      const rim = braked ? c.brakeRim[k] : k < 2 ? c.v : spinV;
+      c.wheelSpin[k] = (c.wheelSpin[k] + rim * h / S.wheelR) % (2 * Math.PI);
     }
     sumU += Fu; sumL += Fl;
     c.yaw += c.r * h;
@@ -421,7 +489,6 @@ export function driveStep(c, inp, dt, env) {
   // the revs the engine has: the driven wheels' turning through the gear (the clutch slipping at a crawl), flutter at the limiter
   c.rpm = Math.min(S.red + 120, engine((c.gear < 0 ? Math.abs(c.v) + Math.max(0, c.ws) : Math.max(0, c.v + c.ws)) * kr)[0]);
   c.cut = thr > 0.05 && c.gear >= 0 && c.rpm > S.red - 60;
-  const T = Math.PI * 2;
-  c.spin = (c.spin + c.v * dt / S.wheelR) % T; c.spinR = (c.spinR + spinV * dt / S.wheelR) % T;
+  c.spin = c.wheelSpin[0]; c.spinR = c.wheelSpin[2];
   return knock;
 }
