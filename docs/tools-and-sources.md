@@ -8,6 +8,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
+| Codex | codex/night-window-light | Ночной свет жилых окон | src/render/materials.js, src/buildings/series.js, src/render/mirror-city.js, docs/graphics.md |
 
 ## Автономный цикл улучшений
 
@@ -125,6 +126,7 @@ node tools/lks92.js city -1487 1263
 
   | Место | Снимков | Годы | Панорамы |
   |---|---|---|---|
+| Codex | codex/night-window-light | Ночной свет жилых окон | src/render/materials.js, src/buildings/series.js, src/render/mirror-city.js, docs/graphics.md |
   | Центр крепости | ~3 000 | 2019–2025, больше всего 2020 и 2024 | нет |
   | Rīgas iela | ~2 100 | 2016, 2019–2025 | 53 |
   | Церковная горка | ~1 500 | 2019–2021 | нет |
