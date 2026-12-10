@@ -8,7 +8,7 @@
       driver in at the door and not from afar, the car reported by the driver's state and put back when too fast, the
       run-over (the damage, the throw, the pause, the kill in the feed), the bullet stopped by the door and not by the
       window, the driver out, the car released by his death and gone with him. */
-import { CAR_SPEC, driveStep, bodyRay, pushOut, seatOf, inBody, exitSpots } from '../server/vehicles.mjs';
+import { CAR_SPEC, driveStep, bodyRay, pushOut, seatOf, inBody, exitSpots, groundPose, settleParkedCar, wheelSpots, wheelStroke } from '../server/vehicles.mjs';
 import { W_CAR } from '../server/combat.mjs';
 import { createGame } from '../server/game.mjs';
 import { makePhysics } from '../server/physics.mjs';
@@ -105,8 +105,8 @@ const flat = { ground: () => 0 };
     'the handbrake swings the tail wider and sheds speed through the same bend',
     'sideslip coasting ' + f2(sideslip(bend)) + ' rad, handbrake ' + f2(lockedSlip) + ' rad');
   const flick = run(Object.assign(car('car_e60'), { v: 16, gear: 1 }), { str: 1, hand: true }, 0.55, flat);
-  const held = run({ ...flick }, { thr: 1, str: 1 }, 2, flat);
-  const eased = run({ ...flick }, { thr: 0.25, str: 1 }, 2, flat);
+  const held = run(structuredClone(flick), { thr: 1, str: 1 }, 2, flat);
+  const eased = run(structuredClone(flick), { thr: 0.25, str: 1 }, 2, flat);
   ok(sideslip(held) > 0.4 && sideslip(held) < CAR_SPEC.car_e60.beta + 0.1 && held.v > 6 && sideslip(eased) + 0.1 < sideslip(held),
     'after a deliberate flick the driver can hold the slide and narrow it with part throttle',
     'full / part throttle ' + [held, eased].map(k => f2(sideslip(k))).join(' / ') + ' rad');
@@ -126,6 +126,90 @@ const flat = { ground: () => 0 };
   const dry = launch(() => true), loose = launch(() => false), half = launch(x => x > 0);
   ok(half > loose + 1 && half < dry - 1, 'two tyres on a soft verge give traction between grass and asphalt',
     [loose, half, dry].map(f2).join(' / ') + ' m/s');
+}
+
+/* ---------- suspension, wheel loads and contact ---------- */
+console.log('the suspension:');
+{
+  const s = CAR_SPEC.car_e60, hz = 120, load = c => c.loads.reduce((a, b) => a + b, 0);
+  const kerb = { ground: (x, z) => x < 0 && z < -3 ? 0.12 : 0 };
+  const slow = Object.assign(car('car_e60'), { v: 2.5 });
+  let first = null;
+  for (let i = 0; i < hz * 2 && !first; i++) {
+    driveStep(slow, {}, 1 / hz, kerb);
+    if (slow.wy[0] > 0) first = { y: slow.y, stroke: wheelStroke(slow, s, 0, slow.wy[0]), loads: [...slow.loads] };
+  }
+  ok(first && first.y < 0.012 && first.stroke > 0.09 && first.loads[0] > 2 * first.loads[1],
+    'one front tyre takes a 12 cm kerb before the chassis rises', JSON.stringify(first));
+  for (let i = 0; i < 22; i++) driveStep(slow, {}, 1 / hz, kerb);
+  ok(slow.y > 0.015 && slow.pitch > 0.008 && slow.roll < -0.02 && !slow.air,
+    'the chassis follows that corner in pitch and roll while the other wheels stay on the road', [slow.y, slow.pitch, slow.roll].map(f2).join());
+
+  const overhang = { ground: (x, z) => z > 0 ? -1.5 : 0 };
+  const rear = run(car('car_e60'), { thr: 1 }, 0.1, overhang);
+  const four = run(car('car_uaz469'), { thr: 1 }, 0.1, overhang);
+  ok(rear.loads[2] + rear.loads[3] === 0 && four.loads[2] + four.loads[3] === 0 && Math.abs(rear.v) < 0.01 && four.v > 0.2,
+    'with the rear axle hanging free only the four-wheel-drive car can pull forward', [rear.v, four.v].map(f2).join());
+  const oneLoose = { ground: (x, z) => x > 0 && z > 0 ? -1 : 0 };
+  const shortPull = road => run(car('car_e60'), { thr: 1 }, 0.1, { ...oneLoose, road });
+  const grass = shortPull(() => false), pavedBelowGap = shortPull((x, z) => x > 0 && z > 0), pavedUnderLoad = shortPull(x => x < 0);
+  ok(grass.loads[3] === 0 && Math.abs(grass.v - pavedBelowGap.v) < 0.001 && pavedUnderLoad.v > grass.v + 0.08,
+    'only paving underneath a loaded driven tyre increases traction', [grass.v, pavedBelowGap.v, pavedUnderLoad.v].map(f2).join());
+
+  // Two 15% ramps meet in a rounded crest of vertical radius 24 m. Enter already travelling up the ramp.
+  const hill = { ground: (x, z) => {
+    const d = Math.abs(z), half = 3.6;
+    return d < half ? -d * d / 48 : -0.15 * (d - half / 2);
+  } };
+  function crossCrest(speed, fps) {
+    const c = Object.assign(car('car_e60'), { z: 12, v: speed / 3.6, gear: 2 });
+    const heights = wheelSpots(c).map(p => hill.ground(...p));
+    Object.assign(c, groundPose(s, heights)); c.vy = c.v * Math.tan(c.pitch);
+    let flight = 0, gap = 0, landingLoad = 0;
+    for (let i = 0; i < 8 * fps && c.z > -65; i++) {
+      driveStep(c, {}, 1 / fps, hill);
+      if (c.air) flight += 1 / fps;
+      if (flight && !c.air) landingLoad = Math.max(landingLoad, load(c));
+      gap = Math.max(gap, Math.min(...c.wy.map((y, k) => -wheelStroke(c, s, k, y) - s.droop)));
+    }
+    return { c, flight, gap, landingLoad };
+  }
+  const gentle = crossCrest(30, 60), fast = [30, 60, 120].map(fps => crossCrest(90, fps));
+  ok(gentle.flight === 0 && gentle.gap === 0, 'at 30 km/h the springs follow the rounded crest');
+  ok(fast.every(r => r.flight > 0.25 && r.flight < 2 && r.gap > 0.15 && r.landingLoad > 1.4 * 9.8 &&
+    !r.c.air && r.c.loads.every(f => f > 0) && Math.abs(load(r.c) - 9.8) < 0.5),
+    'at 90 km/h the car leaves the same crest, compresses on landing and recovers four loaded tyres',
+    fast.map(r => [r.flight, r.gap, r.landingLoad, load(r.c)].map(f2).join('/')).join(', '));
+  ok(Math.max(...fast.map(r => r.gap)) - Math.min(...fast.map(r => r.gap)) < 0.035 &&
+    Math.max(...fast.map(r => r.flight)) - Math.min(...fast.map(r => r.flight)) < 0.065,
+    'the flight agrees at 30, 60 and 120 frames per second');
+  const landed = fast[1].c, entry = landed.v;
+  const powered = run(structuredClone(landed), { thr: 1 }, 0.65, hill);
+  run(landed, { thr: -1 }, 0.65, hill);
+  ok(landed.v < entry - 4.5 && !landed.air, 'the brakes bite again after landing on the descent', [entry, landed.v].map(f2).join());
+  ok(powered.v > entry + 1.5 && powered.loads.every(f => f > 0) && powered.slip < 0.15,
+    'the driven tyres grip and pull again after landing', [entry, powered.v, powered.slip].map(f2).join());
+
+  const falling = Object.assign(car('car_e60'), { y: 1.3, v: 12, vy: -1, gear: 1 });
+  const coasting = run({ ...falling }, {}, 0.18, flat), braking = run({ ...falling }, { thr: -1, str: 1, hand: true }, 0.18, flat);
+  ok(braking.air && load(braking) === 0 && Math.abs(braking.v - coasting.v) < 0.001 && Math.abs(braking.yaw) < 0.001 && braking.y < falling.y - 0.22,
+    'without contact the brakes and steering cannot turn or slow the falling chassis');
+  const spinning = run({ ...falling }, { thr: 1 }, 0.18, flat);
+  ok(spinning.air && Math.abs(spinning.v - coasting.v) < 0.001 && spinning.rpm > coasting.rpm + 500 && braking.spinR === 0,
+    'in flight the gas spins the driven wheels and the handbrake locks them independently of the chassis');
+  const levelDrop = Object.assign(car('car_e60'), { y: 3 });
+  let maxTilt = 0, bottomY = 0;
+  for (let i = 0; i < hz * 3; i++) {
+    driveStep(levelDrop, {}, 1 / hz, flat);
+    maxTilt = Math.max(maxTilt, Math.abs(levelDrop.roll), Math.abs(levelDrop.pitch)); bottomY = Math.min(bottomY, levelDrop.y);
+  }
+  ok(maxTilt < 0.001 && Math.abs(bottomY + s.bump) < 0.002 && Math.abs(levelDrop.y) < 0.002,
+    'a level landing reaches the bump stops evenly and settles without twisting', [maxTilt, bottomY, levelDrop.y].map(f2).join());
+  const parked = Object.assign(braking, { roll: 0.12, v: 0, ax: 0, ay: 0 });
+  let asleep = false;
+  for (let i = 0; i < hz * 5 && !asleep; i++) asleep = settleParkedCar(parked, 1 / hz);
+  ok(asleep && Math.abs(parked.y) < 0.005 && Math.abs(parked.roll) < 0.003 && parked.loads.every(f => f > 0),
+    'an unoccupied car released above the road lands and settles at its ride height');
 }
 
 /* ---------- 3. the server ---------- */
@@ -185,8 +269,13 @@ const seat = (g, c) => { c.handle = g.attach(c); return c; };
   ok(!shoot(dy - 0.45) && a.hp === 100, 'the door stops a bullet at the driver\'s chest', String(a.hp));
   ok(shoot(dy - 0.05) && a.hp < 100, 'the side window lets one through to his head', String(a.hp));
   // out, and the car stays
+  clock += 300; msg(A, { t: 'state', x: 0, y: 1.7, z: 0, yaw: 0, pitch: 0, c: [14, 0.65, -21, 0, 0, 0, 0, 0, 0, [0.13, 0, 0.13, 0]] });
   msg(A, { t: 'exit', x: 12.5, y: 1.7, z: -20.8 });
   ok(!a.drive && !car0.driver && a.x === 12.5 && A.last('car').c[8] === 0 && g.cars.size === 1, 'out at his door: the car stands where it stopped', JSON.stringify(A.last('car')));
+  for (let i = 0; i < 20 && car0.wy; i++) { clock += 180; await snap(); }
+  const resting = C.last('car').c;
+  ok(!car0.wy && Math.abs(car0.y - 0.065) < 0.005 && car0.roll < -0.07 && Math.abs(resting[3] - car0.y) < 0.006 && Math.abs(resting[7] - car0.roll) < 0.002,
+    'the server settles the released car on the kerb, then broadcasts the resting collision pose', JSON.stringify(resting));
   // in again, and killed at the wheel: the car is let go
   clock += 500; msg(A, { t: 'state', x: 12.5, y: 1.7, z: -20.8, yaw: 0, pitch: 0 }); msg(A, { t: 'enter' });
   for (let i = 0; i < 6; i++) { clock += 300; msg(A, { t: 'state', x: 0, y: 1.1, z: 0, yaw: 0, pitch: 0, h: 1.1, c: [14, 0, -21, 0, 0, 0, 0, 0] }); }

@@ -25,8 +25,10 @@ export function makeCarContact(s) {
   geo.rotateX(-Math.PI / 2);
   geo.translate((s.x1 + s.x0) / 2, 0, 0);
   geo.attributes.position.setUsage(THREE.DynamicDrawUsage);
+  const rgba = new Float32Array(geo.attributes.position.count * 4).fill(1);
+  geo.setAttribute('color', new THREE.BufferAttribute(rgba, 4).setUsage(THREE.DynamicDrawUsage));
   const mat = worldSpace(new THREE.MeshBasicMaterial({
-    map: contactMask(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+    map: contactMask(), vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
   }));
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'car-contact';
@@ -40,21 +42,23 @@ export function placeCarContact(mesh, c, near) {
   const angle = c.yaw + Math.PI / 2;
   const cache = mesh.userData;
   if (mesh.position.x !== c.x || mesh.position.z !== c.z || mesh.position.y !== c.y || mesh.rotation.y !== angle || cache.pitch !== c.pitch || cache.roll !== c.roll) {
-    const pos = mesh.geometry.attributes.position, cos = Math.cos(angle), sin = Math.sin(angle);
+    const { position: pos, color } = mesh.geometry.attributes, cos = Math.cos(angle), sin = Math.sin(angle);
     const pitch = Math.tan(c.pitch), roll = Math.tan(c.roll);
-    let clearance = 0;
+    let visible = false;
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i), z = pos.getZ(i);
       const h = wheelGround(c.x + cos * x + sin * z, c.z - sin * x + cos * z, c.y);
       pos.setY(i, h - c.y + 0.012);
-      clearance = Math.max(clearance, c.y + x * pitch + z * roll - h);
+      const shade = 1 - THREE.MathUtils.smoothstep(c.y + x * pitch + z * roll - h, 0.18, 0.65);
+      color.setW(i, shade);   // fade the lifted end while the other axle still casts contact shade
+      if (shade > 0.02) visible = true;
     }
-    pos.needsUpdate = true;
+    pos.needsUpdate = true; color.needsUpdate = true;
     mesh.position.set(c.x, c.y, c.z);
     mesh.rotation.y = angle;
     cache.pitch = c.pitch; cache.roll = c.roll;
-    cache.contact = 1 - THREE.MathUtils.smoothstep(clearance, 0.18, 0.65);
+    cache.contact = visible;
   }
-  mesh.material.opacity = (renderer.shadowMap.enabled ? 0.22 : 0.44) * cache.contact;
-  mesh.visible = mesh.material.opacity > 0.005;
+  mesh.material.opacity = renderer.shadowMap.enabled ? 0.22 : 0.44;
+  mesh.visible = cache.contact;
 }

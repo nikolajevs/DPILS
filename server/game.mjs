@@ -16,7 +16,7 @@ import { CARGO, ECON, FALL, GL, HIT, HOLY, INV, ITEMS, LOADOUT, NADE, NADE_KINDS
 import { MATCH as MATCHC, STORM as STORMC, matchAt, pickFinal, stageCircle, stormField, stormPlan } from './storm.mjs';
 import { LEVELS, botName, createBrain } from './bots.mjs';
 import { DAY_MS, dayPhase } from './daycycle.mjs';
-import { CAR_SPEC, ENTER_R, RUN, bodyRay, inBody, isCarKind, seatOf, toLocal } from './vehicles.mjs';
+import { CAR_SPEC, ENTER_R, RUN, bodyRay, inBody, isCarKind, seatOf, settleParkedCar, toLocal, wheelStroke } from './vehicles.mjs';
 
 const HX = 3500, HY = 3500;   // the city: a square of 7 × 7 km round the origin (hx, hy of citydata.js, cut by tools/crop-city.js)
 const num = (v, lim) => (typeof v === 'number' && isFinite(v) ? Math.max(-lim, Math.min(lim, v)) : 0);
@@ -69,7 +69,9 @@ export function createGame(opts) {
   const carMsg = c => sendAll({ t: 'car', c: carPub(c) });
   function releaseCar(p) {   // the driver is out of it: stepped out, killed, gone — the car stops where it is
     const c = p.drive; if (!c) return;
-    p.drive = null; c.driver = 0; c.v = 0; c.steer = 0; carMsg(c);
+    p.drive = null;
+    Object.assign(c, { driver: 0, v: 0, vl: 0, steer: 0, slip: 0, vy: 0, pitchRate: 0, rollRate: 0, ax: 0, ay: 0, air: false, loads: null });
+    carMsg(c);
   }
   function dropCar(p) { releaseCar(p); if (cars.delete(p.id)) sendAll({ t: 'carGone', id: p.id }); }
   // the run-over: the bodies the moving car met (its whole box and 0.3 m round it, at the knees) take (v − 3)·7 and a throw
@@ -952,6 +954,10 @@ export function createGame(opts) {
             if (!Array.isArray(m.c)) return;   // a state sent before the page knew it was driving
             const speedLimit = CAR_SPEC[car.kind].maxV * 1.3;
             nc = { kind: car.kind, x: num(m.c[0], HX), y: Math.max(-50, Math.min(400, num(m.c[1], 400))), z: num(m.c[2], HY), yaw: num(m.c[3], 100), pitch: num(m.c[4], 1.2), roll: num(m.c[5], 1.2), v: Math.max(-15, num(m.c[6], speedLimit)), steer: num(m.c[7], 1), slip: Math.max(0, Math.min(1, num(m.c[8], 1))) };   // slip: how hard the tyres slide (the smoke and the squeal for the others)
+            // These are the rendered road/deck heights at this exact pose. Older clients omit them.
+            const hs = m.c[9], spec = CAR_SPEC[car.kind];
+            nc.wy = Array.isArray(hs) && hs.length === 4 && hs.every((h, i) =>
+              Number.isFinite(h) && h >= -50 && h <= 400 && wheelStroke(nc, spec, i, h) <= spec.step + 0.1) ? hs : null;
             [x, y, z] = seatOf(nc);
           }
           const back = extra => send(p, { t: 'correct', x: p.x, y: p.y, z: p.z, ...extra, c: car ? carPub(car) : undefined });   // put back; a car goes back whole
@@ -982,7 +988,7 @@ export function createGame(opts) {
           if (Math.hypot(x - p.x, z - p.z) > 30) return;
           if (c0 && (c0.driver || Math.hypot(c0.x - p.x, c0.z - p.z) < 120)) return;   // it stands near already: no car out of thin air for a wall
           const c = c0 || { id: p.id, driver: 0 };
-          Object.assign(c, { kind: p.car, x, z, y: Math.max(-50, Math.min(400, num(m.y, 400))), yaw: num(m.yaw, 100), pitch: num(m.pitch, 1.2), roll: num(m.roll, 1.2), v: 0, steer: 0 });
+          Object.assign(c, { kind: p.car, x, z, y: Math.max(-50, Math.min(400, num(m.y, 400))), yaw: num(m.yaw, 100), pitch: num(m.pitch, 1.2), roll: num(m.roll, 1.2), v: 0, steer: 0, wy: null });
           cars.set(p.id, c); carMsg(c);
         }
         else if (m.t === 'enter' && p.alive && !p.drive) {   // behind the wheel of his own car, from beside it
@@ -1537,7 +1543,12 @@ export function createGame(opts) {
   timers.push(setInterval(tickNades, 1000 / 30));
   timers.push(setInterval(() => advanceBullets(now()), 1000 / 30));   // the bullets in the air fly on the same clock
   function stepBots(dt) { for (const p of [...players.values()]) if (p.bot) brain.think(p, dt); }
-  timers.push(setInterval(() => { const t = now(), dt = Math.min(0.2, (t - last) / 1000); last = t; stepBots(dt); }, 50));
+  timers.push(setInterval(() => {
+    const t = now(), dt = Math.min(0.2, (t - last) / 1000); last = t; stepBots(dt);
+    for (const c of cars.values()) if (!c.driver && c.wy && settleParkedCar(c, dt)) {
+      c.wy = null; carMsg(c);   // sleeping pose for collisions, spectators and late joins
+    }
+  }, 50));
   if (MATCH) { tickMatch(); timers.push(setInterval(tickMatch, STORMC.tickMs)); }
   return {
     attach, addBot, removeBot, kick, banOut, tell, coinsTo, say, players, arena, world, mode: MODE, equip, refreshClans,   // refreshClans: the teams changed (social.mjs)   // world: the city's physics (freePath, shotPath, stepNade) — the tools and the headless checks probe it
