@@ -392,7 +392,10 @@ function carCam(cam, dt) {
 }
 // what the state message carries for the driver: the car's pose and motion
 const r2 = v => +v.toFixed(2), r3 = v => +v.toFixed(3);
-function carState() { const c = CAR.me; return c ? [r2(c.x), r2(c.y), r2(c.z), r3(Math.atan2(Math.sin(c.yaw), Math.cos(c.yaw))), r3(c.pitch), r3(c.roll), r2(c.v), r3(c.steer), r2(c.slip || 0)] : undefined; }
+function carState() {
+  const c = CAR.me; if (!c) return;
+  return [r2(c.x), r2(c.y), r2(c.z), r3(Math.atan2(Math.sin(c.yaw), Math.cos(c.yaw))), r3(c.pitch), r3(c.roll), r2(c.v), r3(c.steer), r2(c.slip || 0), c.wy?.map(r2)];
+}
 const driving = () => !!CAR.me;
 const carHidden = id => drivers.has(id);
 
