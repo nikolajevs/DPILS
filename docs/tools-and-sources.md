@@ -8,7 +8,6 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
-| Codex | codex/car-split-braking | Торможение на разном покрытии и в поворотах | server/vehicles.mjs, server/game.mjs, src/game/vehicles.js, tools/car-test.mjs, docs/game.md |
 
 ## Автономный цикл улучшений
 

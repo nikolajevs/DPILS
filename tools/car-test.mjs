@@ -133,11 +133,12 @@ console.log('the brakes:');
 {
   const entry = kind => Object.assign(car(kind), { v: 60 / 3.6, gear: 2 });
   const rightOnGrass = x => x < 0;
-  const stop = (road, { kind = 'car_e60', fps = 60, str = 0 } = {}) => {
+  const stop = (road, { kind = 'car_e60', fps = 60, countersteer = false } = {}) => {
     const c = entry(kind), env = { ...flat, road };
     let distance = 0;
     for (let frame = 0; frame < 4 * fps && c.v > 0.24; frame++) {
       const { x, z } = c;
+      const str = countersteer && frame / fps >= 0.5 && frame / fps < 0.83 ? -1 : 0;
       driveStep(c, { thr: -1, str }, 1 / fps, env);
       distance += Math.hypot(c.x - x, c.z - z);
     }
@@ -150,9 +151,9 @@ console.log('the brakes:');
   ok(right.c.yaw > 0.07 && left.c.yaw < -0.07 && right.c.x < -0.2 && left.c.x > 0.2 &&
     Math.abs(right.c.yaw + left.c.yaw) < 0.01 && Math.abs(right.distance - left.distance) < 0.05,
     'swapping the grass verge mirrors both the yaw and the path towards the asphalt');
-  const corrected = stop(rightOnGrass, { str: -0.12 });
+  const corrected = stop(rightOnGrass, { countersteer: true });
   ok(Math.abs(corrected.c.yaw) < right.c.yaw * 0.4 && Math.abs(corrected.c.x) < -right.c.x * 0.5,
-    'a small steering correction keeps the BMW on line during a split-grip stop');
+    'a brief press of the opposite steering key keeps the BMW on line during a split-grip stop');
   const env = { ...flat, road: rightOnGrass }, classic = run(entry('car_vaz2107'), { thr: -1 }, 0.5, env);
   const [fl, fr, rl, rr] = classic.brakeSlip;
   ok(fr > 0.98 && rr > 0.98 && fl < 0.2 && rl < 0.2 && classic.brakeRim[1] < 0.1 && classic.brakeRim[0] > 8,
