@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { BGRID, BLD } from '../world/data.js';
-import { SAMPLE_GLSL, std } from './materials.js';
+import { ROOM_LIGHT_GLSL, SAMPLE_GLSL, std } from './materials.js';
 import { U, camera, renderer, scene } from './renderer.js';
 import { MU, mirrorShow, onMirror, onStreet } from './mirror.js';
 
@@ -34,13 +34,14 @@ if (!THREE.ShaderChunk.meshphysical_frag.includes(DITHER)) throw new Error('mirr
 const mat = std({ vertexColors: true, roughness: 0.9, metalness: 0 }, 'mirror-city', s => {
   s.uniforms.uNight = U.night; s.uniforms.uLit = U.lit; s.uniforms.uDist = uDist;
   s.vertexShader = 'attribute vec3 aWall; varying vec3 vWall; varying vec3 vSw;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvWall = aWall; vec4 sw = modelMatrix * vec4(transformed, 1.0); sw.y += terrainH(sw.xz); vSw = sw.xyz;');   // where it stands, lifted as project_vertex lifts it (src/world/terrain.js)
-  s.fragmentShader = 'uniform float uNight; uniform float uLit; uniform vec4 uDist; varying vec3 vWall; varying vec3 vSw;\n' + SAMPLE_GLSL + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+  s.fragmentShader = 'uniform float uNight; uniform float uLit; uniform vec4 uDist; varying vec3 vWall; varying vec3 vSw;\n' + SAMPLE_GLSL + ROOM_LIGHT_GLSL + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
     vec2 wc = vec2(vWall.x / 3.2, vWall.y / vWall.z), wf = fract(wc), wi = floor(wc);
     float win = step(0.24, wf.x) * step(wf.x, 0.76) * step(0.3, wf.y) * step(wf.y, 0.82) * step(0.5, vWall.y);
-    float wl = step(1.0 - uLit, h12(wi + vec2(floor(vWall.z * 100.0 + 0.5) * 0.37, 0.0)));   // the lit windows of the evening (the storey height in whole cm: an interpolated constant drifts by an ulp, and the hash would speckle)
+    vec2 room = wi + vec2(floor(vWall.z * 100.0 + 0.5) * 0.37, 0.0);
+    float wl = smoothstep(1.0 - uLit, 1.025 - uLit, h12(room));   // the lit windows of the evening (the storey height in whole cm: an interpolated constant drifts by an ulp, and the hash would speckle)
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.03, 0.04, 0.05), win);`)
     .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, 0.12, win);')
-    .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += win * wl * uNight * vec3(1.0, 0.68, 0.36) * 1.3;')
+    .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += win * wl * uNight * roomLight(h12(room + 7.0), h12(room + 17.0)) * 0.66;')
     .replace(DITHER, DITHER + '\nif (uDist.w > 0.5) gl_FragColor.a = max(distance(vSw, uDist.xyz), 2.0);');   // the street cube: how far, not how opaque (from 2: 1 and less is the sky, see SKY)
 });
 const mesh = new THREE.Mesh(geo, mat);
