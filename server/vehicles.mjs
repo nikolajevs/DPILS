@@ -29,27 +29,28 @@
    held back (rad), roll / rollOff —
    the rolling drag on the road and off it (offK: more of it the faster the car goes on the grass), step — the kerb the wheels climb,
    droop / bump — wheel travel below / above its loaded ride height (m), cam — the chase camera's distance,
-   lsd / pre — the differential of the driven axle: the share of the drive torque its friction can move from the faster
-   wheel to the slower one, and the torque it moves with no drive at all (m/s² per kilogram of the car). The bevel gears of
-   an open differential rub a little (lsd 0.1: the wheel on the grass still spins alone); the M5 have a limited-slip one */
+   lsd / pre / vlock — the differential of the driven axle: the share of the drive torque its friction can move from the
+   wheel that slips to the one that grips, the torque it moves with no drive at all (m/s² per kilogram of the car) and
+   the torque it adds per m/s of the slip between them (a speed-sensing lock). The bevel gears of an open differential
+   rub a little (lsd 0.1: the wheel on the grass still spins alone); the M5 have a limited-slip one */
 export const CAR_SPEC = {
   car_vaz2107: { x0: -2.28, x1: 1.857, hw: 0.81, h: 1.41, belt: 0.95, clear: 0.2, wb: 2.424, track: 1.39, wheelR: 0.285, seat: [-0.18, 1.1, -0.33],
-    droop: 0.125, bump: 0.16, brakeBias: 0.64, abs: false, drive: 'rwd', lsd: 0.1, pre: 0, rg: 1.07, cg: 0.45, hcg: 0.52, mu: 1.05, muOff: 0.62, gears: [3.67, 2.1, 1.36, 1.0], fin: 4.1, idle: 850, red: 6200,
+    droop: 0.125, bump: 0.16, brakeBias: 0.64, abs: false, drive: 'rwd', lsd: 0.1, pre: 0, vlock: 0, rg: 1.07, cg: 0.45, hcg: 0.52, mu: 1.05, muOff: 0.62, gears: [3.67, 2.1, 1.36, 1.0], fin: 4.1, idle: 850, red: 6200,
     accel: 10.5, maxV: 41, brake: 10, rev: 8, steer: 0.62, lock: 0.8, beta: 0.9, roll: 0.15, rollOff: 0.9, offK: 0.1, step: 0.32, cam: 6.2 },
   car_gaz24: { x0: -2.609, x1: 2.188, hw: 0.94, h: 1.51, belt: 1.0, clear: 0.2, wb: 2.8, track: 1.48, wheelR: 0.33, seat: [-0.2, 1.18, -0.42],
-    droop: 0.14, bump: 0.17, brakeBias: 0.64, abs: false, drive: 'rwd', lsd: 0.1, pre: 0, rg: 1.07, cg: 0.47, hcg: 0.56, mu: 1.0, muOff: 0.6, gears: [3.5, 2.26, 1.45, 1.0], fin: 4.1, idle: 750, red: 5000,
+    droop: 0.14, bump: 0.17, brakeBias: 0.64, abs: false, drive: 'rwd', lsd: 0.1, pre: 0, vlock: 0, rg: 1.07, cg: 0.47, hcg: 0.56, mu: 1.0, muOff: 0.6, gears: [3.5, 2.26, 1.45, 1.0], fin: 4.1, idle: 750, red: 5000,
     accel: 9.5, maxV: 40, brake: 9.5, rev: 8, steer: 0.56, lock: 0.75, beta: 0.85, roll: 0.15, rollOff: 1.0, offK: 0.1, step: 0.32, cam: 6.8 },
   car_uaz469: { x0: -2.177, x1: 1.845, hw: 0.89, h: 1.93, belt: 1.18, clear: 0.32, wb: 2.38, track: 1.498, wheelR: 0.371, seat: [-0.3, 1.5, -0.42],
-    droop: 0.19, bump: 0.23, brakeBias: 0.62, abs: false, drive: '4wd', lsd: 0.1, pre: 0, rg: 1.15, cg: 0.46, hcg: 0.78, mu: 0.95, muOff: 0.85, gears: [4.12, 2.64, 1.58, 1.0], fin: 5.13, idle: 750, red: 4500,
+    droop: 0.19, bump: 0.23, brakeBias: 0.62, abs: false, drive: '4wd', lsd: 0.1, pre: 0, vlock: 0, rg: 1.15, cg: 0.46, hcg: 0.78, mu: 0.95, muOff: 0.85, gears: [4.12, 2.64, 1.58, 1.0], fin: 5.13, idle: 750, red: 4500,
     accel: 9.5, maxV: 31, brake: 9, rev: 7, steer: 0.6, lock: 0.7, beta: 0.7, roll: 0.18, rollOff: 0.35, offK: 0.012, step: 0.48, cam: 6.6 },
   // the two BMW M5: the weight split half and half, wide tyres that grip, the E39's six-speed box and V8, the E60's
   // seven-speed SMG and V10 revving to 8250; the quickest of the garage, the E60 a little more than the E39. The E39's
-  // limited-slip differential locks 25 %, the E60's M Variable Differential Lock more
+  // limited-slip differential locks 25 %, the E60's M Variable Differential Lock more, and harder the more one wheel slips
   car_e39: { x0: -2.497, x1: 2.265, hw: 0.9, h: 1.43, belt: 0.98, clear: 0.15, wb: 2.83, track: 1.506, wheelR: 0.333, seat: [-0.2, 1.12, -0.38],
-    droop: 0.095, bump: 0.14, brakeBias: 0.64, abs: true, drive: 'rwd', lsd: 0.25, pre: 0.3, rg: 1.07, cg: 0.5, hcg: 0.5, mu: 1.1, muOff: 0.6, gears: [4.23, 2.53, 1.67, 1.23, 1.0, 0.83], fin: 3.15, idle: 750, red: 7000,
+    droop: 0.095, bump: 0.14, brakeBias: 0.64, abs: true, drive: 'rwd', lsd: 0.25, pre: 0.3, vlock: 0, rg: 1.07, cg: 0.5, hcg: 0.5, mu: 1.1, muOff: 0.6, gears: [4.23, 2.53, 1.67, 1.23, 1.0, 0.83], fin: 3.15, idle: 750, red: 7000,
     accel: 12.5, maxV: 52, brake: 11, rev: 8, steer: 0.58, lock: 0.85, beta: 0.95, roll: 0.15, rollOff: 1.0, offK: 0.1, step: 0.3, cam: 6.8 },
   car_e60: { x0: -2.525, x1: 2.288, hw: 0.92, h: 1.45, belt: 0.98, clear: 0.14, wb: 2.888, track: 1.601, wheelR: 0.33, seat: [-0.2, 1.13, -0.37],
-    droop: 0.09, bump: 0.14, brakeBias: 0.65, abs: true, drive: 'rwd', lsd: 0.45, pre: 0.3, rg: 1.07, cg: 0.5, hcg: 0.5, mu: 1.12, muOff: 0.6, gears: [3.985, 2.652, 1.806, 1.392, 1.159, 1.0, 0.833], fin: 3.62, idle: 800, red: 8250,
+    droop: 0.09, bump: 0.14, brakeBias: 0.65, abs: true, drive: 'rwd', lsd: 0.45, pre: 0.3, vlock: 3, rg: 1.07, cg: 0.5, hcg: 0.5, mu: 1.12, muOff: 0.6, gears: [3.985, 2.652, 1.806, 1.392, 1.159, 1.0, 0.833], fin: 3.62, idle: 800, red: 8250,
     accel: 14.5, maxV: 55, brake: 11.5, rev: 8, steer: 0.57, lock: 0.9, beta: 1.0, roll: 0.15, rollOff: 1.0, offK: 0.1, step: 0.3, cam: 6.9 },
 };
 export const CAR_KINDS = Object.keys(CAR_SPEC);
@@ -324,7 +325,10 @@ export function driveStep(c, inp, dt, env) {
      the wheels spinning, and holds its gear through a drift (on the limiter, as a driver would); down by the wheels' own
      turning, but a locked tyre cannot request a downshift below the gear for the road speed */
   const drifting = c.slip > 0.35 || (Math.abs(u0) > 3 && Math.abs(c.vl) > Math.abs(u0) * 0.2);
-  if (thr < -0.05 && u0 < 0.5 && !hand) c.gear = -1; else if (c.gear < 0 && (thr > 0.05 || u0 > 0.5)) c.gear = 0;
+  // A car rolling back down a hill in a forward gear takes the gas as gas (the clutch slips it forward), not as the
+  // brake: only a car backing in the reverse brakes on the gas key, and only one going forward on the brake key
+  if (thr < -0.05 && !hand && (u0 < 0.5 || c.gear < 0)) c.gear = -1;
+  else if (c.gear < 0 && (thr > 0.05 ? u0 > -0.5 : u0 > 0.5)) c.gear = 0;
   if (c.gear >= 0) {
     const ru = gearRpm(S, u0, c.gear), rw = gearRpm(S, Math.max(0, u0 + Math.max(0, c.ws)), c.gear);
     if (c.gear < S.gears.length - 1 && !c.shiftT && ru > S.red * (drifting ? 0.98 : thr > 0.6 ? 0.93 : 0.7)) { c.gear++; c.shiftT = 0.2; }
@@ -332,21 +336,34 @@ export function driveStep(c, inp, dt, env) {
   }
   c.shiftT = Math.max(0, c.shiftT - dt);
   const gr = c.gear < 0 ? S.gears[0] * 0.95 : S.gears[c.gear], kr = gr * S.fin * RPM / S.wheelR;   // kr: the engine's revs per m/s of the driven wheels
-  const J = 0.1 + 0.3 * (gr / S.gears[0]) ** 2;   // the driven wheels with the engine behind them: their inertia as a share of the car's mass
+  /* the clutch in the first gear and the reverse: below the revs the engine keeps pulling away (idle, more with the gas)
+     it slips — the engine turns by its own and pulls through the clutch's friction, the wheels roll free of its
+     inertia, and with the gas off it neither drives nor brakes: a car let go on a slope rolls away under its own
+     weight. The driver lets the clutch in over a third of a second (c.clutch), so the gas comes in smoothly, and
+     presses it again when the car stops */
+  const heldRpm = S.idle + 1800 * Math.abs(thr), rimRpm = Math.abs(u0 + (c.gear < 0 ? -1 : 1) * c.ws) * kr;
+  const couple = c.gear > 0 ? 1 : clamp((rimRpm - heldRpm + 300) / 300, 0, 1);   // 1: the clutch no longer slips
+  c.clutch ??= Math.abs(u0) > 2 ? 1 : 0;
+  if (couple >= 1) c.clutch = 1;
+  else if (Math.abs(thr) > 0.05 && !hand) c.clutch = Math.min(1, c.clutch + dt / 0.3);
+  else if (rimRpm < S.idle) c.clutch = Math.max(0, c.clutch - dt / 0.15);
+  const J = 0.1 + 0.3 * (gr / S.gears[0]) ** 2 * couple;   // the driven wheels, with the engine behind them once the clutch is in: their inertia as a share of the car's mass
   // the engine's revs at the driven wheels' turning (rw) and its pull at them (m/s², per kilogram of the car)
   const engine = rw => {
     let rpm = rw;
-    if (c.gear <= 0) rpm = Math.max(rpm, S.idle + 1800 * Math.abs(thr));   // pulling away the clutch slips: the engine keeps its revs
+    if (c.gear <= 0) rpm = Math.max(rpm, heldRpm);   // pulling away the clutch slips: the engine keeps its revs
     rpm = Math.max(rpm, S.idle);
     let f = 0;
     if (!c.shiftT && !hand) {
       if (c.gear >= 0 && thr > 0.05) f = thr * S.accel * torque(S, Math.min(rpm, S.red)) * gr / S.gears[0] * clamp((S.red - rpm) / 150, 0, 1);   // the limiter: the pull fades over the last 150 rpm and holds the revs there
       else if (c.gear < 0 && thr < -0.05) f = thr * S.accel * 0.8 * Math.max(0, 1 - (u0 / S.rev) ** 2);
+      f *= c.clutch + (1 - c.clutch) * couple;
     }
     return [rpm, f];
   };
-  const brakeDemand = thr < -0.05 && u0 > 0.5 ? -thr : thr > 0.05 && u0 < -0.5 ? thr : 0;
-  const eb = Math.abs(thr) < 0.05 && c.gear >= 0 && Math.abs(u0) > 1 ? 0.25 + 0.1 * gr : 0;   // the engine brakes with the gas off
+  const brakeDemand = thr < -0.05 && u0 > 0.5 && c.gear >= 0 ? -thr : thr > 0.05 && u0 < -0.5 && c.gear < 0 ? thr : 0;
+  // the engine brakes with the gas off, once the clutch is in (above the idle revs in the gear)
+  const eb = Math.abs(thr) < 0.05 && c.gear >= 0 && Math.abs(u0) > 1 ? (0.25 + 0.1 * gr) * clamp((gearRpm(S, u0, c.gear) - S.idle) / 600, 0, 1) : 0;
   const four = S.drive === '4wd';
   const staticFront = GT * (1 - S.cg) / 2, staticRear = GT * S.cg / 2;
   const grip = [0, 0, 0, 0];
@@ -461,8 +478,8 @@ export function driveStep(c, inp, dt, env) {
       const yawMoment = braked ? braked.moment : a * (fy * cd + fx * sd) - b * ry;
       let rolling = 0;
       for (let k = 0; k < 4; k++) rolling += loads[k] / GT * (paved[k] ? S.roll : S.rollOff + S.offK * Math.abs(u));
-      const grade = Ff && Fr ? (c.wy[0] + c.wy[1] - c.wy[2] - c.wy[3]) / (2 * L) : 0;
-      const drag = Math.sign(u) * Math.min(Math.abs(u) / h, rolling + S.cd * u * u) + GT * Math.sin(Math.atan(grade)) * 0.9;
+      const grade = Ff && Fr ? (c.wy[0] + c.wy[1] - c.wy[2] - c.wy[3]) / (2 * L) : 0, pull = GT * Math.sin(Math.atan(grade)) * 0.9;
+      const drag = Math.sign(u) * Math.min(Math.abs(u) / h, rolling + S.cd * u * u) + pull;
       let u1 = u + (Fu - drag + r * vl) * h;
       if (brake && u1 * u < 0) u1 = 0;   // the brake stops the car, it does not drive it back
       c.v = u1; c.vl = vl + (Fl - r * u) * h; c.r = r + yawMoment / (a * b) * h;
@@ -476,7 +493,7 @@ export function driveStep(c, inp, dt, env) {
         const A = J + h * (kL + kR + kf), B = h * (kL - kR), B1 = B + h * kt, D = 2 * JW + h * (kL + kR), det = A * D - B1 * B;
         const q1 = J * (c.ws - (u1 - u)) + h * (fe + kf * c.ws + kt * e), q2 = 2 * JW * (e + t2 * (c.r - r));
         let e1 = (A * q2 - B * q1) / det;
-        const lock = e1 * det / (h * A), cap = S.lsd * Math.abs(fe) + S.pre;   // the torque that would keep the slips equal
+        const lock = e1 * det / (h * A), cap = S.lsd * Math.abs(fe) + S.pre + S.vlock * Math.abs(e);   // the torque that would keep the slips equal
         e1 -= clamp(lock, -cap, cap) * h * A / det;
         c.ws = clamp((q1 - B1 * e1) / A, -Math.max(0, u1), S.red * 1.01 / kr - u1);
         c.wd = clamp(e1 - t2 * c.r, -30, 30);
@@ -493,7 +510,8 @@ export function driveStep(c, inp, dt, env) {
       // gas and the wheel set the angle; the handbrake's flick is let through. c.bc: the angle after the last step's move
       // (a wall's knock turns the way the car goes: that is not damped)
       c.r += KD * (hand ? 0.2 : 1) * ka * clamp((Math.abs(bc) - 0.05) / 0.1, 0, 1) * (bc - c.bc);
-      if (Math.abs(c.v) < (hand ? 0.3 : 0.05) && Math.abs(thr) < 0.05) { c.v = 0; if (hand) c.vl = 0; }   // the handbrake holds a car that has stopped
+      // the handbrake holds a car that has stopped; without it the car stands only where the slope pulls it less than its tyres roll
+      if (Math.abs(c.v) < (hand ? 0.3 : 0.05) && Math.abs(thr) < 0.05 && (hand || Math.abs(pull) <= rolling)) { c.v = 0; if (hand) c.vl = 0; }
       spinV = hand && Math.hypot(u, rl) > 0.3 ? 0 : c.v + (c.gear < 0 ? -1 : 1) * c.ws;   // the locked wheels stand, the spinning ones run ahead of the road
     } else {
       // Momentum keeps its world direction when the chassis turns in flight.
