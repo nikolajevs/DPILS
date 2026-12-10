@@ -151,6 +151,8 @@ const tyre = a => Math.sin(1.5 * Math.atan(9 * a));   // the side pull of a tyre
    along the car and hardly holds the side */
 const KP = 0.13, AP = Math.tan(0.192), KD = 2.5;
 const pk = s => (s > 1e-6 ? Math.sin(1.5 * Math.atan(1.732 * s)) / s : 2.598);
+// Two evenly loaded tyres have slightly more grip than the same axle riding on one tyre.
+const tyreGrip = (load, staticLoad, mu) => mu * load * 1.08 / (1 + 0.08 * load / staticLoad);
 export const gearRpm = (S, v, g) => Math.abs(v) / S.wheelR * S.gears[g] * S.fin * RPM;
 // the drag of the air: the top gear's pull at maxV is all spent on it and the rolling
 for (const S of Object.values(CAR_SPEC)) { const g = S.gears.length - 1; S.cd = Math.max(3e-4, (S.accel * torque(S, gearRpm(S, S.maxV, g)) * S.gears[g] / S.gears[0] - S.roll) / (S.maxV * S.maxV)); }
@@ -196,18 +198,26 @@ function suspensionStep(c, s, heights, h) {
   // there, so landing on a descending ramp preserves downhill velocity. A single high tyre rocks the body.
   const maxDrop = h * (Math.abs(c.vy) + Math.max(frontArm, -rearArm) * Math.abs(c.pitchRate) + halfTrack * Math.abs(c.rollRate));
   if (bottom + maxDrop > 0) {
-    for (let pass = 0; pass < 3; pass++) for (let i = 0; i < 4; i++) {
-      const arm = i < 2 ? frontArm : rearArm, side = i % 2 ? halfTrack : -halfTrack;
-      const penetration = heights[i] - (cgY + arm * nextPitch + side * nextRoll) - s.bump;
-      if (penetration <= 0) continue;
-      const invMass = 1 + arm * arm / pitchInertia + side * side / rollInertia;
-      const correction = penetration / invMass;
-      cgY += correction; nextPitch += arm * correction / pitchInertia; nextRoll += side * correction / rollInertia;
-      // The top of a kerb is stationary. A discontinuity in a point sample is not an upward-moving ramp.
-      const sampledSpeed = (heights[i] - c.wy[i]) / h;
-      const roadSpeed = Math.abs(sampledSpeed) <= 0.65 * Math.hypot(c.v, c.vl) ? sampledSpeed : 0;
-      const impulse = Math.max(0, roadSpeed - c.vy - arm * c.pitchRate - side * c.rollRate) / invMass;
-      c.vy += impulse; c.pitchRate += arm * impulse / pitchInertia; c.rollRate += side * impulse / rollInertia;
+    const maxRoadSpeed = 0.65 * Math.hypot(c.v, c.vl);
+    for (let pass = 0; pass < 6; pass++) {
+      // Resolve the corners together so a level landing has no preferred side.
+      let dy = 0, dp = 0, dr = 0, dvy = 0, dvp = 0, dvr = 0;
+      for (let i = 0; i < 4; i++) {
+        const arm = i < 2 ? frontArm : rearArm, side = i % 2 ? halfTrack : -halfTrack;
+        const penetration = heights[i] - (cgY + arm * nextPitch + side * nextRoll) - s.bump;
+        if (penetration <= 0) continue;
+        const effectiveMass = 0.75 / (1 + arm * arm / pitchInertia + side * side / rollInertia);
+        const correction = penetration * effectiveMass;
+        dy += correction; dp += arm * correction / pitchInertia; dr += side * correction / rollInertia;
+        // The top of a kerb is stationary. A height discontinuity is not an upward-moving ramp.
+        const sampledSpeed = (heights[i] - c.wy[i]) / h;
+        const roadSpeed = Math.abs(sampledSpeed) <= maxRoadSpeed ? sampledSpeed : 0;
+        const impulse = Math.max(0, roadSpeed - c.vy - arm * c.pitchRate - side * c.rollRate) * effectiveMass;
+        dvy += impulse; dvp += arm * impulse / pitchInertia; dvr += side * impulse / rollInertia;
+      }
+      cgY += dy; nextPitch += dp; nextRoll += dr;
+      c.vy += dvy; c.pitchRate += dvp; c.rollRate += dvr;
+      if (dy < 0.00001) break;
     }
   }
   c.y = cgY - cgOffset * nextPitch;
@@ -282,6 +292,7 @@ export function driveStep(c, inp, dt, env) {
   const eb = Math.abs(thr) < 0.05 && c.gear >= 0 && Math.abs(u0) > 1 ? 0.25 + 0.1 * gr : 0;   // the engine brakes with the gas off
   const four = S.drive === '4wd';
   const wheel = c.gear >= 0 && !hand && !brake;   // the driven wheels turn by their own: the engine against the road
+  const staticFront = GT * (1 - S.cg) / 2, staticRear = GT * S.cg / 2;
   const n = Math.min(14, Math.max(Math.ceil(dt * 120), Math.ceil(Math.hypot(c.v, c.vl) * dt / 0.25))), h = dt / n;
   let sumU = 0, sumL = 0, slip = 0, spinV = c.v;
   for (let i = 0; i < n; i++) {
@@ -290,7 +301,8 @@ export function driveStep(c, inp, dt, env) {
     const drive = brake ? 0 : engine((u + c.ws) * kr)[1];
     if (!c.air) {
       const loads = c.loads;
-      const Ff = loads[0] * mu[0] + loads[1] * mu[1], Fr = S.rg * (loads[2] * mu[2] + loads[3] * mu[3]);
+      const Ff = tyreGrip(loads[0], staticFront, mu[0]) + tyreGrip(loads[1], staticFront, mu[1]);
+      const Fr = S.rg * (tyreGrip(loads[2], staticRear, mu[2]) + tyreGrip(loads[3], staticRear, mu[3]));
       const sd = Math.sin(c.steer), cd = Math.cos(c.steer);
       // the front axle: its own frame turned by the steering
       const fu = u * cd + (vl + r * a) * sd, fl = -u * sd + (vl + r * a) * cd;
@@ -325,7 +337,7 @@ export function driveStep(c, inp, dt, env) {
         c.dq = Math.max(holdSlide, c.dq - 3 * h);
         const wsMax = KP * V * (gripSlip + 4.5 * holdSlide), band = 0.25 * wsMax;
         let f0 = four ? drive * 0.5 : drive;
-        if (f0 > 0 && c.ws > wsMax - band) { if (c.ws < wsMax) kf = f0 / band; f0 *= clamp((wsMax - c.ws) / band, 0, 1); }
+        if (rearLoad > 0 && f0 > 0 && c.ws > wsMax - band) { if (c.ws < wsMax) kf = f0 / band; f0 *= clamp((wsMax - c.ws) / band, 0, 1); }
         fe = f0 - Math.sign(u) * eb;
         const x = c.ws / (KP * V), p = Fr * pk(Math.hypot(x, y));
         rx = p * x; ry = -p * y; kx = p / (KP * V);   // rx = kx·ws
@@ -370,6 +382,9 @@ export function driveStep(c, inp, dt, env) {
       c.r *= 1 - h * 0.5;
       const angle = c.r * h, cos = Math.cos(angle), sin = Math.sin(angle);
       c.v = u * cos + vl * sin; c.vl = vl * cos - u * sin;
+      const direction = c.gear < 0 ? -1 : 1, rim = u + direction * c.ws;
+      spinV = hand ? 0 : clamp(rim + (drive - Math.sign(rim) * Math.min(brake + eb, Math.abs(rim) * J / h)) * h / J, -S.rev, S.red / kr);
+      c.ws = direction * (spinV - c.v);
     }
     sumU += Fu; sumL += Fl;
     c.yaw += c.r * h;
