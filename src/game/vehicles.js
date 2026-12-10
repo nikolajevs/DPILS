@@ -23,6 +23,8 @@ import { SET, keyName } from './settings.js';
 import { VEH } from './veh-col.js';
 import { makeCarContact, placeCarContact } from './car-contact.js';
 import { tyrePuff } from './nades.js';
+import { playSound, soundBuf } from './sfx.js';
+import { ENGINES, engineFails, engineNode, engineReady } from './engine-sound.js';
 
 /* ---------- the cars of the players: driving the car of the garage (server/vehicles.mjs, game.mjs) ----------
    The car chosen in the garage (the kit's car, hello.car) waits beside its owner when he comes into the fight: the page
@@ -48,7 +50,7 @@ import { tyrePuff } from './nades.js';
    the page tells the server ('knock'), which tells the others; a tram pole lets it through. */
 const H = { send: () => {}, me: () => 0, alive: () => false, arena: () => null, audio: () => null, spot: () => ({ d: 1e9, pan: 0 }), onEnter: () => {} };
 function carInit(hooks) { Object.assign(H, hooks); }
-const CAR = { kind: '', me: null, view: 0, wantIn: 0, lookT: 0, lastYaw: 0, lastPitch: 0, camD: 0, crashAt: 0, tipT: 0, eng: null, sayT: 0, fov: 0 };
+const CAR = { kind: '', me: null, view: 0, wantIn: 0, lookT: 0, lastYaw: 0, lastPitch: 0, camD: 0, crashAt: 0, tipT: 0, eng: null, startAt: 0, sayT: 0, fov: 0 };
 let speedFx = null;
 function speedFxSet(k) {
   CAR_SPEED.value = k;
@@ -145,6 +147,10 @@ function carMsg(a) {
   if (!Array.isArray(a) || !isCarKind(a[1])) return;
   const [id, kind, x, y, z, yaw, pitch, roll, d] = a, c = carOf(id, kind), me = H.me();
   const localPark = !c.driver && c.wy && d === me && CAR.wantIn && Math.hypot(c.x - x, c.z - z) < 0.03 && Math.abs(c.yaw - yaw) < 0.002;
+  if (!!c.driver !== !!d && c.driver !== me && d !== me && c.g.visible) {   // another got in (his engine starts) or out (it dies)
+    doors(c, false);
+    if (d) c.startAt = performance.now(); else { engineStop(c.eng, true); c.eng = null; }
+  }
   c.driver = d || 0; rebuildDrivers();
   if (CAR.me === c) { if (c.driver === me) return; leaveSeat(); }   // the server let go of me (a death, a respawn): out of the seat
   if (localPark) { takeSeat(c); return; }   // retain the parked suspension pose the driver is looking at
@@ -270,11 +276,12 @@ function takeSeat(c) {
   }
   P.yaw = c.yaw; P.pitch = CAR.view ? 0 : -0.15; CAR.lastYaw = P.yaw; CAR.lastPitch = P.pitch; CAR.lookT = 0; CAR.camD = 0; CAR.tipT = performance.now();
   seat(c); document.body.classList.add('driving'); document.body.classList.remove('carnear'); H.onEnter();
+  doors(c, true); const A = H.audio(); CAR.startAt = A ? A.ctx.currentTime + 0.75 : 0;   // the door, then the starter
 }
 function leaveSeat() {
   const c = CAR.me; CAR.me = null; document.body.classList.remove('driving');
   if (c) { c.v = 0; c.vl = 0; c.r = 0; c.steer = 0; c.slip = 0; c.rearSlip = null; c.rpm = 0; c.cut = false; c.ax = c.ay = 0; c.settled = false; resetBrakes(c); }
-  CAR.fov = 0; speedFxSet(0); engineStop(CAR.eng); CAR.eng = null; hud.hidden = true;
+  CAR.fov = 0; speedFxSet(0); engineStop(CAR.eng, true); CAR.eng = null; CAR.startAt = 0; hud.hidden = true;
   P.eye = 1.7;
 }
 function seat(c) {   // the player is where the driver's eyes are: the server takes the same from the car (seatOf)
@@ -291,7 +298,7 @@ function carUse() {
     const spot = exitSpots(c).find(([x, z]) => freeAt(x, z, c));
     if (!spot) { say('Выйти негде: двери упираются'); return; }
     const [x, z] = spot, g = walkLift(x, z, c.y);
-    leaveSeat(); c.driver = 0; rebuildDrivers();
+    leaveSeat(); c.driver = 0; rebuildDrivers(); doors(c, true);
     P.x = x; P.z = z; P.eye = 1.7; P.y = g + 1.7; P.pitch = Math.max(-0.4, Math.min(0.4, P.pitch));
     H.send({ t: 'exit', x: +x.toFixed(2), y: +P.y.toFixed(2), z: +z.toFixed(2) });
     return;
@@ -420,11 +427,20 @@ function carState() {
 const driving = () => !!CAR.me;
 const carHidden = id => drivers.has(id);
 
-/* ---------- the sound: the engines, the tyres, the wind; the crash ----------
-   The engine is three oscillators at the firing of its four cylinders (rpm / 30 Hz) and an octave round it through a
-   low-pass: the revs follow the gearbox of driveStep (they climb in a gear, drop at the change, flutter at the
-   limiter), the gas opens the filter and brings up the harsh upper one. The tyres squeal through a narrow band of
-   noise as hard as they slide; at speed the wind rushes past the driver's own car. */
+/* ---------- the sound: the engines, the tyres, the wind; the doors, the knocks ----------
+   The engine is its exhaust, cylinder by cylinder, in its own firing order (src/game/engine-sound.js): the revs follow
+   the gearbox of driveStep (they climb in a gear, drop at the change, stutter at the limiter), the gas sets the charge
+   of each pulse, the driver's seat (T) hears it through the body, the gearbox and the axle whine by their own teeth.
+   Getting in, the door opens and shuts and the starter turns the engine over until it catches; getting out, the
+   engine dies and the door goes again. Another's car is heard within 70 m: its revs guessed from its speed (the
+   snapshots carry no gearbox), its gas from its acceleration, its pitch raised as it comes and lowered as it goes
+   (Doppler), its highs eaten by the air. Where the browser has no AudioWorklet, three oscillators play the engine as
+   before. The tyres: a recorded squeal (sounds/car-squeal.mp3) on the asphalt as hard as they slide, the crunch of
+   gravel (car-gravel) under the wheels off it as fast as they roll and scrub, the roar of the asphalt at speed; the
+   wind past the own car. A knock: the thud of the springs, the clank of the body, a real crash heard from inside a
+   car (car-crash-in). */
+const LOOPS = { 'car-squeal': 5, 'car-gravel': 6 };   // s: one period of each loop (tools/car-sounds.py writes it twice)
+const ENG_VOL = 1.25;   // the engine's level: the «семёрка» at half its revs and half gas as loud as the old oscillators were (K-weighted)
 let noise = null;
 function noiseBuf(ctx) {
   if (!noise) { const n = ctx.sampleRate * 0.35 | 0; noise = ctx.createBuffer(1, n, ctx.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (n * 0.16)); }
@@ -432,55 +448,155 @@ function noiseBuf(ctx) {
 }
 let hiss = null;   // a second of plain noise, looped: the squeal and the wind
 function hissBuf(ctx) { if (!hiss) { const n = ctx.sampleRate | 0; hiss = ctx.createBuffer(1, n, ctx.sampleRate); const d = hiss.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; } return hiss; }
-function engineMake(own) {
+// a recorded loop into dest, silent until its gain is raised; null while the recording has not come
+function loopOf(ctx, name, dest) {
+  const b = soundBuf(name); if (!b) return null;
+  const s = ctx.createBufferSource(), g = ctx.createGain(), L = LOOPS[name];
+  s.buffer = b; s.loop = true; s.loopStart = b.duration * 0.25; s.loopEnd = s.loopStart + L;   // any stretch one period long loops without a seam
+  g.gain.value = 0; s.connect(g); g.connect(dest); s.start(0, s.loopStart + Math.random() * L);
+  return { s, g };
+}
+// the old squeal (no recording yet, or none decoded): a narrow band of noise
+function hissBand(ctx, dest) {
+  const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+  s.buffer = hissBuf(ctx); s.loop = true; f.type = 'bandpass'; f.Q.value = 9; f.frequency.value = 1000; g.gain.value = 0;
+  s.connect(f); f.connect(g); g.connect(dest); s.start(); return { s, g, f };
+}
+function engineMake(own, c) {
   const A = H.audio(); if (!A) return null;
   try {
-    const ctx = A.ctx, o1 = ctx.createOscillator(), o2 = ctx.createOscillator(), o3 = ctx.createOscillator(), g3 = ctx.createGain(), f = ctx.createBiquadFilter(), g = ctx.createGain(), p = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
-    o1.type = 'sawtooth'; o2.type = 'square'; o3.type = 'sawtooth'; f.type = 'lowpass'; f.Q.value = 2.5; g.gain.value = 0; g3.gain.value = 0;
+    const ctx = A.ctx, bus = ctx.createBiquadFilter(), g = ctx.createGain(), p = ctx.createStereoPanner ? ctx.createStereoPanner() : null, eg = ctx.createGain();
+    bus.type = 'lowpass'; bus.frequency.value = 18000; g.gain.value = 0; eg.gain.value = 0;   // the bus: the air's dullness (another's car), the level, the side
     const out = p || A.out; if (p) p.connect(A.out);
-    o1.connect(f); o2.connect(f); o3.connect(g3); g3.connect(f); f.connect(g); g.connect(out);
-    // the tyres: a narrow band of noise
-    const sq = ctx.createBufferSource(), sf = ctx.createBiquadFilter(), sg = ctx.createGain();
-    sq.buffer = hissBuf(ctx); sq.loop = true; sf.type = 'bandpass'; sf.Q.value = 9; sf.frequency.value = 1000; sg.gain.value = 0;
-    sq.connect(sf); sf.connect(sg); sg.connect(out);
-    const e = { ctx, o1, o2, o3, g3, f, g, p, sq, sf, sg, srcs: [o1, o2, o3, sq] };
+    bus.connect(g); g.connect(out); eg.connect(bus);
+    const e = { ctx, own, kind: c.kind, bus, g, p, eg, node: null, prm: null, osc: null, seed: 1 + Math.floor(Math.random() * 1e6), start: 0, gone: false, srcs: [] };
+    engineReady(ctx);   // the processor loads in a few milliseconds: the node is made by engineSet once it is there
+    // the tyres: the squeal, the gravel, the roar of the asphalt (noise darkened and low-passed)
+    e.sq = loopOf(ctx, 'car-squeal', bus) || hissBand(ctx, bus); e.gr = loopOf(ctx, 'car-gravel', bus);
+    const r = ctx.createBufferSource(), rf = ctx.createBiquadFilter(), rg = ctx.createGain();
+    r.buffer = hissBuf(ctx); r.loop = true; r.playbackRate.value = 0.6; rf.type = 'lowpass'; rf.frequency.value = 400; rf.Q.value = 0.5; rg.gain.value = 0;
+    r.connect(rf); rf.connect(rg); rg.connect(bus); r.start(0, Math.random()); e.rd = { s: r, g: rg, f: rf };
     if (own) {   // the wind past the own car
       const w = ctx.createBufferSource(), wf = ctx.createBiquadFilter(), wg = ctx.createGain();
       w.buffer = hissBuf(ctx); w.loop = true; w.playbackRate.value = 0.7; wf.type = 'lowpass'; wf.frequency.value = 500; wg.gain.value = 0;
-      w.connect(wf); wf.connect(wg); wg.connect(A.out); w.start(); e.wf = wf; e.wg = wg; e.srcs.push(w);
+      w.connect(wf); wf.connect(wg); wg.connect(A.out); w.start(); e.wf = wf; e.wg = wg; e.wsrc = w;
     }
-    for (const o of [o1, o2, o3, sq]) o.start();
     return e;
   } catch (err) { return null; }
+}
+// the old engine, where there is no AudioWorklet: three oscillators at the firing of four cylinders (rpm / 30 Hz) and
+// an octave round it through a low-pass; the gas opens the filter and brings up the harsh upper one
+function oscMake(e) {
+  const ctx = e.ctx, o1 = ctx.createOscillator(), o2 = ctx.createOscillator(), o3 = ctx.createOscillator(), g3 = ctx.createGain(), f = ctx.createBiquadFilter();
+  o1.type = 'sawtooth'; o2.type = 'square'; o3.type = 'sawtooth'; f.type = 'lowpass'; f.Q.value = 2.5; g3.gain.value = 0;
+  o1.connect(f); o2.connect(f); o3.connect(g3); g3.connect(f); f.connect(e.eg);
+  for (const o of [o1, o2, o3]) o.start();
+  return { o1, o2, o3, g3, f };
 }
 // the revs of a car heard from outside (the snapshots carry no gearbox): the lowest gear under 80 % of the red line
 function revsOf(c) {
   const S = CAR_SPEC[c.kind]; let g = 0;
   while (g < S.gears.length - 1 && gearRpm(S, c.v, g) > S.red * 0.8) g++;
+  c.revG = c.v < -0.3 ? -1 : g;
   if (c.brakeSlip) {
     const rim = Math.abs(c.v) * (1 - (c.brakeSlip[2] + c.brakeSlip[3]) / 2);
     return Math.max(S.idle, Math.min(S.red, gearRpm(S, rim, g)));
   }
   return Math.min(S.red, Math.max(S.idle, gearRpm(S, c.v, g)) + (c.slip || 0) * 1800);
 }
-function engineSet(e, c, load, vol, pan, dt) {
-  if (!e) return;
-  const S = CAR_SPEC[c.kind], rpm = c.rpm || revsOf(c), x = Math.min(1.05, rpm / S.red), t = e.ctx.currentTime, fq = rpm / 30;
-  const lim = c.cut ? 0.55 + 0.45 * Math.random() : 1;   // the limiter's stutter
-  e.o1.frequency.setTargetAtTime(fq, t, 0.03); e.o2.frequency.setTargetAtTime(fq * 0.5, t, 0.03); e.o3.frequency.setTargetAtTime(fq * 2.01, t, 0.03);
-  e.g3.gain.setTargetAtTime(0.12 + 0.4 * load * x, t, 0.06);
-  e.f.frequency.setTargetAtTime(220 + x * 1500 * (0.5 + 0.5 * load), t, 0.05);
-  e.g.gain.setTargetAtTime(vol * lim * (0.5 + 0.3 * load + 0.35 * x), t, 0.05);
-  const sl = Math.max(0, Math.min(1, ((c.slip || 0) - 0.12) / 0.6)), sp = Math.hypot(c.v, c.vl || 0);
-  e.sf.frequency.setTargetAtTime(850 + 350 * sl + 90 * Math.sin(t * 9), t, 0.05);
-  e.sg.gain.setTargetAtTime(vol * 1.6 * sl * sl * Math.min(1, sp / 4), t, 0.06);
+/* one frame of a car's sound. load: the gas (0…1); vol: the level of the whole (1 at the wheel); pan: the side;
+   d: the distance (the air dulls it); dop: the Doppler factor of its pitch */
+function engineSet(e, c, load, vol, pan, d = 0, dop = 1) {
+  if (!e || e.gone) return;
+  const S = CAR_SPEC[c.kind], E = ENGINES[c.kind], t = e.ctx.currentTime, sp = Math.hypot(c.v, c.vl || 0);
+  if (!e.node && !e.osc) {
+    const n = engineNode(e.ctx, e.kind, e.seed);
+    if (n) { n.connect(e.eg); e.node = n; e.prm = {}; n.parameters.forEach((v, k) => { e.prm[k] = v; }); }
+    else if (engineFails(e.ctx)) e.osc = oscMake(e);
+  }
+  let rpm = c.rpm || revsOf(c), ign = 1, starter = 0;
+  /* the start (e.start: when the starter engages): it turns the crank against the compressions until the engine
+     catches, flares up and settles to its idle. A driver in a hurry (the gas at once) cuts it short */
+  if (e.start) {
+    if (e.own && load > 0.1 && t - e.start < E.crank) e.start = t - E.crank;
+    const a = t - e.start;
+    if (a < 0) { rpm = 0; ign = 0; load = 0; }   // the door first
+    else if (a < E.crank) { rpm = 170 + 90 * a / E.crank; ign = 0; starter = 1; load = 0; }
+    else if (a < E.crank + 1.8) { const k = a - E.crank; rpm = Math.max(rpm, S.idle * (1 + 0.9 * Math.min(1, k / 0.12) * Math.exp(-k * 2.4))); }
+    else e.start = 0;
+  }
+  const cut = e.own ? !!c.cut : rpm >= S.red - 1 && load > 0.5;
+  if (e.node) {
+    const P = e.prm, gear = e.own ? c.gear : c.revG ?? 0, top = S.gears.length - 1;
+    P.rpm.setTargetAtTime(rpm * dop, t, ign ? 0.025 : 0.01); P.load.setTargetAtTime(load, t, 0.04);
+    P.ign.setValueAtTime(ign, t); P.cut.setValueAtTime(cut ? 1 : 0, t); P.starter.setTargetAtTime(starter, t, starter ? 0.01 : 0.04);
+    P.cabin.setValueAtTime(e.own && CAR.view ? 1 : 0, t);   // the processor glides between the two
+    // the axle sings by its crown wheel's teeth, the gearbox by its mesh outside the direct gear (the reverse's straight teeth the loudest)
+    P.axle.setTargetAtTime(Math.abs(c.v) / (2 * Math.PI * S.wheelR) * E.axleT * dop, t, 0.05);
+    P.axleAmp.setTargetAtTime(E.axleW * Math.min(1, sp / 25) * (0.4 + 0.6 * load), t, 0.1);
+    const gw = gear < 0 ? Math.max(E.gearW, 0.4) * 1.6 : gear < top ? E.gearW : E.gearW * 0.2;
+    P.gearAmp.setTargetAtTime(ign ? gw * (0.3 + 0.7 * load) * Math.min(1, rpm / 2500) : 0, t, 0.1);
+    e.eg.gain.setTargetAtTime(ENG_VOL * E.gain, t, 0.05);
+  } else if (e.osc) {
+    const o = e.osc, x = Math.min(1.05, rpm / S.red), fq = rpm * dop / 30, lim = cut ? 0.55 + 0.45 * Math.random() : 1;   // the limiter's stutter
+    o.o1.frequency.setTargetAtTime(fq, t, 0.03); o.o2.frequency.setTargetAtTime(fq * 0.5, t, 0.03); o.o3.frequency.setTargetAtTime(fq * 2.01, t, 0.03);
+    o.g3.gain.setTargetAtTime(0.12 + 0.4 * load * x, t, 0.06);
+    o.f.frequency.setTargetAtTime(220 + x * 1500 * (0.5 + 0.5 * load), t, 0.05);
+    e.eg.gain.setTargetAtTime(ign ? 0.075 * lim * (0.5 + 0.3 * load + 0.35 * x) : 0, t, 0.05);
+  }
+  // the tyres: the squeal on the asphalt, the gravel's crunch off it, the asphalt's roar; the recordings as they come
+  if (e.sq.f && soundBuf('car-squeal')) { try { e.sq.s.stop(); e.sq.g.disconnect(); } catch (err) {} e.sq = loopOf(e.ctx, 'car-squeal', e.bus); }
+  if (!e.gr) e.gr = loopOf(e.ctx, 'car-gravel', e.bus);
+  const paved = pavedShare(c), sl = Math.max(0, Math.min(1, ((c.slip || 0) - 0.12) / 0.6));
+  if (e.sq.f) { e.sq.f.frequency.setTargetAtTime(850 + 350 * sl + 90 * Math.sin(t * 9), t, 0.05); e.sq.g.gain.setTargetAtTime(0.12 * sl * sl * Math.min(1, sp / 4) * paved, t, 0.06); }
+  else { e.sq.s.playbackRate.setTargetAtTime(0.9 + 0.22 * sl + 0.004 * sp, t, 0.1); e.sq.g.gain.setTargetAtTime(0.5 * sl * sl * Math.min(1, sp / 4) * paved, t, 0.06); }
+  if (e.gr) { e.gr.s.playbackRate.setTargetAtTime(0.75 + Math.min(0.6, sp / 40), t, 0.1); e.gr.g.gain.setTargetAtTime(0.3 * Math.min(1, sp / 15) * (0.7 + 0.6 * sl) * (1 - paved), t, 0.08); }
+  e.rd.f.frequency.setTargetAtTime(250 + sp * 14, t, 0.2); e.rd.g.gain.setTargetAtTime(0.25 * Math.min(1.3, (sp / 30) ** 1.5) * (0.35 + 0.65 * paved) * (e.own && CAR.view ? 1.3 : 1), t, 0.15);
   if (e.wg) { e.wg.gain.setTargetAtTime(0.09 * Math.min(1, (sp / 38) ** 2), t, 0.2); e.wf.frequency.setTargetAtTime(300 + sp * 22, t, 0.2); }
+  e.g.gain.setTargetAtTime(vol, t, 0.05);
+  e.bus.frequency.setTargetAtTime(d ? 16000 / (1 + d * 0.06) : 18000, t, 0.1);
   if (e.p) e.p.pan.setTargetAtTime(pan, t, 0.05);
 }
-function engineStop(e) {
-  if (!e) return;
-  try { e.g.gain.setTargetAtTime(0, e.ctx.currentTime, 0.12); e.sg.gain.setTargetAtTime(0, e.ctx.currentTime, 0.08); if (e.wg) e.wg.gain.setTargetAtTime(0, e.ctx.currentTime, 0.1); } catch (err) {}
-  setTimeout(() => { try { for (const o of e.srcs) o.stop(); e.g.disconnect(); e.sg.disconnect(); if (e.wg) e.wg.disconnect(); } catch (err) {} }, 700);
+// the share of the wheels on a paved surface, looked at a few times a second
+function pavedShare(c) {
+  const now = performance.now(); if (now - (c.pavT || 0) < 150) return c.paved ?? 1;
+  c.pavT = now; const W = wheelSpots(c); let n = 0;
+  for (let k = 0; k < 4; k++) if (tyrePaved(W[k][0], W[k][1], c.wy?.[k] ?? c.y)) n++;
+  return (c.paved = n / 4);
+}
+// silence a car: at once (out of hearing), or the key turned (shut): no spark, the crank runs down against its compressions
+function engineStop(e, shut = false) {
+  if (!e || e.gone) return;
+  e.gone = true;
+  const t = e.ctx.currentTime;
+  try {
+    for (const l of [e.sq, e.gr, e.rd]) if (l) l.g.gain.setTargetAtTime(0, t, 0.08);
+    if (e.wg) e.wg.gain.setTargetAtTime(0, t, 0.1);
+    if (shut && e.node && !e.start) {
+      const P = e.prm; P.ign.setValueAtTime(0, t); P.load.setValueAtTime(0, t); P.starter.setValueAtTime(0, t); P.gearAmp.setValueAtTime(0, t); P.axleAmp.setValueAtTime(0, t);
+      P.rpm.cancelScheduledValues(t); P.rpm.setValueAtTime(Math.max(300, P.rpm.value), t); P.rpm.linearRampToValueAtTime(0, t + 0.75);
+      e.g.gain.setTargetAtTime(0, t + 0.85, 0.08);
+    } else e.g.gain.setTargetAtTime(0, t, 0.12);
+  } catch (err) {}
+  setTimeout(() => {
+    try {
+      for (const l of [e.sq, e.gr, e.rd]) if (l) l.s.stop();
+      if (e.wsrc) { e.wsrc.stop(); e.wg.disconnect(); }
+      if (e.osc) for (const o of [e.osc.o1, e.osc.o2, e.osc.o3]) o.stop();
+      if (e.node) { e.node.port.postMessage('end'); e.node.disconnect(); }
+      e.g.disconnect();
+    } catch (err) {}
+  }, shut ? 1400 : 700);
+}
+// a door of a car: opened, then shut; the own one at full, another's within 30 m
+function doors(c, own) {
+  const A = H.audio(); if (!A) return;
+  const s = own ? { d: 0, pan: 0 } : H.spot(c.x, c.y + 1, c.z); if (s.d > 30) return;
+  const vol = own ? 0.3 : 0.3 * (1 - s.d / 30) ** 2, lp = own ? 0 : 16000 / (1 + s.d * 0.06);
+  try {
+    playSound(A.ctx, A.out, 'car-door-open', { vol: vol * 0.8, pan: s.pan, lp });
+    playSound(A.ctx, A.out, 'car-door-close', { vol, pan: s.pan, lp, delay: 0.5 + Math.random() * 0.15 });
+  } catch (err) {}
 }
 
 /* ---------- the tyres on the road: the smoke, the dust and the marks ----------
@@ -569,11 +685,15 @@ poleFx.land = (x, z, k) => {
 // another driver knocked a pole down ('knock' of the server)
 function carKnock(m) { if (knockByKey(m.k, +m.dx || 0, +m.dz || 0, +m.v || 0)) { const id = String(m.k).split(','); poleClang(+id[0] / 10, +id[1] / 10, +m.v || 5, false); } }
 
+// a knock of the own car (k: m/s into a wall, or of a landing): a thud of the springs, the clank of the body, a crash
 function crash(k) {
   const now = performance.now(); if (now - CAR.crashAt < 300) return; CAR.crashAt = now;
   const A = H.audio(); if (!A) return;
   try {
     const ctx = A.ctx;
+    if (k > 11 && playSound(ctx, A.out, 'car-crash-in', { vol: Math.min(0.9, 0.35 + (k - 11) * 0.04), rate: 0.95 + Math.random() * 0.1 })) return;
+    const hard = k > 6;
+    if (playSound(ctx, A.out, 'car-knock', { vol: Math.min(0.55, 0.05 + k * 0.035), rate: hard ? 0.92 + Math.random() * 0.16 : 0.55 + Math.random() * 0.1, lp: hard ? 0 : 700 + k * 80 })) return;
     const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
     s.buffer = noiseBuf(ctx); f.type = 'lowpass'; f.frequency.value = 500 + Math.min(1500, k * 60); g.gain.value = Math.min(0.7, 0.06 * k);
     s.connect(f); f.connect(g); g.connect(A.out); s.start();
@@ -636,10 +756,21 @@ function carTick(dt) {
       }
       c.pyaw = c.yaw;
       VEH.push(c);
-      // the engine of another's car on the move, heard within 70 m
+      /* the engine of another's car, heard within 70 m: its gas guessed from how it gathers speed (a spinning tyre:
+         full), its pitch shifted by how fast it comes or goes (Doppler) */
       const s = c.driver ? H.spot(c.x, c.y + 0.6, c.z) : null;
-      if (s && s.d < 70) { if (!c.eng) c.eng = engineMake(false); engineSet(c.eng, c, c.brakeSlip ? 0 : Math.min(1, Math.abs(c.v) / 10), 0.07 * (1 - s.d / 70) ** 2, s.pan, dt); }
-      else if (c.eng) { engineStop(c.eng); c.eng = null; }
+      if (s && s.d < 70) {
+        if (!c.eng) {
+          c.eng = engineMake(false, c);
+          const ago = (now - (c.startAt || -1e9)) / 1000;
+          if (c.eng && ago < 1.5) c.eng.start = c.eng.ctx.currentTime + 0.75 - ago;   // he just got in: the door, then the starter
+          c.sd = s.d; c.vr = 0; c.pv = c.v; c.acc = 0;
+        }
+        const k = Math.min(1, dt * 3), acc = dt > 0 ? (c.v - c.pv) / dt : 0; c.pv = c.v; c.acc += (acc - c.acc) * k;
+        const vr = dt > 0 ? (s.d - c.sd) / dt : 0; c.sd = s.d; c.vr += (vr - c.vr) * Math.min(1, dt * 4);
+        const load = c.brakeSlip ? 0 : Math.abs(c.v) < 0.5 && !c.slip ? 0 : Math.max(0, Math.min(1, 0.2 + c.acc * Math.sign(c.v || 1) / 2.5 + (c.slip || 0)));
+        engineSet(c.eng, c, load, 0.93 * (1 - s.d / 70) ** 2, s.pan, s.d, 343 / (343 + Math.max(-60, Math.min(60, c.vr))));
+      } else if (c.eng) { engineStop(c.eng); c.eng = null; }
     }
     wheelFx(c, dt);
     place(c);
@@ -647,12 +778,12 @@ function carTick(dt) {
   }
   const c = CAR.me;
   if (c) {
-    if (!CAR.eng) CAR.eng = engineMake(true);
+    if (!CAR.eng) { CAR.eng = engineMake(true, c); if (CAR.eng && CAR.startAt) CAR.eng.start = CAR.startAt; CAR.startAt = 0; }
     const sp = Math.hypot(c.v, c.vl || 0), k = reduceMotion ? 0 : Math.min(1, Math.max(0, (sp - 11) / 30) + Math.min(0.12, Math.abs(c.vl || 0) * 0.008));
     speedFxSet(k);
     const pedal = (keys.has(SET.keys.forward) || keys.has('ArrowUp') ? 1 : 0) - (keys.has(SET.keys.back) || keys.has('ArrowDown') ? 1 : 0) + touch.mz;
     const throttle = c.brakePedal ? 0 : THREE.MathUtils.clamp(c.gear < 0 ? -pedal : pedal, 0, 1);
-    engineSet(CAR.eng, c, throttle, 0.075, 0, dt);
+    engineSet(CAR.eng, c, throttle, 1, 0);
     hud.hidden = false; const v = String(Math.round(Math.hypot(c.v, c.vl || 0) * 3.6)); if (kmh.textContent !== v) kmh.textContent = v;
     const S = CAR_SPEC[c.kind], gt = c.gear < 0 ? 'R' : String((c.gear || 0) + 1), rx = Math.max(0, Math.min(1, ((c.rpm || S.idle) - S.idle) / (S.red - S.idle)));
     if (gearEl.textContent !== gt) gearEl.textContent = gt; rpmFill.style.transform = 'scaleX(' + rx.toFixed(3) + ')'; rpmEl.classList.toggle('red', rx > 0.9);

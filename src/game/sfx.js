@@ -6,7 +6,9 @@
      cannot (Safari) the buffer simply stays absent and the caller plays its own synthesis, as before the recordings.
    Every function returns false when its buffers have not come yet: mp.js then synthesises the sound itself. */
 const GUNS = ['ak', 'sg', 'sn', 'pi', 'mg'];   // the five recorded guns (sounds/README.md); the nine in the hands are voiced out of them (VOICE)
-const NAMES = [...GUNS.flatMap(g => [g + '-1', g + '-2', g + '-far']), 'hit-body-1', 'hit-body-2', 'hit-body-3', 'hit-body-4', 'hit-head', 'hit-wall-1', 'hit-wall-2', 'hit-wall-3', 'hit-ground', 'ricochet', 'crack-1', 'crack-2'];
+const NAMES = [...GUNS.flatMap(g => [g + '-1', g + '-2', g + '-far']), 'hit-body-1', 'hit-body-2', 'hit-body-3', 'hit-body-4', 'hit-head', 'hit-wall-1', 'hit-wall-2', 'hit-wall-3', 'hit-ground', 'ricochet', 'crack-1', 'crack-2',
+  // the cars (tools/car-sounds.py): the squeal and the gravel are loops written twice over, the rest one-shots
+  'car-squeal', 'car-gravel', 'car-crash', 'car-crash-in', 'car-knock', 'car-door-open', 'car-door-close'];
 // the families of Kenney: five variants each (the explosion four, plus two low rumbles)
 const FAM = { 'step-concrete': 'footstep_concrete', 'step-grass': 'footstep_grass', 'debris-wood': 'impactWood_medium', 'debris-stone': 'impactMining', 'debris-concrete': 'impactGeneric_light', 'debris-metal': 'impactMetal', 'debris-soft': 'impactSoft_medium' };
 const OGG = [...Object.values(FAM).flatMap(f => [0, 1, 2, 3, 4].map(i => f + '_00' + i)), ...[0, 1, 2, 3].map(i => 'explosionCrunch_00' + i), ...[0, 1].map(i => 'lowFrequency_explosion_00' + i)];
@@ -35,6 +37,7 @@ function pl(ctx, out, buf, o = {}) {
 }
 const lpFor = d => Math.min(18000, 16000 / (1 + d * 0.06));   // the air eats the highs with distance
 const snd = (ctx, out, name, o) => { const b = BUF.get(name); if (!b) return false; pl(ctx, out, b, o); return true; };
+const soundBuf = name => BUF.get(name) || null;   // a decoded recording for a caller that plays it its own way (a loop: src/game/vehicles.js)
 const pick = (fam, n = 5) => fam + '_00' + Math.floor(Math.random() * n);
 const src = (ctx, buf, rate = 1) => { const s = ctx.createBufferSource(); s.buffer = buf; s.playbackRate.value = rate; return s; };
 const biquad = (ctx, type, f, gain = 0, q = 0) => { const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.gain.value = gain; if (q) b.Q.value = q; return b; };
@@ -687,4 +690,4 @@ function domeHum(ctx, out) {
     stop() { try { const n = ctx.currentTime; pos.gain.cancelScheduledValues(n); pos.gain.setTargetAtTime(0, n, 0.12); for (const x of src) x.stop(n + 0.8); } catch (e) {} },
   };
 }
-export { arcCrackle, bellSound, boomSound, splashSound, burnSound, crackSound, domeDownSound, domeHitSound, domeHum, domeUpSound, fireBed, fireSound, hitSound, loadSounds, nadeBounce, rungSound, setRoom, shellTink, shotSound, smokeHiss, steamHiss, stepSound, stormBed, stormZap, thunderSound };
+export { snd as playSound, soundBuf, arcCrackle, bellSound, boomSound, splashSound, burnSound, crackSound, domeDownSound, domeHitSound, domeHum, domeUpSound, fireBed, fireSound, hitSound, loadSounds, nadeBounce, rungSound, setRoom, shellTink, shotSound, smokeHiss, steamHiss, stepSound, stormBed, stormZap, thunderSound };
