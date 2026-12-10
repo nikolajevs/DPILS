@@ -8,7 +8,6 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
-| Codex | codex/car-suspension-load | Подвеска, нагрузка на колёса, гребни и приземление | server/vehicles.mjs, server/game.mjs, src/game/vehicles.js, src/game/car-contact.js, tools/car-test.mjs, docs/game.md |
 
 ## Автономный цикл улучшений
 
