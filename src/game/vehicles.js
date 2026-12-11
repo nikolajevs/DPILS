@@ -672,4 +672,7 @@ function carTick(dt) {
   }
 }
 
-export { carInit, carHello, carKnock, carMsg, carGone, carSnap, carCorrect, carDied, carClear, carSpawned, carUse, carView, carDrive, carCam, carState, carTick, driving, carHidden };
+// the ground, the asphalt, the walls and the houses exactly as the driver's car meets them, for the road swarm of the
+// tools (tools/road-swarm-page.mjs), which drives many cars over the city with this very physics
+const carEnv = () => ({ ground: wheelGround, road: tyrePaved, collide: carCollide, blocked: inHouse });
+export { carEnv, carInit, carHello, carKnock, carMsg, carGone, carSnap, carCorrect, carDied, carClear, carSpawned, carUse, carView, carDrive, carCam, carState, carTick, driving, carHidden };
