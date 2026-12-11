@@ -708,7 +708,7 @@ async function buildLines() {
     else if (onBridge) {
       const B = bridgeOf(pts, hw + (cls <= 3 ? 2.7 : 0.3));
       // a railway bridge: its deck at the rails' own profile (the ground at the ends of a short bridge over a street is the street)
-      if (cls === 8 && TERR.on) { const h0 = railEndH(pts[0], pts[1]), h1 = railEndH(pts[pts.length - 2], pts[pts.length - 1]); if (h0 !== null) B.H0 = Math.max(B.H0, h0); if (h1 !== null) B.H1 = Math.max(B.H1, h1); }
+      if (cls === 8 && TERR.on) { const h0 = railEndH(pts[0], pts[1]), h1 = railEndH(pts[pts.length - 2], pts[pts.length - 1]); const a = h0 ?? h1, z = h1 ?? h0; if (a !== null) { B.H0 = Math.max(B.H0, a); B.H1 = Math.max(B.H1, z); } }   // an end with no line in the data: the rails run level (1.2 % at most)
       jn = jnFix(B); STATE.GBC = bridgeDeck(B);
     }
     else STATE.GBC = TERR.on && cls !== 10 && cls !== 11 && cutTouches(l.bb) ? cutComp : null;   // the road of the Latgales iela cutting keeps its profile
