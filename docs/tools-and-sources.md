@@ -8,6 +8,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
+| Claude (звук V10 E60) | `claude/e60-v10-zones` | Записанные зоны оборотов V10 E60 под нагрузкой вместо модели | `src/game/vehicles.js`, `sounds/car-e60-*`, `tools/car-sounds.py`, `sounds/README.md`, `docs/game.md` |
 
 ## Автономный цикл улучшений
 
