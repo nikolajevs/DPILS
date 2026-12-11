@@ -215,8 +215,35 @@ function terrainRails(T, q, keep) {
       }
     }
   }
-  for (let c = 0; c < q.length; c++) if (dmin[c] < R) { const w = dmin[c] < R0 ? 1 : 1 - fss((dmin[c] - R0) / (R - R0)); q[c] = Math.round(q[c] * (1 - w) + tgt[c] * 10 * w); keep[c] = Math.min(keep[c], 1 - w); }
+  const under = roadsUnderRailBridges(), U0 = 6, U1 = 11;   // under.segs: the streets near a crossing, under.at: the crossings
+  for (let c = 0; c < q.length; c++) if (dmin[c] < R) {
+    let w = dmin[c] < R0 ? 1 : 1 - fss((dmin[c] - R0) / (R - R0));
+    const x = T.x0 + (c % nx) * s, z = T.z0 + Math.floor(c / nx) * s;
+    if (under.at.some(([ax, az]) => Math.abs(ax - x) < 35 && Math.abs(az - z) < 35)) { const du = segDist(under.segs, x, z); if (du < U1) w *= du < U0 ? 0 : fss((du - U0) / (U1 - U0)); }
+    q[c] = Math.round(q[c] * (1 - w) + tgt[c] * 10 * w); keep[c] = Math.min(keep[c], 1 - w);
+  }
 }
+/* A street under a railway bridge keeps the ground of the lidar. The profile of terrainRails reaches 12 m from the
+   track, while the bridge in OSM is often no longer than the street is wide: the rails on each side of it lifted the
+   street under it to their own level — humps of 3–4 m across Kārklu iela, Vidzemes iela and Lielā iela, which threw
+   a car into the air (found by the road swarm, tools/road-swarm.mjs). The carriageways (classes 0–4, not bridges
+   themselves) within 30–35 m of where they cross a railway bridge are kept out of the profile: fully within U0 of
+   their axis, blending in by U1. The segments as a flat list x1, z1, x2, z2. */
+function roadsUnderRailBridges() {
+  const rb = [], out = [], pts = [];
+  for (const l of C.l) if (l[0] === 8 && l[3]) { const p = dec(l[2]); for (let i = 0; i + 3 < p.length; i += 2) rb.push(p[i], p[i + 1], p[i + 2], p[i + 3]); }
+  const cross = (ax, az, bx, bz) => { for (let k = 0; k < rb.length; k += 4) { const cx = rb[k], cz = rb[k + 1], dx = rb[k + 2] - cx, dz = rb[k + 3] - cz, ex = bx - ax, ez = bz - az, den = ex * dz - ez * dx; if (Math.abs(den) < 1e-9) continue;
+    const t = ((cx - ax) * dz - (cz - az) * dx) / den, u = ((cx - ax) * ez - (cz - az) * ex) / den; if (t >= 0 && t <= 1 && u >= -0.05 && u <= 1.05) return [ax + ex * t, az + ez * t]; } return null; };
+  for (const l of C.l) {
+    if (l[0] > 4 || l[3]) continue; const p = dec(l[2]), n = p.length >> 1, at = [];
+    for (let i = 0; i < n - 1; i++) { const c = cross(p[2 * i], p[2 * i + 1], p[2 * i + 2], p[2 * i + 3]); if (c) at.push(c); }
+    if (!at.length) continue; pts.push(...at);
+    for (let i = 0; i < n - 1; i++) { const x1 = p[2 * i], z1 = p[2 * i + 1], x2 = p[2 * i + 2], z2 = p[2 * i + 3];
+      if (at.some(([x, z]) => segDist([x1, z1, x2, z2], x, z) < 30)) out.push(x1, z1, x2, z2); }
+  }
+  return { segs: out, at: pts };
+}
+function segDist(g, x, z) { let b = 1e9; for (let k = 0; k < g.length; k += 4) { const x1 = g[k], z1 = g[k + 1], dx = g[k + 2] - x1, dz = g[k + 3] - z1, l2 = dx * dx + dz * dz || 1e-9, t = Math.max(0, Math.min(1, ((x - x1) * dx + (z - z1) * dz) / l2)); b = Math.min(b, Math.hypot(x - x1 - dx * t, z - z1 - dz * t)); } return b; }
 /* Streets on dams. Daugavas iela runs on the flood dam along the Daugava, between the two top edges OSM draws as
    embankments. On the old 20 m grid its nodes fell now on the crest, now on a slope: the street rose and fell by 2-3 m
    every few tens of metres and leaned by up to 2 m across. A street with an embankment line along it within 15 m on
