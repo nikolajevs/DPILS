@@ -1,6 +1,6 @@
 # Звуки шутера
 
-Все записи — **CC0 1.0** (общественное достояние): их можно использовать без отчислений и без указания автора. Ниже всё равно перечислены источники. Нарезает их [tools/sounds.py](../tools/sounds.py): клип начинается с удара, длина фиксированная, в конце затухание, пик на −1 дБ. Затем клип кодируется в MP3. Выстрелы рядом стереофонические, остальные звуки моно: страница сама разносит их по сторонам.
+Все записи, кроме холостого хода двух BMW, — **CC0 1.0** (общественное достояние): их можно использовать без отчислений и без указания автора. Ниже всё равно перечислены источники. Холостой ход BMW — **CC BY 3.0**: авторы указаны в таблице «Машины» и в титрах игры (`.credit` в [index.html](../index.html)). Нарезает их [tools/sounds.py](../tools/sounds.py): клип начинается с удара, длина фиксированная, в конце затухание, пик на −1 дБ. Затем клип кодируется в MP3. Выстрелы рядом стереофонические, остальные звуки моно: страница сама разносит их по сторонам.
 
 ## Выстрелы — The Free Firearm Sound Library
 
@@ -40,6 +40,28 @@
 | `hit-ground` | пуля в землю | [Bullet impact ground (subsonic) SFX](https://freesound.org/people/modusmogulus/sounds/789388/), modusmogulus |
 
 С Freesound взяты превью (`cdn.freesound.org/previews/…-hq.mp3`, 128 кбит/с), а не исходные файлы.
+
+## Машины
+
+Моторы звучат через модель выпуска по цилиндрам в [src/game/engine-sound.js](../src/game/engine-sound.js) (описание — в [docs/game.md](../docs/game.md), «Машины»). Записей этих моторов под CC0 нет, а записи под CC BY годятся только для холостого хода двух BMW: на холостых и рядом с ними играет запись, выше оборотов и под газом — модель. Шины, удары и двери — записи. Всё нарезает [tools/car-sounds.py](../tools/car-sounds.py): `python tools/car-sounds.py <папка с исходниками> [ffmpeg]` (какие файлы нужны в папке — в начале инструмента).
+
+| Файл | Что | Источник |
+|---|---|---|
+| `car-squeal` | визг скользящей шины (петля 5 с, ниже 300 Гц срезано) | [Chrysler LHS tire squeal 04](https://freesound.org/people/audible-edge/sounds/71739/), audible-edge |
+| `car-gravel` | шины по гравию (петля 6 с) | [Tires on Gravel Road 2](https://freesound.org/people/OBXJohn/sounds/251662/), OBXJohn |
+| `car-crash` | авария снаружи (Peugeot 406 в Ford Ka) | [Car Crash_EXT](https://freesound.org/people/PauliusI/sounds/346299/), PauliusI |
+| `car-crash-in` | та же авария изнутри машины — сильный удар своей машины | [Car Crash_INT](https://freesound.org/people/PauliusI/sounds/346300/), PauliusI |
+| `car-knock` | лязг кузова при сильном ударе (поверх глухого) | [151624](https://freesound.org/people/qubodup/sounds/151624/), qubodup |
+| `car-thud` | глухой удар кузова: слабый удар один, сильный — под лязгом | `thud2.wav` из [Metal Impact Sounds](https://opengameart.org/content/metal-impact-sounds), BMacZero (OpenGameArt, CC0) |
+| `car-idle-e39` | холостой ход V8 S62 (M5 E39), 883 об/мин, петля 10 циклов (1,36 с); телефонная запись, верх выше 450 Гц убавлен на 7 дБ, низ поднят | [BMW M5 E39 – engine and exhaust sound](https://commons.wikimedia.org/wiki/File:BMW_M5_E39_-_engine_and_exhaust_sound_(YouTube_tcyqi7VrwOs).opus), cz125cz125, **CC BY 3.0** |
+| `car-idle-e60` | холостой ход V10 S85 (M5 E60), 1000 об/мин, петля 49 циклов (5,89 с) | [BMW M5 E60 – engine and exhaust sound](https://commons.wikimedia.org/wiki/File:BMW_M5_E60_-_engine_and_exhaust_sound_(YouTube_lFomO9-3vdM).opus), asTUBE, **CC BY 3.0** |
+| `car-door-open`, `car-door-close` | дверь открывается и захлопывается | [Car Door](https://freesound.org/people/jackthemurray/sounds/433585/), jackthemurray |
+
+Петли холостого хода длиной в целое число циклов мотора (два оборота вала). Стык поставлен туда, где огибающая вспышек совпадает с началом: обороты в записи плавают, поэтому точку ищут в пределах полуцикла. Обороты записи измерены по линиям спектра (порядок вспышек V8 — 4, V10 — 5 на оборот), игра проигрывает запись со скоростью «обороты машины / обороты записи».
+
+Проверены и не взяты: записи «Жигулей» 1200L (Antti Makkonen, Sounds of Changes, CC BY 4.0) — в «холостом ходе» сетевые тона вместо гармоник мотора, «езда» записана в салоне на одних оборотах; разгоны E39 (YouTube Qc3mPzkAnuc) — шум дороги и ветра; визг шин с OpenGameArt (CC BY 3.0) — щелчок на стыке петли, а `car-squeal` из той же серии записей audible-edge уже есть под CC0.
+
+Петли шин (`car-squeal`, `car-gravel`) выровнены по громкости и сведены по краям, а в файл записаны дважды: игра крутит отрезок от ¼ длины на один период, и отступ декодера MP3 в начале не даёт щелчка на стыке (`LOOPS` в [src/game/vehicles.js](../src/game/vehicles.js)). Разовые звуки начинаются с удара, пик на −1 дБ; всё — моно MP3 96 кбит/с.
 
 ## Шаги, материалы попадания, взрыв (Kenney)
 
