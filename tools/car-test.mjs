@@ -275,6 +275,20 @@ console.log('the suspension:');
   ok(slow.y > 0.015 && slow.pitch > 0.008 && slow.roll < -0.02 && !slow.air,
     'the chassis follows that corner in pitch and roll while the other wheels stay on the road', [slow.y, slow.pitch, slow.roll].map(f2).join());
 
+  // A kerb hit fast: higher than the bump travel, crossed within one substep. Its top stands still: the car climbs it
+  // and drives on, it is not thrown up at the speed of a ramp (it flew tens of metres: 15 cm at 120 km/h for the M5).
+  const fastKerb = (kind, kmh, H, fps, yaw = 0) => {
+    const c = Object.assign(car(kind), { v: kmh / 3.6, gear: 3, yaw }), env = { ground: (x, z) => (z < -10 ? H : 0) };
+    let top = 0, air = 0;
+    for (let i = 0; i < fps * 2; i++) { driveStep(c, { thr: 0.3 }, 1 / fps, env); top = Math.max(top, c.y - H); if (c.air) air += 1 / fps; }
+    return { top, air, v: c.v * 3.6, z: c.z };
+  };
+  const kerbHits = [['car_e60', 100, 0.15, 60], ['car_e60', 120, 0.15, 144], ['car_e39', 160, 0.15, 60], ['car_e60', 130, 0.15, 30, 0.6],
+    ['car_vaz2107', 90, 0.22, 30], ['car_uaz469', 120, 0.28, 60]].map(a => fastKerb(...a));
+  ok(kerbHits.every(r => r.top < 0.05 && r.air === 0 && r.z < -30),
+    'a kerb taller than the bump travel hit at 90–160 km/h is climbed, never a launch ramp',
+    kerbHits.map(r => [r.top, r.air, r.v].map(f2).join('/')).join(', '));
+
   // 0.3 s: the clutch takes up the drive over a third of a second
   const overhang = { ground: (x, z) => z > 0 ? -1.5 : 0 };
   const rear = run(car('car_e60'), { thr: 1 }, 0.3, overhang);

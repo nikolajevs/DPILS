@@ -165,6 +165,8 @@ const tyre = a => Math.sin(1.5 * Math.atan(9 * a));   // the side pull of a tyre
    along the car and hardly holds the side */
 const KP = 0.13, AP = Math.tan(0.192), KD = 2.5;
 const JW = 0.013;   // one wheel's rotational inertia / (radius² × vehicle mass)
+// the road under a tyre is a ramp up to a slope of RAMP_MAX (33°), read over the last RAMP_PROBE metres of its way; steeper is a step
+const RAMP_MAX = 0.65, RAMP_PROBE = 0.05;
 const pk = s => (s > 1e-6 ? Math.sin(1.5 * Math.atan(1.732 * s)) / s : 2.598);
 // Two evenly loaded tyres have slightly more grip than the same axle riding on one tyre.
 const tyreGrip = (load, staticLoad, mu) => mu * load * 1.08 / (1 + 0.08 * load / staticLoad);
@@ -181,7 +183,8 @@ export function wheelStroke(c, s, i, roadY) {
 // Four unilateral springs carry one rigid body. Loads are forces divided by vehicle mass, so their sum
 // at rest is gravity. Their moments about the centre of mass give pitch and roll. The road can push a
 // tyre, but cannot pull it down over a crest. The same loads limit the planar tyre forces next substep.
-function suspensionStep(c, s, heights, h) {
+// roadSpeed(i): how fast the road itself rises under tyre i (m/s), for a bottomed corner; none: it stands.
+function suspensionStep(c, s, heights, h, roadSpeed = null) {
   const frontArm = s.wb * s.cg, rearArm = frontArm - s.wb, halfTrack = s.track / 2;
   const cgOffset = s.wb / 2 - frontArm, pitchInertia = -frontArm * rearArm, rollInertia = halfTrack * halfTrack;
   const spring = GT / s.droop, damping = Math.sqrt(spring);
@@ -213,7 +216,7 @@ function suspensionStep(c, s, heights, h) {
   // there, so landing on a descending ramp preserves downhill velocity. A single high tyre rocks the body.
   const maxDrop = h * (Math.abs(c.vy) + Math.max(frontArm, -rearArm) * Math.abs(c.pitchRate) + halfTrack * Math.abs(c.rollRate));
   if (bottom + maxDrop > 0) {
-    const maxRoadSpeed = 0.65 * Math.hypot(c.v, c.vl);
+    const road = [NaN, NaN, NaN, NaN];
     for (let pass = 0; pass < 6; pass++) {
       // Resolve the corners together so a level landing has no preferred side.
       let dy = 0, dp = 0, dr = 0, dvy = 0, dvp = 0, dvr = 0;
@@ -224,10 +227,10 @@ function suspensionStep(c, s, heights, h) {
         const effectiveMass = 0.75 / (1 + arm * arm / pitchInertia + side * side / rollInertia);
         const correction = penetration * effectiveMass;
         dy += correction; dp += arm * correction / pitchInertia; dr += side * correction / rollInertia;
-        // The top of a kerb is stationary. A height discontinuity is not an upward-moving ramp.
-        const sampledSpeed = (heights[i] - c.wy[i]) / h;
-        const roadSpeed = Math.abs(sampledSpeed) <= maxRoadSpeed ? sampledSpeed : 0;
-        const impulse = Math.max(0, roadSpeed - c.vy - arm * c.pitchRate - side * c.rollRate) * effectiveMass;
+        // The corner rides up with the road only where the road is a ramp. The top of a kerb is stationary: the step
+        // lifts the corner by its height (above) and gives it no speed, or the car would leave the kerb at the ramp's speed.
+        if (road[i] !== road[i]) road[i] = roadSpeed ? roadSpeed(i) : 0;
+        const impulse = Math.max(0, road[i] - c.vy - arm * c.pitchRate - side * c.rollRate) * effectiveMass;
         dvy += impulse; dvp += arm * impulse / pitchInertia; dvr += side * impulse / rollInertia;
       }
       cgY += dy; nextPitch += dp; nextRoll += dr;
@@ -536,6 +539,7 @@ export function driveStep(c, inp, dt, env) {
       if (k > 1) rearSpin[k - 2] = rim - c.v - (k === 2 ? -t2 : t2) * c.r;
     }
     sumU += Fu; sumL += Fl;
+    const was = wheelSpots(c);
     c.yaw += c.r * h;
     // the move: a wall stops it, a rise above the car's step is a wall too
     const ox = c.x, oz = c.z, fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw), lx = -Math.cos(c.yaw), lz = Math.sin(c.yaw);
@@ -555,12 +559,22 @@ export function driveStep(c, inp, dt, env) {
         }
       }
     }
-    let hs = wheelSpots(c).map(([x, z], k) => env.ground(x, z, c.air ? c.y : c.wy[k]));
+    const at = wheelSpots(c), prev = c.air ? [c.y, c.y, c.y, c.y] : c.wy;
+    let hs = at.map(([x, z], k) => env.ground(x, z, prev[k]));
+    /* how fast the road rises under a tyre: the slope over the last RAMP_PROBE of its way, times its speed. Not the rise
+       over the whole substep: at speed a substep runs 25 cm, and a 15 cm kerb crossed in it read as a 31° ramp the
+       tyre climbs at 18 m/s — the bump stop then threw the car up at that speed, tens of metres into the air */
+    let rise = k => {
+      const [x1, z1] = at[k], dx = x1 - was[k][0], dz = z1 - was[k][1], d = Math.hypot(dx, dz);
+      if (d < 1e-4) return 0;
+      const span = Math.min(d, RAMP_PROBE), slope = (hs[k] - env.ground(x1 - dx / d * span, z1 - dz / d * span, prev[k])) / span;
+      return Math.abs(slope) <= RAMP_MAX ? slope * d / h : 0;   // steeper: a step, its top stands still
+    };
     // Measure a step from the tyre's actual reach when crossing a ditch or a lower deck.
     if ((env.blocked && env.blocked(c)) || hs.some((g, k) => g - c.wy[k] > S.step && wheelStroke(c, S, k, g) + S.droop > S.step)) {
-      c.x = ox; c.z = oz; knock = Math.max(knock, Math.hypot(c.v, c.vl)); c.v *= -0.15; c.vl = 0; c.r = 0; hs = c.wy;
+      c.x = ox; c.z = oz; knock = Math.max(knock, Math.hypot(c.v, c.vl)); c.v *= -0.15; c.vl = 0; c.r = 0; hs = c.wy; rise = null;
     }
-    knock = Math.max(knock, suspensionStep(c, S, hs, h));
+    knock = Math.max(knock, suspensionStep(c, S, hs, h, rise));
     c.bc = betaOf(c);
   }
   c.bc = betaOf(c);
