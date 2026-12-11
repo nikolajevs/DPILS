@@ -8,7 +8,6 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
-| Claude | `claude/car-collision-curb-physics-a0b906` | машина не взлетает от бордюра | `server/vehicles.mjs`, `tools/car-test.mjs`, `docs/game.md` |
 
 ## Автономный цикл улучшений
 
