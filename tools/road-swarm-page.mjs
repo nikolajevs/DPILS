@@ -58,16 +58,17 @@ function note(kind, x, z, val = 0, info = '', car = -1) {
 }
 
 /* ---------- the graph of the carriageways ---------- */
-const G = { nodes: [], adj: [], key: new Map() };
+const G = { nodes: [], adj: [], key: new Map(), cls: [] };
 function node(x, z) {
   const k = Math.round(x * 2) + ',' + Math.round(z * 2); let i = G.key.get(k);
-  if (i === undefined) { i = G.nodes.length; G.key.set(k, i); G.nodes.push([x, z]); G.adj.push([]); }
+  if (i === undefined) { i = G.nodes.length; G.key.set(k, i); G.nodes.push([x, z]); G.adj.push([]); G.cls.push(9); }
   return i;
 }
 function buildGraph() {
   const s = CARROAD.s;
   for (let o = 0; o < s.length; o += 6) {
     const a = node(s[o], s[o + 1]), b = node(s[o + 2], s[o + 3]); if (a === b) continue;
+    G.cls[a] = Math.min(G.cls[a], s[o + 5]); G.cls[b] = Math.min(G.cls[b], s[o + 5]);
     G.adj[a].push(b); G.adj[b].push(a);
   }
   /* the junctions the data do not share a node at: an end of a street on the side of another (a T) or a metre from its
@@ -92,9 +93,9 @@ function buildGraph() {
   sizes.forEach((c, i) => { if (i !== main && c.len > 40) { const [x, z] = G.nodes[c.at]; note('island', x, z, c.len, `кусок ${c.len.toFixed(0)} м не связан с сетью`); } });
   // the dead ends: a node with one neighbour, not at the edge of the map and not a short spur
   let edge = 0; for (const [x, z] of G.nodes) edge = Math.max(edge, Math.abs(x), Math.abs(z));
-  for (let i = 0; i < G.nodes.length; i++) if (G.adj[i].length === 1) {
+  for (let i = 0; i < G.nodes.length; i++) if (G.adj[i].length === 1 && G.cls[i] <= 2) {   // a residential or service street ends in a yard by nature
     const [x, z] = G.nodes[i]; if (Math.abs(x) > edge - 150 || Math.abs(z) > edge - 150) continue;
-    note('deadend', x, z, 1);
+    note('deadend', x, z, 1, 'главная улица (primary–tertiary) обрывается');
   }
   G.main = comp.map(c => c === main);
   return { nodes: G.nodes.length, islands: sizes.length - 1, mainLen: Math.round(sizes[main].len) };
@@ -162,8 +163,8 @@ export function start(n = 60, s = 1) {
   seed(s); const kinds = Object.keys(CAR_SPEC);
   S.env = {
     ground: carEnv.ground, road: carEnv.road,
-    collide: c => { const p = carEnv.collide(c); const a = S.cur; if (p && a && inner(c.x, c.z)) { const m = Math.hypot(p[0], p[1]); if (m > 0.04) note('wall', c.x, c.z, m, `толкает ${m.toFixed(2)} м на ${Math.abs(c.v).toFixed(0)} м/с`, a.id); } return p; },
-    blocked: c => { const b = carEnv.blocked(c); if (b && S.cur && inner(c.x, c.z)) note('house', c.x, c.z, 1, '', S.cur.id); return b; },
+    collide: c => { const p = carEnv.collide(c); const a = S.cur; if (p && a && inner(c.x, c.z) && S.t - (a.wallT ?? -9) > 0.5) { const m = Math.hypot(p[0], p[1]); if (m > 0.04) a.wallT = S.t; if (m > 0.04) note('wall', c.x, c.z, m, `толкает ${m.toFixed(2)} м на ${Math.abs(c.v).toFixed(0)} м/с`, a.id); } return p; },
+    blocked: c => { const b = carEnv.blocked(c), a = S.cur; if (b && a && inner(c.x, c.z) && S.t - (a.houseT ?? -9) > 1) { a.houseT = S.t; note('house', c.x, c.z, 1, 'дом не пускает едущую машину', a.id); } if (b && a) a.blockT = (a.blockT || 0) + DT; return b; },
   };
   for (let i = 0; i < n; i++) { const a = { id: i, c: newCar(kinds[i % kinds.length], 0, 0, 0), pace: 0.6 + rnd() * 0.8, dist: 0 }; spawn(a); S.cars.push(a); }
   return S.cars.length;
@@ -203,6 +204,8 @@ function drive(a) {
   if (on && inWater(c.x, c.z)) { note('water', c.x, c.z, 1, '', a.id); respawnAhead(a); return; }
   // stuck: the gas on, the car does not go
   if (thr > 0.5 && sp < 0.4) a.stuckT += DT; else a.stuckT = Math.max(0, a.stuckT - DT);
+  if ((a.blockT || 0) > 2) { a.blockT = 0; note('stuck', c.x, c.z, 1, 'упёрлась в дом', a.id); respawnAhead(a); return; }
+  a.blockT = Math.max(0, (a.blockT || 0) - DT / 2);
   if (a.stuckT > 3) { if (onRoadNear) note('stuck', c.x, c.z, 1, `${c.kind}, ${Math.round(a.dist)} м пути`, a.id); respawnAhead(a); return; }
   // off the road: the autopilot or the road's own geometry
   if (!onRoadNear) { a.offT += DT; if (a.offT > 3) { note('offroad', c.x, c.z, 1, '', a.id); respawnAhead(a); } } else a.offT = 0;
