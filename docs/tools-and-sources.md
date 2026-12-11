@@ -8,6 +8,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
+| Claude | claude/car-collision-dfb22f | удар машины о стену как у твёрдого тела | server/vehicles.mjs, src/game/vehicles.js, tools/car-test.mjs |
 
 ## Автономный цикл улучшений
 

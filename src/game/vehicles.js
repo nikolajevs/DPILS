@@ -6,7 +6,7 @@ import { worldSpace } from '../render/world-space.js';
 import { modelTextures } from '../render/shrink.js';
 import { addMover } from '../render/lamp-shadows.js';
 import { CARS } from '../../server/combat.mjs';
-import { CAR_SPEC, ENTER_R, driveStep, exitSpots, gearRpm, groundPose, isCarKind, pushOut, seatOf, settleParkedCar, toWorld, wheelSpots, wheelStroke } from '../../server/vehicles.mjs';
+import { CAR_SPEC, ENTER_R, driveStep, exitSpots, gearRpm, groundPose, hitPoint, isCarKind, pushOut, seatOf, settleParkedCar, toWorld, wheelSpots, wheelStroke } from '../../server/vehicles.mjs';
 import { AREAS, CARROAD, COL, POLE_DOWN, POLE_TAG, inBuilding, inWater, onCarriage, onRoad, shorePush } from '../world/data.js';
 import { pip } from '../core/util.js';
 import { parkingPaved } from '../landmarks/parking.js';
@@ -319,6 +319,9 @@ function carCollide(c) {
   const S = CAR_SPEC[c.kind], r = S.hw, x0 = c.x, z0 = c.z, feet = c.y, low = upLow(c.x, c.z, feet), rlow = rbLow(c.x, c.z, feet);
   const L = [S.x1 - r, (S.x0 + S.x1) / 2, S.x0 + r];   // three circles along the body
   const sp = Math.hypot(c.v, c.vl || 0), fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw), lx0 = -Math.cos(c.yaw), lz0 = Math.sin(c.yaw);
+  // where the body met the walls (the car's own frame), each point weighted by its push: driveStep knocks the car there
+  let mw = 0, hx = 0, hz = 0;
+  const met = (lx, dx, dz) => { const m = Math.hypot(dx, dz); if (m < 1e-6) return; const [px, pz] = hitPoint(c, lx, -dx, -dz); hx += px * m; hz += pz * m; mw += m; };
   for (let it = 0; it < 2; it++) for (const lx of L) {
     const [cx, cz] = toWorld(c, lx, 0); let px = 0, pz = 0;
     COL.near(cx, cz, r + 0.6, (id, d, qx, qz) => {
@@ -338,6 +341,7 @@ function carCollide(c) {
     });
     const pl = Math.hypot(px, pz); if (pl > r) { px *= r / pl; pz *= r / pl; }   // a wall counted twice (it lies in two cells of the grid) pushes once
     const [sx, sz] = shorePush(cx + px, cz + pz, r);
+    met(lx, sx - cx, sz - cz);
     c.x += sx - cx; c.z += sz - cz;
   }
   for (const o of VEH) {   // the other cars: the circles of the two bodies apart
@@ -345,13 +349,14 @@ function carCollide(c) {
     const So = CAR_SPEC[o.kind];
     for (const lx of L) for (const ox of [So.x1 - So.hw, (So.x0 + So.x1) / 2, So.x0 + So.hw]) {
       const [cx, cz] = toWorld(c, lx, 0), [qx, qz] = toWorld(o, ox, 0), d = Math.hypot(cx - qx, cz - qz), R = r + So.hw;
-      if (d < R && d > 1e-5) { const k = (R - d) / d; c.x += (cx - qx) * k; c.z += (cz - qz) * k; }
+      if (d < R && d > 1e-5) { const k = (R - d) / d; met(lx, (cx - qx) * k, (cz - qz) * k); c.x += (cx - qx) * k; c.z += (cz - qz) * k; }
     }
   }
   const A = H.arena();
   if (A) { const dx = c.x - A.cx, dz = c.z - A.cz, d = Math.hypot(dx, dz), R = A.r - 3; if (d > R) { c.x = A.cx + dx / d * R; c.z = A.cz + dz / d * R; } }
   c.x = Math.max(-HX, Math.min(HX, c.x)); c.z = Math.max(-HY, Math.min(HY, c.z));
-  const dx = c.x - x0, dz = c.z - z0; return dx || dz ? [dx, dz] : null;
+  const dx = c.x - x0, dz = c.z - z0; if (!dx && !dz) return null;
+  return mw ? [dx, dz, ...toWorld(c, hx / mw, hz / mw)] : [dx, dz];
 }
 function inHouse(c) {
   const S = CAR_SPEC[c.kind];

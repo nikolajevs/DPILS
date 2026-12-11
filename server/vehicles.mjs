@@ -63,6 +63,16 @@ const ax = c => [-Math.sin(c.yaw), -Math.cos(c.yaw), Math.cos(c.yaw), -Math.sin(
 export function toWorld(c, lx, lz) { const [fx, fz, rx, rz] = ax(c); return [c.x + fx * lx + rx * lz, c.z + fz * lx + rz * lz]; }
 // a point of the map in the car's own frame
 export function toLocal(c, x, z) { const [fx, fz, rx, rz] = ax(c), dx = x - c.x, dz = z - c.z; return [dx * fx + dz * fz, dx * rx + dz * rz]; }
+/* the point of the body that met a wall, in the car's own frame (lx forward, lz right): the corner or the face of its
+   box, not the rounded end of the circle that found the wall (lx — that circle's centre, of radius hw on the car's
+   axis; dx, dz — the way from it to the wall on the map). A wall met nose-on touches the middle of the bumper, one met
+   at an angle of more than ~15° the corner — the line of the knock passes that far off the centre and turns the car */
+export function hitPoint(c, lx, dx, dz) {
+  const S = CAR_SPEC[c.kind], [fx, fz, rx, rz] = ax(c), du = dx * fx + dz * fz, dr = dx * rx + dz * rz, d = Math.hypot(du, dr) || 1;
+  const s = t => clamp(t / d / 0.25, 0, 1);
+  const hi = lx >= S.x1 - S.hw - 1e-6 ? S.x1 : lx, lo = lx <= S.x0 + S.hw + 1e-6 ? S.x0 : lx;
+  return [du > 0 ? lx + (hi - lx) * s(du) : lx - (lx - lo) * s(-du), Math.sign(dr) * S.hw * s(Math.abs(dr))];
+}
 // the driver's eye on the map: x, y, z
 export function seatOf(c) {
   const [forward, up, right] = CAR_SPEC[c.kind].seat;
@@ -133,7 +143,8 @@ export function groundPose(spec, [fl, fr, rl, rr]) {
    slide — the smoke, the marks and the squeal), rearSlip (the same for the two driven wheels apart, or null) }.
    inp: { thr (−1 … 1: the gas, the brake and the reverse), str (−1 … 1, + to the left), hand (the handbrake) }.
    env: { ground(x, z, prev) — the height of the ground (prev: the height the wheel stood at, for the bridges and the
-   ramparts), collide(c) — moves the car out of the walls, returns the push [dx, dz] or null, blocked(c) — the body
+   ramparts), collide(c) — moves the car out of the walls, returns the push [dx, dz] or null (and after it, if known,
+   the point of the body that met the wall: [dx, dz, x, z], see hitPoint), blocked(c) — the body
    in a house all the same (the move is undone), road(x, z, groundY) — pavement under a tyre (off it the tyres grip less and
    the field drags) }.
    The car is a body on two axles (the bicycle model of the cars' dynamics): each axle's tyres pull sideways by their
@@ -167,6 +178,7 @@ const KP = 0.13, AP = Math.tan(0.192), KD = 2.5;
 const JW = 0.013;   // one wheel's rotational inertia / (radius² × vehicle mass)
 // the road under a tyre is a ramp up to a slope of RAMP_MAX (33°), read over the last RAMP_PROBE metres of its way; steeper is a step
 const RAMP_MAX = 0.65, RAMP_PROBE = 0.05;
+const WALL_E = 0.15, WALL_MU = 0.35;   // a knock into a wall: the bounce of the speed into it, the friction of the metal scraping it
 const pk = s => (s > 1e-6 ? Math.sin(1.5 * Math.atan(1.732 * s)) / s : 2.598);
 // Two evenly loaded tyres have slightly more grip than the same axle riding on one tyre.
 const tyreGrip = (load, staticLoad, mu) => mu * load * 1.08 / (1 + 0.08 * load / staticLoad);
@@ -504,7 +516,7 @@ export function driveStep(c, inp, dt, env) {
         const e = c.wd + t2 * c.r;
         c.wd = e - clamp(e, -16 * h, 16 * h) - t2 * c.r;
       }
-      const low = Math.max(0, 1 - Math.abs(c.v) / 2.5) * clamp(1.5 - c.ws / 2, 0, 1) * Math.min(1, (loads[0] + loads[1]) / (GT * b / L));
+      const low = Math.max(0, 1 - Math.hypot(c.v, c.vl) / 2.5) * clamp(1.5 - c.ws / 2, 0, 1) * Math.min(1, (loads[0] + loads[1]) / (GT * b / L));
       if (low > 0) { const k = Math.min(1, h * 14 * low); c.r += (c.v * Math.tan(c.steer) / L - c.r) * k; c.vl -= c.vl * k; }
       // At speed, damp a slide beyond the car's controllable angle.
       const sp = Math.hypot(c.v, c.vl), bc = betaOf(c), ka = clamp((sp - 5) / 6, 0, 1);
@@ -548,14 +560,21 @@ export function driveStep(c, inp, dt, env) {
     if (push) {
       const pl = Math.hypot(push[0], push[1]);
       if (pl > 1e-6) {
-        const nx = push[0] / pl, nz = push[1] / pl;
-        let vx = fx * c.v + lx * c.vl, vz = fz * c.v + lz * c.vl;
-        const vn = vx * nx + vz * nz;
-        if (vn < -0.3) {   // into the wall: the speed into it is gone (a little bounce), the scrape along it eats some of the rest
+        /* the knock of a rigid body: an impulse at the point that met the wall (push[2], push[3] on the map; none given —
+           the middle of the car). In the car's frame (u forward, l left) that point goes with the body and its turning;
+           the impulse stops its speed into the wall (a little bounce, WALL_E) and the scrape along the wall (up to
+           WALL_MU of it) — the farther the line of the knock passes from the centre, the less it slows the car and the
+           more it turns it: a corner met nose-on spins the car round, a wall met flat stops it straight, a spinning tail
+           that sweeps into a wall is thrown back */
+        const nx = push[0] / pl, nz = push[1] / pl, nu = nx * fx + nz * fz, nl = nx * lx + nz * lz;
+        let pu = 0, pq = 0;
+        if (push.length > 3) { const [qx, qz] = toLocal(c, push[2], push[3]); pu = qx; pq = -qz; }
+        const vu = c.v - c.r * pq, vq = c.vl + c.r * pu, vn = vu * nu + vq * nl;
+        if (vn < -0.3) {
           knock = Math.max(knock, -vn);
-          vx -= 1.2 * vn * nx; vz -= 1.2 * vn * nz;
-          const k = 1 - Math.min(0.5, -vn * 0.03); vx *= k; vz *= k;
-          c.v = vx * fx + vz * fz; c.vl = vx * lx + vz * lz; c.r *= 0.6;
+          const K = a * b, rn = pu * nl - pq * nu, jn = -(1 + WALL_E) * vn / (1 + rn * rn / K);
+          const tu = -nl, tl = nu, rt = pu * tl - pq * tu, jt = clamp(-(vu * tu + vq * tl) / (1 + rt * rt / K), -WALL_MU * jn, WALL_MU * jn);
+          c.v += jn * nu + jt * tu; c.vl += jn * nl + jt * tl; c.r += (jn * rn + jt * rt) / K;
         }
       }
     }
