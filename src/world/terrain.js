@@ -224,7 +224,7 @@ function terrainRails(T, q, keep) {
       }
     }
   }
-  const under = roadsUnderRailBridges(), U0 = 5, U1 = 9;   // under.segs: the streets near a crossing, under.at: the crossings
+  const under = roadsUnderRailBridges(hm), U0 = 5, U1 = 9;   // under.segs: the streets near a crossing, under.at: the crossings
   for (let c = 0; c < q.length; c++) if (dmin[c] < R) {
     let w = dmin[c] < R0 ? 1 : 1 - fss((dmin[c] - R0) / (R - R0));
     const x = T.x0 + (c % nx) * s, z = T.z0 + Math.floor(c / nx) * s;
@@ -239,7 +239,7 @@ function terrainRails(T, q, keep) {
    themselves) within 30–35 m of where they cross a railway bridge are kept out of the profile: fully within U0 of
    their axis, blending in by U1, where a node of the grid is nearer the street than the rails (the bed keeps its level up
    to the bridge). The segments as a flat list x1, z1, x2, z2. */
-function roadsUnderRailBridges() {
+function roadsUnderRailBridges(hm) {
   const rb = [], out = [], pts = [];
   // the short bridges over streets only: the railway bridge over the Daugava (src/world/bridge-railway.js) takes the height
   // of its deck from this ground, and Lielā iela under its end has a cutting of its own (src/world/underpass-rail.js)
@@ -249,7 +249,17 @@ function roadsUnderRailBridges() {
   for (const l of C.l) {
     if (l[0] > 4 || l[3]) continue; const p = dec(l[2]), n = p.length >> 1, at = [];
     for (let i = 0; i < n - 1; i++) { const c = cross(p[2 * i], p[2 * i + 1], p[2 * i + 2], p[2 * i + 3]); if (c) at.push(c); }
-    if (!at.length) continue; pts.push(...at);
+    if (!at.length) continue;
+    /* an underpass only: the street 18–30 m off the crossing lies 2.5 m or more below the rails there. A street that
+       crosses the line at the rails' own level (a bridge in OSM over a ditch beside it) keeps the profile */
+    const low = at.filter(([cx, cz]) => {
+      let rl = null, bd = 60; for (let i = 0; i < RAIL_ENDS.length; i += 3) { const d = Math.hypot(RAIL_ENDS[i] - cx, RAIL_ENDS[i + 1] - cz); if (d < bd) { bd = d; rl = RAIL_ENDS[i + 2]; } }
+      if (rl === null) return false;
+      const hs = []; for (let i = 0; i < n - 1; i++) { const x1 = p[2 * i], z1 = p[2 * i + 1], dx = p[2 * i + 2] - x1, dz = p[2 * i + 3] - z1, L = Math.hypot(dx, dz);
+        for (let t = 0; t <= L; t += 2) { const x = x1 + dx * t / (L || 1), z = z1 + dz * t / (L || 1), d = Math.hypot(x - cx, z - cz); if (d >= 18 && d <= 30) hs.push(hm(x, z)); } }
+      if (!hs.length) return false; hs.sort((a, b) => a - b);
+      return hs[hs.length >> 1] < rl - 2.5; });
+    if (!low.length) continue; at.length = 0; at.push(...low); pts.push(...at);
     for (let i = 0; i < n - 1; i++) { const x1 = p[2 * i], z1 = p[2 * i + 1], x2 = p[2 * i + 2], z2 = p[2 * i + 3];
       if (at.some(([x, z]) => segDist([x1, z1, x2, z2], x, z) < 30)) out.push(x1, z1, x2, z2); }
   }
