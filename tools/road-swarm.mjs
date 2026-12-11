@@ -40,11 +40,11 @@ const t0 = Date.now(), log = m => console.log(`[${((Date.now() - t0) / 1000).toF
 const port = +(E.PORT || 8779), srv = E.URL ? null : await serve(port), URL = E.URL || `http://127.0.0.1:${port}/index.html`;
 const { browser } = await launchBrowser();
 const page = await browser.newPage({ viewport: { width: 640, height: 400 } });
-const errs = []; page.on('console', m => { if (m.type() === 'error') errs.push(m.text().slice(0, 300)); }); page.on('pageerror', e => errs.push('PAGEERROR ' + String(e.stack || e).slice(0, 600)));
+const errs = []; page.on('console', m => { if (m.type() === 'error') errs.push(m.text().slice(0, 300)); }); page.on('response', r => { if (r.status() >= 400) errs.push(r.status() + ' ' + r.url()); }); page.on('pageerror', e => errs.push('PAGEERROR ' + String(e.stack || e).slice(0, 600)));
 await page.addInitScript(() => { try { localStorage.setItem('dpils.account', JSON.stringify({ name: 'Тест', url: 'local', key: '0123456789abcdef0123456789abcdef' })); localStorage.setItem('dpils-lite', '1'); } catch (e) { /* no storage */ } });
 log('loading the city: ' + URL);
 await page.goto(URL, { waitUntil: 'load' });
-try { await page.waitForFunction(() => window.__city, null, { timeout: 900000, polling: 1000 }); } catch (e) { console.log('LOAD FAIL\n' + errs.join('\n')); await browser.close(); srv?.close(); process.exit(2); }
+try { await page.waitForFunction(() => window.__city, null, { timeout: 900000, polling: 1000 }); } catch (e) { console.log('LOAD FAIL ' + String(e).slice(0, 300) + '\n' + errs.join('\n')); await browser.close(); srv?.close(); process.exit(2); }
 await page.evaluate(() => { document.getElementById('start').hidden = true; document.getElementById('auth').hidden = true; const c = window.__city; c.STATE.started = true; c.P.fly = true; });
 log('city loaded');
 await page.evaluate(async () => { window.__swarm = await import('/tools/road-swarm-page.mjs'); });
