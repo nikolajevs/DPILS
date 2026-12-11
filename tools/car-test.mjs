@@ -8,7 +8,7 @@
       driver in at the door and not from afar, the car reported by the driver's state and put back when too fast, the
       run-over (the damage, the throw, the pause, the kill in the feed), the bullet stopped by the door and not by the
       window, the driver out, the car released by his death and gone with him. */
-import { CAR_SPEC, driveStep, bodyRay, pushOut, seatOf, inBody, exitSpots, groundPose, settleParkedCar, wheelSpots, wheelStroke } from '../server/vehicles.mjs';
+import { CAR_SPEC, driveStep, bodyRay, pushOut, seatOf, inBody, exitSpots, groundPose, settleParkedCar, toWorld, wheelSpots, wheelStroke } from '../server/vehicles.mjs';
 import { W_CAR } from '../server/combat.mjs';
 import { createGame } from '../server/game.mjs';
 import { makePhysics } from '../server/physics.mjs';
@@ -64,6 +64,26 @@ const flat = { ground: () => 0 };
   const wall = { ground: () => 0, collide: k => { const front = k.z - CAR_SPEC[k.kind].x1; if (front >= -30) return null; const d = -30 - front; k.z += d; return [0, d]; } };
   c = car(); let knock = 0; for (let t = 0; t < 5; t += 1 / 60) knock = Math.max(knock, driveStep(c, { thr: 1 }, 1 / 60, wall));
   ok(Math.abs(c.v) < 1 && c.z - S.x1 >= -30.01 && knock > 5, 'a wall stops it, with a knock', f2(c.v) + ' at ' + f2(c.z) + ', knock ' + f2(knock));
+  /* the knock of a rigid body: a wall through (0, −30) at the angle th, its corners of the box that went into it say where
+     it met the car (as hitPoint does for the circles of the page); only the part of the wall left of x0 is there */
+  const barrier = (th, x0 = Infinity) => {
+    const nx = Math.sin(th), nz = Math.cos(th);
+    return { ground: () => 0, collide: k => {
+      const Sk = CAR_SPEC[k.kind]; let w = 0, deep = 0, hx = 0, hz = 0;
+      for (const [u, s] of [[Sk.x1, -Sk.hw], [Sk.x1, Sk.hw], [Sk.x0, -Sk.hw], [Sk.x0, Sk.hw]]) {
+        const [x, z] = toWorld(k, u, s), d = -(x * nx + (z + 30) * nz);
+        if (d > 0 && x < x0) { hx += x * d; hz += z * d; w += d; deep = Math.max(deep, d); }
+      }
+      if (!w) return null;
+      k.x += nx * deep; k.z += nz * deep; return [nx * deep, nz * deep, hx / w + nx * deep, hz / w + nz * deep];
+    } };
+  };
+  const crash = (env, v = 15) => { const k = Object.assign(car(), { v }); let r = 0; for (let t = 0; t < 3; t += 1 / 60) { driveStep(k, { thr: 0 }, 1 / 60, env); if (Math.abs(k.r) > Math.abs(r)) r = k.r; } return { k, r }; };
+  const square = crash(barrier(0)), offset = crash(barrier(0, -0.2));
+  ok(Math.abs(square.r) < 0.05 && Math.abs(square.k.yaw) < 0.02 && Math.abs(square.k.v) < 3, 'a wall met flat stops the car straight', f2(square.r) + ' rad/s, yaw ' + f2(square.k.yaw) + ', ' + f2(square.k.v) + ' m/s');
+  ok(offset.r > 2 && offset.k.yaw > 0.5, 'a wall met with the left half of the nose spins the car round to the left', f2(offset.r) + ' rad/s, yaw ' + f2(offset.k.yaw));
+  const glance = crash(barrier(1.25), 20);   // a wall 18° off the way
+  ok(glance.k.yaw < -0.15 && Math.hypot(glance.k.v, glance.k.vl) > 6, 'a wall met at an angle glances the car off, nose away from it, with speed kept', 'yaw ' + f2(glance.k.yaw) + ', ' + f2(Math.hypot(glance.k.v, glance.k.vl)) + ' m/s');
   c = run(car(), { thr: 0.5 }, 4, { ground: (x, z) => (z < -10 ? 0.15 : 0) });
   ok(c.z < -14 && Math.abs(c.y - 0.15) < 0.01, 'a kerb is climbed', f2(c.z) + ' / ' + f2(c.y));
   const step = { ground: (x, z) => (z < -10 ? 0.4 : 0) };
