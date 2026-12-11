@@ -435,16 +435,55 @@ const carHidden = id => drivers.has(id);
    Getting in, the door opens and shuts and the starter turns the engine over until it catches; getting out, the
    engine dies and the door goes again. Another's car is heard within 70 m: its revs guessed from its speed (the
    snapshots carry no gearbox), its gas from its acceleration, its pitch raised as it comes and lowered as it goes
-   (Doppler), its highs eaten by the air. The two BMWs idle on their own engines, recorded (IDLE_REC): the recording
-   follows the revs and gives way to the model as they climb and the gas comes on. Where the browser has no
-   AudioWorklet, three oscillators play the engine as before. The tyres: a recorded squeal (sounds/car-squeal.mp3) on the asphalt as hard as they slide, the crunch of
+   (Doppler), its highs eaten by the air. The two BMWs idle on their own engines, recorded, and the E60's V10 is its
+   own recording above 4500 rpm too, pulling at full gas or running with the gas shut (REC): the recordings follow the
+   revs and leave the rest to the model. Where the browser has no AudioWorklet, three oscillators play the engine as
+   before. The tyres: a recorded squeal (sounds/car-squeal.mp3) on the asphalt as hard as they slide, the crunch of
    gravel (car-gravel) under the wheels off it as fast as they roll and scrub, the roar of the asphalt at speed; the
    wind past the own car. A knock: the thud of the springs, the clank of the body, a real crash heard from inside a
    car (car-crash-in). */
-const LOOPS = { 'car-squeal': 5, 'car-gravel': 6, 'car-idle-e39': 1.36005, 'car-idle-e60': 5.89349 };   // s: one period of each loop (tools/car-sounds.py writes it twice)
-/* the recorded idles (sounds/README.md, CC BY 3.0): the loop, its revs, its level against the model's idle. It plays
-   at the car's revs; over 1.2–1.75 times its own and as the gas opens (an idle carries no load) the model takes over */
-const IDLE_REC = { car_e39: ['car-idle-e39', 883, 0.1], car_e60: ['car-idle-e60', 1001, 0.09] };
+const LOOPS = { 'car-squeal': 5, 'car-gravel': 6, 'car-idle-e39': 1.36005, 'car-idle-e60': 5.89349,   // s: one period of each loop (tools/car-sounds.py writes it twice)
+  'car-e60-on-5200': 0.59927, 'car-e60-on-6000': 0.84506, 'car-e60-on-6800': 2.43177, 'car-e60-on-7500': 2.41683, 'car-e60-on-8100': 2.41964,
+  'car-e60-off-5400': 1.18125, 'car-e60-off-6200': 2.43068, 'car-e60-off-7000': 0.57537 };
+/* the recorded engines (sounds/README.md, CC BY 3.0), each loop at steady revs: [its name, its revs, its level against
+   the model at those revs (K-weighted), its layer: 'idle', 'on' (a pull at full gas), 'off' (the gas shut)]. A loop
+   plays at the car's revs; between two loops of a layer close by (up to 1.3 times apart) the sound passes from one to
+   the other, across a wider gap each fades out (an idle over 1.2–1.75 times its revs, a loop under way over 1.1–1.35,
+   for its pitch shifts its timbre) and the model fills in. The gas weighs the
+   two layers; under gas an idle gives way to the model (an idle carries no load). Ordered by the revs */
+const REC = {
+  car_e39: [['car-idle-e39', 883, 0.1, 'idle']],
+  car_e60: [['car-idle-e60', 1001, 0.09, 'idle'], ['car-e60-on-5200', 5200, 0.457, 'on'], ['car-e60-off-5400', 5400, 0.151, 'off'], ['car-e60-on-6000', 6000, 0.462, 'on'],
+    ['car-e60-off-6200', 6200, 0.163, 'off'], ['car-e60-on-6800', 6800, 0.473, 'on'], ['car-e60-off-7000', 7000, 0.17, 'off'], ['car-e60-on-7500', 7500, 0.49, 'on'], ['car-e60-on-8100', 8100, 0.501, 'on']],
+};
+const fadeOut = (q, z) => z[3] === 'idle' ? 1 - Math.max(0, Math.min(1, (q - 1.2) / 0.55)) : 1 - Math.max(0, Math.min(1, (q - 1.1) / 0.25));
+// the recorded share of an engine this frame (0…1): the gains of its loops set, a loop started when it is wanted and stopped a while after
+function recMix(e, Z, rpm, load, on, cut, dop, t) {
+  const L = Math.max(0, Math.min(1, (load - 0.15) / 0.5)), w = new Map(); let cov = 0;
+  if (on > 0) for (const [layer, k] of [['on', L], ['off', 1 - L]]) {
+    if (k <= 0) continue;
+    let a = null, b = null;
+    for (const z of Z) if ((z[3] === layer || z[3] === 'idle') && soundBuf(z[0])) { if (z[1] <= rpm) a = z; else if (!b) b = z; }
+    let wa = 0, wb = 0;
+    if (a && b && b[1] / a[1] <= 1.3) { wb = Math.log(rpm / a[1]) / Math.log(b[1] / a[1]); wa = 1 - wb; }
+    else if (!a && b && b[3] === 'idle') wb = 1;   // under the idle's own revs: the idle, slowed
+    else { if (a) wa = fadeOut(rpm / a[1], a); if (b) wb = fadeOut(b[1] / rpm, b); const n = wa + wb; if (n > 1) { wa /= n; wb /= n; } }
+    for (const [z, v0] of [[a, wa], [b, wb]]) {
+      const v = z && v0 * k * on * (z[3] === 'idle' && layer === 'on' ? 0.3 : 1);
+      if (v > 0) { w.set(z, (w.get(z) || 0) + v); cov += v; }
+    }
+  }
+  const gate = cut ? (Math.random() < 0.5 ? 0.15 : 1) : 1;   // the limiter's stutter
+  for (const z of Z) {
+    const v = w.get(z) || 0; let r = e.rec.get(z[0]);
+    if (!r && v > 0) { r = loopOf(e.ctx, z[0], e.cf); if (!r) continue; e.rec.set(z[0], r); }
+    if (!r) continue;
+    r.s.playbackRate.setTargetAtTime(Math.max(0.3, Math.min(2.5, rpm / z[1] * dop)), t, 0.025);
+    r.g.gain.setTargetAtTime(z[2] * Math.sqrt(v) * gate, t, cut ? 0.01 : 0.05);
+    if (v > 0) r.t = t; else if (t - (r.t ?? t) > 1.5) { try { r.s.stop(); r.g.disconnect(); } catch (err) {} e.rec.delete(z[0]); }
+  }
+  return Math.min(1, cov);
+}
 const ENG_VOL = 1.25;   // the engine's level: the «семёрка» at half its revs and half gas as loud as the old oscillators were (K-weighted)
 let noise = null;
 function noiseBuf(ctx) {
@@ -474,8 +513,8 @@ function engineMake(own, c) {
     bus.type = 'lowpass'; bus.frequency.value = 18000; g.gain.value = 0; eg.gain.value = 0;   // the bus: the air's dullness (another's car), the level, the side
     const out = p || A.out; if (p) p.connect(A.out);
     bus.connect(g); g.connect(out); eg.connect(bus);
-    const mg = ctx.createGain(), cf = ctx.createBiquadFilter(); mg.connect(eg); cf.type = 'lowpass'; cf.frequency.value = 20000; cf.connect(eg);   // the model's share; the recorded idle's way in (dulled in the cabin)
-    const e = { ctx, own, kind: c.kind, bus, g, p, eg, mg, cf, node: null, prm: null, osc: null, idle: null, seed: 1 + Math.floor(Math.random() * 1e6), start: 0, gone: false, srcs: [] };
+    const mg = ctx.createGain(), cf = ctx.createBiquadFilter(); mg.connect(eg); cf.type = 'lowpass'; cf.frequency.value = 20000; cf.connect(eg);   // the model's share; the recordings' way in (dulled in the cabin)
+    const e = { ctx, own, kind: c.kind, bus, g, p, eg, mg, cf, node: null, prm: null, osc: null, rec: new Map(), seed: 1 + Math.floor(Math.random() * 1e6), start: 0, gone: false, srcs: [] };
     engineReady(ctx);   // the processor loads in a few milliseconds: the node is made by engineSet once it is there
     // the tyres: the squeal, the gravel, the roar of the asphalt (noise darkened and low-passed)
     e.sq = loopOf(ctx, 'car-squeal', bus) || hissBand(ctx, bus); e.gr = loopOf(ctx, 'car-gravel', bus);
@@ -543,14 +582,10 @@ function engineSet(e, c, load, vol, pan, d = 0, dop = 1) {
     const gw = gear < 0 ? Math.max(E.gearW, 0.4) * 1.6 : gear < top ? E.gearW : E.gearW * 0.2;
     P.gearAmp.setTargetAtTime(ign ? gw * (0.3 + 0.7 * load) * Math.min(1, rpm / 2500) : 0, t, 0.1);
     e.eg.gain.setTargetAtTime(ENG_VOL * E.gain, t, 0.05);
-    const R = IDLE_REC[c.kind];
-    if (R && !e.idle) e.idle = loopOf(e.ctx, R[0], e.cf);
-    if (e.idle) {   // the recorded idle: as much as the revs are near its own and the gas is off (the catch of a start is the model's); the model the rest
-      const r = rpm / R[1], up = (r - 1.2) / 0.55, gas = (load - 0.15) / 0.5;
-      const w = ign && !starter ? caught * (1 - Math.max(0, Math.min(1, up))) * (1 - 0.7 * Math.max(0, Math.min(1, gas))) : 0;
-      e.idle.s.playbackRate.setTargetAtTime(Math.max(0.3, Math.min(2.5, r * dop)), t, 0.025);
-      e.idle.g.gain.setTargetAtTime(R[2] * Math.sqrt(w), t, 0.05); e.mg.gain.setTargetAtTime(Math.sqrt(1 - w), t, 0.05);
-      e.cf.frequency.setTargetAtTime(e.own && CAR.view ? 900 : 20000, t, 0.1);
+    const Z = REC[c.kind];
+    if (Z) {   // the recordings where there are some (the starter and the catch of a start are the model's), the model the rest
+      const cov = recMix(e, Z, rpm, load, ign && !starter ? caught : 0, cut, dop, t);
+      e.mg.gain.setTargetAtTime(Math.sqrt(1 - cov), t, 0.05); e.cf.frequency.setTargetAtTime(e.own && CAR.view ? 900 : 20000, t, 0.1);
     }
   } else if (e.osc) {
     const o = e.osc, x = Math.min(1.05, rpm / S.red), fq = rpm * dop / 30, lim = cut ? 0.55 + 0.45 * Math.random() : 1;   // the limiter's stutter
@@ -590,13 +625,14 @@ function engineStop(e, shut = false) {
     if (shut && e.node && !e.start) {
       const P = e.prm; P.ign.setValueAtTime(0, t); P.load.setValueAtTime(0, t); P.starter.setValueAtTime(0, t); P.gearAmp.setValueAtTime(0, t); P.axleAmp.setValueAtTime(0, t);
       P.rpm.cancelScheduledValues(t); P.rpm.setValueAtTime(Math.max(300, P.rpm.value), t); P.rpm.linearRampToValueAtTime(0, t + 0.75);
-      if (e.idle) { e.idle.g.gain.setTargetAtTime(0, t, 0.06); e.idle.s.playbackRate.setTargetAtTime(0.5, t, 0.2); e.mg.gain.setTargetAtTime(1, t, 0.02); }   // the model runs it down
+      for (const r of e.rec.values()) { r.g.gain.setTargetAtTime(0, t, 0.06); r.s.playbackRate.setTargetAtTime(r.s.playbackRate.value * 0.6, t, 0.2); }
+      e.mg.gain.setTargetAtTime(1, t, 0.02);   // the model runs it down
       e.g.gain.setTargetAtTime(0, t + 0.85, 0.08);
     } else e.g.gain.setTargetAtTime(0, t, 0.12);
   } catch (err) {}
   setTimeout(() => {
     try {
-      for (const l of [e.sq, e.gr, e.rd, e.idle]) if (l) l.s.stop();
+      for (const l of [e.sq, e.gr, e.rd, ...e.rec.values()]) if (l) l.s.stop();
       if (e.wsrc) { e.wsrc.stop(); e.wg.disconnect(); }
       if (e.osc) for (const o of [e.osc.o1, e.osc.o2, e.osc.o3]) o.stop();
       if (e.node) { e.node.port.postMessage('end'); e.node.disconnect(); }

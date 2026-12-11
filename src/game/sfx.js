@@ -8,7 +8,8 @@
 const GUNS = ['ak', 'sg', 'sn', 'pi', 'mg'];   // the five recorded guns (sounds/README.md); the nine in the hands are voiced out of them (VOICE)
 const NAMES = [...GUNS.flatMap(g => [g + '-1', g + '-2', g + '-far']), 'hit-body-1', 'hit-body-2', 'hit-body-3', 'hit-body-4', 'hit-head', 'hit-wall-1', 'hit-wall-2', 'hit-wall-3', 'hit-ground', 'ricochet', 'crack-1', 'crack-2',
   // the cars (tools/car-sounds.py): the squeal and the gravel are loops written twice over, the rest one-shots
-  'car-squeal', 'car-gravel', 'car-crash', 'car-crash-in', 'car-knock', 'car-thud', 'car-door-open', 'car-door-close', 'car-idle-e39', 'car-idle-e60'];
+  'car-squeal', 'car-gravel', 'car-crash', 'car-crash-in', 'car-knock', 'car-thud', 'car-door-open', 'car-door-close', 'car-idle-e39', 'car-idle-e60',
+  ...[5200, 6000, 6800, 7500, 8100].map(r => 'car-e60-on-' + r), ...[5400, 6200, 7000].map(r => 'car-e60-off-' + r)];
 // the families of Kenney: five variants each (the explosion four, plus two low rumbles)
 const FAM = { 'step-concrete': 'footstep_concrete', 'step-grass': 'footstep_grass', 'debris-wood': 'impactWood_medium', 'debris-stone': 'impactMining', 'debris-concrete': 'impactGeneric_light', 'debris-metal': 'impactMetal', 'debris-soft': 'impactSoft_medium' };
 const OGG = [...Object.values(FAM).flatMap(f => [0, 1, 2, 3, 4].map(i => f + '_00' + i)), ...[0, 1, 2, 3].map(i => 'explosionCrunch_00' + i), ...[0, 1].map(i => 'lowFrequency_explosion_00' + i)];
