@@ -2,11 +2,12 @@ import * as THREE from 'three';
 import { STATE } from '../core/state.js';
 import { lr } from '../landmarks/tiles.js';
 import { band, flatRoof, gableTrim, roofFace, vband } from './walls.js';
-import { SAMPLE_GLSL, WEAR_GLSL, std } from '../render/materials.js';
+import { ROOM_LIGHT_GLSL, SAMPLE_GLSL, WEAR_GLSL, std } from '../render/materials.js';
 import { bakeAO, bakeNormals, mkCanvas, toTex } from '../render/textures.js';
 import { U } from '../render/renderer.js';
 import { PU } from '../render/cityprobe.js';
 import { GLASS_GLSL, MU, addMirrorWall, glassLights } from '../render/mirror.js';
+import { BRK, BRK_GLSL, BRK_VERT } from '../render/broken-glass.js';
 import { box, polyA } from '../core/geometry.js';
 import { area2, hb, obb, offsetRing, pick, reversed, rnd, sh } from '../core/util.js';
 import { COL, ROAD, onCarriage } from '../world/data.js';
@@ -91,8 +92,9 @@ function seriesAtlas() {
   const storey = (k, spec, axes, v) => cell(k, spec.W, 2.8, spec.wall, d => {
     for (const [f, kind] of axes) { const c = f * d.Wm, id = d.id();
       if (kind === 'S') { if (v === 0) { d.rect(c - 0.62, 0, c + 0.62, 1.35, 'rgb(74,62,52)', 'rgb(0,0,0)', { r: 0.7, m: 0, h: 0.5 }); d.rect(c - 0.56, 0, c + 0.56, 1.29, 'rgb(96,82,70)', 'rgb(0,0,0)', { r: 0.6, m: 0, h: 0.58 }); }
-        else d.win(c, 1.0, -0.6, 1.2, 2, id);
-        if (v < 2) d.win(c, 1.0, d.Hm - 0.6, 1.2, 2, id); continue; }
+        // The two halves of a landing window lie in adjacent storey tiles. Reserve glass ID 15 for both.
+        else d.win(c, 1.0, -0.6, 1.2, 2, 15);
+        if (v < 2) d.win(c, 1.0, d.Hm - 0.6, 1.2, 2, 15); continue; }
       if (kind === 'B' && v > 0) { const dl = f > 0.5 ? 1 : -1; d.door(c - dl * 0.68, 0.72, 0.02, 2.2, id); d.win(c + dl * 0.38, 1.2, 0.85, 1.45, 2, id); continue; }
       const w = kind === 'L' ? 1.8 : kind === 'R' || kind === 'B' ? 1.5 : 1.2; d.win(c, w, 0.85, 1.45, kind === 'L' ? 3 : 2, id); } }, spec.pj);
   for (const [key, spec] of Object.entries(SER)) {
@@ -106,13 +108,13 @@ function seriesAtlas() {
 }
 function seriesMaterial() {
   const m = std({ roughness: 0.9, metalness: 0 }, 'series', s => {
-    s.uniforms.uAtlas = { value: STATE.serTex }; s.uniforms.uMask = { value: STATE.serMask }; s.uniforms.uPbr = { value: STATE.serPbr }; s.uniforms.uNrm = { value: STATE.serNrm }; s.uniforms.uNight = U.night;
-    Object.assign(s.uniforms, PU, MU);   // the glass mirrors the city cubes and the wall in view, as the facades do (src/render/mirror.js)
-    s.vertexShader = 'attribute vec2 aUv; attribute vec3 aInfo; attribute vec3 aTint;\nvarying vec2 vCellUv; varying vec3 vInfo; varying vec3 vTint;\n' +
-      s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvCellUv = aUv; vInfo = aInfo; vTint = pow(aTint, vec3(2.2));');
-    s.fragmentShader = 'uniform sampler2D uAtlas; uniform sampler2D uMask; uniform sampler2D uPbr; uniform sampler2D uNrm; uniform float uNight;\nvarying vec2 vCellUv; varying vec3 vInfo; varying vec3 vTint;\n' + SAMPLE_GLSL + WEAR_GLSL + GLASS_GLSL +
+    s.uniforms.uAtlas = { value: STATE.serTex }; s.uniforms.uMask = { value: STATE.serMask }; s.uniforms.uPbr = { value: STATE.serPbr }; s.uniforms.uNrm = { value: STATE.serNrm }; s.uniforms.uNight = U.night; s.uniforms.uLit = U.lit;
+    Object.assign(s.uniforms, PU, MU, BRK);   // the glass mirrors the city cubes and the wall in view, as the facades do (src/render/mirror.js)
+    s.vertexShader = 'attribute vec2 aUv; attribute vec3 aInfo; attribute vec3 aTint;\nvarying vec2 vCellUv; varying vec3 vInfo; varying vec3 vTint; varying vec3 vBrkP;\n' +
+      s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvCellUv = aUv; vInfo = aInfo; vTint = pow(aTint, vec3(2.2)); ' + BRK_VERT);
+    s.fragmentShader = 'uniform sampler2D uAtlas; uniform sampler2D uMask; uniform sampler2D uPbr; uniform sampler2D uNrm; uniform float uNight; uniform float uLit;\nvarying vec2 vCellUv; varying vec3 vInfo; varying vec3 vTint;\n' + SAMPLE_GLSL + WEAR_GLSL + ROOM_LIGHT_GLSL + GLASS_GLSL + BRK_GLSL +
       s.fragmentShader.replace('#include <map_fragment>', `
-        vec2 cell = floor(vCellUv), f = fract(vCellUv), dX = dFdx(vCellUv), dY = dFdy(vCellUv);
+        vec2 cell = floor(vCellUv), f = fract(vCellUv), dX = dFdx(vCellUv), dY = dFdy(vCellUv); vec3 bPx = dFdx(vBrkP), bPy = dFdy(vBrkP);
         vec3 inf = floor(vInfo + 0.5);   // interpolated constants drift by an ulp, and the hashes below would turn that into speckle
         // x the cell; y the seed (5 bits) and the flags: 1 red-brick bands, 2 the stairs glazed; z the storeys (5 bits) and
         // the wall: 0 as drawn in the atlas, 1 plaster (insulated), 2 concrete panels with the pebble finish
@@ -146,6 +148,7 @@ function seriesMaterial() {
           tcol = mix(vec3(0.07, 0.1, 0.13) * (0.8 + 0.4 * f.y), vec3(0.75), clamp(mu, 0.0, 1.0)); fm.g = 1.0 - clamp(mu, 0.0, 1.0); wall = 0.0;
           pb = mix(vec4(0.12, 0.0, 0.5, 1.0), vec4(0.5, 0.0, 0.62, 1.0), clamp(mu, 0.0, 1.0));   // the glazing and its mullions, not the brick under them
         }
+        if (fm.g > 0.02 && uBrkN > 0) brokenLook(brokenPane(vBrkP, bPx, bPy, vCellUv, dX, dY, uMask, vec2(org.x, ${SER_ROWS - 1}.0 - org.y), sc), tcol, fm, pb);   // a pane shot or blown out (src/render/broken-glass.js)
         float hw = h12(cell * vec2(1.0, 1.7) + vec2(wid * 3.7, floor(sd * 41.0)));
         tcol = mix(tcol, tcol * (0.75 + 0.5 * hw), fm.g);
         diffuseColor.rgb = tcol * mix(vec3(1.0), wtint, wall);
@@ -181,9 +184,20 @@ function seriesMaterial() {
           normal = normalize(normal + (nm.x * tT + nm.y * tB) * im * bw);
         }`)
         .replace('#include <emissivemap_fragment>', `
-        float lit = step(0.52, h12(cell + vec2(wid * 1.37 + 5.0, floor(sd * 13.1))));
-        vec3 lc = mix(vec3(1.0, 0.68, 0.36), vec3(0.62, 0.78, 1.0), step(0.9, hw));
-        totalEmissiveRadiance += fm.g * lit * uNight * lc * (1.1 + hw);
+        if (uNight > 0.0 && fm.g > 0.0) {
+          vec3 emit;
+          if (wid > 14.5 || canOpen < 0.5) {
+            float hall = h12(vec2(cell.x, inf.y + 13.0));
+            emit = vec3(0.94, 0.83, 0.68) * (0.13 + 0.29 * hall);
+          } else {
+            float occupancy = h12(cell + vec2(wid * 1.37 + 5.0, floor(sd * 13.1)));
+            float lit = smoothstep(1.0 - uLit, 1.025 - uLit, occupancy);
+            float tone = h12(cell + vec2(wid * 2.7 + 11.0, inf.y + 3.0));
+            float shade = roomShade(vCellUv.x * sw, f.y, (abs(dX.x) + abs(dY.x)) * sw, fract(occupancy + tone));
+            emit = roomLight(hw, tone) * shade * lit;
+          }
+          totalEmissiveRadiance += fm.g * uNight * emit;
+        }
       `).replace('#include <aomap_fragment>', `
         float aoF = mix(1.0, pb.a, 0.9);
         reflectedLight.indirectDiffuse *= aoF;

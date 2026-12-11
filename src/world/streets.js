@@ -19,7 +19,8 @@ import { cutComp, cutTouches } from './cutting.js';
 import { buildSignals } from './signals.js';
 import { COL, LINES, M_ASPH, M_BALLAST, M_DIRT, M_MARK, M_PAVE, M_STREAM, ROAD, STREAM, TRAMLINES, inWater, matPlain } from './data.js';
 import { LINE } from './palette.js';
-import { TERR, bridgeDeck, bridgeOf, densify, terrainH } from './terrain.js';
+import { TERR, bridgeDeck, bridgeOf, densify, railEndH, terrainH } from './terrain.js';
+import { wallBottomSet } from '../buildings/roofs.js';
 import { buildRoadSurf, roadHeightAt } from './road-surface.js';
 import { pondBridgeLine } from './olympic-pond.js';
 import { groundSurf, releaseGroundSurf } from './ground.js';
@@ -173,6 +174,12 @@ async function buildLines() {
   const PAVE = hb('#8f897e'), ASPH_WALK = hb('#83847f'), CURB = hb('#a9a69e'), WHITE = hb('#e8e6df'), RAIL = hb('#4a4440'), SLEEP = hb('#635d56'), GRAVEL = hb('#8b8475');
   const GUT = hb('#0a0a0a');   // the gutter shadow at the kerb foot: a transparent ribbon over the asphalt (src/world/streetwear.js)
   const sorted = C.l.map(l => ({ cls: l[0], name: l[1], pts: dec(l[2]), bridge: !!l[3] }));
+  /* a lane whose OSM axis runs along a wall: replaced by the given points, found by its first point. The lane behind
+     Konstantīna iela 8 in the fortress ran on the back wall of the arsenal, half its carriageway inside it, and a car
+     driving it hit the wall (tools/road-swarm.mjs); it now runs down the middle of the 4.3 m between the arsenal and the
+     shed behind it */
+  for (const [x0, z0, pts] of [[-2882, -517.7, [-2882, -517.7, -2883.71, -521.53, -2919.92, -540.75, -2923.7, -541.5]]])
+    for (const l of sorted) if (l.cls <= 4 && Math.hypot(l.pts[0] - x0, l.pts[1] - z0) < 0.3) l.pts = pts;
   // the carriageways from the least to the main streets, so a main street is laid over the service roads that join it
   // (the comparator used to leave the other lines in between, which left that order to the sort and let some service roads lie over 18. novembra iela)
   const rank = l => l.cls <= 4 ? 4 - l.cls : 5;
@@ -704,7 +711,16 @@ async function buildLines() {
     if (onRigasArch) STATE.GBC = rigasArchRoadComp;
     else if (onOv) STATE.GBC = ovComp;
     else if (onSm) { const B = smBridge(pts, hw + (cls <= 3 ? 2.7 : 0.3)); STATE.GBC = bridgeDeck(B); }
-    else if (onBridge) { const B = bridgeOf(pts, hw + (cls <= 3 ? 2.7 : 0.3)); jn = jnFix(B); STATE.GBC = bridgeDeck(B); }
+    else if (onBridge) {
+      const B = bridgeOf(pts, hw + (cls <= 3 ? 2.7 : 0.3));
+      // a railway bridge: its deck at the rails' own profile (the ground at the ends of a short bridge over a street is the street,
+      // and so may be the end of the profile of a line that meets it there)
+      if (cls === 8 && TERR.on) {   // the rails run level (1.2 % at most): no end of the deck lower than that below the higher one
+        const h0 = railEndH(pts[0], pts[1]) ?? -1e9, h1 = railEndH(pts[pts.length - 2], pts[pts.length - 1]) ?? -1e9, top = Math.max(h0, h1, B.H0, B.H1), low = top - 0.012 * B.L;
+        B.H0 = Math.max(B.H0, h0, low); B.H1 = Math.max(B.H1, h1, low);
+      }
+      jn = jnFix(B); STATE.GBC = bridgeDeck(B);
+    }
     else STATE.GBC = TERR.on && cls !== 10 && cls !== 11 && cutTouches(l.bb) ? cutComp : null;   // the road of the Latgales iela cutting keeps its profile
     if (cls === 10 || cls === 11) for (let i = 0; i < n - 1; i++) STREAM.add(pts[2 * i], pts[2 * i + 1], pts[2 * i + 2], pts[2 * i + 3], hw, 0);
     l.gbc = STATE.GBC;
@@ -1259,6 +1275,8 @@ function bridge(b, p, hw) {
       polyA(b, [[ax, 0.0, az], [bx, 0.0, bz], [bx, 1.05, bz], [ax, 1.05, az]], RAILC, nx * s, 0, nz * s);
       polyA(b, [[ax, 0.0, az], [bx, 0.0, bz], [bx, 1.05, bz], [ax, 1.05, az]], RAILC, -nx * s, 0, -nz * s);
       COL.add(ax, az, bx, bz, 0.15, 0);
+      // the parapet stands on the deck: a street under the bridge passes below it (the underside of the slab, 1.3 m down)
+      if (STATE.GBC) wallBottomSet(COL.s.length / 6 - 1, Math.min(terrainH(ax, az) + STATE.GBC(ax, 0, az), terrainH(bx, bz) + STATE.GBC(bx, 0, bz)) - 1.3);
     }
     polyA(b, [[x1 - nx * hw, -1.3, z1 - nz * hw], [x2 - nx * hw, -1.3, z2 - nz * hw], [x2 + nx * hw, -1.3, z2 + nz * hw], [x1 + nx * hw, -1.3, z1 + nz * hw]], sh(CON, 0.7), 0, -1, 0);
     for (let t = 15; t < L; t += 32) { const cx = x1 + tx * t, cz = z1 + tz * t; if (inWater(cx, cz)) box(b, cx, cz, nx, nz, hw * 0.8, 1.0, WL - 1, -1.3, sh(CON, 0.85), false); }

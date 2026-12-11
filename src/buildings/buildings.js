@@ -66,6 +66,7 @@ async function buildBuildings(from, to) {
     if (shopClaim(id, rec, rings, outer, bb)) continue;   // a supermarket or a part of Ditton nams or Solo: drawn by lmShops
     const small = (flags & 4) !== 0, T = tileOf(cx, cz), G = small ? T.d : T.m, D = T.d, seed = Math.floor(rnd(id, 9) * 255);
     const sr = !small && serBuild(rec, rings, outer, T, id, seed);   // a standard Soviet block of 5–9 storeys
+    if (sr) BLD[bid].win = [-1, 0.95, 2.8, 0];   // a standard block: a storey of 2.8 m, windows all along it (src/game/glass.js)
     if (sr) {   // its roof for the walk, and a ladder on an end wall of a flat roof (src/buildings/ladders.js)
       if (sr.k !== undefined && !ph.length) { roofSet(bid, sr, gb, c0, c1, rings, sr.plant); if (sr.ends && sr.ends.length) ladderWant(bid, sr.ends, c0, c1, sr.len > 50 ? 2 : 1); }
       continue;
@@ -117,6 +118,7 @@ async function buildBuildings(from, to) {
     const roofTint = worship ? hb(style === 8 ? '#4f7a66' : '#843e30') : DH && DH.roof ? hb(DH.roof) : pick(ROOFPAL[mat], id, 2);
     const plinth = mh > 0 ? 0 : Math.min(arow === 8 ? 0.2 : PLINTH_H[row], h * 0.22), yb = mh > 0 ? mh : plinth;
     const fh = Math.max(1.5, (h - yb) / floors), bay = arow === 11 ? 3.4 : BAY[row], fl = (flags & 1) ? 1 : 0;   // a garage box is ≈ 3.4 m
+    BLD[bid].win = [arow, yb, fh, bay];   // the grid of its windows: where a bullet breaks glass (src/game/glass.js)
     // roof form; walk: the roof as the body stands on it, plant: the boxes on it (src/buildings/roofs.js)
     let walk = null; const plant = [], busy = new Set();   // busy: the walls with balconies or entrances (no ladder there)
     let roof = pitched && rings.length === 1 && h - mh > 1.8 ? 'inset' : 'flat', o = null;

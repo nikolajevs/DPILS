@@ -6,6 +6,7 @@ import { GLASS_GLSL, MU, glassLights } from './mirror.js';
 import { wetGround, wetUniforms } from './wet.js';
 import { LITE } from './device.js';
 import { ATLAS_ROWS, macroTex } from './textures.js';
+import { BRK, BRK_GLSL, BRK_VERT } from './broken-glass.js';
 
 /* ---------- materials ---------- */
 // vertex colours are given in sRGB: they are made linear as they are read. Since three.js r15x vColor is a vec4 and
@@ -40,6 +41,25 @@ vec3 wallWear(vec3 col, vec2 m, float sd, float pxm) {
   return col;
 }
 `;
+// Linear radiance of a room seen through glass. Most lamps are warm and below bloom;
+// a bright uncovered room can just cross the threshold. Both seeds are constant across its panes.
+const ROOM_LIGHT_GLSL = `
+vec3 roomLight(float level, float tone) {
+  vec3 lamp = mix(vec3(1.0, 0.53, 0.28), vec3(1.0, 0.83, 0.65), smoothstep(0.0, 0.75, tone));
+  lamp = mix(lamp, vec3(0.85, 0.91, 1.0), smoothstep(0.75, 1.0, tone));
+  return lamp * (0.18 + 1.65 * level * level);
+}
+// Light falls off across the room. A curtain drawn partway shades one side of some windows.
+// x is in metres along the wall; average the detail when a pixel spans much of the window.
+float roomShade(float x, float y, float footprint, float seed) {
+  float across = abs(fract(x * 0.27 + seed) - 0.5) * 2.0;
+  float curtain = smoothstep(0.32, 0.48, across) * smoothstep(0.42, 0.72, seed);
+  float fold = abs(fract(x * 5.0 + seed) - 0.5) * 2.0;
+  fold = mix(fold, 0.5, smoothstep(0.02, 0.10, footprint));
+  float shade = (0.55 + 0.45 * across) * (1.0 - (0.54 + 0.27 * fold) * curtain) * (0.78 + 0.22 * y);
+  return mix(shade, 0.76 - 0.26 * smoothstep(0.42, 0.72, seed), smoothstep(0.12, 0.75, footprint));
+}
+`;
 const allMats = [];
 function std(opts, key, patch) {
   const m = hook(new THREE.MeshStandardMaterial(opts), key, s => { s.vertexShader = s.vertexShader.replace('#include <color_vertex>', SRGB_COLOR_VERTEX); if (patch) patch(s); });
@@ -49,14 +69,14 @@ function std(opts, key, patch) {
 function facadeMaterial() {
   const m = std({ roughness: 0.9, metalness: 0 }, 'facade', s => {
     s.uniforms.uAtlas = { value: STATE.facTex }; s.uniforms.uMask = { value: STATE.facMask }; s.uniforms.uPbr = { value: STATE.facPbr }; s.uniforms.uNrm = { value: STATE.facNrm }; s.uniforms.uNight = U.night; s.uniforms.uLit = U.lit; s.uniforms.uTime = U.time;
-    Object.assign(s.uniforms, PU, MU);   // the city cubes and the mirror of the wall in view: the glass mirrors the street, not the filtered sky
-    s.vertexShader = 'attribute vec2 aUv; attribute vec3 aInfo; attribute vec3 aTint;\nvarying vec2 vCellUv; varying vec3 vInfo; varying vec3 vTint; varying float vWy;\n' +
-      s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvCellUv = aUv; vInfo = aInfo; vTint = pow(aTint, vec3(2.2)); vWy = (modelMatrix * vec4(transformed, 1.0)).y;');
-    s.fragmentShader = 'uniform sampler2D uAtlas; uniform sampler2D uMask; uniform sampler2D uPbr; uniform sampler2D uNrm; uniform float uNight; uniform float uLit; uniform float uTime;\nvarying vec2 vCellUv; varying vec3 vInfo; varying vec3 vTint; varying float vWy;\n' + SAMPLE_GLSL + WEAR_GLSL + GLASS_GLSL +
+    Object.assign(s.uniforms, PU, MU, BRK);   // the city cubes and the mirror of the wall in view: the glass mirrors the street, not the filtered sky
+    s.vertexShader = 'attribute vec2 aUv; attribute vec3 aInfo; attribute vec3 aTint;\nvarying vec2 vCellUv; varying vec3 vInfo; varying vec3 vTint; varying float vWy; varying vec3 vBrkP;\n' +
+      s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvCellUv = aUv; vInfo = aInfo; vTint = pow(aTint, vec3(2.2)); vWy = (modelMatrix * vec4(transformed, 1.0)).y; ' + BRK_VERT);
+    s.fragmentShader = 'uniform sampler2D uAtlas; uniform sampler2D uMask; uniform sampler2D uPbr; uniform sampler2D uNrm; uniform float uNight; uniform float uLit; uniform float uTime;\nvarying vec2 vCellUv; varying vec3 vInfo; varying vec3 vTint; varying float vWy;\n' + SAMPLE_GLSL + WEAR_GLSL + ROOM_LIGHT_GLSL + GLASS_GLSL + BRK_GLSL +
       s.fragmentShader.replace('#include <map_fragment>', `
-        vec2 dX = dFdx(vCellUv), dY = dFdy(vCellUv);
+        vec2 dX = dFdx(vCellUv), dY = dFdy(vCellUv); vec3 bPx = dFdx(vBrkP), bPy = dFdy(vBrkP);
         // interpolated constants drift by an ulp, and the hashes below (the window cell, the lit column, the stairwell,
-        // the bright fifth, the television) would turn that into speckle: whole columns of panes flickered pixel by pixel
+        // the room colours, the television) would turn that into speckle: whole columns of panes flickered pixel by pixel
         // like TV static where a hash sat on its threshold (the series round them the same way)
         vec3 inf = floor(vInfo + 0.5);
         float row = inf.x, sd = inf.y / 255.0, fl = inf.z;
@@ -95,6 +115,7 @@ function facadeMaterial() {
         vec3 tcol = pow(ATLAS(uAtlas, auv, gx, gy).rgb, vec3(2.2));
         vec4 fm = ATLAS(uMask, auv, gx, gy);
         vec4 pb = ATLAS(uPbr, auv, gx, gy);   // R roughness, G metalness, B height, A occlusion (src/render/textures.js)
+        if (fm.g > 0.02 && uBrkN > 0) brokenLook(brokenPane(vBrkP, bPx, bPy, vCellUv, dX, dY, uMask, vec2(col, ${ATLAS_ROWS - 1}.0 - row), AT), tcol, fm, pb);   // a pane shot or blown out (src/render/broken-glass.js)
         float hc2 = h12(cell * 1.7 + sd * 31.0 + 3.0);
         tcol = mix(tcol, tcol * (0.7 + 0.6 * hc2) + vec3(0.02, 0.015, 0.0) * step(0.7, hc2), fm.g);
         diffuseColor.rgb = tcol * mix(vec3(1.0), vTint, fm.r);
@@ -126,13 +147,12 @@ function facadeMaterial() {
         float hw = h12(cell + sd * 13.1 + 5.0);
         float p = uLit * (hcol < 0.18 ? 0.12 : 1.0) * (hfl < 0.14 ? 0.25 : 1.0) * (shed ? 0.1 : 1.0);   // a shed or a garage is seldom lit
         float stair = step(0.86, hcol) * (shed ? 0.0 : 1.0);
-        float lit = max(step(1.0 - p, hw), stair);
-        vec3 lc = mix(vec3(1.0, 0.68, 0.36), vec3(0.74, 0.83, 1.0), stair * 0.6);
-        // only the brightest fifth of the lit windows crosses the bloom threshold of the evening: the halo sits on
-        // single windows, not on the whole facade (the rest stays below it, see TIMES.thresh in lighting.js)
-        float bright = 1.0 + hc2 * 0.5 + step(0.78, hc2) * 2.2;
-        vec3 emit = lc * bright * lit;
-        emit += lc * 0.25 * smoothstep(1.0 - p - 0.1, 1.0 - p, hw) * (1.0 - lit);   // a dim glow behind a drawn curtain
+        float lit = max(smoothstep(1.0 - p, 1.025 - p, hw), stair);
+        float tone = h12(cell + sd * 41.0 + 17.0);
+        float shade = roomShade(vCellUv.x * 3.4, f.y, (abs(dX.x) + abs(dY.x)) * 3.4, fract(hw + tone));
+        vec3 lamp = mix(roomLight(hc2, tone), vec3(0.48, 0.49, 0.46), stair);
+        vec3 emit = lamp * shade * lit;
+        emit += vec3(0.12, 0.08, 0.05) * smoothstep(1.0 - p - 0.1, 1.0 - p, hw) * (1.0 - lit);
         // a rare television behind the curtain of a dark room: a faint cold glow breathing slowly and smoothly, each
         // window on its own phase. (the old hard 2.5 Hz hash steps on 6% of ALL cells, lit or dark, peaked above the
         // bloom threshold and read as TV static with pulsing halos across whole facades)
@@ -141,7 +161,7 @@ function facadeMaterial() {
         float f0 = h12(vec2(floor(ft), cell.x * 3.1 + cell.y * 7.7) + sd);
         float f1 = h12(vec2(floor(ft) + 1.0, cell.x * 3.1 + cell.y * 7.7) + sd);
         float flick = 0.8 + 0.25 * mix(f0, f1, smoothstep(0.0, 1.0, fract(ft)));
-        emit += vec3(0.5, 0.66, 0.95) * tv * flick * 0.6;   // peaks at 0.6: under the night bloom threshold of 1.1
+        emit += vec3(0.5, 0.66, 0.95) * tv * flick * 0.2;
         totalEmissiveRadiance += fm.g * uNight * emit;
       `).replace('#include <aomap_fragment>', `
         float aoF = mix(1.0, pb.a, 0.9);   // the crevices baked from the height take less indirect light
@@ -455,4 +475,4 @@ function groundMaterial(tex, scale, amt, key, extra = '') {   // extra: GLSL tha
   });
 }
 
-export { SAMPLE_GLSL, WEAR_GLSL, allMats, facadeMaterial, groundMaterial, roofMaterial, std };
+export { ROOM_LIGHT_GLSL, SAMPLE_GLSL, WEAR_GLSL, allMats, facadeMaterial, groundMaterial, roofMaterial, std };
