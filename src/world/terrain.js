@@ -225,13 +225,15 @@ function terrainRails(T, q, keep) {
 }
 /* A street under a railway bridge keeps the ground of the lidar. The profile of terrainRails reaches 12 m from the
    track, while the bridge in OSM is often no longer than the street is wide: the rails on each side of it lifted the
-   street under it to their own level — humps of 3–4 m across Kārklu iela, Vidzemes iela and Lielā iela, which threw
+   street under it to their own level — humps of 3–4 m across Kārklu iela and Vidzemes iela, which threw
    a car into the air (found by the road swarm, tools/road-swarm.mjs). The carriageways (classes 0–4, not bridges
    themselves) within 30–35 m of where they cross a railway bridge are kept out of the profile: fully within U0 of
    their axis, blending in by U1. The segments as a flat list x1, z1, x2, z2. */
 function roadsUnderRailBridges() {
   const rb = [], out = [], pts = [];
-  for (const l of C.l) if (l[0] === 8 && l[3]) { const p = dec(l[2]); for (let i = 0; i + 3 < p.length; i += 2) rb.push(p[i], p[i + 1], p[i + 2], p[i + 3]); }
+  // the short bridges over streets only: the railway bridge over the Daugava (src/world/bridge-railway.js) takes the height
+  // of its deck from this ground, and Lielā iela under its end has a cutting of its own (src/world/underpass-rail.js)
+  for (const l of C.l) if (l[0] === 8 && l[3]) { const p = dec(l[2]); let L = 0; for (let i = 0; i + 3 < p.length; i += 2) L += Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]); if (L > 120) continue; for (let i = 0; i + 3 < p.length; i += 2) rb.push(p[i], p[i + 1], p[i + 2], p[i + 3]); }
   const cross = (ax, az, bx, bz) => { for (let k = 0; k < rb.length; k += 4) { const cx = rb[k], cz = rb[k + 1], dx = rb[k + 2] - cx, dz = rb[k + 3] - cz, ex = bx - ax, ez = bz - az, den = ex * dz - ez * dx; if (Math.abs(den) < 1e-9) continue;
     const t = ((cx - ax) * dz - (cz - az) * dx) / den, u = ((cx - ax) * ez - (cz - az) * ex) / den; if (t >= 0 && t <= 1 && u >= -0.05 && u <= 1.05) return [ax + ex * t, az + ez * t]; } return null; };
   for (const l of C.l) {
