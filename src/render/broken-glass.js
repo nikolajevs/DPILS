@@ -62,10 +62,12 @@ vec4 brokenPane(vec3 P, vec3 dPx, vec3 dPy, vec2 uv, vec2 dX, vec2 dY, sampler2D
 // the look: no glass in the hole (the dark room behind it, nothing mirrored, no lamp), the rest of the pane cracked
 void brokenLook(vec4 brk, inout vec3 tcol, inout vec4 fm, inout vec4 pb) {
   if (brk.x < 0.5) return;
-  float r = length(brk.yz), a = atan(brk.z, brk.y) * 1.43 + 4.5, sec = floor(a);
-  float reach = brk.w * (0.45 + 0.9 * h12(vec2(sec, brk.w * 17.0 + 3.0)));
+  // the edge of the hole: a star of straight jagged edges between 11 spokes, each reaching its own way
+  float r = length(brk.yz), a = (atan(brk.z, brk.y) + 3.1416) * 1.7507, sec = floor(a), nx = mod(sec + 1.0, 11.0);
+  float r0 = 0.3 + h12(vec2(sec, brk.w * 17.0 + 3.0)), r1 = 0.3 + h12(vec2(nx, brk.w * 17.0 + 3.0));
+  float reach = brk.w * mix(r0, r1, fract(a));
   float hole = step(r, reach), keep = fm.g * (1.0 - hole);
-  float crack = max(step(0.46, abs(fract(a) - 0.5)) * step(r, reach * 2.2), step(abs(r - reach * (1.3 + 0.3 * h12(vec2(sec, 9.0)))), 0.012));
+  float crack = max(step(0.47, abs(fract(a) - 0.5)) * step(r, brk.w * 2.4), step(abs(r - brk.w * mix(r0, r1, fract(a)) * 1.45), 0.01));
   tcol = mix(tcol, vec3(0.012, 0.011, 0.01), fm.g * hole);
   tcol = mix(tcol, vec3(0.62, 0.66, 0.68), keep * crack * 0.7);
   pb.r = mix(pb.r, 1.0, fm.g * hole); pb.g *= 1.0 - fm.g * hole;   // the room in the dark: rough, not a mirror
