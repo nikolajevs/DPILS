@@ -8,7 +8,6 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
-| Claude (звуки машин) | `claude/realistic-engine-sounds-2cf999` | Реалистичные звуки моторов (модель выпуска по цилиндрам), шин, ударов, дверей | `src/game/vehicles.js`, `src/game/engine-sound.js`, `src/game/sfx.js`, `sounds/`, `tools/car-sounds.py`, `docs/game.md` |
 
 ## Автономный цикл улучшений
 

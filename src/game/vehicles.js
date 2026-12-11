@@ -434,12 +434,16 @@ const carHidden = id => drivers.has(id);
    Getting in, the door opens and shuts and the starter turns the engine over until it catches; getting out, the
    engine dies and the door goes again. Another's car is heard within 70 m: its revs guessed from its speed (the
    snapshots carry no gearbox), its gas from its acceleration, its pitch raised as it comes and lowered as it goes
-   (Doppler), its highs eaten by the air. Where the browser has no AudioWorklet, three oscillators play the engine as
-   before. The tyres: a recorded squeal (sounds/car-squeal.mp3) on the asphalt as hard as they slide, the crunch of
+   (Doppler), its highs eaten by the air. The two BMWs idle on their own engines, recorded (IDLE_REC): the recording
+   follows the revs and gives way to the model as they climb and the gas comes on. Where the browser has no
+   AudioWorklet, three oscillators play the engine as before. The tyres: a recorded squeal (sounds/car-squeal.mp3) on the asphalt as hard as they slide, the crunch of
    gravel (car-gravel) under the wheels off it as fast as they roll and scrub, the roar of the asphalt at speed; the
    wind past the own car. A knock: the thud of the springs, the clank of the body, a real crash heard from inside a
    car (car-crash-in). */
-const LOOPS = { 'car-squeal': 5, 'car-gravel': 6 };   // s: one period of each loop (tools/car-sounds.py writes it twice)
+const LOOPS = { 'car-squeal': 5, 'car-gravel': 6, 'car-idle-e39': 1.36005, 'car-idle-e60': 5.89349 };   // s: one period of each loop (tools/car-sounds.py writes it twice)
+/* the recorded idles (sounds/README.md, CC BY 3.0): the loop, its revs, its level against the model's idle. It plays
+   at the car's revs; over 1.2–1.75 times its own and as the gas opens (an idle carries no load) the model takes over */
+const IDLE_REC = { car_e39: ['car-idle-e39', 883, 0.1], car_e60: ['car-idle-e60', 1001, 0.09] };
 const ENG_VOL = 1.25;   // the engine's level: the «семёрка» at half its revs and half gas as loud as the old oscillators were (K-weighted)
 let noise = null;
 function noiseBuf(ctx) {
@@ -469,7 +473,8 @@ function engineMake(own, c) {
     bus.type = 'lowpass'; bus.frequency.value = 18000; g.gain.value = 0; eg.gain.value = 0;   // the bus: the air's dullness (another's car), the level, the side
     const out = p || A.out; if (p) p.connect(A.out);
     bus.connect(g); g.connect(out); eg.connect(bus);
-    const e = { ctx, own, kind: c.kind, bus, g, p, eg, node: null, prm: null, osc: null, seed: 1 + Math.floor(Math.random() * 1e6), start: 0, gone: false, srcs: [] };
+    const mg = ctx.createGain(), cf = ctx.createBiquadFilter(); mg.connect(eg); cf.type = 'lowpass'; cf.frequency.value = 20000; cf.connect(eg);   // the model's share; the recorded idle's way in (dulled in the cabin)
+    const e = { ctx, own, kind: c.kind, bus, g, p, eg, mg, cf, node: null, prm: null, osc: null, idle: null, seed: 1 + Math.floor(Math.random() * 1e6), start: 0, gone: false, srcs: [] };
     engineReady(ctx);   // the processor loads in a few milliseconds: the node is made by engineSet once it is there
     // the tyres: the squeal, the gravel, the roar of the asphalt (noise darkened and low-passed)
     e.sq = loopOf(ctx, 'car-squeal', bus) || hissBand(ctx, bus); e.gr = loopOf(ctx, 'car-gravel', bus);
@@ -511,10 +516,10 @@ function engineSet(e, c, load, vol, pan, d = 0, dop = 1) {
   const S = CAR_SPEC[c.kind], E = ENGINES[c.kind], t = e.ctx.currentTime, sp = Math.hypot(c.v, c.vl || 0);
   if (!e.node && !e.osc) {
     const n = engineNode(e.ctx, e.kind, e.seed);
-    if (n) { n.connect(e.eg); e.node = n; e.prm = {}; n.parameters.forEach((v, k) => { e.prm[k] = v; }); }
+    if (n) { n.connect(e.mg); e.node = n; e.prm = {}; n.parameters.forEach((v, k) => { e.prm[k] = v; }); }
     else if (engineFails(e.ctx)) e.osc = oscMake(e);
   }
-  let rpm = c.rpm || revsOf(c), ign = 1, starter = 0;
+  let rpm = c.rpm || revsOf(c), ign = 1, starter = 0, caught = 1;
   /* the start (e.start: when the starter engages): it turns the crank against the compressions until the engine
      catches, flares up and settles to its idle. A driver in a hurry (the gas at once) cuts it short */
   if (e.start) {
@@ -522,7 +527,7 @@ function engineSet(e, c, load, vol, pan, d = 0, dop = 1) {
     const a = t - e.start;
     if (a < 0) { rpm = 0; ign = 0; load = 0; }   // the door first
     else if (a < E.crank) { rpm = 170 + 90 * a / E.crank; ign = 0; starter = 1; load = 0; }
-    else if (a < E.crank + 1.8) { const k = a - E.crank; rpm = Math.max(rpm, S.idle * (1 + 0.9 * Math.min(1, k / 0.12) * Math.exp(-k * 2.4))); }
+    else if (a < E.crank + 1.8) { const k = a - E.crank; rpm = Math.max(rpm, S.idle * (1 + 0.9 * Math.min(1, k / 0.12) * Math.exp(-k * 2.4))); caught = Math.max(0, Math.min(1, (k - 0.4) / 0.6)); }
     else e.start = 0;
   }
   const cut = e.own ? !!c.cut : rpm >= S.red - 1 && load > 0.5;
@@ -537,6 +542,15 @@ function engineSet(e, c, load, vol, pan, d = 0, dop = 1) {
     const gw = gear < 0 ? Math.max(E.gearW, 0.4) * 1.6 : gear < top ? E.gearW : E.gearW * 0.2;
     P.gearAmp.setTargetAtTime(ign ? gw * (0.3 + 0.7 * load) * Math.min(1, rpm / 2500) : 0, t, 0.1);
     e.eg.gain.setTargetAtTime(ENG_VOL * E.gain, t, 0.05);
+    const R = IDLE_REC[c.kind];
+    if (R && !e.idle) e.idle = loopOf(e.ctx, R[0], e.cf);
+    if (e.idle) {   // the recorded idle: as much as the revs are near its own and the gas is off (the catch of a start is the model's); the model the rest
+      const r = rpm / R[1], up = (r - 1.2) / 0.55, gas = (load - 0.15) / 0.5;
+      const w = ign && !starter ? caught * (1 - Math.max(0, Math.min(1, up))) * (1 - 0.7 * Math.max(0, Math.min(1, gas))) : 0;
+      e.idle.s.playbackRate.setTargetAtTime(Math.max(0.3, Math.min(2.5, r * dop)), t, 0.025);
+      e.idle.g.gain.setTargetAtTime(R[2] * Math.sqrt(w), t, 0.05); e.mg.gain.setTargetAtTime(Math.sqrt(1 - w), t, 0.05);
+      e.cf.frequency.setTargetAtTime(e.own && CAR.view ? 900 : 20000, t, 0.1);
+    }
   } else if (e.osc) {
     const o = e.osc, x = Math.min(1.05, rpm / S.red), fq = rpm * dop / 30, lim = cut ? 0.55 + 0.45 * Math.random() : 1;   // the limiter's stutter
     o.o1.frequency.setTargetAtTime(fq, t, 0.03); o.o2.frequency.setTargetAtTime(fq * 0.5, t, 0.03); o.o3.frequency.setTargetAtTime(fq * 2.01, t, 0.03);
@@ -575,12 +589,13 @@ function engineStop(e, shut = false) {
     if (shut && e.node && !e.start) {
       const P = e.prm; P.ign.setValueAtTime(0, t); P.load.setValueAtTime(0, t); P.starter.setValueAtTime(0, t); P.gearAmp.setValueAtTime(0, t); P.axleAmp.setValueAtTime(0, t);
       P.rpm.cancelScheduledValues(t); P.rpm.setValueAtTime(Math.max(300, P.rpm.value), t); P.rpm.linearRampToValueAtTime(0, t + 0.75);
+      if (e.idle) { e.idle.g.gain.setTargetAtTime(0, t, 0.06); e.idle.s.playbackRate.setTargetAtTime(0.5, t, 0.2); e.mg.gain.setTargetAtTime(1, t, 0.02); }   // the model runs it down
       e.g.gain.setTargetAtTime(0, t + 0.85, 0.08);
     } else e.g.gain.setTargetAtTime(0, t, 0.12);
   } catch (err) {}
   setTimeout(() => {
     try {
-      for (const l of [e.sq, e.gr, e.rd]) if (l) l.s.stop();
+      for (const l of [e.sq, e.gr, e.rd, e.idle]) if (l) l.s.stop();
       if (e.wsrc) { e.wsrc.stop(); e.wg.disconnect(); }
       if (e.osc) for (const o of [e.osc.o1, e.osc.o2, e.osc.o3]) o.stop();
       if (e.node) { e.node.port.postMessage('end'); e.node.disconnect(); }
@@ -692,8 +707,9 @@ function crash(k) {
   try {
     const ctx = A.ctx;
     if (k > 11 && playSound(ctx, A.out, 'car-crash-in', { vol: Math.min(0.9, 0.35 + (k - 11) * 0.04), rate: 0.95 + Math.random() * 0.1 })) return;
-    const hard = k > 6;
-    if (playSound(ctx, A.out, 'car-knock', { vol: Math.min(0.55, 0.05 + k * 0.035), rate: hard ? 0.92 + Math.random() * 0.16 : 0.55 + Math.random() * 0.1, lp: hard ? 0 : 700 + k * 80 })) return;
+    const hard = k > 6;   // a soft one is the dull thud of the body, a hard one its clank over the thud
+    const thud = playSound(ctx, A.out, 'car-thud', { vol: Math.min(0.5, 0.06 + k * 0.045) * (hard ? 0.6 : 1), rate: 0.9 + Math.random() * 0.2, lp: hard ? 0 : 900 + k * 150 });
+    if (hard ? playSound(ctx, A.out, 'car-knock', { vol: Math.min(0.55, 0.05 + k * 0.035), rate: 0.92 + Math.random() * 0.16 }) : thud) return;
     const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
     s.buffer = noiseBuf(ctx); f.type = 'lowpass'; f.frequency.value = 500 + Math.min(1500, k * 60); g.gain.value = Math.min(0.7, 0.06 * k);
     s.connect(f); f.connect(g); g.connect(A.out); s.start();
