@@ -13,13 +13,15 @@ slip and the speed), are closed by a cross-fade and written twice over: an MP3 d
 start and the end, but any stretch one loop long inside the file loops without a seam, so the page loops it from a
 quarter of the way in. The idles of the two BMW engines loop the same way, a whole number of engine cycles long (two
 turns of the crank) with the seam where the firing matches the start; the page plays them at their measured revs.
+The V10 of the E60 also pulls through its gears in its file: its revs are tracked by the harmonics of a V10 and every
+stretch near a zone's revs is re-timed by the turn of the crank to those revs exactly, the stretches joined in phase.
 The one-shots start just before their attack, end with a fade, peak at -1 dB."""
 import os
 import subprocess
 import sys
 
 import numpy as np
-from scipy.signal import butter, lfilter, sosfiltfilt
+from scipy.signal import butter, lfilter, medfilt, resample_poly, sosfiltfilt
 
 SR = 44100
 FS = sys.argv[1]
@@ -109,6 +111,69 @@ def idle(x, t0, secs, rpm, xfade=0.08, rms_db=-17):
     return np.concatenate([y, y])
 
 
+def revs(x, orders, lo=600, hi=9500):
+    """the revs through x every 10 ms: the revs whose harmonics (orders: (order, weight) per turn) stand out the most in
+    each 93 ms spectrum, followed as one path (Viterbi): a jump costs by its size, none more than 8 % in 10 ms"""
+    N, hop = 4096, SR // 100
+    win, fr = np.hanning(N).astype(np.float32), SR / N
+    S = np.array([np.abs(np.fft.rfft(x[i:i + N] * win)).astype(np.float32) for i in range(0, len(x) - N, hop)])
+    S = np.log1p(S / np.median(S) * 3)
+    grid = np.exp(np.arange(np.log(lo), np.log(hi), 0.0066)); E = np.zeros((len(S), len(grid)))
+    for o, wt in orders:
+        b = grid / 60 * o / fr; i = b.astype(int); a = b - i
+        E += wt * ((1 - a) * S[:, i] + a * S[:, i + 1])
+    E = (E - E.mean(1, keepdims=True)) / (E.std(1, keepdims=True) + 1e-9)
+    lg = np.log(grid); D = np.abs(lg[:, None] - lg[None, :]); Tr = np.where(D > 0.08, -1e9, -40 * D)
+    V, back = E[0].copy(), np.zeros(E.shape, int)
+    for k in range(1, len(E)):
+        M = V[None, :] + Tr; back[k] = M.argmax(1); V = M.max(1) + E[k]
+    path = np.zeros(len(E), int); path[-1] = V.argmax()
+    for k in range(len(E) - 1, 0, -1): path[k - 1] = back[k, path[k]]
+    return (np.arange(len(E)) * hop + N / 2) / SR, medfilt(grid[path], 5)
+
+
+def steady(x, cyc, ta, tb, R):
+    """x from ta to tb s re-timed by the turn of the crank (cyc: its cycles at every sample) to a steady R rpm"""
+    i0, i1 = max(0, int(ta * SR) - 64), int(tb * SR) + 64
+    ts, up = np.arange(i0, i1) / SR, resample_poly(x[i0:i1], 4, 1)
+    c0, c1 = np.interp([ta, tb], ts, cyc[i0:i1])
+    tk = np.interp(np.arange(c0, c1, R / 120 / SR), cyc[i0:i1], ts)   # when the crank was where it is at R rpm, sample by sample
+    return np.interp(tk, i0 / SR + np.arange(len(up)) / (4 * SR), up)
+
+
+def fit(e, ref, lo, hi):   # the offset in lo..hi where e follows ref the most (the correlation of their levels)
+    r = ref - ref.mean(); W = len(ref)
+    def m(o):
+        u = e[o:o + W] - e[o:o + W].mean()
+        return (u * r).sum() / np.sqrt((u * u).sum() * (r * r).sum() + 1e-20)
+    return max(range(lo, hi), key=m)
+
+
+def zone(x, T, R, spans, tol=0.07, cap=2.4, rms_db=-17):
+    """an engine at a steady R rpm, as a loop: the stretches of x within spans whose revs (T) are within tol of R, each
+    re-timed to R, the longest first, joined where the firing of the next follows the last, closed, written twice"""
+    t, rpm = T
+    cyc = np.cumsum(np.interp(np.arange(len(x)) / SR, t, rpm) / 120) / SR
+    parts = []
+    for a, b in spans:
+        idx = np.where((t >= a) & (t <= b) & (np.abs(np.log(rpm / R)) < tol))[0]
+        for r in np.split(idx, np.where(np.diff(idx) > 1)[0] + 1):
+            if len(r) and t[r[-1]] - t[r[0]] > 0.05: parts.append(steady(x, cyc, t[r[0]], t[r[-1]], R))
+    parts.sort(key=len, reverse=True)
+    c = int(120 / R * SR); W = 2 * c; k = np.linspace(0, np.pi / 2, W); n = int(cap * SR) + 2 * W
+    y = parts[0][:n]
+    for p in parts[1:]:
+        if len(y) >= n: break
+        if len(p) < 4 * W: continue
+        o = fit(env(p, 0.002), env(y[-W:], 0.002), 0, c)   # p from o goes on like the end of y
+        y = np.concatenate([y[:-W], y[-W:] * np.cos(k) + p[o:o + W] * np.sin(k), p[o + W:]])[:n]
+    e = env(y, 0.002); L = fit(e, e[:W], len(y) - W - c, len(y) - W)   # the loop's end: where y runs on like its start
+    z = y[W:W + L].copy(); z[L - W:] = y[L:L + W] * np.cos(k) + y[:W] * np.sin(k)
+    z *= 10 ** (rms_db / 20) / np.sqrt(np.mean(z * z)); z /= max(1, np.abs(z).max() / 10 ** (-1 / 20))
+    print(f'  {len(parts)} stretches, loop {L / SR:.5f} s ({L / c:.1f} cycles)')
+    return np.concatenate([z, z])
+
+
 os.makedirs(OUT, exist_ok=True)
 
 # the squeal: "Chrysler LHS tire squeal 04" (audible-edge, 71739) — the tyres alone, the car circling the microphone;
@@ -129,7 +194,15 @@ x = rd('thud2.wav'); save('car-thud', shot(x, onset(x, 0.0, 0.3), 0.55, 0.5))
 # start before it — a phone's recording, its hiss above 450 Hz and its thin low end evened out to the model's idle;
 # the S85 V10 of an M5 E60 (asTUBE) at 1000 rpm in its first seconds, the revving after
 save('car-idle-e39', idle(shelf(shelf(hp(rd('tcyqi7VrwOs.opus'), 35), 450, -7, 'hi'), 90, 4, 'lo'), 4.6, 1.36, 883))
-save('car-idle-e60', idle(hp(rd('lFomO9-3vdM.opus'), 35), 2.0, 5.9, 1000))
+x = hp(rd('lFomO9-3vdM.opus'), 35); save('car-idle-e60', idle(x, 2.0, 5.9, 1000))
+# the S85 under way, the same file: a launch from 26.6 s and pulls through the gears of the SMG (the revs fall at each
+# change by the ratio of the gears: 0.70, 0.74, 0.78, 0.83, 0.85, 0.83), the gas off in the seventh from 46 s; its revs
+# by the harmonics of a V10, every 2.5 orders (each bank fires five times in two turns), the fifth the strongest
+T = revs(x, [(o * 2.5, 1.0 if o % 2 == 0 else 0.6) for o in range(1, 13)])
+ON = [(26.6, 28.25), (29.6, 30.45), (31.0, 32.35), (33.3, 34.9), (35.3, 36.65), (37.1, 42.15), (42.5, 45.6)]
+OFF = [(46.0, 49.35), (50.15, 52.5)]
+for R in (5200, 6000, 6800, 7500, 8100): save(f'car-e60-on-{R}', zone(x, T, R, ON))
+for R in (5400, 6200, 7000): save(f'car-e60-off-{R}', zone(x, T, R, OFF))
 # the door: "Car Door" (jackthemurray, 433585) — shut at the start, opened near 1.9 s
 x = fs(433585)
 save('car-door-close', shot(x, onset(x, 0.0, 1.0), 0.9, 0.5))
