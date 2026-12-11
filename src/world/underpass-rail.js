@@ -74,7 +74,7 @@ function swPatch() {
     // past the ends of the abutment the embankment runs down to the road (round the end of the front wall on the
     // south-east side; along the open side beyond the wing on the north-west)
     const e1 = Ab.d1 - 0.7, de = db > e1 ? Math.hypot(db - e1, Math.max(0, s - Ab.keep)) : db < Ab.d0 && s < Ab.wing ? Ab.d0 - db : 1e9;
-    if (de < 1e8) t = Math.max(t, Math.min(H, Hemb - de / SW.SLOPE));
+    if (de < 1e8 && dist > SW.HALF) t = Math.max(t, Math.min(H, Hemb - de / SW.SLOPE, rl + (dist - SW.HALF) / SW.SLOPE));   // never over the road itself: the cone of the end of the abutment comes down to its edge (a hump of 2.7 m across Lielā iela before, found by tools/road-swarm.mjs)
     d[j * nx + i] = Math.min(0, t - H);
   }
   RP.sw = { level: Rb, cross: [cx, cz] };

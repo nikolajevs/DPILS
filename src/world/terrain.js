@@ -194,6 +194,14 @@ function setPatch(p) {
    narrowing towards its ends so that ways meeting at a switch meet, and no steeper than 1.2 % — and the grid takes it
    within R0 of the track (half a step, 4 m at least: 10 m on the 20 m grid, the bed on 5 m), blending back to the
    terrain by R (1.5 steps, 12 m at least): the embankment or the cutting the track runs on. */
+/* The height of the rails where a line ends (the profile below, before the ground under the streets is given back):
+   a railway bridge over a street takes its deck from it, not from the ground at its ends, which for a short bridge lie
+   over the street itself (src/world/streets.js). Null when no line ends within 2 m. */
+const RAIL_ENDS = [];
+function railEndH(x, z) {
+  let b = 2, h = null; for (let i = 0; i < RAIL_ENDS.length; i += 3) { const d = Math.hypot(RAIL_ENDS[i] - x, RAIL_ENDS[i + 1] - z); if (d < b) { b = d; h = RAIL_ENDS[i + 2] - TERR.ref; } }
+  return h;
+}
 function terrainRails(T, q, keep) {
   const nx = T.nx, nz = T.nz, s = T.step, hm = (x, z) => { let gx = Math.max(0, Math.min(nx - 1.001, (x - T.x0) / s)), gz = Math.max(0, Math.min(nz - 1.001, (z - T.z0) / s)); const i = Math.floor(gx), j = Math.floor(gz), fx = gx - i, fz = gz - j, k = j * nx + i; return ((q[k] * (1 - fx) + q[k + 1] * fx) * (1 - fz) + (q[k + nx] * (1 - fx) + q[k + nx + 1] * fx) * fz) * 0.1; };
   const dmin = new Float32Array(nx * nz).fill(1e9), tgt = new Float32Array(nx * nz), R0 = Math.max(4, s / 2), R = Math.max(12, 1.5 * s), ST = 10;
@@ -206,6 +214,7 @@ function terrainRails(T, q, keep) {
     for (let k = 0; k < M; k++) { const w = Math.min(7, k, M - 1 - k), a = Array.from(raw.subarray(k - w, k + w + 1)).sort((u, v) => u - v); med[k] = a[w]; }
     for (let k = 0; k < M; k++) { const w = Math.min(15, k, M - 1 - k); let t = 0; for (let j = -w; j <= w; j++) t += med[k + j]; pr[k] = t / (2 * w + 1); }
     const g = 0.012 * L / (M - 1); for (let k = 1; k < M; k++) pr[k] = Math.max(pr[k - 1] - g, Math.min(pr[k - 1] + g, pr[k])); for (let k = M - 2; k >= 0; k--) pr[k] = Math.max(pr[k + 1] - g, Math.min(pr[k + 1] + g, pr[k]));
+    RAIL_ENDS.push(X[0], Z[0], pr[0], X[M - 1], Z[M - 1], pr[M - 1]);
     for (let k = 0; k < M - 1; k++) {
       const x1 = X[k], z1 = Z[k], dx = X[k + 1] - x1, dz = Z[k + 1] - z1, l2 = dx * dx + dz * dz || 1;
       const i0 = Math.max(0, Math.floor((Math.min(x1, x1 + dx) - R - T.x0) / s)), i1 = Math.min(nx - 1, Math.ceil((Math.max(x1, x1 + dx) + R - T.x0) / s)), j0 = Math.max(0, Math.floor((Math.min(z1, z1 + dz) - R - T.z0) / s)), j1 = Math.min(nz - 1, Math.ceil((Math.max(z1, z1 + dz) + R - T.z0) / s));
@@ -645,4 +654,4 @@ sky.renderOrder = -100; sky.frustumCulled = false; scene.add(sky);
 const envScene = new THREE.Scene(); const envSky = new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), skyMaterial()); envScene.add(envSky);
 const pmrem = new THREE.PMREMGenerator(renderer); STATE.envRT = null;
 
-export { BRIDGES, BRSEG, PATCHES, TERR, bridgeDeck, bridgeOf, bridgeY, densify, detailEye, envScene, envSky, inPatch, pmrem, sky, subTris, subTrisPaused, terrainH, terrainInit, vbComp, vbLift, walkLift, waterLevel };
+export { BRIDGES, BRSEG, PATCHES, TERR, railEndH, bridgeDeck, bridgeOf, bridgeY, densify, detailEye, envScene, envSky, inPatch, pmrem, sky, subTris, subTrisPaused, terrainH, terrainInit, vbComp, vbLift, walkLift, waterLevel };

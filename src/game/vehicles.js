@@ -17,7 +17,7 @@ import { walkH } from '../world/walkgrid.js';
 import { archWallBlocks } from '../world/rigas-arch-profile.mjs';
 import { upLow } from '../world/underpass.js';
 import { rbLow } from '../world/bridge-railway.js';
-import { wallTop } from '../buildings/roofs.js';
+import { wallBottom, wallTop } from '../buildings/roofs.js';
 import { P, keys, touch } from './player.js';
 import { SET, keyName } from './settings.js';
 import { VEH } from './veh-col.js';
@@ -204,7 +204,7 @@ function fits(c) {
   let wall = false;
   for (const lx of [S.x1 - S.hw, (S.x0 + S.x1) / 2, S.x0 + S.hw]) {
     const [x, z] = toWorld(c, lx, 0);
-    COL.near(x, z, S.hw + 0.8, (id, d) => { if (!wall && d < S.hw + 0.25 + COL.s[id * 6 + 4] && c.y + S.clear < wallTop(id)) wall = true; });
+    COL.near(x, z, S.hw + 0.8, (id, d) => { if (!wall && d < S.hw + 0.25 + COL.s[id * 6 + 4] && c.y + S.clear < wallTop(id) && c.y + S.h > wallBottom(id)) wall = true; });
   }
   if (wall) return false;
   const hs = wheelSpots(c).map(([x, z]) => wheelGround(x, z, c.y));
@@ -255,7 +255,7 @@ function parkSpot(kind) {
 function freeAt(x, z, c) {
   if (inBuilding(x, z) || (inWater(x, z) && !onRoad(x, z, 1))) return false;
   if (Math.abs(walkLift(x, z, c.y) - c.y) > 1.2) return false;
-  let wall = false; COL.near(x, z, 1, (id, d) => { if (d < 0.5 + COL.s[id * 6 + 4] && c.y + 0.3 < wallTop(id)) wall = true; }); if (wall) return false;
+  let wall = false; COL.near(x, z, 1, (id, d) => { if (d < 0.5 + COL.s[id * 6 + 4] && c.y + 0.3 < wallTop(id) && c.y + 1.8 > wallBottom(id)) wall = true; }); if (wall) return false;
   for (const o of cars.values()) if (pushOut(o, x, z, 0.4)) return false;
   return true;
 }
@@ -318,6 +318,7 @@ function carCollide(c) {
       const tg = COL.s[id * 6 + 5]; if (tg === 1 && low || tg === 2 && !low || tg === 3 && !rlow || tg === POLE_DOWN) return;   // under the deck of Vienības only its walls, on it only its own; a knocked pole lies
       if (!archWallBlocks(tg, qx, qz, feet + S.clear)) return;
       if (feet + S.clear >= wallTop(id)) return;   // a wall lower than the bottom of the car
+      if (feet + S.h <= wallBottom(id)) return;   // the parapet of a bridge over the car
       const R = r + COL.s[id * 6 + 4]; if (d >= R || d < 1e-5) return;
       if (tg === POLE_TAG) {   // a pole by the street: knocked down away from the car, driven through, or (met at a crawl) a wall
         const vx = fx * c.v + lx0 * (c.vl || 0), vz = fz * c.v + lz0 * (c.vl || 0), ox = qx - cx, oz = qz - cz, ol = Math.hypot(ox, oz) || 1;
