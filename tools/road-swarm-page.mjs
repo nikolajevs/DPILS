@@ -11,13 +11,16 @@
    The cars are ghosts: not in VEH, so they neither meet each other nor the player. A pole they hit is knocked down as
    by a player (the training only, nothing is sent). */
 import { CAR_SPEC, driveStep } from '../server/vehicles.mjs';
+import { HX, HY } from '../src/core/env.js';
 import { carEnv as envOf } from '../src/game/vehicles.js';
 import { CARROAD, inBuilding, inWater, onCarriage } from '../src/world/data.js';
 import { roadHeightAt } from '../src/world/road-surface.js';
 import { terrainH } from '../src/world/terrain.js';
 import { walkH } from '../src/world/walkgrid.js';
 
-const DT = 1 / 30, CELL = 15;
+const DT = 1 / 30, CELL = 15, EDGE = 40;
+// near the edge of the world carCollide holds the car inside it: no finding there
+const inside = (x, z) => Math.abs(x) < HX - EDGE && Math.abs(z) < HY - EDGE;
 let carEnv;   // the env of src/game/vehicles.js, taken once the city is built
 // what each kind of finding means, by severity (the report sorts by it)
 export const KINDS = {
@@ -46,6 +49,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 /* ---------- the findings ---------- */
 const found = new Map();
 function note(kind, x, z, val = 0, info = '', car = -1) {
+  if (!inside(x, z)) return;
   const k = kind + ':' + Math.floor(x / CELL) + ':' + Math.floor(z / CELL);
   let f = found.get(k);
   if (!f) found.set(k, f = { kind, x: +x.toFixed(1), z: +z.toFixed(1), n: 0, cars: [], worst: val, info });
@@ -65,6 +69,17 @@ function buildGraph() {
   for (let o = 0; o < s.length; o += 6) {
     const a = node(s[o], s[o + 1]), b = node(s[o + 2], s[o + 3]); if (a === b) continue;
     G.adj[a].push(b); G.adj[b].push(a);
+  }
+  /* the junctions the data do not share a node at: an end of a street on the side of another (a T) or a metre from its
+     end. Such an end is joined to the nearer end of the segment it touches */
+  const link = (a, b) => { if (a !== b && !G.adj[a].includes(b)) { G.adj[a].push(b); G.adj[b].push(a); } };
+  for (let i = 0, n = G.nodes.length; i < n; i++) {
+    if (G.adj[i].length !== 1) continue; const [x, z] = G.nodes[i];
+    CARROAD.near(x, z, 6, (id, d) => {
+      if (d > s[id * 6 + 4] + 2) return; const o = id * 6, a = G.key.get(Math.round(s[o] * 2) + ',' + Math.round(s[o + 1] * 2)), b = G.key.get(Math.round(s[o + 2] * 2) + ',' + Math.round(s[o + 3] * 2));
+      if (a === i || b === i || G.adj[i].includes(a) && G.adj[i].includes(b)) return;
+      link(i, Math.hypot(s[o] - x, s[o + 1] - z) < Math.hypot(s[o + 2] - x, s[o + 3] - z) ? a : b);
+    });
   }
   // the islands: components of the graph; all but the largest one are reported with their length
   const comp = new Int32Array(G.nodes.length).fill(-1), sizes = [];
@@ -97,17 +112,18 @@ export function scan(step = 3) {
   for (let o = 0; o < s.length; o += 6) {
     const x1 = s[o], z1 = s[o + 1], dx = s[o + 2] - x1, dz = s[o + 3] - z1, L = Math.hypot(dx, dz); if (L < 0.5) continue;
     const yaw = Math.atan2(-dx, -dz), n = Math.max(1, Math.round(L / step)); let prevH = null;
+    if (!inside(x1, z1) && !inside(x1 + dx, z1 + dz)) continue;
     for (let i = 0; i <= n; i++) {
       const x = x1 + dx * i / n, z = z1 + dz * i / n; pts++;
       if (walkH(x, z) > 0) { prevH = null; continue; }   // a platform or a raised pavement over the road: its own surface
-      const tg = terrainH(x, z), h = carEnv.ground(x, z, tg + 1), rh = roadHeightAt(x, z, tg);
+      const tg = terrainH(x, z), h = carEnv.ground(x, z, prevH ?? tg + 1), rh = roadHeightAt(x, z, prevH ?? tg);   // from the height before: a deck stays a deck
       if (rh === null && !inBuilding(x, z)) note('gap', x, z, 1, 'нет асфальта по оси дороги');
       if (inWater(x, z)) note('water', x, z, 1);
       if (prevH !== null && Math.abs(h - prevH) > 0.3 * step / 3 + 0.25) note('step', x, z, h - prevH, `скачок ${(h - prevH).toFixed(2)} м на ${(L / n).toFixed(1)} м`);
       if (prevH !== null && Math.abs(h - prevH) / (L / n) > 0.22) note('steep', x, z, (h - prevH) / (L / n), `уклон ${Math.round(100 * Math.abs(h - prevH) / (L / n))} %`);
       prevH = h;
       if (i % 2 === 0) {   // a standing car on the axis of the road: a wall or a house there pushes or blocks it
-        place(probe, x, z, yaw);
+        place(probe, x, z, yaw); probe.y = h;
         if (carEnv.blocked(probe)) note('house', x, z, 1, 'здание на оси дороги');
         else { const p = carEnv.collide(probe); if (p) { const m = Math.hypot(p[0], p[1]); if (m > 0.05) note('wall', x, z, m, `стоящую машину сдвигает на ${m.toFixed(2)} м`); } }
       }
