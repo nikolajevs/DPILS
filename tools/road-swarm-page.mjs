@@ -118,8 +118,9 @@ export function scan(step = 3) {
       const x = x1 + dx * i / n, z = z1 + dz * i / n; pts++;
       if (walkH(x, z) > 0) { prevH = null; continue; }   // a platform or a raised pavement over the road: its own surface
       const tg = terrainH(x, z), h = carEnv.ground(x, z, prevH ?? tg + 1), rh = roadHeightAt(x, z, prevH ?? tg);   // from the height before: a deck stays a deck
-      if (rh === null && !inBuilding(x, z)) note('gap', x, z, 1, 'нет асфальта по оси дороги');
-      if (inWater(x, z)) note('water', x, z, 1);
+      const deck = h - tg > 0.5;   // a bridge's own deck (the landmark bridges draw it outside the street mesh), over the ground or the water
+      if (rh === null && !deck && !inBuilding(x, z)) note('gap', x, z, 1, 'нет асфальта по оси дороги');
+      if (!deck && inWater(x, z)) note('water', x, z, 1);
       if (prevH !== null && Math.abs(h - prevH) > 0.3 * step / 3 + 0.25) note('step', x, z, h - prevH, `скачок ${(h - prevH).toFixed(2)} м на ${(L / n).toFixed(1)} м`);
       if (prevH !== null && Math.abs(h - prevH) / (L / n) > 0.22) note('steep', x, z, (h - prevH) / (L / n), `уклон ${Math.round(100 * Math.abs(h - prevH) / (L / n))} %`);
       prevH = h;
@@ -201,7 +202,7 @@ function drive(a) {
   a.y1T += DT; if (a.y1T > 1) { if (on && a.y1 - c.y > 2.5) note('fall', c.x, c.z, a.y1 - c.y, `вниз на ${(a.y1 - c.y).toFixed(1)} м за 1 с`, a.id); a.y1 = c.y; a.y1T = 0; }
   if (on && c.y < terrainH(c.x, c.z) - 2.5 && roadHeightAt(c.x, c.z, c.y) === null) { note('fall', c.x, c.z, terrainH(c.x, c.z) - c.y, 'под землёй', a.id); respawnAhead(a); return; }
   if (on && (Math.abs(c.roll) > 0.35 || Math.abs(c.pitch) > 0.35)) note('tilt', c.x, c.z, Math.max(Math.abs(c.roll), Math.abs(c.pitch)), `крен ${(c.roll * 57.3).toFixed(0)}°, тангаж ${(c.pitch * 57.3).toFixed(0)}°`, a.id);
-  if (on && inWater(c.x, c.z)) { note('water', c.x, c.z, 1, '', a.id); respawnAhead(a); return; }
+  if (on && c.y - terrainH(c.x, c.z) < 0.5 && inWater(c.x, c.z)) { note('water', c.x, c.z, 1, '', a.id); respawnAhead(a); return; }
   // stuck: the gas on, the car does not go
   if (thr > 0.5 && sp < 0.4) a.stuckT += DT; else a.stuckT = Math.max(0, a.stuckT - DT);
   if ((a.blockT || 0) > 2) { a.blockT = 0; note('stuck', c.x, c.z, 1, 'упёрлась в дом', a.id); respawnAhead(a); return; }

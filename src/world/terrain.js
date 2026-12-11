@@ -194,6 +194,14 @@ function setPatch(p) {
    narrowing towards its ends so that ways meeting at a switch meet, and no steeper than 1.2 % — and the grid takes it
    within R0 of the track (half a step, 4 m at least: 10 m on the 20 m grid, the bed on 5 m), blending back to the
    terrain by R (1.5 steps, 12 m at least): the embankment or the cutting the track runs on. */
+/* The height of the rails where a line ends (the profile below, before the ground under the streets is given back):
+   a railway bridge over a street takes its deck from it, not from the ground at its ends, which for a short bridge lie
+   over the street itself (src/world/streets.js). Null when no line ends within 2 m. */
+const RAIL_ENDS = [];
+function railEndH(x, z) {
+  let b = 2, h = null; for (let i = 0; i < RAIL_ENDS.length; i += 3) { const d = Math.hypot(RAIL_ENDS[i] - x, RAIL_ENDS[i + 1] - z); if (d < b) { b = d; h = RAIL_ENDS[i + 2] - TERR.ref; } }
+  return h;
+}
 function terrainRails(T, q, keep) {
   const nx = T.nx, nz = T.nz, s = T.step, hm = (x, z) => { let gx = Math.max(0, Math.min(nx - 1.001, (x - T.x0) / s)), gz = Math.max(0, Math.min(nz - 1.001, (z - T.z0) / s)); const i = Math.floor(gx), j = Math.floor(gz), fx = gx - i, fz = gz - j, k = j * nx + i; return ((q[k] * (1 - fx) + q[k + 1] * fx) * (1 - fz) + (q[k + nx] * (1 - fx) + q[k + nx + 1] * fx) * fz) * 0.1; };
   const dmin = new Float32Array(nx * nz).fill(1e9), tgt = new Float32Array(nx * nz), R0 = Math.max(4, s / 2), R = Math.max(12, 1.5 * s), ST = 10;
@@ -206,6 +214,7 @@ function terrainRails(T, q, keep) {
     for (let k = 0; k < M; k++) { const w = Math.min(7, k, M - 1 - k), a = Array.from(raw.subarray(k - w, k + w + 1)).sort((u, v) => u - v); med[k] = a[w]; }
     for (let k = 0; k < M; k++) { const w = Math.min(15, k, M - 1 - k); let t = 0; for (let j = -w; j <= w; j++) t += med[k + j]; pr[k] = t / (2 * w + 1); }
     const g = 0.012 * L / (M - 1); for (let k = 1; k < M; k++) pr[k] = Math.max(pr[k - 1] - g, Math.min(pr[k - 1] + g, pr[k])); for (let k = M - 2; k >= 0; k--) pr[k] = Math.max(pr[k + 1] - g, Math.min(pr[k + 1] + g, pr[k]));
+    RAIL_ENDS.push(X[0], Z[0], pr[0], X[M - 1], Z[M - 1], pr[M - 1]);
     for (let k = 0; k < M - 1; k++) {
       const x1 = X[k], z1 = Z[k], dx = X[k + 1] - x1, dz = Z[k + 1] - z1, l2 = dx * dx + dz * dz || 1;
       const i0 = Math.max(0, Math.floor((Math.min(x1, x1 + dx) - R - T.x0) / s)), i1 = Math.min(nx - 1, Math.ceil((Math.max(x1, x1 + dx) + R - T.x0) / s)), j0 = Math.max(0, Math.floor((Math.min(z1, z1 + dz) - R - T.z0) / s)), j1 = Math.min(nz - 1, Math.ceil((Math.max(z1, z1 + dz) + R - T.z0) / s));
@@ -215,8 +224,50 @@ function terrainRails(T, q, keep) {
       }
     }
   }
-  for (let c = 0; c < q.length; c++) if (dmin[c] < R) { const w = dmin[c] < R0 ? 1 : 1 - fss((dmin[c] - R0) / (R - R0)); q[c] = Math.round(q[c] * (1 - w) + tgt[c] * 10 * w); keep[c] = Math.min(keep[c], 1 - w); }
+  const under = roadsUnderRailBridges(hm), U0 = 5, U1 = 9;   // under.segs: the streets near a crossing, under.at: the crossings
+  for (let c = 0; c < q.length; c++) if (dmin[c] < R) {
+    let w = dmin[c] < R0 ? 1 : 1 - fss((dmin[c] - R0) / (R - R0));
+    const x = T.x0 + (c % nx) * s, z = T.z0 + Math.floor(c / nx) * s;
+    if (under.at.some(([ax, az]) => Math.abs(ax - x) < 35 && Math.abs(az - z) < 35)) { const du = segDist(under.segs, x, z); if (du < U1 && du < dmin[c]) w *= du < U0 ? 0 : fss((du - U0) / (U1 - U0)); }
+    q[c] = Math.round(q[c] * (1 - w) + tgt[c] * 10 * w); keep[c] = Math.min(keep[c], 1 - w);
+  }
 }
+/* A street under a railway bridge keeps the ground of the lidar. The profile of terrainRails reaches 12 m from the
+   track, while the bridge in OSM is often no longer than the street is wide: the rails on each side of it lifted the
+   street under it to their own level — humps of 3–4 m across Kārklu iela and Vidzemes iela, which threw
+   a car into the air (found by the road swarm, tools/road-swarm.mjs). The carriageways (classes 0–4, not bridges
+   themselves) within 30–35 m of where they cross a railway bridge are kept out of the profile: fully within U0 of
+   their axis, blending in by U1, where a node of the grid is nearer the street than the rails (the bed keeps its level up
+   to the bridge). The segments as a flat list x1, z1, x2, z2. */
+function roadsUnderRailBridges(hm) {
+  const rb = [], out = [], pts = [], roads = [];   // roads: every carriageway segment, for the level of the street round a crossing
+  for (const l of C.l) if (l[0] <= 4 && !l[3]) { const p = dec(l[2]); for (let i = 0; i + 3 < p.length; i += 2) roads.push(p[i], p[i + 1], p[i + 2], p[i + 3]); }
+  // the short bridges over streets only: the railway bridge over the Daugava (src/world/bridge-railway.js) takes the height
+  // of its deck from this ground, and Lielā iela under its end has a cutting of its own (src/world/underpass-rail.js)
+  for (const l of C.l) if (l[0] === 8 && l[3]) { const p = dec(l[2]); let L = 0; for (let i = 0; i + 3 < p.length; i += 2) L += Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]); if (L > 120) continue; for (let i = 0; i + 3 < p.length; i += 2) rb.push(p[i], p[i + 1], p[i + 2], p[i + 3]); }
+  const cross = (ax, az, bx, bz) => { for (let k = 0; k < rb.length; k += 4) { const cx = rb[k], cz = rb[k + 1], dx = rb[k + 2] - cx, dz = rb[k + 3] - cz, ex = bx - ax, ez = bz - az, den = ex * dz - ez * dx; if (Math.abs(den) < 1e-9) continue;
+    const t = ((cx - ax) * dz - (cz - az) * dx) / den, u = ((cx - ax) * ez - (cz - az) * ex) / den; if (t >= 0 && t <= 1 && u >= -0.05 && u <= 1.05) return [ax + ex * t, az + ez * t]; } return null; };
+  for (const l of C.l) {
+    if (l[0] > 4 || l[3]) continue; const p = dec(l[2]), n = p.length >> 1, at = [];
+    for (let i = 0; i < n - 1; i++) { const c = cross(p[2 * i], p[2 * i + 1], p[2 * i + 2], p[2 * i + 3]); if (c) at.push(c); }
+    if (!at.length) continue;
+    /* an underpass only: the streets 18–30 m off the crossing lie 2.5 m or more below the rails there. A street that
+       crosses the line at the rails' own level (a bridge in OSM over a ditch beside it) keeps the profile */
+    const low = at.filter(([cx, cz]) => {
+      let rl = null, bd = 60; for (let i = 0; i < RAIL_ENDS.length; i += 3) { const d = Math.hypot(RAIL_ENDS[i] - cx, RAIL_ENDS[i + 1] - cz); if (d < bd) { bd = d; rl = RAIL_ENDS[i + 2]; } }
+      if (rl === null) return false;
+      const hs = []; for (let i = 0; i < roads.length; i += 4) { const x1 = roads[i], z1 = roads[i + 1], dx = roads[i + 2] - x1, dz = roads[i + 3] - z1, L = Math.hypot(dx, dz);
+        if (Math.min(Math.hypot(x1 - cx, z1 - cz), Math.hypot(x1 + dx - cx, z1 + dz - cz)) > 30 + L) continue;
+        for (let t = 0; t <= L; t += 2) { const x = x1 + dx * t / (L || 1), z = z1 + dz * t / (L || 1), d = Math.hypot(x - cx, z - cz); if (d >= 18 && d <= 30) hs.push(hm(x, z)); } }
+      if (!hs.length) return false; hs.sort((a, b) => a - b);
+      return hs[hs.length >> 1] < rl - 2.5; });
+    if (!low.length) continue; at.length = 0; at.push(...low); pts.push(...at);
+    for (let i = 0; i < n - 1; i++) { const x1 = p[2 * i], z1 = p[2 * i + 1], x2 = p[2 * i + 2], z2 = p[2 * i + 3];
+      if (at.some(([x, z]) => segDist([x1, z1, x2, z2], x, z) < 30)) out.push(x1, z1, x2, z2); }
+  }
+  return { segs: out, at: pts };
+}
+function segDist(g, x, z) { let b = 1e9; for (let k = 0; k < g.length; k += 4) { const x1 = g[k], z1 = g[k + 1], dx = g[k + 2] - x1, dz = g[k + 3] - z1, l2 = dx * dx + dz * dz || 1e-9, t = Math.max(0, Math.min(1, ((x - x1) * dx + (z - z1) * dz) / l2)); b = Math.min(b, Math.hypot(x - x1 - dx * t, z - z1 - dz * t)); } return b; }
 /* Streets on dams. Daugavas iela runs on the flood dam along the Daugava, between the two top edges OSM draws as
    embankments. On the old 20 m grid its nodes fell now on the crest, now on a slope: the street rose and fell by 2-3 m
    every few tens of metres and leaned by up to 2 m across. A street with an embankment line along it within 15 m on
@@ -616,4 +667,4 @@ sky.renderOrder = -100; sky.frustumCulled = false; scene.add(sky);
 const envScene = new THREE.Scene(); const envSky = new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), skyMaterial()); envScene.add(envSky);
 const pmrem = new THREE.PMREMGenerator(renderer); STATE.envRT = null;
 
-export { BRIDGES, BRSEG, PATCHES, TERR, bridgeDeck, bridgeOf, bridgeY, densify, detailEye, envScene, envSky, inPatch, pmrem, sky, subTris, subTrisPaused, terrainH, terrainInit, vbComp, vbLift, walkLift, waterLevel };
+export { BRIDGES, BRSEG, PATCHES, TERR, railEndH, bridgeDeck, bridgeOf, bridgeY, densify, detailEye, envScene, envSky, inPatch, pmrem, sky, subTris, subTrisPaused, terrainH, terrainInit, vbComp, vbLift, walkLift, waterLevel };

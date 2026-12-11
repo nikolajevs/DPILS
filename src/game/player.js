@@ -7,7 +7,7 @@ import { archWallBlocks } from '../world/rigas-arch-profile.mjs';
 import { parkedAt, parkedPush } from '../landmarks/parking.js';
 import { staticCarPush } from '../world/cars.js';
 import { vehPush } from './veh-col.js';
-import { roofLift, wallTop } from '../buildings/roofs.js';
+import { roofLift, wallBottom, wallTop } from '../buildings/roofs.js';
 import { STAND, ladderGrab } from '../buildings/ladders.js';
 import { SET } from './settings.js';
 import { HX, HY } from '../core/env.js';
@@ -44,6 +44,7 @@ function collide(feet, alt = feet) {
     const tg = COL.s[id * 6 + 5]; if (tg === 1 && low || tg === 2 && !low || tg === 3 && !rlow || tg === POLE_DOWN) return;   // tag 3: the walls under the ends of the railway bridge; a knocked pole lies on the ground (src/world/poles.js)
     if (!archWallBlocks(tg, px, pz, alt)) return;
     if (alt >= wallTop(id) - 0.05) return;
+    if (alt + 1.9 <= wallBottom(id)) return;   // the parapet of a bridge overhead
     const Rr = 0.45 + COL.s[id * 6 + 4]; if (d >= Rr || d < 1e-5) return; const k = (Rr - d) / d; P.x += (P.x - px) * k; P.z += (P.z - pz) * k;
   }); if (!high) { parkedPush(P); staticCarPush(P); } vehPush(P, alt);   // and the cars parked at this time of day and the standing ones, and the players' cars (veh-col.js)
   const [sx, sz] = shorePush(P.x, P.z, 0.45); P.x = sx; P.z = sz; }   // deep water holds its bank: slide along it, no revert

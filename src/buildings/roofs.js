@@ -23,6 +23,14 @@ function wallTopSet(c0, c1, y) {
   WT.fill(y, c0, c1);
 }
 const wallTop = id => id < WT.length ? WT[id] : Infinity;
+/* the underside of a segment, absolute: the parapets of a bridge stand on its deck, and a street, a car or a walker
+   under the bridge passes below them (src/world/streets.js bridge). A segment not set here stands on the ground */
+let WB = new Float32Array(0);
+function wallBottomSet(id, y) {
+  if (id >= WB.length) { const n = new Float32Array(Math.max(id + 1, WB.length * 2, 1 << 12)).fill(-Infinity); n.set(WB); WB = n; }
+  WB[id] = y;
+}
+const wallBottom = id => id < WB.length ? WB[id] : -Infinity;
 // the shortest way from (x, z) to the outline r
 function edgeDist(r, x, z) {
   let d = 1e9; const n = r.length >> 1;
@@ -72,4 +80,4 @@ function roofLift(x, z, alt) {
   return best;
 }
 
-export { RISE, roofLift, roofSet, roofY, wallTop };
+export { RISE, roofLift, roofSet, roofY, wallBottom, wallBottomSet, wallTop };
