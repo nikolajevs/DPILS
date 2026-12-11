@@ -174,6 +174,12 @@ async function buildLines() {
   const PAVE = hb('#8f897e'), ASPH_WALK = hb('#83847f'), CURB = hb('#a9a69e'), WHITE = hb('#e8e6df'), RAIL = hb('#4a4440'), SLEEP = hb('#635d56'), GRAVEL = hb('#8b8475');
   const GUT = hb('#0a0a0a');   // the gutter shadow at the kerb foot: a transparent ribbon over the asphalt (src/world/streetwear.js)
   const sorted = C.l.map(l => ({ cls: l[0], name: l[1], pts: dec(l[2]), bridge: !!l[3] }));
+  /* a lane whose OSM axis runs along a wall: replaced by the given points, found by its first point. The lane behind
+     Konstantīna iela 8 in the fortress ran on the back wall of the arsenal, half its carriageway inside it, and a car
+     driving it hit the wall (tools/road-swarm.mjs); it now runs down the middle of the 4.3 m between the arsenal and the
+     shed behind it */
+  for (const [x0, z0, pts] of [[-2882, -517.7, [-2882, -517.7, -2883.71, -521.53, -2919.92, -540.75, -2923.7, -541.5]]])
+    for (const l of sorted) if (l.cls <= 4 && Math.hypot(l.pts[0] - x0, l.pts[1] - z0) < 0.3) l.pts = pts;
   // the carriageways from the least to the main streets, so a main street is laid over the service roads that join it
   // (the comparator used to leave the other lines in between, which left that order to the sort and let some service roads lie over 18. novembra iela)
   const rank = l => l.cls <= 4 ? 4 - l.cls : 5;
