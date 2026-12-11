@@ -224,11 +224,11 @@ function terrainRails(T, q, keep) {
       }
     }
   }
-  const under = roadsUnderRailBridges(), U0 = 6, U1 = 11;   // under.segs: the streets near a crossing, under.at: the crossings
+  const under = roadsUnderRailBridges(), U0 = 5, U1 = 9;   // under.segs: the streets near a crossing, under.at: the crossings
   for (let c = 0; c < q.length; c++) if (dmin[c] < R) {
     let w = dmin[c] < R0 ? 1 : 1 - fss((dmin[c] - R0) / (R - R0));
     const x = T.x0 + (c % nx) * s, z = T.z0 + Math.floor(c / nx) * s;
-    if (under.at.some(([ax, az]) => Math.abs(ax - x) < 35 && Math.abs(az - z) < 35)) { const du = segDist(under.segs, x, z); if (du < U1) w *= du < U0 ? 0 : fss((du - U0) / (U1 - U0)); }
+    if (under.at.some(([ax, az]) => Math.abs(ax - x) < 35 && Math.abs(az - z) < 35)) { const du = segDist(under.segs, x, z); if (du < U1 && du < dmin[c]) w *= du < U0 ? 0 : fss((du - U0) / (U1 - U0)); }
     q[c] = Math.round(q[c] * (1 - w) + tgt[c] * 10 * w); keep[c] = Math.min(keep[c], 1 - w);
   }
 }
@@ -237,7 +237,8 @@ function terrainRails(T, q, keep) {
    street under it to their own level — humps of 3–4 m across Kārklu iela and Vidzemes iela, which threw
    a car into the air (found by the road swarm, tools/road-swarm.mjs). The carriageways (classes 0–4, not bridges
    themselves) within 30–35 m of where they cross a railway bridge are kept out of the profile: fully within U0 of
-   their axis, blending in by U1. The segments as a flat list x1, z1, x2, z2. */
+   their axis, blending in by U1, where a node of the grid is nearer the street than the rails (the bed keeps its level up
+   to the bridge). The segments as a flat list x1, z1, x2, z2. */
 function roadsUnderRailBridges() {
   const rb = [], out = [], pts = [];
   // the short bridges over streets only: the railway bridge over the Daugava (src/world/bridge-railway.js) takes the height
