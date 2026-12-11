@@ -7,6 +7,7 @@ import { worldSpace } from '../render/world-space.js';
 import { carAt } from '../world/car-hit.js';
 import { WEAPONS, bulletAt, bulletDir, bulletDrop, dragDist } from '../../server/combat.mjs';
 import { domeCross, domeHit } from './siege.js';
+import { clearGlass, glassHit, glassSamples, tickGlass } from './glass.js';
 
 /* ---------- realistic shots: flying tracers, bullet marks, dust, sparks, shells ----------
    The game (mp.js) knows where every bullet stops: a wall, the ground or a body. This module draws the consequences.
@@ -130,20 +131,21 @@ function refine(o, d, len, v, k) {
     return { x, y: Math.max(y, g), z, n: [-hx / L, 1 / L, -hz / L], kind: 'ground' };
   }
   if (d[1] < -0.2 && y > g + (b.top || 12) - 0.9) return { x, y, z, n: [0, 1, 0], kind: 'roof' };   // came from above onto the roof
-  const r = b.ring; let nx = 0, nz = 0, bd = 1e18;   // the wall: the normal of the nearest edge of the outline
+  const r = b.ring; let nx = 0, nz = 0, bd = 1e18, e = null;   // the wall: the normal of the nearest edge of the outline
   for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) {
     const ax = r[j], az = r[j + 1], ex = r[i] - ax, ez = r[i + 1] - az, L2 = ex * ex + ez * ez; if (L2 < 1e-9) continue;
     const s = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / L2)), px = ax + ex * s - x, pz = az + ez * s - z, dd = px * px + pz * pz;
-    if (dd < bd) { bd = dd; const L = Math.sqrt(L2); nx = ez / L; nz = -ex / L; }
+    if (dd < bd) { bd = dd; const L = Math.sqrt(L2); nx = ez / L; nz = -ex / L; e = [ax, az, ex, ez]; }
   }
   if (nx * d[0] + nz * d[2] > 0) { nx = -nx; nz = -nz; }   // face the shooter
   if (!nx && !nz) { const L = Math.hypot(d[0], d[2]) || 1; nx = -d[0] / L; nz = -d[2] / L; }
-  return { x, y, z, n: [nx, 0, nz], kind: 'wall' };
+  return { x, y, z, n: [nx, 0, nz], kind: 'wall', b, e };   // b, e: the house and the edge struck (the window there: glass.js)
 }
 const HOLE_SIZE = [0.1, 0.055, 0.14, 0.08, 0.1];   // by weapon: the sniper leaves a bigger mark, a pellet a small one
 function surfaceImpact(o, d, len, w) {
   const s = refine(o, d, len, SPEED[w] ?? 560, DRAG[w] ?? 0), ground = s.kind === 'ground';
   const car = s.kind === 'car';
+  if (glassHit(s)) return;   // a window: the pane breaks, the shards fall (glass.js) — no mark, no dust
   addDecal(s.x, s.y, s.z, s.n, HOLE_SIZE[w] ?? 0.1, ground ? 0x9a8f7a : car ? 0x6a6a70 : 0xc9c5bc);
   const n = s.n;
   for (let i = 0, k = car ? 0 : w === 1 ? 3 : 6; i < k; i++)   // dust thrown off the surface
@@ -287,6 +289,7 @@ function muzzleSmoke(x, y, z, d) { puff(x, y, z, d[0] * 0.7 + rnd(-0.1, 0.1), 0.
 
 /* ---------- the frame ---------- */
 function tickFx(dt) {
+  tickGlass(dt);
   for (let i = tracers.length - 1; i >= 0; i--) {
     const tr = tracers[i]; tr.t += dt;
     let head = Math.min(tr.len, tr.start + dragDist(tr.t, tr.speed, tr.k)), tail = Math.max(Math.min(tr.start, head), head - tr.trail);   // the drag brakes the streak as it brakes the bullet
@@ -389,6 +392,7 @@ function tickFx(dt) {
   }
 }
 function clearFx() {
+  clearGlass();
   for (const tr of tracers) dropTracer(tr); tracers.length = 0; byBid.clear();
   free.push(...parts); parts.length = 0; partMesh.count = 0;
   for (const f of floats) f.el.remove(); floats.length = 0;
@@ -399,6 +403,6 @@ function clearFx() {
 
 // one of each mark that is made only in a firefight (a hole, a tracer, a shell), out of the scene: the game's models put them
 // into the warm-up of the city (mp.js loadModels), so the first shot does not wait for their shaders and textures
-const fxSamples = () => [new THREE.Mesh(decalGeo, decalMat()), new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 0, -1)]), tracerMat(0xffe9a0)), new THREE.InstancedMesh(rifleGeo, POOL_RIFLE.mesh.material, 1), new THREE.InstancedMesh(pistolGeo, POOL_PISTOL.mesh.material, 1), new THREE.InstancedMesh(hullGeo, POOL_HULL.mesh.material, 1)];
+const fxSamples = () => [...glassSamples(), new THREE.Mesh(decalGeo, decalMat()), new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 0, -1)]), tracerMat(0xffe9a0)), new THREE.InstancedMesh(rifleGeo, POOL_RIFLE.mesh.material, 1), new THREE.InstancedMesh(pistolGeo, POOL_PISTOL.mesh.material, 1), new THREE.InstancedMesh(hullGeo, POOL_HULL.mesh.material, 1)];
 
 export { fxSamples, tracerShot, bindTracer, hitTracer, tickFx, clearFx, dmgFloat, ejectShell, onShellBounce, muzzleSmoke };

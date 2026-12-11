@@ -32,12 +32,13 @@ import { playerKey, account } from './identity.js';
 import { initLeaders } from './leaders.js';
 import { rest } from '../core/pause.js';
 import { $, reduceMotion } from '../core/env.js';
-import { arcCrackle, bellSound, boomSound, splashSound, burnSound, crackSound, domeDownSound, domeHitSound, domeHum, domeUpSound, fireBed, fireSound, hitSound, loadSounds, nadeBounce, rungSound, setRoom, shellTink, shotSound, smokeHiss, steamHiss, stepSound, stormBed, stormZap, thunderSound } from './sfx.js';
+import { glassBreak, glassTink, arcCrackle, bellSound, boomSound, splashSound, burnSound, crackSound, domeDownSound, domeHitSound, domeHum, domeUpSound, fireBed, fireSound, hitSound, loadSounds, nadeBounce, rungSound, setRoom, shellTink, shotSound, smokeHiss, steamHiss, stepSound, stormBed, stormZap, thunderSound } from './sfx.js';
 import { ladderOn } from '../buildings/ladders.js';
 import { clearStorm, setStorm, stormAudio, stormMapOverlay, stormState, stormTick } from './storm.js';
 import { carAt, carPath } from '../world/car-hit.js';
 import { carInit, carHello, carKnock, carMsg, carGone, carSnap, carCorrect, carDied, carClear, carSpawned, carUse, carView, carState, carTick, driving, carHidden } from './vehicles.js';
 import { setWhere } from './social.js';
+import { glassBlast, onGlass } from './glass.js';
 import { fxSamples, tracerShot, bindTracer, hitTracer, tickFx, clearFx, dmgFloat, ejectShell, onShellBounce, muzzleSmoke } from './impacts.js';
 import { WEAPONS as WSRV, GL, NAPALM, SMOKE, W_CAR, bulletAt, bulletDrop } from '../../server/combat.mjs';   // the server's own ballistics: the muzzle velocities, the drag and the bullet's fall
 import { makePhysics } from '../../server/physics.mjs';   // the server's own shot scan: the page predicts the punched walls by the same code
@@ -1225,6 +1226,7 @@ function onMsg(m) {
       const gl = m.k === 'gl', K = gl ? 0.75 : 1;   // the RG-6's round: a smaller blast — quieter, a shorter reach of the flash and the deafness
       const surf = boomNade(m), dd = Math.hypot(m.x - P.x, m.z - P.z), hear = 300; if (dd < hear) { const v = (1 - dd / hear) * K; let real = false; try { real = boomSound(ac(), actx.master, 1.1 * v, dd, spot(m.x, P.y, m.z).pan, surf); } catch (e) {} if (!real) { bang(1.1 * v, true); tone(80, 35, 0.6, 0.5 * v, 'sine'); } }
       if (m.w != null) { if (dd < 6 && !MP.dead) deafen(0.4 * (1 - dd / 6), dd / 340); break; }   // under water: no flash, a dull thump
+      glassBlast(m.x, m.y, m.z, gl ? 6 : 9);   // the windows round it go (glass.js)
       if (dd < 14 * K && !MP.dead) {   // the white of the flash: full when you look at it, a little from the side or behind
         const look = dd < 1 ? 1 : Math.max(0, -(Math.sin(P.yaw) * (m.x - P.x) + Math.cos(P.yaw) * (m.z - P.z)) / dd);
         el('mpFlash').hidden = false; el('mpFlash').style.opacity = String(0.8 * (1 - dd / (14 * K)) * (0.3 + 0.7 * look)); setTimeout(() => { el('mpFlash').hidden = true; }, 220);
@@ -1479,6 +1481,16 @@ onShellBounce((p, sp, kind) => {
   shellSndT = now;
   const s = spot(p[0], p[1], p[2]);
   try { shellTink(ac(), actx.master, Math.min(0.22, 0.05 + sp * 0.04) * (1 - d / 28), s.d, s.pan, kind !== 'ground'); } catch (e) {}
+});
+// a window broken (glass.js): the crash of the pane, and the tinkle of its shards landing — a few at a time
+let glassSndT = 0;
+onGlass((kind, p, k) => {
+  if (!MP.on || MP.dead) return;
+  const d = Math.hypot(p[0] - P.x, p[2] - P.z), far = kind === 'break' ? 140 : 25; if (d > far) return;
+  const s = spot(p[0], p[1], p[2]), v = 1 - d / far;
+  if (kind === 'break') { try { glassBreak(ac(), actx.master, Math.min(1.2, 0.7 * k) * v, s.d, s.pan, k > 1); } catch (e) {} return; }
+  const now = performance.now(); if (now - glassSndT < 45) return; glassSndT = now;
+  try { glassTink(ac(), actx.master, 0.12 * k * v, s.d, s.pan); } catch (e) {}
 });
 // the bodies the flying grenade (and the aim arc) bounces off, as the server sees them: the living players, the thrower
 // left out (one's own body does not stop one's own grenade); the arc of the aimed throw leaves your own body out too
