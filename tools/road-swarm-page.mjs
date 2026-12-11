@@ -3,8 +3,9 @@
    (driveStep of server/vehicles.mjs with carEnv of src/game/vehicles.js: the rendered asphalt, the kerbs, the walls,
    the poles, the houses) and note every place where something goes wrong. Two passes:
    1. the scan: every carriageway (CARROAD, the classes 0–4 of src/world/streets.js) is walked every SCAN metres by a
-      standing car — a wall or a house in the middle of the road, a hole in the asphalt mesh, a step, a steep slope,
-      water; and the graph of the carriageways — its dead ends and its islands;
+      standing car — a wall or a house in the middle of the road, a step, a steep slope, water (a point with no street
+      mesh is no finding: a pedestrian zone, an unpaved stretch, the fill of a junction, where the car meets the ground
+      it sees); and the graph of the carriageways — its dead ends and its islands;
    2. the drive: N cars follow the carriageways (a random route that prefers to go straight on, a pursuit autopilot,
       each car its own pace) and every step is checked — stuck, pushed by a wall, blocked by a house, a wheel jump, a
       flight, a fall, a tilt, water, a NaN, a slow physics step (the lag of the collision), off the road.
@@ -29,7 +30,6 @@ export const KINDS = {
   house: [2, 'дом на проезжей части (машину не пускает здание)'],
   stuck: [3, 'машина застряла: газ есть, хода нет'],
   wall: [4, 'стена или препятствие на проезжей части'],
-  gap: [5, 'дыра в асфальте: дорога есть, поверхности нет'],
   step: [6, 'ступенька на дороге (скачок высоты под колесом)'],
   water: [7, 'вода на проезжей части'],
   air: [8, 'машина взлетает (трамплин, горб)'],
@@ -73,7 +73,9 @@ function buildGraph() {
   }
   /* the junctions the data do not share a node at: an end of a street on the side of another (a T) or a metre from its
      end. Such an end is joined to the nearer end of the segment it touches */
-  const link = (a, b) => { if (a !== b && !G.adj[a].includes(b)) { G.adj[a].push(b); G.adj[b].push(a); } };
+  // not across a level: two carriageways of one street at different heights (18. novembra iela) are not a junction
+  const hOf = i => { const [x, z] = G.nodes[i]; return carEnv.ground(x, z, terrainH(x, z) + 1); };
+  const link = (a, b) => { if (a !== b && !G.adj[a].includes(b) && Math.abs(hOf(a) - hOf(b)) < 1) { G.adj[a].push(b); G.adj[b].push(a); } };
   for (let i = 0, n = G.nodes.length; i < n; i++) {
     if (G.adj[i].length !== 1) continue; const [x, z] = G.nodes[i];
     CARROAD.near(x, z, 6, (id, d) => {
@@ -117,9 +119,8 @@ export function scan(step = 3) {
     for (let i = 0; i <= n; i++) {
       const x = x1 + dx * i / n, z = z1 + dz * i / n; pts++;
       if (walkH(x, z) > 0) { prevH = null; continue; }   // a platform or a raised pavement over the road: its own surface
-      const tg = terrainH(x, z), h = carEnv.ground(x, z, prevH ?? tg + 1), rh = roadHeightAt(x, z, prevH ?? tg);   // from the height before: a deck stays a deck
+      const tg = terrainH(x, z), h = carEnv.ground(x, z, prevH ?? tg + 1);   // from the height before: a deck stays a deck
       const deck = h - tg > 0.5;   // a bridge's own deck (the landmark bridges draw it outside the street mesh), over the ground or the water
-      if (rh === null && !deck && !inBuilding(x, z)) note('gap', x, z, 1, 'нет асфальта по оси дороги');
       if (!deck && inWater(x, z)) note('water', x, z, 1);
       if (prevH !== null && Math.abs(h - prevH) > 0.3 * step / 3 + 0.25) note('step', x, z, h - prevH, `скачок ${(h - prevH).toFixed(2)} м на ${(L / n).toFixed(1)} м`);
       if (prevH !== null && Math.abs(h - prevH) / (L / n) > 0.22) note('steep', x, z, (h - prevH) / (L / n), `уклон ${Math.round(100 * Math.abs(h - prevH) / (L / n))} %`);
