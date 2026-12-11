@@ -382,6 +382,25 @@ function noise(ctx) {
   if (!NOISE) { NOISE = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate); const d = NOISE.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
   return NOISE;
 }
+// glass: the crash of a pane — a bright hiss of the spray and a scatter of pings over half a second (big: a blast took
+// several); and the tinkle of a shard on the pavement. d: the distance (the delay of the sound), pan the side
+function glassBreak(ctx, out, vol = 1, d = 0, pan = 0, big = false) {
+  const dl = d / 340;
+  noisePlay(ctx, out, { type: 'highpass', freq: 3200, vol: vol * 0.32, dur: big ? 0.7 : 0.32, attack: 0.004, delay: dl, pan });
+  noisePlay(ctx, out, { type: 'bandpass', freq: 1800, q: 1.2, vol: vol * 0.18, dur: 0.12, attack: 0.003, delay: dl, pan });
+  for (let i = 0, n = big ? 16 : 9; i < n; i++) glassTink(ctx, out, vol * (0.25 + Math.random() * 0.3), d + Math.random() * (big ? 280 : 170), pan);
+}
+function glassTink(ctx, out, vol = 0.2, d = 0, pan = 0) {
+  const t = ctx.currentTime + d / 340, f0 = 3600 + Math.random() * 3800, g = ctx.createGain();
+  g.gain.setValueAtTime(Math.max(0.001, vol), t); g.gain.exponentialRampToValueAtTime(0.0006, t + 0.07 + Math.random() * 0.08);
+  let tail = g;
+  if (pan) { const p = ctx.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, pan)); g.connect(p); tail = p; }
+  tail.connect(out);
+  for (const [m, a] of [[1, 1], [2.43, 0.4], [3.9, 0.2]]) {
+    const o = ctx.createOscillator(), og = ctx.createGain(); o.type = 'sine'; o.frequency.value = f0 * m; og.gain.value = a;
+    o.connect(og); og.connect(g); o.start(t); o.stop(t + 0.2);
+  }
+}
 function noisePlay(ctx, out, o) {
   const s = ctx.createBufferSource(); s.buffer = noise(ctx); s.loop = true;
   const f = ctx.createBiquadFilter(); f.type = o.type || 'lowpass'; f.frequency.value = o.freq; f.Q.value = o.q ?? 0.8;
@@ -687,4 +706,4 @@ function domeHum(ctx, out) {
     stop() { try { const n = ctx.currentTime; pos.gain.cancelScheduledValues(n); pos.gain.setTargetAtTime(0, n, 0.12); for (const x of src) x.stop(n + 0.8); } catch (e) {} },
   };
 }
-export { arcCrackle, bellSound, boomSound, splashSound, burnSound, crackSound, domeDownSound, domeHitSound, domeHum, domeUpSound, fireBed, fireSound, hitSound, loadSounds, nadeBounce, rungSound, setRoom, shellTink, shotSound, smokeHiss, steamHiss, stepSound, stormBed, stormZap, thunderSound };
+export { glassBreak, glassTink, arcCrackle, bellSound, boomSound, splashSound, burnSound, crackSound, domeDownSound, domeHitSound, domeHum, domeUpSound, fireBed, fireSound, hitSound, loadSounds, nadeBounce, rungSound, setRoom, shellTink, shotSound, smokeHiss, steamHiss, stepSound, stormBed, stormZap, thunderSound };
