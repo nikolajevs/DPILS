@@ -8,6 +8,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
+| Codex | codex/city-perf-69d8b | Профиль кадра и снижение нагрузки при движении | src/render/batch.js, src/render/post.js, src/game/loop.js, docs/graphics.md |
 
 ## Автономный цикл улучшений
 
