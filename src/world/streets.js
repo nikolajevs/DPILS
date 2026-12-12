@@ -11,7 +11,8 @@ import { VR_CAPS, vrTramPaved, vrTrim } from '../landmarks/vienibas-paving.js';
 import { ovComp, ovDensify, ovPrep, ovRoadHW, ovTouches } from './overpass.js';
 import { smBridge, smOnLine } from './smilsu-overpass.js';
 import { vbOnLine } from './bridge-vienibas.js';
-import { onVidzemes, vidzemesBridge } from './vidzemes-bridge.js';
+import { onVidzemes, railUnderpass } from './rail-underpasses.js';
+import { karkluTrack } from './karklu-profile.mjs';
 import { vidzemesWay } from './vidzemes-profile.mjs';
 import { rbOnLine } from './bridge-railway.js';
 import { rigasArchPath, rigasArchRoadComp } from './rigas-arch.js';
@@ -176,7 +177,10 @@ async function buildLines() {
   const PAVE = hb('#8f897e'), ASPH_WALK = hb('#83847f'), CURB = hb('#a9a69e'), WHITE = hb('#e8e6df'), RAIL = hb('#4a4440'), SLEEP = hb('#635d56'), GRAVEL = hb('#8b8475');
   const GUT = hb('#0a0a0a');   // the gutter shadow at the kerb foot: a transparent ribbon over the asphalt (src/world/streetwear.js)
   const sorted = C.l.map(l => ({ cls: l[0], name: l[1], pts: dec(l[2]), bridge: !!l[3] }));
-  for (const l of sorted) if (l.cls === 2 && NAMES[l.name] === 'Vidzemes iela') l.pts = vidzemesWay(l.pts);
+  for (const l of sorted) {
+    if (l.cls === 2 && NAMES[l.name] === 'Vidzemes iela') l.pts = vidzemesWay(l.pts);
+    if (l.cls === 8) karkluTrack(l);
+  }
   /* a lane whose OSM axis runs along a wall: replaced by the given points, found by its first point. The lane behind
      Konstantīna iela 8 in the fortress ran on the back wall of the arsenal, half its carriageway inside it, and a car
      driving it hit the wall (tools/road-swarm.mjs); it now runs down the middle of the 4.3 m between the arsenal and the
@@ -708,7 +712,7 @@ async function buildLines() {
     const onBridge = l.bridge && cls !== 10 && cls !== 11 && TERR.on && !onOv;
     const dp = onOv ? ovDensify(densify(pts, 0.15, reach)) : onBridge && smOnLine(pts) ? ovDensify(densify(pts, 0.15, reach), 3) : TERR.on ? densify(pts, 0.15, reach) : pts;   // on Smilšu ielas pārvads a point every 3 m: the chords of its crest sank under the slab
     const archPath = TERR.on && cls === 4 ? rigasArchPath(pts) : pts;
-    let jn = false; const onSm = onBridge && smOnLine(pts);   // Smilšu ielas pārvads: its own profile, lmSmilsu draws the structure
+    let railSpan = null, jn = false; const onSm = onBridge && smOnLine(pts);   // Smilšu ielas pārvads: its own profile, lmSmilsu draws the structure
     const onRigasArch = TERR.on && NAMES[l.name] === 'Daugavas iela'
       && l.bb[0] < -1918 && l.bb[2] > -1918 && l.bb[1] < 1608 && l.bb[3] > 1608;
     if (onRigasArch) STATE.GBC = rigasArchRoadComp;
@@ -719,6 +723,7 @@ async function buildLines() {
       // a railway bridge: its deck at the rails' own profile (the ground at the ends of a short bridge over a street is the street,
       // and so may be the end of the profile of a line that meets it there)
       if (cls === 8 && TERR.on) {   // the rails run level (1.2 % at most): no end of the deck lower than that below the higher one
+        if (l.karklu || onVidzemes(pts)) railSpan = B;
         const h0 = railEndH(pts[0], pts[1]) ?? -1e9, h1 = railEndH(pts[pts.length - 2], pts[pts.length - 1]) ?? -1e9, top = Math.max(h0, h1, B.H0, B.H1), low = top - 0.012 * B.L;
         B.H0 = Math.max(B.H0, h0, low); B.H1 = Math.max(B.H1, h1, low);
       }
@@ -812,7 +817,7 @@ async function buildLines() {
     if (cls === 9) { TRAMLINES.push(pts); for (let i = 0; i < n - 1; i++) TRAMGRID.add(pts[2 * i], pts[2 * i + 1], pts[2 * i + 2], pts[2 * i + 3], 0, 0); tramLater.push({ dp, gbc: STATE.GBC }); }   // drawn once all the roads are known
     if (cls <= 4) for (let i = 0; i < n - 1; i++) CARROAD.add(pts[2 * i], pts[2 * i + 1], pts[2 * i + 2], pts[2 * i + 3], hwC, cls);
     if (cls < 10 || cls === 15) for (let i = 0; i < n - 1; i++) ROAD.add(pts[2 * i], pts[2 * i + 1], pts[2 * i + 2], pts[2 * i + 3], hwC + (cls <= 3 ? 2.6 : 0), cls <= 7 ? l.name : -1);
-    if (onBridge && cls === 8 && onVidzemes(pts)) vidzemesBridge(extra);
+    if (railSpan) railUnderpass(extra, railSpan, l.karklu);
     else if (l.bridge && cls !== 10 && cls !== 11 && !fortBridgeLine(pts) && !onOv && !jn && !(cls === 8 && rbOnLine(pts)) && !pondBridgeLine(pts) && !onSm) bridge(extra, dp, hw + (cls <= 3 ? 2.7 : 0.3));   // the railway bridge over the Daugava: lmRailBridge; the footbridge at Olimpiskais centrs: lmPondBridge
     STATE.GBC = null;
     if (cls <= 3 && !rural && !paved && !l.ring) { // street lamps every ~32 m on one side (the outer side of a carriageway of a pair); none on a country road or a paved shared street (the landmark lights it)

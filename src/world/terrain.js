@@ -7,6 +7,7 @@ import { FORT, fss } from '../fortress/index.js';
 import { spwCap, spwGround } from '../landmarks/speedway.js';
 import { VB, vbGround, vbLocal, vbP } from './bridge-vienibas.js';
 import { cutCarve, cutY } from './cutting.js';
+import { karkluPatch, southApproach } from './karklu-profile.mjs';
 import { vidzemesPatch } from './vidzemes-profile.mjs';
 import { upPatch, upUnder } from './underpass.js';
 import { rbPatches } from './underpass-rail.js';
@@ -31,7 +32,7 @@ import { detailAt, detailTiles, terrainDetail, terrainHeights } from './terrain-
 // mt: the smallest triangle subTris cuts outside the fine patches, 0.6 of a step (12 m on the old 20 m grid, 3 m on
 // 5 m), so that the drawn ground can follow what the grid holds; dmt: the same where the fine detail is (det, below)
 const TERR = { on: false, x0: 0, z0: 0, s: 25, nx: 2, nz: 2, ref: 0, q: null, mt: 12, det: null, dmt: 1.2 };
-const NPATCH = 7;   // fine patches of the terrain the shaders read (PATCHES, below)
+const NPATCH = 8;   // fine patches of the terrain the shaders read (PATCHES, below)
 U.tTerr = { value: null }; U.uTerrA = { value: new THREE.Vector4(0, 0, 0.04, 0) }; U.uTerrB = { value: new THREE.Vector4(2, 2, 0, 0) };
 // the fine patches (PATCHES, below) lie one above the other in a single texture: a material binds 16 textures at most, and
 // one sampler a patch took three of them (with a fourth patch, materials with many maps of their own lost one)
@@ -214,6 +215,9 @@ function terrainRails(T, q, keep) {
       X[k] = p[2 * sg] + (p[2 * sg + 2] - p[2 * sg]) * t; Z[k] = p[2 * sg + 1] + (p[2 * sg + 3] - p[2 * sg + 1]) * t; raw[k] = hm(X[k], Z[k]); }
     for (let k = 0; k < M; k++) { const w = Math.min(7, k, M - 1 - k), a = Array.from(raw.subarray(k - w, k + w + 1)).sort((u, v) => u - v); med[k] = a[w]; }
     for (let k = 0; k < M; k++) { const w = Math.min(15, k, M - 1 - k); let t = 0; for (let j = -w; j <= w; j++) t += med[k + j]; pr[k] = t / (2 * w + 1); }
+    // At Kārklu the first sample is on the lower walk. Starting the grade limiter
+    // there pulled the entire 110 m approach down by 3–4 m. Tie it to the far joint.
+    if (southApproach(p)) for (let k = 0; k < M; k++) pr[k] = raw[M - 1] - 0.25 * (1 - k / (M - 1));
     const g = 0.012 * L / (M - 1); for (let k = 1; k < M; k++) pr[k] = Math.max(pr[k - 1] - g, Math.min(pr[k - 1] + g, pr[k])); for (let k = M - 2; k >= 0; k--) pr[k] = Math.max(pr[k + 1] - g, Math.min(pr[k + 1] + g, pr[k]));
     RAIL_ENDS.push(X[0], Z[0], pr[0], X[M - 1], Z[M - 1], pr[M - 1]);
     for (let k = 0; k < M - 1; k++) {
@@ -360,6 +364,7 @@ async function terrainInit() {
   for (const q of rbPatches()) setPatch(q);   // the railway bridge: Lielā iela under its south-west end, the embankment at its north-east end (src/world/underpass-rail.js)
   setPatch(ocPondPatch(T.base));   // the pond of Olimpiskais centrs in its steep banks, the ends of its footbridge at the deck (src/world/olympic-pond.js)
   setPatch(smPatch());   // Smilšu ielas pārvads: its profile, the embankment of its west approach (src/world/smilsu-overpass.js)
+  setPatch(karkluPatch(terrainH));   // Kārklu iela by the Vidzemes roundabout
   setPatch(vidzemesPatch(terrainH));   // Vidzemes iela under the railway at 1. Pasažieru iela
   setPatch(rigasArchPatch());   // Rīgas iela: the ramp below the flood dike and through its arch (src/world/rigas-arch.js)
 

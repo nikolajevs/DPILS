@@ -1,7 +1,6 @@
 // Vidzemes iela at the skew rail crossing. s points up the track, d towards 1. Pasažieru iela.
 const X = -1049.95, Z = -398.35, L = Math.hypot(5.3, 19.3), TX = 5.3 / L, TZ = -19.3 / L;
 const railD = (x, z) => (z - Z) * TX - (x - X) * TZ;
-const railPoint = (s, d) => [X + s * TX - d * TZ, Z + s * TZ + d * TX];
 const railH = s => 6.265 - 0.0065 * s;   // measured at the two ends of the approach tracks
 const ease = t => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
 
@@ -60,4 +59,4 @@ function vidzemesPatch(ground) {
   return { x0, z0, s, nx, nz, d };
 }
 
-export { L, TX, TZ, path, railD, railPoint, railH, roadH, vidzemesPatch, vidzemesWay };
+export { TX, TZ, path, railD, railH, roadH, vidzemesPatch, vidzemesWay };
