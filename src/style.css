@@ -1953,7 +1953,7 @@ body.mp-local #touch .t-mic { display: none; }   /* the training: nobody to talk
 .sk-gun.empty { border-style: dashed; background: #0c11184d; }
 .sk-gun-main, .sk-att { position: relative; display: grid; gap: 4px; min-width: 0; align-content: center; padding: 4px; border: 0; background: none; color: inherit; font: 600 15px/1.2 var(--f-body); text-align: left; }
 .sk-gpic { height: 64px; }
-.sk-number, .sk-qty { position: absolute; top: 3px; left: 4px; font: 600 12px/1 var(--f-body); font-variant-numeric: tabular-nums; color: var(--sk-muted); }
+.sk-number { position: absolute; top: 3px; left: 4px; font: 600 12px/1 var(--f-body); font-variant-numeric: tabular-nums; color: var(--sk-muted); }
 .sk-gun.empty .sk-gun-main { padding-top: 21px; min-height: 80px; }
 .sk-gun.empty b { color: var(--sk-gold); font-size: 14px; }
 .sk-gun-main small, .sk-take small { font: 400 12px/1.35 var(--f-body); color: var(--sk-muted); }
@@ -1986,12 +1986,14 @@ body.mp-local #touch .t-mic { display: none; }   /* the training: nobody to talk
 .sk-stock:has(button:enabled:hover) { border-color: var(--sk-gold); }
 .sk-take { position: relative; display: grid; align-content: start; gap: 5px; padding: 14px 8px 11px; color: inherit; border: none; background: none; font: 600 14px/1.2 var(--f-body); }
 .sk-take .inv-pic { height: 74px; margin: 0 5px 4px; }
-.sk-qty { left: auto; top: 8px; right: 9px; color: #e2e8ef; }
-.sk-step { display: grid; grid-template-columns: 38px 1fr 38px; align-items: stretch; border-top: 1px solid var(--sk-line); background: #0c111852; text-align: center; }
+.sk-step { display: grid; grid-template-columns: var(--step, 38px) 1fr; align-items: stretch; border-top: 1px solid var(--sk-line); background: #0c111852; text-align: center; }
+.sk-step button:last-child { display: grid; grid-template-columns: 1fr var(--step, 38px); align-items: center; background: none; }
+.sk-step b { font-weight: 500; }
 .sk-step span { align-self: center; padding: 3px 0; color: #cbd6e4; font: 500 11.5px/1.2 var(--f-body); }
 .selected .sk-step span { color: var(--sk-green); }
+.short .sk-step span { color: #ffab9f; }
 .sk-step button { color: var(--sk-gold); min-height: 38px; background: #ffbe380d; font: 500 20px/1 var(--f-body); padding: 0; border: 0; }
-.sk-step button:hover:enabled { color: #181306; background: var(--sk-gold); }
+.sk-step button:hover:enabled, .sk-step button:hover:enabled span { color: #181306; background: var(--sk-gold); }
 .sk-step button:disabled { color: #ffffff35; background: transparent; }
 .sk-info { padding: 15px 16px; margin-top: 6px; border-left: 2px solid #71869d; background: #91baff09; color: #d4dfef; font: 500 14px/1.4 var(--f-body); }
 .sk-info p, .sk-note, .sk-warn, .sk-empty-note { margin: 5px 0 0; font: 400 13px/1.5 var(--f-body); color: var(--sk-muted); }
@@ -2017,6 +2019,7 @@ body.mp-local #touch .t-mic { display: none; }   /* the training: nobody to talk
 .shop-txt b { font: 600 14px/1.15 var(--f-body); }
 .shop-txt small { font: 400 12px/1.4 var(--f-body); color: var(--sk-muted); }
 .stash-modal .shop-row .btn { min-width: 136px; justify-content: center; }
+.shop-have span { display: block; color: var(--sk-green); }
 .shop-have { font: 500 12px/1.5 var(--f-body); color: rgba(255, 255, 255, .6); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .stash-modal .shop-buy:not(:disabled) { border-color: rgba(240, 180, 41, .6); color: #ffe3a3; }
 .stash-modal .shop-sell.ask { border-color: rgba(224, 70, 58, .8); color: #ffb3a8; background: rgba(224, 70, 58, .14); }
@@ -2092,20 +2095,30 @@ body.mp-local #touch .t-mic { display: none; }   /* the training: nobody to talk
   .sk-gun { padding: 7px; }
   .sk-gun.empty .sk-gun-main { min-height: 64px; }
   .sk-filters button { min-height: 38px; }
+  .sk-step { --step: 42px; }
   .sk-step button { min-height: 42px; }
   .sk-items { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
   .gar-stage { height: 240px; }
-  .shop-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "pic txt" "have have" "buy sell"; gap: 8px; padding: 10px; }
+  .shop-row { grid-template-columns: 25% 1fr 1fr 25%; grid-template-areas: "pic txt txt txt" "have have have have" "buy buy sell sell"; gap: 8px; padding: 10px; }
   .shop-row .shop-pic { grid-area: pic; height: 78px; }
   .shop-txt { grid-area: txt; } .shop-have { grid-area: have; } .shop-buy { grid-area: buy; } .shop-sell { grid-area: sell; }
   .shop-have:empty { display: none; }
-
+  .shop-have span { display: inline; margin-left: 12px; }
   .stash-modal .shop-row .btn { min-width: 0; min-height: 42px; padding: 6px 2px; font-size: 12px; }
+}
+@media (max-width: 520px) {
+  .sk-filters { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; }
+  .sk-filters button { grid-column: span 2; padding: 0 2px; font-size: 12px; }
+  .sk-reserve .sk-filters button:nth-child(n+4) { grid-column: span 3; }
+}
+@media (max-height: 500px) {
+  .shop .sk-filters { position: static; }
+  .stash-tabs button { height: 40px; }
 }
 @media (max-width: 400px) {
   .stash-modal { --sk-pad: 10px; }
   .sk-items { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .sk-step { grid-template-columns: 35px 1fr 35px; }
+  .sk-step { --step: 35px; }
   .sk-step span { font-size: 11px; }
   .sk-take .inv-pic { height: 62px; }
   .sk-take { padding: 16px 5px 10px; font-size: 13px; }

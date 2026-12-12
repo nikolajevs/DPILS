@@ -57,7 +57,7 @@ const aboutOf = k => (isGunK(k) ? gunLine(+k.slice(1)) : isCarKey(k) ? carOf(k).
 
 let V = null;   // the last view of the server: { name, coins, items, kit, short }
 let tab = 'kit', carSel = null, busy = 0, pendingKit = null, kitTimer = 0, opener = null, armed = null, sayT = 0;
-const garCanvas = document.createElement('canvas'); garCanvas.className = 'gar-view'; garCanvas.setAttribute('aria-label', 'Машина в гараже: потяните, чтобы повернуть');
+let garCanvas = null;
 
 function say(text, kind = '') {
   msg.textContent = text || ''; msg.dataset.kind = kind;
@@ -101,11 +101,12 @@ function setKit(next, k) {
     if (k) say(isSightK(k) ? 'Больше ' + INV[k + 'Max'] + ' прицелов этого вида в комплект не взять.' : 'Рюкзак полон: ' + INV.packSlots + ' ячеек.', 'warn');
     return;
   }
-  V.kit = pendingKit = clean; paint();
+  V.kit = pendingKit = clean; say(''); paint();
   clearTimeout(kitTimer); kitTimer = setTimeout(sendKit, 300);   // a burst of clicks goes as one request
 }
 // the kit changed on the page goes to the server; till its answer the page's kit is the one shown (call keeps it)
 async function sendKit() {
+  kitTimer = 0;
   const mine = pendingKit; if (!mine) return;
   await call('kit', { kit: mine });
   if (pendingKit === mine) pendingKit = null;   // else a newer change is on its way with its own request
@@ -186,16 +187,15 @@ function stockCard(k, count) {
   const limit = isGunK(k) ? 1 : isSightK(k) ? INV[k + 'Max'] : Infinity;
   const canAdd = free && count < limit;
   const label = count > total ? 'Не хватает ' + (count - total) : count ? 'В комплекте ' + count : 'В комплект';
-  const title = canAdd ? 'Взять ' + name : free ? 'В комплекте максимум' : 'Всё в комплекте';
-  return `<div class="sk-stock${count ? ' selected' : ''}" data-kind="${k}">
-    <button type="button" class="sk-take" data-act="take" data-k="${k}" title="${title}" aria-label="${title}, ${name}, свободно ${free} из ${total}" ${canAdd ? '' : 'disabled'}>
-      <span class="sk-qty">×${total}</span>${picHtml(k)}<b>${name}</b>
-      <small>Свободно ${free} из ${total}</small>
+  const title = canAdd ? 'Взять ' + name : name;
+  return `<div class="sk-stock${count > total ? ' short' : count ? ' selected' : ''}" data-kind="${k}">
+    <button type="button" class="sk-take" data-act="take" data-k="${k}" title="${title}" aria-label="${title}, свободно ${free} из ${total}" ${canAdd ? '' : 'disabled'}>
+      ${picHtml(k)}<b>${name}</b>
+      <small>${free && count >= limit ? 'В комплекте максимум' : 'Свободно ' + free + ' из ' + total}</small>
     </button>
     <div class="sk-step">
       <button type="button" data-act="return" data-k="${k}" aria-label="Убрать из комплекта — ${name}" ${count ? '' : 'disabled'}>−</button>
-      <span>${label}</span>
-      <button type="button" data-act="take" data-k="${k}" aria-label="Взять в комплект — ${name}" ${canAdd ? '' : 'disabled'}>+</button>
+      <button type="button" data-act="take" data-k="${k}" aria-label="Взять в комплект — ${name}" ${canAdd ? '' : 'disabled'}><span>${label}</span><b>+</b></button>
     </div>
   </div>`;
 }
@@ -237,7 +237,7 @@ function paintShop() {
     const have = V.items[k] || 0, p = price(k), sp = sellPrice(k), ask = armed === 'sell:' + k;
     return '<div class="shop-row">' + '<span class="inv-slot inv-c filled shop-pic" data-kind="' + (isGunK(k) ? 'gun' : 'item') + '">' + picHtml(k) + '</span>'
       + '<div class="shop-txt"><b>' + esc(nameOf(k)) + '</b><small>' + esc(aboutOf(k)) + '</small></div>'
-      + '<span class="shop-have">' + (have ? 'На складе ' + have + (counts[k] ? '<br>В комплекте ' + counts[k] : '') : '') + '</span>'
+      + '<span class="shop-have">' + (have ? 'На складе ' + have + (counts[k] ? '<span>В комплекте ' + counts[k] + '</span>' : '') : '') + '</span>'
       + '<button type="button" class="btn shop-buy" data-act="buy" data-k="' + k + '"' + (V.coins < p || have >= ECON.itemMax ? ' disabled' : '') + '>Купить · ' + fmt(p) + ' Ls</button>'
       + '<button type="button" class="btn shop-sell' + (ask ? ' ask' : '') + '" data-act="sell" data-k="' + k + '"' + (have ? '' : ' disabled') + '>' + (ask ? 'Точно? +' : 'Продать · ') + fmt(sp) + ' Ls</button>'
       + '</div>';
@@ -267,17 +267,30 @@ function paint() {
   if (box.hidden) return;
   if (!V) { body.innerHTML = '<p class="sk-empty-note">' + (account() ? (busy ? 'Открываю склад…' : 'Склад недоступен.') : esc(ERR['no-account'])) + '</p>'; pauseGarage(); return; }
   const keep = body.scrollTop;
+  // On phones, adding a row to the backpack above the stock must not move the card under the finger.
+  const stock = body.querySelector('.sk-reserve');
+  const anchor = stock && stock.getBoundingClientRect().top <= body.getBoundingClientRect().top + 32
+    ? stock.getBoundingClientRect().top : null;
   const focus = body.contains(document.activeElement) && document.activeElement.closest('[data-act]');
-  const id = el => [el.dataset.act, el.dataset.k, el.dataset.s, el.dataset.i, el.dataset.tab, el.className].join('|');
+  const id = el => [el.dataset.act, el.dataset.k, el.dataset.s, el.dataset.i, el.dataset.tab, el.classList[0]].join('|');
   const columns = [...body.querySelectorAll('.sk-col')].map(col => col.scrollTop);
   body.innerHTML = tab === 'shop' ? paintShop() : tab === 'garage' ? paintGarage() : paintKit();
-  fillPics(body); body.scrollTop = keep;
+  fillPics(body);
+  const reserve = body.querySelector('.sk-reserve');
+  if (reserve && anchor != null) body.scrollTop += reserve.getBoundingClientRect().top - anchor;
+  else body.scrollTop = keep;
   body.querySelectorAll('.sk-col').forEach((col, i) => { col.scrollTop = columns[i] || 0; });
   if (focus) {
     const next = [...body.querySelectorAll('[data-act]')].find(el => id(el) === id(focus));
-    (next && !next.disabled ? next : body).focus({ preventScroll: true });
+    const alternate = next?.closest('.sk-stock')?.querySelector('.sk-step button:enabled');
+    (next && !next.disabled ? next : alternate || body).focus({ preventScroll: true });
   }
   if (tab === 'garage') {
+    // Closing the modal releases the WebGL context. Only reuse the canvas within one opening.
+    if (!garCanvas) {
+      garCanvas = document.createElement('canvas'); garCanvas.className = 'gar-view';
+      garCanvas.setAttribute('aria-label', 'Машина в гараже, потяните, чтобы повернуть');
+    }
     $('garStage').prepend(garCanvas);
     const note = $('garNote');
     showCar(garCanvas, carSel, st => { note.hidden = st === 'ready'; note.textContent = st === 'missing' ? 'Модель не загрузилась.' : st === 'nogl' ? '3D-просмотр недоступен в этом браузере.' : 'Загружаю модель…'; });
@@ -312,14 +325,18 @@ function paintLobby() {
 
 /* ---------- actions ---------- */
 async function buy(k) {
+  armed = null;
   const j = await call('buy', { item: k, n: 1 });
   if (j) say('Куплено: ' + nameOf(k) + ' — ' + fmt(j.cost) + ' Ls.' + (isCarKey(k) ? ' Машина в гараже.' : ''), 'good');
 }
 async function sell(k) {
   const equipped = isCarKey(k) ? V.kit.car === k : avail(k) <= 0;
   if (armed !== 'sell:' + k && (price(k) >= 400 || equipped)) {
-    if (equipped) say(nameOf(k) + ' в комплекте. После продажи этой вещи не будет в бою.', 'warn');
-    armed = 'sell:' + k; paint(); setTimeout(() => { if (armed === 'sell:' + k) { armed = null; paint(); } }, 3500); return; }
+    if (equipped) say('Продать из комплекта? ' + nameOf(k) + ' ×1', 'warn');
+    armed = 'sell:' + k; paint();
+    setTimeout(() => { if (armed === 'sell:' + k) { armed = null; say(''); paint(); } }, 3500);
+    return;
+  }
   armed = null;
   const j = await call('sell', { item: k, n: 1 });
   if (j) say('Продано: ' + nameOf(k) + ' — +' + fmt(j.gain) + ' Ls.', 'good');
@@ -379,12 +396,21 @@ function openStash(t) {
 }
 function closeStash() {
   if (box.hidden) return;
-  box.hidden = true; armed = null; hideGarage();
+  if (kitTimer) { clearTimeout(kitTimer); sendKit(); }
+  box.hidden = true; armed = null; hideGarage(); garCanvas = null;
   if (opener && opener.focus) opener.focus({ preventScroll: true });
 }
 $('stashClose').onclick = closeStash;
 box.addEventListener('click', e => { if (e.target === box) closeStash(); });
-box.addEventListener('keydown', e => e.stopPropagation());   // the keys of the panel do not walk the player
+box.addEventListener('keydown', e => {
+  e.stopPropagation();
+  if (e.key !== 'Tab') return;
+  const list = [...box.querySelectorAll('button:enabled:not([tabindex="-1"]), .gar-car')].filter(el => el.getClientRects().length);
+  const first = list[0], last = list[list.length - 1];
+  if (e.shiftKey ? (e.target === first || e.target.matches('.panel')) : e.target === last) {
+    e.preventDefault(); (e.shiftKey ? last : first).focus();
+  }
+});
 window.addEventListener('keydown', e => { if (e.code === 'Escape' && !box.hidden) { e.preventDefault(); e.stopImmediatePropagation(); closeStash(); } }, true);
 $('bStashStart').onclick = () => openStash('kit');
 $('bStashLobby').onclick = () => openStash('kit');

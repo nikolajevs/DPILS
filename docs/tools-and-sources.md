@@ -8,7 +8,6 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
-| Codex | codex/warehouse-ui | Интерфейс склада и магазина | src/game/stash.js, src/style.css, index.html, docs/game.md |
 
 ## Автономный цикл улучшений
 
