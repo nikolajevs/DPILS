@@ -4,6 +4,7 @@ import { STATE } from '../core/state.js';
 import { hb, sh } from '../core/util.js';
 import { COL } from './data.js';
 import { terrainH } from './terrain.js';
+import * as N from './vidzemes-north.mjs';
 import * as K from './karklu-profile.mjs';
 import { TX, TZ, path, railD, railH, roadH } from './vidzemes-profile.mjs';
 
@@ -11,7 +12,7 @@ const onVidzemes = pts => pts.length === 4 && Math.hypot(pts[0] + 1052.6, pts[1]
 const concrete = hb('#aaa79c'), steel = hb('#48595b'), rim = hb('#798986'), dark = hb('#363b39');
 
 // In the deck frame used by the track, so the underside and its collision follow the same grade.
-function railUnderpass(b, B, karklu) {
+function railUnderpass(b, B, { karklu, twin }) {
   const { L, pts } = B, end = L / 2, TX = (pts[2] - pts[0]) / L, TZ = (pts[3] - pts[1]) / L;
   const railPoint = (s, d) => [pts[0] + (s + end) * TX - d * TZ, pts[1] + (s + end) * TZ + d * TX];
   const sleepers = Math.floor((end + 1.8) / 0.6), posts = Math.round(end / 1.65), ribs = Math.floor(end / 1.48);
@@ -26,19 +27,21 @@ function railUnderpass(b, B, karklu) {
   }
   // The terrain colour pass does not write depth. Carry the solid bed beyond both seats
   // so the backs of the wings cannot show through the ballast from above.
-  beam(0, 0, L + 4, 4.52, -0.34, -0.08, concrete, true);
+  beam(0, 0, L + 4, twin ? 4.4 : 4.52, -0.34, -0.08, concrete, true);
   beam(0, 0, L + 4, 3.8, -0.085, -0.012, hb('#80786e'));
   for (let k = -sleepers; k <= sleepers; k++) beam(k * 0.6, 0, 0.24, 2.5, -0.015, 0.046, hb('#66574b'));
   for (const side of [-1, 1]) {
-    const d = 2.13 * side;
-    beam(0, d, L, 0.3, -0.28, 0.16, concrete);
-    for (const h of [0.47, 0.79, 1.12]) beam(0, d, L, 0.055, h, h + 0.055, steel);
-    for (let k = -posts; k <= posts; k++) beam(k * (end - 0.1) / posts, d, 0.08, 0.08, 0.16, 1.12, steel);
     // Riveted plate girders, with transverse stiffeners and a striped clearance board on each approach.
     const g = 1.79 * side;
     beam(0, g, L, 0.18, -1.02, -0.34, steel);
     for (const h of [-1.1, -0.43]) beam(0, g, L, 0.48, h, h + 0.09, rim, true);
     for (let k = -ribs; k <= ribs; k++) beam(k * 1.48, g, 0.085, 0.42, -1.02, -0.42, rim);
+    // The two tracks run in opposite directions. Only the outside edges have parapets.
+    if (twin && side < 0) continue;
+    const d = 2.13 * side;
+    beam(0, d, L, 0.3, -0.28, 0.16, concrete);
+    for (const h of [0.47, 0.79, 1.12]) beam(0, d, L, 0.055, h, h + 0.055, steel);
+    for (let k = -posts; k <= posts; k++) beam(k * (end - 0.1) / posts, d, 0.08, 0.08, 0.16, 1.12, steel);
     // The skew crossing at Kārklu needs a board over each carriageway.
     for (const center of karklu ? [(-5.4 - side * 1.1) / TZ, (6 - side * 1.1) / TZ] : [0]) {
       beam(center, 2.04 * side, 5.3, 0.06, -0.95, -0.46, dark);
@@ -54,10 +57,11 @@ function railUnderpass(b, B, karklu) {
     wallTopSet(id, id + 1, Math.max(B.H0, B.H1) + 1.175);
   }
   for (let k = 2 - ribs; k <= ribs - 2; k++) beam(k * 1.48, 0, 0.16, 3.46, -0.87, -0.34, steel, true);
+  if (twin === -1) return;   // shared abutments
   const deck = STATE.GBC;
   STATE.GBC = (x, y, z) => -terrainH(x, z);
   if (karklu) medianPier(b, railPoint, (B.H0 + B.H1) / 2);
-  for (const side of [-1, 1]) wing(b, karklu ? karkluWing(side) : vidzemesWing(side));
+  for (const side of [-1, 1]) wing(b, twin ? northWing(side) : karklu ? karkluWing(side) : vidzemesWing(side));
   STATE.GBC = deck;
 }
 
@@ -120,6 +124,18 @@ function vidzemesWing(side) {
     const foot = roadH(x, z), seat = railH((ax + 1049.95) * TX + (az + 398.35) * TZ);
     const top = foot + 0.32 + (seat - 0.56 - foot - 0.32) * Math.min(1, (12 - d) / 8.5);
     stations.push({ at, foot, top, ax, az, dx, dz, nx, nz });
+  }
+  return stations;
+}
+
+function northWing(side) {
+  const stations = [];
+  for (let az = -1047; az <= -1007; az++) {
+    const ax = N.face(az, side), offset = N.across(ax, az);
+    if (Math.abs(offset) > 15.2) continue;
+    const at = (w, y) => [ax + side * w, y, az];
+    const foot = N.roadH(az), top = foot + 0.46 + (N.railH(N.along(ax, az)) - foot - 0.98) * N.shoulder(offset);
+    stations.push({ at, foot, top, ax, az, dx: 0, dz: 1, nx: side, nz: 0 });
   }
   return stations;
 }
