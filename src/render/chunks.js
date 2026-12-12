@@ -27,9 +27,9 @@ import { nearOnly } from './near.js';
    tile of 1.5 km in view was drawn whole, mostly behind the eye or to its side: at the spawn of the training (by
    Vienības nams) the plain geometry of the landmarks alone was ≈ 850 thousand triangles of a phone's frame, and on a
    laptop with Iris Xe these tiles held 4.6 million triangles of «низкая» even with the distances of «минимум». The pieces stay batched (src/render/batch.js: more ranges in the same call),
-   and most tiles now keep their indices in 16 bits. The layers painted without depth that share their place in the
-   painting order with another (the paving, the asphalt) are not batched — every tile of theirs is a draw call of its
-   own, so they keep the 1.5 km tiles; a layer alone in its place is batched and cut fine, and so is a material drawn
+   and most tiles now keep their indices in 16 bits. Layers painted without depth that share their renderOrder
+   may still need a separate draw per tile (batch.js checks the material and the split mesh once the tiles exist),
+   so they keep the 1.5 km tiles. A layer alone in its place is cut fine, and so is a material drawn
    only near (userData.nearOnly: the street markings), registered for src/render/near.js. A computer with a video card
    of its own keeps the 1.5 km tiles (its shadow cascades see far, and its frame is not bound by the triangles). */
 const CHUNK = 1500, FINE = 500, MIN_TRIS = 40000;

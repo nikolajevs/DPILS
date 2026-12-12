@@ -27,7 +27,7 @@ import { itemsOf, releaseOnUpload } from './release.js';
    tiles is built in world coordinates), with one material of three's own kind (not a ShaderMaterial), indexed static
    geometry without groups, morphs or draw ranges, no callbacks of their own. Pieces painted over each other without
    depth (transparent, or not writing depth) keep their order: such a material is batched only if no other object of
-   that kind shares its renderOrder, so the batch is drawn where its pieces were.
+   that kind shares its renderOrder, or for non-overlapping tiles of a single opaque layer sorted by material below.
    A stand-in that is moved after all (the safety net of src/render/static-world.js finds it) gets its geometry back
    from the batch and is drawn on its own again: unbatch.
 
@@ -51,6 +51,14 @@ const IDENT = new THREE.Matrix4(), BOX = new THREE.Box3(), SPH = new THREE.Spher
 const O3 = THREE.Object3D.prototype;
 const moving = o => o === sky || o.isLight || o.isCamera || o.userData.moves || o.userData.moverR !== undefined;   // as src/render/static-world.js
 const layered = m => m.transparent || !m.depthWrite || !m.depthTest;
+// In three's opaque list material.id precedes depth. Pavement and markings can therefore share renderOrder
+// with a different material: replacing all the non-overlapping tiles of one split mesh by a batch cannot
+// change which layer is painted first. Transparent and transmissive draws sort by depth instead.
+function separateLayer(list) {
+  const { material, parent } = list[0];
+  if (material.transparent || material.transmission || !parent.isMesh || parent.layers.mask || parent.children.length !== list.length) return false;
+  return list.every(o => o.parent === parent);
+}
 // the attributes a piece brings: a batch takes those of its first piece, the others must have the same
 const sig = g => Object.keys(g.attributes).sort().map(n => { const a = g.attributes[n]; return n + ':' + a.itemSize + (a.normalized ? 'n' : '') + a.array.constructor.name; }).join(',');
 
@@ -117,6 +125,14 @@ async function batchStatic(before) {
   scene.updateMatrixWorld(true);
   // what stands still, by material and draw settings; and the renderOrders of what is painted without depth
   const groups = new Map(), orders = new Map(), keep = new Set();
+  const noteLayer = (o, m, key) => {
+    if (!layered(m)) return;
+    let order = orders.get(o.renderOrder);
+    if (!order) orders.set(o.renderOrder, order = new Map());
+    let parts = order.get(m);
+    if (!parts) order.set(m, parts = new Set());
+    parts.add(key);
+  };
   const walk = o => {
     if (moving(o)) return;   // and what hangs on it
     if (o.material) {
@@ -124,10 +140,10 @@ async function batchStatic(before) {
       if (fits(o)) {
         const m = o.material, k = [m.id, o.renderOrder, o.castShadow, o.receiveShadow, o.frustumCulled, o.customDepthMaterial ? o.customDepthMaterial.id : 0, o.customDistanceMaterial ? o.customDistanceMaterial.id : 0, sig(o.geometry)].join('|');
         let G = groups.get(k); if (!G) groups.set(k, G = { k, list: [] }); G.list.push(o);
-        if (layered(m)) { const s = orders.get(o.renderOrder) || new Set(); s.add(k); orders.set(o.renderOrder, s); }
+        noteLayer(o, m, k);
       } else if (o.layers.mask) {   // (a mesh cut into tiles is not drawn itself: src/render/chunks.js)
         if (o.geometry) keep.add(o.geometry);   // drawn as it is: its geometry stays
-        if (ms.some(layered)) { const s = orders.get(o.renderOrder) || new Set(); s.add(o); orders.set(o.renderOrder, s); }
+        for (const m of ms) noteLayer(o, m, o);
       }
     }
     for (const c of o.children) walk(c);
@@ -136,7 +152,10 @@ async function batchStatic(before) {
   for (const G of groups.values()) {
     if (G.list.length < 2) continue;
     const m = G.list[0].material, o0 = G.list[0];
-    if (layered(m) && orders.get(o0.renderOrder).size > 1) { STAT.left += G.list.length; continue; }   // shares its place in the painting order
+    if (layered(m)) {
+      const order = orders.get(o0.renderOrder);
+      if (order.get(m).size > 1 || (order.size > 1 && !separateLayer(G.list))) { STAT.left += G.list.length; continue; }
+    }
     // the geometries in the order they are added: each lies after the previous one in the buffers of the batch
     const geos = new Map(); let nv = 0, ni = 0;
     for (const o of G.list) { const g = o.geometry; if (geos.has(g)) continue; if (!g.boundingSphere) g.computeBoundingSphere(); geos.set(g, { id: -1, v0: nv, vn: g.attributes.position.count, i0: ni, in: g.index.count, sphere: g.boundingSphere.clone() }); nv += g.attributes.position.count; ni += g.index.count; }
