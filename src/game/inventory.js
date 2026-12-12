@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { STATE } from '../core/state.js';
 import { P, keys } from './player.js';
 import { terrainH } from '../world/terrain.js';
-import { scene } from '../render/renderer.js';
+import { resumeGame } from './pointer-lock.js';
+import { canvas, scene } from '../render/renderer.js';
 import { worldSpace } from '../render/world-space.js';
 import { addMover } from '../render/lamp-shadows.js';
 import { $ } from '../core/env.js';
@@ -205,7 +206,7 @@ const lent = k => !!(data && data.issued && data.issued[k] > 0);   // a thing th
 const isSight = k => k === 'sight' || k === 'optic';
 
 const box = $('mpInv'), body = $('mpInvBody'), meChip = $('mpInvMe');
-let open = false, data = null, refs = null, hov = null, drag = null, eatClick = false, cardSig = '';
+let open = false, wasLocked = false, data = null, refs = null, hov = null, drag = null, eatClick = false, cardSig = '';
 
 // the counts of the ready belt and what the player carries
 const beltN = k => Math.max(0, (k === 'nade' ? data.nades : k === 'smoke' ? data.smokes : k === 'napalm' ? data.napalms : data.meds) || 0);
@@ -547,18 +548,24 @@ function invTick(now) {
 function openInv() {
   if (open || !data) return;
   open = true; hov = null;
-  if (document.pointerLockElement) document.exitPointerLock();
+  wasLocked = document.pointerLockElement === canvas;
+  if (wasLocked) document.exitPointerLock();
   keys.clear();
   build(); paint();
   box.hidden = false;
   body.focus({ preventScroll: true });   // the panel takes the keys: wheel, touch and the arrows scroll it where it is taller than the screen
   makePics();   // the models shot as pictures, once (inv-icons.js); the SVG stands in meanwhile
 }
-function closeInv() { if (!open) return; open = false; endDrag(); box.hidden = true; }
+function closeInv(resume = true) {
+  if (!open) return;
+  open = false; endDrag(); box.hidden = true;
+  // Restore the mouse only if this panel released it and no other window needs it.
+  if (resume && wasLocked && !document.querySelector('.mp-settings:not([hidden]), .mp-dead:not([hidden]), .mp-end:not([hidden]), .mp-chat.open')) resumeGame();
+}
 const toggleInv = () => (open ? closeInv() : openInv());
 const invOpen = () => open;
 window.addEventListener('keydown', e => { if (e.code === 'Escape' && open) { closeInv(); e.preventDefault(); e.stopImmediatePropagation(); } }, true);
-$('mpInvClose').onclick = closeInv;
+$('mpInvClose').onclick = () => closeInv();
 box.addEventListener('click', e => { if (e.target === box) closeInv(); });
 
 export { KINDS, SLOT_SVG, ITEM_SVG, ABOUT, SHORT, KEY_ORDER, gunTag, setPic, itemName, itemsLine, bindInv, setItems, itemBack, itemTook, clearItems, tickItems, renderInv, invTick, openInv, closeInv, toggleInv, invOpen, addBag, setBags, bagEnd, bagOf, clearBags };

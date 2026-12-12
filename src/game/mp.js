@@ -808,7 +808,7 @@ const transitBot = (id, p, now) => transitReport(id, p.x, p.z, transitHit(p.x, p
 function die(byName, byId, why) {
   carDied();   // out of the seat: the car stays where it stopped
   STATE.mpDead = true; document.body.classList.add('dead'); MP.spec = remotes.has(byId) ? byId : 0;   // watch the one who killed you first
-  MP.dead = true; MP.deadAt = performance.now(); MP.firing = false; MP.scope = false; MP.glAim = false; gun.visible = false; closeInv(); nadeCancel(); punchReset();
+  MP.dead = true; MP.deadAt = performance.now(); MP.firing = false; MP.scope = false; MP.glAim = false; gun.visible = false; closeInv(false); nadeCancel(); punchReset();
   if (document.pointerLockElement) document.exitPointerLock();
   if (stormOn()) { el('mpDead').hidden = true; el('stormDead').hidden = false; }   // one life in the storm: the place comes with 'stormDead', no respawn — the dead watch the end
   else {
@@ -839,7 +839,7 @@ function leaveGame(step = MP.local ? 'train' : 'online') {
   CH.send = null; statEvent('leave'); setWhere('lobby');
   if (document.pointerLockElement) document.exitPointerLock();
   if (!el('mpChatIn').hidden) el('mpChatIn').blur();   // an open chat box closes without taking the mouse back (chat.js)
-  nadeCancel(); NTHROW.at = 0; closeInv(); punchReset(); keys.clear();
+  nadeCancel(); NTHROW.at = 0; closeInv(false); punchReset(); keys.clear();
   if (!big.hidden) closeMap();
   for (const id of [...remotes.keys()]) dropRemote(id);
   carClear();   // the cars of the fight (vehicles.js)

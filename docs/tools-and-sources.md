@@ -8,7 +8,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
-| Codex | codex/inventory-escape | Возврат управления после закрытия инвентаря | src/game/inventory.js, src/game/input.js, src/game/mp.js |
+| Codex | codex/inventory-escape | Возврат управления после закрытия инвентаря | src/game/inventory.js, src/game/input.js, src/game/mp.js, src/game/pointer-lock.js |
 
 ## Автономный цикл улучшений
 
