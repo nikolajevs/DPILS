@@ -17,6 +17,8 @@ import { makeRagdoll } from './ragdoll.js';
    the S.W.A.T. operator (Soldier.glb, the default), the Halo Spartan MKV (Spartan.glb), the alien of the
    Mixamo retexture (Alien.glb) and 2B of NieR:Automata (2B.glb, a 3ds Max biped rig with skirt bones).
    The player picks one in the game panel; the choice rides the join/board messages as its key (CHARS).
+   The bots wear figures of their own that no player can pick (bot: true in CHARS, the server gives them out): the
+   masked fighter in olive (Mask.glb), so a bot is told from a player at a glance.
    All are loaded once, with the city (loadModels of src/game/mp.js); every player gets a clone with its
    own skeleton and mixer. The models keep their original textures, uncoloured: the two teams will get
    their own models later, so no team painting is applied.
@@ -40,14 +42,16 @@ const CHARS = {
   spartan: { file: 'models/Spartan.glb', name: 'Спартанец MKV', height: 2.0, turn: Math.PI },
   alien: { file: 'models/Alien.glb', name: 'Пришелец', height: 1.9, turn: Math.PI },
   '2b': { file: 'models/2B.glb', name: '2B — NieR', height: 1.68, turn: Math.PI },
+  // the bots only: not in the game panel nor in the lobby (CHAR_KEYS), the server puts them on its bots (server/game.mjs)
+  mask: { file: 'models/Mask.glb', name: 'Боец в маске', height: 1.78, turn: Math.PI, bot: true },
 };
-const CHAR_KEYS = Object.keys(CHARS);
+const ALL_CHARS = Object.keys(CHARS), CHAR_KEYS = ALL_CHARS.filter(k => !CHARS[k].bot);   // all the figures; those a player can pick
 const parseChar = s => (typeof s === 'string' && CHARS[s] ? s : '');
 const randomChar = () => CHAR_KEYS[Math.floor(Math.random() * CHAR_KEYS.length)];
 const assets = {};
 // each character on its own: its asset, or null if its file did not come (loadChar)
 const charWait = {};
-for (const key of CHAR_KEYS) { let res; charWait[key] = { p: new Promise(r => { res = r; }), res }; }
+for (const key of ALL_CHARS) { let res; charWait[key] = { p: new Promise(r => { res = r; }), res }; }
 let gunsP = null;
 /* The files of the players are many megabytes (the four characters 8.6 MB, the guns 2.9, the AK of viewmodel.js 3.9)
    and come while the city is built. The lobby needs only the chosen character and the AK in its hands, so these are
@@ -60,14 +64,14 @@ function loadAvatar(first) {
     const k0 = parseChar(first) || 'soldier';
     const head = Promise.all([loadChar1(L, k0), loadAK()]);
     const rest = Promise.race([head, new Promise(r => setTimeout(r, 12000))]);
-    const chars = rest.then(() => Promise.all(CHAR_KEYS.filter(k => k !== k0).map(k => loadChar1(L, k))));
+    const chars = rest.then(() => Promise.all(ALL_CHARS.filter(k => k !== k0).map(k => loadChar1(L, k))));
     // the guns come with the characters; without them the simple rifle is drawn
     const guns = rest.then(() => Promise.all([...new Set(MODEL.guns.filter(Boolean))].map(f => new Promise(r => L.load(f, x => r([f, x.scene]), undefined, () => r([f, null])))))).then(list => {
       const by = Object.fromEntries(list); return MODEL.guns.map((f, i) => level((f && by[f]) || null, MODEL.gunAxes[i]));
     });
     return Promise.all([head, chars, guns]).then(([, , g]) => { for (const k in assets) assets[k].guns = g; return assets.soldier || null; });
   });
-  gunsP.catch(() => { for (const k of CHAR_KEYS) charWait[k].res(null); });   // no decoder: no character will come
+  gunsP.catch(() => { for (const k of ALL_CHARS) charWait[k].res(null); });   // no decoder: no character will come
   return gunsP;
 }
 // one character's file: its asset ready for makeAvatar, null if it did not come
@@ -461,4 +465,4 @@ const gunSource = i => { const a = ready(); return (a && a.guns && a.guns[i]) ||
 // a ready gun for the viewmodel of the player himself (a clone in metres, the muzzle along +z), or null before the files have come
 function gunModel(i) { const a = ready(); return a && a.guns && a.guns[i] ? readyGun(a.guns[i], MODEL.gunLen[i], MODEL.gunYaw[i], MODEL.gunM[i]) : null; }
 
-export { MODEL, CHARS, CHAR_KEYS, gunModel, gunSource, hasChar, loadAvatar, loadChar, makeAvatar, parseChar, randomChar, ready };
+export { MODEL, CHARS, CHAR_KEYS, ALL_CHARS, gunModel, gunSource, hasChar, loadAvatar, loadChar, makeAvatar, parseChar, randomChar, ready };
