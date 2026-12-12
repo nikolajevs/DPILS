@@ -19,6 +19,7 @@ import { treeRoom } from './tree-room.js';
 import { inParking } from '../landmarks/parking.js';
 import { std } from '../render/materials.js';
 import { R, loadInto, mkCanvas } from '../render/textures.js';
+import { CUT, JN } from './cutting.js';
 import { terrainH } from './terrain.js';
 import { U, renderer, scene, terrUniforms } from '../render/renderer.js';
 import { LITE } from '../render/device.js';
@@ -369,6 +370,23 @@ async function buildTrees() {
     [-1078, -1041, 0.33], [-1075.5, -1043, 0.43], [-1074.6, -1046.5, 0.54], [-1072, -1046, 0.32],
     [-1116, -1116, 0.55], [-1119.5, -1120, 0.66], [-1116, -1122, 0.32], [-1118, -1124, 0.39],
     [-1088, -1137, 0.49], [-1086, -1140, 0.33], [-1085, -1144, 0.62], [-1087, -1147, 0.38]];
+  // Latgales: groups on the shoulders, with gaps at the paths and the four decks.
+  if (CUT.ok) for (const side of [-1, 1]) {
+    const p = CUT.ax;
+    for (let k = 18 + side * 2; k < CUT.cum.length - 12; k += 6 + Math.floor(rnd(k, 32) * 5)) {
+      const dx = (p[2 * k + 2] - p[2 * k - 2]) / 10, dz = (p[2 * k + 3] - p[2 * k - 1]) / 10;
+      const bank = 23 + rnd(k, 33) * 5;
+      for (let j = -3; j <= 3; j++) {
+        const a = j * 2.45 + rnd(k, j + 4), b = side * (bank + 5 * rnd(k, 20 + j) - 2);
+        const x = p[2 * k] + dx * a - dz * b, z = p[2 * k + 1] + dz * a + dx * b;
+        const tree = j === 0 || (j === 2 && rnd(k, 51) < 0.4);
+        if (onRoad(x, z, tree ? 3 : 1.8) || inBuilding(x, z) || inParking(x, z)) continue;
+        if (JN.some(J => Math.abs((x - J.S[0]) * J.n[0] + (z - J.S[1]) * J.n[1]) < J.hw + 5)) continue;
+        if (Math.abs(terrainH(x + 1, z + 1) - terrainH(x - 1, z - 1)) > 1.8) continue;
+        banks.push([x, z, (tree ? 0.49 : 0.25) + rnd(k, j + 40) * 0.18]);
+      }
+    }
+  }
   banks.forEach(([x, z, sc], i) => { add(x, z, sc > 0.45 ? 2 : 1, sc, rnd(i, 22), sc > 0.45 ? sc : sc * 0.52); HAND.push(x, z); });
   // by the garden of the Unity House: the two horse chestnuts (the lidar took them for spruces) and the columnar row
   VR_TREES.forEach(([x, z, type, r, h], k) => { const g = hi[type].userData; add(x, z, type, r / g.R, rnd(k, 17), h / g.H); HAND.push(x, z); });

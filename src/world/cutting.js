@@ -69,7 +69,7 @@ const cutTouches = bb => CUT.ok && bb[2] >= CUT.bb[0] && bb[0] <= CUT.bb[2] && b
 const jnDeck = (J, s) => { const f = Math.max(0, Math.min(1, s / J.L)); return J.h0 === undefined ? terrainH(J.S[0], J.S[1]) + (terrainH(J.N[0], J.N[1]) - terrainH(J.S[0], J.S[1])) * f : J.h0 + (J.h1 - J.h0) * f - TERR.ref; };
 
 // the height of the profile of the cutting at the axis point nearest (x, z), above the reference like terrainH
-function cutProfile(x, z) { return cutH(cutLocal(x, z)[0]) - TERR.ref; }
+function cutProfile(x, z) { if (!CUT.ok) return terrainH(x, z); return cutH(cutLocal(x, z)[0]) - TERR.ref; }
 // the unit vector from (x, z) towards the axis, and the distance to it
 function cutInward(x, z) { const [, d, ax, az] = cutLocal(x, z); return d > 1e-6 ? [(ax - x) / d, (az - z) / d, d] : [0, 0, 0]; }
 
