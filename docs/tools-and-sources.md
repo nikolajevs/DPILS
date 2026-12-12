@@ -8,6 +8,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
+| Codex | codex/lobby-1212 | Интерфейс лобби | index.html, src/style.css, src/ui/lobby.js, src/ui/start.js, docs/game.md |
 
 ## Автономный цикл улучшений
 
