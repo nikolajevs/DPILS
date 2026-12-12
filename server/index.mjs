@@ -82,7 +82,7 @@ const BOTS_MIN = Math.max(0, Math.min(63, Math.round(+(process.env.BOTS_MIN ?? 3
 const BOTS_N = BOTS_ENV === '0' ? 0 : Math.max(BOTS_MIN, Math.min(63, Math.round(+BOTS_ENV) || 0));
 const games = Array.from({ length: N_SERVERS }, (_, i) => {
   const off = (i * STEP_MS) % DAY_LEN;
-  const g = createGame({ id: i + 1, board: LB, accounts: ACC, clans, world: WORLD, win: +process.env.WIN_SCORE || 0, name: N_SERVERS > 1 ? BASE_NAME + ' ' + (i + 1) : BASE_NAME, arena: ARENAS[process.env.ARENA] || null, hubs: BOT_HUBS, level: process.env.BOT_LEVEL || 'normal',
+  const g = createGame({ id: i + 1, phase: i / N_SERVERS, board: LB, accounts: ACC, clans, world: WORLD, win: +process.env.WIN_SCORE || 0, name: N_SERVERS > 1 ? BASE_NAME + ' ' + (i + 1) : BASE_NAME, arena: ARENAS[process.env.ARENA] || null, hubs: BOT_HUBS, level: process.env.BOT_LEVEL || 'normal',
     day: process.env.DAY_MIN === '0' ? null : { len: DAY_LEN, offset: off }, match: process.env.MATCH === 'off' ? null : { len: DAY_LEN, offset: off }, events: EVENTS, mod: MOD, stash: STASH, onChat });
   for (let k = 0; k < BOTS_N; k++) g.addBot();
   return g;
