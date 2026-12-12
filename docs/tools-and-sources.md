@@ -8,6 +8,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
+| Claude (админка) | claude/admin-panel-update-d41186 | Админка: склад и гараж аккаунтов, рюкзаки и районы ботов | server/admin.mjs, server/admin.html, server/stash.mjs, tools/admin-test.mjs |
 
 ## Автономный цикл улучшений
 
