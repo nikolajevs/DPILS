@@ -28,7 +28,7 @@ import { MIRROR } from './render/mirror.js';
 import { RAIN_COVER } from './render/rain-cover.js';
 import { STATIC_WORLD, freezeWorld } from './render/static-world.js';
 import './render/programs.js';
-import { BATCH, batchStatic } from './render/batch.js';
+import { BATCH, TERRAIN_MARGIN, batchStatic } from './render/batch.js';
 import { RELEASE, releaseCanvases } from './render/release.js';
 import { SHRINK, shrinkCanvases } from './render/shrink.js';
 import { splitBigMeshes } from './render/chunks.js';
@@ -135,7 +135,7 @@ const step = (key, text, share = 1, reported = false) => {
     await step('split', 'Делю землю и улицы на участки…'); await splitBigMeshes(scene);   // the meshes over the whole city, cut into tiles that can be culled (src/render/chunks.js)
     if (TERR.on) {
       const ms = []; scene.traverse(o => { if (o.isMesh && o.frustumCulled && o.geometry) ms.push(o); });
-      for (const o of ms) { if (due()) await pause(); const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); if (g.boundingSphere && !g.userData.terrGrown) { g.boundingSphere.radius += 70; g.userData.terrGrown = true; } }
+      for (const o of ms) { if (due()) await pause(); const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); if (g.boundingSphere && !g.userData.terrGrown) { g.boundingSphere.radius += TERRAIN_MARGIN; g.userData.terrGrown = true; } }
     }
     await batchStatic(before);   // the still pieces of one material drawn by one call each (src/render/batch.js)
     // the players and the guns join the scene for the warm-up: the game starts with them ready (a minute at most for slow files)
