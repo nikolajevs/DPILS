@@ -166,6 +166,8 @@ try {
   ok(dbg.env.ADMIN_PASS === '(задан)' && !JSON.stringify(dbg).includes('test-admin-pass'), 'the environment is whitelisted, the password never leaves');
   ok(dbg.match && typeof dbg.match.roster === 'number' && dbg.match.doorAt > 0 && (dbg.storm === null || typeof dbg.storm.pi === 'number'), 'the match debug: the roster and the door; the storm either absent or described');   // the match runs by the wall clock: the test may land in its storm
   ok((await api('players')).j.rows.length === 2 && (await api('players')).j.rows.every(r => r.bot), 'the players: two bots');
+  ok(Array.isArray(dbg.world.bags) && dbg.world.hubs.reduce((n, h) => n + h.n, 0) === dbg.world.bots && typeof ov.j.bags === 'number' && ov.j.counts.stash === 0, 'the debug picture: the backpacks on the field and the bots by district; the overview counts the stashes', JSON.stringify(dbg.world.hubs));
+  ok((await api('players')).j.rows.every(r => typeof r.hub === 'string' && r.hub), 'every bot of the open city names its district', JSON.stringify((await api('players')).j.rows.map(r => r.hub)));
   ok((await api('bots', { method: 'POST', body: { n: 4 } })).j.bots === 4 && (await api('bots', { method: 'POST', body: { n: 1 } })).j.bots === 1, 'the bots set to 4 and back to 1');
   ok((await api('no-such-door')).status === 404, 'an unknown door is a 404');
 
@@ -349,6 +351,25 @@ try {
   ok((await req('/stash', { method: 'POST', body: { key: reg.j.key, op: 'get' } })).j.coins === 12345, 'the stash of the account has the new balance');
   ok((await api('accounts/coins', { method: 'POST', body: { name: 'Аня', add: 'abc' } })).status === 400, 'a sum that is not a number is refused');
   ok((await api('accounts/coins', { method: 'POST', body: { name: 'Нетакого', add: 5 } })).status === 404, 'no account, no coins');
+  // the stash window: what the account owns, the catalog, give and take things and cars (POST /accounts/items)
+  const sw = (await api('accounts/stash?name=' + encodeURIComponent('аня'))).j;
+  ok(sw.ok && sw.name === 'Аня' && sw.coins === 12345 && sw.catalog.some(c => c.key === 'a5' && c.group === 'ammo' && c.name === 'Патроны к M4A1') && sw.catalog.some(c => c.key === 'car_e60' && c.max === 1) && Array.isArray(sw.fight) && !JSON.stringify(sw).includes(reg.j.key), 'the stash window reads the account: coins, catalog with ammo and cars, no key', JSON.stringify(sw).slice(0, 300));
+  ok((await api('accounts/stash?name=' + encodeURIComponent('Нетакого'))).status === 404, 'no account, no stash');
+  const gi = (await api('accounts/items', { method: 'POST', body: { name: 'Аня', key: 'a2', add: 7 } })).j;
+  ok(gi.ok && gi.n === 7 && gi.add === 7 && gi.items.a2 === 7, 'the admin gives boxes of rounds', JSON.stringify(gi).slice(0, 200));
+  ok((await api('accounts/items', { method: 'POST', body: { name: 'Аня', key: 'a2', add: -100 } })).j.n === 0, 'taking more than there is leaves none');
+  ok((await api('accounts/items', { method: 'POST', body: { name: 'Аня', key: 'optic', set: 5000 } })).j.n === 999, 'a count is capped at 999');
+  const gc = (await api('accounts/items', { method: 'POST', body: { name: 'Аня', key: 'car_e60', add: 3 } })).j;
+  ok(gc.ok && gc.n === 1 && gc.add === 1, 'a car is given once: the garage holds one of each');
+  ok((await req('/stash', { method: 'POST', body: { key: reg.j.key, op: 'get' } })).j.items.car_e60 === 1, 'the player sees the given car in the garage');
+  const kitCar = (await api('accounts/stash?name=Аня')).j.kit.car;
+  if (kitCar) {
+    const tk = (await api('accounts/items', { method: 'POST', body: { name: 'Аня', key: kitCar, set: 0 } })).j;
+    ok(tk.n === 0 && tk.kit.car === null, 'taking the car of the kit leaves the kit without a car', JSON.stringify(tk.kit));
+  }
+  ok((await api('accounts/items', { method: 'POST', body: { name: 'Аня', key: 'g99', add: 1 } })).status === 400, 'an unknown thing is refused');
+  ok((await api('accounts/items', { method: 'POST', body: { name: 'Аня', key: 'med', add: 'abc' } })).status === 400, 'a count that is not a number is refused');
+  ok((await api('accounts/items', { method: 'POST', body: { name: 'Нетакого', key: 'med', add: 1 } })).status === 404, 'no account, no things');
   // the leaderboard: the join wrote the profile
   let board = (await api('board')).j;
   const prof = board.rows.find(r => r.name === 'Аня');
