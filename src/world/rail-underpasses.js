@@ -56,8 +56,31 @@ function railUnderpass(b, B, karklu) {
   for (let k = 2 - ribs; k <= ribs - 2; k++) beam(k * 1.48, 0, 0.16, 3.46, -0.87, -0.34, steel, true);
   const deck = STATE.GBC;
   STATE.GBC = (x, y, z) => -terrainH(x, z);
+  if (karklu) medianPier(b, railPoint, (B.H0 + B.H1) / 2);
   for (const side of [-1, 1]) wing(b, karklu ? karkluWing(side) : vidzemesWing(side));
   STATE.GBC = deck;
+}
+
+// The 4.5 m grass median takes the middle bearing. The stem runs along the road,
+// with the cap skewed across it under the two girders.
+function medianPier(b, railPoint, h) {
+  const [x, z] = railPoint(0, 0), base = K.roadH(x), cap = h - 1.08;
+  const [u, v] = railPoint(0, 1);
+  box(b, x, z, 1, 0, 2.26, 0.63, base - 0.25, base + 0.38, dark);
+  box(b, x, z, 1, 0, 2.1, 0.5, base + 0.38, cap - 0.4, concrete);
+  box(b, x, z, u - x, v - z, 2.3, 0.68, cap - 0.48, cap, rim);
+  for (const side of [-1, 1]) {
+    const end = x + side * 2.11;
+    box(b, end, z, 1, 0, 0.025, 0.33, base + 0.78, base + 2.54, dark);
+    for (let i = 0; i < 4; i++) {
+      const y = base + 0.82 + i * 0.4, a = end + side * 0.03;
+      polyA(b, [[a, y, z - 0.3], [a, y + 0.3, z + 0.3], [a, y + 0.48, z + 0.3], [a, y + 0.18, z - 0.3]],
+        hb('#f2dc8a'), side, 0, 0);
+    }
+  }
+  const id = COL.s.length / 6;
+  COL.add(x - 1.7, z, x + 1.7, z, 0.59, 0);
+  wallTopSet(id, id + 1, cap);
 }
 
 // Cast panels follow the back of each walk around the bend. The same stations define the solid faces.
