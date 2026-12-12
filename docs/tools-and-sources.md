@@ -8,7 +8,6 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
-| Codex | codex/start-panorama | Стартовый экран и адаптивная вёрстка | index.html, src/style.css, src/ui/startfx.js, vite.config.mjs, текстура, docs/game.md |
 
 ## Автономный цикл улучшений
 

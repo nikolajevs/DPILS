@@ -55,11 +55,11 @@
     <div class="load-row"><span class="progress" id="progress">Загружаю город…</span><b class="load-pct" id="loadPct">0&#8239;%</b></div>
     <div class="load-bar" aria-hidden="true"><i id="loadFill"></i></div>
   </div>
+  <div class="home-art" aria-hidden="true">
+    <img src="./textures/start-daugavpils.webp" alt="" fetchpriority="low" vite-ignore>
+    <span class="coords"><svg viewBox="0 0 24 24"><path d="M12 22S4 14 4 9a8 8 0 1 1 16 0c0 5-8 13-8 13Z"/><circle cx="12" cy="9" r="3"/></svg>55.87° N &nbsp; 26.54° E</span>
+  </div>
   <div class="panel card" id="startCard" data-step="home" hidden>
-    <div class="home-art" aria-hidden="true">
-      <img src="./textures/start-daugavpils.webp" alt="" fetchpriority="low" vite-ignore>
-      <span class="coords"><svg viewBox="0 0 24 24"><path d="M12 22S4 14 4 9a8 8 0 1 1 16 0c0 5-8 13-8 13Z"/><circle cx="12" cy="9" r="3"/></svg>55.87° N &nbsp; 26.54° E</span>
-    </div>
     <header class="home-title">
       <div class="eyebrow">Онлайн-арена в реальном городе</div>
       <h1>
@@ -87,8 +87,8 @@
     <div class="step-home" id="stepHome">
       <div class="choices">
         <button class="choice main" id="go" hidden><i class="ch-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z" fill="currentColor" stroke="none"/></svg></i><b>Вернуться в игру</b><span>бой продолжится с того же места</span></button>
-        <button class="choice main" id="chTrain" type="button" disabled><i class="ch-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/></svg></i><b>Тренировка с ботами</b><span>Карта, сложность и время суток на выбор</span></button>
-        <button class="choice" id="chOnline" type="button" disabled><i class="ch-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3.5 3.8 3.5 14.2 0 18M12 3c-3.5 3.8-3.5 14.2 0 18"/></svg></i><div class="ch-title"><b>Играть онлайн</b><em class="ch-badge" id="chOnlineBadge" hidden></em></div><span>Новый раунд каждые 30 минут</span></button>
+        <button class="choice main" id="chTrain" type="button" disabled><i class="ch-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/></svg></i><b>Тренировка с ботами</b><span>Выберите карту, сложность и время суток</span></button>
+        <button class="choice" id="chOnline" type="button" disabled><i class="ch-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3.5 3.8 3.5 14.2 0 18M12 3c-3.5 3.8-3.5 14.2 0 18"/></svg></i><span class="ch-title"><b>Играть онлайн</b><em class="ch-badge" id="chOnlineBadge" hidden></em></span><span>Новый раунд каждые 30 минут</span></button>
       </div>
       <div class="home-player">
         <div class="acct"><i class="acct-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-4 5-5.5 8-5.5s6.5 1.5 8 5.5"/></svg></i><span id="acctState">Аккаунт обязателен: создайте его или войдите, чтобы играть.</span><button class="btn" id="bAuth" type="button">Войти / регистрация</button></div>
