@@ -8,7 +8,6 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
-| Claude (32 бота) | claude/32-bots-spawn-locations-d4e352 | 32 бота на сервер, районы появления ботов по городу | server/index.mjs, server/game.mjs, server/combat.mjs, server/bots.mjs, docs/game.md |
 
 ## Автономный цикл улучшений
 
