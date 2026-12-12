@@ -94,7 +94,7 @@ export function createBrain(g) {
     if (roam() !== roamMemo) { roamMemo = roam(); memos.clear(); }   // the storm opened (or closed) the field: the cells are judged anew
     if (g.areaRev !== areaRevMemo) { areaRevMemo = g.areaRev; memos.clear(); }   // the field was swapped: the cells are judged anew
     const a = cur || g.area, mk = roam() ? 'roam' : a.cx + ',' + a.cz + ',' + a.r;
-    let okMemo = memos.get(mk); if (!okMemo) { if (memos.size > 8) memos.clear(); okMemo = new Map(); memos.set(mk, okMemo); }
+    let okMemo = memos.get(mk); if (!okMemo) { if (memos.size > 16) memos.clear(); okMemo = new Map(); memos.set(mk, okMemo); }
     if (okMemo.size > 200000) okMemo.clear();   // the storm roams the whole city: the memo must not grow without bound
     const k = (i + 4096) * 8192 + (j + 4096); let v = okMemo.get(k); if (v !== undefined) return v;
     const x = i * CELL + CELL / 2, z = j * CELL + CELL / 2, h = 1.8;
