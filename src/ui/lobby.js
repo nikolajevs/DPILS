@@ -6,6 +6,9 @@ import { lastServer, serverHttp, serverPick, setServerPick } from '../game/serve
 import { STATE } from '../core/state.js';
 import { $, reduceMotion } from '../core/env.js';
 import { TOUCH } from '../render/device.js';
+import { ARENAS } from '../../server/arenas.mjs';
+import { PLACES } from './places.js';
+import { drawArena } from './map.js';
 
 /* ---------- the lobby (src/ui/start.js opens it once a game mode is chosen) ----------
    The settings of the fight stand beside a live preview of the chosen character: the same ready model the game
@@ -53,20 +56,20 @@ function ensureRenderer() {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, TOUCH ? 1 : 1.75));   // a touch screen: one pixel per CSS pixel, as the city («низкая»)
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.12;
+  renderer.toneMappingExposure = 1.45;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;   // the soft one is gone from three (r18x), it fell back to this with a warning
   scene = new THREE.Scene();
   camera = new THREE.PerspectiveCamera(32, 1, 0.1, 40);
-  scene.add(new THREE.HemisphereLight(0x9db8d9, 0x14100c, 0.5));
+  scene.add(new THREE.HemisphereLight(0xc3deff, 0x615141, 1.05));
   const key = new THREE.DirectionalLight(0xffe2b8, 2.4);
   key.position.set(2.6, 4.5, 3.4); key.castShadow = true;
   key.shadow.mapSize.set(1024, 1024);
   const sc = key.shadow.camera; sc.left = -2.2; sc.right = 2.2; sc.top = 2.6; sc.bottom = -1; sc.near = 1; sc.far = 12;
   key.shadow.bias = -0.0004; key.shadow.normalBias = 0.02;
   scene.add(key);
-  const rim = new THREE.DirectionalLight(0x7fb2ff, 1.4); rim.position.set(-3.2, 2.6, -3.0); scene.add(rim);
-  const fill = new THREE.DirectionalLight(0xffffff, 0.3); fill.position.set(-2, 1.2, 2.6); scene.add(fill);
+  const rim = new THREE.DirectionalLight(0x95c6ff, 3.2); rim.position.set(-3.2, 2.6, -3.0); scene.add(rim);
+  const fill = new THREE.DirectionalLight(0xffffff, 1.2); fill.position.set(-2, 1.2, 2.6); scene.add(fill);
   // the pedestal: a dark metal disc with a team-coloured ring and a soft glow on the floor
   const ped = new THREE.Group();
   const base = new THREE.Mesh(new THREE.CylinderGeometry(0.92, 1.0, 0.1, 48), worldSpace(new THREE.MeshStandardMaterial({ color: 0x1c232e, roughness: 0.5, metalness: 0.75 })));
@@ -171,7 +174,7 @@ function showChar(key) {
   figure(key).then(a => {
     if (my !== want) return;   // another character was chosen meanwhile
     if (!a) { put(null); avKey = ''; fallback('Модель не загрузилась — в бою будет запасная фигура.'); return; }
-    if (av !== a) yaw = Math.PI;   // the new character faces the visitor
+    if (av !== a) { yaw = Math.PI + .35; idleAt = performance.now(); }
     put(a); $('lobbyFallback').hidden = true;
     portraits();
   });
@@ -193,7 +196,6 @@ function portraits() {
   const rt = new THREE.WebGLRenderTarget(W, H);
   rt.texture.colorSpace = THREE.SRGBColorSpace;
   const cam = new THREE.PerspectiveCamera(30, OW / OH, 0.1, 40);
-  cam.position.set(0.8, 1.4, 4.4); cam.lookAt(0, 1.0, 0);
   const buf = new Uint8Array(W * H * 4);
   const big = document.createElement('canvas'); big.width = W; big.height = H;
   const bctx = big.getContext('2d');
@@ -207,6 +209,9 @@ function portraits() {
     const a = makeAvatar(key); if (!a) return;
     made.push(a);
     a.update(0.016, IDLE);
+    // Frame the head and shoulders, including the taller models.
+    const eye = CHARS[key].height - .12;
+    cam.position.set(0, eye + .08, 1.95); cam.lookAt(0, eye, 0);
     a.root.traverse(o => { if (o.isMesh) o.castShadow = true; });
     await prepare(a.root, cam, rt);
     if (fighting()) return;
@@ -243,9 +248,8 @@ function buildCards() {
   for (const key of CHAR_KEYS) {
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'char-card'; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', 'false');
-    b.innerHTML = `<span class="char-img"><span class="char-ph">${SIL}</span><img alt="" hidden></span><b></b><small></small><span class="char-check">✓</span>`;
+    b.innerHTML = `<span class="char-img"><span class="char-ph">${SIL}</span><img alt="" hidden></span><b></b><span class="char-check" aria-hidden="true">✓</span>`;
     b.querySelector('b').textContent = CHARS[key].name;
-    b.querySelector('small').textContent = (LORE[key] || {}).role || '';
     b.addEventListener('click', () => select(key));
     box.append(b);
     cards[key] = { el: b, img: b.querySelector('img'), ph: b.querySelector('.char-ph') };
@@ -262,7 +266,7 @@ function refresh() {
   for (const k of CHAR_KEYS) {
     const c = cards[k]; if (!c) continue;
     const on = k === key;
-    c.el.classList.toggle('on', on); c.el.setAttribute('aria-checked', String(on));
+    checkRadio(c.el, on);
   }
   const lore = LORE[key] || {};
   $('lobbyCharName').textContent = CHARS[key].name;
@@ -288,11 +292,41 @@ function updateTeam() {
   chip.querySelector('b').textContent = i.label;
 }
 
+// One Tab stop per choice. Arrow keys move the focus and select together.
+function checkRadio(b, on) {
+  b.tabIndex = on ? 0 : -1;
+  b.setAttribute('aria-checked', String(on));
+}
+for (const group of $('play').querySelectorAll('[role="radiogroup"]')) {
+  group.addEventListener('keydown', e => {
+    const buttons = [...group.querySelectorAll('[role="radio"]')], i = buttons.indexOf(e.target);
+    if (i < 0 || e.altKey || e.ctrlKey || e.metaKey) return;
+    const n = buttons.length;
+    const next = { ArrowRight: i + 1, ArrowDown: i + 1, ArrowLeft: i - 1, ArrowUp: i - 1, Home: 0, End: n - 1 }[e.key];
+    if (next == null) return;
+    e.preventDefault();
+    const b = buttons[(next + n) % n];
+    b.focus(); b.click();
+  });
+}
+
+function previewArena() {
+  if (!open || step !== 'train') return;
+  const arena = ARENAS[$('trArena').value], place = PLACES[$('mpSpawn').value];
+  drawArena($('arenaMap'), arena, place);
+  $('arenaInfo').textContent = arena ? 'Радиус арены · ' + arena.r + ' м'
+    : place ? 'Место появления отмечено на карте' : 'Случайное место появления';
+}
+$('trArena').addEventListener('change', previewArena);
+$('mpSpawn').addEventListener('change', previewArena);
+
 /* ---------- the segment buttons over the hidden selects ---------- */
 const painters = [];
 function bindSeg(segId, selId) {
   const seg = $(segId), sel = $(selId);
-  const paint = () => { for (const b of seg.querySelectorAll('button')) b.classList.toggle('on', b.dataset.v === sel.value); };
+  const buttons = seg.querySelectorAll('button');
+  for (const b of buttons) b.setAttribute('role', 'radio');
+  const paint = () => { for (const b of buttons) checkRadio(b, b.dataset.v === sel.value); };
   seg.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
     sel.value = b.dataset.v; sel.dispatchEvent(new Event('change'));
@@ -373,36 +407,40 @@ function paintList(list) {
   for (const v of list) {
     const r = rows.get(v.id), m = v.match, open = isOpen(v), next = clock(left(m.left));
     r.name.textContent = v.name;
-    r.st.textContent = m.phase === 'storm' ? 'шторм' + (v.storm ? ' · ' + v.storm.alive + ' в живых' : '') + ' · новая через ' + next
-      : m.phase === 'over' ? 'итоги · новая через ' + next
-      : open ? 'вход открыт ещё ' + clock(left(m.joinLeft))
-      : 'бой · шторм через ' + clock(left(m.stormIn)) + ' · новая через ' + next;
-    r.n.textContent = v.players + ' игр.' + (v.bots ? ' + ' + v.bots + ' ботов' : '');
+    r.st.textContent = m.phase === 'storm' ? 'Шторм · ' + next
+      : m.phase === 'over' ? 'Итоги · ' + next
+      : open ? 'Вход открыт · ' + clock(left(m.joinLeft))
+      : 'Вход закрыт · ' + next;
+    r.n.textContent = 'Игроки ' + v.players + (v.bots ? ' · Боты ' + v.bots : '');
     r.b.dataset.phase = open ? 'open' : m.phase;
-    r.b.setAttribute('aria-checked', String(v.id === pick));
+    checkRadio(r.b, v.id === pick);
   }
 }
 function paintMatch() {
   const badge = $('chOnlineBadge'), box = $('matchStatus'), txt = $('matchStatusText'), go = $('goPlay');
-  const list = matchLast;
-  if (!list) { badge.hidden = true; box.dataset.phase = ''; $('srvList').hidden = true; txt.textContent = 'Статус раунда недоступен — сервер не ответил'; go.textContent = 'Играть'; return; }
+  const list = matchLast, alt = $('pickOpen');
+  alt.hidden = true;
+  if (!list) { badge.hidden = true; box.dataset.phase = ''; $('srvList').hidden = true; txt.textContent = 'Нет ответа от сервера. Проверим снова через несколько секунд.'; go.textContent = 'Играть'; return; }
   paintList(list);
   const j = list.find(v => v.id === serverPick()) || list[0];
   const m = j.match, next = clock(left(m.left));
-  const open = isOpen(j), people = j.players + (j.bots ? ' + ботов ' + j.bots : '');
-  const label = m.phase === 'storm' ? 'Шторм! ' + (j.storm ? j.storm.alive + ' в живых · ' : '') + 'вход закрыт · следующий раунд через ' + next
-    : m.phase === 'over' ? 'Раунд завершён · следующий через ' + next
-    : open ? 'Идёт бой · вход открыт ещё ' + clock(left(m.joinLeft)) + ' · шторм через ' + clock(left(m.stormIn))
-    : 'Идёт бой · вход закрыт · шторм через ' + clock(left(m.stormIn)) + ' · следующий раунд через ' + next;
-  const other = !open && list.length > 1 && openFirst(list);   // the door of this one is shut, another one is open
-  txt.textContent = (list.length > 1 ? j.name + ': ' : '') + label + ' · игроков: ' + people + (open || m.phase === 'over' ? '' : '. Если вы уже в этом раунде — можно вернуться.') + (other ? ' Вход открыт на сервере «' + other.name + '».' : '');
+  const open = isOpen(j);
+  const label = m.phase === 'over' ? 'Раунд завершён. Новый через ' + next
+    : open ? 'Вход ещё ' + clock(left(m.joinLeft)) + ' · Шторм через ' + clock(left(m.stormIn))
+    : (m.phase === 'storm' ? 'Шторм' + (j.storm ? ' · в живых ' + j.storm.alive : '') : 'Шторм через ' + clock(left(m.stormIn))) + ' · Новый раунд через ' + next + '. Вернуться могут только участники.';
+  txt.textContent = (list.length === 1 ? 'Игроки ' + j.players + ' · Боты ' + (j.bots || 0) + ' · ' : '') + label;
   box.dataset.phase = open ? 'open' : m.phase;
   // the home door: the best of the list — an open door first, then a storm to watch, then the next match
   const best = openFirst(list), storm = list.find(v => v.match.phase === 'storm'), soon = nextFirst(list);
+  if (!open && best) {
+    alt.hidden = false;
+    alt.textContent = 'Выбрать «' + best.name + '»';
+    alt.onclick = () => { pickServer(best.id); rows.get(best.id).b.focus(); };
+  }
   badge.hidden = false;
   badge.textContent = best ? 'вход ' + clock(left(best.match.joinLeft)) : storm ? 'шторм' : 'новая через ' + clock(left(soon.match.left));
   badge.dataset.phase = best ? 'open' : storm ? 'play' : 'wait';
-  go.textContent = open ? 'Играть' + (list.length > 1 ? ' на «' + j.name + '»' : '') : 'Вернуться в раунд';
+  go.textContent = open ? 'Играть' + (list.length > 1 ? ' на «' + j.name + '»' : '') : m.phase === 'over' ? 'Раунд завершён' : 'Вернуться в раунд';
 }
 window.addEventListener('dpils-ready', () => { if (matchLast) paintMatch(); });
 window.addEventListener('dpils-server', e => { if (!STATE.mp) pickServer(+e.detail); });   // «К нему»: the teammate's server
@@ -482,6 +520,8 @@ new MutationObserver(() => { if (document.body.classList.contains('mp') && fight
 /* ---------- open / close (src/ui/start.js) ---------- */
 function openLobby(s) {
   step = s; open = true;
+  previewArena();
+  idleAt = performance.now();
   for (const p of painters) p();   // prepareUi restored the selects from localStorage without a 'change'
   buildCards(); ensureRenderer(); refresh(); updateTeam();   // the renderer first: the ring takes its colour, refresh asks for the figure
   if (lost || sleeping) wakeLobby().then(() => { if (av) portraits(); });   // back from a fight: the context first, then the rest of the portraits

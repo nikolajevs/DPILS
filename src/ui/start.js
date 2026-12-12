@@ -19,8 +19,8 @@ import { lobbyStash } from '../game/stash.js';
    card shows the match live (src/ui/lobby.js). */
 const card = $('startCard'), home = $('stepHome'), form = $('play');
 const STEPS = {
-  train: { title: 'Тренировка с ботами', hint: 'Бой против ботов прямо в браузере, по правилам сервера: каждый сам за себя. Выберите карту и соперников.' },
-  online: { title: 'Играть онлайн', hint: '' }
+  train: 'Тренировка с ботами',
+  online: 'Играть онлайн'
 };
 let came = null;   // the choice the card came back from, to put the focus on it again
 function showStep(step) {
@@ -30,12 +30,18 @@ function showStep(step) {
   $('mpMsg').textContent = '';
   if (step === 'home') { closeLobby(); if (came) came.focus(); return; }
   prepareUi(); came = step === 'train' ? $('chTrain') : $('chOnline');
-  $('stepTitle').textContent = STEPS[step].title; $('stepHint').textContent = STEPS[step].hint; $('stepHint').hidden = !STEPS[step].hint;
+  $('stepTitle').textContent = STEPS[step];
+  for (const b of modes) b.setAttribute('aria-pressed', String(b.dataset.mode === step));
   follow();
   openLobby(step);
   if (step === 'online') lobbyStash();   // the kit line and the coins of the stash, fresh from the server
-  $('stepTitle').focus({ preventScroll: true }); $('start').scrollTop = 0;
+  if (!modes.includes(document.activeElement)) $('stepTitle').focus({ preventScroll: true });
+  $('start').scrollTop = 0;  // each mode opens at the top
 }
+const modes = [...form.querySelectorAll('[data-mode]')];
+for (const b of modes) b.onclick = () => {
+  if (card.dataset.step !== b.dataset.mode && !$('goPlay').disabled) showStep(b.dataset.mode);
+};
 // the settings that depend on others
 function follow() {
   const step = card.dataset.step, train = step === 'train';
