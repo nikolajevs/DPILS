@@ -8,6 +8,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
+| Claude | claude/high-speed-handling-83540c | управляемость машины на большой скорости | server/vehicles.mjs, tools/car-test.mjs, docs/game.md |
 
 ## Автономный цикл улучшений
 

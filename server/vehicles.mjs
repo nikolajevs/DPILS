@@ -175,6 +175,12 @@ const tyre = a => Math.sin(1.5 * Math.atan(9 * a));   // the side pull of a tyre
    the force is the grip × pk × (the slip along, the slip across), pointed as the slip is — a wheel spinning hard pulls
    along the car and hardly holds the side */
 const KP = 0.13, AP = Math.tan(0.192), KD = 2.5;
+/* the steering at speed (from HS0 m/s, fully HSW m/s later): the front wheels keep their own angle to the body, the
+   tyres' own slip angles feed back on it as on a real car's (their yaw damping) — following the front axle's way, as at
+   a crawl, cancelled half the lock in an ordinary bend and let the car swing past straight when the key was let go.
+   AH: the lock past the radius the grip allows, for the front tyres' slip in the bend (~1 g held at 100–160 km/h);
+   SLT: the front axle's angle past which a bend at speed counts as a slide (the rear's own slip in a hard grip turn) */
+const HS0 = 16, HSW = 8, AH = 0.02, SLT = 0.06;
 const JW = 0.013;   // one wheel's rotational inertia / (radius² × vehicle mass)
 // the road under a tyre is a ramp up to a slope of RAMP_MAX (33°), read over the last RAMP_PROBE metres of its way; steeper is a step
 const RAMP_MAX = 0.65, RAMP_PROBE = 0.05;
@@ -325,16 +331,17 @@ export function driveStep(c, inp, dt, env) {
   const frontLoad = c.loads[0] + c.loads[1];
   const frontMu = frontLoad > 0 ? (c.loads[0] * mu[0] + c.loads[1] * mu[1]) / frontLoad : S.mu;
   const u0 = c.v;
-  // Self-align the front wheels progressively as the front axle slips. Releasing the steering unwinds a slide.
+  // Self-align the front wheels progressively as the front axle slips (below highway speed, or in a slide). Releasing the steering unwinds a slide.
   const bf = u0 > 1.5 ? Math.atan2(c.vl + c.r * a, u0) * Math.min(1, (u0 - 1.5) / 2.5) : 0;   // where the front axle goes, off the nose (faded in from a crawl)
   // Full lock for parking. At speed a held key asks for a radius the tyres can actually follow (v² / lateral acceleration).
   const sMax = Math.atan(1 / (1 / Math.tan(S.steer) + u0 * u0 / (L * GT * frontMu * 1.15)));
-  const sl = clamp((Math.abs(bf) - 0.05) / 0.15, 0, 1);   // 0: the tyres grip, 1: the car slides
-  const gripSteer = str * sMax + bf * (0.85 - 0.35 * Math.abs(str));
+  const hs = clamp((Math.abs(u0) - HS0) / HSW, 0, 1);
+  const sl = clamp((Math.abs(bf) - 0.05 - SLT * hs) / 0.15, 0, 1);   // 0: the tyres grip, 1: the car slides
+  const gripSteer = (str * sMax + bf * (0.85 - 0.35 * Math.abs(str))) * (1 - hs) + str * (sMax + AH) * hs;
   const slideSteer = bf + str * Math.max(sMax, 0.16);
   const lim = S.steer + (S.lock - S.steer) * sl;
   const want = clamp(gripSteer + (slideSteer - gripSteer) * sl, -lim, lim);
-  const steerStep = (sMax * (6 - 2 * Math.abs(str)) + 3 * sl) * dt;
+  const steerStep = ((sMax + AH * hs) * (6 - 2 * Math.abs(str)) + 3 * sl) * dt;
   c.steer += clamp(want - c.steer, -steerStep, steerStep);
   /* the gearbox: an automatic; the reverse from a crawl with the brake held. It changes up by the road's speed, not by
      the wheels spinning, and holds its gear through a drift (on the limiter, as a driver would); down by the wheels' own
