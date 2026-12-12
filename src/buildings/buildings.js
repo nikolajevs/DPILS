@@ -186,7 +186,8 @@ async function buildBuildings(from, to) {
         for (const su of [-1, 1]) {
           const t1 = P(su, -1, h, o.a, o.b), t2 = P(su, 1, h, o.a, o.b), t3 = P(su, 0, yR, o.a, 0);
           const v0 = floors, k = [t1, t2, t3].map((p, q) => G.fac.vert(p[0], p[1], p[2], o.ux * su, 0, o.uz * su, tint, q === 0 ? 0 : q === 1 ? 2 * o.b / bay : o.b / bay, q < 2 ? v0 : v0 + (yR - h) / fh, arow, seed, 2));
-          if (su > 0) G.fac.tri(k[0], k[1], k[2]); else G.fac.tri(k[0], k[2], k[1]);
+          // From t1 to t2 and up to the ridge faces -u. Reverse the winding at the +u end.
+          if (su < 0) G.fac.tri(k[0], k[1], k[2]); else G.fac.tri(k[0], k[2], k[1]);
         }
         polyA(G.plain, [P(-1, -1, yE, A, Bq), P(1, -1, yE, A, Bq), P(1, 1, yE, A, Bq), P(-1, 1, yE, A, Bq)], sh(tint, 0.55), 0, -1, 0);
         gableTrim(D.plain, P, o.ux, o.uz, o.a, A, Bq, yE, yR, tanp, capC, fasC, sh(tint, 0.55));   // the ridge cap, the boards, the verge soffits (walls.js)
