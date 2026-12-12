@@ -37,10 +37,11 @@ import { ladderOn } from '../buildings/ladders.js';
 import { clearStorm, setStorm, stormAudio, stormMapOverlay, stormState, stormTick } from './storm.js';
 import { carAt, carPath } from '../world/car-hit.js';
 import { carInit, carHello, carKnock, carMsg, carGone, carSnap, carCorrect, carDied, carClear, carSpawned, carUse, carView, carState, carTick, driving, carHidden } from './vehicles.js';
+import { transitHit } from '../transit/transit.js';   // the timetable's trams, buses and trains knock the bodies down (transitTick)
 import { setWhere } from './social.js';
 import { glassBlast, onGlass } from './glass.js';
 import { fxSamples, tracerShot, bindTracer, hitTracer, tickFx, clearFx, dmgFloat, ejectShell, onShellBounce, muzzleSmoke } from './impacts.js';
-import { WEAPONS as WSRV, AMMO_BOX, AMMO_NAME, GL, NAPALM, SMOKE, W_CAR, ammoKey, bulletAt, bulletDrop } from '../../server/combat.mjs';   // the server's own ballistics: the muzzle velocities, the drag and the bullet's fall
+import { WEAPONS as WSRV, AMMO_BOX, AMMO_NAME, GL, NAPALM, SMOKE, W_BUS, W_CAR, W_TRAIN, W_TRAM, ammoKey, bulletAt, bulletDrop } from '../../server/combat.mjs';   // the server's own ballistics: the muzzle velocities, the drag and the bullet's fall
 import { makePhysics } from '../../server/physics.mjs';   // the server's own shot scan: the page predicts the punched walls by the same code
 
 /* ---------- online shooter: deathmatch on the city map ----------
@@ -780,18 +781,29 @@ function feed(text, cls) {
 // the death card (#mpDead): a small caption («Вас убил», or «Вы погибли» when nobody did), the big line (the killer, or
 // what it was) and the line of how: the weapon, the head, how far. The last 'hurt' brings the death with the killer's
 // name (die), the 'kill' that follows it the weapon and the distance (deadHow)
-const DEATH_WHY = { fall: 'Падение с высоты', fire: 'Огонь напалма', storm: 'Шторм за кругом', nade: 'Своя граната', gl: 'Своя граната РГ-6' };
+const TRANSIT_FEED = { [W_TRAM]: '  🚋 сбит трамваем', [W_BUS]: '  🚌 сбит автобусом', [W_TRAIN]: '  🚆 сбит поездом' };   // the kill feed: the public transport kills nobody's
+const DEATH_WHY = { tram: 'Сбит трамваем', bus: 'Сбит автобусом', train: 'Сбит поездом', fall: 'Падение с высоты', fire: 'Огонь напалма', storm: 'Шторм за кругом', nade: 'Своя граната', gl: 'Своя граната РГ-6' };
 function deadCard(kick, title, how) {
   const k = el('mpDeadKick'), h = el('mpDeadHow'); k.textContent = kick; k.hidden = !kick; el('mpDeadBy').textContent = title; h.textContent = '';
   for (const [t, c] of how) { const s = document.createElement('span'); s.textContent = t; if (c) s.className = c; h.append(s); }
 }
 function deadHow(m) {
-  if (m.killer === m.victim || m.w === 10 || m.w === 12) { const why = DEATH_WHY[{ 8: 'gl', 9: 'nade', 10: 'fall', 11: 'fire', 12: 'storm' }[m.w]]; if (why) deadCard('Вы погибли', why, []); return; }
+  if (m.killer === m.victim || m.w === 10 || m.w === 12) { const why = DEATH_WHY[{ 8: 'gl', 9: 'nade', 10: 'fall', 11: 'fire', 12: 'storm', [W_TRAM]: 'tram', [W_BUS]: 'bus', [W_TRAIN]: 'train' }[m.w]]; if (why) deadCard('Вы погибли', why, []); return; }
   const d = Math.hypot(m.dx || 0, m.dz || 0), how = [[m.w === W_CAR ? 'Сбит машиной' : m.w === 9 ? 'Граната' : m.w === 11 ? 'Напалм' : (WEAPONS[m.w] || {}).name]];
   if (m.head) how.push(['в голову', 'hd']);
   if (m.w < 8 && d >= 2) how.push([Math.round(d) + ' м']);   // the distance to the shooter, not to a grenade's blast
   deadCard('Вас убил', labelOf(m.killer, m.kn), how.filter(h => h[0]));
 }
+/* the public transport knocks down whom it meets (transitHit of src/transit/transit.js, transitHit of server/game.mjs):
+   this page reports its own player and the bots it sees (another human's page reports him); the server hurts. One report
+   for a body in 0.9 s (TRANSIT_HIT.gapMs), the body's place as this page sees it goes along for the server's check */
+const transitSent = new Map();
+function transitReport(id, x, z, q, now) {
+  if (!q || MP.ws.readyState !== 1 || now - (transitSent.get(id) || 0) < 900) return; transitSent.set(id, now);
+  MP.ws.send(JSON.stringify({ t: 'traffic', id, k: q.k, v: +q.v.toFixed(2), fx: +q.fx.toFixed(3), fz: +q.fz.toFixed(3), s: q.s, x: +x.toFixed(2), z: +z.toFixed(2) }));
+}
+function transitSelf(now) { if (!MP.dead && !driving()) transitReport(MP.id, P.x, P.z, transitHit(P.x, P.y - P.eye, P.z, P.eye + 0.1), now); }
+const transitBot = (id, p, now) => transitReport(id, p.x, p.z, transitHit(p.x, p.y - p.h, p.z, p.h), now);   // p: its pose, y at the eye
 function die(byName, byId, why) {
   carDied();   // out of the seat: the car stays where it stopped
   STATE.mpDead = true; document.body.classList.add('dead'); MP.spec = remotes.has(byId) ? byId : 0;   // watch the one who killed you first
@@ -1176,10 +1188,10 @@ function onMsg(m) {
       P.vy = Math.min(P.vy + m.vy, 16);
       break;
     }
-    case 'kill': { feed(m.w === 12 ? labelOf(m.victim, m.vn) + '  ⚡ поглощён штормом' : labelOf(m.killer, m.kn) + '  ➜  ' + labelOf(m.victim, m.vn) + (m.w === W_CAR ? '  (сбит машиной)' : m.w === 9 ? '  (граната)' : m.w === 8 ? '  (РГ-6)' : m.w === 11 ? '  (напалм)' : m.w === 10 ? '  (падение)' : m.head ? '  (в голову)' : ''), m.killer === MP.id ? 'mine' : m.victim === MP.id ? 'dead' : ''); if (m.killer === MP.id) { MP.kills++; if (m.victim !== MP.id) statEvent('kill', m, !!MP.local); } if (m.victim === MP.id) { MP.deaths++; statEvent('death', {}, !!MP.local); if (!MP.dead) die(m.w === 10 ? '' : m.kn, m.killer); if (!stormOn()) deadHow(m); } else { const rv = remotes.get(m.victim); if (rv && rv.buf.length) { rv.fallT = performance.now(); rv.corpse = corpseOf(rv, m); } } updatePanel(); break; }
+    case 'kill': { feed(m.w === 12 ? labelOf(m.victim, m.vn) + '  ⚡ поглощён штормом' : TRANSIT_FEED[m.w] ? labelOf(m.victim, m.vn) + TRANSIT_FEED[m.w] : labelOf(m.killer, m.kn) + '  ➜  ' + labelOf(m.victim, m.vn) + (m.w === W_CAR ? '  (сбит машиной)' : m.w === 9 ? '  (граната)' : m.w === 8 ? '  (РГ-6)' : m.w === 11 ? '  (напалм)' : m.w === 10 ? '  (падение)' : m.head ? '  (в голову)' : ''), m.killer === MP.id ? 'mine' : m.victim === MP.id ? 'dead' : ''); if (m.killer === MP.id) { MP.kills++; if (m.victim !== MP.id) statEvent('kill', m, !!MP.local); } if (m.victim === MP.id) { MP.deaths++; statEvent('death', {}, !!MP.local); if (!MP.dead) die(m.w === 10 || TRANSIT_FEED[m.w] ? '' : m.kn, m.killer); if (!stormOn()) deadHow(m); } else { const rv = remotes.get(m.victim); if (rv && rv.buf.length) { rv.fallT = performance.now(); rv.corpse = corpseOf(rv, m); } } updatePanel(); break; }
     case 'alive': { const r = remotes.get(m.id); if (r) { r.buf.length = 0; r.fallT = 0; } break; }
     case 'board': MP.board = m.board; { const me = m.board.find(e => e.id === MP.id); if (me) { MP.clan = me.clan || ''; MP.tag = me.tag || ''; holyMe(holyUnit()); P.speedMul = holySpeedMul(); } }   // the own team first: the others' tags are read against it
-      for (const e of m.board) { const r = addRemote(e.id, e.name, e.char); if (r) { r.name = label(e); r.clan = e.clan || ''; r.tag.textContent = r.name; r.tag.classList.toggle('clan', !!MP.clan && r.clan === MP.clan); const char = parseChar(e.char); if (char !== r.char) { r.char = char; rebuildAvatar(r); } } if (e.id === MP.id) { MP.kills = e.kills; MP.deaths = e.deaths; } } for (const id of [...remotes.keys()]) if (!m.board.some(e => e.id === id)) dropRemote(id); drawBoard(); updatePanel(); if (voice) voice.setPeers(m.board.filter(e => e.id !== MP.id && !e.bot).map(e => e.id)); break;
+      for (const e of m.board) { const r = addRemote(e.id, e.name, e.char); if (r) { r.bot = !!e.bot; r.name = label(e); r.clan = e.clan || ''; r.tag.textContent = r.name; r.tag.classList.toggle('clan', !!MP.clan && r.clan === MP.clan); const char = parseChar(e.char); if (char !== r.char) { r.char = char; rebuildAvatar(r); } } if (e.id === MP.id) { MP.kills = e.kills; MP.deaths = e.deaths; } } for (const id of [...remotes.keys()]) if (!m.board.some(e => e.id === id)) dropRemote(id); drawBoard(); updatePanel(); if (voice) voice.setPeers(m.board.filter(e => e.id !== MP.id && !e.bot).map(e => e.id)); break;
     case 'left': dropRemote(m.id); break;
     case 'car': carMsg(m.c); break;   // a car parked, taken or let go (vehicles.js)
     case 'knock': carKnock(m); break;   // another's car knocked a pole down (vehicles.js, src/world/poles.js)
@@ -1606,6 +1618,7 @@ function mpTick(dt) {
     }
     const p = pose(r, t); if (!p) { g.visible = false; continue; }
     if (carHidden(r.id)) { g.visible = false; continue; }   // at the wheel: the figure sits in the car (vehicles.js)
+    if (r.bot) transitBot(r.id, p, now);   // a tram, a bus or a train in its way (also the bot watched through its eyes, left out of BODIES)
     remoteSteps(r, p, now);
     const fk = flinchK(now, r.flinchT), side = fk ? (r.flinchDX || 0) * Math.cos(p.yaw) - (r.flinchDZ || 0) * Math.sin(p.yaw) : 0;   // the body jolts away from the bullet's path
     const cl = r.climb, cv = cl ? Math.abs(r.vy || 0) : 0;   // on a fire ladder: facing the wall, the legs stepping as fast as he climbs (src/buildings/ladders.js)
@@ -1617,7 +1630,7 @@ function mpTick(dt) {
     if (MP.dead && MP.specMode === 0 && r.id === MP.spec) g.visible = false;   // the first-person spectate: the watched body must not cover the eye
     else { const b = BODIES[nb] || (BODIES[nb] = { id: 0, x: 0, y: 0, z: 0, h: 1.7 }); b.id = r.id; b.x = p.x; b.y = p.y - p.h; b.z = p.z; b.h = p.h; nb++; }
   }
-  BODIES.length = nb; burnBodies(BODIES, dt, sparedBy);
+  BODIES.length = nb; burnBodies(BODIES, dt, sparedBy); transitSelf(now);
   tickFx(dt);
   MP.kick = Math.max(0, MP.kick - dt * 9); gun.position.z = -0.45 + MP.kick * 0.05; gun.rotation.x = MP.kick * 0.06; gun.rotation.z = punch.r * 1.6;   // the gun tilts with the flinch of the view
   if (MP.reloadAt) gun.rotation.x = -0.5 * Math.sin(Math.min(1, (now - MP.reloadAt) / WEAPONS[MP.reloadW].reloadMs) * Math.PI);

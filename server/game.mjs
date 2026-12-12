@@ -12,7 +12,7 @@
    (WEAPONS.vel) and the damage lands when the bullet arrives, not at the click. The hit is still judged against the target
    as the shooter saw it at the click (the position rewound by the shooter's lag, frozen for the flight), so “shoot where
    you see” holds while the bullet takes its time to get there. */
-import { AMMO_BOX, CARGO, ECON, FALL, GL, HIT, HOLY, INV, ITEMS, LOADOUT, NADE, NADE_KINDS, NADE_STEP, NAPALM, PACK, RELOAD_MS, RESERVE, RULES as R, SIEGE, SMOKE, SPAWN, WEAPONS, W_CAR, W_FALL, W_FIRE, W_GL, W_NADE, W_STORM, ammoKey, ammoOf, bulletAt, bulletDir, domeFront, dragDist, dragTime, fireUnder, napalmCells, rayHit, rayToSegment, smokeCore } from './combat.mjs';
+import { AMMO_BOX, CARGO, ECON, FALL, GL, HIT, HOLY, INV, ITEMS, LOADOUT, NADE, NADE_KINDS, NADE_STEP, NAPALM, PACK, RELOAD_MS, RESERVE, RULES as R, SIEGE, SMOKE, SPAWN, TRANSIT_HIT as TH, WEAPONS, W_BUS, W_CAR, W_FALL, W_TRAIN, W_TRAM, W_FIRE, W_GL, W_NADE, W_STORM, ammoKey, ammoOf, bulletAt, bulletDir, domeFront, dragDist, dragTime, fireUnder, napalmCells, rayHit, rayToSegment, smokeCore } from './combat.mjs';
 import { MATCH as MATCHC, STORM as STORMC, matchAt, pickFinal, stageCircle, stormField, stormPlan } from './storm.mjs';
 import { LEVELS, botName, createBrain } from './bots.mjs';
 import { DAY_MS, dayPhase } from './daycycle.mjs';
@@ -96,6 +96,25 @@ export function createGame(opts) {
       if (q.bot) { q.bot.kx += vx; q.bot.kz += vz; q.bot.vy = (q.bot.vy || 0) + vy; }
       else send(q, { t: 'push', vx: +vx.toFixed(2), vy: +vy.toFixed(2), vz: +vz.toFixed(2) });
     }
+  }
+  /* knocked down by the public transport of the timetable: the trams, the buses and the trains run on the pages
+     (src/transit), the page that saw one meet a body reports it — its own player, or a bot it sees (the bots are nobody's,
+     so a lying page gains nothing by them; another human is judged by his own page). The body must stand near where the
+     page saw it; it takes (v − 1)·30 from nobody (as a fall: no kill credited) and is thrown along the vehicle and off
+     its side, a little up. k: 0 a tram, 1 a bus, 2 a train; f: the vehicle's way; s: the side the body was met on, ±(fz, −fx) */
+  function transitHit(p, m, t0) {
+    const q = players.get(m.id); if (!q || (q !== p && !q.bot) || !q.alive || q.drive || (MATCH && roundOver)) return;
+    if (t0 <= q.protectUntil || t0 - (q.runAt || 0) < TH.gapMs) return;
+    const sp = Math.max(0, num(m.v, TH.vMax)); if (sp < TH.minV) return;
+    if (Math.hypot(num(m.x, HX) - q.x, num(m.z, HY) - q.z) > TH.near) return;
+    let fx = num(m.fx, 1), fz = num(m.fz, 1); const l = Math.hypot(fx, fz); if (l < 0.5) return; fx /= l; fz /= l;
+    const side = num(m.s, 1) < 0 ? -1 : 1, rx = fz * side, rz = -fx * side, w = m.k === 2 ? W_TRAIN : m.k === 1 ? W_BUS : W_TRAM;
+    q.runAt = t0;
+    hurt(q, q, Math.round(Math.min(TH.max, (sp - 1) * TH.k)), 0, w, [q.x - fx, q.y - 0.6, q.z - fz], [fx, 0, fz]);
+    if (!q.alive) return;
+    const vx = (fx * 0.8 + rx * 0.5) * sp, vz = (fz * 0.8 + rz * 0.5) * sp, vy = Math.min(7, 2 + sp * 0.2);
+    if (q.bot) { q.bot.kx += vx; q.bot.kz += vz; q.bot.vy = (q.bot.vy || 0) + vy; }
+    else send(q, { t: 'push', vx: +vx.toFixed(2), vy: +vy.toFixed(2), vz: +vz.toFixed(2) });
   }
   const sendAll = m => { const s = JSON.stringify(m); for (const p of players.values()) if (p.conn) p.conn.send(s); };
   // the chat feed of the admin panel (opts.onChat, admin.mjs): the players' lines, the team lines, the server's own lines
@@ -1022,7 +1041,8 @@ export function createGame(opts) {
           const [field, cap] = beltOf[m.kind], pi = p.pack.indexOf(m.kind);
           if (pi >= 0 && p[field] < cap) { p.pack[pi] = null; p[field]++; invMsg(p); }
         }
-        else if (m.t === 'fall' && p.alive && !p.drive) fall(p, num(m.h, FALL.maxH));   // the client landed from a height: the damage is the server's
+        else if (m.t === 'fall' && p.alive && !p.drive) fall(p, num(m.h, FALL.maxH));
+        else if (m.t === 'traffic') transitHit(p, m, t0);   // a tram, a bus or a train met a body on the page: its own player or a bot   // the client landed from a height: the damage is the server's
         else if (m.t === 'park' && p.alive && p.car && !p.drive) {   // the car waits by its owner: the page found it a place beside his spawn
           const x = num(m.x, HX), z = num(m.z, HY), c0 = cars.get(p.id);
           if (Math.hypot(x - p.x, z - p.z) > 30) return;
@@ -1562,8 +1582,14 @@ export function createGame(opts) {
   }
   timers.push(setInterval(() => stepSiege(now()), 200));
   // ---- the clock of the game: snapshots of the world, the grenades in the air, the bots
+  // The servers of one process (index.mjs) tick out of step: opts.phase (0…1, the share of a period) delays the start of
+  // each of these clocks. Made at once, the clocks of all the servers fell due together and ran in one batch — the bots of
+  // four servers thought one after another, and the players' messages waited out all of it (the ping jumped by the sum);
+  // apart, the network is served between the servers' ticks
+  const PHASE = Math.max(0, Math.min(1, +opts.phase || 0));
+  const clock = (fn, ms) => { if (!PHASE) { timers.push(setInterval(fn, ms)); return; } timers.push(setTimeout(() => timers.push(setInterval(fn, ms)), PHASE * ms)); };
   let last = now();
-  timers.push(setInterval(() => {
+  clock(() => {
     const list = [...players.values()].filter(p => p.alive).map(p => [p.id, +p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2), +p.yaw.toFixed(3), +p.pitch.toFixed(3), +p.eye.toFixed(2), p.wep]);
     const cl = [];
     for (const c of cars.values()) if (c.driver) {
@@ -1573,7 +1599,7 @@ export function createGame(opts) {
       cl.push(pose);
     }
     if (players.size) all({ t: 'snap', now: now(), p: list, c: cl.length ? cl : undefined });
-  }, 1000 / R.tickHz));
+  }, 1000 / R.tickHz);
   timers.push(setInterval(() => { for (const p of players.values()) if (p.prof) p.prof.add('secs'); }, 1000));   // the time played
   timers.push(setInterval(() => { if (players.size) sendBoard(); }, 2000));   // the held Tab keeps living: damage, accuracy, ping and the fallen refresh between kills
   // the flight goes by the clock, not by the ticks: each grenade is stepped by NADE_STEP as many times as the time since
@@ -1598,15 +1624,15 @@ export function createGame(opts) {
     }
   }
   const tickNades = () => { stepNades(); stepZones(); };   // the grenades in the air and the zones they left, one clock
-  timers.push(setInterval(tickNades, 1000 / 30));
-  timers.push(setInterval(() => advanceBullets(now()), 1000 / 30));   // the bullets in the air fly on the same clock
+  clock(tickNades, 1000 / 30);
+  clock(() => advanceBullets(now()), 1000 / 30);   // the bullets in the air fly on the same clock
   function stepBots(dt) { for (const p of [...players.values()]) if (p.bot) brain.think(p, dt); }
-  timers.push(setInterval(() => {
+  clock(() => {
     const t = now(), dt = Math.min(0.2, (t - last) / 1000); last = t; stepBots(dt);
     for (const c of cars.values()) if (!c.driver && c.wy && settleParkedCar(c, dt)) {
       c.wy = null; carMsg(c);   // sleeping pose for collisions, spectators and late joins
     }
-  }, 50));
+  }, 50);
   if (MATCH) { tickMatch(); timers.push(setInterval(tickMatch, STORMC.tickMs)); }
   return {
     attach, addBot, removeBot, kick, banOut, tell, coinsTo, say, players, arena, world, mode: MODE, equip, refreshClans,   // refreshClans: the teams changed (social.mjs)   // world: the city's physics (freePath, shotPath, stepNade) — the tools and the headless checks probe it
