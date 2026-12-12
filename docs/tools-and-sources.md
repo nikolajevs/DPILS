@@ -8,6 +8,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
+| Claude | claude/water-interaction-mechanics-2c9f84 | вода: плавание, тонущие машины | src/game/player.js, src/game/vehicles.js, src/world/water-depth.mjs, server/game.mjs |
 
 ## Автономный цикл улучшений
 
