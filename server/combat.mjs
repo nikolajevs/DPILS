@@ -191,6 +191,7 @@ export const NADE_KINDS = ['nade', 'smoke', 'napalm'];   // the frag, the smoke,
 export const CARGO = {
   firstMs: 75000, gapMs: 150000, alt: 130, speed: 6.5, pickR: 2.6, groundMs: 150000, markMs: 60000, beaconR: 5,
   loot: [['med', 2], ['nade', 1], ['smoke', 1], ['napalm', 1], ['optic', 1]],   // belt first, the surplus into the pack; the optic only if not already owned
+  ammo: 2,   // and boxes of rounds (AMMO_BOX) for each of the two guns in the hands
 };
 // the «Царь горы» event (server/game.mjs, src/game/holy.js): the four temples of Church Hill (Церковная горка) —
 // an Orthodox cathedral, a Catholic church, a Lutheran church and an Old Believers' church — stand within three hundred
@@ -260,7 +261,7 @@ export const RELOAD_MS = [1800, 2600, 2800, 1400, 4500, 1700, 2000, 1800, 3600];
 export const LOADOUT = [0, 3];
 export const PACK = [1, 2, 4, 5, 6, 7, 8, ...Array(23).fill(null)];   // the seven guns not equipped (the three rifles and the grenade launcher among them: swap one into a slot from the inventory, I) and 23 free cells
 export const ITEMS = {
-  ammo: { name: 'Патроны', respawnMs: 25000, give: [30, 8, 5, 12, 50, 30, 30, 30, 3] },   // reserve added per weapon
+  ammo: { name: 'Патроны', respawnMs: 25000 },   // a box of rounds for one gun (AMMO below): the crate on the map names its gun
   nade: { name: 'Граната', respawnMs: 30000 },
   smoke: { name: 'Дымовая граната', respawnMs: 35000 },
   napalm: { name: 'Напалм', respawnMs: 40000 },
@@ -268,6 +269,16 @@ export const ITEMS = {
   sight: { name: 'Коллиматор', respawnMs: 45000 },   // the red dot: fast aim, tighter spread, on any weapon
   optic: { name: 'Оптика 8x', respawnMs: 60000 },   // the long scope: strong zoom with its overlay, on any weapon
 };
+/* The rounds are each gun's own: a box 'a0'…'a8' (AMMO_BOX[i] rounds) fits only the gun WEAPONS[i]. A box is a thing like
+   a med kit — it lies on the map (the crate names its gun), drops in the bag of the fallen, is banked, bought and sold in
+   the shop and taken to the fight in the pack of the kit. In the fight it rides in a pack cell until the gun needs it:
+   a reload short of rounds opens the boxes of that gun into its reserve (server/game.mjs openAmmo). The free reserve
+   (RESERVE) is still lent at every spawn; the boxes are on top of it. */
+export const AMMO_BOX = [60, 12, 10, 24, 100, 60, 60, 60, 6];
+export const AMMO_NAME = ['Патроны к автомату', 'Патроны к дробовику', 'Патроны к снайперской', 'Патроны к пистолету', 'Патроны к пулемёту', 'Патроны к M4A1', 'Патроны к SCAR-L', 'Патроны к AR-15', 'Гранаты к РГ-6'];
+export const AMMO_SHORT = ['АК', 'Дробь', 'СВД', 'Пистолет', 'Пулемёт', 'M4A1', 'SCAR-L', 'AR-15', 'РГ-6'];   // the label of a box in a cell
+export const ammoKey = w => 'a' + w;
+export const ammoOf = k => (typeof k === 'string' && /^a\d$/.test(k) && +k.slice(1) < WEAPONS.length ? +k.slice(1) : -1);   // the gun of a box key, −1: not a box
 export const INV = { nadeMax: 2, medMax: 3, reserveCap: 2, itemCount: 24, pickR: 1.7, medGapMs: 800, sightMax: 2, opticMax: 2, weaponSlots: 2, packSlots: 30 };   // reserveCap: reserve up to RESERVE × this; nadeMax/medMax: the ready belt (grenades of one kind / med kits) — the surplus rides in the pack and refills the belt as it is spent; sightMax/opticMax: owned of each kind, in the pack + mounted (one for each equipped gun); weaponSlots: equipped guns; packSlots: the backpack
 /* The stash and the loot (server/stash.mjs, server/game.mjs, src/game/stash.js): what a player owns lives in the stash
    of his account between the fights — the guns, the sights, the med kits and the grenades he won or bought — with the
@@ -279,19 +290,21 @@ export const INV = { nadeMax: 2, medMax: 3, reserveCap: 2, itemCount: 24, pickR:
    the belt): it is spent first, never dropped and never banked. The coins come for the kills (a human, a bot, a
    headshot on top), the cargo, the storm's win and the events' prizes; the shop sells at price and buys back at
    sell × price. A fallen bot drops a bag with a chance of a little loot (botDrop: [key, chance]).
-   Keys: 'g0'…'g8' the guns (the order of WEAPONS), 'sight', 'optic', 'med', 'nade', 'smoke', 'napalm'.
+   Keys: 'g0'…'g8' the guns (the order of WEAPONS), 'a0'…'a8' the boxes of rounds of each gun (AMMO_BOX), 'sight',
+   'optic', 'med', 'nade', 'smoke', 'napalm'.
    The garage is a part of the stash: the cars (CARS, the models/car_*.glb of tools/car.mjs) are bought and sold in the
    same shop, one of each model, and are never at risk — the kit names the car taken to the fight (kit.car), the join
    reads it into the player (p.car, game.mjs) without taking it out of the garage: the driving of the cars hangs on it. */
 export const ECON = {
   start: { coins: 1000, items: { g5: 1, sight: 1, med: 2, car_vaz2107: 1 }, kit: { guns: [5, null], attach: ['sight', null], pack: ['med', 'med'], car: 'car_vaz2107' } },   // a new stash: an M4A1 with a red dot and two kits, put on as the first kit, and a «семёрка» in the garage
-  price: { g0: 500, g1: 450, g2: 1100, g3: 120, g4: 1300, g5: 800, g6: 950, g7: 900, g8: 1600, car_vaz2107: 2500, car_gaz24: 3500, car_uaz469: 5000, car_e39: 7000, car_e60: 9000, sight: 300, optic: 650, med: 60, nade: 80, smoke: 70, napalm: 120 },
+  price: { g0: 500, g1: 450, g2: 1100, g3: 120, g4: 1300, g5: 800, g6: 950, g7: 900, g8: 1600, car_vaz2107: 2500, car_gaz24: 3500, car_uaz469: 5000, car_e39: 7000, car_e60: 9000, sight: 300, optic: 650, med: 60, nade: 80, smoke: 70, napalm: 120,
+    a0: 40, a1: 35, a2: 60, a3: 20, a4: 90, a5: 45, a6: 50, a7: 45, a8: 140 },   // a box of rounds (AMMO_BOX)
   sell: 0.4,   // the shop buys back at 40 % of the price
   kill: 25, botKill: 10, head: 10, cargo: 60, win: 500, holy: 250, siege: 300,   // the coins
   bagMs: 300000, bagR: 1.9, bagMax: 60, logoutMs: 10000, itemMax: 999,   // the dropped bag lies 5 minutes, walked over within 1.9 m, at most 60 on the field (the oldest goes); at most 999 of a key in the stash
-  botDrop: [['med', 0.45], ['nade', 0.25], ['smoke', 0.12], ['napalm', 0.1], ['sight', 0.05], ['optic', 0.03], ['gun', 0.07]],   // 'gun': one of the rifles, the shotgun, the SVD or the machine gun
+  botDrop: [['ammo', 0.5], ['med', 0.45], ['nade', 0.25], ['smoke', 0.12], ['napalm', 0.1], ['sight', 0.05], ['optic', 0.03], ['gun', 0.07]],   // 'gun': one of the rifles, the shotgun, the SVD or the machine gun; 'ammo': a box for the gun the bot held
 };
-export const ITEM_KEYS = ['g0', 'g1', 'g2', 'g3', 'g4', 'g5', 'g6', 'g7', 'g8', 'sight', 'optic', 'med', 'nade', 'smoke', 'napalm'];
+export const ITEM_KEYS = ['g0', 'g1', 'g2', 'g3', 'g4', 'g5', 'g6', 'g7', 'g8', 'sight', 'optic', 'med', 'nade', 'smoke', 'napalm', ...WEAPONS.map((w, i) => ammoKey(i))];
 // the garage: the cars for the players (models/car_<model>.glb), cheapest first; at most one of each in a stash
 export const CARS = [
   { key: 'car_vaz2107', name: 'ВАЗ-2107', file: 'models/car_vaz2107.glb', about: '«Семёрка»: лёгкая и юркая, четыре двери, салон на пятерых.' },

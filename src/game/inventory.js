@@ -8,7 +8,7 @@ import { addMover } from '../render/lamp-shadows.js';
 import { $ } from '../core/env.js';
 import { prop, onProps } from './props.js';
 import { makePics, onPic, picUrl } from './inv-icons.js';
-import { WEAPONS as WSRV } from '../../server/combat.mjs';
+import { AMMO_BOX, AMMO_NAME, AMMO_SHORT, WEAPONS as WSRV, ammoOf } from '../../server/combat.mjs';
 
 /* ---------- the inventory ----------
    The server owns what a player carries (server/game.mjs: magazines, reserve, grenades, med kits); this module draws
@@ -16,9 +16,10 @@ import { WEAPONS as WSRV } from '../../server/combat.mjs';
    bindInv, so there is no circle of imports. Items are picked up by walking over them; a taken item comes back after a
    while, and the server says so ('item' / 'took' messages). A death drops the own things of the fallen in a backpack
    where he fell ('bag' / 'bagEnd', server/game.mjs dropBag): it lies on the ground for a few minutes and is taken by
-   walking over it too — what fits; the rest stays in it. */
+   walking over it too — what fits; the rest stays in it. The rounds are each gun's own: a crate on the map and a box in
+   the pack ('a0'…'a8', AMMO_BOX of combat.mjs) fit one gun, named on the box's picture. */
 const KINDS = {
-  ammo: { name: 'Патроны', color: 0x9aa85a, hint: 'запас патронов ко всему оружию' },
+  ammo: { name: 'Патроны', color: 0x9aa85a, hint: 'коробка патронов к одному стволу' },
   nade: { name: 'Граната', color: 0x6d8a44, hint: 'до 2 готовы к броску, излишки — в рюкзак' },
   smoke: { name: 'Дымовая граната', color: 0x9fb4c4, hint: 'дымовая завеса на 15 с · до 2 готовы, излишки — в рюкзак' },
   napalm: { name: 'Напалм', color: 0xff6a2a, hint: 'огонь на 8 с, 30 урона/с · до 2 готовы, излишки — в рюкзак' },
@@ -26,15 +27,17 @@ const KINDS = {
   sight: { name: 'Коллиматор', color: 0xff5040, hint: 'быстрый прицел с красной точкой — хранится в рюкзаке, ставится на оружие' },
   optic: { name: 'Оптика 8x', color: 0x7fb2ff, hint: 'дальний зум с сеткой — хранится в рюкзаке, ставится на оружие' },
 };
-// the name of a stash key ('g0'…'g8' the guns, the kinds): the bag hints, the pickup lines and the stash panel (stash.js)
-const itemName = k => (k[0] === 'g' && WSRV[+k.slice(1)] ? WSRV[+k.slice(1)].name : KINDS[k] ? KINDS[k].name : k);
-// { key: n } in words: the guns first, then the sights, then the kits and grenades — «SCAR-L, коллиматор, 2 × аптечка»
-const KEY_ORDER = ['g0', 'g1', 'g2', 'g3', 'g4', 'g5', 'g6', 'g7', 'g8', 'optic', 'sight', 'med', 'nade', 'smoke', 'napalm'];
+// the name of a stash key ('g0'…'g8' the guns, 'a0'…'a8' their rounds, the kinds): the bag hints, the pickup lines and
+// the stash panel (stash.js)
+const itemName = k => (k[0] === 'g' && WSRV[+k.slice(1)] ? WSRV[+k.slice(1)].name : ammoOf(k) >= 0 ? AMMO_NAME[ammoOf(k)] : KINDS[k] ? KINDS[k].name : k);
+// { key: n } in words: the guns first, then the sights, then the kits and grenades, then the rounds — «SCAR-L, коллиматор, 2 × аптечка»
+const KEY_ORDER = ['g0', 'g1', 'g2', 'g3', 'g4', 'g5', 'g6', 'g7', 'g8', 'optic', 'sight', 'med', 'nade', 'smoke', 'napalm', ...WSRV.map((w, i) => 'a' + i)];
+const lowName = n => (/^.[a-zа-яё]/.test(n) ? n[0].toLowerCase() + n.slice(1) : n);   // «Аптечка» → «аптечка», «M4A1» and «РГ-6» stay
 const itemsLine = (it, max = 6) => {
-  const keys = KEY_ORDER.filter(k => it && it[k] > 0), out = keys.slice(0, max).map(k => (it[k] > 1 ? it[k] + ' × ' : '') + itemName(k).toLowerCase().replace(/^(m4a1|scar-l|ar-15)$/, m => m.toUpperCase()));
+  const keys = KEY_ORDER.filter(k => it && it[k] > 0), out = keys.slice(0, max).map(k => (it[k] > 1 ? it[k] + ' × ' : '') + lowName(itemName(k)));
   return out.join(', ') + (keys.length > max ? ' и ещё ' + (keys.length - max) : '');
 };
-const items = new Map();   // id → { kind, group, baseY, active }
+const items = new Map();   // id → { kind, w (the gun of a crate of rounds), group, baseY, active }
 let cb = { useMed: () => {}, switchWeapon: () => {}, swap: () => {}, ready: () => {}, attach: () => {}, nade: () => {}, beep: () => {} };
 const bindInv = f => { cb = f; };
 
@@ -78,10 +81,10 @@ onProps(() => { for (const r of items.values()) { dropBody(r.group.userData.body
 function addItem(it) {
   const group = makeMesh(it.kind), baseY = terrainH(it.x, it.z);
   group.position.set(it.x, baseY, it.z); group.userData.noProbe = true; scene.add(group); addMover(group, 0.6);
-  items.set(it.id, { kind: it.kind, group, baseY, active: true });
+  items.set(it.id, { kind: it.kind, w: it.w, group, baseY, active: true });
 }
 function setItems(list) { clearItems(); for (const it of list || []) addItem(it); }
-function itemBack(it) { const r = items.get(it.id); if (r) { r.active = true; r.group.visible = true; } else addItem(it); }
+function itemBack(it) { const r = items.get(it.id); if (r) { r.active = true; r.group.visible = true; r.w = it.w; } else addItem(it); }
 function itemTook(id) { const r = items.get(id); if (r) { r.active = false; r.group.visible = false; } }
 function clearItems() { for (const r of items.values()) { scene.remove(r.group); r.group.traverse(o => { if (o.isMesh && !o.userData.shared) o.material.dispose(); }); } items.clear(); clearBags(); }
 
@@ -138,7 +141,7 @@ function tickItems(dt, now) {
     if (!STATE.mpDead && d < bd && d < nd) { bd = d; nearBag = r; }
   }
   if (nearBag) { const b = nearBag.b, t = (b.own === STATE.mpId ? 'Ваш рюкзак' : 'Рюкзак ' + b.name) + ' · ' + itemsLine(b.items, 4) + ' · ' + Math.max(1, Math.round(bd)) + ' м — подойдите, чтобы забрать'; if (hint.textContent !== t) hint.textContent = t; hint.hidden = false; }
-  else if (near) { const t = KINDS[near.kind].name + ' · ' + Math.max(1, Math.round(nd)) + ' м — подойдите, чтобы подобрать'; if (hint.textContent !== t) hint.textContent = t; hint.hidden = false; }
+  else if (near) { const t = (near.kind === 'ammo' && near.w != null ? AMMO_NAME[near.w] : KINDS[near.kind].name) + ' · ' + Math.max(1, Math.round(nd)) + ' м — подойдите, чтобы подобрать'; if (hint.textContent !== t) hint.textContent = t; hint.hidden = false; }
   else if (!hint.hidden) hint.hidden = true;
 }
 
@@ -172,6 +175,7 @@ const ITEM_SVG = {   // stroke icons of the items (the gun silhouettes are fille
   smoke: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="9" width="8" height="11" rx="1.5"/><path d="M10 9V7h4v2M12 7V5"/><path d="M5 5c1-1 2-1 3 0M16 4c1-1 2-1 3 0"/></svg>',
   napalm: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="9" width="8" height="11" rx="1.5"/><path d="M10 9V7h4v2M12 7V5"/><path d="M12 12c1.6 1.4 2 2.6 0 4-2-1.4-1.6-2.6 0-4z"/></svg>',
   med: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="6" width="16" height="14" rx="2"/><path d="M12 10v6M9 13h6M9 6V4h6v2"/></svg>',
+  ammo: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="9" width="18" height="10" rx="1"/><path d="M3 12h18M8 9V6h8v3"/></svg>',
   sight: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 18h14v2H5zM6 8h2v10H6zM16 8h2v10h-2zM6 6h12v2H6z"/><circle cx="12" cy="12" r="1.6"/></svg>',
   optic: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="9" width="18" height="5" rx="2.5"/><rect x="6" y="14" width="3" height="5"/><rect x="15" y="14" width="3" height="5"/><rect x="10" y="6" width="4" height="3"/></svg>',
   '-sight': '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5.5"/><path d="M12 3v5M12 16v5M3 12h5M16 12h5"/></svg>',   // the empty sight slot
@@ -186,6 +190,11 @@ const ABOUT = {
   optic: 'Зум 8× с сеткой: ПКМ — прицел, колесо мыши меняет кратность 4–8×; точно только стоя на месте.',
 };
 const SHORT = { nade: 'Граната', smoke: 'Дым', napalm: 'Напалм', med: 'Аптечка', sight: 'Коллиматор', optic: 'Оптика 8×' };
+// the boxes of rounds: what each holds, its short label
+WSRV.forEach((w, i) => {
+  ABOUT['a' + i] = (w.launcher ? AMMO_BOX[i] + ' гранат к РГ-6' : AMMO_BOX[i] + (w.pellets > 1 ? ' патронов с дробью' : ' патронов') + ' — только к стволу «' + w.name + '»') + '. Лежит в рюкзаке и сама открывается при перезарядке, когда кончается запас ствола.';
+  SHORT['a' + i] = AMMO_BOX[i] + ' шт.';
+});
 const BELT = ['nade', 'smoke', 'napalm', 'med'];
 const BELT_NAME = { nade: 'Осколочная граната', smoke: 'Дымовая граната', napalm: 'Напалм', med: 'Аптечка' };
 const gunTag = w => (w.launcher ? 'граната рвётся от удара, взвод через 10 м · ПКМ — дуга' : w.pellets > 1 ? w.pellets + ' дробин за выстрел' : w.scope ? 'встроенная оптика' : w.auto ? 'автоматический огонь' : 'одиночный огонь');
@@ -207,15 +216,17 @@ const allGuns = () => data.weapons.concat((data.pack || []).filter(isGun));
 
 /* a picture in a slot: the shot model once it is ready, the SVG until then; '' empties the slot */
 function setPic(el, key) {
-  const url = key ? picUrl(key) : null, sig = key + (url ? '+' : '');
+  const aw = ammoOf(key), src = aw >= 0 ? 'ammo' : key;   // a box of rounds is the crate's picture with the name of its gun on it
+  const url = key ? picUrl(src) : null, sig = key + (url ? '+' : '');
   if (el.dataset.sig === sig) return;
   el.dataset.sig = sig; el.dataset.pic = key;
   el.classList.toggle('gun', key[0] === 'g'); el.classList.toggle('real', !!url);
   if (!key) el.textContent = '';
   else if (url) { const im = new Image(); im.alt = ''; im.draggable = false; im.decoding = 'async'; im.src = url; el.replaceChildren(im); }
-  else el.innerHTML = key[0] === 'g' ? SLOT_SVG[+key.slice(1)] : ITEM_SVG[key];
+  else el.innerHTML = key[0] === 'g' ? SLOT_SVG[+key.slice(1)] : ITEM_SVG[src];
+  if (aw >= 0) el.append(mk('b', 'ammo-tag', AMMO_SHORT[aw]));
 }
-onPic(key => { if (!refs) return; for (const el of box.querySelectorAll('.inv-pic')) if (el.dataset.pic === key) setPic(el, key); cardSig = ''; showCard(); });
+onPic(key => { if (!refs) return; for (const el of box.querySelectorAll('.inv-pic')) if (el.dataset.pic === key || (key === 'ammo' && ammoOf(el.dataset.pic) >= 0)) setPic(el, el.dataset.pic); cardSig = ''; showCard(); });
 
 /* what lies in a slot: z is the zone ('w' a gun slot, 'att' its sight slot, 'belt' a pocket, 'pack' a backpack cell) */
 function thing(z, i) {
@@ -240,7 +251,7 @@ function act(z, i) {
     else cb.nade(x.kind);   // the grenade to the hand: the panel closes, the mouse aims the throw
   } else if (x.t === 'item') {
     if (isSight(x.kind)) { const held = data.weapons.find(w => w.on); if (held) cb.attach(held.i, x.kind); }
-    else cb.ready(x.kind);
+    else if (ammoOf(x.kind) < 0) cb.ready(x.kind);   // a box of rounds waits for the reload of its gun
   }
 }
 /* ---------- what a drop does: the action, or null where the thing cannot go ---------- */
@@ -430,10 +441,14 @@ function showCard() {
     hint.textContent = n <= 0 ? 'Нет — ищите на карте' : k === 'med' ? (data.hp >= 100 ? 'Здоровье полное · ' + beltKey(k) + ' — использовать' : 'Щелчок или ' + beltKey(k) + ' — использовать')
       : 'Щелчок или ' + beltKey(k) + ' — взять в руку · зажатая ЛКМ — сила броска';
   } else if (x.t === 'item') {
-    const k = x.kind;
-    setPic(pic, k); title.textContent = KINDS[k].name; tag.textContent = 'в рюкзаке';
+    const k = x.kind, aw = ammoOf(k);
+    setPic(pic, k); title.textContent = itemName(k); tag.textContent = 'в рюкзаке';
     p(ABOUT[k]);
-    if (isSight(k)) {
+    if (aw >= 0) {
+      const g = allGuns().find(w => w.i === aw), boxes = (data.pack || []).filter(it => it && it.kind === k).length;
+      p(g ? 'У «' + g.name + '» ' + g.mag + ' в магазине и ' + g.reserveOnly + ' в запасе' + (boxes > 1 ? ' · коробок в рюкзаке: ' + boxes : '') + '.' : 'Ствола «' + WSRV[aw].name + '» с собой нет: коробку можно отнести на склад и продать.');
+      hint.textContent = g ? 'Откроется сама, когда перезарядке не хватит запаса' : 'Не подходит ни к одному стволу при себе';
+    } else if (isSight(k)) {
       const held = data.weapons.find(w => w.on);
       hint.textContent = 'Щелчок — поставить на ' + (held ? held.name.toLowerCase() : 'оружие в руках') + ' · перетащите на нужное оружие';
     } else {
@@ -443,12 +458,11 @@ function showCard() {
     }
   } else {
     pic.classList.add('none'); title.textContent = 'Свободный слот'; tag.textContent = 'рюкзак';
-    p('Подбирайте вещи на карте и из рюкзаков павших — просто пройдите мимо. Ящик патронов пополняет запас каждого ствола (+' + AMMO_GIVE.join(' / +') + ').');
+    p('Подбирайте вещи на карте и из рюкзаков павших — просто пройдите мимо. Патроны у каждого ствола свои: ящик на карте подписан, к какому он стволу, и ложится в рюкзак коробкой.');
     hint.textContent = (data.pack || []).filter(it => !it).length + ' свободно из ' + (data.pack || []).length;
   }
   card.append(pic, txt, hint);
 }
-const AMMO_GIVE = [30, 8, 5, 12, 50, 30, 30, 30, 3];   // keep server/combat.mjs ITEMS.ammo.give in step
 
 /* ---------- the pointer: hover shows the card, a click acts, a drag moves ---------- */
 const sameSlot = (a, b) => (a && b ? a.z === b.z && a.i === b.i : a === b);

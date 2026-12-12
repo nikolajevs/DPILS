@@ -6,11 +6,14 @@
       (the free gun fills the slot the kit leaves empty, the lent things are marked); leaving alive puts the own things
       back and never the lent ones; leaving right after a blow drops the backpack; a death drops the own things where
       the body fell, the killer earns coins, another player walks over the backpack and takes them — a gun he holds
-      only lent becomes his own; the bag goes after ECON.bagMs; a bot a human killed may drop a little loot. */
+      only lent becomes his own; the bag goes after ECON.bagMs; a bot a human killed may drop a little loot.
+   3. The rounds of each gun: the boxes 'a0'…'a8' are sold in the shop and ride in the pack of the kit; a reload short
+      of rounds opens the boxes of its gun only; a crate on the map names its gun and goes into the pack as a box (the
+      pack full — into the reserve of a gun at hand); the unopened boxes go back to the stash. */
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { ECON, INV, PACK, WEAPONS } from '../server/combat.mjs';
+import { AMMO_BOX, ECON, INV, ITEM_KEYS, PACK, RELOAD_MS, RESERVE, WEAPONS } from '../server/combat.mjs';
 import { cleanKit, createStash, kitCounts } from '../server/stash.mjs';
 import { createGame } from '../server/game.mjs';
 import { makePhysics } from '../server/physics.mjs';
@@ -180,7 +183,60 @@ console.log('the kill, the coins and the bot loot:');
   const bb = [...g.bags.values()].find(b => b.own === bot.id);
   ok(!bot.alive && bb && bb.items.med >= 1 && bb.items.optic >= 1, 'a bot a human killed drops a little loot', JSON.stringify(bb && bb.items));
   ok(bb && Object.keys(bb.items).filter(k => /^g\d$/.test(k)).length === 1, 'its lent guns stay with it: only the one rolled gun drops', JSON.stringify(bb && bb.items));
+  ok(bb && Object.keys(bb.items).some(k => k === 'a' + bot.wep), 'and a box of rounds for the gun it held', JSON.stringify(bb && bb.items) + ' wep ' + bot.wep);
   ok(A.last('coins').why === 'kill', 'a bot kill earns coins too');
+  g.stop();
+}
+
+console.log('the rounds of each gun:');
+{
+  let clock = 1e6;
+  const st = createStash({});
+  ok(WEAPONS.every((w, i) => ITEM_KEYS.includes('a' + i) && ECON.price['a' + i] > 0 && AMMO_BOX[i] > 0), 'every gun has its box of rounds in the shop');
+  st.earn('Анна', 1000);
+  const c0 = st.view('Анна').coins;
+  ok(st.buy('Анна', 'a5', 3).ok && st.buy('Анна', 'a3').ok && st.view('Анна').items.a5 === 3 && st.view('Анна').coins === c0 - 3 * ECON.price.a5 - ECON.price.a3, 'the boxes are bought at their price');
+  ok(st.sell('Анна', 'a5').ok && st.view('Анна').items.a5 === 2, 'and sold back');
+  ok(cleanKit({ guns: [5, null], pack: ['a5', 'a5', 'a3', 'a9', 'ammo'] }).pack.join() === 'a5,a5,a3', 'the kit takes the boxes of the guns into the pack, nothing else');
+  st.setKit('Анна', { guns: [5, null], attach: [null, null], pack: ['a5', 'a5', 'a3'] });
+  const g = createGame({ world: flatWorld(), area: { cx: 0, cz: 0 }, now: () => clock, name: 'ammo', accounts, stash: st });
+  const A = seat(g, conn());
+  msg(A, { t: 'join', name: 'Анна', key: keyOf('Анна'), x: 0, z: 0, yaw: 0 });
+  const p = A.handle.player, boxes = k => p.pack.filter(x => x === k).length;
+  ok(boxes('a5') === 2 && boxes('a3') === 1 && p.reserve[5] === RESERVE[5], 'the boxes of the kit ride in the pack; the free reserve is lent as before', JSON.stringify(p.pack));
+  clock += 3000;
+  msg(A, { t: 'state', x: 0, y: 1.7, z: 0, yaw: 0, pitch: 0, w: 5 });
+  // the M4A1 dry: the reload opens one of its boxes, the pistol's box stays
+  p.mag[5] = 0; p.reserve[5] = 0;
+  msg(A, { t: 'reload', w: 5 });
+  ok(boxes('a5') === 1 && boxes('a3') === 1 && p.reserve[5] === AMMO_BOX[5], 'a dry reload opens one box of its own gun', p.reserve[5] + ' ' + JSON.stringify(p.pack));
+  ok(A.last('inv') && A.last('inv').reserve[5] === AMMO_BOX[5] && A.last('inv').pack.filter(x => x === 'a5').length === 1, 'the page hears the opened box');
+  clock += RELOAD_MS[5] + 50; g.stepItems();
+  ok(p.mag[5] === WEAPONS[5].mag && p.reserve[5] === AMMO_BOX[5] - WEAPONS[5].mag, 'the magazine fills from the opened box', p.mag[5] + ' / ' + p.reserve[5]);
+  // a reload with rounds enough in the reserve opens nothing
+  p.mag[5] = 20; msg(A, { t: 'reload', w: 5 });
+  ok(boxes('a5') === 1, 'a reload the reserve covers leaves the boxes shut');
+  clock += RELOAD_MS[5] + 50; g.stepItems();
+  // a crate on the map: a box of its gun into the pack
+  const crate = [...g.items.values()].find(i => i.kind === 'ammo');
+  ok(crate && Number.isInteger(crate.w) && crate.w >= 0 && crate.w < WEAPONS.length, 'a crate on the map names its gun', JSON.stringify(crate));
+  crate.w = 3; crate.x = p.x; crate.z = p.z; crate.active = true; g.stepItems();
+  ok(boxes('a3') === 2 && !crate.active, 'the crate goes into the pack as a box of its gun', JSON.stringify(p.pack));
+  const took = A.last('took');
+  ok(took && took.kind === 'ammo' && took.w === 3 && took.where === 'pack', 'everybody hears which gun\'s crate was taken', JSON.stringify(took));
+  // the pack full: a crate of a gun at hand goes straight into its reserve, of a gun not carried it stays
+  const free = p.pack.map((x, i) => (x === null ? i : -1)).filter(i => i >= 0);
+  for (const i of free) p.pack[i] = 'med';
+  const r5 = p.reserve[5];
+  clock += ECON.bagMs; crate.w = 5; crate.active = true; g.stepItems();
+  ok(!crate.active && p.reserve[5] === r5 + AMMO_BOX[5], 'the pack full, a crate of a gun at hand fills its reserve', r5 + ' -> ' + p.reserve[5]);
+  crate.w = 2; crate.active = true; g.stepItems();
+  ok(crate.active, 'the pack full, a crate of a gun not carried stays on the map');
+  for (const i of free) p.pack[i] = null;
+  // leaving alive: the unopened boxes go back to the stash
+  A.handle.close();
+  const v = st.view('Анна').items;
+  ok(v.a5 === 1 && v.a3 === 2, 'the unopened boxes go back to the stash', JSON.stringify(v));
   g.stop();
 }
 
