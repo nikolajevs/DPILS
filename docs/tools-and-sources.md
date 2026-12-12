@@ -8,6 +8,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
+| Claude | claude/ostanovki-fc0eff | Остановки: павильоны, знаки, табло | `src/transit/transit.js`, `src/transit/stops.js` |
 
 ## Автономный цикл улучшений
 
