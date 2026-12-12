@@ -5,6 +5,7 @@ import { TRAMGRID } from '../transit/transit.js';
 import { addPole, poleSpot } from './poles.js';
 import { glowTex } from '../render/textures.js';
 import { bridgeY, terrainH } from './terrain.js';
+import { railOffset } from './karklu-profile.mjs';
 import { upNoLamp } from './underpass.js';
 import { walkH } from './walkgrid.js';
 import { addLight, buildLampLight, lampDark, lampLight } from './lamp-light.js';
@@ -82,7 +83,8 @@ function haloMaterial() {
 async function buildLamps() {
   const n = LAMPS.length / 3, ok = [], near = new Map(), cell = (x, z) => Math.floor(x / 6) * 100000 + Math.floor(z / 6);
   const free = (x, z) => !inBuilding(x, z) && !inWater(x, z) && !upNoLamp(x, z)
-    && Math.hypot(x + 1049.95, z + 398.35) > 8;   // keep lamp arms clear of the Vidzemes rail deck
+    && Math.hypot(x + 1049.95, z + 398.35) > 8
+    && (Math.abs(z + 590) > 17 || Math.abs(railOffset(x, z)) > 5);   // keep lamp arms clear of both rail decks
   const tram = (x, z) => { let t = false; TRAMGRID.near(x, z, 2.2, () => { t = true; }); return t; };
   const put = (x, z, i) => { const k = cell(x, z); (near.get(k) || near.set(k, []).get(k)).push([x, z, i]); };
   const drop = (x, z, i) => { const l = near.get(cell(x, z)), k = l ? l.findIndex(e => e[2] === i) : -1; if (k >= 0) l.splice(k, 1); };
