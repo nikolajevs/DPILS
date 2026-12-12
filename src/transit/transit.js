@@ -5,21 +5,22 @@ import { TOD } from '../render/lighting.js';
 import { P } from '../game/player.js';
 import { vbGround } from '../world/bridge-vienibas.js';
 import { upUnder } from '../world/underpass.js';
-import { CARROAD, COL, LINES, inBuilding, matPlain } from '../world/data.js';
-import { addPole, poleSpot, rangeFall } from '../world/poles.js';
+import { CARROAD, LINES, inBuilding, matPlain } from '../world/data.js';
 import { LINE } from '../world/palette.js';
 import { buildNet, dDir, laneRoute, matchShape, nearOn, routeAt } from './route-match.js';
 import { TRN, buildTrains, updateTrains } from './trains.js';
+import { TRAM_LEN, tramModel } from './tram-models.js';
 import { AO } from '../landmarks/autoosta.js';
+import { BUS, busModel } from './bus-model.js';
 import { std } from '../render/materials.js';
 import { addMoverInstances } from '../render/lamp-shadows.js';
 import { mkCanvas, toTex } from '../render/textures.js';
 import { bridgeY, terrainH, vbLift } from '../world/terrain.js';
-import { walkH } from '../world/walkgrid.js';
 import { camera, scene } from '../render/renderer.js';
-import { GB, SegGrid, box, lathe } from '../core/geometry.js';
+import { GB, SegGrid, box } from '../core/geometry.js';
 import { hb } from '../core/util.js';
 import { $ } from '../core/env.js';
+import { buildStops, updateStopBoard } from './stops.js';
 
 /* ---------- public transport on the real timetable (GTFS of Daugavpils satiksme) ----------
    The clock runs in Riga time. Each trip is a pattern (shape, stops, times relative to the start) plus a start time
@@ -39,7 +40,7 @@ const TR = mergeFeeds(window.TRANSIT || null, window.INTERCITY || null);
 const DAY0 = Date.UTC(2026, 0, 1) / 864e5;
 const TRAMGRID = new SegGrid(20);   // CARROAD: src/world/data.js
 const SPEEDS = [1, 10, 60];   // the clock of the live schedule runs at ×1; the faster steps belonged to the removed walk
-const TX = { ok: false, day: 0, sec: 0, si: 0, live: true, scan: 0, resync: 0, shapes: [], pats: [], trips: [], svc: [], dayMin: 0, dayMax: 0, stopRefs: [], act: [], placed: [], trams: 0, buses: 0, glow: [] };
+const TX = { hits: [], ok: false, day: 0, sec: 0, si: 0, live: true, scan: 0, resync: 0, shapes: [], pats: [], trips: [], svc: [], dayMin: 0, dayMax: 0, stopRefs: [], act: [], placed: [], trams: 0, buses: 0, glow: [] };
 function rigaNow() {
   const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Riga', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).formatToParts(new Date());
   const g = t => +parts.find(p => p.type === t).value;
@@ -146,12 +147,20 @@ function shapeToRoute(sh, R, a) {
   let lo = 0, hi = n - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (c[m] <= a) lo = m; else hi = m; }
   return R.vu[lo] + (R.vu[hi] - R.vu[lo]) * (a - c[lo]) / ((c[hi] - c[lo]) || 1);
 }
-// vehicle models: a tram section (14 m) and a 12 m city bus, front towards +z; "glow" holds lit windows and lamps
-const MODEL_LEN = [14, 12, 12.4];   // a tram section, a city bus, a coach
+/* vehicle models, front towards +z; "glow" holds lit windows and lamps. The model's index: 0 the tram 71-623, 1 the
+   city bus (the solo Scania Citywide, bus-model.js), 2 a coach, 3 the tram RVZ-6 (tram-models.js), 4 and 5 the front
+   and the back section of the articulated city bus; each is drawn at its own length */
+const MODEL_LEN = [TRAM_LEN.t623, 12, 12.4, TRAM_LEN.rvz, BUS.artF.len, BUS.artB.len];
+const MODEL_HW = [1.25, 1.27, 1.27, 1.3, 1.27, 1.27];   // their half-widths (the hit boxes below)
+const BUS_OF = { 1: BUS.solo, 4: BUS.artF, 5: BUS.artB };
+// the articulated buses: about a third of the city's runs, the same run always (the timetable names no vehicle)
+const isArtic = t => (t.id * 2654435761 >>> 0) % 100 < 32;
 function vehicleModel(kind) {
+  if (kind === 0 || kind === 3) { const [b, g] = tramModel(kind ? 'rvz' : 't623'); return [b.mesh(matPlain).geometry, g.mesh(matPlain).geometry]; }
+  if (BUS_OF[kind]) { const [body, glow] = busModel(BUS_OF[kind]); return [body.mesh(matPlain).geometry, glow.mesh(matPlain).geometry]; }
   const body = new GB(false), glow = new GB(false);
-  const WARM = hb('#d9b27c'), WHITE = hb('#fffaf0'), REDL = hb('#ff2a18'), AMBER = hb('#ffb422'), BLACK = hb('#1c1c1c'), GLASS = hb('#2a333b');
-  const L = MODEL_LEN[kind] / 2, W = kind ? 1.27 : 1.24;
+  const WARM = hb('#d9b27c'), WHITE = hb('#fffaf0'), REDL = hb('#ff2a18'), AMBER = hb('#ffb422'), BLACK = hb('#1c1c1c');
+  const L = MODEL_LEN[kind] / 2, W = MODEL_HW[kind];
   if (kind === 2) {   // a coach: high floor, tinted windows all along, a coloured band, the luggage lockers below, one door at the front
     const SILVER = hb('#dfe3e6'), BAND = hb('#e0782b'), LOCK = hb('#b9bec2'), GREY = hb('#9aa0a4');
     box(body, 0, 0, 0, 1, L, W, 0.35, 1.45, SILVER);
@@ -166,31 +175,6 @@ function vehicleModel(kind) {
     box(glow, 0, L + 0.012, 0, 1, 0.012, W - 0.12, 1.55, 3.1, WARM, false);
     for (const x of [-0.95, 0.95]) { box(glow, x, L + 0.025, 0, 1, 0.012, 0.18, 0.6, 0.75, WHITE, false); box(glow, x, -L - 0.025, 0, 1, 0.012, 0.1, 0.6, 1.4, REDL, false); }
     box(glow, 0, L + 0.03, 0, 1, 0.012, 0.95, 3.15, 3.45, AMBER, false);
-    return [body.mesh(matPlain).geometry, glow.mesh(matPlain).geometry];
-  }
-  if (kind === 0) {
-    const RED = hb('#b3262b'), CREAM = hb('#efe6d2'), GREY = hb('#80858a');
-    box(body, 0, 0, 0, 1, L, W, 0.38, 1.2, RED); box(body, 0, 0, 0, 1, L - 0.02, W - 0.01, 1.2, 2.5, GLASS); box(body, 0, 0, 0, 1, L, W, 2.5, 3.2, CREAM);
-    box(body, 0, 0, 0, 1, L + 0.01, W + 0.01, 1.12, 1.2, CREAM);
-    for (let k = -3; k <= 3; k++) box(body, 0, k * 2.0, 0, 1, 0.1, W + 0.006, 1.2, 2.5, CREAM);
-    box(body, 0, 0, 0, 1, 1.7, 0.55, 3.2, 3.5, GREY);
-    box(body, 0, 0.6, 0, 1, 0.05, 0.75, 3.5, 3.56, GREY); box(body, 0, 0.6, 0, 1, 0.9, 0.03, 3.56, 4.3, GREY); box(body, 0, 0.6, 0, 1, 0.06, 0.7, 4.3, 4.34, GREY);
-    for (const z of [-4.4, 4.4]) box(body, 0, z, 0, 1, 1.2, 1.05, 0.05, 0.42, BLACK);
-    for (let k = -3; k < 3; k++) box(glow, 0, (k + 0.5) * 2.0, 0, 1, 0.88, W + 0.012, 1.28, 2.44, WARM, false);
-    box(glow, 0, L + 0.012, 0, 1, 0.012, W - 0.18, 1.3, 2.45, WARM, false);
-    for (const x of [-0.85, 0.85]) { box(glow, x, L + 0.025, 0, 1, 0.012, 0.13, 0.62, 0.76, WHITE, false); box(glow, x, -L - 0.025, 0, 1, 0.012, 0.12, 0.66, 0.78, REDL, false); }
-    box(glow, 0, L + 0.03, 0, 1, 0.012, 0.75, 2.62, 2.92, AMBER, false);
-  } else {
-    const WHITEB = hb('#eceeed'), BLUE = hb('#1d5ca6'), GREY = hb('#9aa0a4');
-    box(body, 0, 0, 0, 1, L, W, 0.32, 1.05, WHITEB); box(body, 0, 0, 0, 1, L + 0.005, W + 0.005, 0.82, 1.0, BLUE);
-    box(body, 0, 0, 0, 1, L - 0.02, W - 0.01, 1.05, 2.45, GLASS); box(body, 0, 0, 0, 1, L, W, 2.45, 3.0, WHITEB);
-    for (const z of [-5.7, -3.5, -1.3, 0.9, 3.1]) box(body, 0, z, 0, 1, 0.09, W + 0.006, 1.05, 2.45, WHITEB);
-    box(body, 0, -1.5, 0, 1, 1.8, 0.85, 3.0, 3.3, GREY);
-    for (const z of [3.6, -2.6]) box(body, 0, z, 0, 1, 0.55, 1.3, 0.0, 1.0, BLACK);
-    for (const [a, b] of [[-5.7, -3.5], [-3.5, -1.3], [-1.3, 0.9], [0.9, 3.1], [3.1, 5.6]]) box(glow, 0, (a + b) / 2, 0, 1, (b - a) / 2 - 0.1, W + 0.012, 1.12, 2.4, WARM, false);
-    box(glow, 0, L + 0.012, 0, 1, 0.012, W - 0.12, 1.0, 2.35, WARM, false);
-    for (const x of [-0.95, 0.95]) { box(glow, x, L + 0.025, 0, 1, 0.012, 0.16, 0.55, 0.7, WHITE, false); box(glow, x, -L - 0.025, 0, 1, 0.012, 0.1, 0.5, 1.2, REDL, false); }
-    box(glow, 0, L + 0.03, 0, 1, 0.012, 0.95, 2.48, 2.8, AMBER, false);
   }
   return [body.mesh(matPlain).geometry, glow.mesh(matPlain).geometry];
 }
@@ -199,7 +183,7 @@ function shadowBlobTex() {
   for (let i = 0; i < 12; i++) { const k = i / 12; g.fillStyle = `rgba(0,0,0,${0.09})`; g.beginPath(); g.roundRect ? g.roundRect(4 + k * 10, 4 + k * 12, 56 - k * 20, 120 - k * 24, 14) : g.rect(4 + k * 10, 4 + k * 12, 56 - k * 20, 120 - k * 24); g.fill(); }
   return toTex(cv, false, false);
 }
-const VCAP = [80, 140, 40];
+const VCAP = [48, 140, 40, 64, 60, 60];
 async function buildTransit() {
   if (!TR) return 0;
   prepTransit(); await rest(); const t0 = performance.now(); await buildRoutes(); await rest(); TX.routeMs = performance.now() - t0;
@@ -207,7 +191,7 @@ async function buildTransit() {
   const glowMat = new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(1.15, 1.15, 1.15), toneMapped: true });
   const blobMat = new THREE.MeshBasicMaterial({ map: shadowBlobTex(), color: 0x000000, transparent: true, depthWrite: false, opacity: 0.7 });
   const blobGeo = new THREE.PlaneGeometry(1, 1); blobGeo.rotateX(-Math.PI / 2);
-  TX.mesh = [0, 1, 2].map(kind => {
+  TX.mesh = [0, 1, 2, 3, 4, 5].map(kind => {
     const [bg, gg] = vehicleModel(kind);
     const b = new THREE.InstancedMesh(bg, bodyMat, VCAP[kind]), g = new THREE.InstancedMesh(gg, glowMat, VCAP[kind]), s = new THREE.InstancedMesh(blobGeo, blobMat, VCAP[kind]);
     for (const m of [b, g, s]) { m.count = 0; m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.userData.noProbe = true; scene.add(m); }
@@ -216,60 +200,26 @@ async function buildTransit() {
     return { b, g, s };
   });
   await rest(); TX.trainTrips = buildTrains(); TX.glow.push(...TRN.glow);   // the passenger trains through the station (trains.js)
+  await rest(); buildStops({ TR, TX, glow: TX.glow, departures }); await rest();   // the stops (stops.js)
   for (const g of TX.glow) g.visible = TOD.lamps > 0;
-  await rest(); buildStops(); await rest();
   scanActive();
   return TR.trips.length + TX.trainTrips;
 }
-/* the stops: by the kerb on the right of the way the vehicles go there, along it, open towards the road. For a bus the
-   kerb of the road it was laid on, the shelter 2.4 m beyond it on the sidewalk; for a tram the kerb of the road its
-   track runs in, or 2.5 m off a track on its own: the roof (0.88 m to either side of the middle) then clears the tram
-   (1.24 m to either side of the track) by 0.38 m — 2 m off, it reached into the car and stood over the platform's edge
-   (the stops by Vienības nams); moved along the kerb (up to 8 m) off a house or another carriageway, else only the
-   pole. One per stop of the feed, none within 6 m of another. The pole with its sign stands off every carriageway
-   (moved along the kerb, or left out) and is a mesh of its own: a car knocks it down (src/world/poles.js). */
-function buildStops() {
-  const b = new GB(false), bp = new GB(false), poles = [], POSTC = hb('#4b5054'), ROOF = hb('#5c646a'), GLASSC = hb('#9fb3ba'), BENCH = hb('#7a5a40'), SIGNB = hb('#1d5ca6'), SIGNT = hb('#c0262d');
-  const placed = [], s6 = CARROAD.s;
-  const onCarriage = (x, z) => { let on = false; CARROAD.near(x, z, 12, (id, d) => { if (d < s6[id * 6 + 4] + 0.4) on = true; }); return on; };
-  TR.stops.forEach((st, si) => {
-    if (si >= TR.cityStops) return;   // the regional buses stop at the city's stops; the bus station has its platform (lmAutoosta)
-    if (!st[0]) return;   // a stop with no name is where a run crosses the edge of the map (tools/crop-city.js): nothing stands there
-    let ref = TX.stopRefs[si][0];
-    if (!ref) { for (let pi = 0; pi < TX.pats.length && !ref; pi++) { const k = TX.pats[pi].stops.indexOf(si); if (k >= 0) ref = [pi, k]; } }
-    if (!ref) return;
-    const pat = TX.pats[ref[0]], sh = TX.shapes[pat.shape], sx = st[1] / 10, sz = st[2] / 10;
-    // the vertex of the shape at the stop, and where it lies on the network
-    let vi = -1, vd = 1e9; for (let i = 0; i < sh.pts.length; i += 2) { const d = Math.hypot(sh.pts[i] - sx, sh.pts[i + 1] - sz); if (d < vd) { vd = d; vi = i >> 1; } }
-    const q = vi >= 0 && vd < 5 ? TX.stopAt[pat.shape][vi] : null;
-    let cx, cz, tx, tz;
-    if (q) { tx = q.dx; tz = q.dz; let bx = q.x, bz = q.z, hw = q.hw, own = false;
-      if (pat.kind === 0) { own = true; let best = 1e9; CARROAD.near(q.x, q.z, 14, (id, d, px, pz) => { const k = id * 6, ex = s6[k + 2] - s6[k], ez = s6[k + 3] - s6[k + 1], l = Math.hypot(ex, ez) || 1;
-          if (d < s6[k + 4] && Math.abs((ex * tx + ez * tz) / l) > 0.9 && d < best) { best = d; bx = px; bz = pz; hw = s6[k + 4]; own = false; } }); }
-      const off = own ? 2.5 : hw + 2.4; cx = bx - tz * off; cz = bz + tx * off; }
-    else { const o = routeAt(TX.routes[pat.shape], pat.alongU[ref[1]], [0, 0, 0, 0]); tx = o[2]; tz = o[3]; cx = o[0] - tz * 3.2; cz = o[1] + tx * 3.2; }
-    const rx = -tz, rz = tx, sign = pat.kind === 0 ? SIGNT : SIGNB;
-    if (placed.some(([x, z]) => Math.hypot(x - cx, z - cz) < 6)) return;
-    // off a house or another carriageway: along the kerb
-    let ok = false; for (const sft of [0, 2, -2, 4, -4, 6, -6, 8, -8]) { const x = cx + tx * sft, z = cz + tz * sft; if (!inBuilding(x, z) && !inBuilding(x + rx * 0.8, z + rz * 0.8) && !onCarriage(x, z)) { cx = x; cz = z; ok = true; break; } }
-    placed.push([cx, cz]);
-    const lift = walkH(cx, cz); STATE.GBC = () => lift;   // the shelter and its pole stand on the raised sidewalk
-    const pole = (x0, z0) => { const q = poleSpot(x0, z0, 0.045, tx, tz, (x, z) => !inBuilding(x, z), 6); if (!q) return; const [x, z] = q, v0 = bp.v;
-      lathe(bp, x, z, 0, [[0.045, 0], [0.045, 2.95]], 6, 0, POSTC); box(bp, x, z, tx, tz, 0.02, 0.24, 2.45, 2.93, sign); poles.push([x, z, lift, v0, bp.v]); };
-    if (!ok) { pole(cx - rx * 1.2, cz - rz * 1.2); return; }
-    box(b, cx + rx * 0.68, cz + rz * 0.68, tx, tz, 2.0, 0.035, 0.12, 2.28, GLASSC);
-    box(b, cx, cz, tx, tz, 2.15, 0.88, 2.3, 2.42, ROOF);
-    for (const [u, v] of [[-1.95, -0.72], [1.95, -0.72], [-1.95, 0.68], [1.95, 0.68]]) box(b, cx + tx * u + rx * v, cz + tz * u + rz * v, tx, tz, 0.05, 0.05, 0, 2.3, POSTC, false);
-    box(b, cx + tx * 1.97 + rx * 0.05, cz + tz * 1.97 + rz * 0.05, rx, rz, 0.62, 0.03, 0.3, 2.2, GLASSC);
-    box(b, cx + rx * 0.42, cz + rz * 0.42, tx, tz, 1.4, 0.2, 0.43, 0.49, BENCH);
-    pole(cx - tx * 2.7 - rx * 0.5, cz - tz * 2.7 - rz * 0.5);
-    COL.add(cx + rx * 0.68 - tx * 2, cz + rz * 0.68 - tz * 2, cx + rx * 0.68 + tx * 2, cz + rz * 0.68 + tz * 2, 0.06, 0);
-  });
-  STATE.GBC = null;
-  const m = b.mesh(matPlain); if (m) { m.castShadow = m.receiveShadow = true; scene.add(m); }
-  const pm = bp.mesh(matPlain); if (!pm) return;   // the poles keep their own geometry (not batched), so a knocked one turns its vertices
-  pm.castShadow = pm.receiveShadow = true; pm.userData.moves = true; scene.add(pm);
-  for (const [x, z, y0, v0, v1] of poles) addPole(x, z, 0.08, rangeFall([{ geo: pm.geometry, v0, v1, nrm: true }], x, y0, z, 2.95, 0.045));
+/* the next departures from stop si and the others at the same place (extra: the regional buses' own stops): up to max
+   of the next hour and a half, soonest first — { route, kind (0 a bus, 1 a tram, 2 a coach), dest, sec (to go) }. A
+   vehicle standing at the stop (its time passed less than 20 s ago) still counts. The last stop of a run is not one. */
+function departures(si, extra = [], max = 4) {
+  const out = [], seen = new Set();
+  for (const s of [si, ...extra]) for (const [pi, k] of TX.stopRefs[s]) {
+    const p = TX.pats[pi], at = p.mt[k], kind = p.kind === 0 ? 1 : p.coach ? 2 : 0, route = TR.routes[p.route][0], dest = destOf(p);
+    for (const t of p.trips) for (let back = -1; back <= 1; back++) {
+      const sec = t.start + at + back * 86400 - TX.sec;
+      if (sec < -20 || sec > 5400 || !svcOn(t.svc, TX.day + back)) continue;
+      const key = route + '|' + dest + '|' + Math.round(sec / 30); if (seen.has(key)) continue; seen.add(key);
+      out.push({ route, kind, dest, sec: Math.max(0, sec) });
+    }
+  }
+  return out.sort((a, b) => a.sec - b.sec).slice(0, max);
 }
 function scanActive() {
   const s = TX.sec, act = []; let trams = 0, buses = 0, coaches = 0;
@@ -282,6 +232,7 @@ function scanActive() {
   }
   TX.act = act; TX.trams = trams; TX.buses = buses; TX.coaches = coaches;
 }
+const T623 = [[0, MODEL_LEN[0], 0]], RVZ1 = [[3, MODEL_LEN[3], 0]], RVZ2 = [[3, MODEL_LEN[3], 0.7], [3, MODEL_LEN[3], 0]], SOLO = [[1, 12, 0]], COACH = [[2, 12.4, 0]], ARTIC = [[4, BUS.artF.len, BUS.artB.bellows], [5, BUS.artB.len, 0]];
 const PA = [0, 0, 0, 0], PB2 = [0, 0, 0, 0], MX = new THREE.Matrix4(), QY = new THREE.Quaternion(), VUP = new THREE.Vector3(0, 1, 0), VP = new THREE.Vector3(), VS = new THREE.Vector3(), VE = new THREE.Euler();
 function updateTransit(dt) {
   if (!TX.ok) return;
@@ -290,33 +241,56 @@ function updateTransit(dt) {
   if (TX.live && (TX.resync -= dt) <= 0) { TX.resync = 20; const n = rigaNow(); TX.day = n.day; TX.sec = n.sec; }
   while (TX.sec >= 86400) { TX.sec -= 86400; TX.day++; } while (TX.sec < 0) { TX.sec += 86400; TX.day--; }
   if ((TX.scan -= dt * Math.max(1, sp / 10)) <= 0) { TX.scan = 0.5; scanActive(); }
-  const cnt = [0, 0, 0], placed = [];
+  const cnt = [0, 0, 0, 0, 0, 0], placed = [], hits = TX.hits; hits.length = 0;
   for (const a of TX.act) {
-    const t = a.t, p = TX.pats[t.p], kind = p.kind ? (p.coach ? 2 : 1) : 0, R = TX.routes[p.shape], M = TX.mesh[kind];
-    const s = tripAlong(t, TX.sec + a.off - t.start);
-    const secs = kind === 0 ? (t.id % 20 < 9 ? [12.6, 12.6] : [15]) : [MODEL_LEN[kind]];
+    const t = a.t, p = TX.pats[t.p], kind = p.kind ? (p.coach ? 2 : 1) : 0, R = TX.routes[p.shape];
+    const rel = TX.sec + a.off - t.start, s = tripAlong(t, rel), v = (tripAlong(t, rel + 0.25) - s) * 4 * sp;   // its speed, m/s of the eye's time
+    /* its sections, front first: [model, length, the gap to the next]. A tram: an RVZ-6, alone or a pair (3 runs in 10),
+       else a 71-623; a city bus: the articulated one (its back section starts behind the bellows, which stand out ahead
+       of its model) or the solo */
+    const rvz = kind === 0 && t.id % 20 < 6;
+    const secs = kind === 0 ? (rvz ? (t.id % 20 < 4 ? RVZ2 : RVZ1) : T623) : kind === 1 ? (isArtic(t) ? ARTIC : SOLO) : COACH;
     let front = s, first = true;
-    for (const L of secs) {
-      if (cnt[kind] >= VCAP[kind]) break;
+    for (const [mi, L, gap] of secs) {
+      if (cnt[mi] >= VCAP[mi]) break;
+      const M = TX.mesh[mi];
       routeAt(R, front - 0.3, PA); routeAt(R, front - L + 0.3, PB2);   // the two bogies on the same line
       const cx = (PA[0] + PB2[0]) / 2, cz = (PA[1] + PB2[1]) / 2, yaw = Math.atan2(PA[0] - PB2[0], PA[1] - PB2[1]);
       // over a bridge the deck stands above the ground under it: up Vienības tilts nose up or down
       const hdx = PA[0] - PB2[0], hdz = PA[1] - PB2[1], lift = (x, z) => (upUnder(x, z, hdx, hdz) ? 0 : vbGround(x, z) + vbLift(x, z)) + bridgeY(x, z, hdx, hdz), ya = lift(PA[0], PA[1]), yb = lift(PB2[0], PB2[1]), gy = (ya + yb) / 2;
       if ((vbGround(PA[0], PA[1]) || vbGround(PB2[0], PB2[1])) && !upUnder(PA[0], PA[1], hdx, hdz)) QY.setFromEuler(VE.set(-Math.atan2(ya - yb, L), yaw, 0, 'YXZ')); else QY.setFromAxisAngle(VUP, yaw);
-      MX.compose(VP.set(cx, gy, cz), QY, VS.set(1, 1, L / MODEL_LEN[kind])); M.b.setMatrixAt(cnt[kind], MX); M.g.setMatrixAt(cnt[kind], MX);
-      MX.compose(VP.set(cx, gy + 0.035, cz), QY, VS.set(3.6, 1, L + 1.6)); M.s.setMatrixAt(cnt[kind], MX);
+      MX.compose(VP.set(cx, gy, cz), QY, VS.set(1, 1, L / MODEL_LEN[mi])); M.b.setMatrixAt(cnt[mi], MX); M.g.setMatrixAt(cnt[mi], MX);
+      MX.compose(VP.set(cx, gy + 0.035, cz), QY, VS.set(3.6, 1, L + 1.6)); M.s.setMatrixAt(cnt[mi], MX);
       if (first) placed.push({ x: cx, z: cz, kind: kind === 2 ? 3 : kind, route: TR.routes[p.route][0], dest: destOf(p), dx: hdx, dz: hdz });
-      cnt[kind]++; front -= L + 0.7; first = false;
+      if (v > HIT_MINV) { const hl = Math.hypot(hdx, hdz) || 1; hits.push({ x: cx, y: terrainH(cx, cz) + gy, z: cz, fx: hdx / hl, fz: hdz / hl, hl: L / 2, hw: MODEL_HW[mi], h: kind === 2 ? 3.6 : 3.3, v, k: kind ? 1 : 0 }); }
+      cnt[mi]++; front -= L + gap; first = false;
     }
   }
-  for (const kind of [0, 1, 2]) { const M = TX.mesh[kind]; for (const m of [M.b, M.g, M.s]) { m.count = cnt[kind]; m.instanceMatrix.needsUpdate = true; } }
-  TX.trainsOn = updateTrains(TX.sec, TX.day, placed);
+  for (const mi of [0, 1, 2, 3, 4, 5]) { const M = TX.mesh[mi]; for (const m of [M.b, M.g, M.s]) { m.count = cnt[mi]; m.instanceMatrix.needsUpdate = true; } }
+  TX.trainsOn = updateTrains(TX.sec, TX.day, placed, hits, sp);
   TX.placed = placed;
+}
+/* the public transport hits the bodies in its way (server/game.mjs transitHit): TX.hits holds the box of every moving
+   section drawn this frame (a tram, a bus or a coach, a train's car) — its middle on the ground (the terrain plus the lift
+   of a bridge: the meshes ride the terrain in their shader, hook of renderer.js), its way (fx, fz), half
+   its length and width, its height and speed. transitHit gives the one whose box (and pad metres round it) holds a
+   body standing at x, y (its feet), z, h tall: { v, fx, fz, s (the side it met the body on: +1 towards (fz, −fx), −1 the other),
+   k (0 a tram, 1 a bus, 2 a train) }, or null */
+const HIT_MINV = 1.5;   // TRANSIT_HIT.minV of server/combat.mjs: a slower vehicle only touches
+function transitHit(x, y, z, h, pad = 0.3) {
+  for (const b of TX.hits) {
+    const dx = x - b.x, dz = z - b.z; if (Math.abs(dx) > 20 || Math.abs(dz) > 20) continue;
+    const along = dx * b.fx + dz * b.fz, side = dx * b.fz - dz * b.fx;   // side: along (fz, −fx)
+    if (Math.abs(along) > b.hl + pad || Math.abs(side) > b.hw + pad || y > b.y + b.h || y + h < b.y + 0.1) continue;
+    return { v: b.v, fx: b.fx, fz: b.fz, s: side < 0 ? -1 : 1, k: b.k };
+  }
+  return null;
 }
 // small labels over vehicles near the camera
 const tagEls = [], TAGV = new THREE.Vector3();
 function updateTags() {
-  const host = $('tags'); if (!TX.ok || !STATE.started || !$('start').hidden) { for (const e of tagEls) e.hidden = true; return; }
+  const host = $('tags'); if (!TX.ok || !STATE.started || !$('start').hidden) { for (const e of tagEls) e.hidden = true; updateStopBoard(false); return; }
+  updateStopBoard(true);
   const cx = camera.position.x, cz = camera.position.z, near = [];
   for (const v of TX.placed) { const d = Math.hypot(v.x - cx, v.z - cz); if (d < 160) near.push([d, v]); }
   near.sort((a, b) => a[0] - b[0]);
@@ -350,4 +324,4 @@ function drawVehicles(ctx, ox, oz, ppm, w, h, r) {
   }
 }
 
-export { CARROAD, TRAMGRID, TX, buildTransit, drawVehicles, rigaNow, setClock, updateTags, updateTransit };
+export { CARROAD, TRAMGRID, TX, buildTransit, drawVehicles, rigaNow, setClock, transitHit, updateTags, updateTransit };

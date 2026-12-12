@@ -262,6 +262,31 @@ function suspensionStep(c, s, heights, h, roadSpeed = null) {
   return impact * 0.6;
 }
 
+/* A car in a river or a pond (the page: src/game/vehicles.js carWater; the server: a car left in the water settles
+   with it, game.mjs). surf: the water's surface over the car. sub: the share of the body under it (0 dry, 1 under to
+   the roof). The water carries the car by what it displaces — at first by the air in the body (WATER_CAR.buoy of its
+   weight when all of it is under, so it floats with the water at the sills), and the water fills it (flood, 0…1,
+   faster the deeper it lies) until it carries only WATER_CAR.wet of the weight and the car goes down, nose first (the
+   engine is the heavy end), braked by the water, onto the bed its wheels stand on. The water drags at it in every
+   direction; over the intake (WATER_CAR.stall) the engine is dead. own: the driver's car, its flood counted from dry
+   (another's, or one found in the water, is full). Returns sub. */
+export const WATER_CAR = { buoy: 2, wet: 0.45, fill: 0.03, fillK: 0.08, drag: 0.5, dragK: 2.2, vyK: 5, nose: -0.24, stall: 0.45 };
+export function waterStep(c, dt, surf, own = false) {
+  const S = CAR_SPEC[c.kind], W = WATER_CAR;
+  const sub = c.sub = surf == null ? 0 : clamp((surf - (c.y + S.clear)) / Math.max(0.5, S.h - S.clear), 0, 1);
+  if (!sub) { c.flood = Math.max(0, (c.flood || 0) - dt * 0.02); return 0; }   // out of it: what came in runs out slowly
+  c.flood = Math.min(1, (c.flood ?? (own ? 0 : 1)) + dt * (W.fill + W.fillK * sub) * (sub > 0.3 ? 1 : 0.25));
+  const f = c.flood;
+  c.vy = (c.vy || 0) + GT * sub * (W.buoy * (1 - f) + W.wet * f) * dt;   // what the water carries
+  c.vy *= Math.exp(-W.vyK * sub * dt);
+  const k = Math.exp(-(W.drag + W.dragK * sub) * dt); c.v = (c.v || 0) * k; c.vl = (c.vl || 0) * k * k; c.r = (c.r || 0) * Math.exp(-2.5 * sub * dt);
+  if (c.air) {   // afloat: the nose goes down, the roll rights itself, the water damps the rocking
+    c.pitchRate = (c.pitchRate || 0) + ((W.nose * (1 - 0.4 * f) - c.pitch) * 3 - (c.pitchRate || 0) * 2.5) * sub * dt;
+    c.rollRate = (c.rollRate || 0) + (-c.roll * 3 - (c.rollRate || 0) * 2.5) * sub * dt;
+  }
+  return sub;
+}
+
 // On exit the server parks the car at its last reported pose. Let a compressed or airborne body
 // settle on those four stationary contact points, then sleep until the car moves again.
 export function settleParkedCar(c, dt) {

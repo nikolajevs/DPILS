@@ -88,37 +88,90 @@ export function createBrain(g) {
   const inArea = (x, z) => { const a = cur || g.area; return roam() || Math.hypot(x - a.cx, z - a.cz) < a.r - 8; };
   // ---- routes: A* over a grid of 4 m cells; a cell is free when its centre and its four corners can be stood on (about
   // 4 m clear of a wall), the route is then pulled straight where the straight line is free. The judged cells are kept
-  // per field (the city, the hill, an arena): a bot of one field does not spoil the memo of another
+  // per field (the city, the hill, an arena): a bot of one field does not spoil the memo of another.
+  // The cost (it is the server's hottest code: 4 servers × 32 bots in one process, and a long search stalls the whole
+  // process — every player's ping jumps by it): the field's memo is found once per route, not per cell; the search keeps
+  // its nodes in typed arrays, the heap the same (and the same order of pops: the routes are the very same as before);
+  // and an unreachable goal is not searched for over 60000 cells. Most failed routes are a goal in a closed pocket (a
+  // yard, an island, a strip between a house and the water): the search from the goal's side runs out of cells in a
+  // few hundred steps, and the pocket is remembered (its cells, with the field's memo), so the next goal in it is refused at once
   const CELL = 4, memos = new Map(); let lastRoute = 0;
-  const cellOK = (i, j) => {
+  const cellKey = (i, j) => (i + 4096) * 8192 + (j + 4096);
+  // the memo of the field the bot stands in: { ok: cell → free, pocket: cell → the id of the closed pocket it lies in }
+  function fieldMemo() {
     if (roam() !== roamMemo) { roamMemo = roam(); memos.clear(); }   // the storm opened (or closed) the field: the cells are judged anew
     if (g.areaRev !== areaRevMemo) { areaRevMemo = g.areaRev; memos.clear(); }   // the field was swapped: the cells are judged anew
-    const a = cur || g.area, mk = roam() ? 'roam' : a.cx + ',' + a.cz + ',' + a.r;
-    let okMemo = memos.get(mk); if (!okMemo) { if (memos.size > 16) memos.clear(); okMemo = new Map(); memos.set(mk, okMemo); }
-    if (okMemo.size > 200000) okMemo.clear();   // the storm roams the whole city: the memo must not grow without bound
-    const k = (i + 4096) * 8192 + (j + 4096); let v = okMemo.get(k); if (v !== undefined) return v;
-    const x = i * CELL + CELL / 2, z = j * CELL + CELL / 2, h = 1.8;
-    v = inArea(x, z) && world.walkable(x, z) && world.walkable(x + h, z + h) && world.walkable(x - h, z + h) && world.walkable(x + h, z - h) && world.walkable(x - h, z - h); okMemo.set(k, v); return v;
+    const a = cur || g.area, mk = roamMemo ? 'roam' : a.cx + ',' + a.cz + ',' + a.r;
+    let m = memos.get(mk); if (!m) { if (memos.size > 16) memos.clear(); m = { ok: new Map(), pocket: new Map(), pockets: 0, roam: roamMemo, a }; memos.set(mk, m); }
+    if (m.ok.size > 200000) { m.ok.clear(); m.pocket.clear(); }   // the storm roams the whole city: the memo must not grow without bound
+    return m;
+  }
+  let fm = null;   // the memo of the route being planned (route sets it); cellOK outside a route finds its own
+  const cellFree = (m, i, j) => {
+    const k = cellKey(i, j); let v = m.ok.get(k); if (v !== undefined) return v;
+    const x = i * CELL + CELL / 2, z = j * CELL + CELL / 2, h = 1.8, a = m.a;
+    v = (m.roam || Math.hypot(x - a.cx, z - a.cz) < a.r - 8) && world.walkable(x, z) && world.walkable(x + h, z + h) && world.walkable(x - h, z + h) && world.walkable(x + h, z - h) && world.walkable(x - h, z - h);
+    m.ok.set(k, v); return v;
   };
+  const cellOK = (i, j) => cellFree(fm || fieldMemo(), i, j);
   const lineFree = (x0, z0, x1, z1) => { const d = Math.hypot(x1 - x0, z1 - z0), n = Math.ceil(d / 2); for (let i = 1; i < n; i++) if (!world.walkable(x0 + (x1 - x0) * i / n, z0 + (z1 - z0) * i / n)) return false; return true; };
   function nearestFree(i, j) { if (cellOK(i, j)) return [i, j]; for (let r = 1; r <= 4; r++) for (let di = -r; di <= r; di++) for (let dj = -r; dj <= r; dj++) if (Math.max(Math.abs(di), Math.abs(dj)) === r && cellOK(i + di, j + dj)) return [i + di, j + dj]; return null; }
-  function route(sx, sz, gx, gz) {   // a list of points [x, z] from here to the goal, or null
-    const s0 = nearestFree(Math.floor(sx / CELL), Math.floor(sz / CELL)), g0 = nearestFree(Math.floor(gx / CELL), Math.floor(gz / CELL)); if (!s0 || !g0) return null;
-    const key = (i, j) => (i + 4096) * 8192 + (j + 4096), heap = [], gs = new Map(), from = new Map(), closed = new Set();
-    const push = (f, i, j) => { heap.push([f, i, j]); let c = heap.length - 1; while (c > 0) { const p = (c - 1) >> 1; if (heap[p][0] <= heap[c][0]) break; [heap[p], heap[c]] = [heap[c], heap[p]]; c = p; } };
-    const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let c = 0; for (;;) { let l = 2 * c + 1, r = l + 1, m = c; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === c) break; [heap[m], heap[c]] = [heap[c], heap[m]]; c = m; } } return top; };
-    const hh = (i, j) => Math.hypot(i - g0[0], j - g0[1]); gs.set(key(s0[0], s0[1]), 0); push(hh(s0[0], s0[1]), s0[0], s0[1]);
-    let n = 0, found = false;
-    while (heap.length && n++ < 60000) {
-      const [, i, j] = pop(), k = key(i, j); if (closed.has(k)) continue; closed.add(k);
-      if (i === g0[0] && j === g0[1]) { found = true; break; }
+  // the step from (i, j) to (i + di, j + dj) can be made: the cell is free, and a diagonal does not cut a corner. The same
+  // both ways, so a pocket the flood from one side closes is closed from the other too
+  const stepOK = (m, i, j, di, dj) => cellFree(m, i + di, j + dj) && (!di || !dj || (cellFree(m, i + di, j) && cellFree(m, i, j + dj)));
+  // the pocket of (i, j): flooded up to POCKET cells; closed — its cells are remembered under a new id and it is returned,
+  // open (the flood reached the limit) — 0, and the cells it reached are remembered as open (0)
+  const POCKET = 1500;
+  function pocketOf(m, i0, j0) {
+    const k0 = cellKey(i0, j0), known = m.pocket.get(k0); if (known !== undefined) return known;
+    const seen = new Set([k0]), q = [i0, j0];
+    for (let h = 0; h < q.length; h += 2) {
+      const i = q[h], j = q[h + 1];
       for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
-        if (!di && !dj) continue; const ni = i + di, nj = j + dj; if (!cellOK(ni, nj) || (di && dj && (!cellOK(i + di, j) || !cellOK(i, j + dj)))) continue;
-        const nk = key(ni, nj), ng = gs.get(k) + (di && dj ? 1.41 : 1); if (ng < (gs.get(nk) ?? 1e9)) { gs.set(nk, ng); from.set(nk, k); push(ng + hh(ni, nj), ni, nj); }
+        if ((!di && !dj) || !stepOK(m, i, j, di, dj)) continue;
+        const nk = cellKey(i + di, j + dj); if (seen.has(nk)) continue;
+        if (seen.size >= POCKET) { for (const k of seen) m.pocket.set(k, 0); return 0; }   // open: so is every cell it reached, and no goal among them floods again
+        seen.add(nk); q.push(i + di, j + dj);
       }
     }
-    if (!found) return null;
-    const cells = []; let k = key(g0[0], g0[1]); while (k !== undefined) { cells.push([(Math.floor(k / 8192) - 4096) * CELL + CELL / 2, ((k % 8192) - 4096) * CELL + CELL / 2]); k = from.get(k); }
+    const id = ++m.pockets; for (const k of seen) m.pocket.set(k, id); return id;
+  }
+  // the nodes of the search: the cell, the cost so far, where it came from, closed; the heap: the estimate and the node.
+  // Shared by all the routes (one runs at a time) and grown when a search needs more
+  let nCap = 0, nI, nJ, nG, nFrom, nClosed, hCap = 0, hF, hN;
+  const growNodes = need => { if (need <= nCap) return; const c = Math.max(need, nCap * 2, 4096), o = [nI, nJ, nG, nFrom, nClosed]; nI = new Int32Array(c); nJ = new Int32Array(c); nG = new Float64Array(c); nFrom = new Int32Array(c); nClosed = new Uint8Array(c); if (nCap) { nI.set(o[0]); nJ.set(o[1]); nG.set(o[2]); nFrom.set(o[3]); nClosed.set(o[4]); } nCap = c; };
+  const growHeap = need => { if (need <= hCap) return; const c = Math.max(need, hCap * 2, 8192), oF = hF, oN = hN; hF = new Float64Array(c); hN = new Int32Array(c); if (hCap) { hF.set(oF); hN.set(oN); } hCap = c; };
+  function route(sx, sz, gx, gz) {   // a list of points [x, z] from here to the goal, or null
+    const m = fm = fieldMemo();
+    try { return search(m, sx, sz, gx, gz); } finally { fm = null; }
+  }
+  function search(m, sx, sz, gx, gz) {
+    const s0 = nearestFree(Math.floor(sx / CELL), Math.floor(sz / CELL)), g0 = nearestFree(Math.floor(gx / CELL), Math.floor(gz / CELL)); if (!s0 || !g0) return null;
+    const gi = g0[0], gj = g0[1];
+    if (s0[0] !== gi || s0[1] !== gj) {   // a goal in a closed pocket the start is not in: no route, and no search
+      const pg = pocketOf(m, gi, gj);
+      if (pg && m.pocket.get(cellKey(s0[0], s0[1])) !== pg) return null;
+    }
+    const nodeAt = new Map(); let nn = 0, hn = 0;   // cell → node
+    const node = (i, j, k) => { growNodes(nn + 1); nI[nn] = i; nJ[nn] = j; nG[nn] = 1e9; nFrom[nn] = -1; nClosed[nn] = 0; nodeAt.set(k, nn); return nn++; };
+    const push = (f, v) => { growHeap(hn + 1); let c = hn++; hF[c] = f; hN[c] = v; while (c > 0) { const p = (c - 1) >> 1; if (hF[p] <= hF[c]) break; const tf = hF[p], tn = hN[p]; hF[p] = hF[c]; hN[p] = hN[c]; hF[c] = tf; hN[c] = tn; c = p; } };
+    const pop = () => { const top = hN[0]; hn--; if (hn) { hF[0] = hF[hn]; hN[0] = hN[hn]; let c = 0; for (;;) { const l = 2 * c + 1, r = l + 1; let mm = c; if (l < hn && hF[l] < hF[mm]) mm = l; if (r < hn && hF[r] < hF[mm]) mm = r; if (mm === c) break; const tf = hF[mm], tn = hN[mm]; hF[mm] = hF[c]; hN[mm] = hN[c]; hF[c] = tf; hN[c] = tn; c = mm; } } return top; };
+    const hh = (i, j) => Math.hypot(i - gi, j - gj);
+    const st = node(s0[0], s0[1], cellKey(s0[0], s0[1])); nG[st] = 0; push(hh(s0[0], s0[1]), st);
+    let n = 0, goal = -1;
+    while (hn && n++ < 60000) {
+      const v = pop(); if (nClosed[v]) continue; nClosed[v] = 1;
+      const i = nI[v], j = nJ[v], gv = nG[v];
+      if (i === gi && j === gj) { goal = v; break; }
+      for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
+        if ((!di && !dj) || !stepOK(m, i, j, di, dj)) continue;
+        const ni = i + di, nj = j + dj, nk = cellKey(ni, nj), ng = gv + (di && dj ? 1.41 : 1);
+        let u = nodeAt.get(nk); if (u === undefined) u = node(ni, nj, nk);
+        if (ng < nG[u]) { nG[u] = ng; nFrom[u] = v; push(ng + hh(ni, nj), u); }
+      }
+    }
+    if (goal < 0) return null;
+    const cells = []; for (let v = goal; v >= 0; v = nFrom[v]) cells.push([nI[v] * CELL + CELL / 2, nJ[v] * CELL + CELL / 2]);
     cells.reverse(); const out = []; let at = [sx, sz], idx = 0;   // pulled straight: from where we stand, jump to the farthest point that can be walked to in a line
     while (idx < cells.length) { let far = idx; for (let t = cells.length - 1; t > idx; t--) if (lineFree(at[0], at[1], cells[t][0], cells[t][1])) { far = t; break; } out.push(cells[far]); at = cells[far]; idx = far + 1; }
     return out;
@@ -561,10 +614,14 @@ export function createBrain(g) {
     } else if (stormRun) {   // the sprint into the circle: the route is chained (A* reaches ~600 m), the walk slips round the houses
       const dx = sz.x - p.x, dz = sz.z - p.z, d = Math.hypot(dx, dz) || 1;
       const gx = sz.x - dx / d * sz.r * 0.5, gz = sz.z - dz / d * sz.r * 0.5;   // the goal: well inside, on our side of the middle
-      if (!b.path || b.pi >= b.path.length || now - (b.stormRouteAt || 0) > 2500) {
-        b.stormRouteAt = now; b.path = null; b.pi = 0;
+      // a new route every 2.5 s, or when the last one is walked; a failed one is tried again in 2.5 s too (meanwhile the
+      // walk goes straight at the goal). It was tried again every tick: a goal past a lake or the river, 60000 cells of
+      // search each time (30–80 ms), and the shared slot taken from the other bots
+      const fresh = now - (b.stormRouteAt || 0) > 2500;
+      if ((b.path ? b.pi >= b.path.length || fresh : fresh) && now - lastRoute >= 45) {
+        lastRoute = now; b.stormRouteAt = now; b.pi = 0;
         const far = d > 600, tx = far ? p.x + dx / d * 500 : gx, tz = far ? p.z + dz / d * 500 : gz;
-        if (now - lastRoute >= 45) { lastRoute = now; b.path = route(p.x, p.z, tx, tz); }
+        b.path = route(p.x, p.z, tx, tz);
       }
       const nx = b.path && b.path[b.pi];
       const hx = nx ? nx[0] : gx, hz = nx ? nx[1] : gz;

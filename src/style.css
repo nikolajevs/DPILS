@@ -75,6 +75,15 @@ body { margin: 0; background: var(--page); color: var(--ink); font-family: var(-
 #tags { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
 .vtag { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 5px; padding: 3px 8px 3px 3px; border-radius: 6px; background: var(--panel); border: 1px solid var(--line); font: 500 12px/1 var(--f-body); color: var(--ink); white-space: nowrap; will-change: transform; }
 .vtag .rt { min-width: 24px; padding: 3px 4px; font-size: 11px; }
+.stag { position: absolute; left: 0; top: 0; min-width: 190px; max-width: 280px; padding: 6px 8px 7px; border-radius: 8px; background: var(--panel); border: 1px solid var(--line); font: 500 12px/1.2 var(--f-body); color: var(--ink); will-change: transform; }
+.stag .nm { display: flex; align-items: center; gap: 6px; font-weight: 700; font-size: 13px; margin-bottom: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stag .ic { flex: none; width: 14px; height: 14px; border-radius: 3px; background: var(--bus); }
+.stag .ic.tram { background: var(--tram); }
+.stag .dep { display: flex; align-items: center; gap: 6px; margin-top: 3px; white-space: nowrap; }
+.stag .dep .rt { min-width: 24px; padding: 3px 4px; font-size: 11px; }
+.stag .dep .to { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+.stag .dep .in { font-variant-numeric: tabular-nums; color: var(--ink-2, inherit); opacity: .8; }
+.stag .dep.none { opacity: .7; }
 .btn[aria-pressed="true"] { background: var(--brick); color: var(--brick-ink); border-color: transparent; }
 .btn[aria-pressed="true"] kbd { color: inherit; opacity: .75; }
 button:focus-visible, a:focus-visible, .mini:focus-visible { outline: 2px solid var(--brick); outline-offset: 2px; }
