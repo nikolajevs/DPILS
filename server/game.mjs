@@ -1562,8 +1562,14 @@ export function createGame(opts) {
   }
   timers.push(setInterval(() => stepSiege(now()), 200));
   // ---- the clock of the game: snapshots of the world, the grenades in the air, the bots
+  // The servers of one process (index.mjs) tick out of step: opts.phase (0…1, the share of a period) delays the start of
+  // each of these clocks. Made at once, the clocks of all the servers fell due together and ran in one batch — the bots of
+  // four servers thought one after another, and the players' messages waited out all of it (the ping jumped by the sum);
+  // apart, the network is served between the servers' ticks
+  const PHASE = Math.max(0, Math.min(1, +opts.phase || 0));
+  const clock = (fn, ms) => { if (!PHASE) { timers.push(setInterval(fn, ms)); return; } timers.push(setTimeout(() => timers.push(setInterval(fn, ms)), PHASE * ms)); };
   let last = now();
-  timers.push(setInterval(() => {
+  clock(() => {
     const list = [...players.values()].filter(p => p.alive).map(p => [p.id, +p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2), +p.yaw.toFixed(3), +p.pitch.toFixed(3), +p.eye.toFixed(2), p.wep]);
     const cl = [];
     for (const c of cars.values()) if (c.driver) {
@@ -1573,7 +1579,7 @@ export function createGame(opts) {
       cl.push(pose);
     }
     if (players.size) all({ t: 'snap', now: now(), p: list, c: cl.length ? cl : undefined });
-  }, 1000 / R.tickHz));
+  }, 1000 / R.tickHz);
   timers.push(setInterval(() => { for (const p of players.values()) if (p.prof) p.prof.add('secs'); }, 1000));   // the time played
   timers.push(setInterval(() => { if (players.size) sendBoard(); }, 2000));   // the held Tab keeps living: damage, accuracy, ping and the fallen refresh between kills
   // the flight goes by the clock, not by the ticks: each grenade is stepped by NADE_STEP as many times as the time since
@@ -1598,15 +1604,15 @@ export function createGame(opts) {
     }
   }
   const tickNades = () => { stepNades(); stepZones(); };   // the grenades in the air and the zones they left, one clock
-  timers.push(setInterval(tickNades, 1000 / 30));
-  timers.push(setInterval(() => advanceBullets(now()), 1000 / 30));   // the bullets in the air fly on the same clock
+  clock(tickNades, 1000 / 30);
+  clock(() => advanceBullets(now()), 1000 / 30);   // the bullets in the air fly on the same clock
   function stepBots(dt) { for (const p of [...players.values()]) if (p.bot) brain.think(p, dt); }
-  timers.push(setInterval(() => {
+  clock(() => {
     const t = now(), dt = Math.min(0.2, (t - last) / 1000); last = t; stepBots(dt);
     for (const c of cars.values()) if (!c.driver && c.wy && settleParkedCar(c, dt)) {
       c.wy = null; carMsg(c);   // sleeping pose for collisions, spectators and late joins
     }
-  }, 50));
+  }, 50);
   if (MATCH) { tickMatch(); timers.push(setInterval(tickMatch, STORMC.tickMs)); }
   return {
     attach, addBot, removeBot, kick, banOut, tell, coinsTo, say, players, arena, world, mode: MODE, equip, refreshClans,   // refreshClans: the teams changed (social.mjs)   // world: the city's physics (freePath, shotPath, stepNade) — the tools and the headless checks probe it
