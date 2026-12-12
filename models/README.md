@@ -79,7 +79,13 @@ This work is based on "RG-6 Grenade Launcher" by Sassiska, licensed under [CC-BY
 | `Soldier.glb` | [S.W.A.T. Operator](https://sketchfab.com/models/9e82fabf26194896b5ad4a364d864eab) — каска с ПНВ, маска, форма | SpatialNeglect | [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/) | 2,5 МБ, 35 тыс. трис, рост 1,8 м |
 | `Spartan.glb` | [Spartan Armour MKV — Halo Reach](https://sketchfab.com/3d-models/spartan-armour-mkv-halo-reach-57070b2fd9ff472c8988e76d8c5cbe66) — броня спартанца (фан-арт) | McCarthy3D | [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/) | 3,6 МБ, 40 тыс. трис, рост 2,0 м |
 | `Alien.glb` | [Free Mixamo retextured Model](https://sketchfab.com/3d-models/free-mixamo-retextured-model-62990b050faf48dd8590d5d15872857c) — пришелец в скафандре | JonnyMANSON | [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/) | 1,4 МБ, 40 тыс. трис, рост 1,9 м |
+| `Mask.glb` — **только боты** | [Military tactical suit (LowPolyGameReady)](https://sketchfab.com/3d-models/military-tactical-suit-lowpolygameready-ef698ce36b1545a78ce592dd3db4c7ed) — олива, кепка, наушники, маска | [1799danly](https://sketchfab.com/1799danly) | [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/) | 2,2 МБ, 32 тыс. трис, рост 1,78 м |
+| `Bundeswehr.glb` — **только боты** | [German Bundeswehr soldier - rigged](https://sketchfab.com/3d-models/german-bundeswehr-soldier-rigged-3d7944fea17b494abf220cc11ddabfd1) — флектарн, каска, рюкзак | [42manako](https://sketchfab.com/42manako) | [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/) | 1,5 МБ, 7,6 тыс. трис, рост 1,8 м |
 | `2B.glb` | [NieR:Automata 2B](https://sketchfab.com/3d-models/nierautomata-2b-cec89dce88cf4b3082c73c07ab5613e7) — платье, повязка, юбка на костях (риг LeoZack) | Negin | [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/) | 1,1 МБ, 40 тыс. трис, рост 1,68 м |
+
+This work is based on "Military tactical suit (LowPolyGameReady)" (https://sketchfab.com/3d-models/military-tactical-suit-lowpolygameready-ef698ce36b1545a78ce592dd3db4c7ed) by 1799danly (https://sketchfab.com/1799danly) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/). Модель ботов, игрокам не предлагается; наушники сборка опускает на кепку (экспорт оставил их над головой).
+
+This work is based on "German Bundeswehr soldier - rigged" (https://sketchfab.com/3d-models/german-bundeswehr-soldier-rigged-3d7944fea17b494abf220cc11ddabfd1) by 42manako (https://sketchfab.com/42manako) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/). Вторая модель ботов, игрокам не предлагается.
 
 Скачивание источников — [tools/sf-dl.mjs](../tools/sf-dl.mjs) (токен аккаунта в `sketchfab.token`, uid и команды в шапке `character.mjs`).
 

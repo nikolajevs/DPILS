@@ -17,8 +17,8 @@
    2g. The grenade bounces about the normal of the outline edge it crossed (a 45° bastion face), not the world axes.
    2h. The blast judges two rays, chest and head: one hidden is half the blow, both hidden is a bunker.
    2i. The drag: v(s) = v0·e^(−k·s), damage as v²/v0², the longer flight time, one formula for server, page and bots.
-   2j. The player cap: 64 places, bot names stay unique past the name list, a human steps a bot out of a full
-      server, and with no bots left the join is refused.
+   2j. The player cap: 64 places for the people only, the bots have a cap of their own beside them, bot names stay
+      unique past the name list, a human joins a server full of bots and no bot goes, the 65th human is refused.
    2l. The ready belt and the backpack stores: three kits and two grenades of a kind are ready, the surplus rides
       in the pack and refills the belt as it is spent (also on respawn); the sights live in the pack — mounting
       frees the cell, a swap returns the old sight to it, a full pack refuses the take-off.
@@ -1401,15 +1401,18 @@ console.log('the player cap (64):');
   ok(new Set(bots.map(b => b.name)).size === 64, 'the bot names stay unique past the 16-name list');
   const H = seat(g, conn());
   msg(H, { t: 'join', name: 'Игрок', x: 0, z: 0, yaw: 0 });
-  ok(H.last('hello') && g.health().players === 1 && g.health().bots === 63, 'a human joins the full server: a bot steps aside');
+  ok(H.last('hello') && g.health().players === 1 && g.health().bots === 64, 'a human joins a server of 64 bots: the bots take no place, none goes');
   g.stop();
-  // a small server of two humans and no bots: the third join is refused for real
+  // a small server of two places: the bots beside them, the third human is refused
   const g2 = createGame({ world: flatWorld(), area: { cx: 0, cz: 0 }, now: () => clock, name: 'full', maxPlayers: 2 });
+  for (let i = 0; i < 2; i++) g2.addBot('easy');
   const A = seat(g2, conn()), B = seat(g2, conn()), C = seat(g2, conn());
   msg(A, { t: 'join', name: 'Первый', x: 0, z: 0, yaw: 0 });
   msg(B, { t: 'join', name: 'Второй', x: 0, z: 0, yaw: 0 });
+  ok(A.last('hello') && B.last('hello') && g2.health().bots === 2, 'two humans join a server whose bots fill its two places');
   msg(C, { t: 'join', name: 'Третий', x: 0, z: 0, yaw: 0 });
-  ok(C.last('full') && !C.last('hello'), 'with no bots to step aside the server is full');
+  ok(C.last('full') && !C.last('hello') && g2.health().bots === 2, 'the places are full of people: the third is refused, the bots stay');
+  ok(g2.addBot('easy') === null && g2.health().bots === 2, 'the bots keep their own cap');
   g2.stop();
 }
 

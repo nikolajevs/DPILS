@@ -6,7 +6,7 @@ import { buildingAt, onRoad } from '../world/data.js';
 import { PERF } from './perf.js';
 import { worldSpace } from '../render/world-space.js';
 import { addMover, lampRush } from '../render/lamp-shadows.js';
-import { CHARS, CHAR_KEYS, gunModel, gunSource, loadAvatar, makeAvatar, parseChar } from './avatar.js';
+import { ALL_CHARS, CHARS, CHAR_KEYS, gunModel, gunSource, loadAvatar, makeAvatar, parseChar } from './avatar.js';
 import { drawOver, loadAK, makeViewmodel } from './viewmodel.js';
 import { onProps, prop } from './props.js';
 import { FLASH_SIZE, makeFlash } from './muzzle.js';
@@ -225,7 +225,7 @@ function loadModels(onPart) {
   modelsP = Promise.all(files).then(([k, a]) => {
     if (k) upgradeAK(); if (a) upgradeViewmodels();
     samples = new THREE.Group(); samples.visible = false;
-    for (const key of CHAR_KEYS) { const av = makeAvatar(key); if (av) samples.add(av.root); }
+    for (const key of ALL_CHARS) { const av = makeAvatar(key); if (av) samples.add(av.root); }   // the bots' figures too: their shaders and textures warm with the rest
     for (const o of [...fxSamples(), ...nadeSamples(), vm && vm.nadeSample(), prop('ammo'), prop('med'), prop('sight'), prop('optic'), cargoSample()]) if (o) samples.add(o);
   }).catch(e => console.error(e)).finally(() => { modelsDone = true; });
   return modelsP;
@@ -718,12 +718,14 @@ function updatePanel() {
   el('mpScore').textContent = MP.kills + ' · ' + MP.deaths; el('mpFps').textContent = PERF.fps + ' кадр/с';
   el('mpMeName').textContent = MP.name ? (MP.tag ? '[' + MP.tag + '] ' : '') + MP.name : 'Вы'; el('mpMeDot').className = 'dot tf';
   const tm = el('mpTeams'); tm.textContent = '';
-  const lead = [...MP.board].sort((a, b) => b.kills - a.kills)[0], me = document.createElement('b'), ld = document.createElement('b'), lim = document.createElement('small'); me.className = 'me'; me.textContent = 'Вы ' + MP.kills; ld.className = 'lead'; ld.textContent = lead ? lead.name + ' ' + lead.kills : ''; lim.textContent = matchLim(); tm.append(me, ld, lim);
+  const lead = [...players()].sort((a, b) => b.kills - a.kills)[0], me = document.createElement('b'), ld = document.createElement('b'), lim = document.createElement('small'); me.className = 'me'; me.textContent = 'Вы ' + MP.kills; ld.className = 'lead'; ld.textContent = lead ? lead.name + ' ' + lead.kills : ''; lim.textContent = matchLim(); tm.append(me, ld, lim);
 }
 /* ---------- the held Tab: the live scoreboard of the round ----------
    One list with ranks — everybody for himself, the own team's rows marked; every player carries the round's kills, deaths, damage,
    accuracy and ping, the fallen are dimmed, bots wear a badge and your own row is lit. The server resends the board
-   every couple of seconds, so the numbers keep moving while the key is held. */
+   every couple of seconds, so the numbers keep moving while the key is held. On a server the list (and the leader) is the
+   people's only: the bots fight in the city but are not players online; the training with bots lists them, badged. */
+const players = () => (MP.local ? MP.board : MP.board.filter(e => !e.bot));
 const BD_COLS = [['c-k', 'убийств'], ['c-d', 'смертей'], ['c-dmg', 'урон'], ['c-acc', 'точн.'], ['c-ping', 'пинг']];
 const bdPlural = (n, one, few, many) => { const a = n % 10, b = n % 100; return n + ' ' + (a === 1 && b !== 11 ? one : a >= 2 && a <= 4 && (b < 12 || b > 14) ? few : many); };
 function drawBoard() {
@@ -738,7 +740,7 @@ function drawBoard() {
   const sc = el('mpBoardScore'); sc.textContent = '';
   const chip = (cls, text) => { const b = document.createElement('b'); b.className = cls; b.textContent = text; sc.append(b); };
   const lim = document.createElement('small'); lim.textContent = matchLim();
-  const lead = [...MP.board].sort((a, b) => b.kills - a.kills)[0]; if (lead) chip('lead', 'лидер: ' + lead.name + ' — ' + lead.kills); if (stormOn() && stormState.phase === 'play') chip('lead', 'этап ' + (stormState.pi + 1) + '/' + (stormState.stages || 9)); sc.append(lim);
+  const lead = [...players()].sort((a, b) => b.kills - a.kills)[0]; if (lead) chip('lead', 'лидер: ' + lead.name + ' — ' + lead.kills); if (stormOn() && stormState.phase === 'play') chip('lead', 'этап ' + (stormState.pi + 1) + '/' + (stormState.stages || 9)); sc.append(lim);
   const cell = (cls, text) => { const s = document.createElement('span'); s.className = cls; s.textContent = text; return s; };
   const cols = el('mpBoardCols'); cols.textContent = '';
   cols.append(cell('c-rank', '#'));
@@ -766,9 +768,10 @@ function drawBoard() {
     r.append(pg);
     return r;
   };
-  [...MP.board].sort(byScore).forEach((e, i) => list.append(row(e, i + 1)));
-  const bots = MP.board.filter(e => e.bot).length;
-  el('mpBoardCount').textContent = bdPlural(MP.board.length, 'игрок', 'игрока', 'игроков') + (bots ? ' · ' + bdPlural(bots, 'бот', 'бота', 'ботов') : '');
+  const shown = players();
+  [...shown].sort(byScore).forEach((e, i) => list.append(row(e, i + 1)));
+  const bots = MP.local ? shown.filter(e => e.bot).length : 0;
+  el('mpBoardCount').textContent = bdPlural(shown.length - bots, 'игрок', 'игрока', 'игроков') + (bots ? ' · ' + bdPlural(bots, 'бот', 'бота', 'ботов') : '');
   el('mpBoardKey').textContent = keyName(SET.keys.board);
 }
 function feed(text, cls) {
