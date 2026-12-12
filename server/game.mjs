@@ -16,7 +16,7 @@ import { AMMO_BOX, CARGO, ECON, FALL, GL, HIT, HOLY, INV, ITEMS, LOADOUT, NADE, 
 import { MATCH as MATCHC, STORM as STORMC, matchAt, pickFinal, stageCircle, stormField, stormPlan } from './storm.mjs';
 import { LEVELS, botName, createBrain } from './bots.mjs';
 import { DAY_MS, dayPhase } from './daycycle.mjs';
-import { CAR_SPEC, ENTER_R, RUN, bodyRay, inBody, isCarKind, seatOf, settleParkedCar, toLocal, wheelStroke } from './vehicles.mjs';
+import { CAR_SPEC, ENTER_R, RUN, bodyRay, inBody, isCarKind, seatOf, settleParkedCar, toLocal, waterStep, wheelStroke } from './vehicles.mjs';
 
 const HX = 3500, HY = 3500;   // the city: a square of 7 × 7 km round the origin (hx, hy of citydata.js, cut by tools/crop-city.js)
 const num = (v, lim) => (typeof v === 'number' && isFinite(v) ? Math.max(-lim, Math.min(lim, v)) : 0);
@@ -80,6 +80,9 @@ export function createGame(opts) {
     Object.assign(c, { driver: 0, v: 0, vl: 0, steer: 0, slip: 0, brakeCode: null, spinCode: null, vy: 0, pitchRate: 0, rollRate: 0, ax: 0, ay: 0, air: false, loads: null });
     carMsg(c);
   }
+  // a car lost to the water: its middle where the bed lies deeper than most of its height (src/world/water-depth.mjs,
+  // the page's own judge in src/game/vehicles.js) — its owner may call a new one from the garage beside him
+  const drowned = c => !!world.waterDepth && isCarKind(c.kind) && world.waterDepth(c.x, c.z) >= CAR_SPEC[c.kind].h * 0.8;
   function dropCar(p) { releaseCar(p); if (cars.delete(p.id)) sendAll({ t: 'carGone', id: p.id }); }
   // the run-over: the bodies the moving car met (its whole box and 0.3 m round it, at the knees) take (v − 3)·7 and a throw
   function runOver(p, c, t0) {
@@ -1046,7 +1049,7 @@ export function createGame(opts) {
         else if (m.t === 'park' && p.alive && p.car && !p.drive) {   // the car waits by its owner: the page found it a place beside his spawn
           const x = num(m.x, HX), z = num(m.z, HY), c0 = cars.get(p.id);
           if (Math.hypot(x - p.x, z - p.z) > 30) return;
-          if (c0 && (c0.driver || Math.hypot(c0.x - p.x, c0.z - p.z) < 120)) return;   // it stands near already: no car out of thin air for a wall
+          if (c0 && (c0.driver || (Math.hypot(c0.x - p.x, c0.z - p.z) < 120 && !drowned(c0)))) return;   // it stands near already: no car out of thin air for a wall — unless it lies under the water
           const c = c0 || { id: p.id, driver: 0 };
           Object.assign(c, { kind: p.car, x, z, y: Math.max(-50, Math.min(400, num(m.y, 400))), yaw: num(m.yaw, 100), pitch: num(m.pitch, 1.2), roll: num(m.roll, 1.2), v: 0, steer: 0, wy: null });
           cars.set(p.id, c); carMsg(c);
@@ -1629,8 +1632,10 @@ export function createGame(opts) {
   function stepBots(dt) { for (const p of [...players.values()]) if (p.bot) brain.think(p, dt); }
   clock(() => {
     const t = now(), dt = Math.min(0.2, (t - last) / 1000); last = t; stepBots(dt);
-    for (const c of cars.values()) if (!c.driver && c.wy && settleParkedCar(c, dt)) {
-      c.wy = null; carMsg(c);   // sleeping pose for collisions, spectators and late joins
+    for (const c of cars.values()) if (!c.driver && c.wy) {   // a car left in the water goes down onto the bed its wheels last stood on (vehicles.mjs waterStep)
+      const rest = settleParkedCar(c, dt), ws = world.water ? world.water(c.x, c.z) : null;
+      const still = (waterStep(c, dt, ws) ? !c.air && Math.abs(c.vy) + Math.abs(c.pitchRate) + Math.abs(c.rollRate) < 0.003 : rest);
+      if (still) { c.wy = null; carMsg(c); }   // sleeping pose for collisions, spectators and late joins
     }
   }, 50);
   if (MATCH) { tickMatch(); timers.push(setInterval(tickMatch, STORMC.tickMs)); }

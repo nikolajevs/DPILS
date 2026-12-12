@@ -1043,4 +1043,4 @@ function quake(x, y, z, a) {
   if (a >= shake.a * Math.exp(-Math.max(0, shake.t) * 5)) { shake.a = a; shake.t = -Math.min(1.2, d / 340); for (let i = 0; i < 6; i++) shake.ph[i] = rnd(0, 6.283); }
 }
 const tyrePuff = o => emit(TYRE, o);
-export { tyrePuff, nadeSamples, addNade, dudNade, addZone, endZone, douseFire, burnBodies, fireNow, boomNade, blastGlow, camShake, quake, clearBlasts, clearNades, tickNades, onNadeBounce, setNadeBodies, syncNade, liveNades, liveZones, smokeCores, smokeHides, inSmoke, NADE_THROW, showNadePreview, hideNadePreview };
+export { splash as waterSplash, tyrePuff, nadeSamples, addNade, dudNade, addZone, endZone, douseFire, burnBodies, fireNow, boomNade, blastGlow, camShake, quake, clearBlasts, clearNades, tickNades, onNadeBounce, setNadeBodies, syncNade, liveNades, liveZones, smokeCores, smokeHides, inSmoke, NADE_THROW, showNadePreview, hideNadePreview };

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { STATE } from '../core/state.js';
-import { FALL, P, flyStep, freeSpot, keys } from './player.js';
+import { FALL, P, SWIM, flyStep, freeSpot, keys } from './player.js';
+import { WB, wet } from '../world/water-body.js';
 import { PLACES } from '../ui/places.js';
 import { buildingAt, onRoad } from '../world/data.js';
 import { PERF } from './perf.js';
@@ -32,7 +33,7 @@ import { playerKey, account } from './identity.js';
 import { initLeaders } from './leaders.js';
 import { rest } from '../core/pause.js';
 import { $, reduceMotion } from '../core/env.js';
-import { glassBreak, glassTink, arcCrackle, bellSound, boomSound, splashSound, burnSound, crackSound, domeDownSound, domeHitSound, domeHum, domeUpSound, fireBed, fireSound, hitSound, loadSounds, nadeBounce, rungSound, setRoom, shellTink, shotSound, smokeHiss, steamHiss, stepSound, stormBed, stormZap, thunderSound } from './sfx.js';
+import { glassBreak, glassTink, arcCrackle, bellSound, boomSound, splashSound, burnSound, crackSound, domeDownSound, domeHitSound, domeHum, domeUpSound, fireBed, fireSound, hitSound, loadSounds, nadeBounce, rungSound, setRoom, shellTink, shotSound, smokeHiss, steamHiss, stepSound, stormBed, stormZap, thunderSound, waterSound } from './sfx.js';
 import { ladderOn } from '../buildings/ladders.js';
 import { clearStorm, setStorm, stormAudio, stormMapOverlay, stormState, stormTick } from './storm.js';
 import { carAt, carPath } from '../world/car-hit.js';
@@ -614,7 +615,7 @@ function setMatch(m) {
 }
 function fire(now) {
   const w = W();
-  if (driving()) return;   // the hands are on the wheel
+  if (driving() || P.swim) return;   // the hands are on the wheel, or swimming
   if (MP.dead || !(STATE.locked || STATE.touch) || now - MP.lastShot < w.gapMs) return;   // STATE.touch: the fight buttons of a phone (src/game/mobile.js), no pointer lock there
   if (MP.match && MP.match.phase === 'over') { if (now - (MP.coldMsgAt || 0) > 3000) { MP.coldMsgAt = now; feed('Раунд завершён — следующий через ' + hms(matchLeft('left')), 'sys'); } return; }   // the guns are cold after the storm, until the next match
   if (MP.reloadAt) return;
@@ -923,7 +924,7 @@ function nadeKey() {
 }
 function nadePrep(kind = 'nade') {
   const now = performance.now();
-  if (nadeCold()) return;
+  if (nadeCold() || P.swim) return;   // afloat the hands swim
   if (NAIM.on) { if (NAIM.kind === kind) nadeCancel(); else nadeSwap(kind); return; }   // the same key puts it away; another kind swaps it
   if (nadeCount(kind) <= 0) { feed(kind === 'smoke' ? 'Дымовых гранат нет — ищите их на карте' : kind === 'napalm' ? 'Напалма нет — ищите его на карте' : 'Гранат нет — ищите их на карте', 'sys'); tone(180, 120, 0.12, 0.2, 'square'); return; }
   if (now - MP.lastNade < 900) return;
@@ -1396,7 +1397,7 @@ canvas.addEventListener('wheel', e => {
 }, { passive: false });
 canvas.addEventListener('contextmenu', e => { if (MP.on) e.preventDefault(); });
 canvas.addEventListener('mousedown', e => {
-  if (MP.on && e.button === 2 && !driving()) { if (NAIM.on) { nadeCancel(); return; } if ((W().scope || MP.attach[MP.weapon]) && !MP.dead && !MP.reloadAt) MP.scope = SET.aimToggle ? !MP.scope : true; if (W().launcher && !MP.dead) MP.glAim = SET.aimToggle ? !MP.glAim : true; }   // right button: the sniper's own scope, or the sight mounted on any weapon; held, or a click in and a click out (Настройки → Оптика). The RG-6: the arc of its round (glAimTick)
+  if (MP.on && e.button === 2 && !driving() && !P.swim) { if (NAIM.on) { nadeCancel(); return; } if ((W().scope || MP.attach[MP.weapon]) && !MP.dead && !MP.reloadAt) MP.scope = SET.aimToggle ? !MP.scope : true; if (W().launcher && !MP.dead) MP.glAim = SET.aimToggle ? !MP.glAim : true; }   // right button: the sniper's own scope, or the sight mounted on any weapon; held, or a click in and a click out (Настройки → Оптика). The RG-6: the arc of its round (glAimTick)
   if (!MP.on || e.button !== 0) return;
   if (MP.dead) {   // the follow views: the click takes the next player; the free camera: it takes the mouse back
     if (MP.specMode === 2) { if (!STATE.touch && !STATE.locked && canvas.requestPointerLock) { try { const pr = canvas.requestPointerLock(); if (pr && pr.catch) pr.catch(() => {}); } catch (err) {} } }
@@ -1589,7 +1590,9 @@ function mpTick(dt) {
     if (el('mpScope').hidden === (scoped && !dot)) el('mpScope').hidden = !(scoped && !dot);
     if (scoped && !dot) { scopeBdc(fov); if (at === 'optic') { scopeMag.hidden = false; const lbl = MP.opticMag + '×'; if (scopeMag.textContent !== lbl) scopeMag.textContent = lbl; } else scopeMag.hidden = true; }
     if (dot) { dotHint.hidden = !!MP.dotBoostAt; dotHint.classList.toggle('cd', !MP.dotBoostAt && now < MP.dotBoostCd); }   // the hint dims while the peek recharges
-    gun.visible = !MP.dead && !nv && !driving() && (mode === 'sight' || MP.zoom < 0.5); }   // the grenade in hand (and the throw) replaces the gun; the long zoom hides the arms, the red dot keeps them
+    gun.visible = !MP.dead && !nv && !driving() && !P.swim && (mode === 'sight' || MP.zoom < 0.5); }   // the grenade in hand (and the throw) replaces the gun; the long zoom hides the arms, the red dot keeps them
+  if (P.swim && !swimSaid) { swimSaid = true; feed('Вы плывёте: оружие убрано, Shift — быстрее. На берег — где он пологий, на набережную — по ступеням', 'sys'); }   // once a game
+  if (P.swim && (NAIM.on || MP.scope || MP.glAim)) { if (NAIM.on) nadeCancel(); MP.scope = false; MP.glAim = false; }   // into the water: the grenade put away, the sight down
   if (!driving()) ownSteps(dt); carTick(dt); tickNades(dt); zoneSoundTick(); roomTick(now); nadeWarnTick(); tickItems(dt, now); cargoTick(dt); holyTick(dt); siegeTick(dt); spectate(dt, now); nadeAimTick(now); glAimTick(); nadeHandTick(nv);
   if (marks.size) MARK_MAT.opacity = 0.26 + 0.1 * Math.sin(now * 0.006);   // the mark's pillar breathes
   if (P.landH > 0) { const h = P.landH; P.landH = 0; if (h > FALL.safe && !MP.dead && MP.ws.readyState === 1) MP.ws.send(JSON.stringify({ t: 'fall', h: +h.toFixed(2) })); }   // a hard landing: the height goes to the server, which owns the damage
@@ -1688,7 +1691,7 @@ function footstep(vol, pan, bright, low) {
   } catch (e) {}
 }
 // your own steps (one per two metres walking, three running; crouching is silent) and the thud of a landing
-let ownX = 0, ownZ = 0, ownStride = 0, wasUp = 0, ownY = 0, rungAcc = 0;
+let ownX = 0, ownZ = 0, ownStride = 0, wasUp = 0, ownY = 0, rungAcc = 0, swimIdle = 0, swimSaid = false;
 function ownSteps(dt) {
   if (MP.dead) { ownX = P.x; ownZ = P.z; wasUp = 0; return; }
   if (P.lad) {   // on a fire ladder: a ring of a rung every 0.6 m climbed (every other rung), none while going over the parapet
@@ -1698,11 +1701,19 @@ function ownSteps(dt) {
   }
   ownY = P.y;
   const moved = Math.hypot(P.x - ownX, P.z - ownZ); ownX = P.x; ownZ = P.z;
+  if (P.splash) { try { ac(); splashSound(actx, actx.master, Math.min(1, 0.35 + P.splash / 16)); waterSound(actx, actx.master, 0.25, 0, 0, true); } catch (e) {} P.splash = 0; }   // into the water from a height
+  const run = keys.has(SET.keys.run) || keys.has('ShiftRight');
+  if (P.swim) {   // afloat: a stroke of the arms every 1.6 m (the crawl 2.2), the water lapping now and then when treading it
+    wasUp = 0; ownStride += moved; swimIdle += dt;
+    if (moved > 2) return;
+    if (ownStride >= (run ? 2.2 : 1.6) || swimIdle > 2.6) { ownStride = 0; swimIdle = 0; try { ac(); waterSound(actx, actx.master, run ? 0.16 : 0.11, 0, 0, true); } catch (e) {} }
+    return;
+  }
   if (P.up > 0.02) { wasUp = Math.max(wasUp, P.up); return; }
-  if (wasUp > 0.05) { footstep(0.16 + Math.min(0.45, wasUp * 0.035), 0, onRoad(P.x, P.z, 1.5), true); wasUp = 0; }   // the thud grows with the height fallen
+  if (wasUp > 0.05) { if (P.wade > 0.15) { try { ac(); waterSound(actx, actx.master, 0.2 + Math.min(0.4, wasUp * 0.04), 0, 0, false, Math.min(1, P.wade / SWIM.sub)); } catch (e) {} } else footstep(0.16 + Math.min(0.45, wasUp * 0.035), 0, onRoad(P.x, P.z, 1.5), true); wasUp = 0; }   // the thud grows with the height fallen
   if (moved > 2 || P.crouch) return;
-  const run = keys.has(SET.keys.run) || keys.has('ShiftRight'); ownStride += moved;
-  if (ownStride >= (run ? 3 : 2.1)) { ownStride = 0; footstep(run ? 0.1 : 0.05, 0, onRoad(P.x, P.z, 1.5)); }
+  ownStride += moved;
+  if (ownStride >= (run ? 3 : 2.1)) { ownStride = 0; if (P.wade > 0.15) { try { ac(); waterSound(actx, actx.master, run ? 0.14 : 0.09, 0, 0, false, Math.min(1, P.wade / SWIM.sub)); } catch (e) {} } else footstep(run ? 0.1 : 0.05, 0, onRoad(P.x, P.z, 1.5)); }   // in the shallows a slosh instead of the step
 }
 // the steps of the others, by the distance they walk: heard up to 40 m (muffled behind a house), quiet when they crouch
 function remoteSteps(r, p, now) {
@@ -1720,6 +1731,16 @@ function remoteSteps(r, p, now) {
     if (r.cy >= 0.6) { r.cy = 0; const dx = p.x - P.x, dz = p.z - P.z, d = Math.hypot(dx, dz, feet - P.y); if (d < 35) { try { ac(); rungSound(actx, actx.master, 0.22 * Math.pow(1 - d / 35, 2), d, (dx * Math.cos(P.yaw) - dz * Math.sin(P.yaw)) / (Math.hypot(dx, dz) || 1)); } catch (e) {} } }
     return; }
   r.ly = feet;
+  // in the water: the others' strokes and sloshes instead of their steps, a splash where one comes down into it
+  const inW = !warp && wet(p.x, p.z) && feet < WB.surf - 0.15, wd = inW ? WB.surf - feet : 0, wasIn = r.inW; r.inW = inW;
+  if (inW) {
+    const dx = p.x - P.x, dz = p.z - P.z, d = Math.hypot(dx, dz), right = (dx * Math.cos(P.yaw) - dz * Math.sin(P.yaw)) / (d || 1);
+    if (!wasIn && wasIn !== undefined && r.vy < -3 && d < 60) { try { ac(); splashSound(actx, actx.master, Math.min(1, 0.35 - r.vy / 16) * Math.pow(1 - d / 60, 2), d, right); } catch (e) {} }
+    r.sy = p.y; r.stride += moved; const swim = wd > SWIM.sub - 0.1;
+    if (moved / secs > 20 || r.stride < (swim ? 1.6 : 2.1)) return; r.stride = 0;
+    if (d < 35) { try { ac(); waterSound(actx, actx.master, 0.22 * Math.pow(1 - d / 35, 2), d, right, swim, Math.min(1, wd / SWIM.sub)); } catch (e) {} }
+    return;
+  }
   if (moved / secs > 20 || moved < 0.002 || (p.h || 1.7) < 1.5 || Math.abs(p.y - (r.sy ?? p.y)) > 0.15) { r.sy = p.y; return; }   // a jump, a crouch, a teleport or standing still: no steps
   r.sy = p.y; const run = moved / secs > 8; r.stride += moved; if (r.stride < (run ? 3 : 2.1)) return; r.stride = 0;   // the run threshold sits between the jog (6) and the sprint (11)
   const dx = p.x - P.x, dz = p.z - P.z, d = Math.hypot(dx, dz); if (d > 40) return;
