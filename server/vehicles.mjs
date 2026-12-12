@@ -457,7 +457,8 @@ export function driveStep(c, inp, dt, env) {
         /* each wheel of the axle on its own patch of road: the inner one goes slower in a turn (u ∓ t2·r). The
            differential's spin e (0: each wheel rolls its own path) adds to the left wheel's spin and takes from the
            right one's; each pulls against its own slip with its own grip */
-        const e = c.wd + t2 * r, side = clamp((Math.abs(rl) - 1.6) / 5, 0, 1);
+        // the tail slides (the smoke, the marks, the squeal) past a slip angle near the tyre's peak, not in a fast grip bend
+        const e = c.wd + t2 * r, side = clamp((Math.abs(rl) - Math.max(1.6, 0.12 * Math.abs(u))) / 5, 0, 1);
         /* the traction control eases the gas by the spin of the wheels as they are loaded: a wheel lifting off the road
            counts less and less, one on the grass beside a wheel on the asphalt hardly at all — the driver keeps his foot
            down and it spins by itself, several times the launch slip; the engine's revs (the cage, ws) are kept from
@@ -494,7 +495,7 @@ export function driveStep(c, inp, dt, env) {
         ry = clamp(-Fr * tyre(Math.atan2(rl, Math.max(Math.abs(u), 1.5))), -cap, cap);
         slip = Math.max(slip, clamp((Math.abs(rl) - 1.6) / 5, 0, 1), clamp((c.ws - 1) / 6, 0, 1));
       }
-      slip = Math.max(slip, clamp((Math.abs(fl) - 2.5) / 9, 0, 0.6));   // the front scrubbing wide squeals too
+      slip = Math.max(slip, clamp((Math.abs(fl) - Math.max(2.5, 0.14 * Math.abs(fu))) / 9, 0, 0.6));   // the front scrubbing wide squeals too
       Fu = braked ? braked.forward : rx + fx * cd - fy * sd;
       Fl = braked ? braked.lateral : ry + fy * cd + fx * sd;
       const yawMoment = braked ? braked.moment : a * (fy * cd + fx * sd) - b * ry;
