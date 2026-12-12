@@ -44,11 +44,11 @@ import { CARGO, HOLY, SIEGE } from './combat.mjs';
 import { MOD_MAX_MS } from './moderation.mjs';
 
 const TTL = 12 * 3600 * 1000, MAX_SESSIONS = 64, LOG_CAP = 1000, CHAT_CAP = 600;
-const ENV_KEYS = ['PORT', 'SERVER_NAME', 'SERVERS', 'SERVER_STEP_MIN', 'ARENA', 'BOTS', 'BOT_LEVEL', 'WIN_SCORE', 'MATCH', 'DAY_MIN', 'LEADERBOARD', 'ACCOUNTS', 'TEAMS', 'EVENTS', 'MODERATION', 'STATIC', 'NODE_ENV'];
+const ENV_KEYS = ['PORT', 'SERVER_NAME', 'SERVERS', 'SERVER_STEP_MIN', 'ARENA', 'BOTS', 'BOTS_MIN', 'BOT_LEVEL', 'WIN_SCORE', 'MATCH', 'DAY_MIN', 'LEADERBOARD', 'ACCOUNTS', 'TEAMS', 'EVENTS', 'MODERATION', 'STATIC', 'NODE_ENV'];
 const CHAT_KINDS = ['say', 'team', 'squad', 'sys', 'admin'];
 const mb = b => Math.round(b / 1048576 * 10) / 10;
 
-export function createAdmin({ pass, game: one = null, games = one ? [one] : [], stepMin = 0, accounts = null, board = null, teams = null, social = null, events = null, mod = null, stash = null, clients = () => 0, sockets = () => [], files = [] }) {
+export function createAdmin({ pass, game: one = null, games = one ? [one] : [], stepMin = 0, bots: botsN = +process.env.BOTS || 0, accounts = null, board = null, teams = null, social = null, events = null, mod = null, stash = null, clients = () => 0, sockets = () => [], files = [] }) {
   if (!pass) return { route: () => false, note: () => {}, chat: () => {} };   // no password — no panel: the paths fall through to the usual 404, the chat is not kept
   const page = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'admin.html'), 'utf8');
   const want = crypto.createHash('sha256').update(String(pass)).digest();
@@ -166,7 +166,7 @@ export function createAdmin({ pass, game: one = null, games = one ? [one] : [], 
         http: { total: http.total, perMin: perMin(), s4: http.s4, s5: http.s5 },
         counts: { accounts: accounts ? accounts.count() : null, board: board ? board.count() : null, teams: teams ? teams.count() : null, online: social ? social.online() : null, bans: mod ? mod.count().bans : null, mutes: mod ? mod.count().mutes : null },
         files: files.map(f => { try { const st = fs.statSync(f.path); return { name: f.name, size: st.size, mtime: st.mtimeMs }; } catch (e) { return { name: f.name, size: 0, mtime: 0 }; } }),
-        env: { name: process.env.SERVER_NAME || 'Даугавпилс', arena: process.env.ARENA || '', bots: process.env.BOTS || '0', level: process.env.BOT_LEVEL || 'normal', match: process.env.MATCH === 'off' ? 'off' : 'on', day: process.env.DAY_MIN || '120', servers: games.length, step: String(stepMin) },
+        env: { name: process.env.SERVER_NAME || 'Даугавпилс', arena: process.env.ARENA || '', bots: String(botsN), level: process.env.BOT_LEVEL || 'normal', match: process.env.MATCH === 'off' ? 'off' : 'on', day: process.env.DAY_MIN || '120', servers: games.length, step: String(stepMin) },
       };
     },
     // the fight of the chosen server, or (?all=1) the people of every server at once — the bots stay on their own servers

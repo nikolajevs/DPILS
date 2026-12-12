@@ -111,7 +111,7 @@ const PORT = await freePort();
 const BASE = 'http://127.0.0.1:' + PORT;
 let child = null, serverLog = '';
 function startServer() {
-  child = spawn(process.execPath, ['server/index.mjs'], { cwd: ROOT, env: { ...process.env, PORT: String(PORT), ADMIN_PASS: 'test-admin-pass', BOTS: '2', SERVER_NAME: 'Тест', ACCOUNTS: path.join(dir, 'accounts.json'), LEADERBOARD: path.join(dir, 'leaderboard.json'), TEAMS: path.join(dir, 'teams.json'), EVENTS: path.join(dir, 'events.json'), MODERATION: path.join(dir, 'moderation.json'), STASH: path.join(dir, 'stash.json') }, stdio: ['ignore', 'pipe', 'pipe'] });
+  child = spawn(process.execPath, ['server/index.mjs'], { cwd: ROOT, env: { ...process.env, PORT: String(PORT), ADMIN_PASS: 'test-admin-pass', BOTS: '2', BOTS_MIN: '0', SERVER_NAME: 'Тест', ACCOUNTS: path.join(dir, 'accounts.json'), LEADERBOARD: path.join(dir, 'leaderboard.json'), TEAMS: path.join(dir, 'teams.json'), EVENTS: path.join(dir, 'events.json'), MODERATION: path.join(dir, 'moderation.json'), STASH: path.join(dir, 'stash.json') }, stdio: ['ignore', 'pipe', 'pipe'] });
   child.stdout.on('data', d => { serverLog += d; }); child.stderr.on('data', d => { serverLog += d; });
   return child;
 }

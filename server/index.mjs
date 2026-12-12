@@ -1,5 +1,5 @@
 /* Daugavpils shooter: the game server. The rules are in game.mjs (everybody against everybody, the members of one team
-   of the players are the only allies; an arena with spawn bases, ARENA=center|fortress|station|park|church|pond|speedway|culture|griva; bots, BOTS=6 and BOT_LEVEL=easy|normal|hard,
+   of the players are the only allies; an arena with spawn bases, ARENA=center|fortress|station|park|church|pond|speedway|culture|griva; bots, BOTS (not fewer than BOTS_MIN, 32 by default; 0 = none) and BOT_LEVEL=easy|normal|hard,
    fill the empty places). The fight goes in matches of two hours — the day of the game — with the door open for the
    first half hour and the «Шторм» in the last twenty minutes to find the winner (server/storm.mjs). This file is the
    network: WebSockets for the players and /health for the page (the lobby reads the matches from it).
@@ -10,7 +10,7 @@
    overlap, and the four skies stand a quarter of the day apart); its day (the sun) starts with its match. The
    page joins a server by the WebSocket path /play/<n> (n from 1; / is the first one) and reads all of them from
    /health (the field servers).
-     PORT, SERVER_NAME (the name of the list: with several servers they are «<name> 1», «<name> 2»…), SERVERS (1–8), SERVER_STEP_MIN, WIN_SCORE (only with MATCH=off: a match has no kill target), ARENA, BOTS, BOT_LEVEL, LEADERBOARD (file of the leaderboard, default server/data/leaderboard.json; off = none),
+     PORT, SERVER_NAME (the name of the list: with several servers they are «<name> 1», «<name> 2»…), SERVERS (1–8), SERVER_STEP_MIN, WIN_SCORE (only with MATCH=off: a match has no kill target), ARENA, BOTS, BOTS_MIN, BOT_LEVEL, LEADERBOARD (file of the leaderboard, default server/data/leaderboard.json; off = none),
      ACCOUNTS (file of the accounts, default server/data/accounts.json; off = none: joins are not checked, but the page's mandatory gate cannot register on such a server),
      TEAMS (file of the teams of the players, default server/data/teams.json; off = no teams; they need the accounts — teams.mjs,
        the live side on the WebSocket path /social — social.mjs),
@@ -33,6 +33,7 @@ import { WebSocketServer } from 'ws';
 import { loadWorld } from './world.mjs';
 import { ARENAS } from './arenas.mjs';
 import { createGame } from './game.mjs';
+import { BOT_HUBS } from './combat.mjs';
 import { createBoard } from './leaderboard.mjs';
 import { createAccounts } from './accounts.mjs';
 import { createTeams } from './teams.mjs';
@@ -74,11 +75,16 @@ const DAY_LEN = (+process.env.DAY_MIN || 120) * 60000;   // one match is one day
 const N_SERVERS = Math.max(1, Math.min(8, Math.round(+(process.env.SERVERS ?? 4)) || 1));
 const STEP_MS = (process.env.SERVER_STEP_MIN ?? '') !== '' ? Math.max(0, +process.env.SERVER_STEP_MIN || 0) * 60000 : Math.round(DAY_LEN / N_SERVERS);   // default: evenly over the match
 const BASE_NAME = String(process.env.SERVER_NAME || 'Даугавпилс').slice(0, 36);
+// the bots of every server: BOTS, but not fewer than BOTS_MIN (32 by default: the VPS's pm2 keeps an old BOTS=4 in its
+// environment, and the floor brings it up without touching it), up to 63 — with one human that fills the 64 places.
+// BOTS=0 — none. They give their places up to the humans (game.mjs)
+const BOTS_MIN = Math.max(0, Math.min(63, Math.round(+(process.env.BOTS_MIN ?? 32)) || 0)), BOTS_ENV = String(process.env.BOTS ?? '').trim();
+const BOTS_N = BOTS_ENV === '0' ? 0 : Math.max(BOTS_MIN, Math.min(63, Math.round(+BOTS_ENV) || 0));
 const games = Array.from({ length: N_SERVERS }, (_, i) => {
   const off = (i * STEP_MS) % DAY_LEN;
-  const g = createGame({ id: i + 1, board: LB, accounts: ACC, clans, world: WORLD, win: +process.env.WIN_SCORE || 0, name: N_SERVERS > 1 ? BASE_NAME + ' ' + (i + 1) : BASE_NAME, arena: ARENAS[process.env.ARENA] || null, level: process.env.BOT_LEVEL || 'normal',
+  const g = createGame({ id: i + 1, board: LB, accounts: ACC, clans, world: WORLD, win: +process.env.WIN_SCORE || 0, name: N_SERVERS > 1 ? BASE_NAME + ' ' + (i + 1) : BASE_NAME, arena: ARENAS[process.env.ARENA] || null, hubs: BOT_HUBS, level: process.env.BOT_LEVEL || 'normal',
     day: process.env.DAY_MIN === '0' ? null : { len: DAY_LEN, offset: off }, match: process.env.MATCH === 'off' ? null : { len: DAY_LEN, offset: off }, events: EVENTS, mod: MOD, stash: STASH, onChat });
-  for (let k = 0; k < Math.max(0, Math.min(63, +process.env.BOTS || 0)); k++) g.addBot();   // up to 63 bots: with one human that fills the 64 places
+  for (let k = 0; k < BOTS_N; k++) g.addBot();
   return g;
 });
 const game = games[0];
@@ -90,7 +96,7 @@ const health = () => ({ ...game.health(), servers: games.map(g => { const h = g.
 const social = TM ? createSocial({ accounts: ACC, teams: TM, mod: MOD, onSay: onChat, onTeams: () => { for (const g of games) g.refreshClans(); } }) : null;
 // the admin panel (admin.mjs): the page /admin and its api; off until ADMIN_PASS is set. clients() reads the WebSocket
 // crowd lazily — wss below is ready by the time the first request comes
-const ADMIN = createAdmin({ pass: process.env.ADMIN_PASS || '', games, stepMin: STEP_MS / 60000, accounts: ACC, board: LB, teams: TM, social, events: EVENTS, mod: MOD, stash: STASH, clients: () => wss.clients.size,
+const ADMIN = createAdmin({ pass: process.env.ADMIN_PASS || '', games, bots: BOTS_N, stepMin: STEP_MS / 60000, accounts: ACC, board: LB, teams: TM, social, events: EVENTS, mod: MOD, stash: STASH, clients: () => wss.clients.size,
   sockets: () => [...wss.clients].map(c => ({ ip: (c._socket && c._socket.remoteAddress) || '?', path: c.where || '/', joined: !!(c.h && c.h.joined), age: Math.round((Date.now() - c.since) / 1000), buffered: c.bufferedAmount, alive: !!c.live })),
   files: [{ name: 'accounts.json', path: ACC_FILE }, { name: 'leaderboard.json', path: LB_FILE }, { name: 'teams.json', path: TM_FILE }, { name: 'events.json', path: EV_FILE }, { name: 'moderation.json', path: MOD_FILE }, { name: 'stash.json', path: ST_FILE }] });
 chatSink = ADMIN.chat;   // the panel keeps the feed only while it is on (no ADMIN_PASS — no feed)
@@ -236,7 +242,7 @@ wss.on('connection', (ws, req) => {
   ws.on('error', () => {});
 });
 setInterval(() => { for (const c of wss.clients) { if (!c.h.joined && Date.now() - c.since > 15000) { c.terminate(); continue; } if (!c.live) { c.terminate(); continue; } c.live = false; c.ping(); } }, 15000);
-server.listen(PORT, () => console.log('Daugavpils shooter server on :' + PORT + ', ' + N_SERVERS + (N_SERVERS > 1 ? ' servers ' + STEP_MS / 60000 + ' min apart' : ' server') + (game.arena ? ', arena ' + game.arena.name : '') + (process.env.BOTS ? ', bots ' + process.env.BOTS + ' each' : '') + (process.env.MATCH === 'off' ? '' : ', matches of ' + DAY_LEN / 60000 + ' min with the storm at the end')));
+server.listen(PORT, () => console.log('Daugavpils shooter server on :' + PORT + ', ' + N_SERVERS + (N_SERVERS > 1 ? ' servers ' + STEP_MS / 60000 + ' min apart' : ' server') + (game.arena ? ', arena ' + game.arena.name : '') + (BOTS_N ? ', bots ' + BOTS_N + ' each' : '') + (process.env.MATCH === 'off' ? '' : ', matches of ' + DAY_LEN / 60000 + ' min with the storm at the end')));
 if (STATIC) warm(STATIC);   // the compressed copies of the page's files, made in the background (compress.mjs)
 
 {   // the table, the accounts, the teams and the moderation are saved every 20 s and when the server is stopped
