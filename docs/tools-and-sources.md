@@ -8,7 +8,6 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
-| Claude | claude/bus-design-909345 | Дизайн автобусов: Scania Citywide в ливрее Daugavpils satiksme, гармошки | src/transit/transit.js, src/transit/bus-model.js |
 
 ## Автономный цикл улучшений
 
