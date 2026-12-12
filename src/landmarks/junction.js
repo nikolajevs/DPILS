@@ -59,13 +59,32 @@ function lmJunction(K) {
     };
     // Extend the solid bed into the banks. A buried vertical cap would draw
     // across the approach asphalt, which does not write depth.
-    const apron = rail ? 2.6 : 0.65;
+    const apron = 5;
     for (const [a, b] of [[-apron, 0], [0, J.L], [J.L, J.L + apron]]) {
       const k = [[a, -hw], [b, -hw], [b, hw], [a, hw]].map(([s, v]) => {
         const [x, , z] = P(s, v, 0);
-        return top.vert(x, jnDeck(J, s) - 0.04, z, 0, 1, 0, rail ? hb('#7d766c') : hb('#6d6e70'));
+        return top.vert(x, jnDeck(J, s) - (s < 0 || s > J.L ? 0.38 : 0.04), z, 0, 1, 0, rail ? hb('#7d766c') : hb('#6d6e70'));
       });
       top.triUp(k[0], k[1], k[2]); top.triUp(k[0], k[2], k[3]);
+    }
+    // Close the depth surface below each approach before the textured road
+    // is painted. Otherwise the road below is visible through the bank.
+    for (const [s, sign] of [[-apron, -1], [J.L + apron, 1]]) {
+      const y = jnDeck(J, s) - 0.38;
+      polyA(top, [P(s, -hw, y), P(s, hw, y), P(s, hw, y - 2), P(s, -hw, y - 2)],
+        CON, J.t[0] * sign, 0, J.t[1] * sign);
+    }
+    // Each end of the footbridge bears on a short return set into the bank.
+    if (J.kind === 'foot') for (const [s, sign] of [[0, 1], [J.L, -1]]) {
+      const a = s - sign * 2, b = s + sign * 3.6, y = jnDeck(J, s) - 0.12;
+      const front = (v, h) => P(b, v, h);
+      for (const side of [-1, 1]) {
+        const v = side * hw;
+        polyA(top, [P(a, v, y), front(v, y), front(v, y - 3.8), P(a, v, y - 3.8)],
+          CON, side * J.n[0], 0, side * J.n[1]);
+      }
+      polyA(top, [front(-hw, y), front(hw, y), front(hw, y - 3.8), front(-hw, y - 3.8)],
+        sh(CON, 0.86), sign * J.t[0], 0, sign * J.t[1]);
     }
     const edge = (s, v, dy) => P(s, v, sof(s, v) + dy);
     for (let i = 0; i < N; i++) {
@@ -125,12 +144,18 @@ function lmJunction(K) {
         }
       }
     }
-    if (J.kind === 'arch') for (const sg of [-1, 1]) for (let s = 6; s < J.L; s += 18) { const p = P(s, sg * (hw - 0.3), 0), y = jnDeck(J, s);   // lamps on the overpass
-      lmBar(G, [p[0], y, p[2]], [p[0], y + 9, p[2]], 0.14, GREY); lmBar(G, [p[0], y + 9, p[2]], [p[0] - J.n[0] * sg * 1.6, y + 9.1, p[2] - J.n[1] * sg * 1.6], 0.08, GREY); }
+    if (J.kind === 'arch') for (const sg of [-1, 1]) for (let s = 8; s < J.L; s += 21) {
+      const lamp = (v, h) => P(s, sg * (hw - 0.3 - v), jnDeck(J, s) + h);
+      lmBar(G, lamp(0, 0), lamp(0, 8.6), 0.14, STEEL);
+      lmBar(G, lamp(0, 8.55), lamp(1.7, 8.8), 0.09, STEEL);
+      lmBar(G, lamp(1.55, 8.8), lamp(2.4, 8.8), 0.26, GREY);
+      lmBar(G, lamp(1.6, 8.7), lamp(2.35, 8.7), 0.16, WHITE);
+    }
   }
   STATE.GBC = null;
+  jnWalls(G, top);
   const m = top.mesh(matPlain); if (m) { m.renderOrder = -56; m.receiveShadow = true; m.frustumCulled = false; scene.add(m); }
-  jnRails(G); jnWalls(G);
+  jnRails(G);
 }
 // the junction bridge whose deck lies over (x, z) (within m of its edges), if any
 const deckOver = (x, z, m) => JN.find(J => { const [s, v] = jnLocal(J, x, z); return s > -m && s < J.L + m && Math.abs(v) < J.hw + m; }) || null;
@@ -167,7 +192,7 @@ function jnRails(G) {
    front of one, so a level verge on the profile covers the ground from the road to the foot of the wall (drawn with the
    land, under the sidewalks and the road), and past each end of the wall it narrows with the level bottom of the
    cutting (src/world/cutting.js). */
-function jnWalls(G) {
+function jnWalls(G, bed) {
   const CONC = hb('#b9b5ab'), verge = new GB(false), GRASS = hb(AREA_HEX[3]), R = 4;
   // a strip of verge across the rows: per row the point at the wall line (or past its end), the way in, its width in
   const strip = rows => { const v0 = verge.v;
@@ -185,9 +210,11 @@ function jnWalls(G) {
       if (cap[i] && cap[i + 1]) {
         polyA(G, [A(i, -0.06, top[i]), A(i + 1, -0.06, top[i + 1]), A(i + 1, 0.5, top[i + 1]), A(i, 0.5, top[i])], sh(CONC, 1.06), 0, 1, 0);   // the coping
         polyA(G, [A(i, -0.06, top[i] - 0.25), A(i + 1, -0.06, top[i + 1] - 0.25), A(i + 1, -0.06, top[i + 1]), A(i, -0.06, top[i])], sh(CONC, 1.02), -out[i][0], 0, -out[i][1]);
-        // the back, down to the ground (no deeper: the ground writes no depth, a face under it shows through)
-        polyA(G, [A(i, 0.5, top[i]), A(i + 1, 0.5, top[i + 1]), A(i + 1, 0.5, top[i + 1] - 0.35), A(i, 0.5, top[i] - 0.35)], sh(CONC, 0.8), out[i][0], 0, out[i][1]);
       }
+      // Draw the back with the deck beds, before the grass, so it occludes the
+      // lower street without showing through the upper paths.
+      polyA(bed, [A(i, 0.5, top[i]), A(i + 1, 0.5, top[i + 1]), A(i + 1, 0.5, foot[i + 1]), A(i, 0.5, foot[i])],
+        sh(CONC, 0.8), out[i][0], 0, out[i][1]);
       const base = k => foot[k] + 0.3;
       polyA(G, [A(i, -0.02, foot[i]), A(i + 1, -0.02, foot[i + 1]), A(i + 1, -0.02, base(i + 1) + 0.4), A(i, -0.02, base(i) + 0.4)], STEEL, -out[i][0], 0, -out[i][1]);
       if (!(i % 2)) lmBar(G, A(i, -0.01, base(i) + 0.4), A(i, -0.01, top[i] - 0.25), 0.047, STEEL);

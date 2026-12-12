@@ -472,7 +472,7 @@ function walkLift(x, z, prev = null) {
   // The sidewalks above the Rīgas iela passage have no raised edge on the lower ramp.
   const underArch = prev !== null && prev <= floor + 1 && rigasArchRoadLift(x, z, 0, 0, null) > 1.2 && !bridge;
   return fortGround(x, z) + (upUnder(x, z, 0, 0, prev) ? 0 : vbGround(x, z) + vbLift(x, z))
-    + floor + bridge + spwGround(x, z) + (underArch ? 0 : walkH(x, z));
+    + floor + bridge + spwGround(x, z) + (underArch ? 0 : walkH(x, z, bridge));
 }
 // the surface of a river or lake at a point: in the terrain model water is the lowest ground around, so the lowest
 // height within 50 m keeps the water level right up to its banks

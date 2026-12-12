@@ -375,14 +375,14 @@ async function buildTrees() {
     const p = CUT.ax;
     for (let k = 18 + side * 2; k < CUT.cum.length - 12; k += 6 + Math.floor(rnd(k, 32) * 5)) {
       const dx = (p[2 * k + 2] - p[2 * k - 2]) / 10, dz = (p[2 * k + 3] - p[2 * k - 1]) / 10;
-      const bank = 23 + rnd(k, 33) * 5;
+      const bank = 26 + rnd(k, 33) * 4;
       for (let j = -3; j <= 3; j++) {
         const a = j * 2.45 + rnd(k, j + 4), b = side * (bank + 5 * rnd(k, 20 + j) - 2);
         const x = p[2 * k] + dx * a - dz * b, z = p[2 * k + 1] + dz * a + dx * b;
         const tree = j === 0 || (j === 2 && rnd(k, 51) < 0.4);
         if (onRoad(x, z, tree ? 3 : 1.8) || inBuilding(x, z) || inParking(x, z)) continue;
         if (JN.some(J => Math.abs((x - J.S[0]) * J.n[0] + (z - J.S[1]) * J.n[1]) < J.hw + 5)) continue;
-        if (Math.abs(terrainH(x + 1, z + 1) - terrainH(x - 1, z - 1)) > 1.8) continue;
+        if (Math.hypot(terrainH(x + 1, z) - terrainH(x - 1, z), terrainH(x, z + 1) - terrainH(x, z - 1)) > 1.8) continue;
         banks.push([x, z, (tree ? 0.49 : 0.25) + rnd(k, j + 40) * 0.18]);
       }
     }
