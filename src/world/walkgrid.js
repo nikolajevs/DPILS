@@ -18,16 +18,19 @@ const SLABS = [];
    the whole array — the same box-and-pip test, only over the slabs that can possibly cover the point. */
 const SCELL = 24, SG = new Map();
 const skey = (i, j) => (i + 2000) * 4096 + (j + 2000);
-function walkSlab(ring, h) {
+// At grade-separated crossings the same footprint can hold slabs on two
+// levels. Compare their vertical offsets from the terrain, as used to draw them.
+function walkSlab(ring, h, lift = null) {
   const r = ring instanceof Float32Array ? ring : Float32Array.from(ring), bb = bbox(r), id = SLABS.length;
-  SLABS.push({ r, h, bb });
+  SLABS.push({ r, h, bb, lift });
   const i0 = Math.floor(bb[0] / SCELL), i1 = Math.floor(bb[2] / SCELL), j0 = Math.floor(bb[1] / SCELL), j1 = Math.floor(bb[3] / SCELL);
   for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const k = skey(i, j); let l = SG.get(k); if (!l) SG.set(k, l = []); l.push(id); }
 }
-function walkH(x, z) {
+function walkH(x, z, lift = null) {
   let h = 0;
   const l = SG.get(skey(Math.floor(x / SCELL), Math.floor(z / SCELL)));
-  if (l) for (let q = 0; q < l.length; q++) { const sl = SLABS[l[q]], bb = sl.bb; if (x >= bb[0] && x <= bb[2] && z >= bb[1] && z <= bb[3] && sl.h > h && pip(x, z, sl.r)) h = sl.h; }
+  if (l) for (let q = 0; q < l.length; q++) { const sl = SLABS[l[q]], bb = sl.bb; if (x >= bb[0] && x <= bb[2] && z >= bb[1] && z <= bb[3] && sl.h > h && pip(x, z, sl.r)
+    && (lift === null || !sl.lift || Math.abs(sl.lift(x, 0, z) - lift) < 0.5)) h = sl.h; }
   return h;
 }
 

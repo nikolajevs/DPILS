@@ -5,7 +5,7 @@ import { fortBridgeLine, fortSkipLine } from '../fortress/index.js';
 import { gfSkipLine } from '../landmarks/griva-fortress.js';
 import { airOnLine } from '../landmarks/air-bridge.js';
 import { gubOnLine } from '../landmarks/gubisce.js';
-import { jnFix } from '../landmarks/junction.js';
+import { deckOver, jnFix } from '../landmarks/junction.js';
 import { spwTrackLine } from '../landmarks/speedway.js';
 import { VR_CAPS, vrTramPaved, vrTrim } from '../landmarks/vienibas-paving.js';
 import { ovComp, ovDensify, ovPrep, ovRoadHW, ovTouches } from './overpass.js';
@@ -445,11 +445,14 @@ async function buildLines() {
      angle) cuts only the kerbs, the gutters and the slabs: the painted lines of the two carriageways of a pair run
      inside each other's capsules, but no kerb or sidewalk may lie on the asphalt of another road (they did, across the
      mouth of every slip road and along the roads that run side by side). */
+  // A road above Latgales cannot trim its markings or pavement, or vice versa.
+  const separateLevels = (a, b) => a.junction && b.latgales || b.junction && a.latgales;
   const ZNONE = []; let zSeen = null, zStamp = 0;
   function zonesNear(li, x, z, r, tx, tz, skip = null) {   // skip(lj): the lines whose carriageways are not wanted
     const me = sorted[li], s = ZR.s, e = ZEB.s; let out = ZNONE; zStamp++;
     const put = (k, g, rr, type, al = false, fl = 0) => { const dx = g[k + 2] - g[k], dz = g[k + 3] - g[k + 1]; if (out === ZNONE) out = []; out.push([g[k], g[k + 1], dx, dz, dx * dx + dz * dz || 1e-9, rr * rr, type, al, fl]); };
     ZR.near(x, z, r + zMax, id => { if (zSeen[id] === zStamp) return; zSeen[id] = zStamp; const k = id * 6, lj = s[k + 4]; if (lj === li || (skip && lj >= 0 && skip(lj))) return; const o = sorted[lj];
+      if (separateLevels(me, o)) return;
       if (me.name >= 0 && o.name === me.name && o.cls === me.cls && !(me.one && o.one) && MITER.has(li + ':' + lj)) return;   // the same street continuing through a mitred joint (one-way ramps crossing in a junction do cut each other); a fork of the same name is a crossing
       const dx = s[k + 2] - s[k], dz = s[k + 3] - s[k + 1], l = Math.hypot(dx, dz) || 1;
       put(k, s, s[k + 5] + 0.15, o.cls === 4 ? 1 : 0, Math.abs((dx * tx + dz * tz) / l) > 0.94, ZFL[id]); });
@@ -538,7 +541,7 @@ async function buildLines() {
     if (oN) { oStamp++; if (oSeen.length < oN) { const g = new Int32Array(oN * 2); g.set(oSeen); oSeen = g; }
       for (let i = Math.floor(Math.min(ax, ax + dx) / OWC); i <= Math.floor(Math.max(ax, ax + dx) / OWC); i++)
         for (let j = Math.floor(Math.min(az, az + dz) / OWC); j <= Math.floor(Math.max(az, az + dz) / OWC); j++) { const l = OWN.get((i + 2000) * 4096 + (j + 2000)); if (!l) continue;
-          for (const id of l) { if (oSeen[id] === oStamp) continue; oSeen[id] = oStamp; const lj = OT[id * 7 + 6]; if (lj === li || MITER.has(li + ':' + lj)) continue;
+          for (const id of l) { if (oSeen[id] === oStamp) continue; oSeen[id] = oStamp; const lj = OT[id * 7 + 6]; if (lj === li || MITER.has(li + ':' + lj) || separateLevels(sorted[li], sorted[lj])) continue;
             const r = triInt(ax, az, dx, dz, id); if (r) out.push(r); } } }
     return out; }
   // one edge of a slab ({x, z, y, si, s}), cut outside cutsOf: its runs, each point with the segment of p it lies on (i) and s
@@ -733,6 +736,8 @@ async function buildLines() {
     else STATE.GBC = TERR.on && cls !== 10 && cls !== 11 && cutTouches(l.bb) ? cutComp : null;   // the road of the Latgales iela cutting keeps its profile
     if (cls === 10 || cls === 11) for (let i = 0; i < n - 1; i++) STREAM.add(pts[2 * i], pts[2 * i + 1], pts[2 * i + 2], pts[2 * i + 3], hw, 0);
     l.gbc = STATE.GBC;
+    l.junction = jn;
+    l.latgales = NAMES[l.name] === 'Latgales iela';
     l.isDual = false;
     const tags = cls <= 3 && !l.ring ? tagsOf(pts) : null, lanes4 = !!tags && tags.lanes >= 4, rural = !!tags && !!tags.rural, one = !!tags && !!tags.oneway, paved = !!tags && !!tags.paved; l.one = one;
     l.hw = hw; l.rural = rural; l.lanes4 = lanes4;   // read by the street wear (covers, patches, weeds)
@@ -829,7 +834,7 @@ async function buildLines() {
         while (acc < L) {
           const off = (hw + 0.6) * side, x = x1 + tx * acc - tz * off, z = z1 + tz * acc + tx * off, k = Math.round(x / 14) + ',' + Math.round(z / 14);
           let trk = false; TRK.near(x, z, 2.2, () => { trk = true; });   // not on a tram bed
-          if (!trk && !lampGrid.has(k) && Math.abs(x) < HX && Math.abs(z) < HY) { lampGrid.add(k); LAMPS.push(x, z, Math.atan2(tx * side, tz * side)); }   // the arm (local +x turned by the angle: cos a, −sin a) reaches over the carriageway
+          if (!trk && !jn && !(l.latgales && deckOver(x, z, 2)) && !lampGrid.has(k) && Math.abs(x) < HX && Math.abs(z) < HY) { lampGrid.add(k); LAMPS.push(x, z, Math.atan2(tx * side, tz * side)); }   // the arm (local +x turned by the angle: cos a, −sin a) reaches over the carriageway
           acc += 32;
         }
         acc -= L;
@@ -1254,7 +1259,7 @@ async function buildLines() {
         polyA(extra, [[u.x, footAt(u.x, u.z), u.z], [u.x, u.y, u.z], [v.x, v.y, v.z], [v.x, footAt(v.x, v.z), v.z]], SC, nx / l, 0, nz / l);
       };
       cap(A[0], B[0], A[Math.min(1, na - 1)]); cap(A[na - 1], B[nb - 1], A[Math.max(0, na - 2)]);
-      walkRing(ring, WH);
+      walkRing(ring, WH, sorted[S.li].latgales || sorted[S.li].junction ? S.gbc : null);
     }
   }
   STATE.GBC = null;

@@ -166,20 +166,28 @@ async function terrainDepth(dip) {
   /* The top grid hugs the visible grass: it is the base ground (subTris, within 0.35 m of the bilinear heights) lowered
      TOP_GAP, so it lies exactly that far under the drawn ground everywhere and never clips what stands on it, while a
      crest now hides what is behind it. The coarse 20 m grid sat metres under the ground on embankment slopes (the twist
-     of a cell), letting trees and rails beyond the crest show through. Water, fortress, the fine patch and the Latgales
-     cutting are left out, as before. */
+     of a cell), letting trees and rails beyond the crest show through. Water, fortress and fine patches have their own depth.
+     Along Latgales keep the surface of the banks above the level walks. The
+     conservative depth grid there sits several metres below a steep shoulder
+     and would let the lower road show through from the upper paths. */
   if (BASESUB) {
-    const F = BASESUB.flat, T = BASESUB.tris, keep = [];
+    const F = BASESUB.flat, T = BASESUB.tris, keep = [], shoulder = new Uint8Array(F.length / 2);
     for (let t = 0; t < T.length; t += 3) {
       const a = T[t], b = T[t + 1], c = T[t + 2];
       const cx = (F[2 * a] + F[2 * b] + F[2 * c]) / 3, cz = (F[2 * a + 1] + F[2 * b + 1] + F[2 * c + 1]) / 3;
       if (FORT.ok && Math.abs(cx - FORT.cx) < FORT.R + 60 && Math.abs(cz - FORT.cz) < FORT.R + 60) continue;
-      if (touchesWater(cx, cz, cx, cz) || inPatch(cx, cz, cx, cz)) continue;
-      if (cutTouches([cx, cz, cx, cz]) && cutInward(cx, cz)[2] < CUT.BLEND + s) continue;
+      if (touchesWater(cx, cz, cx, cz)) continue;
+      const lat = cutTouches([cx, cz, cx, cz]);
+      if (inPatch(cx, cz, cx, cz)) {
+        if (!lat) continue;
+        const d = cutInward(cx, cz)[2];
+        if (d < CUT.BLEND + 1 || d > CUT.OUT) continue;
+        shoulder[a] = shoulder[b] = shoulder[c] = 1;
+      } else if (lat && cutInward(cx, cz)[2] < CUT.BLEND + s) continue;
       keep.push(a, b, c);
     }
     top.ensure(F.length / 2);
-    for (let i = 0; i < F.length; i += 2) top.vert(F[i], (DEEP + 0.4) - offAt(F[i], F[i + 1]) - TOP_CLEAR - (VLOW ? VLOW[i >> 1] : 0), F[i + 1], 0, 1, 0, C0);
+    for (let i = 0; i < F.length; i += 2) top.vert(F[i], (shoulder[i >> 1] ? 0 : DEEP + 0.4 - offAt(F[i], F[i + 1])) - TOP_CLEAR - (VLOW ? VLOW[i >> 1] : 0), F[i + 1], 0, 1, 0, C0);
     for (let t = 0; t < keep.length; t += 3) top.triUp(keep[t], keep[t + 1], keep[t + 2]);
   } else {
     top.ensure(nx * nz);
