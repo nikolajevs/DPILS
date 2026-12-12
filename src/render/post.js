@@ -328,14 +328,31 @@ function ppTargets(w, h, msaa) {
   PP.ao = small(1); PP.ao2 = small(1); PP.ssr = small(1); PP.bl = [1, 2, 3, 4].map(small);
 }
 function fsPass(mat, target) { fsQuad.material = mat; renderer.setRenderTarget(target); renderer.render(fsScene, fsCam); }
+// Avoid visiting hidden static leaves, batch stand-ins and empty instance pools for the main camera and each
+// shadow pass. Keep every parent (its children can draw), and recheck each frame as LOD and pool counts change.
+// As with the mirror pass, the scene graph and parent links stay intact outside the synchronous render.
+const drawList = [];
+function renderCity() {
+  const all = scene.children;
+  drawList.length = 0;
+  for (const o of all) {
+    if (o.isMesh && !o.children.length) {
+      if (!o.matrixAutoUpdate && (!o.visible || !o.layers.mask)) continue;
+      if (o.isInstancedMesh && o.count === 0) continue;
+    }
+    drawList.push(o);
+  }
+  try { scene.children = drawList; renderer.render(scene, camera); }
+  finally { scene.children = all; }
+}
 function renderFrame() {
   renderer.info.reset();
   updateProbes(camera.position.x, camera.position.z);   // the two nearest city cubes for the water and the glass
-  if (!POST) { mirrorPass(0); renderer.render(scene, camera); return; }
+  if (!POST) { mirrorPass(0); renderCity(); return; }
   const q = GFX, T = TOD;   // the light of this moment: a fixed time or the running day (lighting.js)
   renderer.getDrawingBufferSize(PXV); ppTargets(PXV.x, PXV.y, q.msaa);
   mirrorPass(MIRROR[q.mirror], PP.w, PP.h, (STATE.started || STATE.warmView) && !SOFT, terrainH);   // the glass of the wall in view: its mirror, drawn before the scene that samples it (src/render/mirror.js)
-  renderer.setRenderTarget(PP.rt); renderer.render(scene, camera);
+  renderer.setRenderTarget(PP.rt); renderCity();
   const th = Math.tan(camera.fov * Math.PI / 360); PROJ.set(camera.near, camera.far, th * camera.aspect, th);
   if (q.ao) {
     const u = matAO.uniforms; u.tDepth.value = PP.rt.depthTexture; u.uPx.value.set(1 / PP.w, 1 / PP.h); u.uAoRes.value = PP.ao.height; fsPass(matAO, PP.ao);
