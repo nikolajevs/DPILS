@@ -8,6 +8,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
+| Codex | codex/clear-asphalt | Убрать траву с асфальта | src/world/ground.js, src/world/streets.js |
 
 ## Автономный цикл улучшений
 
