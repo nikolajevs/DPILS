@@ -144,6 +144,22 @@ const flat = { ground: () => 0 };
   ok(reversing.gear >= 0 && reversing.v > 5 && sideslip(reversing) < 0.09,
     'the accelerator brakes a reversing car and then drives it forward', f2(reversing.v) + ' m/s');
 
+  /* at speed (126–160 km/h): a held key bends the car round near the tyres' grip, not on a 400 m radius; let go, the car
+     straightens without swinging past straight the other way; a quick left-right does not swap its ends */
+  for (const [kind, V] of [['car_vaz2107', 35], ['car_e60', 35], ['car_e60', 45]]) {
+    const fast = () => { const k = car(kind); for (let i = 0; i < 6000 && k.v < V; i++) driveStep(k, { thr: 1 }, 1 / 60, flat); return k; };
+    const k = fast(); let back = 0;
+    run(k, { thr: 0.35, str: 1 }, 2.5, flat);
+    const bend = k.r, g = bend * Math.hypot(k.v, k.vl) / 9.8;
+    for (let frame = 0; frame < 120; frame++) { driveStep(k, { thr: 0.35 }, 1 / 60, flat); back = Math.min(back, k.r); }
+    ok(g > 0.75 && sideslip(k) < 0.03 && -back < 0.25 * bend,
+      kind + ' at ' + V + ' m/s turns hard on a held key and straightens on release without swinging back',
+      f2(g) + ' g, swing back ' + f2(-back / bend) + ' of the bend, sideslip ' + f2(sideslip(k)));
+    const s = fast(); let worst = 0;
+    for (const str of [1, -1, 1, 0]) for (let frame = 0; frame < 60; frame++) { driveStep(s, { thr: 0.35, str }, 1 / 60, flat); worst = Math.max(worst, sideslip(s)); }
+    ok(worst < 0.2, kind + ' at ' + V + ' m/s keeps its tail behind it through a left-right-left', 'sideslip ' + f2(worst));
+  }
+
   const launch = road => run(car('car_e60'), { thr: 1 }, 2, { ...flat, road }).v;
   const dry = launch(() => true), loose = launch(() => false), half = launch(x => x > 0);
   ok(half > loose + 1 && half < dry - 1, 'two tyres on a soft verge give traction between grass and asphalt',
