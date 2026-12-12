@@ -368,11 +368,13 @@ async function groundDepth() {
     for (let t = 0; t < I.length; t += 3) {
       if ((t & 1023) === 0 && due()) await pause();
       const a = 3 * I[t], b = 3 * I[t + 1], c = 3 * I[t + 2], ax = A[a] + ox, az = A[a + 2] + oz, bx = A[b] + ox, bz = A[b + 2] + oz, cx = A[c] + ox, cz = A[c + 2] + oz;
-      if (inPatch(Math.min(ax, bx, cx), Math.min(az, bz, cz), Math.max(ax, bx, cx), Math.max(az, bz, cz))) continue;
+      const x0 = Math.min(ax, bx, cx), z0 = Math.min(az, bz, cz), x1 = Math.max(ax, bx, cx), z1 = Math.max(az, bz, cz);
       const ya = A[a + 1] + oy + H(ax, az), yb = A[b + 1] + oy + H(bx, bz), yc = A[c + 1] + oy + H(cx, cz);
       // Also keep the paving and islands clear at roundabouts, as before.
-      if (baseSurf && (o.material === M_ASPH || nearRing(Math.min(ax, bx, cx), Math.min(az, bz, cz), Math.max(ax, bx, cx), Math.max(az, bz, cz))))
+      if (baseSurf && (o.material === M_ASPH || nearRing(x0, z0, x1, z1)))
         clearSurface(ax, az, ya, bx, bz, yb, cx, cz, yc);
+      // A street can straddle a fine patch. Only skip the coarse grid adjustment after clearing the base outside it.
+      if (inPatch(x0, z0, x1, z1)) continue;
       const gap = (u, v) => H(ax + (bx - ax) * u + (cx - ax) * v, az + (bz - az) * u + (cz - az) * v) - ya - (yb - ya) * u - (yc - ya) * v;
       if (Math.max(gap(0.5, 0), gap(0.5, 0.5), gap(0, 0.5), gap(1 / 3, 1 / 3)) < TOP_CLEAR - 0.15) continue;
       // pieces: x, z and the ribbon's height at their corners, halved across the longest side down to a cell
