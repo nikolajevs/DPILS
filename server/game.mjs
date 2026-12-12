@@ -63,6 +63,8 @@ export function createGame(opts) {
   const walkSpot = (x, z) => { if (world.walkable(x, z)) return [x, z]; for (let r = 4; r < 80; r += 4) for (let k = 0; k < 12; k++) { const a = k / 12 * 6.283, nx = x + Math.cos(a) * r, nz = z + Math.sin(a) * r; if (world.walkable(nx, nz)) return [nx, nz]; } return [x, z]; };
   const arena = opts.arena ? { ...opts.arena, bases: opts.arena.bases.map(b => b.map(([x, z]) => walkSpot(x, z))) } : null;
   const area = arena || (opts.area ? { cx: opts.area.cx ?? -1487, cz: opts.area.cz ?? 1263, r: opts.area.r ?? 450 } : { cx: -1487, cz: 1263, r: 450 });   // a centre alone keeps the default radius
+  // the districts of the bots (BOT_HUBS in combat.mjs, given by the server): only in the open city
+  const HUBS = !arena && Array.isArray(opts.hubs) && opts.hubs.length ? opts.hubs : null;
   const send = (p, m) => { if (p.conn) p.conn.send(JSON.stringify(m)); };
   /* ---- the cars of the players (server/vehicles.mjs): the car of the garage (p.car) waits by its owner ----
      The page parks it beside him at his spawn ('park': the page knows the walls, the kerbs and the streets), E gets
@@ -216,10 +218,18 @@ export function createGame(opts) {
   // where a bot appears in the open city (and anybody the game itself puts back on his feet): a walkable spot of the
   // field, the best of SPAWN.tries by spawnPick
   function areaPoint(p = null) {
-    const cands = [];
-    for (let k = 0; k < SPAWN.tries; k++) { const a = Math.random() * 6.283, r = Math.sqrt(Math.random()) * (area.r - 20), x = area.cx + Math.cos(a) * r, z = area.cz + Math.sin(a) * r; if (world.walkable(x, z)) cands.push([x, z, 0]); }
-    const best = spawnPick(p, cands, area.r);
-    return best ? [best[0], best[1], Math.random() * 6.283] : [area.cx, area.cz, 0];
+    const A = (p && p.bot && p.bot.hub) || area, cands = [];   // a bot of a district appears within it
+    for (let k = 0; k < SPAWN.tries; k++) { const a = Math.random() * 6.283, r = Math.sqrt(Math.random()) * (A.r - 20), x = A.cx + Math.cos(a) * r, z = A.cz + Math.sin(a) * r; if (world.walkable(x, z)) cands.push([x, z, 0]); }
+    const best = spawnPick(p, cands, A.r);
+    return best ? [best[0], best[1], Math.random() * 6.283] : [...walkSpot(A.cx, A.cz), 0];
+  }
+  // the district of a bot that appears (HUBS): the one with the fewest bots against its share of all of them; a tie
+  // goes to chance. Each death draws anew, so a district emptied by a fight is filled again first
+  function hubFor(p) {
+    const bots = [...players.values()].filter(q => q.bot && q !== p), n = bots.length + 1, sum = HUBS.reduce((a, h) => a + h.w, 0);
+    let best = null, bs = -Infinity;
+    for (const h of HUBS) { const s = h.w / sum * n - bots.filter(q => q.bot.hub === h).length + Math.random() * 0.1; if (s > bs) { bs = s; best = h; } }
+    return best;
   }
   // a human who appears (where he chose, by a teammate, at a base): the idle bots round him are sent elsewhere — the
   // bots were there before him, and the training puts all of them on the field before the player's own join. Only a
@@ -242,7 +252,7 @@ export function createGame(opts) {
   function spawn(p, x, z, yaw, exact) {   // exact: the point stands (the circle of the storm), not the arena base or the bot's own pick
     if (p.bot && p.bot.pilgrim && (!holy || p.bot.pilgrim !== holy.id)) p.bot.pilgrim = 0;   // the race is over: the pilgrim is a bot of the city again
     if (p.drive) releaseCar(p);   // put somewhere else while at the wheel: the car stays where it was
-    if (exact) { /* as given */ } else if (fieldArena()) [x, z, yaw] = basePoint(p); else if (p.bot) [x, z, yaw] = p.bot.pilgrim ? hillSpot(p) : areaPoint(p);   // a pilgrim of the race comes back by the hill
+    if (exact) { /* as given */ } else if (fieldArena()) [x, z, yaw] = basePoint(p); else if (p.bot) { if (HUBS && !p.bot.pilgrim) p.bot.hub = hubFor(p); [x, z, yaw] = p.bot.pilgrim ? hillSpot(p) : areaPoint(p); }   // a pilgrim of the race comes back by the hill
     p.x = num(x, HX); p.z = num(z, HY); p.y = p.bot ? world.ground(p.x, p.z) + 1.7 : 1.7; p.yaw = num(yaw, 10); p.pitch = 0; p.hp = R.hp; p.alive = true; p.protectUntil = now() + R.protectMs; p.t = now(); p.free = true; p.hist.length = 0; if (!p.kitted) newKit(p); p.eye = 1.7; p.fallTop = p.y; if (p.bot) { p.bot.vy = 0; p.bot.fallTop = 0; p.bot.lad = null; p.bot.gl = null; }
     p.mag = WEAPONS.map(w => w.mag); p.reserve = RESERVE.slice(); p.reloadDone = 0; p.lastMed = 0;
     refill(p, 'med'); refill(p, 'nade'); refill(p, 'smoke'); refill(p, 'napalm');   // the kits and grenades stored in the pack top the ready belt up at once
@@ -885,7 +895,7 @@ export function createGame(opts) {
   }
   // ---- bots
   const enemyBase = () => { const A = fieldArena(); if (!A) return null; const pts = A.bases.flat(); return pts[Math.floor(Math.random() * pts.length)]; };   // any base point: the spawns are everybody's
-  const brain = createBrain({ players, now, world, get area() { return siegeFight() ? SIEGE_AREA : (fieldArena() || area); }, areaOf: p => (siegeFight() ? SIEGE_AREA : fieldArena() || (onHill(p) ? HILL_AREA : area)), get field() { return !fieldArena(); }, get areaRev() { return areaRev; }, WEAPONS, R, shoot, throwNade, spawn, fall, roundOver: () => roundOver, enemyBase, reload: beginReload, equip, light: () => lightNow(), get items() { return items; }, get zones() { return zones; }, get cargo() { return cargo; }, get holy() { return holy; }, holyUnit: p => unitOf(p), speedMul: p => speedMul(p), ally: (a, b) => ally(a, b), get siege() { return siegeFight() ? siege : null; }, get dome() { return siege && siege.phase === 'prep' ? { cx: SIEGE.cx, cz: SIEGE.cz, r: SIEGE.domeR } : null; }, get storm() { return stormFight() ? { ...storm.cur, next: storm.phase === 'play' ? storm.to : null } : null; } });   // the safe circle and the next one: the bots roam towards where the storm is going   // items and cargo are declared below: getters read them once the game is built; storm: the safe circle the bots run into
+  const brain = createBrain({ players, now, world, get area() { return siegeFight() ? SIEGE_AREA : (fieldArena() || area); }, areaOf: p => (siegeFight() ? SIEGE_AREA : fieldArena() || (onHill(p) ? HILL_AREA : (p.bot && p.bot.hub) || area)), get field() { return !fieldArena(); }, get areaRev() { return areaRev; }, WEAPONS, R, shoot, throwNade, spawn, fall, roundOver: () => roundOver, enemyBase, reload: beginReload, equip, light: () => lightNow(), get items() { return items; }, get zones() { return zones; }, get cargo() { return cargo; }, get holy() { return holy; }, holyUnit: p => unitOf(p), speedMul: p => speedMul(p), ally: (a, b) => ally(a, b), get siege() { return siegeFight() ? siege : null; }, get dome() { return siege && siege.phase === 'prep' ? { cx: SIEGE.cx, cz: SIEGE.cz, r: SIEGE.domeR } : null; }, get storm() { return stormFight() ? { ...storm.cur, next: storm.phase === 'play' ? storm.to : null } : null; } });   // the safe circle and the next one: the bots roam towards where the storm is going   // items and cargo are declared below: getters read them once the game is built; storm: the safe circle the bots run into
   let botN = 0;
   function addBot(level) {
     if (players.size >= MAX) return null;
@@ -1080,6 +1090,15 @@ export function createGame(opts) {
       for (const b of arena.bases) for (const [bx, bz] of b) { const a = Math.random() * 6.283, r = 6 + Math.random() * 12; add(bx + Math.cos(a) * r, bz + Math.sin(a) * r); }
       for (let k = 0; spots.length < N && k < 300; k++) { const a = Math.random() * 6.283, r = arena.r * (0.2 + Math.random() * 0.65); add(arena.cx + Math.cos(a) * r, arena.cz + Math.sin(a) * r); }
     } else for (let k = 0; spots.length < N && k < 400; k++) { const a = Math.random() * 6.283, r = Math.sqrt(Math.random()) * (area.r - 25); add(area.cx + Math.cos(a) * r, area.cz + Math.sin(a) * r); }
+    // the other districts of the bots (HUBS) get their own share on top: the bots there find kits and rounds as well
+    if (HUBS) {
+      const sum = HUBS.reduce((a, h) => a + h.w, 0);
+      for (const h of HUBS) {
+        if (Math.hypot(h.cx - area.cx, h.cz - area.cz) < area.r) continue;   // the square is already stocked
+        const want = spots.length + Math.round(N * h.w / sum);
+        for (let k = 0; spots.length < want && k < 300; k++) { const a = Math.random() * 6.283, r = Math.sqrt(Math.random()) * (h.r - 25); add(h.cx + Math.cos(a) * r, h.cz + Math.sin(a) * r); }
+      }
+    }
     return spots;
   }
   // a crate of rounds is for one gun (it.w): a new one is drawn each time it comes back

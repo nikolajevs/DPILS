@@ -12,6 +12,21 @@ export const RULES = {
 // sends the idle bots within this elsewhere; zone: the radius of a base of an arena — its share of the arena radius,
 // at least zone[1], at most zone[2]; baseBonus: a spot at a base beats one in the open arena by this much
 export const SPAWN = { human: 70, gap: 30, far: 140, seen: 160, looks: 6, jitter: 25, clear: 60, zone: [0.1, 8, 40], baseBonus: 25, tries: 32 };
+// the districts of the bots of the open city on the server (index.mjs passes them as opts.hubs): a bot is born, and
+// comes back after each death, in the district that has the fewest of its share (w of the sum) and fights and roams
+// within that disc — the bots are spread over the city, not all on the square. The training of the page keeps the one
+// field round the square (no hubs). The centres stand on streets and squares (65–90 % of each disc walkable)
+export const BOT_HUBS = [
+  { name: 'Центр', cx: -1487, cz: 1263, r: 450, w: 8 },
+  { name: 'Крепость', cx: -2650, cz: -250, r: 420, w: 4 },
+  { name: 'Химия · Дворец культуры', cx: 800, cz: -500, r: 400, w: 4 },
+  { name: 'Вокзал', cx: -800, cz: 820, r: 320, w: 3 },
+  { name: 'Грива', cx: -1500, cz: 2550, r: 380, w: 3 },
+  { name: 'Форштадт', cx: -1250, cz: -2100, r: 420, w: 3 },
+  { name: 'Спидвей · Vārpa', cx: 250, cz: 450, r: 350, w: 3 },
+  { name: 'Пороховка', cx: 1100, cz: -1300, r: 380, w: 2 },
+  { name: 'Олимпийский центр', cx: -1490, cz: 480, r: 300, w: 2 },
+];
 // the weapons (keep src/game/mp.js in step): pellets per shot, damage of a pellet to the body and to the head, range,
 // the least time between shots, and vel — the muzzle velocity in m/s: the bullet really flies (server/game.mjs steps it),
 // so the hit lands when it arrives, not at the click. The page draws its tracers at the same speeds (src/game/impacts.js
