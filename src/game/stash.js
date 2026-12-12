@@ -16,7 +16,8 @@ import { setLobbyKit } from '../ui/lobby.js';
      sight onto a bare gun, else the backpack); a click on a thing of the kit takes it out. The kit is a template: the
      join takes out of the stash what of it the stash holds, and a thing the stash lacks is marked («нет»); the slots
      the kit leaves empty get the free AK and pistol of the fight (казённое: never lost).
-   - Магазин: everything the stash can hold, at its price, and sold back at ECON.sell of it.
+   - Магазин: everything the stash can hold, at its price, and sold back at ECON.sell of it — the boxes of rounds too,
+     one kind for each gun (a box goes into the backpack of the kit and is opened by the reloads of its gun in the fight).
    - Гараж: the cars (models/car_*.glb), one of each, turning in a small 3D view (garage-view.js); the one chosen for
      the fight goes there with the player (p.car on the server) and never leaves the garage — it is not lost in a death.
    The page reads and changes the stash through POST /stash with the account's key in the body (server/index.mjs). The
@@ -36,6 +37,7 @@ const GROUPS = [
   { title: 'Оружие', keys: WSRV.map((w, i) => 'g' + i) },
   { title: 'Прицелы', keys: ['sight', 'optic'] },
   { title: 'Аптечки и гранаты', keys: ['med', 'nade', 'smoke', 'napalm'] },
+  { title: 'Патроны — к каждому стволу свои', keys: WSRV.map((w, i) => 'a' + i) },
 ];
 const isGunK = k => /^g\d$/.test(k), isSightK = k => k === 'sight' || k === 'optic';
 const price = k => ECON.price[k] || 0, sellPrice = k => Math.floor(price(k) * ECON.sell);

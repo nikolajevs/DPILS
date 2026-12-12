@@ -12,7 +12,7 @@
    (WEAPONS.vel) and the damage lands when the bullet arrives, not at the click. The hit is still judged against the target
    as the shooter saw it at the click (the position rewound by the shooter's lag, frozen for the flight), so “shoot where
    you see” holds while the bullet takes its time to get there. */
-import { CARGO, ECON, FALL, GL, HIT, HOLY, INV, ITEMS, LOADOUT, NADE, NADE_KINDS, NADE_STEP, NAPALM, PACK, RELOAD_MS, RESERVE, RULES as R, SIEGE, SMOKE, SPAWN, WEAPONS, W_CAR, W_FALL, W_FIRE, W_GL, W_NADE, W_STORM, bulletAt, bulletDir, domeFront, dragDist, dragTime, fireUnder, napalmCells, rayHit, rayToSegment, smokeCore } from './combat.mjs';
+import { AMMO_BOX, CARGO, ECON, FALL, GL, HIT, HOLY, INV, ITEMS, LOADOUT, NADE, NADE_KINDS, NADE_STEP, NAPALM, PACK, RELOAD_MS, RESERVE, RULES as R, SIEGE, SMOKE, SPAWN, WEAPONS, W_CAR, W_FALL, W_FIRE, W_GL, W_NADE, W_STORM, ammoKey, ammoOf, bulletAt, bulletDir, domeFront, dragDist, dragTime, fireUnder, napalmCells, rayHit, rayToSegment, smokeCore } from './combat.mjs';
 import { MATCH as MATCHC, STORM as STORMC, matchAt, pickFinal, stageCircle, stormField, stormPlan } from './storm.mjs';
 import { LEVELS, botName, createBrain } from './bots.mjs';
 import { DAY_MS, dayPhase } from './daycycle.mjs';
@@ -442,10 +442,10 @@ export function createGame(opts) {
     newKit(p); p.kitted = false;
     return got;
   }
-  // a little loot of a bot a human killed (ECON.botDrop): 'gun' is one of the long guns
-  function botLoot() {
+  // a little loot of a bot a human killed (ECON.botDrop): 'gun' is one of the long guns, 'ammo' a box for the gun it held
+  function botLoot(p) {
     const out = {};
-    for (const [k, ch] of ECON.botDrop) if (Math.random() < ch) { const key = k === 'gun' ? gk([0, 1, 2, 4, 5, 6, 7][Math.random() * 7 | 0]) : k; out[key] = (out[key] || 0) + 1; }
+    for (const [k, ch] of ECON.botDrop) if (Math.random() < ch) { const key = k === 'gun' ? gk([0, 1, 2, 4, 5, 6, 7][Math.random() * 7 | 0]) : k === 'ammo' ? ammoKey(okWeapon(p.wep) && !WEAPONS[p.wep].launcher ? p.wep : 0) : k; out[key] = (out[key] || 0) + 1; }
     return out;
   }
   // the dropped backpacks: id → { id, x, y, z, own, name, items: { key: n }, until }. y: the feet of the fallen
@@ -453,7 +453,7 @@ export function createGame(opts) {
   const bagMsg = b => ({ t: 'bag', id: b.id, x: +b.x.toFixed(2), y: +b.y.toFixed(2), z: +b.z.toFixed(2), own: b.own, name: b.name, items: b.items, left: Math.max(0, b.until - now()) });
   function dropBag(p, t, loot) {
     const items = ownItems(p);
-    if (loot && p.bot) for (const [k, n] of Object.entries(botLoot())) items[k] = (items[k] || 0) + n;
+    if (loot && p.bot) for (const [k, n] of Object.entries(botLoot(p))) items[k] = (items[k] || 0) + n;
     newKit(p); p.kitted = false;   // the body carries nothing of its own now; the next spawn lends the free kit again
     if (p.conn) invMsg(p);
     if (!Object.keys(items).length) return null;
@@ -464,8 +464,16 @@ export function createGame(opts) {
     return b;
   }
   // one thing of a bag into a body: a gun it has not (into a free cell) or holds only lent (now its own), a sight within
-  // the cap, a grenade or a kit to the belt or a free cell. false: it does not fit
+  // the cap, a grenade or a kit to the belt or a free cell, a box of rounds to a free cell (with the pack full, straight
+  // into the reserve of its gun when the body carries that gun and the reserve has room). false: it does not fit;
+  // 'pack' / 'belt': where it went
   function putIn(p, k) {
+    const aw = ammoOf(k);
+    if (aw >= 0) {
+      const fi = p.pack.indexOf(null); if (fi >= 0) { p.pack[fi] = k; return 'pack'; }
+      if ((held(p, aw) || p.pack.includes(aw)) && p.reserve[aw] + AMMO_BOX[aw] <= RESERVE[aw] * INV.reserveCap) { p.reserve[aw] += AMMO_BOX[aw]; return 'belt'; }
+      return false;
+    }
     const w = gunOf(k);
     if (w >= 0) {
       if (held(p, w) || p.pack.includes(w)) { if (!p.issued[k]) return false; delete p.issued[k]; return true; }
@@ -542,9 +550,19 @@ export function createGame(opts) {
     }
     invMsg(p); all({ t: 'attach', id: p.id, attach: p.attach });
   }
+  // the boxes of a gun's rounds riding in the pack are opened into its reserve when a reload needs them: as many as
+  // fill the magazine (the rest stay boxed — things to drop, bank or sell). true: a box was opened
+  function openAmmo(p, wi) {
+    const need = WEAPONS[wi].mag - p.mag[wi], k = ammoKey(wi);
+    let opened = false;
+    for (let i = 0; i < p.pack.length && p.reserve[wi] < need; i++) if (p.pack[i] === k) { p.pack[i] = null; p.reserve[wi] += AMMO_BOX[wi]; opened = true; }
+    return opened;
+  }
   function beginReload(p, wi, t0) {
-    if (!p.alive || p.reloadDone > t0 || p.mag[wi] >= WEAPONS[wi].mag || p.reserve[wi] <= 0) return false;
+    if (!p.alive || p.reloadDone > t0 || p.mag[wi] >= WEAPONS[wi].mag) return false;
     if (p.conn && !held(p, wi)) return false;   // a human reloads only an equipped gun
+    if (openAmmo(p, wi) && p.conn) invMsg(p);   // the page hears the opened box: its reserve and its pack
+    if (p.reserve[wi] <= 0) return false;
     p.reloadDone = t0 + RELOAD_MS[wi] * reloadMul(p); p.reloadW = wi; return true;
   }
   function useMed(p, t0) {
@@ -938,7 +956,7 @@ export function createGame(opts) {
           p.acct = who ? who.name : ''; p.clan = clanOf(p);
           p.char = cleanChar(m.char); p.joined = true; p.joinedAt = t0; players.set(p.id, p);
           newKit(p); if (stash && p.acct) { wearKit(p, stash.take(p.acct)); p.car = stash.car(p.acct); } else if (!stash && isCarKind(m.car)) p.car = m.car;   // no stash (the training in the page): the car the page names   // the free kit, and over it the kit the player put together in the lobby, out of his stash; p.car: the car of the garage chosen for the fight (it stays in the garage — the driving of the cars takes it from here)
-          send(p, { t: 'hello', mode: MODE, id: p.id, car: p.car || undefined, cars: [...cars.values()].map(carPub), server: NAME, srv: opts.id || 1, name: p.name, win: WIN, clan: p.clan || undefined, now: now(), arena: arenaPub(fieldArena()), holy: holyPublic() || undefined, siege: siegePublic() || undefined, mySide: p.siege || undefined, rules: { hp: R.hp, range: R.range }, day: dayNow() || undefined, board: board(), items: [...items.values()].filter(i => i.active).map(i => ({ id: i.id, kind: i.kind, x: i.x, z: i.z })), zones: [...zones.values()].map(z => ({ ...zoneMsg(z), left: Math.max(0, z.until - now()) })), bags: [...bags.values()].map(bagMsg), cargo: cargoMsg(), marks: marks(), attach: Object.fromEntries([...players.values()].map(q => [q.id, q.attach])), match: matchPublic() || undefined, storm: stormPublic() || undefined });
+          send(p, { t: 'hello', mode: MODE, id: p.id, car: p.car || undefined, cars: [...cars.values()].map(carPub), server: NAME, srv: opts.id || 1, name: p.name, win: WIN, clan: p.clan || undefined, now: now(), arena: arenaPub(fieldArena()), holy: holyPublic() || undefined, siege: siegePublic() || undefined, mySide: p.siege || undefined, rules: { hp: R.hp, range: R.range }, day: dayNow() || undefined, board: board(), items: [...items.values()].filter(i => i.active).map(i => ({ id: i.id, kind: i.kind, w: i.w, x: i.x, z: i.z })), zones: [...zones.values()].map(z => ({ ...zoneMsg(z), left: Math.max(0, z.until - now()) })), bags: [...bags.values()].map(bagMsg), cargo: cargoMsg(), marks: marks(), attach: Object.fromEntries([...players.values()].map(q => [q.id, q.attach])), match: matchPublic() || undefined, storm: stormPublic() || undefined });
           const mate = besideMate(p);   // a team appears together: next to a living teammate (in an arena the base decides)
           if (stormFight()) { const [sx, sz, syaw] = mate || stormSpawnPoint(); spawn(p, sx, sz, syaw, true); }   // a join in the storm appears inside the circle
           else if (mate && !fieldArena()) spawn(p, mate[0], mate[1], mate[2]); else spawn(p, m.x, m.z, m.yaw);
@@ -1057,22 +1075,24 @@ export function createGame(opts) {
     } else for (let k = 0; spots.length < N && k < 400; k++) { const a = Math.random() * 6.283, r = Math.sqrt(Math.random()) * (area.r - 25); add(area.cx + Math.cos(a) * r, area.cz + Math.sin(a) * r); }
     return spots;
   }
-  const itemMsg = it => ({ t: 'item', id: it.id, kind: it.kind, x: it.x, z: it.z });
-  itemSpots().forEach(([x, z], i) => { const it = { id: nextItem++, kind: ['ammo', 'nade', 'med', 'ammo', 'sight', 'optic', 'smoke', 'napalm'][i % 8], x, z, active: true, respawnAt: 0 }; items.set(it.id, it); });
+  // a crate of rounds is for one gun (it.w): a new one is drawn each time it comes back
+  const itemMsg = it => ({ t: 'item', id: it.id, kind: it.kind, w: it.w, x: it.x, z: it.z });
+  const crateGun = () => Math.random() * WEAPONS.length | 0;
+  itemSpots().forEach(([x, z], i) => { const kind = ['ammo', 'nade', 'med', 'ammo', 'sight', 'optic', 'smoke', 'napalm'][i % 8], it = { id: nextItem++, kind, w: kind === 'ammo' ? crateGun() : undefined, x, z, active: true, respawnAt: 0 }; items.set(it.id, it); });
   function tickItems(t) {
     stepBags(t);   // the dropped backpacks: walked over, emptied, gone after ECON.bagMs
     for (const it of items.values()) {
-      if (!it.active) { if (t >= it.respawnAt) { it.active = true; all(itemMsg(it)); } continue; }
+      if (!it.active) { if (t >= it.respawnAt) { it.active = true; if (it.kind === 'ammo') it.w = crateGun(); all(itemMsg(it)); } continue; }
       for (const p of players.values()) {
         if (!p.alive || Math.hypot(p.x - it.x, p.z - it.z) > INV.pickR) continue;
         let got = false;   // 'belt' — straight to the ready belt, 'pack' — stored in a free backpack cell
-        if (it.kind === 'ammo') { for (let i = 0; i < WEAPONS.length; i++) { const add = Math.min(ITEMS.ammo.give[i], RESERVE[i] * INV.reserveCap - p.reserve[i]); if (add > 0) { p.reserve[i] += add; got = 'belt'; } } }
+        if (it.kind === 'ammo') got = putIn(p, ammoKey(it.w));   // the box to a free cell of the pack (or, the pack full, into the reserve of its gun)
         else if (it.kind === 'med') { if (p.meds < INV.medMax) { p.meds++; got = 'belt'; } else { const fi = p.pack.indexOf(null); if (fi >= 0) { p.pack[fi] = 'med'; got = 'pack'; } } }
         else if (beltOf[it.kind]) { const [field, cap] = beltOf[it.kind]; if (p[field] < cap) { p[field]++; got = 'belt'; } else { const fi = p.pack.indexOf(null); if (fi >= 0) { p.pack[fi] = it.kind; got = 'pack'; } } }
         else if (it.kind === 'sight' || it.kind === 'optic') { const owned = p.pack.filter(k => k === it.kind).length + p.attach.filter(a => a === it.kind).length; if (owned < INV[it.kind + 'Max']) { const fi = p.pack.indexOf(null); if (fi >= 0) { p.pack[fi] = it.kind; got = 'pack'; } } }
         if (!got) continue;   // the belt and the pack are full: the item stays for someone else
         it.active = false; it.respawnAt = t + ITEMS[it.kind].respawnMs;
-        all({ t: 'took', id: it.id, kind: it.kind, to: p.id, where: got === 'pack' ? 'pack' : undefined });
+        all({ t: 'took', id: it.id, kind: it.kind, w: it.w, to: p.id, where: got === 'pack' ? 'pack' : undefined });
         if (p.conn) invMsg(p);
         if (p.bot) for (const k of ['sight', 'optic']) if (p.pack.includes(k)) setSight(p, p.wep, k);   // a bot mounts what it picked, on the weapon in hand
         break;
@@ -1111,10 +1131,11 @@ export function createGame(opts) {
     all({ t: 'cargo', ...cargoMsg() });
     all({ t: 'chat', text: '📦 Груз сброшен с парашютом — ищите дым-маяк' });
   }
-  // the loot into the belt and the pack (the pickup rules of tickItems): what was given, empty when all is full
+  // the loot into the belt and the pack (the pickup rules of tickItems): what was given, empty when all is full. The
+  // rounds: CARGO.ammo boxes for each of the two guns in the hands
   function cargoLoot(p) {
     const got = [];
-    for (let i = 0; i < WEAPONS.length; i++) { const add = Math.min(ITEMS.ammo.give[i], RESERVE[i] * INV.reserveCap - p.reserve[i]); if (add > 0) { p.reserve[i] += add; got.push('ammo'); } }
+    for (const w of p.loadout) if (okWeapon(w)) for (let n = 0; n < CARGO.ammo; n++) if (putIn(p, ammoKey(w))) got.push(ammoKey(w));
     for (const [kind, n] of CARGO.loot) for (let k = 0; k < n; k++) {
       if (kind === 'sight' || kind === 'optic') {
         const owned = p.pack.filter(x => x === kind).length + p.attach.filter(a => a === kind).length;

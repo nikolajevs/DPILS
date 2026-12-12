@@ -12,8 +12,8 @@ import { akReady } from './viewmodel.js';
    three lights — and the pixels are kept as a picture (an object URL). Taken in the build of the page, all together
    (makePics), or when the panel first wants what had not come by then; until a picture is ready (or if a model never comes) the SVG of the slot stands in.
    Keys: 'g0'…'g8' — the guns in the order of WEAPONS (mp.js), the item kinds ('nade', 'smoke', 'napalm', 'med',
-   'sight', 'optic'). */
-const KEYS = ['g0', 'g1', 'g2', 'g3', 'g4', 'g5', 'g6', 'g7', 'g8', 'nade', 'smoke', 'napalm', 'med', 'sight', 'optic'];
+   'sight', 'optic', 'ammo' — the crate, the picture of every box of rounds 'a0'…'a8', inventory.js setPic). */
+const KEYS = ['g0', 'g1', 'g2', 'g3', 'g4', 'g5', 'g6', 'g7', 'g8', 'nade', 'smoke', 'napalm', 'med', 'sight', 'optic', 'ammo'];
 const SIZE = { gun: [480, 150], item: [192, 192] };   // ≈3× the size they are shown at: sharp on a dense screen
 // where the camera looks from (towards the middle of the model): the guns from their right side (+z, the muzzle, goes
 // to the right of the picture), a little from above; the items three quarters, the optic more from the side (a tube)

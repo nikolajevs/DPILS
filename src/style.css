@@ -563,6 +563,9 @@ label.chk { display: flex; align-items: center; gap: 8px; font-size: 13px; color
 .inv-pic img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 3px 4px rgba(0, 0, 0, .5)); }   /* the box of the picture is the slot's: never over the name under it */
 .inv-pic svg { width: 66%; height: 66%; fill: none; stroke: rgba(255, 255, 255, .78); stroke-width: 1.6; }
 .inv-pic.gun svg { width: 100%; height: 100%; fill: rgba(255, 255, 255, .72); stroke: none; }
+/* a box of rounds: the crate's picture with the name of its gun on a tag across its foot (inventory.js setPic) */
+.inv-pic > .ammo-tag { position: absolute; left: 50%; bottom: 0; z-index: 1; transform: translateX(-50%); max-width: 100%; overflow: hidden; padding: 1px 4px; border-radius: 3px; background: rgba(20, 22, 16, .82); color: #e9d27a; font: 700 9px/1.2 var(--f-body); letter-spacing: .02em; white-space: nowrap; text-overflow: ellipsis; text-shadow: none; }
+.inv-card-pic > .ammo-tag, .shop-pic > .inv-pic > .ammo-tag { font-size: 11px; }
 .inv-key { position: absolute; left: 5px; top: 5px; z-index: 1; padding: 2px 5px; border-radius: 4px; background: rgba(0, 0, 0, .5); color: rgba(255, 255, 255, .8); font: 700 10px/1 var(--f-body); pointer-events: none; }
 .inv-key:empty { display: none; }
 

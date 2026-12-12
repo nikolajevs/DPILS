@@ -9,7 +9,7 @@
    of sight to where it was last seen, turns on an unseen attacker that hit it, picks up the kits and ammo it needs,
    reloads when safe, throws a grenade at a cluster and a napalm at an enemy who sits still, keeps out of the fire
    and comes back after the death by itself. */
-import { FALL, HIT, INV, NADE, NADE_STEP, NAPALM, SIEGE, SMOKE, bulletDrop, fireHeat, smokeCore, smokeDepth } from './combat.mjs';
+import { AMMO_BOX, FALL, HIT, INV, NADE, NADE_STEP, NAPALM, SIEGE, SMOKE, ammoKey, bulletDrop, fireHeat, smokeCore, smokeDepth } from './combat.mjs';
 const NAMES = ['Андрис', 'Янис', 'Артур', 'Лиена', 'Виктор', 'Ольга', 'Эдгар', 'Дайна', 'Максим', 'Илзе', 'Роман', 'Кристап', 'Анна', 'Игорь', 'Мартиньш', 'Светлана'];
 // sigma: the aim error in radians — tuned for the small hitboxes (a torso half a metre wide, a head 0.36 m), so the
 // error is about half of what it was against the old metre-wide capsule; head: the share of shots aimed at the head
@@ -99,7 +99,9 @@ export function createBrain(g) {
     while (idx < cells.length) { let far = idx; for (let t = cells.length - 1; t > idx; t--) if (lineFree(at[0], at[1], cells[t][0], cells[t][1])) { far = t; break; } out.push(cells[far]); at = cells[far]; idx = far + 1; }
     return out;
   }
-  const lowAmmo = p => p.reserve[p.wep] <= 0 || p.reserve.reduce((a, b, i) => a + (g.WEAPONS[i] && g.WEAPONS[i].launcher ? 0 : b), 0) < 40;   // the launcher's rounds are not the bots' ammo
+  // the rounds of a gun at hand: its reserve and the boxes of it in the pack (a reload opens them, game.mjs openAmmo)
+  const spare = (p, w) => p.reserve[w] + p.pack.filter(k => k === ammoKey(w)).length * AMMO_BOX[w];
+  const lowAmmo = p => spare(p, p.wep) <= 0 || g.WEAPONS.reduce((a, W, i) => a + (W.launcher ? 0 : spare(p, i)), 0) < 40;   // the launcher's rounds are not the bots' ammo
   // a pickup the bot wants and can reach: a kit when hurt and the belt not full, ammo when dry, a grenade when the belt
   // is short, a smoke when it has none to cover a retreat with, a napalm when it has none to smoke a camper out with.
   // The nearest within 45 m.
@@ -107,7 +109,7 @@ export function createBrain(g) {
     if (!g.items) return null; let best = null, bd = 1e9;
     for (const it of g.items.values()) {
       if (!it.active) continue;
-      const want = (it.kind === 'med' && p.hp < 65 && p.meds < INV.medMax) || (it.kind === 'ammo' && lowAmmo(p)) || (it.kind === 'nade' && p.nades < INV.nadeMax) || (it.kind === 'smoke' && !(p.smokes > 0)) || (it.kind === 'napalm' && !(p.napalms > 0));
+      const want = (it.kind === 'med' && p.hp < 65 && p.meds < INV.medMax) || (it.kind === 'ammo' && lowAmmo(p) && !(g.WEAPONS[it.w] || {}).launcher) || (it.kind === 'nade' && p.nades < INV.nadeMax) || (it.kind === 'smoke' && !(p.smokes > 0)) || (it.kind === 'napalm' && !(p.napalms > 0));
       if (!want) continue;
       const d = Math.hypot(it.x - p.x, it.z - p.z);
       if (d < 45 && d < bd && inArea(it.x, it.z) && world.walkable(it.x, it.z)) { bd = d; best = [it.x, it.z]; }
@@ -151,7 +153,7 @@ export function createBrain(g) {
   // little longer (×1.2) so the choice does not flicker at a band edge; a switch takes a moment (switchAt). A dry gun
   // is dropped at once for one that has rounds.
   function selectWeapon(p, dist, now) {
-    const b = p.bot, ammo = w => p.mag[w] > 0 || p.reserve[w] > 0;
+    const b = p.bot, ammo = w => p.mag[w] > 0 || spare(p, w) > 0;
     // the gun in hand must be one of the two equipped: if a role or a test put a pack gun there, pull it into a slot first
     if (!p.loadout.includes(p.wep)) g.equip(p, p.wep);
     let best = -1, bs = -1;
@@ -243,7 +245,7 @@ export function createBrain(g) {
     return d < b0(p).sight && world.freePath([p.x, p.y, p.z], [dx / d, dy / d, dz / d], d) >= d - 1.5 && !smoked(cores, p.x, p.y, p.z, q.x, q.y - 0.5, q.z) ? d : 0;
   }
   const b0 = p => LEVELS[p.bot.level] || LEVELS.normal;
-  const safeReload = (p, now) => { if (g.reload && p.reloadDone <= now && p.mag[p.wep] < g.WEAPONS[p.wep].mag * 0.4 && p.reserve[p.wep] > 0) g.reload(p, p.wep, now); };
+  const safeReload = (p, now) => { if (g.reload && p.reloadDone <= now && p.mag[p.wep] < g.WEAPONS[p.wep].mag * 0.4 && spare(p, p.wep) > 0) g.reload(p, p.wep, now); };
   function think(p, dt) {
     const b = p.bot, L = b0(p), now = g.now();
     cur = areaFor(p);   // the bot's own field: the city, the hill of the race, an arena
