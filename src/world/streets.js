@@ -12,6 +12,7 @@ import { ovComp, ovDensify, ovPrep, ovRoadHW, ovTouches } from './overpass.js';
 import { smBridge, smOnLine } from './smilsu-overpass.js';
 import { vbOnLine } from './bridge-vienibas.js';
 import { onVidzemes, vidzemesBridge } from './vidzemes-bridge.js';
+import { karkluTrack } from './karklu-profile.mjs';
 import { vidzemesWay } from './vidzemes-profile.mjs';
 import { rbOnLine } from './bridge-railway.js';
 import { rigasArchPath, rigasArchRoadComp } from './rigas-arch.js';
@@ -176,7 +177,10 @@ async function buildLines() {
   const PAVE = hb('#8f897e'), ASPH_WALK = hb('#83847f'), CURB = hb('#a9a69e'), WHITE = hb('#e8e6df'), RAIL = hb('#4a4440'), SLEEP = hb('#635d56'), GRAVEL = hb('#8b8475');
   const GUT = hb('#0a0a0a');   // the gutter shadow at the kerb foot: a transparent ribbon over the asphalt (src/world/streetwear.js)
   const sorted = C.l.map(l => ({ cls: l[0], name: l[1], pts: dec(l[2]), bridge: !!l[3] }));
-  for (const l of sorted) if (l.cls === 2 && NAMES[l.name] === 'Vidzemes iela') l.pts = vidzemesWay(l.pts);
+  for (const l of sorted) {
+    if (l.cls === 2 && NAMES[l.name] === 'Vidzemes iela') l.pts = vidzemesWay(l.pts);
+    if (l.cls === 8) karkluTrack(l);
+  }
   /* a lane whose OSM axis runs along a wall: replaced by the given points, found by its first point. The lane behind
      Konstantīna iela 8 in the fortress ran on the back wall of the arsenal, half its carriageway inside it, and a car
      driving it hit the wall (tools/road-swarm.mjs); it now runs down the middle of the 4.3 m between the arsenal and the
