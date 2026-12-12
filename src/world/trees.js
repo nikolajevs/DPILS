@@ -357,7 +357,7 @@ async function buildTrees() {
     [-1054, -424, 0.31], [-1053, -421, 0.5], [-1052, -418, 0.32], [-1064.7, -394.4, 0.3],
     [-1066.4, -392, 0.55], [-1063.7, -390, 0.42], [-1061.7, -386, 0.37], [-1061.5, -382.6, 0.57],
     [-1046, -385, 0.32], [-1044, -382.5, 0.51], [-1046.7, -381.6, 0.36]];
-  banks.forEach(([x, z, sc], i) => { add(x, z, sc > 0.45 ? 1 : 0, sc, rnd(i, 22), sc > 0.45 ? sc : sc * 0.55); HAND.push(x, z); });
+  banks.forEach(([x, z, sc], i) => { add(x, z, sc > 0.45 ? 2 : 1, sc, rnd(i, 22), sc > 0.45 ? sc : sc * 0.52); HAND.push(x, z); });
   // by the garden of the Unity House: the two horse chestnuts (the lidar took them for spruces) and the columnar row
   VR_TREES.forEach(([x, z, type, r, h], k) => { const g = hi[type].userData; add(x, z, type, r / g.R, rnd(k, 17), h / g.H); HAND.push(x, z); });
   if (!LT) PARK_TREES.forEach(([x, z, type, sc], k) => add(x, z, type, sc, rnd(k, 13)));   // the rows of trees in the parks

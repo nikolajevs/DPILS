@@ -80,4 +80,4 @@ function roofLift(x, z, alt) {
   return best;
 }
 
-export { RISE, roofLift, roofSet, roofY, wallBottom, wallBottomSet, wallTop };
+export { RISE, roofLift, roofSet, roofY, wallBottom, wallBottomSet, wallTop, wallTopSet };

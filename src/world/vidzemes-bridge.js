@@ -21,7 +21,11 @@ function vidzemesBridge(b) {
       polyA(b, [point(a, u, lo), point(c, u, lo), point(c, v, lo), point(a, v, lo)], sh(color, 0.72), 0, -1, 0);
     }
   }
-  beam(0, 0, L, 4.52, -0.34, -0.045, concrete, true);
+  // The terrain colour pass does not write depth. Carry the solid bed beyond both seats
+  // so the backs of the wings cannot show through the ballast from above.
+  beam(0, 0, L + 4, 4.52, -0.34, -0.08, concrete, true);
+  beam(0, 0, L + 4, 3.8, -0.085, -0.012, hb('#80786e'));
+  for (let k = -19; k <= 19; k++) beam(k * 0.6, 0, 0.24, 2.5, -0.015, 0.046, hb('#66574b'));
   for (const side of [-1, 1]) {
     const d = 2.13 * side;
     beam(0, d, L, 0.3, -0.28, 0.16, concrete);
@@ -52,16 +56,19 @@ function vidzemesBridge(b) {
 
 // Cast panels follow the back of each walk around the bend. The same stations define the solid faces.
 function wing(b, side) {
+  const cap = (p, dir) => polyA(b, [p.at(0, p.foot - 0.3), p.at(1.22, p.foot - 0.3),
+    p.at(1.22, p.top), p.at(0, p.top)], concrete, dir * p.dx, 0, dir * p.dz);
   let prev;
   for (let i = 1; i < path.length - 1; i++) {
     const [x, z] = path[i], dx = path[i + 1][0] - path[i - 1][0], dz = path[i + 1][1] - path[i - 1][1];
     const scale = side / Math.hypot(dx, dz), nx = dz * scale, nz = -dx * scale;
     const at = (w, y) => [x + nx * (6.72 + w), y, z + nz * (6.72 + w)];
     const [ax, , az] = at(0, 0), d = Math.abs(railD(ax, az));
-    if (d > 12) { prev = null; continue; }
+    if (d > 12) { if (prev) cap(prev, 1); prev = null; continue; }
     const foot = roadH(x, z), seat = railH((ax + 1049.95) * TX + (az + 398.35) * TZ);
     const top = foot + 0.32 + (seat - 0.56 - foot - 0.32) * Math.min(1, (12 - d) / 8.5);
-    const curr = { at, foot, top, ax, az };
+    const curr = { at, foot, top, ax, az, dx, dz };
+    if (!prev) cap(curr, -1);
     if (prev) {
       const id = COL.s.length / 6;
       COL.add(prev.ax, prev.az, ax, az, 0.08, 0);
@@ -77,6 +84,7 @@ function wing(b, side) {
     }
     prev = curr;
   }
+  if (prev) cap(prev, 1);
 }
 
 export { onVidzemes, vidzemesBridge };

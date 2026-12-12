@@ -50,7 +50,7 @@ function vidzemesPatch(ground) {
     const h = ground(x, z), dr = Math.abs(railD(x, z)), floor = roadH(x, z);
     // Behind the abutments keep the track bed at rail level. Past the wing walls the
     // grassy banks flare out, meeting the untouched lidar (including the next railway).
-    const seat = 1 - ease((dr - 3) / 8);
+    const seat = 1 - ease((dr - 3) / 9);
     const crest = railH((x - X) * TX + (z - Z) * TZ);
     const bank = floor + (crest - floor) * ease((r - 6.96) / 0.94);
     const slope = floor + (h - floor) * ease((r - 6.9) / 6.1);
