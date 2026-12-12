@@ -13,9 +13,8 @@ import { serverReady, serverUrl, serverHttp } from '../game/server.js';
 
    The login is the first stage, not a popup over the start card: src/boot.js loads this module before the city data
    and waits for authReady below, so a new visitor sees the login screen immediately and NOT ONE city file is asked
-   for until the login or the registration succeeds — the download and the build start only then. The start card
-   (the loading bar and the «Играть» buttons) is hidden for as long as this card is open and is shown only after a
-   successful login or registration (or right away for a visitor who already has an account). To run this early the
+   for until the login or the registration succeeds — the download and the build start only then. The start screen shows loading progress first,
+   then the mode picker once the city is ready. To run this early the
    module does not import core/env.js — that one needs the city data and three.js — so its only helper, $, is local. */
 const $ = id => document.getElementById(id);
 // the account changed (a login, a logout, a key the server forgot): the connections that live on it start anew (src/game/social.js)
@@ -70,7 +69,7 @@ function open(m, force) {
 function close() {
   if (mandatory) return;   // the gate has no way out except a successful login or registration
   overlay.hidden = true;
-  $('start').hidden = false;   // the login succeeded: now the choice interface (and the loading bar) may be shown
+  $('start').hidden = false;   // show loading progress or, if already loaded, the mode picker
   try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
 }
 

@@ -51,13 +51,13 @@
 </div>
 
 <div class="start" id="start">
-  <div class="panel card" id="startCard" data-step="home">
+  <div class="load" id="load" role="status" aria-live="polite">
+    <div class="load-row"><span class="progress" id="progress">Загружаю город…</span><b class="load-pct" id="loadPct">0&#8239;%</b></div>
+    <div class="load-bar" aria-hidden="true"><i id="loadFill"></i></div>
+  </div>
+  <div class="panel card" id="startCard" data-step="home" hidden>
     <div class="card-top"><span class="eyebrow">Онлайн-арена в реальном городе</span><span class="coords">55.87° N · 26.54° E</span></div>
     <h1>Даугавпилс <em>в 3D</em></h1>
-    <div class="load" id="load" role="status" aria-live="polite">
-      <div class="load-row"><span class="progress" id="progress">Загружаю город…</span><b class="load-pct" id="loadPct">0&#8239;%</b></div>
-      <div class="load-bar" aria-hidden="true"><i id="loadFill"></i></div>
-    </div>
     <div class="step-home" id="stepHome">
       <div class="choices">
         <button class="choice main" id="go" hidden><i class="ch-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z" fill="currentColor" stroke="none"/></svg></i><b>Вернуться в игру</b><span>бой продолжится с того же места</span></button>
@@ -315,7 +315,7 @@
 <div class="joy" id="joy" aria-hidden="true"><i id="joyKnob"></i><b class="joy-run"><svg viewBox="0 0 24 24"><path d="M6 13l6-6 6 6M6 19l6-6 6 6"/></svg><svg class="lk" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></b></div>
 
 <script>
-/* Вход — первый этап: пока в браузере нет аккаунта, стартовая карточка (загрузка города и кнопки «Играть») скрыта
+/* Вход — первый этап: пока в браузере нет аккаунта, экран загрузки скрыт
    с первого кадра, а экран входа показан сразу, не дожидаясь загрузки данных города. src/ui/auth.js (его грузит
    src/boot.js до данных) затем включает нужный режим — вход или регистрацию — и оживляет форму. Проверка аккаунта
    повторяет identity.js: имя, адрес сервера и 32-значный шестнадцатеричный ключ. onsubmit="return false" у формы

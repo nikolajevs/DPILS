@@ -4,14 +4,13 @@
    that build the city loaded: they read the data while they are evaluated. */
 import { PHASE, loading } from './ui/loading.js';
 // the login gate is the first stage of the page: it opens here, before the city data are downloaded, so a new visitor
-// sees the login screen first and the start card (loading bar, «Играть» buttons) only after a successful login.
+// sees the login screen first and the loading screen only after a successful login.
 // auth.js needs no city data (it does not import core/env.js), so it can run this early; main.js imports it too, but
 // the module is evaluated once — the gate it opens here stays until the login succeeds. authReady is the same gate
 // for the loader: the download below waits for it, so no city file and no build runs before a successful auth.
 import { authReady } from './ui/auth.js';
 // the start screen's living backdrop: the interactive grid behind the card, and the rule that the 3D city
-// stays hidden until a fight is running (src/ui/startfx.js). Like auth.js it needs no city data, so it runs
-// this early — the grid is alive while the data are still downloading.
+// stays hidden until a fight is running (src/ui/startfx.js). The grid starts when the mode picker appears.
 import './ui/startfx.js';
 
 /* The files of the city data, in the order they run. Their sizes are not written here: the total of the bar is the sum

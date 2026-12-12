@@ -1,4 +1,4 @@
-/* The loading bar of the start card.
+/* The loading screen before mode selection.
 
    The build runs on the main thread. Its steps pause every few tens of milliseconds (src/core/pause.js), but the first
    frame and some parts of the steps still keep the page busy for a while, so the bar is not redrawn from script while a
@@ -86,14 +86,11 @@ const loading = {
     const v = step.a + (step.b - step.a) * Math.max(0, Math.min(1, f));
     if (v > shown) move([[0.25, v]]);
   },
-  /** The city is ready. Without a text there is no summary line: the label empties, the bar and the percent fade
-      out (style.css, .load.done), and once they are gone the whole block leaves the card. */
-  done(text) {
+  /** Finish the bar before the ready event shows the mode picker. */
+  async done() {
     finishStep(); ticking = false; move([[0.35, 1]], true); percent(1, true);
-    box.classList.add('done');
-    if (text != null) { label.textContent = text; return; }
-    label.textContent = '';
-    setTimeout(() => { box.hidden = true; }, 1200);   // the fade takes .6s of delay + .5s
+    if (anim) await anim.finished;
+    box.hidden = true;
   },
   fail(text) {
     finishStep(); ticking = false; const p = at(); if (anim) anim.cancel(); track = null; shown = p; fill.style.transform = `scaleX(${p.toFixed(4)})`; label.textContent = text;
