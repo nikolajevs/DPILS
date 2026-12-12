@@ -8,7 +8,6 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
-| Claude (патроны) | `claude/ammo-by-weapon-c08171` | патроны к каждому стволу: лут, рюкзак, магазин | `server/combat.mjs`, `server/game.mjs`, `server/bots.mjs`, `src/game/inventory.js`, `src/game/stash.js`, `src/game/mp.js`, `src/game/inv-icons.js` |
 
 ## Автономный цикл улучшений
 
