@@ -8,6 +8,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
+| Codex | codex/rail-neighbour | Путепровод Kārklu у кольца Vidzemes | src/world (рельеф, мост, улица), server/world.mjs, docs/city-streets.md |
 
 ## Автономный цикл улучшений
 
