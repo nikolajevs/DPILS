@@ -273,7 +273,22 @@
 <div class="mp-settings" id="mpLeaders" hidden><div class="panel"><header><h2>Таблица лидеров</h2><button class="btn" id="mpLeadersClose">Закрыть</button></header><div id="mpLeadersBody" class="st"></div></div></div>
 <div class="mp-settings" id="mpStats" hidden><div class="panel"><header><h2>Статистика</h2><button class="btn" id="mpStatsClose">Закрыть</button></header><div id="mpStatsBody" class="st"></div><footer><button class="btn" id="mpStatsReset">Сбросить статистику</button></footer></div></div>
 <div class="mp-settings" id="mpHelp" hidden><div class="panel"><header><h2>Клавиши</h2><button class="btn" id="mpHelpClose">Закрыть</button></header><div id="mpHelpBody" class="help-grid"></div></div></div>
-<div class="mp-settings stash-modal" id="stashPanel" hidden><div class="panel" role="dialog" aria-modal="true" aria-labelledby="stashTitle" tabindex="-1"><header><h2 id="stashTitle">Склад</h2><span class="stash-coins" id="stashCoins" title="Латы (Ls) на складе: за убийства, груз, победы и призы"></span><button class="btn" id="stashClose" type="button">Закрыть <kbd>Esc</kbd></button></header><nav class="stash-tabs" id="stashTabs" role="tablist" aria-label="Разделы склада"><button type="button" role="tab" data-tab="kit">Снаряжение</button><button type="button" role="tab" data-tab="shop">Магазин</button><button type="button" role="tab" data-tab="garage">Гараж</button></nav><div class="stash-msg" id="stashMsg" role="status"></div><div class="stash-body" id="stashBody" tabindex="-1"></div></div></div>
+<div class="mp-settings stash-modal" id="stashPanel" hidden>
+  <div class="panel" role="dialog" aria-modal="true" aria-labelledby="stashTitle" tabindex="-1">
+    <header>
+      <h2 id="stashTitle"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9l9-5 9 5v11H3zM7 20v-7h10v7M7 16h10"/></svg>Склад</h2>
+      <nav class="stash-tabs" id="stashTabs" role="tablist" aria-label="Разделы склада">
+        <button type="button" role="tab" data-tab="kit" id="stash-kit" aria-controls="stashBody">Снаряжение</button>
+        <button type="button" role="tab" data-tab="shop" id="stash-shop" aria-controls="stashBody">Магазин</button>
+        <button type="button" role="tab" data-tab="garage" id="stash-garage" aria-controls="stashBody">Гараж</button>
+      </nav>
+      <span class="stash-coins" id="stashCoins" title="Латы (Ls) на складе"></span>
+      <button class="btn" id="stashClose" type="button" aria-label="Закрыть склад" title="Закрыть (Esc)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </header>
+    <div class="stash-body" id="stashBody" role="tabpanel" tabindex="-1"></div>
+    <div class="stash-msg" id="stashMsg" role="status"></div>
+  </div>
+</div>
 <div class="mp-settings" id="mpInv" hidden><div class="panel" tabindex="-1"><header><h2>Инвентарь</h2><div class="inv-me" id="mpInvMe"></div><button class="btn" id="mpInvClose">Закрыть <kbd>Esc</kbd></button></header><div id="mpInvBody" tabindex="-1"></div></div></div>
 <div class="mp-itemhint" id="mpItemHint" hidden></div>
 <div class="mp-end" id="mpEnd" hidden><div class="panel"><h2 id="mpEndTitle"></h2><div id="mpEndMvp"></div><div class="end-table" id="mpEndTable"></div><div id="mpEndNext"></div></div></div>
