@@ -73,7 +73,7 @@ function build(x, z) {
     const l = BGRID.get((i + 2000) * 4096 + j + 2000); if (!l) continue;
     for (const b of l) {
       if (seen.has(b)) continue; seen.add(b);
-      const B = BLD[b], bb = B.bb; if (B.base > 0 || bb[2] < x - R || bb[0] > x + R || bb[3] < z - R || bb[1] > z + R) continue;   // a canopy on posts: not a wall
+      const B = BLD[b], bb = B.bb; if (!Number.isFinite(B.top) || B.base > 0 || bb[2] < x - R || bb[0] > x + R || bb[3] < z - R || bb[1] > z + R) continue;   // landmark outlines without a height and open canopies have no wall to reflect
       const r = B.ring, m = r.length >> 1, t = B.tint || DEF, top = B.top, fh = Math.max(2.6, Math.min(4.5, B.fh || 3.2));
       const y0 = -4;   // from under its ground: the disc between its vertices may lie a little lower
       for (let k = 0; k < m && n < MAXW; k++) {
