@@ -8,7 +8,6 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
-| Claude | `claude/bot-models-97fff1` | Свои модели ботов (не из выбора игроков) | `models/Mask.glb`, `tools/character.mjs`, `tools/char-clips.mjs`, `src/game/avatar.js`, `server/game.mjs`, `vite.config.mjs` |
 
 ## Автономный цикл улучшений
 
