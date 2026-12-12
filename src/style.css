@@ -143,26 +143,26 @@ button:focus-visible, a:focus-visible, .mini:focus-visible { outline: 2px solid 
     radial-gradient(64% 46% at 50% 42%, color-mix(in srgb, var(--brick) 11%, transparent), transparent 72%),
     radial-gradient(135% 105% at 50% 46%, transparent 52%, color-mix(in srgb, var(--page) 80%, var(--ink)) 100%),
     var(--page); }
+.start:has(> .load:not([hidden])) { background: var(--panel-solid); }
 .start-fx { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
 /* the card and the big map over a fight (the «?» and «Карта» buttons): above the HUD, the column of the event panels, the
    labels in the world and the round's end (z 4–9), under the account, the settings and the credits (20–40) */
 .start, .bigmap { z-index: 10; }
 .start > .card { position: relative; z-index: 1; }
-.card { width: min(540px, 100%); padding: clamp(20px, 4vw, 32px); display: grid; gap: 16px; background: var(--panel-solid); backdrop-filter: none; -webkit-backdrop-filter: none; }   /* opaque: nothing to blur, and the loading bar redraws it */
+.card { width: min(540px, 100%); padding: clamp(20px, 4vw, 32px); display: grid; gap: 16px; background: var(--panel-solid); backdrop-filter: none; -webkit-backdrop-filter: none; }
 .card .eyebrow { font: 500 11px/1 var(--f-body); letter-spacing: .12em; text-transform: uppercase; color: var(--brick); }
 .card h1 { font: 700 clamp(28px, 6vw, 44px)/1.02 var(--f-display); margin: 0; letter-spacing: -.01em; text-wrap: balance; }
 .card p { margin: 0; font-size: 15px; line-height: 1.5; color: var(--muted); max-width: 50ch; }
 .go { background: var(--brick); color: var(--brick-ink); border: 0; border-radius: 8px; padding: 14px 18px; font: 600 16px/1 var(--f-body); cursor: pointer; justify-self: start; transition: background-color .4s, color .4s; }
 .go:disabled { background: var(--line); color: var(--muted); cursor: progress; }   /* grey until the city is ready */
-.progress { font-size: 13px; color: var(--muted); min-height: 1.3em; font-variant-numeric: tabular-nums; }
-/* loading bar: the fill is scaled, not resized, so its transition runs on the compositor while the page is busy */
-.load { display: grid; gap: 8px; }
+/* The loading screen. Animate the fill on the compositor while the page is busy. */
+.load { width: min(460px, 100%); display: grid; gap: 10px; }
 .load-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-.load-pct { font: 600 13px/1 var(--f-body); color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.load-bar { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; transition: opacity .5s .6s; }
-.load-bar i { display: block; height: 100%; background: var(--brick); transform-origin: 0 50%; transform: scaleX(0); will-change: transform; }
-.load.done .load-bar, .load.done .load-pct { opacity: 0; }
-.load.done .load-pct { transition: opacity .5s .6s; }
+.progress { font: 600 13px/1.4 var(--f-body); color: var(--muted); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.load-pct { font: 700 15px/1 var(--f-display); color: var(--brick); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.load-bar { position: relative; height: 5px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.load-bar::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 2px), var(--panel-solid) calc(10% - 2px) 10%); }
+.load-bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--brick), color-mix(in srgb, var(--brick) 55%, #ffc24d)); transform-origin: 0 50%; transform: scaleX(0); will-change: transform; }
 .load.failed .load-bar i { background: var(--muted); }
 .load.failed .progress { color: var(--brick); }
 /* the city fades in behind the card once its first frame is drawn */
@@ -1191,7 +1191,7 @@ body.dead .mp-hints, body.dead .mp-itemhint { display: none; }
   color: #f5f8fc;
   gap: 12px;
 }
-.card:not([data-step="home"]) :is(h1, .card-top, .load) { display: none; }
+.card:not([data-step="home"]) :is(h1, .card-top) { display: none; }
 .start { grid-template-columns: minmax(0, 1fr); }
 .start:has(.lobby:not([hidden])) { scroll-padding-bottom: 84px; }
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
@@ -1332,7 +1332,7 @@ body.dead .mp-hints, body.dead .mp-itemhint { display: none; }
 
 /* ---------- start screen, game-menu pass ----------
    The home step reads as a mission console: brick corner brackets on the card, coordinates over
-   the uppercase title, a segmented loading bar, the account chip, icon buttons and a quiet footer.
+   the uppercase title, the account chip, icon buttons and a quiet footer.
    The «© Данные и авторы» link opens the credits modal; the lobby steps keep their own dark look. */
 .card[data-step="home"] {
   background-image:
@@ -1349,11 +1349,6 @@ body.dead .mp-hints, body.dead .mp-itemhint { display: none; }
 .coords { font: 600 10.5px/1 var(--f-body); letter-spacing: .14em; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .card[data-step="home"] h1 { text-transform: uppercase; letter-spacing: .01em; }
 .card[data-step="home"] h1 em { display: block; font-style: normal; font-size: .38em; letter-spacing: .42em; color: var(--brick); margin-top: 7px; }
-.card[data-step="home"] .progress { font: 600 11px/1.4 var(--f-body); letter-spacing: .1em; text-transform: uppercase; }
-.card[data-step="home"] .load-pct { font: 700 15px/1 var(--f-display); color: var(--brick); }
-.card[data-step="home"] .load-bar { position: relative; height: 5px; border-radius: 2px; }
-.card[data-step="home"] .load-bar::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 2px), var(--panel-solid) calc(10% - 2px) 10%); }
-.card[data-step="home"] .load-bar i { background: linear-gradient(90deg, var(--brick), color-mix(in srgb, var(--brick) 55%, #ffc24d)); }
 .sec-btns .btn { gap: 7px; white-space: normal; }
 @media (max-width: 560px) {
   .card[data-step="home"] { min-width: 0; padding: 18px; gap: 12px; }

@@ -158,7 +158,7 @@ const step = (key, text, share = 1, reported = false) => {
     await step('lobby', 'Готовлю лобби…'); prepareUi();
     await Promise.race([warmLobby().catch(e => console.error(e)), new Promise(r => setTimeout(r, 15000))]);
     if (wLeft.size) console.error(`loading bar: weights in W (src/main.js) that no step took: ${[...wLeft].join(', ')}`);
-    loading.done();   // no summary line: the bar fades out and the load block leaves the start card
+    await loading.done();
     if (document.body.classList.contains('mp')) $('view').classList.add('shown');   // the city fades in only in a fight; src/ui/startfx.js owns the rule
     enablePlay(); $('chTrain').focus();
     window.__city = { PERF, ambProbe, ambStatus, statEvent, statsOf, MP, STATE, storm: stormState, SB, SHV, TX, treeStats: LIDAR_STATS, parking: PSTAT, series: SER_STAT, gubisce: GUB_STAT, setClock, P, setTime, setCycle, dayInfo, showTime: t => (/^h/i.test(String(t)) ? setCycle(+String(t).slice(1) / 24, Infinity) : setTime(+t)), fortPoint, walkLift, terrainH, setNight: on => setTime(on ? 2 : 0), setQuality, GFX, gfx: gfxState, setGfx, scene, renderer, camera, renderFrame, U, PP, TIMES, QUALITY, GPU, probeState, mirror: MIRROR, mirrorCity: MIRROR_CITY, staticWorld: STATIC_WORLD, batch: BATCH, release: RELEASE, shrink: SHRINK, lobby: lobbyState, stash: stashState, garage: garageState, ladders: LSTAT, rainCover: RAIN_COVER };

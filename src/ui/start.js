@@ -56,11 +56,12 @@ timeSel.onchange = () => setTimePref(timeSel.value);
 /* The doors open once the city is built (src/game/mp.js enablePlay sends 'dpils-ready'), not as soon as the code is
    here: opened in the middle of the build, the lobby stood still between its slices and behind the shaders of the city
    (the figure turned in jerks, a click waited for seconds), and its own models and shaders slowed the build down. Till
-   then the buttons stay grey under the loading bar; the lobby's stage is made ready as the last step of the loading
+   then only the loading screen is visible; the lobby's stage is made ready as the last step of the loading
    (src/ui/lobby.js warmLobby), so the first open shows the figure at once. A door asked for before that — the hash
    #online, «К нему» of the team panel — opens when the city is ready. */
 let cityReady = false, asked = null;
 window.addEventListener('dpils-ready', () => {
+  card.hidden = false;
   cityReady = true; $('chTrain').disabled = $('chOnline').disabled = false;
   if (asked && !STATE.mp) { const s = asked; asked = null; $('start').hidden = false; showStep(s); }
 });
@@ -85,7 +86,7 @@ $('bHelp').onclick = () => {
 };
 
 // a link with the hash #online opens the card of the match as soon as the city is built, with the time to the next one
-// (till then the badge of «Играть онлайн» shows it); the hash is spent so a plain refresh lands on the home step again
+// The hash is spent so a plain refresh lands on the home step again
 // (#storm: the old links of the event door land here too)
 if (location.hash === '#online' || location.hash === '#storm') { openStep('online'); history.replaceState(null, '', location.pathname + location.search); }
 // «К нему» in the team panel (src/ui/team.js): a teammate fights online — the card opens that door

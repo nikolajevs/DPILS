@@ -3,8 +3,7 @@
 
    1. The 3D city stays hidden while the start card (or the login gate) is up: the canvas #view only
       fades in once a fight is running (body.mp — set on join, taken off when the player leaves for the
-      lobby: src/game/mp.js leaveGame — and the canvas fades out again). While
-      the city is being built the visitor sees the designed backdrop below, not a half-built scene.
+      lobby: src/game/mp.js leaveGame — and the canvas fades out again).
       «?» opens the card mid-fight: body.mp is still there, so the city stays visible behind it.
 
    2. An interactive tactical grid on a canvas behind the card. The lines bend away from the cursor,
@@ -14,6 +13,8 @@
       and prefers-reduced-motion gets a single static grid with no pointer effects. */
 
 const start = document.getElementById('start');
+const card = document.getElementById('startCard');
+const cardVisible = () => !start.hidden && !card.hidden;
 const view = document.getElementById('view');
 const canvas = document.createElement('canvas');
 canvas.className = 'start-fx';
@@ -52,7 +53,7 @@ function resize() {
   canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   readTheme();
-  if (reduced.matches && !start.hidden) drawStatic();
+  if (reduced.matches && cardVisible()) drawStatic();
 }
 
 /* displacement of a grid vertex: repelled by the cursor field and by any passing ripple ring */
@@ -157,10 +158,11 @@ function stopLoop() { running = false; cancelAnimationFrame(raf); }
 /* the city canvas is shown only in a fight; the grid loop runs only while the start card is visible */
 function sync() {
   view.classList.toggle('shown', document.body.classList.contains('mp'));
-  if (start.hidden) { stopLoop(); return; }
+  if (!cardVisible()) { stopLoop(); return; }
   if (reduced.matches) { stopLoop(); drawStatic(); } else startLoop();
 }
-new MutationObserver(sync).observe(start, { attributes: true, attributeFilter: ['hidden'] });
+const visibility = new MutationObserver(sync);
+for (const el of [start, card]) visibility.observe(el, { attributes: true, attributeFilter: ['hidden'] });
 new MutationObserver(sync).observe(document.body, { attributes: true, attributeFilter: ['class'] });
 
 /* pointer: the field follows the cursor (eased in tick), a press anywhere on the start screen drops a ripple */
@@ -173,8 +175,8 @@ document.addEventListener('pointerout', e => { if (!e.relatedTarget) p.on = fals
 window.addEventListener('blur', () => { p.on = false; });
 
 /* theme and motion changes repaint the backdrop */
-new MutationObserver(() => { readTheme(); if (reduced.matches && !start.hidden) drawStatic(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-darkQuery.addEventListener('change', () => { readTheme(); if (reduced.matches && !start.hidden) drawStatic(); });
+new MutationObserver(() => { readTheme(); if (reduced.matches && cardVisible()) drawStatic(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+darkQuery.addEventListener('change', () => { readTheme(); if (reduced.matches && cardVisible()) drawStatic(); });
 reduced.addEventListener('change', sync);
 window.addEventListener('resize', resize);
 
