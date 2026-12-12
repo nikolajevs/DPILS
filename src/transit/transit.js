@@ -39,7 +39,7 @@ const TR = mergeFeeds(window.TRANSIT || null, window.INTERCITY || null);
 const DAY0 = Date.UTC(2026, 0, 1) / 864e5;
 const TRAMGRID = new SegGrid(20);   // CARROAD: src/world/data.js
 const SPEEDS = [1, 10, 60];   // the clock of the live schedule runs at ×1; the faster steps belonged to the removed walk
-const TX = { ok: false, day: 0, sec: 0, si: 0, live: true, scan: 0, resync: 0, shapes: [], pats: [], trips: [], svc: [], dayMin: 0, dayMax: 0, stopRefs: [], act: [], placed: [], trams: 0, buses: 0, glow: [] };
+const TX = { hits: [], ok: false, day: 0, sec: 0, si: 0, live: true, scan: 0, resync: 0, shapes: [], pats: [], trips: [], svc: [], dayMin: 0, dayMax: 0, stopRefs: [], act: [], placed: [], trams: 0, buses: 0, glow: [] };
 function rigaNow() {
   const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Riga', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).formatToParts(new Date());
   const g = t => +parts.find(p => p.type === t).value;
@@ -290,10 +290,10 @@ function updateTransit(dt) {
   if (TX.live && (TX.resync -= dt) <= 0) { TX.resync = 20; const n = rigaNow(); TX.day = n.day; TX.sec = n.sec; }
   while (TX.sec >= 86400) { TX.sec -= 86400; TX.day++; } while (TX.sec < 0) { TX.sec += 86400; TX.day--; }
   if ((TX.scan -= dt * Math.max(1, sp / 10)) <= 0) { TX.scan = 0.5; scanActive(); }
-  const cnt = [0, 0, 0], placed = [];
+  const cnt = [0, 0, 0], placed = [], hits = TX.hits; hits.length = 0;
   for (const a of TX.act) {
     const t = a.t, p = TX.pats[t.p], kind = p.kind ? (p.coach ? 2 : 1) : 0, R = TX.routes[p.shape], M = TX.mesh[kind];
-    const s = tripAlong(t, TX.sec + a.off - t.start);
+    const rel = TX.sec + a.off - t.start, s = tripAlong(t, rel), v = (tripAlong(t, rel + 0.25) - s) * 4 * sp;   // its speed, m/s of the eye's time
     const secs = kind === 0 ? (t.id % 20 < 9 ? [12.6, 12.6] : [15]) : [MODEL_LEN[kind]];
     let front = s, first = true;
     for (const L of secs) {
@@ -306,12 +306,29 @@ function updateTransit(dt) {
       MX.compose(VP.set(cx, gy, cz), QY, VS.set(1, 1, L / MODEL_LEN[kind])); M.b.setMatrixAt(cnt[kind], MX); M.g.setMatrixAt(cnt[kind], MX);
       MX.compose(VP.set(cx, gy + 0.035, cz), QY, VS.set(3.6, 1, L + 1.6)); M.s.setMatrixAt(cnt[kind], MX);
       if (first) placed.push({ x: cx, z: cz, kind: kind === 2 ? 3 : kind, route: TR.routes[p.route][0], dest: destOf(p), dx: hdx, dz: hdz });
+      if (v > HIT_MINV) { const hl = Math.hypot(hdx, hdz) || 1; hits.push({ x: cx, y: terrainH(cx, cz) + gy, z: cz, fx: hdx / hl, fz: hdz / hl, hl: L / 2, hw: kind ? 1.27 : 1.24, h: kind === 2 ? 3.6 : 3.3, v, k: kind ? 1 : 0 }); }
       cnt[kind]++; front -= L + 0.7; first = false;
     }
   }
   for (const kind of [0, 1, 2]) { const M = TX.mesh[kind]; for (const m of [M.b, M.g, M.s]) { m.count = cnt[kind]; m.instanceMatrix.needsUpdate = true; } }
-  TX.trainsOn = updateTrains(TX.sec, TX.day, placed);
+  TX.trainsOn = updateTrains(TX.sec, TX.day, placed, hits, sp);
   TX.placed = placed;
+}
+/* the public transport hits the bodies in its way (server/game.mjs transitHit): TX.hits holds the box of every moving
+   section drawn this frame (a tram, a bus or a coach, a train's car) — its middle on the ground (the terrain plus the lift
+   of a bridge: the meshes ride the terrain in their shader, hook of renderer.js), its way (fx, fz), half
+   its length and width, its height and speed. transitHit gives the one whose box (and pad metres round it) holds a
+   body standing at x, y (its feet), z, h tall: { v, fx, fz, s (the side it met the body on: +1 towards (fz, −fx), −1 the other),
+   k (0 a tram, 1 a bus, 2 a train) }, or null */
+const HIT_MINV = 1.5;   // TRANSIT_HIT.minV of server/combat.mjs: a slower vehicle only touches
+function transitHit(x, y, z, h, pad = 0.3) {
+  for (const b of TX.hits) {
+    const dx = x - b.x, dz = z - b.z; if (Math.abs(dx) > 20 || Math.abs(dz) > 20) continue;
+    const along = dx * b.fx + dz * b.fz, side = dx * b.fz - dz * b.fx;   // side: along (fz, −fx)
+    if (Math.abs(along) > b.hl + pad || Math.abs(side) > b.hw + pad || y > b.y + b.h || y + h < b.y + 0.1) continue;
+    return { v: b.v, fx: b.fx, fz: b.fz, s: side < 0 ? -1 : 1, k: b.k };
+  }
+  return null;
 }
 // small labels over vehicles near the camera
 const tagEls = [], TAGV = new THREE.Vector3();
@@ -350,4 +367,4 @@ function drawVehicles(ctx, ox, oz, ppm, w, h, r) {
   }
 }
 
-export { CARROAD, TRAMGRID, TX, buildTransit, drawVehicles, rigaNow, setClock, updateTags, updateTransit };
+export { CARROAD, TRAMGRID, TX, buildTransit, drawVehicles, rigaNow, setClock, transitHit, updateTags, updateTransit };

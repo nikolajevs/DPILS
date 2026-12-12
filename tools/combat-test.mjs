@@ -12,6 +12,9 @@
    2e. The fall damage: the client reports the height it landed from, the server caps it by the drop it saw itself;
       a jump is free, a long fall kills, the spawn protection does not shield from one's own fall; a bot walks off
       an edge and falls for real (g.stepBots drives its think by the test clock), a slope is walked without damage.
+   2e'. The public transport (traffic): the page reports a tram, a bus or a train meeting its own player or a bot it
+      sees; the server hurts by the speed (no killer credited), throws the body off, keeps the pause, refuses another
+      human, a body far from the reported place, a crawling vehicle and the spawn protection.
    2f. The wall chord (shotPath): a thin shed is punched through by the weapon's budget, the speed cut by the chord
       spent; a thick wall stays solid; the budget carries across houses; the kill carries the bullet's own vector.
    2g. The grenade bounces about the normal of the outline edge it crossed (a 45° bastion face), not the world axes.
@@ -33,7 +36,7 @@
    3d. The bots' eyes: noticing takes a moment (field of view, distance, stillness, a crouch), a shot is heard, leaves
       hide (server/foliage.mjs); a marksman climbs a fire ladder onto a roof and down; the RG-6 at a man on a roof and
       behind a wall. */
-import { BULLET_G, CARGO, DOME_RISE, FALL, GL, HIT, HOLY, INV, WEAPONS, NADE, NADE_STEP, NAPALM, RELOAD_MS, RESERVE, SIEGE, SMOKE, SPAWN, W_FALL, W_GL, bulletAt, bulletDir, bulletDrop, dragDist, dragTime, dragVel, fireHeat, fireUnder, napalmCells, rayHit, smokeCore, smokeDepth } from '../server/combat.mjs';
+import { BULLET_G, CARGO, DOME_RISE, FALL, GL, HIT, HOLY, INV, WEAPONS, NADE, NADE_STEP, NAPALM, RELOAD_MS, RESERVE, SIEGE, SMOKE, SPAWN, TRANSIT_HIT, W_BUS, W_FALL, W_GL, W_TRAIN, W_TRAM, bulletAt, bulletDir, bulletDrop, dragDist, dragTime, dragVel, fireHeat, fireUnder, napalmCells, rayHit, smokeCore, smokeDepth } from '../server/combat.mjs';
 import { createGame, MUZZLE } from '../server/game.mjs';
 import { makePhysics } from '../server/physics.mjs';
 import { makeFoliage } from '../server/foliage.mjs';
@@ -864,6 +867,51 @@ console.log('fall damage (fall):');
   bot.bot.path = [[6, 0]]; bot.bot.pi = 0; bot.bot.wpAt = clock;
   for (let i = 0; i < 60; i++) { clock += 50; g.stepBots(0.05); }
   ok(bot.hp === 100, 'a slope is walked down without fall damage', String(bot.hp));
+  g.stop();
+}
+
+/* ---------- 2e'. the public transport knocks the bodies down ---------- */
+console.log('public transport (traffic):');
+{
+  let clock = 1e6;
+  const g = createGame({ world: flatWorld(), arena: { cx: 0, cz: 0, r: 60, bases: [base(0, -25, 4), base(0, 25, 4)] }, now: () => clock, name: 'traffic' });
+  const A = seat(g, conn()), B = seat(g, conn());
+  msg(A, { t: 'join', name: 'Пешеход', x: 0, z: 0, yaw: 0 });
+  msg(B, { t: 'join', name: 'Сосед', x: 10, z: 0, yaw: 0 });
+  const p = A.handle.player, q = B.handle.player, tram = (c, id, v, x, z, k = 0) => msg(c, { t: 'traffic', id, k, v, fx: 0, fz: 1, s: 1, x, z });
+  msg(A, { t: 'state', x: 0, y: 1.7, z: 0, yaw: 0, pitch: 0 }); msg(B, { t: 'state', x: 10, y: 1.7, z: 0, yaw: 0, pitch: 0 });
+  tram(A, p.id, 10, 0, 0);
+  ok(p.hp === 100, 'the spawn protection shields from a tram', String(p.hp));
+  clock += 3000;
+  tram(A, p.id, 3, 0, 0);
+  ok(p.hp === 100 - (3 - 1) * TRANSIT_HIT.k, 'a tram pulling off at 3 m/s costs 60 hp', String(p.hp));
+  const pu = A.last('push');
+  ok(pu && pu.vz > 1 && pu.vx > 0.5 && pu.vy > 2, 'the body is thrown along the tram and off the side it was met on, a little up', JSON.stringify(pu));
+  const hu = A.last('hurt');
+  ok(hu && hu.by === p.id && hu.dz < 0, 'the hurt is from nobody, the blow from where the tram came', JSON.stringify(hu));
+  tram(A, p.id, 10, 0, 0);
+  ok(p.hp === 40, 'the same body once in the pause', String(p.hp));
+  clock += 1000;
+  tram(A, p.id, 1.2, 0, 0);
+  ok(p.hp === 40, 'a crawling tram only touches', String(p.hp));
+  tram(A, p.id, 10, 0, 20);
+  ok(p.hp === 40, 'a report far from where the body stands is refused', String(p.hp));
+  tram(A, q.id, 10, 10, 0);
+  ok(q.hp === 100, 'a page cannot report another human', String(q.hp));
+  tram(A, p.id, 500, 0, 0, 2);
+  ok(!p.alive, 'a train at speed kills', String(p.hp));
+  const k = A.last('kill');
+  ok(k && k.w === W_TRAIN && k.killer === k.victim && p.kills === 0, 'the kill feed calls it a train, no killer credited', JSON.stringify(k));
+  // a bot the page sees: reported by any page, thrown by its knockback
+  const bot = g.addBot('easy'); bot.x = 20; bot.z = 20; bot.y = 1.7; bot.protectUntil = 0;
+  tram(B, bot.id, 6, 21, 20, 1);
+  ok(!bot.alive, 'a bus at 6 m/s kills a bot, reported by a page that sees it', String(bot.hp));
+  const kb = B.all('kill').find(m => m.victim === bot.id);
+  ok(kb && kb.w === W_BUS && kb.killer === bot.id && q.kills === 0, 'the bot\'s death is the bus\'s, nobody is credited', JSON.stringify(kb));
+  const bot2 = g.addBot('easy'); bot2.x = -20; bot2.z = 20; bot2.y = 1.7; bot2.protectUntil = 0;
+  tram(B, bot2.id, 2.5, -20, 20);
+  ok(bot2.hp === 55 && Math.hypot(bot2.bot.kx, bot2.bot.kz) > 1, 'a slow tram hurts a bot and throws it', bot2.hp + ' ' + bot2.bot.kx + ',' + bot2.bot.kz);
+  ok(W_TRAM !== W_BUS && W_BUS !== W_TRAIN, 'three kinds in the feed');
   g.stop();
 }
 
