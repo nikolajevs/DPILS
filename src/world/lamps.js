@@ -81,7 +81,8 @@ function haloMaterial() {
 
 async function buildLamps() {
   const n = LAMPS.length / 3, ok = [], near = new Map(), cell = (x, z) => Math.floor(x / 6) * 100000 + Math.floor(z / 6);
-  const free = (x, z) => !inBuilding(x, z) && !inWater(x, z) && !upNoLamp(x, z);
+  const free = (x, z) => !inBuilding(x, z) && !inWater(x, z) && !upNoLamp(x, z)
+    && Math.hypot(x + 1049.95, z + 398.35) > 8;   // keep lamp arms clear of the Vidzemes rail deck
   const tram = (x, z) => { let t = false; TRAMGRID.near(x, z, 2.2, () => { t = true; }); return t; };
   const put = (x, z, i) => { const k = cell(x, z); (near.get(k) || near.set(k, []).get(k)).push([x, z, i]); };
   const drop = (x, z, i) => { const l = near.get(cell(x, z)), k = l ? l.findIndex(e => e[2] === i) : -1; if (k >= 0) l.splice(k, 1); };

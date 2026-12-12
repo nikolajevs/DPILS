@@ -13,7 +13,8 @@ import { foliageFromData } from './foliage.mjs';
 import { footprintHoles } from '../src/buildings/passage-holes.mjs';
 import { detailAt, detailTiles, terrainDetail, terrainHeights } from '../src/world/terrain-code.mjs';
 import { waterAtRaster, waterRaster } from '../src/world/water-mask.mjs';
-import { archPatchOffset, archTraceGround, makeRigasArchPatch } from '../src/world/rigas-arch-profile.mjs';
+import { vidzemesPatch } from '../src/world/vidzemes-profile.mjs';
+import { archPatchOffset as patchOffset, archTraceGround, makeRigasArchPatch } from '../src/world/rigas-arch-profile.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
@@ -41,8 +42,8 @@ export function loadWorld() {
     return ((a + (b - a) * fx) * (1 - fz) + (c + (d - c) * fx) * fz) * 0.1;
   };
   const ref = raw(-1487, 1263), baseGround = D ? (x, z) => raw(x, z) + detailAt(D, x, z) - ref : (x, z) => raw(x, z) - ref;
-  const arch = makeRigasArchPatch(baseGround);
-  const ground = (x, z) => baseGround(x, z) + archPatchOffset(arch, x, z);
+  const arch = makeRigasArchPatch(baseGround), vidzemes = vidzemesPatch(baseGround);
+  const ground = (x, z) => baseGround(x, z) + patchOffset(arch, x, z) + patchOffset(vidzemes, x, z);
   // the water: the polygons of the page (areas of class 0) in the page's own raster (src/world/water-mask.mjs). The lidar
   // grid lies flat on the water's surface, so the ground there is the surface a grenade plunges through (physics.mjs)
   const wpolys = C.a.filter(a => a[0] === 0).map(a => { const rings = a.slice(1).map(dec), r = rings[0]; let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (let i = 0; i < r.length; i += 2) { x0 = Math.min(x0, r[i]); x1 = Math.max(x1, r[i]); z0 = Math.min(z0, r[i + 1]); z1 = Math.max(z1, r[i + 1]); } return { rings, bb: [x0, z0, x1, z1] }; });
