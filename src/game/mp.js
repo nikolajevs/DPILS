@@ -6,7 +6,7 @@ import { buildingAt, onRoad } from '../world/data.js';
 import { PERF } from './perf.js';
 import { worldSpace } from '../render/world-space.js';
 import { addMover, lampRush } from '../render/lamp-shadows.js';
-import { CHARS, CHAR_KEYS, gunModel, gunSource, loadAvatar, makeAvatar, parseChar } from './avatar.js';
+import { ALL_CHARS, CHARS, CHAR_KEYS, gunModel, gunSource, loadAvatar, makeAvatar, parseChar } from './avatar.js';
 import { drawOver, loadAK, makeViewmodel } from './viewmodel.js';
 import { onProps, prop } from './props.js';
 import { FLASH_SIZE, makeFlash } from './muzzle.js';
@@ -225,7 +225,7 @@ function loadModels(onPart) {
   modelsP = Promise.all(files).then(([k, a]) => {
     if (k) upgradeAK(); if (a) upgradeViewmodels();
     samples = new THREE.Group(); samples.visible = false;
-    for (const key of CHAR_KEYS) { const av = makeAvatar(key); if (av) samples.add(av.root); }
+    for (const key of ALL_CHARS) { const av = makeAvatar(key); if (av) samples.add(av.root); }   // the bots' figures too: their shaders and textures warm with the rest
     for (const o of [...fxSamples(), ...nadeSamples(), vm && vm.nadeSample(), prop('ammo'), prop('med'), prop('sight'), prop('optic'), cargoSample()]) if (o) samples.add(o);
   }).catch(e => console.error(e)).finally(() => { modelsDone = true; });
   return modelsP;

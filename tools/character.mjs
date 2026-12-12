@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-/* Build the player characters of the game: models/Soldier.glb, Spartan.glb, Alien.glb, 2B.glb.
+/* Build the player characters of the game: models/Soldier.glb, Spartan.glb, Alien.glb, 2B.glb,
+   and the figures of the bots (never offered to players): models/Mask.glb.
    Generalised from tools/soldier.mjs: any rigged body + the same fauze Mixamo clips, retargeted
    by the motion delta from each skeleton's own rest pose (works for Mixamo bodies directly and
    for other humanoid rigs through a bone-name table). The avatar (src/game/avatar.js) holds the
@@ -13,13 +14,14 @@
      spartan Spartan Armour MKV  57070b2fd9ff472c8988e76d8c5cbe66  McCarthy3D      -> Spartan.glb
      alien   Free Mixamo model   62990b050faf48dd8590d5d15872857c  JonnyMANSON     -> Alien.glb
      2b      NieR:Automata 2B    cec89dce88cf4b3082c73c07ab5613e7  Negin/LeoZack   -> 2B.glb
+     mask    Military tactical suit (LowPolyGameReady) ef698ce36b1545a78ce592dd3db4c7ed 1799danly  -> Mask.glb (bot)
    Sources: node tools/sf-dl.mjs <uid> <SB>/<name>.glb   (swat comes as a gltf zip: unpack to <SB>/swat/)
    Clips (fauze, CC-BY): rifle-idle d9ed346ee92c4606baca727b0ad6ed7b, pistol-walk 94486ec326714092aec96746e3315c3c,
      pistol-run c2985913ff7a4988b34374af1ee13d28, jumping 9d8127cec9f04c3db3287cab301b4529,
      death-falling 61732876c5ad4d548c433252be7f2d25  ->  <SB>/clips/<name>.glb
 
    Run: npm i --no-save @gltf-transform/core@4 @gltf-transform/extensions@4 @gltf-transform/functions@4 sharp meshoptimizer
-        node tools/character.mjs <swat|spartan|alien|2b|all>
+        node tools/character.mjs <swat|spartan|alien|2b|mask|all>
         SB=<dir> OUT=<path> COMPRESS=0 node tools/character.mjs <name>   (overrides) */
 import { NodeIO, Node } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
@@ -63,6 +65,13 @@ const CHARS = {
   spartan: { body: SB + 'cand/57070b2f.glb', out: 'Spartan.glb', map: MIXAMO, killMats: ['lambert2'], killStatic: true },
   alien: { body: SB + 'cand/62990b05.glb', out: 'Alien.glb', map: MIXAMO, killMats: [], killStatic: true },
   '2b': { body: SB + 'cand/cec89dce.glb', out: '2B.glb', map: BIPED, killMats: [], killStatic: true },
+  // the bots: an olive suit with a cap and a face mask (its eyes are a rigid mesh on an eye bone of the head, so it keeps
+  // its static meshes). Tried and dropped: "Game Ready low poly character tactical" (342501b0, 1799danly) — its export
+  // has the helmet ~30 cm over the body, the cap at the shins and the gloves in another pose than the bones (no rigid
+  // fit: 22 cm off on average), broken in plain three.js too
+  // seat: the Sketchfab export put the headphones of the masked one ~20 cm over the head (so does its own glb in three.js);
+  // they are moved onto the cap: centred over it and their top a tenth of the cap's height above its top
+  mask: { body: SB + 'cand/ef698ce3.glb', out: 'Mask.glb', map: MIXAMO, killMats: [], killStatic: false, seat: [{ mat: 'HeadphonesT', on: 'GreenCap' }] },
 };
 
 await Promise.all([MeshoptDecoder.ready, MeshoptEncoder.ready, MeshoptSimplifier.ready]);
@@ -121,6 +130,17 @@ async function build(name) {
   const tgtHeight = restHeight(doc);
   const missing = STD.filter(n => !bone(n));
   if (missing.length) console.log('WARN missing bones:', missing.join(', '));
+
+  // ---- pieces the export left out of place: moved in the bind space of the skin ----
+  for (const st of cfg.seat || []) {
+    const prims = m => root.listNodes().filter(n => n.getMesh() && n.getSkin()).flatMap(n => n.getMesh().listPrimitives()).filter(p => p.getMaterial()?.getName() === m);
+    const box = ps => { const b = new THREE.Box3(), v = new THREE.Vector3(); for (const p of ps) { const a = p.getAttribute('POSITION'); for (let i = 0; i < a.getCount(); i++) b.expandByPoint(v.fromArray(a.getElement(i, []))); } return b; };
+    const move = prims(st.mat), on = box(prims(st.on)), it = box(move);
+    if (!move.length || on.isEmpty()) { console.log('WARN seat: no', st.mat, 'or', st.on); continue; }
+    const d = new THREE.Vector3((on.min.x + on.max.x - it.min.x - it.max.x) / 2, on.max.y + (on.max.y - on.min.y) * 0.1 - it.max.y, (on.min.z + on.max.z - it.min.z - it.max.z) / 2);
+    for (const p of move) { const a = p.getAttribute('POSITION'), arr = a.getArray().slice(); for (let i = 0; i < arr.length; i += 3) { arr[i] += d.x; arr[i + 1] += d.y; arr[i + 2] += d.z; } a.setArray(arr); }
+    console.log(' seat', st.mat, 'on', st.on, 'moved by', d.toArray().map(x => +(x / (on.max.y - on.min.y)).toFixed(2)).join(','), 'cap heights');
+  }
 
   // ---- merge skinned primitives per material ----
   const groups = new Map();

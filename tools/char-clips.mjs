@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-/* Retarget the body clips of the player characters (models/Soldier.glb, Spartan.glb, Alien.glb, 2B.glb) and mark every
+/* Retarget the body clips of the player characters (models/Soldier.glb, Spartan.glb, Alien.glb, 2B.glb; the bots'
+   Mask.glb is named on the command line) and mark every
    step clip with how fast it walks and where its steps fall. Replaces the clips tools/character.mjs put in (Idle, Walk,
    Run, Jump, Death; Carry, the arms of the hold, stays as it is) and adds the directional and crouched ones.
 
@@ -40,7 +41,7 @@
    clips land together, and at the rate the speed of the player asks for, so they do not slide.
 
    Run: npm i --no-save @gltf-transform/core@4 @gltf-transform/extensions@4 @gltf-transform/functions@4 meshoptimizer three@0.187.0
-        node tools/char-clips.mjs <clips dir> [Soldier Spartan Alien 2B]
+        node tools/char-clips.mjs <clips dir> [Soldier Spartan Alien 2B Mask]
         MODELS=<dir> overrides the folder of the models (they are rewritten in place). */
 import { NodeIO, Node } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
