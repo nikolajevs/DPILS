@@ -7,6 +7,7 @@ import { FORT, fss } from '../fortress/index.js';
 import { spwCap, spwGround } from '../landmarks/speedway.js';
 import { VB, vbGround, vbLocal, vbP } from './bridge-vienibas.js';
 import { cutCarve, cutY } from './cutting.js';
+import { vidzemesPatch } from './vidzemes-profile.mjs';
 import { upPatch, upUnder } from './underpass.js';
 import { rbPatches } from './underpass-rail.js';
 import { ocPondPatch } from './olympic-pond.js';
@@ -30,7 +31,7 @@ import { detailAt, detailTiles, terrainDetail, terrainHeights } from './terrain-
 // mt: the smallest triangle subTris cuts outside the fine patches, 0.6 of a step (12 m on the old 20 m grid, 3 m on
 // 5 m), so that the drawn ground can follow what the grid holds; dmt: the same where the fine detail is (det, below)
 const TERR = { on: false, x0: 0, z0: 0, s: 25, nx: 2, nz: 2, ref: 0, q: null, mt: 12, det: null, dmt: 1.2 };
-const NPATCH = 6;   // fine patches of the terrain the shaders read (PATCHES, below)
+const NPATCH = 7;   // fine patches of the terrain the shaders read (PATCHES, below)
 U.tTerr = { value: null }; U.uTerrA = { value: new THREE.Vector4(0, 0, 0.04, 0) }; U.uTerrB = { value: new THREE.Vector4(2, 2, 0, 0) };
 // the fine patches (PATCHES, below) lie one above the other in a single texture: a material binds 16 textures at most, and
 // one sampler a patch took three of them (with a fourth patch, materials with many maps of their own lost one)
@@ -359,6 +360,7 @@ async function terrainInit() {
   for (const q of rbPatches()) setPatch(q);   // the railway bridge: Lielā iela under its south-west end, the embankment at its north-east end (src/world/underpass-rail.js)
   setPatch(ocPondPatch(T.base));   // the pond of Olimpiskais centrs in its steep banks, the ends of its footbridge at the deck (src/world/olympic-pond.js)
   setPatch(smPatch());   // Smilšu ielas pārvads: its profile, the embankment of its west approach (src/world/smilsu-overpass.js)
+  setPatch(vidzemesPatch(terrainH));   // Vidzemes iela under the railway at 1. Pasažieru iela
   setPatch(rigasArchPatch());   // Rīgas iela: the ramp below the flood dike and through its arch (src/world/rigas-arch.js)
 
 }
