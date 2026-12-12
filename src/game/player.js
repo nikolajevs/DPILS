@@ -1,5 +1,6 @@
 import { STATE } from '../core/state.js';
-import { COL, POLE_DOWN, inBuilding, inWater, onRoad, shorePush } from '../world/data.js';
+import { COL, POLE_DOWN, inBuilding, inWater, onRoad } from '../world/data.js';
+import { WB, overhead, wet, wetGround } from '../world/water-body.js';
 import { terrainH, walkLift } from '../world/terrain.js';
 import { upLow } from '../world/underpass.js';
 import { rbLow } from '../world/bridge-railway.js';
@@ -19,14 +20,21 @@ import { HX, HY } from '../core/env.js';
 // fallTop: the apex of the current flight (absolute feet height); landH: the height just landed from (mp.js reports it
 // to the server, which owns the damage); land: the camera dip of a hard landing, decaying;
 // lad: the fire ladder held (its feet at lf, absolute), mantle: the move over its parapet, ladCool: no new hold yet
-const P = { x: -1487, y: 1.7, z: 1263, yaw: 0.6, pitch: 0, fly: false, walked: 0, eye: 1.7, up: 0, vy: 0, crouch: false, vx: 0, vz: 0, kx: 0, kz: 0, fallTop: 0, landH: 0, land: 0, speedMul: 1, lad: null, lf: 0, mantle: null, ladCool: 0 };   // speedMul: the «Царь горы» Lutheran bell hastens the holding side (mp.js sets it)
+const P = { x: -1487, y: 1.7, z: 1263, yaw: 0.6, pitch: 0, fly: false, walked: 0, eye: 1.7, up: 0, vy: 0, crouch: false, vx: 0, vz: 0, kx: 0, kz: 0, fallTop: 0, landH: 0, land: 0, speedMul: 1, lad: null, lf: 0, mantle: null, ladCool: 0, wade: 0, ws: 0, swim: false, splash: 0 };   // speedMul: the «Царь горы» Lutheran bell hastens the holding side (mp.js sets it)
 const JUMP = { v: 6.4, g: 21, eyeStand: 1.7, eyeCrouch: 1.1, crouchSpeed: 1.8 };
 // the weight of the walk, m/s²: accel — the ramp-up to the keyed speed (6 m/s in ~0.15 s, the sprint 11 in ~0.28 s),
 // decel — the brake when the keys are released (a ~0.3 m slide from the jog, ~1.1 m from the sprint),
 // air — the little authority over the jump: the momentum carries, no friction aloft
 const MOVE = { accel: 40, decel: 55, air: 10 };
 const STEP = 0.4;   // the tallest rise the walk climbs as a step (a kerb 0.13, a tread 0.18, a platform 0.35); taller is a wall
-const FALL = { safe: 3 };   // keep in step with server/combat.mjs: a landing from above 3 m is reported to the server (it deals the damage)
+const FALL = { safe: 3 };
+/* the water (src/world/water-body.js): wade — how deep the water stands over the feet (0 on dry land), ws — its surface;
+   swim — afloat in deep water, the feet SWIM.sub under the surface (the eyes 0.3 m over it): the walk gives way to the
+   stroke, slow and gliding, no jump, no crouch, the hands in the water (mp.js: no gun, no grenade). In the shallows the
+   water holds the legs back the deeper it is. Out of the water onto a bank up to SWIM.haul over the surface (a low
+   quay, the edge of a slip); a higher wall is a wall. A fall into deep water hurts nobody: splash — the speed it came
+   in at, for the sound (mp.js). The head stays over the water: no diving. */
+const SWIM = { sub: 1.4, speed: 2.2, fast: 3.3, accel: 6, decel: 3, haul: 1.0, k: 16, c: 6 };   // keep in step with server/combat.mjs: a landing from above 3 m is reported to the server (it deals the damage)
 const keys = new Set(); const touch = { mx: 0, mz: 0 };
 STATE.started = false; STATE.night = false; STATE.locked = false; STATE.introT = 0;
 function freeSpot(x, z) {
@@ -41,17 +49,18 @@ function freeSpot(x, z) {
 function collide(feet, alt = feet) {
   const high = alt - terrainH(P.x, P.z) > 2.5;   // up on a roof the cars in the street below do not push
   for (let it = 0; it < 2; it++) { const low = upLow(P.x, P.z, feet), rlow = rbLow(P.x, P.z, feet); COL.near(P.x, P.z, 0.45, (id, d, px, pz) => {
-    const tg = COL.s[id * 6 + 5]; if (tg === 1 && low || tg === 2 && !low || tg === 3 && !rlow || tg === POLE_DOWN) return;   // tag 3: the walls under the ends of the railway bridge; a knocked pole lies on the ground (src/world/poles.js)
+    const tg = COL.s[id * 6 + 5]; if (tg === 1 && (low || P.wade > 0) || tg === 2 && !low || tg === 3 && !rlow || tg === POLE_DOWN) return;   // tag 1: the rails of the deck of Vienības, not for one under it (in the river too); tag 3: the walls under the ends of the railway bridge; a knocked pole lies on the ground (src/world/poles.js)
     if (!archWallBlocks(tg, px, pz, alt)) return;
     if (alt >= wallTop(id) - 0.05) return;
     if (alt + 1.9 <= wallBottom(id)) return;   // the parapet of a bridge overhead
     const Rr = 0.45 + COL.s[id * 6 + 4]; if (d >= Rr || d < 1e-5) return; const k = (Rr - d) / d; P.x += (P.x - px) * k; P.z += (P.z - pz) * k;
-  }); if (!high) { parkedPush(P); staticCarPush(P); } vehPush(P, alt);   // and the cars parked at this time of day and the standing ones, and the players' cars (veh-col.js)
-  const [sx, sz] = shorePush(P.x, P.z, 0.45); P.x = sx; P.z = sz; }   // deep water holds its bank: slide along it, no revert
+  }); if (!high) { parkedPush(P); staticCarPush(P); } vehPush(P, alt); }   // and the cars parked at this time of day and the standing ones, and the players' cars (veh-col.js)
 }
 // the ground under the body: the walk's own (sidewalks, steps, decks, ramparts — walkLift, prev the ground it stood on)
-// or the roof of a house that is not above the feet at alt (src/buildings/roofs.js)
-function groundAt(x, z, prev, alt) { const g = walkLift(x, z, prev), r = roofLift(x, z, alt); return r > g ? r : g; }
+// or the roof of a house that is not above the feet at alt (src/buildings/roofs.js); in a river or a pond its bed
+function groundAt(x, z, prev, alt) { const g = walkLift(x, z, prev), r = roofLift(x, z, alt); return r > g ? r : wetGround(x, z, g, prev); }
+// the tallest rise a step takes from the feet at feet: out of the water a bank up to SWIM.haul over its surface
+const stepUp = feet => P.wade > 0 ? Math.max(STEP, P.ws + SWIM.haul - feet) : STEP;
 
 /* ---------- the fire ladders (src/buildings/ladders.js) ----------
    Walking into a ladder from the street (or jumping at it) takes hold of it; so does walking over the edge of its roof
@@ -133,10 +142,12 @@ function step(dt) {
   if (P.ladCool <= 0 && l > 0.01) { const alt = P.y - P.eye, G = ladderGrab(P.x, P.z, alt, wx, wz); if (G) { grab(G, alt); climb(dt, wx, wz, run); return; } }
   const alt0 = P.y - P.eye;   // the feet now, absolute: over the ground by P.up in a flight
   {
-    const sp = (P.crouch ? JUMP.crouchSpeed : run ? 11 : 6) * (P.speedMul || 1);   // 6 m/s by default: a brisk jog, the run clip plays at its own rate; Shift is the sprint
+    let sp = (P.crouch ? JUMP.crouchSpeed : run ? 11 : 6) * (P.speedMul || 1);   // 6 m/s by default: a brisk jog, the run clip plays at its own rate; Shift is the sprint
+    if (P.swim) sp = (run ? SWIM.fast : SWIM.speed) * (P.speedMul || 1);   // the stroke; Shift the crawl
+    else if (P.wade > 0.2) sp *= 1 - 0.6 * Math.min(1, (P.wade - 0.2) / 1.1);   // knee-deep, waist-deep: the water holds the legs
     const tx = (-sy * f + cy * s) * sp, tz = (-cy * f - sy * s) * sp;   // where the keys want to go, m/s
-    const air = P.up > 0.001 || P.vy > 0;
-    const rate = air ? (l > 0.01 ? MOVE.air : 0) : l > 0.01 ? MOVE.accel : MOVE.decel;
+    const air = !P.swim && (P.up > 0.001 || P.vy > 0);
+    const rate = P.swim ? (l > 0.01 ? SWIM.accel : SWIM.decel) : air ? (l > 0.01 ? MOVE.air : 0) : l > 0.01 ? MOVE.accel : MOVE.decel;
     const dvx = tx - P.vx, dvz = tz - P.vz, dl = Math.hypot(dvx, dvz), cap = rate * dt;
     if (dl <= cap) { P.vx = tx; P.vz = tz; } else { const k = cap / dl; P.vx += dvx * k; P.vz += dvz * k; }
     if (!air && l <= 0.01 && Math.hypot(P.vx, P.vz) < 0.05) P.vx = P.vz = 0;
@@ -147,7 +158,7 @@ function step(dt) {
       for (let i = 0; i < n; i++) {
         const ox = P.x, oz = P.z, alt = air ? alt0 : feet; P.x += dx; P.z += dz; collide(feet, alt);
         const gNew = groundAt(P.x, P.z, feet, alt);
-        if (!air && gNew - feet > STEP) { P.x = ox; P.z = oz; P.vx = P.vz = 0; break; }   // a rise too tall to step: a wall
+        if (!air && gNew - feet > stepUp(feet)) { P.x = ox; P.z = oz; P.vx = P.vz = 0; break; }   // a rise too tall to step: a wall
         feet = gNew;   // a kerb or a tread: the feet follow the slab up
       }
     }
@@ -156,11 +167,11 @@ function step(dt) {
   if (P.kx || P.kz) {   // the blast knockback: a decaying slide with the same collisions as the walk, even when standing still
     let dx = P.kx * dt, dz = P.kz * dt;
     let feet = P.y - P.eye - P.up; const n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.3)); dx /= n; dz /= n;
-    const air = P.up > 0.001 || P.vy > 0;
+    const air = !P.swim && (P.up > 0.001 || P.vy > 0);
     for (let i = 0; i < n; i++) {
       const ox = P.x, oz = P.z, alt = air ? alt0 : feet; P.x += dx; P.z += dz; collide(feet, alt);
       const gNew = groundAt(P.x, P.z, feet, alt);
-      if (!air && gNew - feet > STEP) { P.x = ox; P.z = oz; P.kx = P.kz = 0; break; }
+      if (!air && gNew - feet > stepUp(feet)) { P.x = ox; P.z = oz; P.kx = P.kz = 0; break; }
       feet = gNew;
     }
     const kd = Math.exp(-5 * dt); P.kx *= kd; P.kz *= kd;
@@ -168,22 +179,34 @@ function step(dt) {
   }
   P.x = Math.max(-HX, Math.min(HX, P.x)); P.z = Math.max(-HY, Math.min(HY, P.z));
   const ground = P.y - P.eye - P.up;   // the ground under the feet at the last frame (walkLift uses it to tell bridges from what is under them)
-  P.crouch = keys.has(SET.keys.crouch) && P.up <= 0.001;   // crouch: C (hold)
-  const gW = walkLift(P.x, P.z, ground), gR = roofLift(P.x, P.z, ground + P.up), gNow = gR > gW ? gR : gW;   // the street, or a roof not above the feet
-  if (ground - gNow > 0.5 + 12 * dt) P.up += ground - gNow;   // stepped off an edge: the ground fell away faster than any slope — keep the feet where they were and fall, no teleport down
-  else if (gR > gW && gNow > ground && (P.up > 0.001 || P.vy > 0)) P.up = Math.max(0, P.up - (gNow - ground));   // came over a roof in a flight: the height over it, the feet where they are
-  if (STATE.mp && keys.has(SET.keys.jump) && P.up <= 0.001 && !P.crouch) P.vy = JUMP.v;   // jump (space)
-  if (P.vy !== 0 || P.up > 0) {   // in the air: a jump, a blast's kick up or a fall from an edge
-    P.fallTop = Math.max(P.fallTop, gNow + P.up);   // the apex of the flight, absolute feet height
-    P.vy -= JUMP.g * dt; P.up += P.vy * dt;
-    if (P.up <= 0) {   // landing: the height fallen is the apex over the ground met
-      P.landH = Math.max(0, P.fallTop - gNow); P.up = 0; P.vy = 0; P.fallTop = 0;
-      if (P.landH > FALL.safe) P.land = Math.min(0.45, 0.05 * P.landH);   // the camera dips under a hard landing
-    }
-  } else P.fallTop = 0;
+  const gW0 = walkLift(P.x, P.z, ground), gR = roofLift(P.x, P.z, ground + P.up);   // the street, or a roof not above the feet
+  const water = gR <= gW0 && wet(P.x, P.z) && overhead(P.x, P.z, gW0, ground), gW = water ? Math.min(gW0, WB.bed) : gW0, gNow = gR > gW ? gR : gW;   // in the water: its bed
+  const wasWet = P.wade > 0; P.wade = water ? Math.max(0, WB.surf - gNow) : 0; if (water) P.ws = WB.surf;
+  const deep = P.wade > SWIM.sub - 0.05, feet0 = ground + P.up;   // feet0: the feet a frame ago, absolute
+  P.crouch = keys.has(SET.keys.crouch) && P.up <= 0.001 && P.wade < 0.9;   // crouch: C (hold)
+  if (deep && feet0 < WB.surf - 0.2) {   // afloat: the feet drawn to SWIM.sub under the surface, the bed far under them
+    if (!P.swim) { P.swim = true; if (P.vy < -2.5) P.splash = -P.vy; P.vy *= 0.3; }   // came in: from a bridge, a bank, a jump — the water takes the fall
+    P.vy += ((WB.surf - SWIM.sub - feet0) * SWIM.k - P.vy * SWIM.c) * dt;
+    const f = Math.max(feet0 + P.vy * dt, gNow, WB.surf + 0.12 - JUMP.eyeStand);   // the head over the water
+    P.up = f - gNow; P.fallTop = 0; P.landH = 0;
+  } else {
+    if (P.swim) { P.swim = false; P.vy = Math.max(0, P.vy); }   // the feet found the bed: wading out
+    if (ground - gNow > 0.5 + 12 * dt) P.up += ground - gNow;   // stepped off an edge: the ground fell away faster than any slope — keep the feet where they were and fall, no teleport down
+    else if (gR > gW && gNow > ground && (P.up > 0.001 || P.vy > 0)) P.up = Math.max(0, P.up - (gNow - ground));   // came over a roof in a flight: the height over it, the feet where they are
+    else if (wasWet && gNow - ground > 0.45 && P.up <= 0.001) P.land = Math.max(P.land, Math.min(1.2, gNow - ground));   // hauled out onto a quay: the eyes come up over a moment, not at once
+    if (STATE.mp && keys.has(SET.keys.jump) && P.up <= 0.001 && !P.crouch && P.wade < 0.9) P.vy = JUMP.v * (1 - P.wade * 0.5);   // jump (space); out of the water a weaker one
+    if (P.vy !== 0 || P.up > 0) {   // in the air: a jump, a blast's kick up or a fall from an edge
+      P.fallTop = P.fallTop ? Math.max(P.fallTop, gNow + P.up) : gNow + P.up;   // the apex of the flight, absolute feet height (0: none yet — by the river the ground lies under 0, and max(0, …) took a hop off a kerb there for a 4 m fall)
+      P.vy -= JUMP.g * dt; P.up += P.vy * dt;
+      if (P.up <= 0) {   // landing: the height fallen is the apex over the ground met (none into water deep enough to swim)
+        P.landH = deep ? 0 : Math.max(0, P.fallTop - gNow); P.up = 0; P.vy = 0; P.fallTop = 0;
+        if (P.landH > FALL.safe) P.land = Math.min(0.45, 0.05 * P.landH);   // the camera dips under a hard landing
+      }
+    } else P.fallTop = 0;
+  }
   P.land *= Math.exp(-7 * dt); if (P.land < 0.005) P.land = 0;
   P.eye += ((P.crouch ? JUMP.eyeCrouch : JUMP.eyeStand) - P.eye) * Math.min(1, dt * 12);
   P.y = P.eye + P.up + gNow;   // up the hills and ramparts, down into the moats, over the bridges; off an edge — a real fall
 }
 
-export { FALL, JUMP, MOVE, P, flyStep, freeSpot, keys, step, touch };
+export { FALL, JUMP, MOVE, P, SWIM, flyStep, freeSpot, keys, step, touch };

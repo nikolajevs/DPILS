@@ -7,8 +7,13 @@
    3. The server (server/game.mjs): the training's car named by the page, parked beside the player and only there, the
       driver in at the door and not from afar, the car reported by the driver's state and put back when too fast, the
       run-over (the damage, the throw, the pause, the kill in the feed), the bullet stopped by the door and not by the
-      window, the driver out, the car released by his death and gone with him. */
-import { CAR_SPEC, driveStep, bodyRay, pushOut, seatOf, inBody, exitSpots, groundPose, settleParkedCar, toWorld, wheelSpots, wheelStroke } from '../server/vehicles.mjs';
+      window, the driver out, the car released by his death and gone with him.
+   4. The water (waterStep, src/world/water-depth.mjs, game.mjs drowned): the bed deepens off the bank; a car in deep
+      water floats with the water at its sills, fills, sinks no faster than a sinking car does and comes to rest on
+      the bed; its engine is dead once the water is over the intake; a car lying under the water may be replaced by a
+      new one beside its owner, a dry one may not. */
+import { CAR_SPEC, WATER_CAR, driveStep, bodyRay, pushOut, seatOf, inBody, exitSpots, groundPose, settleParkedCar, toWorld, waterStep, wheelSpots, wheelStroke } from '../server/vehicles.mjs';
+import { bedDepth, shoreDist, shoreGrid } from '../src/world/water-depth.mjs';
 import { W_CAR } from '../server/combat.mjs';
 import { createGame } from '../server/game.mjs';
 import { makePhysics } from '../server/physics.mjs';
@@ -481,6 +486,43 @@ const seat = (g, c) => { c.handle = g.attach(c); return c; };
   A.handle.close();
   ok(!g.cars.size && C.last('carGone') && C.last('carGone').id === a.id, 'the car leaves the field with its owner');
   await snap();
+  g.stop();
+}
+
+/* ---------- 4. the water ---------- */
+console.log('the water:');
+{
+  const pond = [{ rings: [Float32Array.from([0, 0, 40, 0, 40, 40, 0, 40])] }], G = shoreGrid(pond);
+  const d = [[1, 20], [3, 20], [20, 20]].map(([x, z]) => bedDepth(shoreDist(G, x, z)));
+  ok(d[0] < 1 && d[1] > d[0] && d[1] < 2 && d[2] >= 4.4, 'the bed deepens off the bank: a shelf to wade, then deep water', d.map(f2).join(' / '));
+  const S = CAR_SPEC.car_vaz2107, c = { kind: 'car_vaz2107', x: 20, y: 0, z: 20, yaw: 0, pitch: 0, roll: 0, v: 3, vl: 0, r: 0, vy: 0, pitchRate: 0, rollRate: 0, ax: 0, ay: 0, wy: [-4.5, -4.5, -4.5, -4.5], air: false };
+  const dt = 1 / 60; let t = 0, vMin = 0, floatSub = 0, lowest = 0;
+  for (; t < 4; t += dt) { settleParkedCar(c, dt); waterStep(c, dt, 0, true); }
+  floatSub = c.sub;
+  ok(floatSub > 0.25 && floatSub < 0.75 && c.air && c.y + S.h > 0, 'a car driven into deep water floats at first, the water at its sills', f2(floatSub) + ' sub, y ' + f2(c.y));
+  ok(Math.abs(c.v) < 0.5 && c.pitch < -0.05, 'the water stops it and its nose goes down', f2(c.v) + ' m/s, pitch ' + f2(c.pitch));
+  for (; t < 60 && (c.air || Math.abs(c.vy) > 0.01); t += dt) { settleParkedCar(c, dt); waterStep(c, dt, 0, true); vMin = Math.min(vMin, c.vy); lowest = Math.min(lowest, c.y); }
+  ok(c.flood > 0.6 && c.sub === 1 && Math.abs(c.y + 4.5) < 0.2 && !c.air, 'it fills, goes under and lies on the bed', f2(c.y) + ' after ' + f2(t) + ' s, flood ' + f2(c.flood));
+  ok(t > 10 && vMin > -2.5, 'it goes down slowly, braked by the water', f2(t) + ' s, fastest ' + f2(vMin) + ' m/s');
+  ok(c.sub > WATER_CAR.stall, 'its engine is under the water');
+  const dry = { kind: 'car_vaz2107', y: 0, v: 5 };
+  ok(waterStep(dry, dt, null, true) === 0 && dry.v === 5, 'on dry land the water does nothing');
+}
+{
+  let clock = 1e6;
+  const world = { ...flatWorld(), waterDepth: (x, z) => x < -20 ? 4.5 : 0 };
+  const g = createGame({ world, area: { cx: 0, cz: 0 }, now: () => clock, name: 'water' });
+  const A = seat(g, conn());
+  msg(A, { t: 'join', name: 'Водитель', car: 'car_vaz2107', x: 0, z: 0, yaw: 0 });
+  const a = A.handle.player;
+  msg(A, { t: 'state', x: 0, y: 1.7, z: 0, yaw: 0, pitch: 0 });
+  msg(A, { t: 'park', x: 10, y: 0, z: 0, yaw: 0 });
+  const car = g.cars.get(a.id);
+  msg(A, { t: 'park', x: 0, y: 0, z: 10, yaw: 0 });
+  ok(car.x === 10, 'a car on dry ground is not replaced');
+  car.x = -40; car.y = -4.5;   // driven into the river, gone down
+  msg(A, { t: 'park', x: 0, y: 0, z: 10, yaw: 0 });
+  ok(car.x === 0 && car.z === 10 && A.last('car').c[2] === 0, 'a car lying under the water is replaced by a new one beside its owner', JSON.stringify(A.last('car').c));
   g.stop();
 }
 

@@ -49,28 +49,6 @@ function wetTree(x, z) {
 // (x, z) on a carriageway or within r of its edge
 function onCarriage(x, z, r = 0) { let on = false; CARROAD.near(x, z, 16, (id, d) => { if (d < CARROAD.s[id * 6 + 4] + r) on = true; }); return on; }
 function onRoad(x, z, margin) { let ok = false; ROAD.near(x, z, 14, (id, d) => { if (d < ROAD.s[id * 6 + 4] + margin) ok = true; }); return ok; }
-/* the shore as a contour: the water polygons' outer edges in a segment grid, built once. A capsule that steps into
-   deep water is pushed back out along the bank's normal (shorePush) instead of being teleported to where it stood,
-   so the walk slides along the shore the way it slides along a wall — the water holds its edge, not a hard revert. */
-let SHORE = null;
-function shoreGrid() {
-  if (SHORE) return SHORE;
-  SHORE = new SegGrid(20);
-  for (const a of WATER) { const r = a.rings[0], n = r.length >> 1; for (let i = 0; i < n; i++) { const j = (i + 1) % n; SHORE.add(r[2 * i], r[2 * i + 1], r[2 * j], r[2 * j + 1], 0, 0); } }
-  return SHORE;
-}
-function shorePush(x, z, r) {
-  if (!inWater(x, z) || onRoad(x, z, 1.2)) return [x, z];   // a bridge or a ford over the water is walkable
-  const G = shoreGrid(); let bd = 1e9, bx = 0, bz = 0, bi = -1;
-  G.near(x, z, r + 3, (id, d, px, pz) => { if (d < bd) { bd = d; bx = px; bz = pz; bi = id; } });
-  if (bi < 0) return [x, z];
-  const s = G.s, o = bi * 6, dx = s[o + 2] - s[o], dz = s[o + 3] - s[o + 1], l = Math.hypot(dx, dz) || 1;
-  let nx = -dz / l, nz = dx / l;   // the bank normal, turned to the land side
-  if (inWater(x + nx * 0.6, z + nz * 0.6)) { nx = -nx; nz = -nz; }
-  const push = Math.max(0, r - bd) + 0.02;
-  return [x + nx * push, z + nz * push];
-}
-
 let matFac, matRoof, matPlain, matGold, matBank, M_LAND, M_STREAM, M_PAVE, M_DIRT, M_BALLAST, M_ASPH, M_MARK;   // the water's material: src/world/water.js
 async function makeMaterials() {
   [STATE.facTex, STATE.facMask, STATE.facPbr, STATE.facNrm] = facadeAtlas(await facadePhotos()); await rest(); [STATE.roofTex, STATE.roofNrm] = await roofAtlas(); await rest();
@@ -88,4 +66,4 @@ async function makeMaterials() {
   M_MARK = std({ vertexColors: true, roughness: 0.8, metalness: 0, depthWrite: false }, 'mark'); M_MARK.userData.nearOnly = 1;   // a touch screen draws the markings only as far as the detail of the houses (src/render/near.js)
 }
 
-export { AREAS, BGRID, BLD, CARROAD, COL, LINES, M_ASPH, M_BALLAST, M_DIRT, M_LAND, M_MARK, M_PAVE, M_STREAM, ROAD, STREAM, TRAMLINES, WATER, WMASK, buildingAt, inBuilding, inWater, makeMaterials, matBank, matFac, matGold, matPlain, matRoof, onCarriage, onRoad, POLE_DOWN, POLE_TAG, shorePush, waterAt, waterMask, wetTree };
+export { AREAS, BGRID, BLD, CARROAD, COL, LINES, M_ASPH, M_BALLAST, M_DIRT, M_LAND, M_MARK, M_PAVE, M_STREAM, ROAD, STREAM, TRAMLINES, WATER, WMASK, buildingAt, inBuilding, inWater, makeMaterials, matBank, matFac, matGold, matPlain, matRoof, onCarriage, onRoad, POLE_DOWN, POLE_TAG, waterAt, waterMask, wetTree };

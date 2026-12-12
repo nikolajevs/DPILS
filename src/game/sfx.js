@@ -362,6 +362,23 @@ function splashSound(ctx, out, vol = 0.5, d = 0, pan = 0) {
     for (let i = 0, n = 2 + Math.floor(vol * 6); i < n; i++) noisePlay(ctx, out, { type: 'bandpass', freq: Math.min(lp, 2200 + Math.random() * 2600), q: 2, vol: vol * 0.12 * Math.random(), dur: 0.03 + Math.random() * 0.03, attack: 0.003, delay: d / 340 + 0.25 + Math.random() * 0.6, pan });   // the drops
   } catch (e) {}
 }
+// the water round a body moving in it (src/game/player.js, mp.js ownSteps and remoteSteps): swim — one stroke of the
+// arms, the swell of the water pushed and its wash back, a drop or two off the hand; otherwise a step in the shallows,
+// the slosh of a leg through the water (deep: how deep, 0…1, the deeper the duller and slower). Always synthesised
+function waterSound(ctx, out, vol = 0.2, d = 0, pan = 0, swim = false, deep = 0) {
+  try {
+    const lp = lpFor(d), at = d / 340;
+    if (swim) {
+      noisePlay(ctx, out, { type: 'bandpass', freq: Math.min(lp, 520 + Math.random() * 160), q: 0.9, vol: vol * 0.55, dur: 0.55, attack: 0.16, delay: at, pan });   // the pull
+      noisePlay(ctx, out, { type: 'bandpass', freq: Math.min(lp, 1300 + Math.random() * 500), q: 1.2, vol: vol * 0.3, dur: 0.32, attack: 0.05, delay: at + 0.3, pan });   // the wash
+      for (let i = 0, n = 1 + Math.floor(Math.random() * 2); i < n; i++) noisePlay(ctx, out, { type: 'bandpass', freq: Math.min(lp, 2400 + Math.random() * 2400), q: 3, vol: vol * 0.1 * (0.5 + Math.random()), dur: 0.035, attack: 0.003, delay: at + 0.45 + Math.random() * 0.35, pan });
+      return;
+    }
+    const f = 900 - 420 * deep + Math.random() * 200;
+    noisePlay(ctx, out, { type: 'bandpass', freq: Math.min(lp, f), q: 0.8, vol: vol * (0.45 + 0.3 * deep), dur: 0.22 + 0.2 * deep, attack: 0.02 + 0.05 * deep, delay: at, pan });
+    noisePlay(ctx, out, { type: 'bandpass', freq: Math.min(lp, 2000 + Math.random() * 1500), q: 1.5, vol: vol * 0.15, dur: 0.08, attack: 0.004, delay: at + 0.06, pan });
+  } catch (e) {}
+}
 // a spent case touching down: the thin ring of brass on stone — three decaying partials of a small metal body,
 // brighter and longer on a roof or a sidewalk (hard), duller on the earth. No recording of a case exists in the sets,
 // so this one is always synthesised; vol carries the impact speed and the distance, the sound arrives at d / 340.
@@ -710,4 +727,4 @@ function domeHum(ctx, out) {
     stop() { try { const n = ctx.currentTime; pos.gain.cancelScheduledValues(n); pos.gain.setTargetAtTime(0, n, 0.12); for (const x of src) x.stop(n + 0.8); } catch (e) {} },
   };
 }
-export { snd as playSound, soundBuf, glassBreak, glassTink, arcCrackle, bellSound, boomSound, splashSound, burnSound, crackSound, domeDownSound, domeHitSound, domeHum, domeUpSound, fireBed, fireSound, hitSound, loadSounds, nadeBounce, rungSound, setRoom, shellTink, shotSound, smokeHiss, steamHiss, stepSound, stormBed, stormZap, thunderSound };
+export { snd as playSound, soundBuf, waterSound, glassBreak, glassTink, arcCrackle, bellSound, boomSound, splashSound, burnSound, crackSound, domeDownSound, domeHitSound, domeHum, domeUpSound, fireBed, fireSound, hitSound, loadSounds, nadeBounce, rungSound, setRoom, shellTink, shotSound, smokeHiss, steamHiss, stepSound, stormBed, stormZap, thunderSound };

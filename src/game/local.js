@@ -9,6 +9,7 @@ import { LAD } from '../buildings/ladders.js';
 import { foliageFromData } from '../../server/foliage.mjs';
 import { archTraceGround } from '../world/rigas-arch-profile.mjs';
 import { nadeWater } from './nade-water.js';
+import { depthAt } from '../world/water-body.js';
 
 /* ---------- the game against bots, with no server ----------
    The rules of the game are the ones of the server (server/game.mjs: the same code runs here, in the page): the page
@@ -21,7 +22,7 @@ const ground = (x, z, y = null) => walkLift(x, z, y == null ? null : y - 1.7);
 // the bots also look through the greenery (server/foliage.mjs, from the same data files as the server, built once at the
 // first training) and climb the page's own fire ladders (src/buildings/ladders.js: the very ones drawn)
 let leaves = null;
-const world = { ...makePhysics(buildingAt, (x, z, y) => archTraceGround(x, z, y, ground(x, z, y)), nadeWater), buildingAt, ground, ladders: () => LAD,
+const world = { ...makePhysics(buildingAt, (x, z, y) => archTraceGround(x, z, y, ground(x, z, y)), nadeWater), buildingAt, ground, ladders: () => LAD, water: nadeWater, waterDepth: depthAt,   // water: the surface a car left in it settles under; waterDepth: the bed a drowned car lies on (game.mjs 'park')
   get foliage() { return leaves || (leaves = foliageFromData(C, window.LIDAR_TREES, window.PARKS, terrainH)); } };
 // opts: { bots, level: easy | normal | hard, arena: center | fortress | station | '', time: auto | 0 | 1 | 2 }
 // time 'auto': the game keeps the clock of the server's day (server/daycycle.mjs); a fixed time of day needs no clock
