@@ -419,28 +419,34 @@ function paintList(list) {
 function paintMatch() {
   const badge = $('chOnlineBadge'), box = $('matchStatus'), txt = $('matchStatusText'), go = $('goPlay');
   const list = matchLast, alt = $('pickOpen');
-  alt.hidden = true;
-  if (!list) { badge.hidden = true; box.dataset.phase = ''; $('srvList').hidden = true; txt.textContent = 'Нет ответа от сервера. Проверим снова через несколько секунд.'; go.textContent = 'Играть'; return; }
+  if (!list) {
+    badge.hidden = alt.hidden = $('srvList').hidden = true;
+    box.dataset.phase = '';
+    txt.textContent = 'Нет ответа от сервера. Проверим снова через несколько секунд.';
+    go.textContent = 'Играть';
+    return;
+  }
   paintList(list);
   const j = list.find(v => v.id === serverPick()) || list[0];
   const m = j.match, next = clock(left(m.left));
   const open = isOpen(j);
-  const label = m.phase === 'over' ? 'Раунд завершён. Новый через ' + next
-    : open ? 'Вход ещё ' + clock(left(m.joinLeft)) + ' · Шторм через ' + clock(left(m.stormIn))
+  const label = m.phase === 'over' ? 'Раунд завершён. Вход закрыт.'
+    : open ? (list.length === 1 ? 'Вход открыт ещё ' + clock(left(m.joinLeft)) + ' · ' : '') + 'Шторм через ' + clock(left(m.stormIn)) + ' · До конца раунда ' + next
     : (m.phase === 'storm' ? 'Шторм' + (j.storm ? ' · в живых ' + j.storm.alive : '') : 'Шторм через ' + clock(left(m.stormIn))) + ' · Новый раунд через ' + next + '. Вернуться могут только участники.';
   txt.textContent = (list.length === 1 ? 'Игроки ' + j.players + ' · Боты ' + (j.bots || 0) + ' · ' : '') + label;
   box.dataset.phase = open ? 'open' : m.phase;
   // the home door: the best of the list — an open door first, then a storm to watch, then the next match
   const best = openFirst(list), storm = list.find(v => v.match.phase === 'storm'), soon = nextFirst(list);
-  if (!open && best) {
-    alt.hidden = false;
+  alt.hidden = open || !best;
+  if (!alt.hidden) {
     alt.textContent = 'Выбрать «' + best.name + '»';
     alt.onclick = () => { pickServer(best.id); rows.get(best.id).b.focus(); };
   }
   badge.hidden = false;
-  badge.textContent = best ? 'вход ' + clock(left(best.match.joinLeft)) : storm ? 'шторм' : 'новая через ' + clock(left(soon.match.left));
+  badge.textContent = best ? 'вход ещё ' + clock(left(best.match.joinLeft)) : storm ? 'шторм' : 'раунд через ' + clock(left(soon.match.left));
   badge.dataset.phase = best ? 'open' : storm ? 'play' : 'wait';
-  go.textContent = open ? 'Играть' + (list.length > 1 ? ' на «' + j.name + '»' : '') : m.phase === 'over' ? 'Раунд завершён' : 'Вернуться в раунд';
+  go.textContent = open ? 'Играть' + (list.length > 1 ? ' на «' + j.name + '»' : '') : 'Вернуться в раунд';
+  if (m.phase === 'over') $('roundWait').textContent = 'Новый раунд через ' + next;
 }
 window.addEventListener('dpils-ready', () => { if (matchLast) paintMatch(); });
 window.addEventListener('dpils-server', e => { if (!STATE.mp) pickServer(+e.detail); });   // «К нему»: the teammate's server

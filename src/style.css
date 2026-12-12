@@ -1280,6 +1280,9 @@ body.dead .mp-hints, body.dead .mp-itemhint { display: none; }
 .lobby .go { width: 100%; background: linear-gradient(110deg, #ffd377, #ffb738); color: #201805; font: 700 16px/1.15 var(--f-body); padding: 14px; border-radius: 10px; box-shadow: none; overflow-wrap: anywhere; }
 .lobby .go::before { content: ""; display: inline-block; border: 6px solid transparent; border-left: 9px solid; margin-right: 5px; }
 .lobby .go:disabled { background: #273545; color: #a7b3bf; }
+#roundWait { display: none; padding: 14px; border-radius: 10px; text-align: center; color: var(--lb-dim); background: #273545; font: 600 15px/1.2 var(--f-body); }
+.card[data-step="online"]:has(#matchStatus[data-phase="over"]) #goPlay { display: none; }
+.card[data-step="online"]:has(#matchStatus[data-phase="over"]) #roundWait { display: block; }
 .lobby .mp-msg { color: #ffb4a5; margin-top: 6px; }
 .lobby .mp-msg:empty { display: none; }
 @media (max-width: 810px) {
@@ -1310,6 +1313,7 @@ body.dead .mp-hints, body.dead .mp-itemhint { display: none; }
 }
 @media (max-width: 380px) {
   .lb-2col { grid-template-columns: minmax(0, 1fr); }
+  .stage-team { max-width: 90px; }
   .lobby .player { flex-direction: column; }
   .lobby-modes { gap: 10px; }
   .lobby-modes button { font-size: 13px; }
@@ -2009,6 +2013,16 @@ body.mp-local #touch .t-mic { display: none; }   /* the training: nobody to talk
 .lobby .kit-open:hover { background: rgba(240, 180, 41, .14); }
 #stepHome > .sec-btns { grid-template-columns: repeat(2, 1fr); }
 .kit-open svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; }
+@media (max-width: 1000px) {
+  .kit-extra { display: none; }
+  .lobby .kit-open, .lobby-team .btn { min-height: 40px; }
+}
+@media (max-width: 380px) {
+  .kit-sec .kit-head { gap: 5px; }
+  .lobby .kit-open { padding: 6px; gap: 4px; }
+  .kit-head .stash-coins b { font-size: 13px; }
+  .kit-head .stash-coins svg { display: none; }
+}
 @media (max-width: 860px) { .sk-grid, .gar { grid-template-columns: 1fr; } .gar-stage { height: 240px; } }
 @media (max-width: 560px) {
   .stash-modal .panel { padding: 0 12px 10px; height: calc(100vh - 16px); }

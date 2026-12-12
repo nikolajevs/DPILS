@@ -137,7 +137,7 @@
             <div class="storm-status" id="matchStatus"><i class="storm-pulse" aria-hidden="true"></i><span id="matchStatusText">Проверяем серверы…</span><button type="button" id="pickOpen" hidden></button></div>
           </div>
           <div class="step-part lobby-sec kit-sec" data-for="online" id="lobbyKit">
-            <div class="kit-head"><h3>Снаряжение</h3><span class="stash-coins" id="lobbyCoins" hidden></span><button class="btn kit-open" title="Склад, магазин и гараж" id="bStashLobby" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9l9-5 9 5v11H3z"/><path d="M7 20v-7h10v7M7 16h10"/></svg>Склад и магазин</button></div>
+            <div class="kit-head"><h3>Снаряжение</h3><span class="stash-coins" id="lobbyCoins" hidden></span><button class="btn kit-open" title="Склад, магазин и гараж" id="bStashLobby" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9l9-5 9 5v11H3z"/><path d="M7 20v-7h10v7M7 16h10"/></svg><span>Склад<span class="kit-extra">, магазин и гараж</span></span></button></div>
             <div class="kit-row" id="lobbyKitRow"><span class="kit-note">Загружаю склад…</span></div>
           </div>
           <fieldset class="player step-part lobby-sec" data-for="train online">
@@ -149,6 +149,7 @@
           <div class="lobby-launch">
             <button class="go step-part" id="goTrain" data-for="train" disabled>Начать тренировку</button>
             <button class="go step-part" id="goPlay" data-for="online" disabled>Играть</button>
+            <div id="roundWait"></div>
             <div class="mp-msg" id="mpMsg" role="status"></div>
           </div>
         </section>
