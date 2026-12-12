@@ -8,7 +8,6 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
-| Claude | claude/bot-ai-improvements-24d3c0 | Очеловечить ботов: постепенное обнаружение, кусты, лестницы на крыши, РГ-6 | server/bots.mjs, server/foliage.mjs, server/ladders.mjs, server/game.mjs, src/game/local.js, tools/combat-test.mjs, docs/game.md |
 
 ## Автономный цикл улучшений
 
