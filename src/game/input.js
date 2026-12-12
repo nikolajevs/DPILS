@@ -1,4 +1,5 @@
 import { STATE } from '../core/state.js';
+import { resumeGame, tryLock } from './pointer-lock.js';
 import { big, closeMap, openMap } from '../ui/map.js';
 import { P, keys, touch } from './player.js';
 import { SET, onChange, save } from './settings.js';
@@ -7,8 +8,6 @@ import { $ } from '../core/env.js';
 import './gfx-panel.js';   // the «Графика» tab of the settings: the level, the single things over it, the performance line
 
 /* ---------- input ---------- */
-function tryLock() { if (STATE.touch) return;   // a touch screen fights without the lock: it would retarget every event to the canvas and hide the menu bar (src/game/mobile.js)
-  try { const p = canvas.requestPointerLock && canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) {} }
 document.addEventListener('pointerlockchange', () => { STATE.locked = document.pointerLockElement === canvas; canvas.classList.toggle('locked', STATE.locked); });   // the fight crosshair belongs to crossTick: settings and chat release the lock, but the fight goes on
 const look = (dx, dy, k) => { P.yaw -= dx * k; P.pitch = Math.max(-1.5, Math.min(1.5, P.pitch - dy * k * (SET.invertY ? -1 : 1))); };
 let drag = false, joyId = null, lookId = null, jx = 0, jy = 0, lx = 0, ly = 0, tapT = 0, tapX = 0, tapY = 0;
@@ -81,7 +80,7 @@ window.addEventListener('keydown', e => {
 });
 window.addEventListener('keyup', e => keys.delete(e.code));
 window.addEventListener('blur', () => { keys.clear(); JOY.run = false; stopTouchMove(); });
-$('bResume').onclick = () => { canvas.focus(); tryLock(); };   // «Продолжить» of the Esc menu: the mouse back to the fight
+$('bResume').onclick = resumeGame;   // «Продолжить» of the Esc menu: the mouse back to the fight
 $('bMap').onclick = openMap; $('bMapClose').onclick = closeMap; $('mini').onclick = openMap;
 $('mini').onkeydown = e => { if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); openMap(); } };
 /* the performance line is shown while SET.perfHud is on; the checkbox and F3 both save, so onChange applies it */
