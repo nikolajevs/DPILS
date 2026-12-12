@@ -54,8 +54,8 @@ function vidzemesPatch(ground) {
     const crest = railH((x - X) * TX + (z - Z) * TZ);
     const bank = floor + (crest - floor) * ease((r - 6.96) / 0.94);
     const slope = floor + (h - floor) * ease((r - 6.9) / 6.1);
-    const weight = seat * (1 - ease((r - 9) / 4));
-    d[j * nx + i] = w * (slope + (bank - slope) * weight - h);
+    const bed = bank + (h - bank) * ease((r - 10.5) / 2.5);
+    d[j * nx + i] = w * (slope + (bed - slope) * seat - h);
   }
   return { x0, z0, s, nx, nz, d };
 }
