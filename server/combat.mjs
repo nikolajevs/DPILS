@@ -71,6 +71,13 @@ export const W_FALL = 10;   // the kill feed: a fall, not a weapon
 export const W_FIRE = 11;   // the kill feed: burnt in the napalm's patch
 export const W_STORM = 12;   // the kill feed: taken by the storm outside the safe circle (the «Шторм» event, storm.mjs)
 export const W_CAR = 13;   // the kill feed: run over by a player's car (the cars of the garage, server/vehicles.mjs)
+// the kill feed: knocked down by the public transport of the timetable — a tram, a bus (a coach too), a train
+export const W_TRAM = 14, W_BUS = 15, W_TRAIN = 16;
+/* the public transport hits: the timetable's vehicles run on the pages (src/transit), the page that sees one meet a
+   body reports it ('traffic'), the server hurts. From 1.5 m/s on: (v − 1)·30 hp — a tram pulling off at 3 m/s takes 60,
+   at a walking run of 4.5 m/s and more it kills; the report's speed is capped at vMax (a train at full speed), the body
+   must stand within near metres of where the page saw it, the same body once in gapMs */
+export const TRANSIT_HIT = { minV: 1.5, k: 30, max: 200, vMax: 35, near: 6, gapMs: 900 };
 // a fall hurts above the safe height: k hp per metre over safe (10 m costs 56, above 15 m kills); g is the player's jump
 // gravity (JUMP in src/game/player.js) so the bots fall at the same rate; maxH caps the client's landing report
 export const FALL = { safe: 3, k: 8, g: 21, maxH: 80 };

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { LINES, matPlain } from '../world/data.js';
 import { std } from '../render/materials.js';
 import { addMoverInstances } from '../render/lamp-shadows.js';
-import { bridgeY } from '../world/terrain.js';
+import { bridgeY, terrainH } from '../world/terrain.js';
 import { hook, scene } from '../render/renderer.js';
 import { GB, box } from '../core/geometry.js';
 import { hb } from '../core/util.js';
@@ -93,8 +93,9 @@ function glide(D, T, t) {
   if (t < ta) return v * ta * rise(t / ta); if (t > T - ta) return D - v * ta * rise((T - t) / ta); return v * ta / 2 + v * (t - ta);
 }
 const PA = [0, 0, 0, 0], PB = [0, 0, 0, 0], MX = new THREE.Matrix4(), QY = new THREE.Quaternion(), VUP = new THREE.Vector3(0, 1, 0), VP = new THREE.Vector3(), VS = new THREE.Vector3(1, 1, 1);
-// the trains on the map at that second of that day; the ones drawn go into placed (for the labels and the map)
-function updateTrains(sec, day, placed) {
+// the trains on the map at that second of that day; the ones drawn go into placed (for the labels and the map), the box
+// of each car of a moving one into hits (transitHit of transit.js: a train knocks a body down); sp: the clock's rate
+function updateTrains(sec, day, placed, hits, sp = 1) {
   if (!TRN.ok) return 0;
   const cnt = [0, 0, 0], P = TRN.path; let n = 0;
   for (const t of TRN.trips) {
@@ -102,6 +103,7 @@ function updateTrains(sec, day, placed) {
     for (let back = 0; back < 2 && !q; back++) { const s = sec + back * 86400; if (!t.svc.some(v => TRN.svc[v].has(effDay(day - back)))) continue; q = tripAt(t, s); }
     if (!q || q.s < -LEN || q.s > P.len + LEN) continue;
     n++;
+    const q2 = hits && tripAt(t, sec + 0.25), v = q2 ? Math.abs(q2.s - q.s) * 4 * sp : 0;
     for (let k = 0; k < CARS; k++) {
       const type = k === 0 ? 0 : k === CARS - 1 ? 2 : 1, mid = q.s + q.dir * (LEN / 2 - CAR / 2 - k * (CAR + GAP)), M = TRN.mesh[type];
       if (cnt[type] >= M.instanceMatrix.count) continue;
@@ -110,6 +112,7 @@ function updateTrains(sec, day, placed) {
       QY.setFromAxisAngle(VUP, Math.atan2(dx, dz)); MX.compose(VP.set(cx, (bridgeY(PA[0], PA[1], dx, dz) + bridgeY(PB[0], PB[1], dx, dz)) / 2, cz), QY, VS);
       M.setMatrixAt(cnt[type], MX); TRN.glow[type].setMatrixAt(cnt[type], MX); cnt[type]++;
       if (k === 0) placed.push({ x: cx, z: cz, kind: 2, route: 'Поезд', dest: t.dest, dx, dz });
+      if (v > 1.5) { const l = Math.hypot(dx, dz) || 1; hits.push({ x: cx, y: terrainH(cx, cz) + VP.y, z: cz, fx: dx / l, fz: dz / l, hl: CAR / 2, hw: 1.55, h: 4, v, k: 2 }); }
     }
   }
   for (let type = 0; type < 3; type++) for (const m of [TRN.mesh[type], TRN.glow[type]]) { m.count = cnt[type]; m.instanceMatrix.needsUpdate = true; }
