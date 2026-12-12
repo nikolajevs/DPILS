@@ -5,8 +5,7 @@ import { TOD } from '../render/lighting.js';
 import { P } from '../game/player.js';
 import { vbGround } from '../world/bridge-vienibas.js';
 import { upUnder } from '../world/underpass.js';
-import { CARROAD, COL, LINES, inBuilding, matPlain } from '../world/data.js';
-import { addPole, poleSpot, rangeFall } from '../world/poles.js';
+import { CARROAD, LINES, inBuilding, matPlain } from '../world/data.js';
 import { LINE } from '../world/palette.js';
 import { buildNet, dDir, laneRoute, matchShape, nearOn, routeAt } from './route-match.js';
 import { TRN, buildTrains, updateTrains } from './trains.js';
@@ -17,11 +16,11 @@ import { std } from '../render/materials.js';
 import { addMoverInstances } from '../render/lamp-shadows.js';
 import { mkCanvas, toTex } from '../render/textures.js';
 import { bridgeY, terrainH, vbLift } from '../world/terrain.js';
-import { walkH } from '../world/walkgrid.js';
 import { camera, scene } from '../render/renderer.js';
-import { GB, SegGrid, box, lathe } from '../core/geometry.js';
+import { GB, SegGrid, box } from '../core/geometry.js';
 import { hb } from '../core/util.js';
 import { $ } from '../core/env.js';
+import { buildStops, updateStopBoard } from './stops.js';
 
 /* ---------- public transport on the real timetable (GTFS of Daugavpils satiksme) ----------
    The clock runs in Riga time. Each trip is a pattern (shape, stops, times relative to the start) plus a start time
@@ -201,60 +200,26 @@ async function buildTransit() {
     return { b, g, s };
   });
   await rest(); TX.trainTrips = buildTrains(); TX.glow.push(...TRN.glow);   // the passenger trains through the station (trains.js)
+  await rest(); buildStops({ TR, TX, glow: TX.glow, departures }); await rest();   // the stops (stops.js)
   for (const g of TX.glow) g.visible = TOD.lamps > 0;
-  await rest(); buildStops(); await rest();
   scanActive();
   return TR.trips.length + TX.trainTrips;
 }
-/* the stops: by the kerb on the right of the way the vehicles go there, along it, open towards the road. For a bus the
-   kerb of the road it was laid on, the shelter 2.4 m beyond it on the sidewalk; for a tram the kerb of the road its
-   track runs in, or 2.5 m off a track on its own: the roof (0.88 m to either side of the middle) then clears the tram
-   (1.24 m to either side of the track) by 0.38 m — 2 m off, it reached into the car and stood over the platform's edge
-   (the stops by Vienības nams); moved along the kerb (up to 8 m) off a house or another carriageway, else only the
-   pole. One per stop of the feed, none within 6 m of another. The pole with its sign stands off every carriageway
-   (moved along the kerb, or left out) and is a mesh of its own: a car knocks it down (src/world/poles.js). */
-function buildStops() {
-  const b = new GB(false), bp = new GB(false), poles = [], POSTC = hb('#4b5054'), ROOF = hb('#5c646a'), GLASSC = hb('#9fb3ba'), BENCH = hb('#7a5a40'), SIGNB = hb('#1d5ca6'), SIGNT = hb('#c0262d');
-  const placed = [], s6 = CARROAD.s;
-  const onCarriage = (x, z) => { let on = false; CARROAD.near(x, z, 12, (id, d) => { if (d < s6[id * 6 + 4] + 0.4) on = true; }); return on; };
-  TR.stops.forEach((st, si) => {
-    if (si >= TR.cityStops) return;   // the regional buses stop at the city's stops; the bus station has its platform (lmAutoosta)
-    if (!st[0]) return;   // a stop with no name is where a run crosses the edge of the map (tools/crop-city.js): nothing stands there
-    let ref = TX.stopRefs[si][0];
-    if (!ref) { for (let pi = 0; pi < TX.pats.length && !ref; pi++) { const k = TX.pats[pi].stops.indexOf(si); if (k >= 0) ref = [pi, k]; } }
-    if (!ref) return;
-    const pat = TX.pats[ref[0]], sh = TX.shapes[pat.shape], sx = st[1] / 10, sz = st[2] / 10;
-    // the vertex of the shape at the stop, and where it lies on the network
-    let vi = -1, vd = 1e9; for (let i = 0; i < sh.pts.length; i += 2) { const d = Math.hypot(sh.pts[i] - sx, sh.pts[i + 1] - sz); if (d < vd) { vd = d; vi = i >> 1; } }
-    const q = vi >= 0 && vd < 5 ? TX.stopAt[pat.shape][vi] : null;
-    let cx, cz, tx, tz;
-    if (q) { tx = q.dx; tz = q.dz; let bx = q.x, bz = q.z, hw = q.hw, own = false;
-      if (pat.kind === 0) { own = true; let best = 1e9; CARROAD.near(q.x, q.z, 14, (id, d, px, pz) => { const k = id * 6, ex = s6[k + 2] - s6[k], ez = s6[k + 3] - s6[k + 1], l = Math.hypot(ex, ez) || 1;
-          if (d < s6[k + 4] && Math.abs((ex * tx + ez * tz) / l) > 0.9 && d < best) { best = d; bx = px; bz = pz; hw = s6[k + 4]; own = false; } }); }
-      const off = own ? 2.5 : hw + 2.4; cx = bx - tz * off; cz = bz + tx * off; }
-    else { const o = routeAt(TX.routes[pat.shape], pat.alongU[ref[1]], [0, 0, 0, 0]); tx = o[2]; tz = o[3]; cx = o[0] - tz * 3.2; cz = o[1] + tx * 3.2; }
-    const rx = -tz, rz = tx, sign = pat.kind === 0 ? SIGNT : SIGNB;
-    if (placed.some(([x, z]) => Math.hypot(x - cx, z - cz) < 6)) return;
-    // off a house or another carriageway: along the kerb
-    let ok = false; for (const sft of [0, 2, -2, 4, -4, 6, -6, 8, -8]) { const x = cx + tx * sft, z = cz + tz * sft; if (!inBuilding(x, z) && !inBuilding(x + rx * 0.8, z + rz * 0.8) && !onCarriage(x, z)) { cx = x; cz = z; ok = true; break; } }
-    placed.push([cx, cz]);
-    const lift = walkH(cx, cz); STATE.GBC = () => lift;   // the shelter and its pole stand on the raised sidewalk
-    const pole = (x0, z0) => { const q = poleSpot(x0, z0, 0.045, tx, tz, (x, z) => !inBuilding(x, z), 6); if (!q) return; const [x, z] = q, v0 = bp.v;
-      lathe(bp, x, z, 0, [[0.045, 0], [0.045, 2.95]], 6, 0, POSTC); box(bp, x, z, tx, tz, 0.02, 0.24, 2.45, 2.93, sign); poles.push([x, z, lift, v0, bp.v]); };
-    if (!ok) { pole(cx - rx * 1.2, cz - rz * 1.2); return; }
-    box(b, cx + rx * 0.68, cz + rz * 0.68, tx, tz, 2.0, 0.035, 0.12, 2.28, GLASSC);
-    box(b, cx, cz, tx, tz, 2.15, 0.88, 2.3, 2.42, ROOF);
-    for (const [u, v] of [[-1.95, -0.72], [1.95, -0.72], [-1.95, 0.68], [1.95, 0.68]]) box(b, cx + tx * u + rx * v, cz + tz * u + rz * v, tx, tz, 0.05, 0.05, 0, 2.3, POSTC, false);
-    box(b, cx + tx * 1.97 + rx * 0.05, cz + tz * 1.97 + rz * 0.05, rx, rz, 0.62, 0.03, 0.3, 2.2, GLASSC);
-    box(b, cx + rx * 0.42, cz + rz * 0.42, tx, tz, 1.4, 0.2, 0.43, 0.49, BENCH);
-    pole(cx - tx * 2.7 - rx * 0.5, cz - tz * 2.7 - rz * 0.5);
-    COL.add(cx + rx * 0.68 - tx * 2, cz + rz * 0.68 - tz * 2, cx + rx * 0.68 + tx * 2, cz + rz * 0.68 + tz * 2, 0.06, 0);
-  });
-  STATE.GBC = null;
-  const m = b.mesh(matPlain); if (m) { m.castShadow = m.receiveShadow = true; scene.add(m); }
-  const pm = bp.mesh(matPlain); if (!pm) return;   // the poles keep their own geometry (not batched), so a knocked one turns its vertices
-  pm.castShadow = pm.receiveShadow = true; pm.userData.moves = true; scene.add(pm);
-  for (const [x, z, y0, v0, v1] of poles) addPole(x, z, 0.08, rangeFall([{ geo: pm.geometry, v0, v1, nrm: true }], x, y0, z, 2.95, 0.045));
+/* the next departures from stop si and the others at the same place (extra: the regional buses' own stops): up to max
+   of the next hour and a half, soonest first — { route, kind (0 a bus, 1 a tram, 2 a coach), dest, sec (to go) }. A
+   vehicle standing at the stop (its time passed less than 20 s ago) still counts. The last stop of a run is not one. */
+function departures(si, extra = [], max = 4) {
+  const out = [], seen = new Set();
+  for (const s of [si, ...extra]) for (const [pi, k] of TX.stopRefs[s]) {
+    const p = TX.pats[pi], at = p.mt[k], kind = p.kind === 0 ? 1 : p.coach ? 2 : 0, route = TR.routes[p.route][0], dest = destOf(p);
+    for (const t of p.trips) for (let back = -1; back <= 1; back++) {
+      const sec = t.start + at + back * 86400 - TX.sec;
+      if (sec < -20 || sec > 5400 || !svcOn(t.svc, TX.day + back)) continue;
+      const key = route + '|' + dest + '|' + Math.round(sec / 30); if (seen.has(key)) continue; seen.add(key);
+      out.push({ route, kind, dest, sec: Math.max(0, sec) });
+    }
+  }
+  return out.sort((a, b) => a.sec - b.sec).slice(0, max);
 }
 function scanActive() {
   const s = TX.sec, act = []; let trams = 0, buses = 0, coaches = 0;
@@ -324,7 +289,8 @@ function transitHit(x, y, z, h, pad = 0.3) {
 // small labels over vehicles near the camera
 const tagEls = [], TAGV = new THREE.Vector3();
 function updateTags() {
-  const host = $('tags'); if (!TX.ok || !STATE.started || !$('start').hidden) { for (const e of tagEls) e.hidden = true; return; }
+  const host = $('tags'); if (!TX.ok || !STATE.started || !$('start').hidden) { for (const e of tagEls) e.hidden = true; updateStopBoard(false); return; }
+  updateStopBoard(true);
   const cx = camera.position.x, cz = camera.position.z, near = [];
   for (const v of TX.placed) { const d = Math.hypot(v.x - cx, v.z - cz); if (d < 160) near.push([d, v]); }
   near.sort((a, b) => a[0] - b[0]);
