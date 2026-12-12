@@ -10,6 +10,7 @@ import { addPole, poleSpot, rangeFall } from '../world/poles.js';
 import { LINE } from '../world/palette.js';
 import { buildNet, dDir, laneRoute, matchShape, nearOn, routeAt } from './route-match.js';
 import { TRN, buildTrains, updateTrains } from './trains.js';
+import { TRAM_LEN, tramModel } from './tram-models.js';
 import { AO } from '../landmarks/autoosta.js';
 import { std } from '../render/materials.js';
 import { addMoverInstances } from '../render/lamp-shadows.js';
@@ -146,9 +147,11 @@ function shapeToRoute(sh, R, a) {
   let lo = 0, hi = n - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (c[m] <= a) lo = m; else hi = m; }
   return R.vu[lo] + (R.vu[hi] - R.vu[lo]) * (a - c[lo]) / ((c[hi] - c[lo]) || 1);
 }
-// vehicle models: a tram section (14 m) and a 12 m city bus, front towards +z; "glow" holds lit windows and lamps
-const MODEL_LEN = [14, 12, 12.4];   // a tram section, a city bus, a coach
+/* vehicle models, front towards +z; "glow" holds lit windows and lamps. The model's index: 0 the tram 71-623, 1 a
+   city bus, 2 a coach, 3 the tram RVZ-6 (tram-models.js); each is drawn at its own length */
+const MODEL_LEN = [TRAM_LEN.t623, 12, 12.4, TRAM_LEN.rvz];
 function vehicleModel(kind) {
+  if (kind === 0 || kind === 3) { const [b, g] = tramModel(kind ? 'rvz' : 't623'); return [b.mesh(matPlain).geometry, g.mesh(matPlain).geometry]; }
   const body = new GB(false), glow = new GB(false);
   const WARM = hb('#d9b27c'), WHITE = hb('#fffaf0'), REDL = hb('#ff2a18'), AMBER = hb('#ffb422'), BLACK = hb('#1c1c1c'), GLASS = hb('#2a333b');
   const L = MODEL_LEN[kind] / 2, W = kind ? 1.27 : 1.24;
@@ -168,19 +171,7 @@ function vehicleModel(kind) {
     box(glow, 0, L + 0.03, 0, 1, 0.012, 0.95, 3.15, 3.45, AMBER, false);
     return [body.mesh(matPlain).geometry, glow.mesh(matPlain).geometry];
   }
-  if (kind === 0) {
-    const RED = hb('#b3262b'), CREAM = hb('#efe6d2'), GREY = hb('#80858a');
-    box(body, 0, 0, 0, 1, L, W, 0.38, 1.2, RED); box(body, 0, 0, 0, 1, L - 0.02, W - 0.01, 1.2, 2.5, GLASS); box(body, 0, 0, 0, 1, L, W, 2.5, 3.2, CREAM);
-    box(body, 0, 0, 0, 1, L + 0.01, W + 0.01, 1.12, 1.2, CREAM);
-    for (let k = -3; k <= 3; k++) box(body, 0, k * 2.0, 0, 1, 0.1, W + 0.006, 1.2, 2.5, CREAM);
-    box(body, 0, 0, 0, 1, 1.7, 0.55, 3.2, 3.5, GREY);
-    box(body, 0, 0.6, 0, 1, 0.05, 0.75, 3.5, 3.56, GREY); box(body, 0, 0.6, 0, 1, 0.9, 0.03, 3.56, 4.3, GREY); box(body, 0, 0.6, 0, 1, 0.06, 0.7, 4.3, 4.34, GREY);
-    for (const z of [-4.4, 4.4]) box(body, 0, z, 0, 1, 1.2, 1.05, 0.05, 0.42, BLACK);
-    for (let k = -3; k < 3; k++) box(glow, 0, (k + 0.5) * 2.0, 0, 1, 0.88, W + 0.012, 1.28, 2.44, WARM, false);
-    box(glow, 0, L + 0.012, 0, 1, 0.012, W - 0.18, 1.3, 2.45, WARM, false);
-    for (const x of [-0.85, 0.85]) { box(glow, x, L + 0.025, 0, 1, 0.012, 0.13, 0.62, 0.76, WHITE, false); box(glow, x, -L - 0.025, 0, 1, 0.012, 0.12, 0.66, 0.78, REDL, false); }
-    box(glow, 0, L + 0.03, 0, 1, 0.012, 0.75, 2.62, 2.92, AMBER, false);
-  } else {
+  {
     const WHITEB = hb('#eceeed'), BLUE = hb('#1d5ca6'), GREY = hb('#9aa0a4');
     box(body, 0, 0, 0, 1, L, W, 0.32, 1.05, WHITEB); box(body, 0, 0, 0, 1, L + 0.005, W + 0.005, 0.82, 1.0, BLUE);
     box(body, 0, 0, 0, 1, L - 0.02, W - 0.01, 1.05, 2.45, GLASS); box(body, 0, 0, 0, 1, L, W, 2.45, 3.0, WHITEB);
@@ -199,7 +190,7 @@ function shadowBlobTex() {
   for (let i = 0; i < 12; i++) { const k = i / 12; g.fillStyle = `rgba(0,0,0,${0.09})`; g.beginPath(); g.roundRect ? g.roundRect(4 + k * 10, 4 + k * 12, 56 - k * 20, 120 - k * 24, 14) : g.rect(4 + k * 10, 4 + k * 12, 56 - k * 20, 120 - k * 24); g.fill(); }
   return toTex(cv, false, false);
 }
-const VCAP = [80, 140, 40];
+const VCAP = [48, 140, 40, 64];
 async function buildTransit() {
   if (!TR) return 0;
   prepTransit(); await rest(); const t0 = performance.now(); await buildRoutes(); await rest(); TX.routeMs = performance.now() - t0;
@@ -207,7 +198,7 @@ async function buildTransit() {
   const glowMat = new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(1.15, 1.15, 1.15), toneMapped: true });
   const blobMat = new THREE.MeshBasicMaterial({ map: shadowBlobTex(), color: 0x000000, transparent: true, depthWrite: false, opacity: 0.7 });
   const blobGeo = new THREE.PlaneGeometry(1, 1); blobGeo.rotateX(-Math.PI / 2);
-  TX.mesh = [0, 1, 2].map(kind => {
+  TX.mesh = [0, 1, 2, 3].map(kind => {
     const [bg, gg] = vehicleModel(kind);
     const b = new THREE.InstancedMesh(bg, bodyMat, VCAP[kind]), g = new THREE.InstancedMesh(gg, glowMat, VCAP[kind]), s = new THREE.InstancedMesh(blobGeo, blobMat, VCAP[kind]);
     for (const m of [b, g, s]) { m.count = 0; m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.userData.noProbe = true; scene.add(m); }
@@ -290,26 +281,28 @@ function updateTransit(dt) {
   if (TX.live && (TX.resync -= dt) <= 0) { TX.resync = 20; const n = rigaNow(); TX.day = n.day; TX.sec = n.sec; }
   while (TX.sec >= 86400) { TX.sec -= 86400; TX.day++; } while (TX.sec < 0) { TX.sec += 86400; TX.day--; }
   if ((TX.scan -= dt * Math.max(1, sp / 10)) <= 0) { TX.scan = 0.5; scanActive(); }
-  const cnt = [0, 0, 0], placed = [];
+  const cnt = [0, 0, 0, 0], placed = [];
   for (const a of TX.act) {
-    const t = a.t, p = TX.pats[t.p], kind = p.kind ? (p.coach ? 2 : 1) : 0, R = TX.routes[p.shape], M = TX.mesh[kind];
+    const t = a.t, p = TX.pats[t.p], kind = p.kind ? (p.coach ? 2 : 1) : 0, R = TX.routes[p.shape];
+    // a tram: an RVZ-6, alone or a pair (3 runs in 10), else a 71-623; mi the model (MODEL_LEN)
+    const rvz = kind === 0 && t.id % 20 < 6, mi = rvz ? 3 : kind, M = TX.mesh[mi];
     const s = tripAlong(t, TX.sec + a.off - t.start);
-    const secs = kind === 0 ? (t.id % 20 < 9 ? [12.6, 12.6] : [15]) : [MODEL_LEN[kind]];
+    const secs = rvz && t.id % 20 < 4 ? [MODEL_LEN[3], MODEL_LEN[3]] : [MODEL_LEN[mi]];
     let front = s, first = true;
     for (const L of secs) {
-      if (cnt[kind] >= VCAP[kind]) break;
+      if (cnt[mi] >= VCAP[mi]) break;
       routeAt(R, front - 0.3, PA); routeAt(R, front - L + 0.3, PB2);   // the two bogies on the same line
       const cx = (PA[0] + PB2[0]) / 2, cz = (PA[1] + PB2[1]) / 2, yaw = Math.atan2(PA[0] - PB2[0], PA[1] - PB2[1]);
       // over a bridge the deck stands above the ground under it: up Vienības tilts nose up or down
       const hdx = PA[0] - PB2[0], hdz = PA[1] - PB2[1], lift = (x, z) => (upUnder(x, z, hdx, hdz) ? 0 : vbGround(x, z) + vbLift(x, z)) + bridgeY(x, z, hdx, hdz), ya = lift(PA[0], PA[1]), yb = lift(PB2[0], PB2[1]), gy = (ya + yb) / 2;
       if ((vbGround(PA[0], PA[1]) || vbGround(PB2[0], PB2[1])) && !upUnder(PA[0], PA[1], hdx, hdz)) QY.setFromEuler(VE.set(-Math.atan2(ya - yb, L), yaw, 0, 'YXZ')); else QY.setFromAxisAngle(VUP, yaw);
-      MX.compose(VP.set(cx, gy, cz), QY, VS.set(1, 1, L / MODEL_LEN[kind])); M.b.setMatrixAt(cnt[kind], MX); M.g.setMatrixAt(cnt[kind], MX);
-      MX.compose(VP.set(cx, gy + 0.035, cz), QY, VS.set(3.6, 1, L + 1.6)); M.s.setMatrixAt(cnt[kind], MX);
+      MX.compose(VP.set(cx, gy, cz), QY, VS.set(1, 1, L / MODEL_LEN[mi])); M.b.setMatrixAt(cnt[mi], MX); M.g.setMatrixAt(cnt[mi], MX);
+      MX.compose(VP.set(cx, gy + 0.035, cz), QY, VS.set(3.6, 1, L + 1.6)); M.s.setMatrixAt(cnt[mi], MX);
       if (first) placed.push({ x: cx, z: cz, kind: kind === 2 ? 3 : kind, route: TR.routes[p.route][0], dest: destOf(p), dx: hdx, dz: hdz });
-      cnt[kind]++; front -= L + 0.7; first = false;
+      cnt[mi]++; front -= L + 0.7; first = false;
     }
   }
-  for (const kind of [0, 1, 2]) { const M = TX.mesh[kind]; for (const m of [M.b, M.g, M.s]) { m.count = cnt[kind]; m.instanceMatrix.needsUpdate = true; } }
+  for (const mi of [0, 1, 2, 3]) { const M = TX.mesh[mi]; for (const m of [M.b, M.g, M.s]) { m.count = cnt[mi]; m.instanceMatrix.needsUpdate = true; } }
   TX.trainsOn = updateTrains(TX.sec, TX.day, placed);
   TX.placed = placed;
 }
