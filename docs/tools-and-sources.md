@@ -8,7 +8,6 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
-| Codex | codex/loading-first | Отдельный экран загрузки до выбора режима | index.html, src/style.css, src/boot.js, src/main.js, src/ui/{auth,loading,start,startfx}.js, docs/{game,development}.md |
 
 ## Автономный цикл улучшений
 
