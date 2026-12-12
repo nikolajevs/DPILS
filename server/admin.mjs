@@ -32,7 +32,13 @@
    Restart: POST /admin/api/restart saves the books, warns the fight in the chat and lets the process exit (code 0)
    after a short grace — the supervisor brings it back (pm2 autorestart, systemd Restart=always); a bare `node
    server/index.mjs` without a supervisor just stops. The sessions and the login tries live in the process memory,
-   so the panel asks to log in again once the new process is up. A second restart while one is pending is refused. */
+   so the panel asks to log in again once the new process is up. A second restart while one is pending is refused.
+   The stash and the garage (the «Склад» of an account, stash.mjs): /admin/api/accounts/stash?name= reads what the
+   account owns between the fights — the coins, the guns, the sights, the supplies, the boxes of rounds of each gun, the
+   cars of the garage, the kit of the lobby and what of it the stash cannot fill — with the catalog of the keys (names,
+   prices, the most a stash holds); /accounts/items gives or takes a thing or sets its count (a car: 0 or 1). What a
+   player carries in a fight is outside the stash until he leaves alive (/player shows it). The debug picture adds the
+   backpacks on the field (the dead's things, 5 minutes) and the bots by district (BOT_HUBS). */
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -40,13 +46,18 @@ import util from 'node:util';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { idOf } from './leaderboard.mjs';
-import { CARGO, HOLY, SIEGE } from './combat.mjs';
+import { AMMO_NAME, CARGO, CARS, ECON, HOLY, SIEGE, STASH_KEYS, WEAPONS, ammoOf, isCarKey } from './combat.mjs';
 import { MOD_MAX_MS } from './moderation.mjs';
 
 const TTL = 12 * 3600 * 1000, MAX_SESSIONS = 64, LOG_CAP = 1000, CHAT_CAP = 600;
-const ENV_KEYS = ['PORT', 'SERVER_NAME', 'SERVERS', 'SERVER_STEP_MIN', 'ARENA', 'BOTS', 'BOTS_MIN', 'BOT_LEVEL', 'WIN_SCORE', 'MATCH', 'DAY_MIN', 'LEADERBOARD', 'ACCOUNTS', 'TEAMS', 'EVENTS', 'MODERATION', 'STATIC', 'NODE_ENV'];
+const ENV_KEYS = ['PORT', 'SERVER_NAME', 'SERVERS', 'SERVER_STEP_MIN', 'ARENA', 'BOTS', 'BOTS_MIN', 'BOT_LEVEL', 'WIN_SCORE', 'MATCH', 'DAY_MIN', 'LEADERBOARD', 'ACCOUNTS', 'TEAMS', 'EVENTS', 'MODERATION', 'STASH', 'STATIC', 'NODE_ENV'];
 const CHAT_KINDS = ['say', 'team', 'squad', 'sys', 'admin'];
 const mb = b => Math.round(b / 1048576 * 10) / 10;
+// the catalog of the stash for the «Склад» window: every key the stash holds, by group, with its name, price and cap
+const KIND_NAME = { sight: 'Коллиматор', optic: 'Оптика 8×', med: 'Аптечка', nade: 'Осколочная граната', smoke: 'Дымовая граната', napalm: 'Напалм' };
+const GROUP_OF = k => (isCarKey(k) ? 'cars' : /^g\d$/.test(k) ? 'guns' : ammoOf(k) >= 0 ? 'ammo' : k === 'sight' || k === 'optic' ? 'sights' : 'supplies');
+const nameOfKey = k => (isCarKey(k) ? CARS.find(c => c.key === k).name : /^g\d$/.test(k) ? WEAPONS[+k.slice(1)].name : ammoOf(k) >= 0 ? AMMO_NAME[ammoOf(k)] : KIND_NAME[k] || k);
+const CATALOG = STASH_KEYS.map(k => ({ key: k, group: GROUP_OF(k), name: nameOfKey(k), price: ECON.price[k] || 0, max: isCarKey(k) ? 1 : ECON.itemMax }));
 
 export function createAdmin({ pass, game: one = null, games = one ? [one] : [], stepMin = 0, bots: botsN = +process.env.BOTS || 0, accounts = null, board = null, teams = null, social = null, events = null, mod = null, stash = null, clients = () => 0, sockets = () => [], files = [] }) {
   if (!pass) return { route: () => false, note: () => {}, chat: () => {} };   // no password — no panel: the paths fall through to the usual 404, the chat is not kept
@@ -150,7 +161,7 @@ export function createAdmin({ pass, game: one = null, games = one ? [one] : [], 
     id: p.id, srv: srvNo(g), name: p.name, acct: p.acct || '', tag: p.clan ? p.clan.tag : '', bot: !!p.bot, char: p.char,
     kills: p.kills, deaths: p.deaths, dmg: Math.round(p.st.dmg), acc: p.st.shots ? Math.round(100 * p.st.hitShots / p.st.shots) : 0,
     ping: p.bot ? null : Math.round(p.rtt), hp: Math.max(0, Math.round(p.hp)), alive: p.alive, x: Math.round(p.x), z: Math.round(p.z),
-    wep: p.wep, mark: p.markUntil > Date.now(), since: p.joinedAt || 0, muted: !!(mod && p.acct && mod.muteOf(p.acct)),
+    wep: p.wep, mark: p.markUntil > Date.now(), since: p.joinedAt || 0, hub: (p.bot && p.bot.hub && p.bot.hub.name) || '', car: p.car ? (CARS.find(c => c.key === p.car) || { name: p.car }).name : '', muted: !!(mod && p.acct && mod.muteOf(p.acct)),
   });
   const envView = () => { const e = {}; for (const k of ENV_KEYS) if (process.env[k] !== undefined) e[k] = String(process.env[k]); e.ADMIN_PASS = '(задан)'; return e; };
   const circle = c => c && { x: Math.round(c.x), z: Math.round(c.z), r: c.r == null ? 0 : Math.round(c.r) };
@@ -160,11 +171,11 @@ export function createAdmin({ pass, game: one = null, games = one ? [one] : [], 
     'GET /overview': () => {
       const mem = process.memoryUsage();
       return {
-        server: game.health(), servers: games.map(g => { const h = g.health(); return { id: h.id, name: h.name, players: h.players, bots: h.bots, match: h.match || null, storm: h.storm ? { alive: h.storm.alive } : null }; }), uptime: Math.round(process.uptime()), boot: bootAt, node: process.version,
+        server: game.health(), bags: game.bags.size, servers: games.map(g => { const h = g.health(); return { id: h.id, name: h.name, players: h.players, bots: h.bots, match: h.match || null, storm: h.storm ? { alive: h.storm.alive } : null }; }), uptime: Math.round(process.uptime()), boot: bootAt, node: process.version,
         mem: Math.round(mem.rss / 1048576), heap: Math.round(mem.heapUsed / 1048576), clients: clients(),
         loop: { last: lagLast, max: lagMax }, journal: { errors: totals.error, warns: totals.warn, held: logs.length }, chat: { players: chatPlayers, last: chatSeq - 1 },
         http: { total: http.total, perMin: perMin(), s4: http.s4, s5: http.s5 },
-        counts: { accounts: accounts ? accounts.count() : null, board: board ? board.count() : null, teams: teams ? teams.count() : null, online: social ? social.online() : null, bans: mod ? mod.count().bans : null, mutes: mod ? mod.count().mutes : null },
+        counts: { accounts: accounts ? accounts.count() : null, board: board ? board.count() : null, teams: teams ? teams.count() : null, online: social ? social.online() : null, bans: mod ? mod.count().bans : null, mutes: mod ? mod.count().mutes : null, stash: stash ? stash.count() : null },
         files: files.map(f => { try { const st = fs.statSync(f.path); return { name: f.name, size: st.size, mtime: st.mtimeMs }; } catch (e) { return { name: f.name, size: 0, mtime: 0 }; } }),
         env: { name: process.env.SERVER_NAME || 'Даугавпилс', arena: process.env.ARENA || '', bots: String(botsN), level: process.env.BOT_LEVEL || 'normal', match: process.env.MATCH === 'off' ? 'off' : 'on', day: process.env.DAY_MIN || '120', servers: games.length, step: String(stepMin) },
       };
@@ -298,6 +309,24 @@ export function createAdmin({ pass, game: one = null, games = one ? [one] : [], 
       for (const g of games) if (g.coinsTo) g.coinsTo(name, r.coins, r.add);   // the player in a fight sees it at once
       return { ok: true, name, coins: r.coins, add: r.add };
     },
+    // the stash of an account: what it owns, its kit, what of the kit is missing, and the catalog of the keys
+    'GET /accounts/stash': (m, q) => {
+      if (!accounts || !stash) return { code: 501, error: 'off' };
+      const name = accounts.find(q.get('name') || ''); if (!name) return { code: 404, error: 'no-user' };
+      const fight = humans().filter(p => p.acct && p.acct.toLowerCase() === name.toLowerCase()).map(p => ({ id: p.id, srv: srvNo(games.find(g => g.players.get(p.id) === p)), alive: p.alive }));
+      return { ...stash.view(name), fight, where: social ? social.whereOf(name) : null, catalog: CATALOG, sell: ECON.sell };
+    },
+    // a thing of the stash: {name, key, add} gives (or takes, below zero), {name, key, set} sets the count (0…999, a car 0…1)
+    'POST /accounts/items': m => {
+      if (!accounts || !stash) return { code: 501, error: 'off' };
+      const name = accounts.find(m.name); if (!name) return { code: 404, error: 'no-user' };
+      const set = m.set != null && m.set !== '' ? +m.set : null, add = +m.add;
+      if (set != null ? !Number.isFinite(set) || set < 0 : !Number.isFinite(add) || !Math.round(add)) return { code: 400, error: 'bad-count' };
+      const r = stash.setItem(name, String(m.key || ''), set != null ? { set } : { add });
+      if (r.error) return { code: r.error === 'no-user' ? 404 : 400, error: r.error };
+      stash.save();
+      return { ok: true, name, key: r.key, n: r.n, add: r.add, ...stash.view(name) };
+    },
     'POST /accounts/delete': m => {
       if (!accounts) return { code: 501, error: 'off' };
       const r = accounts.remove(m.name);
@@ -369,6 +398,8 @@ export function createAdmin({ pass, game: one = null, games = one ? [one] : [], 
           items: { active: [...game.items.values()].filter(i => i.active).length, total: game.items.size },
           zones: [...game.zones.values()].map(z => ({ id: z.id, kind: z.kind, x: Math.round(z.x), z: Math.round(z.z), r: z.r, left: Math.max(0, z.until - t) })),
           marks: [...game.players.values()].filter(p => p.markUntil > t).map(p => ({ id: p.id, name: p.name, left: p.markUntil - t })),
+          bags: [...game.bags.values()].map(b => ({ id: b.id, name: b.name, x: Math.round(b.x), z: Math.round(b.z), n: Object.values(b.items).reduce((a, c) => a + c, 0), keys: Object.keys(b.items).length, left: Math.max(0, b.until - t) })),
+          hubs: (() => { const c = {}; for (const p of game.players.values()) if (p.bot) { const h = (p.bot.hub && p.bot.hub.name) || (p.bot.pilgrim ? 'Церковная горка' : '—'); c[h] = (c[h] || 0) + 1; } return Object.entries(c).sort((a, b) => b[1] - a[1]).map(([name, n]) => ({ name, n })); })(),
           cargo: game.cargo ? { id: game.cargo.id, state: game.cargo.state, x: Math.round(game.cargo.x), z: Math.round(game.cargo.z), left: Math.max(0, (game.cargo.until || game.cargo.landAt) - t) } : null,
         },
         match: m ? { n: m.n, start: m.start, end: m.end, stormAt: m.stormAt, doorAt: game.doorAt, roster: m.roster.size, out: m.out.size, warned: [...m.warned], closedSaid: m.closedSaid } : null,
