@@ -8,7 +8,6 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
-| Claude | claude/sweet-bhaskara-119d5c | Дизайн трамваев: 71-623 и РВЗ-6 по фото | src/transit/transit.js (vehicleModel), docs |
 
 ## Автономный цикл улучшений
 
