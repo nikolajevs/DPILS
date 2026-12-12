@@ -6,7 +6,7 @@
       lobby: src/game/mp.js leaveGame — and the canvas fades out again).
       «?» opens the card mid-fight: body.mp is still there, so the city stays visible behind it.
 
-   2. An interactive tactical grid on a canvas behind the card. The lines bend away from the cursor,
+   2. An interactive tactical grid on a canvas behind the lobby. The lines bend away from the cursor,
       glow and light their intersections near it; a click sends a ripple ring that warps and lights
       the grid as it passes; a slow radar sweep keeps the backdrop alive when the mouse is still.
       Colours follow the page theme (--ink / --brick), the loop runs only while the card is visible,
@@ -14,7 +14,7 @@
 
 const start = document.getElementById('start');
 const card = document.getElementById('startCard');
-const cardVisible = () => !start.hidden && !card.hidden;
+const cardVisible = () => !start.hidden && !card.hidden && card.dataset.step !== 'home';
 const view = document.getElementById('view');
 const canvas = document.createElement('canvas');
 canvas.className = 'start-fx';
@@ -155,21 +155,21 @@ function tick(now) {
 function startLoop() { if (!running && !reduced.matches) { running = true; last = performance.now(); raf = requestAnimationFrame(tick); } }
 function stopLoop() { running = false; cancelAnimationFrame(raf); }
 
-/* the city canvas is shown only in a fight; the grid loop runs only while the start card is visible */
+/* the city canvas is shown only in a fight; the grid loop runs only in the lobby, behind the character preview */
 function sync() {
   view.classList.toggle('shown', document.body.classList.contains('mp'));
   if (!cardVisible()) { stopLoop(); return; }
   if (reduced.matches) { stopLoop(); drawStatic(); } else startLoop();
 }
 const visibility = new MutationObserver(sync);
-for (const el of [start, card]) visibility.observe(el, { attributes: true, attributeFilter: ['hidden'] });
+for (const el of [start, card]) visibility.observe(el, { attributes: true, attributeFilter: ['hidden', 'data-step'] });
 new MutationObserver(sync).observe(document.body, { attributes: true, attributeFilter: ['class'] });
 
 /* pointer: the field follows the cursor (eased in tick), a press anywhere on the start screen drops a ripple */
 window.addEventListener('pointermove', e => { p.tx = e.clientX; p.ty = e.clientY; if (!p.on && p.int < 0.05) { p.x = p.tx; p.y = p.ty; } p.on = true; }, { passive: true });
 start.addEventListener('pointerdown', e => {
   p.tx = p.x = e.clientX; p.ty = p.y = e.clientY; p.on = true;
-  if (!reduced.matches) { ripples.push({ x: e.clientX, y: e.clientY, t0: performance.now() / 1000 }); if (ripples.length > 6) ripples.shift(); }
+  if (cardVisible() && !reduced.matches) { ripples.push({ x: e.clientX, y: e.clientY, t0: performance.now() / 1000 }); if (ripples.length > 6) ripples.shift(); }
 }, { passive: true });
 document.addEventListener('pointerout', e => { if (!e.relatedTarget) p.on = false; });
 window.addEventListener('blur', () => { p.on = false; });

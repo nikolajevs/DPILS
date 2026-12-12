@@ -10,7 +10,7 @@ import { PHASE, loading } from './ui/loading.js';
 // for the loader: the download below waits for it, so no city file and no build runs before a successful auth.
 import { authReady } from './ui/auth.js';
 // the start screen's living backdrop: the interactive grid behind the card, and the rule that the 3D city
-// stays hidden until a fight is running (src/ui/startfx.js). The grid starts when the mode picker appears.
+// stays hidden until a fight is running (src/ui/startfx.js). The grid runs only in the lobby.
 import './ui/startfx.js';
 
 /* The files of the city data, in the order they run. Their sizes are not written here: the total of the bar is the sum
