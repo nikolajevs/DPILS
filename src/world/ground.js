@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { FORT } from '../fortress/index.js';
-import { AREAS, M_LAND, M_MARK, WATER, WMASK, matBank, waterMask } from './data.js';
+import { AREAS, M_ASPH, M_LAND, M_MARK, WATER, WMASK, matBank, waterMask } from './data.js';
 import { SMALL_WATER, prepShore, waterDeep, waterDepth, waterMat } from './water.js';
 import { AREA_GRP, AREA_HEX, AREA_ORDER } from './palette.js';
 import { groundMaterial } from '../render/materials.js';
@@ -34,15 +34,11 @@ let LANDSUB = null;   // the land-use colour layer (flat/tris), the other half o
    (the sidewalks, the footways) then hangs in the air over the drawn ground wherever no carriageway covers it — the
    floating kerbs of Lielā iela in Grīva. groundSurf interpolates the drawn triangles (the higher of the two layers wins
    the depth test, so it is the one seen) and the paving is laid on it instead. An index of 32 m cells keeps the lookup
-   to the few triangles around the point; released once the streets are laid (releaseGroundSurf). */
-let GS = null;
-function buildGroundSurf() {
-  if (!TERR.on || !BASESUB) return;
-  const F = [], H = [], T = [];
-  const add = S => { if (!S) return; const v0 = F.length / 2;
-    for (let i = 0; i < S.flat.length; i += 2) { F.push(S.flat[i], S.flat[i + 1]); H.push(terrainH(S.flat[i], S.flat[i + 1])); }
-    for (let t = 0; t < S.tris.length; t += 3) T.push(S.tris[t] + v0, S.tris[t + 1] + v0, S.tris[t + 2] + v0); };
-  add(BASESUB); add(LANDSUB);
+   to the few triangles around the point. Keep the base index for the depth grid until all asphalt is laid. */
+let baseSurf = null, landSurf = null;
+function surfaceIndex({ flat: F, tris: T }) {
+  const H = new Float32Array(F.length / 2);
+  for (let i = 0; i < F.length; i += 2) H[i >> 1] = terrainH(F[i], F[i + 1]);
   const n = T.length / 3, S = 32, NX = Math.ceil(2 * HX / S) + 1, NZ = Math.ceil(2 * HY / S) + 1;
   const D = new Float32Array(n * 10), cnt = new Int32Array(NX * NZ + 1);
   for (let t = 0; t < n; t++) {
@@ -60,15 +56,13 @@ function buildGroundSurf() {
     for (let j = Math.max(0, Math.floor((D[k + 7] + HY) / S)); j <= Math.min(NZ - 1, Math.floor((D[k + 9] + HY) / S)); j++)
       for (let i = Math.max(0, Math.floor((D[k + 6] + HX) / S)); i <= Math.min(NX - 1, Math.floor((D[k + 8] + HX) / S)); i++) idx[cur[j * NX + i]++] = t;
   }
-  GS = { D, H, idx, cnt, NX, NZ, S };
+  return { D, H, T, idx, cnt, NX, NZ, S };
 }
-function groundSurf(x, z) {
-  const h0 = terrainH(x, z);
-  if (!GS) return h0;
-  const { D, H, idx, cnt, NX, NZ, S } = GS;
+function surfaceHeight(index, x, z) {
+  const { D, H, T, idx, cnt, NX, NZ, S } = index;
   const i = Math.floor((x + HX) / S), j = Math.floor((z + HY) / S);
-  if (i < 0 || j < 0 || i >= NX || j >= NZ) return h0;
-  const cell = j * NX + i; let best = -1e9;
+  if (i < 0 || j < 0 || i >= NX || j >= NZ) return -Infinity;
+  const cell = j * NX + i; let best = -Infinity;
   for (let q = cnt[cell]; q < cnt[cell + 1]; q++) {
     const t = idx[q], k = t * 10;
     if (x < D[k + 6] || z < D[k + 7] || x > D[k + 8] || z > D[k + 9]) continue;
@@ -76,12 +70,17 @@ function groundSurf(x, z) {
     const det = (bx - ax) * (cz - az) - (cx - ax) * (bz - az); if (Math.abs(det) < 1e-9) continue;
     const u = ((x - ax) * (cz - az) - (cx - ax) * (z - az)) / det, v = ((bx - ax) * (z - az) - (x - ax) * (bz - az)) / det;
     if (u < -1e-4 || v < -1e-4 || u + v > 1.0001) continue;
-    const a = t * 3, h = H[a] + u * (H[a + 1] - H[a]) + v * (H[a + 2] - H[a]);
-    if (h > best) best = h;
+    const a = T[t * 3], b = T[t * 3 + 1], c = T[t * 3 + 2];
+    best = Math.max(best, H[a] + u * (H[b] - H[a]) + v * (H[c] - H[a]));
   }
-  return best > -1e8 ? best : h0;
+  return best;
 }
-function releaseGroundSurf() { GS = null; LANDSUB = null; }
+function groundSurf(x, z) {
+  let h = baseSurf ? surfaceHeight(baseSurf, x, z) : -Infinity;
+  if (landSurf) h = Math.max(h, surfaceHeight(landSurf, x, z));
+  return h === -Infinity ? terrainH(x, z) : h;
+}
+function releaseGroundSurf() { landSurf = null; LANDSUB = null; }
 /* The ground layers lie within their tol of the ground (subTris: 0.35 m), so above a grid DEEP under it. A triangle
    that got as small as subTris cuts (TERR.mt: 3 m on the 5 m grid) can dip deeper under a sharp edge: the grid is
    lowered under it, on the nodes of the cells it touches, by what it dips deeper (dip: per node of the height grid, in
@@ -279,7 +278,8 @@ async function buildGround() {
   }
   const nv = land.v;
   await rest(); const lm = land.mesh(M_LAND); if (lm) { lm.geometry.setAttribute('aGrp', new THREE.BufferAttribute(grpN.slice(0, nv), 1, true)); lm.renderOrder = -40; lm.frustumCulled = false; lm.receiveShadow = true; scene.add(lm); }
-  buildGroundSurf();   // the drawn ground as a height field, for the paving laid on it (src/world/streets.js)
+  if (BASESUB) baseSurf = surfaceIndex(BASESUB);
+  if (LANDSUB) landSurf = surfaceIndex(LANDSUB);
   // before the ground colour layers: the bank writes depth, so the grass drawn over it hides the bank behind a hummock
   const bm = bank.mesh(matBank); if (bm) { bm.renderOrder = -55; bm.frustumCulled = false; scene.add(bm); }
   wet.forEach(([wp, wi], k) => {
@@ -302,6 +302,54 @@ async function buildGround() {
    houses and the trees behind show through its slopes. A piece more than DIP_MAX under the ground lowers nothing: it is
    buried, and the grass over it is what is seen there. */
 const DIP_MAX = 1.5;
+/* In a hollow a base triangle can bridge 0.35 m above the terrain. Compare the actual planes of the base
+   and road over their overlap: the largest height difference is at a corner of the clipped polygon, sometimes
+   halfway along a long road edge. Clip in x,z carrying the excess height with each corner. A triangle clipped
+   by three half-planes has at most six corners; reuse the buffers for the whole city. */
+const clipA = new Float64Array(18), clipB = new Float64Array(18);
+function clipEdge(src, dst, n, x, z, dx, dz) {
+  let m = 0, j = n - 3, prev = dx * (src[j + 1] - z) - dz * (src[j] - x);
+  for (let i = 0; i < n; i += 3) {
+    const cur = dx * (src[i + 1] - z) - dz * (src[i] - x);
+    if ((prev < 0) !== (cur < 0)) {
+      const t = prev / (prev - cur);
+      for (let k = 0; k < 3; k++) dst[m++] = src[j + k] + t * (src[i + k] - src[j + k]);
+    }
+    if (cur >= 0) { dst[m++] = src[i]; dst[m++] = src[i + 1]; dst[m++] = src[i + 2]; }
+    j = i; prev = cur;
+  }
+  return m;
+}
+function clearSurface(ax, az, ya, bx, bz, yb, cx, cz, yc) {
+  const det = (bx - ax) * (cz - az) - (bz - az) * (cx - ax);
+  if (Math.abs(det) < 1e-9) return;
+  const sign = Math.sign(det), gx = ((yb - ya) * (cz - az) - (yc - ya) * (bz - az)) / det;
+  const gz = ((yc - ya) * (bx - ax) - (yb - ya) * (cx - ax)) / det;
+  const { D, H, T, idx, cnt, NX, NZ, S } = baseSurf;
+  const x0 = Math.min(ax, bx, cx), z0 = Math.min(az, bz, cz), x1 = Math.max(ax, bx, cx), z1 = Math.max(az, bz, cz);
+  const i0 = Math.max(0, Math.floor((x0 + HX) / S)), i1 = Math.min(NX - 1, Math.floor((x1 + HX) / S));
+  const j0 = Math.max(0, Math.floor((z0 + HY) / S)), j1 = Math.min(NZ - 1, Math.floor((z1 + HY) / S));
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+    const cell = j * NX + i;
+    for (let q = cnt[cell]; q < cnt[cell + 1]; q++) {
+      const t = idx[q], k = t * 10;
+      if (x1 < D[k + 6] || z1 < D[k + 7] || x0 > D[k + 8] || z0 > D[k + 9]) continue;
+      for (let w = 0; w < 3; w++) {
+        const x = D[k + 2 * w], z = D[k + 2 * w + 1];
+        clipA[3 * w] = x; clipA[3 * w + 1] = z;
+        clipA[3 * w + 2] = H[T[3 * t + w]] - ya - gx * (x - ax) - gz * (z - az) - (TOP_CLEAR - 0.05);
+      }
+      if (Math.max(clipA[2], clipA[5], clipA[8]) <= 0) continue;
+      let n = clipEdge(clipA, clipB, 9, ax, az, sign * (bx - ax), sign * (bz - az));
+      if (n) n = clipEdge(clipB, clipA, n, bx, bz, sign * (cx - bx), sign * (cz - bz));
+      if (n) n = clipEdge(clipA, clipB, n, cx, cz, sign * (ax - cx), sign * (az - cz));
+      let d = 0;
+      for (let p = 2; p < n; p += 3) d = Math.max(d, clipB[p]);
+      if (d <= 0 || d > DIP_MAX) continue;
+      for (let w = 0; w < 3; w++) { const v = T[3 * t + w]; VLOW[v] = Math.max(VLOW[v], d); }
+    }
+  }
+}
 async function groundDepth() {
   if (!TERR.on) return;
   const nx = TERR.nx, nz = TERR.nz, s = TERR.s, H = terrainH, m = 4, list = [], S = [];
@@ -313,37 +361,8 @@ async function groundDepth() {
   const lower = (x0, z0, x1, z1, d) => {
     for (let j = Math.max(0, Math.floor((z0 - TERR.z0) / s)), j1 = Math.min(nz - 1, Math.ceil((z1 - TERR.z0) / s)); j <= j1; j++)
       for (let i = Math.max(0, Math.floor((x0 - TERR.x0) / s)), i1 = Math.min(nx - 1, Math.ceil((x1 - TERR.x0) / s)); i <= i1; i++) if (DIP[j * nx + i] < d) DIP[j * nx + i] = d; };
-  /* The top grid is the base ground lowered TOP_CLEAR (terrainDepth), and the base ground keeps only within 0.35 m of the
-     heights (subTris): over a shallow hollow its chord can stand more than TOP_CLEAR above a street that follows the
-     heights, and the grid then hides the asphalt. The roundabouts are drawn as true circles (src/world/roundabouts.js),
-     off the lines of OSM, and at Kandavas iela the grass covered the mouth of an approach. Round each ring (RING_AREAS)
-     the base triangle under the corners and the middle of every street triangle is found; where its chord stands more
-     than TOP_CLEAR - 0.05 above the street, the corners of that base triangle go down by the difference in the top grid
-     (VLOW), up to DIP_MAX. Only there: under every street of the city the look-up would cost seconds of loading. */
-  const BF = BASESUB && RING_AREAS.length ? BASESUB.flat : null, BT = BASESUB ? BASESUB.tris : null, BC = 16, bKey = (x, z) => Math.floor((x + 8192) / BC) * 2048 + Math.floor((z + 8192) / BC);
+  if (baseSurf) VLOW = new Float32Array(baseSurf.H.length);
   const nearRing = (x0, z0, x1, z1) => { for (const [x, z, r] of RING_AREAS) if (x1 > x - r && x0 < x + r && z1 > z - r && z0 < z + r) return true; return false; };
-  let BH = null; const BCELL = new Map();
-  if (BF) {
-    VLOW = new Float32Array(BF.length >> 1); BH = new Float32Array(BF.length >> 1);
-    for (let t = 0; t < BT.length; t += 3) {
-      if ((t & 16383) === 0 && due()) await pause();
-      const a = BT[t], b = BT[t + 1], c = BT[t + 2];
-      const x0 = Math.min(BF[2 * a], BF[2 * b], BF[2 * c]), x1 = Math.max(BF[2 * a], BF[2 * b], BF[2 * c]), z0 = Math.min(BF[2 * a + 1], BF[2 * b + 1], BF[2 * c + 1]), z1 = Math.max(BF[2 * a + 1], BF[2 * b + 1], BF[2 * c + 1]);
-      if (!nearRing(x0, z0, x1, z1)) continue;
-      for (const v of [a, b, c]) if (!BH[v]) BH[v] = H(BF[2 * v], BF[2 * v + 1]) || 1e-6;
-      const i0 = Math.floor((x0 + 8192) / BC), i1 = Math.floor((x1 + 8192) / BC), j0 = Math.floor((z0 + 8192) / BC), j1 = Math.floor((z1 + 8192) / BC);
-      for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const k = i * 2048 + j; let l = BCELL.get(k); if (!l) BCELL.set(k, l = []); l.push(t); }
-    }
-  }
-  // the base triangle under (x, z) and the height of its chord there, into CH ([t, h]); false where there is none
-  const CH = [0, 0];
-  const chordAt = (x, z) => { const l = BCELL.get(bKey(x, z)); if (!l) return false;
-    for (let q = 0; q < l.length; q++) { const t = l[q], a = BT[t], b = BT[t + 1], c = BT[t + 2], ax = BF[2 * a], az = BF[2 * a + 1];
-      const ux = BF[2 * b] - ax, uz = BF[2 * b + 1] - az, vx = BF[2 * c] - ax, vz = BF[2 * c + 1] - az, den = ux * vz - uz * vx; if (Math.abs(den) < 1e-9) continue;
-      const s = ((x - ax) * vz - (z - az) * vx) / den, r = (ux * (z - az) - uz * (x - ax)) / den; if (s < -1e-6 || r < -1e-6 || s + r > 1 + 1e-6) continue;
-      CH[0] = t; CH[1] = BH[a] + (BH[b] - BH[a]) * s + (BH[c] - BH[a]) * r; return true; }
-    return false; };
-  const SAMP = [0, 0, 1, 0, 0, 1, 1 / 3, 1 / 3];
   for (const o of list) {
     const A = o.geometry.attributes.position.array, I = o.geometry.index.array, e = o.matrixWorld.elements, ox = e[12], oy = e[13], oz = e[14];
     for (let t = 0; t < I.length; t += 3) {
@@ -351,9 +370,9 @@ async function groundDepth() {
       const a = 3 * I[t], b = 3 * I[t + 1], c = 3 * I[t + 2], ax = A[a] + ox, az = A[a + 2] + oz, bx = A[b] + ox, bz = A[b + 2] + oz, cx = A[c] + ox, cz = A[c + 2] + oz;
       if (inPatch(Math.min(ax, bx, cx), Math.min(az, bz, cz), Math.max(ax, bx, cx), Math.max(az, bz, cz))) continue;
       const ya = A[a + 1] + oy + H(ax, az), yb = A[b + 1] + oy + H(bx, bz), yc = A[c + 1] + oy + H(cx, cz);
-      if (BF && nearRing(Math.min(ax, bx, cx), Math.min(az, bz, cz), Math.max(ax, bx, cx), Math.max(az, bz, cz))) for (let k = 0; k < 8; k += 2) { const u = SAMP[k], v = SAMP[k + 1], x = ax + (bx - ax) * u + (cx - ax) * v, z = az + (bz - az) * u + (cz - az) * v;
-        if (!chordAt(x, z)) continue; const d = CH[1] - (ya + (yb - ya) * u + (yc - ya) * v) - (TOP_CLEAR - 0.05); if (d <= 0 || d > DIP_MAX) continue;
-        for (let w = 0; w < 3; w++) { const vi = BT[CH[0] + w]; if (VLOW[vi] < d) VLOW[vi] = d; } }
+      // Also keep the paving and islands clear at roundabouts, as before.
+      if (baseSurf && (o.material === M_ASPH || nearRing(Math.min(ax, bx, cx), Math.min(az, bz, cz), Math.max(ax, bx, cx), Math.max(az, bz, cz))))
+        clearSurface(ax, az, ya, bx, bz, yb, cx, cz, yc);
       const gap = (u, v) => H(ax + (bx - ax) * u + (cx - ax) * v, az + (bz - az) * u + (cz - az) * v) - ya - (yb - ya) * u - (yc - ya) * v;
       if (Math.max(gap(0.5, 0), gap(0.5, 0.5), gap(0, 0.5), gap(1 / 3, 1 / 3)) < TOP_CLEAR - 0.15) continue;
       // pieces: x, z and the ribbon's height at their corners, halved across the longest side down to a cell
@@ -373,6 +392,7 @@ async function groundDepth() {
       }
     }
   }
+  baseSurf = null;
   await rest(); await terrainDepth(DIP); VLOW = null;
 }
 
