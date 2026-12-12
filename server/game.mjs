@@ -21,6 +21,8 @@ import { CAR_SPEC, ENTER_R, RUN, bodyRay, inBody, isCarKind, seatOf, settleParke
 const HX = 3500, HY = 3500;   // the city: a square of 7 × 7 km round the origin (hx, hy of citydata.js, cut by tools/crop-city.js)
 const num = (v, lim) => (typeof v === 'number' && isFinite(v) ? Math.max(-lim, Math.min(lim, v)) : 0);
 const okWeapon = w => Number.isInteger(w) && w >= 0 && w < WEAPONS.length;
+// how far the bots hear (bots.mjs SEE): a gunshot, the launcher's thump, a blast
+const SEE_HEAR = { shot: 150, gl: 110, blast: 220 };
 export const MUZZLE = 0.6;   // the barrel stands this far along the ray from the eye; a wall nearer rests the muzzle on it (keep src/game/mp.js in step)
 // the metres a bullet covers in dt seconds of flight from the geometric distance s0: the drag slows it (v(s) = v0·e^(−k·s),
 // combat.mjs), and every punched wall cuts the speed by its factor at the exit face (the chord spent of the budget).
@@ -52,6 +54,9 @@ export function createGame(opts) {
   // the day of the game (daycycle.mjs): its length; null — no clock, the page keeps the time of day it has
   const DAY = opts.day ? { len: Math.max(60000, +opts.day.len || DAY_MS), off: +opts.day.offset || 0 } : null;   // off: the midnight of this server, with its match
   const dayNow = () => DAY && { f: +dayPhase(now(), DAY.len, DAY.off).toFixed(6), len: DAY.len };
+  // the light the bots see by (bots.mjs SEE): 1 by day, 0.75 at sunrise and sunset, down to 0.45 at night — the server's
+  // day, or the fixed time of day of the training (opts.light); no clock and none given: the day
+  const lightNow = () => { if (opts.light != null) return opts.light; if (!DAY) return 1; const s = Math.sin((dayPhase(now(), DAY.len, DAY.off) - 0.25) * 2 * Math.PI); return Math.max(0.45, Math.min(1, 0.75 + s * 1.5)); };
   let nextId = 1, roundOver = false, nextNade = 1, nextBid = 1;
   const nades = new Map(), bullets = new Map(), zones = new Map(), timers = [];   // zones: the smoke screens and the burning patches left by the special grenades
   // the arena: its bases stood on something walkable; without an arena bots roam round the square
@@ -230,7 +235,7 @@ export function createGame(opts) {
       if ([...players.values()].some(q => !q.bot && q !== p && q.joined && Math.hypot(q.x - b.x, q.z - b.z) < SPAWN.seen)) continue;
       const [x, z, yaw] = fieldArena() ? basePoint(b) : areaPoint(b);
       b.x = x; b.z = z; b.y = world.ground(x, z) + 1.7; b.eye = 1.7; b.yaw = yaw; b.fallTop = b.y; b.hist.length = 0;
-      k.vy = 0; k.fallTop = 0; k.kx = k.kz = 0; k.path = null; k.cover = null; k.alertCover = null; k.lastSeen = null; k.alert = null; k.crouch = false;
+      k.vy = 0; k.fallTop = 0; k.kx = k.kz = 0; k.lad = null; k.gl = null; k.path = null; k.cover = null; k.alertCover = null; k.lastSeen = null; k.alert = null; k.crouch = false;
       all({ t: 'alive', id: b.id });   // the page drops its interpolation of the bot: it stands at the new spot at once
     }
   }
@@ -238,7 +243,7 @@ export function createGame(opts) {
     if (p.bot && p.bot.pilgrim && (!holy || p.bot.pilgrim !== holy.id)) p.bot.pilgrim = 0;   // the race is over: the pilgrim is a bot of the city again
     if (p.drive) releaseCar(p);   // put somewhere else while at the wheel: the car stays where it was
     if (exact) { /* as given */ } else if (fieldArena()) [x, z, yaw] = basePoint(p); else if (p.bot) [x, z, yaw] = p.bot.pilgrim ? hillSpot(p) : areaPoint(p);   // a pilgrim of the race comes back by the hill
-    p.x = num(x, HX); p.z = num(z, HY); p.y = p.bot ? world.ground(p.x, p.z) + 1.7 : 1.7; p.yaw = num(yaw, 10); p.pitch = 0; p.hp = R.hp; p.alive = true; p.protectUntil = now() + R.protectMs; p.t = now(); p.free = true; p.hist.length = 0; if (!p.kitted) newKit(p); p.eye = 1.7; p.fallTop = p.y; if (p.bot) { p.bot.vy = 0; p.bot.fallTop = 0; }
+    p.x = num(x, HX); p.z = num(z, HY); p.y = p.bot ? world.ground(p.x, p.z) + 1.7 : 1.7; p.yaw = num(yaw, 10); p.pitch = 0; p.hp = R.hp; p.alive = true; p.protectUntil = now() + R.protectMs; p.t = now(); p.free = true; p.hist.length = 0; if (!p.kitted) newKit(p); p.eye = 1.7; p.fallTop = p.y; if (p.bot) { p.bot.vy = 0; p.bot.fallTop = 0; p.bot.lad = null; p.bot.gl = null; }
     p.mag = WEAPONS.map(w => w.mag); p.reserve = RESERVE.slice(); p.reloadDone = 0; p.lastMed = 0;
     refill(p, 'med'); refill(p, 'nade'); refill(p, 'smoke'); refill(p, 'napalm');   // the kits and grenades stored in the pack top the ready belt up at once
     send(p, { t: 'spawn', x: p.x, z: p.z, yaw: p.yaw, hp: p.hp, nades: p.nades, smokes: p.smokes, napalms: p.napalms, mag: p.mag, reserve: p.reserve, meds: p.meds, sights: looseSights(p), attach: p.attach, loadout: p.loadout, pack: p.pack, issued: p.issued }); all({ t: 'alive', id: p.id });   // a living body keeps what it carries; after a death it comes up with the free kit (newKit)
@@ -341,6 +346,7 @@ export function createGame(opts) {
     if (n.kind === 'smoke' || n.kind === 'napalm') { layZone(n); return; }
     // the frag's blast, or the smaller one of the launcher's round (GL): its reach, its blow, its push, its line in the kill feed
     const K = n.kind === 'gl' ? GL : NADE, W = n.kind === 'gl' ? W_GL : W_NADE;
+    brain.noise(players.get(n.by) || null, n.p[0], n.p[1], n.p[2], SEE_HEAR.blast);   // a blast is heard far: the bots turn to it
     // under water (n.wet): the page throws a column of water (w: the surface) and the water takes the fragments — no blow
     all({ t: 'boom', id: n.id, x: n.p[0], y: n.p[1], z: n.p[2], w: n.wet ? +n.ws.toFixed(2) : undefined, k: n.kind === 'gl' ? 'gl' : undefined });
     if (roundOver || n.wet) return; const thrower = players.get(n.by);
@@ -681,6 +687,7 @@ export function createGame(opts) {
     if (t0 < p.reloadDone) return;   // still reloading
     if (p.mag[wi] <= 0) { if (p.bot) beginReload(p, wi, t0); return; }   // a bot reloads by itself; a player asks with 'reload'
     p.mag[wi]--; p.lastShot = t0;
+    brain.noise(p, p.x, p.y, p.z, W.launcher ? SEE_HEAR.gl : SEE_HEAR.shot);   // the bots round about hear it (bots.mjs)
     if (W.launcher) { launch(p, rays[0], t0); return; }   // the grenade launcher: a round, not a bullet
     advanceBullets(t0);   // land the bullets already in the air before loosing new ones
     const eye = [p.x, p.y, p.z], out = [];
@@ -878,7 +885,7 @@ export function createGame(opts) {
   }
   // ---- bots
   const enemyBase = () => { const A = fieldArena(); if (!A) return null; const pts = A.bases.flat(); return pts[Math.floor(Math.random() * pts.length)]; };   // any base point: the spawns are everybody's
-  const brain = createBrain({ players, now, world, get area() { return siegeFight() ? SIEGE_AREA : (fieldArena() || area); }, areaOf: p => (siegeFight() ? SIEGE_AREA : fieldArena() || (onHill(p) ? HILL_AREA : area)), get field() { return !fieldArena(); }, get areaRev() { return areaRev; }, WEAPONS, R, shoot, throwNade, spawn, fall, roundOver: () => roundOver, enemyBase, reload: beginReload, equip, get items() { return items; }, get zones() { return zones; }, get cargo() { return cargo; }, get holy() { return holy; }, holyUnit: p => unitOf(p), speedMul: p => speedMul(p), ally: (a, b) => ally(a, b), get siege() { return siegeFight() ? siege : null; }, get dome() { return siege && siege.phase === 'prep' ? { cx: SIEGE.cx, cz: SIEGE.cz, r: SIEGE.domeR } : null; }, get storm() { return stormFight() ? { ...storm.cur, next: storm.phase === 'play' ? storm.to : null } : null; } });   // the safe circle and the next one: the bots roam towards where the storm is going   // items and cargo are declared below: getters read them once the game is built; storm: the safe circle the bots run into
+  const brain = createBrain({ players, now, world, get area() { return siegeFight() ? SIEGE_AREA : (fieldArena() || area); }, areaOf: p => (siegeFight() ? SIEGE_AREA : fieldArena() || (onHill(p) ? HILL_AREA : area)), get field() { return !fieldArena(); }, get areaRev() { return areaRev; }, WEAPONS, R, shoot, throwNade, spawn, fall, roundOver: () => roundOver, enemyBase, reload: beginReload, equip, light: () => lightNow(), get items() { return items; }, get zones() { return zones; }, get cargo() { return cargo; }, get holy() { return holy; }, holyUnit: p => unitOf(p), speedMul: p => speedMul(p), ally: (a, b) => ally(a, b), get siege() { return siegeFight() ? siege : null; }, get dome() { return siege && siege.phase === 'prep' ? { cx: SIEGE.cx, cz: SIEGE.cz, r: SIEGE.domeR } : null; }, get storm() { return stormFight() ? { ...storm.cur, next: storm.phase === 'play' ? storm.to : null } : null; } });   // the safe circle and the next one: the bots roam towards where the storm is going   // items and cargo are declared below: getters read them once the game is built; storm: the safe circle the bots run into
   let botN = 0;
   function addBot(level) {
     if (players.size >= MAX) return null;
@@ -1312,7 +1319,7 @@ export function createGame(opts) {
       if (!unseen(x, z, 200)) continue;
       if (!wanted) p.bot.pilgrim = 0;
       spawn(p, x, z, yaw, true);
-      const b = p.bot; b.path = null; b.target = 0; b.cover = null; b.alertCover = null; b.lastSeen = null; b.alert = null; b.hurtFrom = null;
+      const b = p.bot; b.path = null; b.target = 0; b.cover = null; b.alertCover = null; b.lastSeen = null; b.alert = null; b.hurtFrom = null; b.lad = null; b.gl = null; b.heard = null;
     }
   }
   function stepHoly(t) {

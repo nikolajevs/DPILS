@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { makePhysics } from './physics.mjs';
+import { foliageFromData } from './foliage.mjs';
 import { footprintHoles } from '../src/buildings/passage-holes.mjs';
 import { detailAt, detailTiles, terrainDetail, terrainHeights } from '../src/world/terrain-code.mjs';
 import { waterAtRaster, waterRaster } from '../src/world/water-mask.mjs';
@@ -49,6 +50,11 @@ export function loadWorld() {
   // a point inside the outline but in a hole (a courtyard, a passage) is open, as in the page's buildingAt (src/world/data.js)
   function buildingAt(x, z, y = 1) { const l = grid.get(cell(x, z)); if (!l) return null; for (const b of l) { const bb = b.bb; if (x >= bb[0] && x <= bb[2] && z >= bb[1] && z <= bb[3] && y >= (b.base || 0) && pip(x, z, b.ring) && !(b.holes && b.holes.some(h => pip(x, z, h)))) return b; } return null; }
   const phys = makePhysics(buildingAt, (x, z, y) => archTraceGround(x, z, y, ground(x, z)), water);
-  console.log(`world: ${B.length} buildings (${nHoles} courtyards and passages open), ${wpolys.length} waters, ${q.length} ground points${D ? ` and ${D.n} tiles of 1 m detail` : ''}, ${Date.now() - t0} ms`);
-  return { ...phys, ground, buildingAt, water, waterAt, count: B.length };
+  // the greenery the bots look through (foliage.mjs) and the fire ladders they climb (ladders.js, tools/ladders.js)
+  const glob = (f, k) => { try { const s = read(f); return JSON.parse(s.slice(s.indexOf('window.' + k + ' = ') + k.length + 10).replace(/;\s*$/, '')); } catch (e) { console.log(`world: no ${f} (${e.message})`); return null; } };
+  const foliage = foliageFromData(C, glob('lidar-trees.js', 'LIDAR_TREES'), glob('parks.js', 'PARKS'), ground);
+  const LD = glob('ladders.js', 'LADDERS') || [], ladders = [];
+  for (let i = 0; i + 7 < LD.length; i += 8) ladders.push({ x: LD[i], z: LD[i + 1], nx: LD[i + 2], nz: LD[i + 3], g: LD[i + 4], wt: LD[i + 5], yr: LD[i + 6], pitched: !!LD[i + 7] });
+  console.log(`world: ${B.length} buildings (${nHoles} courtyards and passages open), ${wpolys.length} waters, ${q.length} ground points${D ? ` and ${D.n} tiles of 1 m detail` : ''}, ${foliage.count} crowns, ${foliage.hedges} hedges, ${foliage.areas} green areas, ${ladders.length} ladders, ${Date.now() - t0} ms`);
+  return { ...phys, ground, buildingAt, water, waterAt, foliage, ladders, count: B.length };
 }

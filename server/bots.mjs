@@ -8,23 +8,47 @@
    cover when hurt or reloading a slow gun, crouches behind the wall and peeks out, chases an enemy that broke the line
    of sight to where it was last seen, turns on an unseen attacker that hit it, picks up the kits and ammo it needs,
    reloads when safe, throws a grenade at a cluster and a napalm at an enemy who sits still, keeps out of the fire
-   and comes back after the death by itself. */
-import { AMMO_BOX, FALL, HIT, INV, NADE, NADE_STEP, NAPALM, SIEGE, SMOKE, ammoKey, bulletDrop, fireHeat, smokeCore, smokeDepth } from './combat.mjs';
+   and comes back after the death by itself.
+   It notices as a man does, not at once (SEE below): it sees sharp only where it looks, a little to the sides, nothing
+   behind and seldom above the eaves; what it looks at it takes in over a time that grows with the distance, faster
+   for a body that runs or shoots, slower for one that crouches or holds still, in the dark, half behind a wall or in
+   the leaves (foliage.mjs: a bush, a hedge, a crown, the woods hide without stopping a bullet). A half-noticed shape
+   makes it stop and look; a shot or running feet it hears turn it round. Roaming, it glances about. A marksman climbs a
+   fire ladder (ladders.js at the root, the page's own list in the training) onto a flat roof, holds its edge crouched
+   for a while and climbs down; and a bot of the normal and hard levels fires the RG-6 grenade launcher at an enemy on
+   a roof, in a bunch, sitting still or gone behind cover — aimed by the launcher's own flight. */
+import { AMMO_BOX, FALL, GL, HIT, INV, NADE, NADE_STEP, NAPALM, SIEGE, SMOKE, ammoKey, bulletDrop, fireHeat, smokeCore, smokeDepth } from './combat.mjs';
 const NAMES = ['Андрис', 'Янис', 'Артур', 'Лиена', 'Виктор', 'Ольга', 'Эдгар', 'Дайна', 'Максим', 'Илзе', 'Роман', 'Кристап', 'Анна', 'Игорь', 'Мартиньш', 'Светлана'];
 // sigma: the aim error in radians — tuned for the small hitboxes (a torso half a metre wide, a head 0.36 m), so the
 // error is about half of what it was against the old metre-wide capsule; head: the share of shots aimed at the head
+// notice: how quickly it takes in what it sees (SEE); gl: its will to fire the grenade launcher; roof: to climb onto one
 export const LEVELS = {
-  easy: { react: 0.75, sigma: 0.018, turn: 3.2, burst: [2, 3], pause: 0.9, sight: 70, nades: 0, head: 0.4 },
-  normal: { react: 0.4, sigma: 0.008, turn: 6, burst: [3, 5], pause: 0.55, sight: 100, nades: 0.003, head: 0.2 },
-  hard: { react: 0.2, sigma: 0.004, turn: 10, burst: [4, 8], pause: 0.3, sight: 130, nades: 0.006, head: 0.1 },
+  easy: { react: 0.75, sigma: 0.018, turn: 3.2, burst: [2, 3], pause: 0.9, sight: 70, nades: 0, head: 0.4, notice: 0.6, gl: 0, roof: 0.4 },
+  normal: { react: 0.4, sigma: 0.008, turn: 6, burst: [3, 5], pause: 0.55, sight: 100, nades: 0.003, head: 0.2, notice: 1, gl: 0.6, roof: 1 },
+  hard: { react: 0.2, sigma: 0.004, turn: 10, burst: [4, 8], pause: 0.3, sight: 130, nades: 0.006, head: 0.1, notice: 1.45, gl: 1, roof: 1.3 },
 };
+/* The noticing. aware (0…1, per enemy) grows while the bot sees him by rate = exposure · view · motion · light · notice /
+   (base + perM · distance) a second and fades by forget a second when it does not; at 1 he is noticed (the target,
+   after the reaction time of the level). exposure: the share of the body the eye has a free line to — head, chest and
+   legs, each through the leaves by exp(−τ), a crouch the smaller; view: 1 within fov of where it looks, side out to
+   side (more for a moving body), nothing behind; a body more than up above the eye's level (a roof, a window) is
+   taken in by upK. A known target is held while keep of him shows, wherever he goes round the bot.
+   A shot is heard far (game.mjs SEE_HEAR: a launcher's thump nearer, a blast farther), its place guessed with hearErr of the distance;
+   running feet to stepRun, walking ones to stepWalk. */
+const SEE = { fov: 0.9, side: 1.75, sideK: 0.28, up: 0.42, upK: 0.3, base: 0.3, perM: 0.024, forget: 0.22, keep: 0.1, flashMs: 1200,
+  hearErr: 0.14, stepRun: 14, stepWalk: 4.5 };   // how far a shot is heard: SEE_HEAR of game.mjs
+// the climb: the player's own speeds on a fire ladder (src/game/player.js CLIMB), the body 0.6 m off the wall (STAND)
+const CLIMB = { up: 2.4, down: 3.4, over: 0.55, stand: 0.6, cool: [40000, 90000], hold: [35000, 80000] };
+// the roles that like a roof: the chance a route out of a fight goes up a ladder instead (by the favourite gun)
+const ROOF_ROLE = [0.25, 0.02, 0.6, 0.04, 0.2, 0.14, 0.16, 0.16];
 const rnd = (a, b) => a + Math.random() * (b - a), gauss = () => { let s = 0; for (let i = 0; i < 4; i++) s += Math.random(); return (s - 2) * 1.7; };
 // the server holds up to 64 players and the name list is shorter: past the first cycle a number keeps the names
 // unique ("Андрис 2 (бот)"), so addBot never loops forever looking for a free one
 export const botName = i => NAMES[i % NAMES.length] + (i < NAMES.length ? '' : ' ' + (1 + (i / NAMES.length | 0))) + ' (бот)';
 
 // ---- the guns and how each is fought (indices of WEAPONS: 0 rifle, 1 shotgun, 2 sniper, 3 pistol, 4 machine gun,
-// 5 M4A1, 6 SCAR-L, 7 AR-15; 8, the RG-6 grenade launcher, is the players' alone — selectWeapon skips it)
+// 5 M4A1, 6 SCAR-L, 7 AR-15; 8, the RG-6 grenade launcher, is no gun for the distance — selectWeapon skips it, the
+// bot takes it up for a reason of its own: glWant below)
 // want: the distance the gun likes to keep; core: where it is at its best; outer: past this it is a poor choice.
 const WANT = [28, 8, 90, 14, 55, 26, 32, 45];
 const CORE = [[12, 90], [0, 14], [60, 250], [4, 25], [25, 90], [10, 85], [12, 95], [20, 140]];
@@ -158,7 +182,7 @@ export function createBrain(g) {
     if (!p.loadout.includes(p.wep)) g.equip(p, p.wep);
     let best = -1, bs = -1;
     for (let w = 0; w < g.WEAPONS.length; w++) {
-      if (!ammo(w) || g.WEAPONS[w].launcher) continue;   // the grenade launcher (RG-6) is the players' alone: the bots fight with the guns
+      if (!ammo(w) || g.WEAPONS[w].launcher) continue;   // the grenade launcher (RG-6) is taken up for its own reasons (glWant), not by the distance
       const s = fit(w, dist) * (w === b.role ? 2 : 1) * (w === p.wep ? 1.2 : 1);
       if (s > bs) { bs = s; best = w; }
     }
@@ -240,43 +264,237 @@ export function createBrain(g) {
     for (const h of [0.75, 0.375]) { const c = best; if (c != null) { tryAt(Math.max(NADE.minSpeed, c - h)); tryAt(Math.min(NADE.maxSpeed, c + h)); } }
     return best == null ? null : { sp: best, d: bd };
   }
-  function visible(p, q, cores = smokeCores(g.now())) {
-    const dx = q.x - p.x, dz = q.z - p.z, dy = (q.y - 0.5) - p.y, d = Math.hypot(dx, dy, dz);
-    return d < b0(p).sight && world.freePath([p.x, p.y, p.z], [dx / d, dy / d, dz / d], d) >= d - 1.5 && !smoked(cores, p.x, p.y, p.z, q.x, q.y - 0.5, q.z) ? d : 0;
+  // ---- the noticing (SEE above) ----
+  const light = () => (g.light ? g.light() : 1);   // 1 by day, lower at dusk and at night (game.mjs lightNow)
+  // the speed of a body over the last quarter second or so, from its history ([t, x, y, z, eye, yaw])
+  function speedOf(q, now) {
+    const h = q.hist; if (!h || h.length < 2) return 0;
+    const a = h[h.length - 1]; if (now - a[0] > 700) return 0;   // no news of him for a while: he stands
+    let b = h[h.length - 2];
+    for (let i = h.length - 2; i >= 0; i--) { b = h[i]; if (a[0] - b[0] >= 200) break; }
+    const dt = (a[0] - b[0]) / 1000; return dt > 0.03 ? Math.hypot(a[1] - b[1], a[3] - b[3]) / dt : 0;
+  }
+  // the share of q that the eye of p has a free line to (0…1): the head, the chest and, standing, the legs, each seen
+  // through the leaves by exp(−τ); a smoke screen hides the point. quick: stop once a known target shows enough
+  function exposure(p, q, cores, quick) {
+    const eye = [p.x, p.y, p.z], ce = q.eye || 1.7, crouch = ce < 1.5, feet = q.y - ce, F = world.foliage;
+    const pts = crouch ? [[q.y - 0.1, 0.45], [q.y - 0.5, 0.55]] : [[q.y - 0.12, 0.3], [q.y - 0.62, 0.45], [feet + 0.55, 0.25]];
+    let e = 0;
+    for (const [y, w] of pts) {
+      const dx = q.x - p.x, dy = y - p.y, dz = q.z - p.z, d = Math.hypot(dx, dy, dz);
+      if (d < 0.5) { e += w; continue; }
+      if (world.freePath(eye, [dx / d, dy / d, dz / d], d) < d - 1) continue;
+      if (smoked(cores, p.x, p.y, p.z, q.x, y, q.z)) continue;
+      e += w * (F ? Math.exp(-F.depth(eye, [q.x, y, q.z])) : 1);
+      if (quick && e >= SEE.keep * 2) break;
+    }
+    return e * (crouch ? 0.75 : 1);
+  }
+  // a sound the bot heard at (x, y, z): it turns that way and may go to see. err: how far off its guess may be
+  function hearAt(p, x, y, z, err, now) {
+    const b = p.bot; if (b.target || (b.heard && now - b.heard.at < 400)) return;
+    b.heard = { x: x + gauss() * err * 0.6, y, z: z + gauss() * err * 0.6, at: now };
+  }
+  // a shot, a launcher's thump or a blast at (x, y, z), heard to r metres by the bots not on the side of src
+  function noise(src, x, y, z, r) {
+    const now = g.now();
+    for (const p of g.players.values()) {
+      if (!p.bot || !p.alive || p === src || (src && g.ally(p, src))) continue;
+      const d = Math.hypot(x - p.x, z - p.z); if (d > r) continue;
+      hearAt(p, x, y, z, d * SEE.hearErr, now);
+    }
   }
   const b0 = p => LEVELS[p.bot.level] || LEVELS.normal;
   const safeReload = (p, now) => { if (g.reload && p.reloadDone <= now && p.mag[p.wep] < g.WEAPONS[p.wep].mag * 0.4 && spare(p, p.wep) > 0) g.reload(p, p.wep, now); };
+
+  // ---- the fire ladders and the roofs ----
+  // world.ladders: the page's own list in the training (src/game/local.js), ladders.js on the server (server/world.mjs).
+  // The flat roofs only, in cells of 64 m, each with the house behind its top (the roof a bot walks on)
+  let LADS = null, ladSrc = null;
+  function ladders() {
+    const src = typeof world.ladders === 'function' ? world.ladders() : world.ladders;
+    if (src !== ladSrc || (LADS && src && LADS.n !== src.length)) { ladSrc = src; LADS = null; }
+    if (LADS || !src || !src.length) return LADS;
+    const grid = new Map();
+    for (const L of src) {
+      if (L.pitched || !(L.wt - L.g > 5)) continue;
+      const bld = world.buildingAt(L.x - L.nx * 1.2, L.z - L.nz * 1.2); if (!bld) continue;
+      const k = (Math.floor(L.x / 64) + 2000) * 4096 + Math.floor(L.z / 64) + 2000; let l = grid.get(k); if (!l) grid.set(k, l = []);
+      l.push({ L, bld });
+    }
+    LADS = { grid, n: src.length }; return LADS;
+  }
+  const foot = L => [L.x + L.nx * 1.3, L.z + L.nz * 1.3];   // where the bot stands to take hold of the ladder
+  const topIn = L => [L.x - L.nx * 0.9, L.z - L.nz * 0.9];   // where it steps onto the roof over the parapet
+  const inside = (x, z, bld) => world.buildingAt(x, z) === bld;
+  const onRoof = (x, z, bld) => inside(x, z, bld) && inside(x + 0.7, z, bld) && inside(x - 0.7, z, bld) && inside(x, z + 0.7, bld) && inside(x, z - 0.7, bld);
+  // a ladder for a marksman out of the fight: not in an event, not too soon after the last, by the role's liking; the
+  // nearest free flat roof within 170 m whose foot is in the field
+  function pickLadder(p, now) {
+    const b = p.bot, Lv = b0(p);
+    if (now < (b.ladCool || 0) || g.storm || g.siege || g.holy || g.cargo || g.dome) return null;
+    if (Math.random() >= (ROOF_ROLE[b.role] || 0) * Lv.roof) return null;
+    const LS = ladders(); if (!LS) return null;
+    const busy = new Set(); for (const q of g.players.values()) if (q !== p && q.bot && q.bot.lad) busy.add(q.bot.lad.bld);
+    let best = null, bs = 1e9; const i0 = Math.floor(p.x / 64), j0 = Math.floor(p.z / 64);
+    for (let i = i0 - 3; i <= i0 + 3; i++) for (let j = j0 - 3; j <= j0 + 3; j++) for (const e of LS.grid.get((i + 2000) * 4096 + j + 2000) || []) {
+      const [fx, fz] = foot(e.L), d = Math.hypot(fx - p.x, fz - p.z), s = d * rnd(0.7, 1.3);
+      if (d > 170 || s >= bs || busy.has(e.bld) || !inArea(fx, fz) || !world.walkable(fx, fz)) continue;
+      bs = s; best = e;
+    }
+    return best ? { L: best.L, bld: best.bld, ph: 'go', at: now } : null;
+  }
+  // the rungs and the parapet: up at the climbing speed facing the wall, over the parapet onto the roof (and back), down
+  // again; the page shows the climb by the body's place on the ladder (src/buildings/ladders.js ladderOn). The feet
+  function climbStep(p, dt, now) {
+    const b = p.bot, c = b.lad, L = c.L, sx = L.x + L.nx * CLIMB.stand, sz = L.z + L.nz * CLIMB.stand, [rx, rz] = topIn(L), hand = L.wt - 1.0;
+    b.crouch = false; b.moving = true;
+    if (c.ph === 'up') {
+      p.x = sx; p.z = sz; p.yaw = Math.atan2(L.nx, L.nz);   // facing the wall
+      c.feet = Math.min(hand, c.feet + CLIMB.up * dt);
+      if (c.feet >= hand) { c.ph = 'over'; c.t = 0; }
+    } else if (c.ph === 'over' || c.ph === 'back') {
+      c.t = Math.min(1, c.t + dt / CLIMB.over); const u = c.ph === 'over' ? c.t : 1 - c.t, top = Math.max(L.wt, L.yr) + 0.1;
+      p.x = sx + (rx - sx) * u; p.z = sz + (rz - sz) * u;
+      c.feet = u < 0.5 ? hand + (top - hand) * u * 2 : top + (L.yr - top) * (u - 0.5) * 2;
+      if (c.t >= 1) {
+        if (c.ph === 'over') { c.ph = 'roof'; c.feet = L.yr; c.until = now + rnd(CLIMB.hold[0], CLIMB.hold[1]); c.spot = null; c.leave = 0; }
+        else c.ph = 'down';
+      }
+    } else if (c.ph === 'down') {
+      p.x = sx; p.z = sz; p.yaw = Math.atan2(L.nx, L.nz);
+      c.feet = Math.max(L.g, c.feet - CLIMB.down * dt);
+      if (c.feet <= L.g) { const [fx, fz] = foot(L); p.x = fx; p.z = fz; b.lad = null; b.ladCool = now + rnd(CLIMB.cool[0], CLIMB.cool[1]); b.path = null; return L.g; }
+    }
+    return c.feet;
+  }
+  // a place by the edge of the roof (1.2–3 m in from it), looking out over the field — the best of a few tries
+  function roofSpot(p, c) {
+    const L = c.L, a = cur || g.area, bld = c.bld, [rx, rz] = topIn(L); let best = null, bs = -1e9;
+    const lx = p.bot.lastSeen ? p.bot.lastSeen.x : a.cx, lz = p.bot.lastSeen ? p.bot.lastSeen.z : a.cz;   // the side to watch: where the fight was, else the middle of the field
+    for (let k = 0; k < 40; k++) {
+      const ang = rnd(0, 6.283), r = rnd(2, 32), x = rx + Math.cos(ang) * r, z = rz + Math.sin(ang) * r;
+      if (!onRoof(x, z, bld)) continue;
+      let edge = -1, ed = 1e9;
+      for (let i = 0; i < 8; i++) { const ea = i * 0.7854; for (let s = 1; s <= 6; s += 0.5) if (!inside(x + Math.cos(ea) * s, z + Math.sin(ea) * s, bld)) { if (s < ed) { ed = s; edge = ea; } break; } }
+      if (edge < 0 || ed < 1.2 || ed > 3) continue;
+      const ox = Math.cos(edge), oz = Math.sin(edge), tx = lx - x, tz = lz - z, tl = Math.hypot(tx, tz) || 1, s = (ox * tx + oz * tz) / tl + Math.random() * 0.4;
+      if (s > bs) { bs = s; best = { x, z, yaw: Math.atan2(-ox, -oz) }; }
+    }
+    return best || { x: rx, z: rz, yaw: Math.atan2(L.nx, L.nz) + Math.PI };
+  }
+  // a step on the roof: kept 0.7 m in from its edge where it can be, else anywhere on the roof (by the ladder's top)
+  function roofWalk(p, hx, hz, v, dt) {
+    const b = p.bot, bld = b.lad.bld, want = Math.atan2(hz - p.z, hx - p.x), d = Math.hypot(hx - p.x, hz - p.z);
+    if (d < 0.2) { b.moving = false; return; }
+    const st = Math.min(v * dt, d);
+    for (const ok of [onRoof, inside]) for (const off of [0, 0.5, -0.5, 1, -1, 1.6, -1.6]) {
+      const a = want + off, nx = p.x + Math.cos(a) * st, nz = p.z + Math.sin(a) * st;
+      if (ok(nx, nz, bld)) { p.x = nx; p.z = nz; b.moving = true; return; }
+    }
+    b.moving = false;
+  }
+
+  // ---- the grenade launcher (the RG-6 of WEAPONS) ----
+  const GLW = () => g.WEAPONS.findIndex(W => W.launcher);
+  const glRounds = p => { const w = GLW(); return w < 0 ? 0 : p.mag[w] + spare(p, w); };
+  // where a round fired from p's eye along u strikes, by the server's own flight (physics.mjs stepNade with the round's
+  // gravity and air, game.mjs launch): the point, or null if it flies past maxD first
+  function glStrike(p, u, maxD) {
+    const n = { p: [p.x + u[0] * 0.6, p.y + u[1] * 0.6, p.z + u[2] * 0.6], v: [u[0] * GL.speed, u[1] * GL.speed, u[2] * GL.speed], drag: GL.drag, impact: true };
+    for (let t = 0; t < GL.maxMs; t += NADE_STEP * 1000) {
+      world.stepNade(n, NADE_STEP, GL.g, null);
+      if (n.touch || n.wet) return n.p;
+      if (Math.hypot(n.p[0] - p.x, n.p[2] - p.z) > maxD) return null;
+    }
+    return null;
+  }
+  // the aim that lands the round nearest (tx, ty, tz): straight at it in the turn, the lift swept from a flat shot up
+  // (the flat one taken when it lands close; a higher one clears a low wall or a parapet, or strikes its top beside
+  // him), then refined. A true lob over a house is out of the round's reach: at 76 m/s it would self-destruct in the
+  // air. null if none comes within the blast's reach of him, or the best would go off too near the bot itself
+  function glAim(p, tx, ty, tz) {
+    const dx = tx - p.x, dz = tz - p.z, dh = Math.hypot(dx, dz) || 1, ux = dx / dh, uz = dz / dh, maxD = dh + 25;
+    let best = null, be = 1e9;
+    const tryAt = a => {
+      const u = [ux * Math.cos(a), Math.sin(a), uz * Math.cos(a)], s = glStrike(p, u, maxD); if (!s) return;
+      if (Math.hypot(s[0] - p.x, s[1] - p.y, s[2] - p.z) < GL.radius + 4) return;   // not into the bot's own blast (nor a dud at the muzzle)
+      const e = Math.hypot(s[0] - tx, (s[1] - ty) * 0.7, s[2] - tz); if (e < be) { be = e; best = a; }
+    };
+    for (let a = -0.2; a <= 1.25; a += 0.06) { tryAt(a); if (be < 1.2) break; }
+    for (const h of [0.03, 0.015]) { const c = best; if (c != null) { tryAt(c - h); tryAt(c + h); } }
+    return best == null || be > GL.radius * 0.6 ? null : { a: best, ux, uz, e: be, at: g.now(), tx, tz, px: p.x, py: p.y, pz: p.z };
+  }
+  // the launcher picked up for a reason (b.gl: { pt or id, shots, until }): raise it, aim it, fire; true while it is busy
+  // with it (the guns wait)
+  function glFire(p, tx, ty, tz, now, L) {
+    const b = p.bot, w = GLW(), G = b.gl;
+    if (w < 0 || now > G.until || G.shots <= 0 || glRounds(p) <= 0) { glDone(p, now); return false; }
+    if (p.wep !== w) { if (!p.loadout.includes(w)) g.equip(p, w); p.wep = w; b.switchAt = now + 650; }
+    const S0 = G.sol;   // a flat shot is touchy: aimed anew when the target or the bot's own eye has moved
+    if (!S0 || Math.hypot(S0.tx - tx, S0.tz - tz) > 1.5 || Math.hypot(S0.px - p.x, S0.pz - p.z) > 0.4 || Math.abs(S0.py - p.y) > 0.1 || now - S0.at > 1500) { G.sol = glAim(p, tx, ty, tz); if (!G.sol) { glDone(p, now); return false; } }
+    if (now < b.switchAt || now < b.nextShot || p.reloadDone > now) return true;
+    if (p.mag[w] <= 0) { g.reload && g.reload(p, w, now); G.until = Math.max(G.until, now + 4500); return true; }
+    // the lift is set by the sight's ladder, steadier than the turn
+    const s = G.sol, a = s.a + gauss() * L.sigma * 0.8, yw = gauss() * L.sigma * 1.5, cy = Math.cos(yw), sy = Math.sin(yw);
+    const hx = s.ux * cy - s.uz * sy, hz = s.ux * sy + s.uz * cy;
+    g.shoot(p, w, [[hx * Math.cos(a), Math.sin(a), hz * Math.cos(a)]], 0);
+    G.shots--; b.nextShot = now + g.WEAPONS[w].gapMs * 2.5 + rnd(0, 400);
+    return true;
+  }
+  const glDone = (p, now) => { const b = p.bot; b.gl = null; b.glAt = now + rnd(9000, 16000); b.switchAt = Math.min(b.switchAt, now); };
+  // should the bot take the launcher to q? Up on a roof or a window, in a bunch, sitting still, or hardly to be seen
+  // (behind the leaves, half behind a wall) — a few times a minute at most, by the level's will
+  function glWant(p, q, dist, now, L) {
+    const b = p.bot;
+    if (!L.gl || b.gl || now < (b.glAt || 0) || now < (b.glCheck || 0) || dist < 24 || dist > 160 || glRounds(p) <= 0) return false;
+    b.glCheck = now + 1200;
+    const up = (q.y - (q.eye || 1.7)) - world.ground(q.x, q.z) > 2.5;
+    let cluster = 0; for (const r of g.players.values()) if (r !== p && r.alive && !g.ally(p, r) && Math.hypot(r.x - q.x, r.z - q.z) < 6) cluster++;
+    const cs = b.camp, still = cs && cs.id === q.id && now - cs.at > 3000 && Math.hypot(q.x - cs.x, q.z - cs.z) < 1.5;
+    const ch = L.gl * (up ? 0.6 : cluster >= 2 ? 0.55 : still ? 0.4 : (b.tExpo ?? 1) < 0.45 ? 0.3 : 0.03);
+    if (Math.random() >= ch) return false;
+    b.gl = { id: q.id, shots: 1 + Math.floor(Math.random() * 3), until: now + 7000 };
+    return true;
+  }
+  // the place to aim the launcher at a body: its feet (the blast), a little up so the round does not dig in short
+  const feetOf = q => q.y - (q.eye || 1.7) + 0.3;
+
   function think(p, dt) {
     const b = p.bot, L = b0(p), now = g.now();
     cur = areaFor(p);   // the bot's own field: the city, the hill of the race, an arena
     if (!p.alive) {   // back to the game after the respawn time, the favourite gun in hand again
+      b.lad = null; b.gl = null;
       if (g.storm || g.siege) return;   // the storm and the siege do not respawn: the fallen wait out the event
-      if (!g.roundOver() && now - p.diedAt >= g.R.respawnMs + b.respawnExtra) { g.spawn(p); b.target = 0; b.path = null; b.cover = null; b.lastSeen = null; b.alert = null; g.equip(p, b.role); p.wep = b.role; b.switchAt = now + 400; b.lastHp = p.hp; b.respawnExtra = rnd(0, 2500); }
+      if (!g.roundOver() && now - p.diedAt >= g.R.respawnMs + b.respawnExtra) { g.spawn(p); b.target = 0; b.path = null; b.cover = null; b.lastSeen = null; b.alert = null; b.heard = null; b.suspect = null; b.aware.clear(); g.equip(p, b.role); p.wep = b.role; b.switchAt = now + 400; b.lastHp = p.hp; b.respawnExtra = rnd(0, 2500); }
       return;
     }
     if (g.roundOver()) return;
+    const lad = b.lad && b.lad.ph !== 'go' ? b.lad : null, roof = lad && lad.ph === 'roof';
     if (b.kx || b.kz) {   // the blast knockback (explode in game.mjs): a decaying slide away from the explosion, over the bot's own walk
       const nx = p.x + b.kx * dt, nz = p.z + b.kz * dt;
-      if (world.walkable(nx, nz) && inArea(nx, nz)) { p.x = nx; p.z = nz; } else { b.kx = b.kz = 0; }
+      if (!lad && world.walkable(nx, nz) && inArea(nx, nz)) { p.x = nx; p.z = nz; } else if (roof && inside(nx, nz, lad.bld)) { p.x = nx; p.z = nz; } else { b.kx = b.kz = 0; }
       const kd = Math.exp(-5 * dt); b.kx *= kd; b.kz *= kd;
       if (Math.hypot(b.kx, b.kz) < 0.05) b.kx = b.kz = 0;
     }
-    const fz = fireAt(p);
+    const fz = lad && !roof ? null : fireAt(p);
     if (fz) {   // napalm underfoot: run out of the fire before anything else — the fight waits. Away from the heart of
       // the burning cells round the feet; standing right on it, away from the burst; on the burst itself, anywhere
       let dx = p.x - fz.x, dz = p.z - fz.z;
       if (Math.hypot(dx, dz) < 0.3) { dx = p.x - fz.zone.x; dz = p.z - fz.zone.z; }
       if (Math.hypot(dx, dz) < 0.3) { const a = Math.random() * 6.283; dx = Math.cos(a); dz = Math.sin(a); }
       const d = Math.hypot(dx, dz);
-      walk(p, p.x + dx / d * 12, p.z + dz / d * 12, SPD.retreat, dt);
+      if (roof) { roofWalk(p, p.x + dx / d * 12, p.z + dz / d * 12, SPD.retreat, dt); lad.leave = lad.leave || now; }   // on a roof: away over it, and down the ladder after
+      else walk(p, p.x + dx / d * 12, p.z + dz / d * 12, SPD.retreat, dt);
       p.yaw = Math.atan2(-dx / d, -dz / d);
       b.path = null; b.cover = null; b.target = 0;
+      if (roof) p.y = lad.L.yr + p.eye;
       return;
     }
     // the storm outside the safe circle: run in before anything else — the fight waits (the «Шторм» event, storm.mjs)
     const sz = g.storm;
-    const stormRun = !!sz && Math.hypot(p.x - sz.x, p.z - sz.z) > sz.r * 0.9;
-    if (stormRun) { b.target = 0; b.cover = null; b.alertCover = null; b.crouch = false; }
+    const stormRun = !!sz && !lad && Math.hypot(p.x - sz.x, p.z - sz.z) > sz.r * 0.9;
+    if (stormRun) { b.target = 0; b.cover = null; b.alertCover = null; b.crouch = false; b.gl = null; if (b.lad) b.lad = null; }
     // a hit taken: remember the moment (the dodge hop comes sooner), snap the strafe the other way, and turn on an
     // attacker we cannot see — hurtFrom is written by the game when the blow lands (hurt in game.mjs)
     if (b.lastHp == null) b.lastHp = p.hp;   // make() runs before the first spawn (hp 0): take the real hp on the first think
@@ -285,28 +503,62 @@ export function createBrain(g) {
       if (b.hurtFrom && b.hurtFrom.id !== b.target && now - b.hurtFrom.at < 600) b.alert = { x: b.hurtFrom.x, z: b.hurtFrom.z, at: now };
     }
     b.lastHp = p.hp;
-    // look for the nearest enemy that can be seen (not every tick); remember where it was last seen to chase it round a corner
+    // look round (not every tick): each enemy is taken in by how much of him shows, where the bot looks, how he moves,
+    // the light (SEE); the nearest noticed one is the target. Where a known one was last seen is kept to chase him round
+    // a corner; a half-noticed one is looked at (suspect), running feet close by are heard
     if (!stormRun && (b.look -= dt) <= 0) {   // the storm run ignores the fight: the circle first
-      b.look = 0.25; let best = 0, bd = 1e9, markedAt = null; const cores = smokeCores(now);
+      const ldt = Math.min(1, 0.25 - b.look); b.look = 0.25;
+      const cores = smokeCores(now), lt = light(), sightR = L.sight * (0.6 + 0.4 * lt), fx = -Math.sin(p.yaw), fzz = -Math.cos(p.yaw);
+      let best = 0, bd = 1e9, markedAt = null, sus = null, sa = 0, bestE = 1;
       for (const q of g.players.values()) {
-        if (q === p || !q.alive || g.ally(p, q) || now <= q.protectUntil) continue;   // the own team of the players is spared (the siege: its own side)
-        if (q.markUntil > now) {   // the cargo carrier is marked for everyone: the position is known even through walls
-          const dm = Math.hypot(q.x - p.x, q.z - p.z);
-          if (dm < L.sight * 1.8) markedAt = { x: q.x, z: q.z, at: now };
-          const d = visible(p, q, cores); if (d && d * 0.5 < bd) { bd = d * 0.5; best = q.id; }   // in sight: the mark doubles the priority
-          continue;
-        }
-        const d = visible(p, q, cores); if (d && d < bd) { bd = d; best = q.id; }
+        if (q === p || !q.alive || g.ally(p, q) || now <= q.protectUntil) { b.aware.delete(q.id); continue; }   // the own team of the players is spared (the siege: its own side)
+        const dx = q.x - p.x, dz = q.z - p.z, dh = Math.hypot(dx, dz), d = Math.hypot(dx, q.y - p.y, dz);
+        let aw = b.aware.get(q.id) || 0;
+        if (q.id === b.target && aw < 1) aw = 1;   // a target in hand (a fight already on) is known
+        const marked = q.markUntil > now;   // the cargo carrier is marked for everyone: the position is known even through walls
+        if (marked && dh < L.sight * 1.8) markedAt = { x: q.x, y: q.y, z: q.z, at: now };
+        const known = aw >= 1, flash = now - (q.lastShot || 0) < SEE.flashMs, sp = speedOf(q, now);
+        let view = 1;
+        if (dh > 1.5) { const a = Math.acos(Math.max(-1, Math.min(1, (dx * fx + dz * fzz) / dh))); view = a < SEE.fov ? 1 : a < SEE.side ? SEE.sideK * (sp > 3 || flash ? 2.5 : 1) : 0; }
+        if (!known && b.target !== q.id && ((dh < SEE.stepWalk && sp > 1) || (dh < SEE.stepRun && sp > 7))) hearAt(p, q.x, q.y, q.z, dh * 0.1, now);   // steps close by
+        let e = 0;
+        if (d < (known ? sightR * 1.3 : flash ? sightR * 1.6 : sightR) && (known || view > 0)) e = exposure(p, q, cores, known);
+        if (e > 0.02) {
+          let rate = L.notice * (known ? 3 : 1) / (SEE.base + SEE.perM * d) * e * (known ? 1 : view);
+          rate *= sp > 7 ? 1.5 : sp > 3 ? 1.2 : sp > 0.6 ? 0.9 : 0.55;   // a still body is hard to pick out, a running one jumps to the eye
+          rate *= flash ? 3 : 0.35 + 0.65 * lt;   // the dark hides, a muzzle flash does not
+          if (!known && Math.atan2(q.y - p.y, Math.max(1, dh)) > SEE.up) rate *= SEE.upK;   // up on a roof or in a window: seldom looked at
+          aw = Math.min(1.6, aw + rate * ldt);
+        } else aw = Math.max(0, aw - SEE.forget * ldt);
+        if (aw > 0) b.aware.set(q.id, aw); else b.aware.delete(q.id);
+        if (aw >= 1 && e >= SEE.keep) {
+          const dd = d * (q.id === b.target ? 0.8 : 1) * (marked ? 0.5 : 1);   // the one in hand is kept a little longer; the mark doubles the priority
+          if (dd < bd) { bd = dd; best = q.id; bestE = e; }
+        } else if (aw > 0.25 && e > 0.02 && aw > sa) { sa = aw; sus = { x: q.x, y: q.y, z: q.z, at: now }; }
       }
       if (markedAt) b.lastSeen = markedAt;   // the mark tells where the carrier is: chase it round the corners
-      if (best !== b.target) { b.target = best; if (best) b.react = now + L.react * 1000 * rnd(0.7, 1.3) * (b.alert && now - b.alert.at < 2200 ? 0.5 : 1); }   // an alerted bot snaps round quicker
+      if (sus) b.suspect = sus;
+      b.tExpo = bestE;
+      if (best !== b.target) { b.target = best; if (best) { b.react = now + L.react * 1000 * rnd(0.7, 1.3) * (b.alert && now - b.alert.at < 2200 ? 0.5 : 1); b.heard = null; b.suspect = null; } }   // an alerted bot snaps round quicker
     }
-    const q = b.target && g.players.get(b.target);
-    if (q && !q.alive) b.target = 0;
-    const engaged = !!(q && b.target);
+    let q = b.target && g.players.get(b.target);
+    if (q && !q.alive) { b.target = 0; q = null; }
+    const engaged = !!(q && b.target) && !(lad && !roof);   // on the rungs: no fight
     if (engaged || (b.alert && now - b.alert.at < 2200)) b.threatAt = now;
+    if (engaged && b.lad && b.lad.ph === 'go') b.lad = null;   // the fight first: the roof another time
     let aimYaw = p.yaw, aimPitch = 0, dist = 0;
-    if (stormRun) {   // the sprint into the circle: the route is chained (A* reaches ~600 m), the walk slips round the houses
+    // the aim at the target: the turn, and the barrel above it by the bullet's drop (the launcher: its own lift)
+    const aimAt = () => {
+      const dx = q.x - p.x, dz = q.z - p.z; dist = Math.hypot(dx, dz);
+      b.lastSeen = { x: q.x, y: q.y, z: q.z, at: now };
+      const W = g.WEAPONS[p.wep] || {};
+      aimYaw = Math.atan2(-dx, -dz);
+      aimPitch = b.gl && b.gl.sol && W.launcher ? b.gl.sol.a : Math.atan2((q.y - 0.4) - p.y + bulletDrop(dist, W.vel || 560, W.drag || 0), dist);
+      if (!b.gl) selectWeapon(p, dist, now);
+    };
+    if (lad && !roof) {   // on the rungs or going over the parapet: nothing else
+      // (handled with the feet below)
+    } else if (stormRun) {   // the sprint into the circle: the route is chained (A* reaches ~600 m), the walk slips round the houses
       const dx = sz.x - p.x, dz = sz.z - p.z, d = Math.hypot(dx, dz) || 1;
       const gx = sz.x - dx / d * sz.r * 0.5, gz = sz.z - dz / d * sz.r * 0.5;   // the goal: well inside, on our side of the middle
       if (!b.path || b.pi >= b.path.length || now - (b.stormRouteAt || 0) > 2500) {
@@ -320,12 +572,31 @@ export function createBrain(g) {
       if (nx && Math.hypot(nx[0] - p.x, nx[1] - p.z) < 3) b.pi++;
       aimYaw = Math.atan2(-(hx - p.x), -(hz - p.z)); aimPitch = 0;
       safeReload(p, now);
+    } else if (roof) {   // holding a roof: by its edge crouched, looking out; up to shoot, down in the pauses; then down again
+      const [rx, rz] = topIn(lad.L);
+      if (!lad.leave && (now > lad.until || p.hp < 40 || lowAmmo(p) || g.storm || g.siege || g.holy || g.cargo)) lad.leave = now;
+      if (!lad.spot) lad.spot = roofSpot(p, lad);
+      if (engaged) {
+        aimAt();
+        if (p.hp < 40 && !lad.leave) lad.leave = now;
+        if (lad.leave) roofWalk(p, rx, rz, SPD.strafe, dt); else b.moving = false;
+        b.crouch = !lad.leave && (now < b.react || now < b.pauseUntil || p.reloadDone > now || now < b.switchAt);   // up over the parapet to fire, down behind it between the bursts
+      } else {
+        safeReload(p, now);
+        const tx = lad.leave ? rx : lad.spot.x, tz = lad.leave ? rz : lad.spot.z, far = Math.hypot(tx - p.x, tz - p.z);
+        roofWalk(p, tx, tz, lad.leave ? SPD.strafe : SPD.crouch * 1.6, dt);
+        b.crouch = !lad.leave;
+        if (b.alert && now - b.alert.at < 2200) aimYaw = Math.atan2(-(b.alert.x - p.x), -(b.alert.z - p.z));
+        else if (b.heard && now - b.heard.at < 2500) aimYaw = Math.atan2(-(b.heard.x - p.x), -(b.heard.z - p.z));
+        else if (b.suspect && now - b.suspect.at < 1500) aimYaw = Math.atan2(-(b.suspect.x - p.x), -(b.suspect.z - p.z));
+        else if (far > 1 && b.moving) aimYaw = Math.atan2(-(tx - p.x), -(tz - p.z));
+        else aimYaw = lad.spot.yaw + Math.sin(now / 1900 + p.id) * 0.7;   // the watch: a slow sweep of the sector below
+        if (lad.leave && far < 0.6) { lad.ph = 'back'; lad.t = 0; }
+      }
     } else if (engaged) {
       b.path = null;   // after the fight a new route from the new place (the cover is kept while we fall back to it)
-      const dx = q.x - p.x, dz = q.z - p.z; dist = Math.hypot(dx, dz);
-      b.lastSeen = { x: q.x, z: q.z, at: now };
-      selectWeapon(p, dist, now);
-      aimYaw = Math.atan2(-dx, -dz); aimPitch = Math.atan2((q.y - 0.4) - p.y + bulletDrop(dist, (g.WEAPONS[p.wep] || {}).vel || 560, (g.WEAPONS[p.wep] || {}).drag || 0), dist);   // the barrel looks above the target by the bullet's drop
+      aimAt();
+      const dx = q.x - p.x, dz = q.z - p.z;
       // fall back to cover when hurt, or when a slow gun is reloading with the enemy close: duck behind a wall, crouch,
       // reload and heal, then come back out. With no cover nearby it is the old straight retreat.
       if (b.retreatUntil < now && ((p.hp < 35 && Math.random() < 0.02) || (p.reloadDone > now && dist < 40 && (p.wep === 2 || p.wep === 4)))) {
@@ -339,9 +610,11 @@ export function createBrain(g) {
           if (b.crouch) safeReload(p, now);
           if (p.hp >= 55 && p.reloadDone <= now && now - b.retreatAt > 1200) b.retreatUntil = now;   // recovered and loaded: peek back out
         } else { walk(p, p.x - dx, p.z - dz, SPD.retreat, dt); b.crouch = false; }
+      } else if (b.gl) {   // the launcher up: stand and lob, steady
+        b.crouch = false; b.moving = false;
       } else {
         b.cover = null;   // back in the fight: the cover is left behind
-        const want = WANT[p.wep];
+        const want = WANT[p.wep] ?? 40;
         if (dist > want + 8) {   // close in — from an angle when far, so a squad spreads round the target instead of conga-lining into it
           b.crouch = false;
           let hx = q.x, hz = q.z;
@@ -378,25 +651,62 @@ export function createBrain(g) {
           if (!b.vy && dist < 65 && now > b.jumpAt && Math.random() < hopW) { b.crouch = false; b.vy = JUMP_V; b.jumpAt = now + rnd(1800, 3800); }
         }
       }
-    } else {   // no enemy in sight: turn on an unseen attacker, chase the last seen, pick up what is needed, otherwise roam
+    } else if (b.retreatUntil > now && b.cover) {   // fallen back behind a wall, the enemy out of sight: stay down there, reload, watch his side
+      walk(p, b.cover[0], b.cover[1], SPD.retreat, dt);
+      b.crouch = Math.hypot(b.cover[0] - p.x, b.cover[1] - p.z) < 2.5;
+      if (b.crouch) safeReload(p, now);
+      if (b.lastSeen) aimYaw = Math.atan2(-(b.lastSeen.x - p.x), -(b.lastSeen.z - p.z));
+    } else {   // no enemy in sight: turn on an unseen attacker, look at what was heard or half seen, chase the last seen, pick up what is needed, otherwise roam
       b.crouch = false; b.cover = null;
-      safeReload(p, now);
-      if (b.alert && now - b.alert.at < 2200) {   // shot from somewhere we cannot see: face it and duck behind the nearest cover
+      const ls = b.lastSeen, lsAge = ls ? now - ls.at : 1e9;
+      // the launcher over the wall: an enemy just gone behind cover, a lob onto where he was
+      if (!b.gl && ls && !ls.heard && lsAge > 600 && lsAge < 3500 && L.gl && now >= (b.glAt || 0) && now >= (b.glCheck || 0) && glRounds(p) > 0) {
+        b.glCheck = now + 1200; const d = Math.hypot(ls.x - p.x, ls.z - p.z);
+        if (d > 24 && d < 140 && Math.random() < L.gl * 0.4) b.gl = { pt: [ls.x, ls.y - 1.7 + 0.3, ls.z], shots: 1 + Math.floor(Math.random() * 2), until: now + 6000 };
+      }
+      if (b.gl && b.gl.pt) {
+        const [tx, ty, tz] = b.gl.pt, dh = Math.hypot(tx - p.x, tz - p.z) || 1;
+        aimYaw = Math.atan2(-(tx - p.x), -(tz - p.z)); aimPitch = b.gl.sol ? b.gl.sol.a : Math.atan2(ty - p.y, dh); b.moving = false;
+        let dyw = aimYaw - p.yaw; dyw = Math.atan2(Math.sin(dyw), Math.cos(dyw));
+        if (Math.abs(dyw) < 0.2) glFire(p, tx, ty, tz, now, L); else if (now > b.gl.until) glDone(p, now);
+        if (!b.gl) selectWeapon(p, Math.max(30, dh), now);
+      } else if (b.alert && now - b.alert.at < 2200) {   // shot from somewhere we cannot see: face it and duck behind the nearest cover
+        safeReload(p, now);
         const ax = b.alert.x - p.x, az = b.alert.z - p.z; aimYaw = Math.atan2(-ax, -az);
         if (!b.alertCover) b.alertCover = findCover(p, b.alert.x, b.alert.z);
         if (b.alertCover) { walk(p, b.alertCover[0], b.alertCover[1], SPD.retreat, dt); b.crouch = Math.hypot(b.alertCover[0] - p.x, b.alertCover[1] - p.z) < 2.5; }
         else { const d = Math.hypot(ax, az) || 1; walk(p, p.x + (-az / d) * b.strafe * 10, p.z + (ax / d) * b.strafe * 10, SPD.strafe, dt); }
         aimPitch = 0;
+      } else if (b.suspect && now - b.suspect.at < 1500) {   // something half seen: stop and look at it
+        safeReload(p, now);
+        const s = b.suspect; aimYaw = Math.atan2(-(s.x - p.x), -(s.z - p.z)); aimPitch = Math.atan2(s.y - 0.5 - p.y, Math.max(1, Math.hypot(s.x - p.x, s.z - p.z))) * 0.7; b.moving = false;
+        if (b.lad && b.lad.ph === 'go') b.lad = null;
+      } else if (b.heard && now - b.heard.at < 1600) {   // a shot or steps heard: turn that way and listen; then perhaps go and see
+        safeReload(p, now);
+        const h = b.heard; aimYaw = Math.atan2(-(h.x - p.x), -(h.z - p.z)); aimPitch = 0; b.moving = false;
+        if (!h.gone) {   // the guess may fall in a house or a closed yard: the nearest open ground towards the bot (a route into a yard no one reaches searches the whole field)
+          h.gone = true; const d = Math.hypot(h.x - p.x, h.z - p.z);
+          if (d < 130 && Math.random() < (b.role === 2 ? 0.25 : 0.5) && (!ls || lsAge > 6000) && now - (b.investAt || 0) > 8000) {
+            let gx = h.x, gz = h.z; for (let k = 0; k < 12 && !(world.walkable(gx, gz) && inArea(gx, gz)); k++) { gx += (p.x - h.x) / d * 3; gz += (p.z - h.z) / d * 3; }
+            if (world.walkable(gx, gz) && inArea(gx, gz)) { b.investAt = now; b.lastSeen = { x: gx, y: h.y, z: gz, at: now, heard: true }; b.path = null; if (b.lad && b.lad.ph === 'go') b.lad = null; }
+          }
+        }
       } else {
+        safeReload(p, now);
         b.alertCover = null;
         const hl = g.holy, sg = g.siege;
         if (hl && now - (b.holyAt || 0) > 4000) { b.holyAt = now; b.path = null; }   // the race: rethink the point every few seconds (it may have changed hands)
         if (sg && now - (b.siegeAt || 0) > 4000) { b.siegeAt = now; b.path = null; }   // the siege: the altar's hold may have changed
+        if (b.lad) {   // on the way to a ladder: at its foot, take hold; too long on the way, give it up
+          const [fx, fz] = foot(b.lad.L);
+          if (Math.hypot(fx - p.x, fz - p.z) < 1.1) { b.lad.ph = 'up'; b.lad.feet = Math.max(b.lad.L.g, p.y - (p.eye || 1.7)); b.path = null; }
+          else if (now - b.lad.at > 60000) b.lad = null;
+        }
         const stale = !b.path || b.pi >= b.path.length || now - b.wpAt > 60000;
         // one route a tick for the whole field, and each bot waits its own turn: the bots think in one fixed order, so
         // a bot that reaches its goal every tick (the garrison on its post by the altar, routed to where it already
         // stands) took the slot every time and the bots after it never got a route — the attackers stood the whole siege
-        if (stale && now - lastRoute >= 45 && now - (b.routeAt || 0) >= ROUTE_GAP) {
+        if (!(b.lad && b.lad.ph !== 'go') && stale && now - lastRoute >= 45 && now - (b.routeAt || 0) >= ROUTE_GAP) {
           lastRoute = now; b.routeAt = now; b.path = null;
           let goal = needItem(p);   // a kit or ammo first
           if (!goal && sg) {   // the siege: the attackers storm the cannon fountain, the garrison holds the garden round it
@@ -420,31 +730,51 @@ export function createBrain(g) {
             const d = Math.hypot(cg.x - p.x, cg.z - p.z);
             if (cg.state === 'landed' ? d < 280 : d < 90) goal = [cg.x + rnd(-1.5, 1.5), cg.z + rnd(-1.5, 1.5)];
           }
-          if (!goal && b.lastSeen && now - b.lastSeen.at < 6000) goal = [b.lastSeen.x, b.lastSeen.z];   // then where the enemy went
+          if (!goal && b.lastSeen && now - b.lastSeen.at < 6000) goal = [b.lastSeen.x, b.lastSeen.z];   // then where the enemy went (or the shot was heard)
+          if (!goal && !b.lad) b.lad = pickLadder(p, now);   // a marksman: up onto a roof
+          const ladGoal = !goal && b.lad ? foot(b.lad.L) : null; if (ladGoal) goal = ladGoal;
           for (let k = 0; k < 4 && !b.path; k++) { const t = k === 0 && goal ? goal : waypoint(p); b.path = route(p.x, p.z, t[0], t[1]); }
+          if (ladGoal) {   // the route ends in the cell by the foot: the last steps to it straight, or the ladder is given up
+            const last = b.path && b.path[b.path.length - 1];
+            if (last && Math.hypot(last[0] - ladGoal[0], last[1] - ladGoal[1]) < 6 && lineFree(last[0], last[1], ladGoal[0], ladGoal[1])) b.path.push(ladGoal); else b.lad = null;
+          }
           b.pi = 0; b.wpAt = now;
         }
         const speed = now - b.threatAt > 5000 ? SPD.sprint : SPD.roam;   // a clear coast: a sprint; near a fight: a jog
-        const nx = b.path && b.path[b.pi]; if (nx) { walk(p, nx[0], nx[1], speed, dt); if (Math.hypot(nx[0] - p.x, nx[1] - p.z) < 3) b.pi++; if (b.moving) aimYaw = Math.atan2(-(nx[0] - p.x), -(nx[1] - p.z)); }
+        const nx = b.path && b.path[b.pi];
+        if (nx) { walk(p, nx[0], nx[1], b.lad ? Math.min(speed, SPD.roam) : speed, dt); if (Math.hypot(nx[0] - p.x, nx[1] - p.z) < (b.lad && b.pi === b.path.length - 1 ? 0.5 : 3)) b.pi++; if (b.moving) aimYaw = Math.atan2(-(nx[0] - p.x), -(nx[1] - p.z)); }
+        // the glance: walking, it looks about now and then — to the side for a moment, then ahead again
+        if ((b.glanceT -= dt) <= 0) { b.glanceT = rnd(2.2, 5.5); b.glanceOff = (Math.random() < 0.5 ? -1 : 1) * rnd(0.5, 1.3); b.glanceUntil = now + rnd(500, 1200); }
+        if (now < b.glanceUntil) aimYaw += b.glanceOff;
         aimPitch = 0;
-        if ((b.stuckT -= dt) <= 0) { b.stuckT = 1.5; if (Math.hypot(p.x - b.sx, p.z - b.sz) < 0.6) b.path = null; b.sx = p.x; b.sz = p.z; }
+        if ((b.stuckT -= dt) <= 0) { b.stuckT = 1.5; if (Math.hypot(p.x - b.sx, p.z - b.sz) < 0.6 && !(b.lad && b.lad.ph !== 'go')) b.path = null; b.sx = p.x; b.sz = p.z; }
       }
     }
     // turn towards where we look, at the speed of the level
-    let dy = aimYaw - p.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); const step = L.turn * dt; p.yaw += Math.max(-step, Math.min(step, dy)); p.pitch += (aimPitch - p.pitch) * Math.min(1, dt * 6);
+    let dy = aimYaw - p.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+    if (!(lad && !roof)) { const step = L.turn * dt; p.yaw += Math.max(-step, Math.min(step, dy)); }
+    p.pitch += (aimPitch - p.pitch) * Math.min(1, dt * 6);
     // the ground under the feet: a slope is walked as before, but an edge (or a blast's kick up, or a dodge hop) is a
     // real fall with gravity, and a landing from above the safe height hurts (g.fall — the same rule as for the players).
-    // A crouch lowers the eyes (1.1 m, the player's JUMP.eyeCrouch); a fall stands the bot back up.
-    const gNow = world.ground(p.x, p.z); let feet = p.y - (p.eye || 1.7), landed = 0;
-    if (b.vy || feet - gNow > 0.5 + 12 * dt) {
-      b.crouch = false;
-      b.fallTop = Math.max(b.fallTop || feet, feet);
-      b.vy = (b.vy || 0) - FALL.g * dt; feet += b.vy * dt;
-      if (feet <= gNow) { landed = Math.max(0, b.fallTop - gNow); feet = gNow; b.vy = 0; b.fallTop = 0; }
-    } else { feet = gNow; b.vy = 0; b.fallTop = 0; }
+    // A crouch lowers the eyes (1.1 m, the player's JUMP.eyeCrouch); a fall stands the bot back up. On a ladder the
+    // feet are the climb's, on a roof its height
+    let feet, landed = 0;
+    if (b.lad && b.lad.ph !== 'go') {
+      feet = b.lad.ph === 'roof' ? b.lad.L.yr : climbStep(p, dt, now);
+      b.vy = 0; b.fallTop = 0;
+      if (b.lad && b.lad.ph !== 'roof') b.crouch = false;
+    } else {
+      const gNow = world.ground(p.x, p.z); feet = p.y - (p.eye || 1.7);
+      if (b.vy || feet - gNow > 0.5 + 12 * dt) {
+        b.crouch = false;
+        b.fallTop = Math.max(b.fallTop || feet, feet);
+        b.vy = (b.vy || 0) - FALL.g * dt; feet += b.vy * dt;
+        if (feet <= gNow) { landed = Math.max(0, b.fallTop - gNow); feet = gNow; b.vy = 0; b.fallTop = 0; }
+      } else { feet = gNow; b.vy = 0; b.fallTop = 0; }
+    }
     p.eye = b.crouch ? 1.1 : 1.7;
     p.y = feet + p.eye;
-    p.fallTop = Math.max(p.fallTop ?? p.y, p.y);
+    p.fallTop = b.lad && b.lad.ph !== 'go' ? p.y : Math.max(p.fallTop ?? p.y, p.y);
     if (landed > FALL.safe) g.fall(p, landed);
     p.hist.push([now, p.x, p.y, p.z, p.eye, p.yaw]); while (p.hist.length > 2 && now - p.hist[0][0] > 1000) p.hist.shift();
     if (!engaged || now < b.react || Math.abs(dy) > 0.25) return;
@@ -477,8 +807,13 @@ export function createBrain(g) {
     return true;
   }
   function fight(p, q, dist, now, L) {
-    const b = p.bot, w = p.wep, W = g.WEAPONS[w];
-    if (now < b.switchAt) return;   // still bringing the new gun up
+    const b = p.bot;
+    // the grenade launcher: a lob already on (at him, or over the wall where he was — that one is dropped now he shows),
+    // or one he calls for
+    if (b.gl && b.gl.pt) glDone(p, now);
+    if (b.gl || glWant(p, q, dist, now, L)) { if (glFire(p, q.x, feetOf(q), q.z, now, L)) return; }
+    const w = p.wep, W = g.WEAPONS[w];
+    if (now < b.switchAt || W.launcher) return;   // still bringing the new gun up (the launcher put away)
     // a grenade at a cluster of enemies (or now and then at one), never into one's own feet
     if (L.nades && p.nades > 0 && dist > 10 && dist < 28 && now - p.lastNade > NADE.cooldownMs) {
       let cluster = 0; for (const r of g.players.values()) if (r !== p && r.alive && !g.ally(p, r) && Math.hypot(r.x - q.x, r.z - q.z) < 6) cluster++;
@@ -497,7 +832,7 @@ export function createBrain(g) {
     const dx = q.x - p.x, dz = q.z - p.z, dy2 = aimY - p.y, d3 = Math.hypot(dx, dy2, dz);
     // the hit is judged at the click (the bullet only delays the damage), so no lead is needed — but the bullet falls, so
     // the aim is lifted by its drop. Crouching steadies it, moving and a dodge hop spoil it; the machine gun is hard to hold on the move.
-    const sig = L.sigma * (b.moving ? 1.3 : 1) * (b.crouch ? 0.6 : 1) * (b.vy ? 1.6 : 1) * (w === 2 ? 0.5 : 1) * (w === 4 && b.moving ? 1.2 : 1) * (1 + dist / 150);
+    const sig = L.sigma * (1 + 0.8 * Math.max(0, 1 - (b.tExpo ?? 1) / 0.6)) * (b.moving ? 1.3 : 1) * (b.crouch ? 0.6 : 1) * (b.vy ? 1.6 : 1) * (w === 2 ? 0.5 : 1) * (w === 4 && b.moving ? 1.2 : 1) * (1 + dist / 150);
     const hold = bulletDrop(d3, W.vel || 560, W.drag || 0);   // the same arc the server flies (combat.mjs, drag included): aim this much above the target
     const rays = [];
     for (let i = 0; i < W.pellets; i++) {
@@ -516,7 +851,8 @@ export function createBrain(g) {
   const make = (level, p) => {
     const lv = LEVELS[level] ? level : 'normal', role = pickRole(lv);
     g.equip(p, role); p.wep = role;   // born with the favourite gun equipped and in hand, so the variety shows from the first step
-    p.bot = { level: lv, role, target: 0, react: 0, look: rnd(0, 0.25), nextShot: 0, pauseUntil: 0, burstLeft: 3, path: null, pi: 0, wpAt: 0, strafe: Math.random() < 0.5 ? 1 : -1, strafeT: 1, dance: 0, danceT: rnd(0.2, 1), stuckT: 1.5, sx: 0, sz: 0, moving: false, retreatUntil: 0, retreatAt: 0, respawnExtra: rnd(0, 2000), kx: 0, kz: 0, vy: 0, fallTop: 0, crouch: false, cover: null, alertCover: null, lastSeen: null, alert: null, hurtFrom: null, hurtAt: -1e9, lastHp: null, threatAt: -1e9, jumpAt: 0, flankSide: Math.random() < 0.5 ? 1 : -1, flankT: rnd(1, 4), switchAt: 0 };
+    p.bot = { level: lv, role, target: 0, react: 0, look: rnd(0, 0.25), nextShot: 0, pauseUntil: 0, burstLeft: 3, path: null, pi: 0, wpAt: 0, strafe: Math.random() < 0.5 ? 1 : -1, strafeT: 1, dance: 0, danceT: rnd(0.2, 1), stuckT: 1.5, sx: 0, sz: 0, moving: false, retreatUntil: 0, retreatAt: 0, respawnExtra: rnd(0, 2000), kx: 0, kz: 0, vy: 0, fallTop: 0, crouch: false, cover: null, alertCover: null, lastSeen: null, alert: null, hurtFrom: null, hurtAt: -1e9, lastHp: null, threatAt: -1e9, jumpAt: 0, flankSide: Math.random() < 0.5 ? 1 : -1, flankT: rnd(1, 4), switchAt: 0,
+      aware: new Map(), heard: null, suspect: null, tExpo: 1, glanceT: rnd(1, 4), glanceOff: 0, glanceUntil: 0, lad: null, ladCool: 0, gl: null, glAt: 0, glCheck: 0 };
   };
-  return { think, make, route };
+  return { think, make, route, noise };
 }

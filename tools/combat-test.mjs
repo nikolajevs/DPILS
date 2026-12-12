@@ -29,10 +29,14 @@
       credit), no respawn, the one it took cannot come back, the last survivor (the last team) wins and the guns
       go cold until the next match, which brings everybody back with the door open; a bot outside runs in.
    3. A real bot fight on a flat arena (12 s of real time): with the small hitboxes the bots must still see,
-      shoot and kill each other. */
+      shoot and kill each other.
+   3d. The bots' eyes: noticing takes a moment (field of view, distance, stillness, a crouch), a shot is heard, leaves
+      hide (server/foliage.mjs); a marksman climbs a fire ladder onto a roof and down; the RG-6 at a man on a roof and
+      behind a wall. */
 import { BULLET_G, CARGO, DOME_RISE, FALL, GL, HIT, HOLY, INV, WEAPONS, NADE, NADE_STEP, NAPALM, RELOAD_MS, RESERVE, SIEGE, SMOKE, SPAWN, W_FALL, W_GL, bulletAt, bulletDir, bulletDrop, dragDist, dragTime, dragVel, fireHeat, fireUnder, napalmCells, rayHit, smokeCore, smokeDepth } from '../server/combat.mjs';
 import { createGame, MUZZLE } from '../server/game.mjs';
 import { makePhysics } from '../server/physics.mjs';
+import { makeFoliage } from '../server/foliage.mjs';
 import { MATCH as MATCHC, STORM as STORMC, matchAt, pickFinal, stageCircle, stormField, stormPlan, stormRadii } from '../server/storm.mjs';
 import { dayPhase } from '../server/daycycle.mjs';
 
@@ -1172,15 +1176,16 @@ console.log('smoke and napalm (zones):');
   const A = seat(g, conn());
   msg(A, { t: 'join', name: 'Стрелок', x: 0, z: 0, yaw: 0 });
   const bot = g.addBot('easy');
-  bot.x = 0; bot.z = -15; bot.y = 1.7; bot.hist = [];
+  bot.x = 0; bot.z = -15; bot.y = 1.7; bot.hist = []; bot.yaw = Math.PI;   // looking his way (+z)
   const p = A.handle.player;
   clock += 3000;
   msg(A, { t: 'state', x: 0, y: 1.7, z: 0, yaw: 0, pitch: 0 });
-  g.stepBots(0.3); g.stepBots(0.3);
+  for (let i = 0; i < 40 && bot.bot.target !== p.id; i++) { clock += 250; bot.x = 0; bot.z = -15; g.stepBots(0.25); }   // the noticing takes a moment
   ok(bot.bot.target === p.id, 'the bot sees the enemy across the open square');
   msg(A, { t: 'throw', kind: 'smoke', dx: 0, dy: -1, dz: 0, sp: NADE.minSpeed });
   for (let i = 0; i < 70; i++) { clock += 1000 / 30; g.stepNades(); }
   ok(g.zones.size === 1, 'the screen lies between the bot and the enemy');
+  clock += SMOKE.growMs;   // grown over his head: a puff just lit still shows the top of it
   bot.bot.look = 0; g.stepBots(0.3); bot.bot.look = 0; g.stepBots(0.3);
   ok(bot.bot.target === 0, 'the smoke hides the enemy from the bot');
   clock += 1000;
@@ -1308,12 +1313,12 @@ console.log('the napalm: the patch of burning cells, the walls and roofs, the sp
   const p = A.handle.player;
   const bot = g.addBot('hard');
   clock += 3000;
-  bot.x = 0; bot.z = -18; bot.y = 1.7; bot.hist = []; bot.nades = 0; bot.napalms = 1; bot.protectUntil = 0; bot.bot.role = 0; bot.wep = 0;   // a rifleman: a sniper would hold the far side, out of a throw
+  bot.x = 0; bot.z = -18; bot.y = 1.7; bot.hist = []; bot.nades = 0; bot.napalms = 1; bot.protectUntil = 0; bot.bot.role = 0; bot.wep = 0; bot.yaw = Math.PI;   // a rifleman (a sniper would hold the far side, out of a throw), looking his way
   msg(A, { t: 'state', x: 0, y: 1.7, z: 0, yaw: 0, pitch: 0 });
   p.hp = 1e6;   // the camper outlives the shooting: the test waits for the napalm
   let thrown = null;
   for (let i = 0; i < 80 && !thrown; i++) {
-    clock += 100; g.stepBots(0.1);
+    clock += 100; bot.x = 0; bot.z = -18; g.stepBots(0.1);   // held at the throw's distance: noticing him takes a moment, and a roaming bot would wander off meanwhile
     msg(A, { t: 'state', x: 0, y: 1.7, z: 0, yaw: 0, pitch: 0 });
     thrown = A.all('nade').find(m => m.by === bot.id && m.kind === 'napalm');
   }
@@ -1358,8 +1363,8 @@ console.log('the smoke screen: its shape in time, the depth of smoke on a sight 
   const bot = g.addBot('normal'), p = A.handle.player;
   clock += 3000;
   msg(A, { t: 'state', x: 0, y: 1.7, z: 0, yaw: 0, pitch: 0 });
-  const place = () => { bot.x = 0; bot.z = -20; bot.y = 1.7; bot.hist = []; bot.bot.kx = bot.bot.kz = 0; };
-  place(); bot.bot.look = 0; g.stepBots(0.05);
+  const place = () => { bot.x = 0; bot.z = -20; bot.y = 1.7; bot.hist = []; bot.bot.kx = bot.bot.kz = 0; bot.yaw = Math.PI; };   // looking his way (+z)
+  for (let i = 0; i < 40 && bot.bot.target !== p.id; i++) { clock += 250; place(); bot.bot.look = 0; g.stepBots(0.05); }   // the noticing takes a moment
   ok(bot.bot.target === p.id, 'the bot sees the enemy 20 m away across the open square');
   // a screen laid half way: a fresh puff the bot sees over, the grown screen it does not
   g.zones.set(990, { id: 990, kind: 'smoke', x: 0, y: 0, z: -10, r: SMOKE.radius, t0: clock, dur: SMOKE.durMs, until: clock + SMOKE.durMs, by: p.id, lastTick: 0 });
@@ -1421,7 +1426,8 @@ console.log('bot fight (8 hard bots, 12 s of real time):');
   console.log(`  bots: ${shots} shots, ${kills.length} kills (${heads} headshots)`);
   ok(shots > 20, 'the bots shoot');
   ok(kills.length >= 2, 'the bots kill with the small hitboxes', String(kills.length));
-  ok(!S.all('nade').some(m => m.kind === 'gl') && !kills.some(m => m.w === W_GL), 'the bots never fire the RG-6 (selectWeapon skips the launcher)');
+  const gl = S.all('nade').filter(m => m.kind === 'gl').length;
+  ok(gl <= shots / 4, 'the bots fight with the guns, the RG-6 only now and then', gl + ' rounds, ' + shots + ' shots');
 }
 
 /* ---------- 3b. bot tactics: roles, weapons, footwork, cover, reaction (controlled clock) ---------- */
@@ -1444,6 +1450,7 @@ console.log('bot tactics (roles, weapons, footwork, cover, reaction):');
   const bots = [];
   for (let role = 0; role < 5; role++) { const b = g.addBot('hard'); b.bot.role = role; b.wep = role; b.bot.switchAt = 0; const a = role / 5 * 6.283; b.x = Math.cos(a) * 30; b.z = Math.sin(a) * 30; b.y = 1.7; bots.push(b); }
   bots[1].x = 30; bots[1].z = 9;   // the spawns keep the bots apart (SPAWN): no heap at a base brings a close fight, so the shotgunner starts by the rifleman
+  bots[1].yaw = 0; bots[0].yaw = Math.PI;   // the two face each other: the noticing (SEE) sees nothing behind
   clock += 3000;
   const shots = bots.map(() => [0, 0, 0, 0, 0]); let idx = 0, air = 0, crouch = 0, reloads = 0; const lastReload = bots.map(() => 0);
   for (let i = 0; i < 50 * 20; i++) {
@@ -1464,7 +1471,7 @@ console.log('bot tactics (roles, weapons, footwork, cover, reaction):');
   {
     const h = createGame({ world: flatWorld(), area: { cx: 0, cz: 0 }, arena: { cx: 0, cz: 0, r: 80, bases: [[[0, -60]], [[0, 60]]] }, now: () => clock, name: 'hop' });
     const E = seat(h, conn()); msg(E, { t: 'join', name: 'Мишень', x: 0, z: 0, yaw: 0 }); const e = E.handle.player; e.x = 0; e.z = 0; e.y = 1.7;
-    const hb = h.addBot('hard'); hb.bot.role = 0; hb.wep = 0; hb.bot.switchAt = 0; hb.x = 28; hb.z = 0; hb.y = 1.7;
+    const hb = h.addBot('hard'); hb.bot.role = 0; hb.wep = 0; hb.bot.switchAt = 0; hb.x = 28; hb.z = 0; hb.y = 1.7; hb.yaw = Math.PI / 2;   // looking at him (−x)
     clock += 3000;   // past the spawn protection of both
     for (let i = 0; i < 200; i++) { clock += 50; e.hp = 100; hb.hp = 100; hb.bot.hurtAt = clock; h.stepBots(0.05); h.stepBullets(); if (hb.y - (hb.eye || 1.7) > 0.3) hopAir++; }
     h.stop();
@@ -1512,6 +1519,115 @@ console.log('bot tactics (roles, weapons, footwork, cover, reaction):');
   ok(retreated, 'the bot falls back while its slow gun reloads with the enemy close');
   ok(covered, 'the bot finds a wall to hide behind');
   ok(crouched, 'the bot crouches behind the cover');
+  g.stop();
+}
+
+/* ---------- 3d. the bots' eyes, the roofs and the launcher: noticing takes a moment, leaves hide, a marksman climbs a
+   fire ladder onto a flat roof and down again, the RG-6 is fired at a man on a roof and lobbed over a wall ---------- */
+console.log('the bots\' eyes (SEE), the ladders and the RG-6:');
+// a tree of lidar-trees.js as its 6 bytes (x, z in 0.2 m from −6600, the height in 0.2 m, the crown 0.8 m << 4 | kind)
+const treeBytes = list => { const b = new Uint8Array(list.length * 6); list.forEach(([x, z, h, r, k], i) => { const X = Math.round((x + 6600) * 5), Z = Math.round((z + 6600) * 5); b.set([X & 255, X >> 8, Z & 255, Z >> 8, Math.round(h * 5), (Math.round(r / 0.8) << 4) | k], i * 6); }); return b; };
+{
+  // the field of view and the ear: an enemy standing still behind the bot is not seen; his shot is heard, the bot turns and sees him
+  let clock = 1e6;
+  const g = createGame({ world: flatWorld(), area: { cx: 0, cz: 0 }, now: () => clock, name: 'eyes' });
+  const A = seat(g, conn()); msg(A, { t: 'join', name: 'Сзади', x: 0, z: 0, yaw: 0 }); const p = A.handle.player;
+  const bot = g.addBot('hard'); bot.bot.role = 0; bot.wep = 0;
+  clock += 3000; msg(A, { t: 'state', x: 0, y: 1.7, z: 0, yaw: 0, pitch: 0 });
+  const pin = () => { bot.x = 0; bot.z = -25; bot.y = 1.7; bot.yaw = 0; bot.bot.path = [[0, -200]]; bot.bot.pi = 0; bot.bot.wpAt = clock; bot.bot.glanceT = 99; };   // walking away from him, looking ahead (−z)
+  for (let i = 0; i < 12; i++) { clock += 250; pin(); g.stepBots(0.25); }
+  ok(bot.bot.target === 0 && !(bot.bot.aware.get(p.id) > 0), 'a man standing behind the bot is not seen', String(bot.bot.aware.get(p.id)));
+  msg(A, { t: 'shoot', w: 0, rays: [[1, 0, 0, 100, 0]] });   // a shot into the air beside him
+  let turned = -1;
+  for (let i = 0; i < 40 && !bot.bot.target; i++) { clock += 100; bot.x = 0; bot.z = -25; g.stepBots(0.1); if (turned < 0 && Math.cos(bot.yaw - Math.PI) > 0.7) turned = i; }
+  ok(turned >= 0 && bot.bot.target === p.id, 'his shot is heard: the bot turns round and sees him', `turned at ${turned * 100} ms, target ${bot.bot.target}`);
+  g.stop();
+}
+{
+  // the time to notice grows with the distance and the stillness: near and running at once, far and crouched still a while
+  const timeTo = (d, crouch, moving, level = 'normal', world = flatWorld()) => {
+    let clock = 1e6;
+    const g = createGame({ world, area: { cx: 0, cz: 0, r: 400 }, now: () => clock, name: 'notice' });
+    const A = seat(g, conn()); msg(A, { t: 'join', name: 'Цель', x: 0, z: 0, yaw: 0 }); const p = A.handle.player;
+    const bot = g.addBot(level); clock += 3000;
+    let t = 0, x = 0;
+    for (; t < 12000 && bot.bot.target !== p.id; t += 100) {
+      clock += 100; if (moving) x += 0.6;   // 6 m/s across his view
+      msg(A, { t: 'state', x: moving ? (x % 20) - 10 : 0, y: crouch ? 1.1 : 1.7, z: 0, yaw: 0, pitch: 0, crouch: !!crouch });
+      p.eye = crouch ? 1.1 : 1.7;
+      bot.x = 0; bot.z = -d; bot.y = 1.7; bot.yaw = Math.PI; bot.bot.path = null; bot.bot.wpAt = clock; bot.bot.routeAt = clock; bot.bot.glanceT = 99; g.stepBots(0.1);
+    }
+    g.stop(); return t;
+  };
+  const near = timeTo(12, false, true), far = timeTo(90, true, false), mid = timeTo(40, false, false);
+  ok(near <= 800, 'a man running 12 m in front of the bot is noticed at once', near + ' ms');
+  ok(mid > near && mid <= 3000, 'one standing still at 40 m in a second or two', mid + ' ms');
+  ok(far >= 3000, 'one crouched still at 90 m takes long', far + ' ms');
+  // a bush round a crouched man hides him; the same man in the open is seen
+  const bushW = { ...flatWorld(), foliage: makeFoliage({ trees: treeBytes([[0, 0, 2.4, 2.4, 1]]), ground: () => 0 }) };
+  const open = timeTo(25, true, false), bush = timeTo(25, true, false, 'normal', bushW);
+  ok(open < 4000, 'a crouched man 25 m off in the open is seen', open + ' ms');
+  ok(bush >= 12000, 'the same man in a bush is not', bush + ' ms');
+  const depth = bushW.foliage.depth([0, 1.7, -25], [0, 0.8, 0]);
+  ok(depth > 2, 'the bush\'s leaves on the line', depth.toFixed(2));
+  // the hedges of the parks and the crowns above: a hedge hides a crouch behind it, a crown up high hides nothing at eye level
+  const F = makeFoliage({ trees: treeBytes([[0, 0, 14, 4, 0]]), hedges: [[-5, -2, 5, -2]], ground: () => 0 });
+  ok(F.depth([0, 1.7, -25], [0, 0.6, 0]) > 1.2, 'a hedge between hides a crouched man', F.depth([0, 1.7, -25], [0, 0.6, 0]).toFixed(2));
+  ok(F.depth([0, 1.7, -25], [0, 1.5, 3]) === 0, 'a pine\'s crown up high does not hide a man walking under it', String(F.depth([0, 1.7, -25], [0, 1.5, 3])));
+  ok(F.depth([0, 30, 0.5], [0, 0.5, 0]) > 2, 'seen from a roof, the crown does hide him', F.depth([0, 30, 0.5], [0, 0.5, 0]).toFixed(2));
+}
+{
+  // a marksman climbs the fire ladder onto a flat roof, holds its edge crouched, and comes down again
+  let clock = 1e6;
+  const house = (x, z) => (x > 10 && x < 40 && z > -12 && z < 12) ? { top: 12 } : null;
+  const L = { x: 10, z: 0, nx: -1, nz: 0, g: 0, wt: 12.6, yr: 12, pitched: false };
+  const w = { ...flatWorld(house), ladders: [L] };
+  const g = createGame({ world: w, area: { cx: 0, cz: 0, r: 300 }, now: () => clock, name: 'roof' });
+  const bot = g.addBot('hard'); bot.bot.role = 2; bot.wep = 2; bot.x = -30; bot.z = 5; bot.y = 1.7; bot.protectUntil = 0;
+  let picked = false, onLadder = 0, onRoof = 0, crouchRoof = 0, down = false, maxFeet = 0;
+  const rnd0 = Math.random;
+  for (let i = 0; i < 40 * 20; i++) {
+    clock += 50;
+    if (!bot.bot.lad && !picked) { Math.random = () => 0.05; try { bot.bot.path = null; bot.bot.routeAt = 0; g.stepBots(0.05); } finally { Math.random = rnd0; } } else g.stepBots(0.05);
+    const c = bot.bot.lad; if (c) picked = true;
+    const feet = bot.y - bot.eye; maxFeet = Math.max(maxFeet, feet);
+    if (c && (c.ph === 'up' || c.ph === 'down') && Math.abs(bot.x - 9.4) < 0.05 && feet > 0.5 && feet < 12) onLadder++;
+    if (c && c.ph === 'roof') { onRoof++; if (bot.eye < 1.5) crouchRoof++; if (onRoof === 200) c.until = clock; }   // held long enough: time to come down
+    if (picked && !c && onRoof) { down = true; break; }
+  }
+  ok(picked, 'a marksman out of the fight sets out for the fire ladder');
+  ok(onLadder > 20, 'it climbs the rungs (its body on the ladder, as the page shows a climber)', onLadder + ' ticks');
+  ok(onRoof >= 200 && Math.abs(maxFeet - 12) < 0.7, 'it gets onto the roof and stands on it', `${onRoof} ticks, feet up to ${maxFeet.toFixed(2)}`);
+  ok(crouchRoof > 50, 'it holds the edge crouched', String(crouchRoof));
+  ok(down && Math.abs(bot.y - bot.eye) < 0.3 && bot.hp === 100, 'and climbs down again, unhurt', `${down} ${(bot.y - bot.eye).toFixed(2)} hp ${bot.hp}`);
+  g.stop();
+}
+{
+  // the RG-6: a hard bot fires it at a man on a roof, and at one gone behind a wall
+  let clock = 1e6;
+  const wall = { on: false }, house = (x, z) => (x > 10 && x < 40 && z > -12 && z < 12) ? { top: 12 } : (wall.on && x > 61 && x < 62 && z > -6 && z < 6) ? { top: 3 } : null;
+  const g = createGame({ world: flatWorld(house), area: { cx: 0, cz: 0, r: 300 }, now: () => clock, name: 'gl' });
+  const E = seat(g, conn()); msg(E, { t: 'join', name: 'На крыше', x: 12.5, z: 0, yaw: 0 }); const e = E.handle.player;
+  const bot = g.addBot('hard'); bot.bot.role = 0; bot.wep = 0; bot.protectUntil = 0;
+  clock += 3000;
+  const put = (x, y, z) => { e.x = x; e.y = y; e.z = z; e.hp = 100; msg(E, { t: 'state', x, y, z, yaw: 0, pitch: 0 }); };
+  put(12.5, 13.7, 0);
+  bot.x = -30; bot.z = 0; bot.y = 1.7; bot.yaw = -Math.PI / 2; bot.bot.target = e.id; bot.bot.react = 0;
+  const strikes = () => E.all('boom').filter(m => m.k === 'gl'), fired = () => E.all('nade').filter(m => m.kind === 'gl' && m.by === bot.id);
+  for (let i = 0; i < 160 && !strikes().length; i++) { clock += 50; bot.x = -30; bot.z = 0; e.hp = 100; g.stepBots(0.05); g.stepNades(); }
+  const s1 = strikes()[0];
+  ok(fired().length > 0, 'a hard bot takes up the RG-6 for a man on a roof', String(fired().length));
+  ok(s1 && Math.hypot(s1.x - 12.5, s1.z) < GL.radius && s1.y > 11, 'its round goes off on the roof by him', s1 && `${s1.x.toFixed(1)}/${s1.y.toFixed(1)}/${s1.z.toFixed(1)}`);
+  // over the cover: the man is gone behind a low wall, the bot sends a round onto where he went (the wall's top or past it)
+  for (let i = 0; i < 100; i++) { clock += 50; g.stepNades(); }
+  wall.on = true; put(64, 1.1, 0); e.eye = 1.1; bot.bot.target = 0; bot.bot.aware.clear(); bot.bot.gl = null; bot.bot.glAt = 0; bot.bot.glCheck = 0; bot.wep = 0; bot.bot.switchAt = 0;
+  bot.bot.lastSeen = { x: 64, y: 1.7, z: 0, at: clock - 1000 }; bot.bot.heard = null; bot.bot.suspect = null; bot.bot.alert = null;
+  const n0 = strikes().length, rnd0 = Math.random;
+  const pin = () => { bot.x = 10; bot.z = 30; bot.y = 1.7; bot.eye = 1.7; bot.bot.crouch = false; };   // off the house's side: the wall is the only cover
+  Math.random = () => 0.02; try { clock += 50; pin(); g.stepBots(0.05); } finally { Math.random = rnd0; }
+  for (let i = 0; i < 200 && strikes().length === n0; i++) { clock += 50; pin(); g.stepBots(0.05); g.stepNades(); }
+  const s2 = strikes()[n0];
+  ok(s2 && Math.hypot(s2.x - 64, s2.z) < GL.radius * 1.5, 'it sends a round onto the man gone behind a wall (the wall\'s face, its top or the ground by it)', s2 && `${s2.x.toFixed(1)}/${s2.y.toFixed(1)}/${s2.z.toFixed(1)}`);
   g.stop();
 }
 
