@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /* Build the player characters of the game: models/Soldier.glb, Spartan.glb, Alien.glb, 2B.glb,
-   and the figures of the bots (never offered to players): models/Mask.glb.
+   and the figures of the bots (never offered to players): models/Mask.glb, Bundeswehr.glb.
    Generalised from tools/soldier.mjs: any rigged body + the same fauze Mixamo clips, retargeted
    by the motion delta from each skeleton's own rest pose (works for Mixamo bodies directly and
    for other humanoid rigs through a bone-name table). The avatar (src/game/avatar.js) holds the
@@ -15,13 +15,14 @@
      alien   Free Mixamo model   62990b050faf48dd8590d5d15872857c  JonnyMANSON     -> Alien.glb
      2b      NieR:Automata 2B    cec89dce88cf4b3082c73c07ab5613e7  Negin/LeoZack   -> 2B.glb
      mask    Military tactical suit (LowPolyGameReady) ef698ce36b1545a78ce592dd3db4c7ed 1799danly  -> Mask.glb (bot)
+     bw      German Bundeswehr soldier - rigged        3d7944fea17b494abf220cc11ddabfd1 42manako   -> Bundeswehr.glb (bot)
    Sources: node tools/sf-dl.mjs <uid> <SB>/<name>.glb   (swat comes as a gltf zip: unpack to <SB>/swat/)
    Clips (fauze, CC-BY): rifle-idle d9ed346ee92c4606baca727b0ad6ed7b, pistol-walk 94486ec326714092aec96746e3315c3c,
      pistol-run c2985913ff7a4988b34374af1ee13d28, jumping 9d8127cec9f04c3db3287cab301b4529,
      death-falling 61732876c5ad4d548c433252be7f2d25  ->  <SB>/clips/<name>.glb
 
    Run: npm i --no-save @gltf-transform/core@4 @gltf-transform/extensions@4 @gltf-transform/functions@4 sharp meshoptimizer
-        node tools/character.mjs <swat|spartan|alien|2b|mask|all>
+        node tools/character.mjs <swat|spartan|alien|2b|mask|bw|all>
         SB=<dir> OUT=<path> COMPRESS=0 node tools/character.mjs <name>   (overrides) */
 import { NodeIO, Node } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
@@ -71,6 +72,8 @@ const CHARS = {
   // fit: 22 cm off on average), broken in plain three.js too
   // seat: the Sketchfab export put the headphones of the masked one ~20 cm over the head (so does its own glb in three.js);
   // they are moved onto the cap: centred over it and their top a tenth of the cap's height above its top
+  // the second bot: a Bundeswehr soldier in flecktarn with a helmet and a backpack (7.6 k triangles, a Mixamo rig)
+  bw: { body: SB + 'cand/3d7944fe.glb', out: 'Bundeswehr.glb', map: MIXAMO, killMats: [], killStatic: true },
   mask: { body: SB + 'cand/ef698ce3.glb', out: 'Mask.glb', map: MIXAMO, killMats: [], killStatic: false, seat: [{ mat: 'HeadphonesT', on: 'GreenCap' }] },
 };
 

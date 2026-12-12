@@ -133,7 +133,7 @@ export function createGame(opts) {
   const CHARS = ['soldier', 'spartan', 'alien', '2b'];
   const cleanChar = s => (typeof s === 'string' && CHARS.includes(s) ? s : '');
   // the bots wear their own figures, never one a player can pick (bot: true in CHARS of avatar.js): a bot is told at a glance
-  const BOT_CHARS = ['mask'];
+  const BOT_CHARS = ['mask', 'bw'];
   const botChar = () => BOT_CHARS[Math.random() * BOT_CHARS.length | 0];
   // the Tab scoreboard reads more than the score: the round's damage and accuracy, the ping of a human (a bot has none),
   // and who is on their feet — so the held table shows the live round, not only the kills

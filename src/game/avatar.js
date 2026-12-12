@@ -18,7 +18,8 @@ import { makeRagdoll } from './ragdoll.js';
    Mixamo retexture (Alien.glb) and 2B of NieR:Automata (2B.glb, a 3ds Max biped rig with skirt bones).
    The player picks one in the game panel; the choice rides the join/board messages as its key (CHARS).
    The bots wear figures of their own that no player can pick (bot: true in CHARS, the server gives them out): the
-   masked fighter in olive (Mask.glb), so a bot is told from a player at a glance.
+   masked fighter in olive (Mask.glb) and the Bundeswehr soldier in flecktarn (Bundeswehr.glb), so a bot is told from a
+   player at a glance.
    All are loaded once, with the city (loadModels of src/game/mp.js); every player gets a clone with its
    own skeleton and mixer. The models keep their original textures, uncoloured: the two teams will get
    their own models later, so no team painting is applied.
@@ -43,6 +44,7 @@ const CHARS = {
   alien: { file: 'models/Alien.glb', name: 'Пришелец', height: 1.9, turn: Math.PI },
   '2b': { file: 'models/2B.glb', name: '2B — NieR', height: 1.68, turn: Math.PI },
   // the bots only: not in the game panel nor in the lobby (CHAR_KEYS), the server puts them on its bots (server/game.mjs)
+  bw: { file: 'models/Bundeswehr.glb', name: 'Солдат бундесвера', height: 1.8, turn: Math.PI, bot: true },
   mask: { file: 'models/Mask.glb', name: 'Боец в маске', height: 1.78, turn: Math.PI, bot: true },
 };
 const ALL_CHARS = Object.keys(CHARS), CHAR_KEYS = ALL_CHARS.filter(k => !CHARS[k].bot);   // all the figures; those a player can pick
