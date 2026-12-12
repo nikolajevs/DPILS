@@ -53,8 +53,8 @@ function query(x0, z0, x1, z1) {
 }
 
 /* ---- one view of the map: areas, houses, lines ---- */
-function drawMap(ctx, w, h, cx, cz, ppm, dpr) {
-  const K = pal(), detail = ppm > 0.22 ? 2 : ppm > 0.07 ? 1 : 0, px = 1 / ppm;
+function drawMap(ctx, w, h, cx, cz, ppm, dpr, K = pal()) {
+  const detail = ppm > 0.22 ? 2 : ppm > 0.07 ? 1 : 0, px = 1 / ppm;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.fillStyle = K.bg; ctx.fillRect(0, 0, w, h);
   const x0 = cx - w / 2 / ppm, x1 = cx + w / 2 / ppm, z0 = cz - h / 2 / ppm, z1 = cz + h / 2 / ppm;
   ctx.setTransform(ppm * dpr, 0, 0, ppm * dpr, (w / 2 - cx * ppm) * dpr, (h / 2 - cz * ppm) * dpr);
@@ -345,4 +345,21 @@ window.addEventListener('keydown', e => {
 });
 window.addEventListener('resize', () => { if (!big.hidden) { sizeMap(); sizeMap(); clampView(); } });
 
-export { big, closeMap, drawMini, mapFrame, openMap };
+// Static training preview. Keep the arena boundary visible even on narrow screens.
+function drawArena(canvas, arena, place) {
+  const ctx = canvas.getContext('2d'), w = canvas.width, h = canvas.height;
+  const radius = h * .41;
+  const [x, z, scale] = arena ? [arena.cx, arena.cz, radius / arena.r]
+    : place ? [place[2], place[3], .25] : [0, 0, h / (2 * HY)];
+  drawMap(ctx, w, h, x, z, scale, 1, PAL.night);
+  if (!arena && !place) return;
+  ctx.beginPath();
+  ctx.arc(w / 2, h / 2, arena ? radius : 10, 0, 2 * Math.PI);
+  ctx.fillStyle = arena ? 'rgba(255,195,79,.14)' : '#ffbf40';
+  ctx.fill();
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = arena ? '#ffcb63' : '#fff';
+  ctx.stroke();
+}
+
+export { big, closeMap, drawArena, drawMini, mapFrame, openMap };
