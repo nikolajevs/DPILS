@@ -13,7 +13,7 @@ import { smBridge, smOnLine } from './smilsu-overpass.js';
 import { vbOnLine } from './bridge-vienibas.js';
 import { onVidzemes, railUnderpass } from './rail-underpasses.js';
 import { karkluTrack } from './karklu-profile.mjs';
-import { northTrack } from './vidzemes-north.mjs';
+import { northTrack, northWalkJoint } from './vidzemes-north.mjs';
 import { vidzemesWay } from './vidzemes-profile.mjs';
 import { rbOnLine } from './bridge-railway.js';
 import { rigasArchPath, rigasArchRoadComp } from './rigas-arch.js';
@@ -1246,6 +1246,9 @@ async function buildLines() {
       skirt(extra, B.flatMap(q => [q.x, q.z]), B.map(q => q.y), SC, false, B.map(q => footAt(q.x, q.z)));
       // the ends: a skirt across from edge to edge, facing out of the piece (none where the slab narrowed to a point)
       const cap = (u, v, w) => {
+        // At the two joints under the twin tracks the slabs meet edge to edge.
+        // An internal cap shows through the paving in the colour pass.
+        if (S.E && u.s === v.s && (u.s === 0 || u.s === n - 1) && northWalkJoint(p[2 * u.s], p[2 * u.s + 1])) return;
         let nx = -(v.z - u.z), nz = v.x - u.x; const l = Math.hypot(nx, nz); if (l < 0.02) return;
         if (nx * (w.x - u.x) + nz * (w.z - u.z) > 0) { nx = -nx; nz = -nz; }
         polyA(extra, [[u.x, footAt(u.x, u.z), u.z], [u.x, u.y, u.z], [v.x, v.y, v.z], [v.x, footAt(v.x, v.z), v.z]], SC, nx / l, 0, nz / l);

@@ -8,7 +8,6 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
-| Codex | codex/karklu-latgales | Vidzemes к Latgales, двухпутный мост | src/world, server/world.mjs, docs/city-streets.md |
 
 ## Автономный цикл улучшений
 

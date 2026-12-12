@@ -35,10 +35,13 @@ function northGrade(xs, zs, profile, ref) {
   const last = xs.length - 1;
   if (!atJoint(xs[0], zs[0]) && !atJoint(xs[last], zs[last])) return;
   for (let i = 0; i <= last; i++) {
-    const s = along(xs[i], zs[i]), w = ease((s + 230) / 60);
+    const s = along(xs[i], zs[i]), w = ease((s + 320) / 70);
     profile[i] += (ref + railH(s) - profile[i]) * w;
   }
 }
+
+// The continuous pavements are split into three OSM ways at the bridge.
+const northWalkJoint = (x, z) => Math.hypot(x + 1086.7, z + 1033.6) < 0.1 || Math.hypot(x + 1084.8, z + 1022.6) < 0.1;
 
 function northPatch(ground) {
   const x0 = -1126, z0 = -1072, nx = 161, nz = 179, s = 0.5, d = new Float32Array(nx * nz);
@@ -54,4 +57,4 @@ function northPatch(ground) {
   return { x0, z0, nx, nz, s, d, ds: 1, dm: 0.25 };
 }
 
-export { across, along, face, northGrade, northPatch, northTrack, railH, roadH, shoulder };
+export { across, along, face, northGrade, northPatch, northTrack, northWalkJoint, railH, roadH, shoulder };
