@@ -8,6 +8,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
+| Codex | codex/city-perf-69d8 | Замеры и оптимизация кадров в городе | src/render/batch.js, src/main.js, docs/graphics.md |
 
 ## Автономный цикл улучшений
 
