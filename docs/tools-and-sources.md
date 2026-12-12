@@ -8,7 +8,6 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
-| Codex | codex/latgales-bridges | Путепроводы, рельеф и озеленение Latgales iela | src/world, src/landmarks/junction.js, server/world.mjs, docs/city-places.md |
 
 ## Автономный цикл улучшений
 
