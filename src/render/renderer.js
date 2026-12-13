@@ -118,6 +118,10 @@ function terrUniforms(s, r) {
   if (r && r !== renderer) {
     for (const k in s.uniforms) if (/^t(Terr|Patch|Det)/.test(k)) s.uniforms[k] = TEX_NONE;
     s.uniforms.uTerrA = OFF; s.uniforms.tLamp = LAMP_NONE; s.uniforms.uLampOn = OFF; s.uniforms.tShAtlas = SH_NONE; s.uniforms.uShSun = OFF;
+    // and with the terrain and the lamps off, their code is left out too (CITY_OFF: src/world/terrain.js,
+    // src/world/lamp-light.js) — the same picture, the programs of the lobby and the garage compile faster
+    const off = src => /^\s*#version/.test(src) ? src : '#define CITY_OFF\n' + src;   // (a raw shader begins with its version)
+    s.vertexShader = off(s.vertexShader); s.fragmentShader = off(s.fragmentShader);
   }
 }
 

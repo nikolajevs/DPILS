@@ -121,7 +121,10 @@ THREE.ShaderChunk.project_vertex = `vec4 mvPosition = vec4( transformed, 1.0 );
 #ifdef USE_INSTANCING
   mvPosition = instanceMatrix * mvPosition;
 #endif
-mvPosition = modelMatrix * mvPosition; mvPosition.y += terrainH(mvPosition.xz);
+mvPosition = modelMatrix * mvPosition;
+#ifndef CITY_OFF
+mvPosition.y += terrainH(mvPosition.xz);
+#endif
 vec4 terrWorld = mvPosition;
 #define TERR_WORLD
 mvPosition = viewMatrix * mvPosition;
@@ -137,7 +140,10 @@ THREE.ShaderChunk.worldpos_vertex = `#if defined( USE_ENVMAP ) || defined( DISTA
   #ifdef USE_INSTANCING
     worldPosition = instanceMatrix * worldPosition;
   #endif
-  worldPosition = modelMatrix * worldPosition; worldPosition.y += terrainH(worldPosition.xz);
+  worldPosition = modelMatrix * worldPosition;
+  #ifndef CITY_OFF
+  worldPosition.y += terrainH(worldPosition.xz);
+  #endif
   #endif
 #endif`;
 
