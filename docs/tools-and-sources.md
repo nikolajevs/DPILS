@@ -8,6 +8,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
+| Codex | codex/garden-sides | Боковые ограды частных дворов, въезды | tools/fences.mjs, fences.js, src/landmarks/fences.js, docs/city-districts.md |
 
 ## Автономный цикл улучшений
 
