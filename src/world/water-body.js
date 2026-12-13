@@ -46,8 +46,7 @@ function wet(x, z) {
 }
 // the ground of the walk or a wheel at (x, z) with the water's bed under it: g, the ground there without the water
 // (walkLift, wheelGround); a deck, a pier or a slip — a walk lifted over the ground — is kept, unless it is overhead:
-// more than 2 m over prev, the height the body or the wheel stood at (the deck of Vienības over a swimmer under it —
-// walkLift gives its deck to whoever asks there)
+// more than 2 m over prev, the height the body or the wheel stood at
 const overhead = (x, z, g, prev) => g - terrainH(x, z) < 0.25 || (prev != null && g > prev + 2);
 function wetGround(x, z, g, prev = null) { return wet(x, z) && overhead(x, z, g, prev) ? Math.min(g, WB.bed) : g; }
 // the depth of the water at (x, z) (0 on dry land): the server's judge of a drowned car reads the same bed

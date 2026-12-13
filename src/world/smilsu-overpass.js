@@ -1,4 +1,5 @@
 import { lmBar, lmLathe } from '../landmarks/helpers.js';
+import { wallSegment } from '../buildings/roofs.js';
 import { COL } from './data.js';
 import { BRIDGES, BRSEG, terrainH } from './terrain.js';   // a cycle: used at run time only
 import * as THREE from 'three';
@@ -63,11 +64,14 @@ function smPatch() {
   // the west embankment: each approach road falls at 5 % from the abutment to the ground; its crest 8 m either side of
   // the line, slopes of 1 : 1.5 beyond; nothing east of the abutment (the deck is there)
   const X0 = -705, Z0 = 405, nx = 110, nz = 115, d = new Float32Array(nx * nz), Ab = [SM.xW, 487];
-  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const x = X0 + i, z = Z0 + j; if (x > SM.xW - 0.5) continue; let up = 0;
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const x = X0 + i, z = Z0 + j; if (x > SM.xW) continue; let up = 0;
     for (const R of RAMPS) for (let s = 0; s < R.length - 1; s++) { const [ax, az] = R[s], [bx, bz] = R[s + 1], dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)), px = ax + dx * t, pz = az + dz * t;
       const crest = SM.Hw - 0.05 * Math.hypot(px - Ab[0], pz - Ab[1]) - terrainH(px, pz), dd = Math.hypot(x - px, z - pz);
       if (crest > 0) up = Math.max(up, dd < 8 ? crest : crest - (dd - 8) / 1.5); }
-    d[j * nx + i] = Math.max(0, up) * fss((x - SM.xW + 0.5) / -2); }
+    // Carry the crest right to the joint. Fading the last two metres down to the old lidar surface
+    // left a transverse step at the abutment, particularly for the outer wheels on the two ramps.
+    const join = fss((x - SM.xW + 5) / 5) * fss((11 - Math.abs(z - Ab[1])) / 3);
+    d[j * nx + i] = Math.max(0, up * (1 - join) + (join ? join * (smH(x) - terrainH(x, z)) : 0)); }
   return { x0: X0, z0: Z0, s: 1, nx, nz, d };
 }
 // a line of the city data on the deck (the carriageway, the walkway): a bridge with the deck's profile
@@ -98,16 +102,17 @@ function lmSmilsu(K) {
   for (let k = 0; k < xs.length - 1; k++) { const a = xs[k], b = xs[k + 1], na = smN(a), nb = smN(b), sa = smS(a), sb = smS(b);
     polyA(TOP, [W3(a, na, H(a) - 0.06), W3(b, nb, H(b) - 0.06), W3(b, sb, H(b) - 0.06), W3(a, sa, H(a) - 0.06)], sh(hb('#55565a'), 1), 0, 1, 0);
     polyA(G, [W3(a, na, H(a) - 0.5), W3(b, nb, H(b) - 0.5), W3(b, sb, H(b) - 0.5), W3(a, sa, H(a) - 0.5)], DARK, 0, -1, 0);
+    const open = Math.min(clr(a), clr(b)) >= 3.2;
     for (const [za, zb, sg] of [[na, nb, -1], [sa, sb, 1]]) {
       polyA(G, [W3(a, za, H(a) - 1.0), W3(b, zb, H(b) - 1.0), W3(b, zb, H(b) + 0.35), W3(a, za, H(a) + 0.35)], CON, 0, 0, sg);   // cornice and the parapet's outer face
       polyA(G, [W3(a, za - sg * 0.4, H(a) - 0.06), W3(b, zb - sg * 0.4, H(b) - 0.06), W3(b, zb - sg * 0.4, H(b) + 0.35), W3(a, za - sg * 0.4, H(a) + 0.35)], sh(CON, 0.95), 0, 0, -sg);
       polyA(G, [W3(a, za, H(a) + 0.35), W3(b, zb, H(b) + 0.35), W3(b, zb - sg * 0.4, H(b) + 0.35), W3(a, za - sg * 0.4, H(a) + 0.35)], sh(CON, 1.06), 0, 1, 0);
       polyA(G, [W3(a, za, H(a) - 1.0), W3(b, zb, H(b) - 1.0), W3(b, zb - sg * 0.6, H(b) - 1.0), W3(a, za - sg * 0.6, H(a) - 1.0)], DARK, 0, -1, 0);
       // where the deck is low: a closed concrete wall down to the ground
-      if (Math.min(clr(a), clr(b)) < 3.2) polyA(G, [W3(a, za, H(a) - 1.0), W3(b, zb, H(b) - 1.0), [b, -0.3, zb], [a, -0.3, za]], sh(CON, 0.9), 0, 0, sg);
-      const A = W3(a, za - sg * 0.2, 0), B = W3(b, zb - sg * 0.2, 0); COL.add(A[0], A[2], B[0], B[2], 0.2, 0); }
+      if (!open) polyA(G, [W3(a, za, H(a) - 1.0), W3(b, zb, H(b) - 1.0), [b, -0.3, zb], [a, -0.3, za]], sh(CON, 0.9), 0, 0, sg);
+      wallSegment(a, za - sg * 0.2, b, zb - sg * 0.2, 0.2, Math.max(H(a), H(b)) + 3.8, open ? Math.min(H(a), H(b)) - 1.7 : -Infinity); }
     // five box girders under the slab where the deck stands on piers
-    if (Math.min(clr(a), clr(b)) >= 3.2) for (let g = 0; g < 5; g++) { const u = (g + 0.5) / 5, za = na + (sa - na) * u, zb = nb + (sb - nb) * u;
+    if (open) for (let g = 0; g < 5; g++) { const u = (g + 0.5) / 5, za = na + (sa - na) * u, zb = nb + (sb - nb) * u;
       for (const w of [-0.6, 0.6]) polyA(G, [W3(a, za + w, H(a) - 0.5), W3(b, zb + w, H(b) - 0.5), W3(b, zb + w, H(b) - 1.7), W3(a, za + w, H(a) - 1.7)], sh(CON, 0.86), 0, 0, Math.sign(w));
       polyA(G, [W3(a, za - 0.6, H(a) - 1.7), W3(b, zb - 0.6, H(b) - 1.7), W3(b, zb + 0.6, H(b) - 1.7), W3(a, za + 0.6, H(a) - 1.7)], sh(CON, 0.74), 0, -1, 0); }
   }
@@ -153,11 +158,13 @@ function lmSmilsu(K) {
     if (clr(x) < 3.4) continue;
     const n = smN(x), s = smS(x), zc = (n + s) / 2, top = H(x) - 1.7, tz = (smN(x + 1) - smN(x - 1) + smS(x + 1) - smS(x - 1)) / 4, l = Math.hypot(1, tz), ux = 1 / l, uz = tz / l;
     box(G, x, zc, ux, uz, 0.8, (s - n) / 2 - 0.3, top - 1.2 - terrainH(x, zc), top - terrainH(x, zc), CON);
-    for (const u of [0.18, 0.5, 0.82]) { const z = n + (s - n) * u, g = terrainH(x, z); lmLathe(G, x, z, 0, [[0.75, -0.3], [0.65, 0.3], [0.6, top - 1.2 - g]], 14, sh(CON, 0.95)); COL.add(x - 0.6, z, x + 0.6, z, 0.6, 0); } }
+    for (const u of [0.18, 0.5, 0.82]) { const z = n + (s - n) * u, g = terrainH(x, z);
+      lmLathe(G, x, z, 0, [[0.75, -0.3], [0.65, 0.3], [0.6, top - 1.2 - g]], 14, sh(CON, 0.95));
+      wallSegment(x, z, x, z, 0.65, top - 1.2); } }
   // ---- the west abutment: a wall closing the embankment towards the yard
   { const x = SM.xW, n = smN(x), s = smS(x);
     polyA(G, [[x, -0.3, n - 2], W3(x, n - 2, H(x) - 0.5), W3(x, s + 2, H(x) - 0.5), [x, -0.3, s + 2]], CON, 1, 0, 0);
-    COL.add(x, n - 2, x, s + 2, 0.4, 0); }
+    wallSegment(x, n - 2, x, s + 2, 0.4, H(x) - 0.5); }
 }
 
 export { SM, lmSmilsu, smBridge, smComp, smNoTree, smOnLine, smPatch };

@@ -31,6 +31,13 @@ function wallBottomSet(id, y) {
   WB[id] = y;
 }
 const wallBottom = id => id < WB.length ? WB[id] : -Infinity;
+// Absolute vertical bounds for one collision segment. Deck edges have a bottom, supports end below the road.
+function wallSegment(ax, az, bx, bz, radius, top, bottom = -Infinity) {
+  const id = COL.s.length / 6;
+  COL.add(ax, az, bx, bz, radius, 0);
+  wallTopSet(id, id + 1, top);
+  if (bottom !== -Infinity) wallBottomSet(id, bottom);
+}
 // the shortest way from (x, z) to the outline r
 function edgeDist(r, x, z) {
   let d = 1e9; const n = r.length >> 1;
@@ -80,4 +87,4 @@ function roofLift(x, z, alt) {
   return best;
 }
 
-export { RISE, roofLift, roofSet, roofY, wallBottom, wallBottomSet, wallTop, wallTopSet };
+export { RISE, roofLift, roofSet, roofY, wallBottom, wallBottomSet, wallSegment, wallTop, wallTopSet };

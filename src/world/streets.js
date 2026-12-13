@@ -24,7 +24,7 @@ import { buildSignals } from './signals.js';
 import { COL, LINES, M_ASPH, M_BALLAST, M_DIRT, M_MARK, M_PAVE, M_STREAM, ROAD, STREAM, TRAMLINES, inWater, matPlain } from './data.js';
 import { LINE } from './palette.js';
 import { TERR, bridgeDeck, bridgeOf, densify, railEndH, terrainH } from './terrain.js';
-import { wallBottomSet } from '../buildings/roofs.js';
+import { wallSegment } from '../buildings/roofs.js';
 import { buildRoadSurf, roadHeightAt } from './road-surface.js';
 import { pondBridgeLine } from './olympic-pond.js';
 import { groundSurf, releaseGroundSurf } from './ground.js';
@@ -1292,9 +1292,8 @@ function bridge(b, p, hw) {
       polyA(b, [[ax, 0.02, az], [bx, 0.02, bz], [bx, -1.3, bz], [ax, -1.3, az]], CON, nx * s, 0, nz * s);
       polyA(b, [[ax, 0.0, az], [bx, 0.0, bz], [bx, 1.05, bz], [ax, 1.05, az]], RAILC, nx * s, 0, nz * s);
       polyA(b, [[ax, 0.0, az], [bx, 0.0, bz], [bx, 1.05, bz], [ax, 1.05, az]], RAILC, -nx * s, 0, -nz * s);
-      COL.add(ax, az, bx, bz, 0.15, 0);
-      // the parapet stands on the deck: a street under the bridge passes below it (the underside of the slab, 1.3 m down)
-      if (STATE.GBC) wallBottomSet(COL.s.length / 6 - 1, Math.min(terrainH(ax, az) + STATE.GBC(ax, 0, az), terrainH(bx, bz) + STATE.GBC(bx, 0, bz)) - 1.3);
+      const ha = terrainH(ax, az) + (STATE.GBC?.(ax, 0, az) ?? 0), hb2 = terrainH(bx, bz) + (STATE.GBC?.(bx, 0, bz) ?? 0);
+      wallSegment(ax, az, bx, bz, 0.15, Math.max(ha, hb2) + 1.05, Math.min(ha, hb2) - 1.3);
     }
     polyA(b, [[x1 - nx * hw, -1.3, z1 - nz * hw], [x2 - nx * hw, -1.3, z2 - nz * hw], [x2 + nx * hw, -1.3, z2 + nz * hw], [x1 + nx * hw, -1.3, z1 + nz * hw]], sh(CON, 0.7), 0, -1, 0);
     for (let t = 15; t < L; t += 32) { const cx = x1 + tx * t, cz = z1 + tz * t; if (inWater(cx, cz)) box(b, cx, cz, nx, nz, hw * 0.8, 1.0, WL - 1, -1.3, sh(CON, 0.85), false); }

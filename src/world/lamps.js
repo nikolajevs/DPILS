@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { wallBottomSet } from '../buildings/roofs.js';
 import { LAMPS } from './streets.js';
 import { inBuilding, inWater, matPlain } from './data.js';
 import { TRAMGRID } from '../transit/transit.js';
@@ -129,7 +130,8 @@ async function buildLamps() {
       const hx = x + Math.cos(-a) * 1.37, hz = z + Math.sin(-a) * 1.37;
       const j = addLight(hx, by + 7.84, hz, 0, -a, 7.84 + walkH(x, z));   // the light under the glass, its arm towards the road
       grow(x, z, cx, cz, by);
-      addPole(x, z, 0.15, lampFall(lamps, k, x - cx, by, z - cz, a, () => j, () => haloOf[i]));
+      const id = addPole(x, z, 0.15, lampFall(lamps, k, x - cx, by, z - cz, a, () => j, () => haloOf[i]));
+      if (by > 0) wallBottomSet(id, terrainH(x, z) + by);
     });
     lamps.position.set(cx, 0, cz); lamps.boundingSphere = bx.getBoundingSphere(new THREE.Sphere()); lamps.instanceMatrix.needsUpdate = true; lamps.castShadow = true; scene.add(lamps);
     nearOnly(lamps, LAMP_NEAR, bx.clone().translate(bp.set(cx, 0, cz)));

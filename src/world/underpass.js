@@ -87,17 +87,20 @@ function upPatch() {
    deck by 2 m or more), a vehicle by its heading (along the street); with neither, on the deck. */
 function upUnder(x, z, dx = 0, dz = 0, prev = null) {
   if (!UP.ok) return false;
-  const [sb, db] = vbLocal(x, z); if (sb < UP.gap[0] - 0.5 || sb > UP.gap[1] + 0.5 || Math.abs(db) > VB.HW + 1) return false;
+  // The open spans also cross dry bank between the river and the box. Keep wheels and feet
+  // below the deck there, even when they have already left the water.
+  const [sb, db] = vbLocal(x, z); if (sb < VB.SW[0] || sb > UP.gap[1] + 0.5 || Math.abs(db) > VB.HW + 1) return false;
   if (prev !== null) return prev < upDeck(sb) - 2;
+  if (sb < UP.gap[0] - 0.5) return false;
   const l = Math.hypot(dx, dz); if (!l) return false;
   const k = Math.max(0, Math.min(UP.X.length - 1, Math.round(UP.sc / STEP))); return Math.abs((dx * UP.TX[k] + dz * UP.TZ[k]) / l) > 0.7;
 }
-// a walker under the deck at the north end of the bridge: at the box over the street and its wings, 2 m or more below the
+// a walker under the open spans or by the box over the street and its wings, 2 m or more below the
 // deck (feet = the height he stands at). COL walls of tag 1 (rails of the deck) do not stop him, tag 2 (the walls of the
 // box) stop only him
 function upLow(x, z, feet) {
   if (!UP.ok) return false;
-  const [sb, db] = vbLocal(x, z); if (sb < UP.gap[0] - 3 || sb > VB.L + 3 || Math.abs(db) > VB.HW + 4) return false;
+  const [sb, db] = vbLocal(x, z); if (sb < VB.SW[0] - 3 || sb > VB.L + 3 || Math.abs(db) > VB.HW + 4) return false;
   return feet < upDeck(Math.min(sb, VB.L)) - 2;
 }
 // the stretch of the bridge's embankment left open over the street (lmVienibas leaves out its slopes there)
