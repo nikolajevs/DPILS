@@ -8,7 +8,6 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
-| Codex | codex/chrome-inventory-esc | Закрытие инвентаря через Esc в Chrome | src/game/inventory.js, src/game/pointer-lock.js, src/game/input.js, src/style.css |
 
 ## Автономный цикл улучшений
 
