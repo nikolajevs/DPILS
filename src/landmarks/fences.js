@@ -16,6 +16,8 @@ const IRON = PB(['#4d595b', '#40594c', '#574942', '#41484f']);
 const STONE = PB(['#a9a599', '#b6a384', '#a8a39c']);
 const MAIL = PB(['#384a40', '#844132', '#44515d']);
 const SLOT = hb('#232321'), FENCE_TAG = 8;   // COL tag, also used to skip old runs in tools/fences.mjs
+const ENTRY_WIDTH = 2.2;   // between post centres, including the paved threshold
+const BASE = -0.5;         // extend through the depth grid beneath the grass on slopes
 
 function panels() {
   const cv = mkCanvas(512, 960), g = cv.getContext('2d');
@@ -88,19 +90,25 @@ async function lmFences(K) {
       const end = i === 0 || i === count, r = end ? 0.115 : iron ? 0.05 : 0.065;
       if (i || side !== 1) {   // a continuous return starts on the last post of the street fence
         const post = end ? pier : sh(colour, 0.76);
-        box(G, x, z, tx, tz, r, r, -0.15, h + 0.055, post);
+        box(G, x, z, tx, tz, r, r, BASE, h + 0.055, post);
         if (end) box(G, x, z, tx, tz, r + 0.026, r + 0.026, h + 0.055, h + 0.12, sh(pier, 0.76));
       }
       if (i === count) break;
       const u = ax + tx * w * (i + 1), v = az + tz * w * (i + 1);
       const foot = iron ? 0.11 : 0.055;
-      if (iron) box(G, (x + u) / 2, (z + v) / 2, tx, tz, w / 2, 0.075, -0.12, 0.17, sh(pier, 0.85));
+      if (iron) box(G, (x + u) / 2, (z + v) / 2, tx, tz, w / 2, 0.075, BASE, 0.17, sh(pier, 0.85));
       bays.q([x, foot, z], [u, foot, v], [u, h, v], [x, h, z], [tz, 0, -tx], uv, colour);
       // One finite-height collision per bay follows the terrain under the posts.
       const k = COL.s.length / 6;
       COL.add(x, z, u, v, 0.09, FENCE_TAG);
       wallTopSet(k, k + 1, terrainH((x + u) / 2, (z + v) / 2) + h);
       x = u; z = v;
+    }
+    // Three paving slabs cross the opening between the corner and the first side post.
+    if (side === 2) {
+      const cx = ax - tx * ENTRY_WIDTH / 2, cz = az - tz * ENTRY_WIDTH / 2;
+      for (const s of [-0.64, 0, 0.64])
+        box(G, cx - tz * s, cz + tx * s, tx, tz, 0.58, 0.3, BASE, 0.012, sh(pier, 0.68 + s * 0.04));
     }
     // A letter box on the street face of one gatepost.
     if (!side && rnd(id, 5) < 0.65) {
@@ -113,4 +121,4 @@ async function lmFences(K) {
   bays.mesh(lmStd({ map: panels(), vertexColors: true, side: THREE.DoubleSide, alphaTest: 0.45, roughness: 0.82 }, 'garden-fences'));
 }
 
-export { FENCE_TAG, lmFences };
+export { ENTRY_WIDTH, FENCE_TAG, lmFences };

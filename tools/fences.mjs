@@ -14,8 +14,8 @@ async function frontGardens(check) {
   const { terrainH } = await import('/src/world/terrain.js');
   const { treeTiles } = await import('/src/world/trees.js');
   const { inParking } = await import('/src/landmarks/parking.js');
-  const { FENCE_TAG } = await import('/src/landmarks/fences.js');
-  if (!FENCE_TAG) throw Error('Reload the city in tools/warm.mjs first');
+  const { ENTRY_WIDTH, FENCE_TAG } = await import('/src/landmarks/fences.js');
+  if (!ENTRY_WIDTH || !FENCE_TAG) throw Error('Reload the city in tools/warm.mjs first');
   const { fortIn } = await import('/src/fortress/index.js');
 
   // Named residential streets. The fence line sits on the verge beyond the 3 m carriageway half
@@ -62,16 +62,23 @@ async function frontGardens(check) {
     rows.get(key).houses.push({ id, u, left, right });
   }
 
-  function clear(x, z, nx, nz, parent = null) {
+  function clearGround(x, z) {
     if (Math.abs(x) > C.hx || Math.abs(z) > C.hy || onRoad(x, z, 0.5) || inBuilding(x, z) || wetTree(x, z) || inParking(x, z) || !outside(x, z)) return false;
     // At a corner allow for the whole width of an end post, its cap and the letter box.
-    if (walkH(x, z) || walkH(x + 0.4, z) || walkH(x - 0.4, z) || walkH(x, z + 0.4) || walkH(x, z - 0.4)) return false;
-    // Keep an approach in front of garage doors (buildings.js, facade row 11).
-    for (let d = 1; d <= 8; d++) {
+    return !(walkH(x, z) || walkH(x + 0.4, z) || walkH(x - 0.4, z) || walkH(x, z + 0.4) || walkH(x, z - 0.4));
+  }
+  // Keep an approach in front of garage doors (buildings.js, facade row 11).
+  function garageAhead(x, z, nx, nz, reach) {
+    for (let d = 1; d <= reach; d++) {
       const b = buildingAt(x + d * nx, z + d * nz);
-      if (b?.kind === 7 && b.top === 2.7) return false;
+      if (b?.kind === 7 && b.top === 2.7) return true;
       if (b) break;
     }
+    return false;
+  }
+  function clear(x, z, nx, nz, parent = null) {
+    if (!clearGround(x, z) || garageAhead(x, z, nx, nz, 8)) return false;
+    if (parent && (garageAhead(x, z, nz, -nx, 5) || garageAhead(x, z, -nz, nx, 5))) return false;
     let free = true;
     // Ignore the previous bake of these fences when rebuilding.
     COL.near(x, z, 2, (i, d) => { if (COL.s[i * 6 + 5] !== FENCE_TAG && d < 1.65 + COL.s[i * 6 + 4]) free = false; });
@@ -135,28 +142,53 @@ async function frontGardens(check) {
       }
       return end >= 4 ? end : 0;
     }
-    const a = reach(ax, az, left), b = reach(bx, bz, right);
+    let a = reach(ax, az, left), b = reach(bx, bz, right);
     // With two sides, leave a pedestrian entrance beside one of the street posts.
     // A one-sided garden can always be entered from its other side.
+    function canEnter(x, z, depth) {
+      if (depth < ENTRY_WIDTH + 3) return false;
+      // Check the whole paved threshold across the opening.
+      const cx = x + nx * ENTRY_WIDTH / 2, cz = z + nz * ENTRY_WIDTH / 2;
+      for (const d of [-0.6, 0, 0.6]) for (const s of [-1, -0.5, 0, 0.5, 1])
+        if (!clearGround(cx + nx * d + tx * s, cz + nz * d + tz * s)) return false;
+      return true;
+    }
+    let entrance = 0;
+    if (a && b) {
+      if (canEnter(ax, az, a)) entrance = 1;
+      else if (canEnter(bx, bz, b)) entrance = 2;
+      else if (a > b) b = 0;
+      else a = 0;
+    }
     function side(x, z, depth, entry) {
       if (!depth) return;
-      const start = entry ? 2.2 : 0;
-      if (depth - start < 3) return;
+      const start = entry ? ENTRY_WIDTH : 0;
       const line = [x + nx * start, z + nz * start, x + nx * depth, z + nz * depth].map(v => Math.round(v * 100) / 100);
       lines.push([id, ...line, entry ? 2 : 1]);
       obstacles.add(...line, gap - 0.05, 0);
     }
-    side(ax, az, a, b && (a >= 5.25 || b < 5.25));
-    side(bx, bz, b, a && a < 5.25 && b >= 5.25);
+    side(ax, az, a, entrance === 1);
+    side(bx, bz, b, entrance === 2);
   }
+  const entries = [];
   if (check) {
     const { wallTop } = await import('/src/buildings/roofs.js');
     // Sample the rounded runs against the live player/car collision grid, including both ends.
-    for (const [id, x, z, u, v] of lines) {
-      const n = Math.ceil(Math.hypot(u - x, v - z) / 0.25);
+    for (const [id, x, z, u, v, side] of lines) {
+      const length = Math.hypot(u - x, v - z), n = Math.ceil(length / 0.25);
+      if (side === 2) {
+        const tx = (u - x) / length, tz = (v - z) / length;
+        for (let s = -1; s <= 1; s += 0.25) {
+          const px = x - tx * ENTRY_WIDTH / 2 - tz * s, pz = z - tz * ENTRY_WIDTH / 2 + tx * s;
+          COL.near(px, pz, 1, (i, d) => {
+            if (d < 0.45 + COL.s[i * 6 + 4]) throw Error('Blocked entrance at house ' + id);
+          });
+          entries.push([id, px, pz]);
+        }
+      }
       for (let j = 0; j <= n; j++) {
         const px = x + (u - x) * j / n, pz = z + (v - z) * j / n;
-        if (onRoad(px, pz, 0.3) || walkH(px, pz) || inBuilding(px, pz) || inParking(px, pz)) throw Error('Obstructed frontage at house ' + id);
+        if (onRoad(px, pz, 0.3) || walkH(px, pz) || inBuilding(px, pz) || inParking(px, pz)) throw Error('Obstructed fence at house ' + id);
         let hit = false;
         COL.near(px, pz, 0.01, i => {
           if (COL.s[i * 6 + 5] !== FENCE_TAG) return;
@@ -167,7 +199,7 @@ async function frontGardens(check) {
       }
     }
   }
-  return { lines, counts, fronts };
+  return { lines, counts, fronts, entries };
 }
 
 const warm = process.env.WARM || 'http://127.0.0.1:8771';
@@ -184,6 +216,8 @@ if (check) {
   const world = loadWorld();
   for (const [id, x, z, u, v] of lines)
     if (world.walkable((x + u) / 2, (z + v) / 2)) throw Error('Server walks through fence at house ' + id);
+  for (const [id, x, z] of result.entries)
+    if (world.ground(x, z) > -2 && !world.walkable(x, z)) throw Error('Server entrance blocked at house ' + id);
   // Driveway and footpath on either side of the pickets on Puškina iela.
   if (!world.walkable(217.425, 705.095) || !world.walkable(204.4, 719.1)) throw Error('Puškina iela access blocked');
 } else writeFileSync(file, data);
