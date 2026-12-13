@@ -29,6 +29,7 @@ if (check) {
   const bad = await run(`(async () => {
     const { COL } = await import('/src/world/data.js');
     const { YARD_TAG } = await import('/src/landmarks/gardens.js');
+    const { GATE_TAG } = await import('/src/landmarks/fences.js');
     const { wallTop } = await import('/src/buildings/roofs.js');
     const { terrainH } = await import('/src/world/terrain.js');
     const out = [];
@@ -41,7 +42,8 @@ if (check) {
       } else if (kind === 0 || kind === 7) {
         for (const k of [-0.8, 0, 0.8]) {
           const px = x + ux * a * k, pz = z + uz * a * k;
-          COL.near(px, pz, 0.2, (i, d) => { if (d < 0.2 + COL.s[i * 6 + 4]) out.push(['blocked', kind, x, z, COL.s[i * 6 + 5]]); });
+          // a drive may run up to a shut gate (tools/fences.mjs --check keeps the way through an open one clear)
+          COL.near(px, pz, 0.2, (i, d) => { if (d < 0.2 + COL.s[i * 6 + 4] && !(kind === 7 && COL.s[i * 6 + 5] === GATE_TAG)) out.push(['blocked', kind, x, z, COL.s[i * 6 + 5]]); });
         }
       }
     }

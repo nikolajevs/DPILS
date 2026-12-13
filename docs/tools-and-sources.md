@@ -8,6 +8,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
+| Claude | claude/zabury-6f223f | заборы: дома на линии улицы, улицы всех классов, ворота и калитки между соседями | tools/fences.mjs, src/landmarks/fences.js, src/landmarks/fence-gates.mjs, server/world.mjs, tools/gardens-page.mjs, tools/gardens.mjs, fences.js, gardens.js, src/render/post.js |
 
 ## Автономный цикл улучшений
 
