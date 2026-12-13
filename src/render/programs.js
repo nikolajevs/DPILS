@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { renderer, scene } from './renderer.js';
 import { isStandIn } from './batch.js';
 
@@ -22,16 +23,49 @@ function touch(list, n, ms) {
   const t0 = performance.now();
   for (let i = 0; i < n && performance.now() - t0 < ms; i++) { const p = list[i]; if (!touched.has(p)) { touched.add(p); p.getUniforms(); p.getAttributes(); } }
 }
-async function whenReady(report, nextFrame, limit = 60000) {
+async function whenReady(report, nextFrame, limit = 60000, target = renderer) {
   const t0 = performance.now();
   for (;;) {
-    const list = renderer.info.programs || [];
+    const list = target.info.programs || [];
     let ready = 0; while (ready < list.length && list[ready].isReady()) ready++;
     touch(list, ready, 8);
     if (report) report(list.length ? ready / list.length : 1);
     if ((ready >= list.length && list.every(p => touched.has(p))) || performance.now() - t0 > limit) return;
     await nextFrame();
   }
+}
+
+// renderer.compile covers the colour pass only. WebGLShadowMap uses depth materials with no scene fog,
+// the same lights, and (for PCF) the opposite face. Compile those variants too, including the animated
+// models whose shadows lamp-shadows.js enables only when they first get near the camera.
+function compileShadows(r, root, cam) {
+  if (!r.shadowMap.enabled) return;
+  const stage = new THREE.Scene(), seen = new Set();
+  stage.children = root.children.filter(o => o.isLight);
+  root.traverse(o => {
+    if (!o.isMesh || !o.layers.mask || isStandIn(o)) return;
+    for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+      if (!o.castShadow && !(m.userData.noTerr && !m.transparent)) continue;
+      const side = m.shadowSide ?? (m.side === THREE.DoubleSide ? THREE.DoubleSide : m.side === THREE.FrontSide ? THREE.BackSide : THREE.FrontSide);
+      const alphaTest = m.alphaToCoverage ? 0.5 : m.alphaTest;
+      const morph = o.geometry.morphAttributes;
+      const key = [side, o.customDepthMaterial?.id, m.map?.channel, m.alphaMap?.channel, alphaTest > 0,
+        o.isSkinnedMesh, o.isBatchedMesh, o.isInstancedMesh, !!o.instanceColor, !!o.geometry.attributes.normal,
+        morph.position?.length, morph.normal?.length, morph.color?.length].join('/');
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const depth = new THREE.MeshDepthMaterial({ side, alphaTest, map: m.map || null, alphaMap: m.alphaMap || null });
+      if (o.customDepthMaterial) {
+        depth.depthPacking = o.customDepthMaterial.depthPacking;
+        depth.onBeforeCompile = o.customDepthMaterial.onBeforeCompile;
+      }
+      // Borrow geometry and mesh flags without moving the real object or touching its materials.
+      const sample = Object.create(o);
+      sample.children = []; sample.material = depth;
+      stage.children.push(sample);
+    }
+  });
+  r.compile(stage, cam);
 }
 
 /* A shader program depends on the material, on the kind of object (instanced or not, receiving shadows), on the lights
@@ -54,4 +88,4 @@ function compileSome(objs, i, cam, ms = Infinity) {
   return i;
 }
 
-export { combos, compileSome, whenReady };
+export { combos, compileShadows, compileSome, whenReady };

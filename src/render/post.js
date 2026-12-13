@@ -11,7 +11,7 @@ import { terrainH } from '../world/terrain.js';
 import { CAR_SPEED, GPU, LIGHTDIR, POST, U, camera, renderer, scene, sun } from './renderer.js';
 import { PU, updateProbes } from './cityprobe.js';
 import { mirrorPass } from './mirror.js';
-import { combos, compileSome, whenReady } from './programs.js';
+import { combos, compileShadows, compileSome, whenReady } from './programs.js';
 import { WATER_SKY, waterSkyU, waterSsr } from '../world/water.js';
 import { TILE, TTILE, reduceMotion } from '../core/env.js';
 
@@ -395,6 +395,8 @@ function renderFrame() {
 async function warmUp(report, nextFrame) {
   const objs = combos();
   const target = () => { if (!POST) return; renderer.getDrawingBufferSize(PXV); ppTargets(PXV.x, PXV.y, GFX.msaa); renderer.setRenderTarget(PP.rt); };
+  target();
+  try { compileShadows(renderer, scene, camera); } finally { renderer.setRenderTarget(null); }
   for (let i = 0; i < objs.length;) {
     target();
     try { i = compileSome(objs, i, camera, 40); } finally { renderer.setRenderTarget(null); }

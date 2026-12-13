@@ -227,7 +227,7 @@ function loadModels(onPart) {
     if (k) upgradeAK(); if (a) upgradeViewmodels();
     samples = new THREE.Group(); samples.visible = false;
     for (const key of ALL_CHARS) { const av = makeAvatar(key); if (av) samples.add(av.root); }   // the bots' figures too: their shaders and textures warm with the rest
-    for (const o of [...fxSamples(), ...nadeSamples(), vm && vm.nadeSample(), prop('ammo'), prop('med'), prop('sight'), prop('optic'), cargoSample()]) if (o) samples.add(o);
+    for (const o of [...fxSamples(), ...nadeSamples(), vm && vm.handSamples(), prop('ammo'), prop('med'), prop('sight'), prop('optic'), cargoSample()]) if (o) samples.add(o);
   }).catch(e => console.error(e)).finally(() => { modelsDone = true; });
   return modelsP;
 }

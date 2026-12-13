@@ -403,6 +403,13 @@ function clearFx() {
 
 // one of each mark that is made only in a firefight (a hole, a tracer, a shell), out of the scene: the game's models put them
 // into the warm-up of the city (mp.js loadModels), so the first shot does not wait for their shaders and textures
-const fxSamples = () => [...glassSamples(), new THREE.Mesh(decalGeo, decalMat()), new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 0, -1)]), tracerMat(0xffe9a0)), new THREE.InstancedMesh(rifleGeo, POOL_RIFLE.mesh.material, 1), new THREE.InstancedMesh(pistolGeo, POOL_PISTOL.mesh.material, 1), new THREE.InstancedMesh(hullGeo, POOL_HULL.mesh.material, 1)];
+function fxSamples() {
+  const shells = SHELL_POOLS.map(({ mesh }) => {
+    const sample = new THREE.InstancedMesh(mesh.geometry, mesh.material, 1);
+    sample.setColorAt(0, new THREE.Color());   // the same instanceColor shader variant as the pool
+    return sample;
+  });
+  return [...glassSamples(), new THREE.Mesh(decalGeo, decalMat()), new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 0, -1)]), tracerMat(0xffe9a0)), ...shells];
+}
 
 export { fxSamples, tracerShot, bindTracer, hitTracer, tickFx, clearFx, dmgFloat, ejectShell, onShellBounce, muzzleSmoke };

@@ -178,14 +178,14 @@ function makeViewmodel(parent) {
   // rifle's bone like the flash; the others ride their holder, from the grip of the file, and take the gun's own sight
   // off where it stands in the way (OWN_SIGHT). attach(i, kind|null) swaps it; the models may come later.
   const scopes = HOLD.map(() => null), attachK = HOLD.map(() => null);
+  const keep = o => o.traverse(c => { if (c.isMesh) { c.frustumCulled = false; c.castShadow = false; c.receiveShadow = true; c.material = drawOver(worldSpace(c.material.clone())); } });
   function placeScope(i) {
     if (scopes[i]) { scopes[i].removeFromParent(); scopes[i].traverse(o => { if (o.isMesh) o.material.dispose(); }); scopes[i] = null; }
     const kind = attachK[i];
     if (guns[i]) showOwn(i, guns[i].own, kind);
     if (!kind) return;
-    const src = prop(kind); if (!src) return;
-    const n = src.clone(true); n.userData.sight = kind;
-    n.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = false; o.receiveShadow = true; o.material = drawOver(worldSpace(o.material.clone())); } });
+    const n = prop(kind); if (!n) return;
+    n.userData.sight = kind; keep(n);
     if (i === 0) {
       if (!ak.root) return;
       rig.updateMatrixWorld(true);
@@ -229,13 +229,12 @@ function makeViewmodel(parent) {
   nadeIn.position.y = -NADE_C; nadeBox.add(nadeIn); nadeIn.add(pinBox); nadeBox.visible = false;
   let nadeFill = 0, nadeKind = '';   // 0 nothing yet, 1 the stand-in, 2 the model; of which kind
   /* The grenade of each kind in the hand, made once and kept: its materials are cloned once (drawn over the city,
-     drawOver) and their programs are compiled with the samples of the warm-up (nadeSample, mp.js loadModels). It was
+     drawOver) and their programs are compiled with the samples of the warm-up (handSamples, mp.js loadModels). It was
      made anew at each change of kind, and the smoke and the napalm in the hand were not in the warm-up: the first
      smoke taken stopped the game for 0.6–0.7 s while the browser compiled their two programs (measured 2026-11-29,
      RTX 3050). held(kind): { body, pin, ring } — the pin and its ring (where the left hand hooks it) only on the frag —
      or null while the model has not come. */
   const heldK = {};
-  const keep = o => o.traverse(c => { if (c.isMesh) { c.frustumCulled = false; c.castShadow = false; c.receiveShadow = true; c.material = drawOver(worldSpace(c.material.clone())); } });
   function held(kind) {
     if (heldK[kind]) return heldK[kind];
     if (kind !== 'nade') {   // the smoke and the napalm: the whole canister in the palm, no pin to pull
@@ -399,10 +398,12 @@ function makeViewmodel(parent) {
     canNade: ikOk,   // the arms can hold the grenade (update with s.nade)
     nadeAt(v) { return nadeBox.getWorldPosition(v); },   // where the grenade in hand is now (the arc of the aim starts there)
     nadePoses: NP,   // the poses of the throw, for tuning them in a running page
-    // the grenades of all three kinds as the hand holds them, with their very materials, for the warm-up of the shaders (mp.js loadModels)
-    nadeSample() {
+    // The first-person materials use drawOver even when the item also has a world model. The kit from the
+    // server arrives after the warm-up, so include both possible attachments before the first spawn.
+    handSamples() {
       const g = new THREE.Group();
       for (const k of ['nade', 'smoke', 'napalm']) { const h = held(k) || standIn(k); for (const o of [h.body || h, h.pin]) if (o) g.add(o.clone()); }
+      for (const k of ['sight', 'optic']) { const o = prop(k); if (o) { keep(o); o.visible = false; g.add(o); } }
       return g;
     },
   };

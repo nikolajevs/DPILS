@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { CHARS, CHAR_KEYS, hasChar, loadAvatar, loadChar, makeAvatar, parseChar, ready as gunsReady } from '../game/avatar.js';
 import { akReady, loadAK } from '../game/viewmodel.js';
+import { prop } from '../game/props.js';
+import { compileShadows, whenReady } from '../render/programs.js';
 import { worldSpace } from '../render/world-space.js';
 import { lastServer, serverHttp, serverPick, setServerPick } from '../game/server.js';
 import { STATE } from '../core/state.js';
@@ -313,7 +315,7 @@ $('lobbyNext').addEventListener('click', () => cycle(1));
 /* ---------- the loop: only while the lobby is on screen ---------- */
 function tick(t) {
   raf = requestAnimationFrame(tick);
-  if (!open || !renderer || lost || waking || document.hidden || $('start').hidden) { lastT = t; return; }
+  if (!open || !renderer || lost || waking || fighting() || document.hidden || $('start').hidden) { lastT = t; return; }
   const dt = clamp((t - lastT) / 1000 || 0.016, 0.001, 0.05); lastT = t;
   if (!dragging && !reduceMotion && t - idleAt > 2600) yaw += dt * 0.28;
   spin.rotation.y = yaw;
@@ -434,7 +436,17 @@ async function warmLobby() {
   const key = curKey();
   await figure(key);
   if (!renderer || fighting()) return;
-  await renderer.compileAsync(scene, camera);
+  // The account's kit arrives on opening the lobby. Its extra materials must be ready for the stage
+  // (with tone mapping) even though they have already been drawn by the city's separate WebGL context.
+  const extras = new THREE.Group();
+  for (const k of ['sight', 'optic']) { const o = prop(k); if (o) extras.add(o); }
+  const depthTarget = new THREE.WebGLRenderTarget(1, 1);
+  renderer.setRenderTarget(depthTarget);
+  try { compileShadows(renderer, scene, camera); }
+  finally { renderer.setRenderTarget(null); depthTarget.dispose(); }
+  renderer.compile(scene, camera);
+  await prepare(extras, camera, null);
+  await whenReady(null, later, 15000, renderer);
   if (fighting()) return;
   if (av) av.update(0.016, IDLE);
   spin.rotation.y = yaw; camera.position.set(0, 1.32, dist); camera.lookAt(0, 1.0, 0);

@@ -53,11 +53,21 @@ const nextFrame = () => new Promise(r => requestAnimationFrame(() => setTimeout(
 // fn as in a shot at `at` in the light of time i: what hides from the shots hidden (with it the lights it carries: their
 // count is part of a program), the sky sphere — small, at the origin — carried to the probe, then all of it put back
 function asShot(i, at, fn) {
-  const hide = [];
-  scene.traverse(o => { if (o.userData.noProbe && o.visible) { hide.push(o); o.visible = false; } });
+  // Removing even a single point light changes the program key of every material in three. Keep the same
+  // light count as the main view, without baking the light of a transient effect into the reflections.
+  const hide = [], muted = [];
+  scene.traverse(o => {
+    if (!o.userData.noProbe || !o.visible) return;
+    if (o.isLight) { muted.push([o, o.intensity]); o.intensity = 0; }
+    else { hide.push(o); o.visible = false; }
+  });
   const skyPos = sky.position.clone();
   try { sky.position.copy(at); lightFor(i, fn); }   // the light of time i, lent by lighting.js for the moment (a running day is between the times)
-  finally { sky.position.copy(skyPos); for (const o of hide) o.visible = true; }
+  finally {
+    sky.position.copy(skyPos);
+    for (const o of hide) o.visible = true;
+    for (const [light, intensity] of muted) light.intensity = intensity;
+  }
 }
 async function shoot(i) {
   const list = [];
