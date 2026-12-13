@@ -17,7 +17,8 @@ function h01(x, z, k) {
 
 /* The plan of a gate: the post between the gate and its wicket, and the leaves, each [hinge x, z, free end x, z,
    wicket]. A shut leaf lies along the opening; an open one is turned into the yard. With the gate open the wicket
-   stays shut; with the gate shut the wicket stands open, turned in behind the gate. */
+   stays shut; with the gate shut the wicket stands open, turned in behind the gate. a..b: the gate between its
+   posts, mid its middle and wicket the middle of the wicket (null without one), in metres along the opening. */
 function gatePlan(g) {
   const [, x0, z0, x1, z1, , flags] = g;
   const w = Math.hypot(x1 - x0, z1 - z0), tx = (x1 - x0) / w, tz = (z1 - z0) / w, nx = -tz, nz = tx;
@@ -42,7 +43,7 @@ function gatePlan(g) {
     const len = (span - 0.25) / 2;
     leaves.push(leaf(a + 0.1, 1, len, deg + 3 * h01(x0, z0, 3), 0), leaf(b - 0.1, -1, len, deg, 0));
   } else leaves.push(leaf(a + 0.1, 1, span - 0.22, deg, 0));
-  return { w, tx, tz, posts, leaves };
+  return { w, tx, tz, a, b, mid: (a + b) / 2, wicket: w >= WITH_WICKET ? (atEnd ? w - WICKET / 2 : WICKET / 2) : null, posts, leaves };
 }
 
 export { GATE, WICKET, WITH_WICKET, gatePlan, h01 };

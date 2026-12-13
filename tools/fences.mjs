@@ -16,8 +16,10 @@ async function frontGardens(check) {
   const { treeTiles } = await import('/src/world/trees.js');
   const { inParking } = await import('/src/landmarks/parking.js');
   const { ENTRY_WIDTH, FENCE_TAG, GATE_TAG } = await import('/src/landmarks/fences.js');
+  const { YARD_TAG } = await import('/src/landmarks/gardens.js');
   const ours = tag => tag === FENCE_TAG || tag === GATE_TAG;   // the previous bake of these fences and gates
-  const { GATE, WICKET, WITH_WICKET, gatePlan, h01 } = await import('/src/landmarks/fence-gates.mjs');
+  const baked = tag => ours(tag) || tag === YARD_TAG;   // and of the yards, which tools/gardens.mjs plans after the fences
+  const { GATE, WITH_WICKET, gatePlan, h01 } = await import('/src/landmarks/fence-gates.mjs');
   if (!ENTRY_WIDTH || !FENCE_TAG || !GATE_TAG) throw Error('Reload the city in tools/warm.mjs first');
   const { fortIn } = await import('/src/fortress/index.js');
 
@@ -101,7 +103,7 @@ async function frontGardens(check) {
     // Ignore the previous bake of these fences when rebuilding, and the own wall.
     COL.near(x, z, 2, (i, d) => {
       const s = COL.s, o = i * 6;
-      if (ours(s[o + 5]) || d >= 1.65 + s[o + 4]) return;
+      if (baked(s[o + 5]) || d >= 1.65 + s[o + 4]) return;
       if (own && edge((s[o] + s[o + 2]) / 2, (s[o + 1] + s[o + 3]) / 2, own) < 0.05) return;
       free = false;
     });
@@ -218,12 +220,17 @@ async function frontGardens(check) {
   const free = (x, z, r) => {
     if (!clearGround(x, z)) return false;
     let ok = true;
-    COL.near(x, z, r + 0.2, (i, d) => { if (!ours(COL.s[i * 6 + 5]) && d < r + COL.s[i * 6 + 4]) ok = false; });
+    COL.near(x, z, r + 0.2, (i, d) => { if (!baked(COL.s[i * 6 + 5]) && d < r + COL.s[i * 6 + 4]) ok = false; });
     obstacles.near(x, z, 1, (i, d) => { if (obstacles.s[i * 6 + 4] < 1 && d < r + obstacles.s[i * 6 + 4]) ok = false; });
     return ok;
   };
+  // a leaf stands clear of everything, on ground level enough for its collision, which follows the ground at its middle
   const leafFree = ([hx, hz, ex, ez]) => {
-    for (let j = 0; j <= 6; j++) if (!free(hx + (ex - hx) * j / 6, hz + (ez - hz) * j / 6, 0.3)) return false;
+    const y = terrainH((hx + ex) / 2, (hz + ez) / 2);
+    for (let j = 0; j <= 6; j++) {
+      const px = hx + (ex - hx) * j / 6, pz = hz + (ez - hz) * j / 6;
+      if (!free(px, pz, 0.3) || Math.abs(terrainH(px, pz) - y) > 0.2) return false;
+    }
     return true;
   };
   const byRow = new Map();
@@ -273,14 +280,14 @@ async function frontGardens(check) {
       const length = Math.hypot(u - x, v - z), n = Math.ceil(length / 0.25);
       if (side === GATE) {
         // Every leaf collides, and the way through stays open: the open gate for a car, the open wicket on foot.
-        const { tx, tz, w, leaves } = gatePlan([id, x, z, u, v, side, flags]);
+        const { tx, tz, mid, wicket, leaves } = gatePlan([id, x, z, u, v, side, flags]);
         for (const [hx, hz, ex, ez] of leaves) for (let j = 0; j <= 4; j++) {
           const px = hx + (ex - hx) * j / 4, pz = hz + (ez - hz) * j / 4;
           if (onRoad(px, pz, 0.3) || walkH(px, pz) || inBuilding(px, pz)) throw Error('Obstructed gate at house ' + id);
           if (!fenceAt(px, pz)) throw Error('Missing gate collision at house ' + id);
         }
-        const way = flags & 1 ? w / 2 : flags & 2 ? w - WICKET / 2 : WICKET / 2, r = flags & 1 ? 0.95 : 0.45;
-        if (flags & 1 || w >= WITH_WICKET) for (const d of [-0.8, 0, 0.8]) {
+        const way = flags & 1 ? mid : wicket, r = flags & 1 ? 0.95 : 0.45;
+        if (way !== null) for (const d of [-0.8, 0, 0.8]) {
           const px = x + tx * way - tz * d, pz = z + tz * way + tx * d;
           if (!passes(px, pz, r)) throw Error('Closed way through the gate at house ' + id);
           gateWays.push([id, px, pz]);

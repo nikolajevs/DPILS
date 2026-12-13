@@ -19,7 +19,7 @@ export async function planYards({ box = null } = {}) {
   const { treeTiles } = await import('/src/world/trees.js');
   const { inParking } = await import('/src/landmarks/parking.js');
   const { ENTRY_WIDTH, GATE_TAG } = await import('/src/landmarks/fences.js');
-  const { GATE } = await import('/src/landmarks/fence-gates.mjs');
+  const { GATE, gatePlan } = await import('/src/landmarks/fence-gates.mjs');
   const { YARD_TAG } = await import('/src/landmarks/gardens.js');
   if (!YARD_TAG || !ENTRY_WIDTH || !GATE_TAG) throw Error('Reload the city in tools/warm.mjs first');
   const { fortIn } = await import('/src/fortress/index.js');
@@ -76,6 +76,12 @@ export async function planYards({ box = null } = {}) {
     let l = m.get(f[0]); if (!l) m.set(f[0], l = []); l.push(f);
   }
   for (const l of frontOf.values()) l.sort((a, b) => flen(b) - flen(a));
+  // the gates between the neighbours (src/landmarks/fence-gates.mjs): a drive runs up through the middle of the gate,
+  // and the ways through the gate and its wicket stay clear of the things of the yards
+  const gates = window.FENCES.filter(f => f[5] === GATE).map(g => {
+    const { tx, tz, a, b, mid, wicket } = gatePlan(g), at = s => [g[1] + tx * s, g[2] + tz * s];
+    return { ends: [[g[1], g[2]], [g[3], g[4]]], mid: at(mid), half: (b - a) / 2, ways: [at(mid), ...(wicket === null ? [] : [at(wicket)])] };
+  });
   const onRing = (x, z, r) => { for (let i = 0; i < r.length; i += 2) if (Math.abs(r[i] - x) < 0.03 && Math.abs(r[i + 1] - z) < 0.03) return true; return false; };
   // the nearest collision (a wall, a fence, a pole) from (x, z), less its radius; skip: the walls of one ring;
   // gates: a drive runs through a gate, shut or open
@@ -94,7 +100,19 @@ export async function planYards({ box = null } = {}) {
   const items = [], drives = [], stats = { houses: 0, plots: 0 };
   const deg = (ux, uz) => Math.round(((Math.atan2(uz, ux) * 180 / Math.PI) + 360) % 360 * 10) % 3600;
   const r2 = v => Math.round(v * 100) / 100;
-  const put = (kind, x, z, ux, uz, a, b) => items.push([kind, r2(x), r2(z), deg(ux, uz), r2(a), r2(b)]);
+  // the things already placed, by 4 m cell: a drive runs on past its own plot, and no plot puts a thing on another's
+  const PG = 4, placed = new Map();
+  const put = (kind, x, z, ux, uz, a, b) => {
+    items.push([kind, r2(x), r2(z), deg(ux, uz), r2(a), r2(b)]);
+    const t = { x, z, ux, uz, a, b }, r = Math.hypot(a, b) + 1;
+    for (let i = Math.floor((x - r) / PG); i <= Math.floor((x + r) / PG); i++) for (let j = Math.floor((z - r) / PG); j <= Math.floor((z + r) / PG); j++) {
+      let l = placed.get(gk(i, j)); if (!l) placed.set(gk(i, j), l = []); l.push(t);
+    }
+  };
+  const onItem = (x, z, m) => (placed.get(gk(Math.floor(x / PG), Math.floor(z / PG))) || []).some(t => {
+    const dx = x - t.x, dz = z - t.z;
+    return Math.abs(dx * t.ux + dz * t.uz) < t.a + m && Math.abs(dz * t.ux - dx * t.uz) < t.b + m;
+  });
 
   for (const h of B) {
     const rec = h.rec;
@@ -139,10 +157,11 @@ export async function planYards({ box = null } = {}) {
       const fl = Math.hypot(f[3] - f[1], f[4] - f[2]), ux = (f[3] - f[1]) / fl, uz = (f[4] - f[2]) / fl;
       return [f[1] - ux * ENTRY_WIDTH / 2, f[2] - uz * ENTRY_WIDTH / 2];
     });
+    const ways = gates.flatMap(g => g.ways).filter(([x, z]) => Math.abs(x - cx) < R && Math.abs(z - cz) < R);
     // ---- the cells of the plot (1 m). own: the house's land; ok: its free land. The distances: to this house, a shed,
     // another house, any collision, a crown
     const own = new Uint8Array(N), ok = new Uint8Array(N), dOwn = new Float32Array(N), dSmall = new Float32Array(N).fill(9),
-      dMain = new Float32Array(N).fill(99), dCol = new Float32Array(N), dTree = new Float32Array(N).fill(9);
+      dMain = new Float32Array(N).fill(99), dCol = new Float32Array(N), dTree = new Float32Array(N).fill(9), used = new Uint8Array(N);
     const sheds = new Set();
     for (let j = 0; j < NJ; j++) for (let i = 0; i < NI; i++) {
       const c = j * NI + i, [x, z] = at(S0 + i + 0.5, W0 + j + 0.5);
@@ -160,6 +179,8 @@ export async function planYards({ box = null } = {}) {
       if (!mine || inside || beyond(x, z, 0.8)) continue;
       if (Math.abs(x) > C.hx - 5 || Math.abs(z) > C.hy - 5 || roadGap(x, z) < 4.6 || sidewalk(x, z, 0.8) || inParking(x, z) || wetTree(x, z) || noLand(x, z) || fortIn(x, z)) continue;
       own[c] = 1;
+      // the ways through the gates and the things of the other plots (a drive from next door): nothing goes there
+      if (ways.some(([wx, wz]) => Math.hypot(x - wx, z - wz) < 2.2) || onItem(x, z, 0.5)) { used[c] = 1; continue; }
       if (entries.some(([ex, ez]) => Math.hypot(x - ex, z - ez) < 2.6)) continue;
       dCol[c] = colDist(x, z, 2.5);
       if (dCol[c] < 0.35) continue;
@@ -169,7 +190,7 @@ export async function planYards({ box = null } = {}) {
     let free = 0; for (let c = 0; c < N; c++) free += ok[c];
     if (free < 25) continue;
     stats.plots++;
-    const used = new Uint8Array(N), sid = h.id;
+    const sid = h.id;
     // a mask → its prefix sums: any rectangle of cells tested at once
     function sums(test) {
       const P = new Int32Array((NI + 1) * (NJ + 1)), W = NI + 1;
@@ -183,7 +204,9 @@ export async function planYards({ box = null } = {}) {
       const { f, ux, uz, sg } = lines[0], ix = -uz * sg, iz = ux * sg;   // ix: into the plot
       let top = null;
       for (const [ex, ez, e] of [[f[1], f[2], -1], [f[3], f[4], 1]]) {
-        const mx = ex + ux * e * 2.4, mz = ez + uz * e * 2.4;
+        // through the middle of a gate in the gap, or 2.4 m from the end of the fence
+        const g = gates.find(g => g.ends.some(([x, z]) => Math.abs(x - ex) < 0.02 && Math.abs(z - ez) < 0.02));
+        const [mx, mz] = g ? g.mid : [ex + ux * e * 2.4, ez + uz * e * 2.4], half = g ? Math.min(1.3, g.half - 0.1) : 1.3;
         if (drives.some(([x, z]) => Math.hypot(x - mx, z - mz) < 3)) continue;
         // out over the verge to the edge of the carriageway, in past the gap into the yard
         let back = 0;
@@ -192,15 +215,15 @@ export async function planYards({ box = null } = {}) {
         for (let k = 0; k <= 26; k++) {
           const d = k * 0.5, x = mx + ix * d, z = mz + iz * d;
           let stop = ringDist(x, z, h.r) < 0.9;
-          for (const q of [-1.25, 0, 1.25]) { const qx = x + ux * q, qz = z + uz * q; if (inBuilding(qx, qz) || colDist(qx, qz, 1, null, true) < 0.1 || inParking(qx, qz)) stop = true; }
+          for (const q of [0.05 - half, 0, half - 0.05]) { const qx = x + ux * q, qz = z + uz * q; if (inBuilding(qx, qz) || colDist(qx, qz, 1, null, true) < 0.1 || inParking(qx, qz) || onItem(qx, qz, 0.2)) stop = true; }
           if (stop) break;
           len = d;
         }
-        if (len >= 4 && back <= 7.5 && (!top || len > top.len)) top = { mx, mz, back, len };
+        if (len >= 4 && back <= 7.5 && (!top || len > top.len)) top = { mx, mz, back, len, half };
       }
       if (top) {
         const L = top.len + top.back, x = top.mx + ix * (top.len - top.back) / 2, z = top.mz + iz * (top.len - top.back) / 2;
-        put(7, x, z, ix, iz, L / 2, 1.3); drives.push([top.mx, top.mz]);
+        put(7, x, z, ix, iz, L / 2, top.half); drives.push([top.mx, top.mz]);
         for (let d = 0; d <= top.len; d += 0.5) for (const q of [-1.6, 0, 1.6]) { const c = cell(top.mx + ix * d + ux * q, top.mz + iz * d + uz * q); if (c >= 0) used[c] = 1; }
       }
     }
