@@ -14,8 +14,8 @@ async function frontGardens(check) {
   const { terrainH } = await import('/src/world/terrain.js');
   const { treeTiles } = await import('/src/world/trees.js');
   const { inParking } = await import('/src/landmarks/parking.js');
-  const { FENCE_TAG } = await import('/src/landmarks/fences.js');
-  if (!FENCE_TAG) throw Error('Reload the city in tools/warm.mjs first');
+  const { ENTRY_WIDTH, FENCE_TAG } = await import('/src/landmarks/fences.js');
+  if (!ENTRY_WIDTH || !FENCE_TAG) throw Error('Reload the city in tools/warm.mjs first');
   const { fortIn } = await import('/src/fortress/index.js');
 
   // Named residential streets. The fence line sits on the verge beyond the 3 m carriageway half
@@ -62,20 +62,29 @@ async function frontGardens(check) {
     rows.get(key).houses.push({ id, u, left, right });
   }
 
-  function clear(x, z, nx, nz) {
+  function clearGround(x, z) {
     if (Math.abs(x) > C.hx || Math.abs(z) > C.hy || onRoad(x, z, 0.5) || inBuilding(x, z) || wetTree(x, z) || inParking(x, z) || !outside(x, z)) return false;
     // At a corner allow for the whole width of an end post, its cap and the letter box.
-    if (walkH(x, z) || walkH(x + 0.4, z) || walkH(x - 0.4, z) || walkH(x, z + 0.4) || walkH(x, z - 0.4)) return false;
-    // Keep an approach in front of garage doors (buildings.js, facade row 11).
-    for (let d = 1; d <= 8; d++) {
+    return !(walkH(x, z) || walkH(x + 0.4, z) || walkH(x - 0.4, z) || walkH(x, z + 0.4) || walkH(x, z - 0.4));
+  }
+  // Keep an approach in front of garage doors (buildings.js, facade row 11).
+  function garageAhead(x, z, nx, nz, reach) {
+    for (let d = 1; d <= reach; d++) {
       const b = buildingAt(x + d * nx, z + d * nz);
-      if (b?.kind === 7 && b.top === 2.7) return false;
+      if (b?.kind === 7 && b.top === 2.7) return true;
       if (b) break;
     }
+    return false;
+  }
+  function clear(x, z, nx, nz, parent = null) {
+    if (!clearGround(x, z) || garageAhead(x, z, nx, nz, 8)) return false;
+    if (parent && (garageAhead(x, z, nz, -nx, 5) || garageAhead(x, z, -nz, nx, 5))) return false;
     let free = true;
     // Ignore the previous bake of these fences when rebuilding.
     COL.near(x, z, 2, (i, d) => { if (COL.s[i * 6 + 5] !== FENCE_TAG && d < 1.65 + COL.s[i * 6 + 4]) free = false; });
-    obstacles.near(x, z, gap, (i, d) => { if (d < obstacles.s[i * 6 + 4]) free = false; });
+    obstacles.near(x, z, gap, (i, d) => {
+      if (obstacles.s[i * 6 + 5] !== parent && d < obstacles.s[i * 6 + 4]) free = false;
+    });
     return free;
   }
   const lines = [], counts = {};
@@ -104,18 +113,86 @@ async function frontGardens(check) {
       for (let j = 0; j <= n; j++) heights.push(terrainH(a[0] + tx * best * j / n, a[1] + tz * best * j / n));
       if (heights.some((y, j) => j && Math.abs(y - heights[j - 1]) > 0.45)) continue;
       lines.push([h.id, ...line]);
-      obstacles.add(...line, gap - 0.05, 0);
+      obstacles.add(...line, gap - 0.05, h.id + 1);
       counts[name] = (counts[name] || 0) + 1;
     }
   }
+  // Only after every street frontage has reserved its driveway, turn its ends into the
+  // garden. Use the actual house projection: a post halfway across a facade can't turn in.
+  const fronts = lines.length;
+  for (const [id, ax, az, bx, bz] of lines.slice()) {
+    const length = Math.hypot(bx - ax, bz - az), tx = (bx - ax) / length, tz = (bz - az) / length;
+    const nx = -tz, nz = tx, r = dec(C.b[id][7]);
+    let left = Infinity, right = Infinity, front = Infinity, back = -Infinity;
+    for (let i = 0; i < r.length; i += 2) {
+      const x = r[i] - ax, z = r[i + 1] - az, u = x * tx + z * tz, v = x * nx + z * nz;
+      left = Math.min(left, u); right = Math.min(right, length - u);
+      front = Math.min(front, v); back = Math.max(back, v);
+    }
+    // Stop around the middle of the house. Leave the back of the lot open, and stop
+    // immediately at a path, tree, garage approach, steep bank or neighbouring fence.
+    const limit = Math.min(15, (front + back) / 2);
+    function reach(x, z, space) {
+      if (space < 1.8) return 0;
+      let end = 0, prev = terrainH(x, z);
+      for (let d = 0.25; d <= limit; d += 0.25) {
+        const px = x + d * nx, pz = z + d * nz, y = terrainH(px, pz);
+        if (Math.abs(y - prev) > 0.045 || !clear(px, pz, nx, nz, id + 1)) break;
+        end = d; prev = y;
+      }
+      return end >= 4 ? end : 0;
+    }
+    let a = reach(ax, az, left), b = reach(bx, bz, right);
+    // With two sides, leave a pedestrian entrance beside one of the street posts.
+    // A one-sided garden can always be entered from its other side.
+    function canEnter(x, z, depth) {
+      if (depth < ENTRY_WIDTH + 3) return false;
+      // Check the whole paved threshold across the opening.
+      const cx = x + nx * ENTRY_WIDTH / 2, cz = z + nz * ENTRY_WIDTH / 2;
+      // The tree trunks in the verge can stand just outside the fence line.
+      let blocked = false;
+      obstacles.near(cx, cz, 1.65, i => { if (obstacles.s[i * 6 + 5] !== id + 1) blocked = true; });
+      if (blocked) return false;
+      for (const d of [-0.6, 0, 0.6]) for (const s of [-1, -0.5, 0, 0.5, 1])
+        if (!clearGround(cx + nx * d + tx * s, cz + nz * d + tz * s)) return false;
+      return true;
+    }
+    let entrance = 0;
+    if (a && b) {
+      if (canEnter(ax, az, a)) entrance = 1;
+      else if (canEnter(bx, bz, b)) entrance = 2;
+      else if (a > b) b = 0;
+      else a = 0;
+    }
+    function side(x, z, depth, entry) {
+      if (!depth) return;
+      const start = entry ? ENTRY_WIDTH : 0;
+      const line = [x + nx * start, z + nz * start, x + nx * depth, z + nz * depth].map(v => Math.round(v * 100) / 100);
+      lines.push([id, ...line, entry ? 2 : 1]);
+      obstacles.add(...line, gap - 0.05, 0);
+    }
+    side(ax, az, a, entrance === 1);
+    side(bx, bz, b, entrance === 2);
+  }
+  const entries = [];
   if (check) {
     const { wallTop } = await import('/src/buildings/roofs.js');
     // Sample the rounded runs against the live player/car collision grid, including both ends.
-    for (const [id, x, z, u, v] of lines) {
-      const n = Math.ceil(Math.hypot(u - x, v - z) / 0.25);
+    for (const [id, x, z, u, v, side] of lines) {
+      const length = Math.hypot(u - x, v - z), n = Math.ceil(length / 0.25);
+      if (side === 2) {
+        const tx = (u - x) / length, tz = (v - z) / length;
+        for (let s = -1; s <= 1; s += 0.25) {
+          const px = x - tx * ENTRY_WIDTH / 2 - tz * s, pz = z - tz * ENTRY_WIDTH / 2 + tx * s;
+          COL.near(px, pz, 1, (i, d) => {
+            if (d < 0.45 + COL.s[i * 6 + 4]) throw Error('Blocked entrance at house ' + id);
+          });
+          entries.push([id, px, pz]);
+        }
+      }
       for (let j = 0; j <= n; j++) {
         const px = x + (u - x) * j / n, pz = z + (v - z) * j / n;
-        if (onRoad(px, pz, 0.3) || walkH(px, pz) || inBuilding(px, pz) || inParking(px, pz)) throw Error('Obstructed frontage at house ' + id);
+        if (onRoad(px, pz, 0.3) || walkH(px, pz) || inBuilding(px, pz) || inParking(px, pz)) throw Error('Obstructed fence at house ' + id);
         let hit = false;
         COL.near(px, pz, 0.01, i => {
           if (COL.s[i * 6 + 5] !== FENCE_TAG) return;
@@ -126,7 +203,7 @@ async function frontGardens(check) {
       }
     }
   }
-  return { lines, counts };
+  return { lines, counts, fronts, entries };
 }
 
 const warm = process.env.WARM || 'http://127.0.0.1:8771';
@@ -134,18 +211,20 @@ const check = process.argv.includes('--check');
 const res = await fetch(warm + '/__warm/eval', { method: 'POST', body: '(' + frontGardens.toString() + ')(' + check + ')' });
 const { result, error } = await res.json();
 if (!result?.lines.length) throw Error(error || 'No garden fences');
-const { lines, counts } = result;
+const { lines, counts, fronts } = result;
 const file = new URL('../fences.js', import.meta.url);
-const data = '/* Front gardens inferred from citydata.js by tools/fences.mjs: house id, x0, z0, x1, z1 (metres). */\nwindow.FENCES = ' + JSON.stringify(lines) + ';\n';
+const data = '/* Front gardens inferred from citydata.js by tools/fences.mjs: house id, x0, z0, x1, z1 (metres), optional side (1 corner, 2 entrance). */\nwindow.FENCES = ' + JSON.stringify(lines) + ';\n';
 if (check) {
   if (readFileSync(file, 'utf8').replaceAll('\r\n', '\n') !== data) throw Error('Rebuild fences.js');
   const { loadWorld } = await import('../server/world.mjs');
   const world = loadWorld();
   for (const [id, x, z, u, v] of lines)
     if (world.walkable((x + u) / 2, (z + v) / 2)) throw Error('Server walks through fence at house ' + id);
+  for (const [id, x, z] of result.entries)
+    if (world.ground(x, z) > -2 && !world.walkable(x, z)) throw Error('Server entrance blocked at house ' + id);
   // Driveway and footpath on either side of the pickets on Puškina iela.
   if (!world.walkable(217.425, 705.095) || !world.walkable(204.4, 719.1)) throw Error('Puškina iela access blocked');
 } else writeFileSync(file, data);
 const length = lines.reduce((s, [, x, z, u, v]) => s + Math.hypot(u - x, v - z), 0);
-console.log(lines.length, 'front gardens on', Object.keys(counts).length, 'streets,', length.toFixed(0), 'metres');
+console.log(fronts, 'front gardens on', Object.keys(counts).length, 'streets,', lines.length - fronts, 'sides,', length.toFixed(0), 'metres');
 console.log(Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 10));
