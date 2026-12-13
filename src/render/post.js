@@ -11,7 +11,7 @@ import { terrainH } from '../world/terrain.js';
 import { CAR_SPEED, GPU, LIGHTDIR, POST, U, camera, renderer, scene, sun } from './renderer.js';
 import { PU, updateProbes } from './cityprobe.js';
 import { mirrorPass } from './mirror.js';
-import { combos, compileSome, whenReady } from './programs.js';
+import { combos, compileShadows, compileSome, whenReady } from './programs.js';
 import { WATER_SKY, waterSkyU, waterSsr } from '../world/water.js';
 import { TILE, TTILE, reduceMotion } from '../core/env.js';
 
@@ -391,19 +391,27 @@ function renderFrame() {
    frame between them, so the page stays responsive and the loading bar can follow: one object of each combination of
    material and kind of object (src/render/programs.js combos), into the target the scene is drawn into. Then it waits
    for the browser to finish them (whenReady): asked for and not waited for, the programs were finished by the first
-   frame, which stopped the page for 5–13 s. report(f): the first half of the bar asks, the second waits. */
+   frame, which stopped the page for 5–13 s. On ANGLE even COMPLETION_STATUS_KHR occasionally blocked for
+   the entire queue (30 s with 240 programs). Bound the queue as well as the time spent submitting it. */
 async function warmUp(report, nextFrame) {
-  const objs = combos();
+  const objs = combos(), batch = 12, until = performance.now() + 60000;
   const target = () => { if (!POST) return; renderer.getDrawingBufferSize(PXV); ppTargets(PXV.x, PXV.y, GFX.msaa); renderer.setRenderTarget(PP.rt); };
+  target();
+  try { compileShadows(renderer, scene, camera); } finally { renderer.setRenderTarget(null); }
+  let ready = renderer.info.programs.length;
   for (let i = 0; i < objs.length;) {
     target();
-    try { i = compileSome(objs, i, camera, 40); } finally { renderer.setRenderTarget(null); }
-    report(0.5 * i / objs.length); await nextFrame();
+    try { i = compileSome(objs, i, camera, 40, ready + batch); } finally { renderer.setRenderTarget(null); }
+    report(0.9 * i / objs.length); await nextFrame();
+    if (renderer.info.programs.length >= ready + batch) {
+      await whenReady(null, nextFrame, until - performance.now());
+      ready = renderer.info.programs.length;
+    }
   }
   // the passes after the scene, each into the kind of target it draws into (the output encoding is part of a program)
   if (POST) { target(); renderer.setRenderTarget(null);
     for (const [m, t] of [[matAO, PP.ao], [matAoBlur, PP.ao2], [matSSR, PP.ssr], [matBright, PP.bl[0]], [matDown, PP.bl[1]], [matFinal, null]]) { fsQuad.material = m; renderer.setRenderTarget(t); renderer.compile(fsScene, fsCam); renderer.setRenderTarget(null); } }
-  await whenReady(f => report(0.5 + 0.5 * f), nextFrame);
+  await whenReady(f => report(0.9 + 0.1 * f), nextFrame, until - performance.now());
 }
 const SUNV = new THREE.Vector3(), RAYF = new THREE.Vector3();
 /* The sun shadow is redrawn only when a coarse cell of the camera state changes: the cascades snap their centres to

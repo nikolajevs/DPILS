@@ -27,7 +27,7 @@ import { MIRROR_CITY } from './render/mirror-city.js';
 import { MIRROR } from './render/mirror.js';
 import { RAIN_COVER } from './render/rain-cover.js';
 import { STATIC_WORLD, freezeWorld } from './render/static-world.js';
-import './render/programs.js';
+import { finishFirstDraw } from './render/programs.js';
 import { BATCH, TERRAIN_MARGIN, batchStatic } from './render/batch.js';
 import { RELEASE, releaseCanvases } from './render/release.js';
 import { SHRINK, shrinkCanvases } from './render/shrink.js';
@@ -94,9 +94,10 @@ import { $, C } from './core/env.js';
    Each step gets a share of the loading bar by its weight: about how many milliseconds it takes on a reference
    machine (the bar is timed by them, scaled to how fast this machine runs the steps). Measured 2026-11-18 on one
    laptop with both of its GPUs (RTX 3050 and Intel UHD: 25 and 35 s of building), the shares of the two averaged; the
-   shaders are given more than a second visit takes, when the browser has them compiled already. Re-measure when a
+   shaders and lobby are given more than a second visit takes, when the browser has them compiled already (updated
+   for the first draw of the models and the separate lobby context on the RTX 3050, 2026-12-13). Re-measure when a
    step changes much: a step heavier than its weight slows the bar down, a lighter one leaves it behind. */
-const W = { materials: 2100, ground: 2800, lines: 1600, houses: 3100, blocks: 300, landmarks: 4000, fortress: 2400, trees: 3500, flora: 500, transit: 3500, split: 2150, probes: 1500, models: 1500, shaders: 2500, frame: 4000, lobby: 800 };
+const W = { materials: 2100, ground: 2800, lines: 1600, houses: 3100, blocks: 300, landmarks: 4000, fortress: 2400, trees: 3500, flora: 500, transit: 3500, split: 2150, probes: 2500, models: 1500, shaders: 15000, frame: 5000, lobby: 6500 };
 /* The total of the bar is the sum of W, and a step names its weight by its key (with the part of it that it takes: the
    houses go in parts that add up to one), so the steps and the total cannot part ways. A step without a weight, or a
    weight that no step took by the end, would make the bar stand or jump at the end: both are told in the console. */
@@ -148,10 +149,12 @@ const step = (key, text, share = 1, reported = false) => {
     shrinkCanvases(scene);   // a touch screen: the big canvases of the city at half their size, before they are uploaded (src/render/shrink.js)
     await step('shaders', 'Готовлю шейдеры…', 1, true); await warmUp(f => loading.part(f), loading.frame);
     await step('probes', 'Снимаю отражения города…'); await captureProbes();   // the city cubes for water and glass, once per time of day
-    await step('frame', 'Рисую первый кадр…'); frame(performance.now());
-    await loading.frame(); warmSamples(false);
+    await step('frame', 'Рисую первый кадр…'); frame(performance.now(), false);
+    await warmSamples(false);
+    await finishFirstDraw(loading.frame);
     freezeWorld();   // the built city keeps its matrices: three stops recomputing ~6600 of them every frame (src/render/static-world.js)
     releaseCanvases();   // the pixels of the big canvases go once the video card has them (src/render/release.js)
+    requestAnimationFrame(frame);
     // the lobby opens only now (src/ui/start.js): its stage and the chosen figure made ready first, so it opens at once
     // (src/ui/lobby.js warmLobby; 15 s at most — a lobby that cannot come keeps its silhouette, the game goes on)
     await step('lobby', 'Готовлю лобби…'); prepareUi();
