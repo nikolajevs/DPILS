@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { worldSpace } from '../render/world-space.js';
+import { NO_LIFT, worldSpace } from '../render/world-space.js';
 import { modelTextures } from '../render/shrink.js';
 import { makeFlash } from './muzzle.js';
 import { at, reach, relMatrix, setFrame, turnBy, turnOf } from './ik.js';
@@ -114,7 +114,7 @@ const OVER = 'gl_Position.z = (-1.0 + 0.0015 * clamp(-mvPosition.z / 4.0, 0.0, 1
 function drawOver(m) {
   const base = m.onBeforeCompile;   // the page's own patch (world/terrain.js) stays
   m.onBeforeCompile = function (s, r) { base.call(this, s, r); s.vertexShader = s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n' + OVER); };
-  m.customProgramCacheKey = () => 'over';
+  m.customProgramCacheKey = () => 'over' + NO_LIFT;   // all of them are worldSpace: no terrain lift in the program
   return m;
 }
 

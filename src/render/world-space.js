@@ -14,4 +14,6 @@ function worldSpace(m) {
   }
   return m;
 }
-export { worldSpace };
+// the mark on the program cache key of a material without the lift: its program leaves the lift out (src/world/terrain.js)
+const NO_LIFT = '|NO_TERRAIN';
+export { NO_LIFT, worldSpace };
