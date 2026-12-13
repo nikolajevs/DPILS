@@ -334,15 +334,13 @@ function buildPoint(pt) {
     vertexShader: RING_VS, fragmentShader: RING_FS, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
   }));
   ring.position.set(pt.x, 0, pt.z); ring.renderOrder = 3; ring.frustumCulled = false; ring.userData.noProbe = true;
-  scene.add(ring);
   // the motes: a fixed spot each inside the ring, their base on the slope
   const N = 80, seed = new Float32Array(N * 4);
   for (let k = 0; k < N; k++) { const a = Math.random() * 6.283, r = Math.sqrt(Math.random()) * R * 0.92, x = Math.cos(a) * r, z = Math.sin(a) * r; seed.set([x, z, terrainH(pt.x + x, pt.z + z) - gy + 0.2, Math.random()], k * 4); }
   const moteGeo = new THREE.BufferGeometry(); moteGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 3), 3)); moteGeo.setAttribute('aSeed', new THREE.BufferAttribute(seed, 4));
   const motes = new THREE.Points(moteGeo, glow(MOTE_VS, MOTE_FS, { uColor: { value: NEUTRAL.clone() }, uTime: { value: 0 }, uSpeed: { value: 0.9 }, uSize: { value: 0.55 }, uH: { value: 9 }, uOpacity: { value: 0.7 } }));
   motes.frustumCulled = false; motes.userData.noProbe = true; g.add(motes);
-  scene.add(g);
-  const label = document.createElement('div'); label.className = 'holy-label'; label.hidden = true; $('mpTags').append(label);
+  const label = document.createElement('div'); label.className = 'holy-label'; label.hidden = true;
   return { group: g, ring, core, halo, helix, sparks, flare, bell: bell.pivot, bellMat: bell.mat, lamps, lampMat, clothMat, banners, motes, label, gy, top: body.top, col: NEUTRAL.clone(), cloth: CLOTH.clone(), dispProg: 0, swing: 0, flash: 0, wave: 0, burst: 0, ph: Math.random() * 100 };
 }
 /* ---------- the crown over the hill and the arcs to it ---------- */
@@ -356,21 +354,28 @@ function crownGeo() {
   }
   return mergeGeometries(parts.map(g => (g.index ? g.toNonIndexed() : g)));
 }
-function buildCrown() {
+function buildCrown(points) {
   const H = S.hill, cy = terrainH(H.cx, H.cz) + CROWN_H;
   const crown = new THREE.Mesh(crownGeo(), tint(HOLO_VS, CROWN_FS, { uColor: { value: NEUTRAL.clone() }, uTime: { value: 0 }, uGlow: { value: 0.6 }, uFill: { value: 0 } }, { side: THREE.DoubleSide }));
   crown.position.set(H.cx, cy, H.cz); crown.scale.setScalar(CROWN_S); crown.renderOrder = 21; crown.frustumCulled = false; crown.userData.noProbe = true;
-  scene.add(crown);
-  const arcs = S.points.map(pt => {
+  const arcs = points.map(pt => {
     const vis = pt.vis, ax = pt.x, az = pt.z, ay = vis.gy + vis.top + ARC_H;
     const dx = ax - H.cx, dz = az - H.cz, l = Math.hypot(dx, dz) || 1;
     const end = new THREE.Vector3(H.cx + dx / l * 9.2 * CROWN_S, cy - 1.6 * CROWN_S, H.cz + dz / l * 9.2 * CROWN_S), start = new THREE.Vector3(ax, ay, az);
     const mid = start.clone().add(end).multiplyScalar(0.5); mid.y = Math.max(start.y, end.y) + 22;
     const tube = new THREE.Mesh(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(start, mid, end), 48, 0.8, 8, false), tint(HOLO_VS, ARC_FS, { uColor: { value: NEUTRAL.clone() }, uTime: { value: 0 }, uOn: { value: 0 } }, { side: THREE.DoubleSide }));
-    tube.renderOrder = 21; tube.frustumCulled = false; tube.userData.noProbe = true; scene.add(tube);
+    tube.renderOrder = 21; tube.frustumCulled = false; tube.userData.noProbe = true;
     return tube;
   });
-  S.crown = { crown, arcs, col: NEUTRAL.clone(), glow: 0.6, fill: 0 };
+  return { crown, arcs, col: NEUTRAL.clone(), glow: 0.6, fill: 0 };
+}
+// Joining during an event needs the entire set of shaders at once. One point and one arc cover them
+// without starting the event, adding HUD labels or changing the server's state.
+export function holySample() {
+  const pt = { ...HOLY.temples[0], i: 0 };
+  pt.vis = buildPoint(pt);
+  const { crown, arcs } = buildCrown([pt]);
+  return new THREE.Group().add(pt.vis.group, pt.vis.ring, crown, ...arcs);
 }
 /* The shaders of the race are compiled beside the page (compileAsync: KHR_parallel_shader_compile) before the altars
    are first drawn: drawn at once, the call to the hill stopped the game while the browser compiled them. They are
@@ -389,9 +394,14 @@ function reveal(roots) {
 }
 function build() {
   const fresh = [];
-  for (const pt of S.points) if (!pt.vis) { pt.vis = buildPoint(pt); fresh.push(pt.vis.group, pt.vis.ring); }
-  if (!S.crown && S.points.length && S.points.every(pt => pt.vis)) { buildCrown(); fresh.push(S.crown.crown, ...S.crown.arcs); }
-  if (fresh.length) reveal(fresh);
+  for (const pt of S.points) if (!pt.vis) {
+    pt.vis = buildPoint(pt); $('mpTags').append(pt.vis.label);
+    fresh.push(pt.vis.group, pt.vis.ring);
+  }
+  if (!S.crown && S.points.length && S.points.every(pt => pt.vis)) {
+    S.crown = buildCrown(S.points); fresh.push(S.crown.crown, ...S.crown.arcs);
+  }
+  if (fresh.length) { scene.add(...fresh); reveal(fresh); }
 }
 function drop(o) {
   scene.remove(o);

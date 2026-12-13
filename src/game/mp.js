@@ -18,7 +18,8 @@ import { gameUrl, noteServer, serverPick, serverUrl } from './server.js';
 import { addNade, dudNade, addZone, endZone, douseFire, burnBodies, fireNow, blastGlow, boomNade, clearBlasts, clearNades, nadeSamples, tickNades, onNadeBounce, setNadeBodies, syncNade, liveNades, liveZones, smokeCores, smokeHides, NADE_THROW, showNadePreview, hideNadePreview } from './nades.js';
 import { KINDS, SLOT_SVG, itemName, bindInv, setItems, clearItems, itemBack, itemTook, tickItems, renderInv, invTick, closeInv, toggleInv, addBag, setBags, bagEnd, itemsLine } from './inventory.js';
 import { cargoDrop, cargoLand, cargoTook, cargoEnd, cargoSelf, cargoTick, cargoMap, cargoClock, cargoSample, clearCargo } from './cargo.js';
-import { setHoly, clearHoly, holyBell, holyWin, holyTick, holyMap, holyMe, holySpeedMul, holyState, holyAudio, holyEnlist, holyEnlisted } from './holy.js';
+import { setHoly, clearHoly, holyBell, holyWin, holyTick, holyMap, holyMe, holySpeedMul, holyState, holyAudio, holyEnlist, holyEnlisted, holySample } from './holy.js';
+import { domeSample } from './siege-dome.js';
 import { setSiege, siegeYou, siegeOut, siegeWin, clearSiege, siegeTick, siegeMap, siegeNet, siegeAudio, domeHit } from './siege.js';
 import { terrainH } from '../world/terrain.js';
 import { camera, canvas, renderer, scene } from '../render/renderer.js';
@@ -36,7 +37,7 @@ import { glassBreak, glassTink, arcCrackle, bellSound, boomSound, splashSound, b
 import { ladderOn } from '../buildings/ladders.js';
 import { clearStorm, setStorm, stormAudio, stormMapOverlay, stormState, stormTick } from './storm.js';
 import { carAt, carPath } from '../world/car-hit.js';
-import { carInit, carHello, carKnock, carMsg, carGone, carSnap, carCorrect, carDied, carClear, carSpawned, carUse, carView, carState, carTick, driving, carHidden } from './vehicles.js';
+import { carInit, carHello, carKnock, carMsg, carGone, carSnap, carCorrect, carDied, carClear, carSpawned, carUse, carView, carState, carTick, driving, carHidden, carSample } from './vehicles.js';
 import { transitHit } from '../transit/transit.js';   // the timetable's trams, buses and trains knock the bodies down (transitTick)
 import { setWhere } from './social.js';
 import { glassBlast, onGlass } from './glass.js';
@@ -240,6 +241,9 @@ async function warmSamples(on) {
   const tex = new Set();
   for (const root of [samples, camera]) root.traverse(o => { for (const m of Array.isArray(o.material) ? o.material : o.material ? [o.material] : []) for (const v of Object.values(m)) if (v && v.isTexture) tex.add(v); });
   for (const t of tex) { await rest(); renderer.initTexture(t); }
+  // Compile only: these samples must never be drawn with the kit at the spawn.
+  const extra = new THREE.Group(); extra.visible = false;
+  extra.add(carSample(), holySample(), domeSample()); samples.add(extra);
 }
 // the ready animated model instead of the simple figure (the chosen character; the boxes remain if the file did not come)
 function attachAvatar(r) {

@@ -66,6 +66,20 @@ const drivers = new Set();   // the ids of the players at a wheel: their figures
 
 /* ---------- the models (models/car_*.glb, tools/car.mjs): loaded once a car of that kind is on the field ---------- */
 const FILES = Object.fromEntries(CARS.map(c => [c.key, c.file]));
+// Only the material features of the GLBs are needed by renderer.compile. Keep the models themselves
+// on demand: the server tells us which cars are on the field only after the player joins.
+export function carSample() {
+  const g = new THREE.Group(), geo = new THREE.PlaneGeometry(), map = new THREE.Texture();
+  const metal = { metalnessMap: map, roughnessMap: map };
+  for (const maps of [{ map }, { map, ...metal }, { map, normalMap: map }, { map, ...metal, normalMap: map }, { map, emissiveMap: map }]) {
+    for (const transparent of maps.normalMap || maps.emissiveMap ? [false] : [false, true]) {
+      const m = new THREE.MeshStandardMaterial({ ...maps, transparent, side: THREE.DoubleSide });
+      g.add(new THREE.Mesh(geo, worldSpace(m)));
+    }
+  }
+  g.add(makeCarContact(CAR_SPEC[CARS[0].key]));
+  return g;
+}
 const tpl = new Map();
 let loaderP = null;
 function loader() {

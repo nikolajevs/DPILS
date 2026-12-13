@@ -590,6 +590,13 @@ function mats() {
   M = { back: plate(THREE.BackSide), front: plate(THREE.FrontSide), ground: light(GROUND_VS, GROUND_FS, THREE.DoubleSide), lines: light(LINE_VS, LINE_FS, THREE.DoubleSide), points: light(POINT_VS, POINT_FS, THREE.FrontSide) };
   return M;
 }
+// When joining during preparation the dome is already up. Its four geometries all have positions and
+// no normals. One vertex is enough to compile the real materials without building the shell.
+export function domeSample() {
+  const geo = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0], 3));
+  const { back, front, ground, lines, points } = mats();
+  return new THREE.Group().add(...[back, front, ground, lines].map(m => new THREE.Mesh(geo, m)), new THREE.Points(geo, points));
+}
 // the shaders compile beside the page before the dome is first drawn (KHR_parallel_shader_compile), into a float
 // target as the scene is drawn with the HDR pipeline (straight to the screen without it)
 let probe = null;
