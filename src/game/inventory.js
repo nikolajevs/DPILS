@@ -206,7 +206,7 @@ const lent = k => !!(data && data.issued && data.issued[k] > 0);   // a thing th
 const isSight = k => k === 'sight' || k === 'optic';
 
 const box = $('mpInv'), body = $('mpInvBody'), meChip = $('mpInvMe');
-let open = false, wasLocked = false, data = null, refs = null, hov = null, drag = null, eatClick = false, cardSig = '';
+let open = false, wasLocked = false, escDown = false, data = null, refs = null, hov = null, drag = null, eatClick = false, cardSig = '';
 
 // the counts of the ready belt and what the player carries
 const beltN = k => Math.max(0, (k === 'nade' ? data.nades : k === 'smoke' ? data.smokes : k === 'napalm' ? data.napalms : data.meds) || 0);
@@ -558,13 +558,25 @@ function openInv() {
 }
 function closeInv(resume = true) {
   if (!open) return;
-  open = false; endDrag(); box.hidden = true;
+  open = false; escDown = false; endDrag(); box.hidden = true;
   // Restore the mouse only if this panel released it and no other window needs it.
   if (resume && wasLocked && !document.querySelector('.mp-settings:not([hidden]), .mp-dead:not([hidden]), .mp-end:not([hidden]), .mp-chat.open')) resumeGame();
 }
 const toggleInv = () => (open ? closeInv() : openInv());
 const invOpen = () => open;
-window.addEventListener('keydown', e => { if (e.code === 'Escape' && open) { closeInv(); e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+// Chrome releases pointer lock on Escape keyup, even if the game only reclaimed it
+// on keydown. Keep the panel open until release so the same key cannot open the menu.
+window.addEventListener('keydown', e => {
+  if (e.code !== 'Escape' || !open) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  if (!e.repeat) escDown = true;
+}, true);
+window.addEventListener('keyup', e => {
+  if (e.code !== 'Escape' || !escDown) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  closeInv();
+}, true);
+window.addEventListener('blur', () => { escDown = false; });
 $('mpInvClose').onclick = () => closeInv();
 box.addEventListener('click', e => { if (e.target === box) closeInv(); });
 
