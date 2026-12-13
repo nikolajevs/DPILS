@@ -8,6 +8,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
+| Claude | `claude/private-house-yards-7cb383` | Дворы частных домов: огороды, поленницы, бельё, боковые ограды | `src/landmarks/gardens.js`, `tools/gardens.mjs`, `gardens.js`, `server/world.mjs`, `docs/city-districts.md` |
 
 ## Автономный цикл улучшений
 
