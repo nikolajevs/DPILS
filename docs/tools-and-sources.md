@@ -8,6 +8,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
+| Codex | codex/bridge-passages | Проезд транспорта по мостам и под пролётами | src/world, src/game/vehicles.js, src/landmarks, тесты, docs/city-streets.md |
 
 ## Автономный цикл улучшений
 
