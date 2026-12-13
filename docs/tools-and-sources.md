@@ -8,7 +8,6 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
-| Codex | codex/bot-duels | Отключить охоту ботов друг на друга вне ивентов | server/bots.mjs, server/game.mjs, tools/combat-test.mjs, docs/game.md |
 
 ## Автономный цикл улучшений
 
