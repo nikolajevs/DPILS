@@ -8,7 +8,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
-| Codex | codex/dinaburg-dome | Распад защитного купола «Штурма Динабурга» | src/game/siege-dome.js, docs/game.md |
+| Codex | codex/dinaburg-dome | Распад защитного купола «Штурма Динабурга» | src/game/siege-dome.js, src/game/sfx.js (domeDownSound), docs/game.md |
 
 ## Автономный цикл улучшений
 

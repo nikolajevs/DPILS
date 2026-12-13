@@ -608,8 +608,7 @@ function bellSound(ctx, out, f0 = 220, vol = 1, d = 0, pan = 0, delay = 0) {
 }
 // the protective dome of the «Штурм Динабурга» (src/game/siege.js): no recording of an energy shield exists, so
 // these are always synthesised. The rise is a swelling hum that opens into the air as the plates assemble; the fall
-// is the show — an overload whine climbing fast, the glassy fracture of the hex plates scattering across the shell,
-// the deep thump of the collapse, a dying power sweep with a fast tremolo, and the last shards tinkling down. The
+// draws air in, cracks at the crown and sends a roll of thunder and a shower of glass down the shell. The
 // hit is a short electric slap. Like the bells, the dome is heard across the whole city: the volume never falls
 // below a third, the air dulls the highs, and the sound arrives at the speed of sound (capped so the far side still
 // hears it within a couple of seconds).
@@ -656,34 +655,51 @@ function domeUpSound(ctx, out, vol = 1, d = 0, pan = 0) {
     for (const [f, a] of [[220, 0.05], [330.5, 0.04], [440.8, 0.035], [661, 0.025]]) tone(ctx, rf, { f0: f, t: tc + 0.05, dur: 2.6, vol: v * a, attack: 0.25, pan });
   } catch (e) {}
 }
-/* The fall (≈6 s), on the same timeline: the overload (0–0.85 s, a whine climbing under a quickening tremolo), the
-   break (0.85 s: the deep blow, the sub dropping away, the glass cracking all over the shell), the power dying in a
-   falling sweep, and the rain of the shards — tinkling high while they fall, clinking low as they land. */
+/* The fall: air rushes in along the ribs, cuts out just before the crown opens (0.85 s), then rolls away in
+   stereo with the pressure wave. The glass breaks in bursts, with the last pieces ringing over the ramparts.
+   d is measured from the edge of the field so both sides hear the break on the flash. */
 function domeDownSound(ctx, out, vol = 1, d = 0, pan = 0) {
   try {
-    const dl = Math.min(2.5, d / 340), t = ctx.currentTime + dl, v = vol * Math.max(0.3, 1.15 / (1 + d * 0.004));
-    const air = Math.min(16000, 10000 / (1 + d * 0.01)), B = 0.85, at = x => t + x - ctx.currentTime;
-    const sp = x => Math.max(-1, Math.min(1, pan + x));
-    // 1. the overload
-    const wg = ctx.createGain(); wg.gain.setValueAtTime(0.0001, t); wg.gain.exponentialRampToValueAtTime(v * 0.3, t + B - 0.05); wg.gain.exponentialRampToValueAtTime(0.0001, t + B + 0.15);
-    const wf = ctx.createBiquadFilter(); wf.type = 'lowpass'; wf.frequency.value = air; wg.connect(wf); wf.connect(out);
-    const trem = ctx.createOscillator(), tg = ctx.createGain(); trem.frequency.setValueAtTime(6, t); trem.frequency.exponentialRampToValueAtTime(38, t + B); tg.gain.value = v * 0.12; trem.connect(tg); tg.connect(wg.gain); trem.start(t); trem.stop(t + B + 0.2);
-    for (const det of [0, 3.5]) { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(150 + det, t); o.frequency.exponentialRampToValueAtTime(1400 + det * 4, t + B); o.connect(wg); o.start(t); o.stop(t + B + 0.2); }
-    noisePlay(ctx, out, { type: 'highpass', freq: 3800, vol: v * 0.14, dur: B, attack: B * 0.8, delay: dl, pan });
-    // 2. the break: the blow and the sub, the glass cracking all over the shell
-    noisePlay(ctx, out, { type: 'lowpass', freq: 95, q: 0.6, vol: v, dur: 2.0, attack: 0.012, delay: at(B), pan });
-    noisePlay(ctx, out, { type: 'lowpass', freq: 280, vol: v * 0.55, dur: 1.0, attack: 0.01, delay: at(B + 0.02), pan });
-    tone(ctx, out, { f0: 66, f1: 24, t: t + B, dur: 1.9, vol: v * 0.8, attack: 0.02, pan });
-    for (let i = 0; i < 16; i++) noisePlay(ctx, out, { type: 'bandpass', freq: 2000 + Math.random() * 5200, q: 2.4, vol: v * (0.18 + Math.random() * 0.24), dur: 0.02 + Math.random() * 0.04, attack: 0.001, delay: at(B + Math.random() * 0.9), pan: sp((Math.random() - 0.5) * 1.2) });
-    noisePlay(ctx, out, { type: 'highpass', freq: 5200, vol: v * 0.16, dur: 1.4, attack: 0.02, delay: at(B + 0.05), pan });   // the spray of the glass
-    // 3. the power dying
-    tone(ctx, out, { type: 'triangle', f0: 540, f1: 36, t: t + B + 0.1, dur: 1.5, vol: v * 0.26, attack: 0.04, pan });
-    // 4. the rain of the shards: tinkles while they fall, clinks as they land (sparser as the rain thins)
-    for (let i = 0; i < 44; i++) {
-      const tt = B + 0.3 + Math.pow(Math.random(), 1.6) * 3.8;
-      tone(ctx, out, { f0: 1500 + Math.random() * 2800, t: t + tt, dur: 0.08 + Math.random() * 0.06, vol: v * 0.06 * (0.4 + Math.random() * 0.6), pan: sp((Math.random() - 0.5) * 1.6) });
+    const dl = Math.min(2.5, d / 340), t = ctx.currentTime + dl, crack = dl + 0.85, hit = ctx.currentTime + crack;
+    const v = vol * Math.max(0.3, 1 / (1 + d * 0.004)), sp = x => Math.max(-1, Math.min(1, pan * 0.58 + x));
+    const air = biquad(ctx, 'lowpass', Math.max(1500, 13000 / (1 + d * 0.01)));
+    air.connect(out);
+    // Two short, muffled reflections. A single pair for the whole field, no feedback loop.
+    for (const [lag, side] of [[0.134, -0.75], [0.287, 0.75]]) {
+      const echo = ctx.createDelay(), g = ctx.createGain();
+      echo.delayTime.value = lag; g.gain.value = 0.23;
+      air.connect(echo); echo.connect(biquad(ctx, 'lowpass', 2400)).connect(g); toOut(ctx, out, g, side);
     }
-    for (let i = 0; i < 26; i++) noisePlay(ctx, out, { type: 'bandpass', freq: 800 + Math.random() * 1500, q: 2, vol: v * (0.06 + Math.random() * 0.08), dur: 0.05, attack: 0.002, delay: at(B + 1.6 + Math.pow(Math.random(), 1.3) * 3.6), pan: sp((Math.random() - 0.5) * 1.6) });
+    const rush = (at, peak, end, from, to, gain, side) => {
+      const s = src(ctx, noise(ctx)), band = biquad(ctx, 'bandpass', from, 0, 0.8), g = ctx.createGain();
+      band.frequency.setValueAtTime(from, at); band.frequency.exponentialRampToValueAtTime(to, end);
+      g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(v * gain, peak); g.gain.exponentialRampToValueAtTime(0.0001, end);
+      s.connect(band); band.connect(g); toOut(ctx, air, g, sp(side));
+      s.loop = true; s.start(at, Math.random() * 1.8); s.stop(end);
+    };
+    for (const side of [-1, 1]) {
+      rush(t, hit - 0.13, hit - 0.045, 120, 3100, 0.31, side * 0.7);
+      rush(hit, hit + 0.04, hit + 3.8, 320, 38, 1.15, side * 0.46);
+      rush(hit + 0.05, hit + 0.46, hit + 3.3, 3200, 240, 0.16, side);
+      rush(hit + 0.56, hit + 1.65, hit + 5.7, 1360, 125, 0.065, side * 0.82);
+      tone(ctx, air, { f0: 82 + side, f1: 124, t, dur: 0.8, vol: v * 0.13, attack: 0.72, pan: sp(side * 0.5) });
+    }
+    // A hard attack and a longer sub under it, followed by the foot of the shield discharging.
+    noisePlay(ctx, air, { type: 'highpass', freq: 3300, vol: v * 0.45, dur: 0.56, attack: 0.002, delay: crack, pan: sp(0) });
+    tone(ctx, air, { f0: 138, f1: 38, t: hit, dur: 0.36, vol: v * 0.45, pan: sp(0) });
+    tone(ctx, air, { f0: 60, f1: 26, t: hit, dur: 3.3, vol: v * 0.67, attack: 0.035, pan: sp(0) });
+    rush(hit + 1.08, hit + 1.34, hit + 3.9, 250, 48, 0.8, 0);
+    tone(ctx, air, { f0: 82, f1: 38, t: hit + 1.21, dur: 2.8, vol: v * 0.19, attack: 0.13, pan: sp(0) });
+    // Detuned partials linger after the impact. Short sprays of chips punctuate the falling veil.
+    for (const f of [293.66, 440, 881, 1322]) for (const side of [-1, 1]) {
+      tone(ctx, air, { f0: f + side * 1.7, f1: f * 0.986, t: hit + 0.03, dur: 6.7, vol: v * 0.028, attack: 0.24, pan: sp(side * 0.75) });
+    }
+    for (let i = 0; i < 36; i++) {
+      const age = Math.random() ** 2 * 4.85, side = sp(Math.random() * 2 - 1), f = 2300 + Math.random() * 4600;
+      const gain = v / (1 + age * 1.6);
+      noisePlay(ctx, air, { type: 'bandpass', freq: f, q: 1.3, vol: gain * 0.38, dur: 0.11, attack: 0.001, delay: crack + age, pan: side });
+      tone(ctx, air, { f0: f, t: hit + age, dur: 0.31 + Math.random() * 0.55, vol: gain * 0.047, pan: side });
+    }
   } catch (e) {}
 }
 // a bullet or a body on the field: the electric slap, the zap falling away and the ring of the plate it struck

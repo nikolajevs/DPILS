@@ -801,7 +801,11 @@ export function domeFall() {
   if (!D || D.fall) return;
   D.fall = performance.now();
   DU.uFallT.value = 0;
-  if (siegeAudio.down) siegeAudio.down(1.15, Math.hypot(D.d.cx - P.x, D.d.cz - P.z), panOf(D.d.cx, D.d.cz));
+  // Inside the field the entire shell speaks at once. Only the gap beyond the wall delays the break.
+  if (siegeAudio.down) {
+    const dist = Math.hypot(D.d.cx - P.x, D.d.cz - P.z);
+    siegeAudio.down(0.9, Math.max(0, dist - D.R), panOf(D.d.cx, D.d.cz) * Math.min(1, dist / D.R));
+  }
 }
 export function domeClear() {
   if (!D) return;
