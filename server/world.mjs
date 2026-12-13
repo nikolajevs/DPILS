@@ -67,14 +67,27 @@ export function loadWorld() {
   // panels, leaving the gaps between them open. They have no roof or opaque building footprint.
   const fences = new SegGrid(20);
   for (const [, ax, az, bx, bz] of glob('fences.js', 'FENCES') || []) fences.add(ax, az, bx, bz, 0, 0);
+  // The solid things in the yards of the private houses (src/landmarks/gardens.js, gardens.js): greenhouses, woodpiles,
+  // rain barrels, kennels, compost boxes, each a capsule along its long side, and the posts of the clotheslines. The
+  // beds and the gravel drives are walked over. Bullets pass them, as they pass the fences.
+  const yard = new SegGrid(20);
+  let yards = 0;
+  for (const [kind, x, z, hd, a, b] of glob('gardens.js', 'GARDENS') || []) {
+    const ang = hd / 1800 * Math.PI, ux = Math.cos(ang), uz = Math.sin(ang);
+    if (kind === 3) { for (const s of [-a, a]) yard.add(x + ux * s, z + uz * s, x + ux * s, z + uz * s, 0.06, 0); yards++; continue; }
+    if (kind !== 1 && kind !== 2 && kind !== 4 && kind !== 5 && kind !== 6) continue;
+    const r = kind === 4 || kind === 5 ? Math.max(a, b) : b, half = kind === 4 || kind === 5 ? 0 : Math.max(0, a - r);
+    yard.add(x - ux * half, z - uz * half, x + ux * half, z + uz * half, r, 0); yards++;
+  }
   function walkable(x, z) {
     if (!phys.walkable(x, z)) return false;
     let free = true;
     fences.near(x, z, 0.55, () => { free = false; });
+    if (free) yard.near(x, z, 2, (i, d) => { if (d < yard.s[i * 6 + 4] + 0.45) free = false; });
     return free;
   }
   const LD = glob('ladders.js', 'LADDERS') || [], ladders = [];
   for (let i = 0; i + 7 < LD.length; i += 8) ladders.push({ x: LD[i], z: LD[i + 1], nx: LD[i + 2], nz: LD[i + 3], g: LD[i + 4], wt: LD[i + 5], yr: LD[i + 6], pitched: !!LD[i + 7] });
-  console.log(`world: ${B.length} buildings (${nHoles} courtyards and passages open), ${wpolys.length} waters, ${q.length} ground points${D ? ` and ${D.n} tiles of 1 m detail` : ''}, ${foliage.count} crowns, ${foliage.hedges} hedges, ${foliage.areas} green areas, ${ladders.length} ladders, ${Date.now() - t0} ms`);
+  console.log(`world: ${B.length} buildings (${nHoles} courtyards and passages open), ${wpolys.length} waters, ${q.length} ground points${D ? ` and ${D.n} tiles of 1 m detail` : ''}, ${foliage.count} crowns, ${foliage.hedges} hedges, ${foliage.areas} green areas, ${ladders.length} ladders, ${yards} yard things, ${Date.now() - t0} ms`);
   return { ...phys, walkable, ground, buildingAt, water, waterAt, waterDepth, foliage, ladders, count: B.length };
 }
