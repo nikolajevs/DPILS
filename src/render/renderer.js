@@ -118,7 +118,18 @@ function terrUniforms(s, r) {
   if (r && r !== renderer) {
     for (const k in s.uniforms) if (/^t(Terr|Patch|Det)/.test(k)) s.uniforms[k] = TEX_NONE;
     s.uniforms.uTerrA = OFF; s.uniforms.tLamp = LAMP_NONE; s.uniforms.uLampOn = OFF; s.uniforms.tShAtlas = SH_NONE; s.uniforms.uShSun = OFF;
+    // and with the terrain and the lamps off, their code is left out too — the same picture, the programs of the lobby
+    // and the garage compile faster
+    noCity(s, 'NO_TERRAIN', 'NO_LAMPS');
   }
 }
+/* Leave out of a program the code of what its uniforms switch off (it gives 0 there, or is skipped): NO_TERRAIN the lift
+   by the terrain in the vertex shader (src/world/terrain.js), NO_LAMPS the loop of the lamps' light in the fragment
+   shader (src/world/lamp-light.js). Direct3D compiles each program in full: the lift alone is the height grid, the 1 m
+   detail and ten patches, inlined. A raw shader begins with its own #version and is left as it is. */
+function noCity(s, vert, frag) {
+  const def = (src, d) => !d || /^\s*#version/.test(src) || src.startsWith('#define ' + d + '\n') ? src : '#define ' + d + '\n' + src;
+  s.vertexShader = def(s.vertexShader, vert); s.fragmentShader = def(s.fragmentShader, frag);
+}
 
-export { ANISO, CAR_SPEED, GPU, LIGHTDIR, MAXTEX, POST, U, WEAK_GPU, camera, canvas, hemi, hook, renderer, scene, sun, terrUniforms };
+export { ANISO, CAR_SPEED, GPU, LIGHTDIR, MAXTEX, POST, U, WEAK_GPU, camera, canvas, hemi, hook, noCity, renderer, scene, sun, terrUniforms };

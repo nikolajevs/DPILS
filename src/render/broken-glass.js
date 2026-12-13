@@ -22,8 +22,16 @@ function brokenNear(x, y, z, r) {   // a bullet hole already within r m: the pan
 }
 function mendPanes() { BRK.uBrkN.value = 0; next = 0; }
 
-// the vertex shader: the world point of the wall, lifted by the terrain as project_vertex lifts it (src/world/terrain.js)
-const BRK_VERT = 'vec4 brkW = modelMatrix * vec4(transformed, 1.0); vBrkP = brkW.xyz; vBrkP.y += terrainH(brkW.xz);';
+// the vertex shader, after project_vertex: the world point of the wall, lifted by the terrain as project_vertex lifts
+// it (src/world/terrain.js) — its own terrWorld, not a second terrainH (the walls are not instanced; a batch's matrix
+// is the identity, src/render/batch.js)
+const BRK_VERT = `
+#if defined( TERR_WORLD ) && !defined( USE_INSTANCING )
+vBrkP = terrWorld.xyz;
+#else
+vec4 brkW = modelMatrix * vec4(transformed, 1.0); vBrkP = brkW.xyz; vBrkP.y += terrainH(brkW.xz);
+#endif
+`;
 const BRK_GLSL = `
 uniform vec4 uBrk[${BRK_N}]; uniform int uBrkN; varying vec3 vBrkP;
 #if __VERSION__ >= 300

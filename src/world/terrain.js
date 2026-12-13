@@ -16,7 +16,8 @@ import { rbPatches } from './underpass-rail.js';
 import { ocPondPatch } from './olympic-pond.js';
 import { smPatch } from './smilsu-overpass.js';
 import { rigasArchPatch, rigasArchRoadLift } from './rigas-arch.js';
-import { MAXTEX, U, renderer, scene, terrUniforms } from '../render/renderer.js';
+import { MAXTEX, U, noCity, renderer, scene, terrUniforms } from '../render/renderer.js';
+import { NO_LIFT } from '../render/world-space.js';
 import { SegGrid } from '../core/geometry.js';
 import { walkH } from './walkgrid.js';
 import { dec } from '../core/util.js';
@@ -108,6 +109,12 @@ float terrPatch(vec2 p) {   // the fine patches alone
 // what is finer than the grid: the detail and the patches (the ground takes their slope at a finer step: src/render/materials.js)
 float terrFine(vec2 p) { return terrDetail(p) + terrPatch(p); }
 float terrainH(vec2 p) { return terrGrid(p) + terrDetail(p) + terrPatch(p); }`;
+/* The lifted world point is worked out once a vertex. worldpos_vertex (the shadow coordinates, the environment) and
+   the patches that want the world point (src/render/broken-glass.js, src/render/mirror-city.js) take terrWorld where
+   project_vertex went before them (TERR_WORLD); a shader that replaces project_vertex (the trees) lifts its own.
+   terrainH is long — the grid, the 1 m detail and the ten patches, all inlined — and each extra copy of it in a
+   vertex shader made Direct3D compile it again: the shadowed materials had two, the ground six, the facades three
+   (src/render/materials.js). The same arithmetic on the same point gives the same height. */
 THREE.ShaderChunk.project_vertex = `vec4 mvPosition = vec4( transformed, 1.0 );
 #ifdef USE_BATCHING
   mvPosition = batchingMatrix * mvPosition;
@@ -115,10 +122,18 @@ THREE.ShaderChunk.project_vertex = `vec4 mvPosition = vec4( transformed, 1.0 );
 #ifdef USE_INSTANCING
   mvPosition = instanceMatrix * mvPosition;
 #endif
-mvPosition = modelMatrix * mvPosition; mvPosition.y += terrainH(mvPosition.xz);
+mvPosition = modelMatrix * mvPosition;
+#ifndef NO_TERRAIN
+mvPosition.y += terrainH(mvPosition.xz);
+#endif
+vec4 terrWorld = mvPosition;
+#define TERR_WORLD
 mvPosition = viewMatrix * mvPosition;
 gl_Position = projectionMatrix * mvPosition;`;
 THREE.ShaderChunk.worldpos_vertex = `#if defined( USE_ENVMAP ) || defined( DISTANCE ) || defined ( USE_SHADOWMAP ) || defined ( USE_TRANSMISSION ) || NUM_SPOT_LIGHT_COORDS > 0
+  #ifdef TERR_WORLD
+  vec4 worldPosition = terrWorld;
+  #else
   vec4 worldPosition = vec4( transformed, 1.0 );
   #ifdef USE_BATCHING
     worldPosition = batchingMatrix * worldPosition;
@@ -126,14 +141,34 @@ THREE.ShaderChunk.worldpos_vertex = `#if defined( USE_ENVMAP ) || defined( DISTA
   #ifdef USE_INSTANCING
     worldPosition = instanceMatrix * worldPosition;
   #endif
-  worldPosition = modelMatrix * worldPosition; worldPosition.y += terrainH(worldPosition.xz);
+  worldPosition = modelMatrix * worldPosition;
+  #ifndef NO_TERRAIN
+  worldPosition.y += terrainH(worldPosition.xz);
+  #endif
+  #endif
 #endif`;
 
 // three's own materials get the terrain too (the shadow depth ones must), except the cube faces the PMREM generator
 // draws to filter the environment (its materials draw through project_vertex since three.js r18x): lifted by the
-// terrain they would miss the camera and leave the environment black
+// terrain they would miss the camera and leave the environment black.
+// Off, the lift is left out of the program too (NO_TERRAIN): it would add 0 — the players, the guns, the arms, the items
+// and the cars compile faster. Which code a program has must follow from its cache key (three gives a material the
+// program of an equal key without compiling it again), so a material without the lift gets NO_LIFT (src/render/world-space.js) on its key, and the
+// lift is left out of exactly the programs whose key carries it; the first-person materials ('over',
+// src/game/viewmodel.js) carry it in their own key.
 const TERR_OFF = { value: new THREE.Vector4(0, 0, 0, 0) };
-THREE.Material.prototype.onBeforeCompile = function (s, r) { terrUniforms(s, r); if (/^PMREM/.test(this.name) || this.userData.noTerr) s.uniforms.uTerrA = TERR_OFF; };
+// The depth materials of the shadows keep their key and the code: their programs are short, and the warm-up compiles
+// them from depth materials of its own (src/render/programs.js compileShadows) that must meet the same programs.
+const liftOff = m => /^PMREM/.test(m.name) || !!m.userData.noTerr;
+const baseKey = THREE.Material.prototype.customProgramCacheKey;
+THREE.Material.prototype.customProgramCacheKey = function () {
+  return baseKey.call(this) + (liftOff(this) && !this.isMeshDepthMaterial && !this.isMeshDistanceMaterial ? NO_LIFT : '');
+};
+THREE.Material.prototype.onBeforeCompile = function (s, r) {
+  terrUniforms(s, r);
+  if (liftOff(this)) s.uniforms.uTerrA = TERR_OFF;
+  if (String(s.customProgramCacheKey).endsWith(NO_LIFT)) noCity(s, 'NO_TERRAIN');
+};
 // the same bilinear height as the shaders, from the same decimetres (and the same steps of the detail)
 function terrainH(x, z) {
   if (!TERR.on) return 0;
