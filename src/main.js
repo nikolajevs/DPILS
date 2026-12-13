@@ -94,9 +94,10 @@ import { $, C } from './core/env.js';
    Each step gets a share of the loading bar by its weight: about how many milliseconds it takes on a reference
    machine (the bar is timed by them, scaled to how fast this machine runs the steps). Measured 2026-11-18 on one
    laptop with both of its GPUs (RTX 3050 and Intel UHD: 25 and 35 s of building), the shares of the two averaged; the
-   shaders are given more than a second visit takes, when the browser has them compiled already. Re-measure when a
+   shaders and lobby are given more than a second visit takes, when the browser has them compiled already (updated
+   for the first draw of the models and the separate lobby context on the RTX 3050, 2026-12-13). Re-measure when a
    step changes much: a step heavier than its weight slows the bar down, a lighter one leaves it behind. */
-const W = { materials: 2100, ground: 2800, lines: 1600, houses: 3100, blocks: 300, landmarks: 4000, fortress: 2400, trees: 3500, flora: 500, transit: 3500, split: 2150, probes: 1500, models: 1500, shaders: 2500, frame: 4000, lobby: 800 };
+const W = { materials: 2100, ground: 2800, lines: 1600, houses: 3100, blocks: 300, landmarks: 4000, fortress: 2400, trees: 3500, flora: 500, transit: 3500, split: 2150, probes: 2500, models: 1500, shaders: 15000, frame: 5000, lobby: 6500 };
 /* The total of the bar is the sum of W, and a step names its weight by its key (with the part of it that it takes: the
    houses go in parts that add up to one), so the steps and the total cannot part ways. A step without a weight, or a
    weight that no step took by the end, would make the bar stand or jump at the end: both are told in the console. */

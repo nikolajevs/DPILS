@@ -391,21 +391,21 @@ function renderFrame() {
    frame between them, so the page stays responsive and the loading bar can follow: one object of each combination of
    material and kind of object (src/render/programs.js combos), into the target the scene is drawn into. Then it waits
    for the browser to finish them (whenReady): asked for and not waited for, the programs were finished by the first
-   frame, which stopped the page for 5–13 s. report(f): the first half of the bar asks, the second waits. */
+   frame, which stopped the page for 5–13 s. Most of the progress tracks the programs becoming ready. */
 async function warmUp(report, nextFrame) {
-  const objs = combos();
+  const objs = combos(), submit = 0.15;
   const target = () => { if (!POST) return; renderer.getDrawingBufferSize(PXV); ppTargets(PXV.x, PXV.y, GFX.msaa); renderer.setRenderTarget(PP.rt); };
   target();
   try { compileShadows(renderer, scene, camera); } finally { renderer.setRenderTarget(null); }
   for (let i = 0; i < objs.length;) {
     target();
     try { i = compileSome(objs, i, camera, 40); } finally { renderer.setRenderTarget(null); }
-    report(0.5 * i / objs.length); await nextFrame();
+    report(submit * i / objs.length); await nextFrame();
   }
   // the passes after the scene, each into the kind of target it draws into (the output encoding is part of a program)
   if (POST) { target(); renderer.setRenderTarget(null);
     for (const [m, t] of [[matAO, PP.ao], [matAoBlur, PP.ao2], [matSSR, PP.ssr], [matBright, PP.bl[0]], [matDown, PP.bl[1]], [matFinal, null]]) { fsQuad.material = m; renderer.setRenderTarget(t); renderer.compile(fsScene, fsCam); renderer.setRenderTarget(null); } }
-  await whenReady(f => report(0.5 + 0.5 * f), nextFrame);
+  await whenReady(f => report(submit + (1 - submit) * f), nextFrame);
 }
 const SUNV = new THREE.Vector3(), RAYF = new THREE.Vector3();
 /* The sun shadow is redrawn only when a coarse cell of the camera state changes: the cascades snap their centres to

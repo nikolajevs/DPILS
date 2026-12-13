@@ -24,7 +24,7 @@ import { setSiege, siegeYou, siegeOut, siegeWin, clearSiege, siegeTick, siegeMap
 import { terrainH } from '../world/terrain.js';
 import { camera, canvas, renderer, scene } from '../render/renderer.js';
 import { setCycle } from '../render/lighting.js';
-import { big, closeMap } from '../ui/map.js';
+import { big, closeMap, drawMini } from '../ui/map.js';
 import { CH, addLine, openChat } from './chat.js';
 import { createVoice } from './voice.js';
 import { ambQuiet, ambStart, ambTick } from './ambience.js';
@@ -1305,11 +1305,13 @@ const WARM_MAX = 2500, WARM_CALM = 45;
 function enterFight() {
   const t0 = performance.now(), msg = el('mpMsg');
   msg.textContent = 'Готовлю место появления…';
+  try { loadSounds(ac()); } catch (e) {}   // start the requests while the spawn is still covered
   STATE.warmView = true; MP.on = true;   // mpTick moves the players, the items and the arms as in the fight
   STATE.lodTimer = 0; STATE.shadowDirty = true; lampRush(true);
   let n = 0, calm = 0, last = t0;
   const tick = now => {
     const dt = now - last; last = now; n++;
+    if (n === 2) drawMini();   // build the index and cache nearby map tiles before the HUD appears
     if (n <= WEAPONS.length + 1) { if (vm) vm.setWeapon(n <= WEAPONS.length ? n - 1 : MP.weapon); calm = 0; }   // each gun in the hands once, then the own one
     else calm = dt < WARM_CALM ? calm + 1 : 0;
     if (calm < 3 && now - t0 < WARM_MAX && !MP.dead && hurtT < t0 && MP.ws && MP.ws.readyState === 1) { requestAnimationFrame(tick); return; }
@@ -1321,7 +1323,7 @@ function enterFight() {
   requestAnimationFrame(tick);
 }
 function showGame() {
-  firstGames(); try { ambStart(ac()); loadSounds(ac()); } catch (e) {}
+  firstGames(); try { ambStart(ac()); } catch (e) {}
   STATE.mp = true; MP.on = true; STATE.started = true; P.fly = false; document.body.classList.add('mp');
   $('start').hidden = true; $('hud').hidden = false; el('mpHud').hidden = false; $('cross').hidden = false; STATE.lodTimer = 0;
   MP.pingT = 1;   // the first ping waits out the freeze of the start (the city around the spawn, the models, the shaders): it would be measured in it
