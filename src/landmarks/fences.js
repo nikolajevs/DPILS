@@ -76,7 +76,10 @@ function panels() {
 }
 
 async function lmFences(K) {
-  const G = K.plain, bays = new LMB();
+  // The bays by tiles of 800 m: culled one by one, and batched (src/render/batch.js) as the yards of
+  // src/landmarks/gardens.js are, so the two share the batched program of this material.
+  const G = K.plain, BAYS = new Map();
+  const baysAt = (x, z) => { const k = Math.floor(x / 800) * 4096 + Math.floor(z / 800); let b = BAYS.get(k); if (!b) BAYS.set(k, b = new LMB()); return b; };
   for (const [id, ax, az, bx, bz, side] of window.FENCES) {
     if (due()) await pause();
     const length = Math.hypot(bx - ax, bz - az), tx = (bx - ax) / length, tz = (bz - az) / length;
@@ -98,7 +101,7 @@ async function lmFences(K) {
       const u = ax + tx * w * (i + 1), v = az + tz * w * (i + 1);
       const foot = iron ? 0.11 : 0.055;
       if (iron) box(G, (x + u) / 2, (z + v) / 2, tx, tz, w / 2, 0.075, BASE, 0.17, sh(pier, 0.85));
-      bays.q([x, foot, z], [u, foot, v], [u, h, v], [x, h, z], [tz, 0, -tx], uv, colour);
+      baysAt(x, z).q([x, foot, z], [u, foot, v], [u, h, v], [x, h, z], [tz, 0, -tx], uv, colour);
       // One finite-height collision per bay follows the terrain under the posts.
       const k = COL.s.length / 6;
       COL.add(x, z, u, v, 0.09, FENCE_TAG);
@@ -121,7 +124,8 @@ async function lmFences(K) {
       box(G, ax + tz * 0.18, az - tx * 0.18, tx, tz, 0.19, 0.08, 1.2, 1.23, sh(paint, 1.2));
     }
   }
-  bays.mesh(lmStd({ map: panels(), vertexColors: true, side: THREE.DoubleSide, alphaTest: 0.45, roughness: 0.82 }, 'garden-fences'));
+  const mat = lmStd({ map: panels(), vertexColors: true, side: THREE.DoubleSide, alphaTest: 0.45, roughness: 0.82 }, 'garden-fences');
+  for (const b of BAYS.values()) b.mesh(mat);
 }
 
 export { ENTRY_WIDTH, FENCE_TAG, lmFences };
