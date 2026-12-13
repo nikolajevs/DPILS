@@ -5,6 +5,7 @@ import { PB, hb, pick, rnd, sh } from '../core/util.js';
 import { wallTopSet } from '../buildings/roofs.js';
 import { mkCanvas, toTex } from '../render/textures.js';
 import { COL } from '../world/data.js';
+import { groundSurf } from '../world/ground.js';
 import { terrainH } from '../world/terrain.js';
 import { LMB } from './core.js';
 import { lmStd } from './index.js';
@@ -107,8 +108,10 @@ async function lmFences(K) {
     // Three paving slabs cross the opening between the corner and the first side post.
     if (side === 2) {
       const cx = ax - tx * ENTRY_WIDTH / 2, cz = az - tz * ENTRY_WIDTH / 2;
+      // The grass depth grid lies 20 cm below the drawn surface (ground.js, TOP_CLEAR).
+      const level = Math.max(-0.35, groundSurf(cx, cz) - terrainH(cx, cz) - 0.1);
       for (const s of [-0.64, 0, 0.64])
-        box(G, cx - tz * s, cz + tx * s, tx, tz, 0.58, 0.3, BASE, 0.012, sh(pier, 0.68 + s * 0.04));
+        box(G, cx - tz * s, cz + tx * s, tx, tz, 0.58, 0.3, BASE, level, sh(pier, 0.68 + s * 0.04));
     }
     // A letter box on the street face of one gatepost.
     if (!side && rnd(id, 5) < 0.65) {

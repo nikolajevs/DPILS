@@ -149,6 +149,10 @@ async function frontGardens(check) {
       if (depth < ENTRY_WIDTH + 3) return false;
       // Check the whole paved threshold across the opening.
       const cx = x + nx * ENTRY_WIDTH / 2, cz = z + nz * ENTRY_WIDTH / 2;
+      // The tree trunks in the verge can stand just outside the fence line.
+      let blocked = false;
+      obstacles.near(cx, cz, 1.65, i => { if (obstacles.s[i * 6 + 5] !== id + 1) blocked = true; });
+      if (blocked) return false;
       for (const d of [-0.6, 0, 0.6]) for (const s of [-1, -0.5, 0, 0.5, 1])
         if (!clearGround(cx + nx * d + tx * s, cz + nz * d + tz * s)) return false;
       return true;
