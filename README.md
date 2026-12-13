@@ -1,4 +1,4 @@
-# Даугавпилс 3D
+# DVINSKOPS — Даугавпилс в 3D
 
 **Играть: https://dvinsk.lat**
 
