@@ -10,7 +10,7 @@ import { isStandIn } from './batch.js';
    an RTX 3050): the loading bar, the grid behind the card and the lobby stood still all that time.
    renderer.compile only asks for the programs, and with KHR_parallel_shader_compile the browser compiles them while
    the page goes on. whenReady waits for every program asked for so far, a frame at a time, asking each whether it is
-   done (COMPLETION_STATUS_KHR: an answer, not a wait); the draws after it find the programs linked. A frame asks only
+   done (COMPLETION_STATUS_KHR, with the queue bounded in warmUp); the draws find the programs linked. A frame asks only
    up to the first program that is not done yet (three remembers the done ones): one question to the GPU process a
    frame. A program that is done is also read at once, a few milliseconds of them a frame (touch): its info log, its
    uniforms and attributes, which three reads at its first draw — questions that each wait for the GPU process, and

@@ -8,7 +8,6 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
-| Codex | codex/startup-frame-pauses | Замеры и устранение фризов при старте игры | src/render/, src/ui/lobby.js, src/game/{loop,viewmodel,impacts,mp,vehicles,holy,siege-dome}.js, src/main.js, docs/development.md |
 
 ## Автономный цикл улучшений
 

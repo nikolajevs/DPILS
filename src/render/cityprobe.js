@@ -50,8 +50,8 @@ async function pump() {
    first cube of a time its shader programs are asked for in its light and into a cube target, and waited for beside
    the page (src/render/programs.js): drawn first by the cubes, the programs of the city stopped the page for 3–23 s. */
 const nextFrame = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
-// fn as in a shot at `at` in the light of time i: what hides from the shots hidden (with it the lights it carries: their
-// count is part of a program), the sky sphere — small, at the origin — carried to the probe, then all of it put back
+// Use the light of time i, hide objects excluded from reflections, move the small sky sphere from
+// the origin to the probe and restore the scene after the shot.
 function asShot(i, at, fn) {
   // Removing even a single point light changes the program key of every material in three. Keep the same
   // light count as the main view, without baking the light of a transient effect into the reflections.
