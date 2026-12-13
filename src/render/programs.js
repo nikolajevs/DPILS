@@ -80,10 +80,11 @@ function combos() {
   });
   return objs;
 }
-// the programs of objs[i…] asked for, into the target set now, for at most `ms` milliseconds; the index it stopped at
-function compileSome(objs, i, cam, ms = Infinity) {
+// Stop at the time budget or once the next batch of distinct programs is queued. Many materials share
+// a program, and an object can bring along more than one (children or a two-sided material).
+function compileSome(objs, i, cam, ms = Infinity, stopAt = Infinity) {
   const all = scene.children, lights = all.filter(o => o.isLight), t0 = performance.now();
-  try { while (i < objs.length && performance.now() - t0 < ms) { scene.children = lights.concat([objs[i++]]); renderer.compile(scene, cam); } }
+  try { while (i < objs.length && performance.now() - t0 < ms && renderer.info.programs.length < stopAt) { scene.children = lights.concat([objs[i++]]); renderer.compile(scene, cam); } }
   finally { scene.children = all; }
   return i;
 }
