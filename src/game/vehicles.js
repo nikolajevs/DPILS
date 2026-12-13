@@ -6,9 +6,9 @@ import { worldSpace } from '../render/world-space.js';
 import { modelTextures } from '../render/shrink.js';
 import { addMover } from '../render/lamp-shadows.js';
 import { CARS } from '../../server/combat.mjs';
-import { CAR_SPEC, ENTER_R, WATER_CAR as AQUA, driveStep, exitSpots, gearRpm, groundPose, hitPoint, isCarKind, pushOut, seatOf, settleParkedCar, toWorld, waterStep, wheelSpots, wheelStroke } from '../../server/vehicles.mjs';
+import { CAR_SPEC, WATER_CAR as AQUA, carDrowned, carsOverlapY, driveStep, exitSpots, gearRpm, groundPose, hitPoint, isCarKind, nearDoor, pushOut, seatOf, settleParkedCar, toWorld, waterStep, wheelSpots, wheelStroke } from '../../server/vehicles.mjs';
 import { AREAS, CARROAD, COL, POLE_DOWN, POLE_TAG, inBuilding, inWater, onCarriage, onRoad } from '../world/data.js';
-import { WB, depthAt, wet, wetGround } from '../world/water-body.js';
+import { WB, wet, wetGround } from '../world/water-body.js';
 import { pip } from '../core/util.js';
 import { parkingPaved } from '../landmarks/parking.js';
 import { hitPole, knockByKey, poleFx, raisePoles, tickPoles } from '../world/poles.js';
@@ -230,7 +230,7 @@ function fits(c) {
   if (wall) return false;
   const hs = wheelSpots(c).map(([x, z]) => carGround(x, z, c.y));
   if (Math.max(...hs) - Math.min(...hs) > 0.45) return false;
-  for (const o of cars.values()) if (o !== c && Math.hypot(o.x - c.x, o.z - c.z) < 5.5) return false;
+  for (const o of cars.values()) if (o !== c && Math.hypot(o.x - c.x, o.z - c.z) < 5.5 && carsOverlapY(c, o)) return false;
   if (Math.hypot(P.x - c.x, P.z - c.z) < 2.6) return false;   // not on the player himself
   Object.assign(c, groundPose(S, hs)); return true;
 }
@@ -278,7 +278,7 @@ function freeAt(x, z, c) {
   if (inBuilding(x, z) || (!swim && inWater(x, z) && !onRoad(x, z, 1))) return false;
   if (!swim && Math.abs(walkLift(x, z, c.y) - c.y) > 1.2) return false;
   let wall = false; COL.near(x, z, 1, (id, d) => { if (d < 0.5 + COL.s[id * 6 + 4] && c.y + 0.3 < wallTop(id) && c.y + 1.8 > wallBottom(id)) wall = true; }); if (wall) return false;
-  for (const o of cars.values()) if (pushOut(o, x, z, 0.4)) return false;
+  for (const o of cars.values()) if (pushOut(o, x, z, 0.4, c.y)) return false;
   return true;
 }
 
@@ -325,8 +325,8 @@ function carUse() {
     const s = parkSpot(CAR.kind); if (!s) { say('Здесь машину не поставить'); return; }
     H.send({ t: 'park', x: r2(s.x), y: r2(s.y), z: r2(s.z), yaw: r3(s.yaw), pitch: r3(s.pitch), roll: r3(s.roll) }); say('Новая машина из гаража'); return;
   }
-  const d = Math.hypot(own.x - P.x, own.z - P.z);
-  if (d > ENTER_R) { say('Ваша машина в ' + Math.round(d) + ' м'); return; }
+  const feet = P.y - P.eye;
+  if (!nearDoor(own, P.x, feet, P.z)) { say('Ваша машина в ' + Math.round(Math.hypot(own.x - P.x, own.y - feet, own.z - P.z)) + ' м'); return; }
   if ((own.sub || 0) > AQUA.stall) { say('Машина залита водой'); return; }
   CAR.wantIn = performance.now(); H.send({ t: 'enter' });
 }
@@ -368,7 +368,7 @@ function waterEntry(c) {
   if (A && s.d < 80) { try { splashSound(A.ctx, A.out, Math.min(1, 0.4 + sp / 14) * (1 - s.d / 80), s.d, s.pan); } catch (e) {} }
 }
 // a car lost to the water: it lies under it, too deep to drive out of (the server judges the same: game.mjs drowned)
-const drowned = c => c && depthAt(c.x, c.z) >= CAR_SPEC[c.kind].h * 0.8;
+const drowned = c => c && wet(c.x, c.z) && carDrowned(c, WB.surf, WB.depth);
 // the driver out of a car the water has filled: through the door or the window, on the side the water lets him
 function drownOut(c) {
   const spot = exitSpots(c).find(([x, z]) => freeAt(x, z, c)) || [c.x, c.z], [x, z] = spot;
@@ -408,7 +408,7 @@ function carCollide(c) {
     c.x += px; c.z += pz;   // the banks hold no car back: it goes into the water (carWater)
   }
   for (const o of VEH) {   // the other cars: the circles of the two bodies apart
-    if (o === c || Math.abs(o.x - c.x) > 10 || Math.abs(o.z - c.z) > 10) continue;
+    if (o === c || Math.abs(o.x - c.x) > 10 || Math.abs(o.z - c.z) > 10 || !carsOverlapY(c, o)) continue;
     const So = CAR_SPEC[o.kind];
     for (const lx of L) for (const ox of [So.x1 - So.hw, (So.x0 + So.x1) / 2, So.x0 + So.hw]) {
       const [cx, cz] = toWorld(c, lx, 0), [qx, qz] = toWorld(o, ox, 0), d = Math.hypot(cx - qx, cz - qz), R = r + So.hw;
@@ -933,7 +933,7 @@ function carTick(dt) {
     return;
   }
   // on foot: the hint by the own car
-  const own = cars.get(H.me()), near = !!own && !own.driver && H.alive() && Math.hypot(own.x - P.x, own.z - P.z) <= ENTER_R;
+  const own = cars.get(H.me()), near = !!own && !own.driver && H.alive() && nearDoor(own, P.x, P.y - P.eye, P.z);
   document.body.classList.toggle('carnear', near);
   if (now > CAR.sayT) {
     if (near) { const txt = keyName(SET.keys.use) + ' — сесть в машину'; if (tip.textContent !== txt) tip.textContent = txt; }

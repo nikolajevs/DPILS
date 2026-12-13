@@ -104,6 +104,10 @@ function nePatch() {
   // the box: the track to LEN, the fill and the platform, the slopes round them
   let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; const grow = (x, z) => { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); };
   for (let t = 0; t <= LEN; t += 2) grow(...at(t));
+  // The next span crosses Daugavas iela. Its 11 m carriageway ran onto the bank
+  // at one edge, pulling the asphalt triangles half a metre above the wheel ground.
+  const cx = -2447.3, cz = 222.8, tx = 5.6 / Math.hypot(5.6, 7), tz = 7 / Math.hypot(5.6, 7);
+  for (const a of [-16, 16]) for (const b of [-10, 10]) grow(cx + a * tx - b * tz, cz + a * tz + b * tx);
   const FRONT = [NE.BANK[0], RB.ABUT_NE.s, NE.BANK[1], NE.BANK[2]];
   for (const [s0, s1, d0, d1] of [NE.FILL, NE.PLAT, FRONT]) for (const s of [s0, s1]) for (const dd of [d0, d1]) grow(RB.A[0] + RB.T[0] * s + RB.N[0] * dd, RB.A[1] + RB.T[1] * s + RB.N[1] * dd);
   const M2 = 14, St = NE.STEP; x0 = Math.floor(x0 - M2); z0 = Math.floor(z0 - M2); x1 = Math.ceil(x1 + M2); z1 = Math.ceil(z1 + M2);
@@ -123,6 +127,12 @@ function nePatch() {
     const e = Math.min(Math.max(0, dist - NE.W), rectDist(s, db, NE.FILL), rectDist(s, db, NE.PLAT));
     const top = Rt(s >= NE.FILL[0] && Math.abs(db) < 30 ? Math.min(t, Math.max(0, s - RB.L)) : t);   // the fill and the platform by their s, the track by its own
     d[j * nx + i] = Math.max(0, top - e / NE.SLOPE - H);
+    const along = (x - cx) * tx + (z - cz) * tz, across = (z - cz) * tx - (x - cx) * tz;
+    if (Math.abs(along) < 16 && Math.abs(across) < 10) {
+      const w = Math.min(1, (16 - Math.abs(along)) / 6, (10 - Math.abs(across)) / 3.5);
+      const road = terrainH(cx + along * tx, cz + along * tz);
+      d[j * nx + i] += (road - H - d[j * nx + i]) * w;
+    }
   }
   RP.ne = { line, len: LEN };
   return { x0, z0, s: St, nx, nz, d };

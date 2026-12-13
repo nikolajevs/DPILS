@@ -49,7 +49,4 @@ function wet(x, z) {
 // more than 2 m over prev, the height the body or the wheel stood at
 const overhead = (x, z, g, prev) => g - terrainH(x, z) < 0.25 || (prev != null && g > prev + 2);
 function wetGround(x, z, g, prev = null) { return wet(x, z) && overhead(x, z, g, prev) ? Math.min(g, WB.bed) : g; }
-// the depth of the water at (x, z) (0 on dry land): the server's judge of a drowned car reads the same bed
-function depthAt(x, z) { return wet(x, z) ? WB.depth : 0; }
-
-export { WB, depthAt, overhead, wet, wetGround };
+export { WB, overhead, wet, wetGround };

@@ -12,7 +12,7 @@
       water floats with the water at its sills, fills, sinks no faster than a sinking car does and comes to rest on
       the bed; its engine is dead once the water is over the intake; a car lying under the water may be replaced by a
       new one beside its owner, a dry one may not. */
-import { CAR_SPEC, WATER_CAR, driveStep, bodyRay, pushOut, seatOf, inBody, exitSpots, groundPose, settleParkedCar, toWorld, waterStep, wheelSpots, wheelStroke } from '../server/vehicles.mjs';
+import { CAR_SPEC, WATER_CAR, driveStep, bodyRay, carsOverlapY, pushOut, seatOf, inBody, exitSpots, groundPose, settleParkedCar, toWorld, waterStep, wheelSpots, wheelStroke } from '../server/vehicles.mjs';
 import { bedDepth, shoreDist, shoreGrid } from '../src/world/water-depth.mjs';
 import { W_CAR } from '../server/combat.mjs';
 import { createGame } from '../server/game.mjs';
@@ -26,6 +26,9 @@ const f2 = v => +v.toFixed(2);
 console.log('the shapes:');
 {
   const c = { kind: 'car_vaz2107', x: 10, y: 0, z: 0, yaw: 0 };   // the nose to −z, the right side to +x
+  const upper = { ...c, kind: 'car_uaz469', y: 5 };
+  ok(!carsOverlapY(c, upper) && !carsOverlapY(upper, c), 'cars on different levels can pass each other');
+  ok(carsOverlapY(c, { ...upper, y: 0.18 }), 'cars can still collide across a kerb');
   const [sx, sy, sz] = seatOf(c);
   ok(sx < 10 && Math.abs(sy - 1.1) < 0.01 && sz > 0, 'the driver sits on the left (−x for a car facing −z), at his eye height', [sx, sy, sz].map(f2).join());
   const t = bodyRay(c, [0, 0.6, 0], [1, 0, 0]);
@@ -510,7 +513,7 @@ console.log('the water:');
 }
 {
   let clock = 1e6;
-  const world = { ...flatWorld(), waterDepth: (x, z) => x < -20 ? 4.5 : 0 };
+  const world = { ...flatWorld(), water: x => x < -20 ? 0 : null, waterDepth: x => x < -20 ? 4.5 : 0 };
   const g = createGame({ world, area: { cx: 0, cz: 0 }, now: () => clock, name: 'water' });
   const A = seat(g, conn());
   msg(A, { t: 'join', name: 'Водитель', car: 'car_vaz2107', x: 0, z: 0, yaw: 0 });
@@ -520,7 +523,13 @@ console.log('the water:');
   const car = g.cars.get(a.id);
   msg(A, { t: 'park', x: 0, y: 0, z: 10, yaw: 0 });
   ok(car.x === 10, 'a car on dry ground is not replaced');
-  car.x = -40; car.y = -4.5;   // driven into the river, gone down
+  car.y = 6; car.x = 0;
+  msg(A, { t: 'enter' });
+  ok(!a.drive, 'a driver under a span cannot enter the car parked above');
+  car.x = -40;
+  msg(A, { t: 'park', x: 0, y: 0, z: 10, yaw: 0 });
+  ok(car.x === -40, 'a car on the deck over deep water stays parked');
+  car.y = -4.5;   // driven into the river, gone down
   msg(A, { t: 'park', x: 0, y: 0, z: 10, yaw: 0 });
   ok(car.x === 0 && car.z === 10 && A.last('car').c[2] === 0, 'a car lying under the water is replaced by a new one beside its owner', JSON.stringify(A.last('car').c));
   g.stop();
