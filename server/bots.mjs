@@ -73,7 +73,7 @@ const SPD = { roam: 7.5, sprint: 10, approach: 5.5, strafe: 4.6, retreat: 9.5, c
 const JUMP_V = 6.4;   // the dodge hop lifts the bot at the player's own jump speed (JUMP.v), gravity FALL.g brings it down
 const ROUTE_GAP = 700;   // ms: a bot plans its next roaming route no sooner than this after its last one (the slot is shared)
 
-// g: the game's own tools: players, now(), world (freePath, ground, walkable), area { cx, cz, r }, bases, ally(a, b), WEAPONS,
+// g: the game's own tools: players, now(), world (freePath, ground, walkable), area { cx, cz, r }, bases, spares(a, b), WEAPONS,
 // R, shoot(p, w, rays, lagMs), throwNade(p, dir), spawn(p), roundOver(), reload(p, w, t0), items (the map pickups)
 export function createBrain(g) {
   const world = g.world;
@@ -200,12 +200,12 @@ export function createBrain(g) {
       return [c.x, c.z];
     }
     for (let k = 0; k < 24; k++) {
-      let x, z;
-      const hunt = !g.enemyBase(p) && Math.random() < 0.7 && [...g.players.values()].filter(q => q !== p && q.alive && !g.ally(p, q));   // no bases: go where an enemy is
-      if (hunt && hunt.length) { const q = hunt[Math.floor(Math.random() * hunt.length)]; x = q.x + rnd(-50, 50); z = q.z + rnd(-50, 50); }
+      let x, z, id;
+      const hunt = !g.enemyBase(p) && Math.random() < 0.7 && [...g.players.values()].filter(q => q !== p && q.alive && !g.spares(p, q));   // no bases: go where an enemy is
+      if (hunt && hunt.length) { const q = hunt[Math.floor(Math.random() * hunt.length)]; id = q.id; x = q.x + rnd(-50, 50); z = q.z + rnd(-50, 50); }
       else if (Math.random() < 0.6 && g.enemyBase(p)) { const b = g.enemyBase(p); x = b[0] + rnd(-90, 90); z = b[1] + rnd(-90, 90); }
       else { const ar = cur || g.area, a = rnd(0, 6.283), r = Math.sqrt(Math.random()) * (ar.r - 30); x = ar.cx + Math.cos(a) * r; z = ar.cz + Math.sin(a) * r; }
-      if (inArea(x, z) && world.walkable(x, z)) return [x, z];
+      if (inArea(x, z) && world.walkable(x, z)) return [x, z, id];
     }
     return [p.x, p.z];
   }
@@ -343,17 +343,17 @@ export function createBrain(g) {
     return e * (crouch ? 0.75 : 1);
   }
   // a sound the bot heard at (x, y, z): it turns that way and may go to see. err: how far off its guess may be
-  function hearAt(p, x, y, z, err, now) {
+  function hearAt(p, x, y, z, err, now, id) {
     const b = p.bot; if (b.target || (b.heard && now - b.heard.at < 400)) return;
-    b.heard = { x: x + gauss() * err * 0.6, y, z: z + gauss() * err * 0.6, at: now };
+    b.heard = { id, x: x + gauss() * err * 0.6, y, z: z + gauss() * err * 0.6, at: now };
   }
   // a shot, a launcher's thump or a blast at (x, y, z), heard to r metres by the bots not on the side of src
   function noise(src, x, y, z, r) {
     const now = g.now();
     for (const p of g.players.values()) {
-      if (!p.bot || !p.alive || p === src || (src && g.ally(p, src))) continue;
+      if (!p.bot || !p.alive || p === src || (src && g.spares(p, src))) continue;
       const d = Math.hypot(x - p.x, z - p.z); if (d > r) continue;
-      hearAt(p, x, y, z, d * SEE.hearErr, now);
+      hearAt(p, x, y, z, d * SEE.hearErr, now, src && src.id);
     }
   }
   const b0 = p => LEVELS[p.bot.level] || LEVELS.normal;
@@ -502,7 +502,7 @@ export function createBrain(g) {
     if (!L.gl || b.gl || now < (b.glAt || 0) || now < (b.glCheck || 0) || dist < 24 || dist > 160 || glRounds(p) <= 0) return false;
     b.glCheck = now + 1200;
     const up = (q.y - (q.eye || 1.7)) - world.ground(q.x, q.z) > 2.5;
-    let cluster = 0; for (const r of g.players.values()) if (r !== p && r.alive && !g.ally(p, r) && Math.hypot(r.x - q.x, r.z - q.z) < 6) cluster++;
+    let cluster = 0; for (const r of g.players.values()) if (r !== p && r.alive && !g.spares(p, r) && Math.hypot(r.x - q.x, r.z - q.z) < 6) cluster++;
     const cs = b.camp, still = cs && cs.id === q.id && now - cs.at > 3000 && Math.hypot(q.x - cs.x, q.z - cs.z) < 1.5;
     const ch = L.gl * (up ? 0.6 : cluster >= 2 ? 0.55 : still ? 0.4 : (b.tExpo ?? 1) < 0.45 ? 0.3 : 0.03);
     if (Math.random() >= ch) return false;
@@ -511,6 +511,24 @@ export function createBrain(g) {
   }
   // the place to aim the launcher at a body: its feet (the blast), a little up so the round does not dig in short
   const feetOf = q => q.y - (q.eye || 1.7) + 0.3;
+
+  // An event can end (or a bot can leave its area) between looks. Drop the pursuit
+  // immediately, including routes, sounds and delayed attacks at a remembered position.
+  function sparedNow(p, id) {
+    if (!id) return false;
+    const q = g.players.get(id);
+    return !q || g.spares(p, q);
+  }
+  function forgetSpared(p, b) {
+    if (sparedNow(p, b.target)) { b.aware.delete(b.target); b.target = 0; b.look = 0; b.cover = null; }
+    if (b.path && sparedNow(p, b.pathTarget)) b.path = null;
+    if (b.lastSeen && sparedNow(p, b.lastSeen.id)) b.lastSeen = null;
+    if (b.gl && sparedNow(p, b.gl.id)) b.gl = null;
+    if (b.heard && sparedNow(p, b.heard.id)) b.heard = null;
+    if (b.suspect && sparedNow(p, b.suspect.id)) b.suspect = null;
+    if (b.hurtFrom && sparedNow(p, b.hurtFrom.id)) b.hurtFrom = null;
+    if (b.alert && sparedNow(p, b.alert.id)) { b.alert = null; b.alertCover = null; }
+  }
 
   function think(p, dt) {
     const b = p.bot, L = b0(p), now = g.now();
@@ -522,6 +540,7 @@ export function createBrain(g) {
       return;
     }
     if (g.roundOver()) return;
+    forgetSpared(p, b);
     const lad = b.lad && b.lad.ph !== 'go' ? b.lad : null, roof = lad && lad.ph === 'roof';
     if (b.kx || b.kz) {   // the blast knockback (explode in game.mjs): a decaying slide away from the explosion, over the bot's own walk
       const nx = p.x + b.kx * dt, nz = p.z + b.kz * dt;
@@ -552,7 +571,7 @@ export function createBrain(g) {
     if (b.lastHp == null) b.lastHp = p.hp;   // make() runs before the first spawn (hp 0): take the real hp on the first think
     if (p.hp < b.lastHp) {
       b.hurtAt = now; b.strafe = -b.strafe;
-      if (b.hurtFrom && b.hurtFrom.id !== b.target && now - b.hurtFrom.at < 600) b.alert = { x: b.hurtFrom.x, z: b.hurtFrom.z, at: now };
+      if (b.hurtFrom && b.hurtFrom.id !== b.target && now - b.hurtFrom.at < 600) b.alert = { id: b.hurtFrom.id, x: b.hurtFrom.x, z: b.hurtFrom.z, at: now };
     }
     b.lastHp = p.hp;
     // look round (not every tick): each enemy is taken in by how much of him shows, where the bot looks, how he moves,
@@ -563,16 +582,16 @@ export function createBrain(g) {
       const cores = smokeCores(now), lt = light(), sightR = L.sight * (0.6 + 0.4 * lt), fx = -Math.sin(p.yaw), fzz = -Math.cos(p.yaw);
       let best = 0, bd = 1e9, markedAt = null, sus = null, sa = 0, bestE = 1;
       for (const q of g.players.values()) {
-        if (q === p || !q.alive || g.ally(p, q) || now <= q.protectUntil) { b.aware.delete(q.id); continue; }   // the own team of the players is spared (the siege: its own side)
+        if (q === p || !q.alive || g.spares(p, q) || now <= q.protectUntil) { b.aware.delete(q.id); continue; }   // also skip other bots outside event fights
         const dx = q.x - p.x, dz = q.z - p.z, dh = Math.hypot(dx, dz), d = Math.hypot(dx, q.y - p.y, dz);
         let aw = b.aware.get(q.id) || 0;
         if (q.id === b.target && aw < 1) aw = 1;   // a target in hand (a fight already on) is known
         const marked = q.markUntil > now;   // the cargo carrier is marked for everyone: the position is known even through walls
-        if (marked && dh < L.sight * 1.8) markedAt = { x: q.x, y: q.y, z: q.z, at: now };
+        if (marked && dh < L.sight * 1.8) markedAt = { id: q.id, x: q.x, y: q.y, z: q.z, at: now };
         const known = aw >= 1, flash = now - (q.lastShot || 0) < SEE.flashMs, sp = speedOf(q, now);
         let view = 1;
         if (dh > 1.5) { const a = Math.acos(Math.max(-1, Math.min(1, (dx * fx + dz * fzz) / dh))); view = a < SEE.fov ? 1 : a < SEE.side ? SEE.sideK * (sp > 3 || flash ? 2.5 : 1) : 0; }
-        if (!known && b.target !== q.id && ((dh < SEE.stepWalk && sp > 1) || (dh < SEE.stepRun && sp > 7))) hearAt(p, q.x, q.y, q.z, dh * 0.1, now);   // steps close by
+        if (!known && b.target !== q.id && ((dh < SEE.stepWalk && sp > 1) || (dh < SEE.stepRun && sp > 7))) hearAt(p, q.x, q.y, q.z, dh * 0.1, now, q.id);   // steps close by
         let e = 0;
         if (d < (known ? sightR * 1.3 : flash ? sightR * 1.6 : sightR) && (known || view > 0)) e = exposure(p, q, cores, known);
         if (e > 0.02) {
@@ -586,7 +605,7 @@ export function createBrain(g) {
         if (aw >= 1 && e >= SEE.keep) {
           const dd = d * (q.id === b.target ? 0.8 : 1) * (marked ? 0.5 : 1);   // the one in hand is kept a little longer; the mark doubles the priority
           if (dd < bd) { bd = dd; best = q.id; bestE = e; }
-        } else if (aw > 0.25 && e > 0.02 && aw > sa) { sa = aw; sus = { x: q.x, y: q.y, z: q.z, at: now }; }
+        } else if (aw > 0.25 && e > 0.02 && aw > sa) { sa = aw; sus = { id: q.id, x: q.x, y: q.y, z: q.z, at: now }; }
       }
       if (markedAt) b.lastSeen = markedAt;   // the mark tells where the carrier is: chase it round the corners
       if (sus) b.suspect = sus;
@@ -602,7 +621,7 @@ export function createBrain(g) {
     // the aim at the target: the turn, and the barrel above it by the bullet's drop (the launcher: its own lift)
     const aimAt = () => {
       const dx = q.x - p.x, dz = q.z - p.z; dist = Math.hypot(dx, dz);
-      b.lastSeen = { x: q.x, y: q.y, z: q.z, at: now };
+      b.lastSeen = { id: q.id, x: q.x, y: q.y, z: q.z, at: now };
       const W = g.WEAPONS[p.wep] || {};
       aimYaw = Math.atan2(-dx, -dz);
       aimPitch = b.gl && b.gl.sol && W.launcher ? b.gl.sol.a : Math.atan2((q.y - 0.4) - p.y + bulletDrop(dist, W.vel || 560, W.drag || 0), dist);
@@ -620,7 +639,7 @@ export function createBrain(g) {
       if ((b.path ? b.pi >= b.path.length || fresh : fresh) && now - lastRoute >= 45) {
         lastRoute = now; b.stormRouteAt = now; b.pi = 0;
         const far = d > 600, tx = far ? p.x + dx / d * 500 : gx, tz = far ? p.z + dz / d * 500 : gz;
-        b.path = route(p.x, p.z, tx, tz);
+        b.path = route(p.x, p.z, tx, tz); b.pathTarget = 0;
       }
       const nx = b.path && b.path[b.pi];
       const hx = nx ? nx[0] : gx, hz = nx ? nx[1] : gz;
@@ -718,7 +737,7 @@ export function createBrain(g) {
       // the launcher over the wall: an enemy just gone behind cover, a lob onto where he was
       if (!b.gl && ls && !ls.heard && lsAge > 600 && lsAge < 3500 && L.gl && now >= (b.glAt || 0) && now >= (b.glCheck || 0) && glRounds(p) > 0) {
         b.glCheck = now + 1200; const d = Math.hypot(ls.x - p.x, ls.z - p.z);
-        if (d > 24 && d < 140 && Math.random() < L.gl * 0.4) b.gl = { pt: [ls.x, ls.y - 1.7 + 0.3, ls.z], shots: 1 + Math.floor(Math.random() * 2), until: now + 6000 };
+        if (d > 24 && d < 140 && Math.random() < L.gl * 0.4) b.gl = { id: ls.id, pt: [ls.x, ls.y - 1.7 + 0.3, ls.z], shots: 1 + Math.floor(Math.random() * 2), until: now + 6000 };
       }
       if (b.gl && b.gl.pt) {
         const [tx, ty, tz] = b.gl.pt, dh = Math.hypot(tx - p.x, tz - p.z) || 1;
@@ -744,7 +763,7 @@ export function createBrain(g) {
           h.gone = true; const d = Math.hypot(h.x - p.x, h.z - p.z);
           if (d < 130 && Math.random() < (b.role === 2 ? 0.25 : 0.5) && (!ls || lsAge > 6000) && now - (b.investAt || 0) > 8000) {
             let gx = h.x, gz = h.z; for (let k = 0; k < 12 && !(world.walkable(gx, gz) && inArea(gx, gz)); k++) { gx += (p.x - h.x) / d * 3; gz += (p.z - h.z) / d * 3; }
-            if (world.walkable(gx, gz) && inArea(gx, gz)) { b.investAt = now; b.lastSeen = { x: gx, y: h.y, z: gz, at: now, heard: true }; b.path = null; if (b.lad && b.lad.ph === 'go') b.lad = null; }
+            if (world.walkable(gx, gz) && inArea(gx, gz)) { b.investAt = now; b.lastSeen = { id: h.id, x: gx, y: h.y, z: gz, at: now, heard: true }; b.path = null; if (b.lad && b.lad.ph === 'go') b.lad = null; }
           }
         }
       } else {
@@ -782,14 +801,11 @@ export function createBrain(g) {
             if (best) goal = [best.x + rnd(-3, 3), best.z + rnd(-3, 3)];
           }
           const cg = g.cargo;
-          if (!goal && cg) {   // the supply drop draws the bots in: the bait of the event (the fight around the crate)
-            const d = Math.hypot(cg.x - p.x, cg.z - p.z);
-            if (cg.state === 'landed' ? d < 280 : d < 90) goal = [cg.x + rnd(-1.5, 1.5), cg.z + rnd(-1.5, 1.5)];
-          }
-          if (!goal && b.lastSeen && now - b.lastSeen.at < 6000) goal = [b.lastSeen.x, b.lastSeen.z];   // then where the enemy went (or the shot was heard)
+          if (!goal && g.nearCargo(p)) goal = [cg.x + rnd(-1.5, 1.5), cg.z + rnd(-1.5, 1.5)];
+          if (!goal && b.lastSeen && now - b.lastSeen.at < 6000) goal = [b.lastSeen.x, b.lastSeen.z, b.lastSeen.id];   // then where the enemy went (or the shot was heard)
           if (!goal && !b.lad) b.lad = pickLadder(p, now);   // a marksman: up onto a roof
           const ladGoal = !goal && b.lad ? foot(b.lad.L) : null; if (ladGoal) goal = ladGoal;
-          for (let k = 0; k < 4 && !b.path; k++) { const t = k === 0 && goal ? goal : waypoint(p); b.path = route(p.x, p.z, t[0], t[1]); }
+          for (let k = 0; k < 4 && !b.path; k++) { const t = k === 0 && goal ? goal : waypoint(p); b.path = route(p.x, p.z, t[0], t[1]); b.pathTarget = t[2]; }
           if (ladGoal) {   // the route ends in the cell by the foot: the last steps to it straight, or the ladder is given up
             const last = b.path && b.path[b.path.length - 1];
             if (last && Math.hypot(last[0] - ladGoal[0], last[1] - ladGoal[1]) < 6 && lineFree(last[0], last[1], ladGoal[0], ladGoal[1])) b.path.push(ladGoal); else b.lad = null;
@@ -872,7 +888,7 @@ export function createBrain(g) {
     if (now < b.switchAt || W.launcher) return;   // still bringing the new gun up (the launcher put away)
     // a grenade at a cluster of enemies (or now and then at one), never into one's own feet
     if (L.nades && p.nades > 0 && dist > 10 && dist < 28 && now - p.lastNade > NADE.cooldownMs) {
-      let cluster = 0; for (const r of g.players.values()) if (r !== p && r.alive && !g.ally(p, r) && Math.hypot(r.x - q.x, r.z - q.z) < 6) cluster++;
+      let cluster = 0; for (const r of g.players.values()) if (r !== p && r.alive && !g.spares(p, r) && Math.hypot(r.x - q.x, r.z - q.z) < 6) cluster++;
       // aimed by the server's own flight (the bounces and the roll), at the target with a miss of the bot's level, so it
       // lies there when it goes off; none that ends in the water or within the bot's own reach of the blast
       if (cluster >= 2 || Math.random() < L.nades * 3) {
