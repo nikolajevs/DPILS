@@ -457,7 +457,7 @@ function updateLod() {
   const dist = (x0, z0, s) => { const dx = Math.max(x0 - x, 0, x - x0 - s), dz = Math.max(z0 - z, 0, z - z0 - s); return Math.hypot(dx, dz, y * 0.5); };
   for (const t of tiles.values()) { const v = dist(t.x0, t.z0, TILE) < q.det; for (const m of t.det) m.visible = v; }
   floraLod(x, z, y, q.tree);   // the flowers of the parks: drawn as far as the near trees (src/landmarks/flora.js)
-  gardensLod(x, z, y, q.tree + 60);   // the small things of the private yards: the same, a little farther (src/landmarks/gardens.js)
+  gardensLod(x, z, y, q.tree + 60, q.det * 1.6);   // the private yards: their small things a little farther than the near trees (src/landmarks/gardens.js)
   nearLod(x, z, y, q.det);   // LITE: the markings and the lamp posts only near (src/render/near.js)
   // Far-tree impostors fade into the haze and their tiles stop drawing past impFar: at eye level a few hundred tile
   // draws of sub-pixel trees in fog were a large share of the frame (worst on Firefox, slow per draw). The radius

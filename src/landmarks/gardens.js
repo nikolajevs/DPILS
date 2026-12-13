@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { box, lathe, polyA } from '../core/geometry.js';
+import { box, lathe } from '../core/geometry.js';
 import { due, pause } from '../core/pause.js';
 import { STATE } from '../core/state.js';
 import { PB, pick, rnd, sh } from '../core/util.js';
@@ -19,11 +19,12 @@ import { lmStd } from './index.js';
 
    Everything is one atlas drawn here, on the program of the garden fences (the same material settings and key as
    src/landmarks/fences.js): no new shader to compile. The plain-coloured things take a white patch of it. What reads
-   from afar is one mesh over the city (cut into tiles with the other big meshes, src/render/chunks.js): the soil and
+   from afar is drawn by tiles of FAR metres as far as 1.6 × the distance of the house details (GFX.det): the soil and
    the tops of the beds, the greenhouses, the woodpiles, the drives. The small things are drawn by tiles of NEAR metres
-   only as far as the near trees (gardensLod, from updateLod in src/render/post.js): the haulms, the dill and the
-   flowers standing on the beds, the sides of the beds, the washing, the clotheslines, the barrels, the kennels and
-   the compost boxes; a phone and the built-in Intel graphics leave out the haulms and the washing.
+   a little farther than the near trees (GFX.tree): the haulms, the dill and the flowers standing on the beds, the
+   sides of the beds, the washing, the clotheslines, the barrels, the kennels and the compost boxes; a phone and the
+   built-in Intel graphics leave out the haulms and the washing. gardensLod shows them, from updateLod in
+   src/render/post.js.
 
    The solid things collide with the body and the cars (COL, tag YARD_TAG, each side with its own top over the ground),
    and the game server keeps its bots out of them (server/world.mjs reads the same file). The beds and the drives are
@@ -35,7 +36,7 @@ const PAINT = PB(['#6b4a33', '#4f6a3f', '#3f5a74', '#7a5a3a', '#8a3d2f']);
 const BOARD = PB(['#9a8f7f', '#8b7f6d', '#a39a8a']);
 const COVER = PB(['#55575a', '#6a5a4c', '#47494e', '#76786f']);
 const POST = PB(['#7d8a7a', '#5e6b75', '#8b8f8c', '#4c5a48']);
-const NEAR = 200;   // metres: the tiles of the small things
+const NEAR = 200, FAR = 400;   // metres: the tiles of the small things and of the rest
 const AW = 1024, AH = 1024;
 // atlas regions in pixels: x, y, w, h
 const RG = {
@@ -147,11 +148,12 @@ function atlas() {
     for (let x = 0; x < w; x++) { const v = 0.5 + 0.5 * Math.sin(x / w * 6.283 * 8); const c = 120 + v * 70; g.fillStyle = `rgb(${c},${c},${c})`; g.fillRect(x, 0, 1, h); }
     for (let k = 0; k < 300; k++) blob(r() * w, r() * h, 2 + r() * 6, 1 + r() * 3, 'rgba(60,50,40,0.12)');
   });
-  clip(RG.boards, (w, h) => {   // weathered boards across, with gaps between them (cut out)
-    for (let y = 2; y < h; y += 24) {
-      g.fillStyle = '#d8d2c6'; g.fillRect(0, y, w, 18);
-      for (let k = 0; k < 40; k++) { g.fillStyle = r() < 0.6 ? 'rgba(60,50,40,0.14)' : 'rgba(255,255,255,0.2)'; g.fillRect(r() * w, y + r() * 16, 8 + r() * 30, 1); }
-      g.fillStyle = 'rgba(40,34,28,0.3)'; g.fillRect(0, y + 16, w, 2);
+  clip(RG.boards, (w, h) => {   // pale weathered boards across, dark seams between them (the paint is the vertex colour)
+    for (let y = 0; y < h; y += 16) {
+      const grad = g.createLinearGradient(0, y, 0, y + 16); grad.addColorStop(0, '#ece7dd'); grad.addColorStop(1, '#c9c2b5'); g.fillStyle = grad; g.fillRect(0, y, w, 16);
+      for (let k = 0; k < 30; k++) { g.fillStyle = r() < 0.6 ? 'rgba(60,50,40,0.12)' : 'rgba(255,255,255,0.25)'; g.fillRect(r() * w, y + 1 + r() * 13, 8 + r() * 30, 1); }
+      g.fillStyle = 'rgba(30,24,18,0.55)'; g.fillRect(0, y + 14, w, 2);
+      for (let x = r() * 60; x < w; x += 50 + r() * 60) { g.fillStyle = 'rgba(40,34,28,0.5)'; g.fillRect(x, y + 6, 2, 2); }   // nail heads
     }
   });
   clip(RG.white, (w, h) => { g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); });
@@ -177,14 +179,18 @@ function atlas() {
     }
   });
   clip(RG.logs, (w, h) => {   // the ends of split and round logs in a stack
-    g.fillStyle = '#2a2017'; g.fillRect(0, 0, w, h);
-    for (let y = 8; y < h + 10; y += 19) for (let x = (y / 19) % 2 ? 0 : 9; x < w + 10; x += 19 + r() * 3) {
-      const rr = 8 + r() * 3.5, birch = r() < 0.22, split = r() < 0.55, a0 = r() * 6.283;
-      g.fillStyle = birch ? '#e6e0d2' : '#5b4230';
-      g.beginPath(); if (split) { g.moveTo(x, y); g.arc(x, y, rr, a0, a0 + 4.2); g.closePath(); } else g.arc(x, y, rr, 0, 6.283); g.fill();
-      g.fillStyle = r() < 0.5 ? '#cfae82' : '#ba9668'; g.beginPath(); if (split) { g.moveTo(x, y); g.arc(x, y, rr - 1.6, a0 + 0.2, a0 + 4.0); g.closePath(); } else g.arc(x, y, rr - 1.6, 0, 6.283); g.fill();
-      g.strokeStyle = 'rgba(110,76,44,0.5)'; g.lineWidth = 0.8; for (let k = 1; k < 3; k++) { g.beginPath(); g.arc(x, y, (rr - 2) * k / 3, 0, 6.283); g.stroke(); }
-      if (r() < 0.4) { g.strokeStyle = 'rgba(40,26,14,0.7)'; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (r() - 0.5) * rr * 2, y + (r() - 0.5) * rr * 2); g.stroke(); }
+    g.fillStyle = '#4a3a2b'; g.fillRect(0, 0, w, h);
+    for (let k = 0; k < 900; k++) blob(r() * w, r() * h, 2 + r() * 3, 1 + r() * 2, 'rgba(20,14,8,0.35)');
+    for (let y = 7; y < h + 10; y += 15) for (let x = (y / 15) % 2 ? 0 : 8; x < w + 10; x += 15 + r() * 2) {
+      // a split log: a wedge or a half, its end grain pale; round ones in bark
+      const rr = 7.6 + r() * 1.6, birch = r() < 0.18, split = r() < 0.6, a0 = r() * 6.283, cx = x + (r() - 0.5) * 2, cy = y + (r() - 0.5) * 2;
+      const grain = ['#c9a87c', '#bf9a6c', '#d3b58c', '#b48e62'][Math.floor(r() * 4)];
+      g.fillStyle = birch ? '#ddd6c8' : '#6a4f39'; g.beginPath(); g.arc(cx, cy, rr, 0, 6.283); g.fill();
+      g.fillStyle = grain; g.beginPath();
+      if (split) { g.moveTo(cx + Math.cos(a0) * rr * 0.2, cy + Math.sin(a0) * rr * 0.2); g.arc(cx, cy, rr - 0.6, a0 + 0.9, a0 + 5.4); g.closePath(); } else g.arc(cx, cy, rr - 1.5, 0, 6.283);
+      g.fill();
+      g.strokeStyle = 'rgba(120,86,52,0.35)'; g.lineWidth = 0.7; for (let k = 1; k < 3; k++) { g.beginPath(); g.arc(cx, cy, (rr - 2) * k / 3, 0, 6.283); g.stroke(); }
+      blob(cx - rr * 0.3, cy - rr * 0.3, rr * 0.4, rr * 0.3, 'rgba(255,240,210,0.12)');
     }
   });
   clip(RG.bark, (w, h) => {   // the logs from the side: bark in horizontal bands, birch among them
@@ -201,7 +207,7 @@ function atlas() {
     for (let k = 0; k < 40; k++) blob(r() * w, r() * h, 8 + r() * 20, 5 + r() * 12, 'rgba(255,255,255,0.16)');
     const foot = g.createLinearGradient(0, h, 0, h * 0.7); foot.addColorStop(0, 'rgba(90,100,70,0.45)'); foot.addColorStop(1, 'rgba(90,100,70,0)'); g.fillStyle = foot; g.fillRect(0, h * 0.7, w, h * 0.3);
   };
-  // the side: two metres of the tunnel, its galvanised arches at both edges and in the middle
+  // the side: a stretch of the tunnel, its galvanised arches at both edges and in the middle
   clip(RG.poly, (w, h) => { poly(w, h); g.fillStyle = '#a9aeb0'; g.fillRect(0, 0, 5, h); g.fillRect(w / 2 - 3, 0, 6, h); g.fillRect(w - 5, 0, 5, h); });
   clip(RG.end, (w, h) => {   // the end wall: a door in a galvanised frame
     poly(w, h);
@@ -212,25 +218,25 @@ function atlas() {
   return toTex(cv, true, false);
 }
 
-// the tiles of the small things: key → { x0, z0, b: LMB, m: its mesh, on }
-const NEAR_TILES = new Map();
-// shows the tiles nearer than r to the eye at (x, z), h above the ground (counted half, as the trees)
-function gardensLod(x, z, h, r) {
-  for (const t of NEAR_TILES.values()) {
+// the tiles: { x0, z0, s: their size, b: LMB while building, m: the mesh, on }
+const TILES = { near: new Map(), far: new Map() };
+const tileOf = (map, s, x, z) => {
+  const i = Math.floor(x / s), j = Math.floor(z / s), k = (i + 2000) * 4096 + j + 2000;
+  let t = map.get(k); if (!t) map.set(k, t = { x0: i * s, z0: j * s, s, b: new LMB(), m: null, on: true });
+  return t.b;
+};
+// shows the tiles of the small things nearer than rNear to the eye at (x, z), h above the ground (counted half, as the
+// trees), and the rest nearer than rFar
+function gardensLod(x, z, h, rNear, rFar) {
+  for (const [map, r] of [[TILES.near, rNear], [TILES.far, rFar]]) for (const t of map.values()) {
     if (!t.m) continue;
-    const dx = Math.max(t.x0 - x, 0, x - t.x0 - NEAR), dz = Math.max(t.z0 - z, 0, z - t.z0 - NEAR), on = Math.hypot(dx, dz, h * 0.5) < r;
+    const dx = Math.max(t.x0 - x, 0, x - t.x0 - t.s), dz = Math.max(t.z0 - z, 0, z - t.z0 - t.s), on = Math.hypot(dx, dz, h * 0.5) < r;
     if (on !== t.on) { t.on = on; t.m.visible = on; STATE.shadowDirty = true; }
   }
 }
 
 async function lmGardens() {
   if (!window.GARDENS?.length) return;
-  const far = new LMB();
-  const nearOf = (x, z) => {
-    const i = Math.floor(x / NEAR), j = Math.floor(z / NEAR), k = (i + 2000) * 4096 + j + 2000;
-    let t = NEAR_TILES.get(k); if (!t) NEAR_TILES.set(k, t = { x0: i * NEAR, z0: j * NEAR, b: new LMB(), m: null, on: true });
-    return t.b;
-  };
   // box(), lathe() and polyA() of the plain geometry, drawn into a builder of the atlas on its white patch
   const plain = T => ({
     vert(x, y, z, nx, ny, nz, c) { if (STATE.GBC) y += STATE.GBC(x, y, z); const k = T.p.length / 3; T.p.push(x, y, z); T.n.push(nx, ny, nz); T.t.push(WU, WV); T.c.push(c[0] / 255, c[1] / 255, c[2] / 255); T.l.push(0); return k; },
@@ -260,7 +266,7 @@ async function lmGardens() {
   for (const [kind, x, z, hd, a, b] of window.GARDENS) {
     if ((++n & 255) === 0 && due()) await pause();
     const ang = hd / 1800 * Math.PI, ux = Math.cos(ang), uz = Math.sin(ang), vx = -uz, vz = ux;
-    const id = Math.round(x * 10) * 7 + Math.round(z * 10) * 13, N = nearOf(x, z), NP = plain(N);
+    const id = Math.round(x * 10) * 7 + Math.round(z * 10) * 13, N = tileOf(TILES.near, NEAR, x, z), NP = plain(N), far = tileOf(TILES.far, FAR, x, z);
     const at = (p, q) => [x + ux * p + vx * q, z + uz * p + vz * q];
     if (kind === 0) {   // ---- the vegetable garden
       const y0 = Math.max(lift(x, z), ...[[-a, -b], [a, -b], [a, b], [-a, b]].map(([p, q]) => lift(...at(p, q)))) + 0.03;
@@ -297,10 +303,10 @@ async function lmGardens() {
       }
     } else if (kind === 1) {   // ---- the greenhouse: an arched tunnel of polycarbonate on a galvanised frame
       const hgt = 2.1, wall0 = 0.85, PR = [[b, -0.2], [b, wall0]];
-      for (let k = 1; k <= 4; k++) { const t = k / 4 * Math.PI / 2; PR.push([b * Math.cos(t), wall0 + (hgt - wall0) * Math.sin(t)]); }
+      for (let k = 1; k <= 3; k++) { const t = k / 3 * Math.PI / 2; PR.push([b * Math.cos(t), wall0 + (hgt - wall0) * Math.sin(t)]); }
       const prof = [...PR, ...PR.slice(0, -1).reverse().map(([q, y]) => [-q, y])];   // across: from +b over the top to -b
       let arc = 0; const tot = []; for (let k = 0; k < prof.length; k++) { if (k) arc += Math.hypot(prof[k][0] - prof[k - 1][0], prof[k][1] - prof[k - 1][1]); tot.push(arc); }
-      const ns = Math.max(1, Math.round(a)), tint = sh(W, 0.86 + 0.08 * rnd(id, 1));
+      const ns = Math.max(1, Math.round(a / 1.5)), tint = sh(W, 0.86 + 0.08 * rnd(id, 1));
       for (let s = 0; s < ns; s++) {
         const p0 = -a + 2 * a * s / ns, p1 = -a + 2 * a * (s + 1) / ns;
         for (let k = 0; k + 1 < prof.length; k++) {
@@ -319,11 +325,11 @@ async function lmGardens() {
       for (const q of [-b, b]) { const [mx, mz] = at(0, q); box(NP, mx, mz, ux, uz, a + 0.03, 0.05, -0.3, 0.14, [150, 152, 150]); }   // the sill
       solid(x, z, ux, uz, a, b, hgt);
     } else if (kind === 2) {   // ---- the woodpile: the log ends out, bark at its ends, often a sheet over it
-      const H = 1.15 + 0.55 * rnd(id, 1), tint = sh(W, 0.88 + 0.12 * rnd(id, 2)), ns = Math.max(1, Math.round(2 * a / 1.3));
+      const H = 1.15 + 0.55 * rnd(id, 1), tint = sh(W, 0.88 + 0.12 * rnd(id, 2)), ns = Math.max(1, Math.round(2 * a / 2));
       for (let s = 0; s < ns; s++) {
-        const p0 = -a + 2 * a * s / ns, p1 = -a + 2 * a * (s + 1) / ns, u0 = rnd(id, 10 + s) * 0.3;
+        const p0 = -a + 2 * a * s / ns, p1 = -a + 2 * a * (s + 1) / ns, u0 = rnd(id, 10 + s) * 0.1;
         const [ax, az] = at(p0, b), [bx, bz] = at(p1, b), [cx2, cz2] = at(p1, -b), [dx2, dz2] = at(p0, -b);
-        wall(far, ax, az, bx, bz, -0.2, H, RG.logs, u0, u0 + 0.7, tint, 0, Math.min(1, H / 1.7));   // the front, towards the yard
+        wall(far, ax, az, bx, bz, -0.2, H, RG.logs, u0, u0 + Math.min(0.9, (p1 - p0) / 2.2), tint, 0, Math.min(1, H / 1.7));   // the front, towards the yard
         wall(far, cx2, cz2, dx2, dz2, -0.2, H, RG.bark, 0, 1, sh(tint, 0.7));   // the back, against the wall
         flat(far, [at(p0, -b), at(p1, -b), at(p1, b), at(p0, b)], H, RG.bark, [[0, 0], [1, 0], [1, 0.25], [0, 0.25]], sh(tint, 0.85));
       }
@@ -357,18 +363,17 @@ async function lmGardens() {
       const c = pick(BARREL, id, 1), R = a, Hb = 0.88;
       lathe(NP, x, z, -0.1, [[R, 0], [R, Hb + 0.1], [R - 0.03, Hb + 0.1], [0, Hb + 0.05]], 8, rnd(id, 2), c);
       post(x, z, R + 0.02, Hb);
-    } else if (kind === 5) {   // ---- the dog kennel: a box with a gable roof, the door at its gable end (along +u)
+    } else if (kind === 5) {   // ---- the dog kennel: painted boards, a gable roof of sheet, the door at its gable end (along +u)
       const c = pick(PAINT, id, 1), roof = pick(COVER, id, 2), wh = 0.68, rh = 1.0, o = 0.08;
-      box(NP, x, z, ux, uz, b, a, -0.2, wh, c);
-      const P = (p, q, y) => { const [px, pz] = at(p, q); return [px, y, pz]; };
-      polyA(NP, [P(-b - o, -a - o, wh - 0.04), P(b + o, -a - o, wh - 0.04), P(b + o, 0, rh), P(-b - o, 0, rh)], roof, -vx, 0.8, -vz);
-      polyA(NP, [P(-b - o, a + o, wh - 0.04), P(b + o, a + o, wh - 0.04), P(b + o, 0, rh), P(-b - o, 0, rh)], roof, vx, 0.8, vz);
-      for (const p of [-b, b]) polyA(NP, [P(p, -a, wh), P(p, a, wh), P(p, 0, rh - 0.04)], c, ux * Math.sign(p), 0, uz * Math.sign(p));
+      const P = (p, q, y) => { const [px, pz] = at(p, q); return [px, y, pz]; }, fb = y => Math.min(1, y / 0.75);
+      for (const [p0, q0, p1, q1] of [[b, -a, b, a], [-b, a, -b, -a], [-b, -a, b, -a], [b, a, -b, a]]) { const [ax, az] = at(p0, q0), [bx, bz] = at(p1, q1); wall(N, ax, az, bx, bz, -0.2, wh, RG.boards, 0, 0.4, c, 0, fb(wh)); }
+      for (const p of [-b, b]) N.q(P(p, -a, wh), P(p, a, wh), P(p, 0, rh - 0.03), P(p, 0, rh - 0.03), [ux * Math.sign(p), 0, uz * Math.sign(p)], [...UV(RG.boards, 0, fb(wh)), ...UV(RG.boards, 0.4, fb(wh)), ...UV(RG.boards, 0.2, 1), ...UV(RG.boards, 0.2, 1)], c);
+      for (const sg of [-1, 1]) N.q(P(-b - o, sg * (a + o), wh - 0.05), P(b + o, sg * (a + o), wh - 0.05), P(b + o, 0, rh), P(-b - o, 0, rh), [vx * sg * 0.6, 0.8, vz * sg * 0.6], [...UV(RG.sheet, 0, 0), ...UV(RG.sheet, 0.25, 0), ...UV(RG.sheet, 0.25, 1), ...UV(RG.sheet, 0, 1)], roof);
       const [dx2, dz2] = at(b + 0.005, 0); box(NP, dx2, dz2, vx, vz, 0.17, 0.01, 0.04, 0.48, [26, 22, 20]);
       solid(x, z, ux, uz, b, a, rh);
     } else if (kind === 6) {   // ---- the compost box: four walls of boards with gaps, corner posts, the heap inside
       const c = pick(BOARD, id, 1), H = 0.75;
-      for (const [p0, q0, p1, q1] of [[-a, -b, a, -b], [a, -b, a, b], [a, b, -a, b], [-a, b, -a, -b]]) { const [ax, az] = at(p0, q0), [bx, bz] = at(p1, q1); wall(N, ax, az, bx, bz, -0.05, H, RG.boards, 0, 1, c, 0, 0.75); }
+      for (const [p0, q0, p1, q1] of [[-a, -b, a, -b], [a, -b, a, b], [a, b, -a, b], [-a, b, -a, -b]]) { const [ax, az] = at(p0, q0), [bx, bz] = at(p1, q1); wall(N, ax, az, bx, bz, -0.05, H, RG.boards, 0, 0.5, c, 0, 1); }
       for (const [p, q] of [[-a, -b], [a, -b], [a, b], [-a, b]]) { const [px, pz] = at(p, q); box(NP, px, pz, ux, uz, 0.04, 0.04, -0.2, H + 0.05, sh(c, 0.7)); }
       box(NP, x, z, ux, uz, a - 0.04, b - 0.04, -0.2, 0.52, [74, 60, 44]);
       box(NP, x, z, ux, uz, a - 0.22, b - 0.22, 0.52, 0.6, [88, 102, 54]);
@@ -383,8 +388,7 @@ async function lmGardens() {
     }
   }
   const mat = lmStd({ map: atlas(), vertexColors: true, side: THREE.DoubleSide, alphaTest: 0.45, roughness: 0.82 }, 'garden-fences');
-  const fm = far.mesh(mat); if (fm) fm.name = 'yards';
-  for (const t of NEAR_TILES.values()) { t.m = t.b.mesh(mat); t.b = null; if (t.m) t.m.name = 'yards-near'; }
+  for (const [map, name] of [[TILES.far, 'yards'], [TILES.near, 'yards-near']]) for (const t of map.values()) { t.m = t.b.mesh(mat); t.b = null; if (t.m) t.m.name = name; }
 }
 
 export { YARD_TAG, gardensLod, lmGardens };
