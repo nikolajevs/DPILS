@@ -163,10 +163,9 @@ function shellGeometry(R, ox, oy, oz) {
   g.setAttribute('aMisc', new THREE.BufferAttribute(msc, 4));
   return { geo: g, plates: cells.length, wedges: nw };
 }
-// the ground pieces in one geometry: the ring at the foot of the shell (kind 0), the curtain of light standing on it
-// (kind 1) and the disc of the fall's shockwave (kind 2). aG: the kind, the azimuth (0…1), and the metres from the
-// foot (the ring) / the height share (the curtain) / the radius share (the wave)
-function groundGeometry(R, RY, ox, oy, oz, gy) {
+// aG = kind, azimuth and distance across the effect. The ring at the foot (0), the curtain of light (1),
+// the wave over the terrain (2) and the pressure ring expanding above the crown (3) share a draw.
+function groundGeometry(R, RY, ox, oy, oz) {
   const pos = [], ag = [], idx = [];
   const grid = (cols, rows, at) => {
     const b = pos.length / 3;
@@ -189,8 +188,14 @@ function groundGeometry(R, RY, ox, oy, oz, gy) {
     const r = R * Math.sqrt(Math.max(0, 1 - (y / RY) * (y / RY))) + 0.8;
     return [[Math.cos(az) * r, y, Math.sin(az) * r], [1, i / (SEG - 1), CR[j]]];
   });
-  const WR = R * 1.45, wy = gy - oy + 0.8;
-  grid(97, 14, (i, j) => { const az = i / 96 * Math.PI * 2, f = j / 13; return [[Math.cos(az) * WR * f, wy, Math.sin(az) * WR * f], [2, i / 96, f]]; });
+  grid(145, 38, (i, j) => {
+    const az = i / 144 * Math.PI * 2, f = j / 37, r = R * 1.45 * f, x = Math.cos(az) * r, z = Math.sin(az) * r;
+    return [[x, terrainH(ox + x, oz + z) - oy + 0.9, z], [2, i / 144, f]];
+  });
+  grid(SEG, 5, (i, j) => {
+    const az = i / (SEG - 1) * Math.PI * 2;
+    return [[Math.cos(az), RY, Math.sin(az)], [3, i / (SEG - 1), j * 0.5 - 1]];
+  });
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('aG', new THREE.Float32BufferAttribute(ag, 3));
@@ -442,8 +447,11 @@ void main() {
   vec3 glass = mix(tint, sky * mix(field * 0.9 + 0.25, iri * 1.3, 0.45), 0.08 + 0.6 * sil);
   // the light of the field: the silhouette where the skin is seen edge-on, the currents, the magenta of the packets
   float rimGlow = exp(-px / 5.0) * 2.6 + sil * 0.7;
+  // Brief glints where the slower packets of charge cross a vein.
+  float knot = vein * riv * zone;
   float em = 0.02 + rimGlow + energy * (0.9 + 0.3 * f2) + flash * (0.5 + 1.8 * vein + 0.6 * veinGlow);
   vec3 emi = field * em + vec3(0.75, 0.92, 1.0) * (vein * zone * 0.35 + front * 0.6 + core * 0.8 + ring * 0.5) + uColC * riv * (0.8 + 1.5 * vein);
+  emi += vec3(0.52, 0.86, 1.0) * knot * knot * 3.5;
   emi *= mix(1.0, 0.65, uNight);
   if (uFallT >= 0.0) {
     // The field drains towards the crown. For a beat the glass goes deep blue behind a spreading lace of light.
@@ -479,23 +487,39 @@ void main() {
   gl_FragColor = vec4(col, aBody * side);
 }`;
 const GROUND_VS = `
-attribute vec3 aG; uniform float uFallT; varying vec3 vG;
+attribute vec3 aG; uniform float uFallT; uniform float uR; varying vec3 vG;
 void main() {
   vec3 p = position;
-  if (aG.x > 1.5 && (uFallT < ${FALL.brk.toFixed(2)} || uFallT > ${(FALL.brk + 2.7).toFixed(2)})) p = vec3(0.0);   // the wave only in the fall: collapsed, it draws nothing
+  float dt = uFallT - ${FALL.brk.toFixed(2)};
+  if (aG.x > 2.5) {
+    // The lip races ahead of the break, the lower, softer wake rolls up behind it.
+    float k = clamp(dt / 1.65, 0.0, 1.0), m = aG.z;
+    p.xz *= uR * k * (2.1 - 0.62 * k) * (1.0 + 0.16 * m);
+    p.y += 5.0 + k * (32.0 - 92.0 * k) + k * (14.0 * m - 12.0 * m * m);
+    if (k <= 0.0 || k >= 1.0) p = vec3(0.0);
+  } else if (aG.x > 1.5 && (dt < 0.0 || dt > 2.6)) p = vec3(0.0);
   vG = aG;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
 }`;
 const GROUND_FS = `
-uniform vec3 uColA; uniform vec3 uColB; uniform float uTime; uniform float uRiseT; uniform float uFallT; uniform float uNight; uniform float uHot;
+uniform vec3 uColA; uniform vec3 uColB; uniform float uTime; uniform float uRiseT; uniform float uFallT; uniform float uNight; uniform float uHot; uniform float uMotion;
 varying vec3 vG;
 void main() {
   float kind = vG.x, az = vG.y, m = vG.z, I = 0.0;
   vec3 col;
-  if (kind > 1.5) {   // the shockwave of the fall running out over the ramparts
+  if (kind > 2.5) {
+    float k = clamp((uFallT - ${FALL.brk.toFixed(2)}) / 1.65, 0.0, 1.0);
+    float phi = az * 6.2831853;
+    float ripple = sin(phi * 23.0 + k * 7.0) + 0.5 * sin(phi * 59.0 - k * 13.0);
+    float d = m + 0.018 * ripple;
+    float rim = exp(-abs(d) * 29.0), echo = exp(-abs(d + 0.32 + ripple * 0.057) * 14.0);
+    float wake = exp(-abs(d) * 4.5) * (0.78 + 0.22 * sin(phi * 91.0 + ripple + m * 4.0));
+    I = (rim * 4.8 + wake * 0.9 + echo * 0.54) * (1.0 - smoothstep(0.17, 1.0, k)) * uMotion;
+    col = mix(mix(uColB, uColA, 0.6), vec3(0.85, 0.97, 1.0), rim);
+  } else if (kind > 1.5) {   // the shockwave of the fall running out over the ramparts
     float tw = clamp((uFallT - ${FALL.brk.toFixed(2)}) / 2.6, 0.0, 1.0), q = (m - tw) * 16.0;
     float trail = smoothstep(tw - 0.35, tw, m) * (1.0 - step(tw, m)) * 0.25, fade = (1.0 - tw) * (1.0 - tw);
-    I = (exp(-q * q) * 2.6 + trail) * fade;
+    I = (exp(-q * q) * 1.7 + trail) * fade * uMotion;
     col = mix(vec3(1.0, 0.95, 0.85), mix(uColA, uColB, m), clamp(m * 1.2, 0.0, 1.0));
   } else {
     // the fuse of the rise: two fronts run round the foot from the north and meet in the south
@@ -513,8 +537,11 @@ void main() {
       I = (lit * (0.16 + 0.7 * st) * (0.8 + 0.2 * sin(uTime * 9.0 + az * 400.0)) * mix(0.6, 1.0, uNight) + head * 4.0) * fade;
       col = mix(uColA, uColB, m * 0.8) * (1.0 + st * 0.3);
     }
-    // the fall: brighter with the overload, a last flare at the break, then gone
-    I *= uFallT < 0.0 ? 1.0 : (uFallT < ${FALL.brk.toFixed(2)} ? 1.0 + uHot * 2.5 : 3.0 * exp(-(uFallT - ${FALL.brk.toFixed(2)}) * 3.0));
+    // The foot discharges as the wave reaches it.
+    if (uFallT >= 0.0) {
+      float arrival = uFallT - ${(FALL.brk + FALL.spread).toFixed(2)} + sin(az * 62.832) * 0.072;
+      I *= (1.0 + uHot - smoothstep(0.0, 0.24, arrival) * (1.0 + uHot) + 3.0 * exp(-abs(arrival) * 8.0)) * uMotion;
+    }
   }
   vec3 o = col * I;
 #ifdef LDR
@@ -547,7 +574,11 @@ void main() {
     float pk = 0.5 + 0.5 * sin(u * 16.0 - uTime * 2.6 + vL.w * 30.0); pk *= pk; pk *= pk; pk *= pk;
     float done = smoothstep(${(RISE.close - 0.3).toFixed(2)}, ${(RISE.close + 1.2).toFixed(2)}, uRiseT);
     I = shown * (1.6 + 1.2 * pk) * (1.0 - done) + head * 7.0;
-    if (uFallT >= 0.0) I *= uFallT < ${FALL.brk.toFixed(2)} ? 1.0 + 5.0 * uFallT : 0.0;
+    if (uFallT >= 0.0) {
+      float charge = uFallT / ${FALL.brk.toFixed(2)};
+      float delta = charge - u;
+      I = (7.0 * exp(-abs(delta) * 26.0) + 1.6 * exp(-abs(delta) * 5.0)) * (1.0 - smoothstep(1.0, 1.14, charge));
+    }
     I *= core * 2.0 + halo;
     col = mix(mix(uColA, uColB, u), vec3(0.95, 0.95, 1.0), clamp(core * 0.5 + head, 0.0, 1.0));
   } else {   // a bolt: it crawls from its start in the first quarter of its life, flickers and dies
@@ -614,11 +645,95 @@ void main() {
   gl_FragColor = vec4(o, 1.0);
 }`;
 
+// A second view of the same three vertices, as points only during the fall. One follows the sliver, one
+// sprays off the advancing fracture, the last flares where the sliver dissolves or touches down.
+const SPRAY_VS = FLIGHT + `
+uniform float uPx; uniform float uNight;
+varying vec3 vTrail; varying vec3 vTint;
+void main() {
+  gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 1.0;
+  float t = uFallT - aMisc.z, seed = aMisc.x;
+  if (t <= 0.0) return;
+  int kind = gl_VertexID % 3;
+  float end = min(life(seed), aMisc.y);
+  float s = hash(seed + float(kind) * 1.37), rnd = hash(s + 2.8);
+  vec3 p, velocity;
+  float power, width, trail;
+  if (kind == 0) {
+    if (t > end) return;
+    p = flight(t);
+    velocity = aVel - vec3(0.0, G * t, 0.0);
+    float bright = smoothstep(0.87, 1.0, rnd);
+    float twinkle = pow(0.5 + 0.5 * sin(t * (6.0 + s * 7.0) + seed * 177.0), 6.0);
+    power = (0.07 + bright * 1.55 + twinkle * 0.61) * smoothstep(0.0, 0.2, end - t);
+    width = 0.13 + bright * 0.56;
+    trail = (0.035 + bright * 0.22) * smoothstep(0.0, 0.3, t);
+  } else if (kind == 1) {
+    // A fan of fast sparks loses momentum to drag, then drifts up like a veil above the broken glass.
+    float plume = sin(aPiv.x * 0.034 + aPiv.z * 0.056) + sin(aPiv.z * 0.024 - aPiv.y * 0.12);
+    float jet = smoothstep(-1.4, 1.8, plume);
+    float duration = 0.38 + (0.5 + 1.6 * jet) * s;
+    if (t > duration) return;
+    vec3 outDir = normalize(aPiv * vec3(1.0, 5.0, 1.0));
+    vec3 kick = outDir * (24.0 + jet * 120.0 * rnd) + (position - aPiv) * 9.0;
+    float drag = exp(-t * 2.6);
+    vec3 drift = vec3(6.0, 7.0 + rnd * 10.0, -4.0);
+    p = position + kick * ((1.0 - drag) / 2.6) + drift * t;
+    velocity = kick * drag + drift;
+    power = (0.3 + jet * 0.7) * (0.22 + 1.1 * rnd * rnd + 1.2 * drag) * (1.0 - smoothstep(0.0, duration, t));
+    width = 0.10 + 0.34 * rnd;
+    trail = (0.055 + 0.16 * s) * smoothstep(0.0, 0.19, t);
+  } else {
+    float age = t - end, duration = 0.36 + s * 0.6;
+    if (age < 0.0 || age > duration) return;
+    vec3 kick = (position - aPiv) * 1.8;
+    kick.y = abs(kick.y) + 2.0;
+    p = flight(end) + kick * age;
+    velocity = kick;
+    power = (1.0 - age / duration) * (0.4 + rnd + 2.0 * exp(-age * 15.0));
+    width = 0.18 + 1.1 * exp(-age * 12.0);
+    trail = 0.06;
+  }
+  vec3 mv = (modelViewMatrix * vec4(p, 1.0)).xyz;
+  if (mv.z > -2.0) return;
+  // Project the velocity into the image plane, including foreshortening. Keep even a distant glint visible.
+  vec3 vel = mat3(modelViewMatrix) * velocity;
+  vec2 dir = (vel.xy - mv.xy * (vel.z / mv.z)) * vec2(1.0, -1.0);
+  float speed = length(dir);
+  float px = projectionMatrix[1][1] * 450.0 / -mv.z;
+  float radius = clamp(width * px, 0.59 + width * 0.75, 4.0);
+  float streak = min(32.0, speed * trail * px) * uMotion;
+  float size = radius * 4.0 + streak;
+  gl_Position = projectionMatrix * vec4(mv, 1.0);
+  gl_PointSize = size * uPx;
+  vTrail = vec3(speed > 0.001 ? dir / speed : vec2(0.0, 1.0), streak / size);
+  float fade = smoothstep(3.0, 17.0, -mv.z) * (1.0 - smoothstep(650.0, 1600.0, -mv.z));
+  vec3 ice = mix(vec3(0.035, 0.16, 1.0), vec3(0.04, 0.81, 1.0), rnd);
+  if (s > 0.9) ice = vec3(0.38, 0.15, 1.0);
+  vTint = ice * (power * fade * mix(1.0, 0.42, uNight) * uMotion);
+}`;
+const SPRAY_FS = `
+varying vec3 vTrail; varying vec3 vTint;
+void main() {
+  vec2 q = gl_PointCoord - 0.5, dir = vTrail.xy;
+  float len = vTrail.z, span = 1.0 - len;
+  float x = dot(q, dir) - len * 0.5, y = dot(q, vec2(-dir.y, dir.x));
+  float along = smoothstep(-len - span * 0.3, 0.0, x);
+  float d = length(vec2(max(x, 0.0), y)) / (span * (0.35 + 0.65 * along));
+  float body = exp(-d * d * 56.0) * along;
+  float halo = exp(-d * d * 12.0) * along;
+  vec3 col = vTint * (halo * 0.7 + body * 1.7) + vec3(vTint.b * body * along * 0.63);
+#ifdef LDR
+  col = 1.0 - exp(-col);
+#endif
+  gl_FragColor = vec4(col, 1.0);
+}`;
+
 /* ---------- the materials (made once, shared by every dome) ---------- */
 const DU = {
   uTime: { value: 0 }, uRiseT: { value: 99 }, uFallT: { value: -1 }, uR: { value: SIEGE.domeR }, uRy: { value: SIEGE.domeR * SQ },
   uRise: { value: new THREE.Vector3(DOME_RISE.t0, DOME_RISE.span, DOME_RISE.jit) }, uHits: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, 0, -99)) },
-  uMotion: { value: reduceMotion ? 0.3 : 1 }, uStrobe: { value: reduceMotion ? 0 : 1 }, uColA: { value: COL_A.clone() }, uColB: { value: COL_B.clone() }, uColC: { value: COL_C.clone() },
+  uMotion: { value: reduceMotion ? 0.3 : 1 }, uColA: { value: COL_A.clone() }, uColB: { value: COL_B.clone() }, uColC: { value: COL_C.clone() },
   uSunDir: U.sunDir, uSunCol: U.sunCol, uNight: U.night, uOutside: { value: 1 }, uHot: { value: 0 }, uFlare: { value: 0 }, uPx: { value: 1 },
 };
 let M = null;
@@ -627,15 +742,15 @@ function mats() {
   const defines = POST ? {} : { LDR: 1 }, pd = coarse ? { ...defines, LITE: 1 } : defines;
   const plate = side => new THREE.ShaderMaterial({ uniforms: DU, vertexShader: PLATE_VS, fragmentShader: PLATE_FS, defines: side === THREE.BackSide ? { ...pd, BACK: 1 } : pd, transparent: true, depthWrite: false, side, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
   const light = (vs, fs, side) => new THREE.ShaderMaterial({ uniforms: DU, vertexShader: vs, fragmentShader: fs, defines, transparent: true, depthWrite: false, side, blending: THREE.AdditiveBlending });
-  M = { back: plate(THREE.BackSide), front: plate(THREE.FrontSide), ground: light(GROUND_VS, GROUND_FS, THREE.DoubleSide), lines: light(LINE_VS, LINE_FS, THREE.DoubleSide), points: light(POINT_VS, POINT_FS, THREE.FrontSide) };
+  M = { back: plate(THREE.BackSide), front: plate(THREE.FrontSide), ground: light(GROUND_VS, GROUND_FS, THREE.DoubleSide), lines: light(LINE_VS, LINE_FS, THREE.DoubleSide), points: light(POINT_VS, POINT_FS, THREE.FrontSide), spray: light(SPRAY_VS, SPRAY_FS, THREE.FrontSide) };
   return M;
 }
 // When joining during preparation the dome is already up. Its four geometries all have positions and
 // no normals. One vertex is enough to compile the real materials without building the shell.
 export function domeSample() {
   const geo = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0], 3));
-  const { back, front, ground, lines, points } = mats();
-  return new THREE.Group().add(...[back, front, ground, lines].map(m => new THREE.Mesh(geo, m)), new THREE.Points(geo, points));
+  const { back, front, ground, lines, points, spray } = mats();
+  return new THREE.Group().add(...[back, front, ground, lines].map(m => new THREE.Mesh(geo, m)), new THREE.Points(geo, points), new THREE.Points(geo, spray));
 }
 // the shaders compile beside the page before the dome is first drawn (KHR_parallel_shader_compile), into a float
 // target as the scene is drawn with the HDR pipeline (straight to the screen without it)
@@ -666,16 +781,17 @@ export function domeShow(d) {
   DU.uR.value = R; DU.uRy.value = RY; DU.uFallT.value = -1; DU.uHot.value = 0; DU.uFlare.value = 0; DU.uTime.value = 0;
   for (const h of DU.uHits.value) h.set(0, 0, 0, -99);
   const root = new THREE.Group(); root.position.set(d.cx, oy, d.cz); root.userData.noProbe = true;
-  const shell = shellGeometry(R, d.cx, oy, d.cz), groundGeo = groundGeometry(R, RY, d.cx, oy, d.cz, gy), lineGeo = linesGeometry(R, RY), pointGeo = pointsGeometry(R, RY, d.cx, oy, d.cz);
+  const shell = shellGeometry(R, d.cx, oy, d.cz), groundGeo = groundGeometry(R, RY, d.cx, oy, d.cz), lineGeo = linesGeometry(R, RY), pointGeo = pointsGeometry(R, RY, d.cx, oy, d.cz);
   const back = new THREE.Mesh(shell.geo, m.back), front = new THREE.Mesh(shell.geo, m.front), ground = new THREE.Mesh(groundGeo, m.ground);
-  const lines = new THREE.Mesh(lineGeo, m.lines), points = new THREE.Points(pointGeo, m.points);
+  const lines = new THREE.Mesh(lineGeo, m.lines), points = new THREE.Points(pointGeo, m.points), spray = new THREE.Points(shell.geo, m.spray);
   // the far side of the shell first, then the near: a convex shell drawn so needs no sorting of its plates
-  ground.renderOrder = 12; back.renderOrder = 14; front.renderOrder = 15; lines.renderOrder = 16; points.renderOrder = 17;
-  for (const o of [ground, back, front, lines, points]) { o.frustumCulled = false; o.userData.noProbe = true; root.add(o); }
+  ground.renderOrder = 12; back.renderOrder = 14; front.renderOrder = 15; lines.renderOrder = 16; points.renderOrder = 17; spray.renderOrder = 18;
+  for (const o of [ground, back, front, lines, points, spray]) { o.frustumCulled = false; o.userData.noProbe = true; root.add(o); }
   scene.add(root);
   const now = performance.now();
-  D = { d: { ...d }, R, RY, oy, gy, root, geos: [shell.geo, groundGeo, lineGeo, pointGeo], lineGeo, t0: now, start: now - (d.age || 0), fall: 0, hitIdx: 0, bolt: 0, nextBolt: 0, flare: 0, quaked: false, hum: null, lastHitSnd: 0 };
+  D = { d: { ...d }, R, RY, oy, gy, root, spray, geos: [shell.geo, groundGeo, lineGeo, pointGeo], lineGeo, t0: now, start: now - (d.age || 0), fall: 0, hitIdx: 0, bolt: 0, nextBolt: 0, flare: 0, quaked: false, hum: null, lastHitSnd: 0 };
   reveal(root);
+  spray.visible = false;
   domeLight.position.set(d.cx, oy + RY * 0.55, d.cz); domeLight.distance = R * 2.6; domeLight.color.copy(LIGHT_IDLE);
   if ((d.age || 0) < 1500 && siegeAudio.up) siegeAudio.up(0.9, Math.hypot(d.cx - P.x, d.cz - P.z), panOf(d.cx, d.cz));
   try { if (siegeAudio.hum) D.hum = siegeAudio.hum(); } catch (e) { D.hum = null; }
@@ -786,16 +902,19 @@ export function domeTick(dt) {
   li += flarePeak(RT, RISE.rib1, 1600, 3) + flarePeak(RT, RISE.close, 2600, 2.5);
   if (D.fall) {
     const age = (now - D.fall) / 1000, ov = Math.min(1, age / FALL.brk);
-    DU.uFallT.value = age; DU.uHot.value = ov * ov;
-    const strobe = reduceMotion ? 1 : 0.6 + 0.4 * Math.sin(age * 55);
-    if (age < FALL.brk) { li = (500 + 2600 * ov * ov) * strobe; domeLight.color.copy(LIGHT_IDLE).lerp(LIGHT_HOT, ov); flare = 0.1 + ov * 0.6 * strobe; }
-    else {
+    D.spray.visible = age >= FALL.brk;
+    DU.uFallT.value = age; DU.uHot.value = age < FALL.brk ? ov * ov : Math.exp(-(age - FALL.brk) * 7);
+    const strength = reduceMotion ? 0.36 : 1;
+    if (age < FALL.brk) {
+      li *= 1 - ov * 0.85;
+      flare = 0.06 + ov ** 4 * 0.62 * strength;
+    } else {
       const k = age - FALL.brk;
-      li = 9000 * Math.exp(-k * 4) + 900 * Math.exp(-k * 0.45);   // the flash of the break, then the glow of the shards on the ground
+      li = (12000 * Math.exp(-k * 4) + 1300 * Math.exp(-k * 0.65)) * strength;
       domeLight.color.copy(LIGHT_HOT).lerp(LIGHT_EMBER, Math.min(1, k * 0.8));
       domeLight.position.y = D.oy + Math.max(8, RY * 0.55 - k * 40);
-      flare = flarePeak(age, FALL.brk, 1.8, 2.5);
-      if (!D.quaked) { D.quaked = true; const dd = Math.hypot(d.cx - P.x, d.cz - P.z); quake(d.cx, D.gy + 40, d.cz, Math.pow(Math.max(0, 1 - dd / (R * 1.7)), 1.4) * 0.85); }
+      flare = flarePeak(age, FALL.brk, 2.8 * strength, 2.7);
+      if (!D.quaked && !reduceMotion) { D.quaked = true; const dd = Math.hypot(d.cx - P.x, d.cz - P.z); quake(d.cx, D.gy + 40, d.cz, Math.pow(Math.max(0, 1 - dd / (R * 1.7)), 1.4) * 0.85); }
     }
     if (age > FALL.end) { domeClear(); return; }
   }
@@ -808,6 +927,13 @@ export function domeTick(dt) {
     if (fallAge >= 0 && fallAge < FALL.brk + 0.2) {
       for (let i = 0; i < 3; i++) { const a = rndDir(0.02, 0.98); bolt(a, near(a, 0.1 + Math.random() * 0.3), 0.08 + Math.random() * 0.12); }
       D.nextBolt = T + 0.03;
+    } else if (fallAge >= FALL.brk && fallAge < FALL.brk + FALL.spread) {
+      const h = 1 - (fallAge - FALL.brk) / FALL.spread;
+      for (let i = 0; i < 3; i++) {
+        const az = Math.random() * Math.PI * 2;
+        bolt(dirAt(h, az), dirAt(Math.max(0, h - 0.12 - 0.18 * Math.random()), az + (Math.random() - 0.5) * 0.38), 0.22);
+      }
+      D.nextBolt = T + 0.045;
     } else if (fallAge < 0 && RT > DOME_RISE.t0 - 0.4 && RT < RISE.close) {
       const hf = Math.min(1, Math.pow(Math.max(0, (RT - DOME_RISE.t0 + 0.2) / DOME_RISE.span), 1 / 0.9));
       for (let i = 0; i < 2; i++) { const az = Math.random() * Math.PI * 2, a = dirAt(Math.max(0.01, hf - 0.03 + Math.random() * 0.06), az); bolt(a, dirAt(Math.max(0.01, hf + (Math.random() - 0.5) * 0.06), az + (0.04 + Math.random() * 0.1) * (Math.random() < 0.5 ? -1 : 1)), 0.1 + Math.random() * 0.12); }
