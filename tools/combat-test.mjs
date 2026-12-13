@@ -1597,7 +1597,12 @@ console.log('bot tactics (roles, weapons, footwork, cover, reaction):');
     const E = seat(h, conn()); msg(E, { t: 'join', name: 'Мишень', x: 0, z: 0, yaw: 0 }); const e = E.handle.player; e.x = 0; e.z = 0; e.y = 1.7;
     const hb = h.addBot('hard'); hb.bot.role = 0; hb.wep = 0; hb.bot.switchAt = 0; hb.x = 28; hb.z = 0; hb.y = 1.7; hb.yaw = Math.PI / 2;   // looking at him (−x)
     clock += 3000;   // past the spawn protection of both
-    for (let i = 0; i < 200; i++) { clock += 50; e.hp = 100; hb.hp = 100; hb.bot.hurtAt = clock; h.stepBots(0.05); h.stepBullets(); if (hb.y - (hb.eye || 1.7) > 0.3) hopAir++; }
+    // Start engaged and sample the hurt bot's 4% hop chance once. Waiting for an unseeded
+    // roll could miss every hop, or the bot could lose sight of the player before it tried.
+    Object.assign(hb.bot, { target: e.id, look: 1, react: clock + 1000, hurtAt: clock });
+    const rnd0 = Math.random; Math.random = () => 0.02;
+    try { h.stepBots(0.05); } finally { Math.random = rnd0; }
+    for (let i = 0; i < 12; i++) { clock += 50; h.stepBots(0.05); if (hb.y - hb.eye > 0.3) hopAir++; }
     h.stop();
   }
   bots.forEach((b, i) => ok(shots[i][b.bot.role] > 0, `the ${['rifle', 'shotgun', 'sniper', 'pistol', 'machine gun'][i]} role fires its own gun`, shots[i].join('/')));
