@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { makePhysics } from './physics.mjs';
 import { foliageFromData } from './foliage.mjs';
 import { footprintHoles } from '../src/buildings/passage-holes.mjs';
+import { SegGrid } from '../src/core/seg-grid.mjs';
 import { detailAt, detailTiles, terrainDetail, terrainHeights } from '../src/world/terrain-code.mjs';
 import { waterAtRaster, waterRaster } from '../src/world/water-mask.mjs';
 import { bedDepth, shoreDist, shoreGrid } from '../src/world/water-depth.mjs';
@@ -62,8 +63,18 @@ export function loadWorld() {
   // the greenery the bots look through (foliage.mjs) and the fire ladders they climb (ladders.js, tools/ladders.js)
   const glob = (f, k) => { try { const s = read(f); return JSON.parse(s.slice(s.indexOf('window.' + k + ' = ') + k.length + 10).replace(/;\s*$/, '')); } catch (e) { console.log(`world: no ${f} (${e.message})`); return null; } };
   const foliage = foliageFromData(C, glob('lidar-trees.js', 'LIDAR_TREES'), glob('parks.js', 'PARKS'), ground);
+  // Openwork garden fences (src/landmarks/fences.js). Keep bots and spawn points clear of the
+  // panels, leaving the gaps between them open. They have no roof or opaque building footprint.
+  const fences = new SegGrid(20);
+  for (const [, ax, az, bx, bz] of glob('fences.js', 'FENCES') || []) fences.add(ax, az, bx, bz, 0, 0);
+  function walkable(x, z) {
+    if (!phys.walkable(x, z)) return false;
+    let free = true;
+    fences.near(x, z, 0.55, () => { free = false; });
+    return free;
+  }
   const LD = glob('ladders.js', 'LADDERS') || [], ladders = [];
   for (let i = 0; i + 7 < LD.length; i += 8) ladders.push({ x: LD[i], z: LD[i + 1], nx: LD[i + 2], nz: LD[i + 3], g: LD[i + 4], wt: LD[i + 5], yr: LD[i + 6], pitched: !!LD[i + 7] });
   console.log(`world: ${B.length} buildings (${nHoles} courtyards and passages open), ${wpolys.length} waters, ${q.length} ground points${D ? ` and ${D.n} tiles of 1 m detail` : ''}, ${foliage.count} crowns, ${foliage.hedges} hedges, ${foliage.areas} green areas, ${ladders.length} ladders, ${Date.now() - t0} ms`);
-  return { ...phys, ground, buildingAt, water, waterAt, waterDepth, foliage, ladders, count: B.length };
+  return { ...phys, walkable, ground, buildingAt, water, waterAt, waterDepth, foliage, ladders, count: B.length };
 }
