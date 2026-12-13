@@ -8,7 +8,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
-| Codex | codex/city-fences | Уличные заборы в частном секторе, въезды во дворы | tools/fences.mjs, fences.js, src/landmarks/{index,fences}.js, src/boot.js, vite.config.mjs, server/world.mjs, docs/city-districts.md |
+| Codex | codex/city-fences | Уличные заборы в частном секторе, въезды во дворы | tools/fences.mjs, fences.js, src/landmarks/{index,fences}.js, src/core/{geometry.js,seg-grid.mjs}, src/boot.js, vite.config.mjs, server/world.mjs, docs/city-districts.md |
 
 ## Автономный цикл улучшений
 
