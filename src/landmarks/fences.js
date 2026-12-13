@@ -9,8 +9,8 @@ import { terrainH } from '../world/terrain.js';
 import { LMB } from './core.js';
 import { lmStd } from './index.js';
 
-// Street-facing sides of front gardens, from tools/fences.mjs. The same house always gets
-// the same finish. One cutout atlas for all three kinds, with solid posts and end caps.
+// Front gardens, from tools/fences.mjs. Street and side panels of the same house share
+// their finish and corner posts. One cutout atlas for all three kinds.
 const WOOD = PB(['#b28b60', '#996544', '#8e9883', '#874533', '#d2c4a4', '#856149', '#809393']);
 const IRON = PB(['#4d595b', '#40594c', '#574942', '#41484f']);
 const STONE = PB(['#a9a599', '#b6a384', '#a8a39c']);
@@ -74,7 +74,7 @@ function panels() {
 
 async function lmFences(K) {
   const G = K.plain, bays = new LMB();
-  for (const [id, ax, az, bx, bz] of window.FENCES) {
+  for (const [id, ax, az, bx, bz, side] of window.FENCES) {
     if (due()) await pause();
     const length = Math.hypot(bx - ax, bz - az), tx = (bx - ax) / length, tz = (bz - az) / length;
     const count = Math.round(length / 2.5), w = length / count;
@@ -86,9 +86,11 @@ async function lmFences(K) {
     let x = ax, z = az;
     for (let i = 0; i <= count; i++) {
       const end = i === 0 || i === count, r = end ? 0.115 : iron ? 0.05 : 0.065;
-      const post = end ? pier : sh(colour, 0.76);
-      box(G, x, z, tx, tz, r, r, -0.15, h + 0.055, post);
-      if (end) box(G, x, z, tx, tz, r + 0.026, r + 0.026, h + 0.055, h + 0.12, sh(pier, 0.76));
+      if (i || side !== 1) {   // a continuous return starts on the last post of the street fence
+        const post = end ? pier : sh(colour, 0.76);
+        box(G, x, z, tx, tz, r, r, -0.15, h + 0.055, post);
+        if (end) box(G, x, z, tx, tz, r + 0.026, r + 0.026, h + 0.055, h + 0.12, sh(pier, 0.76));
+      }
       if (i === count) break;
       const u = ax + tx * w * (i + 1), v = az + tz * w * (i + 1);
       const foot = iron ? 0.11 : 0.055;
@@ -101,7 +103,7 @@ async function lmFences(K) {
       x = u; z = v;
     }
     // A letter box on the street face of one gatepost.
-    if (rnd(id, 5) < 0.65) {
+    if (!side && rnd(id, 5) < 0.65) {
       const paint = pick(MAIL, id, 6);
       box(G, ax + tz * 0.17, az - tx * 0.17, tx, tz, 0.17, 0.06, 0.89, 1.2, paint);
       box(G, ax + tz * 0.235, az - tx * 0.235, tx, tz, 0.13, 0.01, 1.11, 1.14, SLOT);
