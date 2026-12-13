@@ -213,10 +213,9 @@ function addRemote(id, name, char) {   // no sides: every player wears a hue of 
    of each mark of a firefight join the scene for the warm-up of the city's shaders (render/post.js warmUp), their
    textures sent to the GPU. So a game starts with the
    ready models from its first frame, without a pause at the first player or the first shot. The samples leave the
-   scene after the first frame; their materials are not disposed, so the programs stay compiled for the players
-   to come. They come back once more, visible, round the spawn of the first fight (enterFight): drawn there for
-   real, with their shadows, before the card goes. The boxes of makeFigure and of the gun in hand remain for a file that did not come. */
-let modelsP = null, modelsDone = false, samples = null, kit = null;   // kit: the samples kept for enterFight
+   scene after the first hidden frame; their materials are not disposed, so the programs stay compiled for the players
+   to come. The boxes of makeFigure and of the gun in hand remain for a file that did not come. */
+let modelsP = null, modelsDone = false, samples = null;
 // the character chosen on an earlier visit (initUi puts it in #mpChar later): its file is asked for first (avatar.js loadAvatar)
 const savedChar = () => { try { return parseChar(JSON.parse(localStorage.getItem('dpils.mp') || '{}').char); } catch (e) { return ''; } };
 // onPart(f): the share of the files that have come (the loading bar)
@@ -236,12 +235,16 @@ function loadModels(onPart) {
 // time with a pause between them when the slice is used up (src/core/pause.js); off: out again
 async function warmSamples(on) {
   if (!samples) return;
-  if (!on) { scene.remove(samples); kit = samples; samples = null; return; }
-  samples.userData.noProbe = true; scene.add(samples);
+  if (!on) { samples.removeFromParent(); samples = null; if (vm) vm.group.visible = false; return; }
+  // ANGLE still builds input layouts on the first actual draw. Draw the samples and their moving shadows
+  // in front of the camera in the hidden first frame, before the player connects to a server.
+  samples.position.set(0, -1.7, -5); samples.visible = true; samples.userData.noProbe = true;
+  camera.add(samples); addMover(samples, 3);
+  if (vm) vm.group.visible = true;
   const tex = new Set();
-  for (const root of [samples, camera]) root.traverse(o => { for (const m of Array.isArray(o.material) ? o.material : o.material ? [o.material] : []) for (const v of Object.values(m)) if (v && v.isTexture) tex.add(v); });
+  camera.traverse(o => { for (const m of Array.isArray(o.material) ? o.material : o.material ? [o.material] : []) for (const v of Object.values(m)) if (v && v.isTexture) tex.add(v); });
   for (const t of tex) { await rest(); renderer.initTexture(t); }
-  // Compile only: these samples must never be drawn with the kit at the spawn.
+  // Compile only: these samples must never be drawn.
   const extra = new THREE.Group(); extra.visible = false;
   extra.add(carSample(), holySample(), domeSample()); samples.add(extra);
 }
@@ -1294,29 +1297,22 @@ function onMsg(m) {
    its first draw), the arms with each gun. All of that waited for the first frames of the fight, a second and more
    of a frozen screen while the bots could already shoot. Now the page draws the place first, with the start card
    («Готовлю место появления…») still over the city: the loop draws from the spawn although the city is hidden
-   (STATE.warmView, loop.js), every lamp near it gets its map at once (lampRush), the samples of the warm-up stand
-   visibly a few metres ahead for the first frames (every character with its guns, the items, the cargo, the
-   grenades and the marks of the fight) and cast their shadows, and the arms take each gun in turn. Then the card
+   (STATE.warmView, loop.js), every lamp near it gets its map at once (lampRush), and the arms take each gun in turn.
+   The models have had their first draw already, in the loading screen (warmSamples). Then the card
    goes once three frames in a row take under 45 ms, after 2.5 s at most (the spawn protection of the server is
    2.5 s), at once if a shot hits. */
-const WARM_MAX = 2500, WARM_CALM = 45, WARM_KIT = 3;
+const WARM_MAX = 2500, WARM_CALM = 45;
 function enterFight() {
   const t0 = performance.now(), msg = el('mpMsg');
   msg.textContent = 'Готовлю место появления…';
   STATE.warmView = true; MP.on = true;   // mpTick moves the players, the items and the arms as in the fight
   STATE.lodTimer = 0; STATE.shadowDirty = true; lampRush(true);
-  if (kit) {
-    kit.position.set(P.x - Math.sin(P.yaw) * 5, terrainH(P.x - Math.sin(P.yaw) * 5, P.z - Math.cos(P.yaw) * 5), P.z - Math.cos(P.yaw) * 5);
-    kit.visible = true; scene.add(kit); addMover(kit, 3);
-  }
   let n = 0, calm = 0, last = t0;
   const tick = now => {
     const dt = now - last; last = now; n++;
-    if (n === WARM_KIT && kit) { scene.remove(kit); kit = null; }   // drawn and shadowed: the samples go (their smoke and flames fill the view)
     if (n <= WEAPONS.length + 1) { if (vm) vm.setWeapon(n <= WEAPONS.length ? n - 1 : MP.weapon); calm = 0; }   // each gun in the hands once, then the own one
     else calm = dt < WARM_CALM ? calm + 1 : 0;
     if (calm < 3 && now - t0 < WARM_MAX && !MP.dead && hurtT < t0 && MP.ws && MP.ws.readyState === 1) { requestAnimationFrame(tick); return; }
-    if (kit) { scene.remove(kit); kit = null; }
     if (vm) vm.setWeapon(MP.weapon);
     lampRush(false); STATE.warmView = false;
     if (msg.textContent === 'Готовлю место появления…') msg.textContent = '';

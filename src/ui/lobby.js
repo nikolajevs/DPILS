@@ -211,7 +211,13 @@ function portraits() {
     const eye = CHARS[key].height - .12;
     cam.position.set(0, eye + .08, 1.95); cam.lookAt(0, eye, 0);
     a.root.traverse(o => { if (o.isMesh) o.castShadow = true; });
+    // The pedestal is drawn into the portrait target too. Its programs differ from the stage's.
+    if (made.length === 1) {
+      renderer.setRenderTarget(rt);
+      try { renderer.compile(scene, cam); } finally { renderer.setRenderTarget(null); }
+    }
     await prepare(a.root, cam, rt);
+    await whenReady(null, later, 15000, renderer);
     if (fighting()) return;
     const keep = av, keepYaw = spin.rotation.y;
     if (keep) spin.remove(keep.root);

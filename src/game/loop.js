@@ -34,8 +34,8 @@ function nearPlane() {
 }
 let last = performance.now(), clock = 0, hiddenFor = 0, due = 0;
 const view = $('view');
-function frame(now) {
-  requestAnimationFrame(frame);
+function frame(now, loop = true) {
+  if (loop) requestAnimationFrame(frame);
   /* The cap of the frame rate (the «Графика» tab, GFX.fps): a frame of the screen before its time is skipped whole —
      the 120 Hz screen of a phone drew every frame twice as often as a 60 cap needs, for its battery and its heat. due:
      the time the next frame may be drawn, kept on the cap's own grid, so the mean rate is the cap and not the nearest

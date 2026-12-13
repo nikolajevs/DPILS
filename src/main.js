@@ -27,7 +27,7 @@ import { MIRROR_CITY } from './render/mirror-city.js';
 import { MIRROR } from './render/mirror.js';
 import { RAIN_COVER } from './render/rain-cover.js';
 import { STATIC_WORLD, freezeWorld } from './render/static-world.js';
-import './render/programs.js';
+import { finishFirstDraw } from './render/programs.js';
 import { BATCH, TERRAIN_MARGIN, batchStatic } from './render/batch.js';
 import { RELEASE, releaseCanvases } from './render/release.js';
 import { SHRINK, shrinkCanvases } from './render/shrink.js';
@@ -148,10 +148,12 @@ const step = (key, text, share = 1, reported = false) => {
     shrinkCanvases(scene);   // a touch screen: the big canvases of the city at half their size, before they are uploaded (src/render/shrink.js)
     await step('shaders', 'Готовлю шейдеры…', 1, true); await warmUp(f => loading.part(f), loading.frame);
     await step('probes', 'Снимаю отражения города…'); await captureProbes();   // the city cubes for water and glass, once per time of day
-    await step('frame', 'Рисую первый кадр…'); frame(performance.now());
-    await loading.frame(); warmSamples(false);
+    await step('frame', 'Рисую первый кадр…'); frame(performance.now(), false);
+    await warmSamples(false);
+    await finishFirstDraw(loading.frame);
     freezeWorld();   // the built city keeps its matrices: three stops recomputing ~6600 of them every frame (src/render/static-world.js)
     releaseCanvases();   // the pixels of the big canvases go once the video card has them (src/render/release.js)
+    requestAnimationFrame(frame);
     // the lobby opens only now (src/ui/start.js): its stage and the chosen figure made ready first, so it opens at once
     // (src/ui/lobby.js warmLobby; 15 s at most — a lobby that cannot come keeps its silhouette, the game goes on)
     await step('lobby', 'Готовлю лобби…'); prepareUi();

@@ -88,4 +88,17 @@ function compileSome(objs, i, cam, ms = Infinity) {
   return i;
 }
 
-export { combos, compileShadows, compileSome, whenReady };
+// Give the driver time to finish the first draw. A texture upload on the very next frame can otherwise
+// wait synchronously for all of that work. A zero-timeout poll keeps the loading screen responsive.
+async function finishFirstDraw(nextFrame) {
+  const gl = renderer.getContext(), sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+  if (!sync) return;
+  try {
+    gl.flush();
+    const until = performance.now() + 15000;
+    do { await nextFrame(); }
+    while (performance.now() < until && gl.clientWaitSync(sync, 0, 0) === gl.TIMEOUT_EXPIRED);
+  } finally { gl.deleteSync(sync); }
+}
+
+export { combos, compileShadows, compileSome, finishFirstDraw, whenReady };
