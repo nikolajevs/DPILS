@@ -483,7 +483,14 @@ function carCam(cam, dt) {
   const pitch = P.pitch, tx = c.x, ty = c.y + S.h + 0.45, tz = c.z;
   const dist = S.cam + Math.min(2.5, Math.abs(c.v) * 0.06), dx = Math.sin(P.yaw) * Math.cos(pitch), dy = -Math.sin(pitch), dz = Math.cos(P.yaw) * Math.cos(pitch);
   let d = dist;
-  for (let s = 1; s <= dist; s += 0.5) { const x = tx + dx * s, z = tz + dz * s; if (inBuilding(x, z) || ty + dy * s < terrainH(x, z) + 0.25) { d = Math.max(1.2, s - 0.6); break; } }
+  for (let s = 1; s <= dist; s += 0.5) {
+    const x = tx + dx * s, z = tz + dz * s, y = ty + dy * s, floor = terrainH(x, z);
+    // Sample the upper surface as well as the road. The chase camera can reach the girders
+    // even when the car itself fits comfortably (Smilšu over Varšavas, 1.7 m deep).
+    const deck = walkLift(x, z);
+    const beam = deck > floor + 2.5 && deck > ty + 0.6 && y > deck - 1.85;
+    if (inBuilding(x, z) || y < floor + 0.25 || beam) { d = Math.max(1.2, s - 0.6); break; }
+  }
   CAR.camD = !CAR.camD || d < CAR.camD ? d : CAR.camD + (d - CAR.camD) * Math.min(1, dt * 2.5);   // in at once before a wall, out again smoothly
   const x = tx + dx * CAR.camD, z = tz + dz * CAR.camD; let y = ty + dy * CAR.camD; y = Math.max(y, terrainH(x, z) + 0.35);
   cam.position.set(x, y, z); cam.rotation.set(pitch, P.yaw, 0);

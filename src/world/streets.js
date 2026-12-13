@@ -12,6 +12,7 @@ import { ovComp, ovDensify, ovPrep, ovRoadHW, ovTouches } from './overpass.js';
 import { smBridge, smOnLine } from './smilsu-overpass.js';
 import { vbOnLine } from './bridge-vienibas.js';
 import { onVidzemes, railUnderpass } from './rail-underpasses.js';
+import { onDaugavas } from './underpass-rail.js';
 import { karkluTrack } from './karklu-profile.mjs';
 import { northTrack, northWalkJoint } from './vidzemes-north.mjs';
 import { vidzemesWay } from './vidzemes-profile.mjs';
@@ -727,7 +728,7 @@ async function buildLines() {
       // a railway bridge: its deck at the rails' own profile (the ground at the ends of a short bridge over a street is the street,
       // and so may be the end of the profile of a line that meets it there)
       if (cls === 8 && TERR.on) {   // the rails run level (1.2 % at most): no end of the deck lower than that below the higher one
-        if (l.karklu || l.twin || onVidzemes(pts)) railSpan = B;
+        if (l.karklu || l.twin || onVidzemes(pts) || onDaugavas(pts)) railSpan = B;
         const h0 = railEndH(pts[0], pts[1]) ?? -1e9, h1 = railEndH(pts[pts.length - 2], pts[pts.length - 1]) ?? -1e9, top = Math.max(h0, h1, B.H0, B.H1), low = top - 0.012 * B.L;
         B.H0 = Math.max(B.H0, h0, low); B.H1 = Math.max(B.H1, h1, low);
       }
