@@ -110,11 +110,23 @@ export function createStash({ file, now = Date.now } = {}) {
     u.coins = Math.max(0, Math.min(COIN_MAX, Math.round(v) || 0)); u.seen = now(); dirty = true;
     return { coins: u.coins, add: u.coins - was };
   }
+  /* the admin panel gives or takes a thing (add, below zero — takes) or sets how many of it the stash holds (set):
+     { key, n, add } — the new count and the real change; a car stays at most one, a removed car leaves the kit */
+  function setItem(name, key, { add = 0, set = null } = {}) {
+    const u = rec(name); if (!u) return { error: 'no-user' };
+    if (!KEYS.has(key)) return { error: 'bad-item' };
+    const was = count(u, key), v = set != null ? +set : was + (+add || 0);
+    const n = Math.max(0, Math.min(maxOf(key), Math.round(v) || 0));
+    if (n > 0) u.items[key] = n; else delete u.items[key];
+    if (!n && u.kit.car === key) u.kit = cleanKit({ ...u.kit, car: null });
+    u.seen = now(); dirty = true;
+    return { ok: true, key, n, add: n - was };
+  }
   // the admin panel removed the account: its stash goes with it
   function remove(name) { const k = lower(name); if (!data.users[k]) return false; delete data.users[k]; dirty = true; return true; }
   function save() {
     if (!file || !dirty) return; dirty = false;
     try { fs.mkdirSync(path.dirname(file), { recursive: true }); const tmp = file + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(data)); fs.renameSync(tmp, file); } catch (e) { dirty = true; console.error('stash not saved:', e.message); }
   }
-  return { view, setKit, buy, sell, take, car, put, earn, coinsOf, setCoins, remove, save, count: () => Object.keys(data.users).length };
+  return { view, setKit, buy, sell, take, car, put, earn, coinsOf, setCoins, setItem, remove, save, count: () => Object.keys(data.users).length };
 }
