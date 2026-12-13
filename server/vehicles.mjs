@@ -56,6 +56,14 @@ export const CAR_SPEC = {
 export const CAR_KINDS = Object.keys(CAR_SPEC);
 export const isCarKind = k => Object.prototype.hasOwnProperty.call(CAR_SPEC, k);
 export const ENTER_R = 4.5;   // how near the driver's door a player must stand to get in (m, from the middle of the car)
+// At a stacked crossing the door, the player and other vehicles may share x,z on different floors.
+export function nearDoor(c, x, feet, z, margin = 0) {
+  return Math.abs(c.y - feet) <= 2.5 && Math.hypot(c.x - x, c.z - z) <= ENTER_R + margin;
+}
+export function carsOverlapY(a, b) {
+  const A = CAR_SPEC[a.kind], B = CAR_SPEC[b.kind];
+  return a.y + A.h > b.y + B.clear && b.y + B.h > a.y + A.clear;
+}
 export const RUN = { minV: 4, k: 7, max: 200, gapMs: 900 };   // the run-over: from 4 m/s, (v − 3)·7 hp, the same body once in 0.9 s
 
 const ax = c => [-Math.sin(c.yaw), -Math.cos(c.yaw), Math.cos(c.yaw), -Math.sin(c.yaw)];   // forward x, z, right x, z
@@ -271,6 +279,11 @@ function suspensionStep(c, s, heights, h, roadSpeed = null) {
    direction; over the intake (WATER_CAR.stall) the engine is dead. own: the driver's car, its flood counted from dry
    (another's, or one found in the water, is full). Returns sub. */
 export const WATER_CAR = { buoy: 2, wet: 0.45, fill: 0.03, fillK: 0.08, drag: 0.5, dragK: 2.2, vyK: 5, nose: -0.24, stall: 0.45 };
+// A car parked on a bridge above deep water is still usable.
+export function carDrowned(c, surf, depth) {
+  const S = CAR_SPEC[c.kind];
+  return surf != null && c.y + S.clear < surf && depth >= S.h * 0.8;
+}
 export function waterStep(c, dt, surf, own = false) {
   const S = CAR_SPEC[c.kind], W = WATER_CAR;
   const sub = c.sub = surf == null ? 0 : clamp((surf - (c.y + S.clear)) / Math.max(0.5, S.h - S.clear), 0, 1);

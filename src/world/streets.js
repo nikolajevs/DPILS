@@ -12,6 +12,7 @@ import { ovComp, ovDensify, ovPrep, ovRoadHW, ovTouches } from './overpass.js';
 import { smBridge, smOnLine } from './smilsu-overpass.js';
 import { vbOnLine } from './bridge-vienibas.js';
 import { onVidzemes, railUnderpass } from './rail-underpasses.js';
+import { onDaugavas } from './underpass-rail.js';
 import { karkluTrack } from './karklu-profile.mjs';
 import { northTrack, northWalkJoint } from './vidzemes-north.mjs';
 import { vidzemesWay } from './vidzemes-profile.mjs';
@@ -24,7 +25,7 @@ import { buildSignals } from './signals.js';
 import { COL, LINES, M_ASPH, M_BALLAST, M_DIRT, M_MARK, M_PAVE, M_STREAM, ROAD, STREAM, TRAMLINES, inWater, matPlain } from './data.js';
 import { LINE } from './palette.js';
 import { TERR, bridgeDeck, bridgeOf, densify, railEndH, terrainH } from './terrain.js';
-import { wallBottomSet } from '../buildings/roofs.js';
+import { wallSegment } from '../buildings/roofs.js';
 import { buildRoadSurf, roadHeightAt } from './road-surface.js';
 import { pondBridgeLine } from './olympic-pond.js';
 import { groundSurf, releaseGroundSurf } from './ground.js';
@@ -727,7 +728,7 @@ async function buildLines() {
       // a railway bridge: its deck at the rails' own profile (the ground at the ends of a short bridge over a street is the street,
       // and so may be the end of the profile of a line that meets it there)
       if (cls === 8 && TERR.on) {   // the rails run level (1.2 % at most): no end of the deck lower than that below the higher one
-        if (l.karklu || l.twin || onVidzemes(pts)) railSpan = B;
+        if (l.karklu || l.twin || onVidzemes(pts) || onDaugavas(pts)) railSpan = B;
         const h0 = railEndH(pts[0], pts[1]) ?? -1e9, h1 = railEndH(pts[pts.length - 2], pts[pts.length - 1]) ?? -1e9, top = Math.max(h0, h1, B.H0, B.H1), low = top - 0.012 * B.L;
         B.H0 = Math.max(B.H0, h0, low); B.H1 = Math.max(B.H1, h1, low);
       }
@@ -1292,9 +1293,8 @@ function bridge(b, p, hw) {
       polyA(b, [[ax, 0.02, az], [bx, 0.02, bz], [bx, -1.3, bz], [ax, -1.3, az]], CON, nx * s, 0, nz * s);
       polyA(b, [[ax, 0.0, az], [bx, 0.0, bz], [bx, 1.05, bz], [ax, 1.05, az]], RAILC, nx * s, 0, nz * s);
       polyA(b, [[ax, 0.0, az], [bx, 0.0, bz], [bx, 1.05, bz], [ax, 1.05, az]], RAILC, -nx * s, 0, -nz * s);
-      COL.add(ax, az, bx, bz, 0.15, 0);
-      // the parapet stands on the deck: a street under the bridge passes below it (the underside of the slab, 1.3 m down)
-      if (STATE.GBC) wallBottomSet(COL.s.length / 6 - 1, Math.min(terrainH(ax, az) + STATE.GBC(ax, 0, az), terrainH(bx, bz) + STATE.GBC(bx, 0, bz)) - 1.3);
+      const ha = terrainH(ax, az) + (STATE.GBC?.(ax, 0, az) ?? 0), hb2 = terrainH(bx, bz) + (STATE.GBC?.(bx, 0, bz) ?? 0);
+      wallSegment(ax, az, bx, bz, 0.15, Math.max(ha, hb2) + 1.05, Math.min(ha, hb2) - 1.3);
     }
     polyA(b, [[x1 - nx * hw, -1.3, z1 - nz * hw], [x2 - nx * hw, -1.3, z2 - nz * hw], [x2 + nx * hw, -1.3, z2 + nz * hw], [x1 + nx * hw, -1.3, z1 + nz * hw]], sh(CON, 0.7), 0, -1, 0);
     for (let t = 15; t < L; t += 32) { const cx = x1 + tx * t, cz = z1 + tz * t; if (inWater(cx, cz)) box(b, cx, cz, nx, nz, hw * 0.8, 1.0, WL - 1, -1.3, sh(CON, 0.85), false); }

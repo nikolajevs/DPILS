@@ -9,7 +9,7 @@ import { COL, WMASK, inWater, waterMask } from '../world/data.js';
 import { waterMat } from '../world/water.js';
 import { std } from '../render/materials.js';
 import { detailTex } from '../render/textures.js';
-import { TERR } from '../world/terrain.js';
+import { TERR, inPatch } from '../world/terrain.js';
 import { scene } from '../render/renderer.js';
 import { due, pause } from '../core/pause.js';
 import { polyA } from '../core/geometry.js';
@@ -66,7 +66,12 @@ async function fortField(K) {
         const k = j * N + i, ks = [k, k + 1, k + N, k + N + 1];
         if (ks.some(q => WET[q])) mode = 0;
         else if (ks.every(q => B[q] & 8) || ks.some(q => (B[q] & 8) && !(B[q] & 64)) || (ks.some(q => B[q] & 64) && ks.some(q => (B[q] & 16) && !(B[q] & 8)))) mode = 0;
-        else if (ks.every(flat)) mode = 2; else mode = 1;
+        // The fine ground patches have their own depth grid. A 40 m strip across the rail
+        // embankment at Daugavas iela would hide the abutment and part of the street.
+        else if (ks.every(flat)) {
+          const x = X0 + (i + 0.5) * c, z = Z0 + (j + 0.5) * c;
+          mode = inPatch(x, z, x, z) ? 0 : 2;
+        } else mode = 1;
         if (mode === 1) { const [a, b2, d, e] = ks.map(vert); idx.push(a, d, b2, b2, d, e); }
       }
       if (run >= 0 && (mode !== 2 || i - run >= 20)) { occ.push(X0 + run * c, Z0 + j * c, X0 + i * c, Z0 + (j + 1) * c); run = -1; }   // strips of at most 40 m: they bend only at their corners

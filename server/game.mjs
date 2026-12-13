@@ -15,7 +15,7 @@ import { AMMO_BOX, CARGO, ECON, FALL, GL, HIT, HOLY, INV, ITEMS, LOADOUT, NADE, 
 import { MATCH as MATCHC, STORM as STORMC, matchAt, pickFinal, stageCircle, stormField, stormPlan } from './storm.mjs';
 import { LEVELS, botName, createBrain } from './bots.mjs';
 import { DAY_MS, dayPhase } from './daycycle.mjs';
-import { CAR_SPEC, ENTER_R, RUN, bodyRay, inBody, isCarKind, seatOf, settleParkedCar, toLocal, waterStep, wheelStroke } from './vehicles.mjs';
+import { CAR_SPEC, RUN, bodyRay, carDrowned, inBody, isCarKind, nearDoor, seatOf, settleParkedCar, toLocal, waterStep, wheelStroke } from './vehicles.mjs';
 
 const HX = 3500, HY = 3500;   // the city: a square of 7 × 7 km round the origin (hx, hy of citydata.js, cut by tools/crop-city.js)
 const num = (v, lim) => (typeof v === 'number' && isFinite(v) ? Math.max(-lim, Math.min(lim, v)) : 0);
@@ -81,7 +81,7 @@ export function createGame(opts) {
   }
   // a car lost to the water: its middle where the bed lies deeper than most of its height (src/world/water-depth.mjs,
   // the page's own judge in src/game/vehicles.js) — its owner may call a new one from the garage beside him
-  const drowned = c => !!world.waterDepth && isCarKind(c.kind) && world.waterDepth(c.x, c.z) >= CAR_SPEC[c.kind].h * 0.8;
+  const drowned = c => !!world.waterDepth && isCarKind(c.kind) && carDrowned(c, world.water?.(c.x, c.z), world.waterDepth(c.x, c.z));
   function dropCar(p) { releaseCar(p); if (cars.delete(p.id)) sendAll({ t: 'carGone', id: p.id }); }
   // the run-over: the bodies the moving car met (its whole box and 0.3 m round it, at the knees) take (v − 3)·7 and a throw
   function runOver(p, c, t0) {
@@ -1053,7 +1053,7 @@ export function createGame(opts) {
           cars.set(p.id, c); carMsg(c);
         }
         else if (m.t === 'enter' && p.alive && !p.drive) {   // behind the wheel of his own car, from beside it
-          const c = cars.get(p.id); if (!c || c.driver || Math.hypot(c.x - p.x, c.z - p.z) > ENTER_R + 1.5) return;
+          const c = cars.get(p.id); if (!c || c.driver || !nearDoor(c, p.x, p.y - p.eye, p.z, 1.5)) return;
           c.driver = p.id; p.drive = c; p.free = true;
           [p.x, p.y, p.z] = seatOf(c); p.eye = 1.1; p.fallTop = p.y; carMsg(c);
         }

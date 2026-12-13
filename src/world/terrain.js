@@ -463,6 +463,9 @@ function vbLine(s) { const B = [VB.A[0] + VB.T[0] * VB.L, VB.A[1] + VB.T[1] * VB
 function vbLift(x, z) {
   if (!TERR.on) return 0; const [s, d] = vbLocal(x, z); if (s < -4 || s > VB.L + 2 || Math.abs(d) > VB.HW + 1) return 0;
   if (s < 0) { const q = vbP(0, d, 0), t = 1 + s / 4; return (vbLine(0) - terrainH(q[0], q[2])) * t * t * (3 - 2 * t); }
+  // The split approach at the city end climbs away from the deck on the west side.
+  // Blend out its correction instead of holding a level cap that ends in a half-metre step.
+  if (s > VB.L) { const t = 1 - (s - VB.L) / 2; return (vbLine(VB.L) - terrainH(x, z)) * t * t * (3 - 2 * t); }
   return vbLine(s) - terrainH(x, z);
 }
 function vbComp(x, y, z) { if (y <= WL + 0.5) return 0; const [s, d] = vbLocal(x, z); if (y <= 0.05 && Math.abs(d) > VB.HW + 0.01) return 0; return vbLine(s) - terrainH(x, z); }

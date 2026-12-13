@@ -1,4 +1,5 @@
 import { CARROAD } from '../transit/transit.js';
+import { wallBottomSet } from '../buildings/roofs.js';
 import { LMM } from '../landmarks/index.js';
 import { lmBar, lmLathe } from '../landmarks/helpers.js';
 import { ovDensify } from './overpass.js';
@@ -8,7 +9,7 @@ import { COL, TRAMLINES, inBuilding, onCarriage } from './data.js';
 import { addPole } from './poles.js';
 import { groundMaterial } from '../render/materials.js';
 import { detailTex } from '../render/textures.js';
-import { bridgeY, vbLift } from './terrain.js';
+import { bridgeY, terrainH, vbLift } from './terrain.js';
 import { walkH } from './walkgrid.js';
 import { scene } from '../render/renderer.js';
 import { GB, SegGrid, box, polyA } from '../core/geometry.js';
@@ -36,7 +37,12 @@ function lmTramWires(K) {
     CARROAD.near(x, z, r, (id, d, px, pz) => { const k = id * 6; if (s[k + 5] > 3) return; const dx = s[k + 2] - s[k], dz = s[k + 3] - s[k + 1], l = Math.hypot(dx, dz) || 1; if (Math.abs((dx * tx + dz * tz) / l) < 0.8) return;
       const o = (px - x) * nx + (pz - z) * nz; iv.push([o - s[k + 4], o + s[k + 4]]); });
     return iv; };
-  const pole = (x, z, h) => { lmLathe(G, x, z, lift(x, z), [[0.17, 0], [0.13, 0.4], [0.09, h]], 8, POLE); addPole(x, z, 0.15); };
+  const pole = (x, z, h) => {
+    const by = lift(x, z);
+    lmLathe(G, x, z, by, [[0.17, 0], [0.13, 0.4], [0.09, h]], 8, POLE);
+    const id = addPole(x, z, 0.15);
+    if (by > 0) wallBottomSet(id, terrainH(x, z) + by);
+  };
   const onCar = (x, z) => onCarriage(x, z, 0.4);   // a pole there would stand on a carriageway: the support moves (false)
   function support(li, x, z, tx, tz) {
     const nx = -tz, nz = tx; let q = null, qd = 1e9, qli = -1;
