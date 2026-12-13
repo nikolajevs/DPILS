@@ -4,12 +4,11 @@ import { serverPick, serverReady, serverUrl } from './server.js';
 /* ---------- the social connection: the teams of the players ----------
    One WebSocket on the server's path /social (server/social.mjs), open for as long as the page is and an account is
    signed in — in the lobby and in the fight alike, so an invitation to a team reaches the player wherever he is.
-   It proves the account with its key, tells the server where the player is (the lobby, the training, a fight, the
+   It proves the account with its key, tells the server where the player is (the lobby, a fight, the
    storm: his team sees it) and carries the actions of the team panel (src/ui/team.js). The server answers each
    change with the whole picture ('state': the team with its members online, the invitations); short events ('note',
    'invited', 'say', 'err') go to the listeners as they come. A dropped connection comes back by itself, every 2 s
-   at first, then less often; a new login or a logout (auth.js fires 'dpils-account') starts it anew.
-   The training against bots runs in the page and knows nothing of this: teams are for the server's fights. */
+   at first, then less often; a new login or a logout (auth.js fires 'dpils-account') starts it anew. */
 const SOC = { on: false, off: false, me: '', team: null, invites: [], online: [], log: [], max: 8, where: 'lobby', unread: 0 };
 const subs = new Set();
 let ws = null, wait = 2000, timer = 0;

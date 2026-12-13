@@ -3,14 +3,14 @@
    path /social open for as long as it is open (src/game/social.js), in the lobby and in the fight alike, so an
    invitation reaches a player wherever he is. The connection proves the account with its key ({t:'auth', key});
    after that the page sends the actions of the team panel (src/ui/team.js) and its whereabouts ({t:'where'}: the
-   lobby, the training, the fight, the storm), and the server answers every change with the whole picture of the
+   lobby, the fight, the storm), and the server answers every change with the whole picture of the
    player ({t:'state'}: his team with the members online, the invitations to him, the invitations his team sent)
    plus a short line for the event ({t:'note'}, {t:'invited'}). The team chat keeps its last lines in memory only.
    onTeams is called after every change of a team: the fights (game.mjs) take the new tags and allies from it. */
 import { TEAM } from './teams.mjs';
 
 const low = s => String(s || '').toLowerCase();
-const WHERE = { lobby: 1, train: 2, game: 3, storm: 4 };   // a player with two tabs is where the busier one is
+const WHERE = { lobby: 1, game: 2, storm: 3 };   // a player with two tabs is where the busier one is
 const ERR = { 'in-team': 'Вы уже в команде — сначала покиньте её', 'bad-name': 'Название: 3–24 символа — буквы, цифры, пробел, _ . -', 'bad-tag': 'Тег: 2–4 буквы или цифры',
   'name-taken': 'Команда с таким названием уже есть', 'tag-taken': 'Такой тег уже занят', 'no-team': 'Вы не в команде', 'no-user': 'Нет игрока с таким ником',
   self: 'Это вы сами', already: 'Игрок уже в команде', full: 'В команде нет мест (максимум ' + TEAM.max + ')', 'too-many': 'Слишком много приглашений ждут ответа',

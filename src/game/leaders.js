@@ -7,8 +7,7 @@ import { keyId, account } from './identity.js';
    active column carries an arrow. A click on a row opens its details (headshots, best streak, rounds, damage, time
    in the game) — they used to hide in the title tooltip. The search field filters the shown rows by name. The table
    refreshes itself every 30 s while the window is open (and by the "Обновить" button); the player's own place is a
-   card below the list when he is not in it. Opened with the "Таблица лидеров" buttons; in the training with bots
-   there is none. */
+   card below the list when he is not in it. Opened with the "Таблица лидеров" buttons. */
 const SORTS = [['kills', 'Убийства'], ['kd', 'К/Д'], ['acc', 'Точность'], ['wins', 'Победы']], PERIODS = [['all', 'За всё время'], ['week', 'За неделю']];
 const COLS = [['rank', '#'], ['name', 'Игрок'], ['kills', 'Уб.'], ['deaths', 'См.'], ['kd', 'К/Д'], ['acc', 'Точн.'], ['wins', 'Поб.']];
 const SORTABLE = ['kills', 'kd', 'acc', 'wins'], SORT_NAME = { kills: 'убийствам', kd: 'К/Д', acc: 'точности', wins: 'победам' };
@@ -146,7 +145,7 @@ function showMsg(text, retry) {
 }
 async function load(silent) {
   const url = getUrl(), mine = ++seq;
-  if (!url) { showMsg('Таблица лидеров есть у онлайн-сервера. В тренировке с ботами таблицы нет.'); return; }
+  if (!url) { showMsg('Сервер таблицы лидеров недоступен.'); return; }
   if (!silent || !data) skeleton();
   ui.refresh.disabled = true; ui.refresh.classList.add('busy');
   try {

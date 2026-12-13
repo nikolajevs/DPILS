@@ -21,7 +21,7 @@ import { IGPU, MEM, TOUCH } from './device.js';
    haze = fog density per metre at ground level, lit = share of windows with the light on, lamps = strength of the
    street lamps (src/world/lamp-light.js; in the evening the sky is still light, so they add less), nt = the night of the
    lit windows, the landmarks and the water (U.night), probe = which city cubes the reflections take (0 day, 1 evening,
-   2 night; between — a mix of the two, src/render/cityprobe.js). The three fixed times are the choice of the training. */
+   2 night; between — a mix of the two, src/render/cityprobe.js). The tools can also select a fixed time. */
 const TIMES = [
   { name: 'день', dir: [-0.55, 0.62, 0.56], top: '#1f5fbf', hor: '#b9d0e6', glow: [0.9, 0.78, 0.55], gnd: '#737868', sun: '#fff0dc', sunI: 2.7, disc: 60, hemi: 0.08, exp: 0.8,
     lit: 0, cover: 0.42, cloudLit: [1.35, 1.3, 1.22], cloudDark: [0.36, 0.43, 0.56], stars: 0, haze: 1 / 9000, thresh: 2.6, bloom: 0.45, rays: 0.12, lamps: 0, nt: 0, probe: 0 },
@@ -32,7 +32,7 @@ const TIMES = [
 ];
 
 /* ---------- the day of the game ----------
-   On the server (and in the training's «авто») the day runs: two hours from midnight to midnight (server/daycycle.mjs).
+   The server clock runs for two hours from midnight to midnight (server/daycycle.mjs).
    The sun walks the path it has over Daugavpils (55.9° N) in early May or mid-August: up in the north-east at five, 44°
    over the south at noon, down in the north-west at seven; at night a full moon goes the opposite way, 42° high at
    midnight. The look of the sky and the light is keyed by the height of the sun: the three fixed times and four more
@@ -130,7 +130,7 @@ function setTime(i) {
 }
 /* The day from the share f of it gone (0 midnight, 0.5 noon), `len` ms long; len = Infinity stops the clock there
    (the tools: a view at a chosen hour). The environments of all the keys are filtered now, not in the middle of a fight. */
-function setCycle(f, len = DAY_MS) {
+function setCycle(f = dayPhase(Date.now()), len = DAY_MS) {
   cyc = { f0: f, t0: performance.now(), len, f, e: 0 };
   for (const K of KEYS) envOf(K);
   dayTick(true);
@@ -180,14 +180,6 @@ function dayInfo() {
   if (!cyc) return { mode: 'fixed', time: fixed, name: TIMES[fixed].name };
   const h = cyc.f * 24;
   return { mode: 'cycle', f: +cyc.f.toFixed(5), clock: String(Math.floor(h)).padStart(2, '0') + ':' + String(Math.floor(h % 1 * 60)).padStart(2, '0'), sun: +cyc.e.toFixed(2), lenMin: cyc.len / 60000, light: LIGHTDIR.toArray().map(v => +v.toFixed(3)), night: STATE.night };
-}
-/* The choice of the training (the lobby, src/ui/start.js): «авто» or a fixed time, remembered in the browser. Before a
-   game the city behind the card shows that choice; «авто» there is the day of the server's clock (daycycle.mjs). */
-const PREF = 'dpils-time';
-function timePref() { let v = 'auto'; try { const s = localStorage.getItem(PREF); if (s === '0' || s === '1' || s === '2') v = s; } catch (e) {} return v; }
-function setTimePref(v, keep) {
-  if (!keep) try { localStorage.setItem(PREF, v); } catch (e) {}
-  if (v === 'auto') setCycle(dayPhase(Date.now())); else setTime(Math.max(0, Math.min(2, Math.round(+v) || 0)));
 }
 
 // shadow: the map size of EACH sun cascade (the two cascades share one atlas twice as wide, hence the MAXTEX/2 cap);
@@ -298,4 +290,4 @@ function setGfx(level, own, fps) {
 // for the settings: the choice, the level of the device and its resolution (0: the level's), what waits for a reload
 const gfxState = () => ({ level: pref.level, own: { ...pref.own }, fps: pref.fps, fpsAuto: FPS_AUTO, qi, auto: startLevel(), prAuto: prAuto(), wish: { ...WISH }, reload: (WISH.shadow > 0) !== (GFX.shadow > 0) });
 
-export { GFX, KNOBS, MIRROR, QUALITY, TIMES, TOD, applyGfx, dayInfo, dayTick, gfxState, qi, relight, setCycle, setGfx, setQuality, setTime, setTimePref, timeI, timePref };
+export { GFX, KNOBS, MIRROR, QUALITY, TIMES, TOD, applyGfx, dayInfo, dayTick, gfxState, qi, relight, setCycle, setGfx, setQuality, setTime, timeI };

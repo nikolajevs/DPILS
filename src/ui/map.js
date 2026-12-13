@@ -345,21 +345,4 @@ window.addEventListener('keydown', e => {
 });
 window.addEventListener('resize', () => { if (!big.hidden) { sizeMap(); sizeMap(); clampView(); } });
 
-// Static training preview. Keep the arena boundary visible even on narrow screens.
-function drawArena(canvas, arena, place) {
-  const ctx = canvas.getContext('2d'), w = canvas.width, h = canvas.height;
-  const radius = h * .41;
-  const [x, z, scale] = arena ? [arena.cx, arena.cz, radius / arena.r]
-    : place ? [place[2], place[3], .25] : [0, 0, h / (2 * HY)];
-  drawMap(ctx, w, h, x, z, scale, 1, PAL.night);
-  if (!arena && !place) return;
-  ctx.beginPath();
-  ctx.arc(w / 2, h / 2, arena ? radius : 10, 0, 2 * Math.PI);
-  ctx.fillStyle = arena ? 'rgba(255,195,79,.14)' : '#ffbf40';
-  ctx.fill();
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = arena ? '#ffcb63' : '#fff';
-  ctx.stroke();
-}
-
-export { big, closeMap, drawArena, drawMini, mapFrame, openMap };
+export { big, closeMap, drawMini, mapFrame, openMap };

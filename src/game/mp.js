@@ -22,11 +22,10 @@ import { setHoly, clearHoly, holyBell, holyWin, holyTick, holyMap, holyMe, holyS
 import { setSiege, siegeYou, siegeOut, siegeWin, clearSiege, siegeTick, siegeMap, siegeNet, siegeAudio, domeHit } from './siege.js';
 import { terrainH } from '../world/terrain.js';
 import { camera, canvas, renderer, scene } from '../render/renderer.js';
-import { setCycle, setTime, setTimePref, timePref } from '../render/lighting.js';
+import { setCycle } from '../render/lighting.js';
 import { big, closeMap } from '../ui/map.js';
 import { CH, addLine, openChat } from './chat.js';
 import { createVoice } from './voice.js';
-import { openLocal } from './local.js';
 import { ambQuiet, ambStart, ambTick } from './ambience.js';
 import { statEvent } from './stats.js';
 import { playerKey, account } from './identity.js';
@@ -132,7 +131,7 @@ function autoHealTick(now) {
 // the HUD's med kit chip carries a small «авто» while the kit is spent by itself
 function medsBadge() { const b = el('mpMedsBox'); if (!b) return; b.dataset.auto = SET.autoHeal ? 1 : 0; b.title = 'Аптечки (' + keyName(SET.keys.med) + ')' + (SET.autoHeal ? ' · автоаптечка при ≤ ' + SET.autoHealAt + ' HP' : ''); }
 STATE.mp = false;
-initLeaders(() => (MP.on ? (MP.local ? '' : MP.url) : serverUrl()));   // the leaderboard needs no city: its buttons work from the first frame, while the town still loads
+initLeaders(() => (MP.on ? MP.url : serverUrl()));   // the leaderboard needs no city: its buttons work from the first frame, while the town still loads
 let voice = null;
 const remotes = new Map();   // id → { name, group, buf: [{ t, x, y, z, yaw, pitch }], tag }
 const marks = new Map();   // id → until: the cargo carriers marked for everyone (server/game.mjs, 'marked'/'unmark')
@@ -593,13 +592,13 @@ const W = () => WEAPONS[MP.weapon];
 /* ---------- the match of the server (hello.match, 'match'; server/storm.mjs) ----------
    Two hours — the day of the game; the door open for the first half hour; the «Шторм» of the last twenty minutes, then
    the victory table until the next match. The page keeps the phase and the countdowns as they came, counted on from
-   the moment they came; the storm itself lives in storm.js (stormState). Without a match (the training) all of this
+   the moment they came; the storm itself lives in storm.js (stormState). Without a timed match all of this
    stays empty and the kill target counts. */
 const stormOn = () => stormState.on && (stormState.phase === 'play' || stormState.phase === 'sudden');   // one life: no respawn, the dead watch
 const matchLeft = k => (MP.match ? Math.max(0, MP.match[k] - (performance.now() - MP.match.at)) : 0);
 const span = ms => (ms >= 3600000 && ms % 3600000 === 0 ? ms / 3600000 + ' ч' : Math.round(ms / 60000) + ' мин');   // 2 ч, 30 мин, 20 мин
 const hms = ms => { const s = Math.max(0, Math.ceil(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, ss = String(s % 60).padStart(2, '0'); return h ? h + ':' + String(m).padStart(2, '0') + ':' + ss : m + ':' + ss; };
-// the middle of the score chip: the living in the storm, the time to it in the match, the kill target in the training
+// the middle of the score chip: the living in the storm, the time to it in the match, otherwise the kill target
 function matchLim() {
   if (stormOn()) return 'в живых ' + stormState.alive;
   if (!MP.match) return 'до ' + MP.win;
@@ -620,7 +619,7 @@ function fire(now) {
   if (MP.match && MP.match.phase === 'over') { if (now - (MP.coldMsgAt || 0) > 3000) { MP.coldMsgAt = now; feed('Раунд завершён — следующий через ' + hms(matchLeft('left')), 'sys'); } return; }   // the guns are cold after the storm, until the next match
   if (MP.reloadAt) return;
   if (MP.ammo[MP.weapon] <= 0) { reload(now); return; }
-  statEvent('shot', {}, !!MP.local); MP.lastShot = now; MP.ammo[MP.weapon]--; MP.kick = 1;
+  statEvent('shot'); MP.lastShot = now; MP.ammo[MP.weapon]--; MP.kick = 1;
   const eye = [P.x, P.y, P.z], rays = [], mine = [], yaw0 = P.yaw + punch.y, pitch0 = P.pitch + punch.p;   // the rays fly where the crosshair stands (the aim punch included): the shot's own recoil kicks the view only after they are computed — kicking first lifted every sniper shot 0.03 rad (1.7°) over the target, a clean miss past ~40 m
   if (w.launcher) { launch(now, w, yaw0, pitch0); return; }
   for (let i = 0; i < w.pellets; i++) {
@@ -724,19 +723,17 @@ function updatePanel() {
 }
 /* ---------- the held Tab: the live scoreboard of the round ----------
    One list with ranks — everybody for himself, the own team's rows marked; every player carries the round's kills, deaths, damage,
-   accuracy and ping, the fallen are dimmed, bots wear a badge and your own row is lit. The server resends the board
-   every couple of seconds, so the numbers keep moving while the key is held. On a server the list (and the leader) is the
-   people's only: the bots fight in the city but are not players online; the training with bots lists them, badged. */
-const players = () => (MP.local ? MP.board : MP.board.filter(e => !e.bot));
+   accuracy and ping, the fallen are dimmed, your own row is lit. The server resends the board
+   every couple of seconds, so the numbers keep moving while the key is held. Only people count towards the list and the lead. */
+const players = () => MP.board.filter(e => !e.bot);
 const BD_COLS = [['c-k', 'убийств'], ['c-d', 'смертей'], ['c-dmg', 'урон'], ['c-acc', 'точн.'], ['c-ping', 'пинг']];
 const bdPlural = (n, one, few, many) => { const a = n % 10, b = n % 100; return n + ' ' + (a === 1 && b !== 11 ? one : a >= 2 && a <= 4 && (b < 12 || b > 14) ? few : many); };
 function drawBoard() {
   const box = el('mpBoard'); if (box.hidden) return;
   box.firstElementChild.classList.add('ffa');
-  el('mpBoardTitle').textContent = (stormOn() ? 'Шторм · ' : MP.match ? 'Раунд · ' : '') + (MP.local ? 'Тренировка с ботами' : 'Каждый сам за себя');
+  el('mpBoardTitle').textContent = (stormOn() ? 'Шторм · ' : MP.match ? 'Раунд · ' : '') + 'Каждый сам за себя';
   const sub = [];
-  if (MP.local) sub.push('уровень «' + ({ easy: 'лёгкий', normal: 'средний', hard: 'трудный' }[MP.local.level] || 'средний') + '»');
-  else if (MP.server) sub.push(MP.server);
+  if (MP.server) sub.push(MP.server);
   if (MP.arena) sub.push('арена: ' + MP.arena.name);
   el('mpBoardSub').textContent = sub.join(' · ');
   const sc = el('mpBoardScore'); sc.textContent = '';
@@ -759,7 +756,6 @@ function drawBoard() {
     const nm = document.createElement('b'); nm.textContent = e.name; nm.title = label(e);
     if (e.tag) { const tg = document.createElement('em'); tg.className = 'bd-tag'; tg.textContent = e.tag; tg.title = 'Команда игрока'; n.append(st, tg, nm); } else n.append(st, nm);
     if (e.id === MP.id) { const you = document.createElement('em'); you.className = 'bd-you'; you.textContent = 'вы'; n.append(you); }
-    if (e.bot) { const bot = document.createElement('em'); bot.className = 'bd-bot'; bot.textContent = 'бот'; n.append(bot); }
     if (e.mark) { const mk = document.createElement('em'); mk.className = 'bd-mark'; mk.textContent = '🎯 груз'; mk.title = 'Носитель груза — помечен для всех'; n.append(mk); }
     r.append(n);
     r.append(cell('c-k', e.kills), cell('c-d', e.deaths));
@@ -772,8 +768,7 @@ function drawBoard() {
   };
   const shown = players();
   [...shown].sort(byScore).forEach((e, i) => list.append(row(e, i + 1)));
-  const bots = MP.local ? shown.filter(e => e.bot).length : 0;
-  el('mpBoardCount').textContent = bdPlural(shown.length - bots, 'игрок', 'игрока', 'игроков') + (bots ? ' · ' + bdPlural(bots, 'бот', 'бота', 'ботов') : '');
+  el('mpBoardCount').textContent = bdPlural(shown.length, 'игрок', 'игрока', 'игроков');
   el('mpBoardKey').textContent = keyName(SET.keys.board);
 }
 function feed(text, cls) {
@@ -822,17 +817,16 @@ function die(byName, byId, why) {
    victory table; the button goes to the lobby (leaveGame) — the online card shows the match with the time to the next
    one. The next match brings the ones who stayed back on their feet. */
 function stopStormAuto() {}
-function stormGoLobby() { leaveGame('online'); }
 /* ---------- leaving the fight: back to the lobby, the page stays ----------
    «Выйти из игры» of the bar, «Выйти» of the death panel, «В лобби» of the storm's dead and of a lost connection all
    come here. They used to reload the page: the city was built again from scratch (the whole loading bar once more) and
    the card opened on its first step, the chosen door and the lobby forgotten. Now the fight is taken apart where it
-   stands — the socket closed (the training's game in the page stops with it, local.js), the other players, the items,
+   stands — the socket closed, the other players, the items,
    the grenades, the marks of the fight, the events and their sounds gone, the HUD hidden, the sky back to the lobby's
-   time of day — and the start card opens on the door the player came from (src/ui/start.js, 'dpils-lobby') with the
+   time of day — and the start card opens in the online lobby (src/ui/start.js, 'dpils-lobby') with the
    lobby's figure, its settings and the list of servers as they were. The next fight starts on the same built city as
    the first one did. The materials of the others' figures are not disposed: their programs stay compiled for it. */
-function leaveGame(step = MP.local ? 'train' : 'online') {
+function leaveGame() {
   const ws = MP.ws, note = MP.note || ''; MP.ws = null; MP.note = '';
   if (ws) { ws.onopen = ws.onmessage = ws.onerror = ws.onclose = null; try { ws.close(); } catch (e) {} }
   if (voice) { voice.close(); voice = null; }
@@ -847,7 +841,7 @@ function leaveGame(step = MP.local ? 'train' : 'online') {
   clearItems(); clearNades(); clearBlasts(); clearFx(); stopZoneSounds(); clearCargo(); clearHoly(); clearSiege(); clearStorm(); ambQuiet();
   clearInterval(endTimer); clearTimeout(bannerT); flashLight.intensity = 0; near.pow = 0;
   el('mpChatLog').textContent = ''; el('mpFeed').textContent = '';
-  Object.assign(MP, { on: false, started: false, dead: false, local: null, arena: null, match: null, board: [], id: 0, spec: 0, clan: '', tag: '', server: '', kills: 0, deaths: 0, firing: false, scope: false, zoom: 0, reloadAt: 0, kick: 0, rtt: 0, rtts: [] });
+  Object.assign(MP, { on: false, started: false, dead: false, arena: null, match: null, board: [], id: 0, spec: 0, clan: '', tag: '', server: '', kills: 0, deaths: 0, firing: false, scope: false, zoom: 0, reloadAt: 0, kick: 0, rtt: 0, rtts: [] });
   STATE.mp = false; STATE.started = false; STATE.mpDead = false; STATE.warmView = false; lampRush(false);
   P.fly = false; P.crouch = false; P.speedMul = 1; STATE.aimK = 1;
   gun.visible = false; nadeHand.visible = false; if (vm) vm.update(0, { show: false });
@@ -857,9 +851,9 @@ function leaveGame(step = MP.local ? 'train' : 'online') {
   for (const id of ['mpHud', 'mpDead', 'stormDead', 'mpOver', 'mpEnd', 'mpBoard', 'mpScope', 'mpScopeMag', 'mpDot', 'mpHurt', 'mpHurtDir', 'mpBurn', 'mpFlash', 'mpBanner', 'mpHit', 'nadeUi', 'nadeWarn', 'mpHints', 'mpHelp']) el(id).hidden = true;
   const over = el('mpOver').querySelector('h2'); if (over) over.textContent = 'Соединение с сервером потеряно';   // a kick wrote its reason there
   startChoices();   // the respawn list of the next game: not the arena's bases or the hill of this one
-  setTimePref(timePref(), true);   // the city behind the card: the lobby's time of day again, not the fight's (lighting.js)
-  el('goPlay').disabled = false; el('goTrain').disabled = false;
-  window.dispatchEvent(new CustomEvent('dpils-lobby', { detail: { step, note } }));
+  setCycle();   // the city behind the card: the lobby's time of day again, not the fight's (lighting.js)
+  el('goPlay').disabled = false;
+  window.dispatchEvent(new CustomEvent('dpils-lobby', { detail: { note } }));
 }
 let bannerT = 0;
 function banner(text, cls) { const b = el('mpBanner'); b.textContent = text; b.className = 'mp-banner ' + (cls || ''); b.hidden = false; clearTimeout(bannerT); bannerT = setTimeout(() => { b.hidden = true; }, 3200); }
@@ -1107,14 +1101,14 @@ function respawn() {
 /* ---------- messages from the server ---------- */
 function onMsg(m) {
   switch (m.t) {
-    case 'hello': dayOf(m); document.body.classList.add('ffa'); MP.match = null; if (m.match) setMatch(m.match); if (m.storm) { setStorm(m.storm); document.body.classList.toggle('storm', stormOn()); feed('Идёт шторм: одна жизнь, зона сужается — последний выживший побеждает', 'sys'); } else if (m.match) feed('Раунд ' + span(m.match.len) + ': вход открыт ' + span(m.match.joinMs) + ', последние ' + span(m.match.stormMs) + ' — шторм', 'sys'); MP.clan = m.clan ? m.clan.id : ''; MP.tag = m.clan ? m.clan.tag : ''; if (!MP.clan) { const o = el('mpRespawnAt').querySelector('option[value=mate]'); if (o) o.remove(); } setWhere(MP.local ? 'train' : stormOn() ? 'storm' : 'game'); document.body.classList.toggle('mp-local', !!MP.local); voice = createVoice({ myId: () => MP.id, send: (to, d) => MP.ws.send(JSON.stringify({ t: 'rtc', to, d })), info: voiceInfo, onSpeaking: showSpeaking }); voice.setVolume(SET.voiceVol); CH.send = (text, team) => MP.ws.send(JSON.stringify({ t: 'chat', text, team })); MP.id = m.id; STATE.mpId = m.id; MP.name = m.name; MP.win = m.win; MP.server = m.server || ''; MP.board = m.board; if (!MP.local && m.match) noteServer(m.srv || serverPick(), m.match.n); for (const e of m.board) addRemote(e.id, e.name, e.char);
+    case 'hello': dayOf(m); document.body.classList.add('ffa'); MP.match = null; if (m.match) setMatch(m.match); if (m.storm) { setStorm(m.storm); document.body.classList.toggle('storm', stormOn()); feed('Идёт шторм: одна жизнь, зона сужается — последний выживший побеждает', 'sys'); } else if (m.match) feed('Раунд ' + span(m.match.len) + ': вход открыт ' + span(m.match.joinMs) + ', последние ' + span(m.match.stormMs) + ' — шторм', 'sys'); MP.clan = m.clan ? m.clan.id : ''; MP.tag = m.clan ? m.clan.tag : ''; if (!MP.clan) { const o = el('mpRespawnAt').querySelector('option[value=mate]'); if (o) o.remove(); } setWhere(stormOn() ? 'storm' : 'game'); voice = createVoice({ myId: () => MP.id, send: (to, d) => MP.ws.send(JSON.stringify({ t: 'rtc', to, d })), info: voiceInfo, onSpeaking: showSpeaking }); voice.setVolume(SET.voiceVol); CH.send = (text, team) => MP.ws.send(JSON.stringify({ t: 'chat', text, team })); MP.id = m.id; STATE.mpId = m.id; MP.name = m.name; MP.win = m.win; MP.server = m.server || ''; MP.board = m.board; if (m.match) noteServer(m.srv || serverPick(), m.match.n); for (const e of m.board) addRemote(e.id, e.name, e.char);
       MP.arena = m.arena || null; clearFx(); clearBlasts(); stopZoneSounds(); setItems(m.items); setBags(m.bags); for (const z of m.zones || []) { addZone(z); zoneSound(z); }   // the screens and patches already burning when we joined, the backpacks lying on the field
       cargoClock(m.now || Date.now()); clearCargo(); for (const id of [...marks.keys()]) markRemote(id, false); marks.clear();
       if (m.cargo) { cargoDrop(m.cargo); if (m.cargo.state === 'landed') cargoLand(m.cargo); }
       for (const mk of m.marks || []) { marks.set(mk.id, mk.until); if (mk.id === MP.id) cargoSelf(mk.until); else markRemote(mk.id, true); }
       for (const [id, a] of Object.entries(m.attach || {})) { const r = remotes.get(+id); if (r && Array.isArray(a)) { r.attach = a; if (r.av) a.forEach((k, w) => r.av.setAttach(w, k)); } } clearHoly(); hillChoice(false); holyMe(holyUnit()); if (m.holy) setHoly(m.holy); P.speedMul = holySpeedMul(); clearSiege(); if (m.siege) setSiege(m.siege, m.mySide); if (MP.arena) { arenaChoices(); feed('Арена: ' + MP.arena.name, 'sys'); }
       carHello(m);   // the cars on the field, and the own car of the garage (vehicles.js)
-      if (MP.local) feed('Тренировка с ботами: ' + MP.board.filter(e => e.bot).length + ', уровень «' + ({ easy: 'лёгкий', normal: 'средний', hard: 'трудный' }[MP.local.level] || '') + '»', 'sys'); break;
+      break;
     case 'spawn': {
       nadeCancel(); punchReset();
       const [x, z] = freeSpot(m.x, m.z); P.x = x; P.z = z; P.eye = 1.7; P.up = 0; P.vy = 0; P.vx = P.vz = 0; P.kx = P.kz = 0; P.fallTop = 0; P.landH = 0; P.land = 0; P.crouch = false; P.fly = false; P.y = 1.7 + terrainH(x, z); P.yaw = m.yaw; P.pitch = 0; STATE.mapTimer = 0; STATE.lodTimer = 0;
@@ -1150,10 +1144,10 @@ function onMsg(m) {
     case 'bhit': { const body = m.v && m.v !== MP.id; hitTracer(m.bid, m.d, body);
       if (body) { const rv = remotes.get(m.v); if (rv) { rv.flinchT = performance.now(); rv.flinchZone = m.zone; const rs = remotes.get(m.by), bp = rs && rs.buf.length ? rs.buf[rs.buf.length - 1] : null; let dx = m.bd ? m.bd[0] : (bp ? m.at[0] - bp.x : Math.random() - 0.5), dz = m.bd ? m.bd[2] : (bp ? m.at[2] - bp.z : Math.random() - 0.5); const l = Math.hypot(dx, dz) || 1; rv.flinchDX = dx / l; rv.flinchDZ = dz / l; } }   // the victim jolts along the bullet's own way (bd), not merely away from the shooter
       if (body && m.by !== MP.id) { const s = spot(m.at[0], m.at[1], m.at[2]); if (s.d < 40) try { hitSound(ac(), actx.master, 'body', 0.6 * 4 / (4 + s.d) * (1 - s.d / 40), s.d, s.pan); } catch (e) {} } break; }   // the bullet reached a body: cut the tracer, bleed there; a bystander hears the impact (the shooter gets 'hit')
-    case 'hit': statEvent('hit', m, !!MP.local); hitT = performance.now(); if (m.kill) { tone(880, 880, 0.12, 0.25, 'triangle'); tone(1320, 1320, 0.25, 0.25, 'triangle', 0.1); } else tone(m.head ? 2600 : 1700, m.head ? 2200 : 1400, 0.07, 0.2, 'square'); { const r = remotes.get(m.id), g = r && r.group.visible ? r.group.position : null; if (g) { const s = spot(g.x, g.y + 1.2, g.z); try { hitSound(ac(), actx.master, m.head ? 'head' : 'body', 0.75 * 6 / (6 + s.d), s.d, s.pan); } catch (e) {} if (m.dmg > 0) dmgFloat(g.x, g.y + 1.9, g.z, String(m.dmg), m.head ? 'head' : m.kill ? 'kill' : ''); } } if (SET.crossHit) { const hm = el('mpHit'); hm.className = m.head ? 'head' : m.kill ? 'kill' : ''; hm.hidden = false; hm.style.animation = 'none'; void hm.offsetWidth; hm.style.animation = ''; hitDur = m.kill ? 260 : 180; } break;   // every hit pops the marker afresh, even in a long burst
+    case 'hit': statEvent('hit', m); hitT = performance.now(); if (m.kill) { tone(880, 880, 0.12, 0.25, 'triangle'); tone(1320, 1320, 0.25, 0.25, 'triangle', 0.1); } else tone(m.head ? 2600 : 1700, m.head ? 2200 : 1400, 0.07, 0.2, 'square'); { const r = remotes.get(m.id), g = r && r.group.visible ? r.group.position : null; if (g) { const s = spot(g.x, g.y + 1.2, g.z); try { hitSound(ac(), actx.master, m.head ? 'head' : 'body', 0.75 * 6 / (6 + s.d), s.d, s.pan); } catch (e) {} if (m.dmg > 0) dmgFloat(g.x, g.y + 1.9, g.z, String(m.dmg), m.head ? 'head' : m.kill ? 'kill' : ''); } } if (SET.crossHit) { const hm = el('mpHit'); hm.className = m.head ? 'head' : m.kill ? 'kill' : ''; hm.hidden = false; hm.style.animation = 'none'; void hm.offsetWidth; hm.style.animation = ''; hitDur = m.kill ? 260 : 180; } break;   // every hit pops the marker afresh, even in a long burst
     case 'hurt': {
       const dmg = Math.max(0, MP.hp - m.hp);
-      statEvent('taken', { dmg }, !!MP.local); MP.hp = m.hp; hurtT = lastHurtAt = performance.now();
+      statEvent('taken', { dmg }); MP.hp = m.hp; hurtT = lastHurtAt = performance.now();
       if (m.fall) { tone(70, 32, 0.3, 0.5, 'sine'); el('mpHurtDir').hidden = true; }   // a fall: no side to point at and no aim punch, the thud of the landing already sounded
       else if (m.fire) {   // burning in the napalm: no aim punch — the orange edge of the burn and the crackle of it
         MP.burnAt = performance.now(); el('mpBurn').hidden = false; el('mpHurtDir').hidden = true;
@@ -1189,7 +1183,7 @@ function onMsg(m) {
       P.vy = Math.min(P.vy + m.vy, 16);
       break;
     }
-    case 'kill': { feed(m.w === 12 ? labelOf(m.victim, m.vn) + '  ⚡ поглощён штормом' : TRANSIT_FEED[m.w] ? labelOf(m.victim, m.vn) + TRANSIT_FEED[m.w] : labelOf(m.killer, m.kn) + '  ➜  ' + labelOf(m.victim, m.vn) + (m.w === W_CAR ? '  (сбит машиной)' : m.w === 9 ? '  (граната)' : m.w === 8 ? '  (РГ-6)' : m.w === 11 ? '  (напалм)' : m.w === 10 ? '  (падение)' : m.head ? '  (в голову)' : ''), m.killer === MP.id ? 'mine' : m.victim === MP.id ? 'dead' : ''); if (m.killer === MP.id) { MP.kills++; if (m.victim !== MP.id) statEvent('kill', m, !!MP.local); } if (m.victim === MP.id) { MP.deaths++; statEvent('death', {}, !!MP.local); if (!MP.dead) die(m.w === 10 || TRANSIT_FEED[m.w] ? '' : m.kn, m.killer); if (!stormOn()) deadHow(m); } else { const rv = remotes.get(m.victim); if (rv && rv.buf.length) { rv.fallT = performance.now(); rv.corpse = corpseOf(rv, m); } } updatePanel(); break; }
+    case 'kill': { feed(m.w === 12 ? labelOf(m.victim, m.vn) + '  ⚡ поглощён штормом' : TRANSIT_FEED[m.w] ? labelOf(m.victim, m.vn) + TRANSIT_FEED[m.w] : labelOf(m.killer, m.kn) + '  ➜  ' + labelOf(m.victim, m.vn) + (m.w === W_CAR ? '  (сбит машиной)' : m.w === 9 ? '  (граната)' : m.w === 8 ? '  (РГ-6)' : m.w === 11 ? '  (напалм)' : m.w === 10 ? '  (падение)' : m.head ? '  (в голову)' : ''), m.killer === MP.id ? 'mine' : m.victim === MP.id ? 'dead' : ''); if (m.killer === MP.id) { MP.kills++; if (m.victim !== MP.id) statEvent('kill', m); } if (m.victim === MP.id) { MP.deaths++; statEvent('death'); if (!MP.dead) die(m.w === 10 || TRANSIT_FEED[m.w] ? '' : m.kn, m.killer); if (!stormOn()) deadHow(m); } else { const rv = remotes.get(m.victim); if (rv && rv.buf.length) { rv.fallT = performance.now(); rv.corpse = corpseOf(rv, m); } } updatePanel(); break; }
     case 'alive': { const r = remotes.get(m.id); if (r) { r.buf.length = 0; r.fallT = 0; } break; }
     case 'board': MP.board = m.board; { const me = m.board.find(e => e.id === MP.id); if (me) { MP.clan = me.clan || ''; MP.tag = me.tag || ''; holyMe(holyUnit()); P.speedMul = holySpeedMul(); } }   // the own team first: the others' tags are read against it
       for (const e of m.board) { const r = addRemote(e.id, e.name, e.char); if (r) { r.bot = !!e.bot; r.name = label(e); r.clan = e.clan || ''; r.tag.textContent = r.name; r.tag.classList.toggle('clan', !!MP.clan && r.clan === MP.clan); const char = parseChar(e.char); if (char !== r.char) { r.char = char; rebuildAvatar(r); } } if (e.id === MP.id) { MP.kills = e.kills; MP.deaths = e.deaths; } } for (const id of [...remotes.keys()]) if (!m.board.some(e => e.id === id)) dropRemote(id); drawBoard(); updatePanel(); if (voice) voice.setPeers(m.board.filter(e => e.id !== MP.id && !e.bot).map(e => e.id)); break;
@@ -1256,11 +1250,11 @@ function onMsg(m) {
     }
     case 'say': addLine(m, MP.id); if (m.id !== MP.id) tone(900, 700, 0.05, 0.08, 'sine'); break;
     case 'rtc': if (voice) voice.signal(m.from, m.d); break;
-    case 'win': { nadeCancel(); const mine = m.mode === 'storm' ? stormWon(m) : m.mvp === MP.id, row = m.rows.find(r => r.id === MP.id); statEvent('round', { win: mine, kills: row ? row.kills : 0 }, !!MP.local); showSummary(m); break; }
+    case 'win': { nadeCancel(); const mine = m.mode === 'storm' ? stormWon(m) : m.mvp === MP.id, row = m.rows.find(r => r.id === MP.id); statEvent('round', { win: mine, kills: row ? row.kills : 0 }); showSummary(m); break; }
     case 'round': el('mpEnd').hidden = true; el('stormDead').hidden = true; clearInterval(endTimer); stopStormAuto(); clearCargo(); clearHoly(); clearSiege(); P.speedMul = 1; for (const id of [...marks.keys()]) markRemote(id, false); marks.clear(); cargoSelf(0); break;
     case 'match': setMatch(m); break;
     case 'storm': {
-      if (m.phase === 'off') { clearStorm(); document.body.classList.remove('storm', 'storm-out'); if (!MP.local) setWhere('game'); updatePanel(); break; }   // the new match: the storm is gone
+      if (m.phase === 'off') { clearStorm(); document.body.classList.remove('storm', 'storm-out'); setWhere('game'); updatePanel(); break; }   // the new match: the storm is gone
       const prev = stormState.on ? stormState.phase : 'off', prevKind = stormState.kind, prevPi = stormState.pi;
       setStorm(m); document.body.classList.toggle('storm', stormOn()); if (stormOn()) setWhere('storm');
       if (m.phase === 'play' && prev !== 'play') { banner('ШТОРМ НАЧАЛСЯ', 'storm'); tone(220, 440, 0.4, 0.3, 'sawtooth'); tone(440, 880, 0.5, 0.2, 'triangle', 0.15); }
@@ -1274,7 +1268,7 @@ function onMsg(m) {
       el('stormDeadBy').textContent = m.by === 'storm' ? 'Вас поглотил шторм за пределами круга' : m.by ? 'Вас убил ' + m.by : 'Вы погибли';
       break;
     }
-    case 'closed': el('mpMsg').textContent = (m.out ? 'Шторм уже забрал вас в этом раунде' : m.phase === 'fight' ? 'Раунд уже идёт: войти можно только в первые ' + span(m.joinMs || 1800000) : m.phase === 'storm' ? 'Раунд в шторме: вход закрыт' : 'Раунд завершён') + ' — следующий через ' + hms(m.left || 0) + '. Выберите в списке сервер с открытым входом или потренируйтесь с ботами.'; break;   // the door of the match (server/game.mjs); the list of servers has another one open (src/ui/lobby.js)
+    case 'closed': el('mpMsg').textContent = (m.out ? 'Шторм уже забрал вас в этом раунде' : m.phase === 'fight' ? 'Раунд уже идёт: войти можно только в первые ' + span(m.joinMs || 1800000) : m.phase === 'storm' ? 'Раунд в шторме: вход закрыт' : 'Раунд завершён') + ' — следующий через ' + hms(m.left || 0) + '. Выберите в списке сервер с открытым входом.'; break;   // the door of the match (server/game.mjs); the list of servers has another one open (src/ui/lobby.js)
     case 'noserver': el('mpMsg').textContent = 'Такого сервера нет — выберите другой в списке.'; break;   // a server of an older list (server/index.mjs SERVERS)
     case 'chat': feed(m.text, 'sys'); break;
     case 'full': el('mpMsg').textContent = 'На сервере нет мест.'; break;
@@ -1332,27 +1326,24 @@ function showGame() {
   $('start').hidden = true; $('hud').hidden = false; el('mpHud').hidden = false; $('cross').hidden = false; STATE.lodTimer = 0;
   MP.pingT = 1;   // the first ping waits out the freeze of the start (the city around the spawn, the models, the shaders): it would be measured in it
 }
-/* The time of day of the game: the day of the server (hello.day — the share of it gone and its length, server/daycycle.mjs),
-   the same day in the training's «авто», or the fixed time of the training. A server without a clock leaves the sky as it is. */
 function dayOf(m) {
   if (m.day && m.day.len > 0) setCycle(m.day.f, m.day.len);
-  else if (MP.local && MP.local.time != null && MP.local.time !== 'auto') setTime(+MP.local.time);
 }
-function join(local) {   // local: { bots, level, mode, arena, time } for the game against bots in the page, with no server
+function join() {
   if (!account()) { requireAccount(); return; }   // an account is mandatory for any game, the gate is already over the card
-  const name = el('mpName').value.trim(), url = local ? 'local:' : serverUrl(), msg = el('mpMsg');
+  const name = el('mpName').value.trim(), url = serverUrl(), msg = el('mpMsg');
   try { localStorage.setItem('dpils.mp', JSON.stringify({ name, spawn: el('mpSpawn').value, char: el('mpChar').value })); } catch (e) {}
   try { ac(); } catch (e) {}   // the audio context opens the sound device (half a second on Windows): in the click, not in the first frame of the fight
-  MP.spawn = +el('mpSpawn').value; MP.url = url; MP.local = local || null; MP.match = null; loadModels(); msg.textContent = 'Подключаюсь…'; el('goPlay').disabled = true; el('goTrain').disabled = true;
-  let ws; try { ws = local ? openLocal(local) : new WebSocket(gameUrl()); } catch (e) { msg.textContent = 'Неверный адрес сервера.'; el('goPlay').disabled = false; el('goTrain').disabled = false; return; }
+  MP.spawn = +el('mpSpawn').value; MP.url = url; MP.match = null; loadModels(); msg.textContent = 'Подключаюсь…'; el('goPlay').disabled = true;
+  let ws; try { ws = new WebSocket(gameUrl()); } catch (e) { msg.textContent = 'Неверный адрес сервера.'; el('goPlay').disabled = false; return; }
   MP.ws = ws; MP.started = false;
-  ws.onopen = () => { const s = spawnPoint(); ws.send(JSON.stringify({ t: 'join', name, char: el('mpChar').value || undefined, key: local ? undefined : playerKey() || undefined, car: local ? (STATE.kitCar === undefined ? 'car_vaz2107' : STATE.kitCar || undefined) : undefined, ...s })); };   // car: the training has no stash on its server — the page names the car of the kit (stash.js), a seven when the stash did not answer
+  ws.onopen = () => { const s = spawnPoint(); ws.send(JSON.stringify({ t: 'join', name, char: el('mpChar').value || undefined, key: playerKey() || undefined, ...s })); };
   ws.onmessage = e => { try { onMsg(JSON.parse(e.data)); } catch (err) { console.error(err); } };
   ws.onerror = () => { if (!MP.started) msg.textContent = 'Не удалось подключиться к ' + url; };
-  ws.onclose = () => { setWhere('lobby'); nadeCancel(); stopZoneSounds(); el('nadeWarn').hidden = true; clearStorm(); clearSiege(); document.body.classList.remove('storm', 'storm-out', 'match-soon'); if (MP.started) { el('mpDead').hidden = true; el('stormDead').hidden = true; el('mpOver').hidden = false; if (document.pointerLockElement) document.exitPointerLock(); } else { el('goPlay').disabled = false; el('goTrain').disabled = false; if (!/^(На сервере|Не удалось|Сервер пускает|Шторм|Раунд|Такого|Вас исключил|Аккаунт заблокирован)/.test(msg.textContent)) msg.textContent = 'Соединение закрыто.'; } };
+  ws.onclose = () => { setWhere('lobby'); nadeCancel(); stopZoneSounds(); el('nadeWarn').hidden = true; clearStorm(); clearSiege(); document.body.classList.remove('storm', 'storm-out', 'match-soon'); if (MP.started) { el('mpDead').hidden = true; el('stormDead').hidden = true; el('mpOver').hidden = false; if (document.pointerLockElement) document.exitPointerLock(); } else { el('goPlay').disabled = false; if (!/^(На сервере|Не удалось|Сервер пускает|Шторм|Раунд|Такого|Вас исключил|Аккаунт заблокирован)/.test(msg.textContent)) msg.textContent = 'Соединение закрыто.'; } };
 }
 let uiReady = false;
-function initUi() {   // the fields of the player and of the training: once, when the start card first needs them (or when the city is ready)
+function initUi() {   // the player fields: once, when the start card first needs them (or when the city is ready)
   if (uiReady) return; uiReady = true;
   const sel = el('mpSpawn'); sel.textContent = '';
   PLACES.forEach((p, i) => { const o = document.createElement('option'); o.value = i; o.textContent = p[0]; sel.append(o); });
@@ -1364,9 +1355,9 @@ function initUi() {   // the fields of the player and of the training: once, whe
   el('mpName').placeholder = 'Игрок' + (100 + Math.floor(Math.random() * 900));
   if (!el('mpName').value) el('mpName').value = el('mpName').placeholder;
   startChoices();
-  el('goPlay').onclick = () => join(); el('stormLobby').onclick = stormGoLobby; el('goTrain').onclick = () => { const o = { bots: +el('trBots').value, level: el('trLevel').value, arena: el('trArena').value }; try { localStorage.setItem('dpils.train', JSON.stringify(o)); } catch (e) {} join({ ...o, time: el('trTime').value }); };   // the time of day is kept apart (lighting.js timePref)
-  try { const t = JSON.parse(localStorage.getItem('dpils.train') || '{}'); for (const [k, id] of [['bots', 'trBots'], ['level', 'trLevel'], ['arena', 'trArena']]) if (t[k] != null && [...el(id).options].some(o => o.value === String(t[k]))) el(id).value = t[k]; } catch (e) {} el('mpRespawn').onclick = respawn; el('mpSpecCam').onclick = e => { const b = e.target.closest('button[data-m]'); if (b) { b.blur(); specSet(+b.dataset.m); } }; specCamUi(); el('mpLeave').onclick = () => leaveGame(); el('mpOverBtn').onclick = () => leaveGame();
-  el('bLeave').onclick = () => leaveGame();   // back to the lobby of the same door, the page stays (leaveGame)
+  el('goPlay').onclick = join; el('stormLobby').onclick = leaveGame;
+  el('mpRespawn').onclick = respawn; el('mpSpecCam').onclick = e => { const b = e.target.closest('button[data-m]'); if (b) { b.blur(); specSet(+b.dataset.m); } }; specCamUi(); el('mpLeave').onclick = leaveGame; el('mpOverBtn').onclick = leaveGame;
+  el('bLeave').onclick = leaveGame;   // back to the lobby of the same door, the page stays (leaveGame)
   // the HUD chips and the weapon belt answer a click too — the touch screen takes the grenade, the med kit and the
   // weapon straight from them (src/game/mobile.js); the mouse keeps its keys and wheel, the click is a harmless extra
   el('mpSlots').addEventListener('click', e => { const d = e.target.closest('span'); if (!d || MP.dead) return; const s = [...el('mpSlots').children].indexOf(d); if (s >= 0 && s < MP.loadout.length) switchWeapon(MP.loadout[s]); });
@@ -1561,7 +1552,7 @@ const OPTIC_MIN = 4, OPTIC_MAX = 8, DOT_BOOST_MS = 1300, DOT_BOOST_CD = 700, DOT
 function mpTick(dt) {
   if (!MP.on) return;
   const now = performance.now(), t = now - 120;
-  if (voice) voice.update(dt); ambTick(dt); statEvent('tick', { dt }, !!MP.local); if (stormState.on) stormTick(dt, now);
+  if (voice) voice.update(dt); ambTick(dt); statEvent('tick', { dt }); if (stormState.on) stormTick(dt, now);
   P.speedMul = holySpeedMul();   // the Lutheran bell hastens the holding side (the server judges the same speed)
   if (MP.arena && !MP.dead) { const A = MP.arena, dx = P.x - A.cx, dz = P.z - A.cz, d = Math.hypot(dx, dz); if (d > A.r - 1) { P.x = A.cx + dx / d * (A.r - 1); P.z = A.cz + dz / d * (A.r - 1); edgeNotice(); } }   // the edge of the arena
   if ((MP.fpsT = (MP.fpsT || 0) - dt) <= 0) { MP.fpsT = 1; updatePanel(); }
@@ -1806,6 +1797,6 @@ STATE.mapOverlay = (ctx, cx, cz, ppm, w, h) => {
   holyMap(ctx, cx, cz, ppm, w, h);   // the four temples of the race: their owners, the capture arcs and the bell flashes
   siegeMap(ctx, cx, cz, ppm, w, h);   // the siege: the dome of the prep and the altar of the assault
 };
-function enablePlay() { initUi(); el('goPlay').disabled = false; el('goTrain').disabled = false; window.dispatchEvent(new Event('dpils-ready')); }   // the lobby's match card repaints its door
+function enablePlay() { initUi(); el('goPlay').disabled = false; window.dispatchEvent(new Event('dpils-ready')); }   // the lobby's match card repaints its door
 
 export { MP, initUi as prepareUi, enablePlay, loadModels, mpLabels, mpTick, warmSamples, aimPunch };

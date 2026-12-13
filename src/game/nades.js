@@ -30,12 +30,9 @@ const GEO = new THREE.SphereGeometry(0.1, 10, 8), MAT = worldSpace(new THREE.Mes
 const MATS = { smoke: worldSpace(new THREE.MeshLambertMaterial({ color: 0x6a7a5a })), napalm: worldSpace(new THREE.MeshLambertMaterial({ color: 0x8a2a22 })) };   // the stand-ins until the models come
 // the flight is the server's own step (server/physics.mjs), so the copy, the aim arc and the server never drift apart;
 // it also reports each touch (n.bounce) for the clink, and rolls a settled grenade downhill on a slope
-// the ground the copy flies over: in the network game the server owns the flight over the raw lidar grid, so the copy
-// matches it (terrainH); in the training game the city is the walk's own (walkLift: sidewalks, platforms, ramparts, decks),
-// so the copy, the aim arc and the local server stand on the same ground the body does.
+// Match the server's terrain in a game and the visible surface in a preview.
 const gnd = (x, z) => STATE.mp ? terrainH(x, z) : walkLift(x, z, null);
 const gnd3 = (x, z, y = null) => archTraceGround(x, z, y, STATE.mp ? terrainH(x, z) : walkLift(x, z, y == null ? null : y - 1.7));
-// the water it plunges into: the drawn surface in the training game, the server's in the network one (nade-water.js)
 const wat = (x, z) => STATE.mp ? nadeWaterMp(x, z) : nadeWater(x, z);
 const stepNade = (() => { const s = makePhysics(buildingAt, gnd3, wat).stepNade; return (n, dt) => s(n, dt, n.g || NADE.g, bodiesFn && !n.wet ? bodiesFn(n) : undefined); })();   // n.g, n.drag, n.impact: the launcher's round (GL) carries its own
 let bounceCb = null;
