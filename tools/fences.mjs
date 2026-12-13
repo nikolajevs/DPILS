@@ -3,6 +3,7 @@
    Use the built city's actual sidewalks, collision grid, car parks and tree trunks. The game server reads
    the same runs as the page, without building any of that scenery. */
 import { readFileSync, writeFileSync } from 'node:fs';
+import { GATE, gatePlan } from '../src/landmarks/fence-gates.mjs';
 
 async function frontGardens(check) {
   const { CITY: C } = window;
@@ -15,16 +16,18 @@ async function frontGardens(check) {
   const { treeTiles } = await import('/src/world/trees.js');
   const { inParking } = await import('/src/landmarks/parking.js');
   const { ENTRY_WIDTH, FENCE_TAG } = await import('/src/landmarks/fences.js');
+  const { GATE, WICKET, WITH_WICKET, gatePlan, h01 } = await import('/src/landmarks/fence-gates.mjs');
   if (!ENTRY_WIDTH || !FENCE_TAG) throw Error('Reload the city in tools/warm.mjs first');
   const { fortIn } = await import('/src/fortress/index.js');
 
-  // Named residential streets. The fence line sits on the verge beyond the 3 m carriageway half
-  // and 2.7 m sidewalk. Darba iela already has its own modelled frontages.
+  // The streets with sidewalks: primary to residential, named or not. The fence line sits on the verge
+  // beyond the carriageway half (l.hw of src/world/streets.js) and the sidewalk, or the gravel shoulder of
+  // a country road. Darba iela already has its own modelled frontages.
   const streets = new SegGrid(40), obstacles = new SegGrid(12), rows = new Map();
-  for (const { cls, name, pts, bridge, ring } of LINES) {
-    if (cls !== 3 || name < 0 || bridge || ring || C.names[name] === 'Darba iela') continue;
+  for (const { cls, name, pts, bridge, ring, hw, rural, lanes4 } of LINES) {
+    if (cls > 3 || bridge || ring || !hw || C.names[name] === 'Darba iela') continue;
     const walk = streetTags(pts)?.walk;   // Miera iela: a verge before the walk
-    const offset = 3 + (walk ? walk.verge + 2 * walk.hw : 2.7) + 0.85;
+    const offset = (lanes4 ? Math.max(hw, 6.5) : hw) + (walk ? walk.verge + 2 * walk.hw : rural ? 1.2 : 2.7) + 0.85;
     for (let i = 0; i + 3 < pts.length; i += 2) streets.add(pts[i], pts[i + 1], pts[i + 2], pts[i + 3], name, offset);
   }
   for (const { list } of treeTiles.values()) for (let i = 0; i < list.length; i += 6)
@@ -56,10 +59,12 @@ async function frontGardens(check) {
       const px = r[i] - ax, pz = r[i + 1] - az, s = px * tx + pz * tz;
       left = Math.min(left, s); right = Math.max(right, s); front = Math.min(front, px * nx + pz * nz);
     }
-    if (front < offset + 1.8 || right - left > 22) continue;
+    // A house with its face on the street line, or less than 1.8 m behind it, has its fence beside it.
+    // A face far in front of the line would stand on the sidewalk: the nearest street is the wrong one.
+    if (front < offset - 4 || right - left > 22) continue;
     const key = k + side;
-    if (!rows.has(key)) rows.set(key, { ax, az, tx, tz, nx, nz, len, offset, name: C.names[road[k + 4]], houses: [] });
-    rows.get(key).houses.push({ id, u, left, right });
+    if (!rows.has(key)) rows.set(key, { ax, az, tx, tz, nx, nz, len, offset, name: C.names[road[k + 4]] || '-', houses: [] });
+    rows.get(key).houses.push({ id, u, left, right, r, line: front < offset + 1.8 });
   }
 
   function clearGround(x, z) {
@@ -76,50 +81,81 @@ async function frontGardens(check) {
     }
     return false;
   }
-  function clear(x, z, nx, nz, parent = null) {
+  // The distance from (x, z) to the outline r.
+  function edge(x, z, r) {
+    let best = Infinity;
+    for (let i = 0; i < r.length; i += 2) {
+      const j = (i + 2) % r.length, ax = r[i], az = r[i + 1], dx = r[j] - ax, dz = r[j + 1] - az;
+      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+      best = Math.min(best, Math.hypot(ax + dx * t - x, az + dz * t - z));
+    }
+    return best;
+  }
+  // own: the outline of a house on the street line, whose fence runs up to its wall.
+  function clear(x, z, nx, nz, parent = null, own = null) {
     if (!clearGround(x, z) || garageAhead(x, z, nx, nz, 8)) return false;
     if (parent && (garageAhead(x, z, nz, -nx, 5) || garageAhead(x, z, -nz, nx, 5))) return false;
+    if (own && edge(x, z, own) < 0.3) return false;
     let free = true;
-    // Ignore the previous bake of these fences when rebuilding.
-    COL.near(x, z, 2, (i, d) => { if (COL.s[i * 6 + 5] !== FENCE_TAG && d < 1.65 + COL.s[i * 6 + 4]) free = false; });
+    // Ignore the previous bake of these fences when rebuilding, and the own wall.
+    COL.near(x, z, 2, (i, d) => {
+      const s = COL.s, o = i * 6;
+      if (s[o + 5] === FENCE_TAG || d >= 1.65 + s[o + 4]) return;
+      if (own && edge((s[o] + s[o + 2]) / 2, (s[o + 1] + s[o + 3]) / 2, own) < 0.05) return;
+      free = false;
+    });
     obstacles.near(x, z, gap, (i, d) => {
       if (obstacles.s[i * 6 + 5] !== parent && d < obstacles.s[i * 6 + 4]) free = false;
     });
     return free;
   }
-  const lines = [], counts = {};
-  for (const { ax, az, tx, tz, nx, nz, len, offset, name, houses } of rows.values()) {
+  const lines = [], counts = {}, runs = [];
+  for (const row of rows.values()) {
+    const { ax, az, tx, tz, nx, nz, len, offset, name, houses } = row;
     houses.sort((a, b) => a.u - b.u);
     const point = u => [ax + u * tx + offset * nx, az + u * tz + offset * nz];
+    // The longest clear stretch of the fence line between u0 and u1: [length, from, to].
+    function longest(u0, u1, own) {
+      let first = u0, best = [0];
+      if (u1 - u0 < 1) return best;
+      const steps = Math.ceil((u1 - u0) / 0.35), step = (u1 - u0) / steps;
+      for (let j = 0; j <= steps; j++) {
+        const s = u0 + step * j, [x, z] = point(s);
+        if (!clear(x, z, nx, nz, null, own)) { first = s + step; continue; }
+        if (s - first > best[0]) best = [s - first, first, s];
+      }
+      return best;
+    }
     for (const [i, h] of houses.entries()) {
       // Share the space between neighbouring houses, leaving a driveway halfway between faces.
-      const prev = houses[i - 1], next = houses[i + 1];
-      const start = Math.max(0, h.left - 5, prev ? (prev.right + h.left + gap) / 2 : 0);
-      const end = Math.min(len, h.right + 5, next ? (h.right + next.left - gap) / 2 : len);
+      const prev = houses[i - 1], next = houses[i + 1], reach = 12;
+      const start = Math.max(0, h.left - reach, prev ? (prev.right + h.left + gap) / 2 : 0);
+      const end = Math.min(len, h.right + reach, next ? (h.right + next.left - gap) / 2 : len);
       if (end - start < 5) continue;
-      // Keep the longest clear run in front of this house. No fragments beside a path or tree.
-      let first = start, best = 0, a, b;
-      const steps = Math.ceil((end - start) / 0.35), step = (end - start) / steps;
-      for (let j = 0; j <= steps; j++) {
-        const s = start + step * j, [x, z] = point(s);
-        if (!clear(x, z, nx, nz)) { first = s + step; continue; }
-        if (s - first > best) { best = s - first; a = point(first); b = [x, z]; }
+      // Set back from the street: the longest clear run in front of the house, no fragments beside a path or
+      // tree. On the street line: a run on either side of the house, up to the clearance of its walls.
+      const found = h.line ? [longest(start, h.left, h.r), longest(h.right, end, h.r)].filter(([l]) => l >= 2.5)
+        : [longest(start, end)].filter(([l]) => l >= 5);
+      const added = [];
+      for (const [best, u0, u1] of found) {
+        const a = point(u0), b = point(u1);
+        // Avoid steep banks where a panel would cut through the ground.
+        const n = Math.max(1, Math.round(best / 2.5)), heights = [];
+        for (let j = 0; j <= n; j++) heights.push(terrainH(a[0] + tx * best * j / n, a[1] + tz * best * j / n));
+        if (heights.some((y, j) => j && Math.abs(y - heights[j - 1]) > 0.45)) continue;
+        // Orient the front of every run towards the street (the mailbox faces it).
+        const line = (tx * nz - tz * nx > 0 ? [...a, ...b] : [...b, ...a]).map(v => Math.round(v * 100) / 100);
+        runs.push({ row, u0, u1, id: h.id, at: lines.length });
+        lines.push([h.id, ...line]);
+        added.push(line);
+        counts[name] = (counts[name] || 0) + 1;
       }
-      if (best < 5) continue;
-      // Orient the front of every run towards the street (the mailbox faces it).
-      const line = (tx * nz - tz * nx > 0 ? [...a, ...b] : [...b, ...a]).map(v => Math.round(v * 100) / 100);
-      // Avoid steep banks where a panel would cut through the ground.
-      const n = Math.round(best / 2.5), heights = [];
-      for (let j = 0; j <= n; j++) heights.push(terrainH(a[0] + tx * best * j / n, a[1] + tz * best * j / n));
-      if (heights.some((y, j) => j && Math.abs(y - heights[j - 1]) > 0.45)) continue;
-      lines.push([h.id, ...line]);
-      obstacles.add(...line, gap - 0.05, h.id + 1);
-      counts[name] = (counts[name] || 0) + 1;
+      for (const line of added) obstacles.add(...line, gap - 0.05, h.id + 1);
     }
   }
   // Only after every street frontage has reserved its driveway, turn its ends into the
   // garden. Use the actual house projection: a post halfway across a facade can't turn in.
-  const fronts = lines.length;
+  const fronts = lines.length, corners = new Map();
   for (const [id, ax, az, bx, bz] of lines.slice()) {
     const length = Math.hypot(bx - ax, bz - az), tx = (bx - ax) / length, tz = (bz - az) / length;
     const nx = -tz, nz = tx, r = dec(C.b[id][7]);
@@ -166,6 +202,7 @@ async function frontGardens(check) {
     }
     function side(x, z, depth, entry) {
       if (!depth) return;
+      corners.set(x + ',' + z, entry ? 2 : 1);
       const start = entry ? ENTRY_WIDTH : 0;
       const line = [x + nx * start, z + nz * start, x + nx * depth, z + nz * depth].map(v => Math.round(v * 100) / 100);
       lines.push([id, ...line, entry ? 2 : 1]);
@@ -174,12 +211,81 @@ async function frontGardens(check) {
     side(ax, az, a, entrance === 1);
     side(bx, bz, b, entrance === 2);
   }
-  const entries = [];
+  // A gate across the opening between the street runs of neighbouring houses (src/landmarks/fence-gates.mjs),
+  // open or shut with its wicket open. A wicket keeps clear of a paved entrance at the other corner; with an
+  // entrance at both corners the opening stays as it is.
+  const free = (x, z, r) => {
+    if (!clearGround(x, z)) return false;
+    let ok = true;
+    COL.near(x, z, r + 0.2, (i, d) => { if (COL.s[i * 6 + 5] !== FENCE_TAG && d < r + COL.s[i * 6 + 4]) ok = false; });
+    obstacles.near(x, z, 1, (i, d) => { if (obstacles.s[i * 6 + 4] < 1 && d < r + obstacles.s[i * 6 + 4]) ok = false; });
+    return ok;
+  };
+  const leafFree = ([hx, hz, ex, ez]) => {
+    for (let j = 0; j <= 6; j++) if (!free(hx + (ex - hx) * j / 6, hz + (ez - hz) * j / 6, 0.3)) return false;
+    return true;
+  };
+  const byRow = new Map();
+  for (const run of runs) byRow.set(run.row, [...byRow.get(run.row) || [], run]);
+  let gates = 0, open = 0;
+  for (const [row, list] of byRow) {
+    const { ax, az, tx, tz, nx, nz, offset } = row, forward = tx * nz - tz * nx > 0;
+    const point = u => [ax + u * tx + offset * nx, az + u * tz + offset * nz].map(v => Math.round(v * 100) / 100);
+    list.sort((p, q) => p.u0 - q.u0);
+    for (let i = 0; i + 1 < list.length; i++) {
+      const p = list[i], q = list[i + 1], w = q.u0 - p.u1;
+      if (p.id === q.id || w < 3 || w > 7.2) continue;
+      const A = point(p.u1), B = point(q.u0), [s, e] = forward ? [A, B] : [B, A];
+      const entry0 = corners.get(s.join(',')) === 2, entry1 = corners.get(e.join(',')) === 2;
+      if (entry0 && entry1) continue;
+      let ok = true;
+      for (let j = 1; j < 12; j++) if (!free(s[0] + (e[0] - s[0]) * j / 12, s[1] + (e[1] - s[1]) * j / 12, 0.35)) ok = false;
+      if (!ok || Math.abs(terrainH(...s) - terrainH(...e)) > 0.45) continue;
+      // Open where a garage stands behind the opening, otherwise as it falls out.
+      const mx = (s[0] + e[0]) / 2, my = (s[1] + e[1]) / 2;
+      const garage = garageAhead(mx, my, forward ? nx : -nx, forward ? nz : -nz, 12);
+      const id = h01(mx, my, 4) < 0.5 ? p.id : q.id;
+      const tries = entry0 || entry1 ? (w >= WITH_WICKET ? [entry0 ? 2 : 0] : [])
+        : w < WITH_WICKET ? [1, 3] : garage ? [1, 3, 0, 2] : h01(mx, my, 5) < 0.5 ? [1, 3, 0, 2] : [0, 2, 1, 3];
+      const flags = tries.find(f => gatePlan([id, ...s, ...e, GATE, f]).leaves.every(leafFree));
+      if (flags === undefined) continue;
+      lines.push([id, ...s, ...e, GATE, flags]);
+      gates++; if (flags & 1) open++;
+    }
+  }
+  const entries = [], gateWays = [];
   if (check) {
     const { wallTop } = await import('/src/buildings/roofs.js');
+    const fenceAt = (px, pz) => {
+      let hit = false;
+      COL.near(px, pz, 0.01, i => {
+        if (COL.s[i * 6 + 5] !== FENCE_TAG) return;
+        const height = wallTop(i) - terrainH(px, pz);
+        if (height > 1 && height < 2.1) hit = true;
+      });
+      return hit;
+    };
+    // A body of radius r passes at (px, pz): no wall, post or leaf nearer.
+    const passes = (px, pz, r) => { let ok = true; COL.near(px, pz, r + 0.5, (i, d) => { if (d < r + COL.s[i * 6 + 4]) ok = false; }); return ok; };
     // Sample the rounded runs against the live player/car collision grid, including both ends.
-    for (const [id, x, z, u, v, side] of lines) {
+    for (const [id, x, z, u, v, side, flags] of lines) {
       const length = Math.hypot(u - x, v - z), n = Math.ceil(length / 0.25);
+      if (side === GATE) {
+        // Every leaf collides, and the way through stays open: the open gate for a car, the open wicket on foot.
+        const { tx, tz, w, leaves } = gatePlan([id, x, z, u, v, side, flags]);
+        for (const [hx, hz, ex, ez] of leaves) for (let j = 0; j <= 4; j++) {
+          const px = hx + (ex - hx) * j / 4, pz = hz + (ez - hz) * j / 4;
+          if (onRoad(px, pz, 0.3) || walkH(px, pz) || inBuilding(px, pz)) throw Error('Obstructed gate at house ' + id);
+          if (!fenceAt(px, pz)) throw Error('Missing gate collision at house ' + id);
+        }
+        const way = flags & 1 ? w / 2 : flags & 2 ? w - WICKET / 2 : WICKET / 2, r = flags & 1 ? 0.95 : 0.45;
+        if (flags & 1 || w >= WITH_WICKET) for (const d of [-0.8, 0, 0.8]) {
+          const px = x + tx * way - tz * d, pz = z + tz * way + tx * d;
+          if (!passes(px, pz, r)) throw Error('Closed way through the gate at house ' + id);
+          gateWays.push([id, px, pz]);
+        }
+        continue;
+      }
       if (side === 2) {
         const tx = (u - x) / length, tz = (v - z) / length;
         for (let s = -1; s <= 1; s += 0.25) {
@@ -193,17 +299,11 @@ async function frontGardens(check) {
       for (let j = 0; j <= n; j++) {
         const px = x + (u - x) * j / n, pz = z + (v - z) * j / n;
         if (onRoad(px, pz, 0.3) || walkH(px, pz) || inBuilding(px, pz) || inParking(px, pz)) throw Error('Obstructed fence at house ' + id);
-        let hit = false;
-        COL.near(px, pz, 0.01, i => {
-          if (COL.s[i * 6 + 5] !== FENCE_TAG) return;
-          const height = wallTop(i) - terrainH(px, pz);
-          if (height > 1 && height < 2) hit = true;
-        });
-        if (!hit) throw Error('Missing fence collision at house ' + id);
+        if (!fenceAt(px, pz)) throw Error('Missing fence collision at house ' + id);
       }
     }
   }
-  return { lines, counts, fronts, entries };
+  return { lines, counts, fronts, entries, gateWays, gates, open };
 }
 
 const warm = process.env.WARM || 'http://127.0.0.1:8771';
@@ -211,20 +311,28 @@ const check = process.argv.includes('--check');
 const res = await fetch(warm + '/__warm/eval', { method: 'POST', body: '(' + frontGardens.toString() + ')(' + check + ')' });
 const { result, error } = await res.json();
 if (!result?.lines.length) throw Error(error || 'No garden fences');
-const { lines, counts, fronts } = result;
+const { lines, counts, fronts, gates, open } = result;
 const file = new URL('../fences.js', import.meta.url);
 const data = '/* Front gardens inferred from citydata.js by tools/fences.mjs: house id, x0, z0, x1, z1 (metres), optional side (1 corner, 2 entrance). */\nwindow.FENCES = ' + JSON.stringify(lines) + ';\n';
 if (check) {
   if (readFileSync(file, 'utf8').replaceAll('\r\n', '\n') !== data) throw Error('Rebuild fences.js');
   const { loadWorld } = await import('../server/world.mjs');
   const world = loadWorld();
-  for (const [id, x, z, u, v] of lines)
-    if (world.walkable((x + u) / 2, (z + v) / 2)) throw Error('Server walks through fence at house ' + id);
+  for (const [id, x, z, u, v, side, flags] of lines) {
+    if (side !== GATE) { if (world.walkable((x + u) / 2, (z + v) / 2)) throw Error('Server walks through fence at house ' + id); continue; }
+    for (const [hx, hz, ex, ez] of gatePlan([id, x, z, u, v, side, flags]).leaves)
+      if (world.walkable((hx + ex) / 2, (hz + ez) / 2)) throw Error('Server walks through gate at house ' + id);
+  }
+  // Bots drive and walk through an open gate; a wicket is too narrow for their margin.
+  for (const [id, x, z] of result.gateWays) if (world.ground(x, z) > -2 && !world.walkable(x, z)) {
+    const g = lines.find(l => l[0] === id && l[5] === GATE && Math.hypot(l[1] - x, l[2] - z) < 8);
+    if (g[6] & 1) throw Error('Server blocks the open gate at house ' + id);
+  }
   for (const [id, x, z] of result.entries)
     if (world.ground(x, z) > -2 && !world.walkable(x, z)) throw Error('Server entrance blocked at house ' + id);
-  // Driveway and footpath on either side of the pickets on Puškina iela.
-  if (!world.walkable(217.425, 705.095) || !world.walkable(204.4, 719.1)) throw Error('Puškina iela access blocked');
+  // The footpath beside the pickets on Puškina iela.
+  if (!world.walkable(204.4, 719.1)) throw Error('Puškina iela access blocked');
 } else writeFileSync(file, data);
-const length = lines.reduce((s, [, x, z, u, v]) => s + Math.hypot(u - x, v - z), 0);
-console.log(fronts, 'front gardens on', Object.keys(counts).length, 'streets,', lines.length - fronts, 'sides,', length.toFixed(0), 'metres');
+const length = lines.reduce((s, [, x, z, u, v, side]) => s + (side === GATE ? 0 : Math.hypot(u - x, v - z)), 0);
+console.log(fronts, 'front gardens on', Object.keys(counts).length, 'streets,', lines.length - fronts - gates, 'sides,', gates, 'gates (' + open, 'open),', length.toFixed(0), 'metres');
 console.log(Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 10));
