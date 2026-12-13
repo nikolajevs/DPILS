@@ -87,8 +87,7 @@
     <div class="step-home" id="stepHome">
       <div class="choices">
         <button class="choice main" id="go" hidden><i class="ch-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z" fill="currentColor" stroke="none"/></svg></i><b>Вернуться в игру</b><span>бой продолжится с того же места</span></button>
-        <button class="choice main" id="chTrain" type="button" disabled><i class="ch-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/></svg></i><b>Тренировка с ботами</b><span>Выберите карту, сложность и время суток</span></button>
-        <button class="choice" id="chOnline" type="button" disabled><i class="ch-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3.5 3.8 3.5 14.2 0 18M12 3c-3.5 3.8-3.5 14.2 0 18"/></svg></i><span class="ch-title"><b>Играть онлайн</b><em class="ch-badge" id="chOnlineBadge" hidden></em></span><span>Новый раунд каждые 30 минут</span></button>
+        <button class="choice main" id="chOnline" type="button" disabled><i class="ch-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3.5 3.8 3.5 14.2 0 18M12 3c-3.5 3.8-3.5 14.2 0 18"/></svg></i><span class="ch-title"><b>Играть онлайн</b><em class="ch-badge" id="chOnlineBadge" hidden></em></span><span>Новый раунд каждые 30 минут</span></button>
       </div>
       <div class="home-player">
         <div class="acct"><i class="acct-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-4 5-5.5 8-5.5s6.5 1.5 8 5.5"/></svg></i><span id="acctState">Аккаунт обязателен: создайте его или войдите, чтобы играть.</span><button class="btn" id="bAuth" type="button">Войти / регистрация</button></div>
@@ -103,12 +102,8 @@
     </div>
     <form class="play lobby" id="play" onsubmit="return false" hidden>
       <div class="step-head">
-        <button class="btn back" id="stepBack" type="button" aria-label="Назад к выбору" title="Назад (Esc)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg></button>
-        <h2 id="stepTitle" class="sr-only" tabindex="-1"></h2>
-        <div class="lobby-modes" role="group" aria-label="Режим игры">
-          <button type="button" data-mode="train">Тренировка</button>
-          <button type="button" data-mode="online">Онлайн</button>
-        </div>
+        <button class="btn back" id="stepBack" type="button" aria-label="В главное меню" title="Назад (Esc)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg></button>
+        <h2 id="stepTitle" tabindex="-1">Играть онлайн</h2>
         <span class="lobby-city">Даугавпилс <b>3D</b></span>
       </div>
       <div class="lobby-grid">
@@ -136,47 +131,23 @@
           <select id="mpChar" hidden></select>
         </section>
         <section class="lobby-side">
-          <div class="step-part lobby-sec" data-for="train">
-            <h3>Параметры боя</h3>
-            <div class="arena-preview">
-              <canvas id="arenaMap" width="360" height="240" aria-hidden="true"></canvas>
-              <label class="lb-field">Карта<select id="trArena"><option value="">Открытый город</option><option value="center" selected>Центр города</option><option value="fortress">Крепость</option><option value="station">Вокзал</option><option value="park">Центральный парк</option><option value="church">Церковная горка</option><option value="pond">Пороховка (пруд)</option><option value="speedway">Спидвей</option><option value="culture">Дворец культуры</option><option value="griva">Грива, левый берег</option></select></label>
-              <span id="arenaInfo"></span>
-            </div>
-            <div class="lb-2col">
-              <label class="lb-field">Боты<select id="trBots"><option>2</option><option>4</option><option selected>6</option><option>8</option><option>12</option><option>16</option><option>24</option><option>32</option><option>48</option><option>63</option></select></label>
-              <div class="lb-field"><span class="lb-l">Сложность</span>
-                <select id="trLevel" hidden><option value="easy">лёгкая</option><option value="normal" selected>средняя</option><option value="hard">трудная</option></select>
-                <div class="seg" id="trLevelSeg" role="radiogroup" aria-label="Сложность ботов">
-                  <button type="button" data-v="easy">Лёгкая</button><button type="button" data-v="normal">Средняя</button><button type="button" data-v="hard">Трудная</button>
-                </div>
-              </div>
-            </div>
-            <div class="lb-field"><span class="lb-l">Время суток</span>
-              <select id="trTime" hidden><option value="auto" selected>авто</option><option value="0">день</option><option value="1">вечер</option><option value="2">ночь</option></select>
-              <div class="seg" id="trTimeSeg" role="radiogroup" aria-label="Время суток">
-                <button type="button" data-v="auto" title="Время идёт само: сутки за 45 минут, с рассветом и закатом — как на сервере">Авто</button><button type="button" data-v="0">День</button><button type="button" data-v="1">Вечер</button><button type="button" data-v="2">Ночь</button>
-              </div>
-            </div>
-          </div>
-          <div class="step-part lobby-sec storm-sec" data-for="online">
+          <div class="lobby-sec storm-sec">
             <h3>Серверы</h3>
             <div class="srv-list" id="srvList" role="radiogroup" aria-label="Серверы" hidden></div>
             <div class="storm-status" id="matchStatus"><i class="storm-pulse" aria-hidden="true"></i><span id="matchStatusText">Проверяем серверы…</span><button type="button" id="pickOpen" hidden></button></div>
           </div>
-          <div class="step-part lobby-sec kit-sec" data-for="online" id="lobbyKit">
+          <div class="lobby-sec kit-sec" id="lobbyKit">
             <div class="kit-head"><h3>Снаряжение</h3><span class="stash-coins" id="lobbyCoins" hidden></span><button class="btn kit-open" title="Склад, магазин и гараж" id="bStashLobby" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9l9-5 9 5v11H3z"/><path d="M7 20v-7h10v7M7 16h10"/></svg><span>Склад<span class="kit-extra">, магазин и гараж</span></span></button></div>
             <div class="kit-row" id="lobbyKitRow"><span class="kit-note">Загружаю склад…</span></div>
           </div>
-          <fieldset class="player step-part lobby-sec" data-for="train online">
+          <fieldset class="player lobby-sec">
             <legend class="sr-only">Игрок</legend>
             <label class="lb-field">Ник<input id="mpName" maxlength="16" autocomplete="off"></label>
             <label class="lb-field" id="mpSpawnRow">Место появления<select id="mpSpawn"></select></label>
           </fieldset>
-          <div class="lobby-team step-part" id="lobbyTeam" data-for="online"><span id="lobbyTeamText"></span><button class="btn" id="bTeamLobby" type="button" disabled>Команда<em class="tm-badge" id="teamBadgeLobby" hidden></em></button></div>
+          <div class="lobby-team" id="lobbyTeam"><span id="lobbyTeamText"></span><button class="btn" id="bTeamLobby" type="button" disabled>Команда<em class="tm-badge" id="teamBadgeLobby" hidden></em></button></div>
           <div class="lobby-launch">
-            <button class="go step-part" id="goTrain" data-for="train" disabled>Начать тренировку</button>
-            <button class="go step-part" id="goPlay" data-for="online" disabled>Играть</button>
+            <button class="go" id="goPlay" disabled>Играть</button>
             <div id="roundWait"></div>
             <div class="mp-msg" id="mpMsg" role="status"></div>
           </div>

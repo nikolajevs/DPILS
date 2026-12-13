@@ -6,19 +6,15 @@ import { lastServer, serverHttp, serverPick, setServerPick } from '../game/serve
 import { STATE } from '../core/state.js';
 import { $, reduceMotion } from '../core/env.js';
 import { TOUCH } from '../render/device.js';
-import { ARENAS } from '../../server/arenas.mjs';
-import { PLACES } from './places.js';
-import { drawArena } from './map.js';
 
-/* ---------- the lobby (src/ui/start.js opens it once a game mode is chosen) ----------
+/* ---------- the online lobby ----------
    The settings of the fight stand beside a live preview of the chosen character: the same ready model the game
    draws (makeAvatar of src/game/avatar.js), idle on a lit pedestal in its own small WebGL scene — a second renderer
    over the city's, created only when the lobby first opens and paused whenever the card is away. The figure turns
    by itself, the pointer turns it by hand, the wheel brings it closer. The four characters are chosen on cards under
    the stage; each card carries a portrait rendered once from its own model (a 2× supersampled shot of the same
-   scene), so the choice is a face, not a name in a list. The hidden selects (#mpChar, #trLevel, #trTime)
-   stay the source of truth: the cards and the segment buttons write them and fire 'change', exactly as the old form
-   did — src/game/mp.js reads them on join without knowing the lobby exists. There are no sides to choose: everybody
+   scene), so the choice is a face, not a name in a list. The cards update #mpChar, which mp.js reads on join.
+   There are no sides to choose: everybody
    fights for himself (the only allies are the own team of the players), so the pedestal ring and the chip over the
    stage are amber, the colour of the free-for-all.
    Every material here is worldSpace: the page lifts all shaders by the terrain height (world/terrain.js), and the
@@ -40,7 +36,7 @@ const IDLE = { speed: 0, yaw: 0, pitch: 0, h: 1.7, air: false, dead: false };
 const SIL = '<svg viewBox="0 0 64 96" aria-hidden="true"><circle cx="32" cy="15" r="11"/><path d="M21 29h22l7 31h-8l-3 33h-7l-2-25h-4l-2 25h-7l-3-33h-8z"/></svg>';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
-let open = false, step = 'train';
+let open = false;
 let renderer = null, scene = null, camera = null, spin = null, ring = null, glow = null;
 let av = null, avKey = '', want = 0, yaw = Math.PI, dist = 4.6, raf = 0, lastT = 0;
 let dragging = false, lastX = 0, idleAt = 0, cardsBuilt = false, shots = null;   // shots: the promise of the portraits, once begun
@@ -310,33 +306,6 @@ for (const group of $('play').querySelectorAll('[role="radiogroup"]')) {
   });
 }
 
-function previewArena() {
-  if (!open || step !== 'train') return;
-  const arena = ARENAS[$('trArena').value], place = PLACES[$('mpSpawn').value];
-  drawArena($('arenaMap'), arena, place);
-  $('arenaInfo').textContent = arena ? 'Радиус арены · ' + arena.r + ' м'
-    : place ? 'Место появления отмечено на карте' : 'Случайное место появления';
-}
-$('trArena').addEventListener('change', previewArena);
-$('mpSpawn').addEventListener('change', previewArena);
-
-/* ---------- the segment buttons over the hidden selects ---------- */
-const painters = [];
-function bindSeg(segId, selId) {
-  const seg = $(segId), sel = $(selId);
-  const buttons = seg.querySelectorAll('button');
-  for (const b of buttons) b.setAttribute('role', 'radio');
-  const paint = () => { for (const b of buttons) checkRadio(b, b.dataset.v === sel.value); };
-  seg.addEventListener('click', e => {
-    const b = e.target.closest('button'); if (!b) return;
-    sel.value = b.dataset.v; sel.dispatchEvent(new Event('change'));
-  });
-  sel.addEventListener('change', paint);
-  painters.push(paint);
-  paint();
-}
-bindSeg('trLevelSeg', 'trLevel');
-bindSeg('trTimeSeg', 'trTime');
 $('mpChar').addEventListener('change', refresh);
 $('lobbyPrev').addEventListener('click', () => cycle(-1));
 $('lobbyNext').addEventListener('click', () => cycle(1));
@@ -460,7 +429,6 @@ setInterval(() => { if (matchLast && !$('start').hidden) paintMatch(); }, 1000);
    (0.4–1 s). The portraits, begun by showChar once the figure stands, are waited for too: taken after the doors had
    opened, their first draws stopped the start card for up to 0.8 s at a time, right when it is clicked. */
 async function warmLobby() {
-  for (const p of painters) p();   // prepareUi restored the selects from localStorage without a 'change'
   buildCards(); ensureRenderer(); if (!renderer) return;
   refresh(); updateTeam();
   const key = curKey();
@@ -524,11 +492,9 @@ new MutationObserver(() => { if (document.body.classList.contains('mp') && fight
   .observe(document.body, { attributes: true, attributeFilter: ['class'] });
 
 /* ---------- open / close (src/ui/start.js) ---------- */
-function openLobby(s) {
-  step = s; open = true;
-  previewArena();
+function openLobby() {
+  open = true;
   idleAt = performance.now();
-  for (const p of painters) p();   // prepareUi restored the selects from localStorage without a 'change'
   buildCards(); ensureRenderer(); refresh(); updateTeam();   // the renderer first: the ring takes its colour, refresh asks for the figure
   if (lost || sleeping) wakeLobby().then(() => { if (av) portraits(); });   // back from a fight: the context first, then the rest of the portraits
   else if (av) portraits();   // back from a fight that cut them short: the rest of the portraits (the same figure asks for nothing)

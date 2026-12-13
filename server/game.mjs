@@ -2,10 +2,9 @@
    (teams.mjs: they spare each other, share the team chat, win the storm and the race together) — with or without an
    arena (a play area whose base points are the spawn points of everybody), with or without bots. On the server (opts.match) the fight is a match of two
    hours — the day of the game — with the door open for its first half hour and the «Шторм» for its last twenty
-   minutes (storm.mjs): the shrinking circle and one life find the winner. Without opts.match (the training in the
-   page) the rounds go to the kill target as before. It knows nothing of the network: a connection is any
-   object with send(string) and close(); the Node server (index.mjs) gives it WebSockets, and the page gives it a local
-   one for the game against bots with no server at all (src/game/local.js). Players move on their own machines (the game
+   minutes (storm.mjs): the shrinking circle and one life find the winner. With MATCH=off the rounds go
+   to the kill target. A connection provides send(string) and close(). The Node server (index.mjs) supplies WebSockets.
+   Players move on their own machines (the game
    limits their speed and keeps them in the arena); the game owns health, shots, kills, scores and respawns. It reads the
    city through `world` (freePath, ground, walkable, buildingAt, stepNade): a shot that would pass through a building does
    not hit, and its tracer stops at the wall. Bullets are real projectiles: they fly at the weapon's muzzle velocity
@@ -46,7 +45,7 @@ function flightSeg(b, s0, dt) {
 export function createGame(opts) {
   const world = opts.world, MODE = 'ffa', NAME = opts.name || 'Даугавпилс', MAX = opts.maxPlayers || R.maxPlayers, BOT_MAX = opts.maxBots || MAX;   // the places are the players' only: the bots have a cap of their own beside them and never take a place (nor show in the page's list of players)
   // the match of the server (storm.mjs): its length (the day of the game), the door of its first half hour, the grace of
-  // a restart; no kill target — the storm of the last twenty minutes decides it. null: the endless rounds of the training
+  // a restart; no kill target — the storm of the last twenty minutes decides it. null: endless rounds (MATCH=off)
   // off: the shift of the schedule — the servers of one process start their matches one after another (index.mjs SERVERS)
   const MATCH = opts.match ? { len: Math.max(60000, +opts.match.len || MATCHC.lenMs), grace: opts.match.graceMs ?? MATCHC.bootGraceMs, off: +opts.match.offset || 0 } : null;
   const WIN = MATCH ? Infinity : opts.win || 20;
@@ -55,7 +54,7 @@ export function createGame(opts) {
   const DAY = opts.day ? { len: Math.max(60000, +opts.day.len || DAY_MS), off: +opts.day.offset || 0 } : null;   // off: the midnight of this server, with its match
   const dayNow = () => DAY && { f: +dayPhase(now(), DAY.len, DAY.off).toFixed(6), len: DAY.len };
   // the light the bots see by (bots.mjs SEE): 1 by day, 0.75 at sunrise and sunset, down to 0.45 at night — the server's
-  // day, or the fixed time of day of the training (opts.light); no clock and none given: the day
+  // day, or fixed light (opts.light); no clock and none given: the day
   const lightNow = () => { if (opts.light != null) return opts.light; if (!DAY) return 1; const s = Math.sin((dayPhase(now(), DAY.len, DAY.off) - 0.25) * 2 * Math.PI); return Math.max(0.45, Math.min(1, 0.75 + s * 1.5)); };
   let nextId = 1, roundOver = false, nextNade = 1, nextBid = 1;
   const nades = new Map(), bullets = new Map(), zones = new Map(), timers = [];   // zones: the smoke screens and the burning patches left by the special grenades
@@ -121,7 +120,7 @@ export function createGame(opts) {
   }
   const sendAll = m => { const s = JSON.stringify(m); for (const p of players.values()) if (p.conn) p.conn.send(s); };
   // the chat feed of the admin panel (opts.onChat, admin.mjs): the players' lines, the team lines, the server's own lines
-  // and the admin's; the page's training passes no feed
+  // and the admin's
   const chatOut = (kind, line) => { if (opts.onChat) try { opts.onChat({ srv: opts.id || 1, kind, ...line }); } catch (e) { /* the feed never breaks the fight */ } };
   const all = m => { sendAll(m); if (m.t === 'chat') chatOut('sys', { text: m.text }); };
   // how long a ban or a mute still holds, for the player's line: minutes, hours, days
@@ -256,7 +255,7 @@ export function createGame(opts) {
     return best;
   }
   // a human who appears (where he chose, by a teammate, at a base): the idle bots round him are sent elsewhere — the
-  // bots were there before him, and the training puts all of them on the field before the player's own join. Only a
+  // bots were there before him. Only a
   // bot out of any fight (no target, no threat and no hit for a few seconds) that no other human stands near enough to
   // watch it go; the pilgrims of the race and the sides of the siege keep their places, and the storm keeps everybody's
   function clearAround(p) {
@@ -420,8 +419,7 @@ export function createGame(opts) {
   }
   // ---- the kit, the stash and the dropped backpack (ECON in combat.mjs, stash.mjs). What a body carries is its own
   // (won, bought, brought from the stash) or lent by the fight (p.issued: the free kit — key → count, spent first, never
-  // dropped and never banked). With the stash a human is lent the rifle and the pistol; without it (the training, a
-  // server with STASH=off) and every bot the full kit of eight guns, as before. A death drops the own things in a
+  // dropped and never banked). With the stash a human is lent the rifle and the pistol; without it (STASH=off) and every bot the full kit of eight guns, as before. A death drops the own things in a
   // backpack where the body fell; leaving the fight alive puts them back into the stash of the account.
   const stash = opts.stash || null;
   const FREE_FULL = { loadout: LOADOUT, pack: PACK }, FREE_SLIM = { loadout: LOADOUT, pack: PACK.map(() => null) };
@@ -996,7 +994,7 @@ export function createGame(opts) {
           if (lb && m.board !== false && validKey(m.key) && ![...players.values()].some(q => q.key === m.key)) { p.key = m.key; const r = lb.identify(m.key, nameBase(m.name), n => !taken(n)); p.name = r.name; p.prof = r.prof; } else p.name = cleanName(m.name);
           p.acct = who ? who.name : ''; p.clan = clanOf(p);
           p.char = cleanChar(m.char); p.joined = true; p.joinedAt = t0; players.set(p.id, p);
-          newKit(p); if (stash && p.acct) { wearKit(p, stash.take(p.acct)); p.car = stash.car(p.acct); } else if (!stash && isCarKind(m.car)) p.car = m.car;   // no stash (the training in the page): the car the page names   // the free kit, and over it the kit the player put together in the lobby, out of his stash; p.car: the car of the garage chosen for the fight (it stays in the garage — the driving of the cars takes it from here)
+          newKit(p); if (stash && p.acct) { wearKit(p, stash.take(p.acct)); p.car = stash.car(p.acct); } else if (!stash && isCarKind(m.car)) p.car = m.car;   // Servers with STASH=off accept a valid car from the client.
           send(p, { t: 'hello', mode: MODE, id: p.id, car: p.car || undefined, cars: [...cars.values()].map(carPub), server: NAME, srv: opts.id || 1, name: p.name, win: WIN, clan: p.clan || undefined, now: now(), arena: arenaPub(fieldArena()), holy: holyPublic() || undefined, siege: siegePublic() || undefined, mySide: p.siege || undefined, rules: { hp: R.hp, range: R.range }, day: dayNow() || undefined, board: board(), items: [...items.values()].filter(i => i.active).map(i => ({ id: i.id, kind: i.kind, w: i.w, x: i.x, z: i.z })), zones: [...zones.values()].map(z => ({ ...zoneMsg(z), left: Math.max(0, z.until - now()) })), bags: [...bags.values()].map(bagMsg), cargo: cargoMsg(), marks: marks(), attach: Object.fromEntries([...players.values()].map(q => [q.id, q.attach])), match: matchPublic() || undefined, storm: stormPublic() || undefined });
           const mate = besideMate(p);   // a team appears together: next to a living teammate (in an arena the base decides)
           if (stormFight()) { const [sx, sz, syaw] = mate || stormSpawnPoint(); spawn(p, sx, sz, syaw, true); }   // a join in the storm appears inside the circle

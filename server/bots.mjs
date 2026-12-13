@@ -1,5 +1,4 @@
-/* The training bots: players of the game with no connection, run by the server (or by the page, in the game against
-   bots). Every bot sees what a player could see (an enemy within its sight and no house between), turns to it at the
+/* Bots run on the server as players without a connection. Every bot sees what a player could see (an enemy within its sight and no house between), turns to it at the
    speed of its level, waits its reaction time, and fires in bursts with the error of its level; the server then judges
    its shots as it judges everybody's. It walks to waypoints round the arena, goes round houses and keeps out of the water.
    Each bot is born with a favourite gun (a role) and fights by it: a shotgunner rushes in, a sniper holds the far side
@@ -14,7 +13,7 @@
    for a body that runs or shoots, slower for one that crouches or holds still, in the dark, half behind a wall or in
    the leaves (foliage.mjs: a bush, a hedge, a crown, the woods hide without stopping a bullet). A half-noticed shape
    makes it stop and look; a shot or running feet it hears turn it round. Roaming, it glances about. A marksman climbs a
-   fire ladder (ladders.js at the root, the page's own list in the training) onto a flat roof, holds its edge crouched
+   fire ladder (ladders.js at the root) onto a flat roof, holds its edge crouched
    for a while and climbs down; and a bot of the normal and hard levels fires the RG-6 grenade launcher at an enemy on
    a roof, in a bunch, sitting still or gone behind cover — aimed by the launcher's own flight. */
 import { AMMO_BOX, FALL, GL, HIT, INV, NADE, NADE_STEP, NAPALM, SIEGE, SMOKE, ammoKey, bulletDrop, fireHeat, smokeCore, smokeDepth } from './combat.mjs';
@@ -361,7 +360,7 @@ export function createBrain(g) {
   const safeReload = (p, now) => { if (g.reload && p.reloadDone <= now && p.mag[p.wep] < g.WEAPONS[p.wep].mag * 0.4 && spare(p, p.wep) > 0) g.reload(p, p.wep, now); };
 
   // ---- the fire ladders and the roofs ----
-  // world.ladders: the page's own list in the training (src/game/local.js), ladders.js on the server (server/world.mjs).
+  // world.ladders comes from ladders.js (server/world.mjs).
   // The flat roofs only, in cells of 64 m, each with the house behind its top (the roof a bot walks on)
   let LADS = null, ladSrc = null;
   function ladders() {

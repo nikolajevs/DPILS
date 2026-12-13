@@ -161,7 +161,7 @@ if (COARSE) {
 }
 
 /* ---------- the whole screen, held sideways ----------
-   A phone fights without the bars of the browser: the tap on «Тренироваться» or «Играть» of the start card (a gesture
+   A phone fights without the bars of the browser: the tap on «Играть» of the start card (a gesture
    of the user, as the Fullscreen API wants) asks for the whole screen and then locks it sideways — Chrome on Android
    locks the orientation only in the full screen. Leaving the fight unlocks the orientation, the screen stays whole.
    iPhone Safari has no full screen for a page: there the game opens without the address bar from the home screen
@@ -209,7 +209,7 @@ if (COARSE) {
   doc.addEventListener('fullscreenchange', showFull); doc.addEventListener('webkitfullscreenchange', showFull);
   showFull();
 
-  for (const id of ['goTrain', 'goPlay']) { const b = doc.getElementById(id); if (b) b.addEventListener('click', whole); }
+  doc.getElementById('goPlay')?.addEventListener('click', whole);
   let inFight = false;
   new MutationObserver(() => {
     const now = doc.body.classList.contains('mp');

@@ -17,7 +17,7 @@ import { addLine } from '../game/chat.js';
    free-for-all and the storm, the tag before the nick. */
 const $ = id => document.getElementById(id);
 const panel = $('teamPanel'), body = $('teamBody'), toasts = $('teamToasts');
-const WHERE = { lobby: 'в лобби', train: 'на тренировке', game: 'в бою', storm: 'в шторме' };
+const WHERE = { lobby: 'в лобби', game: 'в бою', storm: 'в шторме' };
 const inGame = () => document.body.classList.contains('mp');
 const plural = (n, one, few, many) => { const a = n % 10, b = n % 100; return n + ' ' + (a === 1 && b !== 11 ? one : a >= 2 && a <= 4 && (b < 12 || b > 14) ? few : many); };
 // a small builder: h('b', { class: 'x', onclick }, 'text', child…) — the text of the players goes in as text, never as markup

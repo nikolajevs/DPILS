@@ -1,5 +1,4 @@
 import { $ } from '../core/env.js';
-import { STATE } from '../core/state.js';
 import { serverHttp, serverReady } from './server.js';
 import { account, playerKey } from './identity.js';
 import { CARS, ECON, INV, LOADOUT, WEAPONS as WSRV, cleanKit, isCarKey, kitCounts } from '../../server/combat.mjs';
@@ -259,7 +258,6 @@ function paintGarage() {
     + '<div class="gar-list">' + list + '<p class="sk-note">Машина не теряется: при гибели она остаётся в гараже. В бою выбранная машина ждёт у точки появления: E — сесть, T — вид сзади или из салона.</p></div></div>';
 }
 function paint() {
-  STATE.kitCar = V ? (V.kit.car && V.items[V.kit.car] ? V.kit.car : '') : undefined;   // the car the training takes (mp.js join): the kit's, none if the kit has none, undefined while the stash is unknown
   coinsEl.innerHTML = V ? COIN + '<b>' + fmt(V.coins) + '</b> Ls' : '';
   for (const b of $('stashTabs').children) { const on = b.dataset.tab === tab; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; }
   body.setAttribute('aria-labelledby', 'stash-' + tab);

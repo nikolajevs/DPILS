@@ -86,7 +86,7 @@ const loading = {
     const v = step.a + (step.b - step.a) * Math.max(0, Math.min(1, f));
     if (v > shown) move([[0.25, v]]);
   },
-  /** Finish the bar before the ready event shows the mode picker. */
+  /** Finish the bar before the ready event shows the main menu. */
   async done() {
     finishStep(); ticking = false; move([[0.35, 1]], true); percent(1, true);
     if (anim) await anim.finished;

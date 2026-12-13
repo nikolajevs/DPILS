@@ -32,7 +32,7 @@ import { BATCH, TERRAIN_MARGIN, batchStatic } from './render/batch.js';
 import { RELEASE, releaseCanvases } from './render/release.js';
 import { SHRINK, shrinkCanvases } from './render/shrink.js';
 import { splitBigMeshes } from './render/chunks.js';
-import { GFX, QUALITY, TIMES, applyGfx, dayInfo, gfxState, relight, setCycle, setGfx, setQuality, setTime, setTimePref, timePref } from './render/lighting.js';
+import { GFX, QUALITY, TIMES, applyGfx, dayInfo, gfxState, relight, setCycle, setGfx, setQuality, setTime } from './render/lighting.js';
 import { P } from './game/player.js';
 import './ui/places.js';
 import { TX, buildTransit, setClock } from './transit/transit.js';
@@ -114,8 +114,7 @@ const step = (key, text, share = 1, reported = false) => {
     let modelsF = 0, modelsStep = false;
     const models = loadModels(f => { modelsF = f; if (modelsStep) loading.part(f); });
     await step('materials', 'Рисую фасады и крыши…'); await makeMaterials(); STATE.goldGB = new GB(false); await rest();
-    // time of day: the choice of the training, kept in the browser; «авто» (and the first visit) — the day of the server's clock
-    setTimePref(timePref(), true); await rest();
+    setCycle(); await rest();
     applyGfx(true);   // the level and the player's own choices (src/render/lighting.js): the city is compiled with its shadows
     await terrainInit();
     await step('ground', 'Заливаю Даугаву и озёра…'); await buildGround();
@@ -160,7 +159,7 @@ const step = (key, text, share = 1, reported = false) => {
     if (wLeft.size) console.error(`loading bar: weights in W (src/main.js) that no step took: ${[...wLeft].join(', ')}`);
     await loading.done();
     if (document.body.classList.contains('mp')) $('view').classList.add('shown');   // the city fades in only in a fight; src/ui/startfx.js owns the rule
-    enablePlay(); $('chTrain').focus();
+    enablePlay();
     window.__city = { PERF, ambProbe, ambStatus, statEvent, statsOf, MP, STATE, storm: stormState, SB, SHV, TX, treeStats: LIDAR_STATS, parking: PSTAT, series: SER_STAT, gubisce: GUB_STAT, setClock, P, setTime, setCycle, dayInfo, showTime: t => (/^h/i.test(String(t)) ? setCycle(+String(t).slice(1) / 24, Infinity) : setTime(+t)), fortPoint, walkLift, terrainH, setNight: on => setTime(on ? 2 : 0), setQuality, GFX, gfx: gfxState, setGfx, scene, renderer, camera, renderFrame, U, PP, TIMES, QUALITY, GPU, probeState, mirror: MIRROR, mirrorCity: MIRROR_CITY, staticWorld: STATIC_WORLD, batch: BATCH, release: RELEASE, shrink: SHRINK, lobby: lobbyState, stash: stashState, garage: garageState, ladders: LSTAT, rainCover: RAIN_COVER };
   } catch (e) { console.error(e); loading.fail('Ошибка при сборке города: ' + e.message); }
 })();
