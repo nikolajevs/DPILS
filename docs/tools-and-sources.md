@@ -8,6 +8,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
+| Codex | codex/remove-training-01a26e | Убрать режим тренировки, оставить сетевую игру | index.html, src/{ui,game,main.js,style.css}, server/{social.mjs,admin.html}, tools, docs, README.md |
 
 ## Автономный цикл улучшений
 
