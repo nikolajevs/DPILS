@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { makePhysics } from './physics.mjs';
 import { foliageFromData } from './foliage.mjs';
 import { footprintHoles } from '../src/buildings/passage-holes.mjs';
+import { GATE, gatePlan } from '../src/landmarks/fence-gates.mjs';
 import { SegGrid } from '../src/core/seg-grid.mjs';
 import { detailAt, detailTiles, terrainDetail, terrainHeights } from '../src/world/terrain-code.mjs';
 import { waterAtRaster, waterRaster } from '../src/world/water-mask.mjs';
@@ -65,8 +66,14 @@ export function loadWorld() {
   const foliage = foliageFromData(C, glob('lidar-trees.js', 'LIDAR_TREES'), glob('parks.js', 'PARKS'), ground);
   // Openwork garden fences (src/landmarks/fences.js). Keep bots and spawn points clear of the
   // panels, leaving the gaps between them open. They have no roof or opaque building footprint.
+  // A gate: its leaves, shut across the opening or turned into the yard, and the post of its wicket.
   const fences = new SegGrid(20);
-  for (const [, ax, az, bx, bz] of glob('fences.js', 'FENCES') || []) fences.add(ax, az, bx, bz, 0, 0);
+  for (const g of glob('fences.js', 'FENCES') || []) {
+    if (g[5] !== GATE) { fences.add(g[1], g[2], g[3], g[4], 0, 0); continue; }
+    const { posts, leaves } = gatePlan(g);
+    for (const [x, z] of posts) fences.add(x, z, x, z, 0, 0);
+    for (const [hx, hz, ex, ez] of leaves) fences.add(hx, hz, ex, ez, 0, 0);
+  }
   // The solid things in the yards of the private houses (src/landmarks/gardens.js, gardens.js): greenhouses, woodpiles,
   // rain barrels, kennels, compost boxes, each a capsule along its long side, and the posts of the clotheslines. The
   // beds and the gravel drives are walked over. Bullets pass them, as they pass the fences.

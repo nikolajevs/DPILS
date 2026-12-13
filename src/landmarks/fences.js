@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { box } from '../core/geometry.js';
 import { due, pause } from '../core/pause.js';
 import { PB, hb, pick, rnd, sh } from '../core/util.js';
+import { STATE } from '../core/state.js';
 import { wallTopSet } from '../buildings/roofs.js';
 import { mkCanvas, toTex } from '../render/textures.js';
 import { COL } from '../world/data.js';
@@ -9,19 +10,26 @@ import { groundSurf } from '../world/ground.js';
 import { terrainH } from '../world/terrain.js';
 import { LMB } from './core.js';
 import { lmStd } from './index.js';
+import { GATE, gatePlan } from './fence-gates.mjs';
 
 // Front gardens, from tools/fences.mjs. Street and side panels of the same house share
-// their finish and corner posts. One cutout atlas for all three kinds.
+// their finish and corner posts, its gate between the neighbours too. One cutout atlas for all three kinds,
+// with a white strip at its foot for the posts, piers, plinths and frames: the whole fence of a house is in one
+// tile mesh of TILE metres, drawn as far as the far things of the yards (fencesLod, from updateLod in post.js).
 const WOOD = PB(['#b28b60', '#996544', '#8e9883', '#874533', '#d2c4a4', '#856149', '#809393']);
 const IRON = PB(['#4d595b', '#40594c', '#574942', '#41484f']);
 const STONE = PB(['#a9a599', '#b6a384', '#a8a39c']);
 const MAIL = PB(['#384a40', '#844132', '#44515d']);
 const SLOT = hb('#232321'), FENCE_TAG = 8;   // COL tag, also used to skip old runs in tools/fences.mjs
+const GATE_TAG = 9;   // COL tag of the gate leaves and posts: a gravel drive of tools/gardens-page.mjs runs through a gate
+const LATCH = hb('#2a2a28');
 const ENTRY_WIDTH = 2.2;   // between post centres, including the paved threshold
 const BASE = -0.5;         // extend through the depth grid beneath the grass on slopes
+const ROW = 320, ATLAS_H = 1024;   // three rows of panels over a white strip of 64 px (the bottom row of every mip level)
+const WHITE_V = 0.5 / ATLAS_H, TILE = 400;
 
 function panels() {
-  const cv = mkCanvas(512, 960), g = cv.getContext('2d');
+  const cv = mkCanvas(512, ATLAS_H), g = cv.getContext('2d');
   // Draw a pale board, tinted at its vertices, with bevels, grain and fixing heads.
   function board(w, h, seed, horizontal = false) {
     g.beginPath(); g.rect(0, 0, w, h); g.clip();
@@ -72,22 +80,56 @@ function panels() {
     wash.addColorStop(0, 'rgba(42,36,26,0)'); wash.addColorStop(1, 'rgba(42,36,26,0.36)');
     g.fillStyle = wash; g.fillRect(0, y - 110, 512, 110);
   }
+  g.globalCompositeOperation = 'source-over';
+  g.fillStyle = '#fff'; g.fillRect(0, 3 * ROW, 512, ATLAS_H - 3 * ROW);
   return toTex(cv, true, false);
 }
 
-async function lmFences(K) {
-  // The bays by tiles of 800 m: culled one by one, and batched (src/render/batch.js) as the yards of
-  // src/landmarks/gardens.js are, so the two share the batched program of this material.
-  const G = K.plain, BAYS = new Map();
-  const baysAt = (x, z) => { const k = Math.floor(x / 800) * 4096 + Math.floor(z / 800); let b = BAYS.get(k); if (!b) BAYS.set(k, b = new LMB()); return b; };
-  for (const [id, ax, az, bx, bz, side] of window.FENCES) {
+// the tiles: { x0, z0, b: LMB while building, m: the mesh, on }
+const TILES = new Map();
+const tileOf = (x, z) => {
+  const i = Math.floor(x / TILE), j = Math.floor(z / TILE), k = (i + 2000) * 4096 + j + 2000;
+  let t = TILES.get(k); if (!t) TILES.set(k, t = { x0: i * TILE, z0: j * TILE, b: new LMB(), m: null, on: true });
+  return t.b;
+};
+// shows the tiles nearer than r to the eye at (x, z), h above the ground (counted half)
+function fencesLod(x, z, h, r) {
+  for (const t of TILES.values()) {
+    if (!t.m) continue;
+    const dx = Math.max(t.x0 - x, 0, x - t.x0 - TILE), dz = Math.max(t.z0 - z, 0, z - t.z0 - TILE), on = Math.hypot(dx, dz, h * 0.5) < r;
+    if (on !== t.on) { t.on = on; t.m.visible = on; STATE.shadowDirty = true; }
+  }
+}
+// box() and polyA() of the plain geometry, drawn into a tile on the white strip of the atlas
+const plain = T => ({
+  vert(x, y, z, nx, ny, nz, c) { if (STATE.GBC) y += STATE.GBC(x, y, z); const k = T.p.length / 3; T.p.push(x, y, z); T.n.push(nx, ny, nz); T.t.push(0.5, WHITE_V); T.c.push(c[0] / 255, c[1] / 255, c[2] / 255); T.l.push(0); return k; },
+  tri(a, b, c) { T.i.push(a, b, c); }
+});
+
+async function lmFences() {
+  // The tiles are culled one by one, and batched (src/render/batch.js) as the yards of src/landmarks/gardens.js
+  // are, so the two share the batched program of this material. T: the tile of the fence being drawn, G: its plain.
+  let T = null, G = null;
+  // The finish of one house: pickets, boards or iron bars, the paint, the piers and the height.
+  const finish = id => {
+    const kind = Math.floor(rnd(id, 1) * 3), iron = kind === 2;
+    const top = 1 - kind * ROW / ATLAS_H, bottom = top - ROW / ATLAS_H;
+    return { kind, iron, top, bottom, colour: pick(iron ? IRON : WOOD, id, 2), pier: pick(STONE, id, 3), h: [1.32, 1.52, 1.43][kind] + rnd(id, 4) * 0.16 };
+  };
+  const pierAt = (x, z, tx, tz, f) => {
+    box(G, x, z, tx, tz, 0.115, 0.115, BASE, f.h + 0.055, f.pier);
+    box(G, x, z, tx, tz, 0.141, 0.141, f.h + 0.055, f.h + 0.12, sh(f.pier, 0.76));
+  };
+  const solid = (x0, z0, x1, z1, r, top, tag) => { const k = COL.s.length / 6; COL.add(x0, z0, x1, z1, r, tag); wallTopSet(k, k + 1, terrainH((x0 + x1) / 2, (z0 + z1) / 2) + top); };
+  const mailed = new Set();
+  for (const g of window.FENCES) {
+    const [id, ax, az, bx, bz, side] = g;
     if (due()) await pause();
+    T = tileOf(ax, az); G = plain(T);
+    if (side === GATE) { gate(g); continue; }
     const length = Math.hypot(bx - ax, bz - az), tx = (bx - ax) / length, tz = (bz - az) / length;
     const count = Math.round(length / 2.5), w = length / count;
-    const kind = Math.floor(rnd(id, 1) * 3), iron = kind === 2;
-    const colour = pick(iron ? IRON : WOOD, id, 2), pier = pick(STONE, id, 3);
-    const h = [1.32, 1.52, 1.43][kind] + rnd(id, 4) * 0.16;
-    const top = 1 - kind / 3, bottom = top - 1 / 3;
+    const { iron, colour, pier, h, top, bottom } = finish(id);
     const uv = [0, bottom, 1, bottom, 1, top, 0, top];
     let x = ax, z = az;
     for (let i = 0; i <= count; i++) {
@@ -101,11 +143,9 @@ async function lmFences(K) {
       const u = ax + tx * w * (i + 1), v = az + tz * w * (i + 1);
       const foot = iron ? 0.11 : 0.055;
       if (iron) box(G, (x + u) / 2, (z + v) / 2, tx, tz, w / 2, 0.075, BASE, 0.17, sh(pier, 0.85));
-      baysAt(x, z).q([x, foot, z], [u, foot, v], [u, h, v], [x, h, z], [tz, 0, -tx], uv, colour);
+      T.q([x, foot, z], [u, foot, v], [u, h, v], [x, h, z], [tz, 0, -tx], uv, colour);
       // One finite-height collision per bay follows the terrain under the posts.
-      const k = COL.s.length / 6;
-      COL.add(x, z, u, v, 0.09, FENCE_TAG);
-      wallTopSet(k, k + 1, terrainH((x + u) / 2, (z + v) / 2) + h);
+      solid(x, z, u, v, 0.09, h, FENCE_TAG);
       x = u; z = v;
     }
     // Three paving slabs cross the opening between the corner and the first side post.
@@ -116,16 +156,36 @@ async function lmFences(K) {
       for (const s of [-0.64, 0, 0.64])
         box(G, cx - tz * s, cz + tx * s, tx, tz, 0.58, 0.3, BASE, level, sh(pier, 0.68 + s * 0.04));
     }
-    // A letter box on the street face of one gatepost.
-    if (!side && rnd(id, 5) < 0.65) {
+    // A letter box on the street face of one gatepost, one to a house.
+    if (!side && !mailed.has(id) && rnd(id, 5) < 0.65) {
+      mailed.add(id);
       const paint = pick(MAIL, id, 6);
       box(G, ax + tz * 0.17, az - tx * 0.17, tx, tz, 0.17, 0.06, 0.89, 1.2, paint);
       box(G, ax + tz * 0.235, az - tx * 0.235, tx, tz, 0.13, 0.01, 1.11, 1.14, SLOT);
       box(G, ax + tz * 0.18, az - tx * 0.18, tx, tz, 0.19, 0.08, 1.2, 1.23, sh(paint, 1.2));
     }
   }
+  // A gate in the finish of its house between the end posts of two street runs (src/landmarks/fence-gates.mjs):
+  // a pier between the gate and its wicket, and leaves of the same infill in a frame, shut or turned into the yard.
+  function gate(g) {
+    const f = finish(g[0]), { tx, tz, posts, leaves } = gatePlan(g), lh = f.h + 0.04, frame = f.iron ? sh(f.colour, 0.9) : sh(f.colour, 0.78);
+    for (const [x, z] of posts) { pierAt(x, z, tx, tz, f); solid(x, z, x, z, 0.12, f.h, GATE_TAG); }
+    for (const [hx, hz, ex, ez, wicket] of leaves) {
+      const L = Math.hypot(ex - hx, ez - hz), ux = (ex - hx) / L, uz = (ez - hz) / L, mx = (hx + ex) / 2, mz = (hz + ez) / 2;
+      const foot = f.iron ? 0.13 : 0.1, span = Math.min(1, L / 2.5), uv = [0, f.bottom, span, f.bottom, span, f.top, 0, f.top];
+      T.q([hx, foot, hz], [ex, foot, ez], [ex, lh, ez], [hx, lh, hz], [uz, 0, -ux], uv, f.colour);
+      // the frame: two stiles and a rail top and bottom, on the yard face of a wooden leaf
+      const back = f.iron ? 0 : 0.035, bx = -uz * back, bz = ux * back;
+      for (const s of [0.035, L - 0.035]) box(G, hx + ux * s + bx, hz + uz * s + bz, ux, uz, 0.035, 0.025, foot - 0.02, lh, frame);
+      for (const y of f.iron ? [foot, lh - 0.05] : [0.24, lh - 0.22]) box(G, mx + bx, mz + bz, ux, uz, L / 2 - 0.03, 0.022, y, y + 0.06, frame);
+      // the hinges on the post side and a latch or handle at the free end
+      for (const y of [0.32, lh - 0.3]) box(G, hx + ux * 0.07, hz + uz * 0.07, ux, uz, 0.08, 0.035, y, y + 0.035, LATCH);
+      box(G, ex - ux * 0.09, ez - uz * 0.09, ux, uz, 0.025, 0.06, wicket ? 1.0 : 1.05, wicket ? 1.12 : 1.13, LATCH);
+      solid(hx, hz, ex, ez, 0.06, lh, GATE_TAG);
+    }
+  }
   const mat = lmStd({ map: panels(), vertexColors: true, side: THREE.DoubleSide, alphaTest: 0.45, roughness: 0.82 }, 'garden-fences');
-  for (const b of BAYS.values()) b.mesh(mat);
+  for (const t of TILES.values()) { t.m = t.b.mesh(mat); t.b = null; if (t.m) t.m.name = 'fences'; }
 }
 
-export { ENTRY_WIDTH, FENCE_TAG, lmFences };
+export { ENTRY_WIDTH, FENCE_TAG, GATE_TAG, fencesLod, lmFences };

@@ -15,9 +15,10 @@ async function frontGardens(check) {
   const { terrainH } = await import('/src/world/terrain.js');
   const { treeTiles } = await import('/src/world/trees.js');
   const { inParking } = await import('/src/landmarks/parking.js');
-  const { ENTRY_WIDTH, FENCE_TAG } = await import('/src/landmarks/fences.js');
+  const { ENTRY_WIDTH, FENCE_TAG, GATE_TAG } = await import('/src/landmarks/fences.js');
+  const ours = tag => tag === FENCE_TAG || tag === GATE_TAG;   // the previous bake of these fences and gates
   const { GATE, WICKET, WITH_WICKET, gatePlan, h01 } = await import('/src/landmarks/fence-gates.mjs');
-  if (!ENTRY_WIDTH || !FENCE_TAG) throw Error('Reload the city in tools/warm.mjs first');
+  if (!ENTRY_WIDTH || !FENCE_TAG || !GATE_TAG) throw Error('Reload the city in tools/warm.mjs first');
   const { fortIn } = await import('/src/fortress/index.js');
 
   // The streets with sidewalks: primary to residential, named or not. The fence line sits on the verge
@@ -100,7 +101,7 @@ async function frontGardens(check) {
     // Ignore the previous bake of these fences when rebuilding, and the own wall.
     COL.near(x, z, 2, (i, d) => {
       const s = COL.s, o = i * 6;
-      if (s[o + 5] === FENCE_TAG || d >= 1.65 + s[o + 4]) return;
+      if (ours(s[o + 5]) || d >= 1.65 + s[o + 4]) return;
       if (own && edge((s[o] + s[o + 2]) / 2, (s[o + 1] + s[o + 3]) / 2, own) < 0.05) return;
       free = false;
     });
@@ -217,7 +218,7 @@ async function frontGardens(check) {
   const free = (x, z, r) => {
     if (!clearGround(x, z)) return false;
     let ok = true;
-    COL.near(x, z, r + 0.2, (i, d) => { if (COL.s[i * 6 + 5] !== FENCE_TAG && d < r + COL.s[i * 6 + 4]) ok = false; });
+    COL.near(x, z, r + 0.2, (i, d) => { if (!ours(COL.s[i * 6 + 5]) && d < r + COL.s[i * 6 + 4]) ok = false; });
     obstacles.near(x, z, 1, (i, d) => { if (obstacles.s[i * 6 + 4] < 1 && d < r + obstacles.s[i * 6 + 4]) ok = false; });
     return ok;
   };
@@ -259,7 +260,7 @@ async function frontGardens(check) {
     const fenceAt = (px, pz) => {
       let hit = false;
       COL.near(px, pz, 0.01, i => {
-        if (COL.s[i * 6 + 5] !== FENCE_TAG) return;
+        if (!ours(COL.s[i * 6 + 5])) return;
         const height = wallTop(i) - terrainH(px, pz);
         if (height > 1 && height < 2.1) hit = true;
       });
@@ -313,7 +314,7 @@ const { result, error } = await res.json();
 if (!result?.lines.length) throw Error(error || 'No garden fences');
 const { lines, counts, fronts, gates, open } = result;
 const file = new URL('../fences.js', import.meta.url);
-const data = '/* Front gardens inferred from citydata.js by tools/fences.mjs: house id, x0, z0, x1, z1 (metres), optional side (1 corner, 2 entrance). */\nwindow.FENCES = ' + JSON.stringify(lines) + ';\n';
+const data = '/* Front gardens inferred from citydata.js by tools/fences.mjs: house id, x0, z0, x1, z1 (metres), optional side (1 corner, 2 entrance; 3 a gate between neighbours with flags 1 open, 2 wicket at x1). */\nwindow.FENCES = ' + JSON.stringify(lines) + ';\n';
 if (check) {
   if (readFileSync(file, 'utf8').replaceAll('\r\n', '\n') !== data) throw Error('Rebuild fences.js');
   const { loadWorld } = await import('../server/world.mjs');
