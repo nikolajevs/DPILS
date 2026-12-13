@@ -1,7 +1,7 @@
 import { C } from '../core/env.js';
 import { dec } from '../core/util.js';
 import { RB, rbLocal, rbOnLine } from './bridge-railway.js';
-import { terrainH, waterLevel } from './terrain.js';   // a cycle: used at run time only
+import { railEndH, terrainH, waterLevel } from './terrain.js';   // a cycle: used at run time only
 
 /* ---------- the ground at both ends of the railway bridge ----------
    The bridge is level (src/world/bridge-railway.js). The terrain model (20 m grid) put its south-west end at 3.9 m, its
@@ -17,8 +17,7 @@ import { terrainH, waterLevel } from './terrain.js';   // a cycle: used at run t
      pier, under the girders, only 1 : 4 (grass verges up to the walls). Behind the abutment (s < 0, d −10.4 … 3.9) the
      embankment keeps its height; past the ends of the abutment it runs down to the road 1 : 1.5.
    - The embankment at the north-east end: the rails leave the bridge at RB.H, hold it past the wings of the abutment
-     and fall at 4 % (the knee rounded over 15 m) to the profile the model gives them, before the bridge over Daugavas
-     iela 117 m on. A crest of 3.2 m each side of the track, the fill between the wings of the abutment (s 282 … 293.6,
+     and join the next span over Daugavas iela 117 m on. A crest of 3.2 m each side of the track, the fill between the wings of the abutment (s 282 … 293.6,
      d −10.6 … 3.3) and the platform beside the track behind it where the booth stands (OSM embankment 1165130417:
      d down to −18 for s 293.6 … 326) are raised to that profile, with slopes of 1 : 1.5 down to the ground. In front of
      the face of the abutment the bank falls to the river 1 : 1.1 (12 m from the rails to the water in the lidar; the
@@ -26,7 +25,10 @@ import { terrainH, waterLevel } from './terrain.js';   // a cycle: used at run t
      (a node of the grid) exactly to RB.H. */
 const RP = { ok: false };
 const SW = { HALF: 4.2, SLOPE: 1.5, UNDER: 4, GRADE: 0.07, KNEE: 12, FLAT: 12, RMAX: 100, EMB: 0.3 };
-const NE = { BANK: [250, -17, 14], FALL: 1.1, W: 3.2, SLOPE: 1.5, T0: 14, GRADE: 0.04, KNEE: 15, LEN: 117, PLAT: [293.6, 326, -18, 0], FILL: [281.5, 293.6, -10.6, 3.3], STEP: 0.5 };
+const NE = { BANK: [250, -17, 14], FALL: 1.1, W: 3.2, SLOPE: 1.5, T0: 14, LEN: 117, PLAT: [293.6, 326, -18, 0], FILL: [281.5, 293.6, -10.6, 3.3], STEP: 0.5 };
+// The railway over Daugavas iela, with the next track joint towards the fortress.
+const DAUG = { west: [-2458.5, 231.9], east: [-2436.5, 214.1], joint: [-2414.3, 192.5] };
+const onDaugavas = p => p.length === 4 && Math.hypot(p[0] - DAUG.west[0], p[1] - DAUG.west[1]) < 0.1;
 const knee = (u, k) => u <= 0 ? 0 : u < k ? u * u / (2 * k) : u - k / 2;
 // distance from (s, d) to a rectangle [s0, s1] × [d0, d1] of the bridge frame
 const rectDist = (s, d, [s0, s1, d0, d1]) => Math.hypot(Math.max(0, s0 - s, s - s1), Math.max(0, d0 - d, d - d1));
@@ -92,9 +94,12 @@ function nePatch() {
   const n = line.length >> 1, cum = [0]; for (let i = 1; i < n; i++) cum.push(cum[i - 1] + Math.hypot(line[2 * i] - line[2 * i - 2], line[2 * i + 1] - line[2 * i - 1]));
   const LEN = Math.min(NE.LEN, cum[n - 1]);
   const at = t => { let i = 0; while (i < n - 2 && cum[i + 1] < t) i++; const f = Math.max(0, Math.min(1, (t - cum[i]) / (cum[i + 1] - cum[i]))); return [line[2 * i] + (line[2 * i + 2] - line[2 * i]) * f, line[2 * i + 1] + (line[2 * i + 3] - line[2 * i + 1]) * f]; };
-  // the profile of the rails: level at RB.H past the abutment, then down to the profile of the model
+  // The fortress plateau is levelled after terrainRails. Recover the same two rail heights
+  // streets.js uses for the span, or both tracks end four metres below its deck.
+  const [ex, ez] = DAUG.east, dx = DAUG.joint[0] - ex, dz = DAUG.joint[1] - ez, dl = Math.hypot(dx, dz);
+  const east = railEndH(ex, ez) ?? RB.H, west = Math.max(RB.H, east - 0.012 * Math.hypot(ex - DAUG.west[0], ez - DAUG.west[1]));
   const M = Math.ceil(LEN), R = new Float32Array(M + 1);
-  for (let k = 0; k <= M; k++) { const [x, z] = at(Math.min(k, LEN)); R[k] = Math.max(terrainH(x, z), RB.H - NE.GRADE * knee(k - NE.T0, NE.KNEE)); }
+  for (let k = 0; k <= M; k++) { const [x, z] = at(Math.min(k, LEN)); R[k] = Math.max(terrainH(x, z), RB.H + (west - RB.H) * Math.max(0, k - NE.T0) / (M - NE.T0)); }
   const Rt = t => { const k = Math.max(0, Math.min(M - 0.001, t)), i = Math.floor(k), f = k - i; return R[i] + (R[i + 1] - R[i]) * f; };
   // the nearest point of the track within LEN: distance, t along it
   const near = (x, z) => { let bd = 1e9, bt = 0;
@@ -104,6 +109,12 @@ function nePatch() {
   // the box: the track to LEN, the fill and the platform, the slopes round them
   let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; const grow = (x, z) => { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); };
   for (let t = 0; t <= LEN; t += 2) grow(...at(t));
+  const run = 90;
+  grow(ex + dx / dl * run, ez + dz / dl * run);
+  // The next span crosses Daugavas iela. Its 11 m carriageway ran onto the bank
+  // at one edge, pulling the asphalt triangles half a metre above the wheel ground.
+  const cx = -2447.3, cz = 222.8, tx = 5.6 / Math.hypot(5.6, 7), tz = 7 / Math.hypot(5.6, 7);
+  for (const a of [-16, 16]) for (const b of [-10, 10]) grow(cx + a * tx - b * tz, cz + a * tz + b * tx);
   const FRONT = [NE.BANK[0], RB.ABUT_NE.s, NE.BANK[1], NE.BANK[2]];
   for (const [s0, s1, d0, d1] of [NE.FILL, NE.PLAT, FRONT]) for (const s of [s0, s1]) for (const dd of [d0, d1]) grow(RB.A[0] + RB.T[0] * s + RB.N[0] * dd, RB.A[1] + RB.T[1] * s + RB.N[1] * dd);
   const M2 = 14, St = NE.STEP; x0 = Math.floor(x0 - M2); z0 = Math.floor(z0 - M2); x1 = Math.ceil(x1 + M2); z1 = Math.ceil(z1 + M2);
@@ -123,9 +134,21 @@ function nePatch() {
     const e = Math.min(Math.max(0, dist - NE.W), rectDist(s, db, NE.FILL), rectDist(s, db, NE.PLAT));
     const top = Rt(s >= NE.FILL[0] && Math.abs(db) < 30 ? Math.min(t, Math.max(0, s - RB.L)) : t);   // the fill and the platform by their s, the track by its own
     d[j * nx + i] = Math.max(0, top - e / NE.SLOPE - H);
+    // On the far side return the rail bed to the level of the yard beyond the points.
+    const u = ((x - ex) * dx + (z - ez) * dz) / dl, v = Math.abs((x - ex) * dz - (z - ez) * dx) / dl;
+    if (u >= -4 && u < run && v < 13) {
+      const crest = east - Math.max(0, v - NE.W) / NE.SLOPE, fade = Math.max(0, u / run);
+      d[j * nx + i] = Math.max(d[j * nx + i], (crest - H) * (1 - fade * fade * (3 - 2 * fade)));
+    }
+    const along = (x - cx) * tx + (z - cz) * tz, across = (z - cz) * tx - (x - cx) * tz;
+    if (Math.abs(along) < 16 && Math.abs(across) < 12) {
+      const w = Math.min(1, (16 - Math.abs(along)) / 6, (12 - Math.abs(across)) / 2);
+      const road = terrainH(cx + along * tx, cz + along * tz);
+      d[j * nx + i] += (road - H - d[j * nx + i]) * w;
+    }
   }
   RP.ne = { line, len: LEN };
   return { x0, z0, s: St, nx, nz, d };
 }
 
-export { RP, rbPatches };
+export { RP, onDaugavas, rbPatches };

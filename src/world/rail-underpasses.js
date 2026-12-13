@@ -4,6 +4,7 @@ import { STATE } from '../core/state.js';
 import { hb, sh } from '../core/util.js';
 import { COL } from './data.js';
 import { terrainH } from './terrain.js';
+import { onDaugavas } from './underpass-rail.js';
 import * as N from './vidzemes-north.mjs';
 import * as K from './karklu-profile.mjs';
 import { TX, TZ, path, railD, railH, roadH } from './vidzemes-profile.mjs';
@@ -61,7 +62,10 @@ function railUnderpass(b, B, { karklu, twin }) {
   const deck = STATE.GBC;
   STATE.GBC = (x, y, z) => -terrainH(x, z);
   if (karklu) medianPier(b, railPoint, (B.H0 + B.H1) / 2);
-  for (const side of [-1, 1]) wing(b, twin ? northWing(side) : karklu ? karkluWing(side) : vidzemesWing(side));
+  for (const side of [-1, 1]) {
+    if (onDaugavas(pts)) wing(b, daugavasWing(side, railPoint, end, side < 0 ? B.H0 : B.H1));
+    else wing(b, twin ? northWing(side) : karklu ? karkluWing(side) : vidzemesWing(side));
+  }
   STATE.GBC = deck;
 }
 
@@ -111,6 +115,18 @@ function wing(b, stations) {
     prev = curr;
   }
   if (prev) cap(prev, 1);
+}
+
+// The two abutments sit behind the 11 m street and both sidewalks, against the cut in nePatch.
+function daugavasWing(side, railPoint, end, deck) {
+  const stations = [];
+  for (let i = -10; i <= 10; i++) {
+    const at = (w, y) => { const [x, z] = railPoint(side * (end - 4.6 + w), i); return [x, y, z]; };
+    const [ax, , az] = at(0, 0), [bx, , bz] = at(1, 0), nx = bx - ax, nz = bz - az;
+    const foot = terrainH(ax, az), top = Math.max(foot + 0.25, deck - 1.1 - Math.max(0, Math.abs(i) - 3) / 1.5);
+    stations.push({ at, foot, top, ax, az, dx: -nz * side, dz: nx * side, nx, nz });
+  }
+  return stations;
 }
 
 function vidzemesWing(side) {

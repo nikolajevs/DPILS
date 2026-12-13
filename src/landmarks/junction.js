@@ -1,7 +1,7 @@
-import { wallBottomSet, wallTopSet } from '../buildings/roofs.js';
+import { wallSegment } from '../buildings/roofs.js';
 import { STATE } from '../core/state.js';
 import { lmBar, lmLathe } from './helpers.js';
-import { COL, M_LAND, matPlain } from '../world/data.js';
+import { M_LAND, matPlain } from '../world/data.js';
 import { AREA_HEX } from '../world/palette.js';
 import { terrainH } from '../world/terrain.js';
 import { CUT, JN, RAILS, WALLS, WTAPER, cutBottom, cutComp, cutInward, cutProfile, cutY, jnDeck } from '../world/cutting.js';
@@ -26,10 +26,7 @@ function jnFix(B) { const J = jnOf(B.pts); if (!J) return false; const n = B.pts
   B.H0 = jnDeck(J, jnLocal(J, B.pts[0], B.pts[1])[0]); B.H1 = jnDeck(J, jnLocal(J, B.pts[2 * n - 2], B.pts[2 * n - 1])[0]); return true; }
 const STEEL = hb('#535e63');
 function barrier(a, b, r, top, bottom) {
-  const id = COL.s.length / 6;
-  COL.add(a[0], a[2], b[0], b[2], r, 0);
-  wallTopSet(id, id + 1, top);
-  if (bottom !== undefined) wallBottomSet(id, bottom);
+  wallSegment(a[0], a[2], b[0], b[2], r, top, bottom);
 }
 function lmJunction(K) {
   const G = K.plain, CON = hb('#c9c6bf'), WHITE = hb('#e6e4de'), RED = hb('#b3352f'), GREY = hb('#8f9295');

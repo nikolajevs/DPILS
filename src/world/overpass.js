@@ -1,4 +1,5 @@
 import { fuelCen } from '../landmarks/fuel.js';
+import { wallSegment } from '../buildings/roofs.js';
 import { lmBar, lmLathe } from '../landmarks/helpers.js';
 import { COL } from './data.js';
 import { CARROAD, TRAMGRID } from '../transit/transit.js';
@@ -126,7 +127,9 @@ function lmOverpass(K) {
       for (const l of C.l) { if (l[0] !== 8) continue; const p = dec(l[2]); for (let i = 0; i < p.length - 2; i += 2) { const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], l2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((f.x - p[i]) * dx + (f.z - p[i + 1]) * dz) / l2)), dd = Math.hypot(f.x - p[i] - dx * t, f.z - p[i + 1] - dz * t); if (dd < bd) { bd = dd; const ll = Math.sqrt(l2); dir = [dx / ll, dz / ll]; } } }
       const sin = Math.abs(dir[0] * f.tu[1] - dir[1] * f.tu[0]) || 1, half = Math.max(f.hl, f.hr) / Math.max(0.35, sin), top = f.h - 1.6, Ht = top - terrainH(f.x, f.z);
       box(G, f.x, f.z, dir[0], dir[1], half, 0.7, Ht - 1.0, Ht, CON);
-      for (const a of [-half + 1.2, 0, half - 1.2]) { const x = f.x + dir[0] * a, z = f.z + dir[1] * a; lmLathe(G, x, z, 0, [[0.55, 0], [0.45, 0.4], [0.45, top - 1.0 - terrainH(x, z)]], 12, sh(CON, 0.95)); } } }
+      for (const a of [-half + 1.2, 0, half - 1.2]) { const x = f.x + dir[0] * a, z = f.z + dir[1] * a;
+        lmLathe(G, x, z, 0, [[0.55, 0], [0.45, 0.4], [0.45, top - 1.0 - terrainH(x, z)]], 12, sh(CON, 0.95));
+        wallSegment(x, z, x, z, 0.5, top - 1); } } }
   // ---- railings of vertical bars on the curbs along both edges, guard rails between the road and the sidewalks
   const gaps = []; for (const l of C.l) { if (l[0] !== 15) continue; const p = dec(l[2]); for (let i = 0; i < p.length; i += 2) { const q = ovLocal(p[i], p[i + 1], 3); if (q) gaps.push(q.s); } }
   const free = s => !gaps.some(g => Math.abs(g - s) < 2.2);
@@ -137,7 +140,9 @@ function lmOverpass(K) {
       lmBar(G, W3(f0, e0, 0.2), W3(f0, e0, 1.3), 0.07, RAILC); lmBar(G, W3(f0, e0, 1.25), W3(f1, e1, 1.25), 0.06, RAILC); lmBar(G, W3(f0, e0, 0.35), W3(f1, e1, 0.35), 0.045, RAILC);
       for (let j = 1; j < 16; j++) { const u = j / 16, f = fr(S[k] + (S[k + 1] - S[k]) * u), e = edge(f, sd) - sd * 0.2; lmBar(G, W3(f, e, 0.35), W3(f, e, 1.25), 0.02, RAILC); }
       if (S[k] >= sW - 1) wbeam(f0, f1, edge(f0, sd) - sd * 2.9, edge(f1, sd) - sd * 2.9, sd);   // on the bridge and the east ramp, by the sidewalks
-      if (S[k] < sW - 1 || S[k + 1] > sE + 1) { const A = W3(f0, edge(f0, sd), 0), B = W3(f1, edge(f1, sd), 0); COL.add(A[0], A[2], B[0], B[2], 0, 0); } }
+      const A = W3(f0, e0, 0), B = W3(f1, e1, 0);
+      wallSegment(A[0], A[2], B[0], B[2], 0.04, Math.max(f0.h, f1.h) + 1.3,
+        sm >= sW && sm <= sE ? Math.min(f0.h, f1.h) - 1.6 : -Infinity); }
   }
   /* ---- on the west ramp the tracks leave the middle of the street for a grassed bed of their own on its north side
      (Street View, April 2024): a W-beam between the carriageway and the bed wherever the tracks run beside the road, none
