@@ -276,14 +276,17 @@ void main() {
     if (t >= vF.y) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
     float tt = min(t, aMisc.y);
     // The base pinches first, then the length gives. Slivers turn at different speeds about their own pivots.
-    float split = smoothstep(0.0, 0.12 + ws * 0.18, t);
+    float split = smoothstep(0.0, 0.075 + ws * 0.14, t);
     vec3 o = p - aPiv - aBase * (vEdge.y - vEdge.z) * split * (0.50 + 0.43 * hash(ws + 2.2));
-    o *= mix(1.0, 0.13 + 0.46 * ws * ws, smoothstep(0.0, 0.23 + ws * 0.21, t));
+    o *= mix(1.0, 0.13 + 0.46 * ws * ws, smoothstep(0.0, 0.15 + ws * 0.16, t));
     vec3 axis = normalize(vec3(hash(ws + 0.4), hash(ws + 1.2), hash(ws + 3.8)) - 0.5);
     float angle = (2.0 + 5.0 * hash(ws + 1.9)) * tt * uMotion;
+    vec3 launchNormal = n;
     o = rotAx(o, axis, angle); n = rotAx(n, axis, angle);
     o.y *= 1.0 - smoothstep(aMisc.y, aMisc.y + 0.14, t);
-    p = flight(tt) + o;
+    // Carry the last bulge of the wave through release, even at the foot where the camera may be close.
+    float kick = 1.65 * exp(-abs(aMisc.z - aMisc.w) * 7.0) * (1.0 - smoothstep(0.0, min(0.3, aMisc.y + 0.001), t));
+    p = flight(tt) + o + launchNormal * kick * uMotion;
   } else {
     // a hit dents the field: a ring running out from the point pushes the glass in — by the vertex, not by the plate,
     // so the shell bends as one skin
@@ -298,7 +301,7 @@ void main() {
     p -= n * push * uMotion;
     if (uFallT >= 0.0) {
       float crest = exp(-abs(vF.w) * 7.0);
-      p += n * (crest * 3.2 + sin(uFallT * 36.0 + dot(position, vec3(0.09, 0.13, 0.07))) * 0.55 * smoothstep(0.0, 0.8, uFallT)) * uMotion;
+      p += n * (crest * 1.65 + sin(uFallT * 28.0 + dot(position, vec3(0.09, 0.13, 0.07))) * 0.24 * smoothstep(0.0, 0.8, uFallT)) * uMotion;
     }
   }
   vec4 wp = modelMatrix * vec4(p, 1.0);
@@ -318,7 +321,13 @@ float vnoise(vec3 x) {
   return mix(mix(mix(hash3(i), hash3(i + vec3(1.0, 0.0, 0.0)), f.x), mix(hash3(i + vec3(0.0, 1.0, 0.0)), hash3(i + vec3(1.0, 1.0, 0.0)), f.x), f.y),
              mix(mix(hash3(i + vec3(0.0, 0.0, 1.0)), hash3(i + vec3(1.0, 0.0, 1.0)), f.x), mix(hash3(i + vec3(0.0, 1.0, 1.0)), hash3(i + vec3(1.0, 1.0, 1.0)), f.x), f.y), f.z);
 }
-float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+// Hash integer cell coordinates so adjacent fragments agree even when the GPU fuses multiply-adds.
+vec2 site(ivec2 cell) {
+  uvec2 n = uvec2(cell) * uvec2(1597334677u, 3812015801u);
+  n = (n.x ^ n.y) * uvec2(2246822519u, 3266489917u);
+  n ^= n >> 16u;
+  return vec2(n & 65535u) / 65535.0;
+}
 // Warped Voronoi ridges across the whole dome. The stereographic map stays continuous over the crown and
 // down the wall. Neither the crack paths nor their thickness follow the triangles of the mesh.
 float fissure(vec2 p) {
@@ -326,7 +335,7 @@ float fissure(vec2 p) {
   float first = 5.0, second = 5.0;
   for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
     vec2 g = vec2(float(i), float(j)), id = cell + g;
-    vec2 d = g + 0.08 + 0.84 * vec2(h21(id), h21(id + 7.31)) - f;
+    vec2 d = g + 0.08 + 0.84 * site(ivec2(id)) - f;
     float r = dot(d, d);
     second = min(second, max(r, first)); first = min(first, r);
   }
@@ -337,7 +346,9 @@ vec4 splinter(vec3 viewDir) {
   // Cut the tips and chip the sides in local coordinates so the luminous edge stays attached as the glass spins.
   float erosion = 1.0 - smoothstep(0.0, min(0.48, vF.y * 0.55), last);
   float grain = vnoise(vL * 1.7);
-  float edge = min(min(vEdge.x, vEdge.y), min(vEdge.z, 0.84 - max(vEdge.x, vEdge.y)));
+  vec3 bevel = 0.49 + 0.34 * fract(seed * vec3(13.7, 27.1, 37.6)) - vEdge;
+  vec3 chipped = min(vEdge, bevel);
+  float edge = min(chipped.x, min(chipped.y, chipped.z));
   edge -= (0.5 - grain) * 0.11 + erosion * 0.44;
   float aa = min(0.12, fwidth(edge) * 0.6);
   float rim = 1.0 - smoothstep(0.0, 0.045 + aa, abs(edge));
@@ -350,7 +361,9 @@ vec4 splinter(vec3 viewDir) {
   ice = mix(ice, uColC, smoothstep(0.72, 1.0, seed) * 0.75);
   vec3 light = ice * (0.06 + 0.23 * fresnel + 0.18 * hot + rim * (0.38 + hot + erosion));
   light += vec3(0.81, 0.96, 1.0) * (rim * (0.09 + 0.52 * fresnel + 0.5 * erosion) + shine * 3.0);
-  float alpha = 0.18 + fresnel * 0.34 + 0.14 * rim;
+  // Brief blue corona on separation, before the cooler glass and its reflections take over.
+  light += ice * (0.32 + grain * 0.44) * exp(-t * 13.0);
+  float alpha = 0.12 + fresnel * 0.32 + 0.14 * rim;
   light *= mix(1.0, 0.5, uNight);
 #ifdef LDR
   light = 1.0 - exp(-light);
@@ -395,7 +408,7 @@ void main() {
 #ifdef BACK
   N = -N;   // the inner face (three.js draws a BackSide material with the winding flipped: gl_FrontFacing says nothing here)
 #endif
-  float ndv = clamp(dot(N, V), 0.0, 1.0), f1 = 1.0 - ndv, f2 = f1 * f1, f4 = f2 * f2;
+  float ndv = clamp(dot(N, V), 0.0, 1.0), f1 = 1.0 - ndv, f2 = f1 * f1;
   float px = ndv / max(fwidth(ndv), 1e-5);
   // the rise: the skin grows up from the foot behind a ragged front of light (the server stops bullets on the same
   // front, domeFront in server/combat.mjs: it lags this one by the jitter, so no bullet stops on empty air)
@@ -457,7 +470,7 @@ void main() {
     // The field drains towards the crown. For a beat the glass goes deep blue behind a spreading lace of light.
     float wave = vF.w, charge = smoothstep(0.0, ${FALL.brk.toFixed(2)}, uFallT);
     float pulse = exp(-abs(wave + 0.04) * 10.0);
-    float dark = charge * (1.0 - 0.7 * pulse);
+    float dark = charge * (1.0 - 0.54 * pulse);
     aBody = mix(aBody, 0.55, dark * uMotion);
     glass = mix(glass, vec3(0.008, 0.023, 0.088), dark);
     emi *= 1.0 - 0.83 * dark;
@@ -467,11 +480,17 @@ void main() {
     float width = clamp(fwidth(seam), 0.004, 0.09);
     float thread = 1.0 - smoothstep(0.003, 0.012 + width, seam);
     float bloom = exp(-seam * 14.0);
+#ifndef LITE
+    // Fine subsidiary fractures appear only in the wake of a larger crack.
+    float hair = fissure(uv * 3.4 + jitter * 0.24);
+    float branch = (1.0 - smoothstep(0.0, 0.023 + min(0.12, fwidth(hair)), hair)) * exp(-seam * 5.0);
+    thread += branch * (0.18 + 0.56 * pulse) * (1.0 - smoothstep(180.0, 620.0, vDist));
+#endif
     float lit = smoothstep(-0.74, -0.24, wave + (n1 - 0.5) * 0.5);
     vec3 electric = mix(uColB, uColA, n1);
     emi += (electric * bloom * (0.85 + 2.6 * pulse) + vec3(0.68, 0.9, 1.0) * thread * (1.2 + pulse * 3.0)) * lit;
     emi += (electric * (0.34 + 1.7 * veinGlow) + uColC * fine) * pulse;
-    emi *= mix(0.6, 1.0, uMotion);
+    emi *= mix(0.6, 1.0, uMotion) * mix(1.0, 0.75, uNight);
   }
   // the far side of the shell seen through the near one is dimmer (it only deepens the field); from inside, where
   // every face is the inner one, the field is a veil and the city stays readable
@@ -540,7 +559,7 @@ void main() {
     // The foot discharges as the wave reaches it.
     if (uFallT >= 0.0) {
       float arrival = uFallT - ${(FALL.brk + FALL.spread).toFixed(2)} + sin(az * 62.832) * 0.072;
-      I *= (1.0 + uHot - smoothstep(0.0, 0.24, arrival) * (1.0 + uHot) + 3.0 * exp(-abs(arrival) * 8.0)) * uMotion;
+      I *= ((1.0 + uHot) * (1.0 - smoothstep(0.0, 0.24, arrival)) + 2.0 * exp(-abs(arrival) * 8.0)) * uMotion;
     }
   }
   vec3 o = col * I;
@@ -563,7 +582,7 @@ void main() {
   gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
 }`;
 const LINE_FS = `
-uniform vec3 uColA; uniform vec3 uColB; uniform vec3 uColC; uniform float uTime; uniform float uRiseT; uniform float uFallT;
+uniform vec3 uColA; uniform vec3 uColB; uniform vec3 uColC; uniform float uTime; uniform float uRiseT; uniform float uFallT; uniform float uMotion;
 varying vec4 vL; varying vec2 vB;
 void main() {
   float x = vL.x, u = vL.y, core = exp(-x * x * 16.0), halo = exp(-x * x * 3.0) * 0.4, I;
@@ -587,6 +606,7 @@ void main() {
     I = shown * (1.0 - k) * (0.55 + 0.45 * sin(age * 95.0 + vL.w * 30.0)) * (core * 6.0 + halo * 1.5);
     col = mix(mix(uColB, uColC, vL.w), vec3(0.95, 0.92, 1.0), core);
   }
+  if (uFallT >= 0.0) I *= uMotion;
   if (I < 0.003) discard;
   vec3 o = col * I;
 #ifdef LDR
