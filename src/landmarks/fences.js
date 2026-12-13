@@ -5,17 +5,20 @@ import { PB, hb, pick, rnd, sh } from '../core/util.js';
 import { wallTopSet } from '../buildings/roofs.js';
 import { mkCanvas, toTex } from '../render/textures.js';
 import { COL } from '../world/data.js';
+import { groundSurf } from '../world/ground.js';
 import { terrainH } from '../world/terrain.js';
 import { LMB } from './core.js';
 import { lmStd } from './index.js';
 
-// Street-facing sides of front gardens, from tools/fences.mjs. The same house always gets
-// the same finish. One cutout atlas for all three kinds, with solid posts and end caps.
+// Front gardens, from tools/fences.mjs. Street and side panels of the same house share
+// their finish and corner posts. One cutout atlas for all three kinds.
 const WOOD = PB(['#b28b60', '#996544', '#8e9883', '#874533', '#d2c4a4', '#856149', '#809393']);
 const IRON = PB(['#4d595b', '#40594c', '#574942', '#41484f']);
 const STONE = PB(['#a9a599', '#b6a384', '#a8a39c']);
 const MAIL = PB(['#384a40', '#844132', '#44515d']);
 const SLOT = hb('#232321'), FENCE_TAG = 8;   // COL tag, also used to skip old runs in tools/fences.mjs
+const ENTRY_WIDTH = 2.2;   // between post centres, including the paved threshold
+const BASE = -0.5;         // extend through the depth grid beneath the grass on slopes
 
 function panels() {
   const cv = mkCanvas(512, 960), g = cv.getContext('2d');
@@ -74,7 +77,7 @@ function panels() {
 
 async function lmFences(K) {
   const G = K.plain, bays = new LMB();
-  for (const [id, ax, az, bx, bz] of window.FENCES) {
+  for (const [id, ax, az, bx, bz, side] of window.FENCES) {
     if (due()) await pause();
     const length = Math.hypot(bx - ax, bz - az), tx = (bx - ax) / length, tz = (bz - az) / length;
     const count = Math.round(length / 2.5), w = length / count;
@@ -86,13 +89,15 @@ async function lmFences(K) {
     let x = ax, z = az;
     for (let i = 0; i <= count; i++) {
       const end = i === 0 || i === count, r = end ? 0.115 : iron ? 0.05 : 0.065;
-      const post = end ? pier : sh(colour, 0.76);
-      box(G, x, z, tx, tz, r, r, -0.15, h + 0.055, post);
-      if (end) box(G, x, z, tx, tz, r + 0.026, r + 0.026, h + 0.055, h + 0.12, sh(pier, 0.76));
+      if (i || side !== 1) {   // a continuous return starts on the last post of the street fence
+        const post = end ? pier : sh(colour, 0.76);
+        box(G, x, z, tx, tz, r, r, BASE, h + 0.055, post);
+        if (end) box(G, x, z, tx, tz, r + 0.026, r + 0.026, h + 0.055, h + 0.12, sh(pier, 0.76));
+      }
       if (i === count) break;
       const u = ax + tx * w * (i + 1), v = az + tz * w * (i + 1);
       const foot = iron ? 0.11 : 0.055;
-      if (iron) box(G, (x + u) / 2, (z + v) / 2, tx, tz, w / 2, 0.075, -0.12, 0.17, sh(pier, 0.85));
+      if (iron) box(G, (x + u) / 2, (z + v) / 2, tx, tz, w / 2, 0.075, BASE, 0.17, sh(pier, 0.85));
       bays.q([x, foot, z], [u, foot, v], [u, h, v], [x, h, z], [tz, 0, -tx], uv, colour);
       // One finite-height collision per bay follows the terrain under the posts.
       const k = COL.s.length / 6;
@@ -100,8 +105,16 @@ async function lmFences(K) {
       wallTopSet(k, k + 1, terrainH((x + u) / 2, (z + v) / 2) + h);
       x = u; z = v;
     }
+    // Three paving slabs cross the opening between the corner and the first side post.
+    if (side === 2) {
+      const cx = ax - tx * ENTRY_WIDTH / 2, cz = az - tz * ENTRY_WIDTH / 2;
+      // The grass depth grid lies 20 cm below the drawn surface (ground.js, TOP_CLEAR).
+      const level = Math.max(-0.35, groundSurf(cx, cz) - terrainH(cx, cz) - 0.1);
+      for (const s of [-0.64, 0, 0.64])
+        box(G, cx - tz * s, cz + tx * s, tx, tz, 0.58, 0.3, BASE, level, sh(pier, 0.68 + s * 0.04));
+    }
     // A letter box on the street face of one gatepost.
-    if (rnd(id, 5) < 0.65) {
+    if (!side && rnd(id, 5) < 0.65) {
       const paint = pick(MAIL, id, 6);
       box(G, ax + tz * 0.17, az - tx * 0.17, tx, tz, 0.17, 0.06, 0.89, 1.2, paint);
       box(G, ax + tz * 0.235, az - tx * 0.235, tx, tz, 0.13, 0.01, 1.11, 1.14, SLOT);
@@ -111,4 +124,4 @@ async function lmFences(K) {
   bays.mesh(lmStd({ map: panels(), vertexColors: true, side: THREE.DoubleSide, alphaTest: 0.45, roughness: 0.82 }, 'garden-fences'));
 }
 
-export { FENCE_TAG, lmFences };
+export { ENTRY_WIDTH, FENCE_TAG, lmFences };

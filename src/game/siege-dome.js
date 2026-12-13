@@ -18,11 +18,9 @@
      light at the foot, sparks thrown up from the ring, motes drifting inside, the shell lighting the fortress;
    - a hit (a bullet, a body thrown against the field): a flare at the point, a ring of light running out over the
      skin and denting it, a bolt cracking from the point, an electric slap;
-   - the fall at the start of the assault (no camera move: the show plays in the world): the field overloads and
-     strobes white-hot while the skin shivers, the crown bursts and a band of cracks runs down to the foot, every wedge
-     tears off and tumbles down as a splinter of the field's glass (twenty-five thousand of them, ballistic in the
-     vertex shader), white-hot at the break and cooling to the field's blue, the shockwave rings the ramparts, the
-     light flashes and the earth jolts; the shards land, lie glowing on the ground and burn away from their rims.
+   - the fall: the last charge races back up the ribs, the crown flashes, a pressure ring rolls out and a ragged
+     wave of fractures runs down the glass. The wedges shear into thin glinting slivers and throw off sparks, with
+     luminous trails in flight and a last splash of light when they reach the terrain.
    The shaders are compiled beside the page (compileAsync, as the race's columns in src/game/holy.js) before the dome
    is first shown. Without the HDR pipeline (POST off) the light is squeezed under 1 (LDR); on a phone (coarse
    pointer) the finer currents are left out (LITE). */
@@ -43,7 +41,7 @@ const FREQ = coarse ? 18 : 28;   // the icosphere's frequency: ~4200 plates abou
 const G = 22;   // the shards fall a little faster than a stone: the rain lasts four seconds, not six
 // the timeline of the rise (seconds after the dome went up) and of the fall (seconds after it began)
 const RISE = { ring: 0.7, rib0: 0.35, rib1: 1.5, close: DOME_RISE.t0 + DOME_RISE.span + DOME_RISE.jit + 0.15 };
-const FALL = { brk: 0.85, spread: 1.2, end: 9.5 };
+const FALL = { brk: 0.85, spread: 1.35, end: 9.5 };
 const NR = 10, NPR = 44, NB = 18, NBP = 20;   // the ribs and their points; the pool of lightning bolts and their points
 
 /* ---------- the geometry: a Goldberg dome on the ellipsoid ---------- */
@@ -51,7 +49,6 @@ const add3 = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], sub3 = (a, b) =>
 const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross3 = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const nrm3 = a => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
-const distLine = (p, a, b) => { const ab = sub3(b, a), ap = sub3(p, a); return Math.hypot(...cross3(ab, ap)) / (Math.hypot(...ab) || 1); };
 // an icosahedron with a vertex at the crown: the pentagon over it is the keystone of the dome
 function icosahedron() {
   const v = [[0, 1, 0]], y = 1 / Math.sqrt(5), r = 2 / Math.sqrt(5), f = [];
@@ -110,12 +107,15 @@ const fromShell = (q, R, RY) => { const th = thOf(Math.atan2(Math.hypot(q[0], q[
 const shellN = (q, R, RY) => nrm3([q[0] / (R * R), q[1] / (RY * RY), q[2] / (R * R)]);
 const dirAt = (h, az) => { const th = (1 - h) * Math.PI / 2; return [Math.sin(th) * Math.cos(az), Math.cos(th), Math.sin(th) * Math.sin(az)]; };
 
-/* The shell: one triangle per wedge, three vertices each (a wedge is a shard of its own in the fall). Per vertex:
-   position — the place on the shell (metres from the dome's origin: the centre at the foot); aPiv — the wedge's
-   centroid (it tumbles round it); aCell — the plate's centre and its seed (the plate flies in and locks as one);
-   aEdge — the distances in metres to the plate's rim and to the two seams of the wedge (exact under interpolation:
-   each is linear over the triangle); aVel — the shard's throw in the fall; aMisc — the wedge's seed and the time it
-   takes its shard to reach the ground (solved here against the terrain, so it lies down where it lands). */
+// The wave travels along the meridian (polar angle before squashing), with broad lobes that break the symmetry.
+// Each vertex keeps its own time for the continuous glow. A wedge flies as a unit at its centre's time + jitter.
+function breakTime(n) {
+  const arc = Math.acos(n[1]) / (Math.PI / 2);
+  const ripple = Math.sin(n[0] * 11 + n[2] * 7) + 0.6 * Math.sin(n[2] * 18 - n[0] * 8);
+  return FALL.brk + arc * (FALL.spread + 0.075 * ripple);
+}
+/* Non-indexed wedges. aPiv = centre of rotation, aBase = half the edge opposite the apex (for shearing the
+   triangle to a needle), aVel = launch velocity. aMisc = seed, flight time, release time, wave arrival. */
 function shellGeometry(R, ox, oy, oz) {
   const RY = R * SQ, { pts, tris } = icosphere(FREQ);
   const cen = tris.map(([a, b, c]) => nrm3(add3(add3(pts[a], pts[b]), pts[c])));
@@ -123,49 +123,49 @@ function shellGeometry(R, ox, oy, oz) {
   tris.forEach((t, i) => { adj[t[0]].push(i); adj[t[1]].push(i); adj[t[2]].push(i); });
   const cells = []; let nw = 0;
   for (let i = 0; i < pts.length; i++) if (pts[i][1] > -0.07) { cells.push(i); nw += adj[i].length; }
-  const NV = nw * 3, pos = new Float32Array(NV * 3), piv = new Float32Array(NV * 3), cel = new Float32Array(NV * 4), edg = new Float32Array(NV * 3), vel = new Float32Array(NV * 3), msc = new Float32Array(NV * 2);
+  const NV = nw * 3, pos = new Float32Array(NV * 3), piv = new Float32Array(NV * 3), base = new Float32Array(NV * 3), vel = new Float32Array(NV * 3), msc = new Float32Array(NV * 4);
   let v = 0;
-  const vert = (p, e, pv, cc, seed, vv, ws, tl) => {
-    pos.set(p, v * 3); edg.set(e, v * 3); piv.set(pv, v * 3); cel.set([cc[0], cc[1], cc[2], seed], v * 4); vel.set(vv, v * 3); msc.set([ws, tl], v * 2); v++;
+  const vert = (p, pv, half, vv, ws, tl, release, wave) => {
+    pos.set(p, v * 3); piv.set(pv, v * 3); base.set(half, v * 3); vel.set(vv, v * 3); msc.set([ws, tl, release, wave], v * 4); v++;
   };
   for (const i of cells) {
     const n = pts[i], t1 = nrm3(Math.abs(n[1]) < 0.95 ? cross3(n, [0, 1, 0]) : cross3(n, [1, 0, 0])), t2 = cross3(n, t1);
     const ring = adj[i].map(ti => cen[ti]).sort((a, b) => Math.atan2(dot3(a, t2), dot3(a, t1)) - Math.atan2(dot3(b, t2), dot3(b, t1)));
-    const cc = toShell(n, R, RY), cn = shellN(cc, R, RY), seed = Math.random(), h = Math.max(0, cc[1] / RY);
-    const k = ring.map(c => toShell(c, R, RY));   // no seam between the plates: the skin is whole until it breaks
+    const cc = toShell(n, R, RY), cn = shellN(cc, R, RY), wave = breakTime(n), h = Math.max(0, cc[1] / RY);
+    const k = ring.map(c => toShell(c, R, RY)), times = ring.map(breakTime);   // no seam between the plates: the skin is whole until it breaks
     // the apex off the centre: the six wedges are six different shards, not slices of a pie
     const j0 = Math.floor(Math.random() * k.length), j1 = (j0 + 2) % k.length, r1 = (Math.random() * 2 - 1) * 0.24, r2 = (Math.random() * 2 - 1) * 0.14;
     const ap = [0, 1, 2].map(c => cc[c] + (k[j0][c] - cc[c]) * r1 + (k[j1][c] - cc[c]) * r2);
     for (let w = 0; w < k.length; w++) {
-      let A = k[w], B = k[(w + 1) % k.length];
-      if (dot3(cross3(sub3(A, ap), sub3(B, ap)), cn) < 0) [A, B] = [B, A];   // the front face looks out
+      let a = w, b = (w + 1) % k.length;
+      if (dot3(cross3(sub3(k[a], ap), sub3(k[b], ap)), cn) < 0) [a, b] = [b, a];   // the front face looks out
+      const A = k[a], B = k[b], half = sub3(A, B).map(x => x * 0.5);
       const pv = [(A[0] + B[0] + ap[0]) / 3, (A[1] + B[1] + ap[1]) / 3, (A[2] + B[2] + ap[2]) / 3], ws = Math.random();
-      // the throw of the shard: blasted out along the plate, harder high on the shell, tossed up and scattered
-      const sp = (5 + 13 * Math.random()) * (0.45 + 0.9 * h);
-      const vv = [cn[0] * sp + (Math.random() - 0.5) * 6, cn[1] * sp + 2 + 8 * Math.random() * h, cn[2] * sp + (Math.random() - 0.5) * 6];
+      // The crest kicks pieces both ways, so some sparks peel away from the silhouette, others rain inside it.
+      const sp = (Math.random() * 34 - 11) * (0.65 + 0.5 * h), scatter = () => (Math.random() - 0.5) * 22;
+      const vv = [cn[0] * sp + scatter(), cn[1] * sp + 4 + 10 * Math.random(), cn[2] * sp + scatter()];
       let tl = 0;
       for (let it = 0; it < 3; it++) {   // when its centre comes down to the ground where it will land
         const gl = terrainH(ox + pv[0] + vv[0] * tl, oz + pv[2] + vv[2] * tl) - oy + 0.35, dy = pv[1] - gl;
         tl = dy <= 0 ? 0 : (vv[1] + Math.sqrt(vv[1] * vv[1] + 2 * G * dy)) / G;
       }
-      vert(ap, [distLine(ap, A, B), 0, 0], pv, cc, seed, vv, ws, tl);
-      vert(A, [0, 0, distLine(A, ap, B)], pv, cc, seed, vv, ws, tl);
-      vert(B, [0, distLine(B, ap, A), 0], pv, cc, seed, vv, ws, tl);
+      const release = (wave + times[a] + times[b]) / 3 + ws * 0.13;
+      vert(ap, pv, half, vv, ws, tl, release, wave);
+      vert(A, pv, half, vv, ws, tl, release, times[a]);
+      vert(B, pv, half, vv, ws, tl, release, times[b]);
     }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setAttribute('aPiv', new THREE.BufferAttribute(piv, 3));
-  g.setAttribute('aCell', new THREE.BufferAttribute(cel, 4));
-  g.setAttribute('aEdge', new THREE.BufferAttribute(edg, 3));
+  g.setAttribute('aBase', new THREE.BufferAttribute(base, 3));
   g.setAttribute('aVel', new THREE.BufferAttribute(vel, 3));
-  g.setAttribute('aMisc', new THREE.BufferAttribute(msc, 2));
+  g.setAttribute('aMisc', new THREE.BufferAttribute(msc, 4));
   return { geo: g, plates: cells.length, wedges: nw };
 }
-// the ground pieces in one geometry: the ring at the foot of the shell (kind 0), the curtain of light standing on it
-// (kind 1) and the disc of the fall's shockwave (kind 2). aG: the kind, the azimuth (0…1), and the metres from the
-// foot (the ring) / the height share (the curtain) / the radius share (the wave)
-function groundGeometry(R, RY, ox, oy, oz, gy) {
+// aG = kind, azimuth and distance across the effect. The ring at the foot (0), the curtain of light (1),
+// the wave over the terrain (2) and the pressure ring expanding above the crown (3) share a draw.
+function groundGeometry(R, RY, ox, oy, oz) {
   const pos = [], ag = [], idx = [];
   const grid = (cols, rows, at) => {
     const b = pos.length / 3;
@@ -188,8 +188,14 @@ function groundGeometry(R, RY, ox, oy, oz, gy) {
     const r = R * Math.sqrt(Math.max(0, 1 - (y / RY) * (y / RY))) + 0.8;
     return [[Math.cos(az) * r, y, Math.sin(az) * r], [1, i / (SEG - 1), CR[j]]];
   });
-  const WR = R * 1.45, wy = gy - oy + 0.8;
-  grid(97, 14, (i, j) => { const az = i / 96 * Math.PI * 2, f = j / 13; return [[Math.cos(az) * WR * f, wy, Math.sin(az) * WR * f], [2, i / 96, f]]; });
+  grid(145, 38, (i, j) => {
+    const az = i / 144 * Math.PI * 2, f = j / 37, r = R * 1.45 * f, x = Math.cos(az) * r, z = Math.sin(az) * r;
+    return [[x, terrainH(ox + x, oz + z) - oy + 0.9, z], [2, i / 144, f]];
+  });
+  grid(SEG, 5, (i, j) => {
+    const az = i / (SEG - 1) * Math.PI * 2;
+    return [[Math.cos(az), RY, Math.sin(az)], [3, i / (SEG - 1), j * 0.5 - 1]];
+  });
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('aG', new THREE.Float32BufferAttribute(ag, 3));
@@ -244,72 +250,129 @@ function pointsGeometry(R, RY, ox, oy, oz) {
 }
 
 /* ---------- the shaders ---------- */
-const PLATE_VS = `
+// Both the glass and the spray read the same shell buffers. Vertex order in each triangle is apex, A, B.
+const FLIGHT = `
 #define G ${G.toFixed(1)}
-uniform float uFallT; uniform float uTime; uniform float uR; uniform float uRy; uniform vec4 uHits[8]; uniform float uMotion;
-attribute vec3 aPiv; attribute vec4 aCell; attribute vec3 aEdge; attribute vec3 aVel; attribute vec2 aMisc;
-varying vec3 vW; varying vec3 vL; varying vec3 vN; varying vec3 vEdge; varying vec4 vS; varying vec4 vF; varying float vDist;
-float h11(float x) { return fract(sin(x * 91.3458) * 47453.5453); }
+uniform float uFallT; uniform float uMotion;
+attribute vec3 aPiv; attribute vec3 aVel; attribute vec4 aMisc;
+float hash(float x) { return fract(x * (x * 53.71 + 17.13)); }
+float life(float seed) { return min(aMisc.y + 0.42, 0.55 + 6.0 * pow(hash(seed), 2.4)); }
+vec3 flight(float t) { return aPiv + aVel * t - vec3(0.0, 0.5 * G * t * t, 0.0); }
+`;
+const PLATE_VS = FLIGHT + `
+uniform float uTime; uniform float uR; uniform float uRy; uniform vec4 uHits[8];
+attribute vec3 aBase;
+varying vec3 vW; varying vec3 vL; varying vec3 vN; varying vec3 vEdge; varying vec4 vF; varying float vDist;
 vec3 rotAx(vec3 v, vec3 k, float a) { float c = cos(a), s = sin(a); return v * c + cross(k, v) * s + k * dot(k, v) * (1.0 - c); }
 void main() {
-  vec3 c = aCell.xyz, p = position; float seed = aCell.w, ws = aMisc.x;
-  vec3 n = normalize(vec3(p.x / (uR * uR), p.y / (uRy * uRy), p.z / (uR * uR)));   // the shell's own normal at the vertex: smooth from plate to plate
-  float h = clamp(c.y / uRy, 0.0, 1.0);
-  float crack = 0.0, hot = 0.0, ember = 0.0, dis = 0.0, gone = 0.0;
-  // a hit dents the field: a ring running out from the point pushes the glass in — by the vertex, not by the plate,
-  // so the shell bends as one skin
-  float push = 0.0;
-  for (int i = 0; i < 8; i++) {
-    vec4 hh = uHits[i]; float age = uTime - hh.w;
-    if (age > 0.0 && age < 1.6) {
-      float d = distance(p, hh.xyz), q = (d - age * 110.0) * 0.06;
-      push += exp(-q * q) * (1.0 - age / 1.6) * 1.8 + exp(-d * 0.06) * exp(-age * 5.0) * 2.5;
+  vec3 p = position;
+  vec3 n = normalize(vec3(p.x / (uR * uR), p.y / (uRy * uRy), p.z / (uR * uR)));
+  int corner = gl_VertexID % 3;
+  vEdge = vec3(corner == 0, corner == 1, corner == 2);
+  float t = uFallT - aMisc.z, ws = aMisc.x;
+  vF = vec4(t, 0.0, ws, uFallT - aMisc.w);
+  if (t > 0.0) {
+    vF.y = life(ws);
+    if (t >= vF.y) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+    float tt = min(t, aMisc.y);
+    // The base pinches first, then the length gives. Slivers turn at different speeds about their own pivots.
+    float split = smoothstep(0.0, 0.075 + ws * 0.14, t);
+    vec3 o = p - aPiv - aBase * (vEdge.y - vEdge.z) * split * (0.50 + 0.43 * hash(ws + 2.2));
+    o *= mix(1.0, 0.13 + 0.46 * ws * ws, smoothstep(0.0, 0.15 + ws * 0.16, t));
+    vec3 axis = normalize(vec3(hash(ws + 0.4), hash(ws + 1.2), hash(ws + 3.8)) - 0.5);
+    float angle = (2.0 + 5.0 * hash(ws + 1.9)) * tt * uMotion;
+    vec3 launchNormal = n;
+    o = rotAx(o, axis, angle); n = rotAx(n, axis, angle);
+    o.y *= 1.0 - smoothstep(aMisc.y, aMisc.y + 0.14, t);
+    // Carry the last bulge of the wave through release, even at the foot where the camera may be close.
+    float kick = 1.65 * exp(-abs(aMisc.z - aMisc.w) * 7.0) * (1.0 - smoothstep(0.0, min(0.3, aMisc.y + 0.001), t));
+    p = flight(tt) + o + launchNormal * kick * uMotion;
+  } else {
+    // a hit dents the field: a ring running out from the point pushes the glass in — by the vertex, not by the plate,
+    // so the shell bends as one skin
+    float push = 0.0;
+    for (int i = 0; i < 8; i++) {
+      vec4 hh = uHits[i]; float age = uTime - hh.w;
+      if (age > 0.0 && age < 1.6) {
+        float d = distance(p, hh.xyz), q = (d - age * 110.0) * 0.06;
+        push += exp(-q * q) * (1.0 - age / 1.6) * 1.8 + exp(-d * 0.06) * exp(-age * 5.0) * 2.5;
+      }
     }
-  }
-  p -= n * push * uMotion;
-  // the fall: the overload sets the skin shivering white-hot, cracks run through it just before it gives, then the
-  // break runs down from the crown and every wedge tears off as a shard: thrown, spinning, falling, lying down where it
-  // lands and burning away
-  if (uFallT >= 0.0) {
-    float ov = clamp(uFallT / ${FALL.brk.toFixed(2)}, 0.0, 1.0);
-    float t = uFallT - (${FALL.brk.toFixed(2)} + ${FALL.spread.toFixed(2)} * (1.0 - h) + seed * 0.22 + ws * 0.1);
-    if (t <= 0.0) {
-      hot = ov * ov + smoothstep(-0.2, 0.0, t);
-      crack = smoothstep(-0.16, -0.02, t);   // only at the break front: a ragged band of cracks running down the shell
-      p += n * sin(uTime * 70.0 + dot(position, vec3(0.09, 0.13, 0.07))) * ov * ov * 0.9 * uMotion;
-    } else {
-      float tl = aMisc.y, tt = min(t, tl);
-      vec3 fn = normalize(normalize(vec3(c.x / (uR * uR), c.y / (uRy * uRy), c.z / (uR * uR))) + (vec3(h11(ws * 1.7), h11(ws * 4.3), h11(ws * 6.1)) - 0.5) * 0.15);
-      vec3 ax = normalize(vec3(h11(ws * 3.1) - 0.5, h11(ws * 5.7) - 0.5, h11(ws * 7.3) - 0.5) + vec3(0.001, 0.002, 0.0));
-      float w = (1.6 + 4.4 * h11(ws * 9.9)) * (h11(ws * 2.3) > 0.5 ? 1.0 : -1.0) * tt;
-      vec3 o = rotAx(p - aPiv, ax, w);
-      n = rotAx(fn, ax, w);
-      if (t > tl) { float fl = min(1.0, (t - tl) * 5.0); o.y *= max(0.05, 1.0 - fl); n = normalize(mix(n, vec3(0.0, n.y < 0.0 ? -1.0 : 1.0, 0.0), fl)); }
-      p = aPiv + aVel * tt + vec3(0.0, -0.5 * G * tt * tt, 0.0) + o;
-      gone = 1.0; ember = 2.2 * exp(-t * 0.85) + 0.3;
-      dis = clamp((t - tl - 0.8) / 2.2, 0.0, 1.0) + clamp((t - 6.0) / 1.5, 0.0, 1.0);
+    p -= n * push * uMotion;
+    if (uFallT >= 0.0) {
+      float crest = exp(-abs(vF.w) * 7.0);
+      p += n * (crest * 1.65 + sin(uFallT * 28.0 + dot(position, vec3(0.09, 0.13, 0.07))) * 0.24 * smoothstep(0.0, 0.8, uFallT)) * uMotion;
     }
   }
   vec4 wp = modelMatrix * vec4(p, 1.0);
-  vW = wp.xyz; vL = position; vN = n; vEdge = aEdge; vDist = distance(cameraPosition, wp.xyz);
-  vS = vec4(push, crack, hot, 0.0); vF = vec4(ember, dis, gone, ws);
+  vW = wp.xyz; vL = position; vN = n; vDist = distance(cameraPosition, wp.xyz);
   gl_Position = projectionMatrix * viewMatrix * wp;
 }`;
 // premultiplied: the glass dims what is behind it by its own alpha and adds its reflection, the light of the field is
 // added on top whatever the alpha (CustomBlending ONE, ONE_MINUS_SRC_ALPHA). Every pattern is worked out per pixel
 // from the place on the shell (vL), so nothing in the field follows the plates
 const PLATE_FS = `
-uniform vec3 uColA; uniform vec3 uColB; uniform vec3 uColC; uniform vec3 uSunDir; uniform vec3 uSunCol; uniform float uNight; uniform float uStrobe;
+uniform vec3 uColA; uniform vec3 uColB; uniform vec3 uColC; uniform vec3 uSunDir; uniform vec3 uSunCol; uniform float uNight; uniform float uMotion; uniform float uFallT;
 uniform float uTime; uniform float uOutside; uniform float uRiseT; uniform float uR; uniform float uRy; uniform vec3 uRise; uniform vec4 uHits[8];
-varying vec3 vW; varying vec3 vL; varying vec3 vN; varying vec3 vEdge; varying vec4 vS; varying vec4 vF; varying float vDist;
+varying vec3 vW; varying vec3 vL; varying vec3 vN; varying vec3 vEdge; varying vec4 vF; varying float vDist;
 float hash3(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float vnoise(vec3 x) {
   vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(mix(hash3(i), hash3(i + vec3(1.0, 0.0, 0.0)), f.x), mix(hash3(i + vec3(0.0, 1.0, 0.0)), hash3(i + vec3(1.0, 1.0, 0.0)), f.x), f.y),
              mix(mix(hash3(i + vec3(0.0, 0.0, 1.0)), hash3(i + vec3(1.0, 0.0, 1.0)), f.x), mix(hash3(i + vec3(0.0, 1.0, 1.0)), hash3(i + vec3(1.0, 1.0, 1.0)), f.x), f.y), f.z);
 }
-float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+// Hash integer cell coordinates so adjacent fragments agree even when the GPU fuses multiply-adds.
+vec2 site(ivec2 cell) {
+  uvec2 n = uvec2(cell) * uvec2(1597334677u, 3812015801u);
+  n = (n.x ^ n.y) * uvec2(2246822519u, 3266489917u);
+  n ^= n >> 16u;
+  return vec2(n & 65535u) / 65535.0;
+}
+// Warped Voronoi ridges across the whole dome. The stereographic map stays continuous over the crown and
+// down the wall. Neither the crack paths nor their thickness follow the triangles of the mesh.
+float fissure(vec2 p) {
+  vec2 cell = floor(p), f = fract(p);
+  float first = 5.0, second = 5.0;
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    vec2 g = vec2(float(i), float(j)), id = cell + g;
+    vec2 d = g + 0.08 + 0.84 * site(ivec2(id)) - f;
+    float r = dot(d, d);
+    second = min(second, max(r, first)); first = min(first, r);
+  }
+  return sqrt(second) - sqrt(first);
+}
+vec4 splinter(vec3 viewDir) {
+  float t = vF.x, seed = vF.z, last = vF.y - t;
+  // Cut the tips and chip the sides in local coordinates so the luminous edge stays attached as the glass spins.
+  float erosion = 1.0 - smoothstep(0.0, min(0.48, vF.y * 0.55), last);
+  float grain = vnoise(vL * 1.7);
+  vec3 bevel = 0.49 + 0.34 * fract(seed * vec3(13.7, 27.1, 37.6)) - vEdge;
+  vec3 chipped = min(vEdge, bevel);
+  float edge = min(chipped.x, min(chipped.y, chipped.z));
+  edge -= (0.5 - grain) * 0.11 + erosion * 0.44;
+  float aa = min(0.12, fwidth(edge) * 0.6);
+  float rim = 1.0 - smoothstep(0.0, 0.045 + aa, abs(edge));
+  float fade = smoothstep(2.0, 24.0, vDist) * smoothstep(0.0, 0.14, last) * smoothstep(-aa - 0.001, aa + 0.001, edge);
+  vec3 n = normalize(vN), refl = reflect(-viewDir, n);
+  float fresnel = pow(1.0 - min(1.0, abs(dot(n, viewDir))), 3.0);
+  float shine = pow(max(dot(refl, uSunDir), 0.0), 90.0);
+  float hot = exp(-t * 6.5);
+  vec3 ice = mix(uColB, uColA, fract(seed * 4.7));
+  ice = mix(ice, uColC, smoothstep(0.72, 1.0, seed) * 0.75);
+  vec3 light = ice * (0.06 + 0.23 * fresnel + 0.18 * hot + rim * (0.38 + hot + erosion));
+  light += vec3(0.81, 0.96, 1.0) * (rim * (0.09 + 0.52 * fresnel + 0.5 * erosion) + shine * 3.0);
+  // Brief blue corona on separation, before the cooler glass and its reflections take over.
+  light += ice * (0.32 + grain * 0.44) * exp(-t * 13.0);
+  float alpha = 0.12 + fresnel * 0.32 + 0.14 * rim;
+  light *= mix(1.0, 0.5, uNight);
+#ifdef LDR
+  light = 1.0 - exp(-light);
+#endif
+  return vec4(light, alpha) * fade;
+}
 void main() {
+  vec3 V = normalize(cameraPosition - vW);
+  if (vF.x > 0.0) { gl_FragColor = splinter(V); return; }
   vec3 un = normalize(vL / vec3(uR, uRy, uR));
   float h = clamp(vL.y / uRy, 0.0, 1.0), t = uTime;
   // the hits: a ring of light running out over the skin from the point, a flare at the point itself
@@ -341,11 +404,11 @@ void main() {
 #endif
   // the view: the rim of the field is held to the silhouette in pixels (ndv over its own screen derivative), not by a
   // power of the fresnel term — the dome is low, and from the ground nearly all of it is seen at a grazing look
-  vec3 V = normalize(cameraPosition - vW), N = normalize(vN);
+  vec3 N = normalize(vN);
 #ifdef BACK
   N = -N;   // the inner face (three.js draws a BackSide material with the winding flipped: gl_FrontFacing says nothing here)
 #endif
-  float ndv = clamp(dot(N, V), 0.0, 1.0), f1 = 1.0 - ndv, f2 = f1 * f1, f4 = f2 * f2;
+  float ndv = clamp(dot(N, V), 0.0, 1.0), f1 = 1.0 - ndv, f2 = f1 * f1;
   float px = ndv / max(fwidth(ndv), 1e-5);
   // the rise: the skin grows up from the foot behind a ragged front of light (the server stops bullets on the same
   // front, domeFront in server/combat.mjs: it lags this one by the jitter, so no bullet stops on empty air)
@@ -356,13 +419,6 @@ void main() {
     if (e < 0.0) discard;
     front = exp(-e * 4.0) * 1.6 + (1.0 - smoothstep(0.0, 0.07, e)) * 7.0;
     alpha = smoothstep(0.0, 0.6, e);
-  }
-  // a landed shard burns away from its rim inward, its edge glowing
-  float burn = 0.0;
-  if (vF.y > 0.0) {
-    float m = min(vEdge.x * 0.28, 1.0) * 0.55 + h21(floor(vW.xz * 1.3) + vF.w * 57.0) * 0.45, th = vF.y * 1.15;
-    if (m < th) discard;
-    burn = 1.0 - smoothstep(0.0, 0.08, m - th);
   }
   float far = smoothstep(900.0, 2600.0, vDist);
   float zone = smoothstep(0.28, 0.72, vnoise(un * 1.3 + vec3(t * 0.03, -t * 0.06, 0.0)));
@@ -404,31 +460,42 @@ void main() {
   vec3 glass = mix(tint, sky * mix(field * 0.9 + 0.25, iri * 1.3, 0.45), 0.08 + 0.6 * sil);
   // the light of the field: the silhouette where the skin is seen edge-on, the currents, the magenta of the packets
   float rimGlow = exp(-px / 5.0) * 2.6 + sil * 0.7;
+  // Brief glints where the slower packets of charge cross a vein.
+  float knot = vein * riv * zone;
   float em = 0.02 + rimGlow + energy * (0.9 + 0.3 * f2) + flash * (0.5 + 1.8 * vein + 0.6 * veinGlow);
   vec3 emi = field * em + vec3(0.75, 0.92, 1.0) * (vein * zone * 0.35 + front * 0.6 + core * 0.8 + ring * 0.5) + uColC * riv * (0.8 + 1.5 * vein);
+  emi += vec3(0.52, 0.86, 1.0) * knot * knot * 3.5;
   emi *= mix(1.0, 0.65, uNight);
-  // the overload: the skin goes white-hot and strobes; the cracks run through it just before each piece gives
-  float hot = clamp(vS.z, 0.0, 1.0);
-  float st = mix(1.0, 0.55 + 0.45 * sin(t * 53.0 + h * 9.0), uStrobe);
-  emi = mix(emi, mix(field, vec3(1.0), 0.6) * (em * 1.4 + 0.7) * st, hot * 0.7);
-  float lw = clamp(0.25 + vDist * 0.0016, 0.25, 4.0);
-  float edge = 1.0 - smoothstep(0.0, lw, min(vEdge.x, min(vEdge.y, vEdge.z)));
-  emi += vec3(1.0, 0.97, 0.92) * edge * vS.y * 6.0;
-  // a shard: a splinter of the field's own glass, white-hot at the break and cooling to the field's colour, each a
-  // little brighter or dimmer than the next (no lines round them: the pieces read by their light, not as a net),
-  // flashing the sun as it tumbles; on the ground it burns away with a cold edge
-  float whole = 1.0;
-  if (vF.z > 0.5) {
-    float e = vF.x, k = 0.55 + 0.9 * fract(vF.w * 7.31);
-    vec3 sc = mix(field, vec3(0.85, 0.95, 1.0), clamp(e - 1.0, 0.0, 1.0) * 0.75);
-    emi = sc * (0.3 + e * 1.0) * k + field * f4 * 0.4;
-    aBody *= 0.8; whole = 0.0;
+  if (uFallT >= 0.0) {
+    // The field drains towards the crown. For a beat the glass goes deep blue behind a spreading lace of light.
+    float wave = vF.w, charge = smoothstep(0.0, ${FALL.brk.toFixed(2)}, uFallT);
+    float pulse = exp(-abs(wave + 0.04) * 10.0);
+    float dark = charge * (1.0 - 0.54 * pulse);
+    aBody = mix(aBody, 0.55, dark * uMotion);
+    glass = mix(glass, vec3(0.008, 0.023, 0.088), dark);
+    emi *= 1.0 - 0.83 * dark;
+    vec2 uv = un.xz / (1.0 + un.y) * 13.0;
+    vec2 jitter = vec2(vnoise(vL * 0.13), vnoise(vL * 0.28 + 43.8)) - 0.5;
+    float seam = fissure(uv + jitter * 0.095);
+    float width = clamp(fwidth(seam), 0.004, 0.09);
+    float thread = 1.0 - smoothstep(0.003, 0.012 + width, seam);
+    float bloom = exp(-seam * 14.0);
+#ifndef LITE
+    // Fine subsidiary fractures appear only in the wake of a larger crack.
+    float hair = fissure(uv * 3.4 + jitter * 0.24);
+    float branch = (1.0 - smoothstep(0.0, 0.023 + min(0.12, fwidth(hair)), hair)) * exp(-seam * 5.0);
+    thread += branch * (0.18 + 0.56 * pulse) * (1.0 - smoothstep(180.0, 620.0, vDist));
+#endif
+    float lit = smoothstep(-0.74, -0.24, wave + (n1 - 0.5) * 0.5);
+    vec3 electric = mix(uColB, uColA, n1);
+    emi += (electric * bloom * (0.85 + 2.6 * pulse) + vec3(0.68, 0.9, 1.0) * thread * (1.2 + pulse * 3.0)) * lit;
+    emi += (electric * (0.34 + 1.7 * veinGlow) + uColC * fine) * pulse;
+    emi *= mix(0.6, 1.0, uMotion) * mix(1.0, 0.75, uNight);
   }
-  emi += mix(field, vec3(1.0), 0.5) * burn * 5.0;
   // the far side of the shell seen through the near one is dimmer (it only deepens the field); from inside, where
   // every face is the inner one, the field is a veil and the city stays readable
 #ifdef BACK
-  float side = mix(1.0, mix(0.55, 0.38, uOutside), whole);   // a falling shard is the same both sides
+  float side = mix(0.55, 0.38, uOutside);
 #else
   float side = 1.0;
 #endif
@@ -439,23 +506,39 @@ void main() {
   gl_FragColor = vec4(col, aBody * side);
 }`;
 const GROUND_VS = `
-attribute vec3 aG; uniform float uFallT; varying vec3 vG;
+attribute vec3 aG; uniform float uFallT; uniform float uR; varying vec3 vG;
 void main() {
   vec3 p = position;
-  if (aG.x > 1.5 && (uFallT < ${FALL.brk.toFixed(2)} || uFallT > ${(FALL.brk + 2.7).toFixed(2)})) p = vec3(0.0);   // the wave only in the fall: collapsed, it draws nothing
+  float dt = uFallT - ${FALL.brk.toFixed(2)};
+  if (aG.x > 2.5) {
+    // The lip races ahead of the break, the lower, softer wake rolls up behind it.
+    float k = clamp(dt / 1.65, 0.0, 1.0), m = aG.z;
+    p.xz *= uR * k * (2.1 - 0.62 * k) * (1.0 + 0.16 * m);
+    p.y += 5.0 + k * (32.0 - 92.0 * k) + k * (14.0 * m - 12.0 * m * m);
+    if (k <= 0.0 || k >= 1.0) p = vec3(0.0);
+  } else if (aG.x > 1.5 && (dt < 0.0 || dt > 2.6)) p = vec3(0.0);
   vG = aG;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
 }`;
 const GROUND_FS = `
-uniform vec3 uColA; uniform vec3 uColB; uniform float uTime; uniform float uRiseT; uniform float uFallT; uniform float uNight; uniform float uHot;
+uniform vec3 uColA; uniform vec3 uColB; uniform float uTime; uniform float uRiseT; uniform float uFallT; uniform float uNight; uniform float uHot; uniform float uMotion;
 varying vec3 vG;
 void main() {
   float kind = vG.x, az = vG.y, m = vG.z, I = 0.0;
   vec3 col;
-  if (kind > 1.5) {   // the shockwave of the fall running out over the ramparts
+  if (kind > 2.5) {
+    float k = clamp((uFallT - ${FALL.brk.toFixed(2)}) / 1.65, 0.0, 1.0);
+    float phi = az * 6.2831853;
+    float ripple = sin(phi * 23.0 + k * 7.0) + 0.5 * sin(phi * 59.0 - k * 13.0);
+    float d = m + 0.018 * ripple;
+    float rim = exp(-abs(d) * 29.0), echo = exp(-abs(d + 0.32 + ripple * 0.057) * 14.0);
+    float wake = exp(-abs(d) * 4.5) * (0.78 + 0.22 * sin(phi * 91.0 + ripple + m * 4.0));
+    I = (rim * 4.8 + wake * 0.9 + echo * 0.54) * (1.0 - smoothstep(0.17, 1.0, k)) * uMotion;
+    col = mix(mix(uColB, uColA, 0.6), vec3(0.85, 0.97, 1.0), rim);
+  } else if (kind > 1.5) {   // the shockwave of the fall running out over the ramparts
     float tw = clamp((uFallT - ${FALL.brk.toFixed(2)}) / 2.6, 0.0, 1.0), q = (m - tw) * 16.0;
     float trail = smoothstep(tw - 0.35, tw, m) * (1.0 - step(tw, m)) * 0.25, fade = (1.0 - tw) * (1.0 - tw);
-    I = (exp(-q * q) * 2.6 + trail) * fade;
+    I = (exp(-q * q) * 1.7 + trail) * fade * uMotion;
     col = mix(vec3(1.0, 0.95, 0.85), mix(uColA, uColB, m), clamp(m * 1.2, 0.0, 1.0));
   } else {
     // the fuse of the rise: two fronts run round the foot from the north and meet in the south
@@ -473,8 +556,11 @@ void main() {
       I = (lit * (0.16 + 0.7 * st) * (0.8 + 0.2 * sin(uTime * 9.0 + az * 400.0)) * mix(0.6, 1.0, uNight) + head * 4.0) * fade;
       col = mix(uColA, uColB, m * 0.8) * (1.0 + st * 0.3);
     }
-    // the fall: brighter with the overload, a last flare at the break, then gone
-    I *= uFallT < 0.0 ? 1.0 : (uFallT < ${FALL.brk.toFixed(2)} ? 1.0 + uHot * 2.5 : 3.0 * exp(-(uFallT - ${FALL.brk.toFixed(2)}) * 3.0));
+    // The foot discharges as the wave reaches it.
+    if (uFallT >= 0.0) {
+      float arrival = uFallT - ${(FALL.brk + FALL.spread).toFixed(2)} + sin(az * 62.832) * 0.072;
+      I *= ((1.0 + uHot) * (1.0 - smoothstep(0.0, 0.24, arrival)) + 2.0 * exp(-abs(arrival) * 8.0)) * uMotion;
+    }
   }
   vec3 o = col * I;
 #ifdef LDR
@@ -496,7 +582,7 @@ void main() {
   gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
 }`;
 const LINE_FS = `
-uniform vec3 uColA; uniform vec3 uColB; uniform vec3 uColC; uniform float uTime; uniform float uRiseT; uniform float uFallT;
+uniform vec3 uColA; uniform vec3 uColB; uniform vec3 uColC; uniform float uTime; uniform float uRiseT; uniform float uFallT; uniform float uMotion;
 varying vec4 vL; varying vec2 vB;
 void main() {
   float x = vL.x, u = vL.y, core = exp(-x * x * 16.0), halo = exp(-x * x * 3.0) * 0.4, I;
@@ -507,7 +593,11 @@ void main() {
     float pk = 0.5 + 0.5 * sin(u * 16.0 - uTime * 2.6 + vL.w * 30.0); pk *= pk; pk *= pk; pk *= pk;
     float done = smoothstep(${(RISE.close - 0.3).toFixed(2)}, ${(RISE.close + 1.2).toFixed(2)}, uRiseT);
     I = shown * (1.6 + 1.2 * pk) * (1.0 - done) + head * 7.0;
-    if (uFallT >= 0.0) I *= uFallT < ${FALL.brk.toFixed(2)} ? 1.0 + 5.0 * uFallT : 0.0;
+    if (uFallT >= 0.0) {
+      float charge = uFallT / ${FALL.brk.toFixed(2)};
+      float delta = charge - u;
+      I = (7.0 * exp(-abs(delta) * 26.0) + 1.6 * exp(-abs(delta) * 5.0)) * (1.0 - smoothstep(1.0, 1.14, charge));
+    }
     I *= core * 2.0 + halo;
     col = mix(mix(uColA, uColB, u), vec3(0.95, 0.95, 1.0), clamp(core * 0.5 + head, 0.0, 1.0));
   } else {   // a bolt: it crawls from its start in the first quarter of its life, flickers and dies
@@ -516,6 +606,7 @@ void main() {
     I = shown * (1.0 - k) * (0.55 + 0.45 * sin(age * 95.0 + vL.w * 30.0)) * (core * 6.0 + halo * 1.5);
     col = mix(mix(uColB, uColC, vL.w), vec3(0.95, 0.92, 1.0), core);
   }
+  if (uFallT >= 0.0) I *= uMotion;
   if (I < 0.003) discard;
   vec3 o = col * I;
 #ifdef LDR
@@ -574,11 +665,95 @@ void main() {
   gl_FragColor = vec4(o, 1.0);
 }`;
 
+// A second view of the same three vertices, as points only during the fall. One follows the sliver, one
+// sprays off the advancing fracture, the last flares where the sliver dissolves or touches down.
+const SPRAY_VS = FLIGHT + `
+uniform float uPx; uniform float uNight;
+varying vec3 vTrail; varying vec3 vTint;
+void main() {
+  gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 1.0;
+  float t = uFallT - aMisc.z, seed = aMisc.x;
+  if (t <= 0.0) return;
+  int kind = gl_VertexID % 3;
+  float end = min(life(seed), aMisc.y);
+  float s = hash(seed + float(kind) * 1.37), rnd = hash(s + 2.8);
+  vec3 p, velocity;
+  float power, width, trail;
+  if (kind == 0) {
+    if (t > end) return;
+    p = flight(t);
+    velocity = aVel - vec3(0.0, G * t, 0.0);
+    float bright = smoothstep(0.87, 1.0, rnd);
+    float twinkle = pow(0.5 + 0.5 * sin(t * (6.0 + s * 7.0) + seed * 177.0), 6.0);
+    power = (0.07 + bright * 1.55 + twinkle * 0.61) * smoothstep(0.0, 0.2, end - t);
+    width = 0.13 + bright * 0.56;
+    trail = (0.035 + bright * 0.22) * smoothstep(0.0, 0.3, t);
+  } else if (kind == 1) {
+    // A fan of fast sparks loses momentum to drag, then drifts up like a veil above the broken glass.
+    float plume = sin(aPiv.x * 0.034 + aPiv.z * 0.056) + sin(aPiv.z * 0.024 - aPiv.y * 0.12);
+    float jet = smoothstep(-1.4, 1.8, plume);
+    float duration = 0.38 + (0.5 + 1.6 * jet) * s;
+    if (t > duration) return;
+    vec3 outDir = normalize(aPiv * vec3(1.0, 5.0, 1.0));
+    vec3 kick = outDir * (24.0 + jet * 120.0 * rnd) + (position - aPiv) * 9.0;
+    float drag = exp(-t * 2.6);
+    vec3 drift = vec3(6.0, 7.0 + rnd * 10.0, -4.0);
+    p = position + kick * ((1.0 - drag) / 2.6) + drift * t;
+    velocity = kick * drag + drift;
+    power = (0.3 + jet * 0.7) * (0.22 + 1.1 * rnd * rnd + 1.2 * drag) * (1.0 - smoothstep(0.0, duration, t));
+    width = 0.10 + 0.34 * rnd;
+    trail = (0.055 + 0.16 * s) * smoothstep(0.0, 0.19, t);
+  } else {
+    float age = t - end, duration = 0.36 + s * 0.6;
+    if (age < 0.0 || age > duration) return;
+    vec3 kick = (position - aPiv) * 1.8;
+    kick.y = abs(kick.y) + 2.0;
+    p = flight(end) + kick * age;
+    velocity = kick;
+    power = (1.0 - age / duration) * (0.4 + rnd + 2.0 * exp(-age * 15.0));
+    width = 0.18 + 1.1 * exp(-age * 12.0);
+    trail = 0.06;
+  }
+  vec3 mv = (modelViewMatrix * vec4(p, 1.0)).xyz;
+  if (mv.z > -2.0) return;
+  // Project the velocity into the image plane, including foreshortening. Keep even a distant glint visible.
+  vec3 vel = mat3(modelViewMatrix) * velocity;
+  vec2 dir = (vel.xy - mv.xy * (vel.z / mv.z)) * vec2(1.0, -1.0);
+  float speed = length(dir);
+  float px = projectionMatrix[1][1] * 450.0 / -mv.z;
+  float radius = clamp(width * px, 0.59 + width * 0.75, 4.0);
+  float streak = min(32.0, speed * trail * px) * uMotion;
+  float size = radius * 4.0 + streak;
+  gl_Position = projectionMatrix * vec4(mv, 1.0);
+  gl_PointSize = size * uPx;
+  vTrail = vec3(speed > 0.001 ? dir / speed : vec2(0.0, 1.0), streak / size);
+  float fade = smoothstep(3.0, 17.0, -mv.z) * (1.0 - smoothstep(650.0, 1600.0, -mv.z));
+  vec3 ice = mix(vec3(0.035, 0.16, 1.0), vec3(0.04, 0.81, 1.0), rnd);
+  if (s > 0.9) ice = vec3(0.38, 0.15, 1.0);
+  vTint = ice * (power * fade * mix(1.0, 0.42, uNight) * uMotion);
+}`;
+const SPRAY_FS = `
+varying vec3 vTrail; varying vec3 vTint;
+void main() {
+  vec2 q = gl_PointCoord - 0.5, dir = vTrail.xy;
+  float len = vTrail.z, span = 1.0 - len;
+  float x = dot(q, dir) - len * 0.5, y = dot(q, vec2(-dir.y, dir.x));
+  float along = smoothstep(-len - span * 0.3, 0.0, x);
+  float d = length(vec2(max(x, 0.0), y)) / (span * (0.35 + 0.65 * along));
+  float body = exp(-d * d * 56.0) * along;
+  float halo = exp(-d * d * 12.0) * along;
+  vec3 col = vTint * (halo * 0.7 + body * 1.7) + vec3(vTint.b * body * along * 0.63);
+#ifdef LDR
+  col = 1.0 - exp(-col);
+#endif
+  gl_FragColor = vec4(col, 1.0);
+}`;
+
 /* ---------- the materials (made once, shared by every dome) ---------- */
 const DU = {
   uTime: { value: 0 }, uRiseT: { value: 99 }, uFallT: { value: -1 }, uR: { value: SIEGE.domeR }, uRy: { value: SIEGE.domeR * SQ },
   uRise: { value: new THREE.Vector3(DOME_RISE.t0, DOME_RISE.span, DOME_RISE.jit) }, uHits: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, 0, -99)) },
-  uMotion: { value: reduceMotion ? 0.3 : 1 }, uStrobe: { value: reduceMotion ? 0 : 1 }, uColA: { value: COL_A.clone() }, uColB: { value: COL_B.clone() }, uColC: { value: COL_C.clone() },
+  uMotion: { value: reduceMotion ? 0.3 : 1 }, uColA: { value: COL_A.clone() }, uColB: { value: COL_B.clone() }, uColC: { value: COL_C.clone() },
   uSunDir: U.sunDir, uSunCol: U.sunCol, uNight: U.night, uOutside: { value: 1 }, uHot: { value: 0 }, uFlare: { value: 0 }, uPx: { value: 1 },
 };
 let M = null;
@@ -587,15 +762,15 @@ function mats() {
   const defines = POST ? {} : { LDR: 1 }, pd = coarse ? { ...defines, LITE: 1 } : defines;
   const plate = side => new THREE.ShaderMaterial({ uniforms: DU, vertexShader: PLATE_VS, fragmentShader: PLATE_FS, defines: side === THREE.BackSide ? { ...pd, BACK: 1 } : pd, transparent: true, depthWrite: false, side, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
   const light = (vs, fs, side) => new THREE.ShaderMaterial({ uniforms: DU, vertexShader: vs, fragmentShader: fs, defines, transparent: true, depthWrite: false, side, blending: THREE.AdditiveBlending });
-  M = { back: plate(THREE.BackSide), front: plate(THREE.FrontSide), ground: light(GROUND_VS, GROUND_FS, THREE.DoubleSide), lines: light(LINE_VS, LINE_FS, THREE.DoubleSide), points: light(POINT_VS, POINT_FS, THREE.FrontSide) };
+  M = { back: plate(THREE.BackSide), front: plate(THREE.FrontSide), ground: light(GROUND_VS, GROUND_FS, THREE.DoubleSide), lines: light(LINE_VS, LINE_FS, THREE.DoubleSide), points: light(POINT_VS, POINT_FS, THREE.FrontSide), spray: light(SPRAY_VS, SPRAY_FS, THREE.FrontSide) };
   return M;
 }
 // When joining during preparation the dome is already up. Its four geometries all have positions and
 // no normals. One vertex is enough to compile the real materials without building the shell.
 export function domeSample() {
   const geo = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0], 3));
-  const { back, front, ground, lines, points } = mats();
-  return new THREE.Group().add(...[back, front, ground, lines].map(m => new THREE.Mesh(geo, m)), new THREE.Points(geo, points));
+  const { back, front, ground, lines, points, spray } = mats();
+  return new THREE.Group().add(...[back, front, ground, lines].map(m => new THREE.Mesh(geo, m)), new THREE.Points(geo, points), new THREE.Points(geo, spray));
 }
 // the shaders compile beside the page before the dome is first drawn (KHR_parallel_shader_compile), into a float
 // target as the scene is drawn with the HDR pipeline (straight to the screen without it)
@@ -626,16 +801,17 @@ export function domeShow(d) {
   DU.uR.value = R; DU.uRy.value = RY; DU.uFallT.value = -1; DU.uHot.value = 0; DU.uFlare.value = 0; DU.uTime.value = 0;
   for (const h of DU.uHits.value) h.set(0, 0, 0, -99);
   const root = new THREE.Group(); root.position.set(d.cx, oy, d.cz); root.userData.noProbe = true;
-  const shell = shellGeometry(R, d.cx, oy, d.cz), groundGeo = groundGeometry(R, RY, d.cx, oy, d.cz, gy), lineGeo = linesGeometry(R, RY), pointGeo = pointsGeometry(R, RY, d.cx, oy, d.cz);
+  const shell = shellGeometry(R, d.cx, oy, d.cz), groundGeo = groundGeometry(R, RY, d.cx, oy, d.cz), lineGeo = linesGeometry(R, RY), pointGeo = pointsGeometry(R, RY, d.cx, oy, d.cz);
   const back = new THREE.Mesh(shell.geo, m.back), front = new THREE.Mesh(shell.geo, m.front), ground = new THREE.Mesh(groundGeo, m.ground);
-  const lines = new THREE.Mesh(lineGeo, m.lines), points = new THREE.Points(pointGeo, m.points);
+  const lines = new THREE.Mesh(lineGeo, m.lines), points = new THREE.Points(pointGeo, m.points), spray = new THREE.Points(shell.geo, m.spray);
   // the far side of the shell first, then the near: a convex shell drawn so needs no sorting of its plates
-  ground.renderOrder = 12; back.renderOrder = 14; front.renderOrder = 15; lines.renderOrder = 16; points.renderOrder = 17;
-  for (const o of [ground, back, front, lines, points]) { o.frustumCulled = false; o.userData.noProbe = true; root.add(o); }
+  ground.renderOrder = 12; back.renderOrder = 14; front.renderOrder = 15; lines.renderOrder = 16; points.renderOrder = 17; spray.renderOrder = 18;
+  for (const o of [ground, back, front, lines, points, spray]) { o.frustumCulled = false; o.userData.noProbe = true; root.add(o); }
   scene.add(root);
   const now = performance.now();
-  D = { d: { ...d }, R, RY, oy, gy, root, geos: [shell.geo, groundGeo, lineGeo, pointGeo], lineGeo, t0: now, start: now - (d.age || 0), fall: 0, hitIdx: 0, bolt: 0, nextBolt: 0, flare: 0, quaked: false, hum: null, lastHitSnd: 0 };
+  D = { d: { ...d }, R, RY, oy, gy, root, spray, geos: [shell.geo, groundGeo, lineGeo, pointGeo], lineGeo, t0: now, start: now - (d.age || 0), fall: 0, hitIdx: 0, bolt: 0, nextBolt: 0, flare: 0, quaked: false, hum: null, lastHitSnd: 0 };
   reveal(root);
+  spray.visible = false;
   domeLight.position.set(d.cx, oy + RY * 0.55, d.cz); domeLight.distance = R * 2.6; domeLight.color.copy(LIGHT_IDLE);
   if ((d.age || 0) < 1500 && siegeAudio.up) siegeAudio.up(0.9, Math.hypot(d.cx - P.x, d.cz - P.z), panOf(d.cx, d.cz));
   try { if (siegeAudio.hum) D.hum = siegeAudio.hum(); } catch (e) { D.hum = null; }
@@ -645,7 +821,11 @@ export function domeFall() {
   if (!D || D.fall) return;
   D.fall = performance.now();
   DU.uFallT.value = 0;
-  if (siegeAudio.down) siegeAudio.down(1.15, Math.hypot(D.d.cx - P.x, D.d.cz - P.z), panOf(D.d.cx, D.d.cz));
+  // Inside the field the entire shell speaks at once. Only the gap beyond the wall delays the break.
+  if (siegeAudio.down) {
+    const dist = Math.hypot(D.d.cx - P.x, D.d.cz - P.z);
+    siegeAudio.down(0.9, Math.max(0, dist - D.R), panOf(D.d.cx, D.d.cz) * Math.min(1, dist / D.R));
+  }
 }
 export function domeClear() {
   if (!D) return;
@@ -746,16 +926,19 @@ export function domeTick(dt) {
   li += flarePeak(RT, RISE.rib1, 1600, 3) + flarePeak(RT, RISE.close, 2600, 2.5);
   if (D.fall) {
     const age = (now - D.fall) / 1000, ov = Math.min(1, age / FALL.brk);
-    DU.uFallT.value = age; DU.uHot.value = ov * ov;
-    const strobe = reduceMotion ? 1 : 0.6 + 0.4 * Math.sin(age * 55);
-    if (age < FALL.brk) { li = (500 + 2600 * ov * ov) * strobe; domeLight.color.copy(LIGHT_IDLE).lerp(LIGHT_HOT, ov); flare = 0.1 + ov * 0.6 * strobe; }
-    else {
+    D.spray.visible = age >= FALL.brk;
+    DU.uFallT.value = age; DU.uHot.value = age < FALL.brk ? ov * ov : Math.exp(-(age - FALL.brk) * 7);
+    const strength = reduceMotion ? 0.36 : 1;
+    if (age < FALL.brk) {
+      li *= 1 - ov * 0.85;
+      flare = 0.06 + ov ** 4 * 0.62 * strength;
+    } else {
       const k = age - FALL.brk;
-      li = 9000 * Math.exp(-k * 4) + 900 * Math.exp(-k * 0.45);   // the flash of the break, then the glow of the shards on the ground
+      li = (12000 * Math.exp(-k * 4) + 1300 * Math.exp(-k * 0.65)) * strength;
       domeLight.color.copy(LIGHT_HOT).lerp(LIGHT_EMBER, Math.min(1, k * 0.8));
       domeLight.position.y = D.oy + Math.max(8, RY * 0.55 - k * 40);
-      flare = flarePeak(age, FALL.brk, 1.8, 2.5);
-      if (!D.quaked) { D.quaked = true; const dd = Math.hypot(d.cx - P.x, d.cz - P.z); quake(d.cx, D.gy + 40, d.cz, Math.pow(Math.max(0, 1 - dd / (R * 1.7)), 1.4) * 0.85); }
+      flare = flarePeak(age, FALL.brk, 2.8 * strength, 2.7);
+      if (!D.quaked && !reduceMotion) { D.quaked = true; const dd = Math.hypot(d.cx - P.x, d.cz - P.z); quake(d.cx, D.gy + 40, d.cz, Math.pow(Math.max(0, 1 - dd / (R * 1.7)), 1.4) * 0.85); }
     }
     if (age > FALL.end) { domeClear(); return; }
   }
@@ -768,6 +951,13 @@ export function domeTick(dt) {
     if (fallAge >= 0 && fallAge < FALL.brk + 0.2) {
       for (let i = 0; i < 3; i++) { const a = rndDir(0.02, 0.98); bolt(a, near(a, 0.1 + Math.random() * 0.3), 0.08 + Math.random() * 0.12); }
       D.nextBolt = T + 0.03;
+    } else if (fallAge >= FALL.brk && fallAge < FALL.brk + FALL.spread) {
+      const h = 1 - (fallAge - FALL.brk) / FALL.spread;
+      for (let i = 0; i < 3; i++) {
+        const az = Math.random() * Math.PI * 2;
+        bolt(dirAt(h, az), dirAt(Math.max(0, h - 0.12 - 0.18 * Math.random()), az + (Math.random() - 0.5) * 0.38), 0.22);
+      }
+      D.nextBolt = T + 0.045;
     } else if (fallAge < 0 && RT > DOME_RISE.t0 - 0.4 && RT < RISE.close) {
       const hf = Math.min(1, Math.pow(Math.max(0, (RT - DOME_RISE.t0 + 0.2) / DOME_RISE.span), 1 / 0.9));
       for (let i = 0; i < 2; i++) { const az = Math.random() * Math.PI * 2, a = dirAt(Math.max(0.01, hf - 0.03 + Math.random() * 0.06), az); bolt(a, dirAt(Math.max(0.01, hf + (Math.random() - 0.5) * 0.06), az + (0.04 + Math.random() * 0.1) * (Math.random() < 0.5 ? -1 : 1)), 0.1 + Math.random() * 0.12); }
