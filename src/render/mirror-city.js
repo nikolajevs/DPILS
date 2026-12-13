@@ -33,7 +33,14 @@ const DITHER = '#include <dithering_fragment>';
 if (!THREE.ShaderChunk.meshphysical_frag.includes(DITHER)) throw new Error('mirror-city: the end of the standard fragment shader changed (three.js update?)');
 const mat = std({ vertexColors: true, roughness: 0.9, metalness: 0 }, 'mirror-city', s => {
   s.uniforms.uNight = U.night; s.uniforms.uLit = U.lit; s.uniforms.uDist = uDist;
-  s.vertexShader = 'attribute vec3 aWall; varying vec3 vWall; varying vec3 vSw;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvWall = aWall; vec4 sw = modelMatrix * vec4(transformed, 1.0); sw.y += terrainH(sw.xz); vSw = sw.xyz;');   // where it stands, lifted as project_vertex lifts it (src/world/terrain.js)
+  s.vertexShader = 'attribute vec3 aWall; varying vec3 vWall; varying vec3 vSw;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvWall = aWall;')
+    .replace('#include <project_vertex>', `#include <project_vertex>
+#if defined( TERR_WORLD ) && !defined( USE_INSTANCING )
+vSw = terrWorld.xyz;
+#else
+vec4 sw = modelMatrix * vec4(transformed, 1.0); sw.y += terrainH(sw.xz); vSw = sw.xyz;
+#endif
+`);   // where it stands, lifted as project_vertex lifts it: its terrWorld (src/world/terrain.js)
   s.fragmentShader = 'uniform float uNight; uniform float uLit; uniform vec4 uDist; varying vec3 vWall; varying vec3 vSw;\n' + SAMPLE_GLSL + ROOM_LIGHT_GLSL + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
     vec2 wc = vec2(vWall.x / 3.2, vWall.y / vWall.z), wf = fract(wc), wi = floor(wc);
     float win = step(0.24, wf.x) * step(wf.x, 0.76) * step(0.3, wf.y) * step(wf.y, 0.82) * step(0.5, vWall.y);

@@ -71,7 +71,8 @@ function facadeMaterial() {
     s.uniforms.uAtlas = { value: STATE.facTex }; s.uniforms.uMask = { value: STATE.facMask }; s.uniforms.uPbr = { value: STATE.facPbr }; s.uniforms.uNrm = { value: STATE.facNrm }; s.uniforms.uNight = U.night; s.uniforms.uLit = U.lit; s.uniforms.uTime = U.time;
     Object.assign(s.uniforms, PU, MU, BRK);   // the city cubes and the mirror of the wall in view: the glass mirrors the street, not the filtered sky
     s.vertexShader = 'attribute vec2 aUv; attribute vec3 aInfo; attribute vec3 aTint;\nvarying vec2 vCellUv; varying vec3 vInfo; varying vec3 vTint; varying float vWy; varying vec3 vBrkP;\n' +
-      s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvCellUv = aUv; vInfo = aInfo; vTint = pow(aTint, vec3(2.2)); vWy = (modelMatrix * vec4(transformed, 1.0)).y; ' + BRK_VERT);
+      s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvCellUv = aUv; vInfo = aInfo; vTint = pow(aTint, vec3(2.2)); vWy = (modelMatrix * vec4(transformed, 1.0)).y;')
+        .replace('#include <project_vertex>', '#include <project_vertex>' + BRK_VERT);
     s.fragmentShader = 'uniform sampler2D uAtlas; uniform sampler2D uMask; uniform sampler2D uPbr; uniform sampler2D uNrm; uniform float uNight; uniform float uLit; uniform float uTime;\nvarying vec2 vCellUv; varying vec3 vInfo; varying vec3 vTint; varying float vWy;\n' + SAMPLE_GLSL + WEAR_GLSL + ROOM_LIGHT_GLSL + GLASS_GLSL + BRK_GLSL +
       s.fragmentShader.replace('#include <map_fragment>', `
         vec2 dX = dFdx(vCellUv), dY = dFdy(vCellUv); vec3 bPx = dFdx(vBrkP), bPy = dFdy(vBrkP);
@@ -446,9 +447,12 @@ function groundMaterial(tex, scale, amt, key, extra = '') {   // extra: GLSL tha
       .replace('#include <beginnormal_vertex>', `vec2 tW = (modelMatrix * vec4(position, 1.0)).xz;   // ground lies flat in its geometry: its normal is that of the terrain
         // the smooth slope of the height grid (terrSlope: its bilinear cells would light in facets), that of the 1 m
         // detail and the fine patches over 1.5 m: ditches, banks and embankments light as slopes (src/world/terrain.js)
-        vec2 e1 = vec2(0.75, 0.0), sl = terrSlope(tW);
-        float gX = -sl.x + (terrFine(tW - e1) - terrFine(tW + e1)) / 1.5;
-        float gZ = -sl.y + (terrFine(tW - e1.yx) - terrFine(tW + e1.yx)) / 1.5;
+        // the four samples in a loop: written out, terrFine (the detail and ten patches) was inlined four times, and
+        // Direct3D took a second or more over each ground shader; in a loop it is compiled once (same samples, same sums)
+        vec2 e1 = vec2(0.75, 0.0), sl = terrSlope(tW); float tf[4];
+        for (int j = 0; j < 4; j++) tf[j] = terrFine(tW + (j == 0 ? -e1 : j == 1 ? e1 : j == 2 ? -e1.yx : e1.yx));
+        float gX = -sl.x + (tf[0] - tf[1]) / 1.5;
+        float gZ = -sl.y + (tf[2] - tf[3]) / 1.5;
         vec3 objectNormal = normalize(vec3(gX, 1.0, gZ));`);
     s.fragmentShader = 'uniform sampler2D uDetail; varying vec2 vWxz;\n' + grpV[2] + (nrm ? 'uniform sampler2D uDetailN;\n' : '') + SAMPLE_GLSL + (hex ? HEX_GLSL : '') + (mac ? MACRO_GLSL : '') + wet.pars +
       s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>${detail}

@@ -108,6 +108,12 @@ float terrPatch(vec2 p) {   // the fine patches alone
 // what is finer than the grid: the detail and the patches (the ground takes their slope at a finer step: src/render/materials.js)
 float terrFine(vec2 p) { return terrDetail(p) + terrPatch(p); }
 float terrainH(vec2 p) { return terrGrid(p) + terrDetail(p) + terrPatch(p); }`;
+/* The lifted world point is worked out once a vertex. worldpos_vertex (the shadow coordinates, the environment) and
+   the patches that want the world point (src/render/broken-glass.js, src/render/mirror-city.js) take terrWorld where
+   project_vertex went before them (TERR_WORLD); a shader that replaces project_vertex (the trees) lifts its own.
+   terrainH is long — the grid, the 1 m detail and the ten patches, all inlined — and each extra copy of it in a
+   vertex shader made Direct3D compile it again: the shadowed materials had two, the ground six, the facades three
+   (src/render/materials.js). The same arithmetic on the same point gives the same height. */
 THREE.ShaderChunk.project_vertex = `vec4 mvPosition = vec4( transformed, 1.0 );
 #ifdef USE_BATCHING
   mvPosition = batchingMatrix * mvPosition;
@@ -116,9 +122,14 @@ THREE.ShaderChunk.project_vertex = `vec4 mvPosition = vec4( transformed, 1.0 );
   mvPosition = instanceMatrix * mvPosition;
 #endif
 mvPosition = modelMatrix * mvPosition; mvPosition.y += terrainH(mvPosition.xz);
+vec4 terrWorld = mvPosition;
+#define TERR_WORLD
 mvPosition = viewMatrix * mvPosition;
 gl_Position = projectionMatrix * mvPosition;`;
 THREE.ShaderChunk.worldpos_vertex = `#if defined( USE_ENVMAP ) || defined( DISTANCE ) || defined ( USE_SHADOWMAP ) || defined ( USE_TRANSMISSION ) || NUM_SPOT_LIGHT_COORDS > 0
+  #ifdef TERR_WORLD
+  vec4 worldPosition = terrWorld;
+  #else
   vec4 worldPosition = vec4( transformed, 1.0 );
   #ifdef USE_BATCHING
     worldPosition = batchingMatrix * worldPosition;
@@ -127,6 +138,7 @@ THREE.ShaderChunk.worldpos_vertex = `#if defined( USE_ENVMAP ) || defined( DISTA
     worldPosition = instanceMatrix * worldPosition;
   #endif
   worldPosition = modelMatrix * worldPosition; worldPosition.y += terrainH(worldPosition.xz);
+  #endif
 #endif`;
 
 // three's own materials get the terrain too (the shadow depth ones must), except the cube faces the PMREM generator
