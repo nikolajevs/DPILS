@@ -792,7 +792,7 @@ body.mp .bar { background: var(--glass); border-color: var(--glass-line); color:
 @media (max-width: 560px) { .mp-stat { width: 210px; left: 10px; bottom: 66px; } .mp-top { top: 8px; } .mp-teams b { padding: 8px 10px; font-size: 14px; } .sec-btns { grid-template-columns: 1fr; } .mp-feed { right: 10px; top: 150px; } .mp-board .panel { min-width: 0; width: 92vw; } }
 @media (prefers-reduced-motion: reduce) { .mp-settings, .mp-end, .mp-settings .panel, .mp-end .panel, .mp-board .panel, .mp-dead .panel, .mp-feed div, .mp-banner { animation: none; } .mp-stat[data-hp="low"] .mp-hpn b { animation: none; } .set-tab, .set-tab::after { transition: none; } }
 
-/* ---------- the start card in steps (src/ui/start.js): a choice, then the settings of that choice ---------- */
+/* ---------- the start card in steps (src/ui/start.js): main menu, then the online lobby ---------- */
 .card { box-sizing: border-box; width: min(660px, 100%); }   /* the padding inside the width: on a phone the card overflowed the screen by it */
 .play { margin-top: 0; padding-top: 0; border-top: 0; gap: 12px; }
 .play .step-head { display: flex; align-items: center; gap: 12px; }
@@ -1148,7 +1148,7 @@ body.dead .mp-hints, body.dead .mp-itemhint { display: none; }
 
 /* The graphics notice outside the fight (src/game/perf.js): a small toast above the toolbar, fades in and out. */
 
-/* ---------- Lobby: the character stage and the selected mode ---------- */
+/* ---------- Lobby: character selection and servers ---------- */
 .card[data-step="online"] {
   --lb-edge: #34404c;
   --lb-dim: #b0bfce;

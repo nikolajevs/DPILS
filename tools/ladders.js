@@ -2,8 +2,7 @@
 /* The fire ladders of the city for the game server: the page places them when it builds the city (src/buildings/ladders.js
    buildLadders — every wall, fence and lamp of the model takes part, so the server cannot place them by itself), and the
    bots of the server climb them (server/bots.mjs). This tool builds the city in a headless Chromium, takes the ladders
-   the page placed and writes them to ladders.js at the root, which server/world.mjs reads. The training game in the
-   page takes the page's own list (src/game/local.js), so the file only matters online.
+   the page placed and writes them to ladders.js at the root, which server/world.mjs reads.
 
    Run it again when the ladders move (a change of their rules in ladders.js, of the houses, roofs, fences or lamps):
    node tools/ladders.js   — it needs a static server at the root (URL, http://127.0.0.1:8765/index.html by default:

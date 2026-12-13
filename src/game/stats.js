@@ -1,7 +1,8 @@
 import { $ } from '../core/env.js';
 
 /* ---------- the statistics of the player, for all the time ----------
-   Kept in the browser (localStorage, on this device only). Older saves already include all play in "all". Counted: shots and hits, kills (by weapon, in the head, with a grenade), deaths, damage given and taken, the
+   Kept in the browser (localStorage, on this device only). Older saves already include all play in "all".
+   Counted: shots and hits, kills (by weapon, in the head, with a grenade), deaths, damage given and taken, the
    best series of kills without a death, rounds and wins, the best round, the time in the game. The window opens with the
    "Статистика" buttons. */
 const KEY = 'dpils.stats', WEAPON_NAMES = { 0: 'Автомат', 1: 'Дробовик', 2: 'Снайперская', 3: 'Пистолет', 4: 'Пулемёт', 5: 'M4A1', 6: 'SCAR-L', 7: 'AR-15', 8: 'РГ-6', 9: 'Граната' };

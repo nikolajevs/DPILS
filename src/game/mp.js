@@ -1357,7 +1357,7 @@ function initUi() {   // the player fields: once, when the start card first need
   startChoices();
   el('goPlay').onclick = join; el('stormLobby').onclick = leaveGame;
   el('mpRespawn').onclick = respawn; el('mpSpecCam').onclick = e => { const b = e.target.closest('button[data-m]'); if (b) { b.blur(); specSet(+b.dataset.m); } }; specCamUi(); el('mpLeave').onclick = leaveGame; el('mpOverBtn').onclick = leaveGame;
-  el('bLeave').onclick = leaveGame;   // back to the lobby of the same door, the page stays (leaveGame)
+  el('bLeave').onclick = leaveGame;   // back to the lobby without reloading
   // the HUD chips and the weapon belt answer a click too — the touch screen takes the grenade, the med kit and the
   // weapon straight from them (src/game/mobile.js); the mouse keeps its keys and wheel, the click is a harmless extra
   el('mpSlots').addEventListener('click', e => { const d = e.target.closest('span'); if (!d || MP.dead) return; const s = [...el('mpSlots').children].indexOf(d); if (s >= 0 && s < MP.loadout.length) switchWeapon(MP.loadout[s]); });

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Headless check of the map items and the grenade: enters the training (bots in the page, no server), waits for the
+/* Headless check of the map items and the grenade: joins a test server on loopback, waits for the
    GLB props, walks the camera up to one item of each kind, then shoots the throw phase by phase (pin, ready, wind-up
    with the aim, release) and throws a grenade for real.
    PNGs land in OUT (default ./shots-items), console errors are printed.
@@ -7,6 +7,10 @@
 import http from 'node:http';
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
+import { WebSocketServer } from 'ws';
+import { createGame } from '../server/game.mjs';
+import { loadWorld } from '../server/world.mjs';
+import { ARENAS } from '../server/arenas.mjs';
 import { launchBrowser } from './browser.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -15,6 +19,10 @@ const PORT = +(process.env.PORT || 8767);
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.glb': 'model/gltf-binary', '.gltf': 'model/gltf+json', '.json': 'application/json', '.bin': 'application/octet-stream', '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.ogg': 'audio/ogg', '.mp3': 'audio/mpeg' };
 const srv = http.createServer((req, res) => {
   let u = decodeURIComponent(req.url.split('?')[0]);
+  if (u === '/health' || u === '/auth/me' || u === '/stash') {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    return res.end(JSON.stringify(u === '/stash' ? { ok: false, error: 'off' } : { ok: true, mode: 'ffa' }));
+  }
   if (u === '/') u = '/index.html';
   const p = path.join(ROOT, u);
   if (!existsSync(p)) { res.writeHead(404); return res.end('nf'); }
@@ -27,8 +35,17 @@ const srv = http.createServer((req, res) => {
 });
 await new Promise(r => srv.listen(PORT, '127.0.0.1', r));
 mkdirSync(OUT, { recursive: true });
+const game = createGame({ world: loadWorld(), arena: ARENAS.center });
+const sockets = new WebSocketServer({ server: srv });
+sockets.on('connection', (ws, req) => {
+  if (req.url === '/social') { ws.send(JSON.stringify({ t: 'off' })); ws.close(); return; }
+  const h = game.attach({ send: s => { if (ws.readyState === 1) ws.send(s); }, close: () => ws.close() });
+  ws.on('message', raw => h.message(raw.toString()));
+  ws.on('close', () => h.close());
+});
 
 const { browser } = await launchBrowser({ args: ['--no-sandbox'] });
+try {
 const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
 const cdp = await page.context().newCDPSession(page);
 const shot = async f => { const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' }); writeFileSync(path.join(OUT, f), Buffer.from(data, 'base64')); };
@@ -37,26 +54,29 @@ page.on('console', m => { if (m.type() === 'error') errs.push(m.text().slice(0, 
 page.on('pageerror', e => errs.push('PAGE ' + String(e).slice(0, 200)));
 page.on('response', r => { if (r.status() >= 400) errs.push(r.status() + ' ' + r.url()); });
 page.on('requestfailed', r => errs.push('FAIL ' + r.url() + ' ' + (r.failure() || {}).errorText));
-// an account is mandatory for any game (src/ui/auth.js): seed one before the page loads, the local game accepts any key
+// Keep the test server in sync with the camera when placing it beside a prop.
+await page.exposeFunction('moveTestPlayer', (x, y, z) => {
+  const me = [...game.players.values()].find(p => !p.bot);
+  Object.assign(me, { x, y, z, hist: [] });
+});
+// The test server has no accounts. Supply a fixture for the page's login screen.
 await page.addInitScript(() => { try { localStorage.setItem('dpils.account', JSON.stringify({ name: 'Тест', url: 'local', key: '0123456789abcdef0123456789abcdef' })); } catch (e) {} });
 await page.goto('http://127.0.0.1:' + PORT + '/');
 await page.waitForFunction(() => window.__city && window.__city.STATE, null, { timeout: 240000, polling: 500 });
-await page.waitForFunction(() => !document.getElementById('goTrain').disabled, null, { timeout: 120000, polling: 500 });
-await page.evaluate(() => { document.getElementById('trBots').value = '0'; document.getElementById('goTrain').click(); });
+await page.click('#chOnline');
+await page.click('#goPlay');
 await page.waitForFunction(() => window.__city.STATE.mp, null, { timeout: 60000, polling: 500 });
 // the props arrived: at least one item carries a shared (GLB) mesh
 await page.waitForFunction(() => { let ok = false; window.__city.scene.traverse(o => { if (o.userData && o.userData.shared) ok = true; }); return ok; }, null, { timeout: 90000, polling: 500 });
 await page.waitForTimeout(2500);
 
 for (const kind of ['ammo', 'med', 'nade', 'smoke', 'napalm']) {
-  const at = await page.evaluate(k => {
+  const at = await page.evaluate(async k => {
     const C = window.__city; let g = null;
     C.scene.traverse(o => { if (!g && o.userData && o.userData.item === k) g = o; });
     if (!g) return null;
     const x = g.position.x - 1.4, z = g.position.z - 1.4, y = C.terrainH(x, z) + 1.7;
-    // сервер откатывает быстрые телепорты ('correct'), поэтому переставляем игрока и в локальной игре сразу
-    const me = [...C.MP.ws.game.players.values()].find(p => !p.bot);
-    if (me) { me.x = x; me.z = z; me.y = y; me.hist = []; }
+    await window.moveTestPlayer(x, y, z);
     C.P.x = x; C.P.z = z; C.P.y = y; C.P.eye = 1.7; C.P.vy = 0;
     C.P.yaw = Math.atan2(-1.4, -1.4); C.P.pitch = -0.5;   // камера смотрит в (-sin yaw, -cos yaw)
     return [g.position.x, g.position.z];
@@ -105,13 +125,12 @@ await shot('game-nade-fly.png');
 console.log('flying grenade model meshes:', fly);
 // the special grenades: stand by the map item of the kind, wind the throw up (its own arc and disc), throw for real,
 // catch the zone it leaves — the smoke screen and the burning patch — and stand in the fire for the burn overlay
-const gotoItem = kind => page.evaluate(k => {
+const gotoItem = kind => page.evaluate(async k => {
   const C = window.__city; let g = null;
   C.scene.traverse(o => { if (!g && o.userData && o.userData.item === k) g = o; });
   if (!g) return false;
   const x = g.position.x - 2.2, z = g.position.z - 2.2, y = C.terrainH(x, z) + 1.7;
-  const me = [...C.MP.ws.game.players.values()].find(p => !p.bot);
-  if (me) { me.x = x; me.z = z; me.y = y; me.hist = []; }
+  await window.moveTestPlayer(x, y, z);
   C.P.x = x; C.P.z = z; C.P.y = y; C.P.eye = 1.7; C.P.vy = 0;
   C.P.yaw = Math.atan2(-2.2, -2.2); C.P.pitch = 0.1;
   return true;
@@ -143,15 +162,15 @@ for (const [kind, code] of [['smoke', 'KeyB'], ['napalm', 'KeyN']]) {
   }
 }
 // stand in the burning patch: the orange edge of the burn and the fire's hurt
-await page.evaluate(() => {
-  const C = window.__city, z = [...C.MP.ws.game.zones.values()].find(z => z.kind === 'fire');
-  if (!z) return;
-  const me = [...C.MP.ws.game.players.values()].find(p => !p.bot);
-  if (me) { me.x = z.x; me.z = z.z; me.y = z.y + 1.7; me.hist = []; }
-  C.P.x = z.x; C.P.z = z.z; C.P.y = z.y + 1.7; C.P.vy = 0; C.P.pitch = -0.15;
-});
+const fire = [...game.zones.values()].find(z => z.kind === 'fire');
+if (fire) await page.evaluate(async ({ x, y, z }) => {
+  await window.moveTestPlayer(x, y + 1.7, z);
+  Object.assign(window.__city.P, { x, z, y: y + 1.7, vy: 0, pitch: -0.15 });
+}, { x: fire.x, y: fire.y, z: fire.z });
 await page.waitForTimeout(1300);
 await shot('game-napalm-burn.png');
-console.log('console errors:', errs.filter(e => !/favicon|\/health|\/auth/.test(e)));   // the plain test server has no /auth or /health of its own
-await browser.close();
-srv.close();
+console.log('console errors:', errs);
+} finally {
+  await browser.close();
+  game.stop(); sockets.close(); srv.close();
+}
