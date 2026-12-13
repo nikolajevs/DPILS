@@ -15,12 +15,13 @@ const WOOD = PB(['#b28b60', '#996544', '#8e9883', '#874533', '#d2c4a4', '#856149
 const IRON = PB(['#4d595b', '#40594c', '#574942', '#41484f']);
 const STONE = PB(['#a9a599', '#b6a384', '#a8a39c']);
 const MAIL = PB(['#384a40', '#844132', '#44515d']);
-const SLOT = hb('#232321'), FENCE_TAG = 8;
+const SLOT = hb('#232321'), FENCE_TAG = 8;   // COL tag, also used to skip old runs in tools/fences.mjs
 
 function panels() {
   const cv = mkCanvas(512, 960), g = cv.getContext('2d');
   // Draw a pale board, tinted at its vertices, with bevels, grain and fixing heads.
-  function board(w, h, seed) {
+  function board(w, h, seed, horizontal = false) {
+    g.beginPath(); g.rect(0, 0, w, h); g.clip();
     const shade = Math.round(215 + 35 * rnd(seed, 1));
     g.fillStyle = 'rgb(' + [shade, shade, shade].join(',') + ')';
     g.fillRect(0, 0, w, h);
@@ -31,7 +32,7 @@ function panels() {
     }
     g.fillStyle = '#fff'; g.fillRect(0, 0, 1.5, h);
     g.fillStyle = '#958e82'; g.fillRect(w - 2, 0, 2, h);
-    for (const y of [0.19, 0.82]) {
+    for (const y of horizontal ? [0.045, 0.955] : [0.19, 0.82]) {
       g.fillStyle = '#746e66'; g.fillRect(w / 2 - 1.5, y * h, 3, 3);
       g.fillStyle = '#eee'; g.fillRect(w / 2 - 1, y * h, 2, 1);
     }
@@ -49,7 +50,7 @@ function panels() {
   // Horizontal boards, spaced to let light through.
   for (let j = 0; j < 8; j++) {
     g.save(); g.translate(0, 355 + j * 39); g.rotate(-Math.PI / 2);
-    board(31, 512, j + 20); g.restore();
+    board(31, 512, j + 20, true); g.restore();
   }
   // Painted iron bars with collars and a row of rings between the top rails.
   g.fillStyle = '#ddd'; g.strokeStyle = '#ccc'; g.lineWidth = 4;
@@ -90,7 +91,7 @@ async function lmFences(K) {
       if (end) box(G, x, z, tx, tz, r + 0.026, r + 0.026, h + 0.055, h + 0.12, sh(pier, 0.76));
       if (i === count) break;
       const u = ax + tx * w * (i + 1), v = az + tz * w * (i + 1);
-      const foot = iron ? 0.15 : 0.055;
+      const foot = iron ? 0.11 : 0.055;
       if (iron) box(G, (x + u) / 2, (z + v) / 2, tx, tz, w / 2, 0.075, -0.12, 0.17, sh(pier, 0.85));
       bays.q([x, foot, z], [u, foot, v], [u, h, v], [x, h, z], [tz, 0, -tx], uv, colour);
       // One finite-height collision per bay follows the terrain under the posts.
@@ -110,4 +111,4 @@ async function lmFences(K) {
   bays.mesh(lmStd({ map: panels(), vertexColors: true, side: THREE.DoubleSide, alphaTest: 0.45, roughness: 0.82 }, 'garden-fences'));
 }
 
-export { lmFences };
+export { FENCE_TAG, lmFences };
