@@ -31,8 +31,8 @@
       random open ground, never a house; the fallen of the fight stand up for it, the burn outside hurts (no kill
       credit), no respawn, the one it took cannot come back, the last survivor (the last team) wins and the guns
       go cold until the next match, which brings everybody back with the door open; a bot outside runs in.
-   3. A real bot fight on a flat arena (12 s of real time): with the small hitboxes the bots must still see,
-      shoot and kill each other.
+   3. Bots spare each other outside events. A real cargo fight on a flat arena (12 s of real time)
+      checks that bots still see, shoot and kill each other in the event.
    3d. The bots' eyes: noticing takes a moment (field of view, distance, stillness, a crouch), a shot is heard, leaves
       hide (server/foliage.mjs); a marksman climbs a fire ladder onto a roof and down; the RG-6 at a man on a roof and
       behind a wall. */
@@ -1464,15 +1464,87 @@ console.log('the player cap (64):');
   g2.stop();
 }
 
-/* ---------- 3. a real bot fight ---------- */
-console.log('bot fight (8 hard bots, 12 s of real time):');
+/* ---------- 3. bot truce and event fights ---------- */
+console.log('bot truce (controlled clock):');
 {
-  const g = createGame({ world: flatWorld(), area: { cx: 0, cz: 0 }, arena: { cx: 0, cz: 0, r: 60, bases: [base(0, -25, 4), base(0, 25, 4)] }, botLevel: 'hard', name: 'bots' });
+  let clock = 1e6;
+  const g = createGame({ world: flatWorld(), area: { cx: 0, cz: 0 }, now: () => clock, match: {}, itemCount: 0 });
+  g.stop();
+  const bots = [g.addBot('hard'), g.addBot('hard'), g.addBot('hard')];
+  const [, b, c] = bots;
+  // Three in a line. The first sees both others, with the second closer. Keep them
+  // in view for several looks, before any of them can move away or end the fight.
+  const face = (x, z) => {
+    for (let i = 0; i < 10; i++) {
+      bots.forEach((p, k) => {
+        Object.assign(p, { x, y: 1.7, z: z - 4 * k, yaw: p === c ? Math.PI : 0, protectUntil: 0 });
+        p.bot.look = 0; p.bot.nextShot = clock + 1000;
+      });
+      clock += 50; g.stepBots(0.05);
+    }
+    return bots.map(p => p.bot.target);
+  };
+  const quiet = () => bots.every(p => !p.bot.target && !p.bot.lastSeen && !p.bot.heard && !p.bot.suspect && !p.bot.aware.size);
+  face(0, 0);
+  ok(quiet() && bots.every(p => !p.bot.pathTarget), 'bots neither notice nor route towards other bots in ordinary play');
+  g.cargoDrop();
+  const { x, z, landAt } = g.cargo;
+  face(x + 350, z);
+  ok(quiet(), 'a distant cargo drop does not start a fight elsewhere');
+  ok(face(x, z)[0] === b.id, 'bots fight for the falling crate');
+  clock = landAt; g.stepCargo();
+  ok(face(x + 150, z)[0] === b.id, 'bots approaching the landed crate fight for it');
+  c.x = x; c.z = z; g.stepCargo();
+  ok(!g.cargo && c.markUntil > clock && face(x, z)[0] === c.id && b.bot.target === c.id, 'the marked bot is hunted while its pursuers spare each other');
+  clock = c.markUntil; g.stepBots(0.05);
+  ok(quiet(), 'the mark expires between looks and the bots forget their chase immediately');
+  g.stepCargo();
+  g.holyStart();
+  face(0, 0);
+  ok(quiet(), 'bots away from Church Hill keep the truce');
+  ok(face(HOLY.hill.cx, HOLY.hill.cz)[0] === b.id, 'bots fight on Church Hill during the race');
+  g.holyStop(); g.stepBots(0.05);
+  ok(quiet(), 'the race ends while the bots are still on the hill and the fight stops');
+
+  const H = seat(g, conn()); msg(H, { t: 'join', name: 'Test', x: 900, z: 900, yaw: 0 });
+  g.siegeStart(); msg(H, { t: 'siegeJoin', side: 'a' });
+  face(0, 0);
+  ok(quiet(), 'siege registration alone does not start bot fights');
+  clock += SIEGE.regMs; g.stepSiege(); clock += SIEGE.prepMs; g.stepSiege();
+  const targets = face(SIEGE.cx, SIEGE.cz);
+  ok(g.siege?.phase === 'assault' && targets.every((id, i) => id && g.players.get(id).siege !== bots[i].siege), 'siege bots only target the opposing side');
+  g.siegeStop(); face(0, 0);
+  ok(quiet(), 'bots back in town forget siege enemies');
+  clock = g.match.stormAt; g.stepMatch();
+  ok(face(0, 0)[0] === b.id, 'the storm makes bots rivals across the city');
+}
+{
+  let clock = 1e6;
+  const g = createGame({ world: flatWorld(), area: { cx: 0, cz: 0 }, now: () => clock, itemCount: 0 });
+  g.stop();
+  const H = seat(g, conn()); msg(H, { t: 'join', name: 'Test', x: 0, z: -9, yaw: 0 });
+  const a = g.addBot('hard'), b = g.addBot('hard');
+  clock += 3000;
+  b.bot.look = 10;   // the second bot is listening only, between the first and the player
+  for (let i = 0; i < 80 && H.handle.player.hp === 100; i++) {
+    Object.assign(a, { x: 0, y: 1.7, z: 0, yaw: 0 });
+    Object.assign(b, { x: 0, y: 1.7, z: -4, yaw: 0 });
+    clock += 50; g.stepBots(0.05); g.stepBullets();
+  }
+  ok(a.bot.target === H.handle.player.id && H.handle.player.hp < 100, 'an ordinary bot still targets and hits the player past another bot');
+  ok(b.hp === 100 && !b.bot.heard && !b.bot.hurtFrom, 'a bot in the way takes no damage and ignores the other bot’s shots');
+}
+
+/* ---------- a real fight over the cargo ---------- */
+console.log('cargo fight (8 hard bots, 12 s of real time):');
+{
+  const g = createGame({ world: flatWorld(), area: { cx: 0, cz: 0 }, arena: { cx: 0, cz: 0, r: 60, bases: [base(0, -25, 4), base(0, 25, 4)] }, level: 'hard', name: 'bots' });
   const S = seat(g, conn());
   msg(S, { t: 'join', name: 'Р—СЂРёС‚РµР»СЊ', x: 0, z: 0, yaw: 0 });
-  for (let i = 0; i < 4; i++) { g.addBot(0); g.addBot(1); }
+  for (let i = 0; i < 8; i++) g.addBot();
+  g.cargoDrop();   // the whole arena fits within the approach to the falling crate
   await new Promise(r => setTimeout(r, 12000));
-  const kills = S.all('kill'), heads = kills.filter(m => m.head).length, shots = S.all('shot').length;
+  const kills = S.all('kill').filter(m => m.killer !== m.victim && g.players.get(m.killer).bot && g.players.get(m.victim).bot), heads = kills.filter(m => m.head).length, shots = S.all('shot').length;
   g.stop();
   console.log(`  bots: ${shots} shots, ${kills.length} kills (${heads} headshots)`);
   ok(shots > 20, 'the bots shoot');
@@ -1500,6 +1572,7 @@ console.log('bot tactics (roles, weapons, footwork, cover, reaction):');
   const S = seat(g, conn()); msg(S, { t: 'join', name: 'Р—СЂРёС‚РµР»СЊ', x: 0, z: 0, yaw: 0 });
   const bots = [];
   for (let role = 0; role < 5; role++) { const b = g.addBot('hard'); b.bot.role = role; b.wep = role; b.bot.switchAt = 0; const a = role / 5 * 6.283; b.x = Math.cos(a) * 30; b.z = Math.sin(a) * 30; b.y = 1.7; bots.push(b); }
+  g.cargoDrop(); clock = g.cargo.landAt; g.stepCargo();   // the event keeps all five roles fighting over the crate
   bots[1].x = 30; bots[1].z = 9;   // the spawns keep the bots apart (SPAWN): no heap at a base brings a close fight, so the shotgunner starts by the rifleman
   bots[1].yaw = 0; bots[0].yaw = Math.PI;   // the two face each other: the noticing (SEE) sees nothing behind
   clock += 3000;
@@ -1524,7 +1597,12 @@ console.log('bot tactics (roles, weapons, footwork, cover, reaction):');
     const E = seat(h, conn()); msg(E, { t: 'join', name: 'Мишень', x: 0, z: 0, yaw: 0 }); const e = E.handle.player; e.x = 0; e.z = 0; e.y = 1.7;
     const hb = h.addBot('hard'); hb.bot.role = 0; hb.wep = 0; hb.bot.switchAt = 0; hb.x = 28; hb.z = 0; hb.y = 1.7; hb.yaw = Math.PI / 2;   // looking at him (−x)
     clock += 3000;   // past the spawn protection of both
-    for (let i = 0; i < 200; i++) { clock += 50; e.hp = 100; hb.hp = 100; hb.bot.hurtAt = clock; h.stepBots(0.05); h.stepBullets(); if (hb.y - (hb.eye || 1.7) > 0.3) hopAir++; }
+    // Start engaged and sample the hurt bot's 4% hop chance once. Waiting for an unseeded
+    // roll could miss every hop, or the bot could lose sight of the player before it tried.
+    Object.assign(hb.bot, { target: e.id, look: 1, react: clock + 1000, hurtAt: clock });
+    const rnd0 = Math.random; Math.random = () => 0.02;
+    try { h.stepBots(0.05); } finally { Math.random = rnd0; }
+    for (let i = 0; i < 12; i++) { clock += 50; h.stepBots(0.05); if (hb.y - hb.eye > 0.3) hopAir++; }
     h.stop();
   }
   bots.forEach((b, i) => ok(shots[i][b.bot.role] > 0, `the ${['rifle', 'shotgun', 'sniper', 'pistol', 'machine gun'][i]} role fires its own gun`, shots[i].join('/')));

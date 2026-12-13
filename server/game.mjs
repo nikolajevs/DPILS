@@ -366,7 +366,7 @@ export function createGame(opts) {
       const age = t - z.t0;
       for (const v of players.values()) {
         if (!v.alive) continue;
-        if (ally(thrower, v)) continue;   // teammates walk through their own napalm unburnt
+        if (spares(thrower, v)) continue;   // teammates walk through their own napalm unburnt
         if (v !== thrower && t <= v.protectUntil) continue;
         if (Math.hypot(v.x - z.x, v.z - z.z) >= z.r + NAPALM.cellR) continue;
         if (fireUnder(z.cells, age, v.x, v.y - v.eye, v.z) < NAPALM.hot) continue;   // the feet in a burning cell, on its surface, not above it
@@ -385,7 +385,7 @@ export function createGame(opts) {
     if (roundOver || n.wet) return; const thrower = players.get(n.by);
     const blocked = (o, pt) => { const bx = pt[0] - o[0], by = pt[1] - o[1], bz = pt[2] - o[2], l = Math.hypot(bx, by, bz); return l > 0.6 && world.freePath(o, [bx / l, by / l, bz / l], l) < l - 0.7; };
     for (const v of players.values()) {
-      if (!v.alive || !thrower) continue; if (ally(thrower, v)) continue;   // the own side (the own team in the free-for-all) is spared
+      if (!v.alive || !thrower) continue; if (spares(thrower, v)) continue;   // the own side (the own team in the free-for-all) is spared
       const c = [v.x, v.y - 0.41 * v.eye, v.z], o = [n.p[0], n.p[1] + 0.3, n.p[2]], dx = c[0] - o[0], dy = c[1] - o[1], dz = c[2] - o[2], d = Math.hypot(dx, dy, dz);
       if (d >= K.radius || (v !== thrower && now() <= v.protectUntil)) continue;
       // two rays, chest and head: a corner that hides one leaves the other half the blow; only both closed is a bunker
@@ -658,7 +658,7 @@ export function createGame(opts) {
         let best = null;
         if (!roundOver) {
           for (const { v, pose } of b.shot.poses) {   // the poses the shooter saw at the click, frozen
-            if (!v.alive || nt <= v.protectUntil) continue;
+            if (!v.alive || nt <= v.protectUntil || (shooter.bot && v.bot && spares(shooter, v))) continue;   // the event may have ended in flight
             const h = rayHit(o, dir, reach + grace, pose);
             if (h && h.t <= reach + grace && (!best || h.t < best.t)) best = { t: Math.min(h.t, reach), zone: h.zone, v };
           }
@@ -725,7 +725,7 @@ export function createGame(opts) {
     const eye = [p.x, p.y, p.z], out = [];
     // every living enemy as the shooter saw them at the click (lag-compensated), frozen for the whole flight: the page
     // aims at the same past, and a claim that drifted (lag, a crouch) must not cost a hit that was really there
-    const foes = roundOver ? [] : [...players.values()].filter(v => v !== p && v.alive && !ally(p, v) && t0 > v.protectUntil);
+    const foes = roundOver ? [] : [...players.values()].filter(v => v !== p && v.alive && !spares(p, v) && t0 > v.protectUntil);
     const shot = { by: p.id, w: wi, o: eye, hit: false, hits: new Map(), pending: 0, poses: foes.map(v => ({ v, pose: poseAt(v, t0 - lagMs) })) };
     for (const ray of rays.slice(0, W.pellets)) {   // a rifle shot is one ray, a shotgun shot is up to eight pellets
       if (!Array.isArray(ray)) continue;
@@ -792,7 +792,8 @@ export function createGame(opts) {
   let siege = null, siegeSeq = 1, nextSiegeAt = now() + SIEGE.firstMs, siegeWarned = false;   // the «Штурм Динабурга» event (SIEGE, combat.mjs)
   const fieldArena = () => arena;   // the arena in force: the chosen one, or none (the open city)
   const HILL_AREA = HOLY.hill;   // the field of the bots sent to the race (the pilgrims): the hill and its slopes
-  const onHill = p => !!(p && p.bot && p.bot.pilgrim && Math.hypot(p.x - HILL_AREA.cx, p.z - HILL_AREA.cz) < HILL_AREA.r);   // a pilgrim on the hill fights there until he is brought home
+  const inHill = p => Math.hypot(p.x - HILL_AREA.cx, p.z - HILL_AREA.cz) < HILL_AREA.r;
+  const onHill = p => !!(p && p.bot && p.bot.pilgrim && inHill(p));   // a pilgrim on the hill fights there until he is brought home
   const arenaPub = a => a && { name: a.name, cx: a.cx, cz: a.cz, r: a.r, bases: a.bases };
   const bootAt = now();
   const fmtMin = ms => { const m = Math.round(ms / 60000); return m >= 60 && m % 60 === 0 ? m / 60 + ' ч' : m + ' мин'; };
@@ -916,8 +917,18 @@ export function createGame(opts) {
     if (t - match.lastBeat >= 10000) { match.lastBeat = t; broadcastMatch(); }
   }
   // ---- bots
+  // Use the same perimeter for heading to the crate and fighting over it. The hill and the drop
+  // are local events: a pair elsewhere in town still ignores one another.
+  const nearCargo = p => cargo && Math.hypot(p.x - cargo.x, p.z - cargo.z) < (cargo.state === 'landed' ? 280 : 90);
+  // A truce for targeting and damage only. Bots still spawn apart and count as separate contestants.
+  function spares(a, b) {
+    if (a === b || !a.bot || !b.bot || siegeFight()) return ally(a, b);
+    if (stormFight() || (holy && inHill(a) && inHill(b)) || (nearCargo(a) && nearCargo(b))) return false;
+    // Once the crate is gone, only the marked carrier and its pursuers fight each other.
+    return !(a.markUntil || b.markUntil) || Math.max(a.markUntil, b.markUntil) <= now();
+  }
   const enemyBase = () => { const A = fieldArena(); if (!A) return null; const pts = A.bases.flat(); return pts[Math.floor(Math.random() * pts.length)]; };   // any base point: the spawns are everybody's
-  const brain = createBrain({ players, now, world, get area() { return siegeFight() ? SIEGE_AREA : (fieldArena() || area); }, areaOf: p => (siegeFight() ? SIEGE_AREA : fieldArena() || (onHill(p) ? HILL_AREA : (p.bot && p.bot.hub) || area)), get field() { return !fieldArena(); }, get areaRev() { return areaRev; }, WEAPONS, R, shoot, throwNade, spawn, fall, roundOver: () => roundOver, enemyBase, reload: beginReload, equip, light: () => lightNow(), get items() { return items; }, get zones() { return zones; }, get cargo() { return cargo; }, get holy() { return holy; }, holyUnit: p => unitOf(p), speedMul: p => speedMul(p), ally: (a, b) => ally(a, b), get siege() { return siegeFight() ? siege : null; }, get dome() { return siege && siege.phase === 'prep' ? { cx: SIEGE.cx, cz: SIEGE.cz, r: SIEGE.domeR } : null; }, get storm() { return stormFight() ? { ...storm.cur, next: storm.phase === 'play' ? storm.to : null } : null; } });   // the safe circle and the next one: the bots roam towards where the storm is going   // items and cargo are declared below: getters read them once the game is built; storm: the safe circle the bots run into
+  const brain = createBrain({ players, now, world, get area() { return siegeFight() ? SIEGE_AREA : (fieldArena() || area); }, areaOf: p => (siegeFight() ? SIEGE_AREA : fieldArena() || (onHill(p) ? HILL_AREA : (p.bot && p.bot.hub) || area)), get field() { return !fieldArena(); }, get areaRev() { return areaRev; }, WEAPONS, R, shoot, throwNade, spawn, fall, roundOver: () => roundOver, enemyBase, reload: beginReload, equip, light: () => lightNow(), get items() { return items; }, get zones() { return zones; }, get cargo() { return cargo; }, get holy() { return holy; }, holyUnit: p => unitOf(p), speedMul: p => speedMul(p), spares, nearCargo, get siege() { return siegeFight() ? siege : null; }, get dome() { return siege && siege.phase === 'prep' ? { cx: SIEGE.cx, cz: SIEGE.cz, r: SIEGE.domeR } : null; }, get storm() { return stormFight() ? { ...storm.cur, next: storm.phase === 'play' ? storm.to : null } : null; } });   // the safe circle and the next one: the bots roam towards where the storm is going   // items and cargo are declared below: getters read them once the game is built; storm: the safe circle the bots run into
   let botN = 0;
   function addBot(level) {
     if (players.size - humans().length >= BOT_MAX) return null;
@@ -1351,10 +1362,9 @@ export function createGame(opts) {
   function stepPilgrims(t) {
     if (t - pilgrimsAt < 1000 || stormFight() || siegeFight()) return;
     pilgrimsAt = t;
-    const H = HOLY.hill;
     for (const p of players.values()) {
       if (!p.bot || !p.bot.pilgrim || !p.alive) continue;
-      const there = Math.hypot(p.x - H.cx, p.z - H.cz) < H.r, wanted = !!holy && p.bot.pilgrim === holy.id;
+      const there = inHill(p), wanted = !!holy && p.bot.pilgrim === holy.id;
       if (!wanted && !there) { p.bot.pilgrim = 0; continue; }   // a pilgrim of a past race already in the city
       if (wanted === there || !unseen(p.x, p.z, 160)) continue;
       const [x, z, yaw] = wanted ? hillSpot(p) : areaPoint(p);
