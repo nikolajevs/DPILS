@@ -17,7 +17,7 @@ import './ui/startfx.js';
    of what the answers tell. The page kept its own guesses of the sizes for the compressed answers, and they fell
    behind the files: terrain.js grew from 1.9 to 13.8 MB (the relief from the 1 m lidar, 17a4ff6), the guess stayed
    1.92 MB, and the bar ran to the end of the data at a third of the bytes while «… из … МБ» kept growing. */
-const FILES = ['citydata.js', 'transit.js', 'fortress.js', 'terrain.js', 'schools.js', 'parks.js', 'lidar.js', 'lidar-trees.js', 'trains.js', 'intercity.js', 'parking.js', 'yards.js', 'fences.js'];
+const FILES = ['citydata.js', 'transit.js', 'fortress.js', 'terrain.js', 'schools.js', 'parks.js', 'lidar.js', 'lidar-trees.js', 'trains.js', 'intercity.js', 'parking.js', 'yards.js', 'fences.js', 'gardens.js'];
 const mb = n => (n / 1048576).toLocaleString('ru', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 /* The size of the file of an answer, in the bytes the page gets: x-file-size of the game server (server/index.mjs,
    which sends the data compressed, and the content-length of a compressed answer is the compressed size), else the
