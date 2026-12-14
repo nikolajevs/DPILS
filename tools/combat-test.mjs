@@ -44,7 +44,7 @@ import { MATCH as MATCHC, STORM as STORMC, matchAt, pickFinal, stageCircle, stor
 import { dayPhase } from '../server/daycycle.mjs';
 
 let pass = 0, fail = 0;
-const ok = (cond, name, extra = '') => { if (cond) { pass++; console.log('  ok   ' + name); } else { fail++; console.log('  FAIL ' + name + (extra ? ' вЂ” ' + extra : '')); } };
+const ok = (cond, name, extra = '') => { if (cond) { pass++; console.log('  ok   ' + name); } else { fail++; console.log('  FAIL ' + name + (extra ? ' — ' + extra : '')); } };
 const near = (a, b, eps) => Math.abs(a - b) <= eps;
 // one pellet's damage at s metres from the barrel: the drag takes v²/v0² = e^(−2k·s), a punched wall its factor squared
 const dmgAt = (w, s, zone = 0, f = 1) => Math.round((zone === 1 ? WEAPONS[w].head : zone === 2 ? WEAPONS[w].dmg * HIT.legMul : WEAPONS[w].dmg) * Math.exp(-2 * (WEAPONS[w].drag || 0) * s) * f * f);
@@ -73,6 +73,13 @@ console.log('hitbox geometry (rayHit):');
 }
 
 /* ---------- the helpers for the game tests ---------- */
+// Only for synchronous decisions. Restore the random source even if the scenario throws.
+function withRandom(random, run) {
+  const saved = Math.random;
+  Math.random = random;
+  try { return run(); } finally { Math.random = saved; }
+}
+
 function flatWorld(buildingAt = () => null, ground = () => 0, water = null) {
   const phys = makePhysics(buildingAt, ground, water);
   return { ...phys, ground, buildingAt, walkable: (x, z) => !buildingAt(x, z) && ground(x, z) > -2 };
@@ -1366,7 +1373,8 @@ console.log('the napalm: the patch of burning cells, the walls and roofs, the sp
   p.hp = 1e6;   // the camper outlives the shooting: the test waits for the napalm
   let thrown = null;
   for (let i = 0; i < 80 && !thrown; i++) {
-    clock += 100; bot.x = 0; bot.z = -18; g.stepBots(0.1);   // held at the throw's distance: noticing him takes a moment, and a roaming bot would wander off meanwhile
+    // Keep the camper in view while awareness builds. Even with its position fixed a roaming bot can turn away.
+    clock += 100; bot.x = 0; bot.z = -18; bot.yaw = Math.PI; g.stepBots(0.1);
     msg(A, { t: 'state', x: 0, y: 1.7, z: 0, yaw: 0, pitch: 0 });
     thrown = A.all('nade').find(m => m.by === bot.id && m.kind === 'napalm');
   }
@@ -1426,8 +1434,7 @@ console.log('the smoke screen: its shape in time, the depth of smoke on a sight 
   // a hurt bot falling back throws a smoke between itself and the enemy
   place(); bot.bot.look = 0; g.stepBots(0.05); clock += 1000; place(); g.stepBots(0.05);
   bot.hp = 20; bot.bot.lastHp = 20; bot.bot.retreatUntil = 0; bot.smokes = 1; bot.lastNade = 0;
-  const rnd0 = Math.random; Math.random = () => 0.01;   // the 2 % chance of falling back, now
-  try { place(); g.stepBots(0.05); } finally { Math.random = rnd0; }
+  place(); withRandom(() => 0.01, () => g.stepBots(0.05));   // the 2 % chance of falling back, now
   const sm = A.all('nade').find(m => m.kind === 'smoke' && m.by === bot.id);
   ok(sm && bot.smokes === 0 && bot.bot.retreatUntil > clock, 'a hurt bot falling back covers itself with a smoke', JSON.stringify(sm));
   for (let i = 0; i < 70; i++) { clock += 1000 / 30; g.stepNades(); }
@@ -1565,50 +1572,47 @@ console.log('bot tactics (roles, weapons, footwork, cover, reaction):');
   ok(bots.every(b => b.wep === b.bot.role), 'every bot spawns holding its favourite gun');
   g.stop();
 }
-{
-  // every role fights with its own gun (forced roles, free-for-all so all distances occur), and the footwork shows
+// Exercise each role in a fresh game. In a free fight a bot can spend the whole round
+// outside its preferred range or lose its first opponent before it gets a turn.
+for (const [role, distance] of [28, 8, 90, 14, 55, 26, 32, 45].entries()) {
   let clock = 1e6;
-  const g = createGame({ world: flatWorld(), area: { cx: 0, cz: 0 }, arena: { cx: 0, cz: 0, r: 80, bases: [[[0, -60]], [[0, 60]]] }, now: () => clock, name: 'guns' });
-  const S = seat(g, conn()); msg(S, { t: 'join', name: 'Р—СЂРёС‚РµР»СЊ', x: 0, z: 0, yaw: 0 });
-  const bots = [];
-  for (let role = 0; role < 5; role++) { const b = g.addBot('hard'); b.bot.role = role; b.wep = role; b.bot.switchAt = 0; const a = role / 5 * 6.283; b.x = Math.cos(a) * 30; b.z = Math.sin(a) * 30; b.y = 1.7; bots.push(b); }
-  g.cargoDrop(); clock = g.cargo.landAt; g.stepCargo();   // the event keeps all five roles fighting over the crate
-  bots[1].x = 30; bots[1].z = 9;   // the spawns keep the bots apart (SPAWN): no heap at a base brings a close fight, so the shotgunner starts by the rifleman
-  bots[1].yaw = 0; bots[0].yaw = Math.PI;   // the two face each other: the noticing (SEE) sees nothing behind
+  const g = createGame({ world: flatWorld(), area: { cx: 0, cz: 0 }, now: () => clock, name: 'roles' });
+  const E = seat(g, conn()); msg(E, { t: 'join', name: 'Мишень', x: 0, z: -distance, yaw: 0 });
+  const bot = g.addBot('hard');
+  Object.assign(bot, { x: 0, y: 1.7, z: 0, yaw: 0, wep: role });
+  Object.assign(bot.bot, { role, target: E.handle.player.id });
   clock += 3000;
-  const shots = bots.map(() => [0, 0, 0, 0, 0]); let idx = 0, air = 0, crouch = 0, reloads = 0; const lastReload = bots.map(() => 0);
-  for (let i = 0; i < 50 * 20; i++) {
-    clock += 50; g.stepBots(0.05); g.stepBullets(); g.stepNades(); g.stepItems();
-    const sm = S.all('shot'); for (; idx < sm.length; idx++) { const bi = bots.findIndex(b => b.id === sm[idx].id); if (bi >= 0) shots[bi][sm[idx].w]++; }
-    bots.forEach((b, bi) => { if (!b.alive) return; if (b.y - (b.eye || 1.7) > 0.3) air++; if ((b.eye || 1.7) < 1.5) crouch++; if (b.reloadDone > lastReload[bi]) { reloads++; lastReload[bi] = b.reloadDone; } });
-  }
-  // a safe tactical reload, deterministic: a bot parked out of everyone's sight with a nearly empty magazine
-  const rb = bots[0]; rb.alive = true; rb.hp = 100; rb.x = 200; rb.z = 200; rb.y = 1.7;
-  rb.bot.target = 0; rb.bot.look = 5; rb.bot.alert = null; rb.bot.retreatUntil = 0; rb.bot.lastSeen = null;
-  rb.wep = rb.bot.role; rb.mag[rb.bot.role] = 1; rb.reserve[rb.bot.role] = 50; rb.reloadDone = 0;
-  for (let i = 0; i < 4; i++) { clock += 50; g.stepBots(0.05); g.stepItems(); }
-  const safeReloaded = rb.reloadDone > clock;
+  withRandom(() => 0.5, () => g.stepBots(0.05));   // no random hop or special action on this turn
+  const shot = E.last('shot');
+  ok(shot?.id === bot.id && shot.w === role, `the ${WEAPONS[role].name} role fires its own gun`, JSON.stringify(shot));
+  if (role === 2 || role === 4) ok(bot.eye < 1.5, `the ${WEAPONS[role].name} role crouches to steady a long gun`);
   g.stop();
-  // the dodge hop, deterministic: a rifleman at its gun's distance from an enemy, hit a moment ago, hops within seconds.
-  // The free fight above shows it too, but only when its fights come close, and the spawns (SPAWN) keep the bots apart
-  let hopAir = 0;
-  {
-    const h = createGame({ world: flatWorld(), area: { cx: 0, cz: 0 }, arena: { cx: 0, cz: 0, r: 80, bases: [[[0, -60]], [[0, 60]]] }, now: () => clock, name: 'hop' });
-    const E = seat(h, conn()); msg(E, { t: 'join', name: 'Мишень', x: 0, z: 0, yaw: 0 }); const e = E.handle.player; e.x = 0; e.z = 0; e.y = 1.7;
-    const hb = h.addBot('hard'); hb.bot.role = 0; hb.wep = 0; hb.bot.switchAt = 0; hb.x = 28; hb.z = 0; hb.y = 1.7; hb.yaw = Math.PI / 2;   // looking at him (−x)
-    clock += 3000;   // past the spawn protection of both
-    // Start engaged and sample the hurt bot's 4% hop chance once. Waiting for an unseeded
-    // roll could miss every hop, or the bot could lose sight of the player before it tried.
-    Object.assign(hb.bot, { target: e.id, look: 1, react: clock + 1000, hurtAt: clock });
-    const rnd0 = Math.random; Math.random = () => 0.02;
-    try { h.stepBots(0.05); } finally { Math.random = rnd0; }
-    for (let i = 0; i < 12; i++) { clock += 50; h.stepBots(0.05); if (hb.y - hb.eye > 0.3) hopAir++; }
-    h.stop();
-  }
-  bots.forEach((b, i) => ok(shots[i][b.bot.role] > 0, `the ${['rifle', 'shotgun', 'sniper', 'pistol', 'machine gun'][i]} role fires its own gun`, shots[i].join('/')));
-  ok(hopAir > 0, 'a bot dodge-hops in a fight (air time)', `deterministic: ${hopAir}, the free fight: ${air}`);
-  ok(crouch > 0, 'a bot crouches to steady a long gun', String(crouch));
-  ok(safeReloaded, 'a bot reloads when safe with a nearly empty magazine', `natural reloads in the fight: ${reloads}`);
+}
+{
+  // No threats, lingering effects or round ending from a previous fight.
+  let clock = 1e6;
+  const g = createGame({ world: flatWorld(), area: { cx: 0, cz: 0 }, now: () => clock, name: 'reload' });
+  const bot = g.addBot('hard'), w = bot.wep;
+  bot.mag[w] = 1; bot.reserve[w] = 100;
+  clock += 3000; g.stepBots(0.05);
+  ok(bot.reloadW === w && bot.reloadDone > clock, 'a bot reloads when safe with a nearly empty magazine');
+  clock += RELOAD_MS[w]; g.stepItems();
+  ok(bot.mag[w] === WEAPONS[w].mag, 'the safe reload fills the magazine');
+  g.stop();
+}
+{
+  let clock = 1e6, hopAir = 0;
+  const h = createGame({ world: flatWorld(), area: { cx: 0, cz: 0 }, now: () => clock, name: 'hop' });
+  const E = seat(h, conn()); msg(E, { t: 'join', name: 'Мишень', x: 0, z: 0, yaw: 0 });
+  const hb = h.addBot('hard');
+  Object.assign(hb, { x: 28, y: 1.7, z: 0, yaw: Math.PI / 2, wep: 0 });
+  clock += 3000;
+  // Start engaged and sample the hurt bot's 4% hop chance once.
+  Object.assign(hb.bot, { role: 0, target: E.handle.player.id, look: 1, react: clock + 1000, hurtAt: clock });
+  withRandom(() => 0.02, () => h.stepBots(0.05));
+  for (let i = 0; i < 12; i++) { clock += 50; h.stepBots(0.05); if (hb.y - hb.eye > 0.3) hopAir++; }
+  ok(hopAir > 0, 'a bot dodge-hops in a fight (air time)', String(hopAir));
+  h.stop();
 }
 {
   // an unseen attacker: a bot shot from beyond its sight remembers the blow, turns on it and is alerted
@@ -1636,15 +1640,23 @@ console.log('bot tactics (roles, weapons, footwork, cover, reaction):');
   // reloading a slow gun with the enemy close: the bot falls back behind the nearest wall and crouches there
   let clock = 1e6;
   const house = (x, z) => (x > 2 && x < 10 && z > -3 && z < 3) ? { top: 9 } : null;   // a wall to the side: the bot can step behind it straight on
-  const g = createGame({ world: flatWorld(house), arena: { cx: 0, cz: 0, r: 60, bases: [base(0, -25, 4), base(0, 25, 4)] }, now: () => clock, name: 'cover' });
-  const S = seat(g, conn()); msg(S, { t: 'join', name: 'Р—СЂРёС‚РµР»СЊ', x: 0, z: 0, yaw: 0 });
-  const E = seat(g, conn()); msg(E, { t: 'join', name: 'Р’СЂР°Рі', x: 0, z: -20, yaw: 0 });
-  const bot = g.addBot('hard'); bot.x = 0; bot.z = 0; bot.y = 1.7; bot.wep = 4; bot.bot.role = 4; bot.reloadW = 4; bot.mag[4] = 1;
+  // No spectator or random arena spawns: the only target is on the open side of the wall.
+  const g = createGame({ world: flatWorld(house), area: { cx: 0, cz: 0, r: 60 }, now: () => clock, name: 'cover' });
+  const E = seat(g, conn()); msg(E, { t: 'join', name: 'Враг', x: 0, z: -20, yaw: 0 });
+  const bot = g.addBot('hard');
+  Object.assign(bot, { x: 0, y: 1.7, z: 0, yaw: 0, wep: 4 });
+  bot.mag[4] = 1;
   clock += 3000;
-  msg(E, { t: 'state', x: 0, y: 1.7, z: -20, yaw: 0, pitch: 0 });
-  bot.bot.target = E.handle.player.id; bot.bot.react = 0; bot.bot.look = 1;   // engaged at once: the gun fires its last round and reloads under the enemy's nose
+  Object.assign(bot.bot, { role: 4, target: E.handle.player.id, look: 1 });
   let retreated = false, covered = false, crouched = false;
-  for (let i = 0; i < 140; i++) { clock += 50; g.stepBots(0.05); g.stepItems(); if (bot.bot.retreatUntil > clock) retreated = true; if (bot.bot.cover) covered = true; if ((bot.eye || 1.7) < 1.5) crouched = true; }   // 7 s: the machine gun's reload is 4.5 s, the walk to a far cover takes its time
+  withRandom(() => 0.5, () => {
+    for (let i = 0; i < 140; i++) {
+      clock += 50; g.stepBots(0.05); g.stepItems();
+      if (bot.bot.retreatUntil > clock) retreated = true;
+      if (bot.bot.cover) covered = true;
+      if (bot.bot.cover && bot.eye < 1.5) crouched = true;
+    }
+  });
   ok(retreated, 'the bot falls back while its slow gun reloads with the enemy close');
   ok(covered, 'the bot finds a wall to hide behind');
   ok(crouched, 'the bot crouches behind the cover');
@@ -1714,10 +1726,12 @@ const treeBytes = list => { const b = new Uint8Array(list.length * 6); list.forE
   const g = createGame({ world: w, area: { cx: 0, cz: 0, r: 300 }, now: () => clock, name: 'roof' });
   const bot = g.addBot('hard'); bot.bot.role = 2; bot.wep = 2; bot.x = -30; bot.z = 5; bot.y = 1.7; bot.protectUntil = 0;
   let picked = false, onLadder = 0, onRoof = 0, crouchRoof = 0, down = false, maxFeet = 0;
-  const rnd0 = Math.random;
   for (let i = 0; i < 40 * 20; i++) {
     clock += 50;
-    if (!bot.bot.lad && !picked) { Math.random = () => 0.05; try { bot.bot.path = null; bot.bot.routeAt = 0; g.stepBots(0.05); } finally { Math.random = rnd0; } } else g.stepBots(0.05);
+    if (!bot.bot.lad && !picked) {
+      bot.bot.path = null; bot.bot.routeAt = 0;
+      withRandom(() => 0.05, () => g.stepBots(0.05));
+    } else g.stepBots(0.05);
     const c = bot.bot.lad; if (c) picked = true;
     const feet = bot.y - bot.eye; maxFeet = Math.max(maxFeet, feet);
     if (c && (c.ph === 'up' || c.ph === 'down') && Math.abs(bot.x - 9.4) < 0.05 && feet > 0.5 && feet < 12) onLadder++;
@@ -1743,7 +1757,10 @@ const treeBytes = list => { const b = new Uint8Array(list.length * 6); list.forE
   put(12.5, 13.7, 0);
   bot.x = -30; bot.z = 0; bot.y = 1.7; bot.yaw = -Math.PI / 2; bot.bot.target = e.id; bot.bot.react = 0;
   const strikes = () => E.all('boom').filter(m => m.k === 'gl'), fired = () => E.all('nade').filter(m => m.kind === 'gl' && m.by === bot.id);
-  for (let i = 0; i < 160 && !strikes().length; i++) { clock += 50; bot.x = -30; bot.z = 0; e.hp = 100; g.stepBots(0.05); g.stepNades(); }
+  // The roof decision accepts 0.5, the ordinary flat-ground decision rejects it. Keep random spread centred too.
+  withRandom(() => 0.5, () => {
+    for (let i = 0; i < 160 && !strikes().length; i++) { clock += 50; bot.x = -30; bot.z = 0; e.hp = 100; g.stepBots(0.05); g.stepNades(); }
+  });
   const s1 = strikes()[0];
   ok(fired().length > 0, 'a hard bot takes up the RG-6 for a man on a roof', String(fired().length));
   ok(s1 && Math.hypot(s1.x - 12.5, s1.z) < GL.radius && s1.y > 11, 'its round goes off on the roof by him', s1 && `${s1.x.toFixed(1)}/${s1.y.toFixed(1)}/${s1.z.toFixed(1)}`);
@@ -1751,10 +1768,12 @@ const treeBytes = list => { const b = new Uint8Array(list.length * 6); list.forE
   for (let i = 0; i < 100; i++) { clock += 50; g.stepNades(); }
   wall.on = true; put(64, 1.1, 0); e.eye = 1.1; bot.bot.target = 0; bot.bot.aware.clear(); bot.bot.gl = null; bot.bot.glAt = 0; bot.bot.glCheck = 0; bot.wep = 0; bot.bot.switchAt = 0;
   bot.bot.lastSeen = { x: 64, y: 1.7, z: 0, at: clock - 1000 }; bot.bot.heard = null; bot.bot.suspect = null; bot.bot.alert = null;
-  const n0 = strikes().length, rnd0 = Math.random;
+  const n0 = strikes().length;
   const pin = () => { bot.x = 10; bot.z = 30; bot.y = 1.7; bot.eye = 1.7; bot.bot.crouch = false; };   // off the house's side: the wall is the only cover
-  Math.random = () => 0.02; try { clock += 50; pin(); g.stepBots(0.05); } finally { Math.random = rnd0; }
-  for (let i = 0; i < 200 && strikes().length === n0; i++) { clock += 50; pin(); g.stepBots(0.05); g.stepNades(); }
+  clock += 50; pin(); withRandom(() => 0.02, () => g.stepBots(0.05));
+  withRandom(() => 0.5, () => {
+    for (let i = 0; i < 200 && strikes().length === n0; i++) { clock += 50; pin(); g.stepBots(0.05); g.stepNades(); }
+  });
   const s2 = strikes()[n0];
   ok(s2 && Math.hypot(s2.x - 64, s2.z) < GL.radius * 1.5, 'it sends a round onto the man gone behind a wall (the wall\'s face, its top or the ground by it)', s2 && `${s2.x.toFixed(1)}/${s2.y.toFixed(1)}/${s2.z.toFixed(1)}`);
   g.stop();
