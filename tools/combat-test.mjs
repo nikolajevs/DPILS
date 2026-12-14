@@ -1566,7 +1566,9 @@ console.log('bot tactics (roles, weapons, footwork, cover, reaction):');
   // roles: a squad is born with different favourite guns, each in hand from the first step
   let clock = 1e6;
   const g = createGame({ world: flatWorld(), area: { cx: 0, cz: 0 }, arena: { cx: 0, cz: 0, r: 80, bases: [base(0, -40, 5), base(0, 40, 5)] }, now: () => clock, name: 'roles' });
-  const bots = []; for (let i = 0; i < 24; i++) bots.push(g.addBot(i % 2 ? 'hard' : 'normal'));
+  // Sample the role distribution evenly instead of hoping for a varied squad in 24 draws.
+  const bots = Array.from({ length: 24 }, (_, i) =>
+    withRandom(() => (i + 0.5) / 24, () => g.addBot(i % 2 ? 'hard' : 'normal')));
   const roles = new Set(bots.map(b => b.bot.role));
   ok(roles.size >= 3, 'a squad carries at least three different favourite guns', [...roles].join(','));
   ok(bots.every(b => b.wep === b.bot.role), 'every bot spawns holding its favourite gun');
@@ -1579,10 +1581,14 @@ for (const [role, distance] of [28, 8, 90, 14, 55, 26, 32, 45].entries()) {
   const g = createGame({ world: flatWorld(), area: { cx: 0, cz: 0 }, now: () => clock, name: 'roles' });
   const E = seat(g, conn()); msg(E, { t: 'join', name: 'Мишень', x: 0, z: -distance, yaw: 0 });
   const bot = g.addBot('hard');
-  Object.assign(bot, { x: 0, y: 1.7, z: 0, yaw: 0, wep: role });
+  // Start with a different choice so the bot has to select its own favourite.
+  Object.assign(bot, { x: 0, y: 1.7, z: 0, yaw: 0, wep: role === 0 ? 1 : 0 });
   Object.assign(bot.bot, { role, target: E.handle.player.id });
   clock += 3000;
-  withRandom(() => 0.5, () => g.stepBots(0.05));   // no random hop or special action on this turn
+  withRandom(() => 0.5, () => {
+    // Allow time to switch, without a random hop or special action interrupting the turn.
+    for (let i = 0; i < 20 && !E.last('shot'); i++) { clock += 50; g.stepBots(0.05); }
+  });
   const shot = E.last('shot');
   ok(shot?.id === bot.id && shot.w === role, `the ${WEAPONS[role].name} role fires its own gun`, JSON.stringify(shot));
   if (role === 2 || role === 4) ok(bot.eye < 1.5, `the ${WEAPONS[role].name} role crouches to steady a long gun`);
