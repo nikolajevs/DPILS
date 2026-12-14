@@ -8,6 +8,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
+| Codex | `codex/daugavas-rails-1214` | Отбойники на Daugavas iela, проезды и коллизии | `src/landmarks/{index,daugavas-rails}.js`, `src/world/daugavas-rails.mjs`, `server/world.mjs`, `tools/bridge-test.mjs`, `docs/city-streets.md` |
 
 ## Автономный цикл улучшений
 
