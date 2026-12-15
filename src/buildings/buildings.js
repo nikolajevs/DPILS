@@ -15,6 +15,8 @@ import { frontOf, frontsDone } from './fronts.js';
 import { addMirrorWall } from '../render/mirror.js';
 import { addHoledCollision, passageHolesOf } from './passages.js';
 import { footprintHoles } from './passage-holes.mjs';
+import { edgeGaps, solidParts, warehousePlans } from './warehouses.mjs';
+import { drawHall, floorLevel, hallCollision } from './warehouse-draw.js';
 import { roofSet } from './roofs.js';
 import { ladderEdges, ladderWant } from './ladders.js';
 import { ovDrops } from '../world/overpass.js';
@@ -41,6 +43,10 @@ function facadeSink(id, nx, nz, x1, z1) {
   return 0.01 + ((id * 2654435761) % 97) / 97 * 0.06 + (n - 1) * 0.03;
 }
 
+// the hollow warehouses (src/buildings/warehouses.mjs), planned once for all the houses: the server plans the same
+let HALLS = null;
+const hallOf = id => (HALLS ||= warehousePlans(C.b, dec, footprintHoles)).get(id);
+
 async function buildBuildings(from, to) {
   for (let id = from; id < to; id++) {
     if (due()) await pause();
@@ -48,7 +54,7 @@ async function buildBuildings(from, to) {
     const rings = []; for (let k = 7; k < rec.length; k++) { let r = dec(rec[k]); if (r.length < 6) continue; const A = area2(r); if ((k === 7) !== (A > 0)) r = reversed(r); rings.push(r); }
     if (!rings.length) continue;
     const outer = rings[0], bb = bbox(outer), cx = (bb[0] + bb[2]) / 2, cz = (bb[1] + bb[3]) / 2;
-    if (lmDrops(outer, bb) || fortDrops(outer, bb) || spwDrops(outer, bb) || fuelDrops(outer, bb, style) || ovDrops(outer, bb) || rbDrops(outer, bb)) continue;   // drawn by buildLandmarks or buildFortress
+    if (lmDrops(outer, bb) || fortDrops(outer, bb) || spwDrops(outer, bb) || fuelDrops(outer, bb, style) || ovDrops(outer, bb) || rbDrops(outer, bb)) { if (hallOf(id)) console.warn(`hall ${id} is drawn by a landmark: add it to SKIP in warehouses.mjs`); continue; }   // drawn by buildLandmarks or buildFortress
     // on a slope a house stands level at the height of its upper side (no more than 2.5 m over its lowest point, the
     // rest goes into the ground), and the foot of its walls reaches down to the ground on the lower side: a plinth
     let gb = 0;   // the level the house stands at, absolute: its roof is that high over it (src/buildings/roofs.js)
@@ -59,11 +65,14 @@ async function buildBuildings(from, to) {
     BLD.push({ ring: outer, bb, kind: style, top: h, base: style === 12 ? Math.max(0, h - 0.25) : 0, holes: footprintHoles(id, rings) }); const bid = BLD.length - 1;   // style 12: a canopy on posts, open at the ground
     for (let i = Math.floor(bb[0] / 60); i <= Math.floor(bb[2] / 60); i++) for (let j = Math.floor(bb[1] / 60); j <= Math.floor(bb[3] / 60); j++) { const k = (i + 2000) * 4096 + j + 2000; let l = BGRID.get(k); if (!l) BGRID.set(k, l = []); l.push(bid); }
     const ph = passageHolesOf(id, outer), c0 = COL.s.length / 6;   // through-passages (проезды): the openings their model cuts in the footprint
-    if (style !== 12) { if (ph.length) addHoledCollision(rings, ph, COL); else for (const r of rings) { const n = r.length >> 1; for (let i = 0; i < n; i++) { const j = (i + 1) % n; COL.add(r[2 * i], r[2 * i + 1], r[2 * j], r[2 * j + 1], 0, 0); } } }   // the body collides with the same outline the bullet tests (a tall podium is solid too); a passage opens a walkable tunnel
+    const hall = hallOf(id);   // a hollow warehouse: its walls round a room, open at the gates (warehouses.mjs)
+    if (hall) hallCollision(hall);
+    else if (style !== 12) { if (ph.length) addHoledCollision(rings, ph, COL); else for (const r of rings) { const n = r.length >> 1; for (let i = 0; i < n; i++) { const j = (i + 1) % n; COL.add(r[2 * i], r[2 * i + 1], r[2 * j], r[2 * j + 1], 0, 0); } } }   // the body collides with the same outline the bullet tests (a tall podium is solid too); a passage opens a walkable tunnel
     const c1 = COL.s.length / 6;   // its walls: [c0, c1) of COL, as tall as the sky until the roof is known (roofSet)
-    if (lmOwns(outer, bb)) { LM_OWNED.push({ ring: outer, bb }); continue; }   // drawn by buildLandmarks
-    if (schClaim(id, rec, rings, outer, bb)) continue;   // a school: its roof is drawn now, its walls by lmSchools
-    if (shopClaim(id, rec, rings, outer, bb)) continue;   // a supermarket or a part of Ditton nams or Solo: drawn by lmShops
+    const lmHall = () => { if (hall) console.warn(`hall ${id} is drawn by a landmark: add it to SKIP in warehouses.mjs`); };   // the server would open it
+    if (lmOwns(outer, bb)) { lmHall(); LM_OWNED.push({ ring: outer, bb }); continue; }   // drawn by buildLandmarks
+    if (schClaim(id, rec, rings, outer, bb)) { lmHall(); continue; }   // a school: its roof is drawn now, its walls by lmSchools
+    if (shopClaim(id, rec, rings, outer, bb)) { lmHall(); continue; }   // a supermarket or a part of Ditton nams or Solo: drawn by lmShops
     const small = (flags & 4) !== 0, T = tileOf(cx, cz), G = small ? T.d : T.m, D = T.d, seed = Math.floor(rnd(id, 9) * 255);
     const sr = !small && serBuild(rec, rings, outer, T, id, seed);   // a standard Soviet block of 5–9 storeys
     if (sr) BLD[bid].win = [-1, 0.95, 2.8, 0];   // a standard block: a storey of 2.8 m, windows all along it (src/game/glass.js)
@@ -91,7 +100,8 @@ async function buildBuildings(from, to) {
        with them where they differ by more than 2.5 m, the shape and the pitch of the roof up to its top. Not for churches
        nor for parts standing on others; a small outbuilding the lidar takes as flat keeps its pitched roof. */
     const lid = mh === 0 && !worship ? lidarOf(id) : null, useLid = !!lid && lid.eave >= 2 && lid.eave <= 120 && (lid.type !== 1 || !small || Math.abs(area2(outer)) >= 30);
-    if (useLid) { const h0 = h; h = lid.eave; if (Math.abs(h - h0) > 2.5) floors = Math.max(1, Math.round(floors * h / h0)); }
+    if (useLid && hall && lid.eave < h) { /* a hall keeps the walls its gates were cut for */ }
+    else if (useLid) { const h0 = h; h = lid.eave; if (Math.abs(h - h0) > 2.5) floors = Math.max(1, Math.round(floors * h / h0)); }
     let tint = worship ? (style === 8 ? (/Бориса/.test(name) ? hb('#a9c4e4') : hb('#f0ebe0')) : style === 9 ? hb('#f2eee6') : style === 10 ? hb('#a5503a') : hb('#e6dccb'))
       : row === 0 && floors <= 3 && fortIn(cx, cz, -60) ? pick(FORT_PAL, id, 1) : pick(WALLPAL[row], id, 1);   // the barracks and stores of the fortress
     BLD[bid].tint = tint; BLD[bid].fh = floors > 0 ? h / floors : 3;   // the colour and the storey of its walls, for the city in the glass (src/render/mirror-city.js)
@@ -133,8 +143,11 @@ async function buildBuildings(from, to) {
     const pitch = (row === 5 || (row <= 2 && floors <= 2)) ? 0.62 : row === 7 ? 0.38 : 0.48;
     const tanp = useLid && o && (roof === 'gable' || roof === 'hip') ? Math.max(0.12, Math.min(1.6, (lid.top - h) / o.b)) : Math.tan(pitch);   // the ridge at the measured top
     // plinth
-    if (plinth > 0.05) { const pc = pick(PLINTH, id, 6); for (const r of rings) { const n = r.length >> 1; for (let i = 0; i < n; i++) { const j = (i + 1) % n, e = edgeN(r, i); if (e[2] < 0.05) continue; polyA(G.plain, [[r[2 * i], 0, r[2 * i + 1]], [r[2 * j], 0, r[2 * j + 1]], [r[2 * j], plinth, r[2 * j + 1]], [r[2 * i], plinth, r[2 * i + 1]]], pc, e[0], 0, e[1]); } } }
+    if (plinth > 0.05) { const pc = pick(PLINTH, id, 6); for (const r of rings) { const n = r.length >> 1; for (let i = 0; i < n; i++) { const j = (i + 1) % n, e = edgeN(r, i); if (e[2] < 0.05) continue;
+      const x1 = r[2 * i], z1 = r[2 * i + 1], tx = (r[2 * j] - x1) / e[2], tz = (r[2 * j + 1] - z1) / e[2], g = hall && edgeGaps(hall.doors, x1, z1, r[2 * j], r[2 * j + 1], e[2], 0);   // a hall: none across its openings
+      for (const [s0, s1] of g ? solidParts(g, e[2]) : [[0, e[2]]]) polyA(G.plain, [[x1 + tx * s0, 0, z1 + tz * s0], [x1 + tx * s1, 0, z1 + tz * s1], [x1 + tx * s1, plinth, z1 + tz * s1], [x1 + tx * s0, plinth, z1 + tz * s0]], pc, e[0], 0, e[1]); } } }
     if (mh > 0) flatPlain(G.plain, rings, mh, sh(tint, 0.6), true);
+    const hallFa = hall ? floorLevel(hall, gb) : 0, hallFy = hallFa - gb;   // the floor of a hall, absolute and over gb
     // walls, balconies, entrances
     const apart = (flags & 2) && floors >= 3 && (row === 2 || row === 3 || row === 4);
     rings.forEach((r, ri) => {
@@ -145,7 +158,13 @@ async function buildBuildings(from, to) {
         const cnt = Math.max(1, Math.round(L / bay)), blank = L < bay * 0.55 || (small && row !== 5 && L < 2.5) ? 2 : 0;
         const ext = parapet ? 0.6 : 0;
         const wo = facadeSink(id, nx, nz, x1, z1);
-        wallQuad(G.fac, x1 - nx * wo, z1 - nz * wo, x2 - nx * wo, z2 - nz * wo, yb, h + ext, nx, nz, tint, 0, blank ? L / bay : cnt, 0, floors + ext / fh, arow, seed, fl | blank | (ri === 0 && i === front ? 4 : 0));
+        const U = blank ? L / bay : cnt, V = floors + ext / fh, wf = fl | blank | (ri === 0 && i === front ? 4 : 0), gaps = hall && edgeGaps(hall.doors, x1, z1, x2, z2, L, hallFy);
+        if (!gaps) wallQuad(G.fac, x1 - nx * wo, z1 - nz * wo, x2 - nx * wo, z2 - nz * wo, yb, h + ext, nx, nz, tint, 0, U, 0, V, arow, seed, wf);
+        else {   // a hall: the wall round its openings, the lintel over each (the facade's grid runs on across them)
+          const tx = (x2 - x1) / L, tz = (z2 - z1) / L, X = s => x1 + tx * s - nx * wo, Z = s => z1 + tz * s - nz * wo, vy = y => V * (y - yb) / (h + ext - yb);
+          for (const [s0, s1] of solidParts(gaps, L)) wallQuad(G.fac, X(s0), Z(s0), X(s1), Z(s1), yb, h + ext, nx, nz, tint, U * s0 / L, U * s1 / L, 0, V, arow, seed, wf);
+          for (const q of gaps) wallQuad(G.fac, X(q.s0), Z(q.s0), X(q.s1), Z(q.s1), q.top, h + ext, nx, nz, tint, U * q.s0 / L, U * q.s1 / L, vy(q.top), V, arow, seed, wf);
+        }
         if (!blank && !small) addMirrorWall(x1 - nx * wo, z1 - nz * wo, x2 - nx * wo, z2 - nz * wo, yb, h, nx, nz);   // a wall with windows: a plane the glass mirror may take (src/render/mirror.js)
         if (apart && ri === 0 && L >= 14 && cnt >= 4) {
           busy.add(i);
@@ -170,6 +189,7 @@ async function buildBuildings(from, to) {
         }
       }
     });
+    if (hall) drawHall(hall, G, D, gb, h, BLD[bid], hallFa);   // its inside: src/buildings/warehouse-draw.js
     // cornice on historic façades
     if ((row === 0 || row === 1 || worship) && !small && h > 3) {
       const cc = row === 1 ? sh(tint, 0.85) : sh(tint, 1.04), q = offsetRing(outer, 0.3);

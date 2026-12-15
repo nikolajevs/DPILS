@@ -84,7 +84,7 @@ function occlusion(out, o, x, z, yH) {
     if (h.length) {
       h.sort((a, b) => a - b);
       for (const th of h) {   // the first wall with a house behind it (not the mouth of a passage, not a canopy)
-        const px = x + COS[k] * (th + 0.4), pz = z + SIN[k] * (th + 0.4), b = buildingAt(px, pz, 1);
+        const px = x + COS[k] * (th + 0.4), pz = z + SIN[k] * (th + 0.4), b = buildingAt(px, pz);
         if (!b) continue;
         t = Math.min(254, Math.round(th / ROCC * 255)); d = Math.max(0, Math.min(255, Math.round((yH - terrainH(px, pz) - b.top) / 0.05)));
         break;

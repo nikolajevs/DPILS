@@ -78,8 +78,9 @@ function roofLift(x, z, alt) {
   const l = BGRID.get((Math.floor(x / 60) + 2000) * 4096 + Math.floor(z / 60) + 2000); if (!l) return -Infinity;
   let best = -Infinity; const lim = alt + RISE;
   for (let q = 0; q < l.length; q++) {
-    const b = BLD[l[q]], r = b.rf; if (!r || r.lo > lim) continue;
-    const bb = b.bb; if (x < bb[0] || x > bb[2] || z < bb[1] || z > bb[3]) continue;
+    const b = BLD[l[q]], r = b.rf, bb = b.bb; if (x < bb[0] || x > bb[2] || z < bb[1] || z > bb[3]) continue;
+    if (b.wh) for (const p of b.wh.props) { const pb = p.bb; if (p.y <= lim && p.y > best && x >= pb[0] && x <= pb[2] && z >= pb[1] && z <= pb[3] && pip(x, z, p.ring)) best = p.y; }   // the crates and racks in a hall (warehouses.mjs)
+    if (!r || r.lo > lim) continue;
     const y = roofY(r, x, z); if (y > lim || y <= best) continue;
     if (!pip(x, z, b.ring) || (b.rh && b.rh.some(h => pip(x, z, h)))) continue;
     best = y;

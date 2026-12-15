@@ -7,7 +7,7 @@ import { modelTextures } from '../render/shrink.js';
 import { addMover } from '../render/lamp-shadows.js';
 import { CARS } from '../../server/combat.mjs';
 import { CAR_SPEC, WATER_CAR as AQUA, carDrowned, carsOverlapY, driveStep, exitSpots, gearRpm, groundPose, hitPoint, isCarKind, nearDoor, pushOut, seatOf, settleParkedCar, toWorld, waterStep, wheelSpots, wheelStroke } from '../../server/vehicles.mjs';
-import { AREAS, CARROAD, COL, POLE_DOWN, POLE_TAG, inBuilding, inWater, onCarriage, onRoad } from '../world/data.js';
+import { AREAS, CARROAD, COL, POLE_DOWN, POLE_TAG, buildingAt, inWater, onCarriage, onRoad } from '../world/data.js';
 import { WB, wet, wetGround } from '../world/water-body.js';
 import { pip } from '../core/util.js';
 import { parkingPaved } from '../landmarks/parking.js';
@@ -221,7 +221,7 @@ function carSpawned() {
 function fits(c) {
   const S = CAR_SPEC[c.kind];
   for (const lx of [S.x0 + 0.1, (S.x0 + S.x1) / 2, S.x1 - 0.1]) for (const lz of [-S.hw, 0, S.hw]) {
-    const [x, z] = toWorld(c, lx, lz); if (inBuilding(x, z) || (inWater(x, z) && !onRoad(x, z, 1))) return false;
+    const [x, z] = toWorld(c, lx, lz); if (buildingAt(x, z) || (inWater(x, z) && !onRoad(x, z, 1))) return false;
   }
   let wall = false;
   for (const lx of [S.x1 - S.hw, (S.x0 + S.x1) / 2, S.x0 + S.hw]) {
@@ -276,7 +276,7 @@ function parkSpot(kind) {
 // a spot to step out onto: no house, no deep water, no wall, no car, the ground near the car's own
 function freeAt(x, z, c) {
   const swim = (c.sub || 0) > 0 && wet(x, z);   // a car in the water: out into it, swimming
-  if (inBuilding(x, z) || (!swim && inWater(x, z) && !onRoad(x, z, 1))) return false;
+  if (buildingAt(x, z) || (!swim && inWater(x, z) && !onRoad(x, z, 1))) return false;
   if (!swim && Math.abs(walkLift(x, z, c.y) - c.y) > 1.2) return false;
   let wall = false; COL.near(x, z, 1, (id, d) => { if (d < 0.5 + COL.s[id * 6 + 4] && c.y + 0.3 < wallTop(id) && c.y + 1.8 > wallBottom(id)) wall = true; }); if (wall) return false;
   for (const o of cars.values()) if (pushOut(o, x, z, 0.4, c.y)) return false;
@@ -427,7 +427,7 @@ function carCollide(c) {
 // a corner of the body in a house, a trunk or a bus (driveStep undoes that step, the turn too)
 function inHouse(c) {
   const S = CAR_SPEC[c.kind], pts = [[S.x1 - 0.15, -S.hw * 0.85], [S.x1 - 0.15, S.hw * 0.85], [S.x0 + 0.15, -S.hw * 0.85], [S.x0 + 0.15, S.hw * 0.85], [S.x1 - 0.1, 0], [S.x0 + 0.1, 0]].map(([lx, lz]) => toWorld(c, lx, lz));
-  return pts.some(([x, z]) => inBuilding(x, z)) || inSolid(c, pts);
+  return pts.some(([x, z]) => buildingAt(x, z)) || inSolid(c, pts);
 }
 let squares;
 function tyrePaved(x, z, y) {
@@ -490,7 +490,7 @@ function carCam(cam, dt) {
     // even when the car itself fits comfortably (Smilšu over Varšavas, 1.7 m deep).
     const deck = walkLift(x, z);
     const beam = deck > floor + 2.5 && deck > ty + 0.6 && y > deck - 1.85;
-    if (inBuilding(x, z) || y < floor + 0.25 || beam) { d = Math.max(1.2, s - 0.6); break; }
+    if (buildingAt(x, z, y) || y < floor + 0.25 || beam) { d = Math.max(1.2, s - 0.6); break; }
   }
   CAR.camD = !CAR.camD || d < CAR.camD ? d : CAR.camD + (d - CAR.camD) * Math.min(1, dt * 2.5);   // in at once before a wall, out again smoothly
   const x = tx + dx * CAR.camD, z = tz + dz * CAR.camD; let y = ty + dy * CAR.camD; y = Math.max(y, terrainH(x, z) + 0.35);

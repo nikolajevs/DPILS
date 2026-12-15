@@ -67,7 +67,7 @@ function glassBlast(x, y, z, R) {
   for (let k = 0; k < 16; k++) {
     const a = k / 16 * 6.283, dx = Math.cos(a), dz = Math.sin(a);
     for (let t = 0.5; t < R; t += 0.5) {
-      const px = x + dx * t, pz = z + dz * t, b = buildingAt(px, pz, 1); if (!b) continue;
+      const px = x + dx * t, pz = z + dz * t, b = buildingAt(px, pz); if (!b) continue;
       const w = b.win; if (!w || w[0] === 7 || w[0] === 8 || w[0] === 11) break;
       const g = terrainH(px, pz), [, yb, fh] = w, top = g + (b.top || 12);
       for (let f = 0; f < 40; f++) {
