@@ -22,7 +22,7 @@ import { terrainH } from './terrain.js';   // a cycle: used at run time only
      sidewalk, gabions of 1.8 m on the dam side and 0.8 m towards the river with slopes of 1 : 1.5 above them, the end of
      the bridge on a level of its own; under the bridge the box is concrete, the embankment of the bridge open over it.
    Frame of the street: s along the way from its west end, d across it (positive towards the river). */
-const UP = { ok: false, L: 0, X: null, Z: null, TX: null, TZ: null, h: null, sc: 0, sbC: 0, gap: [0, 0], D1: 0, h0: 0, NW: 4.3, SW: 4.3, bb: [0, 0, 0, 0] };
+const UP = { ok: false, L: 0, X: null, Z: null, TX: null, TZ: null, h: null, w: null, sc: 0, sbC: 0, gap: [0, 0], D1: 0, h0: 0, NW: 4.3, SW: 4.3, bb: [0, 0, 0, 0] };
 const STEP = 2;
 const fss = t => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
 // the height of the bridge deck at s along it (above the reference, like terrainH), with the end raised to the junction
@@ -34,6 +34,7 @@ function upLocal(x, z) {
     if (d < bd) { bd = d; bs = (i + t) * STEP; const l = Math.sqrt(l2); bdd = ((x - px) * -dz + (z - pz) * dx) / l; } }
   return [Math.min(bs, UP.L), bdd];
 }
+const upW = s => { const k = Math.max(0, Math.min(UP.w.length - 1.001, s / STEP)), i = Math.floor(k), f = k - i; return UP.w[i] + (UP.w[Math.min(UP.w.length - 1, i + 1)] - UP.w[i]) * f; };
 const upH = s => { const k = Math.max(0, Math.min(UP.h.length - 1.001, s / STEP)), i = Math.floor(k), f = k - i; return UP.h[i] + (UP.h[Math.min(UP.h.length - 1, i + 1)] - UP.h[i]) * f; };
 
 /* Called by terrainInit once the grid is final (terrainH without a patch yet): the profile and the patch, or null. */
@@ -63,6 +64,18 @@ function upPatch() {
   const G = 0.045 * STEP; let h = U.map((_, k) => { let m = 1e9; for (let j = 0; j < M; j++) m = Math.min(m, U[j] + G * Math.abs(k - j)); return m; });
   h = h.map((_, k) => { const w = Math.min(7, k, M - 1 - k); let t = 0; for (let j = -w; j <= w; j++) t += h[k + j]; return Math.min(U[k], t / (2 * w + 1)); });
   UP.h = Float32Array.from(h);
+  /* Where the street runs beside another carriageway at about its level (near its ends it leaves Daugavas iela on the dam
+     and joins it again, the two axes 6-12 m apart), the two are one paved surface: no gabion between them, the terrain
+     left as it is. The patch takes hold as the other axis moves away past NW + 8 m (beyond the edge of a two-lane carriageway),
+     within 6 m more, or as the street sinks below it by 1 to 2 m (west of the bridge it dives 5 m below the deck). Without this, the
+     gabion on the dam side and its wall stood across the left lane of the dam carriageway for some 100 m west of the
+     bridge, a strip and an invisible wall in the street. Roads well above or below (the ramps of the junction) keep it. */
+  const oth = []; for (const l of C.l) { if (l[0] > 5 || l[3]) continue; const p = dec(l[2]); if (p === way || p.length === way.length && p.every((v, i) => v === way[i])) continue; oth.push(p); }
+  UP.w = new Float32Array(M);
+  for (let k = 0; k < M; k++) { let bd = 1e9, bx = 0, bz = 0;
+    for (const p of oth) for (let i = 0; i + 3 < p.length; i += 2) { const x1 = p[i], z1 = p[i + 1], dx = p[i + 2] - x1, dz = p[i + 3] - z1; if (Math.min(Math.abs(x1 - X[k]), Math.abs(x1 + dx - X[k])) > 60 + Math.abs(dx)) continue;
+      const l2 = dx * dx + dz * dz || 1e-9, t = Math.max(0, Math.min(1, ((X[k] - x1) * dx + (Z[k] - z1) * dz) / l2)), d = Math.hypot(X[k] - x1 - dx * t, Z[k] - z1 - dz * t); if (d < bd) { bd = d; bx = x1 + dx * t; bz = z1 + dz * t; } }
+    UP.w[k] = bd < 30 ? Math.max(fss((bd - UP.NW - 8) / 6), fss(Math.abs(terrainH(bx, bz) - h[k]) - 1)) : 1; }
   // the patch: a 1 m grid over the street and 25 m round it
   let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (let k = 0; k < M; k++) { x0 = Math.min(x0, X[k]); x1 = Math.max(x1, X[k]); z0 = Math.min(z0, Z[k]); z1 = Math.max(z1, Z[k]); }
   x0 = Math.floor(x0 - 25); z0 = Math.floor(z0 - 25); x1 = Math.ceil(x1 + 25); z1 = Math.ceil(z1 + 25);
@@ -72,7 +85,7 @@ function upPatch() {
     // the end of the bridge on the level of the junction, north of the street, fading out 25 m past it and 10 m beside it
     const wp = sb >= UP.gap[1] - 0.5 && sb <= VB.L + 25 && adb <= VB.HW + 12 ? (sb <= VB.L + 6 ? 1 : 1 - fss((sb - VB.L - 6) / 19)) * (adb <= VB.HW + 3 ? 1 : 1 - fss((adb - VB.HW - 3) / 10)) : 0;
     const He = H + Math.max(0, UP.D1 - H) * wp;
-    const wE = s <= 0 || s >= UP.L ? 0 : fss(Math.min(s, UP.L - s) / 10), hs = upH(s), under = (sb > VB.L - 40 && sb < VB.L + 0.5 && adb <= VB.HW + 0.5) || (sb >= UP.gap[1] - 0.5 && sb <= VB.L + 15 && adb <= VB.HW + 3);
+    const wE = s <= 0 || s >= UP.L ? 0 : fss(Math.min(s, UP.L - s) / 10) * upW(s), hs = upH(s), under = (sb > VB.L - 40 && sb < VB.L + 0.5 && adb <= VB.HW + 0.5) || (sb >= UP.gap[1] - 0.5 && sb <= VB.L + 15 && adb <= VB.HW + 3);
     // (the end of the bridge and the start of the ramps beyond it keep the level of the junction up to the wall of the box:
     // the gabion and its slope had cut it by up to a metre just past the end of the deck, which then stood in the air)
     let t;
@@ -122,7 +135,7 @@ function lmUnderpass(K) {
   // ---- gabions: baskets of stones in a wire mesh, 0.6 m thick, from the street (or the ground) up to the ground (or the street)
   for (const [dEdge, sg] of [[-UP.NW, -1], [UP.SW, 1]]) {
     for (let s = 6; s < UP.L - 6; s += STEP) {
-      const s2 = Math.min(UP.L - 6, s + STEP), a = upH(s), b = upH(s2);
+      const s2 = Math.min(UP.L - 6, s + STEP), a = gnd(s, dEdge - sg * 0.1), b = gnd(s2, dEdge - sg * 0.1);   // the street as the patch laid it
       if (inBox(s, dEdge) || inBox(s2, dEdge)) continue;
       const ga = gnd(s, dEdge + sg * 0.9), gb = gnd(s2, dEdge + sg * 0.9);
       const lo0 = Math.min(a, ga) - 0.2, lo1 = Math.min(b, gb) - 0.2, hi0 = Math.max(a, ga) + 0.1, hi1 = Math.max(b, gb) + 0.1;
