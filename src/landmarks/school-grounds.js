@@ -1,3 +1,4 @@
+import { onWorks } from './industry.js';
 import * as THREE from 'three';
 import { GB, polyA } from '../core/geometry.js';
 import { hb, obb, sh, triangulate } from '../core/util.js';
@@ -133,6 +134,7 @@ function fences(G, SD) {
   if (!SD.fences.length) return;
   if (!FM) fenceMats(); const geo = {}; for (const k in FM) geo[k] = { p: [], n: [], t: [], i: [] };
   for (const [type, hTag, pts] of SD.fences) {
+    const k2 = (pts.length >> 2) << 1; if (onWorks(pts[k2], pts[k2 + 1], window.YARDS?.schoolWorks)) continue;   // the school's outer fence: industry.js
     const kind = fenceKind(type), [, hDef, uScale] = FM[kind], h = hTag || hDef, g = geo[kind]; let u = 0;
     for (let i = 0; i + 3 < pts.length; i += 2) {
       const x0 = pts[i], z0 = pts[i + 1], x1 = pts[i + 2], z1 = pts[i + 3], L = Math.hypot(x1 - x0, z1 - z0); if (L < 0.05) continue;

@@ -452,7 +452,19 @@ function bridgeOf(pts, hw) {
   return B;
 }
 // a bridge may carry its own profile of heights along it (B.prof) and a half width per segment (B.hws)
-const bridgeAt = (B, i, px, pz) => { const s = B.cum[i] + Math.hypot(px - B.pts[2 * i], pz - B.pts[2 * i + 1]); return B.prof ? B.prof(s) : B.H0 + (B.H1 - B.H0) * s / B.L; };
+const bridgeAt = (B, i, px, pz) => { const s = B.cum[i] + Math.hypot(px - B.pts[2 * i], pz - B.pts[2 * i + 1]); if (B.prof) return B.prof(s); const u = B.up || bridgeUp(B), k = Math.max(0, Math.min(u.length - 1.001, s)), j = Math.floor(k), f = k - j; return B.H0 + (B.H1 - B.H0) * s / B.L + u[j] + (u[Math.min(u.length - 1, j + 1)] - u[j]) * f; };
+/* A straight deck from end to end can dip under the ground between them where the bank rises past an end (Daugavas iela
+   over the moat by the fortress: 0.1 m at its north end): the grass came through the asphalt as a strip across the
+   street and the parapets sank. B.up, per metre: how far the deck rises over the straight line to stay 3 cm over the
+   ground under its carriageway (the middle and 0.3 of the half width each side), none at the ends themselves. */
+function bridgeUp(B) {
+  const m = Math.max(2, Math.ceil(B.L) + 1), u = new Float32Array(m), n = B.pts.length >> 1, w = 0.3 * B.hw; let i = 0;
+  for (let k = 1; k < m - 1; k++) { const s = Math.min(B.L, k); while (i < n - 2 && B.cum[i + 1] < s) i++;
+    const sl = Math.max(1e-6, B.cum[i + 1] - B.cum[i]), t = (s - B.cum[i]) / sl, tx = (B.pts[2 * i + 2] - B.pts[2 * i]) / sl, tz = (B.pts[2 * i + 3] - B.pts[2 * i + 1]) / sl, x = B.pts[2 * i] + tx * t * sl, z = B.pts[2 * i + 1] + tz * t * sl;
+    let g = -1e9; for (const d of [-w, 0, w]) g = Math.max(g, terrainH(x - tz * d, z + tx * d));
+    u[k] = Math.max(0, g + 0.03 - (B.H0 + (B.H1 - B.H0) * s / B.L)) * Math.min(1, s / 1.5, (B.L - s) / 1.5); }
+  return (B.up = u);
+}
 function bridgeDeck(B) {   // GBC for the geometry of one bridge: everything above the underside of the deck goes with the deck
   return (x, y, z) => { if (y < -1.4) return 0; let best = 1e9, v = 0; const n = B.pts.length >> 1;
     for (let i = 0; i < n - 1; i++) { const x1 = B.pts[2 * i], z1 = B.pts[2 * i + 1], dx = B.pts[2 * i + 2] - x1, dz = B.pts[2 * i + 3] - z1, l2 = dx * dx + dz * dz || 1;
