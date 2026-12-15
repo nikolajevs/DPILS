@@ -1,4 +1,5 @@
-import { hb } from '../core/util.js';
+// no imports: the game server reads it too (server/world.mjs, src/buildings/houses.mjs)
+const hb = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
 
 /* ---- the private houses of Darba iela (Кожзавод), as photographed ----
    The generic builder picks a wall colour from WALLPAL[style] and almost every house here carries style 5 (wood), so

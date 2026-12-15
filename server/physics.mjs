@@ -23,7 +23,7 @@ export function makePhysics(buildingAt, ground, water = null) {
       const x = o[0] + d[0] * t, y = o[1] + d[1] * t - (v ? bulletDrop(t, v, k) : 0), z = o[2] + d[2] * t, gr = ground(x, z, y);
       if (y < gr) return 1;   // the ground itself, a hill slope included
       const b = buildingAt(x, z, y);   // solid at this height: a canopy on posts is open at the ground, its roof still stops
-      return (b && y < (b.wh ? b.wh.top : gr + (b.top || 12) - (b.prop ? 0 : 1))) ? 2 : 0;   // a hollow hall (warehouses.mjs) answers exactly: its room, gates and crates; a crate has no roof margin
+      return (b && y < (b.wh ? b.wh.top : b.y != null ? b.y : gr + (b.top || 12) - (b.prop ? 0 : 1))) ? 2 : 0;   // a hollow hall (warehouses.mjs) or home (houses.mjs) answers exactly: its room, gates, windows, slabs and crates (b.y: the absolute top of a thing in it); a crate has no roof margin
     };
     if (block(0)) return { dist: 0, spent, walls };
     let prev = 0, t = 0.2;
@@ -148,7 +148,7 @@ export function makePhysics(buildingAt, ground, water = null) {
     let x = px + v[0] * h, y = py + v[1] * h, z = pz + v[2] * h, on = null;
     const b = buildingAt(x, z, y), gr = ground(x, z, y);
     if (b) {
-      const top = gr + (b.top || 12);
+      const top = b.y != null ? b.y : gr + (b.top || 12);   // a thing in a hall or a home, the slab of a storey: its own top
       if (py >= top - 0.05) {   // lands on the roof (and rolls on it, and off its edge)
         if (y < top + 0.1) {
           y = top + 0.1; on = 'roof';
@@ -157,8 +157,8 @@ export function makePhysics(buildingAt, ground, water = null) {
       } else {   // hits a wall: the touch about the normal of the edge actually crossed (the bastion, the diagonal street),
         // not about the world axes
         let N = null;
-        if (b.wh && !buildingAt(x, z, py)) {   // the ceiling of a hall, from below: back down
-          y = Math.min(py, b.wh.ceil - 0.05); const sp = touch(n, 0, -1, 0, NADE.wallBounce, h); n.touch = true; if (sp > 1.2) n.bounce = { sp, kind: 'wall' };
+        if ((b.wh || b.slab) && !buildingAt(x, z, py)) {   // the ceiling of a hall or a storey, from below: back down
+          y = Math.min(py, (b.slab ? b.y0 : b.wh.ceil) - 0.05); const sp = touch(n, 0, -1, 0, NADE.wallBounce, h); n.touch = true; if (sp > 1.2) n.bounce = { sp, kind: 'wall' };
         } else {
         const inner = b.wh && pip(px, pz, b.wh.inner), hit = b.ring && !buildingAt(px, pz, py) ? ringHit(inner ? b.wh.inner : b.ring, px, pz, x, z) : null;
         if (hit && v[0] * hit.nx + v[2] * hit.nz < 0) { N = [hit.nx, hit.nz]; x = hit.x + hit.nx * 0.03; z = hit.z + hit.nz * 0.03; }   // stand it just off the face, outside
