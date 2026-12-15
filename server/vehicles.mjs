@@ -597,7 +597,7 @@ export function driveStep(c, inp, dt, env) {
       if (k > 1) rearSpin[k - 2] = rim - c.v - (k === 2 ? -t2 : t2) * c.r;
     }
     sumU += Fu; sumL += Fl;
-    const was = wheelSpots(c);
+    const was = wheelSpots(c), oyaw = c.yaw;
     c.yaw += c.r * h;
     // the move: a wall stops it, a rise above the car's step is a wall too
     const ox = c.x, oz = c.z, fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw), lx = -Math.cos(c.yaw), lz = Math.sin(c.yaw);
@@ -636,8 +636,16 @@ export function driveStep(c, inp, dt, env) {
       return Math.abs(slope) <= RAMP_MAX ? slope * d / h : 0;   // steeper: a step, its top stands still
     };
     // Measure a step from the tyre's actual reach when crossing a ditch or a lower deck.
-    if ((env.blocked && env.blocked(c)) || hs.some((g, k) => g - c.wy[k] > S.step && wheelStroke(c, S, k, g) + S.droop > S.step)) {
-      c.x = ox; c.z = oz; knock = Math.max(knock, Math.hypot(c.v, c.vl)); c.v *= -0.15; c.vl = 0; c.r = 0; hs = c.wy; rise = null;
+    /* a corner in a house (or a step too high) puts the car back where it stood, its turn too: a turn kept there left
+       the corner in the wall, and every next step, the way back included, was blocked — the car stuck to the house.
+       A car already in a house (its old pose blocked too) is not held: the walls' push takes it out */
+    const intoHouse = () => {
+      if (!env.blocked || !env.blocked(c)) return false;
+      const nx = c.x, nz = c.z, ny = c.yaw; c.x = ox; c.z = oz; c.yaw = oyaw;
+      const was = env.blocked(c); c.x = nx; c.z = nz; c.yaw = ny; return !was;
+    };
+    if (hs.some((g, k) => g - c.wy[k] > S.step && wheelStroke(c, S, k, g) + S.droop > S.step) || intoHouse()) {
+      c.x = ox; c.z = oz; c.yaw = oyaw; knock = Math.max(knock, Math.hypot(c.v, c.vl)); c.v *= -0.15; c.vl = 0; c.r = 0; hs = c.wy; rise = null;
     }
     knock = Math.max(knock, suspensionStep(c, S, hs, h, rise));
     c.bc = betaOf(c);
