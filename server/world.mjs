@@ -75,12 +75,14 @@ export function loadWorld() {
     for (const [hx, hz, ex, ez] of leaves) fences.add(hx, hz, ex, ez, 0, 0);
   }
   // The fences of the industrial grounds and the piers and parked leaves at their openings (src/landmarks/industry.js,
-  // YARDS.works and YARDS.workGates of yards.js): the openings themselves stay open.
+  // YARDS.works and YARDS.workGates of yards.js), and of the school grounds (schoolWorks, schoolGates): the openings
+  // themselves stay open.
   const Y = glob('yards.js', 'YARDS');
-  for (const [, , p] of Y?.works || []) for (let i = 0; i + 3 < p.length; i += 2) fences.add(p[i], p[i + 1], p[i + 2], p[i + 3], 0, 0);
-  for (const [x, z, tx, tz, w, type] of Y?.workGates || []) {
+  for (const [, , p] of (Y?.works || []).concat(Y?.schoolWorks || [])) for (let i = 0; i + 3 < p.length; i += 2) fences.add(p[i], p[i + 1], p[i + 2], p[i + 3], 0, 0);
+  for (const [x, z, tx, tz, w, type, colour] of (Y?.workGates || []).concat(Y?.schoolGates || [])) {
     if (type === 3) continue;
-    for (const s of [-1, 1]) fences.add(x + tx * (w / 2 + 0.15) * s, z + tz * (w / 2 + 0.15) * s, x + tx * (w / 2 + 0.15) * s, z + tz * (w / 2 + 0.15) * s, 0, 0);
+    const pr = colour ? 0.06 : 0.15;   // the steel posts of a school gate, the concrete piers of a works one
+    for (const s of [-1, 1]) fences.add(x + tx * (w / 2 + pr) * s, z + tz * (w / 2 + pr) * s, x + tx * (w / 2 + pr) * s, z + tz * (w / 2 + pr) * s, 0, 0);
     if (type === 0) fences.add(x + tx * (w / 2 + 0.3) - tz * 0.3, z + tz * (w / 2 + 0.3) + tx * 0.3, x + tx * (1.5 * w + 0.3) - tz * 0.3, z + tz * (1.5 * w + 0.3) + tx * 0.3, 0, 0);
   }
   // The solid things in the yards of the private houses (src/landmarks/gardens.js, gardens.js): greenhouses, woodpiles,
