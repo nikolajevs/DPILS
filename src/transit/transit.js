@@ -40,7 +40,7 @@ const TR = mergeFeeds(window.TRANSIT || null, window.INTERCITY || null);
 const DAY0 = Date.UTC(2026, 0, 1) / 864e5;
 const TRAMGRID = new SegGrid(20);   // CARROAD: src/world/data.js
 const SPEEDS = [1, 10, 60];   // the clock of the live schedule runs at ×1; the faster steps belonged to the removed walk
-const TX = { hits: [], ok: false, day: 0, sec: 0, si: 0, live: true, scan: 0, resync: 0, shapes: [], pats: [], trips: [], svc: [], dayMin: 0, dayMax: 0, stopRefs: [], act: [], placed: [], trams: 0, buses: 0, glow: [] };
+const TX = { hits: [], solid: [], ok: false, day: 0, sec: 0, si: 0, live: true, scan: 0, resync: 0, shapes: [], pats: [], trips: [], svc: [], dayMin: 0, dayMax: 0, stopRefs: [], act: [], placed: [], trams: 0, buses: 0, glow: [] };
 function rigaNow() {
   const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Riga', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).formatToParts(new Date());
   const g = t => +parts.find(p => p.type === t).value;
@@ -241,7 +241,7 @@ function updateTransit(dt) {
   if (TX.live && (TX.resync -= dt) <= 0) { TX.resync = 20; const n = rigaNow(); TX.day = n.day; TX.sec = n.sec; }
   while (TX.sec >= 86400) { TX.sec -= 86400; TX.day++; } while (TX.sec < 0) { TX.sec += 86400; TX.day--; }
   if ((TX.scan -= dt * Math.max(1, sp / 10)) <= 0) { TX.scan = 0.5; scanActive(); }
-  const cnt = [0, 0, 0, 0, 0, 0], placed = [], hits = TX.hits; hits.length = 0;
+  const cnt = [0, 0, 0, 0, 0, 0], placed = [], hits = TX.hits, solid = TX.solid; hits.length = 0; solid.length = 0;
   for (const a of TX.act) {
     const t = a.t, p = TX.pats[t.p], kind = p.kind ? (p.coach ? 2 : 1) : 0, R = TX.routes[p.shape];
     const rel = TX.sec + a.off - t.start, s = tripAlong(t, rel), v = (tripAlong(t, rel + 0.25) - s) * 4 * sp;   // its speed, m/s of the eye's time
@@ -262,12 +262,13 @@ function updateTransit(dt) {
       MX.compose(VP.set(cx, gy, cz), QY, VS.set(1, 1, L / MODEL_LEN[mi])); M.b.setMatrixAt(cnt[mi], MX); M.g.setMatrixAt(cnt[mi], MX);
       MX.compose(VP.set(cx, gy + 0.035, cz), QY, VS.set(3.6, 1, L + 1.6)); M.s.setMatrixAt(cnt[mi], MX);
       if (first) placed.push({ x: cx, z: cz, kind: kind === 2 ? 3 : kind, route: TR.routes[p.route][0], dest: destOf(p), dx: hdx, dz: hdz });
-      if (v > HIT_MINV) { const hl = Math.hypot(hdx, hdz) || 1; hits.push({ x: cx, y: terrainH(cx, cz) + gy, z: cz, fx: hdx / hl, fz: hdz / hl, hl: L / 2, hw: MODEL_HW[mi], h: kind === 2 ? 3.6 : 3.3, v, k: kind ? 1 : 0 }); }
+      const hl = Math.hypot(hdx, hdz) || 1, box = { x: cx, y: terrainH(cx, cz) + gy, z: cz, fx: hdx / hl, fz: hdz / hl, hl: L / 2, hw: MODEL_HW[mi], h: kind === 2 ? 3.6 : 3.3, v, k: kind ? 1 : 0 };
+      solid.push(box); if (v > HIT_MINV) hits.push(box);   // solid: every section, standing too — the players' cars meet it (carCollide)
       cnt[mi]++; front -= L + gap; first = false;
     }
   }
   for (const mi of [0, 1, 2, 3, 4, 5]) { const M = TX.mesh[mi]; for (const m of [M.b, M.g, M.s]) { m.count = cnt[mi]; m.instanceMatrix.needsUpdate = true; } }
-  TX.trainsOn = updateTrains(TX.sec, TX.day, placed, hits, sp);
+  TX.trainsOn = updateTrains(TX.sec, TX.day, placed, hits, sp, solid);
   TX.placed = placed;
 }
 /* the public transport hits the bodies in its way (server/game.mjs transitHit): TX.hits holds the box of every moving

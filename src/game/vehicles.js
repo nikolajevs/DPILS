@@ -22,6 +22,7 @@ import { wallBottom, wallTop } from '../buildings/roofs.js';
 import { P, keys, touch } from './player.js';
 import { SET, keyName } from './settings.js';
 import { VEH } from './veh-col.js';
+import { inSolid, solidPush } from './solids.js';
 import { makeCarContact, placeCarContact } from './car-contact.js';
 import { tyrePuff, waterSplash } from './nades.js';
 import { playSound, soundBuf, splashSound } from './sfx.js';
@@ -415,18 +416,18 @@ function carCollide(c) {
       if (d < R && d > 1e-5) { const k = (R - d) / d; met(lx, (cx - qx) * k, (cz - qz) * k); c.x += (cx - qx) * k; c.z += (cz - qz) * k; }
     }
   }
+  // the buses, the trams, the trains and the tree trunks: the box of the body out of them (src/game/solids.js)
+  solidPush(c, (lx, lz, m) => { hx += lx * m; hz += lz * m; mw += m; });
   const A = H.arena();
   if (A) { const dx = c.x - A.cx, dz = c.z - A.cz, d = Math.hypot(dx, dz), R = A.r - 3; if (d > R) { c.x = A.cx + dx / d * R; c.z = A.cz + dz / d * R; } }
   c.x = Math.max(-HX, Math.min(HX, c.x)); c.z = Math.max(-HY, Math.min(HY, c.z));
   const dx = c.x - x0, dz = c.z - z0; if (!dx && !dz) return null;
   return mw ? [dx, dz, ...toWorld(c, hx / mw, hz / mw)] : [dx, dz];
 }
+// a corner of the body in a house, a trunk or a bus (driveStep undoes that step, the turn too)
 function inHouse(c) {
-  const S = CAR_SPEC[c.kind];
-  for (const [lx, lz] of [[S.x1 - 0.15, -S.hw * 0.85], [S.x1 - 0.15, S.hw * 0.85], [S.x0 + 0.15, -S.hw * 0.85], [S.x0 + 0.15, S.hw * 0.85], [S.x1 - 0.1, 0], [S.x0 + 0.1, 0]]) {
-    const [x, z] = toWorld(c, lx, lz); if (buildingAt(x, z)) return true;
-  }
-  return false;
+  const S = CAR_SPEC[c.kind], pts = [[S.x1 - 0.15, -S.hw * 0.85], [S.x1 - 0.15, S.hw * 0.85], [S.x0 + 0.15, -S.hw * 0.85], [S.x0 + 0.15, S.hw * 0.85], [S.x1 - 0.1, 0], [S.x0 + 0.1, 0]].map(([lx, lz]) => toWorld(c, lx, lz));
+  return pts.some(([x, z]) => buildingAt(x, z)) || inSolid(c, pts);
 }
 let squares;
 function tyrePaved(x, z, y) {

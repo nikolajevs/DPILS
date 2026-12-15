@@ -564,4 +564,4 @@ function treeNear(x, z, r) {
   STATE.shadowDirty = true;
 }
 
-export { IMP_HI, IMP_U, ITILE, LIDAR_STATS, buildTrees, impTiles, treeNear, treeTiles };
+export { IMP_HI, IMP_U, ITILE, LIDAR_STATS, buildTrees, impTiles, tileKey, treeNear, treeTiles };
