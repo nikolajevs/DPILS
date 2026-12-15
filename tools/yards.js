@@ -2,6 +2,8 @@
 /* Builds yards.js — what stands in the yards of the blocks of flats of a district, from OSM API map extracts.
 
    Usage: node tools/yards.js <citydata.js> yards.js --relation 5464161 [--relation …] [--box x0,z0,x1,z1 …] [--merge] map1.osm map2.osm …
+   - --industry: instead, the fences and walls of the industrial grounds of the whole city (landuse=industrial), into
+     YARDS.works and YARDS.workGates of the yards.js already there: see tools/industry-fences.js;
    - --box: a district by a rectangle in the frame of citydata.js (metres); --merge: add to the yards.js already there
    - the districts are boundary relations of OpenStreetMap (5464161: Ķīmiķu ciemats), read from the maps (the OSM API
      squares of docs/data.md, «Как обновить стоянки parking.js»);
@@ -18,21 +20,22 @@
 'use strict';
 const fs = require('fs'), path = require('path');
 const args = process.argv.slice(2), rels = [], files = [], boxes = []; let merge = false;
-for (let i = 2; i < args.length; i++) { if (args[i] === '--relation') rels.push(args[++i]); else if (args[i] === '--box') boxes.push(args[++i].split(',').map(Number)); else if (args[i] === '--merge') merge = true; else files.push(args[i]); }
+let industry = false;
+for (let i = 2; i < args.length; i++) { if (args[i] === '--industry') industry = true; else if (args[i] === '--relation') rels.push(args[++i]); else if (args[i] === '--box') boxes.push(args[++i].split(',').map(Number)); else if (args[i] === '--merge') merge = true; else files.push(args[i]); }
 const [cityFile, outFile] = args;
-if (!cityFile || !outFile || !(rels.length || boxes.length) || !files.length) { console.error('usage: node tools/yards.js <citydata.js> yards.js --relation <id> map.osm …'); process.exit(1); }
+if (!cityFile || !outFile || !(rels.length || boxes.length || industry) || !files.length) { console.error('usage: node tools/yards.js <citydata.js> yards.js --relation <id> map.osm …'); process.exit(1); }
 const city = fs.readFileSync(cityFile, 'utf8'), num = k => +city.slice(0, 400).match(new RegExp('"' + k + '":(-?[0-9.e+-]+)'))[1];
 const LAT0 = num('lat0'), LON0 = num('lon0'), KX = num('kx'), KY = num('ky');
 const attr = (s, k) => { const m = s.match(new RegExp('\\b' + k + '="([^"]*)"')); return m ? m[1] : null; };
 const tagsOf = body => { const t = {}; for (const m of (body || '').matchAll(/<tag k="([^"]*)" v="([^"]*)"\s*\/>/g)) t[m[1]] = m[2]; return t; };
-const nodes = new Map(), nodeTags = new Map(), ways = new Map(), relations = new Map();
+const nodes = new Map(), nodeTags = new Map(), ways = new Map(), relations = new Map(), relTags = new Map();
 for (const f of files) {
   const xml = fs.readFileSync(f, 'utf8');
   for (const m of xml.matchAll(/<node\b([^>]*?)(\/>|>([\s\S]*?)<\/node>)/g)) { const id = attr(m[1], 'id'); if (nodes.has(id)) continue;
     nodes.set(id, [Math.round((+attr(m[1], 'lon') - LON0) * KX * 10) / 10, Math.round((LAT0 - +attr(m[1], 'lat')) * KY * 10) / 10]);
     if (m[3]) { const t = tagsOf(m[3]); if (Object.keys(t).length) nodeTags.set(id, t); } }
   for (const m of xml.matchAll(/<way\b([^>]*)>([\s\S]*?)<\/way>/g)) { const id = attr(m[1], 'id'); if (!ways.has(id)) ways.set(id, { refs: [...m[2].matchAll(/<nd ref="(\d+)"/g)].map(r => r[1]), tags: tagsOf(m[2]) }); }
-  for (const m of xml.matchAll(/<relation\b([^>]*)>([\s\S]*?)<\/relation>/g)) { const id = attr(m[1], 'id'); if (!relations.has(id)) relations.set(id, [...m[2].matchAll(/<member type="way" ref="(\d+)" role="(outer|)"/g)].map(r => r[1])); }
+  for (const m of xml.matchAll(/<relation\b([^>]*)>([\s\S]*?)<\/relation>/g)) { const id = attr(m[1], 'id'); if (!relations.has(id)) relTags.set(id, tagsOf(m[2])), relations.set(id, [...m[2].matchAll(/<member type="way" ref="(\d+)" role="(outer|)"/g)].map(r => r[1])); }
 }
 const ptsOf = refs => refs.every(r => nodes.has(r)) ? refs.map(r => nodes.get(r)) : null;
 const closed = refs => refs.length > 3 && refs[0] === refs[refs.length - 1];
@@ -54,6 +57,7 @@ if (S) for (const s of S.schools) for (const r of s[2]) others.push(ringPts(r));
 if (P) for (const p of P.parks) others.push(ringPts(p[2]));
 const keep = p => districts.some(d => pip(p, d)) && !others.some(r => pip(p, r));
 
+if (industry) { require('./industry-fences.js')({ cityFile, outFile, ways, nodes, nodeTags, relations, relTags, pip, keep: p => !others.some(r => pip(p, r)) }); process.exit(0); }
 const out = { pitches: [], tracks: [], areas: [], fences: [], points: [], sand: [], bins: [] }, drop = { other: 0 };
 for (const [id, w] of ways) {
   const t = w.tags, p = ptsOf(w.refs); if (!p || p.length < 2) continue;
