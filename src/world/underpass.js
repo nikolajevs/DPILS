@@ -22,7 +22,7 @@ import { terrainH } from './terrain.js';   // a cycle: used at run time only
      sidewalk, gabions of 1.8 m on the dam side and 0.8 m towards the river with slopes of 1 : 1.5 above them, the end of
      the bridge on a level of its own; under the bridge the box is concrete, the embankment of the bridge open over it.
    Frame of the street: s along the way from its west end, d across it (positive towards the river). */
-const UP = { ok: false, L: 0, X: null, Z: null, TX: null, TZ: null, h: null, w: null, sc: 0, sbC: 0, gap: [0, 0], D1: 0, h0: 0, NW: 4.3, SW: 4.3, bb: [0, 0, 0, 0] };
+const UP = { ok: false, L: 0, X: null, Z: null, TX: null, TZ: null, h: null, w: null, nw: null, sc: 0, sbC: 0, gap: [0, 0], D1: 0, h0: 0, NW: 4.3, SW: 4.3, bb: [0, 0, 0, 0] };
 const STEP = 2;
 const fss = t => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
 // the height of the bridge deck at s along it (above the reference, like terrainH), with the end raised to the junction
@@ -35,6 +35,7 @@ function upLocal(x, z) {
   return [Math.min(bs, UP.L), bdd];
 }
 const upW = s => { const k = Math.max(0, Math.min(UP.w.length - 1.001, s / STEP)), i = Math.floor(k), f = k - i; return UP.w[i] + (UP.w[Math.min(UP.w.length - 1, i + 1)] - UP.w[i]) * f; };
+const upNW = s => { const k = Math.max(0, Math.min(UP.nw.length - 1.001, s / STEP)), i = Math.floor(k), f = k - i; return UP.nw[i] + (UP.nw[Math.min(UP.nw.length - 1, i + 1)] - UP.nw[i]) * f; };
 const upH = s => { const k = Math.max(0, Math.min(UP.h.length - 1.001, s / STEP)), i = Math.floor(k), f = k - i; return UP.h[i] + (UP.h[Math.min(UP.h.length - 1, i + 1)] - UP.h[i]) * f; };
 
 /* Called by terrainInit once the grid is final (terrainH without a patch yet): the profile and the patch, or null. */
@@ -71,11 +72,14 @@ function upPatch() {
      gabion on the dam side and its wall stood across the left lane of the dam carriageway for some 100 m west of the
      bridge, a strip and an invisible wall in the street. Roads well above or below (the ramps of the junction) keep it. */
   const oth = []; for (const l of C.l) { if (l[0] > 5 || l[3]) continue; const p = dec(l[2]); if (p === way || p.length === way.length && p.every((v, i) => v === way[i])) continue; oth.push(p); }
-  UP.w = new Float32Array(M);
+  UP.w = new Float32Array(M); UP.nw = new Float32Array(M).fill(UP.NW);
   for (let k = 0; k < M; k++) { let bd = 1e9, bx = 0, bz = 0;
     for (const p of oth) for (let i = 0; i + 3 < p.length; i += 2) { const x1 = p[i], z1 = p[i + 1], dx = p[i + 2] - x1, dz = p[i + 3] - z1; if (Math.min(Math.abs(x1 - X[k]), Math.abs(x1 + dx - X[k])) > 60 + Math.abs(dx)) continue;
       const l2 = dx * dx + dz * dz || 1e-9, t = Math.max(0, Math.min(1, ((X[k] - x1) * dx + (Z[k] - z1) * dz) / l2)), d = Math.hypot(X[k] - x1 - dx * t, Z[k] - z1 - dz * t); if (d < bd) { bd = d; bx = x1 + dx * t; bz = z1 + dz * t; } }
-    UP.w[k] = bd < 30 ? Math.max(fss((bd - UP.NW - 8) / 6), fss(Math.abs(terrainH(bx, bz) - h[k]) - 1)) : 1; }
+    UP.w[k] = bd < 30 ? Math.max(fss((bd - UP.NW - 8) / 6), fss(Math.abs(terrainH(bx, bz) - h[k]) - 1)) : 1;
+    // the gabion on the dam side stands at the edge of the other carriageway (half width 5.5 m) where that comes nearer than
+    // NW: it stood up to 1.5 m into its lane, a strip and an invisible wall across the street; the lane below keeps 2.7 m
+    if (bd < 30) UP.nw[k] = Math.min(UP.NW, Math.max(2.7, bd - 5.8)); }
   // the patch: a 1 m grid over the street and 25 m round it
   let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (let k = 0; k < M; k++) { x0 = Math.min(x0, X[k]); x1 = Math.max(x1, X[k]); z0 = Math.min(z0, Z[k]); z1 = Math.max(z1, Z[k]); }
   x0 = Math.floor(x0 - 25); z0 = Math.floor(z0 - 25); x1 = Math.ceil(x1 + 25); z1 = Math.ceil(z1 + 25);
@@ -89,8 +93,9 @@ function upPatch() {
     // (the end of the bridge and the start of the ramps beyond it keep the level of the junction up to the wall of the box:
     // the gabion and its slope had cut it by up to a metre just past the end of the deck, which then stood in the air)
     let t;
-    if (dd >= -UP.NW && dd <= UP.SW) t = hs;   // the street, level across
-    else { const e = dd < 0 ? -UP.NW - dd : dd - UP.SW; t = under ? He : Math.min(He, hs + (dd < 0 ? 1.8 : 0.8) + e / 1.5); }   // gabion and slope above it; under the bridge its walls
+    const nw = upNW(s);
+    if (dd >= -nw && dd <= UP.SW) t = hs;   // the street, level across
+    else { const e = dd < 0 ? -nw - dd : dd - UP.SW; t = under ? He : Math.min(He, hs + (dd < 0 ? 1.8 : 0.8) + e / 1.5); }   // gabion and slope above it; under the bridge its walls
     d[j * nx + i] = (He - H) + (t - He) * wE;
   }
   return { x0, z0, s: 1, nx, nz, d };
@@ -133,21 +138,21 @@ function lmUnderpass(K) {
   const nrm = (s, sg) => { const k = Math.max(0, Math.min(UP.X.length - 1, Math.round(s / STEP))); return [-UP.TZ[k] * sg, 0, UP.TX[k] * sg]; };
   const inBox = (s, d) => { const [x, , z] = at(s, d, 0), [sb, db] = vbLocal(x, z); return sb > VB.L - 40 && sb < VB.L + 0.5 && Math.abs(db) <= VB.HW + (d < 0 ? 3.6 : 0.6); };   // the wall under the end of the bridge has wings
   // ---- gabions: baskets of stones in a wire mesh, 0.6 m thick, from the street (or the ground) up to the ground (or the street)
-  for (const [dEdge, sg] of [[-UP.NW, -1], [UP.SW, 1]]) {
+  for (const [dE, sg] of [[s => -upNW(s), -1], [() => UP.SW, 1]]) {
     for (let s = 6; s < UP.L - 6; s += STEP) {
-      const s2 = Math.min(UP.L - 6, s + STEP), a = gnd(s, dEdge - sg * 0.1), b = gnd(s2, dEdge - sg * 0.1);   // the street as the patch laid it
-      if (inBox(s, dEdge) || inBox(s2, dEdge)) continue;
-      const ga = gnd(s, dEdge + sg * 0.9), gb = gnd(s2, dEdge + sg * 0.9);
+      const s2 = Math.min(UP.L - 6, s + STEP), a = gnd(s, dE(s) - sg * 0.1), b = gnd(s2, dE(s2) - sg * 0.1);   // the street as the patch laid it
+      if (inBox(s, dE(s)) || inBox(s2, dE(s2))) continue;
+      const ga = gnd(s, dE(s) + sg * 0.9), gb = gnd(s2, dE(s2) + sg * 0.9);
       const lo0 = Math.min(a, ga) - 0.2, lo1 = Math.min(b, gb) - 0.2, hi0 = Math.max(a, ga) + 0.1, hi1 = Math.max(b, gb) + 0.1;
       if (hi0 - lo0 < 0.55 && hi1 - lo1 < 0.55) continue;
-      const fi = [at(s, dEdge, lo0), at(s2, dEdge, lo1), at(s2, dEdge, hi1), at(s, dEdge, hi0)], n = nrm(s, -sg);   // the face towards the street
+      const fi = [at(s, dE(s), lo0), at(s2, dE(s2), lo1), at(s2, dE(s2), hi1), at(s, dE(s), hi0)], n = nrm(s, -sg);   // the face towards the street
       W2.q(fi[0], fi[1], fi[2], fi[3], n, [s / 0.9, lo0 / 0.9, s2 / 0.9, lo1 / 0.9, s2 / 0.9, hi1 / 0.9, s / 0.9, hi0 / 0.9], GAB);
-      const o = dEdge + sg * 0.6; polyA(G, [at(s, dEdge, hi0), at(s2, dEdge, hi1), at(s2, o, hi1), at(s, o, hi0)], sh(hb('#8a857b'), 1.05), 0, 1, 0);   // the top
-      for (const y of [1, 2]) if (lo0 + y < hi0 - 0.05) lmBar(G, at(s, dEdge - sg * 0.02, lo0 + y), at(s2, dEdge - sg * 0.02, lo1 + y), 0.02, WIRE);   // the baskets, a metre high
-      lmBar(G, at(s, dEdge - sg * 0.02, lo0 + 0.2), at(s, dEdge - sg * 0.02, hi0), 0.02, WIRE);
-      const [ax, , az] = at(s, dEdge + sg * 0.3, 0), [bx, , bz] = at(s2, dEdge + sg * 0.3, 0); COL.add(ax, az, bx, bz, 0.3, 0);
+      polyA(G, [at(s, dE(s), hi0), at(s2, dE(s2), hi1), at(s2, dE(s2) + sg * 0.6, hi1), at(s, dE(s) + sg * 0.6, hi0)], sh(hb('#8a857b'), 1.05), 0, 1, 0);   // the top
+      for (const y of [1, 2]) if (lo0 + y < hi0 - 0.05) lmBar(G, at(s, dE(s) - sg * 0.02, lo0 + y), at(s2, dE(s2) - sg * 0.02, lo1 + y), 0.02, WIRE);   // the baskets, a metre high
+      lmBar(G, at(s, dE(s) - sg * 0.02, lo0 + 0.2), at(s, dE(s) - sg * 0.02, hi0), 0.02, WIRE);
+      const [ax, , az] = at(s, dE(s) + sg * 0.3, 0), [bx, , bz] = at(s2, dE(s2) + sg * 0.3, 0); COL.add(ax, az, bx, bz, 0.3, 0);
       // a guard rail on the street where the ground falls away beyond the gabion
-      if (sg > 0 && ga < a - 0.6 && gb < b - 0.6) { const r0 = at(s, dEdge - 0.25, 0), r1 = at(s2, dEdge - 0.25, 0);
+      if (sg > 0 && ga < a - 0.6 && gb < b - 0.6) { const r0 = at(s, dE(s) - 0.25, 0), r1 = at(s2, dE(s2) - 0.25, 0);
         lmBar(G, [r0[0], a + 0.55, r0[2]], [r1[0], b + 0.55, r1[2]], 0.12, RAIL); lmBar(G, [r0[0], a, r0[2]], [r0[0], a + 0.6, r0[2]], 0.09, POST); }
     }
   }
