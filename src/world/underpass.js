@@ -171,7 +171,7 @@ function lmUnderpass(K) {
   // the end of the bridge rests on the box: the top of its wall carries on at the level of the junction under the end of
   // the deck. The 1 m patch cannot hold the step of 5 m at the wall, the ground under the last metre of the deck fell
   // with it, and from the junction one looked under the end of the deck into the street below ("a see-through approach")
-  { const wd = VB.HW + 3.5, y0 = upDeck(g1) - 0.06, y1 = upDeck(VB.L) - 0.06;
+  { const wd = VB.HW - 0.05, y0 = upDeck(g1) - 0.06, y1 = upDeck(VB.L) - 0.06;
     polyA(G, [deckP(g1, -wd, y0), deckP(g1, wd, y0), deckP(VB.L + 0.4, wd, y1), deckP(VB.L + 0.4, -wd, y1)], sh(CONC, 0.9), 0, 1, 0);
     polyA(G, [deckP(g1, -wd, upDeck(g1) - 1.1), deckP(g1, wd, upDeck(g1) - 1.1), deckP(g1, wd, y0), deckP(g1, -wd, y0)], sh(CONC, 0.97), -VB.T[0], 0, -VB.T[1]); }
   // the soffit 0.75 m under the deck, the face of the beam under the cornice on both sides, five precast beams between the edge beams
