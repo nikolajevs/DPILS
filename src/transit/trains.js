@@ -94,8 +94,8 @@ function glide(D, T, t) {
 }
 const PA = [0, 0, 0, 0], PB = [0, 0, 0, 0], MX = new THREE.Matrix4(), QY = new THREE.Quaternion(), VUP = new THREE.Vector3(0, 1, 0), VP = new THREE.Vector3(), VS = new THREE.Vector3(1, 1, 1);
 // the trains on the map at that second of that day; the ones drawn go into placed (for the labels and the map), the box
-// of each car of a moving one into hits (transitHit of transit.js: a train knocks a body down); sp: the clock's rate
-function updateTrains(sec, day, placed, hits, sp = 1) {
+// of each car of a moving one into hits (transitHit of transit.js: a train knocks a body down), of every car into solid (the cars meet it); sp: the clock's rate
+function updateTrains(sec, day, placed, hits, sp = 1, solid = null) {
   if (!TRN.ok) return 0;
   const cnt = [0, 0, 0], P = TRN.path; let n = 0;
   for (const t of TRN.trips) {
@@ -112,7 +112,8 @@ function updateTrains(sec, day, placed, hits, sp = 1) {
       QY.setFromAxisAngle(VUP, Math.atan2(dx, dz)); MX.compose(VP.set(cx, (bridgeY(PA[0], PA[1], dx, dz) + bridgeY(PB[0], PB[1], dx, dz)) / 2, cz), QY, VS);
       M.setMatrixAt(cnt[type], MX); TRN.glow[type].setMatrixAt(cnt[type], MX); cnt[type]++;
       if (k === 0) placed.push({ x: cx, z: cz, kind: 2, route: 'Поезд', dest: t.dest, dx, dz });
-      if (v > 1.5) { const l = Math.hypot(dx, dz) || 1; hits.push({ x: cx, y: terrainH(cx, cz) + VP.y, z: cz, fx: dx / l, fz: dz / l, hl: CAR / 2, hw: 1.55, h: 4, v, k: 2 }); }
+      const l = Math.hypot(dx, dz) || 1, box = { x: cx, y: terrainH(cx, cz) + VP.y, z: cz, fx: dx / l, fz: dz / l, hl: CAR / 2, hw: 1.55, h: 4, v, k: 2 };
+      if (solid) solid.push(box); if (v > 1.5) hits.push(box);
     }
   }
   for (let type = 0; type < 3; type++) for (const m of [TRN.mesh[type], TRN.glow[type]]) { m.count = cnt[type]; m.instanceMatrix.needsUpdate = true; }
