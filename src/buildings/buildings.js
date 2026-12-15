@@ -170,7 +170,11 @@ async function buildBuildings(from, to) {
         else {   // a hall: the wall round its openings, the lintel over each (the facade's grid runs on across them)
           const tx = (x2 - x1) / L, tz = (z2 - z1) / L, X = s => x1 + tx * s - nx * wo, Z = s => z1 + tz * s - nz * wo, vy = y => V * (y - yb) / (h + ext - yb);
           for (const [s0, s1] of solidParts(gaps, L)) wallQuad(G.fac, X(s0), Z(s0), X(s1), Z(s1), yb, h + ext, nx, nz, tint, U * s0 / L, U * s1 / L, 0, V, arow, seed, wf);
-          for (const q of gaps) wallQuad(G.fac, X(q.s0), Z(q.s0), X(q.s1), Z(q.s1), q.top, h + ext, nx, nz, tint, U * q.s0 / L, U * q.s1 / L, vy(q.top), V, arow, seed, hall.house ? wf | 2 : wf);   // over a home's door a plain wall, not the rest of a window
+          for (const q of gaps) {   // over a home's door a plain wall up to the next storey, not the rest of a window
+            const y2 = hall.house ? Math.min(h + ext, yb + fh) : q.top;
+            if (y2 > q.top) wallQuad(G.fac, X(q.s0), Z(q.s0), X(q.s1), Z(q.s1), q.top, y2, nx, nz, tint, U * q.s0 / L, U * q.s1 / L, vy(q.top), vy(y2), arow, seed, wf | 2);
+            if (h + ext > y2) wallQuad(G.fac, X(q.s0), Z(q.s0), X(q.s1), Z(q.s1), y2, h + ext, nx, nz, tint, U * q.s0 / L, U * q.s1 / L, vy(y2), V, arow, seed, wf);
+          }
         }
         if (!blank && !small) addMirrorWall(x1 - nx * wo, z1 - nz * wo, x2 - nx * wo, z2 - nz * wo, yb, h, nx, nz);   // a wall with windows: a plane the glass mirror may take (src/render/mirror.js)
         if (apart && ri === 0 && L >= 14 && cnt >= 4) {

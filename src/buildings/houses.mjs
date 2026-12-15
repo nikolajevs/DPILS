@@ -21,7 +21,7 @@ const STAIR_W = 0.95;
 // the plinth and the bay of the styles (src/world/palette.js PLINTH_H, BAY): the page draws the facade by them
 const PLINTH_H = [0.9, 0.8, 0.6, 0.7, 0.45, 0.5, 0.3, 0.15], BAY = [3.6, 3.4, 3.1, 3.2, 3.4, 3.0, 6.0, 4.0];
 // the cadastre ids a landmark, a school, a shop or a standard block draws its own way (the page warns of each)
-const HSKIP = new Set([]);
+const HSKIP = new Set([4, 289, 498, 591, 987, 1012, 1267, 1269, 1447, 1710, 2317, 3367, 4355, 4368, 4394, 4695, 4725]);
 
 const prnd = (i, k) => hash(i * 7919 + k * 104729 + 13);   // src/core/util.js rnd: the page's seeds
 // the hash of the facade shader (src/render/materials.js h12) in single precision
