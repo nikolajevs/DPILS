@@ -174,6 +174,15 @@ const flat = { ground: () => 0 };
     [loose, half, dry].map(f2).join(' / ') + ' m/s');
 }
 
+{   // a corner turned into a house: the car stands back where it was, its turn too, and backs away from the wall
+  const S = CAR_SPEC.car_vaz2107, W = -2.5;
+  const blocked = c => [[S.x1 - 0.15, -S.hw * 0.85], [S.x1 - 0.15, S.hw * 0.85], [S.x0 + 0.15, -S.hw * 0.85], [S.x0 + 0.15, S.hw * 0.85]].some(([a, b]) => toWorld(c, a, b)[0] < W);
+  const env = { ground: () => 0, blocked }, c = run(car(), { thr: 0.6, str: 1 }, 4, env);
+  ok(!blocked(c), 'a turn into a house leaves no corner in its wall');
+  const x = c.x, z = c.z; run(c, { thr: -1, str: -1 }, 3, env);
+  ok(Math.hypot(c.x - x, c.z - z) > 3, 'a car that met a house backs away from it', f2(Math.hypot(c.x - x, c.z - z)) + ' m');
+}
+
 /* ---------- the differential and the hill ---------- */
 console.log('the differential and the hill:');
 {
