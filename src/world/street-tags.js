@@ -67,6 +67,13 @@ const TAGS = [
      broad grass verge carrying the tree row and the lamps, a kerb at the carriageway edge. OSM maps the walk itself as
      a footway ~9.5 m off the centre line (the cls 6 lines); the raised asphalt slab laid here covers that flat footway
      and puts the walk behind the trees, not at the kerb and not through the tree row (walk { verge, hw }, streets.js). */
+  /* At the foot of the overpass by Daugavgrīva prison (OSM API, Mapillary 2020): the lower 18. novembra iela (way
+     128487105, under the west ramp) has its sidewalk on the north side only, the south side is a verge under the
+     retaining wall of the embankment; Stacijas iela (way 1420047760: sidewalk:left=no, sidewalk:right=separate) has
+     none of its own, its walk on the west side is a footway apart. Drawn sidewalks there ended in stubs and kerb
+     fragments across the corner where the two streets meet. */
+  [128487105, -698.6, 1652.2, -347.1, 1502.8, { walkSide: -1 }],
+  [1420047760, -436.4, 1298.3, -347.1, 1502.8, { noWalk: true }],
   [23751058, -298.7, 1096.5, 322.7, 429.8, { walk: { verge: 5.3, hw: 1.2 } }],
   /* Smiltenes iela at Smilšu ielas pārvads (OSM API, December 2026; photographs 2020–2021): four lanes over the bridge,
      its walkway apart on the south side (a footway of its own), none on the north side (walkSide: the kerb and walk on

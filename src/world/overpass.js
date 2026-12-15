@@ -5,11 +5,13 @@ import { COL } from './data.js';
 import { CARROAD, TRAMGRID } from '../transit/transit.js';
 import { groundMaterial } from '../render/materials.js';
 import { detailTex } from '../render/textures.js';
-import { BRIDGES, BRSEG, terrainH } from './terrain.js';
+import { BRIDGES, BRSEG, bridgeY, terrainH } from './terrain.js';
 import { scene } from '../render/renderer.js';
 import { GB, box, polyA } from '../core/geometry.js';
 import { dec, hb, sh } from '../core/util.js';
 import { C } from '../core/env.js';
+import { STATE } from '../core/state.js';
+import { WH, walkSlab } from './walkgrid.js';
 
 /* ---------- 18. novembra iela: the overpass over the railway by Daugavgrīva prison ----------
    The street (A13) and both tram tracks cross the main line to Indra and the sidings east of the station on a 45 m bridge
@@ -161,11 +163,66 @@ function lmOverpass(K) {
       const f0 = fr(S[k]), f1 = fr(S[k + 1]); wbeam(f0, f1, a[0], b[0], -a[1]);
       const A = W3(f0, a[0], 0), B = W3(f1, b[0], 0); COL.add(A[0], A[2], B[0], B[2], 0.05, 0); }
   }
+  ovSteps(G, CON, RAILC);
   // a W-beam from frame f0 to f1 at g0..g1 across, its posts on the side sd (away from the traffic)
   function wbeam(f0, f1, g0, g1, sd) {
     for (const w of [0.04, -0.04]) polyA(G, [W3(f0, g0 + w, 0.45), W3(f1, g1 + w, 0.45), W3(f1, g1 + w, 0.8), W3(f0, g0 + w, 0.8)], STEEL, f0.nl[0] * Math.sign(w), 0, f0.nl[1] * Math.sign(w));
     lmBar(G, W3(f0, g0 + sd * 0.12, 0), W3(f0, g0 + sd * 0.12, 0.8), 0.12, sh(STEEL, 0.8));
   }
+}
+
+/* ---- the steps down the embankment to the side streets (OSM highway=steps). Below the west ramp, way 693240113
+   (concrete, handrails) leaves the north sidewalk at x ≈ -324: a long flight down the slope to a landing at its foot,
+   by the retaining wall, and a short flight down to the crossing at the corner of Stacijas iela and the lower
+   18. novembra iela (Mapillary, March 2020). Each piece of the OSM line that drops more than 0.25 m becomes a flight
+   of concrete steps of about 0.16 m, the rest landings; the top starts on the sidewalk inside the curb, heights below
+   follow the lidar ground and never rise going down. Every tread is a slab the body stands on (walkSlab), so the
+   walk climbs them step by step; railings of steel pipe on both sides. Before, the steps were a paved strip drawn
+   on the slope. */
+function ovSteps(G, CON, RAILC) {
+  const lines = [];
+  for (const l of C.l) { if (l[0] !== 15) continue; const p = dec(l[2]), n = p.length >> 1; if (n < 2) continue;
+    let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9, len = 0;
+    for (let i = 0; i < n; i++) { x0 = Math.min(x0, p[2 * i]); x1 = Math.max(x1, p[2 * i]); z0 = Math.min(z0, p[2 * i + 1]); z1 = Math.max(z1, p[2 * i + 1]); if (i) len += Math.hypot(p[2 * i] - p[2 * i - 2], p[2 * i + 1] - p[2 * i - 1]); }
+    if (len >= 3 && ovTouches([x0, z0, x1, z1])) lines.push(Array.from({ length: n }, (_, i) => [p[2 * i], p[2 * i + 1]])); }
+  // how far out of the corridor's edge a point lies, null where it is not by it
+  const out = (x, z, m) => { const q = ovLocal(x, z, m); return q ? [q.d > 0 ? q.d - q.hl : -q.d - q.hr, q] : null; };
+  // the ground the steps stand on: the lidar ground or the drawn grass slope of the embankment over it
+  const gnd = (x, z) => { const t = terrainH(x, z), o = out(x, z, 16); if (!o || o[1].s < 0.5 || (o[1].s > OV.sW && o[1].s < OV.sE)) return t;
+    const h = ovH(o[1].s); return o[0] < 0 ? Math.max(t, h + 0.2) : Math.max(t, Math.min(h - o[0] / 1.5, t + 0.25)); };
+  const key = p => Math.round(p[0] * 2) + ',' + Math.round(p[1] * 2), YV = new Map();
+  const todo = [];   // lines that leave the sidewalk first, then the lines branching off them
+  for (const L of lines) { const a = out(L[0][0], L[0][1], 6), b = out(L[L.length - 1][0], L[L.length - 1][1], 6);
+    if (!a && !b) continue; if (!a || (b && b[0] < a[0])) L.reverse(); todo.push([L, out(L[0][0], L[0][1], 6)]); }
+  for (const L of lines) if (!todo.some(t => t[0] === L)) todo.push([L, null]);
+  const prevG = STATE.GBC; STATE.GBC = (X, y, Z) => -terrainH(X, Z);   // absolute heights
+  const RISE = 0.16, HW = 1.0, slab = (P, y) => walkSlab(P.flat(), (x, z) => y - terrainH(x, z) - bridgeY(x, z, 0, 0, null));   // over the corridor the walk stands on its deck
+  for (const [L0, top] of todo) {
+    let L = L0;
+    if (top) { const [o, q] = top, C0 = OV.C[q.i], C1 = OV.C[q.i + 1], l = Math.hypot(C1[0] - C0[0], C1[1] - C0[1]), nl = [(C1[1] - C0[1]) / l, -(C1[0] - C0[0]) / l], sg = Math.sign(q.d) || 1;
+      if (o > 0.3) { const e = [L[0][0] - nl[0] * sg * (o + 0.4), L[0][1] - nl[1] * sg * (o + 0.4)]; YV.set(key(e), terrainH(...e) + bridgeY(e[0], e[1], 0, 0, null) + WH); L = [e, ...L]; } }
+    else { const ka = key(L[0]), kb = key(L[L.length - 1]); if (!YV.has(ka) && (YV.has(kb) || terrainH(...L[L.length - 1]) > terrainH(...L[0]))) L = L.slice().reverse(); if (!YV.has(key(L[0])) && !YV.has(key(L[L.length - 1]))) continue; }
+    const Y = []; for (let i = 0; i < L.length; i++) { const k = key(L[i]); Y.push(YV.has(k) ? YV.get(k) : i ? Math.min(Y[i - 1], terrainH(...L[i])) : terrainH(...L[i])); if (!YV.has(k)) YV.set(k, Y[i]); }
+    const rails = [[], []];
+    for (let i = 0; i < L.length - 1; i++) {
+      const [ax, az] = L[i], [bx, bz] = L[i + 1], len = Math.hypot(bx - ax, bz - az); if (len < 0.05) continue;
+      const ux = (bx - ax) / len, uz = (bz - az) / len, vx = -uz, vz = ux, D = Y[i] - Y[i + 1];
+      // a tread from a to b along the piece (metres from its upper end) at the height y
+      const tread = (a, b, y, col) => { const c = (a + b) / 2, cx = ax + ux * c, cz = az + uz * c, P = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([su, sv]) => [ax + ux * (su < 0 ? a : b) + vx * sv * HW, az + uz * (su < 0 ? a : b) + vz * sv * HW]);
+        const g = Math.min(...P.map(p => terrainH(p[0], p[1]))) - 0.4; box(G, cx, cz, ux, uz, (b - a) / 2, HW, g, y, col); slab(P, y);
+        for (const sd of [0, 1]) rails[sd].push([cx + vx * (sd ? 1 : -1) * (HW - 0.08), y, cz + vz * (sd ? 1 : -1) * (HW - 0.08)]); };
+      if (D <= 0.25) { tread(0, len, Y[i], sh(CON, 0.97)); continue; }   // a landing
+      const n = Math.max(2, Math.round(D / RISE)), t = len / n; let y = Y[i];
+      for (let j = 0; j < n; j++) {   // down from the top: the tread j ends where riser j + 1 drops
+        const a = j * t, b = (j + 1) * t, c = (a + b) / 2;
+        let yj = Y[i] - D * (j + 1) / n; const gm = Math.max(gnd(ax + ux * a + vx * HW, az + uz * a + vz * HW), gnd(ax + ux * a - vx * HW, az + uz * a - vz * HW), gnd(ax + ux * c, az + uz * c)) + 0.03;
+        yj = Math.min(y, Math.max(yj, gm)); y = yj; tread(a, b, yj, sh(CON, j % 2 ? 0.97 : 1.02)); } }
+    // the handrails: steel pipes at 0.9 m over the treads, posts at every few treads
+    for (const R of rails) { for (let k = 0; k < R.length - 1; k++) lmBar(G, [R[k][0], R[k][1] + 0.9, R[k][2]], [R[k + 1][0], R[k + 1][1] + 0.9, R[k + 1][2]], 0.03, RAILC);
+      for (let k = 0; k < R.length; k += 5) lmBar(G, R[k], [R[k][0], R[k][1] + 0.92, R[k][2]], 0.03, RAILC);
+      if (R.length) lmBar(G, R[R.length - 1], [R[R.length - 1][0], R[R.length - 1][1] + 0.92, R[R.length - 1][2]], 0.03, RAILC); }
+  }
+  STATE.GBC = prevG;
 }
 
 export { lmOverpass, ovComp, ovDensify, ovDrops, ovNoTree, ovPrep, ovRoadHW, ovTouches };
