@@ -7,7 +7,8 @@ import { bbox, pip } from '../core/util.js';
    registered as its footprint ring (walkSlab below), cut exactly as it is drawn. */
 const WH = 0.13;
 /* raised slabs the body stands on: a bus platform, a station platform, a flight of steps. Each is a footprint ring
-   at a constant height above the level city; walkH takes the highest one under the point. The walk's step-up
+   at a constant height above the level city (or, for a sidewalk ramped down at a crossing, a function h(x, z) of the
+   point); walkH takes the highest one under the point. The walk's step-up
    (src/game/player.js) climbs a rise of up to STEP per substep, so a kerb or a tread is a step, not a wall and not a
    teleport: the feet follow the slab the renderer drew. Register a tread per step for a discrete flight. */
 const SLABS = [];
@@ -29,8 +30,8 @@ function walkSlab(ring, h, lift = null) {
 function walkH(x, z, lift = null) {
   let h = 0;
   const l = SG.get(skey(Math.floor(x / SCELL), Math.floor(z / SCELL)));
-  if (l) for (let q = 0; q < l.length; q++) { const sl = SLABS[l[q]], bb = sl.bb; if (x >= bb[0] && x <= bb[2] && z >= bb[1] && z <= bb[3] && sl.h > h && pip(x, z, sl.r)
-    && (lift === null || !sl.lift || Math.abs(sl.lift(x, 0, z) - lift) < 0.5)) h = sl.h; }
+  if (l) for (let q = 0; q < l.length; q++) { const sl = SLABS[l[q]], bb = sl.bb; if (x >= bb[0] && x <= bb[2] && z >= bb[1] && z <= bb[3] && (sl.h > h || typeof sl.h === 'function') && pip(x, z, sl.r)
+    && (lift === null || !sl.lift || Math.abs(sl.lift(x, 0, z) - lift) < 0.5)) { const v = typeof sl.h === 'function' ? sl.h(x, z) : sl.h; if (v > h) h = v; } }
   return h;
 }
 
