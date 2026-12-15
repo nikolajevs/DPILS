@@ -14,7 +14,6 @@ import { AO } from '../landmarks/autoosta.js';
 import { BUS, busModel } from './bus-model.js';
 import { std } from '../render/materials.js';
 import { addMoverInstances } from '../render/lamp-shadows.js';
-import { worldSpace } from '../render/world-space.js';
 import { mkCanvas, toTex } from '../render/textures.js';
 import { bridgeY, terrainH, vbLift } from '../world/terrain.js';
 import { camera, scene } from '../render/renderer.js';
@@ -188,10 +187,8 @@ const VCAP = [48, 140, 40, 64, 60, 60];
 async function buildTransit() {
   if (!TR) return 0;
   prepTransit(); await rest(); const t0 = performance.now(); await buildRoutes(); await rest(); TX.routeMs = performance.now() - t0;
-  // placed in true world coordinates, rigid: lifted per vertex by the terrain, a bus bent over every step of the ground
-  // under it (at the north end of Vienības tilts the box of Daugavas iela lies 5 m below the deck)
-  const bodyMat = worldSpace(std({ vertexColors: true, roughness: 0.4, metalness: 0.15 }, 'vehicle'));
-  const glowMat = worldSpace(new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(1.15, 1.15, 1.15), toneMapped: true }));
+  const bodyMat = std({ vertexColors: true, roughness: 0.4, metalness: 0.15 }, 'vehicle');
+  const glowMat = new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(1.15, 1.15, 1.15), toneMapped: true });
   const blobMat = new THREE.MeshBasicMaterial({ map: shadowBlobTex(), color: 0x000000, transparent: true, depthWrite: false, opacity: 0.7 });
   const blobGeo = new THREE.PlaneGeometry(1, 1); blobGeo.rotateX(-Math.PI / 2);
   TX.mesh = [0, 1, 2, 3, 4, 5].map(kind => {
@@ -261,13 +258,11 @@ function updateTransit(dt) {
       const cx = (PA[0] + PB2[0]) / 2, cz = (PA[1] + PB2[1]) / 2, yaw = Math.atan2(PA[0] - PB2[0], PA[1] - PB2[1]);
       // over a bridge the deck stands above the ground under it: up Vienības tilts nose up or down
       const hdx = PA[0] - PB2[0], hdz = PA[1] - PB2[1], lift = (x, z) => (upUnder(x, z, hdx, hdz) ? 0 : vbGround(x, z) + vbLift(x, z)) + bridgeY(x, z, hdx, hdz), ya = lift(PA[0], PA[1]), yb = lift(PB2[0], PB2[1]), gy = (ya + yb) / 2;
-      const wa = terrainH(PA[0], PA[1]) + ya, wb = terrainH(PB2[0], PB2[1]) + yb;   // the bogies in world heights: the body rigid between them
-      QY.setFromEuler(VE.set(-Math.atan2(wa - wb, L), yaw, 0, 'YXZ'));
-      MX.compose(VP.set(cx, (wa + wb) / 2, cz), QY, VS.set(1, 1, L / MODEL_LEN[mi])); M.b.setMatrixAt(cnt[mi], MX); M.g.setMatrixAt(cnt[mi], MX);
-      QY.setFromAxisAngle(VUP, yaw);
+      if ((vbGround(PA[0], PA[1]) || vbGround(PB2[0], PB2[1])) && !upUnder(PA[0], PA[1], hdx, hdz)) QY.setFromEuler(VE.set(-Math.atan2(ya - yb, L), yaw, 0, 'YXZ')); else QY.setFromAxisAngle(VUP, yaw);
+      MX.compose(VP.set(cx, gy, cz), QY, VS.set(1, 1, L / MODEL_LEN[mi])); M.b.setMatrixAt(cnt[mi], MX); M.g.setMatrixAt(cnt[mi], MX);
       MX.compose(VP.set(cx, gy + 0.035, cz), QY, VS.set(3.6, 1, L + 1.6)); M.s.setMatrixAt(cnt[mi], MX);
       if (first) placed.push({ x: cx, z: cz, kind: kind === 2 ? 3 : kind, route: TR.routes[p.route][0], dest: destOf(p), dx: hdx, dz: hdz });
-      if (v > HIT_MINV) { const hl = Math.hypot(hdx, hdz) || 1; hits.push({ x: cx, y: (wa + wb) / 2, z: cz, fx: hdx / hl, fz: hdz / hl, hl: L / 2, hw: MODEL_HW[mi], h: kind === 2 ? 3.6 : 3.3, v, k: kind ? 1 : 0 }); }
+      if (v > HIT_MINV) { const hl = Math.hypot(hdx, hdz) || 1; hits.push({ x: cx, y: terrainH(cx, cz) + gy, z: cz, fx: hdx / hl, fz: hdz / hl, hl: L / 2, hw: MODEL_HW[mi], h: kind === 2 ? 3.6 : 3.3, v, k: kind ? 1 : 0 }); }
       cnt[mi]++; front -= L + gap; first = false;
     }
   }
