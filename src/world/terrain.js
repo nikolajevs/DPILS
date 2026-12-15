@@ -20,6 +20,7 @@ import { MAXTEX, U, noCity, renderer, scene, terrUniforms } from '../render/rend
 import { NO_LIFT } from '../render/world-space.js';
 import { SegGrid } from '../core/geometry.js';
 import { walkH } from './walkgrid.js';
+import { whFloor } from '../buildings/wh-floor.js';
 import { dec } from '../core/util.js';
 import { C, WL } from '../core/env.js';
 import { detailAt, detailTiles, terrainDetail, terrainHeights } from './terrain-code.mjs';
@@ -521,8 +522,10 @@ function walkLift(x, z, prev = null) {
   const floor = terrainH(x, z), bridge = bridgeY(x, z, 0, 0, prev);
   // The sidewalks above the Rīgas iela passage have no raised edge on the lower ramp.
   const underArch = prev !== null && prev <= floor + 1 && rigasArchRoadLift(x, z, 0, 0, null) > 1.2 && !bridge;
-  return fortGround(x, z) + (upUnder(x, z, 0, 0, prev) ? 0 : vbGround(x, z) + vbLift(x, z))
+  const y = fortGround(x, z) + (upUnder(x, z, 0, 0, prev) ? 0 : vbGround(x, z) + vbLift(x, z))
     + floor + bridge + spwGround(x, z) + (underArch ? 0 : walkH(x, z, bridge));
+  const hall = whFloor(x, z);   // the floor of a hollow warehouse (src/buildings/wh-floor.js), level over the ground inside
+  return hall > y ? hall : y;
 }
 // the surface of a river or lake at a point: in the terrain model water is the lowest ground around, so the lowest
 // height within 50 m keeps the water level right up to its banks
