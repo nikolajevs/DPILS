@@ -9,6 +9,7 @@ import { hook } from '../render/renderer.js';
 import { SegGrid } from '../core/geometry.js';
 import { lin, pip } from '../core/util.js';
 import { HX, HY } from '../core/env.js';
+import { whAt } from '../buildings/warehouses.mjs';
 import { inWaterPolys, waterAtRaster, waterRaster } from './water-mask.mjs';
 
 /* ---------- world data kept for map, collisions and lookups ---------- */
@@ -24,13 +25,20 @@ const TRAMLINES = [];
 // walkable grid alike). y defaults to 1 m — a standing body. b.base is the underside of the solid part: a canopy on
 // posts (style 12) is open at the ground, so a shot or a walker at 1.7 m passes under it while its roof still stops
 // a lofted grenade. b.holes are passages and courtyards cut out of the footprint: not solid, walkable and shootable.
-function buildingAt(x, z, y = 1) {
+// A hollow warehouse (src/buildings/warehouses.mjs) carries wh: its room is open below the ceiling, its gates and doors
+// below their lintels, its crates and racks are solid up to their tops (whAt answers for a point in its outline). y is
+// absolute; without it (null) a body standing on the ground or on the floor of a hall. solid: the footprint as the
+// builders place things by (a tree, a lamp, a parked car do not stand in a hall)
+function buildingAt(x, z, y = null, solid = false) {
   const l = BGRID.get((Math.floor(x / 60) + 2000) * 4096 + Math.floor(z / 60) + 2000); if (!l) return null;
   for (const id of l) { const b = BLD[id], bb = b.bb;
-    if (x >= bb[0] && x <= bb[2] && z >= bb[1] && z <= bb[3] && y >= (b.base || 0) && pip(x, z, b.ring) && !(b.holes && b.holes.some(h => pip(x, z, h)))) return b; }
+    if (x >= bb[0] && x <= bb[2] && z >= bb[1] && z <= bb[3] && (y ?? 1) >= (b.base || 0) && pip(x, z, b.ring) && !(b.holes && b.holes.some(h => pip(x, z, h)))) {
+      if (b.wh && !solid) { const w = whAt(b, x, z, y); if (!w) continue; return w; }
+      return b;
+    } }
   return null;
 }
-function inBuilding(x, z) { return !!buildingAt(x, z, 1); }   // holes: the passages through a house
+function inBuilding(x, z) { return !!buildingAt(x, z, null, true); }   // holes: the passages through a house; a hall counts whole
 function inWater(x, z) { return inWaterPolys(WATER, x, z); }
 /* trees must not stand in water: a 4 m raster of the water polygons (0 land, 1 water, 2 by a shore) settles most
    points at once; by a shore the polygons are tested exactly with a metre of margin, streams by their drawn width.

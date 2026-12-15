@@ -106,18 +106,27 @@ export function createBrain(g) {
     return m;
   }
   let fm = null;   // the memo of the route being planned (route sets it); cellOK outside a route finds its own
+  /* the gates and doors of the hollow warehouses (src/buildings/warehouses.mjs): a cell is too coarse to see a way through
+     a wall, so the cells along the line through each opening (from 5 m out to 5 m in) are free whatever the samples say,
+     and a route through such a cell goes by its point on that line (DOORS: cell → [x, z]) */
+  const DOORS = new Map();
+  for (const d of world.navDoors || []) for (const t of [5, 3.5, 2, 0.8, 0, -0.8, -2, -3.5, -5]) {
+    const x = d.x + d.nx * t, z = d.z + d.nz * t, k = cellKey(Math.floor(x / CELL), Math.floor(z / CELL)), o = DOORS.get(k);
+    if (!o || Math.abs(t) < o[2]) DOORS.set(k, [x, z, Math.abs(t)]);
+  }
   const cellFree = (m, i, j) => {
     const k = cellKey(i, j); let v = m.ok.get(k); if (v !== undefined) return v;
-    const x = i * CELL + CELL / 2, z = j * CELL + CELL / 2, h = 1.8, a = m.a;
-    v = (m.roam || Math.hypot(x - a.cx, z - a.cz) < a.r - 8) && world.walkable(x, z) && world.walkable(x + h, z + h) && world.walkable(x - h, z + h) && world.walkable(x + h, z - h) && world.walkable(x - h, z - h);
+    const x = i * CELL + CELL / 2, z = j * CELL + CELL / 2, h = 1.8, a = m.a, dp = DOORS.get(k);
+    if (dp) v = (m.roam || Math.hypot(dp[0] - a.cx, dp[1] - a.cz) < a.r - 8) && world.walkable(dp[0], dp[1]);
+    else v = (m.roam || Math.hypot(x - a.cx, z - a.cz) < a.r - 8) && world.walkable(x, z) && world.walkable(x + h, z + h) && world.walkable(x - h, z + h) && world.walkable(x + h, z - h) && world.walkable(x - h, z - h);
     m.ok.set(k, v); return v;
   };
   const cellOK = (i, j) => cellFree(fm || fieldMemo(), i, j);
-  const lineFree = (x0, z0, x1, z1) => { const d = Math.hypot(x1 - x0, z1 - z0), n = Math.ceil(d / 2); for (let i = 1; i < n; i++) if (!world.walkable(x0 + (x1 - x0) * i / n, z0 + (z1 - z0) * i / n)) return false; return true; };
+  const lineFree = (x0, z0, x1, z1) => { const d = Math.hypot(x1 - x0, z1 - z0), n = Math.ceil(d / 2); for (let i = 1; i < n; i++) if (!world.walkable(x0 + (x1 - x0) * i / n, z0 + (z1 - z0) * i / n)) return false; return !(world.wallCross && world.wallCross(x0, z0, x1, z1)); };
   function nearestFree(i, j) { if (cellOK(i, j)) return [i, j]; for (let r = 1; r <= 4; r++) for (let di = -r; di <= r; di++) for (let dj = -r; dj <= r; dj++) if (Math.max(Math.abs(di), Math.abs(dj)) === r && cellOK(i + di, j + dj)) return [i + di, j + dj]; return null; }
   // the step from (i, j) to (i + di, j + dj) can be made: the cell is free, and a diagonal does not cut a corner. The same
   // both ways, so a pocket the flood from one side closes is closed from the other too
-  const stepOK = (m, i, j, di, dj) => cellFree(m, i + di, j + dj) && (!di || !dj || (cellFree(m, i + di, j) && cellFree(m, i, j + dj)));
+  const stepOK = (m, i, j, di, dj) => cellFree(m, i + di, j + dj) && (!di || !dj || (DOORS.has(cellKey(i, j)) && DOORS.has(cellKey(i + di, j + dj))) || (cellFree(m, i + di, j) && cellFree(m, i, j + dj)));
   // the pocket of (i, j): flooded up to POCKET cells; closed — its cells are remembered under a new id and it is returned,
   // open (the flood reached the limit) — 0, and the cells it reached are remembered as open (0)
   const POCKET = 1500;
@@ -170,7 +179,7 @@ export function createBrain(g) {
       }
     }
     if (goal < 0) return null;
-    const cells = []; for (let v = goal; v >= 0; v = nFrom[v]) cells.push([nI[v] * CELL + CELL / 2, nJ[v] * CELL + CELL / 2]);
+    const cells = []; for (let v = goal; v >= 0; v = nFrom[v]) { const dp = DOORS.get(cellKey(nI[v], nJ[v])); cells.push(dp ? [dp[0], dp[1]] : [nI[v] * CELL + CELL / 2, nJ[v] * CELL + CELL / 2]); }
     cells.reverse(); const out = []; let at = [sx, sz], idx = 0;   // pulled straight: from where we stand, jump to the farthest point that can be walked to in a line
     while (idx < cells.length) { let far = idx; for (let t = cells.length - 1; t > idx; t--) if (lineFree(at[0], at[1], cells[t][0], cells[t][1])) { far = t; break; } out.push(cells[far]); at = cells[far]; idx = far + 1; }
     return out;

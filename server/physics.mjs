@@ -2,6 +2,7 @@
    the functions the caller brings, which house stands at a point (with its height in .top), how high the ground is and,
    optionally, water(x, z): the surface of a river or a pond at the point, or null on dry land (the grenade plunges in). */
 import { NADE, bulletDrop, segToSegment } from './combat.mjs';
+import { pip } from '../src/buildings/warehouses.mjs';
 export function makePhysics(buildingAt, ground, water = null) {
   // how far from o along d (unit) a shot flies before the ground, a hill slope or a roof line stops it; len if it does
   // not. The scan steps 0.2 m all the way (the old 1.5 m coarse step jumped clean over a half-metre shed at distance,
@@ -22,7 +23,7 @@ export function makePhysics(buildingAt, ground, water = null) {
       const x = o[0] + d[0] * t, y = o[1] + d[1] * t - (v ? bulletDrop(t, v, k) : 0), z = o[2] + d[2] * t, gr = ground(x, z, y);
       if (y < gr) return 1;   // the ground itself, a hill slope included
       const b = buildingAt(x, z, y);   // solid at this height: a canopy on posts is open at the ground, its roof still stops
-      return (b && y < gr + (b.top || 12) - 1) ? 2 : 0;
+      return (b && y < (b.wh ? b.wh.top : gr + (b.top || 12) - (b.prop ? 0 : 1))) ? 2 : 0;   // a hollow hall (warehouses.mjs) answers exactly: its room, gates and crates; a crate has no roof margin
     };
     if (block(0)) return { dist: 0, spent, walls };
     let prev = 0, t = 0.2;
@@ -156,13 +157,17 @@ export function makePhysics(buildingAt, ground, water = null) {
       } else {   // hits a wall: the touch about the normal of the edge actually crossed (the bastion, the diagonal street),
         // not about the world axes
         let N = null;
-        const hit = b.ring && !buildingAt(px, pz, py) ? ringHit(b.ring, px, pz, x, z) : null;
+        if (b.wh && !buildingAt(x, z, py)) {   // the ceiling of a hall, from below: back down
+          y = Math.min(py, b.wh.ceil - 0.05); const sp = touch(n, 0, -1, 0, NADE.wallBounce, h); n.touch = true; if (sp > 1.2) n.bounce = { sp, kind: 'wall' };
+        } else {
+        const inner = b.wh && pip(px, pz, b.wh.inner), hit = b.ring && !buildingAt(px, pz, py) ? ringHit(inner ? b.wh.inner : b.ring, px, pz, x, z) : null;
         if (hit && v[0] * hit.nx + v[2] * hit.nz < 0) { N = [hit.nx, hit.nz]; x = hit.x + hit.nx * 0.03; z = hit.z + hit.nz * 0.03; }   // stand it just off the face, outside
         else if (!hit && !buildingAt(px, z, y)) { N = [-Math.sign(v[0]) || 1, 0]; x = px; }   // already inside (a fast step jumped the face) or a vertex graze: the axis turn
         else if (!hit && !buildingAt(x, pz, y)) { N = [0, -Math.sign(v[2]) || 1]; z = pz; }
         else { const l = Math.hypot(v[0], v[2]) || 1; N = [-v[0] / l, -v[2] / l]; x = px; z = pz; }   // nowhere clean: straight back
         const sp = touch(n, N[0], 0, N[1], NADE.wallBounce, h);
         n.touch = true; if (sp > 1.2) n.bounce = { sp, kind: 'wall' };
+        }
       }
     } else {
       const ws = water && y < gr + 1.5 ? water(x, z) : null;   // near the ground only: the water's surface there, or null
@@ -202,6 +207,6 @@ export function makePhysics(buildingAt, ground, water = null) {
     n.p = [x, y, z]; n.on = on; n.rest = !!on && !v[0] && !v[1] && !v[2];
   }
   // where a person can stand: no house, not in the river, a pond or a moat (the ground more than two metres under the square)
-  const walkable = (x, z) => !buildingAt(x, z, 1) && ground(x, z) > -2;   // a standing body: open canopies and passages are walkable
+  const walkable = (x, z) => !buildingAt(x, z) && ground(x, z) > -2;   // a standing body: open canopies and passages are walkable
   return { freePath, shotPath, stepNade, walkable };
 }
