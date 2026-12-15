@@ -61,6 +61,7 @@ float roomShade(float x, float y, float footprint, float seed) {
 }
 `;
 const allMats = [];
+const OPEN_R = 120;   // the glass of the homes is open this near (src/buildings/house-draw.js draws their insides within 150 m)
 function std(opts, key, patch) {
   const m = hook(new THREE.MeshStandardMaterial(opts), key, s => { s.vertexShader = s.vertexShader.replace('#include <color_vertex>', SRGB_COLOR_VERTEX); if (patch) patch(s); });
   allMats.push(m); return m;
@@ -81,8 +82,9 @@ function facadeMaterial() {
         // like TV static where a hash sat on its threshold (the series round them the same way)
         vec3 inf = floor(vInfo + 0.5);
         float row = inf.x, sd = inf.y / 255.0, fl = inf.z;
-        // fl: 1 a shop floor, 2 a blank wall, 4 the front of a shed or a garage (its door, its gates: src/buildings/buildings.js)
-        bool shopF = mod(fl, 2.0) > 0.5, blank = mod(floor(fl * 0.5), 2.0) > 0.5, front = fl > 3.5;
+        // fl: 1 a shop floor, 2 a blank wall, 4 the front of a shed or a garage (its door, its gates: src/buildings/buildings.js),
+        // 8 a home with its inside drawn (src/buildings/houses.mjs): its glass is open near the eye
+        bool shopF = mod(fl, 2.0) > 0.5, blank = mod(floor(fl * 0.5), 2.0) > 0.5, front = mod(floor(fl * 0.25), 2.0) > 0.5, openG = fl > 7.5;
         // the rows of the atlas (src/render/textures.js): 0–7 the styles, 8 board sheds, 9 log houses, 10 concrete
         // panels of the industry, 11 brick garages
         bool timber = (row > 4.5 && row < 5.5) || (row > 8.5 && row < 9.5), indus = (row > 5.5 && row < 6.5) || (row > 9.5 && row < 10.5);
@@ -115,6 +117,8 @@ function facadeMaterial() {
         vec2 gx = dX * sc * AT, gy = dY * sc * AT;
         vec3 tcol = pow(ATLAS(uAtlas, auv, gx, gy).rgb, vec3(2.2));
         vec4 fm = ATLAS(uMask, auv, gx, gy);
+        // a home's window near the eye: no glass, the room behind it is drawn (src/buildings/house-draw.js, within its NEAR)
+        if (openG && fm.g > 0.5 && distance(vBrkP, cameraPosition) < ${OPEN_R}.0) discard;
         vec4 pb = ATLAS(uPbr, auv, gx, gy);   // R roughness, G metalness, B height, A occlusion (src/render/textures.js)
         if (fm.g > 0.02 && uBrkN > 0) brokenLook(brokenPane(vBrkP, bPx, bPy, vCellUv, dX, dY, uMask, vec2(col, ${ATLAS_ROWS - 1}.0 - row), AT), tcol, fm, pb);   // a pane shot or blown out (src/render/broken-glass.js)
         float hc2 = h12(cell * 1.7 + sd * 31.0 + 3.0);

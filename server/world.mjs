@@ -11,7 +11,9 @@ import { fileURLToPath } from 'node:url';
 import { makePhysics } from './physics.mjs';
 import { foliageFromData } from './foliage.mjs';
 import { footprintHoles } from '../src/buildings/passage-holes.mjs';
-import { hallWalls, warehousePlans, whAt, whOpen } from '../src/buildings/warehouses.mjs';
+import { footprints, hallWalls, pip as ringPip, warehousePlans, whAt, whOpen } from '../src/buildings/warehouses.mjs';
+import { houseOpen, housePlans, houseWalls } from '../src/buildings/houses.mjs';
+import { darbaOf } from '../src/buildings/darba-houses.mjs';
 import { GATE, gatePlan } from '../src/landmarks/fence-gates.mjs';
 import { SegGrid } from '../src/core/seg-grid.mjs';
 import { detailAt, detailTiles, terrainDetail, terrainHeights } from '../src/world/terrain-code.mjs';
@@ -64,10 +66,16 @@ export function loadWorld() {
   // the halls: their floor a little over the ground in the middle (the page levels it at the highest ground inside), the
   // walls a margin for the bots (walkable), the openings the bots' routes go through (navDoors), and the walls a straight
   // line of a route must not cross (wallCross: the walls are thinner than the samples of a line)
-  const plans = warehousePlans(C.b, dec, footprintHoles), hallSegs = new SegGrid(20), navDoors = [], hallGrid = new Map();
+  // the homes (src/buildings/houses.mjs) the same way: their floor on the plinth over the level the house stands at
+  // (the page's: the upper side of its outline, at most 2.5 m over its lowest point), their windows and storeys open
+  const fp = footprints(C.b, dec), halls = warehousePlans(C.b, dec, footprintHoles, fp), homes = housePlans(C.b, dec, footprintHoles, darbaOf, fp);
+  const plans = new Map([...halls, ...homes]), hallSegs = new SegGrid(20), navDoors = [], hallGrid = new Map();
   for (const [id, p] of plans) {
     const b = byId[id]; if (!b) continue; let cx = 0, cz = 0; const n = p.inner.length >> 1; for (let i = 0; i < n; i++) { cx += p.inner[2 * i] / n; cz += p.inner[2 * i + 1] / n; }
-    b.wh = whOpen(p, ground(cx, cz) + 0.05, p.h); b.walls = hallWalls(p);
+    if (p.house) {
+      let lo = 1e9, hi = -1e9; for (let i = 0; i < p.outer.length; i += 2) { const t = ground(p.outer[i], p.outer[i + 1]); lo = Math.min(lo, t); hi = Math.max(hi, t); }
+      const gb = Math.min(hi - 0.15, lo + 2.5); b.wh = houseOpen(p, gb + p.yb, gb); b.walls = houseWalls(p, hallWalls);
+    } else { b.wh = whOpen(p, ground(cx, cz) + 0.05, p.h); b.walls = hallWalls(p); }
     for (const w of b.walls) hallSegs.add(w[0], w[1], w[2], w[3], 0, 0);
     for (const d of p.doors) navDoors.push({ x: d.x - d.nx * 0.2, z: d.z - d.nz * 0.2, nx: d.nx, nz: d.nz, w: d.w });
     const bb = b.bb; for (let i = Math.floor(bb[0] / 60); i <= Math.floor(bb[2] / 60); i++) for (let j = Math.floor(bb[1] / 60); j <= Math.floor(bb[3] / 60); j++) { const k = (i + 2000) * 4096 + j + 2000; let l = hallGrid.get(k); if (!l) hallGrid.set(k, l = []); l.push(b); }
@@ -83,6 +91,12 @@ export function loadWorld() {
         for (const w of b.walls) if (segX(x0, z0, x1, z1, w[0], w[1], w[2], w[3])) return true;
       } }
     return false;
+  }
+  // the floor a body stands on at (x, z): the ground, or the floor of a hall or the ground floor of a home over it
+  function floorAt(x, z) {
+    const g = ground(x, z);
+    for (const b of hallGrid.get(cell(x, z)) || []) { const w = b.wh, ib = w.ib; if (x >= ib[0] && x <= ib[2] && z >= ib[1] && z <= ib[3] && w.floor > g && ringPip(x, z, w.inner)) return w.floor; }
+    return g;
   }
   const shore = shoreGrid(wpolys), waterDepth = (x, z) => waterAt(x, z) ? bedDepth(shoreDist(shore, x, z)) : 0;   // the modelled bed under the surface (a drowned car)
   const phys = makePhysics(buildingAt, (x, z, y) => archTraceGround(x, z, y, ground(x, z)), water);
@@ -132,6 +146,6 @@ export function loadWorld() {
   }
   const LD = glob('ladders.js', 'LADDERS') || [], ladders = [];
   for (let i = 0; i + 7 < LD.length; i += 8) ladders.push({ x: LD[i], z: LD[i + 1], nx: LD[i + 2], nz: LD[i + 3], g: LD[i + 4], wt: LD[i + 5], yr: LD[i + 6], pitched: !!LD[i + 7] });
-  console.log(`world: ${B.length} buildings (${nHoles} courtyards and passages open, ${plans.size} hollow warehouses), ${wpolys.length} waters, ${q.length} ground points${D ? ` and ${D.n} tiles of 1 m detail` : ''}, ${foliage.count} crowns, ${foliage.hedges} hedges, ${foliage.areas} green areas, ${ladders.length} ladders, ${yards} yard things, ${Date.now() - t0} ms`);
-  return { ...phys, walkable, wallCross, navDoors, halls: plans.size, ground, buildingAt, water, waterAt, waterDepth, foliage, ladders, count: B.length };
+  console.log(`world: ${B.length} buildings (${nHoles} courtyards and passages open, ${halls.size} hollow warehouses, ${homes.size} hollow homes), ${wpolys.length} waters, ${q.length} ground points${D ? ` and ${D.n} tiles of 1 m detail` : ''}, ${foliage.count} crowns, ${foliage.hedges} hedges, ${foliage.areas} green areas, ${ladders.length} ladders, ${yards} yard things, ${Date.now() - t0} ms`);
+  return { ...phys, walkable, wallCross, navDoors, halls: plans.size, ground, floorAt, buildingAt, water, waterAt, waterDepth, foliage, ladders, count: B.length };
 }

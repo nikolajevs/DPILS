@@ -7,19 +7,20 @@ import { WALL_T } from './warehouses.mjs';
 const GRID = new Map(), key = (x, z) => (Math.floor(x / 60) + 2000) * 4096 + Math.floor(z / 60) + 2000;
 function put(e) { const bb = e.bb; for (let i = Math.floor(bb[0] / 60); i <= Math.floor(bb[2] / 60); i++) for (let j = Math.floor(bb[1] / 60); j <= Math.floor(bb[3] / 60); j++) { const k = (i + 2000) * 4096 + j + 2000; let l = GRID.get(k); if (!l) GRID.set(k, l = []); l.push(e); } }
 const bbOf = r => { let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (let i = 0; i < r.length; i += 2) { x0 = Math.min(x0, r[i]); x1 = Math.max(x1, r[i]); z0 = Math.min(z0, r[i + 1]); z1 = Math.max(z1, r[i + 1]); } return [x0, z0, x1, z1]; };
-// ring: the room, y: its floor (absolute); the openings ramp from the level gb + 0.06 at the outer face to the floor
-function floorAdd(ring, y, doors, fy, gb) {
+// ring: the room, y: its floor (absolute); the openings ramp from the level gb + 0.06 out (m) before the outer face to the
+// floor (a house raised on its plinth: over its steps, src/buildings/house-draw.js)
+function floorAdd(ring, y, doors, fy, gb, out = 0.02) {
   put({ r: ring, bb: bbOf(ring), y });
   for (const d of doors) {
-    const W = d.w / 2, r = []; for (const [a, v] of [[-W, 0.02], [W, 0.02], [W, -WALL_T], [-W, -WALL_T]]) r.push(d.x + d.tx * a + d.nx * v, d.z + d.tz * a + d.nz * v);
-    put({ r, bb: bbOf(r), d, y0: gb + Math.min(0.06, fy), y1: y });
+    const W = d.w / 2, r = []; for (const [a, v] of [[-W, out], [W, out], [W, -WALL_T], [-W, -WALL_T]]) r.push(d.x + d.tx * a + d.nx * v, d.z + d.tz * a + d.nz * v);
+    put({ r, bb: bbOf(r), d, out, y0: gb + Math.min(0.06, fy), y1: y });
   }
 }
 // the floor at (x, z), absolute, or −Infinity outside every hall
 function whFloor(x, z) {
   const l = GRID.get(key(x, z)); if (!l) return -Infinity;
   for (const e of l) { const bb = e.bb; if (x < bb[0] || x > bb[2] || z < bb[1] || z > bb[3] || !pip(x, z, e.r)) continue;
-    if (!e.d) return e.y; const v = (x - e.d.x) * e.d.nx + (z - e.d.z) * e.d.nz, t = Math.max(0, Math.min(1, -v / WALL_T)); return e.y0 + (e.y1 - e.y0) * t; }
+    if (!e.d) return e.y; const v = (x - e.d.x) * e.d.nx + (z - e.d.z) * e.d.nz, t = Math.max(0, Math.min(1, (e.out - v) / (e.out + WALL_T))); return e.y0 + (e.y1 - e.y0) * t; }
   return -Infinity;
 }
 

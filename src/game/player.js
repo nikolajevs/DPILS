@@ -8,7 +8,7 @@ import { archWallBlocks } from '../world/rigas-arch-profile.mjs';
 import { parkedAt, parkedPush } from '../landmarks/parking.js';
 import { staticCarPush } from '../world/cars.js';
 import { vehPush } from './veh-col.js';
-import { roofLift, wallBottom, wallTop } from '../buildings/roofs.js';
+import { headroom, roofLift, wallBottom, wallTop } from '../buildings/roofs.js';
 import { STAND, ladderGrab } from '../buildings/ladders.js';
 import { SET } from './settings.js';
 import { HX, HY } from '../core/env.js';
@@ -203,6 +203,8 @@ function step(dt) {
         if (P.landH > FALL.safe) P.land = Math.min(0.45, 0.05 * P.landH);   // the camera dips under a hard landing
       }
     } else P.fallTop = 0;
+    const hr = headroom(P.x, P.z, gNow + P.up);   // in a home: the head stops at the ceiling (src/buildings/houses.mjs)
+    if (gNow + P.up + 1.85 > hr) { P.up = Math.max(0, hr - 1.85 - gNow); if (P.vy > 0) P.vy = 0; }
   }
   P.land *= Math.exp(-7 * dt); if (P.land < 0.005) P.land = 0;
   P.eye += ((P.crouch ? JUMP.eyeCrouch : JUMP.eyeStand) - P.eye) * Math.min(1, dt * 12);

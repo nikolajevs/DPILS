@@ -103,7 +103,10 @@ function hallWalls(plan) {
    passage stays as it is. The outline is turned so its area is positive (edgeN then faces out), as the page turns it.
    An opening is cut only where the ground in front of it is free of other houses; props stay clear of the walls and
    of the way in from every opening. */
-function warehousePlans(B, dec, holesOf) {
+/* the footprints of all the houses of the data in a 60 m grid: other(self, x, z) — the point stands in a house that is
+   not self (an opening is cut only where the ground in front of it is free). Shared by the halls and the houses
+   (src/buildings/houses.mjs) */
+function footprints(B, dec) {
   const all = [], grid = new Map(), key = (i, j) => (i + 2000) * 4096 + j + 2000;
   for (let id = 0; id < B.length; id++) {
     const rec = B[id]; if (!rec) continue; const r0 = rec[7]; if (!r0 || r0.length < 6) continue;
@@ -111,6 +114,10 @@ function warehousePlans(B, dec, holesOf) {
     for (let i = Math.floor(bb[0] / 60); i <= Math.floor(bb[2] / 60); i++) for (let j = Math.floor(bb[1] / 60); j <= Math.floor(bb[3] / 60); j++) { const k = key(i, j); let l = grid.get(k); if (!l) grid.set(k, l = []); l.push(id); }
   }
   const other = (self, x, z) => { for (const id of grid.get(key(Math.floor(x / 60), Math.floor(z / 60))) || []) { if (id === self) continue; const o = all[id], bb = o.bb; if (x >= bb[0] && x <= bb[2] && z >= bb[1] && z <= bb[3] && pip(x, z, o.r)) return true; } return false; };
+  return { all, other };
+}
+function warehousePlans(B, dec, holesOf, fp = footprints(B, dec)) {
+  const { all, other } = fp;
   const plans = new Map();
   for (let id = 0; id < B.length; id++) {
     const rec = B[id]; if (!rec || rec[0] !== 6 || (rec[6] & 4) || rec[5] !== 1 || rec[2] !== 0 || SKIP.has(id)) continue;
@@ -187,13 +194,21 @@ function whOpen(plan, groundRef, h) {
 /* a point (x, z) inside the outline of the hall b at the height y (absolute; null: a body standing on the floor): the
    prop that stands there, the hall itself where it is solid (the walls, the roof over the room), or null where it is open */
 function whAt(b, x, z, y) {
-  const w = b.wh, ib = w.ib;
+  const w = b.wh, ib = w.ib, low = w.floor + 0.5;
   if (x >= ib[0] && x <= ib[2] && z >= ib[1] && z <= ib[3] && pip(x, z, w.inner)) {
-    for (const p of w.props) { const bb = p.bb; if (x >= bb[0] && x <= bb[2] && z >= bb[1] && z <= bb[3] && (y == null || y < p.y) && pip(x, z, p.ring)) return p; }
+    // y0: the underside of a thing on an upper storey of a house (src/buildings/houses.mjs) — a body on the ground floor
+    // (y null) is not stopped by it
+    for (const p of w.props) { const bb = p.bb; if (x >= bb[0] && x <= bb[2] && z >= bb[1] && z <= bb[3] && (y == null ? !(p.y0 > low) : y < p.y && !(y < p.y0)) && pip(x, z, p.ring)) return p; }
+    if (w.ramps) for (const r of w.ramps) { const bb = r.bb; if (x >= bb[0] && x <= bb[2] && z >= bb[1] && z <= bb[3] && pip(x, z, r.ring)) { const ry = rampY(r, x, z); if (y == null || y < ry) return { ...r, y: ry }; } }
+    if (y != null && w.slabs) for (const s of w.slabs) if (y < s.y && y >= s.y0 && !(s.hole && pip(x, z, s.hole))) return s;
     return y == null || y < w.ceil ? null : b;
   }
-  for (const d of w.doors) if ((y == null || y < d.y) && pip(x, z, d.r)) return null;
+  // the openings: a door is open below its lintel; a window (y0: its sill) only between its sill and its head, and never
+  // for a body standing (y null)
+  for (const d of w.doors) if ((y == null ? d.y0 == null : y < d.y && !(y < d.y0)) && pip(x, z, d.r)) return null;
   return b;
 }
+// the height of the flight of stairs r at (x, z): from y0 at its foot up to y1 at its head along (ux, uz)
+function rampY(r, x, z) { const t = ((x - r.cx) * r.ux + (z - r.cz) * r.uz) / (2 * r.ha) + 0.5; return r.y0 + (r.y1 - r.y0) * Math.max(0, Math.min(1, t)); }
 
-export { CEIL, WALL_T, edgeDist, edgeGaps, hallWalls, pip, solidParts, rect, warehousePlans, whAt, whOpen };
+export { CEIL, WALL_T, area2, bboxOf, edgeDist, edgeGaps, edgeN, footprints, hallWalls, hash, insetOk, obb, offsetRing, pip, rampY, rect, solidParts, warehousePlans, whAt, whOpen };

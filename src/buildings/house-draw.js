@@ -1,0 +1,170 @@
+import { GB, box, polyA } from '../core/geometry.js';
+import { edgeN, hb, rnd, sh } from '../core/util.js';
+import { COL } from '../world/data.js';
+import { flatPlain } from './walls.js';
+import { wallBottomSet, wallTopSet } from './roofs.js';
+import { WALL_T } from './warehouses.mjs';
+import { houseOpen } from './houses.mjs';
+import { floorAdd } from './wh-floor.js';
+
+/* ---------- the houses drawn hollow (the plan: src/buildings/houses.mjs) ----------
+   buildings.js draws the facade of a house as of any other, its doors cut out and its glass left undrawn near the eye
+   (fl 8 of the facade shader); here the inside: the plaster of the walls round the windows and the doors, their
+   reveals, the floors, the slab between the storeys and its ceiling, the stairs and the rail round their hole, the
+   partitions, the furniture, the open door leaf and the steps up to the threshold, and the walk of it all (COL, the
+   floors, the stairs and the slabs for roofs.js roofLift).
+   The inside is not in the tiles of the city: it goes into cells of CELL metres drawn only within NEAR of the eye
+   (interiorLod), so thousands of homes cost the frame only the few round the player. NEAR stays over the reach of the
+   open glass (OPEN_R in src/render/materials.js), so a window never shows a house empty inside. */
+const CELL = 100, NEAR = 150;
+const CELLS = new Map(), MESHES = [];
+function cellOf(x, z) { const i = Math.floor(x / CELL), j = Math.floor(z / CELL), k = (i + 1000) * 4096 + j + 1000; let c = CELLS.get(k); if (!c) CELLS.set(k, c = { x0: i * CELL, z0: j * CELL, b: new GB(false) }); return c; }
+
+const PLASTER = ['#efe9dc', '#e6ddc8', '#dfe5e0', '#e9dcd2', '#dde3ea', '#f2efe6', '#d9e3d3'].map(hb), CEIL_C = hb('#f4f2ec'), REVEAL = hb('#e8e4da'), SILL = hb('#f6f5f1');
+const FLOORS = ['#a8794f', '#8f6a48', '#b58e62', '#9c8a74', '#7f6a58'].map(hb), STAIR_C = hb('#8a6440'), RAIL = hb('#5b4a3a'), LEAF = hb('#7a5536'), STEP_C = hb('#a8a49b');
+const FABRIC = ['#6d7f94', '#8a5a4e', '#5f7a5e', '#9a8a6a', '#4f5868'].map(hb), WOOD = ['#8b6544', '#a07a52', '#6f5038', '#c2a37c'].map(hb), WHITE = hb('#e9e7e1'), LINEN = hb('#f1efe8');
+
+// the solid parts of the band [y0, y1] of a wall [0, L] round the rectangular holes [s0, s1, y0, y1]: quads [s0, s1, y0, y1]
+function cut(L, y0, y1, holes) {
+  const xs = [0, L]; for (const q of holes) for (const s of [q[0], q[1]]) if (s > 0 && s < L) xs.push(s);
+  xs.sort((a, b) => a - b); const out = [];
+  for (let k = 0; k + 1 < xs.length; k++) {
+    const a = xs[k], b = xs[k + 1]; if (b - a < 0.005) continue;
+    const ys = holes.filter(q => q[0] <= a + 0.003 && q[1] >= b - 0.003 && q[3] > y0 && q[2] < y1).map(q => [Math.max(y0, q[2]), Math.min(y1, q[3])]).sort((p, q) => p[0] - q[0]);
+    let y = y0; for (const [h0, h1] of ys) { if (h0 > y + 0.005) out.push([a, b, y, h0]); y = Math.max(y, h1); }
+    if (y1 > y + 0.005) out.push([a, b, y, y1]);
+  }
+  return out;
+}
+
+// a box drawn and walked: a wall of COL round it up to its top, from its underside (an upper storey's)
+function solid(B, cx, cz, ux, uz, ha, hw, y0, y1, col, fa, walk = true) {
+  box(B, cx, cz, ux, uz, ha, hw, y0, y1, col);
+  if (!walk) return;
+  const vx = -uz, vz = ux, Q = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, s]) => [cx + ux * a * ha + vx * s * hw, cz + uz * a * ha + vz * s * hw]), c0 = COL.s.length / 6;
+  for (let q = 0; q < 4; q++) { const A = Q[q], E = Q[(q + 1) % 4]; COL.add(A[0], A[1], E[0], E[1], 0, 0); }
+  const c1 = COL.s.length / 6; wallTopSet(c0, c1, fa + y1);
+  if (y0 > 0.3) for (let c = c0; c < c1; c++) wallBottomSet(c, fa + y0);
+}
+
+/* Everything inside. G: the main set of the tile (the steps up to the door), gb: the level the house stands at
+   (absolute), b: its BLD entry, given wh here, fa: its floor (absolute). Heights drawn are over gb, as the builder draws;
+   those of the plan are over the floor (fy over gb), its windows over gb. */
+function drawHouse(plan, G, gb, b, fa) {
+  const fy = fa - gb, fh = plan.fh, ou = plan.outer, inn = plan.inner, n = ou.length >> 1, id = plan.id;
+  let mx = 0, mz = 0; for (let i = 0; i < n; i++) { mx += inn[2 * i] / n; mz += inn[2 * i + 1] / n; }
+  const B = cellOf(mx, mz).b, R = k => rnd(id, 200 + k);
+  const wallC = f => PLASTER[Math.floor(R(f) * PLASTER.length)], floorC = FLOORS[Math.floor(R(5) * FLOORS.length)];
+  const band = f => [fy + f * fh, f === plan.floors - 1 ? fy + plan.ceil : fy + (f + 1) * fh - plan.slab];
+  // the inner face of the walls, storey by storey, open at the windows and the doors
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n, [nx, nz, L] = edgeN(ou, i); if (L < 0.05) continue;
+    const tx = -nz, tz = nx, ix = inn[2 * i], iz = inn[2 * i + 1], Lin = Math.hypot(inn[2 * j] - ix, inn[2 * j + 1] - iz); if (Lin < 0.05) continue;
+    const shift = (ix - ou[2 * i]) * tx + (iz - ou[2 * i + 1]) * tz, holes = [];
+    for (const d of plan.doors) if (d.edge === i) holes.push([d.s - d.w / 2 - shift, d.s + d.w / 2 - shift, -1, fy + d.ht]);
+    for (const w of plan.wins) if (w.edge === i) holes.push([w.s0 - shift, w.s1 - shift, w.y0, w.y1]);
+    for (let f = 0; f < plan.floors; f++) {
+      const [y0, y1] = band(f), c = wallC(f);
+      for (const [s0, s1, a, e] of cut(Lin, y0, y1, holes)) polyA(B, [[ix + tx * s0, a, iz + tz * s0], [ix + tx * s1, a, iz + tz * s1], [ix + tx * s1, e, iz + tz * s1], [ix + tx * s0, e, iz + tz * s0]], c, -nx, 0, -nz);
+      // a skirting board round the room
+      for (const [s0, s1] of cut(Lin, y0, y0 + 0.08, holes)) polyA(B, [[ix + tx * s0 - nx * 0.015, y0, iz + tz * s0 - nz * 0.015], [ix + tx * s1 - nx * 0.015, y0, iz + tz * s1 - nz * 0.015], [ix + tx * s1 - nx * 0.015, y0 + 0.08, iz + tz * s1 - nz * 0.015], [ix + tx * s0 - nx * 0.015, y0 + 0.08, iz + tz * s0 - nz * 0.015]], sh(floorC, 0.8), -nx, 0, -nz);
+    }
+  }
+  // the reveals of the windows: their jambs, the sill, the head through the thickness of the wall
+  const reveal = (x1, z1, tx, tz, nx, nz, s0, s1, y0, y1, bottom) => {
+    const P = (s, v, y) => [x1 + tx * s + nx * v, y, z1 + tz * s + nz * v];
+    polyA(B, [P(s0, 0.02, y0), P(s0, -WALL_T, y0), P(s0, -WALL_T, y1), P(s0, 0.02, y1)], REVEAL, tx, 0, tz);
+    polyA(B, [P(s1, 0.02, y0), P(s1, -WALL_T, y0), P(s1, -WALL_T, y1), P(s1, 0.02, y1)], REVEAL, -tx, 0, -tz);
+    polyA(B, [P(s0, 0.02, y1), P(s1, 0.02, y1), P(s1, -WALL_T, y1), P(s0, -WALL_T, y1)], REVEAL, 0, -1, 0);
+    if (bottom) polyA(B, [P(s0, 0.06, y0), P(s1, 0.06, y0), P(s1, -WALL_T - 0.04, y0), P(s0, -WALL_T - 0.04, y0)], bottom, 0, 1, 0);
+  };
+  for (const w of plan.wins) reveal(w.x1, w.z1, w.tx, w.tz, w.nx, w.nz, w.s0, w.s1, w.y0, w.y1, SILL);
+  // the doors: the reveals, the threshold, the leaf open into the room, the steps up from the ground outside
+  for (const d of plan.doors) {
+    const W = d.w / 2, top = fy + d.ht, P = (s, v, y) => [d.x + d.tx * s + d.nx * v, y, d.z + d.tz * s + d.nz * v];
+    reveal(d.x, d.z, d.tx, d.tz, d.nx, d.nz, -W, W, 0, top, null);
+    polyA(B, [P(-W, 0.02, fy), P(W, 0.02, fy), P(W, -WALL_T, fy), P(-W, -WALL_T, fy)], STEP_C, 0, 1, 0);
+    if (fy > 0.08) polyA(G.plain, [P(-W, 0.021, 0), P(W, 0.021, 0), P(W, 0.021, fy), P(-W, 0.021, fy)], STEP_C, d.nx, 0, d.nz);
+    const hx = d.x - d.tx * W - d.nx * WALL_T, hz = d.z - d.tz * W - d.nz * WALL_T;   // the hinge at the inner face
+    box(B, hx - d.nx * 0.47 + d.tx * 0.03, hz - d.nz * 0.47 + d.tz * 0.03, -d.nx, -d.nz, 0.45, 0.025, fy + 0.01, top - 0.02, LEAF);
+    if (fy > 0.12) {   // the steps up to the threshold, as deep as the walk's ramp (stoop below)
+      const k = Math.max(1, Math.round(fy / 0.17)), dp = stoop(fy) / k;
+      for (let q = 0; q < k; q++) box(G.plain, d.x + d.nx * (dp * (q + 0.5) + 0.02), d.z + d.nz * (dp * (q + 0.5) + 0.02), d.tx, d.tz, W + 0.25, dp / 2, 0, fy * (k - q) / k, STEP_C);
+    }
+  }
+  // the floors, the slab with the hole of the stairs, the ceilings
+  flatPlain(B, [inn], fy, floorC, false);
+  for (let f = 1; f < plan.floors; f++) {
+    const y = fy + f * fh, rings = plan.hole ? [inn, plan.hole] : [inn];
+    flatPlain(B, rings, y, sh(floorC, 1.06), false); flatPlain(B, rings, y - plan.slab, CEIL_C, true);
+    if (plan.hole) { const r = plan.hole; for (let q = 0; q < 4; q++) { const a = q * 2, e = (q * 2 + 2) % 8; polyA(B, [[r[a], y - plan.slab, r[a + 1]], [r[e], y - plan.slab, r[e + 1]], [r[e], y, r[e + 1]], [r[a], y, r[a + 1]]], REVEAL, mx - (r[a] + r[e]) / 2, 0, mz - (r[a + 1] + r[e + 1]) / 2); } }
+  }
+  flatPlain(B, [inn], fy + plan.ceil, CEIL_C, true);
+  // the partitions, the lintels over their doorways
+  for (const p of plan.parts) solid(B, p.cx, p.cz, p.ux, p.uz, p.ha, p.hb, fy + p.y0, fy + p.y1, wallC(Math.round(p.y0 / fh)), gb, !p.door);
+  // the stairs: a solid flight, a step every rise; the rail round their hole upstairs
+  const s = plan.stair;
+  if (s) {
+    const k = Math.max(6, Math.round(fh / 0.19)), d = 2 * s.ha / k, vx = -s.uz, vz = s.ux;
+    for (let q = 0; q < k; q++) { const u = -s.ha + (q + 0.5) * d; box(B, s.cx + s.ux * u, s.cz + s.uz * u, s.ux, s.uz, d / 2, s.hb, fy, fy + (q + 1) * fh / k, sh(STAIR_C, q % 2 ? 0.94 : 1)); }
+    // the side open to the room: a wall of COL as high as the first steps (a body walks up the flight from its foot)
+    const side = -s.sv * s.su, c0 = COL.s.length / 6;
+    COL.add(s.cx - s.ux * s.ha + vx * side * s.hb, s.cz - s.uz * s.ha + vz * side * s.hb, s.cx + s.ux * s.ha + vx * side * s.hb, s.cz + s.uz * s.ha + vz * side * s.hb, 0, 0);
+    wallTopSet(c0, COL.s.length / 6, fa + 0.35);
+    const yr = fy + fh;
+    for (const r of plan.rails) {
+      const L = Math.hypot(r[2] - r[0], r[3] - r[1]); if (L < 0.2) continue; const ux = (r[2] - r[0]) / L, uz = (r[3] - r[1]) / L;
+      box(B, (r[0] + r[2]) / 2, (r[1] + r[3]) / 2, ux, uz, L / 2, 0.03, yr + 0.92, yr + 0.98, RAIL);
+      for (let t = 0; t <= L + 0.01; t += Math.max(0.3, L / Math.ceil(L / 0.9))) box(B, r[0] + ux * t, r[1] + uz * t, ux, uz, 0.025, 0.025, yr, yr + 0.92, RAIL, false);
+      const c1 = COL.s.length / 6; COL.add(r[0], r[1], r[2], r[3], 0, 0); wallTopSet(c1, c1 + 1, fa + fh + 1.0); wallBottomSet(c1, fa + fh);
+    }
+  }
+  // the furniture
+  for (const f of plan.furn) {
+    const { cx, cz, ux, uz, ha, hb: hw, ht } = f, y0 = fy + f.y0, vx = -uz, vz = ux, side = f.side || 1, c = q => R(30 + q + f.cx * 3);
+    if (f.kind === 0) {   // a sofa: the seat, its back to the wall, the arms
+      const col = FABRIC[Math.floor(c(1) * FABRIC.length)];
+      solid(B, cx, cz, ux, uz, ha, hw, y0, y0 + 0.45, col, gb);
+      box(B, cx + vx * side * (hw - 0.1), cz + vz * side * (hw - 0.1), ux, uz, ha, 0.1, y0 + 0.45, y0 + ht, sh(col, 0.9));
+      for (const e of [-1, 1]) box(B, cx + ux * e * (ha - 0.08), cz + uz * e * (ha - 0.08), ux, uz, 0.08, hw, y0 + 0.45, y0 + 0.62, sh(col, 0.85));
+    } else if (f.kind === 1 || f.kind === 5) {   // a table, a desk: the top on four legs
+      const col = WOOD[Math.floor(c(2) * WOOD.length)];
+      solid(B, cx, cz, ux, uz, ha, hw, y0 + ht - 0.04, y0 + ht, col, gb, false);
+      for (const [a, e] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) box(B, cx + ux * a * (ha - 0.06) + vx * e * (hw - 0.06), cz + uz * a * (ha - 0.06) + vz * e * (hw - 0.06), ux, uz, 0.03, 0.03, y0, y0 + ht - 0.04, sh(col, 0.8), false);
+      solidWalk(cx, cz, ux, uz, ha, hw, y0 - fy, ht, fa);
+    } else if (f.kind === 4) {   // a bed: the frame, the mattress, the headboard at one end
+      const col = WOOD[Math.floor(c(3) * WOOD.length)], e = c(4) < 0.5 ? -1 : 1;
+      solid(B, cx, cz, ux, uz, ha, hw, y0, y0 + 0.32, col, gb);
+      box(B, cx, cz, ux, uz, ha - 0.04, hw - 0.04, y0 + 0.32, y0 + ht, LINEN);
+      box(B, cx + ux * e * (ha - 0.04), cz + uz * e * (ha - 0.04), ux, uz, 0.04, hw, y0 + ht, y0 + 0.95, col);
+    } else {   // a kitchen cupboard (a lighter worktop), a chest of drawers, a wardrobe
+      const col = f.kind === 2 ? WHITE : WOOD[Math.floor(c(5) * WOOD.length)];
+      solid(B, cx, cz, ux, uz, ha, hw, y0, y0 + ht - (f.kind === 2 ? 0.04 : 0), col, gb);
+      if (f.kind === 2) box(B, cx, cz, ux, uz, ha + 0.02, hw + 0.02, y0 + ht - 0.04, y0 + ht, hb('#b9b2a6'));
+      for (const q of [0.3, 0.6]) if (ht > 0.8) box(B, cx + vx * -side * (hw + 0.004), cz + vz * -side * (hw + 0.004), ux, uz, ha - 0.05, 0.004, y0 + ht * q, y0 + ht * q + 0.01, sh(col, 0.7), false);
+    }
+  }
+  b.wh = houseOpen(plan, fa, gb);
+  floorAdd(inn, fa, plan.doors, fy, gb, stoop(fy));
+}
+// the walk of a table: its top is a wall up to it (a body does not walk under it)
+function solidWalk(cx, cz, ux, uz, ha, hw, y0, ht, fa) {
+  const vx = -uz, vz = ux, Q = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, s]) => [cx + ux * a * ha + vx * s * hw, cz + uz * a * ha + vz * s * hw]), c0 = COL.s.length / 6;
+  for (let q = 0; q < 4; q++) { const A = Q[q], E = Q[(q + 1) % 4]; COL.add(A[0], A[1], E[0], E[1], 0, 0); }
+  const c1 = COL.s.length / 6; wallTopSet(c0, c1, fa + y0 + ht);
+  if (y0 > 0.3) for (let c = c0; c < c1; c++) wallBottomSet(c, fa + y0);
+}
+// the depth of the steps before a door with a floor fy over the ground (the walk's ramp: wh-floor.js)
+const stoop = fy => fy > 0.12 ? Math.max(0.3, Math.round(fy / 0.17) * 0.28) : 0.02;
+
+// the meshes of the cells, after the houses are drawn
+function finishInteriors(scene, mat) {
+  for (const c of CELLS.values()) { const m = c.b.mesh(mat); if (!m) continue; m.castShadow = false; m.receiveShadow = true; m.visible = false; scene.add(m); MESHES.push({ m, x0: c.x0, z0: c.z0 }); }
+  CELLS.clear();
+}
+// the cells within NEAR of the eye (x, z; y its height over the ground) are drawn
+function interiorLod(x, z, y) {
+  for (const c of MESHES) { const dx = Math.max(c.x0 - x, 0, x - c.x0 - CELL), dz = Math.max(c.z0 - z, 0, z - c.z0 - CELL), v = Math.hypot(dx, dz, y * 0.5) < NEAR; if (c.m.visible !== v) c.m.visible = v; }
+}
+
+export { drawHouse, finishInteriors, interiorLod };
