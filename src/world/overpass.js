@@ -199,8 +199,17 @@ function ovSteps(G, CON, RAILC) {
   const RISE = 0.16, HW = 1.0, slab = (P, y) => walkSlab(P.flat(), (x, z) => y - terrainH(x, z) - bridgeY(x, z, 0, 0, null));   // over the corridor the walk stands on its deck
   for (const [L0, top] of todo) {
     let L = L0;
-    if (top) { const [o, q] = top, C0 = OV.C[q.i], C1 = OV.C[q.i + 1], l = Math.hypot(C1[0] - C0[0], C1[1] - C0[1]), nl = [(C1[1] - C0[1]) / l, -(C1[0] - C0[0]) / l], sg = Math.sign(q.d) || 1;
-      if (o > 0.3) { const e = [L[0][0] - nl[0] * sg * (o + 0.4), L[0][1] - nl[1] * sg * (o + 0.4)]; YV.set(key(e), terrainH(...e) + bridgeY(e[0], e[1], 0, 0, null) + WH); L = [e, ...L]; } }
+    if (top) {   // the steps start on the sidewalk, also where OSM ends them at the curb
+      const [o, q] = top, C0 = OV.C[q.i], C1 = OV.C[q.i + 1], l = Math.hypot(C1[0] - C0[0], C1[1] - C0[1]), nl = [(C1[1] - C0[1]) / l, -(C1[0] - C0[0]) / l], sg = Math.sign(q.d) || 1;
+      /* the walk stands on the deck as far as bridgeY reaches, a little past its curb (BRSEG): the steps keep the
+         height of the sidewalk to 0.15 m past that and only then go down, or the first drop would be a wall */
+      const ein = [L[0][0] - nl[0] * sg * (o + 0.6), L[0][1] - nl[1] * sg * (o + 0.6)], Yd = terrainH(...ein) + bridgeY(ein[0], ein[1], 0, 0, null) + WH, M = [ein];
+      let k = 0, p = ein;
+      for (; k < L.length; k++) { const [x0, z0] = p, [x1, z1] = L[k], d = Math.hypot(x1 - x0, z1 - z0); let cut = null;
+        for (let t = 0; t <= d; t += 0.1) { const x = x0 + (x1 - x0) * t / d, z = z0 + (z1 - z0) * t / d; if (bridgeY(x, z, 0, 0, null) <= 0) { const t2 = Math.min(d, t + 0.15); cut = [x0 + (x1 - x0) * t2 / d, z0 + (z1 - z0) * t2 / d]; break; } }
+        if (cut) { M.push(cut); break; } M.push(L[k]); p = L[k]; }
+      for (const m of M) YV.set(key(m), Yd);
+      L = M.concat(L.slice(k)); }
     else { const ka = key(L[0]), kb = key(L[L.length - 1]); if (!YV.has(ka) && (YV.has(kb) || terrainH(...L[L.length - 1]) > terrainH(...L[0]))) L = L.slice().reverse(); if (!YV.has(key(L[0])) && !YV.has(key(L[L.length - 1]))) continue; }
     const Y = []; for (let i = 0; i < L.length; i++) { const k = key(L[i]); Y.push(YV.has(k) ? YV.get(k) : i ? Math.min(Y[i - 1], terrainH(...L[i])) : terrainH(...L[i])); if (!YV.has(k)) YV.set(k, Y[i]); }
     const rails = [[], []];
