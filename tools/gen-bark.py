@@ -1,7 +1,9 @@
-# Makes textures/bark_pine.webp and textures/bark_spruce.webp: tileable conifer bark, neutral grey so the
+# Makes textures/bark_pine.webp, textures/bark_spruce.webp and textures/bark_broad.webp: tileable conifer bark, neutral grey so the
 # trunk's vertex colour (the pine's grey-to-orange gradient, the spruce's dark brown) tints it in the shader.
 # Pine: tall flat plates flaking in thin horizontal layers, deep irregular vertical fissures between them.
 # Spruce: small thin irregular scales, rough-edged, each slightly domed, dark gaps between them.
+# Broadleaf (linden, maple, poplar, oak of the streets and parks): long narrow ridges running up the trunk, joined and
+# parting in a net, shallow furrows between them, fine cross-checks on the ridges.
 # Run from the repo root: python tools/gen-bark.py
 import numpy as np
 from PIL import Image
@@ -73,4 +75,27 @@ plate *= 0.88 + 0.24 * tile_noise(128, 23)
 crack = np.clip(1 - (F2 - F1) / 0.009, 0, 1) ** 0.9   # thin dark gaps
 img = plate * (1 - crack * 0.74) + 0.15 * crack
 Image.fromarray((grey_rgb(img) * 255).astype(np.uint8)).save('textures/bark_spruce.webp', quality=88)
-print('wrote textures/bark_pine.webp, textures/bark_spruce.webp')
+# --- broadleaf: interlacing vertical ridges and furrows ---
+def wrap_noise(period, seed, w=None):
+    """Like tile_noise, but tileable: the grid is resized three times over and the middle cut out."""
+    r = np.random.default_rng(seed)
+    g = r.random((period, period if w is None else w)).astype(np.float32)
+    big = Image.fromarray((np.tile(g, (3, 3)) * 255).astype(np.uint8)).resize((S * 3, S * 3), Image.BICUBIC)
+    return np.asarray(big, dtype=np.float32)[S:2 * S, S:2 * S] / 255
+
+tile_noise = wrap_noise                                # the warp of the cells tileable too
+F1, F2, ID = voronoi(10, 3, 31, warp=0.06, ax=4.0)
+tone = np.random.default_rng(32).random(10 * 3).astype(np.float32)
+ridge = 0.64 + 0.24 * tone[ID]
+ridge *= 0.82 + 0.30 * wrap_noise(24, 33, w=110)      # fibre along the trunk
+ridge *= 0.90 + 0.18 * wrap_noise(20, 34)
+edge = F2 - F1
+ridge *= 0.80 + 0.20 * np.clip(edge / 0.25, 0, 1)    # each ridge rounded: darker towards its flanks
+ys = np.arange(S)[:, None] / S
+check = np.clip(1 - abs(np.sin(ys * 2 * np.pi * 18 + wrap_noise(8, 35) * 9)) / 0.10, 0, 1) * (wrap_noise(32, 36) > 0.62)
+ridge *= 1 - 0.22 * check                             # a few short cross-checks breaking the ridges
+width = 0.07 + 0.07 * wrap_noise(12, 37)              # furrows wider and narrower along their length
+furrow = np.clip(1 - edge / width, 0, 1) ** 1.4       # softer than the pine's: rounded ridges, not plates
+img = ridge * (1 - furrow * 0.78) + 0.10 * furrow
+Image.fromarray((grey_rgb(img) * 255).astype(np.uint8)).save('textures/bark_broad.webp', quality=88)
+print('wrote textures/bark_pine.webp, textures/bark_spruce.webp, textures/bark_broad.webp')
