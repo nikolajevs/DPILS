@@ -16,13 +16,19 @@ import { lmStd } from './index.js';
    with barbed wire on arms, steel bars. One atlas, five rows over a white strip for the posts and the piers; tiles of
    TILE metres, drawn as far as the garden fences (worksLod, from updateLod in post.js). Each bay and post collides
    with the body and the cars up to its own top over the ground; the openings at gates, roads, paths and sidings
-   are clear, with a pier on each side and the leaves of a gate rolled back beside the fence. */
-const TILE = 400, ROWS = ['panel', 'brick', 'sheet', 'mesh', 'bars'], RH = 192, AH = 1024, WHITE_V = 0.5 / AH;
-const SPAN = { panel: 3, brick: 4, sheet: 2.5, mesh: 2.6, bars: 2.5 };   // metres between posts, and of one texture repeat
+   are clear, with a pier on each side and the leaves of a gate rolled back beside the fence.
+   The fences round the school grounds (tools/school-fences.js) are drawn the same way: YARDS.schoolWorks
+   [kind, height, points, colour] and YARDS.schoolGates [x, z, ux, uz, width, type, colour, height], kinds weld (welded
+   wire panels), bars and chain (chain-link without the barbed wire), in the colour of the photos; the mesh, the bars
+   and the panels are painted white in the atlas and take their colour from the vertices. */
+const TILE = 400, ROWS = ['panel', 'brick', 'sheet', 'mesh', 'bars', 'weld'], RH = 192, AH = 1280, WHITE_V = 0.5 / AH;
+const SPAN = { panel: 3, brick: 4, sheet: 2.5, mesh: 2.6, bars: 2.5, weld: 2.5 };   // metres between posts, and of one texture repeat
 const WORKS_TAG = 14;   // COL tag
 const BASE = -0.5;
 const WHITE = [255, 255, 255];
 const CONC = hb('#9d9a93'), BRICK = hb('#8e4a36'), STEEL = hb('#59605f'), WIRE = hb('#6f7475'), STRIPE = hb('#c9b13a');
+// the colour of the white rows when the entry gives none: the industrial chain-link and bars
+const TINT = { mesh: hb('#9aa0a2'), bars: hb('#4c5551'), weld: hb('#2f5d3a') };
 
 function atlas() {
   const cv = mkCanvas(512, AH), g = cv.getContext('2d');
@@ -54,17 +60,25 @@ function atlas() {
   g.restore();
   // chain-link: a diamond mesh, cut out; the line wires top and bottom
   row(3);
-  g.strokeStyle = '#9aa0a2'; g.lineWidth = 3;
+  g.strokeStyle = '#fff'; g.lineWidth = 3;
   for (let x = -RH; x < 512 + RH; x += 16) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x + RH, RH); g.stroke(); g.beginPath(); g.moveTo(x + RH, 0); g.lineTo(x, RH); g.stroke(); }
-  g.fillStyle = '#8c9294'; g.fillRect(0, 2, 512, 4); g.fillRect(0, RH - 6, 512, 4);
+  g.fillStyle = '#e4e4e4'; g.fillRect(0, 2, 512, 4); g.fillRect(0, RH - 6, 512, 4);
   g.restore();
   // steel bars between three rails, cut out
   row(4);
-  g.fillStyle = '#4c5551';
+  g.fillStyle = '#fff';
   for (const y of [4, 92, RH - 12]) g.fillRect(0, y, 512, 8);
   for (let x = 6; x < 512; x += 21) g.fillRect(x, 0, 6, RH);
   g.restore();
-  g.fillStyle = '#fff'; g.fillRect(0, 5 * RH, 512, AH - 5 * RH);
+  // welded wire panel: vertical wires 50 mm apart, horizontal ones every 200 mm, two V-bends for stiffness
+  row(5);
+  g.fillStyle = '#fff';
+  for (let x = 2; x < 512; x += 10) g.fillRect(x, 0, 5, RH);   // thicker than true, so that the mipmaps keep it
+  for (let y = 3; y < RH; y += 27) g.fillRect(0, y, 512, 4);
+  for (const y of [58, 139]) for (let x = 0; x < 512; x += 10) { g.fillRect(x, y - 2, 4, 3); g.fillRect(x + 2, y + 3, 3, 3); }
+  g.fillStyle = '#d6d6d6'; g.fillRect(0, RH - 4, 512, 4);
+  g.restore();
+  g.fillStyle = '#fff'; g.fillRect(0, 6 * RH, 512, AH - 6 * RH);
   const t = toTex(cv, true, false); t.wrapS = THREE.RepeatWrapping; return t;
 }
 
@@ -89,13 +103,15 @@ const plain = T => ({
 const solid = (x0, z0, x1, z1, r, top) => { const k = COL.s.length / 6; COL.add(x0, z0, x1, z1, r, WORKS_TAG); wallTopSet(k, k + 1, terrainH((x0 + x1) / 2, (z0 + z1) / 2) + top); };
 
 async function lmWorks() {
-  const Y = window.YARDS; if (!Y?.works?.length) return;
-  for (const [kind, h, pts] of Y.works) {
+  const Y = window.YARDS; if (!Y?.works?.length && !Y?.schoolWorks?.length) return;
+  for (const [kind0, h, pts, colour] of (Y.works || []).concat(Y.schoolWorks || [])) {
     if (due()) await pause();
+    const kind = kind0 === 'chain' ? 'mesh' : kind0;   // chain: the school chain-link, without the barbed wire
     const row = ROWS.indexOf(kind), top = 1 - row * RH / AH, bottom = top - RH / AH, span = SPAN[kind];
-    const post = kind === 'brick' ? sh(BRICK, 0.9) : kind === 'panel' ? CONC : STEEL;
+    const tint = colour ? hb(colour) : TINT[kind] || WHITE;
+    const post = kind === 'brick' ? sh(BRICK, 0.9) : kind === 'panel' ? CONC : colour ? sh(tint, 0.85) : STEEL;
     const foot = kind === 'panel' || kind === 'brick' ? BASE : kind === 'sheet' ? 0.05 : 0.08;
-    const wire = kind === 'mesh';
+    const wire = kind0 === 'mesh';
     let u = 0;
     for (let i = 0; i + 3 < pts.length; i += 2) {
       const ax = pts[i], az = pts[i + 1], bx = pts[i + 2], bz = pts[i + 3], L = Math.hypot(bx - ax, bz - az); if (L < 0.05) continue;
@@ -103,11 +119,11 @@ async function lmWorks() {
       const T = tileOf(ax, az), G = plain(T);
       for (let j = 0; j < n; j++) {
         const x0 = ax + tx * w * j, z0 = az + tz * w * j, x1 = x0 + tx * w, z1 = z0 + tz * w, u1 = u + w / span;
-        T.q([x0, foot, z0], [x1, foot, z1], [x1, h, z1], [x0, h, z0], [tz, 0, -tx], [u, bottom, u1, bottom, u1, top, u, top], WHITE);
+        T.q([x0, foot, z0], [x1, foot, z1], [x1, h, z1], [x0, h, z0], [tz, 0, -tx], [u, bottom, u1, bottom, u1, top, u, top], tint);
         solid(x0, z0, x1, z1, kind === 'brick' ? 0.2 : 0.1, h);
         u = u1;
         // the post at the start of the bay, a pier for brick, and the arm with the barbed wire of chain-link
-        const r = kind === 'brick' ? 0.25 : kind === 'panel' ? 0.13 : 0.05, ph = kind === 'panel' ? h + 0.1 : kind === 'brick' ? h + 0.15 : h + 0.05;
+        const r = kind === 'brick' ? 0.25 : kind === 'panel' ? 0.13 : kind === 'weld' ? 0.04 : 0.05, ph = kind === 'panel' ? h + 0.1 : kind === 'brick' ? h + 0.15 : h + 0.05;
         box(G, x0, z0, tx, tz, r, r, BASE, ph, post);
         if (kind === 'brick') box(G, x0, z0, tx, tz, r + 0.04, r + 0.04, ph, ph + 0.08, hb('#6d6a64'));
         if (wire) box(G, x0 + tz * 0.2, z0 - tx * 0.2, tx, tz, 0.025, 0.24, h + 0.25, h + 0.3, STEEL);
@@ -121,16 +137,18 @@ async function lmWorks() {
     }
   }
   // the openings: a pier each side; a vehicle gate's leaf rolled back along the fence, a lift gate's arm up
-  for (const [x, z, tx, tz, w, type] of Y.workGates || []) {
-    const T = tileOf(x, z), G = plain(T), hw = w / 2;
+  // the gates of the schools: steel posts and leaves of bars in the colour of their fence, as high
+  const school = (Y.schoolGates || []).map(([x, z, tx, tz, w, type, colour, h]) => [x, z, tx, tz, w, type, hb(colour), h]);
+  for (const [x, z, tx, tz, w, type, colour, fh] of (Y.workGates || []).concat(school)) {
+    const T = tileOf(x, z), G = plain(T), hw = w / 2, pr = colour ? 0.06 : 0.15, ph = colour ? fh + 0.15 : 2.3, lh = colour ? fh : 2.0;
     if (type === 3) continue;   // a siding: the line just ends
-    for (const s of [-1, 1]) { const px = x + tx * (hw + 0.15) * s, pz = z + tz * (hw + 0.15) * s; box(G, px, pz, tx, tz, 0.15, 0.15, BASE, 2.3, CONC); solid(px, pz, px, pz, 0.15, 2.3); }
+    for (const s of [-1, 1]) { const px = x + tx * (hw + pr) * s, pz = z + tz * (hw + pr) * s; box(G, px, pz, tx, tz, pr, pr, BASE, ph, colour ? sh(colour, 0.8) : CONC); solid(px, pz, px, pz, pr, ph); }
     if (type === 0) {   // a sliding leaf of bars, parked 0.3 m in front of the fence beyond the right pier
       const cx = x + tx * (hw + 0.3 + hw) - tz * 0.3, cz = z + tz * (hw + 0.3 + hw) + tx * 0.3;
-      T.q([cx - tx * hw, 0.12, cz - tz * hw], [cx + tx * hw, 0.12, cz + tz * hw], [cx + tx * hw, 2.0, cz + tz * hw], [cx - tx * hw, 2.0, cz - tz * hw], [tz, 0, -tx],
-        [0, 1 - 5 * RH / AH, w / 2.5, 1 - 5 * RH / AH, w / 2.5, 1 - 4 * RH / AH, 0, 1 - 4 * RH / AH], WHITE);
-      box(G, cx, cz, tx, tz, hw, 0.04, 0.05, 0.15, STEEL);
-      solid(cx - tx * hw, cz - tz * hw, cx + tx * hw, cz + tz * hw, 0.06, 2.0);
+      T.q([cx - tx * hw, 0.12, cz - tz * hw], [cx + tx * hw, 0.12, cz + tz * hw], [cx + tx * hw, lh, cz + tz * hw], [cx - tx * hw, lh, cz - tz * hw], [tz, 0, -tx],
+        [0, 1 - 5 * RH / AH, w / 2.5, 1 - 5 * RH / AH, w / 2.5, 1 - 4 * RH / AH, 0, 1 - 4 * RH / AH], colour || TINT.bars);
+      box(G, cx, cz, tx, tz, hw, 0.04, 0.05, 0.15, colour || STEEL);
+      solid(cx - tx * hw, cz - tz * hw, cx + tx * hw, cz + tz * hw, 0.06, lh);
     } else if (type === 2) {   // the arm of a lift gate, raised
       box(G, x - tx * (hw - 0.2), z - tz * (hw - 0.2), tx, tz, 0.25, 0.2, BASE, 1.0, STRIPE);
       for (let k = 0; k < 6; k++) box(G, x - tx * (hw - 0.2), z - tz * (hw - 0.2), tx, tz, 0.04, 0.04, 1.0 + k * 0.6, 1.6 + k * 0.6, k % 2 ? WHITE : hb('#c23a2e'));
@@ -142,8 +160,13 @@ async function lmWorks() {
 
 // an OSM wall (citydata.js, line class 12) that is one of these fences: streets.js leaves it to us
 function worksSkipLine(cls, pts) {
-  const W = window.YARDS?.works; if (cls !== 12 || !W) return false;
-  const k = (pts.length >> 2) << 1, x = pts[k], z = pts[k + 1];
+  if (cls !== 12) return false;
+  const k = (pts.length >> 2) << 1;
+  return onWorks(pts[k], pts[k + 1], window.YARDS?.works) || onWorks(pts[k], pts[k + 1], window.YARDS?.schoolWorks);
+}
+// is (x, z) on one of the fences W (within 1 m)? schools.js keeps the OSM fences of the school grounds that we draw
+function onWorks(x, z, W) {
+  if (!W) return false;
   for (const [, , p] of W) for (let i = 0; i + 3 < p.length; i += 2) {
     const ax = p[i], az = p[i + 1], dx = p[i + 2] - ax, dz = p[i + 3] - az, L2 = dx * dx + dz * dz || 1;
     const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2));
@@ -152,4 +175,4 @@ function worksSkipLine(cls, pts) {
   return false;
 }
 
-export { WORKS_TAG, lmWorks, worksLod, worksSkipLine };
+export { WORKS_TAG, lmWorks, onWorks, worksLod, worksSkipLine };

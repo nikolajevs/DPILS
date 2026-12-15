@@ -34,12 +34,11 @@ const kindOf = (id, t) => {
   return 'panel';
 };
 
-module.exports = function industry({ cityFile, outFile, ways, nodes, nodeTags, relations, relTags, pip, keep }) {
-  const closed = refs => refs.length > 3 && refs[0] === refs[refs.length - 1];
-  const zones = [];
-  for (const w of ways.values()) if (w.tags.landuse === 'industrial' && w.refs.every(r => nodes.has(r))) zones.push(w.refs.map(r => nodes.get(r)));
-  for (const [id, members] of relations) if (relTags.get(id)?.landuse === 'industrial')
-    for (const wid of members) { const w = ways.get(wid); if (w && w.refs.every(r => nodes.has(r))) zones.push(w.refs.map(r => nodes.get(r))); }
+/* Cuts the OSM fence or wall way w at its openings: at a gate node, at a node shared with a road, path or railway,
+   and where one of those crosses it without a node. Calls piece(points) for each run of fence and gate(entry) for
+   each opening ([x, z, ux, uz, width, type] as in YARDS.workGates); returns the length of fence. Also used for the
+   school grounds (tools/school-fences.js). */
+function cutter({ ways, nodes, nodeTags }) {
   // what passes through a fence: roads, paths and railways, with the width of their opening
   const passes = [], onPass = new Map();
   for (const w of ways.values()) {
@@ -52,15 +51,9 @@ module.exports = function industry({ cityFile, outFile, ways, nodes, nodeTags, r
     passes.push({ p: w.refs.map(r => nodes.get(r)), wd, type, refs: new Set(w.refs) });
   }
   const r1 = v => Math.round(v * 10) / 10;
-  const works = [], gates = [], stat = {};
-  let length = 0;
-  for (const [id, w] of ways) {
-    const t = w.tags;
-    if (t.barrier !== 'fence' && t.barrier !== 'wall') continue;
-    if (!w.refs.every(r => nodes.has(r)) || w.refs.length < 2) continue;
-    const p = w.refs.map(r => nodes.get(r)), mid = p[p.length >> 1];
-    if (!zones.some(z => pip(mid, z)) || !keep(mid)) continue;
-    const kind = kindOf(+id, t), tagH = parseFloat(t.height), h = tagH >= 0.8 && tagH <= 4 ? tagH : HEIGHT[kind];
+  return (w, piece0, gate) => {
+    const p = w.refs.map(r => nodes.get(r));
+    let length = 0;
     // the arc length at each point, and the cuts [s, width, type]
     const S = [0]; for (let i = 1; i < p.length; i++) S.push(S[i - 1] + Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]));
     const cuts = [];
@@ -85,17 +78,39 @@ module.exports = function industry({ cityFile, outFile, ways, nodes, nodeTags, r
       const a = at(from), b = at(to), pts = [a[0], a[1]];
       for (let i = a[2]; i < b[2]; i++) pts.push(p[i][0], p[i][1]);
       pts.push(b[0], b[1]);
-      works.push([kind, h, pts.map(r1)]); length += to - from;
+      piece0(pts.map(r1)); length += to - from;
     };
     for (const [s, wd, type] of cuts) {
       const lo = Math.max(0, s - wd / 2), hi = Math.min(S[S.length - 1], s + wd / 2);
       if (hi <= from) continue;
       piece(lo);
       const a = at(Math.max(lo, from)), b = at(hi), L = Math.hypot(b[0] - a[0], b[1] - a[1]);
-      if (L > 1) gates.push([r1((a[0] + b[0]) / 2), r1((a[1] + b[1]) / 2), +((b[0] - a[0]) / L).toFixed(3), +((b[1] - a[1]) / L).toFixed(3), r1(L), type]);
+      if (L > 1) gate([r1((a[0] + b[0]) / 2), r1((a[1] + b[1]) / 2), +((b[0] - a[0]) / L).toFixed(3), +((b[1] - a[1]) / L).toFixed(3), r1(L), type]);
       from = hi;
     }
     piece(S[S.length - 1]);
+    return length;
+  };
+}
+
+module.exports = function industry({ cityFile, outFile, ways, nodes, nodeTags, relations, relTags, pip, keep }) {
+  const closed = refs => refs.length > 3 && refs[0] === refs[refs.length - 1];
+  const zones = [];
+  for (const w of ways.values()) if (w.tags.landuse === 'industrial' && w.refs.every(r => nodes.has(r))) zones.push(w.refs.map(r => nodes.get(r)));
+  for (const [id, members] of relations) if (relTags.get(id)?.landuse === 'industrial')
+    for (const wid of members) { const w = ways.get(wid); if (w && w.refs.every(r => nodes.has(r))) zones.push(w.refs.map(r => nodes.get(r))); }
+  const cut = cutter({ ways, nodes, nodeTags });
+  const r1 = v => Math.round(v * 10) / 10;
+  const works = [], gates = [], stat = {};
+  let length = 0;
+  for (const [id, w] of ways) {
+    const t = w.tags;
+    if (t.barrier !== 'fence' && t.barrier !== 'wall') continue;
+    if (!w.refs.every(r => nodes.has(r)) || w.refs.length < 2) continue;
+    const mid = nodes.get(w.refs[w.refs.length >> 1]);
+    if (!zones.some(z => pip(mid, z)) || !keep(mid)) continue;
+    const kind = kindOf(+id, t), tagH = parseFloat(t.height), h = tagH >= 0.8 && tagH <= 4 ? tagH : HEIGHT[kind];
+    length += cut(w, q => works.push([kind, h, q]), g => gates.push(g));
     stat[kind] = (stat[kind] || 0) + 1;
   }
   // The outlines of the grounds that OSM gives no fence: a fence of concrete panels (or chain-link or bars, one kind to a
@@ -176,3 +191,4 @@ module.exports = function industry({ cityFile, outFile, ways, nodes, nodeTags, r
   fs.writeFileSync(outFile, '/* The yards of the blocks of flats from OpenStreetMap (© OpenStreetMap contributors, ODbL), built by tools/yards.js */\nwindow.YARDS = ' + JSON.stringify(Y) + ';\n');
   console.log(`${zones.length} industrial grounds: ${works.length} fence runs, ${(length / 1000).toFixed(1)} km, ${gates.length} openings; ways by kind ${JSON.stringify(stat)}`);
 };
+module.exports.cutter = cutter;
