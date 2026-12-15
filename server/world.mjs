@@ -74,6 +74,15 @@ export function loadWorld() {
     for (const [x, z] of posts) fences.add(x, z, x, z, 0, 0);
     for (const [hx, hz, ex, ez] of leaves) fences.add(hx, hz, ex, ez, 0, 0);
   }
+  // The fences of the industrial grounds and the piers and parked leaves at their openings (src/landmarks/industry.js,
+  // YARDS.works and YARDS.workGates of yards.js): the openings themselves stay open.
+  const Y = glob('yards.js', 'YARDS');
+  for (const [, , p] of Y?.works || []) for (let i = 0; i + 3 < p.length; i += 2) fences.add(p[i], p[i + 1], p[i + 2], p[i + 3], 0, 0);
+  for (const [x, z, tx, tz, w, type] of Y?.workGates || []) {
+    if (type === 3) continue;
+    for (const s of [-1, 1]) fences.add(x + tx * (w / 2 + 0.15) * s, z + tz * (w / 2 + 0.15) * s, x + tx * (w / 2 + 0.15) * s, z + tz * (w / 2 + 0.15) * s, 0, 0);
+    if (type === 0) fences.add(x + tx * (w / 2 + 0.3) - tz * 0.3, z + tz * (w / 2 + 0.3) + tx * 0.3, x + tx * (1.5 * w + 0.3) - tz * 0.3, z + tz * (1.5 * w + 0.3) + tx * 0.3, 0, 0);
+  }
   // The solid things in the yards of the private houses (src/landmarks/gardens.js, gardens.js): greenhouses, woodpiles,
   // rain barrels, kennels, compost boxes, each a capsule along its long side, and the posts of the clotheslines. The
   // beds and the gravel drives are walked over. Bullets pass them, as they pass the fences.
