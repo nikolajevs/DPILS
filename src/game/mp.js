@@ -36,7 +36,10 @@ import { $, reduceMotion } from '../core/env.js';
 import { glassBreak, glassTink, arcCrackle, bellSound, boomSound, splashSound, burnSound, crackSound, domeDownSound, domeHitSound, domeHum, domeUpSound, fireBed, fireSound, hitSound, loadSounds, nadeBounce, rungSound, setRoom, shellTink, shotSound, smokeHiss, steamHiss, stepSound, stormBed, stormZap, thunderSound, waterSound } from './sfx.js';
 import { ladderOn } from '../buildings/ladders.js';
 import { clearStorm, setStorm, stormAudio, stormMapOverlay, stormState, stormTick } from './storm.js';
-import { carAt, carPath } from '../world/car-hit.js';
+import { carAt, carPath as carOnly } from '../world/car-hit.js';
+import { trunkPath } from './solids.js';
+// a bullet's way to the first car or tree trunk: the server does not know them, the shooter's page tells it (fire, ray[3])
+const carPath = (o, d, len, v, k) => trunkPath(o, d, carOnly(o, d, len, v, k), v, k);
 import { carInit, carHello, carKnock, carMsg, carGone, carSnap, carCorrect, carDied, carClear, carSpawned, carUse, carView, carState, carTick, driving, carHidden, carSample } from './vehicles.js';
 import { transitHit } from '../transit/transit.js';   // the timetable's trams, buses and trains knock the bodies down (transitTick)
 import { setWhere } from './social.js';
@@ -544,7 +547,7 @@ function otherShot(m, rs) {
     const vel = (WSRV[m.w] || WSRV[0]).vel || 560, drag = (WSRV[m.w] || WSRV[0]).drag || 0;   // the muzzle velocity and the drag live in the server's table (the page's copy above has neither)
     const mz = r[3] > 0 ? MUZZLE : Math.min(MUZZLE, wallPath(m.o, r, MUZZLE + 0.5, vel, drag));
     const o = [m.o[0] + r[0] * mz, m.o[1] + r[1] * mz, m.o[2] + r[2] * mz];
-    const len = carPath(o, r, r[3], vel, drag);   // the server does not know the cars: its bullet stops in one here too
+    const len = carPath(o, r, r[3], vel, drag);   // the shooter's page told the server of the car or trunk it met; this page stops it there too
     const kind = mz + len < wf.range - 0.5 ? 'surface' : 'air';   // a body hit arrives as 'bhit' and cuts the tracer there
     const cb = kind === 'surface' && heard < 2 ? (heard++, () => wallHit(o, r, len, 45, vel, drag)) : null;   // of a shotgun's pellets, two are heard
     bindTracer(r[4], tracerShot(o, r, len, m.w, kind, 0xffb060, cb));
@@ -627,7 +630,7 @@ function fire(now) {
   if (MP.reloadAt) return;
   if (MP.ammo[MP.weapon] <= 0) { reload(now); return; }
   statEvent('shot'); MP.lastShot = now; MP.ammo[MP.weapon]--; MP.kick = 1;
-  const eye = [P.x, P.y, P.z], rays = [], mine = [], yaw0 = P.yaw + punch.y, pitch0 = P.pitch + punch.p;   // the rays fly where the crosshair stands (the aim punch included): the shot's own recoil kicks the view only after they are computed — kicking first lifted every sniper shot 0.03 rad (1.7°) over the target, a clean miss past ~40 m
+  const eye = [P.x, P.y, P.z], rays = [], stops = [], mine = [], yaw0 = P.yaw + punch.y, pitch0 = P.pitch + punch.p;   // the rays fly where the crosshair stands (the aim punch included): the shot's own recoil kicks the view only after they are computed — kicking first lifted every sniper shot 0.03 rad (1.7°) over the target, a clean miss past ~40 m
   if (w.launcher) { launch(now, w, yaw0, pitch0); return; }
   for (let i = 0; i < w.pellets; i++) {
     const sp = spreadNow(), ang = Math.random() * 6.283, rad = sp * Math.sqrt(Math.random());
@@ -635,7 +638,8 @@ function fire(now) {
     const vel = WSRV[MP.weapon].vel || 560, drag = WSRV[MP.weapon].drag || 0;
     const wallEye = cityPhys.shotPath(eye, d, w.range, vel, drag, WSRV[MP.weapon].pen || 0).dist;   // the wall along the falling arc, thin walls punched by the budget — exactly as the server sees it
     const { o, mz } = muzzleAt(eye, d, wallEye), clear = carPath(o, d, wallEye - mz, vel, drag);
-    rays.push([+d[0].toFixed(4), +d[1].toFixed(4), +d[2].toFixed(4)]);   // the server judges the hit itself, when the bullet arrives
+    // the server judges the hit itself, when the bullet arrives; a car or a trunk in the way it does not know: stop (from the eye, 0 none) tells it — it can only shorten the shot
+    rays.push([+d[0].toFixed(4), +d[1].toFixed(4), +d[2].toFixed(4)]); stops.push(clear < wallEye - mz - 0.01 ? +(mz + clear).toFixed(2) : 0);
     const kind = mz + clear < w.range - 0.5 ? 'surface' : 'air';   // a body, if the bullet finds one, comes back as 'bhit'
     mine.push(tracerShot(o, d, clear, MP.weapon, kind, 0xffe9a0, kind === 'surface' && i < 2 ? () => wallHit(o, d, clear, 45, vel, drag) : null));   // the mark and the hit sound appear when the bullet arrives (of a shotgun's pellets, two are heard)
   }
@@ -648,7 +652,7 @@ function fire(now) {
   muzzleSmoke(MV.x, MV.y, MV.z, aim());
   let real = false; try { real = shotSound(ac(), actx.master, MP.weapon, SHOT_VOL[MP.weapon]); } catch (e) {}
   if (!real) bang(w.pellets > 1 ? 0.6 : w.scope ? 0.8 : (w.vol ?? FEEL.vol), true);
-  MP.ws.send(JSON.stringify({ t: 'shoot', w: MP.weapon, rays }));
+  MP.ws.send(JSON.stringify(stops.some(Boolean) ? { t: 'shoot', w: MP.weapon, rays, stop: stops } : { t: 'shoot', w: MP.weapon, rays }));
   if (MP.ammo[MP.weapon] <= 0) reload(now);
   updatePanel();
 }

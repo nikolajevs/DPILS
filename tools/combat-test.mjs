@@ -123,6 +123,8 @@ console.log('server rules (createGame, controlled clock):');
   h = shootAt(HIT.legOff, 0.4, -20);
   ok(h && h.zone === 2 && h.dmg === dL && hp() === 100 - dH - dB - dL, 'leg shot: 75 % of the body damage', JSON.stringify(h));
   ok(shootAt(0.45, 1.1, -20) === null && hp() === 100 - dH - dB - dL, '0.45 m beside the body misses');
+  { const n = A.all('hit').length; msg(A, { t: 'shoot', w: 0, rays: [aim(0, 1.1, -20)], stop: [10] }); clock += 120; g.stepBullets();
+    ok(A.all('hit').length === n && hp() === 100 - dH - dB - dL, 'a parked car or a trunk the page met first (stop) takes the bullet'); }
   ok(shootAt(0, 0.4, -20) === null, 'between the legs misses');
   h = shootAt(0, 1.1, -20);
   ok(h && !h.kill && hp() === 100 - dH - 2 * dB - dL, 'the drag made the rifle one blow weaker at 20 m: the fourth leaves hp');

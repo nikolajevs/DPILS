@@ -47,10 +47,10 @@ function addPole(x, z, r, fall = null) {
   return id;
 }
 
-/* the car (going v m/s) met pole id: 'pass' — it drives through, 'wall' — too slow, the pole stops it, or the key of
+/* the car (going v m/s) met pole id: 'wall' — too slow, the pole stops it, or the key of
    the pole it knocked down now (pushed towards (dx, dz), unit) */
 function hitPole(id, dx, dz, v) {
-  const p = POLES.get(id); if (!p) return 'pass';
+  const p = POLES.get(id); if (!p) return 'wall';   // a pole of the tram wires (not knocked down): steel, it stops the car as it stops the walker
   if (v < KNOCK_V) return 'wall';
   knock(p, dx, dz, v); return p.key;
 }
