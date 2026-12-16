@@ -275,7 +275,7 @@ export function createBrain(g) {
       const a = want + off, nx = p.x + Math.cos(a) * v * dt * 2.5, nz = p.z + Math.sin(a) * v * dt * 2.5;
       if (dm && (Math.hypot(nx - dm.cx, nz - dm.cz) < dm.r) !== dSide) continue;
       if (!burnt && fireAt(p, nx, nz, 0.35)) continue;
-      if (world.walkable(nx, nz) && inArea(nx, nz)) { p.x += Math.cos(a) * v * dt; p.z += Math.sin(a) * v * dt; b.moving = true; return; }
+      if (world.walkable(nx, nz) && inArea(nx, nz) && !(g.carAt && g.carAt(nx, nz, p))) { p.x += Math.cos(a) * v * dt; p.z += Math.sin(a) * v * dt; b.moving = true; return; }
     }
     b.moving = false;
   }
@@ -576,7 +576,7 @@ export function createBrain(g) {
     const lad = b.lad && b.lad.ph !== 'go' ? b.lad : null, roof = lad && lad.ph === 'roof';
     if (b.kx || b.kz) {   // the blast knockback (explode in game.mjs): a decaying slide away from the explosion, over the bot's own walk
       const nx = p.x + b.kx * dt, nz = p.z + b.kz * dt;
-      if (!lad && world.walkable(nx, nz) && inArea(nx, nz)) { p.x = nx; p.z = nz; } else if (roof && inside(nx, nz, lad.bld)) { p.x = nx; p.z = nz; } else { b.kx = b.kz = 0; }
+      if (!lad && world.walkable(nx, nz) && inArea(nx, nz) && !(g.carAt && g.carAt(nx, nz, p))) { p.x = nx; p.z = nz; } else if (roof && inside(nx, nz, lad.bld)) { p.x = nx; p.z = nz; } else { b.kx = b.kz = 0; }
       const kd = Math.exp(-5 * dt); b.kx *= kd; b.kz *= kd;
       if (Math.hypot(b.kx, b.kz) < 0.05) b.kx = b.kz = 0;
     }
