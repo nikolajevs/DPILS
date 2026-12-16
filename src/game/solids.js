@@ -15,13 +15,15 @@ import { bulletDrop } from '../../server/combat.mjs';
    tens of thousands of trees, a car looks at the few cells round it. */
 const TRUNK_R = [0.28, 0.25, 0.16, 0.22];   // the foot of the trunk of each kind of model (treeGeo's first limb), × its scale across
 const TC = 4;
+// the radius of a trunk by its model's kind and its scale across (trees.js add); tools/poles.cjs writes them for the server (trunks.js)
+export const trunkR = (type, sc) => Math.max(0.12, Math.min(0.5, TRUNK_R[type] * sc));
 const cellKey = (x, z) => Math.floor(x / TC) * 65536 + Math.floor(z / TC);
 function trunkGrid(t) {
   if (t.grid && t.gridN === t.list.length) return t.grid;
   const g = new Map(), l = t.list;
   for (let i = 0; i < l.length; i += 6) {
     const k = cellKey(l[i], l[i + 1]); let a = g.get(k); if (!a) g.set(k, a = []);
-    a.push(l[i], l[i + 1], Math.max(0.12, Math.min(0.5, TRUNK_R[l[i + 2]] * l[i + 3])));
+    a.push(l[i], l[i + 1], trunkR(l[i + 2], l[i + 3]));
   }
   t.grid = g; t.gridN = l.length; return g;
 }
