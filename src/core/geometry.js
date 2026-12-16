@@ -6,21 +6,30 @@ import { sh } from './util.js';
 /* ---------- geometry builder on growable typed arrays ---------- */
 // tex builders (facade/roof) carry aUv + aInfo and a tint in aTint; plain builders carry vertex colours.
 // All colours are sRGB bytes; shaders convert them to linear.
+// ext: the builder of the insides of the homes (src/buildings/house-draw.js) carries besides the light and the surface of
+// each vertex: aLamp (the lamp of its room: x, the floor of its storey, z) and aRm, aRm2 (bytes: the surface, its seed,
+// the room's occupancy and lamp tone; the wall of its windows, the lamp's height, flags). Every vertex takes the values of
+// L and A as they are when it is made: the drawing sets them before each room, each surface.
 class GB {
-  constructor(tex) { this.tex = tex; this.v = 0; this.cap = 0; this.ni = 0; this.idx = new Uint32Array(6144); this.ensure(2048); }
+  constructor(tex, ext = false) {
+    this.tex = tex; this.ext = ext; this.v = 0; this.cap = 0; this.ni = 0; this.idx = new Uint32Array(6144);
+    if (ext) { this.L = new Float32Array(3); this.A = new Uint8Array(8); }
+    this.ensure(2048);
+  }
   ensure(n) {
     if (this.v + n <= this.cap) return;
     const cap = Math.max(this.v + n, this.cap * 2), v = this.v;
     const g = (old, Ctor, k) => { const a = new Ctor(cap * k); if (old) a.set(old.subarray(0, v * k)); return a; };
     this.pos = g(this.pos, Float32Array, 3); this.nrm = g(this.nrm, Int8Array, 3); this.col = g(this.col, Uint8Array, 3);
     if (this.tex) { this.uv = g(this.uv, Float32Array, 2); this.inf = g(this.inf, Uint8Array, 3); }
+    if (this.ext) { this.lp = g(this.lp, Float32Array, 3); this.rm = g(this.rm, Uint8Array, 8); }
     this.cap = cap;
   }
   vert(x, y, z, nx, ny, nz, c, u, v, i0, i1, i2) {
     // mesh() nulls the buffers once a builder has been turned into a mesh (finishBuildings does this to the tile
     // builders before the landmarks run). A late draw into such a builder must not crash the whole city: start a
     // fresh buffer instead. Correct code never hits this; it is a guard against stale cached modules and regressions.
-    if (this.pos === null) { this.v = 0; this.ni = 0; this.cap = 0; this.idx = new Uint32Array(6144); this.ensure(2048); }
+    if (this.pos === null) { this.v = 0; this.ni = 0; this.cap = 0; this.idx = new Uint32Array(6144); this.lp = this.rm = null; this.ensure(2048); }
     if (STATE.GBC) y += STATE.GBC(x, y, z);
     if (this.v >= this.cap) this.ensure(1);
     const k = this.v, k3 = k * 3;
@@ -28,6 +37,7 @@ class GB {
     this.nrm[k3] = Math.round(nx * 127); this.nrm[k3 + 1] = Math.round(ny * 127); this.nrm[k3 + 2] = Math.round(nz * 127);
     this.col[k3] = c[0]; this.col[k3 + 1] = c[1]; this.col[k3 + 2] = c[2];
     if (this.tex) { this.uv[2 * k] = u; this.uv[2 * k + 1] = v; this.inf[k3] = i0; this.inf[k3 + 1] = i1; this.inf[k3 + 2] = i2; }
+    if (this.ext) { this.lp.set(this.L, k3); this.rm.set(this.A, k * 8); }
     return this.v++;
   }
   tri(a, b, c) { if (this.ni + 3 > this.idx.length) { const n = new Uint32Array(this.idx.length * 2); n.set(this.idx); this.idx = n; } this.idx[this.ni++] = a; this.idx[this.ni++] = b; this.idx[this.ni++] = c; }
@@ -46,8 +56,13 @@ class GB {
       g.setAttribute('aUv', new THREE.BufferAttribute(this.uv.slice(0, v * 2), 2));
       g.setAttribute('aInfo', new THREE.BufferAttribute(this.inf.slice(0, v * 3), 3));
     } else g.setAttribute('color', new THREE.BufferAttribute(this.col.slice(0, v * 3), 3, true));
+    if (this.ext) {
+      g.setAttribute('aLamp', new THREE.BufferAttribute(this.lp.slice(0, v * 3), 3));
+      const ib = new THREE.InterleavedBuffer(this.rm.slice(0, v * 8), 8);
+      g.setAttribute('aRm', new THREE.InterleavedBufferAttribute(ib, 4, 0)); g.setAttribute('aRm2', new THREE.InterleavedBufferAttribute(ib, 4, 4));
+    }
     g.setIndex(new THREE.BufferAttribute(this.idx.slice(0, this.ni), 1));
-    this.pos = this.nrm = this.col = this.uv = this.inf = this.idx = null;
+    this.pos = this.nrm = this.col = this.uv = this.inf = this.idx = this.lp = this.rm = null;
     return new THREE.Mesh(g, mat);
   }
 }

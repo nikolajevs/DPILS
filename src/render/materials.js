@@ -483,4 +483,130 @@ function groundMaterial(tex, scale, amt, key, extra = '') {   // extra: GLSL tha
   });
 }
 
-export { OPEN_R, ROOM_LIGHT_GLSL, SAMPLE_GLSL, WEAR_GLSL, allMats, facadeMaterial, groundMaterial, roofMaterial, std };
+/* The insides of the homes near the eye (src/buildings/house-draw.js, its builder carries aLamp, aRm, aRm2: see
+   src/core/geometry.js GB). Each surface is drawn in the colour of its room and patterned here, in metres of the room
+   (a floor in the axes of its walls, a wall along it and up from the floor of its storey), the detail fading out as a
+   pixel grows: wallpaper (stripes, lozenges, small flowers, a damask), oil paint to 1.5 m with a dark line and whitewash
+   over it, glazed tiles (to 1.6 m in a bathroom, a splashback whole), parquet (herringbone, boards, squares), linoleum,
+   floor tiles, the small quarry tiles of the stair landings, terrazzo steps, a quilted leatherette door.
+   The light: the sky reaches a room through its windows only — its share falls off from the wall of the windows into the
+   room (a room without one keeps a little, from its doorways); the sun comes in through the windows by the shadow map
+   (the insides cast shadows). At night the lamp of a room is on as the facade lights its pane (the same hash of the
+   window's cell, against the share of lit windows uLit: from the street the room behind an open window is the lit or
+   the dark pane farther off), and lights the room from its place under the ceiling, the shades of the fixtures glowing. */
+const INSIDE_GLSL = `
+float iNear(float size, float fw) { return 1.0 - smoothstep(size * 0.25, size * 0.7, fw); }
+// a joint of half width w every unit of x (fw: a pixel in the same units), fading out when a pixel spans the joint
+float iJoint(float x, float w, float fw) { float d = abs(fract(x + 0.5) - 0.5); return (1.0 - smoothstep(w - fw * 0.5, w + fw * 0.5, d)) * (1.0 - smoothstep(w * 2.0, w * 6.0, fw)); }
+vec3 iLampTone(float t) { return mix(mix(vec3(1.0, 0.74, 0.5), vec3(1.0, 0.86, 0.7), smoothstep(0.0, 0.7, t)), vec3(0.88, 0.93, 1.0), smoothstep(0.86, 0.96, t)); }
+// a board of wood: its shade, a grain along it, its joints darker (u along the board, v across, both 0…1; id its own)
+vec3 iWood(vec3 c, float id, float u, float v, float len, float fw, float sd) {
+  float sh = 0.8 + 0.34 * h12(vec2(id, sd * 91.0)), g = wvn(vec2(u * len * 9.0, v * 6.0 + id * 13.7)) * 0.6 + wvn(vec2(u * len * 30.0, v * 14.0 + id * 3.1)) * 0.4;
+  vec3 w = c * sh * mix(1.0, 0.86 + 0.24 * g, iNear(0.02, fw)) * mix(vec3(1.0), vec3(1.04, 0.98, 0.92), h12(vec2(id * 1.3, 7.0)) * 0.6);
+  float j = max(1.0 - smoothstep(0.0, 0.08 + fw * 4.0, min(v, 1.0 - v) * 5.0), 1.0 - smoothstep(0.0, 0.02 + fw, min(u, 1.0 - u) * len));
+  return mix(w, w * 0.55, j * iNear(0.015, fw));
+}
+vec3 insideSurf(vec3 c, float s, float sd, vec2 p, float hy, float fw, inout float rough) {
+  vec3 white = vec3(0.79, 0.78, 0.74) * (0.96 + 0.06 * wvn(p * 1.9 + sd * 40.0));
+  if (s < 0.5) return c;
+  if (s < 1.5) {   // wallpaper: a strip 0.53 m wide, its pattern by the seed of the room
+    float a = iNear(0.04, fw), k = fract(sd * 7.3);
+    vec3 ink = mix(c * vec3(0.78, 0.74, 0.8), c.gbr * 0.82, 0.3), pc = c;
+    if (k < 0.25) { float x = fract(p.x / 0.11); pc = mix(c, c * 0.88, (smoothstep(0.08, 0.1, x) - smoothstep(0.3, 0.32, x)) * a); pc = mix(pc, ink, (smoothstep(0.55, 0.57, x) - smoothstep(0.6, 0.62, x)) * a * 0.7); }
+    else if (k < 0.5) { vec2 q = vec2(p.x + p.y, p.x - p.y) / 0.13; vec2 f = abs(fract(q) - 0.5); float l = max(iJoint(q.x, 0.03, fw / 0.13), iJoint(q.y, 0.03, fw / 0.13)); float dot0 = 1.0 - smoothstep(0.06, 0.1, length(f - 0.0) - 0.0); pc = mix(c, ink, l * 0.45 + (1.0 - smoothstep(0.07, 0.11, length(fract(q) - 0.5))) * a * 0.5); }
+    else if (k < 0.75) { vec2 q = p / vec2(0.17, 0.21); q.x += 0.5 * mod(floor(q.y), 2.0); vec2 f = fract(q) - 0.5; float r = length(f * vec2(1.0, 0.85)), pe = 0.5 + 0.5 * cos(atan(f.y, f.x) * 5.0 + floor(q.x) * 1.3);
+      float fl = 1.0 - smoothstep(0.1, 0.14, r - 0.05 * pe); pc = mix(c, ink, fl * a * 0.6); pc = mix(pc, c * vec3(1.05, 1.0, 0.86), (1.0 - smoothstep(0.02, 0.04, r)) * a); }
+    else {   // a damask: a lozenge outlined, a dot in it, a dot between
+      vec2 q = p / vec2(0.21, 0.3); q.x += 0.5 * mod(floor(q.y), 2.0); vec2 f = abs(fract(q) - 0.5) * 2.0; float d = f.x * 1.3 + f.y, w = 0.03 + fw * 4.0;
+      float m = smoothstep(0.52 - w, 0.52, d) * (1.0 - smoothstep(0.62, 0.62 + w, d)) + 1.0 - smoothstep(0.1, 0.1 + w, length(f * vec2(1.3, 1.0)));
+      m = max(m, 1.0 - smoothstep(0.08, 0.08 + w, length((1.0 - f) * vec2(1.3, 1.0)))); pc = mix(c, mix(c * 1.12 + 0.03, ink, 0.25), min(m, 1.0) * a);
+    }
+    float seam = iJoint(p.x / 0.53, 0.004, fw / 0.53);
+    rough = 0.88; return pc * mix(1.0, 0.9, seam) * (0.94 + 0.06 * smoothstep(0.0, 1.2, hy));
+  }
+  if (s < 2.5) { rough = 0.95; return c * (0.97 + 0.05 * wvn(p * 1.7 + sd * 23.0)); }   // whitewash
+  if (s < 3.5) {   // oil paint to 1.5 m (brush marks, scuffs low down), a dark line, whitewash over it
+    float up = smoothstep(1.5 - fw, 1.5 + fw, hy), line = 1.0 - smoothstep(0.012, 0.012 + fw, abs(hy - 1.5));
+    vec3 pt = c * (0.95 + 0.07 * wvn(p * vec2(1.2, 4.0) + sd * 17.0)) * (1.0 - 0.12 * smoothstep(0.4, 0.0, hy) * wvn(p * 3.0 + 5.0));
+    rough = mix(0.32, 0.93, up); return mix(mix(pt, white, up), pt * 0.4, line * iNear(0.01, fw));
+  }
+  if (s < 4.5 || s > 11.5) {   // glazed tiles 15 cm: to 1.6 m and a border row in a bathroom, a splashback whole
+    vec2 q = vec2(p.x, hy) / 0.15; float jt = max(iJoint(q.x, 0.022, fw / 0.15), iJoint(q.y, 0.022, fw / 0.15));
+    vec3 t = c * (0.95 + 0.08 * h12(floor(q) + sd * 50.0)); if (s < 4.5 && hy > 1.45 && hy < 1.6) t *= vec3(0.78, 0.84, 0.92);
+    float up = s < 4.5 ? smoothstep(1.6 - fw, 1.6 + fw, hy) : 0.0;
+    rough = mix(mix(0.12, 0.75, jt), 0.9, up); return mix(mix(t, vec3(0.5, 0.5, 0.47), jt), white, up);
+  }
+  if (s < 5.5) {   // parquet: herringbone of 7 × 35 cm, boards 12 cm, or squares of five slats
+    float k = fract(sd * 5.1); rough = 0.42;
+    if (k < 0.45) { vec2 q = p / 0.07, cl = floor(q), f = q - cl; float t = cl.x - cl.y, bd = floor((t + 5.0) / 10.0), T = t - bd * 10.0;
+      if (T >= 0.0) return iWood(c, cl.y * 3.1 + bd * 17.0, (T + f.x) / 5.0, f.y, 0.35, fw / 0.07, sd);
+      return iWood(c, cl.x * 2.3 + bd * 29.0 + 0.5, (-T - 1.0 + f.y) / 5.0, f.x, 0.35, fw / 0.07, sd); }
+    if (k < 0.75) { float r = floor(p.y / 0.12), off = h12(vec2(r, sd * 7.0)) * 2.0, u = (p.x + off) / 1.8; return iWood(c * 0.92, floor(u) + r * 7.3, fract(u), fract(p.y / 0.12), 1.8, fw / 0.12, sd); }
+    vec2 cq = floor(p / 0.4), f = fract(p / 0.4); bool al = mod(cq.x + cq.y, 2.0) < 0.5; float sl = (al ? f.y : f.x) * 5.0;
+    return iWood(c, floor(sl) + cq.x * 5.0 + cq.y * 37.0, al ? f.x : f.y, fract(sl), 0.4, fw / 0.08, sd);
+  }
+  if (s < 6.5) {   // linoleum: mottled, a quiet check, a printed parquet
+    float k = fract(sd * 3.7), a = iNear(0.05, fw); rough = 0.5;
+    if (k < 0.34) return c * (0.88 + 0.22 * wvn(p * 2.6 + sd * 9.0) * mix(1.0, 0.7 + 0.6 * h12(floor(p * 40.0)), a));
+    if (k < 0.67) { vec2 q = floor(p / 0.3); return mix(c, c * vec3(1.18, 1.14, 1.06), mod(q.x + q.y, 2.0) * a * 0.8) * (0.96 + 0.06 * wvn(p * 3.0)); }
+    vec2 q = p / 0.06, cl = floor(q); float t = cl.x - cl.y, bd = floor((t + 4.0) / 8.0); return c * (0.92 + 0.12 * h12(vec2(t < bd * 8.0 ? cl.x : cl.y, bd) * 1.7) * a);
+  }
+  if (s < 7.5) { vec2 q = p / 0.1; float jt = max(iJoint(q.x, 0.03, fw / 0.1), iJoint(q.y, 0.03, fw / 0.1)); rough = mix(0.22, 0.7, jt); return mix(c * (0.94 + 0.1 * h12(floor(q) + sd * 31.0)), vec3(0.42, 0.4, 0.37), jt); }   // floor tiles 10 cm
+  if (s < 8.5) {   // the quarry tiles of a landing: 10 cm, a check of the brown and the buff, worn and dirty
+    vec2 q = p / 0.1, cl = floor(q); float jt = max(iJoint(q.x, 0.03, fw / 0.1), iJoint(q.y, 0.03, fw / 0.1));
+    vec3 t = mix(c, vec3(0.34, 0.25, 0.15), mod(cl.x + cl.y + (fract(sd * 9.0) < 0.5 ? 0.0 : floor(cl.y / 3.0)), 2.0) * iNear(0.05, fw));
+    t *= (0.9 + 0.14 * h12(cl + sd * 13.0)) * (0.82 + 0.18 * wvn(p * 1.3 + 4.0));
+    rough = 0.62; return mix(t, vec3(0.16, 0.15, 0.14), jt);
+  }
+  if (s < 9.5) {   // terrazzo steps: chips of stone, light and dark, in grey cement, smooth-edged
+    float a = iNear(0.03, fw), w = 0.04 + fw * 20.0, n1 = wvn(p * 72.0 + sd * 7.0), n2 = wvn(p * 60.0 + 17.0);
+    float lt = smoothstep(0.72, 0.72 + w, n1), dk = 1.0 - smoothstep(0.2 - w, 0.2, n2); rough = 0.5;
+    return c * (0.92 + 0.1 * wvn(p * 3.0)) * mix(1.0, 1.0 + 0.32 * lt - 0.42 * dk, a); }
+  if (s < 10.5) { rough = 0.55; return c; }   // the shade of a lamp (its glow: below)
+  vec2 q = vec2(p.x + hy, p.x - hy) / 0.16; vec2 f = fract(q) - 0.5;   // a door in quilted leatherette, a button at each crossing
+  float jt = max(iJoint(q.x, 0.04, fw / 0.16), iJoint(q.y, 0.04, fw / 0.16)), bt = 1.0 - smoothstep(0.05, 0.08, length(abs(f) - 0.5));
+  rough = 0.38; return c * (0.9 + 0.2 * (1.0 - length(f))) * mix(1.0, 0.6, jt) * mix(1.0, 1.5, bt * iNear(0.02, fw));
+}
+`;
+function interiorMaterial() {
+  const m = std({ vertexColors: true, roughness: 0.85, metalness: 0 }, 'inside', s => {
+    s.uniforms.uNight = U.night; s.uniforms.uLit = U.lit;
+    s.vertexShader = 'attribute vec3 aLamp; attribute vec4 aRm; attribute vec4 aRm2;\nvarying vec3 vLamp; varying vec4 vRm; varying vec4 vRm2; varying vec3 vWp;\n' +
+      s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvWp = terrWorld.xyz; vLamp = aLamp; vRm = aRm; vRm2 = aRm2;');
+    s.fragmentShader = 'uniform float uNight; uniform float uLit;\nvarying vec3 vLamp; varying vec4 vRm; varying vec4 vRm2; varying vec3 vWp;\n' + SAMPLE_GLSL + WEAR_GLSL + INSIDE_GLSL +
+      s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+        vec4 rmA = floor(vRm + 0.5), rmB = floor(vRm2 + 0.5);   // interpolated constants drift by an ulp
+        float iFl = mod(rmB.w, 16.0), iOut = mod(floor(iFl / 4.0), 2.0), iAng = (rmB.x * 256.0 + rmB.y) / 65536.0 * 6.2831853;
+        vec2 iN = vec2(cos(iAng), sin(iAng));   // the wall of the windows: its normal into the room (or an axis of the room)
+        vec3 iWn = inverseTransformDirection(normalize(vNormal), viewMatrix);
+        if (!gl_FrontFacing) iWn = -iWn;
+        float iHy = vWp.y - vLamp.y;   // over the floor of the storey
+        vec2 iP = abs(iWn.y) > 0.7 ? vec2(dot(vWp.xz, iN), dot(vWp.xz, vec2(-iN.y, iN.x))) : vec2(dot(vWp.xz, normalize(vec2(-iWn.z, iWn.x) + 1e-6)), vWp.y);
+        float iFw = max(length(dFdx(iP)), length(dFdy(iP)));   // a pixel, in metres
+        float iRough = roughness;
+        if (iOut < 0.5) diffuseColor.rgb = insideSurf(diffuseColor.rgb, rmA.x, rmA.y / 255.0, iP, iHy, iFw, iRough);`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = iRough;')
+      .replace('#include <aomap_fragment>', `#include <aomap_fragment>
+        if (iOut < 0.5) {
+          // the sky through the windows: from their wall into the room (two-sided: a room with windows on both sides)
+          float iD = mod(iFl, 2.0) > 0.5 ? rmB.z * 0.1 - abs(dot(vWp.xz - vLamp.xz, iN)) : dot(vWp.xz - vLamp.xz, iN) + rmB.z * 0.1;
+          float iDay = mod(floor(iFl / 2.0), 2.0) > 0.5 ? 0.24 : mix(0.2, 1.0, exp(-max(iD, 0.0) / 3.0));
+          // the light that reaches a room is bounced from its floor, its walls: less of the colour of the sky and the
+          // ground, and the ceiling as light as the walls
+          vec3 iInd = reflectedLight.indirectDiffuse; iInd = mix(iInd, vec3(dot(iInd, vec3(0.3333))), 0.55) * (1.0 + 0.7 * max(-iWn.y, 0.0));
+          reflectedLight.indirectDiffuse = iInd * iDay; reflectedLight.indirectSpecular *= iDay;
+          float iLit = iFl > 7.5 ? 0.0 : smoothstep(1.0 - uLit, 1.025 - uLit, rmA.z / 255.0) * uNight;
+          if (iLit > 0.0) {   // the lamp of the room: under its ceiling; a hall (its height 0) lit evenly
+            vec3 lc = iLampTone(rmA.w / 255.0) * iLit; float lh = floor(rmB.w / 16.0);
+            vec3 L = vec3(vLamp.x, vLamp.y + 1.5 + 0.2 * lh, vLamp.z) - vWp; float d2 = dot(L, L);
+            float ndl = max(dot(iWn, L) * inversesqrt(d2 + 1e-4), 0.0);
+            vec3 irr = lh < 0.5 ? lc * 0.75 : lc * (ndl * 3.2 / (d2 + 0.4) + 0.28);
+            reflectedLight.directDiffuse += irr * BRDF_Lambert(material.diffuseColor);
+            if (rmA.x > 9.5 && rmA.x < 10.5) totalEmissiveRadiance += lc * 2.4;   // the shade glows
+          }
+        }`);
+  });
+  m.extensions = { derivatives: true }; return m;
+}
+
+export { OPEN_R, ROOM_LIGHT_GLSL, SAMPLE_GLSL, WEAR_GLSL, allMats, facadeMaterial, groundMaterial, interiorMaterial, roofMaterial, std };

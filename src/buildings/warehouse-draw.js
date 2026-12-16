@@ -58,7 +58,7 @@ function drawHall(plan, G, D, gb, h, b, fa) {
   flatRoof(G.roof, [r], fy, FLOOR, 0, seed);
   ceiling(G.roof, r, yc, CEIL_C, seed);
   // the inside (the walkway line, the trusses and the lamps, the props) is drawn near the eye only (house-draw.js lateInside)
-  { let mx = 0, mz = 0; for (let i = 0; i < n; i++) { mx += r[2 * i] / n; mz += r[2 * i + 1] / n; } lateInside(mx, mz, B => hallInside(plan, B, fy, yc)); }
+  { let mx = 0, mz = 0; for (let i = 0; i < n; i++) { mx += r[2 * i] / n; mz += r[2 * i + 1] / n; } lateInside(mx, mz, B => hallInside(plan, B, fy, yc), gb); }
   // the reveals of the openings: the jambs and the head, the shutter rolled up over a gate
   for (const d of plan.doors) {
     const top = fy + d.ht, P = (s, v, y) => [d.x + d.tx * s + d.nx * v, y, d.z + d.tz * s + d.nz * v], W = d.w / 2;

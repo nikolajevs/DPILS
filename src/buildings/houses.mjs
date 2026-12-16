@@ -191,11 +191,11 @@ function housePlans(B, dec, holesOf, rowOf = null, fp = footprints(B, dec)) {
     for (const e of E) for (let f = 0; f < floors; f++) for (let k = 0; k < e.cnt; k++) {
       if (f === 0 && doors.some(d => d.edge === e.i && d.k === k)) continue;
       const g = glass(e, k, f); if (!g || g.s0 < 0.45 || g.s1 > e.L - 0.45 || g.y1 - g.y0 < 0.5 || g.s1 - g.s0 < 0.35 || g.y1 > h - 0.25) continue;
-      wins.push({ edge: e.i, x1: e.x1, z1: e.z1, tx: e.tx, tz: e.tz, nx: e.nx, nz: e.nz, ...g });
+      wins.push({ edge: e.i, x1: e.x1, z1: e.z1, tx: e.tx, tz: e.tz, nx: e.nx, nz: e.nz, ...g, ck: k, cf: f });   // ck, cf: its cell of the facade (house-draw.js lights the room as the shader lights the pane)
     }
-    const o = ob, { flights, holes, rails, parts, furn } = furnish(id, o, inner, doors, wins, floors, fh, yb, block, (big && shopB) || (block && indus), indus);
+    const o = ob, { flights, holes, rails, parts, furn, rooms, cages, cor } = furnish(id, o, inner, doors, wins, floors, fh, yb, block, (big && shopB) || (block && indus), indus);
     if (block && flights.some(f => { for (let i = 0; i < 8; i += 2) { const x = f.ring[i] + (f.cx - f.ring[i]) * 0.02, z = f.ring[i + 1] + (f.cz - f.ring[i + 1]) * 0.02; if (!pip(x, z, inner)) return true; } return false; })) continue;   // a flight out of a notch of the outline
-    plans.set(id, { id, house: true, block, big, indus, shop: big && shopB, outer, inner, h, row, arow, yb, fh, floors, ceil: floors * fh - 0.2, slab: SLAB, doors, wins, flights, holes, rails, parts, furn, o });
+    plans.set(id, { id, house: true, block, big, indus, shop: big && shopB, outer, inner, h, row, arow, yb, fh, floors, ceil: floors * fh - 0.2, slab: SLAB, doors, wins, flights, holes, rails, parts, furn, rooms, cages, cor, o });
   }
   return plans;
 }
@@ -221,13 +221,15 @@ function seriesPlan(id, ring, so, type, fl, opt = {}) {
     doors.push({ x, z, tx: ef.tx, tz: ef.tz, nx: ef.nx, nz: ef.nz, w: 1.5, ht: hp + 2.07 - yb, gate: false, edge: ef.i, k, s, lo: hp });
   }
   // the windows: [y0, y1] over the level the house stands at; along a side the façade runs from its corner −1 to +1
-  const wins = [], win = (e, p0, p1, y0, y1) => { const s0 = sOf(e, p0[0], p0[1]), s1 = sOf(e, p1[0], p1[1]); wins.push({ edge: e.i, x1: e.x1, z1: e.z1, tx: e.tx, tz: e.tz, nx: e.nx, nz: e.nz, s0: Math.min(s0, s1), s1: Math.max(s0, s1), y0, y1 }); };
+  // ck, cf, cw: the cell of the façade (the section, the storey) and the id of the window in the atlas (seriesAtlas: an axis ++wid % 16,
+  // the stairs 15): house-draw.js lights the room behind as the series shader lights the pane
+  const wins = [], win = (e, p0, p1, y0, y1, ck, cf, cw) => { const s0 = sOf(e, p0[0], p0[1]), s1 = sOf(e, p1[0], p1[1]); wins.push({ edge: e.i, x1: e.x1, z1: e.z1, tx: e.tx, tz: e.tz, nx: e.nx, nz: e.nz, s0: Math.min(s0, s1), s1: Math.max(s0, s1), y0, y1, ck, cf, cw }); };
   for (const sv of [-1, 1]) {
     const e = edgeOf(vx * sv, vz * sv), axes = SP[sv === ent ? 'A' : oth], at = u => P(u / a, sv);
     for (let f = 0; f < fl; f++) {
       const v = f === 0 ? 0 : f === fl - 1 ? 2 : 1, y = yb + f * fh;
-      for (let k = 0; k < nSec; k++) for (const [fr, kind] of axes) {
-        const c = -a + (k + fr) * secW, one = (m, w, y0, y1) => win(e, at(c + (m - w / 2) * sc), at(c + (m + w / 2) * sc), y + y0, y + y1);
+      for (let k = 0; k < nSec; k++) for (let j = 0; j < axes.length; j++) {
+        const [fr, kind] = axes[j], c = -a + (k + fr) * secW, one = (m, w, y0, y1) => win(e, at(c + (m - w / 2) * sc), at(c + (m + w / 2) * sc), y + y0, y + y1, k, f, kind === 'S' ? 15 : (j + 1) % 16);
         if (kind === 'S') { if (opt.strip) { if (f === 0) one(0, 1.24, 1.8, fl * fh - 0.1); } else if (v < 2) one(0, 1.0, 2.2, 3.4); continue; }   // the landing window over this storey and the next; the stairs glazed from the canopy to the roof
         if (kind === 'B' && v > 0) { const dl = fr > 0.5 ? 1 : -1; one(-dl * 0.68, 0.72, 0.944, 2.22); one(dl * 0.38, 1.2, 0.85, 2.3); continue; }   // the glazed part of the balcony door
         one(0, kind === 'L' ? 1.8 : kind === 'R' || kind === 'B' ? 1.5 : 1.2, 0.85, 2.3);
@@ -235,16 +237,16 @@ function seriesPlan(id, ring, so, type, fl, opt = {}) {
     }
   }
   for (const su of [-1, 1]) { const e = edgeOf(ux * su, uz * su), at = t => P(su, t), w = 1.2 * b / 6;
-    for (let f = 0; f < fl; f++) for (const [fr] of SP.end) { const t = -1 + 2 * fr; win(e, at(t - w / (2 * b)), at(t + w / (2 * b)), yb + f * fh + 0.85, yb + f * fh + 2.3); } }
+    for (let f = 0; f < fl; f++) SP.end.forEach(([fr], j) => { const t = -1 + 2 * fr; win(e, at(t - w / (2 * b)), at(t + w / (2 * b)), yb + f * fh + 0.85, yb + f * fh + 2.3, 0, f, (j + 1) % 16); }); }
   const o = { cx: so.cx, cz: so.cz, ux, uz, a: a - WALL_T, b: b - WALL_T, fill: 1 };
-  const { flights, holes, rails, parts, furn } = furnish(id, o, inner, doors, wins, fl, fh, yb, true, false, false, true);
+  const { flights, holes, rails, parts, furn, rooms, cages, cor } = furnish(id, o, inner, doors, wins, fl, fh, yb, true, false, false, true);
   // the steps inside each door from the porch up to the floor: a flight walked in (entry), in a pit of the ground floor
   for (const d of doors) {
     const n = Math.max(1, Math.round((yb - hp) / 0.17)), D = n * 0.28, cx = d.x - d.nx * (WALL_T + D / 2), cz = d.z - d.nz * (WALL_T + D / 2);
     const st = { cx, cz, ux: -d.nx, uz: -d.nz, ha: D / 2, hb: 0.72, y0: hp - yb, y1: 0, ring: rect(cx, cz, -d.nx, -d.nz, D / 2, 0.72), entry: true, steps: n };
     flights.push(st); pits.push(st.ring);
   }
-  return { id, house: true, block: true, ser: type, ring, outer, inner, h: H, yb, fh, floors: fl, ceil: fl * fh - 0.2, slab: SLAB, doors, wins, flights, holes, rails, parts, furn, pits, o };
+  return { id, house: true, block: true, ser: type, ring, outer, inner, h: H, yb, fh, floors: fl, ceil: fl * fh - 0.2, slab: SLAB, doors, wins, flights, holes, rails, parts, furn, rooms, cages, cor, pits, o };
 }
 
 /* The inside of a house or a block in the frame o of its room (u along its long side, half a; v across, half b): the
@@ -303,6 +305,7 @@ function furnish(id, o, inner, doors, wins, floors, fh, yb, block, hall = false,
   const flights = [], holes = [], rails = [], cages = [], rooms = [], baths = [];   // rooms: {q: [u0, v0, u1, v1], f0, use}
   for (let j = 0; j < floors; j++) holes.push([]);
   const taken = [];   // what no furniture stands on: the stairs, the cages, the corridor, the doorways
+  let cor = null;   // the corridor along a block [v0, v1], or the line of the wall along its middle [s, s]
   if (block) {
     /* the stair cage behind each entrance: two lanes either side of the door, a flight a storey (the even ones up from
        the front landing to the back one in the lane on the left, the odd ones back in the lane on the right), the hole
@@ -314,7 +317,6 @@ function furnish(id, o, inner, doors, wins, floors, fh, yb, block, hall = false,
     /* the corridor along the block [v0, v1] (an office, a hostel, the floors of a workshop over its hall), the rooms
        either side of it, the cages open onto it; a block of flats: a wall along its middle instead (cor [s, s]) */
     const CW = 2.1, reach = (c, cr) => { const vw = c.sd > 0 ? cr[1] : cr[0]; return c.sd * (c.vn - vw); };
-    let cor = null;
     if (!ser && !big && 2 * b >= 10) {
       const sides = new Set(cd.map(c => c.sd)), cand = [[-CW / 2, CW / 2]];
       if (sides.size === 1) { const s = cd[0].sd; cand.push(s > 0 ? [b - need - CW, b - need] : [-b + need, -b + need + CW]); }
@@ -332,7 +334,7 @@ function furnish(id, o, inner, doors, wins, floors, fh, yb, block, hall = false,
       const { d, di, du, sd, vn, vfar } = c, D = cor ? reach(c, cor) : -1; let vf, back = true;
       if (cor && D >= need - 0.01 && (!spine || D <= need + 2.5)) { vf = sd > 0 ? cor[1] : cor[0]; back = spine; }
       else { vf = vn - sd * need; if (Math.abs(vf - vfar) < 3.2) { vf = vfar; back = false; } }
-      d.cv = [vn, vf]; const vc = (vn + vf) / 2; cages.push({ du, v0: Math.min(vn, vf), v1: Math.max(vn, vf) });
+      d.cv = [vn, vf]; const vc = (vn + vf) / 2; cages.push({ du, v0: Math.min(vn, vf), v1: Math.max(vn, vf), vn, vf, f0 });   // vn: the end at the door, vf: the far one
       for (let k = 0; k + 1 < floors; k++) {
         const lane = k % 2 ? 1 : -1, dir = k % 2 ? sd : -sd, [cx, cz] = toXZ(o, du + lane * CAGE_W / 2, vc), ux = -o.uz * dir, uz = o.ux * dir, ring = rect(cx, cz, ux, uz, hr, hw);
         flights.push({ cx, cz, ux, uz, ha: hr, hb: hw, y0: k * fh, y1: (k + 1) * fh, ring, cage: di, k, open: k === 0 ? [...toXZ(o, du, vc - hr), ...toXZ(o, du, vc + hr)] : null });
@@ -407,7 +409,7 @@ function furnish(id, o, inner, doors, wins, floors, fh, yb, block, hall = false,
           for (const [w, x] of mv) w.dc = x;
           wall(ui, Math.min(s + sc * 0.05, vb), ui, Math.max(s + sc * 0.05, vb), null, f0); wall(ub[0] - 0.05, vb, ub[1] + 0.05, vb, (ub[0] + ub[1]) / 2, f0);
           r.use = 'kitchen'; done = true;
-          baths.push({ ub, s, sc, e, f0 }); taken.push([ub[0], lo, ub[1], hi]); break;
+          baths.push({ ub, s, sc, e, f0 }); r.bath = [ub[0], lo, ub[1], hi]; taken.push(r.bath); break;
         }
       }
     }
@@ -513,6 +515,7 @@ function furnish(id, o, inner, doors, wins, floors, fh, yb, block, hall = false,
         const kind = r.use === 'kitchen' ? 'kitchen' : r.use === 'flat' ? (q[2] - q[0] < 2.4 || q[3] - q[1] < 2.4 ? 'hall' : A < 11 ? 'kitchen' : rr() < 0.55 ? 'living' : 'bed')
           : rs.length === 1 ? (homeUp && f > 0 ? 'bed' : 'one') : homeUp && f > 0 ? (i === 2 ? 'study' : 'bed') : i === 0 ? 'living' : i === 1 ? 'kitchen' : 'bed';
         set = { living: [[0, 'w'], [1, 'f'], [3, 'w'], [6, 'w']], kitchen: [[2, 'w'], [2, 'w'], [1, 'f']], bed: [[4, 'h'], [6, 'w'], [3, 'w']], hall: [[6, 'w']], study: [[5, 'w'], [6, 'w'], [4, 'h']], one: [[0, 'w'], [2, 'w'], [1, 'f'], [4, 'h']] }[kind];
+        (r.kd ||= [])[f] = kind;   // what the room is on this storey (house-draw.js: its walls, its floor, its lamp)
       }
       const n = r.use === 'hall' ? Math.min(set.length * 3, Math.round(A / 25)) : Math.min(set.length, r.use === 'flat' || r.use === 'kitchen' || r.use === 'home' ? 3 : A > 40 ? 4 : 3, Math.max(1, Math.round(A / 7)));
       // what stands in this room, the windows of its walls
@@ -527,7 +530,7 @@ function furnish(id, o, inner, doors, wins, floors, fh, yb, block, hall = false,
     rails.push({ r: [...X(sl, t1), ...X(um, t1)], y: fh }, { r: [...X(sl, t0), ...X(sl, t1)], y: fh });   // along its open side, across its foot
     flights.push({ ...stair, open: [...X(sl, t1), ...X(sh, t1)] });
   }
-  return { flights, holes, rails, parts, furn };
+  return { flights, holes, rails, parts, furn, rooms, cages, cor };
 }
 
 /* The open parts of a house for buildingAt (whAt in warehouses.mjs): fa — the absolute level of its floor, gb — the
