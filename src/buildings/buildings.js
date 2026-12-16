@@ -126,7 +126,7 @@ function building(id, late = null) {
     const whole = small && !hall && !(style >= 8 && style <= 11), G = late ? (whole ? late.set : SINKS) : whole ? SINKS : small ? T.d : T.m, D = late ? late.set : SINKS;
     const sr = !small && !late && serBuild(rec, rings, outer, T, id, seed, hall);   // a standard Soviet block of 5–9 storeys
     if (sr && !sr.hollow) lmHall();   // the server would open it
-    if (sr && sr.hollow) drawHouse(hall, G, gb, BLD[bid], gb + hall.yb);   // its inside (src/buildings/house-draw.js)
+    if (sr && sr.hollow) drawHouse(hall, G, gb, BLD[bid], gb + hall.yb, seed);   // its inside (src/buildings/house-draw.js)
     if (sr) BLD[bid].win = [-1, 0.95, 2.8, 0];   // a standard block: a storey of 2.8 m, windows all along it (src/game/glass.js)
     if (sr) {   // its roof for the walk, and a ladder on an end wall of a flat roof (src/buildings/ladders.js)
       if (sr.k !== undefined && !ph.length) { roofSet(bid, sr, gb, c0, c1, rings, sr.plant); if (sr.ends && sr.ends.length) ladderWant(bid, sr.ends, c0, c1, sr.len > 50 ? 2 : 1); }
@@ -249,7 +249,7 @@ function building(id, late = null) {
       }
     });
     if (late) { /* its inside is drawn at the load */ }
-    else if (hall && hall.house) drawHouse(hall, G, gb, BLD[bid], hallFa);   // its inside: src/buildings/house-draw.js
+    else if (hall && hall.house) drawHouse(hall, G, gb, BLD[bid], hallFa, seed);   // its inside: src/buildings/house-draw.js
     else if (hall) drawHall(hall, G, T.d, gb, h, BLD[bid], hallFa);   // its inside: src/buildings/warehouse-draw.js (its gates' shutters among the details of the tile, as before)
     // cornice on historic façades
     if ((row === 0 || row === 1 || worship) && !small && h > 3) {
@@ -319,7 +319,7 @@ function finishBuildings() {
     }
   }
   const g = STATE.goldGB.mesh(matGold); if (g) { g.castShadow = true; scene.add(g); }
-  finishInteriors(scene, matPlain);   // the insides of the homes, drawn near only (house-draw.js)
+  finishInteriors(scene);   // the insides of the homes, drawn near only (house-draw.js)
 }
 
 export { buildBuildings, detailLod, finishBuildings };

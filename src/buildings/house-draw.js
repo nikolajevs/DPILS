@@ -7,6 +7,9 @@ import { wallBottomSet, wallTopSet } from './roofs.js';
 import { WALL_T } from './warehouses.mjs';
 import { houseOpen } from './houses.mjs';
 import { floorAdd } from './wh-floor.js';
+import { SURF, roomsOf, setRoom } from './house-rooms.js';
+import { interiorMaterial } from '../render/materials.js';
+import { TERR, terrainH } from '../world/terrain.js';
 
 /* ---------- the houses drawn hollow (the plan: src/buildings/houses.mjs) ----------
    buildings.js draws the facade of a house as of any other, its doors cut out and its glass left undrawn near the eye
@@ -30,13 +33,16 @@ function cellOf(x, z) { const i = Math.floor(x / CELL), j = Math.floor(z / CELL)
 const PLASTER = ['#efe9dc', '#e6ddc8', '#dfe5e0', '#e9dcd2', '#dde3ea', '#f2efe6', '#d9e3d3'].map(hb), CEIL_C = hb('#f4f2ec'), REVEAL = hb('#e8e4da'), SILL = hb('#f6f5f1');
 const FLOORS = ['#a8794f', '#8f6a48', '#b58e62', '#9c8a74', '#7f6a58'].map(hb), STAIR_C = hb('#8a6440'), RAIL = hb('#5b4a3a'), LEAF = hb('#7a5536'), STEP_C = hb('#a8a49b');
 const CRATE = ['#9b7a4c', '#86683f', '#6f7a5a', '#7c8a96'].map(hb), SHELF = hb('#9aa0a4'), GOODS = ['#c8423a', '#e0b23a', '#3d7fb8', '#5aa05a', '#e8e2d0', '#8a5a9a', '#d7763a'].map(hb);
-const CURTAIN = ['#e8dcc0', '#c9b48a', '#a85a4a', '#7d8f6e', '#d9c9d6', '#8c9fb5', '#efe8d8'].map(hb), RUG = ['#8a3a34', '#6a4a7a', '#3f5f7a', '#9a6a3a', '#5a6a4a'].map(hb), CAGE_PAINT = ['#4f7a6a', '#5a7493', '#7a6a52', '#6f8a5a', '#8a5a4a'].map(hb);
+const CURTAIN = ['#e8dcc0', '#c9b48a', '#a85a4a', '#7d8f6e', '#d9c9d6', '#8c9fb5', '#efe8d8'].map(hb), RUG = ['#8a3a34', '#6a4a7a', '#3f5f7a', '#9a6a3a', '#5a6a4a'].map(hb);
+const TERRAZZO = hb('#a9a59b'), SPLASH = ['#eceee9', '#dfe8ea', '#e9e2d2'].map(hb);
 const DARK = hb('#2b2c2e'), STEEL = hb('#b8bcbf'), MACHINE = ['#5f7f6a', '#6a7f8f', '#8f8a5a'].map(hb), LAMP = hb('#f3efe0'), PICT = ['#6f8fa8', '#c4a060', '#7f9a6a', '#a8705a', '#d8c8a0'].map(hb);
 const FABRIC = ['#6d7f94', '#8a5a4e', '#5f7a5e', '#9a8a6a', '#4f5868'].map(hb), WOOD = ['#8b6544', '#a07a52', '#6f5038', '#c2a37c'].map(hb), WHITE = hb('#e9e7e1'), LINEN = hb('#f1efe8'), ENAMEL = hb('#cfd6d8');
 
 // the solid parts of the band [y0, y1] of a wall [0, L] round the rectangular holes [s0, s1, y0, y1]: quads [s0, s1, y0, y1]
-function cut(L, y0, y1, holes) {
+// (split besides at the points of extra: where the wall passes from one room to the next)
+function cut(L, y0, y1, holes, extra = []) {
   const xs = [0, L]; for (const q of holes) for (const s of [q[0], q[1]]) if (s > 0 && s < L) xs.push(s);
+  for (const s of extra) if (s > 0 && s < L) xs.push(s);
   xs.sort((a, b) => a - b); const out = [];
   for (let k = 0; k + 1 < xs.length; k++) {
     const a = xs[k], b = xs[k + 1]; if (b - a < 0.005) continue;
@@ -63,14 +69,19 @@ function solid(B, cx, cz, ux, uz, ha, hw, y0, y1, col, fa, walk = true) {
 /* Everything inside. G: the main set of the tile (the steps up to the door), gb: the level the house stands at
    (absolute), b: its BLD entry, given wh here, fa: its floor (absolute). Heights drawn are over gb, as the builder draws;
    those of the plan are over the floor (fy over gb), its windows over gb. */
-function drawHouse(plan, G, gb, b, fa) {
+function drawHouse(plan, G, gb, b, fa, seed = 0) {
   const inn = plan.inner, n = inn.length >> 1; let mx = 0, mz = 0; for (let i = 0; i < n; i++) { mx += inn[2 * i] / n; mz += inn[2 * i + 1] / n; }
-  cellOf(mx, mz).fns.push(B => houseBody(plan, null, gb, null, fa, B));
-  houseBody(plan, G, gb, b, fa, SINK);
+  lateInside(mx, mz, B => houseBody(plan, null, gb, null, fa, B, seed), gb);
+  houseBody(plan, G, gb, b, fa, SINK, seed);
 }
+// heights over gb as the load draws them (buildings.js): the cell's builder takes the house's level besides the ground's
+const gbcOf = gb => TERR.on ? (x, y, z) => { const t = terrainH(x, z); return y <= 0.05 ? Math.min(gb, t) - 0.25 - t - y : gb - t; } : null;
 // the house drawn into B (LOOK: its inside only, into the cell's builder) or walked (B = SINK: all but the inside)
-function houseBody(plan, G, gb, b, fa, B) {
+function houseBody(plan, G, gb, b, fa, B, seed) {
   const fy = fa - gb, fh = plan.fh, ou = plan.outer, inn = plan.inner, n = ou.length >> 1, id = plan.id;
+  // the rooms (LOOK): each surface drawn takes the values of the room it faces (src/buildings/house-rooms.js)
+  const rg = LOOK && B.A ? roomsOf(plan, fy, fa, seed) : null, stOf = y => Math.max(0, Math.min(plan.floors - 1, Math.floor(y / fh + 0.01)));
+  const use = (f, x, z, part) => { if (!rg) return null; const r = rg.at(f, x, z); setRoom(B, r, part === 'wall' ? r.wall[0] : part === 'floor' ? r.floor[0] : 0); return r; };
   const R = k => rnd(id, 200 + k), T = LOOK ? SINK : G.plain;   // T: the tile's set (the steps, the canopy outside)
   const wallC = f => PLASTER[Math.floor(R(f) * PLASTER.length)], floorOf = f => FLOORS[Math.floor(R(5 + 17 * f) * FLOORS.length)], floorC = floorOf(0);
   const band = f => [fy + f * fh, f === plan.floors - 1 ? fy + plan.ceil : fy + (f + 1) * fh - plan.slab];
@@ -82,10 +93,10 @@ function houseBody(plan, G, gb, b, fa, B) {
     for (const d of plan.doors) if (d.edge === i) holes.push([d.s - d.w / 2 - shift, d.s + d.w / 2 - shift, -1, fy + d.ht]);
     for (const w of plan.wins) if (w.edge === i) holes.push([w.s0 - shift, w.s1 - shift, w.y0, w.y1]);
     for (let f = 0; f < plan.floors; f++) {
-      const [y0, y1] = band(f), c = wallC(f);
-      for (const [s0, s1, a, e] of cut(Lin, y0, y1, holes)) polyA(B, [[ix + tx * s0, a, iz + tz * s0], [ix + tx * s1, a, iz + tz * s1], [ix + tx * s1, e, iz + tz * s1], [ix + tx * s0, e, iz + tz * s0]], c, -nx, 0, -nz);
+      const [y0, y1] = band(f), c = wallC(f), brk = rg ? rg.breaks(f, ix - nx * 0.1, iz - nz * 0.1, tx, tz, Lin) : [], mid = (s0, s1) => [ix + tx * (s0 + s1) / 2 - nx * 0.1, iz + tz * (s0 + s1) / 2 - nz * 0.1];
+      for (const [s0, s1, a, e] of cut(Lin, y0, y1, holes, brk)) { const r = use(f, ...mid(s0, s1), 'wall'); polyA(B, [[ix + tx * s0, a, iz + tz * s0], [ix + tx * s1, a, iz + tz * s1], [ix + tx * s1, e, iz + tz * s1], [ix + tx * s0, e, iz + tz * s0]], r ? r.wall[1] : c, -nx, 0, -nz); }
       // a skirting board round the room
-      for (const [s0, s1] of cut(Lin, y0, y0 + 0.08, holes)) polyA(B, [[ix + tx * s0 - nx * 0.015, y0, iz + tz * s0 - nz * 0.015], [ix + tx * s1 - nx * 0.015, y0, iz + tz * s1 - nz * 0.015], [ix + tx * s1 - nx * 0.015, y0 + 0.08, iz + tz * s1 - nz * 0.015], [ix + tx * s0 - nx * 0.015, y0 + 0.08, iz + tz * s0 - nz * 0.015]], sh(floorOf(f), 0.8), -nx, 0, -nz);
+      for (const [s0, s1] of cut(Lin, y0, y0 + 0.08, holes, brk)) { const r = use(f, ...mid(s0, s1), 'plain'); polyA(B, [[ix + tx * s0 - nx * 0.015, y0, iz + tz * s0 - nz * 0.015], [ix + tx * s1 - nx * 0.015, y0, iz + tz * s1 - nz * 0.015], [ix + tx * s1 - nx * 0.015, y0 + 0.08, iz + tz * s1 - nz * 0.015], [ix + tx * s0 - nx * 0.015, y0 + 0.08, iz + tz * s0 - nz * 0.015]], r ? skirt(r) : sh(floorOf(f), 0.8), -nx, 0, -nz); }
     }
   }
   // the reveals of the windows: their jambs, the sill, the head through the thickness of the wall
@@ -97,6 +108,7 @@ function houseBody(plan, G, gb, b, fa, B) {
     if (bottom) polyA(B, [P(s0, 0.06, y0), P(s1, 0.06, y0), P(s1, -WALL_T - 0.04, y0), P(s0, -WALL_T - 0.04, y0)], bottom, 0, 1, 0);
   };
   for (const w of plan.wins) {
+    const sm = (w.s0 + w.s1) / 2; use(stOf(w.y0 - fy), w.x1 + w.tx * sm - w.nx * (WALL_T + 0.35), w.z1 + w.tz * sm - w.nz * (WALL_T + 0.35), 'plain');
     reveal(w.x1, w.z1, w.tx, w.tz, w.nx, w.nz, w.s0, w.s1, w.y0, w.y1, SILL);
     // a landing window of a standard block straddles a slab: its edge behind the glass
     for (let f = 1; f < plan.floors; f++) { const y = fy + f * fh, a = Math.max(w.y0, y - plan.slab), e = Math.min(w.y1, y); if (e - a < 0.01) continue;
@@ -105,6 +117,7 @@ function houseBody(plan, G, gb, b, fa, B) {
   // the doors: the reveals, the threshold, the leaf open into the room, the steps up from the ground outside
   for (const d of plan.doors) {
     const W = d.w / 2, top = fy + d.ht, P = (s, v, y) => [d.x + d.tx * s + d.nx * v, y, d.z + d.tz * s + d.nz * v];
+    use(0, d.x - d.nx * (WALL_T + 0.5), d.z - d.nz * (WALL_T + 0.5), 'plain');
     if (d.lo != null) {   // the door of a standard block over its porch (series.js serEntrance): the threshold, the steps inside (flights)
       reveal(d.x, d.z, d.tx, d.tz, d.nx, d.nz, -W, W, d.lo, top, null);
       polyA(B, [P(-W, 0.02, d.lo), P(W, 0.02, d.lo), P(W, -WALL_T, d.lo), P(-W, -WALL_T, d.lo)], STEP_C, 0, 1, 0);
@@ -121,29 +134,45 @@ function houseBody(plan, G, gb, b, fa, B) {
       for (let q = 0; q < k; q++) box(T, d.x + d.nx * (dp * (q + 0.5) + 0.02), d.z + d.nz * (dp * (q + 0.5) + 0.02), d.tx, d.tz, W + 0.25, dp / 2, 0, fy * (k - q) / k, STEP_C);
     }
   }
-  // the floors, the slab with the hole of the stairs, the ceilings
-  flatPlain(B, [inn, ...(plan.pits || [])], fy, floorC, false);
-  for (let f = 1; f < plan.floors; f++) {
-    const y = fy + f * fh, hs = plan.holes[f], rings = [inn, ...hs];
-    flatPlain(B, rings, y, floorOf(f), false); flatPlain(B, rings, y - plan.slab, CEIL_C, true);
-    for (const r of hs) for (let q = 0; q < 4; q++) { const a = q * 2, e = (q * 2 + 2) % 8, cx = (r[0] + r[4]) / 2, cz = (r[1] + r[5]) / 2; polyA(B, [[r[a], y - plan.slab, r[a + 1]], [r[e], y - plan.slab, r[e + 1]], [r[e], y, r[e + 1]], [r[a], y, r[a + 1]]], REVEAL, cx - (r[a] + r[e]) / 2, 0, cz - (r[a + 1] + r[e + 1]) / 2); }
+  // the floors, the slab with the hole of the stairs, the ceilings: room by room (a walk draws none)
+  if (rg) rg.slabs(B, band);
+  else if (LOOK) {
+    flatPlain(B, [inn, ...(plan.pits || [])], fy, floorC, false);
+    for (let f = 1; f < plan.floors; f++) { const y = fy + f * fh, rings = [inn, ...plan.holes[f]]; flatPlain(B, rings, y, floorOf(f), false); flatPlain(B, rings, y - plan.slab, CEIL_C, true); }
+    flatPlain(B, [inn], fy + plan.ceil, CEIL_C, true);
   }
-  flatPlain(B, [inn], fy + plan.ceil, CEIL_C, true);
-  // the partitions, the lintels over their doorways
-  for (const p of plan.parts) solid(B, p.cx, p.cz, p.ux, p.uz, p.ha, p.hb, fy + p.y0, fy + p.y1, wallC(Math.round(p.y0 / fh)), gb, !p.door);
-  // the stair cage painted to 1.5 m in an oil colour of its own under the whitewash
-  const paint = CAGE_PAINT[Math.floor(R(6) * CAGE_PAINT.length)];
-  for (const p of plan.parts) if (p.cg && !p.door) {   // on its face to the cage
-    const e = (p.cg[0] - p.cx) * -p.uz + (p.cg[1] - p.cz) * p.ux > 0 ? 1 : -1, vx = -p.uz * e, vz = p.ux * e, y0 = fy + p.y0, Q = (a, y) => [p.cx + p.ux * a + vx * (p.hb + 0.004), y, p.cz + p.uz * a + vz * (p.hb + 0.004)];
-    polyA(B, [Q(-p.ha, y0), Q(p.ha, y0), Q(p.ha, y0 + 1.5), Q(-p.ha, y0 + 1.5)], paint, vx, 0, vz);
+  for (let f = 1; f < plan.floors; f++) {   // the edges of the slab round the holes of the stairs
+    const y = fy + f * fh;
+    for (const r of plan.holes[f]) { const cx = (r[0] + r[4]) / 2, cz = (r[1] + r[5]) / 2; use(f - 1, cx, cz, 'plain'); for (let q = 0; q < 4; q++) { const a = q * 2, e = (q * 2 + 2) % 8; polyA(B, [[r[a], y - plan.slab, r[a + 1]], [r[e], y - plan.slab, r[e + 1]], [r[e], y, r[e + 1]], [r[a], y, r[a + 1]]], REVEAL, cx - (r[a] + r[e]) / 2, 0, cz - (r[a + 1] + r[e + 1]) / 2); } }
+  }
+  // the partitions, the lintels over their doorways: each face in the colours of the room it faces (the cage's oil paint
+  // to 1.5 m under the whitewash is the cage's walls: src/render/materials.js)
+  for (const p of plan.parts) {
+    if (!rg) { solid(B, p.cx, p.cz, p.ux, p.uz, p.ha, p.hb, fy + p.y0, fy + p.y1, wallC(stOf(p.y0)), gb, !p.door); continue; }
+    const f = stOf(p.y0), y0 = fy + p.y0, y1 = fy + p.y1, vx = -p.uz, vz = p.ux, L = 2 * p.ha;
+    for (const e of [-1, 1]) {
+      const ox = vx * e, oz = vz * e, x0 = p.cx - p.ux * p.ha + ox * p.hb, z0 = p.cz - p.uz * p.ha + oz * p.hb, xs = [0, L, ...rg.breaks(f, x0 + ox * 0.1, z0 + oz * 0.1, p.ux, p.uz, L)].sort((a, b) => a - b);
+      for (let k = 0; k + 1 < xs.length; k++) {
+        const s0 = xs[k], s1 = xs[k + 1]; if (s1 - s0 < 0.005) continue;
+        const sm = (s0 + s1) / 2, r = use(f, x0 + p.ux * sm + ox * 0.1, z0 + p.uz * sm + oz * 0.1, 'wall'), Q = (s, y, d = 0) => [x0 + p.ux * s + ox * d, y, z0 + p.uz * s + oz * d];
+        polyA(B, [Q(s0, y0), Q(s1, y0), Q(s1, y1), Q(s0, y1)], r.wall[1], ox, 0, oz);
+        if (!p.door) { setRoom(B, r, 0); polyA(B, [Q(s0, y0, 0.015), Q(s1, y0, 0.015), Q(s1, y0 + 0.08, 0.015), Q(s0, y0 + 0.08, 0.015)], skirt(r), ox, 0, oz); }
+      }
+    }
+    for (const a of [-1, 1]) {   // its ends: the jambs of a doorway
+      const ex = p.cx + p.ux * a * p.ha, ez = p.cz + p.uz * a * p.ha, r = use(f, ex + p.ux * a * 0.1, ez + p.uz * a * 0.1, 'wall');
+      polyA(B, [[ex - vx * p.hb, y0, ez - vz * p.hb], [ex + vx * p.hb, y0, ez + vz * p.hb], [ex + vx * p.hb, y1, ez + vz * p.hb], [ex - vx * p.hb, y1, ez - vz * p.hb]], r.wall[1], p.ux * a, 0, p.uz * a);
+    }
+    if (p.door) { use(f, p.cx + vx * 0.2, p.cz + vz * 0.2, 'plain'); const Q = (a, s) => [p.cx + p.ux * a * p.ha + vx * s * p.hb, y0, p.cz + p.uz * a * p.ha + vz * s * p.hb]; polyA(B, [Q(-1, -1), Q(1, -1), Q(1, 1), Q(-1, 1)], REVEAL, 0, -1, 0); }
   }
   // the stairs: a solid flight, a step every rise; the rail round their hole upstairs
   for (const s of plan.flights) {
-    const k = s.steps || Math.max(6, Math.round((s.y1 - s.y0) / 0.19)), d = 2 * s.ha / k, y0 = fy + s.y0, rise = s.y1 - s.y0, col = s.entry ? STEP_C : STAIR_C;
+    const stone = s.entry || s.cage != null, k = s.steps || Math.max(6, Math.round((s.y1 - s.y0) / 0.19)), d = 2 * s.ha / k, y0 = fy + s.y0, rise = s.y1 - s.y0, col = stone ? TERRAZZO : STAIR_C;
+    const sr = use(stOf(s.y0), s.cx, s.cz, 'plain'); if (sr && stone) setRoom(B, sr, SURF.terr);   // terrazzo steps in a cage, wood in a house
     for (let q = 0; q < k; q++) { const u = -s.ha + (q + 0.5) * d; box(B, s.cx + s.ux * u, s.cz + s.uz * u, s.ux, s.uz, d / 2, s.hb, y0, y0 + (q + 1) * rise / k, sh(col, q % 2 ? 0.94 : 1)); }
     if (s.entry) for (const e of [-1, 1]) {   // the sides of the pit of the steps, up to the floor
       const vx = -s.uz * e * s.hb, vz = s.ux * e * s.hb, Q = (u, y) => [s.cx + s.ux * u + vx, y, s.cz + s.uz * u + vz];
-      polyA(B, [Q(-s.ha, y0), Q(s.ha, y0), Q(s.ha, fy), Q(-s.ha, fy)], wallC(0), -vx, 0, -vz);
+      const r = use(0, s.cx, s.cz, 'wall'); polyA(B, [Q(-s.ha, y0), Q(s.ha, y0), Q(s.ha, fy), Q(-s.ha, fy)], r ? r.wall[1] : wallC(0), -vx, 0, -vz);
     }
     // the side open to the room on the ground floor: a wall of COL as high as the first steps (a body walks up the
     // flight from its foot); upstairs the rail between the lanes stands there
@@ -151,6 +180,7 @@ function houseBody(plan, G, gb, b, fa, B) {
   }
   for (const { r, y } of plan.rails) {
     const L = Math.hypot(r[2] - r[0], r[3] - r[1]); if (L < 0.2) continue; const ux = (r[2] - r[0]) / L, uz = (r[3] - r[1]) / L, yr = fy + y;
+    use(stOf(y), (r[0] + r[2]) / 2, (r[1] + r[3]) / 2, 'plain');
     box(B, (r[0] + r[2]) / 2, (r[1] + r[3]) / 2, ux, uz, L / 2, 0.03, yr + 0.92, yr + 0.98, RAIL);
     for (let t = 0; t <= L + 0.01; t += Math.max(0.3, L / Math.ceil(L / 0.9))) box(B, r[0] + ux * t, r[1] + uz * t, ux, uz, 0.025, 0.025, yr, yr + 0.92, RAIL, false);
     if (LOOK) continue; const c1 = COL.s.length / 6; COL.add(r[0], r[1], r[2], r[3], 0, 0); wallTopSet(c1, c1 + 1, fa + y + 1.0); wallBottomSet(c1, fa + y);
@@ -158,6 +188,11 @@ function houseBody(plan, G, gb, b, fa, B) {
   // the furniture
   for (const f of plan.furn) {
     const { cx, cz, ux, uz, ha, hb: hw, ht } = f, y0 = fy + f.y0, vx = -uz, vz = ux, side = f.side || 1, c = q => R(30 + q + f.cx * 3);
+    const fr = use(stOf(f.y0), cx, cz, 'plain');
+    if (f.kind === 2 && fr) {   // the tiles of the splashback over a kitchen worktop, on the wall behind it
+      setRoom(B, fr, SURF.splash); const dd = hw + 0.095, P = (a, y) => [cx + ux * a + vx * side * dd, y, cz + uz * a + vz * side * dd];
+      polyA(B, [P(-ha, y0 + ht), P(ha, y0 + ht), P(ha, y0 + ht + 0.6), P(-ha, y0 + ht + 0.6)], SPLASH[Math.floor(R(7) * SPLASH.length)], -vx * side, 0, -vz * side); setRoom(B, fr, 0);
+    }
     if (f.kind === 0) {   // a sofa: the seat, its back to the wall, the arms
       const col = FABRIC[Math.floor(c(1) * FABRIC.length)];
       solid(B, cx, cz, ux, uz, ha, hw, y0, y0 + 0.45, col, gb);
@@ -200,7 +235,7 @@ function houseBody(plan, G, gb, b, fa, B) {
       for (const q of [0.3, 0.6]) if (ht > 0.8) box(B, cx + vx * -side * (hw + 0.004), cz + vz * -side * (hw + 0.004), ux, uz, ha - 0.05, 0.004, y0 + ht * q, y0 + ht * q + 0.01, sh(col, 0.7), false);
     }
   }
-  if (LOOK) { decor(plan, B, fy, band, R); return; }
+  if (LOOK) { decor(plan, B, fy, band, R, use, stOf); if (rg) rg.fixtures(B); return; }
   b.wh = houseOpen(plan, fa, gb);
   floorAdd(inn, fa, plan.doors, fy, gb, stoop(fy), b.wh.ramps ? b.wh.ramps.filter(r => r.entry) : []);
 }
@@ -209,27 +244,28 @@ function houseBody(plan, G, gb, b, fa, B) {
    it, a picture over a sofa, a television on a chest, the hob and the sink of a kitchen, a pillow on a bed, a lathe on a
    bench of the industry, strip lights over the shelves of a shop and the benches. Kept cheap: a few quads each, the
    curtains at a quarter of the windows. */
-function decor(plan, B, fy, band, R) {
+function decor(plan, B, fy, band, R, use, stOf) {
   const fh = plan.fh, two = (P, col, nx, nz) => { polyA(B, P, col, nx, 0, nz); polyA(B, P, col, -nx, 0, -nz); };
   plan.wins.forEach((w, i) => {
     const f = Math.floor((w.y0 - fy) / fh + 0.01), r = rnd(plan.id, 600 + i);
     if (plan.indus || (plan.shop && f === 0) || w.y1 - w.y0 < 0.9 || r > 0.25) return;
+    const sm = (w.s0 + w.s1) / 2; use(stOf(w.y0 - fy), w.x1 + w.tx * sm - w.nx * (WALL_T + 0.35), w.z1 + w.tz * sm - w.nz * (WALL_T + 0.35), 'plain');
     const col = CURTAIN[Math.floor(rnd(plan.id, 400 + f * 7 + Math.floor(i / 3)) * CURTAIN.length)], v = -WALL_T - 0.06, top = w.y1 + 0.12, bot = Math.max(w.y0 - 0.12, fy + f * fh + 0.03);
     const P = (s, y) => [w.x1 + w.tx * s + w.nx * v, y, w.z1 + w.tz * s + w.nz * v], k = 0.12 + (r * 7 % 1) * 0.2;   // drawn to the sides, more or less
     for (const [a, e] of [[w.s0 - 0.25, w.s0 + k], [w.s1 - k, w.s1 + 0.25]]) two([P(a, bot), P(e, bot), P(e, top), P(a, top)], col, w.nx, w.nz);
   });
   for (const f of plan.furn) {
     const { cx, cz, ux, uz, ha, hb: hw, ht } = f, y0 = fy + f.y0, vx = -uz, vz = ux, side = f.side || 1, c = q => R(300 + q + f.cx * 3), st = Math.round(f.y0 / fh), ceil = band(st)[1];
-    const at = (a, e) => [cx + ux * a + vx * e, cz + uz * a + vz * e];
-    const lamp = (x, z, long) => box(B, x, z, ux, uz, long ? 0.6 : 0.22, long ? 0.07 : 0.22, ceil - (long ? 0.08 : 0.14), ceil, LAMP, false);   // a strip light, a ceiling lamp
+    const at = (a, e) => [cx + ux * a + vx * e, cz + uz * a + vz * e], fr = use(stOf(f.y0), cx, cz, 'plain');
+    const lamp = (x, z) => { if (fr) setRoom(B, fr, SURF.shade); box(B, x, z, ux, uz, 0.6, 0.07, ceil - 0.08, ceil, LAMP, false); if (fr) setRoom(B, fr, 0); };   // a strip light (the lamp of a room: house-rooms.js)
     const flat = (a0, e0, a1, e1, y, col) => { const P = (a, e) => { const [x, z] = at(a, e); return [x, y, z]; }; polyA(B, [P(a0, e0), P(a1, e0), P(a1, e1), P(a0, e1)], col, 0, 1, 0); };
     if (f.kind === 1 && plan.indus) {   // a lathe on a bench, a strip light over it
       if (c(1) < 0.6) box(B, ...at((c(2) - 0.5) * ha, 0), ux, uz, Math.min(ha * 0.5, 0.45), hw * 0.6, y0 + ht, y0 + ht + 0.35, MACHINE[Math.floor(c(3) * MACHINE.length)]);
-      lamp(cx, cz, true);
-    } else if (f.kind === 7) lamp(cx, cz, true);
+      lamp(cx, cz);
+    } else if (f.kind === 7) lamp(cx, cz);
     else if (f.kind === 1 && !(plan.shop && st === 0)) {   // a dining table: a rug under it, a lamp over it, chairs at its long sides
       if (f.side) continue;
-      flat(-ha - 0.5, -hw - 0.6, ha + 0.5, hw + 0.6, y0 + 0.012, RUG[Math.floor(c(4) * RUG.length)]); lamp(cx, cz, false);
+      flat(-ha - 0.5, -hw - 0.6, ha + 0.5, hw + 0.6, y0 + 0.012, RUG[Math.floor(c(4) * RUG.length)]); if (!fr) box(B, cx, cz, ux, uz, 0.22, 0.22, ceil - 0.14, ceil, LAMP, false);
       const col = WOOD[Math.floor(c(5) * WOOD.length)];
       for (const e of [-1, 1]) { const a = (c(13 + e) - 0.5) * Math.max(0, ha - 0.25);   // a chair at each long side
         const [x, z] = at(a, e * (hw + 0.28)), [bx, bz] = at(a, e * (hw + 0.47));
@@ -259,6 +295,8 @@ function decor(plan, B, fy, band, R) {
     }
   }
 }
+// a skirting board: a shade of the floor of its room (a board darker than the parquet)
+const skirt = r => sh(r.floor[1], r.floor[0] === SURF.parq ? 0.72 : 0.62);
 // the distance from (x, z) to the segment a–b
 function segD(x, z, ax, az, bx, bz) { const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(x - ax - dx * t, z - az - dz * t); }
 // the walk of a table: its top is a wall up to it (a body does not walk under it)
@@ -272,14 +310,24 @@ function solidWalk(cx, cz, ux, uz, ha, hw, y0, ht, fa) {
 // the depth of the steps before a door with a floor fy over the ground (the walk's ramp: wh-floor.js)
 const stoop = fy => fy > 0.12 ? Math.max(0.3, Math.round(fy / 0.17) * 0.28) : 0.02;
 
-// what else is drawn only near, into the cell of (x, z): draw(B) draws it into B (the insides of the halls, warehouse-draw.js)
-function lateInside(x, z, draw) { cellOf(x, z).fns.push(draw); }
-// the cells are drawn later, near the eye (interiorLod): the scene and the material for them
-function finishInteriors(scene, mat) { SCENE = scene; MAT = mat; }
+// what else is drawn only near, into the cell of (x, z): draw(B) draws it into B (the insides of the halls, warehouse-draw.js),
+// its heights over gb (the level of the house) as the load draws them
+function lateInside(x, z, draw, gb = null) { draw.gbc = gb == null ? null : gbcOf(gb); cellOf(x, z).fns.push(draw); }
+/* The cells are drawn later, near the eye (interiorLod): the scene, and the material of the insides (materials.js
+   interiorMaterial). A speck of it is in the scene from the load on, so its programs (the shadow's too) are compiled with
+   the city's (src/render/programs.js compiles what is visible), not at the first cell. */
+function finishInteriors(scene) {
+  SCENE = scene; MAT = interiorMaterial();
+  const B = new GB(false, true), gbc = STATE.GBC; STATE.GBC = null; setRoom(B, null);
+  polyA(B, [[0, -400, 0], [0.001, -400, 0], [0, -400, 0.001]], WHITE, 0, 1, 0); STATE.GBC = gbc;
+  const m = B.mesh(MAT); m.frustumCulled = false; m.castShadow = true; m.userData.noProbe = true; scene.add(m);
+}
+/* A cell's mesh casts shadows: the sun comes into a room through its windows only (the facade facing the sun is not in
+   the map: a facade shows its outer face only), the walls, the slabs and the partitions keep it out. */
 function buildCell(c) {
-  const B = new GB(false), gbc = STATE.GBC; STATE.GBC = null; LOOK = true;
-  try { for (const f of c.fns) f(B); } finally { LOOK = false; STATE.GBC = gbc; }
-  const m = B.mesh(MAT); if (!m) return; m.castShadow = false; m.receiveShadow = true; m.visible = false; SCENE.add(m); c.m = m;
+  const B = new GB(false, true), gbc = STATE.GBC; LOOK = true;
+  try { for (const f of c.fns) { STATE.GBC = f.gbc || null; setRoom(B, null); f(B); } } finally { LOOK = false; STATE.GBC = gbc; }
+  const m = B.mesh(MAT); if (!m) return; m.castShadow = true; m.receiveShadow = true; m.userData.noProbe = true; m.visible = false; SCENE.add(m); c.m = m;
 }
 // the cells within NEAR of the eye (x, z; y its height over the ground) are drawn; within BUILD built (one a call, but
 // all at once within NEAR: a window never shows a house empty), past DROP freed
@@ -289,7 +337,7 @@ function interiorLod(x, z, y) {
     const dx = Math.max(c.x0 - x, 0, x - c.x0 - CELL), dz = Math.max(c.z0 - z, 0, z - c.z0 - CELL), d = Math.hypot(dx, dz, y * 0.5);
     if (!c.m && !c.none && (d < NEAR || (d < BUILD && !one))) { one = d >= NEAR || one; buildCell(c); if (!c.m) c.none = true; }
     if (c.m && d > DROP) { SCENE.remove(c.m); c.m.geometry.dispose(); c.m = null; continue; }
-    if (c.m) { const v = d < NEAR; if (c.m.visible !== v) c.m.visible = v; }
+    if (c.m) { const v = d < NEAR; if (c.m.visible !== v) { c.m.visible = v; STATE.shadowDirty = true; } }
   }
 }
 // the count of the cells built now (a check of the tools)
