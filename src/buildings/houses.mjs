@@ -18,10 +18,17 @@ const SLAB = 0.22;                       // the slab between the storeys
 const DOOR = { w: 1.0, h: 2.1 };
 const RISE = 0.78;                       // the stairs: metres up a metre along (a steep stair of a private house)
 const STAIR_W = 0.95;
+// a block of flats (3–9 storeys): a stair cage at each entrance, two flights a storey turning on the landings
+const RISE_B = 0.68, CAGE_W = 1.1, LANDING = 1.25;
+// the standard blocks the page draws as their series (src/buildings/series.js serType: SER.n9.W 25.9 m): not hollow yet
+function serType(fl, L, Dp) {
+  const n26 = L / 25.9, tall = fl >= 8 && Dp >= 11 && Dp <= 17.5 && L >= 18 && L <= 140;
+  return fl === 5 && Dp >= 10.3 && Dp < 12.7 && L >= 30 ? 'k5' : fl === 5 && Dp >= 12.7 && Dp <= 17.5 && L >= 30 ? 'p5' : tall && n26 > 0.9 && Math.abs(n26 - Math.round(n26)) < 0.15 ? 'n9' : tall ? 't9' : null;
+}
 // the plinth and the bay of the styles (src/world/palette.js PLINTH_H, BAY): the page draws the facade by them
 const PLINTH_H = [0.9, 0.8, 0.6, 0.7, 0.45, 0.5, 0.3, 0.15], BAY = [3.6, 3.4, 3.1, 3.2, 3.4, 3.0, 6.0, 4.0];
 // the cadastre ids a landmark, a school, a shop or a standard block draws its own way (the page warns of each)
-const HSKIP = new Set([4, 289, 498, 591, 987, 1012, 1267, 1269, 1447, 1710, 2317, 3367, 4355, 4368, 4394, 4695, 4725]);
+const HSKIP = new Set([4, 74, 87, 94, 100, 110, 119, 137, 150, 153, 159, 161, 179, 180, 183, 185, 189, 195, 289, 498, 591, 987, 1012, 1267, 1269, 1447, 1710, 2317, 3367, 4355, 4368, 4394, 4695, 4725]);
 
 const prnd = (i, k) => hash(i * 7919 + k * 104729 + 13);   // src/core/util.js rnd: the page's seeds
 // the hash of the facade shader (src/render/materials.js h12) in single precision
@@ -68,20 +75,23 @@ function housePlans(B, dec, holesOf, rowOf = null, fp = footprints(B, dec)) {
   const { all, other } = fp, plans = new Map();
   for (let id = 0; id < B.length; id++) {
     const rec = B[id]; if (!rec || rec[0] > 5 || (rec[6] & 4) || rec[2] !== 0 || HSKIP.has(id) || !all[id]) continue;
-    const floors = Math.max(1, rec[5]); if (floors > 2) continue;
-    const h = rec[1] / 10; if (h < 3 || h > 9.5) continue;
+    const floors = Math.max(1, rec[5]); if (floors > 9) continue;
+    const block = floors > 2, h = rec[1] / 10; if (h < 3 || h > (block ? 34 : 9.5)) continue;
     const rings = []; for (let k = 7; k < rec.length; k++) if (rec[k] && rec[k].length >= 6) rings.push(dec(rec[k]));
     if (rings.length !== 1 || holesOf(id, rings).length) continue;
     let outer = all[id].r.slice(); if (area2(outer) < 0) { const n = outer.length >> 1, o = []; for (let i = 0; i < n; i++) o.push(outer[2 * (n - 1 - i)], outer[2 * (n - 1 - i) + 1]); outer = o; }
-    const A = area2(outer); if (A < 36 || A > 450) continue;
+    const A = area2(outer); if (A < 36 || A > (block ? 3000 : 450)) continue;
+    { const oo = obb(outer); if (floors >= 5 && oo && oo.fill >= 0.93 && serType(floors, 2 * oo.a, 2 * oo.b)) continue; }
     const inner = offsetRing(outer, -WALL_T); if (!insetOk(outer, inner)) continue;
     const ob = obb(inner); if (!ob || ob.b < 1.7 || ob.a < 2.2) continue;
+    const runB = fh0 => fh0 / RISE_B;
     // the facade as the page draws it (src/buildings/buildings.js): the family, the plinth, the storey, the bay
     const bb = bboxOf(outer), DH = rowOf ? rowOf((bb[0] + bb[2]) / 2, (bb[1] + bb[3]) / 2) : null;
     let row = rec[0]; if (DH && DH.row != null) row = DH.row;
     const arow = !DH && row === 5 ? (prnd(id, 15) < 0.3 ? 9 : 5) : row;
     if (!WIN[arow]) continue;
-    const yb = Math.min(PLINTH_H[row], h * 0.22), fh = Math.max(1.5, (h - yb) / floors); if (fh < 2.5) continue;
+    const yb = Math.min(PLINTH_H[row], h * 0.22), fh = Math.max(1.5, (h - yb) / floors); if (fh < 2.5 || fh > 4.5) continue;
+    if (block && 2 * ob.b < runB(fh) + 2 * LANDING + 0.3) continue;   // too shallow for a stair cage
     const bay = BAY[row], sd = Math.floor(prnd(id, 9) * 255) / 255, shop = (rec[6] & 1) === 1;
     const n = outer.length >> 1, E = [];
     for (let i = 0; i < n; i++) { const j = (i + 1) % n, [nx, nz, L] = edgeN(outer, i); E.push({ i, x1: outer[2 * i], z1: outer[2 * i + 1], tx: -nz, tz: nx, nx, nz, L, cnt: Math.max(1, Math.round(L / bay)), blank: L < bay * 0.55, j }); }
@@ -99,11 +109,18 @@ function housePlans(B, dec, holesOf, rowOf = null, fp = footprints(B, dec)) {
       doors.push({ x, z, tx: e.tx, tz: e.tz, nx: e.nx, nz: e.nz, w: DOOR.w, ht, gate: false, edge: e.i, k, s }); return true;
     };
     const cands = [];
-    for (const e of E) { if (e.L < 2.4) continue; for (let k = 0; k < e.cnt; k++) cands.push({ e, k, sc: (glass(e, k, 0) ? 0 : 3) + e.L / 8 + prnd(id, 30 + e.i * 7 + k) }); }
+    for (const e of E) { if (e.L < 2.4 || (block && (e.L < 5 || Math.abs(-ob.uz * e.nx + ob.ux * e.nz) < 0.9))) continue; for (let k = 0; k < e.cnt; k++) cands.push({ e, k, sc: (glass(e, k, 0) ? 0 : 3) + e.L / 8 + prnd(id, 30 + e.i * 7 + k) }); }
     cands.sort((p, q) => q.sc - p.sc);
-    for (const c of cands) if (tryDoor(c.e, c.k)) break;
+    if (block) {   // a block: an entrance in a long wall every 26 m or so, a stair cage behind each, clear of the ends
+      const nEnt = Math.max(1, Math.round(2 * ob.a / 26)), gap = Math.max(10, 1.2 * ob.a / nEnt);
+      for (const c of cands) {
+        if (doors.length >= nEnt) break; if (!tryDoor(c.e, c.k)) continue;
+        const du = toUV(ob, doors[doors.length - 1].x, doors[doors.length - 1].z)[0];
+        if (Math.abs(du) + CAGE_W + 0.6 > ob.a || doors.slice(0, -1).some(q => Math.abs(toUV(ob, q.x, q.z)[0] - du) < gap)) doors.pop();
+      }
+    } else for (const c of cands) if (tryDoor(c.e, c.k)) break;
     if (!doors.length) continue;
-    if (A > 110) { const d0 = doors[0]; for (const c of cands.filter(c => c.e.nx * d0.nx + c.e.nz * d0.nz < -0.5)) if (tryDoor(c.e, c.k)) break; }
+    if (!block && A > 110) { const d0 = doors[0]; for (const c of cands.filter(c => c.e.nx * d0.nx + c.e.nz * d0.nz < -0.5)) if (tryDoor(c.e, c.k)) break; }
     // the windows where the facade draws glass, none in a bay with a door
     const wins = [];
     for (const e of E) for (let f = 0; f < floors; f++) for (let k = 0; k < e.cnt; k++) {
@@ -133,7 +150,30 @@ function housePlans(B, dec, holesOf, rowOf = null, fp = footprints(B, dec)) {
     // the partitions: a wall across (its doorway on the side away from the stairs), a wall along in the other room
     const parts = [], walls = [];   // walls: [u0, v0, u1, v1] in the frame, each with its doorway
     const wall = (u0, v0, u1, v1, dc) => walls.push({ u0, v0, u1, v1, dc });
-    if (o.fill > 0.82) {
+    const flights = [], holes = [], rails = [], cages = [];
+    for (let j = 0; j < floors; j++) holes.push([]);
+    if (block) {
+      /* the stair cage behind each entrance: two lanes across the block either side of the door, a flight a storey (the
+         even ones up from the front landing to the back one in the lane on the left, the odd ones back in the lane on the
+         right), the hole of each flight in the slab over it, a rail between the lanes; its walls open onto the back
+         landing on every storey */
+      const hr = runB(fh) / 2, hw = CAGE_W / 2 - 0.03;
+      for (const d of doors) {
+        const [du, dv] = toUV(o, d.x, d.z), sd = dv > 0 ? 1 : -1; cages.push(du);
+        for (let k = 0; k + 1 < floors; k++) {
+          const lane = k % 2 ? 1 : -1, dir = k % 2 ? sd : -sd, [cx, cz] = toXZ(o, du + lane * CAGE_W / 2, 0), ux = -o.uz * dir, uz = o.ux * dir, ring = rect(cx, cz, ux, uz, hr, hw);
+          flights.push({ cx, cz, ux, uz, ha: hr, hb: hw, y0: k * fh, y1: (k + 1) * fh, ring, open: k === 0 ? [...toXZ(o, du, -hr), ...toXZ(o, du, hr)] : null });
+          holes[k + 1].push(ring); rails.push({ r: [...toXZ(o, du, -hr), ...toXZ(o, du, hr)], y: (k + 1) * fh }, { r: [...toXZ(o, du, -dir * hr), ...toXZ(o, du + lane * CAGE_W, -dir * hr)], y: (k + 1) * fh });   // and across the hole at the foot of the flight under it
+        }
+        const dc = -sd * (b - LANDING / 2);
+        for (const s of [-1, 1]) wall(du + s * (CAGE_W + 0.06), -b - 0.05, du + s * (CAGE_W + 0.06), b + 0.05, dc);
+      }
+      // the rooms: a wall across every 6 m or so between the cages and the ends, its doorway anywhere along it
+      const busy = cages.map(u => [u - CAGE_W - 1.6, u + CAGE_W + 1.6]).sort((p, q) => p[0] - q[0]), spans = []; let s0 = -a;
+      for (const [p, q] of busy) { if (p > s0) spans.push([s0, p]); s0 = Math.max(s0, q); }
+      if (a > s0) spans.push([s0, a]);
+      let m = 0; for (const [p, q] of spans) { const n = Math.floor((q - p) / 6); for (let i = 1; i <= n; i++) { const u = p + (q - p) * i / (n + 1); wall(u, -b - 0.05, u, b + 0.05, (R(70 + m++) - 0.5) * 2 * (b - 0.9)); } }
+    } else if (o.fill > 0.82) {
       let up = null;
       if (stair) { const c = su * (a - 0.12 - 2 * stair.ha - 1.15); if (a + su * c >= 2.6) up = c; }
       else if (2 * a >= 6.5) up = (R(3) - 0.5) * 0.6 * a;
@@ -165,9 +205,10 @@ function housePlans(B, dec, holesOf, rowOf = null, fp = footprints(B, dec)) {
     const taken = [];
     if (sq) taken.push([sq[0] - (su < 0 ? 0 : 1.2), sq[1] - 0.3, sq[2] + (su < 0 ? 1.2 : 0), sq[3] + 0.3]);
     for (const w of walls) { taken.push(w.q); taken.push(w.dq); }
+    for (const u of cages) taken.push([u - CAGE_W - 0.3, -b, u + CAGE_W + 0.3, b]);
     for (let f = 0; f < floors; f++) {
-      const set = f === 0 ? [0, 1, 2, 3] : [4, 5, 6, 3]; let got = 0;
-      for (let t = 0; t < 16 && got < Math.min(4, Math.round(a * b / 5)); t++) {
+      const set = block ? [0, 1, 2, 3, 4, 5, 6] : f === 0 ? [0, 1, 2, 3] : [4, 5, 6, 3]; let got = 0;
+      for (let t = 0; t < (block ? 40 : 16) && got < (block ? Math.min(10, Math.round(a * b / 12)) : Math.min(4, Math.round(a * b / 5))); t++) {
         const K = KINDS[set[Math.floor(R(10 + f * 40 + t) * set.length)]], side = R(11 + f * 40 + t) < 0.5 ? -1 : 1;
         const free = K[0] === 1 && R(12 + f * 40 + t) < 0.6, u = (R(13 + f * 40 + t) - 0.5) * 2 * (a - K[1] - 0.1);
         const v = free ? (R(14 + f * 40 + t) - 0.5) * (b - K[2]) : side * (b - K[2] - 0.04);
@@ -181,13 +222,13 @@ function housePlans(B, dec, holesOf, rowOf = null, fp = footprints(B, dec)) {
       }
     }
     // the hole of the stairs in the slab, the rail round it upstairs (not at its head, where the flight comes up)
-    let hole = null; const rails = [];
     if (stair) {
-      const [u0, v0, u1, v1] = sq; hole = [...toXZ(o, u0, v0), ...toXZ(o, u1, v0), ...toXZ(o, u1, v1), ...toXZ(o, u0, v1)];
+      const [u0, v0, u1, v1] = sq; holes[1].push([...toXZ(o, u0, v0), ...toXZ(o, u1, v0), ...toXZ(o, u1, v1), ...toXZ(o, u0, v1)]);
       const vin = -sv > 0 ? v1 : v0, ul = su > 0 ? u0 : u1, uh = su > 0 ? u1 : u0, um = uh - su * 0.9;
-      rails.push([...toXZ(o, ul, vin), ...toXZ(o, um, vin)], [...toXZ(o, ul, v0), ...toXZ(o, ul, v1)]);
+      rails.push({ r: [...toXZ(o, ul, vin), ...toXZ(o, um, vin)], y: fh }, { r: [...toXZ(o, ul, v0), ...toXZ(o, ul, v1)], y: fh });
+      flights.push({ ...stair, open: [...toXZ(o, ul, vin), ...toXZ(o, uh, vin)] });
     }
-    plans.set(id, { id, house: true, outer, inner, h, row, arow, yb, fh, floors, ceil: floors * fh - 0.2, slab: SLAB, doors, wins, stair, hole, rails, parts, furn, o });
+    plans.set(id, { id, house: true, block, outer, inner, h, row, arow, yb, fh, floors, ceil: floors * fh - 0.2, slab: SLAB, doors, wins, flights, holes, rails, parts, furn, o });
   }
   return plans;
 }
@@ -196,16 +237,16 @@ function housePlans(B, dec, holesOf, rowOf = null, fp = footprints(B, dec)) {
    level it stands at (its windows are over it), groundRef: the server's guess of fa when it differs */
 function houseOpen(plan, fa, gb) {
   const fh = plan.fh, doors = [];
-  for (const d of plan.doors) { const W = d.w / 2, r = []; for (const [a, b] of [[-W, 0.3], [W, 0.3], [W, -WALL_T - 0.3], [-W, -WALL_T - 0.3]]) r.push(d.x + d.tx * a + d.nx * b, d.z + d.tz * a + d.nz * b); doors.push({ r, y: fa + d.ht }); }
-  for (const w of plan.wins) { const r = []; for (const [s, b] of [[w.s0, 0.3], [w.s1, 0.3], [w.s1, -WALL_T - 0.3], [w.s0, -WALL_T - 0.3]]) r.push(w.x1 + w.tx * s + w.nx * b, w.z1 + w.tz * s + w.nz * b); doors.push({ r, y0: gb + w.y0, y: gb + w.y1 }); }
-  const props = [];
-  const add = (cx, cz, ux, uz, ha, hb, y0, y1, kind) => { const ring = rect(cx, cz, ux, uz, ha, hb); props.push({ ring, bb: bboxOf(ring), top: y1, y: fa + y1, y0: y0 > 0.3 ? fa + y0 : undefined, kind, prop: true, base: 0 }); };
+  for (const d of plan.doors) { const W = d.w / 2, r = []; for (const [a, b] of [[-W, 0.3], [W, 0.3], [W, -WALL_T - 0.3], [-W, -WALL_T - 0.3]]) r.push(d.x + d.tx * a + d.nx * b, d.z + d.tz * a + d.nz * b); doors.push({ r, bb: bboxOf(r), y: fa + d.ht }); }
+  for (const w of plan.wins) { const r = []; for (const [s, b] of [[w.s0, 0.3], [w.s1, 0.3], [w.s1, -WALL_T - 0.3], [w.s0, -WALL_T - 0.3]]) r.push(w.x1 + w.tx * s + w.nx * b, w.z1 + w.tz * s + w.nz * b); doors.push({ r, bb: bboxOf(r), y0: gb + w.y0, y: gb + w.y1 }); }
+  const props = [], pf = Array.from({ length: plan.floors }, () => []);   // pf: the things of each storey (whAt looks at one)
+  const add = (cx, cz, ux, uz, ha, hb, y0, y1, kind) => { const ring = rect(cx, cz, ux, uz, ha, hb), p = { ring, bb: bboxOf(ring), top: y1, y: fa + y1, y0: y0 > 0.3 ? fa + y0 : undefined, kind, prop: true, base: 0 }; props.push(p); pf[Math.min(plan.floors - 1, Math.floor(y0 / fh + 0.01))].push(p); };
   for (const p of plan.parts) add(p.cx, p.cz, p.ux, p.uz, p.ha, p.hb, p.y0, p.y1, 6);
   for (const f of plan.furn) add(f.cx, f.cz, f.ux, f.uz, f.ha, f.hb, f.y0, f.y0 + f.ht, 5);
   const slabs = [{ y0: fa - 3, y: fa, slab: true }];   // the ground floor: the plinth under it is solid
-  for (let k = 1; k < plan.floors; k++) slabs.push({ y0: fa + k * fh - plan.slab, y: fa + k * fh, hole: plan.hole, slab: true });
-  const s = plan.stair, ramps = s ? [{ ring: s.ring, bb: bboxOf(s.ring), cx: s.cx, cz: s.cz, ux: s.ux, uz: s.uz, ha: s.ha, y0: fa, y1: fa + fh, prop: true, kind: 6, base: 0, top: fh }] : null;
-  return { inner: plan.inner, ib: bboxOf(plan.inner), rooms: [plan.inner], ceil: fa + plan.ceil, doors, props, slabs, ramps, top: gb + plan.h, floor: fa, house: true };
+  for (let k = 1; k < plan.floors; k++) slabs.push({ y0: fa + k * fh - plan.slab, y: fa + k * fh, holes: plan.holes[k].length ? plan.holes[k] : null, slab: true });
+  const ramps = plan.flights.length ? plan.flights.map(s => ({ ring: s.ring, bb: bboxOf(s.ring), cx: s.cx, cz: s.cz, ux: s.ux, uz: s.uz, ha: s.ha, y0: fa + s.y0, y1: fa + s.y1, prop: true, kind: 6, base: 0, top: s.y1 })) : null;
+  return { inner: plan.inner, ib: bboxOf(plan.inner), rooms: [plan.inner], ceil: fa + plan.ceil, doors, props, pf, fh, slabs, ramps, top: gb + plan.h, floor: fa, house: true };
 }
 
 /* the walls of a house the bots keep off and a straight route must not cross (server/world.mjs): the outer and the inner
@@ -213,7 +254,7 @@ function houseOpen(plan, fa, gb) {
 function houseWalls(plan, hallWalls) {
   const out = hallWalls(plan);
   for (const p of plan.parts) if (p.y0 < 0.3 && !p.door) out.push([p.cx - p.ux * p.ha, p.cz - p.uz * p.ha, p.cx + p.ux * p.ha, p.cz + p.uz * p.ha]);
-  const s = plan.stair; if (s) { const r = s.ring; for (let i = 0; i < 8; i += 2) out.push([r[i], r[i + 1], r[(i + 2) % 8], r[(i + 3) % 8]]); }
+  for (const s of plan.flights) { if (s.y0 > 0.3) continue; const r = s.ring; for (let i = 0; i < 8; i += 2) out.push([r[i], r[i + 1], r[(i + 2) % 8], r[(i + 3) % 8]]); }
   return out;
 }
 

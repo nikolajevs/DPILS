@@ -189,7 +189,7 @@ async function buildBuildings(from, to) {
               box(D.plain, bx, bz, tx, tz, bw * 0.42, 0.6, y, y + 1.05, glazed ? hb(['#e5e2da', '#c9b48e', '#9fb0b8', '#d8d0c0'][Math.floor(rnd(k, f) * 4)]) : pc, !glazed);
               if (glazed) box(D.plain, bx, bz, tx, tz, bw * 0.42, 0.6, y + 1.05, y + fh - 0.3, hb('#58697a'));
             }
-          } else if (rnd(id, 80 + i) < 0.8) { // entrances with canopies
+          } else if (!(hall && hall.house) && rnd(id, 80 + i) < 0.8) { // entrances with canopies (a hollow block has its own: house-draw.js)
             for (let k = 1; k < cnt; k += 4) {
               const ex = x1 + tx * (k + 0.5) * bw, ez = z1 + tz * (k + 0.5) * bw;
               box(D.plain, ex + nx * (0.7 + wo), ez + nz * (0.7 + wo), tx, tz, 1.3, 0.7, yb + 2.3, yb + 2.45, hb('#9d9a93'));
