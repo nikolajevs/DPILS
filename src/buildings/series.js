@@ -207,7 +207,7 @@ function serQuad(b, x1, z1, x2, z2, y0, y1, nx, nz, tint, u0, u1, v0, v1, i0, i1
 // recognise a standard block and build it; false leaves the house to the generic builder. A block of the series gives
 // back its roof as the body stands on it (src/buildings/roofs.js): see serWing; Miera iela 143 and the Kandavas yard: true
 function serBuild(rec, rings, outer, T, id, seed, hall = null) {
-  const K = kimOf(outer); if (K) return kimBuild(rec, outer, T, id, seed, K);   // a block of Ķīmija as photographed (kimija.mjs)
+  const K = kimOf(outer); if (K) return kimBuild(rec, outer, T, id, seed, K, hall);   // a block of Ķīmija as photographed (kimija.mjs)
   if (mieraOf(outer)) return mieraBuild(T, id, seed);   // Miera iela 143: two passages through the block (miera.js)
   const KD = kandOf(outer); if (KD) return kandBuild(rec, outer, T, id, seed, KD);   // the four-storey blocks of the Kandavas iela 4 yard (kandavas.js)
   const fl = rec[5], style = rec[0]; if (rings.length !== 1 || fl < 5 || fl > 10 || style >= 5 || rec[2] > 0) return false;
@@ -437,11 +437,12 @@ function kimOf(outer) {
 const KIM_KIND = { R: { bands: 1, strip: 1 }, S: {}, B: {}, G: { mode: 2 }, P: { mode: 2, pil: 1, re: 1 }, W: { mode: 1 }, T: { strip: 1, tall: 1 }, T5: { strip: 1 }, N: { mode: 2, tall: 1 } };
 const BEARING = { N: 0, NE: 45, E: 90, SE: 135, S: 180, SW: 225, W: 270, NW: 315 };
 const SER_STAT = { kim: 0, wings: 0, fillers: 0, generic: [], ent: 0 }, SER_DOORS = [];   // SER_DOORS: [x, z, out x, out z] of each door of those blocks (for the benches of yards.js)   // the blocks of Ķīmija drawn from kimija.mjs (for checks: window.__city.series)
-function kimBuild(rec, outer, T, id, seed, K) {
+function kimBuild(rec, outer, T, id, seed, K, hall = null) {
   const kind = KIM_KIND[K.p] || {}, fl = K.fl || rec[5], o = obb(outer); if (!o) { SER_STAT.generic.push(id); return false; }
   const parts = (o.fill < 0.9 && serWings(outer, o)) || (o.fill >= 0.8 ? [{ o, join: {} }] : null);
   if (!parts) { SER_STAT.generic.push(id); return false; }   // too far from a rectangle and not cut into wings: the generic builder
   SER_STAT.kim++; if (parts.length > 1) for (const pt of parts) { if (pt.filler) SER_STAT.fillers++; else SER_STAT.wings++; }
+  const hollow = !!(hall && hall.kim);   // a block of one rectangle planned hollow (houses.mjs kimPlan): its doors and glass open
   let roof = null;   // the roof of the block for the walk: the first wing's, the plant and the free ends (ladders) of all
   for (const pt of parts) {
     const w = pt.o, L = 2 * w.a, Dp = 2 * w.b, vx = -w.uz, vz = w.ux;
@@ -455,13 +456,13 @@ function kimBuild(rec, outer, T, id, seed, K) {
       let on = false; ROAD.near(x, z, 6, (rid, dd) => { if (dd < ROAD.s[rid * 6 + 4] + 0.8) on = true; }); if (on) n++; } return n; };
       const h0 = hits(-1), h1 = hits(1); ent = h0 === h1 ? (rnd(id, 51) < 0.5 ? -1 : 1) : h0 > h1 ? -1 : 1; }
     const tint = hb(K.c), red = hb('#a24e36');
-    const r = serWing(T, w, fl, type, id, seed, { ent, other: 'B', tint, endTint: K.re || kind.re ? red : null, mode: kind.mode || 0, bands: kind.bands, strip: kind.strip, pil: kind.pil, bal: K.bal, join: pt.join, cover: pt.cover, wing: parts.length > 1, pitched: false, doors: true });
+    const r = serWing(T, w, fl, type, id, seed, { ent, other: 'B', tint, endTint: K.re || kind.re ? red : null, mode: kind.mode || 0, bands: kind.bands, strip: kind.strip, pil: kind.pil, bal: K.bal, join: pt.join, cover: pt.cover, wing: parts.length > 1, pitched: false, doors: true, hollow: hollow && parts.length === 1 });
     if (!roof) roof = { ...r, plant: [], ends: [] };
     roof.plant.push(...r.plant); roof.ends.push(...r.ends); roof.len = Math.max(roof.len, r.len);   // the free ends of every wing
   }
   if (!roof) return true;
   roof.wt = roof.y + 0.43;   // the parapet runs round the outline (the joins are inside it)
-  return roof;
+  roof.hollow = hollow && parts.length === 1; return roof;
 }
 /* An outline of right angles (an L, a U, a T, sections set off one from the next) cut into its wings: the outline in
    the frame of its bounding box snapped to its two axes, the grid of its corners' coordinates, then the largest
