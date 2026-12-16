@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { STATE } from '../core/state.js';
 import { lr } from '../landmarks/tiles.js';
 import { band, flatRoof, gableTrim, roofFace, vband } from './walls.js';
-import { ROOM_LIGHT_GLSL, SAMPLE_GLSL, WEAR_GLSL, std } from '../render/materials.js';
+import { OPEN_R, ROOM_LIGHT_GLSL, SAMPLE_GLSL, WEAR_GLSL, std } from '../render/materials.js';
 import { bakeAO, bakeNormals, mkCanvas, toTex } from '../render/textures.js';
 import { U } from '../render/renderer.js';
 import { PU } from '../render/cityprobe.js';
@@ -14,7 +14,8 @@ import { COL, ROAD, onCarriage } from '../world/data.js';
 import { walkSlab } from '../world/walkgrid.js';
 import { addLight } from '../world/lamp-light.js';
 import { lmBar } from '../landmarks/helpers.js';
-import { KIM_HOUSES } from './kimija.js';
+import { KIM_HOUSES } from './kimija.mjs';
+import { SER, serType } from './series-axes.mjs';
 import { mieraBuild, mieraOf } from './miera.js';
 import { kandBuild, kandOf } from './kandavas.js';
 
@@ -31,24 +32,7 @@ import { kandBuild, kandOf } from './kandavas.js';
    The atlas holds one section by one storey per cell (ground, typical and top storey for each façade, and the end
    wall); the shader repeats the cells with fract(), lights windows at random at night, and the wall colour comes from
    the vertex tint. */
-const SER_COLS = 2, SER_ROWS = 16;
-const SER = {
-  k5: { W: 16.1, yb: 1.0, wall: 'brick', cells: { A: 0, B: 3, C: 6, E: 9 }, end: [[0.2, 'K']],
-    A: [[0.08, 'K'], [0.25, 'R'], [0.5, 'S'], [0.75, 'R'], [0.92, 'K']], B: [[0.083, 'R'], [0.25, 'B'], [0.417, 'K'], [0.583, 'K'], [0.75, 'B'], [0.917, 'R']],
-    C: [[0.083, 'L'], [0.25, 'K'], [0.417, 'R'], [0.583, 'R'], [0.75, 'K'], [0.917, 'L']], bal: [0.25, 0.75],
-    pal: ['#d8cfbf', '#cfc4b0', '#c9bba3', '#d6cbb5', '#c4b49b', '#cdb999', '#bfa47f', '#dcd6ca'] },
-  p5: { W: 12.9, yb: 0.9, wall: 'panel', cells: { A: 10, B: 13, E: 16 }, end: [[0.25, 'K']],
-    A: [[0.12, 'K'], [0.33, 'R'], [0.5, 'S'], [0.67, 'R'], [0.88, 'K']], B: [[0.125, 'R'], [0.375, 'B'], [0.625, 'R'], [0.875, 'B']],
-    pal: ['#bdbab2', '#c4c1b8', '#b2b0a9', '#c9c4b8'] },
-  t9: { W: 19, yb: 1.0, wall: 'brick', cells: { A: 17, B: 20, E: 23 }, end: [[0.22, 'K'], [0.78, 'K']],
-    A: [[0.07, 'K'], [0.21, 'R'], [0.36, 'K'], [0.5, 'S'], [0.64, 'K'], [0.79, 'R'], [0.93, 'K']], B: [[0.1, 'B'], [0.3, 'R'], [0.5, 'K'], [0.7, 'R'], [0.9, 'B']], bal: [0.1, 0.9],
-    pal: ['#d6cfc2', '#cbc2b2', '#d2c6b0', '#c8bfb0'] },
-  n9: { W: 25.9, yb: 1.0, wall: 'panel', pj: 8, cells: { A: 24, B: 27, E: 30 }, end: [[0.22, 'K'], [0.78, 'K']],
-    A: [[0.07, 'K'], [0.19, 'R'], [0.32, 'R'], [0.5, 'S'], [0.68, 'R'], [0.81, 'R'], [0.93, 'K']],
-    B: [[0.0625, 'R'], [0.1875, 'B'], [0.3125, 'R'], [0.4375, 'K'], [0.5625, 'K'], [0.6875, 'R'], [0.8125, 'B'], [0.9375, 'R']], lg: [0.1875, 0.8125],
-    pal: ['#c9c7c1', '#d1cdc4', '#bfc0bc', '#cfcac0', '#c3c6c6'] }
-};
-
+const SER_COLS = 2, SER_ROWS = 16;   // the series and their façades: series-axes.mjs (shared with the plans of houses.mjs)
 function seriesAtlas() {
   const CW = 1024, CH = 128, cv = mkCanvas(CW * SER_COLS, CH * SER_ROWS), mk = mkCanvas(CW * SER_COLS, CH * SER_ROWS), g = cv.getContext('2d'), m = mk.getContext('2d');
   g.fillStyle = '#808080'; g.fillRect(0, 0, cv.width, cv.height); m.fillStyle = '#000'; m.fillRect(0, 0, mk.width, mk.height);
@@ -117,7 +101,8 @@ function seriesMaterial() {
       s.fragmentShader.replace('#include <map_fragment>', `
         vec2 cell = floor(vCellUv), f = fract(vCellUv), dX = dFdx(vCellUv), dY = dFdy(vCellUv); vec3 bPx = dFdx(vBrkP), bPy = dFdy(vBrkP);
         vec3 inf = floor(vInfo + 0.5);   // interpolated constants drift by an ulp, and the hashes below would turn that into speckle
-        // x the cell; y the seed (5 bits) and the flags: 1 red-brick bands, 2 the stairs glazed; z the storeys (5 bits) and
+        // x the cell; y the seed (5 bits) and the flags: 1 red-brick bands, 2 the stairs glazed, 4 a hollow block (its glass
+        // open near the eye: src/buildings/houses.mjs, OPEN_R of materials.js); z the storeys (5 bits) and
         // the wall: 0 as drawn in the atlas, 1 plaster (insulated), 2 concrete panels with the pebble finish
         float idx = inf.x, sd = mod(inf.y, 32.0) / 31.0, fb = floor(inf.y / 32.0 + 0.01), nf = mod(inf.z, 32.0), wm = floor(inf.z / 32.0 + 0.01);
         float sw = idx < 9.5 ? 16.1 : idx < 16.5 ? 12.9 : idx < 23.5 ? 19.0 : 25.9, pj = mod(idx + 5.0, 7.0) < 0.5 ? 4.0 : floor(sw / 3.2 + 0.5);   // the section's width and its panels (an end: 4)
@@ -143,12 +128,13 @@ function seriesMaterial() {
         } else if (wm > 0.5) { tcol = mix(tcol, vec3(0.7) * (0.97 + 0.06 * h12(floor(vCellUv * vec2(4.0, 1.0)))), wall); pb.r = mix(pb.r, 0.8, wall); pb.b = mix(pb.b, 0.5, wall); }
         if (mod(fb, 2.0) > 0.5 && ((yv > 2.08 && yv < 2.36) || (yv > 0.58 && yv < 0.82))) wtint = vec3(0.33, 0.085, 0.045);   // red-brick bands
         float canOpen = 1.0;   // the sash may stand tilted open (paneTilt, src/render/mirror.js); not the glazing of the stairs
-        if (fb > 1.5 && abs(f.x - 0.5) < 0.62 / sw && !(cell.y < 0.5 && yv < 1.8)) {   // the stairs glazed from the canopy to the roof (the lintel under the canopy hides its foot)
+        if (mod(floor(fb * 0.5), 2.0) > 0.5 && abs(f.x - 0.5) < 0.62 / sw && !(cell.y < 0.5 && yv < 1.8)) {   // the stairs glazed from the canopy to the roof (the lintel under the canopy hides its foot)
           canOpen = 0.0;
           float mu = step(fract(yv / 0.933), 0.07) + step(0.62 / sw - 0.006, abs(f.x - 0.5));
           tcol = mix(vec3(0.07, 0.1, 0.13) * (0.8 + 0.4 * f.y), vec3(0.75), clamp(mu, 0.0, 1.0)); fm.g = 1.0 - clamp(mu, 0.0, 1.0); wall = 0.0;
           pb = mix(vec4(0.12, 0.0, 0.5, 1.0), vec4(0.5, 0.0, 0.62, 1.0), clamp(mu, 0.0, 1.0));   // the glazing and its mullions, not the brick under them
         }
+        if (fb > 3.5 && fm.g > 0.5 && distance(vBrkP, cameraPosition) < ${OPEN_R}.0) discard;   // the inside is seen through it (house-draw.js)
         if (fm.g > 0.02 && uBrkN > 0) brokenLook(brokenPane(vBrkP, bPx, bPy, vCellUv, dX, dY, uMask, vec2(org.x, ${SER_ROWS - 1}.0 - org.y), sc), tcol, fm, pb);   // a pane shot or blown out (src/render/broken-glass.js)
         float hw = h12(cell * vec2(1.0, 1.7) + vec2(wid * 3.7, floor(sd * 41.0)));
         tcol = mix(tcol, tcol * (0.75 + 0.5 * hw), fm.g);
@@ -212,29 +198,24 @@ function seriesMaterial() {
   m.extensions = { derivatives: true }; return m;
 }
 // a vertical quad of the series façade; the winding follows the normal
-function serQuad(b, x1, z1, x2, z2, y0, y1, nx, nz, tint, u0, u1, v0, v1, i0, i1, i2) {
-  addMirrorWall(x1, z1, x2, z2, y0, y1, nx, nz);   // a plane the glass mirror may take (src/render/mirror.js)
+function serQuad(b, x1, z1, x2, z2, y0, y1, nx, nz, tint, u0, u1, v0, v1, i0, i1, i2, mirror = true) {
+  if (mirror) addMirrorWall(x1, z1, x2, z2, y0, y1, nx, nz);   // a plane the glass mirror may take (src/render/mirror.js)
   const A = b.vert(x1, y0, z1, nx, 0, nz, tint, u0, v0, i0, i1, i2), B = b.vert(x2, y0, z2, nx, 0, nz, tint, u1, v0, i0, i1, i2);
   const Cc = b.vert(x2, y1, z2, nx, 0, nz, tint, u1, v1, i0, i1, i2), D = b.vert(x1, y1, z1, nx, 0, nz, tint, u0, v1, i0, i1, i2);
   if ((z1 - z2) * nx + (x2 - x1) * nz > 0) { b.tri(A, B, Cc); b.tri(A, Cc, D); } else { b.tri(A, Cc, B); b.tri(A, D, Cc); }
 }
 // recognise a standard block and build it; false leaves the house to the generic builder. A block of the series gives
 // back its roof as the body stands on it (src/buildings/roofs.js): see serWing; Miera iela 143 and the Kandavas yard: true
-function serBuild(rec, rings, outer, T, id, seed) {
-  const K = kimOf(outer); if (K) return kimBuild(rec, outer, T, id, seed, K);   // a block of Ķīmija as photographed (kimija.js)
+function serBuild(rec, rings, outer, T, id, seed, hall = null) {
+  const K = kimOf(outer); if (K) return kimBuild(rec, outer, T, id, seed, K);   // a block of Ķīmija as photographed (kimija.mjs)
   if (mieraOf(outer)) return mieraBuild(T, id, seed);   // Miera iela 143: two passages through the block (miera.js)
   const KD = kandOf(outer); if (KD) return kandBuild(rec, outer, T, id, seed, KD);   // the four-storey blocks of the Kandavas iela 4 yard (kandavas.js)
   const fl = rec[5], style = rec[0]; if (rings.length !== 1 || fl < 5 || fl > 10 || style >= 5 || rec[2] > 0) return false;
   const o = obb(outer); if (!o || o.fill < 0.93) return false;
   const type = serType(fl, 2 * o.a, 2 * o.b); if (!type) return false;
   const ent = rnd(id, 51) < 0.5 ? -1 : 1, other = type === 'k5' && rnd(id, 52) > 0.65 ? 'C' : 'B';
-  return serWing(T, o, fl, type, id, seed, { ent, other, tint: hb(pick(SER[type].pal, id, 1)), pitched: type === 'k5' && rec[4] >= 16 });
-}
-// the series of a block of fl storeys, L × D m; tall blocks whose length is a whole number of 25.9 m sections are the
-// panel series, the rest are brick
-function serType(fl, L, Dp) {
-  const n26 = L / SER.n9.W, tall = fl >= 8 && Dp >= 11 && Dp <= 17.5 && L >= 18 && L <= 140;
-  return fl === 5 && Dp >= 10.3 && Dp < 12.7 && L >= 30 ? 'k5' : fl === 5 && Dp >= 12.7 && Dp <= 17.5 && L >= 30 ? 'p5' : tall && n26 > 0.9 && Math.abs(n26 - Math.round(n26)) < 0.15 ? 'n9' : tall ? 't9' : null;
+  const r = serWing(T, o, fl, type, id, seed, { ent, other, tint: hb(pick(SER[type].pal, id, 1)), pitched: type === 'k5' && rec[4] >= 16, hollow: !!(hall && hall.ser) });
+  r.hollow = !!(hall && hall.ser); return r;
 }
 /* One block (or one wing of a block) on the rectangle o of the series type. opt: ent the side of the entrances (±1),
    other the façade of the other side ('B' balconies, 'C' plain), tint, endTint the colour of the ends, pitched,
@@ -248,15 +229,29 @@ function serWing(T, o, fl, type, id, seed, opt) {
   const S = SER[type], G = T.m, Dd = T.d, { ux, uz, a, b } = o, vx = -uz, vz = ux, fh = 2.8, yb = S.yb, H = yb + fl * fh, L = 2 * a;
   const nSec = Math.max(opt.wing || fl >= 8 ? 1 : 2, Math.round(L / S.W)), secW = L / nSec, tint = opt.tint, join = opt.join || {};
   const P = (su, sv, y, A = a, B = b) => [o.cx + ux * su * A + vx * sv * B, y, o.cz + uz * su * A + vz * sv * B];
-  const { ent, other } = opt, mode = opt.mode || 0, sd = seed % 32, fA = sd + 32 * ((opt.bands ? 1 : 0) + (opt.strip ? 2 : 0)), fB = sd + 32 * (opt.bands ? 1 : 0);
+  const { ent, other, hollow } = opt, mode = opt.mode || 0, sd = seed % 32, op = hollow ? 4 : 0, fA = sd + 32 * ((opt.bands ? 1 : 0) + (opt.strip ? 2 : 0) + op), fB = sd + 32 * ((opt.bands ? 1 : 0) + op);
+  const est = serEntStyle(type, id, yb, tint), dhw = 0.75;   // a hollow block (src/buildings/houses.mjs seriesPlan): its doors open, 1.5 m wide over the porch
   // long façades (u in sections, v in storeys) and the ends
   for (const sv of [-1, 1]) { const side = sv === ent ? 'A' : other, p0 = P(-1, sv, 0), p1 = P(1, sv, 0);
-    serQuad(G.ser, p0[0], p0[2], p1[0], p1[2], yb, H, vx * sv, vz * sv, tint, 0, nSec, 0, fl, S.cells[side], sv === ent ? fA : fB, fl + 32 * mode); }
+    if (!hollow || sv !== ent) { serQuad(G.ser, p0[0], p0[2], p1[0], p1[2], yb, H, vx * sv, vz * sv, tint, 0, nSec, 0, fl, S.cells[side], sv === ent ? fA : fB, fl + 32 * mode); continue; }
+    // the side of the entrances of a hollow block: the ground storey in pieces round the openings of the doors
+    addMirrorWall(p0[0], p0[2], p1[0], p1[2], yb, H, vx * sv, vz * sv);
+    const Qd = (u0, u1, v0, v1) => { if (u1 - u0 < 1e-4) return; const A = P(-1 + 2 * u0 / nSec, sv, 0), B = P(-1 + 2 * u1 / nSec, sv, 0); serQuad(G.ser, A[0], A[2], B[0], B[2], yb + v0 * fh, yb + v1 * fh, vx * sv, vz * sv, tint, u0, u1, v0, v1, S.cells[side], fA, fl + 32 * mode, false); };
+    const hw = dhw / secW, vt = (est.hp + 2.3 - yb) / fh; let u = 0;
+    Qd(0, nSec, 1, fl);
+    for (let k = 0; k < nSec; k++) { Qd(u, k + 0.5 - hw, 0, 1); Qd(k + 0.5 - hw, k + 0.5 + hw, vt, 1); u = k + 0.5 + hw; }
+    Qd(u, nSec, 0, 1); }
   for (const su of [-1, 1]) { if (join[su]) continue; const p0 = P(su, -1, 0), p1 = P(su, 1, 0); serQuad(G.ser, p0[0], p0[2], p1[0], p1[2], yb, H, ux * su, uz * su, opt.endTint || tint, 0, 1, 0, fl, S.cells.E, fB, 32 * mode); }
   // plinth, parapet and roof
   let ring = new Float32Array([P(-1, -1, 0), P(1, -1, 0), P(1, 1, 0), P(-1, 1, 0)].flatMap(p => [p[0], p[2]])); if (area2(ring) < 0) ring = reversed(ring);
   const plinth = hb(type === 'p5' || mode === 2 ? '#8f8c86' : '#9a968f');
-  if (!join[-1] && !join[1]) { vband(G.plain, ring, 0, yb, plinth); band(G.plain, ring, offsetRing(ring, 0.06), yb, hb('#a29e97'), false); }
+  if (hollow) for (const [s0, t0, s1, t1, nx, nz] of serEdges(join)) {   // the plinth and its ledge open at the doors down to the porch
+    const n0 = ux * nx + vx * nz, n1 = uz * nx + vz * nz, cuts = [[s0, s1, yb]];
+    if (nx === 0 && nz === ent) { cuts.length = 0; let s = -1; for (let k = 0; k < nSec; k++) { const c = -1 + (2 * k + 1) / nSec, h = dhw / a; cuts.push([s, c - h, yb], [c - h, c + h, est.hp]); s = c + h; } cuts.push([s, 1, yb]); }
+    for (const [q0, q1, y] of cuts) { const A0 = nx === 0 ? P(q0, t0, 0) : P(s0, q0, 0), A1 = nx === 0 ? P(q1, t0, 0) : P(s0, q1, 0); wallStrip(G.plain, A0, A1, 0, y, plinth, n0, n1);
+      if (y === yb) polyA(G.plain, [[A0[0], yb, A0[2]], [A1[0], yb, A1[2]], [A1[0] + n0 * 0.06, yb, A1[2] + n1 * 0.06], [A0[0] + n0 * 0.06, yb, A0[2] + n1 * 0.06]], hb('#a29e97'), 0, 1, 0); }
+  }
+  else if (!join[-1] && !join[1]) { vband(G.plain, ring, 0, yb, plinth); band(G.plain, ring, offsetRing(ring, 0.06), yb, hb('#a29e97'), false); }
   else for (const [s0, t0, s1, t1, nx, nz] of serEdges(join)) wallStrip(G.plain, P(s0, t0, 0), P(s1, t1, 0), 0, yb, plinth, ux * nx + vx * nz, uz * nx + vz * nz);
   const pitched = opt.pitched, plant = [], ends = [];
   for (const su of [-1, 1]) if (!join[su]) { const c = P(su, 0, 0); ends.push({ x: c[0], z: c[2], nx: ux * su, nz: uz * su }); }
@@ -276,10 +271,9 @@ function serWing(T, o, fl, type, id, seed, opt) {
     else if (!pitched) { box(Dd.plain, c[0] + vx * 1.5, c[2] + vz * 1.5, ux, uz, 0.45, 0.35, H, H + 1.1, sh(tint, 0.85)); plant.push({ cx: c[0] + vx * 1.5, cz: c[2] + vz * 1.5, ux, uz, ha: 0.45, hb: 0.35, y1: H + 1.1 }); }
     else box(Dd.plain, c[0], c[2], ux, uz, 0.4, 0.3, H + b * 0.24 - 0.6, H + b * 0.24 + 0.9, sh(tint, 0.82)); }
   // entrances: the porch, the door in its frame, the canopy, the lamp (serEntrance), one in the middle of each section
-  const est = serEntStyle(type, id, yb, tint);
   for (let k = 0; k < nSec; k++) { const t = (-a + (k + 0.5) * secW) / a, c = P(t, ent, 0), nx = vx * ent, nz = vz * ent;
     if (opt.doors) SER_DOORS.push(c[0], c[2], nx, nz);
-    serEntrance(Dd.plain, c, ux, uz, nx, nz, est, id, k); }
+    serEntrance(Dd.plain, c, ux, uz, nx, nz, est, id, k, hollow); }
   // balconies, loggias; their fronts in one colour, or each its own of the colours photographed
   const own = opt.bal, bcol0 = hb(pick(['#e1ddd3', '#c9b48e', '#a9b4a0', '#d8d0c0', '#8a6f52', '#b9b6ae'], id, 7)), GL = hb('#8394a0');
   const bcolAt = (k, f, fallback) => own ? hb(own[Math.floor(rnd(id * 7 + k * 3, f + 11) * own.length)]) : fallback;
@@ -356,7 +350,7 @@ function eBox(G, E, s0, s1, d0, d1, y0, y1, col, faces = 'FLRT') {
   }
 }
 // one entrance: c the middle of the door on the wall, (ux, uz) along the wall, (nx, nz) out of it, St the block's serEntStyle
-function serEntrance(G, c, ux, uz, nx, nz, St, id, k) {
+function serEntrance(G, c, ux, uz, nx, nz, St, id, k, open = false) {
   const E = { x: c[0], z: c[2], ux, uz, nx, nz }, P = (s, d, y) => [E.x + ux * s + nx * d, y, E.z + uz * s + nz * d], key = id * 7 + k;
   const { hp, pw, pd, yc, fw, fd, fc, conc, sheet, steel } = St, ow = 0.75, oh = 2.3, fo = ow + fw;   // the half width and height of the opening, the outer edge of its frame
   // the porch stands with the house; on a slope its foot reaches down to the ground (base − terrain: g0 of buildBuildings)
@@ -373,11 +367,11 @@ function serEntrance(G, c, ux, uz, nx, nz, St, id, k) {
   // the opening: dark behind the leaves, the double door (a wide and a narrow leaf, or two alike), the transom
   const wood = rnd(key, 80) < 0.2, dc = hb(wood ? pick(ENT_WOOD, key, 81) : rnd(key, 82) < 0.55 ? pick(ENT_STEEL, id, 83) : pick(ENT_STEEL, key, 83));
   const GLASS = hb('#2c3840'), xs = rnd(key, 84) < 0.4 ? 0 : rnd(key, 85) < 0.5 ? 0.18 : -0.18, y1 = hp + 2.07;
-  eBox(G, E, -ow, ow, 0, 0.03, hp, hp + oh, hb('#1d1b19'), 'F');
-  for (const [a, b] of [[-ow + 0.02, xs - 0.012], [xs + 0.012, ow - 0.02]]) { eBox(G, E, a, b, 0.03, 0.07, hp + 0.015, y1, dc, 'FLR');
+  if (!open) eBox(G, E, -ow, ow, 0, 0.03, hp, hp + oh, hb('#1d1b19'), 'F');   // an open door (a hollow block): its leaves stand open inside (house-draw.js)
+  if (!open) for (const [a, b] of [[-ow + 0.02, xs - 0.012], [xs + 0.012, ow - 0.02]]) { eBox(G, E, a, b, 0.03, 0.07, hp + 0.015, y1, dc, 'FLR');
     if (wood) eBox(G, E, a + 0.1, b - 0.1, 0.07, 0.074, hp + 1.15, hp + 1.9, GLASS, 'F'); }
   const main = xs <= 0 ? 1 : -1, xh = xs + main * 0.09;   // the handle on the wider leaf, by the joint
-  eBox(G, E, xh - 0.02, xh + 0.02, 0.07, 0.11, hp + 0.95, hp + 1.13, hb('#2b2b2b'), 'FLRT');
+  if (!open) eBox(G, E, xh - 0.02, xh + 0.02, 0.07, 0.11, hp + 0.95, hp + 1.13, hb('#2b2b2b'), 'FLRT');
   eBox(G, E, -ow, ow, 0.03, 0.05, y1 + 0.02, hp + oh, wood || rnd(key, 86) < 0.5 ? GLASS : dc, 'F');
   // the frame: two jambs and the lintel up to the canopy
   for (const s of [-1, 1]) eBox(G, E, s < 0 ? -fo : ow, s < 0 ? -ow : fo, 0, fd, hp, yc, fc, 'FLR');
@@ -421,7 +415,7 @@ function serFiller(T, o, fl, tint, id, seed) {
   let ring = new Float32Array([P(-1, -1), P(1, -1), P(1, 1), P(-1, 1)].flat()); if (area2(ring) < 0) ring = reversed(ring);
   vband(T.m.plain, ring, 0, 1.0, hb('#9a968f')); vband(T.m.plain, ring, 1.0, H, sh(tint, 0.93)); flatRoof(T.m.roof, [ring], H + 0.02, hb(pick(['#5d5f60', '#666867', '#545657'], id, 3)), 5, seed);
 }
-/* ---- Ķīmija: the blocks of kimija.js, matched by the centre of their outline ---- */
+/* ---- Ķīmija: the blocks of kimija.mjs, matched by the centre of their outline ---- */
 let KIMG = null;
 function kimOf(outer) {
   if (!KIMG) { KIMG = new Map(); for (const r of KIM_HOUSES) { const k = Math.floor(r[0] / 20) * 100000 + Math.floor(r[1] / 20); let l = KIMG.get(k); if (!l) KIMG.set(k, l = []); l.push(r); } }
@@ -431,7 +425,7 @@ function kimOf(outer) {
 }
 const KIM_KIND = { R: { bands: 1, strip: 1 }, S: {}, B: {}, G: { mode: 2 }, P: { mode: 2, pil: 1, re: 1 }, W: { mode: 1 }, T: { strip: 1, tall: 1 }, T5: { strip: 1 }, N: { mode: 2, tall: 1 } };
 const BEARING = { N: 0, NE: 45, E: 90, SE: 135, S: 180, SW: 225, W: 270, NW: 315 };
-const SER_STAT = { kim: 0, wings: 0, fillers: 0, generic: [], ent: 0 }, SER_DOORS = [];   // SER_DOORS: [x, z, out x, out z] of each door of those blocks (for the benches of yards.js)   // the blocks of Ķīmija drawn from kimija.js (for checks: window.__city.series)
+const SER_STAT = { kim: 0, wings: 0, fillers: 0, generic: [], ent: 0 }, SER_DOORS = [];   // SER_DOORS: [x, z, out x, out z] of each door of those blocks (for the benches of yards.js)   // the blocks of Ķīmija drawn from kimija.mjs (for checks: window.__city.series)
 function kimBuild(rec, outer, T, id, seed, K) {
   const kind = KIM_KIND[K.p] || {}, fl = K.fl || rec[5], o = obb(outer); if (!o) { SER_STAT.generic.push(id); return false; }
   const parts = (o.fill < 0.9 && serWings(outer, o)) || (o.fill >= 0.8 ? [{ o, join: {} }] : null);

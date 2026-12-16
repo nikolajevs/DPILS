@@ -483,4 +483,4 @@ function groundMaterial(tex, scale, amt, key, extra = '') {   // extra: GLSL tha
   });
 }
 
-export { ROOM_LIGHT_GLSL, SAMPLE_GLSL, WEAR_GLSL, allMats, facadeMaterial, groundMaterial, roofMaterial, std };
+export { OPEN_R, ROOM_LIGHT_GLSL, SAMPLE_GLSL, WEAR_GLSL, allMats, facadeMaterial, groundMaterial, roofMaterial, std };

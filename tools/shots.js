@@ -46,7 +46,7 @@ async function warmRun(out, t, views) {
     require('fs').writeFileSync(`${out}/${name}.jpg`, Buffer.from(await r.arrayBuffer())); console.log('shot', name, '(warm)');
   }
   const errs = await (await fetch(WARM + '/__warm/errs')).json();
-  if (errs.length) console.log('CONSOLE:\n' + [...new Set(errs)].slice(0, 20).join('\n'));
+  if (errs.length) console.log('CONSOLE:\n' + [...new Set(errs)].slice(0, 100).join('\n'));
   return true;
 }
 
@@ -74,6 +74,6 @@ async function warmRun(out, t, views) {
     await p.evaluate(() => new Promise(r => { let n = 0; const f = () => (++n >= 3 ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); }));
     await p.screenshot({ path: `${out}/${name}.jpg`, type: 'jpeg', quality: 84, timeout: 600000 }); console.log('shot', name);
   }
-  if (errs.length) console.log('CONSOLE:\n' + [...new Set(errs)].slice(0, 20).join('\n'));
+  if (errs.length) console.log('CONSOLE:\n' + [...new Set(errs)].slice(0, 100).join('\n'));
   await b.close();
 })();

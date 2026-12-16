@@ -200,7 +200,7 @@ function whAt(b, x, z, y) {
     // (y null) is not stopped by it
     const list = w.pf ? w.pf[y == null ? 0 : Math.max(0, Math.min(w.pf.length - 1, Math.floor((y - w.floor) / w.fh)))] : w.props;   // a home: the things of the storey of y
     for (const p of list) { const bb = p.bb; if (x >= bb[0] && x <= bb[2] && z >= bb[1] && z <= bb[3] && (y == null ? !(p.y0 > low) : y < p.y && !(y < p.y0)) && pip(x, z, p.ring)) return p; }
-    if (w.ramps) for (const r of w.ramps) { const bb = r.bb; if (x >= bb[0] && x <= bb[2] && z >= bb[1] && z <= bb[3] && pip(x, z, r.ring)) { const ry = rampY(r, x, z); if (y == null ? !(r.y0 > low) : y < ry && y >= r.y0 - 0.05) return { ...r, y: ry }; } }
+    if (w.ramps) for (const r of w.ramps) { const bb = r.bb; if (x >= bb[0] && x <= bb[2] && z >= bb[1] && z <= bb[3] && pip(x, z, r.ring)) { const ry = rampY(r, x, z); if (y == null ? !(r.y0 > low) && !r.entry : y < ry && y >= r.y0 - 0.05) return { ...r, y: ry }; } }
     if (y != null && w.slabs) for (const s of w.slabs) if (y < s.y && y >= s.y0 && !(s.holes && s.holes.some(h => pip(x, z, h)))) return s;
     return y == null || y < w.ceil ? null : b;
   }

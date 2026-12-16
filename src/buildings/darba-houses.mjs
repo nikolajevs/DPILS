@@ -6,7 +6,7 @@ const hb = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parse
    the whole street read as identical timber boxes. Mapillary (2019–2022, the sequence along the lane) and the cadastre
    show a mix: white/cream silicate-brick houses with grey slate roofs, weathered grey timber, a couple of painted
    orange/terracotta timber houses, and plastered beige/pink/yellow houses with metal or tile roofs. Each row: the
-   centre of the cadastral outline (matched within 3 m, like kimija.js), the address, and {row the facade family
+   centre of the cadastral outline (matched within 3 m, like kimija.mjs), the address, and {row the facade family
    (0 plaster, 1 brick, 2 silicate, 5 timber), wall colour, roof colour, mat roof material}. Only colours/materials are
    overridden — geometry, lidar roof shape, windows and collisions stay with the generic builder. */
 const DARBA_HOUSES = [
