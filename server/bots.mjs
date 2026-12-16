@@ -845,7 +845,7 @@ export function createBrain(g) {
       b.vy = 0; b.fallTop = 0;
       if (b.lad && b.lad.ph !== 'roof') b.crouch = false;
     } else {
-      const gNow = world.ground(p.x, p.z); feet = p.y - (p.eye || 1.7);
+      const gNow = world.floorAt ? world.floorAt(p.x, p.z) : world.ground(p.x, p.z); feet = p.y - (p.eye || 1.7);   // in a hall or a home: its floor
       if (b.vy || feet - gNow > 0.5 + 12 * dt) {
         b.crouch = false;
         b.fallTop = Math.max(b.fallTop || feet, feet);
