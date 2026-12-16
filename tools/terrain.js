@@ -183,7 +183,8 @@ function fineGround() {
    over ±14 m (both narrowing to the ends, so that streets meeting at a junction meet), no steeper than 10 % — and the
    ground takes it level across the carriageway and its sidewalks (2.7 m beyond the kerb on a street, 0.6 m on a lane),
    blending back to the lidar over GRADE_OUT metres. Where streets meet, their profiles are averaged (the nearer axis
-   counting more). Water is left as it is. */
+   counting more). Water is left as it is. The long profile is evened out further by tools/road-profile.mjs, run on the
+   terrain.js this writes. */
 const LANE = { 0: 11, 1: 9, 2: 7.5, 3: 6, 4: 3.6, 5: 6 }, GRADE_OUT = 3;
 function gradeStreets(F) {
   const { h, kind, NX, NZ } = F, N = NX * NZ, S = new Float32Array(N), W = new Float32Array(N), M = new Float32Array(N);
