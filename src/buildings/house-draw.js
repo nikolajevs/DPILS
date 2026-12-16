@@ -1,5 +1,6 @@
 import { GB, box, polyA } from '../core/geometry.js';
 import { edgeN, hb, rnd, sh } from '../core/util.js';
+import { STATE } from '../core/state.js';
 import { COL } from '../world/data.js';
 import { flatPlain } from './walls.js';
 import { wallBottomSet, wallTopSet } from './roofs.js';
@@ -15,10 +16,16 @@ import { floorAdd } from './wh-floor.js';
    floors, the stairs and the slabs for roofs.js roofLift).
    The inside is not in the tiles of the city: it goes into cells of CELL metres drawn only within NEAR of the eye
    (interiorLod), so thousands of homes cost the frame only the few round the player. NEAR stays over the reach of the
-   open glass (OPEN_R in src/render/materials.js), so a window never shows a house empty inside. */
-const CELL = 100, NEAR = 150;
-const CELLS = new Map(), MESHES = [];
-function cellOf(x, z) { const i = Math.floor(x / CELL), j = Math.floor(z / CELL), k = (i + 1000) * 4096 + j + 1000; let c = CELLS.get(k); if (!c) CELLS.set(k, c = { x0: i * CELL, z0: j * CELL, b: new GB(false) }); return c; }
+   open glass (OPEN_R in src/render/materials.js), so a window never shows a house empty inside.
+   The meshes of a cell are built only near too: the city's load runs drawHouse for the walk alone (the walls of COL,
+   the floors, the steps and the canopy of the tile; its drawing goes into SINK, nowhere) and notes the house in its
+   cell; interiorLod draws a cell when the eye comes within BUILD of it (at once within NEAR, one cell a call before)
+   and frees it past DROP, so the memory holds a few dozen homes, not thousands. */
+const CELL = 100, NEAR = 150, BUILD = 200, DROP = 300;
+const CELLS = new Map(), LIST = [];
+let LOOK = false, SCENE = null, MAT = null;
+const SINK = { v: 0, ensure() {}, vert() { return 0; }, tri() {}, triUp() {}, triDown() {} };
+function cellOf(x, z) { const i = Math.floor(x / CELL), j = Math.floor(z / CELL), k = (i + 1000) * 4096 + j + 1000; let c = CELLS.get(k); if (!c) { CELLS.set(k, c = { x0: i * CELL, z0: j * CELL, homes: [], m: null }); LIST.push(c); } return c; }
 
 const PLASTER = ['#efe9dc', '#e6ddc8', '#dfe5e0', '#e9dcd2', '#dde3ea', '#f2efe6', '#d9e3d3'].map(hb), CEIL_C = hb('#f4f2ec'), REVEAL = hb('#e8e4da'), SILL = hb('#f6f5f1');
 const FLOORS = ['#a8794f', '#8f6a48', '#b58e62', '#9c8a74', '#7f6a58'].map(hb), STAIR_C = hb('#8a6440'), RAIL = hb('#5b4a3a'), LEAF = hb('#7a5536'), STEP_C = hb('#a8a49b');
@@ -43,7 +50,7 @@ function cut(L, y0, y1, holes) {
 // a box drawn and walked: a wall of COL round it up to its top, from its underside (an upper storey's)
 function solid(B, cx, cz, ux, uz, ha, hw, y0, y1, col, fa, walk = true) {
   box(B, cx, cz, ux, uz, ha, hw, y0, y1, col);
-  if (!walk) return;
+  if (!walk || LOOK) return;
   const vx = -uz, vz = ux, Q = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, s]) => [cx + ux * a * ha + vx * s * hw, cz + uz * a * ha + vz * s * hw]), c0 = COL.s.length / 6;
   for (let q = 0; q < 4; q++) { const A = Q[q], E = Q[(q + 1) % 4]; COL.add(A[0], A[1], E[0], E[1], 0, 0); }
   const c1 = COL.s.length / 6; wallTopSet(c0, c1, fa + y1);
@@ -54,9 +61,14 @@ function solid(B, cx, cz, ux, uz, ha, hw, y0, y1, col, fa, walk = true) {
    (absolute), b: its BLD entry, given wh here, fa: its floor (absolute). Heights drawn are over gb, as the builder draws;
    those of the plan are over the floor (fy over gb), its windows over gb. */
 function drawHouse(plan, G, gb, b, fa) {
+  const inn = plan.inner, n = inn.length >> 1; let mx = 0, mz = 0; for (let i = 0; i < n; i++) { mx += inn[2 * i] / n; mz += inn[2 * i + 1] / n; }
+  cellOf(mx, mz).homes.push([plan, gb, fa]);
+  houseBody(plan, G, gb, b, fa, SINK);
+}
+// the house drawn into B (LOOK: its inside only, into the cell's builder) or walked (B = SINK: all but the inside)
+function houseBody(plan, G, gb, b, fa, B) {
   const fy = fa - gb, fh = plan.fh, ou = plan.outer, inn = plan.inner, n = ou.length >> 1, id = plan.id;
-  let mx = 0, mz = 0; for (let i = 0; i < n; i++) { mx += inn[2 * i] / n; mz += inn[2 * i + 1] / n; }
-  const B = cellOf(mx, mz).b, R = k => rnd(id, 200 + k);
+  const R = k => rnd(id, 200 + k), T = LOOK ? SINK : G.plain;   // T: the tile's set (the steps, the canopy outside)
   const wallC = f => PLASTER[Math.floor(R(f) * PLASTER.length)], floorOf = f => FLOORS[Math.floor(R(5 + 17 * f) * FLOORS.length)], floorC = floorOf(0);
   const band = f => [fy + f * fh, f === plan.floors - 1 ? fy + plan.ceil : fy + (f + 1) * fh - plan.slab];
   // the inner face of the walls, storey by storey, open at the windows and the doors
@@ -97,13 +109,13 @@ function drawHouse(plan, G, gb, b, fa) {
     }
     reveal(d.x, d.z, d.tx, d.tz, d.nx, d.nz, -W, W, 0, top, null);
     polyA(B, [P(-W, 0.02, fy), P(W, 0.02, fy), P(W, -WALL_T, fy), P(-W, -WALL_T, fy)], STEP_C, 0, 1, 0);
-    if (fy > 0.08) polyA(G.plain, [P(-W, 0.021, 0), P(W, 0.021, 0), P(W, 0.021, fy), P(-W, 0.021, fy)], STEP_C, d.nx, 0, d.nz);
+    if (fy > 0.08) polyA(T, [P(-W, 0.021, 0), P(W, 0.021, 0), P(W, 0.021, fy), P(-W, 0.021, fy)], STEP_C, d.nx, 0, d.nz);
     const hx = d.x - d.tx * W - d.nx * WALL_T, hz = d.z - d.tz * W - d.nz * WALL_T;   // the hinge at the inner face
     if (!d.gate) box(B, hx - d.nx * 0.47 + d.tx * 0.03, hz - d.nz * 0.47 + d.tz * 0.03, -d.nx, -d.nz, 0.45, 0.025, fy + 0.01, top - 0.02, LEAF);
-    if (plan.block && !d.gate) box(G.plain, d.x + d.nx * 0.6, d.z + d.nz * 0.6, d.tx, d.tz, W + 0.5, 0.6, top + 0.25, top + 0.4, hb('#9d9a93'));   // the canopy over an entrance of a block
+    if (plan.block && !d.gate) box(T, d.x + d.nx * 0.6, d.z + d.nz * 0.6, d.tx, d.tz, W + 0.5, 0.6, top + 0.25, top + 0.4, hb('#9d9a93'));   // the canopy over an entrance of a block
     if (fy > 0.12) {   // the steps up to the threshold, as deep as the walk's ramp (stoop below)
       const k = Math.max(1, Math.round(fy / 0.17)), dp = stoop(fy) / k;
-      for (let q = 0; q < k; q++) box(G.plain, d.x + d.nx * (dp * (q + 0.5) + 0.02), d.z + d.nz * (dp * (q + 0.5) + 0.02), d.tx, d.tz, W + 0.25, dp / 2, 0, fy * (k - q) / k, STEP_C);
+      for (let q = 0; q < k; q++) box(T, d.x + d.nx * (dp * (q + 0.5) + 0.02), d.z + d.nz * (dp * (q + 0.5) + 0.02), d.tx, d.tz, W + 0.25, dp / 2, 0, fy * (k - q) / k, STEP_C);
     }
   }
   // the floors, the slab with the hole of the stairs, the ceilings
@@ -132,13 +144,13 @@ function drawHouse(plan, G, gb, b, fa) {
     }
     // the side open to the room on the ground floor: a wall of COL as high as the first steps (a body walks up the
     // flight from its foot); upstairs the rail between the lanes stands there
-    if (s.open) { const o = s.open, c0 = COL.s.length / 6; COL.add(o[0], o[1], o[2], o[3], 0, 0); wallTopSet(c0, c0 + 1, fa + s.y0 + 0.35); }
+    if (s.open && !LOOK) { const o = s.open, c0 = COL.s.length / 6; COL.add(o[0], o[1], o[2], o[3], 0, 0); wallTopSet(c0, c0 + 1, fa + s.y0 + 0.35); }
   }
   for (const { r, y } of plan.rails) {
     const L = Math.hypot(r[2] - r[0], r[3] - r[1]); if (L < 0.2) continue; const ux = (r[2] - r[0]) / L, uz = (r[3] - r[1]) / L, yr = fy + y;
     box(B, (r[0] + r[2]) / 2, (r[1] + r[3]) / 2, ux, uz, L / 2, 0.03, yr + 0.92, yr + 0.98, RAIL);
     for (let t = 0; t <= L + 0.01; t += Math.max(0.3, L / Math.ceil(L / 0.9))) box(B, r[0] + ux * t, r[1] + uz * t, ux, uz, 0.025, 0.025, yr, yr + 0.92, RAIL, false);
-    const c1 = COL.s.length / 6; COL.add(r[0], r[1], r[2], r[3], 0, 0); wallTopSet(c1, c1 + 1, fa + y + 1.0); wallBottomSet(c1, fa + y);
+    if (LOOK) continue; const c1 = COL.s.length / 6; COL.add(r[0], r[1], r[2], r[3], 0, 0); wallTopSet(c1, c1 + 1, fa + y + 1.0); wallBottomSet(c1, fa + y);
   }
   // the furniture
   for (const f of plan.furn) {
@@ -176,7 +188,7 @@ function drawHouse(plan, G, gb, b, fa) {
       for (const q of [0.3, 0.6]) if (ht > 0.8) box(B, cx + vx * -side * (hw + 0.004), cz + vz * -side * (hw + 0.004), ux, uz, ha - 0.05, 0.004, y0 + ht * q, y0 + ht * q + 0.01, sh(col, 0.7), false);
     }
   }
-  decor(plan, B, fy, band, R);
+  if (LOOK) { decor(plan, B, fy, band, R); return; }
   b.wh = houseOpen(plan, fa, gb);
   floorAdd(inn, fa, plan.doors, fy, gb, stoop(fy), b.wh.ramps ? b.wh.ramps.filter(r => r.entry) : []);
 }
@@ -235,6 +247,7 @@ function decor(plan, B, fy, band, R) {
 function segD(x, z, ax, az, bx, bz) { const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(x - ax - dx * t, z - az - dz * t); }
 // the walk of a table: its top is a wall up to it (a body does not walk under it)
 function solidWalk(cx, cz, ux, uz, ha, hw, y0, ht, fa) {
+  if (LOOK) return;
   const vx = -uz, vz = ux, Q = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, s]) => [cx + ux * a * ha + vx * s * hw, cz + uz * a * ha + vz * s * hw]), c0 = COL.s.length / 6;
   for (let q = 0; q < 4; q++) { const A = Q[q], E = Q[(q + 1) % 4]; COL.add(A[0], A[1], E[0], E[1], 0, 0); }
   const c1 = COL.s.length / 6; wallTopSet(c0, c1, fa + y0 + ht);
@@ -243,14 +256,25 @@ function solidWalk(cx, cz, ux, uz, ha, hw, y0, ht, fa) {
 // the depth of the steps before a door with a floor fy over the ground (the walk's ramp: wh-floor.js)
 const stoop = fy => fy > 0.12 ? Math.max(0.3, Math.round(fy / 0.17) * 0.28) : 0.02;
 
-// the meshes of the cells, after the houses are drawn
-function finishInteriors(scene, mat) {
-  for (const c of CELLS.values()) { const m = c.b.mesh(mat); if (!m) continue; m.castShadow = false; m.receiveShadow = true; m.visible = false; scene.add(m); MESHES.push({ m, x0: c.x0, z0: c.z0 }); }
-  CELLS.clear();
+// the cells are drawn later, near the eye (interiorLod): the scene and the material for them
+function finishInteriors(scene, mat) { SCENE = scene; MAT = mat; }
+function buildCell(c) {
+  const B = new GB(false), gbc = STATE.GBC; STATE.GBC = null; LOOK = true;
+  try { for (const [plan, gb, fa] of c.homes) houseBody(plan, null, gb, null, fa, B); } finally { LOOK = false; STATE.GBC = gbc; }
+  const m = B.mesh(MAT); if (!m) return; m.castShadow = false; m.receiveShadow = true; m.visible = false; SCENE.add(m); c.m = m;
 }
-// the cells within NEAR of the eye (x, z; y its height over the ground) are drawn
+// the cells within NEAR of the eye (x, z; y its height over the ground) are drawn; within BUILD built (one a call, but
+// all at once within NEAR: a window never shows a house empty), past DROP freed
 function interiorLod(x, z, y) {
-  for (const c of MESHES) { const dx = Math.max(c.x0 - x, 0, x - c.x0 - CELL), dz = Math.max(c.z0 - z, 0, z - c.z0 - CELL), v = Math.hypot(dx, dz, y * 0.5) < NEAR; if (c.m.visible !== v) c.m.visible = v; }
+  if (!SCENE) return; let one = false;
+  for (const c of LIST) {
+    const dx = Math.max(c.x0 - x, 0, x - c.x0 - CELL), dz = Math.max(c.z0 - z, 0, z - c.z0 - CELL), d = Math.hypot(dx, dz, y * 0.5);
+    if (!c.m && !c.none && (d < NEAR || (d < BUILD && !one))) { one = d >= NEAR || one; buildCell(c); if (!c.m) c.none = true; }
+    if (c.m && d > DROP) { SCENE.remove(c.m); c.m.geometry.dispose(); c.m = null; continue; }
+    if (c.m) { const v = d < NEAR; if (c.m.visible !== v) c.m.visible = v; }
+  }
 }
+// the count of the cells built now (a check of the tools)
+const interiorCells = () => LIST.filter(c => c.m).length;
 
-export { drawHouse, finishInteriors, interiorLod };
+export { drawHouse, finishInteriors, interiorCells, interiorLod };
