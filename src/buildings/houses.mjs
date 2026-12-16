@@ -27,13 +27,13 @@ const RISE_B = 0.68, CAGE_W = 1.1, LANDING = 1.25, runB = fh => fh / RISE_B;
 const PLINTH_H = [0.9, 0.8, 0.6, 0.7, 0.45, 0.5, 0.3, 0.15], BAY = [3.6, 3.4, 3.1, 3.2, 3.4, 3.0, 6.0, 4.0];
 // the cadastre ids a landmark, a school, a shop or a standard block draws its own way (the page warns of each)
 const HSKIP = new Set([
-  4, 10, 62, 74, 87, 90, 94, 100, 102, 110, 119, 137, 150, 153, 159, 161, 179, 180, 183, 185, 189, 195, 206, 224,
-  229, 236, 244, 250, 251, 269, 272, 277, 281, 285, 289, 310, 311, 497, 498, 505, 591, 593, 604, 608, 671, 728,
-  752, 987, 1000, 1012, 1164, 1169, 1178, 1206, 1233, 1235, 1237, 1267, 1269, 1447, 1477, 1710, 1739, 1802, 1803,
-  1848, 2317, 2346, 2443, 2446, 2848, 3034, 3310, 3367, 3408, 3712, 4067, 4347, 4355, 4368, 4394, 4546, 4695,
-  4725, 4797, 4935, 5026, 5027, 5029, 5030, 5206, 5220, 5349, 5350, 6015, 6017, 6222, 7927, 9078, 9583, 9598,
-  9599, 9600, 9605, 9606, 9608, 9611, 9624, 9638, 9639, 9642, 9643, 9644, 9645, 9646, 9647, 9655, 9663, 16623,
-  17794
+  4, 10, 11, 62, 74, 87, 90, 94, 100, 102, 110, 119, 137, 150, 153, 159, 161, 166, 179, 180, 183, 185, 187, 189,
+  195, 206, 224, 229, 236, 244, 250, 251, 269, 272, 277, 281, 285, 289, 310, 311, 497, 498, 505, 591, 593, 604,
+  608, 671, 728, 752, 987, 1000, 1012, 1142, 1164, 1169, 1178, 1206, 1233, 1235, 1237, 1267, 1269, 1447, 1477,
+  1710, 1739, 1802, 1803, 1848, 2317, 2346, 2443, 2446, 2848, 3034, 3310, 3367, 3408, 3712, 4067, 4347, 4355,
+  4368, 4394, 4546, 4559, 4695, 4725, 4797, 4935, 5026, 5027, 5029, 5030, 5206, 5220, 5349, 5350, 6015, 6017,
+  6222, 7927, 9078, 9583, 9598, 9599, 9600, 9605, 9606, 9608, 9611, 9624, 9625, 9638, 9639, 9642, 9643, 9644,
+  9645, 9646, 9647, 9655, 9663, 16623, 17794
 ]);
 
 // a block of Ķīmija (src/buildings/series.js kimOf: drawn from kimija.mjs as photographed, not hollow)
@@ -60,8 +60,10 @@ function cellCol(row, sd, cx, cy, shop) {
   if (row < 1.5) col = Math.floor(sd * 2.999);
   else if (row < 3.5) { col = hc < 0.2 + sd * 0.55 ? 2 : 0; if (row > 2.5 && sd < 0.3 && col < 1) col = 1; if (row < 2.5 && hc > 0.9) col = 1; }
   else if (row < 4.5) col = sd < 0.55 ? 0 : sd < 0.85 ? 1 : 2;
-  else col = hc < 0.25 ? 2 : sd < 0.5 ? 0 : 1;
-  if (cy < 0.5) { if (shop && row < 4.5) col = 3; else if (timber && hc > 0.86) col = 3; }
+  else if (timber) col = hc < 0.25 ? 2 : sd < 0.5 ? 0 : 1;
+  else if (row < 6.5) col = sd < 0.45 ? 0 : sd < 0.75 ? 2 : 1;
+  else col = sd < 0.5 ? 0 : sd < 0.8 ? 2 : 1;   // 10: the concrete panels of the industry
+  if (cy < 0.5) { if (shop && row < 4.5) col = 3; else if (timber && hc > 0.86) col = 3; else if ((row === 6 || row === 10) && hc > 0.8) col = 3; }
   return col;
 }
 // the glass of the cells of the atlas, in pixels of the 256 cell from its top left: [x0, y0, x1, y1] (the frames and
@@ -73,7 +75,9 @@ const WIN = {
   2: [[63, 73, 193, 193], [117, 73, 203, 193], [61, 71, 195, 195], null],
   3: [[71, 83, 185, 189], [71, 83, 185, 189], [69, 81, 187, 191], null],
   4: [[72, 66, 184, 194], [56, 56, 200, 198], [6, 6, 250, 230], SHOP],
-  5: TIMBER, 9: TIMBER
+  5: TIMBER, 9: TIMBER,
+  6: [[0, 32, 256, 70], null, [40, 24, 216, 64], null],   // steel sheet: a ribbon high up, plain, blocks with a window, a door
+  10: [[0, 74, 256, 118], null, [28, 74, 228, 186], null]   // concrete panels: a ribbon, plain, a tall window of small panes, a gate
 };
 const S = 256;
 
@@ -97,7 +101,7 @@ const overlap = (a, b, m) => a[0] < b[2] + m && b[0] < a[2] + m && a[1] < b[3] +
 function housePlans(B, dec, holesOf, rowOf = null, fp = footprints(B, dec)) {
   const { all, other } = fp, plans = new Map();
   for (let id = 0; id < B.length; id++) {
-    const rec = B[id]; if (!rec || rec[0] > 5 || (rec[6] & 4) || rec[2] !== 0 || HSKIP.has(id) || !all[id]) continue;
+    const rec = B[id]; if (!rec || rec[0] > 6 || (rec[6] & 4) || rec[2] !== 0 || HSKIP.has(id) || !all[id]) continue;
     const floors = Math.max(1, rec[5]);
     const rings = []; for (let k = 7; k < rec.length; k++) if (rec[k] && rec[k].length >= 6) rings.push(dec(rec[k]));
     if (rings.length !== 1 || holesOf(id, rings).length) continue;
@@ -107,17 +111,19 @@ function housePlans(B, dec, holesOf, rowOf = null, fp = footprints(B, dec)) {
     if (floors >= 5 && floors <= 10 && rec[0] < 5) { const so = obb(outer), type = so && so.fill >= 0.93 && serType(floors, 2 * so.a, 2 * so.b); if (type) { const p = seriesPlan(id, outer, so, type, floors); if (p) plans.set(id, p); continue; } }
     if (floors > 9) continue;
     // big: a low building of 450–3000 m² (a shop, an office, a public building): planned as a block, its halls taller
-    const A = area2(outer), big = floors <= 2 && A > 450, block = floors > 2 || big, cage = block && floors > 1, h = rec[1] / 10, shopB = (rec[6] & 1) === 1;
-    if (h < 3 || h > (floors > 2 ? 34 : big ? 13 : 9.5)) continue;
-    if (A < 36 || A > (block ? 3000 : 450)) continue;
+    // indus: a building of the industry (style 6) — a hall of one storey over 100 m² is a warehouse's (warehouses.mjs)
+    const A = area2(outer), indus = rec[0] === 6; if (indus && floors === 1 && A >= 100) continue;
+    const big = floors <= 2 && A > 450, block = floors > 2 || big, cage = block && floors > 1, h = rec[1] / 10, shopB = (rec[6] & 1) === 1;
+    if (h < 3 || h > (floors > 2 ? 34 : big ? (indus ? 16 : 13) : 9.5)) continue;
+    if (A < 36 || A > (block ? (indus ? 6000 : 3000) : 450)) continue;
     const inner = offsetRing(outer, -WALL_T); if (!insetOk(outer, inner)) continue;
     const ob = obb(inner); if (!ob || ob.b < 1.7 || ob.a < 2.2) continue;
     // the facade as the page draws it (src/buildings/buildings.js): the family, the plinth, the storey, the bay
     const bb = bboxOf(outer), DH = rowOf ? rowOf((bb[0] + bb[2]) / 2, (bb[1] + bb[3]) / 2) : null;
     let row = rec[0]; if (DH && DH.row != null) row = DH.row;
-    const arow = !DH && row === 5 ? (prnd(id, 15) < 0.3 ? 9 : 5) : row;
+    const arow = !DH && row === 5 ? (prnd(id, 15) < 0.3 ? 9 : 5) : !DH && row === 6 ? (prnd(id, 16) < (A > 1500 ? 0.7 : A > 400 ? 0.5 : 0.25) ? 10 : 6) : row;   // as buildings.js
     if (!WIN[arow]) continue;
-    const yb = Math.min(PLINTH_H[row], h * 0.22), fh = Math.max(1.5, (h - yb) / floors); if (fh < 2.5 || fh > (big ? 6 : 4.5)) continue;
+    const yb = Math.min(PLINTH_H[row], h * 0.22), fh = Math.max(1.5, (h - yb) / floors); if (fh < 2.5 || fh > (indus ? 7 : big ? 6 : 4.5)) continue;
     if (cage && 2 * ob.b < runB(fh) + 2 * LANDING + 0.3) continue;   // too shallow for a stair cage
     const bay = BAY[row], sd = Math.floor(prnd(id, 9) * 255) / 255, shop = (rec[6] & 1) === 1;
     const n = outer.length >> 1, E = [];
@@ -127,16 +133,19 @@ function housePlans(B, dec, holesOf, rowOf = null, fp = footprints(B, dec)) {
     // the doors: in the middle of a bay of the ground floor, where the ground before it is free and the inside behind
     // it; a bay with no window wins, then the longer wall. A back door in a bigger house, on the far side
     const doors = [], ht = Math.min(DOOR.h, fh - 0.4);
+    // the industry: where the facade draws a gate (a sectional door, a steel gate: column 3 on the ground) the door is
+    // that gate, as wide and as high as it is drawn
+    const gateOf = (e, k) => { if (!indus || e.blank || cellCol(arow, sd, k, 0, shop) !== 3) return null; const cw = e.L / e.cnt; return arow === 6 ? { w: cw * 200 / S, ht: Math.min(fh * 216 / S, fh - 0.3) } : { w: cw * 176 / S, ht: Math.min(fh * 210 / S, fh - 0.3) }; };
     const tryDoor = (e, k) => {
-      const cw = e.L / e.cnt, s = (k + 0.5) * cw; if (s < DOOR.w / 2 + 0.7 || s > e.L - DOOR.w / 2 - 0.7) return false;
+      const g = gateOf(e, k), W = g ? g.w : DOOR.w, cw = e.L / e.cnt, s = (k + 0.5) * cw; if (s < W / 2 + 0.7 || s > e.L - W / 2 - 0.7) return false;
       const x = e.x1 + e.tx * s, z = e.z1 + e.tz * s;
-      for (const [a, d] of [[0, 0.8], [0, 2.5], [-0.5, 1.2], [0.5, 1.2]]) { const px = x + e.tx * a + e.nx * d, pz = z + e.tz * a + e.nz * d; if (other(id, px, pz) || pip(px, pz, outer)) return false; }
-      for (const a of [-0.6, 0, 0.6]) if (!pip(x + e.tx * a - e.nx * (WALL_T + 0.7), z + e.tz * a - e.nz * (WALL_T + 0.7), inner)) return false;
-      if (doors.some(d => Math.hypot(d.x - x, d.z - z) < 3)) return false;
-      doors.push({ x, z, tx: e.tx, tz: e.tz, nx: e.nx, nz: e.nz, w: DOOR.w, ht, gate: false, edge: e.i, k, s }); return true;
+      for (const [a, d] of [[0, 0.8], [0, 2.5], [-W / 2, 1.2], [W / 2, 1.2]]) { const px = x + e.tx * a + e.nx * d, pz = z + e.tz * a + e.nz * d; if (other(id, px, pz) || pip(px, pz, outer)) return false; }
+      for (const a of [-W / 2 - 0.1, 0, W / 2 + 0.1]) if (!pip(x + e.tx * a - e.nx * (WALL_T + 0.7), z + e.tz * a - e.nz * (WALL_T + 0.7), inner)) return false;
+      if (doors.some(d => Math.hypot(d.x - x, d.z - z) < 3 + (d.w + W) / 2 - DOOR.w)) return false;
+      doors.push({ x, z, tx: e.tx, tz: e.tz, nx: e.nx, nz: e.nz, w: W, ht: g ? g.ht : ht, gate: !!g, edge: e.i, k, s }); return true;
     };
     const cands = [];
-    for (const e of E) { if (e.L < 2.4 || (block && (e.L < 5 || (cage && Math.abs(-ob.uz * e.nx + ob.ux * e.nz) < 0.9)))) continue; for (let k = 0; k < e.cnt; k++) cands.push({ e, k, sc: (glass(e, k, 0) ? 0 : 3) + e.L / 8 + prnd(id, 30 + e.i * 7 + k) }); }
+    for (const e of E) { if (e.L < 2.4 || (block && (e.L < 5 || (cage && Math.abs(-ob.uz * e.nx + ob.ux * e.nz) < 0.9)))) continue; for (let k = 0; k < e.cnt; k++) cands.push({ e, k, sc: (glass(e, k, 0) ? 0 : 3) + (gateOf(e, k) ? 4 : 0) + e.L / 8 + prnd(id, 30 + e.i * 7 + k) }); }
     cands.sort((p, q) => q.sc - p.sc);
     if (block) {   // a block: an entrance in a long wall every 26 m or so, a stair cage behind each, clear of the ends
       // and inside the building all across it (an L or a U: not where a wing is shallower); a low hall: a door every 15 m
@@ -162,9 +171,9 @@ function housePlans(B, dec, holesOf, rowOf = null, fp = footprints(B, dec)) {
       const g = glass(e, k, f); if (!g || g.s0 < 0.45 || g.s1 > e.L - 0.45 || g.y1 - g.y0 < 0.5 || g.s1 - g.s0 < 0.35 || g.y1 > h - 0.25) continue;
       wins.push({ edge: e.i, x1: e.x1, z1: e.z1, tx: e.tx, tz: e.tz, nx: e.nx, nz: e.nz, ...g });
     }
-    const o = ob, { flights, holes, rails, parts, furn } = furnish(id, o, inner, doors, wins, floors, fh, yb, block, big && shopB);
+    const o = ob, { flights, holes, rails, parts, furn } = furnish(id, o, inner, doors, wins, floors, fh, yb, block, big && (shopB || indus), indus);
     if (block && flights.some(f => { for (let i = 0; i < 8; i += 2) { const x = f.ring[i] + (f.cx - f.ring[i]) * 0.02, z = f.ring[i + 1] + (f.cz - f.ring[i + 1]) * 0.02; if (!pip(x, z, inner)) return true; } return false; })) continue;   // a flight out of a notch of the outline
-    plans.set(id, { id, house: true, block, big, shop: big && shopB, outer, inner, h, row, arow, yb, fh, floors, ceil: floors * fh - 0.2, slab: SLAB, doors, wins, flights, holes, rails, parts, furn, o });
+    plans.set(id, { id, house: true, block, big, indus, shop: big && shopB, outer, inner, h, row, arow, yb, fh, floors, ceil: floors * fh - 0.2, slab: SLAB, doors, wins, flights, holes, rails, parts, furn, o });
   }
   return plans;
 }
@@ -218,7 +227,7 @@ function seriesPlan(id, ring, so, type, fl) {
 
 /* The inside of a house or a block in the frame o of its room (u along its long side, half a; v across, half b): the
    stairs, the holes of the slabs, the rails, the partitions storey by storey, the furniture */
-function furnish(id, o, inner, doors, wins, floors, fh, yb, block, shop = false) {
+function furnish(id, o, inner, doors, wins, floors, fh, yb, block, shop = false, indus = false) {
   // the inside in the frame of the box of the room: u along its long side (half a), v across (half b)
   const a = o.a, b = o.b, R = k => prnd(id, 60 + k);
   const doorUV = doors.map(d => toUV(o, d.x - d.nx * (WALL_T + 0.6), d.z - d.nz * (WALL_T + 0.6)));
@@ -305,7 +314,7 @@ function furnish(id, o, inner, doors, wins, floors, fh, yb, block, shop = false)
     w.dq = along ? [w.u0 - 1.0, w.dc - 0.6, w.u0 + 1.0, w.dc + 0.6] : [w.dc - 0.6, w.v0 - 1.0, w.dc + 0.6, w.v0 + 1.0];
   }
   // the furniture, cover against the walls: a sofa, a table, a cupboard, a chest below; a bed, a desk, a wardrobe above
-  const furn = [], KINDS = [[0, 1.0, 0.45, 0.82], [1, 0.7, 0.42, 0.76], [2, 1.2, 0.3, 0.9], [3, 0.5, 0.25, 0.85], [4, 1.0, 0.75, 0.55], [5, 0.6, 0.3, 0.76], [6, 0.6, 0.3, 1.95]];
+  const furn = [], KINDS = [[0, 1.0, 0.45, 0.82], [1, 0.7, 0.42, 0.76], [2, 1.2, 0.3, 0.9], [3, 0.5, 0.25, 0.85], [4, 1.0, 0.75, 0.55], [5, 0.6, 0.3, 0.76], [6, 0.6, 0.3, 1.95], [7, 1.6, 0.3, 1.6], [8, 0.6, 0.6, 1.3]];
   const taken = [];
   if (sq) taken.push([sq[0] - (su < 0 ? 0 : 1.2), sq[1] - 0.3, sq[2] + (su < 0 ? 1.2 : 0), sq[3] + 0.3]);
   for (const w of walls) { taken.push(w.q); taken.push(w.dq); }
@@ -317,7 +326,8 @@ function furnish(id, o, inner, doors, wins, floors, fh, yb, block, shop = false)
   }
   const many = block && floors <= 2 ? Math.min(24, Math.round(a * b / 10)) : Math.min(10, Math.round(a * b / 12));   // a low hall (big): more
   for (let f = 0; f < floors; f++) {
-    const set = block ? (shop && f === 0 ? [1, 2, 3, 5] : [0, 1, 2, 3, 4, 5, 6]) : f === 0 ? [0, 1, 2, 3] : [4, 5, 6, 3]; let got = 0;
+    // the industry: workbenches, lockers, crates on its shop floor, desks and lockers in its offices upstairs
+    const set = indus ? (f === 0 ? [1, 3, 8, 8, 7] : [5, 3, 1, 8]) : block ? (shop && f === 0 ? [1, 2, 3, 5] : [0, 1, 2, 3, 4, 5, 6]) : f === 0 ? [0, 1, 2, 3] : [4, 5, 6, 3]; let got = 0;
     for (let t = 0; t < (block ? 60 : 16) && got < (block ? many : Math.min(4, Math.round(a * b / 5))); t++) {
       const K = KINDS[set[Math.floor(R(10 + f * 80 + t) * set.length)]], side = R(11 + f * 80 + t) < 0.5 ? -1 : 1;
       const free = K[0] === 1 && R(12 + f * 80 + t) < 0.6, u = (R(13 + f * 80 + t) - 0.5) * 2 * (a - K[1] - 0.1);

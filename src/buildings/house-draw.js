@@ -22,7 +22,7 @@ function cellOf(x, z) { const i = Math.floor(x / CELL), j = Math.floor(z / CELL)
 
 const PLASTER = ['#efe9dc', '#e6ddc8', '#dfe5e0', '#e9dcd2', '#dde3ea', '#f2efe6', '#d9e3d3'].map(hb), CEIL_C = hb('#f4f2ec'), REVEAL = hb('#e8e4da'), SILL = hb('#f6f5f1');
 const FLOORS = ['#a8794f', '#8f6a48', '#b58e62', '#9c8a74', '#7f6a58'].map(hb), STAIR_C = hb('#8a6440'), RAIL = hb('#5b4a3a'), LEAF = hb('#7a5536'), STEP_C = hb('#a8a49b');
-const SHELF = hb('#9aa0a4'), GOODS = ['#c8423a', '#e0b23a', '#3d7fb8', '#5aa05a', '#e8e2d0', '#8a5a9a', '#d7763a'].map(hb);
+const CRATE = ['#9b7a4c', '#86683f', '#6f7a5a', '#7c8a96'].map(hb), SHELF = hb('#9aa0a4'), GOODS = ['#c8423a', '#e0b23a', '#3d7fb8', '#5aa05a', '#e8e2d0', '#8a5a9a', '#d7763a'].map(hb);
 const FABRIC = ['#6d7f94', '#8a5a4e', '#5f7a5e', '#9a8a6a', '#4f5868'].map(hb), WOOD = ['#8b6544', '#a07a52', '#6f5038', '#c2a37c'].map(hb), WHITE = hb('#e9e7e1'), LINEN = hb('#f1efe8');
 
 // the solid parts of the band [y0, y1] of a wall [0, L] round the rectangular holes [s0, s1, y0, y1]: quads [s0, s1, y0, y1]
@@ -97,8 +97,8 @@ function drawHouse(plan, G, gb, b, fa) {
     polyA(B, [P(-W, 0.02, fy), P(W, 0.02, fy), P(W, -WALL_T, fy), P(-W, -WALL_T, fy)], STEP_C, 0, 1, 0);
     if (fy > 0.08) polyA(G.plain, [P(-W, 0.021, 0), P(W, 0.021, 0), P(W, 0.021, fy), P(-W, 0.021, fy)], STEP_C, d.nx, 0, d.nz);
     const hx = d.x - d.tx * W - d.nx * WALL_T, hz = d.z - d.tz * W - d.nz * WALL_T;   // the hinge at the inner face
-    box(B, hx - d.nx * 0.47 + d.tx * 0.03, hz - d.nz * 0.47 + d.tz * 0.03, -d.nx, -d.nz, 0.45, 0.025, fy + 0.01, top - 0.02, LEAF);
-    if (plan.block) box(G.plain, d.x + d.nx * 0.6, d.z + d.nz * 0.6, d.tx, d.tz, W + 0.5, 0.6, top + 0.25, top + 0.4, hb('#9d9a93'));   // the canopy over an entrance of a block
+    if (!d.gate) box(B, hx - d.nx * 0.47 + d.tx * 0.03, hz - d.nz * 0.47 + d.tz * 0.03, -d.nx, -d.nz, 0.45, 0.025, fy + 0.01, top - 0.02, LEAF);
+    if (plan.block && !d.gate) box(G.plain, d.x + d.nx * 0.6, d.z + d.nz * 0.6, d.tx, d.tz, W + 0.5, 0.6, top + 0.25, top + 0.4, hb('#9d9a93'));   // the canopy over an entrance of a block
     if (fy > 0.12) {   // the steps up to the threshold, as deep as the walk's ramp (stoop below)
       const k = Math.max(1, Math.round(fy / 0.17)), dp = stoop(fy) / k;
       for (let q = 0; q < k; q++) box(G.plain, d.x + d.nx * (dp * (q + 0.5) + 0.02), d.z + d.nz * (dp * (q + 0.5) + 0.02), d.tx, d.tz, W + 0.25, dp / 2, 0, fy * (k - q) / k, STEP_C);
@@ -153,8 +153,14 @@ function drawHouse(plan, G, gb, b, fa) {
     } else if (f.kind === 7) {   // a shop's shelves: a steel frame, four boards, the goods on them in their colours
       box(B, cx, cz, ux, uz, ha, 0.04, y0, y0 + ht, SHELF); solidWalk(cx, cz, ux, uz, ha, hw, y0 - fy, ht, fa);
       for (let k = 0; k < 4; k++) { const y = y0 + 0.12 + k * 0.44; box(B, cx, cz, ux, uz, ha, hw, y, y + 0.03, SHELF, false);
-        for (let g = 0; g < 4; g++) { const col = GOODS[Math.floor(c(10 + k * 4 + g) * GOODS.length)], gu = -ha + (g + 0.5) * ha / 2; for (const e of [-1, 1]) box(B, cx + ux * gu + vx * e * hw * 0.55, cz + uz * gu + vz * e * hw * 0.55, ux, uz, ha / 4 - 0.05, hw * 0.4, y + 0.03, y + 0.03 + 0.18 + c(30 + g + k) * 0.14, col, false); } }
+        for (let g = 0; g < 4; g++) { const GD = plan.indus ? CRATE : GOODS, col = GD[Math.floor(c(10 + k * 4 + g) * GD.length)], gu = -ha + (g + 0.5) * ha / 2; for (const e of [-1, 1]) box(B, cx + ux * gu + vx * e * hw * 0.55, cz + uz * gu + vz * e * hw * 0.55, ux, uz, ha / 4 - 0.05, hw * 0.4, y + 0.03, y + 0.03 + 0.18 + c(30 + g + k) * 0.14, col, false); } }
       box(B, cx, cz, ux, uz, ha, hw, y0, y0 + 0.1, sh(SHELF, 0.7), false);
+    } else if (f.kind === 8) {   // crates of the industry: a stack of two, the upper one smaller and turned
+      const col = CRATE[Math.floor(c(40) * CRATE.length)];
+      solid(B, cx, cz, ux, uz, ha, hw, y0, y0 + 0.7, col, gb);
+      const t = (c(41) - 0.5) * 0.5, cu = Math.cos(t), su = Math.sin(t), rx = ux * cu - uz * su, rz = uz * cu + ux * su;
+      solid(B, cx, cz, rx, rz, ha * 0.8, hw * 0.8, y0 + 0.7, y0 + ht, sh(col, 0.92), gb);
+      for (const y of [y0 + 0.18, y0 + 0.52]) box(B, cx, cz, ux, uz, ha + 0.01, hw + 0.01, y, y + 0.05, sh(col, 0.75), false);
     } else {   // a kitchen cupboard (a lighter worktop), a chest of drawers, a wardrobe
       const col = f.kind === 2 ? WHITE : WOOD[Math.floor(c(5) * WOOD.length)];
       solid(B, cx, cz, ux, uz, ha, hw, y0, y0 + ht - (f.kind === 2 ? 0.04 : 0), col, gb);
