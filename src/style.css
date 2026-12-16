@@ -2164,3 +2164,87 @@ body:not(.mp) .car-speed-fx, body.dead .car-speed-fx { display: none; }
 body.driving .mp-gun, body.driving .mp-items, body.driving #cross, body.driving #mpHints, body.carnear #mpHints { display: none !important; }
 .car-hud[hidden], .car-tip[hidden], body:not(.mp) .car-hud, body:not(.mp) .car-tip, body.dead .car-hud, body.dead .car-tip { display: none; }
 @media (pointer: coarse) { .car-hud { bottom: auto; top: calc(60px + env(safe-area-inset-top, 0px)); right: var(--hud-r, 12px); } .car-tip { bottom: auto; top: calc(108px + env(safe-area-inset-top, 0px)); } }
+/* the leaders and the statistics in the glass of the HUD (as the inventory and the Tab table): the windows redefine the
+   colours their blocks above are drawn with, so the table, the tabs and the buttons turn dark by themselves */
+#mpLeaders .panel, #mpStats .panel {
+  --ink: #fff; --muted: rgba(255, 255, 255, .55); --line: var(--glass-line); --panel-solid: #12171e; --panel: rgba(255, 255, 255, .06);
+  --brick: #e8806a; --brick-ink: #1a0f0b; --gold: #f5c84a;
+  background: rgba(13, 17, 24, .9); color: #fff; border-color: var(--glass-line); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+}
+#mpLeaders header, #mpStats header { background: rgba(13, 17, 24, .95); border-bottom-color: var(--glass-line); }
+#mpLeaders header h2, #mpStats header h2 { display: flex; align-items: center; gap: 10px; font: 700 19px/1 var(--f-display); letter-spacing: .04em; text-transform: uppercase; }
+#mpLeaders header h2::before, #mpStats header h2::before { content: ""; width: 4px; height: 18px; border-radius: 2px; background: var(--gold); }
+#mpLeaders .btn:hover, #mpStats .btn:hover { background: rgba(255, 255, 255, .12); }
+#mpLeaders .panel { width: min(820px, 100%); }
+#mpLeadersBody { padding-top: 14px; }
+.lb-top { justify-content: space-between; }
+.lb-tabs { gap: 2px; padding: 3px; border: 1px solid var(--glass-line); border-radius: 999px; background: rgba(255, 255, 255, .04); }
+.lb-tabs .btn { border: 0; padding: 7px 13px; color: var(--muted); }
+.lb-tabs .btn:hover { color: #fff; }
+.lb-tabs .btn[aria-pressed="true"] { color: var(--brick-ink); }
+.lb-find { background: rgba(255, 255, 255, .05); color: #fff; }
+.lb-find::placeholder { color: var(--muted); }
+.lb-scroll { background: rgba(0, 0, 0, .18); }
+.lb-row.head { background: #151b23; }
+.lb-sort.on { color: var(--gold); }
+/* the podium: second, first, third, the first a step higher */
+.lb-podium { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; align-items: end; }
+.lb-podium[hidden] { display: none; }
+.lb-podium:not([hidden]) ~ .lb-scroll { max-height: min(40vh, 360px); }   /* the podium takes its height from the table: the window still fits the screen */
+.lb-pod { --c: 205, 214, 224; position: relative; display: grid; justify-items: center; gap: 2px; min-width: 0; padding: 24px 10px 10px; margin-top: 16px; border: 1px solid rgba(var(--c), .38); border-radius: 12px; color: #fff; cursor: pointer;
+  background: linear-gradient(180deg, rgba(var(--c), .2), rgba(var(--c), .04)); font: 500 12px/1.3 var(--f-body); transition: transform .12s, background .12s; }
+.lb-pod:hover { transform: translateY(-2px); background: linear-gradient(180deg, rgba(var(--c), .3), rgba(var(--c), .07)); }
+.lb-pod:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.lb-pod.p1 { --c: 245, 200, 74; order: 2; padding-top: 30px; padding-bottom: 16px; box-shadow: 0 8px 30px rgba(245, 200, 74, .14); }
+.lb-pod.p2 { --c: 205, 214, 224; order: 1; } .lb-pod.p3 { --c: 210, 140, 85; order: 3; }
+.lb-pod.me { box-shadow: inset 0 0 0 2px var(--brick); }
+.lb-medal { position: absolute; top: -18px; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; font: 700 16px/1 var(--f-display); color: #222;
+  background: linear-gradient(160deg, #eef1f4, #b8c0c8); box-shadow: 0 0 0 4px #10151c, 0 4px 14px rgba(0, 0, 0, .4); }
+.p1 .lb-medal { width: 42px; height: 42px; top: -21px; background: linear-gradient(160deg, #ffe27a, #d9a441); color: #4a3208; }
+.p3 .lb-medal { background: linear-gradient(160deg, #eab07a, #b0713d); color: #3d2410; }
+.lb-pod-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 14px/1.3 var(--f-body); }
+.lb-pod b { margin-top: 4px; font: 700 26px/1 var(--f-display); font-variant-numeric: tabular-nums; color: rgb(var(--c)); }
+.p1 .lb-pod-name { font-size: 15px; } .p1 b { font-size: 32px; }
+.lb-pod small { font: 600 10px/1.2 var(--f-body); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.lb-pod-sub { margin-top: 6px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+/* the statistics: big tiles, then groups of small ones, the damage bar and the weapons */
+#mpStats .panel { width: min(720px, 100%); }
+#mpStatsBody { gap: 0; padding: 14px 0 4px; overflow-y: auto; margin: 0 -22px; padding-inline: 22px; }
+#mpStats footer { justify-content: flex-end; }
+#mpStats footer .btn { color: #ff8a7a; border-color: rgba(255, 120, 100, .35); }
+.st h3 { margin: 14px 0 7px; color: var(--muted); font: 600 11px/1.2 var(--f-body); letter-spacing: .1em; }
+.st-hero, .st-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.st-grid3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.st-tile { display: grid; align-content: start; gap: 4px; min-width: 0; padding: 11px 13px; border: 1px solid var(--glass-line); border-radius: 11px; background: rgba(255, 255, 255, .05); }
+.st-tile small { font: 600 10px/1.2 var(--f-body); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.st-tile b { font: 700 19px/1.15 var(--f-display); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.st-tile span { font: 500 12px/1.3 var(--f-body); color: var(--muted); }
+.st-hero .st-tile { padding: 14px 14px 13px; background: linear-gradient(180deg, rgba(255, 255, 255, .09), rgba(255, 255, 255, .03)); }
+.st-hero .st-tile b { font-size: 26px; }
+.st-hero .st-tile:first-child { border-color: rgba(232, 128, 106, .5); background: linear-gradient(180deg, rgba(232, 128, 106, .22), rgba(232, 128, 106, .05)); }
+.st-meter { display: block; height: 6px; margin-top: 5px; border-radius: 3px; background: rgba(255, 255, 255, .12); overflow: hidden; }
+.st-meter i { display: block; height: 100%; border-radius: 3px; background: linear-gradient(90deg, #5fcf6a, #9be15d); }
+.st-dmg { display: grid; grid-template-columns: auto 1fr auto; gap: 14px; align-items: center; padding: 12px 14px; border: 1px solid var(--glass-line); border-radius: 11px; background: rgba(255, 255, 255, .05); }
+.st-dmg div { display: grid; gap: 3px; } .st-dmg .take { text-align: right; }
+.st-dmg small { font: 600 10px/1.2 var(--f-body); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.st-dmg b { font: 700 18px/1 var(--f-display); font-variant-numeric: tabular-nums; }
+.st-dmg .give b { color: #9be15d; } .st-dmg .take b { color: #ff8a7a; }
+.st-split { display: block; height: 10px; border-radius: 5px; background: linear-gradient(90deg, #e0463a, #ff8a7a); overflow: hidden; }
+.st-split i { display: block; height: 100%; background: linear-gradient(90deg, #5fcf6a, #9be15d); box-shadow: 2px 0 0 #10151c; }
+.st-weapons { gap: 6px; }
+.st-w { grid-template-columns: 112px 1fr 48px; gap: 10px; font: 500 13px/1.3 var(--f-body); }
+.st-w b { font-variant-numeric: tabular-nums; }
+.st-w.none { opacity: .4; }
+.st-weapons .st-w i.st-track { display: block; height: 8px; border-radius: 4px; background: rgba(255, 255, 255, .08); overflow: hidden; }
+.st-weapons .st-w .st-track i { display: block; height: 100%; min-width: 0; border-radius: 4px; background: linear-gradient(90deg, var(--gold), #e8806a); }
+.st-since { margin-top: 14px; }
+@media (max-width: 560px) {
+  .lb-pod { padding: 22px 6px 10px; } .lb-pod.p1 { padding-top: 28px; padding-bottom: 14px; }
+  .lb-pod b { font-size: 20px; } .p1 b { font-size: 24px; } .lb-pod-name { font-size: 13px; } .lb-pod-sub { display: none; }
+  .st-hero, .st-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .st-grid3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .st-hero .st-tile b { font-size: 21px; } .st-tile b { font-size: 16px; }
+  .st-dmg { grid-template-columns: 1fr 1fr; } .st-split { grid-column: 1 / -1; grid-row: 2; }
+  .st-w { grid-template-columns: 92px 1fr 40px; }
+}
+@media (prefers-reduced-motion: reduce) { .lb-pod { transition: none; } .lb-pod:hover { transform: none; } }

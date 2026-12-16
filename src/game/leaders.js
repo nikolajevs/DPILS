@@ -5,7 +5,8 @@ import { keyId, account } from './identity.js';
    The table comes from the server (GET /leaderboard on the http address of its WebSocket): all the time or the week,
    sorted by kills, kills per death, accuracy or wins. The sort is also switched by clicking the column heads; the
    active column carries an arrow. A click on a row opens its details (headshots, best streak, rounds, damage, time
-   in the game) — they used to hide in the title tooltip. The search field filters the shown rows by name. The table
+   in the game) — they used to hide in the title tooltip. The first three places also stand on a podium above the table
+   (hidden while searching); a click on a podium card opens that row. The search field filters the shown rows by name. The table
    refreshes itself every 30 s while the window is open (and by the "Обновить" button); the player's own place is a
    card below the list when he is not in it. Opened with the "Таблица лидеров" buttons. */
 const SORTS = [['kills', 'Убийства'], ['kd', 'К/Д'], ['acc', 'Точность'], ['wins', 'Победы']], PERIODS = [['all', 'За всё время'], ['week', 'За неделю']];
@@ -43,13 +44,14 @@ function build() {
   refresh.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v4h-4"/></svg>Обновить';
   refresh.onclick = () => load();
   tools.append(find, refresh);
+  const pod = document.createElement('div'); pod.className = 'lb-podium'; pod.hidden = true;
   const scroll = document.createElement('div'); scroll.className = 'lb-scroll';
   const list = document.createElement('div'); list.className = 'lb'; list.setAttribute('role', 'table'); list.setAttribute('aria-label', 'Таблица лидеров сервера');
   scroll.append(list);
   const me = document.createElement('div'); me.className = 'lb-me'; me.hidden = true;
   const foot = document.createElement('p'); foot.className = 'lb-foot';
-  body.append(top, tools, scroll, me, foot);
-  ui = { periods, sorts, find, refresh, list, me, foot };
+  body.append(top, tools, pod, scroll, me, foot);
+  ui = { periods, sorts, find, refresh, podium: pod, list, me, foot };
 }
 function headRow() {
   const d = document.createElement('div'); d.className = 'lb-row head'; d.setAttribute('role', 'row');
@@ -75,14 +77,36 @@ function row(r, i) {
   if (r.me) { const you = document.createElement('i'); you.className = 'lb-you'; you.textContent = 'вы'; nm.append(you); }
   d.append(rank, nm, cell(r.kills, 'kills'), cell(r.deaths, 'deaths'), cell((+r.kd).toFixed(2), 'kd'), cell(r.acc + ' %', 'acc'), cell(r.wins, 'wins'));
   d.title = expanded.has(r.name) ? 'Свернуть подробности' : 'Раскрыть подробности: попадания в голову, серия, раунды, урон, время в игре';
-  const toggle = () => {
-    if (expanded.has(r.name)) expanded.delete(r.name); else expanded.add(r.name);
-    render();
-    for (const el of document.querySelectorAll('#mpLeaders .lb-row.data')) if (el.dataset.name === r.name) { el.focus(); break; }
-  };
+  const toggle = () => toggleRow(r.name);
   d.onclick = toggle;
   d.onkeydown = e => { if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); toggle(); } };
   return d;
+}
+function toggleRow(name) {
+  if (expanded.has(name)) expanded.delete(name); else expanded.add(name);
+  render();
+  for (const el of document.querySelectorAll('#mpLeaders .lb-row.data')) if (el.dataset.name === name) { el.focus({ preventScroll: true }); el.scrollIntoView({ block: 'nearest' }); break; }
+}
+// the first three places above the table: the medal, the name, the number of the chosen sort and a line of the others
+const MAIN = { kills: ['убийств', r => r.kills], kd: ['К/Д', r => (+r.kd).toFixed(2)], acc: ['точность', r => r.acc + ' %'], wins: ['побед', r => r.wins] };
+function podium(rows) {
+  const box = ui.podium; box.textContent = '';
+  box.hidden = rows.length < 3;   // a podium of one or two looks empty: the table alone says it
+  if (box.hidden) return;
+  const [label, val] = MAIN[sort];
+  for (const r of rows.slice(0, 3)) {
+    const c = document.createElement('button'); c.type = 'button'; c.className = 'lb-pod p' + r.rank + (r.me ? ' me' : '');
+    c.title = 'Показать в таблице: попадания в голову, серия, раунды, урон, время в игре';
+    const medal = document.createElement('span'); medal.className = 'lb-medal'; medal.textContent = r.rank;
+    const nm = document.createElement('span'); nm.className = 'lb-pod-name'; nm.textContent = r.name;
+    const v = document.createElement('b'); v.textContent = val(r);
+    const l = document.createElement('small'); l.textContent = label;
+    const rest = document.createElement('span'); rest.className = 'lb-pod-sub';
+    rest.textContent = [sort !== 'kills' && r.kills + ' уб.', sort !== 'kd' && 'К/Д ' + (+r.kd).toFixed(2), sort !== 'acc' && r.acc + ' %', sort !== 'wins' && r.wins + ' поб.'].filter(Boolean).join(' · ');
+    c.append(medal, nm, v, l, rest);
+    c.onclick = () => toggleRow(r.name);
+    box.append(c);
+  }
 }
 function detail(r) {
   const d = document.createElement('div'); d.className = 'lb-detail'; d.setAttribute('role', 'note');
@@ -101,6 +125,7 @@ function render() {
   const list = ui.list; list.textContent = ''; list.append(headRow());
   const q = ui.find.value.trim().toLowerCase();
   const rows = q ? data.rows.filter(r => r.name.toLowerCase().includes(q)) : data.rows;
+  podium(q ? [] : data.rows);
   if (!data.rows.length) list.append(note(emptyText()));
   else if (!rows.length) list.append(note('По запросу «' + ui.find.value.trim() + '» никого нет среди показанных строк.'));
   else rows.forEach((r, i) => { list.append(row(r, i)); if (expanded.has(r.name)) list.append(detail(r)); });
@@ -135,13 +160,13 @@ function skeleton() {
     for (const [k] of COLS) { const s = document.createElement('span'); s.className = 'c-' + k; d.append(s); }
     list.append(d);
   }
-  ui.me.hidden = true; ui.foot.textContent = 'Загружаю…';
+  ui.me.hidden = true; ui.podium.hidden = true; ui.foot.textContent = 'Загружаю…';
 }
 function showMsg(text, retry) {
   data = null; ui.list.textContent = '';
   const p = Object.assign(document.createElement('p'), { className: 'hint', textContent: text }); ui.list.append(p);
   if (retry) { const b = document.createElement('button'); b.className = 'btn'; b.type = 'button'; b.textContent = 'Повторить'; b.onclick = () => load(); ui.list.append(b); }
-  ui.me.hidden = true; ui.foot.textContent = '';
+  ui.me.hidden = true; ui.podium.hidden = true; ui.foot.textContent = '';
 }
 async function load(silent) {
   const url = getUrl(), mine = ++seq;
