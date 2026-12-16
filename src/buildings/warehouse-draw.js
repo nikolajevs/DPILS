@@ -7,6 +7,7 @@ import { flatRoof, wallQuad } from './walls.js';
 import { wallTopSet } from './roofs.js';
 import { WALL_T, edgeGaps, hallWalls, solidParts, whOpen } from './warehouses.mjs';
 import { floorAdd } from './wh-floor.js';
+import { lateInside } from './house-draw.js';
 
 /* ---------- the halls drawn hollow (the plan: src/buildings/warehouses.mjs) ----------
    buildings.js draws the facade of a hall as of any house, but leaves its openings out (edgeGaps); here the rest: the
@@ -56,22 +57,8 @@ function drawHall(plan, G, D, gb, h, b, fa) {
   }
   flatRoof(G.roof, [r], fy, FLOOR, 0, seed);
   ceiling(G.roof, r, yc, CEIL_C, seed);
-  // the floor markings: a yellow walkway line a metre in from the walls
-  const m0 = offsetRing(r, -1.0), m1 = offsetRing(r, -1.12);
-  for (let i = 0; i < n; i++) { const j = (i + 1) % n; polyA(D.plain, [[m0[2 * i], fy + 0.012, m0[2 * i + 1]], [m0[2 * j], fy + 0.012, m0[2 * j + 1]], [m1[2 * j], fy + 0.012, m1[2 * j + 1]], [m1[2 * i], fy + 0.012, m1[2 * i + 1]]], LINE_Y, 0, 1, 0); }
-  // the roof trusses across the short side every 6 m, purlins along it, a row of lamps under every other truss
-  const o = obb(r);
-  if (o) {
-    const vx = -o.uz, vz = o.ux, nt = Math.max(1, Math.floor(o.a * 2 / 6)), yb0 = yc - 0.55;
-    for (let k = 0; k < nt; k++) {
-      const u = (k - (nt - 1) / 2) * 6, cx = o.cx + o.ux * u, cz = o.cz + o.uz * u;
-      box(D.plain, cx, cz, vx, vz, o.b - 0.05, 0.08, yb0, yb0 + 0.18, STEEL);   // the bottom chord
-      const ns = Math.max(1, Math.round(o.b / 2));
-      for (let q = -ns; q <= ns; q++) { const v = q * (o.b - 0.2) / ns; box(D.plain, cx + vx * v, cz + vz * v, o.ux, o.uz, 0.05, 0.05, yb0 + 0.18, yc, STEEL); }
-      if (k % 2 === 0) for (const v of o.b > 8 ? [-o.b / 3, o.b / 3] : [0]) box(D.plain, cx + vx * v + o.ux * 0.6, cz + vz * v + o.uz * 0.6, vx, vz, 0.6, 0.12, yb0 - 0.12, yb0 - 0.02, LAMP);
-    }
-    for (const v of [-o.b * 0.5, 0, o.b * 0.5]) box(D.plain, o.cx + vx * v, o.cz + vz * v, o.ux, o.uz, o.a - 0.05, 0.06, yc - 0.14, yc, STEEL, false);
-  }
+  // the inside (the walkway line, the trusses and the lamps, the props) is drawn near the eye only (house-draw.js lateInside)
+  { let mx = 0, mz = 0; for (let i = 0; i < n; i++) { mx += r[2 * i] / n; mz += r[2 * i + 1] / n; } lateInside(mx, mz, B => hallInside(plan, B, fy, yc)); }
   // the reveals of the openings: the jambs and the head, the shutter rolled up over a gate
   for (const d of plan.doors) {
     const top = fy + d.ht, P = (s, v, y) => [d.x + d.tx * s + d.nx * v, y, d.z + d.tz * s + d.nz * v], W = d.w / 2;
@@ -88,35 +75,60 @@ function drawHall(plan, G, D, gb, h, b, fa) {
       box(D.plain, d.x + d.nx * 0.2, d.z + d.nz * 0.2, d.tx, d.tz, 0.15, 0.1, top + 0.12, top + 0.27, LAMP);
     }
   }
-  // the props
-  for (let k = 0; k < plan.props.length; k++) {
-    const p = plan.props[k], { cx, cz, ux, uz, ha, hb: hw, ht } = p, seed = (plan.id * 31 + k) >>> 0, R = q => ((Math.sin(seed * 12.9898 + q * 78.233) * 43758.5453) % 1 + 1) % 1;
-    if (p.kind === 0) {   // a rack: two end frames, the shelves on orange beams, cargo on all but the top one
-      for (const s of [-1, 1]) box(D.plain, cx + ux * s * (ha - 0.05), cz + uz * s * (ha - 0.05), ux, uz, 0.05, hw, fy, fy + ht, RACK);
-      const lv = Math.max(2, Math.round(ht / 1.1));
-      for (let l = 0; l <= lv; l++) {
-        const y = fy + 0.12 + (ht - 0.18) * l / lv;
-        box(D.plain, cx, cz, ux, uz, ha - 0.1, hw, y, y + 0.06, BEAM);
-        if (l < lv) for (let c = 0; c < 3; c++) { if (R(l * 5 + c) < 0.25) continue; const u = (c - 1) * (ha - 0.1) * 0.66, bh = Math.min(0.85, (ht - 0.18) / lv - 0.15) * (0.6 + R(l * 7 + c) * 0.4);
-          box(D.plain, cx + ux * u, cz + uz * u, ux, uz, (ha - 0.1) * 0.3, hw - 0.04, y + 0.06, y + 0.17, PALLET, false);
-          box(D.plain, cx + ux * u, cz + uz * u, ux, uz, (ha - 0.1) * 0.28, hw - 0.08, y + 0.17, y + 0.17 + bh, CARGO[Math.floor(R(l * 3 + c + 9) * 4)]); }
-      }
-    } else if (p.kind === 1) {   // a stack of crates, each layer a little turned
-      const layers = Math.round(ht / 0.55), kc = R(40), base = kc < 0.6 ? WOOD : kc < 0.82 ? BLUE : GREY_C;   // timber crates, plastic boxes or steel bins
-      for (let l = 0; l < layers; l++) { const a = (R(l) - 0.5) * 0.12, cu = Math.cos(a), su = Math.sin(a), y = fy + l * 0.55, wu = ux * cu - uz * su, wz = uz * cu + ux * su, c = sh(base, 0.88 + R(l + 3) * 0.24), hh = hw - 0.02 * l;
-        box(D.plain, cx, cz, wu, wz, ha - 0.02 * l, hh, y, y + 0.53, c);
-        if (base === WOOD) for (const v of [-1, 1]) box(D.plain, cx - wz * v * (hh + 0.012), cz + wu * v * (hh + 0.012), wu, wz, ha - 0.02 * l - 0.04, 0.012, y + 0.22, y + 0.31, sh(c, 0.7), false); }   // a batten round its middle
-    } else {   // pallets of sacks
-      box(D.plain, cx, cz, ux, uz, ha, hw, fy, fy + 0.15, PALLET, false);
-      box(D.plain, cx, cz, ux, uz, ha - 0.05, hw - 0.05, fy + 0.15, fy + ht, SACK);
-    }
-    // the walk: a prop is a wall up to its top (a body jumps onto it, roofs.js roofLift stands it there)
+  // the walk: a prop is a wall up to its top (a body jumps onto it, roofs.js roofLift stands it there)
+  for (const p of plan.props) {
+    const { cx, cz, ux, uz, ha, hb: hw, ht } = p;
     const vx = -uz, vz = ux, c0 = COL.s.length / 6, Q = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, s]) => [cx + ux * a * ha + vx * s * hw, cz + uz * a * ha + vz * s * hw]);
     for (let q = 0; q < 4; q++) { const A = Q[q], B = Q[(q + 1) % 4]; COL.add(A[0], A[1], B[0], B[1], 0, 0); }
     wallTopSet(c0, COL.s.length / 6, fa + ht);
   }
   b.wh = whOpen(plan, fa, h - fy);
   floorAdd(plan.inner, fa, plan.doors, fy, gb);
+}
+
+// the inside of a hall, into B (a cell of the insides, built near the eye): the walkway line a metre in from the walls,
+// the roof trusses with their lamps, the racks, the crates and the sacks
+function hallInside(plan, B, fy, yc) {
+  const r = plan.inner, n = r.length >> 1;
+  // the floor markings: a yellow walkway line a metre in from the walls
+  const m0 = offsetRing(r, -1.0), m1 = offsetRing(r, -1.12);
+  for (let i = 0; i < n; i++) { const j = (i + 1) % n; polyA(B, [[m0[2 * i], fy + 0.012, m0[2 * i + 1]], [m0[2 * j], fy + 0.012, m0[2 * j + 1]], [m1[2 * j], fy + 0.012, m1[2 * j + 1]], [m1[2 * i], fy + 0.012, m1[2 * i + 1]]], LINE_Y, 0, 1, 0); }
+  // the roof trusses across the short side every 6 m, purlins along it, a row of lamps under every other truss
+  const o = obb(r);
+  if (o) {
+    const vx = -o.uz, vz = o.ux, nt = Math.max(1, Math.floor(o.a * 2 / 6)), yb0 = yc - 0.55;
+    for (let k = 0; k < nt; k++) {
+      const u = (k - (nt - 1) / 2) * 6, cx = o.cx + o.ux * u, cz = o.cz + o.uz * u;
+      box(B, cx, cz, vx, vz, o.b - 0.05, 0.08, yb0, yb0 + 0.18, STEEL);   // the bottom chord
+      const ns = Math.max(1, Math.round(o.b / 2));
+      for (let q = -ns; q <= ns; q++) { const v = q * (o.b - 0.2) / ns; box(B, cx + vx * v, cz + vz * v, o.ux, o.uz, 0.05, 0.05, yb0 + 0.18, yc, STEEL); }
+      if (k % 2 === 0) for (const v of o.b > 8 ? [-o.b / 3, o.b / 3] : [0]) box(B, cx + vx * v + o.ux * 0.6, cz + vz * v + o.uz * 0.6, vx, vz, 0.6, 0.12, yb0 - 0.12, yb0 - 0.02, LAMP);
+    }
+    for (const v of [-o.b * 0.5, 0, o.b * 0.5]) box(B, o.cx + vx * v, o.cz + vz * v, o.ux, o.uz, o.a - 0.05, 0.06, yc - 0.14, yc, STEEL, false);
+  }
+  // the props
+  for (let k = 0; k < plan.props.length; k++) {
+    const p = plan.props[k], { cx, cz, ux, uz, ha, hb: hw, ht } = p, seed = (plan.id * 31 + k) >>> 0, R = q => ((Math.sin(seed * 12.9898 + q * 78.233) * 43758.5453) % 1 + 1) % 1;
+    if (p.kind === 0) {   // a rack: two end frames, the shelves on orange beams, cargo on all but the top one
+      for (const s of [-1, 1]) box(B, cx + ux * s * (ha - 0.05), cz + uz * s * (ha - 0.05), ux, uz, 0.05, hw, fy, fy + ht, RACK);
+      const lv = Math.max(2, Math.round(ht / 1.1));
+      for (let l = 0; l <= lv; l++) {
+        const y = fy + 0.12 + (ht - 0.18) * l / lv;
+        box(B, cx, cz, ux, uz, ha - 0.1, hw, y, y + 0.06, BEAM);
+        if (l < lv) for (let c = 0; c < 3; c++) { if (R(l * 5 + c) < 0.25) continue; const u = (c - 1) * (ha - 0.1) * 0.66, bh = Math.min(0.85, (ht - 0.18) / lv - 0.15) * (0.6 + R(l * 7 + c) * 0.4);
+          box(B, cx + ux * u, cz + uz * u, ux, uz, (ha - 0.1) * 0.3, hw - 0.04, y + 0.06, y + 0.17, PALLET, false);
+          box(B, cx + ux * u, cz + uz * u, ux, uz, (ha - 0.1) * 0.28, hw - 0.08, y + 0.17, y + 0.17 + bh, CARGO[Math.floor(R(l * 3 + c + 9) * 4)]); }
+      }
+    } else if (p.kind === 1) {   // a stack of crates, each layer a little turned
+      const layers = Math.round(ht / 0.55), kc = R(40), base = kc < 0.6 ? WOOD : kc < 0.82 ? BLUE : GREY_C;   // timber crates, plastic boxes or steel bins
+      for (let l = 0; l < layers; l++) { const a = (R(l) - 0.5) * 0.12, cu = Math.cos(a), su = Math.sin(a), y = fy + l * 0.55, wu = ux * cu - uz * su, wz = uz * cu + ux * su, c = sh(base, 0.88 + R(l + 3) * 0.24), hh = hw - 0.02 * l;
+        box(B, cx, cz, wu, wz, ha - 0.02 * l, hh, y, y + 0.53, c);
+        if (base === WOOD) for (const v of [-1, 1]) box(B, cx - wz * v * (hh + 0.012), cz + wu * v * (hh + 0.012), wu, wz, ha - 0.02 * l - 0.04, 0.012, y + 0.22, y + 0.31, sh(c, 0.7), false); }   // a batten round its middle
+    } else {   // pallets of sacks
+      box(B, cx, cz, ux, uz, ha, hw, fy, fy + 0.15, PALLET, false);
+      box(B, cx, cz, ux, uz, ha - 0.05, hw - 0.05, fy + 0.15, fy + ht, SACK);
+    }
+  }
 }
 
 export { drawHall, floorLevel, hallCollision };
