@@ -26,7 +26,13 @@ const RISE_B = 0.68, CAGE_W = 1.1, LANDING = 1.25, runB = fh => fh / RISE_B;
 // the plinth and the bay of the styles (src/world/palette.js PLINTH_H, BAY): the page draws the facade by them
 const PLINTH_H = [0.9, 0.8, 0.6, 0.7, 0.45, 0.5, 0.3, 0.15], BAY = [3.6, 3.4, 3.1, 3.2, 3.4, 3.0, 6.0, 4.0];
 // the cadastre ids a landmark, a school, a shop or a standard block draws its own way (the page warns of each)
-const HSKIP = new Set([4, 74, 87, 94, 100, 110, 119, 137, 150, 153, 159, 161, 179, 180, 183, 185, 189, 195, 289, 498, 591, 987, 1012, 1267, 1269, 1447, 1710, 2317, 3367, 4355, 4368, 4394, 4695, 4725]);
+const HSKIP = new Set([
+  4, 74, 87, 94, 100, 110, 119, 137, 150, 153, 159, 161, 179, 180, 183, 185, 189, 195, 206, 224, 229, 236, 244,
+  269, 281, 289, 310, 311, 497, 498, 591, 593, 604, 608, 671, 752, 987, 1000, 1012, 1164, 1169, 1178, 1206, 1233,
+  1235, 1237, 1267, 1269, 1447, 1477, 1710, 1802, 1803, 2317, 2446, 2848, 3034, 3310, 3367, 3408, 4355, 4368,
+  4394, 4695, 4725, 4797, 4935, 5026, 5027, 5029, 5030, 5206, 5220, 5349, 6015, 6017, 6222, 9078, 9583, 9598,
+  9599, 9600, 9605, 9606, 9608, 9624, 9638, 9643, 9645, 9646, 9655, 9663, 17794
+]);
 
 // a block of Ķīmija (src/buildings/series.js kimOf: drawn from kimija.mjs as photographed, not hollow)
 let KIMG = null;
