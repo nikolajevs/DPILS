@@ -249,7 +249,7 @@ function furnish(id, o, inner, doors, wins, floors, fh, yb, block, shop = false,
   }
   // the partitions: a wall across (its doorway on the side away from the stairs), a wall along in the other room
   const parts = [], walls = [];   // walls: [u0, v0, u1, v1] in the frame, each with its doorway
-  const wall = (u0, v0, u1, v1, dc, f0 = 0) => walls.push({ u0, v0, u1, v1, dc, f0 });   // f0: the lowest storey it stands on
+  const wall = (u0, v0, u1, v1, dc, f0 = 0, cg = false) => walls.push({ u0, v0, u1, v1, dc, f0, cg });   // f0: the lowest storey it stands on, cg: a wall of a stair cage, a point inside the cage
   const flights = [], holes = [], rails = [], cages = [];
   for (let j = 0; j < floors; j++) holes.push([]);
   if (block) {
@@ -266,7 +266,7 @@ function furnish(id, o, inner, doors, wins, floors, fh, yb, block, shop = false,
         holes[k + 1].push(ring); rails.push({ r: [...toXZ(o, du, vc - hr), ...toXZ(o, du, vc + hr)], y: (k + 1) * fh }, { r: [...toXZ(o, du, vc - dir * hr), ...toXZ(o, du + lane * CAGE_W, vc - dir * hr)], y: (k + 1) * fh });   // and across the hole at the foot of the flight under it
       }
       const dc = vf + sd * LANDING / 2;
-      for (const s of [-1, 1]) wall(du + s * (CAGE_W + 0.06), Math.min(vn, vf) - 0.05, du + s * (CAGE_W + 0.06), Math.max(vn, vf) + 0.05, dc, shop ? 1 : 0);   // a shop: the stairs stand in its hall
+      for (const s of [-1, 1]) wall(du + s * (CAGE_W + 0.06), Math.min(vn, vf) - 0.05, du + s * (CAGE_W + 0.06), Math.max(vn, vf) + 0.05, dc, shop ? 1 : 0, toXZ(o, du, vc));   // a shop: the stairs stand in its hall
     }
     // the rooms: a wall across every 6 m or so between the cages and the ends, its doorway anywhere along it
     const busy = cages.map(u => [u - CAGE_W - 1.6, u + CAGE_W + 1.6]).sort((p, q) => p[0] - q[0]), spans = []; let s0 = -a;
@@ -306,7 +306,7 @@ function furnish(id, o, inner, doors, wins, floors, fh, yb, block, shop = false,
       const y0 = f * fh, y1 = f === floors - 1 ? floors * fh - 0.2 : (f + 1) * fh - SLAB;
       for (const [p0, p1, z0] of c < -1e8 ? [[s0, s1, y0]] : [[s0, c - dw, y0], [c + dw, s1, y0], [c - dw, c + dw, y0 + DOOR.h]]) {
         if (p1 - p0 < 0.05 || z0 >= y1) continue; const [cx, cz] = P((p0 + p1) / 2);
-        parts.push({ cx, cz, ux: ax, uz: az, ha: (p1 - p0) / 2, hb: 0.06, y0: z0, y1, door: z0 > y0 });
+        parts.push({ cx, cz, ux: ax, uz: az, ha: (p1 - p0) / 2, hb: 0.06, y0: z0, y1, door: z0 > y0, cg: w.cg });
       }
     }
     }
