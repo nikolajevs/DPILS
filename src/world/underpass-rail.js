@@ -80,7 +80,9 @@ function swPatch() {
     d[j * nx + i] = Math.min(0, t - H);
   }
   RP.sw = { level: Rb, cross: [cx, cz] };
-  return { x0, z0, s: 1, nx, nz, d };
+  // top: the depth grid of the city over the patch too (src/world/ground.js). Its own 2 m grid lay 6 m under the top of
+  // the embankment by the abutment, and from the track Lielā iela below showed through the ballast and the grass
+  return { x0, z0, s: 1, nx, nz, d, top: true };
 }
 
 // the north-east end: the embankment at the head of the bridge

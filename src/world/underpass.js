@@ -6,6 +6,7 @@ import { lmBar } from '../landmarks/helpers.js';
 import { VB, vbLocal, vbP, vbY } from './bridge-vienibas.js';
 import { COL } from './data.js';
 import { terrainH } from './terrain.js';   // a cycle: used at run time only
+import { walkSlab } from './walkgrid.js';
 
 /* ---------- Daugavas iela under the north end of Vienības tilts ----------
    At the bridge Daugavas iela splits: one carriageway climbs onto the dam to the teardrop junction at the end of the
@@ -24,15 +25,28 @@ import { terrainH } from './terrain.js';   // a cycle: used at run time only
    Frame of the street: s along the way from its west end, d across it (positive towards the river). */
 const UP = { ok: false, L: 0, X: null, Z: null, TX: null, TZ: null, h: null, w: null, nw: null, sc: 0, sbC: 0, gap: [0, 0], D1: 0, h0: 0, NW: 4.3, SW: 4.3, bb: [0, 0, 0, 0] };
 const STEP = 2;
+// the step of the fine patch of the terrain; the street's level goes on MG under the faces of the gabions and the walls,
+// the gabions are TW deep under a flat top (upPatch)
+const PS = 0.5, MG = 0.75, TW = 1.5;
+const WING = 3.5;   // how far the wall under the end of the deck runs on beside it, holding the level of the junction
 const fss = t => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
 // the height of the bridge deck at s along it (above the reference, like terrainH), with the end raised to the junction
 const upDeck = sb => UP.h0 + (UP.D1 - UP.h0) * Math.max(0, Math.min(1, sb / VB.L)) + vbY(sb);
-// the nearest point of the street: s along it, d across (positive towards the river), and its sample index
+// the nearest point of the street: s along it, d across (positive towards the river). A piece is STEP long, so one
+// whose start lies farther than the best distance + STEP cannot be nearer: checked first, from the piece found last
+// (the next point asked is mostly beside the last one), it spares the full test for nearly all of them — the patch
+// asks this for each of its 225 000 nodes
+let upHint = 0;
 function upLocal(x, z) {
-  let bd = 1e9, bs = 0, bdd = 0; const n = UP.X.length;
-  for (let i = 0; i < n - 1; i++) { const x1 = UP.X[i], z1 = UP.Z[i], dx = UP.X[i + 1] - x1, dz = UP.Z[i + 1] - z1, l2 = dx * dx + dz * dz || 1e-9, t = Math.max(0, Math.min(1, ((x - x1) * dx + (z - z1) * dz) / l2)), px = x1 + dx * t, pz = z1 + dz * t, d = Math.hypot(x - px, z - pz);
-    if (d < bd) { bd = d; bs = (i + t) * STEP; const l = Math.sqrt(l2); bdd = ((x - px) * -dz + (z - pz) * dx) / l; } }
-  return [Math.min(bs, UP.L), bdd];
+  const X = UP.X, Z = UP.Z, n = X.length;
+  let bd = 1e9, bi = -1, bt = 0;
+  const seg = i => { const x1 = X[i], z1 = Z[i], dx = X[i + 1] - x1, dz = Z[i + 1] - z1, l2 = dx * dx + dz * dz || 1e-9, t = Math.max(0, Math.min(1, ((x - x1) * dx + (z - z1) * dz) / l2)), d = Math.hypot(x - x1 - dx * t, z - z1 - dz * t);
+    if (d < bd || d === bd && i < bi) { bd = d; bi = i; bt = t; } };   // the first of equals, as a plain scan from the start
+  seg(Math.min(upHint, n - 2));
+  for (let i = 0; i < n - 1; i++) { const ex = x - X[i], ez = z - Z[i], r = bd + STEP; if (ex * ex + ez * ez > r * r) continue; seg(i); }
+  upHint = bi;
+  const x1 = X[bi], z1 = Z[bi], dx = X[bi + 1] - x1, dz = Z[bi + 1] - z1, px = x1 + dx * bt, pz = z1 + dz * bt;
+  return [Math.min((bi + bt) * STEP, UP.L), ((x - px) * -dz + (z - pz) * dx) / (Math.sqrt(dx * dx + dz * dz) || 1e-9)];
 }
 const upW = s => { const k = Math.max(0, Math.min(UP.w.length - 1.001, s / STEP)), i = Math.floor(k), f = k - i; return UP.w[i] + (UP.w[Math.min(UP.w.length - 1, i + 1)] - UP.w[i]) * f; };
 const upNW = s => { const k = Math.max(0, Math.min(UP.nw.length - 1.001, s / STEP)), i = Math.floor(k), f = k - i; return UP.nw[i] + (UP.nw[Math.min(UP.nw.length - 1, i + 1)] - UP.nw[i]) * f; };
@@ -73,32 +87,47 @@ function upPatch() {
      bridge, a strip and an invisible wall in the street. Roads well above or below (the ramps of the junction) keep it. */
   const oth = []; for (const l of C.l) { if (l[0] > 5 || l[3]) continue; const p = dec(l[2]); if (p === way || p.length === way.length && p.every((v, i) => v === way[i])) continue; oth.push(p); }
   UP.w = new Float32Array(M); UP.nw = new Float32Array(M).fill(UP.NW);
-  for (let k = 0; k < M; k++) { let bd = 1e9, bx = 0, bz = 0;
+  for (let k = 0; k < M; k++) { let bd = 1e9, bx = 0, bz = 0, nw = UP.NW;
     for (const p of oth) for (let i = 0; i + 3 < p.length; i += 2) { const x1 = p[i], z1 = p[i + 1], dx = p[i + 2] - x1, dz = p[i + 3] - z1; if (Math.min(Math.abs(x1 - X[k]), Math.abs(x1 + dx - X[k])) > 60 + Math.abs(dx)) continue;
-      const l2 = dx * dx + dz * dz || 1e-9, t = Math.max(0, Math.min(1, ((X[k] - x1) * dx + (Z[k] - z1) * dz) / l2)), d = Math.hypot(X[k] - x1 - dx * t, Z[k] - z1 - dz * t); if (d < bd) { bd = d; bx = x1 + dx * t; bz = z1 + dz * t; } }
+      const l2 = dx * dx + dz * dz || 1e-9, t = Math.max(0, Math.min(1, ((X[k] - x1) * dx + (Z[k] - z1) * dz) / l2)), px = x1 + dx * t, pz = z1 + dz * t, d = Math.hypot(X[k] - px, Z[k] - pz); if (d < bd) { bd = d; bx = px; bz = pz; }
+      /* the gabion on the dam side stands at the edge of another carriageway at the level of the street (half width
+         5.5 m) where that comes nearer than NW: it stood up to 1.5 m into its lane, a strip and an invisible wall across
+         the street; the lane below keeps 2.7 m. Not for the roads of the junction 5 m above, which start at the end of the
+         deck 6 m from the axis: there the street lost its north edge under the bridge, and its kerb, edge line and hatching
+         climbed the step to the deck (a kerb hanging down by the box, white wedges through the end of the deck) */
+      if (d - 5.8 < UP.NW) nw = Math.min(nw, UP.NW - (UP.NW - Math.max(2.7, d - 5.8)) * (1 - fss(Math.abs(terrainH(px, pz) - h[k]) - 1))); }
     UP.w[k] = bd < 30 ? Math.max(fss((bd - UP.NW - 8) / 6), fss(Math.abs(terrainH(bx, bz) - h[k]) - 1)) : 1;
-    // the gabion on the dam side stands at the edge of the other carriageway (half width 5.5 m) where that comes nearer than
-    // NW: it stood up to 1.5 m into its lane, a strip and an invisible wall across the street; the lane below keeps 2.7 m
-    if (bd < 30) UP.nw[k] = Math.min(UP.NW, Math.max(2.7, bd - 5.8)); }
-  // the patch: a 1 m grid over the street and 25 m round it
+    UP.nw[k] = nw; }
+  /* the patch: a 0.5 m grid over the street and 25 m round it. Between its nodes the ground is bilinear, so a step drawn
+     on it is a ramp as wide as a cell is across the step: on the 1 m grid up to 1.3 m. The street kept the edge of its
+     level only up to the faces of the gabions and the walls of the box, and the ground in front of them rose by half the
+     step (up to 2.5 m under the end of the deck): grass in saw teeth at the foot of the walls, the kerb and the hatching
+     of the street climbing them. Now the street keeps its level MG on under the faces, the gabion a flat top TW deep
+     (the slope begins behind it), so the ramp of 0.7 m between them is hidden in the gabion under its top and in the
+     walls of the box. */
   let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (let k = 0; k < M; k++) { x0 = Math.min(x0, X[k]); x1 = Math.max(x1, X[k]); z0 = Math.min(z0, Z[k]); z1 = Math.max(z1, Z[k]); }
   x0 = Math.floor(x0 - 25); z0 = Math.floor(z0 - 25); x1 = Math.ceil(x1 + 25); z1 = Math.ceil(z1 + 25);
-  const nx = x1 - x0 + 1, nz = z1 - z0 + 1, d = new Float32Array(nx * nz); UP.bb = [x0, z0, x1, z1]; UP.ok = true;
+  const nx = Math.round((x1 - x0) / PS) + 1, nz = Math.round((z1 - z0) / PS) + 1, d = new Float32Array(nx * nz); UP.bb = [x0, z0, x1, z1]; UP.ok = true;
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
-    const x = x0 + i, z = z0 + j, H = terrainH(x, z), [s, dd] = upLocal(x, z), [sb, db] = vbLocal(x, z), adb = Math.abs(db);
+    const x = x0 + i * PS, z = z0 + j * PS, H = terrainH(x, z), [s, dd] = upLocal(x, z), [sb, db] = vbLocal(x, z), adb = Math.abs(db);
     // the end of the bridge on the level of the junction, north of the street, fading out 25 m past it and 10 m beside it
     const wp = sb >= UP.gap[1] - 0.5 && sb <= VB.L + 25 && adb <= VB.HW + 12 ? (sb <= VB.L + 6 ? 1 : 1 - fss((sb - VB.L - 6) / 19)) * (adb <= VB.HW + 3 ? 1 : 1 - fss((adb - VB.HW - 3) / 10)) : 0;
     const He = H + Math.max(0, UP.D1 - H) * wp;
-    const wE = s <= 0 || s >= UP.L ? 0 : fss(Math.min(s, UP.L - s) / 10) * upW(s), hs = upH(s), under = (sb > VB.L - 40 && sb < VB.L + 0.5 && adb <= VB.HW + 0.5) || (sb >= UP.gap[1] - 0.5 && sb <= VB.L + 15 && adb <= VB.HW + 3);
+    const wE = s <= 0 || s >= UP.L ? 0 : fss(Math.min(s, UP.L - s) / 10) * upW(s), hs = upH(s), under = (sb > VB.L - 40 && sb < VB.L + 0.5 && adb <= VB.HW + 0.5) || (sb >= UP.gap[1] - 0.5 && sb <= VB.L + 15 && adb <= VB.HW + WING);
     // (the end of the bridge and the start of the ramps beyond it keep the level of the junction up to the wall of the box:
     // the gabion and its slope had cut it by up to a metre just past the end of the deck, which then stood in the air)
     let t;
     const nw = upNW(s);
-    if (dd >= -nw && dd <= UP.SW) t = hs;   // the street, level across
-    else { const e = dd < 0 ? -nw - dd : dd - UP.SW; t = under ? He : Math.min(He, hs + (dd < 0 ? 1.8 : 0.8) + e / 1.5); }   // gabion and slope above it; under the bridge its walls
+    if (dd >= -nw - MG && dd <= UP.SW + MG) t = hs;   // the street, level across, and on under the faces of the gabions and walls
+    else { const e = dd < 0 ? -nw - dd : dd - UP.SW; t = under ? He : Math.min(He, hs + (dd < 0 ? 1.8 : 0.8) + Math.max(0, e - TW) / 1.5);   // gabion and slope above it; under the bridge its walls
+      // past the end of the wing the level of the junction comes down 1 : 1.5 to the slope over the gabion, which holds it
+      // at the street: it dropped there in a cliff of 3 m, a face of grass across the slope beside the box
+      if (!under && dd < 0 && wp > 0) t = Math.max(t, Math.min(He, He - (adb - VB.HW - WING) / 1.5)); }
     d[j * nx + i] = (He - H) + (t - He) * wE;
   }
-  return { x0, z0, s: 1, nx, nz, d };
+  // top: the depth grid hugs the ground here too (src/world/ground.js); mt: the ground cut down to triangles of 0.5 m by
+  // the steps (1.5 m in the other patches: a triangle that big ran from the street up the step in front of the faces)
+  return { x0, z0, s: PS, nx, nz, d, top: true, mt: PS };
 }
 
 /* Things under the bridge: on the street in the box, not on the deck. A walker by the height it stands at (below the
@@ -128,6 +157,10 @@ const upNoLamp = (x, z) => { if (!UP.ok) return false; const [sb, db] = vbLocal(
 // no tree on the street, its gabions and slopes, nor in the box
 function upNoTree(x, z) { if (!UP.ok || x < UP.bb[0] || x > UP.bb[2] || z < UP.bb[1] || z > UP.bb[3]) return false; const [s, d] = upLocal(x, z); return s > 0 && s < UP.L && d > -UP.NW - 6 && d < UP.SW + 3; }
 
+/* A top over the step of the patch (a gabion's, a wing's of the box) is what one stands on there, not the ground in the
+   step under it: corners [x, y, z], y(x, z) the height of the top. */
+const capSlab = (P, y) => walkSlab(P.flatMap(p => [p[0], p[2]]), (x, z) => y(x, z) - terrainH(x, z));
+
 /* Draws the box under the bridge, the gabions along the street, guard rails above the drops, the clearance signs. */
 function lmUnderpass(K) {
   if (!UP.ok) return;
@@ -136,18 +169,23 @@ function lmUnderpass(K) {
   const at = (s, d, y) => { const k = Math.max(0, Math.min(UP.X.length - 1, Math.round(s / STEP))); return [UP.X[k] - UP.TZ[k] * d + UP.TX[k] * (s - k * STEP), y, UP.Z[k] + UP.TX[k] * d + UP.TZ[k] * (s - k * STEP)]; };
   const gnd = (s, d) => { const [x, , z] = at(s, d, 0); return terrainH(x, z); };
   const nrm = (s, sg) => { const k = Math.max(0, Math.min(UP.X.length - 1, Math.round(s / STEP))); return [-UP.TZ[k] * sg, 0, UP.TX[k] * sg]; };
-  const inBox = (s, d) => { const [x, , z] = at(s, d, 0), [sb, db] = vbLocal(x, z); return sb > VB.L - 40 && sb < VB.L + 0.5 && Math.abs(db) <= VB.HW + (d < 0 ? 3.6 : 0.6); };   // the wall under the end of the bridge has wings
-  // ---- gabions: baskets of stones in a wire mesh, 0.6 m thick, from the street (or the ground) up to the ground (or the street)
+  const inBox = (s, d) => { const [x, , z] = at(s, d, 0), [sb, db] = vbLocal(x, z); return sb > VB.L - 40 && sb < VB.L + 0.5 && Math.abs(db) <= VB.HW + (d < 0 ? WING : 0.6); };   // the wall under the end of the bridge has wings
+  // ---- gabions: baskets of stones in a wire mesh, TW deep, from the street (or the ground) up to the ground (or the street)
   for (const [dE, sg] of [[s => -upNW(s), -1], [() => UP.SW, 1]]) {
-    for (let s = 6; s < UP.L - 6; s += STEP) {
-      const s2 = Math.min(UP.L - 6, s + STEP), a = gnd(s, dE(s) - sg * 0.1), b = gnd(s2, dE(s2) - sg * 0.1);   // the street as the patch laid it
-      if (inBox(s, dE(s)) || inBox(s2, dE(s2))) continue;
-      const ga = gnd(s, dE(s) + sg * 0.9), gb = gnd(s2, dE(s2) + sg * 0.9);
+    for (let s0 = 6; s0 < UP.L - 6; s0 += STEP) {
+      // a piece that runs into the box ends where the box begins: the gabion takes over from the wing of its wall with no gap
+      let s = s0, s2 = Math.min(UP.L - 6, s0 + STEP); const i0 = inBox(s, dE(s)), i1 = inBox(s2, dE(s2));
+      if (i0 && i1) continue;
+      if (i0 !== i1) { let lo = s, hi = s2; for (let k = 0; k < 12; k++) { const m = (lo + hi) / 2; if (inBox(m, dE(m)) === i0) lo = m; else hi = m; } if (i0) s = hi; else s2 = lo; }
+      if (s2 - s < 0.05) continue;
+      const a = gnd(s, dE(s) - sg * 0.1), b = gnd(s2, dE(s2) - sg * 0.1);   // the street as the patch laid it
+      const ga = gnd(s, dE(s) + sg * (TW + 0.1)), gb = gnd(s2, dE(s2) + sg * (TW + 0.1));   // the ground behind the top (in front of that the patch steps up)
       const lo0 = Math.min(a, ga) - 0.2, lo1 = Math.min(b, gb) - 0.2, hi0 = Math.max(a, ga) + 0.1, hi1 = Math.max(b, gb) + 0.1;
       if (hi0 - lo0 < 0.55 && hi1 - lo1 < 0.55) continue;
       const fi = [at(s, dE(s), lo0), at(s2, dE(s2), lo1), at(s2, dE(s2), hi1), at(s, dE(s), hi0)], n = nrm(s, -sg);   // the face towards the street
       W2.q(fi[0], fi[1], fi[2], fi[3], n, [s / 0.9, lo0 / 0.9, s2 / 0.9, lo1 / 0.9, s2 / 0.9, hi1 / 0.9, s / 0.9, hi0 / 0.9], GAB);
-      polyA(G, [at(s, dE(s), hi0), at(s2, dE(s2), hi1), at(s2, dE(s2) + sg * 0.6, hi1), at(s, dE(s) + sg * 0.6, hi0)], sh(hb('#8a857b'), 1.05), 0, 1, 0);   // the top
+      polyA(G, [at(s, dE(s), hi0), at(s2, dE(s2), hi1), at(s2, dE(s2) + sg * TW, hi1), at(s, dE(s) + sg * TW, hi0)], sh(hb('#8a857b'), 1.05), 0, 1, 0);   // the top, over the step of the patch
+      capSlab([at(s, dE(s), 0), at(s2, dE(s2), 0), at(s2, dE(s2) + sg * TW, 0), at(s, dE(s) + sg * TW, 0)], (x, z) => hi0 + (hi1 - hi0) * Math.max(0, Math.min(1, (upLocal(x, z)[0] - s) / (s2 - s || 1))));
       for (const y of [1, 2]) if (lo0 + y < hi0 - 0.05) lmBar(G, at(s, dE(s) - sg * 0.02, lo0 + y), at(s2, dE(s2) - sg * 0.02, lo1 + y), 0.02, WIRE);   // the baskets, a metre high
       lmBar(G, at(s, dE(s) - sg * 0.02, lo0 + 0.2), at(s, dE(s) - sg * 0.02, hi0), 0.02, WIRE);
       const [ax, , az] = at(s, dE(s) + sg * 0.3, 0), [bx, , bz] = at(s2, dE(s2) + sg * 0.3, 0); COL.add(ax, az, bx, bz, 0.3, 0);
@@ -160,11 +198,18 @@ function lmUnderpass(K) {
   const [g0, g1] = UP.gap, deckP = (sb, db, y) => vbP(sb, db, y);
   for (const [sb, sg] of [[g0, -1], [g1, 1]]) {   // g0: the wall towards the river (facing north), g1: under the end of the bridge (facing south)
     const top = sb2 => upDeck(sb2) - 1.1, n = [VB.T[0] * -sg, 0, VB.T[1] * -sg];
-    const wd = VB.HW + (sg > 0 ? 3.5 : 0.5), gnd2 = (db) => { const Q = deckP(sb + sg * 0.8, db, 0); return terrainH(Q[0], Q[2]) + 0.1; };   // under the end of the bridge with wings beside it
+    const wd = VB.HW + (sg > 0 ? WING : 0.5), gnd2 = (db) => { const Q = deckP(sb + sg * (TW + 0.1), db, 0); return terrainH(Q[0], Q[2]) + 0.1; };   // under the end of the bridge with wings beside it, up to the ground behind the step of the patch
     for (let db = -wd; db < wd - 1e-6; db += 1) { const d2 = Math.min(wd, db + 1), A = deckP(sb, db, 0), B = deckP(sb, d2, 0);
       const ra = upH(upLocal(A[0], A[2])[0]) - 0.2, rb = upH(upLocal(B[0], B[2])[0]) - 0.2, ta = Math.abs(db) <= VB.HW ? top(sb) : gnd2(db), tb = Math.abs(d2) <= VB.HW ? top(sb) : gnd2(d2);
       polyA(G, [[A[0], ra, A[2]], [B[0], rb, B[2]], [B[0], Math.max(rb, tb), B[2]], [A[0], Math.max(ra, ta), A[2]]], sh(CONC, sg > 0 ? 0.97 : 1), n[0], 0, n[2]);
       COL.add(A[0], A[2], B[0], B[2], 0.2, 2); }   // tag 2: a wall under the deck, no obstacle for one walking on it
+    // the wings beside the deck on the side of the junction: a top TW deep over the step of the patch behind them (a groove
+    // in the grass there)
+    if (sg > 0) for (const sd of [-1, 1]) for (let u = VB.HW; u < wd - 1e-6; u += 1) { const u2 = Math.min(wd, u + 1), ya = gnd2(sd * u), yb = gnd2(sd * u2), P = deckP(sb, sd * u, 0);
+      if (ya < upH(upLocal(P[0], P[2])[0]) + 0.5) continue;
+      polyA(G, [deckP(sb, sd * u, ya), deckP(sb, sd * u2, yb), deckP(sb + sg * TW, sd * u2, yb), deckP(sb + sg * TW, sd * u, ya)], sh(CONC, 0.93), 0, 1, 0);
+      capSlab([deckP(sb, sd * u, 0), deckP(sb, sd * u2, 0), deckP(sb + sg * TW, sd * u2, 0), deckP(sb + sg * TW, sd * u, 0)], (x, z) => ya + (yb - ya) * Math.max(0, Math.min(1, (Math.abs(vbLocal(x, z)[1]) - u) / (u2 - u))));
+    }
     const A = deckP(sb, -VB.HW - 0.5, 0), B = deckP(sb, VB.HW + 0.5, 0), c0 = deckP(sb - sg * 0.6, -VB.HW - 0.5, 0), c1 = deckP(sb - sg * 0.6, VB.HW + 0.5, 0), y = top(sb);   // a ledge under the beam
     polyA(G, [[A[0], y, A[2]], [B[0], y, B[2]], [c1[0], y, c1[2]], [c0[0], y, c0[2]]], CONC2, 0, -1, 0);
   }
