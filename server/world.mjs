@@ -185,6 +185,10 @@ export function loadWorld() {
   const LT = glob('lidar-trees.js', 'LIDAR_TREES'), lt = LT && LT.n && LT.d ? Buffer.from(LT.d, 'base64') : null;
   let trunks = 0;
   if (lt) for (let k = 0; k + 5 < lt.length; k += 6) { const x = (lt[k] | lt[k + 1] << 8) / 5 - 6600, z = (lt[k + 2] | lt[k + 3] << 8) / 5 - 6600; yard.add(x, z, x, z, TRUNK_R, 0); trunks++; }
+  // the poles of the streets (poles.js, tools/poles.cjs: the page's lamps, signals, signs, tram-wire poles): round them, as a player is stopped by them
+  let poles = 0;
+  const PL = glob('poles.js', 'POLES') || [];
+  for (let k = 0; k + 2 < PL.length; k += 3) { yard.add(PL[k], PL[k + 1], PL[k], PL[k + 1], PL[k + 2], 0); poles++; }
   function walkable(x, z) {
     if (!phys.walkable(x, z)) return false;
     let free = true;
@@ -195,7 +199,7 @@ export function loadWorld() {
   }
   const LD = glob('ladders.js', 'LADDERS') || [], ladders = [];
   for (let i = 0; i + 7 < LD.length; i += 8) ladders.push({ x: LD[i], z: LD[i + 1], nx: LD[i + 2], nz: LD[i + 3], g: LD[i + 4], wt: LD[i + 5], yr: LD[i + 6], pitched: !!LD[i + 7] });
-  console.log(`world: ${B.length} buildings (${nHoles} courtyards and passages open, ${halls.size} hollow warehouses, ${homes.size} hollow homes), ${wpolys.length} waters, ${q.length} ground points${D ? ` and ${D.n} tiles of 1 m detail` : ''}, ${foliage.count} crowns, ${foliage.hedges} hedges, ${foliage.areas} green areas, ${ladders.length} ladders, ${yards} yard things, ${trunks} trunks, ${Date.now() - t0} ms`);
+  console.log(`world: ${B.length} buildings (${nHoles} courtyards and passages open, ${halls.size} hollow warehouses, ${homes.size} hollow homes), ${wpolys.length} waters, ${q.length} ground points${D ? ` and ${D.n} tiles of 1 m detail` : ''}, ${foliage.count} crowns, ${foliage.hedges} hedges, ${foliage.areas} green areas, ${ladders.length} ladders, ${yards} yard things, ${trunks} trunks, ${poles} poles, ${Date.now() - t0} ms`);
   // open water a bot may swim (bots.mjs): not a house, not a hall's wall
   const swimmable = (x, z) => waterAt(x, z) && !buildingAt(x, z);
   return { ...phys, walkable, swimmable, wallCross, navDoors, stairPosts, halls: plans.size, ground, floorAt, buildingAt, water, waterAt, waterDepth, foliage, ladders, count: B.length };
