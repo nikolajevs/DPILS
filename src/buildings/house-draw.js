@@ -47,12 +47,15 @@ function cut(L, y0, y1, holes) {
   return out;
 }
 
-// a box drawn and walked: a wall of COL round it up to its top, from its underside (an upper storey's)
+// a box drawn and walked: a wall of COL round it up to its top, from its underside (an upper storey's); a partition (no
+// thicker than 0.15 m) one wall of COL along its middle: the body keeps its radius off it all the same, and a house of
+// flats has hundreds of them
 function solid(B, cx, cz, ux, uz, ha, hw, y0, y1, col, fa, walk = true) {
   box(B, cx, cz, ux, uz, ha, hw, y0, y1, col);
   if (!walk || LOOK) return;
   const vx = -uz, vz = ux, Q = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, s]) => [cx + ux * a * ha + vx * s * hw, cz + uz * a * ha + vz * s * hw]), c0 = COL.s.length / 6;
-  for (let q = 0; q < 4; q++) { const A = Q[q], E = Q[(q + 1) % 4]; COL.add(A[0], A[1], E[0], E[1], 0, 0); }
+  if (hw <= 0.075) COL.add(cx - ux * ha, cz - uz * ha, cx + ux * ha, cz + uz * ha, hw, 0);
+  else for (let q = 0; q < 4; q++) { const A = Q[q], E = Q[(q + 1) % 4]; COL.add(A[0], A[1], E[0], E[1], 0, 0); }
   const c1 = COL.s.length / 6; wallTopSet(c0, c1, fa + y1);
   if (y0 > 0.3) for (let c = c0; c < c1; c++) wallBottomSet(c, fa + y0);
 }
@@ -166,7 +169,7 @@ function houseBody(plan, G, gb, b, fa, B) {
       for (const [a, e] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) box(B, cx + ux * a * (ha - 0.06) + vx * e * (hw - 0.06), cz + uz * a * (ha - 0.06) + vz * e * (hw - 0.06), ux, uz, 0.03, 0.03, y0, y0 + ht - 0.04, sh(col, 0.8), false);
       solidWalk(cx, cz, ux, uz, ha, hw, y0 - fy, ht, fa);
     } else if (f.kind === 4) {   // a bed: the frame, the mattress, the headboard at one end
-      const col = WOOD[Math.floor(c(3) * WOOD.length)], e = c(4) < 0.5 ? -1 : 1;
+      const col = WOOD[Math.floor(c(3) * WOOD.length)], e = f.head || (c(4) < 0.5 ? -1 : 1);
       solid(B, cx, cz, ux, uz, ha, hw, y0, y0 + 0.32, col, gb);
       box(B, cx, cz, ux, uz, ha - 0.04, hw - 0.04, y0 + 0.32, y0 + ht, LINEN);
       box(B, cx + ux * e * (ha - 0.04), cz + uz * e * (ha - 0.04), ux, uz, 0.04, hw, y0 + ht, y0 + 0.95, col);
@@ -237,7 +240,7 @@ function decor(plan, B, fy, band, R) {
       flat(e * ha * 0.15, -hw * 0.7, e * ha * 0.75, hw * 0.7, y0 + ht + 0.003, DARK);
       flat(-e * ha * 0.15, -hw * 0.6, -e * ha * 0.7, hw * 0.6, y0 + ht + 0.003, STEEL);
     } else if (f.kind === 4) {   // a pillow at the head of a bed, a blanket over the rest
-      const e = R(34 + f.cx * 3) < 0.5 ? -1 : 1;   // the end of its headboard (above)
+      const e = f.head || (R(34 + f.cx * 3) < 0.5 ? -1 : 1);   // the end of its headboard (above)
       box(B, ...at(e * (ha - 0.28), 0), ux, uz, 0.18, hw * 0.75, y0 + ht, y0 + ht + 0.1, WHITE);
       box(B, ...at(-e * 0.36, 0), ux, uz, ha - 0.4, hw + 0.01, y0 + ht - 0.15, y0 + ht + 0.02, FABRIC[Math.floor(c(12) * FABRIC.length)]);
     }
