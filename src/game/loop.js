@@ -11,6 +11,7 @@ import { camShake } from './nades.js';
 import { perfSample, perfTick } from './perf.js';
 import { updateTags, updateTransit } from '../transit/transit.js';
 import { lmTick } from '../landmarks/index.js';
+import { lazyTick } from '../landmarks/lazy-tiles.js';
 import { ladTick } from '../buildings/ladders.js';
 import { detailEye, sky, terrainH } from '../world/terrain.js';
 import { U, camera, renderer, scene } from '../render/renderer.js';
@@ -71,6 +72,7 @@ function frame(now, loop = true) {
   sky.position.copy(camera.position); detailEye(camera.position);   // the 1 m detail of the ground fades out far from the eye (src/world/terrain.js)
   updateSun();
   if ((STATE.lodTimer -= dt) <= 0) { STATE.lodTimer = 0.3; updateLod(); }
+  lazyTick();   // the yards and the fences near the eye, a few milliseconds a frame (src/landmarks/lazy-tiles.js)
   const gpuMeasure = STATE.started;   // GPU frame time (gputime.js): only while the HUD is live — during the build and the intro three streams textures, and the counter is hidden anyway
   if (gpuMeasure) gpuBegin();
   try { renderFrame(); } finally { if (gpuMeasure) gpuEnd(); }
