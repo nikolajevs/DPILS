@@ -8,6 +8,7 @@ import { archWallBlocks } from '../world/rigas-arch-profile.mjs';
 import { parkedAt, parkedPush } from '../landmarks/parking.js';
 import { staticCarPush } from '../world/cars.js';
 import { vehPush } from './veh-col.js';
+import { trunkPush } from './solids.js';
 import { headroom, roofLift, wallBottom, wallTop } from '../buildings/roofs.js';
 import { STAND, ladderGrab } from '../buildings/ladders.js';
 import { SET } from './settings.js';
@@ -54,7 +55,7 @@ function collide(feet, alt = feet) {
     if (alt >= wallTop(id) - 0.05) return;
     if (alt + 1.9 <= wallBottom(id)) return;   // the parapet of a bridge overhead
     const Rr = 0.45 + COL.s[id * 6 + 4]; if (d >= Rr || d < 1e-5) return; const k = (Rr - d) / d; P.x += (P.x - px) * k; P.z += (P.z - pz) * k;
-  }); if (!high) { parkedPush(P); staticCarPush(P); } vehPush(P, alt); }   // and the cars parked at this time of day and the standing ones, and the players' cars (veh-col.js)
+  }); if (!high) { parkedPush(P); staticCarPush(P); } vehPush(P, alt); trunkPush(P, alt); }   // and the cars parked at this time of day and the standing ones, the players' cars (veh-col.js), the tree trunks (solids.js)
 }
 // the ground under the body: the walk's own (sidewalks, steps, decks, ramparts — walkLift, prev the ground it stood on)
 // or the roof of a house that is not above the feet at alt (src/buildings/roofs.js); in a river or a pond its bed
