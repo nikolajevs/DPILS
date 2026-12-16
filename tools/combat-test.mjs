@@ -1752,6 +1752,30 @@ const treeBytes = list => { const b = new Uint8Array(list.length * 6); list.forE
   g.stop();
 }
 {
+  // a marksman goes up the stairs of a hollow block to a window (world.stairPosts), holds it, and comes down the same way
+  let clock = 1e6;
+  const path = [[10, 0, 0], [11.3, 0, 0.9], [12, 0, 0.9], [16, 0, 3.7], [16.6, 0, 3.7], [16.6, 1.1, 3.7], [12, 1.1, 3.7], [8, 1.1, 6.5], [7.4, 1.1, 6.5], [7.4, 3, 6.5], [6, 5, 6.5]];
+  const P = { L: { stairs: true, path, x: 8.7, z: 0, nx: -1, nz: 0, g: 0, yr: 6.5, wt: 6.5, spot: { x: 6, z: 5, yaw: 0 } }, bld: {} };
+  const w = { ...flatWorld(() => null), ladders: [], stairPosts: () => [P] };
+  const g = createGame({ world: w, area: { cx: 0, cz: 0, r: 300 }, now: () => clock, name: 'stairs' });
+  const bot = g.addBot('hard'); bot.bot.role = 2; bot.wep = 2; bot.x = -30; bot.z = 5; bot.y = 1.7; bot.protectUntil = 0;
+  let picked = false, climbing = 0, atWin = 0, down = false, maxFeet = 0;
+  for (let i = 0; i < 40 * 20; i++) {
+    clock += 50;
+    if (!bot.bot.lad && !picked) { bot.bot.path = null; bot.bot.routeAt = 0; withRandom(() => 0.05, () => g.stepBots(0.05)); } else g.stepBots(0.05);
+    const c = bot.bot.lad; if (c) picked = true;
+    const feet = bot.y - bot.eye; maxFeet = Math.max(maxFeet, feet);
+    if (c && c.ph === 'up' && feet > 0.5 && feet < 6.4) climbing++;
+    if (c && c.ph === 'roof') { if (Math.hypot(bot.x - 6, bot.z - 5) < 0.3 && Math.abs(feet - 6.5) < 0.05) atWin++; if (atWin === 100) c.until = clock; }
+    if (picked && !c && atWin) { down = true; break; }
+  }
+  ok(picked, 'a marksman out of the fight sets out for the stairs of a block');
+  ok(climbing > 20 && Math.abs(maxFeet - 6.5) < 0.05, 'it walks up the flights', `${climbing} ticks, feet up to ${maxFeet.toFixed(2)}`);
+  ok(atWin >= 100, 'it stands at the window of the storey', String(atWin));
+  ok(down && Math.hypot(bot.x - 10, bot.z) < 0.3 && Math.abs(bot.y - bot.eye) < 0.3 && bot.hp === 100, 'and walks down again to the door, unhurt', `${down} ${bot.x.toFixed(2)},${bot.z.toFixed(2)} feet ${(bot.y - bot.eye).toFixed(2)} hp ${bot.hp}`);
+  g.stop();
+}
+{
   // the RG-6: a hard bot fires it at a man on a roof, and at one gone behind a wall
   let clock = 1e6;
   const wall = { on: false }, house = (x, z) => (x > 10 && x < 40 && z > -12 && z < 12) ? { top: 12 } : (wall.on && x > 61 && x < 62 && z > -6 && z < 6) ? { top: 3 } : null;

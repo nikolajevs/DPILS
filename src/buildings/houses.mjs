@@ -258,11 +258,11 @@ function furnish(id, o, inner, doors, wins, floors, fh, yb, block, shop = false,
        right), the hole of each flight in the slab over it, a rail between the lanes; its walls open onto the back
        landing on every storey */
     const hr = runB(fh) / 2, hw = CAGE_W / 2 - 0.03;
-    if (floors > 1) for (const d of doors) {
+    if (floors > 1) for (let di = 0; di < doors.length; di++) { const d = doors[di];
       const [du, dv] = toUV(o, d.x, d.z), sd = dv > 0 ? 1 : -1, [vn, vf] = d.cv || [sd * b, -sd * b], vc = (vn + vf) / 2; cages.push(du);   // cv: its depth (in a wing, the wing's)
       for (let k = 0; k + 1 < floors; k++) {
         const lane = k % 2 ? 1 : -1, dir = k % 2 ? sd : -sd, [cx, cz] = toXZ(o, du + lane * CAGE_W / 2, vc), ux = -o.uz * dir, uz = o.ux * dir, ring = rect(cx, cz, ux, uz, hr, hw);
-        flights.push({ cx, cz, ux, uz, ha: hr, hb: hw, y0: k * fh, y1: (k + 1) * fh, ring, open: k === 0 ? [...toXZ(o, du, vc - hr), ...toXZ(o, du, vc + hr)] : null });
+        flights.push({ cx, cz, ux, uz, ha: hr, hb: hw, y0: k * fh, y1: (k + 1) * fh, ring, cage: di, k, open: k === 0 ? [...toXZ(o, du, vc - hr), ...toXZ(o, du, vc + hr)] : null });
         holes[k + 1].push(ring); rails.push({ r: [...toXZ(o, du, vc - hr), ...toXZ(o, du, vc + hr)], y: (k + 1) * fh }, { r: [...toXZ(o, du, vc - dir * hr), ...toXZ(o, du + lane * CAGE_W, vc - dir * hr)], y: (k + 1) * fh });   // and across the hole at the foot of the flight under it
       }
       const dc = vf + sd * LANDING / 2;
@@ -376,4 +376,4 @@ function houseWalls(plan, hallWalls) {
   return out;
 }
 
-export { HSKIP, SLAB, cellCol, h12, houseOpen, housePlans, houseWalls };
+export { CAGE_W, HSKIP, LANDING, SLAB, cellCol, h12, houseOpen, housePlans, houseWalls };
