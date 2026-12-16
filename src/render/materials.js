@@ -554,12 +554,12 @@ vec3 insideSurf(vec3 c, float s, float sd, vec2 p, float hy, float fw, inout flo
   if (s < 7.5) { vec2 q = p / 0.1; float jt = max(iJoint(q.x, 0.03, fw / 0.1), iJoint(q.y, 0.03, fw / 0.1)); rough = mix(0.22, 0.7, jt); return mix(c * (0.94 + 0.1 * h12(floor(q) + sd * 31.0)), vec3(0.42, 0.4, 0.37), jt); }   // floor tiles 10 cm
   if (s < 8.5) {   // the quarry tiles of a landing: 10 cm, a check of the brown and the buff, worn and dirty
     vec2 q = p / 0.1, cl = floor(q); float jt = max(iJoint(q.x, 0.03, fw / 0.1), iJoint(q.y, 0.03, fw / 0.1));
-    vec3 t = mix(c, vec3(0.5, 0.42, 0.3), mod(cl.x + cl.y + (fract(sd * 9.0) < 0.5 ? 0.0 : floor(cl.y / 3.0)), 2.0) * iNear(0.05, fw));
+    vec3 t = mix(c, vec3(0.34, 0.25, 0.15), mod(cl.x + cl.y + (fract(sd * 9.0) < 0.5 ? 0.0 : floor(cl.y / 3.0)), 2.0) * iNear(0.05, fw));
     t *= (0.9 + 0.14 * h12(cl + sd * 13.0)) * (0.82 + 0.18 * wvn(p * 1.3 + 4.0));
     rough = 0.62; return mix(t, vec3(0.16, 0.15, 0.14), jt);
   }
   if (s < 9.5) {   // terrazzo steps: chips of stone, light and dark, in grey cement, smooth-edged
-    float a = iNear(0.03, fw), w = 0.04 + fw * 20.0, n1 = wvn(p * 46.0 + sd * 7.0), n2 = wvn(p * 38.0 + 17.0);
+    float a = iNear(0.03, fw), w = 0.04 + fw * 20.0, n1 = wvn(p * 72.0 + sd * 7.0), n2 = wvn(p * 60.0 + 17.0);
     float lt = smoothstep(0.72, 0.72 + w, n1), dk = 1.0 - smoothstep(0.2 - w, 0.2, n2); rough = 0.5;
     return c * (0.92 + 0.1 * wvn(p * 3.0)) * mix(1.0, 1.0 + 0.32 * lt - 0.42 * dk, a); }
   if (s < 10.5) { rough = 0.55; return c; }   // the shade of a lamp (its glow: below)

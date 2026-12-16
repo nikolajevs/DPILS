@@ -18,7 +18,7 @@ const PAPER = ['#e3d6b8', '#cfdcc0', '#c9d6e3', '#e8cfc6', '#e9dfb0', '#d6cbe0',
 const KPAINT = ['#b7cfae', '#b4c8d6', '#e3d8a6', '#d9c7a4'].map(hb), OPAINT = ['#c9c3b2', '#b8c4be', '#c8bca4'].map(hb);
 const BTILE = ['#eef0ee', '#b9d2df', '#bfd9c6', '#e6d2c4'].map(hb), BFLOOR = ['#c8c2b8', '#a8b4b8', '#d2bfae'].map(hb);
 const PARQ = ['#a8794f', '#8f6a48', '#b58e62', '#9c7650', '#7f5a3e'].map(hb), LINO = ['#8a6a4a', '#7a7f68', '#9a8a70', '#6f6a62', '#a0604a'].map(hb);
-const QUARRY = ['#8a4f3a', '#7a5a46'].map(hb), CAGE_PAINT = ['#4f7a6a', '#5a7493', '#7a6a52', '#6f8a5a', '#8a5a4a'].map(hb);
+const QUARRY = ['#93593f', '#86604a'].map(hb), CAGE_PAINT = ['#4f7a6a', '#5a7493', '#7a6a52', '#6f8a5a', '#8a5a4a'].map(hb);
 const CEIL = hb('#ecebe6'), SHADE = hb('#f4ecd8'), SHOP_W = hb('#e4e1d8'), SHOP_F = hb('#b9b5ab'), INDUS_W = hb('#b4b0a8'), INDUS_F = hb('#8e8b85');
 const OUT = { lx: 0, ly: 0, lz: 0, seed: 0, occ: 0, tone: 0, ah: 0, al: 0, wd: 0, fl: 4, lh: 0 };
 
@@ -155,25 +155,25 @@ function roomsOf(plan, fy, fa, seed) {
   const rectOf = ring => { let u0 = 1e9, v0 = 1e9, u1 = -1e9, v1 = -1e9; for (let i = 0; i < ring.length; i += 2) { const [u, v] = toUV(ring[i], ring[i + 1]); u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); } return [u0, v0, u1, v1]; };
   const inn = [], n = plan.inner.length >> 1; for (let i = 0; i < n; i++) inn.push(toUV(plan.inner[2 * i], plan.inner[2 * i + 1]));
   // the floor and the ceiling of each storey, region by region (less those of a higher rank and the holes of the stairs);
-  // under them the whole floor, the whole ceiling a little farther, in the largest room's colours (whatever no room holds)
+  // under them, where the rooms leave a gap (a wing out of the frame), the whole floor, the whole ceiling a little farther
+  // in the largest room's colours
+  const area = Q => { let A = 0; for (let i = 0; i < Q.length; i++) { const a = Q[i], b = Q[(i + 1) % Q.length]; A += a[0] * b[1] - b[0] * a[1]; } return Math.abs(A) / 2; };
+  const innA = area(inn);
   const slabs = (B, band) => {
     for (let f = 0; f < F; f++) {
-      const yF = fy + f * fh, yC = band(f)[1], hF = (f === 0 ? plan.pits || [] : plan.holes[f]).map(rectOf), hC = f + 1 < F ? plan.holes[f + 1].map(rectOf) : [], done = [];
-      const big = byF[f].reduce((m, r) => !m || (r.q[2] - r.q[0]) * (r.q[3] - r.q[1]) > (m.q[2] - m.q[0]) * (m.q[3] - m.q[1]) ? r : m, null);
-      if (big) {
-        setRoom(B, big, big.floor[0]); flatPlain(B, [plan.inner, ...(f === 0 ? plan.pits || [] : plan.holes[f])], yF - 0.012, big.floor[1], false);
-        setRoom(B, big, S.wash); flatPlain(B, [plan.inner, ...(f + 1 < F ? plan.holes[f + 1] : [])], yC + 0.012, CEIL, true);
-      }
+      const yF = fy + f * fh, yC = band(f)[1], rF = f === 0 ? plan.pits || [] : plan.holes[f], rC = f + 1 < F ? plan.holes[f + 1] : [], hF = rF.map(rectOf), hC = rC.map(rectOf), done = [];
+      const pcs = [[], []], cov = [0, 0], holeA = hs => hs.reduce((A, q) => A + area(clipRect(inn, q)), 0);
       for (const r of byF[f]) {
-        for (const [hs, y, down, [s, c]] of [[hF, yF, false, r.floor], [hC, yC, true, r.ceil]]) {
-          setRoom(B, r, s);
-          for (const p of rectMinus(r.q, [...done, ...hs])) {
-            const Q = clipRect(inn, p); if (Q.length < 3) continue;
-            const ring = []; for (const [u, v] of Q) ring.push(...toXZ(u, v));
-            flatPlain(B, [ring], y, c, down);
-          }
-        }
+        [hF, hC].forEach((hs, k) => { for (const p of rectMinus(r.q, [...done, ...hs])) { const Q = clipRect(inn, p); if (Q.length < 3) continue; cov[k] += area(Q); pcs[k].push([r, Q]); } });
         done.push(r.q);
+      }
+      const big = byF[f].reduce((m, r) => !m || (r.q[2] - r.q[0]) * (r.q[3] - r.q[1]) > (m.q[2] - m.q[0]) * (m.q[3] - m.q[1]) ? r : m, null);
+      if (big && cov[0] < innA - holeA(hF) - 0.05) { setRoom(B, big, big.floor[0]); flatPlain(B, [plan.inner, ...rF], yF - 0.012, big.floor[1], false); }
+      if (big && cov[1] < innA - holeA(hC) - 0.05) { setRoom(B, big, S.wash); flatPlain(B, [plan.inner, ...rC], yC + 0.012, CEIL, true); }
+      for (const [k, y, down] of [[0, yF, false], [1, yC, true]]) for (const [r, Q] of pcs[k]) {
+        const [s, c] = down ? r.ceil : r.floor; setRoom(B, r, s);
+        const ring = []; for (const [u, v] of Q) ring.push(...toXZ(u, v));
+        flatPlain(B, [ring], y, c, down);
       }
     }
   };
