@@ -102,3 +102,13 @@ export function inSolid(c, pts) {
   }
   return false;
 }
+
+// the walker at P (radius 0.45 m, the feet at feet, absolute) out of the trunks he walked into (player.js collide)
+export function trunkPush(P, feet) {
+  trunksNear(P.x, P.z, 1, (tx, tz, R) => {
+    const dx = P.x - tx, dz = P.z - tz, d = Math.hypot(dx, dz), Rr = R + 0.45;
+    if (d >= Rr || d < 1e-5) return;
+    const y = terrainH(tx, tz) + fortTreeY(tx, tz); if (feet >= y + 3 || feet + 1.9 <= y) return;   // over the trunk (a roof, a bridge) or under it
+    P.x = tx + dx / d * Rr; P.z = tz + dz / d * Rr;
+  });
+}
