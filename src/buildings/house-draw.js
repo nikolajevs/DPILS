@@ -32,7 +32,7 @@ const FLOORS = ['#a8794f', '#8f6a48', '#b58e62', '#9c8a74', '#7f6a58'].map(hb), 
 const CRATE = ['#9b7a4c', '#86683f', '#6f7a5a', '#7c8a96'].map(hb), SHELF = hb('#9aa0a4'), GOODS = ['#c8423a', '#e0b23a', '#3d7fb8', '#5aa05a', '#e8e2d0', '#8a5a9a', '#d7763a'].map(hb);
 const CURTAIN = ['#e8dcc0', '#c9b48a', '#a85a4a', '#7d8f6e', '#d9c9d6', '#8c9fb5', '#efe8d8'].map(hb), RUG = ['#8a3a34', '#6a4a7a', '#3f5f7a', '#9a6a3a', '#5a6a4a'].map(hb), CAGE_PAINT = ['#4f7a6a', '#5a7493', '#7a6a52', '#6f8a5a', '#8a5a4a'].map(hb);
 const DARK = hb('#2b2c2e'), STEEL = hb('#b8bcbf'), MACHINE = ['#5f7f6a', '#6a7f8f', '#8f8a5a'].map(hb), LAMP = hb('#f3efe0'), PICT = ['#6f8fa8', '#c4a060', '#7f9a6a', '#a8705a', '#d8c8a0'].map(hb);
-const FABRIC = ['#6d7f94', '#8a5a4e', '#5f7a5e', '#9a8a6a', '#4f5868'].map(hb), WOOD = ['#8b6544', '#a07a52', '#6f5038', '#c2a37c'].map(hb), WHITE = hb('#e9e7e1'), LINEN = hb('#f1efe8');
+const FABRIC = ['#6d7f94', '#8a5a4e', '#5f7a5e', '#9a8a6a', '#4f5868'].map(hb), WOOD = ['#8b6544', '#a07a52', '#6f5038', '#c2a37c'].map(hb), WHITE = hb('#e9e7e1'), LINEN = hb('#f1efe8'), ENAMEL = hb('#cfd6d8');
 
 // the solid parts of the band [y0, y1] of a wall [0, L] round the rectangular holes [s0, s1, y0, y1]: quads [s0, s1, y0, y1]
 function cut(L, y0, y1, holes) {
@@ -184,6 +184,15 @@ function houseBody(plan, G, gb, b, fa, B) {
       const t = (c(41) - 0.5) * 0.5, cu = Math.cos(t), su = Math.sin(t), rx = ux * cu - uz * su, rz = uz * cu + ux * su;
       solid(B, cx, cz, rx, rz, ha * 0.8, hw * 0.8, y0 + 0.7, y0 + ht, sh(col, 0.92), gb);
       for (const y of [y0 + 0.18, y0 + 0.52]) box(B, cx, cz, ux, uz, ha + 0.01, hw + 0.01, y, y + 0.05, sh(col, 0.75), false);
+    } else if (f.kind === 9) {   // a bath: the enamel sides, the hollow in it a shade darker
+      solid(B, cx, cz, ux, uz, ha, hw, y0, y0 + ht, WHITE, gb);
+      box(B, cx, cz, ux, uz, ha - 0.07, hw - 0.07, y0 + ht, y0 + ht + 0.004, ENAMEL, false);
+    } else if (f.kind === 10) {   // a basin on its cabinet
+      solid(B, cx, cz, ux, uz, ha, hw, y0, y0 + ht - 0.12, WOOD[3], gb);
+      box(B, cx, cz, ux, uz, ha, hw, y0 + ht - 0.12, y0 + ht, WHITE);
+    } else if (f.kind === 11) {   // a toilet: the bowl, the cistern against the wall
+      solid(B, cx, cz, ux, uz, ha * 0.8, hw, y0, y0 + ht, WHITE, gb);
+      box(B, cx + vx * side * (hw - 0.09), cz + vz * side * (hw - 0.09), ux, uz, ha, 0.09, y0 + ht, y0 + 0.8, WHITE);
     } else {   // a kitchen cupboard (a lighter worktop), a chest of drawers, a wardrobe
       const col = f.kind === 2 ? WHITE : WOOD[Math.floor(c(5) * WOOD.length)];
       solid(B, cx, cz, ux, uz, ha, hw, y0, y0 + ht - (f.kind === 2 ? 0.04 : 0), col, gb);
@@ -235,6 +244,10 @@ function decor(plan, B, fy, band, R) {
       if (c(8) < 0.6) flat(-ha, -side * (hw + 0.2), ha, -side * (hw + 1.5), y0 + 0.012, RUG[Math.floor(c(9) * RUG.length)]);
     } else if (f.kind === 3 && c(10) < 0.45 && !plan.indus) {   // a television on a chest
       box(B, ...at(0, side * (hw - 0.12)), ux, uz, 0.3, 0.06, y0 + ht, y0 + ht + 0.36, DARK);
+    } else if (f.kind === 10) {   // the bowl of a basin, a mirror over it
+      flat(-ha * 0.7, -hw * 0.6, ha * 0.7, hw * 0.5, y0 + ht + 0.003, ENAMEL);
+      const [mx, mz] = at(0, side * (hw - 0.01)), P = (a, y) => [mx + ux * a, y, mz + uz * a];
+      polyA(B, [P(-0.22, y0 + 1.15), P(0.22, y0 + 1.15), P(0.22, y0 + 1.65), P(-0.22, y0 + 1.65)], STEEL, -vx * side, 0, -vz * side);
     } else if (f.kind === 2) {   // the hob and the sink on a kitchen worktop
       const e = c(11) < 0.5 ? -1 : 1;
       flat(e * ha * 0.15, -hw * 0.7, e * ha * 0.75, hw * 0.7, y0 + ht + 0.003, DARK);
