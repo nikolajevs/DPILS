@@ -25,7 +25,7 @@ const CELL = 100, NEAR = 150, BUILD = 200, DROP = 300;
 const CELLS = new Map(), LIST = [];
 let LOOK = false, SCENE = null, MAT = null;
 const SINK = { v: 0, ensure() {}, vert() { return 0; }, tri() {}, triUp() {}, triDown() {} };
-function cellOf(x, z) { const i = Math.floor(x / CELL), j = Math.floor(z / CELL), k = (i + 1000) * 4096 + j + 1000; let c = CELLS.get(k); if (!c) { CELLS.set(k, c = { x0: i * CELL, z0: j * CELL, homes: [], m: null }); LIST.push(c); } return c; }
+function cellOf(x, z) { const i = Math.floor(x / CELL), j = Math.floor(z / CELL), k = (i + 1000) * 4096 + j + 1000; let c = CELLS.get(k); if (!c) { CELLS.set(k, c = { x0: i * CELL, z0: j * CELL, fns: [], m: null }); LIST.push(c); } return c; }
 
 const PLASTER = ['#efe9dc', '#e6ddc8', '#dfe5e0', '#e9dcd2', '#dde3ea', '#f2efe6', '#d9e3d3'].map(hb), CEIL_C = hb('#f4f2ec'), REVEAL = hb('#e8e4da'), SILL = hb('#f6f5f1');
 const FLOORS = ['#a8794f', '#8f6a48', '#b58e62', '#9c8a74', '#7f6a58'].map(hb), STAIR_C = hb('#8a6440'), RAIL = hb('#5b4a3a'), LEAF = hb('#7a5536'), STEP_C = hb('#a8a49b');
@@ -62,7 +62,7 @@ function solid(B, cx, cz, ux, uz, ha, hw, y0, y1, col, fa, walk = true) {
    those of the plan are over the floor (fy over gb), its windows over gb. */
 function drawHouse(plan, G, gb, b, fa) {
   const inn = plan.inner, n = inn.length >> 1; let mx = 0, mz = 0; for (let i = 0; i < n; i++) { mx += inn[2 * i] / n; mz += inn[2 * i + 1] / n; }
-  cellOf(mx, mz).homes.push([plan, gb, fa]);
+  cellOf(mx, mz).fns.push(B => houseBody(plan, null, gb, null, fa, B));
   houseBody(plan, G, gb, b, fa, SINK);
 }
 // the house drawn into B (LOOK: its inside only, into the cell's builder) or walked (B = SINK: all but the inside)
@@ -256,11 +256,13 @@ function solidWalk(cx, cz, ux, uz, ha, hw, y0, ht, fa) {
 // the depth of the steps before a door with a floor fy over the ground (the walk's ramp: wh-floor.js)
 const stoop = fy => fy > 0.12 ? Math.max(0.3, Math.round(fy / 0.17) * 0.28) : 0.02;
 
+// what else is drawn only near, into the cell of (x, z): draw(B) draws it into B (the insides of the halls, warehouse-draw.js)
+function lateInside(x, z, draw) { cellOf(x, z).fns.push(draw); }
 // the cells are drawn later, near the eye (interiorLod): the scene and the material for them
 function finishInteriors(scene, mat) { SCENE = scene; MAT = mat; }
 function buildCell(c) {
   const B = new GB(false), gbc = STATE.GBC; STATE.GBC = null; LOOK = true;
-  try { for (const [plan, gb, fa] of c.homes) houseBody(plan, null, gb, null, fa, B); } finally { LOOK = false; STATE.GBC = gbc; }
+  try { for (const f of c.fns) f(B); } finally { LOOK = false; STATE.GBC = gbc; }
   const m = B.mesh(MAT); if (!m) return; m.castShadow = false; m.receiveShadow = true; m.visible = false; SCENE.add(m); c.m = m;
 }
 // the cells within NEAR of the eye (x, z; y its height over the ground) are drawn; within BUILD built (one a call, but
@@ -277,4 +279,4 @@ function interiorLod(x, z, y) {
 // the count of the cells built now (a check of the tools)
 const interiorCells = () => LIST.filter(c => c.m).length;
 
-export { drawHouse, finishInteriors, interiorCells, interiorLod };
+export { drawHouse, finishInteriors, interiorCells, interiorLod, lateInside };
