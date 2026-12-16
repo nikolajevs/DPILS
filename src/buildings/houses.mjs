@@ -27,7 +27,7 @@ const RISE_B = 0.68, CAGE_W = 1.1, LANDING = 1.25, runB = fh => fh / RISE_B;
 const PLINTH_H = [0.9, 0.8, 0.6, 0.7, 0.45, 0.5, 0.3, 0.15], BAY = [3.6, 3.4, 3.1, 3.2, 3.4, 3.0, 6.0, 4.0];
 // the cadastre ids a landmark, a school, a shop or a standard block draws its own way (the page warns of each)
 const HSKIP = new Set([
-  4, 10, 11, 62, 74, 87, 90, 94, 100, 102, 110, 119, 137, 150, 153, 159, 161, 166, 179, 180, 183, 185, 187, 189,
+  4, 10, 11, 62, 74, 90, 102, 137, 150, 161, 166, 179, 180, 183, 185, 187, 189,
   195, 206, 224, 229, 236, 244, 250, 251, 269, 272, 277, 281, 285, 289, 310, 311, 497, 498, 505, 591, 593, 604,
   608, 671, 728, 752, 987, 1000, 1012, 1142, 1164, 1169, 1178, 1206, 1233, 1235, 1237, 1267, 1269, 1447, 1477,
   1710, 1739, 1802, 1803, 1848, 2317, 2346, 2443, 2446, 2848, 3034, 3310, 3367, 3408, 3712, 4067, 4347, 4355,
@@ -43,6 +43,20 @@ function kimOf(outer) {
   const n = outer.length >> 1; let x = 0, z = 0; for (let i = 0; i < n; i++) { x += outer[2 * i] / n; z += outer[2 * i + 1] / n; }
   for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const r of KIMG.get((Math.floor(x / 20) + i) * 100000 + Math.floor(z / 20) + j) || []) if (Math.hypot(r[0] - x, r[1] - z) < 3) return r[3];
   return null;
+}
+/* A block of Ķīmija (series.js kimBuild draws it): hollow as a standard block of the series kimBuild picks, when it is one
+   rectangle and its entrances' side is known (e, the bearing they face, in kimija.mjs: from the photographs, or the side
+   with more paths, as kimBuild finds it). A block cut into wings stays solid */
+const KIM_TALL = { T: 1, N: 1 }, KIM_MODE = { G: 2, P: 2, W: 1, N: 2 }, KIM_STRIP = { R: 1, T: 1, T5: 1 }, BEARING = { N: 0, NE: 45, E: 90, SE: 135, S: 180, SW: 225, W: 270, NW: 315 };
+function kimPlan(id, rec, outer, K) {
+  const so = obb(outer); if (!so || so.fill < 0.9 || !K.e) return null;
+  const fl = K.fl || rec[5], L = 2 * so.a, Dp = 2 * so.b;
+  let type = K.t || (KIM_TALL[K.p] || fl >= 8 ? serType(9, L, Math.max(11, Math.min(17.5, Dp))) || 't9' : Dp >= 12.7 && KIM_MODE[K.p] ? 'p5' : 'k5');
+  if (fl < 8 && (type === 't9' || type === 'n9')) type = 'k5';
+  const vx = -so.uz, vz = so.ux, want = BEARING[K.e], off = sv => { const b = (Math.atan2(vx * sv, -vz * sv) * 180 / Math.PI + 360) % 360; return Math.abs(((b - want) % 360 + 540) % 360 - 180); };
+  if (Math.min(off(-1), off(1)) >= 60) return null;
+  const p = seriesPlan(id, outer, so, type, fl, { ent: off(-1) < off(1) ? -1 : 1, oth: 'B', strip: !!KIM_STRIP[K.p] }); if (p) p.kim = true;
+  return p;
 }
 const prnd = (i, k) => hash(i * 7919 + k * 104729 + 13);   // src/core/util.js rnd: the page's seeds
 // the hash of the facade shader (src/render/materials.js h12) in single precision
@@ -107,7 +121,8 @@ function housePlans(B, dec, holesOf, rowOf = null, fp = footprints(B, dec)) {
     if (rings.length !== 1 || holesOf(id, rings).length) continue;
     let outer = all[id].r.slice(); if (area2(outer) < 0) { const n = outer.length >> 1, o = []; for (let i = 0; i < n; i++) o.push(outer[2 * (n - 1 - i)], outer[2 * (n - 1 - i) + 1]); outer = o; }
     // a standard block (src/buildings/series.js serBuild: the same test): its plan from its series
-    if (kimOf(outer) || mieraOf(outer)) continue;   // serBuild draws them its own way
+    if (mieraOf(outer)) continue;   // serBuild draws it its own way
+    { const K = kimOf(outer); if (K) { const p = kimPlan(id, rec, outer, K); if (p) plans.set(id, p); continue; } }   // a block of Ķīmija
     if (floors >= 5 && floors <= 10 && rec[0] < 5) { const so = obb(outer), type = so && so.fill >= 0.93 && serType(floors, 2 * so.a, 2 * so.b); if (type) { const p = seriesPlan(id, outer, so, type, floors); if (p) plans.set(id, p); continue; } }
     if (floors > 9) continue;
     // big: a low building of 450–3000 m² (a shop, an office, a public building): planned as a block, its halls taller
@@ -190,9 +205,9 @@ function housePlans(B, dec, holesOf, rowOf = null, fp = footprints(B, dec)) {
    porch of serEntrance is lower than the plinth), and its windows where the atlas of the series draws them
    (seriesAtlas: the axes of SER, a storey of 2.8 m over the plinth yb; the landing windows straddle the storeys). The
    inside as in any other block (furnish). ring: the outline of the data the page levels the house on. */
-function seriesPlan(id, ring, so, type, fl) {
+function seriesPlan(id, ring, so, type, fl, opt = {}) {
   const SP = SER[type], fh = 2.8, yb = SP.yb, H = yb + fl * fh, L = 2 * so.a, nSec = Math.max(fl >= 8 ? 1 : 2, Math.round(L / SP.W)), secW = L / nSec, sc = secW / SP.W;
-  const ent = prnd(id, 51) < 0.5 ? -1 : 1, oth = type === 'k5' && prnd(id, 52) > 0.65 ? 'C' : 'B', hp = type === 'k5' && prnd(id, 70) < 0.45 ? 0.3 : 0.45;   // as serBuild, serEntStyle
+  const ent = opt.ent || (prnd(id, 51) < 0.5 ? -1 : 1), oth = opt.oth || (type === 'k5' && prnd(id, 52) > 0.65 ? 'C' : 'B'), hp = type === 'k5' && prnd(id, 70) < 0.45 ? 0.3 : 0.45;   // as serBuild, serEntStyle
   const { ux, uz, a, b } = so, vx = -uz, vz = ux, P = (su, sv) => [so.cx + ux * su * a + vx * sv * b, so.cz + uz * su * a + vz * sv * b];
   let outer = [...P(-1, -1), ...P(1, -1), ...P(1, 1), ...P(-1, 1)];
   if (area2(outer) < 0) outer = [...P(-1, 1), ...P(1, 1), ...P(1, -1), ...P(-1, -1)];
@@ -213,7 +228,7 @@ function seriesPlan(id, ring, so, type, fl) {
       const v = f === 0 ? 0 : f === fl - 1 ? 2 : 1, y = yb + f * fh;
       for (let k = 0; k < nSec; k++) for (const [fr, kind] of axes) {
         const c = -a + (k + fr) * secW, one = (m, w, y0, y1) => win(e, at(c + (m - w / 2) * sc), at(c + (m + w / 2) * sc), y + y0, y + y1);
-        if (kind === 'S') { if (v < 2) one(0, 1.0, 2.2, 3.4); continue; }   // the landing window over this storey and the next
+        if (kind === 'S') { if (opt.strip) { if (f === 0) one(0, 1.24, 1.8, fl * fh - 0.1); } else if (v < 2) one(0, 1.0, 2.2, 3.4); continue; }   // the landing window over this storey and the next; the stairs glazed from the canopy to the roof
         if (kind === 'B' && v > 0) { const dl = fr > 0.5 ? 1 : -1; one(-dl * 0.68, 0.72, 0.944, 2.22); one(dl * 0.38, 1.2, 0.85, 2.3); continue; }   // the glazed part of the balcony door
         one(0, kind === 'L' ? 1.8 : kind === 'R' || kind === 'B' ? 1.5 : 1.2, 0.85, 2.3);
       }
