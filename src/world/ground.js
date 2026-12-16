@@ -169,7 +169,14 @@ async function terrainDepth(dip) {
      of a cell), letting trees and rails beyond the crest show through. Water, fortress and fine patches have their own depth.
      Along Latgales keep the surface of the banks above the level walks. The
      conservative depth grid there sits several metres below a steep shoulder
-     and would let the lower road show through from the upper paths. */
+     and would let the lower road show through from the upper paths. A patch with two levels of road one over the other
+     (top: Daugavas iela under the end of Vienības tilts, src/world/underpass.js; Lielā iela under the railway bridge,
+     src/world/underpass-rail.js) keeps the top grid too: its own 2 m grid
+     lies 0.5 m under the lowest ground round each node, by the step of 5 m to the street below that is 5 m under the
+     junction for 2-4 m back from the edge, and what lies under the deck (the walls of the box, the street, its lines)
+     painted itself over the asphalt of the junction at the end of the bridge (and Lielā iela over the top of the
+     railway embankment by the abutment). */
+  const topPatch = (x, z) => PATCHES.some(P => P.top && x >= P.bb[0] && x <= P.bb[2] && z >= P.bb[1] && z <= P.bb[3]);
   if (BASESUB) {
     const F = BASESUB.flat, T = BASESUB.tris, keep = [], shoulder = new Uint8Array(F.length / 2);
     for (let t = 0; t < T.length; t += 3) {
@@ -178,7 +185,7 @@ async function terrainDepth(dip) {
       if (FORT.ok && Math.abs(cx - FORT.cx) < FORT.R + 60 && Math.abs(cz - FORT.cz) < FORT.R + 60) continue;
       if (touchesWater(cx, cz, cx, cz)) continue;
       const lat = cutTouches([cx, cz, cx, cz]);
-      if (inPatch(cx, cz, cx, cz)) {
+      if (inPatch(cx, cz, cx, cz) && !topPatch(cx, cz)) {
         if (!lat) continue;
         const d = cutInward(cx, cz)[2];
         if (d < CUT.BLEND + 1 || d > CUT.OUT) continue;
