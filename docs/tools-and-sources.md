@@ -8,7 +8,6 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
-| Claude (интерьеры 5/9) | `claude/interior-floors-5-9-fefde2` | Внутренний вид 5- и 9-этажек: стены, полы, свет | `src/buildings/house-draw.js`, `src/buildings/houses.mjs`, `src/render/materials.js`, `src/core/geometry.js` |
 
 ## Автономный цикл улучшений
 
