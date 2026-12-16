@@ -196,5 +196,7 @@ export function loadWorld() {
   const LD = glob('ladders.js', 'LADDERS') || [], ladders = [];
   for (let i = 0; i + 7 < LD.length; i += 8) ladders.push({ x: LD[i], z: LD[i + 1], nx: LD[i + 2], nz: LD[i + 3], g: LD[i + 4], wt: LD[i + 5], yr: LD[i + 6], pitched: !!LD[i + 7] });
   console.log(`world: ${B.length} buildings (${nHoles} courtyards and passages open, ${halls.size} hollow warehouses, ${homes.size} hollow homes), ${wpolys.length} waters, ${q.length} ground points${D ? ` and ${D.n} tiles of 1 m detail` : ''}, ${foliage.count} crowns, ${foliage.hedges} hedges, ${foliage.areas} green areas, ${ladders.length} ladders, ${yards} yard things, ${trunks} trunks, ${Date.now() - t0} ms`);
-  return { ...phys, walkable, wallCross, navDoors, stairPosts, halls: plans.size, ground, floorAt, buildingAt, water, waterAt, waterDepth, foliage, ladders, count: B.length };
+  // open water a bot may swim (bots.mjs): not a house, not a hall's wall
+  const swimmable = (x, z) => waterAt(x, z) && !buildingAt(x, z);
+  return { ...phys, walkable, swimmable, wallCross, navDoors, stairPosts, halls: plans.size, ground, floorAt, buildingAt, water, waterAt, waterDepth, foliage, ladders, count: B.length };
 }

@@ -867,6 +867,21 @@ console.log('fall damage (fall):');
   g.stop();
 }
 {
+  // a bot swims: a river (x 5…45) it may cross is open water, the feet 1.4 m under the surface, at the stroke's 2.2 m/s
+  let clock = 1e6;
+  const river = (x, z) => x > 5 && x < 45, w = flatWorld();
+  w.walkable = (x, z) => !river(x, z); w.swimmable = river; w.waterAt = river; w.waterDepth = (x, z) => (river(x, z) ? 3 : 0);
+  const g = createGame({ world: w, arena: { cx: 0, cz: 0, r: 200, bases: [base(-60, 0, 4), base(60, 0, 4)] }, now: () => clock, name: 'swimbot' });
+  const bot = g.addBot('easy');
+  bot.x = 10; bot.z = 0; bot.y = 1.7;
+  bot.bot.path = [[60, 0]]; bot.bot.pi = 0; bot.bot.wpAt = clock;
+  let wet = 0, sp = 0; const x0 = bot.x;
+  for (let i = 0; i < 40; i++) { clock += 50; g.stepBots(0.05); if (river(bot.x, bot.z)) { wet++; sp = Math.max(sp, bot.y); } }
+  ok(wet === 40 && Math.abs(bot.y - 0.3) < 0.05, 'a bot in deep water swims, its eyes 0.3 m over the surface', String(bot.y));
+  ok(bot.x - x0 > 3 && bot.x - x0 < 2 * 3.3 * 1.05, 'it swims at the stroke (the crawl at most), not at a run', (bot.x - x0).toFixed(2) + ' m in 2 s');
+  g.stop();
+}
+{
   // a slope is walked down as before: no false fall, no damage
   let clock = 1e6;
   const slope = (x, z) => -0.25 * x;

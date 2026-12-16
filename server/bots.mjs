@@ -71,6 +71,9 @@ function pickRole(level) {
 // the metres a second the bot moves: a jog between fights, a sprint when the coast is clear, a measured step in one,
 // a sprint away from danger; a crouched bot creeps at the player's own crouch speed (JUMP.crouchSpeed in src/game/player.js)
 const SPD = { roam: 7.5, sprint: 10, approach: 5.5, strafe: 4.6, retreat: 9.5, crouch: 1.8 };
+// in deep water a bot swims as a player does (src/game/player.js SWIM): the feet 1.4 m under the surface, the stroke 2.2 m/s (3.3 the crawl),
+// and a route goes over the water only at that price (a metre of it costs as much as SWIM_COST metres of the ground)
+const SWIM = { sub: 1.4, speed: 2.2, fast: 3.3 }, SWIM_COST = 3.4;
 const JUMP_V = 6.4;   // the dodge hop lifts the bot at the player's own jump speed (JUMP.v), gravity FALL.g brings it down
 const ROUTE_GAP = 700;   // ms: a bot plans its next roaming route no sooner than this after its last one (the slot is shared)
 
@@ -115,11 +118,13 @@ export function createBrain(g) {
     const x = d.x + d.nx * t, z = d.z + d.nz * t, k = cellKey(Math.floor(x / CELL), Math.floor(z / CELL)), o = DOORS.get(k);
     if (!o || Math.abs(t) < o[2]) DOORS.set(k, [x, z, Math.abs(t)]);
   }
+  const wet = (x, z) => !!(world.swimmable && world.swimmable(x, z));   // open water a bot may swim (not the ground: walkable)
+  const standOrSwim = (x, z) => world.walkable(x, z) || wet(x, z);
   const cellFree = (m, i, j) => {
     const k = cellKey(i, j); let v = m.ok.get(k); if (v !== undefined) return v;
     const x = i * CELL + CELL / 2, z = j * CELL + CELL / 2, h = 1.8, a = m.a, dp = DOORS.get(k);
     if (dp) v = (m.roam || Math.hypot(dp[0] - a.cx, dp[1] - a.cz) < a.r - 8) && world.walkable(dp[0], dp[1]);
-    else v = (m.roam || Math.hypot(x - a.cx, z - a.cz) < a.r - 8) && world.walkable(x, z) && world.walkable(x + h, z + h) && world.walkable(x - h, z + h) && world.walkable(x + h, z - h) && world.walkable(x - h, z - h);
+    else v = (m.roam || Math.hypot(x - a.cx, z - a.cz) < a.r - 8) && standOrSwim(x, z) && standOrSwim(x + h, z + h) && standOrSwim(x - h, z + h) && standOrSwim(x + h, z - h) && standOrSwim(x - h, z - h);
     m.ok.set(k, v); return v;
   };
   const cellOK = (i, j) => cellFree(fm || fieldMemo(), i, j);
@@ -174,7 +179,7 @@ export function createBrain(g) {
       if (i === gi && j === gj) { goal = v; break; }
       for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
         if ((!di && !dj) || !stepOK(m, i, j, di, dj)) continue;
-        const ni = i + di, nj = j + dj, nk = cellKey(ni, nj), ng = gv + (di && dj ? 1.41 : 1);
+        const ni = i + di, nj = j + dj, nk = cellKey(ni, nj), ng = gv + (di && dj ? 1.41 : 1) * (wet(ni * CELL + CELL / 2, nj * CELL + CELL / 2) ? SWIM_COST : 1);
         let u = nodeAt.get(nk); if (u === undefined) u = node(ni, nj, nk);
         if (ng < nG[u]) { nG[u] = ng; nFrom[u] = v; push(ng + hh(ni, nj), u); }
       }
@@ -261,6 +266,7 @@ export function createBrain(g) {
   function walk(p, hx, hz, v, dt) {
     const b = p.bot; let sx = 0, sz = 0;
     v *= g.speedMul ? g.speedMul(p) : 1;   // the Lutheran bell hastens the holding side
+    if (wet(p.x, p.z) && (world.waterDepth ? world.waterDepth(p.x, p.z) : 9) > SWIM.sub) v = Math.min(v, v >= SPD.sprint ? SWIM.fast : SWIM.speed);   // afloat: the stroke
     for (const q of g.players.values()) {
       if (q === p || !q.alive) continue;
       const dx = p.x - q.x, dz = p.z - q.z, d2 = dx * dx + dz * dz;
@@ -275,7 +281,7 @@ export function createBrain(g) {
       const a = want + off, nx = p.x + Math.cos(a) * v * dt * 2.5, nz = p.z + Math.sin(a) * v * dt * 2.5;
       if (dm && (Math.hypot(nx - dm.cx, nz - dm.cz) < dm.r) !== dSide) continue;
       if (!burnt && fireAt(p, nx, nz, 0.35)) continue;
-      if (world.walkable(nx, nz) && inArea(nx, nz) && !(g.carAt && g.carAt(nx, nz, p))) { p.x += Math.cos(a) * v * dt; p.z += Math.sin(a) * v * dt; b.moving = true; return; }
+      if (standOrSwim(nx, nz) && inArea(nx, nz) && !(g.carAt && g.carAt(nx, nz, p))) { p.x += Math.cos(a) * v * dt; p.z += Math.sin(a) * v * dt; b.moving = true; return; }
     }
     b.moving = false;
   }
@@ -868,7 +874,8 @@ export function createBrain(g) {
       b.vy = 0; b.fallTop = 0;
       if (b.lad && b.lad.ph !== 'roof') b.crouch = false;
     } else {
-      const gNow = world.floorAt ? world.floorAt(p.x, p.z) : world.ground(p.x, p.z); feet = p.y - (p.eye || 1.7);   // in a hall or a home: its floor
+      let gNow = world.floorAt ? world.floorAt(p.x, p.z) : world.ground(p.x, p.z); feet = p.y - (p.eye || 1.7);   // in a hall or a home: its floor
+      if (wet(p.x, p.z)) gNow -= Math.min(SWIM.sub, world.waterDepth ? world.waterDepth(p.x, p.z) : SWIM.sub);   // in the water: on the bed of the shallows, afloat (the eyes 0.3 m over the surface) where it is deeper
       if (b.vy || feet - gNow > 0.5 + 12 * dt) {
         b.crouch = false;
         b.fallTop = Math.max(b.fallTop || feet, feet);
