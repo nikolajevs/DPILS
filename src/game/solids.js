@@ -4,6 +4,7 @@ import { TX } from '../transit/transit.js';
 import { tileKey, treeTiles } from '../world/trees.js';
 import { terrainH } from '../world/terrain.js';
 import { fortTreeY } from '../fortress/build.js';
+import { bulletDrop } from '../../server/combat.mjs';
 
 /* ---------- the buses, the trams, the trains and the tree trunks for a player's car ----------
    carCollide (vehicles.js) pushes the car out of them, blocked (inHouse) undoes a step that left the body in them —
@@ -111,4 +112,25 @@ export function trunkPush(P, feet) {
     const y = terrainH(tx, tz) + fortTreeY(tx, tz); if (feet >= y + 3 || feet + 1.9 <= y) return;   // over the trunk (a roof, a bridge) or under it
     P.x = tx + dx / d * Rr; P.z = tz + dz / d * Rr;
   });
+}
+
+/* how far a bullet flies from o along d before it meets a trunk, or len (car-hit.js carPath: the same falling arc when v
+   is given). The trunk stands 3 m up from its foot; the walk over the cells is 4 m at a time, each
+   trunk near the line tried by its circle */
+const TRUNK_UP = 3;
+export function trunkPath(o, d, len, v, k = 0) {
+  const h = Math.hypot(d[0], d[2]); if (h < 1e-4) return len;
+  const ux = d[0] / h, uz = d[2] / h, seen = new Set(); let best = len;
+  for (let s = 0; s < len * h + TC; s += TC) {
+    if (s / h > best) break;
+    trunksNear(o[0] + ux * s, o[2] + uz * s, TC, (tx, tz, R) => {
+      const key = tx * 7919 + tz; if (seen.has(key)) return; seen.add(key);
+      const ax = tx - o[0], az = tz - o[2], along = ax * ux + az * uz, off2 = ax * ax + az * az - along * along;
+      if (along < 0 || off2 >= R * R) return;
+      const t = (along - Math.sqrt(R * R - off2)) / h; if (t < 0 || t >= best) return;   // t: along d (the full direction)
+      const y = o[1] + d[1] * t - (v ? bulletDrop(t, v, k) : 0), foot = terrainH(tx, tz) + fortTreeY(tx, tz);
+      if (y > foot && y < foot + TRUNK_UP) best = t;
+    });
+  }
+  return best;
 }
