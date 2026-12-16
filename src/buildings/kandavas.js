@@ -7,7 +7,7 @@ import { SER, serFiller, serWing, serWings } from './series.js';
    series); the four-storey ones of the same quarter are not (serType knows 5–10 storeys), and the short wing of
    Cietokšņa iela 55 is under 30 m long. They are the same standard projects: the brick k5 of 1960s Daugavpils built
    four storeys high on Parādes iela (15A, 17 — red brick, 15 — the panel p5), Cietokšņa iela 53 and Vienības iela 26
-   in silicate brick. Matched by the centre of their cadastre outline, like the blocks of Ķīmija (kimija.js).
+   in silicate brick. Matched by the centre of their cadastre outline, like the blocks of Ķīmija (kimija.mjs).
    The entrances of Kandavas iela 4 face the yard, not the street: OSM maps its four staircase doors (addr:flats
    1–18 … 49–66) on the south-east side, and those of Cietokšņa iela 53 on the west side towards the yard. */
 // [cx, cz, storeys, series, colour (null: the palette pick of serBuild), entrance bearing (0: the side with more paths)]

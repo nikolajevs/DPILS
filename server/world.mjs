@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { makePhysics } from './physics.mjs';
 import { foliageFromData } from './foliage.mjs';
 import { footprintHoles } from '../src/buildings/passage-holes.mjs';
-import { footprints, hallWalls, pip as ringPip, warehousePlans, whAt, whOpen } from '../src/buildings/warehouses.mjs';
+import { bboxOf, footprints, hallWalls, pip as ringPip, rampY, warehousePlans, whAt, whOpen } from '../src/buildings/warehouses.mjs';
 import { houseOpen, housePlans, houseWalls } from '../src/buildings/houses.mjs';
 import { darbaOf } from '../src/buildings/darba-houses.mjs';
 import { GATE, gatePlan } from '../src/landmarks/fence-gates.mjs';
@@ -73,7 +73,11 @@ export function loadWorld() {
   for (const [id, p] of plans) {
     const b = byId[id]; if (!b) continue; let cx = 0, cz = 0; const n = p.inner.length >> 1; for (let i = 0; i < n; i++) { cx += p.inner[2 * i] / n; cz += p.inner[2 * i + 1] / n; }
     if (p.house) {
-      let lo = 1e9, hi = -1e9; for (let i = 0; i < p.outer.length; i += 2) { const t = ground(p.outer[i], p.outer[i + 1]); lo = Math.min(lo, t); hi = Math.max(hi, t); }
+      const lr = p.ring || p.outer; let lo = 1e9, hi = -1e9; for (let i = 0; i < lr.length; i += 2) { const t = ground(lr[i], lr[i + 1]); lo = Math.min(lo, t); hi = Math.max(hi, t); }
+      if (p.ser) {   // a standard block: its walls on the rectangle of its series (the page's BLD ring)
+        b.ring = p.outer; b.bb = bboxOf(p.outer);
+        for (let i = Math.floor(b.bb[0] / 60); i <= Math.floor(b.bb[2] / 60); i++) for (let j = Math.floor(b.bb[1] / 60); j <= Math.floor(b.bb[3] / 60); j++) { const k = (i + 2000) * 4096 + j + 2000; let l = grid.get(k); if (!l) grid.set(k, l = []); if (!l.includes(b)) l.push(b); }
+      }
       const gb = Math.min(hi - 0.15, lo + 2.5); b.wh = houseOpen(p, gb + p.yb, gb); b.walls = houseWalls(p, hallWalls);
     } else { b.wh = whOpen(p, ground(cx, cz) + 0.05, p.h); b.walls = hallWalls(p); }
     for (const w of b.walls) hallSegs.add(w[0], w[1], w[2], w[3], 0, 0);
@@ -95,7 +99,9 @@ export function loadWorld() {
   // the floor a body stands on at (x, z): the ground, or the floor of a hall or the ground floor of a home over it
   function floorAt(x, z) {
     const g = ground(x, z);
-    for (const b of hallGrid.get(cell(x, z)) || []) { const w = b.wh, ib = w.ib; if (x >= ib[0] && x <= ib[2] && z >= ib[1] && z <= ib[3] && w.floor > g && ringPip(x, z, w.inner)) return w.floor; }
+    for (const b of hallGrid.get(cell(x, z)) || []) { const w = b.wh, ib = w.ib; if (x >= ib[0] && x <= ib[2] && z >= ib[1] && z <= ib[3] && w.floor > g && ringPip(x, z, w.inner)) {
+      if (w.ramps) for (const r of w.ramps) if (r.entry && ringPip(x, z, r.ring)) return rampY(r, x, z);   // the steps inside the door of a standard block
+      return w.floor; } }
     return g;
   }
   const shore = shoreGrid(wpolys), waterDepth = (x, z) => waterAt(x, z) ? bedDepth(shoreDist(shore, x, z)) : 0;   // the modelled bed under the surface (a drowned car)

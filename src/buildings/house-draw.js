@@ -78,10 +78,20 @@ function drawHouse(plan, G, gb, b, fa) {
     polyA(B, [P(s0, 0.02, y1), P(s1, 0.02, y1), P(s1, -WALL_T, y1), P(s0, -WALL_T, y1)], REVEAL, 0, -1, 0);
     if (bottom) polyA(B, [P(s0, 0.06, y0), P(s1, 0.06, y0), P(s1, -WALL_T - 0.04, y0), P(s0, -WALL_T - 0.04, y0)], bottom, 0, 1, 0);
   };
-  for (const w of plan.wins) reveal(w.x1, w.z1, w.tx, w.tz, w.nx, w.nz, w.s0, w.s1, w.y0, w.y1, SILL);
+  for (const w of plan.wins) {
+    reveal(w.x1, w.z1, w.tx, w.tz, w.nx, w.nz, w.s0, w.s1, w.y0, w.y1, SILL);
+    // a landing window of a standard block straddles a slab: its edge behind the glass
+    for (let f = 1; f < plan.floors; f++) { const y = fy + f * fh, a = Math.max(w.y0, y - plan.slab), e = Math.min(w.y1, y); if (e - a < 0.01) continue;
+      const P = (s, h) => [w.x1 + w.tx * s - w.nx * WALL_T, h, w.z1 + w.tz * s - w.nz * WALL_T]; polyA(B, [P(w.s0, a), P(w.s1, a), P(w.s1, e), P(w.s0, e)], REVEAL, w.nx, 0, w.nz); }
+  }
   // the doors: the reveals, the threshold, the leaf open into the room, the steps up from the ground outside
   for (const d of plan.doors) {
     const W = d.w / 2, top = fy + d.ht, P = (s, v, y) => [d.x + d.tx * s + d.nx * v, y, d.z + d.tz * s + d.nz * v];
+    if (d.lo != null) {   // the door of a standard block over its porch (series.js serEntrance): the threshold, the steps inside (flights)
+      reveal(d.x, d.z, d.tx, d.tz, d.nx, d.nz, -W, W, d.lo, top, null);
+      polyA(B, [P(-W, 0.02, d.lo), P(W, 0.02, d.lo), P(W, -WALL_T, d.lo), P(-W, -WALL_T, d.lo)], STEP_C, 0, 1, 0);
+      continue;
+    }
     reveal(d.x, d.z, d.tx, d.tz, d.nx, d.nz, -W, W, 0, top, null);
     polyA(B, [P(-W, 0.02, fy), P(W, 0.02, fy), P(W, -WALL_T, fy), P(-W, -WALL_T, fy)], STEP_C, 0, 1, 0);
     if (fy > 0.08) polyA(G.plain, [P(-W, 0.021, 0), P(W, 0.021, 0), P(W, 0.021, fy), P(-W, 0.021, fy)], STEP_C, d.nx, 0, d.nz);
@@ -94,7 +104,7 @@ function drawHouse(plan, G, gb, b, fa) {
     }
   }
   // the floors, the slab with the hole of the stairs, the ceilings
-  flatPlain(B, [inn], fy, floorC, false);
+  flatPlain(B, [inn, ...(plan.pits || [])], fy, floorC, false);
   for (let f = 1; f < plan.floors; f++) {
     const y = fy + f * fh, hs = plan.holes[f], rings = [inn, ...hs];
     flatPlain(B, rings, y, sh(floorC, 1.06), false); flatPlain(B, rings, y - plan.slab, CEIL_C, true);
@@ -105,8 +115,12 @@ function drawHouse(plan, G, gb, b, fa) {
   for (const p of plan.parts) solid(B, p.cx, p.cz, p.ux, p.uz, p.ha, p.hb, fy + p.y0, fy + p.y1, wallC(Math.round(p.y0 / fh)), gb, !p.door);
   // the stairs: a solid flight, a step every rise; the rail round their hole upstairs
   for (const s of plan.flights) {
-    const k = Math.max(6, Math.round((s.y1 - s.y0) / 0.19)), d = 2 * s.ha / k, y0 = fy + s.y0, rise = s.y1 - s.y0;
-    for (let q = 0; q < k; q++) { const u = -s.ha + (q + 0.5) * d; box(B, s.cx + s.ux * u, s.cz + s.uz * u, s.ux, s.uz, d / 2, s.hb, y0, y0 + (q + 1) * rise / k, sh(STAIR_C, q % 2 ? 0.94 : 1)); }
+    const k = s.steps || Math.max(6, Math.round((s.y1 - s.y0) / 0.19)), d = 2 * s.ha / k, y0 = fy + s.y0, rise = s.y1 - s.y0, col = s.entry ? STEP_C : STAIR_C;
+    for (let q = 0; q < k; q++) { const u = -s.ha + (q + 0.5) * d; box(B, s.cx + s.ux * u, s.cz + s.uz * u, s.ux, s.uz, d / 2, s.hb, y0, y0 + (q + 1) * rise / k, sh(col, q % 2 ? 0.94 : 1)); }
+    if (s.entry) for (const e of [-1, 1]) {   // the sides of the pit of the steps, up to the floor
+      const vx = -s.uz * e * s.hb, vz = s.ux * e * s.hb, Q = (u, y) => [s.cx + s.ux * u + vx, y, s.cz + s.uz * u + vz];
+      polyA(B, [Q(-s.ha, y0), Q(s.ha, y0), Q(s.ha, fy), Q(-s.ha, fy)], wallC(0), -vx, 0, -vz);
+    }
     // the side open to the room on the ground floor: a wall of COL as high as the first steps (a body walks up the
     // flight from its foot); upstairs the rail between the lanes stands there
     if (s.open) { const o = s.open, c0 = COL.s.length / 6; COL.add(o[0], o[1], o[2], o[3], 0, 0); wallTopSet(c0, c0 + 1, fa + s.y0 + 0.35); }
@@ -143,7 +157,7 @@ function drawHouse(plan, G, gb, b, fa) {
     }
   }
   b.wh = houseOpen(plan, fa, gb);
-  floorAdd(inn, fa, plan.doors, fy, gb, stoop(fy));
+  floorAdd(inn, fa, plan.doors, fy, gb, stoop(fy), b.wh.ramps ? b.wh.ramps.filter(r => r.entry) : []);
 }
 // the walk of a table: its top is a wall up to it (a body does not walk under it)
 function solidWalk(cx, cz, ux, uz, ha, hw, y0, ht, fa) {

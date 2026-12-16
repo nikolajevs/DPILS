@@ -68,10 +68,11 @@ async function buildBuildings(from, to) {
       const base = Math.min(hi - 0.15, lo + 2.5); gb = base; STATE.GBC = (x, y, z) => { const t = terrainH(x, z); return y <= 0.05 ? Math.min(base, t) - 0.25 - t - y : base - t; }; }
     const name = rec[3] >= 0 ? NAMES[rec[3]] : '';
     // the holes: closed courtyards (the inner rings) and through-passages — the same list the game server builds (server/world.mjs)
-    BLD.push({ ring: outer, bb, kind: style, top: h, base: style === 12 ? Math.max(0, h - 0.25) : 0, holes: footprintHoles(id, rings) }); const bid = BLD.length - 1;   // style 12: a canopy on posts, open at the ground
-    for (let i = Math.floor(bb[0] / 60); i <= Math.floor(bb[2] / 60); i++) for (let j = Math.floor(bb[1] / 60); j <= Math.floor(bb[3] / 60); j++) { const k = (i + 2000) * 4096 + j + 2000; let l = BGRID.get(k); if (!l) BGRID.set(k, l = []); l.push(bid); }
+    const hall = hallOf(id), sq = hall && hall.ser ? hall.outer : null;   // a hollow standard block: its walls on the rectangle of its series
+    BLD.push({ ring: sq || outer, bb: sq ? bbox(sq) : bb, kind: style, top: h, base: style === 12 ? Math.max(0, h - 0.25) : 0, holes: footprintHoles(id, rings) }); const bid = BLD.length - 1;   // style 12: a canopy on posts, open at the ground
+    { const bq = BLD[bid].bb; for (let i = Math.floor(bq[0] / 60); i <= Math.floor(bq[2] / 60); i++) for (let j = Math.floor(bq[1] / 60); j <= Math.floor(bq[3] / 60); j++) { const k = (i + 2000) * 4096 + j + 2000; let l = BGRID.get(k); if (!l) BGRID.set(k, l = []); l.push(bid); } }
     const ph = passageHolesOf(id, outer), c0 = COL.s.length / 6;   // through-passages (проезды): the openings their model cuts in the footprint
-    const hall = hallOf(id);   // a hollow warehouse: its walls round a room, open at the gates (warehouses.mjs)
+    // a hollow warehouse: its walls round a room, open at the gates (warehouses.mjs); a home, at its doors (houses.mjs)
     if (hall) hallCollision(hall);
     else if (style !== 12) { if (ph.length) addHoledCollision(rings, ph, COL); else for (const r of rings) { const n = r.length >> 1; for (let i = 0; i < n; i++) { const j = (i + 1) % n; COL.add(r[2 * i], r[2 * i + 1], r[2 * j], r[2 * j + 1], 0, 0); } } }   // the body collides with the same outline the bullet tests (a tall podium is solid too); a passage opens a walkable tunnel
     const c1 = COL.s.length / 6;   // its walls: [c0, c1) of COL, as tall as the sky until the roof is known (roofSet)
@@ -80,8 +81,9 @@ async function buildBuildings(from, to) {
     if (schClaim(id, rec, rings, outer, bb)) { lmHall(); continue; }   // a school: its roof is drawn now, its walls by lmSchools
     if (shopClaim(id, rec, rings, outer, bb)) { lmHall(); continue; }   // a supermarket or a part of Ditton nams or Solo: drawn by lmShops
     const small = (flags & 4) !== 0, T = tileOf(cx, cz), G = small ? T.d : T.m, D = T.d, seed = Math.floor(rnd(id, 9) * 255);
-    const sr = !small && serBuild(rec, rings, outer, T, id, seed);   // a standard Soviet block of 5–9 storeys
-    if (sr) lmHall();   // the server would open it
+    const sr = !small && serBuild(rec, rings, outer, T, id, seed, hall);   // a standard Soviet block of 5–9 storeys
+    if (sr && !sr.hollow) lmHall();   // the server would open it
+    if (sr && sr.hollow) drawHouse(hall, G, gb, BLD[bid], gb + hall.yb);   // its inside (src/buildings/house-draw.js)
     if (sr) BLD[bid].win = [-1, 0.95, 2.8, 0];   // a standard block: a storey of 2.8 m, windows all along it (src/game/glass.js)
     if (sr) {   // its roof for the walk, and a ladder on an end wall of a flat roof (src/buildings/ladders.js)
       if (sr.k !== undefined && !ph.length) { roofSet(bid, sr, gb, c0, c1, rings, sr.plant); if (sr.ends && sr.ends.length) ladderWant(bid, sr.ends, c0, c1, sr.len > 50 ? 2 : 1); }
