@@ -38,6 +38,7 @@ const SEE = { fov: 0.9, side: 1.75, sideK: 0.28, up: 0.42, upK: 0.3, base: 0.3, 
   hearErr: 0.14, stepRun: 14, stepWalk: 4.5 };   // how far a shot is heard: SEE_HEAR of game.mjs
 // the climb: the player's own speeds on a fire ladder (src/game/player.js CLIMB), the body 0.6 m off the wall (STAND)
 const CLIMB = { up: 2.4, down: 3.4, over: 0.55, stand: 0.6, cool: [40000, 90000], hold: [35000, 80000] };
+const STAIR = { up: 2.2, down: 3.0 };   // a walk up the stairs of a house to its window, a quicker one down (m/s along the path)
 // the roles that like a roof: the chance a route out of a fight goes up a ladder instead (by the favourite gun)
 const ROOF_ROLE = [0.25, 0.02, 0.6, 0.04, 0.2, 0.14, 0.16, 0.16];
 const rnd = (a, b) => a + Math.random() * (b - a), gauss = () => { let s = 0; for (let i = 0; i < 4; i++) s += Math.random(); return (s - 2) * 1.7; };
@@ -371,11 +372,11 @@ export function createBrain(g) {
   // ---- the fire ladders and the roofs ----
   // world.ladders comes from ladders.js (server/world.mjs).
   // The flat roofs only, in cells of 64 m, each with the house behind its top (the roof a bot walks on)
-  let LADS = null, ladSrc = null;
+  let LADS = null, ladSrc = null; const NO_LADDERS = [];
   function ladders() {
-    const src = typeof world.ladders === 'function' ? world.ladders() : world.ladders;
+    const src = (typeof world.ladders === 'function' ? world.ladders() : world.ladders) || NO_LADDERS;
     if (src !== ladSrc || (LADS && src && LADS.n !== src.length)) { ladSrc = src; LADS = null; }
-    if (LADS || !src || !src.length) return LADS;
+    if (LADS) return LADS;
     const grid = new Map();
     for (const L of src) {
       if (L.pitched || !(L.wt - L.g > 5)) continue;
@@ -383,10 +384,12 @@ export function createBrain(g) {
       const k = (Math.floor(L.x / 64) + 2000) * 4096 + Math.floor(L.z / 64) + 2000; let l = grid.get(k); if (!l) grid.set(k, l = []);
       l.push({ L, bld });
     }
+    // the stairs of the hollow houses up to a window (world.stairPosts): the same, their L a path to walk (stairStep)
+    for (const e of (world.stairPosts && world.stairPosts()) || []) { const k = (Math.floor(e.L.x / 64) + 2000) * 4096 + Math.floor(e.L.z / 64) + 2000; let l = grid.get(k); if (!l) grid.set(k, l = []); l.push(e); }
     LADS = { grid, n: src.length }; return LADS;
   }
   const foot = L => [L.x + L.nx * 1.3, L.z + L.nz * 1.3];   // where the bot stands to take hold of the ladder
-  const topIn = L => [L.x - L.nx * 0.9, L.z - L.nz * 0.9];   // where it steps onto the roof over the parapet
+  const topIn = L => L.stairs ? [L.spot.x, L.spot.z] : [L.x - L.nx * 0.9, L.z - L.nz * 0.9];   // where it steps onto the roof over the parapet (up the stairs: the window)
   const inside = (x, z, bld) => world.buildingAt(x, z) === bld;
   const onRoof = (x, z, bld) => inside(x, z, bld) && inside(x + 0.7, z, bld) && inside(x - 0.7, z, bld) && inside(x, z + 0.7, bld) && inside(x, z - 0.7, bld);
   // a ladder for a marksman out of the fight: not in an event, not too soon after the last, by the role's liking; the
@@ -408,6 +411,7 @@ export function createBrain(g) {
   // the rungs and the parapet: up at the climbing speed facing the wall, over the parapet onto the roof (and back), down
   // again; the page shows the climb by the body's place on the ladder (src/buildings/ladders.js ladderOn). The feet
   function climbStep(p, dt, now) {
+    if (p.bot.lad.L.stairs) return stairStep(p, dt, now);
     const b = p.bot, c = b.lad, L = c.L, sx = L.x + L.nx * CLIMB.stand, sz = L.z + L.nz * CLIMB.stand, [rx, rz] = topIn(L), hand = L.wt - 1.0;
     b.crouch = false; b.moving = true;
     if (c.ph === 'up') {
@@ -429,8 +433,27 @@ export function createBrain(g) {
     }
     return c.feet;
   }
-  // a place by the edge of the roof (1.2–3 m in from it), looking out over the field — the best of a few tries
+  // up the stairs of a house to its window (world.stairPosts), at a walk along the path through the door, the flights
+  // and the landings; down it again the same way
+  function stairStep(p, dt, now) {
+    const b = p.bot, c = b.lad, L = c.L, P = L.path; b.crouch = false; b.moving = true;
+    if (c.ph === 'back' || c.ph === 'over') { c.ph = c.ph === 'back' ? 'down' : 'up'; c.i = c.ph === 'down' ? P.length - 1 : 0; c.t = 0; }
+    if (c.i == null) { c.i = 0; c.t = 0; }
+    const dir = c.ph === 'down' ? -1 : 1; let step = (dir > 0 ? STAIR.up : STAIR.down) * dt;
+    while (step > 0 && P[c.i + dir]) { const A = P[c.i], B = P[c.i + dir], len = Math.hypot(B[0] - A[0], B[1] - A[1], B[2] - A[2]) || 1e-3, rem = (1 - c.t) * len; if (step < rem) { c.t += step / len; step = 0; } else { step -= rem; c.i += dir; c.t = 0; } }
+    const A = P[c.i], B = P[c.i + dir] || A, t = c.t;
+    p.x = A[0] + (B[0] - A[0]) * t; p.z = A[1] + (B[1] - A[1]) * t; c.feet = A[2] + (B[2] - A[2]) * t;
+    if (B !== A) p.yaw = Math.atan2(-(B[0] - A[0]), -(B[1] - A[1]));
+    if (!P[c.i + dir]) {
+      if (dir > 0) { c.ph = 'roof'; c.feet = L.yr; c.until = now + rnd(CLIMB.hold[0], CLIMB.hold[1]); c.spot = null; c.leave = 0; }
+      else { b.lad = null; b.ladCool = now + rnd(CLIMB.cool[0], CLIMB.cool[1]); b.path = null; return L.g; }
+    }
+    return c.feet;
+  }
+  // a place by the edge of the roof (1.2–3 m in from it), looking out over the field — the best of a few tries; up the
+  // stairs, the window
   function roofSpot(p, c) {
+    if (c.L.stairs) return c.L.spot;
     const L = c.L, a = cur || g.area, bld = c.bld, [rx, rz] = topIn(L); let best = null, bs = -1e9;
     const lx = p.bot.lastSeen ? p.bot.lastSeen.x : a.cx, lz = p.bot.lastSeen ? p.bot.lastSeen.z : a.cz;   // the side to watch: where the fight was, else the middle of the field
     for (let k = 0; k < 40; k++) {

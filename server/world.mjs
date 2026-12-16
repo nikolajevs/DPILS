@@ -12,7 +12,7 @@ import { makePhysics } from './physics.mjs';
 import { foliageFromData } from './foliage.mjs';
 import { footprintHoles } from '../src/buildings/passage-holes.mjs';
 import { bboxOf, footprints, hallWalls, pip as ringPip, rampY, warehousePlans, whAt, whOpen } from '../src/buildings/warehouses.mjs';
-import { houseOpen, housePlans, houseWalls } from '../src/buildings/houses.mjs';
+import { CAGE_W, LANDING, houseOpen, housePlans, houseWalls } from '../src/buildings/houses.mjs';
 import { darbaOf } from '../src/buildings/darba-houses.mjs';
 import { GATE, gatePlan } from '../src/landmarks/fence-gates.mjs';
 import { SegGrid } from '../src/core/seg-grid.mjs';
@@ -104,6 +104,43 @@ export function loadWorld() {
       return w.floor; } }
     return g;
   }
+  /* the windows a marksman climbs the stairs to (bots.mjs, as to a roof by a fire ladder): in a house with stair cages
+     (houses.mjs), from a door up its cage to an odd storey — its last flight ends on the back landing, where the cage
+     opens onto the storey — out through the cage's doorway and straight to a window of that storey with nothing in the
+     way. One a house, the first door that has one. path: [x, z, feet] from the foot outside the door to the window */
+  let POSTS = null;
+  function stairPosts() {
+    if (POSTS) return POSTS; POSTS = [];
+    for (const [id, p] of plans) {
+      const b = byId[id]; if (!p.house || !p.block || p.floors < 2 || !b || !b.wh) continue;
+      const fa = b.wh.floor, gb = fa - p.yb, fh = p.fh, o = p.o, XZ = (u, v) => [o.cx + o.ux * u - o.uz * v, o.cz + o.uz * u + o.ux * v];
+      for (let di = 0; di < p.doors.length; di++) {
+        const d = p.doors[di], fl = p.flights.filter(f => f.cage === di).sort((a, c) => a.k - c.k), f = fl.length % 2 ? fl.length : fl.length - 1; if (f < 1) continue;
+        const path = [], P = (x, z, y) => path.push([x, z, y]), g0 = floorAt(d.x + d.nx * 1.3, d.z + d.nz * 1.3);
+        P(d.x + d.nx * 1.3, d.z + d.nz * 1.3, g0); P(d.x + d.nx * 0.1, d.z + d.nz * 0.1, d.lo != null ? gb + d.lo : fa);
+        const en = p.flights.find(e => e.entry && Math.hypot(e.cx - d.x, e.cz - d.z) < 2.5);   // the steps inside a standard block's door
+        if (en) { P(en.cx - en.ux * en.ha, en.cz - en.uz * en.ha, fa + en.y0); P(en.cx + en.ux * en.ha, en.cz + en.uz * en.ha, fa); }
+        for (let k = 0; k < f; k++) { const s = fl[k], hx = s.cx + s.ux * s.ha, hz = s.cz + s.uz * s.ha;
+          P(s.cx - s.ux * (s.ha + 0.4), s.cz - s.uz * (s.ha + 0.4), fa + s.y0); P(s.cx - s.ux * s.ha, s.cz - s.uz * s.ha, fa + s.y0); P(hx, hz, fa + s.y1); P(hx + s.ux * 0.6, hz + s.uz * 0.6, fa + s.y1); }
+        const du = (d.x - o.cx) * o.ux + (d.z - o.cz) * o.uz, dv = -(d.x - o.cx) * o.uz + (d.z - o.cz) * o.ux, sd = dv > 0 ? 1 : -1, vf = d.cv ? d.cv[1] : -sd * o.b, dc = vf + sd * LANDING / 2, y = fa + f * fh;
+        const ex = XZ(du - (CAGE_W + 0.8), dc);   // the flight of an odd count ends in the lane on the left: out on that side
+        P(...XZ(du - CAGE_W / 2, dc), y); P(...XZ(du - CAGE_W - 0.06, dc), y); P(ex[0], ex[1], y);
+        const free = (x0, z0, x1, z1) => { const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 0.4)); for (let i = 0; i <= n; i++) { const x = x0 + (x1 - x0) * i / n, z = z0 + (z1 - z0) * i / n; if (!ringPip(x, z, p.inner) || buildingAt(x, z, y + 1.0) || buildingAt(x, z, y + 0.3)) return false; } return true; };
+        if (!free(ex[0], ex[1], ex[0], ex[1])) continue;
+        let best = null, bd = 1e9;
+        for (const w of p.wins) {
+          const sill = gb + w.y0 - y; if (sill < 0.3 || sill > 1.3 || w.y1 - w.y0 < 1.0) continue;
+          const m = (w.s0 + w.s1) / 2, sx = w.x1 + w.tx * m - w.nx * (0.4 + 0.7), sz = w.z1 + w.tz * m - w.nz * (0.4 + 0.7), dd = Math.hypot(sx - ex[0], sz - ex[1]);
+          if (dd < bd && free(ex[0], ex[1], sx, sz)) { bd = dd; best = { x: sx, z: sz, yaw: Math.atan2(-w.nx, -w.nz) }; }
+        }
+        if (!best) continue;
+        P(best.x, best.z, y);
+        POSTS.push({ L: { stairs: true, path, x: d.x, z: d.z, nx: d.nx, nz: d.nz, g: g0, yr: y, wt: y, spot: best }, bld: b });
+        break;
+      }
+    }
+    return POSTS;
+  }
   const shore = shoreGrid(wpolys), waterDepth = (x, z) => waterAt(x, z) ? bedDepth(shoreDist(shore, x, z)) : 0;   // the modelled bed under the surface (a drowned car)
   const phys = makePhysics(buildingAt, (x, z, y) => archTraceGround(x, z, y, ground(x, z)), water);
   // the greenery the bots look through (foliage.mjs) and the fire ladders they climb (ladders.js, tools/ladders.js)
@@ -153,5 +190,5 @@ export function loadWorld() {
   const LD = glob('ladders.js', 'LADDERS') || [], ladders = [];
   for (let i = 0; i + 7 < LD.length; i += 8) ladders.push({ x: LD[i], z: LD[i + 1], nx: LD[i + 2], nz: LD[i + 3], g: LD[i + 4], wt: LD[i + 5], yr: LD[i + 6], pitched: !!LD[i + 7] });
   console.log(`world: ${B.length} buildings (${nHoles} courtyards and passages open, ${halls.size} hollow warehouses, ${homes.size} hollow homes), ${wpolys.length} waters, ${q.length} ground points${D ? ` and ${D.n} tiles of 1 m detail` : ''}, ${foliage.count} crowns, ${foliage.hedges} hedges, ${foliage.areas} green areas, ${ladders.length} ladders, ${yards} yard things, ${Date.now() - t0} ms`);
-  return { ...phys, walkable, wallCross, navDoors, halls: plans.size, ground, floorAt, buildingAt, water, waterAt, waterDepth, foliage, ladders, count: B.length };
+  return { ...phys, walkable, wallCross, navDoors, stairPosts, halls: plans.size, ground, floorAt, buildingAt, water, waterAt, waterDepth, foliage, ladders, count: B.length };
 }
