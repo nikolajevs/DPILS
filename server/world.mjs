@@ -170,7 +170,7 @@ export function loadWorld() {
   // The solid things in the yards of the private houses (src/landmarks/gardens.js, gardens.js): greenhouses, woodpiles,
   // rain barrels, kennels, compost boxes, each a capsule along its long side, and the posts of the clotheslines. The
   // beds and the gravel drives are walked over. Bullets pass them, as they pass the fences.
-  const yard = new SegGrid(20);
+  const yard = new SegGrid(20), TRUNK_R = 0.3;
   let yards = 0;
   for (const [kind, x, z, hd, a, b] of glob('gardens.js', 'GARDENS') || []) {
     const ang = hd / 1800 * Math.PI, ux = Math.cos(ang), uz = Math.sin(ang);
@@ -179,6 +179,12 @@ export function loadWorld() {
     const r = kind === 4 || kind === 5 ? Math.max(a, b) : b, half = kind === 4 || kind === 5 ? 0 : Math.max(0, a - r);
     yard.add(x - ux * half, z - uz * half, x + ux * half, z + uz * half, r, 0); yards++;
   }
+  /* the trunks of the lidar trees (lidar-trees.js): a bot walks round them, as a player does (src/game/solids.js trunkPush).
+     Where the lidar saw them — the page moves a few a little off the houses and the streets (src/world/tree-room.js),
+     and its trees of the woods and by hand are not here */
+  const LT = glob('lidar-trees.js', 'LIDAR_TREES'), lt = LT && LT.n && LT.d ? Buffer.from(LT.d, 'base64') : null;
+  let trunks = 0;
+  if (lt) for (let k = 0; k + 5 < lt.length; k += 6) { const x = (lt[k] | lt[k + 1] << 8) / 5 - 6600, z = (lt[k + 2] | lt[k + 3] << 8) / 5 - 6600; yard.add(x, z, x, z, TRUNK_R, 0); trunks++; }
   function walkable(x, z) {
     if (!phys.walkable(x, z)) return false;
     let free = true;
@@ -189,6 +195,6 @@ export function loadWorld() {
   }
   const LD = glob('ladders.js', 'LADDERS') || [], ladders = [];
   for (let i = 0; i + 7 < LD.length; i += 8) ladders.push({ x: LD[i], z: LD[i + 1], nx: LD[i + 2], nz: LD[i + 3], g: LD[i + 4], wt: LD[i + 5], yr: LD[i + 6], pitched: !!LD[i + 7] });
-  console.log(`world: ${B.length} buildings (${nHoles} courtyards and passages open, ${halls.size} hollow warehouses, ${homes.size} hollow homes), ${wpolys.length} waters, ${q.length} ground points${D ? ` and ${D.n} tiles of 1 m detail` : ''}, ${foliage.count} crowns, ${foliage.hedges} hedges, ${foliage.areas} green areas, ${ladders.length} ladders, ${yards} yard things, ${Date.now() - t0} ms`);
+  console.log(`world: ${B.length} buildings (${nHoles} courtyards and passages open, ${halls.size} hollow warehouses, ${homes.size} hollow homes), ${wpolys.length} waters, ${q.length} ground points${D ? ` and ${D.n} tiles of 1 m detail` : ''}, ${foliage.count} crowns, ${foliage.hedges} hedges, ${foliage.areas} green areas, ${ladders.length} ladders, ${yards} yard things, ${trunks} trunks, ${Date.now() - t0} ms`);
   return { ...phys, walkable, wallCross, navDoors, stairPosts, halls: plans.size, ground, floorAt, buildingAt, water, waterAt, waterDepth, foliage, ladders, count: B.length };
 }
