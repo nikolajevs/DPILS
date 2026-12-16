@@ -198,14 +198,15 @@ function whAt(b, x, z, y) {
   if (x >= ib[0] && x <= ib[2] && z >= ib[1] && z <= ib[3] && pip(x, z, w.inner)) {
     // y0: the underside of a thing on an upper storey of a house (src/buildings/houses.mjs) — a body on the ground floor
     // (y null) is not stopped by it
-    for (const p of w.props) { const bb = p.bb; if (x >= bb[0] && x <= bb[2] && z >= bb[1] && z <= bb[3] && (y == null ? !(p.y0 > low) : y < p.y && !(y < p.y0)) && pip(x, z, p.ring)) return p; }
-    if (w.ramps) for (const r of w.ramps) { const bb = r.bb; if (x >= bb[0] && x <= bb[2] && z >= bb[1] && z <= bb[3] && pip(x, z, r.ring)) { const ry = rampY(r, x, z); if (y == null || y < ry) return { ...r, y: ry }; } }
-    if (y != null && w.slabs) for (const s of w.slabs) if (y < s.y && y >= s.y0 && !(s.hole && pip(x, z, s.hole))) return s;
+    const list = w.pf ? w.pf[y == null ? 0 : Math.max(0, Math.min(w.pf.length - 1, Math.floor((y - w.floor) / w.fh)))] : w.props;   // a home: the things of the storey of y
+    for (const p of list) { const bb = p.bb; if (x >= bb[0] && x <= bb[2] && z >= bb[1] && z <= bb[3] && (y == null ? !(p.y0 > low) : y < p.y && !(y < p.y0)) && pip(x, z, p.ring)) return p; }
+    if (w.ramps) for (const r of w.ramps) { const bb = r.bb; if (x >= bb[0] && x <= bb[2] && z >= bb[1] && z <= bb[3] && pip(x, z, r.ring)) { const ry = rampY(r, x, z); if (y == null ? !(r.y0 > low) : y < ry && y >= r.y0 - 0.05) return { ...r, y: ry }; } }
+    if (y != null && w.slabs) for (const s of w.slabs) if (y < s.y && y >= s.y0 && !(s.holes && s.holes.some(h => pip(x, z, h)))) return s;
     return y == null || y < w.ceil ? null : b;
   }
   // the openings: a door is open below its lintel; a window (y0: its sill) only between its sill and its head, and never
   // for a body standing (y null)
-  for (const d of w.doors) if ((y == null ? d.y0 == null : y < d.y && !(y < d.y0)) && pip(x, z, d.r)) return null;
+  for (const d of w.doors) if ((y == null ? d.y0 == null : y < d.y && !(y < d.y0)) && (!d.bb || (x >= d.bb[0] && x <= d.bb[2] && z >= d.bb[1] && z <= d.bb[3])) && pip(x, z, d.r)) return null;
   return b;
 }
 // the height of the flight of stairs r at (x, z): from y0 at its foot up to y1 at its head along (ux, uz)

@@ -80,11 +80,11 @@ function roofLift(x, z, alt) {
   let best = -Infinity; const lim = alt + RISE;
   for (let q = 0; q < l.length; q++) {
     const b = BLD[l[q]], r = b.rf, bb = b.bb; if (x < bb[0] || x > bb[2] || z < bb[1] || z > bb[3]) continue;
-    if (b.wh) for (const p of b.wh.props) { const pb = p.bb; if (p.y <= lim && p.y > best && x >= pb[0] && x <= pb[2] && z >= pb[1] && z <= pb[3] && pip(x, z, p.ring)) best = p.y; }   // the crates and racks in a hall (warehouses.mjs)
+    if (b.wh) for (const p of b.wh.pf ? b.wh.pf[Math.max(0, Math.min(b.wh.pf.length - 1, Math.floor((alt - b.wh.floor) / b.wh.fh)))] : b.wh.props) { const pb = p.bb; if (p.y <= lim && p.y > best && x >= pb[0] && x <= pb[2] && z >= pb[1] && z <= pb[3] && pip(x, z, p.ring)) best = p.y; }   // the crates and racks in a hall (warehouses.mjs)
     if (b.wh && b.wh.house) {   // a home (houses.mjs): the slab of the upper storey round the hole of its stairs, the stairs
       const w = b.wh, ib = w.ib;
       if (x >= ib[0] && x <= ib[2] && z >= ib[1] && z <= ib[3] && pip(x, z, w.inner)) {
-        for (const s of w.slabs) if (s.y <= lim && s.y > best && !(s.hole && pip(x, z, s.hole))) best = s.y;
+        for (const s of w.slabs) if (s.y <= lim && s.y > best && !(s.holes && s.holes.some(h => pip(x, z, h)))) best = s.y;
         if (w.ramps) for (const r of w.ramps) { const rb = r.bb; if (x >= rb[0] && x <= rb[2] && z >= rb[1] && z <= rb[3] && pip(x, z, r.ring)) { const y = rampY(r, x, z); if (y <= lim && y > best) best = y; } }
       }
     }
@@ -105,7 +105,7 @@ function headroom(x, z, feet) {
     const w = BLD[l[q]].wh; if (!w || !w.house) continue; const ib = w.ib;
     if (x < ib[0] || x > ib[2] || z < ib[1] || z > ib[3] || !pip(x, z, w.inner)) continue;
     if (w.ceil > feet + 0.3 && w.ceil < best) best = w.ceil;
-    for (const s of w.slabs) if (s.y0 > feet + 0.3 && s.y0 < best && !(s.hole && pip(x, z, s.hole))) best = s.y0;
+    for (const s of w.slabs) if (s.y0 > feet + 0.3 && s.y0 < best && !(s.holes && s.holes.some(h => pip(x, z, h)))) best = s.y0;
   }
   return best;
 }

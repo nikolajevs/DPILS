@@ -87,6 +87,7 @@ function drawHouse(plan, G, gb, b, fa) {
     if (fy > 0.08) polyA(G.plain, [P(-W, 0.021, 0), P(W, 0.021, 0), P(W, 0.021, fy), P(-W, 0.021, fy)], STEP_C, d.nx, 0, d.nz);
     const hx = d.x - d.tx * W - d.nx * WALL_T, hz = d.z - d.tz * W - d.nz * WALL_T;   // the hinge at the inner face
     box(B, hx - d.nx * 0.47 + d.tx * 0.03, hz - d.nz * 0.47 + d.tz * 0.03, -d.nx, -d.nz, 0.45, 0.025, fy + 0.01, top - 0.02, LEAF);
+    if (plan.block) box(G.plain, d.x + d.nx * 0.6, d.z + d.nz * 0.6, d.tx, d.tz, W + 0.5, 0.6, top + 0.25, top + 0.4, hb('#9d9a93'));   // the canopy over an entrance of a block
     if (fy > 0.12) {   // the steps up to the threshold, as deep as the walk's ramp (stoop below)
       const k = Math.max(1, Math.round(fy / 0.17)), dp = stoop(fy) / k;
       for (let q = 0; q < k; q++) box(G.plain, d.x + d.nx * (dp * (q + 0.5) + 0.02), d.z + d.nz * (dp * (q + 0.5) + 0.02), d.tx, d.tz, W + 0.25, dp / 2, 0, fy * (k - q) / k, STEP_C);
@@ -95,29 +96,26 @@ function drawHouse(plan, G, gb, b, fa) {
   // the floors, the slab with the hole of the stairs, the ceilings
   flatPlain(B, [inn], fy, floorC, false);
   for (let f = 1; f < plan.floors; f++) {
-    const y = fy + f * fh, rings = plan.hole ? [inn, plan.hole] : [inn];
+    const y = fy + f * fh, hs = plan.holes[f], rings = [inn, ...hs];
     flatPlain(B, rings, y, sh(floorC, 1.06), false); flatPlain(B, rings, y - plan.slab, CEIL_C, true);
-    if (plan.hole) { const r = plan.hole; for (let q = 0; q < 4; q++) { const a = q * 2, e = (q * 2 + 2) % 8; polyA(B, [[r[a], y - plan.slab, r[a + 1]], [r[e], y - plan.slab, r[e + 1]], [r[e], y, r[e + 1]], [r[a], y, r[a + 1]]], REVEAL, mx - (r[a] + r[e]) / 2, 0, mz - (r[a + 1] + r[e + 1]) / 2); } }
+    for (const r of hs) for (let q = 0; q < 4; q++) { const a = q * 2, e = (q * 2 + 2) % 8, cx = (r[0] + r[4]) / 2, cz = (r[1] + r[5]) / 2; polyA(B, [[r[a], y - plan.slab, r[a + 1]], [r[e], y - plan.slab, r[e + 1]], [r[e], y, r[e + 1]], [r[a], y, r[a + 1]]], REVEAL, cx - (r[a] + r[e]) / 2, 0, cz - (r[a + 1] + r[e + 1]) / 2); }
   }
   flatPlain(B, [inn], fy + plan.ceil, CEIL_C, true);
   // the partitions, the lintels over their doorways
   for (const p of plan.parts) solid(B, p.cx, p.cz, p.ux, p.uz, p.ha, p.hb, fy + p.y0, fy + p.y1, wallC(Math.round(p.y0 / fh)), gb, !p.door);
   // the stairs: a solid flight, a step every rise; the rail round their hole upstairs
-  const s = plan.stair;
-  if (s) {
-    const k = Math.max(6, Math.round(fh / 0.19)), d = 2 * s.ha / k, vx = -s.uz, vz = s.ux;
-    for (let q = 0; q < k; q++) { const u = -s.ha + (q + 0.5) * d; box(B, s.cx + s.ux * u, s.cz + s.uz * u, s.ux, s.uz, d / 2, s.hb, fy, fy + (q + 1) * fh / k, sh(STAIR_C, q % 2 ? 0.94 : 1)); }
-    // the side open to the room: a wall of COL as high as the first steps (a body walks up the flight from its foot)
-    const side = -s.sv * s.su, c0 = COL.s.length / 6;
-    COL.add(s.cx - s.ux * s.ha + vx * side * s.hb, s.cz - s.uz * s.ha + vz * side * s.hb, s.cx + s.ux * s.ha + vx * side * s.hb, s.cz + s.uz * s.ha + vz * side * s.hb, 0, 0);
-    wallTopSet(c0, COL.s.length / 6, fa + 0.35);
-    const yr = fy + fh;
-    for (const r of plan.rails) {
-      const L = Math.hypot(r[2] - r[0], r[3] - r[1]); if (L < 0.2) continue; const ux = (r[2] - r[0]) / L, uz = (r[3] - r[1]) / L;
-      box(B, (r[0] + r[2]) / 2, (r[1] + r[3]) / 2, ux, uz, L / 2, 0.03, yr + 0.92, yr + 0.98, RAIL);
-      for (let t = 0; t <= L + 0.01; t += Math.max(0.3, L / Math.ceil(L / 0.9))) box(B, r[0] + ux * t, r[1] + uz * t, ux, uz, 0.025, 0.025, yr, yr + 0.92, RAIL, false);
-      const c1 = COL.s.length / 6; COL.add(r[0], r[1], r[2], r[3], 0, 0); wallTopSet(c1, c1 + 1, fa + fh + 1.0); wallBottomSet(c1, fa + fh);
-    }
+  for (const s of plan.flights) {
+    const k = Math.max(6, Math.round((s.y1 - s.y0) / 0.19)), d = 2 * s.ha / k, y0 = fy + s.y0, rise = s.y1 - s.y0;
+    for (let q = 0; q < k; q++) { const u = -s.ha + (q + 0.5) * d; box(B, s.cx + s.ux * u, s.cz + s.uz * u, s.ux, s.uz, d / 2, s.hb, y0, y0 + (q + 1) * rise / k, sh(STAIR_C, q % 2 ? 0.94 : 1)); }
+    // the side open to the room on the ground floor: a wall of COL as high as the first steps (a body walks up the
+    // flight from its foot); upstairs the rail between the lanes stands there
+    if (s.open) { const o = s.open, c0 = COL.s.length / 6; COL.add(o[0], o[1], o[2], o[3], 0, 0); wallTopSet(c0, c0 + 1, fa + s.y0 + 0.35); }
+  }
+  for (const { r, y } of plan.rails) {
+    const L = Math.hypot(r[2] - r[0], r[3] - r[1]); if (L < 0.2) continue; const ux = (r[2] - r[0]) / L, uz = (r[3] - r[1]) / L, yr = fy + y;
+    box(B, (r[0] + r[2]) / 2, (r[1] + r[3]) / 2, ux, uz, L / 2, 0.03, yr + 0.92, yr + 0.98, RAIL);
+    for (let t = 0; t <= L + 0.01; t += Math.max(0.3, L / Math.ceil(L / 0.9))) box(B, r[0] + ux * t, r[1] + uz * t, ux, uz, 0.025, 0.025, yr, yr + 0.92, RAIL, false);
+    const c1 = COL.s.length / 6; COL.add(r[0], r[1], r[2], r[3], 0, 0); wallTopSet(c1, c1 + 1, fa + y + 1.0); wallBottomSet(c1, fa + y);
   }
   // the furniture
   for (const f of plan.furn) {
