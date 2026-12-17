@@ -134,6 +134,7 @@ export function createRaid(g) {
     d.aim = d.strike === 'window' ? facade(d, v.pt) || v.pt : v.pt;
   }
   const toSearch = (d, t) => { d.mode = 'search'; d.target = 0; d.scanAt = t + 600; d.seekAt = 0; };
+  const under = (x, y, z) => { const r = world.roofOver ? world.roofOver(x, z) : null; return r != null && y < r; };   // the point is in a room (or a passage under a house)
 
   // ---- the blast: a grenade's, nobody's ----
   function boom(d, at, by = null) {
@@ -193,10 +194,11 @@ export function createRaid(g) {
     }
     if (d.mode === 'dive') {
       const ax = d.aim[0] - d.x, ay = d.aim[1] - d.y, az = d.aim[2] - d.z, l = Math.hypot(ax, ay, az) || 1;
-      if (d.strike === 'window' && l < 0.9) { boom(d, d.aim); return; }
+      if (d.strike === 'window' && l < Math.max(0.9, Math.hypot(d.vx, d.vy, d.vz) * dt)) { boom(d, d.aim); return; }   // at the glass, or past it with this very step (2 m at full speed)
       if (t - d.seenAt > 600 && l < 1.2) toSearch(d, t);   // at the spot he was last seen, and he is not there: up again
       else steer(d, ax / l * DRONES.diveSpeed, ay / l * DRONES.diveSpeed, az / l * DRONES.diveSpeed, DRONES.diveAccel, dt);
     }
+    if (d.mode !== 'dive' && under(d.x, d.y, d.z)) { boom(d, [d.x, d.y, d.z]); return; }   // the dive through a window was broken off in the room (the victim is gone): it goes off there, a room is no place to search
     if (d.mode === 'search') {
       let p = players.get(d.seek);
       if (!p || !p.alive) { p = pickSeek(t); d.seek = p ? p.id : 0; d.seekAt = 0; }
@@ -221,7 +223,11 @@ export function createRaid(g) {
       if (f < len + 0.35) {
         if (d.mode === 'dive') { const s = Math.max(0, f - 0.3); boom(d, [d.x + dir[0] * s, d.y + dir[1] * s, d.z + dir[2] * s]); return; }
         d.vx *= 0.3; d.vz *= 0.3; d.vy = Math.max(d.vy, 6); d.y += f > 0 ? d.vy * dt : 4;   // up over it (stuck in stone: lifted out)
-      } else { d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt; }
+      } else {
+        const x = d.x + d.vx * dt, y = d.y + d.vy * dt, z = d.z + d.vz * dt;
+        if (d.mode !== 'dive' && under(x, y, z)) { boom(d, [d.x, d.y, d.z]); return; }   // broken off at the very glass, too fast to turn away: it goes off in the window
+        d.x = x; d.y = y; d.z = z;
+      }
     }
     d.hist.push([t, d.x, d.y, d.z]); if (d.hist.length > 24) d.hist.shift();
     // the proximity fuse of a dive: any body within proxR of it (the capsule from the knees to the head)
