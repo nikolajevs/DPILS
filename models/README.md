@@ -212,3 +212,15 @@ This work is based on "EoTech EXPS3-0 Holographic Weapon Sight Lowpoly" by valte
 This work is based on "Supply drop with parashute" by hatorya (Sketchfab), licensed under [CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/).
 
 Собирается [tools/cargo.mjs](../tools/cargo.mjs) тем же конвейером, что и предметы: исходник — 627 воксельных кубов в трёх материалах, `material_0` — купол и стропы, остальные — ящик с поддоном. Две группы запекаются в мировые координаты и сливаются по материалу в **два именованных узла, `crate` и `chute`**: страница складывает купол на ящик при приземлении, масштабируя узел `chute` ([src/game/cargo.js](../src/game/cargo.js)). Ящик центрируется (дно в y=0, x/z по центру ящика — купол свисает за него) и нормируется так, что ящик стоит 1,35 м, купол наверху ~3 м; alphaMode MASK воксельных текстур сохраняется, текстуры WebP 1024 px, геометрия `EXT_meshopt_compression`. Итог: 0,12 МБ / 5,6 тыс. треугольников. Загружается в [src/game/props.js](../src/game/props.js) (`prop('cargo')`), пока файл не приехал — фолбэк из боксов. Исходник качается `node tools/sf-dl.mjs 9d507612169a421db08833fa4646c72e .claude/cargo-src/hatorya.zip gltf` и распаковывается в `.claude/cargo-src/hatorya` (gitignored); для скачивания нужен аккаунт и его API-токен.
+
+## FPV-дрон камикадзе (`drone.glb`)
+
+**CC-BY-4.0** со Sketchfab, атрибуция обязательна:
+
+| Файл | Что | Откуда |
+|---|---|---|
+| `drone.glb` | FPV-дрон камикадзе ивента «Горячие небеса»: рама с четырьмя моторами, аккумулятор, снизу примотана боевая часть | [FPV kamikaze drone Low-poly](https://sketchfab.com/3d-models/fpv-kamikaze-drone-low-poly-87f5bbb5b08641b782bc084ddd4082a7), автор [Kvasovich](https://sketchfab.com/Kvasovich) |
+
+This work is based on "FPV kamikaze drone Low-poly" (https://sketchfab.com/3d-models/fpv-kamikaze-drone-low-poly-87f5bbb5b08641b782bc084ddd4082a7) by Kvasovich (https://sketchfab.com/Kvasovich) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/).
+
+Собирается [tools/drone.mjs](../tools/drone.mjs) тем же конвейером, что и предметы: четыре винта отделяются в узлы `prop0`…`prop3` с осью на своём моторе (страница крутит их), остальное — узел `body`; нос вдоль +z, 0,5 м между моторами по диагонали. Итог: 0,42 МБ / 24,5 тыс. треугольников. В полёте дрон рисуется в 1,4 раза крупнее (`SIZE` в [src/game/drones.js](../src/game/drones.js)), чтобы его было видно на фоне неба.

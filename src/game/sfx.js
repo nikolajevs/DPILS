@@ -750,11 +750,11 @@ function domeHum(ctx, out) {
    and the Doppler of the flight past (drones.js works them out) —, bright opens the band (close by, nothing between). */
 function droneBuzz(ctx, out) {
   try {
-    const t = ctx.currentTime, src = [], f0 = 170 + Math.random() * 30;
+    const t = ctx.currentTime, src = [], f0 = 205 + Math.random() * 45;
     const pos = ctx.createGain(), pan = ctx.createStereoPanner(), band = ctx.createBiquadFilter();
     pos.gain.value = 0; band.type = 'lowpass'; band.frequency.value = 900; band.Q.value = 0.9;
     band.connect(pos); pos.connect(pan); pan.connect(out);
-    const mix = ctx.createGain(); mix.gain.value = 0.16; mix.connect(band);
+    const mix = ctx.createGain(); mix.gain.value = 0.2; mix.connect(band);
     const oscs = [];
     for (const [k, type, a] of [[1, 'sawtooth', 0.5], [1.017, 'sawtooth', 0.45], [0.986, 'sawtooth', 0.45], [1.031, 'sawtooth', 0.4], [3.02, 'square', 0.12], [2.97, 'square', 0.1]]) {
       const o = ctx.createOscillator(), g = ctx.createGain(); o.type = type; o.frequency.value = f0 * k; g.gain.value = a; o.connect(g); g.connect(mix); o.start(t); src.push(o); oscs.push([o, k]);
@@ -768,7 +768,7 @@ function droneBuzz(ctx, out) {
         const n = ctx.currentTime;
         pos.gain.setTargetAtTime(Math.max(0, vol), n, 0.08);
         pan.pan.setTargetAtTime(Math.max(-1, Math.min(1, side)), n, 0.08);
-        band.frequency.setTargetAtTime(500 + 5500 * bright * bright, n, 0.1);
+        band.frequency.setTargetAtTime(900 + 5600 * bright * bright, n, 0.1);
         for (const [o, k] of oscs) o.frequency.setTargetAtTime(f0 * k * rate, n, 0.06);
         nf.frequency.setTargetAtTime(2600 * rate, n, 0.1);
       },

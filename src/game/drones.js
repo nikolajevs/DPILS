@@ -17,11 +17,11 @@ import { prop, onProps } from './props.js';
 export const dronesAudio = { buzz: null, siren: null };   // mp.js wires them to the game's own audio
 const S = { on: false, phase: '', left: 0, recvAt: 0, from: '', total: 0, air: 0, launched: 0, downs: 0, kills: 0, durMs: 300000, siren: null, id: 0 };
 const list = new Map();   // id → { id, group, props, discs, buf: [{ t, x, y, z, h, m }], voice, yaw, pitch, roll, spin, vx, vy, vz, seen }
-const DELAY = 120, HEAR = 260, VOICES = 4, SHOW = 450;   // ms behind the snapshots (as the bodies), metres heard, the voices at once, metres drawn
+const DELAY = 120, HEAR = 260, VOICES = 4, SHOW = 450, SIZE = 1.4;   // ms behind the snapshots (as the bodies), metres heard, the voices at once, metres drawn, the model's size (a little over the real half a metre: a target to be seen against the sky; DRONES.hitR is its body)
 const fmt = ms => { const s = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 
 /* ---------- the drone: the model, or a stand-in of boxes until it comes ---------- */
-const DISC_MAT = worldSpace(new THREE.MeshBasicMaterial({ color: 0x15171a, transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide }));
+const DISC_MAT = worldSpace(new THREE.MeshLambertMaterial({ color: 0x15171a, transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide }));   // lit: an unlit disc glowed grey at night
 const DISC_GEO = new THREE.CircleGeometry(0.135, 20).rotateX(-Math.PI / 2);
 const MOTORS = [[0.177, 0.176], [-0.177, 0.176], [0.177, -0.176], [-0.177, -0.176]];   // the stand-in's motors (the model's own props say where theirs are)
 function makeDrone() {
@@ -38,7 +38,7 @@ function makeDrone() {
     for (const [x, z] of MOTORS) { const p = new THREE.Object3D(); p.position.set(x, 0.03, z); g.add(p); props.push(p); }
   }
   const discs = props.map(p => { const d = new THREE.Mesh(DISC_GEO, DISC_MAT); d.position.copy(p.position); d.position.y += 0.004; d.userData.noProbe = true; g.add(d); return d; });
-  g.rotation.order = 'YXZ';
+  g.rotation.order = 'YXZ'; g.scale.setScalar(SIZE);
   return { group: g, props, discs };
 }
 // the drone for the warm-up of the page (mp.js loadModels): its shaders compiled at the start, not in the first raid
@@ -160,8 +160,8 @@ export function dronesTick(dt) {
     const ux = (C.x - p.x) / Math.max(1, dist), uy = (C.y - p.y) / Math.max(1, dist), uz = (C.z - p.z) / Math.max(1, dist);
     const vr = d.vx * ux + d.vy * uy + d.vz * uz;   // the speed towards the ear: the pitch of the pass
     const rate = (d.mode === 1 ? 1.32 : 1) * 343 / Math.max(250, 343 - vr);
-    const vol = Math.min(1, 1.6 / (1 + dist / 9)) * (1 - dist / HEAR);
-    d.voice.set(vol, pan, rate, Math.max(0, 1 - dist / 120));
+    const vol = Math.min(1.1, 3.4 / (1 + dist / 22)) * (1 - dist / HEAR);   // over the city's hum from some 100 m, filling the ear close by
+    d.voice.set(vol, pan, rate, Math.max(0, 1 - dist / 200));
   }
 }
 
