@@ -11,7 +11,7 @@
    (WEAPONS.vel) and the damage lands when the bullet arrives, not at the click. The hit is still judged against the target
    as the shooter saw it at the click (the position rewound by the shooter's lag, frozen for the flight), so “shoot where
    you see” holds while the bullet takes its time to get there. */
-import { AMMO_BOX, CARGO, DRONES, ECON, FALL, GL, HIT, HOLY, INV, ITEMS, LOADOUT, NADE, NADE_KINDS, NADE_STEP, NAPALM, PACK, RELOAD_MS, RESERVE, RULES as R, SIEGE, SMOKE, SPAWN, TRANSIT_HIT as TH, WEAPONS, W_BUS, W_CAR, W_DRONE, W_FALL, W_TRAIN, W_TRAM, W_FIRE, W_GL, W_NADE, W_STORM, ammoKey, ammoOf, bulletAt, bulletDir, domeFront, dragDist, dragTime, fireUnder, napalmCells, rayHit, rayToSegment, smokeCore } from './combat.mjs';
+import { AMMO_BOX, CARGO, DRONES, ECON, FALL, GL, HIT, HOLY, INV, ITEMS, LOADOUT, NADE, NADE_KINDS, NADE_STEP, NAPALM, PACK, RELOAD_MS, RESERVE, RULES as R, SIEGE, SMOKE, SPAWN, TRANSIT_HIT as TH, WEAPONS, W_BUS, W_CAR, W_DRONE, W_FALL, W_TRAIN, W_TRAM, W_FIRE, W_GL, W_NADE, W_STORM, ammoKey, ammoOf, bulletAt, bulletDir, domeFront, dragDist, dragTime, fireUnder, napalmCells, rayHit, rayToSegment, smokeCore, zoneDmg } from './combat.mjs';
 import { MATCH as MATCHC, STORM as STORMC, matchAt, pickFinal, stageCircle, stormField, stormPlan } from './storm.mjs';
 import { LEVELS, botName, createBrain } from './bots.mjs';
 import { createRaid } from './drones.mjs';
@@ -185,16 +185,17 @@ export function createGame(opts) {
     loadout: LOADOUT.slice(), pack: PACK.slice(),   // two equipped guns + the backpack (guns and stored items); one sight mounted per weapon
     issued: {}, kitted: false, hurtAt: 0, car: null });   // issued: the free kit lent by the fight (key → count, ECON in combat.mjs); kitted: the body carries its kit (false after a death: the next spawn lends the free one); hurtAt: the last blow of another
   // where the player stood at time t (the shooter saw the target 120 ms in the past plus half the round trip);
-  // the eye height and the heading are rewound with the position, so a crouch or a turn back then counts as it looked
+  // the eye height, the heading and the aim's pitch (the arms swing with the gun) are rewound with the position, so a
+  // crouch or a turn back then counts as it looked
   function poseAt(p, t) {
-    const cur = { x: p.x, y: p.y, z: p.z, eye: p.eye, yaw: p.yaw }, h = p.hist;
+    const cur = { x: p.x, y: p.y, z: p.z, eye: p.eye, yaw: p.yaw, pitch: p.pitch || 0 }, h = p.hist;
     if (!h.length || t >= h[h.length - 1][0]) return cur;
-    const at = e => ({ x: e[1], y: e[2], z: e[3], eye: e[4] ?? 1.7, yaw: e[5] ?? 0 });
+    const at = e => ({ x: e[1], y: e[2], z: e[3], eye: e[4] ?? 1.7, yaw: e[5] ?? 0, pitch: e[6] ?? 0 });
     if (t <= h[0][0]) return at(h[0]);
     for (let i = h.length - 1; i > 0; i--) if (h[i - 1][0] <= t) {
       const a = h[i - 1], b = h[i], k = (t - a[0]) / Math.max(1, b[0] - a[0]), l = (u, v) => u + (v - u) * k;
       let dy = (b[5] ?? 0) - (a[5] ?? 0); dy = Math.atan2(Math.sin(dy), Math.cos(dy));
-      return { x: l(a[1], b[1]), y: l(a[2], b[2]), z: l(a[3], b[3]), eye: l(a[4] ?? 1.7, b[4] ?? 1.7), yaw: (a[5] ?? 0) + dy * k };
+      return { x: l(a[1], b[1]), y: l(a[2], b[2]), z: l(a[3], b[3]), eye: l(a[4] ?? 1.7, b[4] ?? 1.7), yaw: (a[5] ?? 0) + dy * k, pitch: l(a[6] ?? 0, b[6] ?? 0) };
     }
     return cur;
   }
@@ -284,7 +285,7 @@ export function createGame(opts) {
     send(p, { t: 'spawn', x: p.x, z: p.z, yaw: p.yaw, hp: p.hp, nades: p.nades, smokes: p.smokes, napalms: p.napalms, mag: p.mag, reserve: p.reserve, meds: p.meds, sights: looseSights(p), attach: p.attach, loadout: p.loadout, pack: p.pack, issued: p.issued }); all({ t: 'alive', id: p.id });   // a living body keeps what it carries; after a death it comes up with the free kit (newKit)
     if (!p.bot) clearAround(p);   // the idle bots that stood on his spot go elsewhere
   }
-  // damage dmg from attacker p to v (weapon w; zone 1 head, 0 torso, 2 legs; from = where it came from): the hit and
+  // damage dmg from attacker p to v (weapon w; zone 1 head, 0 torso, 2 legs, 3 arms; from = where it came from): the hit and
   // the hurt messages, and the kill
   const r3 = a => a && [+a[0].toFixed(3), +a[1].toFixed(3), +a[2].toFixed(3)];
   function hurt(p, v, dmg, zone, w, from, bd, vf) {
@@ -696,7 +697,7 @@ export function createGame(opts) {
           const total = dist + best.t;
           let f = 1; for (const w of b.walls) if (w.at <= total + 1e-6) f = w.f;   // the walls punched before this body
           const vf = Math.exp(-b.k * total) * f;   // the speed fraction left: the air and the stone; damage goes as its square
-          const dmg = (best.zone === 1 ? W.head : best.zone === 2 ? W.dmg * HIT.legMul : W.dmg) * vf * vf * dmgMul(shooter);
+          const dmg = zoneDmg(W, best.zone) * vf * vf * dmgMul(shooter);
           const at = bulletAt(b.o, b.d, total, b.speed, b.k), bd = bulletDir(b.d, total, b.speed, b.k), s = b.shot;
           if (!s.hit) { s.hit = true; shooter.st.hitShots++; if (shooter.prof) shooter.prof.add('hits'); }
           const h = s.hits.get(best.v.id) || { v: best.v, dmg: 0, head: false, zone: 0, top: 0, bd: null, vf: 1 };
@@ -1061,7 +1062,7 @@ export function createGame(opts) {
           else { p.x = x; p.z = z; p.y = y; if (car) { Object.assign(car, nc); runOver(p, car, t0); } }
           p.fallTop = Math.max(p.fallTop ?? p.y, p.y);   // the highest point since the last landing: the fall report is capped by it
           p.yaw = num(m.yaw, 100); p.pitch = num(m.pitch, 1.6); p.eye = Math.max(0.9, Math.min(1.8, num(m.h, 1.8) || 1.7)); p.wep = okWeapon(m.w) && held(p, m.w) ? m.w : p.loadout[0];   // the gun in hand must be one of the two equipped
-          p.hist.push([t0, p.x, p.y, p.z, p.eye, p.yaw]); while (p.hist.length > 2 && t0 - p.hist[0][0] > 1000) p.hist.shift();
+          p.hist.push([t0, p.x, p.y, p.z, p.eye, p.yaw, p.pitch]); while (p.hist.length > 2 && t0 - p.hist[0][0] > 1000) p.hist.shift();
         } else if (m.t === 'shoot' && p.alive) shoot(p, okWeapon(m.w) && held(p, m.w) ? m.w : p.loadout[0], m.rays, 120 + Math.min(300, p.rtt / 2), m.stop);
         else if (m.t === 'throw') { const d = [num(m.dx, 1), num(m.dy, 1), num(m.dz, 1)], l = Math.hypot(...d); if (l >= 0.5) throwNade(p, d.map(x => x / l), m.sp == null ? NADE.speed : num(m.sp, NADE.maxSpeed), m.kind); }
         else if (m.t === 'reload' && p.alive) beginReload(p, okWeapon(m.w) ? m.w : p.wep, t0);

@@ -516,7 +516,9 @@ const seat = (g, c) => { c.handle = g.attach(c); return c; };
   const [dx, dy, dz] = seatOf(car0), aim = (ty) => { const v = [dx - 3, ty - 1.7, dz + 20.8], l = Math.hypot(...v); return [v[0] / l, v[1] / l, v[2] / l, +l.toFixed(2), a.id]; };
   const shoot = ty => { const n = C.all('hit').length; msg(C, { t: 'shoot', w: 0, rays: [aim(ty)] }); clock += 120; g.stepBullets(); return C.all('hit').length > n; };
   ok(!shoot(dy - 0.45) && a.hp === 100, 'the door stops a bullet at the driver\'s chest', String(a.hp));
-  ok(shoot(dy - 0.05) && a.hp < 100, 'the side window lets one through to his head', String(a.hp));
+  a.hp = 1000;   // a headshot kills now (combat.mjs: the heads ~5× the body): a tough driver, so the drive goes on
+  ok(shoot(dy - 0.05) && a.hp < 1000 && C.last('hit').head, 'the side window lets one through to his head', String(a.hp));
+  a.hp = 100;
   // out, and the car stays
   clock += 300; msg(A, { t: 'state', x: 0, y: 1.7, z: 0, yaw: 0, pitch: 0, c: [14, 0.65, -21, 0, 0, 0, 0, 0, 0, [0.13, 0, 0.13, 0], 0xffff] });
   msg(A, { t: 'exit', x: 12.5, y: 1.7, z: -20.8 });

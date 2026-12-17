@@ -223,7 +223,19 @@ button:focus-visible, a:focus-visible, .mini:focus-visible { outline: 2px solid 
 .mp-float { position: absolute; left: 0; top: 0; font: 700 16px/1 var(--f-disp, var(--f-body)); color: #ffd98a; text-shadow: 0 1px 2px #000, 0 0 6px rgba(0,0,0,.6); white-space: nowrap; will-change: transform, opacity; }
 .mp-float.head { color: #ff9d4d; font-size: 19px; }
 .mp-float.kill { color: #ff5a4d; font-size: 22px; }
-.mp-tag { position: absolute; left: 0; top: 0; font: 600 12px/1 var(--f-body); color: #fff; background: rgba(0, 0, 0, .45); padding: 3px 6px; border-radius: 4px; white-space: nowrap; }
+/* the marker over a player (mp.js mpLabels): a red chevron over an enemy, a green one over a teammate; the nick only under the crosshair */
+.mp-tag { --c: #ff4b3e; position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; gap: 3px; transform-origin: 50% 100%; will-change: transform; }
+.mp-tag.mate { --c: #5fdc6a; }
+.mp-tag .mk { position: relative; display: block; width: 14px; height: 9px; }
+.mp-tag .mk::before, .mp-tag .mk::after { content: ""; position: absolute; inset: 0; background: var(--c); clip-path: polygon(0 0, 50% 45%, 100% 0, 100% 35%, 50% 100%, 0 35%); }
+.mp-tag .mk::before { inset: -2px -2.5px; background: rgba(0, 0, 0, .75); }   /* the dark rim: a filter would be cut by the clip-path */
+.mp-tag .nm { display: none; font: 700 12px/1 var(--f-body); color: var(--c); white-space: nowrap; text-shadow: 0 0 2px #000, 0 1px 2px #000, 0 0 4px rgba(0, 0, 0, .7); }
+.mp-tag.named .nm, .mp-tag.speaking .nm { display: block; }
+.mp-tag.speaking .nm::before { content: "🔊 "; }
+.mp-tag.marked .nm::before { content: "🎯 "; }
+.mp-tag.marked .mk { animation: mk-pulse .9s ease-in-out infinite alternate; }
+@keyframes mk-pulse { to { transform: scale(1.35); filter: drop-shadow(0 0 4px #ff3b2a); } }
+@media (prefers-reduced-motion: reduce) { .mp-tag.marked .mk { animation: none; } }
 .mp-hit { position: fixed; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; pointer-events: none; z-index: 6; background:
   linear-gradient(45deg, transparent 44%, #fff 44% 56%, transparent 56%), linear-gradient(-45deg, transparent 44%, #fff 44% 56%, transparent 56%); filter: drop-shadow(0 0 1px #000); }
 .mp-hit { animation: hitpop .16s ease-out; }
@@ -273,7 +285,6 @@ button:focus-visible, a:focus-visible, .mini:focus-visible { outline: 2px solid 
 .mp-voice[data-mic="on"] .mic::before { content: "● "; color: #6c6; } .mp-voice[data-talk="1"] .mic { background: #2f9e44; }
 .mp-voice .denied { display: none; color: #ff9b8f; } .mp-voice[data-mic="denied"] .denied { display: inline; }
 .mp-voice #mpVoiceList::before { content: "🔊 "; } .mp-voice #mpVoiceList:empty::before { content: ""; }
-.mp-tag.speaking { box-shadow: 0 0 0 2px #6c6; }
 /* the sniper scope: a duplex reticle — thick outer posts, fine inner wires with mil dots, a red centre dot —
    behind a faint glass tint and the shadow of the tube rim */
 .mp-scope { position: fixed; inset: 0; z-index: 4; pointer-events: none; background: radial-gradient(circle at center, transparent 0, transparent 36vmin, #000 36.4vmin); }
@@ -425,7 +436,7 @@ body.dead .mp-stat { display: none; }
 #mpEndNext { color: var(--muted); font: 500 13px/1.3 var(--f-body); text-align: center; }
 @media (max-width: 560px) { .end-row { grid-template-columns: 1fr 44px 44px 44px 0 0; } .end-row span:nth-child(n+5) { display: none; } }
 #bHint { display: none; } .mp #bHint { display: inline-flex; }
-.mp-tag.tf { background: rgba(60, 60, 60, .7); } .end-row.tf { border-left: 4px solid #8a8a8a; }
+.end-row.tf { border-left: 4px solid #8a8a8a; }
 .mp-end h2.tf { background: #5a5f66; }
 .st { display: grid; gap: 4px; } .st-row { display: grid; grid-template-columns: 1fr 120px; gap: 8px; padding: 4px 6px; border-radius: 5px; font: 500 14px/1.3 var(--f-body); } .st-row:nth-child(even) { background: rgba(0, 0, 0, .04); }
 .st-row span:not(:first-child) { text-align: right; font-weight: 600; } .st-row.head { color: var(--muted); font-size: 11px; text-transform: uppercase; border-bottom: 1px solid var(--line); border-radius: 0; background: none; }
@@ -1541,8 +1552,6 @@ body.storm { --ev-top: calc(14px + env(safe-area-inset-top, 0px)); }
 .cargo-label, .holy-label, .siege-label { position: absolute; left: 0; top: 0; padding: 4px 8px; border: 1px solid var(--hud-line); border-left-width: 3px; border-radius: 6px; background: rgba(16, 20, 26, .7); color: #fff; font: 600 11.5px/1 var(--f-body); letter-spacing: .03em; white-space: nowrap; text-shadow: none; box-shadow: none; }
 .cargo-label { border-color: rgba(255, 176, 42, .75); color: #ffd98a; }
 .holy-label, .siege-label { border-color: rgba(255, 210, 122, .6); }
-.mp-tag.marked { box-shadow: 0 0 0 2px #ff3b2a, 0 0 10px rgba(255, 60, 40, .6); }
-.mp-tag.marked::before { content: "🎯 "; }
 .bd-mark { flex: none; font: 700 9px/1 var(--f-body); font-style: normal; letter-spacing: .06em; text-transform: uppercase; padding: 2.5px 5px; border-radius: 3px; border: 1px solid rgba(255, 176, 42, .7); color: #ffd98a; }
 
 /* ---------- the «Царь горы» event: the bell-tower panel, the way to the hill, the world labels, the prize flash ----------
@@ -1800,9 +1809,7 @@ body.ev-on .t-tip { top: max(40%, calc(var(--ev-top) + var(--evh) + 10px)); }   
 .tm-toast-x:hover { background: rgba(255, 255, 255, .1); color: #fff; }
 @keyframes tm-in { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .tm-toast { animation: none; transition: none; } }
-/* in the fight: the teammate's tag, the board's ally row and tag, the chat of the team */
-.mp-tag.clan { box-shadow: 0 0 0 2px #5fcf6a; }
-.mp-tag.clan.speaking { box-shadow: 0 0 0 2px #5fcf6a, 0 0 0 4px #6c6; }
+/* in the fight: the board's ally row and tag, the chat of the team */
 .bd-tag { font: 700 9.5px/1 var(--f-body); font-style: normal; letter-spacing: .06em; padding: 2px 4px; border-radius: 4px; background: rgba(255, 255, 255, .16); color: #fff; flex: none; }
 .bd-row.ally { box-shadow: inset 3px 0 0 #5fcf6a; background: rgba(95, 207, 106, .1); }
 .bd-row.ally .bd-tag { background: #3f9b58; }
