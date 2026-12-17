@@ -1038,7 +1038,7 @@ export function createGame(opts) {
           if (car) {   // at the wheel: the state carries the car, and the driver sits where his car is (not where his page says he is)
             if (!Array.isArray(m.c)) return;   // a state sent before the page knew it was driving
             const speedLimit = CAR_SPEC[car.kind].maxV * 1.3;
-            nc = { kind: car.kind, x: num(m.c[0], HX), y: Math.max(-50, Math.min(400, num(m.c[1], 400))), z: num(m.c[2], HY), yaw: num(m.c[3], 100), pitch: num(m.c[4], 1.2), roll: num(m.c[5], 1.2), v: Math.max(-15, num(m.c[6], speedLimit)), steer: num(m.c[7], 1), slip: Math.max(0, Math.min(1, num(m.c[8], 1))) };   // slip: how hard the tyres slide (the smoke and the squeal for the others)
+            nc = { kind: car.kind, x: num(m.c[0], HX), y: Math.max(-50, Math.min(400, num(m.c[1], 400))), z: num(m.c[2], HY), yaw: num(m.c[3], 100), pitch: num(m.c[4], 1.2), roll: num(m.c[5], 3.15), v: Math.max(-15, num(m.c[6], speedLimit)), steer: num(m.c[7], 1), slip: Math.max(0, Math.min(1, num(m.c[8], 1))) };   // slip: how hard the tyres slide (the smoke and the squeal for the others)
             // These are the rendered road/deck heights at this exact pose. Older clients omit them.
             const hs = m.c[9], spec = CAR_SPEC[car.kind];
             nc.brakeCode = Number.isInteger(m.c[10]) && m.c[10] >= 0 && m.c[10] <= 0xffff ? m.c[10] : null;
@@ -1104,7 +1104,7 @@ export function createGame(opts) {
           if (m.t === 'shove') {
             if (c.driver || !Array.isArray(m.c)) return;
             const x = num(m.c[0], HX), z = num(m.c[2], HY); if (Math.hypot(x - c.x, z - c.z) > 4) return;
-            Object.assign(c, { x, z, y: Math.max(-50, Math.min(400, num(m.c[1], 400))), yaw: num(m.c[3], 100), pitch: num(m.c[4], 1.2), roll: num(m.c[5], 1.2), wy: null });
+            Object.assign(c, { x, z, y: Math.max(-50, Math.min(400, num(m.c[1], 400))), yaw: num(m.c[3], 100), pitch: num(m.c[4], 1.2), roll: num(m.c[5], 3.15), wy: null });   // roll: a car over on its side or roof (tumbleStep)
             const s = JSON.stringify({ t: 'car', c: carPub(c) });
             for (const q of players.values()) if (q !== p && q.conn) q.conn.send(s);
           } else {
