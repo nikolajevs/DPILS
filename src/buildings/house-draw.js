@@ -177,6 +177,8 @@ function houseBody(plan, G, gb, b, fa, B, seed) {
     // the side open to the room on the ground floor: a wall of COL as high as the first steps (a body walks up the
     // flight from its foot); upstairs the rail between the lanes stands there
     if (s.open && !LOOK) { const o = s.open, c0 = COL.s.length / 6; COL.add(o[0], o[1], o[2], o[3], 0, 0); wallTopSet(c0, c0 + 1, fa + s.y0 + 0.35); }
+    // its head seen from the storey under it: a face a storey high, a wall (the body is not lifted up it from behind)
+    if (!s.entry && !LOOK) { const hx = s.cx + s.ux * s.ha, hz = s.cz + s.uz * s.ha, c1 = COL.s.length / 6; COL.add(hx - s.uz * s.hb, hz + s.ux * s.hb, hx + s.uz * s.hb, hz - s.ux * s.hb, 0, 0); wallTopSet(c1, c1 + 1, fa + s.y1 - 0.3); if (s.y0 > 0.3) wallBottomSet(c1, fa + s.y0); }
   }
   for (const { r, y } of plan.rails) {
     const L = Math.hypot(r[2] - r[0], r[3] - r[1]); if (L < 0.2) continue; const ux = (r[2] - r[0]) / L, uz = (r[3] - r[1]) / L, yr = fy + y;

@@ -23,7 +23,7 @@ const DOOR = { w: 1.0, h: 2.1 };
 const RISE = 0.78;                       // the stairs: metres up a metre along (a steep stair of a private house)
 const STAIR_W = 0.95;
 // a block of flats (3–9 storeys): a stair cage at each entrance, two flights a storey turning on the landings
-const RISE_B = 0.68, CAGE_W = 1.1, LANDING = 1.25, runB = fh => fh / RISE_B;
+const RISE_B = 0.68, CAGE_W = 1.25, LANDING = 1.25, runB = fh => fh / RISE_B;
 // the plinth and the bay of the styles (src/world/palette.js PLINTH_H, BAY): the page draws the facade by them
 const PLINTH_H = [0.9, 0.8, 0.6, 0.7, 0.45, 0.5, 0.3, 0.15], BAY = [3.6, 3.4, 3.1, 3.2, 3.4, 3.0, 6.0, 4.0];
 // the cadastre ids a landmark, a school, a shop or a standard block draws its own way (the page warns of each)
@@ -515,7 +515,7 @@ function furnish(id, o, inner, doors, wins, floors, fh, yb, block, hall = false,
     for (const [p0, p1] of inRoom(inner, P(S0), P(S1))) {
     const s0 = S0 + (S1 - S0) * p0 - (p0 > 0 ? 0.05 : 0), s1 = S0 + (S1 - S0) * p1 + (p1 < 1 ? 0.05 : 0); if (s1 - s0 < 0.4) continue;
     const c = w.dc == null ? -1e9 : w.dc > s0 + 0.6 && w.dc < s1 - 0.6 ? w.dc : s1 - s0 >= 2 ? (s0 + s1) / 2 : -1e9;
-    if (c > -1e8) taken.push(along ? [w.u0 - 1.0, c - 0.6, w.u0 + 1.0, c + 0.6] : [c - 0.6, w.v0 - 1.0, c + 0.6, w.v0 + 1.0]);
+    if (c > -1e8) taken.push(along ? [w.u0 - 1.5, c - 0.8, w.u0 + 1.5, c + 0.8] : [c - 0.8, w.v0 - 1.5, c + 0.8, w.v0 + 1.5]);   // the way through it kept clear
     for (let f = w.f0; f < floors; f++) {
       const y0 = f * fh, y1 = f === floors - 1 ? floors * fh - 0.2 : (f + 1) * fh - SLAB;
       for (const [p0, p1, z0] of c < -1e8 ? [[s0, s1, y0]] : [[s0, c - dw, y0], [c + dw, s1, y0], [c - dw, c + dw, y0 + DOOR.h]]) {
