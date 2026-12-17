@@ -356,9 +356,15 @@ function bakeNormals(pctx, mctx, W, H, CW, CH, kindAt, strength) {
    allocated for the stand-in and uploads a new picture of the same source into it (texSubImage2D), so a stand-in drawn
    before the file came — a slow network, a material compiled anew — took a picture larger than itself: the warning
    «GL_INVALID_VALUE: glTexSubImage2D: Offset overflows texture dimensions» and the stand-in for good. A texture not
-   uploaded yet has nothing to let go. A file that fails leaves the stand-in. */
-function loadInto(file, tex) {
-  new THREE.TextureLoader().load(file, img => { tex.dispose(); tex.image = img.image; tex.needsUpdate = true; }, undefined, () => {});
+   uploaded yet has nothing to let go. A request that fails (a dropped connection, the server restarting) is asked
+   again after 2, 6 and 18 s: it used to leave the stand-in for the whole session — once the lawn of every park lay in
+   the white pixel of its photograph, a pale mint field (docs/city-places.md). After the last try it warns and the
+   stand-in stays (the ground photographs stand in with their average colour, src/landmarks/parks.js). */
+function loadInto(file, tex, tries = 3, wait = 2000) {
+  new THREE.TextureLoader().load(file, img => { tex.dispose(); tex.image = img.image; tex.needsUpdate = true; }, undefined, () => {
+    if (tries > 0) setTimeout(() => loadInto(file, tex, tries - 1, wait * 3), wait);
+    else console.warn(`${file} did not load: its stand-in stays`);
+  });
   return tex;
 }
 const DETAIL_FILES = ['grass', 'asph', 'pave', 'gravel'], DETAIL_NORMAL = [false, true, false, false], detailCache = [];

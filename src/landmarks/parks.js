@@ -77,11 +77,14 @@ function onPath(x, z, margin) {
   }
   return false;
 }
-// the photographs of the ground (CC0, textures/): the lawn of the parks and the earth of their yards. A white pixel
-// stands in until the file has come, so the ground is never black; the texture object itself is kept, only its image swaps
-function groundTex(url) {
-  const c = document.createElement('canvas'); c.width = c.height = 1;   // a white pixel stands in until the photograph has come
-  const g = c.getContext('2d'); g.fillStyle = '#ffffff'; g.fillRect(0, 0, 1, 1);
+// the photographs of the ground (CC0, textures/): the lawn of the parks and the earth of their yards. A pixel of the
+// photograph's average colour (its mean in linear light, as the sampler reads it) stands in until the file has come, so
+// the ground is never black and has its colour at once; the texture object itself is kept, only its image swaps. The
+// stand-in was white: the lawn multiplies its colour by the photograph (× 1.7), and where the file did not come (a
+// failed request) every park lay pale mint in the sun, a shadow on it the only green
+function groundTex(url, mean) {
+  const c = document.createElement('canvas'); c.width = c.height = 1;
+  const g = c.getContext('2d'); g.fillStyle = mean; g.fillRect(0, 0, 1, 1);
   const t = new THREE.Texture(c);   // a plain Texture: both the canvas and the loaded image upload as TexImageSource (a DataTexture would not take the image)
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.LinearFilter; t.needsUpdate = true;
   return loadInto(url, t);   // the pixel's storage let go first, if it was drawn already (src/render/textures.js)
@@ -260,12 +263,12 @@ function lmParks(K) {
   for (const [, , pts] of PD.areas) { const r = ring(pts), bb = bbox(r); NOTREE_POLY.push({ r, bb: [bb[0] - 1.5, bb[1] - 1.5, bb[2] + 1.5, bb[3] + 1.5] }); }
   for (const d of dogs) fillPoly(surf, [ring(d[2])], hb('#bfae86'));
   for (const t of bmx) { const pts = t[5], closed = pts.length > 6 && Math.hypot(pts[0] - pts[pts.length - 2], pts[1] - pts[pts.length - 1]) < 0.5; bandAlong(surf, closed ? pts.slice(0, -2) : pts, closed, 1.4, hb('#7a6146'), null); }
-  groundMesh(surf, groundMaterial(groundTex('textures/ground_dirt.webp'), 1 / 5, 0.4, 'park-ground'), -32.6);
+  groundMesh(surf, groundMaterial(groundTex('textures/ground_dirt.webp', '#4d3d35'), 1 / 5, 0.4, 'park-ground'), -32.6);
   // the lawn under everything: above the city land (-40), below the footways (-37…-33) — the paths stay on top of it;
   // the photograph of grass colours it (the red-channel detail of groundMaterial is switched off, the extra takes the RGB)
   const lawn = new GB(false);
   for (const r of PARK_RINGS) fillPoly(lawn, [r], hb('#9ab86a'));
-  groundMesh(lawn, groundMaterial(groundTex('textures/ground_grass.webp'), 1 / 6, 0, 'park-lawn',
+  groundMesh(lawn, groundMaterial(groundTex('textures/ground_grass.webp', '#4a4d34'), 1 / 6, 0, 'park-lawn',
     'diffuseColor.rgb *= texture2D(uDetail, vWxz * 0.1667).rgb * 1.7;'), -39.5);
   initFlora();   // the tufts of grass and the flowers of ez-tree (MIT), instanced over the lawn
   // beds, hedges, walls, reed beds, rows of trees
