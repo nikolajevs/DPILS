@@ -36,7 +36,7 @@
    3d. The bots' eyes: noticing takes a moment (field of view, distance, stillness, a crouch), a shot is heard, leaves
       hide (server/foliage.mjs); a marksman climbs a fire ladder onto a roof and down; the RG-6 at a man on a roof and
       behind a wall. */
-import { BULLET_G, CARGO, DOME_RISE, DRONES, FALL, GL, HIT, HOLY, INV, WEAPONS, NADE, NADE_STEP, NAPALM, RELOAD_MS, RESERVE, SIEGE, SMOKE, SPAWN, TRANSIT_HIT, W_BUS, W_DRONE, W_FALL, W_GL, W_TRAIN, W_TRAM, bulletAt, bulletDir, bulletDrop, dragDist, dragTime, dragVel, fireHeat, fireUnder, napalmCells, rayHit, smokeCore, smokeDepth } from '../server/combat.mjs';
+import { BULLET_G, CARGO, DOME_RISE, DRONES, FALL, GL, HIT, HOLY, INV, WEAPONS, NADE, NADE_STEP, NAPALM, RELOAD_MS, RESERVE, SIEGE, SMOKE, SPAWN, TRANSIT_HIT, W_BUS, W_DRONE, W_FALL, W_GL, W_TRAIN, W_TRAM, bulletAt, bulletDir, bulletDrop, dragDist, dragTime, dragVel, fireHeat, fireUnder, napalmCells, rayHit, smokeCore, smokeDepth, zoneDmg } from '../server/combat.mjs';
 import { createGame, MUZZLE } from '../server/game.mjs';
 import { makePhysics } from '../server/physics.mjs';
 import { makeFoliage } from '../server/foliage.mjs';
@@ -47,7 +47,7 @@ let pass = 0, fail = 0;
 const ok = (cond, name, extra = '') => { if (cond) { pass++; console.log('  ok   ' + name); } else { fail++; console.log('  FAIL ' + name + (extra ? ' — ' + extra : '')); } };
 const near = (a, b, eps) => Math.abs(a - b) <= eps;
 // one pellet's damage at s metres from the barrel: the drag takes v²/v0² = e^(−2k·s), a punched wall its factor squared
-const dmgAt = (w, s, zone = 0, f = 1) => Math.round((zone === 1 ? WEAPONS[w].head : zone === 2 ? WEAPONS[w].dmg * HIT.legMul : WEAPONS[w].dmg) * Math.exp(-2 * (WEAPONS[w].drag || 0) * s) * f * f);
+const dmgAt = (w, s, zone = 0, f = 1) => Math.round(zoneDmg(WEAPONS[w], zone) * Math.exp(-2 * (WEAPONS[w].drag || 0) * s) * f * f);
 
 /* ---------- 1. the geometry ---------- */
 console.log('hitbox geometry (rayHit):');
@@ -115,22 +115,22 @@ console.log('server rules (createGame, controlled clock):');
   const shootAt = (tx, ty, tz, w = 0) => { const n = A.all('hit').length; msg(A, { t: 'shoot', w, rays: [aim(tx, ty, tz)] }); clock += 120; g.stepBullets(); const h = A.all('hit'); return h.length > n ? h[h.length - 1] : null; };
   const hp = () => B.handle.player.hp;
 
-  const s20 = 20 - MUZZLE, dH = dmgAt(0, s20, 1), dB = dmgAt(0, s20), dL = dmgAt(0, s20, 2);
-  let h = shootAt(0, 1.6, -20);
-  ok(h && h.head && h.zone === 1 && h.dmg === dH && hp() === 100 - dH, 'head shot: 40 at the muzzle, the drag takes its share at 20 m', JSON.stringify(h));
-  h = shootAt(0, 1.1, -20);
-  ok(h && !h.head && h.dmg === dB && hp() === 100 - dH - dB, 'torso shot: 22 at the muzzle, less downrange', JSON.stringify(h));
+  const s20 = 20 - MUZZLE, dH = dmgAt(0, s20, 1), dB = dmgAt(0, s20), dL = dmgAt(0, s20, 2), dA = dmgAt(0, s20, 3);
+  ok(dH >= 100, 'an AK headshot at 20 m kills by itself (no helmets): ' + dH);
+  let h = shootAt(0, 1.1, -20);
+  ok(h && !h.head && h.zone === 0 && h.dmg === dB && hp() === 100 - dB, 'torso shot: 22 at the muzzle, less downrange', JSON.stringify(h));
   h = shootAt(HIT.legOff, 0.4, -20);
-  ok(h && h.zone === 2 && h.dmg === dL && hp() === 100 - dH - dB - dL, 'leg shot: 75 % of the body damage', JSON.stringify(h));
-  ok(shootAt(0.45, 1.1, -20) === null && hp() === 100 - dH - dB - dL, '0.45 m beside the body misses');
+  ok(h && h.zone === 2 && h.dmg === dL && hp() === 100 - dB - dL, 'leg shot: 75 % of the body damage', JSON.stringify(h));
+  h = shootAt(0.3, 1.25, -20);   // the right elbow, out beside the chest (the target faces away: its right is +x)
+  ok(h && h.zone === 3 && h.dmg === dA && hp() === 100 - dB - dL - dA, 'arm shot: 80 % of the body damage', JSON.stringify(h));
+  ok(shootAt(0.45, 1.1, -20) === null && hp() === 100 - dB - dL - dA, '0.45 m beside the body misses');
   { const n = A.all('hit').length; msg(A, { t: 'shoot', w: 0, rays: [aim(0, 1.1, -20)], stop: [10] }); clock += 120; g.stepBullets();
-    ok(A.all('hit').length === n && hp() === 100 - dH - dB - dL, 'a parked car or a trunk the page met first (stop) takes the bullet'); }
+    ok(A.all('hit').length === n && hp() === 100 - dB - dL - dA, 'a parked car or a trunk the page met first (stop) takes the bullet'); }
   ok(shootAt(0, 0.4, -20) === null, 'between the legs misses');
-  h = shootAt(0, 1.1, -20);
-  ok(h && !h.kill && hp() === 100 - dH - 2 * dB - dL, 'the drag made the rifle one blow weaker at 20 m: the fourth leaves hp');
-  h = shootAt(0, 1.1, -20);
-  ok(h && h.kill, 'the killing blow is marked');
-  ok(B.all('kill').some(m => m.victim === bid && !m.head), 'the kill went to everybody, not a headshot');
+  const left = hp();
+  h = shootAt(0, 1.6, -20);
+  ok(h && h.head && h.zone === 1 && h.kill && h.dmg === left && hp() <= 0, 'head shot: one AK bullet kills, the hit reports the hp it took', JSON.stringify(h));
+  ok(B.all('kill').some(m => m.victim === bid && m.head), 'the kill went to everybody, a headshot');
   clock += 3000;   // the respawn cooldown
   msg(B, { t: 'respawn' });
   ok(shootAt(0, 1.1, -20) === null, 'the spawn protection holds');
@@ -143,7 +143,19 @@ console.log('server rules (createGame, controlled clock):');
   clock += 300;   // let the lag-compensation window pass the crouch, so the shots see the crouched target
   ok(shootAt(0, 1.6, -20) === null, 'the standing head height misses the crouched target');
   h = shootAt(0, 1.0, -20);
-  ok(h && h.head, 'the crouched head is hit at 1.0 m');
+  ok(h && h.head && h.kill, 'the crouched head is hit at 1.0 m (and the headshot kills)');
+  clock += 3000; msg(B, { t: 'respawn' }); clock += 3000;   // up again, past the protection
+  msg(B, { t: 'state', x: 0, y: 1.7, z: -20, h: 1.7, yaw: 0, pitch: 0 });
+
+  // the arms swing with the aim: aiming 60° up lifts the left hand off the line of the chest
+  clock += 300;
+  const armAt = (pitch, tx, ty) => { msg(B, { t: 'state', x: 0, y: 1.7, z: -20, h: 1.7, yaw: Math.PI, pitch }); clock += 300; return shootAt(tx, ty, -19.5); };
+  h = armAt(0, -0.05, 1.46);   // facing the shooter: the left hand on the handguard, half a metre ahead of the chest
+  ok(h && h.zone === 3, 'the left hand on the handguard is an arm hit', JSON.stringify(h));
+  clock += 3000; msg(B, { t: 'respawn' }); clock += 3000;
+  h = armAt(1.0, -0.05, 1.46);
+  ok(!h || h.zone !== 3, 'aiming up the hand is no longer there', JSON.stringify(h));
+  clock += 3000; msg(B, { t: 'respawn' }); clock += 3000;
   msg(B, { t: 'state', x: 0, y: 1.7, z: -20, h: 1.7, yaw: 0, pitch: 0 });
 
   // a member of the shooter's team between him and the target does not stop the bullet
@@ -268,7 +280,7 @@ console.log('server rules (createGame, controlled clock):');
   msg(B, { t: 'state', x: 3, y: 1.7, z: -20, h: 1.7, yaw: 0, pitch: 0 });
   clock = t1 + 200;   // back then the eye was at ~1.4: the head centre at ~1.3
   h = two(aim(3, 1.3, -20), aim(3, 1.6, -20));
-  ok(h && h.head && h.dmg === dmgAt(0, Math.hypot(3, 0.4, 20) - MUZZLE, 1), 'the crouch of 150 ms ago is honoured: the head at 1.3 m hits, the standing head height of now misses', JSON.stringify(h));
+  ok(h && h.head && h.kill && h.dmg === 100 - dLag && dmgAt(0, Math.hypot(3, 0.4, 20) - MUZZLE, 1) >= 100 - dLag, 'the crouch of 150 ms ago is honoured: the head at 1.3 m hits, the standing head height of now misses', JSON.stringify(h));
   g.stop();
 }
 {
