@@ -69,9 +69,9 @@ function makeRagdoll(inner, find, opts) {
   const vel = opts.vel || { x: 0, y: 0, z: 0 }, vl = Math.hypot(vel.x, vel.y, vel.z), vk = vl > 9 ? 9 / vl : 1;
   const P = [], O = [];
   for (let i = 0; i < 16; i++) {
-    // the struck chain takes the blow, the rest fade through THROW_W: head/neck ×1.7, legs ×1.5 (the core 0.7), torso ×1.15;
+    // the struck chain takes the blow, the rest fade through THROW_W: head/neck ×1.7, legs ×1.5 (the core 0.7), arms ×1.4, torso ×1.15;
     // a blast or a soft fall shakes the whole body evenly, as before
-    const p = rest.get(boneOf[i]).clone(), w = THROW_W[i] * (fall.nade || fall.soft ? 1 : zone === 1 && (i === 2 || i === 3) ? 1.7 : zone === 2 ? (i >= 10 ? 1.5 : 0.7) : zone === 0 && (i === 0 || i === 1) ? 1.15 : 1), j = i >= 4 ? 0.8 : 0.5;   // the limbs flail more than the core
+    const p = rest.get(boneOf[i]).clone(), w = THROW_W[i] * (fall.nade || fall.soft ? 1 : zone === 1 && (i === 2 || i === 3) ? 1.7 : zone === 2 ? (i >= 10 ? 1.5 : 0.7) : zone === 3 ? (i >= 4 && i < 10 ? 1.4 : 0.9) : zone === 0 && (i === 0 || i === 1) ? 1.15 : 1), j = i >= 4 ? 0.8 : 0.5;   // the limbs flail more than the core
     const vx = vel.x * vk + fx * pow * w + (Math.random() - 0.5) * j, vy = vel.y * vk + up * w + fy * pow * w * 0.5 + (Math.random() - 0.5) * j * 0.5, vz = vel.z * vk + fz * pow * w + (Math.random() - 0.5) * j;
     P.push(p); O.push(p.clone().addScaledVector(new THREE.Vector3(vx, vy, vz), -H));
   }

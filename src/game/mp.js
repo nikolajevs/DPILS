@@ -75,14 +75,14 @@ const FEEL = { kick: 0.0035, vol: 0.35, hear: 220, vm: 0.55 };
 const MUZZLE = 0.6;   // the barrel this far along the ray from the eye (keep server/game.mjs in step): the tracer leaves the gun, not the face
 // the damage of one pellet to the body and to the head (keep server/combat.mjs in step); the inventory panel shows it
 const DMG = [
-  { dmg: 22, head: 40 },
-  { dmg: 9, head: 16 },
-  { dmg: 70, head: 100 },
-  { dmg: 20, head: 42 },
-  { dmg: 16, head: 28 },
-  { dmg: 20, head: 36 },
-  { dmg: 24, head: 44 },
-  { dmg: 22, head: 42 },
+  { dmg: 22, head: 130 },
+  { dmg: 9, head: 24 },
+  { dmg: 70, head: 150 },
+  { dmg: 20, head: 110 },
+  { dmg: 16, head: 80 },
+  { dmg: 20, head: 120 },
+  { dmg: 24, head: 135 },
+  { dmg: 22, head: 125 },
   { dmg: GL.dmg, head: GL.dmg },   // the RG-6: the blow at the heart of its blast (combat.mjs GL), the head no different
 ];
 const MP = { storm: false, on: false, ws: null, id: 0, name: '', clan: '', tag: '', hp: 100, dead: false, deadAt: 0, weapon: 0, nades: 2, smokes: 1, napalms: 1, lastNade: 0, burnAt: 0, lastBurnSnd: 0, spec: 0, specMode: 0, scope: false, zoom: 0, opticMag: 8, dotBoost: 0, dotBoostAt: 0, dotBoostCd: 0, ammo: [30, 6, 5, 12, 100, 30, 30, 30, 6], reserve: [90, 24, 15, 36, 200, 90, 90, 90, 18], meds: 0, lastMed: 0, noAmmoAt: 0, reloadAt: 0, reloadW: 0, lastShot: 0, firing: false, burst: 0, rtt: 0, rtts: [], pingT: 0, server: '', kills: 0, deaths: 0, board: [], win: 30, spawn: 0, kick: 0, sendT: 0, sights: { sight: 0, optic: 0 }, attach: [null, null, null, null, null, null, null, null, null], loadout: [0, 3], pack: [1, 2, 4, 5, 6, 7, 8, ...Array(23).fill(null)], glAim: false };   // two equipped guns + the ten-cell backpack (server/combat.mjs LOADOUT/PACK): a cell holds a gun index or a stored item ('sight', 'optic', 'med', 'nade'); sights: loose in the pack, attach: mounted per weapon
