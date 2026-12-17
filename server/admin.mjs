@@ -46,7 +46,7 @@ import util from 'node:util';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { idOf } from './leaderboard.mjs';
-import { AMMO_NAME, CARGO, CARS, ECON, HOLY, SIEGE, STASH_KEYS, WEAPONS, ammoOf, isCarKey } from './combat.mjs';
+import { AMMO_NAME, CARGO, CARS, DRONES, ECON, HOLY, SIEGE, STASH_KEYS, WEAPONS, ammoOf, isCarKey } from './combat.mjs';
 import { MOD_MAX_MS } from './moderation.mjs';
 
 const TTL = 12 * 3600 * 1000, MAX_SESSIONS = 64, LOG_CAP = 1000, CHAT_CAP = 600;
@@ -261,7 +261,7 @@ export function createAdmin({ pass, game: one = null, games = one ? [one] : [], 
     // the events: the settings and the auto-run flag (events.mjs), the live state from the game
     'GET /events': () => {
       if (!events) return { code: 501, error: 'off' };
-      const t = Date.now(), h = game.holyState(), c = game.cargoState(), sg = game.siegeState(), hs = game.health();
+      const t = Date.now(), h = game.holyState(), c = game.cargoState(), sg = game.siegeState(), dr = game.dronesState(), hs = game.health();
       return {
         ...events.view(),
         state: {
@@ -269,6 +269,7 @@ export function createAdmin({ pass, game: one = null, games = one ? [one] : [], 
           cargo: c ? { active: true, id: c.id, state: c.state, x: Math.round(c.x), z: Math.round(c.z), left: Math.max(0, (c.until || c.landAt) - t) } : { active: false, nextIn: Math.max(0, game.cargoNextAt - t) },
           storm: { match: hs.match || null, live: hs.storm || null },
           siege: sg ? { active: true, id: sg.id, phase: sg.phase, left: sg.left, counts: sg.counts, prog: sg.prog, contest: sg.contest } : { active: false, nextIn: Math.max(0, game.siegeNextAt - t) },
+          drones: dr ? { active: true, id: dr.id, phase: dr.phase, left: dr.left, from: dr.from, total: dr.total, air: dr.air, launched: dr.launched, downs: dr.downs, kills: dr.kills } : { active: false, nextIn: Math.max(0, game.dronesNextAt - t) },
         },
       };
     },
@@ -276,6 +277,10 @@ export function createAdmin({ pass, game: one = null, games = one ? [one] : [], 
     'POST /events/cargo': m => evSet('cargo', m),
     'POST /events/storm': m => evSet('storm', m),
     'POST /events/siege': m => evSet('siege', m),
+    'POST /events/drones': m => evSet('drones', m),
+    'POST /events/drones/start': () => { const r = game.dronesStart(); return r === 'ok' ? { ok: true } : { code: 409, error: r }; },
+    'POST /events/drones/stop': () => game.dronesStop() ? { ok: true } : { code: 409, error: 'idle' },
+    'POST /events/drones/next': m => game.dronesNext(clampMs(m.inMs, DRONES.gapMs)) ? { ok: true } : { code: 409, error: 'active' },
     'POST /events/siege/start': () => { const r = game.siegeStart(); return r === 'ok' ? { ok: true } : { code: 409, error: r }; },
     'POST /events/siege/stop': () => game.siegeStop() ? { ok: true } : { code: 409, error: 'idle' },
     'POST /events/siege/next': m => game.siegeNext(clampMs(m.inMs, SIEGE.gapMs)) ? { ok: true } : { code: 409, error: 'active' },
@@ -285,7 +290,7 @@ export function createAdmin({ pass, game: one = null, games = one ? [one] : [], 
     'POST /events/cargo/drop': () => game.cargo ? { code: 409, error: 'active' } : (game.cargoDrop(), { ok: true }),
     'POST /events/cargo/remove': () => game.cargoRemove() ? { ok: true } : { code: 409, error: 'idle' },
     'POST /events/cargo/next': m => game.cargoNext(clampMs(m.inMs, CARGO.gapMs)) ? { ok: true } : { code: 409, error: 'active' },
-    'POST /events/reset': m => { const k = ['holy', 'cargo', 'storm', 'siege', 'all'].includes(m.kind) ? m.kind : 'all'; events.reset(k); return { ok: true, kind: k }; },
+    'POST /events/reset': m => { const k = ['holy', 'cargo', 'storm', 'siege', 'drones', 'all'].includes(m.kind) ? m.kind : 'all'; events.reset(k); return { ok: true, kind: k }; },
     'GET /accounts': (m, q) => {
       if (!accounts) return { code: 501, error: 'off' };
       const r = accounts.list({ q: q.get('q') || '', limit: +q.get('limit') || 200 });

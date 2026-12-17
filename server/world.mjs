@@ -96,6 +96,17 @@ export function loadWorld() {
       } }
     return false;
   }
+  // the roof over (x, z): the absolute height of the top of the house whose outline holds the point (a courtyard and a
+  // passage are open; a canopy on posts does not count), null under the open sky. The drones of the «Горячие небеса»
+  // (drones.mjs) keep above it and tell a body in a room from one in the street by it
+  function roofOver(x, z) {
+    const l = grid.get(cell(x, z)); if (!l) return null; let top = null;
+    for (const b of l) {
+      const bb = b.bb; if (x < bb[0] || x > bb[2] || z < bb[1] || z > bb[3] || b.base > 0 || !pip(x, z, b.ring) || (b.holes && b.holes.some(h => pip(x, z, h)))) continue;
+      const y = b.wh ? b.wh.top : ground(x, z) + b.top; if (top == null || y > top) top = y;
+    }
+    return top;
+  }
   // the floor a body stands on at (x, z): the ground, or the floor of a hall or the ground floor of a home over it
   function floorAt(x, z) {
     const g = ground(x, z);
@@ -207,5 +218,5 @@ export function loadWorld() {
   console.log(`world: ${B.length} buildings (${nHoles} courtyards and passages open, ${halls.size} hollow warehouses, ${homes.size} hollow homes), ${wpolys.length} waters, ${q.length} ground points${D ? ` and ${D.n} tiles of 1 m detail` : ''}, ${foliage.count} crowns, ${foliage.hedges} hedges, ${foliage.areas} green areas, ${ladders.length} ladders, ${yards} yard things, ${trunks} trunks, ${poles} poles, ${Date.now() - t0} ms`);
   // open water a bot may swim (bots.mjs): not a house, not a hall's wall
   const swimmable = (x, z) => waterAt(x, z) && !buildingAt(x, z);
-  return { ...phys, walkable, swimmable, wallCross, navDoors, stairPosts, halls: plans.size, ground, floorAt, buildingAt, water, waterAt, waterDepth, foliage, ladders, count: B.length };
+  return { ...phys, walkable, swimmable, wallCross, navDoors, stairPosts, halls: plans.size, ground, floorAt, roofOver, buildingAt, water, waterAt, waterDepth, foliage, ladders, count: B.length };
 }

@@ -6,7 +6,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { worldSpace } from '../render/world-space.js';
 import { modelTextures } from '../render/shrink.js';
 
-const FILES = { ammo: 'models/item_ammo.glb', nade: 'models/item_nade.glb', smoke: 'models/item_smoke.glb', napalm: 'models/item_napalm.glb', med: 'models/item_med.glb', sight: 'models/item_sight.glb', optic: 'models/item_optic.glb', cargo: 'models/cargo.glb' };
+const FILES = { ammo: 'models/item_ammo.glb', nade: 'models/item_nade.glb', smoke: 'models/item_smoke.glb', napalm: 'models/item_napalm.glb', med: 'models/item_med.glb', sight: 'models/item_sight.glb', optic: 'models/item_optic.glb', cargo: 'models/cargo.glb', drone: 'models/drone.glb' };   // drone: the FPV kamikaze of the «Горячие небеса» raid (src/game/drones.js)
 const templates = {};
 const waiters = [];
 let left = Object.keys(FILES).length;

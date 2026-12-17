@@ -603,6 +603,41 @@ pre.dump { background: #070b11; border: 1px solid var(--seam); border-radius: 8p
         </div>
         <div class="ev-note">Реконструкция осады 1812 года: регистрация сторон → телепорт и защитный купол на подготовке → штурм. Алтарь — пушка в саду крепости: штурмующие удерживают его минуту, гарнизон побеждает, выстояв всё время. Погибшие выбывают в город; выжившие победители получают редкий лут (оптика 8×, коллиматор, двойной боезапас).</div>
       </div>
+
+      <div class="card plate" id="ev-drones">
+        <h3>🚨 Горячие небеса</h3>
+        <div class="ev-status" id="evDronesStatus"></div>
+        <div class="controls" style="margin-top:12px">
+          <span class="hint">Автозапуск:</span>
+          <span class="seg" data-seg="drones"><button data-on="1">Вкл</button><button data-on="0">Выкл</button></span>
+          <div class="grow"></div>
+          <button class="btn btn-plate btn-sm" data-act="ev-start" data-kind="drones">▶ Объявить налёт</button>
+          <button class="btn btn-sm btn-danger" data-act="ev-stop" data-kind="drones">⏹ Завершить</button>
+          <button class="btn btn-sm" data-act="ev-next" data-kind="drones" title="Следующий запуск — через обычную паузу после изменений">⏭ Отложить</button>
+        </div>
+        <div class="ev-grid">
+          <label>Первый налёт, мин<input type="number" data-key="firstMs" data-unit="min" step="0.5" min="0.2" max="360"></label>
+          <label>Пауза между, мин<input type="number" data-key="gapMs" data-unit="min" step="0.5" min="0.5" max="1440"></label>
+          <label>Предупреждение, с<input type="number" data-key="warnMs" data-unit="sec" step="5" min="5" max="600"></label>
+          <label>Налёт, мин<input type="number" data-key="durMs" data-unit="min" step="0.5" min="0.5" max="30"></label>
+          <label>Дронов от, шт<input type="number" data-key="countMin" step="1" min="1" max="60"></label>
+          <label>Дронов до, шт<input type="number" data-key="countMax" step="1" min="1" max="60"></label>
+          <label>Волн<input type="number" data-key="waves" step="1" min="1" max="10"></label>
+          <label>Скорость поиска, м/с<input type="number" data-key="speed" step="1" min="8" max="40"></label>
+          <label>Скорость атаки, м/с<input type="number" data-key="diveSpeed" step="1" min="15" max="70"></label>
+          <label>Видит на, м<input type="number" data-key="see" step="5" min="40" max="300"></label>
+          <label>Радиус взрыва, м<input type="number" data-key="radius" step="0.5" min="2" max="15"></label>
+          <label>Урон в центре, HP<input type="number" data-key="dmg" step="5" min="10" max="300"></label>
+          <label>На одну цель, шт<input type="number" data-key="maxDive" step="1" min="1" max="10"></label>
+          <label>Через окно в игрока, %<input type="number" data-key="throughShare" data-unit="pct" step="5" min="0" max="100"></label>
+        </div>
+        <div class="controls" style="margin-top:12px">
+          <button class="btn btn-brick btn-sm" data-act="ev-apply" data-kind="drones">Применить</button>
+          <button class="btn btn-sm" data-act="ev-reset" data-kind="drones">По умолчанию</button>
+          <span class="hint">применяются сразу, сохраняются между перезапусками</span>
+        </div>
+        <div class="ev-note">FPV-дроны камикадзе летят с одной случайной стороны города и ищут жертву. Предупреждение приходит всем заранее. В помещения дроны не залетают; увидев игрока в окне, бьют через окно в него (доля — «Через окно в игрока») или в само окно. Дрон можно сбить выстрелом.</div>
+      </div>
     </section>
 
     <section class="tab" id="tab-debug" hidden>
@@ -676,7 +711,7 @@ pre.dump { background: #070b11; border: 1px solid var(--seam); border-radius: 8p
 'use strict';
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const ERR = { 'bad-pass': 'Неверный пароль', rate: 'Слишком много попыток — подождите 10 минут', 'no-session': 'Сессия истекла — войдите снова', off: 'Отключено на этом сервере', 'no-user': 'Аккаунт не найден', 'no-player': 'Игрок уже вышел', 'no-team': 'Команда не найдена', 'not-member': 'Игрок не в команде', active: 'Уже идёт — остановите или дождитесь конца', idle: 'Сейчас не идёт', storm: 'Идёт шторм — ивент недоступен', round: 'Раунд завершён — дождитесь нового', 'no-players': 'В бою никого нет', arena: 'Арена сервера не включает Церковную горку', siege: 'Идёт штурм крепости — ивент недоступен', 'bad-cfg': 'Неверное значение настройки', empty: 'Пустое сообщение', 'bad-request': 'Сервер не понял запрос', internal: 'Ошибка на сервере', busy: 'Сервер уже перезагружается', 'bad-name': 'Ник: 2–16 символов — буквы, цифры, пробел, _ . -', 'bad-pass-account': 'Пароль: 6–128 символов' };
+const ERR = { 'bad-pass': 'Неверный пароль', rate: 'Слишком много попыток — подождите 10 минут', 'no-session': 'Сессия истекла — войдите снова', off: 'Отключено на этом сервере', 'no-user': 'Аккаунт не найден', 'no-player': 'Игрок уже вышел', 'no-team': 'Команда не найдена', 'not-member': 'Игрок не в команде', active: 'Уже идёт — остановите или дождитесь конца', idle: 'Сейчас не идёт', storm: 'Идёт шторм — ивент недоступен', round: 'Раунд завершён — дождитесь нового', 'no-players': 'В бою никого нет', arena: 'Арена сервера не включает Церковную горку', siege: 'Идёт штурм крепости — ивент недоступен', drones: 'Идёт налёт дронов — ивент недоступен', holy: 'Идёт «Царь горы» — ивент недоступен', 'bad-cfg': 'Неверное значение настройки', empty: 'Пустое сообщение', 'bad-request': 'Сервер не понял запрос', internal: 'Ошибка на сервере', busy: 'Сервер уже перезагружается', 'bad-name': 'Ник: 2–16 символов — буквы, цифры, пробел, _ . -', 'bad-pass-account': 'Пароль: 6–128 символов' };
 Object.assign(ERR, { 'no-ban': 'Блокировки уже нет', 'no-mute': 'Чат уже открыт', 'bad-coins': 'Сумма: число, например 5000, -200 или =10000', 'bad-count': 'Количество: число, например 5, -1 или =30', 'bad-item': 'Такой вещи нет в каталоге склада' });
 const WHERE = { lobby: 'лобби', game: 'бой', storm: 'шторм' };
 const state = { tab: 'overview', period: 'all', sort: 'kills', overview: null, debug: null, events: null, logLevel: '', logPaused: false, logCursor: 0, logLines: [], logSeenErr: 0, logErrTotal: 0, openDumps: new Set(), restarting: false,
@@ -1059,10 +1094,10 @@ async function askPunish(kind, name) {
   await punish(kind, name, +v.choice, v.text);
 }
 
-/* ---- events: the schedule and the rules of the city's three events ---- */
+/* ---- events: the schedule and the rules of the city's events ---- */
 const cfgGet = (o, k) => k.split('.').reduce((a, p) => (a == null ? a : a[p]), o);
 function cfgSet(o, k, v) { const ps = k.split('.'); let t = o; for (let i = 0; i < ps.length - 1; i++) t = t[ps[i]] = t[ps[i]] || {}; t[ps[ps.length - 1]] = v; }
-const EV_NAME = { holy: 'Царь горы', cargo: 'Груз', storm: 'Шторм', siege: 'Штурм Динабурга' };
+const EV_NAME = { holy: 'Царь горы', cargo: 'Груз', storm: 'Шторм', siege: 'Штурм Динабурга', drones: 'Горячие небеса' };
 async function loadEvents() {
   const j = await api('events');
   state.events = j;
@@ -1103,8 +1138,20 @@ async function loadEvents() {
   } else if (!on('siege')) gs = '<span class="phase over">Выключен</span><span class="hint">автозапуск остановлен — можно запустить вручную</span>';
   else gs = '<span class="phase fight">Ожидание</span><span class="big num">' + fmtLeft(sg.nextIn) + '</span><span class="hint">до регистрации</span>';
   $('#evSiegeStatus').innerHTML = gs;
+  // the drone raid: the warning, the raid, the drones flying home, or the wait
+  const dr = t.drones;
+  let ds = '';
+  if (dr.active) {
+    const ph = dr.phase === 'warn' ? 'Тревога' : dr.phase === 'raid' ? 'Налёт' : 'Отбой';
+    ds = '<span class="phase ' + (dr.phase === 'raid' ? 'storm' : dr.phase === 'warn' ? 'fight' : 'over') + '">' + ph + '</span>';
+    if (dr.phase !== 'end') ds += '<span class="big num">' + fmtLeft(dr.left) + '</span>';
+    ds += '<span class="hint">' + (dr.phase === 'warn' ? 'до налёта' : dr.phase === 'raid' ? 'до конца' : 'дроны улетают') + ' · с ' + esc(dr.from) + '</span>';
+    if (dr.phase !== 'warn') ds += '<span class="chip mark">в воздухе ' + dr.air + ' · прилетело ' + dr.launched + ' из ' + dr.total + ' · сбито ' + dr.downs + ' · погибло ' + dr.kills + '</span>';
+  } else if (!on('drones')) ds = '<span class="phase over">Выключен</span><span class="hint">автозапуск остановлен — можно запустить вручную</span>';
+  else ds = '<span class="phase fight">Ожидание</span><span class="big num">' + fmtLeft(dr.nextIn) + '</span><span class="hint">до налёта</span>';
+  $('#evDronesStatus').innerHTML = ds;
   // the settings into the inputs (the one being edited is left alone), the auto-run segments, the buttons' availability
-  for (const kind of ['holy', 'cargo', 'storm', 'siege']) {
+  for (const kind of ['holy', 'cargo', 'storm', 'siege', 'drones']) {
     const card = document.getElementById('ev-' + kind);
     for (const inp of card.querySelectorAll('input[data-key]')) {
       if (inp === document.activeElement) continue;
@@ -1114,15 +1161,18 @@ async function loadEvents() {
     for (const b of card.querySelectorAll('.seg[data-seg] button')) b.classList.toggle('on', (b.dataset.on === '1') === on(kind));
   }
   const setDis = (act, kind, dis) => { const b = document.querySelector('[data-act="' + act + '"][data-kind="' + kind + '"]'); if (b) b.disabled = dis; };
-  setDis('ev-start', 'holy', h.active || !!s.live);
+  setDis('ev-start', 'holy', h.active || !!s.live || dr.active);
   setDis('ev-stop', 'holy', !h.active);
   setDis('ev-next', 'holy', h.active);
   setDis('ev-drop', 'cargo', c.active);
   setDis('ev-remove', 'cargo', !c.active);
   setDis('ev-next', 'cargo', c.active);
-  setDis('ev-start', 'siege', sg.active || !!s.live || h.active);
+  setDis('ev-start', 'siege', sg.active || !!s.live || h.active || dr.active);
   setDis('ev-stop', 'siege', !sg.active);
   setDis('ev-next', 'siege', sg.active);
+  setDis('ev-start', 'drones', dr.active || !!s.live || h.active || sg.active);
+  setDis('ev-stop', 'drones', !dr.active || dr.phase === 'end');
+  setDis('ev-next', 'drones', dr.active);
 }
 
 /* ---- the actions (one delegated listener) ---- */
@@ -1171,9 +1221,9 @@ document.addEventListener('click', e => {
     if (!ok) return;
     await api('events/reset', { method: 'POST', body: { kind } }); toast('Настройки по умолчанию: ' + EV_NAME[kind]); loadEvents();
   });
-  if (act === 'ev-start') return run(async () => { await api('events/' + kind + '/start', { method: 'POST', body: {} }); toast(kind === 'siege' ? '🏰 Регистрация на штурм Динабурга открыта' : '🔔 Царь горы начался — алтари на Церковной горке горят, игроки добираются туда сами'); loadEvents(); });
+  if (act === 'ev-start') return run(async () => { await api('events/' + kind + '/start', { method: 'POST', body: {} }); toast(kind === 'siege' ? '🏰 Регистрация на штурм Динабурга открыта' : kind === 'drones' ? '🚨 Налёт объявлен — сирена у всех, дроны прилетят после предупреждения' : '🔔 Царь горы начался — алтари на Церковной горке горят, игроки добираются туда сами'); loadEvents(); });
   if (act === 'ev-stop') return run(async () => {
-    const ok = await ask({ title: 'Завершить ивент', text: '«' + EV_NAME[kind] + '» завершится сейчас' + (kind === 'siege' ? ': участники вернутся на свои места.' : ': игроки останутся там, где были.'), okText: 'Завершить', danger: true });
+    const ok = await ask({ title: 'Завершить ивент', text: '«' + EV_NAME[kind] + '» завершится сейчас' + (kind === 'siege' ? ': участники вернутся на свои места.' : kind === 'drones' ? ': дроны развернутся и улетят.' : ': игроки останутся там, где были.'), okText: 'Завершить', danger: true });
     if (!ok) return;
     await api('events/' + kind + '/stop', { method: 'POST', body: {} }); toast(EV_NAME[kind] + ' завершён'); loadEvents();
   });
