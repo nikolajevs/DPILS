@@ -31,25 +31,26 @@
    droop / bump — wheel travel below / above its loaded ride height (m), cam — the chase camera's distance,
    lsd / pre / vlock — the differential of the driven axle: the share of the drive torque its friction can move from the
    wheel that slips to the one that grips, the torque it moves with no drive at all (m/s² per kilogram of the car) and
-   the torque it adds per m/s of the slip between them (a speed-sensing lock). The bevel gears of an open differential
+   the torque it adds per m/s of the slip between them (a speed-sensing lock). mass — the kerb weight (kg): two cars
+   that meet share the knock by it (carImpulse). The bevel gears of an open differential
    rub a little (lsd 0.1: the wheel on the grass still spins alone); the M5 have a limited-slip one */
 export const CAR_SPEC = {
-  car_vaz2107: { x0: -2.28, x1: 1.857, hw: 0.81, h: 1.41, belt: 0.95, clear: 0.2, wb: 2.424, track: 1.39, wheelR: 0.285, seat: [-0.18, 1.1, -0.33],
+  car_vaz2107: { mass: 1030, x0: -2.28, x1: 1.857, hw: 0.81, h: 1.41, belt: 0.95, clear: 0.2, wb: 2.424, track: 1.39, wheelR: 0.285, seat: [-0.18, 1.1, -0.33],
     droop: 0.125, bump: 0.16, brakeBias: 0.64, abs: false, drive: 'rwd', lsd: 0.1, pre: 0, vlock: 0, rg: 1.07, cg: 0.45, hcg: 0.52, mu: 1.05, muOff: 0.62, gears: [3.67, 2.1, 1.36, 1.0], fin: 4.1, idle: 850, red: 6200,
     accel: 10.5, maxV: 41, brake: 10, rev: 8, steer: 0.62, lock: 0.8, beta: 0.9, roll: 0.15, rollOff: 0.9, offK: 0.1, step: 0.32, cam: 6.2 },
-  car_gaz24: { x0: -2.609, x1: 2.188, hw: 0.94, h: 1.51, belt: 1.0, clear: 0.2, wb: 2.8, track: 1.48, wheelR: 0.33, seat: [-0.2, 1.18, -0.42],
+  car_gaz24: { mass: 1420, x0: -2.609, x1: 2.188, hw: 0.94, h: 1.51, belt: 1.0, clear: 0.2, wb: 2.8, track: 1.48, wheelR: 0.33, seat: [-0.2, 1.18, -0.42],
     droop: 0.14, bump: 0.17, brakeBias: 0.64, abs: false, drive: 'rwd', lsd: 0.1, pre: 0, vlock: 0, rg: 1.07, cg: 0.47, hcg: 0.56, mu: 1.0, muOff: 0.6, gears: [3.5, 2.26, 1.45, 1.0], fin: 4.1, idle: 750, red: 5000,
     accel: 9.5, maxV: 40, brake: 9.5, rev: 8, steer: 0.56, lock: 0.75, beta: 0.85, roll: 0.15, rollOff: 1.0, offK: 0.1, step: 0.32, cam: 6.8 },
-  car_uaz469: { x0: -2.177, x1: 1.845, hw: 0.89, h: 1.93, belt: 1.18, clear: 0.32, wb: 2.38, track: 1.498, wheelR: 0.371, seat: [-0.3, 1.5, -0.42],
+  car_uaz469: { mass: 1540, x0: -2.177, x1: 1.845, hw: 0.89, h: 1.93, belt: 1.18, clear: 0.32, wb: 2.38, track: 1.498, wheelR: 0.371, seat: [-0.3, 1.5, -0.42],
     droop: 0.19, bump: 0.23, brakeBias: 0.62, abs: false, drive: '4wd', lsd: 0.1, pre: 0, vlock: 0, rg: 1.15, cg: 0.46, hcg: 0.78, mu: 0.95, muOff: 0.85, gears: [4.12, 2.64, 1.58, 1.0], fin: 5.13, idle: 750, red: 4500,
     accel: 9.5, maxV: 31, brake: 9, rev: 7, steer: 0.6, lock: 0.7, beta: 0.7, roll: 0.18, rollOff: 0.35, offK: 0.012, step: 0.48, cam: 6.6 },
   // the two BMW M5: the weight split half and half, wide tyres that grip, the E39's six-speed box and V8, the E60's
   // seven-speed SMG and V10 revving to 8250; the quickest of the garage, the E60 a little more than the E39. The E39's
   // limited-slip differential locks 25 %, the E60's M Variable Differential Lock more, and harder the more one wheel slips
-  car_e39: { x0: -2.497, x1: 2.265, hw: 0.9, h: 1.43, belt: 0.98, clear: 0.15, wb: 2.83, track: 1.506, wheelR: 0.333, seat: [-0.2, 1.12, -0.38],
+  car_e39: { mass: 1720, x0: -2.497, x1: 2.265, hw: 0.9, h: 1.43, belt: 0.98, clear: 0.15, wb: 2.83, track: 1.506, wheelR: 0.333, seat: [-0.2, 1.12, -0.38],
     droop: 0.095, bump: 0.14, brakeBias: 0.64, abs: true, drive: 'rwd', lsd: 0.25, pre: 0.3, vlock: 0, rg: 1.07, cg: 0.5, hcg: 0.5, mu: 1.1, muOff: 0.6, gears: [4.23, 2.53, 1.67, 1.23, 1.0, 0.83], fin: 3.15, idle: 750, red: 7000,
     accel: 12.5, maxV: 52, brake: 11, rev: 8, steer: 0.58, lock: 0.85, beta: 0.95, roll: 0.15, rollOff: 1.0, offK: 0.1, step: 0.3, cam: 6.8 },
-  car_e60: { x0: -2.525, x1: 2.288, hw: 0.92, h: 1.45, belt: 0.98, clear: 0.14, wb: 2.888, track: 1.601, wheelR: 0.33, seat: [-0.2, 1.13, -0.37],
+  car_e60: { mass: 1830, x0: -2.525, x1: 2.288, hw: 0.92, h: 1.45, belt: 0.98, clear: 0.14, wb: 2.888, track: 1.601, wheelR: 0.33, seat: [-0.2, 1.13, -0.37],
     droop: 0.09, bump: 0.14, brakeBias: 0.65, abs: true, drive: 'rwd', lsd: 0.45, pre: 0.3, vlock: 3, rg: 1.07, cg: 0.5, hcg: 0.5, mu: 1.12, muOff: 0.6, gears: [3.985, 2.652, 1.806, 1.392, 1.159, 1.0, 0.833], fin: 3.62, idle: 800, red: 8250,
     accel: 14.5, maxV: 55, brake: 11.5, rev: 8, steer: 0.57, lock: 0.9, beta: 1.0, roll: 0.15, rollOff: 1.0, offK: 0.1, step: 0.3, cam: 6.9 },
 };
@@ -80,6 +81,32 @@ export function hitPoint(c, lx, dx, dz) {
   const s = t => clamp(t / d / 0.25, 0, 1);
   const hi = lx >= S.x1 - S.hw - 1e-6 ? S.x1 : lx, lo = lx <= S.x0 + S.hw + 1e-6 ? S.x0 : lx;
   return [du > 0 ? lx + (hi - lx) * s(du) : lx - (lx - lo) * s(-du), Math.sign(dr) * S.hw * s(Math.abs(dr))];
+}
+/* two cars met (the page's carCollide): the impulse of two rigid bodies at the point (px, pz on the map) where they touch,
+   the normal (nx, nz, unit) pointing from o to c. cv, ov: each one's speed on the map and its turn [vx, vz, r]. Each
+   takes its share by its mass and its yaw inertia (a·b of the drive, per kg): a VAZ rammed by a UAZ flies off, the UAZ
+   hardly slows. A little bounce and the scrape of the metal along the touch. null: they already part */
+export function carImpulse(c, cv, o, ov, px, pz, nx, nz) {
+  const A = CAR_SPEC[c.kind], B = CAR_SPEC[o.kind], ma = A.mass, mb = B.mass;
+  const ia = ma * A.wb * A.wb * A.cg * (1 - A.cg), ib = mb * B.wb * B.wb * B.cg * (1 - B.cg);
+  const ax = px - c.x, az = pz - c.z, bx = px - o.x, bz = pz - o.z;
+  const ux = cv[0] + cv[2] * az - ov[0] - ov[2] * bz, uz = cv[1] - cv[2] * ax - ov[1] + ov[2] * bx;   // the touch points apart
+  const vn = ux * nx + uz * nz; if (vn > -0.3) return null;
+  const tx = -nz, tz = nx, an = az * nx - ax * nz, bn = bz * nx - bx * nz, at = az * tx - ax * tz, bt = bz * tx - bx * tz;
+  const jn = -(1 + CAR_E) * vn / (1 / ma + 1 / mb + an * an / ia + bn * bn / ib);
+  const jt = clamp(-(ux * tx + uz * tz) / (1 / ma + 1 / mb + at * at / ia + bt * bt / ib), -WALL_MU * jn, WALL_MU * jn);
+  const jx = jn * nx + jt * tx, jz = jn * nz + jt * tz;
+  return { k: -vn, c: [jx / ma, jz / ma, (jn * an + jt * at) / ia], o: [-jx / mb, -jz / mb, -(jn * bn + jt * bt) / ib] };
+}
+// an impulse [dvx, dvz, dr] on the map into the car's own speeds; its turn held to KNOCK_R as a wall's knock
+export function applyImpulse(c, [dx, dz, dr]) {
+  const fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw), lx = -Math.cos(c.yaw), lz = Math.sin(c.yaw), r0 = c.r || 0, cap = Math.max(KNOCK_R, Math.abs(r0));
+  c.v = (c.v || 0) + dx * fx + dz * fz; c.vl = (c.vl || 0) + dx * lx + dz * lz; c.r = clamp(r0 + dr, -cap, cap);
+}
+// the car's speed on the map and its turn: [vx, vz, r]
+export function carVel(c) {
+  const fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw), lx = -Math.cos(c.yaw), lz = Math.sin(c.yaw), v = c.v || 0, vl = c.vl || 0;
+  return [fx * v + lx * vl, fz * v + lz * vl, c.r || 0];
 }
 // the driver's eye on the map: x, y, z
 export function seatOf(c) {
@@ -197,7 +224,7 @@ const WALL_E = 0.15, WALL_MU = 0.35;   // a knock into a wall: the bounce of the
    the rest: a corner met at 25 m/s turned it near 10 rad/s, a whole turn and more); AIR_R, AIR_PR — how fast the turn
    about the vertical and the pitch and roll die away in a flight (1/s: the air and the wheels' gyroscopes, a game's
    help — a car thrown off a ledge spinning landed still spinning as hard) */
-const KNOCK_R = 2.6, AIR_R = 1.6, AIR_PR = 0.8;
+const KNOCK_R = 2.6, AIR_R = 1.6, AIR_PR = 0.8, CAR_E = 0.2;   // CAR_E: the bounce of two cars apart
 const pk = s => (s > 1e-6 ? Math.sin(1.5 * Math.atan(1.732 * s)) / s : 2.598);
 // Two evenly loaded tyres have slightly more grip than the same axle riding on one tyre.
 const tyreGrip = (load, staticLoad, mu) => mu * load * 1.08 / (1 + 0.08 * load / staticLoad);
@@ -423,6 +450,7 @@ export function driveStep(c, inp, dt, env) {
       if (c.gear >= 0 && thr > 0.05) f = thr * S.accel * torque(S, Math.min(rpm, S.red)) * gr / S.gears[0] * clamp((S.red - rpm) / 150, 0, 1);   // the limiter: the pull fades over the last 150 rpm and holds the revs there
       else if (c.gear < 0 && thr < -0.05) f = thr * S.accel * 0.8 * Math.max(0, 1 - (u0 / S.rev) ** 2);
       f *= c.clutch + (1 - c.clutch) * couple;
+      f *= 1 - 0.45 * (c.dmg || 0);   // a broken car pulls weaker (the page's damage, src/game/car-damage.js)
     }
     return [rpm, f];
   };
@@ -630,6 +658,7 @@ export function driveStep(c, inp, dt, env) {
           const tu = -nl, tl = nu, rt = pu * tl - pq * tu, jt = clamp(-(vu * tu + vq * tl) / (1 + rt * rt / K), -WALL_MU * jn, WALL_MU * jn);
           // the turn the knock gives is held to KNOCK_R (a car already spinning faster is not sped up)
           const r0 = c.r, cap = Math.max(KNOCK_R, Math.abs(r0));
+          if (-vn > (c.hit?.[4] || 0)) c.hit = [pu, pq, nu, nl, -vn];   // the hardest knock of the frame, for the dent (the page reads and clears it)
           c.v += jn * nu + jt * tu; c.vl += jn * nl + jt * tl; c.r = clamp(r0 + (jn * rn + jt * rt) / K, -cap, cap);
         }
       }
@@ -655,7 +684,9 @@ export function driveStep(c, inp, dt, env) {
       const was = env.blocked(c); c.x = nx; c.z = nz; c.yaw = ny; return !was;
     };
     if (hs.some((g, k) => g - c.wy[k] > S.step && wheelStroke(c, S, k, g) + S.droop > S.step) || intoHouse()) {
-      c.x = ox; c.z = oz; c.yaw = oyaw; knock = Math.max(knock, Math.hypot(c.v, c.vl)); c.v *= -0.15; c.vl = 0; c.r = 0; hs = c.wy; rise = null;
+      c.x = ox; c.z = oz; c.yaw = oyaw; knock = Math.max(knock, Math.hypot(c.v, c.vl));
+      if (knock > (c.hit?.[4] || 0)) c.hit = [c.v >= 0 ? S.x1 : S.x0, 0, c.v >= 0 ? -1 : 1, 0, knock];   // a bumper into the house
+      c.v *= -0.15; c.vl = 0; c.r = 0; hs = c.wy; rise = null;
     }
     knock = Math.max(knock, suspensionStep(c, S, hs, h, rise));
     c.bc = betaOf(c);
