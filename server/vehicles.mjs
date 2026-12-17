@@ -193,6 +193,11 @@ const JW = 0.013;   // one wheel's rotational inertia / (radius² × vehicle mas
 // the road under a tyre is a ramp up to a slope of RAMP_MAX (33°), read over the last RAMP_PROBE metres of its way; steeper is a step
 const RAMP_MAX = 0.65, RAMP_PROBE = 0.05;
 const WALL_E = 0.15, WALL_MU = 0.35;   // a knock into a wall: the bounce of the speed into it, the friction of the metal scraping it
+/* the weight of the car against a spin: KNOCK_R — the turn (rad/s) a knock can give it at most (the crumpling metal takes
+   the rest: a corner met at 25 m/s turned it near 10 rad/s, a whole turn and more); AIR_R, AIR_PR — how fast the turn
+   about the vertical and the pitch and roll die away in a flight (1/s: the air and the wheels' gyroscopes, a game's
+   help — a car thrown off a ledge spinning landed still spinning as hard) */
+const KNOCK_R = 2.6, AIR_R = 1.6, AIR_PR = 0.8;
 const pk = s => (s > 1e-6 ? Math.sin(1.5 * Math.atan(1.732 * s)) / s : 2.598);
 // Two evenly loaded tyres have slightly more grip than the same axle riding on one tyre.
 const tyreGrip = (load, staticLoad, mu) => mu * load * 1.08 / (1 + 0.08 * load / staticLoad);
@@ -565,18 +570,21 @@ export function driveStep(c, inp, dt, env) {
       const low = Math.max(0, 1 - Math.hypot(c.v, c.vl) / 2.5) * clamp(1.5 - c.ws / 2, 0, 1) * Math.min(1, (loads[0] + loads[1]) / (GT * b / L));
       if (low > 0) { const k = Math.min(1, h * 14 * low); c.r += (c.v * Math.tan(c.steer) / L - c.r) * k; c.vl -= c.vl * k; }
       // At speed, damp a slide beyond the car's controllable angle.
-      const sp = Math.hypot(c.v, c.vl), bc = betaOf(c), ka = clamp((sp - 5) / 6, 0, 1);
-      if (ka && Math.abs(bc) > S.beta) c.r += 6 * ka * (bc - Math.sign(bc) * S.beta) * h;
+      // Only going forward: backwards (a car knocked round) the same push spun it on, faster and faster.
+      const sp = Math.hypot(c.v, c.vl), bc = betaOf(c), ka = clamp((sp - 5) / 6, 0, 1), back = c.v < 0 ? -1 : 1;
+      if (ka && back > 0 && Math.abs(bc) > S.beta) c.r += 6 * ka * (bc - Math.sign(bc) * S.beta) * h;
       // in a slide the angle is damped (the body turns with the way the car goes): the tail does not swing to and fro, the
       // gas and the wheel set the angle; the handbrake's flick is let through. c.bc: the angle after the last step's move
       // (a wall's knock turns the way the car goes: that is not damped)
-      c.r += KD * (hand ? 0.2 : 1) * ka * clamp((Math.abs(bc) - 0.05) / 0.1, 0, 1) * (bc - c.bc);
+      // (sliding backwards the angle is read off the tail and grows the other way: back turns the damping round with it)
+      c.r += back * KD * (hand ? 0.2 : 1) * ka * clamp((Math.abs(bc) - 0.05) / 0.1, 0, 1) * (bc - c.bc);
       // the handbrake holds a car that has stopped; without it the car stands only where the slope pulls it less than its tyres roll
       if (Math.abs(c.v) < (hand ? 0.3 : 0.05) && Math.abs(thr) < 0.05 && (hand || Math.abs(pull) <= rolling)) { c.v = 0; if (hand) c.vl = 0; }
       spinV = hand && Math.hypot(u, rl) > 0.3 ? 0 : c.v + (c.gear < 0 ? -1 : 1) * c.ws;   // the locked wheels stand, the spinning ones run ahead of the road
     } else {
       // Momentum keeps its world direction when the chassis turns in flight.
-      c.r *= 1 - h * 0.5;
+      c.r *= Math.exp(-AIR_R * h);
+      const pr = Math.exp(-AIR_PR * h); c.pitchRate *= pr; c.rollRate *= pr;
       const angle = c.r * h, cos = Math.cos(angle), sin = Math.sin(angle);
       c.v = u * cos + vl * sin; c.vl = vl * cos - u * sin;
       const direction = c.gear < 0 ? -1 : 1, rim = u + direction * c.ws;
@@ -620,7 +628,9 @@ export function driveStep(c, inp, dt, env) {
           knock = Math.max(knock, -vn);
           const K = a * b, rn = pu * nl - pq * nu, jn = -(1 + WALL_E) * vn / (1 + rn * rn / K);
           const tu = -nl, tl = nu, rt = pu * tl - pq * tu, jt = clamp(-(vu * tu + vq * tl) / (1 + rt * rt / K), -WALL_MU * jn, WALL_MU * jn);
-          c.v += jn * nu + jt * tu; c.vl += jn * nl + jt * tl; c.r += (jn * rn + jt * rt) / K;
+          // the turn the knock gives is held to KNOCK_R (a car already spinning faster is not sped up)
+          const r0 = c.r, cap = Math.max(KNOCK_R, Math.abs(r0));
+          c.v += jn * nu + jt * tu; c.vl += jn * nl + jt * tl; c.r = clamp(r0 + (jn * rn + jt * rt) / K, -cap, cap);
         }
       }
     }

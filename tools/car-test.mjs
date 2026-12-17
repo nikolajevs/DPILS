@@ -89,7 +89,15 @@ const flat = { ground: () => 0 };
   const crash = (env, v = 15) => { const k = Object.assign(car(), { v }); let r = 0; for (let t = 0; t < 3; t += 1 / 60) { driveStep(k, { thr: 0 }, 1 / 60, env); if (Math.abs(k.r) > Math.abs(r)) r = k.r; } return { k, r }; };
   const square = crash(barrier(0)), offset = crash(barrier(0, -0.2));
   ok(Math.abs(square.r) < 0.05 && Math.abs(square.k.yaw) < 0.02 && Math.abs(square.k.v) < 3, 'a wall met flat stops the car straight', f2(square.r) + ' rad/s, yaw ' + f2(square.k.yaw) + ', ' + f2(square.k.v) + ' m/s');
-  ok(offset.r > 2 && offset.k.yaw > 0.5, 'a wall met with the left half of the nose spins the car round to the left', f2(offset.r) + ' rad/s, yaw ' + f2(offset.k.yaw));
+  ok(offset.r > 2 && offset.k.yaw > 0.3, 'a wall met with the left half of the nose spins the car round to the left', f2(offset.r) + ' rad/s, yaw ' + f2(offset.k.yaw));
+  // the car has weight: a corner met at 90 km/h turns it at most ~0.4 turn a second, not a whole turn and more
+  const hard = crash(barrier(0, -0.2), 25);
+  ok(Math.abs(hard.r) <= 2.61 && Math.abs(hard.k.yaw) < 1.2, 'a corner met at 90 km/h does not spin the car round and round', f2(hard.r) + ' rad/s, yaw ' + f2(hard.k.yaw));
+  // a spin dies away: sliding backwards (knocked round) and after a flight, not sped up by the slide's damping
+  const spun = (init, env, secs) => { const k = Object.assign(car(), init); let top = 0; for (let t = 0; t < secs; t += 1 / 60) { driveStep(k, { thr: 0 }, 1 / 60, env); top = Math.max(top, Math.abs(k.r)); } return { k, top }; };
+  const backwards = spun({ v: -12, vl: 3, r: 2 }, flat, 2.5), leap = spun({ v: 20, r: 4 }, { ground: (x, z) => (z < -5 ? -6 : 0) }, 3);
+  ok(backwards.top < 2.2 && Math.abs(backwards.k.r) < 0.3, 'a car sliding backwards and turning slows its turn, does not spin up', 'top ' + f2(backwards.top) + ', ' + f2(backwards.k.r) + ' rad/s');
+  ok(leap.top < 4.1 && Math.abs(leap.k.r) < 0.3, 'a car spinning off a ledge lands turning slower and stops', 'top ' + f2(leap.top) + ', ' + f2(leap.k.r) + ' rad/s');
   const glance = crash(barrier(1.25), 20);   // a wall 18° off the way
   ok(glance.k.yaw < -0.15 && Math.hypot(glance.k.v, glance.k.vl) > 6, 'a wall met at an angle glances the car off, nose away from it, with speed kept', 'yaw ' + f2(glance.k.yaw) + ', ' + f2(Math.hypot(glance.k.v, glance.k.vl)) + ' m/s');
   c = run(car(), { thr: 0.5 }, 4, { ground: (x, z) => (z < -10 ? 0.15 : 0) });
