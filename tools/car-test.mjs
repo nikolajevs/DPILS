@@ -108,6 +108,23 @@ const flat = { ground: () => 0 };
   ok(heavy.B.v > light.B.v + 2 && heavy.A.v > light.A.v + 2 && light.B.v < 9, 'a UAZ shoves a VAZ harder than a VAZ shoves a UAZ, and keeps more of its own speed',
     'VAZ→UAZ ' + f2(light.B.v) + ', UAZ→VAZ ' + f2(heavy.B.v));
   ok(carImpulse(light.A, carVel(light.A), light.B, carVel(light.B), 0, -2.15, 0, 1) === null, 'two cars that already part are not knocked again');
+  // the surfaces: wet asphalt and setts grip less, the brakes stop the car later
+  const stopAt = env => { const k = Object.assign(car(), { v: 20 }); for (let t = 0; t < 10 && k.v > 0.1; t += 1 / 60) driveStep(k, { thr: -1 }, 1 / 60, env); return -k.z; };
+  const dryStop = stopAt({ ground: () => 0, road: () => 1 }), wetStop = stopAt({ ground: () => 0, road: () => 1, wet: () => 1 }), settStop = stopAt({ ground: () => 0, road: () => 2, wet: () => 1 });
+  ok(wetStop > dryStop * 1.2 && settStop > wetStop * 1.1, 'from 72 km/h the car stops later on wet asphalt and later still on wet setts', f2(dryStop) + ' / ' + f2(wetStop) + ' / ' + f2(settStop) + ' m');
+  // over on its side: sliding sideways onto a kerb at 43 km/h it trips, lies on its side, is turned back onto its wheels
+  const trip = (side, kind = 'car_vaz2107') => {
+    const env = { ground: (x) => (x > 3 ? 0.15 : 0), road: () => 1 }, k = Object.assign(car(kind), { v: 2, vl: -side });
+    let over = 0, tumbled = false; for (let t = 0; t < 9; t += 1 / 60) { driveStep(k, { thr: 0 }, 1 / 60, env); over = Math.max(over, Math.abs(k.roll)); tumbled ||= !!k.tumble; }
+    return { k, over, tumbled };
+  };
+  const slow = trip(6), fast = trip(12), tall = trip(12, "car_uaz469");
+  ok(!slow.tumbled && slow.over < 0.3, 'a car sliding sideways onto a kerb at 22 km/h rides it', f2(slow.over));
+  ok(fast.over > 1.2 && tall.over > 1.2 && !fast.k.tumble && !tall.k.tumble && Math.abs(fast.k.roll) < 0.05 && Math.abs(tall.k.roll) < 0.05 && Number.isFinite(fast.k.y),
+    'at 43 km/h it trips over onto its side, then stands on its wheels again', f2(fast.over) + " / " + f2(tall.over) + ', roll ' + f2(fast.k.roll));
+  const left = Object.assign(car(), { roll: 1.5, y: 0.4, wy: [0, 0, 0, 0], vy: 0, pitchRate: 0, rollRate: 0, ax: 0, ay: 0 });
+  for (let t = 0; t < 3 && !settleParkedCar(left, 0.1); t += 0.1);
+  ok(Math.abs(left.roll) < 0.01 && Number.isFinite(left.y) && Math.abs(left.y) < 0.01, 'a car left on its side is put back onto its wheels', f2(left.roll) + ' ' + f2(left.y));
   ok(leap.top < 4.1 && Math.abs(leap.k.r) < 0.3, 'a car spinning off a ledge lands turning slower and stops', 'top ' + f2(leap.top) + ', ' + f2(leap.k.r) + ' rad/s');
   const glance = crash(barrier(1.25), 20);   // a wall 18° off the way
   ok(glance.k.yaw < -0.15 && Math.hypot(glance.k.v, glance.k.vl) > 6, 'a wall met at an angle glances the car off, nose away from it, with speed kept', 'yaw ' + f2(glance.k.yaw) + ', ' + f2(Math.hypot(glance.k.v, glance.k.vl)) + ' m/s');

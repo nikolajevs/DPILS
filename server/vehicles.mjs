@@ -224,6 +224,16 @@ const WALL_E = 0.15, WALL_MU = 0.35;   // a knock into a wall: the bounce of the
    the rest: a corner met at 25 m/s turned it near 10 rad/s, a whole turn and more); AIR_R, AIR_PR — how fast the turn
    about the vertical and the pitch and roll die away in a flight (1/s: the air and the wheels' gyroscopes, a game's
    help — a car thrown off a ledge spinning landed still spinning as hard) */
+/* the surface under a tyre (env.road: 0 off the road, 1 asphalt, 2 setts and pavers — sidewalks, squares, aprons;
+   env.wet: 0…1, the rain beyond the storm's wall): the grip of the setts, of wet asphalt and setts (less) and of wet
+   grass; env.bumps — the ground off the road is uneven (two waves of the place, ~1.5 cm), the springs feel it */
+export const SURF = { setts: 0.9, wet: 0.28, wetSetts: 0.4, wetOff: 0.15, bump: 0.015 };
+const bumpAt = (x, z) => SURF.bump * (0.6 * Math.sin(x * 3.7 + Math.sin(z * 1.3)) * Math.sin(z * 4.1 + 1.7) + 0.4 * Math.sin(x * 1.9 + z * 2.3));
+/* the car over on its side or roof (c.tumble, tumbleStep): it starts past TUMBLE.at of roll still rolling over, or
+   tripped (a kerb rising under the wheels it slides sideways onto, faster than tripV: the roll it takes is trip × the
+   speed past tripV); on its metal it slides with mu, on its wheels with wheelMu; lying still rest s on its side or
+   roof it is turned back onto its wheels (the game's help: right rad/s) */
+export const TUMBLE = { at: 0.7, tripV: 5, trip: 0.45, kerb: 0.07, mu: 0.55, wheelMu: 0.9, e: 0.2, rest: 1.5, right: 3 };
 const KNOCK_R = 2.6, AIR_R = 1.6, AIR_PR = 0.8, CAR_E = 0.2;   // CAR_E: the bounce of two cars apart
 const pk = s => (s > 1e-6 ? Math.sin(1.5 * Math.atan(1.732 * s)) / s : 2.598);
 // Two evenly loaded tyres have slightly more grip than the same axle riding on one tyre.
@@ -231,6 +241,73 @@ const tyreGrip = (load, staticLoad, mu) => mu * load * 1.08 / (1 + 0.08 * load /
 export const gearRpm = (S, v, g) => Math.abs(v) / S.wheelR * S.gears[g] * S.fin * RPM;
 // the drag of the air: the top gear's pull at maxV is all spent on it and the rolling
 for (const S of Object.values(CAR_SPEC)) { const g = S.gears.length - 1; S.cd = Math.max(3e-4, (S.accel * torque(S, gearRpm(S, S.maxV, g)) * S.gears[g] / S.gears[0] - S.roll) / (S.maxV * S.maxV)); }
+
+function startTumble(c, S, w) {
+  c.tumble = true; c.rollW = w; c.rest = 0; c.righting = false;
+  c.slip = 0; c.rearSlip = null; c.brakeSlip = null; c.ws = 0; c.wd = 0; c.loads = [0, 0, 0, 0]; c.air = false;
+}
+const wrapPi = a => Math.atan2(Math.sin(a), Math.cos(a));
+/* the car tumbling, on its side or on its roof: one rigid body in the plane across it (the pitch let go to the ground's),
+   its outline the two wheels' contacts and the two edges of the roof, each pushed out of the ground by an impulse with
+   friction; along the car its metal scrapes the ground (mu), its wheels roll. It turns back onto its wheels by itself
+   when it lies still (TUMBLE.rest s) and hands the car back to the springs when it stands on them */
+function tumbleStep(c, S, dt, env) {
+  const n = Math.max(1, Math.ceil(dt * 120)), h = dt / n, t2 = S.track / 2, top = S.h * 0.92, hc = S.hcg;
+  const I = (S.hw * S.hw + (S.h / 2) ** 2) / 3 + (S.h / 2 - hc) ** 2;   // the roll inertia about the centre of mass, per kg
+  const outline = [[-t2, 0, 1], [t2, 0, 1], [-S.hw, top, 0], [S.hw, top, 0]];   // across (right), up, a wheel
+  let knock = 0;
+  c.rpm = S.idle; c.cut = false; c.steer *= 0.9;
+  for (let i = 0; i < n; i++) {
+    const rx = Math.cos(c.yaw), rz = -Math.sin(c.yaw), fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw);
+    let cr = Math.cos(c.roll), sr = Math.sin(c.roll);
+    // the centre of mass on the map (the base turned about the car's axis)
+    let gx = c.x - rx * hc * sr, gz = c.z - rz * hc * sr, gy = c.y + hc * cr, vr = -c.vl, wheels = 0, body = false;
+    c.vy -= GT * h;
+    for (const [z, y, wheel] of outline) {
+      const lat = z * cr - (y - hc) * sr, up = (y - hc) * cr + z * sr;
+      const px = gx + rx * lat, pz = gz + rz * lat, py = gy + up, g = env.ground(px, pz, py + 0.5), deep = g - py;
+      if (deep <= 0) continue;
+      if (wheel) wheels++; else body = true;
+      gy += deep * 0.5;
+      const vUp = c.vy + c.rollW * lat, vLat = vr - c.rollW * up;
+      if (vUp >= 0) continue;
+      const j = -(1 + TUMBLE.e) * vUp / (1 + lat * lat / I);
+      c.vy += j; c.rollW += j * lat / I; knock = Math.max(knock, -vUp);
+      const m = wheel ? TUMBLE.wheelMu : TUMBLE.mu, jt = clamp(-vLat / (1 + up * up / I), -m * j, m * j);
+      vr += jt; c.rollW -= jt * up / I;
+      if (!wheel) c.v -= Math.sign(c.v) * Math.min(Math.abs(c.v), m * j);   // the metal scrapes along the car
+    }
+    if (body) { c.v -= Math.sign(c.v) * Math.min(Math.abs(c.v), TUMBLE.mu * GT * h); c.r *= Math.exp(-4 * h); }
+    else c.r *= Math.exp(-AIR_R * h);
+    c.vl = -vr;
+    // lying still on its side or roof: turned back onto its wheels
+    const lying = Math.abs(wrapPi(c.roll)) > 0.9;
+    c.rest = lying && Math.abs(c.rollW) < 0.5 && Math.abs(c.vy) < 0.5 && Math.hypot(c.v, c.vl) < 1 ? c.rest + h : 0;
+    if (c.rest > TUMBLE.rest) c.righting = true;
+    if (c.righting && Math.abs(wrapPi(c.roll)) < 0.2) { c.righting = false; c.rollW = 0; }   // upright: it drops onto its wheels
+    if (c.righting) { c.rollW = -Math.sign(wrapPi(c.roll)) * TUMBLE.right; c.vy = Math.max(c.vy, 0); c.v *= 0.9; c.vl *= 0.9; }
+    // the move: the centre of mass goes with its speed, the base is put under it at the new roll
+    const ox = c.x, oz = c.z, oyaw = c.yaw;
+    gx += (fx * c.v - rx * c.vl) * h; gz += (fz * c.v - rz * c.vl) * h; gy += c.vy * h;
+    c.yaw += c.r * h; c.roll = wrapPi(c.roll + c.rollW * h); c.pitch *= Math.exp(-3 * h);
+    cr = Math.cos(c.roll); sr = Math.sin(c.roll);
+    const nrx = Math.cos(c.yaw), nrz = -Math.sin(c.yaw);
+    c.x = gx + nrx * hc * sr; c.z = gz + nrz * hc * sr; c.y = gy - hc * cr;
+    const push = env.collide ? env.collide(c) : null;
+    if (push && Math.hypot(push[0], push[1]) > 1e-6) {   // a wall: the speed into it stops
+      const pl = Math.hypot(push[0], push[1]), nx = push[0] / pl, nz = push[1] / pl, wx = fx * c.v - rx * c.vl, wz = fz * c.v - rz * c.vl, vn = wx * nx + wz * nz;
+      if (vn < 0) { knock = Math.max(knock, -vn); const ux = wx - 1.1 * vn * nx, uz = wz - 1.1 * vn * nz; c.v = ux * fx + uz * fz; c.vl = -(ux * rx + uz * rz); }
+    }
+    if (env.blocked && env.blocked(c)) { c.x = ox; c.z = oz; c.yaw = oyaw; c.v *= -0.2; c.vl *= -0.2; }
+    c.air = !wheels && !body;
+    // on its wheels again, near upright and hardly rolling: back to the springs
+    if (wheels === 2 && Math.abs(c.roll) < 0.3 && Math.abs(c.rollW) < 1.5) {
+      c.tumble = false; c.righting = false; c.rollRate = c.rollW; c.pitchRate = 0; c.wy = null; c.loads = null;
+      return knock;
+    }
+  }
+  return knock;
+}
 
 // Vertical distance from the road to the wheel's loaded ride position, positive in compression.
 export function wheelStroke(c, s, i, roadY) {
@@ -337,6 +414,10 @@ export function waterStep(c, dt, surf, own = false) {
 export function settleParkedCar(c, dt) {
   if (!c.wy || !(dt > 0)) return false;
   const s = CAR_SPEC[c.kind], n = Math.ceil(dt * 120);
+  // left on its side or roof (its driver gone while it tumbled): put back onto its wheels, the springs cannot hold that
+  if (!(Math.abs(c.roll) < TUMBLE.at) || !(Math.abs(c.pitch) < 1)) {
+    Object.assign(c, { roll: 0, pitch: 0, rollRate: 0, pitchRate: 0, vy: 0, y: Math.max(...c.wy), tumble: false, righting: false });
+  }
   c.loads ??= [0, 0, 0, 0];
   for (let i = 0; i < n; i++) suspensionStep(c, s, c.wy, dt / n);
   return !c.air && Math.abs(c.vy) + Math.abs(c.pitchRate) + Math.abs(c.rollRate) < 0.001 &&
@@ -396,8 +477,11 @@ export function driveStep(c, inp, dt, env) {
   if (!c.loads) { c.loads = [0, 0, 0, 0]; suspensionStep(c, S, c.wy, 0); }
   const thr = clamp(inp.thr || 0, -1, 1), str = clamp(inp.str || 0, -1, 1), hand = !!inp.hand;
   const L = S.wb, a = L * S.cg, b = L - a;
-  const paved = env.road ? contacts.map(([x, z], i) => Number(!!env.road(x, z, c.wy[i]))) : [1, 1, 1, 1];
-  const mu = paved.map(on => on ? S.mu : S.muOff);
+  const surf = env.road ? contacts.map(([x, z], i) => +env.road(x, z, c.wy[i]) || 0) : [1, 1, 1, 1];
+  const paved = surf.map(k => Number(k > 0));
+  const wet = env.wet ? contacts.map(([x, z]) => env.wet(x, z)) : null;
+  const mu = surf.map((k, i) => (k ? S.mu * (k === 2 ? SURF.setts : 1) : S.muOff) * (wet ? 1 - wet[i] * (k === 2 ? SURF.wetSetts : k ? SURF.wet : SURF.wetOff) : 1));
+  if (c.tumble) return tumbleStep(c, S, dt, env);
   const frontLoad = c.loads[0] + c.loads[1];
   const frontMu = frontLoad > 0 ? (c.loads[0] * mu[0] + c.loads[1] * mu[1]) / frontLoad : S.mu;
   const u0 = c.v;
@@ -664,7 +748,7 @@ export function driveStep(c, inp, dt, env) {
       }
     }
     const at = wheelSpots(c), prev = c.air ? [c.y, c.y, c.y, c.y] : c.wy;
-    let hs = at.map(([x, z], k) => env.ground(x, z, prev[k]));
+    let hs = at.map(([x, z], k) => env.ground(x, z, prev[k]) + (env.bumps && !paved[k] ? bumpAt(x, z) : 0));
     /* how fast the road rises under a tyre: the slope over the last RAMP_PROBE of its way, times its speed. Not the rise
        over the whole substep: at speed a substep runs 25 cm, and a 15 cm kerb crossed in it read as a 31° ramp the
        tyre climbs at 18 m/s — the bump stop then threw the car up at that speed, tens of metres into the air */
@@ -688,7 +772,15 @@ export function driveStep(c, inp, dt, env) {
       if (knock > (c.hit?.[4] || 0)) c.hit = [c.v >= 0 ? S.x1 : S.x0, 0, c.v >= 0 ? -1 : 1, 0, knock];   // a bumper into the house
       c.v *= -0.15; c.vl = 0; c.r = 0; hs = c.wy; rise = null;
     }
+    // tripped: sliding sideways onto a kerb that rises under the leading wheels, the car goes over them
+    const lead = c.vl > 0 ? [0, 2] : [1, 3], side = Math.abs(c.vl);
+    if (!c.air && side > TUMBLE.tripV && lead.some(k => { const r = hs[k] - c.wy[k]; return r > TUMBLE.kerb && r > RAMP_MAX * Math.hypot(at[k][0] - was[k][0], at[k][1] - was[k][1]); })) {
+      startTumble(c, S, Math.sign(c.vl) * TUMBLE.trip * (side - TUMBLE.tripV)); c.vl *= 0.6;
+      knock = Math.max(knock, side - TUMBLE.tripV); return knock;
+    }
     knock = Math.max(knock, suspensionStep(c, S, hs, h, rise));
+    // past TUMBLE.at of roll and still rolling over: on its side (the springs' model holds only the wheels' sway)
+    if (Math.abs(c.roll) > TUMBLE.at && c.rollRate * c.roll > 0) { startTumble(c, S, c.rollRate * Math.cos(c.roll) ** 2); return knock; }
     c.bc = betaOf(c);
   }
   c.bc = betaOf(c);
