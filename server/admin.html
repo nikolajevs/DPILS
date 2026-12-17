@@ -196,6 +196,7 @@ tr.dim td { opacity: .45; }
 .ev-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px 14px; margin-top: 12px; }
 .ev-grid label { display: grid; gap: 5px; font-size: 10px; letter-spacing: .09em; color: var(--muted); text-transform: uppercase; font-family: var(--f-display); }
 .ev-grid input { width: 100%; padding: 7px 10px; font-family: var(--f-mono); font-variant-numeric: tabular-nums; }
+.ev-grid input[data-dirty] { border-color: var(--flare); }   /* typed, not applied yet */
 .ev-note { color: var(--muted); font-size: 12.5px; margin-top: 10px; }
 .ev-note b { color: var(--text); }
 
@@ -1150,11 +1151,11 @@ async function loadEvents() {
   } else if (!on('drones')) ds = '<span class="phase over">Выключен</span><span class="hint">автозапуск остановлен — можно запустить вручную</span>';
   else ds = '<span class="phase fight">Ожидание</span><span class="big num">' + fmtLeft(dr.nextIn) + '</span><span class="hint">до налёта</span>';
   $('#evDronesStatus').innerHTML = ds;
-  // the settings into the inputs (the one being edited is left alone), the auto-run segments, the buttons' availability
+  // the settings into the inputs (the one being edited and the ones typed but not applied yet are left alone), the auto-run segments, the buttons' availability
   for (const kind of ['holy', 'cargo', 'storm', 'siege', 'drones']) {
     const card = document.getElementById('ev-' + kind);
     for (const inp of card.querySelectorAll('input[data-key]')) {
-      if (inp === document.activeElement) continue;
+      if (inp === document.activeElement || inp.dataset.dirty) continue;
       const v = cfgGet(j[kind].cfg, inp.dataset.key), u = inp.dataset.unit;
       inp.value = u === 'min' ? +(v / 60000).toFixed(2) : u === 'sec' ? +(v / 1000).toFixed(1) : u === 'pct' ? +(v * 100).toFixed(1) : v;
     }
@@ -1174,6 +1175,10 @@ async function loadEvents() {
   setDis('ev-stop', 'drones', !dr.active || dr.phase === 'end');
   setDis('ev-next', 'drones', dr.active);
 }
+
+// a typed setting keeps its value until «Применить» or «По умолчанию»: the 3-s refresh used to put the server's value back as soon as the focus left the input
+$('#tab-events').addEventListener('input', e => { if (e.target.matches('input[data-key]')) e.target.dataset.dirty = '1'; });
+const evClean = kind => { for (const inp of document.querySelectorAll('#ev-' + kind + ' input[data-key]')) delete inp.dataset.dirty; };
 
 /* ---- the actions (one delegated listener) ---- */
 document.addEventListener('click', e => {
@@ -1213,13 +1218,13 @@ document.addEventListener('click', e => {
       if (u === 'min') v = Math.round(v * 60000); else if (u === 'sec') v = Math.round(v * 1000); else if (u === 'pct') v = v / 100;
       cfgSet(cfg, inp.dataset.key, v);
     }
-    await api('events/' + kind, { method: 'POST', body: { cfg } });
+    await api('events/' + kind, { method: 'POST', body: { cfg } }); evClean(kind);
     toast('Настройки применены: ' + EV_NAME[kind]); loadEvents();
   });
   if (act === 'ev-reset') return run(async () => {
     const ok = await ask({ title: 'Настройки по умолчанию', text: 'Вернуть правила ивента «' + EV_NAME[kind] + '» к значениям по умолчанию? Автозапуск тоже включится.', okText: 'Вернуть' });
     if (!ok) return;
-    await api('events/reset', { method: 'POST', body: { kind } }); toast('Настройки по умолчанию: ' + EV_NAME[kind]); loadEvents();
+    await api('events/reset', { method: 'POST', body: { kind } }); evClean(kind); toast('Настройки по умолчанию: ' + EV_NAME[kind]); loadEvents();
   });
   if (act === 'ev-start') return run(async () => { await api('events/' + kind + '/start', { method: 'POST', body: {} }); toast(kind === 'siege' ? '🏰 Регистрация на штурм Динабурга открыта' : kind === 'drones' ? '🚨 Налёт объявлен — сирена у всех, дроны прилетят после предупреждения' : '🔔 Царь горы начался — алтари на Церковной горке горят, игроки добираются туда сами'); loadEvents(); });
   if (act === 'ev-stop') return run(async () => {
