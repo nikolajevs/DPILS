@@ -582,13 +582,16 @@ function stormBed(ctx, out) {
 // the church bell of the «Царь горы» (src/game/holy.js): a bronze bell is not a harmonic tone — its partials are
 // inharmonic (hum, prime, a minor tierce, quint, nominal and the higher ranks), each dying at its own rate, and the
 // clapper strikes a short bright transient. Two slightly detuned oscillators per partial give the slow beat of real
-// bronze. f0 is the strike note (one per temple); the bell is heard across the whole city — the volume falls with
-// distance but never below a third, the air dulls the highs, and the sound arrives at the speed of sound (capped so a
-// far temple still rings within a couple of seconds). No recording exists in the sets: this is always synthesised.
+// bronze. f0 is the strike note (one per temple); the bell is heard only near Church Hill — the volume falls with
+// distance and fades out to silence at BELL_R (the hill is 260 m across its middle, so anyone on it hears all four
+// temples), the air dulls the highs, and the sound arrives at the speed of sound. No recording exists in the sets:
+// this is always synthesised.
+const BELL_R = 500;
 function bellSound(ctx, out, f0 = 220, vol = 1, d = 0, pan = 0, delay = 0) {
+  if (d >= BELL_R) return;
   try {
-    const t = ctx.currentTime + delay + Math.min(2.5, d / 340);
-    const v = vol * Math.max(0.3, 1.15 / (1 + d * 0.004));
+    const t = ctx.currentTime + delay + d / 340;
+    const v = vol * 1.15 / (1 + d * 0.004) * (1 - (d / BELL_R) ** 2);
     const head = ctx.createGain(); head.gain.value = 1;
     const flt = ctx.createBiquadFilter(); flt.type = 'lowpass'; flt.frequency.value = Math.min(16000, 9000 / (1 + d * 0.01));
     const pn = ctx.createStereoPanner(); pn.pan.value = Math.max(-1, Math.min(1, pan));
@@ -609,7 +612,7 @@ function bellSound(ctx, out, f0 = 220, vol = 1, d = 0, pan = 0, delay = 0) {
 // the protective dome of the «Штурм Динабурга» (src/game/siege.js): no recording of an energy shield exists, so
 // these are always synthesised. The rise is a swelling hum that opens into the air as the plates assemble; the fall
 // draws air in, cracks at the crown and sends a roll of thunder and a shower of glass down the shell. The
-// hit is a short electric slap. Like the bells, the dome is heard across the whole city: the volume never falls
+// hit is a short electric slap. The dome is heard across the whole city: the volume never falls
 // below a third, the air dulls the highs, and the sound arrives at the speed of sound (capped so the far side still
 // hears it within a couple of seconds).
 // a short tone: an oscillator through its own gain, panned, from t for dur seconds, decaying from vol
