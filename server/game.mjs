@@ -11,9 +11,10 @@
    (WEAPONS.vel) and the damage lands when the bullet arrives, not at the click. The hit is still judged against the target
    as the shooter saw it at the click (the position rewound by the shooter's lag, frozen for the flight), so “shoot where
    you see” holds while the bullet takes its time to get there. */
-import { AMMO_BOX, CARGO, ECON, FALL, GL, HIT, HOLY, INV, ITEMS, LOADOUT, NADE, NADE_KINDS, NADE_STEP, NAPALM, PACK, RELOAD_MS, RESERVE, RULES as R, SIEGE, SMOKE, SPAWN, TRANSIT_HIT as TH, WEAPONS, W_BUS, W_CAR, W_FALL, W_TRAIN, W_TRAM, W_FIRE, W_GL, W_NADE, W_STORM, ammoKey, ammoOf, bulletAt, bulletDir, domeFront, dragDist, dragTime, fireUnder, napalmCells, rayHit, rayToSegment, smokeCore } from './combat.mjs';
+import { AMMO_BOX, CARGO, DRONES, ECON, FALL, GL, HIT, HOLY, INV, ITEMS, LOADOUT, NADE, NADE_KINDS, NADE_STEP, NAPALM, PACK, RELOAD_MS, RESERVE, RULES as R, SIEGE, SMOKE, SPAWN, TRANSIT_HIT as TH, WEAPONS, W_BUS, W_CAR, W_DRONE, W_FALL, W_TRAIN, W_TRAM, W_FIRE, W_GL, W_NADE, W_STORM, ammoKey, ammoOf, bulletAt, bulletDir, domeFront, dragDist, dragTime, fireUnder, napalmCells, rayHit, rayToSegment, smokeCore } from './combat.mjs';
 import { MATCH as MATCHC, STORM as STORMC, matchAt, pickFinal, stageCircle, stormField, stormPlan } from './storm.mjs';
 import { LEVELS, botName, createBrain } from './bots.mjs';
+import { createRaid } from './drones.mjs';
 import { DAY_MS, dayPhase } from './daycycle.mjs';
 import { CAR_SPEC, RUN, bodyRay, carDrowned, inBody, isCarKind, nearDoor, pushOut, seatOf, settleParkedCar, toLocal, waterStep, wheelStroke } from './vehicles.mjs';
 
@@ -288,7 +289,7 @@ export function createGame(opts) {
   function hurt(p, v, dmg, zone, w, from, bd, vf) {
     if (!v.alive || dmg <= 0) return; const t0 = now(), head = zone === 1;
     if (v.bot && p !== v) v.bot.hurtFrom = { x: p.x, z: p.z, at: t0, id: p.id };   // the bot turns on an attacker it cannot see (think in bots.mjs)
-    v.hp -= dmg; if (p !== v) { v.hurtAt = t0; const d = dmg + Math.min(0, v.hp); p.st.dmg += d; if (p.prof) p.prof.add('dmg', d); } send(v, { t: 'hurt', by: p.id, hp: Math.max(0, v.hp), dx: from[0] - v.x, dz: from[2] - v.z, bd: r3(bd), vf: vf == null ? undefined : +vf.toFixed(3), fall: w === W_FALL ? 1 : undefined, fire: w === W_FIRE ? 1 : undefined, storm: w === W_STORM ? 1 : undefined }); if (p !== v) send(p, { t: 'hit', id: v.id, head, zone, kill: v.hp <= 0, dmg: Math.min(dmg, dmg + Math.min(0, v.hp)) });
+    v.hp -= dmg; if (p !== v) { v.hurtAt = t0; const d = dmg + Math.min(0, v.hp); p.st.dmg += d; if (p.prof) p.prof.add('dmg', d); } send(v, { t: 'hurt', by: p.id, hp: Math.max(0, v.hp), dx: from[0] - v.x, dz: from[2] - v.z, bd: r3(bd), vf: vf == null ? undefined : +vf.toFixed(3), fall: w === W_FALL ? 1 : undefined, fire: w === W_FIRE ? 1 : undefined, storm: w === W_STORM ? 1 : undefined, drone: w === W_DRONE ? 1 : undefined }); if (p !== v) send(p, { t: 'hit', id: v.id, head, zone, kill: v.hp <= 0, dmg: Math.min(dmg, dmg + Math.min(0, v.hp)) });
     if (v.hp > 0) return;
     v.alive = false; v.deaths++; v.diedAt = t0; v.streak = 0; if (v.prof) v.prof.add('deaths');
     if (v.drive) releaseCar(v);   // the dead driver lets go: the car stops where he fell
@@ -670,8 +671,19 @@ export function createGame(opts) {
             const h = rayToSegment(o, dir, reach + grace, a, c);
             if (h.dist <= NADE.hitR && h.t <= reach + grace && (!best || h.t < best.t)) best = { t: Math.min(h.t, reach), nade: n };
           }
+          for (const dr of raid.drones.values()) {   // an FPV drone of the raid (drones.mjs): met where the shooter saw it, swept over the substep
+            const h = rayToSegment(o, dir, reach + grace, raid.posAt(dr, t - (b.lag || 0)), raid.posAt(dr, nt - (b.lag || 0)));
+            if (h.dist <= DRONES.hitR && h.t <= reach + grace && (!best || h.t < best.t)) best = { t: Math.min(h.t, reach), drone: dr };
+          }
         }
-        if (best && best.nade) {
+        if (best && best.drone) {   // the drone is down: it blows up where it was hit, the shooter's hitmarker and coins
+          const total = dist + best.t, at = bulletAt(b.o, b.d, total, b.speed, b.k), s = b.shot;
+          if (!s.hit) { s.hit = true; shooter.st.hitShots++; if (shooter.prof) shooter.prof.add('hits'); }
+          all({ t: 'dshot', bid: b.bid, by: b.by, d: +total.toFixed(2), at });   // the page cuts the tracer here and strikes sparks; the blast ('dboom') follows at once
+          send(shooter, { t: 'hit', id: 0, head: false, zone: 0, kill: true, dmg: 0, drone: true });
+          raid.shotDown(best.drone, at, shooter);
+          gone = true;
+        } else if (best && best.nade) {
           const total = dist + best.t, at = bulletAt(b.o, b.d, total, b.speed, b.k), s = b.shot;
           if (!s.hit) { s.hit = true; shooter.st.hitShots++; if (shooter.prof) shooter.prof.add('hits'); }
           all({ t: 'nshot', bid: b.bid, by: b.by, id: best.nade.id, d: +total.toFixed(2), at });   // the page cuts the tracer here and strikes sparks
@@ -740,7 +752,7 @@ export function createGame(opts) {
       // the grenade's copy on the page flies without the interpolation buffer the bodies have, so it is seen a whole rtt
       // in the past: lagMs is 120 + rtt/2, and 2·(lagMs − 120) gives that rtt back (0 for a bot, which sees the live world)
       const nadeLag = lagMs > 0 ? Math.min(600, Math.max(0, 2 * (lagMs - 120))) : 0;
-      bullets.set(bid, { bid, by: p.id, w: wi, o, d, speed: W.vel || 560, k: W.drag || 0, walls, last: t0, dist: 0, max: wall, shot, nadeLag });
+      bullets.set(bid, { bid, by: p.id, w: wi, o, d, speed: W.vel || 560, k: W.drag || 0, walls, last: t0, dist: 0, max: wall, shot, nadeLag, lag: lagMs });
       shot.pending++;
       out.push([+d[0].toFixed(4), +d[1].toFixed(4), +d[2].toFixed(4), +wall.toFixed(1), bid]);
     }
@@ -836,6 +848,7 @@ export function createGame(opts) {
     if (cargo) { all({ t: 'cargoEnd', id: cargo.id }); cargo = null; } nextCargoAt = now() + CARGO.firstMs;
     if (holy) { holy = null; all({ t: 'holyEnd', reason: 'match', arena: arenaPub(arena) }); } nextHolyAt = now() + HOLY.firstMs; holyWarned = false;
     if (siege) endSiege(now(), null, 'match'); nextSiegeAt = now() + SIEGE.firstMs; siegeWarned = false;
+    raid.reset();   // the raid of the last match is over with it
     for (const it of items.values()) { it.active = true; it.respawnAt = 0; all(itemMsg(it)); }
     clearBags();   // the backpacks of the last match are gone with it
     for (const p of players.values()) {
@@ -1009,7 +1022,7 @@ export function createGame(opts) {
           p.acct = who ? who.name : ''; p.clan = clanOf(p);
           p.char = cleanChar(m.char); p.joined = true; p.joinedAt = t0; players.set(p.id, p);
           newKit(p); if (stash && p.acct) { wearKit(p, stash.take(p.acct)); p.car = stash.car(p.acct); } else if (!stash && isCarKind(m.car)) p.car = m.car;   // Servers with STASH=off accept a valid car from the client.
-          send(p, { t: 'hello', mode: MODE, id: p.id, car: p.car || undefined, cars: [...cars.values()].map(carPub), server: NAME, srv: opts.id || 1, name: p.name, win: WIN, clan: p.clan || undefined, now: now(), arena: arenaPub(fieldArena()), holy: holyPublic() || undefined, siege: siegePublic() || undefined, mySide: p.siege || undefined, rules: { hp: R.hp, range: R.range }, day: dayNow() || undefined, board: board(), items: [...items.values()].filter(i => i.active).map(i => ({ id: i.id, kind: i.kind, w: i.w, x: i.x, z: i.z })), zones: [...zones.values()].map(z => ({ ...zoneMsg(z), left: Math.max(0, z.until - now()) })), bags: [...bags.values()].map(bagMsg), cargo: cargoMsg(), marks: marks(), attach: Object.fromEntries([...players.values()].map(q => [q.id, q.attach])), match: matchPublic() || undefined, storm: stormPublic() || undefined });
+          send(p, { t: 'hello', mode: MODE, id: p.id, car: p.car || undefined, cars: [...cars.values()].map(carPub), server: NAME, srv: opts.id || 1, name: p.name, win: WIN, clan: p.clan || undefined, now: now(), arena: arenaPub(fieldArena()), holy: holyPublic() || undefined, siege: siegePublic() || undefined, drones: raid.pub() || undefined, mySide: p.siege || undefined, rules: { hp: R.hp, range: R.range }, day: dayNow() || undefined, board: board(), items: [...items.values()].filter(i => i.active).map(i => ({ id: i.id, kind: i.kind, w: i.w, x: i.x, z: i.z })), zones: [...zones.values()].map(z => ({ ...zoneMsg(z), left: Math.max(0, z.until - now()) })), bags: [...bags.values()].map(bagMsg), cargo: cargoMsg(), marks: marks(), attach: Object.fromEntries([...players.values()].map(q => [q.id, q.attach])), match: matchPublic() || undefined, storm: stormPublic() || undefined });
           const mate = besideMate(p);   // a team appears together: next to a living teammate (in an arena the base decides)
           if (stormFight()) { const [sx, sz, syaw] = mate || stormSpawnPoint(); spawn(p, sx, sz, syaw, true); }   // a join in the storm appears inside the circle
           else if (mate && !fieldArena()) spawn(p, mate[0], mate[1], mate[2]); else spawn(p, m.x, m.z, m.yaw);
@@ -1223,7 +1236,7 @@ export function createGame(opts) {
   function stepCargo(t) {
     for (const p of players.values()) if (p.markUntil && t >= p.markUntil) { p.markUntil = 0; all({ t: 'unmark', id: p.id }); }
     if (roundOver) return;
-    if (!cargo) { if (evOn('cargo') && t >= nextCargoAt && players.size && !storm && !holy && !siege) dropCargo(); return; }   // the storm, the race and the siege run their own fight: no new crate while they hold the field
+    if (!cargo) { if (evOn('cargo') && t >= nextCargoAt && players.size && !storm && !holy && !siege && !raid.raid) dropCargo(); return; }   // the storm, the race and the siege run their own fight: no new crate while they hold the field
     if (cargo.state === 'fall') {
       if (t < cargo.landAt) return;
       cargo.state = 'landed'; cargo.until = t + CARGO.groundMs;
@@ -1305,6 +1318,7 @@ export function createGame(opts) {
   function startHoly(t) {
     if (holy) return 'active';
     if (siege) return 'siege';
+    if (raid.raid) return 'drones';
     if (storm) return 'storm';
     if (roundOver) return 'round';
     if (!players.size) return 'no-players';
@@ -1382,8 +1396,8 @@ export function createGame(opts) {
     stepPilgrims(t);
     if (!holy) {
       if (!evOn('holy') || hillOut()) { holyWarned = false; return; }   // the schedule is paused by the admin panel, or the arena has no hill
-      if (!holyWarned && t >= nextHolyAt - HOLY.warnMs && t < nextHolyAt && players.size && !storm && !siege) { holyWarned = true; all({ t: 'chat', text: '⛪ Царь горы через ' + fmtSpan(HOLY.warnMs) + ' на Церковной горке — выдвигайтесь заранее, туда никого не переносят' }); }
-      if (t >= nextHolyAt && players.size && !storm && !cargo && !siege) startHoly(t);
+      if (!holyWarned && t >= nextHolyAt - HOLY.warnMs && t < nextHolyAt && players.size && !storm && !siege && !raid.raid) { holyWarned = true; all({ t: 'chat', text: '⛪ Царь горы через ' + fmtSpan(HOLY.warnMs) + ' на Церковной горке — выдвигайтесь заранее, туда никого не переносят' }); }
+      if (t >= nextHolyAt && players.size && !storm && !cargo && !siege && !raid.raid) startHoly(t);
       return;
     }
     const dt = Math.max(0, Math.min(1, (t - holy.lastStep) / 1000)); holy.lastStep = t;
@@ -1477,6 +1491,7 @@ export function createGame(opts) {
     if (siege) return 'active';
     if (storm) return 'storm';
     if (holy) return 'holy';
+    if (raid.raid) return 'drones';
     if (roundOver) return 'round';
     if (!humans().length) return 'no-players';   // the bots alone do not call a siege: nobody would sign up for it
     if (cargo) cargoGone(t, 'end');   // the crate steps aside: the fortress is the whole fight now
@@ -1566,8 +1581,8 @@ export function createGame(opts) {
     if (roundOver) return;
     if (!siege) {
       if (!evOn('siege')) { siegeWarned = false; return; }   // the schedule is paused by the admin panel
-      if (!siegeWarned && t >= nextSiegeAt - SIEGE.warnMs && t < nextSiegeAt && humans().length && !storm && !holy) { siegeWarned = true; all({ t: 'chat', text: '🏰 Штурм Динабурга через ' + fmtSpan(SIEGE.warnMs) + ' — откроется регистрация сторон' }); }
-      if (t >= nextSiegeAt && humans().length && !storm && !holy) startSiege(t);
+      if (!siegeWarned && t >= nextSiegeAt - SIEGE.warnMs && t < nextSiegeAt && humans().length && !storm && !holy && !raid.raid) { siegeWarned = true; all({ t: 'chat', text: '🏰 Штурм Динабурга через ' + fmtSpan(SIEGE.warnMs) + ' — откроется регистрация сторон' }); }
+      if (t >= nextSiegeAt && humans().length && !storm && !holy && !raid.raid) startSiege(t);
       return;
     }
     if (siege.phase === 'reg') { if (t >= siege.until) { startPrep(t); if (!siege) return; } }   // the call may be cancelled there (nobody signed up)
@@ -1595,6 +1610,19 @@ export function createGame(opts) {
     if (t - siege.lastBeat >= 1000) { siege.lastBeat = t; all({ t: 'siege', ...siegePublic() }); }
   }
   timers.push(setInterval(() => stepSiege(now()), 200));
+  // ---- the «Горячие небеса» event (DRONES, combat.mjs; the raid itself in drones.mjs): a minute's warning, then five
+  // minutes of FPV kamikaze drones from one side of the city, hunting the bodies they see. Their blast is nobody's
+  // (W_DRONE), the bullets bring them down (advanceBullets), the snapshot carries them to the pages (src/game/drones.js)
+  const raid = createRaid({
+    world, players, now, all, fmtSpan, area,
+    hurt: (v, dmg, at) => hurt(v, v, dmg, 0, W_DRONE, at),
+    knock: (v, vx, vy, vz) => { if (v.bot) { v.bot.kx += vx; v.bot.kz += vz; v.bot.vy = (v.bot.vy || 0) + vy; } else send(v, { t: 'push', vx: +vx.toFixed(2), vy: +vy.toFixed(2), vz: +vz.toFixed(2) }); },
+    earn: (p, n, why) => earn(p, n, why),
+    noise: (x, y, z) => brain.noise(null, x, y, z, SEE_HEAR.blast),
+    evOn: () => evOn('drones'),
+    busy: () => (storm ? 'storm' : siege ? 'siege' : holy ? 'holy' : roundOver ? 'round' : ''),
+  });
+  timers.push(setInterval(() => raid.step(now()), raid.STEP));
   // ---- the clock of the game: snapshots of the world, the grenades in the air, the bots
   // The servers of one process (index.mjs) tick out of step: opts.phase (0…1, the share of a period) delays the start of
   // each of these clocks. Made at once, the clocks of all the servers fell due together and ran in one batch — the bots of
@@ -1612,7 +1640,7 @@ export function createGame(opts) {
       if (c.spinCode != null) pose.push(c.spinCode);
       cl.push(pose);
     }
-    if (players.size) all({ t: 'snap', now: now(), p: list, c: cl.length ? cl : undefined });
+    if (players.size) all({ t: 'snap', now: now(), p: list, c: cl.length ? cl : undefined, d: raid.snap() });   // d: the drones of the raid in the air
   }, 1000 / R.tickHz);
   timers.push(setInterval(() => { for (const p of players.values()) if (p.prof) p.prof.add('secs'); }, 1000));   // the time played
   timers.push(setInterval(() => { if (players.size) sendBoard(); }, 2000));   // the held Tab keeps living: damage, accuracy, ping and the fallen refresh between kills
@@ -1683,6 +1711,13 @@ export function createGame(opts) {
     siegeNext: ms => { if (siege) return false; nextSiegeAt = now() + Math.max(0, ms); siegeWarned = false; return true; },   // the next call rescheduled by the admin
     get siegeNextAt() { return nextSiegeAt; },   // when the next siege is due: the admin panel's countdown
     siegeState: () => siegePublic(),   // the public picture of the siege: the panel reads the phase and the altar
+    get raid() { return raid; },   // the «Горячие небеса» raid (drones.mjs): the tests read the drones and drive the flight
+    stepDrones: () => raid.step(now()),   // the warning, the waves, the flight and the blasts, for the tests
+    dronesStart: () => raid.start(now()),   // the warning on demand (the raid follows it): 'ok', or the reason it refused ('active', 'storm', 'siege', 'holy', 'round', 'no-players')
+    dronesStop: () => raid.stop(),   // the admin ends the raid: the drones fly home
+    dronesNext: ms => raid.next(ms),   // the next raid rescheduled by the admin
+    get dronesNextAt() { return raid.nextAt; },   // when the next raid is due: the admin panel's countdown
+    dronesState: () => raid.pub(),   // the public picture of the raid
     stepBullets: () => advanceBullets(now()),   // the tests drive the flight by their own clock
     stepNades: tickNades,   // the tests drive the fuse and the zones by their own clock too
     stepBots,   // and the bots' think by the test clock, for the fall test
@@ -1691,7 +1726,7 @@ export function createGame(opts) {
     get match() { return match; },   // the schedule of the match, its roster and the fallen of its storm
     get storm() { return storm; },   // the storm's state: the tests read the circle and the phase
     stop() { for (const t of timers) { clearInterval(t); clearTimeout(t); } timers.length = 0; },
-    health() { return { ok: true, mode: MODE, id: opts.id || 1, name: NAME, players: humans().length, bots: players.size - humans().length, max: MAX, win: WIN === Infinity ? null : WIN, round: roundOver ? 'end' : 'play', arena: fieldArena() ? fieldArena().name : null, holy: holy ? { left: Math.max(0, holy.until - now()), held: holy.points.filter(pt => pt.owner).length, hold: holy.holdSide ? Math.max(0, holy.holdStart + HOLY.holdMs - now()) : 0 } : undefined, siege: siege ? { phase: siege.phase, left: Math.max(0, siege.until - now()), counts: siegeCounts(), prog: +siege.prog.toFixed(3) } : undefined, leaderboard: !!lb, day: dayNow(), match: matchPublic() || undefined, storm: storm ? { phase: storm.phase, pi: storm.pi, stages: storm.plan.length, kind: storm.kind, left: Math.max(0, storm.t1 - now()), alive: stormAlive().length, total: players.size } : undefined }; },
+    health() { return { ok: true, mode: MODE, id: opts.id || 1, name: NAME, players: humans().length, bots: players.size - humans().length, max: MAX, win: WIN === Infinity ? null : WIN, round: roundOver ? 'end' : 'play', arena: fieldArena() ? fieldArena().name : null, holy: holy ? { left: Math.max(0, holy.until - now()), held: holy.points.filter(pt => pt.owner).length, hold: holy.holdSide ? Math.max(0, holy.holdStart + HOLY.holdMs - now()) : 0 } : undefined, siege: siege ? { phase: siege.phase, left: Math.max(0, siege.until - now()), counts: siegeCounts(), prog: +siege.prog.toFixed(3) } : undefined, drones: raid.raid ? { phase: raid.raid.phase, air: raid.drones.size } : undefined, leaderboard: !!lb, day: dayNow(), match: matchPublic() || undefined, storm: storm ? { phase: storm.phase, pi: storm.pi, stages: storm.plan.length, kind: storm.kind, left: Math.max(0, storm.t1 - now()), alive: stormAlive().length, total: players.size } : undefined }; },
   };
 }
 export { LEVELS };

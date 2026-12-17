@@ -73,6 +73,7 @@ export const W_STORM = 12;   // the kill feed: taken by the storm outside the sa
 export const W_CAR = 13;   // the kill feed: run over by a player's car (the cars of the garage, server/vehicles.mjs)
 // the kill feed: knocked down by the public transport of the timetable — a tram, a bus (a coach too), a train
 export const W_TRAM = 14, W_BUS = 15, W_TRAIN = 16;
+export const W_DRONE = 17;   // the kill feed: an FPV kamikaze drone of the «Горячие небеса» raid (DRONES below) — nobody's
 /* the public transport hits: the timetable's vehicles run on the pages (src/transit), the page that sees one meet a
    body reports it ('traffic'), the server hurts. From 1.5 m/s on: (v − 1)·30 hp — a tram pulling off at 3 m/s takes 60,
    at a walking run of 4.5 m/s and more it kills; the report's speed is capped at vMax (a train at full speed), the body
@@ -260,6 +261,25 @@ export const SIEGE = {
   names: { a: 'Штурмующие', d: 'Гарнизон' },
   domeSquash: 0.38,   // the shell is a low ellipsoid over the ramparts: its height is domeR × this (the page and the bullets alike)
 };
+/* The «Горячие небеса» event (server/drones.mjs, src/game/drones.js): a raid of FPV kamikaze drones. warnMs before it
+   everybody hears the siren and reads from which side of the city they come; then for durMs a swarm of countMin…
+   countMax drones flies in from that side — in waves over the first waveShare of the raid, the most in the first —
+   each sent to the part of the city where a player is (a human draws them humanW times as much as a bot). A drone
+   cruises alt metres over the roofs at `speed` m/s, circles a spot and looks for a victim: a body within `see`
+   metres with a clear line to it (the leaves hide: their depth, foliage.mjs). It never flies into a room: a body under
+   a roof is a victim only when it is seen through a window or a door — then the drone dives either into him through
+   that opening (throughShare of them) or into the window itself, near him. A body in the open it simply dives into,
+   at diveSpeed. It goes off on touching anything in the dive, or within proxR of a body: dmg at the heart falling
+   to 0 at `radius` (walls shield as from a grenade), a push like a grenade's. At most maxDive drones dive on one body.
+   A bullet brings one down (hitR, its airframe and the warhead): it blows up where it is hit, the shooter earns
+   ECON.drone. The raid's end sends the drones left back where they came from. The admin panel's «Ивенты» tab tunes
+   these live (server/events.mjs). */
+export const DRONES = {
+  firstMs: 900000, gapMs: 1500000, warnMs: 60000, durMs: 300000,   // the first raid at 15 min, the next 25 min after one ends; the siren a minute ahead; five minutes of it
+  countMin: 20, countMax: 30, waves: 4, waveShare: 0.6, humanW: 4,   // the swarm, its waves over the first 60 % of the raid, a human draws four times a bot's share
+  speed: 24, diveSpeed: 40, accel: 14, diveAccel: 45, alt: 32, see: 150, enterR: 650,   // cruise, the dive, how hard it turns (m/s²); over the roofs, sight, how far out it starts
+  radius: 7, dmg: 150, push: 14, pushUp: 3, proxR: 1.7, hitR: 0.55, maxDive: 2, throughShare: 0.5,
+};
 /* The rise of the siege dome, shared by the page (src/game/siege-dome.js draws it) and the server (the bullets stop on
    it): the plates of the shell lock from the foot up — the plate at the normalised height h (0 the foot, 1 the crown)
    locks t0 + span·h^0.9 seconds after the dome went up, plus up to jit seconds of its own. domeFront(ms) is the
@@ -322,7 +342,7 @@ export const ECON = {
   price: { g0: 500, g1: 450, g2: 1100, g3: 120, g4: 1300, g5: 800, g6: 950, g7: 900, g8: 1600, car_vaz2107: 2500, car_gaz24: 3500, car_uaz469: 5000, car_e39: 7000, car_e60: 9000, sight: 300, optic: 650, med: 60, nade: 80, smoke: 70, napalm: 120,
     a0: 40, a1: 35, a2: 60, a3: 20, a4: 90, a5: 45, a6: 50, a7: 45, a8: 140 },   // a box of rounds (AMMO_BOX)
   sell: 0.4,   // the shop buys back at 40 % of the price
-  kill: 25, botKill: 10, head: 10, cargo: 60, win: 500, holy: 250, siege: 300,   // the coins
+  kill: 25, botKill: 10, head: 10, cargo: 60, win: 500, holy: 250, siege: 300, drone: 30,   // the coins (drone: an FPV kamikaze shot down)
   bagMs: 300000, bagR: 1.9, bagMax: 60, logoutMs: 10000, itemMax: 999,   // the dropped bag lies 5 minutes, walked over within 1.9 m, at most 60 on the field (the oldest goes); at most 999 of a key in the stash
   botDrop: [['ammo', 0.5], ['med', 0.45], ['nade', 0.25], ['smoke', 0.12], ['napalm', 0.1], ['sight', 0.05], ['optic', 0.03], ['gun', 0.07]],   // 'gun': one of the rifles, the shotgun, the SVD or the machine gun; 'ammo': a box for the gun the bot held
 };

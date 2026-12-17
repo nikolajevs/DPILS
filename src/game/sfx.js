@@ -743,4 +743,58 @@ function domeHum(ctx, out) {
     stop() { try { const n = ctx.currentTime; pos.gain.cancelScheduledValues(n); pos.gain.setTargetAtTime(0, n, 0.12); for (const x of src) x.stop(n + 0.8); } catch (e) {} },
   };
 }
-export { snd as playSound, soundBuf, waterSound, glassBreak, glassTink, arcCrackle, bellSound, boomSound, splashSound, burnSound, crackSound, domeDownSound, domeHitSound, domeHum, domeUpSound, fireBed, fireSound, hitSound, loadSounds, nadeBounce, rungSound, setRoom, shellTink, shotSound, smokeHiss, steamHiss, stepSound, stormBed, stormZap, thunderSound };
+/* The FPV kamikaze drone of the «Горячие небеса» raid (src/game/drones.js): the angry whine of four small motors on
+   three-blade props. Each motor is a sawtooth a few per cent off the others (they beat as the flight controller trims
+   them), the blades' pass is a harder buzz an octave and a fifth up, and the prop wash a band of noise; the lot through
+   a band that opens as the drone comes close. set(vol, pan, rate, bright): rate scales the pitch — the throttle of a dive
+   and the Doppler of the flight past (drones.js works them out) —, bright opens the band (close by, nothing between). */
+function droneBuzz(ctx, out) {
+  try {
+    const t = ctx.currentTime, src = [], f0 = 170 + Math.random() * 30;
+    const pos = ctx.createGain(), pan = ctx.createStereoPanner(), band = ctx.createBiquadFilter();
+    pos.gain.value = 0; band.type = 'lowpass'; band.frequency.value = 900; band.Q.value = 0.9;
+    band.connect(pos); pos.connect(pan); pan.connect(out);
+    const mix = ctx.createGain(); mix.gain.value = 0.16; mix.connect(band);
+    const oscs = [];
+    for (const [k, type, a] of [[1, 'sawtooth', 0.5], [1.017, 'sawtooth', 0.45], [0.986, 'sawtooth', 0.45], [1.031, 'sawtooth', 0.4], [3.02, 'square', 0.12], [2.97, 'square', 0.1]]) {
+      const o = ctx.createOscillator(), g = ctx.createGain(); o.type = type; o.frequency.value = f0 * k; g.gain.value = a; o.connect(g); g.connect(mix); o.start(t); src.push(o); oscs.push([o, k]);
+    }
+    const s = ctx.createBufferSource(); s.buffer = noise(ctx); s.loop = true;
+    const nf = ctx.createBiquadFilter(); nf.type = 'bandpass'; nf.frequency.value = 2600; nf.Q.value = 0.8;
+    const ng = ctx.createGain(); ng.gain.value = 0.05; s.connect(nf); nf.connect(ng); ng.connect(band); s.start(t, Math.random()); src.push(s);
+    const wob = ctx.createOscillator(), wg = ctx.createGain(); wob.frequency.value = 7 + Math.random() * 4; wg.gain.value = 0.035; wob.connect(wg); wg.connect(mix.gain); wob.start(t); src.push(wob);   // the trim's flutter
+    return {
+      set(vol, side, rate, bright) {
+        const n = ctx.currentTime;
+        pos.gain.setTargetAtTime(Math.max(0, vol), n, 0.08);
+        pan.pan.setTargetAtTime(Math.max(-1, Math.min(1, side)), n, 0.08);
+        band.frequency.setTargetAtTime(500 + 5500 * bright * bright, n, 0.1);
+        for (const [o, k] of oscs) o.frequency.setTargetAtTime(f0 * k * rate, n, 0.06);
+        nf.frequency.setTargetAtTime(2600 * rate, n, 0.1);
+      },
+      stop() { try { const n = ctx.currentTime; pos.gain.cancelScheduledValues(n); pos.gain.setTargetAtTime(0, n, 0.05); for (const x of src) x.stop(n + 0.4); } catch (e) {} },
+    };
+  } catch (e) { return null; }
+}
+/* The air-raid siren of the warning (drones.js): a motor siren heard across the city — two tones a major third apart
+   wailing up for a few seconds, holding, sliding down, twice; a faint echo off the far houses behind it. */
+function sirenSound(ctx, out, vol = 1) {
+  try {
+    const t = ctx.currentTime + 0.05, g = ctx.createGain(), lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass'; lp.frequency.value = 2400; lp.Q.value = 0.6; lp.connect(g); g.connect(out);
+    const echo = ctx.createDelay(1); echo.delayTime.value = 0.42; const eg = ctx.createGain(); eg.gain.value = 0.28; const ef = ctx.createBiquadFilter(); ef.type = 'lowpass'; ef.frequency.value = 900;
+    g.connect(echo); echo.connect(ef); ef.connect(eg); eg.connect(out);
+    // the wail: [time, share of the top pitch] — up, hold, down, up, hold, down
+    const W = [[0, 0.32], [2.6, 1], [6, 1], [9.2, 0.35], [11.6, 1], [13.6, 1], [17.5, 0.28]], top = 560, end = 17.5;
+    for (const [k, type, a] of [[1, 'sawtooth', 0.5], [1.26, 'triangle', 0.6], [2, 'sine', 0.12]]) {
+      const o = ctx.createOscillator(), og = ctx.createGain(); o.type = type; og.gain.value = a; o.connect(og); og.connect(lp);
+      o.frequency.setValueAtTime(top * W[0][1] * k, t);
+      for (let i = 1; i < W.length; i++) o.frequency.linearRampToValueAtTime(top * W[i][1] * k, t + W[i][0]);
+      const vib = ctx.createOscillator(), vg = ctx.createGain(); vib.frequency.value = 5.5; vg.gain.value = 4 * k; vib.connect(vg); vg.connect(o.frequency); vib.start(t); vib.stop(t + end + 0.2);
+      o.start(t); o.stop(t + end + 0.2);
+    }
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.18 * vol, t + 1.2); g.gain.setValueAtTime(0.18 * vol, t + end - 2.5); g.gain.linearRampToValueAtTime(0, t + end);
+    return { stop() { try { const n = ctx.currentTime; g.gain.cancelScheduledValues(n); g.gain.setTargetAtTime(0, n, 0.3); } catch (e) {} } };
+  } catch (e) { return null; }
+}
+export { snd as playSound, soundBuf, waterSound, glassBreak, glassTink, arcCrackle, bellSound, boomSound, splashSound, burnSound, crackSound, domeDownSound, domeHitSound, domeHum, domeUpSound, droneBuzz, fireBed, fireSound, hitSound, loadSounds, nadeBounce, rungSound, setRoom, shellTink, shotSound, sirenSound, smokeHiss, steamHiss, stepSound, stormBed, stormZap, thunderSound };
