@@ -14,6 +14,7 @@
    over that level (they follow the facade's storeys). houseOpen makes them absolute for buildingAt (whAt). */
 import { WALL_T, area2, bboxOf, edgeN, footprints, hash, insetOk, obb, offsetRing, pip, rect } from './warehouses.mjs';
 import { SER, serType } from './series-axes.mjs';
+import { serWings } from './wings.mjs';
 import { KIM_HOUSES } from './kimija.mjs';
 import { mieraOf } from './passage-holes.mjs';
 
@@ -27,8 +28,8 @@ const RISE_B = 0.68, CAGE_W = 1.1, LANDING = 1.25, runB = fh => fh / RISE_B;
 const PLINTH_H = [0.9, 0.8, 0.6, 0.7, 0.45, 0.5, 0.3, 0.15], BAY = [3.6, 3.4, 3.1, 3.2, 3.4, 3.0, 6.0, 4.0];
 // the cadastre ids a landmark, a school, a shop or a standard block draws its own way (the page warns of each)
 const HSKIP = new Set([
-  4, 10, 11, 62, 74, 90, 102, 137, 150, 161, 166, 179, 180, 183, 185, 187, 189,
-  195, 206, 224, 229, 236, 244, 250, 251, 269, 272, 277, 281, 285, 289, 310, 311, 497, 498, 505, 591, 593, 604,
+  4, 10, 11, 62, 90, 102, 166, 183, 187, 189,
+  206, 224, 229, 236, 244, 250, 251, 269, 272, 277, 281, 285, 289, 310, 311, 497, 498, 505, 591, 593, 604,
   608, 671, 728, 752, 987, 1000, 1012, 1142, 1164, 1169, 1178, 1206, 1233, 1235, 1237, 1267, 1269, 1447, 1477,
   1710, 1739, 1802, 1803, 1848, 2317, 2346, 2443, 2446, 2848, 3034, 3310, 3367, 3408, 3712, 4067, 4347, 4355,
   4368, 4394, 4546, 4559, 4695, 4725, 4797, 4935, 5026, 5027, 5029, 5030, 5206, 5220, 5349, 5350, 6015, 6017,
@@ -46,17 +47,80 @@ function kimOf(outer) {
 }
 /* A block of Ķīmija (series.js kimBuild draws it): hollow as a standard block of the series kimBuild picks, when it is one
    rectangle and its entrances' side is known (e, the bearing they face, in kimija.mjs: from the photographs, or the side
-   with more paths, as kimBuild finds it). A block cut into wings stays solid */
+   with more paths, as kimBuild finds it). A block cut into wings (serWings): each wing planned as such a block, the
+   entrances of each on the side of w in kimija.mjs (its sign by wing, the page found them by the paths), all of it one
+   plan (kimWings) */
 const KIM_TALL = { T: 1, N: 1 }, KIM_MODE = { G: 2, P: 2, W: 1, N: 2 }, KIM_STRIP = { R: 1, T: 1, T5: 1 }, BEARING = { N: 0, NE: 45, E: 90, SE: 135, S: 180, SW: 225, W: 270, NW: 315 };
+// the series of a wing (as kimBuild), the side of its entrances (0: unknown)
+function kimType(K, fl, w) {
+  const L = 2 * w.a, Dp = 2 * w.b; let type = K.t || (KIM_TALL[K.p] || fl >= 8 ? serType(9, L, Math.max(11, Math.min(17.5, Dp))) || 't9' : Dp >= 12.7 && KIM_MODE[K.p] ? 'p5' : 'k5');
+  return fl < 8 && (type === 't9' || type === 'n9') ? 'k5' : type;
+}
+function kimEnt(K, w, wi) {
+  if (K.w && K.w[wi]) return K.w[wi] === '+' ? 1 : -1;
+  if (!K.e) return 0;
+  const vx = -w.uz, vz = w.ux, want = BEARING[K.e], off = sv => { const b = (Math.atan2(vx * sv, -vz * sv) * 180 / Math.PI + 360) % 360; return Math.abs(((b - want) % 360 + 540) % 360 - 180); };
+  return Math.min(off(-1), off(1)) >= 60 ? 0 : off(-1) < off(1) ? -1 : 1;
+}
 function kimPlan(id, rec, outer, K) {
-  const so = obb(outer); if (!so || so.fill < 0.9 || !K.e) return null;
-  const fl = K.fl || rec[5], L = 2 * so.a, Dp = 2 * so.b;
-  let type = K.t || (KIM_TALL[K.p] || fl >= 8 ? serType(9, L, Math.max(11, Math.min(17.5, Dp))) || 't9' : Dp >= 12.7 && KIM_MODE[K.p] ? 'p5' : 'k5');
-  if (fl < 8 && (type === 't9' || type === 'n9')) type = 'k5';
-  const vx = -so.uz, vz = so.ux, want = BEARING[K.e], off = sv => { const b = (Math.atan2(vx * sv, -vz * sv) * 180 / Math.PI + 360) % 360; return Math.abs(((b - want) % 360 + 540) % 360 - 180); };
-  if (Math.min(off(-1), off(1)) >= 60) return null;
-  const p = seriesPlan(id, outer, so, type, fl, { ent: off(-1) < off(1) ? -1 : 1, oth: 'B', strip: !!KIM_STRIP[K.p] }); if (p) p.kim = true;
+  const so = obb(outer); if (!so) return null;
+  const fl = K.fl || rec[5];
+  if (so.fill < 0.9) return kimWings(id, outer, K, so, fl);
+  const ent = kimEnt(K, so, 0); if (!ent) return null;
+  const p = seriesPlan(id, outer, so, kimType(K, fl, so), fl, { ent, oth: 'B', strip: !!KIM_STRIP[K.p] }); if (p) p.kim = true;
   return p;
+}
+/* A block of wings: the plan of each wing on its own, then one plan of them all — the outline of the pieces, its doors
+   and windows moved onto its sides (those inside it dropped: the joins), a wall twice as thick as the outer one where a
+   wing meets another piece (the sections of a block are not open to each other), the rooms and the cages in the frame
+   of the block (every wing lies along or across it). Null if a piece is lost, a door is inside, or the wings differ in
+   the height of their floors */
+function kimWings(id, outer, K, so, fl) {
+  const parts = serWings(outer, so); if (!parts || !parts.ring) return null;
+  let ring = parts.ring; if (area2(ring) < 0) { const n = ring.length >> 1, o = []; for (let i = 0; i < n; i++) o.push(ring[2 * (n - 1 - i)], ring[2 * (n - 1 - i) + 1]); ring = o; }
+  const inner = offsetRing(ring, -WALL_T); if (!insetOk(ring, inner)) return null;
+  const wings = parts.filter(p => !p.filler).map(p => p.o), plans = [];
+  for (let wi = 0; wi < wings.length; wi++) {
+    const w = wings[wi], ent = kimEnt(K, w, wi); if (!ent) return null;
+    const P = seriesPlan(id, null, w, kimType(K, fl, w), fl, { ent, oth: 'B', strip: !!KIM_STRIP[K.p] }); if (!P || (plans.length && P.yb !== plans[0].yb)) return null;
+    plans.push(P);
+  }
+  const n = ring.length >> 1, E = []; for (let i = 0; i < n; i++) { const [nx, nz, L] = edgeN(ring, i); E.push({ i, x1: ring[2 * i], z1: ring[2 * i + 1], tx: -nz, tz: nx, nx, nz, L }); }
+  // the side of the outline an opening lies on: its edge, its s along it
+  const onEdge = (x, z, nx, nz) => E.find(e => e.nx * nx + e.nz * nz > 0.99 && Math.abs((x - e.x1) * e.nx + (z - e.z1) * e.nz) < 0.05 && (x - e.x1) * e.tx + (z - e.z1) * e.tz > -0.05 && (x - e.x1) * e.tx + (z - e.z1) * e.tz < e.L + 0.05);
+  const o = { cx: so.cx, cz: so.cz, ux: so.ux, uz: so.uz, a: so.a, b: so.b, fill: so.fill };
+  const toB = (x, z) => [(x - o.cx) * o.ux + (z - o.cz) * o.uz, -(x - o.cx) * o.uz + (z - o.cz) * o.ux];
+  const rectB = (w, q) => { const c = [[q[0], q[1]], [q[2], q[3]]].map(([u, v]) => toB(w.cx + w.ux * u - w.uz * v, w.cz + w.uz * u + w.ux * v)); return [Math.min(c[0][0], c[1][0]), Math.min(c[0][1], c[1][1]), Math.max(c[0][0], c[1][0]), Math.max(c[0][1], c[1][1])]; };
+  const M = { id, house: true, block: true, ser: plans[0].ser, kim: true, ring, outer: ring, inner, h: Math.max(...plans.map(p => p.h)), yb: plans[0].yb, fh: plans[0].fh, floors: fl, ceil: plans[0].ceil, slab: SLAB,
+    doors: [], wins: [], flights: [], holes: Array.from({ length: fl }, () => []), rails: [], parts: [], furn: [], rooms: [], cages: [], cor: null, pits: [], o };
+  for (const P of plans) {
+    const w = P.o, d0 = M.doors.length;
+    for (const d of P.doors) { const e = onEdge(d.x, d.z, d.nx, d.nz); if (!e) return null; M.doors.push({ ...d, edge: e.i, s: (d.x - e.x1) * e.tx + (d.z - e.z1) * e.tz, o: w }); }
+    for (const v of P.wins) { const m = (v.s0 + v.s1) / 2, e = onEdge(v.x1 + v.tx * m, v.z1 + v.tz * m, v.nx, v.nz); if (!e) continue;
+      const sh = (v.x1 - e.x1) * e.tx + (v.z1 - e.z1) * e.tz; M.wins.push({ ...v, edge: e.i, x1: e.x1, z1: e.z1, s0: v.s0 + sh, s1: v.s1 + sh }); }
+    for (const f of P.flights) M.flights.push(f.cage != null ? { ...f, cage: f.cage + d0 } : f);
+    P.holes.forEach((h, k) => M.holes[k].push(...h)); M.rails.push(...P.rails); M.parts.push(...P.parts); M.furn.push(...P.furn); M.pits.push(...P.pits);
+    for (const r of P.rooms) M.rooms.push({ ...r, q: rectB(w, r.q), bath: r.bath ? rectB(w, r.bath) : undefined });
+    const W = CAGE_W + 0.06;
+    for (const c of P.cages) { const sg = Math.sign(c.vf - c.vn) || 1, lu = c.du, lv = c.vf - sg * LANDING * 0.5; M.cages.push({ ...c, q: rectB(w, [c.du - W, c.v0, c.du + W, c.v1]), lp: [w.cx + w.ux * lu - w.uz * lv, w.cz + w.uz * lu + w.ux * lv] }); }
+  }
+  // the walls where a wing meets another piece: along each side of the wing's rectangle where the building goes on
+  // beyond it, not where an earlier wing has its own already
+  const inW = (w, x, z) => { const u = (x - w.cx) * w.ux + (z - w.cz) * w.uz, v = -(x - w.cx) * w.uz + (z - w.cz) * w.ux; return Math.abs(u) < w.a - 0.01 && Math.abs(v) < w.b - 0.01; };
+  wings.forEach((w, wi) => {
+    for (const [su, sv] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nx = w.ux * su - w.uz * sv, nz = w.uz * su + w.ux * sv, tx = -nz, tz = nx, half = su ? w.b : w.a, dist = su ? w.a : w.b;
+      const cx = w.cx + nx * dist, cz = w.cz + nz * dist, runs = []; let r0 = null, last = 0;   // (from the first point in to the last: never out past a corner)
+      for (let t = -half + 0.05; t < half; t += 0.1) {
+        const x = cx + tx * t + nx * 0.35, z = cz + tz * t + nz * 0.35, wall = pip(x, z, ring) && !wings.slice(0, wi).some(q => inW(q, x, z));
+        if (wall) { if (r0 == null) r0 = t; last = t; } else if (r0 != null) { runs.push([r0, last]); r0 = null; }
+      }
+      if (r0 != null) runs.push([r0, last]);
+      for (const [t0, t1] of runs) { if (t1 - t0 < 0.3) continue; const m = (t0 + t1) / 2;
+        for (let f = 0; f < fl; f++) M.parts.push({ cx: cx + tx * m, cz: cz + tz * m, ux: tx, uz: tz, ha: (t1 - t0) / 2, hb: WALL_T, y0: f * M.fh, y1: f === fl - 1 ? fl * M.fh - 0.2 : (f + 1) * M.fh - SLAB, door: false }); }
+    }
+  });
+  return M;
 }
 const prnd = (i, k) => hash(i * 7919 + k * 104729 + 13);   // src/core/util.js rnd: the page's seeds
 // the hash of the facade shader (src/render/materials.js h12) in single precision
@@ -263,6 +327,7 @@ function furnish(id, o, inner, doors, wins, floors, fh, yb, block, hall = false,
   const wuv = wins.map(w => { const p = toUV(o, w.x1 + w.tx * w.s0, w.z1 + w.tz * w.s0), q = toUV(o, w.x1 + w.tx * w.s1, w.z1 + w.tz * w.s1), f = Math.max(0, Math.floor((w.y0 - yb) / fh + 0.01)), al = Math.abs(w.tx * o.ux + w.tz * o.uz);
     return { p, q, f, sill: w.y0 - yb - f * fh, lng: al > 0.9, end: al < 0.1, side: p[1] + q[1] > 0 ? 1 : -1, eu: p[0] + q[0] > 0 ? 1 : -1 }; });
   const wu = wuv.filter(w => w.lng).map(w => [Math.min(w.p[0], w.q[0]) - 0.2, Math.max(w.p[0], w.q[0]) + 0.2, w.side]);
+  const wt = wuv.filter(w => w.lng).map(w => [Math.min(w.p[0], w.q[0]) + 0.02, Math.max(w.p[0], w.q[0]) - 0.02, w.side]);   // the glass alone: a wall may stand on a narrow pier
   const wv = wuv.filter(w => w.end).map(w => [Math.min(w.p[1], w.q[1]) - 0.2, Math.max(w.p[1], w.q[1]) + 0.2]);
   // a wall never meets a window: it moves along to the nearest pier between them (and off the spans bad)
   const clear = (c, ws, bad) => !ws.some(([w0, w1]) => c > w0 - 0.06 && c < w1 + 0.06) && !bad.some(([p, q]) => c > p && c < q);
@@ -358,6 +423,8 @@ function furnish(id, o, inner, doors, wins, floors, fh, yb, block, hall = false,
       for (const [p, q] of cuts) { if (p > s0 + 0.05) spans.push([s0, p]); s0 = Math.max(s0, q); }
       if (a > s0 + 0.05) spans.push([s0, a]);
       const ws = wu.filter(w => !hs || w[2] === hs), bad = soft.map(u => [u - W - 1.2, u + W + 1.2]);
+      // a wall in one half of a block of flats keeps off only the cages in that half
+      const badS = spine ? { 1: cages.filter(c => c.v1 > cor[0] + 0.3).map(c => [c.du - W - 1.2, c.du + W + 1.2]), '-1': cages.filter(c => c.v0 < cor[0] - 0.3).map(c => [c.du - W - 1.2, c.du + W + 1.2]) } : null;
       for (const [p, q] of spans) {
         /* the walls across: through both halves, off the windows of both sides; in a block of flats where no pier of both
            sides is near, one in each half off the windows of its own side, from the spine out (sd: the half, 0 both) */
@@ -365,7 +432,7 @@ function furnish(id, o, inner, doors, wins, floors, fh, yb, block, hall = false,
         for (let i = 1; i <= n; i++) {
           const m = p + (q - p) * i / (n + 1), u = pier(m, Math.max(last[1], last[-1]), q, ws, 1.4, bad);
           if (u != null && u < q - 1.4) { xs.push([u, 0]); last[1] = last[-1] = u; continue; }
-          if (spine) for (const sd of [1, -1]) { const t = pier(m, last[sd], q, ws.filter(w => w[2] === sd), 1.4, bad); if (t != null && t < q - 1.4) { xs.push([t, sd]); last[sd] = t; } }
+          if (spine) for (const sd of [1, -1]) { const t = pier(m, last[sd], q, wt.filter(w => w[2] === sd), 1.4, badS[sd]); if (t != null && t < q - 1.4) { xs.push([t, sd]); last[sd] = t; } }
         }
         xs.sort((x, y) => x[0] - y[0]);
         for (const [u, sd] of xs) { const v0 = sd > 0 ? cor[0] : h0, v1 = sd < 0 ? cor[0] : h1; wall(u, v0 - 0.05, u, v1 + 0.05, cor && !spine ? null : v0 + 0.7 + rr() * (v1 - v0 - 1.4), f0); }

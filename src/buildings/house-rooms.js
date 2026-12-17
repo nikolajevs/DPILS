@@ -73,7 +73,7 @@ function roomsOf(plan, fy, fa, seed) {
   }
   if (plan.cor && plan.cor[0] !== plan.cor[1]) for (let f = lowest; f < F; f++) add(f, [-o.a - 1, plan.cor[0], o.a + 1, plan.cor[1]], 2, 'cor', null);
   const W = CAGE_W + 0.06;
-  for (const c of plan.cages || []) for (let f = c.f0; f < F; f++) add(f, [c.du - W, c.v0, c.du + W, c.v1], 3, 'cage', c);
+  for (const c of plan.cages || []) for (let f = c.f0; f < F; f++) add(f, c.q || [c.du - W, c.v0, c.du + W, c.v1], 3, 'cage', c);   // q, lp: a cage of a wing (houses.mjs kimWings), in the frame of the block
   for (const L of byF) L.sort((p, q) => q.pri - p.pri);
   // the region of (u, v) on storey f: the first of the highest rank holding it, else the nearest
   const look = (f, u, v) => {
@@ -108,7 +108,7 @@ function roomsOf(plan, fy, fa, seed) {
     const vis = rectMinus(r.q, byF[f].filter(o => o.pri > r.pri).map(o => o.q)).sort((p, q) => (q[2] - q[0]) * (q[3] - q[1]) - (p[2] - p[0]) * (p[3] - p[1]))[0] || r.q;
     let [lx, lz] = toXZ((vis[0] + vis[2]) / 2, (vis[1] + vis[3]) / 2), fix = 'plaf';
     const k = r.kind;
-    if (k === 'cage') { const c = r.src, sg = Math.sign(c.vf - c.vn) || 1; [lx, lz] = toXZ(c.du, c.vf - sg * LANDING * 0.5); }
+    if (k === 'cage') { const c = r.src, sg = Math.sign(c.vf - c.vn) || 1; [lx, lz] = c.lp || toXZ(c.du, c.vf - sg * LANDING * 0.5); }
     else if (k !== 'bath') {   // over its dining table, if it has one
       const t = plan.furn.find(p => p.kind === 1 && !p.side && Math.abs(p.y0 - f * fh) < 0.1 && (() => { const [u, v] = toUV(p.cx, p.cz); return u > vis[0] && u < vis[2] && v > vis[1] && v < vis[3]; })());
       if (t && !plan.indus) { lx = t.cx; lz = t.cz; }

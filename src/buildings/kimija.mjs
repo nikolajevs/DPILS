@@ -18,7 +18,9 @@
    Each row: the centre of the block in citydata.js (the mean of its outline's points; matched within 3 m), the
    address, and {p kind, c wall colour, e the side the entrances face (by the compass), fl storeys where the cadastre
    counts otherwise than OpenStreetMap, t the series where its size would mislead, bal balcony fronts, re red-brick
-   ends}. Blocks whose outline is an L, a U or a T are drawn as their wings (series.js). */
+   ends, w the side of the entrances of each wing of a block cut into wings, + or − across it as serWings orders them
+   (found by the paths and drives beside it, as series.js kimBuild does)}. Blocks whose outline is an L, a U or a T are
+   drawn as their wings (series.js), and planned hollow wing by wing (houses.mjs kimWings). */
 const KIM_HOUSES = [
   [240.8, -825.1, "(no address)", {p: "P", c: "#d3cbbb"}],
   [399.7, -714.2, "Aglonas iela 56", {p: "G", c: "#9f9e98", e: "NW", bal: ["#c9a640", "#a99a3a"]}],
@@ -82,33 +84,33 @@ const KIM_HOUSES = [
   [1285.3, -1359.8, "Jātnieku iela 84", {p: "R", c: "#dccbb0", e: "NW", fl: 5}],
   [753.9, -803.1, "Jātnieku iela 85", {p: "S", c: "#dcd3c2", e: "SE"}],
   [1340.8, -1384.6, "Jātnieku iela 86", {p: "S", c: "#dccbb0", e: "SW"}],
-  [1349.7, -1445.3, "Jātnieku iela 88", {p: "W", c: "#eceae4", fl: 9, bal: ["#c4473a"]}],
+  [1349.7, -1445.3, "Jātnieku iela 88", {p: "W", c: "#eceae4", fl: 9, bal: ["#c4473a"], w: "-"}],
   [672.1, -840.3, "Jātnieku iela 89", {p: "G", c: "#aeada7", e: "SW"}],
   [634.3, -912.5, "Jātnieku iela 91", {p: "P", c: "#bdb8ad", e: "NW"}],
-  [720.8, -852.6, "Jātnieku iela 93", {p: "P", c: "#cfc6b4"}],
-  [700.2, -908.4, "Jātnieku iela 93A", {p: "P", c: "#c9c2b2"}],
+  [720.8, -852.6, "Jātnieku iela 93", {p: "P", c: "#cfc6b4", w: "--"}],
+  [700.2, -908.4, "Jātnieku iela 93A", {p: "P", c: "#c9c2b2", w: "-+"}],
   [325.8, -759.7, "Lauska iela 12", {p: "S", c: "#e3e2dc", e: "SW"}],
-  [304.7, -812.6, "Lauska iela 14", {p: "S", c: "#ddd5c4"}],
-  [351.8, -878.1, "Lauska iela 16", {p: "S", c: "#ddd5c4"}],
-  [821.5, -1400.6, "Mendeļejeva iela 3", {p: "S", c: "#b9b3a6"}],
+  [304.7, -812.6, "Lauska iela 14", {p: "S", c: "#ddd5c4", w: "--"}],
+  [351.8, -878.1, "Lauska iela 16", {p: "S", c: "#ddd5c4", w: "+---"}],
+  [821.5, -1400.6, "Mendeļejeva iela 3", {p: "S", c: "#b9b3a6", w: "---"}],
   [427.7, -683.2, "Neretas iela 15", {p: "G", c: "#a3a29c", e: "NW", bal: ["#8b3d2e", "#c9a640"]}],
   [787.4, -525.9, "Smilšu iela 103", {p: "G", c: "#c9c4b6", e: "E", t: "p5"}],
   [780.6, -629.5, "Smilšu iela 105", {p: "G", c: "#cfc9bb", e: "W", t: "p5"}],
   [854.5, -593.9, "Smilšu iela 94", {p: "N", c: "#a9a8a2", e: "NE"}],
   [847, -667.9, "Smilšu iela 96", {p: "N", c: "#aeada7", e: "NE"}],
   [837.3, -742.1, "Smilšu iela 98", {p: "N", c: "#b3b2ac", e: "NE"}],
-  [774.4, -456.6, "Smilšu iela 99", {p: "N", c: "#a9a8a2", re: true}],
+  [774.4, -456.6, "Smilšu iela 99", {p: "N", c: "#a9a8a2", re: true, w: "+"}],
   [225.5, -813.7, "Valkas iela 58", {p: "P", c: "#d3cbbb"}],
-  [504.1, -1309.2, "Višķu iela 28", {p: "N", c: "#cfccc4"}],
-  [536.9, -1317.8, "Višķu iela 28A", {p: "S", c: "#dccfae"}],
-  [743.2, -1382.6, "Višķu iela 32", {p: "S", c: "#ddd8c8"}],
+  [504.1, -1309.2, "Višķu iela 28", {p: "N", c: "#cfccc4", w: "+"}],
+  [536.9, -1317.8, "Višķu iela 28A", {p: "S", c: "#dccfae", w: "-"}],
+  [743.2, -1382.6, "Višķu iela 32", {p: "S", c: "#ddd8c8", w: "--"}],
   [1264.8, -893.1, "Zeļinska iela 11", {p: "R", c: "#e0d2bb", e: "SW"}],
   [1320.9, -910.9, "Zeļinska iela 13", {p: "R", c: "#dccbb0", e: "SW"}],
   [1385.7, -934, "Zeļinska iela 15", {p: "T", c: "#dccbb0", e: "SE"}],
   [1443.5, -960.5, "Zeļinska iela 17", {p: "T", c: "#d2c2a6", e: "SE"}],
   [1644.6, -862.7, "Zeļinska iela 21", {p: "S", c: "#dccbb0", e: "S"}],
   [1823, -864.9, "Zeļinska iela 22", {p: "G", c: "#a9a8a2", e: "NW"}],
-  [1732.6, -850.1, "Zeļinska iela 23", {p: "S", c: "#d9d6cc", e: "SW"}],
+  [1732.6, -850.1, "Zeļinska iela 23", {p: "S", c: "#d9d6cc", e: "SW", w: "----"}],
   [1791.8, -891.7, "Zeļinska iela 25", {p: "G", c: "#b0afa9", e: "SE"}],
   [1798.1, -951.8, "Zeļinska iela 27", {p: "G", c: "#aeada7", e: "NE"}],
   [1105.3, -1001.1, "Zeļinska iela 3", {p: "R", c: "#dccbb0", e: "NW"}],
@@ -119,14 +121,14 @@ const KIM_HOUSES = [
   [444, -879, "Šaurā iela 23", {p: "G", c: "#958c80", e: "E", t: "p5"}],
   [467.9, -1151.1, "Šaurā iela 24", {p: "W", c: "#eeece6", e: "E", t: "p5", re: true}],
   [436, -982.3, "Šaurā iela 25", {p: "G", c: "#958c80", e: "E", t: "p5"}],
-  [390, -996, "Šaurā iela 25A", {p: "G", c: "#8f877b", t: "p5"}],
+  [390, -996, "Šaurā iela 25A", {p: "G", c: "#8f877b", t: "p5", w: "--+-"}],
   [422.9, -1095.1, "Šaurā iela 27", {p: "G", c: "#9b9387", e: "E", t: "p5"}],
   [440.7, -1284, "Šaurā iela 28", {p: "G", c: "#d6d0c2", e: "W", t: "p5"}],
   [407.8, -1214.8, "Šaurā iela 29", {p: "P", c: "#a9a8a2", e: "W"}],
-  [364.4, -1172.5, "Šaurā iela 29A", {p: "G", c: "#cfc6b4", t: "p5", fl: 5}],
+  [364.4, -1172.5, "Šaurā iela 29A", {p: "G", c: "#cfc6b4", t: "p5", fl: 5, w: "+--+"}],
   // outside Ķīmija: the two blocks across the street from Maxima XX on Cietokšņa iela (Mapillary 2020–21: pebble-finish panels between red-brick pilasters, red-brick ends)
-  [-1135.7, 801.7, "Cietokšņa iela, opposite Maxima XX (west block)", {p: "P", c: "#aeaca5"}],
-  [-1084.4, 820, "Cietokšņa iela, opposite Maxima XX (east block)", {p: "P", c: "#aeaca5"}],
+  [-1135.7, 801.7, "Cietokšņa iela, opposite Maxima XX (west block)", {p: "P", c: "#aeaca5", w: "-+"}],
+  [-1084.4, 820, "Cietokšņa iela, opposite Maxima XX (east block)", {p: "P", c: "#aeaca5", w: "--"}],
 ];
 
 export { KIM_HOUSES };
