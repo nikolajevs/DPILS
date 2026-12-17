@@ -1,7 +1,7 @@
 import { box, lathe } from '../core/geometry.js';
 import { hb, rnd } from '../core/util.js';
 import { flatPlain } from './walls.js';
-import { WALL_T } from './warehouses.mjs';
+import { WALL_T, pip } from './warehouses.mjs';
 import { CAGE_W, LANDING, h12 } from './houses.mjs';
 
 /* ---------- the rooms of a hollow house as the inside is drawn (src/buildings/house-draw.js) ----------
@@ -101,12 +101,13 @@ function roomsOf(plan, fy, fa, seed) {
     return [Math.max(0, 1 - (1 - hw) / m), h12(w.ck + sdH * 41 + 17, w.cf + sdH * 41 + 17)];
   };
   const pick = (A, k) => A[Math.floor(rnd(id, k) * A.length) % A.length];
-  const cagePaint = pick(CAGE_PAINT, 6);
+  const cagePaint = pick(CAGE_PAINT, 6), innUV = []; for (let i = 0; i < plan.inner.length; i += 2) innUV.push(toUV(plan.inner[i], plan.inner[i + 1]));
   for (let f = 0; f < F; f++) for (const r of byF[f]) {
     const [u0, v0] = r.q, key = 900 + f * 131 + Math.round(u0 * 7) * 3 + Math.round(v0 * 13) * 5, ch = ceilOf(f);
     // what shows of it: less the cages, the bathroom, the corridor over it (a room's lamp hangs in the room, not in the cage)
     const vis = rectMinus(r.q, byF[f].filter(o => o.pri > r.pri).map(o => o.q)).sort((p, q) => (q[2] - q[0]) * (q[3] - q[1]) - (p[2] - p[0]) * (p[3] - p[1]))[0] || r.q;
-    let [lx, lz] = toXZ((vis[0] + vis[2]) / 2, (vis[1] + vis[3]) / 2), fix = 'plaf';
+    const cq = clipRect(innUV, vis), cm = cq.length >= 3 ? cq.reduce((m, p) => [m[0] + p[0] / cq.length, m[1] + p[1] / cq.length], [0, 0]) : null;   // the part of it inside the outline
+    let [lx, lz] = cm ? toXZ(cm[0], cm[1]) : toXZ((vis[0] + vis[2]) / 2, (vis[1] + vis[3]) / 2), fix = 'plaf';
     const k = r.kind;
     if (k === 'cage') { const c = r.src, sg = Math.sign(c.vf - c.vn) || 1; [lx, lz] = c.lp || toXZ(c.du, c.vf - sg * LANDING * 0.5); }
     else if (k !== 'bath') {   // over its dining table, if it has one
@@ -181,7 +182,8 @@ function roomsOf(plan, fy, fa, seed) {
   // cage; a strip light in an office. Their shades glow when the room is lit
   const fixtures = B => {
     for (let f = 0; f < F; f++) for (const r of byF[f]) {
-      if (!r.fix) continue; setRoom(B, r, S.shade); const yc = fy + f * fh + r.ch;
+      // (a room of the frame out past the outline of an L, a U, a staggered block: no lamp in the air)
+      if (!r.fix || !pip(r.lx, r.lz, plan.inner)) continue; setRoom(B, r, S.shade); const yc = fy + f * fh + r.ch;
       if (r.fix === 'pend') {
         const y0 = yc - 0.62; lathe(B, r.lx, r.lz, y0, [[0, 0], [0.19, 0], [0.2, 0.05], [0.06, 0.21]], 6, 0.4, SHADE);
         setRoom(B, r, S.plain); box(B, r.lx, r.lz, 1, 0, 0.006, 0.006, y0 + 0.21, yc, hb('#3a3633'), false);
