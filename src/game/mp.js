@@ -41,7 +41,7 @@ import { carAt, carPath as carOnly } from '../world/car-hit.js';
 import { trunkPath } from './solids.js';
 // a bullet's way to the first car or tree trunk: the server does not know them, the shooter's page tells it (fire, ray[3])
 const carPath = (o, d, len, v, k) => trunkPath(o, d, carOnly(o, d, len, v, k), v, k);
-import { carInit, carHello, carKnock, carMsg, carGone, carSnap, carCorrect, carDied, carClear, carSpawned, carUse, carView, carState, carTick, driving, carHidden, carSample } from './vehicles.js';
+import { carInit, carHello, carKnock, carMsg, carGone, carDent, carSnap, carCorrect, carDied, carClear, carSpawned, carUse, carView, carState, carTick, driving, carHidden, carSample } from './vehicles.js';
 import { transitHit } from '../transit/transit.js';   // the timetable's trams, buses and trains knock the bodies down (transitTick)
 import { setWhere } from './social.js';
 import { glassBlast, onGlass } from './glass.js';
@@ -1216,7 +1216,8 @@ function onMsg(m) {
       for (const e of m.board) { const r = addRemote(e.id, e.name, e.char); if (r) { r.bot = !!e.bot; r.name = label(e); r.clan = e.clan || ''; r.tag.textContent = r.name; r.tag.classList.toggle('clan', !!MP.clan && r.clan === MP.clan); const char = parseChar(e.char); if (char !== r.char) { r.char = char; rebuildAvatar(r); } } if (e.id === MP.id) { MP.kills = e.kills; MP.deaths = e.deaths; } } for (const id of [...remotes.keys()]) if (!m.board.some(e => e.id === id)) dropRemote(id); drawBoard(); updatePanel(); if (voice) voice.setPeers(m.board.filter(e => e.id !== MP.id && !e.bot).map(e => e.id)); break;
     case 'left': dropRemote(m.id); break;
     case 'car': carMsg(m.c); break;   // a car parked, taken or let go (vehicles.js)
-    case 'knock': carKnock(m); break;   // another's car knocked a pole down (vehicles.js, src/world/poles.js)
+    case 'knock': carKnock(m); break;
+    case 'dent': carDent(m); break;   // a car dented by the page that moves it (src/game/car-damage.js)   // another's car knocked a pole down (vehicles.js, src/world/poles.js)
     case 'carGone': carGone(m.id); break;   // its owner left the fight
     case 'dud': { dudNade(m); const s = spot(m.x, m.y, m.z); if (s.d < 50) { try { nadeBounce(ac(), actx.master, 'ground', 0.6 * (1 - s.d / 50), s.d, s.pan); } catch (e) {} } break; }   // an RG-6 round struck short of arming: a clink, no blast
     case 'nade': if (m.kind === 'gl') { glShot(m); break; } { const own = m.by === MP.id && !!NTHROW.at; addNade(m, own ? (vm && vm.canNade ? vm.nadeAt(MV) : nadeBall.getWorldPosition(MV)) : null); if (own) NTHROW.gone = true; } if (m.by !== MP.id) { const rt = remotes.get(m.by); if (rt) rt.throwAt = performance.now(); const dd = Math.hypot(m.p[0] - P.x, m.p[2] - P.z); if (dd < 40) tone(500, 300, 0.08, 0.1 * (1 - dd / 40), 'triangle'); } break;

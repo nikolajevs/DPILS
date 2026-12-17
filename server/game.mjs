@@ -72,7 +72,8 @@ export function createGame(opts) {
      with his state (c): the server checks its speed, seats the driver in it, judges the run-over and stops the bullets
      at its metal. Only the owner drives his car; it goes when he leaves, it stays where it stood when he dies. */
   const cars = new Map();   // the owner's id → his car: { id, kind, x, y, z, yaw, pitch, roll, v, steer, driver }
-  const carPub = c => [c.id, c.kind, +c.x.toFixed(2), +c.y.toFixed(2), +c.z.toFixed(2), +c.yaw.toFixed(3), +(c.pitch || 0).toFixed(3), +(c.roll || 0).toFixed(3), c.driver || 0];
+  // dmg, dents: the damage the pages reported ('dent', src/game/car-damage.js) — a page that comes later dents the car alike
+  const carPub = c => [c.id, c.kind, +c.x.toFixed(2), +c.y.toFixed(2), +c.z.toFixed(2), +c.yaw.toFixed(3), +(c.pitch || 0).toFixed(3), +(c.roll || 0).toFixed(3), c.driver || 0, c.dmg || 0, c.dents || []];
   const carMsg = c => sendAll({ t: 'car', c: carPub(c) });
   function releaseCar(p) {   // the driver is out of it: stepped out, killed, gone — the car stops where it is
     const c = p.drive; if (!c) return;
@@ -1076,7 +1077,7 @@ export function createGame(opts) {
           if (Math.hypot(x - p.x, z - p.z) > 30) return;
           if (c0 && (c0.driver || (Math.hypot(c0.x - p.x, c0.z - p.z) < 120 && !drowned(c0)))) return;   // it stands near already: no car out of thin air for a wall — unless it lies under the water
           const c = c0 || { id: p.id, driver: 0 };
-          Object.assign(c, { kind: p.car, x, z, y: Math.max(-50, Math.min(400, num(m.y, 400))), yaw: num(m.yaw, 100), pitch: num(m.pitch, 1.2), roll: num(m.roll, 1.2), v: 0, steer: 0, wy: null });
+          Object.assign(c, { kind: p.car, x, z, y: Math.max(-50, Math.min(400, num(m.y, 400))), yaw: num(m.yaw, 100), pitch: num(m.pitch, 1.2), roll: num(m.roll, 1.2), v: 0, steer: 0, wy: null, dmg: 0, dents: [] });   // brought anew: whole again
           cars.set(p.id, c); carMsg(c);
         }
         else if (m.t === 'enter' && p.alive && !p.drive) {   // behind the wheel of his own car, from beside it
@@ -1089,6 +1090,28 @@ export function createGame(opts) {
           const k = String(m.k || '');
           if (p.knockN++ < 20 && /^-?\d{1,6},-?\d{1,6}$/.test(k)) {
             const s = JSON.stringify({ t: 'knock', k, dx: +num(m.dx, 1).toFixed(2), dz: +num(m.dz, 1).toFixed(2), v: +Math.max(0, num(m.v, 60)).toFixed(1) });
+            for (const q of players.values()) if (q !== p && q.conn) q.conn.send(s);
+          }
+        }
+        /* a car near the driver's own, shoved by it ('shove': an empty car — his page moves it till it stops and reports
+           where it is, the others' pages glide it there) or dented ('dent': his own or the one it met). A few metres a
+           report, only cars within 15 m of his; nothing of the fight depends on it */
+        else if ((m.t === 'shove' || m.t === 'dent') && p.drive) {
+          const c = cars.get(Number(m.id)), me = p.drive;
+          if (!c || (c !== me && Math.hypot(c.x - me.x, c.z - me.z) > 15)) return;
+          if (t0 - (p.bumpT || 0) > 1000) { p.bumpT = t0; p.bumpN = 0; }
+          if (p.bumpN++ > 30) return;
+          if (m.t === 'shove') {
+            if (c.driver || !Array.isArray(m.c)) return;
+            const x = num(m.c[0], HX), z = num(m.c[2], HY); if (Math.hypot(x - c.x, z - c.z) > 4) return;
+            Object.assign(c, { x, z, y: Math.max(-50, Math.min(400, num(m.c[1], 400))), yaw: num(m.c[3], 100), pitch: num(m.c[4], 1.2), roll: num(m.c[5], 1.2), wy: null });
+            const s = JSON.stringify({ t: 'car', c: carPub(c) });
+            for (const q of players.values()) if (q !== p && q.conn) q.conn.send(s);
+          } else {
+            const d = Array.isArray(m.d) && m.d.length === 5 ? m.d.map((v, i) => +num(v, i === 4 ? 40 : 3).toFixed(2)) : null; if (!d) return;
+            c.dmg = Math.max(c.dmg || 0, Math.min(1, num(m.dmg, 1)));
+            c.dents ??= []; if (c.dents.length < 12) c.dents.push(d);
+            const s = JSON.stringify({ t: 'dent', id: c.id, d, dmg: c.dmg });
             for (const q of players.values()) if (q !== p && q.conn) q.conn.send(s);
           }
         }
