@@ -1,6 +1,7 @@
 import { hb, obb, pick, rnd } from '../core/util.js';
 import { ROAD } from '../world/data.js';
-import { SER, serFiller, serWing, serWings } from './series.js';
+import { SER, serFiller, serWing } from './series.js';
+import { serWings } from './wings.mjs';
 
 /* ---------- the blocks of the Kandavas iela 4 yard (Esplanāde), as built ----------
    The five-storey blocks around this yard are already recognised by serBuild (k5, the photographed silicate-brick

@@ -113,9 +113,10 @@ export function loadWorld() {
     if (POSTS) return POSTS; POSTS = [];
     for (const [id, p] of plans) {
       const b = byId[id]; if (!p.house || !p.block || p.floors < 2 || !b || !b.wh) continue;
-      const fa = b.wh.floor, gb = fa - p.yb, fh = p.fh, o = p.o, XZ = (u, v) => [o.cx + o.ux * u - o.uz * v, o.cz + o.uz * u + o.ux * v];
+      const fa = b.wh.floor, gb = fa - p.yb, fh = p.fh;
       for (let di = 0; di < p.doors.length; di++) {
-        const d = p.doors[di], fl = p.flights.filter(f => f.cage === di).sort((a, c) => a.k - c.k), f = fl.length % 2 ? fl.length : fl.length - 1; if (f < 1) continue;
+        const d = p.doors[di], o = d.o || p.o, XZ = (u, v) => [o.cx + o.ux * u - o.uz * v, o.cz + o.uz * u + o.ux * v],   // (d.o: the frame of a wing of a block, houses.mjs kimWings)
+          fl = p.flights.filter(f => f.cage === di).sort((a, c) => a.k - c.k), f = fl.length % 2 ? fl.length : fl.length - 1; if (f < 1) continue;
         const path = [], P = (x, z, y) => path.push([x, z, y]), g0 = floorAt(d.x + d.nx * 1.3, d.z + d.nz * 1.3);
         P(d.x + d.nx * 1.3, d.z + d.nz * 1.3, g0); P(d.x + d.nx * 0.1, d.z + d.nz * 0.1, d.lo != null ? gb + d.lo : fa);
         const en = p.flights.find(e => e.entry && Math.hypot(e.cx - d.x, e.cz - d.z) < 2.5);   // the steps inside a standard block's door

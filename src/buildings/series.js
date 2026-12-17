@@ -8,6 +8,7 @@ import { U } from '../render/renderer.js';
 import { PU } from '../render/cityprobe.js';
 import { GLASS_GLSL, MU, addMirrorWall, glassLights } from '../render/mirror.js';
 import { BRK, BRK_GLSL, BRK_VERT } from '../render/broken-glass.js';
+import { serWings } from './wings.mjs';
 import { box, polyA } from '../core/geometry.js';
 import { area2, hb, obb, offsetRing, pick, reversed, rnd, sh } from '../core/util.js';
 import { COL, ROAD, onCarriage } from '../world/data.js';
@@ -442,81 +443,28 @@ function kimBuild(rec, outer, T, id, seed, K, hall = null) {
   const parts = (o.fill < 0.9 && serWings(outer, o)) || (o.fill >= 0.8 ? [{ o, join: {} }] : null);
   if (!parts) { SER_STAT.generic.push(id); return false; }   // too far from a rectangle and not cut into wings: the generic builder
   SER_STAT.kim++; if (parts.length > 1) for (const pt of parts) { if (pt.filler) SER_STAT.fillers++; else SER_STAT.wings++; }
-  const hollow = !!(hall && hall.kim);   // a block of one rectangle planned hollow (houses.mjs kimPlan): its doors and glass open
-  let roof = null;   // the roof of the block for the walk: the first wing's, the plant and the free ends (ladders) of all
+  const hollow = !!(hall && hall.kim);   // a block planned hollow (houses.mjs kimPlan, kimWings): its doors and glass open
+  let roof = null, wi = 0;   // the roof of the block for the walk: the first wing's, the plant and the free ends (ladders) of all
   for (const pt of parts) {
     const w = pt.o, L = 2 * w.a, Dp = 2 * w.b, vx = -w.uz, vz = w.ux;
     if (pt.filler) { serFiller(T, w, fl, hb(K.c), id, seed); continue; }
     let type = K.t || (kind.tall || fl >= 8 ? serType(9, L, Math.max(11, Math.min(17.5, Dp))) || 't9' : Dp >= 12.7 && kind.mode ? 'p5' : 'k5');   // brick blocks keep the brick façades however deep
     if (fl < 8 && (type === 't9' || type === 'n9')) type = 'k5';
     // the entrances: on the side photographed, else on the side with more paths and drives along it
-    let ent = 0;
-    if (K.e) { const want = BEARING[K.e], off = sv => { const b = (Math.atan2(vx * sv, -vz * sv) * 180 / Math.PI + 360) % 360; return Math.abs(((b - want) % 360 + 540) % 360 - 180); }; if (Math.min(off(-1), off(1)) < 60) ent = off(-1) < off(1) ? -1 : 1; }
+    let ent = 0; const ws = K.w && K.w[wi++];   // the side of each wing's entrances, found once by the paths (kimija.mjs w)
+    if (ws) ent = ws === '+' ? 1 : -1;
+    else if (K.e) { const want = BEARING[K.e], off = sv => { const b = (Math.atan2(vx * sv, -vz * sv) * 180 / Math.PI + 360) % 360; return Math.abs(((b - want) % 360 + 540) % 360 - 180); }; if (Math.min(off(-1), off(1)) < 60) ent = off(-1) < off(1) ? -1 : 1; }
     if (!ent) { const hits = sv => { let n = 0; for (let k = -2; k <= 2; k++) for (const d of [5, 9, 13]) { const x = w.cx + w.ux * k * w.a / 2.5 + vx * sv * (w.b + d), z = w.cz + w.uz * k * w.a / 2.5 + vz * sv * (w.b + d);
       let on = false; ROAD.near(x, z, 6, (rid, dd) => { if (dd < ROAD.s[rid * 6 + 4] + 0.8) on = true; }); if (on) n++; } return n; };
       const h0 = hits(-1), h1 = hits(1); ent = h0 === h1 ? (rnd(id, 51) < 0.5 ? -1 : 1) : h0 > h1 ? -1 : 1; }
     const tint = hb(K.c), red = hb('#a24e36');
-    const r = serWing(T, w, fl, type, id, seed, { ent, other: 'B', tint, endTint: K.re || kind.re ? red : null, mode: kind.mode || 0, bands: kind.bands, strip: kind.strip, pil: kind.pil, bal: K.bal, join: pt.join, cover: pt.cover, wing: parts.length > 1, pitched: false, doors: true, hollow: hollow && parts.length === 1 });
+    const r = serWing(T, w, fl, type, id, seed, { ent, other: 'B', tint, endTint: K.re || kind.re ? red : null, mode: kind.mode || 0, bands: kind.bands, strip: kind.strip, pil: kind.pil, bal: K.bal, join: pt.join, cover: pt.cover, wing: parts.length > 1, pitched: false, doors: true, hollow });
     if (!roof) roof = { ...r, plant: [], ends: [] };
     roof.plant.push(...r.plant); roof.ends.push(...r.ends); roof.len = Math.max(roof.len, r.len);   // the free ends of every wing
   }
   if (!roof) return true;
   roof.wt = roof.y + 0.43;   // the parapet runs round the outline (the joins are inside it)
-  roof.hollow = hollow && parts.length === 1; return roof;
-}
-/* An outline of right angles (an L, a U, a T, sections set off one from the next) cut into its wings: the outline in
-   the frame of its bounding box snapped to its two axes, the grid of its corners' coordinates, then the largest
-   rectangles of that grid 10.3–18.5 m deep taken one by one (the wings); what is left over is a piece where the wings
-   meet (drawn as a plain block) or a strip under 2.6 m (a bay or a porch, left out). Each wing: its rectangle o, the
-   ends that lie against another piece (join), and filler for the pieces. Null if a corner is not square or more than
-   12 % of the outline would be left out. */
-function serWings(outer, o) {
-  const n = outer.length >> 1, { cx, cz, ux, uz } = o;
-  let pts = []; for (let i = 0; i < n; i++) { const x = outer[2 * i] - cx, z = outer[2 * i + 1] - cz; pts.push([x * ux + z * uz, -x * uz + z * ux]); }
-  pts = pts.filter((p, i) => { const q = pts[(i + 1) % pts.length]; return Math.hypot(q[0] - p[0], q[1] - p[1]) > 0.6; });
-  const m = pts.length; if (m < 4) return null;
-  const along = []; for (let i = 0; i < m; i++) { const p = pts[i], q = pts[(i + 1) % m], du = Math.abs(q[0] - p[0]), dv = Math.abs(q[1] - p[1]); if (Math.min(du, dv) > 0.2 * Math.max(du, dv)) return null; along.push(du > dv ? 'u' : 'v'); }
-  // snap: an edge along u fixes v of its two ends, an edge along v fixes u
-  const sn = pts.map(p => p.slice());
-  for (let i = 0; i < m; i++) { const j = (i + 1) % m; if (along[i] === 'u') { const v = (pts[i][1] + pts[j][1]) / 2; sn[i][1] = v; sn[j][1] = v; } else { const u = (pts[i][0] + pts[j][0]) / 2; sn[i][0] = u; sn[j][0] = u; } }
-  const uniq = arr => { arr.sort((p, q) => p - q); const out = []; for (const x of arr) if (!out.length || x - out[out.length - 1] > 0.5) out.push(x); return out; };
-  const Us = uniq(sn.map(p => p[0])), Vs = uniq(sn.map(p => p[1]));
-  const inside = (u, v) => { let c = false; for (let i = 0, j = m - 1; i < m; j = i++) { const [ui, vi] = sn[i], [uj, vj] = sn[j]; if ((vi > v) !== (vj > v) && u < (uj - ui) * (v - vi) / (vj - vi) + ui) c = !c; } return c; };
-  const NU = Us.length - 1, NV = Vs.length - 1; if (NU < 1 || NV < 1 || NU * NV > 100) return null;
-  const cell = []; let total = 0;
-  for (let i = 0; i < NU; i++) { cell.push([]); for (let j = 0; j < NV; j++) { const on = inside((Us[i] + Us[i + 1]) / 2, (Vs[j] + Vs[j + 1]) / 2); cell[i].push(on); if (on) total += (Us[i + 1] - Us[i]) * (Vs[j + 1] - Vs[j]); } }
-  // the largest rectangle of free cells that ok(du, dv) accepts
-  const take = ok => {
-    let best = null;
-    for (let i0 = 0; i0 < NU; i0++) for (let j0 = 0; j0 < NV; j0++) if (cell[i0][j0]) for (let i1 = i0; i1 < NU; i1++) { if (!cell[i1][j0]) break;
-      for (let j1 = j0; j1 < NV; j1++) { let full = true; for (let i = i0; i <= i1 && full; i++) if (!cell[i][j1]) full = false; if (!full) break;
-        const du = Us[i1 + 1] - Us[i0], dv = Vs[j1 + 1] - Vs[j0]; if (ok(du, dv) && (!best || du * dv > best.A)) best = { A: du * dv, i0, i1, j0, j1 }; } }
-    if (!best) return null;
-    for (let i = best.i0; i <= best.i1; i++) for (let j = best.j0; j <= best.j1; j++) cell[i][j] = false;
-    return [Us[best.i0], Us[best.i1 + 1], Vs[best.j0], Vs[best.j1 + 1]];
-  };
-  const wings = [], fills = []; let lost = 0;
-  for (let r; (r = take((du, dv) => Math.min(du, dv) >= 10.3 && Math.min(du, dv) <= 18.5 && Math.max(du, dv) >= 8));) wings.push(r);
-  for (let r; (r = take(() => true));) { const du = r[1] - r[0], dv = r[3] - r[2]; if (Math.min(du, dv) < 2.6) lost += du * dv; else fills.push(r); }
-  if (!wings.length || lost > 0.12 * total) return null;
-  const all = wings.concat(fills), toWorld = (u, v) => [cx + ux * u - uz * v, cz + uz * u + ux * v];
-  const out = [];
-  for (const [k, [u0, u1, v0, v1]] of all.entries()) {
-    const du = u1 - u0, dv = v1 - v0, alongU = du >= dv, [wcx, wcz] = toWorld((u0 + u1) / 2, (v0 + v1) / 2);
-    // an end (across the long axis) lies against another piece if they share more than 2 m of it
-    const touch = at => all.some(([p0, p1, q0, q1], i) => i !== k && (alongU ? (Math.abs(p1 - at) < 0.01 || Math.abs(p0 - at) < 0.01) && Math.min(q1, v1) - Math.max(q0, v0) > 2 : (Math.abs(q1 - at) < 0.01 || Math.abs(q0 - at) < 0.01) && Math.min(p1, u1) - Math.max(p0, u0) > 2));
-    const join = alongU ? { '-1': touch(u0), '1': touch(u1) } : { '-1': touch(v0), '1': touch(v1) };
-    // the part of a joined end the other pieces cover, in the wing's own sv (−1…1): a section set off from the next
-    // shares only a part of its end, and the rest of it is an outer wall (it was left open: the block looked hollow)
-    const cover = at => { const out = [];
-      for (const [i, [p0, p1, q0, q1]] of all.entries()) { if (i === k) continue;
-        if (alongU && (Math.abs(p1 - at) < 0.01 || Math.abs(p0 - at) < 0.01)) { const a = Math.max(q0, v0), e = Math.min(q1, v1); if (e - a > 0.05) out.push([(a - (v0 + v1) / 2) / (dv / 2), (e - (v0 + v1) / 2) / (dv / 2)]); }
-        if (!alongU && (Math.abs(q1 - at) < 0.01 || Math.abs(q0 - at) < 0.01)) { const a = Math.max(p0, u0), e = Math.min(p1, u1); if (e - a > 0.05) out.push([-(e - (u0 + u1) / 2) / (du / 2), -(a - (u0 + u1) / 2) / (du / 2)]); } }
-      return out; };
-    const cov = alongU ? { '-1': cover(u0), '1': cover(u1) } : { '-1': cover(v0), '1': cover(v1) };
-    out.push({ o: alongU ? { cx: wcx, cz: wcz, ux, uz, a: du / 2, b: dv / 2 } : { cx: wcx, cz: wcz, ux: -uz, uz: ux, a: dv / 2, b: du / 2 }, join, cover: cov, filler: k >= wings.length });
-  }
-  return out;
+  roof.hollow = hollow; return roof;
 }
 
-export { SER, SER_DOORS, SER_STAT, serBuild, serFiller, serLamps, serQuad, serWing, serWings, seriesAtlas, seriesMaterial, wallStrip };
+export { SER, SER_DOORS, SER_STAT, serBuild, serFiller, serLamps, serQuad, serWing, seriesAtlas, seriesMaterial, wallStrip };
