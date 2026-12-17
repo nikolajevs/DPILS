@@ -8,6 +8,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
+| Claude | `claude/hot-skies-event-ba7bf9` | Ивент «Горячие небеса»: FPV-дроны камикадзе | `server/game.mjs`, `server/combat.mjs`, `server/events.mjs`, `src/game/drones.js`, `src/game/mp.js`, `models/drone.glb` |
 
 ## Автономный цикл улучшений
 
