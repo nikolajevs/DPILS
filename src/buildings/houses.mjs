@@ -19,11 +19,12 @@ import { KIM_HOUSES } from './kimija.mjs';
 import { mieraOf } from './passage-holes.mjs';
 
 const SLAB = 0.22;                       // the slab between the storeys
-const DOOR = { w: 1.0, h: 2.1 };
+const DOOR = { w: 1.4, h: 2.1 };     // the front door; a doorway inside is DW wide
+const DW = 1.5;
 const RISE = 0.78;                       // the stairs: metres up a metre along (a steep stair of a private house)
-const STAIR_W = 0.95;
+const STAIR_W = 1.2;
 // a block of flats (3–9 storeys): a stair cage at each entrance, two flights a storey turning on the landings
-const RISE_B = 0.68, CAGE_W = 1.25, LANDING = 1.25, runB = fh => fh / RISE_B;
+const RISE_B = 0.68, CAGE_W = 1.4, LANDING = 1.3, runB = fh => fh / RISE_B;
 // the plinth and the bay of the styles (src/world/palette.js PLINTH_H, BAY): the page draws the facade by them
 const PLINTH_H = [0.9, 0.8, 0.6, 0.7, 0.45, 0.5, 0.3, 0.15], BAY = [3.6, 3.4, 3.1, 3.2, 3.4, 3.0, 6.0, 4.0];
 // the cadastre ids a landmark, a school, a shop or a standard block draws its own way (the page warns of each)
@@ -216,7 +217,7 @@ function housePlans(B, dec, holesOf, rowOf = null, fp = footprints(B, dec)) {
     // that gate, as wide and as high as it is drawn
     const gateOf = (e, k) => { if (!indus || e.blank || cellCol(arow, sd, k, 0, shop) !== 3) return null; const cw = e.L / e.cnt; return arow === 6 ? { w: cw * 200 / S, ht: Math.min(fh * 216 / S, fh - 0.3) } : { w: cw * 176 / S, ht: Math.min(fh * 210 / S, fh - 0.3) }; };
     const tryDoor = (e, k) => {
-      const g = gateOf(e, k), W = g ? g.w : DOOR.w, cw = e.L / e.cnt, s = (k + 0.5) * cw; if (s < W / 2 + 0.7 || s > e.L - W / 2 - 0.7) return false;
+      const g = gateOf(e, k), cw = e.L / e.cnt, s = (k + 0.5) * cw, W = g ? g.w : Math.max(1.0, Math.min(DOOR.w, 2 * Math.min(s, e.L - s) - 1.4));   // a narrower door on a short wall if (s < W / 2 + 0.7 || s > e.L - W / 2 - 0.7) return false;
       const x = e.x1 + e.tx * s, z = e.z1 + e.tz * s;
       for (const [a, d] of [[0, 0.8], [0, 2.5], [-W / 2, 1.2], [W / 2, 1.2]]) { const px = x + e.tx * a + e.nx * d, pz = z + e.tz * a + e.nz * d; if (other(id, px, pz) || pip(px, pz, outer)) return false; }
       for (const a of [-W / 2 - 0.1, 0, W / 2 + 0.1]) if (!pip(x + e.tx * a - e.nx * (WALL_T + 0.7), z + e.tz * a - e.nz * (WALL_T + 0.7), inner)) return false;
@@ -366,8 +367,8 @@ function furnish(id, o, inner, doors, wins, floors, fh, yb, block, hall = false,
     }
   }
   const parts = [], walls = [];   // walls: [u0, v0, u1, v1] in the frame, each with its doorway (dc null: none)
-  const wall = (u0, v0, u1, v1, dc, f0 = 0, cg = false) => walls.push({ u0, v0, u1, v1, dc, f0, cg });   // f0: the lowest storey it stands on, cg: a wall of a stair cage, a point inside the cage
-  const flights = [], holes = [], rails = [], cages = [], rooms = [], baths = [];   // rooms: {q: [u0, v0, u1, v1], f0, use}
+  const wall = (u0, v0, u1, v1, dc, f0 = 0, cg = false, dw = DW) => walls.push({ u0, v0, u1, v1, dc, f0, cg, dw });   // f0: the lowest storey it stands on, cg: a wall of a stair cage, a point inside the cage; dw: the width of its doorway
+  const flights = [], holes = [], rails = [], cages = [], rooms = [];   // rooms: {q: [u0, v0, u1, v1], f0, use}
   for (let j = 0; j < floors; j++) holes.push([]);
   const taken = [];   // what no furniture stands on: the stairs, the cages, the corridor, the doorways
   let cor = null;   // the corridor along a block [v0, v1], or the line of the wall along its middle [s, s]
@@ -381,7 +382,7 @@ function furnish(id, o, inner, doors, wins, floors, fh, yb, block, hall = false,
     const cd = floors > 1 ? doors.map((d, di) => { if (d.cv === false) return null; const [du, dv] = toUV(o, d.x, d.z), sd = dv > 0 ? 1 : -1, [vn, vfar] = d.cv || [sd * b, -sd * b]; return { d, di, du, sd, vn, vfar }; }).filter(Boolean) : [];
     /* the corridor along the block [v0, v1] (an office, a hostel, the floors of a workshop over its hall), the rooms
        either side of it, the cages open onto it; a block of flats: a wall along its middle instead (cor [s, s]) */
-    const CW = 2.1, reach = (c, cr) => { const vw = c.sd > 0 ? cr[1] : cr[0]; return c.sd * (c.vn - vw); };
+    const CW = 2.6, reach = (c, cr) => { const vw = c.sd > 0 ? cr[1] : cr[0]; return c.sd * (c.vn - vw); };
     if (!ser && !big && 2 * b >= 10) {
       const sides = new Set(cd.map(c => c.sd)), cand = [[-CW / 2, CW / 2]];
       if (sides.size === 1) { const s = cd[0].sd; cand.push(s > 0 ? [b - need - CW, b - need] : [-b + need, -b + need + CW]); }
@@ -406,13 +407,13 @@ function furnish(id, o, inner, doors, wins, floors, fh, yb, block, hall = false,
         holes[k + 1].push(ring); rails.push({ r: [...toXZ(o, du, vc - hr), ...toXZ(o, du, vc + hr)], y: (k + 1) * fh }, { r: [...toXZ(o, du, vc - dir * hr), ...toXZ(o, du + lane * CAGE_W, vc - dir * hr)], y: (k + 1) * fh });   // and across the hole at the foot of the flight under it
       }
       const dc = vf + sd * LANDING / 2, cg = toXZ(o, du, vc);
-      for (const s of [-1, 1]) wall(du + s * W, Math.min(vn, vf) - 0.05, du + s * W, Math.max(vn, vf) + 0.05, dc, f0, cg);   // a hall: the stairs stand in it
+      for (const s of [-1, 1]) wall(du + s * W, Math.min(vn, vf) - 0.05, du + s * W, Math.max(vn, vf) + 0.05, dc, f0, cg, LANDING - 0.1);   // a hall: the stairs stand in it
       if (back) wall(du - W - 0.05, vf, du + W + 0.05, vf, du, f0, cg);
       taken.push([du - W - 0.3, Math.min(vn, vf) - 0.3, du + W + 0.3, Math.max(vn, vf) + 0.3]);
     }
     // the rooms: walls across every few metres between the cages and the ends (off the windows), in each half of the
     // block on its own; a room opens onto the corridor, or onto its neighbours and over the wall along the middle
-    const step = ser ? 4.5 : big ? 8 : 5, use = indus ? 'works' : (cor && !spine) || big ? 'office' : 'flat';
+    const step = ser ? 6.5 : big ? 10 : 7, use = indus ? 'works' : (cor && !spine) || big ? 'office' : 'flat';
     // (the walls across a block of flats run through both halves: its rooms either side of the spine line up)
     const halves = cor && !spine ? [[cor[1], b, 1], [-b, cor[0], -1]] : [[-b, b, 0]];
     for (const [h0, h1, hs] of halves) {
@@ -435,12 +436,12 @@ function furnish(id, o, inner, doors, wins, floors, fh, yb, block, hall = false,
           if (spine) for (const sd of [1, -1]) { const t = pier(m, last[sd], q, wt.filter(w => w[2] === sd), 1.4, badS[sd]); if (t != null && t < q - 1.4) { xs.push([t, sd]); last[sd] = t; } }
         }
         xs.sort((x, y) => x[0] - y[0]);
-        for (const [u, sd] of xs) { const v0 = sd > 0 ? cor[0] : h0, v1 = sd < 0 ? cor[0] : h1; wall(u, v0 - 0.05, u, v1 + 0.05, cor && !spine ? null : v0 + 0.7 + rr() * (v1 - v0 - 1.4), f0); }
+        for (const [u, sd] of xs) { const v0 = sd > 0 ? cor[0] : h0, v1 = sd < 0 ? cor[0] : h1; wall(u, v0 - 0.05, u, v1 + 0.05, cor && !spine ? null : v0 + DW / 2 + 0.2 + rr() * Math.max(0, v1 - v0 - DW - 0.4), f0); }
         const us = [p, ...xs.map(x => x[0]), q];
         if (cor) for (let i = 0; i + 1 < us.length; i++) {   // the pieces of the corridor's wall (of the spine), a doorway in each; not across a cage
           const vw = spine ? cor[0] : hs > 0 ? h0 : h1; let pcs = [[us[i], us[i + 1]]];
           for (const c of cages) if (vw > c.v0 - 0.05 && vw < c.v1 + 0.05) pcs = pcs.flatMap(([x0, x1]) => [[x0, Math.min(x1, c.du - W)], [Math.max(x0, c.du + W), x1]]);
-          for (const [x0, x1] of pcs) if (x1 - x0 > 0.3) wall(x0, vw, x1, vw, x1 - x0 > 1.8 ? x0 + 0.9 + rr() * (x1 - x0 - 1.8) : null, f0);
+          for (const [x0, x1] of pcs) if (x1 - x0 > 0.3) wall(x0, vw, x1, vw, x1 - x0 > DW + 0.4 ? x0 + DW / 2 + 0.2 + rr() * (x1 - x0 - DW - 0.4) : null, f0);
         }
         for (const sd of spine ? [-1, 1] : [0]) {
           const ut = [p, ...xs.filter(x => !x[1] || x[1] === sd).map(x => x[0]), q];
@@ -448,74 +449,35 @@ function furnish(id, o, inner, doors, wins, floors, fh, yb, block, hall = false,
         }
       }
     }
-    /* a flat behind each cage: the room across the spine from its back landing is the kitchen, the bathroom in its corner by
-       the spine (a bath along the spine, a basin, a toilet; its doorway into the kitchen), off the doorway from the landing,
-       off the doorways of the walls round it and off the windows of an end */
-    if (spine && use === 'flat') for (const c of cages) {
-      const s = cor[0], sc = c.v0 + c.v1 > 2 * s ? 1 : -1; if (sc * ((sc > 0 ? c.v0 : c.v1) - s) > 0.06) continue;   // (the cage up to the spine or past it)
-      // the room behind the landing, else the next one along (the room behind is narrow between the walls by the cage)
-      const rs = rooms.filter(r => r.sd === -sc && r.use === 'flat' && r.q[2] > c.du - 9 && r.q[0] < c.du + 9).sort((p, q) => Math.abs(p.q[0] + p.q[2] - 2 * c.du) - Math.abs(q.q[0] + q.q[2] - 2 * c.du));
-      const BW = 1.7, BD = 2.0, vb = s - sc * BD, lo = Math.min(s, vb), hi = Math.max(s, vb);
-      const e0 = rr() < 0.5 ? 1 : -1; let done = false;
-      for (const r of rs.slice(0, 3)) {
-        const [u0, , u1] = r.q; if (done || Math.abs((sc > 0 ? r.q[1] : r.q[3]) - s) < BD + 2.2 || u1 - u0 < BW + 1.4) continue;
-        for (const e of [e0, -e0]) {
-          const ub = e > 0 ? [u1 - BW, u1] : [u0, u0 + BW], ue = e > 0 ? u1 : u0, ui = e > 0 ? ub[0] : ub[1];
-          if (cages.some(k => ub[0] < k.du + W + 0.3 && ub[1] > k.du - W - 0.3 && k.v0 < hi + 0.3 && k.v1 > lo - 0.3)) continue;
-          // a doorway of the spine or of the wall at the end into it moves along its wall off the bathroom, or none fits
-          const mv = []; let ok = true;
-          for (const w of walls) {
-            if (w.dc == null) continue; const al = w.u0 === w.u1, x0 = al ? lo - 0.6 : ub[0] - 0.6, x1 = al ? hi + 0.6 : ub[1] + 0.6;
-            if (!(al ? Math.abs(w.u0 - ue) < 0.06 && w.v0 < hi && w.v1 > lo : Math.abs(w.v0 - s) < 0.06) || w.dc <= x0 || w.dc >= x1) continue;
-            const S0 = (al ? w.v0 : w.u0) + 0.75, S1 = (al ? w.v1 : w.u1) - 0.75, alt = [x0, x1].filter(x => x >= S0 && x <= S1).sort((x, y) => Math.abs(x - w.dc) - Math.abs(y - w.dc));
-            if (alt.length) mv.push([w, alt[0]]); else { ok = false; break; }
-          }
-          if (!ok) continue;
-          if (Math.abs(ue) > a - 0.2 && wv.some(([p, q]) => p < hi && q > lo)) continue;
-          if (nearDoor([ub[0], lo, ub[1], hi], 0.8)) continue;
-          for (const [w, x] of mv) w.dc = x;
-          wall(ui, Math.min(s + sc * 0.05, vb), ui, Math.max(s + sc * 0.05, vb), null, f0); wall(ub[0] - 0.05, vb, ub[1] + 0.05, vb, (ub[0] + ub[1]) / 2, f0);
-          r.use = 'kitchen'; done = true;
-          baths.push({ ub, s, sc, e, f0 }); r.bath = [ub[0], lo, ub[1], hi]; taken.push(r.bath); break;
-        }
-      }
-    }
     if (hall) rooms.push({ q: [-a, -b, a, b], f0: 0, f1: 1, use: 'hall' });
   } else {
-    // a house: a wall across (its doorway on the side away from the stairs), a wall along in the other room, both off
-    // the windows; the rooms between them
-    let up = null, vs = null, far = -1;
+    // a house: at most one wall across (its doorway on the side away from the stairs), off the windows; two big rooms
+    let up = null;
     if (o.fill > 0.82) {
       const wsl = wu;
       // the side of the stairs (su): along a long wall the room of the flight and its landing, along an end wall a hall
       // as wide as the flight and a passage before it
       const su = ST ? (ST.al ? ST.ss : ST.st) : 1;
       if (stair) { const c = ST.al ? su * (a - 0.12 - 2 * stair.ha - 1.15) : su * (a - 0.08 - STAIR_W - 1.15); if (a + su * c >= 2.6) up = pier(c, -a, a, wsl, 1.2); if (up != null && (a + su * up < 2.6 || su * up > su * c + 0.05)) up = null; }
-      else if (2 * a >= 6.5) up = pier((R(3) - 0.5) * 0.6 * a, -a, a, wsl, 2.2);
+      else if (2 * a >= 9) up = pier((R(3) - 0.5) * 0.4 * a, -a, a, wsl, 3.5);
       if (up != null && doorUV.some(([u]) => Math.abs(u - up) < 1.1)) up = null;
       if (up != null) {
-        const dv = !stair ? (R(4) - 0.5) * 2 * (b - 0.8) : ST.al ? -ST.st * (b - 0.75) : Math.max(-b + 0.75, Math.min(b - 0.75, ST.sl - ST.ss * 0.6));   // by the foot of the flight
+        const e = DW / 2 + 0.15, dv = !stair ? (R(4) - 0.5) * 2 * Math.max(0, b - e) : ST.al ? -ST.st * (b - e) : Math.max(-b + e, Math.min(b - e, ST.sl - ST.ss * 0.6));   // by the foot of the flight
         wall(up, -b - 0.05, up, b + 0.05, dv);
-        far = stair ? -su : -1; const ol = a - far * up, uf = far * a, doorEnd = doorUV.some(([u, v]) => Math.abs(v) < 1.3 && Math.abs(u - uf) < 1.2);   // the room without the stairs: its length
-        if (2 * b >= 6.2 && ol >= 4 && !doorEnd) { vs = pier(0, -b, b, wv, 2.6); if (vs != null) { const um = (up + uf) / 2; wall(Math.min(up, uf), vs, Math.max(up, uf), vs, um + (R(5) - 0.5) * 0.5 * ol); } }
-      } else if (!stair && 2 * b >= 6.5 && 2 * a >= 5 && !doorUV.some(([u, v]) => Math.abs(v) < 1.2 && Math.abs(Math.abs(u) - a) < 1.3)) { vs = pier(0, -b, b, wv, 2.6); if (vs != null) wall(-a - 0.05, vs, a + 0.05, vs, (R(6) - 0.5) * a); }
+      }
     }
-    const us = up == null ? [[-a, a]] : [[-a, up], [up, a]];
-    for (const [u0, u1] of us) {
-      const split = vs != null && (up == null || (far < 0 ? u0 === -a : u1 === a));
-      for (const [v0, v1] of split ? [[-b, vs], [vs, b]] : [[-b, b]]) rooms.push({ q: [u0, v0, u1, v1], f0: 0, use: 'home' });
-    }
+    for (const [u0, u1] of up == null ? [[-a, a]] : [[-a, up], [up, a]]) rooms.push({ q: [u0, -b, u1, b], f0: 0, use: 'home' });
   }
   // each partition on each storey: solid pieces either side of its doorway, a lintel over it
   for (const w of walls) {
-    const along = w.u0 === w.u1 ? 1 : 0, S0 = along ? w.v0 : w.u0, S1 = along ? w.v1 : w.u1, dw = 0.45;
+    const along = w.u0 === w.u1 ? 1 : 0, S0 = along ? w.v0 : w.u0, S1 = along ? w.v1 : w.u1, dw = w.dw / 2;
     const P = (s, t) => along ? toXZ(o, w.u0, s) : toXZ(o, s, w.v0), ax = along ? -o.uz : o.ux, az = along ? o.ux : o.uz;
     // only where it is inside the room (an L, a U: not across the yard between the wings); a piece too short for its
     // doorway gets one in its middle, or none
     for (const [p0, p1] of inRoom(inner, P(S0), P(S1))) {
     const s0 = S0 + (S1 - S0) * p0 - (p0 > 0 ? 0.05 : 0), s1 = S0 + (S1 - S0) * p1 + (p1 < 1 ? 0.05 : 0); if (s1 - s0 < 0.4) continue;
-    const c = w.dc == null ? -1e9 : w.dc > s0 + 0.6 && w.dc < s1 - 0.6 ? w.dc : s1 - s0 >= 2 ? (s0 + s1) / 2 : -1e9;
-    if (c > -1e8) taken.push(along ? [w.u0 - 1.5, c - 0.8, w.u0 + 1.5, c + 0.8] : [c - 0.8, w.v0 - 1.5, c + 0.8, w.v0 + 1.5]);   // the way through it kept clear
+    const c = w.dc == null ? -1e9 : w.dc > s0 + dw + 0.05 && w.dc < s1 - dw - 0.05 ? w.dc : s1 - s0 >= 2 * dw + 0.6 ? (s0 + s1) / 2 : -1e9;
+    if (c > -1e8) taken.push(along ? [w.u0 - 1.8, c - dw - 0.4, w.u0 + 1.8, c + dw + 0.4] : [c - dw - 0.4, w.v0 - 1.8, c + dw + 0.4, w.v0 + 1.8]);   // the way through it kept clear
     for (let f = w.f0; f < floors; f++) {
       const y0 = f * fh, y1 = f === floors - 1 ? floors * fh - 0.2 : (f + 1) * fh - SLAB;
       for (const [p0, p1, z0] of c < -1e8 ? [[s0, s1, y0]] : [[s0, c - dw, y0], [c + dw, s1, y0], [c - dw, c + dw, y0 + DOOR.h]]) {
@@ -561,14 +523,9 @@ function furnish(id, o, inner, doors, wins, floors, fh, yb, block, hall = false,
   };
   const shelves = [];
   // a shop, a works: rows of shelves across the hall of its ground floor (kind 7), cover from one aisle to the next
-  if (hall) for (let v = -b + 2.2, r = 0; v <= b - 2.2; v += 2.6, r++) for (let u = -a + 2 + R(100 + r) * 1.2; u + 3.2 <= a - 1.5; u += 4.8) {
+  if (hall) for (let v = -b + 2.6, r = 0; v <= b - 2.6; v += 3.6, r++) for (let u = -a + 2 + R(100 + r) * 1.2; u + 3.2 <= a - 1.5; u += 4.8) {
     const q = [u, v - 0.3, u + 3.2, v + 0.3]; if (!inside(q) || nearDoor(q, 2.2) || taken.some(z => overlap(q, z, 0.6))) continue;
     shelves.push(q); const [cx, cz] = toXZ(o, u + 1.6, v); furn.push({ cx, cz, ux: o.ux, uz: o.uz, ha: 1.6, hb: 0.3, y0: 0, ht: 1.6, kind: 7, side: 0 });
-  }
-  // the bathrooms: the bath along the spine, the basin at the far end, the toilet by the wall to the kitchen
-  for (const { ub, s, sc, e, f0 } of baths) for (let f = f0; f < floors; f++) {
-    const um = (ub[0] + ub[1]) / 2, at = (kind, u, dv, axU, side) => { const K = KINDS[kind], [cx, cz] = toXZ(o, u, s - sc * dv); furn.push({ cx, cz, ux: axU ? o.ux : -o.uz, uz: axU ? o.uz : o.ux, ha: K[1], hb: K[2], y0: f * fh, ht: K[3], kind, side, head: 0 }); };
-    at(9, um, 0.44, true, sc); at(10, e > 0 ? ub[1] - 0.26 : ub[0] + 0.26, 1.35, false, -e); at(11, e > 0 ? ub[0] + 0.32 : ub[1] - 0.32, 1.4, false, e);
   }
   const homeUp = floors > 1 && !block;
   for (let f = 0; f < floors; f++) {
@@ -576,15 +533,15 @@ function furnish(id, o, inner, doors, wins, floors, fh, yb, block, hall = false,
     rs.forEach((r, i) => {
       const q = r.q, A = (q[2] - q[0]) * (q[3] - q[1]); let set;
       if (r.use === 'hall') set = indus ? [[1, 'w'], [8, 'w'], [3, 'w'], [8, 'w'], [1, 'w'], [8, 'w']] : [[1, 'w'], [2, 'w'], [3, 'w'], [5, 'w']];
-      else if (r.use === 'works') set = [[5, 'w'], [6, 'w'], [3, 'w'], [8, 'w'], [5, 'w']];
-      else if (r.use === 'office') set = A > 40 ? [[1, 'f'], [6, 'w'], [5, 'w'], [3, 'w'], [5, 'w'], [6, 'w']] : [[5, 'w'], [5, 'w'], [6, 'w'], [3, 'w']];
+      else if (r.use === 'works') set = [[5, 'w'], [3, 'w'], [8, 'w'], [5, 'w']];
+      else if (r.use === 'office') set = A > 40 ? [[1, 'f'], [5, 'w'], [3, 'w'], [5, 'w']] : [[5, 'w'], [3, 'w']];
       else {   // a home: a living room, a kitchen, bedrooms; a single room holds a bit of each
         const kind = r.use === 'kitchen' ? 'kitchen' : r.use === 'flat' ? (q[2] - q[0] < 2.4 || q[3] - q[1] < 2.4 ? 'hall' : A < 11 ? 'kitchen' : rr() < 0.55 ? 'living' : 'bed')
           : rs.length === 1 ? (homeUp && f > 0 ? 'bed' : 'one') : homeUp && f > 0 ? (i === 2 ? 'study' : 'bed') : i === 0 ? 'living' : i === 1 ? 'kitchen' : 'bed';
-        set = { living: [[0, 'w'], [1, 'f'], [3, 'w'], [6, 'w']], kitchen: [[2, 'w'], [2, 'w'], [1, 'f']], bed: [[4, 'h'], [6, 'w'], [3, 'w']], hall: [[6, 'w']], study: [[5, 'w'], [6, 'w'], [4, 'h']], one: [[0, 'w'], [2, 'w'], [1, 'f'], [4, 'h']] }[kind];
+        set = { living: [[0, 'w'], [1, 'f'], [3, 'w']], kitchen: [[2, 'w'], [1, 'f']], bed: [[3, 'w'], [5, 'w']], hall: [], study: [[5, 'w'], [3, 'w']], one: [[0, 'w'], [2, 'w'], [1, 'f']] }[kind];
         (r.kd ||= [])[f] = kind;   // what the room is on this storey (house-draw.js: its walls, its floor, its lamp)
       }
-      const n = r.use === 'hall' ? Math.min(set.length * 3, Math.round(A / 25)) : Math.min(set.length, r.use === 'flat' || r.use === 'kitchen' || r.use === 'home' ? 3 : A > 40 ? 4 : 3, Math.max(1, Math.round(A / 7)));
+      const n = r.use === 'hall' ? Math.min(set.length * 3, Math.round(A / 25)) : Math.min(set.length, r.use === 'flat' || r.use === 'kitchen' || r.use === 'home' ? 2 : A > 40 ? 4 : 2, Math.max(1, Math.round(A / 10)));
       // what stands in this room, the windows of its walls
       const tk = taken.filter(z => overlap(q, z, 0.3)), pl = r.use === 'hall' ? shelves.slice() : [], wr = wuv.filter(w => w.f === f && near(w, q, WALL_T + 0.5));
       for (let k = 0; k < n; k++) put(q, set[k % set.length][0], f, set[k % set.length][1], tk, pl, wr);
