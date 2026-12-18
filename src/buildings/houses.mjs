@@ -423,9 +423,9 @@ function furnish(id, o, inner, doors, wins, floors, fh, yb, block, hall = false,
       const cuts = hard.map(u => [u - W, u + W]).sort((p, q) => p[0] - q[0]), spans = []; let s0 = -a;
       for (const [p, q] of cuts) { if (p > s0 + 0.05) spans.push([s0, p]); s0 = Math.max(s0, q); }
       if (a > s0 + 0.05) spans.push([s0, a]);
-      const ws = wu.filter(w => !hs || w[2] === hs), bad = soft.map(u => [u - W - 1.2, u + W + 1.2]);
+      const ws = wu.filter(w => !hs || w[2] === hs), bad = soft.map(u => [u - W - 2.6, u + W + 2.6]);
       // a wall in one half of a block of flats keeps off only the cages in that half
-      const badS = spine ? { 1: cages.filter(c => c.v1 > cor[0] + 0.3).map(c => [c.du - W - 1.2, c.du + W + 1.2]), '-1': cages.filter(c => c.v0 < cor[0] - 0.3).map(c => [c.du - W - 1.2, c.du + W + 1.2]) } : null;
+      const badS = spine ? { 1: cages.filter(c => c.v1 > cor[0] + 0.3).map(c => [c.du - W - 2.6, c.du + W + 2.6]), '-1': cages.filter(c => c.v0 < cor[0] - 0.3).map(c => [c.du - W - 2.6, c.du + W + 2.6]) } : null;
       for (const [p, q] of spans) {
         /* the walls across: through both halves, off the windows of both sides; in a block of flats where no pier of both
            sides is near, one in each half off the windows of its own side, from the spine out (sd: the half, 0 both) */
