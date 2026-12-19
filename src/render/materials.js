@@ -586,15 +586,25 @@ function interiorMaterial() {
         float iRough = roughness;
         if (iOut < 0.5) diffuseColor.rgb = insideSurf(diffuseColor.rgb, rmA.x, rmA.y / 255.0, iP, iHy, iFw, iRough);`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = iRough;')
+      // The short contact spiral saturates on the two adjacent planes of a room corner.
+      // Retain broad occlusion and a soft contact edge, including on the skirting and cornice.
+      .replace('#include <opaque_fragment>', '#include <opaque_fragment>\nif (iOut < 0.5) gl_FragColor.a = 0.13;')
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>
         if (iOut < 0.5) {
           // the sky through the windows: from their wall into the room (two-sided: a room with windows on both sides)
           float iD = mod(iFl, 2.0) > 0.5 ? rmB.z * 0.1 - abs(dot(vWp.xz - vLamp.xz, iN)) : dot(vWp.xz - vLamp.xz, iN) + rmB.z * 0.1;
-          float iDay = mod(floor(iFl / 2.0), 2.0) > 0.5 ? 0.24 : mix(0.2, 1.0, exp(-max(iD, 0.0) / 3.0));
+          float iDay = mod(floor(iFl / 2.0), 2.0) > 0.5 ? 0.32 : mix(0.4, 1.03, exp(-max(iD, 0.0) / 3.8));
           // the light that reaches a room is bounced from its floor, its walls: less of the colour of the sky and the
           // ground, and the ceiling as light as the walls
           vec3 iInd = reflectedLight.indirectDiffuse; iInd = mix(iInd, vec3(dot(iInd, vec3(0.3333))), 0.55) * (1.0 + 0.7 * max(-iWn.y, 0.0));
-          reflectedLight.indirectDiffuse = iInd * iDay; reflectedLight.indirectSpecular *= iDay;
+          // Warm diffuse bounce from the surrounding walls. Even a deep room sees some light from the sky.
+          vec3 bounce = material.diffuseColor * vec3(0.19, 0.155, 0.12) * (1.0 - uNight);
+          reflectedLight.indirectDiffuse = (iInd + bounce) * iDay; reflectedLight.indirectSpecular *= iDay * 0.62;
+          #if !defined(USE_SHADOWMAP) || NUM_SUN_LIGHT_SHADOWS == 0
+            // Without a shadow map there is no wall test for direct sunlight.
+            reflectedLight.directDiffuse *= 0.08;
+            reflectedLight.directSpecular *= 0.08;
+          #endif
           float iLit = iFl > 7.5 ? 0.0 : smoothstep(1.0 - uLit, 1.025 - uLit, rmA.z / 255.0) * uNight;
           if (iLit > 0.0) {   // the lamp of the room: under its ceiling; a hall (its height 0) lit evenly
             vec3 lc = iLampTone(rmA.w / 255.0) * iLit; float lh = floor(rmB.w / 16.0);

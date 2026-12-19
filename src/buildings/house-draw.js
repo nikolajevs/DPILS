@@ -77,6 +77,17 @@ function houseBody(plan, G, gb, b, fa, B, seed, panes) {
     const shift = (ix - ou[2 * i]) * tx + (iz - ou[2 * i + 1]) * tz, holes = [];
     for (const d of plan.doors) if (d.edge === i) holes.push([d.s - d.w / 2 - shift, d.s + d.w / 2 - shift, -1, fy + d.ht]);
     for (const w of plan.wins) if (w.edge === i) holes.push([w.s0 - shift, w.s1 - shift, w.y0, w.y1]);
+    // The facade is front-facing, so only the inner plaster used to cast a shadow. At a grazing
+    // angle the sun's depth bias and PCF samples could see past it into the room along the seam.
+    // Back it with a continuous inner leaf just behind the facade, across slab ends and corners.
+    // Cut exactly the same openings. Both leaves share the cell's shadow draw.
+    if (rg) {
+      const P = (s, y) => [ix + tx * s + nx * 0.30, y, iz + tz * s + nz * 0.30];
+      setRoom(B, null);
+      for (const [s0, s1, a, e] of cut(L, fy - 0.12, fy + plan.ceil + 0.12, holes.map(([l, r, a, e]) => [l + shift, r + shift, a, e]))) {
+        polyA(B, [P(s0 - shift, a), P(s1 - shift, a), P(s1 - shift, e), P(s0 - shift, e)], REVEAL, -nx, 0, -nz);
+      }
+    }
     for (let f = 0; f < plan.floors; f++) {
       const [y0, y1] = band(f), c = wallC(f), brk = rg ? rg.breaks(f, ix - nx * 0.1, iz - nz * 0.1, tx, tz, Lin) : [], mid = (s0, s1) => [ix + tx * (s0 + s1) / 2 - nx * 0.1, iz + tz * (s0 + s1) / 2 - nz * 0.1];
       for (const [s0, s1, a, e] of cut(Lin, y0, y1, holes, brk)) { const r = use(f, ...mid(s0, s1), 'wall'); polyA(B, [[ix + tx * s0, a, iz + tz * s0], [ix + tx * s1, a, iz + tz * s1], [ix + tx * s1, e, iz + tz * s1], [ix + tx * s0, e, iz + tz * s0]], r ? r.wall[1] : c, -nx, 0, -nz); }
