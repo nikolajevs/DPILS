@@ -8,6 +8,21 @@ import { $, C, NAMES } from '../core/env.js';
    The street plate over the corner, the compass, the coordinates and the performance line of the status (F3). */
 const elStreet = $('street'), stHead = $('stHead'), stPos = $('stPos'), stPerf = $('stPerf'); STATE.hudTimer = 0;
 const WIND = ['С', 'СВ', 'В', 'ЮВ', 'Ю', 'ЮЗ', 'З', 'СЗ'];
+// The map stays north-up. The server numbers the raid sides clockwise from north, just like the heading.
+const compass = $('miniCompass');
+const points = WIND.map((name, i) => {
+  const mark = document.createElement('span');
+  mark.textContent = name;
+  mark.style.gridArea = name;
+  mark.style.setProperty('--bearing', i * 45 + 'deg');
+  if (i % 2) mark.className = 'diagonal';
+  compass.appendChild(mark);
+  return mark;
+});
+export function markRaidSide(side) {
+  points.forEach((mark, i) => mark.classList.toggle('raid', i === side));
+}
+
 function updateHud() {
   let best = 1e9, name = -1;
   ROAD.near(P.x, P.z, 38, (id, d) => { const n = ROAD.s[id * 6 + 5]; if (n >= 0 && d < best) { best = d; name = n; } });
