@@ -7,6 +7,7 @@ import { WALL_T } from './warehouses.mjs';
 import { houseBarriers, houseOpen } from './houses.mjs';
 import { floorAdd } from './wh-floor.js';
 import { SURF, roomsOf, setRoom } from './house-rooms.js';
+import { windowMaterial, windowPane } from './house-windows.js';
 import { interiorMaterial } from '../render/materials.js';
 import { TERR, terrainH } from '../world/terrain.js';
 
@@ -25,7 +26,7 @@ import { TERR, terrainH } from '../world/terrain.js';
    and frees it past DROP, so the memory holds a few dozen homes, not thousands. */
 const CELL = 100, NEAR = 150, BUILD = 200, DROP = 300;
 const CELLS = new Map(), LIST = [];
-let LOOK = false, SCENE = null, MAT = null;
+let LOOK = false, SCENE = null, MAT = null, GLASS = null;
 const SINK = { v: 0, ensure() {}, vert() { return 0; }, tri() {}, triUp() {}, triDown() {} };
 function cellOf(x, z) { const i = Math.floor(x / CELL), j = Math.floor(z / CELL), k = (i + 1000) * 4096 + j + 1000; let c = CELLS.get(k); if (!c) { CELLS.set(k, c = { x0: i * CELL, z0: j * CELL, fns: [], m: null }); LIST.push(c); } return c; }
 
@@ -54,14 +55,14 @@ function cut(L, y0, y1, holes, extra = []) {
    those of the plan are over the floor (fy over gb), its windows over gb. */
 function drawHouse(plan, G, gb, b, fa, seed = 0) {
   const inn = plan.inner, n = inn.length >> 1; let mx = 0, mz = 0; for (let i = 0; i < n; i++) { mx += inn[2 * i] / n; mz += inn[2 * i + 1] / n; }
-  lateInside(mx, mz, B => houseBody(plan, null, gb, null, fa, B, seed), gb);
+  lateInside(mx, mz, (B, panes) => houseBody(plan, null, gb, null, fa, B, seed, panes), gb);
   houseBarriers(plan, fa, wallSegment);
   houseBody(plan, G, gb, b, fa, SINK, seed);
 }
 // heights over gb as the load draws them (buildings.js): the cell's builder takes the house's level besides the ground's
 const gbcOf = gb => TERR.on ? (x, y, z) => { const t = terrainH(x, z); return y <= 0.05 ? Math.min(gb, t) - 0.25 - t - y : gb - t; } : null;
 // the house drawn into B (LOOK: its inside only, into the cell's builder) or walked (B = SINK: all but the inside)
-function houseBody(plan, G, gb, b, fa, B, seed) {
+function houseBody(plan, G, gb, b, fa, B, seed, panes) {
   const fy = fa - gb, fh = plan.fh, ou = plan.outer, inn = plan.inner, n = ou.length >> 1, id = plan.id;
   // the rooms (LOOK): each surface drawn takes the values of the room it faces (src/buildings/house-rooms.js)
   const rg = LOOK && B.A ? roomsOf(plan, fy, fa, seed) : null, stOf = y => Math.max(0, Math.min(plan.floors - 1, Math.floor(y / fh + 0.01)));
@@ -92,7 +93,8 @@ function houseBody(plan, G, gb, b, fa, B, seed) {
     if (bottom) polyA(B, [P(s0, 0.06, y0), P(s1, 0.06, y0), P(s1, -WALL_T - 0.04, y0), P(s0, -WALL_T - 0.04, y0)], bottom, 0, 1, 0);
   };
   for (const w of plan.wins) {
-    const sm = (w.s0 + w.s1) / 2; use(stOf(w.y0 - fy), w.x1 + w.tx * sm - w.nx * (WALL_T + 0.35), w.z1 + w.tz * sm - w.nz * (WALL_T + 0.35), 'plain');
+    const sm = (w.s0 + w.s1) / 2, room = use(stOf(w.y0 - fy), w.x1 + w.tx * sm - w.nx * (WALL_T + 0.35), w.z1 + w.tz * sm - w.nz * (WALL_T + 0.35), 'plain');
+    if (panes) windowPane(panes, plan, w, room);
     reveal(w.x1, w.z1, w.tx, w.tz, w.nx, w.nz, w.s0, w.s1, w.y0, w.y1, SILL);
     // a landing window of a standard block straddles a slab: its edge behind the glass
     for (let f = 1; f < plan.floors; f++) { const y = fy + f * fh, a = Math.max(w.y0, y - plan.slab), e = Math.min(w.y1, y); if (e - a < 0.01) continue;
@@ -217,17 +219,23 @@ function lateInside(x, z, draw, gb = null) { draw.gbc = gb == null ? null : gbcO
    interiorMaterial). A speck of it is in the scene from the load on, so its programs (the shadow's too) are compiled with
    the city's (src/render/programs.js compiles what is visible), not at the first cell. */
 function finishInteriors(scene) {
-  SCENE = scene; MAT = interiorMaterial();
+  SCENE = scene; MAT = interiorMaterial(); GLASS = windowMaterial();
   const B = new GB(false, true), gbc = STATE.GBC; STATE.GBC = null; setRoom(B, null);
   polyA(B, [[0, -400, 0], [0.001, -400, 0], [0, -400, 0.001]], WHITE, 0, 1, 0); STATE.GBC = gbc;
   const m = B.mesh(MAT); m.frustumCulled = false; m.castShadow = true; m.userData.noProbe = true; scene.add(m);
+  const sample = new GB(true, true);
+  polyA(sample, [[0, -400, 0], [0.001, -400, 0], [0, -400, 0.001]], WHITE, 0, 1, 0);
+  const pane = sample.mesh(GLASS); pane.frustumCulled = false; m.add(pane);
 }
 /* A cell's mesh casts shadows: the sun comes into a room through its windows only (the facade facing the sun is not in
    the map: a facade shows its outer face only), the walls, the slabs and the partitions keep it out. */
 function buildCell(c) {
-  const B = new GB(false, true), gbc = STATE.GBC; LOOK = true;
-  try { for (const f of c.fns) { STATE.GBC = f.gbc || null; setRoom(B, null); f(B); } } finally { LOOK = false; STATE.GBC = gbc; }
+  const B = new GB(false, true), panes = new GB(true, true), gbc = STATE.GBC; LOOK = true;
+  try { for (const f of c.fns) { STATE.GBC = f.gbc || null; setRoom(B, null); f(B, panes); } } finally { LOOK = false; STATE.GBC = gbc; }
   const m = B.mesh(MAT); if (!m) return; m.castShadow = true; m.receiveShadow = true; m.userData.noProbe = true; m.visible = false; SCENE.add(m); c.m = m;
+  // A single transparent draw per cell. It follows the opaque mesh's visibility and never casts shadows.
+  const glass = panes.mesh(GLASS);
+  if (glass) { glass.userData.noProbe = true; m.add(glass); }
 }
 // the cells within NEAR of the eye (x, z; y its height over the ground) are drawn; within BUILD built (one a call, but
 // all at once within NEAR: a window never shows a house empty), past DROP freed
@@ -236,7 +244,7 @@ function interiorLod(x, z, y) {
   for (const c of LIST) {
     const dx = Math.max(c.x0 - x, 0, x - c.x0 - CELL), dz = Math.max(c.z0 - z, 0, z - c.z0 - CELL), d = Math.hypot(dx, dz, y * 0.5);
     if (!c.m && !c.none && (d < NEAR || (d < BUILD && !one))) { one = d >= NEAR || one; buildCell(c); if (!c.m) c.none = true; }
-    if (c.m && d > DROP) { SCENE.remove(c.m); c.m.geometry.dispose(); c.m = null; continue; }
+    if (c.m && d > DROP) { SCENE.remove(c.m); c.m.traverse(m => m.geometry.dispose()); c.m = null; continue; }
     if (c.m) { const v = d < NEAR; if (c.m.visible !== v) { c.m.visible = v; STATE.shadowDirty = true; } }
   }
 }
