@@ -33,7 +33,7 @@ function cellOf(x, z) { const i = Math.floor(x / CELL), j = Math.floor(z / CELL)
 const PLASTER = ['#efe9dc', '#e6ddc8', '#dfe5e0', '#e9dcd2', '#dde3ea', '#f2efe6', '#d9e3d3'].map(hb), CEIL_C = hb('#f4f2ec'), REVEAL = hb('#e8e4da'), SILL = hb('#f6f5f1');
 const FLOORS = ['#a8794f', '#8f6a48', '#b58e62', '#9c8a74', '#7f6a58'].map(hb), STAIR_C = hb('#8a6440'), RAIL = hb('#5b4a3a'), LEAF = hb('#7a5536'), STEP_C = hb('#a8a49b');
 const CRATE = ['#9b7a4c', '#86683f', '#6f7a5a', '#7c8a96'].map(hb), SHELF = hb('#9aa0a4'), GOODS = ['#c8423a', '#e0b23a', '#3d7fb8', '#5aa05a', '#e8e2d0', '#8a5a9a', '#d7763a'].map(hb);
-const TERRAZZO = hb('#a9a59b'), LAMP = hb('#f3efe0');
+const TERRAZZO = hb('#a9a59b'), LAMP = hb('#f3efe0'), WHITE = hb('#e9e7e1');
 
 // the solid parts of the band [y0, y1] of a wall [0, L] round the rectangular holes [s0, s1, y0, y1]: quads [s0, s1, y0, y1]
 // (split besides at the points of extra: where the wall passes from one room to the next)

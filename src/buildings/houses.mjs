@@ -217,8 +217,8 @@ function housePlans(B, dec, holesOf, rowOf = null, fp = footprints(B, dec)) {
     // that gate, as wide and as high as it is drawn
     const gateOf = (e, k) => { if (!indus || e.blank || cellCol(arow, sd, k, 0, shop) !== 3) return null; const cw = e.L / e.cnt; return arow === 6 ? { w: cw * 200 / S, ht: Math.min(fh * 216 / S, fh - 0.3) } : { w: cw * 176 / S, ht: Math.min(fh * 210 / S, fh - 0.3) }; };
     const tryDoor = (e, k) => {
-      const g = gateOf(e, k), cw = e.L / e.cnt, s = (k + 0.5) * cw, W = g ? g.w : Math.min(DOOR.w, 2 * Math.min(s, e.L - s) - 1.0);
-      if (W < 1.35) return false;
+      const g = gateOf(e, k), cw = e.L / e.cnt, s = (k + 0.5) * cw, W = g ? g.w : Math.min(DOOR.w, 2 * Math.min(s, e.L - s) - 1.1);
+      if (W < 1.15) return false;
       const x = e.x1 + e.tx * s, z = e.z1 + e.tz * s;
       for (const [a, d] of [[0, 0.8], [0, 2.5], [-W / 2, 1.2], [W / 2, 1.2]]) { const px = x + e.tx * a + e.nx * d, pz = z + e.tz * a + e.nz * d; if (other(id, px, pz) || pip(px, pz, outer)) return false; }
       for (const a of [-W / 2 - 0.1, 0, W / 2 + 0.1]) if (!pip(x + e.tx * a - e.nx * (WALL_T + 0.7), z + e.tz * a - e.nz * (WALL_T + 0.7), inner)) return false;
@@ -233,15 +233,24 @@ function housePlans(B, dec, holesOf, rowOf = null, fp = footprints(B, dec)) {
       const nEnt = cage ? Math.max(1, Math.round(2 * ob.a / 26)) : Math.max(1, Math.min(4, Math.round(Math.sqrt(A) / 15))), gap = cage ? Math.max(10, 1.2 * ob.a / nEnt) : 8;
       // the cage: from the door across to the first outer wall behind it (in a wing of an L or a U, its own depth): [v at
       // the door, v at the far end], or null where that is too shallow for a flight and its landings
-      const cageIn = (du, sd) => { let far = -sd * ob.b;
-        for (const s of [-1, 0, 1]) { const u = du + s * (CAGE_W + 0.1), A = toXZ(ob, u, sd * (ob.b + 0.3)), B = toXZ(ob, u, -sd * (ob.b + 0.3)), pc = inRoom(inner, A, B)[0]; if (!pc || pc[0] > 0.6 / (2 * ob.b + 0.6)) return null;
-          const v = sd * (ob.b + 0.3) - sd * (2 * ob.b + 0.6) * pc[1]; if (sd * v > sd * far) far = v; }
-        return Math.abs(sd * ob.b - far) >= runB(fh) + 2 * MIN_LANDING ? [sd * ob.b, far] : null; };
+      const cageIn = (du, dv) => {
+        const sd = Math.sign(dv), front = Math.abs(dv) - WALL_T, len = 2 * ob.b + 0.6;
+        let near = front, far = -ob.b;
+        for (const s of [-1, 0, 1]) {
+          const u = du + s * (CAGE_W + 0.06), A = toXZ(ob, u, sd * (ob.b + 0.3)), B = toXZ(ob, u, -sd * (ob.b + 0.3));
+          const pc = inRoom(inner, A, B).find(([t0, t1]) => ob.b + 0.3 - len * t0 >= front - 0.8 && ob.b + 0.3 - len * t1 < front);
+          if (!pc) return null;
+          near = Math.min(near, ob.b + 0.3 - len * pc[0]);
+          far = Math.max(far, ob.b + 0.3 - len * pc[1]);
+        }
+        return near - far >= runB(fh) + 2 * MIN_LANDING ? [sd * near, sd * far] : null;
+      };
       // a workshop of several storeys: its cages behind plain doors, its gates (below) into the hall of its ground floor
       const pick = gates => { for (const c of cands) {
         if (doors.length >= nEnt) break; if (!gates && cage && gateOf(c.e, c.k)) continue; if (!tryDoor(c.e, c.k)) continue;
-        const d = doors[doors.length - 1], [du, dv] = toUV(ob, d.x, d.z); if (cage) d.cv = cageIn(du, dv > 0 ? 1 : -1);
-        if (cage ? Math.abs(du) + CAGE_W + 0.6 > ob.a || !d.cv || doors.slice(0, -1).some(q => Math.abs(toUV(ob, q.x, q.z)[0] - du) < gap) : doors.slice(0, -1).some(q => Math.hypot(q.x - d.x, q.z - d.z) < gap)) doors.pop();
+        const d = doors[doors.length - 1], [du, dv] = toUV(ob, d.x, d.z);
+        if (cage && dv * (d.nz * ob.ux - d.nx * ob.uz) > 0) d.cv = cageIn(du, dv);
+        if (cage ? Math.abs(du) + CAGE_W + 0.4 > ob.a || !d.cv || doors.slice(0, -1).some(q => Math.abs(toUV(ob, q.x, q.z)[0] - du) < gap) : doors.slice(0, -1).some(q => Math.hypot(q.x - d.x, q.z - d.z) < gap)) doors.pop();
       } };
       if (cage) {   // prefer a full room beside the stairs over a sliver at the end of the house
         const roomy = ({ e, k }) => {
@@ -343,10 +352,11 @@ function furnish(id, o, inner, doors, wins, floors, fh, block, hall = false, ind
   // short outside walls. In a notched house also try positions inside the wings.
   let stair = null, ST = null;
   if (floors === 2 && (!block || doors.every(d => d.cv === false))) {
-    const run = fh / RISE;
+    const run = Math.min(fh / RISE, 2 * a - 2.35);
     const vertices = [];
     for (let i = 0; i < inner.length; i += 2) vertices.push(toUV(o, inner[i], inner[i + 1]));
     for (const search of [false, true]) {
+      if (run < fh / 0.9) break;
       for (let t = 0; t < 8; t++) {
         const al = t < 4, A = al ? a : b, Bt = al ? b : a, M = al ? (s, w) => [s, w] : (s, w) => [w, s];
         const ss = (t & 1 ? -1 : 1) * (R(1) < 0.5 ? 1 : -1), st = (t & 2 ? -1 : 1) * (R(2) < 0.5 ? 1 : -1);
@@ -356,7 +366,7 @@ function furnish(id, o, inner, doors, wins, floors, fh, block, hall = false, ind
         for (let off = 0.08; off <= (search ? Bt : 0.08); off += 0.55) {
           const t0 = st * (Bt - off), t1 = t0 - st * STAIR_W;
           for (let shift = 0; shift <= (search ? 2 * A - run - 2 * pad : 0); shift += 0.55) {
-            const sh = ss * (A - pad - shift), sl = sh - ss * run;
+            const sh = ss * (A - pad - shift - (search ? 0.075 : 0)), sl = sh - ss * run;
             const land = box2(sl - ss * pad, sh + ss * pad, t0, t1), q = box2(sl, sh, t0, t1);
             if (nearDoor(q, 1.15) || !inside([land[0] + 0.04, land[1] + 0.04, land[2] - 0.04, land[3] - 0.04])) continue;
             if (vertices.some(([u, v]) => u > land[0] && u < land[2] && v > land[1] && v < land[3])) continue;
@@ -408,7 +418,7 @@ function furnish(id, o, inner, doors, wins, floors, fh, block, hall = false, ind
     if (cor && !spine) taken.push([-a, cor[0] - 0.1, a, cor[1] + 0.1]);
     for (const c of cd) {
       const { d, di, du, sd, vn, vfar } = c, depth = Math.abs(vfar - vn);
-      let vf = depth < need + 3.5 ? vfar : vn - sd * need;
+      let vf = depth < need + 4.5 ? vfar : vn - sd * need;
       if (cor && !spine && reach(c, cor) <= depth) vf = sd > 0 ? cor[1] : cor[0];
       d.cv = [vn, vf];
       const vc = (vn + vf) / 2, v0 = Math.min(vn, vf), v1 = Math.max(vn, vf);
