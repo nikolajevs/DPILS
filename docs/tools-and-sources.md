@@ -8,7 +8,6 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
-| Codex | `codex/hollow-space-b8d4` | Просторные планы полых домов, проходимость и коллизии | `src/buildings/house*`, `buildings.js`, `wh-floor.js`, `warehouse*`, `series*`, движение игрока, `src/core/seg-grid.mjs`, `server/world.mjs`, тесты, `docs/city-streets.md` |
 
 ## Автономный цикл улучшений
 

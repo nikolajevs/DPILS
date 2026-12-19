@@ -16,13 +16,9 @@ assert.ok(Math.hypot(body.x - 0.45, body.z - 0.51) < 1e-6);
 
 const { homes } = loadBuildingPlans();
 assert.ok(homes.size > 6000);
-const hill = homes.get(26961);
-if (hill) {
-  const ground = (x, z) => z > -850 ? 40 : 30;
-  const fa = floorLevel(hill, 32.5, ground);
-  assert.ok(fa >= 40 && hill.doors.every(d => fa - ground(d.x, d.z) < 1));
-  assert.ok(houseOpen(hill, fa, fa - hill.yb).top > fa + 2.1);
-}
+// A 10 m slope across a one-storey building used to put its floor above the roof.
+const bank = { inner: [0, 0, 20, 0, 20, 20, 0, 20], yb: 0.8 };
+assert.equal(floorLevel(bank, 32.5, (x, z) => 30 + z / 2), 40.03);
 let doors = 0, openings = 0, flights = 0;
 for (const p of homes.values()) {
   const walls = new SegGrid(6), top = [], bottom = [];

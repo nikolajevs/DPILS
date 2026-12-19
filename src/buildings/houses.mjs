@@ -302,9 +302,10 @@ function housePlans(B, dec, holesOf, rowOf = null, fp = footprints(B, dec), obst
       return false;
     };
     const tryDoor = (e, k, fallback = false) => {
-      // The bank here drops 10 m across a single-storey hall. Only the
-      // uphill frontage has ground at the floor level.
-      if (id === 26961 && rec[7][0] === 21758 && rec[7][1] === -8632 && (e.i < 28 || e.i > 31)) return false;
+      // The bank drops 10 m across this hall. A retaining wall runs along
+      // the uphill frontage, leaving a clear approach only at either end.
+      if (id === 26961 && rec[7][0] === 21758 && rec[7][1] === -8632 &&
+          !(e.i === 28 && k === 0 || e.i === 32 && k === e.cnt - 1)) return false;
       const g = gateOf(e, k), cw = e.L / e.cnt, s = (k + 0.5) * cw, W = g ? g.w : Math.min(DOOR.w, 2 * Math.min(s, e.L - s) - 1.1);
       if (W < 1.15) return false;
       const x = e.x1 + e.tx * s, z = e.z1 + e.tz * s;
@@ -352,23 +353,29 @@ function housePlans(B, dec, holesOf, rowOf = null, fp = footprints(B, dec), obst
         return [sd * near, sd * far];
       };
       // a workshop of several storeys: its cages behind plain doors, its gates (below) into the hall of its ground floor
-      const pick = ({ gates = true, fallback = false, compact = false, standalone = false, offset = 0 } = {}) => { for (const c of cands) {
-        if (doors.length >= nEnt) break;
-        if (cage && (Math.abs(-ob.uz * c.e.nx + ob.ux * c.e.nz) < 0.9 || (!gates && gateOf(c.e, c.k)))) continue;
-        if (!tryDoor(c.e, c.k, fallback)) continue;
-        const d = doors[doors.length - 1], [u, dv] = toUV(ob, d.x, d.z);
-        if (standalone) { d.cv = false; break; }
-        const du = u + offset;
-        if (offset) d.cageU = du;
-        if (cage && dv * (d.nz * ob.ux - d.nx * ob.uz) > 0) d.cv = cageIn(du, dv, compact);
-        if (d.cv && !fallback) {
-          const [vn, far] = d.cv, sd = Math.sign(vn - far), depth = Math.min(Math.abs(vn - far), runB(fh) + 2 * LANDING + 4.5);
-          for (let t = 0.6; t < depth && d.cv; t += 0.6) for (const s of [-1, 1]) {
-            if (other(id, ...toXZ(ob, du + s * CAGE_W / 2, vn - sd * t))) d.cv = null;
+      const pick = ({ gates = true, fallback = false, compact = false, standalone = false, offset = 0 } = {}) => {
+        for (const c of cands) {
+          if (doors.length >= nEnt) break;
+          if (cage && (Math.abs(-ob.uz * c.e.nx + ob.ux * c.e.nz) < 0.9 || (!gates && gateOf(c.e, c.k)))) continue;
+          if (!tryDoor(c.e, c.k, fallback)) continue;
+          const d = doors[doors.length - 1], [u, dv] = toUV(ob, d.x, d.z);
+          if (standalone) { d.cv = false; break; }
+          const du = u + offset;
+          if (offset) d.cageU = du;
+          if (cage && dv * (d.nz * ob.ux - d.nx * ob.uz) > 0) d.cv = cageIn(du, dv, compact);
+          if (d.cv && !fallback) {
+            const [vn, far] = d.cv, sd = Math.sign(vn - far), depth = Math.min(Math.abs(vn - far), runB(fh) + 2 * LANDING + 4.5);
+            for (let t = 0.6; t < depth && d.cv; t += 0.6) for (const s of [-1, 1]) {
+              if (other(id, ...toXZ(ob, du + s * CAGE_W / 2, vn - sd * t))) d.cv = null;
+            }
           }
+          const prior = doors.slice(0, -1);
+          const tooClose = cage
+            ? prior.some(q => Math.abs(toUV(ob, q.x, q.z)[0] - du) < gap)
+            : prior.some(q => Math.hypot(q.x - d.x, q.z - d.z) < gap);
+          if (tooClose || (cage && (!d.cv || Math.abs(du) + CAGE_W + 0.4 > ob.a))) doors.pop();
         }
-        if (cage ? Math.abs(du) + CAGE_W + 0.4 > ob.a || !d.cv || doors.slice(0, -1).some(q => Math.abs(toUV(ob, q.x, q.z)[0] - du) < gap) : doors.slice(0, -1).some(q => Math.hypot(q.x - d.x, q.z - d.z) < gap)) doors.pop();
-      } };
+      };
       if (cage) {   // prefer a full room beside the stairs over a sliver at the end of the house
         const roomy = ({ e, k }) => {
           const s = (k + 0.5) * e.L / e.cnt;
@@ -642,22 +649,22 @@ function furnish(id, o, inner, doors, wins, floors, fh, block, hall = false, ind
     // Clip to each wing of an L or U separately. Omit a partition which would
     // seal a narrow wing or cut through a landing or the entrance to a hall.
     for (const [p0, p1] of inRoom(inner, P(S0), P(S1))) {
-    const s0 = S0 + (S1 - S0) * p0 - (p0 > 0 ? 0.05 : 0), s1 = S0 + (S1 - S0) * p1 + (p1 < 1 ? 0.05 : 0); if (s1 - s0 < 0.4) continue;
-    const span = along ? [w.u0, s0, w.u0, s1] : [s0, w.v0, s1, w.v0];
-    if (w.dc != null && (s1 - s0 < DW + 1.2 || nearDoor(span, 1.4) || (ST && overlap(span, ST.land, 0.5)))) continue;
-    const c = w.dc == null ? null : w.dc > s0 + dw + 0.45 && w.dc < s1 - dw - 0.45 ? w.dc : (s0 + s1) / 2;
-    if (c != null) {
-      const opening = along ? [w.u0 - 1.8, c - dw - 0.4, w.u0 + 1.8, c + dw + 0.4] : [c - dw - 0.4, w.v0 - 1.8, c + dw + 0.4, w.v0 + 1.8];
-      if (!inside(opening)) continue;
-      taken.push(opening);
-    }
-    for (let f = w.f0; f < floors; f++) {
-      const y0 = f * fh, y1 = f === floors - 1 ? floors * fh - 0.2 : (f + 1) * fh - SLAB;
-      for (const [p0, p1, z0] of c == null ? [[s0, s1, y0]] : [[s0, c - dw, y0], [c + dw, s1, y0], [c - dw, c + dw, y0 + DOOR.h]]) {
-        if (p1 - p0 < 0.05 || z0 >= y1) continue; const [cx, cz] = P((p0 + p1) / 2);
-        parts.push({ cx, cz, ux: ax, uz: az, ha: (p1 - p0) / 2, hb: 0.06, y0: z0, y1, door: z0 > y0, cg: w.cg });
+      const s0 = S0 + (S1 - S0) * p0 - (p0 > 0 ? 0.05 : 0), s1 = S0 + (S1 - S0) * p1 + (p1 < 1 ? 0.05 : 0); if (s1 - s0 < 0.4) continue;
+      const span = along ? [w.u0, s0, w.u0, s1] : [s0, w.v0, s1, w.v0];
+      if (w.dc != null && (s1 - s0 < DW + 1.2 || nearDoor(span, 1.4) || (ST && overlap(span, ST.land, 0.5)))) continue;
+      const c = w.dc == null ? null : w.dc > s0 + dw + 0.45 && w.dc < s1 - dw - 0.45 ? w.dc : (s0 + s1) / 2;
+      if (c != null) {
+        const opening = along ? [w.u0 - 1.8, c - dw - 0.4, w.u0 + 1.8, c + dw + 0.4] : [c - dw - 0.4, w.v0 - 1.8, c + dw + 0.4, w.v0 + 1.8];
+        if (!inside(opening)) continue;
+        taken.push(opening);
       }
-    }
+      for (let f = w.f0; f < floors; f++) {
+        const y0 = f * fh, y1 = f === floors - 1 ? floors * fh - 0.2 : (f + 1) * fh - SLAB;
+        for (const [p0, p1, z0] of c == null ? [[s0, s1, y0]] : [[s0, c - dw, y0], [c + dw, s1, y0], [c - dw, c + dw, y0 + DOOR.h]]) {
+          if (p1 - p0 < 0.05 || z0 >= y1) continue; const [cx, cz] = P((p0 + p1) / 2);
+          parts.push({ cx, cz, ux: ax, uz: az, ha: (p1 - p0) / 2, hb: 0.06, y0: z0, y1, door: z0 > y0, cg: w.cg });
+        }
+      }
     }
     taken.push(along ? [w.u0 - 0.06, S0, w.u0 + 0.06, S1] : [S0, w.v0 - 0.06, S1, w.v0 + 0.06]);
   }
