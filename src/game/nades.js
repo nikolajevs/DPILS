@@ -218,6 +218,26 @@ const FIRE_TEX = paint(2, (i, x, y, out) => {
   const e = clamp((R - r) / 0.45), I = clamp(e * e * (0.35 + 0.65 * lump) + Math.max(0, 1 - r / 0.3) * 0.5);
   out[0] = 0.55 + 0.45 * I; out[1] = I;
 });
+// the napalm's flame: two tongues (a round burning root at the bottom of the quad, a body that narrows and sways, the
+// tip torn into licks; white-hot down the middle of the root), a low sheet of short tongues for the burning carpet, a glow
+const FLAME_TEX = paint(2, (i, x, y, out) => {
+  const v = (1 - y) / 2;   // 0 at the root (the bottom of the quad), 1 at the tip
+  if (i === 3) { const r = Math.hypot(x, y); out[0] = 1; out[1] = Math.exp(-r * r * 5) * clamp((1 - r) * 4); return; }
+  if (i === 2) {   // the carpet: a low sheet of fire, a row of short tongues off one burning base
+    const ph = 0.5 + 0.5 * Math.cos(x * 10 + 6 * fbm(x * 1.5 + 3, 0.5, 29)), top = (0.32 + 0.4 * ph * (0.55 + 0.45 * fbm(x * 3 + 1, 1.7, 31))) * (1 - x * x * 0.6);
+    const wob = (fbm(x * 4 + 7, v * 3, 37) - 0.5) * 0.2 * v, e = clamp((top - v + wob) / 0.3) * clamp((1 - Math.abs(x)) / 0.25) * clamp((v - 0.02) / 0.1);
+    out[0] = 0.5 + 0.5 * clamp(1.15 - v / top); out[1] = e * (0.85 + 0.15 * fbm(x * 6, v * 6, 41)); return;
+  }
+  // a tongue of flame: a round burning root, a body that narrows and sways, a tip torn into two or three licks
+  const s = i * 31 + 5, cx = (fbm(v * 2.2 + s, s * 0.3, s + 1) - 0.5) * 1.1 * v * v, vb = 0.22, W = 0.82;
+  let w = v < vb ? W * Math.sqrt(Math.max(0, 1 - ((vb - v) / vb) ** 2)) : W * (1 - (v - vb) / (1 - vb)) ** 0.5;
+  w *= 0.82 + 0.36 * fbm((x - cx) * 2.5 + s, v * 4 - s, s + 2);
+  const d = Math.abs(x - cx) / Math.max(w, 1e-3);
+  let a = clamp((1 - d) / (0.3 + 0.35 * v));
+  if (v > 0.5) { const lick = fbm((x - cx) * 3 + s * 2, v * 2 - s, s + 7); a *= clamp((lick - (v - 0.5) * 1.2) / 0.2 + 0.55); }   // the tip tears into licks
+  const core = Math.exp(-(((x - cx) / (0.45 * Math.max(w, 0.05))) ** 2)) * (1 - v) ** 0.7;
+  out[0] = 0.58 + 0.42 * clamp(core * 1.25 + (1 - v) * 0.15); out[1] = a * (0.88 + 0.12 * fbm(x * 7 + s, v * 7, s + 9));
+});
 // the scorch: black soot at the heart, grey ash towards a ragged rim, rays of soot thrown out past it
 const SCORCH_TEX = paint(1, (i, x, y, out) => {
   const r = Math.hypot(x, y), ca = r ? x / r : 1, sa = r ? y / r : 0;
@@ -273,7 +293,7 @@ const SMOKE = cloud(bentQuad(), smokeMat, 900, 1), FIRE = cloud(new THREE.PlaneG
 const TYRE = cloud(bentQuad(), smokeMat, 420, 1);   // the smoke of the cars' tyres and the dust off their wheels (vehicles.js): the same lit puffs, a pool of their own so a drift takes nothing from a smoke screen
 // the napalm's carpet of flame: ordinary blending, not additive — added light washes out on a sunlit street, while
 // solid flame quads read by day as well as by night; the additive FIRE on top of them gives the bloom its glow
-const flameMat = particleMat(new THREE.MeshBasicMaterial({ map: FIRE_TEX, transparent: true, depthWrite: false, fog: false }), 'nade-flame');
+const flameMat = particleMat(new THREE.MeshBasicMaterial({ map: FLAME_TEX, transparent: true, depthWrite: false, fog: false }), 'nade-flame');
 const FLAME = cloud(new THREE.PlaneGeometry(1, 1), flameMat, 760, 2);
 const WHITE = [1, 1, 1];
 // a particle: where it is and flies, how long it lives, its size from s0 to s1 (grow: how soon it gets there), its turn and spin,
@@ -588,17 +608,18 @@ function tickFire(z, dt) {
     const k = fireHeat(c, ms);
     if (!k) { if (c.was) { c.was = false; smoulder(c); } continue; }
     if (!c.doused) c.was = true; sum += k; sx += c.x * k; sy += c.y * k; sz += c.z * k; LIT.push(c);
-    const tall = (0.7 + 0.65 * c.w) * (0.45 + 0.55 * k);   // the heart burns higher, and a cell catching or dying lower
-    c.acc += (5.5 + 4.5 * c.w) * k * dt;
-    while (c.acc >= 1) {   // the tongues: yellow at the root, deep orange as they lick up and tear off
-      c.acc--; const a = rnd(0, 6.283), r = Math.sqrt(Math.random()) * 0.65, x = c.x + Math.cos(a) * r, zz = c.z + Math.sin(a) * r;
-      emit(FLAME, { x, y: c.y + 0.05, z: zz, vx: rnd(-0.25, 0.25), vy: rnd(0.8, 1.8) * tall, vz: rnd(-0.25, 0.25), drag: 1.5, rise: 0.8, wind: 0.35, life: rnd(0.45, 0.85), s0: rnd(0.35, 0.55), s1: rnd(1, 1.6) * tall, sy: rnd(1.6, 2.3), grow: 1.6, roll: rnd(-0.22, 0.22), spin: rnd(-0.5, 0.5), c0: [1.55, 1.05, 0.4], c1: [1.15, 0.33, 0.05], op: 1, fin: 0.05, fout: 0.45, floor: c.y, frame: (Math.random() * 2) | 0 });
+    const tall = (0.45 + 1.05 * c.w) * (0.45 + 0.55 * k);   // the heart burns higher, and a cell catching or dying lower
+    c.acc += (2.4 + 2 * c.w) * k * dt;
+    while (c.acc >= 1) {   // the tongues: rooted in the burning filler, they grow up out of it, sway and tear off at the tip —
+      // white-yellow at the root, deep orange at the licks; big enough to merge into one body of fire, not a spray of sparks
+      c.acc--; const a = rnd(0, 6.283), r = Math.sqrt(Math.random()) * 0.6, x = c.x + Math.cos(a) * r, zz = c.z + Math.sin(a) * r;
+      emit(FLAME, { x, y: c.y, z: zz, vx: rnd(-0.12, 0.12), vy: rnd(0.25, 0.6) * tall, vz: rnd(-0.12, 0.12), drag: 1.5, rise: 0.35, wind: 0.25, life: rnd(0.7, 1.1), s0: rnd(0.95, 1.25), s1: rnd(1.3, 2.3) * tall, sy: rnd(1.05, 1.6), grow: 1.4, roll: rnd(-0.1, 0.1), spin: rnd(-0.12, 0.12), c0: [1.65, 0.86, 0.2], c1: [1.3, 0.3, 0.04], op: 0.92, fin: 0.08, fout: 0.5, floor: c.y, frame: (Math.random() * 2) | 0 });
       if (Math.random() < 0.2) emit(FIRE, { x, y: c.y + 0.4, z: zz, vy: rnd(1, 2), life: rnd(0.2, 0.4), s0: rnd(0.5, 0.9), s1: rnd(1, 1.6), grow: 2, c0: [2.5, 1.2, 0.4], c1: [1.2, 0.4, 0.1], op: 0.5, fout: 0.3, frame: 2 });   // the glow the bloom takes
     }
-    c.acc2 += 3 * k * dt;
-    while (c.acc2 >= 1) {   // the carpet: low wide flame lying over the burning filler between the tongues, and its glow
+    c.acc2 += 2.5 * k * dt;
+    while (c.acc2 >= 1) {   // the carpet: a low sheet of short tongues lying over the burning filler between the big ones, and its glow
       c.acc2--; const a = rnd(0, 6.283), r = Math.sqrt(Math.random()) * 0.5;
-      emit(FLAME, { x: c.x + Math.cos(a) * r, y: c.y + 0.1, z: c.z + Math.sin(a) * r, vy: rnd(0.2, 0.5), drag: 2, rise: 0.3, life: rnd(0.5, 0.8), s0: rnd(0.8, 1.1), s1: rnd(1.4, 1.9) * (0.6 + 0.4 * k), sy: rnd(0.55, 0.75), grow: 2, roll: rnd(-0.3, 0.3), spin: rnd(-0.3, 0.3), c0: [1.5, 0.92, 0.32], c1: [1.1, 0.4, 0.08], op: 0.85, fin: 0.08, fout: 0.4, floor: c.y, frame: (Math.random() * 2) | 0 });
+      emit(FLAME, { x: c.x + Math.cos(a) * r, y: c.y, z: c.z + Math.sin(a) * r, vy: rnd(0.05, 0.2), drag: 2, rise: 0.1, life: rnd(0.7, 1.1), s0: rnd(1.5, 1.8), s1: rnd(2.1, 2.6) * (0.6 + 0.4 * k), sy: rnd(0.5, 0.6), grow: 2, roll: rnd(-0.05, 0.05), spin: 0, c0: [1.65, 0.85, 0.18], c1: [1.3, 0.34, 0.05], op: 0.95, fin: 0.08, fout: 0.45, floor: c.y, frame: 2 });
       if (Math.random() < 0.4) emit(FIRE, { x: c.x + rnd(-0.3, 0.3), y: c.y + 0.15, z: c.z + rnd(-0.3, 0.3), life: rnd(0.5, 0.8), s0: 1.3, s1: 1.8, grow: 1, c0: [1.4, 0.5, 0.12], c1: [0.9, 0.25, 0.05], op: 0.3, fin: 0.15, fout: 0.4, frame: 2 });   // the ground glowing under the flames
     }
   }
@@ -664,7 +685,7 @@ function burnBodies(list, dt, spared) {
     s.acc += 24 * f * dt;
     while (s.acc >= 1) {
       s.acc--; const a = rnd(0, 6.283), r = rnd(0.05, 0.24), hy = rnd(0.05, s.h * 0.85);
-      emit(FLAME, { x: s.x + Math.cos(a) * r, y: s.y + hy, z: s.z + Math.sin(a) * r, vy: rnd(1.2, 2.4), drag: 1.5, life: rnd(0.3, 0.5), s0: rnd(0.18, 0.28), s1: rnd(0.45, 0.75) * (1.1 - 0.5 * hy / s.h), sy: rnd(1.4, 1.9), grow: 2, roll: rnd(-0.25, 0.25), spin: rnd(-0.6, 0.6), c0: [1.5, 0.98, 0.36], c1: [1.1, 0.3, 0.04], op: 0.95, fin: 0.05, fout: 0.4, frame: (Math.random() * 2) | 0 });
+      emit(FLAME, { x: s.x + Math.cos(a) * r, y: s.y + hy, z: s.z + Math.sin(a) * r, vy: rnd(0.8, 1.6), drag: 1.5, life: rnd(0.3, 0.5), s0: rnd(0.22, 0.32), s1: rnd(0.5, 0.8) * (1.1 - 0.5 * hy / s.h), sy: rnd(1.3, 1.6), grow: 2, roll: rnd(-0.12, 0.12), spin: rnd(-0.3, 0.3), c0: [1.5, 0.98, 0.36], c1: [1.1, 0.3, 0.04], op: 0.95, fin: 0.05, fout: 0.4, frame: (Math.random() * 2) | 0 });
       if (Math.random() < 0.22) emit(FIRE, { x: s.x, y: s.y + hy, z: s.z, vy: rnd(0.8, 1.6), life: rnd(0.2, 0.35), s0: 0.5, s1: 0.9, grow: 2, c0: [2.4, 1.1, 0.35], c1: [1.1, 0.35, 0.08], op: 0.45, fout: 0.3, frame: 2 });
     }
     if (Math.random() < 3 * f * dt) emit(SMOKE, { x: s.x, y: s.y + s.h, z: s.z, vy: rnd(1, 1.8), drag: 1.2, rise: 1.2, wind: 0.8, life: rnd(1.5, 2.5), s0: 0.3, s1: rnd(1, 1.6), grow: 2.2, roll: rnd(0, 6.28), spin: rnd(-0.5, 0.5), c0: SOOT0, c1: SOOT1, op: 0.4, fin: 0.1, fout: 0.35, frame: (Math.random() * 3) | 0 });
