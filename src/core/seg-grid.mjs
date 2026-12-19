@@ -19,6 +19,18 @@ class SegGrid {
       }
     }
   }
+  // All contacts returned by near() refer to the SAME starting centre. Only correct the
+  // remaining penetration along each normal, even if a jamb or a grid cell repeats it.
+  pushOut(body, radius, blocks) {
+    const { x, z } = body;
+    this.near(x, z, radius + 0.06, (id, d, px, pz) => {   // include the half thickness of partitions
+      const reach = radius + this.s[id * 6 + 4];
+      if (d >= reach || d < 1e-5 || !blocks(id, px, pz)) return;
+      const nx = (x - px) / d, nz = (z - pz) / d;
+      const depth = reach - ((body.x - px) * nx + (body.z - pz) * nz);
+      if (depth > 0) { body.x += nx * depth; body.z += nz * depth; }
+    });
+  }
 }
 
 export { SegGrid };

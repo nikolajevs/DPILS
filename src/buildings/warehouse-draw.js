@@ -1,8 +1,7 @@
 import { box, polyA } from '../core/geometry.js';
-import { hb, obb, offsetRing, pip, rnd, sh, triangulate } from '../core/util.js';
+import { hb, obb, offsetRing, rnd, sh, triangulate } from '../core/util.js';
 import { ROUGH } from '../world/palette.js';
 import { COL } from '../world/data.js';
-import { terrainH, TERR } from '../world/terrain.js';
 import { flatRoof, wallQuad } from './walls.js';
 import { wallTopSet } from './roofs.js';
 import { WALL_T, edgeGaps, hallWalls, solidParts, whOpen } from './warehouses.mjs';
@@ -17,15 +16,6 @@ import { lateInside } from './house-draw.js';
 
 const WALL_IN = [hb('#b9bcb8'), hb('#c9c3b4'), hb('#a9b3b0')], DADO = [hb('#5f6e69'), hb('#6a6458'), hb('#4f5f6e')], FLOOR = hb('#b8ad9b'), CEIL_C = hb('#eef0f2'), STEEL = hb('#5b6166'), LAMP = hb('#fbf8ee'), LINE_Y = hb('#d9b02a'), GUARD = hb('#e0b326'), DARK = hb('#2c2c2a'), REVEAL = hb('#8e8c86'), SHUTTER = hb('#8d9295');
 const BLUE = hb('#3a6ea5'), GREY_C = hb('#7d8288'), RACK = hb('#2f5d8a'), BEAM = hb('#c8642a'), CARGO = [hb('#b08a5a'), hb('#c4a06c'), hb('#d9d6cc'), hb('#8f6f47')], WOOD = hb('#9a7448'), PALLET = hb('#a88a5c'), SACK = hb('#d2cbb6');
-
-// the floor of the hall: the highest ground inside (on the ring and on a 3 m grid), absolute, never under gb + 0.06
-function floorLevel(plan, gb) {
-  if (!TERR.on) return 0.06;
-  const r = plan.inner; let hi = -1e9, x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9;
-  for (let i = 0; i < r.length; i += 2) { hi = Math.max(hi, terrainH(r[i], r[i + 1])); x0 = Math.min(x0, r[i]); x1 = Math.max(x1, r[i]); z0 = Math.min(z0, r[i + 1]); z1 = Math.max(z1, r[i + 1]); }
-  for (let x = x0 + 1.5; x < x1; x += 3) for (let z = z0 + 1.5; z < z1; z += 3) if (pip(x, z, r)) hi = Math.max(hi, terrainH(x, z));
-  return Math.max(hi + 0.03, gb + 0.06);
-}
 
 // the walking collision of the hall instead of its plain outline (in the house's range of COL: roofSet tops it)
 function hallCollision(plan) { for (const w of hallWalls(plan)) COL.add(w[0], w[1], w[2], w[3], 0, 0); }
@@ -131,4 +121,4 @@ function hallInside(plan, B, fy, yc) {
   }
 }
 
-export { drawHall, floorLevel, hallCollision };
+export { drawHall, hallCollision };
