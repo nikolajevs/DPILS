@@ -63,11 +63,12 @@ body { margin: 0; background: var(--page); color: var(--ink); font-family: var(-
 .mini-compass span { position: relative; min-width: 17px; box-sizing: border-box; padding: 0 3px; border-radius: 5px; background: rgba(16, 20, 26, .8); color: #fff; text-align: center; font: 600 12px/17px var(--f-body); }
 .mini-compass .diagonal { font-size: 10px; line-height: 15px; }
 .mini-compass .raid { background: #c52e24; box-shadow: 0 0 0 1.5px #fff, 0 0 9px 3px rgba(220, 40, 24, .8); }
-.mini-compass .raid::after {
-  content: ""; position: absolute; top: 50%; left: 50%; width: 12px; height: 7px;
+.mini-compass .raid::before, .mini-compass .raid::after {
+  content: ""; position: absolute; top: 50%; left: 50%; width: 14px; height: 9px;
   transform: translate(-50%, -50%) rotate(var(--bearing)) translateY(16px);
-  background: #e23729; clip-path: polygon(0 0, 100% 0, 50% 100%);
+  background: #fff; clip-path: polygon(0 0, 100% 0, 50% 100%);
 }
+.mini-compass .raid::after { width: 10px; height: 6px; background: #e23729; }
 @media (max-width: 800px), (max-height: 500px) and (pointer: coarse) {
   .mini-compass .diagonal:not(.raid) { display: none; }
   .mini-compass span { min-width: 15px; font-size: 11px; line-height: 15px; }
