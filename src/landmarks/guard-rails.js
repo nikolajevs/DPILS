@@ -1,42 +1,77 @@
 import { wallSegment } from '../buildings/roofs.js';
-import { lmBar } from './helpers.js';
-import { terrainH } from '../world/terrain.js';
-import { polyA } from '../core/geometry.js';
+import { box, polyA } from '../core/geometry.js';
+import { STATE } from '../core/state.js';
 import { hb, sh } from '../core/util.js';
+import { GUARD_RAILS, RAIL_RADIUS, guardRailPosts } from '../world/guard-rails.mjs';
+import { terrainH } from '../world/terrain.js';
 
-/* ---- Steel guard rails along the streets (not in OSM: placed by Mapillary and Google Street View, June 2026) ----
-   Daugavas iela along the Daugava: W-beams on posts on both sides of the road, by the river along the verge and on the
-   other side along the grass in front of the houses, from 18. novembra iela to where the road forks before the Unity
-   bridge (the lower road under the bridge has its own rail, src/world/underpass.js); and on the dam north of the bridge
-   from the junction ramps to the end of the dam. The lines run 5.95 m off the axis of the road in the city data
-   (half width 5.5 m), just behind the kerb. f: the side the beam faces, along the normal (-dz, dx) of the line: towards
-   the road. Flat x, z. The same beam as in the cutting of Latgales iela (src/landmarks/junction.js). */
-const GUARD_RAILS = [
-  // Daugavas iela, 18. novembra iela → the fork before the Unity bridge: the river side, the side of the houses
-  { f: 1, p: [-1240.4, 1909.7, -1248.6, 1907.5, -1257.8, 1904.5, -1265.5, 1901.9, -1273.1, 1898.1, -1280.3, 1894.4, -1287.5, 1890.8, -1294.7, 1887.2, -1301.9, 1883.5, -1309.0, 1879.9, -1316.2, 1876.2, -1323.4, 1872.6, -1330.6, 1869.0, -1337.8, 1865.3, -1345.0, 1861.7, -1352.2, 1858.1, -1359.4, 1854.4, -1366.6, 1850.8, -1373.8, 1847.1, -1382.6, 1842.8, -1391.6, 1838.7, -1400.6, 1834.6, -1409.7, 1830.5, -1418.7, 1826.4, -1427.7, 1822.3, -1436.8, 1818.6, -1444.3, 1815.7, -1451.7, 1812.7, -1459.2, 1809.7, -1466.7, 1806.7, -1474.2, 1803.8, -1481.6, 1800.8, -1490.8, 1797.2, -1500.0, 1793.6, -1509.3, 1790.1, -1518.5, 1786.5, -1527.7, 1782.9, -1531.4, 1781.5] },
-  { f: -1, p: [-1238.2, 1898.0, -1246.7, 1895.6, -1255.8, 1892.6, -1264.1, 1889.3, -1271.3, 1885.6, -1278.5, 1882.0, -1285.7, 1878.4, -1292.9, 1874.7, -1300.1, 1871.1, -1307.3, 1867.4, -1314.5, 1863.8, -1321.7, 1860.2, -1328.9, 1856.5, -1336.0, 1852.9, -1343.2, 1849.3, -1350.4, 1845.6, -1357.6, 1842.0, -1364.8, 1838.3, -1372.0, 1834.7, -1379.5, 1831.1, -1388.5, 1827.1, -1397.5, 1823.0, -1406.6, 1818.9, -1415.6, 1814.8, -1424.8, 1810.6, -1432.4, 1807.6, -1439.8, 1804.6, -1447.3, 1801.6, -1454.8, 1798.7, -1462.3, 1795.7, -1469.8, 1792.7, -1477.2, 1789.7, -1484.7, 1786.8, -1493.9, 1783.2, -1503.1, 1779.7, -1512.3, 1776.1, -1521.5, 1772.5, -1527.1, 1770.4] },
-  // Daugavas iela on the dam north of the bridge, from the junction ramps to its end: the west side, the east side
-  { f: 1, p: [-2117.2, 1483.6, -2123.2, 1478.0, -2129.2, 1472.4, -2135.3, 1466.1, -2140.7, 1459.9, -2146.2, 1453.6, -2151.8, 1447.2, -2157.5, 1439.2, -2163.2, 1431.4, -2167.7, 1424.7, -2173.0, 1416.4, -2178.2, 1408.2, -2182.5, 1401.4, -2186.6, 1394.1, -2190.7, 1386.8, -2194.7, 1379.5, -2199.2, 1370.9, -2203.5, 1362.3, -2207.1, 1355.0, -2210.5, 1347.6, -2213.9, 1340.2, -2217.3, 1332.8, -2220.8, 1324.9, -2223.6, 1317.3, -2226.3, 1309.7, -2229.1, 1302.1, -2231.9, 1294.2, -2234.6, 1284.9, -2237.3, 1275.6, -2240.1, 1266.2, -2242.1, 1258.2, -2244.1, 1250.2, -2246.0, 1242.3, -2248.0, 1234.3, -2249.9, 1226.4, -2251.7, 1218.4, -2253.5, 1210.6, -2255.2, 1202.7, -2257.0, 1194.9, -2258.7, 1187.0, -2260.5, 1179.1, -2262.0, 1171.1, -2263.5, 1163.2, -2265.0, 1155.2, -2266.5, 1147.3, -2268.1, 1139.3, -2269.4, 1131.4, -2271.0, 1121.5, -2272.6, 1111.7, -2274.3, 1101.8, -2275.9, 1092.0, -2277.5, 1082.1, -2278.6, 1073.9, -2279.5, 1065.9, -2280.4, 1057.9, -2281.3, 1049.9, -2282.2, 1041.9, -2283.1, 1034.0, -2283.9, 1025.8, -2284.6, 1017.8, -2285.3, 1009.8, -2286.0, 1001.7, -2286.7, 993.7, -2287.4, 985.7, -2288.1, 977.6, -2288.8, 969.6, -2289.5, 961.6, -2290.2, 953.6, -2291.0, 945.5, -2291.5, 937.2, -2291.9, 929.0, -2292.4, 920.9, -2292.9, 912.7, -2293.3, 904.5, -2293.7, 896.3, -2294.0, 888.3, -2294.3, 880.2, -2294.6, 872.2, -2294.9, 864.2, -2295.1, 856.1, -2295.4, 848.1, -2295.7, 840.1, -2296.0, 832.0, -2296.1, 830.0] },
-  { f: -1, p: [-2109.1, 1474.9, -2115.1, 1469.3, -2121.1, 1463.7, -2127.7, 1456.7, -2133.1, 1450.5, -2138.5, 1444.3, -2144.5, 1436.9, -2150.2, 1429.1, -2155.7, 1421.5, -2160.8, 1413.4, -2166.1, 1405.1, -2171.3, 1396.9, -2176.2, 1388.3, -2180.3, 1381.0, -2184.3, 1373.9, -2188.6, 1365.4, -2193.0, 1356.9, -2197.2, 1348.2, -2200.6, 1340.8, -2204.0, 1333.4, -2207.4, 1326.0, -2211.0, 1317.1, -2213.8, 1309.5, -2216.5, 1301.9, -2219.3, 1294.3, -2222.1, 1285.3, -2224.8, 1275.9, -2227.5, 1266.6, -2230.1, 1257.3, -2232.0, 1249.4, -2234.0, 1241.4, -2235.9, 1233.5, -2237.9, 1225.6, -2240.1, 1215.8, -2241.9, 1208.0, -2243.6, 1200.1, -2245.4, 1192.3, -2247.1, 1184.4, -2249.2, 1174.8, -2250.7, 1166.9, -2252.2, 1159.0, -2253.7, 1151.1, -2255.2, 1143.1, -2257.0, 1133.4, -2258.6, 1123.5, -2260.3, 1113.7, -2261.9, 1103.8, -2263.5, 1094.0, -2265.2, 1084.1, -2266.5, 1074.5, -2267.4, 1066.6, -2268.3, 1058.6, -2269.2, 1050.6, -2270.1, 1042.6, -2271.0, 1034.6, -2272.0, 1024.8, -2272.7, 1016.7, -2273.4, 1008.7, -2274.1, 1000.7, -2274.9, 992.7, -2275.6, 984.6, -2276.3, 976.6, -2277.0, 968.6, -2277.7, 960.5, -2278.4, 952.5, -2279.1, 944.5, -2279.7, 934.5, -2280.2, 926.3, -2280.6, 918.2, -2281.1, 910.0, -2281.5, 901.8, -2281.9, 891.9, -2282.2, 883.8, -2282.5, 875.8, -2282.8, 867.8, -2283.1, 859.7, -2283.4, 851.7, -2283.7, 843.7, -2284.0, 835.6, -2284.2, 829.6] },
-];
-const W = [[0.02, 0.45], [0.09, 0.53], [0.04, 0.615], [0.09, 0.70], [0.02, 0.78]];   // the W across: out from the posts, height
-function resample(p, st) { const o = [p[0], p[1]];
-  for (let i = 0; i < p.length - 2; i += 2) { const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], n = Math.max(1, Math.round(Math.hypot(dx, dz) / st)); for (let k = 1; k <= n; k++) o.push(p[i] + dx * k / n, p[i + 1] + dz * k / n); }
-  return o; }
-/* Heights above the ground under each vertex (no height compensation: the builders lay them on the terrain); posts
-   every 4 m; a collision line along each rail, up to 0.85 m above the ground, so walkers, bullets and cars stop at it. */
-function lmGuardRails(K) {
-  const G = K.plain, STEEL = hb('#aeb2b4'), POST = hb('#7f8487'), B = 0.08;   // B: the kerb the line stands behind
-  for (const R of GUARD_RAILS) { const p = resample(R.p, 4), n = p.length >> 1;
-    for (let i = 0; i < n - 1; i++) { const x0 = p[2 * i], z0 = p[2 * i + 1], x1 = p[2 * i + 2], z1 = p[2 * i + 3], L = Math.hypot(x1 - x0, z1 - z0); if (L < 0.05) continue;
-      const nx = -(z1 - z0) / L * R.f, nz = (x1 - x0) / L * R.f;
-      const o = (k, x, z) => [x + nx * (0.1 + W[k][0]), B + W[k][1], z + nz * (0.1 + W[k][0])];
-      for (let k = 0; k < W.length - 1; k++) { const q = [o(k, x0, z0), o(k, x1, z1), o(k + 1, x1, z1), o(k + 1, x0, z0)];
-        polyA(G, q, sh(STEEL, k % 2 ? 0.86 : 1), nx, k % 2 ? 0.4 : -0.4, nz); polyA(G, q, sh(STEEL, 0.62), -nx, 0, -nz); }
-      lmBar(G, [x0, B - 0.1, z0], [x0, B + 0.74, z0], 0.12, POST); if (i === n - 2) lmBar(G, [x1, B - 0.1, z1], [x1, B + 0.74, z1], 0.12, POST);
-      wallSegment(x0, z0, x1, z1, 0.2, Math.max(terrainH(x0, z0), terrainH(x1, z1)) + B + 0.8);
-    }
+// W-beam section in metres toward the road and above grade.
+const W = [[0.12, 0.53], [0.19, 0.61], [0.14, 0.695], [0.19, 0.78], [0.12, 0.86]];
+const STEEL = hb('#b4bbbe'), POST = hb('#858d92'), BRACKET = hb('#626b70');
+const RED = hb('#ef392a'), WHITE = hb('#fcfaf0');
+
+function beam(G, a, b, nx, nz) {
+  for (let k = 1; k < W.length; k++) {
+    const face = [a[k - 1], b[k - 1], b[k], a[k]];
+    polyA(G, face, k % 2 ? sh(STEEL, 0.86) : STEEL, nx, 0, nz);
+    polyA(G, face, sh(STEEL, 0.7), -nx, 0, -nz);
   }
+}
+
+// Roll the end of the sheet back around the last post, flattening the folds on the bend.
+function terminal(G, section, x, z, y, nx, nz, tx, tz) {
+  let prev = section;
+  for (let i = 1; i <= 8; i++) {
+    const angle = Math.PI * i / 8, c = Math.cos(angle), s = Math.sin(angle);
+    const dx = nx * c + tx * s, dz = nz * c + tz * s;
+    const next = W.map(([d, h]) => {
+      const r = 0.16 + (d - 0.16) * Math.max(0, 1 - i / 3);
+      return [x + dx * r, y + h, z + dz * r];
+    });
+    beam(G, prev, next, dx, dz);
+    prev = next;
+  }
+}
+
+function lmGuardRails(K) {
+  const G = K.plain, saved = STATE.GBC;
+  STATE.GBC = (x, y, z) => -terrainH(x, z);   // absolute heights, including the collision tops
+  try {
+    for (const rail of GUARD_RAILS) {
+      const posts = guardRailPosts(rail), last = posts.length - 1;
+      const ground = posts.map(([x, z]) => terrainH(x, z));
+      let prev, prevY;
+      for (let i = 0; i <= last; i++) {
+        const [x, z] = posts[i], a = Math.max(0, i - 1), b = Math.min(last, i + 1);
+        // Share one section at every joint. The beam follows the grade without kinks at bumps in the paving.
+        const dx = posts[b][0] - posts[a][0], dz = posts[b][1] - posts[a][1], len = Math.hypot(dx, dz);
+        const tx = dx / len, tz = dz / len, nx = -tz * rail.f, nz = tx * rail.f;
+        const y = (ground[a] + 2 * ground[i] + ground[b]) / 4;
+        const section = W.map(([d, h]) => [x + nx * d, y + h, z + nz * d]);
+        if (i) {
+          beam(G, prev, section, nx, nz);
+          wallSegment(...posts[i - 1], x, z, RAIL_RADIUS, Math.max(prevY, y) + W[W.length - 1][1]);
+        }
+        // The bracket connects the post to the central fold, with its bolt facing traffic.
+        box(G, x, z, tx, tz, 0.055, 0.06, ground[i] - 0.08, y + 0.8, POST);
+        box(G, x + nx * 0.1, z + nz * 0.1, tx, tz, 0.052, 0.055, y + 0.65, y + 0.74, BRACKET);
+        box(G, x + nx * 0.16, z + nz * 0.16, tx, tz, 0.018, 0.012, y + 0.677, y + 0.713, STEEL);
+        const end = i === 0 || i === last;
+        if (end) terminal(G, section, x, z, y, nx, nz, i ? tx : -tx, i ? tz : -tz);
+        if (end || (i % 5 === 0 && last - i > 2)) {
+          // A marker on the cap. A driver sees red on the right, white on the left.
+          box(G, x, z, tx, tz, 0.045, 0.055, y + 0.79, y + 0.98, BRACKET);
+          for (const side of [-1, 1]) {
+            const point = (d, h) => [x + nx * d + tx * side * 0.046, y + h, z + nz * d + tz * side * 0.046];
+            polyA(G, [point(-0.044, 0.865), point(0.044, 0.865), point(0.044, 0.97), point(-0.044, 0.97)],
+              side === rail.f ? RED : WHITE, side * tx, 0, side * tz);
+          }
+        }
+        prev = section;
+        prevY = y;
+      }
+    }
+  } finally { STATE.GBC = saved; }
 }
 
 export { GUARD_RAILS, lmGuardRails };

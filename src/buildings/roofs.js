@@ -72,6 +72,7 @@ function roofSet(bid, r, gb, c0, c1, rings, plant) {
     const q = [P(-1, -1), P(1, -1), P(1, 1), P(-1, 1)], s0 = COL.s.length / 6;
     for (let i = 0; i < 4; i++) { const a = q[i], e = q[(i + 1) % 4]; COL.add(a[0], a[1], e[0], e[1], 0, 0); }
     wallTopSet(s0, COL.s.length / 6, p.y1 + gb);
+    for (let c = s0; c < COL.s.length / 6; c++) wallBottomSet(c, R.lo);   // it stands on the roof: a hollow house's rooms and stairs under it are free
   }
 }
 // the highest roof under (x, z) that is not above the feet at alt (absolute), or −Infinity: the body stands on it

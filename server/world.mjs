@@ -16,6 +16,7 @@ import { CAGE_W, LANDING, houseOpen, housePlans, houseWalls } from '../src/build
 import { darbaOf } from '../src/buildings/darba-houses.mjs';
 import { GATE, gatePlan } from '../src/landmarks/fence-gates.mjs';
 import { SegGrid } from '../src/core/seg-grid.mjs';
+import { GUARD_RAILS, RAIL_RADIUS, guardRailPosts } from '../src/world/guard-rails.mjs';
 import { detailAt, detailTiles, terrainDetail, terrainHeights } from '../src/world/terrain-code.mjs';
 import { waterAtRaster, waterRaster } from '../src/world/water-mask.mjs';
 import { bedDepth, shoreDist, shoreGrid } from '../src/world/water-depth.mjs';
@@ -96,6 +97,17 @@ export function loadWorld() {
       } }
     return false;
   }
+  // the roof over (x, z): the absolute height of the top of the house whose outline holds the point (a courtyard and a
+  // passage are open; a canopy on posts does not count), null under the open sky. The drones of the «Горячие небеса»
+  // (drones.mjs) keep above it and tell a body in a room from one in the street by it
+  function roofOver(x, z) {
+    const l = grid.get(cell(x, z)); if (!l) return null; let top = null;
+    for (const b of l) {
+      const bb = b.bb; if (x < bb[0] || x > bb[2] || z < bb[1] || z > bb[3] || b.base > 0 || !pip(x, z, b.ring) || (b.holes && b.holes.some(h => pip(x, z, h)))) continue;
+      const y = b.wh ? b.wh.top : ground(x, z) + b.top; if (top == null || y > top) top = y;
+    }
+    return top;
+  }
   // the floor a body stands on at (x, z): the ground, or the floor of a hall or the ground floor of a home over it
   function floorAt(x, z) {
     const g = ground(x, z);
@@ -172,6 +184,11 @@ export function loadWorld() {
   // rain barrels, kennels, compost boxes, each a capsule along its long side, and the posts of the clotheslines. The
   // beds and the gravel drives are walked over. Bullets pass them, as they pass the fences.
   const yard = new SegGrid(20);
+  // Keep bots and spawns clear of the beams along Daugavas, including the space between posts.
+  for (const rail of GUARD_RAILS) {
+    const posts = guardRailPosts(rail);
+    for (let i = 1; i < posts.length; i++) yard.add(...posts[i - 1], ...posts[i], RAIL_RADIUS, 0);
+  }
   let yards = 0;
   for (const [kind, x, z, hd, a, b] of glob('gardens.js', 'GARDENS') || []) {
     const ang = hd / 1800 * Math.PI, ux = Math.cos(ang), uz = Math.sin(ang);
@@ -207,5 +224,5 @@ export function loadWorld() {
   console.log(`world: ${B.length} buildings (${nHoles} courtyards and passages open, ${halls.size} hollow warehouses, ${homes.size} hollow homes), ${wpolys.length} waters, ${q.length} ground points${D ? ` and ${D.n} tiles of 1 m detail` : ''}, ${foliage.count} crowns, ${foliage.hedges} hedges, ${foliage.areas} green areas, ${ladders.length} ladders, ${yards} yard things, ${trunks} trunks, ${poles} poles, ${Date.now() - t0} ms`);
   // open water a bot may swim (bots.mjs): not a house, not a hall's wall
   const swimmable = (x, z) => waterAt(x, z) && !buildingAt(x, z);
-  return { ...phys, walkable, swimmable, wallCross, navDoors, stairPosts, halls: plans.size, ground, floorAt, buildingAt, water, waterAt, waterDepth, foliage, ladders, count: B.length };
+  return { ...phys, walkable, swimmable, wallCross, navDoors, stairPosts, halls: plans.size, ground, floorAt, roofOver, buildingAt, water, waterAt, waterDepth, foliage, ladders, count: B.length };
 }

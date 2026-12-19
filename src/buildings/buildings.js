@@ -17,7 +17,7 @@ import { frontOf, frontsDone } from './fronts.js';
 import { addMirrorWall } from '../render/mirror.js';
 import { addHoledCollision, passageHolesOf } from './passages.js';
 import { footprintHoles } from './passage-holes.mjs';
-import { edgeGaps, footprints, solidParts, warehousePlans } from './warehouses.mjs';
+import { edgeGaps, footprints, pip, solidParts, warehousePlans } from './warehouses.mjs';
 import { housePlans } from './houses.mjs';
 import { drawHouse, finishInteriors } from './house-draw.js';
 import { drawHall, floorLevel, hallCollision } from './warehouse-draw.js';
@@ -217,7 +217,18 @@ function building(id, late = null) {
         if (!gaps) wallQuad(G.fac, x1 - nx * wo, z1 - nz * wo, x2 - nx * wo, z2 - nz * wo, yb, h + ext, nx, nz, tint, 0, U, 0, V, arow, seed, wf);
         else {   // a hall: the wall round its openings, the lintel over each (the facade's grid runs on across them)
           const tx = (x2 - x1) / L, tz = (z2 - z1) / L, X = s => x1 + tx * s - nx * wo, Z = s => z1 + tz * s - nz * wo, vy = y => V * (y - yb) / (h + ext - yb);
-          for (const [s0, s1] of solidParts(gaps, L)) wallQuad(G.fac, X(s0), Z(s0), X(s1), Z(s1), yb, h + ext, nx, nz, tint, U * s0 / L, U * s1 / L, 0, V, arow, seed, wf);
+          // a home's door: the whole cell of the facade round it on the ground storey a plain wall (the window the grid has
+          // there would show round the opening)
+          const cells = hall.house ? gaps.map(q => { const c = Math.floor(U * (q.s0 + q.s1) / 2 / L); return [c * L / U, (c + 1) * L / U]; }) : [], y2c = Math.min(h + ext, yb + fh);
+          for (const [s0, s1] of solidParts(gaps, L)) {
+            let cuts = [[s0, s1, false]];
+            for (const [a, e] of cells) cuts = cuts.flatMap(([p, q, d]) => d || e <= p || a >= q ? [[p, q, d]] : [[p, Math.max(p, a), false], [Math.max(p, a), Math.min(q, e), true], [Math.min(q, e), q, false]].filter(c => c[1] - c[0] > 1e-3));
+            for (const [p, q, d] of cuts) {
+              if (!d) { wallQuad(G.fac, X(p), Z(p), X(q), Z(q), yb, h + ext, nx, nz, tint, U * p / L, U * q / L, 0, V, arow, seed, wf); continue; }
+              wallQuad(G.fac, X(p), Z(p), X(q), Z(q), yb, y2c, nx, nz, tint, U * p / L, U * q / L, 0, vy(y2c), arow, seed, wf | 2);
+              if (h + ext > y2c) wallQuad(G.fac, X(p), Z(p), X(q), Z(q), y2c, h + ext, nx, nz, tint, U * p / L, U * q / L, vy(y2c), V, arow, seed, wf);
+            }
+          }
           for (const q of gaps) {   // over a home's door a plain wall up to the next storey, not the rest of a window
             const y2 = hall.house ? Math.min(h + ext, yb + fh) : q.top;
             if (y2 > q.top) wallQuad(G.fac, X(q.s0), Z(q.s0), X(q.s1), Z(q.s1), q.top, y2, nx, nz, tint, U * q.s0 / L, U * q.s1 / L, vy(q.top), vy(y2), arow, seed, wf | 2);
@@ -297,7 +308,9 @@ function building(id, late = null) {
       const rm = mat === 5 || mat === 0 ? mat : 5;   // a flat roof is roll roofing or concrete: tiles, slate or sheet tagged on one take the colour of the rolls too
       flatRoof(G.roof, rings, h + (parapet ? 0.05 : 0), rm === mat || worship || DH?.roof ? roofTint : pick(ROOFPAL[5], id, 2), rm, seed);
       if (parapet) { const q = offsetRing(outer, -0.25), pc = sh(tint, 0.82); vband(G.plain, q, h, h + 0.6, pc, -1); band(G.plain, outer, q, h + 0.6, hb('#8e8b85'), false); }
-      if (floors >= 5 && !small) { const oo = o || obb(outer); if (oo) for (let k = 0; k < (oo.a > 30 ? 2 : 1); k++) { const t = oo.a > 30 ? (k ? 0.35 : -0.35) * oo.a : 0; box(D.plain, oo.cx + oo.ux * t, oo.cz + oo.uz * t, oo.ux, oo.uz, 2.2, 1.6, h, h + 2.4, hb('#a29f97')); plant.push({ cx: oo.cx + oo.ux * t, cz: oo.cz + oo.uz * t, ux: oo.ux, uz: oo.uz, ha: 2.2, hb: 1.6, y1: h + 2.4 }); } }
+      if (floors >= 5 && !small) { const oo = o || obb(outer); if (oo) for (let k = 0; k < (oo.a > 30 ? 2 : 1); k++) { const t = oo.a > 30 ? (k ? 0.35 : -0.35) * oo.a : 0;
+        if (![[-1, -1], [1, -1], [1, 1], [-1, 1]].every(([a, e]) => pip(oo.cx + oo.ux * (t + a * 2.2) - oo.uz * e * 1.6, oo.cz + oo.uz * (t + a * 2.2) + oo.ux * e * 1.6, outer))) continue;   // on the roof (not over the yard of an L or a block in steps)
+        box(D.plain, oo.cx + oo.ux * t, oo.cz + oo.uz * t, oo.ux, oo.uz, 2.2, 1.6, h, h + 2.4, hb('#a29f97')); plant.push({ cx: oo.cx + oo.ux * t, cz: oo.cz + oo.uz * t, ux: oo.ux, uz: oo.uz, ha: 2.2, hb: 1.6, y1: h + 2.4 }); } }
       walk = { k: 0, y: h + (parapet ? 0.05 : 0), wt: h + (parapet ? 0.6 : 0) };
     }
     if (worship && o && !late) church(G.plain, STATE.goldGB, style, o, h, o.b * tanp, tint, name);

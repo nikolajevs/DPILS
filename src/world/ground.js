@@ -7,6 +7,8 @@ import { groundMaterial } from '../render/materials.js';
 import { detailTex } from '../render/textures.js';
 import { PATCHES, TERR, densify, inPatch, subTrisPaused, terrainH, waterLevel } from './terrain.js';
 import { CUT, cutFloor, cutInward, cutTouches } from './cutting.js';
+import { VB, vbP } from './bridge-vienibas.js';
+import { UP } from './underpass.js';
 import { RING_AREAS } from './roundabouts.js';
 import { scene } from '../render/renderer.js';
 import { due, pause, rest } from '../core/pause.js';
@@ -205,6 +207,16 @@ async function terrainDepth(dip) {
       if (touchesWater(x, z, x + s, z + s) || inPatch(x, z, x + s, z + s)) continue;
       const k = j * nx + i, tw = q[k] - q[k + 1] - q[k + nx] + q[k + nx + 1] > 0; cell(top, k, tw);
     }
+  }
+  // On the level seat at the end of Vienības tilts the deck fascia and the box are
+  // closer to the asphalt than TOP_CLEAR. Bring the depth grid up to the joint and
+  // taper it back below the regular grid so that its edge casts no dark band.
+  if (UP.ok) {
+    const seat = (s, d) => {
+      const [x, , z] = vbP(VB.L + s, d, 0);
+      return [x, UP.D1 - terrainH(x, z) - 0.02 - s * 0.1, z];
+    };
+    polyA(top, [seat(0, -VB.HW), seat(0, VB.HW), seat(4, VB.HW), seat(4, -VB.HW)], C0, 0, 1, 0);
   }
   /* A fine patch that lays out the bed of its water (bed: the pond of Olimpiskais centrs) has a top grid of its own, a
      1 m lattice tc under the ground itself rather than under the chords of the base ground (with no street lowering it

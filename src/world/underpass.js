@@ -112,7 +112,10 @@ function upPatch() {
     const x = x0 + i * PS, z = z0 + j * PS, H = terrainH(x, z), [s, dd] = upLocal(x, z), [sb, db] = vbLocal(x, z), adb = Math.abs(db);
     // the end of the bridge on the level of the junction, north of the street, fading out 25 m past it and 10 m beside it
     const wp = sb >= UP.gap[1] - 0.5 && sb <= VB.L + 25 && adb <= VB.HW + 12 ? (sb <= VB.L + 6 ? 1 : 1 - fss((sb - VB.L - 6) / 19)) * (adb <= VB.HW + 3 ? 1 : 1 - fss((adb - VB.HW - 3) / 10)) : 0;
-    const He = H + Math.max(0, UP.D1 - H) * wp;
+    // At the deck joint the west edge of the fork rises above the deck. Bring the high
+    // side down to the same seat as the low side, fading back to the bank outside the span.
+    const seat = wp && H > UP.D1 ? 1 - fss(Math.max(sb - VB.L, adb - VB.HW, 0) / 6) : wp;
+    const He = H + (UP.D1 - H) * seat;
     const wE = s <= 0 || s >= UP.L ? 0 : fss(Math.min(s, UP.L - s) / 10) * upW(s), hs = upH(s), under = (sb > VB.L - 40 && sb < VB.L + 0.5 && adb <= VB.HW + 0.5) || (sb >= UP.gap[1] - 0.5 && sb <= VB.L + 15 && adb <= VB.HW + WING);
     // (the end of the bridge and the start of the ramps beyond it keep the level of the junction up to the wall of the box:
     // the gabion and its slope had cut it by up to a metre just past the end of the deck, which then stood in the air)
@@ -214,10 +217,10 @@ function lmUnderpass(K) {
     polyA(G, [[A[0], y, A[2]], [B[0], y, B[2]], [c1[0], y, c1[2]], [c0[0], y, c0[2]]], CONC2, 0, -1, 0);
   }
   // the end of the bridge rests on the box: the top of its wall carries on at the level of the junction under the end of
-  // the deck. The 1 m patch cannot hold the step of 5 m at the wall, the ground under the last metre of the deck fell
+  // the deck. The height grid cannot hold the step of 5 m at the wall, the ground under the last metre of the deck fell
   // with it, and from the junction one looked under the end of the deck into the street below ("a see-through approach")
   { const wd = VB.HW - 0.05, y0 = upDeck(g1) - 0.06, y1 = upDeck(VB.L) - 0.06;
-    polyA(G, [deckP(g1, -wd, y0), deckP(g1, wd, y0), deckP(VB.L + 0.4, wd, y1), deckP(VB.L + 0.4, -wd, y1)], sh(CONC, 0.9), 0, 1, 0);
+    polyA(G, [deckP(g1, -wd, y0), deckP(g1, wd, y0), deckP(VB.L, wd, y1), deckP(VB.L, -wd, y1)], sh(CONC, 0.9), 0, 1, 0);
     polyA(G, [deckP(g1, -wd, upDeck(g1) - 1.1), deckP(g1, wd, upDeck(g1) - 1.1), deckP(g1, wd, y0), deckP(g1, -wd, y0)], sh(CONC, 0.97), -VB.T[0], 0, -VB.T[1]); }
   // the soffit 0.75 m under the deck, the face of the beam under the cornice on both sides, five precast beams between the edge beams
   for (let sb = g0; sb < g1 - 1e-6; sb += 1) { const s2 = Math.min(g1, sb + 1);

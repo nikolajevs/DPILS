@@ -18,13 +18,14 @@
    a roof, in a bunch, sitting still or gone behind cover — aimed by the launcher's own flight. */
 import { AMMO_BOX, FALL, GL, HIT, INV, NADE, NADE_STEP, NAPALM, SIEGE, SMOKE, ammoKey, bulletDrop, fireHeat, smokeCore, smokeDepth } from './combat.mjs';
 const NAMES = ['Андрис', 'Янис', 'Артур', 'Лиена', 'Виктор', 'Ольга', 'Эдгар', 'Дайна', 'Максим', 'Илзе', 'Роман', 'Кристап', 'Анна', 'Игорь', 'Мартиньш', 'Светлана'];
-// sigma: the aim error in radians — tuned for the small hitboxes (a torso half a metre wide, a head 0.36 m), so the
-// error is about half of what it was against the old metre-wide capsule; head: the share of shots aimed at the head
+// sigma: the aim error in radians — tuned for the small hitboxes (a torso 0.42 m wide, a head 0.26 m), so the
+// error is about half of what it was against the old metre-wide capsule; head: the share of shots aimed at the head —
+// cut by ~0.6 when a rifle headshot became lethal (combat.mjs: the heads at ~5× the body), so a bot kills as fast as before
 // notice: how quickly it takes in what it sees (SEE); gl: its will to fire the grenade launcher; roof: to climb onto one
 export const LEVELS = {
-  easy: { react: 0.75, sigma: 0.018, turn: 3.2, burst: [2, 3], pause: 0.9, sight: 70, nades: 0, head: 0.4, notice: 0.6, gl: 0, roof: 0.4 },
-  normal: { react: 0.4, sigma: 0.008, turn: 6, burst: [3, 5], pause: 0.55, sight: 100, nades: 0.003, head: 0.2, notice: 1, gl: 0.6, roof: 1 },
-  hard: { react: 0.2, sigma: 0.004, turn: 10, burst: [4, 8], pause: 0.3, sight: 130, nades: 0.006, head: 0.1, notice: 1.45, gl: 1, roof: 1.3 },
+  easy: { react: 0.75, sigma: 0.018, turn: 3.2, burst: [2, 3], pause: 0.9, sight: 70, nades: 0, head: 0.3, notice: 0.6, gl: 0, roof: 0.4 },
+  normal: { react: 0.4, sigma: 0.008, turn: 6, burst: [3, 5], pause: 0.55, sight: 100, nades: 0.003, head: 0.12, notice: 1, gl: 0.6, roof: 1 },
+  hard: { react: 0.2, sigma: 0.004, turn: 10, burst: [4, 8], pause: 0.3, sight: 130, nades: 0.006, head: 0.06, notice: 1.45, gl: 1, roof: 1.3 },
 };
 /* The noticing. aware (0…1, per enemy) grows while the bot sees him by rate = exposure · view · motion · light · notice /
    (base + perM · distance) a second and fades by forget a second when it does not; at 1 he is noticed (the target,
@@ -887,7 +888,7 @@ export function createBrain(g) {
     p.y = feet + p.eye;
     p.fallTop = b.lad && b.lad.ph !== 'go' ? p.y : Math.max(p.fallTop ?? p.y, p.y);
     if (landed > FALL.safe) g.fall(p, landed);
-    p.hist.push([now, p.x, p.y, p.z, p.eye, p.yaw]); while (p.hist.length > 2 && now - p.hist[0][0] > 1000) p.hist.shift();
+    p.hist.push([now, p.x, p.y, p.z, p.eye, p.yaw, p.pitch || 0]); while (p.hist.length > 2 && now - p.hist[0][0] > 1000) p.hist.shift();
     if (!engaged || now < b.react || Math.abs(dy) > 0.25) return;
     fight(p, q, dist, now, L);
   }

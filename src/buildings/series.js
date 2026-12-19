@@ -247,7 +247,7 @@ function serWing(T, o, fl, type, id, seed, opt) {
   let ring = new Float32Array([P(-1, -1, 0), P(1, -1, 0), P(1, 1, 0), P(-1, 1, 0)].flatMap(p => [p[0], p[2]])); if (area2(ring) < 0) ring = reversed(ring);
   const plinth = hb(type === 'p5' || mode === 2 ? '#8f8c86' : '#9a968f');
   if (hollow) for (const [s0, t0, s1, t1, nx, nz] of serEdges(join, cover)) {   // the plinth and its ledge open at the doors down to the porch
-    const n0 = ux * nx + vx * nz, n1 = uz * nx + vz * nz, cuts = [[s0, s1, yb]];
+    const n0 = ux * nx + vx * nz, n1 = uz * nx + vz * nz, cuts = [nx === 0 ? [s0, s1, yb] : [t0, t1, yb]];   // (along a side in u, along an end in v)
     if (nx === 0 && nz === ent) { cuts.length = 0; let s = -1; for (let k = 0; k < nSec; k++) { const c = -1 + (2 * k + 1) / nSec, h = dhw / a; cuts.push([s, c - h, yb], [c - h, c + h, est.hp]); s = c + h; } cuts.push([s, 1, yb]); }
     for (const [q0, q1, y] of cuts) { const A0 = nx === 0 ? P(q0, t0, 0) : P(s0, q0, 0), A1 = nx === 0 ? P(q1, t0, 0) : P(s0, q1, 0); wallStrip(G.plain, A0, A1, 0, y, plinth, n0, n1);
       if (y === yb) polyA(G.plain, [[A0[0], yb, A0[2]], [A1[0], yb, A1[2]], [A1[0] + n0 * 0.06, yb, A1[2] + n1 * 0.06], [A0[0] + n0 * 0.06, yb, A0[2] + n1 * 0.06]], hb('#a29e97'), 0, 1, 0); }

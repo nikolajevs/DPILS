@@ -12,7 +12,7 @@
       water floats with the water at its sills, fills, sinks no faster than a sinking car does and comes to rest on
       the bed; its engine is dead once the water is over the intake; a car lying under the water may be replaced by a
       new one beside its owner, a dry one may not. */
-import { CAR_SPEC, WATER_CAR, driveStep, bodyRay, carsOverlapY, pushOut, seatOf, inBody, exitSpots, groundPose, settleParkedCar, toWorld, waterStep, wheelSpots, wheelStroke } from '../server/vehicles.mjs';
+import { CAR_SPEC, WATER_CAR, applyImpulse, carImpulse, carVel, driveStep, bodyRay, carsOverlapY, pushOut, seatOf, inBody, exitSpots, groundPose, settleParkedCar, toWorld, waterStep, wheelSpots, wheelStroke } from '../server/vehicles.mjs';
 import { bedDepth, shoreDist, shoreGrid } from '../src/world/water-depth.mjs';
 import { W_CAR } from '../server/combat.mjs';
 import { createGame } from '../server/game.mjs';
@@ -89,7 +89,43 @@ const flat = { ground: () => 0 };
   const crash = (env, v = 15) => { const k = Object.assign(car(), { v }); let r = 0; for (let t = 0; t < 3; t += 1 / 60) { driveStep(k, { thr: 0 }, 1 / 60, env); if (Math.abs(k.r) > Math.abs(r)) r = k.r; } return { k, r }; };
   const square = crash(barrier(0)), offset = crash(barrier(0, -0.2));
   ok(Math.abs(square.r) < 0.05 && Math.abs(square.k.yaw) < 0.02 && Math.abs(square.k.v) < 3, 'a wall met flat stops the car straight', f2(square.r) + ' rad/s, yaw ' + f2(square.k.yaw) + ', ' + f2(square.k.v) + ' m/s');
-  ok(offset.r > 2 && offset.k.yaw > 0.5, 'a wall met with the left half of the nose spins the car round to the left', f2(offset.r) + ' rad/s, yaw ' + f2(offset.k.yaw));
+  ok(offset.r > 2 && offset.k.yaw > 0.3, 'a wall met with the left half of the nose spins the car round to the left', f2(offset.r) + ' rad/s, yaw ' + f2(offset.k.yaw));
+  // the car has weight: a corner met at 90 km/h turns it at most ~0.4 turn a second, not a whole turn and more
+  const hard = crash(barrier(0, -0.2), 25);
+  ok(Math.abs(hard.r) <= 2.61 && Math.abs(hard.k.yaw) < 1.2, 'a corner met at 90 km/h does not spin the car round and round', f2(hard.r) + ' rad/s, yaw ' + f2(hard.k.yaw));
+  // a spin dies away: sliding backwards (knocked round) and after a flight, not sped up by the slide's damping
+  const spun = (init, env, secs) => { const k = Object.assign(car(), init); let top = 0; for (let t = 0; t < secs; t += 1 / 60) { driveStep(k, { thr: 0 }, 1 / 60, env); top = Math.max(top, Math.abs(k.r)); } return { k, top }; };
+  const backwards = spun({ v: -12, vl: 3, r: 2 }, flat, 2.5), leap = spun({ v: 20, r: 4 }, { ground: (x, z) => (z < -5 ? -6 : 0) }, 3);
+  ok(backwards.top < 2.2 && Math.abs(backwards.k.r) < 0.3, 'a car sliding backwards and turning slows its turn, does not spin up', 'top ' + f2(backwards.top) + ', ' + f2(backwards.k.r) + ' rad/s');
+  // two cars meet: the knock shared by their masses, the momentum kept; the light VAZ flies off the UAZ, not the other way
+  const meet = (a, b) => {
+    const A = Object.assign(car(a), { v: 15 }), B = Object.assign(car(b), { z: -4.3 }), J = carImpulse(A, carVel(A), B, carVel(B), 0, -2.15, 0, 1);
+    applyImpulse(A, J.c); applyImpulse(B, J.o); return { A, B, J };
+  };
+  const light = meet('car_vaz2107', 'car_uaz469'), heavy = meet('car_uaz469', 'car_vaz2107'), mv = (k, c) => CAR_SPEC[k].mass * c.v;
+  ok(Math.abs(mv('car_vaz2107', light.A) + mv('car_uaz469', light.B) - CAR_SPEC.car_vaz2107.mass * 15) < 1e-6 && Math.abs(light.A.r) < 1e-9 && Math.abs(light.B.r) < 1e-9,
+    'a car rammed nose to tail takes the knock straight, the momentum kept', f2(light.A.v) + ' / ' + f2(light.B.v));
+  ok(heavy.B.v > light.B.v + 2 && heavy.A.v > light.A.v + 2 && light.B.v < 9, 'a UAZ shoves a VAZ harder than a VAZ shoves a UAZ, and keeps more of its own speed',
+    'VAZ→UAZ ' + f2(light.B.v) + ', UAZ→VAZ ' + f2(heavy.B.v));
+  ok(carImpulse(light.A, carVel(light.A), light.B, carVel(light.B), 0, -2.15, 0, 1) === null, 'two cars that already part are not knocked again');
+  // the surfaces: wet asphalt and setts grip less, the brakes stop the car later
+  const stopAt = env => { const k = Object.assign(car(), { v: 20 }); for (let t = 0; t < 10 && k.v > 0.1; t += 1 / 60) driveStep(k, { thr: -1 }, 1 / 60, env); return -k.z; };
+  const dryStop = stopAt({ ground: () => 0, road: () => 1 }), wetStop = stopAt({ ground: () => 0, road: () => 1, wet: () => 1 }), settStop = stopAt({ ground: () => 0, road: () => 2, wet: () => 1 });
+  ok(wetStop > dryStop * 1.2 && settStop > wetStop * 1.1, 'from 72 km/h the car stops later on wet asphalt and later still on wet setts', f2(dryStop) + ' / ' + f2(wetStop) + ' / ' + f2(settStop) + ' m');
+  // over on its side: sliding sideways onto a kerb at 43 km/h it trips, lies on its side, is turned back onto its wheels
+  const trip = (side, kind = 'car_vaz2107') => {
+    const env = { ground: (x) => (x > 3 ? 0.15 : 0), road: () => 1 }, k = Object.assign(car(kind), { v: 2, vl: -side });
+    let over = 0, tumbled = false; for (let t = 0; t < 9; t += 1 / 60) { driveStep(k, { thr: 0 }, 1 / 60, env); over = Math.max(over, Math.abs(k.roll)); tumbled ||= !!k.tumble; }
+    return { k, over, tumbled };
+  };
+  const slow = trip(6), fast = trip(12), tall = trip(12, "car_uaz469");
+  ok(!slow.tumbled && slow.over < 0.3, 'a car sliding sideways onto a kerb at 22 km/h rides it', f2(slow.over));
+  ok(fast.over > 1.2 && tall.over > 1.2 && !fast.k.tumble && !tall.k.tumble && Math.abs(fast.k.roll) < 0.05 && Math.abs(tall.k.roll) < 0.05 && Number.isFinite(fast.k.y),
+    'at 43 km/h it trips over onto its side, then stands on its wheels again', f2(fast.over) + " / " + f2(tall.over) + ', roll ' + f2(fast.k.roll));
+  const left = Object.assign(car(), { roll: 1.5, y: 0.4, wy: [0, 0, 0, 0], vy: 0, pitchRate: 0, rollRate: 0, ax: 0, ay: 0 });
+  for (let t = 0; t < 3 && !settleParkedCar(left, 0.1); t += 0.1);
+  ok(Math.abs(left.roll) < 0.01 && Number.isFinite(left.y) && Math.abs(left.y) < 0.01, 'a car left on its side is put back onto its wheels', f2(left.roll) + ' ' + f2(left.y));
+  ok(leap.top < 4.1 && Math.abs(leap.k.r) < 0.3, 'a car spinning off a ledge lands turning slower and stops', 'top ' + f2(leap.top) + ', ' + f2(leap.k.r) + ' rad/s');
   const glance = crash(barrier(1.25), 20);   // a wall 18° off the way
   ok(glance.k.yaw < -0.15 && Math.hypot(glance.k.v, glance.k.vl) > 6, 'a wall met at an angle glances the car off, nose away from it, with speed kept', 'yaw ' + f2(glance.k.yaw) + ', ' + f2(Math.hypot(glance.k.v, glance.k.vl)) + ' m/s');
   c = run(car(), { thr: 0.5 }, 4, { ground: (x, z) => (z < -10 ? 0.15 : 0) });
@@ -480,7 +516,9 @@ const seat = (g, c) => { c.handle = g.attach(c); return c; };
   const [dx, dy, dz] = seatOf(car0), aim = (ty) => { const v = [dx - 3, ty - 1.7, dz + 20.8], l = Math.hypot(...v); return [v[0] / l, v[1] / l, v[2] / l, +l.toFixed(2), a.id]; };
   const shoot = ty => { const n = C.all('hit').length; msg(C, { t: 'shoot', w: 0, rays: [aim(ty)] }); clock += 120; g.stepBullets(); return C.all('hit').length > n; };
   ok(!shoot(dy - 0.45) && a.hp === 100, 'the door stops a bullet at the driver\'s chest', String(a.hp));
-  ok(shoot(dy - 0.05) && a.hp < 100, 'the side window lets one through to his head', String(a.hp));
+  a.hp = 1000;   // a headshot kills now (combat.mjs: the heads ~5× the body): a tough driver, so the drive goes on
+  ok(shoot(dy - 0.05) && a.hp < 1000 && C.last('hit').head, 'the side window lets one through to his head', String(a.hp));
+  a.hp = 100;
   // out, and the car stays
   clock += 300; msg(A, { t: 'state', x: 0, y: 1.7, z: 0, yaw: 0, pitch: 0, c: [14, 0.65, -21, 0, 0, 0, 0, 0, 0, [0.13, 0, 0.13, 0], 0xffff] });
   msg(A, { t: 'exit', x: 12.5, y: 1.7, z: -20.8 });
@@ -498,6 +536,35 @@ const seat = (g, c) => { c.handle = g.attach(c); return c; };
   A.handle.close();
   ok(!g.cars.size && C.last('carGone') && C.last('carGone').id === a.id, 'the car leaves the field with its owner');
   await snap();
+  g.stop();
+}
+
+// an empty car shoved by another's car and dented: the driver's page reports, the others are told, a late page dents it alike
+{
+  let clock = 3e6;
+  const g = createGame({ world: flatWorld(), area: { cx: 0, cz: 0 }, now: () => clock, name: 'shove' });
+  const A = seat(g, conn()), B = seat(g, conn()), C = seat(g, conn());
+  msg(A, { t: 'join', name: 'Таран', car: 'car_uaz469', x: 0, z: 0, yaw: 0 });
+  msg(B, { t: 'join', name: 'Хозяин', car: 'car_vaz2107', x: 6, z: 0, yaw: 0 });
+  msg(C, { t: 'join', name: 'Зритель', x: 0, z: 20, yaw: 0 });
+  const a = A.handle.player, b = B.handle.player;
+  msg(A, { t: 'state', x: 0, y: 1.7, z: 0, yaw: 0, pitch: 0 }); msg(B, { t: 'state', x: 6, y: 1.7, z: 0, yaw: 0, pitch: 0 });
+  msg(A, { t: 'park', x: 2, y: 0, z: 0, yaw: 0 }); msg(B, { t: 'park', x: 9, y: 0, z: 0, yaw: 0 });
+  msg(A, { t: 'enter' });
+  const his = g.cars.get(b.id);
+  msg(B, { t: 'shove', id: a.id, c: [3, 0, 0, 0, 0, 0] });
+  ok(a.drive && his && !his.driver && g.cars.get(a.id).x === 2, 'only a driver shoves a car');
+  const seen = C.all('car').length, own = A.all('car').length;
+  msg(A, { t: 'shove', id: b.id, c: [10.5, 0, 0.4, 0.3, 0, 0] });
+  ok(his.x === 10.5 && his.yaw === 0.3 && C.all('car').length === seen + 1 && C.last('car').c[2] === 10.5 && A.all('car').length === own,
+    'an empty car shoved by a driver moves; the others are told, not the one who shoved it', JSON.stringify(C.last('car').c));
+  msg(A, { t: 'shove', id: b.id, c: [30, 0, 0, 0, 0, 0] });
+  ok(his.x === 10.5, 'a shove of more than a few metres at once is refused');
+  msg(A, { t: 'dent', id: b.id, d: [1.8, 0.3, -1, 0, 14], dmg: 0.12 });
+  ok(his.dmg === 0.12 && his.dents.length === 1 && C.last('dent')?.id === b.id && C.last('dent').d[4] === 14, 'a dent is kept and told to the others', JSON.stringify(C.last('dent')));
+  const D = seat(g, conn()); msg(D, { t: 'join', name: 'Поздний', x: 0, z: 20, yaw: 0 });
+  const late = D.last('hello').cars.find(c => c[0] === b.id);
+  ok(late && late[9] === 0.12 && late[10].length === 1, 'a page that comes later gets the damage with the car', JSON.stringify(late));
   g.stop();
 }
 

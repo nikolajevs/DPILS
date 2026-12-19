@@ -36,7 +36,7 @@
    3d. The bots' eyes: noticing takes a moment (field of view, distance, stillness, a crouch), a shot is heard, leaves
       hide (server/foliage.mjs); a marksman climbs a fire ladder onto a roof and down; the RG-6 at a man on a roof and
       behind a wall. */
-import { BULLET_G, CARGO, DOME_RISE, FALL, GL, HIT, HOLY, INV, WEAPONS, NADE, NADE_STEP, NAPALM, RELOAD_MS, RESERVE, SIEGE, SMOKE, SPAWN, TRANSIT_HIT, W_BUS, W_FALL, W_GL, W_TRAIN, W_TRAM, bulletAt, bulletDir, bulletDrop, dragDist, dragTime, dragVel, fireHeat, fireUnder, napalmCells, rayHit, smokeCore, smokeDepth } from '../server/combat.mjs';
+import { BULLET_G, CARGO, DOME_RISE, DRONES, FALL, GL, HIT, HOLY, INV, WEAPONS, NADE, NADE_STEP, NAPALM, RELOAD_MS, RESERVE, SIEGE, SMOKE, SPAWN, TRANSIT_HIT, W_BUS, W_DRONE, W_FALL, W_GL, W_TRAIN, W_TRAM, bulletAt, bulletDir, bulletDrop, dragDist, dragTime, dragVel, fireHeat, fireUnder, napalmCells, rayHit, smokeCore, smokeDepth, zoneDmg } from '../server/combat.mjs';
 import { createGame, MUZZLE } from '../server/game.mjs';
 import { makePhysics } from '../server/physics.mjs';
 import { makeFoliage } from '../server/foliage.mjs';
@@ -47,7 +47,7 @@ let pass = 0, fail = 0;
 const ok = (cond, name, extra = '') => { if (cond) { pass++; console.log('  ok   ' + name); } else { fail++; console.log('  FAIL ' + name + (extra ? ' — ' + extra : '')); } };
 const near = (a, b, eps) => Math.abs(a - b) <= eps;
 // one pellet's damage at s metres from the barrel: the drag takes v²/v0² = e^(−2k·s), a punched wall its factor squared
-const dmgAt = (w, s, zone = 0, f = 1) => Math.round((zone === 1 ? WEAPONS[w].head : zone === 2 ? WEAPONS[w].dmg * HIT.legMul : WEAPONS[w].dmg) * Math.exp(-2 * (WEAPONS[w].drag || 0) * s) * f * f);
+const dmgAt = (w, s, zone = 0, f = 1) => Math.round(zoneDmg(WEAPONS[w], zone) * Math.exp(-2 * (WEAPONS[w].drag || 0) * s) * f * f);
 
 /* ---------- 1. the geometry ---------- */
 console.log('hitbox geometry (rayHit):');
@@ -115,22 +115,22 @@ console.log('server rules (createGame, controlled clock):');
   const shootAt = (tx, ty, tz, w = 0) => { const n = A.all('hit').length; msg(A, { t: 'shoot', w, rays: [aim(tx, ty, tz)] }); clock += 120; g.stepBullets(); const h = A.all('hit'); return h.length > n ? h[h.length - 1] : null; };
   const hp = () => B.handle.player.hp;
 
-  const s20 = 20 - MUZZLE, dH = dmgAt(0, s20, 1), dB = dmgAt(0, s20), dL = dmgAt(0, s20, 2);
-  let h = shootAt(0, 1.6, -20);
-  ok(h && h.head && h.zone === 1 && h.dmg === dH && hp() === 100 - dH, 'head shot: 40 at the muzzle, the drag takes its share at 20 m', JSON.stringify(h));
-  h = shootAt(0, 1.1, -20);
-  ok(h && !h.head && h.dmg === dB && hp() === 100 - dH - dB, 'torso shot: 22 at the muzzle, less downrange', JSON.stringify(h));
+  const s20 = 20 - MUZZLE, dH = dmgAt(0, s20, 1), dB = dmgAt(0, s20), dL = dmgAt(0, s20, 2), dA = dmgAt(0, s20, 3);
+  ok(dH >= 100, 'an AK headshot at 20 m kills by itself (no helmets): ' + dH);
+  let h = shootAt(0, 1.1, -20);
+  ok(h && !h.head && h.zone === 0 && h.dmg === dB && hp() === 100 - dB, 'torso shot: 22 at the muzzle, less downrange', JSON.stringify(h));
   h = shootAt(HIT.legOff, 0.4, -20);
-  ok(h && h.zone === 2 && h.dmg === dL && hp() === 100 - dH - dB - dL, 'leg shot: 75 % of the body damage', JSON.stringify(h));
-  ok(shootAt(0.45, 1.1, -20) === null && hp() === 100 - dH - dB - dL, '0.45 m beside the body misses');
+  ok(h && h.zone === 2 && h.dmg === dL && hp() === 100 - dB - dL, 'leg shot: 75 % of the body damage', JSON.stringify(h));
+  h = shootAt(0.3, 1.25, -20);   // the right elbow, out beside the chest (the target faces away: its right is +x)
+  ok(h && h.zone === 3 && h.dmg === dA && hp() === 100 - dB - dL - dA, 'arm shot: 80 % of the body damage', JSON.stringify(h));
+  ok(shootAt(0.45, 1.1, -20) === null && hp() === 100 - dB - dL - dA, '0.45 m beside the body misses');
   { const n = A.all('hit').length; msg(A, { t: 'shoot', w: 0, rays: [aim(0, 1.1, -20)], stop: [10] }); clock += 120; g.stepBullets();
-    ok(A.all('hit').length === n && hp() === 100 - dH - dB - dL, 'a parked car or a trunk the page met first (stop) takes the bullet'); }
+    ok(A.all('hit').length === n && hp() === 100 - dB - dL - dA, 'a parked car or a trunk the page met first (stop) takes the bullet'); }
   ok(shootAt(0, 0.4, -20) === null, 'between the legs misses');
-  h = shootAt(0, 1.1, -20);
-  ok(h && !h.kill && hp() === 100 - dH - 2 * dB - dL, 'the drag made the rifle one blow weaker at 20 m: the fourth leaves hp');
-  h = shootAt(0, 1.1, -20);
-  ok(h && h.kill, 'the killing blow is marked');
-  ok(B.all('kill').some(m => m.victim === bid && !m.head), 'the kill went to everybody, not a headshot');
+  const left = hp();
+  h = shootAt(0, 1.6, -20);
+  ok(h && h.head && h.zone === 1 && h.kill && h.dmg === left && hp() <= 0, 'head shot: one AK bullet kills, the hit reports the hp it took', JSON.stringify(h));
+  ok(B.all('kill').some(m => m.victim === bid && m.head), 'the kill went to everybody, a headshot');
   clock += 3000;   // the respawn cooldown
   msg(B, { t: 'respawn' });
   ok(shootAt(0, 1.1, -20) === null, 'the spawn protection holds');
@@ -143,7 +143,19 @@ console.log('server rules (createGame, controlled clock):');
   clock += 300;   // let the lag-compensation window pass the crouch, so the shots see the crouched target
   ok(shootAt(0, 1.6, -20) === null, 'the standing head height misses the crouched target');
   h = shootAt(0, 1.0, -20);
-  ok(h && h.head, 'the crouched head is hit at 1.0 m');
+  ok(h && h.head && h.kill, 'the crouched head is hit at 1.0 m (and the headshot kills)');
+  clock += 3000; msg(B, { t: 'respawn' }); clock += 3000;   // up again, past the protection
+  msg(B, { t: 'state', x: 0, y: 1.7, z: -20, h: 1.7, yaw: 0, pitch: 0 });
+
+  // the arms swing with the aim: aiming 60° up lifts the left hand off the line of the chest
+  clock += 300;
+  const armAt = (pitch, tx, ty) => { msg(B, { t: 'state', x: 0, y: 1.7, z: -20, h: 1.7, yaw: Math.PI, pitch }); clock += 300; return shootAt(tx, ty, -19.5); };
+  h = armAt(0, -0.05, 1.46);   // facing the shooter: the left hand on the handguard, half a metre ahead of the chest
+  ok(h && h.zone === 3, 'the left hand on the handguard is an arm hit', JSON.stringify(h));
+  clock += 3000; msg(B, { t: 'respawn' }); clock += 3000;
+  h = armAt(1.0, -0.05, 1.46);
+  ok(!h || h.zone !== 3, 'aiming up the hand is no longer there', JSON.stringify(h));
+  clock += 3000; msg(B, { t: 'respawn' }); clock += 3000;
   msg(B, { t: 'state', x: 0, y: 1.7, z: -20, h: 1.7, yaw: 0, pitch: 0 });
 
   // a member of the shooter's team between him and the target does not stop the bullet
@@ -268,7 +280,7 @@ console.log('server rules (createGame, controlled clock):');
   msg(B, { t: 'state', x: 3, y: 1.7, z: -20, h: 1.7, yaw: 0, pitch: 0 });
   clock = t1 + 200;   // back then the eye was at ~1.4: the head centre at ~1.3
   h = two(aim(3, 1.3, -20), aim(3, 1.6, -20));
-  ok(h && h.head && h.dmg === dmgAt(0, Math.hypot(3, 0.4, 20) - MUZZLE, 1), 'the crouch of 150 ms ago is honoured: the head at 1.3 m hits, the standing head height of now misses', JSON.stringify(h));
+  ok(h && h.head && h.kill && h.dmg === 100 - dLag && dmgAt(0, Math.hypot(3, 0.4, 20) - MUZZLE, 1) >= 100 - dLag, 'the crouch of 150 ms ago is honoured: the head at 1.3 m hits, the standing head height of now misses', JSON.stringify(h));
   g.stop();
 }
 {
@@ -2371,6 +2383,106 @@ console.log('siege dome ballistics (createGame, controlled clock):');
   msg(outside, { t: 'shoot', w: 0, rays: [[0, 0, -1]] }); clock += 500; g.stepBullets();
   ok(inside.handle.player.hp < 100, 'the same line of fire reaches the defender after the dome falls');
   g.stop();
+}
+
+/* ---------- 2r. the «Горячие небеса» raid: the warning, the swarm from one side, the open street, a sealed house, a
+   window, a drone shot down (server/drones.mjs) ---------- */
+console.log('drone raid event (createGame, controlled clock):');
+{
+  const IN = [-5, -5, 5, 5], TOP = 4;   // a house of 10 × 10 m, 4 m high, walls 0.4 m; win: a window 2 m wide in every wall
+  const house = win => {
+    const inside = (x, z) => x > IN[0] && x < IN[2] && z > IN[1] && z < IN[3];
+    const w = flatWorld((x, z, y) => {
+      if (!inside(x, z)) return null;
+      const wall = x < IN[0] + 0.4 || x > IN[2] - 0.4 || z < IN[1] + 0.4 || z > IN[3] - 0.4;
+      if (wall && !(win && y > 0.8 && y < 2.4 && (Math.abs(x) < 1 || Math.abs(z) < 1))) return { y: TOP };
+      return y > TOP - 0.3 ? { y: TOP } : null;   // the roof slab over the room
+    });
+    return { ...w, walkable: () => true, roofOver: (x, z) => (inside(x, z) ? TOP : null) };
+  };
+  const make = (world, n = 1) => {
+    const s = { clock: 5e6 };
+    s.g = createGame({ world, area: { cx: 0, cz: 0 }, now: () => s.clock, name: 'raid', itemCount: 0 });
+    s.c = Array.from({ length: n }, (_, i) => { const c = seat(s.g, conn()); msg(c, { t: 'join', name: 'Цель' + i, x: i * 400, z: 0, yaw: 0 }); return c; });
+    s.p = s.c.map(c => c.handle.player);
+    s.run = (ms, each) => { for (let k = 0; k < ms / 50; k++) { s.clock += 50; s.g.stepDrones(); if (each && each() === false) break; } };
+    s.place = (p, x, z) => { p.alive = true; p.hp = 100; p.x = x; p.z = z; p.y = 1.7; p.eye = 1.7; p.protectUntil = 0; };
+    return s;
+  };
+
+  { // the schedule and the warning
+    const s = make({ ...flatWorld(), roofOver: () => null }), { g } = s, A = s.c[0];
+    s.run(DRONES.firstMs - DRONES.warnMs - 1000);
+    ok(!g.raid.raid, 'no raid before the warning is due');
+    s.run(1100);
+    const w = A.last('drones');
+    ok(g.raid.raid?.phase === 'warn' && w && w.phase === 'warn' && near(w.left, DRONES.warnMs, 200), 'a minute before the raid everybody gets the warning', JSON.stringify(w));
+    ok(A.all('chat').some(m => /Горячие небеса/.test(m.text) && m.text.includes(w.from)), 'the chat names the event and the side the drones come from');
+    ok(g.dronesStart() === 'active' && g.siegeStart() === 'drones' && g.holyStart() === 'drones', 'no second raid, and no other event over this one');
+    ok(!g.raid.drones.size, 'no drone in the air during the warning');
+    const side = g.raid.raid.side, first = [];
+    s.run(DRONES.warnMs + 3000, () => { for (const d of g.raid.drones.values()) if (!first.some(f => f.id === d.id)) first.push({ id: d.id, x: d.x, z: d.z }); });
+    const r = g.raid.raid;
+    ok(r.phase === 'raid' && r.total >= 20 && r.total <= 30, 'the raid follows: 20 to 30 drones', 'total ' + r?.total);
+    const sx = Math.sin(side * Math.PI / 4), sz = -Math.cos(side * Math.PI / 4);
+    ok(first.length > 2 && first.every(f => f.x * sx + f.z * sz > DRONES.enterR * 0.7), 'the drones come in from the announced side', JSON.stringify(first.slice(0, 2)));
+    // the rest of the raid with the target out of it: the swarm is all launched, flies home, the next raid is scheduled
+    const t0 = r.t0; let hiLaunched = 0, until = 0;
+    s.p[0].siege = 'x';
+    s.run(DRONES.durMs + 40000, () => { if (!g.raid.raid) return false; hiLaunched = g.raid.raid.launched; if (g.raid.raid.phase === 'raid') until = s.clock; });
+    s.p[0].siege = null;
+    ok(near(until - t0, DRONES.durMs, 200), 'the raid lasts five minutes', String(until - t0));
+    ok(hiLaunched === r.total && !g.raid.raid && !g.raid.drones.size && A.last('dronesEnd'), 'the whole swarm was launched, and after the all-clear the sky is empty');
+    ok(near(g.dronesNextAt - s.clock, DRONES.gapMs, 200), 'the next raid waits the gap');
+    g.stop();
+  }
+  { // a man in the open street
+    const s = make({ ...flatWorld(), roofOver: () => null }), { g } = s, A = s.c[0], p = s.p[0];
+    s.place(p, 0, 0); g.dronesStart();
+    s.run(DRONES.warnMs + 120000, () => p.alive);
+    const h = A.all('hurt').filter(m => m.drone), k = A.last('kill');
+    ok(!p.alive && h.length, 'a man in the open is hunted down', 'hp ' + p.hp);
+    ok(k && k.w === W_DRONE && k.killer === p.id && k.victim === p.id, 'the kill is nobody else\'s: the feed names the drone', JSON.stringify(k));
+    ok(A.last('dboom') && Math.hypot(A.last('dboom').x - p.x, A.last('dboom').z - p.z) < DRONES.radius, 'the blast was by him');
+    g.stop();
+  }
+  // a house: the drones never fly into the room but for the strike at the man they saw in a window
+  // (he stands by the east wall: at its window, when there is one)
+  const inHouse = (win, seed) => withRandom(() => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296), () => {
+    const s = make(house(win)), { g } = s, A = s.c[0], p = s.p[0]; let inRoom = 0, dives = 0, strikes = new Set(), deaths = 0;
+    s.place(p, 4, 0); g.dronesStart();
+    s.run(DRONES.warnMs + DRONES.durMs, () => {
+      if (!p.alive) { deaths++; s.place(p, 4, 0); }
+      for (const d of g.raid.drones.values()) {
+        if (d.mode === 'dive') { dives++; strikes.add(d.strike); }
+        if (Math.abs(d.x) < 4.6 && Math.abs(d.z) < 4.6 && d.y < TOP && !(d.mode === 'dive' && d.strike === 'body')) inRoom++;
+      }
+    });
+    const booms = A.all('dboom'); g.stop();
+    return { inRoom, dives, strikes, deaths, booms, hurt: A.all('hurt').length };
+  });
+  const shut = inHouse(false, 7);
+  ok(!shut.dives && !shut.hurt && !shut.booms.length, 'a man behind blank walls is never found', JSON.stringify({ dives: shut.dives, hurt: shut.hurt, booms: shut.booms.length }));
+  const open = inHouse(true, 7);
+  ok(open.dives && open.hurt && open.strikes.has('window') && open.strikes.has('body'), 'a man seen in a window is struck: some through it at him, some at the window', JSON.stringify({ dives: open.dives, hurt: open.hurt, strikes: [...open.strikes] }));
+  ok(!open.inRoom, 'no drone is in the room but on the strike at the man himself', open.inRoom + ' steps');
+  ok(open.booms.every(b => Math.hypot(b.x, b.z) < 8), 'every blast is at the house he was seen in', JSON.stringify(open.booms.find(b => Math.hypot(b.x, b.z) >= 8)));
+  { // a drone brought down by a bullet
+    const s = make({ ...flatWorld(), roofOver: () => null }), { g } = s, A = s.c[0], p = s.p[0];
+    s.place(p, 0, 0); p.siege = 'x';   // not a target: the drone hangs where the test puts it
+    g.dronesStart(); s.run(DRONES.warnMs + 1500, () => !g.raid.drones.size);
+    const d = [...g.raid.drones.values()][0]; s.place(p, 0, 0);
+    Object.assign(d, { x: 0, y: 21.7, z: -30, vx: 0, vy: 0, vz: 0, hist: [[s.clock - 2000, 0, 21.7, -30], [s.clock, 0, 21.7, -30]] });
+    const l = Math.hypot(20, 30);
+    msg(A, { t: 'shoot', w: 0, rays: [[0.1, 20 / l, -30 / l]] }); s.clock += 150; g.stepBullets();
+    ok(g.raid.drones.has(d.id) && !A.last('dshot'), 'a shot wide of the drone leaves it in the air');
+    msg(A, { t: 'shoot', w: 0, rays: [[0, 20 / l, -30 / l]] }); s.clock += 150; g.stepBullets();
+    const b = A.last('dboom'), hit = A.all('hit').find(m => m.drone);
+    ok(!g.raid.drones.has(d.id) && A.last('dshot') && b && b.by === p.id && near(b.z, -30, 1), 'a bullet brings a drone down: it blows up where it hung', JSON.stringify(b));
+    ok(hit && hit.kill && g.raid.raid.downs === 1 && p.hp === 100, 'the shooter gets the hitmarker, the raid counts the drone, the far blast hurts nobody');
+    ok(g.dronesStop() && g.raid.raid?.phase === 'end', 'the admin calls the raid off');
+    g.stop();
+  }
 }
 
 console.log(fail ? `\n${fail} FAILED, ${pass} passed` : `\nall ${pass} tests passed`);
