@@ -499,51 +499,103 @@ float iNear(float size, float fw) { return 1.0 - smoothstep(size * 0.25, size * 
 // a joint of half width w every unit of x (fw: a pixel in the same units), fading out when a pixel spans the joint
 float iJoint(float x, float w, float fw) { float d = abs(fract(x + 0.5) - 0.5); return (1.0 - smoothstep(w - fw * 0.5, w + fw * 0.5, d)) * (1.0 - smoothstep(w * 2.0, w * 6.0, fw)); }
 vec3 iLampTone(float t) { return mix(mix(vec3(1.0, 0.74, 0.5), vec3(1.0, 0.86, 0.7), smoothstep(0.0, 0.7, t)), vec3(0.88, 0.93, 1.0), smoothstep(0.86, 0.96, t)); }
-// a board of wood: its shade, a grain along it, its joints darker (u along the board, v across, both 0…1; id its own)
-vec3 iWood(vec3 c, float id, float u, float v, float len, float fw, float sd) {
-  float sh = 0.8 + 0.34 * h12(vec2(id, sd * 91.0)), g = wvn(vec2(u * len * 9.0, v * 6.0 + id * 13.7)) * 0.6 + wvn(vec2(u * len * 30.0, v * 14.0 + id * 3.1)) * 0.4;
-  vec3 w = c * sh * mix(1.0, 0.86 + 0.24 * g, iNear(0.02, fw)) * mix(vec3(1.0), vec3(1.04, 0.98, 0.92), h12(vec2(id * 1.3, 7.0)) * 0.6);
-  float j = max(1.0 - smoothstep(0.0, 0.08 + fw * 4.0, min(v, 1.0 - v) * 5.0), 1.0 - smoothstep(0.0, 0.02 + fw, min(u, 1.0 - u) * len));
-  return mix(w, w * 0.55, j * iNear(0.015, fw));
+// Edges in metres. A pair of bevels picks out raised rails and recessed panels without extra geometry.
+float iLine(float d, float w, float fw) {
+  return (1.0 - smoothstep(w - fw, w + fw, abs(d))) * iNear(w * 6.0, fw);
 }
-vec3 insideSurf(vec3 c, float s, float sd, vec2 p, float hy, float fw, inout float rough) {
-  vec3 white = vec3(0.79, 0.78, 0.74) * (0.96 + 0.06 * wvn(p * 1.9 + sd * 40.0));
+float iBead(float d, float fw) {
+  return 1.0 + 0.26 * iLine(d + 0.007, 0.006, fw) - 0.37 * iLine(d - 0.006, 0.006, fw);
+}
+vec3 iJoinery(vec3 c, float style, vec2 p, float fw, inout float rough) {
+  float y = p.y, rail = style < 0.5 ? 0.83 : style < 1.5 ? 0.91 : 1.04;
+  vec3 ivory = vec3(0.87, 0.8, 0.67);
+  float tooth = 0.965 + 0.07 * wvn(p * 4.5);
+  vec3 wall = c * tooth, panel = ivory;
+  if (style < 0.5) {
+    // A diamond trellis with paired leaves, offset by half a drop on alternate rows.
+    vec2 uv = p / vec2(0.34, 0.44);
+    vec2 lattice = vec2(uv.x + uv.y, uv.x - uv.y);
+    float seam = max(iJoint(lattice.x, 0.016, fw * 4.0), iJoint(lattice.y, 0.016, fw * 4.0));
+    vec2 leaf = abs(fract(uv + 0.5) - 0.5);
+    float shape = length(vec2(leaf.x - 0.06, (leaf.y - 0.07) * 0.85)) + 0.68 * abs(leaf.x - leaf.y);
+    float printInk = (1.0 - smoothstep(0.066, 0.076 + fw, shape)) * iNear(0.055, fw);
+    wall = mix(wall, ivory, seam * 0.10 + printInk * 0.21);
+  } else if (style < 1.5) {
+    // Fine double stripes above oiled oak.
+    float stripe = abs(fract(p.x / 0.15) - 0.5) * 0.15;
+    wall *= 1.0 - 0.085 * iLine(stripe, 0.022, fw) - 0.21 * iLine(stripe - 0.033, 0.0025, fw);
+    panel = vec3(0.345, 0.154, 0.073) * (0.83 + 0.32 * wvn(p * vec2(58.0, 3.0)));
+  } else {
+    // Limewashed plaster over painted tongue-and-groove boards.
+    wall = mix(ivory, c, 0.12) * tooth;
+    panel = c * (0.88 + 0.14 * h12(vec2(floor(p.x / 0.115), 2.0)));
+    panel *= iBead((fract(p.x / 0.115) - 0.5) * 0.115, fw);
+  }
+  if (style < 1.5) {
+    float x = abs(fract(p.x / 0.84) - 0.5) * 0.84;
+    float d = max(x - 0.365, abs(y - 0.5 * (rail + 0.05)) - (rail * 0.5 - 0.115));
+    panel *= iBead(d, fw) * iBead(-d - 0.034, fw) * mix(0.87, 1.0, smoothstep(-0.02, 0.005, d));
+  }
+  float upper = smoothstep(rail - fw, rail + fw, y);
+  vec3 cap = style < 1.5 && style > 0.5 ? vec3(0.29, 0.123, 0.06) : ivory;
+  vec3 col = mix(panel, wall, upper);
+  col = mix(col, cap, iLine(y - rail + 0.014, 0.026, fw));
+  rough = mix(0.52, 0.9, upper);
+  return col * iBead(rail - y + 0.013, fw) * iBead(rail - y - 0.045, fw);
+}
+// Wood grain and seams use the same metre footprint as the rest of the room. Dividing it by
+// the slat width hid all grain and joints even a metre away.
+vec3 iWood(vec3 c, float id, float u, float v, float len, float width, float fw, float sd) {
+  float shade = 0.81 + 0.35 * h12(vec2(id, sd * 91.0));
+  vec2 q = vec2(u * len, v * width);
+  float grain = wvn(q * vec2(4.0, 52.0) + id) + 0.45 * wvn(q * vec2(11.0, 153.0) + id * 3.0);
+  float d = min(min(u, 1.0 - u) * len, min(v, 1.0 - v) * width);
+  vec3 wood = c * mix(1.0, shade, iNear(width, fw));
+  return wood * (1.0 + (grain - 0.725) * 0.27 * iNear(0.045, fw)) * (1.0 - 0.46 * iLine(d, 0.0015, fw));
+}
+vec3 insideSurf(vec3 c, float s, float sd, float style, vec2 p, float hy, float fw, inout float rough) {
   if (s < 0.5) return c;
-  if (s < 1.5) {   // wallpaper: a strip 0.53 m wide, its pattern by the seed of the room
-    float a = iNear(0.04, fw), k = fract(sd * 7.3);
-    vec3 ink = mix(c * vec3(0.78, 0.74, 0.8), c.gbr * 0.82, 0.3), pc = c;
-    if (k < 0.25) { float x = fract(p.x / 0.11); pc = mix(c, c * 0.88, (smoothstep(0.08, 0.1, x) - smoothstep(0.3, 0.32, x)) * a); pc = mix(pc, ink, (smoothstep(0.55, 0.57, x) - smoothstep(0.6, 0.62, x)) * a * 0.7); }
-    else if (k < 0.5) { vec2 q = vec2(p.x + p.y, p.x - p.y) / 0.13; vec2 f = abs(fract(q) - 0.5); float l = max(iJoint(q.x, 0.03, fw / 0.13), iJoint(q.y, 0.03, fw / 0.13)); float dot0 = 1.0 - smoothstep(0.06, 0.1, length(f - 0.0) - 0.0); pc = mix(c, ink, l * 0.45 + (1.0 - smoothstep(0.07, 0.11, length(fract(q) - 0.5))) * a * 0.5); }
-    else if (k < 0.75) { vec2 q = p / vec2(0.17, 0.21); q.x += 0.5 * mod(floor(q.y), 2.0); vec2 f = fract(q) - 0.5; float r = length(f * vec2(1.0, 0.85)), pe = 0.5 + 0.5 * cos(atan(f.y, f.x) * 5.0 + floor(q.x) * 1.3);
-      float fl = 1.0 - smoothstep(0.1, 0.14, r - 0.05 * pe); pc = mix(c, ink, fl * a * 0.6); pc = mix(pc, c * vec3(1.05, 1.0, 0.86), (1.0 - smoothstep(0.02, 0.04, r)) * a); }
-    else {   // a damask: a lozenge outlined, a dot in it, a dot between
-      vec2 q = p / vec2(0.21, 0.3); q.x += 0.5 * mod(floor(q.y), 2.0); vec2 f = abs(fract(q) - 0.5) * 2.0; float d = f.x * 1.3 + f.y, w = 0.03 + fw * 4.0;
-      float m = smoothstep(0.52 - w, 0.52, d) * (1.0 - smoothstep(0.62, 0.62 + w, d)) + 1.0 - smoothstep(0.1, 0.1 + w, length(f * vec2(1.3, 1.0)));
-      m = max(m, 1.0 - smoothstep(0.08, 0.08 + w, length((1.0 - f) * vec2(1.3, 1.0)))); pc = mix(c, mix(c * 1.12 + 0.03, ink, 0.25), min(m, 1.0) * a);
+  if (s < 1.5) return iJoinery(c, style, vec2(p.x, hy), fw, rough);
+  if (s < 2.5) { rough = 0.95; return c * (0.97 + 0.05 * wvn(p * 1.7 + sd * 23.0)); }
+  vec3 white = vec3(0.82, 0.8, 0.74) * (0.96 + 0.06 * wvn(p * 1.9 + sd * 40.0));
+  if (s < 3.5) {   // washable paint with a pinstripe and a broad contrasting band
+    float up = smoothstep(1.36 - fw, 1.36 + fw, hy);
+    vec3 paint = c * (0.95 + 0.08 * wvn(p * vec2(1.2, 4.0) + sd * 17.0));
+    rough = mix(0.45, 0.93, up);
+    vec3 col = mix(paint, white, up);
+    col = mix(col, paint * 0.44, iLine(hy - 1.35, 0.026, fw));
+    return mix(col, paint, iLine(hy - 1.413, 0.007, fw));
+  }
+  if (s < 4.5 || abs(s - 12.0) < 0.5) {
+    // A kitchen has staggered glazed tiles, capped with a relief strip.
+    bool kitchen = s > 11.5;
+    vec2 wh = kitchen ? vec2(0.24, 0.12) : vec2(0.15);
+    vec2 q = vec2(p.x, hy) / wh;
+    if (kitchen) q.x += 0.5 * mod(floor(q.y), 2.0);
+    vec2 e = (0.5 - abs(fract(q) - 0.5)) * wh;
+    float edge = min(e.x, e.y), jt = iLine(edge, 0.0023, fw);
+    vec3 t = c * (0.87 + 0.22 * h12(floor(q) + sd * 50.0));
+    t *= 1.0 + sign(fract(q.y) - 0.5) * 0.22 * iLine(edge, 0.009, fw);
+    float cap = kitchen ? 1.44 : 1.65, up = smoothstep(cap - fw, cap + fw, hy);
+    rough = mix(mix(0.23, 0.75, jt), 0.9, up);
+    vec3 wall = mix(mix(t, white, jt), white, up);
+    return mix(wall, c * 0.65, iLine(hy - cap, 0.023, fw)) * iBead(cap - hy - 0.02, fw);
+  }
+  if (s < 5.5) {
+    rough = 0.43;
+    if (style < 0.5) {   // herringbone, runs parallel to the window
+      vec2 q = vec2(p.x + p.y, p.y - p.x) * (0.707107 / 0.10), cl = floor(q), f = q - cl;
+      float t = cl.x - cl.y, bd = floor((t + 5.0) / 10.0), T = t - bd * 10.0;
+      if (T >= 0.0) return iWood(c, cl.y * 3.1 + bd * 17.0, (T + f.x) / 5.0, f.y, 0.50, 0.10, fw, sd);
+      return iWood(c, cl.x * 2.3 + bd * 29.0 + 0.5, (-T - 1.0 + f.y) / 5.0, f.x, 0.50, 0.10, fw, sd);
     }
-    float seam = iJoint(p.x / 0.53, 0.004, fw / 0.53);
-    rough = 0.88; return pc * mix(1.0, 0.9, seam) * (0.94 + 0.06 * smoothstep(0.0, 1.2, hy));
-  }
-  if (s < 2.5) { rough = 0.95; return c * (0.97 + 0.05 * wvn(p * 1.7 + sd * 23.0)); }   // whitewash
-  if (s < 3.5) {   // oil paint to 1.5 m (brush marks, scuffs low down), a dark line, whitewash over it
-    float up = smoothstep(1.5 - fw, 1.5 + fw, hy), line = 1.0 - smoothstep(0.012, 0.012 + fw, abs(hy - 1.5));
-    vec3 pt = c * (0.95 + 0.07 * wvn(p * vec2(1.2, 4.0) + sd * 17.0)) * (1.0 - 0.12 * smoothstep(0.4, 0.0, hy) * wvn(p * 3.0 + 5.0));
-    rough = mix(0.32, 0.93, up); return mix(mix(pt, white, up), pt * 0.4, line * iNear(0.01, fw));
-  }
-  if (s < 4.5 || s > 11.5) {   // glazed tiles 15 cm: to 1.6 m and a border row in a bathroom, a splashback whole
-    vec2 q = vec2(p.x, hy) / 0.15; float jt = max(iJoint(q.x, 0.022, fw / 0.15), iJoint(q.y, 0.022, fw / 0.15));
-    vec3 t = c * (0.95 + 0.08 * h12(floor(q) + sd * 50.0)); if (s < 4.5 && hy > 1.45 && hy < 1.6) t *= vec3(0.78, 0.84, 0.92);
-    float up = s < 4.5 ? smoothstep(1.6 - fw, 1.6 + fw, hy) : 0.0;
-    rough = mix(mix(0.12, 0.75, jt), 0.9, up); return mix(mix(t, vec3(0.5, 0.5, 0.47), jt), white, up);
-  }
-  if (s < 5.5) {   // parquet: herringbone of 7 × 35 cm, boards 12 cm, or squares of five slats
-    float k = fract(sd * 5.1); rough = 0.42;
-    if (k < 0.45) { vec2 q = p / 0.07, cl = floor(q), f = q - cl; float t = cl.x - cl.y, bd = floor((t + 5.0) / 10.0), T = t - bd * 10.0;
-      if (T >= 0.0) return iWood(c, cl.y * 3.1 + bd * 17.0, (T + f.x) / 5.0, f.y, 0.35, fw / 0.07, sd);
-      return iWood(c, cl.x * 2.3 + bd * 29.0 + 0.5, (-T - 1.0 + f.y) / 5.0, f.x, 0.35, fw / 0.07, sd); }
-    if (k < 0.75) { float r = floor(p.y / 0.12), off = h12(vec2(r, sd * 7.0)) * 2.0, u = (p.x + off) / 1.8; return iWood(c * 0.92, floor(u) + r * 7.3, fract(u), fract(p.y / 0.12), 1.8, fw / 0.12, sd); }
-    vec2 cq = floor(p / 0.4), f = fract(p / 0.4); bool al = mod(cq.x + cq.y, 2.0) < 0.5; float sl = (al ? f.y : f.x) * 5.0;
-    return iWood(c, floor(sl) + cq.x * 5.0 + cq.y * 37.0, al ? f.x : f.y, fract(sl), 0.4, fw / 0.08, sd);
+    if (style > 1.5) {
+      float r = floor(p.y / 0.16), u = p.x / 1.9 + h12(vec2(r, sd * 7.0));
+      return iWood(c, floor(u) + r * 7.3, fract(u), fract(p.y / 0.16), 1.9, 0.16, fw, sd);
+    }
+    vec2 cq = floor(p / 0.48), f = fract(p / 0.48); bool al = mod(cq.x + cq.y, 2.0) < 0.5;
+    float sl = (al ? f.y : f.x) * 4.0;
+    return iWood(c, floor(sl) + cq.x * 5.0 + cq.y * 37.0, al ? f.x : f.y, fract(sl), 0.48, 0.12, fw, sd);
   }
   if (s < 6.5) {   // linoleum: mottled, a quiet check, a printed parquet
     float k = fract(sd * 3.7), a = iNear(0.05, fw); rough = 0.5;
@@ -563,6 +615,25 @@ vec3 insideSurf(vec3 c, float s, float sd, vec2 p, float hy, float fw, inout flo
     float lt = smoothstep(0.72, 0.72 + w, n1), dk = 1.0 - smoothstep(0.2 - w, 0.2, n2); rough = 0.5;
     return c * (0.92 + 0.1 * wvn(p * 3.0)) * mix(1.0, 1.0 + 0.32 * lt - 0.42 * dk, a); }
   if (s < 10.5) { rough = 0.55; return c; }   // the shade of a lamp (its glow: below)
+  if (s > 14.5) { // acoustic ceiling panels
+    vec2 grid = p / 0.6;
+    return c * (0.97 + 0.05 * h12(floor(grid))) * (1.0 - 0.36 * max(iJoint(grid.x, 0.011, fw / 0.6), iJoint(grid.y, 0.011, fw / 0.6)));
+  }
+  if (s > 13.5) { // shallow plaster rose around the pendant
+    float r = length(p);
+    vec3 plaster = c * (0.975 + 0.04 * wvn(p * 2.7));
+    if (r > 0.45) return plaster;
+    return plaster * iBead(r - 0.37, fw) * iBead(r - 0.33, fw) * iBead(0.19 - r, fw) * (1.0 + 0.13 * iLine(r - 0.26, 0.05, fw));
+  }
+  if (s > 12.5) { // kitchen floor: octagons with small charcoal-blue diamond inserts
+    vec2 q = p / 0.32;
+    vec2 d = abs(fract(q + 0.5) - 0.5) * 0.32;
+    float cut = d.x + d.y - 0.073;
+    float seam = cut < 0.0 ? -cut : min(cut, min(d.x, d.y));
+    vec3 tile = mix(vec3(0.06, 0.115, 0.135), c * (0.93 + 0.08 * h12(floor(q))), smoothstep(-fw, fw, cut));
+    rough = 0.38;
+    return mix(tile, vec3(0.30, 0.28, 0.25), iLine(seam, 0.0025, fw));
+  }
   vec2 q = vec2(p.x + hy, p.x - hy) / 0.16; vec2 f = fract(q) - 0.5;   // a door in quilted leatherette, a button at each crossing
   float jt = max(iJoint(q.x, 0.04, fw / 0.16), iJoint(q.y, 0.04, fw / 0.16)), bt = 1.0 - smoothstep(0.05, 0.08, length(abs(f) - 0.5));
   rough = 0.38; return c * (0.9 + 0.2 * (1.0 - length(f))) * mix(1.0, 0.6, jt) * mix(1.0, 1.5, bt * iNear(0.02, fw));
@@ -581,10 +652,22 @@ function interiorMaterial() {
         vec3 iWn = inverseTransformDirection(normalize(vNormal), viewMatrix);
         if (!gl_FrontFacing) iWn = -iWn;
         float iHy = vWp.y - vLamp.y;   // over the floor of the storey
-        vec2 iP = abs(iWn.y) > 0.7 ? vec2(dot(vWp.xz, iN), dot(vWp.xz, vec2(-iN.y, iN.x))) : vec2(dot(vWp.xz, normalize(vec2(-iWn.z, iWn.x) + 1e-6)), vWp.y);
-        float iFw = max(length(dFdx(iP)), length(dFdy(iP)));   // a pixel, in metres
+        float iStyle = floor(rmA.x / 16.0); rmA.x = mod(rmA.x, 16.0);
+        vec2 iLocal = vWp.xz - vLamp.xz;
+        vec2 iP = abs(iWn.y) > 0.7 ? vec2(dot(iLocal, iN), dot(iLocal, vec2(-iN.y, iN.x))) : vec2(dot(iLocal, normalize(vec2(-iWn.z, iWn.x) + 1e-6)), iHy);
+        float iFw = max(0.0005, max(length(dFdx(iP)), length(dFdy(iP))));   // a pixel, in metres
         float iRough = roughness;
-        if (iOut < 0.5) diffuseColor.rgb = insideSurf(diffuseColor.rgb, rmA.x, rmA.y / 255.0, iP, iHy, iFw, iRough);`)
+        bool iWall = rmA.x == 1.0 || rmA.x == 3.0 || rmA.x == 4.0 || rmA.x == 12.0;
+        float iTop = 2.0 + 0.02 * rmA.y - iHy;
+        if (iOut < 0.5) {
+          diffuseColor.rgb = insideSurf(diffuseColor.rgb, rmA.x, rmA.y / 255.0, iStyle, iP, iHy, iFw, iRough);
+          if (iWall) {
+            // Cornice follows the actual ceiling, including over doors and windows.
+            vec3 cornice = vec3(0.86, 0.82, 0.73) * iBead(iTop - 0.046, iFw) * iBead(iTop - 0.093, iFw);
+            diffuseColor.rgb = mix(cornice, diffuseColor.rgb, smoothstep(0.11 - iFw, 0.11 + iFw, iTop));
+            diffuseColor.rgb *= 1.0 - 0.13 * (1.0 - smoothstep(0.0, 0.13, min(iTop, iHy)));
+          }
+        }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = iRough;')
       // The short contact spiral saturates on the two adjacent planes of a room corner.
       // Retain broad occlusion and a soft contact edge, including on the skirting and cornice.
@@ -600,6 +683,12 @@ function interiorMaterial() {
           // Warm diffuse bounce from the surrounding walls. Even a deep room sees some light from the sky.
           vec3 bounce = material.diffuseColor * vec3(0.19, 0.155, 0.12) * (1.0 - uNight);
           reflectedLight.indirectDiffuse = (iInd + bounce) * iDay; reflectedLight.indirectSpecular *= iDay * 0.62;
+          if (iWall) {
+            // Roof and slab edges shelter the cornice even when the sun map resolves only a few texels.
+            float cover = smoothstep(0.11, 0.24, iTop);
+            reflectedLight.directDiffuse *= cover;
+            reflectedLight.directSpecular *= cover;
+          }
           #if !defined(USE_SHADOWMAP) || NUM_SUN_LIGHT_SHADOWS == 0
             // Without a shadow map there is no wall test for direct sunlight.
             reflectedLight.directDiffuse *= 0.08;
