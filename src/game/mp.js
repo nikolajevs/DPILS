@@ -21,6 +21,7 @@ import { cargoDrop, cargoLand, cargoTook, cargoEnd, cargoSelf, cargoTick, cargoM
 import { setHoly, clearHoly, holyBell, holyWin, holyTick, holyMap, holyMe, holySpeedMul, holyState, holyAudio, holyEnlist, holyEnlisted, holySample } from './holy.js';
 import { domeSample } from './siege-dome.js';
 import { setSiege, siegeYou, siegeOut, siegeWin, clearSiege, siegeTick, siegeMap, siegeNet, siegeAudio, domeHit } from './siege.js';
+import { setDrones, dronesSnap, droneGone, clearDrones, dronesTick, dronesMap, dronesSample, dronesAudio } from './drones.js';
 import { terrainH } from '../world/terrain.js';
 import { camera, canvas, renderer, scene } from '../render/renderer.js';
 import { setCycle } from '../render/lighting.js';
@@ -33,16 +34,19 @@ import { playerKey, account } from './identity.js';
 import { initLeaders } from './leaders.js';
 import { rest } from '../core/pause.js';
 import { $, reduceMotion } from '../core/env.js';
-import { glassBreak, glassTink, arcCrackle, bellSound, boomSound, splashSound, burnSound, crackSound, domeDownSound, domeHitSound, domeHum, domeUpSound, fireBed, fireSound, hitSound, loadSounds, nadeBounce, rungSound, setRoom, shellTink, shotSound, smokeHiss, steamHiss, stepSound, stormBed, stormZap, thunderSound, waterSound } from './sfx.js';
+import { glassBreak, glassTink, arcCrackle, bellSound, boomSound, splashSound, burnSound, crackSound, domeDownSound, domeHitSound, domeHum, domeUpSound, droneBuzz, fireBed, fireSound, hitSound, loadSounds, nadeBounce, rungSound, setRoom, shellTink, shotSound, sirenSound, smokeHiss, steamHiss, stepSound, stormBed, stormZap, thunderSound, waterSound } from './sfx.js';
 import { ladderOn } from '../buildings/ladders.js';
 import { clearStorm, setStorm, stormAudio, stormMapOverlay, stormState, stormTick } from './storm.js';
-import { carAt, carPath } from '../world/car-hit.js';
-import { carInit, carHello, carKnock, carMsg, carGone, carSnap, carCorrect, carDied, carClear, carSpawned, carUse, carView, carState, carTick, driving, carHidden, carSample } from './vehicles.js';
+import { carAt, carPath as carOnly } from '../world/car-hit.js';
+import { trunkPath } from './solids.js';
+// a bullet's way to the first car or tree trunk: the server does not know them, the shooter's page tells it (fire, ray[3])
+const carPath = (o, d, len, v, k) => trunkPath(o, d, carOnly(o, d, len, v, k), v, k);
+import { carInit, carHello, carKnock, carMsg, carGone, carDent, carSnap, carCorrect, carDied, carClear, carSpawned, carUse, carView, carState, carTick, driving, carHidden, carSample } from './vehicles.js';
 import { transitHit } from '../transit/transit.js';   // the timetable's trams, buses and trains knock the bodies down (transitTick)
 import { setWhere } from './social.js';
 import { glassBlast, onGlass } from './glass.js';
 import { fxSamples, tracerShot, bindTracer, hitTracer, tickFx, clearFx, dmgFloat, ejectShell, onShellBounce, muzzleSmoke } from './impacts.js';
-import { WEAPONS as WSRV, AMMO_BOX, AMMO_NAME, GL, NAPALM, SMOKE, W_BUS, W_CAR, W_TRAIN, W_TRAM, ammoKey, bulletAt, bulletDrop } from '../../server/combat.mjs';   // the server's own ballistics: the muzzle velocities, the drag and the bullet's fall
+import { WEAPONS as WSRV, AMMO_BOX, AMMO_NAME, GL, NAPALM, SMOKE, W_BUS, W_CAR, W_DRONE, W_TRAIN, W_TRAM, ammoKey, bulletAt, bulletDrop } from '../../server/combat.mjs';   // the server's own ballistics: the muzzle velocities, the drag and the bullet's fall
 import { makePhysics } from '../../server/physics.mjs';   // the server's own shot scan: the page predicts the punched walls by the same code
 
 /* ---------- online shooter: deathmatch on the city map ----------
@@ -71,14 +75,14 @@ const FEEL = { kick: 0.0035, vol: 0.35, hear: 220, vm: 0.55 };
 const MUZZLE = 0.6;   // the barrel this far along the ray from the eye (keep server/game.mjs in step): the tracer leaves the gun, not the face
 // the damage of one pellet to the body and to the head (keep server/combat.mjs in step); the inventory panel shows it
 const DMG = [
-  { dmg: 22, head: 40 },
-  { dmg: 9, head: 16 },
-  { dmg: 70, head: 100 },
-  { dmg: 20, head: 42 },
-  { dmg: 16, head: 28 },
-  { dmg: 20, head: 36 },
-  { dmg: 24, head: 44 },
-  { dmg: 22, head: 42 },
+  { dmg: 22, head: 130 },
+  { dmg: 9, head: 24 },
+  { dmg: 70, head: 150 },
+  { dmg: 20, head: 110 },
+  { dmg: 16, head: 80 },
+  { dmg: 20, head: 120 },
+  { dmg: 24, head: 135 },
+  { dmg: 22, head: 125 },
   { dmg: GL.dmg, head: GL.dmg },   // the RG-6: the blow at the heart of its blast (combat.mjs GL), the head no different
 ];
 const MP = { storm: false, on: false, ws: null, id: 0, name: '', clan: '', tag: '', hp: 100, dead: false, deadAt: 0, weapon: 0, nades: 2, smokes: 1, napalms: 1, lastNade: 0, burnAt: 0, lastBurnSnd: 0, spec: 0, specMode: 0, scope: false, zoom: 0, opticMag: 8, dotBoost: 0, dotBoostAt: 0, dotBoostCd: 0, ammo: [30, 6, 5, 12, 100, 30, 30, 30, 6], reserve: [90, 24, 15, 36, 200, 90, 90, 90, 18], meds: 0, lastMed: 0, noAmmoAt: 0, reloadAt: 0, reloadW: 0, lastShot: 0, firing: false, burst: 0, rtt: 0, rtts: [], pingT: 0, server: '', kills: 0, deaths: 0, board: [], win: 30, spawn: 0, kick: 0, sendT: 0, sights: { sight: 0, optic: 0 }, attach: [null, null, null, null, null, null, null, null, null], loadout: [0, 3], pack: [1, 2, 4, 5, 6, 7, 8, ...Array(23).fill(null)], glAim: false };   // two equipped guns + the ten-cell backpack (server/combat.mjs LOADOUT/PACK): a cell holds a gun index or a stored item ('sight', 'optic', 'med', 'nade'); sights: loose in the pack, attach: mounted per weapon
@@ -203,8 +207,8 @@ function makeFigure(hue) {
 }
 function addRemote(id, name, char) {   // no sides: every player wears a hue of his own (the golden-ratio walk over the ids)
   if (remotes.has(id) || id === MP.id) return remotes.get(id);
-  const hue = (id * 0.381966) % 1, group = makeFigure(hue), tag = document.createElement('div'); tag.className = 'mp-tag tf'; tag.style.background = 'hsla(' + Math.round(hue * 360) + ', 55%, 32%, .78)'; tag.textContent = name || '…'; group.visible = false; group.userData.noProbe = true; scene.add(group); addMover(group); $('mpTags').append(tag);
-  const r = { id, name, hue, group, buf: [], tag, char: parseChar(char), figHead: group.userData.head, figArm: group.userData.arm }; remotes.set(id, r); attachAvatar(r); return r;
+  const hue = (id * 0.381966) % 1, group = makeFigure(hue), tag = document.createElement('div'), nm = document.createElement('span'), mk = document.createElement('i'); tag.className = 'mp-tag'; nm.className = 'nm'; nm.textContent = name || '…'; mk.className = 'mk'; tag.append(nm, mk); tag.hidden = true; group.visible = false; group.userData.noProbe = true; scene.add(group); addMover(group); $('mpTags').append(tag);
+  const r = { id, name, hue, group, buf: [], tag, nm, tagCls: '', aimT: 0, char: parseChar(char), figHead: group.userData.head, figArm: group.userData.arm }; remotes.set(id, r); attachAvatar(r); return r;
 }
 /* ---------- the models of the game, loaded with the city ----------
    The arms with the AK (viewmodel.js, their file also has the AK of the others), the soldier and the guns
@@ -227,7 +231,7 @@ function loadModels(onPart) {
     if (k) upgradeAK(); if (a) upgradeViewmodels();
     samples = new THREE.Group(); samples.visible = false;
     for (const key of ALL_CHARS) { const av = makeAvatar(key); if (av) samples.add(av.root); }   // the bots' figures too: their shaders and textures warm with the rest
-    for (const o of [...fxSamples(), ...nadeSamples(), vm && vm.handSamples(), prop('ammo'), prop('med'), prop('sight'), prop('optic'), cargoSample()]) if (o) samples.add(o);
+    for (const o of [...fxSamples(), ...nadeSamples(), vm && vm.handSamples(), prop('ammo'), prop('med'), prop('sight'), prop('optic'), cargoSample(), dronesSample()]) if (o) samples.add(o);
   }).catch(e => console.error(e)).finally(() => { modelsDone = true; });
   return modelsP;
 }
@@ -286,12 +290,11 @@ function upgradeAK() {
   models[0].clear(); MP.vm = vm; vm.setWeapon(MP.weapon); syncVm(); if (vm.has(MP.weapon) && !MP.dead) vm.equip();
 }
 function dropRemote(id) { const r = remotes.get(id); if (!r) return; scene.remove(r.group); r.tag.remove(); remotes.delete(id); marks.delete(id); }
-// the cargo mark over a carrier: a red pillar seen through walls (the mark is for everyone) and the 🎯 chip on the tag
+// the cargo mark over a carrier: a red pillar seen through walls (the mark is for everyone) and 🎯 before the nick
 const MARK_GEO = new THREE.CylinderGeometry(0.16, 0.34, 30, 8, 1, true);
 const MARK_MAT = new THREE.MeshBasicMaterial({ color: 0xff3b2a, transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, side: THREE.DoubleSide, fog: false });
 function markRemote(id, on) {
   const r = remotes.get(id); if (!r) return;
-  r.tag.classList.toggle('marked', on);
   if (on && !r.markBeam) { r.markBeam = new THREE.Mesh(MARK_GEO, MARK_MAT); r.markBeam.position.y = 16; r.markBeam.renderOrder = 6; r.markBeam.userData.noProbe = true; r.group.add(r.markBeam); }
   else if (!on && r.markBeam) { r.group.remove(r.markBeam); r.markBeam = null; }
 }
@@ -431,6 +434,8 @@ siegeAudio.up = (vol, d, pan) => domeUpSound(ac(), actx.master, vol, d, pan);   
 siegeAudio.down = (vol, d, pan) => domeDownSound(ac(), actx.master, vol, d, pan);
 siegeAudio.hit = (vol, pan) => domeHitSound(ac(), actx.master, vol, pan);
 siegeAudio.hum = () => domeHum(ac(), actx.master);   // the field's hum while the dome stands: loud by the glass
+dronesAudio.buzz = () => droneBuzz(ac(), actx.master);   // the drones of the raid whine through the same audio, the siren of its warning too
+dronesAudio.siren = () => sirenSound(ac(), actx.master, 1);
 siegeNet.join = side => { if (MP.ws) MP.ws.send(JSON.stringify({ t: 'siegeJoin', side })); };   // the siege registration buttons send through the socket
 carInit({   // the cars of the garage (vehicles.js): the socket, the living player, the arena's edge and the game's own audio
   send: m => { if (MP.ws && MP.ws.readyState === 1) MP.ws.send(JSON.stringify(m)); },
@@ -544,7 +549,7 @@ function otherShot(m, rs) {
     const vel = (WSRV[m.w] || WSRV[0]).vel || 560, drag = (WSRV[m.w] || WSRV[0]).drag || 0;   // the muzzle velocity and the drag live in the server's table (the page's copy above has neither)
     const mz = r[3] > 0 ? MUZZLE : Math.min(MUZZLE, wallPath(m.o, r, MUZZLE + 0.5, vel, drag));
     const o = [m.o[0] + r[0] * mz, m.o[1] + r[1] * mz, m.o[2] + r[2] * mz];
-    const len = carPath(o, r, r[3], vel, drag);   // the server does not know the cars: its bullet stops in one here too
+    const len = carPath(o, r, r[3], vel, drag);   // the shooter's page told the server of the car or trunk it met; this page stops it there too
     const kind = mz + len < wf.range - 0.5 ? 'surface' : 'air';   // a body hit arrives as 'bhit' and cuts the tracer there
     const cb = kind === 'surface' && heard < 2 ? (heard++, () => wallHit(o, r, len, 45, vel, drag)) : null;   // of a shotgun's pellets, two are heard
     bindTracer(r[4], tracerShot(o, r, len, m.w, kind, 0xffb060, cb));
@@ -627,7 +632,7 @@ function fire(now) {
   if (MP.reloadAt) return;
   if (MP.ammo[MP.weapon] <= 0) { reload(now); return; }
   statEvent('shot'); MP.lastShot = now; MP.ammo[MP.weapon]--; MP.kick = 1;
-  const eye = [P.x, P.y, P.z], rays = [], mine = [], yaw0 = P.yaw + punch.y, pitch0 = P.pitch + punch.p;   // the rays fly where the crosshair stands (the aim punch included): the shot's own recoil kicks the view only after they are computed — kicking first lifted every sniper shot 0.03 rad (1.7°) over the target, a clean miss past ~40 m
+  const eye = [P.x, P.y, P.z], rays = [], stops = [], mine = [], yaw0 = P.yaw + punch.y, pitch0 = P.pitch + punch.p;   // the rays fly where the crosshair stands (the aim punch included): the shot's own recoil kicks the view only after they are computed — kicking first lifted every sniper shot 0.03 rad (1.7°) over the target, a clean miss past ~40 m
   if (w.launcher) { launch(now, w, yaw0, pitch0); return; }
   for (let i = 0; i < w.pellets; i++) {
     const sp = spreadNow(), ang = Math.random() * 6.283, rad = sp * Math.sqrt(Math.random());
@@ -635,7 +640,8 @@ function fire(now) {
     const vel = WSRV[MP.weapon].vel || 560, drag = WSRV[MP.weapon].drag || 0;
     const wallEye = cityPhys.shotPath(eye, d, w.range, vel, drag, WSRV[MP.weapon].pen || 0).dist;   // the wall along the falling arc, thin walls punched by the budget — exactly as the server sees it
     const { o, mz } = muzzleAt(eye, d, wallEye), clear = carPath(o, d, wallEye - mz, vel, drag);
-    rays.push([+d[0].toFixed(4), +d[1].toFixed(4), +d[2].toFixed(4)]);   // the server judges the hit itself, when the bullet arrives
+    // the server judges the hit itself, when the bullet arrives; a car or a trunk in the way it does not know: stop (from the eye, 0 none) tells it — it can only shorten the shot
+    rays.push([+d[0].toFixed(4), +d[1].toFixed(4), +d[2].toFixed(4)]); stops.push(clear < wallEye - mz - 0.01 ? +(mz + clear).toFixed(2) : 0);
     const kind = mz + clear < w.range - 0.5 ? 'surface' : 'air';   // a body, if the bullet finds one, comes back as 'bhit'
     mine.push(tracerShot(o, d, clear, MP.weapon, kind, 0xffe9a0, kind === 'surface' && i < 2 ? () => wallHit(o, d, clear, 45, vel, drag) : null));   // the mark and the hit sound appear when the bullet arrives (of a shotgun's pellets, two are heard)
   }
@@ -648,7 +654,7 @@ function fire(now) {
   muzzleSmoke(MV.x, MV.y, MV.z, aim());
   let real = false; try { real = shotSound(ac(), actx.master, MP.weapon, SHOT_VOL[MP.weapon]); } catch (e) {}
   if (!real) bang(w.pellets > 1 ? 0.6 : w.scope ? 0.8 : (w.vol ?? FEEL.vol), true);
-  MP.ws.send(JSON.stringify({ t: 'shoot', w: MP.weapon, rays }));
+  MP.ws.send(JSON.stringify(stops.some(Boolean) ? { t: 'shoot', w: MP.weapon, rays, stop: stops } : { t: 'shoot', w: MP.weapon, rays }));
   if (MP.ammo[MP.weapon] <= 0) reload(now);
   updatePanel();
 }
@@ -784,14 +790,14 @@ function feed(text, cls) {
 // the death card (#mpDead): a small caption («Вас убил», or «Вы погибли» when nobody did), the big line (the killer, or
 // what it was) and the line of how: the weapon, the head, how far. The last 'hurt' brings the death with the killer's
 // name (die), the 'kill' that follows it the weapon and the distance (deadHow)
-const TRANSIT_FEED = { [W_TRAM]: '  🚋 сбит трамваем', [W_BUS]: '  🚌 сбит автобусом', [W_TRAIN]: '  🚆 сбит поездом' };   // the kill feed: the public transport kills nobody's
-const DEATH_WHY = { tram: 'Сбит трамваем', bus: 'Сбит автобусом', train: 'Сбит поездом', fall: 'Падение с высоты', fire: 'Огонь напалма', storm: 'Шторм за кругом', nade: 'Своя граната', gl: 'Своя граната РГ-6' };
+const TRANSIT_FEED = { [W_TRAM]: '  🚋 сбит трамваем', [W_BUS]: '  🚌 сбит автобусом', [W_TRAIN]: '  🚆 сбит поездом', [W_DRONE]: '  💥 FPV-дрон' };   // the kill feed: the public transport and the drones of the raid kill nobody's
+const DEATH_WHY = { drone: 'FPV-дрон камикадзе', tram: 'Сбит трамваем', bus: 'Сбит автобусом', train: 'Сбит поездом', fall: 'Падение с высоты', fire: 'Огонь напалма', storm: 'Шторм за кругом', nade: 'Своя граната', gl: 'Своя граната РГ-6' };
 function deadCard(kick, title, how) {
   const k = el('mpDeadKick'), h = el('mpDeadHow'); k.textContent = kick; k.hidden = !kick; el('mpDeadBy').textContent = title; h.textContent = '';
   for (const [t, c] of how) { const s = document.createElement('span'); s.textContent = t; if (c) s.className = c; h.append(s); }
 }
 function deadHow(m) {
-  if (m.killer === m.victim || m.w === 10 || m.w === 12) { const why = DEATH_WHY[{ 8: 'gl', 9: 'nade', 10: 'fall', 11: 'fire', 12: 'storm', [W_TRAM]: 'tram', [W_BUS]: 'bus', [W_TRAIN]: 'train' }[m.w]]; if (why) deadCard('Вы погибли', why, []); return; }
+  if (m.killer === m.victim || m.w === 10 || m.w === 12) { const why = DEATH_WHY[{ 8: 'gl', 9: 'nade', 10: 'fall', 11: 'fire', 12: 'storm', [W_DRONE]: 'drone', [W_TRAM]: 'tram', [W_BUS]: 'bus', [W_TRAIN]: 'train' }[m.w]]; if (why) deadCard('Вы погибли', why, []); return; }
   const d = Math.hypot(m.dx || 0, m.dz || 0), how = [[m.w === W_CAR ? 'Сбит машиной' : m.w === 9 ? 'Граната' : m.w === 11 ? 'Напалм' : (WEAPONS[m.w] || {}).name]];
   if (m.head) how.push(['в голову', 'hd']);
   if (m.w < 8 && d >= 2) how.push([Math.round(d) + ' м']);   // the distance to the shooter, not to a grenade's blast
@@ -863,6 +869,18 @@ function leaveGame() {
   window.dispatchEvent(new CustomEvent('dpils-lobby', { detail: { note } }));
 }
 let bannerT = 0;
+// a blast where the server says (a grenade's 'boom', a drone's 'dboom'): the fireball and the smoke, the bang, the windows
+// round it, the white of the flash and the deafness close by; K scales the reach (the RG-6's round 0.75, a drone 1.15)
+function blastFx(m, K) {
+  const surf = boomNade(m), dd = Math.hypot(m.x - P.x, m.z - P.z), hear = 300; if (dd < hear) { const v = Math.min(1.2, (1 - dd / hear) * K); let real = false; try { real = boomSound(ac(), actx.master, 1.1 * v, dd, spot(m.x, P.y, m.z).pan, surf); } catch (e) {} if (!real) { bang(1.1 * v, true); tone(80, 35, 0.6, 0.5 * v, 'sine'); } }
+  if (m.w != null) { if (dd < 6 && !MP.dead) deafen(0.4 * (1 - dd / 6), dd / 340); return; }   // under water: no flash, a dull thump
+  glassBlast(m.x, m.y, m.z, K < 1 ? 6 : 9 * K);   // the windows round it go (glass.js)
+  if (dd < 14 * K && !MP.dead) {   // the white of the flash: full when you look at it, a little from the side or behind
+    const look = dd < 1 ? 1 : Math.max(0, -(Math.sin(P.yaw) * (m.x - P.x) + Math.cos(P.yaw) * (m.z - P.z)) / dd);
+    el('mpFlash').hidden = false; el('mpFlash').style.opacity = String(0.8 * (1 - dd / (14 * K)) * (0.3 + 0.7 * look)); setTimeout(() => { el('mpFlash').hidden = true; }, 220);
+  }
+  if (dd < 11 * K && !MP.dead) deafen(1 - dd / (11 * K), dd / 340);
+}
 function banner(text, cls) { const b = el('mpBanner'); b.textContent = text; b.className = 'mp-banner ' + (cls || ''); b.hidden = false; clearTimeout(bannerT); bannerT = setTimeout(() => { b.hidden = true; }, 3200); }
 function spawnPoint(choice = MP.spawn) {
   const i = choice >= 0 ? choice : Math.floor(Math.random() * PLACES.length), pl = PLACES[i], a = Math.random() * 6.283, r = 3 + Math.random() * 20;
@@ -1108,7 +1126,7 @@ function respawn() {
 /* ---------- messages from the server ---------- */
 function onMsg(m) {
   switch (m.t) {
-    case 'hello': dayOf(m); document.body.classList.add('ffa'); MP.match = null; if (m.match) setMatch(m.match); if (m.storm) { setStorm(m.storm); document.body.classList.toggle('storm', stormOn()); feed('Идёт шторм: одна жизнь, зона сужается — последний выживший побеждает', 'sys'); } else if (m.match) feed('Раунд ' + span(m.match.len) + ': вход открыт ' + span(m.match.joinMs) + ', последние ' + span(m.match.stormMs) + ' — шторм', 'sys'); MP.clan = m.clan ? m.clan.id : ''; MP.tag = m.clan ? m.clan.tag : ''; if (!MP.clan) { const o = el('mpRespawnAt').querySelector('option[value=mate]'); if (o) o.remove(); } setWhere(stormOn() ? 'storm' : 'game'); voice = createVoice({ myId: () => MP.id, send: (to, d) => MP.ws.send(JSON.stringify({ t: 'rtc', to, d })), info: voiceInfo, onSpeaking: showSpeaking }); voice.setVolume(SET.voiceVol); CH.send = (text, team) => MP.ws.send(JSON.stringify({ t: 'chat', text, team })); MP.id = m.id; STATE.mpId = m.id; MP.name = m.name; MP.win = m.win; MP.server = m.server || ''; MP.board = m.board; if (m.match) noteServer(m.srv || serverPick(), m.match.n); for (const e of m.board) addRemote(e.id, e.name, e.char);
+    case 'hello': dayOf(m); if (m.drones) setDrones(m.drones); document.body.classList.add('ffa'); MP.match = null; if (m.match) setMatch(m.match); if (m.storm) { setStorm(m.storm); document.body.classList.toggle('storm', stormOn()); feed('Идёт шторм: одна жизнь, зона сужается — последний выживший побеждает', 'sys'); } else if (m.match) feed('Раунд ' + span(m.match.len) + ': вход открыт ' + span(m.match.joinMs) + ', последние ' + span(m.match.stormMs) + ' — шторм', 'sys'); MP.clan = m.clan ? m.clan.id : ''; MP.tag = m.clan ? m.clan.tag : ''; if (!MP.clan) { const o = el('mpRespawnAt').querySelector('option[value=mate]'); if (o) o.remove(); } setWhere(stormOn() ? 'storm' : 'game'); voice = createVoice({ myId: () => MP.id, send: (to, d) => MP.ws.send(JSON.stringify({ t: 'rtc', to, d })), info: voiceInfo, onSpeaking: showSpeaking }); voice.setVolume(SET.voiceVol); CH.send = (text, team) => MP.ws.send(JSON.stringify({ t: 'chat', text, team })); MP.id = m.id; STATE.mpId = m.id; MP.name = m.name; MP.win = m.win; MP.server = m.server || ''; MP.board = m.board; if (m.match) noteServer(m.srv || serverPick(), m.match.n); for (const e of m.board) addRemote(e.id, e.name, e.char);
       MP.arena = m.arena || null; clearFx(); clearBlasts(); stopZoneSounds(); setItems(m.items); setBags(m.bags); for (const z of m.zones || []) { addZone(z); zoneSound(z); }   // the screens and patches already burning when we joined, the backpacks lying on the field
       cargoClock(m.now || Date.now()); clearCargo(); for (const id of [...marks.keys()]) markRemote(id, false); marks.clear();
       if (m.cargo) { cargoDrop(m.cargo); if (m.cargo.state === 'landed') cargoLand(m.cargo); }
@@ -1137,6 +1155,7 @@ function onMsg(m) {
       for (const [id, x, y, z, yaw, pitch, h, w] of m.p) { if (id === MP.id) continue; seen.add(id); const r = remotes.get(id) || addRemote(id, nameOf(id)); r.buf.push({ t, x, y, z, yaw, pitch, h, w }); if (r.buf.length > 12) r.buf.shift(); }
       for (const [id, r] of remotes) if (!seen.has(id) && !r.fallT) { r.group.visible = false; r.buf.length = 0; }
       carSnap(m.c);   // the cars on the move
+      dronesSnap(m.d);   // the drones of the raid in the air (drones.js)
       break;
     }
     case 'shot': { const rs = remotes.get(m.id); if (rs) rs.shotAt = performance.now(); if (m.id === MP.id) { if (ownTracers) { m.rays.forEach((r, i) => bindTracer(r[4], ownTracers[i])); ownTracers = null; } } else otherShot(m, rs); break; }
@@ -1180,7 +1199,7 @@ function onMsg(m) {
       }
       hurtAmp = Math.min(1, 0.5 + dmg / 70); el('mpHurt').style.opacity = String(hurtAmp);
       el('mpHurt').hidden = false; updatePanel();
-      if (m.hp <= 0) die(m.fall ? '' : nameOf(m.by), m.by, m.fall ? 'fall' : m.storm ? 'storm' : m.fire ? 'fire' : '');
+      if (m.hp <= 0) die(m.fall || m.drone ? '' : nameOf(m.by), m.by, m.fall ? 'fall' : m.storm ? 'storm' : m.fire ? 'fire' : m.drone ? 'drone' : '');
       break;
     }
     case 'push': {   // the blast throws: the server sends the velocity, the jump carries it up and the slide aside (player.js)
@@ -1193,10 +1212,11 @@ function onMsg(m) {
     case 'kill': { feed(m.w === 12 ? labelOf(m.victim, m.vn) + '  ⚡ поглощён штормом' : TRANSIT_FEED[m.w] ? labelOf(m.victim, m.vn) + TRANSIT_FEED[m.w] : labelOf(m.killer, m.kn) + '  ➜  ' + labelOf(m.victim, m.vn) + (m.w === W_CAR ? '  (сбит машиной)' : m.w === 9 ? '  (граната)' : m.w === 8 ? '  (РГ-6)' : m.w === 11 ? '  (напалм)' : m.w === 10 ? '  (падение)' : m.head ? '  (в голову)' : ''), m.killer === MP.id ? 'mine' : m.victim === MP.id ? 'dead' : ''); if (m.killer === MP.id) { MP.kills++; if (m.victim !== MP.id) statEvent('kill', m); } if (m.victim === MP.id) { MP.deaths++; statEvent('death'); if (!MP.dead) die(m.w === 10 || TRANSIT_FEED[m.w] ? '' : m.kn, m.killer); if (!stormOn()) deadHow(m); } else { const rv = remotes.get(m.victim); if (rv && rv.buf.length) { rv.fallT = performance.now(); rv.corpse = corpseOf(rv, m); } } updatePanel(); break; }
     case 'alive': { const r = remotes.get(m.id); if (r) { r.buf.length = 0; r.fallT = 0; } break; }
     case 'board': MP.board = m.board; { const me = m.board.find(e => e.id === MP.id); if (me) { MP.clan = me.clan || ''; MP.tag = me.tag || ''; holyMe(holyUnit()); P.speedMul = holySpeedMul(); } }   // the own team first: the others' tags are read against it
-      for (const e of m.board) { const r = addRemote(e.id, e.name, e.char); if (r) { r.bot = !!e.bot; r.name = label(e); r.clan = e.clan || ''; r.tag.textContent = r.name; r.tag.classList.toggle('clan', !!MP.clan && r.clan === MP.clan); const char = parseChar(e.char); if (char !== r.char) { r.char = char; rebuildAvatar(r); } } if (e.id === MP.id) { MP.kills = e.kills; MP.deaths = e.deaths; } } for (const id of [...remotes.keys()]) if (!m.board.some(e => e.id === id)) dropRemote(id); drawBoard(); updatePanel(); if (voice) voice.setPeers(m.board.filter(e => e.id !== MP.id && !e.bot).map(e => e.id)); break;
+      for (const e of m.board) { const r = addRemote(e.id, e.name, e.char); if (r) { r.bot = !!e.bot; r.name = label(e); r.clan = e.clan || ''; if (r.nm.textContent !== r.name) r.nm.textContent = r.name; const char = parseChar(e.char); if (char !== r.char) { r.char = char; rebuildAvatar(r); } } if (e.id === MP.id) { MP.kills = e.kills; MP.deaths = e.deaths; } } for (const id of [...remotes.keys()]) if (!m.board.some(e => e.id === id)) dropRemote(id); drawBoard(); updatePanel(); if (voice) voice.setPeers(m.board.filter(e => e.id !== MP.id && !e.bot).map(e => e.id)); break;
     case 'left': dropRemote(m.id); break;
     case 'car': carMsg(m.c); break;   // a car parked, taken or let go (vehicles.js)
-    case 'knock': carKnock(m); break;   // another's car knocked a pole down (vehicles.js, src/world/poles.js)
+    case 'knock': carKnock(m); break;
+    case 'dent': carDent(m); break;   // a car dented by the page that moves it (src/game/car-damage.js)   // another's car knocked a pole down (vehicles.js, src/world/poles.js)
     case 'carGone': carGone(m.id); break;   // its owner left the fight
     case 'dud': { dudNade(m); const s = spot(m.x, m.y, m.z); if (s.d < 50) { try { nadeBounce(ac(), actx.master, 'ground', 0.6 * (1 - s.d / 50), s.d, s.pan); } catch (e) {} } break; }   // an RG-6 round struck short of arming: a clink, no blast
     case 'nade': if (m.kind === 'gl') { glShot(m); break; } { const own = m.by === MP.id && !!NTHROW.at; addNade(m, own ? (vm && vm.canNade ? vm.nadeAt(MV) : nadeBall.getWorldPosition(MV)) : null); if (own) NTHROW.gone = true; } if (m.by !== MP.id) { const rt = remotes.get(m.by); if (rt) rt.throwAt = performance.now(); const dd = Math.hypot(m.p[0] - P.x, m.p[2] - P.z); if (dd < 40) tone(500, 300, 0.08, 0.1 * (1 - dd / 40), 'triangle'); } break;
@@ -1221,7 +1241,7 @@ function onMsg(m) {
     case 'unmark': marks.delete(m.id); if (m.id === MP.id) cargoSelf(0); else markRemote(m.id, false); break;
     case 'holy': { const was = holyState.on; holyMe(holyUnit()); setHoly(m); if (m.arena) { MP.arena = m.arena; arenaChoices(); } P.speedMul = holySpeedMul(); if (!was) { banner('ЦАРЬ ГОРЫ', 'holy'); tone(523, 523, 0.3, 0.25, 'triangle'); tone(659, 659, 0.35, 0.22, 'triangle', 0.12); tone(784, 784, 0.5, 0.2, 'triangle', 0.24); } break; }   // the call to Church Hill: a rising chord
     case 'bell': holyBell(m); break;
-    case 'holyIn': holyEnlist(m); if (holyEnlisted()) { hillChoice(true); feed('Вы в ивенте «Царь горы»: после гибели — возрождение у Церковной горки', 'sys'); } break;   // the first altar I took enlisted me   // a temple taken: its bell rings across the city (holy.js sounds it and flashes the map)
+    case 'holyIn': holyEnlist(m); if (holyEnlisted()) { hillChoice(true); feed('Вы в ивенте «Царь горы»: после гибели — возрождение у Церковной горки', 'sys'); } break;   // the first altar I took enlisted me   // a temple taken: its bell rings near the hill (holy.js sounds it and flashes the map)
     case 'holyWin': holyWin(m); banner((m.name || 'Победитель') + ' — ГЛАВНЫЙ ПРИЗ', 'holy'); break;
     case 'holyEnd': clearHoly(); hillChoice(false); MP.arena = m.arena || null; P.speedMul = 1; if (MP.arena) arenaChoices(); else freeChoices(); break;
     case 'siege': { const r = setSiege(m);   // the siege of the fortress: the registration, the dome, the assault
@@ -1234,31 +1254,27 @@ function onMsg(m) {
     case 'siegeOut': siegeOut(); feed('Вы выбыли из штурма — возвращение в город', 'dead'); break;
     case 'siegeWin': { siegeWin(m); banner((m.name || 'Победитель') + ' — ПОБЕДА В ШТУРМЕ', 'siege'); const ln = { optic: 'оптика 8×', sight: 'коллиматор' }; feed('🎁 Редкий лут выжившим: ' + ((m.loot || []).map(k => ln[k] || k).join(', ') || 'полный боезапас') + ', +' + (m.prizeKills || 0) + ' очков', 'sys'); tone(523, 523, 0.25, 0.25, 'triangle'); tone(659, 659, 0.25, 0.25, 'triangle', 0.12); tone(784, 784, 0.4, 0.25, 'triangle', 0.24); tone(1047, 1047, 0.5, 0.2, 'triangle', 0.36); break; }
     case 'siegeEnd': clearSiege(); break;
+    case 'drones': { const r = setDrones(m);   // the «Горячие небеса» raid: the siren and the countdown, then the drones
+      if (r.changed && m.phase === 'warn') banner('ГОРЯЧИЕ НЕБЕСА', 'drones');
+      else if (r.changed && m.phase === 'raid') { banner('НАЛЁТ ДРОНОВ', 'drones'); tone(220, 180, 0.5, 0.25, 'sawtooth'); }
+      break; }
+    case 'dronesEnd': clearDrones(); break;
+    case 'dshot': hitTracer(m.bid, m.d, 'nade'); if (m.by === MP.id) tone(1200, 1800, 0.09, 0.25, 'triangle'); break;   // a bullet met a drone: the tracer ends there in sparks, its blast ('dboom') comes at once
+    case 'dboom': droneGone(m.id); blastFx(m, 1.15); if (m.by) feed(m.by === MP.id ? 'Вы сбили FPV-дрон' : (m.bn || 'Игрок') + ' сбил FPV-дрон', m.by === MP.id ? 'mine' : 'sys'); break;   // a drone went off: the warhead's blast, a little bigger than a grenade's
     case 'item': itemBack(m); break;
     case 'bag': addBag(m); if (m.own === MP.id && MP.dead) { const d = el('mpDeadBag'); d.textContent = 'Ваш рюкзак остался на месте гибели: ' + itemsLine(m.items, 5) + '. Его может забрать любой — успейте первым (' + span(m.left || 300000) + ')'; d.hidden = false; } break;   // the backpack of a fallen (server/game.mjs dropBag)
     case 'bagEnd': bagEnd(m.id); break;
     case 'bagTook': feed('+ ' + itemsLine(m.items) + (m.own ? ' — из вашего рюкзака' : ' — из рюкзака ' + m.name), 'sys'); tone(520, 880, 0.1, 0.24, 'triangle'); tone(880, 1180, 0.14, 0.2, 'triangle', 0.08); break;
-    case 'coins': MP.coins = m.coins; feed((m.add < 0 ? '' : '+') + m.add + ' Ls ' + ({ kill: 'за убийство', cargo: 'за груз', win: 'за победу в раунде', holy: '— приз «Царя горы»', siege: '— приз штурма', admin: 'от администрации' }[m.why] || '') + ' · на складе ' + m.coins.toLocaleString('ru-RU') + ' Ls', 'coin'); break;   // the coins go straight into the stash of the account (server/stash.mjs)
+    case 'coins': MP.coins = m.coins; feed((m.add < 0 ? '' : '+') + m.add + ' Ls ' + ({ kill: 'за убийство', cargo: 'за груз', win: 'за победу в раунде', holy: '— приз «Царя горы»', siege: '— приз штурма', drone: 'за сбитый дрон', admin: 'от администрации' }[m.why] || '') + ' · на складе ' + m.coins.toLocaleString('ru-RU') + ' Ls', 'coin'); break;   // the coins go straight into the stash of the account (server/stash.mjs)
     case 'took': itemTook(m.id); if (m.to === MP.id) { feed('+ ' + (m.kind === 'ammo' && m.w != null ? AMMO_NAME[m.w] : KINDS[m.kind].name) + (m.where === 'pack' ? ' · в рюкзак' : ''), 'sys'); tone(660, 990, 0.09, 0.22, 'triangle'); } break;
     case 'inv': if (m.issued) MP.issued = m.issued; MP.ammo = m.mag.slice(); MP.reserve = m.reserve.slice(); MP.nades = m.nades; MP.smokes = m.smokes ?? MP.smokes; MP.napalms = m.napalms ?? MP.napalms; MP.meds = m.meds; if (m.sights) MP.sights = { ...m.sights }; if (Array.isArray(m.attach)) { MP.attach = m.attach.slice(); syncVm(); } if (Array.isArray(m.loadout)) MP.loadout = m.loadout.slice(); if (Array.isArray(m.pack)) MP.pack = m.pack.slice(); if (!MP.loadout.includes(MP.weapon)) { MP.weapon = MP.loadout[0]; models.forEach((mm, k) => { mm.visible = k === MP.weapon; }); if (vm) { vm.setWeapon(MP.weapon); vm.equip(); } } updatePanel(); break;
     case 'attach': if (m.id === MP.id) { MP.attach = m.attach.slice(); syncVm(); updatePanel(); } else { const r = remotes.get(m.id); if (r) { r.attach = m.attach; if (r.av) m.attach.forEach((k, w) => r.av.setAttach(w, k)); } } break;
     case 'heal': { const got = m.hp - MP.hp; MP.hp = m.hp; MP.meds = m.meds; if (!m.quiet) { const auto = autoMedAt && performance.now() - autoMedAt < 2000; autoMedAt = 0; feed((auto ? 'Автоаптечка' : 'Аптечка') + ': +' + got + ' HP', 'sys'); tone(440, 660, 0.16, 0.25, 'sine'); } updatePanel(); break; }   // quiet: the race's regen and the prize top-up, no kit fanfare
-    case 'boom': {
-      const gl = m.k === 'gl', K = gl ? 0.75 : 1;   // the RG-6's round: a smaller blast — quieter, a shorter reach of the flash and the deafness
-      const surf = boomNade(m), dd = Math.hypot(m.x - P.x, m.z - P.z), hear = 300; if (dd < hear) { const v = (1 - dd / hear) * K; let real = false; try { real = boomSound(ac(), actx.master, 1.1 * v, dd, spot(m.x, P.y, m.z).pan, surf); } catch (e) {} if (!real) { bang(1.1 * v, true); tone(80, 35, 0.6, 0.5 * v, 'sine'); } }
-      if (m.w != null) { if (dd < 6 && !MP.dead) deafen(0.4 * (1 - dd / 6), dd / 340); break; }   // under water: no flash, a dull thump
-      glassBlast(m.x, m.y, m.z, gl ? 6 : 9);   // the windows round it go (glass.js)
-      if (dd < 14 * K && !MP.dead) {   // the white of the flash: full when you look at it, a little from the side or behind
-        const look = dd < 1 ? 1 : Math.max(0, -(Math.sin(P.yaw) * (m.x - P.x) + Math.cos(P.yaw) * (m.z - P.z)) / dd);
-        el('mpFlash').hidden = false; el('mpFlash').style.opacity = String(0.8 * (1 - dd / (14 * K)) * (0.3 + 0.7 * look)); setTimeout(() => { el('mpFlash').hidden = true; }, 220);
-      }
-      if (dd < 11 * K && !MP.dead) deafen(1 - dd / (11 * K), dd / 340);
-      break;
-    }
+    case 'boom': blastFx(m, m.k === 'gl' ? 0.75 : 1); break;   // the RG-6's round: a smaller blast — quieter, a shorter reach of the flash and the deafness
     case 'say': addLine(m, MP.id); if (m.id !== MP.id) tone(900, 700, 0.05, 0.08, 'sine'); break;
     case 'rtc': if (voice) voice.signal(m.from, m.d); break;
     case 'win': { nadeCancel(); const mine = m.mode === 'storm' ? stormWon(m) : m.mvp === MP.id, row = m.rows.find(r => r.id === MP.id); statEvent('round', { win: mine, kills: row ? row.kills : 0 }); showSummary(m); break; }
-    case 'round': el('mpEnd').hidden = true; el('stormDead').hidden = true; clearInterval(endTimer); stopStormAuto(); clearCargo(); clearHoly(); clearSiege(); P.speedMul = 1; for (const id of [...marks.keys()]) markRemote(id, false); marks.clear(); cargoSelf(0); break;
+    case 'round': el('mpEnd').hidden = true; el('stormDead').hidden = true; clearInterval(endTimer); stopStormAuto(); clearCargo(); clearHoly(); clearSiege(); clearDrones(); P.speedMul = 1; for (const id of [...marks.keys()]) markRemote(id, false); marks.clear(); cargoSelf(0); break;
     case 'match': setMatch(m); break;
     case 'storm': {
       if (m.phase === 'off') { clearStorm(); document.body.classList.remove('storm', 'storm-out'); setWhere('game'); updatePanel(); break; }   // the new match: the storm is gone
@@ -1342,7 +1358,7 @@ function join() {
   ws.onopen = () => { const s = spawnPoint(); ws.send(JSON.stringify({ t: 'join', name, char: el('mpChar').value || undefined, key: playerKey() || undefined, ...s })); };
   ws.onmessage = e => { try { onMsg(JSON.parse(e.data)); } catch (err) { console.error(err); } };
   ws.onerror = () => { if (!MP.started) msg.textContent = 'Не удалось подключиться к ' + url; };
-  ws.onclose = () => { setWhere('lobby'); nadeCancel(); stopZoneSounds(); el('nadeWarn').hidden = true; clearStorm(); clearSiege(); document.body.classList.remove('storm', 'storm-out', 'match-soon'); if (MP.started) { el('mpDead').hidden = true; el('stormDead').hidden = true; el('mpOver').hidden = false; if (document.pointerLockElement) document.exitPointerLock(); } else { el('goPlay').disabled = false; if (!/^(На сервере|Не удалось|Сервер пускает|Шторм|Раунд|Такого|Вас исключил|Аккаунт заблокирован)/.test(msg.textContent)) msg.textContent = 'Соединение закрыто.'; } };
+  ws.onclose = () => { setWhere('lobby'); nadeCancel(); stopZoneSounds(); el('nadeWarn').hidden = true; clearStorm(); clearSiege(); clearDrones(); document.body.classList.remove('storm', 'storm-out', 'match-soon'); if (MP.started) { el('mpDead').hidden = true; el('stormDead').hidden = true; el('mpOver').hidden = false; if (document.pointerLockElement) document.exitPointerLock(); } else { el('goPlay').disabled = false; if (!/^(На сервере|Не удалось|Сервер пускает|Шторм|Раунд|Такого|Вас исключил|Аккаунт заблокирован)/.test(msg.textContent)) msg.textContent = 'Соединение закрыто.'; } };
 }
 let uiReady = false;
 function initUi() {   // the player fields: once, when the start card first needs them (or when the city is ready)
@@ -1586,7 +1602,7 @@ function mpTick(dt) {
     gun.visible = !MP.dead && !nv && !driving() && !P.swim && (mode === 'sight' || MP.zoom < 0.5); }   // the grenade in hand (and the throw) replaces the gun; the long zoom hides the arms, the red dot keeps them
   if (P.swim && !swimSaid) { swimSaid = true; feed('Вы плывёте: оружие убрано, Shift — быстрее. На берег — где он пологий, на набережную — по ступеням', 'sys'); }   // once a game
   if (P.swim && (NAIM.on || MP.scope || MP.glAim)) { if (NAIM.on) nadeCancel(); MP.scope = false; MP.glAim = false; }   // into the water: the grenade put away, the sight down
-  if (!driving()) ownSteps(dt); carTick(dt); tickNades(dt); zoneSoundTick(); roomTick(now); nadeWarnTick(); tickItems(dt, now); cargoTick(dt); holyTick(dt); siegeTick(dt); spectate(dt, now); nadeAimTick(now); glAimTick(); nadeHandTick(nv);
+  if (!driving()) ownSteps(dt); carTick(dt); tickNades(dt); zoneSoundTick(); roomTick(now); nadeWarnTick(); tickItems(dt, now); cargoTick(dt); holyTick(dt); siegeTick(dt); dronesTick(dt); spectate(dt, now); nadeAimTick(now); glAimTick(); nadeHandTick(nv);
   if (marks.size) MARK_MAT.opacity = 0.26 + 0.1 * Math.sin(now * 0.006);   // the mark's pillar breathes
   if (P.landH > 0) { const h = P.landH; P.landH = 0; if (h > FALL.safe && !MP.dead && MP.ws.readyState === 1) MP.ws.send(JSON.stringify({ t: 'fall', h: +h.toFixed(2) })); }   // a hard landing: the height goes to the server, which owns the damage
   if (MP.reloadAt && now - MP.reloadAt >= WEAPONS[MP.reloadW].reloadMs) {   // the local picture of the reload; the server's 'inv' message is the truth. It finishes on the weapon that started it, even if another is in hand now
@@ -1741,19 +1757,29 @@ function remoteSteps(r, p, now) {
   const behind = (r.losT || 0) < now - 600 ? (r.losT = now, r.muffled = freePath([P.x, P.y, P.z], [dx / (d || 1), 0, dz / (d || 1)], d) < d - 1) : r.muffled;
   footstep(0.3 * Math.pow(1 - d / 40, 2) * (run ? 1.5 : 1) * (behind ? 0.4 : 1), right, onRoad(p.x, p.z, 1.5) && !behind);
 }
+// the markers over the players, as shooters do it: a green chevron over a teammate (through walls, up to 250 m), a red one
+// over an enemy (only in the line of sight, up to 90 m); the nick only under the crosshair, or over a teammate within 30 m
+const FV = new THREE.Vector3(), AIM_LINGER = 600;
 function mpLabels() {
   if (!MP.on) return;
-  const w = window.innerWidth, h = window.innerHeight, cores = smokeCores();
+  const w = window.innerWidth, h = window.innerHeight, cores = smokeCores(), now = performance.now(), fpx = camera.projectionMatrix.elements[5] * h / 2;
   for (const r of remotes.values()) {
     const g = r.group; if (!g.visible) { r.tag.hidden = true; continue; }
     V.set(g.position.x, g.position.y + 2.0, g.position.z).project(camera);
     const d = Math.hypot(g.position.x - P.x, g.position.z - P.z), mate = isMate(r), marked = marks.has(r.id);
-    if (V.z > 1 || d > (marked ? 600 : mate ? 250 : 90) || MP.dead || r.fallT) { r.tag.hidden = true; continue; }   // teammates are shown through walls, enemies only in the line of sight; the cargo mark is for everyone
-    if (!mate && !marked) {   // an enemy's tag only in the line of sight: not through a wall, nor through a smoke screen (the bots' own rule, nades.js smokeHides)
+    if (V.z > 1 || d > (marked ? 600 : mate ? 250 : 90) || MP.dead || r.fallT) { r.tag.hidden = true; continue; }   // the cargo mark is for everyone
+    if (!mate && !marked) {   // an enemy's marker only in the line of sight: not through a wall, nor through a smoke screen (the bots' own rule, nades.js smokeHides)
       const dy = g.position.y + 1.6 - P.y, l = Math.hypot(d, dy) || 1, dir = [(g.position.x - P.x) / l, dy / l, (g.position.z - P.z) / l];
       if (freePath([P.x, P.y, P.z], dir, l) < l - 2 || (cores.length && smokeHides([P.x, P.y, P.z], [g.position.x, g.position.y + 1.3, g.position.z], cores))) { r.tag.hidden = true; continue; }
     }
-    r.tag.hidden = false; r.tag.style.transform = 'translate(-50%,-100%) translate(' + ((V.x + 1) / 2 * w).toFixed(0) + 'px,' + ((1 - V.y) / 2 * h).toFixed(0) + 'px)';
+    const x = (V.x + 1) / 2 * w, y = (1 - V.y) / 2 * h;
+    FV.set(g.position.x, g.position.y, g.position.z).project(camera); const feet = (1 - FV.y) / 2 * h;
+    if (Math.abs(x - w / 2) < Math.max(10, 0.45 * fpx / Math.max(d, 1)) && h / 2 > y - 4 && h / 2 < feet + 4) r.aimT = now;   // the crosshair on the body
+    const named = now - r.aimT < AIM_LINGER || (mate && d < 30) || marked;
+    const cls = 'mp-tag' + (mate ? ' mate' : '') + (named ? ' named' : '') + (marked ? ' marked' : '') + (r.speaking ? ' speaking' : '');
+    if (cls !== r.tagCls) { r.tagCls = cls; r.tag.className = cls; }
+    const k = Math.max(0.6, 1 - Math.max(0, d - 15) / 200);   // the marker shrinks with the distance
+    r.tag.hidden = false; r.tag.style.transform = 'translate(' + x.toFixed(0) + 'px,' + y.toFixed(0) + 'px) translate(-50%,-100%) scale(' + k.toFixed(2) + ')';
   }
 }
 // the voice chat: how audible a player is (a teammate always, an enemy within 30 m) and who is speaking now
@@ -1764,7 +1790,7 @@ function voiceInfo(id) {
 function showSpeaking(ids, me) {
   const box = el('mpVoice'); box.dataset.talk = me ? '1' : '0';
   const names = ids.map(id => nameOf(id)).join(', '); const list = el('mpVoiceList'); if (list.textContent !== names) list.textContent = names;
-  for (const [id, r] of remotes) r.tag.classList.toggle('speaking', ids.includes(id));
+  for (const [id, r] of remotes) r.speaking = ids.includes(id);   // mpLabels shows it
 }
 // teammates on the maps; an enemy shows for two seconds after it fires
 STATE.mapOverlay = (ctx, cx, cz, ppm, w, h) => {
@@ -1798,6 +1824,7 @@ STATE.mapOverlay = (ctx, cx, cz, ppm, w, h) => {
   cargoMap(ctx, cx, cz, ppm, w, h);
   holyMap(ctx, cx, cz, ppm, w, h);   // the four temples of the race: their owners, the capture arcs and the bell flashes
   siegeMap(ctx, cx, cz, ppm, w, h);   // the siege: the dome of the prep and the altar of the assault
+  dronesMap(ctx, cx, cz, ppm, w, h);   // the raid: the drones heard round you, red in the dive
 };
 function enablePlay() { initUi(); el('goPlay').disabled = false; window.dispatchEvent(new Event('dpils-ready')); }   // the lobby's match card repaints its door
 

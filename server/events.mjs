@@ -1,7 +1,8 @@
-/* The event settings of the admin panel (the «Ивенты» tab, admin.mjs / admin.html). The city runs three events:
-   the «Царь горы» race to Church Hill (HOLY, combat.mjs), the cargo drop (CARGO, combat.mjs) and the «Шторм» finale
+/* The event settings of the admin panel (the «Ивенты» tab, admin.mjs / admin.html). The city runs five events:
+   the «Царь горы» race to Church Hill (HOLY, combat.mjs), the cargo drop (CARGO, combat.mjs), the «Штурм Динабурга»
+   (SIEGE, combat.mjs), the «Горячие небеса» drone raid (DRONES, combat.mjs, drones.mjs) and the «Шторм» finale
    of the match (MATCH / STORM, storm.mjs). Their rules are data, and this store lets the admin tune that data live:
-   the saved overrides are written straight into the HOLY / CARGO / MATCH / STORM objects — the game, the bots and
+   the saved overrides are written straight into the HOLY / CARGO / SIEGE / DRONES / MATCH / STORM objects — the game, the bots and
    the messages to the page read them from there, so a change takes effect at once, without a restart. The page gets
    the changed capture rules and buffs in the 'holy' message (holyPublic, game.mjs); the storm settings apply to the
    next match — the running one keeps its schedule (it is clock-driven and survives a restart).
@@ -10,16 +11,18 @@
    no file, the changes stay in memory). Values are clamped to sane ranges, an unknown key is refused. */
 import fs from 'node:fs';
 import path from 'node:path';
-import { HOLY, CARGO, SIEGE } from './combat.mjs';
+import { HOLY, CARGO, SIEGE, DRONES } from './combat.mjs';
 import { MATCH, STORM } from './storm.mjs';
 
-export const EVENT_KINDS = ['holy', 'cargo', 'storm', 'siege'];
+export const EVENT_KINDS = ['holy', 'cargo', 'storm', 'siege', 'drones'];
+const DRONE_KEYS = ['firstMs', 'gapMs', 'warnMs', 'durMs', 'countMin', 'countMax', 'waves', 'speed', 'diveSpeed', 'see', 'radius', 'dmg', 'maxDive', 'throughShare'];
 // the defaults: the rules as written in combat.mjs and storm.mjs, captured before any override
 const DEF = {
   holy: { firstMs: HOLY.firstMs, gapMs: HOLY.gapMs, durMs: HOLY.durMs, warnMs: HOLY.warnMs, capMs: HOLY.capMs, capR: HOLY.capR, holdMs: HOLY.holdMs, prizeKills: HOLY.prizeKills, buffs: { ...HOLY.buffs } },
   cargo: { firstMs: CARGO.firstMs, gapMs: CARGO.gapMs, groundMs: CARGO.groundMs, markMs: CARGO.markMs, alt: CARGO.alt, speed: CARGO.speed, pickR: CARGO.pickR, beaconR: CARGO.beaconR, loot: Object.fromEntries(CARGO.loot) },
   storm: { share: MATCH.stormShare, suddenMs: STORM.suddenMs, suddenDps: STORM.suddenDps, rEnd: STORM.rEnd },
   siege: { firstMs: SIEGE.firstMs, gapMs: SIEGE.gapMs, regMs: SIEGE.regMs, prepMs: SIEGE.prepMs, durMs: SIEGE.durMs, warnMs: SIEGE.warnMs, holdMs: SIEGE.holdMs, capR: SIEGE.capR, balance: SIEGE.balance, prizeKills: SIEGE.prizeKills },
+  drones: Object.fromEntries(DRONE_KEYS.map(k => [k, DRONES[k]])),
 };
 const DEF_BUFFNAME = { ...HOLY.buffName };
 // the sane ranges of every tunable value (nested keys as 'buffs.dmg'); the panel's inputs carry the same bounds
@@ -28,7 +31,9 @@ const RANGE = {
   cargo: { firstMs: [10000, 21600000], gapMs: [30000, 86400000], groundMs: [10000, 21600000], markMs: [0, 1800000], alt: [20, 500], speed: [1, 30], pickR: [1, 10], beaconR: [1, 30], 'loot.med': [0, 9], 'loot.nade': [0, 9], 'loot.smoke': [0, 9], 'loot.napalm': [0, 9], 'loot.optic': [0, 9] },
   storm: { share: [0.05, 0.5], suddenMs: [0, 300000], suddenDps: [1, 100], rEnd: [5, 100] },
   siege: { firstMs: [10000, 21600000], gapMs: [30000, 86400000], regMs: [30000, 1800000], prepMs: [10000, 600000], durMs: [60000, 3600000], warnMs: [5000, 600000], holdMs: [10000, 600000], capR: [3, 50], balance: [0, 20], prizeKills: [0, 100] },
+  drones: { firstMs: [10000, 21600000], gapMs: [30000, 86400000], warnMs: [5000, 600000], durMs: [30000, 1800000], countMin: [1, 60], countMax: [1, 60], waves: [1, 10], speed: [8, 40], diveSpeed: [15, 70], see: [40, 300], radius: [2, 15], dmg: [10, 300], maxDive: [1, 10], throughShare: [0, 1] },
 };
+const INT_KEYS = new Set(['capR', 'prizeKills', 'rEnd', 'balance', 'countMin', 'countMax', 'waves', 'maxDive']);
 const clone = o => JSON.parse(JSON.stringify(o));
 function put(o, k, v) { const ps = k.split('.'); let t = o; for (let i = 0; i < ps.length - 1; i++) t = t[ps[i]] = t[ps[i]] || {}; t[ps[ps.length - 1]] = v; }
 const clamp = (v, [lo, hi]) => Math.max(lo, Math.min(hi, v));
@@ -56,6 +61,9 @@ function apply(kind, cfg) {
     MATCH.stormShare = cfg.share; STORM.suddenMs = cfg.suddenMs; STORM.suddenDps = cfg.suddenDps; STORM.rEnd = cfg.rEnd;
   } else if (kind === 'siege') {
     for (const k of ['firstMs', 'gapMs', 'regMs', 'prepMs', 'durMs', 'warnMs', 'holdMs', 'capR', 'balance', 'prizeKills']) SIEGE[k] = cfg[k];
+  } else if (kind === 'drones') {
+    for (const k of DRONE_KEYS) DRONES[k] = cfg[k];
+    if (DRONES.countMax < DRONES.countMin) DRONES.countMax = DRONES.countMin;   // the swarm's bounds stay in order
   }
 }
 
@@ -76,7 +84,7 @@ export function createEvents({ file = null } = {}) {
     for (const [key, v] of Object.entries(flat)) {
       const r = RANGE[kind][key];
       if (!r || typeof v !== 'number' || !Number.isFinite(v)) return { error: 'bad-cfg' };
-      put(st[kind].cfg, key, clamp(key === 'capR' || key === 'prizeKills' || key.startsWith('loot.') || key === 'rEnd' || key === 'balance' ? Math.round(v) : v, r));
+      put(st[kind].cfg, key, clamp(INT_KEYS.has(key) || key.startsWith('loot.') ? Math.round(v) : v, r));
     }
     apply(kind, st[kind].cfg); save();
     return { ok: true };

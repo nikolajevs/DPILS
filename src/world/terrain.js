@@ -20,6 +20,7 @@ import { MAXTEX, U, noCity, renderer, scene, terrUniforms } from '../render/rend
 import { NO_LIFT } from '../render/world-space.js';
 import { SegGrid } from '../core/geometry.js';
 import { walkH } from './walkgrid.js';
+import { whFloor } from '../buildings/wh-floor.js';
 import { dec } from '../core/util.js';
 import { C, WL } from '../core/env.js';
 import { detailAt, detailTiles, terrainDetail, terrainHeights } from './terrain-code.mjs';
@@ -212,13 +213,16 @@ function patchOne(P, x, z) {
   const i = Math.floor(gx), j = Math.floor(gz), fx = gx - i, fz = gz - j, k = j * P.nx + i, d = P.d;
   return (d[k] * (1 - fx) + d[k + 1] * fx) * (1 - fz) + (d[k + P.nx] * (1 - fx) + d[k + P.nx + 1] * fx) * fz;
 }
+// the smallest triangle subTris cuts in the fine patches over the box: 1.5 m, or less where a patch asks for it (mt: a
+// step it draws sharper than that, src/world/underpass.js)
+function patchMt(x0, z0, x1, z1) { let m = 1.5; for (const P of PATCHES) if (P.mt && x1 >= P.bb[0] && x0 <= P.bb[2] && z1 >= P.bb[1] && z0 <= P.bb[3]) m = Math.min(m, P.mt); return m; }
 function patchAt(x, z) { let h = 0; for (const P of PATCHES) h += patchOne(P, x, z); return h; }
 const inPatch = (x0, z0, x1, z1) => { for (const P of PATCHES) if (x1 >= P.bb[0] && x0 <= P.bb[2] && z1 >= P.bb[1] && z0 <= P.bb[3]) return true; return false; };
 function setPatch(p) {
   const k0 = PATCHES.length; if (k0 >= NPATCH) throw new Error('setPatch: ' + NPATCH + ' patches at most');
   const n = p.nx * p.nz, q = new Uint16Array(n), d = new Float32Array(n), row = PATCHES.reduce((s, P) => s + P.nz, 0);
   for (let k = 0; k < n; k++) { const v = Math.max(0, Math.min(65535, Math.round((p.d[k] + 32.768) * 1000))); d[k] = v / 1000 - 32.768; q[k] = v; }
-  PATCHES.push({ x0: p.x0, z0: p.z0, s: p.s, nx: p.nx, nz: p.nz, d, q, row, ds: p.ds, dm: p.dm, bed: p.bed, tc: p.tc, skip: p.skip, bb: [p.x0, p.z0, p.x0 + (p.nx - 1) * p.s, p.z0 + (p.nz - 1) * p.s] });
+  PATCHES.push({ x0: p.x0, z0: p.z0, s: p.s, nx: p.nx, nz: p.nz, d, q, row, ds: p.ds, dm: p.dm, bed: p.bed, tc: p.tc, skip: p.skip, top: p.top, mt: p.mt, bb: [p.x0, p.z0, p.x0 + (p.nx - 1) * p.s, p.z0 + (p.nz - 1) * p.s] });
   // the texture again with all of them, each from its first row
   const W = Math.max(...PATCHES.map(P => P.nx)), H = row + p.nz, data = new Uint8Array(W * H * 4);
   for (const P of PATCHES) for (let j = 0; j < P.nz; j++) for (let i = 0; i < P.nx; i++) { const v = P.q[j * P.nx + i], o = 4 * ((P.row + j) * W + i); data[o] = v >> 8; data[o + 1] = v & 255; data[o + 3] = 255; }
@@ -452,7 +456,19 @@ function bridgeOf(pts, hw) {
   return B;
 }
 // a bridge may carry its own profile of heights along it (B.prof) and a half width per segment (B.hws)
-const bridgeAt = (B, i, px, pz) => { const s = B.cum[i] + Math.hypot(px - B.pts[2 * i], pz - B.pts[2 * i + 1]); return B.prof ? B.prof(s) : B.H0 + (B.H1 - B.H0) * s / B.L; };
+const bridgeAt = (B, i, px, pz) => { const s = B.cum[i] + Math.hypot(px - B.pts[2 * i], pz - B.pts[2 * i + 1]); if (B.prof) return B.prof(s); const u = B.up || bridgeUp(B), k = Math.max(0, Math.min(u.length - 1.001, s)), j = Math.floor(k), f = k - j; return B.H0 + (B.H1 - B.H0) * s / B.L + u[j] + (u[Math.min(u.length - 1, j + 1)] - u[j]) * f; };
+/* A straight deck from end to end can dip under the ground between them where the bank rises past an end (Daugavas iela
+   over the moat by the fortress: 0.1 m at its north end): the grass came through the asphalt as a strip across the
+   street and the parapets sank. B.up, per metre: how far the deck rises over the straight line to stay 3 cm over the
+   ground under its carriageway (the middle and 0.3 of the half width each side), none at the ends themselves. */
+function bridgeUp(B) {
+  const m = Math.max(2, Math.ceil(B.L) + 1), u = new Float32Array(m), n = B.pts.length >> 1, w = 0.3 * B.hw; let i = 0;
+  for (let k = 1; k < m - 1; k++) { const s = Math.min(B.L, k); while (i < n - 2 && B.cum[i + 1] < s) i++;
+    const sl = Math.max(1e-6, B.cum[i + 1] - B.cum[i]), t = (s - B.cum[i]) / sl, tx = (B.pts[2 * i + 2] - B.pts[2 * i]) / sl, tz = (B.pts[2 * i + 3] - B.pts[2 * i + 1]) / sl, x = B.pts[2 * i] + tx * t * sl, z = B.pts[2 * i + 1] + tz * t * sl;
+    let g = -1e9; for (const d of [-w, 0, w]) g = Math.max(g, terrainH(x - tz * d, z + tx * d));
+    u[k] = Math.max(0, g + 0.03 - (B.H0 + (B.H1 - B.H0) * s / B.L)) * Math.min(1, s / 1.5, (B.L - s) / 1.5); }
+  return (B.up = u);
+}
 function bridgeDeck(B) {   // GBC for the geometry of one bridge: everything above the underside of the deck goes with the deck
   return (x, y, z) => { if (y < -1.4) return 0; let best = 1e9, v = 0; const n = B.pts.length >> 1;
     for (let i = 0; i < n - 1; i++) { const x1 = B.pts[2 * i], z1 = B.pts[2 * i + 1], dx = B.pts[2 * i + 2] - x1, dz = B.pts[2 * i + 3] - z1, l2 = dx * dx + dz * dz || 1;
@@ -509,8 +525,10 @@ function walkLift(x, z, prev = null) {
   const floor = terrainH(x, z), bridge = bridgeY(x, z, 0, 0, prev);
   // The sidewalks above the Rīgas iela passage have no raised edge on the lower ramp.
   const underArch = prev !== null && prev <= floor + 1 && rigasArchRoadLift(x, z, 0, 0, null) > 1.2 && !bridge;
-  return fortGround(x, z) + (upUnder(x, z, 0, 0, prev) ? 0 : vbGround(x, z) + vbLift(x, z))
+  const y = fortGround(x, z) + (upUnder(x, z, 0, 0, prev) ? 0 : vbGround(x, z) + vbLift(x, z))
     + floor + bridge + spwGround(x, z) + (underArch ? 0 : walkH(x, z, bridge));
+  const hall = whFloor(x, z);   // the floor of a hollow warehouse (src/buildings/wh-floor.js), level over the ground inside
+  return hall > y ? hall : y;
 }
 // the surface of a river or lake at a point: in the terrain model water is the lowest ground around, so the lowest
 // height within 50 m keeps the water level right up to its banks
@@ -638,7 +656,7 @@ function* subTrisSteps(flat, tris, tol) {
     const d = st.pop(), c = st.pop(), b = st.pop(), a = st.pop(), ax = F[2 * a], az = F[2 * a + 1], bx = F[2 * b], bz = F[2 * b + 1], cx = F[2 * c], cz = F[2 * c + 1];
     const lab = Math.hypot(bx - ax, bz - az), lbc = Math.hypot(cx - bx, cz - bz), lca = Math.hypot(ax - cx, az - cz), lm = Math.max(lab, lbc, lca);
     const tx0 = Math.min(ax, bx, cx), tz0 = Math.min(az, bz, cz), tx1 = Math.max(ax, bx, cx), tz1 = Math.max(az, bz, cz), fine = inPatch(tx0, tz0, tx1, tz1);
-    const mn = fine ? 1.5 : lm <= TERR.mt && D && detIn(tx0, tz0, tx1, tz1) ? TERR.dmt : TERR.mt, dm = fine ? 24 : 22;
+    const mn = fine ? patchMt(tx0, tz0, tx1, tz1) : lm <= TERR.mt && D && detIn(tx0, tz0, tx1, tz1) ? TERR.dmt : TERR.mt, dm = fine ? 24 : 22;
     if (lm > mn && d < dm && (lm > 400 || off(a, b, c, fine))) {
       if (lab === lm) { const m = split(a, b); st.push(a, m, c, d + 1, m, b, c, d + 1); }
       else if (lbc === lm) { const m = split(b, c); st.push(a, b, m, d + 1, a, m, c, d + 1); }

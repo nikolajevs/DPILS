@@ -7,6 +7,7 @@ import { lmShops } from './shops.js';
 import { lmParking, parkTick } from './parking.js';
 import { lmYards } from './yards.js';
 import { lmFences } from './fences.js';
+import { lmWorks } from './industry.js';
 import { lmGardens } from './gardens.js';
 import { serLamps } from '../buildings/series.js';
 import { lmCourtyardNorth } from './courtyard-north.js';
@@ -24,6 +25,7 @@ import { lmVienibasRigas } from './vienibas-rigas.js';
 import { lmAirBridge } from './air-bridge.js';
 import { lmRailBridge } from './railway-bridge.js';
 import { lmJunction } from './junction.js';
+import { lmGuardRails } from './guard-rails.js';
 import { lmSC } from './heat-plant.js';
 import { lmKP } from './culture-palace.js';
 import { FUEL_POOLS, lmFuel } from './fuel.js';
@@ -119,7 +121,7 @@ async function buildLandmarks() {
   for (const f of [lmUnityHouse, lmLatgola, lmSquare, lmGrounds, lmVienibasRigas, lmDUMain, lmDUParades, lmDULab, lmRenesanse, lmRigas, lmRigasArch, lmVesma, lmTVTower, lmStation, lmStationYard, lmAutoosta, lmSpeedway, lmKP, lmSC]) { await rest(); f(K); }
   for (const f of [lmFuel, lmOverpass, lmSmilsu, lmTramWires, lmAirBridge, lmRailBridge, lmJunction, lmSchools, lmChurchHill, lmShops, lmOlympic]) { await rest(); f(K, litPatch); }
   await rest(); STATE.GBC = TERR.on ? vbComp : null; lmVienibas(K); STATE.GBC = null;
-  for (const f of [lmParking, lmYards, lmCourtyardNorth, lmDarba, lmFences, lmGardens, lmGubisce, lmSubstation, lmHospital, lmPrison, lmVarpa, lmGriva, lmParks, lmUnderpass]) { await rest(); await f(K); }
+  for (const f of [lmParking, lmYards, lmCourtyardNorth, lmDarba, lmFences, lmWorks, lmGardens, lmGubisce, lmSubstation, lmHospital, lmPrison, lmVarpa, lmGriva, lmParks, lmUnderpass, lmGuardRails]) { await rest(); await f(K); }
   await rest();
   [LMM.ash, LMM.ren, LMM.duw, LMM.brick, LMM.tile, LMM.panel, LMM.buff, LMM.sil].forEach((m, k) => K.walls[k].mesh(m)); K.det.mesh(LMM.det); K.txt.mesh(LMM.txt, false); K.ocF.mesh(LMM.ocF); K.ocB.mesh(LMM.ocB); K.clk.mesh(LMM.clk, false);
   for (const [b, m] of [[K.plain, LMM.plain], [K.stone, LMM.stone]]) { const pm = b.mesh(m); if (pm) { pm.castShadow = pm.receiveShadow = true; scene.add(pm); } }

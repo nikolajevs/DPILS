@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { buildingAt } from '../world/data.js';
 import { terrainH } from '../world/terrain.js';
+import { pip } from '../core/util.js';
 import { walkH } from '../world/walkgrid.js';
 import { camera, scene } from '../render/renderer.js';
 import { worldSpace } from '../render/world-space.js';
@@ -114,11 +115,11 @@ function refine(o, d, len, v, k) {
   const block = t => {
     const x = o[0] + d[0] * t, y = o[1] + d[1] * t - bulletDrop(t, v, k), z = o[2] + d[2] * t, g = terrainH(x, z);
     if (y < g) return 1;
-    const b = buildingAt(x, z); return b && y < g + (b.top || 12) ? 2 : carAt(x, y, z) ? 3 : 0;
+    const b = buildingAt(x, z, y); return b && y < g + (b.top || 12) ? 2 : carAt(x, y, z) ? 3 : 0;
   };
   let lo = Math.max(0, len - 1.6), hi = len;
   if (!block(hi)) hi = len; else for (let i = 0; i < 9; i++) { const mid = (lo + hi) / 2; if (block(mid)) hi = mid; else lo = mid; }
-  const [x, y, z] = bulletAt(o, d, hi, v, k), g = terrainH(x, z), b = buildingAt(x, z);
+  const [x, y, z] = bulletAt(o, d, hi, v, k), g = terrainH(x, z), b = buildingAt(x, z, y);
   d = bulletDir(d, hi, v, k);   // the way the bullet was going when it met the surface: the roof and the wall face read it
   const car = carAt(x, y, z);
   if (car && !b) {   // a car: from above the roof, else the side facing away from the axis
@@ -131,6 +132,7 @@ function refine(o, d, len, v, k) {
     return { x, y: Math.max(y, g), z, n: [-hx / L, 1 / L, -hz / L], kind: 'ground' };
   }
   if (d[1] < -0.2 && y > g + (b.top || 12) - 0.9) return { x, y, z, n: [0, 1, 0], kind: 'roof' };   // came from above onto the roof
+  if (b.wh && d[1] > 0 && y > b.wh.ceil - 0.3 && pip(x, z, b.wh.inner)) return { x, y, z, n: [0, -1, 0], kind: 'roof' };   // the ceiling of a hall, from below
   const r = b.ring; let nx = 0, nz = 0, bd = 1e18, e = null;   // the wall: the normal of the nearest edge of the outline
   for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) {
     const ax = r[j], az = r[j + 1], ex = r[i] - ax, ez = r[i + 1] - az, L2 = ex * ex + ez * ez; if (L2 < 1e-9) continue;

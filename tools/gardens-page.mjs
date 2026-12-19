@@ -215,7 +215,7 @@ export async function planYards({ box = null } = {}) {
         for (let k = 0; k <= 26; k++) {
           const d = k * 0.5, x = mx + ix * d, z = mz + iz * d;
           let stop = ringDist(x, z, h.r) < 0.9;
-          for (const q of [0.05 - half, 0, half - 0.05]) { const qx = x + ux * q, qz = z + uz * q; if (inBuilding(qx, qz) || colDist(qx, qz, 1, null, true) < 0.1 || inParking(qx, qz) || onItem(qx, qz, 0.2)) stop = true; }
+          for (const q of [0.05 - half, 0, half - 0.05]) { const qx = x + ux * q, qz = z + uz * q; if (inBuilding(qx, qz) || colDist(qx, qz, 1, null, true) < 0.1 || inParking(qx, qz) || onItem(qx, qz, 0.2) || roadGap(qx, qz) < 0.5) stop = true; }   // nor over a street (a corner plot: the yard side may face the cross street)
           if (stop) break;
           len = d;
         }

@@ -105,13 +105,13 @@ function treeGeo(type) {
   const solid = (geo, col, m, bark) => {   // bark: [u repeats, v repeats] to lay the bark photograph on it (carried in aCard.xyz of a solid, whose w is 0)
     const g = geo.index ? geo.toNonIndexed() : geo; g.applyMatrix4(m);
     const p = g.attributes.position.array, nn = g.attributes.normal.array, uv = g.attributes.uv.array, cf = typeof col === 'function' ? col : null, c = cf ? null : hb(col);
-    const sp = type === 2 ? 1 : type === 0 ? 2 : 3;   // which bark photograph: 1 birch, 2 pine, 3 spruce (rounded in the shader)
+    const sp = type === 2 ? 1 : type === 0 ? 2 : type === 3 ? 3 : 4;   // which bark photograph: 1 birch, 2 pine, 3 spruce, 4 broadleaf (rounded in the shader)
     for (let i = 0, j = 0; i < p.length; i += 3, j += 2) { P.push(p[i], p[i + 1], p[i + 2]); N.push(nn[i], nn[i + 1], nn[i + 2]); const cc = cf ? cf(p[i + 1]) : c, f = 0.82 + 0.18 * hash(Math.round(p[i + 1] * 3) * 31 + type); Cc.push(cc[0] / 255 * f, cc[1] / 255 * f, cc[2] / 255 * f); K.push(bark ? uv[j] * bark[0] : 0, bark ? uv[j + 1] * bark[1] : 0, bark ? sp : 0, 0); H = Math.max(H, p[i + 1]); }
   };
   const UP = new THREE.Vector3(0, 1, 0), ONE = new THREE.Vector3(1, 1, 1);
   const limb = (ax, ay, az, bx, by, bz, r0, r1, col, seg = 6, arc) => {
     const d = new THREE.Vector3(bx - ax, by - ay, bz - az), L = d.length(), g = new THREE.CylinderGeometry(r1, r0, L, seg, 1, true, arc ? arc[0] : 0, arc ? arc[1] : Math.PI * 2);
-    const bark = type === 1 ? null : [Math.max(1, Math.round(Math.PI * (r0 + r1) * (arc ? arc[1] / 6.283 : 1) / BARK_TILE)), L / BARK_TILE];   // whole repeats round the trunk so the seam matches; the broadleaf has no bark photograph
+    const bark = [Math.max(1, Math.round(Math.PI * (r0 + r1) * (arc ? arc[1] / 6.283 : 1) / BARK_TILE)), L / BARK_TILE];   // whole repeats round the trunk so the seam matches
     solid(g, col, new THREE.Matrix4().compose(new THREE.Vector3((ax + bx) / 2, (ay + by) / 2, (az + bz) / 2), new THREE.Quaternion().setFromUnitVectors(UP, d.normalize()), ONE), bark);
   };
   const card = (x, y, z, size, nx, ny, nz, shade, cellIdx) => {
@@ -162,9 +162,9 @@ function treeGeo(type) {
     pad(0.15, 12.5, 0.1, 0.85, 9, 0.75, 1); pad(0.1, 13.1, 0.05, 0.55, 6, 0.65, 1);
     card(0.1, 13.5, 0.05, 0.45, 0, 1, 0, 1, 2); capY = 10.8;
   } else if (type === 1) {
-    limb(0, 0, 0, 0, 3.5, 0, 0.25, 0.17, '#5b4a3c', 7);
-    limb(0, 3.0, 0, 1.3, 4.9, 0.4, 0.12, 0.05, '#55463a', 5); limb(0, 3.2, 0, -1.1, 5.0, -0.6, 0.12, 0.05, '#55463a', 5);
-    limb(0, 3.4, 0, 0.25, 6.5, -0.45, 0.15, 0.05, '#55463a', 5); limb(0, 2.8, 0, -0.4, 4.6, 1.15, 0.1, 0.04, '#55463a', 5);
+    limb(0, 0, 0, 0, 3.5, 0, 0.25, 0.17, '#8f8274', 7);   // grey-brown, the bark photograph darkens it
+    limb(0, 3.0, 0, 1.3, 4.9, 0.4, 0.12, 0.05, '#85776a', 5); limb(0, 3.2, 0, -1.1, 5.0, -0.6, 0.12, 0.05, '#85776a', 5);
+    limb(0, 3.4, 0, 0.25, 6.5, -0.45, 0.15, 0.05, '#85776a', 5); limb(0, 2.8, 0, -0.4, 4.6, 1.15, 0.1, 0.04, '#85776a', 5);
     capY = crown([[0, 5.7, 0, 2.6], [1.35, 4.9, 0.4, 1.9], [-1.15, 5.0, -0.6, 2.0], [0.3, 6.9, -0.5, 1.8], [-0.4, 4.6, 1.25, 1.7]], 0.9, 4.2, 0.95, 0);
   } else if (type === 2) {
     limb(0, 0, 0, 0.12, 7.4, 0.08, 0.16, 0.05, '#e7e4dc', 6);
@@ -243,13 +243,23 @@ function barkTex(file) {
   const t = new THREE.Texture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true;
   return loadInto(file, t);
 }
+// the relief of the bark without a normal map of its own: its brightness taken as height (fissures and lenticels dark,
+// so deep), differenced along the screen like three's bump map, and the normal bent by it (two more reads, on the bark only)
+const BARK_GLSL = `vec3 barkCol(float sp, vec2 uv) { return sp < 1.5 ? texture2D(uBark, uv).rgb : sp < 2.5 ? texture2D(uBarkPine, uv).rgb : sp < 3.5 ? texture2D(uBarkSpruce, uv).rgb : texture2D(uBarkBroad, uv).rgb; }
+vec3 barkBump(vec3 pos, vec3 n, vec2 dH, float face) {
+  vec3 sx = normalize(dFdx(pos)), sy = normalize(dFdy(pos)), r1 = cross(sy, n), r2 = cross(n, sx);
+  float det = dot(sx, r1) * face;
+  return normalize(abs(det) * n - sign(det) * (dH.x * r1 + dH.y * r2));
+}
+`;
 function treeMaterials(leaf) {
-  const bark = { uBark: { value: barkTex('textures/bark_birch.webp') }, uBarkPine: { value: barkTex('textures/bark_pine.webp') }, uBarkSpruce: { value: barkTex('textures/bark_spruce.webp') } };
+  const bark = { uBark: { value: barkTex('textures/bark_birch.webp') }, uBarkPine: { value: barkTex('textures/bark_pine.webp') }, uBarkSpruce: { value: barkTex('textures/bark_spruce.webp') }, uBarkBroad: { value: barkTex('textures/bark_broad.webp') } };
   matTree = std({ vertexColors: true, roughness: 0.78, metalness: 0 }, 'tree', s => {
     Object.assign(s.uniforms, bark);
     s.uniforms.uLeaf = { value: leaf }; s.uniforms.uTime = U.time; s.uniforms.uSunW = U.sunDir; s.uniforms.uSunC = U.sunCol;
     s.vertexShader = 'attribute vec4 aCard; uniform float uTime; varying vec3 vCard; varying vec3 vBark;\n' + s.vertexShader.replace('#include <project_vertex>', TREE_VERT.replace('/*NORMAL*/', 'vNormal = normalize(vNormal + vec3(tO, 0.0) * (0.55 / max(length(tC), 1e-3)));'));
-    s.fragmentShader = 'uniform sampler2D uLeaf; uniform sampler2D uBark; uniform sampler2D uBarkPine; uniform sampler2D uBarkSpruce; uniform vec3 uSunW; uniform vec3 uSunC; varying vec3 vCard; varying vec3 vBark;\n' + LEAF_GLSL + s.fragmentShader.replace('#include <map_fragment>', `
+    s.fragmentShader = 'uniform sampler2D uLeaf; uniform sampler2D uBark; uniform sampler2D uBarkPine; uniform sampler2D uBarkSpruce; uniform sampler2D uBarkBroad; uniform vec3 uSunW; uniform vec3 uSunC; varying vec3 vCard; varying vec3 vBark;\n' + LEAF_GLSL + BARK_GLSL + s.fragmentShader.replace('#include <map_fragment>', `
+        vec2 barkDH = vec2(0.0); float barkCut = 1.0, barkSp = 0.0;
         vec4 lt = leafTex(vCard); float isLeaf = step(0.5, vCard.z);
         if (isLeaf > 0.5) {
           float cut = mix(0.45, 0.2, smoothstep(30.0, 220.0, length(vViewPosition)));
@@ -258,8 +268,22 @@ function treeMaterials(leaf) {
           if (diffuseColor.a < 0.05) discard;
         } else if (vBark.z > 0.5) {
           float sp = floor(vBark.z + 0.5);   // rounded: interpolated, the species code must not land on a neighbour (as the leaf cell once did)
-          vec3 bk = sp < 1.5 ? texture2D(uBark, vBark.xy).rgb : sp < 2.5 ? texture2D(uBarkPine, vBark.xy).rgb : texture2D(uBarkSpruce, vBark.xy).rgb;
+          vec2 dx = dFdx(vBark.xy), dy = dFdy(vBark.xy);
+          vec3 bk = barkCol(sp, vBark.xy);
           diffuseColor.rgb *= min(bk * 1.25, vec3(1.0));   // the bark photograph over the vertex colour: plates and fissures, the tint stays the trunk's
+          float h = dot(bk, vec3(0.333)), fade = 1.0 - smoothstep(12.0, 40.0, length(vViewPosition));   // no relief beyond 40 m: too fine to see, and it shimmers
+          if (fade > 0.0) {
+            float k = (sp < 1.5 ? 0.6 : sp < 3.5 ? 1.6 : 1.3) * fade;   // the birch's paper bark nearly flat, the deep fissures of the pine the most
+            barkDH = k * vec2(dot(barkCol(sp, vBark.xy + dx), vec3(0.333)) - h, dot(barkCol(sp, vBark.xy + dy), vec3(0.333)) - h);
+          }
+          barkCut = h; barkSp = sp;
+        }
+        `).replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        if (barkSp > 0.5) roughnessFactor = barkSp < 1.5 ? mix(0.95, 0.55, smoothstep(0.45, 0.8, barkCut)) : mix(1.0, 0.86, barkCut);   // the birch's white bark has a dull sheen, its lenticels and the rough bark none
+        `).replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        if (barkSp > 0.5) {
+          normal = barkBump(-vViewPosition, normal, barkDH, faceDirection);
+          diffuseColor.rgb *= mix(0.72, 1.0, smoothstep(0.08, 0.4, barkCut));   // the depths of the fissures in their own shadow
         }
         `).replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         if (isLeaf > 0.5) {   // sunlight shining through the leaves when looking towards the sun
@@ -540,4 +564,4 @@ function treeNear(x, z, r) {
   STATE.shadowDirty = true;
 }
 
-export { IMP_HI, IMP_U, ITILE, LIDAR_STATS, buildTrees, impTiles, treeNear, treeTiles };
+export { IMP_HI, IMP_U, ITILE, LIDAR_STATS, buildTrees, impTiles, tileKey, treeNear, treeTiles };

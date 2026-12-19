@@ -1,7 +1,7 @@
 /* Combat geometry: the rules, the weapons and the hitboxes. The hitboxes (HIT, rayHit) are shared with the page
    (src/game/mp.js imports them); the weapons table is kept in step with the copy there by hand. */
 export const RULES = {
-  maxPlayers: 64, hp: 100, bodyDmg: 22, headDmg: 40, range: 160, fireGapMs: 85, respawnMs: 3000, protectMs: 2500,
+  maxPlayers: 64, hp: 100, bodyDmg: 22, headDmg: 130, range: 160, fireGapMs: 85, respawnMs: 3000, protectMs: 2500,
   runSpeed: 11, tickHz: 15,
 };
 // where somebody appears (spawnPick in server/game.mjs), metres. human: a fresh body keeps this far from a living foe
@@ -40,19 +40,23 @@ export const BOT_HUBS = [
 // The bullet falls while it flies: BULLET_G below, the same arc on the server, in the page's tracer and in the bots' aim.
 // Real gravity with the drag's longer flight time: a 7.62 (820 m/s) at 400 m is ~0.50 s in the air and sinks ~1.23 m —
 // long shots need holdover, and the scope's lower marks are calibrated against exactly this arc (src/game/mp.js).
+// head: a rifle bullet in the head kills — there are no helmets — while the drag still leaves it enough: the AK to
+// ~110 m, the M4A1 to ~80 m, the SCAR-L to ~150 m, the AR-15 to ~140 m, the sniper anywhere in its 400 m, the pistol
+// close (~25 m); the machine gun's lighter round wants two (80), a shotgun pellet takes 24 (a blast in the face kills).
+// The old heads (40 for the AK, under 2× the body) left a headshot at 39 — five times the body is what makes it pay.
 const GL_VEL = 76;   // the launcher's muzzle velocity (m/s), the RG-6's real one: WEAPONS[8].vel and GL.speed
 export const WEAPONS = [
-  { name: 'Автомат', mag: 30, gapMs: 85, pellets: 1, dmg: 22, head: 40, range: 160, vel: 560, drag: 0.0012, pen: 0.45 },
-  { name: 'Дробовик', mag: 6, gapMs: 750, pellets: 8, dmg: 9, head: 16, range: 45, vel: 380, drag: 0.01, pen: 0 },
-  { name: 'Снайперская', mag: 5, gapMs: 1300, pellets: 1, dmg: 70, head: 100, range: 400, vel: 820, drag: 0.00013, pen: 1.2 },
-  { name: 'Пистолет', mag: 12, gapMs: 150, pellets: 1, dmg: 20, head: 42, range: 90, vel: 430, drag: 0.002, pen: 0.2 },
-  { name: 'Пулемёт', mag: 100, gapMs: 60, pellets: 1, dmg: 16, head: 28, range: 140, vel: 560, drag: 0.001, pen: 0.6 },
+  { name: 'Автомат', mag: 30, gapMs: 85, pellets: 1, dmg: 22, head: 130, range: 160, vel: 560, drag: 0.0012, pen: 0.45 },
+  { name: 'Дробовик', mag: 6, gapMs: 750, pellets: 8, dmg: 9, head: 24, range: 45, vel: 380, drag: 0.01, pen: 0 },
+  { name: 'Снайперская', mag: 5, gapMs: 1300, pellets: 1, dmg: 70, head: 150, range: 400, vel: 820, drag: 0.00013, pen: 1.2 },
+  { name: 'Пистолет', mag: 12, gapMs: 150, pellets: 1, dmg: 20, head: 110, range: 90, vel: 430, drag: 0.002, pen: 0.2 },
+  { name: 'Пулемёт', mag: 100, gapMs: 60, pellets: 1, dmg: 16, head: 80, range: 140, vel: 560, drag: 0.001, pen: 0.6 },
   // the three assault rifles (models fp_m4 / fp_scar / fp_ar15, CC BY 4.0, models/README.md): the M4A1 is the quick
   // one (fast cycle, light 5.56), the SCAR-L the heavy hitter (slower, harder, punches a little more), the AR-15 the
   // flat-shooting marksman's rifle (the fastest bullet, the least drag, the longest reach of the three)
-  { name: 'M4A1', mag: 30, gapMs: 75, pellets: 1, dmg: 20, head: 36, range: 170, vel: 620, drag: 0.0011, pen: 0.45 },
-  { name: 'SCAR-L', mag: 30, gapMs: 95, pellets: 1, dmg: 24, head: 44, range: 180, vel: 590, drag: 0.001, pen: 0.55 },
-  { name: 'AR-15', mag: 30, gapMs: 90, pellets: 1, dmg: 22, head: 42, range: 200, vel: 700, drag: 0.0008, pen: 0.4 },
+  { name: 'M4A1', mag: 30, gapMs: 75, pellets: 1, dmg: 20, head: 120, range: 170, vel: 620, drag: 0.0011, pen: 0.45 },
+  { name: 'SCAR-L', mag: 30, gapMs: 95, pellets: 1, dmg: 24, head: 135, range: 180, vel: 590, drag: 0.001, pen: 0.55 },
+  { name: 'AR-15', mag: 30, gapMs: 90, pellets: 1, dmg: 22, head: 125, range: 200, vel: 700, drag: 0.0008, pen: 0.4 },
   // the hand automatic grenade launcher (model fp_rg6, the RG-6 drum, CC BY 4.0, models/README.md): it fires no bullets —
   // each pull of the held trigger lobs a small grenade (GL below) that flies the grenade's own step and goes off where
   // it strikes. pellets 0: the bullet code has nothing to fly for it (game.mjs shoot hands it to launch)
@@ -73,6 +77,7 @@ export const W_STORM = 12;   // the kill feed: taken by the storm outside the sa
 export const W_CAR = 13;   // the kill feed: run over by a player's car (the cars of the garage, server/vehicles.mjs)
 // the kill feed: knocked down by the public transport of the timetable — a tram, a bus (a coach too), a train
 export const W_TRAM = 14, W_BUS = 15, W_TRAIN = 16;
+export const W_DRONE = 17;   // the kill feed: an FPV kamikaze drone of the «Горячие небеса» raid (DRONES below) — nobody's
 /* the public transport hits: the timetable's vehicles run on the pages (src/transit), the page that sees one meet a
    body reports it ('traffic'), the server hurts. From 1.5 m/s on: (v − 1)·30 hp — a tram pulling off at 3 m/s takes 60,
    at a walking run of 4.5 m/s and more it kills; the report's speed is capped at vMax (a train at full speed), the body
@@ -260,6 +265,25 @@ export const SIEGE = {
   names: { a: 'Штурмующие', d: 'Гарнизон' },
   domeSquash: 0.38,   // the shell is a low ellipsoid over the ramparts: its height is domeR × this (the page and the bullets alike)
 };
+/* The «Горячие небеса» event (server/drones.mjs, src/game/drones.js): a raid of FPV kamikaze drones. warnMs before it
+   everybody hears the siren and reads from which side of the city they come; then for durMs a swarm of countMin…
+   countMax drones flies in from that side — in waves over the first waveShare of the raid, the most in the first —
+   each sent to the part of the city where a player is (a human draws them humanW times as much as a bot). A drone
+   cruises alt metres over the roofs at `speed` m/s, circles a spot and looks for a victim: a body within `see`
+   metres with a clear line to it (the leaves hide: their depth, foliage.mjs). It never flies into a room: a body under
+   a roof is a victim only when it is seen through a window or a door — then the drone dives either into him through
+   that opening (throughShare of them) or into the window itself, near him. A body in the open it simply dives into,
+   at diveSpeed. It goes off on touching anything in the dive, or within proxR of a body: dmg at the heart falling
+   to 0 at `radius` (walls shield as from a grenade), a push like a grenade's. At most maxDive drones dive on one body.
+   A bullet brings one down (hitR, its airframe and the warhead): it blows up where it is hit, the shooter earns
+   ECON.drone. The raid's end sends the drones left back where they came from. The admin panel's «Ивенты» tab tunes
+   these live (server/events.mjs). */
+export const DRONES = {
+  firstMs: 900000, gapMs: 1500000, warnMs: 60000, durMs: 300000,   // the first raid at 15 min, the next 25 min after one ends; the siren a minute ahead; five minutes of it
+  countMin: 20, countMax: 30, waves: 4, waveShare: 0.6, humanW: 4,   // the swarm, its waves over the first 60 % of the raid, a human draws four times a bot's share
+  speed: 24, diveSpeed: 40, accel: 14, diveAccel: 45, alt: 32, see: 150, enterR: 650,   // cruise, the dive, how hard it turns (m/s²); over the roofs, sight, how far out it starts
+  radius: 7, dmg: 150, push: 14, pushUp: 3, proxR: 1.7, hitR: 0.55, maxDive: 2, throughShare: 0.5,
+};
 /* The rise of the siege dome, shared by the page (src/game/siege-dome.js draws it) and the server (the bullets stop on
    it): the plates of the shell lock from the foot up — the plate at the normalised height h (0 the foot, 1 the crown)
    locks t0 + span·h^0.9 seconds after the dome went up, plus up to jit seconds of its own. domeFront(ms) is the
@@ -322,7 +346,7 @@ export const ECON = {
   price: { g0: 500, g1: 450, g2: 1100, g3: 120, g4: 1300, g5: 800, g6: 950, g7: 900, g8: 1600, car_vaz2107: 2500, car_gaz24: 3500, car_uaz469: 5000, car_e39: 7000, car_e60: 9000, sight: 300, optic: 650, med: 60, nade: 80, smoke: 70, napalm: 120,
     a0: 40, a1: 35, a2: 60, a3: 20, a4: 90, a5: 45, a6: 50, a7: 45, a8: 140 },   // a box of rounds (AMMO_BOX)
   sell: 0.4,   // the shop buys back at 40 % of the price
-  kill: 25, botKill: 10, head: 10, cargo: 60, win: 500, holy: 250, siege: 300,   // the coins
+  kill: 25, botKill: 10, head: 10, cargo: 60, win: 500, holy: 250, siege: 300, drone: 30,   // the coins (drone: an FPV kamikaze shot down)
   bagMs: 300000, bagR: 1.9, bagMax: 60, logoutMs: 10000, itemMax: 999,   // the dropped bag lies 5 minutes, walked over within 1.9 m, at most 60 on the field (the oldest goes); at most 999 of a key in the stash
   botDrop: [['ammo', 0.5], ['med', 0.45], ['nade', 0.25], ['smoke', 0.12], ['napalm', 0.1], ['sight', 0.05], ['optic', 0.03], ['gun', 0.07]],   // 'gun': one of the rifles, the shotgun, the SVD or the machine gun; 'ammo': a box for the gun the bot held
 };
@@ -417,24 +441,52 @@ export function segToSegment(a, b, c, d) {
   const pa = [a[0] + ux * s, a[1] + uy * s, a[2] + uz * s], pb = [c[0] + vx * t, c[1] + vy * t, c[2] + vz * t];
   return { dist: Math.hypot(pa[0] - pb[0], pa[1] - pb[1], pa[2] - pb[2]), pa, pb };
 }
-// the hitboxes of a person (the server judges by them and the page predicts by the same code, src/game/mp.js):
-// a head sphere, a torso capsule and two leg capsules, all in metres. The pose p = { x, y, z, eye, yaw } carries the
-// eye height: crouching (eye 1.1 instead of 1.7) compresses the torso and the legs, the head keeps its size. The legs
-// stand apart along the person's own x axis, so a ray between them misses. zone: 1 head, 0 torso, 2 legs; a leg hit
-// takes HIT.legMul of the body damage. The head wins over the torso where the two overlap (the neck).
-export const HIT = { headR: 0.18, headDrop: 0.1, neck: 0.26, hip: 0.5, torsoR: 0.25, legR: 0.11, legOff: 0.13, legMul: 0.75, grace: 0.05 };
+// the hitboxes of a person (the server judges by them; tools/combat-test.mjs checks them), in metres, measured on the
+// figures of src/game/avatar.js (the SWAT operator, 1.8 m, and the two bots' soldiers; tools: their skinned vertices by
+// bone): every shape is set in the person's own frame — x to the right, y up from the eye, z forward along the heading.
+// The pose p = { x, y, z, eye, yaw, pitch } carries the eye height: crouching (eye 1.1 instead of 1.7) brings the hips
+// down and compresses the legs, the head and the shoulders keep their place under the eye.
+// - the head (zone 1): a sphere of headR, headDrop under the eye and headFwd ahead of it — the skull and the helmet of
+//   the model (the soldier's head spans 1.48–1.80 m, ±0.12 m wide); the old 0.18 m ball was half as wide again as the
+//   head and took the shoulders into it.
+// - the torso (zone 0): a capsule of elliptic section, torsoW to the sides and torsoD front to back (a chest is not as
+//   deep as it is wide), from neck under the eye down to the hips (hip of the eye height over the soles); its rounded
+//   top meets the shoulders, and a ray beside the neck passes.
+// - the arms (zone 3): two capsules of armR each, shoulder → elbow → hand, where the arms of the AK file hold the rifle
+//   (src/game/avatar.js hold puts every gun there): the right hand on the grip under the right shoulder, the left on
+//   the handguard half a metre ahead; the aim's pitch swings them about the right shoulder as the gun swings. A hit on
+//   an arm takes armMul of the body damage.
+// - the legs (zone 2): two capsules of legR, legOff to each side, so a ray between them misses; legMul of the body.
+// The head wins over everything else where they overlap (the neck); among the rest the nearest along the ray wins.
+export const HIT = {
+  headR: 0.13, headDrop: 0.06, headFwd: 0.04,
+  neck: 0.36, hip: 0.5, torsoW: 0.21, torsoD: 0.15,
+  armR: 0.065, armMul: 0.8, arms: [[[0.18, -0.25, 0], [0.28, -0.5, 0.1], [0.18, -0.3, 0.17]], [[-0.18, -0.25, 0], [-0.11, -0.33, 0.36], [0.05, -0.24, 0.5]]],
+  legR: 0.11, legOff: 0.13, legMul: 0.75,
+  grace: 0.05,
+};
+export const Z_TORSO = 0, Z_HEAD = 1, Z_LEGS = 2, Z_ARMS = 3;
+// the damage of one pellet of weapon W to a zone, before the drag and the walls take their share
+export const zoneDmg = (W, zone) => zone === Z_HEAD ? W.head : zone === Z_LEGS ? W.dmg * HIT.legMul : zone === Z_ARMS ? W.dmg * HIT.armMul : W.dmg;
 // the nearest hit of the ray (o + t·d, 0 ≤ t ≤ len, |d| = 1) on the pose p: { t, zone } or null
 export function rayHit(o, d, len, p) {
-  const e = p.eye || 1.7, f = p.y - e, hx = p.x, hy = p.y - HIT.headDrop, hz = p.z;
-  const head = rayToSegment(o, d, len, [hx, hy, hz], [hx, hy, hz]);
-  if (head.dist <= HIT.headR) return { t: head.t, zone: 1 };
-  const hipY = f + HIT.hip * e;
-  const torso = rayToSegment(o, d, len, [hx, p.y - HIT.neck, hz], [hx, hipY, hz]);
-  let best = torso.dist <= HIT.torsoR ? { t: torso.t, zone: 0 } : null;
-  const cx = Math.cos(p.yaw || 0) * HIT.legOff, cz = -Math.sin(p.yaw || 0) * HIT.legOff;
-  for (const s of [1, -1]) {
-    const leg = rayToSegment(o, d, len, [hx + s * cx, hipY, hz + s * cz], [hx + s * cx, f + 0.05, hz + s * cz]);
-    if (leg.dist <= HIT.legR && (!best || leg.t < best.t)) best = { t: leg.t, zone: 2 };
+  const e = p.eye || 1.7, c = Math.cos(p.yaw || 0), s = Math.sin(p.yaw || 0), ox = o[0] - p.x, oz = o[2] - p.z;
+  // the ray in the person's frame (right = (cos, 0, −sin), forward = (−sin, 0, −cos) of the yaw): a turn keeps t
+  const lo = [ox * c - oz * s, o[1] - p.y, -ox * s - oz * c], ld = [d[0] * c - d[2] * s, d[1], -d[0] * s - d[2] * c];
+  const hc = [0, -HIT.headDrop, HIT.headFwd], head = rayToSegment(lo, ld, len, hc, hc);
+  if (head.dist <= HIT.headR) return { t: head.t, zone: Z_HEAD };
+  let best = null;
+  const take = (h, r, zone) => { if (h.dist <= r && (!best || h.t < best.t)) best = { t: h.t, zone }; };
+  const foot = -e, hip = foot + HIT.hip * e, top = Math.max(hip, -HIT.neck), k = HIT.torsoW / HIT.torsoD;
+  // the torso's depth stretched to its width: the ellipse becomes a circle, the ray keeps its t
+  take(rayToSegment([lo[0], lo[1], lo[2] * k], [ld[0], ld[1], ld[2] * k], len, [0, top, 0], [0, hip, 0]), HIT.torsoW, Z_TORSO);
+  for (const side of [1, -1]) take(rayToSegment(lo, ld, len, [side * HIT.legOff, hip, 0], [side * HIT.legOff, foot + 0.05, 0]), HIT.legR, Z_LEGS);
+  const pc = Math.cos(p.pitch || 0), ps = Math.sin(p.pitch || 0), S = HIT.arms[0][0];
+  const aim = q => { const u = q[1] - S[1], w = q[2] - S[2]; return [q[0], S[1] + u * pc + w * ps, S[2] + w * pc - u * ps]; };   // the gun's swing about the right shoulder
+  for (const arm of HIT.arms) {
+    const [a, b, h] = arm.map(aim);
+    take(rayToSegment(lo, ld, len, a, b), HIT.armR, Z_ARMS);
+    take(rayToSegment(lo, ld, len, b, h), HIT.armR, Z_ARMS);
   }
   return best;
 }

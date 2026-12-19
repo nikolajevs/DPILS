@@ -18,13 +18,14 @@
    a roof, in a bunch, sitting still or gone behind cover — aimed by the launcher's own flight. */
 import { AMMO_BOX, FALL, GL, HIT, INV, NADE, NADE_STEP, NAPALM, SIEGE, SMOKE, ammoKey, bulletDrop, fireHeat, smokeCore, smokeDepth } from './combat.mjs';
 const NAMES = ['Андрис', 'Янис', 'Артур', 'Лиена', 'Виктор', 'Ольга', 'Эдгар', 'Дайна', 'Максим', 'Илзе', 'Роман', 'Кристап', 'Анна', 'Игорь', 'Мартиньш', 'Светлана'];
-// sigma: the aim error in radians — tuned for the small hitboxes (a torso half a metre wide, a head 0.36 m), so the
-// error is about half of what it was against the old metre-wide capsule; head: the share of shots aimed at the head
+// sigma: the aim error in radians — tuned for the small hitboxes (a torso 0.42 m wide, a head 0.26 m), so the
+// error is about half of what it was against the old metre-wide capsule; head: the share of shots aimed at the head —
+// cut by ~0.6 when a rifle headshot became lethal (combat.mjs: the heads at ~5× the body), so a bot kills as fast as before
 // notice: how quickly it takes in what it sees (SEE); gl: its will to fire the grenade launcher; roof: to climb onto one
 export const LEVELS = {
-  easy: { react: 0.75, sigma: 0.018, turn: 3.2, burst: [2, 3], pause: 0.9, sight: 70, nades: 0, head: 0.4, notice: 0.6, gl: 0, roof: 0.4 },
-  normal: { react: 0.4, sigma: 0.008, turn: 6, burst: [3, 5], pause: 0.55, sight: 100, nades: 0.003, head: 0.2, notice: 1, gl: 0.6, roof: 1 },
-  hard: { react: 0.2, sigma: 0.004, turn: 10, burst: [4, 8], pause: 0.3, sight: 130, nades: 0.006, head: 0.1, notice: 1.45, gl: 1, roof: 1.3 },
+  easy: { react: 0.75, sigma: 0.018, turn: 3.2, burst: [2, 3], pause: 0.9, sight: 70, nades: 0, head: 0.3, notice: 0.6, gl: 0, roof: 0.4 },
+  normal: { react: 0.4, sigma: 0.008, turn: 6, burst: [3, 5], pause: 0.55, sight: 100, nades: 0.003, head: 0.12, notice: 1, gl: 0.6, roof: 1 },
+  hard: { react: 0.2, sigma: 0.004, turn: 10, burst: [4, 8], pause: 0.3, sight: 130, nades: 0.006, head: 0.06, notice: 1.45, gl: 1, roof: 1.3 },
 };
 /* The noticing. aware (0…1, per enemy) grows while the bot sees him by rate = exposure · view · motion · light · notice /
    (base + perM · distance) a second and fades by forget a second when it does not; at 1 he is noticed (the target,
@@ -38,6 +39,7 @@ const SEE = { fov: 0.9, side: 1.75, sideK: 0.28, up: 0.42, upK: 0.3, base: 0.3, 
   hearErr: 0.14, stepRun: 14, stepWalk: 4.5 };   // how far a shot is heard: SEE_HEAR of game.mjs
 // the climb: the player's own speeds on a fire ladder (src/game/player.js CLIMB), the body 0.6 m off the wall (STAND)
 const CLIMB = { up: 2.4, down: 3.4, over: 0.55, stand: 0.6, cool: [40000, 90000], hold: [35000, 80000] };
+const STAIR = { up: 2.2, down: 3.0 };   // a walk up the stairs of a house to its window, a quicker one down (m/s along the path)
 // the roles that like a roof: the chance a route out of a fight goes up a ladder instead (by the favourite gun)
 const ROOF_ROLE = [0.25, 0.02, 0.6, 0.04, 0.2, 0.14, 0.16, 0.16];
 const rnd = (a, b) => a + Math.random() * (b - a), gauss = () => { let s = 0; for (let i = 0; i < 4; i++) s += Math.random(); return (s - 2) * 1.7; };
@@ -70,6 +72,9 @@ function pickRole(level) {
 // the metres a second the bot moves: a jog between fights, a sprint when the coast is clear, a measured step in one,
 // a sprint away from danger; a crouched bot creeps at the player's own crouch speed (JUMP.crouchSpeed in src/game/player.js)
 const SPD = { roam: 7.5, sprint: 10, approach: 5.5, strafe: 4.6, retreat: 9.5, crouch: 1.8 };
+// in deep water a bot swims as a player does (src/game/player.js SWIM): the feet 1.4 m under the surface, the stroke 2.2 m/s (3.3 the crawl),
+// and a route goes over the water only at that price (a metre of it costs as much as SWIM_COST metres of the ground)
+const SWIM = { sub: 1.4, speed: 2.2, fast: 3.3 }, SWIM_COST = 3.4;
 const JUMP_V = 6.4;   // the dodge hop lifts the bot at the player's own jump speed (JUMP.v), gravity FALL.g brings it down
 const ROUTE_GAP = 700;   // ms: a bot plans its next roaming route no sooner than this after its last one (the slot is shared)
 
@@ -106,18 +111,29 @@ export function createBrain(g) {
     return m;
   }
   let fm = null;   // the memo of the route being planned (route sets it); cellOK outside a route finds its own
+  /* the gates and doors of the hollow warehouses (src/buildings/warehouses.mjs): a cell is too coarse to see a way through
+     a wall, so the cells along the line through each opening (from 5 m out to 5 m in) are free whatever the samples say,
+     and a route through such a cell goes by its point on that line (DOORS: cell → [x, z]) */
+  const DOORS = new Map();
+  for (const d of world.navDoors || []) for (const t of [5, 3.5, 2, 0.8, 0, -0.8, -2, -3.5, -5]) {
+    const x = d.x + d.nx * t, z = d.z + d.nz * t, k = cellKey(Math.floor(x / CELL), Math.floor(z / CELL)), o = DOORS.get(k);
+    if (!o || Math.abs(t) < o[2]) DOORS.set(k, [x, z, Math.abs(t)]);
+  }
+  const wet = (x, z) => !!(world.swimmable && world.swimmable(x, z));   // open water a bot may swim (not the ground: walkable)
+  const standOrSwim = (x, z) => world.walkable(x, z) || wet(x, z);
   const cellFree = (m, i, j) => {
     const k = cellKey(i, j); let v = m.ok.get(k); if (v !== undefined) return v;
-    const x = i * CELL + CELL / 2, z = j * CELL + CELL / 2, h = 1.8, a = m.a;
-    v = (m.roam || Math.hypot(x - a.cx, z - a.cz) < a.r - 8) && world.walkable(x, z) && world.walkable(x + h, z + h) && world.walkable(x - h, z + h) && world.walkable(x + h, z - h) && world.walkable(x - h, z - h);
+    const x = i * CELL + CELL / 2, z = j * CELL + CELL / 2, h = 1.8, a = m.a, dp = DOORS.get(k);
+    if (dp) v = (m.roam || Math.hypot(dp[0] - a.cx, dp[1] - a.cz) < a.r - 8) && world.walkable(dp[0], dp[1]);
+    else v = (m.roam || Math.hypot(x - a.cx, z - a.cz) < a.r - 8) && standOrSwim(x, z) && standOrSwim(x + h, z + h) && standOrSwim(x - h, z + h) && standOrSwim(x + h, z - h) && standOrSwim(x - h, z - h);
     m.ok.set(k, v); return v;
   };
   const cellOK = (i, j) => cellFree(fm || fieldMemo(), i, j);
-  const lineFree = (x0, z0, x1, z1) => { const d = Math.hypot(x1 - x0, z1 - z0), n = Math.ceil(d / 2); for (let i = 1; i < n; i++) if (!world.walkable(x0 + (x1 - x0) * i / n, z0 + (z1 - z0) * i / n)) return false; return true; };
+  const lineFree = (x0, z0, x1, z1) => { const d = Math.hypot(x1 - x0, z1 - z0), n = Math.ceil(d / 2); for (let i = 1; i < n; i++) if (!world.walkable(x0 + (x1 - x0) * i / n, z0 + (z1 - z0) * i / n)) return false; return !(world.wallCross && world.wallCross(x0, z0, x1, z1)); };
   function nearestFree(i, j) { if (cellOK(i, j)) return [i, j]; for (let r = 1; r <= 4; r++) for (let di = -r; di <= r; di++) for (let dj = -r; dj <= r; dj++) if (Math.max(Math.abs(di), Math.abs(dj)) === r && cellOK(i + di, j + dj)) return [i + di, j + dj]; return null; }
   // the step from (i, j) to (i + di, j + dj) can be made: the cell is free, and a diagonal does not cut a corner. The same
   // both ways, so a pocket the flood from one side closes is closed from the other too
-  const stepOK = (m, i, j, di, dj) => cellFree(m, i + di, j + dj) && (!di || !dj || (cellFree(m, i + di, j) && cellFree(m, i, j + dj)));
+  const stepOK = (m, i, j, di, dj) => cellFree(m, i + di, j + dj) && (!di || !dj || (DOORS.has(cellKey(i, j)) && DOORS.has(cellKey(i + di, j + dj))) || (cellFree(m, i + di, j) && cellFree(m, i, j + dj)));
   // the pocket of (i, j): flooded up to POCKET cells; closed — its cells are remembered under a new id and it is returned,
   // open (the flood reached the limit) — 0, and the cells it reached are remembered as open (0)
   const POCKET = 1500;
@@ -164,13 +180,13 @@ export function createBrain(g) {
       if (i === gi && j === gj) { goal = v; break; }
       for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
         if ((!di && !dj) || !stepOK(m, i, j, di, dj)) continue;
-        const ni = i + di, nj = j + dj, nk = cellKey(ni, nj), ng = gv + (di && dj ? 1.41 : 1);
+        const ni = i + di, nj = j + dj, nk = cellKey(ni, nj), ng = gv + (di && dj ? 1.41 : 1) * (wet(ni * CELL + CELL / 2, nj * CELL + CELL / 2) ? SWIM_COST : 1);
         let u = nodeAt.get(nk); if (u === undefined) u = node(ni, nj, nk);
         if (ng < nG[u]) { nG[u] = ng; nFrom[u] = v; push(ng + hh(ni, nj), u); }
       }
     }
     if (goal < 0) return null;
-    const cells = []; for (let v = goal; v >= 0; v = nFrom[v]) cells.push([nI[v] * CELL + CELL / 2, nJ[v] * CELL + CELL / 2]);
+    const cells = []; for (let v = goal; v >= 0; v = nFrom[v]) { const dp = DOORS.get(cellKey(nI[v], nJ[v])); cells.push(dp ? [dp[0], dp[1]] : [nI[v] * CELL + CELL / 2, nJ[v] * CELL + CELL / 2]); }
     cells.reverse(); const out = []; let at = [sx, sz], idx = 0;   // pulled straight: from where we stand, jump to the farthest point that can be walked to in a line
     while (idx < cells.length) { let far = idx; for (let t = cells.length - 1; t > idx; t--) if (lineFree(at[0], at[1], cells[t][0], cells[t][1])) { far = t; break; } out.push(cells[far]); at = cells[far]; idx = far + 1; }
     return out;
@@ -251,6 +267,7 @@ export function createBrain(g) {
   function walk(p, hx, hz, v, dt) {
     const b = p.bot; let sx = 0, sz = 0;
     v *= g.speedMul ? g.speedMul(p) : 1;   // the Lutheran bell hastens the holding side
+    if (wet(p.x, p.z) && (world.waterDepth ? world.waterDepth(p.x, p.z) : 9) > SWIM.sub) v = Math.min(v, v >= SPD.sprint ? SWIM.fast : SWIM.speed);   // afloat: the stroke
     for (const q of g.players.values()) {
       if (q === p || !q.alive) continue;
       const dx = p.x - q.x, dz = p.z - q.z, d2 = dx * dx + dz * dz;
@@ -265,7 +282,7 @@ export function createBrain(g) {
       const a = want + off, nx = p.x + Math.cos(a) * v * dt * 2.5, nz = p.z + Math.sin(a) * v * dt * 2.5;
       if (dm && (Math.hypot(nx - dm.cx, nz - dm.cz) < dm.r) !== dSide) continue;
       if (!burnt && fireAt(p, nx, nz, 0.35)) continue;
-      if (world.walkable(nx, nz) && inArea(nx, nz)) { p.x += Math.cos(a) * v * dt; p.z += Math.sin(a) * v * dt; b.moving = true; return; }
+      if (standOrSwim(nx, nz) && inArea(nx, nz) && !(g.carAt && g.carAt(nx, nz, p))) { p.x += Math.cos(a) * v * dt; p.z += Math.sin(a) * v * dt; b.moving = true; return; }
     }
     b.moving = false;
   }
@@ -362,11 +379,11 @@ export function createBrain(g) {
   // ---- the fire ladders and the roofs ----
   // world.ladders comes from ladders.js (server/world.mjs).
   // The flat roofs only, in cells of 64 m, each with the house behind its top (the roof a bot walks on)
-  let LADS = null, ladSrc = null;
+  let LADS = null, ladSrc = null; const NO_LADDERS = [];
   function ladders() {
-    const src = typeof world.ladders === 'function' ? world.ladders() : world.ladders;
+    const src = (typeof world.ladders === 'function' ? world.ladders() : world.ladders) || NO_LADDERS;
     if (src !== ladSrc || (LADS && src && LADS.n !== src.length)) { ladSrc = src; LADS = null; }
-    if (LADS || !src || !src.length) return LADS;
+    if (LADS) return LADS;
     const grid = new Map();
     for (const L of src) {
       if (L.pitched || !(L.wt - L.g > 5)) continue;
@@ -374,10 +391,12 @@ export function createBrain(g) {
       const k = (Math.floor(L.x / 64) + 2000) * 4096 + Math.floor(L.z / 64) + 2000; let l = grid.get(k); if (!l) grid.set(k, l = []);
       l.push({ L, bld });
     }
+    // the stairs of the hollow houses up to a window (world.stairPosts): the same, their L a path to walk (stairStep)
+    for (const e of (world.stairPosts && world.stairPosts()) || []) { const k = (Math.floor(e.L.x / 64) + 2000) * 4096 + Math.floor(e.L.z / 64) + 2000; let l = grid.get(k); if (!l) grid.set(k, l = []); l.push(e); }
     LADS = { grid, n: src.length }; return LADS;
   }
   const foot = L => [L.x + L.nx * 1.3, L.z + L.nz * 1.3];   // where the bot stands to take hold of the ladder
-  const topIn = L => [L.x - L.nx * 0.9, L.z - L.nz * 0.9];   // where it steps onto the roof over the parapet
+  const topIn = L => L.stairs ? [L.spot.x, L.spot.z] : [L.x - L.nx * 0.9, L.z - L.nz * 0.9];   // where it steps onto the roof over the parapet (up the stairs: the window)
   const inside = (x, z, bld) => world.buildingAt(x, z) === bld;
   const onRoof = (x, z, bld) => inside(x, z, bld) && inside(x + 0.7, z, bld) && inside(x - 0.7, z, bld) && inside(x, z + 0.7, bld) && inside(x, z - 0.7, bld);
   // a ladder for a marksman out of the fight: not in an event, not too soon after the last, by the role's liking; the
@@ -399,6 +418,7 @@ export function createBrain(g) {
   // the rungs and the parapet: up at the climbing speed facing the wall, over the parapet onto the roof (and back), down
   // again; the page shows the climb by the body's place on the ladder (src/buildings/ladders.js ladderOn). The feet
   function climbStep(p, dt, now) {
+    if (p.bot.lad.L.stairs) return stairStep(p, dt, now);
     const b = p.bot, c = b.lad, L = c.L, sx = L.x + L.nx * CLIMB.stand, sz = L.z + L.nz * CLIMB.stand, [rx, rz] = topIn(L), hand = L.wt - 1.0;
     b.crouch = false; b.moving = true;
     if (c.ph === 'up') {
@@ -420,8 +440,27 @@ export function createBrain(g) {
     }
     return c.feet;
   }
-  // a place by the edge of the roof (1.2–3 m in from it), looking out over the field — the best of a few tries
+  // up the stairs of a house to its window (world.stairPosts), at a walk along the path through the door, the flights
+  // and the landings; down it again the same way
+  function stairStep(p, dt, now) {
+    const b = p.bot, c = b.lad, L = c.L, P = L.path; b.crouch = false; b.moving = true;
+    if (c.ph === 'back' || c.ph === 'over') { c.ph = c.ph === 'back' ? 'down' : 'up'; c.i = c.ph === 'down' ? P.length - 1 : 0; c.t = 0; }
+    if (c.i == null) { c.i = 0; c.t = 0; }
+    const dir = c.ph === 'down' ? -1 : 1; let step = (dir > 0 ? STAIR.up : STAIR.down) * dt;
+    while (step > 0 && P[c.i + dir]) { const A = P[c.i], B = P[c.i + dir], len = Math.hypot(B[0] - A[0], B[1] - A[1], B[2] - A[2]) || 1e-3, rem = (1 - c.t) * len; if (step < rem) { c.t += step / len; step = 0; } else { step -= rem; c.i += dir; c.t = 0; } }
+    const A = P[c.i], B = P[c.i + dir] || A, t = c.t;
+    p.x = A[0] + (B[0] - A[0]) * t; p.z = A[1] + (B[1] - A[1]) * t; c.feet = A[2] + (B[2] - A[2]) * t;
+    if (B !== A) p.yaw = Math.atan2(-(B[0] - A[0]), -(B[1] - A[1]));
+    if (!P[c.i + dir]) {
+      if (dir > 0) { c.ph = 'roof'; c.feet = L.yr; c.until = now + rnd(CLIMB.hold[0], CLIMB.hold[1]); c.spot = null; c.leave = 0; }
+      else { b.lad = null; b.ladCool = now + rnd(CLIMB.cool[0], CLIMB.cool[1]); b.path = null; return L.g; }
+    }
+    return c.feet;
+  }
+  // a place by the edge of the roof (1.2–3 m in from it), looking out over the field — the best of a few tries; up the
+  // stairs, the window
   function roofSpot(p, c) {
+    if (c.L.stairs) return c.L.spot;
     const L = c.L, a = cur || g.area, bld = c.bld, [rx, rz] = topIn(L); let best = null, bs = -1e9;
     const lx = p.bot.lastSeen ? p.bot.lastSeen.x : a.cx, lz = p.bot.lastSeen ? p.bot.lastSeen.z : a.cz;   // the side to watch: where the fight was, else the middle of the field
     for (let k = 0; k < 40; k++) {
@@ -544,7 +583,7 @@ export function createBrain(g) {
     const lad = b.lad && b.lad.ph !== 'go' ? b.lad : null, roof = lad && lad.ph === 'roof';
     if (b.kx || b.kz) {   // the blast knockback (explode in game.mjs): a decaying slide away from the explosion, over the bot's own walk
       const nx = p.x + b.kx * dt, nz = p.z + b.kz * dt;
-      if (!lad && world.walkable(nx, nz) && inArea(nx, nz)) { p.x = nx; p.z = nz; } else if (roof && inside(nx, nz, lad.bld)) { p.x = nx; p.z = nz; } else { b.kx = b.kz = 0; }
+      if (!lad && world.walkable(nx, nz) && inArea(nx, nz) && !(g.carAt && g.carAt(nx, nz, p))) { p.x = nx; p.z = nz; } else if (roof && inside(nx, nz, lad.bld)) { p.x = nx; p.z = nz; } else { b.kx = b.kz = 0; }
       const kd = Math.exp(-5 * dt); b.kx *= kd; b.kz *= kd;
       if (Math.hypot(b.kx, b.kz) < 0.05) b.kx = b.kz = 0;
     }
@@ -836,7 +875,8 @@ export function createBrain(g) {
       b.vy = 0; b.fallTop = 0;
       if (b.lad && b.lad.ph !== 'roof') b.crouch = false;
     } else {
-      const gNow = world.ground(p.x, p.z); feet = p.y - (p.eye || 1.7);
+      let gNow = world.floorAt ? world.floorAt(p.x, p.z) : world.ground(p.x, p.z); feet = p.y - (p.eye || 1.7);   // in a hall or a home: its floor
+      if (wet(p.x, p.z)) gNow -= Math.min(SWIM.sub, world.waterDepth ? world.waterDepth(p.x, p.z) : SWIM.sub);   // in the water: on the bed of the shallows, afloat (the eyes 0.3 m over the surface) where it is deeper
       if (b.vy || feet - gNow > 0.5 + 12 * dt) {
         b.crouch = false;
         b.fallTop = Math.max(b.fallTop || feet, feet);
@@ -848,7 +888,7 @@ export function createBrain(g) {
     p.y = feet + p.eye;
     p.fallTop = b.lad && b.lad.ph !== 'go' ? p.y : Math.max(p.fallTop ?? p.y, p.y);
     if (landed > FALL.safe) g.fall(p, landed);
-    p.hist.push([now, p.x, p.y, p.z, p.eye, p.yaw]); while (p.hist.length > 2 && now - p.hist[0][0] > 1000) p.hist.shift();
+    p.hist.push([now, p.x, p.y, p.z, p.eye, p.yaw, p.pitch || 0]); while (p.hist.length > 2 && now - p.hist[0][0] > 1000) p.hist.shift();
     if (!engaged || now < b.react || Math.abs(dy) > 0.25) return;
     fight(p, q, dist, now, L);
   }

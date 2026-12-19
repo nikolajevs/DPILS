@@ -10,6 +10,7 @@ import { COL } from '../world/data.js';
 import { groundSurf } from '../world/ground.js';
 import { terrainH } from '../world/terrain.js';
 import { LMB } from './core.js';
+import { lazyLod } from './lazy-tiles.js';
 import { lmStd } from './index.js';
 
 /* The yards of the private houses (gardens.js, planned by tools/gardens.mjs): vegetable gardens of raised beds with
@@ -218,21 +219,28 @@ function atlas() {
   return toTex(cv, true, false);
 }
 
-// the tiles: { x0, z0, s: their size, b: LMB while building, m: the mesh, on }
+// the tiles: { x0, z0, s: their size, recs: the yards in it, m: the mesh while built } — drawn near the eye only
+// (lazy-tiles.js): the load sets up the walk of every yard, a tile draws its yards when the eye comes near
 const TILES = { near: new Map(), far: new Map() };
 const tileOf = (map, s, x, z) => {
   const i = Math.floor(x / s), j = Math.floor(z / s), k = (i + 2000) * 4096 + j + 2000;
-  let t = map.get(k); if (!t) map.set(k, t = { x0: i * s, z0: j * s, s, b: new LMB(), m: null, on: true });
-  return t.b;
+  let t = map.get(k); if (!t) map.set(k, t = { x0: i * s, z0: j * s, s, recs: [], m: null, far: map === TILES.far });
+  return t;
 };
-// shows the tiles of the small things nearer than rNear to the eye at (x, z), h above the ground (counted half, as the
-// trees), and the rest nearer than rFar
+const SINK_T = { q() {} }, SINK_G = { vert() { return 0; }, tri() {} };
+let drawRec = null, MAT = null;
+const NEAR_L = [], FAR_L = [];
+const buildTile = (t, until) => {   // on from where it stopped (t.k) until the time is up (lazy-tiles.js)
+  if (!t.b) { t.b = new LMB(); t.k = 0; }
+  const b = t.b;
+  while (t.k < t.recs.length) { drawRec(t.recs[t.k++], t.far ? SINK_T : b, t.far ? b : SINK_T); if ((t.k & 7) === 0 && t.k < t.recs.length && performance.now() > until) return undefined; }
+  const m = b.mesh(MAT); t.b = null; if (m) m.name = t.far ? 'yards' : 'yards-near'; return m;
+};
+// draws and shows the tiles of the small things nearer than rNear to the eye at (x, z), h above the ground (counted
+// half, as the trees), and the rest nearer than rFar
 function gardensLod(x, z, h, rNear, rFar) {
-  for (const [map, r] of [[TILES.near, rNear], [TILES.far, rFar]]) for (const t of map.values()) {
-    if (!t.m) continue;
-    const dx = Math.max(t.x0 - x, 0, x - t.x0 - t.s), dz = Math.max(t.z0 - z, 0, z - t.z0 - t.s), on = Math.hypot(dx, dz, h * 0.5) < r;
-    if (on !== t.on) { t.on = on; t.m.visible = on; STATE.shadowDirty = true; }
-  }
+  if (!drawRec) return;
+  lazyLod(NEAR_L, x, z, h, rNear, buildTile); lazyLod(FAR_L, x, z, h, rFar, buildTile);
 }
 
 async function lmGardens() {
@@ -255,18 +263,19 @@ async function lmGardens() {
   };
   // the solid outline of a thing for the body and the cars: four sides with their top over the ground
   const solid = (x, z, ux, uz, a, b, top) => {
+    if (!walk) return;
     const vx = -uz, vz = ux, P = [[-a, -b], [a, -b], [a, b], [-a, b]].map(([p, q]) => [x + ux * p + vx * q, z + uz * p + vz * q]);
     const k = COL.s.length / 6;
     for (let i = 0; i < 4; i++) COL.add(P[i][0], P[i][1], P[(i + 1) % 4][0], P[(i + 1) % 4][1], 0.04, YARD_TAG);
     wallTopSet(k, k + 4, terrainH(x, z) + top);
   };
-  const post = (x, z, r, top) => { const k = COL.s.length / 6; COL.add(x, z, x, z, r, YARD_TAG); wallTopSet(k, k + 1, terrainH(x, z) + top); };
+  const post = (x, z, r, top) => { if (!walk) return; const k = COL.s.length / 6; COL.add(x, z, x, z, r, YARD_TAG); wallTopSet(k, k + 1, terrainH(x, z) + top); };
 
-  let n = 0;
-  for (const [kind, x, z, hd, a, b] of window.GARDENS) {
-    if ((++n & 255) === 0 && due()) await pause();
+  // a yard: its small things into the near tile N, the rest into far (SINK_T: not drawn); walk: its solid parts into COL
+  let walk = true;
+  const draw = ([kind, x, z, hd, a, b], N, far) => {
     const ang = hd / 1800 * Math.PI, ux = Math.cos(ang), uz = Math.sin(ang), vx = -uz, vz = ux;
-    const id = Math.round(x * 10) * 7 + Math.round(z * 10) * 13, N = tileOf(TILES.near, NEAR, x, z), NP = plain(N), far = tileOf(TILES.far, FAR, x, z);
+    const id = Math.round(x * 10) * 7 + Math.round(z * 10) * 13, NP = N === SINK_T ? SINK_G : plain(N);
     const at = (p, q) => [x + ux * p + vx * q, z + uz * p + vz * q];
     if (kind === 0) {   // ---- the vegetable garden
       const y0 = Math.max(lift(x, z), ...[[-a, -b], [a, -b], [a, b], [-a, b]].map(([p, q]) => lift(...at(p, q)))) + 0.03;
@@ -386,9 +395,17 @@ async function lmGardens() {
         flat(far, Pq, y, RG.gravel, [[0, 0], [0, 1], [1, 1], [1, 0]], W);
       }
     }
+  };
+  // the load: the walk of every yard, the yard noted in its tiles; drawn later (gardensLod)
+  let n = 0;
+  for (const rec of window.GARDENS) {
+    if ((++n & 255) === 0 && due()) await pause();
+    draw(rec, SINK_T, SINK_T);
+    tileOf(TILES.near, NEAR, rec[1], rec[2]).recs.push(rec); tileOf(TILES.far, FAR, rec[1], rec[2]).recs.push(rec);
   }
-  const mat = lmStd({ map: atlas(), vertexColors: true, side: THREE.DoubleSide, alphaTest: 0.45, roughness: 0.82 }, 'garden-fences');
-  for (const [map, name] of [[TILES.far, 'yards'], [TILES.near, 'yards-near']]) for (const t of map.values()) { t.m = t.b.mesh(mat); t.b = null; if (t.m) t.m.name = name; }
+  walk = false; drawRec = draw;
+  MAT = lmStd({ map: atlas(), vertexColors: true, side: THREE.DoubleSide, alphaTest: 0.45, roughness: 0.82 }, 'garden-fences');
+  NEAR_L.push(...TILES.near.values()); FAR_L.push(...TILES.far.values());
 }
 
 export { YARD_TAG, gardensLod, lmGardens };

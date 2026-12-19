@@ -301,7 +301,7 @@ try {
   ok(ev0.ok && ev0.holy.cfg.durMs === 600000 && ev0.holy.enabled === true && ev0.cargo.cfg.loot.optic === 1 && ev0.storm.cfg.rEnd === 22 && ev0.holy.defaults.durMs === 600000, 'the events view: the settings, the defaults, the auto-run');
   ok(ev0.state && typeof ev0.state.holy.nextIn === 'number' && ev0.state.storm.match, 'the events state: the countdowns and the match');
   ok((await api('events/holy', { method: 'POST', body: { cfg: { durMs: 300000, capMs: 5000, buffs: { dmg: 1.5 } } } })).j.ok, 'the race settings applied');
-  const ev1 = (await api('events')).j;
+  const ev1 = (await api('events')).j, evR0 = ev1;
   ok(ev1.holy.cfg.durMs === 300000 && ev1.holy.cfg.capMs === 5000 && ev1.holy.cfg.buffs.dmg === 1.5 && ev1.holy.cfg.buffs.speed === 1.2, 'a partial patch keeps the rest');
   ok((await api('events/holy', { method: 'POST', body: { cfg: { bogus: 1 } } })).status === 400, 'an unknown setting refused');
   ok((await api('events/cargo', { method: 'POST', body: { enabled: false } })).j.ok && !(await api('events')).j.cargo.enabled, 'the cargo auto-run paused');
@@ -319,6 +319,10 @@ try {
     ok((await api('events/holy/stop', { method: 'POST', body: {} })).status === 409, 'stopping an idle race refused');
     ok((await api('events/holy/next', { method: 'POST', body: { inMs: 600000 } })).j.ok, 'the next race rescheduled');
   }
+  // the drone raid: its settings within the bounds, and no raid on an empty field (the bots alone are not raided)
+  ok(evR0.drones.cfg.warnMs === 60000 && evR0.drones.cfg.durMs === 300000 && evR0.drones.cfg.countMin === 20 && evR0.drones.cfg.countMax === 30 && typeof evR0.state.drones.nextIn === 'number', 'the drone raid in the events view: a minute of warning, five of raid, 20 to 30 drones');
+  ok((await api('events/drones', { method: 'POST', body: { cfg: { dmg: 100, throughShare: 0.3 } } })).j.ok && (await api('events')).j.drones.cfg.dmg === 100, 'the raid settings applied');
+  ok((await api('events/drones/stop', { method: 'POST', body: {} })).status === 409 && (await api('events/drones/next', { method: 'POST', body: { inMs: 900000 } })).j.ok, 'stopping an idle raid refused, the next one rescheduled');
   // the crate dropped above: take it away (a bot may have carried it off already)
   const cActive = (await api('events')).j.state.cargo.active;
   const rm = await api('events/cargo/remove', { method: 'POST', body: {} });

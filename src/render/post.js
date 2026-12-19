@@ -5,10 +5,13 @@ import { GFX, MIRROR, TOD, timeI } from './lighting.js';
 import { P } from '../game/player.js';
 import { IMP_HI, IMP_U, ITILE, impTiles, treeNear, treeTiles } from '../world/trees.js';
 import { nearLod } from './near.js';
+import { interiorLod } from '../buildings/house-draw.js';
 import { floraLod } from '../landmarks/flora.js';
 import { gardensLod } from '../landmarks/gardens.js';
 import { fencesLod } from '../landmarks/fences.js';
+import { worksLod } from '../landmarks/industry.js';
 import { tiles } from '../buildings/walls.js';
+import { detailLod } from '../buildings/buildings.js';
 import { terrainH } from '../world/terrain.js';
 import { CAR_SPEED, GPU, LIGHTDIR, POST, U, camera, renderer, scene, sun } from './renderer.js';
 import { PU, updateProbes } from './cityprobe.js';
@@ -457,9 +460,12 @@ function updateLod() {
   const q = GFX, x = camera.position.x, z = camera.position.z, y = Math.max(0, camera.position.y - terrainH(x, z));
   const dist = (x0, z0, s) => { const dx = Math.max(x0 - x, 0, x - x0 - s), dz = Math.max(z0 - z, 0, z - z0 - s); return Math.hypot(dx, dz, y * 0.5); };
   for (const t of tiles.values()) { const v = dist(t.x0, t.z0, TILE) < q.det; for (const m of t.det) m.visible = v; }
+  detailLod(x, z, y, q.det * 1.3);   // the details of the other houses, built near only (src/buildings/buildings.js)
   floraLod(x, z, y, q.tree);   // the flowers of the parks: drawn as far as the near trees (src/landmarks/flora.js)
   gardensLod(x, z, y, q.tree + 60, q.det * 1.6);   // the private yards: their small things a little farther than the near trees (src/landmarks/gardens.js)
+  worksLod(x, z, y, q.det * 2.2);   // the fences of the industrial grounds, taller, a little farther (src/landmarks/industry.js)
   fencesLod(x, z, y, q.det * 1.6);   // their fences and gates as far as the rest of the yards (src/landmarks/fences.js)
+  interiorLod(x, z, y);   // the insides of the homes, near only (src/buildings/house-draw.js)
   nearLod(x, z, y, q.det);   // LITE: the markings and the lamp posts only near (src/render/near.js)
   // Far-tree impostors fade into the haze and their tiles stop drawing past impFar: at eye level a few hundred tile
   // draws of sub-pixel trees in fog were a large share of the frame (worst on Firefox, slow per draw). The radius

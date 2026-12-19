@@ -14,6 +14,7 @@ import { AO } from '../landmarks/autoosta.js';
 import { BUS, busModel } from './bus-model.js';
 import { std } from '../render/materials.js';
 import { addMoverInstances } from '../render/lamp-shadows.js';
+import { worldSpace } from '../render/world-space.js';
 import { mkCanvas, toTex } from '../render/textures.js';
 import { bridgeY, terrainH, vbLift } from '../world/terrain.js';
 import { camera, scene } from '../render/renderer.js';
@@ -40,7 +41,7 @@ const TR = mergeFeeds(window.TRANSIT || null, window.INTERCITY || null);
 const DAY0 = Date.UTC(2026, 0, 1) / 864e5;
 const TRAMGRID = new SegGrid(20);   // CARROAD: src/world/data.js
 const SPEEDS = [1, 10, 60];   // the clock of the live schedule runs at ×1; the faster steps belonged to the removed walk
-const TX = { hits: [], ok: false, day: 0, sec: 0, si: 0, live: true, scan: 0, resync: 0, shapes: [], pats: [], trips: [], svc: [], dayMin: 0, dayMax: 0, stopRefs: [], act: [], placed: [], trams: 0, buses: 0, glow: [] };
+const TX = { hits: [], solid: [], ok: false, day: 0, sec: 0, si: 0, live: true, scan: 0, resync: 0, shapes: [], pats: [], trips: [], svc: [], dayMin: 0, dayMax: 0, stopRefs: [], act: [], placed: [], trams: 0, buses: 0, glow: [] };
 function rigaNow() {
   const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Riga', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).formatToParts(new Date());
   const g = t => +parts.find(p => p.type === t).value;
@@ -187,8 +188,12 @@ const VCAP = [48, 140, 40, 64, 60, 60];
 async function buildTransit() {
   if (!TR) return 0;
   prepTransit(); await rest(); const t0 = performance.now(); await buildRoutes(); await rest(); TX.routeMs = performance.now() - t0;
-  const bodyMat = std({ vertexColors: true, roughness: 0.4, metalness: 0.15 }, 'vehicle');
-  const glowMat = new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(1.15, 1.15, 1.15), toneMapped: true });
+  // placed in true world coordinates, rigid: lifted per vertex by the terrain, a bus bent over every step of the ground
+  // under it (at the north end of Vienības tilts the street under the deck lies 5 m below it). std's own hook keeps its
+  // key and compile step, so the lift is switched off here by hand (else it was added twice: the buses flew)
+  const bodyMat = worldSpace(std({ vertexColors: true, roughness: 0.4, metalness: 0.15 }, 'vehicle'));
+  { const bc = bodyMat.onBeforeCompile, off = { value: new THREE.Vector4(0, 0, 0, 0) }; bodyMat.onBeforeCompile = (s, r) => { bc(s, r); s.uniforms.uTerrA = off; }; bodyMat.customProgramCacheKey = () => 'vehicle-rigid'; }
+  const glowMat = worldSpace(new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(1.15, 1.15, 1.15), toneMapped: true }));
   const blobMat = new THREE.MeshBasicMaterial({ map: shadowBlobTex(), color: 0x000000, transparent: true, depthWrite: false, opacity: 0.7 });
   const blobGeo = new THREE.PlaneGeometry(1, 1); blobGeo.rotateX(-Math.PI / 2);
   TX.mesh = [0, 1, 2, 3, 4, 5].map(kind => {
@@ -241,7 +246,7 @@ function updateTransit(dt) {
   if (TX.live && (TX.resync -= dt) <= 0) { TX.resync = 20; const n = rigaNow(); TX.day = n.day; TX.sec = n.sec; }
   while (TX.sec >= 86400) { TX.sec -= 86400; TX.day++; } while (TX.sec < 0) { TX.sec += 86400; TX.day--; }
   if ((TX.scan -= dt * Math.max(1, sp / 10)) <= 0) { TX.scan = 0.5; scanActive(); }
-  const cnt = [0, 0, 0, 0, 0, 0], placed = [], hits = TX.hits; hits.length = 0;
+  const cnt = [0, 0, 0, 0, 0, 0], placed = [], hits = TX.hits, solid = TX.solid; hits.length = 0; solid.length = 0;
   for (const a of TX.act) {
     const t = a.t, p = TX.pats[t.p], kind = p.kind ? (p.coach ? 2 : 1) : 0, R = TX.routes[p.shape];
     const rel = TX.sec + a.off - t.start, s = tripAlong(t, rel), v = (tripAlong(t, rel + 0.25) - s) * 4 * sp;   // its speed, m/s of the eye's time
@@ -258,16 +263,19 @@ function updateTransit(dt) {
       const cx = (PA[0] + PB2[0]) / 2, cz = (PA[1] + PB2[1]) / 2, yaw = Math.atan2(PA[0] - PB2[0], PA[1] - PB2[1]);
       // over a bridge the deck stands above the ground under it: up Vienības tilts nose up or down
       const hdx = PA[0] - PB2[0], hdz = PA[1] - PB2[1], lift = (x, z) => (upUnder(x, z, hdx, hdz) ? 0 : vbGround(x, z) + vbLift(x, z)) + bridgeY(x, z, hdx, hdz), ya = lift(PA[0], PA[1]), yb = lift(PB2[0], PB2[1]), gy = (ya + yb) / 2;
-      if ((vbGround(PA[0], PA[1]) || vbGround(PB2[0], PB2[1])) && !upUnder(PA[0], PA[1], hdx, hdz)) QY.setFromEuler(VE.set(-Math.atan2(ya - yb, L), yaw, 0, 'YXZ')); else QY.setFromAxisAngle(VUP, yaw);
-      MX.compose(VP.set(cx, gy, cz), QY, VS.set(1, 1, L / MODEL_LEN[mi])); M.b.setMatrixAt(cnt[mi], MX); M.g.setMatrixAt(cnt[mi], MX);
+      const wa = terrainH(PA[0], PA[1]) + ya, wb = terrainH(PB2[0], PB2[1]) + yb;   // the bogies in world heights: the body rigid between them
+      QY.setFromEuler(VE.set(-Math.atan2(wa - wb, L), yaw, 0, 'YXZ'));
+      MX.compose(VP.set(cx, (wa + wb) / 2, cz), QY, VS.set(1, 1, L / MODEL_LEN[mi])); M.b.setMatrixAt(cnt[mi], MX); M.g.setMatrixAt(cnt[mi], MX);
+      QY.setFromAxisAngle(VUP, yaw);
       MX.compose(VP.set(cx, gy + 0.035, cz), QY, VS.set(3.6, 1, L + 1.6)); M.s.setMatrixAt(cnt[mi], MX);
       if (first) placed.push({ x: cx, z: cz, kind: kind === 2 ? 3 : kind, route: TR.routes[p.route][0], dest: destOf(p), dx: hdx, dz: hdz });
-      if (v > HIT_MINV) { const hl = Math.hypot(hdx, hdz) || 1; hits.push({ x: cx, y: terrainH(cx, cz) + gy, z: cz, fx: hdx / hl, fz: hdz / hl, hl: L / 2, hw: MODEL_HW[mi], h: kind === 2 ? 3.6 : 3.3, v, k: kind ? 1 : 0 }); }
+      const hl = Math.hypot(hdx, hdz) || 1, box = { x: cx, y: terrainH(cx, cz) + gy, z: cz, fx: hdx / hl, fz: hdz / hl, hl: L / 2, hw: MODEL_HW[mi], h: kind === 2 ? 3.6 : 3.3, v, k: kind ? 1 : 0 };
+      solid.push(box); if (v > HIT_MINV) hits.push(box);   // solid: every section, standing too — the players' cars meet it (carCollide)
       cnt[mi]++; front -= L + gap; first = false;
     }
   }
   for (const mi of [0, 1, 2, 3, 4, 5]) { const M = TX.mesh[mi]; for (const m of [M.b, M.g, M.s]) { m.count = cnt[mi]; m.instanceMatrix.needsUpdate = true; } }
-  TX.trainsOn = updateTrains(TX.sec, TX.day, placed, hits, sp);
+  TX.trainsOn = updateTrains(TX.sec, TX.day, placed, hits, sp, solid);
   TX.placed = placed;
 }
 /* the public transport hits the bodies in its way (server/game.mjs transitHit): TX.hits holds the box of every moving

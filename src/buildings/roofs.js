@@ -1,5 +1,6 @@
 import { BGRID, BLD, COL } from '../world/data.js';
 import { pip } from '../core/util.js';
+import { rampY } from './warehouses.mjs';
 
 /* ---------- the roofs the body stands on ----------
    A house whose roof the builder knows registers it here (roofSet): the surface over its outline — flat at one
@@ -71,6 +72,7 @@ function roofSet(bid, r, gb, c0, c1, rings, plant) {
     const q = [P(-1, -1), P(1, -1), P(1, 1), P(-1, 1)], s0 = COL.s.length / 6;
     for (let i = 0; i < 4; i++) { const a = q[i], e = q[(i + 1) % 4]; COL.add(a[0], a[1], e[0], e[1], 0, 0); }
     wallTopSet(s0, COL.s.length / 6, p.y1 + gb);
+    for (let c = s0; c < COL.s.length / 6; c++) wallBottomSet(c, R.lo);   // it stands on the roof: a hollow house's rooms and stairs under it are free
   }
 }
 // the highest roof under (x, z) that is not above the feet at alt (absolute), or −Infinity: the body stands on it
@@ -78,8 +80,16 @@ function roofLift(x, z, alt) {
   const l = BGRID.get((Math.floor(x / 60) + 2000) * 4096 + Math.floor(z / 60) + 2000); if (!l) return -Infinity;
   let best = -Infinity; const lim = alt + RISE;
   for (let q = 0; q < l.length; q++) {
-    const b = BLD[l[q]], r = b.rf; if (!r || r.lo > lim) continue;
-    const bb = b.bb; if (x < bb[0] || x > bb[2] || z < bb[1] || z > bb[3]) continue;
+    const b = BLD[l[q]], r = b.rf, bb = b.bb; if (x < bb[0] || x > bb[2] || z < bb[1] || z > bb[3]) continue;
+    if (b.wh) for (const p of b.wh.pf ? b.wh.pf[Math.max(0, Math.min(b.wh.pf.length - 1, Math.floor((alt - b.wh.floor) / b.wh.fh)))] : b.wh.props) { const pb = p.bb; if (p.y <= lim && p.y > best && x >= pb[0] && x <= pb[2] && z >= pb[1] && z <= pb[3] && pip(x, z, p.ring)) best = p.y; }   // the crates and racks in a hall (warehouses.mjs)
+    if (b.wh && b.wh.house) {   // a home (houses.mjs): the slab of the upper storey round the hole of its stairs, the stairs
+      const w = b.wh, ib = w.ib;
+      if (x >= ib[0] && x <= ib[2] && z >= ib[1] && z <= ib[3] && pip(x, z, w.inner)) {
+        for (const s of w.slabs) if (s.y <= lim && s.y > best && !(s.holes && s.holes.some(h => pip(x, z, h)))) best = s.y;
+        if (w.ramps) for (const r of w.ramps) { const rb = r.bb; if (x >= rb[0] && x <= rb[2] && z >= rb[1] && z <= rb[3] && pip(x, z, r.ring)) { const y = rampY(r, x, z); if (y <= lim && y > best) best = y; } }
+      }
+    }
+    if (!r || r.lo > lim) continue;
     const y = roofY(r, x, z); if (y > lim || y <= best) continue;
     if (!pip(x, z, b.ring) || (b.rh && b.rh.some(h => pip(x, z, h)))) continue;
     best = y;
@@ -87,4 +97,17 @@ function roofLift(x, z, alt) {
   return best;
 }
 
-export { RISE, roofLift, roofSet, roofY, wallBottom, wallBottomSet, wallSegment, wallTop, wallTopSet };
+// the lowest ceiling over the feet at feet (absolute) at (x, z) in a home: the underside of its slab, its top ceiling;
+// Infinity outside (a jump does not put the head through the floor upstairs)
+function headroom(x, z, feet) {
+  const l = BGRID.get((Math.floor(x / 60) + 2000) * 4096 + Math.floor(z / 60) + 2000); if (!l) return Infinity;
+  let best = Infinity;
+  for (let q = 0; q < l.length; q++) {
+    const w = BLD[l[q]].wh; if (!w || !w.house) continue; const ib = w.ib;
+    if (x < ib[0] || x > ib[2] || z < ib[1] || z > ib[3] || !pip(x, z, w.inner)) continue;
+    if (w.ceil > feet + 0.3 && w.ceil < best) best = w.ceil;
+    for (const s of w.slabs) if (s.y0 > feet + 0.3 && s.y0 < best && !(s.holes && s.holes.some(h => pip(x, z, h)))) best = s.y0;
+  }
+  return best;
+}
+export { RISE, headroom, roofLift, roofSet, roofY, wallBottom, wallBottomSet, wallSegment, wallTop, wallTopSet };

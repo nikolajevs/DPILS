@@ -3,6 +3,7 @@ import { due, pause } from '../core/pause.js';
 import { CARROAD, TRAMGRID } from '../transit/transit.js';
 import { fortBridgeLine, fortSkipLine } from '../fortress/index.js';
 import { gfSkipLine } from '../landmarks/griva-fortress.js';
+import { worksSkipLine } from '../landmarks/industry.js';
 import { airOnLine } from '../landmarks/air-bridge.js';
 import { gubOnLine } from '../landmarks/gubisce.js';
 import { deckOver, jnFix } from '../landmarks/junction.js';
@@ -670,7 +671,7 @@ async function buildLines() {
     if (due()) await pause();
     const l = sorted[li], { cls, pts } = l; const n = pts.length >> 1;
     if (cls === 12 || cls === 13 || cls === 14) {
-      if (fortSkipLine(cls, pts) || gfSkipLine(cls, pts)) continue;   // the fortress draws its own walls and earthworks
+      if (fortSkipLine(cls, pts) || gfSkipLine(cls, pts) || worksSkipLine(cls, pts)) continue;   // the fortress draws its own walls and earthworks, industry.js the walls of the works
       /* an embankment is in the terrain model already (bare earth by lidar). The ridge, 3 m high and 10 m wide, came from
          before the terrain: it stood a second time on the top edge where OSM draws the line, so on the dam of Daugavas iela
          two of them walled in the street and covered its carriageway */
@@ -807,8 +808,9 @@ async function buildLines() {
       else if (paved) { /* a shared street paved wall to wall (OSM surface=paved, motor_vehicle=destination): the landmark lays the floor, no kerb, sidewalk or line */ }
       else if (cls <= 3 && !paved) { const ws = tags && tags.walkSide, wp = tags && tags.walk;   // OSM sidewalk=right/left: a raised walk and kerb on one side only; walk: an asphalt walk set back behind a grass verge (Miera iela, Mapillary)
         const wo = wp ? hw + wp.verge + wp.hw : hw + 1.4, whw = wp ? wp.hw : 1.3, wg = wp ? walkAsph : walk, wcol = wp ? ASPH_WALK : PAVE;
-        if (!ws || ws > 0) { walkSlab(walk, extra, li, dp, wo, whw, wcol, je, wg); mark(li, dp, hw + 0.08, 0.12, CURB, 'k'); }
-        if (!ws || ws < 0) { walkSlab(walk, extra, li, dp, -wo, whw, wcol, je, wg); mark(li, dp, -hw - 0.08, 0.12, CURB, 'k'); } }
+        if (tags && tags.noWalk) { /* no sidewalk drawn on either side: OSM maps them apart as footways, or there are none */ }
+        else { if (!ws || ws > 0) { walkSlab(walk, extra, li, dp, wo, whw, wcol, je, wg); mark(li, dp, hw + 0.08, 0.12, CURB, 'k'); }
+        if (!ws || ws < 0) { walkSlab(walk, extra, li, dp, -wo, whw, wcol, je, wg); mark(li, dp, -hw - 0.08, 0.12, CURB, 'k'); } } }
       if (cls === 8) { const [A, B] = railBed(li, dp, hw); ribbonV(groups[def[2]], dp, A, B, lineCol[cls], je); }
       else if (archPath !== pts) { if (archPath.length) ribbon(groups[def[2]], densify(archPath, 0.12, reach), 0, hw, lineCol[cls]); }
       else if (cls !== 9 && !paved && !l.ring) { const [rp, c0, c1] = cls <= 3 ? vrTrim(dp) : [dp, false, false];   // cut back where it runs out under a paved floor (src/landmarks/vienibas-paving.js)
@@ -874,10 +876,10 @@ async function buildLines() {
       marks.triUp(v, v + 1, v + 3); marks.triUp(v, v + 3, v + 2); }
   }
   /* Lowered kerbs at the pedestrian crossings: across a zebra the kerb of its street drops to a lip of KDROP and rises
-     back to CH over a metre either side, and the road edge of the sidewalk slab comes down with it — the ramps of the
+     back to CH over 1.5 m either side, and the road edge of the sidewalk slab comes down with it — the ramps of the
      crossings of the city. A kerb run or a slab edge gets points where the drop starts and ends, so the stones step
      down and the slab slopes where they should (kerbDrop, slabRamp). */
-  const KDROP = 0.03, KD0 = 2.2, KD1 = 3.2;
+  const KDROP = 0.02, KD0 = 2.2, KD1 = 3.7;
   // the zebras of street li near the points P ({x, z}); null where there are none
   function zebrasOf(li, P) {
     let near = null;
@@ -886,11 +888,20 @@ async function buildLines() {
     return near ? [...near] : null; }
   const zAlong = (Z, x, z) => (x - Z.x) * Z.tx + (z - Z.z) * Z.tz;
   // the height of the kerb at (x, z) by the zebras Zs: KDROP across them, CH past the ramps
+  const dropZ = (Z, x, z) => { const d = Math.abs(zAlong(Z, x, z)); return d <= KD0 ? KDROP : d >= KD1 ? CH : KDROP + (CH - KDROP) * (d - KD0) / (KD1 - KD0); };
   function dropH(Zs, x, z) {
     let h = CH;
     for (const Z of Zs) { if (Math.abs((x - Z.x) * -Z.tz + (z - Z.z) * Z.tx) > Z.hw + 1.5) continue;
-      const d = Math.abs(zAlong(Z, x, z)), hz = d <= KD0 ? KDROP : d >= KD1 ? CH : KDROP + (CH - KDROP) * (d - KD0) / (KD1 - KD0); if (hz < h) h = hz; }
+      const hz = dropZ(Z, x, z); if (hz < h) h = hz; }
     return h; }
+  /* The walk height of a slab piece ramped down at the zebras Zs: WH, less the drop of the kerb at its road edge, which
+     fades out across the slab of width w to its back edge — the surface the ramp is drawn with, so the feet go down the
+     ramp to the road instead of stepping off a ledge the eye does not see. */
+  const rampWalk = (Zs, w) => (x, z) => {
+    let h = WH;
+    for (const Z of Zs) { const c = Math.abs((x - Z.x) * -Z.tz + (z - Z.z) * Z.tx) - Z.hw, t = c < 0 ? 0 : c > w ? 1 : c / w;
+      const hz = WH - (CH - dropZ(Z, x, z)) * (1 - t); if (hz < h) h = hz; }
+    return h > 0 ? h : 0; };
   // the points P with points added where a drop starts and ends, made by lerp(a, b, t, i) between P[i] and P[i + 1]
   function dropSplit(Zs, P, lerp) {
     const out = [];
@@ -1228,7 +1239,9 @@ async function buildLines() {
       q0.push({ x: p[2 * i] + nx * oa * m, z: p[2 * i + 1] + nz * oa * m, y: WH + (fall ? 0 : 0.02), si: Math.min(i, n - 2), s: i, o: Math.abs(oa) });
       q1.push({ x: p[2 * i] + nx * ob * m, z: p[2 * i + 1] + nz * ob * m, y: WH + (fall ? 0.02 : 0), si: Math.min(i, n - 2), s: i, o: Math.abs(ob) });
     }
-    { const a0 = S.v ? S.A[0] : S.off - S.hw, b0 = S.v ? S.B[0] : S.off + S.hw; if (Math.abs(a0) < Math.abs(b0)) q0 = slabRamp(S.li, q0); else q1 = slabRamp(S.li, q1); }   // the ramps of the crossings on the road edge
+    let wH = WH;   // the walk height: WH, or a function of (x, z) down the ramps of the crossings
+    { const a0 = S.v ? S.A[0] : S.off - S.hw, b0 = S.v ? S.B[0] : S.off + S.hw, fr = Math.abs(a0) < Math.abs(b0), q = fr ? q0 : q1, r = slabRamp(S.li, q);   // the ramps of the crossings on the road edge
+      if (r !== q) { if (fr) q0 = r; else q1 = r; const Zs = zebrasOf(S.li, q); if (Zs) wH = rampWalk(Zs, Math.max(0.5, Math.abs(b0 - a0))); } }
     q0 = unfold(q0, p); q1 = unfold(q1, p); if (q0.length < 2 || q1.length < 2) continue;
     const SC = sh(S.col, 0.72);
     for (const [A, B] of slabPieces(S.li, p, q0, q1, clipEdge(S.li, p, q0), clipEdge(S.li, p, q1))) {
@@ -1260,7 +1273,7 @@ async function buildLines() {
         polyA(extra, [[u.x, footAt(u.x, u.z), u.z], [u.x, u.y, u.z], [v.x, v.y, v.z], [v.x, footAt(v.x, v.z), v.z]], SC, nx / l, 0, nz / l);
       };
       cap(A[0], B[0], A[Math.min(1, na - 1)]); cap(A[na - 1], B[nb - 1], A[Math.max(0, na - 2)]);
-      walkRing(ring, WH, sorted[S.li].latgales || sorted[S.li].junction ? S.gbc : null);
+      walkRing(ring, wH, sorted[S.li].latgales || sorted[S.li].junction ? S.gbc : null);
     }
   }
   STATE.GBC = null;

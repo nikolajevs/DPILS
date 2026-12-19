@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { STATE } from '../core/state.js';
 import { due, pause } from '../core/pause.js';
 import { FORT_PAL, fortDrops, fortIn } from '../fortress/index.js';
@@ -7,14 +8,19 @@ import { LM_OWNED } from '../landmarks/rigas.js';
 import { lmDrops, lmOwns } from '../landmarks/core.js';
 import { schClaim } from '../landmarks/schools.js';
 import { shopClaim } from '../landmarks/shops.js';
-import { band, church, flatPlain, flatRoof, gableTrim, hipTrim, roofFace, tileOf, tiles, vband, wallQuad } from './walls.js';
+import { band, church, flatPlain, flatRoof, gableTrim, hipTrim, newSet, roofFace, tileOf, tiles, vband, wallQuad } from './walls.js';
+import { lazyLod } from '../landmarks/lazy-tiles.js';
 import { lidarOf } from './lidar.js';
 import { serBuild } from './series.js';
-import { darbaOf } from './darba-houses.js';
+import { darbaOf } from './darba-houses.mjs';
 import { frontOf, frontsDone } from './fronts.js';
 import { addMirrorWall } from '../render/mirror.js';
 import { addHoledCollision, passageHolesOf } from './passages.js';
 import { footprintHoles } from './passage-holes.mjs';
+import { edgeGaps, footprints, pip, solidParts, warehousePlans } from './warehouses.mjs';
+import { housePlans } from './houses.mjs';
+import { drawHouse, finishInteriors } from './house-draw.js';
+import { drawHall, floorLevel, hallCollision } from './warehouse-draw.js';
 import { roofSet } from './roofs.js';
 import { ladderEdges, ladderWant } from './ladders.js';
 import { ovDrops } from '../world/overpass.js';
@@ -38,17 +44,59 @@ const PLANES = new Map();
 function facadeSink(id, nx, nz, x1, z1) {
   const k = Math.round(nx * 50) + ',' + Math.round(nz * 50) + ',' + Math.round((nx * x1 + nz * z1) * 20);
   const n = (PLANES.get(k) || 0) + 1; PLANES.set(k, n);
-  return 0.01 + ((id * 2654435761) % 97) / 97 * 0.06 + (n - 1) * 0.03;
+  return sink0(id) + (n - 1) * 0.03;
 }
+const sink0 = id => 0.01 + ((id * 2654435761) % 97) / 97 * 0.06;
+
+// the hollow warehouses (src/buildings/warehouses.mjs) and homes (src/buildings/houses.mjs), planned once for all the
+// houses: the server plans the same
+let HALLS = null;
+function plans() { const fp = footprints(C.b, dec); return new Map([...warehousePlans(C.b, dec, footprintHoles, fp), ...housePlans(C.b, dec, footprintHoles, darbaOf, fp)]); }
+const hallOf = id => (HALLS ||= plans()).get(id);
+
+// a hall or a home a landmark (a school, a shop, a standard block) draws its own way: the server would open it
+function lmWarn(id, p) { if (p) console.warn(p.house ? `house ${id} is drawn by a landmark: add it to HSKIP in houses.mjs` : `hall ${id} is drawn by a landmark: add it to SKIP in warehouses.mjs`); }
+/* ---------- the details, near the eye only ----------
+   Balconies, entrance canopies, the trims and chimneys of the roofs, and the small buildings (sheds, garages, kiosks)
+   whole: millions of vertices over the city that only the part round the player shows. The load draws them into
+   SINKS (thrown away building by building) and keeps for each tile of DT metres the list of the buildings in it;
+   detailLod (with the LOD, src/render/post.js) has a tile drawn when the eye comes near (src/landmarks/lazy-tiles.js:
+   a few milliseconds a frame) and freed when it goes far. The standard blocks (series.js) draw theirs at the load,
+   into the details of the tiles of walls.js, as before. */
+const DT = 400, DTILES = new Map(), SINKS = newSet();
+let DLIST = null;
+function detTile(x, z) {
+  const i = Math.floor(x / DT), j = Math.floor(z / DT), k = (i + 100) * 1000 + j + 100;
+  let t = DTILES.get(k); if (!t) DTILES.set(k, t = { x0: i * DT, z0: j * DT, s: DT, recs: [], m: null, set: null, k: 0 });
+  return t;
+}
+function detailBuild(t, until) {
+  t.set ||= newSet();
+  while (t.k < t.recs.length) {
+    if (performance.now() > until) return undefined;
+    const r = t.recs[t.k++]; r.set = t.set; building(r.id, r); r.set = null;
+  }
+  const s = t.set, g = new THREE.Group(); g.name = 'details'; t.set = null; t.k = 0;
+  for (const m of [s.fac.mesh(matFac), s.roof.mesh(matRoof), s.plain.mesh(matPlain)]) if (m) { m.castShadow = m.receiveShadow = true; g.add(m); }
+  if (!g.children.length) return null;
+  scene.add(g); return g;
+}
+function detailLod(x, z, h, r) { lazyLod(DLIST ||= [...DTILES.values()], x, z, h, r, detailBuild, 0); }
 
 async function buildBuildings(from, to) {
-  for (let id = from; id < to; id++) {
-    if (due()) await pause();
+  for (let id = from; id < to; id++) { if (due()) await pause(); building(id); }
+}
+/* One building. late: null at the load, which draws all of it but its details (D: balconies, canopies, the trims of
+   its roof, chimneys) and, of a small building (flags 4), all of it: those go by tiles drawn near the eye only
+   (detailLod below); late: { bid, set } when a tile draws them — the same code again, its walk, its records and its
+   main geometry left out (G is SINKS unless the building is small and whole in the details). */
+function building(id, late = null) {
+    for (const k in SINKS) { SINKS[k].v = 0; SINKS[k].ni = 0; }
     const rec = C.b[id], style = rec[0], mh = rec[2] / 10, flags = rec[6]; let h = rec[1] / 10, floors = Math.max(1, rec[5]);
     const rings = []; for (let k = 7; k < rec.length; k++) { let r = dec(rec[k]); if (r.length < 6) continue; const A = area2(r); if ((k === 7) !== (A > 0)) r = reversed(r); rings.push(r); }
-    if (!rings.length) continue;
+    if (!rings.length) return;
     const outer = rings[0], bb = bbox(outer), cx = (bb[0] + bb[2]) / 2, cz = (bb[1] + bb[3]) / 2;
-    if (lmDrops(outer, bb) || fortDrops(outer, bb) || spwDrops(outer, bb) || fuelDrops(outer, bb, style) || ovDrops(outer, bb) || rbDrops(outer, bb)) continue;   // drawn by buildLandmarks or buildFortress
+    if (!late && (lmDrops(outer, bb) || fortDrops(outer, bb) || spwDrops(outer, bb) || fuelDrops(outer, bb, style) || ovDrops(outer, bb) || rbDrops(outer, bb))) { lmWarn(id, hallOf(id)); return; }   // drawn by buildLandmarks or buildFortress
     // on a slope a house stands level at the height of its upper side (no more than 2.5 m over its lowest point, the
     // rest goes into the ground), and the foot of its walls reaches down to the ground on the lower side: a plinth
     let gb = 0;   // the level the house stands at, absolute: its roof is that high over it (src/buildings/roofs.js)
@@ -56,49 +104,65 @@ async function buildBuildings(from, to) {
       const base = Math.min(hi - 0.15, lo + 2.5); gb = base; STATE.GBC = (x, y, z) => { const t = terrainH(x, z); return y <= 0.05 ? Math.min(base, t) - 0.25 - t - y : base - t; }; }
     const name = rec[3] >= 0 ? NAMES[rec[3]] : '';
     // the holes: closed courtyards (the inner rings) and through-passages — the same list the game server builds (server/world.mjs)
-    BLD.push({ ring: outer, bb, kind: style, top: h, base: style === 12 ? Math.max(0, h - 0.25) : 0, holes: footprintHoles(id, rings) }); const bid = BLD.length - 1;   // style 12: a canopy on posts, open at the ground
-    for (let i = Math.floor(bb[0] / 60); i <= Math.floor(bb[2] / 60); i++) for (let j = Math.floor(bb[1] / 60); j <= Math.floor(bb[3] / 60); j++) { const k = (i + 2000) * 4096 + j + 2000; let l = BGRID.get(k); if (!l) BGRID.set(k, l = []); l.push(bid); }
-    const ph = passageHolesOf(id, outer), c0 = COL.s.length / 6;   // through-passages (проезды): the openings their model cuts in the footprint
-    if (style !== 12) { if (ph.length) addHoledCollision(rings, ph, COL); else for (const r of rings) { const n = r.length >> 1; for (let i = 0; i < n; i++) { const j = (i + 1) % n; COL.add(r[2 * i], r[2 * i + 1], r[2 * j], r[2 * j + 1], 0, 0); } } }   // the body collides with the same outline the bullet tests (a tall podium is solid too); a passage opens a walkable tunnel
-    const c1 = COL.s.length / 6;   // its walls: [c0, c1) of COL, as tall as the sky until the roof is known (roofSet)
-    if (lmOwns(outer, bb)) { LM_OWNED.push({ ring: outer, bb }); continue; }   // drawn by buildLandmarks
-    if (schClaim(id, rec, rings, outer, bb)) continue;   // a school: its roof is drawn now, its walls by lmSchools
-    if (shopClaim(id, rec, rings, outer, bb)) continue;   // a supermarket or a part of Ditton nams or Solo: drawn by lmShops
-    const small = (flags & 4) !== 0, T = tileOf(cx, cz), G = small ? T.d : T.m, D = T.d, seed = Math.floor(rnd(id, 9) * 255);
-    const sr = !small && serBuild(rec, rings, outer, T, id, seed);   // a standard Soviet block of 5–9 storeys
+    const hall = hallOf(id), sq = hall && hall.ser ? hall.outer : null;   // a hollow standard block: its walls on the rectangle of its series
+    const lmHall = () => lmWarn(id, hall);   // the server would open it
+    let bid, ph, c0 = 0, c1 = 0;
+    if (late) { bid = late.bid; ph = passageHolesOf(id, outer); }   // drawn again for its details: its records stand
+    else {
+      BLD.push({ ring: sq || outer, bb: sq ? bbox(sq) : bb, kind: style, top: h, base: style === 12 ? Math.max(0, h - 0.25) : 0, holes: footprintHoles(id, rings) }); bid = BLD.length - 1;   // style 12: a canopy on posts, open at the ground
+      { const bq = BLD[bid].bb; for (let i = Math.floor(bq[0] / 60); i <= Math.floor(bq[2] / 60); i++) for (let j = Math.floor(bq[1] / 60); j <= Math.floor(bq[3] / 60); j++) { const k = (i + 2000) * 4096 + j + 2000; let l = BGRID.get(k); if (!l) BGRID.set(k, l = []); l.push(bid); } }
+      ph = passageHolesOf(id, outer); c0 = COL.s.length / 6;   // through-passages (проезды): the openings their model cuts in the footprint
+      // a hollow warehouse: its walls round a room, open at the gates (warehouses.mjs); a home, at its doors (houses.mjs)
+      if (hall) hallCollision(hall);
+      else if (style !== 12) { if (ph.length) addHoledCollision(rings, ph, COL); else for (const r of rings) { const n = r.length >> 1; for (let i = 0; i < n; i++) { const j = (i + 1) % n; COL.add(r[2 * i], r[2 * i + 1], r[2 * j], r[2 * j + 1], 0, 0); } } }   // the body collides with the same outline the bullet tests (a tall podium is solid too); a passage opens a walkable tunnel
+      c1 = COL.s.length / 6;   // its walls: [c0, c1) of COL, as tall as the sky until the roof is known (roofSet)
+      if (lmOwns(outer, bb)) { lmHall(); LM_OWNED.push({ ring: outer, bb }); return; }   // drawn by buildLandmarks
+      if (schClaim(id, rec, rings, outer, bb)) { lmHall(); return; }   // a school: its roof is drawn now, its walls by lmSchools
+      if (shopClaim(id, rec, rings, outer, bb)) { lmHall(); return; }   // a supermarket or a part of Ditton nams or Solo: drawn by lmShops
+    }
+    const small = (flags & 4) !== 0, T = tileOf(cx, cz), seed = Math.floor(rnd(id, 9) * 255);
+    // G: the main geometry, D: the details. The details go by tiles drawn near the eye (detailLod), and so does all of a
+    // small building but a hollow one or a church; a standard block draws its own as before (serBuild into T)
+    const whole = small && !hall && !(style >= 8 && style <= 11), G = late ? (whole ? late.set : SINKS) : whole ? SINKS : small ? T.d : T.m, D = late ? late.set : SINKS;
+    const sr = !small && !late && serBuild(rec, rings, outer, T, id, seed, hall);   // a standard Soviet block of 5–9 storeys
+    if (sr && !sr.hollow) lmHall();   // the server would open it
+    if (sr && sr.hollow) drawHouse(hall, G, gb, BLD[bid], gb + hall.yb, seed);   // its inside (src/buildings/house-draw.js)
     if (sr) BLD[bid].win = [-1, 0.95, 2.8, 0];   // a standard block: a storey of 2.8 m, windows all along it (src/game/glass.js)
     if (sr) {   // its roof for the walk, and a ladder on an end wall of a flat roof (src/buildings/ladders.js)
       if (sr.k !== undefined && !ph.length) { roofSet(bid, sr, gb, c0, c1, rings, sr.plant); if (sr.ends && sr.ends.length) ladderWant(bid, sr.ends, c0, c1, sr.len > 50 ? 2 : 1); }
-      continue;
+      return;
     }
+    const lr = late || { id, bid, front: -1, wo: null, set: null };   // its record in the tile of details
+    if (!late) detTile(cx, cz).recs.push(lr);
     // special structures
     if (style === 12) { // canopy on posts
       const col = hb('#8f9294'); flatPlain(G.plain, rings, h, col, false); flatPlain(G.plain, rings, h - 0.25, sh(col, 0.7), true); vband(G.plain, outer, h - 0.25, h, col);
       const n = outer.length >> 1, step = Math.max(1, Math.floor(n / 6)); for (let i = 0; i < n; i += step) { const o = offsetRing(outer, -0.3); box(G.plain, o[2 * i], o[2 * i + 1], 1, 0, 0.08, 0.08, 0, h - 0.25, hb('#6c6f72'), false); }
-      continue;
+      return;
     }
-    if (style === 13) { const r = Math.max(1.5, Math.sqrt(Math.abs(area2(outer)) / Math.PI)); lathe(G.plain, cx, cz, 0, [[r, 0], [r, h], [r * 0.25, h + r * 0.25], [0, h + r * 0.27]], 16, 0, hb('#d3d6d8')); continue; }
+    if (style === 13) { const r = Math.max(1.5, Math.sqrt(Math.abs(area2(outer)) / Math.PI)); lathe(G.plain, cx, cz, 0, [[r, 0], [r, h], [r * 0.25, h + r * 0.25], [0, h + r * 0.27]], 16, 0, hb('#d3d6d8')); return; }
     if (style === 14) {
       const col = hb('#d6e4df'); vband(G.plain, outer, 0, h, col); const o = obb(outer);
       if (o && o.fill > 0.8) { const rr = o.b * 0.5, P = (su, sv, y) => [o.cx + o.ux * su * o.a - o.uz * sv * o.b, y, o.cz + o.uz * su * o.a + o.ux * sv * o.b];
         roofFace(G.roof, [P(-1, -1, h), P(1, -1, h), P(1, 0, h + rr), P(-1, 0, h + rr)], o.ux, o.uz, hb('#dce9e8'), 6, seed); roofFace(G.roof, [P(-1, 1, h), P(1, 1, h), P(1, 0, h + rr), P(-1, 0, h + rr)], o.ux, o.uz, hb('#dce9e8'), 6, seed);
         polyA(G.plain, [P(-1, -1, h), P(-1, 1, h), P(-1, 0, h + rr)], col, -o.ux, 0, -o.uz); polyA(G.plain, [P(1, -1, h), P(1, 1, h), P(1, 0, h + rr)], col, o.ux, 0, o.uz); }
       else flatRoof(G.roof, rings, h, hb('#dce9e8'), 6, seed);
-      continue;
+      return;
     }
     const worship = style >= 8 && style <= 11; let row = worship ? 0 : style;
     /* the heights and the roof the lidar measured (src/buildings/lidar.js): the walls up to the eaves, the floors scaled
        with them where they differ by more than 2.5 m, the shape and the pitch of the roof up to its top. Not for churches
        nor for parts standing on others; a small outbuilding the lidar takes as flat keeps its pitched roof. */
     const lid = mh === 0 && !worship ? lidarOf(id) : null, useLid = !!lid && lid.eave >= 2 && lid.eave <= 120 && (lid.type !== 1 || !small || Math.abs(area2(outer)) >= 30);
-    if (useLid) { const h0 = h; h = lid.eave; if (Math.abs(h - h0) > 2.5) floors = Math.max(1, Math.round(floors * h / h0)); }
+    if (useLid && hall && (hall.house || lid.eave < h)) { /* a hall keeps the walls its gates were cut for, a home the storeys of its windows */ }
+    else if (useLid) { const h0 = h; h = lid.eave; if (Math.abs(h - h0) > 2.5) floors = Math.max(1, Math.round(floors * h / h0)); }
     let tint = worship ? (style === 8 ? (/Бориса/.test(name) ? hb('#a9c4e4') : hb('#f0ebe0')) : style === 9 ? hb('#f2eee6') : style === 10 ? hb('#a5503a') : hb('#e6dccb'))
       : row === 0 && floors <= 3 && fortIn(cx, cz, -60) ? pick(FORT_PAL, id, 1) : pick(WALLPAL[row], id, 1);   // the barracks and stores of the fortress
     BLD[bid].tint = tint; BLD[bid].fh = floors > 0 ? h / floors : 3;   // the colour and the storey of its walls, for the city in the glass (src/render/mirror-city.js)
     let mat = rec[4] & 15; const pitched = useLid ? lid.type >= 2 : rec[4] >= 16 || worship;
     if (!mat) mat = pitched ? (row === 5 || row === 7 ? [1, 1, 2, 1, 4][Math.floor(rnd(id, 3) * 5)] : row <= 1 ? 2 : 1) : (row === 6 && rnd(id, 3) < 0.5 ? 0 : 5);
     if (worship) mat = 2;
-    const DH = darbaOf(cx, cz);   // a private house of Darba iela as photographed (darba-houses.js): wall family/colour, roof colour/material
+    const DH = darbaOf(cx, cz);   // a private house of Darba iela as photographed (darba-houses.mjs): wall family/colour, roof colour/material
     if (DH) { if (DH.row != null) row = DH.row; if (DH.wall) { tint = hb(DH.wall); BLD[bid].tint = tint; } if (DH.mat != null) mat = DH.mat; }
     /* the facade in the atlas (src/render/textures.js): the style's own row, or a variant of the most common facades —
        the small timber buildings are board sheds (8), a share of the timber houses are of logs (9), the industry is of
@@ -114,7 +178,7 @@ async function buildBuildings(from, to) {
     else if (arow === 9 && rnd(id, 17) < 0.6) tint = pick(LOGPAL, id, 1);
     else if (arow === 11) tint = pick(WALLPAL[rnd(id, 17) < 0.7 ? 2 : 1], id, 1);   // silicate brick, some red
     BLD[bid].tint = tint;
-    const front = arow === 7 || arow === 8 || arow === 11 ? frontOf(id, outer, arow === 11, Math.abs(area2(outer))) : -1;   // the wall with the door, the gates (fronts.js)
+    const front = late ? late.front : lr.front = arow === 7 || arow === 8 || arow === 11 ? frontOf(id, outer, arow === 11, Math.abs(area2(outer))) : -1;   // the wall with the door, the gates (fronts.js)
     const roofTint = worship ? hb(style === 8 ? '#4f7a66' : '#843e30') : DH && DH.roof ? hb(DH.roof) : pick(ROOFPAL[mat], id, 2);
     const plinth = mh > 0 ? 0 : Math.min(arow === 8 ? 0.2 : PLINTH_H[row], h * 0.22), yb = mh > 0 ? mh : plinth;
     const fh = Math.max(1.5, (h - yb) / floors), bay = arow === 11 ? 3.4 : BAY[row], fl = (flags & 1) ? 1 : 0;   // a garage box is ≈ 3.4 m
@@ -133,8 +197,11 @@ async function buildBuildings(from, to) {
     const pitch = (row === 5 || (row <= 2 && floors <= 2)) ? 0.62 : row === 7 ? 0.38 : 0.48;
     const tanp = useLid && o && (roof === 'gable' || roof === 'hip') ? Math.max(0.12, Math.min(1.6, (lid.top - h) / o.b)) : Math.tan(pitch);   // the ridge at the measured top
     // plinth
-    if (plinth > 0.05) { const pc = pick(PLINTH, id, 6); for (const r of rings) { const n = r.length >> 1; for (let i = 0; i < n; i++) { const j = (i + 1) % n, e = edgeN(r, i); if (e[2] < 0.05) continue; polyA(G.plain, [[r[2 * i], 0, r[2 * i + 1]], [r[2 * j], 0, r[2 * j + 1]], [r[2 * j], plinth, r[2 * j + 1]], [r[2 * i], plinth, r[2 * i + 1]]], pc, e[0], 0, e[1]); } } }
+    if (plinth > 0.05) { const pc = pick(PLINTH, id, 6); for (const r of rings) { const n = r.length >> 1; for (let i = 0; i < n; i++) { const j = (i + 1) % n, e = edgeN(r, i); if (e[2] < 0.05) continue;
+      const x1 = r[2 * i], z1 = r[2 * i + 1], tx = (r[2 * j] - x1) / e[2], tz = (r[2 * j + 1] - z1) / e[2], g = hall && edgeGaps(hall.doors, x1, z1, r[2 * j], r[2 * j + 1], e[2], 0);   // a hall: none across its openings
+      for (const [s0, s1] of g ? solidParts(g, e[2]) : [[0, e[2]]]) polyA(G.plain, [[x1 + tx * s0, 0, z1 + tz * s0], [x1 + tx * s1, 0, z1 + tz * s1], [x1 + tx * s1, plinth, z1 + tz * s1], [x1 + tx * s0, plinth, z1 + tz * s0]], pc, e[0], 0, e[1]); } } }
     if (mh > 0) flatPlain(G.plain, rings, mh, sh(tint, 0.6), true);
+    const hallFa = hall ? Math.max(floorLevel(hall, gb), hall.house ? gb + hall.yb : -Infinity) : 0, hallFy = hallFa - gb;   // the floor of a hall (of a home: on its plinth), absolute and over gb
     // walls, balconies, entrances
     const apart = (flags & 2) && floors >= 3 && (row === 2 || row === 3 || row === 4);
     rings.forEach((r, ri) => {
@@ -144,9 +211,31 @@ async function buildBuildings(from, to) {
         const x1 = r[2 * i], z1 = r[2 * i + 1], x2 = r[2 * j], z2 = r[2 * j + 1];
         const cnt = Math.max(1, Math.round(L / bay)), blank = L < bay * 0.55 || (small && row !== 5 && L < 2.5) ? 2 : 0;
         const ext = parapet ? 0.6 : 0;
-        const wo = facadeSink(id, nx, nz, x1, z1);
-        wallQuad(G.fac, x1 - nx * wo, z1 - nz * wo, x2 - nx * wo, z2 - nz * wo, yb, h + ext, nx, nz, tint, 0, blank ? L / bay : cnt, 0, floors + ext / fh, arow, seed, fl | blank | (ri === 0 && i === front ? 4 : 0));
-        if (!blank && !small) addMirrorWall(x1 - nx * wo, z1 - nz * wo, x2 - nx * wo, z2 - nz * wo, yb, h, nx, nz);   // a wall with windows: a plane the glass mirror may take (src/render/mirror.js)
+        const wo = late ? late.wo?.[ri * 4096 + i] ?? sink0(id) : facadeSink(id, nx, nz, x1, z1);
+        if (!late && wo !== sink0(id)) (lr.wo ||= {})[ri * 4096 + i] = wo;   // the details drawn later need it (facadeSink counts the planes)
+        const U = blank ? L / bay : cnt, V = floors + ext / fh, wf = fl | blank | (ri === 0 && i === front ? 4 : 0) | (hall && hall.house ? 8 : 0), gaps = hall && edgeGaps(hall.doors, x1, z1, x2, z2, L, hallFy);
+        if (!gaps) wallQuad(G.fac, x1 - nx * wo, z1 - nz * wo, x2 - nx * wo, z2 - nz * wo, yb, h + ext, nx, nz, tint, 0, U, 0, V, arow, seed, wf);
+        else {   // a hall: the wall round its openings, the lintel over each (the facade's grid runs on across them)
+          const tx = (x2 - x1) / L, tz = (z2 - z1) / L, X = s => x1 + tx * s - nx * wo, Z = s => z1 + tz * s - nz * wo, vy = y => V * (y - yb) / (h + ext - yb);
+          // a home's door: the whole cell of the facade round it on the ground storey a plain wall (the window the grid has
+          // there would show round the opening)
+          const cells = hall.house ? gaps.map(q => { const c = Math.floor(U * (q.s0 + q.s1) / 2 / L); return [c * L / U, (c + 1) * L / U]; }) : [], y2c = Math.min(h + ext, yb + fh);
+          for (const [s0, s1] of solidParts(gaps, L)) {
+            let cuts = [[s0, s1, false]];
+            for (const [a, e] of cells) cuts = cuts.flatMap(([p, q, d]) => d || e <= p || a >= q ? [[p, q, d]] : [[p, Math.max(p, a), false], [Math.max(p, a), Math.min(q, e), true], [Math.min(q, e), q, false]].filter(c => c[1] - c[0] > 1e-3));
+            for (const [p, q, d] of cuts) {
+              if (!d) { wallQuad(G.fac, X(p), Z(p), X(q), Z(q), yb, h + ext, nx, nz, tint, U * p / L, U * q / L, 0, V, arow, seed, wf); continue; }
+              wallQuad(G.fac, X(p), Z(p), X(q), Z(q), yb, y2c, nx, nz, tint, U * p / L, U * q / L, 0, vy(y2c), arow, seed, wf | 2);
+              if (h + ext > y2c) wallQuad(G.fac, X(p), Z(p), X(q), Z(q), y2c, h + ext, nx, nz, tint, U * p / L, U * q / L, vy(y2c), V, arow, seed, wf);
+            }
+          }
+          for (const q of gaps) {   // over a home's door a plain wall up to the next storey, not the rest of a window
+            const y2 = hall.house ? Math.min(h + ext, yb + fh) : q.top;
+            if (y2 > q.top) wallQuad(G.fac, X(q.s0), Z(q.s0), X(q.s1), Z(q.s1), q.top, y2, nx, nz, tint, U * q.s0 / L, U * q.s1 / L, vy(q.top), vy(y2), arow, seed, wf | 2);
+            if (h + ext > y2) wallQuad(G.fac, X(q.s0), Z(q.s0), X(q.s1), Z(q.s1), y2, h + ext, nx, nz, tint, U * q.s0 / L, U * q.s1 / L, vy(y2), V, arow, seed, wf);
+          }
+        }
+        if (!blank && !small && !late) addMirrorWall(x1 - nx * wo, z1 - nz * wo, x2 - nx * wo, z2 - nz * wo, yb, h, nx, nz);   // a wall with windows: a plane the glass mirror may take (src/render/mirror.js)
         if (apart && ri === 0 && L >= 14 && cnt >= 4) {
           busy.add(i);
           const tx = (x2 - x1) / L, tz = (z2 - z1) / L, bw = L / cnt;
@@ -159,7 +248,7 @@ async function buildBuildings(from, to) {
               box(D.plain, bx, bz, tx, tz, bw * 0.42, 0.6, y, y + 1.05, glazed ? hb(['#e5e2da', '#c9b48e', '#9fb0b8', '#d8d0c0'][Math.floor(rnd(k, f) * 4)]) : pc, !glazed);
               if (glazed) box(D.plain, bx, bz, tx, tz, bw * 0.42, 0.6, y + 1.05, y + fh - 0.3, hb('#58697a'));
             }
-          } else if (rnd(id, 80 + i) < 0.8) { // entrances with canopies
+          } else if (!(hall && hall.house) && rnd(id, 80 + i) < 0.8) { // entrances with canopies (a hollow block has its own: house-draw.js)
             for (let k = 1; k < cnt; k += 4) {
               const ex = x1 + tx * (k + 0.5) * bw, ez = z1 + tz * (k + 0.5) * bw;
               box(D.plain, ex + nx * (0.7 + wo), ez + nz * (0.7 + wo), tx, tz, 1.3, 0.7, yb + 2.3, yb + 2.45, hb('#9d9a93'));
@@ -170,6 +259,9 @@ async function buildBuildings(from, to) {
         }
       }
     });
+    if (late) { /* its inside is drawn at the load */ }
+    else if (hall && hall.house) drawHouse(hall, G, gb, BLD[bid], hallFa, seed);   // its inside: src/buildings/house-draw.js
+    else if (hall) drawHall(hall, G, T.d, gb, h, BLD[bid], hallFa);   // its inside: src/buildings/warehouse-draw.js (its gates' shutters among the details of the tile, as before)
     // cornice on historic façades
     if ((row === 0 || row === 1 || worship) && !small && h > 3) {
       const cc = row === 1 ? sh(tint, 0.85) : sh(tint, 1.04), q = offsetRing(outer, 0.3);
@@ -216,19 +308,20 @@ async function buildBuildings(from, to) {
       const rm = mat === 5 || mat === 0 ? mat : 5;   // a flat roof is roll roofing or concrete: tiles, slate or sheet tagged on one take the colour of the rolls too
       flatRoof(G.roof, rings, h + (parapet ? 0.05 : 0), rm === mat || worship || DH?.roof ? roofTint : pick(ROOFPAL[5], id, 2), rm, seed);
       if (parapet) { const q = offsetRing(outer, -0.25), pc = sh(tint, 0.82); vband(G.plain, q, h, h + 0.6, pc, -1); band(G.plain, outer, q, h + 0.6, hb('#8e8b85'), false); }
-      if (floors >= 5 && !small) { const oo = o || obb(outer); if (oo) for (let k = 0; k < (oo.a > 30 ? 2 : 1); k++) { const t = oo.a > 30 ? (k ? 0.35 : -0.35) * oo.a : 0; box(D.plain, oo.cx + oo.ux * t, oo.cz + oo.uz * t, oo.ux, oo.uz, 2.2, 1.6, h, h + 2.4, hb('#a29f97')); plant.push({ cx: oo.cx + oo.ux * t, cz: oo.cz + oo.uz * t, ux: oo.ux, uz: oo.uz, ha: 2.2, hb: 1.6, y1: h + 2.4 }); } }
+      if (floors >= 5 && !small) { const oo = o || obb(outer); if (oo) for (let k = 0; k < (oo.a > 30 ? 2 : 1); k++) { const t = oo.a > 30 ? (k ? 0.35 : -0.35) * oo.a : 0;
+        if (![[-1, -1], [1, -1], [1, 1], [-1, 1]].every(([a, e]) => pip(oo.cx + oo.ux * (t + a * 2.2) - oo.uz * e * 1.6, oo.cz + oo.uz * (t + a * 2.2) + oo.ux * e * 1.6, outer))) continue;   // on the roof (not over the yard of an L or a block in steps)
+        box(D.plain, oo.cx + oo.ux * t, oo.cz + oo.uz * t, oo.ux, oo.uz, 2.2, 1.6, h, h + 2.4, hb('#a29f97')); plant.push({ cx: oo.cx + oo.ux * t, cz: oo.cz + oo.uz * t, ux: oo.ux, uz: oo.uz, ha: 2.2, hb: 1.6, y1: h + 2.4 }); } }
       walk = { k: 0, y: h + (parapet ? 0.05 : 0), wt: h + (parapet ? 0.6 : 0) };
     }
-    if (worship && o) church(G.plain, STATE.goldGB, style, o, h, o.b * tanp, tint, name);
+    if (worship && o && !late) church(G.plain, STATE.goldGB, style, o, h, o.b * tanp, tint, name);
     // the roof for the walk (src/buildings/roofs.js): not a church's, nor over a passage
-    if (walk && !worship && !ph.length) {
+    if (walk && !worship && !ph.length && !late) {
       roofSet(bid, walk, gb, c0, c1, rings, plant);
       // a fire ladder (src/buildings/ladders.js): 9 m and more to the eaves, 150 m² and more, a roof not steeper than one in one
       if (!small && h >= 9 && floors >= 3 && Math.abs(area2(outer)) >= 150 && (walk.k === 0 || walk.tp <= 1)) {
         const ob = o || obb(outer); ladderWant(bid, ladderEdges(outer, bay, busy, walk), c0, c1, ob && ob.a > 25 ? 2 : 1);
       }
     }
-  }
 }
 function finishBuildings() {
   STATE.GBC = null; frontsDone();
@@ -239,6 +332,7 @@ function finishBuildings() {
     }
   }
   const g = STATE.goldGB.mesh(matGold); if (g) { g.castShadow = true; scene.add(g); }
+  finishInteriors(scene);   // the insides of the homes, drawn near only (house-draw.js)
 }
 
-export { buildBuildings, finishBuildings };
+export { buildBuildings, detailLod, finishBuildings };

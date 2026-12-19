@@ -8,3 +8,6 @@ loop-logs/
 LOOP-STOP
 gsv.token
 road-swarm/
+
+# логи прогонов боя
+combat-run.log

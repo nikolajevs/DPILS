@@ -427,7 +427,7 @@ export function setHoly(m) {
   const byI = new Map(S.points.map(pt => [pt.i, pt]));
   S.points = m.points.map(p => { const old = byI.get(p.i); return { ...p, vis: old ? old.vis : null }; });
   build();
-  $('holyHud').hidden = false; document.body.classList.add('holy');
+  document.body.classList.add('holy');   // the panel itself: holyTick, only for those in the race or on the hill
   if (first) buildChips();
   paintChips();
 }
@@ -555,6 +555,8 @@ export function holyTick(dt) {
   const left = Math.max(0, S.left - (now - S.recvAt));
   $('holyTimer').textContent = fmt(left);
   const H = S.hill, dHill = Math.hypot(H.cx - P.x, H.cz - P.z), away = dHill > H.r;
+  // the altars' panel only for those in the race (holyEnlisted) and for anyone passing over the hill now
+  const hud = $('holyHud'), show = holyEnlisted() || !away; if (hud.hidden === show) hud.hidden = !show;
   const held = S.points.filter(p => p.owner).length;
   const sub = S.hold ? 'удержание всех храмов' : away ? 'Церковная горка · ' + fmtD(dHill) + ' · доберитесь сами' : 'Церковная горка · захвачено ' + held + '/4';
   const subEl = $('holySub'); if (subEl.textContent !== sub) subEl.textContent = sub;
