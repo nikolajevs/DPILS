@@ -1,19 +1,22 @@
-/* The fences round the school grounds (schools.js) for tools/yards.js --schools, as the street photos of Mapillary show
-   them (SPEC below, image ids beside each ground, 2016–2025, CC BY-SA).
+/* The fences round the school grounds (schools.js) and the kindergartens (amenity=kindergarten areas of OSM) for
+   tools/yards.js --schools, as the street photos of Mapillary show them (SPEC and KINDER below, image ids beside each
+   ground, 2016–2025, CC BY-SA).
 
    Kinds, drawn by src/landmarks/industry.js in the colour given here:
    - weld: welded wire panels with the V-bends (the new fences of most schools, green, 1.6–2 m);
    - bars: steel bars between rails (the old fences, low 1.2–1.3 m along the streets or 1.8–2 m on a plinth);
    - chain: chain-link in welded frames, without barbed wire.
    A ground the photos show open (the buildings on the street line, or no fence at all) is null and gets none; a ground
-   with no photos near it gets the most common look, the green welded panel (marked «no photos»).
+   with no photos near it gets the most common look, the green welded panel (marked «no photos»), and so does a
+   kindergarten that KINDER does not name. A kindergarten that is a ground of schools.js too is the school's.
 
    The fences of OSM (barrier=fence, wall) that run along the outline of a ground take the kind of the ground and are
    cut at their openings as in tools/industry-fences.js. The rest of the outline is fenced where it is free: not on or
    by a house, not along a road or a footway, water, another fence (the yards' and the private gardens' ones too). Where
    a road, a service road or a gate node of OSM crosses the outline between two runs there is a gate for vehicles; where
    a footway crosses it, a wicket. Out: YARDS.schoolWorks [kind, height, points, colour] and YARDS.schoolGates
-   [x, z, ux, uz, width, type, colour, height] (type 0 gate, 1 wicket). */
+   [x, z, ux, uz, width, type, colour, height] (type 0 gate, 1 wicket). A fence of the yards (YARDS.fences, from
+   --box) that is one of these is taken out of them: run this after the yards. */
 'use strict';
 const fs = require('fs'), path = require('path');
 const { cutter } = require('./industry-fences.js');
@@ -61,6 +64,24 @@ const SPEC = {
   'Juzefa Pilsudska Daugavpils valsts poļu ģimnāzija': [['weld', 1.2, '#b9bdbd']],   // 1206171033159663: low grey panels
   'Saules skola': [null],   // 853523066199566, 940134303416302: walls and the building
 };
+// kindergarten way id → [kind, height, colour] or null, the Mapillary images it is from
+const KINDER = {
+  367773485: ['bars', 1.5, '#4aa3b5'],    // 32. PII: 363602702350720, 4092935917643545: painted light blue and pink bars on a concrete foot
+  706224278: ['weld', 1.6, GREEN],        // 12. PII: no photos
+  957931127: ['weld', 1.6, GREEN],        // 14. PII: 584325282548413, no fence on it
+  970941542: ['weld', 1.5, GREEN],        // Pasaciņa: 313664096838377, 513495639844665: green panels between white posts
+  970941543: ['weld', 1.8, GREEN],        // Rūķītis: 488908945495105, 312986790204071: green panels along the street
+  987713270: null,                        // the yards of tools/yards.js --box draw its fence (way 987713271)
+  994884440: ['bars', 1.3, '#3f6b45'],    // 196179422328104: low green bars
+  1057577790: ['chain', 1.5, '#5d6b5a'],  // 1. PII: 473286957239059, 300634934866605: chain-link between brick piers
+  801794267: ['weld', 1.6, GREEN],        // 153568280066987, 909970979560737: the neighbours' walls only
+  809194216: ['chain', 1.8, '#6e7a6e'],   // Mana Mārīte: 1146690612460741: chain-link on old steel frames
+  366852815: ['weld', 1.8, '#a7adad'],    // Rozīte: 1735233336679459: galvanised panels
+  367566968: ['weld', 1.6, GREEN],        // Liesmiņa: 934996693929132 …: no fence on the photos
+  367566970: ['bars', 1.8, '#9ba1a1'],    // Zīļuks: 938464893608491, 1261723320896338: galvanised bars, as at the tehnikums next door
+  368390300: ['weld', 1.5, '#c9cccc'],    // Ruģeļu PII: 1019565402036295, 745150330026712: light panels between yellow brick piers
+  798958905: ['chain', 1.5, '#7a5a3e'],   // 20. PII: 286402293163445: rusty chain-link in frames
+};
 const ROADW = { motorway: 8, trunk: 8, primary: 7, secondary: 6.5, tertiary: 5.5, residential: 4.5, unclassified: 4.5, living_street: 4, service: 3, track: 2.5 };
 const GATES = /^(gate|lift_gate|swing_gate|sliding_gate)$/;
 
@@ -72,8 +93,18 @@ module.exports = function schools({ cityFile, outFile, ways, nodes, nodeTags, pi
   const rings = [];
   for (const [name, , rs] of S.schools) {
     const spec = SPEC[name]; if (!spec) { console.error('no SPEC for', name); process.exit(1); }
-    rs.forEach((r, i) => { const p = []; for (let k = 0; k + 1 < r.length; k += 2) p.push([r[k], r[k + 1]]); rings.push({ name, p, look: spec[i] }); });
+    rs.forEach((r, i) => { const p = []; for (let k = 0; k + 1 < r.length; k += 2) p.push([r[k], r[k + 1]]); rings.push({ name, p, look: spec[i], school: true }); });
   }
+  // the kindergartens: closed ways of OSM, unless a school ground holds them
+  const closed0 = refs => refs.length > 3 && refs[0] === refs[refs.length - 1];
+  let kinder = 0;
+  for (const [id, w] of ways) {
+    if (w.tags.amenity !== 'kindergarten' || !closed0(w.refs) || !w.refs.every(r => nodes.has(r))) continue;
+    const p = w.refs.map(r => nodes.get(r)), n = p.length - 1, c = [p.slice(1).reduce((a, q) => a + q[0], 0) / n, p.slice(1).reduce((a, q) => a + q[1], 0) / n];
+    if (Math.abs(c[0]) > 3480 || Math.abs(c[1]) > 3480 || rings.some(g => g.school && pip(c, g.p))) continue;
+    rings.push({ name: w.tags.name || 'kindergarten ' + id, p, look: id in KINDER ? KINDER[id] : ['weld', 1.6, GREEN] }); kinder++;
+  }
+  const onLine = ([x, z], W) => (W || []).some(([, , q]) => { for (let i = 0; i + 3 < q.length; i += 2) if (segDist(x, z, q[i], q[i + 1], q[i + 2], q[i + 3]) < 1) return true; return false; });
   const segDist = (x, z, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1e-9, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2)); return Math.hypot(ax + dx * t - x, az + dz * t - z); };
   const ringDist = (x, z, p) => { let d = Infinity; for (let i = 0; i + 1 < p.length; i++) d = Math.min(d, segDist(x, z, p[i][0], p[i][1], p[i + 1][0], p[i + 1][1])); return d; };
   const works = [], gates = [];
@@ -86,6 +117,8 @@ module.exports = function schools({ cityFile, outFile, ways, nodes, nodeTags, pi
     const p = w.refs.map(r => nodes.get(r));
     const ring = rings.find(g => p.every(([x, z]) => ringDist(x, z, g.p) < 4));
     if (!ring) continue;
+    const m = p[p.length >> 1];   // drawn already: a fence of the works
+    if (onLine(m, Y.works)) continue;
     taken.add(id);
     if (!ring.look) continue;
     const [kind, h, col] = ring.look;
@@ -119,6 +152,10 @@ module.exports = function schools({ cityFile, outFile, ways, nodes, nodeTags, pi
   }
   for (const [, , q] of works) for (let i = 0; i + 3 < q.length; i += 2) addSeg(q[i], q[i + 1], q[i + 2], q[i + 3], 2, 'other');
   for (const [, , q] of Y.works || []) for (let i = 0; i + 3 < q.length; i += 2) addSeg(q[i], q[i + 1], q[i + 2], q[i + 3], 1.5, 'other');
+  // a fence of the yards (tools/yards.js --box) that is one of these is drawn here only
+  const n0 = Y.fences.length;
+  Y.fences = Y.fences.filter(([, , q]) => { const k = (q.length >> 2) << 1; return !onLine([q[k], q[k + 1]], works); });
+  if (n0 > Y.fences.length) console.log(`${n0 - Y.fences.length} fences of the yards left to the schools and kindergartens`);
   for (const [, , q] of Y.fences || []) for (let i = 0; i + 3 < q.length; i += 2) addSeg(q[i], q[i + 1], q[i + 2], q[i + 3], 1.5, 'other');
   for (const f of F) addSeg(f[1], f[2], f[3], f[4], 1.5, 'other');
   // blocked at (x, z) with the outline running along (ux, uz)? a road or path along the outline blocks only nearer, and
@@ -182,5 +219,5 @@ module.exports = function schools({ cityFile, outFile, ways, nodes, nodeTags, pi
   }
   Y.schoolWorks = works; Y.schoolGates = gates;
   fs.writeFileSync(outFile, '/* The yards of the blocks of flats from OpenStreetMap (© OpenStreetMap contributors, ODbL), built by tools/yards.js */\nwindow.YARDS = ' + JSON.stringify(Y) + ';\n');
-  console.log(`${rings.filter(r => r.look).length} of ${rings.length} school grounds fenced: OSM ${(osmLen / 1000).toFixed(2)} km, outline ${runs0} runs ${(outLen / 1000).toFixed(2)} km, ${gates0} gates, ${wickets} wickets, ${gates.length - gates0 - wickets} OSM openings`);
+  console.log(`${rings.filter(r => r.look).length} of ${rings.length} grounds fenced (${kinder} kindergartens): OSM ${(osmLen / 1000).toFixed(2)} km, outline ${runs0} runs ${(outLen / 1000).toFixed(2)} km, ${gates0} gates, ${wickets} wickets, ${gates.length - gates0 - wickets} OSM openings`);
 };
