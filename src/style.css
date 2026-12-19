@@ -56,7 +56,22 @@ body { margin: 0; background: var(--page); color: var(--ink); font-family: var(-
 }
 .mini { grid-area: tr; justify-self: end; align-self: start; padding: 5px; line-height: 0; position: relative; cursor: pointer; }
 .mini canvas { width: clamp(110px, 17vw, 190px); height: clamp(110px, 17vw, 190px); border-radius: 6px; display: block; }
-.mini .n { position: absolute; top: 9px; left: 50%; transform: translateX(-50%); font: 600 11px/1 var(--f-body); background: var(--panel-solid); color: var(--brick); border-radius: 3px; padding: 2px 4px; }
+.mini-compass {
+  position: absolute; inset: 2px; pointer-events: none; display: grid; place-items: center;
+  grid-template: "СЗ С СВ" 18px "З . В" 1fr "ЮЗ Ю ЮВ" 18px / 24px 1fr 24px;
+}
+.mini-compass span { position: relative; min-width: 17px; box-sizing: border-box; padding: 0 3px; border-radius: 5px; background: rgba(16, 20, 26, .8); color: #fff; text-align: center; font: 600 12px/17px var(--f-body); }
+.mini-compass .diagonal { font-size: 10px; line-height: 15px; }
+.mini-compass .raid { background: #c52e24; box-shadow: 0 0 0 1.5px #fff, 0 0 9px 3px rgba(220, 40, 24, .8); }
+.mini-compass .raid::after {
+  content: ""; position: absolute; top: 50%; left: 50%; width: 12px; height: 7px;
+  transform: translate(-50%, -50%) rotate(var(--bearing)) translateY(16px);
+  background: #e23729; clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+@media (max-width: 800px), (max-height: 500px) and (pointer: coarse) {
+  .mini-compass .diagonal:not(.raid) { display: none; }
+  .mini-compass span { min-width: 15px; font-size: 11px; line-height: 15px; }
+}
 
 .bottom { grid-area: bot; display: flex; flex-wrap: wrap-reverse; justify-content: space-between; align-items: flex-end; gap: 8px 10px; pointer-events: none !important; }
 .bottom > * { pointer-events: auto; min-width: 0; }
@@ -930,7 +945,6 @@ body.dead .mp-slots { display: none; }
    the performance line (F3) — small, quiet, right-aligned in the corner */
 body.mp .mini { padding: 4px; border-radius: 12px; }
 body.mp .mini canvas { border-radius: 8px; }
-body.mp .mini .n { background: rgba(16, 20, 26, .6); color: #fff; }
 body.mp .where { position: fixed; left: auto; right: var(--hud-r); top: calc(var(--mm) + 32px + env(safe-area-inset-top, 0px)); align-items: flex-end; }
 body.mp .plate { font: 600 12px/1.2 var(--f-body); letter-spacing: .02em; padding: 5px 9px; border-radius: 7px; color: #fff; max-width: calc(var(--mm) + 10px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: var(--hud-shade); }
 .mp-sys { position: absolute; display: flex; left: auto; right: calc(var(--hud-r) + 1px); bottom: auto; top: calc(var(--mm) + 64px + env(safe-area-inset-top, 0px)); gap: 8px; font: 500 10px/1 var(--f-body); letter-spacing: .03em; color: var(--hud-dim); text-shadow: var(--hud-shade); }
