@@ -12,7 +12,7 @@ import { makePhysics } from './physics.mjs';
 import { foliageFromData } from './foliage.mjs';
 import { footprintHoles } from '../src/buildings/passage-holes.mjs';
 import { bboxOf, footprints, hallWalls, pip as ringPip, rampY, warehousePlans, whAt, whOpen } from '../src/buildings/warehouses.mjs';
-import { CAGE_W, LANDING, houseOpen, housePlans, houseWalls, yardObstacles } from '../src/buildings/houses.mjs';
+import { CAGE_W, LANDING, buildingRecords, houseOpen, housePlans, houseWalls, yardObstacles } from '../src/buildings/houses.mjs';
 import { darbaOf } from '../src/buildings/darba-houses.mjs';
 import { SegGrid } from '../src/core/seg-grid.mjs';
 import { GUARD_RAILS, RAIL_RADIUS, guardRailPosts } from '../src/world/guard-rails.mjs';
@@ -34,6 +34,7 @@ function dec(a) { const o = new Float32Array(a.length); let x = 0, z = 0; for (l
 
 export function loadWorld() {
   const t0 = Date.now(), cs = read('citydata.js'), C = JSON.parse(cs.slice(cs.indexOf('=') + 1).replace(/;\s*$/, ''));
+  C.b = buildingRecords(C.b);
   const B = [], byId = [], grid = new Map(); let nHoles = 0;
   for (let id = 0; id < C.b.length; id++) {
     const rec = C.b[id], rings = rec.slice(7).filter(r => r && r.length >= 6).map(dec); if (!rings.length) continue;

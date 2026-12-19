@@ -22,9 +22,7 @@ function floorAdd(ring, y, doors, fy, gb, pits = [], steps = null) {
   if (steps) for (const { d, out, rise } of steps) ramp(d, d.w / 2 + 0.25, out, 0, y - rise, y);
   for (const d of doors) {
     const top = d.lo != null ? gb + d.lo : y;
-    // The series draws a level porch at least 1.3 m deep. Bridge even a
-    // small seam between the porch slab and a snapped wing of the building.
-    ramp(d, d.w / 2, d.lo != null ? 1.2 : 0.02, -WALL_T, steps ? top : gb + Math.min(0.06, fy), top);
+    ramp(d, d.w / 2, 0.02, -WALL_T, steps ? top : gb + Math.min(0.06, fy), top);
   }
 }
 // the floor at (x, z), absolute, or −Infinity outside every hall

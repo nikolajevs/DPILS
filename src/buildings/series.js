@@ -16,7 +16,7 @@ import { walkSlab } from '../world/walkgrid.js';
 import { addLight } from '../world/lamp-light.js';
 import { lmBar } from '../landmarks/helpers.js';
 import { KIM_HOUSES } from './kimija.mjs';
-import { SER, serType } from './series-axes.mjs';
+import { SER, serSections, serType } from './series-axes.mjs';
 import { mieraBuild, mieraOf } from './miera.js';
 import { kandBuild, kandOf } from './kandavas.js';
 
@@ -228,7 +228,7 @@ function serBuild(rec, rings, outer, T, id, seed, hall = null) {
    (ends: where a fire ladder goes, src/buildings/ladders.js; len: the length of the block). */
 function serWing(T, o, fl, type, id, seed, opt) {
   const S = SER[type], G = T.m, Dd = T.d, { ux, uz, a, b } = o, vx = -uz, vz = ux, fh = 2.8, yb = S.yb, H = yb + fl * fh, L = 2 * a;
-  const nSec = Math.max(opt.wing || fl >= 8 ? 1 : 2, Math.round(L / S.W)), secW = L / nSec, tint = opt.tint, join = opt.join || {}, cover = opt.cover || {};
+  const nSec = serSections(L, type, fl, opt.wing), secW = L / nSec, tint = opt.tint, join = opt.join || {}, cover = opt.cover || {};
   const P = (su, sv, y, A = a, B = b) => [o.cx + ux * su * A + vx * sv * B, y, o.cz + uz * su * A + vz * sv * B];
   const { ent, other, hollow } = opt, mode = opt.mode || 0, sd = seed % 32, op = hollow ? 4 : 0, fA = sd + 32 * ((opt.bands ? 1 : 0) + (opt.strip ? 2 : 0) + op), fB = sd + 32 * ((opt.bands ? 1 : 0) + op);
   const est = serEntStyle(type, id, yb, tint), dhw = 0.75;   // a hollow block (src/buildings/houses.mjs seriesPlan): its doors open, 1.5 m wide over the porch

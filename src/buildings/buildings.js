@@ -18,7 +18,7 @@ import { addMirrorWall } from '../render/mirror.js';
 import { addHoledCollision, passageHolesOf } from './passages.js';
 import { footprintHoles } from './passage-holes.mjs';
 import { edgeGaps, footprints, pip, solidParts, warehousePlans } from './warehouses.mjs';
-import { housePlans, yardObstacles } from './houses.mjs';
+import { buildingRecords, housePlans, yardObstacles } from './houses.mjs';
 import { drawHouse, finishInteriors } from './house-draw.js';
 import { drawHall, floorLevel, hallCollision } from './warehouse-draw.js';
 import { roofSet } from './roofs.js';
@@ -50,10 +50,11 @@ const sink0 = id => 0.01 + ((id * 2654435761) % 97) / 97 * 0.06;
 
 // the hollow warehouses (src/buildings/warehouses.mjs) and homes (src/buildings/houses.mjs), planned once for all the
 // houses: the server plans the same
+const records = buildingRecords(C.b);
 let HALLS = null;
 function plans() {
-  const fp = footprints(C.b, dec), obstacles = yardObstacles(window.GARDENS, window.FENCES, window.YARDS);
-  return new Map([...warehousePlans(C.b, dec, footprintHoles, fp), ...housePlans(C.b, dec, footprintHoles, darbaOf, fp, obstacles)]);
+  const fp = footprints(records, dec), obstacles = yardObstacles(window.GARDENS, window.FENCES, window.YARDS);
+  return new Map([...warehousePlans(records, dec, footprintHoles, fp), ...housePlans(records, dec, footprintHoles, darbaOf, fp, obstacles)]);
 }
 const hallOf = id => (HALLS ||= plans()).get(id);
 
@@ -95,7 +96,7 @@ async function buildBuildings(from, to) {
    main geometry left out (G is SINKS unless the building is small and whole in the details). */
 function building(id, late = null) {
     for (const k in SINKS) { SINKS[k].v = 0; SINKS[k].ni = 0; }
-    const rec = C.b[id], style = rec[0], mh = rec[2] / 10, flags = rec[6]; let h = rec[1] / 10, floors = Math.max(1, rec[5]);
+    const rec = records[id], style = rec[0], mh = rec[2] / 10, flags = rec[6]; let h = rec[1] / 10, floors = Math.max(1, rec[5]);
     const rings = []; for (let k = 7; k < rec.length; k++) { let r = dec(rec[k]); if (r.length < 6) continue; const A = area2(r); if ((k === 7) !== (A > 0)) r = reversed(r); rings.push(r); }
     if (!rings.length) return;
     const outer = rings[0], bb = bbox(outer), cx = (bb[0] + bb[2]) / 2, cz = (bb[1] + bb[3]) / 2;
