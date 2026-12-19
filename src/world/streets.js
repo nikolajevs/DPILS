@@ -11,7 +11,7 @@ import { spwTrackLine } from '../landmarks/speedway.js';
 import { VR_CAPS, vrTramPaved, vrTrim } from '../landmarks/vienibas-paving.js';
 import { ovComp, ovDensify, ovPrep, ovRoadHW, ovTouches } from './overpass.js';
 import { smBridge, smOnLine } from './smilsu-overpass.js';
-import { vbOnLine } from './bridge-vienibas.js';
+import { VB, vbLocal, vbOnLine, vbP } from './bridge-vienibas.js';
 import { onVidzemes, railUnderpass } from './rail-underpasses.js';
 import { onDaugavas } from './underpass-rail.js';
 import { karkluTrack } from './karklu-profile.mjs';
@@ -169,6 +169,27 @@ function ovWidths(dp, hw) {
   if (on < m / 2) return null;
   return W.map((_, i) => { let a = 0, k = 0; for (let j = Math.max(0, i - 3); j <= Math.min(m - 1, i + 3); j++) { a += W[j]; k++; } return a / k; });
 }
+// The two one-way ramps meet the single straight end of the Vienības deck. Cutting each
+// across its own OSM tangent left a triangular gap and put one corner down the abutment.
+// Start side by side, perpendicular to the joint, and blend into the fork over the first 6 m.
+function joinVienibas(dp, ends, hw) {
+  for (const end of [0, 1]) {
+    if (!ends?.[end]) continue;
+    const k = end ? dp.length - 2 : 0, dir = end ? -1 : 1;
+    const [s, d] = vbLocal(dp[k], dp[k + 1]);
+    if (Math.abs(s - VB.L) > 0.2 || Math.abs(d) > VB.HW) continue;
+    ends[end] = [dir * VB.T[0], dir * VB.T[1]];
+    const lane = Math.sign(d) * hw;
+    for (let i = k; i >= 0 && i < dp.length; i += dir * 2) {
+      const [u, v] = vbLocal(dp[i], dp[i + 1]);
+      if (u >= VB.L + 6) break;
+      const t = Math.max(0, (u - VB.L - 1) / 5);
+      const [x, , z] = vbP(i === k ? VB.L : u, lane + (v - lane) * t * t * (3 - 2 * t), 0);
+      dp[i] = x; dp[i + 1] = z;
+    }
+  }
+}
+
 const LAMPS = [];
 async function buildLines() {
   if (TERR.on) ovPrep();
@@ -785,6 +806,7 @@ async function buildLines() {
     } else if (one) {   // a one-way ramp (OSM oneway): its lanes of 3.5 m with margins, kerbs and edge lines, no sidewalk
       const h1 = tags.hw || Math.max(2.6, tags.lanes * 1.75 + 0.85);
       splitApart(li, pts, dp, h1); l.je = je = jointEnds(li, dp);
+      if (TERR.on) joinVienibas(dp, je, h1);
       ribbon(groups[def[2]], dp, 0, h1, lineCol[cls], 0, je);
       // gore: a ramp that leaves the side of another carriageway (OSM starts it on that way) has no kerb or edge line over
       // its first metres, where it still lies on the other's asphalt
