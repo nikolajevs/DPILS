@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { STATE } from '../core/state.js';
-import { FALL, P, SWIM, flyStep, freeSpot, keys } from './player.js';
+import { FALL, P, SWIM, flyStep, keys } from './player.js';
+import { spawnSpot } from './spawn-spot.js';
 import { WB, wet } from '../world/water-body.js';
 import { PLACES } from '../ui/places.js';
 import { buildingAt, onRoad } from '../world/data.js';
@@ -41,7 +42,7 @@ import { carAt, carPath as carOnly } from '../world/car-hit.js';
 import { trunkPath } from './solids.js';
 // a bullet's way to the first car or tree trunk: the server does not know them, the shooter's page tells it (fire, ray[3])
 const carPath = (o, d, len, v, k) => trunkPath(o, d, carOnly(o, d, len, v, k), v, k);
-import { carInit, carHello, carKnock, carMsg, carGone, carDent, carSnap, carCorrect, carDied, carClear, carSpawned, carUse, carView, carState, carTick, driving, carHidden, carSample } from './vehicles.js';
+import { carInit, carHello, carKnock, carMsg, carGone, carDent, carSnap, carCorrect, carDied, carClear, carSpawned, carOwned, carUse, carView, carState, carTick, driving, carHidden, carSample } from './vehicles.js';
 import { transitHit } from '../transit/transit.js';   // the timetable's trams, buses and trains knock the bodies down (transitTick)
 import { setWhere } from './social.js';
 import { glassBlast, onGlass } from './glass.js';
@@ -1136,7 +1137,7 @@ function onMsg(m) {
       break;
     case 'spawn': {
       nadeCancel(); punchReset();
-      const [x, z] = freeSpot(m.x, m.z); P.x = x; P.z = z; P.eye = 1.7; P.up = 0; P.vy = 0; P.vx = P.vz = 0; P.kx = P.kz = 0; P.fallTop = 0; P.landH = 0; P.land = 0; P.crouch = false; P.fly = false; P.y = 1.7 + terrainH(x, z); P.yaw = m.yaw; P.pitch = 0; STATE.mapTimer = 0; STATE.lodTimer = 0;
+      const A = MP.arena, [x, z, g] = spawnSpot(m.x, m.z, { car: carOwned(), keep: A ? (sx, sz) => Math.hypot(sx - A.cx, sz - A.cz) < A.r - 8 : null }); P.x = x; P.z = z; P.eye = 1.7; P.up = 0; P.vy = 0; P.vx = P.vz = 0; P.kx = P.kz = 0; P.fallTop = 0; P.landH = 0; P.land = 0; P.crouch = false; P.fly = false; P.y = 1.7 + g; P.yaw = m.yaw; P.pitch = 0; STATE.mapTimer = 0; STATE.lodTimer = 0;
       if (!MP.started) { MP.started = true; enterFight(); }
       MP.loadout = Array.isArray(m.loadout) ? m.loadout.slice() : [0, 3]; MP.pack = Array.isArray(m.pack) ? m.pack.slice() : [1, 2, 4, 5, 6, 7, 8, ...Array(23).fill(null)]; MP.weapon = MP.loadout[0]; MP.scope = false; MP.dotBoostAt = 0; MP.dotBoost = 0; models.forEach((mm, k) => { mm.visible = k === MP.weapon; }); MP.hp = m.hp; MP.ammo = m.mag ? m.mag.slice() : WEAPONS.map(w => w.mag); MP.reserve = m.reserve ? m.reserve.slice() : RESERVE.slice(); MP.meds = m.meds ?? 0; MP.reloadAt = 0; MP.dead = false; STATE.mpDead = false; document.body.classList.remove('dead'); MP.spec = 0; MP.nades = m.nades ?? 2; MP.smokes = m.smokes ?? 1; MP.napalms = m.napalms ?? 1; MP.sights = m.sights ? { ...m.sights } : { sight: 0, optic: 0 }; MP.attach = Array.isArray(m.attach) ? m.attach.slice() : WEAPONS.map(() => null); MP.issued = m.issued || {}; el('mpDeadBag').hidden = true; syncVm(); clearNades(); gun.visible = true; if (vm) { vm.setWeapon(MP.weapon); vm.equip(); } el('mpDead').hidden = true; el('stormDead').hidden = true; el('mpEnd').hidden = true; clearInterval(endTimer); stopStormAuto(); slotsT = performance.now() + 2600; updatePanel();   // the belt greets the spawn, then hides
       MP.ws.send(JSON.stringify({ t: 'state', x: P.x, y: P.y, z: P.z, yaw: P.yaw, pitch: P.pitch }));   // the server has the point as asked: tell it where the player really stands
