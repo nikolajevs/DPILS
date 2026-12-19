@@ -26,7 +26,8 @@ const DW = 2.1;
 const RISE = 0.78;                       // the stairs: metres up a metre along (a steep stair of a private house)
 const STAIR_W = 1.5;
 // a block of flats (3–9 storeys): a stair cage at each entrance, two flights a storey turning on the landings
-const RISE_B = 0.68, CAGE_W = 1.65, LANDING = 2, MIN_LANDING = 1.45, runB = fh => fh / RISE_B;
+const RISE_B = 0.68, CAGE_W = 1.65, LANDING = 2, MIN_LANDING = 1.4, runB = fh => fh / RISE_B;
+const flightRun = (fh, depth) => Math.min(runB(fh), depth - 2 * MIN_LANDING);
 // the plinth and the bay of the styles (src/world/palette.js PLINTH_H, BAY): the page draws the facade by them
 const PLINTH_H = [0.9, 0.8, 0.6, 0.7, 0.45, 0.5, 0.3, 0.15], BAY = [3.6, 3.4, 3.1, 3.2, 3.4, 3.0, 6.0, 4.0];
 // the cadastre ids a landmark, a school, a shop or a standard block draws its own way (the page warns of each)
@@ -35,8 +36,8 @@ const HSKIP = new Set([
   206, 224, 229, 236, 244, 250, 251, 269, 272, 277, 281, 285, 289, 310, 311, 497, 498, 505, 591, 593, 604,
   608, 671, 728, 752, 987, 1000, 1012, 1142, 1164, 1169, 1178, 1206, 1233, 1235, 1237, 1267, 1269, 1447, 1477,
   1710, 1739, 1802, 1803, 1848, 2317, 2346, 2443, 2446, 2848, 3034, 3310, 3367, 3408, 3712, 4067, 4347, 4355,
-  4368, 4394, 4546, 4559, 4695, 4725, 4797, 4935, 5026, 5027, 5029, 5030, 5206, 5220, 5349, 5350, 6015, 6017,
-  6222, 7927, 9078, 9583, 9598, 9599, 9600, 9605, 9606, 9608, 9611, 9624, 9625, 9638, 9639, 9642, 9643, 9644,
+  4368, 4394, 4546, 4559, 4695, 4725, 4797, 4935, 5025, 5026, 5027, 5029, 5030, 5206, 5220, 5349, 5350, 6015, 6017,
+  6222, 7927, 9078, 9240, 9583, 9598, 9599, 9600, 9605, 9606, 9608, 9611, 9624, 9625, 9638, 9639, 9642, 9643, 9644,
   9645, 9646, 9647, 9655, 9663, 16623, 17794
 ]);
 
@@ -269,10 +270,10 @@ function housePlans(B, dec, holesOf, rowOf = null, fp = footprints(B, dec), obst
     // Test the whole approach at body width, including the inside of the
     // threshold. The data sometimes put a shed against or across a house.
     const obstructed = (x, z, nx, nz) => {
-      for (let t = -1.2; t <= 2.51; t += 0.4) {
-        const px = x + nx * t, pz = z + nz * t;
+      for (let i = -4; i <= 8; i++) {
+        const px = x + nx * i * 0.4, pz = z + nz * i * 0.4;
         if (other(id, px, pz) || other(id, px + 0.5 * nz, pz - 0.5 * nx) || other(id, px - 0.5 * nz, pz + 0.5 * nx)) return true;
-        if (obstacles && t >= 0) {
+        if (obstacles && i >= 0) {
           let hit = false;
           obstacles.fences.near(px, pz, 0.7, () => { hit = true; });
           obstacles.yard.near(px, pz, 2.5, (i, d) => { if (d < obstacles.yard.s[i * 6 + 4] + 0.8) hit = true; });
@@ -287,7 +288,7 @@ function housePlans(B, dec, holesOf, rowOf = null, fp = footprints(B, dec), obst
       const x = e.x1 + e.tx * s, z = e.z1 + e.tz * s;
       for (const [a, d] of [[0, 0.8], [0, 2.5], [-W / 2, 1.2], [W / 2, 1.2]]) { const px = x + e.tx * a + e.nx * d, pz = z + e.tz * a + e.nz * d; if (other(id, px, pz) || pip(px, pz, outer)) return false; }
       for (const a of [-W / 2 - 0.1, 0, W / 2 + 0.1]) if (!pip(x + e.tx * a - e.nx * (WALL_T + 0.7), z + e.tz * a - e.nz * (WALL_T + 0.7), inner)) return false;
-      if (!fallback && (edgeDist(inner, x - e.nx * 1.1, z - e.nz * 1.1) < 0.55 || obstructed(x, z, e.nx, e.nz))) return false;
+      if (edgeDist(inner, x - e.nx * 1.1, z - e.nz * 1.1) < 0.55 || (!fallback && obstructed(x, z, e.nx, e.nz))) return false;
       if (doors.some(d => Math.hypot(d.x - x, d.z - z) < 3 + (d.w + W) / 2 - DOOR.w)) return false;
       doors.push({ x, z, tx: e.tx, tz: e.tz, nx: e.nx, nz: e.nz, w: W, ht: g ? g.ht : ht, gate: !!g, edge: e.i, k, s }); return true;
     };
@@ -299,7 +300,7 @@ function housePlans(B, dec, holesOf, rowOf = null, fp = footprints(B, dec), obst
       const nEnt = cage ? Math.max(1, Math.round(2 * ob.a / 26)) : Math.max(1, Math.min(4, Math.round(Math.sqrt(A) / 15))), gap = cage ? Math.max(10, 1.2 * ob.a / nEnt) : 8;
       // the cage: from the door across to the first outer wall behind it (in a wing of an L or a U, its own depth): [v at
       // the door, v at the far end], or null where that is too shallow for a flight and its landings
-      const cageIn = (du, dv) => {
+      const cageIn = (du, dv, compact) => {
         const sd = Math.sign(dv), front = Math.abs(dv) - WALL_T, len = 2 * ob.b + 0.6;
         let near = front, far = -ob.b;
         for (const s of [-1, 0, 1]) {
@@ -309,15 +310,33 @@ function housePlans(B, dec, holesOf, rowOf = null, fp = footprints(B, dec), obst
           near = Math.min(near, ob.b + 0.3 - len * pc[0]);
           far = Math.max(far, ob.b + 0.3 - len * pc[1]);
         }
-        return near - far >= runB(fh) + 2 * MIN_LANDING ? [sd * near, sd * far] : null;
+        const depth = near - far, run = flightRun(fh, depth);
+        if (depth < (compact ? fh / 0.9 : runB(fh)) + 2 * MIN_LANDING) return null;
+        // A projecting vestibule can fit the flight but trap the player at the
+        // top on alternate floors. Require room to turn left or right at each end.
+        const length = Math.min(depth, runB(fh) + 2 * LANDING);
+        const half = depth >= length + 4.5 ? length / 2 : depth / 2;
+        for (const dir of [-1, 1]) {
+          const v = sd * (near - half + dir * (run / 2 + 0.8));
+          const exit = side => {
+            for (const t of [CAGE_W, CAGE_W + 0.4, CAGE_W + 0.7]) {
+              const [x, z] = toXZ(ob, du + side * t, v);
+              if (!pip(x, z, inner) || edgeDist(inner, x, z) < 0.5) return false;
+            }
+            return true;
+          };
+          if (!exit(-1) && !exit(1)) return null;
+        }
+        return [sd * near, sd * far];
       };
       // a workshop of several storeys: its cages behind plain doors, its gates (below) into the hall of its ground floor
-      const pick = (gates, fallback = false) => { for (const c of cands) {
+      const pick = ({ gates = true, fallback = false, compact = false, standalone = false } = {}) => { for (const c of cands) {
         if (doors.length >= nEnt) break;
         if (cage && (Math.abs(-ob.uz * c.e.nx + ob.ux * c.e.nz) < 0.9 || (!gates && gateOf(c.e, c.k)))) continue;
         if (!tryDoor(c.e, c.k, fallback)) continue;
         const d = doors[doors.length - 1], [du, dv] = toUV(ob, d.x, d.z);
-        if (cage && dv * (d.nz * ob.ux - d.nx * ob.uz) > 0) d.cv = cageIn(du, dv);
+        if (standalone) { d.cv = false; break; }
+        if (cage && dv * (d.nz * ob.ux - d.nx * ob.uz) > 0) d.cv = cageIn(du, dv, compact);
         if (d.cv && !fallback) {
           const [vn, far] = d.cv, sd = Math.sign(vn - far), depth = Math.min(Math.abs(vn - far), runB(fh) + 2 * LANDING + 4.5);
           for (let t = 0.6; t < depth && d.cv; t += 0.6) for (const s of [-1, 1]) {
@@ -333,16 +352,20 @@ function housePlans(B, dec, holesOf, rowOf = null, fp = footprints(B, dec), obst
         };
         cands.sort((p, q) => +roomy(q) - +roomy(p));
       }
-      pick(!indus); if (!doors.length && indus) pick(true);
+      pick({ gates: !indus }); if (!doors.length && indus) pick();
       // On an overlapping footprint the only clear flight may run lengthwise
       // from a door in the end wall. Plan the whole floor in that frame.
       if (cage && !doors.length) {
         const long = ob;
         ob = { ...long, ux: -long.uz, uz: long.ux, a: long.b, b: long.a };
-        pick(true);
+        pick();
         if (!doors.length) ob = long;
       }
-      if (!doors.length) pick(true, true);
+      if (cage && !doors.length) pick({ compact: true });
+      // In a two-storey hall with no clear cage, fit a straight flight in
+      // the free part of the room, independent of the entrance.
+      if (floors === 2 && !doors.length) pick({ standalone: true });
+      if (!doors.length) pick({ fallback: true, compact: true });
       if (cage && indus) for (const c of cands) {   // up to two gates, clear of the cages: no cage behind a gate
         if (doors.filter(d => d.cv === false).length >= 2) break; if (!gateOf(c.e, c.k) || !tryDoor(c.e, c.k)) continue;
         const d = doors[doors.length - 1], du = toUV(ob, d.x, d.z)[0];
@@ -459,7 +482,7 @@ function furnish(id, o, inner, doors, wins, floors, fh, block, hall = false, ind
             const land = box2(sl - ss * pad, sh + ss * pad, t0, t1), q = box2(sl, sh, t0, t1);
             if (nearDoor(q, 1.15) || !inside([land[0] + 0.04, land[1] + 0.04, land[2] - 0.04, land[3] - 0.04])) continue;
             let blocked = false;
-            if (other) for (let s = sl - ss * 0.8; (sh - s) * ss >= -0.81 && !blocked; s += ss * 0.4) {
+            if (other) for (let s = sl - ss * 1.2; (sh - s) * ss >= -1.21 && !blocked; s += ss * 0.4) {
               for (const w of [t0 - st * 0.2, (t0 + t1) / 2, t1 + st * 0.2]) if (other(id, ...toXZ(o, ...M(s, w)))) blocked = true;
             }
             let pen = off + shift * 0.1 + (al ? 0 : 0.6) + t * 0.01 + (blocked ? 100 : 0);
@@ -489,7 +512,7 @@ function furnish(id, o, inner, doors, wins, floors, fh, block, hall = false, ind
   if (block) {
     // The flights alternate lanes. Their side walls end at the last tread:
     // both landings open out onto the floor, including the one over the entrance.
-    const hr = runB(fh) / 2, hw = CAGE_W / 2 - 0.03, need = 2 * (hr + LANDING), W = CAGE_W + 0.06, f0 = hall ? 1 : 0, big = floors <= 2;
+    const hw = CAGE_W / 2 - 0.03, need = runB(fh) + 2 * LANDING, W = CAGE_W + 0.06, f0 = hall ? 1 : 0, big = floors <= 2;
     const cd = floors > 1 ? doors.map((d, di) => { if (d.cv === false) return null; const [du, dv] = toUV(o, d.x, d.z), sd = dv > 0 ? 1 : -1, [vn, vfar] = d.cv || [sd * b, -sd * b]; return { d, di, du, sd, vn, vfar }; }).filter(Boolean) : [];
     // Shallow blocks and irregular wings have a single row of large rooms. Only
     // divide a deep floor lengthwise where both rows still have usable depth.
@@ -510,6 +533,7 @@ function furnish(id, o, inner, doors, wins, floors, fh, block, hall = false, ind
     if (cor && !spine) taken.push([-a, cor[0] - 0.1, a, cor[1] + 0.1]);
     for (const c of cd) {
       const { d, di, du, sd, vn, vfar } = c, depth = Math.abs(vfar - vn);
+      const hr = flightRun(fh, depth) / 2;
       let vf = depth < need + 4.5 ? vfar : vn - sd * need;
       if (cor && !spine && reach(c, cor) <= depth) vf = sd > 0 ? cor[1] : cor[0];
       d.cv = [vn, vf];

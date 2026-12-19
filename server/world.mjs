@@ -32,9 +32,18 @@ function pip(x, z, r) { let c = false; for (let i = 0, j = r.length - 2; i < r.l
 // a ring of the data: deltas in decimetres → absolute metres (src/core/util.js dec)
 function dec(a) { const o = new Float32Array(a.length); let x = 0, z = 0; for (let i = 0; i + 1 < a.length; i += 2) { x += a[i]; z += a[i + 1]; o[i] = x / 10; o[i + 1] = z / 10; } return o; }
 
-export function loadWorld() {
-  const t0 = Date.now(), cs = read('citydata.js'), C = JSON.parse(cs.slice(cs.indexOf('=') + 1).replace(/;\s*$/, ''));
+const glob = (f, k) => { try { const s = read(f); return JSON.parse(s.slice(s.indexOf('window.' + k + ' = ') + k.length + 10).replace(/;\s*$/, '')); } catch (e) { console.log(`world: no ${f} (${e.message})`); return null; } };
+// Also used by the clearance tests, without the terrain and navigation grids.
+export function loadBuildingPlans() {
+  const cs = read('citydata.js'), C = JSON.parse(cs.slice(cs.indexOf('=') + 1).replace(/;\s*$/, ''));
   C.b = buildingRecords(C.b);
+  const obstacles = yardObstacles(glob('gardens.js', 'GARDENS'), glob('fences.js', 'FENCES'), glob('yards.js', 'YARDS'));
+  const fp = footprints(C.b, dec), halls = warehousePlans(C.b, dec, footprintHoles, fp), homes = housePlans(C.b, dec, footprintHoles, darbaOf, fp, obstacles);
+  return { C, obstacles, halls, homes };
+}
+
+export function loadWorld() {
+  const t0 = Date.now(), { C, obstacles, halls, homes } = loadBuildingPlans();
   const B = [], byId = [], grid = new Map(); let nHoles = 0;
   for (let id = 0; id < C.b.length; id++) {
     const rec = C.b[id], rings = rec.slice(7).filter(r => r && r.length >= 6).map(dec); if (!rings.length) continue;
@@ -69,9 +78,6 @@ export function loadWorld() {
   // line of a route must not cross (wallCross: the walls are thinner than the samples of a line)
   // the homes (src/buildings/houses.mjs) the same way: their floor on the plinth over the level the house stands at
   // (the page's: the upper side of its outline, at most 2.5 m over its lowest point), their windows and storeys open
-  const glob = (f, k) => { try { const s = read(f); return JSON.parse(s.slice(s.indexOf('window.' + k + ' = ') + k.length + 10).replace(/;\s*$/, '')); } catch (e) { console.log(`world: no ${f} (${e.message})`); return null; } };
-  const obstacles = yardObstacles(glob('gardens.js', 'GARDENS'), glob('fences.js', 'FENCES'), glob('yards.js', 'YARDS'));
-  const fp = footprints(C.b, dec), halls = warehousePlans(C.b, dec, footprintHoles, fp), homes = housePlans(C.b, dec, footprintHoles, darbaOf, fp, obstacles);
   const plans = new Map([...halls, ...homes]), hallSegs = new SegGrid(20), navDoors = [], hallGrid = new Map();
   for (const [id, p] of plans) {
     const b = byId[id]; if (!b) continue; let cx = 0, cz = 0; const n = p.inner.length >> 1; for (let i = 0; i < n; i++) { cx += p.inner[2 * i] / n; cz += p.inner[2 * i + 1] / n; }
