@@ -302,6 +302,9 @@ function housePlans(B, dec, holesOf, rowOf = null, fp = footprints(B, dec), obst
       return false;
     };
     const tryDoor = (e, k, fallback = false) => {
+      // The bank here drops 10 m across a single-storey hall. Only the
+      // uphill frontage has ground at the floor level.
+      if (id === 26961 && rec[7][0] === 21758 && rec[7][1] === -8632 && (e.i < 28 || e.i > 31)) return false;
       const g = gateOf(e, k), cw = e.L / e.cnt, s = (k + 0.5) * cw, W = g ? g.w : Math.min(DOOR.w, 2 * Math.min(s, e.L - s) - 1.1);
       if (W < 1.15) return false;
       const x = e.x1 + e.tx * s, z = e.z1 + e.tz * s;

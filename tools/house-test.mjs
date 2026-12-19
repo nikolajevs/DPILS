@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { loadBuildingPlans } from '../server/world.mjs';
 import { SegGrid } from '../src/core/seg-grid.mjs';
 import { CAGE_W, houseBarriers, houseOpen } from '../src/buildings/houses.mjs';
-import { hallWalls, pip } from '../src/buildings/warehouses.mjs';
+import { floorLevel, hallWalls, pip } from '../src/buildings/warehouses.mjs';
 
 // At a grid boundary near() can return the same wall twice. A correction at a
 // corner must neither multiply the previous push nor move along the other wall.
@@ -16,6 +16,13 @@ assert.ok(Math.hypot(body.x - 0.45, body.z - 0.51) < 1e-6);
 
 const { homes } = loadBuildingPlans();
 assert.ok(homes.size > 6000);
+const hill = homes.get(26961);
+if (hill) {
+  const ground = (x, z) => z > -850 ? 40 : 30;
+  const fa = floorLevel(hill, 32.5, ground);
+  assert.ok(fa >= 40 && hill.doors.every(d => fa - ground(d.x, d.z) < 1));
+  assert.ok(houseOpen(hill, fa, fa - hill.yb).top > fa + 2.1);
+}
 let doors = 0, openings = 0, flights = 0;
 for (const p of homes.values()) {
   const walls = new SegGrid(6), top = [], bottom = [];
@@ -35,7 +42,8 @@ for (const p of homes.values()) {
   const wh = houseOpen(p, 0, -p.yb);
   assert.ok(p.doors.length, `house ${p.id} has no entrance`);
   assert.ok(p.block || p.rooms.length <= 2, `too many rooms in home ${p.id}`);
-  if (!p.indus && !p.shop) assert.ok(!wh.props.some(q => q.kind === 5), `furniture in ${p.id}`);
+  assert.ok(p.furn.every(f => (p.indus || p.shop) && f.y0 === 0 && f.kind === 7), `furniture in ${p.id}`);
+  assert.ok(!wh.pf.slice(1).some(f => f.some(q => q.kind === 5)), `furniture upstairs in ${p.id}`);
   for (const d of p.doors) {
     for (const a of [-0.35, 0, 0.4, 0.85, 1.15]) {
       assert.ok(free(d.x - d.nx * a, d.z - d.nz * a, (d.lo ?? p.yb) - p.yb), `blocked entrance in ${p.id}`);
