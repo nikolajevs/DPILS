@@ -3,7 +3,7 @@
    or two storeys of the data (styles 0–5: plaster, brick, silicate brick, panels, modern, timber), not a shed, simple
    enough, is not a solid box but a home: walls WALL_T thick, a front door (a back door in a bigger house), the windows
    of its facade open where the facade atlas draws glass, a floor at the top of its plinth, a slab between the storeys
-   with a flight of stairs up through it, partitions with doorways into rooms, and furniture for cover.
+   with a flight of stairs up through it and partitions with wide doorways into rooms.
 
    The windows: the facade shader draws the panes of a bay from the mask of the atlas (src/render/textures.js) in the
    cell its hashes pick (src/render/materials.js); cellCol below is the same choice and WIN the glass of each cell of
@@ -266,7 +266,7 @@ function housePlans(B, dec, holesOf, rowOf = null, fp = footprints(B, dec)) {
       const g = glass(e, k, f); if (!g || g.s0 < 0.45 || g.s1 > e.L - 0.45 || g.y1 - g.y0 < 0.5 || g.s1 - g.s0 < 0.35 || g.y1 > h - 0.25) continue;
       wins.push({ edge: e.i, x1: e.x1, z1: e.z1, tx: e.tx, tz: e.tz, nx: e.nx, nz: e.nz, ...g, ck: k, cf: f });   // ck, cf: its cell of the facade (house-draw.js lights the room as the shader lights the pane)
     }
-    const o = ob, { flights, holes, rails, parts, furn, rooms, cages, cor } = furnish(id, o, inner, doors, wins, floors, fh, yb, block, (big && shopB) || (block && indus), indus);
+    const o = ob, { flights, holes, rails, parts, furn, rooms, cages, cor } = furnish(id, o, inner, doors, wins, floors, fh, block, (big && shopB) || (block && indus), indus);
     if (block && flights.some(f => { for (let i = 0; i < 8; i += 2) { const x = f.ring[i] + (f.cx - f.ring[i]) * 0.02, z = f.ring[i + 1] + (f.cz - f.ring[i + 1]) * 0.02; if (!pip(x, z, inner)) return true; } return false; })) continue;   // a flight out of a notch of the outline
     plans.set(id, { id, house: true, block, big, indus, shop: big && shopB, outer, inner, h, row, arow, yb, fh, floors, ceil: floors * fh - 0.2, slab: SLAB, doors, wins, flights, holes, rails, parts, furn, rooms, cages, cor, o });
   }
@@ -312,7 +312,7 @@ function seriesPlan(id, ring, so, type, fl, opt = {}) {
   for (const su of [-1, 1]) { const e = edgeOf(ux * su, uz * su), at = t => P(su, t), w = 1.2 * b / 6;
     for (let f = 0; f < fl; f++) SP.end.forEach(([fr], j) => { const t = -1 + 2 * fr; win(e, at(t - w / (2 * b)), at(t + w / (2 * b)), yb + f * fh + 0.85, yb + f * fh + 2.3, 0, f, (j + 1) % 16); }); }
   const o = { cx: so.cx, cz: so.cz, ux, uz, a: a - WALL_T, b: b - WALL_T, fill: 1 };
-  const { flights, holes, rails, parts, furn, rooms, cages, cor } = furnish(id, o, inner, doors, wins, fl, fh, yb, true, false, false, true);
+  const { flights, holes, rails, parts, furn, rooms, cages, cor } = furnish(id, o, inner, doors, wins, fl, fh, true, false, false, true);
   // the steps inside each door from the porch up to the floor: a flight walked in (entry), in a pit of the ground floor
   for (const d of doors) {
     const n = Math.max(1, Math.round((yb - hp) / 0.17)), D = n * 0.28, cx = d.x - d.nx * (WALL_T + D / 2), cz = d.z - d.nz * (WALL_T + D / 2);
@@ -323,18 +323,16 @@ function seriesPlan(id, ring, so, type, fl, opt = {}) {
 }
 
 /* The inside of a house or a block in the frame o of its room (u along its long side, half a; v across, half b): the
-   stairs, the holes of the slabs, the rails, the partitions storey by storey, the rooms between them and the furniture
-   of each room. hall: the ground floor is one hall (a shop, a workshop), ser: a standard block of flats */
-function furnish(id, o, inner, doors, wins, floors, fh, yb, block, hall = false, indus = false, ser = false) {
+   stairs, the holes of the slabs, the rails, the partitions storey by storey and the rooms between them.
+   hall: the ground floor is one hall (a shop, a workshop), ser: a standard block of flats */
+function furnish(id, o, inner, doors, wins, floors, fh, block, hall = false, indus = false, ser = false) {
   const a = o.a, b = o.b, R = k => prnd(id, 60 + k);
-  let rk = 0; const rr = () => R(1000 + rk++);   // a fresh number each call: the same sequence on the page and the server
   const doorUV = doors.map(d => toUV(o, d.x - d.nx * (WALL_T + 0.6), d.z - d.nz * (WALL_T + 0.6)));
   const inside = q => [[q[0], q[1]], [q[2], q[1]], [q[2], q[3]], [q[0], q[3]]].every(([u, v]) => { const [x, z] = toXZ(o, u, v); return pip(x, z, inner); });
   const nearDoor = (q, m) => doorUV.some(([u, v]) => u > q[0] - m && u < q[2] + m && v > q[1] - m && v < q[3] + m);
-  // the windows in the frame: their ends p, q (on the outer face), the storey, the sill over its floor; on a long side
-  // (lng, side ±1) or on an end
-  const wuv = wins.map(w => { const p = toUV(o, w.x1 + w.tx * w.s0, w.z1 + w.tz * w.s0), q = toUV(o, w.x1 + w.tx * w.s1, w.z1 + w.tz * w.s1), f = Math.max(0, Math.floor((w.y0 - yb) / fh + 0.01)), al = Math.abs(w.tx * o.ux + w.tz * o.uz);
-    return { p, q, f, sill: w.y0 - yb - f * fh, lng: al > 0.9, end: al < 0.1, side: p[1] + q[1] > 0 ? 1 : -1, eu: p[0] + q[0] > 0 ? 1 : -1 }; });
+  // Window ends in the floor frame, on a long side or on an end.
+  const wuv = wins.map(w => { const p = toUV(o, w.x1 + w.tx * w.s0, w.z1 + w.tz * w.s0), q = toUV(o, w.x1 + w.tx * w.s1, w.z1 + w.tz * w.s1), al = Math.abs(w.tx * o.ux + w.tz * o.uz);
+    return { p, q, lng: al > 0.9, end: al < 0.1, side: p[1] + q[1] > 0 ? 1 : -1, eu: p[0] + q[0] > 0 ? 1 : -1 }; });
   const wu = wuv.filter(w => w.lng).map(w => [Math.min(w.p[0], w.q[0]) - 0.2, Math.max(w.p[0], w.q[0]) + 0.2, w.side]);
   const wv = wuv.filter(w => w.end).map(w => [Math.min(w.p[1], w.q[1]) - 0.2, Math.max(w.p[1], w.q[1]) + 0.2]);
   // a wall never meets a window: it moves along to the nearest pier between them (and off the spans bad)
@@ -384,7 +382,7 @@ function furnish(id, o, inner, doors, wins, floors, fh, yb, block, hall = false,
   const wall = (u0, v0, u1, v1, dc, f0 = 0, cg = false) => walls.push({ u0, v0, u1, v1, dc, f0, cg });
   const flights = [], holes = [], rails = [], cages = [], rooms = [];   // rooms: {q: [u0, v0, u1, v1], f0, use}
   for (let j = 0; j < floors; j++) holes.push([]);
-  const taken = [];   // what no furniture stands on: the stairs, the cages, the corridor, the doorways
+  const taken = [];   // keep racks clear of the stairs, landings, corridor and doorways
   let cor = null;   // the corridor along a block [v0, v1], or the line of the wall along its middle [s, s]
   if (block) {
     // The flights alternate lanes. Their side walls end at the last tread:
@@ -504,62 +502,17 @@ function furnish(id, o, inner, doors, wins, floors, fh, yb, block, hall = false,
     taken.push(along ? [w.u0 - 0.06, S0, w.u0 + 0.06, S1] : [S0, w.v0 - 0.06, S1, w.v0 + 0.06]);
   }
   if (ST) taken.push([ST.land[0] - 1, ST.land[1] - 1, ST.land[2] + 1, ST.land[3] + 1]);
-  /* the furniture, room by room, against its walls: what a room holds by its use and size (a living room, a kitchen, a
-     bedroom of a home or a flat; an office; the office of a works; the hall of a shop or a works). KINDS: [kind, half
-     length, half depth, height]: 0 a sofa, 1 a table, 2 a kitchen cupboard, 3 a chest, 4 a bed, 5 a desk, 6 a wardrobe,
-     7 shelves, 8 crates, 9 a bath, 10 a basin, 11 a toilet. A thing taller than a sill never stands before a window */
-  const furn = [], KINDS = [[0, 1.0, 0.45, 0.82], [1, 0.7, 0.42, 0.76], [2, 1.2, 0.3, 0.9], [3, 0.5, 0.25, 0.85], [4, 1.0, 0.75, 0.55], [5, 0.6, 0.3, 0.76], [6, 0.6, 0.3, 1.95], [7, 1.6, 0.3, 1.6], [8, 0.6, 0.6, 1.3], [9, 0.75, 0.36, 0.58], [10, 0.25, 0.22, 0.85], [11, 0.2, 0.3, 0.42]];
-  const near = (w, q, m) => { for (let t = 0; t <= 1.001; t += 0.25) { const u = w.p[0] + (w.q[0] - w.p[0]) * t, v = w.p[1] + (w.q[1] - w.p[1]) * t; if (u > q[0] - m && u < q[2] + m && v > q[1] - m && v < q[3] + m) return true; } return false; };
-  // mode: 'w' its back to a wall, 'h' a bed, its head to a wall, 'f' free in the middle of the room
-  const put = (r, kind, f, mode, tk, pl, wr) => {
-    const K = KINDS[kind], ha = K[1], hb = K[2], rw = r[2] - r[0], rd = r[3] - r[1];
-    for (let t = 0; t < 6; t++) {
-      let u, v, axU = true, side = 0, head = 0;
-      if (mode === 'f') { if (rw < 2 * ha + 1.8 || rd < 2 * hb + 1.8) return false; u = (r[0] + r[2]) / 2 + (rr() - 0.5) * (rw - 2 * ha - 1.8); v = (r[1] + r[3]) / 2 + (rr() - 0.5) * (rd - 2 * hb - 1.8); }
-      else {
-        const s = Math.floor(rr() * 4), along = s < 2, len = along ? rw : rd, L = mode === 'h' ? 2 * hb : 2 * ha, D = (mode === 'h' ? 2 * ha : 2 * hb) / 2 + 0.1;
-        if (len < L + 0.3) continue;
-        const m = (along ? r[0] : r[1]) + L / 2 + 0.12 + rr() * (len - L - 0.24);
-        if (s === 0) { u = m; v = r[1] + D; } else if (s === 1) { u = m; v = r[3] - D; } else if (s === 2) { v = m; u = r[0] + D; } else { v = m; u = r[2] - D; }
-        axU = mode === 'h' ? !along : along;
-        if (mode === 'h') head = s === 0 || s === 2 ? -1 : 1; else side = s === 0 || s === 3 ? -1 : 1;
-      }
-      const q = axU ? [u - ha, v - hb, u + ha, v + hb] : [u - hb, v - ha, u + hb, v + ha];
-      if (q[0] < r[0] || q[2] > r[2] || q[1] < r[1] || q[3] > r[3] || nearDoor(q, 1.1)) continue;
-      if (tk.some(z => overlap(q, z, 0.25)) || pl.some(z => overlap(q, z, 0.3))) continue;
-      if (K[3] > 1.0 && wr.some(w => w.f === f && w.sill < K[3] && near(w, q, WALL_T + 0.35))) continue;   // a wardrobe never before a window
-      if (!inside(q)) continue;
-      pl.push(q); const [cx, cz] = toXZ(o, u, v);
-      furn.push({ cx, cz, ux: axU ? o.ux : -o.uz, uz: axU ? o.uz : o.ux, ha, hb, y0: f * fh, ht: K[3], kind, side, head });
-      return true;
-    }
-    return false;
-  };
-  const shelves = [];
-  // a shop, a works: rows of shelves across the hall of its ground floor (kind 7), cover from one aisle to the next
+  // Room use controls the finishes and lights only. No household props in the
+  // drawing or in the shared collision and shooting plan.
+  const homes = rooms.filter(r => r.use === 'home').sort((p, q) => (q.q[2] - q.q[0]) - (p.q[2] - p.q[0]));
+  for (const [i, r] of homes.entries()) r.kd = [i ? 'kitchen' : 'living', 'bed'];
+  const furn = [];
+  // Fixed shelving in the ground-floor halls of shops and workshops.
   if (hall) for (let v = -b + 2.6, r = 0; v <= b - 2.6; v += 3.6, r++) for (let u = -a + 2 + R(100 + r) * 1.2; u + 3.2 <= a - 1.5; u += 4.8) {
-    const q = [u, v - 0.3, u + 3.2, v + 0.3]; if (!inside(q) || nearDoor(q, 2.2) || taken.some(z => overlap(q, z, 0.6))) continue;
-    shelves.push(q); const [cx, cz] = toXZ(o, u + 1.6, v); furn.push({ cx, cz, ux: o.ux, uz: o.uz, ha: 1.6, hb: 0.3, y0: 0, ht: 1.6, kind: 7, side: 0 });
-  }
-  const homeUp = floors > 1 && !block;
-  for (let f = 0; f < floors; f++) {
-    const rs = rooms.filter(r => f >= r.f0 && f < (r.f1 || floors)).sort((p, q) => (q.q[2] - q.q[0]) * (q.q[3] - q.q[1]) - (p.q[2] - p.q[0]) * (p.q[3] - p.q[1]));
-    rs.forEach((r, i) => {
-      const q = r.q, A = (q[2] - q[0]) * (q[3] - q[1]); let set;
-      if (r.use === 'hall') set = indus ? [[1, 'w'], [8, 'w'], [3, 'w'], [8, 'w'], [1, 'w'], [8, 'w']] : [[1, 'w'], [2, 'w'], [3, 'w'], [5, 'w']];
-      else if (r.use === 'works') set = [[5, 'w'], [3, 'w'], [8, 'w'], [5, 'w']];
-      else if (r.use === 'office') set = A > 40 ? [[1, 'f'], [5, 'w'], [3, 'w'], [5, 'w']] : [[5, 'w'], [3, 'w']];
-      else {   // a home: a living room, a kitchen, bedrooms; a single room holds a bit of each
-        const kind = r.use === 'kitchen' ? 'kitchen' : r.use === 'flat' ? (q[2] - q[0] < 2.4 || q[3] - q[1] < 2.4 ? 'hall' : A < 11 ? 'kitchen' : rr() < 0.55 ? 'living' : 'bed')
-          : rs.length === 1 ? (homeUp && f > 0 ? 'bed' : 'one') : homeUp && f > 0 ? (i === 2 ? 'study' : 'bed') : i === 0 ? 'living' : i === 1 ? 'kitchen' : 'bed';
-        set = { living: [[0, 'w'], [1, 'f'], [3, 'w']], kitchen: [[2, 'w'], [1, 'f']], bed: [[3, 'w'], [5, 'w']], hall: [], study: [[5, 'w'], [3, 'w']], one: [[0, 'w'], [2, 'w'], [1, 'f']] }[kind];
-        (r.kd ||= [])[f] = kind;   // what the room is on this storey (house-draw.js: its walls, its floor, its lamp)
-      }
-      const n = r.use === 'hall' ? Math.min(set.length * 3, Math.round(A / 25)) : Math.min(set.length, r.use === 'flat' || r.use === 'kitchen' || r.use === 'home' ? 2 : A > 40 ? 4 : 2, Math.max(1, Math.round(A / 10)));
-      // what stands in this room, the windows of its walls
-      const tk = taken.filter(z => overlap(q, z, 0.3)), pl = r.use === 'hall' ? shelves.slice() : [], wr = wuv.filter(w => w.f === f && near(w, q, WALL_T + 0.5));
-      for (let k = 0; k < n; k++) put(q, set[k % set.length][0], f, set[k % set.length][1], tk, pl, wr);
-    });
+    const q = [u, v - 0.3, u + 3.2, v + 0.3];
+    if (!inside(q) || nearDoor(q, 2.2) || taken.some(z => overlap(q, z, 0.6))) continue;
+    const [cx, cz] = toXZ(o, u + 1.6, v);
+    furn.push({ cx, cz, ux: o.ux, uz: o.uz, ha: 1.6, hb: 0.3, y0: 0, ht: 1.6, kind: 7 });
   }
   // the hole of the stairs in the slab, the rail round it upstairs (not at its head, where the flight comes up)
   if (stair) {

@@ -8,8 +8,8 @@ import { CAGE_W, LANDING, h12 } from './houses.mjs';
    The plan (src/buildings/houses.mjs) gives the rooms of each storey ({q: a rect of its frame o, f0, use, kd: what it is
    on each storey}), the stair cages and the bathrooms; here each becomes a region of its storey with what it is made of
    (the wallpaper and the parquet of a living room or a bedroom, the oil paint and the linoleum of a kitchen, the tiles of
-   a bathroom, the paint and the quarry tiles of a cage, the paint of an office), its lamp (over its middle or its dining
-   table, under the ceiling) and its light: the window it is seen by from the street — the share of the sky it lets in,
+   a bathroom, the paint and the quarry tiles of a cage, the paint of an office), its ceiling lamp and its light:
+   the window it is seen by from the street — the share of the sky it lets in,
    and at night whether the lamp is on, by the same hash the facade lights that pane with (materials.js facades,
    series.js), so a room is lit or dark as its window farther off. Every vertex drawn takes its region's values
    (src/core/geometry.js GB ext: aLamp, aRm, aRm2), the shader 'inside' of src/render/materials.js does the rest. */
@@ -110,10 +110,6 @@ function roomsOf(plan, fy, fa, seed) {
     let [lx, lz] = cm ? toXZ(cm[0], cm[1]) : toXZ((vis[0] + vis[2]) / 2, (vis[1] + vis[3]) / 2), fix = 'plaf';
     const k = r.kind;
     if (k === 'cage') { const c = r.src, sg = Math.sign(c.vf - c.vn) || 1; [lx, lz] = c.lp || toXZ(c.du, c.vf - sg * LANDING * 0.5); }
-    else if (k !== 'bath') {   // over its dining table, if it has one
-      const t = plan.furn.find(p => p.kind === 1 && !p.side && Math.abs(p.y0 - f * fh) < 0.1 && (() => { const [u, v] = toUV(p.cx, p.cz); return u > vis[0] && u < vis[2] && v > vis[1] && v < vis[3]; })());
-      if (t && !plan.indus) { lx = t.cx; lz = t.cz; }
-    }
     if (k === 'living' || k === 'bed' || k === 'study' || k === 'one') { r.wall = [S.paper, pick(PAPER, key)]; r.floor = [S.parq, pick(PARQ, key + 1)]; fix = 'pend'; }
     else if (k === 'hall') { r.wall = [S.paper, pick(PAPER, key)]; r.floor = [S.lino, pick(LINO, key + 1)]; }
     else if (k === 'kitchen') { r.wall = [S.paint, pick(KPAINT, key)]; r.floor = [S.lino, pick(LINO, key + 1)]; fix = 'pend'; }
