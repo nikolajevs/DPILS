@@ -206,6 +206,7 @@ function carClear() {
   engineStop(CAR.eng); CAR.eng = null;
   hud.hidden = true; tip.hidden = true; document.body.classList.remove('driving', 'carnear');
 }
+const carOwned = () => !!CAR.kind;   // a car of the garage waits by him at his spawn (spawn-spot.js: he comes up on the asphalt)
 // the player came up (the first spawn or a respawn): the car waits beside him, unless it already stands near
 function carSpawned() {
   if (CAR.me) leaveSeat();
@@ -953,4 +954,4 @@ function carTick(dt) {
 // tools (tools/road-swarm-page.mjs), which drives many cars over the city with this very physics
 const carEnv = () => ({ ground: carGround, road: tyrePaved, collide: carCollide, blocked: inHouse });
 const carNow = () => CAR.me;   // the driven car, for the tools
-export { carEnv, carNow, carInit, carHello, carKnock, carMsg, carGone, carSnap, carCorrect, carDied, carClear, carSpawned, carUse, carView, carDrive, carCam, carState, carTick, driving, carHidden };
+export { carEnv, carNow, carInit, carHello, carKnock, carMsg, carGone, carSnap, carCorrect, carDied, carClear, carSpawned, carOwned, carUse, carView, carDrive, carCam, carState, carTick, driving, carHidden };

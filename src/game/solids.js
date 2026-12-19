@@ -28,7 +28,7 @@ function trunkGrid(t) {
   t.grid = g; t.gridN = l.length; return g;
 }
 // every trunk within r of x, z: fn(tx, tz, radius)
-function trunksNear(x, z, r, fn) {
+export function trunksNear(x, z, r, fn) {
   for (let i = Math.floor((x - r) / TTILE); i <= Math.floor((x + r) / TTILE); i++) for (let j = Math.floor((z - r) / TTILE); j <= Math.floor((z + r) / TTILE); j++) {
     const t = treeTiles.get(tileKey(i, j)); if (!t) continue;
     const g = trunkGrid(t);
