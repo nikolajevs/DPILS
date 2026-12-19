@@ -3,7 +3,7 @@ import { edgeN, hb, rnd, sh } from '../core/util.js';
 import { STATE } from '../core/state.js';
 import { COL } from '../world/data.js';
 import { flatPlain } from './walls.js';
-import { wallBottomSet, wallTopSet } from './roofs.js';
+import { wallBottomSet, wallSegment, wallTopSet } from './roofs.js';
 import { WALL_T } from './warehouses.mjs';
 import { houseOpen } from './houses.mjs';
 import { floorAdd } from './wh-floor.js';
@@ -117,6 +117,12 @@ function houseBody(plan, G, gb, b, fa, B, seed) {
   // the doors: the reveals, the threshold, the leaf open into the room, the steps up from the ground outside
   for (const d of plan.doors) {
     const W = d.w / 2, top = fy + d.ht, P = (s, v, y) => [d.x + d.tx * s + d.nx * v, y, d.z + d.tz * s + d.nz * v];
+    // hallWalls leaves the entrance open in both faces. Close it again above the
+    // ground floor, including the landing windows directly over a block's porch.
+    if (!LOOK && plan.floors > 1) for (const v of [0, -WALL_T]) {
+      const [x0, , z0] = P(-W, v, 0), [x1, , z1] = P(W, v, 0);
+      wallSegment(x0, z0, x1, z1, 0, fa + plan.ceil, fa + fh - plan.slab);
+    }
     use(0, d.x - d.nx * (WALL_T + 0.5), d.z - d.nz * (WALL_T + 0.5), 'plain');
     if (d.lo != null) {   // the door of a standard block over its porch (series.js serEntrance): the threshold, the steps inside (flights)
       reveal(d.x, d.z, d.tx, d.tz, d.nx, d.nz, -W, W, d.lo, top, null);
@@ -174,11 +180,14 @@ function houseBody(plan, G, gb, b, fa, B, seed) {
       const vx = -s.uz * e * s.hb, vz = s.ux * e * s.hb, Q = (u, y) => [s.cx + s.ux * u + vx, y, s.cz + s.uz * u + vz];
       const r = use(0, s.cx, s.cz, 'wall'); polyA(B, [Q(-s.ha, y0), Q(s.ha, y0), Q(s.ha, fy), Q(-s.ha, fy)], r ? r.wall[1] : wallC(0), -vx, 0, -vz);
     }
-    // the side open to the room on the ground floor: a wall of COL as high as the first steps (a body walks up the
-    // flight from its foot); upstairs the rail between the lanes stands there
-    if (s.open && !LOOK) { const o = s.open, c0 = COL.s.length / 6; COL.add(o[0], o[1], o[2], o[3], 0, 0); wallTopSet(c0, c0 + 1, fa + s.y0 + 0.35); }
-    // its head seen from the storey under it: a face a storey high, a wall (the body is not lifted up it from behind)
-    if (!s.entry && !LOOK) { const hx = s.cx + s.ux * s.ha, hz = s.cz + s.uz * s.ha, c1 = COL.s.length / 6; COL.add(hx - s.uz * s.hb, hz + s.ux * s.hb, hx + s.uz * s.hb, hz - s.ux * s.hb, 0, 0); wallTopSet(c1, c1 + 1, fa + s.y1 - 0.3); if (s.y0 > 0.3) wallBottomSet(c1, fa + s.y0); }
+    // Keep a body on the flight between the low steps and the first rail.
+    if (s.open && !LOOK) wallSegment(...s.open, 0, fa + s.y1);
+    // Seen from behind, the tall end is solid. Leave the last step clear for a
+    // walker whose centre is still one body radius short of the landing.
+    if (!s.entry && !LOOK) {
+      const hx = s.cx + s.ux * s.ha, hz = s.cz + s.uz * s.ha;
+      wallSegment(hx - s.uz * s.hb, hz + s.ux * s.hb, hx + s.uz * s.hb, hz - s.ux * s.hb, 0, fa + s.y1 - 0.5, fa + s.y0);
+    }
   }
   for (const { r, y } of plan.rails) {
     const L = Math.hypot(r[2] - r[0], r[3] - r[1]); if (L < 0.2) continue; const ux = (r[2] - r[0]) / L, uz = (r[3] - r[1]) / L, yr = fy + y;

@@ -49,12 +49,9 @@ function freeSpot(x, z) {
 // (src/buildings/roofs.js wallTop) — on a roof, or jumping over its parapet, the walls of the house below are no wall
 function collide(feet, alt = feet) {
   const high = alt - terrainH(P.x, P.z) > 2.5;   // up on a roof the cars in the street below do not push
-  for (let it = 0; it < 2; it++) { const low = upLow(P.x, P.z, feet), rlow = rbLow(P.x, P.z, feet); COL.near(P.x, P.z, 0.45, (id, d, px, pz) => {
+  for (let it = 0; it < 2; it++) { const low = upLow(P.x, P.z, feet), rlow = rbLow(P.x, P.z, feet); COL.pushOut(P, 0.45, (id, px, pz) => {
     const tg = COL.s[id * 6 + 5]; if (tg === 1 && (low || P.wade > 0) || tg === 2 && !low || tg === 3 && !rlow || tg === POLE_DOWN) return;   // tag 1: the rails of the deck of Vienības, not for one under it (in the river too); tag 3: the walls under the ends of the railway bridge; a knocked pole lies on the ground (src/world/poles.js)
-    if (!archWallBlocks(tg, px, pz, alt)) return;
-    if (alt >= wallTop(id) - 0.05) return;
-    if (alt + 1.9 <= wallBottom(id)) return;   // the parapet of a bridge overhead
-    const Rr = 0.45 + COL.s[id * 6 + 4]; if (d >= Rr || d < 1e-5) return; const k = (Rr - d) / d; P.x += (P.x - px) * k; P.z += (P.z - pz) * k;
+    return archWallBlocks(tg, px, pz, alt) && alt < wallTop(id) - 0.05 && alt + 1.9 > wallBottom(id);
   }); if (!high) { parkedPush(P); staticCarPush(P); } vehPush(P, alt); trunkPush(P, alt); }   // and the cars parked at this time of day and the standing ones, the players' cars (veh-col.js), the tree trunks (solids.js)
 }
 // the ground under the body: the walk's own (sidewalks, steps, decks, ramparts — walkLift, prev the ground it stood on)
@@ -142,6 +139,7 @@ function step(dt) {
   if (P.lad) { climb(dt, wx, wz, run); return; }   // on a fire ladder (or going over its parapet)
   if (P.ladCool <= 0 && l > 0.01) { const alt = P.y - P.eye, G = ladderGrab(P.x, P.z, alt, wx, wz); if (G) { grab(G, alt); climb(dt, wx, wz, run); return; } }
   const alt0 = P.y - P.eye;   // the feet now, absolute: over the ground by P.up in a flight
+  let support = alt0 - P.up;
   {
     let sp = (P.crouch ? JUMP.crouchSpeed : run ? 11 : 6) * (P.speedMul || 1);   // 6 m/s by default: a brisk jog, the run clip plays at its own rate; Shift is the sprint
     if (P.swim) sp = (run ? SWIM.fast : SWIM.speed) * (P.speedMul || 1);   // the stroke; Shift the crawl
@@ -154,7 +152,7 @@ function step(dt) {
     if (!air && l <= 0.01 && Math.hypot(P.vx, P.vz) < 0.05) P.vx = P.vz = 0;
     let dx = P.vx * dt, dz = P.vz * dt;
     if (dx || dz) {
-      let feet = P.y - P.eye - P.up;   // where the feet stood at the last frame
+      let feet = support;
       const n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.3)); dx /= n; dz /= n;
       for (let i = 0; i < n; i++) {
         const ox = P.x, oz = P.z, alt = air ? alt0 : feet; P.x += dx; P.z += dz; collide(feet, alt);
@@ -162,12 +160,13 @@ function step(dt) {
         if (!air && gNew - feet > stepUp(feet)) { P.x = ox; P.z = oz; P.vx = P.vz = 0; break; }   // a rise too tall to step: a wall
         feet = gNew;   // a kerb or a tread: the feet follow the slab up
       }
+      if (!air) support = feet;
     }
     P.walked += Math.hypot(P.vx, P.vz) * dt;
   }
   if (P.kx || P.kz) {   // the blast knockback: a decaying slide with the same collisions as the walk, even when standing still
     let dx = P.kx * dt, dz = P.kz * dt;
-    let feet = P.y - P.eye - P.up; const n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.3)); dx /= n; dz /= n;
+    let feet = support; const n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.3)); dx /= n; dz /= n;
     const air = !P.swim && (P.up > 0.001 || P.vy > 0);
     for (let i = 0; i < n; i++) {
       const ox = P.x, oz = P.z, alt = air ? alt0 : feet; P.x += dx; P.z += dz; collide(feet, alt);
@@ -175,12 +174,15 @@ function step(dt) {
       if (!air && gNew - feet > stepUp(feet)) { P.x = ox; P.z = oz; P.kx = P.kz = 0; break; }
       feet = gNew;
     }
+    if (!air) support = feet;
     const kd = Math.exp(-5 * dt); P.kx *= kd; P.kz *= kd;
     if (Math.hypot(P.kx, P.kz) < 0.05) P.kx = P.kz = 0;
   }
   P.x = Math.max(-HX, Math.min(HX, P.x)); P.z = Math.max(-HY, Math.min(HY, P.z));
   const ground = P.y - P.eye - P.up;   // the ground under the feet at the last frame (walkLift uses it to tell bridges from what is under them)
-  const gW0 = walkLift(P.x, P.z, ground), gR = roofLift(P.x, P.z, ground + P.up);   // the street, or a roof not above the feet
+  // A sprint can climb more than STEP in one frame. Keep the rise already checked
+  // tread by tread, or the final query drops the runner through the stairs.
+  const gW0 = walkLift(P.x, P.z, ground), gR = roofLift(P.x, P.z, Math.max(alt0, support));
   const water = gR <= gW0 && wet(P.x, P.z) && overhead(P.x, P.z, gW0, ground), gW = water ? Math.min(gW0, WB.bed) : gW0, gNow = gR > gW ? gR : gW;   // in the water: its bed
   const wasWet = P.wade > 0; P.wade = water ? Math.max(0, WB.surf - gNow) : 0; if (water) P.ws = WB.surf;
   const deep = P.wade > SWIM.sub - 0.05, feet0 = ground + P.up;   // feet0: the feet a frame ago, absolute
