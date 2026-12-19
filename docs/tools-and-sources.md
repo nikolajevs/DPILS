@@ -8,7 +8,6 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
-| Codex | codex/minimap-compass-01a28e78 | Стороны света и направление налёта на мини-карте | index.html, src/style.css, src/ui/hud.js, src/game/drones.js, docs/game.md |
 
 ## Автономный цикл улучшений
 
