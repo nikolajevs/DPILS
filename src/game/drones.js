@@ -12,6 +12,7 @@ import { P } from './player.js';
 import { camera, scene } from '../render/renderer.js';
 import { worldSpace } from '../render/world-space.js';
 import { $ } from '../core/env.js';
+import { markRaidSide } from '../ui/hud.js';
 import { prop, onProps } from './props.js';
 
 export const dronesAudio = { buzz: null, siren: null };   // mp.js wires them to the game's own audio
@@ -68,6 +69,7 @@ export function setDrones(m) {
   Object.assign(S, { on: true, id: m.id, phase: m.phase, left: m.left, recvAt: performance.now(), from: m.from, total: m.total, air: m.air, launched: m.launched, downs: m.downs, kills: m.kills, durMs: m.durMs || S.durMs });
   document.body.classList.add('drones');
   $('droneHud').hidden = false;
+  markRaidSide(m.phase === 'warn' || m.phase === 'raid' ? m.side : null);
   if (m.phase === 'warn' && (!was || phase0 !== 'warn') && dronesAudio.siren) { if (S.siren) S.siren.stop(); S.siren = dronesAudio.siren(); }   // the siren: once, at the call
   paint();
   return { fresh: !was, phase: m.phase, changed: phase0 !== m.phase };
@@ -89,6 +91,7 @@ export function clearDrones() {
   if (S.siren) { S.siren.stop(); S.siren = null; }
   S.on = false; S.phase = '';
   $('droneHud').hidden = true;
+  markRaidSide(null);
   document.body.classList.remove('drones');
 }
 export const dronesState = S;
