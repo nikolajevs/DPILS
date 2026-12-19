@@ -337,7 +337,15 @@ function seriesPlan(id, ring, so, type, fl, opt = {}) {
 function furnish(id, o, inner, doors, wins, floors, fh, block, hall = false, indus = false, ser = false) {
   const a = o.a, b = o.b, R = k => prnd(id, 60 + k);
   const doorUV = doors.map(d => toUV(o, d.x - d.nx * (WALL_T + 0.6), d.z - d.nz * (WALL_T + 0.6)));
-  const inside = q => [[q[0], q[1]], [q[2], q[1]], [q[2], q[3]], [q[0], q[3]]].every(([u, v]) => { const [x, z] = toXZ(o, u, v); return pip(x, z, inner); });
+  // Four corners can fit while an entire notch crosses the stairs. Check each
+  // edge of a proposed flight or doorway in the actual floor polygon.
+  const inside = q => {
+    const corners = [[q[0], q[1]], [q[2], q[1]], [q[2], q[3]], [q[0], q[3]]].map(([u, v]) => toXZ(o, u, v));
+    return corners.every(([x, z]) => pip(x, z, inner)) && corners.every((p, i) => {
+      const span = inRoom(inner, p, corners[(i + 1) % 4])[0];
+      return span && span[0] === 0 && span[1] === 1;
+    });
+  };
   const nearDoor = (q, m) => doorUV.some(([u, v]) => u > q[0] - m && u < q[2] + m && v > q[1] - m && v < q[3] + m);
   // Window ends in the floor frame, on a long side or on an end.
   const wuv = wins.map(w => { const p = toUV(o, w.x1 + w.tx * w.s0, w.z1 + w.tz * w.s0), q = toUV(o, w.x1 + w.tx * w.s1, w.z1 + w.tz * w.s1), al = Math.abs(w.tx * o.ux + w.tz * o.uz);
@@ -353,8 +361,6 @@ function furnish(id, o, inner, doors, wins, floors, fh, block, hall = false, ind
   let stair = null, ST = null;
   if (floors === 2 && (!block || doors.every(d => d.cv === false))) {
     const run = Math.min(fh / RISE, 2 * a - 2.35);
-    const vertices = [];
-    for (let i = 0; i < inner.length; i += 2) vertices.push(toUV(o, inner[i], inner[i + 1]));
     for (const search of [false, true]) {
       if (run < fh / 0.9) break;
       for (let t = 0; t < 8; t++) {
@@ -369,7 +375,6 @@ function furnish(id, o, inner, doors, wins, floors, fh, block, hall = false, ind
             const sh = ss * (A - pad - shift - (search ? 0.075 : 0)), sl = sh - ss * run;
             const land = box2(sl - ss * pad, sh + ss * pad, t0, t1), q = box2(sl, sh, t0, t1);
             if (nearDoor(q, 1.15) || !inside([land[0] + 0.04, land[1] + 0.04, land[2] - 0.04, land[3] - 0.04])) continue;
-            if (vertices.some(([u, v]) => u > land[0] && u < land[2] && v > land[1] && v < land[3])) continue;
             let pen = off + shift * 0.1 + (al ? 0 : 0.6) + t * 0.01;
             for (const w of wuv) if ((al ? w.lng && w.side === st : w.end && w.eu === st)) {
               const k = al ? 0 : 1;
@@ -470,7 +475,10 @@ function furnish(id, o, inner, doors, wins, floors, fh, block, hall = false, ind
           const v = spine ? cor[0] : hs > 0 ? h0 : h1;
           let pieces = [[x0, x1]];
           for (const c of cages) if (v >= c.v0 - 1 && v <= c.v1 + 1) {
-            pieces = pieces.flatMap(([l, r]) => [[l, Math.min(r, c.du - W)], [Math.max(l, c.du + W), r]]).filter(([l, r]) => r > l);
+            // A wall alongside the last tread must not cut off the turn onto
+            // the landing, even if its centre falls just outside the cage.
+            const gap = W + 1.5;
+            pieces = pieces.flatMap(([l, r]) => [[l, Math.min(r, c.du - gap)], [Math.max(l, c.du + gap), r]]).filter(([l, r]) => r > l);
           }
           for (const [l, r] of pieces) if (r - l >= 4) wall(l, v, r, v, (l + r) / 2, f0);
         }
@@ -500,7 +508,11 @@ function furnish(id, o, inner, doors, wins, floors, fh, block, hall = false, ind
     const span = along ? [w.u0, s0, w.u0, s1] : [s0, w.v0, s1, w.v0];
     if (w.dc != null && (s1 - s0 < DW + 1.2 || nearDoor(span, 1.4) || (ST && overlap(span, ST.land, 0.5)))) continue;
     const c = w.dc == null ? null : w.dc > s0 + dw + 0.45 && w.dc < s1 - dw - 0.45 ? w.dc : (s0 + s1) / 2;
-    if (c != null) taken.push(along ? [w.u0 - 1.8, c - dw - 0.4, w.u0 + 1.8, c + dw + 0.4] : [c - dw - 0.4, w.v0 - 1.8, c + dw + 0.4, w.v0 + 1.8]);
+    if (c != null) {
+      const opening = along ? [w.u0 - 1.8, c - dw - 0.4, w.u0 + 1.8, c + dw + 0.4] : [c - dw - 0.4, w.v0 - 1.8, c + dw + 0.4, w.v0 + 1.8];
+      if (!inside(opening)) continue;
+      taken.push(opening);
+    }
     for (let f = w.f0; f < floors; f++) {
       const y0 = f * fh, y1 = f === floors - 1 ? floors * fh - 0.2 : (f + 1) * fh - SLAB;
       for (const [p0, p1, z0] of c == null ? [[s0, s1, y0]] : [[s0, c - dw, y0], [c + dw, s1, y0], [c - dw, c + dw, y0 + DOOR.h]]) {
@@ -551,6 +563,38 @@ function houseOpen(plan, fa, gb) {
   return { inner: plan.inner, ib: bboxOf(plan.inner), rooms: [plan.inner], ceil: fa + plan.ceil, doors, props, pf, fh, slabs, ramps, top: gb + plan.h, floor: fa, house: true };
 }
 
+// Walking barriers inside a house, in absolute metres. The facade itself is
+// registered separately by hallWalls so roofSet can cap it at the eaves.
+function houseBarriers(plan, fa, segment) {
+  // A ground-floor entrance cuts both faces. Close them above that storey,
+  // including the landing windows directly over the porch.
+  if (plan.floors > 1) for (const d of plan.doors) for (const v of [0, -WALL_T]) {
+    const x = d.x + d.nx * v, z = d.z + d.nz * v, dx = d.tx * d.w / 2, dz = d.tz * d.w / 2;
+    segment(x - dx, z - dz, x + dx, z + dz, 0, fa + plan.ceil, fa + plan.fh - plan.slab);
+  }
+  for (const s of plan.flights) if (!s.entry) {
+    // The tall end stops someone approaching from behind. A walker still
+    // one body radius short of the landing needs to clear the last step.
+    const x = s.cx + s.ux * s.ha, z = s.cz + s.uz * s.ha;
+    segment(x - s.uz * s.hb, z + s.ux * s.hb, x + s.uz * s.hb, z - s.ux * s.hb, 0, fa + s.y1 - 0.5, fa + s.y0);
+  }
+  for (const { r, y, divider } of plan.rails) {
+    // Guard the entire side of the flight. The rail across its foot is only on
+    // the upper floor so a player can freely enter the stairs from below.
+    segment(...r, 0, fa + y + 1, fa + y - (divider ? plan.fh : 0));
+  }
+  const box = (p, top) => {
+    if (p.hb <= 0.075) {
+      segment(p.cx - p.ux * p.ha, p.cz - p.uz * p.ha, p.cx + p.ux * p.ha, p.cz + p.uz * p.ha, p.hb, fa + top, fa + p.y0);
+    } else {
+      const q = rect(p.cx, p.cz, p.ux, p.uz, p.ha, p.hb);
+      for (let i = 0; i < 8; i += 2) segment(q[i], q[i + 1], q[(i + 2) % 8], q[(i + 3) % 8], 0, fa + top, fa + p.y0);
+    }
+  };
+  for (const p of plan.parts) if (!p.door) box(p, p.y1);
+  for (const p of plan.furn) box(p, p.y0 + p.ht);
+}
+
 /* the walls of a house the bots keep off and a straight route must not cross (server/world.mjs): the outer and the inner
    face with the doors open, the partitions of the ground floor, the open side of the stairs */
 function houseWalls(plan, hallWalls) {
@@ -560,4 +604,4 @@ function houseWalls(plan, hallWalls) {
   return out;
 }
 
-export { CAGE_W, HSKIP, LANDING, SLAB, cellCol, h12, houseOpen, housePlans, houseWalls };
+export { CAGE_W, HSKIP, LANDING, SLAB, cellCol, h12, houseBarriers, houseOpen, housePlans, houseWalls };

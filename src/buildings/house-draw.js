@@ -1,11 +1,10 @@
 import { GB, box, polyA } from '../core/geometry.js';
 import { edgeN, hb, rnd, sh } from '../core/util.js';
 import { STATE } from '../core/state.js';
-import { COL } from '../world/data.js';
 import { flatPlain } from './walls.js';
-import { wallBottomSet, wallSegment, wallTopSet } from './roofs.js';
+import { wallSegment } from './roofs.js';
 import { WALL_T } from './warehouses.mjs';
-import { houseOpen } from './houses.mjs';
+import { houseBarriers, houseOpen } from './houses.mjs';
 import { floorAdd } from './wh-floor.js';
 import { SURF, roomsOf, setRoom } from './house-rooms.js';
 import { interiorMaterial } from '../render/materials.js';
@@ -50,25 +49,13 @@ function cut(L, y0, y1, holes, extra = []) {
   return out;
 }
 
-// a box drawn and walked: a wall of COL round it up to its top, from its underside (an upper storey's); a partition (no
-// thicker than 0.15 m) one wall of COL along its middle: the body keeps its radius off it all the same, and a house of
-// flats has hundreds of them
-function solid(B, cx, cz, ux, uz, ha, hw, y0, y1, col, fa, walk = true) {
-  box(B, cx, cz, ux, uz, ha, hw, y0, y1, col);
-  if (!walk || LOOK) return;
-  const vx = -uz, vz = ux, Q = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, s]) => [cx + ux * a * ha + vx * s * hw, cz + uz * a * ha + vz * s * hw]), c0 = COL.s.length / 6;
-  if (hw <= 0.075) COL.add(cx - ux * ha, cz - uz * ha, cx + ux * ha, cz + uz * ha, hw, 0);
-  else for (let q = 0; q < 4; q++) { const A = Q[q], E = Q[(q + 1) % 4]; COL.add(A[0], A[1], E[0], E[1], 0, 0); }
-  const c1 = COL.s.length / 6; wallTopSet(c0, c1, fa + y1);
-  if (y0 > 0.3) for (let c = c0; c < c1; c++) wallBottomSet(c, fa + y0);
-}
-
 /* Everything inside. G: the main set of the tile (the steps up to the door), gb: the level the house stands at
    (absolute), b: its BLD entry, given wh here, fa: its floor (absolute). Heights drawn are over gb, as the builder draws;
    those of the plan are over the floor (fy over gb), its windows over gb. */
 function drawHouse(plan, G, gb, b, fa, seed = 0) {
   const inn = plan.inner, n = inn.length >> 1; let mx = 0, mz = 0; for (let i = 0; i < n; i++) { mx += inn[2 * i] / n; mz += inn[2 * i + 1] / n; }
   lateInside(mx, mz, B => houseBody(plan, null, gb, null, fa, B, seed), gb);
+  houseBarriers(plan, fa, wallSegment);
   houseBody(plan, G, gb, b, fa, SINK, seed);
 }
 // heights over gb as the load draws them (buildings.js): the cell's builder takes the house's level besides the ground's
@@ -112,14 +99,9 @@ function houseBody(plan, G, gb, b, fa, B, seed) {
       const P = (s, h) => [w.x1 + w.tx * s - w.nx * WALL_T, h, w.z1 + w.tz * s - w.nz * WALL_T]; polyA(B, [P(w.s0, a), P(w.s1, a), P(w.s1, e), P(w.s0, e)], REVEAL, w.nx, 0, w.nz); }
   }
   // the doors: the reveals, the threshold, the leaf open into the room, the steps up from the ground outside
+  const steps = [];
   for (const d of plan.doors) {
     const W = d.w / 2, top = fy + d.ht, P = (s, v, y) => [d.x + d.tx * s + d.nx * v, y, d.z + d.tz * s + d.nz * v];
-    // hallWalls leaves the entrance open in both faces. Close it again above the
-    // ground floor, including the landing windows directly over a block's porch.
-    if (!LOOK && plan.floors > 1) for (const v of [0, -WALL_T]) {
-      const [x0, , z0] = P(-W, v, 0), [x1, , z1] = P(W, v, 0);
-      wallSegment(x0, z0, x1, z1, 0, fa + plan.ceil, fa + fh - plan.slab);
-    }
     use(0, d.x - d.nx * (WALL_T + 0.5), d.z - d.nz * (WALL_T + 0.5), 'plain');
     if (d.lo != null) {   // the door of a standard block over its porch (series.js serEntrance): the threshold, the steps inside (flights)
       reveal(d.x, d.z, d.tx, d.tz, d.nx, d.nz, -W, W, d.lo, top, null);
@@ -132,9 +114,19 @@ function houseBody(plan, G, gb, b, fa, B, seed) {
     const hx = d.x - d.tx * W - d.nx * WALL_T, hz = d.z - d.tz * W - d.nz * WALL_T;   // the hinge at the inner face
     if (!d.gate) box(B, hx - d.nx * 0.47 + d.tx * 0.03, hz - d.nz * 0.47 + d.tz * 0.03, -d.nx, -d.nz, 0.45, 0.025, fy + 0.01, top - 0.02, LEAF);
     if (plan.block && !d.gate) box(T, d.x + d.nx * 0.6, d.z + d.nz * 0.6, d.tx, d.tz, W + 0.5, 0.6, top + 0.25, top + 0.4, hb('#9d9a93'));   // the canopy over an entrance of a block
-    if (fy > 0.12) {   // the steps up to the threshold, as deep as the walk's ramp (stoop below)
-      const k = Math.max(1, Math.round(fy / 0.17)), dp = stoop(fy) / k;
-      for (let q = 0; q < k; q++) box(T, d.x + d.nx * (dp * (q + 0.5) + 0.02), d.z + d.nz * (dp * (q + 0.5) + 0.02), d.tx, d.tz, W + 0.25, dp / 2, 0, fy * (k - q) / k, STEP_C);
+    if (!LOOK) {
+      // The plinth is level, the yard is not. Find the ground at the foot of
+      // this entrance, then give the drawing and the walk the same rise and run.
+      const { out, rise, count } = stoop(d, fa);
+      steps.push({ d, out, rise });
+      if (!count) continue;
+      const dp = out / count, gbc = STATE.GBC;
+      if (gbc) STATE.GBC = (x, y, z) => gbc(x, 1, z);   // treads can be below the plinth datum
+      for (let q = 0; q < count; q++) {
+        const dist = dp * (q + 0.5);
+        box(T, d.x + d.nx * dist, d.z + d.nz * dist, d.tx, d.tz, W + 0.25, dp / 2, fy - rise - 0.35, fy - rise * q / count, STEP_C);
+      }
+      STATE.GBC = gbc;
     }
   }
   // the floors, the slab with the hole of the stairs, the ceilings: room by room (a walk draws none)
@@ -151,7 +143,7 @@ function houseBody(plan, G, gb, b, fa, B, seed) {
   // the partitions, the lintels over their doorways: each face in the colours of the room it faces (the cage's oil paint
   // to 1.5 m under the whitewash is the cage's walls: src/render/materials.js)
   for (const p of plan.parts) {
-    if (!rg) { solid(B, p.cx, p.cz, p.ux, p.uz, p.ha, p.hb, fy + p.y0, fy + p.y1, wallC(stOf(p.y0)), gb, !p.door); continue; }
+    if (!rg) continue;
     const f = stOf(p.y0), y0 = fy + p.y0, y1 = fy + p.y1, vx = -p.uz, vz = p.ux, L = 2 * p.ha;
     for (const e of [-1, 1]) {
       const ox = vx * e, oz = vz * e, x0 = p.cx - p.ux * p.ha + ox * p.hb, z0 = p.cz - p.uz * p.ha + oz * p.hb, xs = [0, L, ...rg.breaks(f, x0 + ox * 0.1, z0 + oz * 0.1, p.ux, p.uz, L)].sort((a, b) => a - b);
@@ -177,28 +169,18 @@ function houseBody(plan, G, gb, b, fa, B, seed) {
       const vx = -s.uz * e * s.hb, vz = s.ux * e * s.hb, Q = (u, y) => [s.cx + s.ux * u + vx, y, s.cz + s.uz * u + vz];
       const r = use(0, s.cx, s.cz, 'wall'); polyA(B, [Q(-s.ha, y0), Q(s.ha, y0), Q(s.ha, fy), Q(-s.ha, fy)], r ? r.wall[1] : wallC(0), -vx, 0, -vz);
     }
-    // Seen from behind, the tall end is solid. Leave the last step clear for a
-    // walker whose centre is still one body radius short of the landing.
-    if (!s.entry && !LOOK) {
-      const hx = s.cx + s.ux * s.ha, hz = s.cz + s.uz * s.ha;
-      wallSegment(hx - s.uz * s.hb, hz + s.ux * s.hb, hx + s.uz * s.hb, hz - s.ux * s.hb, 0, fa + s.y1 - 0.5, fa + s.y0);
-    }
   }
-  for (const { r, y, divider } of plan.rails) {
+  for (const { r, y } of plan.rails) {
     const L = Math.hypot(r[2] - r[0], r[3] - r[1]); if (L < 0.2) continue; const ux = (r[2] - r[0]) / L, uz = (r[3] - r[1]) / L, yr = fy + y;
     use(stOf(y), (r[0] + r[2]) / 2, (r[1] + r[3]) / 2, 'plain');
     box(B, (r[0] + r[2]) / 2, (r[1] + r[3]) / 2, ux, uz, L / 2, 0.03, yr + 0.92, yr + 0.98, RAIL);
     for (let t = 0; t <= L + 0.01; t += Math.max(0.3, L / Math.ceil(L / 0.9))) box(B, r[0] + ux * t, r[1] + uz * t, ux, uz, 0.025, 0.025, yr, yr + 0.92, RAIL, false);
-    // Guard the entire side of the flight. The rail across its foot is only on
-    // the upper floor so a player can freely enter the stairs from below.
-    if (!LOOK) wallSegment(...r, 0, fa + y + 1, fa + y - (divider ? fh : 0));
   }
   // Only commercial ground-floor halls have racks. Residential rooms stay empty.
   for (const f of plan.furn) {
     const { cx, cz, ux, uz, ha, hb: hw, ht } = f, y0 = fy + f.y0, vx = -uz, vz = ux, c = q => R(30 + q + f.cx * 3);
     const fr = use(0, cx, cz, 'plain');
     box(B, cx, cz, ux, uz, ha, 0.04, y0, y0 + ht, SHELF);
-    solidWalk(cx, cz, ux, uz, ha, hw, f.y0, ht, fa);
     for (let k = 0; k < 4; k++) {
       const y = y0 + 0.12 + k * 0.44;
       box(B, cx, cz, ux, uz, ha, hw, y, y + 0.03, SHELF, false);
@@ -214,20 +196,19 @@ function houseBody(plan, G, gb, b, fa, B, seed) {
   }
   if (LOOK) { if (rg) rg.fixtures(B); return; }
   b.wh = houseOpen(plan, fa, gb);
-  floorAdd(inn, fa, plan.doors, fy, gb, stoop(fy), b.wh.ramps ? b.wh.ramps.filter(r => r.entry) : []);
+  floorAdd(inn, fa, plan.doors, fy, gb, b.wh.ramps ? b.wh.ramps.filter(r => r.entry) : [], steps);
 }
 // a skirting board: a shade of the floor of its room (a board darker than the parquet)
 const skirt = r => sh(r.floor[1], r.floor[0] === SURF.parq ? 0.72 : 0.62);
-// Walk around the entire footprint of a rack, including the space below its shelves.
-function solidWalk(cx, cz, ux, uz, ha, hw, y0, ht, fa) {
-  if (LOOK) return;
-  const vx = -uz, vz = ux, Q = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, s]) => [cx + ux * a * ha + vx * s * hw, cz + uz * a * ha + vz * s * hw]), c0 = COL.s.length / 6;
-  for (let q = 0; q < 4; q++) { const A = Q[q], E = Q[(q + 1) % 4]; COL.add(A[0], A[1], E[0], E[1], 0, 0); }
-  const c1 = COL.s.length / 6; wallTopSet(c0, c1, fa + y0 + ht);
-  if (y0 > 0.3) for (let c = c0; c < c1; c++) wallBottomSet(c, fa + y0);
+function stoop(d, floor) {
+  const height = v => Math.max(0, floor - terrainH(d.x + d.nx * v, d.z + d.nz * v));
+  // Re-sample after extending the steps on the downhill side. Keep the end
+  // within the approach checked by the planner, even on a steep slope.
+  let out = 0;
+  for (let i = 0; i < 3; i++) out = Math.min(2.5, Math.max(0.28, Math.round(height(out) / 0.17) * 0.28));
+  const rise = height(out);
+  return { out, rise, count: rise < 0.08 ? 0 : Math.max(1, Math.round(rise / 0.17)) };
 }
-// the depth of the steps before a door with a floor fy over the ground (the walk's ramp: wh-floor.js)
-const stoop = fy => fy > 0.12 ? Math.max(0.3, Math.round(fy / 0.17) * 0.28) : 0.02;
 
 // what else is drawn only near, into the cell of (x, z): draw(B) draws it into B (the insides of the halls, warehouse-draw.js),
 // its heights over gb (the level of the house) as the load draws them
