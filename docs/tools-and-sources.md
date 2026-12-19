@@ -8,6 +8,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
+| Codex | codex/hollow-interiors-01a28f75 | Отделка полых зданий без мебели, видимость окон изнутри | src/buildings/house-*.js, src/render/materials.js, src/game/glass.js, docs/city-streets.md |
 
 ## Автономный цикл улучшений
 
