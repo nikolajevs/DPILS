@@ -41,14 +41,16 @@ const HSKIP = new Set([
   9645, 9646, 9647, 9655, 9663, 16623, 17794
 ]);
 
-// Two pairs of duplicate outlines put a second set of walls, floors and stairs
+// Duplicate outlines put a second set of walls, floors and stairs
 // across the same building. Keep the original indices for landmarks and seeds.
 // Check both first vertices (decimetres) in case citydata.js is re-indexed.
 function buildingRecords(records) {
   const result = records.slice();
   const startsAt = (id, x, z) => records[id]?.[7]?.[0] === x && records[id][7][1] === z;
   if (startsAt(3226, -2923, 5863) && startsAt(14635, -2916, 5862)) result[14635] = [];
+  if (startsAt(5671, -2425, 13234) && startsAt(13909, -2515, 13332)) result[13909] = [];
   if (startsAt(28457, -20867, -24634) && startsAt(29082, -20883, -24536)) result[29082] = [];
+  if (startsAt(28599, -28277, -22709) && startsAt(28597, -28265, -22676)) result[28597] = [];
   return result;
 }
 
@@ -239,7 +241,24 @@ function housePlans(B, dec, holesOf, rowOf = null, fp = footprints(B, dec), obst
     // a standard block (src/buildings/series.js serBuild: the same test): its plan from its series
     if (mieraOf(outer)) continue;   // serBuild draws it its own way
     { const K = kimOf(outer); if (K) { const p = kimPlan(id, rec, outer, K); if (p) plans.set(id, p); continue; } }   // a block of Ķīmija
-    if (floors >= 5 && floors <= 10 && rec[0] < 5) { const so = obb(outer), type = so && so.fill >= 0.93 && serType(floors, 2 * so.a, 2 * so.b); if (type) { const p = seriesPlan(id, outer, so, type, floors); if (p) plans.set(id, p); continue; } }
+    if (floors >= 5 && floors <= 10 && rec[0] < 5) {
+      const so = obb(outer), type = so && so.fill >= 0.93 && serType(floors, 2 * so.a, 2 * so.b);
+      if (type) {
+        // Only the generic blocks choose a facade at random. If that would
+        // open a porch into a shed, prefer the clear side of the block.
+        const blocked = p => p.doors.some(d => {
+          for (let t = 0; t <= 3; t += 0.3) if (other(id, d.x + d.nx * t, d.z + d.nz * t)) return true;
+          return false;
+        });
+        let p = seriesPlan(id, outer, so, type, floors);
+        if (p && blocked(p)) {
+          const alt = seriesPlan(id, outer, so, type, floors, { ent: -p.ent });
+          if (alt && !blocked(alt)) p = alt;
+        }
+        if (p) plans.set(id, p);
+        continue;
+      }
+    }
     if (floors > 9) continue;
     // big: a low building of 450–3000 m² (a shop, an office, a public building): planned as a block, its halls taller
     // indus: a building of the industry (style 6) — a hall of one storey over 100 m² is a warehouse's (warehouses.mjs)
@@ -330,12 +349,14 @@ function housePlans(B, dec, holesOf, rowOf = null, fp = footprints(B, dec), obst
         return [sd * near, sd * far];
       };
       // a workshop of several storeys: its cages behind plain doors, its gates (below) into the hall of its ground floor
-      const pick = ({ gates = true, fallback = false, compact = false, standalone = false } = {}) => { for (const c of cands) {
+      const pick = ({ gates = true, fallback = false, compact = false, standalone = false, offset = 0 } = {}) => { for (const c of cands) {
         if (doors.length >= nEnt) break;
         if (cage && (Math.abs(-ob.uz * c.e.nx + ob.ux * c.e.nz) < 0.9 || (!gates && gateOf(c.e, c.k)))) continue;
         if (!tryDoor(c.e, c.k, fallback)) continue;
-        const d = doors[doors.length - 1], [du, dv] = toUV(ob, d.x, d.z);
+        const d = doors[doors.length - 1], [u, dv] = toUV(ob, d.x, d.z);
         if (standalone) { d.cv = false; break; }
+        const du = u + offset;
+        if (offset) d.cageU = du;
         if (cage && dv * (d.nz * ob.ux - d.nx * ob.uz) > 0) d.cv = cageIn(du, dv, compact);
         if (d.cv && !fallback) {
           const [vn, far] = d.cv, sd = Math.sign(vn - far), depth = Math.min(Math.abs(vn - far), runB(fh) + 2 * LANDING + 4.5);
@@ -362,6 +383,9 @@ function housePlans(B, dec, holesOf, rowOf = null, fp = footprints(B, dec), obst
         if (!doors.length) ob = long;
       }
       if (cage && !doors.length) pick({ compact: true });
+      // The centre of a bay can be just too close to the corner for a cage.
+      // Keep the doorway on the bay and shift the flight within the landing.
+      if (cage) for (const offset of [-0.65, 0.65]) if (!doors.length) pick({ compact: true, offset });
       // In a two-storey hall with no clear cage, fit a straight flight in
       // the free part of the room, independent of the entrance.
       if (floors === 2 && !doors.length) pick({ standalone: true });
@@ -434,7 +458,7 @@ function seriesPlan(id, ring, so, type, fl, opt = {}) {
     const st = { cx, cz, ux: -d.nx, uz: -d.nz, ha: D / 2, hb: 0.72, y0: hp - yb, y1: 0, ring: rect(cx, cz, -d.nx, -d.nz, D / 2, 0.72), entry: true, steps: n };
     flights.push(st); pits.push(st.ring);
   }
-  return { id, house: true, block: true, ser: type, ring, outer, inner, h: H, yb, fh, floors: fl, ceil: fl * fh - 0.2, slab: SLAB, doors, wins, flights, holes, rails, parts, furn, rooms, cages, cor, pits, o };
+  return { id, house: true, block: true, ser: type, ent, ring, outer, inner, h: H, yb, fh, floors: fl, ceil: fl * fh - 0.2, slab: SLAB, doors, wins, flights, holes, rails, parts, furn, rooms, cages, cor, pits, o };
 }
 
 /* The inside of a house or a block in the frame o of its room (u along its long side, half a; v across, half b): the
@@ -513,7 +537,7 @@ function furnish(id, o, inner, doors, wins, floors, fh, block, hall = false, ind
     // The flights alternate lanes. Their side walls end at the last tread:
     // both landings open out onto the floor, including the one over the entrance.
     const hw = CAGE_W / 2 - 0.03, need = runB(fh) + 2 * LANDING, W = CAGE_W + 0.06, f0 = hall ? 1 : 0, big = floors <= 2;
-    const cd = floors > 1 ? doors.map((d, di) => { if (d.cv === false) return null; const [du, dv] = toUV(o, d.x, d.z), sd = dv > 0 ? 1 : -1, [vn, vfar] = d.cv || [sd * b, -sd * b]; return { d, di, du, sd, vn, vfar }; }).filter(Boolean) : [];
+    const cd = floors > 1 ? doors.map((d, di) => { if (d.cv === false) return null; const [u, dv] = toUV(o, d.x, d.z), sd = dv > 0 ? 1 : -1, [vn, vfar] = d.cv || [sd * b, -sd * b]; return { d, di, du: d.cageU ?? u, sd, vn, vfar }; }).filter(Boolean) : [];
     // Shallow blocks and irregular wings have a single row of large rooms. Only
     // divide a deep floor lengthwise where both rows still have usable depth.
     const CW = 3.4, reach = (c, cr) => c.sd * (c.vn - (c.sd > 0 ? cr[1] : cr[0]));

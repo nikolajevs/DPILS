@@ -143,7 +143,7 @@ export function loadWorld() {
         if (en) { P(en.cx - en.ux * en.ha, en.cz - en.uz * en.ha, fa + en.y0); P(en.cx + en.ux * en.ha, en.cz + en.uz * en.ha, fa); }
         for (let k = 0; k < f; k++) { const s = fl[k], hx = s.cx + s.ux * s.ha, hz = s.cz + s.uz * s.ha;
           P(s.cx - s.ux * (s.ha + 0.4), s.cz - s.uz * (s.ha + 0.4), fa + s.y0); P(s.cx - s.ux * s.ha, s.cz - s.uz * s.ha, fa + s.y0); P(hx, hz, fa + s.y1); P(hx + s.ux * 0.6, hz + s.uz * 0.6, fa + s.y1); }
-        const du = (d.x - o.cx) * o.ux + (d.z - o.cz) * o.uz, dv = -(d.x - o.cx) * o.uz + (d.z - o.cz) * o.ux, sd = dv > 0 ? 1 : -1, vf = d.cv ? d.cv[1] : -sd * o.b, dc = vf + sd * LANDING / 2, y = fa + f * fh;
+        const du = d.cageU ?? ((d.x - o.cx) * o.ux + (d.z - o.cz) * o.uz), dv = -(d.x - o.cx) * o.uz + (d.z - o.cz) * o.ux, sd = dv > 0 ? 1 : -1, vf = d.cv ? d.cv[1] : -sd * o.b, dc = vf + sd * LANDING / 2, y = fa + f * fh;
         const ex = XZ(du - (CAGE_W + 0.8), dc);   // the flight of an odd count ends in the lane on the left: out on that side
         P(...XZ(du - CAGE_W / 2, dc), y); P(...XZ(du - CAGE_W - 0.06, dc), y); P(ex[0], ex[1], y);
         const free = (x0, z0, x1, z1) => { const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 0.4)); for (let i = 0; i <= n; i++) { const x = x0 + (x1 - x0) * i / n, z = z0 + (z1 - z0) * i / n; if (!ringPip(x, z, p.inner) || buildingAt(x, z, y + 1.0) || buildingAt(x, z, y + 0.3)) return false; } return true; };

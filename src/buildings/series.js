@@ -214,7 +214,7 @@ function serBuild(rec, rings, outer, T, id, seed, hall = null) {
   const fl = rec[5], style = rec[0]; if (rings.length !== 1 || fl < 5 || fl > 10 || style >= 5 || rec[2] > 0) return false;
   const o = obb(outer); if (!o || o.fill < 0.93) return false;
   const type = serType(fl, 2 * o.a, 2 * o.b); if (!type) return false;
-  const ent = rnd(id, 51) < 0.5 ? -1 : 1, other = type === 'k5' && rnd(id, 52) > 0.65 ? 'C' : 'B';
+  const ent = hall?.ent ?? (rnd(id, 51) < 0.5 ? -1 : 1), other = type === 'k5' && rnd(id, 52) > 0.65 ? 'C' : 'B';
   const r = serWing(T, o, fl, type, id, seed, { ent, other, tint: hb(pick(SER[type].pal, id, 1)), pitched: type === 'k5' && rec[4] >= 16, hollow: !!(hall && hall.ser) });
   r.hollow = !!(hall && hall.ser); return r;
 }
@@ -372,7 +372,12 @@ function serEntrance(G, c, ux, uz, nx, nz, St, id, k, open = false) {
   // a canopy's posts would stand on a carriageway (a yard road drawn along the house): it hangs on brackets instead
   const sup = St.sup === 0 && [-1, 1].some(s => { const q = P(s * (hw - 0.12), pd - 0.12, 0); return onCarriage(q[0], q[2], 0.3); }) ? 1 : St.sup;
   if (g0) STATE.GBC = (x, y, z) => g0(x, 1, z);
-  const slab = (s0, s1, d0, d1, y) => { const h = y + lift((s0 + s1) / 2, (d0 + d1) / 2); if (h > 0.02) walkSlab([P(s0, d0, 0), P(s1, d0, 0), P(s1, d1, 0), P(s0, d1, 0)].flatMap(p => [p[0], p[2]]), h); };
+  // A tread is level in world space. On a slope its offset above the terrain
+  // changes across the tread, especially at the outer edge of the porch.
+  const slab = (s0, s1, d0, d1, y) => {
+    const ring = [P(s0, d0, 0), P(s1, d0, 0), P(s1, d1, 0), P(s0, d1, 0)].flatMap(p => [p[0], p[2]]);
+    walkSlab(ring, g0 ? (x, z) => y + g0(x, 1, z) : y);
+  };
   // the landing and the flight down from it; each tread is a slab the body stands on
   eBox(G, E, -hw, hw, 0, pd, ybot, hp, conc); slab(-hw, hw, 0, pd, hp);
   for (let i = 1; i < n; i++) { const d0 = pd + (i - 1) * td; eBox(G, E, -hw, hw, d0, d0 + td, ybot, hp - i * r, conc); slab(-hw, hw, d0, d0 + td, hp - i * r); }
