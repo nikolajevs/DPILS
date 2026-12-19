@@ -118,7 +118,7 @@ function drawOver(m) {
   return m;
 }
 
-/* The view from the eyes. update(dt, s) every frame with s = { show, nade (the grenade in hand, see nadePose, or null), speed (m/s), reload (0…1, or −1), yaw, pitch, kick };
+/* The view from the eyes. update(dt, s) every frame with s = { show, nade (the grenade in hand, see nadePose, or null), speed (m/s), reload (0…1, or −1), yaw, pitch, kick, climb (1 over a fence) };
    fire() at each shot, equip() when the rifle is taken. The clips are chosen by state: reload over equip over fire
    over the steps (idle, walk, run); each fades in and out, and the steps get what the others leave. The reload is
    driven by its progress, so the magazine goes in when the game's reload ends whatever its length. */
@@ -341,7 +341,7 @@ function makeViewmodel(parent) {
     if (grab) { grab = false; ARM.L[2].attach(pinBox); }   // the ring goes with the left hand from where it is now
   }
   const w = { idle: 1, walk: 0, run: 0, fire: 0, reload: 0, equip: 0 };
-  let fireT = 9, equipT = 9, lastYaw = null, lastPitch = 0, swX = 0, swY = 0, glow = 0;
+  let fireT = 9, equipT = 9, lastYaw = null, lastPitch = 0, swX = 0, swY = 0, glow = 0, climbT = 0;
   const dur = k => act[k] ? act[k].getClip().duration : 1;
   function update(dt, s) {
     glow = flash.tick(dt);
@@ -380,7 +380,8 @@ function makeViewmodel(parent) {
     // the camera (the holder slides against the bone's place of this frame); the optic hides the arms entirely (mp.js)
     adsT += ((s.ads || 0) - adsT) * Math.min(1, dt * 12);
     const calm = 1 - 0.85 * adsT;
-    sway.rotation.set((-swY + (s.kick || 0) * 0.035) * calm, -swX * calm, 0); sway.position.z = (s.kick || 0) * 0.03 * calm; lastYaw = s.yaw; lastPitch = s.pitch;   // and kicks back at a shot (kick 1 → 0, mp.js)
+    climbT += ((s.climb || 0) - climbT) * Math.min(1, dt * (s.climb ? 14 : 8));   // over a fence (player.js vaultTry): the gun goes down and aside, the hands busy
+    sway.rotation.set((-swY + (s.kick || 0) * 0.035) * calm - 0.55 * climbT, -swX * calm + 0.25 * climbT, 0.45 * climbT); sway.position.z = (s.kick || 0) * 0.03 * calm; sway.position.y = -0.12 * climbT; lastYaw = s.yaw; lastPitch = s.pitch;   // and kicks back at a shot (kick 1 → 0, mp.js)
     const sc = scopes[cur];
     if (sc && adsT > 0.001 && attachK[cur] === 'sight') {
       T.set(0.002, 0.089, 0.023); sc.localToWorld(T); holder.worldToLocal(T);   // the lens centre measured in item_sight.glb (EoTech EXPS3-0)

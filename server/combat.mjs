@@ -131,7 +131,9 @@ export const SMOKE = { count: 1, fuseMs: 2000, radius: 6, height: 3.6, durMs: 15
 // of it (feet from `under` below its surface to `over` above) while its heat (fireHeat: up over `inMs`, down over
 // `outMs`) is `hot` or more. A smoke screen puts the fire out: every cell its dense core covers goes out in `outMs` and
 // does not light again (game.mjs stepZones) — a smoke thrown into the fire, or a napalm thrown into a smoke, fizzles.
-export const NAPALM = { count: 1, fuseMs: 2000, radius: 4, durMs: 8000, dps: 30, tickMs: 250, step: 1.25, climb: 0.9, cellR: 0.85, under: 1, over: 2.2, spreadMs: 800, dieMs: 2400, inMs: 250, outMs: 600, hot: 0.35, douseMs: 350 };
+// The napalm sticks: a body the fire caught burns on out of it for `stickMs` after its last tick in the fire, `stickDps`
+// a second, unless it goes into the water or into a smoke's dense core, which put it out at once (game.mjs stepBurns).
+export const NAPALM = { count: 1, fuseMs: 2000, radius: 4, durMs: 8000, dps: 30, stickMs: 2000, stickDps: 12, tickMs: 250, step: 1.25, climb: 0.9, cellR: 0.85, under: 1, over: 2.2, spreadMs: 800, dieMs: 2400, inMs: 250, outMs: 600, hot: 0.35, douseMs: 350 };
 const HEX = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, -1], [-1, 1]];
 // the cells of a napalm burst at (x, y, z), y the surface it went off on: [{ x, y, z, on, off }] — on and off in ms
 // after the burst. world: { ground(x, z), buildingAt(x, z, y), freePath(o, d, len) } (server/world.mjs, physics.mjs).

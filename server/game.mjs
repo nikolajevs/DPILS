@@ -279,7 +279,7 @@ export function createGame(opts) {
     if (p.bot && p.bot.pilgrim && (!holy || p.bot.pilgrim !== holy.id)) p.bot.pilgrim = 0;   // the race is over: the pilgrim is a bot of the city again
     if (p.drive) releaseCar(p);   // put somewhere else while at the wheel: the car stays where it was
     if (exact) { /* as given */ } else if (fieldArena()) [x, z, yaw] = basePoint(p); else if (p.bot) { if (HUBS && !p.bot.pilgrim) p.bot.hub = hubFor(p); [x, z, yaw] = p.bot.pilgrim ? hillSpot(p) : areaPoint(p); }   // a pilgrim of the race comes back by the hill
-    p.x = num(x, HX); p.z = num(z, HY); p.y = p.bot ? world.ground(p.x, p.z) + 1.7 : 1.7; p.yaw = num(yaw, 10); p.pitch = 0; p.hp = R.hp; p.alive = true; p.protectUntil = now() + R.protectMs; p.t = now(); p.free = true; p.hist.length = 0; if (!p.kitted) newKit(p); p.eye = 1.7; p.fallTop = p.y; if (p.bot) { p.bot.vy = 0; p.bot.fallTop = 0; p.bot.lad = null; p.bot.gl = null; }
+    p.x = num(x, HX); p.z = num(z, HY); p.y = p.bot ? world.ground(p.x, p.z) + 1.7 : 1.7; p.yaw = num(yaw, 10); p.pitch = 0; p.hp = R.hp; p.alive = true; p.burnUntil = 0; p.protectUntil = now() + R.protectMs; p.t = now(); p.free = true; p.hist.length = 0; if (!p.kitted) newKit(p); p.eye = 1.7; p.fallTop = p.y; if (p.bot) { p.bot.vy = 0; p.bot.fallTop = 0; p.bot.lad = null; p.bot.gl = null; }
     p.mag = WEAPONS.map(w => w.mag); p.reserve = RESERVE.slice(); p.reloadDone = 0; p.lastMed = 0;
     refill(p, 'med'); refill(p, 'nade'); refill(p, 'smoke'); refill(p, 'napalm');   // the kits and grenades stored in the pack top the ready belt up at once
     send(p, { t: 'spawn', x: p.x, z: p.z, yaw: p.yaw, hp: p.hp, nades: p.nades, smokes: p.smokes, napalms: p.napalms, mag: p.mag, reserve: p.reserve, meds: p.meds, sights: looseSights(p), attach: p.attach, loadout: p.loadout, pack: p.pack, issued: p.issued }); all({ t: 'alive', id: p.id });   // a living body keeps what it carries; after a death it comes up with the free kit (newKit)
@@ -340,9 +340,13 @@ export function createGame(opts) {
   // the smoke puts the fire out: a cell under a screen's dense core (smokeCore, as it stands now — it swells out of the
   // canister, so a smoke thrown into the fire quenches it from the canister outward) goes out in douseMs and never
   // lights again; a cell not lit yet does not light. The patch ends when its last cell is out.
-  function douse(t) {
+  function smokeCoresAt(t) {
     const cores = [];
     for (const s of zones.values()) if (s.kind === 'smoke') { const c = smokeCore(s.r, t - s.t0, s.dur); if (c) cores.push({ x: s.x, y: s.y, z: s.z, rc: c.rc, hc: c.hc }); }
+    return cores;
+  }
+  function douse(t) {
+    const cores = smokeCoresAt(t);
     if (!cores.length) return;
     for (const z of zones.values()) {
       if (z.kind !== 'fire' || !z.cells) continue;
@@ -365,16 +369,37 @@ export function createGame(opts) {
       if (t >= z.until) { zones.delete(z.id); all({ t: 'zoneEnd', id: z.id }); continue; }
       if (z.kind !== 'fire' || roundOver || t - z.lastTick < NAPALM.tickMs) continue;
       z.lastTick = t;
-      const thrower = players.get(z.by); if (!thrower) continue;
+      const thrower = players.get(z.by);   // a thrower who left: the fire burns on, the burnt is his own killer (as in a fall)
       const age = t - z.t0;
       for (const v of players.values()) {
         if (!v.alive) continue;
-        if (spares(thrower, v)) continue;   // teammates walk through their own napalm unburnt
+        if (thrower && spares(thrower, v)) continue;   // teammates walk through their own napalm unburnt
         if (v !== thrower && t <= v.protectUntil) continue;
         if (Math.hypot(v.x - z.x, v.z - z.z) >= z.r + NAPALM.cellR) continue;
         if (fireUnder(z.cells, age, v.x, v.y - v.eye, v.z) < NAPALM.hot) continue;   // the feet in a burning cell, on its surface, not above it
-        hurt(thrower, v, Math.round(NAPALM.dps * NAPALM.tickMs / 1000), 0, W_FIRE, [z.x, z.y + 0.3, z.z]);
+        hurt(thrower || v, v, Math.round(NAPALM.dps * NAPALM.tickMs / 1000), 0, W_FIRE, [z.x, z.y + 0.3, z.z]);
+        if (v.alive) { v.burnUntil = t + NAPALM.stickMs; v.burnBy = z.by; v.burnT = t; }   // the napalm sticks: it burns on out of the fire (stepBurns)
       }
+    }
+    stepBurns(t);
+  }
+  // the napalm stuck to a body burns on out of the fire (NAPALM.stickMs after its last tick in it, stickDps), credited to
+  // the thrower; the water (the feet in a river or a pond) or a smoke's dense core puts it out at once — 'burnOut' tells
+  // the pages (the flames on the body go out in a puff of steam, the own orange edge goes). A death or a new life ends it.
+  let lastBurn = 0;
+  function stepBurns(t) {
+    if (t - lastBurn < NAPALM.tickMs) return; lastBurn = t;
+    let cores = null;
+    for (const v of players.values()) {
+      if (!v.burnUntil) continue;
+      if (!v.alive || roundOver || t >= v.burnUntil) { v.burnUntil = 0; continue; }
+      if (t - v.burnT < NAPALM.tickMs) continue;   // still in the fire: its own burn is counted there
+      const feet = v.y - v.eye, ws = world.water ? world.water(v.x, v.z) : null;
+      cores ??= smokeCoresAt(t);
+      const out = ws != null && feet < ws + 0.4 ? 'w' : cores.some(k => feet > k.y - 1 && feet < k.y + k.hc && Math.hypot(v.x - k.x, v.z - k.z) < k.rc) ? 's' : '';
+      if (out) { v.burnUntil = 0; all({ t: 'burnOut', id: v.id, w: out }); continue; }
+      const by = players.get(v.burnBy);
+      hurt(by || v, v, Math.round(NAPALM.stickDps * NAPALM.tickMs / 1000), 0, W_FIRE, [v.x, feet, v.z]);
     }
   }
   function explode(n) {
