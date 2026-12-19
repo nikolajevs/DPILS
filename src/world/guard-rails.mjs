@@ -20,10 +20,12 @@ const RAIL_RADIUS = 0.2;
 // The page and the server use the segments between these same supports for collisions.
 function guardRailPosts({ p }) {
   const length = [0];
+  let total = 0;
   for (let i = 2; i < p.length; i += 2) {
-    length.push(length.at(-1) + Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]));
+    total += Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]);
+    length.push(total);
   }
-  const total = length.at(-1), count = Math.max(1, Math.round(total / 4)), posts = [];
+  const count = Math.max(1, Math.round(total / 4)), posts = [];
   let j = 0;
   for (let i = 0; i <= count; i++) {
     const s = total * i / count;

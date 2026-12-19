@@ -50,7 +50,7 @@ function lmGuardRails(K) {
         const section = W.map(([d, h]) => [x + nx * d, y + h, z + nz * d]);
         if (i) {
           beam(G, prev, section, nx, nz);
-          wallSegment(...posts[i - 1], x, z, RAIL_RADIUS, Math.max(prevY, y) + W.at(-1)[1]);
+          wallSegment(...posts[i - 1], x, z, RAIL_RADIUS, Math.max(prevY, y) + W[W.length - 1][1]);
         }
         // The bracket connects the post to the central fold, with its bolt facing traffic.
         box(G, x, z, tx, tz, 0.055, 0.06, ground[i] - 0.08, y + 0.8, POST);

@@ -8,7 +8,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
-| Codex | `codex/daugavas-rails-1214` | Отбойники на Daugavas iela и стык съездов моста Единства | `src/landmarks/guard-rails.js`, `src/world/{guard-rails.mjs,streets.js,underpass.js,terrain.js}`, `server/world.mjs`, `tools/bridge-test.mjs`, `docs/city-streets.md` |
+| Codex | `codex/daugavas-rails-1214` | Отбойники на Daugavas iela и стык съездов моста Единства | `src/landmarks/guard-rails.js`, `src/world/{guard-rails.mjs,streets.js,underpass.js,tram-wires.js,ground.js}`, `server/world.mjs`, `tools/bridge-test.mjs`, `docs/city-streets.md` |
 
 ## Автономный цикл улучшений
 

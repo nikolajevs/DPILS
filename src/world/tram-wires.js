@@ -111,7 +111,7 @@ function lmVienibas(K) {
   for (const sg of [-1, 1]) { const a = Math.min(sg * 5.3, sg * 6.95), b = Math.max(sg * 5.3, sg * 6.95); deckBox(SW_, 0, L, a, b, -0.2, 0.18, hb('#9a9488'), 't');
     deckBox(G, 0, L, sg * 5.3 - 0.01, sg * 5.3 + 0.01, 0, 0.18, hb('#a9a69e'), sg > 0 ? 'i' : 'o');
     for (const d of [sg * 5.05]) deckBox(MK, 0, L, d - 0.06, d + 0.06, 0, 0.025, hb('#e6e4dc'), 't'); }
-  for (const d of [-0.12, 0.12]) deckBox(MK, 3, L - 3, d - 0.05, d + 0.05, 0, 0.025, hb('#e6e4dc'), 't');
+  for (const d of [-0.12, 0.12]) deckBox(MK, 3, L, d - 0.05, d + 0.05, 0, 0.025, hb('#e6e4dc'), 't');
   for (const [b, m] of [[RD, asph], [SW_, pave], [MK, LMM.plain]]) { const me = b.mesh(m); if (me) { me.receiveShadow = true; scene.add(me); } }
   for (const sg of [-1, 1]) { const a = sg > 0 ? 6.95 : -7.25, b = sg > 0 ? 7.25 : -6.95; deckBox(G, 0, L, a, b, -0.8, 0.3, CONC);
     for (let s = 3; s < L; s += 6) deckBox(G, s - 0.02, s + 0.02, sg > 0 ? 7.25 : -7.26, sg > 0 ? 7.26 : -7.25, -0.8, 0.3, sh(CONC, 0.8), sg > 0 ? 'o' : 'i'); }
