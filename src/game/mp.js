@@ -16,7 +16,7 @@ import { SET, crossLook, keyName, onChange, rgba, save } from './settings.js';
 import { firstGames } from './help.js';
 import { requireAccount } from '../ui/auth.js';
 import { gameUrl, noteServer, serverPick, serverUrl } from './server.js';
-import { addNade, dudNade, addZone, endZone, douseFire, burnBodies, fireNow, blastGlow, boomNade, clearBlasts, clearNades, nadeSamples, tickNades, onNadeBounce, setNadeBodies, syncNade, liveNades, liveZones, smokeCores, smokeHides, NADE_THROW, showNadePreview, hideNadePreview } from './nades.js';
+import { addNade, dudNade, addZone, endZone, douseFire, burnBodies, quench, fireNow, blastGlow, boomNade, clearBlasts, clearNades, nadeSamples, tickNades, onNadeBounce, setNadeBodies, syncNade, liveNades, liveZones, smokeCores, smokeHides, NADE_THROW, showNadePreview, hideNadePreview } from './nades.js';
 import { KINDS, SLOT_SVG, itemName, bindInv, setItems, clearItems, itemBack, itemTook, tickItems, renderInv, invTick, closeInv, toggleInv, addBag, setBags, bagEnd, itemsLine } from './inventory.js';
 import { cargoDrop, cargoLand, cargoTook, cargoEnd, cargoSelf, cargoTick, cargoMap, cargoClock, cargoSample, clearCargo } from './cargo.js';
 import { setHoly, clearHoly, holyBell, holyWin, holyTick, holyMap, holyMe, holySpeedMul, holyState, holyAudio, holyEnlist, holyEnlisted, holySample } from './holy.js';
@@ -1178,6 +1178,7 @@ function onMsg(m) {
       if (m.fall) { tone(70, 32, 0.3, 0.5, 'sine'); el('mpHurtDir').hidden = true; }   // a fall: no side to point at and no aim punch, the thud of the landing already sounded
       else if (m.fire) {   // burning in the napalm: no aim punch — the orange edge of the burn and the crackle of it
         MP.burnAt = performance.now(); el('mpBurn').hidden = false; el('mpHurtDir').hidden = true;
+        if (!MP.burnTip) { MP.burnTip = true; feed('Напалм липнет: потушат вода или дым', 'sys'); }   // once a session: how to put it out
         if (MP.burnAt - MP.lastBurnSnd > 450) { MP.lastBurnSnd = MP.burnAt; try { burnSound(ac(), actx.master, 0.7); } catch (e) {} }
       }
       else if (m.storm) {   // the storm's burn outside the circle: the electric edge flares, no aim punch — the storm is everywhere
@@ -1232,6 +1233,13 @@ function onMsg(m) {
     case 'fireOut': {   // a smoke puts the napalm's cells out (server/game.mjs douse): steam and its hiss
       const f = fireNow(m.id); douseFire(m);
       if (f && f.k > 0) { const s = spot(f.x, f.y + 0.3, f.z), hear = 70; if (s.d < hear) { const v = 1 - s.d / hear; try { steamHiss(ac(), actx.master, Math.min(1, 0.35 + m.cells.length / 20) * v * v, s.pan); } catch (e) {} } }
+      break;
+    }
+    case 'burnOut': {   // the napalm stuck to a body is put out (server/game.mjs stepBurns): by the water or a smoke — steam and its hiss
+      const b = quench(m.id), me = m.id === MP.id;
+      if (me) { MP.burnAt = 0; el('mpBurn').hidden = true; }
+      const s = me ? { d: 0, pan: 0 } : b && spot(b.x, b.y + 1, b.z), hear = 40;
+      if (s && s.d < hear) { const v = 1 - s.d / hear; try { steamHiss(ac(), actx.master, 0.45 * v * v, s.pan); } catch (e) {} }
       break;
     }
     case 'cargo': cargoDrop(m); tone(520, 780, 0.22, 0.28, 'triangle'); tone(780, 1040, 0.28, 0.22, 'triangle', 0.16); break;   // the event's own chime, over the chat line

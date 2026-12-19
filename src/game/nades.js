@@ -638,11 +638,14 @@ function steam(c) {
 }
 /* ---------- the burning bodies ----------
    A body standing in a burning cell of a patch its thrower's fire burns (the teammates of the thrower do not: spared)
-   catches: flames lick up its legs and body, a wisp of soot off it, while it stands in the fire and for a moment after it
-   steps out. mp.js gives the bodies every frame: { id, x, y (the feet), z, h (the height) }. */
+   catches: flames lick up its legs and body, a wisp of soot off it, while it stands in the fire — and the napalm sticks:
+   out of the fire it burns on, lower, for the server's NAPALM.stickMs, unless the water or a smoke puts it out ('burnOut',
+   quench: a puff of steam). A body gone from the list (dead, in a car) goes out quickly. mp.js gives the bodies every
+   frame: { id, x, y (the feet), z, h (the height) }. */
 const burning = new Map();
 function burnBodies(list, dt, spared) {
   if (!zones.size && !burning.size) return;
+  for (const s of burning.values()) s.seen = s.in = false;
   for (const b of list) {
     let k = 0;
     for (const z of zones.values()) {
@@ -651,12 +654,13 @@ function burnBodies(list, dt, spared) {
       k = Math.max(k, fireUnder(z.cells, z.t * 1000, b.x, b.y, b.z));
     }
     let s = burning.get(b.id);
-    if (k >= NPM.hot) { if (!s) burning.set(b.id, s = { t: 0, acc: 0 }); s.t = 0.8; }
-    if (s) { s.x = b.x; s.y = b.y; s.z = b.z; s.h = b.h || 1.7; }
+    if (k >= NPM.hot) { if (!s) burning.set(b.id, s = { t: 0, acc: 0 }); s.t = NPM.stickMs / 1000; s.in = true; }
+    if (s) { s.x = b.x; s.y = b.y; s.z = b.z; s.h = b.h || 1.7; s.seen = true; }
   }
   for (const [id, s] of burning) {
+    if (!s.seen) s.t = Math.min(s.t, 0.3);
     s.t -= dt; if (s.t <= 0) { burning.delete(id); continue; }
-    const f = Math.min(1, s.t / 0.5);   // it dies down once out of the fire
+    const f = Math.min(1, s.t / 0.5) * (s.in ? 1 : 0.7);   // lower once out of the fire, dying down at the end
     s.acc += 24 * f * dt;
     while (s.acc >= 1) {
       s.acc--; const a = rnd(0, 6.283), r = rnd(0.05, 0.24), hy = rnd(0.05, s.h * 0.85);
@@ -665,6 +669,13 @@ function burnBodies(list, dt, spared) {
     }
     if (Math.random() < 3 * f * dt) emit(SMOKE, { x: s.x, y: s.y + s.h, z: s.z, vy: rnd(1, 1.8), drag: 1.2, rise: 1.2, wind: 0.8, life: rnd(1.5, 2.5), s0: 0.3, s1: rnd(1, 1.6), grow: 2.2, roll: rnd(0, 6.28), spin: rnd(-0.5, 0.5), c0: SOOT0, c1: SOOT1, op: 0.4, fin: 0.1, fout: 0.35, frame: (Math.random() * 3) | 0 });
   }
+}
+// the server put a burning body out (the water, a smoke): the flames go in a puff of steam
+function quench(id) {
+  const s = burning.get(id); if (!s) return null;
+  burning.delete(id);
+  steam({ x: s.x, y: s.y + 0.6, z: s.z }); steam({ x: s.x, y: s.y + 1.1, z: s.z });
+  return s;
 }
 /* ---------- the veil: inside a smoke screen ----------
    Three big billows of the smoke's own atlas, lit by the scene like the rest of it, ride on the camera half a metre, a
@@ -1040,4 +1051,4 @@ function quake(x, y, z, a) {
   if (a >= shake.a * Math.exp(-Math.max(0, shake.t) * 5)) { shake.a = a; shake.t = -Math.min(1.2, d / 340); for (let i = 0; i < 6; i++) shake.ph[i] = rnd(0, 6.283); }
 }
 const tyrePuff = o => emit(TYRE, o);
-export { splash as waterSplash, tyrePuff, nadeSamples, addNade, dudNade, addZone, endZone, douseFire, burnBodies, fireNow, boomNade, blastGlow, camShake, quake, clearBlasts, clearNades, tickNades, onNadeBounce, setNadeBodies, syncNade, liveNades, liveZones, smokeCores, smokeHides, inSmoke, NADE_THROW, showNadePreview, hideNadePreview };
+export { splash as waterSplash, tyrePuff, nadeSamples, addNade, dudNade, addZone, endZone, douseFire, burnBodies, quench, fireNow, boomNade, blastGlow, camShake, quake, clearBlasts, clearNades, tickNades, onNadeBounce, setNadeBodies, syncNade, liveNades, liveZones, smokeCores, smokeHides, inSmoke, NADE_THROW, showNadePreview, hideNadePreview };

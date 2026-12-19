@@ -1389,6 +1389,37 @@ console.log('the napalm: the patch of burning cells, the walls and roofs, the sp
   g.stop();
 }
 {
+  // the napalm sticks: out of the fire the body burns on for NAPALM.stickMs, then stops; the water puts it out at once
+  let clock = 1e6;
+  const wat = (x, z) => x > 30 ? 0 : null, world = flatWorld(undefined, undefined, wat); world.water = wat;   // a river east of x 30
+  const g = createGame({ world, area: { cx: 0, cz: 0 }, now: () => clock, name: 'stick' });
+  const A = seat(g, conn()), B = seat(g, conn()), C = seat(g, conn());
+  msg(A, { t: 'join', key: 'shooter', name: 'Поджигатель', x: 0, z: 0, yaw: 0 });
+  msg(B, { t: 'join', key: 'dry', name: 'Сухой', x: 15, z: 0, yaw: 0 });
+  msg(C, { t: 'join', key: 'wet', name: 'Мокрый', x: 0, z: 15, yaw: 0 });
+  const p = A.handle.player, q = B.handle.player, r = C.handle.player;
+  clock += 3000;
+  for (const c of [A, B, C]) msg(c, { t: 'state', x: c.handle.player.x, y: 1.7, z: c.handle.player.z, yaw: 0, pitch: 0 });
+  msg(A, { t: 'throw', kind: 'napalm', dx: 0, dy: -1, dz: 0, sp: NADE.minSpeed });
+  p.x = -15; p.z = 0;
+  const run = ms => { const end = clock + ms; while (clock < end) { clock += 1000 / 30; g.stepNades(); } };
+  run(2600);
+  const f = [...g.zones.values()].find(z => z.kind === 'fire');
+  for (const v of [q, r]) { v.x = f.x; v.z = f.z; v.hist.length = 0; }
+  run(500);
+  ok(q.hp < 100 && r.hp < 100, 'both stand in the fire and burn', q.hp + ' ' + r.hp);
+  q.x = f.x - 10; r.x = 31; r.z = f.z; q.hist.length = r.hist.length = 0;   // one runs out onto dry ground, one into the river
+  const hq = q.hp, hr = r.hp;
+  run(1000);
+  ok(q.hp < hq - 5 && B.all('hurt').at(-1).fire, 'out of the fire the napalm burns on (fire, no aim punch)', hq + '->' + q.hp);
+  ok(r.hp === hr && A.all('burnOut').some(m => m.id === r.id && m.w === 'w'), 'the water puts it out at once and tells the pages', hr + '->' + r.hp);
+  run(1200);
+  const hq2 = q.hp;
+  run(1000);
+  ok(q.hp === hq2 && hq - hq2 >= 15 && hq - hq2 <= 30, 'the stuck napalm burns out after NAPALM.stickMs (~24 HP)', hq + '->' + hq2 + '->' + q.hp);
+  g.stop();
+}
+{
   // the bots: one out of the fire does not step into it; a camper holding still gets a napalm under his feet
   let clock = 1e6;
   const g = createGame({ world: flatWorld(), area: { cx: 0, cz: 0 }, now: () => clock, name: 'napalm-bots' });
