@@ -312,7 +312,7 @@ function leaveSeat() {
 }
 function seat(c) {   // the player is where the driver's eyes are: the server takes the same from the car (seatOf)
   const [x, y, z] = seatOf(c); P.x = x; P.y = y; P.z = z;
-  P.eye = 1.1; P.up = 0; P.vy = 0; P.vx = P.vz = 0; P.kx = P.kz = 0; P.fallTop = 0; P.landH = 0; P.land = 0; P.crouch = false; P.lad = null; P.mantle = null;
+  P.eye = 1.1; P.up = 0; P.vy = 0; P.vx = P.vz = 0; P.kx = P.kz = 0; P.fallTop = 0; P.landH = 0; P.land = 0; P.crouch = false; P.lad = null; P.mantle = null; P.vault = null;
 }
 function say(text) { tip.textContent = text; tip.hidden = false; CAR.sayT = performance.now() + 1600; }
 // E: in at the door of the own car, or out of it

@@ -7,7 +7,7 @@ import { $ } from '../core/env.js';
 const strip = $('mpHints'), box = $('mpHelp'), body = $('mpHelpBody'); let timer = 0;
 const k = a => keyName(SET.keys[a]);
 function stripText() {
-  return [`${k('forward')} ${k('left')} ${k('back')} ${k('right')} — идти`, `${k('run')} — бег`, `${k('jump')} — прыжок`, `${k('crouch')} — присесть`, 'ЛКМ — огонь', 'ПКМ — прицел (оптика / коллиматор)', `${k('reload')} — перезарядка`,
+  return [`${k('forward')} ${k('left')} ${k('back')} ${k('right')} — идти`, `${k('run')} — бег`, `${k('jump')} — прыжок, у преграды — перелезть`, `${k('crouch')} — присесть`, 'ЛКМ — огонь', 'ПКМ — прицел (оптика / коллиматор)', `${k('reload')} — перезарядка`,
     `${k('grenade')} — гранаты (колесо — тип, зажми ЛКМ — сила)`, `${k('inv')} — инвентарь`, `${k('med')} — аптечка`, `${k('w1')}…${k('w9')} — оружие`, `${k('voice')} — рация`, `${k('chat')} ${k('teamChat')} — чат`, `${k('board')} — счёт`, 'O — настройки', 'F1 — все клавиши'];
 }
 function renderStrip() { strip.textContent = ''; for (const t of stripText()) { const s = document.createElement('span'); s.textContent = t; strip.append(s); } }
