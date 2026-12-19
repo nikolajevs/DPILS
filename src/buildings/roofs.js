@@ -75,10 +75,24 @@ function roofSet(bid, r, gb, c0, c1, rings, plant) {
     for (let c = s0; c < COL.s.length / 6; c++) wallBottomSet(c, R.lo);   // it stands on the roof: a hollow house's rooms and stairs under it are free
   }
 }
+/* The flat tops of small solid things the body can climb onto (src/game/player.js vaultTry): a woodpile, a compost
+   box of a yard (src/landmarks/gardens.js). ring: the outline (x, z pairs), y: the top, absolute; their sides are COL
+   walls with that top. A grid of TOP_CELL metres; roofLift stands the body on them as on a roof */
+const TOPS = new Map(), TOP_CELL = 20;
+function topSet(ring, y) {
+  const bb = [Infinity, Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < ring.length; i += 2) { bb[0] = Math.min(bb[0], ring[i]); bb[1] = Math.min(bb[1], ring[i + 1]); bb[2] = Math.max(bb[2], ring[i]); bb[3] = Math.max(bb[3], ring[i + 1]); }
+  const t = { ring, bb, y };
+  for (let i = Math.floor(bb[0] / TOP_CELL); i <= Math.floor(bb[2] / TOP_CELL); i++) for (let j = Math.floor(bb[1] / TOP_CELL); j <= Math.floor(bb[3] / TOP_CELL); j++) {
+    const k = (i + 2000) * 4096 + j + 2000; let l = TOPS.get(k); if (!l) TOPS.set(k, l = []); l.push(t);
+  }
+}
 // the highest roof under (x, z) that is not above the feet at alt (absolute), or −Infinity: the body stands on it
 function roofLift(x, z, alt) {
-  const l = BGRID.get((Math.floor(x / 60) + 2000) * 4096 + Math.floor(z / 60) + 2000); if (!l) return -Infinity;
   let best = -Infinity; const lim = alt + RISE;
+  const tl = TOPS.get((Math.floor(x / TOP_CELL) + 2000) * 4096 + Math.floor(z / TOP_CELL) + 2000);
+  if (tl) for (const t of tl) { const bb = t.bb; if (t.y <= lim && t.y > best && x >= bb[0] && x <= bb[2] && z >= bb[1] && z <= bb[3] && pip(x, z, t.ring)) best = t.y; }
+  const l = BGRID.get((Math.floor(x / 60) + 2000) * 4096 + Math.floor(z / 60) + 2000); if (!l) return best;
   for (let q = 0; q < l.length; q++) {
     const b = BLD[l[q]], r = b.rf, bb = b.bb; if (x < bb[0] || x > bb[2] || z < bb[1] || z > bb[3]) continue;
     if (b.wh) for (const p of b.wh.pf ? b.wh.pf[Math.max(0, Math.min(b.wh.pf.length - 1, Math.floor((alt - b.wh.floor) / b.wh.fh)))] : b.wh.props) { const pb = p.bb; if (p.y <= lim && p.y > best && x >= pb[0] && x <= pb[2] && z >= pb[1] && z <= pb[3] && pip(x, z, p.ring)) best = p.y; }   // the crates and racks in a hall (warehouses.mjs)
@@ -110,4 +124,4 @@ function headroom(x, z, feet) {
   }
   return best;
 }
-export { RISE, headroom, roofLift, roofSet, roofY, wallBottom, wallBottomSet, wallSegment, wallTop, wallTopSet };
+export { RISE, headroom, roofLift, roofSet, roofY, topSet, wallBottom, wallBottomSet, wallSegment, wallTop, wallTopSet };

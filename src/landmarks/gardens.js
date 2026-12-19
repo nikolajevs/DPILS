@@ -3,7 +3,7 @@ import { box, lathe } from '../core/geometry.js';
 import { due, pause } from '../core/pause.js';
 import { STATE } from '../core/state.js';
 import { PB, pick, rnd, sh } from '../core/util.js';
-import { wallTopSet } from '../buildings/roofs.js';
+import { topSet, wallTopSet } from '../buildings/roofs.js';
 import { LITE } from '../render/device.js';
 import { mkCanvas, toTex } from '../render/textures.js';
 import { COL } from '../world/data.js';
@@ -261,13 +261,15 @@ async function lmGardens() {
     const uv = []; for (const [fu, fv] of uvs) uv.push(...UV(r, fu, fv));
     T.q([P[0][0], y, P[0][1]], [P[1][0], y, P[1][1]], [P[2][0], y, P[2][1]], [P[3][0], y, P[3][1]], [0, 1, 0], uv, c);
   };
-  // the solid outline of a thing for the body and the cars: four sides with their top over the ground
-  const solid = (x, z, ux, uz, a, b, top) => {
+  // the solid outline of a thing for the body and the cars: four sides with their top over the ground; stand: a flat
+  // top the body can climb onto (src/buildings/roofs.js topSet)
+  const solid = (x, z, ux, uz, a, b, top, stand = false) => {
     if (!walk) return;
     const vx = -uz, vz = ux, P = [[-a, -b], [a, -b], [a, b], [-a, b]].map(([p, q]) => [x + ux * p + vx * q, z + uz * p + vz * q]);
     const k = COL.s.length / 6;
     for (let i = 0; i < 4; i++) COL.add(P[i][0], P[i][1], P[(i + 1) % 4][0], P[(i + 1) % 4][1], 0.04, YARD_TAG);
     wallTopSet(k, k + 4, terrainH(x, z) + top);
+    if (stand) topSet(P.flat(), terrainH(x, z) + top);
   };
   const post = (x, z, r, top) => { if (!walk) return; const k = COL.s.length / 6; COL.add(x, z, x, z, r, YARD_TAG); wallTopSet(k, k + 1, terrainH(x, z) + top); };
 
@@ -349,7 +351,7 @@ async function lmGardens() {
         const uv = [...UV(RG.sheet, 0, 1), ...UV(RG.sheet, 1, 1), ...UV(RG.sheet, 1, 0), ...UV(RG.sheet, 0, 0)];
         far.q([P[0][0], Y[0], P[0][1]], [P[1][0], Y[1], P[1][1]], [P[2][0], Y[2], P[2][1]], [P[3][0], Y[3], P[3][1]], [vx * 0.13, 0.99, vz * 0.13], uv, c);
       }
-      solid(x, z, ux, uz, a, b, H);
+      solid(x, z, ux, uz, a, b, H, true);
     } else if (kind === 3) {   // ---- the clothesline: two T-posts, three lines, the washing on some of them
       const c = pick(POST, id, 1), top = 1.95 + 0.2 * rnd(id, 2), arm = 0.45;
       for (const p of [-a, a]) {
@@ -386,7 +388,7 @@ async function lmGardens() {
       for (const [p, q] of [[-a, -b], [a, -b], [a, b], [-a, b]]) { const [px, pz] = at(p, q); box(NP, px, pz, ux, uz, 0.04, 0.04, -0.2, H + 0.05, sh(c, 0.7)); }
       box(NP, x, z, ux, uz, a - 0.04, b - 0.04, -0.2, 0.52, [74, 60, 44]);
       box(NP, x, z, ux, uz, a - 0.22, b - 0.22, 0.52, 0.6, [88, 102, 54]);
-      solid(x, z, ux, uz, a, b, H);
+      solid(x, z, ux, uz, a, b, H, true);
     } else if (kind === 7) {   // ---- the gravel drive: from the street up the gap into the yard
       const ns = Math.max(1, Math.round(2 * a / 2.6));
       for (let s = 0; s < ns; s++) {

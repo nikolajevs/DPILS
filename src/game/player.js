@@ -9,7 +9,7 @@ import { parkedAt, parkedPush } from '../landmarks/parking.js';
 import { staticCarPush } from '../world/cars.js';
 import { vehPush } from './veh-col.js';
 import { trunkPush } from './solids.js';
-import { headroom, roofLift, wallBottom, wallTop } from '../buildings/roofs.js';
+import { RISE, headroom, roofLift, wallBottom, wallTop } from '../buildings/roofs.js';
 import { STAND, ladderGrab } from '../buildings/ladders.js';
 import { SET } from './settings.js';
 import { HX, HY } from '../core/env.js';
@@ -20,8 +20,9 @@ import { HX, HY } from '../core/env.js';
 // kx/kz: the blast knockback (the server's 'push'), a horizontal velocity that decays as it slides;
 // fallTop: the apex of the current flight (absolute feet height); landH: the height just landed from (mp.js reports it
 // to the server, which owns the damage); land: the camera dip of a hard landing, decaying;
-// lad: the fire ladder held (its feet at lf, absolute), mantle: the move over its parapet, ladCool: no new hold yet
-const P = { x: -1487, y: 1.7, z: 1263, yaw: 0.6, pitch: 0, fly: false, walked: 0, eye: 1.7, up: 0, vy: 0, crouch: false, vx: 0, vz: 0, kx: 0, kz: 0, fallTop: 0, landH: 0, land: 0, speedMul: 1, lad: null, lf: 0, mantle: null, ladCool: 0, wade: 0, ws: 0, swim: false, splash: 0 };   // speedMul: the «Царь горы» Lutheran bell hastens the holding side (mp.js sets it)
+// lad: the fire ladder held (its feet at lf, absolute), mantle: the move over its parapet, ladCool: no new hold yet;
+// vault: the move over or onto an obstacle (vaultTry), vaultCool: no new one yet
+const P = { x: -1487, y: 1.7, z: 1263, yaw: 0.6, pitch: 0, fly: false, walked: 0, eye: 1.7, up: 0, vy: 0, crouch: false, vx: 0, vz: 0, kx: 0, kz: 0, fallTop: 0, landH: 0, land: 0, speedMul: 1, lad: null, lf: 0, mantle: null, ladCool: 0, wade: 0, ws: 0, swim: false, splash: 0, vault: null, vaultCool: 0 };   // speedMul: the «Царь горы» Lutheran bell hastens the holding side (mp.js sets it)
 const JUMP = { v: 6.4, g: 21, eyeStand: 1.7, eyeCrouch: 1.1, crouchSpeed: 1.8 };
 // the weight of the walk, m/s²: accel — the ramp-up to the keyed speed (6 m/s in ~0.15 s, the sprint 11 in ~0.28 s),
 // decel — the brake when the keys are released (a ~0.3 m slide from the jog, ~1.1 m from the sprint),
@@ -47,15 +48,30 @@ function freeSpot(x, z) {
 // feet: the height the walker stands at; under the deck of Vienības tilts only the walls under it count, on it only the
 // walls of the deck. alt: the feet now, absolute (over feet in a jump): a house wall stops the body only below its top
 // (src/buildings/roofs.js wallTop) — on a roof, or jumping over its parapet, the walls of the house below are no wall
+// does the COL segment id (px, pz: its point nearest the body) stop a body with its feet at alt; low, rlow: the body
+// is under the deck of Vienības tilts (upLow), at the foot of the railway bridge (rbLow)
+function stops(id, px, pz, alt, low, rlow) {
+  const tg = COL.s[id * 6 + 5]; if (tg === 1 && (low || P.wade > 0) || tg === 2 && !low || tg === 3 && !rlow || tg === POLE_DOWN) return false;   // tag 1: the rails of the deck of Vienības, not for one under it (in the river too); tag 3: the walls under the ends of the railway bridge; a knocked pole lies on the ground (src/world/poles.js)
+  if (!archWallBlocks(tg, px, pz, alt)) return false;
+  if (alt >= wallTop(id) - 0.05) return false;
+  return alt + 1.9 > wallBottom(id);   // not the parapet of a bridge overhead
+}
 function collide(feet, alt = feet) {
   const high = alt - terrainH(P.x, P.z) > 2.5;   // up on a roof the cars in the street below do not push
   for (let it = 0; it < 2; it++) { const low = upLow(P.x, P.z, feet), rlow = rbLow(P.x, P.z, feet); COL.near(P.x, P.z, 0.45, (id, d, px, pz) => {
-    const tg = COL.s[id * 6 + 5]; if (tg === 1 && (low || P.wade > 0) || tg === 2 && !low || tg === 3 && !rlow || tg === POLE_DOWN) return;   // tag 1: the rails of the deck of Vienības, not for one under it (in the river too); tag 3: the walls under the ends of the railway bridge; a knocked pole lies on the ground (src/world/poles.js)
-    if (!archWallBlocks(tg, px, pz, alt)) return;
-    if (alt >= wallTop(id) - 0.05) return;
-    if (alt + 1.9 <= wallBottom(id)) return;   // the parapet of a bridge overhead
+    if (!stops(id, px, pz, alt, low, rlow)) return;
     const Rr = 0.45 + COL.s[id * 6 + 4]; if (d >= Rr || d < 1e-5) return; const k = (Rr - d) / d; P.x += (P.x - px) * k; P.z += (P.z - pz) * k;
   }); if (!high) { parkedPush(P); staticCarPush(P); } vehPush(P, alt); trunkPush(P, alt); }   // and the cars parked at this time of day and the standing ones, the players' cars (veh-col.js), the tree trunks (solids.js)
+}
+// what stops a body standing at (x, z) with its feet at alt (feet: the ground under it): the top of the tallest wall
+// it touches (absolute), −Infinity when none, Infinity when one has no top (a house the builder does not know, a tree
+// trunk, a car) — the probe of the vault below, by the same rules as collide
+function wallAt(x, z, feet, alt) {
+  let top = -Infinity; const low = upLow(x, z, feet), rlow = rbLow(x, z, feet);
+  COL.near(x, z, 0.45, (id, d, px, pz) => { if (top < Infinity && stops(id, px, pz, alt, low, rlow) && d < 0.45 + COL.s[id * 6 + 4]) top = Math.max(top, wallTop(id)); });   // on the line itself too
+  if (top === Infinity) return top;
+  const q = { x, z }; vehPush(q, alt); trunkPush(q, alt);
+  return q.x !== x || q.z !== z ? Infinity : top;
 }
 // the ground under the body: the walk's own (sidewalks, steps, decks, ramparts — walkLift, prev the ground it stood on)
 // or the roof of a house that is not above the feet at alt (src/buildings/roofs.js); in a river or a pond its bed
@@ -110,6 +126,77 @@ function climb(dt, wx, wz, run) {
   }
   P.y = P.lf + P.eye;
 }
+/* ---------- over and onto: the vault and the climb ----------
+   The jump key at an obstacle within reach on the way (the keys' way; standing still, the look's) no taller than
+   VAULT.max over the ground the body stands on takes the body over it instead of the jump. Where its top is a surface
+   (a low roof, a crate of a hall, a woodpile, a platform, a step of the rampart) the body climbs onto it; a thin one (a
+   fence, a guard rail, a railing, a barrel) it climbs over to the other side, a low one (up to VAULT.quick) in a quick
+   vault that keeps the run. A jump that meets one in the air takes hold of it the same way, the keys towards it. The
+   way is looked at before the move (vaultTry): the body must stand free where it ends (no wall round it, room for the
+   head), not inside a house it was not in (onto its roof only), and not over a drop deeper than a safe fall (deep
+   water is safe). On the way no collisions and no gravity (vaultStep): the body rises at the face, moves across the
+   top and settles; the gun is lowered and holds its fire (mp.js, viewmodel.js); the server sees a body rising and
+   moving at a walking pace. A tall wall, a house the builder does not know, a tree, a car stay what they were. */
+const VAULT = { reach: 0.8, max: 1.9, quick: 1.15, beyond: 1.7, cool: 0.3 };
+// can the body stand at (x, z) on g: no wall round it, room for the head
+const standFree = (x, z, g) => wallAt(x, z, g, g) === -Infinity && headroom(x, z, g) >= g + 1.85;
+function vaultTry(dx, dz, inAir) {
+  const alt = P.y - P.eye, g0 = alt - P.up, top = g0 + VAULT.max, X = P.x, Z = P.z;
+  let sc = 0, gp = g0;   // gp: the ground the walk would have under it on the way (a slope is no face)
+  for (let s = 0.1; s <= VAULT.reach + 1e-6; s += 0.1) {   // the face: the first place on the way that stops the body
+    const x = X + dx * s, z = Z + dz * s, lv = Math.max(alt, gp), w = wallAt(x, z, gp, lv);
+    if (w === Infinity) return false;
+    const g = groundAt(x, z, gp, lv);
+    if (w > -Infinity || g - lv > stepUp(lv)) { sc = s; break; }
+    gp = g;
+  }
+  if (!sc || headroom(X, Z, alt) < alt + 1.3) return false;
+  const in0 = inBuilding(X, Z);
+  let lev = Math.max(alt, gp), far = sc, end = null;   // lev: the height the feet must rise to on the way; far: the last wall met
+  for (let s = sc; s <= sc + VAULT.beyond + 1e-6 && !end; s += 0.1) {
+    const x = X + dx * s, z = Z + dz * s, g = groundAt(x, z, g0, top - RISE);   // the highest surface in reach here: a roof, a crate, a platform or the ground beyond
+    if (g > lev) lev = g;
+    const w = wallAt(x, z, g0, lev);
+    if (w === Infinity) return false;
+    if (w > -Infinity) { lev = w; far = s; if (wallAt(x, z, g0, lev) > -Infinity) return false; }   // over the walls here, and nothing over them
+    if (lev > top + 0.05 || headroom(x, z, lev) < lev + 1.3) return false;   // too tall, or no room to crawl over
+    if (s < sc + 0.25 || !standFree(x, z, g)) continue;
+    if (inBuilding(x, z) && !in0 && roofLift(x, z, g) < g - 0.01) continue;   // into a house only onto its roof
+    const deep = wet(x, z) && WB.surf - g > SWIM.sub;
+    if (lev - g > FALL.safe && !deep) return false;   // over a drop that hurts: no (a jump off is still the jump)
+    end = { s, g };
+  }
+  if (!end) return false;
+  const onto = end.g - gp > STEP;
+  if (onto) for (const k of [0.3, 0.2, 0.1]) {   // up on a top: a step further in, off its very edge
+    const s = end.s + k, x = X + dx * s, z = Z + dz * s, g = groundAt(x, z, g0, top - RISE);
+    if (Math.abs(g - end.g) < 0.15 && standFree(x, z, g)) { end = { s, g }; break; }
+  }
+  const a0 = Math.max(0, sc - 0.1), fm = lev + 0.08, f1 = onto ? end.g : Math.max(end.g, fm - 0.8);
+  const quick = !onto && lev - g0 <= VAULT.quick, rise = Math.max(0, fm - alt), across = end.s - a0;
+  const Ta = quick ? 0.06 + 0.2 * rise : 0.12 + 0.3 * rise, Tc = quick ? 0.1 + 0.15 * across : 0.12 + 0.2 * across;
+  const V = { t: 0, T: Ta + Tc, a: Ta / (Ta + Tc), X, Z, dx, dz, a0, D: end.s, f0: alt, fm, f1, g: end.g, quick, c: 0.97, px: X, pz: Z, py: alt,
+    out: quick ? Math.max(4, P.vx * dx + P.vz * dz) : onto ? 1 : 2 };   // out: the speed it goes on with
+  V.o = Math.min(0.08, V.a);
+  const clear = Math.min(end.s - 0.05, far + 0.35);   // the body past the walls: from here down to where it ends
+  for (let u = 0; u <= 0.97; u += 0.01) if (vaultS(V, u) >= clear) { V.c = u; break; }
+  P.vault = V; P.vx = P.vz = P.kx = P.kz = 0; P.vy = 0; P.up = 0; P.fallTop = 0; P.landH = 0; P.crouch = false;
+  return true;
+}
+// how far along the way at u (0…1): up to the face while rising, then across
+const vaultS = (V, u) => V.a0 * smooth(0, V.a, u) + (V.D - V.a0) * smooth(V.a - V.o, 1, u);
+function vaultStep(dt) {
+  const V = P.vault;
+  if (Math.hypot(P.x - V.px, P.z - V.pz) > 1.5 || Math.abs(P.y - P.eye - V.py) > 1.5) { P.vault = null; return; }   // put somewhere else meanwhile (a respawn, the server's correction)
+  V.t += dt; const u = Math.min(1, V.t / V.T), s = vaultS(V, u);
+  const f = V.f0 + (V.fm - V.f0) * smooth(0, V.a, u) + (V.f1 - V.fm) * smooth(V.c, 1, u);
+  P.x = V.px = V.X + V.dx * s; P.z = V.pz = V.Z + V.dz * s; V.py = f;
+  P.eye += (JUMP.eyeStand - Math.sin(Math.PI * u) * (V.quick ? 0.15 : 0.35) - P.eye) * Math.min(1, dt * 14);   // the body bends over the top
+  P.y = f + P.eye; P.land *= Math.exp(-7 * dt); if (P.land < 0.005) P.land = 0;
+  if (u < 1) return;
+  P.vault = null; P.vaultCool = VAULT.cool; P.vx = V.dx * V.out; P.vz = V.dz * V.out;
+  if (V.f1 > V.g + 0.02) P.up = V.f1 - V.g;   // over to a lower side: down from the top as from any edge
+}
 /* The flying camera: no collisions, the ground is the floor (2 m above it) and 1500 m the ceiling. P.fly marks it;
    the game itself never flies — it is the free view of the dead man (spectate in mp.js, base 10 m/s) and the camera
    of the view tools (tools/shots.js, tools/warm.mjs set P.fly and place P themselves). WASD along the look, E / Space
@@ -141,13 +228,19 @@ function step(dt) {
   if (P.ladCool > 0) P.ladCool -= dt;
   if (P.lad) { climb(dt, wx, wz, run); return; }   // on a fire ladder (or going over its parapet)
   if (P.ladCool <= 0 && l > 0.01) { const alt = P.y - P.eye, G = ladderGrab(P.x, P.z, alt, wx, wz); if (G) { grab(G, alt); climb(dt, wx, wz, run); return; } }
-  const alt0 = P.y - P.eye;   // the feet now, absolute: over the ground by P.up in a flight
+  if (P.vault) { vaultStep(dt); return; }   // over or onto an obstacle
+  if (P.vaultCool > 0) P.vaultCool -= dt;
+  if (STATE.mp && keys.has(SET.keys.jump) && P.vaultCool <= 0 && P.up <= 0.001 && P.vy <= 0 && !P.swim && P.wade < 0.9) {   // the jump key at an obstacle: over or onto it instead of the jump
+    if (l > 0.01 ? vaultTry(wx / l, wz / l, false) : vaultTry(-sy, -cy, false)) { vaultStep(dt); return; }
+    P.vaultCool = 0.12;
+  }
+  const alt0 = P.y - P.eye, air = !P.swim && (P.up > 0.001 || P.vy > 0);   // the feet now, absolute: over the ground by P.up in a flight
+  let hit = false;   // the walk met a wall or a rise this frame
   {
     let sp = (P.crouch ? JUMP.crouchSpeed : run ? 11 : 6) * (P.speedMul || 1);   // 6 m/s by default: a brisk jog, the run clip plays at its own rate; Shift is the sprint
     if (P.swim) sp = (run ? SWIM.fast : SWIM.speed) * (P.speedMul || 1);   // the stroke; Shift the crawl
     else if (P.wade > 0.2) sp *= 1 - 0.6 * Math.min(1, (P.wade - 0.2) / 1.1);   // knee-deep, waist-deep: the water holds the legs
     const tx = (-sy * f + cy * s) * sp, tz = (-cy * f - sy * s) * sp;   // where the keys want to go, m/s
-    const air = !P.swim && (P.up > 0.001 || P.vy > 0);
     const rate = P.swim ? (l > 0.01 ? SWIM.accel : SWIM.decel) : air ? (l > 0.01 ? MOVE.air : 0) : l > 0.01 ? MOVE.accel : MOVE.decel;
     const dvx = tx - P.vx, dvz = tz - P.vz, dl = Math.hypot(dvx, dvz), cap = rate * dt;
     if (dl <= cap) { P.vx = tx; P.vz = tz; } else { const k = cap / dl; P.vx += dvx * k; P.vz += dvz * k; }
@@ -159,20 +252,24 @@ function step(dt) {
       for (let i = 0; i < n; i++) {
         const ox = P.x, oz = P.z, alt = air ? alt0 : feet; P.x += dx; P.z += dz; collide(feet, alt);
         const gNew = groundAt(P.x, P.z, feet, alt);
-        if (!air && gNew - feet > stepUp(feet)) { P.x = ox; P.z = oz; P.vx = P.vz = 0; break; }   // a rise too tall to step: a wall
+        if (gNew - alt > stepUp(alt)) { P.x = ox; P.z = oz; P.vx = P.vz = 0; hit = true; break; }   // a rise too tall to step: a wall (in a flight: over the feet as they are now)
+        if ((P.x - ox) * dx + (P.z - oz) * dz < 0.5 * (dx * dx + dz * dz)) hit = true;   // a wall took most of the step
         feet = gNew;   // a kerb or a tread: the feet follow the slab up
       }
     }
     P.walked += Math.hypot(P.vx, P.vz) * dt;
   }
+  if (hit && air && l > 0.01 && P.vaultCool <= 0) {   // a jump that meets an obstacle takes hold of it, the keys towards it
+    if (vaultTry(wx / l, wz / l, true)) { vaultStep(dt); return; }
+    P.vaultCool = 0.12;
+  }
   if (P.kx || P.kz) {   // the blast knockback: a decaying slide with the same collisions as the walk, even when standing still
     let dx = P.kx * dt, dz = P.kz * dt;
     let feet = P.y - P.eye - P.up; const n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.3)); dx /= n; dz /= n;
-    const air = !P.swim && (P.up > 0.001 || P.vy > 0);
     for (let i = 0; i < n; i++) {
       const ox = P.x, oz = P.z, alt = air ? alt0 : feet; P.x += dx; P.z += dz; collide(feet, alt);
       const gNew = groundAt(P.x, P.z, feet, alt);
-      if (!air && gNew - feet > stepUp(feet)) { P.x = ox; P.z = oz; P.kx = P.kz = 0; break; }
+      if (gNew - alt > stepUp(alt)) { P.x = ox; P.z = oz; P.kx = P.kz = 0; break; }
       feet = gNew;
     }
     const kd = Math.exp(-5 * dt); P.kx *= kd; P.kz *= kd;

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { STATE } from '../core/state.js';
 import { WATER, inWater, onRoad, COL } from './data.js';
+import { wallTopSet } from '../buildings/roofs.js';
 import { TERR, terrainH, waterLevel, densify } from './terrain.js';
 import { vbLocal } from './bridge-vienibas.js';
 import { LMM } from '../landmarks/index.js';
@@ -145,7 +146,7 @@ function railing(pts) {
     for (let s = 0; s < L; s += 2.2) { const x = ax + tx * s, z = az + tz * s, b = terrainH(x, z); lmBar(PLAIN, [x, b, z], [x, b + 1.05, z], 0.06, IRON); }
     const ba = terrainH(ax, az), bb = terrainH(bx, bz);
     for (const h of [0.55, 1.02]) lmBar(PLAIN, [ax, ba + h, az], [bx, bb + h, bz], 0.05, IRON);
-    COL.add(ax, az, bx, bz, 0.06, 0);
+    const id = COL.s.length / 6; COL.add(ax, az, bx, bz, 0.06, 0); wallTopSet(id, id + 1, Math.max(ba, bb) + 1.05);   // the body climbs over it (src/game/player.js vaultTry)
   }
   STATE.GBC = null;
 }
