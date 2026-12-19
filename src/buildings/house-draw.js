@@ -180,8 +180,6 @@ function houseBody(plan, G, gb, b, fa, B, seed) {
       const vx = -s.uz * e * s.hb, vz = s.ux * e * s.hb, Q = (u, y) => [s.cx + s.ux * u + vx, y, s.cz + s.uz * u + vz];
       const r = use(0, s.cx, s.cz, 'wall'); polyA(B, [Q(-s.ha, y0), Q(s.ha, y0), Q(s.ha, fy), Q(-s.ha, fy)], r ? r.wall[1] : wallC(0), -vx, 0, -vz);
     }
-    // Keep a body on the flight between the low steps and the first rail.
-    if (s.open && !LOOK) wallSegment(...s.open, 0, fa + s.y1);
     // Seen from behind, the tall end is solid. Leave the last step clear for a
     // walker whose centre is still one body radius short of the landing.
     if (!s.entry && !LOOK) {
@@ -189,12 +187,14 @@ function houseBody(plan, G, gb, b, fa, B, seed) {
       wallSegment(hx - s.uz * s.hb, hz + s.ux * s.hb, hx + s.uz * s.hb, hz - s.ux * s.hb, 0, fa + s.y1 - 0.5, fa + s.y0);
     }
   }
-  for (const { r, y } of plan.rails) {
+  for (const { r, y, divider } of plan.rails) {
     const L = Math.hypot(r[2] - r[0], r[3] - r[1]); if (L < 0.2) continue; const ux = (r[2] - r[0]) / L, uz = (r[3] - r[1]) / L, yr = fy + y;
     use(stOf(y), (r[0] + r[2]) / 2, (r[1] + r[3]) / 2, 'plain');
     box(B, (r[0] + r[2]) / 2, (r[1] + r[3]) / 2, ux, uz, L / 2, 0.03, yr + 0.92, yr + 0.98, RAIL);
     for (let t = 0; t <= L + 0.01; t += Math.max(0.3, L / Math.ceil(L / 0.9))) box(B, r[0] + ux * t, r[1] + uz * t, ux, uz, 0.025, 0.025, yr, yr + 0.92, RAIL, false);
-    if (LOOK) continue; const c1 = COL.s.length / 6; COL.add(r[0], r[1], r[2], r[3], 0, 0); wallTopSet(c1, c1 + 1, fa + y + 1.0); wallBottomSet(c1, fa + y);
+    // Guard the entire side of the flight. The rail across its foot is only on
+    // the upper floor so a player can freely enter the stairs from below.
+    if (!LOOK) wallSegment(...r, 0, fa + y + 1, fa + y - (divider ? fh : 0));
   }
   // the furniture
   for (const f of plan.furn) {
