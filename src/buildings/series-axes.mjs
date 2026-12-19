@@ -28,4 +28,10 @@ function serType(fl, L, Dp) {
   return fl === 5 && Dp >= 10.3 && Dp < 12.7 && L >= 30 ? 'k5' : fl === 5 && Dp >= 12.7 && Dp <= 17.5 && L >= 30 ? 'p5' : tall && n26 > 0.9 && Math.abs(n26 - Math.round(n26)) < 0.15 ? 'n9' : tall ? 't9' : null;
 }
 
-export { SER, serType };
+// A short wing can have a single entrance. The openings, stairs and facade
+// must use the same section count, even for a five-storey block.
+function serSections(length, type, floors, wing) {
+  return Math.max(wing || floors >= 8 ? 1 : 2, Math.round(length / SER[type].W));
+}
+
+export { SER, serSections, serType };

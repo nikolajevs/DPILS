@@ -17,10 +17,10 @@ import { frontOf, frontsDone } from './fronts.js';
 import { addMirrorWall } from '../render/mirror.js';
 import { addHoledCollision, passageHolesOf } from './passages.js';
 import { footprintHoles } from './passage-holes.mjs';
-import { edgeGaps, footprints, pip, solidParts, warehousePlans } from './warehouses.mjs';
-import { housePlans } from './houses.mjs';
+import { edgeGaps, floorLevel, footprints, pip, solidParts, warehousePlans } from './warehouses.mjs';
+import { buildingRecords, housePlans, yardObstacles } from './houses.mjs';
 import { drawHouse, finishInteriors } from './house-draw.js';
-import { drawHall, floorLevel, hallCollision } from './warehouse-draw.js';
+import { drawHall, hallCollision } from './warehouse-draw.js';
 import { roofSet } from './roofs.js';
 import { ladderEdges, ladderWant } from './ladders.js';
 import { ovDrops } from '../world/overpass.js';
@@ -50,8 +50,12 @@ const sink0 = id => 0.01 + ((id * 2654435761) % 97) / 97 * 0.06;
 
 // the hollow warehouses (src/buildings/warehouses.mjs) and homes (src/buildings/houses.mjs), planned once for all the
 // houses: the server plans the same
+const records = buildingRecords(C.b);
 let HALLS = null;
-function plans() { const fp = footprints(C.b, dec); return new Map([...warehousePlans(C.b, dec, footprintHoles, fp), ...housePlans(C.b, dec, footprintHoles, darbaOf, fp)]); }
+function plans() {
+  const fp = footprints(records, dec), obstacles = yardObstacles(window.GARDENS, window.FENCES, window.YARDS);
+  return new Map([...warehousePlans(records, dec, footprintHoles, fp), ...housePlans(records, dec, footprintHoles, darbaOf, fp, obstacles)]);
+}
 const hallOf = id => (HALLS ||= plans()).get(id);
 
 // a hall or a home a landmark (a school, a shop, a standard block) draws its own way: the server would open it
@@ -92,19 +96,25 @@ async function buildBuildings(from, to) {
    main geometry left out (G is SINKS unless the building is small and whole in the details). */
 function building(id, late = null) {
     for (const k in SINKS) { SINKS[k].v = 0; SINKS[k].ni = 0; }
-    const rec = C.b[id], style = rec[0], mh = rec[2] / 10, flags = rec[6]; let h = rec[1] / 10, floors = Math.max(1, rec[5]);
+    const rec = records[id], style = rec[0], mh = rec[2] / 10, flags = rec[6]; let h = rec[1] / 10, floors = Math.max(1, rec[5]);
     const rings = []; for (let k = 7; k < rec.length; k++) { let r = dec(rec[k]); if (r.length < 6) continue; const A = area2(r); if ((k === 7) !== (A > 0)) r = reversed(r); rings.push(r); }
     if (!rings.length) return;
     const outer = rings[0], bb = bbox(outer), cx = (bb[0] + bb[2]) / 2, cz = (bb[1] + bb[3]) / 2;
     if (!late && (lmDrops(outer, bb) || fortDrops(outer, bb) || spwDrops(outer, bb) || fuelDrops(outer, bb, style) || ovDrops(outer, bb) || rbDrops(outer, bb))) { lmWarn(id, hallOf(id)); return; }   // drawn by buildLandmarks or buildFortress
     // on a slope a house stands level at the height of its upper side (no more than 2.5 m over its lowest point, the
     // rest goes into the ground), and the foot of its walls reaches down to the ground on the lower side: a plinth
-    let gb = 0;   // the level the house stands at, absolute: its roof is that high over it (src/buildings/roofs.js)
+    const hall = hallOf(id), sq = hall && hall.ser ? hall.outer : null;
+    let gb = 0;
     if (TERR.on) { let lo = 1e9, hi = -1e9; for (let i = 0; i < outer.length; i += 2) { const t = terrainH(outer[i], outer[i + 1]); lo = Math.min(lo, t); hi = Math.max(hi, t); }
-      const base = Math.min(hi - 0.15, lo + 2.5); gb = base; STATE.GBC = (x, y, z) => { const t = terrainH(x, z); return y <= 0.05 ? Math.min(base, t) - 0.25 - t - y : base - t; }; }
+      gb = Math.min(hi - 0.15, lo + 2.5);
+    }
+    // On a steep bank lift the facade and roof with the floor. Otherwise the
+    // raised floor can sit above a door lintel or even above the roof.
+    const hallFa = hall ? floorLevel(hall, gb, TERR.on ? terrainH : null) : 0;
+    if (hall?.house) gb = hallFa - hall.yb;
+    if (TERR.on) STATE.GBC = (x, y, z) => { const t = terrainH(x, z); return y <= 0.05 ? Math.min(gb, t) - 0.25 - t - y : gb - t; };
     const name = rec[3] >= 0 ? NAMES[rec[3]] : '';
     // the holes: closed courtyards (the inner rings) and through-passages — the same list the game server builds (server/world.mjs)
-    const hall = hallOf(id), sq = hall && hall.ser ? hall.outer : null;   // a hollow standard block: its walls on the rectangle of its series
     const lmHall = () => lmWarn(id, hall);   // the server would open it
     let bid, ph, c0 = 0, c1 = 0;
     if (late) { bid = late.bid; ph = passageHolesOf(id, outer); }   // drawn again for its details: its records stand
@@ -201,7 +211,7 @@ function building(id, late = null) {
       const x1 = r[2 * i], z1 = r[2 * i + 1], tx = (r[2 * j] - x1) / e[2], tz = (r[2 * j + 1] - z1) / e[2], g = hall && edgeGaps(hall.doors, x1, z1, r[2 * j], r[2 * j + 1], e[2], 0);   // a hall: none across its openings
       for (const [s0, s1] of g ? solidParts(g, e[2]) : [[0, e[2]]]) polyA(G.plain, [[x1 + tx * s0, 0, z1 + tz * s0], [x1 + tx * s1, 0, z1 + tz * s1], [x1 + tx * s1, plinth, z1 + tz * s1], [x1 + tx * s0, plinth, z1 + tz * s0]], pc, e[0], 0, e[1]); } } }
     if (mh > 0) flatPlain(G.plain, rings, mh, sh(tint, 0.6), true);
-    const hallFa = hall ? Math.max(floorLevel(hall, gb), hall.house ? gb + hall.yb : -Infinity) : 0, hallFy = hallFa - gb;   // the floor of a hall (of a home: on its plinth), absolute and over gb
+    const hallFy = hallFa - gb;
     // walls, balconies, entrances
     const apart = (flags & 2) && floors >= 3 && (row === 2 || row === 3 || row === 4);
     rings.forEach((r, ri) => {

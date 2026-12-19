@@ -212,4 +212,16 @@ function whAt(b, x, z, y) {
 // the height of the flight of stairs r at (x, z): from y0 at its foot up to y1 at its head along (ux, uz)
 function rampY(r, x, z) { const t = ((x - r.cx) * r.ux + (z - r.cz) * r.uz) / (2 * r.ha) + 0.5; return r.y0 + (r.y1 - r.y0) * Math.max(0, Math.min(1, t)); }
 
-export { CEIL, WALL_T, area2, bboxOf, edgeDist, edgeGaps, edgeN, footprints, hallWalls, hash, insetOk, obb, offsetRing, pip, rampY, rect, solidParts, warehousePlans, whAt, whOpen };
+// Level a walkable interior above the highest ground on the ring and a 3 m
+// grid inside. A house stands on its plinth, a warehouse on a thin slab.
+function floorLevel(plan, gb, ground) {
+  const floor = gb + (plan.yb ?? 0.06);
+  if (!ground || plan.ser) return floor;
+  const r = plan.inner, [x0, z0, x1, z1] = bboxOf(r);
+  let hi = -Infinity;
+  for (let i = 0; i < r.length; i += 2) hi = Math.max(hi, ground(r[i], r[i + 1]));
+  for (let x = x0 + 1.5; x < x1; x += 3) for (let z = z0 + 1.5; z < z1; z += 3) if (pip(x, z, r)) hi = Math.max(hi, ground(x, z));
+  return Math.max(hi + 0.03, floor);
+}
+
+export { CEIL, WALL_T, area2, bboxOf, edgeDist, edgeGaps, edgeN, floorLevel, footprints, hallWalls, hash, insetOk, obb, offsetRing, pip, rampY, rect, solidParts, warehousePlans, whAt, whOpen };

@@ -11,10 +11,9 @@ import { fileURLToPath } from 'node:url';
 import { makePhysics } from './physics.mjs';
 import { foliageFromData } from './foliage.mjs';
 import { footprintHoles } from '../src/buildings/passage-holes.mjs';
-import { bboxOf, footprints, hallWalls, pip as ringPip, rampY, warehousePlans, whAt, whOpen } from '../src/buildings/warehouses.mjs';
-import { CAGE_W, LANDING, houseOpen, housePlans, houseWalls } from '../src/buildings/houses.mjs';
+import { bboxOf, floorLevel, footprints, hallWalls, pip as ringPip, rampY, warehousePlans, whAt, whOpen } from '../src/buildings/warehouses.mjs';
+import { CAGE_W, LANDING, buildingRecords, houseOpen, housePlans, houseWalls, yardObstacles } from '../src/buildings/houses.mjs';
 import { darbaOf } from '../src/buildings/darba-houses.mjs';
-import { GATE, gatePlan } from '../src/landmarks/fence-gates.mjs';
 import { SegGrid } from '../src/core/seg-grid.mjs';
 import { GUARD_RAILS, RAIL_RADIUS, guardRailPosts } from '../src/world/guard-rails.mjs';
 import { detailAt, detailTiles, terrainDetail, terrainHeights } from '../src/world/terrain-code.mjs';
@@ -33,8 +32,18 @@ function pip(x, z, r) { let c = false; for (let i = 0, j = r.length - 2; i < r.l
 // a ring of the data: deltas in decimetres → absolute metres (src/core/util.js dec)
 function dec(a) { const o = new Float32Array(a.length); let x = 0, z = 0; for (let i = 0; i + 1 < a.length; i += 2) { x += a[i]; z += a[i + 1]; o[i] = x / 10; o[i + 1] = z / 10; } return o; }
 
+const glob = (f, k) => { try { const s = read(f); return JSON.parse(s.slice(s.indexOf('window.' + k + ' = ') + k.length + 10).replace(/;\s*$/, '')); } catch (e) { console.log(`world: no ${f} (${e.message})`); return null; } };
+// Also used by the clearance tests, without the terrain and navigation grids.
+export function loadBuildingPlans() {
+  const cs = read('citydata.js'), C = JSON.parse(cs.slice(cs.indexOf('=') + 1).replace(/;\s*$/, ''));
+  C.b = buildingRecords(C.b);
+  const obstacles = yardObstacles(glob('gardens.js', 'GARDENS'), glob('fences.js', 'FENCES'), glob('yards.js', 'YARDS'));
+  const fp = footprints(C.b, dec), halls = warehousePlans(C.b, dec, footprintHoles, fp), homes = housePlans(C.b, dec, footprintHoles, darbaOf, fp, obstacles);
+  return { C, obstacles, halls, homes };
+}
+
 export function loadWorld() {
-  const t0 = Date.now(), cs = read('citydata.js'), C = JSON.parse(cs.slice(cs.indexOf('=') + 1).replace(/;\s*$/, ''));
+  const t0 = Date.now(), { C, obstacles, halls, homes } = loadBuildingPlans();
   const B = [], byId = [], grid = new Map(); let nHoles = 0;
   for (let id = 0; id < C.b.length; id++) {
     const rec = C.b[id], rings = rec.slice(7).filter(r => r && r.length >= 6).map(dec); if (!rings.length) continue;
@@ -69,7 +78,6 @@ export function loadWorld() {
   // line of a route must not cross (wallCross: the walls are thinner than the samples of a line)
   // the homes (src/buildings/houses.mjs) the same way: their floor on the plinth over the level the house stands at
   // (the page's: the upper side of its outline, at most 2.5 m over its lowest point), their windows and storeys open
-  const fp = footprints(C.b, dec), halls = warehousePlans(C.b, dec, footprintHoles, fp), homes = housePlans(C.b, dec, footprintHoles, darbaOf, fp);
   const plans = new Map([...halls, ...homes]), hallSegs = new SegGrid(20), navDoors = [], hallGrid = new Map();
   for (const [id, p] of plans) {
     const b = byId[id]; if (!b) continue; let cx = 0, cz = 0; const n = p.inner.length >> 1; for (let i = 0; i < n; i++) { cx += p.inner[2 * i] / n; cz += p.inner[2 * i + 1] / n; }
@@ -79,7 +87,8 @@ export function loadWorld() {
         b.ring = p.outer; b.bb = bboxOf(p.outer);
         for (let i = Math.floor(b.bb[0] / 60); i <= Math.floor(b.bb[2] / 60); i++) for (let j = Math.floor(b.bb[1] / 60); j <= Math.floor(b.bb[3] / 60); j++) { const k = (i + 2000) * 4096 + j + 2000; let l = grid.get(k); if (!l) grid.set(k, l = []); if (!l.includes(b)) l.push(b); }
       }
-      const gb = Math.min(hi - 0.15, lo + 2.5); b.wh = houseOpen(p, gb + p.yb, gb); b.walls = houseWalls(p, hallWalls);
+      const fa = floorLevel(p, Math.min(hi - 0.15, lo + 2.5), ground);
+      b.wh = houseOpen(p, fa, fa - p.yb); b.walls = houseWalls(p, hallWalls);
     } else { b.wh = whOpen(p, ground(cx, cz) + 0.05, p.h); b.walls = hallWalls(p); }
     for (const w of b.walls) hallSegs.add(w[0], w[1], w[2], w[3], 0, 0);
     for (const d of p.doors) navDoors.push({ x: d.x - d.nx * 0.2, z: d.z - d.nz * 0.2, nx: d.nx, nz: d.nz, w: d.w });
@@ -135,7 +144,7 @@ export function loadWorld() {
         if (en) { P(en.cx - en.ux * en.ha, en.cz - en.uz * en.ha, fa + en.y0); P(en.cx + en.ux * en.ha, en.cz + en.uz * en.ha, fa); }
         for (let k = 0; k < f; k++) { const s = fl[k], hx = s.cx + s.ux * s.ha, hz = s.cz + s.uz * s.ha;
           P(s.cx - s.ux * (s.ha + 0.4), s.cz - s.uz * (s.ha + 0.4), fa + s.y0); P(s.cx - s.ux * s.ha, s.cz - s.uz * s.ha, fa + s.y0); P(hx, hz, fa + s.y1); P(hx + s.ux * 0.6, hz + s.uz * 0.6, fa + s.y1); }
-        const du = (d.x - o.cx) * o.ux + (d.z - o.cz) * o.uz, dv = -(d.x - o.cx) * o.uz + (d.z - o.cz) * o.ux, sd = dv > 0 ? 1 : -1, vf = d.cv ? d.cv[1] : -sd * o.b, dc = vf + sd * LANDING / 2, y = fa + f * fh;
+        const du = d.cageU ?? ((d.x - o.cx) * o.ux + (d.z - o.cz) * o.uz), dv = -(d.x - o.cx) * o.uz + (d.z - o.cz) * o.ux, sd = dv > 0 ? 1 : -1, vf = d.cv ? d.cv[1] : -sd * o.b, dc = vf + sd * LANDING / 2, y = fa + f * fh;
         const ex = XZ(du - (CAGE_W + 0.8), dc);   // the flight of an odd count ends in the lane on the left: out on that side
         P(...XZ(du - CAGE_W / 2, dc), y); P(...XZ(du - CAGE_W - 0.06, dc), y); P(ex[0], ex[1], y);
         const free = (x0, z0, x1, z1) => { const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 0.4)); for (let i = 0; i <= n; i++) { const x = x0 + (x1 - x0) * i / n, z = z0 + (z1 - z0) * i / n; if (!ringPip(x, z, p.inner) || buildingAt(x, z, y + 1.0) || buildingAt(x, z, y + 0.3)) return false; } return true; };
@@ -157,45 +166,12 @@ export function loadWorld() {
   const shore = shoreGrid(wpolys), waterDepth = (x, z) => waterAt(x, z) ? bedDepth(shoreDist(shore, x, z)) : 0;   // the modelled bed under the surface (a drowned car)
   const phys = makePhysics(buildingAt, (x, z, y) => archTraceGround(x, z, y, ground(x, z)), water);
   // the greenery the bots look through (foliage.mjs) and the fire ladders they climb (ladders.js, tools/ladders.js)
-  const glob = (f, k) => { try { const s = read(f); return JSON.parse(s.slice(s.indexOf('window.' + k + ' = ') + k.length + 10).replace(/;\s*$/, '')); } catch (e) { console.log(`world: no ${f} (${e.message})`); return null; } };
   const foliage = foliageFromData(C, glob('lidar-trees.js', 'LIDAR_TREES'), glob('parks.js', 'PARKS'), ground);
-  // Openwork garden fences (src/landmarks/fences.js). Keep bots and spawn points clear of the
-  // panels, leaving the gaps between them open. They have no roof or opaque building footprint.
-  // A gate: its leaves, shut across the opening or turned into the yard, and the post of its wicket.
-  const fences = new SegGrid(20);
-  for (const g of glob('fences.js', 'FENCES') || []) {
-    if (g[5] !== GATE) { fences.add(g[1], g[2], g[3], g[4], 0, 0); continue; }
-    const { posts, leaves } = gatePlan(g);
-    for (const [x, z] of posts) fences.add(x, z, x, z, 0, 0);
-    for (const [hx, hz, ex, ez] of leaves) fences.add(hx, hz, ex, ez, 0, 0);
-  }
-  // The fences of the industrial grounds and the piers and parked leaves at their openings (src/landmarks/industry.js,
-  // YARDS.works and YARDS.workGates of yards.js), and of the school grounds (schoolWorks, schoolGates): the openings
-  // themselves stay open.
-  const Y = glob('yards.js', 'YARDS');
-  for (const [, , p] of (Y?.works || []).concat(Y?.schoolWorks || [])) for (let i = 0; i + 3 < p.length; i += 2) fences.add(p[i], p[i + 1], p[i + 2], p[i + 3], 0, 0);
-  for (const [x, z, tx, tz, w, type, colour] of (Y?.workGates || []).concat(Y?.schoolGates || [])) {
-    if (type === 3) continue;
-    const pr = colour ? 0.06 : 0.15;   // the steel posts of a school gate, the concrete piers of a works one
-    for (const s of [-1, 1]) fences.add(x + tx * (w / 2 + pr) * s, z + tz * (w / 2 + pr) * s, x + tx * (w / 2 + pr) * s, z + tz * (w / 2 + pr) * s, 0, 0);
-    if (type === 0) fences.add(x + tx * (w / 2 + 0.3) - tz * 0.3, z + tz * (w / 2 + 0.3) + tx * 0.3, x + tx * (1.5 * w + 0.3) - tz * 0.3, z + tz * (1.5 * w + 0.3) + tx * 0.3, 0, 0);
-  }
-  // The solid things in the yards of the private houses (src/landmarks/gardens.js, gardens.js): greenhouses, woodpiles,
-  // rain barrels, kennels, compost boxes, each a capsule along its long side, and the posts of the clotheslines. The
-  // beds and the gravel drives are walked over. Bullets pass them, as they pass the fences.
-  const yard = new SegGrid(20);
+  const { fences, yard, yards } = obstacles;
   // Keep bots and spawns clear of the beams along Daugavas, including the space between posts.
   for (const rail of GUARD_RAILS) {
     const posts = guardRailPosts(rail);
     for (let i = 1; i < posts.length; i++) yard.add(...posts[i - 1], ...posts[i], RAIL_RADIUS, 0);
-  }
-  let yards = 0;
-  for (const [kind, x, z, hd, a, b] of glob('gardens.js', 'GARDENS') || []) {
-    const ang = hd / 1800 * Math.PI, ux = Math.cos(ang), uz = Math.sin(ang);
-    if (kind === 3) { for (const s of [-a, a]) yard.add(x + ux * s, z + uz * s, x + ux * s, z + uz * s, 0.06, 0); yards++; continue; }
-    if (kind !== 1 && kind !== 2 && kind !== 4 && kind !== 5 && kind !== 6) continue;
-    const r = kind === 4 || kind === 5 ? Math.max(a, b) : b, half = kind === 4 || kind === 5 ? 0 : Math.max(0, a - r);
-    yard.add(x - ux * half, z - uz * half, x + ux * half, z + uz * half, r, 0); yards++;
   }
   /* the tree trunks: every one the page plants (trunks.js, tools/poles.cjs: the lidar's where the page moved them, the
      woods', the ones set by hand) — a bot walks round them, as a player does (src/game/solids.js trunkPush). Without
