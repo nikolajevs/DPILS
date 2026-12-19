@@ -16,6 +16,7 @@ import { CAGE_W, LANDING, houseOpen, housePlans, houseWalls } from '../src/build
 import { darbaOf } from '../src/buildings/darba-houses.mjs';
 import { GATE, gatePlan } from '../src/landmarks/fence-gates.mjs';
 import { SegGrid } from '../src/core/seg-grid.mjs';
+import { GUARD_RAILS, RAIL_RADIUS, guardRailPosts } from '../src/world/guard-rails.mjs';
 import { detailAt, detailTiles, terrainDetail, terrainHeights } from '../src/world/terrain-code.mjs';
 import { waterAtRaster, waterRaster } from '../src/world/water-mask.mjs';
 import { bedDepth, shoreDist, shoreGrid } from '../src/world/water-depth.mjs';
@@ -183,6 +184,11 @@ export function loadWorld() {
   // rain barrels, kennels, compost boxes, each a capsule along its long side, and the posts of the clotheslines. The
   // beds and the gravel drives are walked over. Bullets pass them, as they pass the fences.
   const yard = new SegGrid(20);
+  // Keep bots and spawns clear of the beams along Daugavas, including the space between posts.
+  for (const rail of GUARD_RAILS) {
+    const posts = guardRailPosts(rail);
+    for (let i = 1; i < posts.length; i++) yard.add(...posts[i - 1], ...posts[i], RAIL_RADIUS, 0);
+  }
   let yards = 0;
   for (const [kind, x, z, hd, a, b] of glob('gardens.js', 'GARDENS') || []) {
     const ang = hd / 1800 * Math.PI, ux = Math.cos(ang), uz = Math.sin(ang);
