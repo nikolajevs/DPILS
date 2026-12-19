@@ -3,10 +3,20 @@
 async function checkBridges() {
   const { LINES } = await import('/src/world/data.js');
   const { terrainH, walkLift } = await import('/src/world/terrain.js');
-  const { vbP } = await import('/src/world/bridge-vienibas.js');
+  const { VB, vbP } = await import('/src/world/bridge-vienibas.js');
+  const { roadHeightAt } = await import('/src/world/road-surface.js');
   const { CAR_SPEC, driveStep } = await import('/server/vehicles.mjs');
   const { carEnv } = await import('/src/game/vehicles.js');
   const env = carEnv(), roads = LINES.filter(l => l.cls <= 4 && !l.bridge);
+  // Both ramp mouths must meet the straight end of the deck across their full width.
+  // A corner below the deck used to drop a rear tyre 38 cm, even on a centre-line run.
+  for (const side of [-1, 1]) for (const d of [0.5, 1.5, 2.6, 3.5, 4.8]) {
+    const [x0, , z0] = vbP(VB.L, side * d, 0), deck = walkLift(x0, z0);
+    for (const s of [0.05, 0.25, 0.5]) {
+      const [x, , z] = vbP(VB.L + s, side * d, 0), road = roadHeightAt(x, z, deck);
+      if (road === null || Math.abs(road - deck) > 0.1) throw Error('Vienības ramp joint at ' + [x, z, road, deck]);
+    }
+  }
   const points = l => Array.from({ length: l.pts.length / 2 }, (_, i) => [l.pts[i * 2], l.pts[i * 2 + 1]]);
   const spans = LINES.filter(l => l.bridge && l.cls <= 4);
   const routes = spans.map(l => ['deck ' + points(l)[0], false, points(l)]);
@@ -37,6 +47,7 @@ async function checkBridges() {
     ['Smilšu', false, [[-621, 488], [-598, 487], [-520, 473], [-440, 460], [-379, 451], [-328, 445], [-265, 440], [-247, 439]]],
     ['18. novembra', false, [[-418, 1574], [-382, 1553], [-351, 1541], [-323, 1532], [-294, 1520], [-275, 1507], [-234, 1489], [-177, 1463], [-150, 1448], [-129, 1433], [-108, 1416], [-86, 1394]]],
     ['Vienības', false, [[-1802, 2028], [-1799.6, 2015.3], [-1781.5, 1967.4], [-1688.4, 1720.4], [-1682.1, 1711.6], [-1674, 1702]]],
+    ['Vienības west ramp', false, [[-1686.4, 1695.7], [-1686.3, 1702.5], [-1687.1, 1709.6], [-1692.7, 1723.6], [-1699.7, 1742.3]]],
     ['Piekrastes', false, [[-795, -1368], [-834, -1278]]],
     ['Varšavas', true, [[-378.6, 441.5], [-373.8, 492]]],
     ['Satiksmes', true, [[-524.8, 470.1], [-525, 484.1], [-527.8, 497.4], [-531, 513]]],

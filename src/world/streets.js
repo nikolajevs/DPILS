@@ -11,7 +11,7 @@ import { spwTrackLine } from '../landmarks/speedway.js';
 import { VR_CAPS, vrTramPaved, vrTrim } from '../landmarks/vienibas-paving.js';
 import { ovComp, ovDensify, ovPrep, ovRoadHW, ovTouches } from './overpass.js';
 import { smBridge, smOnLine } from './smilsu-overpass.js';
-import { vbOnLine } from './bridge-vienibas.js';
+import { VB, vbLocal, vbOnLine, vbP } from './bridge-vienibas.js';
 import { onVidzemes, railUnderpass } from './rail-underpasses.js';
 import { onDaugavas } from './underpass-rail.js';
 import { karkluTrack } from './karklu-profile.mjs';
@@ -169,11 +169,38 @@ function ovWidths(dp, hw) {
   if (on < m / 2) return null;
   return W.map((_, i) => { let a = 0, k = 0; for (let j = Math.max(0, i - 3); j <= Math.min(m - 1, i + 3); j++) { a += W[j]; k++; } return a / k; });
 }
+// The two one-way ramps meet the single straight end of the Vienības deck. Cutting each
+// across its own OSM tangent left a triangular gap and put one corner down the abutment.
+// Start side by side, perpendicular to the joint, and curve out to the first bend in the fork.
+function joinVienibas(dp, ends, hw) {
+  for (const end of [0, 1]) {
+    if (!ends?.[end]) continue;
+    const k = end ? dp.length - 2 : 0, dir = end ? -1 : 1;
+    const [s, d] = vbLocal(dp[k], dp[k + 1]);
+    if (Math.abs(s - VB.L) > 0.2 || Math.abs(d) > VB.HW) continue;
+    const along = Array.from({ length: dp.length / 2 }, (_, i) => vbLocal(dp[i * 2], dp[i * 2 + 1])[0] - VB.L);
+    let j = k / 2;
+    while (along[j] < 6) j += dir;
+    if (j < 0 || j >= along.length) continue;
+    ends[end] = [dir * VB.T[0], dir * VB.T[1]];
+    const lane = Math.sign(d) * hw, bend = vbLocal(dp[2 * j], dp[2 * j + 1])[1];
+    along[k / 2] = 0;
+    for (let i = k; i !== 2 * j; i += dir * 2) {
+      const u = along[i / 2], t = Math.max(0, u - 1) / (along[j] - 1);
+      const [x, , z] = vbP(VB.L + u, lane + (bend - lane) * t * t, 0);
+      dp[i] = x; dp[i + 1] = z;
+    }
+    return along;
+  }
+  return null;
+}
+
 const LAMPS = [];
 async function buildLines() {
   if (TERR.on) ovPrep();
   const groups = [0, 1, 2, 3, 4, 5].map(() => new GB(false)), lineCol = {}; for (const k in LINE) lineCol[k] = hb(LINE[k][1]);
   const walk = groups[1], marks = groups[5], extra = new GB(false), wear = new GB(false);
+  const vbMedian = [];   // the two inner kerbs at the nose of the island beyond the bridge
   /* an asphalt walk set back behind a grass verge (Miera iela, src/world/street-tags.js walk): its own group so the top
      takes the asphalt texture, not the paving one, and stays out of the carriageway index buildRoadSurf reads */
   const walkAsph = new GB(false);
@@ -785,16 +812,29 @@ async function buildLines() {
     } else if (one) {   // a one-way ramp (OSM oneway): its lanes of 3.5 m with margins, kerbs and edge lines, no sidewalk
       const h1 = tags.hw || Math.max(2.6, tags.lanes * 1.75 + 0.85);
       splitApart(li, pts, dp, h1); l.je = je = jointEnds(li, dp);
+      const ramp = TERR.on && joinVienibas(dp, je, h1);
       ribbon(groups[def[2]], dp, 0, h1, lineCol[cls], 0, je);
       // gore: a ramp that leaves the side of another carriageway (OSM starts it on that way) has no kerb or edge line over
       // its first metres, where it still lies on the other's asphalt
       const gk = tags.gore || tags.goreEnd ? (() => { const m = dp.length >> 1, c = [0]; for (let i = 1; i < m; i++) c.push(c[i - 1] + Math.hypot(dp[2 * i] - dp[2 * i - 2], dp[2 * i + 1] - dp[2 * i - 1]));
         return c.map(a => a > (tags.gore || -1) && a < c[m - 1] - (tags.goreEnd || -1)); })() : null;   // goreEnd: the same at its end
-      for (const sg of [1, -1]) { mark(li, dp, sg * (h1 + 0.08), 0.12, CURB, 'k', null, gk); mark(li, dp, sg * (h1 - 0.35), 0.07, WHITE, 'e', null, gk); }
+      // Continue the bridge stripes until the ramps diverge enough for a raised median.
+      const median = ramp ? ramp.map((u, i) => u >= 3 && (!gk || gk[i])) : gk;
+      if (ramp) {
+        const i = ramp[0] === 0 ? median.indexOf(true) : median.lastIndexOf(true);
+        const q = offPoly(dp, -h1 - 0.08, je);
+        if (i >= 0) vbMedian.push(vbLocal(q[2 * i], q[2 * i + 1]));
+      }
+      for (const sg of [1, -1]) {
+        const edge = sg * (h1 - 0.35);
+        const paint = ramp ? ramp.map(u => edge + ((sg > 0 ? 5.05 : 0.12) - h1 - edge) * Math.max(0, 1 - u / 3)) : edge;
+        mark(li, dp, sg * (h1 + 0.08), 0.12, CURB, 'k', null, sg < 0 ? median : gk);
+        mark(li, dp, paint, 0.07, WHITE, 'e', null, gk);
+      }
       if (tags.lanes >= 2) mark(li, dp, 0, 0.07, WHITE, 'c', [3, 9]);
       if (tags.hatch) { const m = dp.length >> 1; HATCH.push({ li, p: dp, A: new Array(m).fill(h1 - 2.25), B: new Array(m).fill(h1 - 0.35), s: tags.hatch, gbc: STATE.GBC }); }   // the hatched margin
       hwC = h1; l.h1 = h1;
-      for (const sg of [1, -1]) mark(li, dp, sg * (h1 - 0.02), 0.09, GUT, 'g', null, gk);   // the gutter shadow at each kerb
+      for (const sg of [1, -1]) mark(li, dp, sg * (h1 - 0.02), 0.09, GUT, 'g', null, sg < 0 ? median : gk);   // the gutter shadow at each kerb
     } else {
       if (l.ring) {   /* a roundabout: the sidewalk, the kerb and its gutter outside only, the line between the lanes of a large
            one; the carriageway, the island and the corners of the approaches are laid once every street is known (ringArms) */
@@ -929,6 +969,16 @@ async function buildLines() {
      tram track or a landmark's paved floor runs through the corner. Lamps and signal posts that stood on the corner are
      moved back onto the sidewalk (outFil). */
   const KR = [6, 6, 5, 4], kerbs = new KerbB(); let kSeq = 0;
+  if (vbMedian.length === 2) {
+    // Close the island with a half round kerb and pave the wedge between the two white lines.
+    STATE.GBC = null;
+    const [[sa, da], [sb, db]] = vbMedian, s = (sa + sb) / 2, d = (da + db) / 2, r = Math.abs(db - da) / 2;
+    const point = (u, v) => { const [x, , z] = vbP(u, v, 0); return [x, z]; };
+    const arc = [];
+    for (let i = 0; i <= 8; i++) { const a = i * Math.PI / 8; arc.push(...point(s - r * Math.sin(a), d + r * Math.cos(a))); }
+    kerbRun(kerbs, arc, 0.12, 1, 0);
+    ribbon(groups[4], [...point(VB.L, 0), ...point(s - r / 2, d)], 0, r + 0.2, lineCol[0]);
+  }
   const runLen = r => { let L = 0; for (let k = 0; k < r.length - 2; k += 2) L += Math.hypot(r[k + 2] - r[k], r[k + 3] - r[k + 1]); return L; };
   const flipPairs = r => { const o = []; for (let k = r.length - 2; k >= 0; k -= 2) o.push(r[k], r[k + 1]); return o; };
   // the run r (x, z pairs) without its last (e = 1) or first (e = 0) L metres; null if it is not that long
