@@ -12,7 +12,9 @@
 
    Heights in the plan are over the floor (the top of the plinth: yb over the level the house stands at), the windows
    over that level (they follow the facade's storeys). houseOpen makes them absolute for buildingAt (whAt). */
-import { WALL_T, area2, bboxOf, edgeN, footprints, hash, insetOk, obb, offsetRing, pip, rect } from './warehouses.mjs';
+import { WALL_T, area2, bboxOf, edgeDist, edgeN, footprints, hash, insetOk, obb, offsetRing, pip, rect } from './warehouses.mjs';
+import { SegGrid } from '../core/seg-grid.mjs';
+import { GATE, gatePlan } from '../landmarks/fence-gates.mjs';
 import { SER, serType } from './series-axes.mjs';
 import { serWings } from './wings.mjs';
 import { KIM_HOUSES } from './kimija.mjs';
@@ -174,10 +176,47 @@ function inRoom(r, A, B) {
 }
 const overlap = (a, b, m) => a[0] < b[2] + m && b[0] < a[2] + m && a[1] < b[3] + m && b[1] < a[3] + m;   // boxes [u0, v0, u1, v1]
 
+// Door selection and server navigation need the same solid yard objects.
+function yardObstacles(gardens, panels, Y) {
+  // Openwork garden fences (src/landmarks/fences.js). Keep bots and spawn points clear of the
+  // panels, leaving the gaps between them open. They have no roof or opaque building footprint.
+  // A gate: its leaves, shut across the opening or turned into the yard, and the post of its wicket.
+  const fences = new SegGrid(20);
+  for (const g of panels || []) {
+    if (g[5] !== GATE) { fences.add(g[1], g[2], g[3], g[4], 0, 0); continue; }
+    const { posts, leaves } = gatePlan(g);
+    for (const [x, z] of posts) fences.add(x, z, x, z, 0, 0);
+    for (const [hx, hz, ex, ez] of leaves) fences.add(hx, hz, ex, ez, 0, 0);
+  }
+  // The fences of the industrial grounds and the piers and parked leaves at their openings (src/landmarks/industry.js,
+  // YARDS.works and YARDS.workGates of yards.js), and of the school grounds (schoolWorks, schoolGates): the openings
+  // themselves stay open.
+  for (const [, , p] of (Y?.works || []).concat(Y?.schoolWorks || [])) for (let i = 0; i + 3 < p.length; i += 2) fences.add(p[i], p[i + 1], p[i + 2], p[i + 3], 0, 0);
+  for (const [x, z, tx, tz, w, type, colour] of (Y?.workGates || []).concat(Y?.schoolGates || [])) {
+    if (type === 3) continue;
+    const pr = colour ? 0.06 : 0.15;   // the steel posts of a school gate, the concrete piers of a works one
+    for (const s of [-1, 1]) fences.add(x + tx * (w / 2 + pr) * s, z + tz * (w / 2 + pr) * s, x + tx * (w / 2 + pr) * s, z + tz * (w / 2 + pr) * s, 0, 0);
+    if (type === 0) fences.add(x + tx * (w / 2 + 0.3) - tz * 0.3, z + tz * (w / 2 + 0.3) + tx * 0.3, x + tx * (1.5 * w + 0.3) - tz * 0.3, z + tz * (1.5 * w + 0.3) + tx * 0.3, 0, 0);
+  }
+  // The solid things in the yards of the private houses (src/landmarks/gardens.js, gardens.js): greenhouses, woodpiles,
+  // rain barrels, kennels, compost boxes, each a capsule along its long side, and the posts of the clotheslines. The
+  // beds and the gravel drives are walked over. Bullets pass them, as they pass the fences.
+  const yard = new SegGrid(20);
+  let yards = 0;
+  for (const [kind, x, z, hd, a, b] of gardens || []) {
+    const ang = hd / 1800 * Math.PI, ux = Math.cos(ang), uz = Math.sin(ang);
+    if (kind === 3) { for (const s of [-a, a]) yard.add(x + ux * s, z + uz * s, x + ux * s, z + uz * s, 0.06, 0); yards++; continue; }
+    if (kind !== 1 && kind !== 2 && kind !== 4 && kind !== 5 && kind !== 6) continue;
+    const r = kind === 4 || kind === 5 ? Math.max(a, b) : b, half = kind === 4 || kind === 5 ? 0 : Math.max(0, a - r);
+    yard.add(x - ux * half, z - uz * half, x + ux * half, z + uz * half, r, 0); yards++;
+  }
+  return { fences, yard, yards };
+}
+
 /* The houses of the data: id → plan. B: the building records of citydata.js (C.b), dec: their ring decoder, holesOf: the
    footprint holes (passage-holes.mjs), rowOf(cx, cz): the facade family a photographed house is given (darba-houses.mjs
    darbaOf), fp: the footprints (warehouses.mjs). */
-function housePlans(B, dec, holesOf, rowOf = null, fp = footprints(B, dec)) {
+function housePlans(B, dec, holesOf, rowOf = null, fp = footprints(B, dec), obstacles = null) {
   const { all, other } = fp, plans = new Map();
   for (let id = 0; id < B.length; id++) {
     const rec = B[id]; if (!rec || rec[0] > 6 || (rec[6] & 4) || rec[2] !== 0 || HSKIP.has(id) || !all[id]) continue;
@@ -216,12 +255,28 @@ function housePlans(B, dec, holesOf, rowOf = null, fp = footprints(B, dec)) {
     // the industry: where the facade draws a gate (a sectional door, a steel gate: column 3 on the ground) the door is
     // that gate, as wide and as high as it is drawn
     const gateOf = (e, k) => { if (!indus || e.blank || cellCol(arow, sd, k, 0, shop) !== 3) return null; const cw = e.L / e.cnt; return arow === 6 ? { w: cw * 200 / S, ht: Math.min(fh * 216 / S, fh - 0.3) } : { w: cw * 176 / S, ht: Math.min(fh * 210 / S, fh - 0.3) }; };
-    const tryDoor = (e, k) => {
+    // Test the whole approach at body width, including the inside of the
+    // threshold. The data sometimes put a shed against or across a house.
+    const obstructed = (x, z, nx, nz) => {
+      for (let t = -1.2; t <= 2.51; t += 0.4) {
+        const px = x + nx * t, pz = z + nz * t;
+        if (other(id, px, pz) || other(id, px + 0.5 * nz, pz - 0.5 * nx) || other(id, px - 0.5 * nz, pz + 0.5 * nx)) return true;
+        if (obstacles && t >= 0) {
+          let hit = false;
+          obstacles.fences.near(px, pz, 0.7, () => { hit = true; });
+          obstacles.yard.near(px, pz, 2.5, (i, d) => { if (d < obstacles.yard.s[i * 6 + 4] + 0.8) hit = true; });
+          if (hit) return true;
+        }
+      }
+      return false;
+    };
+    const tryDoor = (e, k, fallback = false) => {
       const g = gateOf(e, k), cw = e.L / e.cnt, s = (k + 0.5) * cw, W = g ? g.w : Math.min(DOOR.w, 2 * Math.min(s, e.L - s) - 1.1);
       if (W < 1.15) return false;
       const x = e.x1 + e.tx * s, z = e.z1 + e.tz * s;
       for (const [a, d] of [[0, 0.8], [0, 2.5], [-W / 2, 1.2], [W / 2, 1.2]]) { const px = x + e.tx * a + e.nx * d, pz = z + e.tz * a + e.nz * d; if (other(id, px, pz) || pip(px, pz, outer)) return false; }
       for (const a of [-W / 2 - 0.1, 0, W / 2 + 0.1]) if (!pip(x + e.tx * a - e.nx * (WALL_T + 0.7), z + e.tz * a - e.nz * (WALL_T + 0.7), inner)) return false;
+      if (!fallback && (edgeDist(inner, x - e.nx * 1.1, z - e.nz * 1.1) < 0.55 || obstructed(x, z, e.nx, e.nz))) return false;
       if (doors.some(d => Math.hypot(d.x - x, d.z - z) < 3 + (d.w + W) / 2 - DOOR.w)) return false;
       doors.push({ x, z, tx: e.tx, tz: e.tz, nx: e.nx, nz: e.nz, w: W, ht: g ? g.ht : ht, gate: !!g, edge: e.i, k, s }); return true;
     };
@@ -246,10 +301,16 @@ function housePlans(B, dec, holesOf, rowOf = null, fp = footprints(B, dec)) {
         return near - far >= runB(fh) + 2 * MIN_LANDING ? [sd * near, sd * far] : null;
       };
       // a workshop of several storeys: its cages behind plain doors, its gates (below) into the hall of its ground floor
-      const pick = gates => { for (const c of cands) {
-        if (doors.length >= nEnt) break; if (!gates && cage && gateOf(c.e, c.k)) continue; if (!tryDoor(c.e, c.k)) continue;
+      const pick = (gates, fallback = false) => { for (const c of cands) {
+        if (doors.length >= nEnt) break; if (!gates && cage && gateOf(c.e, c.k)) continue; if (!tryDoor(c.e, c.k, fallback)) continue;
         const d = doors[doors.length - 1], [du, dv] = toUV(ob, d.x, d.z);
         if (cage && dv * (d.nz * ob.ux - d.nx * ob.uz) > 0) d.cv = cageIn(du, dv);
+        if (d.cv && !fallback) {
+          const [vn, far] = d.cv, sd = Math.sign(vn - far), depth = Math.min(Math.abs(vn - far), runB(fh) + 2 * LANDING + 4.5);
+          for (let t = 0.6; t < depth && d.cv; t += 0.6) for (const s of [-1, 1]) {
+            if (other(id, ...toXZ(ob, du + s * CAGE_W / 2, vn - sd * t))) d.cv = null;
+          }
+        }
         if (cage ? Math.abs(du) + CAGE_W + 0.4 > ob.a || !d.cv || doors.slice(0, -1).some(q => Math.abs(toUV(ob, q.x, q.z)[0] - du) < gap) : doors.slice(0, -1).some(q => Math.hypot(q.x - d.x, q.z - d.z) < gap)) doors.pop();
       } };
       if (cage) {   // prefer a full room beside the stairs over a sliver at the end of the house
@@ -259,13 +320,14 @@ function housePlans(B, dec, holesOf, rowOf = null, fp = footprints(B, dec)) {
         };
         cands.sort((p, q) => +roomy(q) - +roomy(p));
       }
-      pick(!indus); if (!doors.length) pick(true);
+      pick(!indus); if (!doors.length && indus) pick(true);
+      if (!doors.length) pick(true, true);
       if (cage && indus) for (const c of cands) {   // up to two gates, clear of the cages: no cage behind a gate
         if (doors.filter(d => d.cv === false).length >= 2) break; if (!gateOf(c.e, c.k) || !tryDoor(c.e, c.k)) continue;
         const d = doors[doors.length - 1], du = toUV(ob, d.x, d.z)[0];
         if (doors.slice(0, -1).some(q => q.cv && Math.abs(toUV(ob, q.x, q.z)[0] - du) < CAGE_W + d.w / 2 + 1.5)) doors.pop(); else d.cv = false;
       }
-    } else for (const c of cands) if (tryDoor(c.e, c.k)) break;
+    } else if (!cands.some(c => tryDoor(c.e, c.k))) cands.some(c => tryDoor(c.e, c.k, true));
     if (!doors.length) continue;
     if (!block && A > 110) { const d0 = doors[0]; for (const c of cands.filter(c => c.e.nx * d0.nx + c.e.nz * d0.nz < -0.5)) if (tryDoor(c.e, c.k)) break; }
     // the windows where the facade draws glass, none in a bay with a door
@@ -275,7 +337,7 @@ function housePlans(B, dec, holesOf, rowOf = null, fp = footprints(B, dec)) {
       const g = glass(e, k, f); if (!g || g.s0 < 0.45 || g.s1 > e.L - 0.45 || g.y1 - g.y0 < 0.5 || g.s1 - g.s0 < 0.35 || g.y1 > h - 0.25) continue;
       wins.push({ edge: e.i, x1: e.x1, z1: e.z1, tx: e.tx, tz: e.tz, nx: e.nx, nz: e.nz, ...g, ck: k, cf: f });   // ck, cf: its cell of the facade (house-draw.js lights the room as the shader lights the pane)
     }
-    const o = ob, { flights, holes, rails, parts, furn, rooms, cages, cor } = furnish(id, o, inner, doors, wins, floors, fh, block, (big && shopB) || (block && indus), indus);
+    const o = ob, { flights, holes, rails, parts, furn, rooms, cages, cor } = furnish(id, o, inner, doors, wins, floors, fh, block, (big && shopB) || (block && indus), indus, false, other);
     if (block && flights.some(f => { for (let i = 0; i < 8; i += 2) { const x = f.ring[i] + (f.cx - f.ring[i]) * 0.02, z = f.ring[i + 1] + (f.cz - f.ring[i + 1]) * 0.02; if (!pip(x, z, inner)) return true; } return false; })) continue;   // a flight out of a notch of the outline
     plans.set(id, { id, house: true, block, big, indus, shop: big && shopB, outer, inner, h, row, arow, yb, fh, floors, ceil: floors * fh - 0.2, slab: SLAB, doors, wins, flights, holes, rails, parts, furn, rooms, cages, cor, o });
   }
@@ -334,7 +396,7 @@ function seriesPlan(id, ring, so, type, fl, opt = {}) {
 /* The inside of a house or a block in the frame o of its room (u along its long side, half a; v across, half b): the
    stairs, the holes of the slabs, the rails, the partitions storey by storey and the rooms between them.
    hall: the ground floor is one hall (a shop, a workshop), ser: a standard block of flats */
-function furnish(id, o, inner, doors, wins, floors, fh, block, hall = false, indus = false, ser = false) {
+function furnish(id, o, inner, doors, wins, floors, fh, block, hall = false, indus = false, ser = false, other = null) {
   const a = o.a, b = o.b, R = k => prnd(id, 60 + k);
   const doorUV = doors.map(d => toUV(o, d.x - d.nx * (WALL_T + 0.6), d.z - d.nz * (WALL_T + 0.6)));
   // Four corners can fit while an entire notch crosses the stairs. Check each
@@ -375,17 +437,21 @@ function furnish(id, o, inner, doors, wins, floors, fh, block, hall = false, ind
             const sh = ss * (A - pad - shift - (search ? 0.075 : 0)), sl = sh - ss * run;
             const land = box2(sl - ss * pad, sh + ss * pad, t0, t1), q = box2(sl, sh, t0, t1);
             if (nearDoor(q, 1.15) || !inside([land[0] + 0.04, land[1] + 0.04, land[2] - 0.04, land[3] - 0.04])) continue;
-            let pen = off + shift * 0.1 + (al ? 0 : 0.6) + t * 0.01;
+            let blocked = false;
+            if (other) for (let s = sl - ss * 0.8; (sh - s) * ss >= -0.81 && !blocked; s += ss * 0.4) {
+              for (const w of [t0 - st * 0.2, (t0 + t1) / 2, t1 + st * 0.2]) if (other(id, ...toXZ(o, ...M(s, w)))) blocked = true;
+            }
+            let pen = off + shift * 0.1 + (al ? 0 : 0.6) + t * 0.01 + (blocked ? 100 : 0);
             for (const w of wuv) if ((al ? w.lng && w.side === st : w.end && w.eu === st)) {
               const k = al ? 0 : 1;
               pen += ov(q[k], q[k + 2], Math.min(w.p[k], w.q[k]), Math.max(w.p[k], w.q[k]));
             }
             if (!ST || pen < ST.pen) ST = { pen, al, M, ss, sh, sl, t0, t1, land };
-            break;
+            if (!blocked) break;
           }
         }
       }
-      if (ST) break;
+      if (ST && ST.pen < 100) break;
     }
     if (ST) {
       const { al, M, ss, sh, sl, t0, t1 } = ST, [cx, cz] = toXZ(o, ...M((sh + sl) / 2, (t0 + t1) / 2));
@@ -604,4 +670,4 @@ function houseWalls(plan, hallWalls) {
   return out;
 }
 
-export { CAGE_W, HSKIP, LANDING, SLAB, cellCol, h12, houseBarriers, houseOpen, housePlans, houseWalls };
+export { CAGE_W, HSKIP, LANDING, SLAB, cellCol, h12, houseBarriers, houseOpen, housePlans, houseWalls, yardObstacles };

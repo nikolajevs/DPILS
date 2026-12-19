@@ -18,7 +18,7 @@ import { addMirrorWall } from '../render/mirror.js';
 import { addHoledCollision, passageHolesOf } from './passages.js';
 import { footprintHoles } from './passage-holes.mjs';
 import { edgeGaps, footprints, pip, solidParts, warehousePlans } from './warehouses.mjs';
-import { housePlans } from './houses.mjs';
+import { housePlans, yardObstacles } from './houses.mjs';
 import { drawHouse, finishInteriors } from './house-draw.js';
 import { drawHall, floorLevel, hallCollision } from './warehouse-draw.js';
 import { roofSet } from './roofs.js';
@@ -51,7 +51,10 @@ const sink0 = id => 0.01 + ((id * 2654435761) % 97) / 97 * 0.06;
 // the hollow warehouses (src/buildings/warehouses.mjs) and homes (src/buildings/houses.mjs), planned once for all the
 // houses: the server plans the same
 let HALLS = null;
-function plans() { const fp = footprints(C.b, dec); return new Map([...warehousePlans(C.b, dec, footprintHoles, fp), ...housePlans(C.b, dec, footprintHoles, darbaOf, fp)]); }
+function plans() {
+  const fp = footprints(C.b, dec), obstacles = yardObstacles(window.GARDENS, window.FENCES, window.YARDS);
+  return new Map([...warehousePlans(C.b, dec, footprintHoles, fp), ...housePlans(C.b, dec, footprintHoles, darbaOf, fp, obstacles)]);
+}
 const hallOf = id => (HALLS ||= plans()).get(id);
 
 // a hall or a home a landmark (a school, a shop, a standard block) draws its own way: the server would open it
