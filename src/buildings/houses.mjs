@@ -300,8 +300,8 @@ function housePlans(B, dec, holesOf, rowOf = null, fp = footprints(B, dec), obst
     const bay = BAY[row], sd = Math.floor(prnd(id, 9) * 255) / 255, shop = (rec[6] & 1) === 1;
     const n = outer.length >> 1, E = [];
     for (let i = 0; i < n; i++) { const j = (i + 1) % n, [nx, nz, L] = edgeN(outer, i); E.push({ i, x1: outer[2 * i], z1: outer[2 * i + 1], tx: -nz, tz: nx, nx, nz, L, cnt: Math.max(1, Math.round(L / bay)), blank: L < bay * 0.55, j }); }
-    const glass = (e, k, f) => { if (e.blank || e.L < 0.05) return null; const c = WIN[arow][cellCol(arow, sd, k, f, shop)]; if (!c) return null; const cw = e.L / e.cnt;
-      return { s0: (k + c[0] / S) * cw, s1: (k + c[2] / S) * cw, y0: yb + (f + 1 - c[3] / S) * fh, y1: yb + (f + 1 - c[1] / S) * fh }; };
+    const glass = (e, k, f) => { if (e.blank || e.L < 0.05) return null; const col = cellCol(arow, sd, k, f, shop), c = WIN[arow][col]; if (!c) return null; const cw = e.L / e.cnt;
+      return { col, s0: (k + c[0] / S) * cw, s1: (k + c[2] / S) * cw, y0: yb + (f + 1 - c[3] / S) * fh, y1: yb + (f + 1 - c[1] / S) * fh }; };
     // the doors: in the middle of a bay of the ground floor, where the ground before it is free and the inside behind
     // it; a bay with no window wins, then the longer wall. A back door in a bigger house, on the far side
     const doors = [], ht = Math.min(DOOR.h, fh - 0.4);
@@ -501,13 +501,15 @@ function seriesPlan(id, ring, so, type, fl, opt = {}) {
   // the windows: [y0, y1] over the level the house stands at; along a side the façade runs from its corner −1 to +1
   // ck, cf, cw: the cell of the façade (the section, the storey) and the id of the window in the atlas (seriesAtlas: an axis ++wid % 16,
   // the stairs 15): house-draw.js lights the room behind as the series shader lights the pane
-  const wins = [], win = (e, p0, p1, y0, y1, ck, cf, cw) => { const s0 = sOf(e, p0[0], p0[1]), s1 = sOf(e, p1[0], p1[1]); wins.push({ edge: e.i, x1: e.x1, z1: e.z1, tx: e.tx, tz: e.tz, nx: e.nx, nz: e.nz, s0: Math.min(s0, s1), s1: Math.max(s0, s1), y0, y1, ck, cf, cw }); };
+  const wins = [], win = (e, p0, p1, y0, y1, ck, cf, cw, panes = 2) => { const s0 = sOf(e, p0[0], p0[1]), s1 = sOf(e, p1[0], p1[1]); wins.push({ edge: e.i, x1: e.x1, z1: e.z1, tx: e.tx, tz: e.tz, nx: e.nx, nz: e.nz, s0: Math.min(s0, s1), s1: Math.max(s0, s1), y0, y1, ck, cf, cw, panes }); };
   for (const sv of [-1, 1]) {
     const e = edgeOf(vx * sv, vz * sv), axes = SP[sv === ent ? 'A' : oth], at = u => P(u / a, sv);
     for (let f = 0; f < fl; f++) {
       const v = f === 0 ? 0 : f === fl - 1 ? 2 : 1, y = yb + f * fh;
       for (let k = 0; k < nSec; k++) for (let j = 0; j < axes.length; j++) {
-        const [fr, kind] = axes[j], c = -a + (k + fr) * secW, one = (m, w, y0, y1) => win(e, at(c + (m - w / 2) * sc), at(c + (m + w / 2) * sc), y + y0, y + y1, k, f, kind === 'S' ? 15 : (j + 1) % 16);
+        // Same divisions as seriesAtlas. The tall glazed staircase has horizontal bars only.
+        const [fr, kind] = axes[j], c = -a + (k + fr) * secW, one = (m, w, y0, y1) => win(e, at(c + (m - w / 2) * sc), at(c + (m + w / 2) * sc), y + y0, y + y1, k, f, kind === 'S' ? 15 : (j + 1) % 16,
+          kind === 'S' && opt.strip ? 0 : kind === 'L' ? 3 : w < 1 ? 1 : 2);
         if (kind === 'S') { if (opt.strip) { if (f === 0) one(0, 1.24, 1.8, fl * fh - 0.1); } else if (v < 2) one(0, 1.0, 2.2, 3.4); continue; }   // the landing window over this storey and the next; the stairs glazed from the canopy to the roof
         if (kind === 'B' && v > 0) { const dl = fr > 0.5 ? 1 : -1; one(-dl * 0.68, 0.72, 0.944, 2.22); one(dl * 0.38, 1.2, 0.85, 2.3); continue; }   // the glazed part of the balcony door
         one(0, kind === 'L' ? 1.8 : kind === 'R' || kind === 'B' ? 1.5 : 1.2, 0.85, 2.3);
@@ -810,4 +812,4 @@ function houseWalls(plan, hallWalls) {
   return out;
 }
 
-export { CAGE_W, HSKIP, LANDING, SLAB, buildingRecords, cellCol, h12, houseBarriers, houseOpen, housePlans, houseWalls, kimEnt, yardObstacles };
+export { CAGE_W, HSKIP, LANDING, SLAB, WIN, buildingRecords, cellCol, h12, houseBarriers, houseOpen, housePlans, houseWalls, kimEnt, yardObstacles };

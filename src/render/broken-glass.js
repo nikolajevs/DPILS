@@ -32,8 +32,19 @@ vBrkP = terrWorld.xyz;
 vec4 brkW = modelMatrix * vec4(transformed, 1.0); vBrkP = brkW.xyz; vBrkP.y += terrainH(brkW.xz);
 #endif
 `;
-const BRK_GLSL = `
-uniform vec4 uBrk[${BRK_N}]; uniform int uBrkN; varying vec3 vBrkP;
+// Both the distant opaque atlas and the close transparent panes use the same star and fracture lines.
+const FRACTURE_GLSL = `
+uniform vec4 uBrk[${BRK_N}]; uniform int uBrkN;
+vec2 fracture(vec2 p, float size) {
+  float r = length(p), a = (atan(p.y, p.x) + 3.1416) * 1.7507, sec = floor(a), nx = mod(sec + 1.0, 11.0);
+  float r0 = 0.3 + h12(vec2(sec, size * 17.0 + 3.0)), r1 = 0.3 + h12(vec2(nx, size * 17.0 + 3.0));
+  float reach = size * mix(r0, r1, fract(a));
+  float crack = max(step(0.47, abs(fract(a) - 0.5)) * step(r, size * 2.4), step(abs(r - reach * 1.45), 0.01));
+  return vec2(step(r, reach), crack);
+}
+`;
+const BRK_GLSL = FRACTURE_GLSL + `
+varying vec3 vBrkP;
 #if __VERSION__ >= 300
 #define BRK_LOD(t, uv) textureLod(t, uv, 0.0)
 #else
@@ -70,16 +81,12 @@ vec4 brokenPane(vec3 P, vec3 dPx, vec3 dPy, vec2 uv, vec2 dX, vec2 dY, sampler2D
 // the look: no glass in the hole (the dark room behind it, nothing mirrored, no lamp), the rest of the pane cracked
 void brokenLook(vec4 brk, inout vec3 tcol, inout vec4 fm, inout vec4 pb) {
   if (brk.x < 0.5) return;
-  // the edge of the hole: a star of straight jagged edges between 11 spokes, each reaching its own way
-  float r = length(brk.yz), a = (atan(brk.z, brk.y) + 3.1416) * 1.7507, sec = floor(a), nx = mod(sec + 1.0, 11.0);
-  float r0 = 0.3 + h12(vec2(sec, brk.w * 17.0 + 3.0)), r1 = 0.3 + h12(vec2(nx, brk.w * 17.0 + 3.0));
-  float reach = brk.w * mix(r0, r1, fract(a));
-  float hole = step(r, reach), keep = fm.g * (1.0 - hole);
-  float crack = max(step(0.47, abs(fract(a) - 0.5)) * step(r, brk.w * 2.4), step(abs(r - brk.w * mix(r0, r1, fract(a)) * 1.45), 0.01));
+  vec2 damage = fracture(brk.yz, brk.w);
+  float hole = damage.x, crack = damage.y, keep = fm.g * (1.0 - hole);
   tcol = mix(tcol, vec3(0.012, 0.011, 0.01), fm.g * hole);
   tcol = mix(tcol, vec3(0.62, 0.66, 0.68), keep * crack * 0.7);
   pb.r = mix(pb.r, 1.0, fm.g * hole); pb.g *= 1.0 - fm.g * hole;   // the room in the dark: rough, not a mirror
   fm.g = keep * (1.0 - 0.5 * crack);
 }
 `;
-export { BRK, BRK_GLSL, BRK_VERT, breakPane, brokenNear, mendPanes };
+export { BRK, BRK_GLSL, BRK_VERT, FRACTURE_GLSL, breakPane, brokenNear, mendPanes };

@@ -7,6 +7,7 @@ import { WALL_T } from './warehouses.mjs';
 import { houseBarriers, houseOpen } from './houses.mjs';
 import { floorAdd } from './wh-floor.js';
 import { SURF, roomsOf, setRoom } from './house-rooms.js';
+import { windowDepth, windowMaterial, windowPane } from './house-windows.js';
 import { interiorMaterial } from '../render/materials.js';
 import { TERR, terrainH } from '../world/terrain.js';
 
@@ -25,7 +26,7 @@ import { TERR, terrainH } from '../world/terrain.js';
    and frees it past DROP, so the memory holds a few dozen homes, not thousands. */
 const CELL = 100, NEAR = 150, BUILD = 200, DROP = 300;
 const CELLS = new Map(), LIST = [];
-let LOOK = false, SCENE = null, MAT = null;
+let LOOK = false, SCENE = null, MAT = null, GLASS = null, GLASS_DEPTH = null;
 const SINK = { v: 0, ensure() {}, vert() { return 0; }, tri() {}, triUp() {}, triDown() {} };
 function cellOf(x, z) { const i = Math.floor(x / CELL), j = Math.floor(z / CELL), k = (i + 1000) * 4096 + j + 1000; let c = CELLS.get(k); if (!c) { CELLS.set(k, c = { x0: i * CELL, z0: j * CELL, fns: [], m: null }); LIST.push(c); } return c; }
 
@@ -33,6 +34,19 @@ const PLASTER = ['#efe9dc', '#e6ddc8', '#dfe5e0', '#e9dcd2', '#dde3ea', '#f2efe6
 const FLOORS = ['#a8794f', '#8f6a48', '#b58e62', '#9c8a74', '#7f6a58'].map(hb), STAIR_C = hb('#8a6440'), RAIL = hb('#5b4a3a'), LEAF = hb('#7a5536'), STEP_C = hb('#a8a49b');
 const CRATE = ['#9b7a4c', '#86683f', '#6f7a5a', '#7c8a96'].map(hb), SHELF = hb('#9aa0a4'), GOODS = ['#c8423a', '#e0b23a', '#3d7fb8', '#5aa05a', '#e8e2d0', '#8a5a9a', '#d7763a'].map(hb);
 const TERRAZZO = hb('#a9a59b'), LAMP = hb('#f3efe0'), WHITE = hb('#e9e7e1');
+const BRASS = hb('#bf9254'), WALNUT = hb('#92603e');
+
+// Applied trim always stays on the wall, clear of the playable opening. The sill has a
+// projecting front edge. The entrance and both faces of an internal doorway have wider casings.
+function casing(B, x, z, tx, tz, nx, nz, half, lo, hi, color, sill = false) {
+  const width = sill ? 0.045 : 0.082;
+  const P = (s, y, d) => [x + tx * s + nx * d, y, z + tz * s + nz * d];
+  const strip = (l, r, a, b, c, d = 0.022) => polyA(B, [P(l, a, d), P(r, a, d), P(r, b, d), P(l, b, d)], c, nx, 0, nz);
+  strip(-half - width, -half, lo, hi, color);
+  strip(half, half + width, lo, hi, color);
+  strip(-half - width, half + width, hi, hi + width, sh(color, 1.05));
+  if (sill) strip(-half - width, half + width, lo - 0.045, lo, sh(color, 0.91), 0.04);
+}
 
 // the solid parts of the band [y0, y1] of a wall [0, L] round the rectangular holes [s0, s1, y0, y1]: quads [s0, s1, y0, y1]
 // (split besides at the points of extra: where the wall passes from one room to the next)
@@ -54,14 +68,14 @@ function cut(L, y0, y1, holes, extra = []) {
    those of the plan are over the floor (fy over gb), its windows over gb. */
 function drawHouse(plan, G, gb, b, fa, seed = 0) {
   const inn = plan.inner, n = inn.length >> 1; let mx = 0, mz = 0; for (let i = 0; i < n; i++) { mx += inn[2 * i] / n; mz += inn[2 * i + 1] / n; }
-  lateInside(mx, mz, B => houseBody(plan, null, gb, null, fa, B, seed), gb);
+  lateInside(mx, mz, (B, panes) => houseBody(plan, null, gb, null, fa, B, seed, panes), gb);
   houseBarriers(plan, fa, wallSegment);
   houseBody(plan, G, gb, b, fa, SINK, seed);
 }
 // heights over gb as the load draws them (buildings.js): the cell's builder takes the house's level besides the ground's
 const gbcOf = gb => TERR.on ? (x, y, z) => { const t = terrainH(x, z); return y <= 0.05 ? Math.min(gb, t) - 0.25 - t - y : gb - t; } : null;
 // the house drawn into B (LOOK: its inside only, into the cell's builder) or walked (B = SINK: all but the inside)
-function houseBody(plan, G, gb, b, fa, B, seed) {
+function houseBody(plan, G, gb, b, fa, B, seed, panes) {
   const fy = fa - gb, fh = plan.fh, ou = plan.outer, inn = plan.inner, n = ou.length >> 1, id = plan.id;
   // the rooms (LOOK): each surface drawn takes the values of the room it faces (src/buildings/house-rooms.js)
   const rg = LOOK && B.A ? roomsOf(plan, fy, fa, seed) : null, stOf = y => Math.max(0, Math.min(plan.floors - 1, Math.floor(y / fh + 0.01)));
@@ -76,6 +90,17 @@ function houseBody(plan, G, gb, b, fa, B, seed) {
     const shift = (ix - ou[2 * i]) * tx + (iz - ou[2 * i + 1]) * tz, holes = [];
     for (const d of plan.doors) if (d.edge === i) holes.push([d.s - d.w / 2 - shift, d.s + d.w / 2 - shift, -1, fy + d.ht]);
     for (const w of plan.wins) if (w.edge === i) holes.push([w.s0 - shift, w.s1 - shift, w.y0, w.y1]);
+    // The facade is front-facing, so only the inner plaster used to cast a shadow. At a grazing
+    // angle the sun's depth bias and PCF samples could see past it into the room along the seam.
+    // Back it with a continuous inner leaf just behind the facade, across slab ends and corners.
+    // Cut exactly the same openings. Both leaves share the cell's shadow draw.
+    if (rg) {
+      const P = (s, y) => [ou[2 * i] + tx * s - nx * 0.10, y, ou[2 * i + 1] + tz * s - nz * 0.10];
+      setRoom(B, null);
+      for (const [s0, s1, a, e] of cut(L, fy - 0.12, fy + plan.ceil + 0.12, holes.map(([l, r, a, e]) => [l + shift, r + shift, a, e]))) {
+        polyA(B, [P(s0, a), P(s1, a), P(s1, e), P(s0, e)], REVEAL, -nx, 0, -nz);
+      }
+    }
     for (let f = 0; f < plan.floors; f++) {
       const [y0, y1] = band(f), c = wallC(f), brk = rg ? rg.breaks(f, ix - nx * 0.1, iz - nz * 0.1, tx, tz, Lin) : [], mid = (s0, s1) => [ix + tx * (s0 + s1) / 2 - nx * 0.1, iz + tz * (s0 + s1) / 2 - nz * 0.1];
       for (const [s0, s1, a, e] of cut(Lin, y0, y1, holes, brk)) { const r = use(f, ...mid(s0, s1), 'wall'); polyA(B, [[ix + tx * s0, a, iz + tz * s0], [ix + tx * s1, a, iz + tz * s1], [ix + tx * s1, e, iz + tz * s1], [ix + tx * s0, e, iz + tz * s0]], r ? r.wall[1] : c, -nx, 0, -nz); }
@@ -92,7 +117,12 @@ function houseBody(plan, G, gb, b, fa, B, seed) {
     if (bottom) polyA(B, [P(s0, 0.06, y0), P(s1, 0.06, y0), P(s1, -WALL_T - 0.04, y0), P(s0, -WALL_T - 0.04, y0)], bottom, 0, 1, 0);
   };
   for (const w of plan.wins) {
-    const sm = (w.s0 + w.s1) / 2; use(stOf(w.y0 - fy), w.x1 + w.tx * sm - w.nx * (WALL_T + 0.35), w.z1 + w.tz * sm - w.nz * (WALL_T + 0.35), 'plain');
+    const sm = (w.s0 + w.s1) / 2, room = use(stOf(w.y0 - fy), w.x1 + w.tx * sm - w.nx * (WALL_T + 0.35), w.z1 + w.tz * sm - w.nz * (WALL_T + 0.35), 'plain');
+    if (panes) {
+      windowPane(panes, plan, w, room);
+      if (!plan.indus && w.cw !== 15) casing(B, w.x1 + w.tx * sm - w.nx * WALL_T, w.z1 + w.tz * sm - w.nz * WALL_T,
+        w.tx, w.tz, -w.nx, -w.nz, (w.s1 - w.s0) / 2, w.y0, w.y1, room.trim || WHITE, true);
+    }
     reveal(w.x1, w.z1, w.tx, w.tz, w.nx, w.nz, w.s0, w.s1, w.y0, w.y1, SILL);
     // a landing window of a standard block straddles a slab: its edge behind the glass
     for (let f = 1; f < plan.floors; f++) { const y = fy + f * fh, a = Math.max(w.y0, y - plan.slab), e = Math.min(w.y1, y); if (e - a < 0.01) continue;
@@ -102,7 +132,9 @@ function houseBody(plan, G, gb, b, fa, B, seed) {
   const steps = [];
   for (const d of plan.doors) {
     const W = d.w / 2, top = fy + d.ht, P = (s, v, y) => [d.x + d.tx * s + d.nx * v, y, d.z + d.tz * s + d.nz * v];
-    use(0, d.x - d.nx * (WALL_T + 0.5), d.z - d.nz * (WALL_T + 0.5), 'plain');
+    const room = use(0, d.x - d.nx * (WALL_T + 0.5), d.z - d.nz * (WALL_T + 0.5), 'plain');
+    if (room && !d.gate) casing(B, d.x - d.nx * WALL_T, d.z - d.nz * WALL_T, d.tx, d.tz, -d.nx, -d.nz,
+      W, d.lo ?? fy, top, room.trim || WHITE);
     if (d.lo != null) {   // the door of a standard block over its porch (series.js serEntrance): the threshold, the steps inside (flights)
       reveal(d.x, d.z, d.tx, d.tz, d.nx, d.nz, -W, W, d.lo, top, null);
       polyA(B, [P(-W, 0.02, d.lo), P(W, 0.02, d.lo), P(W, -WALL_T, d.lo), P(-W, -WALL_T, d.lo)], STEP_C, 0, 1, 0);
@@ -112,7 +144,15 @@ function houseBody(plan, G, gb, b, fa, B, seed) {
     polyA(B, [P(-W, 0.02, fy), P(W, 0.02, fy), P(W, -WALL_T, fy), P(-W, -WALL_T, fy)], STEP_C, 0, 1, 0);
     if (fy > 0.08) polyA(T, [P(-W, 0.021, 0), P(W, 0.021, 0), P(W, 0.021, fy), P(-W, 0.021, fy)], STEP_C, d.nx, 0, d.nz);
     const hx = d.x - d.tx * W - d.nx * WALL_T, hz = d.z - d.tz * W - d.nz * WALL_T;   // the hinge at the inner face
-    if (!d.gate) box(B, hx - d.nx * 0.47 + d.tx * 0.03, hz - d.nz * 0.47 + d.tz * 0.03, -d.nx, -d.nz, 0.45, 0.025, fy + 0.01, top - 0.02, LEAF);
+    if (!d.gate && room) {
+      const leaf = (u, a, h, depth, lo, hi, c) => box(B, hx - d.nx * u + d.tx * a, hz - d.nz * u + d.tz * a, -d.nx, -d.nz, h, depth, fy + lo, fy + hi, c);
+      leaf(0.47, 0.03, 0.45, 0.025, 0.01, d.ht - 0.02, LEAF);
+      for (const [lo, hi] of [[0.15, 0.83], [0.98, d.ht - 0.15]]) {
+        leaf(0.47, 0.03, 0.32, 0.033, lo, hi, WALNUT);
+        leaf(0.47, 0.03, 0.28, 0.037, lo + 0.04, hi - 0.04, LEAF);
+      }
+      leaf(0.85, 0.03, 0.026, 0.079, 0.94, 1.04, BRASS);
+    }
     if (plan.block && !d.gate) box(T, d.x + d.nx * 0.6, d.z + d.nz * 0.6, d.tx, d.tz, W + 0.5, 0.6, top + 0.25, top + 0.4, hb('#9d9a93'));   // the canopy over an entrance of a block
     if (!LOOK) {
       // The plinth is level, the yard is not. Find the ground at the foot of
@@ -147,6 +187,10 @@ function houseBody(plan, G, gb, b, fa, B, seed) {
     const f = stOf(p.y0), y0 = fy + p.y0, y1 = fy + p.y1, vx = -p.uz, vz = p.ux, L = 2 * p.ha;
     for (const e of [-1, 1]) {
       const ox = vx * e, oz = vz * e, x0 = p.cx - p.ux * p.ha + ox * p.hb, z0 = p.cz - p.uz * p.ha + oz * p.hb, xs = [0, L, ...rg.breaks(f, x0 + ox * 0.1, z0 + oz * 0.1, p.ux, p.uz, L)].sort((a, b) => a - b);
+      if (p.door) {
+        const r = use(f, p.cx + ox * 0.2, p.cz + oz * 0.2, 'plain');
+        casing(B, p.cx + ox * p.hb, p.cz + oz * p.hb, p.ux, p.uz, ox, oz, p.ha, fy + f * fh, y0, r.trim || WHITE);
+      }
       for (let k = 0; k + 1 < xs.length; k++) {
         const s0 = xs[k], s1 = xs[k + 1]; if (s1 - s0 < 0.005) continue;
         const sm = (s0 + s1) / 2, r = use(f, x0 + p.ux * sm + ox * 0.1, z0 + p.uz * sm + oz * 0.1, 'wall'), Q = (s, y, d = 0) => [x0 + p.ux * s + ox * d, y, z0 + p.uz * s + oz * d];
@@ -199,7 +243,7 @@ function houseBody(plan, G, gb, b, fa, B, seed) {
   floorAdd(inn, fa, plan.doors, fy, gb, b.wh.ramps ? b.wh.ramps.filter(r => r.entry) : [], steps);
 }
 // a skirting board: a shade of the floor of its room (a board darker than the parquet)
-const skirt = r => sh(r.floor[1], r.floor[0] === SURF.parq ? 0.72 : 0.62);
+const skirt = r => r.trim ? sh(r.trim, 0.92) : sh(r.floor[1], 0.72);
 function stoop(d, floor) {
   const height = v => Math.max(0, floor - terrainH(d.x + d.nx * v, d.z + d.nz * v));
   // Re-sample after extending the steps on the downhill side. Keep the end
@@ -217,17 +261,27 @@ function lateInside(x, z, draw, gb = null) { draw.gbc = gb == null ? null : gbcO
    interiorMaterial). A speck of it is in the scene from the load on, so its programs (the shadow's too) are compiled with
    the city's (src/render/programs.js compiles what is visible), not at the first cell. */
 function finishInteriors(scene) {
-  SCENE = scene; MAT = interiorMaterial();
+  SCENE = scene; MAT = interiorMaterial(); GLASS = windowMaterial(); GLASS_DEPTH = windowDepth();
   const B = new GB(false, true), gbc = STATE.GBC; STATE.GBC = null; setRoom(B, null);
   polyA(B, [[0, -400, 0], [0.001, -400, 0], [0, -400, 0.001]], WHITE, 0, 1, 0); STATE.GBC = gbc;
   const m = B.mesh(MAT); m.frustumCulled = false; m.castShadow = true; m.userData.noProbe = true; scene.add(m);
+  const sample = new GB(true, true);
+  polyA(sample, [[0, -400, 0], [0.001, -400, 0], [0, -400, 0.001]], WHITE, 0, 1, 0);
+  const pane = addPanes(m, sample); pane.frustumCulled = false;
+}
+// One transparent draw per cell. Only the frame writes depth to the shadow map.
+function addPanes(parent, panes) {
+  const glass = panes.mesh(GLASS);
+  if (glass) { glass.userData.noProbe = true; glass.castShadow = true; glass.customDepthMaterial = GLASS_DEPTH; parent.add(glass); }
+  return glass;
 }
 /* A cell's mesh casts shadows: the sun comes into a room through its windows only (the facade facing the sun is not in
    the map: a facade shows its outer face only), the walls, the slabs and the partitions keep it out. */
 function buildCell(c) {
-  const B = new GB(false, true), gbc = STATE.GBC; LOOK = true;
-  try { for (const f of c.fns) { STATE.GBC = f.gbc || null; setRoom(B, null); f(B); } } finally { LOOK = false; STATE.GBC = gbc; }
+  const B = new GB(false, true), panes = new GB(true, true), gbc = STATE.GBC; LOOK = true;
+  try { for (const f of c.fns) { STATE.GBC = f.gbc || null; setRoom(B, null); f(B, panes); } } finally { LOOK = false; STATE.GBC = gbc; }
   const m = B.mesh(MAT); if (!m) return; m.castShadow = true; m.receiveShadow = true; m.userData.noProbe = true; m.visible = false; SCENE.add(m); c.m = m;
+  addPanes(m, panes);
 }
 // the cells within NEAR of the eye (x, z; y its height over the ground) are drawn; within BUILD built (one a call, but
 // all at once within NEAR: a window never shows a house empty), past DROP freed
@@ -236,7 +290,7 @@ function interiorLod(x, z, y) {
   for (const c of LIST) {
     const dx = Math.max(c.x0 - x, 0, x - c.x0 - CELL), dz = Math.max(c.z0 - z, 0, z - c.z0 - CELL), d = Math.hypot(dx, dz, y * 0.5);
     if (!c.m && !c.none && (d < NEAR || (d < BUILD && !one))) { one = d >= NEAR || one; buildCell(c); if (!c.m) c.none = true; }
-    if (c.m && d > DROP) { SCENE.remove(c.m); c.m.geometry.dispose(); c.m = null; continue; }
+    if (c.m && d > DROP) { SCENE.remove(c.m); c.m.traverse(m => m.geometry.dispose()); c.m = null; continue; }
     if (c.m) { const v = d < NEAR; if (c.m.visible !== v) { c.m.visible = v; STATE.shadowDirty = true; } }
   }
 }
