@@ -144,7 +144,7 @@ function houseBody(plan, G, gb, b, fa, B, seed, panes) {
     polyA(B, [P(-W, 0.02, fy), P(W, 0.02, fy), P(W, -WALL_T, fy), P(-W, -WALL_T, fy)], STEP_C, 0, 1, 0);
     if (fy > 0.08) polyA(T, [P(-W, 0.021, 0), P(W, 0.021, 0), P(W, 0.021, fy), P(-W, 0.021, fy)], STEP_C, d.nx, 0, d.nz);
     const hx = d.x - d.tx * W - d.nx * WALL_T, hz = d.z - d.tz * W - d.nz * WALL_T;   // the hinge at the inner face
-    if (!d.gate && room) {
+    if (!plan.layout && !d.gate && room) {
       const leaf = (u, a, h, depth, lo, hi, c) => box(B, hx - d.nx * u + d.tx * a, hz - d.nz * u + d.tz * a, -d.nx, -d.nz, h, depth, fy + lo, fy + hi, c);
       leaf(0.47, 0.03, 0.45, 0.025, 0.01, d.ht - 0.02, LEAF);
       for (const [lo, hi] of [[0.15, 0.83], [0.98, d.ht - 0.15]]) {
@@ -153,7 +153,7 @@ function houseBody(plan, G, gb, b, fa, B, seed, panes) {
       }
       leaf(0.85, 0.03, 0.026, 0.079, 0.94, 1.04, BRASS);
     }
-    if (plan.block && !d.gate) box(T, d.x + d.nx * 0.6, d.z + d.nz * 0.6, d.tx, d.tz, W + 0.5, 0.6, top + 0.25, top + 0.4, hb('#9d9a93'));   // the canopy over an entrance of a block
+    if (plan.block && !plan.layout && !d.gate) box(T, d.x + d.nx * 0.6, d.z + d.nz * 0.6, d.tx, d.tz, W + 0.5, 0.6, top + 0.25, top + 0.4, hb('#9d9a93'));
     if (!LOOK) {
       // The plinth is level, the yard is not. Find the ground at the foot of
       // this entrance, then give the drawing and the walk the same rise and run.

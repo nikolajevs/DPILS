@@ -8,7 +8,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
-| Codex | `codex/block-entrances-01a28f77` | Сторона и детализация подъездов 5–9-этажек | `src/buildings/{series,buildings,house-draw}.js`, `{houses,kimija,entrances}.mjs`, тесты, `docs/city-districts.md` |
+| Codex | `codex/block-entrances-01a28f77` | Сторона и детализация подъездов 5–9-этажек | `src/buildings/{series,buildings,house-draw,wh-floor,miera}.js`, `{houses,kimija,entrances}.mjs`, тесты, `docs/city-districts.md` |
 
 ## Автономный цикл улучшений
 
