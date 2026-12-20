@@ -476,6 +476,8 @@ async function buildLines() {
      mouth of every slip road and along the roads that run side by side). */
   // A road above Latgales cannot trim its markings or pavement, or vice versa.
   const separateLevels = (a, b) => a.junction && b.latgales || b.junction && a.latgales;
+  // The sleepers extend 1.25 m either way, the ballast 1.30 m. Allow for the width of the stone too.
+  const tramClear = LINE[9][0] / 2 + 0.25, trkSeen = new Int32Array(TRK.s.length / 6);
   const ZNONE = []; let zSeen = null, zStamp = 0;
   function zonesNear(li, x, z, r, tx, tz, skip = null) {   // skip(lj): the lines whose carriageways are not wanted
     const me = sorted[li], s = ZR.s, e = ZEB.s; let out = ZNONE; zStamp++;
@@ -485,6 +487,14 @@ async function buildLines() {
       if (me.name >= 0 && o.name === me.name && o.cls === me.cls && !(me.one && o.one) && MITER.has(li + ':' + lj)) return;   // the same street continuing through a mitred joint (one-way ramps crossing in a junction do cut each other); a fork of the same name is a crossing
       const dx = s[k + 2] - s[k], dz = s[k + 3] - s[k + 1], l = Math.hypot(dx, dz) || 1;
       put(k, s, s[k + 5] + 0.15, o.cls === 4 ? 1 : 0, Math.abs((dx * tx + dz * tz) / l) > 0.94, ZFL[id]); });
+    // Both embedded and ballasted track must stay clear of raised geometry. Keep the paint at crossings.
+    TRK.near(x, z, r + tramClear, (id, d, px, pz) => {
+      if (trkSeen[id] === zStamp) return;
+      trkSeen[id] = zStamp;
+      const k = id * 6, track = sorted[TRK.s[k + 4]];
+      if (me.gbc !== track.gbc && Math.abs((me.gbc?.(px, 0, pz) || 0) - (track.gbc?.(px, 0, pz) || 0)) > 0.5) return;
+      put(k, TRK.s, tramClear, 1);
+    });
     ZEB.near(x, z, r + 3, id => put(id * 6, e, e[id * 6 + 5], 2));
     PVZ.near(x, z, r + 6, id => put(id * 6, PVZ.s, PVZ.s[id * 6 + 5], 0));
     // the island and the carriageway of a roundabout as one disc out to the middle of the ring (its band is in ZR): no
@@ -1055,6 +1065,7 @@ async function buildLines() {
       for (const f of [0.15, 0.5, 0.85]) { const a = Math.atan2(F.taz - oz, F.tax - ox), b = Math.atan2(F.tbz - oz, F.tbx - ox); let d = b - a;
         while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
         const ax = ox + Math.cos(a + d * f) * Rk, az = oz + Math.sin(a + d * f) * Rk;
+        TRK.near(ax, az, tramClear, () => { hit = true; });
         for (const k of [0.3, 0.7]) TRK.near(cx + (ax - cx) * k, cz + (az - cz) * k, 1, () => { hit = true; }); }
       PVZ.near(cx, cz, R + 1, () => { hit = true; });
       return hit ? null : F; }
