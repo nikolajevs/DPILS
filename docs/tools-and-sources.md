@@ -8,7 +8,6 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
-| Codex | codex/hollow-interiors-01a28f75 | Отделка полых зданий без мебели, окна и тени изнутри | src/buildings/house-*.js, houses.mjs, src/render/materials.js, broken-glass.js, post.js, docs/city-streets.md |
 
 ## Автономный цикл улучшений
 
