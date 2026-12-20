@@ -967,6 +967,18 @@ async function buildLines() {
         g.ensure(tags.apron.length);
         for (const [x, z] of tags.apron) g.vert(x, 0, z, 0, 1, 0, lineCol[cls]);
         for (let i = 2; i < tags.apron.length; i++) g.triUp(v, v + i - 1, v + i);
+        if (tags.splitter) {
+          // A flush painted splitter. Interpolate both ends along the sides
+          // of the triangle so every hatch terminates on the outline.
+          const [tip, left, right] = tags.splitter;
+          const at = (p, t) => [tip[0] + (p[0] - tip[0]) * t, tip[1] + (p[1] - tip[1]) * t];
+          for (const [a, b] of [[tip, left], [left, right], [right, tip]]) ribbon(marks, [...a, ...b], 0, 0.08, WHITE);
+          for (let i = 1; i < 5; i++) {
+            const a = i / 5 - 0.03, b = i / 5 + 0.03, k = marks.v;
+            for (const [x, z] of [at(left, a), at(left, b), at(right, b), at(right, a)]) marks.vert(x, 0, z, 0, 1, 0, WHITE);
+            marks.triUp(k, k + 1, k + 2); marks.triUp(k, k + 2, k + 3);
+          }
+        }
       }
       // A mitred bend or a split with changing lane widths can reach beyond the centre-line capsules.
       // Test raised edges against the actual asphalt as well, including on continuations of the same street.

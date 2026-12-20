@@ -90,12 +90,15 @@ const TAGS = [
   [806911993, -685.4, 435.5, -680.6, 469, { oneway: true, lanes: 1 }],
   // Local paved junctions where the mapped centre lines alone leave an artificial island.
   // Kandavas × Viestura: the short link up to the ring is part of the junction.
-  [0, -1246.8, 789.7, -1233.7, 779.1, { noCentre: true, apron: [
-    [-1233.7, 779.1], [-1249.1, 772.3], [-1251.45, 780.85], [-1246.8, 789.7], [-1234.7, 782],
-  ] }],
+  [0, -1246.8, 789.7, -1233.7, 779.1, {
+    noCentre: true,
+    apron: [[-1233.7, 779.1], [-1249.1, 772.3], [-1251.45, 780.85], [-1246.8, 789.7], [-1234.7, 782]],
+    // Keep the painted divider 0.5 m clear of all three carriageways.
+    splitter: [[-1240.6, 780.7], [-1248.6, 777.2], [-1245.2, 783.6]],
+  }],
   // The parking entrance behind Jātnieku widens to the two corners of the lot.
   [0, 822.3, -786.4, 807, -801.5, { apron: [
-    [818.7, -789.75], [827.2, -783.85], [821.8, -778.4], [812, -783.1],
+    [815.9, -789.9], [826.7, -783.9], [821.8, -778.7], [812, -783.1],
   ] }],
   /* Vienības iela in front of the Unity House, from Rīgas iela to Saules iela (OSM ways 233139569 and the one-way link
      1025572401 into the node: surface=paved, motor_vehicle=destination): a shared street paved wall to wall with the

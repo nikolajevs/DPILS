@@ -3,6 +3,7 @@
 async function checkKerbs() {
   const { LINES } = await import('/src/world/data.js');
   const { walkH } = await import('/src/world/walkgrid.js');
+  const { roadHeightAt } = await import('/src/world/road-surface.js');
   const { PROF_N, kerbProfile, profileP } = await import('/src/world/kerbs.js');
   const { SegGrid } = await import('/src/core/seg-grid.mjs');
   const { scene } = await import('/src/render/renderer.js');
@@ -56,7 +57,47 @@ async function checkKerbs() {
       }
     }
   }
-  return { edges, tracks, samples };
+  // Sample the asphalt itself, including the two sides of the parking entrance
+  // on Jātnieku and the former triangular kerb across the Kandavas junction.
+  function clearRoad(x, z) {
+    if (roadHeightAt(x, z) === null || walkH(x, z, 0) > 0.001) throw Error('Obstructed or missing road at ' + [x, z]);
+    grid.near(x, z, 0.15, () => { throw Error('Kerb in driveway at ' + [x, z]); });
+  }
+  for (const [x, z] of [[817, -786], [820, -784], [823, -782], [-1241, 780], [-1243, 781], [-1245, 782]]) clearRoad(x, z);
+  for (let x = -625; x <= -597; x += 0.5) {
+    const z = 489.2 - (x + 625.8) * 3.3 / 29;
+    for (let w = -4; w <= 4; w += 0.5) clearRoad(x, z + w);
+  }
+  // Read the triangles actually sent to the renderer. Each stop bar is a pair
+  // of 40 cm wide triangles. Look for one bar per approach at Ventspils.
+  const bars = [0, 0, 0, 0], cuts = [[-620, 489], [-613, 488.4], [-605, 487.3], [-598, 486.1]];
+  scene.traverse(o => {
+    const g = o.geometry;
+    if (o.renderOrder !== -33 || !g?.index || !g.attributes.color) return;
+    const read = a => itemsOf(a, 0, a.count);
+    const idx = read(g.index), p = read(g.attributes.position), color = read(g.attributes.color);
+    const dist = (a, b) => Math.hypot(p[a] - p[b], p[a + 2] - p[b + 2]);
+    for (let i = 0; i < idx.length; i += 3) {
+      const a = 3 * idx[i], b = 3 * idx[i + 1], c = 3 * idx[i + 2];
+      if (color[a] < 220) continue;
+      const dx = p[a] - 337, dz = p[a + 2] - 939;
+      if (dx * dx + dz * dz < 35 * 35) {
+        const sides = [dist(a, b), dist(b, c), dist(c, a)].sort((u, v) => u - v);
+        if (Math.abs(sides[0] - 0.4) < 0.01 && sides[1] > 2) bars[(dx > 0 ? 2 : 0) + (dz > 0 ? 1 : 0)]++;
+      }
+      if (p[a] < -630 || p[a] > -590) continue;
+      // Across each section of the Smiltenes merge, count the two solid stripes.
+      for (const cut of cuts) {
+        const [x, z] = cut;
+        if (x <= Math.min(p[a], p[b], p[c]) || x > Math.max(p[a], p[b], p[c])) continue;
+        const mid = (p[a + 2] + p[b + 2] + p[c + 2]) / 3;
+        if (Math.abs(mid - z) < 1) cut.push(mid);
+      }
+    }
+  });
+  if (bars.some(n => n !== 2)) throw Error('Unexpected stop bars at Ventspils: ' + bars);
+  for (const [x, , ...hits] of cuts) if (hits.length !== 4) throw Error('Broken or duplicate centre line at ' + x + ': ' + hits);
+  return { edges, tracks, samples, stopBars: bars.length, bridgeSections: cuts.length };
 }
 
 const warm = process.env.WARM || 'http://127.0.0.1:8771';
