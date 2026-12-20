@@ -149,8 +149,9 @@ function lmSmilsu(K) {
     for (const u of [0.18, 0.5, 0.82]) { const z = n + (s - n) * u, g = terrainH(x, z);
       lmLathe(G, x, z, 0, [[0.75, -0.3], [0.65, 0.3], [0.6, top - 1.2 - g]], 14, sh(CON, 0.95));
       wallSegment(x, z, x, z, 0.65, top - 1.2); } }
-  // ---- the west abutment: a wall closing the embankment towards the yard
-  { const x = SM.xW, n = smN(x), s = smS(x);
+  // Only close an exposed abutment. A buried face drawn after the asphalt
+  // shows through the markings where the approach is flush with the deck.
+  if (clr(SM.xW) > 0.5) { const x = SM.xW, n = smN(x), s = smS(x);
     polyA(G, [[x, -0.3, n - 2], W3(x, n - 2, H(x) - 0.5), W3(x, s + 2, H(x) - 0.5), [x, -0.3, s + 2]], CON, 1, 0, 0);
     wallSegment(x, n - 2, x, s + 2, 0.4, H(x) - 0.5); }
 }

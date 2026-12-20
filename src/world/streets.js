@@ -295,6 +295,7 @@ async function buildLines() {
       if (reach >= Math.min(fl, gl)) continue;
       const tx = fx / fl - gx / gl, tz = fz / fl - gz / gl, tl = (end ? -1 : 1) * Math.hypot(tx, tz);
       E[end] = [tx / tl, tz / tl];   // along the line: from the other line into this one at its start, on into it at its end
+      if (l.cls === 3 && l.name < 0 && sorted[lj].name === l.name) MITER.add(li + ':' + lj);
     }
     return E[0] || E[1] ? E : null;
   }
@@ -515,7 +516,7 @@ async function buildLines() {
     const put = (k, g, rr, type, al = false, fl = 0) => { const dx = g[k + 2] - g[k], dz = g[k + 3] - g[k + 1]; if (out === ZNONE) out = []; out.push([g[k], g[k + 1], dx, dz, dx * dx + dz * dz || 1e-9, rr * rr, type, al, fl]); };
     ZR.near(x, z, r + zMax, id => { if (zSeen[id] === zStamp) return; zSeen[id] = zStamp; const k = id * 6, lj = s[k + 4]; if (lj === li || (skip && lj >= 0 && skip(lj))) return; const o = sorted[lj];
       if (separateLevels(me, o)) return;
-      if (me.name >= 0 && o.name === me.name && o.cls === me.cls && !(me.one && o.one) && MITER.has(li + ':' + lj)) return;   // the same street continuing through a mitred joint (one-way ramps crossing in a junction do cut each other); a fork of the same name is a crossing
+      if (o.name === me.name && o.cls === me.cls && !(me.one && o.one) && MITER.has(li + ':' + lj)) return;   // the same street continuing through a mitred joint (one-way ramps crossing in a junction do cut each other); a fork of the same name is a crossing
       const dx = s[k + 2] - s[k], dz = s[k + 3] - s[k + 1], l = Math.hypot(dx, dz) || 1;
       put(k, s, s[k + 5] + 0.15, o.cls === 4 ? 1 : 0, Math.abs((dx * tx + dz * tz) / l) > 0.94, ZFL[id]); });
     // At a crossing both the edge paint and centre lines stop before the rails.
@@ -959,6 +960,14 @@ async function buildLines() {
       if (cls <= 3 && !rural && !paved && !l.ring) { const ws = tags && tags.walkSide; for (const sg of [1, -1]) if (!ws || ws === sg) mark(li, dp, sg * (hw - 0.02), 0.09, GUT, 'g'); }   // the gutter shadow where a kerb stands
     }
     if (cls <= 4) { l.zone = hwC; const shut = n > 2 && pts[0] === pts[2 * n - 2] && pts[1] === pts[2 * n - 1];   // a closed line has no ends
+      // Include convex paved entrances in both the visible surface and the cuts
+      // for kerbs and walkable paving. Their edges end inside the joining roads.
+      if (tags?.apron) {
+        const g = groups[4], v = g.v;
+        g.ensure(tags.apron.length);
+        for (const [x, z] of tags.apron) g.vert(x, 0, z, 0, 1, 0, lineCol[cls]);
+        for (let i = 2; i < tags.apron.length; i++) g.triUp(v, v + i - 1, v + i);
+      }
       // A mitred bend or a split with changing lane widths can reach beyond the centre-line capsules.
       // Test raised edges against the actual asphalt as well, including on continuations of the same street.
       const { idx, pos, ni } = groups[4];
@@ -1522,7 +1531,7 @@ async function buildLines() {
   // before laying ordinary paint. The kerb pass cached the same segments without those cuts.
   buildSignals(sorted, ZR, ZB, marks, WHITE, N18, outFil, (a, b, half, junction) => {
     stopZones.add(a[0], a[1], b[0], b[1], junction ? 2 : 3, half);
-  });
+  }, TRK);
   zCache.clear();
   for (const J of JOBS) { if (due()) await pause(); STATE.GBC = J.gbc; const tgt = J.kind === 'w' || J.kind === 'g' ? wear : marks;   // wheel polish and gutter shadow go to the transparent wear sheet
     for (const run of J.runs || clipRuns(J)) {   // the kerbs' runs were cut already, and cut back at the rounded corners (corners)

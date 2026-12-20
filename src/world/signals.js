@@ -18,7 +18,7 @@ import { hb } from '../core/util.js';
    the same by day and night). At the signalled zebras pedestrian signals stand at both kerbs. A post that would stand
    on the asphalt of another street is slid along its own (along the approach, or along the zebra's street) off it, or
    left out; a car knocks it down — the post with its head and lenses falls about its foot (src/world/poles.js). */
-function buildSignals(sorted, ZR, ZB, marks, WHITE, N18, outFil, reserve) {
+function buildSignals(sorted, ZR, ZB, marks, WHITE, N18, outFil, reserve, tracks) {
   // the junctions: signal nodes chained within 35 m
   const par = SIGNALS.map((_, i) => i), root = i => par[i] === i ? i : (par[i] = root(par[i]));
   for (let i = 0; i < SIGNALS.length; i++) for (let j = i + 1; j < SIGNALS.length; j++) if (Math.hypot(SIGNALS[i][0] - SIGNALS[j][0], SIGNALS[i][1] - SIGNALS[j][1]) < 35) par[root(i)] = root(j);
@@ -103,6 +103,20 @@ function buildSignals(sorted, ZR, ZB, marks, WHITE, N18, outFil, reserve) {
     return best;
   }
   const across = (p, off) => [p.x + p.uz * off, p.z - p.ux * off];
+  // Keep the entire incoming lane free up to the last transverse track.
+  // Rails alongside a road must not move its stop line down the street.
+  function crossesTracks(p, a, b) {
+    let hit = false;
+    for (let t = a; t < b + 1; t++) {
+      const [x, z] = across(p, Math.min(t, b));
+      tracks.near(x, z, 1.65, id => {
+        const k = id * 6, s = tracks.s, dx = s[k + 2] - s[k], dz = s[k + 3] - s[k + 1];
+        if (Math.abs(dx * p.ux + dz * p.uz) < 0.85 * Math.hypot(dx, dz)) hit = true;
+      });
+      if (hit) break;
+    }
+    return hit;
+  }
   let gi = 0;
   for (const g of groups.values()) {
     const J = g.filter(t => t[2] === 'j'), src = J.length ? J : g, cx = src.reduce((a, t) => a + t[0], 0) / src.length, cz = src.reduce((a, t) => a + t[1], 0) / src.length;
@@ -118,6 +132,11 @@ function buildSignals(sorted, ZR, ZB, marks, WHITE, N18, outFil, reserve) {
         const sx = Math.max((B.hw - c0) / k, (-B.hw - c0) / k); if (sx > 0 && sx < 30) dS = Math.max(dS, sx + 1.2); }
       for (const Z of ZB) { const zs = (Z.x - A.qx) * A.ux + (Z.z - A.qz) * A.uz, zl = (Z.x - A.qx) * rx + (Z.z - A.qz) * rz;
         if (zs > 0 && zs < 30 && Math.abs(zl) < A.hw + 1 && Math.abs(Z.tx * A.ux + Z.tz * A.uz) > 0.8) dS = Math.max(dS, zs + 2.8); }
+      for (let d = dS; d <= Math.min(dS + 8, 30); d += 0.75) {
+        const p = along(A, d);
+        if (!p) break;
+        if (crossesTracks(p, a, b)) dS = d + 1;
+      }
       if (dS > 30) continue;
       const stop = along(A, dS); if (!stop) continue;
       const P = (sv, off) => [stop.x + stop.ux * (sv - dS) + stop.uz * off, stop.z + stop.uz * (sv - dS) - stop.ux * off];
@@ -148,7 +167,12 @@ function buildSignals(sorted, ZR, ZB, marks, WHITE, N18, outFil, reserve) {
       for (let i = 0; i < nL; i++) {
         const S = ahead, L = left && i === 0, R = right && i === nL - 1;
         if (!S && !L && !R) continue;
-        const c = across(base, lo + (i + 0.5) * lw);
+        const centre = lo + (i + 0.5) * lw, c = across(base, centre);
+        // A turning rail can still sweep through a single arrow further back.
+        let onRail = false;
+        for (let d = 0; d <= 5 && !onRail; d++)
+          tracks.near(c[0] - d * base.ux, c[1] - d * base.uz, d === 3 && (L || R) ? 2.45 : 1.2, () => { onRail = true; });
+        if (onRail) continue;
         arrow(c[0], c[1], -base.ux, -base.uz, S || (!L && !R), L, R);
       }
     }
@@ -190,7 +214,7 @@ function buildSignals(sorted, ZR, ZB, marks, WHITE, N18, outFil, reserve) {
       }
     }
   });
-  roundabouts(sorted, ZB, quad);
+  roundabouts(sorted, ZB, quad, reserve);
   // both meshes keep their own geometry (not batched: userData.moves), so a knocked post can turn its vertices
   const pm = post.mesh(matPlain); if (pm) { pm.castShadow = pm.receiveShadow = true; pm.userData.moves = true; scene.add(pm); }
   const lm = lens.mesh(hook(new THREE.MeshBasicMaterial({ vertexColors: true }), 'signal-lens', sh => {
@@ -211,7 +235,7 @@ function buildSignals(sorted, ZR, ZB, marks, WHITE, N18, outFil, reserve) {
    of the one-way carriageways at a ring (a pair split from one node, or of the same street side by side, both ends
    within 40 m and leaving the same way) the one that ends there comes in, across its whole width, and the one that
    starts there goes out. A two-way street gets the line on the right half, the lanes coming in. */
-function roundabouts(sorted, ZB, quad) {
+function roundabouts(sorted, ZB, quad, reserve) {
   const rings = [];
   sorted.forEach(L => { const O = L.ring; if (!O || rings.some(g => g.O === O)) return;
     rings.push({ O, cx: O.cx, cz: O.cz, R: O.R, hw: O.hw, members: new Set(sorted.flatMap((M, mj) => M.ring === O ? [mj] : [])) }); });
@@ -241,6 +265,7 @@ function roundabouts(sorted, ZB, quad) {
       const A = at(dS), B = at(dS + 0.3); if (!A || !B) continue;
       const ux = A[2], uz = A[3], rx = uz, rz = -ux, hw = L.zone, a = oneway ? -hw + 0.3 : 0.15, b = hw - 0.3;
       const P = (Q, off) => [Q[0] + rx * off, Q[1] + rz * off];
+      reserve(P(A, a), P(A, b), 0.75, true);
       STATE.GBC = L.gbc || null;
       for (let t = a; t < b - 0.1; t += 0.9) { const e = Math.min(t + 0.5, b); quad(P(A, t), P(A, e), P(B, e), P(B, t)); }
       STATE.GBC = null;
