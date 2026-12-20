@@ -260,8 +260,8 @@ function housePlans(B, dec, holesOf, rowOf = null, fp = footprints(B, dec), obst
     }
     let frame = floors >= 5 && floors <= 10 && rec[0] < 5 ? obb(outer) : null;
     const layout = entranceLayout(id, frame);
-    if (floors >= 5 && floors <= 10 && rec[0] < 5) {
-      const so = frame, type = so && so.fill >= 0.93 && serType(floors, 2 * so.a, 2 * so.b);
+    if (frame) {
+      const so = frame, type = so.fill >= 0.93 && serType(floors, 2 * so.a, 2 * so.b);
       if (type) {
         // Check the approach on the mapped side before accepting it.
         const blocked = p => p.doors.some(d => {
@@ -483,7 +483,7 @@ function housePlans(B, dec, holesOf, rowOf = null, fp = footprints(B, dec), obst
 function seriesPlan(id, ring, so, type, fl, opt = {}) {
   const { layout } = opt;
   const SP = SER[type], fh = 2.8, yb = SP.yb, H = yb + fl * fh, L = 2 * so.a, nSec = layout?.count ?? serSections(L, type, fl, opt.wing), secW = L / nSec, sc = secW / SP.W;
-  const ent = opt.ent || 1, oth = opt.oth || (type === 'k5' && !layout?.through && prnd(id, 52) > 0.65 ? 'C' : 'B'), hp = type === 'k5' && prnd(id, 70) < 0.45 ? 0.3 : 0.45;   // as serBuild, serEntStyle
+  const ent = opt.ent || 1, oth = opt.oth || (layout?.through ? 'A' : type === 'k5' && prnd(id, 52) > 0.65 ? 'C' : 'B'), hp = type === 'k5' && prnd(id, 70) < 0.45 ? 0.3 : 0.45;   // as serBuild, serEntStyle
   const { ux, uz, a, b } = so, vx = -uz, vz = ux, P = (su, sv) => [so.cx + ux * su * a + vx * sv * b, so.cz + uz * su * a + vz * sv * b];
   let outer = [...P(-1, -1), ...P(1, -1), ...P(1, 1), ...P(-1, 1)];
   if (area2(outer) < 0) outer = [...P(-1, 1), ...P(1, 1), ...P(1, -1), ...P(-1, -1)];
@@ -812,4 +812,4 @@ function houseWalls(plan, hallWalls) {
   return out;
 }
 
-export { CAGE_W, HSKIP, LANDING, SLAB, WIN, buildingRecords, cellCol, h12, houseBarriers, houseOpen, housePlans, houseWalls, kimEnt, yardObstacles };
+export { CAGE_W, HSKIP, LANDING, SLAB, WIN, buildingRecords, cellCol, h12, houseBarriers, houseOpen, housePlans, houseWalls, kimEnt, kimOf, kimType, yardObstacles };

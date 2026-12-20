@@ -11,11 +11,11 @@ import { BRK, BRK_GLSL, BRK_VERT } from '../render/broken-glass.js';
 import { serWings } from './wings.mjs';
 import { box, polyA } from '../core/geometry.js';
 import { area2, hb, obb, offsetRing, pick, reversed, rnd, sh } from '../core/util.js';
-import { COL, ROAD, onCarriage } from '../world/data.js';
+import { COL, onCarriage } from '../world/data.js';
 import { walkSlab } from '../world/walkgrid.js';
 import { addLight } from '../world/lamp-light.js';
 import { lmBar } from '../landmarks/helpers.js';
-import { KIM_HOUSES } from './kimija.mjs';
+import { kimEnt, kimOf, kimType } from './houses.mjs';
 import { SER, serSections, serType } from './series-axes.mjs';
 import { mieraBuild, mieraOf } from './miera.js';
 import { kandBuild, kandOf } from './kandavas.js';
@@ -214,8 +214,9 @@ function serBuild(rec, rings, outer, T, id, seed, hall = null) {
   const fl = rec[5], style = rec[0]; if (rings.length !== 1 || fl < 5 || fl > 10 || style >= 5 || rec[2] > 0) return false;
   const o = obb(outer); if (!o || o.fill < 0.93) return false;
   const type = serType(fl, 2 * o.a, 2 * o.b); if (!type) return false;
-  const ent = hall?.ent ?? (rnd(id, 51) < 0.5 ? -1 : 1), other = type === 'k5' && rnd(id, 52) > 0.65 ? 'C' : 'B';
-  const r = serWing(T, o, fl, type, id, seed, { ent, other, tint: hb(pick(SER[type].pal, id, 1)), pitched: type === 'k5' && rec[4] >= 16, hollow: !!(hall && hall.ser) });
+  const layout = hall?.layout, ent = hall?.ent ?? 1;
+  const other = layout?.through ? 'A' : type === 'k5' && rnd(id, 52) > 0.65 ? 'C' : 'B';
+  const r = serWing(T, o, fl, type, id, seed, { ent, other, layout, tint: hb(pick(SER[type].pal, id, 1)), pitched: type === 'k5' && rec[4] >= 16, hollow: !!(hall && hall.ser) });
   r.hollow = !!(hall && hall.ser); return r;
 }
 /* One block (or one wing of a block) on the rectangle o of the series type. opt: ent the side of the entrances (±1),
@@ -228,19 +229,22 @@ function serBuild(rec, rings, outer, T, id, seed, hall = null) {
    (ends: where a fire ladder goes, src/buildings/ladders.js; len: the length of the block). */
 function serWing(T, o, fl, type, id, seed, opt) {
   const S = SER[type], G = T.m, Dd = T.d, { ux, uz, a, b } = o, vx = -uz, vz = ux, fh = 2.8, yb = S.yb, H = yb + fl * fh, L = 2 * a;
-  const nSec = serSections(L, type, fl, opt.wing), secW = L / nSec, tint = opt.tint, join = opt.join || {}, cover = opt.cover || {};
+  const { layout } = opt, nSec = layout?.count ?? serSections(L, type, fl, opt.wing), secW = L / nSec, tint = opt.tint, join = opt.join || {}, cover = opt.cover || {};
   const P = (su, sv, y, A = a, B = b) => [o.cx + ux * su * A + vx * sv * B, y, o.cz + uz * su * A + vz * sv * B];
   const { ent, other, hollow } = opt, mode = opt.mode || 0, sd = seed % 32, op = hollow ? 4 : 0, fA = sd + 32 * ((opt.bands ? 1 : 0) + (opt.strip ? 2 : 0) + op), fB = sd + 32 * ((opt.bands ? 1 : 0) + op);
   const est = serEntStyle(type, id, yb, tint), dhw = 0.75;   // a hollow block (src/buildings/houses.mjs seriesPlan): its doors open, 1.5 m wide over the porch
+  // In sections, including an offset where a neighbouring building
+  // approaches the landing. The wall, plinth and steps share this axis.
+  const axis = k => layout ? (layout.u[k] + a) / secW : k + 0.5;
   // long façades (u in sections, v in storeys) and the ends
   for (const sv of [-1, 1]) { const side = sv === ent ? 'A' : other, p0 = P(-1, sv, 0), p1 = P(1, sv, 0);
-    if (!hollow || sv !== ent) { serQuad(G.ser, p0[0], p0[2], p1[0], p1[2], yb, H, vx * sv, vz * sv, tint, 0, nSec, 0, fl, S.cells[side], sv === ent ? fA : fB, fl + 32 * mode); continue; }
+    if (!hollow || (sv !== ent && !layout?.through)) { serQuad(G.ser, p0[0], p0[2], p1[0], p1[2], yb, H, vx * sv, vz * sv, tint, 0, nSec, 0, fl, S.cells[side], sv === ent ? fA : fB, fl + 32 * mode); continue; }
     // the side of the entrances of a hollow block: the ground storey in pieces round the openings of the doors
     addMirrorWall(p0[0], p0[2], p1[0], p1[2], yb, H, vx * sv, vz * sv);
     const Qd = (u0, u1, v0, v1) => { if (u1 - u0 < 1e-4) return; const A = P(-1 + 2 * u0 / nSec, sv, 0), B = P(-1 + 2 * u1 / nSec, sv, 0); serQuad(G.ser, A[0], A[2], B[0], B[2], yb + v0 * fh, yb + v1 * fh, vx * sv, vz * sv, tint, u0, u1, v0, v1, S.cells[side], fA, fl + 32 * mode, false); };
     const hw = dhw / secW, vt = (est.hp + 2.3 - yb) / fh; let u = 0;
     Qd(0, nSec, 1, fl);
-    for (let k = 0; k < nSec; k++) { Qd(u, k + 0.5 - hw, 0, 1); Qd(k + 0.5 - hw, k + 0.5 + hw, vt, 1); u = k + 0.5 + hw; }
+    for (let k = 0; k < nSec; k++) { const c = axis(k); Qd(u, c - hw, 0, 1); Qd(c - hw, c + hw, vt, 1); u = c + hw; }
     Qd(u, nSec, 0, 1); }
   for (const su of [-1, 1]) for (const [g0, g1] of endGaps(join, cover, su)) { const p0 = P(su, g0, 0), p1 = P(su, g1, 0); serQuad(G.ser, p0[0], p0[2], p1[0], p1[2], yb, H, ux * su, uz * su, opt.endTint || tint, (g0 + 1) / 2, (g1 + 1) / 2, 0, fl, S.cells.E, fB, 32 * mode); }
   // plinth, parapet and roof
@@ -248,7 +252,7 @@ function serWing(T, o, fl, type, id, seed, opt) {
   const plinth = hb(type === 'p5' || mode === 2 ? '#8f8c86' : '#9a968f');
   if (hollow) for (const [s0, t0, s1, t1, nx, nz] of serEdges(join, cover)) {   // the plinth and its ledge open at the doors down to the porch
     const n0 = ux * nx + vx * nz, n1 = uz * nx + vz * nz, cuts = [nx === 0 ? [s0, s1, yb] : [t0, t1, yb]];   // (along a side in u, along an end in v)
-    if (nx === 0 && nz === ent) { cuts.length = 0; let s = -1; for (let k = 0; k < nSec; k++) { const c = -1 + (2 * k + 1) / nSec, h = dhw / a; cuts.push([s, c - h, yb], [c - h, c + h, est.hp]); s = c + h; } cuts.push([s, 1, yb]); }
+    if (nx === 0 && (nz === ent || layout?.through)) { cuts.length = 0; let s = -1; for (let k = 0; k < nSec; k++) { const c = -1 + 2 * axis(k) / nSec, h = dhw / a; cuts.push([s, c - h, yb], [c - h, c + h, est.hp]); s = c + h; } cuts.push([s, 1, yb]); }
     for (const [q0, q1, y] of cuts) { const A0 = nx === 0 ? P(q0, t0, 0) : P(s0, q0, 0), A1 = nx === 0 ? P(q1, t0, 0) : P(s0, q1, 0); wallStrip(G.plain, A0, A1, 0, y, plinth, n0, n1);
       if (y === yb) polyA(G.plain, [[A0[0], yb, A0[2]], [A1[0], yb, A1[2]], [A1[0] + n0 * 0.06, yb, A1[2] + n1 * 0.06], [A0[0] + n0 * 0.06, yb, A0[2] + n1 * 0.06]], hb('#a29e97'), 0, 1, 0); }
   }
@@ -271,8 +275,9 @@ function serWing(T, o, fl, type, id, seed, opt) {
     if (fl >= 8) { box(G.plain, c[0], c[2], ux, uz, 2.4, 1.7, H, H + 2.8, sh(tint, 0.94)); plant.push({ cx: c[0], cz: c[2], ux, uz, ha: 2.4, hb: 1.7, y1: H + 2.8 }); }
     else if (!pitched) { box(Dd.plain, c[0] + vx * 1.5, c[2] + vz * 1.5, ux, uz, 0.45, 0.35, H, H + 1.1, sh(tint, 0.85)); plant.push({ cx: c[0] + vx * 1.5, cz: c[2] + vz * 1.5, ux, uz, ha: 0.45, hb: 0.35, y1: H + 1.1 }); }
     else box(Dd.plain, c[0], c[2], ux, uz, 0.4, 0.3, H + b * 0.24 - 0.6, H + b * 0.24 + 0.9, sh(tint, 0.82)); }
-  // entrances: the porch, the door in its frame, the canopy, the lamp (serEntrance), one in the middle of each section
-  for (let k = 0; k < nSec; k++) { const t = (-a + (k + 0.5) * secW) / a, c = P(t, ent, 0), nx = vx * ent, nz = vz * ent;
+  // Both doors of a through entrance have the same number.
+  for (const sv of layout?.through ? [ent, -ent] : [ent]) for (let k = 0; k < nSec; k++) {
+    const c = P(-1 + 2 * axis(k) / nSec, sv, 0), nx = vx * sv, nz = vz * sv;
     if (opt.doors) SER_DOORS.push(c[0], c[2], nx, nz);
     serEntrance(Dd.plain, c, ux, uz, nx, nz, est, id, k, hollow); }
   // balconies, loggias; their fronts in one colour, or each its own of the colours photographed
@@ -433,15 +438,7 @@ function serFiller(T, o, fl, tint, id, seed) {
   vband(T.m.plain, ring, 0, 1.0, hb('#9a968f')); vband(T.m.plain, ring, 1.0, H, sh(tint, 0.93)); flatRoof(T.m.roof, [ring], H + 0.02, hb(pick(['#5d5f60', '#666867', '#545657'], id, 3)), 5, seed);
 }
 /* ---- Ķīmija: the blocks of kimija.mjs, matched by the centre of their outline ---- */
-let KIMG = null;
-function kimOf(outer) {
-  if (!KIMG) { KIMG = new Map(); for (const r of KIM_HOUSES) { const k = Math.floor(r[0] / 20) * 100000 + Math.floor(r[1] / 20); let l = KIMG.get(k); if (!l) KIMG.set(k, l = []); l.push(r); } }
-  const n = outer.length >> 1; let x = 0, z = 0; for (let i = 0; i < n; i++) { x += outer[2 * i] / n; z += outer[2 * i + 1] / n; }
-  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const r of KIMG.get((Math.floor(x / 20) + i) * 100000 + Math.floor(z / 20) + j) || []) if (Math.hypot(r[0] - x, r[1] - z) < 3) return r[3];
-  return null;
-}
 const KIM_KIND = { R: { bands: 1, strip: 1 }, S: {}, B: {}, G: { mode: 2 }, P: { mode: 2, pil: 1, re: 1 }, W: { mode: 1 }, T: { strip: 1, tall: 1 }, T5: { strip: 1 }, N: { mode: 2, tall: 1 } };
-const BEARING = { N: 0, NE: 45, E: 90, SE: 135, S: 180, SW: 225, W: 270, NW: 315 };
 const SER_STAT = { kim: 0, wings: 0, fillers: 0, generic: [], ent: 0 }, SER_DOORS = [];   // SER_DOORS: [x, z, out x, out z] of each door of those blocks (for the benches of yards.js)   // the blocks of Ķīmija drawn from kimija.mjs (for checks: window.__city.series)
 function kimBuild(rec, outer, T, id, seed, K, hall = null) {
   const kind = KIM_KIND[K.p] || {}, fl = K.fl || rec[5], o = obb(outer); if (!o) { SER_STAT.generic.push(id); return false; }
@@ -451,17 +448,9 @@ function kimBuild(rec, outer, T, id, seed, K, hall = null) {
   const hollow = !!(hall && hall.kim);   // a block planned hollow (houses.mjs kimPlan, kimWings): its doors and glass open
   let roof = null, wi = 0;   // the roof of the block for the walk: the first wing's, the plant and the free ends (ladders) of all
   for (const pt of parts) {
-    const w = pt.o, L = 2 * w.a, Dp = 2 * w.b, vx = -w.uz, vz = w.ux;
+    const w = pt.o;
     if (pt.filler) { serFiller(T, w, fl, hb(K.c), id, seed); continue; }
-    let type = K.t || (kind.tall || fl >= 8 ? serType(9, L, Math.max(11, Math.min(17.5, Dp))) || 't9' : Dp >= 12.7 && kind.mode ? 'p5' : 'k5');   // brick blocks keep the brick façades however deep
-    if (fl < 8 && (type === 't9' || type === 'n9')) type = 'k5';
-    // the entrances: on the side photographed, else on the side with more paths and drives along it
-    let ent = 0; const ws = K.w && K.w[wi++];   // the side of each wing's entrances, found once by the paths (kimija.mjs w)
-    if (ws) ent = ws === '+' ? 1 : -1;
-    else if (K.e) { const want = BEARING[K.e], off = sv => { const b = (Math.atan2(vx * sv, -vz * sv) * 180 / Math.PI + 360) % 360; return Math.abs(((b - want) % 360 + 540) % 360 - 180); }; if (Math.min(off(-1), off(1)) < 60) ent = off(-1) < off(1) ? -1 : 1; }
-    if (!ent) { const hits = sv => { let n = 0; for (let k = -2; k <= 2; k++) for (const d of [5, 9, 13]) { const x = w.cx + w.ux * k * w.a / 2.5 + vx * sv * (w.b + d), z = w.cz + w.uz * k * w.a / 2.5 + vz * sv * (w.b + d);
-      let on = false; ROAD.near(x, z, 6, (rid, dd) => { if (dd < ROAD.s[rid * 6 + 4] + 0.8) on = true; }); if (on) n++; } return n; };
-      const h0 = hits(-1), h1 = hits(1); ent = h0 === h1 ? (rnd(id, 51) < 0.5 ? -1 : 1) : h0 > h1 ? -1 : 1; }
+    const type = kimType(K, fl, w), ent = kimEnt(K, w, wi++) || 1;
     const tint = hb(K.c), red = hb('#a24e36');
     const r = serWing(T, w, fl, type, id, seed, { ent, other: 'B', tint, endTint: K.re || kind.re ? red : null, mode: kind.mode || 0, bands: kind.bands, strip: kind.strip, pil: kind.pil, bal: K.bal, join: pt.join, cover: pt.cover, wing: parts.length > 1, pitched: false, doors: true, hollow });
     if (!roof) roof = { ...r, plant: [], ends: [] };
