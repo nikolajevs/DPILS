@@ -3,6 +3,7 @@ import { STATE } from '../core/state.js';
 import { AREAS, COL, M_ASPH, M_DIRT, M_LAND, M_PAVE, ROAD, inBuilding } from '../world/data.js';
 import { carProbes } from '../world/car-hit.js';
 import { LAMPS } from '../world/streets.js';
+import { walkH } from '../world/walkgrid.js';
 import { CARROAD } from '../transit/transit.js';
 import { TERR, subTris, terrainH } from '../world/terrain.js';
 import { camera, scene } from '../render/renderer.js';
@@ -190,6 +191,8 @@ function lmParking(K) {
         const [nx, nz] = edgeN(r, i), m = Math.ceil(len / 4);
         for (let p = 0; p < m; p++) { const s0 = p / m, s1 = (p + 1) / m, x1 = ax + dx * s0, z1 = az + dz * s0, x2 = ax + dx * s1, z2 = az + dz * s1, mx = (x1 + x2) / 2, mz = (z1 + z2) / 2;
           let road = false; ROAD.near(mx, mz, 9, (id, d) => { if (d < ROAD.s[id * 6 + 4] + 0.6) road = true; }); if (road || inBuilding(mx + nx * 0.5, mz + nz * 0.5)) continue;
+          // A parking kerb ends at a raised walk. Its cap would show through the pavers.
+          if (walkH(mx, mz, 0) || walkH(x1, z1, 0) || walkH(x2, z2, 0)) continue;
           const W = 0.15, h = 0.12;
           polyA(G, [[x1, 0, z1], [x2, 0, z2], [x2, h, z2], [x1, h, z1]], sh(KERB, 0.92), -nx, 0, -nz);
           polyA(G, [[x1, h, z1], [x2, h, z2], [x2 + nx * W, h, z2 + nz * W], [x1 + nx * W, h, z1 + nz * W]], KERB, 0, 1, 0);
@@ -201,7 +204,7 @@ function lmParking(K) {
     AREAS.push({ cls: 14, rings: L.rings, bb: L.bb });   // on the map
   }
   GR.forEach((b, k) => { const [mat] = SURF[k](), m = b.mesh(mat); if (m) { m.renderOrder = -34.4; m.frustumCulled = false; m.receiveShadow = true; scene.add(m); } });
-  { const m = lines.mesh(M_PAVE); if (m) { m.renderOrder = -33.9; m.frustumCulled = false; m.receiveShadow = true; scene.add(m); } }
+  { const m = lines.mesh(M_PAVE); if (m) { m.renderOrder = -34.3; m.frustumCulled = false; m.receiveShadow = true; scene.add(m); } }
 
   // the P sign at the way in (the point of the outline nearest a street or an aisle), the lift gates
   const BLUE = hb('#1f56b5'), STEEL = hb('#8a8f94'), RED = hb('#c8312a');

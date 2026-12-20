@@ -82,12 +82,24 @@ const TAGS = [
      the north. */
   [180889515, -378.5, 451.4, -596.8, 485.9, { lanes: 4, walkSide: -1 }],
   [0, -267.6, 440.4, -378.5, 451.4, { lanes: 4, walkSide: -1 }],
-  [701653833, -596.8, 485.9, -650.9, 478.2, { oneway: true, lanes: 1, gore: 24 }],   // gore: no kerbs where the two ramps still share the bridge's asphalt
-  [701653834, -655.3, 492.8, -608.3, 489.9, { oneway: true, lanes: 1, goreEnd: 12 }],
-  [1293028537, -608.3, 489.9, -596.8, 485.9, { oneway: true, lanes: 1, gore: 99 }],
-  [701653837, -610.2, 487.2, -689.1, 424.2, { oneway: true, lanes: 1, gore: 22 }],
+  [701653833, -596.8, 485.9, -650.9, 478.2, { oneway: true, lanes: 1, smRamp: 'north' }],
+  [701653834, -655.3, 492.8, -608.3, 489.9, { oneway: true, lanes: 1, smRamp: 'south' }],
+  [1293028537, -608.3, 489.9, -596.8, 485.9, { oneway: true, lanes: 1, smRamp: 'join', walkSide: -1 }],
+  [701653837, -610.2, 487.2, -689.1, 424.2, { oneway: true, lanes: 1, gore: 22, smRamp: 'slip' }],
   [701653832, -665.4, 463.9, -685.4, 435.5, { oneway: true, lanes: 1 }],
   [806911993, -685.4, 435.5, -680.6, 469, { oneway: true, lanes: 1 }],
+  // Local paved junctions where the mapped centre lines alone leave an artificial island.
+  // Kandavas × Viestura: the short link up to the ring is part of the junction.
+  [0, -1246.8, 789.7, -1233.7, 779.1, {
+    noCentre: true,
+    apron: [[-1233.7, 779.1], [-1249.1, 772.3], [-1251.45, 780.85], [-1246.8, 789.7], [-1234.7, 782]],
+    // Keep the painted divider 0.5 m clear of all three carriageways.
+    splitter: [[-1240.6, 780.7], [-1248.6, 777.2], [-1245.2, 783.6]],
+  }],
+  // The parking entrance behind Jātnieku widens to the two corners of the lot.
+  [0, 822.3, -786.4, 807, -801.5, { apron: [
+    [815.9, -789.9], [826.7, -783.9], [821.8, -778.7], [812, -783.1],
+  ] }],
   /* Vienības iela in front of the Unity House, from Rīgas iela to Saules iela (OSM ways 233139569 and the one-way link
      1025572401 into the node: surface=paved, motor_vehicle=destination): a shared street paved wall to wall with the
      tram rails flush in it (Mapillary panoramas, July 2021). No asphalt, kerb, sidewalk or line; the landmark lays the

@@ -10,7 +10,7 @@ import { deckOver, jnFix } from '../landmarks/junction.js';
 import { spwTrackLine } from '../landmarks/speedway.js';
 import { VR_CAPS, vrTramPaved, vrTrim } from '../landmarks/vienibas-paving.js';
 import { ovComp, ovDensify, ovPrep, ovRoadHW, ovTouches } from './overpass.js';
-import { smBridge, smOnLine } from './smilsu-overpass.js';
+import { smBridge, smOnLine, smRamp } from './smilsu-overpass.js';
 import { VB, vbLocal, vbOnLine, vbP } from './bridge-vienibas.js';
 import { onVidzemes, railUnderpass } from './rail-underpasses.js';
 import { onDaugavas } from './underpass-rail.js';
@@ -83,9 +83,10 @@ function dashes(b, p, off, hw, on, period, col) {
 }
 // a steel rail along p, off across from it: a dark web and a polished head 0.17 m high, mitred at the joints like a ribbon
 const RAIL_SIDE = [87, 80, 74], RAIL_HEAD = [167, 163, 156];
-function railBar(b, p, off, hw = 0.036, h = 0.17) {
+function railBar(b, p, off, hw = 0.036, height = 0.17, down0 = false, down1 = false) {
   const n = p.length >> 1; if (n < 2) return; const v0 = b.v; b.ensure(n * 6);
   for (let i = 0; i < n; i++) {
+    const h = (i === 0 && down0 || i === n - 1 && down1) ? 0 : height;
     const a = Math.max(0, i - 1), c = Math.min(n - 1, i + 1); let tx = p[2 * c] - p[2 * a], tz = p[2 * c + 1] - p[2 * a + 1]; const l = Math.hypot(tx, tz) || 1; tx /= l; tz /= l;
     let m = 1; if (i > 0 && i < n - 1) { const sx = p[2 * i] - p[2 * a], sz = p[2 * i + 1] - p[2 * a + 1], sl = Math.hypot(sx, sz) || 1; m = 1 / Math.max(0.5, (sx * tx + sz * tz) / sl); }
     const nx = -tz, nz = tx, x = p[2 * i], z = p[2 * i + 1], xl = x + nx * (off - hw) * m, zl = z + nz * (off - hw) * m, xr = x + nx * (off + hw) * m, zr = z + nz * (off + hw) * m;
@@ -201,7 +202,7 @@ const LAMPS = [];
 async function buildLines() {
   if (TERR.on) ovPrep();
   const groups = [0, 1, 2, 3, 4, 5].map(() => new GB(false)), lineCol = {}; for (const k in LINE) lineCol[k] = hb(LINE[k][1]);
-  const walk = groups[1], marks = groups[5], extra = new GB(false), wear = new GB(false);
+  const walk = new GB(false), marks = groups[5], extra = new GB(false), wear = new GB(false);
   const vbMedian = [];   // the two inner kerbs at the nose of the island beyond the bridge
   /* an asphalt walk set back behind a grass verge (Miera iela, src/world/street-tags.js walk): its own group so the top
      takes the asphalt texture, not the paving one, and stays out of the carriageway index buildRoadSurf reads */
@@ -262,6 +263,10 @@ async function buildLines() {
       const x = end ? p[n - 2] : p[0], z = end ? p[n - 1] : p[1];
       let at = JOINT.get(jKey(x, z));
       if (!at) continue;
+      // An unnamed residential road often has an OSM split at a driveway. Match its two
+      // halves on the far side too, so the outside of the bend has no wedge of missing kerb.
+      if (at.length > 2 && l.cls === 3 && l.name < 0 && at.every(([i]) => sorted[i].cls >= 3))
+        at = at.filter(([i]) => sorted[i].cls === 3 && sorted[i].name < 0);
       if (at.length > 2 && l.cls <= 3 && l.name >= 0 && !l.ring && !l.one) {
         // A footway or a side street need not break the mitre of a through street. At a fork
         // both short arms use the stem's square cross-section (e.g. Smilšu before the ring).
@@ -290,6 +295,7 @@ async function buildLines() {
       if (reach >= Math.min(fl, gl)) continue;
       const tx = fx / fl - gx / gl, tz = fz / fl - gz / gl, tl = (end ? -1 : 1) * Math.hypot(tx, tz);
       E[end] = [tx / tl, tz / tl];   // along the line: from the other line into this one at its start, on into it at its end
+      if (l.cls === 3 && l.name < 0 && sorted[lj].name === l.name) MITER.add(li + ':' + lj);
     }
     return E[0] || E[1] ? E : null;
   }
@@ -470,6 +476,7 @@ async function buildLines() {
      median. The pedestrian crossings OSM maps as short footways across a main street get a zebra, and the centre and
      lane lines stop at it. */
   const ZR = new SegGrid(30), ZEB = new SegGrid(20), JOBS = [], HATCH = []; let zMax = 1;   // ZR: carriageways and painted medians
+  const stopZones = new SegGrid(20);
   /* ZFL: per zone, its ends that are the ends of the line (1 the first point, 2 the last). The asphalt ends square there,
      so the capsule does too: a round cap reached past it, into the far side of the road a street ends at and into the
      kerbs and slabs of the narrower street that carries on from a wider one */
@@ -509,17 +516,24 @@ async function buildLines() {
     const put = (k, g, rr, type, al = false, fl = 0) => { const dx = g[k + 2] - g[k], dz = g[k + 3] - g[k + 1]; if (out === ZNONE) out = []; out.push([g[k], g[k + 1], dx, dz, dx * dx + dz * dz || 1e-9, rr * rr, type, al, fl]); };
     ZR.near(x, z, r + zMax, id => { if (zSeen[id] === zStamp) return; zSeen[id] = zStamp; const k = id * 6, lj = s[k + 4]; if (lj === li || (skip && lj >= 0 && skip(lj))) return; const o = sorted[lj];
       if (separateLevels(me, o)) return;
-      if (me.name >= 0 && o.name === me.name && o.cls === me.cls && !(me.one && o.one) && MITER.has(li + ':' + lj)) return;   // the same street continuing through a mitred joint (one-way ramps crossing in a junction do cut each other); a fork of the same name is a crossing
+      if (o.name === me.name && o.cls === me.cls && !(me.one && o.one) && MITER.has(li + ':' + lj)) return;   // the same street continuing through a mitred joint (one-way ramps crossing in a junction do cut each other); a fork of the same name is a crossing
       const dx = s[k + 2] - s[k], dz = s[k + 3] - s[k + 1], l = Math.hypot(dx, dz) || 1;
       put(k, s, s[k + 5] + 0.15, o.cls === 4 ? 1 : 0, Math.abs((dx * tx + dz * tz) / l) > 0.94, ZFL[id]); });
-    // Both embedded and ballasted track must stay clear of raised geometry. Keep the paint at crossings.
+    // At a crossing both the edge paint and centre lines stop before the rails.
+    // Tracks running along this street still have the ordinary lane markings beside them.
     TRK.near(x, z, r + tramClear, (id, d, px, pz) => {
       if (trkSeen[id] === zStamp) return;
       trkSeen[id] = zStamp;
       const k = id * 6, track = sorted[TRK.s[k + 4]];
-      if (sameLevel(me, track, px, pz)) put(k, TRK.s, tramClear, 1);
+      const dx = TRK.s[k + 2] - TRK.s[k], dz = TRK.s[k + 3] - TRK.s[k + 1];
+      const parallel = Math.abs(dx * tx + dz * tz) > 0.92 * Math.hypot(dx, dz);
+      if (sameLevel(me, track, px, pz)) put(k, TRK.s, tramClear, parallel ? 1 : 0);
     });
     ZEB.near(x, z, r + 3, id => put(id * 6, e, e[id * 6 + 5], 2));
+    stopZones.near(x, z, r + 9, id => {
+      const k = id * 6, a = stopZones.s;
+      put(k, a, a[k + 5], a[k + 4], false, 3);
+    });
     PVZ.near(x, z, r + 6, id => put(id * 6, PVZ.s, PVZ.s[id * 6 + 5], 0));
     // the island and the carriageway of a roundabout as one disc out to the middle of the ring (its band is in ZR): no
     // kerb, gutter, sidewalk or line of another street on the island (src/world/roundabouts.js)
@@ -528,7 +542,12 @@ async function buildLines() {
       if (out === ZNONE) out = []; out.push([O.cx, O.cz, 0, 0, 1e-9, O.R * O.R, 0, false, 0]); }
     return out; }
   // whether zone c applies to a marking of this kind ('s': a sidewalk slab)
-  const zoneCuts = (c, kind) => !((c[6] === 1 && kind !== 'k' && kind !== 'g' && kind !== 's') || (c[6] === 2 && kind !== 'c') || (c[7] && kind !== 'k' && kind !== 'g' && kind !== 's'));
+  function zoneCuts(c, kind) {
+    if (c[6] === 2) return kind === 'c' || kind === 'e';
+    if (c[6] === 3) return kind === 'c';
+    if (c[6] === 1 || c[7]) return kind === 'k' || kind === 'g' || kind === 's';
+    return true;
+  }
   function inZones(Z, kind, x, z) {
     for (let j = 0; j < Z.length; j++) { const c = Z[j]; if (!zoneCuts(c, kind)) continue;
       let t = ((x - c[0]) * c[2] + (z - c[1]) * c[3]) / c[4]; if ((t < 0 && c[8] & 1) || (t > 1 && c[8] & 2)) continue;
@@ -572,7 +591,8 @@ async function buildLines() {
       if (cur && cur.length >= 4) {
         const len = runLen(cur), last = cur.length - 2;
         // Two separate track axes can leave a short isolated stone between the tracks.
-        if (len > 0.4 && !(raised && len < 4 && atTrack(cur[0], cur[1]) && atTrack(cur[last], cur[last + 1]))) runs.push(cur);
+        const min = raised ? 0.4 : J.dash ? 3.5 : 1.5;
+        if (len > min && !(raised && len < 4 && atTrack(cur[0], cur[1]) && atTrack(cur[last], cur[last + 1]))) runs.push(cur);
       }
       cur = null;
     };
@@ -813,12 +833,15 @@ async function buildLines() {
     // cut where the ground bends under the middle or under the outer edges of the sidewalks (or the gravel shoulders)
     const reach = (tag0 && tag0.lanes >= 4 ? Math.max(hw, 6.5) : hw) + (cls > 3 ? 0.3 : tag0 && tag0.rural ? 1.2 : tag0 && tag0.walk ? tag0.walk.verge + 2 * tag0.walk.hw : 2.7);
     const onBridge = l.bridge && cls !== 10 && cls !== 11 && TERR.on && !onOv;
-    const dp = onOv ? ovDensify(densify(pts, 0.15, reach)) : onBridge && smOnLine(pts) ? ovDensify(densify(pts, 0.15, reach), 3) : TERR.on ? densify(pts, 0.15, reach) : pts;   // on Smilšu ielas pārvads a point every 3 m: the chords of its crest sank under the slab
-    const archPath = TERR.on && cls === 4 ? rigasArchPath(pts) : pts;
+    let dp = onOv ? ovDensify(densify(pts, 0.15, reach)) : onBridge && smOnLine(pts) ? ovDensify(densify(pts, 0.15, reach), 3) : TERR.on ? densify(pts, 0.15, reach) : pts;   // on Smilšu ielas pārvads a point every 3 m: the chords of its crest sank under the slab
+    const sm = tag0?.smRamp ? smRamp(dp, tag0.smRamp) : null;
+    if (sm) dp = sm.p;
+    const archPath = sm ? dp : TERR.on && cls === 4 ? rigasArchPath(pts) : pts;
     let railSpan = null, jn = false; const onSm = onBridge && smOnLine(pts);   // Smilšu ielas pārvads: its own profile, lmSmilsu draws the structure
     const onRigasArch = TERR.on && NAMES[l.name] === 'Daugavas iela'
       && l.bb[0] < -1918 && l.bb[2] > -1918 && l.bb[1] < 1608 && l.bb[3] > 1608;
-    if (onRigasArch) STATE.GBC = rigasArchRoadComp;
+    if (sm?.lift && TERR.on) STATE.GBC = sm.lift;
+    else if (onRigasArch) STATE.GBC = rigasArchRoadComp;
     else if (onOv) STATE.GBC = ovComp;
     else if (onSm) { const B = smBridge(pts, hw + (cls <= 3 ? 2.7 : 0.3)); STATE.GBC = bridgeDeck(B); }
     else if (onBridge) {
@@ -841,13 +864,13 @@ async function buildLines() {
     const tags = cls <= 3 && !l.ring ? tagsOf(pts) : null, lanes4 = !!tags && tags.lanes >= 4, rural = !!tags && !!tags.rural, one = !!tags && !!tags.oneway, paved = !!tags && !!tags.paved; l.one = one;
     l.hw = hw; l.rural = rural; l.lanes4 = lanes4;   // read by the street wear (covers, patches, weeds)
     const dual = cls <= 3 && l.name >= 0 && !jn && !one && !l.ring ? dualOf(li, pts, dp, tags && tags.lanes) : null; l.isDual = !!dual; l.side = dual ? dual.side : 0;   // side: where the other carriageway of a pair is (+1 right of the line, the way it runs)
-    let je = jointEnds(li, dp);
+    let je = sm ? sm.ends : jointEnds(li, dp);
     if (dual && je) for (const e of [0, 1]) {
       if (je[e]?.[2]) dual.H[e ? dual.H.length - 1 : 0] = je[e][2];
     }
     l.dp = dp; l.je = je;   // after dualOf, which may move the ends of dp
     // four lanes: across the overpass from guard rail to guard rail, elsewhere 13 m where OSM says so
-    const W = dual ? null : onOv && cls === 0 ? ovWidths(dp, lanes4 ? 6.5 : hw) : lanes4 ? new Array(dp.length >> 1).fill(6.5) : null;
+    const W = dual ? null : sm ? sm.widths : onOv && cls === 0 ? ovWidths(dp, lanes4 ? 6.5 : hw) : lanes4 ? new Array(dp.length >> 1).fill(6.5) : null;
     const firstTri = groups[4].ni;
     let hwC = hw;   // the half width that traffic, the tram tracks and the lamps go by
     if (dual) {   // one carriageway of a pair: s is the side of the other one
@@ -878,15 +901,17 @@ async function buildLines() {
       const ws4 = tags && tags.walkSide;   // a sidewalk on one side only (the overpass at Smilšu iela: a walkway apart on its south side)
       if (!ws4 || ws4 > 0) walkSlabV(walk, extra, li, dp, H.map(h => h + 0.1), H.map(h => h + 2.7), PAVE, je); if (!ws4 || ws4 < 0) walkSlabV(walk, extra, li, dp, H.map(h => -h - 2.7), H.map(h => -h - 0.1), PAVE, je);
       for (const sg of [1, -1]) {
-        mark(li, dp, H.map(h => sg * (h + 0.08)), 0.12, CURB, 'k'); mark(li, dp, H.map(h => sg * (h - 0.45)), 0.07, WHITE, 'e');
-        mark(li, dp, sg * 0.12, 0.06, WHITE, 'c', null, four);                                            // the double centre line
+        mark(li, dp, H.map(h => sg * (h + 0.08)), 0.12, CURB, 'k');
+        mark(li, dp, H.map((h, i) => sg * (sm ? sm.edges[i] : h - 0.45)), 0.07, WHITE, 'e');
+        if (sm) mark(li, dp, sm.middle.map(d => sg * d), 0.06, WHITE, 'c');
+        else mark(li, dp, sg * 0.12, 0.06, WHITE, 'c', null, four);
         mark(li, dp, H.map(h => sg * h / 2), 0.07, WHITE, 'c', [3, 9], four); }                           // between the lanes
-      mark(li, dp, 0, 0.07, WHITE, 'c', [3, 9], four.map(f => !f));                                         // past the overpass, two lanes again
+      if (!sm) mark(li, dp, 0, 0.07, WHITE, 'c', [3, 9], four.map(f => !f));                               // past the overpass, two lanes again
       hwC = H.slice().sort((a, b) => a - b)[H.length >> 1];
       for (const sg of [1, -1]) mark(li, dp, H.map(h => sg * (h - 0.02)), 0.09, GUT, 'g');   // the gutter shadow at each kerb
     } else if (one) {   // a one-way ramp (OSM oneway): its lanes of 3.5 m with margins, kerbs and edge lines, no sidewalk
       const h1 = tags.hw || Math.max(2.6, tags.lanes * 1.75 + 0.85);
-      splitApart(li, pts, dp, h1); l.je = je = jointEnds(li, dp);
+      if (!sm) { splitApart(li, pts, dp, h1); l.je = je = jointEnds(li, dp); }
       const ramp = TERR.on && joinVienibas(dp, je, h1);
       ribbon(groups[def[2]], dp, 0, h1, lineCol[cls], 0, je);
       // gore: a ramp that leaves the side of another carriageway (OSM starts it on that way) has no kerb or edge line over
@@ -935,6 +960,26 @@ async function buildLines() {
       if (cls <= 3 && !rural && !paved && !l.ring) { const ws = tags && tags.walkSide; for (const sg of [1, -1]) if (!ws || ws === sg) mark(li, dp, sg * (hw - 0.02), 0.09, GUT, 'g'); }   // the gutter shadow where a kerb stands
     }
     if (cls <= 4) { l.zone = hwC; const shut = n > 2 && pts[0] === pts[2 * n - 2] && pts[1] === pts[2 * n - 1];   // a closed line has no ends
+      // Include convex paved entrances in both the visible surface and the cuts
+      // for kerbs and walkable paving. Their edges end inside the joining roads.
+      if (tags?.apron) {
+        const g = groups[4], v = g.v;
+        g.ensure(tags.apron.length);
+        for (const [x, z] of tags.apron) g.vert(x, 0, z, 0, 1, 0, lineCol[cls]);
+        for (let i = 2; i < tags.apron.length; i++) g.triUp(v, v + i - 1, v + i);
+        if (tags.splitter) {
+          // A flush painted splitter. Interpolate both ends along the sides
+          // of the triangle so every hatch terminates on the outline.
+          const [tip, left, right] = tags.splitter;
+          const at = (p, t) => [tip[0] + (p[0] - tip[0]) * t, tip[1] + (p[1] - tip[1]) * t];
+          for (const [a, b] of [[tip, left], [left, right], [right, tip]]) ribbon(marks, [...a, ...b], 0, 0.08, WHITE);
+          for (let i = 1; i < 5; i++) {
+            const a = i / 5 - 0.03, b = i / 5 + 0.03, k = marks.v;
+            for (const [x, z] of [at(left, a), at(left, b), at(right, b), at(right, a)]) marks.vert(x, 0, z, 0, 1, 0, WHITE);
+            marks.triUp(k, k + 1, k + 2); marks.triUp(k, k + 2, k + 3);
+          }
+        }
+      }
       // A mitred bend or a split with changing lane widths can reach beyond the centre-line capsules.
       // Test raised edges against the actual asphalt as well, including on continuations of the same street.
       const { idx, pos, ni } = groups[4];
@@ -945,7 +990,7 @@ async function buildLines() {
       const count = archPath.length >> 1;
       for (let i = 0; i < count - 1; i++) addZone(archPath[2 * i], archPath[2 * i + 1], archPath[2 * i + 2], archPath[2 * i + 3], li, hwC, shut ? 0 : (i === 0 ? 1 : 0) | (i === count - 2 ? 2 : 0)); }
     if (cls === 8) { dashes(marks, dp, 0, 1.25, 0.25, 0.6, SLEEP); railBar(extra, dp, 0.76); railBar(extra, dp, -0.76); }   // steel rails on the sleepers
-    if (cls === 9) { TRAMLINES.push(pts); for (let i = 0; i < n - 1; i++) TRAMGRID.add(pts[2 * i], pts[2 * i + 1], pts[2 * i + 2], pts[2 * i + 3], 0, 0); tramLater.push({ dp, gbc: STATE.GBC }); }   // drawn once all the roads are known
+    if (cls === 9) { TRAMLINES.push(pts); for (let i = 0; i < n - 1; i++) TRAMGRID.add(pts[2 * i], pts[2 * i + 1], pts[2 * i + 2], pts[2 * i + 3], 0, 0); tramLater.push({ li, dp, gbc: STATE.GBC }); }   // drawn once all the roads are known
     if (cls <= 4) for (let i = 0; i < n - 1; i++) CARROAD.add(pts[2 * i], pts[2 * i + 1], pts[2 * i + 2], pts[2 * i + 3], hwC, cls);
     if (cls < 10 || cls === 15) for (let i = 0; i < n - 1; i++) ROAD.add(pts[2 * i], pts[2 * i + 1], pts[2 * i + 2], pts[2 * i + 3], hwC + (cls <= 3 ? 2.6 : 0), cls <= 7 ? l.name : -1);
     if (railSpan) railUnderpass(extra, railSpan, l);
@@ -971,21 +1016,61 @@ async function buildLines() {
      a landmark's paved floor (Vienības laukums and Vienības iela, src/landmarks/vienibas-paving.js) flush in the
      pavers, a row of grey setts along each rail. */
   const TSLAB = hb('#57585a'), TSTEEL = hb('#a19d96'), TSETT = hb('#77736c');
+  // A single track segment can span a whole junction. Cut the track where the centre or either
+  // end of a sleeper enters the road mesh. Project the cuts onto metres along the track, so the
+  // inset also works across OSM vertices and two neighbouring lanes share one crossing.
+  function trackRuns(li, p) {
+    const s = [0], spans = [], iv = [], sides = [p, offPoly(p, -1.32), offPoly(p, 1.32)];
+    for (let k = 0; k < p.length - 2; k += 2) {
+      const start = s[k / 2], len = Math.hypot(p[k + 2] - p[k], p[k + 3] - p[k + 1]);
+      s.push(start + len);
+      const x = (p[k] + p[k + 2]) / 2, z = (p[k + 1] + p[k + 3]) / 2;
+      if (vrTramPaved(x, z)) { spans.push([start, start + len]); continue; }
+      iv.length = 0;
+      MED.near(x, z, 6, (id, d) => { if (d < MED.s[id * 6 + 4]) iv.push([0, 1]); });
+      for (const q of sides) asphalt.cuts(li, q[k], q[k + 1], q[k + 2] - q[k], q[k + 3] - q[k + 1], iv);
+      for (const [a, b] of iv) spans.push([start + a * len - 0.45, start + b * len + 0.45]);
+    }
+    const merged = [], total = s[s.length - 1];
+    for (const [a, b] of spans.sort((u, v) => u[0] - v[0])) {
+      const last = merged[merged.length - 1], end = b > total - 1 ? total : b;
+      if (last && a < last[1] + 2) last[1] = Math.max(last[1], end);
+      else merged.push([a < 1 ? 0 : a, end]);
+    }
+    const stops = s.slice(), runs = [];
+    for (const [a, b] of merged) {
+      stops.push(a, b);
+      if (a > 0) stops.push(a - 0.7);
+      if (b < total) stops.push(b + 0.7);
+    }
+    stops.sort((a, b) => a - b);
+    let i = 0, j = 0, x = p[0], z = p[1], prev = 0;
+    for (const d of stops) {
+      if (d - prev < 1e-5) continue;
+      while (s[i + 1] < d && i + 2 < s.length) i++;
+      const t = (d - s[i]) / (s[i + 1] - s[i] || 1), k = i * 2;
+      const u = p[k] + (p[k + 2] - p[k]) * t, v = p[k + 1] + (p[k + 3] - p[k + 1]) * t, mid = (prev + d) / 2;
+      while (j < merged.length && merged[j][1] < mid) j++;
+      const emb = vrTramPaved((x + u) / 2, (z + v) / 2) ? 2 : j < merged.length && merged[j][0] <= mid ? 1 : 0;
+      let part = runs[runs.length - 1];
+      if (!part || part.emb !== emb) runs.push(part = { emb, run: [x, z], down0: prev > 0 });
+      part.run.push(u, v); part.down1 = d < total - 1e-5;
+      x = u; z = v; prev = d;
+    }
+    return runs;
+  }
   for (const T of tramLater) {
     if (due()) await pause();
-    STATE.GBC = T.gbc; const p = T.dp, m = p.length >> 1; let run = [p[0], p[1]], emb = null;
-    const flush = () => { if (run.length < 4) return;
+    STATE.GBC = T.gbc;
+    for (const { run, emb, down0, down1 } of trackRuns(T.li, T.dp)) {
       if (emb === 2) for (const o of [0.76, -0.76]) { ribbon(marks, run, o + Math.sign(o) * 0.1, 0.1, TSETT); ribbon(marks, run, o - Math.sign(o) * 0.1, 0.1, TSETT); ribbon(marks, run, o, 0.04, TSTEEL); ribbon(marks, run, o - Math.sign(o) * 0.07, 0.015, RAIL); }
       else if (emb) { ribbon(groups[4], run, 0, 1.25, TSLAB); for (const o of [0.76, -0.76]) { ribbon(marks, run, o, 0.04, TSTEEL); ribbon(marks, run, o - Math.sign(o) * 0.07, 0.015, RAIL); } }
-      else { ribbon(groups[3], run, 0, LINE[9][0] / 2, lineCol[9]); dashes(marks, run, 0, 1.25, 0.25, 0.6, SLEEP); railBar(extra, run, 0.76); railBar(extra, run, -0.76); } };
-    for (let i = 0; i < m - 1; i++) {
-      const mx = (p[2 * i] + p[2 * i + 2]) / 2, mz = (p[2 * i + 1] + p[2 * i + 3]) / 2; let e = vrTramPaved(mx, mz) ? 2 : 0;
-      if (!e) CARROAD.near(mx, mz, 8, (id, d) => { if (CARROAD.s[id * 6 + 5] <= 3 && d < CARROAD.s[id * 6 + 4] - 0.3) e = 1; });
-      if (!e) MED.near(mx, mz, 6, (id, d) => { if (d < MED.s[id * 6 + 4]) e = 1; });
-      if (emb === null) emb = e; if (e !== emb) { flush(); run = [p[2 * i], p[2 * i + 1]]; emb = e; }
-      run.push(p[2 * i + 2], p[2 * i + 3]);
+      else {
+        ribbon(groups[3], run, 0, LINE[9][0] / 2, lineCol[9]);
+        dashes(marks, run, 0, 1.25, 0.25, 0.6, SLEEP);
+        for (const o of [0.76, -0.76]) railBar(extra, run, o, 0.036, 0.17, down0, down1);
+      }
     }
-    flush();
   }
   // the zebras (stripes 0.5 m wide along the street, 4 m long), then the markings cut at the junctions and the zebras
   const ZB = zebras();
@@ -1454,6 +1539,12 @@ async function buildLines() {
   sides.length = SLABS.length = 0;
   paving = null;
   STATE.GBC = null;
+  // Reserve the intersection up to each stop bar and the solid lane dividers behind it
+  // before laying ordinary paint. The kerb pass cached the same segments without those cuts.
+  buildSignals(sorted, ZR, ZB, marks, WHITE, N18, outFil, (a, b, half, junction) => {
+    stopZones.add(a[0], a[1], b[0], b[1], junction ? 2 : 3, half);
+  }, TRK);
+  zCache.clear();
   for (const J of JOBS) { if (due()) await pause(); STATE.GBC = J.gbc; const tgt = J.kind === 'w' || J.kind === 'g' ? wear : marks;   // wheel polish and gutter shadow go to the transparent wear sheet
     for (const run of J.runs || clipRuns(J)) {   // the kerbs' runs were cut already, and cut back at the rounded corners (corners)
       if (J.kind === 'k') {   // the stones, each run starting at its own whole stone (src/world/kerbs.js)
@@ -1464,10 +1555,14 @@ async function buildLines() {
   asphalt = null;
   for (const Hh of HATCH) { if (due()) await pause(); STATE.GBC = Hh.gbc; hatch(marks, Hh.p, Hh.A, Hh.B, Hh.s, WHITE, (x, z, tx, tz) => inZones(zonesNear(Hh.li, x, z, 0.2, tx, tz), 'c', x, z)); }
   STATE.GBC = null;
-  buildSignals(sorted, ZR, ZB, marks, WHITE, N18, outFil);   // traffic lights and stop lines on 18. novembra iela, give way at the roundabouts
   const orders = [-37, -37, -36, -35, -34, -33], mats = [M_STREAM, M_PAVE, M_DIRT, M_BALLAST, M_ASPH, M_MARK];
   groups.forEach((g, k) => { const m = g.mesh(mats[k]); if (m) { m.renderOrder = orders[k] + (k === 0 ? -0.5 : 0); m.frustumCulled = false; m.receiveShadow = true; scene.add(m); } });
-  { const m = walkAsph.mesh(M_ASPH); if (m) { m.renderOrder = -37; m.frustumCulled = false; m.receiveShadow = true; scene.add(m); } }   // the asphalt verge walks (Miera iela)
+  // The ground layers have no depth writes. Parking lots must not paint over a raised
+  // walk, leaving just its vertical faces across the driveway. Keep flat paths below lots.
+  for (const [g, mat] of [[walk, M_PAVE], [walkAsph, M_ASPH]]) {
+    const m = g.mesh(mat); if (!m) continue;
+    m.renderOrder = -34.2; m.frustumCulled = false; m.receiveShadow = true; scene.add(m);
+  }
   const em = extra.mesh(matPlain); if (em) { em.castShadow = em.receiveShadow = true; scene.add(em); }
   const km = kerbs.mesh(kerbMaterial()); if (km) { km.castShadow = km.receiveShadow = true; scene.add(km); }   // the kerb stones (src/world/kerbs.js)
   const wm = wear.mesh(wearMat()); if (wm) { wm.renderOrder = -33.6; wm.frustumCulled = false; wm.receiveShadow = true; scene.add(wm); }
