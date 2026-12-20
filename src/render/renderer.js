@@ -20,7 +20,7 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = POST ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.0;
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFShadowMap;   // r18x PCF: 5 Vogel-disk samples × 4 hardware comparison taps, rotated per pixel
+renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.info.autoReset = false;
 const GL2 = true, MAXTEX = renderer.capabilities.maxTextureSize, ANISO = Math.min(8, renderer.capabilities.getMaxAnisotropy());
 let GPU = ''; try { const gl = renderer.getContext(), e = gl.getExtension('WEBGL_debug_renderer_info'); if (e) GPU = String(gl.getParameter(e.UNMASKED_RENDERER_WEBGL) || ''); } catch (e) {}
@@ -39,8 +39,33 @@ const LIGHTDIR = new THREE.Vector3(-0.55, 0.62, 0.56).normalize();   // towards 
    the direction. shadow.camera.far is the coverage (how far from the eye shadows reach), driven by updateSun. */
 const sun = new SunLight(0xffffff, 3 * Math.PI); scene.add(sun);
 sun.position.copy(LIGHTDIR).multiplyScalar(1000);
-sun.shadow.bias = -0.0002; sun.shadow.normalBias = 0.05; sun.shadow.radius = 0.8;
+sun.shadow.radius = 1;
 sun.shadow.camera.near = 1; sun.shadow.camera.far = 360;
+/* Sun only: a separable tent fixed in the shadow map. The rotating Vogel disk left a screen-door pattern
+   on window projections and on long shadows at sunset. At subtexel offset f the 1:2:1 filter has weights
+   (1-f, 2-f, 1+f, f). Pair adjacent taps with hardware PCF: four lookups for the whole 2D filter. */
+{
+  const src = THREE.ShaderChunk.shadowmap_pars_fragment;
+  const fn = 'float getSunShadow(', call = 'float cascadeShadow = getShadow(';
+  if (!src.includes(fn) || !src.includes(call)) throw new Error('Sun shadow shader changed (three.js update?)');
+  THREE.ShaderChunk.shadowmap_pars_fragment = src.replace(call, 'float cascadeShadow = sunTent(').replace(fn, `
+    #if defined(SHADOWMAP_TYPE_PCF) && !defined(USE_REVERSED_DEPTH_BUFFER)
+    float sunTent(sampler2DShadow atlas, vec2 size, float strength, float bias, float radius, vec4 coord) {
+      vec3 p = coord.xyz / coord.w;
+      p.z += bias;
+      if (p.z > 1.0 || any(greaterThan(abs(p.xy - 0.5), vec2(0.5)))) return 1.0;
+      vec2 grid = p.xy * size - 0.5, base = floor(grid) + 0.5, f = fract(grid);
+      vec2 a = 3.0 - 2.0 * f, b = 4.0 - a;
+      vec2 lo = (base - (1.0 - f) / a) / size, hi = (base + 1.0 + f / b) / size;
+      float s = a.y * (a.x * texture(atlas, vec3(lo, p.z)) + b.x * texture(atlas, vec3(hi.x, lo.y, p.z)))
+              + b.y * (a.x * texture(atlas, vec3(lo.x, hi.y, p.z)) + b.x * texture(atlas, vec3(hi, p.z)));
+      return mix(1.0, s / 16.0, strength);
+    }
+    #else
+    #define sunTent getShadow
+    #endif
+    ${fn}`);
+}
 /* The texel grid of the cascades turns with the light about the eye, not about the origin of the world. SunLightShadow
    fits each cascade in the light's frame (a rotation about the origin) and snaps its centre to the texel grid of that
    frame: while the light stands the grid is fixed in the world, but as the light turns the grid swings round the
@@ -68,6 +93,12 @@ sun.shadow.camera.near = 1; sun.shadow.camera.far = 360;
     if (!v) { v = Object.create(view); v.matrixWorld = new THREE.Matrix4(); fits.set(view, v); }
     v.matrixWorld.copy(view.matrixWorld); const e = v.matrixWorld.elements; e[12] -= P.x; e[13] -= P.y; e[14] -= P.z;
     fit.call(this, light, v);
+    // A fixed depth bias of 0.0002 moved a shadow by 10–20 cm on foot and the 5 cm normal offset
+    // opened another 28 cm gap on the pavement at a sun elevation of 10°. Base both on the near
+    // texel in metres and shorten the normal offset at grazing light. Keep the coarser maps usable.
+    const near = this.getCamera(0), texel = 2 * near.right / this.mapSize.x;
+    this.bias = -Math.min(0.0002, texel * 0.55 / (near.far - near.near));
+    this.normalBias = Math.min(0.05, texel * (0.12 + 0.42 * Math.abs(D.y)));
     for (let i = 0, n = this.getViewportCount(); i < n; i++) {
       const c = this.getCamera(i); c.position.add(P); c.updateMatrixWorld();
       this._updateMatrix(c, this.getMatrix(i), this.getFrustum(i), this.getViewport(i));

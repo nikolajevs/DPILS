@@ -44,9 +44,32 @@ const NOZ = '6e4';
    centre of the texel it actually reads (posT). */
 const AO_FRAG = `${DEPTH_GLSL}
 uniform vec2 uPx; uniform float uAoRes; varying vec2 vUv;
+uniform vec3 uLightView; uniform float uSunContact;
 #define NS 12
 float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
 vec3 posT(vec2 uv) { return posAt((floor(uv / uPx) + 0.5) * uPx); }
+// Trace the last half metre to the sun where back-face shadow maps miss the foot of a prop.
+// In this pass +Z points into the scene. Require a blocker above the receiver plane and close
+// to the ray, so a sloping pavement or a foreground silhouette cannot shadow a distant wall.
+float sunContact(vec3 p, vec3 n) {
+  vec3 light = vec3(uLightView.xy, -uLightView.z);
+  float facing = dot(n, light);
+  if (uSunContact <= 0.0 || p.z >= 26.0 || facing <= 0.02) return 0.0;
+  float jitter = ign(gl_FragCoord.xy + 7.0), hit = 0.0;
+  for (int i = 0; i < 8; i++) {
+    float t = (float(i) + jitter) / 8.0;
+    vec3 q = p + light * (0.02 + 0.54 * t * t);
+    if (q.z <= uProj.x) break;
+    vec2 uv = q.xy / (q.z * uProj.zw) * 0.5 + 0.5;
+    if (any(greaterThan(abs(uv - 0.5), vec2(0.5)))) break;
+    vec3 delta = posT(uv) - q;
+    if (delta.z < -0.005 && dot(n, delta) > 0.004) {
+      // The visible face of a planter can be its whole width in front of the point touched by the ray.
+      hit = max(hit, (1.0 - t * t * t) * (1.0 - smoothstep(0.46, 1.15, -delta.z)));
+    }
+  }
+  return hit * uSunContact * smoothstep(0.02, 0.18, facing) * (1.0 - smoothstep(10.0, 26.0, p.z));
+}
 void main() {
   vec2 uv0 = (floor(vUv / uPx - 0.5 + 1e-3) + 0.5) * uPx;
   if (textureLod(tDepth, uv0, 0.0).x >= 0.999999) { gl_FragColor = vec4(1.0, ${NOZ}, 1.0, 1.0); return; }
@@ -103,6 +126,7 @@ void main() {
     contact = max(0.0, 1.0 - sumC * 6.5 / (8.0 * Rc * Rc * Rc * Rc * Rc * Rc));
     if (badF(contact) || !(contact >= 0.0)) contact = 1.0;
   }
+  contact *= 1.0 - 0.88 * sunContact(P, n);
   gl_FragColor = vec4(ao, P.z, contact, 1.0);
 }`;
 /* The AO is noisy by design: a dozen taps a pixel, their spiral turned anew from pixel to pixel. The 3×3 of the final
@@ -241,10 +265,37 @@ void main() {
 }`;
 const DOWN_FRAG = `uniform sampler2D tSrc; uniform vec2 uPx; varying vec2 vUv;
 void main() { gl_FragColor = vec4((texture2D(tSrc, vUv + uPx * vec2(-1.0, -1.0)).rgb + texture2D(tSrc, vUv + uPx * vec2(1.0, -1.0)).rgb + texture2D(tSrc, vUv + uPx * vec2(-1.0, 1.0)).rgb + texture2D(tSrc, vUv + uPx).rgb) * 0.25, 1.0); }`;
+/* Single scattering in the air between the eye and the first visible surface. The near sun cascade already
+   covers the first 90 m of the view, even on foot. Its projection is orthographic, so we transform the eye
+   and one unit of the view ray once, then just step along that line in the atlas. Uniform steps in d/(d+30)
+   spend more samples near the eye and give distant air less weight. The jitter stays still across frames. */
+const RAY_GLSL = `
+const float AIR_SCALE = 30.0;
+vec3 viewRay(vec2 uv) { return vec3((uv * 2.0 - 1.0) * uProj.zw, -1.0); }
+float airPath(float d) { d = min(d, 78.0); return d / (d + AIR_SCALE); }`;
+const RAY_FRAG = `${DEPTH_GLSL}
+${RAY_GLSL}
+uniform highp sampler2DShadow tSun;
+uniform mat4 uViewToSun;
+varying vec2 vUv;
+void main() {
+  vec3 ray = viewRay(vUv);
+  float path = airPath(zAt(vUv) * length(ray));
+  vec3 eye = uViewToSun[3].xyz, dir = mat3(uViewToSun) * normalize(ray);
+  float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  float lit = 0.0;
+  for (int i = 0; i < 32; i++) {
+    float t = (float(i) + jitter) * (path / 32.0);
+    vec3 p = eye + dir * (AIR_SCALE * t / (1.0 - t));
+    lit += texture(tSun, p);
+  }
+  gl_FragColor = vec4(lit / 32.0, path, 0.0, 1.0);
+}`;
 const FINAL_FRAG = `${DEPTH_GLSL}
+${RAY_GLSL}
 uniform sampler2D tScene; uniform sampler2D tAO; uniform sampler2D tSSR; uniform sampler2D tB1; uniform sampler2D tB2; uniform sampler2D tB3;
 uniform vec2 uAoPx; uniform vec2 uSsrPx; uniform float uExposure; uniform float uBloom; uniform float uAo; uniform float uContact; uniform float uSsr; uniform float uSeed; uniform float uCarSpeed;
-uniform vec2 uSunUv; uniform float uRayI; uniform vec3 uRayC;
+uniform sampler2D tRays; uniform vec3 uLightView; uniform vec3 uRayC; uniform int uRayMode;
 varying vec2 vUv;
 vec3 fit(vec3 v) { vec3 a = v * (v + 0.0245786) - 0.000090537; vec3 b = v * (0.983729 * v + 0.4329510) + 0.238081; return a / b; }
 vec3 aces(vec3 c) {
@@ -253,6 +304,35 @@ vec3 aces(vec3 c) {
   return clamp(O * fit(I * (c / 0.6)), 0.0, 1.0);
 }
 float h12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+// Filter the fraction of lit air at half resolution, but take the path length at full resolution so even a
+// thin post or the edge of a window stops the shafts. Neighbours across a jump in depth contribute very little.
+float rayLight(float path) {
+  vec2 grid = vUv / uAoPx - 0.5;
+  vec2 base = floor(grid + 0.5);
+  float sum = 0.0, weight = 0.0;
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    vec2 p = base + vec2(float(i), float(j)), delta = abs(p - grid);
+    vec2 tap = textureLod(tRays, (p + 0.5) * uAoPx, 0.0).rg;
+    float diff = (tap.g - path) * 36.0;
+    float k = (1.5 - delta.x) * (1.5 - delta.y) / (1.0 + diff * diff);
+    sum += tap.r * k; weight += k;
+  }
+  return sum / weight;
+}
+// Custom graphics: glow enabled but shadow maps disabled. Only use sky inside the frame.
+float skyLight() {
+  vec2 sunUv = 0.5 - 0.5 * uLightView.xy / (uLightView.z * uProj.zw);
+  vec2 edge = abs(sunUv - 0.5);
+  float fade = 1.0 - smoothstep(0.48, 0.70, max(edge.x, edge.y));
+  if (fade <= 0.0) return 0.0;
+  float s = 0.0, jitter = h12(gl_FragCoord.xy);
+  for (int i = 0; i < 24; i++) {
+    vec2 p = mix(vUv, sunUv, (float(i) + jitter) / 24.0);
+    if (any(greaterThan(abs(p - 0.5), vec2(0.5)))) break;
+    s += step(0.999999, textureLod(tDepth, p, 0.0).x);
+  }
+  return s * (fade / 24.0);
+}
 void main() {
   vec4 sceneSample = texture2D(tScene, vUv);
   vec3 sceneCol = sceneSample.rgb;
@@ -290,14 +370,15 @@ void main() {
     col += m * uExposure;   // read from the scene before its exposure, as the scene itself above
   }
   if (uBloom > 0.0) col += (texture2D(tB1, vUv).rgb * 0.45 + texture2D(tB2, vUv).rgb * 0.33 + texture2D(tB3, vUv).rgb * 0.22) * uBloom;
-  if (uRayI > 0.001) {   // volumetric sun rays: march the depth from the pixel towards the sun on screen, sky texels glow
-    vec2 dv = (uSunUv - vUv) * (0.85 / 40.0); vec2 uv = vUv; float illum = 1.0, acc = 0.0;
-    for (int i = 0; i < 40; i++) { uv += dv;
-      float sky = step(0.999999, textureLod(tDepth, uv, 0.0).x);
-      acc += sky * illum; illum *= 0.965; }
-    acc *= 0.03;
-    float fall = 1.0 - smoothstep(0.35, 1.15, length(uSunUv - 0.5));
-    col += uRayC * (acc * uRayI * fall);
+  if (uRayMode != 0) {
+    vec3 ray = viewRay(vUv);
+    float mu = clamp(dot(normalize(ray), uLightView), 0.0, 1.0);
+    float phase = smoothstep(0.15, 0.8, mu) * (0.15 + 0.85 / (1.0 + 19.0 * (1.0 - mu)));
+    float path = airPath(zAt(vUv) * length(ray));
+    float lit = uRayMode == 2 ? rayLight(path) : skyLight();
+    // Make individual shafts visible through small gaps without lifting the whole sunlit street.
+    float scattered = lit * (1.0 + 1.95 * (1.0 - lit) * (1.0 - lit));
+    col += uRayC * (phase * path * scattered);
   }
   col = aces(col);
   col = mix(vec3(dot(col, vec3(0.2126, 0.7152, 0.0722))), col, 1.06);
@@ -309,20 +390,21 @@ void main() {
 const fsCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), fsScene = new THREE.Scene();
 const fsQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), null); fsQuad.frustumCulled = false; fsScene.add(fsQuad);
 const fsMat = (frag, uniforms) => new THREE.ShaderMaterial({ vertexShader: FS_VERT, fragmentShader: frag, uniforms, depthTest: false, depthWrite: false });
-const PROJ = new THREE.Vector4(), PXV = new THREE.Vector2();
+const PROJ = new THREE.Vector4(), PXV = new THREE.Vector2(), LIGHT_VIEW = new THREE.Vector3();
 const SOFT = /SwiftShader|llvmpipe|Software/i.test(GPU);   // software WebGL: no mirror in the glass, as no city cubes (cityprobe.js)
 // scale: the share of the drawing buffer the scene is drawn at (set by the frame rate, see src/game/perf.js); the
 // last pass draws it up to the full canvas
 const PP = { rt: null, ao: null, ao2: null, ssr: null, bl: [], w: 0, h: 0, msaa: -1, scale: 1 };
-let matAO, matAoBlur, matSSR, matBright, matDown, matFinal;
+let matAO, matAoBlur, matSSR, matBright, matDown, matRays, matFinal;
 if (POST) {
   const t = () => ({ value: null }), v2 = () => ({ value: new THREE.Vector2() });
-  matAO = fsMat(AO_FRAG, { tDepth: t(), uProj: { value: PROJ }, uPx: v2(), uAoRes: { value: 1 } });
+  matAO = fsMat(AO_FRAG, { tDepth: t(), uProj: { value: PROJ }, uPx: v2(), uAoRes: { value: 1 }, uLightView: { value: LIGHT_VIEW }, uSunContact: { value: 0 } });
   matAoBlur = fsMat(AO_BLUR_FRAG, { tSrc: t(), uDir: v2() });
   matSSR = fsMat(SSR_FRAG, Object.assign({ tDepth: t(), tScene: t(), uProj: { value: PROJ }, uPx: v2(), uSsrPx: v2(), uShore: t(), uShoreA: { value: new THREE.Vector4() }, uNormal: t(), uTime: U.time, uView: { value: camera.matrixWorldInverse }, uCamPos: { value: new THREE.Vector3() } }, PU, waterSkyU()));
   matBright = fsMat(BRIGHT_FRAG, { tSrc: t(), uPx: v2(), uThresh: { value: 2 }, uExposure: { value: 1 } });
   matDown = fsMat(DOWN_FRAG, { tSrc: t(), uPx: v2() });
-  matFinal = fsMat(FINAL_FRAG, { tDepth: t(), uProj: { value: PROJ }, tScene: t(), tAO: t(), tSSR: t(), tB1: t(), tB2: t(), tB3: t(), uAoPx: v2(), uSsrPx: v2(), uExposure: { value: 1 }, uBloom: { value: 0 }, uAo: { value: 0 }, uContact: { value: 0 }, uSsr: { value: 0 }, uSeed: { value: 0 }, uCarSpeed: CAR_SPEED, uSunUv: v2(), uRayI: { value: 0 }, uRayC: { value: new THREE.Vector3(1, 0.7, 0.4) } });
+  matRays = fsMat(RAY_FRAG, { tDepth: t(), tSun: t(), uProj: { value: PROJ }, uViewToSun: { value: new THREE.Matrix4() } });
+  matFinal = fsMat(FINAL_FRAG, { tDepth: t(), uProj: { value: PROJ }, tScene: t(), tAO: t(), tSSR: t(), tB1: t(), tB2: t(), tB3: t(), uAoPx: v2(), uSsrPx: v2(), uExposure: { value: 1 }, uBloom: { value: 0 }, uAo: { value: 0 }, uContact: { value: 0 }, uSsr: { value: 0 }, uSeed: { value: 0 }, uCarSpeed: CAR_SPEED, tRays: t(), uLightView: { value: LIGHT_VIEW }, uRayMode: { value: 0 }, uRayC: { value: new THREE.Color() } });
 }
 function ppTargets(w, h, msaa) {
   w = Math.max(1, Math.round(w * PP.scale)); h = Math.max(1, Math.round(h * PP.scale));
@@ -362,8 +444,11 @@ function renderFrame() {
   mirrorPass(MIRROR[q.mirror], PP.w, PP.h, (STATE.started || STATE.warmView) && !SOFT, terrainH);   // the glass of the wall in view: its mirror, drawn before the scene that samples it (src/render/mirror.js)
   renderer.setRenderTarget(PP.rt); renderCity();
   const th = Math.tan(camera.fov * Math.PI / 360); PROJ.set(camera.near, camera.far, th * camera.aspect, th);
+  LIGHT_VIEW.copy(LIGHTDIR).transformDirection(camera.matrixWorldInverse);
   if (q.ao) {
-    const u = matAO.uniforms; u.tDepth.value = PP.rt.depthTexture; u.uPx.value.set(1 / PP.w, 1 / PP.h); u.uAoRes.value = PP.ao.height; fsPass(matAO, PP.ao);
+    const u = matAO.uniforms; u.tDepth.value = PP.rt.depthTexture; u.uPx.value.set(1 / PP.w, 1 / PP.h); u.uAoRes.value = PP.ao.height;
+    u.uSunContact.value = q.shadow ? THREE.MathUtils.smoothstep(sun.intensity / Math.PI, 0.35, 1.5) : 0;
+    fsPass(matAO, PP.ao);
     const b = matAoBlur.uniforms;   // the noise of the spiral turns blurred away: across, then down, back into PP.ao
     b.tSrc.value = PP.ao.texture; b.uDir.value.set(1 / PP.ao.width, 0); fsPass(matAoBlur, PP.ao2);
     b.tSrc.value = PP.ao2.texture; b.uDir.value.set(0, 1 / PP.ao.height); fsPass(matAoBlur, PP.ao);
@@ -387,12 +472,20 @@ function renderFrame() {
   const u = matFinal.uniforms;
   u.tScene.value = PP.rt.texture; u.tDepth.value = PP.rt.depthTexture; u.tAO.value = PP.ao.texture; u.tSSR.value = PP.ssr.texture; u.tB1.value = PP.bl[1].texture; u.tB2.value = PP.bl[2].texture; u.tB3.value = PP.bl[3].texture;
   u.uAoPx.value.set(1 / PP.ao.width, 1 / PP.ao.height); u.uSsrPx.value.set(1 / PP.ssr.width, 1 / PP.ssr.height); u.uExposure.value = T.exp; u.uBloom.value = q.bloom ? T.bloom : 0; u.uAo.value = q.ao ? 0.85 : 0; u.uContact.value = q.ao ? 0.9 : 0; u.uSsr.value = ssrOn ? 1 : 0; u.uSeed.value = reduceMotion ? 0 : (clock * 60 % 64);
-  // the sun (the moon at night) on screen: rays only while it is in front of the camera, near the frame
-  SUNV.copy(camera.position).addScaledVector(LIGHTDIR, 3000).project(camera);
-  const fwd = LIGHTDIR.dot(camera.getWorldDirection(RAYF));
-  u.uSunUv.value.set(SUNV.x * 0.5 + 0.5, SUNV.y * 0.5 + 0.5);
-  u.uRayI.value = q.bloom && fwd > 0.05 ? (T.rays || 0) * Math.min(1, (fwd - 0.05) / 0.2) : 0;
-  u.uRayC.value.set(sun.color.r, sun.color.g, sun.color.b).multiplyScalar(T.sunI * 0.3);   // Color has r/g/b, not x/y/z: copy() would give NaN
+  // The AO blur has finished with ao2. Use it for the shafts even when AO is off. U.sunCol includes the storm.
+  const strength = q.bloom ? T.rays * T.exp * THREE.MathUtils.smoothstep(-LIGHT_VIEW.z, 0.05, 0.45) : 0;
+  u.tRays.value = PP.ao2.texture; u.uRayMode.value = 0;
+  if (strength * sun.intensity > 0.001) {
+    const alt = camera.position.y - terrainH(camera.position.x, camera.position.z);
+    const haze = 1 / (1 + 0.06 * Math.max(0, alt - 3));
+    u.uRayC.value.copy(U.sunCol.value).multiplyScalar(strength * 0.335 * haze);
+    if (q.shadow && sun.shadow.map?.depthTexture) {
+      const r = matRays.uniforms;
+      r.tSun.value = sun.shadow.map.depthTexture; r.tDepth.value = PP.rt.depthTexture;
+      r.uViewToSun.value.multiplyMatrices(sun.shadow.getMatrix(0), camera.matrixWorld);
+      fsPass(matRays, PP.ao2); u.uRayMode.value = 2;
+    } else u.uRayMode.value = 1;
+  }
   fsPass(matFinal, null);
 }
 /* Compiles the shaders of everything in the scene before the first frame, a slice of about 40 ms at a time with a
@@ -418,10 +511,9 @@ async function warmUp(report, nextFrame) {
   }
   // the passes after the scene, each into the kind of target it draws into (the output encoding is part of a program)
   if (POST) { target(); renderer.setRenderTarget(null);
-    for (const [m, t] of [[matAO, PP.ao], [matAoBlur, PP.ao2], [matSSR, PP.ssr], [matBright, PP.bl[0]], [matDown, PP.bl[1]], [matFinal, null]]) { fsQuad.material = m; renderer.setRenderTarget(t); renderer.compile(fsScene, fsCam); renderer.setRenderTarget(null); } }
+    for (const [m, t] of [[matAO, PP.ao], [matAoBlur, PP.ao2], [matSSR, PP.ssr], [matBright, PP.bl[0]], [matDown, PP.bl[1]], [matRays, PP.ao2], [matFinal, null]]) { fsQuad.material = m; renderer.setRenderTarget(t); renderer.compile(fsScene, fsCam); renderer.setRenderTarget(null); } }
   await whenReady(f => report(0.9 + 0.1 * f), nextFrame, until - performance.now());
 }
-const SUNV = new THREE.Vector3(), RAYF = new THREE.Vector3();
 /* The sun shadow is redrawn only when a coarse cell of the camera state changes: the cascades snap their centres to
    their own texel grids (SunLightShadow), so between redraws the maps stay fixed in the world and do not shimmer.
    Coverage grows with the eye's height above the ground — on foot the near cascade keeps street detail, in flight the
@@ -448,7 +540,7 @@ function updateSun() {
   const step = far * 0.02;
   const key = Math.round(camera.position.x / step) + ',' + Math.round(camera.position.z / step) + ',' +
     Math.round(camera.rotation.y / 0.05) + ',' + Math.round(camera.rotation.x / 0.08) + ',' +
-    Math.round(camera.fov) + ',' + Math.round(camera.near * 20) + ',' + Math.round(camera.far / 200) + ',' +
+    Math.round(camera.fov) + ',' + camera.aspect + ',' + Math.round(camera.near * 20) + ',' + Math.round(camera.far / 200) + ',' +
     far + ',' + timeI + ',' + GFX.shadow;
   if (key !== shadowKey || STATE.shadowDirty || turned) {
     shadowKey = key; STATE.shadowDirty = false; shadowDir.copy(LIGHTDIR); shadowT = now;
