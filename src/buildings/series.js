@@ -213,6 +213,8 @@ function seriesMaterial() {
           normal = normalize(normal + (nm.x * tT + nm.y * tB) * im * bw);
         }`)
         .replace('#include <emissivemap_fragment>', `
+        // A little light bounced off the porch onto the white enamel letters.
+        if (inf.x > 30.5 && f.x < 0.44) totalEmissiveRadiance += tcol * (0.075 * uNight);
         if (uNight > 0.0 && fm.g > 0.0) {
           vec3 emit;
           if (wid > 14.5 || canOpen < 0.5) {
@@ -463,7 +465,7 @@ function apartmentEntrance(D, plan, door) {
   eBox(G, E, -ow, ow, -0.08, fd, top, yc, frame, 'FD');
   eBox(G, E, -ow - 0.5, ow + 0.5, -0.08, 1.2, yc, yc + 0.15, hb('#a29f98'), 'FLRTD');
   eBox(G, E, -ow - 0.53, ow + 0.53, -0.08, 1.23, yc + 0.1, yc + 0.17, steel);
-  const lx = x + nx * 0.78, lz = z + nz * 0.78, off = STATE.GBC ? STATE.GBC(lx, yc, lz) : 0;
+  const lx = x + nx * 0.78 + nz * 0.58, lz = z + nz * 0.78 - nx * 0.58, off = STATE.GBC ? STATE.GBC(lx, yc, lz) : 0;
   SER_LAMPS.push(lx, lz, nz, -nx, 0.17, 0.075, yc + off - 0.085, yc + off);
   addLight(lx, yc - 0.24, lz, 2);
   const number = section == null ? plan.doors.indexOf(door) + 1 : layout.side < 0 ? layout.count - section : section + 1;
@@ -530,7 +532,7 @@ function serEntrance(D, c, nx, nz, St, id, k, open, flats, number, room) {
   }
   // the lamp: on the wall beside the door, or under the canopy; most of them burn at night
   const lit = rnd(key, 90) < 0.85, ceil = sup === 2 || rnd(key, 91) < 0.35, side = rnd(key, 92) < 0.5 ? -1 : 1;
-  const L = ceil ? { s: 0, d: cd / 2, ha: 0.13, hb: 0.13, y0: yc - 0.08, y1: yc, ld: cd / 2, ly: yc - 0.25 } : { s: side * (fo + 0.32), d: 0.07, ha: 0.11, hb: 0.05, y0: Math.min(hp + 2.15, yc - 0.2) - 0.11, y1: Math.min(hp + 2.15, yc - 0.2) + 0.11, ld: 0.4, ly: Math.min(hp + 2.05, yc - 0.3) };
+  const L = ceil ? { s: 0.58, d: cd / 2, ha: 0.13, hb: 0.13, y0: yc - 0.08, y1: yc, ld: cd / 2, ly: yc - 0.25 } : { s: side * (fo + 0.32), d: 0.07, ha: 0.11, hb: 0.05, y0: Math.min(hp + 2.15, yc - 0.2) - 0.11, y1: Math.min(hp + 2.15, yc - 0.2) + 0.11, ld: 0.4, ly: Math.min(hp + 2.05, yc - 0.3) };
   if (!ceil) eBox(G, E, L.s - 0.13, L.s + 0.13, 0, 0.02, L.y0 - 0.02, L.y1 + 0.02, hb('#3a3b3c'), 'FLRTD');
   if (lit) { const q = P(L.s, L.d, 0), off = lift(L.s, L.d); SER_LAMPS.push(q[0], q[2], ux, uz, L.ha, L.hb, L.y0 + off, L.y1 + off); const lp = P(L.s, L.ld, L.ly); addLight(lp[0], L.ly, lp[2], 2); }
   else eBox(G, E, L.s - L.ha, L.s + L.ha, L.d - L.hb, L.d + L.hb, L.y0, L.y1, hb('#d6d3ca'), ceil ? 'FBLRD' : 'FLRTD');
