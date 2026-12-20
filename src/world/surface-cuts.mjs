@@ -34,7 +34,7 @@ class SurfaceCuts {
     }
   }
   // Append [lo, hi] inside each triangle, parameterised from 0 to 1 along the segment.
-  cuts(owner, x, z, dx, dz, out) {
+  cuts(owner, x, z, dx, dz, out, includeSelf = false) {
     if (this.seen.length < this.size) this.seen = new Uint32Array(this.size);
     const stamp = ++this.stamp, a = this.triangles;
     const i1 = Math.floor(Math.max(x, x + dx) / CELL), j1 = Math.floor(Math.max(z, z + dz) / CELL);
@@ -46,7 +46,7 @@ class SurfaceCuts {
           if (this.seen[id] === stamp) continue;
           this.seen[id] = stamp;
           const k = id * 8, other = a[k + 7];
-          if (owner === other) continue;
+          if (!includeSelf && owner === other) continue;
           const r = intersection(a, k, x, z, dx, dz);
           if (!r) continue;
           const t = (r[0] + r[1]) / 2;

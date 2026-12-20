@@ -49,7 +49,7 @@ function frame(p, i, n, E) {
   const a = Math.max(0, i - 1), c = Math.min(n - 1, i + 1), e = E ? (i === 0 ? E[0] : i === n - 1 ? E[1] : null) : null;
   let tx, tz, m = 1;
   if (e) { tx = e[0]; tz = e[1]; } else { tx = p[2 * c] - p[2 * a]; tz = p[2 * c + 1] - p[2 * a + 1]; const l = Math.hypot(tx, tz) || 1; tx /= l; tz /= l; }
-  if (e && e[2]) m = e[2];   // an explicit cross-section shared by all three ways at a fork
+  if (e && e[2]) m = 1;   // e[2] is the stem's half-width at a fork, already measured square across it
   else if (e || (i > 0 && i < n - 1)) { const j = i > 0 ? i : 1, k = j - 1, sx = p[2 * j] - p[2 * k], sz = p[2 * j + 1] - p[2 * k + 1], sl = Math.hypot(sx, sz) || 1; m = 1 / Math.max(0.5, (sx * tx + sz * tz) / sl); }
   FR[0] = tx; FR[1] = tz; FR[2] = m; return FR;
 }
@@ -259,7 +259,27 @@ async function buildLines() {
     const l = sorted[li]; if (l.cls === 9) return null;   // the tram tracks are laid in runs of their own
     const p = l.pts, n = p.length, m = dp.length, E = [null, null];
     for (const end of [0, 1]) {
-      const x = end ? p[n - 2] : p[0], z = end ? p[n - 1] : p[1], at = JOINT.get(jKey(x, z)); if (!at || at.length !== 2) continue;
+      const x = end ? p[n - 2] : p[0], z = end ? p[n - 1] : p[1];
+      let at = JOINT.get(jKey(x, z));
+      if (!at) continue;
+      if (at.length > 2 && l.cls <= 3 && l.name >= 0 && !l.ring && !l.one) {
+        // A footway or a side street need not break the mitre of a through street. At a fork
+        // both short arms use the stem's square cross-section (e.g. Smilšu before the ring).
+        const other = at.filter(([i]) => MITER.has(li + ':' + i));
+        if (other.length !== 1) continue;
+        const [stem, se] = other[0], L = sorted[stem], q = L.pts;
+        if (L.ring || tagsOf(q)?.oneway) continue;
+        if (at.some(([i]) => i !== li && MITER.has(stem + ':' + i))) {
+          const k = end ? m - 2 : 0, j = se ? q.length - 4 : 2;
+          const dx = x - q[j], dz = z - q[j + 1], len = (end ? -1 : 1) * Math.hypot(dx, dz);
+          // Long forks already have separate axes at the node (dualOf).
+          if (Math.abs(len) > 0.1 && Math.hypot(dp[k] - x, dp[k + 1] - z) < 0.01)
+            E[end] = [dx / len, dz / len, tagsOf(q)?.hw || LINE[L.cls][0] / 2];
+          continue;
+        }
+        at = [[li, end], other[0]];
+      }
+      if (at.length !== 2) continue;
       const [lj, ej] = at[0][0] === li && at[0][1] === end ? at[1] : at[0], q = sorted[lj].pts, nq = q.length; if (sorted[lj].cls !== l.cls) continue;
       // each line's first segment away from the node, from the data on both sides so the two lines agree on the cut
       const fx = (end ? p[n - 4] : p[2]) - x, fz = (end ? p[n - 3] : p[3]) - z, gx = (ej ? q[nq - 4] : q[2]) - x, gz = (ej ? q[nq - 3] : q[3]) - z;
@@ -272,22 +292,6 @@ async function buildLines() {
       E[end] = [tx / tl, tz / tl];   // along the line: from the other line into this one at its start, on into it at its end
     }
     return E[0] || E[1] ? E : null;
-  }
-  // Two short approaches to a ring can start at one node of the same street. They are often too short
-  // for dualOf to separate them. Cut both across the stem's last section so the outer kerbs continue it.
-  const ringForks = new Map();
-  for (const R of RINGS) for (const { l, e } of R.approaches) {
-    if (l.name < 0 || l.cls > 3 || tagsOf(l.pts)?.oneway) continue;
-    const k = e ? 0 : l.pts.length - 2, x = l.pts[k], z = l.pts[k + 1];
-    const ways = JOINT.get(jKey(x, z)).filter(([i]) => sorted[i].name === l.name && sorted[i].cls === l.cls);
-    if (ways.length !== 3) continue;
-    const stems = ways.filter(([i, end]) => !R.approaches.some(a => a.l === sorted[i] && a.e !== end));
-    if (stems.length !== 1) continue;
-    const [si, se] = stems[0], stem = sorted[si], p = stem.pts, j = se ? p.length - 4 : 2;
-    const dx = x - p[j], dz = z - p[j + 1], len = Math.hypot(dx, dz);
-    if (len < 0.1) continue;
-    const sign = e ? 1 : -1;
-    ringForks.set(l, { end: 1 - e, dir: [sign * dx / len, sign * dz / len, 1], hw: tagsOf(p)?.hw || LINE[stem.cls][0] / 2 });
   }
   let lampSeq = 0; const lampGrid = new Set(), tramLater = [];
   /* Dual carriageways. OSM maps many main streets as two one-way ways side by side, and the data keep neither the
@@ -576,7 +580,7 @@ async function buildLines() {
       const ax = q[2 * i], az = q[2 * i + 1], bx = q[2 * i + 2], bz = q[2 * i + 3], dx = bx - ax, dz = bz - az; if (dx * dx + dz * dz < 1e-8) continue;
       const Z = segZones(J.li, J.p, J.i0 + i); iv.length = 0;
       for (const c of Z) { if (!zoneCuts(c, kind)) continue; const r = capInt(ax, az, dx, dz, c); if (r) iv.push(r); }
-      if (raised) asphalt.cuts(J.li, ax, az, dx, dz, iv);
+      if (raised) asphalt.cuts(J.li, ax, az, dx, dz, iv, kind === 'k');
       if (kind === 'g') cornerCuts(ax, az, dx, dz, iv);
       if (!iv.length) { if (!cur) cur = [ax, az]; cur.push(bx, bz); continue; }
       iv.sort((a, b) => a[0] - b[0]); let t = 0;
@@ -598,7 +602,7 @@ async function buildLines() {
      the asphalt of the rounded corners (F: the corner) */
   function cutsOf(li, p, si, ax, az, dx, dz, out) {
     for (const c of segZones(li, p, si)) { if (!zoneCuts(c, 's')) continue; const r = capInt(ax, az, dx, dz, c); if (r) out.push(r); }
-    asphalt.cuts(li, ax, az, dx, dz, out);
+    asphalt.cuts(li, ax, az, dx, dz, out, true);
     cornerCuts(ax, az, dx, dz, out);
   }
   function cornerCuts(ax, az, dx, dz, out) {
@@ -838,14 +842,8 @@ async function buildLines() {
     l.hw = hw; l.rural = rural; l.lanes4 = lanes4;   // read by the street wear (covers, patches, weeds)
     const dual = cls <= 3 && l.name >= 0 && !jn && !one && !l.ring ? dualOf(li, pts, dp, tags && tags.lanes) : null; l.isDual = !!dual; l.side = dual ? dual.side : 0;   // side: where the other carriageway of a pair is (+1 right of the line, the way it runs)
     let je = jointEnds(li, dp);
-    const fork = ringForks.get(l);
-    if (fork) {
-      const e = fork.end, i = e ? dp.length - 2 : 0, j = e ? pts.length - 2 : 0;
-      if (Math.hypot(dp[i] - pts[j], dp[i + 1] - pts[j + 1]) < 0.01) {
-        if (!je) je = [null, null];
-        je[e] = fork.dir;
-        if (dual) dual.H[i / 2] = fork.hw;
-      }
+    if (dual && je) for (const e of [0, 1]) {
+      if (je[e]?.[2]) dual.H[e ? dual.H.length - 1 : 0] = je[e][2];
     }
     l.dp = dp; l.je = je;   // after dualOf, which may move the ends of dp
     // four lanes: across the overpass from guard rail to guard rail, elsewhere 13 m where OSM says so
@@ -1231,7 +1229,7 @@ async function buildLines() {
             if (g.cut > avail || !straight(run, c.e, g.cut + 0.2, c)) continue;
             const a1 = Math.atan2(g.t1z - g.fz, g.t1x - g.fx), da = wrapA(Math.atan2(g.t2z - g.fz, g.t2x - g.fx) - a1);
             let hit = false;
-            for (let k = 1; k < 8 && !hit; k++) { const a = a1 + da * k / 8, x = g.fx + Math.cos(a) * g.r, z = g.fz + Math.sin(a) * g.r;
+            for (let k = 1; k <= 8 && !hit; k++) { const a = a1 + da * k / 8, x = g.fx + Math.cos(a) * g.r, z = g.fz + Math.sin(a) * g.r;
               if (inZones(zonesNear(c.J.li, x, z, 0.3, -Math.sin(a), Math.cos(a), skipRing), 'k', x, z)) hit = true;
               for (const f of [0.35, 0.7]) TRK.near(g.cx + (x - g.cx) * f, g.cz + (z - g.cz) * f, 1, () => { hit = true; }); }
             if (hit) continue;
