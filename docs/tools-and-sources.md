@@ -8,7 +8,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
-| Codex | `codex/road-edges-01a29208` | Стыки тротуара с асфальтом, переезды, въезды на мост и кольцо | `src/world/streets.js`, `src/world/surface-cuts.mjs`, подходы и разметка, `tools/kerb-test.mjs`, `docs/city-streets.md` |
+| Codex | `codex/road-edges-01a29208` | Стыки тротуара с асфальтом, переезды, въезды на мост и кольцо | `src/world/streets.js`, `src/world/surface-cuts.mjs`, `src/world/smilsu-overpass.js`, `src/world/signals.js`, `src/landmarks/parking.js`, `src/world/street-tags.js`, `tools/kerb-test.mjs`, `docs/city-streets.md` |
 
 ## Автономный цикл улучшений
 

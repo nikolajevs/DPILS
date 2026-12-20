@@ -201,7 +201,7 @@ const LAMPS = [];
 async function buildLines() {
   if (TERR.on) ovPrep();
   const groups = [0, 1, 2, 3, 4, 5].map(() => new GB(false)), lineCol = {}; for (const k in LINE) lineCol[k] = hb(LINE[k][1]);
-  const walk = groups[1], marks = groups[5], extra = new GB(false), wear = new GB(false);
+  const walk = new GB(false), marks = groups[5], extra = new GB(false), wear = new GB(false);
   const vbMedian = [];   // the two inner kerbs at the nose of the island beyond the bridge
   /* an asphalt walk set back behind a grass verge (Miera iela, src/world/street-tags.js walk): its own group so the top
      takes the asphalt texture, not the paving one, and stays out of the carriageway index buildRoadSurf reads */
@@ -262,6 +262,10 @@ async function buildLines() {
       const x = end ? p[n - 2] : p[0], z = end ? p[n - 1] : p[1];
       let at = JOINT.get(jKey(x, z));
       if (!at) continue;
+      // An unnamed residential road often has an OSM split at a driveway. Match its two
+      // halves on the far side too, so the outside of the bend has no wedge of missing kerb.
+      if (at.length > 2 && l.cls === 3 && l.name < 0 && at.every(([i]) => sorted[i].cls >= 3))
+        at = at.filter(([i]) => sorted[i].cls === 3 && sorted[i].name < 0);
       if (at.length > 2 && l.cls <= 3 && l.name >= 0 && !l.ring && !l.one) {
         // A footway or a side street need not break the mitre of a through street. At a fork
         // both short arms use the stem's square cross-section (e.g. Smilšu before the ring).
@@ -1467,7 +1471,12 @@ async function buildLines() {
   buildSignals(sorted, ZR, ZB, marks, WHITE, N18, outFil);   // traffic lights and stop lines on 18. novembra iela, give way at the roundabouts
   const orders = [-37, -37, -36, -35, -34, -33], mats = [M_STREAM, M_PAVE, M_DIRT, M_BALLAST, M_ASPH, M_MARK];
   groups.forEach((g, k) => { const m = g.mesh(mats[k]); if (m) { m.renderOrder = orders[k] + (k === 0 ? -0.5 : 0); m.frustumCulled = false; m.receiveShadow = true; scene.add(m); } });
-  { const m = walkAsph.mesh(M_ASPH); if (m) { m.renderOrder = -37; m.frustumCulled = false; m.receiveShadow = true; scene.add(m); } }   // the asphalt verge walks (Miera iela)
+  // The ground layers have no depth writes. Parking lots must not paint over a raised
+  // walk, leaving just its vertical faces across the driveway. Keep flat paths below lots.
+  for (const [g, mat] of [[walk, M_PAVE], [walkAsph, M_ASPH]]) {
+    const m = g.mesh(mat); if (!m) continue;
+    m.renderOrder = -34.2; m.frustumCulled = false; m.receiveShadow = true; scene.add(m);
+  }
   const em = extra.mesh(matPlain); if (em) { em.castShadow = em.receiveShadow = true; scene.add(em); }
   const km = kerbs.mesh(kerbMaterial()); if (km) { km.castShadow = km.receiveShadow = true; scene.add(km); }   // the kerb stones (src/world/kerbs.js)
   const wm = wear.mesh(wearMat()); if (wm) { wm.renderOrder = -33.6; wm.frustumCulled = false; wm.receiveShadow = true; scene.add(wm); }
