@@ -500,7 +500,7 @@ async function buildLines() {
   const separateLevels = (a, b) => a.junction && b.latgales || b.junction && a.latgales;
   const sameLevel = (a, b, x, z) => !separateLevels(a, b) && (a.gbc === b.gbc ||
     Math.abs((a.gbc?.(x, 0, z) ?? 0) - (b.gbc?.(x, 0, z) ?? 0)) < 0.5);
-  const asphalt = new SurfaceCuts((i, j, x, z) => sameLevel(sorted[i], sorted[j], x, z));
+  let asphalt = new SurfaceCuts((i, j, x, z) => sameLevel(sorted[i], sorted[j], x, z));
   // The sleepers extend 1.25 m either way, the ballast 1.30 m. Allow for the width of the stone too.
   const tramClear = LINE[9][0] / 2 + 0.25, trkSeen = new Int32Array(TRK.s.length / 6);
   const ZNONE = []; let zSeen = null, zStamp = 0;
@@ -595,7 +595,7 @@ async function buildLines() {
      the segment between their points at that s. */
   // The slab tops cut the vertical faces of their neighbours. A triangle stores the index of its piece in sides.
   const sides = [];
-  const paving = new SurfaceCuts((i, j, x, z) => sameLevel(sorted[sides[i].S.li], sorted[sides[j].S.li], x, z));
+  let paving = new SurfaceCuts((i, j, x, z) => sameLevel(sorted[sides[i].S.li], sorted[sides[j].S.li], x, z));
   let fSeen = new Int32Array(0), fStamp = 0;
   /* the parts of the segment (ax, az) + t (dx, dz) along segment si of the line p of street li that no slab of li may
      cover, into out as [t0, t1, F]: the carriageways of the other streets (alongside ones too), a landmark's paved floor,
@@ -1450,6 +1450,9 @@ async function buildLines() {
       if (Math.hypot(a.x - b.x, a.z - b.z) > 0.02) exposedSkirt(i, [a, b], col, flip);
     }
   }
+  // The walk-height callbacks outlive the build. Release the temporary contours and triangle grids here.
+  sides.length = SLABS.length = 0;
+  paving = null;
   STATE.GBC = null;
   for (const J of JOBS) { if (due()) await pause(); STATE.GBC = J.gbc; const tgt = J.kind === 'w' || J.kind === 'g' ? wear : marks;   // wheel polish and gutter shadow go to the transparent wear sheet
     for (const run of J.runs || clipRuns(J)) {   // the kerbs' runs were cut already, and cut back at the rounded corners (corners)
@@ -1458,6 +1461,7 @@ async function buildLines() {
         kerbRun(kerbs, d ? d.q : run, J.w, J.sA, s0, d?.H, kerbJoints.get(run));
         continue; }
       if (J.dash) dashes(tgt, run, 0, J.w, J.dash[0], J.dash[1], J.col); else ribbon(tgt, run, 0, J.w, J.col); } }
+  asphalt = null;
   for (const Hh of HATCH) { if (due()) await pause(); STATE.GBC = Hh.gbc; hatch(marks, Hh.p, Hh.A, Hh.B, Hh.s, WHITE, (x, z, tx, tz) => inZones(zonesNear(Hh.li, x, z, 0.2, tx, tz), 'c', x, z)); }
   STATE.GBC = null;
   buildSignals(sorted, ZR, ZB, marks, WHITE, N18, outFil);   // traffic lights and stop lines on 18. novembra iela, give way at the roundabouts
