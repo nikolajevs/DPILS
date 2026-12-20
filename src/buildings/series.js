@@ -277,6 +277,8 @@ function serWing(T, o, fl, type, id, seed, opt) {
   // In sections, including an offset where a neighbouring building
   // approaches the landing. The wall, plinth and steps share this axis.
   const axis = k => layout ? (layout.u[k] + a) / secW : k + 0.5;
+  const jambSpace = Math.min(...S.A.map(([u, kind]) => kind === 'S' ? Infinity :
+    Math.abs(u - 0.5) - (kind === 'K' ? 0.6 : 0.75) / S.W)) * secW;
   // long façades (u in sections, v in storeys) and the ends
   for (const sv of [-1, 1]) { const side = sv === ent ? 'A' : other, p0 = P(-1, sv, 0), p1 = P(1, sv, 0);
     if (!hollow || (sv !== ent && !layout?.through)) { serQuad(G.ser, p0[0], p0[2], p1[0], p1[2], yb, H, vx * sv, vz * sv, tint, 0, nSec, 0, fl, S.cells[side], sv === ent ? fA : fB, fl + 32 * mode); continue; }
@@ -321,7 +323,8 @@ function serWing(T, o, fl, type, id, seed, opt) {
     const c = P(-1 + 2 * axis(k) / nSec, sv, 0), nx = vx * sv, nz = vz * sv;
     if (opt.doors) SER_DOORS.push(c[0], c[2], nx, nz);
     const number = (opt.first ?? 0) + (ent < 0 ? nSec - k : k + 1);
-    serEntrance(Dd, c, nx, nz, est, id, k, hollow, layout?.flats[k], number); }
+    const room = jambSpace + sv * (axis(k) - k - 0.5) * secW;
+    serEntrance(Dd, c, nx, nz, est, id, k, hollow, layout?.flats[k], number, room); }
   // balconies, loggias; their fronts in one colour, or each its own of the colours photographed
   const own = opt.bal, bcol0 = hb(pick(['#e1ddd3', '#c9b48e', '#a9b4a0', '#d8d0c0', '#8a6f52', '#b9b6ae'], id, 7)), GL = hb('#8394a0');
   const bcolAt = (k, f, fallback) => own ? hb(own[Math.floor(rnd(id * 7 + k * 3, f + 11) * own.length)]) : fallback;
@@ -412,10 +415,10 @@ function eBox(G, E, s0, s1, d0, d1, y0, y1, col, faces = 'FLRT') {
 // either side of the building. A mirrored texture would reverse each digit.
 function entranceDetail(D, E, hp, top, ow, fd, dc, wood, flats, number, open, board) {
   const { x, z, nx, nz } = E, G = D.plain, dark = hb('#282d2e'), metal = hb('#989e9f');
-  const face = (s, d, y, w, h, u, v, tw, th) => {
-    const X = x + nx * d + nz * s, Z = z + nz * d - nx * s;
-    serQuad(D.ser, X - nz * w / 2, Z + nx * w / 2, X + nz * w / 2, Z - nx * w / 2,
-      y - h / 2, y + h / 2, nx, nz, metal, u / 1024, (u + tw) / 1024, 1 - (v + th) / 128, 1 - v / 128, 31, 0, 0, false);
+  const face = (s, d, y, w, h, u, v, tw, th, wall = E) => {
+    const X = wall.x + wall.nx * d + wall.ux * s, Z = wall.z + wall.nz * d + wall.uz * s;
+    serQuad(D.ser, X - wall.ux * w / 2, Z - wall.uz * w / 2, X + wall.ux * w / 2, Z + wall.uz * w / 2,
+      y - h / 2, y + h / 2, wall.nx, wall.nz, metal, u / 1024, (u + tw) / 1024, 1 - (v + th) / 128, 1 - v / 128, 31, 0, 0, false);
   };
   const known = flats && flats !== '-', label = known ? flats : String(number);
   const y = top + 0.125, width = 0.23 + label.length * 0.081, d = fd + 0.028;
@@ -426,12 +429,12 @@ function entranceDetail(D, E, hp, top, ow, fd, dc, wood, flats, number, open, bo
     const digit = label[i] === '-' ? 10 : Number(label[i]);
     face(-width / 2 + 0.25 + 0.081 * i, d + 0.006, y, 0.081, 0.14, 9 + digit * 40, 6, 38, 58);
   }
-  const intercom = ow + 0.093;
-  eBox(G, E, intercom - 0.068, intercom + 0.068, fd, fd + 0.04, hp + 1.21, hp + 1.51, dark);
-  face(intercom, fd + 0.044, hp + 1.36, 0.124, 0.285, 464, 4, 56, 120);
+  const intercom = ow + 0.16;
+  eBox(G, E, intercom - 0.079, intercom + 0.079, -0.07, fd + 0.055, hp + 1.19, hp + 1.53, dark);
+  face(intercom, fd + 0.059, hp + 1.36, 0.146, 0.317, 464, 4, 56, 120);
   if (board) {
-    eBox(G, E, -board - 0.37, -board + 0.37, -0.07, 0.048, hp + 1.12, hp + 1.72, dark);
-    face(-board, 0.052, hp + 1.42, 0.72, 0.58, 537, 2, 158, 124);
+    eBox(G, board, -0.32, 0.32, -0.01, 0.048, hp + 1.16, hp + 1.68, dark);
+    face(0, 0.052, hp + 1.42, 0.62, 0.50, 537, 2, 158, 124, board);
   }
   if (!open) return;
   // Open the two leaves out against the jambs. Keep both leaves and
@@ -460,12 +463,15 @@ function apartmentEntrance(D, plan, door) {
   eBox(G, E, -ow, ow, -0.08, fd, top, yc, frame, 'FD');
   eBox(G, E, -ow - 0.5, ow + 0.5, -0.08, 1.2, yc, yc + 0.15, hb('#a29f98'), 'FLRTD');
   eBox(G, E, -ow - 0.53, ow + 0.53, -0.08, 1.23, yc + 0.1, yc + 0.17, steel);
+  const lx = x + nx * 0.78, lz = z + nz * 0.78, off = STATE.GBC ? STATE.GBC(lx, yc, lz) : 0;
+  SER_LAMPS.push(lx, lz, nz, -nx, 0.17, 0.075, yc + off - 0.085, yc + off);
+  addLight(lx, yc - 0.24, lz, 2);
   const number = layout.side < 0 ? layout.count - section : section + 1;
   entranceDetail(D, E, yb, top, ow, fd, steel, false, flats, number, true, 0);
 }
 
-// one entrance: c the middle of the door on the wall, (ux, uz) along the wall, (nx, nz) out of it, St the block's serEntStyle
-function serEntrance(D, c, nx, nz, St, id, k, open, flats, number) {
+// One entrance: c the centre, (nx, nz) out of the wall, St the block's serEntStyle.
+function serEntrance(D, c, nx, nz, St, id, k, open, flats, number, room) {
   const G = D.plain, ux = nz, uz = -nx;
   const E = { x: c[0], z: c[2], ux, uz, nx, nz }, P = (s, d, y) => [E.x + ux * s + nx * d, y, E.z + uz * s + nz * d], key = id * 7 + k;
   const { hp, pw, pd, yc, fw, fd, fc, conc, sheet, steel } = St, ow = 0.75, oh = 2.3, fo = ow + fw;   // the half width and height of the opening, the outer edge of its frame
@@ -498,7 +504,17 @@ function serEntrance(D, c, nx, nz, St, id, k, open, flats, number) {
   // the frame: two jambs and the lintel up to the canopy
   for (const s of [-1, 1]) eBox(G, E, s < 0 ? -fo : ow, s < 0 ? -ow : fo, 0, fd, hp, yc, fc, 'FLR');
   eBox(G, E, -ow, ow, 0, fd, hp + oh, yc, fc, 'FD');
-  entranceDetail(D, E, hp, y1, ow, fd, dc, wood, flats, number, open, sup === 2 ? hw + 0.72 : fo + 0.53);
+  // Where a porch has side walls, hang the board inside the right wall.
+  // On the facade leave a clear margin before the nearest window.
+  let board;
+  if (sup === 2) {
+    const [x, , z] = P(hw, pd - 0.39, 0);
+    board = { x, z, ux: nx, uz: nz, nx: -ux, nz: -uz };
+  } else if (room >= fo + 0.75) {
+    const [x, , z] = P(-fo - 0.39, 0, 0);
+    board = { x, z, ux, uz, nx, nz };
+  }
+  entranceDetail(D, E, hp, y1, ow, fd, dc, wood, flats, number, open, board);
   // the canopy: a concrete slab wrapped in sheet metal, on posts, on brackets or on brick side walls
   const cw = sup === 2 ? hw + 0.3 : hw + 0.15, cd = pd + 0.15;
   eBox(G, E, -cw, cw, 0, cd, yc, yc + 0.15, conc, 'D'); eBox(G, E, -cw, cw, 0, cd, yc, yc + 0.15, sheet);
