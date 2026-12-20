@@ -8,7 +8,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
-| Codex | `codex/sunlight-01a294e2` | Солнечное освещение, лучи и тени | `src/render/lighting.js`, `src/render/post.js`, `src/render/renderer.js`, `docs/graphics.md` |
+| Codex | `codex/sunlight-01a294e2` | Солнечное освещение, лучи и тени | `src/render/lighting.js`, `src/render/post.js`, `src/render/renderer.js`, `src/world/terrain.js` (небо), `docs/graphics.md` |
 
 ## Автономный цикл улучшений
 

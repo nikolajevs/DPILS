@@ -241,10 +241,36 @@ void main() {
 }`;
 const DOWN_FRAG = `uniform sampler2D tSrc; uniform vec2 uPx; varying vec2 vUv;
 void main() { gl_FragColor = vec4((texture2D(tSrc, vUv + uPx * vec2(-1.0, -1.0)).rgb + texture2D(tSrc, vUv + uPx * vec2(1.0, -1.0)).rgb + texture2D(tSrc, vUv + uPx * vec2(-1.0, 1.0)).rgb + texture2D(tSrc, vUv + uPx).rgb) * 0.25, 1.0); }`;
+/* Single scattering in the air between the eye and the first visible surface. The near sun cascade already
+   covers the first 90 m of the view, even on foot. Its projection is orthographic, so we transform the eye
+   and one unit of the view ray once, then just step along that line in the atlas. Uniform steps in d/(d+48)
+   spend more samples near the eye and give distant air less weight. The jitter stays still across frames. */
+const RAY_GLSL = `
+vec3 viewRay(vec2 uv) { return vec3((uv * 2.0 - 1.0) * uProj.zw, -1.0); }
+float airPath(float d) { d = min(d, 78.0); return d / (d + 48.0); }`;
+const RAY_FRAG = `${DEPTH_GLSL}
+${RAY_GLSL}
+uniform highp sampler2DShadow tSun;
+uniform mat4 uViewToSun;
+varying vec2 vUv;
+void main() {
+  vec3 ray = viewRay(vUv);
+  float path = airPath(zAt(vUv) * length(ray));
+  vec3 eye = uViewToSun[3].xyz, dir = mat3(uViewToSun) * normalize(ray);
+  float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  float lit = 0.0;
+  for (int i = 0; i < 32; i++) {
+    float t = (float(i) + jitter) * (path / 32.0);
+    vec3 p = eye + dir * (48.0 * t / (1.0 - t));
+    lit += texture(tSun, p);
+  }
+  gl_FragColor = vec4(lit / 32.0, path, 0.0, 1.0);
+}`;
 const FINAL_FRAG = `${DEPTH_GLSL}
+${RAY_GLSL}
 uniform sampler2D tScene; uniform sampler2D tAO; uniform sampler2D tSSR; uniform sampler2D tB1; uniform sampler2D tB2; uniform sampler2D tB3;
 uniform vec2 uAoPx; uniform vec2 uSsrPx; uniform float uExposure; uniform float uBloom; uniform float uAo; uniform float uContact; uniform float uSsr; uniform float uSeed; uniform float uCarSpeed;
-uniform vec2 uSunUv; uniform float uRayI; uniform vec3 uRayC;
+uniform sampler2D tRays; uniform vec3 uLightView; uniform vec3 uRayC; uniform float uRayMode;
 varying vec2 vUv;
 vec3 fit(vec3 v) { vec3 a = v * (v + 0.0245786) - 0.000090537; vec3 b = v * (0.983729 * v + 0.4329510) + 0.238081; return a / b; }
 vec3 aces(vec3 c) {
@@ -253,6 +279,35 @@ vec3 aces(vec3 c) {
   return clamp(O * fit(I * (c / 0.6)), 0.0, 1.0);
 }
 float h12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+// Filter the fraction of lit air at half resolution, but take the path length at full resolution so even a
+// thin post or the edge of a window stops the shafts. Neighbours across a jump in depth contribute very little.
+float rayLight(float path) {
+  vec2 grid = vUv / uAoPx - 0.5;
+  vec2 base = floor(grid + 0.5);
+  float sum = 0.0, weight = 0.0;
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    vec2 p = base + vec2(float(i), float(j)), delta = abs(p - grid);
+    vec2 tap = textureLod(tRays, (p + 0.5) * uAoPx, 0.0).rg;
+    float diff = (tap.g - path) * 36.0;
+    float k = (1.5 - delta.x) * (1.5 - delta.y) / (1.0 + diff * diff);
+    sum += tap.r * k; weight += k;
+  }
+  return sum / weight;
+}
+// Custom graphics: glow enabled but shadow maps disabled. Only use sky inside the frame.
+float skyLight() {
+  vec2 sunUv = 0.5 - 0.5 * uLightView.xy / (uLightView.z * uProj.zw);
+  vec2 edge = abs(sunUv - 0.5);
+  float fade = 1.0 - smoothstep(0.48, 0.70, max(edge.x, edge.y));
+  if (fade <= 0.0) return 0.0;
+  float s = 0.0, jitter = h12(gl_FragCoord.xy);
+  for (int i = 0; i < 24; i++) {
+    vec2 p = mix(vUv, sunUv, (float(i) + jitter) / 24.0);
+    if (any(greaterThan(abs(p - 0.5), vec2(0.5)))) break;
+    s += step(0.999999, textureLod(tDepth, p, 0.0).x);
+  }
+  return s * (fade / 24.0);
+}
 void main() {
   vec4 sceneSample = texture2D(tScene, vUv);
   vec3 sceneCol = sceneSample.rgb;
@@ -290,14 +345,13 @@ void main() {
     col += m * uExposure;   // read from the scene before its exposure, as the scene itself above
   }
   if (uBloom > 0.0) col += (texture2D(tB1, vUv).rgb * 0.45 + texture2D(tB2, vUv).rgb * 0.33 + texture2D(tB3, vUv).rgb * 0.22) * uBloom;
-  if (uRayI > 0.001) {   // volumetric sun rays: march the depth from the pixel towards the sun on screen, sky texels glow
-    vec2 dv = (uSunUv - vUv) * (0.85 / 40.0); vec2 uv = vUv; float illum = 1.0, acc = 0.0;
-    for (int i = 0; i < 40; i++) { uv += dv;
-      float sky = step(0.999999, textureLod(tDepth, uv, 0.0).x);
-      acc += sky * illum; illum *= 0.965; }
-    acc *= 0.03;
-    float fall = 1.0 - smoothstep(0.35, 1.15, length(uSunUv - 0.5));
-    col += uRayC * (acc * uRayI * fall);
+  if (uRayMode > 0.0) {
+    vec3 ray = viewRay(vUv);
+    float mu = clamp(dot(normalize(ray), uLightView), 0.0, 1.0);
+    float phase = smoothstep(0.15, 0.8, mu) * (0.10 + 0.90 / (1.0 + 26.0 * (1.0 - mu)));
+    float path = airPath(zAt(vUv) * length(ray));
+    float lit = uRayMode > 1.0 ? rayLight(path) : skyLight();
+    col += uRayC * (phase * path * lit);
   }
   col = aces(col);
   col = mix(vec3(dot(col, vec3(0.2126, 0.7152, 0.0722))), col, 1.06);
@@ -314,7 +368,7 @@ const SOFT = /SwiftShader|llvmpipe|Software/i.test(GPU);   // software WebGL: no
 // scale: the share of the drawing buffer the scene is drawn at (set by the frame rate, see src/game/perf.js); the
 // last pass draws it up to the full canvas
 const PP = { rt: null, ao: null, ao2: null, ssr: null, bl: [], w: 0, h: 0, msaa: -1, scale: 1 };
-let matAO, matAoBlur, matSSR, matBright, matDown, matFinal;
+let matAO, matAoBlur, matSSR, matBright, matDown, matRays, matFinal;
 if (POST) {
   const t = () => ({ value: null }), v2 = () => ({ value: new THREE.Vector2() });
   matAO = fsMat(AO_FRAG, { tDepth: t(), uProj: { value: PROJ }, uPx: v2(), uAoRes: { value: 1 } });
@@ -322,7 +376,8 @@ if (POST) {
   matSSR = fsMat(SSR_FRAG, Object.assign({ tDepth: t(), tScene: t(), uProj: { value: PROJ }, uPx: v2(), uSsrPx: v2(), uShore: t(), uShoreA: { value: new THREE.Vector4() }, uNormal: t(), uTime: U.time, uView: { value: camera.matrixWorldInverse }, uCamPos: { value: new THREE.Vector3() } }, PU, waterSkyU()));
   matBright = fsMat(BRIGHT_FRAG, { tSrc: t(), uPx: v2(), uThresh: { value: 2 }, uExposure: { value: 1 } });
   matDown = fsMat(DOWN_FRAG, { tSrc: t(), uPx: v2() });
-  matFinal = fsMat(FINAL_FRAG, { tDepth: t(), uProj: { value: PROJ }, tScene: t(), tAO: t(), tSSR: t(), tB1: t(), tB2: t(), tB3: t(), uAoPx: v2(), uSsrPx: v2(), uExposure: { value: 1 }, uBloom: { value: 0 }, uAo: { value: 0 }, uContact: { value: 0 }, uSsr: { value: 0 }, uSeed: { value: 0 }, uCarSpeed: CAR_SPEED, uSunUv: v2(), uRayI: { value: 0 }, uRayC: { value: new THREE.Vector3(1, 0.7, 0.4) } });
+  matRays = fsMat(RAY_FRAG, { tDepth: t(), tSun: t(), uProj: { value: PROJ }, uViewToSun: { value: new THREE.Matrix4() } });
+  matFinal = fsMat(FINAL_FRAG, { tDepth: t(), uProj: { value: PROJ }, tScene: t(), tAO: t(), tSSR: t(), tB1: t(), tB2: t(), tB3: t(), uAoPx: v2(), uSsrPx: v2(), uExposure: { value: 1 }, uBloom: { value: 0 }, uAo: { value: 0 }, uContact: { value: 0 }, uSsr: { value: 0 }, uSeed: { value: 0 }, uCarSpeed: CAR_SPEED, tRays: t(), uLightView: { value: new THREE.Vector3() }, uRayMode: { value: 0 }, uRayC: { value: new THREE.Color() } });
 }
 function ppTargets(w, h, msaa) {
   w = Math.max(1, Math.round(w * PP.scale)); h = Math.max(1, Math.round(h * PP.scale));
@@ -387,12 +442,19 @@ function renderFrame() {
   const u = matFinal.uniforms;
   u.tScene.value = PP.rt.texture; u.tDepth.value = PP.rt.depthTexture; u.tAO.value = PP.ao.texture; u.tSSR.value = PP.ssr.texture; u.tB1.value = PP.bl[1].texture; u.tB2.value = PP.bl[2].texture; u.tB3.value = PP.bl[3].texture;
   u.uAoPx.value.set(1 / PP.ao.width, 1 / PP.ao.height); u.uSsrPx.value.set(1 / PP.ssr.width, 1 / PP.ssr.height); u.uExposure.value = T.exp; u.uBloom.value = q.bloom ? T.bloom : 0; u.uAo.value = q.ao ? 0.85 : 0; u.uContact.value = q.ao ? 0.9 : 0; u.uSsr.value = ssrOn ? 1 : 0; u.uSeed.value = reduceMotion ? 0 : (clock * 60 % 64);
-  // the sun (the moon at night) on screen: rays only while it is in front of the camera, near the frame
-  SUNV.copy(camera.position).addScaledVector(LIGHTDIR, 3000).project(camera);
-  const fwd = LIGHTDIR.dot(camera.getWorldDirection(RAYF));
-  u.uSunUv.value.set(SUNV.x * 0.5 + 0.5, SUNV.y * 0.5 + 0.5);
-  u.uRayI.value = q.bloom && fwd > 0.05 ? (T.rays || 0) * Math.min(1, (fwd - 0.05) / 0.2) : 0;
-  u.uRayC.value.set(sun.color.r, sun.color.g, sun.color.b).multiplyScalar(T.sunI * 0.3);   // Color has r/g/b, not x/y/z: copy() would give NaN
+  // The AO blur has finished with ao2. Use it for the shafts even when AO is off. U.sunCol includes the storm.
+  const fwd = -u.uLightView.value.copy(LIGHTDIR).transformDirection(camera.matrixWorldInverse).z;
+  const strength = q.bloom ? T.rays * T.exp * THREE.MathUtils.smoothstep(fwd, 0.05, 0.45) : 0;
+  u.tRays.value = PP.ao2.texture; u.uRayMode.value = 0;
+  if (strength * sun.intensity > 0.001) {
+    u.uRayC.value.copy(U.sunCol.value).multiplyScalar(strength * 0.42);
+    if (q.shadow && sun.shadow.map?.depthTexture) {
+      const r = matRays.uniforms;
+      r.tSun.value = sun.shadow.map.depthTexture; r.tDepth.value = PP.rt.depthTexture;
+      r.uViewToSun.value.multiplyMatrices(sun.shadow.getMatrix(0), camera.matrixWorld);
+      fsPass(matRays, PP.ao2); u.uRayMode.value = 2;
+    } else u.uRayMode.value = 1;
+  }
   fsPass(matFinal, null);
 }
 /* Compiles the shaders of everything in the scene before the first frame, a slice of about 40 ms at a time with a
@@ -418,10 +480,9 @@ async function warmUp(report, nextFrame) {
   }
   // the passes after the scene, each into the kind of target it draws into (the output encoding is part of a program)
   if (POST) { target(); renderer.setRenderTarget(null);
-    for (const [m, t] of [[matAO, PP.ao], [matAoBlur, PP.ao2], [matSSR, PP.ssr], [matBright, PP.bl[0]], [matDown, PP.bl[1]], [matFinal, null]]) { fsQuad.material = m; renderer.setRenderTarget(t); renderer.compile(fsScene, fsCam); renderer.setRenderTarget(null); } }
+    for (const [m, t] of [[matAO, PP.ao], [matAoBlur, PP.ao2], [matSSR, PP.ssr], [matBright, PP.bl[0]], [matDown, PP.bl[1]], [matRays, PP.ao2], [matFinal, null]]) { fsQuad.material = m; renderer.setRenderTarget(t); renderer.compile(fsScene, fsCam); renderer.setRenderTarget(null); } }
   await whenReady(f => report(0.9 + 0.1 * f), nextFrame, until - performance.now());
 }
-const SUNV = new THREE.Vector3(), RAYF = new THREE.Vector3();
 /* The sun shadow is redrawn only when a coarse cell of the camera state changes: the cascades snap their centres to
    their own texel grids (SunLightShadow), so between redraws the maps stay fixed in the world and do not shimmer.
    Coverage grows with the eye's height above the ground — on foot the near cascade keeps street detail, in flight the
