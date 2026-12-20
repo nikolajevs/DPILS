@@ -703,7 +703,7 @@ void main() {
   float r = length(d - uSunDir);
   float aa = max(0.0004, 0.6 * fwidth(r));
   float disc = 1.0 - smoothstep(0.009 - aa, 0.009 + aa, r);
-  float halo = 0.07 / (1.0 + 520.0 * r * r);
+  float halo = 0.045 / (1.0 + 480.0 * r * r);
   col += uSunDisc * (disc + halo);
   if (uStars > 0.0) {
     vec3 q = d * 380.0, c = floor(q), f = fract(q) - 0.5; float h = h21(c.xy + c.z * 37.7);

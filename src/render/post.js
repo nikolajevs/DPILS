@@ -44,9 +44,31 @@ const NOZ = '6e4';
    centre of the texel it actually reads (posT). */
 const AO_FRAG = `${DEPTH_GLSL}
 uniform vec2 uPx; uniform float uAoRes; varying vec2 vUv;
+uniform vec3 uLightView; uniform float uSunContact;
 #define NS 12
 float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
 vec3 posT(vec2 uv) { return posAt((floor(uv / uPx) + 0.5) * uPx); }
+// Trace the last half metre to the sun where back-face shadow maps miss the foot of a prop.
+// In this pass +Z points into the scene. Require a blocker above the receiver plane and close
+// to the ray, so a sloping pavement or a foreground silhouette cannot shadow a distant wall.
+float sunContact(vec3 p, vec3 n) {
+  vec3 light = vec3(uLightView.xy, -uLightView.z);
+  float facing = dot(n, light);
+  if (uSunContact <= 0.0 || p.z >= 26.0 || facing <= 0.02) return 0.0;
+  float jitter = ign(gl_FragCoord.xy + 7.0), hit = 0.0;
+  for (int i = 0; i < 8; i++) {
+    float t = (float(i) + jitter) / 8.0;
+    vec3 q = p + light * (0.02 + 0.52 * t * t);
+    if (q.z <= uProj.x) break;
+    vec2 uv = q.xy / (q.z * uProj.zw) * 0.5 + 0.5;
+    if (any(greaterThan(abs(uv - 0.5), vec2(0.5)))) break;
+    vec3 delta = posT(uv) - q;
+    if (delta.z < -0.005 && dot(n, delta) > 0.004) {
+      hit = max(hit, (1.0 - t * t) * (1.0 - smoothstep(0.12, 0.55, -delta.z)));
+    }
+  }
+  return hit * uSunContact * smoothstep(0.02, 0.18, facing) * (1.0 - smoothstep(10.0, 26.0, p.z));
+}
 void main() {
   vec2 uv0 = (floor(vUv / uPx - 0.5 + 1e-3) + 0.5) * uPx;
   if (textureLod(tDepth, uv0, 0.0).x >= 0.999999) { gl_FragColor = vec4(1.0, ${NOZ}, 1.0, 1.0); return; }
@@ -103,6 +125,7 @@ void main() {
     contact = max(0.0, 1.0 - sumC * 6.5 / (8.0 * Rc * Rc * Rc * Rc * Rc * Rc));
     if (badF(contact) || !(contact >= 0.0)) contact = 1.0;
   }
+  contact *= 1.0 - 0.70 * sunContact(P, n);
   gl_FragColor = vec4(ao, P.z, contact, 1.0);
 }`;
 /* The AO is noisy by design: a dozen taps a pixel, their spiral turned anew from pixel to pixel. The 3×3 of the final
@@ -351,7 +374,9 @@ void main() {
     float phase = smoothstep(0.15, 0.8, mu) * (0.10 + 0.90 / (1.0 + 26.0 * (1.0 - mu)));
     float path = airPath(zAt(vUv) * length(ray));
     float lit = uRayMode > 1.0 ? rayLight(path) : skyLight();
-    col += uRayC * (phase * path * lit);
+    // Make individual shafts visible through small gaps without lifting the whole sunlit street.
+    float scattered = lit * (1.0 + 1.35 * (1.0 - lit) * (1.0 - lit));
+    col += uRayC * (phase * path * scattered);
   }
   col = aces(col);
   col = mix(vec3(dot(col, vec3(0.2126, 0.7152, 0.0722))), col, 1.06);
@@ -363,7 +388,7 @@ void main() {
 const fsCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), fsScene = new THREE.Scene();
 const fsQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), null); fsQuad.frustumCulled = false; fsScene.add(fsQuad);
 const fsMat = (frag, uniforms) => new THREE.ShaderMaterial({ vertexShader: FS_VERT, fragmentShader: frag, uniforms, depthTest: false, depthWrite: false });
-const PROJ = new THREE.Vector4(), PXV = new THREE.Vector2();
+const PROJ = new THREE.Vector4(), PXV = new THREE.Vector2(), LIGHT_VIEW = new THREE.Vector3();
 const SOFT = /SwiftShader|llvmpipe|Software/i.test(GPU);   // software WebGL: no mirror in the glass, as no city cubes (cityprobe.js)
 // scale: the share of the drawing buffer the scene is drawn at (set by the frame rate, see src/game/perf.js); the
 // last pass draws it up to the full canvas
@@ -371,13 +396,13 @@ const PP = { rt: null, ao: null, ao2: null, ssr: null, bl: [], w: 0, h: 0, msaa:
 let matAO, matAoBlur, matSSR, matBright, matDown, matRays, matFinal;
 if (POST) {
   const t = () => ({ value: null }), v2 = () => ({ value: new THREE.Vector2() });
-  matAO = fsMat(AO_FRAG, { tDepth: t(), uProj: { value: PROJ }, uPx: v2(), uAoRes: { value: 1 } });
+  matAO = fsMat(AO_FRAG, { tDepth: t(), uProj: { value: PROJ }, uPx: v2(), uAoRes: { value: 1 }, uLightView: { value: LIGHT_VIEW }, uSunContact: { value: 0 } });
   matAoBlur = fsMat(AO_BLUR_FRAG, { tSrc: t(), uDir: v2() });
   matSSR = fsMat(SSR_FRAG, Object.assign({ tDepth: t(), tScene: t(), uProj: { value: PROJ }, uPx: v2(), uSsrPx: v2(), uShore: t(), uShoreA: { value: new THREE.Vector4() }, uNormal: t(), uTime: U.time, uView: { value: camera.matrixWorldInverse }, uCamPos: { value: new THREE.Vector3() } }, PU, waterSkyU()));
   matBright = fsMat(BRIGHT_FRAG, { tSrc: t(), uPx: v2(), uThresh: { value: 2 }, uExposure: { value: 1 } });
   matDown = fsMat(DOWN_FRAG, { tSrc: t(), uPx: v2() });
   matRays = fsMat(RAY_FRAG, { tDepth: t(), tSun: t(), uProj: { value: PROJ }, uViewToSun: { value: new THREE.Matrix4() } });
-  matFinal = fsMat(FINAL_FRAG, { tDepth: t(), uProj: { value: PROJ }, tScene: t(), tAO: t(), tSSR: t(), tB1: t(), tB2: t(), tB3: t(), uAoPx: v2(), uSsrPx: v2(), uExposure: { value: 1 }, uBloom: { value: 0 }, uAo: { value: 0 }, uContact: { value: 0 }, uSsr: { value: 0 }, uSeed: { value: 0 }, uCarSpeed: CAR_SPEED, tRays: t(), uLightView: { value: new THREE.Vector3() }, uRayMode: { value: 0 }, uRayC: { value: new THREE.Color() } });
+  matFinal = fsMat(FINAL_FRAG, { tDepth: t(), uProj: { value: PROJ }, tScene: t(), tAO: t(), tSSR: t(), tB1: t(), tB2: t(), tB3: t(), uAoPx: v2(), uSsrPx: v2(), uExposure: { value: 1 }, uBloom: { value: 0 }, uAo: { value: 0 }, uContact: { value: 0 }, uSsr: { value: 0 }, uSeed: { value: 0 }, uCarSpeed: CAR_SPEED, tRays: t(), uLightView: { value: LIGHT_VIEW }, uRayMode: { value: 0 }, uRayC: { value: new THREE.Color() } });
 }
 function ppTargets(w, h, msaa) {
   w = Math.max(1, Math.round(w * PP.scale)); h = Math.max(1, Math.round(h * PP.scale));
@@ -417,8 +442,11 @@ function renderFrame() {
   mirrorPass(MIRROR[q.mirror], PP.w, PP.h, (STATE.started || STATE.warmView) && !SOFT, terrainH);   // the glass of the wall in view: its mirror, drawn before the scene that samples it (src/render/mirror.js)
   renderer.setRenderTarget(PP.rt); renderCity();
   const th = Math.tan(camera.fov * Math.PI / 360); PROJ.set(camera.near, camera.far, th * camera.aspect, th);
+  LIGHT_VIEW.copy(LIGHTDIR).transformDirection(camera.matrixWorldInverse);
   if (q.ao) {
-    const u = matAO.uniforms; u.tDepth.value = PP.rt.depthTexture; u.uPx.value.set(1 / PP.w, 1 / PP.h); u.uAoRes.value = PP.ao.height; fsPass(matAO, PP.ao);
+    const u = matAO.uniforms; u.tDepth.value = PP.rt.depthTexture; u.uPx.value.set(1 / PP.w, 1 / PP.h); u.uAoRes.value = PP.ao.height;
+    u.uSunContact.value = q.shadow ? THREE.MathUtils.smoothstep(sun.intensity / Math.PI, 0.35, 1.5) : 0;
+    fsPass(matAO, PP.ao);
     const b = matAoBlur.uniforms;   // the noise of the spiral turns blurred away: across, then down, back into PP.ao
     b.tSrc.value = PP.ao.texture; b.uDir.value.set(1 / PP.ao.width, 0); fsPass(matAoBlur, PP.ao2);
     b.tSrc.value = PP.ao2.texture; b.uDir.value.set(0, 1 / PP.ao.height); fsPass(matAoBlur, PP.ao);
@@ -443,11 +471,12 @@ function renderFrame() {
   u.tScene.value = PP.rt.texture; u.tDepth.value = PP.rt.depthTexture; u.tAO.value = PP.ao.texture; u.tSSR.value = PP.ssr.texture; u.tB1.value = PP.bl[1].texture; u.tB2.value = PP.bl[2].texture; u.tB3.value = PP.bl[3].texture;
   u.uAoPx.value.set(1 / PP.ao.width, 1 / PP.ao.height); u.uSsrPx.value.set(1 / PP.ssr.width, 1 / PP.ssr.height); u.uExposure.value = T.exp; u.uBloom.value = q.bloom ? T.bloom : 0; u.uAo.value = q.ao ? 0.85 : 0; u.uContact.value = q.ao ? 0.9 : 0; u.uSsr.value = ssrOn ? 1 : 0; u.uSeed.value = reduceMotion ? 0 : (clock * 60 % 64);
   // The AO blur has finished with ao2. Use it for the shafts even when AO is off. U.sunCol includes the storm.
-  const fwd = -u.uLightView.value.copy(LIGHTDIR).transformDirection(camera.matrixWorldInverse).z;
-  const strength = q.bloom ? T.rays * T.exp * THREE.MathUtils.smoothstep(fwd, 0.05, 0.45) : 0;
+  const strength = q.bloom ? T.rays * T.exp * THREE.MathUtils.smoothstep(-LIGHT_VIEW.z, 0.05, 0.45) : 0;
   u.tRays.value = PP.ao2.texture; u.uRayMode.value = 0;
   if (strength * sun.intensity > 0.001) {
-    u.uRayC.value.copy(U.sunCol.value).multiplyScalar(strength * 0.42);
+    const alt = camera.position.y - terrainH(camera.position.x, camera.position.z);
+    const haze = 1 / (1 + 0.06 * Math.max(0, alt - 3));
+    u.uRayC.value.copy(U.sunCol.value).multiplyScalar(strength * 0.39 * haze);
     if (q.shadow && sun.shadow.map?.depthTexture) {
       const r = matRays.uniforms;
       r.tSun.value = sun.shadow.map.depthTexture; r.tDepth.value = PP.rt.depthTexture;

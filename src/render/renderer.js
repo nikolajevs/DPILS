@@ -39,7 +39,7 @@ const LIGHTDIR = new THREE.Vector3(-0.55, 0.62, 0.56).normalize();   // towards 
    the direction. shadow.camera.far is the coverage (how far from the eye shadows reach), driven by updateSun. */
 const sun = new SunLight(0xffffff, 3 * Math.PI); scene.add(sun);
 sun.position.copy(LIGHTDIR).multiplyScalar(1000);
-sun.shadow.bias = -0.0002; sun.shadow.normalBias = 0.05; sun.shadow.radius = 0.8;
+sun.shadow.radius = 1.15;
 sun.shadow.camera.near = 1; sun.shadow.camera.far = 360;
 /* The texel grid of the cascades turns with the light about the eye, not about the origin of the world. SunLightShadow
    fits each cascade in the light's frame (a rotation about the origin) and snaps its centre to the texel grid of that
@@ -68,6 +68,12 @@ sun.shadow.camera.near = 1; sun.shadow.camera.far = 360;
     if (!v) { v = Object.create(view); v.matrixWorld = new THREE.Matrix4(); fits.set(view, v); }
     v.matrixWorld.copy(view.matrixWorld); const e = v.matrixWorld.elements; e[12] -= P.x; e[13] -= P.y; e[14] -= P.z;
     fit.call(this, light, v);
+    // A fixed depth bias of 0.0002 moved a shadow by 10–20 cm on foot and the 5 cm normal offset
+    // opened another 28 cm gap on the pavement at a sun elevation of 10°. Base both on the near
+    // texel in metres and shorten the normal offset at grazing light. Keep the coarser maps usable.
+    const near = this.getCamera(0), texel = 2 * near.right / this.mapSize.x;
+    this.bias = -Math.min(0.0002, texel * 0.55 / (near.far - near.near));
+    this.normalBias = Math.min(0.05, texel * (0.12 + 0.42 * Math.abs(D.y)));
     for (let i = 0, n = this.getViewportCount(); i < n; i++) {
       const c = this.getCamera(i); c.position.add(P); c.updateMatrixWorld();
       this._updateMatrix(c, this.getMatrix(i), this.getFrustum(i), this.getViewport(i));
