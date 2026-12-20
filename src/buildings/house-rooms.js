@@ -7,18 +7,27 @@ import { CAGE_W, LANDING, h12 } from './houses.mjs';
 /* ---------- the rooms of a hollow house as the inside is drawn (src/buildings/house-draw.js) ----------
    The plan (src/buildings/houses.mjs) gives the rooms of each storey ({q: a rect of its frame o, f0, use, kd: what it is
    on each storey}), the stair cages and the bathrooms; here each becomes a region of its storey with what it is made of
-   (the wallpaper and the parquet of a living room or a bedroom, the oil paint and the linoleum of a kitchen, the tiles of
+   (the wallpaper and the parquet of a living room or a bedroom, the tiled splashback and mosaic of a kitchen, the tiles of
    a bathroom, the paint and the quarry tiles of a cage, the paint of an office), its ceiling lamp and its light:
    the window it is seen by from the street — the share of the sky it lets in,
    and at night whether the lamp is on, by the same hash the facade lights that pane with (materials.js facades,
    series.js), so a room is lit or dark as its window farther off. Every vertex drawn takes its region's values
    (src/core/geometry.js GB ext: aLamp, aRm, aRm2), the shader 'inside' of src/render/materials.js does the rest. */
-const S = { plain: 0, paper: 1, wash: 2, paint: 3, tile: 4, parq: 5, lino: 6, ftile: 7, quarry: 8, terr: 9, shade: 10, door: 11, splash: 12 };
-const PAPER = ['#e3d6b8', '#cfdcc0', '#c9d6e3', '#e8cfc6', '#e9dfb0', '#d6cbe0', '#d8d2c4', '#cdb79a'].map(hb);
-const KPAINT = ['#b7cfae', '#b4c8d6', '#e3d8a6', '#d9c7a4'].map(hb), OPAINT = ['#c9c3b2', '#b8c4be', '#c8bca4'].map(hb);
+const S = { plain: 0, paper: 1, wash: 2, paint: 3, tile: 4, parq: 5, lino: 6, ftile: 7, quarry: 8, terr: 9, shade: 10, door: 11, splash: 12, mosaic: 13, rosette: 14, grid: 15 };
+// Matched wall, wood floor and joinery. The profile also selects the panelling and pendant.
+const FINISHES = [
+  ['#8aa9ac', '#c49060', '#f2e7d2', 0],   // duck egg, honey oak, ivory mouldings
+  ['#e4d4b8', '#b58560', '#976644', 1],   // linen, walnut
+  ['#7a9883', '#c7a579', '#64816e', 2],   // sage, pale boards
+  ['#678998', '#c58955', '#eee2cc', 0],   // blue, amber parquet
+  ['#e0c3ac', '#ad7351', '#916045', 1],   // pale rose, chestnut
+  ['#698890', '#d1a878', '#57747b', 2]    // blue-grey, natural oak
+].map(([wall, floor, trim, profile]) => ({ wall: hb(wall), floor: hb(floor), trim: hb(trim), profile }));
+const KPAINT = ['#83aba0', '#85a5b7', '#ceb98d', '#a8b59b'].map(hb), OPAINT = ['#97a79c', '#9cabb2', '#c3aa90'].map(hb);
 const BTILE = ['#eef0ee', '#b9d2df', '#bfd9c6', '#e6d2c4'].map(hb), BFLOOR = ['#c8c2b8', '#a8b4b8', '#d2bfae'].map(hb);
-const PARQ = ['#a8794f', '#8f6a48', '#b58e62', '#9c7650', '#7f5a3e'].map(hb), LINO = ['#8a6a4a', '#7a7f68', '#9a8a70', '#6f6a62', '#a0604a'].map(hb);
-const QUARRY = ['#93593f', '#86604a'].map(hb), CAGE_PAINT = ['#4f7a6a', '#5a7493', '#7a6a52', '#6f8a5a', '#8a5a4a'].map(hb);
+const LINO = ['#ada48e', '#a6a893', '#aa957c', '#9b9e9a'].map(hb);
+const QUARRY = ['#a47757', '#a38871'].map(hb), CAGE_PAINT = ['#598778', '#66869a', '#a58c6f', '#829777', '#ab7564'].map(hb);
+const IVORY = hb('#eee5d3'), BRASS = hb('#b08347'), CORD = hb('#433b32');
 const CEIL = hb('#ecebe6'), SHADE = hb('#f4ecd8'), SHOP_W = hb('#e4e1d8'), SHOP_F = hb('#b9b5ab'), INDUS_W = hb('#b4b0a8'), INDUS_F = hb('#8e8b85');
 const OUT = { lx: 0, ly: 0, lz: 0, seed: 0, occ: 0, tone: 0, ah: 0, al: 0, wd: 0, fl: 4, lh: 0 };
 
@@ -26,7 +35,11 @@ const OUT = { lx: 0, ly: 0, lz: 0, seed: 0, occ: 0, tone: 0, ah: 0, al: 0, wd: 0
 function setRoom(B, r, surf = 0) {
   if (!B.A) return; const L = B.L, A = B.A; if (!r) r = OUT;
   L[0] = r.lx; L[1] = r.ly; L[2] = r.lz;
-  A[0] = surf; A[1] = r.seed; A[2] = r.occ; A[3] = r.tone; A[4] = r.ah; A[5] = r.al; A[6] = r.wd; A[7] = r.fl | (r.lh << 4);
+  // Four bits each for surface and finish. Walls reuse the pattern byte for the height
+  // of the cornice above 2 m (2 cm units), including on lintels over openings.
+  const wall = surf === S.paper || surf === S.paint || surf === S.tile || surf === S.splash;
+  A[0] = surf | (r.profile << 4); A[1] = wall ? Math.max(0, Math.min(255, Math.round((r.ch - 2) * 50))) : r.seed;
+  A[2] = r.occ; A[3] = r.tone; A[4] = r.ah; A[5] = r.al; A[6] = r.wd; A[7] = r.fl | (r.lh << 4);
 }
 // the rect r less the rects of cut: the rects left
 function rectMinus(r, cut) {
@@ -110,19 +123,23 @@ function roomsOf(plan, fy, fa, seed) {
     let [lx, lz] = cm ? toXZ(cm[0], cm[1]) : toXZ((vis[0] + vis[2]) / 2, (vis[1] + vis[3]) / 2), fix = 'plaf';
     const k = r.kind;
     if (k === 'cage') { const c = r.src, sg = Math.sign(c.vf - c.vn) || 1; [lx, lz] = c.lp || toXZ(c.du, c.vf - sg * LANDING * 0.5); }
-    if (k === 'living' || k === 'bed' || k === 'study' || k === 'one') { r.wall = [S.paper, pick(PAPER, key)]; r.floor = [S.parq, pick(PARQ, key + 1)]; fix = 'pend'; }
-    else if (k === 'hall') { r.wall = [S.paper, pick(PAPER, key)]; r.floor = [S.lino, pick(LINO, key + 1)]; }
-    else if (k === 'kitchen') { r.wall = [S.paint, pick(KPAINT, key)]; r.floor = [S.lino, pick(LINO, key + 1)]; fix = 'pend'; }
+    r.seed = Math.floor(rnd(id, key + 2) * 255);
+    if (plan.indus && k !== 'cage' && k !== 'cor') {
+      r.wall = [S.paint, INDUS_W]; r.floor = [S.terr, INDUS_F]; fix = k === 'indus' ? null : 'strip';
+    } else if (k === 'living' || k === 'bed' || k === 'study' || k === 'one' || k === 'hall') {
+      const design = FINISHES[Math.floor(r.seed * FINISHES.length / 255)];
+      r.profile = design.profile; r.trim = design.trim;
+      r.wall = [S.paper, design.wall]; r.floor = [S.parq, design.floor]; fix = 'pend';
+    }
+    else if (k === 'kitchen') { r.wall = [S.splash, pick(KPAINT, key)]; r.floor = [S.mosaic, IVORY]; r.trim = IVORY; fix = 'pend'; }
     else if (k === 'bath') { r.wall = [S.tile, pick(BTILE, key)]; r.floor = [S.ftile, pick(BFLOOR, key + 1)]; }
     else if (k === 'cage') { r.wall = [S.paint, cagePaint]; r.floor = [S.quarry, pick(QUARRY, 7)]; }
-    else if (k === 'shop') { r.wall = [S.plain, SHOP_W]; r.floor = [S.ftile, SHOP_F]; fix = null; }
-    else if (k === 'indus') { r.wall = [S.plain, INDUS_W]; r.floor = [S.plain, INDUS_F]; fix = null; }
+    else if (k === 'shop') { r.wall = [S.paint, SHOP_W]; r.floor = [S.ftile, SHOP_F]; fix = null; }
     else { r.wall = [S.paint, pick(OPAINT, key)]; r.floor = [S.lino, pick(LINO, key + 1)]; fix = 'strip'; }
-    r.ceil = [S.wash, CEIL]; r.fix = fix;
+    r.ceil = [fix === 'pend' ? S.rosette : (fix === 'strip' || k === 'shop') && !plan.indus ? S.grid : S.wash, CEIL]; r.fix = fix;
     // its lamp: under the ceiling (a pendant lower), a hall lit evenly; its light: the biggest of its windows
     const lamp = fix === 'pend' ? ch - 0.5 : ch - 0.12;
     r.lx = lx; r.lz = lz; r.ly = fa + f * fh; r.lh = fix ? Math.max(1, Math.min(15, Math.round((lamp - 1.5) / 0.2))) : 0; r.ch = ch;
-    r.seed = Math.floor(rnd(id, key + 2) * 255);
     let fl = 0, ang, occ, tone, wd = 0;
     const w = r.wins.slice().sort((p, q) => (q.s1 - q.s0) * (q.y1 - q.y0) - (p.s1 - p.s0) * (p.y1 - p.y0))[0];
     if (w) {
@@ -181,8 +198,15 @@ function roomsOf(plan, fy, fa, seed) {
       // (a room of the frame out past the outline of an L, a U, a staggered block: no lamp in the air)
       if (!r.fix || !pip(r.lx, r.lz, plan.inner)) continue; setRoom(B, r, S.shade); const yc = fy + f * fh + r.ch;
       if (r.fix === 'pend') {
-        const y0 = yc - 0.62; lathe(B, r.lx, r.lz, y0, [[0, 0], [0.19, 0], [0.2, 0.05], [0.06, 0.21]], 6, 0.4, SHADE);
-        setRoom(B, r, S.plain); box(B, r.lx, r.lz, 1, 0, 0.006, 0.006, y0 + 0.21, yc, hb('#3a3633'), false);
+        const y0 = yc - Math.min(0.62, r.ch - 1.98);
+        const shade = r.profile === 2 ? [[0, 0], [0.16, 0], [0.24, 0.09], [0.06, 0.20]]
+          : r.profile === 1 ? [[0, 0], [0.24, 0.01], [0.18, 0.19], [0.06, 0.20]]
+            : [[0, 0], [0.16, 0.025], [0.21, 0.11], [0.17, 0.17], [0.06, 0.20]];
+        lathe(B, r.lx, r.lz, y0, shade, 10, 0.4, SHADE);
+        setRoom(B, r, S.plain);
+        lathe(B, r.lx, r.lz, y0, [[0.065, 0.196], [0.064, 0.227], [0.012, 0.25]], 8, 0, BRASS);
+        box(B, r.lx, r.lz, 1, 0, 0.006, 0.006, y0 + 0.24, yc, CORD, false);
+        lathe(B, r.lx, r.lz, yc, [[0, -0.045], [0.086, -0.025], [0.09, 0]], 8, 0, BRASS);
       } else if (r.fix === 'plaf') lathe(B, r.lx, r.lz, yc - 0.1, [[0, 0], [0.13, 0.015], [0.17, 0.1]], 6, 0.4, SHADE);
       else { const vx = -o.uz, vz = o.ux; box(B, r.lx, r.lz, o.ux, o.uz, 0.6, 0.07, yc - 0.07, yc, SHADE); if ((r.q[2] - r.q[0]) > 5) for (const e of [-1, 1]) box(B, r.lx + o.ux * e * 2.2 + vx * 0, r.lz + o.uz * e * 2.2 + vz * 0, o.ux, o.uz, 0.6, 0.07, yc - 0.07, yc, SHADE); }
     }

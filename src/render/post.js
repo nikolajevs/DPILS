@@ -254,7 +254,8 @@ vec3 aces(vec3 c) {
 }
 float h12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 void main() {
-  vec3 sceneCol = texture2D(tScene, vUv).rgb;
+  vec4 sceneSample = texture2D(tScene, vUv);
+  vec3 sceneCol = sceneSample.rgb;
   vec2 radial = vUv - vec2(0.5, 0.46); float speedBlur = uCarSpeed * smoothstep(0.10, 0.72, length(radial));
   if (speedBlur > 0.001) {
     vec2 shift = radial * (speedBlur * 0.095);
@@ -274,7 +275,9 @@ void main() {
     a /= w; c /= w; if (badF(a)) a = 1.0; if (badF(c)) c = 1.0;
     a = mix(a, 1.0, clamp(dot(col, vec3(0.2126, 0.7152, 0.0722)) * 0.4, 0.0, 0.65));   // sunlit surfaces keep most of their brightness
     col *= mix(1.0, a, uAo * (1.0 - smoothstep(1500.0, 3000.0, z)));
-    col *= mix(1.0, c, uContact * (1.0 - smoothstep(40.0, 140.0, z)));   // contact seams fade out before they alias
+    // Opaque rooms put their contact strength in the HDR target's spare alpha channel (interiorMaterial).
+    // Keep the full outdoor response on everything else, including the street seen through a window.
+    col *= mix(1.0, c, uContact * sceneSample.a * (1.0 - smoothstep(40.0, 140.0, z)));
   }
   if (uSsr > 0.0 && textureLod(tDepth, vUv, 0.0).x < 0.999999) {   // the mirror, upsampled by depth like the AO
     float z = zAt(vUv); vec3 s = vec3(0.0); float w = 0.0;
