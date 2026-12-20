@@ -260,7 +260,8 @@ function housePlans(B, dec, holesOf, rowOf = null, fp = footprints(B, dec), obst
     if (frame) {
       const so = frame, type = so.fill >= 0.93 && serType(floors, 2 * so.a, 2 * so.b);
       if (type) {
-        // Check the approach on the mapped side before accepting it.
+        // Surveyed sides are fixed. house-test checks their approaches.
+        // For new, unmapped buildings try the other side if a shed is in the way.
         const blocked = p => p.doors.some(d => {
           for (let t = 0; t <= 3; t += 0.3) for (const w of [-0.46, 0, 0.46]) {
             if (other(id, d.x + d.nx * t + w * d.tx, d.z + d.nz * t + w * d.tz)) return true;
