@@ -33,10 +33,12 @@ function mieraBuild(T, id, seed) {
   const CREAM = hb('#dcd2b8'), WIN = hb('#2b353d');
   // the wings: entrances on the north-west side (−v), the balconies towards the yard
   const wings = [...WINGS.map(r => [rect(...r), -1, false]), [rect(...CROSS, true), 1, true]];
+  let first = 0;
   for (const [o, ent, one] of wings) {
-    serWing(T, o, FL, 'k5', id, seed, { ...base, ent, wing: one });
+    serWing(T, o, FL, 'k5', id, seed, { ...base, ent, wing: one, first });
     // the stairs: a tower of cream silicate brick over the door, rising past the roof, with the narrow stair windows
     const nSec = one ? 1 : Math.max(2, Math.round(2 * o.a / SER.k5.W)), secW = 2 * o.a / nSec, nx = -o.uz * ent, nz = o.ux * ent;
+    first += nSec;
     for (let k = 0; k < nSec; k++) { const t = -o.a + (k + 0.5) * secW, cx = o.cx + o.ux * t + nx * o.b, cz = o.cz + o.uz * t + nz * o.b;
       box(D.plain, cx + nx * 0.22, cz + nz * 0.22, o.ux, o.uz, 1.45, 0.22, 2.62, H + 0.35, CREAM);
       for (const sd of [-1, 1]) box(D.plain, cx + o.ux * sd * 1.25 + nx * 0.2, cz + o.uz * sd * 1.25 + nz * 0.2, o.ux, o.uz, 0.2, 0.2, YB, 2.62, CREAM);

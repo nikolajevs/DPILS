@@ -39,7 +39,7 @@ export function loadBuildingPlans() {
   C.b = buildingRecords(C.b);
   const obstacles = yardObstacles(glob('gardens.js', 'GARDENS'), glob('fences.js', 'FENCES'), glob('yards.js', 'YARDS'));
   const fp = footprints(C.b, dec), halls = warehousePlans(C.b, dec, footprintHoles, fp), homes = housePlans(C.b, dec, footprintHoles, darbaOf, fp, obstacles);
-  return { C, obstacles, halls, homes };
+  return { C, obstacles, halls, homes, other: fp.other };
 }
 
 export function loadWorld() {

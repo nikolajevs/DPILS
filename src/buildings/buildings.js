@@ -11,7 +11,7 @@ import { shopClaim } from '../landmarks/shops.js';
 import { band, church, flatPlain, flatRoof, gableTrim, hipTrim, newSet, roofFace, tileOf, tiles, vband, wallQuad } from './walls.js';
 import { lazyLod } from '../landmarks/lazy-tiles.js';
 import { lidarOf } from './lidar.js';
-import { serBuild } from './series.js';
+import { apartmentEntrance, serBuild } from './series.js';
 import { darbaOf } from './darba-houses.mjs';
 import { frontOf, frontsDone } from './fronts.js';
 import { addMirrorWall } from '../render/mirror.js';
@@ -249,7 +249,7 @@ function building(id, late = null) {
         if (apart && ri === 0 && L >= 14 && cnt >= 4) {
           busy.add(i);
           const tx = (x2 - x1) / L, tz = (z2 - z1) / L, bw = L / cnt;
-          if (rnd(id, 20 + i) < 0.6) { // balconies
+          if (hall?.layout ? !gaps?.length : rnd(id, 20 + i) < 0.6) { // balconies
             const off = Math.floor(rnd(id, 40 + i) * 2), glazedAll = rnd(id, 60 + i);
             for (let k = 0; k < cnt; k++) if ((k + off) % 2 === 0) for (let f = 1; f < floors; f++) {
               const bx = x1 + tx * (k + 0.5) * bw + nx * 0.6, bz = z1 + tz * (k + 0.5) * bw + nz * 0.6, y = yb + f * fh;
@@ -270,7 +270,10 @@ function building(id, late = null) {
       }
     });
     if (late) { /* its inside is drawn at the load */ }
-    else if (hall && hall.house) drawHouse(hall, G, gb, BLD[bid], hallFa, seed);   // its inside: src/buildings/house-draw.js
+    else if (hall && hall.house) {
+      if (hall.layout) for (const door of hall.doors) apartmentEntrance(T.d, hall, door);
+      drawHouse(hall, G, gb, BLD[bid], hallFa, seed);
+    }
     else if (hall) drawHall(hall, G, T.d, gb, h, BLD[bid], hallFa);   // its inside: src/buildings/warehouse-draw.js (its gates' shutters among the details of the tile, as before)
     // cornice on historic façades
     if ((row === 0 || row === 1 || worship) && !small && h > 3) {

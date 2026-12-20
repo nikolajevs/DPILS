@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { loadBuildingPlans } from '../server/world.mjs';
 import { SegGrid } from '../src/core/seg-grid.mjs';
 import { CAGE_W, WIN, houseBarriers, houseOpen } from '../src/buildings/houses.mjs';
-import { floorLevel, hallWalls, pip } from '../src/buildings/warehouses.mjs';
+import { floorLevel, hallWalls, obb, pip } from '../src/buildings/warehouses.mjs';
 
 // At a grid boundary near() can return the same wall twice. A correction at a
 // corner must neither multiply the previous push nor move along the other wall.
@@ -14,8 +14,51 @@ corner.add(-2, 0, 2, 0, 0.06, 0);
 corner.pushOut(body, 0.45, () => true);
 assert.ok(Math.hypot(body.x - 0.45, body.z - 0.51) < 1e-6);
 
-const { homes } = loadBuildingPlans();
+const { homes, other } = loadBuildingPlans();
 assert.ok(homes.size > 6000);
+// Fixed bearings are independent of the order of the footprint vertices.
+for (const [id, count, east, south] of [
+  [87, 4, -1, -1],   // Jātnieku 85
+  [193, 4, 1, 1],    // Kandavas 4, shed beside the last entrance
+  [216, 4, -1, 0],   // Cietokšņa 63
+  [867, 5, 1, -1], [2940, 5, 1, -1], [2941, 4, 1, -1], [4718, 1, 1, 0], // Tartu 2, 4, 6, 17
+  [4964, 2, 1, 1], [9898, 1, -1, 1]  // Imantas 2, 4
+]) {
+  const p = homes.get(id);
+  assert.equal(p?.doors.length, count, `missing entrance in ${id}`);
+  assert.ok(p.doors.every(d => d.nx * east + d.nz * south > 0.8 * Math.hypot(east, south)), `wrong side in ${id}`);
+}
+for (const id of [211, 287, 288, 2295]) assert.ok(homes.get(id)?.layout?.through, `lost second entrance in ${id}`);
+assert.equal(homes.get(193).doors.find(d => d.x < -1590)?.flats, '1-18');
+let mapped = 0;
+for (const p of homes.values()) {
+  if (!p.layout && !p.kim) continue;
+  for (const d of p.doors) {
+    // Sample the approach with the player's width, including the threshold.
+    for (let i = -4; i <= 10; i++) for (const w of [-0.45, 0, 0.45]) {
+      assert.ok(!other(p.id, d.x + d.nx * i * 0.3 + d.tx * w, d.z + d.nz * i * 0.3 + d.tz * w), `blocked porch in ${p.id}`);
+    }
+  }
+  if (!p.layout) continue;
+  mapped++;
+  const { count, through, side, end, flats } = p.layout, o = obb(p.ring || p.outer);
+  const nx = side * (end ? -o.ux : -o.uz), nz = side * (end ? -o.uz : o.ux);
+  assert.equal(p.cages.length, count, `stair count in ${p.id}`);
+  assert.equal(p.doors.length, count * (through ? 2 : 1), `entrance count in ${p.id}`);
+  assert.ok(!flats.length || flats.length === count);
+  for (let i = 0; i < count; i++) {
+    const pair = p.doors.filter(d => d.section === i);
+    const front = pair.filter(d => d.cv !== false);
+    assert.equal(front.length, 1, `missing stair for section ${i} in ${p.id}`);
+    if (through) assert.equal(pair.length, 2, `unpaired doors in ${p.id}`);
+    for (const d of pair) {
+      assert.ok((nx * d.nx + nz * d.nz) * (d === front[0] ? 1 : -1) > 0.6, `wrong facade in ${p.id}`);
+      assert.equal(d.flats, flats[i]);
+      if (d.flats) assert.match(d.flats, /^(?:\d+(?:-\d+)?|-)$/);
+    }
+  }
+}
+assert.ok(mapped >= 384, 'missing entrance layouts after city data change');
 // A 10 m slope across a one-storey building used to put its floor above the roof.
 const bank = { inner: [0, 0, 20, 0, 20, 20, 0, 20], yb: 0.8 };
 assert.equal(floorLevel(bank, 32.5, (x, z) => 30 + z / 2), 40.03);

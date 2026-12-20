@@ -1,6 +1,7 @@
 import { GB, box, polyA } from '../core/geometry.js';
 import { edgeN, hb, rnd, sh } from '../core/util.js';
 import { STATE } from '../core/state.js';
+import { lmBar } from '../landmarks/helpers.js';
 import { flatPlain } from './walls.js';
 import { wallSegment } from './roofs.js';
 import { WALL_T } from './warehouses.mjs';
@@ -144,7 +145,7 @@ function houseBody(plan, G, gb, b, fa, B, seed, panes) {
     polyA(B, [P(-W, 0.02, fy), P(W, 0.02, fy), P(W, -WALL_T, fy), P(-W, -WALL_T, fy)], STEP_C, 0, 1, 0);
     if (fy > 0.08) polyA(T, [P(-W, 0.021, 0), P(W, 0.021, 0), P(W, 0.021, fy), P(-W, 0.021, fy)], STEP_C, d.nx, 0, d.nz);
     const hx = d.x - d.tx * W - d.nx * WALL_T, hz = d.z - d.tz * W - d.nz * WALL_T;   // the hinge at the inner face
-    if (!d.gate && room) {
+    if (!plan.layout && !d.gate && room) {
       const leaf = (u, a, h, depth, lo, hi, c) => box(B, hx - d.nx * u + d.tx * a, hz - d.nz * u + d.tz * a, -d.nx, -d.nz, h, depth, fy + lo, fy + hi, c);
       leaf(0.47, 0.03, 0.45, 0.025, 0.01, d.ht - 0.02, LEAF);
       for (const [lo, hi] of [[0.15, 0.83], [0.98, d.ht - 0.15]]) {
@@ -153,18 +154,26 @@ function houseBody(plan, G, gb, b, fa, B, seed, panes) {
       }
       leaf(0.85, 0.03, 0.026, 0.079, 0.94, 1.04, BRASS);
     }
-    if (plan.block && !d.gate) box(T, d.x + d.nx * 0.6, d.z + d.nz * 0.6, d.tx, d.tz, W + 0.5, 0.6, top + 0.25, top + 0.4, hb('#9d9a93'));   // the canopy over an entrance of a block
+    if (plan.block && !plan.layout && !d.gate) box(T, d.x + d.nx * 0.6, d.z + d.nz * 0.6, d.tx, d.tz, W + 0.5, 0.6, top + 0.25, top + 0.4, hb('#9d9a93'));
     if (!LOOK) {
       // The plinth is level, the yard is not. Find the ground at the foot of
       // this entrance, then give the drawing and the walk the same rise and run.
-      const { out, rise, count } = stoop(d, fa);
-      steps.push({ d, out, rise });
+      const landing = plan.layout ? 0.94 : 0;
+      const { out, rise, count } = stoop(d, fa, landing);
+      steps.push({ d, out, rise, landing });
       if (!count) continue;
-      const dp = out / count, gbc = STATE.GBC;
+      const dp = (out - landing) / count, gbc = STATE.GBC;
       if (gbc) STATE.GBC = (x, y, z) => gbc(x, 1, z);   // treads can be below the plinth datum
+      if (landing && count >= 3) {
+        const s = W + 0.19, a = landing, b = out - dp / 2, end = fy - rise + rise / count;
+        lmBar(T, P(s, a, fy), P(s, a, fy + 0.9), 0.045, RAIL);
+        lmBar(T, P(s, b, end), P(s, b, end + 0.9), 0.045, RAIL);
+        lmBar(T, P(s, a, fy + 0.9), P(s, b, end + 0.9), 0.045, RAIL);
+      }
       for (let q = 0; q < count; q++) {
-        const dist = dp * (q + 0.5);
-        box(T, d.x + d.nx * dist, d.z + d.nz * dist, d.tx, d.tz, W + 0.25, dp / 2, fy - rise - 0.35, fy - rise * q / count, STEP_C);
+        const depth = q === 0 ? dp + landing : dp;
+        const dist = landing + dp * (q + 1) - depth / 2;
+        box(T, d.x + d.nx * dist, d.z + d.nz * dist, d.tx, d.tz, W + 0.25, depth / 2, fy - rise - 0.35, fy - rise * q / count, STEP_C);
       }
       STATE.GBC = gbc;
     }
@@ -244,12 +253,12 @@ function houseBody(plan, G, gb, b, fa, B, seed, panes) {
 }
 // a skirting board: a shade of the floor of its room (a board darker than the parquet)
 const skirt = r => r.trim ? sh(r.trim, 0.92) : sh(r.floor[1], 0.72);
-function stoop(d, floor) {
+function stoop(d, floor, landing) {
   const height = v => Math.max(0, floor - terrainH(d.x + d.nx * v, d.z + d.nz * v));
   // Re-sample after extending the steps on the downhill side. Keep the end
   // within the approach checked by the planner, even on a steep slope.
-  let out = 0;
-  for (let i = 0; i < 3; i++) out = Math.min(2.5, Math.max(0.28, Math.round(height(out) / 0.17) * 0.28));
+  let out = landing;
+  for (let i = 0; i < 3; i++) out = Math.min(2.5, landing + Math.max(0.28, Math.round(height(out) / 0.17) * 0.28));
   const rise = height(out);
   return { out, rise, count: rise < 0.08 ? 0 : Math.max(1, Math.round(rise / 0.17)) };
 }
