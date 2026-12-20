@@ -130,7 +130,7 @@ function skirt(sk, q, y, col, flip, F = null) {
 /* The slab stops at junctions like the kerb does: raised WH above the road, it would otherwise lie across the
    carriageway of every street that crosses, joins or runs alongside (a paved bar with skirts and end caps over the
    asphalt, city-wide). Its two edges are cut once all the carriageways are known (cutsOf: the same capsules as clipRuns,
-   the arcs of the rounded corners, the slabs laid before it), and where one edge is cut and the other free the piece
+   the arcs of the rounded corners), and where one edge is cut and the other free the piece
    narrows along the cut (slabPieces); the end caps face out of the piece, their skirts read as the corner kerb.
    Deferred into SLABS because a street laid early must still stop at a street laid after it. */
 const SLABS = [];
@@ -552,12 +552,13 @@ async function buildLines() {
      Every point of a slab edge carries s, where it lies along the line: i at the point i of p, in between as the edge
      runs (a ramp's point, a cut). At one s the two edges face each other across the slab, so a cross-section of it is
      the segment between their points at that s. */
-  // the laid slab tops, the cutters of the slabs laid after them: triangles [ax, az, bx, bz, cx, cz, li] in cells of OWC m
+  // The slab tops cut the vertical faces of their neighbours. A triangle stores the index of its piece in sides.
+  const sides = [];
   const OWC = 12, OWN = new Map(); let OT = new Float32Array(7 << 16), oN = 0, oSeen = new Int32Array(1 << 16), oStamp = 0, fSeen = new Int32Array(0), fStamp = 0;
-  function ownAdd(ax, az, bx, bz, cx, cz, li) {
-    if ((ax - bx) * (cz - az) - (cx - ax) * (bz - az) === 0) return;   // no area, nothing to cut with
+  function ownAdd(ax, az, bx, bz, cx, cz, piece) {
+    if (Math.abs((bx - ax) * (cz - az) - (cx - ax) * (bz - az)) < 1e-8) return;
     if ((oN + 1) * 7 > OT.length) { const g = new Float32Array(OT.length * 2); g.set(OT); OT = g; }
-    const id = oN++, k = id * 7; OT[k] = ax; OT[k + 1] = az; OT[k + 2] = bx; OT[k + 3] = bz; OT[k + 4] = cx; OT[k + 5] = cz; OT[k + 6] = li;
+    const id = oN++, k = id * 7; OT[k] = ax; OT[k + 1] = az; OT[k + 2] = bx; OT[k + 3] = bz; OT[k + 4] = cx; OT[k + 5] = cz; OT[k + 6] = piece;
     for (let i = Math.floor(Math.min(ax, bx, cx) / OWC); i <= Math.floor(Math.max(ax, bx, cx) / OWC); i++)
       for (let j = Math.floor(Math.min(az, bz, cz) / OWC); j <= Math.floor(Math.max(az, bz, cz) / OWC); j++) { const key = (i + 2000) * 4096 + (j + 2000); let l = OWN.get(key); if (!l) OWN.set(key, l = []); l.push(id); } }
   // the part of the segment (ax, az) + t (dx, dz), 0 ≤ t ≤ 1, inside the laid triangle id: [t0, t1], or null
@@ -570,19 +571,62 @@ async function buildLines() {
     return [t0, t1]; }
   /* the parts of the segment (ax, az) + t (dx, dz) along segment si of the line p of street li that no slab of li may
      cover, into out as [t0, t1, F]: the carriageways of the other streets (alongside ones too), a landmark's paved floor,
-     the asphalt of the rounded corners (F: the corner) and the slabs of other streets laid before this one (not the next
-     piece of the same street through a mitred joint) */
+     the asphalt of the rounded corners (F: the corner) */
   function cutsOf(li, p, si, ax, az, dx, dz, out) {
     for (const c of segZones(li, p, si)) { if (!zoneCuts(c, 's')) continue; const r = capInt(ax, az, dx, dz, c); if (r) out.push(r); }
     const L = Math.hypot(dx, dz), mx = ax + dx / 2, mz = az + dz / 2;
     if (FILS.length) { if (fSeen.length < FILS.length) fSeen = new Int32Array(FILS.length); fStamp++;
       FIL.near(mx, mz, L / 2 + 9, id => { if (fSeen[id] === fStamp) return; fSeen[id] = fStamp; const F = FILS[id]; for (const r of filInt(ax, az, dx, dz, F)) out.push([r[0], r[1], F]); }); }
-    if (oN) { oStamp++; if (oSeen.length < oN) { const g = new Int32Array(oN * 2); g.set(oSeen); oSeen = g; }
+    return out; }
+  function covered(piece, ax, az, dx, dz, out) {
+    const S = sides[piece].S;
+    oStamp++;
       for (let i = Math.floor(Math.min(ax, ax + dx) / OWC); i <= Math.floor(Math.max(ax, ax + dx) / OWC); i++)
         for (let j = Math.floor(Math.min(az, az + dz) / OWC); j <= Math.floor(Math.max(az, az + dz) / OWC); j++) { const l = OWN.get((i + 2000) * 4096 + (j + 2000)); if (!l) continue;
-          for (const id of l) { if (oSeen[id] === oStamp) continue; oSeen[id] = oStamp; const lj = OT[id * 7 + 6]; if (lj === li || MITER.has(li + ':' + lj) || separateLevels(sorted[li], sorted[lj])) continue;
-            const r = triInt(ax, az, dx, dz, id); if (r) out.push(r); } } }
-    return out; }
+          for (const id of l) { if (oSeen[id] === oStamp) continue; oSeen[id] = oStamp;
+            const other = OT[id * 7 + 6]; if (other === piece) continue;
+            const T = sides[other].S;
+            if (separateLevels(sorted[S.li], sorted[T.li])) continue;
+            const r = triInt(ax, az, dx, dz, id); if (!r) continue;
+            if (S.gbc !== T.gbc) {
+              const t = (r[0] + r[1]) / 2, x = ax + dx * t, z = az + dz * t;
+              if (Math.abs((S.gbc?.(x, 0, z) || 0) - (T.gbc?.(x, 0, z) || 0)) > 0.5) continue;
+            }
+            out.push(r);
+          }
+        }
+  }
+  // Paving is painted in world coordinates without writing depth. Trim both sides of a joint against the
+  // finished tops, or even a buried cap paints over the paving. Probe just outside so a shared edge counts too.
+  function exposedSkirt(piece, edge, col, flip) {
+    const iv = [], q = [], y = [], feet = [];
+    const flush = () => {
+      if (q.length >= 4) skirt(extra, q, y, col, flip, feet);
+      q.length = y.length = feet.length = 0;
+    };
+    for (let i = 1; i < edge.length; i++) {
+      const a = edge[i - 1], b = edge[i], dx = b.x - a.x, dz = b.z - a.z, len = Math.hypot(dx, dz);
+      if (len < 1e-5) continue;
+      const d = (flip ? -0.02 : 0.02) / len;
+      iv.length = 0;
+      covered(piece, a.x - dz * d, a.z + dx * d, dx, dz, iv);
+      const add = t => {
+        const x = a.x + dx * t, z = a.z + dz * t;
+        q.push(x, z); y.push(a.y + (b.y - a.y) * t); feet.push(footAt(x, z));
+      };
+      let t = 0;
+      if (iv.length) {
+        iv.sort((u, v) => u[0] - v[0]);
+        for (const [lo, hi] of iv) {
+          if (hi <= t) continue;
+          if ((lo - t) * len > 0.02) { if (!q.length) add(t); add(lo); }
+          flush(); t = hi;
+        }
+      }
+      if ((1 - t) * len > 0.02 || !iv.length) { if (!q.length) add(t); add(1); }
+    }
+    flush();
+  }
   // one edge of a slab ({x, z, y, si, s}), cut outside cutsOf: its runs, each point with the segment of p it lies on (i) and s
   function clipEdge(li, p, q) {
     const n = q.length, runs = [], iv = []; let cur = null;
@@ -629,7 +673,7 @@ async function buildLines() {
   /* The pieces of a slab, from the runs r0, r1 of its two edges q0, q1: a piece lies wherever at least one edge is free.
      Where the other edge is cut, that side follows the first cut across from the free edge, cross-section by
      cross-section: a slab ends along the edge of the carriageway that crosses it at any angle, round the arc of a
-     rounded corner, along the slab of the street it meets, and narrows beside a road that runs alongside it. The two
+     rounded corner, and narrows beside a road that runs alongside it. The two
      edges used to be cut each on its own and paired run by run; where the counts differed (a capsule grazing one edge, a
      fork) the slab was laid uncut with square ends on the runs of the centre line — a third of the slabs of the city,
      lying across the carriageways they met. */
@@ -1281,10 +1325,7 @@ async function buildLines() {
   STATE.GBC = null; zSeen = new Int32Array(ZR.s.length / 6);   // clipRuns (corners) needs it before the slabs
   corners();
   buildRoadSurf(groups[4]);   // the carriageways the skirt feet must meet (src/world/streets.js, footAt)
-  /* The slabs in the order of their streets: the main streets first, the longer line first among equals. Where two
-     slabs would overlap (the corner square of every junction, where the sidewalks of both streets reached up to the
-     other's kerb; two streets running side by side) the slab laid later is cut by the one laid before, so each piece of
-     pavement belongs to one slab: no doubled tops fighting in depth, no skirt of one standing through the other. */
+  // Meet both streets at the kerb. Cutting one top against a sampled edge of the other left triangular gaps.
   const order = SLABS.map((S, k) => { S.len = lenOf(S.p); return k; });
   order.sort((a, b) => (SLABS[a].pri || 0) - (SLABS[b].pri || 0) || sorted[SLABS[a].li].cls - sorted[SLABS[b].li].cls || SLABS[b].len - SLABS[a].len || a - b);
   for (const k of order) {   // the sidewalk slabs, cut at the junctions now that every carriageway is in ZR
@@ -1304,7 +1345,6 @@ async function buildLines() {
     { const a0 = S.v ? S.A[0] : S.off - S.hw, b0 = S.v ? S.B[0] : S.off + S.hw, fr = Math.abs(a0) < Math.abs(b0), q = fr ? q0 : q1, r = slabRamp(S.li, q);   // the ramps of the crossings on the road edge
       if (r !== q) { if (fr) q0 = r; else q1 = r; const Zs = zebrasOf(S.li, q); if (Zs) wH = rampWalk(Zs, Math.max(0.5, Math.abs(b0 - a0))); } }
     q0 = unfold(q0, p); q1 = unfold(q1, p); if (q0.length < 2 || q1.length < 2) continue;
-    const SC = sh(S.col, 0.72);
     for (const [A, B] of slabPieces(S.li, p, q0, q1, clipEdge(S.li, p, q0), clipEdge(S.li, p, q1))) {
       let ring = []; for (const q of A) ring.push(q.x, q.z); for (let j = B.length - 1; j >= 0; j--) ring.push(B[j].x, B[j].z);
       const ar = area2(ring); if (Math.abs(ar) < 2 * 1.5) continue;   // a scrap under 1.5 m² left between the cuts
@@ -1318,23 +1358,24 @@ async function buildLines() {
       const na = A.length, nb = B.length, v0 = topG.v; topG.ensure(na + nb);
       for (const q of A) topG.vert(q.x, q.y, q.z, 0, 1, 0, S.col); for (const q of B) topG.vert(q.x, q.y, q.z, 0, 1, 0, S.col);
       const tri = (a, b, c) => { topG.triUp(v0 + a, v0 + b, v0 + c); const P = j => j < na ? A[j] : B[j - na];
-        const u = P(a), v = P(b), w = P(c); ownAdd(u.x, u.z, v.x, v.z, w.x, w.z, S.li); };
+        const u = P(a), v = P(b), w = P(c); ownAdd(u.x, u.z, v.x, v.z, w.x, w.z, sides.length); };
       for (let i = 0, j = 0; i < na - 1 || j < nb - 1;)
         if (j === nb - 1 || i < na - 1 && A[i + 1].s <= B[j + 1].s) { tri(i, i + 1, na + j); i++; }
         else { tri(i, na + j + 1, na + j); j++; }
-      skirt(extra, A.flatMap(q => [q.x, q.z]), A.map(q => q.y), SC, true, A.map(q => footAt(q.x, q.z)));
-      skirt(extra, B.flatMap(q => [q.x, q.z]), B.map(q => q.y), SC, false, B.map(q => footAt(q.x, q.z)));
-      // the ends: a skirt across from edge to edge, facing out of the piece (none where the slab narrowed to a point)
-      const cap = (u, v, w) => {
-        // At the two joints under the twin tracks the slabs meet edge to edge.
-        // An internal cap shows through the paving in the colour pass.
-        if (S.E && u.s === v.s && (u.s === 0 || u.s === n - 1) && northWalkJoint(p[2 * u.s], p[2 * u.s + 1])) return;
-        let nx = -(v.z - u.z), nz = v.x - u.x; const l = Math.hypot(nx, nz); if (l < 0.02) return;
-        if (nx * (w.x - u.x) + nz * (w.z - u.z) > 0) { nx = -nx; nz = -nz; }
-        polyA(extra, [[u.x, footAt(u.x, u.z), u.z], [u.x, u.y, u.z], [v.x, v.y, v.z], [v.x, footAt(v.x, v.z), v.z]], SC, nx / l, 0, nz / l);
-      };
-      cap(A[0], B[0], A[Math.min(1, na - 1)]); cap(A[na - 1], B[nb - 1], A[Math.max(0, na - 2)]);
+      sides.push({ S, A, B, flip: ar > 0 });
       walkRing(ring, wH, sorted[S.li].latgales || sorted[S.li].junction ? S.gbc : null);
+    }
+  }
+  oSeen = new Int32Array(oN);
+  for (let i = 0; i < sides.length; i++) {
+    if (due()) await pause();
+    const { S, A, B, flip } = sides[i], col = sh(S.col, 0.72);
+    STATE.GBC = S.gbc;
+    exposedSkirt(i, A, col, flip);
+    exposedSkirt(i, B, col, !flip);
+    for (const [a, b] of [[B[0], A[0]], [A[A.length - 1], B[B.length - 1]]]) {
+      if (S.E && a.s === b.s && (a.s === 0 || a.s === S.p.length / 2 - 1) && northWalkJoint(S.p[2 * a.s], S.p[2 * a.s + 1])) continue;
+      if (Math.hypot(a.x - b.x, a.z - b.z) > 0.02) exposedSkirt(i, [a, b], col, flip);
     }
   }
   STATE.GBC = null;
