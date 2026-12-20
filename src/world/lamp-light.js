@@ -195,7 +195,10 @@ float lampVis( int li, vec2 dxz, float dy ) {   // dxz, dy: from the lamp to the
 `;
 THREE.ShaderChunk.lights_fragment_begin += `
 #if defined( RE_Direct ) && ! defined( NO_LAMPS )
-if ( uLampOn.x > 0.0 ) {
+#ifndef RECEIVE_STREET_LAMPS
+  #define RECEIVE_STREET_LAMPS true
+#endif
+if ( uLampOn.x > 0.0 && RECEIVE_STREET_LAMPS ) {
   vec3 lwP = cameraPosition - vViewPosition * mat3( viewMatrix );   // the point in the world
   vec3 lwN = inverseTransformDirection( geometryNormal, viewMatrix );   // and its normal
   vec2 lcg = ( lwP.xz - uLampGrid.xy ) * uLampGrid.z;

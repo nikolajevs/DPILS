@@ -7,7 +7,7 @@ import { CAGE_W, LANDING, h12 } from './houses.mjs';
 /* ---------- the rooms of a hollow house as the inside is drawn (src/buildings/house-draw.js) ----------
    The plan (src/buildings/houses.mjs) gives the rooms of each storey ({q: a rect of its frame o, f0, use, kd: what it is
    on each storey}), the stair cages and the bathrooms; here each becomes a region of its storey with what it is made of
-   (the wallpaper and the parquet of a living room or a bedroom, the oil paint and the linoleum of a kitchen, the tiles of
+   (the wallpaper and the parquet of a living room or a bedroom, the tiled splashback and mosaic of a kitchen, the tiles of
    a bathroom, the paint and the quarry tiles of a cage, the paint of an office), its ceiling lamp and its light:
    the window it is seen by from the street — the share of the sky it lets in,
    and at night whether the lamp is on, by the same hash the facade lights that pane with (materials.js facades,

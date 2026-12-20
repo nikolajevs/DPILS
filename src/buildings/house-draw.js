@@ -7,7 +7,7 @@ import { WALL_T } from './warehouses.mjs';
 import { houseBarriers, houseOpen } from './houses.mjs';
 import { floorAdd } from './wh-floor.js';
 import { SURF, roomsOf, setRoom } from './house-rooms.js';
-import { windowMaterial, windowPane } from './house-windows.js';
+import { windowDepth, windowMaterial, windowPane } from './house-windows.js';
 import { interiorMaterial } from '../render/materials.js';
 import { TERR, terrainH } from '../world/terrain.js';
 
@@ -26,7 +26,7 @@ import { TERR, terrainH } from '../world/terrain.js';
    and frees it past DROP, so the memory holds a few dozen homes, not thousands. */
 const CELL = 100, NEAR = 150, BUILD = 200, DROP = 300;
 const CELLS = new Map(), LIST = [];
-let LOOK = false, SCENE = null, MAT = null, GLASS = null;
+let LOOK = false, SCENE = null, MAT = null, GLASS = null, GLASS_DEPTH = null;
 const SINK = { v: 0, ensure() {}, vert() { return 0; }, tri() {}, triUp() {}, triDown() {} };
 function cellOf(x, z) { const i = Math.floor(x / CELL), j = Math.floor(z / CELL), k = (i + 1000) * 4096 + j + 1000; let c = CELLS.get(k); if (!c) { CELLS.set(k, c = { x0: i * CELL, z0: j * CELL, fns: [], m: null }); LIST.push(c); } return c; }
 
@@ -261,13 +261,19 @@ function lateInside(x, z, draw, gb = null) { draw.gbc = gb == null ? null : gbcO
    interiorMaterial). A speck of it is in the scene from the load on, so its programs (the shadow's too) are compiled with
    the city's (src/render/programs.js compiles what is visible), not at the first cell. */
 function finishInteriors(scene) {
-  SCENE = scene; MAT = interiorMaterial(); GLASS = windowMaterial();
+  SCENE = scene; MAT = interiorMaterial(); GLASS = windowMaterial(); GLASS_DEPTH = windowDepth();
   const B = new GB(false, true), gbc = STATE.GBC; STATE.GBC = null; setRoom(B, null);
   polyA(B, [[0, -400, 0], [0.001, -400, 0], [0, -400, 0.001]], WHITE, 0, 1, 0); STATE.GBC = gbc;
   const m = B.mesh(MAT); m.frustumCulled = false; m.castShadow = true; m.userData.noProbe = true; scene.add(m);
   const sample = new GB(true, true);
   polyA(sample, [[0, -400, 0], [0.001, -400, 0], [0, -400, 0.001]], WHITE, 0, 1, 0);
-  const pane = sample.mesh(GLASS); pane.frustumCulled = false; m.add(pane);
+  const pane = addPanes(m, sample); pane.frustumCulled = false;
+}
+// One transparent draw per cell. Only the frame writes depth to the shadow map.
+function addPanes(parent, panes) {
+  const glass = panes.mesh(GLASS);
+  if (glass) { glass.userData.noProbe = true; glass.castShadow = true; glass.customDepthMaterial = GLASS_DEPTH; parent.add(glass); }
+  return glass;
 }
 /* A cell's mesh casts shadows: the sun comes into a room through its windows only (the facade facing the sun is not in
    the map: a facade shows its outer face only), the walls, the slabs and the partitions keep it out. */
@@ -275,9 +281,7 @@ function buildCell(c) {
   const B = new GB(false, true), panes = new GB(true, true), gbc = STATE.GBC; LOOK = true;
   try { for (const f of c.fns) { STATE.GBC = f.gbc || null; setRoom(B, null); f(B, panes); } } finally { LOOK = false; STATE.GBC = gbc; }
   const m = B.mesh(MAT); if (!m) return; m.castShadow = true; m.receiveShadow = true; m.userData.noProbe = true; m.visible = false; SCENE.add(m); c.m = m;
-  // A single transparent draw per cell. It follows the opaque mesh's visibility and never casts shadows.
-  const glass = panes.mesh(GLASS);
-  if (glass) { glass.userData.noProbe = true; m.add(glass); }
+  addPanes(m, panes);
 }
 // the cells within NEAR of the eye (x, z; y its height over the ground) are drawn; within BUILD built (one a call, but
 // all at once within NEAR: a window never shows a house empty), past DROP freed

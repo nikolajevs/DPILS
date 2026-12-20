@@ -27,22 +27,24 @@ function windowPane(b, plan, w, room) {
   b.tri(a, c, e); b.tri(a, e, f);
 }
 
-const VARYINGS = `
+const PANE = `
 varying vec4 vPane;
-varying vec3 vGlassP, vInward, vFrame, vAtlas;
+varying vec3 vAtlas;
+`;
+const VARYINGS = `
+varying vec3 vGlassP, vInward, vFrame;
 varying vec4 vBulb;
 `;
-const GLASS = `
+// The same frame clips the light in the sun shadow map. Transparent glass never casts a shadow.
+const FRAME = `
 uniform sampler2D uMask;
-uniform float uNight;
-vec4 insidePane() {
+float sash(float fw, out float rim) {
   vec2 p = vPane.xy, halfSize = vPane.zw, gap = halfSize - abs(p);
-  vec2 uv = 0.5 + 0.5 * p / halfSize;
-  float edge = min(gap.x, gap.y), fw = max(0.0005, max(length(dFdx(p)), length(dFdy(p))));
+  float edge = min(gap.x, gap.y);
   float cell = floor(vAtlas.x + 0.5);
   vec2 at = vec2(mod(cell, 4.0), floor(cell / 4.0) - 1.0) + vAtlas.yz / 256.0;
   at = vec2(at.x * 0.25, 1.0 - at.y / ${ATLAS_ROWS}.0);
-  float mask = texture2D(uMask, at).g;
+  float mask = textureLod(uMask, at, max(0.0, log2(fw * 70.0))).g;
   if (cell < 3.5) {
     // Match seriesAtlas: 55 mm rails, transom at 70%, door glass in one piece.
     if (cell < 0.5) edge = min(edge, abs(mod(p.y + halfSize.y + 1.8 + 0.434, 0.933) - 0.4665) - 0.032);
@@ -56,7 +58,17 @@ vec4 insidePane() {
   float bevel = cell < 3.5 ? 0.054 : 0.033;
   float rail = max(1.0 - smoothstep(0.34, 0.66, mask), 1.0 - smoothstep(bevel - fw, bevel + fw, min(gap.x, gap.y)));
   if (cell < 3.5) rail = max(rail, 1.0 - smoothstep(-fw, fw, edge));
-  float rim = min(edge, min(gap.x, gap.y) - bevel);
+  rim = min(edge, min(gap.x, gap.y) - bevel);
+  return rail;
+}
+`;
+const GLASS = `
+uniform float uNight;
+vec4 insidePane() {
+  vec2 p = vPane.xy, halfSize = vPane.zw;
+  vec2 uv = 0.5 + 0.5 * p / halfSize;
+  float fw = max(0.0005, max(length(dFdx(p)), length(dFdy(p)))), rim;
+  float rail = sash(fw, rim);
   float seal = (1.0 - smoothstep(0.006 - fw, 0.01 + fw, rim)) * (1.0 - rail);
   float lit = vBulb.w, day = 1.0 - uNight;
   vec3 frame = vFrame * (vec3(0.018) + day * vec3(0.38, 0.41, 0.45) + lit * vec3(0.22, 0.15, 0.085));
@@ -73,9 +85,9 @@ vec4 insidePane() {
   vec3 toLamp = vBulb.xyz - vGlassP;
   float spot = length(toLamp - reflect(-V, N) * length(toLamp));
   float lamp = lit * (1.0 - smoothstep(0.06, 0.22, spot) + 0.1 / (0.25 + spot * spot));
-  vec3 glass = vec3(0.17, 0.28, 0.35) * (0.065 + day * (0.55 + uv.y * 0.6 + glint * 0.8));
+  vec3 glass = vec3(0.18, 0.29, 0.37) * (0.065 + day * (0.55 + uv.y * 0.6 + glint * 1.05));
   glass += vec3(1.0, 0.73, 0.41) * (0.04 * lit + lamp);
-  float opacity = 0.105 + 0.26 * grazing * grazing + 0.12 * dust + 0.09 * glint + 0.19 * lamp;
+  float opacity = 0.13 + 0.29 * grazing * grazing + 0.12 * dust + 0.12 * glint + 0.19 * lamp;
   for (int i = 0; i < uBrkN; i++) {
     vec4 hit = uBrk[i];
     vec3 delta = hit.xyz - vGlassP;
@@ -89,29 +101,40 @@ vec4 insidePane() {
     opacity = (opacity + 0.28 * damage.y) * (1.0 - damage.x);
     break;
   }
-  return mix(vec4(glass, opacity), vec4(frame, 1.0), rail) * (1.0 - 0.72 * seal) + vec4(0.0, 0.0, 0.0, 0.78 * seal);
+  return mix(mix(vec4(glass, opacity), vec4(frame, 1.0), rail), vec4(frame * 0.08, 0.9), seal);
 }
 `;
+function frameShader(s) {
+  s.uniforms.uMask = { value: STATE.facMask };
+  s.vertexShader = PANE + 'attribute vec2 aUv; attribute vec3 aInfo;\n' +
+    s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvPane = vec4(aUv, abs(aUv)); vAtlas = aInfo;');
+  s.fragmentShader = PANE + FRAME + s.fragmentShader;
+}
+function windowDepth() {
+  return hook(new THREE.MeshDepthMaterial(), 'inside-window-depth', s => {
+    frameShader(s);
+    s.fragmentShader = s.fragmentShader.replace('#include <alphatest_fragment>', 'float rim; if (sash(0.001, rim) < 0.5) discard;');
+  });
+}
 function windowMaterial() {
   const mat = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false });
   return hook(mat, 'inside-window', s => {
-    Object.assign(s.uniforms, BRK, { uMask: { value: STATE.facMask }, uLit: U.lit, uNight: U.night });
+    frameShader(s);
+    Object.assign(s.uniforms, BRK, { uLit: U.lit, uNight: U.night });
     s.vertexShader = VARYINGS + `
-      attribute vec2 aUv;
-      attribute vec3 aTint, aInfo, aLamp;
+      attribute vec3 aTint, aLamp;
       attribute vec4 aRm, aRm2;
       uniform float uNight, uLit;
     ` + s.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
       vGlassP = terrWorld.xyz;
-      vPane = vec4(aUv, abs(aUv));
       vInward = normal;
       vFrame = pow(aTint, vec3(2.2));
-      vAtlas = aInfo;
-      vBulb = vec4(aLamp, uNight * smoothstep(1.0 - uLit, 1.025 - uLit, aRm.z / 255.0));
-      vBulb.y += 1.5 + 0.2 * floor(aRm2.w / 16.0);`);
-    s.fragmentShader = VARYINGS + SAMPLE_GLSL + WEAR_GLSL + FRACTURE_GLSL + GLASS +
-      s.fragmentShader.replace('#include <color_fragment>', 'diffuseColor = insidePane();');
+      float height = floor(aRm2.w / 16.0); // evenly lit halls have no pendant to reflect
+      vBulb = vec4(aLamp, step(1.0, height) * uNight * smoothstep(1.0 - uLit, 1.025 - uLit, aRm.z / 255.0));
+      vBulb.y += 1.5 + 0.2 * height;`);
+    s.fragmentShader = VARYINGS + SAMPLE_GLSL + WEAR_GLSL + FRACTURE_GLSL +
+      s.fragmentShader.replace('#include <common>', GLASS + '#include <common>').replace('#include <color_fragment>', 'diffuseColor = insidePane();');
   });
 }
 
-export { windowMaterial, windowPane };
+export { windowDepth, windowMaterial, windowPane };

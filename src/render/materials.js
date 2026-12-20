@@ -486,15 +486,17 @@ function groundMaterial(tex, scale, amt, key, extra = '') {   // extra: GLSL tha
 /* The insides of the homes near the eye (src/buildings/house-draw.js, its builder carries aLamp, aRm, aRm2: see
    src/core/geometry.js GB). Each surface is drawn in the colour of its room and patterned here, in metres of the room
    (a floor in the axes of its walls, a wall along it and up from the floor of its storey), the detail fading out as a
-   pixel grows: wallpaper (stripes, lozenges, small flowers, a damask), oil paint to 1.5 m with a dark line and whitewash
-   over it, glazed tiles (to 1.6 m in a bathroom, a splashback whole), parquet (herringbone, boards, squares), linoleum,
-   floor tiles, the small quarry tiles of the stair landings, terrazzo steps, a quilted leatherette door.
+   pixel grows: wallpaper over panelling, cornices and ceiling roses, glazed tiles, parquet (herringbone, boards,
+   squares), linoleum, tiled kitchen floors, the small quarry tiles of the stair landings and terrazzo steps.
    The light: the sky reaches a room through its windows only — its share falls off from the wall of the windows into the
    room (a room without one keeps a little, from its doorways); the sun comes in through the windows by the shadow map
    (the insides cast shadows). At night the lamp of a room is on as the facade lights its pane (the same hash of the
    window's cell, against the share of lit windows uLit: from the street the room behind an open window is the lit or
    the dark pane farther off), and lights the room from its place under the ceiling, the shades of the fixtures glowing. */
 const INSIDE_GLSL = `
+// The street lamp visibility grid only resolves a facade to the nearest metre. Keep that
+// lighting on the outdoor/warehouse geometry, use each room's own fixture behind the wall.
+#define RECEIVE_STREET_LAMPS (iOut > 0.5)
 float iNear(float size, float fw) { return 1.0 - smoothstep(size * 0.25, size * 0.7, fw); }
 // a joint of half width w every unit of x (fw: a pixel in the same units), fading out when a pixel spans the joint
 float iJoint(float x, float w, float fw) { float d = abs(fract(x + 0.5) - 0.5); return (1.0 - smoothstep(w - fw * 0.5, w + fw * 0.5, d)) * (1.0 - smoothstep(w * 2.0, w * 6.0, fw)); }
@@ -550,7 +552,8 @@ vec3 iWood(vec3 c, float id, float u, float v, float len, float width, float fw,
   vec2 q = vec2(u * len, v * width);
   float grain = wvn(q * vec2(4.0, 52.0) + id) + 0.45 * wvn(q * vec2(11.0, 153.0) + id * 3.0);
   float d = min(min(u, 1.0 - u) * len, min(v, 1.0 - v) * width);
-  vec3 wood = c * mix(1.0, shade, iNear(width, fw));
+  // Keep the board colours legible across the room after the fine grain has faded.
+  vec3 wood = c * mix(1.0, shade, iNear(2.0 * width, fw));
   return wood * (1.0 + (grain - 0.725) * 0.27 * iNear(0.045, fw)) * (1.0 - 0.46 * iLine(d, 0.0015, fw));
 }
 vec3 insideSurf(vec3 c, float s, float sd, float style, vec2 p, float hy, float fw, inout float rough) {

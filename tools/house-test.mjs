@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { loadBuildingPlans } from '../server/world.mjs';
 import { SegGrid } from '../src/core/seg-grid.mjs';
-import { CAGE_W, houseBarriers, houseOpen } from '../src/buildings/houses.mjs';
+import { CAGE_W, WIN, houseBarriers, houseOpen } from '../src/buildings/houses.mjs';
 import { floorLevel, hallWalls, pip } from '../src/buildings/warehouses.mjs';
 
 // At a grid boundary near() can return the same wall twice. A correction at a
@@ -19,7 +19,7 @@ assert.ok(homes.size > 6000);
 // A 10 m slope across a one-storey building used to put its floor above the roof.
 const bank = { inner: [0, 0, 20, 0, 20, 20, 0, 20], yb: 0.8 };
 assert.equal(floorLevel(bank, 32.5, (x, z) => 30 + z / 2), 40.03);
-let doors = 0, openings = 0, flights = 0;
+let doors = 0, openings = 0, flights = 0, windows = 0;
 for (const p of homes.values()) {
   const walls = new SegGrid(6), top = [], bottom = [];
   function segment(x0, z0, x1, z1, radius, hi, lo) {
@@ -36,6 +36,20 @@ for (const p of homes.values()) {
     return clear;
   }
   const wh = houseOpen(p, 0, -p.yb);
+  // An inside pane uses the real opening and either a sash count or the exact facade mask.
+  // In particular, keep the metadata when joining the wings of a standard block.
+  for (const w of p.wins) {
+    assert.ok(w.s1 > w.s0 && w.y1 > w.y0, `degenerate window in ${p.id}`);
+    if (p.ser) {
+      assert.ok([0, 1, 2, 3].includes(w.panes), `no window divisions in ${p.id}`);
+      if (!w.panes) assert.equal(w.cw, 15, 'continuous glass belongs to a stairwell');
+    } else {
+      const rect = WIN[p.arow]?.[w.col];
+      assert.ok(rect, `no facade glass for a window in ${p.id}`);
+      assert.ok(Math.abs((w.y1 - w.y0) / p.fh - (rect[3] - rect[1]) / 256) < 1e-6);
+    }
+    windows++;
+  }
   assert.ok(p.doors.length, `house ${p.id} has no entrance`);
   assert.ok(p.block || p.rooms.length <= 2, `too many rooms in home ${p.id}`);
   assert.ok(p.furn.every(f => (p.indus || p.shop) && f.y0 === 0 && f.kind === 7), `furniture in ${p.id}`);
@@ -75,4 +89,4 @@ for (const p of homes.values()) {
     flights++;
   }
 }
-console.log(`houses: ${homes.size} plans, ${doors} entrances, ${openings} internal doors, ${flights} flights OK`);
+console.log(`houses: ${homes.size} plans, ${windows} windows, ${doors} entrances, ${openings} internal doors, ${flights} flights OK`);
