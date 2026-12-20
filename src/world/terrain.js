@@ -698,7 +698,13 @@ void main() {
   vec3 col = mix(uSkyHor, uSkyTop, 1.0 - exp(-y * 3.4));
   float glow = pow(s, 6.0) * 0.5 + pow(s, 48.0) * 0.6;
   col += uSkyGlow * (glow * (0.3 + 0.7 * exp(-y * 5.0)));
-  col += uSunDisc * smoothstep(0.99990, 0.99996, s);
+  // A distinct limb and a much wider aureole. Use angular distance on the unit sphere so the edge is
+  // antialiased at every field of view, including the scope. uSunDisc is zero in the environment cube.
+  float r = length(d - uSunDir);
+  float aa = max(0.0004, 0.6 * fwidth(r));
+  float disc = 1.0 - smoothstep(0.009 - aa, 0.009 + aa, r);
+  float halo = 0.07 / (1.0 + 520.0 * r * r);
+  col += uSunDisc * (disc + halo);
   if (uStars > 0.0) {
     vec3 q = d * 380.0, c = floor(q), f = fract(q) - 0.5; float h = h21(c.xy + c.z * 37.7);
     col += vec3(0.85, 0.92, 1.0) * (step(0.9972, h) * smoothstep(0.4, 0.0, length(f)) * (0.3 + 2.5 * fract(h * 917.3)) * uStars * smoothstep(0.02, 0.3, d.y));
@@ -711,6 +717,7 @@ void main() {
       float occ = cloud(p + sd) * 0.6 + cloud(p + sd * 2.2) * 0.4;
       vec3 cc = mix(uCloudDark, uCloudLit, exp(-occ * 1.6) * (1.0 - 0.35 * dn));
       cc += uSkyGlow * (pow(s, 10.0) * (1.0 - dn) * 0.8);
+      cc += uSunDisc * ((1.0 - dn) * (halo + 0.016 * pow(s, 24.0)));   // bright sunward fringe through thin cloud
       cc = mix(col, cc, smoothstep(0.0, 0.26, d.y));       // distant clouds sink into the haze
       col = mix(col, cc, dn);
     }

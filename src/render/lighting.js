@@ -23,9 +23,9 @@ import { IGPU, MEM, TOUCH } from './device.js';
    lit windows, the landmarks and the water (U.night), probe = which city cubes the reflections take (0 day, 1 evening,
    2 night; between — a mix of the two, src/render/cityprobe.js). The tools can also select a fixed time. */
 const TIMES = [
-  { name: 'день', dir: [-0.55, 0.62, 0.56], top: '#1f5fbf', hor: '#b9d0e6', glow: [0.9, 0.78, 0.55], gnd: '#737868', sun: '#fff0dc', sunI: 2.7, disc: 60, hemi: 0.08, exp: 0.8,
-    lit: 0, cover: 0.42, cloudLit: [1.35, 1.3, 1.22], cloudDark: [0.36, 0.43, 0.56], stars: 0, haze: 1 / 9000, thresh: 2.6, bloom: 0.45, rays: 0.12, lamps: 0, nt: 0, probe: 0 },
-  { name: 'вечер', dir: [-0.9, 0.17, -0.4], top: '#2f5596', hor: '#e2b189', glow: [1.7, 0.72, 0.26], gnd: '#6a6052', sun: '#ffab63', sunI: 2.5, disc: 50, hemi: 0.1, exp: 0.95,
+  { name: 'день', dir: [-0.55, 0.62, 0.56], top: '#1f5fbf', hor: '#b9d0e6', glow: [0.9, 0.78, 0.55], gnd: '#737868', sun: '#ffeacb', sunI: 2.75, disc: 60, hemi: 0.19, exp: 0.8,
+    lit: 0, cover: 0.42, cloudLit: [1.35, 1.3, 1.22], cloudDark: [0.36, 0.43, 0.56], stars: 0, haze: 1 / 9000, thresh: 2.6, bloom: 0.45, rays: 0.23, lamps: 0, nt: 0, probe: 0 },
+  { name: 'вечер', dir: [-0.9, 0.17, -0.4], top: '#2f5596', hor: '#e2b189', glow: [1.7, 0.72, 0.26], gnd: '#6a6052', sun: '#ffaf68', sunI: 2.5, disc: 50, hemi: 0.16, exp: 0.95,
     lit: 0.3, cover: 0.5, cloudLit: [1.5, 0.9, 0.55], cloudDark: [0.3, 0.3, 0.42], stars: 0, haze: 1 / 5500, thresh: 2.0, bloom: 0.6, rays: 0.6, lamps: 0.55, nt: 0.8, probe: 1 },
   { name: 'ночь', dir: [0.45, 0.7, -0.4], top: '#03060d', hor: '#111927', glow: [0.1, 0.12, 0.18], gnd: '#0b0f17', sun: '#8ea6f2', sunI: 0.34, disc: 3, hemi: 0.05, exp: 1.25,
     lit: 0.5, cover: 0.38, cloudLit: [0.1, 0.115, 0.15], cloudDark: [0.02, 0.025, 0.035], stars: 1, haze: 1 / 5000, thresh: 1.1, bloom: 0.9, rays: 0.1, lamps: 1, nt: 1, probe: 2 }
@@ -46,7 +46,7 @@ const BLUE = { name: 'сумерки', top: '#0a1530', hor: '#2e3b58', glow: [0,
   lit: 0.48, cover: 0.42, cloudLit: [0.14, 0.12, 0.16], cloudDark: [0.045, 0.05, 0.075], stars: 0.2, haze: 1 / 5000, thresh: 1.3, bloom: 0.85, rays: 0, lamps: 1, nt: 1, probe: 1.75 };
 const DAWN = { name: 'рассвет', top: '#2c4a86', hor: '#e6a296', glow: [1.8, 0.8, 0.5], gnd: '#4f4a48', sun: '#ff9a70', sunI: 1.8, disc: 40, hemi: 0.09, exp: 1.05,
   lit: 0.3, cover: 0.45, cloudLit: [1.55, 0.85, 0.75], cloudDark: [0.27, 0.25, 0.36], stars: 0, haze: 1 / 4200, thresh: 1.8, bloom: 0.7, rays: 0.65, lamps: 0.8, nt: 0.85, probe: 1.3 };
-const MORN = { name: 'утро', top: '#2a59a8', hor: '#d6c4b4', glow: [1.3, 0.92, 0.6], gnd: '#6b695e', sun: '#ffd6a8', sunI: 2.5, disc: 55, hemi: 0.09, exp: 0.88,
+const MORN = { name: 'утро', top: '#2a59a8', hor: '#d6c4b4', glow: [1.3, 0.92, 0.6], gnd: '#6b695e', sun: '#ffcf9c', sunI: 2.5, disc: 55, hemi: 0.17, exp: 0.88,
   lit: 0.05, cover: 0.42, cloudLit: [1.45, 1.15, 0.95], cloudDark: [0.33, 0.36, 0.48], stars: 0, haze: 1 / 6000, thresh: 2.3, bloom: 0.55, rays: 0.4, lamps: 0, nt: 0.25, probe: 0.5 };
 const DEG = Math.PI / 180, LAT = 55.87 * DEG, DECL = 10 * DEG, MOON_DECL = 8 * DEG, BLUE_E = -7;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -90,6 +90,10 @@ function apply(force) {
   scene.fog.color.copy(T.c.hor); scene.fog.near = T.haze; U.fogGlow.value.fromArray(T.glow);
   sun.color.copy(T.c.sun); sun.intensity = T.sunI * Math.PI; U.sunCol.value.copy(T.c.sun).multiplyScalar(T.sunI);   // ×π: the old scale of light
   sun.position.copy(LIGHTDIR).multiplyScalar(1000);
+  // Cool skylight on upward faces, a little warm pavement bounce in the shade. Keep the moon's neutral fill.
+  const day = sstep(0.35, 2.0, T.sunI);
+  hemi.color.setRGB(1 - 0.36 * day, 1 - 0.18 * day, 1);
+  hemi.groundColor.setRGB(4 / 15 + 0.13 * day, 4 / 15 + 0.06 * day, 4 / 15);
   hemi.intensity = T.hemi * Math.PI;
   renderer.toneMappingExposure = T.exp;
   U.lit.value = T.lit;
