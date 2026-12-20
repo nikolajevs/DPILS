@@ -58,13 +58,14 @@ float sunContact(vec3 p, vec3 n) {
   float jitter = ign(gl_FragCoord.xy + 7.0), hit = 0.0;
   for (int i = 0; i < 8; i++) {
     float t = (float(i) + jitter) / 8.0;
-    vec3 q = p + light * (0.02 + 0.52 * t * t);
+    vec3 q = p + light * (0.02 + 0.54 * t * t);
     if (q.z <= uProj.x) break;
     vec2 uv = q.xy / (q.z * uProj.zw) * 0.5 + 0.5;
     if (any(greaterThan(abs(uv - 0.5), vec2(0.5)))) break;
     vec3 delta = posT(uv) - q;
     if (delta.z < -0.005 && dot(n, delta) > 0.004) {
-      hit = max(hit, (1.0 - t * t) * (1.0 - smoothstep(0.12, 0.55, -delta.z)));
+      // The visible face of a planter can be its whole width in front of the point touched by the ray.
+      hit = max(hit, (1.0 - t * t * t) * (1.0 - smoothstep(0.46, 1.15, -delta.z)));
     }
   }
   return hit * uSunContact * smoothstep(0.02, 0.18, facing) * (1.0 - smoothstep(10.0, 26.0, p.z));
@@ -125,7 +126,7 @@ void main() {
     contact = max(0.0, 1.0 - sumC * 6.5 / (8.0 * Rc * Rc * Rc * Rc * Rc * Rc));
     if (badF(contact) || !(contact >= 0.0)) contact = 1.0;
   }
-  contact *= 1.0 - 0.70 * sunContact(P, n);
+  contact *= 1.0 - 0.88 * sunContact(P, n);
   gl_FragColor = vec4(ao, P.z, contact, 1.0);
 }`;
 /* The AO is noisy by design: a dozen taps a pixel, their spiral turned anew from pixel to pixel. The 3×3 of the final
@@ -266,11 +267,12 @@ const DOWN_FRAG = `uniform sampler2D tSrc; uniform vec2 uPx; varying vec2 vUv;
 void main() { gl_FragColor = vec4((texture2D(tSrc, vUv + uPx * vec2(-1.0, -1.0)).rgb + texture2D(tSrc, vUv + uPx * vec2(1.0, -1.0)).rgb + texture2D(tSrc, vUv + uPx * vec2(-1.0, 1.0)).rgb + texture2D(tSrc, vUv + uPx).rgb) * 0.25, 1.0); }`;
 /* Single scattering in the air between the eye and the first visible surface. The near sun cascade already
    covers the first 90 m of the view, even on foot. Its projection is orthographic, so we transform the eye
-   and one unit of the view ray once, then just step along that line in the atlas. Uniform steps in d/(d+48)
+   and one unit of the view ray once, then just step along that line in the atlas. Uniform steps in d/(d+30)
    spend more samples near the eye and give distant air less weight. The jitter stays still across frames. */
 const RAY_GLSL = `
+const float AIR_SCALE = 30.0;
 vec3 viewRay(vec2 uv) { return vec3((uv * 2.0 - 1.0) * uProj.zw, -1.0); }
-float airPath(float d) { d = min(d, 78.0); return d / (d + 48.0); }`;
+float airPath(float d) { d = min(d, 78.0); return d / (d + AIR_SCALE); }`;
 const RAY_FRAG = `${DEPTH_GLSL}
 ${RAY_GLSL}
 uniform highp sampler2DShadow tSun;
@@ -284,7 +286,7 @@ void main() {
   float lit = 0.0;
   for (int i = 0; i < 32; i++) {
     float t = (float(i) + jitter) * (path / 32.0);
-    vec3 p = eye + dir * (48.0 * t / (1.0 - t));
+    vec3 p = eye + dir * (AIR_SCALE * t / (1.0 - t));
     lit += texture(tSun, p);
   }
   gl_FragColor = vec4(lit / 32.0, path, 0.0, 1.0);
@@ -293,7 +295,7 @@ const FINAL_FRAG = `${DEPTH_GLSL}
 ${RAY_GLSL}
 uniform sampler2D tScene; uniform sampler2D tAO; uniform sampler2D tSSR; uniform sampler2D tB1; uniform sampler2D tB2; uniform sampler2D tB3;
 uniform vec2 uAoPx; uniform vec2 uSsrPx; uniform float uExposure; uniform float uBloom; uniform float uAo; uniform float uContact; uniform float uSsr; uniform float uSeed; uniform float uCarSpeed;
-uniform sampler2D tRays; uniform vec3 uLightView; uniform vec3 uRayC; uniform float uRayMode;
+uniform sampler2D tRays; uniform vec3 uLightView; uniform vec3 uRayC; uniform int uRayMode;
 varying vec2 vUv;
 vec3 fit(vec3 v) { vec3 a = v * (v + 0.0245786) - 0.000090537; vec3 b = v * (0.983729 * v + 0.4329510) + 0.238081; return a / b; }
 vec3 aces(vec3 c) {
@@ -368,14 +370,14 @@ void main() {
     col += m * uExposure;   // read from the scene before its exposure, as the scene itself above
   }
   if (uBloom > 0.0) col += (texture2D(tB1, vUv).rgb * 0.45 + texture2D(tB2, vUv).rgb * 0.33 + texture2D(tB3, vUv).rgb * 0.22) * uBloom;
-  if (uRayMode > 0.0) {
+  if (uRayMode != 0) {
     vec3 ray = viewRay(vUv);
     float mu = clamp(dot(normalize(ray), uLightView), 0.0, 1.0);
-    float phase = smoothstep(0.15, 0.8, mu) * (0.10 + 0.90 / (1.0 + 26.0 * (1.0 - mu)));
+    float phase = smoothstep(0.15, 0.8, mu) * (0.15 + 0.85 / (1.0 + 19.0 * (1.0 - mu)));
     float path = airPath(zAt(vUv) * length(ray));
-    float lit = uRayMode > 1.0 ? rayLight(path) : skyLight();
+    float lit = uRayMode == 2 ? rayLight(path) : skyLight();
     // Make individual shafts visible through small gaps without lifting the whole sunlit street.
-    float scattered = lit * (1.0 + 1.35 * (1.0 - lit) * (1.0 - lit));
+    float scattered = lit * (1.0 + 1.95 * (1.0 - lit) * (1.0 - lit));
     col += uRayC * (phase * path * scattered);
   }
   col = aces(col);
@@ -476,7 +478,7 @@ function renderFrame() {
   if (strength * sun.intensity > 0.001) {
     const alt = camera.position.y - terrainH(camera.position.x, camera.position.z);
     const haze = 1 / (1 + 0.06 * Math.max(0, alt - 3));
-    u.uRayC.value.copy(U.sunCol.value).multiplyScalar(strength * 0.39 * haze);
+    u.uRayC.value.copy(U.sunCol.value).multiplyScalar(strength * 0.335 * haze);
     if (q.shadow && sun.shadow.map?.depthTexture) {
       const r = matRays.uniforms;
       r.tSun.value = sun.shadow.map.depthTexture; r.tDepth.value = PP.rt.depthTexture;
@@ -538,7 +540,7 @@ function updateSun() {
   const step = far * 0.02;
   const key = Math.round(camera.position.x / step) + ',' + Math.round(camera.position.z / step) + ',' +
     Math.round(camera.rotation.y / 0.05) + ',' + Math.round(camera.rotation.x / 0.08) + ',' +
-    Math.round(camera.fov) + ',' + Math.round(camera.near * 20) + ',' + Math.round(camera.far / 200) + ',' +
+    Math.round(camera.fov) + ',' + camera.aspect + ',' + Math.round(camera.near * 20) + ',' + Math.round(camera.far / 200) + ',' +
     far + ',' + timeI + ',' + GFX.shadow;
   if (key !== shadowKey || STATE.shadowDirty || turned) {
     shadowKey = key; STATE.shadowDirty = false; shadowDir.copy(LIGHTDIR); shadowT = now;

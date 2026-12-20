@@ -82,6 +82,7 @@ function skyLook(s, T, env) {
   u.uSunDisc.value.copy(T.c.sun).multiplyScalar(env ? 0 : T.disc); u.uCloudLit.value.fromArray(T.cloudLit); u.uCloudDark.value.fromArray(T.cloudDark);
   u.uStars.value = env ? 0 : T.stars; u.uCover.value = T.cover; u.uSkyline.value = env ? 1 : 0;
 }
+const SKY_FILL = new THREE.Color(0.64, 0.82, 1), GROUND_FILL = new THREE.Color(0.40, 0.33, 0.27);
 // TOD onto the scene: the sky (the water takes the same uniforms), the haze, the sun or the moon, the windows, the lamps
 let shownN = -1, shownL = -1;
 function apply(force) {
@@ -92,8 +93,8 @@ function apply(force) {
   sun.position.copy(LIGHTDIR).multiplyScalar(1000);
   // Cool skylight on upward faces, a little warm pavement bounce in the shade. Keep the moon's neutral fill.
   const day = sstep(0.35, 2.0, T.sunI);
-  hemi.color.setRGB(1 - 0.36 * day, 1 - 0.18 * day, 1);
-  hemi.groundColor.setRGB(4 / 15 + 0.13 * day, 4 / 15 + 0.06 * day, 4 / 15);
+  hemi.color.setHex(0xffffff).lerp(SKY_FILL, day);
+  hemi.groundColor.setHex(0x444444).lerp(GROUND_FILL, day);
   hemi.intensity = T.hemi * Math.PI;
   renderer.toneMappingExposure = T.exp;
   U.lit.value = T.lit;
