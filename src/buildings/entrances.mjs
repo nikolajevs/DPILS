@@ -9,7 +9,7 @@
    ranges and offsets in metres from the middle, left to right AS SEEN FROM
    THE YARD. * marks a staircase reached from both sides of the block. */
 const ENTRIES = {
-  6: [-2664, -291, 'SE', 4],  // Imperatora 3
+  6: [-2664, -291, 'NW', 4],  // Imperatora 3
   9: [-2553, -452, 'NE', 3],  // Aleksandra 10
   13: [-588, -1921, 'NE', 4, '', [-25.1, -9, 9, 23.2]],  // Raipoles 2
   15: [1415, 169, 'NE', 4],  // Bauskas 109
@@ -42,9 +42,9 @@ const ENTRIES = {
   69: [669, 722, 'NE', 2],  // Jelgavas 46
   70: [342, 1380, 'NE', 3],  // Lielā Dārza 3
   71: [-267, 1266, 'SW', 5],  // Krustpils 4
-  75: [709, -435, 'SW', 5],  // Aizpilsētas 33
+  75: [709, -435, 'NE', 5],  // Aizpilsētas 33
   175: [448, -1207, 'E', 4],  // Šaurā 26
-  193: [-1573, 997, 'SE', 4, '1-18 19-33 34-48 49-66'],  // Kandavas 4
+  193: [-1573, 997, 'SE', 4, '1-18 19-33 34-48 49-66', [-24, -8, 8, 26]],  // Kandavas 4
   194: [-1730, 672, 'E', 3, '1-20 21-35 36-55'],  // Vienības 42
   196: [-1795, 917, 'NW', 2],  // Vienības 32A
   197: [-1728, 823, 'E', 3, '', [-28, 2, 28]],  // Vienības 36
@@ -86,7 +86,7 @@ const ENTRIES = {
   287: [-1796, 586, 'E*', 1, '', [-1.4]],  // Cietokšņa 73
   288: [-1745, 611, 'W*', 1, '', [0.8]],  // Cietokšņa 71
   290: [702, 507, 'SE', 1],  // Grodņas 34
-  291: [771, 433, 'SE', 5],  // 18. novembra 159
+  291: [771, 433, 'NW', 5],  // 18. novembra 159
   292: [678, 471, 'NE', 5],  // Grodņas 34
   294: [3262, -896, 'NE', 4],  // Čiekuru 3
   295: [3308, -577, 'NW', 4],  // Čiekuru 8
@@ -308,7 +308,7 @@ const ENTRIES = {
   2477: [-741, 193, 'W', 4],  // Dīķu 35
   2519: [2864, 1772, 'E', 1],  // Akadēmiķa Graftio 25
   2527: [1176, 1499, 'E', 1],  // Augstā 1
-  2528: [1204, 1532, 'E', 1],  // Augstā 3
+  2528: [1204, 1532, 'W', 1],  // Augstā 3
   2529: [1228, 1498, 'SW', 4],  // Patversmes 10
   2610: [-187, 1095, 'NE', 3],  // Puškina 7
   2623: [1081, 1674, 'S', 6],  // Patversmes 2
@@ -319,7 +319,7 @@ const ENTRIES = {
   2851: [2866, -2388, 'W', 1],  // Atpūtas 43
   2876: [1150, 199, 'NE', 2],  // Valkas 5
   2877: [1070, 225, 'SE', 6],  // 18. novembra 186
-  2938: [229, -819, 'N', 3],  // Valkas 58
+  2938: [201, -820, 'NE', 2, '', [-22, -6]],  // Valkas 58, west wing
   2939: [267, -749, 'NE', 3],  // Atmatas 15
   2940: [-461, -2261, 'NE', 5, '1-14 15-29 30-44 45-59 60-73'],  // Tartu 4
   2941: [-521, -2302, 'NE', 4, '1-15 16-30 31-45 46-60'],  // Tartu 6
@@ -390,7 +390,7 @@ const ENTRIES = {
   9596: [2841, 1727, 'N', 4],  // Akadēmiķa Graftio 29
   9597: [2911, 1710, 'NW', 1],  // Akadēmiķa Graftio 29
   9621: [-262, 1896, 'E', 3],  // Dzelzceļu 9A
-  9898: [-1477, 1707, 'SE', 1],  // Imantas 4
+  9898: [-1477, 1707, 'SW', 1, '', [-5.6]],  // Imantas 4
   15312: [245, -824, 'SE', 4],  // Valkas 58
 };
 
@@ -400,12 +400,14 @@ function entranceLayout(id, o) {
   if (!row || !o || Math.hypot(o.cx - row[0], o.cz - row[1]) > 2) return null;
   const [, , face, count, labels, offsets] = row;
   const angle = bearings.indexOf(face.replace('*', '')) * Math.PI / 4;
-  const side = -o.uz * Math.sin(angle) - o.ux * Math.cos(angle) > 0 ? 1 : -1;
+  const normal = -o.uz * Math.sin(angle) - o.ux * Math.cos(angle);
+  const end = Math.abs(normal) < Math.SQRT1_2;
+  const side = (end ? -o.ux * Math.sin(angle) + o.uz * Math.cos(angle) : normal) > 0 ? 1 : -1;
   const flats = labels ? labels.split(' ') : [];
   // Convert the left-to-right order to increasing u of this particular OBB.
-  const u = offsets ? offsets.slice() : Array.from({ length: count }, (_, i) => o.a * ((2 * i + 1) / count - 1));
+  const u = offsets ? offsets.slice() : Array.from({ length: count }, (_, i) => (end ? o.b : o.a) * ((2 * i + 1) / count - 1));
   if (side < 0) { flats.reverse(); u.reverse(); for (let i = 0; i < u.length; i++) u[i] *= -1; }
-  return { side, count, through: face.endsWith('*'), flats, u };
+  return { side, end, count, through: face.endsWith('*'), flats, u };
 }
 
 export { entranceLayout };

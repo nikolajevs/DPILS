@@ -16,6 +16,7 @@ import { WALL_T, area2, bboxOf, edgeDist, edgeN, footprints, hash, insetOk, obb,
 import { SegGrid } from '../core/seg-grid.mjs';
 import { GATE, gatePlan } from '../landmarks/fence-gates.mjs';
 import { SER, serSections, serType } from './series-axes.mjs';
+import { entranceLayout } from './entrances.mjs';
 import { serWings } from './wings.mjs';
 import { KIM_HOUSES } from './kimija.mjs';
 import { mieraOf } from './passage-holes.mjs';
@@ -51,6 +52,12 @@ function buildingRecords(records) {
   if (startsAt(5671, -2425, 13234) && startsAt(13909, -2515, 13332)) result[13909] = [];
   if (startsAt(28457, -20867, -24634) && startsAt(29082, -20883, -24536)) result[29082] = [];
   if (startsAt(28599, -28277, -22709) && startsAt(28597, -28265, -22676)) result[28597] = [];
+  // Valkas 58. The east wing of 2938 is also a separate, more detailed
+  // footprint (15312). Keep the west wing up to the link between the two.
+  if (startsAt(2938, 1840, -8481) && startsAt(15312, 2214, -8023)) {
+    result[2938] = records[2938].slice();
+    result[2938][7] = [1962, -8486, 14, 322, 237, 226, -84, 89, -273, -257, -16, -375];
+  }
   return result;
 }
 
@@ -82,7 +89,9 @@ function kimEnt(K, w, wi) {
 function kimPlan(id, rec, outer, K) {
   const so = obb(outer); if (!so) return null;
   const fl = K.fl || rec[5];
-  if (so.fill < 0.9) return kimWings(id, outer, K, so, fl);
+  const parts = so.fill < 0.9 && serWings(outer, so);
+  if (parts) return kimWings(id, parts, K, so, fl);
+  if (so.fill < 0.8) return null;
   const ent = kimEnt(K, so, 0); if (!ent) return null;
   const p = seriesPlan(id, outer, so, kimType(K, fl, so), fl, { ent, oth: 'B', strip: !!KIM_STRIP[K.p] }); if (p) p.kim = true;
   return p;
@@ -92,8 +101,8 @@ function kimPlan(id, rec, outer, K) {
    wing meets another piece (the sections of a block are not open to each other), the rooms and the cages in the frame
    of the block (every wing lies along or across it). Null if a piece is lost, a door is inside, or the wings differ in
    the height of their floors */
-function kimWings(id, outer, K, so, fl) {
-  const parts = serWings(outer, so); if (!parts || !parts.ring) return null;
+function kimWings(id, parts, K, so, fl) {
+  if (!parts.ring) return null;
   let ring = parts.ring; if (area2(ring) < 0) { const n = ring.length >> 1, o = []; for (let i = 0; i < n; i++) o.push(ring[2 * (n - 1 - i)], ring[2 * (n - 1 - i) + 1]); ring = o; }
   const inner = offsetRing(ring, -WALL_T); if (!insetOk(ring, inner)) return null;
   const wings = parts.filter(p => !p.filler).map(p => p.o), plans = [];
@@ -240,19 +249,30 @@ function housePlans(B, dec, holesOf, rowOf = null, fp = footprints(B, dec), obst
     let outer = all[id].r.slice(); if (area2(outer) < 0) { const n = outer.length >> 1, o = []; for (let i = 0; i < n; i++) o.push(outer[2 * (n - 1 - i)], outer[2 * (n - 1 - i) + 1]); outer = o; }
     // a standard block (src/buildings/series.js serBuild: the same test): its plan from its series
     if (mieraOf(outer)) continue;   // serBuild draws it its own way
-    { const K = kimOf(outer); if (K) { const p = kimPlan(id, rec, outer, K); if (p) plans.set(id, p); continue; } }   // a block of Ķīmija
+    // Keep an irregular outline that kimBuild cannot split in the ordinary
+    // planner. Otherwise the renderer and the server both lose its entrances.
+    const K = kimOf(outer);
+    if (K) {
+      const p = kimPlan(id, rec, outer, K);
+      if (p) { plans.set(id, p); continue; }
+      const o = obb(outer);
+      if (o && (o.fill >= 0.8 || serWings(outer, o))) continue;
+    }
+    let frame = floors >= 5 && floors <= 10 && rec[0] < 5 ? obb(outer) : null;
+    const layout = entranceLayout(id, frame);
     if (floors >= 5 && floors <= 10 && rec[0] < 5) {
-      const so = obb(outer), type = so && so.fill >= 0.93 && serType(floors, 2 * so.a, 2 * so.b);
+      const so = frame, type = so && so.fill >= 0.93 && serType(floors, 2 * so.a, 2 * so.b);
       if (type) {
-        // Only the generic blocks choose a facade at random. If that would
-        // open a porch into a shed, prefer the clear side of the block.
+        // Check the approach on the mapped side before accepting it.
         const blocked = p => p.doors.some(d => {
-          for (let t = 0; t <= 3; t += 0.3) if (other(id, d.x + d.nx * t, d.z + d.nz * t)) return true;
+          for (let t = 0; t <= 3; t += 0.3) for (const w of [-0.46, 0, 0.46]) {
+            if (other(id, d.x + d.nx * t + w * d.tx, d.z + d.nz * t + w * d.tz)) return true;
+          }
           return false;
         });
-        let p = seriesPlan(id, outer, so, type, floors);
+        let p = seriesPlan(id, outer, so, type, floors, { layout, ent: layout?.side });
         if (p && blocked(p)) {
-          const alt = seriesPlan(id, outer, so, type, floors, { ent: -p.ent });
+          const alt = seriesPlan(id, outer, so, type, floors, { layout, ent: -p.ent });
           if (alt && !blocked(alt)) p = alt;
         }
         if (p) plans.set(id, p);
@@ -268,6 +288,8 @@ function housePlans(B, dec, holesOf, rowOf = null, fp = footprints(B, dec), obst
     if (A < 36 || A > (block ? (indus ? 6000 : 3000) : 450)) continue;
     const inner = offsetRing(outer, -WALL_T); if (!insetOk(outer, inner)) continue;
     let ob = obb(inner); if (!ob || ob.b < 1.7 || ob.a < 2.2) continue;
+    const across = o => ({ ...o, ux: -o.uz, uz: o.ux, a: o.b, b: o.a });
+    if (layout?.end) { frame = across(frame); ob = across(ob); }
     // the facade as the page draws it (src/buildings/buildings.js): the family, the plinth, the storey, the bay
     const bb = bboxOf(outer), DH = rowOf ? rowOf((bb[0] + bb[2]) / 2, (bb[1] + bb[3]) / 2) : null;
     let row = rec[0]; if (DH && DH.row != null) row = DH.row;
@@ -316,15 +338,16 @@ function housePlans(B, dec, holesOf, rowOf = null, fp = footprints(B, dec), obst
       doors.push({ x, z, tx: e.tx, tz: e.tz, nx: e.nx, nz: e.nz, w: W, ht: g ? g.ht : ht, gate: !!g, edge: e.i, k, s }); return true;
     };
     const cands = [];
-    for (const e of E) { if (e.L < (block ? 5 : 2.4)) continue; for (let k = 0; k < e.cnt; k++) cands.push({ e, k, sc: (glass(e, k, 0) ? 0 : 3) + (gateOf(e, k) ? 4 : 0) + e.L / 8 + prnd(id, 30 + e.i * 7 + k) }); }
+    for (const e of E) { if (e.L < (block && !layout ? 5 : 2.4)) continue; for (let k = 0; k < e.cnt; k++) cands.push({ e, k, sc: (glass(e, k, 0) ? 0 : 3) + (gateOf(e, k) ? 4 : 0) + e.L / 8 + prnd(id, 30 + e.i * 7 + k) }); }
     cands.sort((p, q) => q.sc - p.sc);
     if (block) {   // a block: an entrance in a long wall every 26 m or so, a stair cage behind each, clear of the ends
       // and inside the building all across it (an L or a U: not where a wing is shallower); a low hall: a door every 15 m
-      const nEnt = cage ? Math.max(1, Math.round(2 * ob.a / 26)) : Math.max(1, Math.min(4, Math.round(Math.sqrt(A) / 15))), gap = cage ? Math.max(10, 1.2 * ob.a / nEnt) : 8;
+      const nEnt = layout?.count ?? (cage ? Math.max(1, Math.round(2 * ob.a / 26)) : Math.max(1, Math.min(4, Math.round(Math.sqrt(A) / 15))));
+      const gap = cage ? Math.max(10, 1.2 * ob.a / nEnt) : 8;
       // the cage: from the door across to the first outer wall behind it (in a wing of an L or a U, its own depth): [v at
       // the door, v at the far end], or null where that is too shallow for a flight and its landings
-      const cageIn = (du, dv, compact) => {
-        const sd = Math.sign(dv), front = Math.abs(dv) - WALL_T, len = 2 * ob.b + 0.6;
+      const cageIn = (du, dv, sd, compact) => {
+        const front = sd * dv - WALL_T, len = 2 * ob.b + 0.6;
         let near = front, far = -ob.b;
         for (const s of [-1, 0, 1]) {
           const u = du + s * (CAGE_W + 0.06), A = toXZ(ob, u, sd * (ob.b + 0.3)), B = toXZ(ob, u, -sd * (ob.b + 0.3));
@@ -353,16 +376,20 @@ function housePlans(B, dec, holesOf, rowOf = null, fp = footprints(B, dec), obst
         return [sd * near, sd * far];
       };
       // a workshop of several storeys: its cages behind plain doors, its gates (below) into the hall of its ground floor
-      const pick = ({ gates = true, fallback = false, compact = false, standalone = false, offset = 0 } = {}) => {
+      const pick = ({ gates = true, fallback = false, compact = false, standalone = false, offset = 0, mapped = false } = {}) => {
         for (const c of cands) {
           if (doors.length >= nEnt) break;
+          if (mapped && (!c.front || doors.some(d => d.section === c.section))) continue;
           if (cage && (Math.abs(-ob.uz * c.e.nx + ob.ux * c.e.nz) < 0.9 || (!gates && gateOf(c.e, c.k)))) continue;
           if (!tryDoor(c.e, c.k, fallback)) continue;
           const d = doors[doors.length - 1], [u, dv] = toUV(ob, d.x, d.z);
           if (standalone) { d.cv = false; break; }
           const du = u + offset;
           if (offset) d.cageU = du;
-          if (cage && dv * (d.nz * ob.ux - d.nx * ob.uz) > 0) d.cv = cageIn(du, dv, compact);
+          // On a staggered block an entire section can lie beyond the
+          // centre line. Its own outward normal tells us which way is in.
+          const side = Math.sign(d.nz * ob.ux - d.nx * ob.uz);
+          if (cage && (mapped || dv * side > 0)) d.cv = cageIn(du, dv, side, compact);
           if (d.cv && !fallback) {
             const [vn, far] = d.cv, sd = Math.sign(vn - far), depth = Math.min(Math.abs(vn - far), runB(fh) + 2 * LANDING + 4.5);
             for (let t = 0.6; t < depth && d.cv; t += 0.6) for (const s of [-1, 1]) {
@@ -374,6 +401,7 @@ function housePlans(B, dec, holesOf, rowOf = null, fp = footprints(B, dec), obst
             ? prior.some(q => Math.abs(toUV(ob, q.x, q.z)[0] - du) < gap)
             : prior.some(q => Math.hypot(q.x - d.x, q.z - d.z) < gap);
           if (tooClose || (cage && (!d.cv || Math.abs(du) + CAGE_W + 0.4 > ob.a))) doors.pop();
+          else if (mapped) { d.section = c.section; d.flats = layout.flats[c.section]; }
         }
       };
       if (cage) {   // prefer a full room beside the stairs over a sliver at the end of the house
@@ -383,12 +411,37 @@ function housePlans(B, dec, holesOf, rowOf = null, fp = footprints(B, dec), obst
         };
         cands.sort((p, q) => +roomy(q) - +roomy(p));
       }
-      pick({ gates: !indus }); if (!doors.length && indus) pick();
+      if (layout) {
+        // On a stepped facade, project the centres of the actual window
+        // bays into the survey frame. Try the closest clear bay per stair.
+        for (const c of cands) {
+          const { e, k } = c, s = (k + 0.5) * e.L / e.cnt;
+          const u = toUV(frame, e.x1 + e.tx * s, e.z1 + e.tz * s)[0];
+          c.front = layout.side * (e.nz * frame.ux - e.nx * frame.uz) > 0.8;
+          c.delta = Infinity;
+          layout.u.forEach((v, j) => {
+            if (Math.abs(u - v) < c.delta) { c.section = j; c.delta = Math.abs(u - v); }
+          });
+        }
+        cands.sort((p, q) => p.delta - q.delta);
+        pick({ mapped: true });
+        if (doors.length < nEnt) pick({ mapped: true, compact: true });
+        // A second outer door leads to the same landing. No second flight.
+        if (layout.through) for (const front of doors.slice()) {
+          for (const c of cands) {
+            if (c.front || c.section !== front.section || c.delta > 3.5 ||
+                c.e.nx * front.nx + c.e.nz * front.nz > -0.9 || !tryDoor(c.e, c.k)) continue;
+            Object.assign(doors[doors.length - 1], { cv: false, section: front.section, flats: front.flats });
+            break;
+          }
+        }
+      }
+      if (!doors.length) pick({ gates: !indus }); if (!doors.length && indus) pick();
       // On an overlapping footprint the only clear flight may run lengthwise
       // from a door in the end wall. Plan the whole floor in that frame.
       if (cage && !doors.length) {
         const long = ob;
-        ob = { ...long, ux: -long.uz, uz: long.ux, a: long.b, b: long.a };
+        ob = across(long);
         pick();
         if (!doors.length) ob = long;
       }
@@ -417,7 +470,7 @@ function housePlans(B, dec, holesOf, rowOf = null, fp = footprints(B, dec), obst
     }
     const o = ob, { flights, holes, rails, parts, furn, rooms, cages, cor } = furnish(id, o, inner, doors, wins, floors, fh, block, (big && shopB) || (block && indus), indus, false, other);
     if (block && flights.some(f => { for (let i = 0; i < 8; i += 2) { const x = f.ring[i] + (f.cx - f.ring[i]) * 0.02, z = f.ring[i + 1] + (f.cz - f.ring[i + 1]) * 0.02; if (!pip(x, z, inner)) return true; } return false; })) continue;   // a flight out of a notch of the outline
-    plans.set(id, { id, house: true, block, big, indus, shop: big && shopB, outer, inner, h, row, arow, yb, fh, floors, ceil: floors * fh - 0.2, slab: SLAB, doors, wins, flights, holes, rails, parts, furn, rooms, cages, cor, o });
+    plans.set(id, { id, house: true, block, big, indus, shop: big && shopB, layout, outer, inner, h, row, arow, yb, fh, floors, ceil: floors * fh - 0.2, slab: SLAB, doors, wins, flights, holes, rails, parts, furn, rooms, cages, cor, o });
   }
   return plans;
 }
@@ -428,8 +481,9 @@ function housePlans(B, dec, holesOf, rowOf = null, fp = footprints(B, dec), obst
    (seriesAtlas: the axes of SER, a storey of 2.8 m over the plinth yb; the landing windows straddle the storeys). The
    inside as in any other block (furnish). ring: the outline of the data the page levels the house on. */
 function seriesPlan(id, ring, so, type, fl, opt = {}) {
-  const SP = SER[type], fh = 2.8, yb = SP.yb, H = yb + fl * fh, L = 2 * so.a, nSec = serSections(L, type, fl, opt.wing), secW = L / nSec, sc = secW / SP.W;
-  const ent = opt.ent || (prnd(id, 51) < 0.5 ? -1 : 1), oth = opt.oth || (type === 'k5' && prnd(id, 52) > 0.65 ? 'C' : 'B'), hp = type === 'k5' && prnd(id, 70) < 0.45 ? 0.3 : 0.45;   // as serBuild, serEntStyle
+  const { layout } = opt;
+  const SP = SER[type], fh = 2.8, yb = SP.yb, H = yb + fl * fh, L = 2 * so.a, nSec = layout?.count ?? serSections(L, type, fl, opt.wing), secW = L / nSec, sc = secW / SP.W;
+  const ent = opt.ent || 1, oth = opt.oth || (type === 'k5' && !layout?.through && prnd(id, 52) > 0.65 ? 'C' : 'B'), hp = type === 'k5' && prnd(id, 70) < 0.45 ? 0.3 : 0.45;   // as serBuild, serEntStyle
   const { ux, uz, a, b } = so, vx = -uz, vz = ux, P = (su, sv) => [so.cx + ux * su * a + vx * sv * b, so.cz + uz * su * a + vz * sv * b];
   let outer = [...P(-1, -1), ...P(1, -1), ...P(1, 1), ...P(-1, 1)];
   if (area2(outer) < 0) outer = [...P(-1, 1), ...P(1, 1), ...P(1, -1), ...P(-1, -1)];
@@ -437,10 +491,12 @@ function seriesPlan(id, ring, so, type, fl, opt = {}) {
   const E = []; for (let i = 0; i < 4; i++) { const [nx, nz, Le] = edgeN(outer, i); E.push({ i, x1: outer[2 * i], z1: outer[2 * i + 1], tx: -nz, tz: nx, nx, nz, L: Le }); }
   const edgeOf = (nx, nz) => E.find(e => e.nx * nx + e.nz * nz > 0.9), sOf = (e, x, z) => (x - e.x1) * e.tx + (z - e.z1) * e.tz;
   // the entrances: the door of serEntrance (1.5 m wide, open up to its transom 2.07 m over the porch at hp)
-  const doors = [], ef = edgeOf(vx * ent, vz * ent), pits = [];
-  for (let k = 0; k < nSec; k++) {
-    const [x, z] = P((-a + (k + 0.5) * secW) / a, ent), s = sOf(ef, x, z);
-    doors.push({ x, z, tx: ef.tx, tz: ef.tz, nx: ef.nx, nz: ef.nz, w: 1.5, ht: hp + 2.07 - yb, gate: false, edge: ef.i, k, s, lo: hp });
+  const doors = [], pits = [];
+  for (const side of layout?.through ? [ent, -ent] : [ent]) for (let k = 0; k < nSec; k++) {
+    const ef = edgeOf(vx * side, vz * side);
+    const [x, z] = P((layout?.u[k] ?? (-a + (k + 0.5) * secW)) / a, side), s = sOf(ef, x, z);
+    doors.push({ x, z, tx: ef.tx, tz: ef.tz, nx: ef.nx, nz: ef.nz, w: 1.5, ht: hp + 2.07 - yb, gate: false, edge: ef.i, k, s, lo: hp,
+      section: k, flats: layout?.flats[k], cv: side === ent ? undefined : false });
   }
   // the windows: [y0, y1] over the level the house stands at; along a side the façade runs from its corner −1 to +1
   // ck, cf, cw: the cell of the façade (the section, the storey) and the id of the window in the atlas (seriesAtlas: an axis ++wid % 16,
@@ -468,7 +524,7 @@ function seriesPlan(id, ring, so, type, fl, opt = {}) {
     const st = { cx, cz, ux: -d.nx, uz: -d.nz, ha: D / 2, hb: 0.72, y0: hp - yb, y1: 0, ring: rect(cx, cz, -d.nx, -d.nz, D / 2, 0.72), entry: true, steps: n };
     flights.push(st); pits.push(st.ring);
   }
-  return { id, house: true, block: true, ser: type, ent, ring, outer, inner, h: H, yb, fh, floors: fl, ceil: fl * fh - 0.2, slab: SLAB, doors, wins, flights, holes, rails, parts, furn, rooms, cages, cor, pits, o };
+  return { id, house: true, block: true, ser: type, ent, layout, ring, outer, inner, h: H, yb, fh, floors: fl, ceil: fl * fh - 0.2, slab: SLAB, doors, wins, flights, holes, rails, parts, furn, rooms, cages, cor, pits, o };
 }
 
 /* The inside of a house or a block in the frame o of its room (u along its long side, half a; v across, half b): the
@@ -547,7 +603,12 @@ function furnish(id, o, inner, doors, wins, floors, fh, block, hall = false, ind
     // The flights alternate lanes. Their side walls end at the last tread:
     // both landings open out onto the floor, including the one over the entrance.
     const hw = CAGE_W / 2 - 0.03, need = runB(fh) + 2 * LANDING, W = CAGE_W + 0.06, f0 = hall ? 1 : 0, big = floors <= 2;
-    const cd = floors > 1 ? doors.map((d, di) => { if (d.cv === false) return null; const [u, dv] = toUV(o, d.x, d.z), sd = dv > 0 ? 1 : -1, [vn, vfar] = d.cv || [sd * b, -sd * b]; return { d, di, du: d.cageU ?? u, sd, vn, vfar }; }).filter(Boolean) : [];
+    const cd = floors > 1 ? doors.map((d, di) => {
+      if (d.cv === false) return null;
+      const [u, dv] = toUV(o, d.x, d.z), side = dv > 0 ? 1 : -1;
+      const [vn, vfar] = d.cv || [side * b, -side * b];
+      return { d, di, du: d.cageU ?? u, sd: Math.sign(vn - vfar), vn, vfar };
+    }).filter(Boolean) : [];
     // Shallow blocks and irregular wings have a single row of large rooms. Only
     // divide a deep floor lengthwise where both rows still have usable depth.
     const CW = 3.4, reach = (c, cr) => c.sd * (c.vn - (c.sd > 0 ? cr[1] : cr[0]));
@@ -749,4 +810,4 @@ function houseWalls(plan, hallWalls) {
   return out;
 }
 
-export { CAGE_W, HSKIP, LANDING, SLAB, buildingRecords, cellCol, h12, houseBarriers, houseOpen, housePlans, houseWalls, yardObstacles };
+export { CAGE_W, HSKIP, LANDING, SLAB, buildingRecords, cellCol, h12, houseBarriers, houseOpen, housePlans, houseWalls, kimEnt, yardObstacles };
