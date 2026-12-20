@@ -10,7 +10,7 @@ import { deckOver, jnFix } from '../landmarks/junction.js';
 import { spwTrackLine } from '../landmarks/speedway.js';
 import { VR_CAPS, vrTramPaved, vrTrim } from '../landmarks/vienibas-paving.js';
 import { ovComp, ovDensify, ovPrep, ovRoadHW, ovTouches } from './overpass.js';
-import { smBridge, smOnLine } from './smilsu-overpass.js';
+import { smBridge, smOnLine, smRamp } from './smilsu-overpass.js';
 import { VB, vbLocal, vbOnLine, vbP } from './bridge-vienibas.js';
 import { onVidzemes, railUnderpass } from './rail-underpasses.js';
 import { onDaugavas } from './underpass-rail.js';
@@ -832,12 +832,15 @@ async function buildLines() {
     // cut where the ground bends under the middle or under the outer edges of the sidewalks (or the gravel shoulders)
     const reach = (tag0 && tag0.lanes >= 4 ? Math.max(hw, 6.5) : hw) + (cls > 3 ? 0.3 : tag0 && tag0.rural ? 1.2 : tag0 && tag0.walk ? tag0.walk.verge + 2 * tag0.walk.hw : 2.7);
     const onBridge = l.bridge && cls !== 10 && cls !== 11 && TERR.on && !onOv;
-    const dp = onOv ? ovDensify(densify(pts, 0.15, reach)) : onBridge && smOnLine(pts) ? ovDensify(densify(pts, 0.15, reach), 3) : TERR.on ? densify(pts, 0.15, reach) : pts;   // on Smilšu ielas pārvads a point every 3 m: the chords of its crest sank under the slab
-    const archPath = TERR.on && cls === 4 ? rigasArchPath(pts) : pts;
+    let dp = onOv ? ovDensify(densify(pts, 0.15, reach)) : onBridge && smOnLine(pts) ? ovDensify(densify(pts, 0.15, reach), 3) : TERR.on ? densify(pts, 0.15, reach) : pts;   // on Smilšu ielas pārvads a point every 3 m: the chords of its crest sank under the slab
+    const sm = tag0?.smRamp ? smRamp(dp, tag0.smRamp) : null;
+    if (sm) dp = sm.p;
+    const archPath = sm ? dp : TERR.on && cls === 4 ? rigasArchPath(pts) : pts;
     let railSpan = null, jn = false; const onSm = onBridge && smOnLine(pts);   // Smilšu ielas pārvads: its own profile, lmSmilsu draws the structure
     const onRigasArch = TERR.on && NAMES[l.name] === 'Daugavas iela'
       && l.bb[0] < -1918 && l.bb[2] > -1918 && l.bb[1] < 1608 && l.bb[3] > 1608;
-    if (onRigasArch) STATE.GBC = rigasArchRoadComp;
+    if (sm?.lift && TERR.on) STATE.GBC = sm.lift;
+    else if (onRigasArch) STATE.GBC = rigasArchRoadComp;
     else if (onOv) STATE.GBC = ovComp;
     else if (onSm) { const B = smBridge(pts, hw + (cls <= 3 ? 2.7 : 0.3)); STATE.GBC = bridgeDeck(B); }
     else if (onBridge) {
@@ -860,13 +863,13 @@ async function buildLines() {
     const tags = cls <= 3 && !l.ring ? tagsOf(pts) : null, lanes4 = !!tags && tags.lanes >= 4, rural = !!tags && !!tags.rural, one = !!tags && !!tags.oneway, paved = !!tags && !!tags.paved; l.one = one;
     l.hw = hw; l.rural = rural; l.lanes4 = lanes4;   // read by the street wear (covers, patches, weeds)
     const dual = cls <= 3 && l.name >= 0 && !jn && !one && !l.ring ? dualOf(li, pts, dp, tags && tags.lanes) : null; l.isDual = !!dual; l.side = dual ? dual.side : 0;   // side: where the other carriageway of a pair is (+1 right of the line, the way it runs)
-    let je = jointEnds(li, dp);
+    let je = sm ? sm.ends : jointEnds(li, dp);
     if (dual && je) for (const e of [0, 1]) {
       if (je[e]?.[2]) dual.H[e ? dual.H.length - 1 : 0] = je[e][2];
     }
     l.dp = dp; l.je = je;   // after dualOf, which may move the ends of dp
     // four lanes: across the overpass from guard rail to guard rail, elsewhere 13 m where OSM says so
-    const W = dual ? null : onOv && cls === 0 ? ovWidths(dp, lanes4 ? 6.5 : hw) : lanes4 ? new Array(dp.length >> 1).fill(6.5) : null;
+    const W = dual ? null : sm ? sm.widths : onOv && cls === 0 ? ovWidths(dp, lanes4 ? 6.5 : hw) : lanes4 ? new Array(dp.length >> 1).fill(6.5) : null;
     const firstTri = groups[4].ni;
     let hwC = hw;   // the half width that traffic, the tram tracks and the lamps go by
     if (dual) {   // one carriageway of a pair: s is the side of the other one
@@ -897,15 +900,17 @@ async function buildLines() {
       const ws4 = tags && tags.walkSide;   // a sidewalk on one side only (the overpass at Smilšu iela: a walkway apart on its south side)
       if (!ws4 || ws4 > 0) walkSlabV(walk, extra, li, dp, H.map(h => h + 0.1), H.map(h => h + 2.7), PAVE, je); if (!ws4 || ws4 < 0) walkSlabV(walk, extra, li, dp, H.map(h => -h - 2.7), H.map(h => -h - 0.1), PAVE, je);
       for (const sg of [1, -1]) {
-        mark(li, dp, H.map(h => sg * (h + 0.08)), 0.12, CURB, 'k'); mark(li, dp, H.map(h => sg * (h - 0.45)), 0.07, WHITE, 'e');
-        mark(li, dp, sg * 0.12, 0.06, WHITE, 'c', null, four);                                            // the double centre line
+        mark(li, dp, H.map(h => sg * (h + 0.08)), 0.12, CURB, 'k');
+        mark(li, dp, H.map((h, i) => sg * (sm ? sm.edges[i] : h - 0.45)), 0.07, WHITE, 'e');
+        if (sm) mark(li, dp, sm.middle.map(d => sg * d), 0.06, WHITE, 'c');
+        else mark(li, dp, sg * 0.12, 0.06, WHITE, 'c', null, four);
         mark(li, dp, H.map(h => sg * h / 2), 0.07, WHITE, 'c', [3, 9], four); }                           // between the lanes
-      mark(li, dp, 0, 0.07, WHITE, 'c', [3, 9], four.map(f => !f));                                         // past the overpass, two lanes again
+      if (!sm) mark(li, dp, 0, 0.07, WHITE, 'c', [3, 9], four.map(f => !f));                               // past the overpass, two lanes again
       hwC = H.slice().sort((a, b) => a - b)[H.length >> 1];
       for (const sg of [1, -1]) mark(li, dp, H.map(h => sg * (h - 0.02)), 0.09, GUT, 'g');   // the gutter shadow at each kerb
     } else if (one) {   // a one-way ramp (OSM oneway): its lanes of 3.5 m with margins, kerbs and edge lines, no sidewalk
       const h1 = tags.hw || Math.max(2.6, tags.lanes * 1.75 + 0.85);
-      splitApart(li, pts, dp, h1); l.je = je = jointEnds(li, dp);
+      if (!sm) { splitApart(li, pts, dp, h1); l.je = je = jointEnds(li, dp); }
       const ramp = TERR.on && joinVienibas(dp, je, h1);
       ribbon(groups[def[2]], dp, 0, h1, lineCol[cls], 0, je);
       // gore: a ramp that leaves the side of another carriageway (OSM starts it on that way) has no kerb or edge line over

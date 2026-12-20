@@ -35,9 +35,6 @@ const RAMPS = [[[-596.8, 485.9], [-650.9, 478.2]], [[-596.8, 485.9], [-608.3, 48
 // the noise wall of the slip road (OSM way 893051160); the give-way lines at the roundabout's entries are those of every
 // ring (src/world/signals.js, roundabouts)
 const WALL = [[-709.1, 352.4], [-680.8, 426.2], [-676.1, 433.1], [-637, 473.3], [-629.2, 478], [-620.3, 480.3]];
-// the two ramps between the bridge and the roundabout (OSM ways 701653833 in, 701653834 out), for the lines between them
-const IN = [[-596.8, 485.9], [-639.8, 485.3], [-650.9, 478.2]], OUT = [[-655.3, 492.8], [-633.1, 491.8], [-608.3, 489.9]];
-const lineZ = (P, x) => { const Q = P[0][0] < P[P.length - 1][0] ? P : P.slice().reverse(); return edgeZ(Q, x); };
 const fss = t => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
 const edgeZ = (E, x) => { if (x <= E[0][0]) return E[0][1]; for (let i = 0; i < E.length - 1; i++) if (x <= E[i + 1][0]) return E[i][1] + (E[i + 1][1] - E[i][1]) * (x - E[i][0]) / (E[i + 1][0] - E[i][0]); return E[E.length - 1][1]; };
 // across the deck at x: the north and south edges
@@ -139,15 +136,6 @@ function lmSmilsu(K) {
         polyA(G, [[x0 - nx * 0.1, 4, z0 - nz * 0.1], [x1 - nx * 0.1, 4, z1 - nz * 0.1], [x1 + nx * 0.1, 4, z1 + nz * 0.1], [x0 + nx * 0.1, 4, z0 + nz * 0.1]], sh(WG, 1.05), 0, 1, 0);
         box(G, x0, z0, tx, tz, 0.1, 0.16, -0.4, 4.15, WP); }
       COL.add(ax, az, bx, bz, 0.15, 0); } }
-  /* ---- the lines where the ramps still share the bridge's asphalt: a double centre line from the bridge to where they
-     part, edge lines along both outer edges. Further on the ground between them is the splitter island: their kerbs
-     bound it and round its nose at the ring (streets.js, ringArms) */
-  { const zIn = x => lineZ(IN, x), zOut = x => lineZ(OUT, x), WH = hb('#e8e8e2');
-    let tip = -647; for (let x = -611; x >= -647; x -= 0.5) if (zOut(x) - zIn(x) - 5.5 > 0.3) { tip = x; break; }
-    const strip = (x0, x1, zf, w) => { for (let x = x0; x > x1 + 1e-6; x -= 1.5) { const xb = Math.max(x1, x - 1.5);
-      polyA(G, [[x, 0.035, zf(x) - w / 2], [xb, 0.035, zf(xb) - w / 2], [xb, 0.035, zf(xb) + w / 2], [x, 0.035, zf(x) + w / 2]], WH, 0, 1, 0); } };
-    for (const o of [-0.12, 0.12]) strip(SM.xW, tip, x => (zIn(x) + zOut(x)) / 2 + o, 0.1);
-    strip(SM.xW, -622, x => zIn(x) - 2.4, 0.12); strip(SM.xW, -622, x => zOut(x) + 2.4, 0.12); }
   // ---- the piers: three columns under a cap beam across the deck, every ~30 m, off the tracks
   const rails = []; for (const l of C.l) if (l[0] === 8) { const p = dec(l[2]); for (let i = 0; i < p.length - 2; i += 2) if (Math.max(p[i], p[i + 2]) > SM.xW - 5 && Math.min(p[i], p[i + 2]) < SM.xE + 5) rails.push(p.slice(i, i + 4)); }
   const offRail = (x, z) => rails.every(([ax, az, bx, bz]) => { const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)); return Math.hypot(x - ax - dx * t, z - az - dz * t) > 3.2; });
@@ -167,4 +155,34 @@ function lmSmilsu(K) {
     wallSegment(x, n - 2, x, s + 2, 0.4, H(x) - 0.5); }
 }
 
-export { SM, lmSmilsu, smBridge, smComp, smNoTree, smOnLine, smPatch };
+// West abutment. The two 5.2 m ramps meet in a single cross-section, then
+// widen to the four lanes of the deck. Use this same curve for asphalt and paint.
+function smRamp(dp, part) {
+  const x = -625.8, z = 489.2, half = 2.6;
+  // The slip joins the outside lane, clear of the double centre line.
+  if (part === 'slip') {
+    const p = Array.from(dp);
+    p[0] = -612.6; p[1] = 485;
+    return { p, ends: null };
+  }
+  if (part !== 'join') {
+    const north = part === 'north', p = [];
+    for (let k = 0; k < dp.length; k += 2) if (dp[k] < x - 0.1) p.push(dp[k], dp[k + 1]);
+    if (north) p.unshift(x, z - half); else p.push(x, z + half);
+    return { p, ends: north ? [[-1, 0], null] : [null, [1, 0]] };
+  }
+  const [ax, az] = RAMPS[0][0], dx = x - ax, dz = z - az, slope = -1 / 6;
+  const p = [], widths = [], middle = [], edges = [];
+  for (let i = 0; i <= 16; i++) {
+    const t = i / 16, w = fss(t);
+    p.push(ax + dx * t, az + dz * w + dx * slope * t * (1 - t) ** 2);
+    widths.push(6.5 + (2 * half - 6.5) * w);
+    middle.push(0.12 + 0.23 * w);
+    edges.push(6.05 + (2 * half - 0.35 - 6.05) * w);
+  }
+  const len = Math.hypot(1, slope);
+  const lift = SM.on ? (px, y, pz) => fss((px - ax + 5) / 4) * (smH(ax) - terrainH(px, pz)) : null;
+  return { p, widths, middle, edges, lift, ends: [[-1 / len, -slope / len], [-1, 0]] };
+}
+
+export { SM, lmSmilsu, smBridge, smComp, smNoTree, smOnLine, smPatch, smRamp };

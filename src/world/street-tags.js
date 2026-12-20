@@ -82,10 +82,10 @@ const TAGS = [
      the north. */
   [180889515, -378.5, 451.4, -596.8, 485.9, { lanes: 4, walkSide: -1 }],
   [0, -267.6, 440.4, -378.5, 451.4, { lanes: 4, walkSide: -1 }],
-  [701653833, -596.8, 485.9, -650.9, 478.2, { oneway: true, lanes: 1, gore: 24 }],   // gore: no kerbs where the two ramps still share the bridge's asphalt
-  [701653834, -655.3, 492.8, -608.3, 489.9, { oneway: true, lanes: 1, goreEnd: 12 }],
-  [1293028537, -608.3, 489.9, -596.8, 485.9, { oneway: true, lanes: 1, gore: 99 }],
-  [701653837, -610.2, 487.2, -689.1, 424.2, { oneway: true, lanes: 1, gore: 22 }],
+  [701653833, -596.8, 485.9, -650.9, 478.2, { oneway: true, lanes: 1, smRamp: 'north' }],
+  [701653834, -655.3, 492.8, -608.3, 489.9, { oneway: true, lanes: 1, smRamp: 'south' }],
+  [1293028537, -608.3, 489.9, -596.8, 485.9, { oneway: true, lanes: 1, smRamp: 'join', walkSide: -1 }],
+  [701653837, -610.2, 487.2, -689.1, 424.2, { oneway: true, lanes: 1, gore: 22, smRamp: 'slip' }],
   [701653832, -665.4, 463.9, -685.4, 435.5, { oneway: true, lanes: 1 }],
   [806911993, -685.4, 435.5, -680.6, 469, { oneway: true, lanes: 1 }],
   /* Vienības iela in front of the Unity House, from Rīgas iela to Saules iela (OSM ways 233139569 and the one-way link
