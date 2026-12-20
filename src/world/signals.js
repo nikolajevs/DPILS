@@ -18,7 +18,7 @@ import { hb } from '../core/util.js';
    the same by day and night). At the signalled zebras pedestrian signals stand at both kerbs. A post that would stand
    on the asphalt of another street is slid along its own (along the approach, or along the zebra's street) off it, or
    left out; a car knocks it down — the post with its head and lenses falls about its foot (src/world/poles.js). */
-function buildSignals(sorted, ZR, ZB, marks, WHITE, N18, outFil = null) {   // outFil: a post on the asphalt of a rounded corner moved back onto the sidewalk (src/world/streets.js)
+function buildSignals(sorted, ZR, ZB, marks, WHITE, N18, outFil, reserve) {
   // the junctions: signal nodes chained within 35 m
   const par = SIGNALS.map((_, i) => i), root = i => par[i] === i ? i : (par[i] = root(par[i]));
   for (let i = 0; i < SIGNALS.length; i++) for (let j = i + 1; j < SIGNALS.length; j++) if (Math.hypot(SIGNALS[i][0] - SIGNALS[j][0], SIGNALS[i][1] - SIGNALS[j][1]) < 35) par[root(i)] = root(j);
@@ -68,11 +68,14 @@ function buildSignals(sorted, ZR, ZB, marks, WHITE, N18, outFil = null) {   // o
     posts.push([bx, bz, lift, y1 + 0.15, p0, post.v, l0, lens.v]);
   }
   // the lines of the streets near (cx, cz): each with its point nearest the junction
-  function approaches(cx, cz) {
+  function approaches(cx, cz, nodes) {
     const lines = new Map();
     ZR.near(cx, cz, 30, (id, d, px, pz) => { const k = id * 6, li = s[k + 4], o = sorted[li]; if (o.cls > 3 || s[k + 5] !== o.zone) return; const e = lines.get(li); if (!e || d < e.d) lines.set(li, { li, d, px, pz, hw: o.zone }); });
     const arms = [];
     for (const L of lines.values()) {
+      // Only a way reaching a signal node is an approach. OSM often splits it at the
+      // zebra and again at the next driveway. Those pieces used to get extra stop bars.
+      if (!nodes.some(([x, z]) => Math.hypot(L.px - x, L.pz - z) < L.hw + 1.5) && L.d > L.hw + 1.5) continue;
       const p = sorted[L.li].pts, n = p.length >> 1, cum = [0]; for (let i = 1; i < n; i++) cum.push(cum[i - 1] + Math.hypot(p[2 * i] - p[2 * i - 2], p[2 * i + 1] - p[2 * i - 1]));
       let sN = 0, bd = 1e9;   // the distance along the line of the point nearest the junction
       for (let i = 0; i < n - 1; i++) { const dx = p[2 * i + 2] - p[2 * i], dz = p[2 * i + 3] - p[2 * i + 1], l2 = dx * dx + dz * dz || 1e-9, t = Math.max(0, Math.min(1, ((L.px - p[2 * i]) * dx + (L.pz - p[2 * i + 1]) * dz) / l2)), d = Math.hypot(L.px - p[2 * i] - dx * t, L.pz - p[2 * i + 1] - dz * t); if (d < bd) { bd = d; sN = cum[i] + t * Math.sqrt(l2); } }
@@ -80,12 +83,30 @@ function buildSignals(sorted, ZR, ZB, marks, WHITE, N18, outFil = null) {   // o
       for (const dir of [1, -1]) { const E = at(Math.max(0, Math.min(cum[n - 1], sN + dir * 20))), ex = E[0] - L.px, ez = E[1] - L.pz, el = Math.hypot(ex, ez); if (el < 8) continue;
         arms.push({ li: L.li, qx: L.px, qz: L.pz, ux: ex / el, uz: ez / el, hw: L.hw }); }
     }
-    return arms;
+    return arms.sort((a, b) => lines.get(a.li).d - lines.get(b.li).d).filter((a, i, all) =>
+      !all.slice(0, i).some(b => sorted[a.li].name === sorted[b.li].name &&
+        a.ux * b.ux + a.uz * b.uz > 0.94 && Math.abs((a.qx - b.qx) * b.uz - (a.qz - b.qz) * b.ux) < 2));
   }
+  // Follow the centre line past the stop bar, including the next piece of the same
+  // street. A straight 20 m stripe would otherwise diverge from the dashes at bends.
+  function along(A, distance) {
+    const x = A.qx + distance * A.ux, z = A.qz + distance * A.uz;
+    let best = null;
+    ZR.near(x, z, 7, (id, d, px, pz) => {
+      const k = id * 6, li = s[k + 4], l = sorted[li];
+      if (s[k + 5] !== l.zone || (li !== A.li && (l.name < 0 || l.name !== sorted[A.li].name))) return;
+      const dx = s[k + 2] - s[k], dz = s[k + 3] - s[k + 1], len = Math.hypot(dx, dz);
+      const dot = dx * A.ux + dz * A.uz;
+      if (len < 0.1 || Math.abs(dot) < 0.75 * len || (best && best.d <= d)) return;
+      best = { x: px, z: pz, ux: dx * Math.sign(dot) / len, uz: dz * Math.sign(dot) / len, d };
+    });
+    return best;
+  }
+  const across = (p, off) => [p.x + p.uz * off, p.z - p.ux * off];
   let gi = 0;
   for (const g of groups.values()) {
     const J = g.filter(t => t[2] === 'j'), src = J.length ? J : g, cx = src.reduce((a, t) => a + t[0], 0) / src.length, cz = src.reduce((a, t) => a + t[1], 0) / src.length;
-    const arms = approaches(cx, cz); offset = (gi++ * 23 % 60) / 60;   // the junctions out of step with each other
+    const arms = approaches(cx, cz, src); offset = (gi++ * 23 % 60) / 60;   // the junctions out of step with each other
     for (const A of arms) {
       const rx = A.uz, rz = -A.ux, line = sorted[A.li], o = (A.qx - cx) * rx + (A.qz - cz) * rz;   // right of the drivers coming in
       if (line.isDual && o < 0) continue;   // the carriageway going out
@@ -98,7 +119,9 @@ function buildSignals(sorted, ZR, ZB, marks, WHITE, N18, outFil = null) {   // o
       for (const Z of ZB) { const zs = (Z.x - A.qx) * A.ux + (Z.z - A.qz) * A.uz, zl = (Z.x - A.qx) * rx + (Z.z - A.qz) * rz;
         if (zs > 0 && zs < 30 && Math.abs(zl) < A.hw + 1 && Math.abs(Z.tx * A.ux + Z.tz * A.uz) > 0.8) dS = Math.max(dS, zs + 2.8); }
       if (dS > 30) continue;
-      const P = (sv, off) => [A.qx + A.ux * sv + rx * off, A.qz + A.uz * sv + rz * off];
+      const stop = along(A, dS); if (!stop) continue;
+      const P = (sv, off) => [stop.x + stop.ux * (sv - dS) + stop.uz * off, stop.z + stop.uz * (sv - dS) - stop.ux * off];
+      reserve([A.qx, A.qz], [stop.x, stop.z], A.hw + 0.1, true);
       quad(P(dS, a), P(dS, b), P(dS + 0.4, b), P(dS + 0.4, a));
       const B = P(dS + 0.6, A.hw + 1.0); signal(B[0], B[1], A.ux, A.uz, false, line.name === N18 ? 'A' : 'B');
       /* the lanes coming in: two on a carriageway of four lanes (or of a pair, two lanes wide), else one; the ways out of
@@ -109,10 +132,24 @@ function buildSignals(sorted, ZR, ZB, marks, WHITE, N18, outFil = null) {   // o
       const dx = -A.ux, dz = -A.uz, lx = dz, lz = -dx; let ahead = false, left = false, right = false;
       for (const O of arms) { if (O.ux * A.ux + O.uz * A.uz > 0.8) continue; const f = O.ux * dx + O.uz * dz, sd = O.ux * lx + O.uz * lz;
         if (f > 0.7) ahead = true; else if (sd > 0.6) left = true; else if (sd < -0.6) right = true; }
-      if (nL === 2) { const m = lo + lw; quad(P(dS, m - 0.07), P(dS, m + 0.07), P(dS + 20, m + 0.07), P(dS + 20, m - 0.07)); }
+      if (nL === 2) {
+        const m = lo + lw;
+        let last = stop;
+        for (let d = 2; d <= 20; d += 2) {
+          const next = along(A, dS + d);
+          if (!next || Math.hypot(next.x - last.x, next.z - last.z) > 3.5) break;
+          quad(across(last, m - 0.07), across(last, m + 0.07), across(next, m + 0.07), across(next, m - 0.07));
+          reserve(across(last, m), across(next, m), 0.4, false);
+          last = next;
+        }
+      }
+      const base = along(A, dS + 7.5);
+      if (!base || (base.x - stop.x) * A.ux + (base.z - stop.z) * A.uz < 6) continue;
       for (let i = 0; i < nL; i++) {
         const S = ahead, L = left && i === 0, R = right && i === nL - 1;
-        if (!S && !L && !R) continue; const c = P(dS + 7.5, lo + (i + 0.5) * lw); arrow(c[0], c[1], dx, dz, S || (!L && !R), L, R);
+        if (!S && !L && !R) continue;
+        const c = across(base, lo + (i + 0.5) * lw);
+        arrow(c[0], c[1], -base.ux, -base.uz, S || (!L && !R), L, R);
       }
     }
     // the pedestrian signals at the zebras of the junction: crossing 18. novembra iela (PA) or a side street (PB)
