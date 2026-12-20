@@ -28,6 +28,7 @@ import { LINE } from './palette.js';
 import { TERR, bridgeDeck, bridgeOf, densify, railEndH, terrainH } from './terrain.js';
 import { wallSegment } from '../buildings/roofs.js';
 import { buildRoadSurf, roadHeightAt } from './road-surface.js';
+import { SurfaceCuts } from './surface-cuts.mjs';
 import { pondBridgeLine } from './olympic-pond.js';
 import { groundSurf, releaseGroundSurf } from './ground.js';
 import { WH, walkSlab as walkRing } from './walkgrid.js';
@@ -476,6 +477,9 @@ async function buildLines() {
      mouth of every slip road and along the roads that run side by side). */
   // A road above Latgales cannot trim its markings or pavement, or vice versa.
   const separateLevels = (a, b) => a.junction && b.latgales || b.junction && a.latgales;
+  const sameLevel = (a, b, x, z) => !separateLevels(a, b) && (a.gbc === b.gbc ||
+    Math.abs((a.gbc?.(x, 0, z) ?? 0) - (b.gbc?.(x, 0, z) ?? 0)) < 0.5);
+  const asphalt = new SurfaceCuts((i, j, x, z) => sameLevel(sorted[i], sorted[j], x, z));
   // The sleepers extend 1.25 m either way, the ballast 1.30 m. Allow for the width of the stone too.
   const tramClear = LINE[9][0] / 2 + 0.25, trkSeen = new Int32Array(TRK.s.length / 6);
   const ZNONE = []; let zSeen = null, zStamp = 0;
@@ -492,8 +496,7 @@ async function buildLines() {
       if (trkSeen[id] === zStamp) return;
       trkSeen[id] = zStamp;
       const k = id * 6, track = sorted[TRK.s[k + 4]];
-      if (me.gbc !== track.gbc && Math.abs((me.gbc?.(px, 0, pz) || 0) - (track.gbc?.(px, 0, pz) || 0)) > 0.5) return;
-      put(k, TRK.s, tramClear, 1);
+      if (sameLevel(me, track, px, pz)) put(k, TRK.s, tramClear, 1);
     });
     ZEB.near(x, z, r + 3, id => put(id * 6, e, e[id * 6 + 5], 2));
     PVZ.near(x, z, r + 6, id => put(id * 6, PVZ.s, PVZ.s[id * 6 + 5], 0));
@@ -535,13 +538,29 @@ async function buildLines() {
   }
   // the runs of a marking outside the zones that apply to its kind
   function clipRuns(J) {
-    const q = J.q, n = q.length >> 1, runs = [], kind = J.kind; let cur = null;
-    const end = () => { if (cur && cur.length >= 4) { let len = 0; for (let k = 0; k < cur.length - 2; k += 2) len += Math.hypot(cur[k + 2] - cur[k], cur[k + 3] - cur[k + 1]); if (len > 0.4) runs.push(cur); } cur = null; };
+    const q = J.q, n = q.length >> 1, runs = [], kind = J.kind, raised = kind === 'k' || kind === 'g', iv = [];
+    let cur = null;
+    const atTrack = (x, z) => {
+      let hit = false;
+      TRK.near(x, z, tramClear + 0.01, (id, d, px, pz) => {
+        if (sameLevel(sorted[J.li], sorted[TRK.s[id * 6 + 4]], px, pz)) hit = true;
+      });
+      return hit;
+    };
+    const end = () => {
+      if (cur && cur.length >= 4) {
+        const len = runLen(cur), last = cur.length - 2;
+        // Two separate track axes can leave a short isolated stone between the tracks.
+        if (len > 0.4 && !(raised && len < 4 && atTrack(cur[0], cur[1]) && atTrack(cur[last], cur[last + 1]))) runs.push(cur);
+      }
+      cur = null;
+    };
     for (let i = 0; i < n - 1; i++) {
       const ax = q[2 * i], az = q[2 * i + 1], bx = q[2 * i + 2], bz = q[2 * i + 3], dx = bx - ax, dz = bz - az; if (dx * dx + dz * dz < 1e-8) continue;
-      const Z = segZones(J.li, J.p, J.i0 + i); let iv = null;
-      for (let j = 0; j < Z.length; j++) { const c = Z[j]; if (!zoneCuts(c, kind)) continue; const r = capInt(ax, az, dx, dz, c); if (r) (iv || (iv = [])).push(r); }
-      if (!iv) { if (!cur) cur = [ax, az]; cur.push(bx, bz); continue; }
+      const Z = segZones(J.li, J.p, J.i0 + i); iv.length = 0;
+      for (const c of Z) { if (!zoneCuts(c, kind)) continue; const r = capInt(ax, az, dx, dz, c); if (r) iv.push(r); }
+      if (raised) asphalt.cuts(J.li, ax, az, dx, dz, iv);
+      if (!iv.length) { if (!cur) cur = [ax, az]; cur.push(bx, bz); continue; }
       iv.sort((a, b) => a[0] - b[0]); let t = 0;
       for (const [u, v] of iv) { if (v <= t) continue; if (u > t + 1e-6) { if (!cur) cur = [ax + dx * t, az + dz * t]; cur.push(ax + dx * u, az + dz * u); } end(); t = v; }
       if (t < 1 - 1e-6) cur = [ax + dx * t, az + dz * t, bx, bz];
@@ -554,48 +573,18 @@ async function buildLines() {
      the segment between their points at that s. */
   // The slab tops cut the vertical faces of their neighbours. A triangle stores the index of its piece in sides.
   const sides = [];
-  const OWC = 12, OWN = new Map(); let OT = new Float32Array(7 << 16), oN = 0, oSeen = new Int32Array(1 << 16), oStamp = 0, fSeen = new Int32Array(0), fStamp = 0;
-  function ownAdd(ax, az, bx, bz, cx, cz, piece) {
-    if (Math.abs((bx - ax) * (cz - az) - (cx - ax) * (bz - az)) < 1e-8) return;
-    if ((oN + 1) * 7 > OT.length) { const g = new Float32Array(OT.length * 2); g.set(OT); OT = g; }
-    const id = oN++, k = id * 7; OT[k] = ax; OT[k + 1] = az; OT[k + 2] = bx; OT[k + 3] = bz; OT[k + 4] = cx; OT[k + 5] = cz; OT[k + 6] = piece;
-    for (let i = Math.floor(Math.min(ax, bx, cx) / OWC); i <= Math.floor(Math.max(ax, bx, cx) / OWC); i++)
-      for (let j = Math.floor(Math.min(az, bz, cz) / OWC); j <= Math.floor(Math.max(az, bz, cz) / OWC); j++) { const key = (i + 2000) * 4096 + (j + 2000); let l = OWN.get(key); if (!l) OWN.set(key, l = []); l.push(id); } }
-  // the part of the segment (ax, az) + t (dx, dz), 0 ≤ t ≤ 1, inside the laid triangle id: [t0, t1], or null
-  function triInt(ax, az, dx, dz, id) {
-    const k = id * 7, sg = (OT[k + 2] - OT[k]) * (OT[k + 5] - OT[k + 1]) - (OT[k + 4] - OT[k]) * (OT[k + 3] - OT[k + 1]) > 0 ? 1 : -1; let t0 = 0, t1 = 1;
-    for (let e = 0; e < 3; e++) { const px = OT[k + 2 * e], pz = OT[k + 2 * e + 1], f = (e + 1) % 3, qx = OT[k + 2 * f], qz = OT[k + 2 * f + 1], nx = -(qz - pz) * sg, nz = (qx - px) * sg;
-      const num = (ax - px) * nx + (az - pz) * nz, dn = dx * nx + dz * nz;
-      if (Math.abs(dn) < 1e-12) { if (num <= 0) return null; continue; }
-      const t = -num / dn; if (dn > 0) t0 = Math.max(t0, t); else t1 = Math.min(t1, t); if (t1 - t0 < 1e-6) return null; }
-    return [t0, t1]; }
+  const paving = new SurfaceCuts((i, j, x, z) => sameLevel(sorted[sides[i].S.li], sorted[sides[j].S.li], x, z));
+  let fSeen = new Int32Array(0), fStamp = 0;
   /* the parts of the segment (ax, az) + t (dx, dz) along segment si of the line p of street li that no slab of li may
      cover, into out as [t0, t1, F]: the carriageways of the other streets (alongside ones too), a landmark's paved floor,
      the asphalt of the rounded corners (F: the corner) */
   function cutsOf(li, p, si, ax, az, dx, dz, out) {
     for (const c of segZones(li, p, si)) { if (!zoneCuts(c, 's')) continue; const r = capInt(ax, az, dx, dz, c); if (r) out.push(r); }
+    asphalt.cuts(li, ax, az, dx, dz, out);
     const L = Math.hypot(dx, dz), mx = ax + dx / 2, mz = az + dz / 2;
     if (FILS.length) { if (fSeen.length < FILS.length) fSeen = new Int32Array(FILS.length); fStamp++;
       FIL.near(mx, mz, L / 2 + 9, id => { if (fSeen[id] === fStamp) return; fSeen[id] = fStamp; const F = FILS[id]; for (const r of filInt(ax, az, dx, dz, F)) out.push([r[0], r[1], F]); }); }
     return out; }
-  function covered(piece, ax, az, dx, dz, out) {
-    const S = sides[piece].S;
-    oStamp++;
-      for (let i = Math.floor(Math.min(ax, ax + dx) / OWC); i <= Math.floor(Math.max(ax, ax + dx) / OWC); i++)
-        for (let j = Math.floor(Math.min(az, az + dz) / OWC); j <= Math.floor(Math.max(az, az + dz) / OWC); j++) { const l = OWN.get((i + 2000) * 4096 + (j + 2000)); if (!l) continue;
-          for (const id of l) { if (oSeen[id] === oStamp) continue; oSeen[id] = oStamp;
-            const other = OT[id * 7 + 6]; if (other === piece) continue;
-            const T = sides[other].S;
-            if (separateLevels(sorted[S.li], sorted[T.li])) continue;
-            const r = triInt(ax, az, dx, dz, id); if (!r) continue;
-            if (S.gbc !== T.gbc) {
-              const t = (r[0] + r[1]) / 2, x = ax + dx * t, z = az + dz * t;
-              if (Math.abs((S.gbc?.(x, 0, z) || 0) - (T.gbc?.(x, 0, z) || 0)) > 0.5) continue;
-            }
-            out.push(r);
-          }
-        }
-  }
   // Paving is painted in world coordinates without writing depth. Trim both sides of a joint against the
   // finished tops, or even a buried cap paints over the paving. Probe just outside so a shared edge counts too.
   function exposedSkirt(piece, edge, col, flip) {
@@ -609,7 +598,7 @@ async function buildLines() {
       if (len < 1e-5) continue;
       const d = (flip ? -0.02 : 0.02) / len;
       iv.length = 0;
-      covered(piece, a.x - dz * d, a.z + dx * d, dx, dz, iv);
+      paving.cuts(piece, a.x - dz * d, a.z + dx * d, dx, dz, iv);
       const add = t => {
         const x = a.x + dx * t, z = a.z + dz * t;
         q.push(x, z); y.push(a.y + (b.y - a.y) * t); feet.push(footAt(x, z));
@@ -828,6 +817,7 @@ async function buildLines() {
     let je = jointEnds(li, dp); l.dp = dp; l.je = je;   // after dualOf, which may move the ends of dp
     // four lanes: across the overpass from guard rail to guard rail, elsewhere 13 m where OSM says so
     const W = dual ? null : onOv && cls === 0 ? ovWidths(dp, lanes4 ? 6.5 : hw) : lanes4 ? new Array(dp.length >> 1).fill(6.5) : null;
+    const firstTri = groups[4].ni;
     let hwC = hw;   // the half width that traffic, the tram tracks and the lamps go by
     if (dual) {   // one carriageway of a pair: s is the side of the other one
       const { side: s, D, H, paint, trm } = dual, m = dp.length >> 1, A = [], B = [];
@@ -914,6 +904,13 @@ async function buildLines() {
       if (cls <= 3 && !rural && !paved && !l.ring) { const ws = tags && tags.walkSide; for (const sg of [1, -1]) if (!ws || ws === sg) mark(li, dp, sg * (hw - 0.02), 0.09, GUT, 'g'); }   // the gutter shadow where a kerb stands
     }
     if (cls <= 4) { l.zone = hwC; const shut = n > 2 && pts[0] === pts[2 * n - 2] && pts[1] === pts[2 * n - 1];   // a closed line has no ends
+      // A mitred bend or a split with changing lane widths can reach beyond the centre-line capsules.
+      // Test raised edges against the actual asphalt as well, including on continuations of the same street.
+      const { idx, pos, ni } = groups[4];
+      for (let k = firstTri; k < ni; k += 3) {
+        const a = 3 * idx[k], b = 3 * idx[k + 1], c = 3 * idx[k + 2];
+        asphalt.add(li, pos[a], pos[a + 2], pos[b], pos[b + 2], pos[c], pos[c + 2]);
+      }
       const count = archPath.length >> 1;
       for (let i = 0; i < count - 1; i++) addZone(archPath[2 * i], archPath[2 * i + 1], archPath[2 * i + 2], archPath[2 * i + 3], li, hwC, shut ? 0 : (i === 0 ? 1 : 0) | (i === count - 2 ? 2 : 0)); }
     if (cls === 8) { dashes(marks, dp, 0, 1.25, 0.25, 0.6, SLEEP); railBar(extra, dp, 0.76); railBar(extra, dp, -0.76); }   // steel rails on the sleepers
@@ -1358,7 +1355,7 @@ async function buildLines() {
       const na = A.length, nb = B.length, v0 = topG.v; topG.ensure(na + nb);
       for (const q of A) topG.vert(q.x, q.y, q.z, 0, 1, 0, S.col); for (const q of B) topG.vert(q.x, q.y, q.z, 0, 1, 0, S.col);
       const tri = (a, b, c) => { topG.triUp(v0 + a, v0 + b, v0 + c); const P = j => j < na ? A[j] : B[j - na];
-        const u = P(a), v = P(b), w = P(c); ownAdd(u.x, u.z, v.x, v.z, w.x, w.z, sides.length); };
+        const u = P(a), v = P(b), w = P(c); paving.add(sides.length, u.x, u.z, v.x, v.z, w.x, w.z); };
       for (let i = 0, j = 0; i < na - 1 || j < nb - 1;)
         if (j === nb - 1 || i < na - 1 && A[i + 1].s <= B[j + 1].s) { tri(i, i + 1, na + j); i++; }
         else { tri(i, na + j + 1, na + j); j++; }
@@ -1366,7 +1363,6 @@ async function buildLines() {
       walkRing(ring, wH, sorted[S.li].latgales || sorted[S.li].junction ? S.gbc : null);
     }
   }
-  oSeen = new Int32Array(oN);
   for (let i = 0; i < sides.length; i++) {
     if (due()) await pause();
     const { S, A, B, flip } = sides[i], col = sh(S.col, 0.72);
