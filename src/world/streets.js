@@ -143,14 +143,14 @@ function walkSlabV(b, sk, li, p, A, B, col, E = null, g = null) { SLABS.push({ l
    whole number of them, so each run weathers its own way); H: per point the height of the kerb (CH, less where it is
    lowered at a crossing), CH all along when absent. The ends get the profile as a cap. */
 const KP = new Float32Array(PROF_N * 4), KP0 = new Float32Array(PROF_N * 4), KPP = new Float32Array(PROF_N);
-function kerbRun(b, p, w, sA, s0, H = null) {
+function kerbRun(b, p, w, sA, s0, H = null, ends = null) {
   let q = p, Hq = H;
   if (sA < 0) { q = []; for (let i = (p.length >> 1) - 1; i >= 0; i--) q.push(p[2 * i], p[2 * i + 1]); if (H) Hq = H.slice().reverse(); }
   const n = q.length >> 1; if (n < 2) return; const v0 = b.v; b.ensure(n * PROF_N + 2 * PROF_N);
   profileP(kerbProfile(w, CH, KP0), KPP);   // p of the full profile, lowered or not
   const S = new Float64Array(n); S[0] = s0; for (let i = 1; i < n; i++) S[i] = S[i - 1] + Math.hypot(q[2 * i] - q[2 * i - 2], q[2 * i + 1] - q[2 * i - 1]);
   const ring = (i, nrmT) => {   // the profile at point i; nrmT: the cap's normal along the run instead of the profile's own
-    const [tx, tz, m] = frame(q, i, n, null), nx = -tz, nz = tx, x = q[2 * i], z = q[2 * i + 1], P = kerbProfile(w, Hq ? Hq[i] : CH, KP), k = b.v;
+    const [tx, tz, m] = frame(q, i, n, ends), nx = -tz, nz = tx, x = q[2 * i], z = q[2 * i + 1], P = kerbProfile(w, Hq ? Hq[i] : CH, KP), k = b.v;
     for (let j = 0; j < PROF_N; j++) { const t = P[4 * j] * m;
       if (nrmT) b.vert(x + nx * t, P[4 * j + 1], z + nz * t, tx * nrmT, 0, tz * nrmT, S[i], KPP[j]);
       else b.vert(x + nx * t, P[4 * j + 1], z + nz * t, nx * P[4 * j + 2], P[4 * j + 3], nz * P[4 * j + 2], S[i], KPP[j]); }
@@ -1096,6 +1096,7 @@ async function buildLines() {
     const Q = dropSplit(Zs, P, (a, b, t) => ({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t })), H = Q.map(o => dropH(Zs, o.x, o.z));
     return H.some(h => h < CH) ? { q: Q.flatMap(o => [o.x, o.z]), H } : null;
   }
+  const kerbJoints = new WeakMap();
   function corners() {
     const cell = 2, grid = new Map(), ends = [];
     for (const J of JOBS) {
@@ -1149,9 +1150,8 @@ async function buildLines() {
          left (the exit) 8–15 m, smaller where the run is too short or not straight, where the arc would reach into another
          carriageway or a tram bed, or where two corners would overlap on the ring. The ring's kerb and gutter stop at the
          arc's other tangent point; the asphalt of the street fills the corner, a kerb with its gutter runs round the arc
-         and a sidewalk slab follows it (where the street has a sidewalk on that side), laid before every other slab so
-         that the street's and the ring's stop at its square ends, which lie radially to the arc just as their own
-         cross-sections do there. The slabs and the lamps are kept off the corner (FILS) as at a rounded block corner.
+         and a sidewalk slab follows it (where the street has a sidewalk on that side). Its ends meet the street
+         and the ring radially. The slabs and the lamps stay off the asphalt of the corner (FILS).
        - the carriageway: one closed ribbon over the ends of the approaches, mitred at its seam, laid last so the ring
          reads as one circle;
        - the island: a kerb at the edge of the carriageway; on a ring large enough a truck apron of setts inside it (the
@@ -1327,12 +1327,19 @@ async function buildLines() {
     }
     ringArms();
     const ringEnd = E => E.J.rEnd && E.J.rEnd.has(E.ri * 2 + E.e);
-    for (const A of ends) {
-      if (A.used || ringEnd(A)) continue; let best = null, bd = 0.9;
+    function neighbours(A, visit) {
       const ci = Math.floor(A.x / cell), cj = Math.floor(A.z / cell);
       for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) for (const B of grid.get(i + ',' + j) || []) {
         if (B === A || B.used || ringEnd(B) || (B.J === A.J && B.ri === A.ri)) continue;
-        const d = Math.hypot(B.x - A.x, B.z - A.z); if (d >= bd) continue; const F = fillet(A, B); if (F) { bd = d; best = F; } }
+        visit(B, Math.hypot(B.x - A.x, B.z - A.z));
+      }
+    }
+    for (const A of ends) {
+      if (A.used || ringEnd(A)) continue; let best = null, bd = 0.9;
+      neighbours(A, (B, d) => {
+        if (d >= bd) return;
+        const F = fillet(A, B); if (F) { bd = d; best = F; }
+      });
       if (!best) continue;
       const F = best, rA = cutRun(A.J.runs[A.ri], A.e, F.t - F.lA), rB = cutRun(F.B.J.runs[F.B.ri], F.B.e, F.t - F.lB); if (!rA || !rB) continue;
       A.J.runs[A.ri] = rA; F.B.J.runs[F.B.ri] = rB; A.used = F.B.used = true;
@@ -1356,6 +1363,35 @@ async function buildLines() {
       const K = [[crx - F.bx * 0.6, crz - F.bz * 0.6], out(F.tax, F.taz, 0.7), [F.ox, F.oz], out(F.tbx, F.tbz, 0.7)];
       let s2 = 0; for (let k = 0; k < 4; k++) { const p = K[k], q = K[(k + 1) & 3]; s2 += p[0] * q[1] - q[0] * p[1]; }
       FIL.add(F.cx, F.cz, F.ox, F.oz, FILS.length, 0); FILS.push({ ox: F.ox, oz: F.oz, Rk: F.Rk, Rs: F.Rk - 0.02, K, sg: s2 > 0 ? 1 : -1 });
+    }
+    // At shallow angles there is no arc. Cut the two stones across the same bisector so neither
+    // square cap sticks out into the road. kerbRun reverses runs with the pavement on the left.
+    const endOf = E => E.J.sA > 0 ? E.e : 1 - E.e;
+    function tangent(E, x, z) {
+      const r = E.J.runs[E.ri], k = E.e ? r.length - 4 : 2;
+      const dx = x - r[k], dz = z - r[k + 1], len = Math.hypot(dx, dz);
+      if (len < E.J.w || dx * E.dx + dz * E.dz < 0.9 * len) return null;
+      return [dx / len, dz / len];
+    }
+    for (const A of ends) {
+      if (A.used || ringEnd(A)) continue;
+      let B = null, gap = 0.18;
+      neighbours(A, (other, d) => {
+        if (d >= gap || A.J.w !== other.J.w || endOf(A) === endOf(other)) return;
+        if (A.dx * other.dx + A.dz * other.dz < -0.82) { gap = d; B = other; }
+      });
+      if (!B) continue;
+      const x = (A.x + B.x) / 2, z = (A.z + B.z) / 2;
+      const a = tangent(A, x, z), b = tangent(B, x, z);
+      if (!a || !b || a[0] * b[0] + a[1] * b[1] > -0.82) continue;
+      const dx = a[0] - b[0], dz = a[1] - b[1], len = Math.hypot(dx, dz) * (endOf(A) ? 1 : -1);
+      const dir = [dx / len, dz / len];
+      for (const E of [A, B]) {
+        const r = E.J.runs[E.ri], k = E.e ? r.length - 2 : 0;
+        r[k] = x; r[k + 1] = z; E.used = true;
+        if (!kerbJoints.has(r)) kerbJoints.set(r, [null, null]);
+        kerbJoints.get(r)[endOf(E)] = dir;
+      }
     }
     for (let i = 0; i < LAMPS.length; i += 3) { const q = outFil(LAMPS[i], LAMPS[i + 1], 0.5); LAMPS[i] = q[0]; LAMPS[i + 1] = q[1]; }
   }
@@ -1419,7 +1455,7 @@ async function buildLines() {
     for (const run of J.runs || clipRuns(J)) {   // the kerbs' runs were cut already, and cut back at the rounded corners (corners)
       if (J.kind === 'k') {   // the stones, each run starting at its own whole stone (src/world/kerbs.js)
         const s0 = Math.floor(rnd(kSeq++, 13) * 4000) * KL, d = kerbDrop(J.li, run);
-        if (d) kerbRun(kerbs, d.q, J.w, J.sA, s0, d.H); else kerbRun(kerbs, run, J.w, J.sA, s0);
+        kerbRun(kerbs, d ? d.q : run, J.w, J.sA, s0, d?.H, kerbJoints.get(run));
         continue; }
       if (J.dash) dashes(tgt, run, 0, J.w, J.dash[0], J.dash[1], J.col); else ribbon(tgt, run, 0, J.w, J.col); } }
   for (const Hh of HATCH) { if (due()) await pause(); STATE.GBC = Hh.gbc; hatch(marks, Hh.p, Hh.A, Hh.B, Hh.s, WHITE, (x, z, tx, tz) => inZones(zonesNear(Hh.li, x, z, 0.2, tx, tz), 'c', x, z)); }
