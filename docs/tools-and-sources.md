@@ -8,6 +8,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
+| Codex | `codex/search-loot-01a29504` | Лут для поиска у мест старта, в домах и на складах | `server/{index,game,world,combat,bots,loot}.mjs`, `src/game/{inventory,mp}.js`, `tools/{combat,stash,house}-test.mjs`, `docs/game.md` |
 
 ## Автономный цикл улучшений
 
