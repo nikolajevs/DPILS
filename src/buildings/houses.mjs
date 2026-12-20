@@ -61,7 +61,7 @@ function buildingRecords(records) {
   return result;
 }
 
-// a block of Ķīmija (src/buildings/series.js kimOf: drawn from kimija.mjs as photographed)
+// A block of Ķīmija. The planner and series.js use the same match.
 let KIMG = null;
 function kimOf(outer) {
   if (!KIMG) { KIMG = new Map(); for (const r of KIM_HOUSES) { const k = Math.floor(r[0] / 20) * 100000 + Math.floor(r[1] / 20); let l = KIMG.get(k); if (!l) KIMG.set(k, l = []); l.push(r); } }
@@ -69,11 +69,8 @@ function kimOf(outer) {
   for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const r of KIMG.get((Math.floor(x / 20) + i) * 100000 + Math.floor(z / 20) + j) || []) if (Math.hypot(r[0] - x, r[1] - z) < 3) return r[3];
   return null;
 }
-/* A block of Ķīmija (series.js kimBuild draws it): hollow as a standard block of the series kimBuild picks, when it is one
-   rectangle and its entrances' side is known (e, the bearing they face, in kimija.mjs: from the photographs, or the side
-   with more paths, as kimBuild finds it). A block cut into wings (serWings): each wing planned as such a block, the
-   entrances of each on the side of w in kimija.mjs (its sign by wing, the page found them by the paths), all of it one
-   plan (kimWings) */
+// A single rectangle uses the compass bearing e in kimija.mjs. A block
+// cut by serWings has one sign per wing in w. kimWings joins the plans.
 const KIM_TALL = { T: 1, N: 1 }, KIM_MODE = { G: 2, P: 2, W: 1, N: 2 }, KIM_STRIP = { R: 1, T: 1, T5: 1 }, BEARING = { N: 0, NE: 45, E: 90, SE: 135, S: 180, SW: 225, W: 270, NW: 315 };
 // the series of a wing (as kimBuild), the side of its entrances (0: unknown)
 function kimType(K, fl, w) {
@@ -271,7 +268,7 @@ function housePlans(B, dec, holesOf, rowOf = null, fp = footprints(B, dec), obst
           return false;
         });
         let p = seriesPlan(id, outer, so, type, floors, { layout, ent: layout?.side });
-        if (p && blocked(p)) {
+        if (p && !layout && blocked(p)) {
           const alt = seriesPlan(id, outer, so, type, floors, { layout, ent: -p.ent });
           if (alt && !blocked(alt)) p = alt;
         }
@@ -412,12 +409,26 @@ function housePlans(B, dec, holesOf, rowOf = null, fp = footprints(B, dec), obst
         cands.sort((p, q) => +roomy(q) - +roomy(p));
       }
       if (layout) {
+        // A sawtooth outline can have every bay at 45° to the bounding
+        // rectangle. Line the stairs up with the longest facing bay.
+        const facing = e => layout.side * (e.nz * frame.ux - e.nx * frame.uz);
+        if (!E.some(e => facing(e) > 0.9)) {
+          const wall = E.filter(e => facing(e) > 0.6).sort((a, b) => b.L - a.L)[0];
+          if (wall) {
+            const axis = { ...ob, ux: wall.tx, uz: wall.tz };
+            const corners = inner.length / 2;
+            const uv = Array.from({ length: corners }, (_, i) => toUV(axis, inner[2 * i], inner[2 * i + 1]));
+            axis.a = Math.max(...uv.map(q => Math.abs(q[0])));
+            axis.b = Math.max(...uv.map(q => Math.abs(q[1])));
+            ob = axis;
+          }
+        }
         // On a stepped facade, project the centres of the actual window
         // bays into the survey frame. Try the closest clear bay per stair.
         for (const c of cands) {
           const { e, k } = c, s = (k + 0.5) * e.L / e.cnt;
           const u = toUV(frame, e.x1 + e.tx * s, e.z1 + e.tz * s)[0];
-          c.front = layout.side * (e.nz * frame.ux - e.nx * frame.uz) > 0.8;
+          c.front = facing(e) > 0.6;
           c.delta = Infinity;
           layout.u.forEach((v, j) => {
             if (Math.abs(u - v) < c.delta) { c.section = j; c.delta = Math.abs(u - v); }
@@ -426,6 +437,7 @@ function housePlans(B, dec, holesOf, rowOf = null, fp = footprints(B, dec), obst
         cands.sort((p, q) => p.delta - q.delta);
         pick({ mapped: true });
         if (doors.length < nEnt) pick({ mapped: true, compact: true });
+        for (const offset of [-0.65, 0.65]) if (doors.length < nEnt) pick({ mapped: true, compact: true, offset });
         // A second outer door leads to the same landing. No second flight.
         if (layout.through) for (const front of doors.slice()) {
           for (const c of cands) {
@@ -436,7 +448,8 @@ function housePlans(B, dec, holesOf, rowOf = null, fp = footprints(B, dec), obst
           }
         }
       }
-      if (!doors.length) pick({ gates: !indus }); if (!doors.length && indus) pick();
+      if (!doors.length) pick({ gates: !indus });
+      if (!doors.length && indus) pick();
       // On an overlapping footprint the only clear flight may run lengthwise
       // from a door in the end wall. Plan the whole floor in that frame.
       if (cage && !doors.length) {
@@ -475,8 +488,8 @@ function housePlans(B, dec, holesOf, rowOf = null, fp = footprints(B, dec), obst
   return plans;
 }
 
-/* A standard block (src/buildings/series.js serWing draws it): the rectangle of its series, its entrances in the middle
-   of each section on the side serBuild picks, a few steps up inside each door from the porch to the ground floor (the
+/* A standard block (src/buildings/series.js serWing draws it): the rectangle of its series, its entrances on the mapped
+   side of each section, a few steps up inside each door from the porch to the ground floor (the
    porch of serEntrance is lower than the plinth), and its windows where the atlas of the series draws them
    (seriesAtlas: the axes of SER, a storey of 2.8 m over the plinth yb; the landing windows straddle the storeys). The
    inside as in any other block (furnish). ring: the outline of the data the page levels the house on. */

@@ -376,6 +376,7 @@ const ENTRIES = {
   4770: [3144, 1626, 'E', 1],  // Gaismas 30
   4771: [3118, 1659, 'E', 1],  // Gaismas 28
   4898: [-1110, 1667, 'NE', 2],  // Ģimnāzijas 10A
+  4964: [-1519, 1725, 'SE', 2],  // Imantas 2
   5011: [-1193, 1229, 'SE', 1],  // Saules 41
   5126: [-773, 1651, 'SW', 1],  // Viestura 1
   5315: [-419, 1886, 'NE', 1],  // Nometņu 23
@@ -411,4 +412,3 @@ function entranceLayout(id, o) {
 }
 
 export { entranceLayout };
-

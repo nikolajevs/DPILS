@@ -466,7 +466,7 @@ function apartmentEntrance(D, plan, door) {
   const lx = x + nx * 0.78, lz = z + nz * 0.78, off = STATE.GBC ? STATE.GBC(lx, yc, lz) : 0;
   SER_LAMPS.push(lx, lz, nz, -nx, 0.17, 0.075, yc + off - 0.085, yc + off);
   addLight(lx, yc - 0.24, lz, 2);
-  const number = layout.side < 0 ? layout.count - section : section + 1;
+  const number = section == null ? plan.doors.indexOf(door) + 1 : layout.side < 0 ? layout.count - section : section + 1;
   entranceDetail(D, E, yb, top, ow, fd, steel, false, flats, number, true, 0);
 }
 
