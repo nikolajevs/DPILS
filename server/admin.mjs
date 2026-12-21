@@ -181,6 +181,7 @@ export function createAdmin({ pass, game: one = null, games = one ? [one] : [], 
       };
     },
     // the fight of the chosen server, or (?all=1) the people of every server at once — the bots stay on their own servers
+    'GET /dac': (m, q) => game.dacReport?.(q.has('id') ? Number(q.get('id')) : null, q.get('evidence') === '1') || { enabled: false, rows: [] },
     'GET /players': (m, q) => {
       const all = q.get('all') === '1';
       const rows = all ? games.flatMap(g => [...g.players.values()].filter(p => !p.bot).map(p => rowOf(g, p))) : [...game.players.values()].map(p => rowOf(game, p));

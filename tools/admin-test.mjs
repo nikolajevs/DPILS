@@ -131,7 +131,7 @@ const join = async (name, key) => {
   const ws = new WebSocket('ws://127.0.0.1:' + PORT);
   await new Promise((res, rej) => { ws.once('open', res); ws.once('error', rej); });
   const hello = waitFor(ws, m => m.t === 'hello');
-  ws.send(JSON.stringify({ t: 'join', name, key, char: 'soldier', x: -1487, z: 1263, yaw: 0, board: true }));
+  ws.send(JSON.stringify({ t: 'join', dac: 1, name, key, char: 'soldier', x: -1487, z: 1263, yaw: 0, board: true }));
   await hello;
   return ws;
 };
@@ -185,6 +185,8 @@ try {
   const sk = await req('/stash', { method: 'POST', body: { key: reg.j.key, op: 'kit', kit: { guns: [5, 5], attach: ['sight', null], pack: ['med', 'med', 'med', 'med'] } } });
   ok(sk.j.ok && sk.j.kit.guns.join() === '5,' && sk.j.kit.pack.length === 4, 'the kit is set and cleaned');
   const ws = await join('Аня', reg.j.key);
+  ok((await req('/admin/api/dac')).status === 401, 'DAC is private');
+  ok((await api('dac')).j.rows.some(r => r.account === 'Аня'), 'DAC shows the active player to admins');
   let pl = (await api('players')).j.rows;
   const anya = pl.find(r => !r.bot);
   ok(anya && anya.name === 'Аня' && anya.acct === 'Аня' && anya.since > 0 && anya.alive, 'the human in the players list, with the account and the join time');
@@ -221,7 +223,7 @@ try {
   const ws3 = new WebSocket('ws://127.0.0.1:' + PORT + '/play/3');
   await new Promise((res, rej) => { ws3.once('open', res); ws3.once('error', rej); });
   const hello3 = waitFor(ws3, m => m.t === 'hello');
-  ws3.send(JSON.stringify({ t: 'join', name: 'Аня', key: reg.j.key, char: 'soldier', x: -1487, z: 1263, yaw: 0, board: true }));
+  ws3.send(JSON.stringify({ t: 'join', dac: 1, name: 'Аня', key: reg.j.key, char: 'soldier', x: -1487, z: 1263, yaw: 0, board: true }));
   const h3 = await hello3;
   ok(h3.srv === 3 && h3.server === 'Тест 3', 'the door /play/3 joins the third server');
   ok((await api('players', { q: '?srv=3' })).j.rows.some(r => r.name === 'Аня') && !(await api('players')).j.rows.some(r => !r.bot), 'the admin reads the server of ?srv=: the human on the third, nobody on the first');
@@ -236,7 +238,7 @@ try {
   {
     const wsA = await join('Аня', reg.j.key);
     const heard = waitFor(wsA, m => m.t === 'say' && m.text === 'всем привет');
-    wsA.send(JSON.stringify({ t: 'chat', text: 'всем привет' }));
+    wsA.send(JSON.stringify({ t: 'chat', seq: 1, text: 'всем привет' }));
     await heard;
     const ch = (await api('chat')).j;
     ok(ch.ok && ch.entries.some(e => e.kind === 'say' && e.name === 'Аня' && e.acct === 'Аня' && e.srv === 1 && e.text === 'всем привет'), 'the player line in the chat feed, with the account and the server');
@@ -250,7 +252,7 @@ try {
     ok((await told).text.includes('на 30 мин: спам'), 'the player reads the term and the reason');
     await sleep(750);   // past the chat's own rate limit
     const refused = waitFor(wsA, m => m.t === 'chat' && m.text.includes('Чат для вас закрыт'));
-    wsA.send(JSON.stringify({ t: 'chat', text: 'а я всё равно' }));
+    wsA.send(JSON.stringify({ t: 'chat', seq: 2, text: 'а я всё равно' }));
     ok((await refused).text.includes('спам'), 'a silenced line is refused with the reason');
     ok(!(await api('chat')).j.entries.some(e => e.text === 'а я всё равно'), 'the silenced line never reaches the chat');
     ok((await api('players')).j.rows.find(r => r.name === 'Аня').muted, 'the players list marks the mute');
@@ -269,7 +271,7 @@ try {
     const wsB = new WebSocket('ws://127.0.0.1:' + PORT + '/play/2');
     await new Promise((res, rej) => { wsB.once('open', res); wsB.once('error', rej); });
     const refusedJoin = waitFor(wsB, m => m.t === 'banned' || m.t === 'hello' || m.t === 'closed');
-    wsB.send(JSON.stringify({ t: 'join', name: 'Аня', key: reg.j.key, char: 'soldier', x: -1487, z: 1263, yaw: 0 }));
+    wsB.send(JSON.stringify({ t: 'join', dac: 1, name: 'Аня', key: reg.j.key, char: 'soldier', x: -1487, z: 1263, yaw: 0 }));
     ok((await refusedJoin).t === 'banned', 'the banned account cannot join another server');
     wsB.close();
     const md = (await api('moderation')).j;

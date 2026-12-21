@@ -5,6 +5,7 @@
    The holes of a footprint are open as in the page: closed courtyards (the inner rings of the data) and the
    through-passages (проезды) whose openings a model cuts, both from src/buildings/passage-holes.mjs — the very list the
    page's buildingAt uses, so online a bullet, a grenade and a bot pass a courtyard or a passage as in the training game. */
+import { trunkIndex } from './ac-visibility.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -200,5 +201,5 @@ export function loadWorld() {
   console.log(`world: ${B.length} buildings (${nHoles} courtyards and passages open, ${halls.size} hollow warehouses, ${homes.size} hollow homes), ${wpolys.length} waters, ${q.length} ground points${D ? ` and ${D.n} tiles of 1 m detail` : ''}, ${foliage.count} crowns, ${foliage.hedges} hedges, ${foliage.areas} green areas, ${ladders.length} ladders, ${yards} yard things, ${trunks} trunks, ${poles} poles, ${Date.now() - t0} ms`);
   // open water a bot may swim (bots.mjs): not a house, not a hall's wall
   const swimmable = (x, z) => waterAt(x, z) && !buildingAt(x, z);
-  return { ...phys, walkable, swimmable, wallCross, navDoors, stairPosts, halls: plans.size, ground, floorAt, roofOver, buildingAt, water, waterAt, waterDepth, foliage, ladders, count: B.length };
+  return { ...phys, trunkPath: trunkIndex(TK, ground), walkable, swimmable, wallCross, navDoors, stairPosts, halls: plans.size, ground, floorAt, roofOver, buildingAt, water, waterAt, waterDepth, foliage, ladders, count: B.length };
 }
