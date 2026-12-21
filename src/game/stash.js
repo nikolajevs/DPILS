@@ -23,6 +23,9 @@ import { setLobbyKit } from '../ui/lobby.js';
    lobby shows the kit in one line and the chosen first gun in the hands of the figure (src/ui/lobby.js setLobbyKit). */
 const box = $('stashPanel'), body = $('stashBody'), msg = $('stashMsg'), coinsEl = $('stashCoins');
 const ERR = {
+  'bad-count': 'Проверьте количество товара.',
+  'bad-order': 'Заказ не принят. Обновите страницу.',
+  'coin-limit': 'На счёте недостаточно места для выручки.',
   coins: 'Не хватает латов. Латы дают за убийства, груз, победу в раунде и призы событий.',
   full: 'На складе уже 999 таких — больше не поместится.',
   have: 'Эта машина уже стоит в гараже: гараж держит по одной машине каждой модели.',
@@ -67,7 +70,8 @@ async function call(op, extra = {}) {
   busy++; box.classList.add('busy');
   try {
     await serverReady;
-    const r = await fetch(serverHttp() + '/stash', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key: playerKey(), op, ...extra }) });
+    const order = op === 'buy' || op === 'sell' ? Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-') : undefined;
+    const r = await fetch(serverHttp() + '/stash', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key: playerKey(), op, order, ...extra }) });
     const j = await r.json().catch(() => null);
     if (j && j.items) V = { name: j.name, coins: j.coins, items: j.items, kit: pendingKit || cleanKit(j.kit), short: j.short || {} };   // a kit changed meanwhile stays as the page has it
     if (!r.ok || !j || !j.ok) { say(ERR[j && j.error] || 'Склад не ответил (' + r.status + ').', 'bad'); if (r.status === 501) V = null; return null; }

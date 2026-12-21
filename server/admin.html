@@ -359,6 +359,7 @@ pre.dump { background: #070b11; border: 1px solid var(--seam); border-radius: 8p
     </div>
     <nav id="tabs">
       <button data-tab="overview" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19a9 9 0 1 1 14 0"/><path d="m12 13 4-4"/><circle cx="12" cy="13" r="1.5"/></svg><span>Обзор</span></button>
+      <button data-tab="dac"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2 3 6v6q0 6 9 10 9-4 9-10V6Z M8 12l3 3 5-6"/></svg>Античит <b id="dacBadge"></b></button>
       <button data-tab="players"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="7"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/><circle cx="12" cy="12" r="1.5"/></svg><span>Игроки</span></button>
       <button data-tab="chat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/></svg><span>Чат</span><span class="badge" id="chatBadge" hidden>0</span></button>
       <button data-tab="mod"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m14 4 6 6M17 7l-9 9M5 13l6 6M3 21l5-5"/></svg><span>Модерация</span></button>
@@ -414,6 +415,18 @@ pre.dump { background: #070b11; border: 1px solid var(--seam); border-radius: 8p
       </div>
     </section>
 
+    <section class="tab" id="tab-dac" hidden>
+      <div class="tab-head"><h2>Античит DAC</h2><span class="hint" id="dacHint"></span><div class="grow"></div>
+        <button class="btn btn-sm" data-act="refresh">Обновить</button></div>
+      <div class="card table-wrap"><table><thead><tr><th>Игрок</th><th>Пинг</th><th>Баллы</th><th>Жалобы</th><th>Последний сигнал</th><th>Проверка</th></tr></thead><tbody id="dacRows"></tbody></table></div>
+      <p class="hint" id="dacStats"></p>
+      <div class="card" id="dacReview" hidden>
+        <h3 id="dacName"></h3><div id="dacActions"></div><p class="hint">Вид сверху · линия показывает направление взгляда · координаты в метрах</p>
+        <canvas id="dacMap" width="740" height="280" style="width:100%;max-width:740px;background:#102233"></canvas>
+        <div><button class="btn btn-sm" id="dacPlay">Пуск</button> <input type="range" min="0" value="0" id="dacTime" style="width:60%"></div>
+        <p id="dacFrame"></p><div id="dacLog"></div>
+      </div>
+    </section>
     <section class="tab" id="tab-players" hidden>
       <div class="tab-head"><h2>Игроки</h2><span class="hint" id="playersHint"></span><div class="grow"></div>
         <div class="seg" id="playersScope" hidden><button data-all="0" class="on">Этот сервер</button><button data-all="1">Все серверы</button></div>
@@ -787,7 +800,7 @@ const termOf = ms => !ms ? 'навсегда' : (TERMS.find(([v]) => v * 60000 =
 function fmtPlay(sec) { const h = Math.floor(sec / 3600); return h >= 1 ? h + ' ч ' + Math.floor(sec % 3600 / 60) + ' м' : Math.max(1, Math.round(sec / 60)) + ' мин'; }
 
 /* ---- login / logout ---- */
-function showLogin() { token = ''; sessionStorage.removeItem('dpils.admin.token'); $('#app').hidden = true; $('#login').hidden = false; $('#pass').focus(); }
+function showLogin() { clearDacReview(); dacRows = []; $('#dacRows').replaceChildren(); $('#dacBadge').textContent = ''; token = ''; sessionStorage.removeItem('dpils.admin.token'); $('#app').hidden = true; $('#login').hidden = false; $('#pass').focus(); }
 function showApp() { $('#login').hidden = true; $('#app').hidden = false; setTab(state.tab); }
 $('#loginForm').addEventListener('submit', async e => {
   e.preventDefault();
@@ -826,8 +839,131 @@ async function waitRestart() {
   err.style.color = up ? 'var(--pulse)' : '';
 }
 
+const dacLabels = { kill:'Убийство', death:'Гибель', speed:'Скорость', teleport:'Скачок позиции', height:'Высота', wall:'Препятствие', float:'Зависание', acceleration:'Разгон', aim:'Наведение', packet:'Команда', shot:'Выстрел', hit:'Попадание', head:'В голову' };
+let dacOther = [], dacRows = [], dacFrames = [], dacTimer, dacSrv, dacLive, dacRequest = 0;
+function dacEventText(v) {
+  const d = v.detail;
+  let text = new Date(v.t).toLocaleTimeString() + ' · ' + dacLabels[v.reason] + ' · ' + v.score + '/100';
+  if (!d) return text;
+  if (d.distance != null) return text + ' · ' + (d.car ? 'транспорт' : 'пешком') + ' · отклонено ' + d.distance + ' м по горизонтали, ΔY ' + d.rise + ' м за ' + d.ms + ' мс';
+  if (d.hits) return text + ' · ' + d.weapon + ' · в голову ' + d.heads + '/' + d.hits + ' · резких наводок ' + d.snaps;
+  if (d.height != null) return text + ' · высота над землёй ' + d.height + ' м';
+  return text;
+}
+function dacHistory(row) {
+  $('#dacLog').replaceChildren(...row.events.map(event => {
+    const line = document.createElement('p'); line.textContent = dacEventText(event); return line;
+  }));
+}
+function clearDacReview() {
+  dacRequest++; dacLive = null; stopDac(); dacFrames = []; dacOther = [];
+  $('#dacReview').hidden = true; $('#dacLog').replaceChildren(); $('#dacActions').replaceChildren();
+}
+function stopDac() { clearInterval(dacTimer); dacTimer = null; $('#dacPlay').textContent = 'Пуск'; }
+async function loadDac() {
+  const srv = state.srv, session = token, j = await api('dac');
+  if (srv !== state.srv || token !== session) return;
+  if (dacSrv !== srv) { clearDacReview(); dacSrv = srv; }
+  dacRows = j.rows.sort((a,b) => b.score - a.score || (b.reports || 0) - (a.reports || 0));
+  const signals = dacRows.flatMap(r => r.events);
+  const complaints = dacRows.reduce((n,r) => n + (r.reports || 0), 0);
+  const counts = Object.entries(dacLabels).map(([key,label]) => [label, signals.filter(e => e.reason === key).length]).filter(([,n]) => n);
+  $('#dacStats').textContent = 'Сохранено сигналов ' + signals.length + ' · жалоб ' + complaints + ' · записей убийств ' + dacRows.filter(r => r.clip).length
+    + counts.map(([label,n]) => ' · ' + label + ' ' + n).join('');
+  const alerts = dacRows.filter(r => !r.offline && r.score >= 50).length;
+  $('#dacBadge').textContent = [alerts ? '⚠ '+alerts : '', complaints ? 'Жалобы '+complaints : ''].filter(Boolean).join(' · ');
+  const fresh = dacRows.filter(r => !r.offline && (r.score >= 50 || r.reports));
+  for (const r of fresh) {
+    const key = 'dac.' + srv + '.' + r.id;
+    const notice = r.events[0]?.t + '/' + r.reports;
+    if (sessionStorage.getItem(key) === notice) continue;
+    sessionStorage.setItem(key, notice);
+    toast('DAC · ' + r.name + ' · баллы ' + r.score + ' · жалобы ' + (r.reports || 0));
+  }
+  if (state.tab !== 'dac') return;
+  if (dacLive) {
+    const row = dacRows.find(r => r.id === Number(dacLive));
+    if (row) dacHistory(row);
+    if (!row || row.offline) {
+      dacLive = null;
+      $('#dacName').textContent = (row?.name || 'Игрок') + ' · наблюдение завершено';
+    }
+  }
+  $('#dacHint').textContent = !j.enabled ? 'Отключён' : j.storage === 'error' ? 'Ошибка сохранения истории' : j.storage === 'memory' ? 'История в памяти' : 'Проверка от 50 баллов · без автобанов';
+  $('#dacRows').innerHTML = dacRows.map(r => {
+    const button = (action, label) => '<button class="btn btn-sm" data-' + action + '="' + r.id + '">' + label + '</button> ';
+    const actions = (r.id > 0 ? button('replay','Повтор') : button('replay','Журнал'))
+      + (r.offline ? '' : button('live','Следить'))
+      + (r.evidence && !r.offline ? button('evidence','Инцидент') : '')
+      + (r.clip ? button('clip','Убийство') : '');
+    const color = r.score >= 70 ? '#ff7979' : r.score >= 30 ? '#ffbd54' : '#50cbad';
+    return '<tr><td>' + esc(r.name) + (r.offline ? ' · вышел' : '') + '</td><td>' + (r.offline ? '—' : r.ping + ' мс')
+      + '</td><td><strong style="color:' + color + '">' + r.score + '/100</strong></td><td>' + (r.reports || 0)
+      + '</td><td>' + esc(dacLabels[r.events[0]?.reason] || '—') + '</td><td>' + actions + '</td></tr>';
+  }).join('') || '<tr><td colspan="6">Нет игроков</td></tr>';
+}
+function drawDac() {
+  const i = +$('#dacTime').value, f = dacFrames[i], c = $('#dacMap').getContext('2d');
+  c.clearRect(0,0,740,280);
+  if (!f) { $('#dacFrame').textContent = 'Нет записанных кадров'; return; }
+  const points = dacFrames.concat(dacOther), xs = points.map(v => v[1]), zs = points.map(v => v[3]);
+  const x = Math.min(...xs), z = Math.min(...zs), dx = Math.max(...xs)-x, dz = Math.max(...zs)-z;
+  const scale = Math.min(690/Math.max(1,dx),230/Math.max(1,dz));
+  const X = v => 370+(v[1]-x-dx/2)*scale, Z = v => 140+(v[3]-z-dz/2)*scale;
+  if (dacOther.length) {
+    const path = dacOther.filter(v => v[0] <= f[0]);
+    const q = path.at(-1);
+    c.strokeStyle = c.fillStyle = '#ff7979'; c.lineWidth = 2; c.beginPath();
+    path.forEach(v => c.lineTo(X(v), Z(v))); c.stroke();
+    if (q) { c.beginPath(); c.arc(X(q),Z(q),5,0,Math.PI*2); c.fill(); }
+  }
+  c.lineWidth = 2; c.strokeStyle = '#50cbad'; c.beginPath();
+  dacFrames.slice(0,i+1).forEach(v => c.lineTo(X(v), Z(v))); c.stroke();
+  c.strokeStyle = '#ffbd54'; c.beginPath(); c.moveTo(X(f),Z(f)); c.lineTo(X(f)-18*Math.sin(f[4]), Z(f)-18*Math.cos(f[4])); c.stroke();
+  c.fillStyle = 'white'; c.beginPath(); c.arc(X(f),Z(f),4,0,Math.PI*2); c.fill();
+  $('#dacFrame').textContent = new Date(f[0]).toLocaleTimeString() + ' · XYZ ' + f.slice(1,4).join(' / ') + ' · ' + (dacLabels[f[6]] || '');
+}
+$('#dacRows').onclick = e => run(async () => {
+  const { replay, evidence, live, clip } = e.target.dataset, r = dacRows.find(v => v.id === Number(replay || evidence || live || clip));
+  if (!r) return;
+  const request = ++dacRequest, srv = state.srv, data = await api('dac', { q:'?id='+r.id+'&evidence='+(evidence ? 1 : 0)+'&clip='+(clip ? 1 : 0) });
+  if (request !== dacRequest || srv !== state.srv || state.tab !== 'dac') return;
+  dacLive = live; stopDac(); dacFrames = data.frames; dacOther = data.other || []; $('#dacReview').hidden = false;
+  $('#dacActions').innerHTML = modBtns(r.account);
+  $('#dacName').textContent = r.name + ' · ' + (r.account || 'без аккаунта') + (live ? ' · наблюдение' : ' · до 30 с');
+  if (data.other) $('#dacName').textContent = 'Зелёный — ' + data.attacker + ' · красный — ' + data.victim + ' · ' + data.weapon + ' · ' + new Date(data.at).toLocaleString();
+  dacHistory(r);
+  $('#dacTime').max = Math.max(0,dacFrames.length-1); $('#dacTime').value = live ? $('#dacTime').max : 0; drawDac();
+});
+setInterval(() => {
+  if (!dacLive || document.hidden || !token || state.tab !== 'dac' || state.srv !== dacSrv) return;
+  const id = dacLive, srv = dacSrv, request = dacRequest;
+  run(async () => {
+    const data = await api('dac', { q:'?id='+id });
+    if (request !== dacRequest || dacLive !== id || srv !== state.srv || state.tab !== 'dac') return;
+    dacFrames = data.frames;
+    $('#dacTime').max = Math.max(0,dacFrames.length-1);
+    $('#dacTime').value = $('#dacTime').max; drawDac();
+  });
+}, 1000);
+$('#dacTime').oninput = () => { dacLive = null; stopDac(); drawDac(); };
+$('#dacPlay').onclick = () => {
+  dacLive = null;
+  if (dacTimer || !dacFrames.length) return stopDac();
+  const bar = $('#dacTime'); let i = +bar.value;
+  if (i >= dacFrames.length-1) i = 0;
+  const start = performance.now() - dacFrames[i][0]; $('#dacPlay').textContent = 'Пауза';
+  dacTimer = setInterval(() => {
+    while (dacFrames[i+1] && dacFrames[i+1][0] <= performance.now()-start) i++;
+    bar.value = i; drawDac();
+    if (i >= dacFrames.length-1 || state.tab !== 'dac') stopDac();
+  }, 50);
+};
+setInterval(() => { if (!document.hidden && token && !$('#app').hidden && !state.restarting) run(loadDac); }, 5000);
+
 /* ---- tabs ---- */
 function setTab(t) {
+  if (t !== 'dac' && state.tab === 'dac') clearDacReview();
   state.tab = t;
   for (const b of document.querySelectorAll('#tabs button')) b.classList.toggle('on', b.dataset.tab === t);
   for (const s of document.querySelectorAll('section.tab')) s.hidden = s.id !== 'tab-' + t;
@@ -840,6 +976,7 @@ function refresh() {
   if (state.restarting) return;   // the server is down on purpose: no polling, no error toasts
   if (state.tab === 'overview') run(loadOverview);
   else if (state.tab === 'players') run(loadPlayers);
+  else if (state.tab === 'dac') run(loadDac);
   else if (state.tab === 'chat') run(() => loadChat(true));
   else if (state.tab === 'mod') run(loadMod);
   else if (state.tab === 'accounts') run(loadAccounts);
@@ -874,7 +1011,7 @@ function paintServers(list) {
     return '<option value="' + v.id + '"' + (v.id === state.srv ? ' selected' : '') + '>' + esc(v.name + ' — ' + v.players + ' игр.' + ph) + '</option>';
   }).join('');
 }
-$('#srvSel').addEventListener('change', e => { state.srv = +e.target.value || 1; sessionStorage.setItem('dpils.admin.srv', String(state.srv)); state.openDumps.clear(); refresh(); });
+$('#srvSel').addEventListener('change', e => { clearDacReview(); dacRows = []; $('#dacRows').replaceChildren(); state.srv = +e.target.value || 1; sessionStorage.setItem('dpils.admin.srv', String(state.srv)); state.openDumps.clear(); refresh(); });
 
 /* ---- overview ---- */
 async function loadOverview() {
@@ -1502,7 +1639,7 @@ $('#logPause').onclick = () => {
 })();
 
 /* ---- deck chrome: the section title in the status bar and the live clock ---- */
-const TAB_TITLE = { overview: 'Обзор', players: 'Игроки', chat: 'Чат', mod: 'Модерация', accounts: 'Аккаунты', board: 'Лидеры', teams: 'Команды', events: 'Ивенты', debug: 'Отладка', logs: 'Журнал' };
+const TAB_TITLE = { dac: 'Античит', overview: 'Обзор', players: 'Игроки', chat: 'Чат', mod: 'Модерация', accounts: 'Аккаунты', board: 'Лидеры', teams: 'Команды', events: 'Ивенты', debug: 'Отладка', logs: 'Журнал' };
 const baseSetTab = setTab;
 setTab = function (t) { baseSetTab(t); $('#pageTitle').textContent = TAB_TITLE[t] || t; };
 const tickClock = () => { const d = new Date(); $('#clock').textContent = p2(d.getHours()) + ':' + p2(d.getMinutes()) + ':' + p2(d.getSeconds()); };

@@ -32,6 +32,7 @@ import fs from 'node:fs';
 import { WebSocketServer } from 'ws';
 import { loadWorld } from './world.mjs';
 import { ARENAS } from './arenas.mjs';
+import { budget } from './ac-network.mjs';
 import { createGame } from './game.mjs';
 import { BOT_HUBS } from './combat.mjs';
 import { createBoard } from './leaderboard.mjs';
@@ -41,6 +42,7 @@ import { createSocial } from './social.mjs';
 import { createAdmin } from './admin.mjs';
 import { createEvents } from './events.mjs';
 import { createModeration } from './moderation.mjs';
+import { createHistory } from './ac-history.mjs';
 import { createStash } from './stash.mjs';
 import { compressible, encodingFor, packed, warm } from './compress.mjs';
 import path from 'node:path';
@@ -80,9 +82,12 @@ const BASE_NAME = String(process.env.SERVER_NAME || 'Даугавпилс').slic
 // BOTS=0 — none. They give their places up to the humans (game.mjs)
 const BOTS_MIN = Math.max(0, Math.min(63, Math.round(+(process.env.BOTS_MIN ?? 32)) || 0)), BOTS_ENV = String(process.env.BOTS ?? '').trim();
 const BOTS_N = BOTS_ENV === '0' ? 0 : Math.max(BOTS_MIN, Math.min(63, Math.round(+BOTS_ENV) || 0));
+const sessions = new Map();
+const history = ACC && process.env.DAC !== 'off'
+  ? createHistory(process.env.DAC_HISTORY === 'off' ? null : process.env.DAC_HISTORY || path.join(path.dirname(ACC_FILE), 'dac-history.json')) : null;
 const games = Array.from({ length: N_SERVERS }, (_, i) => {
   const off = (i * STEP_MS) % DAY_LEN;
-  const g = createGame({ id: i + 1, phase: i / N_SERVERS, board: LB, accounts: ACC, clans, world: WORLD, win: +process.env.WIN_SCORE || 0, name: N_SERVERS > 1 ? BASE_NAME + ' ' + (i + 1) : BASE_NAME, arena: ARENAS[process.env.ARENA] || null, hubs: BOT_HUBS, level: process.env.BOT_LEVEL || 'normal',
+  const g = createGame({ dac: process.env.DAC !== 'off', sessions, history, id: i + 1, phase: i / N_SERVERS, board: LB, accounts: ACC, clans, world: WORLD, win: +process.env.WIN_SCORE || 0, name: N_SERVERS > 1 ? BASE_NAME + ' ' + (i + 1) : BASE_NAME, arena: ARENAS[process.env.ARENA] || null, hubs: BOT_HUBS, level: process.env.BOT_LEVEL || 'normal',
     day: process.env.DAY_MIN === '0' ? null : { len: DAY_LEN, offset: off }, match: process.env.MATCH === 'off' ? null : { len: DAY_LEN, offset: off }, events: EVENTS, mod: MOD, stash: STASH, onChat });
   for (let k = 0; k < BOTS_N; k++) g.addBot();
   return g;
@@ -205,9 +210,9 @@ function stashRoute(req, res) {
     let m; try { m = JSON.parse(body || '{}'); } catch (e) { authReply(res, 400, { ok: false, error: 'bad-request' }); return; }
     const who = ACC.byKey(m && m.key);
     if (!who) { authReply(res, 401, { ok: false, error: 'no-account' }); return; }
-    const op = m.op, r = op === 'kit' ? STASH.setKit(who.name, m.kit) : op === 'buy' ? STASH.buy(who.name, m.item, m.n) : op === 'sell' ? STASH.sell(who.name, m.item, m.n) : op === 'get' ? { ok: true } : { error: 'bad-request' };
+    const op = m.op, r = op === 'kit' ? STASH.setKit(who.name, m.kit) : (op === 'buy' || op === 'sell') ? STASH.trade(who.name, op, m.item, m.n, m.order) : op === 'get' ? { ok: true } : { error: 'bad-request' };
     if (r.error) { authReply(res, r.error === 'bad-request' ? 400 : 409, { ok: false, error: r.error, ...STASH.view(who.name) }); return; }
-    authReply(res, 200, { ok: true, ...STASH.view(who.name), cost: r.cost, gain: r.gain });
+    authReply(res, 200, { ok: true, ...STASH.view(who.name), cost: r.cost, gain: r.gain, repeated: r.repeated });
   });
 }
 
@@ -226,7 +231,11 @@ const server = http.createServer((req, res) => {
   res.writeHead(404); res.end();
 });
 const wss = new WebSocketServer({ server, maxPayload: 16384 });
+const connections = budget(40, 160, Date.now());
 wss.on('connection', (ws, req) => {
+  ws.on('error', () => {});
+  if (!connections(Date.now()) || wss.clients.size > 2048) return ws.terminate();
+  const accept = budget(160, 400, Date.now());
   ws.since = Date.now(); ws.live = true;
   const where = req.url.split('?')[0], conn = { send: s => { if (ws.readyState === 1) ws.send(s); }, close: () => ws.close() };
   ws.where = where;   // the admin panel's socket list shows which door each connection came through
@@ -237,16 +246,21 @@ wss.on('connection', (ws, req) => {
   const h = g.attach(conn);
   ws.h = h;
   ws.on('pong', () => { ws.live = true; });
-  ws.on('message', raw => h.message(raw.toString()));
+  ws.on('message', raw => {
+    if (!accept(Date.now(), 1 + raw.length / 2048)) {
+      h.player?.dac?.flag('packet', Date.now());
+      ws.terminate(); return;
+    }
+    h.message(raw.toString());
+  });
   ws.on('close', () => h.close());
-  ws.on('error', () => {});
 });
 setInterval(() => { for (const c of wss.clients) { if (!c.h.joined && Date.now() - c.since > 15000) { c.terminate(); continue; } if (!c.live) { c.terminate(); continue; } c.live = false; c.ping(); } }, 15000);
 server.listen(PORT, () => console.log('Daugavpils shooter server on :' + PORT + ', ' + N_SERVERS + (N_SERVERS > 1 ? ' servers ' + STEP_MS / 60000 + ' min apart' : ' server') + (game.arena ? ', arena ' + game.arena.name : '') + (BOTS_N ? ', bots ' + BOTS_N + ' each' : '') + (process.env.MATCH === 'off' ? '' : ', matches of ' + DAY_LEN / 60000 + ' min with the storm at the end')));
 if (STATIC) warm(STATIC);   // the compressed copies of the page's files, made in the background (compress.mjs)
 
 {   // the table, the accounts, the teams and the moderation are saved every 20 s and when the server is stopped
-  const saveAll = () => { if (LB) LB.save(); if (ACC) ACC.save(); if (TM) TM.save(); MOD.save(); if (STASH) STASH.save(); };
+  const saveAll = () => { if (LB) LB.save(); if (ACC) ACC.save(); if (TM) TM.save(); MOD.save(); if (STASH) STASH.save(); history?.save(); };
   setInterval(saveAll, 20000);
   // a stop (pm2 restart on an update) puts the things of everybody alive in a fight back into their stashes first
   for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { for (const g of games) try { g.bankAll(); } catch (e) { console.error(e); } saveAll(); process.exit(0); });

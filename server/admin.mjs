@@ -181,6 +181,7 @@ export function createAdmin({ pass, game: one = null, games = one ? [one] : [], 
       };
     },
     // the fight of the chosen server, or (?all=1) the people of every server at once — the bots stay on their own servers
+    'GET /dac': (m, q) => game.dacReport?.(q.has('id') ? Number(q.get('id')) : null, q.get('evidence') === '1', q.get('clip') === '1') || { enabled: false, rows: [] },
     'GET /players': (m, q) => {
       const all = q.get('all') === '1';
       const rows = all ? games.flatMap(g => [...g.players.values()].filter(p => !p.bot).map(p => rowOf(g, p))) : [...game.players.values()].map(p => rowOf(game, p));
@@ -338,6 +339,7 @@ export function createAdmin({ pass, game: one = null, games = one ? [one] : [], 
       if (!r) return { code: 404, error: 'no-user' };
       for (const g of games) for (const p of [...g.players.values()]) if (p.key === r.key) g.kick(p.id, 'аккаунт удалён');   // whoever plays with it now goes too, on any server
       if (teams && teams.of(r.name)) teams.leave(r.name);   // the team seat goes, the lead passes on
+      games[0]?.dacForget?.(idOf(r.key));
       if (board) board.remove(idOf(r.key));   // and the results of the key
       if (stash) { stash.remove(r.name); stash.save(); }   // and the stash (after the kick: leaving alive put the things back into it)
       refreshAll(); saveAll();
