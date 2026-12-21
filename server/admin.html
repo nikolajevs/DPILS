@@ -799,7 +799,7 @@ const termOf = ms => !ms ? 'навсегда' : (TERMS.find(([v]) => v * 60000 =
 function fmtPlay(sec) { const h = Math.floor(sec / 3600); return h >= 1 ? h + ' ч ' + Math.floor(sec % 3600 / 60) + ' м' : Math.max(1, Math.round(sec / 60)) + ' мин'; }
 
 /* ---- login / logout ---- */
-function showLogin() { token = ''; sessionStorage.removeItem('dpils.admin.token'); $('#app').hidden = true; $('#login').hidden = false; $('#pass').focus(); }
+function showLogin() { clearDacReview(); dacRows = []; $('#dacRows').replaceChildren(); $('#dacBadge').textContent = ''; token = ''; sessionStorage.removeItem('dpils.admin.token'); $('#app').hidden = true; $('#login').hidden = false; $('#pass').focus(); }
 function showApp() { $('#login').hidden = true; $('#app').hidden = false; setTab(state.tab); }
 $('#loginForm').addEventListener('submit', async e => {
   e.preventDefault();
@@ -840,15 +840,41 @@ async function waitRestart() {
 
 const dacLabels = { speed:'Скорость', teleport:'Скачок позиции', height:'Высота', wall:'Препятствие', float:'Зависание', acceleration:'Разгон', aim:'Наведение', packet:'Команда', shot:'Выстрел', hit:'Попадание', head:'В голову' };
 let dacRows = [], dacFrames = [], dacTimer, dacSrv, dacLive, dacRequest = 0;
+function dacEventText(v) {
+  const d = v.detail;
+  let text = new Date(v.t).toLocaleTimeString() + ' · ' + dacLabels[v.reason] + ' · ' + v.score + '/100';
+  if (!d) return text;
+  if (d.distance != null) return text + ' · ' + (d.car ? 'транспорт' : 'пешком') + ' · отклонено ' + d.distance + ' м по горизонтали, ΔY ' + d.rise + ' м за ' + d.ms + ' мс';
+  if (d.hits) return text + ' · ' + d.weapon + ' · в голову ' + d.heads + '/' + d.hits + ' · резких наводок ' + d.snaps;
+  if (d.height != null) return text + ' · высота над землёй ' + d.height + ' м';
+  return text;
+}
+function dacHistory(row) {
+  $('#dacLog').replaceChildren(...row.events.map(event => {
+    const line = document.createElement('p'); line.textContent = dacEventText(event); return line;
+  }));
+}
+function clearDacReview() {
+  dacRequest++; dacLive = null; stopDac(); dacFrames = [];
+  $('#dacReview').hidden = true; $('#dacLog').replaceChildren(); $('#dacActions').replaceChildren();
+}
 function stopDac() { clearInterval(dacTimer); dacTimer = null; $('#dacPlay').textContent = 'Пуск'; }
 async function loadDac() {
-  const srv = state.srv, j = await api('dac');
-  if (srv !== state.srv) return;
-  if (dacSrv !== srv) { dacLive = null; stopDac(); $('#dacReview').hidden = true; dacSrv = srv; }
+  const srv = state.srv, session = token, j = await api('dac');
+  if (srv !== state.srv || token !== session) return;
+  if (dacSrv !== srv) { clearDacReview(); dacSrv = srv; }
   dacRows = j.rows.sort((a,b) => b.score - a.score);
   const alerts = dacRows.filter(r => !r.offline && r.score >= 50).length;
   $('#dacBadge').textContent = alerts || '';
   if (state.tab !== 'dac') return;
+  if (dacLive) {
+    const row = dacRows.find(r => r.id === Number(dacLive));
+    if (row) dacHistory(row);
+    if (!row || row.offline) {
+      dacLive = null;
+      $('#dacName').textContent = (row?.name || 'Игрок') + ' · наблюдение завершено';
+    }
+  }
   $('#dacHint').textContent = j.enabled ? 'От 50 баллов нужна проверка. Автобанов нет.' : 'Отключён';
   $('#dacRows').innerHTML = dacRows.map(r => '<tr><td>' + esc(r.name) + (r.offline ? ' · вышел' : '') + '</td><td>' + r.ping + ' мс</td><td><strong style="color:' + (r.score >= 70 ? '#ff7979' : r.score >= 30 ? '#ffbd54' : '#50cbad') + '">' + r.score + '/100</strong></td><td>' + esc(dacLabels[r.events[0]?.reason] || '—') + '</td><td><button class="btn btn-sm" data-replay="' + r.id + '">Повтор</button> ' + (!r.offline ? '<button class="btn btn-sm" data-live="' + r.id + '">Следить</button> ' : '') + (r.evidence && !r.offline ? '<button class="btn btn-sm" data-evidence="' + r.id + '">Инцидент</button>' : '') + '</td></tr>').join('') || '<tr><td colspan="5">Нет игроков</td></tr>';
 }
@@ -874,15 +900,15 @@ $('#dacRows').onclick = e => run(async () => {
   dacLive = live; stopDac(); dacFrames = data.frames; $('#dacReview').hidden = false;
   $('#dacActions').innerHTML = modBtns(r.account);
   $('#dacName').textContent = r.name + ' · ' + (r.account || 'без аккаунта') + (live ? ' · наблюдение' : ' · до 30 с');
-  $('#dacLog').innerHTML = r.events.map(v => '<p>'+new Date(v.t).toLocaleTimeString()+' · '+esc(dacLabels[v.reason])+' · '+v.score+'/100</p>').join('');
+  dacHistory(r);
   $('#dacTime').max = Math.max(0,dacFrames.length-1); $('#dacTime').value = live ? $('#dacTime').max : 0; drawDac();
 });
 setInterval(() => {
   if (!dacLive || document.hidden || !token || state.tab !== 'dac' || state.srv !== dacSrv) return;
-  const id = dacLive, srv = dacSrv;
+  const id = dacLive, srv = dacSrv, request = dacRequest;
   run(async () => {
     const data = await api('dac', { q:'?id='+id });
-    if (dacLive !== id || srv !== state.srv || state.tab !== 'dac') return;
+    if (request !== dacRequest || dacLive !== id || srv !== state.srv || state.tab !== 'dac') return;
     dacFrames = data.frames;
     $('#dacTime').max = Math.max(0,dacFrames.length-1);
     $('#dacTime').value = $('#dacTime').max; drawDac();
@@ -905,6 +931,7 @@ setInterval(() => { if (!document.hidden && token && !$('#app').hidden && !state
 
 /* ---- tabs ---- */
 function setTab(t) {
+  if (t !== 'dac' && state.tab === 'dac') clearDacReview();
   state.tab = t;
   for (const b of document.querySelectorAll('#tabs button')) b.classList.toggle('on', b.dataset.tab === t);
   for (const s of document.querySelectorAll('section.tab')) s.hidden = s.id !== 'tab-' + t;
@@ -952,7 +979,7 @@ function paintServers(list) {
     return '<option value="' + v.id + '"' + (v.id === state.srv ? ' selected' : '') + '>' + esc(v.name + ' — ' + v.players + ' игр.' + ph) + '</option>';
   }).join('');
 }
-$('#srvSel').addEventListener('change', e => { state.srv = +e.target.value || 1; sessionStorage.setItem('dpils.admin.srv', String(state.srv)); state.openDumps.clear(); refresh(); });
+$('#srvSel').addEventListener('change', e => { clearDacReview(); dacRows = []; $('#dacRows').replaceChildren(); state.srv = +e.target.value || 1; sessionStorage.setItem('dpils.admin.srv', String(state.srv)); state.openDumps.clear(); refresh(); });
 
 /* ---- overview ---- */
 async function loadOverview() {
