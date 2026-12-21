@@ -8,7 +8,6 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
-| Codex | codex/auto-headlights | Свет фар автомобилей в сумерках и ночью | src/game/car-lights.js, src/game/vehicles.js, src/render/cityprobe.js, docs/game.md |
 
 ## Автономный цикл улучшений
 
