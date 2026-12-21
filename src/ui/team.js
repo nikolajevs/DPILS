@@ -11,10 +11,9 @@ import { addLine } from '../game/chat.js';
    shows the members — online or not, and where: in the lobby, in a fight, in the storm (a teammate who fights can be
    joined: «К нему» opens the same door on the start card) — invites by nick or from the list of players online, keeps
    the invitations sent, the team chat, and the leader's tools (make leader, remove, disband).
-   An invitation that arrives anywhere pops up as a card in the corner with Принять / Отклонить; in a fight the mouse is
+   An invitation that arrives anywhere pops up as a card in the corner. Switching teams requires confirmation. In a fight the mouse is
    the gun's, so the card names the key that opens the panel. The team chat also runs through the fight's chat log.
-   What a team does in the fight is the server's (server/game.mjs): one side in the team fight, allies in the
-   free-for-all and the storm, the tag before the nick. */
+   The server (server/game.mjs) makes teammates allies in the free-for-all and the storm. */
 const $ = id => document.getElementById(id);
 const panel = $('teamPanel'), body = $('teamBody'), toasts = $('teamToasts');
 const WHERE = { lobby: 'в лобби', game: 'в бою', storm: 'в шторме' };
@@ -54,7 +53,6 @@ function icon(name) {
 const button = (label, onclick, cls = '') => h('button', { type: 'button', class: cls, onclick }, label);
 const heading = (symbol, text) => h('h3', {}, icon(symbol), text);
 const low = name => name.toLowerCase();
-const leader = () => low(SOC.team.leader) === low(SOC.me);
 const compact = matchMedia('(max-width: 720px)');
 const promptBox = $('tmPrompt');
 let onlineTimer = 0, msgTimer = 0, viewKey = '', section = 'roster';
@@ -80,6 +78,7 @@ panel.addEventListener('click', e => { if (e.target === panel) closeTeam(); });
 panel.addEventListener('cancel', e => { e.preventDefault(); closeTeam(); });
 // Native modal focus keeps Tab inside. Keep gameplay shortcuts out, including the lobby's own Escape handler.
 panel.addEventListener('keydown', e => e.stopPropagation());
+body.addEventListener('input', () => { if ($('teamMsg').dataset.kind === 'err') status(''); });
 window.addEventListener('keydown', e => {
   if (e.code !== SET.keys.team || e.repeat || !inGame() || e.ctrlKey || e.metaKey || e.altKey || promptBox.open) return;
   if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
@@ -144,14 +143,15 @@ function render(first = false) {
   if (t) {
     roster(t);
     invitePlayers(t);
-    if (first) chatHistory();
-    if (first) selectSection(SOC.invites.length ? 'invites' : SOC.unread && compact.matches ? 'chat' : 'roster');
+    if (first) {
+      selectSection(SOC.invites.length ? 'invites' : SOC.unread && compact.matches ? 'chat' : 'roster');
+      chatHistory();
+    }
   }
   invitations();
   if (first) {
     body.scrollTop = 0;
     if (!t && !compact.matches && !inGame() && !SOC.invites.length) $('tmName').focus({ preventScroll: true });
-    const log = $('tmLog'); if (log) log.scrollTop = log.scrollHeight;
   }
 }
 function noTeamView() {
@@ -200,7 +200,7 @@ function invitations() {
   box.replaceChildren(label);
   if (!items.length) {
     if (!t) box.append(h('div', { class: 'tm-empty' }, icon('send'),
-      h('b', { text: 'Приглашений пока нет' }), 'Чтобы вступить в команду, отправьте другу свой ник и попросите вас пригласить.'));
+      h('b', { text: 'Приглашений пока нет' }), 'Отправьте свой ник другу, чтобы он пригласил вас в команду.'));
     return;
   }
   label.append(h('span', { class: 'tm-count', text: items.length }));
@@ -264,7 +264,7 @@ function selectSection(id) {
 }
 compact.addEventListener('change', () => { if (panel.open && $('tmLog')) selectSection(section); });
 function roster(t) {
-  const target = $('tm-roster'), lead = leader();
+  const target = $('tm-roster'), lead = low(t.leader) === low(SOC.me);
   const list = h('div', { class: 'tm-list' });
   const order = [...t.members].sort((a, b) => (b.leader - a.leader) || (!!b.where - !!a.where) || a.name.localeCompare(b.name, 'ru'));
   for (const m of order) {
@@ -359,7 +359,7 @@ function chatHistory() {
 function chatLine(l) {
   const mine = low(l.from) === low(SOC.me), d = new Date(l.at || Date.now());
   return h('div', { class: 'tm-line' + (mine ? ' me' : '') },
-    h('b', { text: l.from }), h('time', { text: String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') }),
+    h('div', {}, h('b', { text: l.from }), h('time', { text: String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') })),
     h('span', { text: l.text }));
 }
 
