@@ -1,84 +1,176 @@
 import { $ } from '../core/env.js';
+import { WEAPONS, W_NADE, W_FIRE, W_CAR } from '../../server/combat.mjs';
+import { setPic } from './inventory.js';
+import { onPic } from './inv-icons.js';
+import { keys } from './player.js';
 
-/* ---------- the statistics of the player, for all the time ----------
-   Kept in the browser (localStorage, on this device only). Older saves already include all play in "all".
-   Counted: shots and hits, kills (by weapon, in the head, with a grenade), deaths, damage given and taken, the
-   best series of kills without a death, rounds and wins, the best round, the time in the game. The window opens with the
-   "Статистика" buttons. */
-const KEY = 'dpils.stats', WEAPON_NAMES = { 0: 'Автомат', 1: 'Дробовик', 2: 'Снайперская', 3: 'Пистолет', 4: 'Пулемёт', 5: 'M4A1', 6: 'SCAR-L', 7: 'AR-15', 8: 'РГ-6', 9: 'Граната' };
+// Keep the existing dpils.stats format. The session lives only in this page, across rounds and lobby visits.
+const KEY = 'dpils.stats';
 const zero = () => ({ kills: 0, deaths: 0, heads: 0, shots: 0, hits: 0, dmg: 0, taken: 0, rounds: 0, wins: 0, secs: 0, best: 0, bestRound: 0, by: {} });
-let S = { all: zero(), since: Date.now() }, streak = 0, dirty = false, saveT = 0;
-try { const j = JSON.parse(localStorage.getItem(KEY) || 'null'); if (j && j.all) { S = { all: { ...zero(), ...j.all }, since: j.since || Date.now() }; } } catch (e) {}
+let S = { all: zero(), since: Date.now() }, session = zero(), streak = 0, dirty = false, saveT = 0;
+try {
+  const j = JSON.parse(localStorage.getItem(KEY) || 'null');
+  if (j && j.all) S = { all: { ...zero(), ...j.all, by: j.all.by || {} }, since: j.since || Date.now() };
+} catch (e) {}
 function save() { if (!dirty) return; dirty = false; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
 window.addEventListener('pagehide', save); window.addEventListener('beforeunload', save);
 
-// one event of the game: shot, hit { head, dmg }, kill { w, head }, death, taken { dmg }, round { win, kills }, tick { dt }
-// leave: the player went back to the lobby (mp.js leaveGame) — the numbers are saved and the series ends, as a reload did
-function statEvent(type, d = {}) {
-  if (type === 'leave') { streak = 0; save(); return; }
-  const T = S.all;
+function record(T, type, d) {
   if (type === 'shot') T.shots++;
   else if (type === 'hit') { T.hits++; T.dmg += d.dmg || 0; }
-  else if (type === 'kill') { T.kills++; if (d.head) T.heads++; T.by[d.w] = (T.by[d.w] || 0) + 1; }
-  else if (type === 'death') T.deaths++;
+  else if (type === 'kill') {
+    T.kills++; if (d.head) T.heads++;
+    T.by[d.w] = (T.by[d.w] || 0) + 1;
+    T.best = Math.max(T.best, streak);
+  } else if (type === 'death') T.deaths++;
   else if (type === 'taken') T.taken += d.dmg || 0;
   else if (type === 'round') { T.rounds++; if (d.win) T.wins++; T.bestRound = Math.max(T.bestRound, d.kills || 0); }
-  else if (type === 'tick') T.secs += d.dt;
-  if (type === 'kill') T.best = Math.max(T.best, ++streak);
-  if (type === 'death') streak = 0;
-  dirty = true; if (type === 'tick') { if ((saveT -= d.dt) <= 0) { saveT = 10; save(); } } else if (type === 'round' || type === 'death') save();
 }
-const pct = (a, b) => (b ? Math.round(100 * a / b) + ' %' : '—');
+
+// The streak belongs to the player. Count it once, then update both sets of records.
+function statEvent(type, d = {}) {
+  if (type === 'leave') { streak = 0; save(); return; }
+  dirty = true;
+  if (type === 'tick') {
+    S.all.secs += d.dt; session.secs += d.dt;
+    if ((saveT -= d.dt) <= 0) { saveT = 10; save(); }
+    return;
+  }
+  if (type === 'kill') streak++;
+  if (type === 'death') streak = 0;
+  record(S.all, type, d); record(session, type, d);
+  if (type === 'round' || type === 'death') save();
+  if (panel.open && (!arsenal || type === 'kill' || type === 'round')) render();
+}
+
+const pct = (a, b) => b ? Math.round(100 * a / b) + '%' : '—';
 const plural = (n, one, few, many) => { const a = Math.abs(n) % 100, b = a % 10; return a > 10 && a < 20 ? many : b > 1 && b < 5 ? few : b === 1 ? one : many; };
 const dur = s => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h ? h + ' ч ' + m + ' мин' : m ? m + ' мин ' + (s % 60) + ' с' : s + ' с'; };
 const num = n => Math.round(n).toLocaleString('ru-RU');
-const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
-// a tile: the label, the big number and a quiet line under it; meter (0..1) draws a thin bar instead of the line
-function tile(label, value, sub, meter) {
-  const t = el('div', 'st-tile'); t.append(el('small', '', label), el('b', '', value));
-  if (meter != null) { const m = el('i', 'st-meter'), f = el('i'); f.style.width = Math.round(100 * Math.min(1, meter)) + '%'; m.append(f); t.append(m); }
-  else if (sub) t.append(el('span', '', sub));
-  return t;
+const count = (n, ...forms) => num(n) + ' ' + plural(n, ...forms);
+const kills = n => count(n, 'убийство', 'убийства', 'убийств');
+const decimal = n => n.toFixed(2).replace('.', ',');
+const text = (id, value) => { $(id).textContent = value; };
+const el = (tag, cls, value) => { const e = document.createElement(tag); if (cls) e.className = cls; if (value != null) e.textContent = value; return e; };
+const panel = $('mpStats'), body = $('mpStatsBody'), promptBox = $('stPrompt');
+let current = false, arsenal = false, clock = 0;
+const totals = () => current ? session : S.all;
+const showTime = () => text('stTime', dur(totals().secs) + ' в игре');
+
+// Use the inventory pictures, including their SVG fallback while a model is loading.
+const weapons = [
+  ...WEAPONS.map((w, id) => ({ id, name: w.name, key: 'g' + id })),
+  { id: W_NADE, name: 'Граната', key: 'nade' },
+  { id: W_FIRE, name: 'Напалм', key: 'napalm' },
+  { id: W_CAR, name: 'Наезд', key: '' },
+];
+onPic(key => {
+  if (panel.open) for (const pic of panel.querySelectorAll('.inv-pic')) if (pic.dataset.pic === key) setPic(pic, key);
+});
+function breakdown(T) {
+  const rows = weapons.map(w => ({ ...w, n: T.by[w.id] || 0 })).filter(w => w.id !== W_CAR || w.n);
+  // Old totals may lack part of the weapon breakdown.
+  const rest = T.kills - rows.reduce((sum, w) => sum + w.n, 0);
+  if (rest > 0) rows.push({ name: 'Другое', n: rest, key: '' });
+  return rows.sort((a, b) => b.n - a.n);
 }
-function grid(cls, tiles) { const g = el('div', cls); g.append(...tiles); return g; }
-// the window: four big numbers on top, then the fight, the damage, the rounds and the kills by weapon
-function render() {
-  const T = S.all, body = $('mpStatsBody'); body.textContent = '';
-  const kd = T.deaths ? (T.kills / T.deaths).toFixed(2) : T.kills ? '∞' : '—';
-  const fav = Object.entries(T.by).sort((a, b) => b[1] - a[1])[0];
-  body.append(grid('st-hero', [
-    tile('Убийства', num(T.kills), T.kills ? pct(T.heads, T.kills) + ' в голову' : 'пока ни одного'),
-    tile('Убийств на смерть', kd, num(T.kills) + ' / ' + num(T.deaths)),
-    tile('Точность', pct(T.hits, T.shots), null, T.shots ? T.hits / T.shots : 0),
-    tile('В игре', T.secs >= 3600 ? Math.floor(T.secs / 3600) + ' ч' : dur(T.secs), (T.secs >= 3600 ? Math.floor(T.secs % 3600 / 60) + ' мин · ' : '') + num(T.rounds) + ' ' + plural(T.rounds, 'раунд', 'раунда', 'раундов'))]));
-  body.append(el('h3', '', 'Бой'), grid('st-grid', [
-    tile('Смертей', num(T.deaths)), tile('Выстрелов', num(T.shots), num(T.hits) + ' в цель'),
-    tile('Лучшая серия', num(T.best), 'убийств без смерти'), tile('Любимое оружие', fav ? WEAPON_NAMES[fav[0]] || '?' : '—', fav ? num(fav[1]) + ' ' + plural(fav[1], 'убийство', 'убийства', 'убийств') : '')]));
-  // the damage: given against taken on one split bar
-  const dm = el('div', 'st-dmg'), all = T.dmg + T.taken, bar = el('i', 'st-split'), give = el('i');
-  give.style.width = (all ? Math.round(100 * T.dmg / all) : 50) + '%'; bar.append(give);
-  const side = (cls, label, v) => { const d = el('div', cls); d.append(el('small', '', label), el('b', '', num(v))); return d; };
-  dm.append(side('give', 'Нанесено', T.dmg), bar, side('take', 'Получено', T.taken));
-  body.append(el('h3', '', 'Урон'), dm);
-  body.append(el('h3', '', 'Раунды'), grid('st-grid st-grid3', [
-    tile('Сыграно', num(T.rounds)), tile('Побед', num(T.wins), T.rounds ? pct(T.wins, T.rounds) + ' раундов' : ''),
-    tile('Лучший раунд', num(T.bestRound), plural(T.bestRound, 'убийство', 'убийства', 'убийств'))]));
-  // the kills by weapon, the most used first; the weapons never used stay dim at the end
-  const w = el('div', 'st-weapons'), max = Math.max(1, ...Object.values(T.by));
-  const order = Object.entries(WEAPON_NAMES).map(([id, name]) => [name, T.by[id] || 0]).sort((a, b) => b[1] - a[1]);
-  for (const [name, n] of order) {
-    const r = el('div', 'st-w' + (n ? '' : ' none')), track = el('i', 'st-track'), f = el('i');
-    f.style.width = Math.round(100 * n / max) + '%'; track.append(f); r.append(el('span', '', name), track, el('b', '', num(n))); w.append(r);
+function ring(id, n, total) {
+  const r = $(id);
+  r.style.setProperty('--share', total && n <= total ? n * 100 / total + '%' : '0%');
+  r.textContent = pct(n, total);
+}
+function overview(T, rows) {
+  text('stKills', num(T.kills)); text('stDeaths', num(T.deaths));
+  text('stKD', T.deaths ? decimal(T.kills / T.deaths) : T.kills ? '∞' : '—');
+  text('stWins', num(T.wins)); text('stWinRate', T.rounds ? pct(T.wins, T.rounds) : '');
+  for (const cell of panel.querySelectorAll('.st-totals dd')) cell.classList.toggle('long', cell.textContent.length > 7);
+
+  // The server can report several hits for a single shot, and damage from grenades.
+  const multi = T.shots && T.hits > T.shots;
+  text('stAccuracyLabel', multi ? 'На выстрел' : 'Точность');
+  ring('stAccuracy', T.hits, T.shots);
+  if (multi) text('stAccuracy', (T.hits / T.shots).toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + '×');
+  text('stHits', T.shots || T.hits ? count(T.hits, 'попадание', 'попадания', 'попаданий') : 'Нет выстрелов');
+  text('stShots', T.shots || T.hits ? count(T.shots, 'выстрел', 'выстрела', 'выстрелов') : '');
+  ring('stHeadRate', T.heads, T.kills);
+  text('stHeads', T.kills ? kills(T.heads) : 'Нет убийств');
+  text('stTotal', T.kills ? 'из ' + num(T.kills) : '');
+  text('stDealt', num(T.dmg)); text('stTaken', num(T.taken));
+  $('stDamage').parentElement.classList.toggle('empty', !T.dmg && !T.taken);
+  $('stDamage').style.width = (T.dmg ? 100 * T.dmg / (T.dmg + T.taken) : 0) + '%';
+  text('stStreak', T.best ? kills(T.best) + ' подряд' : '—');
+  text('stRound', T.rounds ? kills(T.bestRound) : '—');
+
+  const fav = rows.find(w => w.n && w.key);
+  text('stFavLabel', fav ? 'Любимое оружие' : 'Оружие');
+  text('stFavName', fav ? fav.name : 'Весь арсенал');
+  text('stFavCount', fav ? kills(fav.n) + ' · ' + pct(fav.n, T.kills) : 'Смотреть статистику');
+  setPic($('stFavPic'), fav ? fav.key : 'g0');
+}
+function weaponList(T, rows) {
+  if ($('stSort').value === 'name') rows.sort((a, b) => a.name.localeCompare(b.name, 'ru'));
+  const list = $('stList');
+  list.replaceChildren();
+  for (const w of rows) {
+    const row = el('li', w.n ? '' : 'unused'), pic = el('span', 'inv-pic');
+    pic.setAttribute('aria-hidden', 'true');
+    if (w.key) setPic(pic, w.key);
+    else if (w.id === W_CAR) pic.append($('stCar').content.cloneNode(true));
+    const track = el('span', 'st-track'), fill = el('i');
+    fill.style.width = (T.kills ? w.n * 100 / T.kills : 0) + '%';
+    track.append(fill);
+    row.append(pic, el('strong', '', w.name), el('b', '', num(w.n)), el('small', '', pct(w.n, T.kills)), track);
+    list.append(row);
   }
-  body.append(el('h3', '', 'Убийства по оружию'), w);
-  body.append(el('div', 'st-since', 'Считается с ' + new Date(S.since).toLocaleDateString('ru') + ' на этом устройстве.'));
 }
-let armed = false;
-function openStats() { if (document.pointerLockElement) document.exitPointerLock(); save(); armed = false; $('mpStatsReset').textContent = 'Сбросить статистику'; render(); $('mpStats').hidden = false; }
-function closeStats() { $('mpStats').hidden = true; }
-$('mpStatsClose').onclick = closeStats; $('mpStats').addEventListener('click', e => { if (e.target === $('mpStats')) closeStats(); });
-$('mpStatsReset').onclick = () => { if (!armed) { armed = true; $('mpStatsReset').textContent = 'Нажмите ещё раз: всё будет стёрто'; return; } S = { all: zero(), since: Date.now() }; streak = 0; dirty = true; save(); armed = false; $('mpStatsReset').textContent = 'Сбросить статистику'; render(); };
+function render() {
+  const T = totals(), rows = breakdown(T);
+  showTime();
+  text('stRounds', count(T.rounds, 'раунд', 'раунда', 'раундов'));
+  text('stSince', current ? 'Сессия длится до перезагрузки страницы' : 'На этом устройстве с ' + new Date(S.since).toLocaleDateString('ru-RU'));
+  $('mpStatsReset').hidden = current;
+  if (arsenal) weaponList(T, rows); else overview(T, rows);
+}
+function selectView(showWeapons, forSession) {
+  current = forSession; arsenal = showWeapons;
+  $('stSummary').hidden = arsenal; $('stArsenal').hidden = !arsenal;
+  $('stOverview').setAttribute('aria-pressed', String(!arsenal));
+  $('stWeapons').setAttribute('aria-pressed', String(arsenal));
+  $('stAll').setAttribute('aria-pressed', String(!current));
+  $('stSession').setAttribute('aria-pressed', String(current));
+  render(); body.scrollTop = 0;
+}
+$('stAll').onclick = () => selectView(arsenal, false);
+$('stSession').onclick = () => selectView(arsenal, true);
+$('stOverview').onclick = () => selectView(false, current);
+$('stWeapons').onclick = () => selectView(true, current);
+$('stFavorite').onclick = () => { selectView(true, current); $('stWeapons').focus(); };
+$('stSort').onchange = render;
+
+function openStats() {
+  if (panel.open) return;
+  if (document.pointerLockElement) document.exitPointerLock();
+  keys.clear(); save();
+  panel.hidden = false;
+  selectView(false, false);
+  panel.showModal();
+  clock = setInterval(showTime, 1000);
+}
+function closeStats() {
+  clearInterval(clock);
+  promptBox.close(); panel.close(); panel.hidden = true;
+}
+$('mpStatsClose').onclick = closeStats;
+panel.addEventListener('click', e => { if (e.target === panel) closeStats(); });
+panel.addEventListener('cancel', e => { e.preventDefault(); closeStats(); });
+// While the dialog is open, Tab and Escape belong to it, and hotkeys must not start game actions.
+window.addEventListener('keydown', e => { if (panel.open) e.stopImmediatePropagation(); }, true);
+$('mpStatsReset').onclick = () => promptBox.showModal();
+$('stCancel').onclick = () => promptBox.close();
+$('stConfirm').onclick = () => {
+  S = { all: zero(), since: Date.now() }; session = zero(); streak = 0; dirty = true;
+  save(); promptBox.close(); render();
+};
 $('bStats').onclick = openStats; $('bStatsStart').onclick = openStats;
-window.addEventListener('keydown', e => { if (e.code === 'Escape' && !$('mpStats').hidden) { closeStats(); e.stopImmediatePropagation(); } }, true);
 const statsOf = () => S;
 export { closeStats, openStats, statEvent, statsOf };

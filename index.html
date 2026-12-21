@@ -271,25 +271,25 @@
   <small class="nm-hint">колесо — выбор</small>
 </div>
 <div class="mp-hints" id="mpHints" hidden></div>
-<dialog class="mp-settings team-modal" id="teamPanel" aria-labelledby="teamTitle" hidden>
+<dialog class="mp-settings ops-modal team-modal" id="teamPanel" aria-labelledby="teamTitle" hidden>
   <div class="panel">
     <header>
       <img src="./textures/team-daugavpils.webp" alt="" loading="lazy" vite-ignore>
-      <div class="tm-identity">
-        <div class="tm-kicker"><span id="tmKicker"></span><b class="tm-tag" id="tmCrest"></b></div>
+      <div class="ops-title">
+        <div class="ops-kicker"><span id="tmKicker"></span><b class="tm-tag" id="tmCrest"></b></div>
         <h2 id="teamTitle">Команда</h2>
-        <div class="tm-meta">
+        <div class="ops-meta">
           <span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-7.5 14-7.5 14 0M16 5a3.5 3.5 0 0 1 0 7m2 3q4 1 4 5"/></svg><span id="tmSize"></span></span>
           <span id="tmPresence"></span>
           <button type="button" id="tmRules">Правила <span>команды</span></button>
         </div>
       </div>
     </header>
-    <button id="teamClose" type="button" aria-label="Закрыть" title="Закрыть (Esc)" autofocus><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
+    <button class="ops-close" id="teamClose" type="button" aria-label="Закрыть" title="Закрыть (Esc)" autofocus><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
     <div class="tm-body" id="teamBody"></div>
     <div class="tm-msg" id="teamMsg" role="status"></div>
   </div>
-  <dialog id="tmPrompt" aria-labelledby="tmQuestion">
+  <dialog class="ops-prompt" id="tmPrompt" aria-labelledby="tmQuestion">
     <h3 id="tmQuestion"></h3>
     <div id="tmExplain"></div>
     <div class="tm-actions">
@@ -300,7 +300,92 @@
 </dialog>
 <div class="tm-toasts" id="teamToasts" aria-live="polite"></div>
 <div class="mp-settings" id="mpLeaders" hidden><div class="panel"><header><h2>Таблица лидеров</h2><button class="btn" id="mpLeadersClose">Закрыть</button></header><div id="mpLeadersBody" class="st"></div></div></div>
-<div class="mp-settings" id="mpStats" hidden><div class="panel"><header><h2>Статистика</h2><button class="btn" id="mpStatsClose">Закрыть</button></header><div id="mpStatsBody" class="st"></div><footer><button class="btn" id="mpStatsReset">Сбросить статистику</button></footer></div></div>
+<dialog class="mp-settings ops-modal" id="mpStats" aria-labelledby="stTitle" hidden>
+  <div class="panel">
+    <header>
+      <img src="./textures/stats-daugavpils.webp" alt="" loading="lazy" vite-ignore>
+      <div class="ops-title">
+        <div class="ops-kicker">DVINSKOPS</div>
+        <h2 id="stTitle">Статистика</h2>
+        <div class="ops-meta">
+          <span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span id="stTime"></span></span>
+          <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 22V4c6-5 8 4 15 0v10c-7 4-9-5-15 0"/></svg><span id="stRounds"></span></span>
+        </div>
+      </div>
+    </header>
+    <button class="ops-close" id="mpStatsClose" type="button" aria-label="Закрыть" title="Закрыть (Esc)" autofocus><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
+    <div class="st-toolbar">
+      <div class="st-tabs" role="group" aria-label="Раздел статистики">
+        <button id="stOverview" type="button" aria-controls="stSummary" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18M6 16v-6m6 6V4m6 12V8"/></svg>Обзор</button>
+        <button id="stWeapons" type="button" aria-controls="stArsenal" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V9l3-6 3 6v11H4Zm0-10h6m-6 7h6m4 3V9l3-6 3 6v11h-6Zm0-10h6m-6 7h6"/></svg>Оружие</button>
+      </div>
+      <div class="st-period" role="group" aria-label="Период">
+        <button id="stAll" type="button" aria-pressed="true">Всё время</button>
+        <button id="stSession" type="button" aria-pressed="false" title="С открытия страницы">За сессию</button>
+      </div>
+    </div>
+    <div id="mpStatsBody" tabindex="0" role="region" aria-label="Показатели игрока">
+      <div id="stSummary">
+        <dl class="st-totals">
+          <div><dt><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 1v6m0 10v6M1 12h6m10 0h6M12 12h.1"/></svg>Убийства</dt><dd id="stKills"></dd></div>
+          <div><dt><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17a6 6 0 0 1-4-6 9 9 0 0 1 18 0 6 6 0 0 1-4 6v4H7v-4Zm3 1v3m4-3v3"/><circle cx="8.5" cy="11.5" r="1.5"/><circle cx="15.5" cy="11.5" r="1.5"/></svg>Смерти</dt><dd id="stDeaths"></dd></div>
+          <div title="Убийств на одну смерть"><dt><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 17 7-7 4 4 9-9m-7 0h7v7"/></svg><span>Убийств на смерть</span><abbr aria-label="Убийств на смерть">K/D</abbr></dt><dd id="stKD"></dd></div>
+          <div><dt><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v5c0 9-12 9-12 0V3Zm0 2H2q0 7 5 7m11-7h4q0 7-5 7m-5 3v5m-5 1h10"/></svg>Победы</dt><dd><span id="stWins"></span><small id="stWinRate"></small></dd></div>
+        </dl>
+        <div class="st-columns">
+          <section class="st-combat">
+            <h3>Стрельба</h3>
+            <div class="st-rates">
+              <div><b class="st-ring" id="stAccuracy"></b><div><strong id="stAccuracyLabel">Точность</strong><span id="stHits"></span><span id="stShots"></span></div></div>
+              <div><b class="st-ring" id="stHeadRate"></b><div><strong>В голову</strong><span id="stHeads"></span><span id="stTotal"></span></div></div>
+            </div>
+            <h3>Урон</h3>
+            <div class="st-damage">
+              <span>Нанесено <b id="stDealt"></b></span>
+              <span>Получено <b id="stTaken"></b></span>
+            </div>
+            <div class="st-balance" aria-hidden="true"><i id="stDamage"></i></div>
+          </section>
+          <section class="st-records">
+            <h3>Рекорды</h3>
+            <dl>
+              <div><dt>Лучшая серия</dt><dd id="stStreak"></dd></div>
+              <div><dt>Лучший раунд</dt><dd id="stRound"></dd></div>
+            </dl>
+            <button type="button" id="stFavorite" aria-controls="stArsenal">
+              <span><small id="stFavLabel"></small><b id="stFavName"></b><span id="stFavCount"></span></span>
+              <span class="inv-pic" id="stFavPic" aria-hidden="true"></span>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+            </button>
+          </section>
+        </div>
+      </div>
+      <section id="stArsenal" hidden>
+        <div class="st-order">
+          <h3>Убийства по оружию</h3>
+          <select id="stSort" aria-label="Сортировка оружия">
+            <option value="kills">По убийствам</option>
+            <option value="name">По названию</option>
+          </select>
+        </div>
+        <ol id="stList"></ol>
+        <template id="stCar"><svg viewBox="0 0 64 26" aria-hidden="true"><path d="M7 20H3v-8l9-2 8-7h20l9 7 11 2 2 3v5h-6m-11 0H19M15 10h30M29 4v6"/><circle cx="13" cy="20" r="5"/><circle cx="50" cy="20" r="5"/></svg></template>
+      </section>
+    </div>
+    <footer>
+      <span id="stSince"></span>
+      <button id="mpStatsReset" type="button" aria-label="Сбросить статистику"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M9 6V3h6v3m3 0-1 15H7L6 6m4 4v7m4-7v7"/></svg>Сбросить</button>
+    </footer>
+  </div>
+  <dialog class="ops-prompt" id="stPrompt" aria-labelledby="stQuestion" aria-describedby="stWarning">
+    <h3 id="stQuestion">Сбросить статистику?</h3>
+    <p id="stWarning">Итоги за всё время и за эту сессию удалятся из этого браузера. Вернуть их не получится. Место в таблице лидеров сохранится.</p>
+    <div class="tm-actions">
+      <button type="button" id="stCancel" autofocus>Отмена</button>
+      <button type="button" id="stConfirm" class="tm-danger">Сбросить</button>
+    </div>
+  </dialog>
+</dialog>
 <div class="mp-settings" id="mpHelp" hidden><div class="panel"><header><h2>Клавиши</h2><button class="btn" id="mpHelpClose">Закрыть</button></header><div id="mpHelpBody" class="help-grid"></div></div></div>
 <div class="mp-settings stash-modal" id="stashPanel" hidden>
   <div class="panel" role="dialog" aria-modal="true" aria-labelledby="stashTitle" tabindex="-1">
