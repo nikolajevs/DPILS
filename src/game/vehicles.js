@@ -210,6 +210,7 @@ function carCorrect(m) {
 function carDied() { if (CAR.me) leaveSeat(); }
 function carClear() {
   for (const id of [...cars.keys()]) removeCar(id);
+  beamOff();   // the last cars may all have been other players' when the match ended
   raisePoles();   // the poles knocked down in the fight stand again
   CAR.kind = ''; CAR.me = null; CAR.wantIn = 0; VEH.length = 0; drivers.clear();
   engineStop(CAR.eng); CAR.eng = null;

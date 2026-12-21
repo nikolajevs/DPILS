@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { U, camera } from '../render/renderer.js';
 import { worldSpace } from '../render/world-space.js';
 import { LITE } from '../render/device.js';
+import { COL } from '../world/data.js';
+import { wallBottom, wallTop } from '../buildings/roofs.js';
 import { WATER_CAR } from '../../server/vehicles.mjs';
 
 // Centres measured on the glass, half-width, half-height, sweep towards the wing and slope with height.
@@ -76,6 +78,37 @@ const MAX_CARS = LITE ? 1 : 3;
 const beams = Array.from({ length: MAX_CARS }, () => new THREE.Matrix4());
 U.uLampCars = { value: beams };
 U.uLampCarCount = { value: 0 };
+// A fan of horizontal rays from a virtual point 2 m behind the lamps covers both beams. Intersect
+// the same wall segments that stop the car (including gaps at passages). Only the first wall in
+// each direction is needed. The shader blends adjacent rays, so corners have a soft penumbra.
+const RAYS = LITE ? 24 : 48, SLOPE = 0.55;
+const limits = new Float32Array(RAYS * MAX_CARS);
+U.uLampCarWalls = { value: limits };
+function wallLimits(slot, c, origin) {
+  const start = slot * RAYS, s = COL.s, fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw);
+  const pitch = Math.sin(c.pitch), step = 2 * SLOPE / (RAYS - 1);
+  limits.fill(66, start, start + RAYS);
+  COL.near(origin.x + fx * 42, origin.z + fz * 42, 44, id => {
+    const k = id * 6;
+    if (s[k + 5] !== 0) return;   // skip posts and the special barriers on different bridge levels
+    const ax = s[k] - origin.x, az = s[k + 1] - origin.z, bx = s[k + 2] - origin.x, bz = s[k + 3] - origin.z;
+    const x0 = ax * fx + az * fz, x1 = bx * fx + bz * fz;
+    if (Math.max(x0, x1) < 0 || Math.min(x0, x1) > 65) return;
+    const z0 = az * fx - ax * fz, z1 = bz * fx - bx * fz;
+    const dx = x1 - x0, dz = z1 - z0;
+    if (dx * dx + dz * dz < 0.04) return;
+    const lo = wallBottom(id), hi = wallTop(id);
+    for (let j = 0; j < RAYS; j++) {
+      const slope = j * step - SLOPE, den = dz - slope * dx;
+      if (Math.abs(den) < 1e-6) continue;
+      const t = (slope * (x0 + 2) - z0) / den;
+      if (t < 0 || t > 1) continue;
+      const d = x0 + t * dx, y = origin.y + pitch * d;
+      if (d >= 0 && d < limits[start + j] && y > lo && y < hi) limits[start + j] = d;
+    }
+  });
+}
+
 const candidates = [], origin = new THREE.Vector3();
 const nearer = (a, b) => a.lamps.distance - b.lamps.distance;
 export function beamOff() { U.uLampCarCount.value = 0; }
@@ -104,6 +137,7 @@ export function carLights(cars, own) {
   for (let i = 0; i < count; i++) {
     const c = candidates[i], { spec, distance } = c.lamps, [x, y, z] = spec.front;
     origin.set(x, y, 0).applyQuaternion(c.g.quaternion).add(c.g.position);
+    wallLimits(i, c, origin);
     const m = beams[i].makeRotationFromQuaternion(c.g.quaternion).setPosition(origin);
     m.elements[3] = z;
     m.elements[7] = spec.cool || 0;
@@ -116,6 +150,11 @@ THREE.ShaderChunk.lights_pars_begin += `
 #ifndef NO_LAMPS
 uniform mat4 uLampCars[ ${MAX_CARS} ];
 uniform int uLampCarCount;
+uniform vec4 uLampCarWalls[ ${MAX_CARS * RAYS / 4} ];
+float carWall( int j, float d ) {
+  float hit = uLampCarWalls[ j >> 2 ][ j & 3 ];
+  return 1.0 - smoothstep( hit + 0.18, hit + 0.6, d );
+}
 #endif
 `;
 THREE.ShaderChunk.lights_fragment_begin += `
@@ -130,7 +169,9 @@ if ( uLampCarCount > 0 && RECEIVE_STREET_LAMPS ) {
     mat4 car = uLampCars[ i ];
     vec3 ray = world - car[3].xyz, local = ray * mat3( car );
     float d = local.x, gap = car[0].w;
-    if ( d < 0.02 || d > 65.0 || abs( local.z ) > gap + 0.4 + 0.55 * d ) continue;
+    if ( d < 0.02 || d > 65.0 ) continue;
+    float slope = local.z / ( 2.0 + d );
+    if ( abs( slope ) >= ${SLOPE} ) continue;
     // Low on the oncoming side, a little higher towards the right shoulder. Blur the cut-off
     // over the apparent size of the lens so a wall close to the car still has a soft edge.
     float top = -0.012 * d + 0.042 * d * smoothstep( 0.0, 0.4 + 0.18 * d, local.z );
@@ -138,13 +179,18 @@ if ( uLampCarCount > 0 && RECEIVE_STREET_LAMPS ) {
     float height = ( 1.0 - smoothstep( top - blur, top + blur, local.y ) )
       * smoothstep( -0.15 - d * 0.52, -0.05 - d * 0.16, local.y );
     if ( height <= 0.0 ) continue;
+    float j = ( slope + ${SLOPE} ) * ${(RAYS - 1) / (2 * SLOPE)};
+    int k = i * ${RAYS} + min( int( j ), ${RAYS - 2} );
+    float vis = mix( carWall( k, d ), carWall( k + 1, d ), fract( j ) );
+    if ( vis <= 0.0 ) continue;
+    vis *= 1.0 - smoothstep( 0.31, ${SLOPE}, abs( slope ) );
     // Two hot spots widen and merge down the lane. A broader, dimmer fringe picks up the kerbs.
     vec2 side = local.z - vec2( -gap, gap ) - 0.018 * d;
-    vec2 core = side / ( 0.18 + d * 0.158 );
-    vec2 edge = side / ( 0.33 + d * 0.47 );
+    vec2 core = side / ( 0.18 + d * 0.18 );
+    vec2 edge = side / ( 0.33 + d * 0.50 );
     vec2 lobes = 0.78 * exp2( -1.65 * core * core ) + 0.22 * exp2( -2.8 * edge * edge );
     float sum = lobes.x + lobes.y;
-    float power = min( sum, 1.45 ) * height * car[2].w * ( 1.0 - smoothstep( 24.0, 65.0, d ) ) / ( 1.0 + 0.0015 * d * d );
+    float power = min( sum, 1.45 ) * height * vis * car[2].w * ( 1.0 - smoothstep( 24.0, 65.0, d ) ) / ( 1.0 + 0.0015 * d * d );
     if ( power < 0.001 ) continue;
     // A single material response, directed towards the brighter lens, plus diffuse bounce at grazing angles.
     vec3 tint = mix( vec3( 1.0, 0.78, 0.48 ), vec3( 0.82, 0.92, 1.0 ), car[1].w );
@@ -152,9 +198,10 @@ if ( uLampCarCount > 0 && RECEIVE_STREET_LAMPS ) {
     IncidentLight headlights;
     headlights.visible = true;
     headlights.direction = mat3( viewMatrix ) * normalize( toLamp );
-    headlights.color = tint * ( 11.0 * power );
+    headlights.color = tint * ( 7.0 * power );
     RE_Direct( headlights, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
-    reflectedLight.indirectDiffuse += tint * ( 2.4 * power ) * BRDF_Lambert( material.diffuseColor );
+    float up = max( dot( geometryNormal, mat3( viewMatrix ) * car[1].xyz ), 0.0 );
+    reflectedLight.indirectDiffuse += tint * ( ( 0.45 + 4.0 * up ) * power ) * BRDF_Lambert( material.diffuseColor );
   }
 }
 #endif
