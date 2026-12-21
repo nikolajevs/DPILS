@@ -1792,6 +1792,7 @@ body.ev-on .t-tip { top: max(40%, calc(var(--ev-top) + var(--evh) + 10px)); }   
 .tm-meta, .tm-meta span { display: flex; align-items: center; gap: 7px; }
 .tm-meta { gap: 4px 16px; flex-wrap: wrap; font-size: 14px; color: #e2edf1; }
 .tm-meta svg { width: 18px; height: 18px; color: var(--gold); }
+#tmSize { gap: .3em; }
 #tmPresence::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #70dea2; }
 #tmRules { border: 0; padding: 0 0 0 16px; min-height: 32px; gap: .3em; background: none; font-size: inherit; color: #f6f7f3; text-shadow: inherit; position: relative; }
 #tmRules::before { content: ""; position: absolute; left: 0; height: 14px; width: 1px; background: #ffffff4a; }
@@ -1972,6 +1973,12 @@ body.ev-on .t-tip { top: max(40%, calc(var(--ev-top) + var(--evh) + 10px)); }   
 }
 @media (max-height: 560px) and (max-width: 720px) {
   #tm-chat { grid-template-rows: minmax(0, 1fr) auto; }
+}
+@media (max-width: 365px) {
+  #tmSize span { display: none; }
+  .tm-meta { column-gap: 8px; }
+  .tm-tabs { gap: 6px; padding-inline: 12px; }
+  .tm-tabs button { font-size: 13px; }
 }
 /* the cards in the corner: an invitation waits for an answer, a note goes by itself */
 .tm-toasts { position: fixed; top: 70px; left: 50%; transform: translateX(-50%); z-index: 31; display: grid; gap: 8px; width: min(420px, calc(100vw - 24px)); pointer-events: none; }

@@ -127,7 +127,8 @@ function render(first = false) {
   $('tmCrest').textContent = t ? t.tag : '';
   $('teamTitle').textContent = t ? t.name : 'Команда';
   $('teamTitle').classList.toggle('long', t && t.name.length > 14);
-  $('tmSize').textContent = t ? 'В составе ' + t.members.length + ' из ' + t.max : 'До ' + SOC.max + ' игроков';
+  $('tmSize').textContent = t ? t.members.length + ' из ' + t.max : 'До ' + SOC.max + ' игроков';
+  if (t) $('tmSize').prepend(h('span', { text: 'В составе' }));
   $('tmPresence').hidden = !t;
   if (t) $('tmPresence').textContent = 'В сети ' + t.members.filter(m => m.where).length;
   if (viewKey !== key) {
@@ -139,7 +140,7 @@ function render(first = false) {
     else if (t) teamView(); else noTeamView();
     first = true;
   }
-  if (wait) return;
+  if (wait) { $('teamClose').focus(); return; }
   if (t) {
     roster(t);
     invitePlayers(t);
@@ -153,6 +154,8 @@ function render(first = false) {
     body.scrollTop = 0;
     if (!t && !compact.matches && !inGame() && !SOC.invites.length) $('tmName').focus({ preventScroll: true });
   }
+  // A state update can remove the focused form or member action during a fight.
+  if (!panel.contains(document.activeElement)) $('teamClose').focus({ preventScroll: true });
 }
 function noTeamView() {
   const name = h('input', { id: 'tmName', maxlength: 24, autocomplete: 'off', spellcheck: 'false', placeholder: 'Двинские волки' });
@@ -266,7 +269,7 @@ compact.addEventListener('change', () => { if (panel.open && $('tmLog')) selectS
 function roster(t) {
   const target = $('tm-roster'), lead = low(t.leader) === low(SOC.me);
   const list = h('div', { class: 'tm-list' });
-  const order = [...t.members].sort((a, b) => (b.leader - a.leader) || (!!b.where - !!a.where) || a.name.localeCompare(b.name, 'ru'));
+  const order = [...t.members].sort((a, b) => (b.leader - a.leader) || ((b.where ? 1 : 0) - (a.where ? 1 : 0)) || a.name.localeCompare(b.name, 'ru'));
   for (const m of order) {
     const self = low(m.name) === low(SOC.me);
     const name = h('b', {}, m.name, self && h('span', { class: 'tm-you', text: 'Вы' }));
