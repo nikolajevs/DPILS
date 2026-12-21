@@ -8,7 +8,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
-| Codex | `codex/search-loot-01a29504` | Лут для поиска у мест старта, в домах и на складах | `server/{arenas,game,world,combat,bots,loot}.mjs`, `src/game/{inventory,mp}.js`, `src/{ui/places,ui/map,main}.*`, `src/style.css`, `tools/{streetview,combat-test,stash-test}.mjs`, `docs/game.md` |
+| Codex | `codex/search-loot-01a29504` | Лут для поиска у мест старта, в домах и на складах | `server/{arenas,game,world,combat,bots,loot}.mjs`, `src/game/{inventory,mp}.js`, `src/{ui/places,ui/map,main}.*`, `src/style.css`, `tools/{streetview,combat-test,stash-test,shot-items}.mjs`, `docs/game.md` |
 
 ## Автономный цикл улучшений
 

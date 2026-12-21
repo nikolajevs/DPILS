@@ -35,7 +35,7 @@ const srv = http.createServer((req, res) => {
 });
 await new Promise(r => srv.listen(PORT, '127.0.0.1', r));
 mkdirSync(OUT, { recursive: true });
-const game = createGame({ world: loadWorld(), arena: ARENAS.center });
+const world = loadWorld(), game = createGame({ world, arena: ARENAS.center });
 const sockets = new WebSocketServer({ server: srv });
 sockets.on('connection', (ws, req) => {
   if (req.url === '/social') { ws.send(JSON.stringify({ t: 'off' })); ws.close(); return; }
@@ -66,27 +66,33 @@ await page.waitForFunction(() => window.__city && window.__city.STATE, null, { t
 await page.click('#chOnline');
 await page.click('#goPlay');
 await page.waitForFunction(() => window.__city.STATE.mp, null, { timeout: 60000, polling: 500 });
-// the props arrived: at least one item carries a shared (GLB) mesh
-await page.waitForFunction(() => { let ok = false; window.__city.scene.traverse(o => { if (o.userData && o.userData.shared) ok = true; }); return ok; }, null, { timeout: 90000, polling: 500 });
-await page.waitForTimeout(2500);
-
-for (const kind of ['ammo', 'med', 'nade', 'smoke', 'napalm']) {
-  const at = await page.evaluate(async k => {
-    const C = window.__city; let g = null;
-    C.scene.traverse(o => { if (!g && o.userData && o.userData.item === k) g = o; });
-    if (!g) return null;
-    const x = g.position.x - 1.4, z = g.position.z - 1.4, y = C.terrainH(x, z) + 1.7;
-    await window.moveTestPlayer(x, y, z);
-    C.P.x = x; C.P.z = z; C.P.y = y; C.P.eye = 1.7; C.P.vy = 0;
-    C.P.yaw = Math.atan2(-1.4, -1.4); C.P.pitch = -0.5;   // камера смотрит в (-sin yaw, -cos yaw)
-    return [g.position.x, g.position.z];
-  }, kind);
+// The page builds only nearby meshes. Choose from the server's full list, then wait for the model at that spot.
+async function gotoItem(kind, throwing = false) {
+  const d = throwing ? 3.1 : 2.4;
+  for (const it of game.items.values()) {
+    if (!it.active || it.kind !== kind || it.rise || (kind !== 'gun' && it.y != null)) continue;
+    for (let k = 0; k < 16; k++) {
+      const yaw = k * Math.PI / 8, x = it.x + d * Math.sin(yaw), z = it.z + d * Math.cos(yaw);
+      if (!world.walkable(x, z) || world.wallCross(it.x, it.z, x, z) || Math.abs(world.floorAt(x, z) - world.floorAt(it.x, it.z)) > 0.4) continue;
+      await page.evaluate(async ({ x, z, yaw, throwing }) => {
+        const C = window.__city, y = C.walkLift(x, z) + 1.7;
+        await window.moveTestPlayer(x, y, z);
+        Object.assign(C.P, { x, z, y, eye: 1.7, up: 0, vy: 0, yaw, pitch: throwing ? 0.1 : -0.5 });
+      }, { x, z, yaw, throwing });
+      await page.waitForFunction(({ kind, x, z }) => {
+        const C = window.__city;
+        if (Math.hypot(C.camera.position.x - C.P.x, C.camera.position.z - C.P.z) >= 0.6) return false;
+        const g = C.scene.children.find(o => o.userData.item === kind && Math.hypot(o.position.x - x, o.position.z - z) < 0.05);
+        return g && (kind === 'gun' || !!g.getObjectByProperty('isMesh', true)?.userData.shared);
+      }, it, { timeout: 60000, polling: 250 });
+      return [it.x, it.z];
+    }
+  }
+  return null;
+}
+for (const kind of ['ammo', 'med', 'nade', 'smoke', 'sight', 'optic', 'gun', 'napalm']) {
+  const at = await gotoItem(kind);
   if (!at) { console.log(kind, 'NOT FOUND'); continue; }
-  // ждём настоящий кадр после перестановки (на программном рендере кадров почти нет)
-  await page.waitForFunction(() => {
-    const C = window.__city;
-    return Math.hypot(C.camera.position.x - C.P.x, C.camera.position.z - C.P.z) < 0.6;
-  }, null, { timeout: 60000, polling: 250 });
   await page.waitForTimeout(1200);
   await shot(`game-${kind}.png`);
   console.log(kind, 'item at', at);
@@ -125,18 +131,8 @@ await shot('game-nade-fly.png');
 console.log('flying grenade model meshes:', fly);
 // the special grenades: stand by the map item of the kind, wind the throw up (its own arc and disc), throw for real,
 // catch the zone it leaves — the smoke screen and the burning patch — and stand in the fire for the burn overlay
-const gotoItem = kind => page.evaluate(async k => {
-  const C = window.__city; let g = null;
-  C.scene.traverse(o => { if (!g && o.userData && o.userData.item === k) g = o; });
-  if (!g) return false;
-  const x = g.position.x - 2.2, z = g.position.z - 2.2, y = C.terrainH(x, z) + 1.7;
-  await window.moveTestPlayer(x, y, z);
-  C.P.x = x; C.P.z = z; C.P.y = y; C.P.eye = 1.7; C.P.vy = 0;
-  C.P.yaw = Math.atan2(-2.2, -2.2); C.P.pitch = 0.1;
-  return true;
-}, kind);
 for (const [kind, code] of [['smoke', 'KeyB'], ['napalm', 'KeyN']]) {
-  if (!await gotoItem(kind)) { console.log(kind, 'item NOT FOUND'); continue; }
+  if (!await gotoItem(kind, true)) { console.log(kind, 'item NOT FOUND'); continue; }
   await page.waitForTimeout(1500);
   await page.evaluate(c => {
     window.__city.STATE.locked = true;
