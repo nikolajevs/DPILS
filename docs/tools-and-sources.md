@@ -8,6 +8,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
+| Codex | codex/team-ui-01a29a5b | Экран «Команда», адаптивный интерфейс | src/ui/team.js, index.html, src/style.css, docs/game.md |
 
 ## Автономный цикл улучшений
 
