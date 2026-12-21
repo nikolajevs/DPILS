@@ -1259,11 +1259,14 @@ export function createGame(opts) {
       }
       for (const p of players.values()) {
         if (!p.alive || Math.abs(p.x - it.x) > INV.pickR || (it.kind === 'gun' && p.bot)) continue;
-        const dx = it.x - p.x, dz = it.z - p.z, feet = p.y - p.eye;
-        if (dx * dx + dz * dz > INV.pickR ** 2 || Math.abs(feet - it.y) > INV.pickR) continue;
-        // Don't reach through walls, shelves or the floor. Trace only within arm's reach.
-        const dy = it.y + 0.3 - p.y, d = Math.hypot(dx, dy, dz);
-        if (d && world.freePath([p.x, p.y, p.z], [dx / d, dy / d, dz / d], d) < d) continue;
+        const dx = it.x - p.x, dz = it.z - p.z;
+        if (dx * dx + dz * dz > INV.pickR ** 2) continue;
+        if (it.y != null) {
+          // Indoors: same storey and a clear reach past the walls and shelves.
+          if (Math.abs(p.y - p.eye - it.y) > INV.pickR) continue;
+          const dy = it.y + 0.3 - p.y, d = Math.hypot(dx, dy, dz);
+          if (d && world.freePath([p.x, p.y, p.z], [dx / d, dy / d, dz / d], d) < d) continue;
+        } else if (world.wallCross?.(p.x, p.z, it.x, it.z)) continue;   // open sky: the page models bridges and ramparts over the lidar
         const got = putIn(p, it.kind === 'ammo' ? ammoKey(it.w) : it.kind === 'gun' ? gk(it.w) : it.kind);
         if (!got) continue;   // the belt and the pack are full: the item stays for someone else
         it.active = false; it.respawnAt = t + ITEMS[it.kind].respawnMs;

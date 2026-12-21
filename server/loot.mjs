@@ -19,7 +19,11 @@ export function mapLoot(world, area, arena, hubs, count = INV.itemCount) {
       const a = start + k * 2.4, r = Math.sqrt(min ** 2 + Math.random() * (max ** 2 - min ** 2));
       const x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r;
       if (!inside(x, z) || !spaced(x, z) || !world.walkable(x, z) || world.waterAt?.(x, z) || world.roofOver?.(x, z) != null) continue;
-      spots.push({ x, z, y: world.ground(x, z), kind: kind || SUPPLIES[spots.length % SUPPLIES.length] });
+      // Leave space to approach on foot, clear of steep banks and the edges of the fortress ramparts.
+      const y = world.ground(x, z);
+      if (Math.max(Math.abs(world.ground(x - 4, z) - y), Math.abs(world.ground(x + 4, z) - y),
+        Math.abs(world.ground(x, z - 4) - y), Math.abs(world.ground(x, z + 4) - y)) > 0.8) continue;
+      spots.push({ x, z, kind: kind || SUPPLIES[spots.length % SUPPLIES.length] });
     }
     return goal - spots.length;
   }
