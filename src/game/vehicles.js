@@ -25,7 +25,7 @@ import { VEH } from './veh-col.js';
 import { inSolid, solidPush } from './solids.js';
 import { makeCarContact, placeCarContact } from './car-contact.js';
 import { damageSmoke, dentCar, dentModel, hurtCar, syncDamage } from './car-damage.js';
-import { beamOff, carLights } from './car-lights.js';
+import { beamOff, carLights, disposeCarLights } from './car-lights.js';
 import { tyrePuff, waterSplash } from './nades.js';
 import { playSound, soundBuf, splashSound } from './sfx.js';
 import { ENGINES, engineFails, engineNode, engineReady } from './engine-sound.js';
@@ -122,6 +122,7 @@ function carOf(id, kind) {
 function removeCar(id) {
   const c = cars.get(id); if (!c) return;
   if (CAR.me === c) leaveSeat();
+  disposeCarLights(c);
   scene.remove(c.g, c.contact); c.contact.geometry.dispose(); c.contact.material.dispose();
   engineStop(c.eng); c.eng = null; cars.delete(id); rebuildDrivers();
 }
@@ -209,6 +210,7 @@ function carCorrect(m) {
 function carDied() { if (CAR.me) leaveSeat(); }
 function carClear() {
   for (const id of [...cars.keys()]) removeCar(id);
+  beamOff();   // the last cars may all have been other players' when the match ended
   raisePoles();   // the poles knocked down in the fight stand again
   CAR.kind = ''; CAR.me = null; CAR.wantIn = 0; VEH.length = 0; drivers.clear();
   engineStop(CAR.eng); CAR.eng = null;
@@ -999,10 +1001,10 @@ function carTick(dt) {
     }
     wheelFx(c, dt);
     if (near) damageSmoke(c, dt, tyrePuff);
-    if (c.g.visible) carLights(c, !!c.driver && !(c.sub > AQUA.stall), c === CAR.me ? c.brakePedal > 0.05 : !!c.brakeSlip, c === CAR.me);
     place(c);
     placeCarContact(c.contact, c, near);
   }
+  carLights(cars, CAR.me);
   const c = CAR.me;
   if (c) {
     if (c.sub > AQUA.stall) { if (CAR.eng) { engineStop(CAR.eng, true); CAR.eng = null; } CAR.stalled = true; }   // the water in the engine: it dies

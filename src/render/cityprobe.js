@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { rest } from '../core/pause.js';
 import { bridgeY, sky, terrainH } from '../world/terrain.js';
-import { GPU, POST, renderer, scene } from './renderer.js';
+import { GPU, POST, U, renderer, scene } from './renderer.js';
 import { mixCube } from './cubemix.js';
 import { combos, compileSome, whenReady } from './programs.js';
 
@@ -62,8 +62,11 @@ function asShot(i, at, fn) {
     else { hide.push(o); o.visible = false; }
   });
   const skyPos = sky.position.clone();
+  const beams = U.uLampCarCount.value;
+  U.uLampCarCount.value = 0;
   try { sky.position.copy(at); lightFor(i, fn); }   // the light of time i, lent by lighting.js for the moment (a running day is between the times)
   finally {
+    U.uLampCarCount.value = beams;
     sky.position.copy(skyPos);
     for (const o of hide) o.visible = true;
     for (const [light, intensity] of muted) light.intensity = intensity;

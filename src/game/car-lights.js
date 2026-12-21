@@ -1,86 +1,208 @@
-/* ---------- the lamps of the cars: the headlights, the tail and brake lights ----------
-   From dusk (U.night, src/render/lighting.js) a car with someone at the wheel burns its headlights and its tail
-   lights; the brake lights flare by day too. The lamps are glows (additive sprites at the lamps of each model, hidden
-   by the body from the far side); the light thrown ahead is, for the own car, a real spot light (it lights the walls,
-   the trees and the players in front: one light, in the scene from the start with nothing in it by day, so no program
-   is rebuilt at dusk; none on the weak graphics, LITE), and for the others' cars a pool of light laid on the road in
-   front of them (a quad of additive light, cheap). */
+/* Dipped beams and brake lights of the drivable cars. Local axes of the GLBs: +X forward, +Y up, +Z right. */
 import * as THREE from 'three';
-import { U, scene } from '../render/renderer.js';
+import { U, camera } from '../render/renderer.js';
 import { worldSpace } from '../render/world-space.js';
 import { LITE } from '../render/device.js';
-import { CAR_SPEC } from '../../server/vehicles.mjs';
+import { COL } from '../world/data.js';
+import { wallBottom, wallTop } from '../buildings/roofs.js';
+import { WATER_CAR } from '../../server/vehicles.mjs';
 
-// the lamps of each model (the car's own frame: forward, up, the half-spread across): the headlights, the tail lights
+// Centres measured on the glass, half-width, half-height, sweep towards the wing and slope with height.
+// The BMWs have a second, dimmer ring next to the projector. The older cars have warm halogen light.
 const LAMPS = {
-  car_vaz2107: { f: [0.02, 0.66, 0.6], r: [0.02, 0.78, 0.62] },
-  car_gaz24: { f: [0.02, 0.72, 0.68], r: [0.04, 0.82, 0.72] },
-  car_uaz469: { f: [-0.05, 0.98, 0.62], r: [0.02, 0.9, 0.78] },
-  car_e39: { f: [0.0, 0.7, 0.66], r: [0.02, 0.86, 0.7] },
-  car_e60: { f: [0.0, 0.72, 0.68], r: [0.02, 0.88, 0.72] },
+  car_vaz2107: { front: [1.777, 0.656, 0.48, 0.108, 0.059, 0.08, 0.12], back: [-2.228, 0.694, 0.49, 0.164, 0.06, 0.03, -0.13], square: true },
+  car_gaz24:   { front: [2.096, 0.77, 0.723, 0.084, 0.084], back: [-2.55, 0.805, 0.766, 0.05, 0.043, 0, 0.16] },
+  car_uaz469:  { front: [1.734, 0.977, 0.54, 0.082, 0.082, 0, 0.14], back: [-1.88, 0.815, 0.684, 0.039, 0.081, 0, -0.1] },
+  car_e39:     { front: [2.121, 0.61, 0.597, 0.052, 0.052, 0.34, -0.13], ring: [2.165, 0.61, 0.442, 0.057, 0.057, 0.25, -0.13], back: [-2.382, 0.765, 0.602, 0.14, 0.05, 0.22], cool: 0.7 },
+  car_e60:     { front: [2.062, 0.65, 0.664, 0.052, 0.05, 0.53, -0.43], ring: [2.119, 0.65, 0.542, 0.045, 0.044, 0.48, -0.43], back: [-2.393, 0.825, 0.65, 0.097, 0.052, 0.42, 0.2], cool: 1 },
 };
-const glowTex = (() => {
-  const n = 64, cv = document.createElement('canvas'); cv.width = cv.height = n;
-  const g = cv.getContext('2d'), r = g.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2);
-  r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.18, 'rgba(255,255,255,0.85)'); r.addColorStop(0.45, 'rgba(255,255,255,0.22)'); r.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = r; g.fillRect(0, 0, n, n);
-  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
-})();
-const HEAD = new THREE.Color(1, 0.93, 0.8).multiplyScalar(1.6), TAIL = new THREE.Color(1, 0.08, 0.04).multiplyScalar(1.4), POOL = new THREE.Color(1, 0.93, 0.8);
-function glow(color, size) {
-  const m = worldSpace(new THREE.SpriteMaterial({ map: glowTex, color, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 }));
-  const s = new THREE.Sprite(m); s.scale.setScalar(size); s.userData.noProbe = true; s.renderOrder = 5; s.visible = false; return s;
-}
-/* the pool of the headlights on the road: a grid with the brightness in its vertex alphas (bright near the car, fading
-   and widening ahead, dark at the sides) */
-function pool(S) {
-  const x0 = S.x1 + 0.3, x1 = S.x1 + 19, V = [0, 0.1, 0.2, 0.35, 0.55, 0.8, 1], W = [-1, -0.7, -0.4, 0, 0.4, 0.7, 1], pos = [], col = [], idx = [];
-  for (const v of V) for (const u of W) {
-    pos.push(x0 + (x1 - x0) * v, 0.06, u * (1.1 + 3.9 * v));
-    col.push(1, 1, 1, (1 - u * u) ** 1.5 * Math.min(1, v * 5) * (1 - v) ** 2);
-  }
-  const n = W.length;
-  for (let j = 0; j < V.length - 1; j++) for (let i = 0; i < n - 1; i++) { const k = j * n + i; idx.push(k, k + 1, k + n, k + 1, k + n + 1, k + n); }   // facing up
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); g.setIndex(idx);
-  const m = worldSpace(new THREE.MeshBasicMaterial({ vertexColors: true, color: POOL, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
-  const p = new THREE.Mesh(g, m); p.userData.noProbe = true; p.renderOrder = 4; p.visible = false; p.frustumCulled = false; return p;
-}
+const warm = new THREE.Color(1, 0.78, 0.48), cool = new THREE.Color(0.82, 0.92, 1);
+const red = new THREE.Color(1, 0.015, 0.006);
 
-// the own car's beam: one spot light, always in the scene (dark by day)
-const beam = LITE ? null : new THREE.SpotLight(0xfff0d8, 0, 75, 0.52, 0.6, 1.2);
-if (beam) { beam.userData.noProbe = true; scene.add(beam, beam.target); }
-const V = new THREE.Vector3();
-
-// the lamps of a car, made at its first use (its group, the kind's lamps)
-function lampsOf(c) {
-  if (c.lamps) return c.lamps;
-  const S = CAR_SPEC[c.kind], L = LAMPS[c.kind] || LAMPS.car_vaz2107, out = { head: [], tail: [], pool: null };
-  for (const side of [-1, 1]) {
-    const h = glow(HEAD, 0.6); h.position.set(S.x1 + L.f[0], L.f[1], side * L.f[2]); out.head.push(h);
-    const t = glow(TAIL, 0.4); t.position.set(S.x0 - L.r[0], L.r[1], side * L.r[2]); out.tail.push(t);
-    c.g.add(h, t);
-  }
-  out.pool = pool(S); c.g.add(out.pool);
-  return (c.lamps = out);
-}
-
-/* each frame for each car near the eye: on — its engine runs (someone at the wheel); brake — the pedal is down; own —
-   the car of this page (its beam is the spot light). The night lights fade in from U.night 0.25 to 0.6 */
-export function carLights(c, on, brake, own) {
-  const night = Math.max(0, Math.min(1, ((U.night?.value || 0) - 0.25) / 0.35)), lit = on ? night : 0, L = lampsOf(c);
-  const tail = Math.max(lit * 0.45, brake && on ? 1 : 0);
-  for (const s of L.head) { s.visible = lit > 0.01; s.material.opacity = lit; }
-  for (const s of L.tail) { s.visible = tail > 0.01; s.material.opacity = tail; s.scale.setScalar(brake ? 0.6 : 0.4); }
-  L.pool.visible = (!own || !beam) && lit > 0.01; L.pool.material.opacity = 0.45 * lit;
-  if (own && beam) {
-    beam.intensity = 60 * lit;
-    if (lit > 0.01) {
-      const S = CAR_SPEC[c.kind]; c.g.updateMatrixWorld();
-      beam.position.copy(V.set(S.x1 + 0.1, 0.8, 0).applyMatrix4(c.g.matrixWorld));
-      beam.target.position.copy(V.set(S.x1 + 22, -1.2, 0).applyMatrix4(c.g.matrixWorld)); beam.target.updateMatrixWorld();
+// A thin luminous surface fitted to each reflector. Single-sided so the bonnet and the cabin see no
+// light source. Only bloom spreads beyond the lens. One shared mesh geometry per end of each model.
+function lensGeometry(spec, front) {
+  const pos = [], col = [], idx = [], n = 24;
+  function pair([x, y, z, w, h, sweep = 0, slope = 0], square, profile) {
+    for (const side of [-1, 1]) {
+      const start = pos.length / 3;
+      for (const [radius, intensity] of profile) for (let i = 0; i < n; i++) {
+        const a = i * Math.PI * 2 / n, u = Math.cos(a), v = Math.sin(a);
+        const scale = square ? radius / (u ** 6 + v ** 6) ** (1 / 6) : radius;
+        const dy = h * v * scale, dz = w * u * scale;
+        pos.push(x - Math.sign(x) * sweep * dz + slope * dy, y + dy, side * (z + dz));
+        col.push(intensity, intensity, intensity);
+      }
+      for (let j = 1; j < profile.length; j++) for (let i = 0; i < n; i++) {
+        const a = start + (j - 1) * n + i, b = start + (j - 1) * n + (i + 1) % n;
+        if ((side > 0) === front) idx.push(a, b, a + n, b, b + n, a + n);
+        else idx.push(a, a + n, b, b, a + n, b + n);
+      }
     }
   }
+  if (front) {
+    pair(spec.front, spec.square, [[0, 5], [0.42, 3.2], [0.84, 1.3], [1, 0.25]]);
+    if (spec.ring) pair(spec.ring, false, [[0.75, 0], [0.87, 1.7], [1, 0.35]]);
+  } else pair(spec.back, true, [[0, 1.6], [0.75, 1], [1, 0.28]]);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setIndex(idx);
+  return g;
 }
-// the own car left: its beam off
-export function beamOff() { if (beam) beam.intensity = 0; }
+
+function lens(c, spec, front) {
+  const geometry = front ? (spec.headGeo ??= lensGeometry(spec, true)) : (spec.tailGeo ??= lensGeometry(spec, false));
+  const color = front ? warm.clone().lerp(cool, spec.cool || 0) : red;
+  const material = worldSpace(new THREE.MeshBasicMaterial({
+    vertexColors: true, color, depthWrite: false, transparent: true,
+    // Preserve the destination alpha: the contact shadow pass reads it as the surface's shadow weight.
+    blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneFactor,
+    blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
+  }));
+  const m = new THREE.Mesh(geometry, material);
+  m.renderOrder = 5; c.g.add(m);
+  return m;
+}
+
+export function disposeCarLights(c) {
+  if (!c.lamps) return;
+  c.lamps.head.material.dispose();
+  c.lamps.tail.material.dispose();
+}
+
+// Fixed shader budget, even in a full match. terrUniforms supplies the uLamp* group to lit materials.
+// Each matrix holds the rotated axes and the midpoint of the two lenses. The bottom row is free for
+// the half-spacing, colour mix and power. No extra texture units or shadow passes.
+const MAX_CARS = LITE ? 1 : 3;
+const beams = Array.from({ length: MAX_CARS }, () => new THREE.Matrix4());
+U.uLampCars = { value: beams };
+U.uLampCarCount = { value: 0 };
+// A fan of horizontal rays from a virtual point 2 m behind the lamps covers both beams. Intersect
+// the same wall segments that stop the car (including gaps at passages). Only the first wall in
+// each direction is needed. The shader blends adjacent rays, so corners have a soft penumbra.
+const RAYS = LITE ? 24 : 48, SLOPE = 0.55;
+const limits = new Float32Array(RAYS * MAX_CARS);
+U.uLampCarWalls = { value: limits };
+function wallLimits(slot, c, origin) {
+  const start = slot * RAYS, s = COL.s, fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw);
+  const pitch = Math.sin(c.pitch), step = 2 * SLOPE / (RAYS - 1);
+  limits.fill(66, start, start + RAYS);
+  COL.near(origin.x + fx * 42, origin.z + fz * 42, 44, id => {
+    const k = id * 6;
+    if (s[k + 5] !== 0) return;   // skip posts and the special barriers on different bridge levels
+    const ax = s[k] - origin.x, az = s[k + 1] - origin.z, bx = s[k + 2] - origin.x, bz = s[k + 3] - origin.z;
+    const x0 = ax * fx + az * fz, x1 = bx * fx + bz * fz;
+    if (Math.max(x0, x1) < 0 || Math.min(x0, x1) > 65) return;
+    const z0 = az * fx - ax * fz, z1 = bz * fx - bx * fz;
+    const dx = x1 - x0, dz = z1 - z0;
+    if (dx * dx + dz * dz < 0.04) return;
+    const lo = wallBottom(id), hi = wallTop(id);
+    for (let j = 0; j < RAYS; j++) {
+      const slope = j * step - SLOPE, den = dz - slope * dx;
+      if (Math.abs(den) < 1e-6) continue;
+      const t = (slope * (x0 + 2) - z0) / den;
+      if (t < 0 || t > 1) continue;
+      const d = x0 + t * dx, y = origin.y + pitch * d;
+      if (d >= 0 && d < limits[start + j] && y > lo && y < hi) limits[start + j] = d;
+    }
+  });
+}
+
+const candidates = [], origin = new THREE.Vector3();
+const nearer = (a, b) => a.lamps.distance - b.lamps.distance;
+export function beamOff() { U.uLampCarCount.value = 0; }
+
+// Run after place() for every car, including the first frame after taking the wheel.
+export function carLights(cars, own) {
+  const night = THREE.MathUtils.smoothstep(U.night.value, 0.25, 0.6);
+  candidates.length = 0;
+  for (const c of cars.values()) {
+    const on = c.driver && !(c.sub > WATER_CAR.stall);
+    const brake = on && (c === own ? c.brakePedal > 0.05 : !!c.brakeSlip);
+    const lit = on ? night : 0;
+    if (!c.lamps && !brake && !lit) continue;
+    const spec = LAMPS[c.kind] || LAMPS.car_vaz2107;
+    const l = c.lamps ??= { head: lens(c, spec, true), tail: lens(c, spec, false), spec };
+    l.head.visible = lit > 0;
+    l.head.material.opacity = lit;
+    l.tail.visible = brake || lit > 0;
+    l.tail.material.opacity = brake ? 1 : 0.32 * lit;
+    if (!lit) continue;
+    l.distance = c === own ? 0 : c.g.position.distanceTo(camera.position);
+    if (l.distance < 130) candidates.push(c);
+  }
+  candidates.sort(nearer);
+  const count = Math.min(MAX_CARS, candidates.length);
+  for (let i = 0; i < count; i++) {
+    const c = candidates[i], { spec, distance } = c.lamps, [x, y, z] = spec.front;
+    origin.set(x, y, 0).applyQuaternion(c.g.quaternion).add(c.g.position);
+    wallLimits(i, c, origin);
+    const m = beams[i].makeRotationFromQuaternion(c.g.quaternion).setPosition(origin);
+    m.elements[3] = z;
+    m.elements[7] = spec.cool || 0;
+    m.elements[11] = night * (1 - THREE.MathUtils.smoothstep(distance, 85, 130));
+  }
+  U.uLampCarCount.value = count;
+}
+
+THREE.ShaderChunk.lights_pars_begin += `
+#ifndef NO_LAMPS
+uniform mat4 uLampCars[ ${MAX_CARS} ];
+uniform int uLampCarCount;
+uniform vec4 uLampCarWalls[ ${MAX_CARS * RAYS / 4} ];
+float carWall( int j, float d ) {
+  float hit = uLampCarWalls[ j >> 2 ][ j & 3 ];
+  return 1.0 - smoothstep( hit + 0.18, hit + 0.6, d );
+}
+#endif
+`;
+THREE.ShaderChunk.lights_fragment_begin += `
+#if defined( RE_Direct ) && ! defined( NO_LAMPS )
+#ifndef RECEIVE_STREET_LAMPS
+  #define RECEIVE_STREET_LAMPS true
+#endif
+if ( uLampCarCount > 0 && RECEIVE_STREET_LAMPS ) {
+  vec3 world = cameraPosition - vViewPosition * mat3( viewMatrix );
+  for ( int i = 0; i < ${MAX_CARS}; i++ ) {
+    if ( i >= uLampCarCount ) break;
+    mat4 car = uLampCars[ i ];
+    vec3 ray = world - car[3].xyz, local = ray * mat3( car );
+    float d = local.x, gap = car[0].w;
+    if ( d < 0.02 || d > 65.0 ) continue;
+    float slope = local.z / ( 2.0 + d );
+    if ( abs( slope ) >= ${SLOPE} ) continue;
+    // Low on the oncoming side, a little higher towards the right shoulder. Blur the cut-off
+    // over the apparent size of the lens so a wall close to the car still has a soft edge.
+    float top = -0.012 * d + 0.042 * d * smoothstep( 0.0, 0.4 + 0.18 * d, local.z );
+    float blur = 0.1 + 0.023 * d;
+    float height = ( 1.0 - smoothstep( top - blur, top + blur, local.y ) )
+      * smoothstep( -0.15 - d * 0.52, -0.05 - d * 0.16, local.y );
+    if ( height <= 0.0 ) continue;
+    float j = ( slope + ${SLOPE} ) * ${(RAYS - 1) / (2 * SLOPE)};
+    int k = i * ${RAYS} + min( int( j ), ${RAYS - 2} );
+    float vis = mix( carWall( k, d ), carWall( k + 1, d ), fract( j ) );
+    if ( vis <= 0.0 ) continue;
+    vis *= 1.0 - smoothstep( 0.31, ${SLOPE}, abs( slope ) );
+    // Two hot spots widen and merge down the lane. A broader, dimmer fringe picks up the kerbs.
+    vec2 side = local.z - vec2( -gap, gap ) - 0.018 * d;
+    vec2 core = side / ( 0.18 + d * 0.18 );
+    vec2 edge = side / ( 0.33 + d * 0.50 );
+    vec2 lobes = 0.78 * exp2( -1.65 * core * core ) + 0.22 * exp2( -2.8 * edge * edge );
+    float sum = lobes.x + lobes.y;
+    float power = min( sum, 1.45 ) * height * vis * car[2].w * ( 1.0 - smoothstep( 24.0, 65.0, d ) ) / ( 1.0 + 0.0015 * d * d );
+    if ( power < 0.001 ) continue;
+    // A single material response, directed towards the brighter lens, plus diffuse bounce at grazing angles.
+    vec3 tint = mix( vec3( 1.0, 0.78, 0.48 ), vec3( 0.82, 0.92, 1.0 ), car[1].w );
+    vec3 toLamp = car[2].xyz * ( gap * ( lobes.y - lobes.x ) / sum ) - ray;
+    IncidentLight headlights;
+    headlights.visible = true;
+    headlights.direction = mat3( viewMatrix ) * normalize( toLamp );
+    headlights.color = tint * ( 7.0 * power );
+    RE_Direct( headlights, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+    float up = max( dot( geometryNormal, mat3( viewMatrix ) * car[1].xyz ), 0.0 );
+    reflectedLight.indirectDiffuse += tint * ( ( 0.45 + 4.0 * up ) * power ) * BRDF_Lambert( material.diffuseColor );
+  }
+}
+#endif
+`;
