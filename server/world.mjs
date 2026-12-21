@@ -196,10 +196,34 @@ export function loadWorld() {
     if (free) yard.near(x, z, 2, (i, d) => { if (d < yard.s[i * 6 + 4] + 0.45) free = false; });
     return free;
   }
+  // Reachable loot locations, shared by all matches. Upstairs, the bot's stair route ends on a slab by a window.
+  // In a warehouse, walk a few metres in from an open gate, stopping short of the first rack or stack of crates.
+  let rooms;
+  function lootRooms() {
+    if (rooms) return rooms;
+    const upstairs = [], warehouses = [];
+    for (const { L, bld } of stairPosts()) {
+      const { x, z } = L.spot, y = L.yr;
+      if (!waterAt(x, z) && buildingAt(x, z, y - 0.05)?.slab) upstairs.push({ x, z, y, rise: y - bld.wh.floor });
+    }
+    for (const p of halls.values()) {
+      for (const d of p.doors) {
+        if (!walkable(d.x + d.nx, d.z + d.nz)) continue;
+        let spot;
+        for (let r = 0.5; r <= 6; r += 0.5) {
+          const x = d.x - d.nx * r, z = d.z - d.nz * r;
+          if (!ringPip(x, z, p.inner) || !walkable(x, z) || waterAt(x, z)) break;
+          if (r >= 3) spot = { x, z, y: floorAt(x, z) };
+        }
+        if (spot) { warehouses.push(spot); break; }
+      }
+    }
+    return rooms = { upstairs, warehouses };
+  }
   const LD = glob('ladders.js', 'LADDERS') || [], ladders = [];
   for (let i = 0; i + 7 < LD.length; i += 8) ladders.push({ x: LD[i], z: LD[i + 1], nx: LD[i + 2], nz: LD[i + 3], g: LD[i + 4], wt: LD[i + 5], yr: LD[i + 6], pitched: !!LD[i + 7] });
   console.log(`world: ${B.length} buildings (${nHoles} courtyards and passages open, ${halls.size} hollow warehouses, ${homes.size} hollow homes), ${wpolys.length} waters, ${q.length} ground points${D ? ` and ${D.n} tiles of 1 m detail` : ''}, ${foliage.count} crowns, ${foliage.hedges} hedges, ${foliage.areas} green areas, ${ladders.length} ladders, ${yards} yard things, ${trunks} trunks, ${poles} poles, ${Date.now() - t0} ms`);
   // open water a bot may swim (bots.mjs): not a house, not a hall's wall
   const swimmable = (x, z) => waterAt(x, z) && !buildingAt(x, z);
-  return { ...phys, trunkPath: trunkIndex(TK, ground), walkable, swimmable, wallCross, navDoors, stairPosts, halls: plans.size, ground, floorAt, roofOver, buildingAt, water, waterAt, waterDepth, foliage, ladders, count: B.length };
+  return { ...phys, trunkPath: trunkIndex(TK, ground), walkable, swimmable, wallCross, navDoors, stairPosts, lootRooms, halls: plans.size, ground, floorAt, roofOver, buildingAt, water, waterAt, waterDepth, foliage, ladders, count: B.length };
 }
