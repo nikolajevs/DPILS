@@ -40,7 +40,7 @@ function statEvent(type, d = {}) {
   if (type === 'death') streak = 0;
   record(S.all, type, d); record(session, type, d);
   if (type === 'round' || type === 'death') save();
-  if (panel.open) render();
+  if (panel.open && (!arsenal || type === 'kill' || type === 'round')) render();
 }
 
 const pct = (a, b) => b ? Math.round(100 * a / b) + '%' : '—';
@@ -76,29 +76,30 @@ function breakdown(T) {
 }
 function ring(id, n, total) {
   const r = $(id);
-  r.style.setProperty('--share', total ? Math.min(100, n * 100 / total) + '%' : '0%');
+  r.style.setProperty('--share', total && n <= total ? n * 100 / total + '%' : '0%');
   r.textContent = pct(n, total);
 }
 function overview(T, rows) {
   text('stKills', num(T.kills)); text('stDeaths', num(T.deaths));
   text('stKD', T.deaths ? decimal(T.kills / T.deaths) : T.kills ? '∞' : '—');
   text('stWins', num(T.wins)); text('stWinRate', T.rounds ? pct(T.wins, T.rounds) : '');
+  for (const cell of panel.querySelectorAll('.st-totals dd')) cell.classList.toggle('long', cell.textContent.length > 7);
 
   // The server can report several hits for a single shot, and damage from grenades.
-  const multi = T.hits > T.shots;
+  const multi = T.shots && T.hits > T.shots;
   text('stAccuracyLabel', multi ? 'На выстрел' : 'Точность');
   ring('stAccuracy', T.hits, T.shots);
-  if (multi) text('stAccuracy', T.shots ? decimal(T.hits / T.shots) + '×' : '—');
-  text('stHits', count(T.hits, 'попадание', 'попадания', 'попаданий'));
-  text('stShots', count(T.shots, 'выстрел', 'выстрела', 'выстрелов'));
+  if (multi) text('stAccuracy', (T.hits / T.shots).toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + '×');
+  text('stHits', T.shots || T.hits ? count(T.hits, 'попадание', 'попадания', 'попаданий') : 'Нет выстрелов');
+  text('stShots', T.shots || T.hits ? count(T.shots, 'выстрел', 'выстрела', 'выстрелов') : '');
   ring('stHeadRate', T.heads, T.kills);
-  text('stHeads', kills(T.heads));
-  text('stTotal', 'из ' + num(T.kills));
+  text('stHeads', T.kills ? kills(T.heads) : 'Нет убийств');
+  text('stTotal', T.kills ? 'из ' + num(T.kills) : '');
   text('stDealt', num(T.dmg)); text('stTaken', num(T.taken));
   $('stDamage').parentElement.classList.toggle('empty', !T.dmg && !T.taken);
   $('stDamage').style.width = (T.dmg ? 100 * T.dmg / (T.dmg + T.taken) : 0) + '%';
-  text('stStreak', kills(T.best) + ' подряд');
-  text('stRound', kills(T.bestRound));
+  text('stStreak', T.best ? kills(T.best) + ' подряд' : '—');
+  text('stRound', T.rounds ? kills(T.bestRound) : '—');
 
   const fav = rows.find(w => w.n && w.key);
   text('stFavLabel', fav ? 'Любимое оружие' : 'Оружие');
@@ -114,6 +115,7 @@ function weaponList(T, rows) {
     const row = el('li', w.n ? '' : 'unused'), pic = el('span', 'inv-pic');
     pic.setAttribute('aria-hidden', 'true');
     if (w.key) setPic(pic, w.key);
+    else if (w.id === W_CAR) pic.append($('stCar').content.cloneNode(true));
     const track = el('span', 'st-track'), fill = el('i');
     fill.style.width = (T.kills ? w.n * 100 / T.kills : 0) + '%';
     track.append(fill);
