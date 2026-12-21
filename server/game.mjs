@@ -20,6 +20,7 @@ import { AMMO_BOX, CARGO, DRONES, ECON, FALL, GL, HIT, HOLY, INV, ITEMS, LOADOUT
 import { MATCH as MATCHC, STORM as STORMC, matchAt, pickFinal, stageCircle, stormField, stormPlan } from './storm.mjs';
 import { LEVELS, botName, createBrain } from './bots.mjs';
 import { createRaid } from './drones.mjs';
+import { lootWeapon, mapLoot } from './loot.mjs';
 import { DAY_MS, dayPhase } from './daycycle.mjs';
 import { CAR_SPEC, RUN, bodyRay, carDrowned, inBody, isCarKind, nearDoor, pushOut, seatOf, settleParkedCar, toLocal, waterStep, wheelStroke } from './vehicles.mjs';
 
@@ -555,18 +556,18 @@ export function createGame(opts) {
     }
     const w = gunOf(k);
     if (w >= 0) {
-      if (held(p, w) || p.pack.includes(w)) { if (!p.issued[k]) return false; delete p.issued[k]; return true; }
-      const fi = p.pack.indexOf(null); if (fi < 0) return false; p.pack[fi] = w; return true;
+      if (held(p, w) || p.pack.includes(w)) { if (!p.issued[k]) return false; delete p.issued[k]; return held(p, w) ? 'belt' : 'pack'; }
+      const fi = p.pack.indexOf(null); if (fi < 0) return false; p.pack[fi] = w; return 'pack';
     }
     if (k === 'sight' || k === 'optic') {
       const owned = p.pack.filter(x => x === k).length + p.attach.filter(a => a === k).length;
       if (owned >= INV[k + 'Max']) return false;
-      const fi = p.pack.indexOf(null); if (fi < 0) return false; p.pack[fi] = k; return true;
+      const fi = p.pack.indexOf(null); if (fi < 0) return false; p.pack[fi] = k; return 'pack';
     }
     if (!beltOf[k]) return false;
     const [field, cap] = beltOf[k];
-    if (p[field] < cap) { p[field]++; return true; }
-    const fi = p.pack.indexOf(null); if (fi < 0) return false; p.pack[fi] = k; return true;
+    if (p[field] < cap) { p[field]++; return 'belt'; }
+    const fi = p.pack.indexOf(null); if (fi < 0) return false; p.pack[fi] = k; return 'pack';
   }
   function lootBag(p, b) {
     const got = {};
@@ -848,7 +849,7 @@ export function createGame(opts) {
     const rows = [...players.values()].map(p => ({ id: p.id, name: p.name, tag: p.clan ? p.clan.tag : undefined, kills: p.kills, deaths: p.deaths, heads: p.st.heads, dmg: Math.round(p.st.dmg), acc: p.st.shots ? Math.round(100 * p.st.hitShots / p.st.shots) : 0 }));
     rows.sort((a, b) => b.kills - a.kills || b.dmg - a.dmg || a.deaths - b.deaths);
     all({ t: 'win', mode: MODE, name: winner.name, rows, mvp: rows.length ? rows[0].id : 0, nextMs: 10000 });
-    timers.push(setTimeout(() => { for (const p of players.values()) { p.kills = p.deaths = 0; p.st = { shots: 0, hitShots: 0, dmg: 0, heads: 0 }; if (p.markUntil) { p.markUntil = 0; all({ t: 'unmark', id: p.id }); } } roundOver = false; sendBoard(); all({ t: 'round' }); all({ t: 'chat', text: 'Новый раунд' }); for (const it of items.values()) { it.active = true; it.respawnAt = 0; all(itemMsg(it)); } clearBags(); for (const z of zones.values()) all({ t: 'zoneEnd', id: z.id }); zones.clear(); if (cargo) { all({ t: 'cargoEnd', id: cargo.id }); cargo = null; } nextCargoAt = now() + CARGO.firstMs; }, 10000));
+    timers.push(setTimeout(() => { for (const p of players.values()) { p.kills = p.deaths = 0; p.st = { shots: 0, hitShots: 0, dmg: 0, heads: 0 }; if (p.markUntil) { p.markUntil = 0; all({ t: 'unmark', id: p.id }); } } roundOver = false; sendBoard(); newRound(); all({ t: 'chat', text: 'Новый раунд' }); clearBags(); for (const z of zones.values()) all({ t: 'zoneEnd', id: z.id }); zones.clear(); if (cargo) { all({ t: 'cargoEnd', id: cargo.id }); cargo = null; } nextCargoAt = now() + CARGO.firstMs; }, 10000));
   }
   // ---- the match (storm.mjs): two hours by the wall clock — the day of the game. The fight with respawns; the door open
   // for the first half hour (a reload or a dropped connection of one who already plays in it gets back in later); the
@@ -907,7 +908,6 @@ export function createGame(opts) {
     if (holy) { holy = null; all({ t: 'holyEnd', reason: 'match', arena: arenaPub(arena) }); } nextHolyAt = now() + HOLY.firstMs; holyWarned = false;
     if (siege) endSiege(now(), null, 'match'); nextSiegeAt = now() + SIEGE.firstMs; siegeWarned = false;
     raid.reset();   // the raid of the last match is over with it
-    for (const it of items.values()) { it.active = true; it.respawnAt = 0; all(itemMsg(it)); }
     clearBags();   // the backpacks of the last match are gone with it
     for (const p of players.values()) {
       p.kills = p.deaths = 0; p.streak = 0; p.st = { shots: 0, hitShots: 0, dmg: 0, heads: 0 };
@@ -915,7 +915,7 @@ export function createGame(opts) {
       if (p.mkey) match.roster.add(p.mkey);   // whoever is here plays the new match: a reload brings him back after the door closes
       const [x, z, yaw] = besideMate(p, q => q.matchSeat === match.n) || areaPoint(p); spawn(p, x, z, yaw); p.matchSeat = match.n;   // a team gathers in one place
     }
-    sendBoard(); all({ t: 'round' }); broadcastStorm(); broadcastMatch();
+    sendBoard(); newRound(); broadcastStorm(); broadcastMatch();
     all({ t: 'chat', text: 'Новый раунд: ' + fmtMin(match.len) + ', вход открыт ' + fmtMin(match.joinUntil - match.start) + ', в конце — шторм на ' + fmtMin(match.stormMs) });
   }
   function startStorm(t) {
@@ -1099,7 +1099,7 @@ export function createGame(opts) {
           if (p.dac && who) history?.connect(p, m.key, serverId);
           p.char = cleanChar(m.char); p.joined = true; p.joinedAt = t0; players.set(p.id, p);
           newKit(p); if (stash && p.acct) { wearKit(p, stash.take(p.acct)); p.car = stash.car(p.acct); } else if (!stash && isCarKind(m.car)) p.car = m.car;   // Servers with STASH=off accept a valid car from the client.
-          send(p, { t: 'hello', mode: MODE, id: p.id, car: p.car || undefined, cars: [...cars.values()].map(carPub), server: NAME, srv: opts.id || 1, name: p.name, win: WIN, clan: p.clan || undefined, now: now(), arena: arenaPub(fieldArena()), holy: holyPublic() || undefined, siege: siegePublic() || undefined, drones: raid.pub() || undefined, mySide: p.siege || undefined, rules: { hp: R.hp, range: R.range }, day: dayNow() || undefined, board: board(), items: [...items.values()].filter(i => i.active).map(i => ({ id: i.id, kind: i.kind, w: i.w, x: i.x, z: i.z })), zones: [...zones.values()].map(z => ({ ...zoneMsg(z), left: Math.max(0, z.until - now()) })), bags: [...bags.values()].map(bagMsg), cargo: cargoMsg(), marks: marks(), attach: Object.fromEntries([...players.values()].map(q => [q.id, q.attach])), match: matchPublic() || undefined, storm: stormPublic() || undefined });
+          send(p, { t: 'hello', mode: MODE, id: p.id, car: p.car || undefined, cars: [...cars.values()].map(carPub), server: NAME, srv: opts.id || 1, name: p.name, win: WIN, clan: p.clan || undefined, now: now(), arena: arenaPub(fieldArena()), holy: holyPublic() || undefined, siege: siegePublic() || undefined, drones: raid.pub() || undefined, mySide: p.siege || undefined, rules: { hp: R.hp, range: R.range }, day: dayNow() || undefined, board: board(), items: activeItems(), zones: [...zones.values()].map(z => ({ ...zoneMsg(z), left: Math.max(0, z.until - now()) })), bags: [...bags.values()].map(bagMsg), cargo: cargoMsg(), marks: marks(), attach: Object.fromEntries([...players.values()].map(q => [q.id, q.attach])), match: matchPublic() || undefined, storm: stormPublic() || undefined });
           const mate = besideMate(p);   // a team appears together: next to a living teammate (in an arena the base decides)
           if (stormFight()) { const [sx, sz, syaw] = mate || stormSpawnPoint(); spawn(p, sx, sz, syaw, true); }   // a join in the storm appears inside the circle
           else if (mate && !fieldArena()) spawn(p, mate[0], mate[1], mate[2]); else spawn(p, m.x, m.z, m.yaw);
@@ -1241,41 +1241,33 @@ export function createGame(opts) {
     };
     return handle;
   }
-  // ---- the items on the map: ammo, grenades, med kits and the two sights; picked up by walking over, back after a while ----
-  const items = new Map(); let nextItem = 1;
-  function itemSpots() {
-    const spots = [], N = opts.itemCount || INV.itemCount;
-    const add = (x, z) => { if (Number.isFinite(x) && Number.isFinite(z) && world.walkable(x, z) && !spots.some(s => Math.hypot(s[0] - x, s[1] - z) < 18)) spots.push([x, z]); };
-    if (arena) {
-      for (const b of arena.bases) for (const [bx, bz] of b) { const a = Math.random() * 6.283, r = 6 + Math.random() * 12; add(bx + Math.cos(a) * r, bz + Math.sin(a) * r); }
-      for (let k = 0; spots.length < N && k < 300; k++) { const a = Math.random() * 6.283, r = arena.r * (0.2 + Math.random() * 0.65); add(arena.cx + Math.cos(a) * r, arena.cz + Math.sin(a) * r); }
-    } else for (let k = 0; spots.length < N && k < 400; k++) { const a = Math.random() * 6.283, r = Math.sqrt(Math.random()) * (area.r - 25); add(area.cx + Math.cos(a) * r, area.cz + Math.sin(a) * r); }
-    // the other districts of the bots (HUBS) get their own share on top: the bots there find kits and rounds as well
-    if (HUBS) {
-      const sum = HUBS.reduce((a, h) => a + h.w, 0);
-      for (const h of HUBS) {
-        if (Math.hypot(h.cx - area.cx, h.cz - area.cz) < area.r) continue;   // the square is already stocked
-        const want = spots.length + Math.round(N * h.w / sum);
-        for (let k = 0; spots.length < want && k < 300; k++) { const a = Math.random() * 6.283, r = Math.sqrt(Math.random()) * (h.r - 25); add(h.cx + Math.cos(a) * r, h.cz + Math.sin(a) * r); }
-      }
-    }
-    return spots;
+  // ---- map loot: one layout per round, the same for every player including late joiners ----
+  const scatterItems = () => mapLoot(world, area, arena, HUBS, opts.itemCount);
+  let items = scatterItems();
+  const itemPub = it => ({ id: it.id, kind: it.kind, w: it.w, x: +it.x.toFixed(2), z: +it.z.toFixed(2), rise: it.rise && +it.rise.toFixed(2) });
+  const activeItems = () => [...items.values()].filter(it => it.active).map(itemPub);
+  function newRound() {
+    items = scatterItems();
+    all({ t: 'round', items: activeItems() });
   }
-  // a crate of rounds is for one gun (it.w): a new one is drawn each time it comes back
-  const itemMsg = it => ({ t: 'item', id: it.id, kind: it.kind, w: it.w, x: it.x, z: it.z });
-  const crateGun = () => Math.random() * WEAPONS.length | 0;
-  itemSpots().forEach(([x, z], i) => { const kind = ['ammo', 'nade', 'med', 'ammo', 'sight', 'optic', 'smoke', 'napalm'][i % 8], it = { id: nextItem++, kind, w: kind === 'ammo' ? crateGun() : undefined, x, z, active: true, respawnAt: 0 }; items.set(it.id, it); });
   function tickItems(t) {
     stepBags(t);   // the dropped backpacks: walked over, emptied, gone after ECON.bagMs
     for (const it of items.values()) {
-      if (!it.active) { if (t >= it.respawnAt) { it.active = true; if (it.kind === 'ammo') it.w = crateGun(); all(itemMsg(it)); } continue; }
+      if (!it.active) {
+        if (t >= it.respawnAt) { it.active = true; it.w = lootWeapon(it.kind); all({ t: 'item', ...itemPub(it) }); }
+        continue;
+      }
       for (const p of players.values()) {
-        if (!p.alive || Math.hypot(p.x - it.x, p.z - it.z) > INV.pickR) continue;
-        let got = false;   // 'belt' — straight to the ready belt, 'pack' — stored in a free backpack cell
-        if (it.kind === 'ammo') got = putIn(p, ammoKey(it.w));   // the box to a free cell of the pack (or, the pack full, into the reserve of its gun)
-        else if (it.kind === 'med') { if (p.meds < INV.medMax) { p.meds++; got = 'belt'; } else { const fi = p.pack.indexOf(null); if (fi >= 0) { p.pack[fi] = 'med'; got = 'pack'; } } }
-        else if (beltOf[it.kind]) { const [field, cap] = beltOf[it.kind]; if (p[field] < cap) { p[field]++; got = 'belt'; } else { const fi = p.pack.indexOf(null); if (fi >= 0) { p.pack[fi] = it.kind; got = 'pack'; } } }
-        else if (it.kind === 'sight' || it.kind === 'optic') { const owned = p.pack.filter(k => k === it.kind).length + p.attach.filter(a => a === it.kind).length; if (owned < INV[it.kind + 'Max']) { const fi = p.pack.indexOf(null); if (fi >= 0) { p.pack[fi] = it.kind; got = 'pack'; } } }
+        if (!p.alive || Math.abs(p.x - it.x) > INV.pickR || (it.kind === 'gun' && p.bot)) continue;
+        const dx = it.x - p.x, dz = it.z - p.z;
+        if (dx * dx + dz * dz > INV.pickR ** 2) continue;
+        if (it.y != null) {
+          // Indoors: same storey and a clear reach past the walls and shelves.
+          if (Math.abs(p.y - p.eye - it.y) > INV.pickR) continue;
+          const dy = it.y + 0.3 - p.y, d = Math.hypot(dx, dy, dz);
+          if (d && world.freePath([p.x, p.y, p.z], [dx / d, dy / d, dz / d], d) < d) continue;
+        } else if (world.wallCross?.(p.x, p.z, it.x, it.z)) continue;   // open sky: the page models bridges and ramparts over the lidar
+        const got = putIn(p, it.kind === 'ammo' ? ammoKey(it.w) : it.kind === 'gun' ? gk(it.w) : it.kind);
         if (!got) continue;   // the belt and the pack are full: the item stays for someone else
         it.active = false; it.respawnAt = t + ITEMS[it.kind].respawnMs;
         all({ t: 'took', id: it.id, kind: it.kind, w: it.w, to: p.id, where: got === 'pack' ? 'pack' : undefined });

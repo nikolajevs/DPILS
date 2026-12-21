@@ -3,7 +3,7 @@ import { STATE } from '../core/state.js';
 import { FALL, P, SWIM, flyStep, keys } from './player.js';
 import { spawnSpot } from './spawn-spot.js';
 import { WB, wet } from '../world/water-body.js';
-import { PLACES } from '../ui/places.js';
+import { PLACES } from '../ui/places.mjs';
 import { buildingAt, onRoad } from '../world/data.js';
 import { PERF } from './perf.js';
 import { worldSpace } from '../render/world-space.js';
@@ -17,7 +17,7 @@ import { firstGames } from './help.js';
 import { requireAccount } from '../ui/auth.js';
 import { gameUrl, noteServer, serverPick, serverUrl } from './server.js';
 import { addNade, dudNade, addZone, endZone, douseFire, burnBodies, quench, fireNow, blastGlow, boomNade, clearBlasts, clearNades, nadeSamples, tickNades, onNadeBounce, setNadeBodies, syncNade, liveNades, liveZones, smokeCores, smokeHides, NADE_THROW, showNadePreview, hideNadePreview } from './nades.js';
-import { KINDS, SLOT_SVG, itemName, bindInv, setItems, clearItems, itemBack, itemTook, tickItems, renderInv, invTick, closeInv, toggleInv, addBag, setBags, bagEnd, itemsLine } from './inventory.js';
+import { pickupName, SLOT_SVG, itemName, bindInv, setItems, clearItems, itemBack, itemTook, tickItems, renderInv, invTick, closeInv, toggleInv, addBag, setBags, bagEnd, itemsLine } from './inventory.js';
 import { cargoDrop, cargoLand, cargoTook, cargoEnd, cargoSelf, cargoTick, cargoMap, cargoClock, cargoSample, clearCargo } from './cargo.js';
 import { setHoly, clearHoly, holyBell, holyWin, holyTick, holyMap, holyMe, holySpeedMul, holyState, holyAudio, holyEnlist, holyEnlisted, holySample } from './holy.js';
 import { domeSample } from './siege-dome.js';
@@ -108,6 +108,10 @@ const nadeNext = () => (nadeCount(nadeSel) > 0 ? nadeSel : NADE_KINDS.find(k => 
 // flight over the city; F cycles the three, the choice is remembered (the old two-view choice dpils.specfp migrates)
 try { const s = localStorage.getItem('dpils.specmode'); MP.specMode = s === '1' ? 1 : s === '2' ? 2 : localStorage.getItem('dpils.specfp') === '0' ? 1 : 0; } catch (e) {}
 bindInv({ useMed, switchWeapon,
+  gunBlocked: w => {
+    if (MP.loadout.includes(w) || MP.pack.includes(w)) return MP.issued['g' + w] ? '' : 'уже есть';
+    return MP.pack.includes(null) ? '' : 'рюкзак полон';
+  },
   // a gun from the backpack into a chosen equipped slot (the inventory's drag): the slot in hand is the same as taking it in hand
   swap: (w, slot) => {
     if (MP.dead || !MP.ws || MP.ws.readyState !== 1 || slot < 0 || slot >= MP.loadout.length) return;
@@ -1290,7 +1294,7 @@ function onMsg(m) {
     case 'bagEnd': bagEnd(m.id); break;
     case 'bagTook': feed('+ ' + itemsLine(m.items) + (m.own ? ' — из вашего рюкзака' : ' — из рюкзака ' + m.name), 'sys'); tone(520, 880, 0.1, 0.24, 'triangle'); tone(880, 1180, 0.14, 0.2, 'triangle', 0.08); break;
     case 'coins': MP.coins = m.coins; feed((m.add < 0 ? '' : '+') + m.add + ' Ls ' + ({ kill: 'за убийство', cargo: 'за груз', win: 'за победу в раунде', holy: '— приз «Царя горы»', siege: '— приз штурма', drone: 'за сбитый дрон', admin: 'от администрации' }[m.why] || '') + ' · на складе ' + m.coins.toLocaleString('ru-RU') + ' Ls', 'coin'); break;   // the coins go straight into the stash of the account (server/stash.mjs)
-    case 'took': itemTook(m.id); if (m.to === MP.id) { feed('+ ' + (m.kind === 'ammo' && m.w != null ? AMMO_NAME[m.w] : KINDS[m.kind].name) + (m.where === 'pack' ? ' · в рюкзак' : ''), 'sys'); tone(660, 990, 0.09, 0.22, 'triangle'); } break;
+    case 'took': itemTook(m.id); if (m.to === MP.id) { feed('+ ' + pickupName(m) + (m.where === 'pack' ? ' · в рюкзак' : ''), 'sys'); tone(660, 990, 0.09, 0.22, 'triangle'); } break;
     case 'inv': if (m.issued) MP.issued = m.issued; MP.ammo = m.mag.slice(); MP.reserve = m.reserve.slice(); MP.nades = m.nades; MP.smokes = m.smokes ?? MP.smokes; MP.napalms = m.napalms ?? MP.napalms; MP.meds = m.meds; if (m.sights) MP.sights = { ...m.sights }; if (Array.isArray(m.attach)) { MP.attach = m.attach.slice(); syncVm(); } if (Array.isArray(m.loadout)) MP.loadout = m.loadout.slice(); if (Array.isArray(m.pack)) MP.pack = m.pack.slice(); if (!MP.loadout.includes(MP.weapon)) { MP.weapon = MP.loadout[0]; models.forEach((mm, k) => { mm.visible = k === MP.weapon; }); if (vm) { vm.setWeapon(MP.weapon); vm.equip(); } } updatePanel(); break;
     case 'attach': if (m.id === MP.id) { MP.attach = m.attach.slice(); syncVm(); updatePanel(); } else { const r = remotes.get(m.id); if (r) { r.attach = m.attach; if (r.av) m.attach.forEach((k, w) => r.av.setAttach(w, k)); } } break;
     case 'heal': { const got = m.hp - MP.hp; MP.hp = m.hp; MP.meds = m.meds; if (!m.quiet) { const auto = autoMedAt && performance.now() - autoMedAt < 2000; autoMedAt = 0; feed((auto ? 'Автоаптечка' : 'Аптечка') + ': +' + got + ' HP', 'sys'); tone(440, 660, 0.16, 0.25, 'sine'); } updatePanel(); break; }   // quiet: the race's regen and the prize top-up, no kit fanfare
@@ -1298,7 +1302,7 @@ function onMsg(m) {
     case 'say': addLine(m, MP.id); if (m.id !== MP.id) tone(900, 700, 0.05, 0.08, 'sine'); break;
     case 'rtc': if (voice) voice.signal(m.from, m.d); break;
     case 'win': { nadeCancel(); const mine = m.mode === 'storm' ? stormWon(m) : m.mvp === MP.id, row = m.rows.find(r => r.id === MP.id); statEvent('round', { win: mine, kills: row ? row.kills : 0 }); showSummary(m); break; }
-    case 'round': el('mpEnd').hidden = true; el('stormDead').hidden = true; clearInterval(endTimer); stopStormAuto(); clearCargo(); clearHoly(); clearSiege(); clearDrones(); P.speedMul = 1; for (const id of [...marks.keys()]) markRemote(id, false); marks.clear(); cargoSelf(0); break;
+    case 'round': setItems(m.items); el('mpEnd').hidden = true; el('stormDead').hidden = true; clearInterval(endTimer); stopStormAuto(); clearCargo(); clearHoly(); clearSiege(); clearDrones(); P.speedMul = 1; for (const id of [...marks.keys()]) markRemote(id, false); marks.clear(); cargoSelf(0); break;
     case 'match': setMatch(m); break;
     case 'storm': {
       if (m.phase === 'off') { clearStorm(); document.body.classList.remove('storm', 'storm-out'); setWhere('game'); updatePanel(); break; }   // the new match: the storm is gone

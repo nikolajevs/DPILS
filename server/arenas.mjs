@@ -1,7 +1,7 @@
 /* Arenas: a play area (centre and radius, metres in the frame of the city) with two groups of spawn points at its
    opposite ends. There are no sides: every base point is everybody's spawn point (the game picks the one farthest from
    the enemies), the groups only spread the points over the field. The points are taken from the walkable places of
-   src/ui/places.js; the game moves a point off a house or the water when it starts. Without an arena the whole city is
+   src/ui/places.mjs; the game moves a point off a house or the water when it starts. Without an arena the whole city is
    the field and every player appears where he chose. */
 export const ARENAS = {
   center: { name: 'Центр города', cx: -1730, cz: 1340, r: 520, bases: [

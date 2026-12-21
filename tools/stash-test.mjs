@@ -13,7 +13,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { AMMO_BOX, ECON, INV, ITEM_KEYS, PACK, RELOAD_MS, RESERVE, WEAPONS } from '../server/combat.mjs';
+import { AMMO_BOX, ECON, INV, ITEMS, ITEM_KEYS, PACK, RELOAD_MS, RESERVE, WEAPONS } from '../server/combat.mjs';
 import { cleanKit, createStash, kitCounts } from '../server/stash.mjs';
 import { createGame } from '../server/game.mjs';
 import { makePhysics } from '../server/physics.mjs';
@@ -250,6 +250,41 @@ console.log('the rounds of each gun:');
   const v = st.view('Анна').items;
   ok(v.a5 === 1 && v.a3 === 2, 'the unopened boxes go back to the stash', JSON.stringify(v));
   g.stop();
+}
+
+console.log('a gun upstairs:');
+{
+  let clock = 1e6;
+  const st = createStash({}), world = flatWorld();
+  const wall = x => x > 0.4 && x < 0.8 ? { top: 10 } : null;
+  world.freePath = makePhysics(wall, world.ground).freePath;
+  const g = createGame({ world, now: () => clock, accounts, stash: st, itemCount: 0 });
+  g.stop();
+  const gun = { id: 1, kind: 'gun', w: 6, x: 0, z: 0, rise: 3, y: 3, active: true };
+  g.items.set(gun.id, gun);
+  const A = seat(g, conn());
+  msg(A, { t: 'join', name: 'Анна', key: keyOf('Анна'), x: 0, z: 0, yaw: 0 });
+  const p = A.handle.player;
+  ok(A.last('hello').items[0].rise === 3 && A.last('hello').items[0].w === 6, 'the client knows the floor and the weapon model');
+  g.stepItems();
+  ok(gun.active, 'a player directly below cannot take the weapon');
+  p.y = 4.7; p.x = 1; g.stepItems();
+  ok(gun.active, 'nor can a player within reach behind a wall');
+  p.x = 0; const pack = p.pack; p.pack = Array(INV.packSlots).fill('med'); g.stepItems();
+  ok(gun.active, 'a full backpack leaves the gun on its spot');
+  p.pack = pack; g.stepItems();
+  ok(!gun.active && p.pack.includes(6) && A.last('took').where === 'pack' && A.last('took').w === 6, 'a free cell takes the SCAR-L and the pickup tells the player');
+  const B = seat(g, conn());
+  msg(B, { t: 'join', name: 'Борис', key: keyOf('Борис'), x: 0, z: 0, yaw: 0 });
+  ok(!B.last('hello').items.length, 'a late joiner sees no gun during the cooldown');
+  clock += ITEMS.gun.respawnMs - 1; g.stepItems();
+  ok(!gun.active, 'the gun waits out its longer timer');
+  clock++; g.stepItems();
+  ok(gun.active && B.last('item').w === gun.w && B.last('item').rise === 3, 'the returning gun names its model and floor');
+  gun.w = 6; g.stepItems();
+  ok(gun.active && p.pack.filter(k => k === 6).length === 1, 'a duplicate stays for somebody else');
+  A.handle.close(); B.handle.close();
+  ok(st.view('Анна').items.g6 === 1, 'the found weapon goes to the stash on a live exit');
 }
 
 console.log('without the stash (the training):');

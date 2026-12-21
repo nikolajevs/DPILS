@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import { STATE } from '../core/state.js';
 import { P, keys } from './player.js';
-import { terrainH } from '../world/terrain.js';
+import { terrainH, walkLift } from '../world/terrain.js';
 import { resumeGame } from './pointer-lock.js';
 import { canvas, scene } from '../render/renderer.js';
 import { worldSpace } from '../render/world-space.js';
 import { addMover } from '../render/lamp-shadows.js';
 import { $ } from '../core/env.js';
 import { prop, onProps } from './props.js';
+import { gunModel } from './avatar.js';
 import { makePics, onPic, picUrl } from './inv-icons.js';
 import { AMMO_BOX, AMMO_NAME, AMMO_SHORT, WEAPONS as WSRV, ammoOf } from '../../server/combat.mjs';
 
@@ -20,6 +21,7 @@ import { AMMO_BOX, AMMO_NAME, AMMO_SHORT, WEAPONS as WSRV, ammoOf } from '../../
    walking over it too — what fits; the rest stays in it. The rounds are each gun's own: a crate on the map and a box in
    the pack ('a0'…'a8', AMMO_BOX of combat.mjs) fit one gun, named on the box's picture. */
 const KINDS = {
+  gun: { name: 'Оружие', color: 0xffc14b },
   ammo: { name: 'Патроны', color: 0x9aa85a, hint: 'коробка патронов к одному стволу' },
   nade: { name: 'Граната', color: 0x6d8a44, hint: 'до 2 готовы к броску, излишки — в рюкзак' },
   smoke: { name: 'Дымовая граната', color: 0x9fb4c4, hint: 'дымовая завеса на 15 с · до 2 готовы, излишки — в рюкзак' },
@@ -38,29 +40,40 @@ const itemsLine = (it, max = 6) => {
   const keys = KEY_ORDER.filter(k => it && it[k] > 0), out = keys.slice(0, max).map(k => (it[k] > 1 ? it[k] + ' × ' : '') + lowName(itemName(k)));
   return out.join(', ') + (keys.length > max ? ' и ещё ' + (keys.length - max) : '');
 };
-const items = new Map();   // id → { kind, w (the gun of a crate of rounds), group, baseY, active }
+const pickupName = it => it.kind === 'gun' ? itemName('g' + it.w) : it.kind === 'ammo' && it.w != null ? AMMO_NAME[it.w] : KINDS[it.kind].name;
+const items = new Map();   // id → active pickup, with a model only near the player
 let cb = { useMed: () => {}, switchWeapon: () => {}, swap: () => {}, ready: () => {}, attach: () => {}, nade: () => {}, beep: () => {} };
 const bindInv = f => { cb = f; };
 
 /* ---------- the items on the map ---------- */
 const GEO = { box: new THREE.BoxGeometry(1, 1, 1), sph: new THREE.SphereGeometry(0.12, 10, 8), ring: new THREE.CylinderGeometry(0.45, 0.45, 0.02, 20), tube: new THREE.CylinderGeometry(0.045, 0.045, 0.34, 14) };
 const mat = c => worldSpace(new THREE.MeshLambertMaterial({ color: c }));
-function makeMesh(kind) {
+const gunRing = new THREE.RingGeometry(0.53, 0.56, 48).rotateX(-Math.PI / 2);
+function makeMesh(it) {
+  const { kind } = it;
   const g = new THREE.Group();
   const body = new THREE.Group();
   g.userData.body = body; g.add(body);
-  fillBody(body, kind);
-  const ring = new THREE.Mesh(GEO.ring, worldSpace(new THREE.MeshBasicMaterial({ color: KINDS[kind].color, transparent: true, opacity: 0.35 })));
+  fillBody(body, it);
+  const ring = new THREE.Mesh(kind === 'gun' ? gunRing : GEO.ring, worldSpace(new THREE.MeshBasicMaterial({ color: KINDS[kind].color, transparent: true, opacity: kind === 'gun' ? 0.9 : 0.35, depthWrite: false })));
   ring.position.y = 0.02; g.add(ring);
   g.userData.item = kind;
   return g;
 }
 /* готовая модель со Sketchfab (models/item_*.glb), а пока она едет — самодельный ящик из боксов */
-function fillBody(body, kind) {
-  const m = prop(kind);
+function fillBody(body, { kind, w }) {
+  const m = kind === 'gun' ? gunModel(w) : prop(kind);
+  if (m && kind === 'gun') {
+    // The avatar holds the model by its grip. Centre the whole gun over the gold ring.
+    const box = new THREE.Box3().setFromObject(m), mid = box.getCenter(new THREE.Vector3());
+    m.position.set(-mid.x, 0.12 - box.min.y, -mid.z);
+  }
   if (m) { body.add(m); return; }
   const box = (c, sx, sy, sz, x, y, z) => { const o = new THREE.Mesh(GEO.box, mat(c)); o.scale.set(sx, sy, sz); o.position.set(x, y, z); body.add(o); };
-  if (kind === 'ammo') { box(0x4a5d23, 0.36, 0.22, 0.26, 0, 0.13, 0); box(0x3a4a1a, 0.38, 0.05, 0.28, 0, 0.265, 0); box(0xd8c34a, 0.37, 0.06, 0.05, 0, 0.15, 0.135); }
+  if (kind === 'gun') {
+    box(0x292f33, 0.32, 0.15, 0.98, 0, 0.1, 0);
+    for (const z of [-0.32, 0.32]) box(0xf8af36, 0.33, 0.16, 0.045, 0, 0.1, z);
+  } else if (kind === 'ammo') { box(0x4a5d23, 0.36, 0.22, 0.26, 0, 0.13, 0); box(0x3a4a1a, 0.38, 0.05, 0.28, 0, 0.265, 0); box(0xd8c34a, 0.37, 0.06, 0.05, 0, 0.15, 0.135); }
   else if (kind === 'nade') { const s = new THREE.Mesh(GEO.sph, mat(0x3d5a2a)); s.position.y = 0.16; body.add(s); box(0x777c80, 0.06, 0.08, 0.06, 0, 0.31, 0); }
   else if (kind === 'smoke' || kind === 'napalm') { const c = new THREE.Mesh(GEO.tube, mat(kind === 'napalm' ? 0x8a2a22 : 0x6a7a5a)); c.scale.set(1.6, 0.85, 1.6); c.position.y = 0.15; body.add(c); box(0x777c80, 0.07, 0.06, 0.07, 0, 0.32, 0); }
   else if (kind === 'med') { box(0xf2f2f2, 0.32, 0.2, 0.26, 0, 0.12, 0); box(0xd8392f, 0.2, 0.055, 0.02, 0, 0.14, 0.135); box(0xd8392f, 0.055, 0.16, 0.02, 0, 0.14, 0.135); }
@@ -73,21 +86,23 @@ function fillBody(body, kind) {
     box(0x1d2023, 0.05, 0.06, 0.06, 0, 0.03, -0.07); box(0x1d2023, 0.05, 0.06, 0.06, 0, 0.03, 0.07);
   }
 }
-/* материалы фолбэка свои у каждого предмета, материалы и геометрия модели — общие на все клоны */
-function dropBody(body) {
-  body.traverse(o => { if (o.isMesh && !o.userData.shared) o.material.dispose(); });
-  body.clear();
+// Hundreds of locations fit in the join message. Only build the few models visible from this part of town.
+function hideItem(it) {
+  if (!it.group) return;
+  scene.remove(it.group);
+  it.group.traverse(o => { if (o.isMesh && !o.userData.shared) o.material.dispose(); });
+  it.group = null;
 }
-onProps(() => { for (const r of items.values()) { dropBody(r.group.userData.body); fillBody(r.group.userData.body, r.kind); } });
-function addItem(it) {
-  const group = makeMesh(it.kind), baseY = terrainH(it.x, it.z);
-  group.position.set(it.x, baseY, it.z); group.userData.noProbe = true; scene.add(group); addMover(group, 0.6);
-  items.set(it.id, { kind: it.kind, w: it.w, group, baseY, active: true });
+onProps(() => { for (const it of items.values()) hideItem(it); });   // replace any stand-ins on the next frame
+function showItem(it) {
+  const g = it.group = makeMesh(it);
+  it.baseY = walkLift(it.x, it.z) + (it.rise || 0);
+  g.position.set(it.x, it.baseY, it.z); g.userData.noProbe = true; scene.add(g); addMover(g, 0.6);
 }
-function setItems(list) { clearItems(); for (const it of list || []) addItem(it); }
-function itemBack(it) { const r = items.get(it.id); if (r) { r.active = true; r.group.visible = true; r.w = it.w; } else addItem(it); }
-function itemTook(id) { const r = items.get(id); if (r) { r.active = false; r.group.visible = false; } }
-function clearItems() { for (const r of items.values()) { scene.remove(r.group); r.group.traverse(o => { if (o.isMesh && !o.userData.shared) o.material.dispose(); }); } items.clear(); clearBags(); }
+function setItems(list) { clearItems(); for (const it of list || []) itemBack(it); }
+function itemBack(it) { itemTook(it.id); items.set(it.id, it); }
+function itemTook(id) { const it = items.get(id); if (it) { hideItem(it); items.delete(id); } }
+function clearItems() { for (const it of items.values()) hideItem(it); items.clear(); clearBags(); }
 
 /* ---------- the dropped backpacks ----------
    A soldier's pack of olive canvas lying on its back where the body fell: the bag, its flap, the front pocket and the
@@ -124,14 +139,17 @@ const hint = $('mpItemHint');
 function tickItems(dt, now) {
   if (!STATE.mp) { if (!hint.hidden) hint.hidden = true; return; }
   let near = null, nd = 8;
-  for (const [id, r] of items) {
-    if (!r.active) continue;
-    const d = Math.hypot(r.group.position.x - P.x, r.group.position.z - P.z);
-    r.group.visible = d < 160;
-    if (!r.group.visible) continue;
+  for (const r of items.values()) {
+    const d2 = (r.x - P.x) ** 2 + (r.z - P.z) ** 2;
+    if (d2 > 160 ** 2) {
+      if (r.group) { r.group.visible = false; if (d2 > 185 ** 2) hideItem(r); }
+      continue;
+    }
+    if (!r.group) showItem(r);
+    r.group.visible = true;
     r.group.rotation.y += dt * 1.1;
-    r.group.position.y = r.baseY + 0.06 + (Math.sin(now * 0.002 + id) * 0.5 + 0.5) * 0.08;
-    if (!STATE.mpDead && d < nd) { nd = d; near = r; }
+    r.group.position.y = r.baseY + 0.06 + (Math.sin(now * 0.002 + r.id) * 0.5 + 0.5) * 0.08;
+    if (!STATE.mpDead && d2 < nd * nd && Math.abs(P.y - P.eye - r.baseY) < 2) { nd = Math.sqrt(d2); near = r; }
   }
   let nearBag = null, bd = 8;
   for (const r of bags.values()) {
@@ -142,7 +160,12 @@ function tickItems(dt, now) {
     if (!STATE.mpDead && d < bd && d < nd) { bd = d; nearBag = r; }
   }
   if (nearBag) { const b = nearBag.b, t = (b.own === STATE.mpId ? 'Ваш рюкзак' : 'Рюкзак ' + b.name) + ' · ' + itemsLine(b.items, 4) + ' · ' + Math.max(1, Math.round(bd)) + ' м — подойдите, чтобы забрать'; if (hint.textContent !== t) hint.textContent = t; hint.hidden = false; }
-  else if (near) { const t = (near.kind === 'ammo' && near.w != null ? AMMO_NAME[near.w] : KINDS[near.kind].name) + ' · ' + Math.max(1, Math.round(nd)) + ' м — подойдите, чтобы подобрать'; if (hint.textContent !== t) hint.textContent = t; hint.hidden = false; }
+  else if (near) {
+    const reason = near.kind === 'gun' && cb.gunBlocked(near.w);
+    const t = pickupName(near) + ' · ' + Math.max(1, Math.round(nd)) + ' м — ' + (reason || 'подойдите, чтобы подобрать');
+    if (hint.textContent !== t) hint.textContent = t;
+    hint.hidden = false;
+  }
   else if (!hint.hidden) hint.hidden = true;
 }
 
@@ -580,4 +603,4 @@ window.addEventListener('blur', () => { escDown = false; });
 $('mpInvClose').onclick = () => closeInv();
 box.addEventListener('click', e => { if (e.target === box) closeInv(); });
 
-export { KINDS, SLOT_SVG, ITEM_SVG, ABOUT, SHORT, KEY_ORDER, gunTag, setPic, itemName, itemsLine, bindInv, setItems, itemBack, itemTook, clearItems, tickItems, renderInv, invTick, openInv, closeInv, toggleInv, invOpen, addBag, setBags, bagEnd, bagOf, clearBags };
+export { KINDS, pickupName, SLOT_SVG, ITEM_SVG, ABOUT, SHORT, KEY_ORDER, gunTag, setPic, itemName, itemsLine, bindInv, setItems, itemBack, itemTook, clearItems, tickItems, renderInv, invTick, openInv, closeInv, toggleInv, invOpen, addBag, setBags, bagEnd, bagOf, clearBags };

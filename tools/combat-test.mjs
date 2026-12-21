@@ -36,12 +36,14 @@
    3d. The bots' eyes: noticing takes a moment (field of view, distance, stillness, a crouch), a shot is heard, leaves
       hide (server/foliage.mjs); a marksman climbs a fire ladder onto a roof and down; the RG-6 at a man on a roof and
       behind a wall. */
-import { BULLET_G, CARGO, DOME_RISE, DRONES, FALL, GL, HIT, HOLY, INV, WEAPONS, NADE, NADE_STEP, NAPALM, RELOAD_MS, RESERVE, SIEGE, SMOKE, SPAWN, TRANSIT_HIT, W_BUS, W_DRONE, W_FALL, W_GL, W_TRAIN, W_TRAM, bulletAt, bulletDir, bulletDrop, dragDist, dragTime, dragVel, fireHeat, fireUnder, napalmCells, rayHit, smokeCore, smokeDepth, zoneDmg } from '../server/combat.mjs';
+import { BOT_HUBS, BULLET_G, CARGO, DOME_RISE, DRONES, FALL, GL, HIT, HOLY, INV, WEAPONS, NADE, NADE_STEP, NAPALM, RELOAD_MS, RESERVE, SIEGE, SMOKE, SPAWN, TRANSIT_HIT, W_BUS, W_DRONE, W_FALL, W_GL, W_TRAIN, W_TRAM, bulletAt, bulletDir, bulletDrop, dragDist, dragTime, dragVel, fireHeat, fireUnder, napalmCells, rayHit, smokeCore, smokeDepth, zoneDmg } from '../server/combat.mjs';
 import { createGame, MUZZLE } from '../server/game.mjs';
 import { makePhysics } from '../server/physics.mjs';
 import { makeFoliage } from '../server/foliage.mjs';
 import { MATCH as MATCHC, STORM as STORMC, matchAt, pickFinal, stageCircle, stormField, stormPlan, stormRadii } from '../server/storm.mjs';
 import { dayPhase } from '../server/daycycle.mjs';
+import { mapLoot } from '../server/loot.mjs';
+import { PLACES } from '../src/ui/places.mjs';
 
 let pass = 0, fail = 0;
 const ok = (cond, name, extra = '') => { if (cond) { pass++; console.log('  ok   ' + name); } else { fail++; console.log('  FAIL ' + name + (extra ? ' — ' + extra : '')); } };
@@ -1119,6 +1121,26 @@ console.log('the loadout (two guns + the backpack):');
   g.stop();
 }
 
+console.log('map supplies and indoor loot:');
+{
+  const world = flatWorld();
+  world.waterAt = x => Math.abs(x) < 20;
+  world.roofOver = (x, z) => Math.abs(z) < 20 ? 5 : null;
+  world.lootRooms = () => ({ upstairs: [{ x: 100, z: 0, y: 6, rise: 6 }], warehouses: [{ x: -100, z: 0, y: 0 }] });
+  let seed = 25;
+  withRandom(() => (seed = Math.imul(1664525, seed) + 1013904223 >>> 0) / 2 ** 32, () => {
+    const city = [...mapLoot(world, BOT_HUBS[0], null, BOT_HUBS).values()];
+    ok(PLACES.every(([, , x, z]) => city.some(it => Math.hypot(it.x - x, it.z - z) < 80)), 'there are supplies near every named place, including the outskirts');
+    ok(city.every((s, i) => !world.waterAt(s.x) && city.slice(0, i).every(t => Math.hypot(s.x - t.x, s.z - t.z) >= 18)), 'items are spaced apart on dry land');
+    const guns = city.filter(it => it.kind === 'gun');
+    ok(guns.length === 2 && guns.some(it => it.rise === 6) && guns.every(it => WEAPONS[it.w] && world.roofOver(it.x, it.z)), 'the long guns are in rooms, including the one over the stairs');
+    const arena = { cx: 0, cz: 0, r: 260, bases: [[[60, 30]], [[-60, -30]]] };
+    const field = [...mapLoot(world, arena, arena, null).values()];
+    ok(field.length === INV.itemCount && field.every(it => Math.hypot(it.x, it.z) < arena.r), 'arena loot stays within its own field and count');
+    ok(mapLoot(world, arena, arena, null, 0).size === 0, 'a game without pickups has none at bases or indoors either');
+  });
+}
+
 /* ---------- 2l. the ready belt and the backpack stores ---------- */
 console.log('the ready belt and the backpack stores:');
 {
@@ -2003,6 +2025,8 @@ const LEN = MATCHC.lenMs, KA = 'a'.repeat(32), KB = 'b'.repeat(32), KC = 'c'.rep
   ok(A3.handle.player.alive && D.handle.player.alive && A3.handle.player.kills === 0, 'everybody still here is back on his feet, the scores cleared');
   const E = seat(g, conn()); msg(E, { t: 'join', name: 'Новый', key: KC, x: 0, z: 0, yaw: 0 });
   ok(E.handle.joined, 'the door of the new match is open again');
+  const fresh = A3.last('round').items;
+  ok(fresh.length === 8 && fresh[0].x !== h.items[0].x && JSON.stringify(fresh) === JSON.stringify(E.last('hello').items), 'the next match scatters a new layout, the same for returning and new players');
 }
 {
   // the last team of the players standing wins the match: A and C are one team, B is alone

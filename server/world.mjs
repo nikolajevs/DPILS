@@ -80,15 +80,19 @@ export function loadWorld() {
   // the homes (src/buildings/houses.mjs) the same way: their floor on the plinth over the level the house stands at
   // (the page's: the upper side of its outline, at most 2.5 m over its lowest point), their windows and storeys open
   const plans = new Map([...halls, ...homes]), hallSegs = new SegGrid(20), navDoors = [], hallGrid = new Map();
+  function planFloor(p) {
+    const lr = p.ring || p.outer; let lo = 1e9, hi = -1e9;
+    for (let i = 0; i < lr.length; i += 2) { const t = ground(lr[i], lr[i + 1]); lo = Math.min(lo, t); hi = Math.max(hi, t); }
+    return floorLevel(p, Math.min(hi - 0.15, lo + 2.5), ground);
+  }
   for (const [id, p] of plans) {
     const b = byId[id]; if (!b) continue; let cx = 0, cz = 0; const n = p.inner.length >> 1; for (let i = 0; i < n; i++) { cx += p.inner[2 * i] / n; cz += p.inner[2 * i + 1] / n; }
     if (p.house) {
-      const lr = p.ring || p.outer; let lo = 1e9, hi = -1e9; for (let i = 0; i < lr.length; i += 2) { const t = ground(lr[i], lr[i + 1]); lo = Math.min(lo, t); hi = Math.max(hi, t); }
       if (p.ser) {   // a standard block: its walls on the rectangle of its series (the page's BLD ring)
         b.ring = p.outer; b.bb = bboxOf(p.outer);
         for (let i = Math.floor(b.bb[0] / 60); i <= Math.floor(b.bb[2] / 60); i++) for (let j = Math.floor(b.bb[1] / 60); j <= Math.floor(b.bb[3] / 60); j++) { const k = (i + 2000) * 4096 + j + 2000; let l = grid.get(k); if (!l) grid.set(k, l = []); if (!l.includes(b)) l.push(b); }
       }
-      const fa = floorLevel(p, Math.min(hi - 0.15, lo + 2.5), ground);
+      const fa = planFloor(p);
       b.wh = houseOpen(p, fa, fa - p.yb); b.walls = houseWalls(p, hallWalls);
     } else { b.wh = whOpen(p, ground(cx, cz) + 0.05, p.h); b.walls = hallWalls(p); }
     for (const w of b.walls) hallSegs.add(w[0], w[1], w[2], w[3], 0, 0);
@@ -196,10 +200,41 @@ export function loadWorld() {
     if (free) yard.near(x, z, 2, (i, d) => { if (d < yard.s[i * 6 + 4] + 0.45) free = false; });
     return free;
   }
+  // Reachable loot locations, shared by all matches. Upstairs, the bot's stair route ends on a slab by a window.
+  // In a warehouse, walk a few metres in from an open gate, stopping short of the first rack or stack of crates.
+  let rooms;
+  function lootRooms() {
+    if (rooms) return rooms;
+    const upstairs = [], warehouses = [];
+    // The page levels the fortress (terrainInit, including the 200 m transition). Avoid buildings there that
+    // the raw lidar stands on top of a rampart or in a moat.
+    const lootLevel = (x, z, floor) => Math.hypot(x + 2790, z + 390) >= 820 || Math.abs(floor) <= 1;
+    for (const { L, bld } of stairPosts()) {
+      const { x, z } = L.spot, y = L.yr;
+      if (lootLevel(x, z, bld.wh.floor) && !waterAt(x, z) && buildingAt(x, z, y - 0.05)?.slab) upstairs.push({ x, z, y, rise: y - bld.wh.floor });
+    }
+    for (const p of halls.values()) {
+      // The page raises the entire floor to the high side. Skip a steep hall if the item would be buried.
+      const high = planFloor(p);
+      for (const d of p.doors) {
+        if (!walkable(d.x + d.nx, d.z + d.nz)) continue;
+        let spot;
+        for (let r = 0.5; r <= 6; r += 0.5) {
+          const x = d.x - d.nx * r, z = d.z - d.nz * r;
+          if (!ringPip(x, z, p.inner) || !walkable(x, z) || waterAt(x, z)) break;
+          if (r < 3) continue;
+          const y = floorAt(x, z);
+          if (lootLevel(x, z, y) && Math.abs(high - y) < 0.9 && !buildingAt(x, z, y + 1.7)) spot = { x, z, y };
+        }
+        if (spot) { warehouses.push(spot); break; }
+      }
+    }
+    return rooms = { upstairs, warehouses };
+  }
   const LD = glob('ladders.js', 'LADDERS') || [], ladders = [];
   for (let i = 0; i + 7 < LD.length; i += 8) ladders.push({ x: LD[i], z: LD[i + 1], nx: LD[i + 2], nz: LD[i + 3], g: LD[i + 4], wt: LD[i + 5], yr: LD[i + 6], pitched: !!LD[i + 7] });
   console.log(`world: ${B.length} buildings (${nHoles} courtyards and passages open, ${halls.size} hollow warehouses, ${homes.size} hollow homes), ${wpolys.length} waters, ${q.length} ground points${D ? ` and ${D.n} tiles of 1 m detail` : ''}, ${foliage.count} crowns, ${foliage.hedges} hedges, ${foliage.areas} green areas, ${ladders.length} ladders, ${yards} yard things, ${trunks} trunks, ${poles} poles, ${Date.now() - t0} ms`);
   // open water a bot may swim (bots.mjs): not a house, not a hall's wall
   const swimmable = (x, z) => waterAt(x, z) && !buildingAt(x, z);
-  return { ...phys, trunkPath: trunkIndex(TK, ground), walkable, swimmable, wallCross, navDoors, stairPosts, halls: plans.size, ground, floorAt, roofOver, buildingAt, water, waterAt, waterDepth, foliage, ladders, count: B.length };
+  return { ...phys, trunkPath: trunkIndex(TK, ground), walkable, swimmable, wallCross, navDoors, stairPosts, lootRooms, halls: plans.size, ground, floorAt, roofOver, buildingAt, water, waterAt, waterDepth, foliage, ladders, count: B.length };
 }

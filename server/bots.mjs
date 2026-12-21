@@ -198,13 +198,14 @@ export function createBrain(g) {
   // is short, a smoke when it has none to cover a retreat with, a napalm when it has none to smoke a camper out with.
   // The nearest within 45 m.
   function needItem(p) {
-    if (!g.items) return null; let best = null, bd = 1e9;
+    if (!g.items) return null; let best = null, bd = 45 ** 2;
     for (const it of g.items.values()) {
-      if (!it.active) continue;
+      if (!it.active || it.rise) continue;   // ground routes cannot lead to a window upstairs
+      const d = (it.x - p.x) ** 2 + (it.z - p.z) ** 2;
+      if (d >= bd) continue;   // only count ammo for crates within reach
       const want = (it.kind === 'med' && p.hp < 65 && p.meds < INV.medMax) || (it.kind === 'ammo' && lowAmmo(p) && !(g.WEAPONS[it.w] || {}).launcher) || (it.kind === 'nade' && p.nades < INV.nadeMax) || (it.kind === 'smoke' && !(p.smokes > 0)) || (it.kind === 'napalm' && !(p.napalms > 0));
       if (!want) continue;
-      const d = Math.hypot(it.x - p.x, it.z - p.z);
-      if (d < 45 && d < bd && inArea(it.x, it.z) && world.walkable(it.x, it.z)) { bd = d; best = [it.x, it.z]; }
+      if (inArea(it.x, it.z) && world.walkable(it.x, it.z)) { bd = d; best = [it.x, it.z]; }
     }
     return best;
   }
