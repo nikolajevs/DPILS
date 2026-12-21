@@ -12,7 +12,7 @@
    as the shooter saw it at the click (the position rewound by the shooter's lag, frozen for the flight), so “shoot where
    you see” holds while the bullet takes its time to get there. */
 import { monitor } from './anticheat.mjs';
-import { movement } from './ac-movement.mjs';
+import { movement, correction } from './ac-movement.mjs';
 import { fire, validRay, observeHit } from './ac-aim.mjs';
 import { visible } from './ac-visibility.mjs';
 import { validPacket } from './ac-network.mjs';
@@ -1127,10 +1127,10 @@ export function createGame(opts) {
           const far = Math.hypot(x - p.x, z - p.z), first = p.free && far < 80;   // right after a spawn the client may nudge itself off a wall or out of the water
           const cap = car ? CAR_SPEC[car.kind].maxV * 1.3 : R.runSpeed * speedMul(p) * 1.6;   // the car's own top speed for a driver
           if (p.dac) {
-            const reason = movement(p, { x, y, z }, world, t0, cap, nc);
-            if (reason) { p.dac.flag(reason, t0); back({ vertical: true }); return; }
+            const eye = Math.max(0.9, Math.min(1.8, num(m.h, 1.8) || 1.7));
+            const reason = movement(p, { x, y, z, eye }, world, t0, cap, nc);
+            if (reason) { p.dac.flag(reason, t0, correction(p, x, y, z, t0)); back({ vertical: true }); return; }
             p.dac.ads = m.ads === true;
-            p.dac.air = !car && Math.abs(y - p.y) > 0.18 && !first;
           }
           p.free = false;
           if (!p.dac && !first && far > cap * dt + 3) back({});   // too fast: put back

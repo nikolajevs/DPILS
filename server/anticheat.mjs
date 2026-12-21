@@ -8,18 +8,18 @@ export function monitor(p) {
     ...replay(p), score: 0, events: [], stats: [], seen: new Map(), los: new Map(),
     reset() {
       a.spawn = true; a.move = null; a.speed = 0; a.air = a.ads = false;
-      a.weapon = a.hitAt = null; a.seen.clear(); a.los.clear();
+      a.weapon = a.target = null; a.hitAt = -Infinity; a.stats = []; a.seen.clear(); a.los.clear();
     },
     decay(t) {
       if (!a.score || t < decayAt) return;
       const n = Math.floor((t - decayAt) / 300000) + 1;
       a.score = Math.max(0, a.score - 5*n); decayAt += n*300000;
     },
-    flag(reason, t) {
+    flag(reason, t, detail) {
       if (t - (last.get(reason) ?? -Infinity) < 4000) return;
       last.set(reason, t); a.decay(t); decayAt = t + 300000;
       a.score = Math.min(100, a.score + weights[reason]);
-      a.events.unshift({ t, reason, score: a.score });
+      a.events.unshift({ t, reason, score: a.score, detail });
       if (a.events.length > 40) a.events.pop();
       a.record(t, reason);
       if (a.score >= 70) a.evidence = a.frames(t);

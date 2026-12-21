@@ -28,6 +28,7 @@ try {
   now += 100; move(2.5);
   assert.equal(p.x, 0);
   assert.equal(p.dac.events[0].reason,'wall');
+  assert.deepEqual(p.dac.events[0].detail, { distance:2.5, rise:0, ms:100, car:false });
   move(-80); move(0,40);
   assert.equal(p.y,1.7);
   assert.equal(out.at(-1).t,'correct');
@@ -35,6 +36,17 @@ try {
   assert.ok(p.x >= -5);
   now += 500; move(-6);
   assert.equal(p.x,-6);
+  // Changing stance changes eye height, not the height of the feet.
+  now += 50; send({ t:'state', x:-6, y:1.1, h:1.1, z:0, yaw:0, pitch:0 });
+  assert.equal(p.dac.air, false);
+  now += 50; move(-6);
+  assert.equal(p.dac.air, false);
+  now += 50; move(-6,2.1);
+  now += 50; move(-6,2.2);
+  assert.equal(p.dac.air, true);
+  now += 50; move(-6);
+  now += 300; move(-6);
+  assert.equal(p.dac.air, false);
   const shot = { t:'shoot', aim:[0,0,-1], w:0, seq:100 };
   send(shot);
   assert.equal(out.at(-1).t,'shot');
@@ -76,4 +88,27 @@ for (let i=0;i<24;i++) {
   if (i===11) assert.equal(p.dac.score,0);
 }
 assert.equal(p.dac.score,10);
+assert.deepEqual(p.dac.events[0].detail, { weapon:'Автомат', heads:12, snaps:12, hits:12 });
+p.dac.reset();
+p.dac.seen.set(v.id, now - 40);
+p.attach = [];
+const click = fire(p,0,[0,0,-1],now,()=>0.5);
+p.dac.seen.clear();
+assert.ok(click.recent.has(v.id));
+assert.equal(p.dac.stats.length,0);
+
+// A single crossing of a high deck missing from the server grid is one advisory.
+const deck = createGame({ world, area:{cx:0,cz:0}, dac:true, now:() => now });
+try {
+  const h = deck.attach({ send() {}, close() {} });
+  h.message(JSON.stringify({ t:'join', dac:1, name:'walker', x:0, z:0, yaw:0 }));
+  for (let i=0;i<300;i++) {
+    now += 50;
+    h.message(JSON.stringify({ t:'state', seq:i+1, x:0, y:1.7+Math.min(i*0.25,8), z:0, yaw:0, pitch:0 }));
+  }
+  assert.deepEqual(h.player.dac.events.map(e=>e.reason), ['float']);
+  assert.equal(h.player.dac.score,10);
+  assert.equal(h.player.dac.move.credit,3);
+  assert.equal(h.player.dac.move.lift,3);
+} finally { deck.stop(); }
 console.log('DAC: movement, session, packet, aim, visibility, replay and collision checks passed');

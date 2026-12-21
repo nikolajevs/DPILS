@@ -27,7 +27,10 @@ export function fire(p, w, d, now, random = Math.random) {
   if (optic) cone = 0.0004 + (moving ? 0.03 : 0);
   if (a.air) cone += 0.03;
   a.record(now, 'shot', w);
-  return { turn, at: now, rays: Array.from({ length: WEAPONS[w].pellets }, () => {
+  // A target may move behind cover during bullet flight.
+  const recent = new Set();
+  for (const [id, seen] of a.seen) if (now >= seen && now - seen < 100) recent.add(id);
+  return { turn, at: now, recent, rays: Array.from({ length: WEAPONS[w].pellets }, () => {
     const angle = random() * Math.PI * 2, r = Math.sqrt(random()) * cone;
     // Residual climb from the preceding burst is independent of camera animation.
     const recoil = Math.min(0.006, bloom * 0.4) * (crouch ? 0.5 : 1);
@@ -39,16 +42,18 @@ export function fire(p, w, d, now, random = Math.random) {
 export function observeHit(p, v, shot, head, now) {
   const a = p.dac, { turn, at } = shot.aim;
   const distance = Math.hypot(v.x - shot.o[0], v.z - shot.o[2]);
-  const seen = a.seen.get(v.id);
-  const quick = seen != null && at >= seen && at - seen < 100;
-  const switched = a.target !== v.id && at - a.hitAt < 400;
-  a.target = v.id; a.hitAt = at;
+  const quick = shot.aim.recent?.has(v.id);
+  const switched = a.target !== v.id && at > a.hitAt && at - a.hitAt < 400;
+  if (at > a.hitAt) { a.target = v.id; a.hitAt = at; }
   a.record(now, head ? 'head' : 'hit', v.id);
   if (distance < 15 || shot.w === 1) return;
   const sample = a.stats[shot.w] ??= [];
   sample.push({ head, snap: turn > 0.65 && (quick || switched), turn: Math.round(turn * 100) });
   if (sample.length < 12) return;
   const snaps = sample.filter(s => s.snap);
-  if (snaps.length >= 4 && (sample.filter(s => s.head).length >= 9 || new Set(snaps.map(s => s.turn)).size <= 2)) a.flag('aim', now);
+  const heads = sample.filter(s => s.head).length;
+  if (snaps.length >= 4 && (heads >= 9 || new Set(snaps.map(s => s.turn)).size <= 2)) {
+    a.flag('aim', now, { weapon: WEAPONS[shot.w].name, heads, snaps: snaps.length, hits: sample.length });
+  }
   sample.length = 0;
 }
