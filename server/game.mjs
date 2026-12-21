@@ -49,6 +49,7 @@ function flightSeg(b, s0, dt) {
 }
 
 export function createGame(opts) {
+  const history = opts.history, serverId = opts.id || 1;
   const sessions = opts.sessions || new Map(), archive = new Map();
   const world = opts.world, MODE = 'ffa', NAME = opts.name || 'Даугавпилс', MAX = opts.maxPlayers || R.maxPlayers, BOT_MAX = opts.maxBots || MAX;   // the places are the players' only: the bots have a cap of their own beside them and never take a place (nor show in the page's list of players)
   // the match of the server (storm.mjs): its length (the day of the game), the door of its first half hour, the grace of
@@ -286,7 +287,7 @@ export function createGame(opts) {
     if (p.drive) releaseCar(p);   // put somewhere else while at the wheel: the car stays where it was
     if (exact) { /* as given */ } else if (fieldArena()) [x, z, yaw] = basePoint(p); else if (p.bot) { if (HUBS && !p.bot.pilgrim) p.bot.hub = hubFor(p); [x, z, yaw] = p.bot.pilgrim ? hillSpot(p) : areaPoint(p); }   // a pilgrim of the race comes back by the hill
     p.x = num(x, HX); p.z = num(z, HY); p.y = p.bot || p.dac ? world.ground(p.x, p.z) + 1.7 : 1.7; p.yaw = num(yaw, 10); p.pitch = 0; p.hp = R.hp; p.alive = true; p.burnUntil = 0; p.protectUntil = now() + R.protectMs; p.t = now(); p.free = true; p.hist.length = 0; if (!p.kitted) newKit(p); p.eye = 1.7; p.fallTop = p.y; if (p.bot) { p.bot.vy = 0; p.bot.fallTop = 0; p.bot.lad = null; p.bot.gl = null; }
-    p.dac?.reset();
+    if (p.dac) { p.dac.reset(); p.dac.lifeStart = now(); }
     p.mag = WEAPONS.map(w => w.mag); p.reserve = RESERVE.slice(); p.reloadDone = 0; p.lastMed = 0;
     refill(p, 'med'); refill(p, 'nade'); refill(p, 'smoke'); refill(p, 'napalm');   // the kits and grenades stored in the pack top the ready belt up at once
     send(p, { t: 'spawn', x: p.x, z: p.z, yaw: p.yaw, hp: p.hp, nades: p.nades, smokes: p.smokes, napalms: p.napalms, mag: p.mag, reserve: p.reserve, meds: p.meds, sights: looseSights(p), attach: p.attach, loadout: p.loadout, pack: p.pack, issued: p.issued }); all({ t: 'alive', id: p.id });   // a living body keeps what it carries; after a death it comes up with the free kit (newKit)
@@ -300,7 +301,11 @@ export function createGame(opts) {
     if (v.bot && p !== v) v.bot.hurtFrom = { x: p.x, z: p.z, at: t0, id: p.id };   // the bot turns on an attacker it cannot see (think in bots.mjs)
     v.hp -= dmg; if (p !== v) { v.hurtAt = t0; const d = dmg + Math.min(0, v.hp); p.st.dmg += d; if (p.prof) p.prof.add('dmg', d); } send(v, { t: 'hurt', by: p.id, hp: Math.max(0, v.hp), dx: from[0] - v.x, dz: from[2] - v.z, bd: r3(bd), vf: vf == null ? undefined : +vf.toFixed(3), fall: w === W_FALL ? 1 : undefined, fire: w === W_FIRE ? 1 : undefined, storm: w === W_STORM ? 1 : undefined, drone: w === W_DRONE ? 1 : undefined }); if (p !== v) send(p, { t: 'hit', id: v.id, head, zone, kill: v.hp <= 0, dmg: Math.min(dmg, dmg + Math.min(0, v.hp)) });
     if (v.hp > 0) return;
-    if (v.dac) v.dac.killer = p.id;
+    if (v.dac) {
+      v.dac.killer = p.id;
+      history?.capture(p, v, serverId, WEAPONS[w]?.name || 'Другое');
+      if (v.dac.incident) send(v, { t: 'reportReady' });
+    }
     v.alive = false; v.deaths++; v.diedAt = t0; v.streak = 0; if (v.prof) v.prof.add('deaths');
     if (v.drive) releaseCar(v);   // the dead driver lets go: the car stops where he fell
     if (stormFight()) {   // the storm keeps the order of the fallen: the dead man's place goes to his page, and he is out of the match
@@ -1057,7 +1062,8 @@ export function createGame(opts) {
         if (!p.joined || !players.delete(p.id)) return;
         if (sessions.get(p.acct) === p) sessions.delete(p.acct);
         for (const q of players.values()) { q.dac?.seen.delete(p.id); q.dac?.los.delete(p.id); }
-        if (p.dac?.events.length) {
+        p.dac?.disconnect?.();
+        if (!p.dac?.historyKey && p.dac?.events.length) {
           archive.set(p.id, { row: { ...p.dac.row(now()), offline: true }, frames: p.dac.evidence || p.dac.frames(now()) });
           if (archive.size > 64) archive.delete(archive.keys().next().value);
         }
@@ -1090,6 +1096,7 @@ export function createGame(opts) {
           p.mkey = mkey; if (mkey) match.roster.add(mkey);
           if (lb && m.board !== false && validKey(m.key) && ![...players.values()].some(q => q.key === m.key)) { p.key = m.key; const r = lb.identify(m.key, nameBase(m.name), n => !taken(n)); p.name = r.name; p.prof = r.prof; } else p.name = cleanName(m.name);
           p.acct = who ? who.name : ''; p.clan = clanOf(p);
+          if (p.dac && who) history?.connect(p, m.key, serverId);
           p.char = cleanChar(m.char); p.joined = true; p.joinedAt = t0; players.set(p.id, p);
           newKit(p); if (stash && p.acct) { wearKit(p, stash.take(p.acct)); p.car = stash.car(p.acct); } else if (!stash && isCarKind(m.car)) p.car = m.car;   // Servers with STASH=off accept a valid car from the client.
           send(p, { t: 'hello', mode: MODE, id: p.id, car: p.car || undefined, cars: [...cars.values()].map(carPub), server: NAME, srv: opts.id || 1, name: p.name, win: WIN, clan: p.clan || undefined, now: now(), arena: arenaPub(fieldArena()), holy: holyPublic() || undefined, siege: siegePublic() || undefined, drones: raid.pub() || undefined, mySide: p.siege || undefined, rules: { hp: R.hp, range: R.range }, day: dayNow() || undefined, board: board(), items: [...items.values()].filter(i => i.active).map(i => ({ id: i.id, kind: i.kind, w: i.w, x: i.x, z: i.z })), zones: [...zones.values()].map(z => ({ ...zoneMsg(z), left: Math.max(0, z.until - now()) })), bags: [...bags.values()].map(bagMsg), cargo: cargoMsg(), marks: marks(), attach: Object.fromEntries([...players.values()].map(q => [q.id, q.attach])), match: matchPublic() || undefined, storm: stormPublic() || undefined });
@@ -1100,6 +1107,9 @@ export function createGame(opts) {
           return;
         }
         if (!p.joined) return;
+        if (m.t === 'report' && p.dac && history && !p.alive) {
+          send(p, { t: 'reportAck', result: history.report(p.dac) }); return;
+        }
         if (m.t === 'state' && p.alive) {
           const dt = Math.max(0.02, Math.min(0.5, (t0 - p.t) / 1000)); p.t = t0;
           let x = num(m.x, HX), z = num(m.z, HY), y = Math.max(-50, Math.min(400, num(m.y, 400)));
@@ -1796,12 +1806,22 @@ export function createGame(opts) {
   }, 50);
   if (MATCH) { tickMatch(); timers.push(setInterval(tickMatch, STORMC.tickMs)); }
   return {
-    dacReport(id, evidence) {
+    dacForget: key => history?.remove(key),
+    dacReport(id, evidence, incident) {
       if (id != null) {
         const a = players.get(id)?.dac;
+        if (incident) {
+          const clip = history?.clip(serverId, id, a);
+          if (!clip) return { frames: [] };
+          const { frames, other, attacker, victim, at, weapon } = clip;
+          return { frames, other, attacker, victim, at, weapon };
+        }
         return { frames: a ? (evidence && a.evidence || a.frames(now())) : archive.get(id)?.frames || [] };
       }
-      return { enabled: !!opts.dac, rows: [...players.values()].filter(p => p.dac).map(p => p.dac.row(now())).concat([...archive.values()].map(item => item.row)) };
+      const rows = [...players.values()].filter(p => p.dac).map(p => ({
+        ...p.dac.row(now()), ...history?.summary(p.dac)
+      })).concat([...archive.values()].map(item => item.row), history?.rows(serverId) || []);
+      return { enabled: !!opts.dac, storage: history?.status() || 'memory', rows };
     },
     attach, addBot, removeBot, kick, banOut, tell, coinsTo, say, players, arena, world, mode: MODE, equip, refreshClans,   // refreshClans: the teams changed (social.mjs)   // world: the city's physics (freePath, shotPath, stepNade) — the tools and the headless checks probe it
     get items() { return items; },   // the map pickups: the tests place them at a player's feet

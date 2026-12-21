@@ -15,13 +15,14 @@ import { ECON, STASH_KEYS, cleanKit, isCarKey, kitCounts } from './combat.mjs';
 
 const KEYS = new Set(STASH_KEYS);
 const maxOf = k => (isCarKey(k) ? 1 : ECON.itemMax);   // the garage keeps one car of each model
-const clampN = n => Math.max(1, Math.min(ECON.itemMax, Math.round(+n) || 1));
+const validCount = n => Number.isSafeInteger(n) && n > 0 && n <= ECON.itemMax;
 export const COIN_MAX = 1e9;   // the most coins a stash holds: the admin panel credits up to it
 export { cleanKit, kitCounts };   // the shared rules of the kit live in combat.mjs: the page cleans and counts by the same code
 
 export function createStash({ file, now = Date.now } = {}) {
   let data = { v: 1, users: {} }, dirty = false;
   if (file) { try { const j = JSON.parse(fs.readFileSync(file, 'utf8')); if (j && j.users) data = j; } catch (e) { /* no file yet, or a broken one: start empty */ } }
+  data.users = Object.assign(Object.create(null), data.users);
   const lower = s => String(s || '').toLowerCase();
   // the stash of an account, made with the starting coins, things and kit on its first use
   function rec(name) {
@@ -50,10 +51,26 @@ export function createStash({ file, now = Date.now } = {}) {
     return { name: u.name, coins: u.coins, items: { ...u.items }, kit: u.kit, short };
   }
   function setKit(name, kit) { const u = rec(name); if (!u) return { error: 'no-user' }; u.kit = cleanKit(kit); u.seen = now(); dirty = true; return { ok: true }; }
+  // Keep the receipt and balance in the same atomic snapshot. A retry of the
+  // same order returns its original result, with today's balance from view().
+  function trade(name, op, key, n = 1, order) {
+    if (op !== 'buy' && op !== 'sell') return { error: 'bad-request' };
+    if (typeof order !== 'string' || !/^[a-zA-Z0-9-]{12,64}$/.test(order)) return { error: 'bad-order' };
+    const u = rec(name); if (!u) return { error: 'no-user' };
+    const prior = u.receipts?.find(r => r.order === order);
+    if (prior) return prior.op === op && prior.key === key && prior.n === n ? { ...prior.result, repeated: true } : { error: 'bad-order' };
+    const result = op === 'buy' ? buy(name, key, n) : sell(name, key, n);
+    if (result.ok) {
+      u.receipts ??= [];
+      u.receipts.unshift({ order, op, key, n, result, at: now() });
+      if (u.receipts.length > 32) u.receipts.pop();
+    }
+    return result;
+  }
   function buy(name, key, n = 1) {
     const u = rec(name); if (!u) return { error: 'no-user' };
     if (!KEYS.has(key)) return { error: 'bad-item' };
-    n = clampN(n);
+    if (!validCount(n)) return { error: 'bad-count' };
     const cost = ECON.price[key] * n;
     if (u.coins < cost) return { error: 'coins' };
     if (count(u, key) + n > maxOf(key)) return { error: isCarKey(key) ? 'have' : 'full' };
@@ -63,9 +80,10 @@ export function createStash({ file, now = Date.now } = {}) {
   function sell(name, key, n = 1) {
     const u = rec(name); if (!u) return { error: 'no-user' };
     if (!KEYS.has(key)) return { error: 'bad-item' };
-    n = clampN(n);
+    if (!validCount(n)) return { error: 'bad-count' };
     if (count(u, key) < n) return { error: 'none' };
     const gain = Math.floor(ECON.price[key] * ECON.sell) * n;
+    if (u.coins + gain > COIN_MAX) return { error: 'coin-limit' };
     takeItem(u, key, n); u.coins += gain; u.seen = now(); dirty = true;
     if (u.kit.car === key && !count(u, key)) u.kit = cleanKit({ ...u.kit, car: null });   // the sold car leaves the kit too
     return { ok: true, gain };
@@ -98,7 +116,7 @@ export function createStash({ file, now = Date.now } = {}) {
   // the coins earned in a fight (a kill, a prize): the new balance
   function earn(name, n) {
     const u = rec(name); if (!u) return 0;
-    n = Math.round(+n) || 0; if (n) { u.coins = Math.max(0, u.coins + n); dirty = true; }
+    n = Math.round(+n) || 0; if (n) { u.coins = Math.min(COIN_MAX, Math.max(0, u.coins + n)); dirty = true; }
     return u.coins;
   }
   // the admin panel: the balance of an account without making its stash (no stash yet — it starts with the starting coins)
@@ -128,5 +146,5 @@ export function createStash({ file, now = Date.now } = {}) {
     if (!file || !dirty) return; dirty = false;
     try { fs.mkdirSync(path.dirname(file), { recursive: true }); const tmp = file + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(data)); fs.renameSync(tmp, file); } catch (e) { dirty = true; console.error('stash not saved:', e.message); }
   }
-  return { view, setKit, buy, sell, take, car, put, earn, coinsOf, setCoins, setItem, remove, save, count: () => Object.keys(data.users).length };
+  return { view, setKit, trade, buy, sell, take, car, put, earn, coinsOf, setCoins, setItem, remove, save, count: () => Object.keys(data.users).length };
 }

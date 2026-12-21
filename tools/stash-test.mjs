@@ -27,6 +27,18 @@ console.log('the stash book:');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dpils-stash-')), file = path.join(dir, 'stash.json');
   const st = createStash({ file });
   const v = st.view('Тест');
+  const before = st.view('Заказ');
+  for (const n of [0, -1, 1.5, '2', null, Infinity]) {
+    ok(st.buy('Заказ','med',n).error === 'bad-count' && st.sell('Заказ','med',n).error === 'bad-count', 'invalid quantity refused');
+  }
+  const order = 'transaction-123';
+  ok(st.trade('Заказ','buy','med',1,order).ok, 'valid order accepted');
+  st.save();
+  const restored = createStash({file});
+  ok(restored.trade('Заказ','buy','med',1,order).repeated && restored.view('Заказ').coins === before.coins-ECON.price.med, 'retry after restart charged once');
+  ok(restored.trade('Заказ','sell','med',1,order).error === 'bad-order', 'order cannot change meaning');
+  restored.setCoins('Заказ',{set:1e9});
+  ok(restored.sell('Заказ','med',1).error === 'coin-limit' && restored.view('Заказ').items.med === before.items.med+1, 'full account keeps the item');
   ok(v.coins === ECON.start.coins && v.items.g5 === 1 && v.items.sight === 1 && v.items.med === 2, 'a new stash has the starting coins and things', JSON.stringify(v));
   ok(v.kit.guns[0] === 5 && v.kit.attach[0] === 'sight' && v.kit.pack.join() === 'med,med' && !Object.keys(v.short).length, 'and the starting kit, filled from the stash', JSON.stringify(v.kit));
   ok(st.view('тест').coins === v.coins, 'the stash is the account\'s whatever the case of the nick');
