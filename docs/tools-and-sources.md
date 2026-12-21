@@ -8,6 +8,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
+| Codex | codex/stats-ui-01a29a5b | Экран «Статистика», адаптивный интерфейс и диаграммы | src/game/stats.js, index.html, src/style.css, textures/stats-daugavpils.webp, vite.config.mjs, docs/game.md |
 
 ## Автономный цикл улучшений
 
