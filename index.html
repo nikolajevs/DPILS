@@ -301,7 +301,7 @@
 <div class="mp-voice" id="mpVoice" data-mic="off" data-talk="0"><span class="mic">V — рация</span><small class="denied">микрофон не разрешён</small><span id="mpVoiceList"></span></div>
 <div class="mp-board" id="mpBoard" hidden><div class="panel"><header class="bd-head"><div class="bd-title"><h2 id="mpBoardTitle">Счёт</h2><small id="mpBoardSub"></small></div><div class="bd-score" id="mpBoardScore"></div></header><div class="bd-cols" id="mpBoardCols"></div><div class="bd-body" id="mpBoardList"></div><footer class="bd-foot"><span id="mpBoardCount"></span><span class="bd-hint">удерживайте <kbd id="mpBoardKey">Tab</kbd></span></footer></div></div>
 <div class="mp-dead" id="mpDead" hidden><div class="panel" role="dialog" aria-labelledby="mpDeadBy">
-  <div class="dc-who"><small class="dc-kick" id="mpDeadKick">Вас убил</small><h2 id="mpDeadBy">Вы погибли</h2><div class="dc-how" id="mpDeadHow"></div><div class="dc-bag" id="mpDeadBag" hidden></div></div>
+  <div class="dc-who"><small class="dc-kick" id="mpDeadKick">Вас убил</small><h2 id="mpDeadBy">Вы погибли</h2><div class="dc-how" id="mpDeadHow"></div><div class="dc-bag" id="mpDeadBag" hidden></div><button type="button" class="dac-report" id="mpReport" hidden>Пожаловаться на убийство</button></div>
   <div class="dc-back"><label class="mp-at" title="Где возродиться"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0C18.5 15.4 12 21 12 21z"/><circle cx="12" cy="10" r="2.3"/></svg><select id="mpRespawnAt" aria-label="Где возродиться"></select></label><button class="go" id="mpRespawn" type="button" disabled><span>Возродиться</span><b id="mpRespawnN">3</b><kbd id="mpRespawnK"></kbd></button></div>
   <div class="dc-watch"><div id="mpSpec" class="mp-spec"><small id="mpSpecLbl">Наблюдение</small><b id="mpSpecWho"></b><span id="mpSpecHint"></span></div>
     <div class="dc-cams" id="mpSpecCam" role="radiogroup" aria-label="Камера"><button type="button" role="radio" data-m="0">Глазами</button><button type="button" role="radio" data-m="1">Из-за спины</button><button type="button" role="radio" data-m="2">Свободная</button><kbd>F</kbd></div>
@@ -310,7 +310,7 @@
 <div class="mp-dead storm-dead" id="stormDead" hidden><div class="panel" role="dialog" aria-labelledby="stormDeadTitle">
   <div class="dc-who"><small class="dc-kick" id="stormDeadTitle">Вы выбыли из шторма</small>
     <div class="storm-place" id="stormPlace"><b id="stormPlaceN">—</b><span>место<br><i id="stormPlaceT"></i></span></div>
-    <div class="storm-deadby" id="stormDeadBy"></div></div>
+    <div class="storm-deadby" id="stormDeadBy"></div><button type="button" class="dac-report" id="stormReport" hidden>Пожаловаться на убийство</button></div>
   <div class="dc-back"><button class="go" id="stormLobby" type="button">В лобби</button></div>
   <small class="storm-auto" id="stormAuto">Можно досмотреть финал: ← → — другой игрок, F — камера</small>
 </div></div>

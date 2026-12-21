@@ -817,7 +817,14 @@ function transitReport(id, x, z, q, now) {
 }
 function transitSelf(now) { if (!MP.dead && !driving()) transitReport(MP.id, P.x, P.z, transitHit(P.x, P.y - P.eye, P.z, P.eye + 0.1), now); }
 const transitBot = (id, p, now) => transitReport(id, p.x, p.z, transitHit(p.x, p.y - p.h, p.z, p.h), now);   // p: its pose, y at the eye
+function reportButtons(text, disabled = false) {
+  for (const id of ['mpReport', 'stormReport']) {
+    const b = el(id);
+    b.hidden = !text; b.disabled = disabled; b.textContent = text || '';
+  }
+}
 function die(byName, byId, why) {
+  reportButtons();
   carDied();   // out of the seat: the car stays where it stopped
   STATE.mpDead = true; document.body.classList.add('dead'); MP.spec = remotes.has(byId) ? byId : 0;   // watch the one who killed you first
   MP.dead = true; MP.deadAt = performance.now(); MP.firing = false; MP.scope = false; MP.glAim = false; gun.visible = false; closeInv(false); nadeCancel(); punchReset();
@@ -1138,7 +1145,12 @@ function onMsg(m) {
       for (const [id, a] of Object.entries(m.attach || {})) { const r = remotes.get(+id); if (r && Array.isArray(a)) { r.attach = a; if (r.av) a.forEach((k, w) => r.av.setAttach(w, k)); } } clearHoly(); hillChoice(false); holyMe(holyUnit()); if (m.holy) setHoly(m.holy); P.speedMul = holySpeedMul(); clearSiege(); if (m.siege) setSiege(m.siege, m.mySide); if (MP.arena) { arenaChoices(); feed('Арена: ' + MP.arena.name, 'sys'); }
       carHello(m);   // the cars on the field, and the own car of the garage (vehicles.js)
       break;
+    case 'reportReady': reportButtons('Пожаловаться на убийство'); break;
+    case 'reportAck':
+      reportButtons(m.result === 'ok' ? 'Жалоба отправлена' : m.result === 'duplicate' ? 'Жалоба уже принята' : 'Время подачи жалобы истекло', true);
+      break;
     case 'spawn': {
+      reportButtons();
       nadeCancel(); punchReset();
       const A = MP.arena, [x, z, g] = spawnSpot(m.x, m.z, { car: carOwned(), keep: A ? (sx, sz) => Math.hypot(sx - A.cx, sz - A.cz) < A.r - 8 : null }); P.x = x; P.z = z; P.eye = 1.7; P.up = 0; P.vy = 0; P.vx = P.vz = 0; P.vault = null; P.kx = P.kz = 0; P.fallTop = 0; P.landH = 0; P.land = 0; P.crouch = false; P.fly = false; P.y = 1.7 + g; P.yaw = m.yaw; P.pitch = 0; STATE.mapTimer = 0; STATE.lodTimer = 0;
       if (!MP.started) { MP.started = true; enterFight(); }
@@ -1388,6 +1400,11 @@ function initUi() {   // the player fields: once, when the start card first need
   if (!el('mpName').value) el('mpName').value = el('mpName').placeholder;
   startChoices();
   el('goPlay').onclick = join; el('stormLobby').onclick = leaveGame;
+  for (const id of ['mpReport', 'stormReport']) el(id).onclick = () => {
+    if (!MP.dead || MP.ws?.readyState !== 1) return;
+    reportButtons('Отправка…', true);
+    MP.ws.send(gamePacket({ t: 'report' }));
+  };
   el('mpRespawn').onclick = respawn; el('mpSpecCam').onclick = e => { const b = e.target.closest('button[data-m]'); if (b) { b.blur(); specSet(+b.dataset.m); } }; specCamUi(); el('mpLeave').onclick = leaveGame; el('mpOverBtn').onclick = leaveGame;
   el('bLeave').onclick = leaveGame;   // back to the lobby without reloading
   // the HUD chips and the weapon belt answer a click too — the touch screen takes the grenade, the med kit and the

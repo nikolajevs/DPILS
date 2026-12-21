@@ -179,9 +179,11 @@ try {
   ok(sv.status === 200 && sv.j.ok && sv.j.coins > 0 && sv.j.kit.guns[0] === 5 && !JSON.stringify(sv.j).includes(reg.j.key), 'the stash answers the account: the coins and the starting kit, never the key');
   ok((await req('/stash', { method: 'POST', body: { key: 'f'.repeat(32), op: 'get' } })).status === 401, 'the stash of no account is refused');
   ok((await req('/stash')).status === 405, 'the stash is not read by GET');
-  const sb = await req('/stash', { method: 'POST', body: { key: reg.j.key, op: 'buy', item: 'med', n: 2 } });
+  const sb = await req('/stash', { method: 'POST', body: { key: reg.j.key, op: 'buy', order: 'buy-med-00001', item: 'med', n: 2 } });
   ok(sb.j.ok && sb.j.coins === sv.j.coins - sb.j.cost && sb.j.items.med === sv.j.items.med + 2, 'buying in the shop takes the coins and adds the things');
-  ok((await req('/stash', { method: 'POST', body: { key: reg.j.key, op: 'sell', item: 'optic' } })).j.error === 'none', 'a thing the stash has not cannot be sold');
+  ok((await req('/stash', { method: 'POST', body: { key: reg.j.key, op: 'sell', order: 'sell-optic-001', item: 'optic' } })).j.error === 'none', 'a thing the stash has not cannot be sold');
+  const retry = await req('/stash', { method: 'POST', body: { key: reg.j.key, op: 'buy', order: 'buy-med-00001', item: 'med', n: 2 } });
+  ok(retry.j.repeated && retry.j.coins === sb.j.coins && retry.j.items.med === sb.j.items.med, 'order retries do not duplicate the purchase');
   const sk = await req('/stash', { method: 'POST', body: { key: reg.j.key, op: 'kit', kit: { guns: [5, 5], attach: ['sight', null], pack: ['med', 'med', 'med', 'med'] } } });
   ok(sk.j.ok && sk.j.kit.guns.join() === '5,' && sk.j.kit.pack.length === 4, 'the kit is set and cleaned');
   const ws = await join('Аня', reg.j.key);
