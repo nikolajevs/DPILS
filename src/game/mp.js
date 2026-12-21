@@ -86,6 +86,8 @@ const DMG = [
   { dmg: 22, head: 125 },
   { dmg: GL.dmg, head: GL.dmg },   // the RG-6: the blow at the heart of its blast (combat.mjs GL), the head no different
 ];
+let sequence = 0;
+const gamePacket = m => JSON.stringify({ ...m, seq: ++sequence });
 const MP = { storm: false, on: false, ws: null, id: 0, name: '', clan: '', tag: '', hp: 100, dead: false, deadAt: 0, weapon: 0, nades: 2, smokes: 1, napalms: 1, lastNade: 0, burnAt: 0, lastBurnSnd: 0, spec: 0, specMode: 0, scope: false, zoom: 0, opticMag: 8, dotBoost: 0, dotBoostAt: 0, dotBoostCd: 0, ammo: [30, 6, 5, 12, 100, 30, 30, 30, 6], reserve: [90, 24, 15, 36, 200, 90, 90, 90, 18], meds: 0, lastMed: 0, noAmmoAt: 0, reloadAt: 0, reloadW: 0, lastShot: 0, firing: false, burst: 0, rtt: 0, rtts: [], pingT: 0, server: '', kills: 0, deaths: 0, board: [], win: 30, spawn: 0, kick: 0, sendT: 0, sights: { sight: 0, optic: 0 }, attach: [null, null, null, null, null, null, null, null, null], loadout: [0, 3], pack: [1, 2, 4, 5, 6, 7, 8, ...Array(23).fill(null)], glAim: false };   // two equipped guns + the ten-cell backpack (server/combat.mjs LOADOUT/PACK): a cell holds a gun index or a stored item ('sight', 'optic', 'med', 'nade'); sights: loose in the pack, attach: mounted per weapon
 // the pockets (keep server/combat.mjs in step: RESERVE and INV): the server owns them, the page only shows and predicts
 const RESERVE = [90, 24, 15, 36, 200, 90, 90, 90, 18], NADE_MAX = 2, MED_MAX = 3;
@@ -112,16 +114,16 @@ bindInv({ useMed, switchWeapon,
     if (MP.loadout[slot] === MP.weapon) { switchWeapon(w); return; }
     const pi = MP.pack.indexOf(w); if (pi < 0 || MP.loadout.includes(w)) return;
     MP.pack[pi] = MP.loadout[slot]; MP.loadout[slot] = w;   // predicted; the server's 'inv' confirms
-    MP.ws.send(JSON.stringify({ t: 'swap', w, slot })); tone(300, 200, 0.06, 0.15, 'square'); slotsT = performance.now() + 1600; updatePanel();
+    MP.ws.send(gamePacket({ t: 'swap', w, slot })); tone(300, 200, 0.06, 0.15, 'square'); slotsT = performance.now() + 1600; updatePanel();
   },
   nade: kind => { closeInv(); nadePrep(kind); },   // a grenade clicked in the inventory: as its key, to the hand
-  ready: kind => { if (MP.dead || !MP.ws || MP.ws.readyState !== 1) return; MP.ws.send(JSON.stringify({ t: 'ready', kind })); tone(500, 700, 0.07, 0.18, 'triangle'); }, attach: (w, kind) => { if (MP.dead || !MP.ws || MP.ws.readyState !== 1) return; MP.ws.send(JSON.stringify({ t: 'attach', w, kind })); tone(kind ? 520 : 300, kind ? 780 : 200, 0.08, 0.2, 'triangle'); }, beep: kind => { if (kind === 'pick') tone(660, 990, 0.09, 0.22, 'triangle'); else if (kind === 'med') tone(440, 660, 0.16, 0.25, 'sine'); else tone(180, 120, 0.12, 0.2, 'square'); } });
+  ready: kind => { if (MP.dead || !MP.ws || MP.ws.readyState !== 1) return; MP.ws.send(gamePacket({ t: 'ready', kind })); tone(500, 700, 0.07, 0.18, 'triangle'); }, attach: (w, kind) => { if (MP.dead || !MP.ws || MP.ws.readyState !== 1) return; MP.ws.send(gamePacket({ t: 'attach', w, kind })); tone(kind ? 520 : 300, kind ? 780 : 200, 0.08, 0.2, 'triangle'); }, beep: kind => { if (kind === 'pick') tone(660, 990, 0.09, 0.22, 'triangle'); else if (kind === 'med') tone(440, 660, 0.16, 0.25, 'sine'); else tone(180, 120, 0.12, 0.2, 'square'); } });
 // the mounted sights of every weapon onto the arms in hand (and back, when a weapon is swapped or a sight taken off)
 function syncVm() { if (vm) MP.attach.forEach((k, w) => vm.attach(w, k)); }
 function useMed() {
   const now = performance.now();
   if (MP.dead || MP.meds <= 0 || MP.hp >= 100 || now - MP.lastMed < 800 || !MP.ws || MP.ws.readyState !== 1) return false;
-  MP.lastMed = now; MP.ws.send(JSON.stringify({ t: 'use', kind: 'med' })); return true;
+  MP.lastMed = now; MP.ws.send(gamePacket({ t: 'use', kind: 'med' })); return true;
 }
 /* the med kit by itself (Настройки → Игра → Автоаптечка): when the health falls to the threshold and a kit is at hand,
    it is spent as if the key were pressed — the server judges it the same way. The pause waits that long after the last
@@ -437,9 +439,9 @@ siegeAudio.hit = (vol, pan) => domeHitSound(ac(), actx.master, vol, pan);
 siegeAudio.hum = () => domeHum(ac(), actx.master);   // the field's hum while the dome stands: loud by the glass
 dronesAudio.buzz = () => droneBuzz(ac(), actx.master);   // the drones of the raid whine through the same audio, the siren of its warning too
 dronesAudio.siren = () => sirenSound(ac(), actx.master, 1);
-siegeNet.join = side => { if (MP.ws) MP.ws.send(JSON.stringify({ t: 'siegeJoin', side })); };   // the siege registration buttons send through the socket
+siegeNet.join = side => { if (MP.ws) MP.ws.send(gamePacket({ t: 'siegeJoin', side })); };   // the siege registration buttons send through the socket
 carInit({   // the cars of the garage (vehicles.js): the socket, the living player, the arena's edge and the game's own audio
-  send: m => { if (MP.ws && MP.ws.readyState === 1) MP.ws.send(JSON.stringify(m)); },
+  send: m => { if (MP.ws && MP.ws.readyState === 1) MP.ws.send(gamePacket(m)); },
   me: () => MP.id, alive: () => MP.on && MP.started && !MP.dead, arena: () => MP.arena,
   audio: () => { try { return { ctx: ac(), out: actx.master }; } catch (e) { return null; } },
   spot: (x, y, z) => spot(x, y, z),
@@ -600,7 +602,16 @@ function tone(f0, f1, dur, vol, type = 'sine', delay = 0) {
   } catch (e) {}
 }
 /* ---------- shooting ---------- */
-let ownTracers = null;   // the tracers of the shot just fired, bound to the server's bullet ids when its 'shot' echo returns
+// Keep sound and muzzle flash immediate. Draw the actual spread on the server echo.
+function ownShot(m) {
+  const w = WSRV[m.w];
+  m.rays.forEach((r, i) => {
+    const { o } = muzzleAt(m.o, r, r[3] ? MUZZLE : 0);
+    const kind = r[3] + MUZZLE < w.range - 0.5 ? 'surface' : 'air';
+    const impact = kind === 'surface' && i < 2 ? () => wallHit(o, r, r[3], 45, w.vel, w.drag) : null;
+    bindTracer(r[4], tracerShot(o, r, r[3], m.w, kind, 0xffe9a0, impact));
+  });
+}
 const W = () => WEAPONS[MP.weapon];
 /* ---------- the match of the server (hello.match, 'match'; server/storm.mjs) ----------
    Two hours — the day of the game; the door open for the first half hour; the «Шторм» of the last twenty minutes, then
@@ -633,20 +644,12 @@ function fire(now) {
   if (MP.reloadAt) return;
   if (MP.ammo[MP.weapon] <= 0) { reload(now); return; }
   statEvent('shot'); MP.lastShot = now; MP.ammo[MP.weapon]--; MP.kick = 1;
-  const eye = [P.x, P.y, P.z], rays = [], stops = [], mine = [], yaw0 = P.yaw + punch.y, pitch0 = P.pitch + punch.p;   // the rays fly where the crosshair stands (the aim punch included): the shot's own recoil kicks the view only after they are computed — kicking first lifted every sniper shot 0.03 rad (1.7°) over the target, a clean miss past ~40 m
+  const yaw0 = P.yaw + punch.y, pitch0 = P.pitch + punch.p;   // the rays fly where the crosshair stands (the aim punch included): the shot's own recoil kicks the view only after they are computed — kicking first lifted every sniper shot 0.03 rad (1.7°) over the target, a clean miss past ~40 m
   if (w.launcher) { launch(now, w, yaw0, pitch0); return; }
-  for (let i = 0; i < w.pellets; i++) {
-    const sp = spreadNow(), ang = Math.random() * 6.283, rad = sp * Math.sqrt(Math.random());
-    const d = aim(yaw0 + Math.cos(ang) * rad, pitch0 + Math.sin(ang) * rad);
-    const vel = WSRV[MP.weapon].vel || 560, drag = WSRV[MP.weapon].drag || 0;
-    const wallEye = cityPhys.shotPath(eye, d, w.range, vel, drag, WSRV[MP.weapon].pen || 0).dist;   // the wall along the falling arc, thin walls punched by the budget — exactly as the server sees it
-    const { o, mz } = muzzleAt(eye, d, wallEye), clear = carPath(o, d, wallEye - mz, vel, drag);
-    // the server judges the hit itself, when the bullet arrives; a car or a trunk in the way it does not know: stop (from the eye, 0 none) tells it — it can only shorten the shot
-    rays.push([+d[0].toFixed(4), +d[1].toFixed(4), +d[2].toFixed(4)]); stops.push(clear < wallEye - mz - 0.01 ? +(mz + clear).toFixed(2) : 0);
-    const kind = mz + clear < w.range - 0.5 ? 'surface' : 'air';   // a body, if the bullet finds one, comes back as 'bhit'
-    mine.push(tracerShot(o, d, clear, MP.weapon, kind, 0xffe9a0, kind === 'surface' && i < 2 ? () => wallHit(o, d, clear, 45, vel, drag) : null));   // the mark and the hit sound appear when the bullet arrives (of a shotgun's pellets, two are heard)
-  }
-  ownTracers = mine;
+  const rays = Array.from({ length: w.pellets }, () => {
+    const ang = Math.random() * Math.PI * 2, rad = spreadNow() * Math.sqrt(Math.random());
+    return aim(yaw0 + Math.cos(ang) * rad, pitch0 + Math.sin(ang) * rad);
+  });   // compatibility for servers running with DAC=off
   P.pitch = Math.min(1.5, P.pitch + (w.pellets > 1 ? 0.02 : w.scope ? 0.03 : (w.kick ?? FEEL.kick))); P.yaw += (Math.random() - 0.5) * (w.pellets > 1 ? 0.006 : 0.0016); if (w.auto) MP.burst = Math.min(w.cap ?? 0.03, MP.burst + (w.burst ?? 0.0045));
   if (vm && vm.has(MP.weapon)) { vm.fire(FLASH_SIZE[MP.weapon]); vm.muzzle(MV); }
   else { const f = ownFlash(); f.fire(1, FLASH_SIZE[MP.weapon]); gun.updateWorldMatrix(true, false); f.group.getWorldPosition(MV); }
@@ -655,7 +658,7 @@ function fire(now) {
   muzzleSmoke(MV.x, MV.y, MV.z, aim());
   let real = false; try { real = shotSound(ac(), actx.master, MP.weapon, SHOT_VOL[MP.weapon]); } catch (e) {}
   if (!real) bang(w.pellets > 1 ? 0.6 : w.scope ? 0.8 : (w.vol ?? FEEL.vol), true);
-  MP.ws.send(JSON.stringify(stops.some(Boolean) ? { t: 'shoot', w: MP.weapon, rays, stop: stops } : { t: 'shoot', w: MP.weapon, rays }));
+  MP.ws.send(gamePacket({ t: 'shoot', aim: aim(yaw0, pitch0), w: MP.weapon, rays }));
   if (MP.ammo[MP.weapon] <= 0) reload(now);
   updatePanel();
 }
@@ -664,7 +667,7 @@ function fire(now) {
 // turns, so no case flies out
 function launch(now, w, yaw0, pitch0) {
   const sp = spreadNow(), ang = Math.random() * 6.283, rad = sp * Math.sqrt(Math.random()), d = aim(yaw0 + Math.cos(ang) * rad, pitch0 + Math.sin(ang) * rad);
-  MP.ws.send(JSON.stringify({ t: 'shoot', w: MP.weapon, rays: [[+d[0].toFixed(4), +d[1].toFixed(4), +d[2].toFixed(4)]] }));
+  MP.ws.send(gamePacket({ t: 'shoot', aim: aim(yaw0, pitch0), w: MP.weapon, rays: [[+d[0].toFixed(4), +d[1].toFixed(4), +d[2].toFixed(4)]] }));
   P.pitch = Math.min(1.5, P.pitch + w.kick); P.yaw += (Math.random() - 0.5) * 0.012; MP.burst = Math.min(w.cap, MP.burst + w.burst);
   if (vm && vm.has(MP.weapon)) { vm.fire(FLASH_SIZE[MP.weapon]); vm.muzzle(MV); }
   else { const f = ownFlash(); f.fire(1, FLASH_SIZE[MP.weapon]); gun.updateWorldMatrix(true, false); f.group.getWorldPosition(MV); }
@@ -685,7 +688,7 @@ function switchWeapon(i) {
     if (pi < 0) { feed(WEAPONS[i].name + ' — нет в рюкзаке', 'sys'); return; }
     const slot = Math.max(0, MP.loadout.indexOf(MP.weapon));
     MP.pack[pi] = MP.loadout[slot]; MP.loadout[slot] = i;   // the old gun takes the cell the new one left
-    if (MP.ws && MP.ws.readyState === 1) MP.ws.send(JSON.stringify({ t: 'swap', w: i, slot }));
+    if (MP.ws && MP.ws.readyState === 1) MP.ws.send(gamePacket({ t: 'swap', w: i, slot }));
   }
   MP.weapon = i; MP.firing = false; MP.scope = false; MP.glAim = false; MP.dotBoostAt = 0; MP.dotBoost = 0; crossGap = CROSS[i].ring ? 20 : CROSS[i].gap * SET.crossGap; models.forEach((m, k) => { m.visible = k === i; }); if (vm) { vm.setWeapon(i); vm.equip(); } tone(300, 200, 0.06, 0.15, 'square'); slotsT = performance.now() + 1600; updatePanel();   // the reload keeps running: the server locks every weapon until it ends (server/game.mjs shoot)
 }
@@ -693,7 +696,7 @@ function reload(now) {
   const w = W(); MP.scope = false;
   if (MP.reloadAt || MP.ammo[MP.weapon] >= w.mag || MP.dead) return;
   if (spare(MP.weapon) <= 0) { if (now - MP.noAmmoAt > 3000) { MP.noAmmoAt = now; feed(AMMO_NAME[MP.weapon] + ' кончились — ищите ящик к этому стволу на карте, в рюкзаках павших или купите в магазине склада', 'sys'); } return; }
-  MP.reloadAt = now; MP.reloadW = MP.weapon; MP.ws.send(JSON.stringify({ t: 'reload', w: MP.weapon })); updatePanel();   // the server counts the reload and takes the rounds from the reserve
+  MP.reloadAt = now; MP.reloadW = MP.weapon; MP.ws.send(gamePacket({ t: 'reload', w: MP.weapon })); updatePanel();   // the server counts the reload and takes the rounds from the reserve
 }
 
 /* ---------- panels ---------- */
@@ -810,7 +813,7 @@ function deadHow(m) {
 const transitSent = new Map();
 function transitReport(id, x, z, q, now) {
   if (!q || MP.ws.readyState !== 1 || now - (transitSent.get(id) || 0) < 900) return; transitSent.set(id, now);
-  MP.ws.send(JSON.stringify({ t: 'traffic', id, k: q.k, v: +q.v.toFixed(2), fx: +q.fx.toFixed(3), fz: +q.fz.toFixed(3), s: q.s, x: +x.toFixed(2), z: +z.toFixed(2) }));
+  MP.ws.send(gamePacket({ t: 'traffic', id, k: q.k, v: +q.v.toFixed(2), fx: +q.fx.toFixed(3), fz: +q.fz.toFixed(3), s: q.s, x: +x.toFixed(2), z: +z.toFixed(2) }));
 }
 function transitSelf(now) { if (!MP.dead && !driving()) transitReport(MP.id, P.x, P.z, transitHit(P.x, P.y - P.eye, P.z, P.eye + 0.1), now); }
 const transitBot = (id, p, now) => transitReport(id, p.x, p.z, transitHit(p.x, p.y - p.h, p.z, p.h), now);   // p: its pose, y at the eye
@@ -997,7 +1000,7 @@ function throwNade(power) {
   if (kind === 'smoke') MP.smokes--; else if (kind === 'napalm') MP.napalms--; else MP.nades--;
   MP.lastNade = now;
   const d = aim(), sp = NADE_THROW.min + (NADE_THROW.max - NADE_THROW.min) * Math.max(0, Math.min(1, power));
-  MP.ws.send(JSON.stringify({ t: 'throw', kind, dx: +d[0].toFixed(4), dy: +d[1].toFixed(4), dz: +d[2].toFixed(4), sp: +sp.toFixed(2) }));
+  MP.ws.send(gamePacket({ t: 'throw', kind, dx: +d[0].toFixed(4), dy: +d[1].toFixed(4), dz: +d[2].toFixed(4), sp: +sp.toFixed(2) }));
   tone(260, 140, 0.12, 0.2, 'triangle');
   NTHROW.at = now; NTHROW.pw = Math.max(0, Math.min(1, power)); NTHROW.gone = false; NTHROW.kind = kind;
   nadeCancel(true); updatePanel();
@@ -1118,16 +1121,16 @@ function edgeNotice() { const now = performance.now(); if (now - (MP.edgeAt || 0
 function domeNotice() { const now = performance.now(); if (now - (MP.domeAt || 0) > 3000) feed('Защитный купол: не пройти', 'sys'); MP.domeAt = now; }
 function respawn() {
   if (stormOn() || !MP.dead || performance.now() - MP.deadAt < 3000) return;   // the storm does not respawn: one life, the dead watch the end
-  const v = el('mpRespawnAt').value; if (v === 'base') { MP.ws.send(JSON.stringify({ t: 'respawn' })); return; }
-  if (v === 'hill') { MP.ws.send(JSON.stringify({ t: 'respawn', hill: true, ...spawnPoint(-1) })); return; }   // by the hill while the race runs (the server checks the enlistment), else anywhere
-  if (v === 'mate') { MP.ws.send(JSON.stringify({ t: 'respawn', mate: true })); return; }
-  MP.ws.send(JSON.stringify({ t: 'respawn', ...spawnPoint(v === 'rand' ? -1 : +v) }));
+  const v = el('mpRespawnAt').value; if (v === 'base') { MP.ws.send(gamePacket({ t: 'respawn' })); return; }
+  if (v === 'hill') { MP.ws.send(gamePacket({ t: 'respawn', hill: true, ...spawnPoint(-1) })); return; }   // by the hill while the race runs (the server checks the enlistment), else anywhere
+  if (v === 'mate') { MP.ws.send(gamePacket({ t: 'respawn', mate: true })); return; }
+  MP.ws.send(gamePacket({ t: 'respawn', ...spawnPoint(v === 'rand' ? -1 : +v) }));
 }
 
 /* ---------- messages from the server ---------- */
 function onMsg(m) {
   switch (m.t) {
-    case 'hello': dayOf(m); if (m.drones) setDrones(m.drones); document.body.classList.add('ffa'); MP.match = null; if (m.match) setMatch(m.match); if (m.storm) { setStorm(m.storm); document.body.classList.toggle('storm', stormOn()); feed('Идёт шторм: одна жизнь, зона сужается — последний выживший побеждает', 'sys'); } else if (m.match) feed('Раунд ' + span(m.match.len) + ': вход открыт ' + span(m.match.joinMs) + ', последние ' + span(m.match.stormMs) + ' — шторм', 'sys'); MP.clan = m.clan ? m.clan.id : ''; MP.tag = m.clan ? m.clan.tag : ''; if (!MP.clan) { const o = el('mpRespawnAt').querySelector('option[value=mate]'); if (o) o.remove(); } setWhere(stormOn() ? 'storm' : 'game'); voice = createVoice({ myId: () => MP.id, send: (to, d) => MP.ws.send(JSON.stringify({ t: 'rtc', to, d })), info: voiceInfo, onSpeaking: showSpeaking }); voice.setVolume(SET.voiceVol); CH.send = (text, team) => MP.ws.send(JSON.stringify({ t: 'chat', text, team })); MP.id = m.id; STATE.mpId = m.id; MP.name = m.name; MP.win = m.win; MP.server = m.server || ''; MP.board = m.board; if (m.match) noteServer(m.srv || serverPick(), m.match.n); for (const e of m.board) addRemote(e.id, e.name, e.char);
+    case 'hello': dayOf(m); if (m.drones) setDrones(m.drones); document.body.classList.add('ffa'); MP.match = null; if (m.match) setMatch(m.match); if (m.storm) { setStorm(m.storm); document.body.classList.toggle('storm', stormOn()); feed('Идёт шторм: одна жизнь, зона сужается — последний выживший побеждает', 'sys'); } else if (m.match) feed('Раунд ' + span(m.match.len) + ': вход открыт ' + span(m.match.joinMs) + ', последние ' + span(m.match.stormMs) + ' — шторм', 'sys'); MP.clan = m.clan ? m.clan.id : ''; MP.tag = m.clan ? m.clan.tag : ''; if (!MP.clan) { const o = el('mpRespawnAt').querySelector('option[value=mate]'); if (o) o.remove(); } setWhere(stormOn() ? 'storm' : 'game'); voice = createVoice({ myId: () => MP.id, send: (to, d) => MP.ws.send(gamePacket({ t: 'rtc', to, d })), info: voiceInfo, onSpeaking: showSpeaking }); voice.setVolume(SET.voiceVol); CH.send = (text, team) => MP.ws.send(gamePacket({ t: 'chat', text, team })); MP.id = m.id; STATE.mpId = m.id; MP.name = m.name; MP.win = m.win; MP.server = m.server || ''; MP.board = m.board; if (m.match) noteServer(m.srv || serverPick(), m.match.n); for (const e of m.board) addRemote(e.id, e.name, e.char);
       MP.arena = m.arena || null; clearFx(); clearBlasts(); stopZoneSounds(); setItems(m.items); setBags(m.bags); for (const z of m.zones || []) { addZone(z); zoneSound(z); }   // the screens and patches already burning when we joined, the backpacks lying on the field
       cargoClock(m.now || Date.now()); clearCargo(); for (const id of [...marks.keys()]) markRemote(id, false); marks.clear();
       if (m.cargo) { cargoDrop(m.cargo); if (m.cargo.state === 'landed') cargoLand(m.cargo); }
@@ -1140,7 +1143,7 @@ function onMsg(m) {
       const A = MP.arena, [x, z, g] = spawnSpot(m.x, m.z, { car: carOwned(), keep: A ? (sx, sz) => Math.hypot(sx - A.cx, sz - A.cz) < A.r - 8 : null }); P.x = x; P.z = z; P.eye = 1.7; P.up = 0; P.vy = 0; P.vx = P.vz = 0; P.vault = null; P.kx = P.kz = 0; P.fallTop = 0; P.landH = 0; P.land = 0; P.crouch = false; P.fly = false; P.y = 1.7 + g; P.yaw = m.yaw; P.pitch = 0; STATE.mapTimer = 0; STATE.lodTimer = 0;
       if (!MP.started) { MP.started = true; enterFight(); }
       MP.loadout = Array.isArray(m.loadout) ? m.loadout.slice() : [0, 3]; MP.pack = Array.isArray(m.pack) ? m.pack.slice() : [1, 2, 4, 5, 6, 7, 8, ...Array(23).fill(null)]; MP.weapon = MP.loadout[0]; MP.scope = false; MP.dotBoostAt = 0; MP.dotBoost = 0; models.forEach((mm, k) => { mm.visible = k === MP.weapon; }); MP.hp = m.hp; MP.ammo = m.mag ? m.mag.slice() : WEAPONS.map(w => w.mag); MP.reserve = m.reserve ? m.reserve.slice() : RESERVE.slice(); MP.meds = m.meds ?? 0; MP.reloadAt = 0; MP.dead = false; STATE.mpDead = false; document.body.classList.remove('dead'); MP.spec = 0; MP.nades = m.nades ?? 2; MP.smokes = m.smokes ?? 1; MP.napalms = m.napalms ?? 1; MP.sights = m.sights ? { ...m.sights } : { sight: 0, optic: 0 }; MP.attach = Array.isArray(m.attach) ? m.attach.slice() : WEAPONS.map(() => null); MP.issued = m.issued || {}; el('mpDeadBag').hidden = true; syncVm(); clearNades(); gun.visible = true; if (vm) { vm.setWeapon(MP.weapon); vm.equip(); } el('mpDead').hidden = true; el('stormDead').hidden = true; el('mpEnd').hidden = true; clearInterval(endTimer); stopStormAuto(); slotsT = performance.now() + 2600; updatePanel();   // the belt greets the spawn, then hides
-      MP.ws.send(JSON.stringify({ t: 'state', x: P.x, y: P.y, z: P.z, yaw: P.yaw, pitch: P.pitch }));   // the server has the point as asked: tell it where the player really stands
+      MP.ws.send(gamePacket({ t: 'state', x: P.x, y: P.y, z: P.z, yaw: P.yaw, pitch: P.pitch }));   // the server has the point as asked: tell it where the player really stands
       carSpawned();   // the car of the garage waits beside him (vehicles.js)
       if (!STATE.touch && canvas.requestPointerLock) { canvas.focus(); try { const pr = canvas.requestPointerLock(); if (pr && pr.catch) pr.catch(() => {}); } catch (e) {} }   // the touch fight has no pointer lock (src/game/mobile.js)
       break;
@@ -1149,7 +1152,7 @@ function onMsg(m) {
       const s = MP.rtts; s.push(performance.now() - m.c); if (s.length > 5) s.shift();
       MP.rtt = Math.round(Math.min(...s)); el('mpPing').textContent = 'пинг ' + MP.rtt + ' мс'; updatePanel(); if (!el('mpBoard').hidden) drawBoard(); break;
     }
-    case 'correct': if (!carCorrect(m)) { P.x = m.x; P.z = m.z; } if (m.out) edgeNotice(); else if (m.dome) { domeNotice(); domeHit(m.x, (m.y ?? P.y) + 1.0, m.z, 1); } break;   // thrown against the field: a ripple spreads from the body
+    case 'correct': if (!carCorrect(m)) { P.x = m.x; P.z = m.z; if (m.vertical) { P.y = m.y; P.vy = P.vx = P.vz = P.up = 0; P.vault = P.lad = null; } } if (m.out) edgeNotice(); else if (m.dome) { domeNotice(); domeHit(m.x, (m.y ?? P.y) + 1.0, m.z, 1); } break;   // thrown against the field: a ripple spreads from the body
     case 'snap': {
       cargoClock(m.now);
       const t = performance.now(), seen = new Set();
@@ -1159,7 +1162,7 @@ function onMsg(m) {
       dronesSnap(m.d);   // the drones of the raid in the air (drones.js)
       break;
     }
-    case 'shot': { const rs = remotes.get(m.id); if (rs) rs.shotAt = performance.now(); if (m.id === MP.id) { if (ownTracers) { m.rays.forEach((r, i) => bindTracer(r[4], ownTracers[i])); ownTracers = null; } } else otherShot(m, rs); break; }
+    case 'shot': { const rs = remotes.get(m.id); if (rs) rs.shotAt = performance.now(); if (m.id === MP.id) ownShot(m); else otherShot(m, rs); break; }
     case 'domeHit': hitTracer(m.bid, m.d, 'dome'); break;   // the server stopped the round at the shield and gives every page the exact point
     case 'nbounce': syncNade(m.id, m.p, m.v, m.s); break;   // the server bounced the grenade off a body: the copy follows its flight
     case 'nshot': {   // a bullet shot the grenade down: cut the tracer, sparks there; the blast ('boom') follows at once
@@ -1303,6 +1306,8 @@ function onMsg(m) {
     case 'closed': el('mpMsg').textContent = (m.out ? 'Шторм уже забрал вас в этом раунде' : m.phase === 'fight' ? 'Раунд уже идёт: войти можно только в первые ' + span(m.joinMs || 1800000) : m.phase === 'storm' ? 'Раунд в шторме: вход закрыт' : 'Раунд завершён') + ' — следующий через ' + hms(m.left || 0) + '. Выберите в списке сервер с открытым входом.'; break;   // the door of the match (server/game.mjs); the list of servers has another one open (src/ui/lobby.js)
     case 'noserver': el('mpMsg').textContent = 'Такого сервера нет — выберите другой в списке.'; break;   // a server of an older list (server/index.mjs SERVERS)
     case 'chat': feed(m.text, 'sys'); break;
+    case 'update': el('mpMsg').textContent = 'Обновите страницу для подключения к игре.'; break;
+    case 'duplicate': el('mpMsg').textContent = 'Этот аккаунт уже в игре. Закройте другую вкладку.'; break;
     case 'full': el('mpMsg').textContent = 'На сервере нет мест.'; break;
     case 'auth-required': el('mpMsg').textContent = 'Сервер пускает только игроков с аккаунтом: войдите или зарегистрируйтесь.'; requireAccount(); break;
     case 'kicked': case 'banned': {   // the admin panel put the player out (server/admin.mjs): the screen says why, in the lobby and over the fight
@@ -1364,10 +1369,10 @@ function join() {
   MP.spawn = +el('mpSpawn').value; MP.url = url; MP.match = null; loadModels(); msg.textContent = 'Подключаюсь…'; el('goPlay').disabled = true;
   let ws; try { ws = new WebSocket(gameUrl()); } catch (e) { msg.textContent = 'Неверный адрес сервера.'; el('goPlay').disabled = false; return; }
   MP.ws = ws; MP.started = false;
-  ws.onopen = () => { const s = spawnPoint(); ws.send(JSON.stringify({ t: 'join', name, char: el('mpChar').value || undefined, key: playerKey() || undefined, ...s })); };
+  ws.onopen = () => { const s = spawnPoint(); ws.send(JSON.stringify({ t: 'join', dac: 1, name, char: el('mpChar').value || undefined, key: playerKey() || undefined, ...s })); };
   ws.onmessage = e => { try { onMsg(JSON.parse(e.data)); } catch (err) { console.error(err); } };
   ws.onerror = () => { if (!MP.started) msg.textContent = 'Не удалось подключиться к ' + url; };
-  ws.onclose = () => { setWhere('lobby'); nadeCancel(); stopZoneSounds(); el('nadeWarn').hidden = true; clearStorm(); clearSiege(); clearDrones(); document.body.classList.remove('storm', 'storm-out', 'match-soon'); if (MP.started) { el('mpDead').hidden = true; el('stormDead').hidden = true; el('mpOver').hidden = false; if (document.pointerLockElement) document.exitPointerLock(); } else { el('goPlay').disabled = false; if (!/^(На сервере|Не удалось|Сервер пускает|Шторм|Раунд|Такого|Вас исключил|Аккаунт заблокирован)/.test(msg.textContent)) msg.textContent = 'Соединение закрыто.'; } };
+  ws.onclose = () => { setWhere('lobby'); nadeCancel(); stopZoneSounds(); el('nadeWarn').hidden = true; clearStorm(); clearSiege(); clearDrones(); document.body.classList.remove('storm', 'storm-out', 'match-soon'); if (MP.started) { el('mpDead').hidden = true; el('stormDead').hidden = true; el('mpOver').hidden = false; if (document.pointerLockElement) document.exitPointerLock(); } else { el('goPlay').disabled = false; if (!/^(Этот аккаунт|Обновите страницу|На сервере|Не удалось|Сервер пускает|Шторм|Раунд|Такого|Вас исключил|Аккаунт заблокирован)/.test(msg.textContent)) msg.textContent = 'Соединение закрыто.'; } };
 }
 let uiReady = false;
 function initUi() {   // the player fields: once, when the start card first needs them (or when the city is ready)
@@ -1613,20 +1618,20 @@ function mpTick(dt) {
   if (P.swim && (NAIM.on || MP.scope || MP.glAim)) { if (NAIM.on) nadeCancel(); MP.scope = false; MP.glAim = false; }   // into the water: the grenade put away, the sight down
   if (!driving()) ownSteps(dt); carTick(dt); tickNades(dt); zoneSoundTick(); roomTick(now); nadeWarnTick(); tickItems(dt, now); cargoTick(dt); holyTick(dt); siegeTick(dt); dronesTick(dt); spectate(dt, now); nadeAimTick(now); glAimTick(); nadeHandTick(nv);
   if (marks.size) MARK_MAT.opacity = 0.26 + 0.1 * Math.sin(now * 0.006);   // the mark's pillar breathes
-  if (P.landH > 0) { const h = P.landH; P.landH = 0; if (h > FALL.safe && !MP.dead && MP.ws.readyState === 1) MP.ws.send(JSON.stringify({ t: 'fall', h: +h.toFixed(2) })); }   // a hard landing: the height goes to the server, which owns the damage
+  if (P.landH > 0) { const h = P.landH; P.landH = 0; if (h > FALL.safe && !MP.dead && MP.ws.readyState === 1) MP.ws.send(gamePacket({ t: 'fall', h: +h.toFixed(2) })); }   // a hard landing: the height goes to the server, which owns the damage
   if (MP.reloadAt && now - MP.reloadAt >= WEAPONS[MP.reloadW].reloadMs) {   // the local picture of the reload; the server's 'inv' message is the truth. It finishes on the weapon that started it, even if another is in hand now
     const rw = MP.reloadW; MP.reloadAt = 0; const k = Math.min(WEAPONS[rw].mag - MP.ammo[rw], MP.reserve[rw]);
     MP.ammo[rw] += k; MP.reserve[rw] -= k; updatePanel();
   }
   MP.burst = Math.max(0, MP.burst - dt * 0.03); crossTick(dt, now); autoHealTick(now);
   { const pk = Math.exp(-dt * 8); punch.p *= pk; punch.y *= pk; punch.r *= pk; if (punch.p < 1e-4) punch.p = 0; if (Math.abs(punch.y) < 1e-4) punch.y = 0; if (Math.abs(punch.r) < 1e-4) punch.r = 0; }   // the aim punch springs back
-  if ((MP.pingT -= dt) <= 0 && MP.ws.readyState === 1) { MP.pingT = MP.rtts.length < 5 ? 0.5 : 2; MP.ws.send(JSON.stringify({ t: 'ping', c: performance.now(), rtt: MP.rtt })); }   // the first five come fast, to fill the window
+  if ((MP.pingT -= dt) <= 0 && MP.ws.readyState === 1) { MP.pingT = MP.rtts.length < 5 ? 0.5 : 2; MP.ws.send(gamePacket({ t: 'ping', c: performance.now(), rtt: MP.rtt })); }   // the first five come fast, to fill the window
   if (MP.firing && W().auto) fire(now);
   if (MP.dead) {   // the respawn button: the seconds left while it fills, then the key (in the free camera Space flies up: Enter)
     const left = Math.max(0, 3 - (now - MP.deadAt) / 1000), k = left > 0 ? Math.ceil(left) : MP.specMode === 2 ? 'Enter' : 'Пробел';
     if (MP.rsKey !== k) { MP.rsKey = k; el('mpRespawn').disabled = left > 0; el('mpRespawnN').textContent = left > 0 ? k : ''; el('mpRespawnK').textContent = left > 0 ? '' : k; }
   }
-  else if ((MP.sendT -= dt) <= 0 && MP.ws.readyState === 1) { MP.sendT = 0.05; MP.ws.send(JSON.stringify({ t: 'state', x: +P.x.toFixed(2), y: +P.y.toFixed(2), z: +P.z.toFixed(2), yaw: +P.yaw.toFixed(3), pitch: +P.pitch.toFixed(3), h: +P.eye.toFixed(2), w: MP.weapon, c: carState() })); }   // c: the car at the wheel (vehicles.js)
+  else if ((MP.sendT -= dt) <= 0 && MP.ws.readyState === 1) { MP.sendT = 0.05; MP.ws.send(gamePacket({ t: 'state', ads: MP.zoom > 0.9, x: +P.x.toFixed(2), y: +P.y.toFixed(2), z: +P.z.toFixed(2), yaw: +P.yaw.toFixed(3), pitch: +P.pitch.toFixed(3), h: +P.eye.toFixed(2), w: MP.weapon, c: carState() })); }   // c: the car at the wheel (vehicles.js)
   let nb = 0;   // the living bodies, for the napalm's fire to catch (nades.js burnBodies)
   for (const r of remotes.values()) {
     const g = r.group;
