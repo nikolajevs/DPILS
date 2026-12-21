@@ -1,6 +1,6 @@
 import { STATE } from '../core/state.js';
 import { P } from '../game/player.js';
-import { PLACES } from './places.js';
+import { PLACES } from './places.mjs';
 import { drawVehicles } from '../transit/transit.js';
 import { AREAS, BLD, LINES, ROAD, inWater } from '../world/data.js';
 import { canvas } from '../render/renderer.js';

@@ -34,7 +34,7 @@ import { SHRINK, shrinkCanvases } from './render/shrink.js';
 import { splitBigMeshes } from './render/chunks.js';
 import { GFX, QUALITY, TIMES, applyGfx, dayInfo, gfxState, relight, setCycle, setGfx, setQuality, setTime } from './render/lighting.js';
 import { P } from './game/player.js';
-import './ui/places.js';
+import './ui/places.mjs';
 import { TX, buildTransit, setClock } from './transit/transit.js';
 import { LIDAR_STATS, buildTrees } from './world/trees.js';
 import { PSTAT } from './landmarks/parking.js';

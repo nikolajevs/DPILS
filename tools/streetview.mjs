@@ -5,8 +5,8 @@
      target  x,z                    city metres (x east, z south), e.g. -777,847
              @lat,lon               a point; a Google Maps link (…/maps/@55.87,26.51,3a,75y,90h,95t…) works too, its
                                     heading (h), field of view (y) and tilt (t) are taken in --at mode
-             name                   a place of src/ui/places.js or a named object of citydata.js ("Вокзал", "stacija")
-   Default mode, "around": the building of citydata.js at the target (or the one a place of places.js looks at) is
+             name                   a place of src/ui/places.mjs or a named object of citydata.js ("Вокзал", "stacija")
+   Default mode, "around": the building of citydata.js at the target (or the one a place of places.mjs looks at) is
    photographed from every side. Panoramas are found by the free metadata requests on two rings around it, one view
    per side (8 compass sectors, as seen from the building's centre), the newest year first, then the distance closest
    to ideal; each view is aimed at the middle of the building and framed to its width and height.
@@ -36,6 +36,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
+import { PLACES } from '../src/ui/places.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const API = 'https://maps.googleapis.com/maps/api/streetview';
@@ -93,7 +94,6 @@ const BLD = C.b.map((r, id) => {
 });
 const bldAt = (x, z, minA = 0) => BLD.find(b => x >= b.bb[0] && x <= b.bb[2] && z >= b.bb[1] && z <= b.bb[3] && pip(x, z, b.p) && area(b.p) >= minA);
 const norm = s => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[«»"'„“”]/g, '').trim();
-const PLACES = new Function(fs.readFileSync(path.join(ROOT, 'src/ui/places.js'), 'utf8').replace(/export\s*\{[^}]*\};?/, '') + '\nreturn PLACES;')();
 
 function resolve(t) {
   const g = t.match(/@(-?\d+\.\d+),(-?\d+\.\d+)((?:,[^,/?]+)*)/);
@@ -113,7 +113,7 @@ function resolve(t) {
   if (hits.length > 1) console.log(`  "${t}": ${hits[0].label}; also ${hits.slice(1, 6).map(h => h.label).join(' | ')}`);
   return hits[0];
 }
-// the building a target stands for: the one under it, else (a place of places.js) what its view looks at: the first
+// the building a target stands for: the one under it, else (a place of places.mjs) what its view looks at: the first
 // building on the line of sight, or a named object of citydata.js nearer on it (a landmark the data build left without
 // an outline, as the station or the cinema Renesanse); a point target is framed as 40 × 14 m
 function buildingOf(t) {

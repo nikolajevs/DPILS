@@ -3,7 +3,7 @@ import { STATE } from '../core/state.js';
 import { FALL, P, SWIM, flyStep, keys } from './player.js';
 import { spawnSpot } from './spawn-spot.js';
 import { WB, wet } from '../world/water-body.js';
-import { PLACES } from '../ui/places.js';
+import { PLACES } from '../ui/places.mjs';
 import { buildingAt, onRoad } from '../world/data.js';
 import { PERF } from './perf.js';
 import { worldSpace } from '../render/world-space.js';
