@@ -2,19 +2,21 @@
    YARDS.cityGates, drawn by src/landmarks/industry.js as the fences of the industrial grounds are. Run it after
    --industry: what the industrial grounds take is left to them.
 
-   Kept: barrier=fence and barrier=wall ways inside the square of the city, every stretch of them (sampled every
-   0.25 m) that nothing draws yet and that stands in the open:
+   Kept: barrier=fence and barrier=wall ways inside the square of the city, and the outlines of the dog parks
+   (leisure=dog_park with no barrier of its own: each is fenced), every stretch of them (sampled every 0.25 m) that
+   nothing draws yet and that stands in the open. The school grounds, the parks and the yards of the blocks of flats
+   are no exception since 22.12.2026 (the owner: the body climbs over every fence, so every fence is one the body meets,
+   with its gates; schools.js, parks.js and yards.js fences are no longer drawn by src/landmarks/school-grounds.js):
    - not where another fence of the data runs alongside (within 1.5 m and nearly parallel): the industrial grounds and
-     the schools (yards.js works, schoolWorks), the yards of the blocks of flats (yards.js fences), the school grounds
-     and the parks (schools.js, parks.js). The front gardens of the private houses (fences.js) are not looked at:
-     tools/fences.mjs plans them round these fences;
+     the schools (yards.js works, schoolWorks), the low walls of the parks (parks.js lowWall). The front gardens of the
+     private houses (fences.js) are not looked at: tools/fences.mjs plans them round these fences;
    - not inside a building, nor along its wall (within 0.8 m and parallel), nor on a road (within its half width and
      parallel);
-   - not in the fortress, at Daugavgrīva, in a school ground or a park (they draw their own), nor on the ways that a
-     landmark draws (SKIP);
+   - not in the fortress (but in its park: its railings), at Daugavgrīva, nor on the ways that a landmark draws (SKIP);
    - not a plot fence of the private houses (a way mostly within 12 m of a house of the private sector, as
      tools/gardens-page.mjs picks them, within 30 m of a street and on no ground that is nobody's home): those are
-     left to the front gardens. That does not hang on fences.js, which tools/fences.mjs plans around these fences.
+     left to the front gardens. That does not hang on fences.js, which tools/fences.mjs plans around these fences. A
+     way mostly on a school ground or in a park is no plot fence, whatever houses stand near.
    Stretches of less than 3 m are dropped. The openings as on the industrial grounds (tools/industry-fences.js cutter):
    at a gate, a stile or a bollard of the way, where a road, a path or a railway crosses it; a path that runs along the
    fence over its nodes is no opening.
@@ -48,6 +50,7 @@ const SKIP = new Set([
   893051160,    // the noise wall of the Smilšu overpass (src/world/smilsu-overpass.js)
   1213650027,   // the railing of the Olympic centre (src/landmarks/olympic-center.js)
   964033964,    // the depot's front: a wall of the building
+  1001210101, 1001210103,   // the railing before the Commandant's house in the fortress (src/fortress/arsenals.js fortPolice)
 ]);
 const STEP = 0.25, MIN_RUN = 3;
 
@@ -136,13 +139,11 @@ module.exports = function city({ cityFile, outFile, ways, nodes, nodeTags, relat
   const drawn = SegGrid(10, 1.5);
   const addLine = (p, r, what, grid = drawn) => { for (let i = 0; i + 3 < p.length; i += 2) grid.add(p[i], p[i + 1], p[i + 2], p[i + 3], r, what); };
   for (const [, , p] of (Y.works || []).concat(Y.schoolWorks || [])) addLine(p, 0, 'works');
-  for (const [, , p] of Y.fences || []) addLine(p, 0, 'yards');
-  for (const [, , p] of S ? S.fences : []) addLine(p, 0, 'schools');
-  for (const [, , p] of P ? P.fences : []) addLine(p, 0, 'parks');
-  // the school grounds and the parks: they draw what stands in them
-  const grounds = [];
+  for (const [kind, , p] of P ? P.fences : []) if (kind === 'wall') addLine(p, 0, 'parks');   // src/landmarks/parks.js lowWall
+  // the school grounds and the parks: a fence mostly in them is no plot fence of the private houses
+  const grounds = [], parkRings = P ? P.parks.map(p => ringPts(p[2])) : [];
   if (S) for (const s of S.schools) for (const r of s[2]) grounds.push(ringPts(r));
-  if (P) for (const p of P.parks) grounds.push(ringPts(p[2]));
+  grounds.push(...parkRings);
   // the buildings (not the canopies on posts, style 12), their walls
   const walls = SegGrid(20, 0.8), bgrid = new Map(), bkey = (i, j) => i * 100003 + j, rings = [];
   const houses = SegGrid(30, 12);
@@ -216,7 +217,7 @@ module.exports = function city({ cityFile, outFile, ways, nodes, nodeTags, relat
   // why a sample of a fence along ux, uz is not ours: null when it is
   const why = (x, z, ux, uz) => {
     if (Math.abs(x) > EDGE || Math.abs(z) > EDGE) return 'edge';
-    if (Math.hypot(x - FORT[0], z - FORT[1]) < FORT[2]) return 'fortress';
+    if (Math.hypot(x - FORT[0], z - FORT[1]) < FORT[2] && !parkRings.some(g => pip([x, z], g))) return 'fortress';   // its park is ours
     if (x > GRIVA[0] && x < GRIVA[2] && z > GRIVA[1] && z < GRIVA[3]) return 'griva';
     let r = null;
     drawn.near(x, z, 1.5, ux, uz, (s, d, c) => { if (c > 0.8) r = s[5]; });
@@ -225,9 +226,7 @@ module.exports = function city({ cityFile, outFile, ways, nodes, nodeTags, relat
     if (r) return r;
     if (inBuilding(x, z)) { let edge = 1e9; walls.near(x, z, 0.3, ux, uz, (s, d) => { edge = Math.min(edge, d); }); if (edge > 0.3) return 'building'; }
     roads.near(x, z, 6, ux, uz, (s, d, c) => { if (c > 0.8 && d < s[5] - 0.3) r = 'road'; });
-    if (r) return r;
-    if (grounds.some(g => pip([x, z], g))) return 'ground';
-    return null;
+    return r;
   };
 
   const cut = cutter({ ways, nodes, nodeTags }, { along: true, more: true });
@@ -258,18 +257,22 @@ module.exports = function city({ cityFile, outFile, ways, nodes, nodeTags, relat
   const fences = [], gates = [], stat = { ways: 0, km: 0, kinds: {}, why: {}, looks: { photo: 0, tags: 0, ground: 0 }, private: 0 };
   const debug = [], WHY = new Set((process.env.CITY_FENCES_WHY || '').split(',')), WHYS = {};
   for (const [id, w] of ways) {
-    const t = w.tags;
-    if (t.barrier !== 'fence' && t.barrier !== 'wall') continue;
+    const t = w.tags, dog = t.leisure === 'dog_park' && !t.barrier && w.refs.length > 3 && w.refs[0] === w.refs[w.refs.length - 1];   // a dog park: fenced
+    if (t.barrier !== 'fence' && t.barrier !== 'wall' && !dog) continue;
     if (SKIP.has(+id) || w.refs.length < 2 || !w.refs.every(r => nodes.has(r))) continue;
     const p = w.refs.map(r => nodes.get(r));
-    // a plot fence of the private houses: left to the gardens
-    let all = 0, priv = 0;
+    // a plot fence of the private houses: left to the gardens (not on a school ground nor in a park)
+    let all = 0, priv = 0, onGround = 0;
     for (let i = 0; i + 1 < p.length; i++) {
       const L = Math.hypot(p[i + 1][0] - p[i][0], p[i + 1][1] - p[i][1]), n = Math.max(1, Math.ceil(L / 2));
-      for (let k = 0; k < n; k++) { const x = p[i][0] + (p[i + 1][0] - p[i][0]) * k / n, z = p[i][1] + (p[i + 1][1] - p[i][1]) * k / n; all++; let hit = false; houses.near(x, z, 12, 1, 0, () => { hit = true; }); if (hit) priv++; }
+      for (let k = 0; k < n; k++) {
+        const x = p[i][0] + (p[i + 1][0] - p[i][0]) * k / n, z = p[i][1] + (p[i + 1][1] - p[i][1]) * k / n; all++;
+        let hit = false; houses.near(x, z, 12, 1, 0, () => { hit = true; }); if (hit) priv++;
+        if (grounds.some(g => pip([x, z], g))) onGround++;
+      }
     }
-    if (WHY.has(id)) console.log('way', id, 'private', priv, 'of', all);
-    if (priv > 0.3 * all) { stat.private++; continue; }
+    if (WHY.has(id)) console.log('way', id, 'private', priv, 'of', all, 'on a ground', onGround);
+    if (priv > 0.3 * all && onGround <= 0.5 * all) { stat.private++; continue; }
     // the pieces between the openings, and the openings
     const pieces = [], opens = [];
     cut(w, q => pieces.push(q), g => opens.push(g));
@@ -341,7 +344,6 @@ module.exports = function city({ cityFile, outFile, ways, nodes, nodeTags, relat
      it (the cutter, as for the fences: a path that runs along it over its nodes is no opening). The look: the street
      photos (tools/hedge-photos.js), else clipped, 1.1 m high (1.05 m in a park) and 0.8 m wide.
      YARDS.hedges [kind, height, points, width] */
-  const parkRings = P ? P.parks.map(p => ringPts(p[2])) : [];
   const hedges = [], hs = { ways: 0, km: 0, photo: 0, kinds: {}, why: {} };
   const hwhy = (x, z, ux, uz, half) => {
     if (Math.abs(x) > EDGE || Math.abs(z) > EDGE) return 'edge';

@@ -1142,11 +1142,12 @@ console.log('grenades and fences (fence-shots.mjs nade in stepNade):');
   ok(f.n.touch && near(f.n.p[2], face, 0.02), "the launcher's round strikes at the face of the sheet", `${f.n.p}`);
   const st = city('sheet').nadeStart([0, 1.5, -9.65], [0, 1.5, -10.25]);
   ok(near(st[2], face, 0.01), 'a throw from against the fence starts off its face, not beyond it', `${st}`);
-  const dogs = phys({ PARKS: { areas: [[0, 'dog_park', [-3, -10, 3, -10, 3, -14, -3, -14, -3, -10]]], fences: [] } });
+  // a dog park: its outline is a fence of the city (tools/city-fences.js: chain-link 1.5 m on a dog park's ground)
+  const dogs = phys({ YARDS: { city: [['chain', 1.5, [-3, -10, 3, -10, 3, -14, -3, -14, -3, -10], '#8a8f8c']] } });
   f = fly(dogs, [0, 0.12, -7], [0, 0, -6], 120);
   ok(f.n.p[2] > -10, 'the wire of a dog park stops a rolling grenade', `${f.n.p}`);
   f = fly(dogs, [0, 1.5, -6], [0, 8, -5], 60);
-  ok(f.n.p[2] < -10.2, 'and a throw clears its 1.2 m', `${f.n.p}`);
+  ok(f.n.p[2] < -10.2, 'and a throw clears its 1.5 m', `${f.n.p}`);
   const sp = hedge.shotPath([0, 1.2, 0], [0, 0, -1], 160, 560, 0.0012, 0.45);
   ok(sp.dist === 160 && !sp.walls.length && hedge.sightPath([0, 1.2, 0], [0, 0, -1], 160) === 160, 'a bullet and a look pass the hedge');
 }

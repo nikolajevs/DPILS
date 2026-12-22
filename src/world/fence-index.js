@@ -15,7 +15,7 @@ const EMPTY = { hits: () => [], nade: () => null, lines: 0, piers: 0 };
 function pageFences() {
   if (FI) return FI;
   if (!window.FENCES && !window.YARDS) return EMPTY;   // the data is not there yet: build it later
-  try { FI = fenceIndex({ FENCES: window.FENCES, YARDS: window.YARDS, PARKS: window.PARKS, SCHOOLS: window.SCHOOLS, lines: window.CITY && window.CITY.l, dec }, (x, z, y) => archTraceGround(x, z, y, terrainH(x, z))); }
+  try { FI = fenceIndex({ FENCES: window.FENCES, YARDS: window.YARDS, PARKS: window.PARKS, lines: window.CITY && window.CITY.l, dec }, (x, z, y) => archTraceGround(x, z, y, terrainH(x, z))); }
   catch (e) { console.warn('fence index:', e); FI = EMPTY; }
   return FI;
 }

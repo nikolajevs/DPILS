@@ -1,12 +1,8 @@
-import { onWorks } from './works-plan.mjs';
-import { fenceKind } from '../world/fence-shots.mjs';
-import * as THREE from 'three';
 import { GB, polyA } from '../core/geometry.js';
 import { hb, obb, sh, triangulate } from '../core/util.js';
 import { lmBar, lmLathe } from './helpers.js';
-import { lmStd } from './index.js';
 import { groundMaterial } from '../render/materials.js';
-import { detailTex, mkCanvas, toTex } from '../render/textures.js';
+import { detailTex } from '../render/textures.js';
 import { scene } from '../render/renderer.js';
 import { TERR, subTris } from '../world/terrain.js';
 
@@ -15,8 +11,9 @@ import { TERR, subTris } from '../world/terrain.js';
    sand) and the lines of its sport — football, basketball, volleyball, tennis, a sand pit for the long jump — with its
    goals, baskets (as many as the hoops tag says) or net; the running tracks in red tartan with their lanes (an area,
    a straight line or a loop drawn as the middle of the track, four lanes of 1.22 m unless the lanes tag says
-   otherwise); the fences (chain-link mesh, steel bars, boards, concrete); benches, bicycle stands, fitness stations
-   and playgrounds. Pitches and tracks are laid on the ground over the paths, their lines over them. Sizes of lines
+   otherwise); benches, bicycle stands, fitness stations and playgrounds. Their fences, as every fence of OSM in the
+   city, are drawn by src/landmarks/industry.js (YARDS.schoolWorks round the school, YARDS.city in it: the body meets
+   them and climbs over them, src/game/player.js), not here. Pitches and tracks are laid on the ground over the paths, their lines over them. Sizes of lines
    follow the rules of each game, scaled down on the small school pitches. */
 const SD = window.SCHOOLS || null;
 const SURF = { artificial_turf: '#447834', grass: '#587a3c', tartan: '#a5493b', asphalt: '#5e5f61', sand: '#cdb88b', concrete: '#8f8d88', rubber: '#4f7a52', paving_stones: '#8e877c' };
@@ -119,37 +116,6 @@ function playground(G, x, z, a) {   // a swing, a slide off a small tower, a san
   for (const [u0, v0, u1, v1] of [[-3.6, 2, -1, 2], [-1, 2, -1, 4], [-1, 4, -3.6, 4], [-3.6, 4, -3.6, 2]]) lmBar(G, P(u0, v0, 0.12), P(u1, v1, 0.12), 0.18, W);
 }
 
-// ---- fences: a textured strip with posts; chain-link and bars are cut out of their texture
-let FM = null;
-function fenceMats() {
-  const mk = draw => { const cv = mkCanvas(128, 128), g = cv.getContext('2d'); draw(g); const t = toTex(cv, true, true); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; return t; };
-  const chain = mk(g => { g.strokeStyle = '#8d9396'; g.lineWidth = 7; for (let k = -2; k < 4; k++) { g.beginPath(); g.moveTo(k * 64, 0); g.lineTo(k * 64 + 128, 128); g.stroke(); g.beginPath(); g.moveTo(k * 64 + 128, 0); g.lineTo(k * 64, 128); g.stroke(); } });
-  const bars = mk(g => { g.fillStyle = '#3c4a3f'; g.fillRect(0, 6, 128, 10); g.fillRect(0, 112, 128, 10); for (let k = 0; k < 4; k++) g.fillRect(k * 32 + 12, 0, 8, 128); });
-  const boards = mk(g => { for (let k = 0; k < 8; k++) { g.fillStyle = k % 2 ? '#7b5a3c' : '#86643f'; g.fillRect(k * 16, 0, 15, 128); g.fillStyle = '#4e3826'; g.fillRect(k * 16 + 15, 0, 1, 128); } });
-  const conc = mk(g => { g.fillStyle = '#a9a69f'; g.fillRect(0, 0, 128, 128); g.fillStyle = '#8e8b85'; for (let y = 8; y < 128; y += 24) for (let x = (y / 24 % 2) * 16; x < 128; x += 32) g.fillRect(x, y, 14, 10); g.fillStyle = '#77746e'; g.fillRect(0, 0, 3, 128); });
-  const m = (map, alpha) => lmStd({ map, alphaTest: alpha ? 0.45 : 0, side: THREE.DoubleSide, roughness: 0.7, metalness: alpha ? 0.4 : 0 }, 'sch-fence-' + (alpha ? 'a' : 'o'));
-  FM = { chain: [m(chain, true), 2.0, 1.0], bars: [m(bars, true), 1.6, 1.0], boards: [m(boards, false), 1.6, 1.0], concrete: [m(conc, false), 2.0, 2.0] };
-}
-function fences(G, SD) {
-  if (!SD.fences.length) return;
-  if (!FM) fenceMats(); const geo = {}; for (const k in FM) geo[k] = { p: [], n: [], t: [], i: [] };
-  for (const [type, hTag, pts] of SD.fences) {
-    const k2 = (pts.length >> 2) << 1; if (onWorks(pts[k2], pts[k2 + 1], window.YARDS?.schoolWorks)) continue;   // the school's outer fence: industry.js
-    const kind = fenceKind(type), [, hDef, uScale] = FM[kind], h = hTag || hDef, g = geo[kind]; let u = 0;
-    for (let i = 0; i + 3 < pts.length; i += 2) {
-      const x0 = pts[i], z0 = pts[i + 1], x1 = pts[i + 2], z1 = pts[i + 3], L = Math.hypot(x1 - x0, z1 - z0); if (L < 0.05) continue;
-      const nx = (z1 - z0) / L, nz = -(x1 - x0) / L, k = g.p.length / 3;
-      g.p.push(x0, 0, z0, x1, 0, z1, x1, h, z1, x0, h, z0); for (let q = 0; q < 4; q++) g.n.push(nx, 0, nz);
-      g.t.push(u / uScale, 0, (u + L) / uScale, 0, (u + L) / uScale, h / 1.6, u / uScale, h / 1.6); g.i.push(k, k + 1, k + 2, k, k + 2, k + 3);
-      if (kind === 'chain' || kind === 'bars') for (let s = 0; s < L; s += 2.6) lmBar(G, [x0 + (x1 - x0) * s / L, 0, z0 + (z1 - z0) * s / L], [x0 + (x1 - x0) * s / L, h + 0.05, z0 + (z1 - z0) * s / L], 0.06, kind === 'chain' ? hb('#7f8588') : hb('#33403a'));
-      u += L;
-    }
-  }
-  for (const k in geo) { const g = geo[k]; if (!g.i.length) continue; const bg = new THREE.BufferGeometry();
-    bg.setAttribute('position', new THREE.Float32BufferAttribute(g.p, 3)); bg.setAttribute('normal', new THREE.Float32BufferAttribute(g.n, 3)); bg.setAttribute('uv', new THREE.Float32BufferAttribute(g.t, 2)); bg.setIndex(g.i);
-    const m = new THREE.Mesh(bg, FM[k][0]); m.castShadow = k === 'boards' || k === 'concrete'; m.receiveShadow = true; scene.add(m); }
-}
-
 // ---- running tracks: a band along a line (open or closed), with lane lines
 function bandAlong(b, pts, closed, half, col, lines) {
   const n = pts.length >> 1, N = []; const P = i => [pts[2 * ((i + n) % n)], pts[2 * ((i + n) % n) + 1]];
@@ -164,7 +130,7 @@ function bandAlong(b, pts, closed, half, col, lines) {
   if (lines) for (const o of lines) strip(o - 0.025, o + 0.025, WHITE);
 }
 
-/* The grounds of data in the shape of schools.js (pitches, tracks, areas, fences, points): also used for the parks. */
+/* The grounds of data in the shape of schools.js (pitches, tracks, areas, points): also used for the parks and the yards. */
 function groundsOf(G, SD) {
   const surf = new GB(false), marks = new GB(false), surfMat = groundMaterial(detailTex(0), 1 / 3, 0.18, 'sch-pitch'), markMat = groundMaterial(detailTex(1), 1 / 2, 0.05, 'sch-marks');
   for (const [, sport, surface, hoops, athletics, ring] of SD.pitches) {
@@ -217,7 +183,6 @@ function groundsOf(G, SD) {
     else if (kind === 'bicycle_parking') for (let k = 0; k < 5; k++) { const ux = Math.cos(a), uz = Math.sin(a), px = x + ux * (k - 2) * 0.8, pz = z + uz * (k - 2) * 0.8; for (let q = 0; q < 6; q++) { const t0 = q / 6 * Math.PI, t1 = (q + 1) / 6 * Math.PI; lmBar(G, [px - uz * Math.cos(t0) * 0.4, 0.05 + Math.sin(t0) * 0.75, pz + ux * Math.cos(t0) * 0.4], [px - uz * Math.cos(t1) * 0.4, 0.05 + Math.sin(t1) * 0.75, pz + ux * Math.cos(t1) * 0.4], 0.05, STEEL); } }
     else if (kind === 'waste_basket') lmLathe(G, x, z, 0, [[0.22, 0], [0.24, 0.7], [0.25, 0.75], [0, 0.75]], 10, hb('#6b4a32'));
   }
-  fences(G, SD);
 }
 const schGrounds = G => { if (SD) groundsOf(G, SD); };
 

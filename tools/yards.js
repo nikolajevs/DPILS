@@ -18,7 +18,8 @@
      roundabout, structure, sandpit; the sandpits mapped as areas), the pitches and the fitness stations;
    - the benches, waste baskets, picnic tables, barbecues and bicycle stands;
    - the waste container sites (amenity=waste_disposal, amenity=recycling with containers);
-   - the fences and walls.
+   - the fences and walls (YARDS.fences: the page no longer draws them, since 22.12.2026 --city takes their ways into
+     YARDS.city with the openings, the collision and the climb of every fence of the city; run --city after this).
    In the format of schools.js where the school grounds' drawing takes it (pitches, areas, fences, points), plus sand
    (the sandpits) and bins (the container sites). Metres in the frame of citydata.js, rounded to 0.1 m. */
 'use strict';
