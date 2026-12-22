@@ -241,7 +241,12 @@ onChange(() => { drawPreview(); if (codeOut && codeOut.isConnected) codeOut.valu
 function fillCross(p) {
   p.textContent = '';
   const pv = document.createElement('div'); pv.className = 'cross-prev'; pv.setAttribute('aria-hidden', 'true');
-  previews = ['sky', 'leaf', 'wall'].map(bg => { const h = document.createElement('div'); h.className = 'cp-' + bg; const c = document.createElement('div'); c.className = 'cross preview'; c.innerHTML = CROSS_HTML; h.append(c); pv.append(h); return c; });
+  previews = [['sky'], ['leaf', 'ground_grass'], ['wall', 'brick_red']].map(([bg, texture]) => {
+    const h = document.createElement('div'); h.className = 'cp-' + bg;
+    if (texture) h.style.backgroundImage = 'url("./textures/' + texture + '.webp")';
+    const c = document.createElement('div'); c.className = 'cross preview'; c.innerHTML = CROSS_HTML;
+    h.append(c); pv.append(h); return c;
+  });
   const pr = document.createElement('div'); pr.className = 'set-presets'; pr.setAttribute('role', 'group'); pr.setAttribute('aria-label', 'Готовые прицелы');
   for (const [name, o] of PRESETS) {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'btn'; b.textContent = name;
@@ -300,7 +305,7 @@ function fillOptic(p) {
     head('Прицеливание'),
     group(choices('Правая кнопка', 'aimToggle', [[false, 'Удерживать'], [true, 'Переключать']]),
       slider('Чувствительность в прицеле', 'adsSens', 0.3, 2, 0.05, mult)),
-    hint('При 1× скорость поворота снижается пропорционально увеличению. Уменьшите значение для точной наводки, увеличьте для быстрого разворота.')),
+    hint('При 1× скорость поворота снижается пропорционально увеличению. Для точной наводки уменьшите значение.')),
     column(head('Коллиматор'),
     group(swatches('Цвет точки', 'redCol', RED_COLS.map((c, i) => [c, ['Красная', 'Зелёная', 'Янтарная', 'Розовая', 'Голубая'][i], c]), true),
       slider('Размер точки', 'redSize', 3, 12, 0.5, pixels)),
@@ -308,7 +313,7 @@ function fillOptic(p) {
     group(swatches('Сетка', 'scopeRet', RETICLES),
       check('Дальномерные отметки на сетке', 'scopeBdc'),
       slider('Начальное увеличение прицела 8×', 'opticMag', 4, 8, 1, v => Math.round(v) + '×')),
-    hint('Колесо мыши меняет кратность от 4× до 8×. Игра запомнит последнее значение.')));
+    hint('Кратность можно менять и колёсиком мыши.')));
   const reset = document.createElement('button'); reset.type = 'button'; reset.className = 'btn set-sub-reset'; reset.textContent = 'Сбросить оптику';
   reset.onclick = () => { Object.assign(SET, OPTIC_DEF); save(); fillOptic(p); };
   p.firstChild.append(reset);
@@ -316,18 +321,23 @@ function fillOptic(p) {
 }
 
 function fillGame(p) {
+  const tip = hint('Чувствительность при наведении можно изменить в разделе ');
+  const link = document.createElement('button');
+  link.type = 'button'; link.textContent = '«Оптика»';
+  link.onclick = () => { selectTab('optic'); tabEls.optic.focus(); };
+  tip.append(link, '.');
   const view = column(
     head('Камера', '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>'),
     group(slider('Чувствительность мыши', 'sens', 0.2, 3, 0.05, mult),
       slider('Чувствительность касания', 'touchSens', 0.4, 2.5, 0.05, mult),
       slider('Поле зрения', 'fov', 60, 100, 1, v => Math.round(v) + '°'),
       check('Инвертировать ось Y', 'invertY')),
-    hint('На телефоне ведите пальцем по правой половине экрана, чтобы осмотреться. Чувствительность мыши на это не влияет.'));
+    tip, hint('Для обзора ведите пальцем по экрану справа.'));
 
   const threshold = slider('Порог здоровья', 'autoHealAt', 10, 90, 5, v => Math.round(v) + ' HP');
   const example = document.createElement('div');
   example.className = 'set-health';
-  example.innerHTML = '<span>Лечение на пороге</span><strong></strong><div><i></i><i></i></div>';
+  example.innerHTML = '<span>Здоровье после лечения</span><strong></strong><div><i></i><i></i></div>';
   const update = () => {
     const hp = SET.autoHealAt, healed = Math.min(100 - hp, 50);
     example.querySelector('strong').textContent = hp + ' → ' + (hp + healed) + ' HP';
@@ -340,7 +350,7 @@ function fillGame(p) {
     head('Аптечка', '<rect x="3" y="6" width="18" height="15" rx="3"/><path d="M9 6V3h6v3m-3 4v7m-3.5-3.5h7"/>'),
     group(check('Автоаптечка', 'autoHeal'), threshold,
       slider('Пауза после урона', 'autoHealDelay', 0, 5, 0.5, v => v ? String(v).replace('.', ',') + ' с' : 'Сразу'),
-      check('Оставлять последнюю для ручного лечения', 'autoHealKeep')),
+      check('Беречь последнюю аптечку', 'autoHealKeep')),
     example);
   p.append(view, heal);
 }
@@ -385,46 +395,45 @@ function fillKeys(p) {
   const info = hint('Выберите действие и нажмите клавишу. Занятые клавиши поменяются местами. Esc отменяет назначение.');
   const tools = document.createElement('div'); tools.className = 'set-find'; tools.append(search, info);
   const empty = hint('Ничего не найдено. Попробуйте другое название или клавишу.');
-  const halves = [column(), column()];
+  const halves = [column(), column()], groups = [];
   p.append(tools, ...halves, empty);
   for (const [index, [title, acts]] of KEY_GROUPS.entries()) {
-    const keys = document.createElement('div'); keys.className = 'set-keys';
+    const heading = head(title), keys = document.createElement('div'); keys.className = 'set-keys';
     for (const a of acts) {
       const row = document.createElement('div'), n = document.createElement('span'), b = document.createElement('button');
       row.className = 'set-key'; n.textContent = LABELS[a]; b.type = 'button'; b.dataset.action = a;
+      b.textContent = keyName(SET.keys[a]);
       n.id = 'setAction-' + a; b.id = 'setBind-' + a; b.setAttribute('aria-labelledby', n.id + ' ' + b.id);
       b.onclick = () => {
-        if (waiting) { cancelBinding(); return; }
+        const same = waiting?.a === a;
+        cancelBinding();
+        if (same) return;
         waiting = { a, b }; b.textContent = 'Нажмите…'; b.classList.add('waiting');
       };
       b.onblur = cancelBinding;
       row.append(n, b); keys.append(row);
     }
-    halves[index < 2 ? 0 : 1].append(head(title), keys);
+    groups.push({ heading, keys });
+    halves[index < 2 ? 0 : 1].append(heading, keys);
   }
   const filter = () => {
     const term = search.value.trim().toLowerCase();
-    for (const half of halves) {
-      for (const group of half.querySelectorAll('.set-keys')) {
-        for (const row of group.children) {
-          const a = row.lastChild.dataset.action;
-          row.hidden = !(LABELS[a].toLowerCase().includes(term) || keyName(SET.keys[a]).toLowerCase() === term || group.previousSibling.textContent.toLowerCase().includes(term));
-        }
-        group.hidden = group.previousSibling.hidden = !group.querySelector('.set-key:not([hidden])');
+    for (const { heading, keys } of groups) {
+      const whole = heading.textContent.toLowerCase().includes(term);
+      for (const row of keys.children) {
+        const a = row.lastChild.dataset.action;
+        row.hidden = !(whole || LABELS[a].toLowerCase().includes(term) || keyName(SET.keys[a]).toLowerCase() === term);
       }
-      half.hidden = !half.querySelector('.set-keys:not([hidden])');
+      keys.hidden = heading.hidden = !keys.querySelector('.set-key:not([hidden])');
     }
+    for (const half of halves) half.hidden = !half.querySelector('.set-keys:not([hidden])');
     empty.hidden = halves.some(half => !half.hidden);
   };
   search.oninput = () => { filter(); body.scrollTop = 0; };
   filter();
-  refreshKeys();
+  return filter;
 }
-function refreshKeys() {
-  for (const b of body.querySelectorAll('.set-key button')) {
-    b.textContent = keyName(SET.keys[b.dataset.action]); b.classList.remove('waiting');
-  }
-}
+let filterKeys;
 
 function build() {
   body.textContent = '';
@@ -437,7 +446,7 @@ function build() {
   fillSound(paneEls.sound);
   fillCross(paneEls.cross);
   fillOptic(paneEls.optic);
-  fillKeys(paneEls.keys);
+  filterKeys = fillKeys(paneEls.keys);
   for (const f of buildHooks) f(paneEls);
   selectTab(active);
 }
@@ -454,9 +463,12 @@ window.addEventListener('keydown', e => {
   if (!waiting) return;
   e.preventDefault();
   if (e.code === 'Escape' || /^(Control|Alt|Meta)/.test(e.code) || e.code === 'KeyO' || !e.code) { cancelBinding(); return; }
-  const { a } = waiting; waiting = null;
+  const { a, b } = waiting; waiting = null;
   const other = Object.keys(SET.keys).find(k => k !== a && SET.keys[k] === e.code); if (other) SET.keys[other] = SET.keys[a];   // a key in use swaps places
-  SET.keys[a] = e.code; save(); refreshKeys();
+  SET.keys[a] = e.code; save();
+  b.classList.remove('waiting'); b.textContent = keyName(SET.keys[a]);
+  if (other) $('setBind-' + other).textContent = keyName(SET.keys[other]);
+  filterKeys();
 }, true);
 function openSettings() {
   if (box.open) return;
