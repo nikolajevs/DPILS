@@ -12,7 +12,7 @@
    as the shooter saw it at the click (the position rewound by the shooter's lag, frozen for the flight), so “shoot where
    you see” holds while the bullet takes its time to get there. */
 import { monitor } from './anticheat.mjs';
-import { movement, correction, fell } from './ac-movement.mjs';
+import { movement, correction, fell, repeated } from './ac-movement.mjs';
 import { fire, validRay, observeHit, settle } from './ac-aim.mjs';
 import { visible } from './ac-visibility.mjs';
 import { PING, honestPing, validPacket } from './ac-network.mjs';
@@ -1152,7 +1152,7 @@ export function createGame(opts) {
           if (p.dac) {
             const eye = Math.max(0.9, Math.min(1.8, num(m.h, 1.8) || 1.7));
             const reason = movement(p, { x, y, z, eye }, world, t0, cap, nc, R.runSpeed * speedMul(p));
-            if (reason) { p.dac.flag(reason, t0, correction(p, x, y, z, t0)); back({ vertical: true }); return; }
+            if (reason) { if (!repeated(p, reason)) p.dac.flag(reason, t0, correction(p, x, y, z, t0)); back({ vertical: true }); return; }
             p.dac.ads = m.ads === true;
           }
           p.free = false;

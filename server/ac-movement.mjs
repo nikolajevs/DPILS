@@ -4,8 +4,9 @@ const LATE = { gap: 0.2, burst: 250 };   // a gap of the packets, s; how long th
 // ground than STRIDE.over times the honest sprint (pace, m/s) plus STRIDE.bank metres for a stall of the network.
 const STRIDE = { over: 1.08, bank: 24 };
 // A body rising by more than CLIMB.rise in CLIMB.ms with hardly any way over the ground (CLIMB.slope of the rise) flies:
-// a stair or a rampart is walked, a ladder is known, a vault gives 1.9 m, a blast is told by game.mjs (pushedAt).
-const CLIMB = { ms: 3000, rise: 5, slope: 0.6 };
+// a stair or a rampart is walked, a vault gives 1.9 m, a blast is told by game.mjs (pushedAt), and a ladder is climbed at
+// 3.4 m/s at most (player.js), slower than this: one the server does not know (ladders.js is a file) puts nobody back.
+const CLIMB = { ms: 1300, rise: 5, slope: 0.6 };
 // The page reports the landings above 3 m (FALL in combat.mjs) and so its own damage: a free fall of FELL.min metres the
 // server saw end on dry ground must come with a report of a like height.
 const FELL = { min: 6, g: 21, share: 0.6, waitMs: 1500 };
@@ -15,6 +16,14 @@ export function movement(p, next, world, now, cap, car, pace = Infinity) {
   const reason = judge(p, next, world, now, cap, car, pace);
   if (reason) p.dac.drop = null;   // put back in mid-air: that flight is over
   return reason;
+}
+// Where the page's model and the server's outline of a house differ, an honest player meets the same wall again and
+// again: every house gives its points once in a session. Who walks through walls goes through many houses
+export function repeated(p, reason) {
+  const a = p.dac;
+  if (reason !== 'wall' || !a.wall) return false;
+  if (a.walls.has(a.wall)) return true;
+  a.walls.add(a.wall); return false;
 }
 // the page reported a landing from h metres
 export function fell(p, h, now) {
@@ -67,13 +76,19 @@ function judge(p, next, world, now, cap, car, pace) {
   if (walking && dist > stride) return 'speed';
   if (first ? Math.abs(next.y - floor - 1.7) > 5 : rise > lift || rise < -drop) return 'height';
   if (gain > accel) return 'acceleration';
-  // Test at torso level. Skip the initial spawn search, doors, roof travel and the
-  // transition into a car. A player already intersecting a solid can walk out.
+  // A wall stands both at the torso and at the shins: a body climbing in at a window (vaultTry in player.js) has the
+  // lintel at its chest and the opening at its feet, one on a stair the edge of a slab at one of them. A canopy on posts
+  // (base) is open below. Skip the initial spawn search, doors, roof travel and the transition into a car. A player
+  // already intersecting a solid can walk out.
   if (!first && !p.free && dist > 0.02 && world.buildingAt) {
     const solid = f => {
-      const x = p.x + (next.x - p.x) * f, z = p.z + (next.z - p.z) * f;
-      const y = p.y + rise * f - 0.45, b = world.buildingAt(x, z, y);
-      return b && y < (b.y ?? b.wh?.top ?? world.ground(x, z) + b.top - 0.5);
+      const x = p.x + (next.x - p.x) * f, z = p.z + (next.z - p.z) * f, eye = p.eye + (next.eye - p.eye) * f;
+      const y = p.y + rise * f, at = h => {
+        const b = world.buildingAt(x, z, h);
+        return b && !(b.base > 0) && h < (b.y ?? b.wh?.top ?? world.ground(x, z) + b.top - 0.5) ? b.ring || b : null;
+      };
+      const b = at(y - 0.45);
+      return b && at(y - eye + 0.35) ? a.wall = b : null;
     };
     if (!solid(0)) {
       const steps = Math.ceil(dist / 0.25);

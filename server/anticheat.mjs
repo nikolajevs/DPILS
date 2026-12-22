@@ -5,7 +5,7 @@ export function monitor(p) {
   const last = new Map();
   let decayAt = 0;
   const a = {
-    ...replay(p), score: 0, events: [], stats: [], seen: new Map(), los: new Map(), silent: [], pushedAt: -Infinity,
+    ...replay(p), score: 0, events: [], stats: [], seen: new Map(), los: new Map(), silent: [], pushedAt: -Infinity, walls: new Set(), wall: null,
     reset() {
       a.incident = null; a.spawn = true; a.move = null; a.speed = 0; a.air = a.ads = false;
       a.weapon = a.target = null; a.hitAt = -Infinity; a.stats = []; a.looks = []; a.drop = a.fall = a.fallSaid = null; a.seen.clear(); a.los.clear();

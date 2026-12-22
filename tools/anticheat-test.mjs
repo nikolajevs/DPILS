@@ -149,8 +149,9 @@ for (const [pace, honest] of [[11, true], [17, false]]) field(enter => {
 });
 // up a wall with no ladder; up a ladder, thrown by a blast and up a stair
 const up = (a, v, along = 0) => { for (let i = 0; i < 60 && a.at.y < 12; i++) { now += 50; a.state({ y: a.at.y + v * 0.05, x: a.at.x + along * 0.05 }); } };
-field(enter => { const a = enter('fly', 0, 0); up(a, 4); assert.ok(a.reasons().includes('climb')); assert.ok(a.p.y < 7.5); });
+field(enter => { const a = enter('fly', 0, 0); up(a, 6); assert.ok(a.reasons().includes('climb')); assert.ok(a.p.y < 7.5); });
 field(enter => { const a = enter('ladder', 500, 500.5); up(a, 3.4); assert.deepEqual(a.reasons(), []); assert.ok(a.p.y > 11); });
+field(enter => { const a = enter('unknown ladder', 0, 0); up(a, 3.4); assert.deepEqual(a.reasons(), []); });
 field(enter => { const a = enter('stair', 0, 0); up(a, 6, 9); assert.deepEqual(a.reasons(), []); assert.ok(a.p.y > 11); });
 field(enter => { const a = enter('blast', 0, 0); a.p.dac.pushedAt = now; up(a, 9); assert.deepEqual(a.reasons(), []); });
 // a fall of eleven metres (under the deadly height): reported, kept quiet, understated, into the river, down a slope at a run
@@ -218,6 +219,17 @@ field((enter, g) => {
   a.send({ t: 'shoot', w: 0, aim: d.map(x => x / l) }); now += 200; g.stepBullets();
   assert.equal(b.out.filter(m => m.t === 'hurt').at(-1).dx, 7);
 });
+// a wall is a wall at the chest and at the shins: in at a window over its sill, under a canopy on posts, and through
+const inside = (x, z) => x > 5 && x < 9 && Math.abs(z) < 4;
+const room = { ring: [], top: 6, wh: { top: 6 } }, canopy = { ring: [], top: 3, base: 2.75 };
+const street = { ...open, buildingAt: (x, z, y = 1) => (inside(x, z) ? (x < 5.4 && y > 1.2 && y < 2.6 ? null : room) : inside(x + 20, z) ? canopy : null) };
+field(enter => { const a = enter('window', 0, 0); for (let x = 0; x < 5.3; x += 0.4) { now += 50; a.state({ x, y: 1.7 + Math.min(1.3, Math.max(0, x - 3)) }); } assert.deepEqual(a.reasons(), []); }, street);
+field(enter => { const a = enter('canopy', -20, 0); for (let i = 0; i < 40; i++) { now += 50; a.state({ x: a.at.x + 0.5 }); if (a.at.x > -10) break; } assert.deepEqual(a.reasons(), []); }, street);
+field(enter => {
+  const a = enter('through', 3, 0);
+  for (let i = 0; i < 5; i++) { now += 5000; a.state({ x: 4.8 }); now += 100; a.state({ x: 6 }); assert.equal(a.p.x, 4.8); }
+  assert.deepEqual(a.reasons(), ['wall']);   // held every time, the points once a house
+}, street);
 const visitor = (remoteAddress, forwarded) => addressOf({ socket: { remoteAddress }, headers: { 'x-forwarded-for': forwarded } });
 assert.equal(visitor('127.0.0.1', '1.2.3.4, 5.6.7.8'), '5.6.7.8');
 assert.equal(visitor('::ffff:127.0.0.1'), '::ffff:127.0.0.1');
