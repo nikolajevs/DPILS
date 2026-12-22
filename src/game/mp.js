@@ -17,7 +17,7 @@ import { SET, crossLook, keyName, onChange, rgba, save } from './settings.js';
 import { firstGames } from './help.js';
 import { requireAccount } from '../ui/auth.js';
 import { gameUrl, noteServer, serverPick, serverUrl } from './server.js';
-import { addNade, dudNade, addZone, endZone, douseFire, burnBodies, quench, fireNow, blastGlow, boomNade, clearBlasts, clearNades, nadeSamples, tickNades, onNadeBounce, setNadeBodies, syncNade, liveNades, liveZones, smokeCores, smokeHides, NADE_THROW, showNadePreview, hideNadePreview } from './nades.js';
+import { addNade, dudNade, addZone, endZone, douseFire, burnBodies, quench, fireNow, blastGlow, boomNade, clearBlasts, clearNades, nadeSamples, tickNades, onNadeBounce, setNadeBodies, syncNade, liveNades, liveZones, smokeCores, smokeHides, NADE_THROW, showNadePreview, hideNadePreview, nadeStart } from './nades.js';
 import { pickupName, SLOT_SVG, itemName, bindInv, setItems, clearItems, itemBack, itemTook, tickItems, renderInv, invTick, closeInv, toggleInv, addBag, setBags, bagEnd, itemsLine } from './inventory.js';
 import { cargoDrop, cargoLand, cargoTook, cargoEnd, cargoSelf, cargoTick, cargoMap, cargoClock, cargoSample, clearCargo } from './cargo.js';
 import { setHoly, clearHoly, holyBell, holyWin, holyTick, holyMap, holyMe, holySpeedMul, holyState, holyAudio, holyEnlist, holyEnlisted, holySample } from './holy.js';
@@ -1048,7 +1048,7 @@ function glAimTick() {
   if (!on) { if (glArc) { glArc = false; hideNadePreview(); el('nadeUi').hidden = true; } return; }
   const d = aim(P.yaw + punch.y, P.pitch + punch.p);
   if (vm && vm.has(MP.weapon)) vm.muzzle(NADE_FROM); else ownFlash().group.getWorldPosition(NADE_FROM);
-  const r = showNadePreview([P.x + d[0] * MUZZLE, P.y + d[1] * MUZZLE, P.z + d[2] * MUZZLE], [d[0] * GL.speed, d[1] * GL.speed, d[2] * GL.speed], 0.5, NADE_FROM, 'gl');
+  const r = showNadePreview(nadeStart([P.x, P.y, P.z], [P.x + d[0] * MUZZLE, P.y + d[1] * MUZZLE, P.z + d[2] * MUZZLE]), [d[0] * GL.speed, d[1] * GL.speed, d[2] * GL.speed], 0.5, NADE_FROM, 'gl');
   if (!glArc) { const u = el('nadeUi'); u.hidden = false; u.dataset.full = '0'; u.dataset.kind = 'gl'; nadeGauge(0); el('nadeHint').textContent = 'РГ-6: ЛКМ — огонь · граната взводится через ' + GL.arm + ' м · отпустить ПКМ — убрать дугу'; }
   glArc = true;
   const m = r.hit ? String(Math.round(r.dist)) : '—'; if (el('nadeDist').textContent !== m) el('nadeDist').textContent = m;
@@ -1064,7 +1064,7 @@ function nadeAimTick(now) {
   const pw = MP.nadePose ? MP.nadePose.pw : NAIM.charging ? NAIM.power : 0, d = aim(), sp = NADE_THROW.min + (NADE_THROW.max - NADE_THROW.min) * pw;
   // the arc is drawn out of the grenade in hand (it sweeps into the true flight within a couple of metres)
   if (vm && vm.canNade) vm.nadeAt(NADE_FROM); else nadeBall.getWorldPosition(NADE_FROM);
-  const r = showNadePreview([P.x + d[0] * 0.6, P.y - 0.2 + d[1] * 0.6, P.z + d[2] * 0.6], [d[0] * sp, d[1] * sp + NADE_THROW.loft * sp, d[2] * sp], pw, NADE_FROM, NAIM.kind || 'nade');
+  const r = showNadePreview(nadeStart([P.x, P.y - 0.2, P.z], [P.x + d[0] * 0.6, P.y - 0.2 + d[1] * 0.6, P.z + d[2] * 0.6]), [d[0] * sp, d[1] * sp + NADE_THROW.loft * sp, d[2] * sp], pw, NADE_FROM, NAIM.kind || 'nade');   // as the server starts it: off a fence in the way
   nadeGauge(pw); el('nadeUi').dataset.full = NAIM.full ? '1' : '0';
   const m = String(Math.round(r.dist)); if (el('nadeDist').textContent !== m) el('nadeDist').textContent = m;
 }
@@ -1539,7 +1539,7 @@ onNadeBounce((p, b) => {
   const d = Math.hypot(p[0] - P.x, p[2] - P.z); if (d > 50) return;
   const s = spot(p[0], p[1], p[2]), vol = Math.min(1, b.sp / 12) * (1 - d / 50);
   if (b.kind === 'water') { try { splashSound(ac(), actx.master, Math.min(1, b.sp / 14) * (1 - d / 50), d, s.pan); } catch (e) {} return; }   // the plunge: always synthesised
-  let real = false; try { real = nadeBounce(ac(), actx.master, b.kind, vol, d, s.pan); } catch (e) {}
+  let real = false; try { real = nadeBounce(ac(), actx.master, b.kind, vol, d, s.pan, b.mat); } catch (e) {}
   if (!real) tone(1100, 650, 0.05, 0.16 * vol, 'triangle');
 });
 // the ring of a spent case touching down: the impact speed sets the volume, the distance dulls it; a burst of cases

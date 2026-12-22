@@ -21,6 +21,11 @@
       profiled sheet, boards and slats are punched at their cost of the budget, the shotgun dies at the sheet; mesh
       passes; a look (sightPath) stops at the sheet and the boards, not at slats or mesh; a target behind the sheet
       takes the punched damage, behind a brick wall nothing.
+   2f''. The grenades and the fences: thrown at brick it bounces back (the touch is the fence's, of brick), a lob
+      clears a 2 m fence, the wire mesh gives (a weaker spring), a hedge catches it at its leaves, a rolling one stays
+      on its side, the top of a wall holds it and the thin edge of a sheet tips it off, a pier throws it back, the
+      launcher's round strikes at the face, a throw from against the fence starts off it (in the game too: it goes
+      off on the thrower's side), the wire of a dog park; a bullet and a look pass a hedge.
    2g. The grenade bounces about the normal of the outline edge it crossed (a 45° bastion face), not the world axes.
    2h. The blast judges two rays, chest and head: one hidden is half the blow, both hidden is a bunker.
    2i. The drag: v(s) = v0·e^(−k·s), damage as v²/v0², the longer flight time, one formula for server, page and bots.
@@ -1092,6 +1097,76 @@ console.log('fences (fence-shots.mjs in shotPath and sightPath):');
   ok(s.h && s.h.dmg === want && want < dmgAt(0, 20 - MUZZLE), `behind the sheet the target takes the punched damage (${want})`, JSON.stringify(s.h));
   const b = game('brick');
   ok(!b.h && near(b.len, 10 * Math.hypot(0.6, 20) / 20 - MUZZLE, 0.06), 'behind the brick wall: no hit, the tracer ends at the wall face', String(b.len));
+}
+
+/* ---------- 2f''. the grenades and the fences: every fence throws them back, by what it is ---------- */
+console.log('grenades and fences (fence-shots.mjs nade in stepNade):');
+{
+  // a fence of the city across the throw at z −10 (x −3…3) on flat ground; the hedges, the walls, the dog parks by their own data
+  const decd = a => a;
+  const phys = data => makePhysics(() => null, () => 0, null, fenceIndex({ lines: [], dec: decd, ...data }, () => 0));
+  const city = (kind, h = 2, pier = null, plinth = null) => phys({ YARDS: { city: [[kind, h, [-3, -10, 3, -10], '#888888', pier, plinth]] } });
+  // flies the steps: the touches it reported, the farthest north it got
+  const fly = (P, p, v, steps = 60, o = {}) => {
+    const n = { p: p.slice(), v: v.slice(), ...o }, ev = []; let minZ = Infinity;
+    for (let i = 0; i < steps; i++) { P.stepNade(n, NADE_STEP, o.g || NADE.g); if (n.bounce) ev.push(n.bounce); minZ = Math.min(minZ, n.p[2]); if (o.impact && n.touch) break; }
+    return { n, ev, minZ };
+  };
+  const face = -10 + 0.02 + NADE.r;   // where the centre stops at an infill drawn as a plane
+  const brick = city('brick');
+  let f = fly(brick, [0, 1.2, -5], [0, 1, -14]);
+  ok(f.minZ > face - 0.01 && f.n.p[2] > -9.5, 'a grenade thrown at a brick fence does not pass: it bounces back', `${f.minZ} ${f.n.p}`);
+  const fb = f.ev.find(b => b.kind === 'fence');
+  ok(fb && fb.mat === 'brick' && fb.sp > 10, "the touch is the fence's, of brick", JSON.stringify(f.ev));
+  f = fly(brick, [0, 1.5, 0], [0, 11, -10], 90);
+  ok(f.n.p[2] < -10.5 && !f.ev.some(b => b.kind === 'fence'), 'a lob over the 2 m fence lands beyond it', `${f.n.p}`);
+  const back = P => { const n = { p: [0, 1.2, -8], v: [0, 0, -12] }; for (let i = 0; i < 8; i++) P.stepNade(n, NADE_STEP, NADE.g); return n.v[2]; };
+  const vb = back(brick), vm = back(city('chain'));
+  ok(vb > 3 && vm > 0 && vm < vb * 0.5, `the wire mesh gives: back at ${vm.toFixed(2)} m/s, off brick at ${vb.toFixed(2)}`);
+  f = fly(city('chain'), [0, 1.2, -8], [0, 0, -12], 10);
+  ok(f.ev.some(b => b.kind === 'fence' && b.mat === 'mesh') && f.minZ > -10, 'it rattles the wire and does not pass it', JSON.stringify(f.ev));
+  const hedge = phys({ YARDS: { hedges: [['clip', 1.5, [-3, -10, 3, -10], 1.0]] } });
+  f = fly(hedge, [0, 1.0, -7], [0, 0, -12], 60);
+  ok(f.minZ > -10 + 0.5 + NADE.r - 0.02 && f.n.p[2] < -8.5 && near(f.n.p[1], 0.12, 0.05), 'a hedge catches it at the leaves: it drops at the face', `${f.minZ} ${f.n.p}`);
+  ok(f.ev.some(b => b.kind === 'fence' && b.mat === 'hedge'), 'with the rustle of the leaves', JSON.stringify(f.ev));
+  f = fly(brick, [0, 0.12, -8], [0, 0, -6], 150);
+  ok(f.minZ > face - 0.01 && f.n.p[2] < -6, 'a grenade rolling into the fence stays on its side', `${f.minZ} ${f.n.p}`);
+  const wall = phys({ lines: [[12, '', [-3, -10, 3, -10], 0]] });
+  f = fly(wall, [0.5, 4, -10], [0, -1, 0], 90);
+  ok(near(f.n.p[1], 2 + NADE.r, 0.02) && near(f.n.p[2], -10, 0.05) && f.n.rest && f.n.on === 'roof', 'dropped onto the top of a 2 m wall it lies there', `${f.n.p} ${f.n.on} ${f.n.rest}`);
+  f = fly(city('sheet'), [0.5, 4, -9.995], [0, -1, 0], 90);
+  ok(f.n.p[1] < 0.2 && f.n.p[2] > -9.9, 'dropped onto the thin edge of a sheet fence it is tipped off to the side it came down on', `${f.n.p}`);
+  f = fly(city('chain', 2, ['brick', '#a05a3c']), [0.05, 1.2, -8], [0, 0, -12], 12);
+  ok(f.ev.some(b => b.kind === 'fence' && b.mat === 'brick') && f.minZ > -10 + 0.19, 'a brick pier in a mesh fence throws it back at its face', JSON.stringify(f.ev));
+  f = fly(city('sheet'), [0, 1.2, 0], [0, 0, -GL.speed], 30, { g: GL.g, drag: GL.drag, impact: true });
+  ok(f.n.touch && near(f.n.p[2], face, 0.02), "the launcher's round strikes at the face of the sheet", `${f.n.p}`);
+  const st = city('sheet').nadeStart([0, 1.5, -9.65], [0, 1.5, -10.25]);
+  ok(near(st[2], face, 0.01), 'a throw from against the fence starts off its face, not beyond it', `${st}`);
+  const dogs = phys({ PARKS: { areas: [[0, 'dog_park', [-3, -10, 3, -10, 3, -14, -3, -14, -3, -10]]], fences: [] } });
+  f = fly(dogs, [0, 0.12, -7], [0, 0, -6], 120);
+  ok(f.n.p[2] > -10, 'the wire of a dog park stops a rolling grenade', `${f.n.p}`);
+  f = fly(dogs, [0, 1.5, -6], [0, 8, -5], 60);
+  ok(f.n.p[2] < -10.2, 'and a throw clears its 1.2 m', `${f.n.p}`);
+  const sp = hedge.shotPath([0, 1.2, 0], [0, 0, -1], 160, 560, 0.0012, 0.45);
+  ok(sp.dist === 160 && !sp.walls.length && hedge.sightPath([0, 1.2, 0], [0, 0, -1], 160) === 160, 'a bullet and a look pass the hedge');
+}
+{
+  // the game: a grenade thrown from against a sheet fence bounces back off it and goes off on the thrower's side
+  const decd = a => a;
+  const phys = makePhysics(() => null, () => 0, null, fenceIndex({ YARDS: { city: [['sheet', 2, [-3, -10, 3, -10], '#888888', null, null]] }, lines: [], dec: decd }, () => 0));
+  let clock = 1e6;
+  const g = createGame({ world: { ...phys, ground: () => 0, buildingAt: () => null, walkable: () => true }, area: { cx: 0, cz: 0 }, now: () => clock, name: 'fence-nade' });
+  const A = seat(g, conn());
+  msg(A, { t: 'join', name: 'Гранатомётчик', x: 0, z: -9.6, yaw: 0 });
+  clock += 3000;
+  msg(A, { t: 'state', x: 0, y: 1.7, z: -9.6, yaw: 0, pitch: 0 });
+  msg(A, { t: 'throw', dx: 0, dy: 0.1, dz: -1, sp: NADE.maxSpeed });
+  const thrown = A.last('nade');
+  let maxZ = -Infinity, minZ = Infinity; const end = clock + NADE.fuseMs + 200;
+  while (clock < end) { clock += 1000 / 30; g.stepNades(); for (const n of g.nades.values()) { minZ = Math.min(minZ, n.p[2]); maxZ = Math.max(maxZ, n.p[2]); } }
+  const boom = A.last('boom');
+  ok(thrown && thrown.p[2] > -10 && minZ > -10 && boom && boom.z > -10, 'thrown from against a sheet fence: it starts on this side, bounces back and goes off there', `${thrown && thrown.p} ${minZ} ${boom && boom.z}`);
+  g.stop();
 }
 
 /* ---------- 2g. the grenade bounces about the crossed edge's normal, not the world axes ---------- */

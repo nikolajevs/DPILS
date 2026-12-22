@@ -833,13 +833,14 @@ export function createGame(opts) {
     }
   }
   // the launcher's round (GL): out of the barrel along the aim the client sent (its spread already in it), at the
-  // round's speed, no loft. It starts MUZZLE along the aim, or at the wall that stands nearer (then it strikes at once,
-  // unarmed: a dud). The 'nade' message is its shot too: the page draws the round, the flash and the thump from it.
+  // round's speed, no loft. It starts MUZZLE along the aim, or at the wall or the fence that stands nearer (then it
+  // strikes at once, unarmed: a dud). The 'nade' message is its shot too: the page draws the round, the flash and the
+  // thump from it.
   function launch(p, ray, t0) {
     if (!Array.isArray(ray)) return;
     const d = [num(ray[0], 1), num(ray[1], 1), num(ray[2], 1)], l = Math.hypot(...d); if (l < 0.5) return; d.forEach((x, i) => d[i] = x / l);
     const eye = [p.x, p.y, p.z], wall = world.freePath(eye, d, MUZZLE + 0.3), mz = Math.max(0, Math.min(MUZZLE, wall - 0.15)), id = nextNade++;
-    const o = [eye[0] + d[0] * mz, eye[1] + d[1] * mz, eye[2] + d[2] * mz];
+    const m = [eye[0] + d[0] * mz, eye[1] + d[1] * mz, eye[2] + d[2] * mz], o = world.nadeStart ? world.nadeStart(eye, m) : m;
     const n = { id, by: p.id, kind: 'gl', p: o, o: o.slice(), v: d.map(x => x * GL.speed), t: t0 + GL.maxMs, simT: t0, g: GL.g, drag: GL.drag, impact: true };
     nades.set(id, n); all({ t: 'nade', id, by: p.id, kind: 'gl', p: n.p, v: n.v, fuse: GL.maxMs });
   }
@@ -850,7 +851,8 @@ export function createGame(opts) {
     p[field]--; spendIssued(p, kind); p.lastNade = t0; refill(p, kind); invMsg(p);   // a stored grenade takes the thrown one's place on the belt
     sp = Math.max(NADE.minSpeed, Math.min(NADE.maxSpeed, sp)); const id = nextNade++;   // the charged throw: the client sends the speed it gathered holding the mouse
     const fuse = kind === 'smoke' ? SMOKE.fuseMs : kind === 'napalm' ? NAPALM.fuseMs : NADE.fuseMs;
-    const n = { id, by: p.id, kind, p: [p.x + u[0] * 0.6, p.y - 0.2 + u[1] * 0.6, p.z + u[2] * 0.6], v: [u[0] * sp, u[1] * sp + NADE.loft * sp, u[2] * sp], t: t0 + fuse, simT: t0 };
+    const h = [p.x, p.y - 0.2, p.z], s0 = [h[0] + u[0] * 0.6, h[1] + u[1] * 0.6, h[2] + u[2] * 0.6];   // 0.6 m out of the hand, or off the fence it is thrown from against
+    const n = { id, by: p.id, kind, p: world.nadeStart ? world.nadeStart(h, s0) : s0, v: [u[0] * sp, u[1] * sp + NADE.loft * sp, u[2] * sp], t: t0 + fuse, simT: t0 };
     nades.set(id, n); all({ t: 'nade', id, by: p.id, kind, p: n.p, v: n.v, fuse });
   }
   // the end of a round: the table of the round goes to everybody, ten seconds later the scores are cleared and the next round starts

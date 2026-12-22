@@ -1,7 +1,8 @@
 /* The physics of the shots and the grenades, for the server and for the training game in the page: the same rules over
    the functions the caller brings, which house stands at a point (with its height in .top), how high the ground is and,
    optionally, water(x, z): the surface of a river or a pond at the point, or null on dry land (the grenade plunges in),
-   and fences: the fences of the city (src/world/fence-shots.mjs fenceIndex), which the shots and the looks cross. */
+   and fences: the fences of the city (src/world/fence-shots.mjs fenceIndex), which the shots and the looks cross and
+   the grenades bounce off. */
 import { NADE, bulletDrop, segToSegment } from './combat.mjs';
 import { pip } from '../src/buildings/warehouses.mjs';
 export function makePhysics(buildingAt, ground, water = null, fences = null) {
@@ -109,9 +110,11 @@ export function makePhysics(buildingAt, ground, water = null, fences = null) {
      Slower than NADE.rest into the surface it rolls: down a slope (5/7 of gravity along it, a solid ball) and slowed by
      NADE.roll, so it stops on gentle ground and runs down a rampart. In the water it plunges in, sinks and lies on the
      bottom (n.wet; n.ws the surface).
-     A real touch sets n.bounce = { sp, kind } (the impact speed and 'ground' | 'roof' | 'wall' | 'body' | 'water') for the
-     page to clink and splash; n.touch tells any contact in the step (the aim arc marks its first), n.on what it rolls on
-     ('ground' | 'roof' | null) and n.rest that it lies still.
+     A fence (fences.nade: the first the sub-step meets) is touched before the houses: a solid one as a wall, a wire mesh
+     and a hedge by their own spring and grip (FENCE_TOUCH); the top of a wall, a pier or a hedge holds it as a roof.
+     A real touch sets n.bounce = { sp, kind } (the impact speed and 'ground' | 'roof' | 'wall' | 'fence' | 'body' |
+     'water'; a fence adds mat, what it is made of) for the page to clink and splash; n.touch tells any contact in the
+     step (the aim arc marks its first), n.on what it rolls on ('ground' | 'roof' | null) and n.rest that it lies still.
      bodies, when given, are the living players the grenade can bounce off: { x, y, z, eye } (y at the eyes), each a
      capsule from the feet to the crown. The caller leaves the thrower out — one's own body does not stop one's own
      grenade. The bounce is physical only: no damage, no push; the server reports it ('nbounce') so the page can resync
@@ -157,6 +160,10 @@ export function makePhysics(buildingAt, ground, water = null, fences = null) {
     v[0] = tx + rn * nx; v[1] = ty + rn * ny; v[2] = tz + rn * nz;
     return sp;
   }
+  // how a fence takes a grenade by its g (fence-shots.mjs nadeOf): e the spring, keep the share of the slide along it left
+  // after the touch — a solid one as a wall; a wire mesh gives (a weak spring, the slide caught in the wire); the leaves
+  // of a hedge catch it (next to no spring, the slide all but stopped)
+  const FENCE_TOUCH = [{ e: NADE.wallBounce, keep: 1 }, { e: NADE.mesh.bounce, keep: NADE.mesh.keep }, { e: NADE.hedge.bounce, keep: NADE.hedge.keep }];
   function subStep(n, h, g, bodies) {
     const [px, py, pz] = n.p, v = n.v;
     n.bounce = null;
@@ -172,6 +179,21 @@ export function makePhysics(buildingAt, ground, water = null, fences = null) {
     { const sp = Math.hypot(v[0], v[1], v[2]), f = 1 / (1 + (n.drag ?? NADE.drag) * sp * h); v[0] *= f; v[1] *= f; v[2] *= f; }   // the air, stepped implicitly
     v[1] -= g * h;
     let x = px + v[0] * h, y = py + v[1] * h, z = pz + v[2] * h, on = null;
+    const c = fences && fences.nade ? fences.nade(px, py, pz, x, y, z, NADE.r) : null;
+    if (c) {   // a fence: the grenade stands where it touched, about the face, the edge or the top it met
+      x = c.x; y = c.y; z = c.z;
+      const T = FENCE_TOUCH[c.g] || FENCE_TOUCH[0], sp = touch(n, c.nx, c.ny, c.nz, T.e, h);
+      if (sp) {
+        n.touch = true;
+        if (T.keep < 1) {   // the wire, the leaves: the slide along it caught
+          const vn = v[0] * c.nx + v[1] * c.ny + v[2] * c.nz, k = T.keep;
+          v[0] = (v[0] - vn * c.nx) * k + vn * c.nx; v[1] = (v[1] - vn * c.ny) * k + vn * c.ny; v[2] = (v[2] - vn * c.nz) * k + vn * c.nz;
+          n.s[0] *= k; n.s[1] *= k; n.s[2] *= k;
+        }
+        if (sp > 1.2) n.bounce = { sp, kind: 'fence', mat: c.mat };
+      }
+      if (c.top) on = 'roof';   // on the top of a wall, a pier, a hedge: rolls and lies there as on a roof
+    }
     const b = buildingAt(x, z, y), gr = ground(x, z, y);
     if (b) {
       const top = b.y != null ? b.y : gr + (b.top || 12);   // a thing in a hall or a home, the slab of a storey: its own top
@@ -232,7 +254,10 @@ export function makePhysics(buildingAt, ground, water = null, fences = null) {
     }
     n.p = [x, y, z]; n.on = on; n.rest = !!on && !v[0] && !v[1] && !v[2];
   }
+  // where a grenade sent from o (the hand, the eye) to e (where it leaves it: the throw's start, the muzzle) first meets a
+  // fence: there, just off it, else e — a throw from against a fence bounces back off it, not through it
+  const nadeStart = (o, e) => { const c = fences && fences.nade ? fences.nade(o[0], o[1], o[2], e[0], e[1], e[2], NADE.r) : null; return c ? [c.x, c.y, c.z] : e; };
   // where a person can stand: no house, not in the river, a pond or a moat (the ground more than two metres under the square)
   const walkable = (x, z) => !buildingAt(x, z) && ground(x, z) > -2;   // a standing body: open canopies and passages are walkable
-  return { freePath, shotPath, sightPath, stepNade, walkable };
+  return { freePath, shotPath, sightPath, stepNade, nadeStart, walkable };
 }

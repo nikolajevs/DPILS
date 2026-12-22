@@ -102,7 +102,8 @@ export const FALL = { safe: 3, k: 8, g: 21, maxH: 80 };
 // sinks no faster than `sink` m/s (`lift`: the share of its weight the water carries) and lies `depth` metres under
 // the surface; a frag that goes off there throws a column of water and no fragments (game.mjs explode).
 export const NADE = { count: 2, speed: 15, minSpeed: 6, maxSpeed: 24, loft: 0.17, g: 18, fuseMs: 2500, radius: 8, dmg: 100, cooldownMs: 900, self: 0.5, push: 15, pushUp: 3, r: 0.1, hitR: 0.25, bodyR: 0.3,
-  drag: 0.0025, sub: 0.2, bounce: 0.42, wallBounce: 0.4, mu: 0.45, scuff: 0.8, rest: 2, roll: 2.5, rollK: 1.2, water: { keep: 0.3, sink: 2.2, lift: 0.34, depth: 1.2 } };
+  drag: 0.0025, sub: 0.2, bounce: 0.42, wallBounce: 0.4, mu: 0.45, scuff: 0.8, rest: 2, roll: 2.5, rollK: 1.2, water: { keep: 0.3, sink: 2.2, lift: 0.34, depth: 1.2 },
+  mesh: { bounce: 0.15, keep: 0.6 }, hedge: { bounce: 0.05, keep: 0.25 } };   // a wire mesh gives, the leaves of a hedge catch (server/physics.mjs FENCE_TOUCH)
 export const NADE_STEP = 1 / 30;   // the step of the flight (s): the server, the page's copy and the aim arc all fly by it, so they fly alike
 /* The round of the hand grenade launcher (WEAPONS[8], the RG-6): a 40 mm grenade fired along the aim at `speed` m/s with
    no loft, falling with real gravity `g` and braked by the air (`drag`·v², the grenade's own law, NADE.drag being the
