@@ -75,6 +75,13 @@ cd .. && node tools/parking.js citydata.js parking.js osm-parking/*.osm
 node tools/yards.js citydata.js yards.js --relation 5464161 osm-parking/*.osm
 ```
 
+Заборы промзон и заборы и стены остального города ([city-districts.md](city-districts.md#заборы-и-стены-города)) берутся из всех 42 квадратов, сначала промзоны, потом город: город пропускает то, что уже взяли промзоны.
+```bash
+node tools/yards.js citydata.js yards.js --industry osm-parking/*.osm
+node tools/yards.js citydata.js yards.js --city osm-parking/*.osm
+```
+Вид забора по фото — таблица [tools/fence-photos.js](../tools/fence-photos.js) (номер линии OSM → вид, высота, цвет, столбы, цоколь; номер кадра Mapillary в комментарии). Новый забор с фото добавляется туда строкой, потом обе команды запускаются заново.
+
 ## Как обновить междугородние автобусы `intercity.js`
 
 Скачать и распаковать GTFS ATD ([atd.lv](https://www.atd.lv/sites/default/files/GTFS/gtfs-latvia-lv.zip) или копию [Mobility Database](https://storage.googleapis.com/storage/v1/b/mdb-latest/o/lv-riga-valsts-sia-autotransporta-direkcija-atd-gtfs-992.zip?alt=media)), затем:
