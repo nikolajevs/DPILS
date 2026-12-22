@@ -7,14 +7,15 @@ class SegGrid {
     for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const k = (i + 2000) * 4096 + (j + 2000); let l = this.m.get(k); if (!l) this.m.set(k, l = []); l.push(id); }
   }
   near(x, z, r, fn) {
-    const c = this.cell, s = this.s;
+    const c = this.cell, s = this.s, r2 = r * r * (1 + 1e-9);   // r2: a segment farther than this is left out before its exact distance is taken
     const i0 = Math.floor((x - r) / c), i1 = Math.floor((x + r) / c), j0 = Math.floor((z - r) / c), j1 = Math.floor((z + r) / c);
     for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
       const l = this.m.get((i + 2000) * 4096 + (j + 2000)); if (!l) continue;
       for (let q = 0; q < l.length; q++) {
         const o = l[q] * 6, x1 = s[o], z1 = s[o + 1], dx = s[o + 2] - x1, dz = s[o + 3] - z1, l2 = dx * dx + dz * dz;
         let t = l2 ? ((x - x1) * dx + (z - z1) * dz) / l2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t;
-        const px = x1 + t * dx, pz = z1 + t * dz, d = Math.hypot(x - px, z - pz);
+        const px = x1 + t * dx, pz = z1 + t * dz, ex = x - px, ez = z - pz; if (ex * ex + ez * ez > r2) continue;
+        const d = Math.hypot(ex, ez);
         if (d <= r) fn(l[q], d, px, pz);
       }
     }

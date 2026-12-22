@@ -35,7 +35,7 @@ import { splitBigMeshes } from './render/chunks.js';
 import { GFX, QUALITY, TIMES, applyGfx, dayInfo, gfxState, relight, setCycle, setGfx, setQuality, setTime } from './render/lighting.js';
 import { P } from './game/player.js';
 import './ui/places.mjs';
-import { TX, buildTransit, setClock } from './transit/transit.js';
+import { TX, buildTransit, setClock, startRoutes } from './transit/transit.js';
 import { LIDAR_STATS, buildTrees } from './world/trees.js';
 import { PSTAT } from './landmarks/parking.js';
 import { SER_STAT } from './buildings/series.js';
@@ -49,7 +49,7 @@ import './fortress/textures.js';
 import { fortPoint } from './fortress/ground-height.js';
 import './fortress/index.js';
 import { buildLamps } from './world/lamps.js';
-import { buildBuildings, finishBuildings } from './buildings/buildings.js';
+import { buildBuildings, finishBuildings, planHalls } from './buildings/buildings.js';
 import { LSTAT, buildLadders } from './buildings/ladders.js';
 import { buildLandmarks } from './landmarks/index.js';
 import { plantFlora } from './landmarks/flora.js';
@@ -77,7 +77,7 @@ import './world/tram-wires.js';
 import './world/overpass.js';
 import './world/bridge-vienibas.js';
 import { buildLines } from './world/streets.js';
-import { buildGround, groundDepth } from './world/ground.js';
+import { buildGround, groundDepth, startDepth, startGround } from './world/ground.js';
 import { buildShore } from './world/shore.js';
 import { makeMaterials } from './world/data.js';
 import './world/palette.js';
@@ -85,7 +85,9 @@ import './render/materials.js';
 import './render/textures.js';
 import { TERR, terrainH, terrainInit, walkLift } from './world/terrain.js';
 import { GPU, U, camera, renderer, scene } from './render/renderer.js';
+import { boundSphere } from './core/bounds.js';
 import { GB } from './core/geometry.js';
+import { closeHelpers, openHelpers } from './core/helpers.js';
 import { due, pause, rest } from './core/pause.js';
 import './core/util.js';
 import { $, C } from './core/env.js';
@@ -114,28 +116,34 @@ const step = (key, text, share = 1, reported = false) => {
     // the players and the guns of the game: their files come while the city is built (src/game/mp.js loadModels)
     let modelsF = 0, modelsStep = false;
     const models = loadModels(f => { modelsF = f; if (modelsStep) loading.part(f); });
-    await step('materials', 'Рисую фасады и крыши…'); await makeMaterials(); STATE.goldGB = new GB(false); await rest();
+    // the heights first: the helpers beside the page cut the ground to them (src/world/ground-jobs.js) while the page
+    // paints the textures and plans the houses, which do not stand on it
+    openHelpers();
+    await step('materials', 'Рисую фасады и крыши…'); await terrainInit(); await startGround();
+    await makeMaterials(); STATE.goldGB = new GB(false); await rest();
     setCycle(); await rest();
-    applyGfx(true);   // the level and the player's own choices (src/render/lighting.js): the city is compiled with its shadows
-    await terrainInit();
+    applyGfx(true); await rest();   // the level and the player's own choices (src/render/lighting.js): the city is compiled with its shadows
+    await planHalls();
     await step('ground', 'Заливаю Даугаву и озёра…'); await buildGround();
     await step('lines', 'Прокладываю улицы, тротуары и рельсы…'); await buildLines();
+    startRoutes();   // the routes of the buses and trams on the streets laid now, found beside the page (src/transit/transit.js)
     const N = C.b.length;
     for (let i = 0; i < N; i += 4000) { const j = Math.min(N, i + 4000); await step('houses', 'Строю дома: ' + j.toLocaleString('ru') + ' из ' + N.toLocaleString('ru') + '…', (j - i) / N); await buildBuildings(i, j); }
     await step('blocks', 'Собираю кварталы…'); finishBuildings();
     await step('landmarks', 'Строю Дом Единства, «Латголу», университет и школы…'); await buildLandmarks();
     await step('fortress', 'Насыпаю валы и копаю рвы крепости…'); await buildFortress();
     await buildShore();   // the Daugava shore: shoal, reeds, boulders and the fortress promenade (src/world/shore.js)
-    await groundDepth();   // the depth grids under the ground layers, now that all of them are drawn (src/world/ground.js)
+    startDepth();   // the depth grids under the ground layers, now that all of them are drawn: how deep, worked out beside the page (src/world/ground.js)
     await rest(); await buildLamps(); relight();
     await buildLadders();   // the fire ladders up to the roofs, once every wall, fence and lamp they must keep clear of stands
     await step('trees', 'Сажаю деревья…'); await buildTrees();
     await step('flora', 'Сажаю цветы в парках…'); await plantFlora();   // their files were asked for with the parks
     await step('transit', 'Выпускаю трамваи и автобусы на линии…'); await buildTransit();
+    await groundDepth(); closeHelpers();
     await step('split', 'Делю землю и улицы на участки…'); await splitBigMeshes(scene);   // the meshes over the whole city, cut into tiles that can be culled (src/render/chunks.js)
     if (TERR.on) {
       const ms = []; scene.traverse(o => { if (o.isMesh && o.frustumCulled && o.geometry) ms.push(o); });
-      for (const o of ms) { if (due()) await pause(); const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); if (g.boundingSphere && !g.userData.terrGrown) { g.boundingSphere.radius += TERRAIN_MARGIN; g.userData.terrGrown = true; } }
+      for (const o of ms) { if (due()) await pause(); const g = o.geometry; if (!g.boundingSphere) boundSphere(g); if (g.boundingSphere && !g.userData.terrGrown) { g.boundingSphere.radius += TERRAIN_MARGIN; g.userData.terrGrown = true; } }
     }
     await batchStatic(before);   // the still pieces of one material drawn by one call each (src/render/batch.js)
     // the players and the guns join the scene for the warm-up: the game starts with them ready (a minute at most for slow files)
