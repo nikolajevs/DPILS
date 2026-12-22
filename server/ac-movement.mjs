@@ -97,11 +97,11 @@ function judge(p, next, world, now, cap, car, pace) {
   }
   const feet = next.y - next.eye, path = walking ? prev.path + dist : 0;
   let rises = walking ? prev.rises : [];
-  if (car || now - a.pushedAt < 2500 || nearLadder(world, next)) rises = [];
+  if (car || now - a.pushedAt < 2500) rises = [];
   while (rises.length && now - rises[0].at > CLIMB.ms) rises.shift();
   for (const s of rises) {
     const up = feet - s.feet - Math.max(0, floor - s.floor);
-    if (up > CLIMB.rise && path - s.path < up * CLIMB.slope) return 'climb';
+    if (up > CLIMB.rise && path - s.path < up * CLIMB.slope && !nearLadder(world, next)) return 'climb';
   }
   if (!rises.length || now - rises.at(-1).at >= 100) rises.push({ at: now, feet, floor, path });
   // Bridge decks and stairs aren't fully represented in the terrain grid.
