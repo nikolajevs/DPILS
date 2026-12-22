@@ -104,7 +104,10 @@ function paintHud(phaseChanged) {
   // the registration window stays with the fighters only: once the registration is over, whoever did not sign up
   // (or has left the siege) no longer sees the panel — the dome and the altar on the minimap remain for everyone
   $('siegeHud').hidden = !(reg || S.mySide);
-  const sub = reg ? 'регистрация сторон · 1812' : prep ? 'подготовка · купол поднят' : 'штурм крепости · алтарь в саду';
+  // a side is taken: the choice is made, so the panel shrinks and leaves the middle for the minimap's side (style.css,
+  // .signed); an application withdrawn brings the full panel back
+  $('siegeHud').classList.toggle('signed', !!S.mySide);
+  const sub = !S.mySide ? 'регистрация сторон · 1812' : reg ? 'до телепорта' : prep ? 'оружие на замке' : S.mySide === 'a' ? 'удержите алтарь' : 'защитите алтарь';
   const subEl = $('siegeSub'); if (subEl.textContent !== sub) subEl.textContent = sub;
   const ba = $('siegeJoinA'), bd = $('siegeJoinD');
   ba.disabled = !reg || ba.classList.contains('wait'); bd.disabled = !reg || bd.classList.contains('wait');   // the entrance wakes them in turn
@@ -113,18 +116,15 @@ function paintHud(phaseChanged) {
   bd.title = reg ? (S.mySide === 'd' ? 'Вы записаны — нажмите, чтобы отказаться' : 'Записаться в гарнизон') : S.names.d;
   $('siegeCountA').textContent = S.counts.a; $('siegeCountD').textContent = S.counts.d;
   $('siegeAltar').hidden = !assault;
-  const note = $('siegeNote');
-  let nt = '';
-  if (reg) nt = S.mySide ? 'Вы — ' + S.names[S.mySide].toLowerCase() + '. После регистрации — телепорт и купол на подготовке.' : 'Выберите сторону: штурмующие берут алтарь, гарнизон выставляет оборону. ' + (touchScreen() ? 'Нажмите на сторону, чтобы записаться.' : 'F — записаться в подсвеченную.');
-  else if (prep) nt = S.mySide ? 'Вы — ' + S.names[S.mySide].toLowerCase() + '. Купол не пускает и не выпускает, оружие на замке.' : 'Купол вокруг крепости: регистрация закрыта, вы вне штурма.';
-  else nt = S.mySide === 'a' ? 'Вы — штурмующие: удержите алтарь (пушку в саду) одну минуту.' : S.mySide === 'd' ? 'Вы — гарнизон: не дайте штурмующим удержать алтарь минуту.' : 'Идёт штурм: алтарь — пушка в саду крепости.';
+  const note = $('siegeNote');   // the full panel's only: what the sides do and how to sign up
+  const nt = reg && !S.mySide ? 'Выберите сторону: штурмующие берут алтарь, гарнизон выставляет оборону. ' + (touchScreen() ? 'Нажмите на сторону, чтобы записаться.' : 'F — записаться в подсвеченную.') : '';
   if (note.textContent !== nt) note.textContent = nt;
   if (assault) {
     const fill = $('siegeProgFill');
     fill.style.width = (S.prog * 100).toFixed(1) + '%';
     fill.style.background = '#' + sideColor(S.contest).getHexString();
     const at = $('siegeAltarT');
-    const txt = 'алтарь · пушка Динабурга — ' + Math.round(S.prog * 100) + '% удержания (' + fmt(S.holdMs) + ')' + (S.contest === 'd' ? ' · гарнизон отбивает' : S.contest === 'a' ? ' · штурмующие держат' : '');
+    const txt = Math.round(S.prog * 100) + '% · ' + (S.contest === 'd' ? 'гарнизон отбивает' : S.contest === 'a' ? 'штурмующие держат' : 'удержание ' + fmt(S.holdMs));
     if (at.textContent !== txt) at.textContent = txt;
   }
 }
