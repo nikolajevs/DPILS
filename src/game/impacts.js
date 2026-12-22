@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { buildingAt } from '../world/data.js';
 import { terrainH } from '../world/terrain.js';
-import { dec, pip } from '../core/util.js';
+import { pip } from '../core/util.js';
 import { walkH } from '../world/walkgrid.js';
 import { LIGHTDIR, U, camera, scene } from '../render/renderer.js';
 import { worldSpace } from '../render/world-space.js';
@@ -9,7 +9,7 @@ import { carAt } from '../world/car-hit.js';
 import { WEAPONS, bulletAt, bulletDir, bulletDrop, dragDist } from '../../server/combat.mjs';
 import { domeCross, domeHit } from './siege.js';
 import { clearGlass, glassHit, glassSamples, tickGlass } from './glass.js';
-import { fenceIndex } from '../world/fence-shots.mjs';
+import { pageFences } from '../world/fence-index.js';
 
 /* ---------- realistic shots: flying tracers, bullet marks, dust, sparks, shells ----------
    The game (mp.js) knows where every bullet stops: a wall, the ground or a body. This module draws the consequences.
@@ -130,17 +130,11 @@ function dmgFloat(x, y, z, text, cls) {
 }
 
 /* ---------- the fences the bullet meets ----------
-   The index the server flies (server/physics.mjs): concrete, brick and stone stop the bullet; profiled sheet, close
-   boards and slats let it through, the server took its speed; mesh, bars and pickets are not in it (the bullet flies
-   between the wires). Built once (~50 ms): in the warm-up of the city (fxSamples), else at the first shot. */
-let FI = null;
-function fenceIdx() {
-  if (!FI) {
-    try { FI = fenceIndex({ FENCES: window.FENCES, YARDS: window.YARDS, PARKS: window.PARKS, SCHOOLS: window.SCHOOLS, lines: window.CITY && window.CITY.l, dec }, (x, z) => terrainH(x, z)); }
-    catch (e) { console.warn('fence index:', e); FI = { hits: () => [] }; }
-  }
-  return FI;
-}
+   The index the server flies (server/physics.mjs; the page's copy: src/world/fence-index.js): concrete, brick and
+   stone stop the bullet; profiled sheet, close boards and slats let it through, the server took its speed; mesh, bars
+   and pickets do nothing to it (the bullet flies between the wires). Built once (~50 ms): in the warm-up of the city
+   (fxSamples), else at the first shot. */
+const fenceIdx = pageFences;
 // the fences crossed on the arc from o along d up to len, nearest first (the server rounds the length to 0.1 m: a little over)
 const fenceEvents = (o, d, len, v, k) => fenceIdx().hits(o, d, len + 0.1, t => o[1] + d[1] * t - bulletDrop(t, v, k));
 // of those, the one the bullet stopped on: the crossing within the rounding of the length

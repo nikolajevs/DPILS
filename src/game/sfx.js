@@ -333,11 +333,29 @@ function boomSound(ctx, out, vol = 1, d = 0, pan = 0, surf = 'ground') {
 }
 // a grenade touching down: the clink of its body on what it met — a dull tick and a thud on the earth, a sharper ring on
 // a roof or a wall. vol carries the impact speed and the distance; the sound arrives at the speed of sound (d / 340).
-function nadeBounce(ctx, out, kind = 'ground', vol = 1, d = 0, pan = 0) {
+// A fence (kind 'fence') sounds by mat (src/world/fence-shots.mjs NADE_MAT): a knock on concrete and brick, a hollow
+// knock on boards, the ring of a sheet or of bars as a wall's, the rattle of a wire mesh, the rustle of a hedge.
+function nadeBounce(ctx, out, kind = 'ground', vol = 1, d = 0, pan = 0, mat = null) {
   const delay = d / 340, lp = lpFor(d);
   if (kind === 'body') {   // a player: a dull thud of the body, no ring of metal
     const played = snd(ctx, out, pick(FAM['debris-soft']), { vol: vol * 0.9, pan, lp: Math.min(lp, 900), delay, rate: 0.6 + Math.random() * 0.15 });
     snd(ctx, out, pick(FAM['debris-concrete']), { vol: vol * 0.25, pan, lp: Math.min(lp, 1500), delay: delay + 0.01, rate: 0.9 + Math.random() * 0.2 });
+    return played;
+  }
+  if (kind === 'fence' && mat === 'hedge') return snd(ctx, out, pick(FAM['debris-soft']), { vol: vol * 0.55, pan, lp: Math.min(lp, 2200), delay, rate: 1.15 + Math.random() * 0.3 });   // the leaves
+  if (kind === 'fence' && mat === 'mesh') {   // the wire: a jangle of the mesh along the touch
+    const played = snd(ctx, out, pick(FAM['debris-metal']), { vol: vol * 0.55, pan, lp, delay, rate: 1.5 + Math.random() * 0.3 });
+    for (let i = 1; i < 3; i++) snd(ctx, out, pick(FAM['debris-metal']), { vol: vol * 0.3 / i, pan, lp: Math.min(lp, 5000), delay: delay + 0.04 * i + Math.random() * 0.03, rate: 1.7 + Math.random() * 0.4 });
+    return played;
+  }
+  if (kind === 'fence' && mat === 'wood') {   // the boards, the pickets: a hollow knock
+    const played = snd(ctx, out, pick(FAM['debris-wood']), { vol: vol * 0.9, pan, lp, delay, rate: 0.95 + Math.random() * 0.25 });
+    snd(ctx, out, pick(FAM['debris-soft']), { vol: vol * 0.3, pan, lp: Math.min(lp, 1500), delay: delay + 0.01, rate: 0.8 + Math.random() * 0.2 });
+    return played;
+  }
+  if (kind === 'fence' && (mat === 'conc' || mat === 'brick')) {   // concrete, brick, stone: a hard knock, no ring
+    const played = snd(ctx, out, pick(FAM['debris-stone']), { vol: vol * 0.8, pan, lp, delay, rate: (mat === 'brick' ? 0.9 : 1) + Math.random() * 0.25 });
+    snd(ctx, out, pick(FAM['debris-concrete']), { vol: vol * 0.5, pan, lp: Math.min(lp, 3000), delay: delay + 0.008, rate: 1 + Math.random() * 0.2 });
     return played;
   }
   const metal = kind !== 'ground';
