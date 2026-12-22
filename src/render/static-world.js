@@ -1,6 +1,6 @@
 import { scene } from './renderer.js';
-import { sky } from '../world/terrain.js';
 import { unbatch } from './batch.js';
+import { moving } from './culling.js';
 
 /* ---------- the city stands still ----------
    Before every render three recomputes the matrices of every object of the scene: the local one from its position,
@@ -20,7 +20,6 @@ import { unbatch } from './batch.js';
    piece that was drawn by a batch of the city gets its own geometry back from it (unbatch, src/render/batch.js). */
 const STAT = { frozen: 0, thawed: 0 };
 let frozen = [], snap = null, next = 0, warned = false;
-const moving = o => o === sky || o.isLight || o.isCamera || o.userData.moves || o.userData.moverR !== undefined;
 function write(o, k) {
   const p = o.position, q = o.quaternion, s = o.scale;
   snap[k] = p.x; snap[k + 1] = p.y; snap[k + 2] = p.z; snap[k + 3] = q.x; snap[k + 4] = q.y; snap[k + 5] = q.z; snap[k + 6] = q.w; snap[k + 7] = s.x; snap[k + 8] = s.y; snap[k + 9] = s.z;

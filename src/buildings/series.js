@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { STATE } from '../core/state.js';
 import { lr } from '../landmarks/tiles.js';
-import { band, flatRoof, gableTrim, roofFace, vband } from './walls.js';
+import { band, farDoor, flatRoof, gableTrim, roofFace, vband } from './walls.js';
 import { OPEN_R, ROOM_LIGHT_GLSL, SAMPLE_GLSL, WEAR_GLSL, std } from '../render/materials.js';
 import { bakeAO, bakeNormals, mkCanvas, toTex } from '../render/textures.js';
 import { U } from '../render/renderer.js';
@@ -289,7 +289,8 @@ function serWing(T, o, fl, type, id, seed, opt) {
     const Qd = (u0, u1, v0, v1) => { if (u1 - u0 < 1e-4) return; const A = P(-1 + 2 * u0 / nSec, sv, 0), B = P(-1 + 2 * u1 / nSec, sv, 0); serQuad(G.ser, A[0], A[2], B[0], B[2], yb + v0 * fh, yb + v1 * fh, vx * sv, vz * sv, tint, u0, u1, v0, v1, S.cells[side], fA, fl + 32 * mode, false); };
     const hw = dhw / secW, vt = (est.hp + 2.3 - yb) / fh; let u = 0;
     Qd(0, nSec, 1, fl);
-    for (let k = 0; k < nSec; k++) { const c = axis(k); Qd(u, c - hw, 0, 1); Qd(c - hw, c + hw, vt, 1); u = c + hw; }
+    for (let k = 0; k < nSec; k++) { const c = axis(k); Qd(u, c - hw, 0, 1); Qd(c - hw, c + hw, vt, 1); u = c + hw;
+      const D = P(-1 + 2 * c / nSec, sv, 0), nx = vx * sv, nz = vz * sv; farDoor(G.fac, D[0] + nz * dhw, D[2] - nx * dhw, D[0] - nz * dhw, D[2] + nx * dhw, est.hp, est.hp + 2.3, nx, nz, seed); }
     Qd(u, nSec, 0, 1); }
   for (const su of [-1, 1]) for (const [g0, g1] of endGaps(join, cover, su)) { const p0 = P(su, g0, 0), p1 = P(su, g1, 0); serQuad(G.ser, p0[0], p0[2], p1[0], p1[2], yb, H, ux * su, uz * su, opt.endTint || tint, (g0 + 1) / 2, (g1 + 1) / 2, 0, fl, S.cells.E, fB, 32 * mode); }
   // plinth, parapet and roof

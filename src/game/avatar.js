@@ -4,6 +4,8 @@ import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { worldSpace } from '../render/world-space.js';
 import { modelTextures } from '../render/shrink.js';
 import { HOLD, akReady, loadAK, mountOf, muzzleOf, ownSight, showOwn } from './viewmodel.js';
+import { joinParts, oneSkeleton, shareSkeleton } from './join-parts.js';
+import { FARTHEST, farBody, farModels, withFar } from './far-models.js';
 import { prop, onProps } from './props.js';
 import { alignHand, at, moveBy, reach, relMatrix, setFrame, turnBy, turnOf } from './ik.js';
 import { FLASH_SIZE, makeFlash } from './muzzle.js';
@@ -69,7 +71,7 @@ function loadAvatar(first) {
     const chars = rest.then(() => Promise.all(ALL_CHARS.filter(k => k !== k0).map(k => loadChar1(L, k))));
     // the guns come with the characters; without them the simple rifle is drawn
     const guns = rest.then(() => Promise.all([...new Set(MODEL.guns.filter(Boolean))].map(f => new Promise(r => L.load(f, x => r([f, x.scene]), undefined, () => r([f, null])))))).then(list => {
-      const by = Object.fromEntries(list); return MODEL.guns.map((f, i) => level((f && by[f]) || null, MODEL.gunAxes[i]));
+      const by = Object.fromEntries(list); return MODEL.guns.map((f, i) => { const g = (f && by[f]) || null; return level(g && joinParts(g, ownSight(i, g)), MODEL.gunAxes[i]); });
     });
     return Promise.all([head, chars, guns]).then(([, , g]) => { for (const k in assets) assets[k].guns = g; return assets.soldier || null; });
   });
@@ -80,6 +82,7 @@ function loadAvatar(first) {
 function loadChar1(L, key) {
   return new Promise(res => {
     L.load(CHARS[key].file, g => {
+      joinParts(oneSkeleton(g.scene));
       const clips = Object.fromEntries(g.animations.map(c => [c.name, c])), probe = clone(g.scene), mixer = new THREE.AnimationMixer(probe);
       if (clips[MODEL.clips.idle]) { mixer.clipAction(clips[MODEL.clips.idle]).play(); mixer.update(0.01); }
       const head = probe.getObjectByName(MODEL.head); if (head) head.scale.setScalar(MODEL.headScale);
@@ -105,6 +108,16 @@ function loadChar(key) {
   const k = parseChar(key) || 'soldier';
   loadAvatar(k);
   return charWait[k].p;
+}
+/* The far models (far-models.js) of the figures, the guns and the sights, made once their files have come (mp.js
+   loadModels), for the players of a fight: makeAvatar, setFar. By the scene of a figure, the source of a gun, the kind of
+   a sight; what is missing here is drawn whole at any distance. */
+const FAR = new Map();
+async function loadFar() {
+  const a = ready(), k = akReady(), list = Object.entries(assets).map(([key, q]) => [q.scene, q.scene, CHARS[key].height]);
+  for (const g of [k && k.gun, ...((a && a.guns) || [])]) if (g) list.push([g, g]);
+  for (const kind of ['sight', 'optic']) list.push([kind, prop(kind)]);
+  await Promise.all(list.map(async ([key, model, height]) => { try { const g = model && await farModels(model, height); if (g) FAR.set(key, g); } catch (e) { console.warn('far models: ' + e.message); } }));
 }
 const hasChar = key => !!assets[parseChar(key) || 'soldier'];
 const ready = () => assets.soldier || null;
@@ -171,10 +184,10 @@ function heldGun(i, fight) {
   const g = src.clone(true), shift = new THREE.Group(), holder = new THREE.Group(); g.traverse(o => dress(o, fight));
   // (the node of a packed model keeps the scale of its geometry: it is moved by a group of its own)
   if (i) shift.position.copy(k.palm.R).add(V3(sp.shift)).sub(V3(sp.grip)).sub(k.shoulder); else shift.position.copy(k.shoulder).negate();
-  shift.add(g); holder.add(shift);
+  const far = fight && FAR.get(src), body = far ? withFar(g, far) : g; shift.add(body); holder.add(shift);
   const dR = i ? V3(sp.shift) : new THREE.Vector3(), dL = i ? k.palm.R.clone().add(V3(sp.shift)).add(V3(sp.fore)).sub(V3(sp.grip)).sub(k.palm.L) : new THREE.Vector3();
   const rel = (h, d) => h && Object.fromEntries(Object.entries(h).map(([n, v]) => [n, v.clone().sub(k.shoulder).add(d)]));
-  holder.userData = { both: true, hands: { R: rel(k.hands.R, dR), L: rel(k.hands.L, dL) }, flashAt: (i ? muzzleAt(src) : k.muzzle).clone().add(shift.position), scopeAt: kind => (i ? V3(mountOf(kind, i)).add(shift.position) : V3(mountOf(kind, 0)).sub(k.shoulder)), own: i ? ownSight(i, g) : [] };
+  holder.userData = { both: true, hands: { R: rel(k.hands.R, dR), L: rel(k.hands.L, dL) }, flashAt: (i ? muzzleAt(src) : k.muzzle).clone().add(shift.position), scopeAt: kind => (i ? V3(mountOf(kind, i)).add(shift.position) : V3(mountOf(kind, 0)).sub(k.shoulder)), own: i ? ownSight(i, g) : [], far: body.userData.far };
   return holder;
 }
 const POLE = { R: new THREE.Vector3(-0.7, -1, -0.3).normalize(), L: new THREE.Vector3(0.5, -1, -0.2).normalize() };   // where the elbows point
@@ -221,7 +234,7 @@ const makeGun = (i, fight) => { const a = ready(); return heldGun(i, fight) || (
 // (the red dot and the optic have their spots, viewmodel.js), the gun's own sight taken off where it is in the way.
 // The item models come with the city (props.js); until then the guns stay bare and refresh() puts the sights on later.
 // A gun not made yet (null: the players of a fight, makeAvatar) gets its sight when it is
-function scopeKit(guns, getGun, fight) {
+function scopeKit(guns, getGun, fight, getFar) {
   const nodes = guns.map(() => null), kinds = guns.map(() => null);
   const drop = i => { if (nodes[i]) { nodes[i].removeFromParent(); dropMaterials(nodes[i]); nodes[i] = null; } };
   function refresh() {
@@ -232,13 +245,13 @@ function scopeKit(guns, getGun, fight) {
       if (kind && !nodes[i] && g.userData.scopeAt) {
         const src = prop(kind);
         if (src) {
-          const n = src.clone(true); n.userData.sight = kind;
-          n.traverse(o => { if (o.isMesh) { o.frustumCulled = false; dress(o, fight); } });
+          const whole = src.clone(true), far = fight && FAR.get(kind), n = far ? withFar(whole, far) : whole; n.userData.sight = kind;
+          whole.traverse(o => { if (o.isMesh) { o.frustumCulled = false; dress(o, fight); } });
           n.position.copy(g.userData.scopeAt(kind)); g.add(n); nodes[i] = n;
         }
       }
       if (g.userData.own) showOwn(i, g.userData.own, kind);
-      if (nodes[i]) nodes[i].visible = !!kind && getGun() === g;
+      if (nodes[i]) { nodes[i].visible = !!kind && getGun() === g; if (nodes[i].userData.far) nodes[i].userData.far(getFar()); }
     });
   }
   function setAttach(i, kind) { i = Math.max(0, Math.min(guns.length - 1, i | 0)); kinds[i] = kind || null; refresh(); }
@@ -340,6 +353,7 @@ function body(B, inner, st, dt, far) {
    draw call and a skeleton upload. Now the sphere is the rest pose of the file (computed once per geometry, the
    clones share it) grown by CULL_PAD metres: room for any step, the crouch, the jump, the gun held out and a body the
    ragdoll threw (ragdoll.js moves the bones, not the player), so a body is culled only when it is well out of view. */
+const POSE = 0.025;   // seconds: a fighter drawn by its farthest model (under 16 pixels tall) takes a new pose no more often, 30–40 times a second; between two it moves and turns as it stands
 const CULL_PAD = 2.5, SV = new THREE.Vector3();
 function cullBounds(o) {
   const g = o.geometry.userData;
@@ -354,14 +368,18 @@ function makeAvatar(char, { fight = false, every = !fight } = {}) {
   const key = parseChar(char) || 'soldier', cfg = CHARS[key], asset = assets[key] || assets.soldier;
   if (!asset) return null;
   const cc = assets[key] ? cfg : CHARS.soldier;
-  const root = clone(asset.scene), inner = new THREE.Group(), mixer = new THREE.AnimationMixer(root), act = {}, C = MODEL.clips;
+  const root = shareSkeleton(clone(asset.scene), asset.scene), inner = new THREE.Group(), mixer = new THREE.AnimationMixer(root), act = {}, C = MODEL.clips;
   root.scale.setScalar(asset.scale); root.position.y = asset.floor; inner.rotation.y = cc.turn; inner.add(root);
   inner.updateMatrixWorld(true);
+  const whole = [];   // the meshes of the body
   root.traverse(o => {
     if (!o.isMesh) return;
     if (o.isSkinnedMesh) cullBounds(o);
     dress(o, fight);   // the file's textures, uncoloured
+    whole.push(o);
   });
+  const thin = fight && FAR.has(asset.scene) ? farBody(whole, FAR.get(asset.scene), root, inner) : null; let far = 0, late = Math.random() * POSE;   // its far models (setFar below); late: the time since its last pose
+  if (thin) cullBounds(thin.mesh);
   for (const n of [C.idle, C.crouch, C.jump, C.death]) if (asset.clips[n]) { act[n] = mixer.clipAction(asset.clips[n]); act[n].play(); act[n].weight = n === C.idle ? 1 : 0; }
   if (act[C.death]) { act[C.death].setLoop(THREE.LoopOnce, 1); act[C.death].clampWhenFinished = true; }
   if (act[C.jump]) act[C.jump].timeScale = 0;   // posed by the flight, not played
@@ -448,6 +466,8 @@ function makeAvatar(char, { fight = false, every = !fight } = {}) {
     st.crouch = crouch; st.moving = m;
   }
   function update(dt, s) {
+    late += dt; if (thin && far === FARTHEST && !s.dead && deadT < 0 && late < POSE) { thin.pause(true); return; }
+    dt = late; late = 0; if (thin) thin.pause(false);
     if (s.dead && deadT < 0) {
       deadT = 0; tied = H && gun.userData.both ? tieToHand(H, inner, gun) : null;
       ragdoll = makeRagdoll(inner, n => root.getObjectByName(n), { fall: s.fall, vel: s.vel });   // the body falls from the pose it had, thrown by the blow
@@ -478,7 +498,7 @@ function makeAvatar(char, { fight = false, every = !fight } = {}) {
   // a mount on the hand in metres: the skeleton of the file is in other units, so the mount is scaled back
   const hand = root.getObjectByName(MODEL.hand), mount = new THREE.Group(), guns = MODEL.guns.map((f, i) => (every || !i ? makeGun(i, fight) : null));
   const flash = makeFlash(); let gun = guns[0];
-  const kit = scopeKit(guns, () => gun, fight);
+  const kit = scopeKit(guns, () => gun, fight, () => far), farGun = () => { if (gun.userData.far) gun.userData.far(far); };
   if (hand) { inner.updateMatrixWorld(true); const k = hand.getWorldScale(new THREE.Vector3()).x || 1; mount.scale.setScalar(1 / k); hand.add(mount); }
   mount.quaternion.setFromAxisAngle(new THREE.Vector3(1, 1, 1).normalize(), Math.PI * 2 / 3);   // the axes of the fist: x forward, z up; the gun's muzzle is z, its top y
   const wear = (g, on) => { g.visible = on; (g.userData.both ? inner : mount).add(g); };
@@ -486,12 +506,14 @@ function makeAvatar(char, { fight = false, every = !fight } = {}) {
   function setGun(i) {
     i = Math.max(0, Math.min(guns.length - 1, i | 0));
     if (!guns[i]) wear(guns[i] = makeGun(i, fight), true);
-    guns.forEach((g, k) => { if (g) g.visible = k === i; }); gun = guns[i]; shot.w = i; placeFlash(gun, flash, mount); kit.refresh(); }
+    guns.forEach((g, k) => { if (g) g.visible = k === i; }); gun = guns[i]; shot.w = i; late = POSE; farGun(); placeFlash(gun, flash, mount); kit.refresh(); }
+  // k: the far model of the body, the gun in hand and its sight (farLevel, far-models.js), 0 the whole ones
+  function setFar(k) { if (k === far) return; far = k; if (thin) thin.far(k); farGun(); kit.refresh(); }
   const arm = n => MODEL.arms.slice(n, n + 4).map(b => root.getObjectByName(b)), aL = arm(0), aR = arm(4);   // [shoulder, upper arm, forearm, fist]
   const H = aL.every(Boolean) && aR.every(Boolean) ? { R: aR.slice(1), L: aL.slice(1), fingers: null, ofs: HOLD_OFS } : null;
   const headProxy = new THREE.Object3D(), armProxy = new THREE.Object3D(); inner.userData.head = headProxy; inner.userData.arm = armProxy;   // mp.js turns these with the aim
   setGun(0);
-  return { root: inner, update, mount, setGun, setAttach: kit.setAttach, mixer, get gun() { return gun; } };
+  return { root: inner, update, mount, setGun, setAttach: kit.setAttach, setFar, mixer, get gun() { return gun; }, get far() { return far; } };
 }
 
 // the model of a weapon as its file has it (metres, the muzzle along +z, the grip at the origin): the arms of viewmodel.js hold a clone of it
@@ -499,4 +521,4 @@ const gunSource = i => { const a = ready(); return (a && a.guns && a.guns[i]) ||
 // a ready gun for the viewmodel of the player himself (a clone in metres, the muzzle along +z), or null before the files have come
 function gunModel(i, fight) { const a = ready(); return a && a.guns && a.guns[i] ? readyGun(a.guns[i], MODEL.gunLen[i], MODEL.gunYaw[i], MODEL.gunM[i], fight) : null; }
 
-export { MODEL, CHARS, CHAR_KEYS, ALL_CHARS, dropMaterials, gunModel, gunSource, hasChar, loadAvatar, loadChar, makeAvatar, parseChar, randomChar, ready };
+export { MODEL, CHARS, CHAR_KEYS, ALL_CHARS, dropMaterials, gunModel, gunSource, hasChar, loadAvatar, loadChar, loadFar, makeAvatar, parseChar, randomChar, ready };

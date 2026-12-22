@@ -29,7 +29,7 @@ const OPTIC_DEF = { aimToggle: false, adsSens: 1, redCol: '#ff2a1a', redSize: 6,
    the last kit kept for the hand if asked */
 const HEAL_DEF = { autoHeal: false, autoHealAt: 40, autoHealDelay: 0, autoHealKeep: false };
 const DEFAULTS = { sens: 1, touchSens: 1, fov: 66, vol: 0.8, voiceVol: 1, ambVol: 0.6, invertY: false, ...CROSS_DEF, ...OPTIC_DEF, ...HEAL_DEF, perfHud: true };
-const CROSS_COLS = ['#ffffff', '#8dff7a', '#5ad7ff', '#ffd75a', '#ff6a5a', '#ff7ad9'];
+const CROSS_COLS = ['#ffffff', '#8dff7a', '#5ad7ff', '#ffd75a', '#ff6a5a', '#ff7ad9'].map((c, i) => [c, ['Белый', 'Зелёный', 'Голубой', 'Жёлтый', 'Красный', 'Розовый'][i], c]);
 const RED_COLS = ['#ff2a1a', '#3dff5a', '#ffb21a', '#ff2ad4', '#2ad8ff'];
 const STYLES = ['cross', 'tee', 'circle', 'crossCircle', 'dot', 'none'];
 const RETICLES = [['black', 'Чёрная', '#111111'], ['red', 'Красная подсветка', '#ff3b2a'], ['green', 'Зелёная подсветка', '#46f05a']];
@@ -106,18 +106,32 @@ const PRESETS = [
 ];
 
 /* ---------- the panel ---------- */
-const box = $('mpSet'), body = $('mpSetBody'); let waiting = null;
+const box = $('mpSet'), body = $('mpSetBody'), promptBox = $('setPrompt');
+let waiting = null;
+// Keep the track, the displayed value and the value announced by assistive technology in sync.
+function showRange(i, v, show) {
+  v.textContent = show(+i.value);
+  i.setAttribute('aria-valuetext', v.textContent);
+  i.style.setProperty('--fill', 100 * (i.value - i.min) / (i.max - i.min) + '%');
+}
+const mult = v => v.toFixed(2).replace('.', ',') + '×';
+const percent = v => Math.round(v * 100) + '%';
+const pixels = v => String(v).replace('.', ',') + ' px';
 function slider(label, key, lo, hi, step, show) {
   const row = document.createElement('label'); row.className = 'set-row'; const t = document.createElement('span'), v = document.createElement('b'), i = document.createElement('input');
-  t.textContent = label; i.type = 'range'; i.min = lo; i.max = hi; i.step = step; i.value = SET[key]; v.textContent = show(SET[key]);
-  i.oninput = () => { SET[key] = +i.value; v.textContent = show(SET[key]); save(); }; row.append(t, i, v); return row;
+  t.textContent = label; i.type = 'range'; i.min = lo; i.max = hi; i.step = step; i.value = SET[key]; i.name = key;
+  v.setAttribute('aria-hidden', 'true');
+  showRange(i, v, show);
+  i.oninput = () => { SET[key] = +i.value; showRange(i, v, show); save(); }; row.append(t, i, v); return row;
 }
 function check(label, key) {
   const row = document.createElement('label'); row.className = 'set-row check'; const c = document.createElement('input'); c.type = 'checkbox'; c.checked = SET[key]; c.onchange = () => { SET[key] = c.checked; save(); };
+  c.name = key;
   const t = document.createElement('span'); t.textContent = label; row.append(c, t); return row;
 }
 function hint(text) { const p = document.createElement('p'); p.className = 'set-hint'; p.textContent = text; return p; }
-function head(text) { const h = document.createElement('h3'); h.textContent = text; return h; }
+function head(text, icon) { const h = document.createElement('h3'); if (icon) h.innerHTML = ICON + icon + '</svg>'; h.append(text); return h; }
+function column(...rows) { const c = document.createElement('div'); c.className = 'set-col'; c.append(...rows); return c; }
 function group(...rows) { const g = document.createElement('div'); g.className = 'set-group'; g.append(...rows); return g; }
 /* a row of colour circles; with custom, a colour picker at the end for any other colour */
 function swatches(label, key, cols, custom) {
@@ -151,7 +165,7 @@ function choices(label, key, opts, after) {
   row.append(t, seg); return row;
 }
 
-/* the tabs: id, the label, a small stroke icon; the active tab carries the brick underline */
+/* Tab order is also the keyboard navigation order. */
 const ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
 const TABS = [
   ['game', 'Игра', ICON + '<path d="M7.5 7.5h9a4.5 4.5 0 0 1 4.4 5.4l-.5 2.6a2.7 2.7 0 0 1-4.6 1.3L14 15h-4l-1.8 1.8a2.7 2.7 0 0 1-4.6-1.3l-.5-2.6a4.5 4.5 0 0 1 4.4-5.4z"/><path d="M8.2 10.2v3M6.7 11.7h3M15.4 10.4h.01M17.4 12.4h.01"/></svg>'],
@@ -163,8 +177,10 @@ const TABS = [
 ];
 const KEY_GROUPS = [
   ['Движение', ['forward', 'back', 'left', 'right', 'run', 'jump', 'crouch']],
-  ['Бой', ['reload', 'grenade', 'w1', 'w2', 'w3', 'w4', 'w5', 'w6', 'w7', 'w8', 'w9', 'inv', 'med']],
-  ['Общение', ['voice', 'chat', 'teamChat', 'board']],
+  ['Бой', ['reload', 'grenade', 'smoke', 'napalm', 'inv', 'med']],
+  ['Оружие', ['w1', 'w2', 'w3', 'w4', 'w5', 'w6', 'w7', 'w8', 'w9']],
+  ['Общение', ['voice', 'chat', 'teamChat', 'board', 'team']],
+  ['Машина', ['use', 'carView']],
 ];
 /* the shapes of the crosshair, each with its own small picture */
 const SI = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">';
@@ -181,12 +197,14 @@ const tabEls = {}, paneEls = {};
 let active = 'game';
 try { const t = localStorage.getItem('dpils.setTab'); if (TABS.some(x => x[0] === t)) active = t; } catch (e) {}
 function selectTab(id) {
+  cancelBinding();
   active = id;
   for (const [t] of TABS) {
     const b = tabEls[t]; if (!b) continue;
     const on = t === id; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1;
     if (paneEls[t]) paneEls[t].hidden = !on;
   }
+  body.scrollTop = 0;
   try { localStorage.setItem('dpils.setTab', id); } catch (e) {}
 }
 const tabsBar = $('mpSetTabs');
@@ -203,7 +221,16 @@ selectTab(active);
 const PREVIEW_BASE = { gap: 5, len: 9, th: 2 };
 const CROSS_HTML = '<i class="c-t"></i><i class="c-b"></i><i class="c-l"></i><i class="c-r"></i><u class="c-ring"></u><b class="c-dot"></b>';
 let previews = [], codeOut = null, sightPrev = null;
-function drawPreview() { for (const p of previews) if (p.isConnected) crossLook(p, PREVIEW_BASE, PREVIEW_BASE.gap * SET.crossGap, SET.crossCol); }
+function drawPreview() {
+  for (const p of previews) if (p.isConnected) crossLook(p, PREVIEW_BASE, PREVIEW_BASE.gap * SET.crossGap, SET.crossCol);
+  if (paneEls.cross) {
+    const buttons = paneEls.cross.querySelectorAll('.set-presets button');
+    buttons.forEach((b, i) => {
+      const preset = PRESETS[i][1];
+      b.setAttribute('aria-pressed', String(LOOK_KEYS.every(k => SET[k] === (preset[k] ?? CROSS_DEF[k]))));
+    });
+  }
+}
 /* the preview of the sights: the red dot as the fight draws it (mp.js applySights), beside a piece of the reticle */
 function paintSight() {
   if (!sightPrev || !sightPrev.isConnected) return;
@@ -214,31 +241,38 @@ onChange(() => { drawPreview(); if (codeOut && codeOut.isConnected) codeOut.valu
 function fillCross(p) {
   p.textContent = '';
   const pv = document.createElement('div'); pv.className = 'cross-prev'; pv.setAttribute('aria-hidden', 'true');
-  previews = ['sky', 'leaf', 'wall'].map(bg => { const h = document.createElement('div'); h.className = 'cp-' + bg; const c = document.createElement('div'); c.className = 'cross preview'; c.innerHTML = CROSS_HTML; h.append(c); pv.append(h); return c; });
+  previews = [['sky'], ['leaf', 'ground_grass'], ['wall', 'brick_red']].map(([bg, texture]) => {
+    const h = document.createElement('div'); h.className = 'cp-' + bg;
+    if (texture) h.style.backgroundImage = 'url("./textures/' + texture + '.webp")';
+    const c = document.createElement('div'); c.className = 'cross preview'; c.innerHTML = CROSS_HTML;
+    h.append(c); pv.append(h); return c;
+  });
   const pr = document.createElement('div'); pr.className = 'set-presets'; pr.setAttribute('role', 'group'); pr.setAttribute('aria-label', 'Готовые прицелы');
   for (const [name, o] of PRESETS) {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'btn'; b.textContent = name;
-    b.onclick = () => { for (const k of LOOK_KEYS) SET[k] = k in o ? o[k] : CROSS_DEF[k]; save(); fillCross(p); };
+    b.onclick = () => {
+      for (const k of LOOK_KEYS) SET[k] = o[k] ?? CROSS_DEF[k];
+      save(); fillCross(p); p.querySelector('.set-presets [aria-pressed="true"]').focus({ preventScroll: true });
+    };
     pr.append(b);
   }
-  p.append(pv, pr,
-    head('Форма'),
-    group(choices('Вид', 'crossStyle', SHAPES),
+  const shape = column(
+    head('Внешний вид'),
+    group(choices('Форма', 'crossStyle', SHAPES),
       swatches('Цвет', 'crossCol', CROSS_COLS, true),
-      slider('Непрозрачность', 'crossAlpha', 0.2, 1, 0.05, v => Math.round(v * 100) + ' %'),
-      slider('Длина линий', 'crossLen', 0.3, 2.5, 0.05, v => '×' + v.toFixed(2)),
-      slider('Толщина линий', 'crossTh', 0.5, 3, 0.05, v => '×' + v.toFixed(2)),
-      slider('Зазор в центре', 'crossGap', 0, 3, 0.05, v => '×' + v.toFixed(2)),
+      slider('Непрозрачность', 'crossAlpha', 0.2, 1, 0.05, percent),
+      slider('Длина линий', 'crossLen', 0.3, 2.5, 0.05, mult),
+      slider('Толщина линий', 'crossTh', 0.5, 3, 0.05, mult),
+      slider('Зазор в центре', 'crossGap', 0, 3, 0.05, mult),
       check('Точка в центре', 'crossDot'),
-      slider('Размер точки', 'crossDotSize', 1, 8, 0.5, v => v + ' px'),
-      slider('Тёмная обводка', 'crossOutline', 0, 1, 0.05, v => (v ? Math.round(v * 100) + ' %' : 'нет'))),
-    hint('Длина, толщина и зазор — множители: у каждого оружия своё перекрестие (у пулемёта шире, у пистолета короче). Дробовик всегда рисует кольцо — это конус дроби.'),
-    head('Что показывает'),
-    group(check('Разброс: перекрестие расходится при движении и стрельбе', 'crossDyn'),
-      check('Магазин: жёлтый — патронов мало, красный — пусто', 'crossAmmo'),
-      check('Кольцо перезарядки вокруг прицела', 'crossReload'),
-      check('Маркер попадания', 'crossHit')),
-    head('Код прицела'));
+      slider('Размер точки', 'crossDotSize', 1, 8, 0.5, pixels),
+      slider('Тёмная обводка', 'crossOutline', 0, 1, 0.05, percent)),
+    hint('Размеры зависят от оружия. В примере показан автомат. У дробовика кольцо показывает разлёт дроби.'),
+    head('Индикация'),
+    group(check('Разброс при движении и стрельбе', 'crossDyn'),
+      check('Жёлтый при малом запасе патронов, красный при пустом магазине', 'crossAmmo'),
+      check('Кольцо перезарядки', 'crossReload'),
+      check('Маркер попадания', 'crossHit')));
   // a form, so Enter in the box applies the code (the panel's key listener stops the key events, not their default)
   const cg = document.createElement('form'); cg.className = 'set-code';
   const out = codeOut = document.createElement('input'); out.type = 'text'; out.readOnly = true; out.value = crossCode(); out.setAttribute('aria-label', 'Код этого прицела'); out.spellcheck = false;
@@ -248,36 +282,158 @@ function fillCross(p) {
   copy.onclick = () => { out.select(); try { navigator.clipboard.writeText(out.value).then(copied, execCopy); } catch (e) { execCopy(); } };
   const inp = document.createElement('input'); inp.type = 'text'; inp.placeholder = 'DV1-…'; inp.setAttribute('aria-label', 'Код прицела от друга'); inp.spellcheck = false; inp.autocomplete = 'off';
   const use = document.createElement('button'); use.type = 'submit'; use.className = 'btn'; use.textContent = 'Применить';
-  const note = hint('Поделитесь кодом с друзьями или вставьте чужой, чтобы получить такой же прицел.');
-  cg.onsubmit = e => { e.preventDefault(); const o = readCode(inp.value); if (!o) { note.textContent = 'Код не распознан: он начинается с DV1 и состоит из десяти частей через дефис.'; note.classList.add('bad'); return; } Object.assign(SET, o); save(); fillCross(p); };
+  const note = hint('Поделитесь своим кодом или вставьте код друга.');
+  note.setAttribute('role', 'status');
+  cg.onsubmit = e => {
+    e.preventDefault(); const o = readCode(inp.value);
+    if (!o) { note.textContent = 'Проверьте код. Он начинается с DV1 и состоит из десяти частей через дефис.'; note.classList.add('bad'); return; }
+    Object.assign(SET, o); save(); fillCross(p); body.scrollTop = 0;
+  };
   cg.append(out, copy, inp, use);
   const reset = document.createElement('button'); reset.type = 'button'; reset.className = 'btn set-sub-reset'; reset.textContent = 'Сбросить прицел';
-  reset.onclick = () => { Object.assign(SET, CROSS_DEF); save(); fillCross(p); };
-  p.append(cg, note, reset);
+  reset.onclick = () => { Object.assign(SET, CROSS_DEF); save(); fillCross(p); body.scrollTop = 0; };
+  const preview = column(pv, pr, head('Код прицела'), cg, note, reset);
+  preview.classList.add('set-preview');
+  p.append(preview, shape);
   drawPreview();
 }
 function fillOptic(p) {
   p.textContent = '';
   const ret = sightPrev = document.createElement('div'); ret.className = 'scope-prev'; ret.setAttribute('aria-hidden', 'true');
   ret.innerHTML = '<span class="sp-red"><span class="sp-dot"></span></span><span class="sp-ret"><i class="h"></i><i class="v"></i><b class="sp-c"></b><s class="b1"></s><s class="b2"></s><s class="b3"></s></span>';
-  p.append(ret,
-    head('Прицеливание (правая кнопка)'),
+  p.append(column(ret,
+    head('Прицеливание'),
     group(choices('Правая кнопка', 'aimToggle', [[false, 'Удерживать'], [true, 'Переключать']]),
-      slider('Чувствительность в прицеле', 'adsSens', 0.3, 2, 0.05, v => '×' + v.toFixed(2))),
-    hint('При ×1 мышь замедляется ровно во столько раз, во сколько прицел приближает картинку. Меньше — точнее на дальних целях, больше — быстрее разворот.'),
-    head('Коллиматор (красная точка)'),
+      slider('Чувствительность в прицеле', 'adsSens', 0.3, 2, 0.05, mult)),
+    hint('При 1× скорость поворота снижается пропорционально увеличению. Для точной наводки уменьшите значение.')),
+    column(head('Коллиматор'),
     group(swatches('Цвет точки', 'redCol', RED_COLS.map((c, i) => [c, ['Красная', 'Зелёная', 'Янтарная', 'Розовая', 'Голубая'][i], c]), true),
-      slider('Размер точки', 'redSize', 3, 12, 0.5, v => v + ' px')),
-    head('Оптика и снайперский прицел'),
+      slider('Размер точки', 'redSize', 3, 12, 0.5, pixels)),
+    head('Снайперская оптика'),
     group(swatches('Сетка', 'scopeRet', RETICLES),
-      check('Дальномерные отметки (поправка на падение пули)', 'scopeBdc'),
-      slider('Кратность 8× при наведении', 'opticMag', 4, 8, 1, v => Math.round(v) + '×')),
-    hint('Колесо мыши в оптике меняет кратность от 4× до 8×, и она запоминается. Подсвеченная сетка лучше видна в сумерках и на тёмном фоне.'));
+      check('Дальномерные отметки на сетке', 'scopeBdc'),
+      slider('Начальное увеличение прицела 8×', 'opticMag', 4, 8, 1, v => Math.round(v) + '×')),
+    hint('Кратность можно менять и колёсиком мыши.')));
   const reset = document.createElement('button'); reset.type = 'button'; reset.className = 'btn set-sub-reset'; reset.textContent = 'Сбросить оптику';
   reset.onclick = () => { Object.assign(SET, OPTIC_DEF); save(); fillOptic(p); };
-  p.append(reset);
+  p.firstChild.append(reset);
   paintSight();
 }
+
+function fillGame(p) {
+  const tip = hint('Чувствительность при наведении можно изменить в разделе ');
+  const link = document.createElement('button');
+  link.type = 'button'; link.textContent = '«Оптика»';
+  link.onclick = () => { selectTab('optic'); tabEls.optic.focus(); };
+  tip.append(link, '.');
+  const view = column(
+    head('Камера', '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>'),
+    group(slider('Чувствительность мыши', 'sens', 0.2, 3, 0.05, mult),
+      slider('Чувствительность касания', 'touchSens', 0.4, 2.5, 0.05, mult),
+      slider('Поле зрения', 'fov', 60, 100, 1, v => Math.round(v) + '°'),
+      check('Инвертировать ось Y', 'invertY')),
+    tip, hint('Для обзора ведите пальцем по экрану справа.'));
+
+  const threshold = slider('Порог здоровья', 'autoHealAt', 10, 90, 5, v => Math.round(v) + ' HP');
+  const example = document.createElement('div');
+  example.className = 'set-health';
+  example.innerHTML = '<span>Здоровье после лечения</span><strong></strong><div><i></i><i></i></div>';
+  const update = () => {
+    const hp = SET.autoHealAt, healed = Math.min(100 - hp, 50);
+    example.querySelector('strong').textContent = hp + ' → ' + (hp + healed) + ' HP';
+    example.querySelector('i').style.width = hp + '%';
+    example.querySelector('i + i').style.width = healed + '%';
+  };
+  threshold.addEventListener('input', update);
+  update();
+  const heal = column(
+    head('Аптечка', '<rect x="3" y="6" width="18" height="15" rx="3"/><path d="M9 6V3h6v3m-3 4v7m-3.5-3.5h7"/>'),
+    group(check('Автоаптечка', 'autoHeal'), threshold,
+      slider('Пауза после урона', 'autoHealDelay', 0, 5, 0.5, v => v ? String(v).replace('.', ',') + ' с' : 'Сразу'),
+      check('Беречь последнюю аптечку', 'autoHealKeep')),
+    example);
+  p.append(view, heal);
+}
+
+// The mute buttons use the same three gains as the sliders. Keep the last nonzero level while the panel is open.
+function fillSound(p) {
+  const channels = [
+    ['vol', 'Звуки игры', 'Выстрелы, шаги и действия. Влияет и на звуки окружения.'],
+    ['voiceVol', 'Голоса', 'Голосовой чат и сообщения по рации.'],
+    ['ambVol', 'Окружение', 'Шум города, ветер, птицы и вода.'],
+  ];
+  const rows = group();
+  for (const [key, name, description] of channels) {
+    const level = slider(name, key, 0, 1, 0.05, percent), range = level.querySelector('input');
+    const mute = document.createElement('button');
+    mute.type = 'button';
+    mute.innerHTML = ICON + '<path d="M3 9v6h4l5 4V5L7 9Z"/><path class="volume" d="M16 9a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12"/><path class="silent" d="m16 10 5 5m0-5-5 5"/></svg>';
+    let last = DEFAULTS[key];
+    const update = () => {
+      if (SET[key]) last = SET[key];
+      mute.setAttribute('aria-pressed', String(!SET[key]));
+      mute.setAttribute('aria-label', 'Отключить звук «' + name + '»');
+      mute.title = SET[key] ? 'Выключить звук' : 'Вернуть громкость ' + percent(last);
+    };
+    level.addEventListener('input', update);
+    mute.onclick = () => { range.value = SET[key] ? 0 : last; range.dispatchEvent(new Event('input', { bubbles: true })); };
+    update();
+    const channel = document.createElement('div');
+    channel.className = 'set-channel'; channel.append(mute, level, hint(description)); rows.append(channel);
+  }
+  p.append(rows);
+}
+
+function cancelBinding() {
+  if (!waiting) return;
+  const { a, b } = waiting; waiting = null;
+  b.textContent = keyName(SET.keys[a]); b.classList.remove('waiting');
+}
+function fillKeys(p) {
+  const search = document.createElement('input');
+  search.type = 'search'; search.placeholder = 'Найти действие или клавишу'; search.setAttribute('aria-label', search.placeholder);
+  const info = hint('Выберите действие и нажмите клавишу. Занятые клавиши поменяются местами. Esc отменяет назначение.');
+  const tools = document.createElement('div'); tools.className = 'set-find'; tools.append(search, info);
+  const empty = hint('Ничего не найдено. Попробуйте другое название или клавишу.');
+  const halves = [column(), column()], groups = [];
+  p.append(tools, ...halves, empty);
+  for (const [index, [title, acts]] of KEY_GROUPS.entries()) {
+    const heading = head(title), keys = document.createElement('div'); keys.className = 'set-keys';
+    for (const a of acts) {
+      const row = document.createElement('div'), n = document.createElement('span'), b = document.createElement('button');
+      row.className = 'set-key'; n.textContent = LABELS[a]; b.type = 'button'; b.dataset.action = a;
+      b.textContent = keyName(SET.keys[a]);
+      n.id = 'setAction-' + a; b.id = 'setBind-' + a; b.setAttribute('aria-labelledby', n.id + ' ' + b.id);
+      b.onclick = () => {
+        const same = waiting?.a === a;
+        cancelBinding();
+        if (same) return;
+        waiting = { a, b }; b.textContent = 'Нажмите…'; b.classList.add('waiting');
+      };
+      b.onblur = cancelBinding;
+      row.append(n, b); keys.append(row);
+    }
+    groups.push({ heading, keys });
+    halves[index < 2 ? 0 : 1].append(heading, keys);
+  }
+  const filter = () => {
+    const term = search.value.trim().toLowerCase();
+    for (const { heading, keys } of groups) {
+      const whole = heading.textContent.toLowerCase().includes(term);
+      for (const row of keys.children) {
+        const a = row.lastChild.dataset.action;
+        row.hidden = !(whole || LABELS[a].toLowerCase().includes(term) || keyName(SET.keys[a]).toLowerCase() === term);
+      }
+      keys.hidden = heading.hidden = !keys.querySelector('.set-key:not([hidden])');
+    }
+    for (const half of halves) half.hidden = !half.querySelector('.set-keys:not([hidden])');
+    empty.hidden = halves.some(half => !half.hidden);
+  };
+  search.oninput = () => { filter(); body.scrollTop = 0; };
+  filter();
+  return filter;
+}
+let filterKeys;
 
 function build() {
   body.textContent = '';
@@ -286,60 +442,53 @@ function build() {
     p.setAttribute('role', 'tabpanel'); p.setAttribute('aria-labelledby', 'setTab-' + id);
     paneEls[id] = p; body.append(p);
   }
-  paneEls.game.append(group(
-    slider('Чувствительность мыши', 'sens', 0.2, 3, 0.05, v => '×' + v.toFixed(2)),
-    slider('Чувствительность сенсорного экрана', 'touchSens', 0.4, 2.5, 0.05, v => '×' + v.toFixed(2)),
-    slider('Поле зрения', 'fov', 60, 100, 1, v => Math.round(v) + '°'),
-    check('Инвертировать вертикаль', 'invertY')),
-    hint('Чувствительность сенсорного экрана меняет поворот от движения пальца по правой половине экрана. Она не зависит от настройки мыши.'),
-    head('Аптечка'),
-    group(check('Автоаптечка: лечиться самому, когда здоровье падает', 'autoHeal'),
-      slider('Порог здоровья', 'autoHealAt', 10, 90, 5, v => '≤ ' + Math.round(v) + ' HP'),
-      slider('Пауза после урона', 'autoHealDelay', 0, 5, 0.5, v => (v ? v.toFixed(1).replace('.', ',') + ' с' : 'сразу')),
-      check('Беречь последнюю аптечку для ручного лечения', 'autoHealKeep')),
-    hint('Работает, только если в запасе есть аптечка. Одна аптечка лечит 50 HP: при пороге 50 и ниже ни одно очко лечения не пропадёт. Пауза ждёт, пока вы выйдете из-под огня. Клавиша аптечки по-прежнему лечит вручную.'));
-  paneEls.sound.append(group(
-    slider('Громкость звуков', 'vol', 0, 1, 0.05, v => Math.round(v * 100) + ' %'),
-    slider('Громкость голосов', 'voiceVol', 0, 1, 0.05, v => Math.round(v * 100) + ' %'),
-    slider('Громкость окружения', 'ambVol', 0, 1, 0.05, v => Math.round(v * 100) + ' %')),
-    hint('Звуки — выстрелы, шаги и действия. Голоса — рация и голосовой чат в сетевой игре. Окружение — шум города и природа.'));
+  fillGame(paneEls.game);
+  fillSound(paneEls.sound);
   fillCross(paneEls.cross);
   fillOptic(paneEls.optic);
-  paneEls.keys.append(hint('Щёлкните кнопку и нажмите новую клавишу. Esc — отмена. Если клавиша уже занята, она меняется местами с прежним владельцем.'));
-  for (const [title, acts] of KEY_GROUPS) {
-    const keys = document.createElement('div'); keys.className = 'set-keys';
-    for (const a of acts) {
-      const row = document.createElement('div'), n = document.createElement('span'), b = document.createElement('button'); row.className = 'set-key'; n.textContent = LABELS[a]; b.className = 'btn'; b.type = 'button'; b.textContent = keyName(SET.keys[a]); b.dataset.action = a;
-      b.onclick = () => { if (waiting) { waiting.b.textContent = keyName(SET.keys[waiting.a]); waiting.b.classList.remove('waiting'); } waiting = { a, b }; b.textContent = 'нажмите клавишу…'; b.classList.add('waiting'); };
-      row.append(n, b); keys.append(row);
-    }
-    paneEls.keys.append(head(title), keys);
-  }
-  for (const f of buildHooks) f(paneEls);   // other modules fill their pane (graphics quality → 'video')
+  filterKeys = fillKeys(paneEls.keys);
+  for (const f of buildHooks) f(paneEls);
   selectTab(active);
 }
-function refreshKeys() { for (const b of body.querySelectorAll('.set-key .btn')) { b.textContent = keyName(SET.keys[b.dataset.action]); b.classList.remove('waiting'); } }
 // the next key goes to the key being set: this listener sees it before the game does
 window.addEventListener('keydown', e => {
-  if (box.hidden) return;
-  if (e.code === 'Escape' && !waiting) { closeSettings(); e.preventDefault(); e.stopImmediatePropagation(); return; }
+  if (!box.open) return;
+  e.stopImmediatePropagation();
+  if (promptBox.open) return;
   if (!waiting && e.target instanceof HTMLElement && e.target.classList.contains('set-tab')) {   // arrows walk the tabs
     const ids = TABS.map(t => t[0]); let i = ids.indexOf(active);
     if (e.code === 'ArrowRight') i = (i + 1) % ids.length; else if (e.code === 'ArrowLeft') i = (i + ids.length - 1) % ids.length; else if (e.code === 'Home') i = 0; else if (e.code === 'End') i = ids.length - 1; else i = -1;
-    if (i >= 0) { selectTab(ids[i]); tabEls[ids[i]].focus(); e.preventDefault(); e.stopImmediatePropagation(); return; }
+    if (i >= 0) { selectTab(ids[i]); tabEls[ids[i]].focus(); e.preventDefault(); return; }
   }
-  e.stopImmediatePropagation(); if (!waiting) return; e.preventDefault();
+  if (!waiting) return;
+  e.preventDefault();
+  if (e.code === 'Escape' || /^(Control|Alt|Meta)/.test(e.code) || e.code === 'KeyO' || !e.code) { cancelBinding(); return; }
   const { a, b } = waiting; waiting = null;
-  if (e.code === 'Escape' || /^(Control|Alt|Meta)/.test(e.code) || e.code === 'KeyO') { b.textContent = keyName(SET.keys[a]); b.classList.remove('waiting'); return; }   // Ctrl, Alt and Meta keep their browser meaning
   const other = Object.keys(SET.keys).find(k => k !== a && SET.keys[k] === e.code); if (other) SET.keys[other] = SET.keys[a];   // a key in use swaps places
-  SET.keys[a] = e.code; save(); refreshKeys();
+  SET.keys[a] = e.code; save();
+  b.classList.remove('waiting'); b.textContent = keyName(SET.keys[a]);
+  if (other) $('setBind-' + other).textContent = keyName(SET.keys[other]);
+  filterKeys();
 }, true);
-function openSettings() { if (document.pointerLockElement) document.exitPointerLock(); build(); box.hidden = false; tabEls[active].focus({ preventScroll: true }); }
-function closeSettings() { box.hidden = true; waiting = null; }
-$('mpSetClose').onclick = closeSettings;
-$('mpSetReset').onclick = () => { waiting = null; Object.assign(SET, DEFAULTS); SET.keys = Object.fromEntries(ACTIONS.map(a => [a[0], a[2]])); save(); for (const f of resetHooks) f(); build(); };
+function openSettings() {
+  if (box.open) return;
+  if (document.pointerLockElement) document.exitPointerLock();
+  build(); box.hidden = false; box.showModal();
+  tabEls[active].focus({ preventScroll: true });
+}
+function closeSettings() { cancelBinding(); promptBox.close(); box.close(); box.hidden = true; }
+box.addEventListener('cancel', e => { e.preventDefault(); closeSettings(); });
+$('mpSetClose').onclick = $('setDone').onclick = closeSettings;
+$('mpSetReset').onclick = () => { cancelBinding(); promptBox.showModal(); };
+$('setCancel').onclick = () => promptBox.close();
+$('setConfirm').onclick = () => {
+  promptBox.close();
+  Object.assign(SET, DEFAULTS); SET.keys = Object.fromEntries(ACTIONS.map(a => [a[0], a[2]]));
+  save(); for (const f of resetHooks) f();
+  build(); tabEls[active].focus();
+};
 $('bSet').onclick = openSettings; $('bSetStart').onclick = openSettings;
 window.addEventListener('keydown', e => { if (e.code === 'KeyO' && box.hidden && !(e.target instanceof HTMLInputElement) && !e.ctrlKey && !e.metaKey && !e.altKey && document.body.classList.contains('mp')) { e.preventDefault(); openSettings(); } });
 box.addEventListener('click', e => { if (e.target === box) closeSettings(); });
 
-export { ACTIONS, SET, check, closeSettings, crossLook, keyName, onBuild, onChange, onReset, openSettings, rgba, save };
+export { ACTIONS, SET, check, closeSettings, crossLook, keyName, onBuild, onChange, onReset, openSettings, rgba, save, showRange };

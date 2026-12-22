@@ -22,7 +22,7 @@ const DELAY = 120, HEAR = 260, VOICES = 4, SHOW = 450, SIZE = 1.4;   // ms behin
 const fmt = ms => { const s = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 
 /* ---------- the drone: the model, or a stand-in of boxes until it comes ---------- */
-const DISC_MAT = worldSpace(new THREE.MeshLambertMaterial({ color: 0x15171a, transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide }));   // lit: an unlit disc glowed grey at night
+const DISC_MAT = worldSpace(new THREE.MeshLambertMaterial({ color: 0x15171a, transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }));   // lit: an unlit disc glowed grey at night
 const DISC_GEO = new THREE.CircleGeometry(0.135, 20).rotateX(-Math.PI / 2);
 const MOTORS = [[0.177, 0.176], [-0.177, 0.176], [0.177, -0.176], [-0.177, -0.176]];   // the stand-in's motors (the model's own props say where theirs are)
 function makeDrone() {

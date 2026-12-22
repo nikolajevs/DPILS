@@ -83,8 +83,10 @@ function facadeMaterial() {
         vec3 inf = floor(vInfo + 0.5);
         float row = inf.x, sd = inf.y / 255.0, fl = inf.z;
         // fl: 1 a shop floor, 2 a blank wall, 4 the front of a shed or a garage (its door, its gates: src/buildings/buildings.js),
-        // 8 a home with its inside drawn (src/buildings/houses.mjs): its glass is open near the eye
+        // 8 a home with its inside drawn (src/buildings/houses.mjs): its glass is open near the eye; 16 the dark leaf in
+        // its doorway, there only where the glass is shut (farDoor, src/buildings/walls.js)
         bool shopF = mod(fl, 2.0) > 0.5, blank = mod(floor(fl * 0.5), 2.0) > 0.5, front = mod(floor(fl * 0.25), 2.0) > 0.5, openG = fl > 7.5;
+        if (fl > 15.5 && distance(vBrkP, cameraPosition) < ${OPEN_R}.0) discard;
         // the rows of the atlas (src/render/textures.js): 0–7 the styles, 8 board sheds, 9 log houses, 10 concrete
         // panels of the industry, 11 brick garages
         bool timber = (row > 4.5 && row < 5.5) || (row > 8.5 && row < 9.5), indus = (row > 5.5 && row < 6.5) || (row > 9.5 && row < 10.5);
