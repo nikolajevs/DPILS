@@ -2,11 +2,12 @@ import { ROUGH } from '../world/palette.js';
 import { GB, Sink, lathe, polyA } from '../core/geometry.js';
 import { edgeN, hb, obb, triangulate } from '../core/util.js';
 import { TILE } from '../core/env.js';
+import { KitGB } from './kit.js';
 
 /* ---------- buildings ---------- */
 const tiles = new Map();
-// sink: the builders of a set that is thrown away
-function newSet(sink = false) { const B = sink ? Sink : GB; return { fac: new B(true), roof: new B(true), plain: new B(false), ser: new B(true) }; }
+// sink: the builders of a set that is thrown away. kit: the small parts, by the atlas of kit.js
+function newSet(sink = false) { const B = sink ? Sink : GB; return { fac: new B(true), roof: new B(true), plain: new B(false), ser: new B(true), kit: sink ? new Sink(true) : new KitGB() }; }
 function tileOf(x, z) { const i = Math.floor(x / TILE), j = Math.floor(z / TILE), k = (i + 100) * 1000 + j + 100; let t = tiles.get(k); if (!t) tiles.set(k, t = { x0: i * TILE, z0: j * TILE, m: newSet(), d: newSet(), meshes: [], det: [] }); return t; }
 function wallQuad(b, x1, z1, x2, z2, y0, y1, nx, nz, tint, u0, u1, v0, v1, row, seed, fl) {
   const a = b.vert(x1, y0, z1, nx, 0, nz, tint, u0, v0, row, seed, fl), c = b.vert(x2, y0, z2, nx, 0, nz, tint, u1, v0, row, seed, fl);

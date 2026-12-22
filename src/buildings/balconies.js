@@ -1,4 +1,4 @@
-import { KIT, LAMP, OPEN } from './kit.js';
+import { KIT, LAMP, OPEN, h12 } from './kit.js';
 import { PB, hb, pick, rnd, sh } from '../core/util.js';
 
 /* ---------- balconies and loggias ----------
@@ -158,16 +158,16 @@ function balconyDoor(K, s0, s1, y, h, lamp, plastic, c) {
 
 /* The balconies of one wall of a generic house (src/buildings/buildings.js), its bays bw wide, a window in the middle of
    each: x1, z1 → the start of the wall (its bays go to the left as one looks at it from outside), off which bays take
-   them. sd: the seed of the facade, by which the shader lights the windows (materials.js): a glazed balcony is lit with
+   them, wall the number of the wall. sd: the seed of the facade, by which the shader lights the windows (materials.js): a glazed balcony is lit with
    the window behind it. */
 function balconyWall(K, N, o) {
-  const { id, era, tint, x1, z1, nx, nz, cnt, bw, yb, fh, floors, off, sd, open, ownDoor } = o, st = balconyStyle(id, era, tint), small = era === 'fifties', step = small ? 3 : 2;
+  const { id, wall = 0, era, tint, x1, z1, nx, nz, cnt, bw, yb, fh, floors, off, sd, open, ownDoor } = o, st = balconyStyle(id, era, tint), small = era === 'fifties', step = small ? 3 : 2;
   K.on(x1, z1, nx, nz); N.on(x1, z1, nx, nz);
   for (let k = 0; k < cnt; k++) {
     if ((k + off) % step) continue;
     const mid = -(k + 0.5) * bw, side = st.door, s = small ? mid + side * 0.145 * bw : mid, hw = (small ? 0.345 : 0.48) * bw;
     for (let f = 1; f < floors; f++) {
-      const u = q => rnd(id * 31 + k * 101 + f, 340 + q), t = tenant(st, u), y = yb + f * fh, lamp = windowLamp(k, f, sd);
+      const u = q => rnd(id * 31 + wall * 1009 + k * 101 + f, 340 + q), t = tenant(st, u), y = yb + f * fh, lamp = windowLamp(k, f, sd);
       balcony(K, N, { s, hw, y, h: fh, last: f === floors - 1, st, t, u, lamp, open });
       if (t.glaze || ownDoor && h12(k + sd * 97, f + sd * 97) > 0.9) continue;   // (the cell of the facade has a door already: materials.js, col 1 of row 2)
       const d0 = mid + side * 0.288 * bw, d1 = mid + side * 0.487 * bw, new1 = u(23) < st.plastic;
@@ -176,10 +176,8 @@ function balconyWall(K, N, o) {
   }
 }
 const DOORS = PB(['#e6e3da', '#dcd6c6', '#8a6646', '#cfd6cf']);
-// how late the lamp of window (k, f) burns, 0…255: the hash of the facade shader (src/render/materials.js), its dark columns
+// how late the lamp of window (k, f) burns, 0…255: the hashes of the facade shader (src/render/materials.js), its dark columns
 // and floors gone to bed folded in; lit once it is over 1 − uLit
-const fr = x => x - Math.floor(x);
-function h12(x, y) { const a = fr(x * 0.1031), b = fr(y * 0.1031), d = a * (b + 33.33) + b * (a + 33.33) + a * (a + 33.33); return fr((a + b + 2 * d) * (a + d)); }
 function windowLamp(k, f, sd) {
   const col = h12(k + sd * 57 + 11, sd * 57 + 11), fl = h12(sd * 71 + 23, f + sd * 71 + 23), w = h12(k + sd * 13.1 + 5, f + sd * 13.1 + 5);
   if (col >= 0.86) return 255;   // the stairs: lit all night
