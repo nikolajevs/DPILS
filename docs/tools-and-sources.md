@@ -8,7 +8,6 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
-| Codex | codex/settings-ui-01a29a5b | Экран «Настройки», управление и предпросмотр | src/game/settings.js, src/game/gfx-panel.js, index.html, src/style.css, textures/settings-daugavpils.webp, vite.config.mjs, docs/game.md |
 
 ## Автономный цикл улучшений
 
