@@ -1,10 +1,11 @@
 // Walk the generated plans with the player's footprint. All heights here are
 // relative to the floor, so this needs neither a renderer nor the terrain map.
 import assert from 'node:assert/strict';
-import { loadBuildingPlans } from '../server/world.mjs';
+import { loadBuildingPlans, loadWorld } from '../server/world.mjs';
 import { SegGrid } from '../src/core/seg-grid.mjs';
 import { CAGE_W, WIN, houseBarriers, houseOpen } from '../src/buildings/houses.mjs';
-import { floorLevel, hallWalls, obb, pip } from '../src/buildings/warehouses.mjs';
+import { bboxOf, floorLevel, hallWalls, obb, pip } from '../src/buildings/warehouses.mjs';
+import { footprintHoles } from '../src/buildings/passage-holes.mjs';
 
 // At a grid boundary near() can return the same wall twice. A correction at a
 // corner must neither multiply the previous push nor move along the other wall.
@@ -14,7 +15,7 @@ corner.add(-2, 0, 2, 0, 0.06, 0);
 corner.pushOut(body, 0.45, () => true);
 assert.ok(Math.hypot(body.x - 0.45, body.z - 0.51) < 1e-6);
 
-const { homes, other } = loadBuildingPlans();
+const { C, halls, homes, other } = loadBuildingPlans();
 assert.ok(homes.size > 6000);
 // Fixed bearings are independent of the order of the footprint vertices.
 for (const [id, count, east, south] of [
@@ -133,3 +134,22 @@ for (const p of homes.values()) {
   }
 }
 console.log(`houses: ${homes.size} plans, ${windows} windows, ${doors} entrances, ${openings} internal doors, ${flights} flights OK`);
+
+// The city by the heights of its ground (−3 … +25 m): the lines of fire ask buildingAt at an absolute height. A house is
+// solid at a man's height wherever it stands, a canopy on posts is open there and its plate is over it.
+const world = loadWorld(), ring = d => { let x = 0, z = 0; return d.map((v, i) => (i % 2 ? z += v : x += v) / 10); };
+let solid = 0, low = 0, canopies = 0;
+C.b.forEach((rec, id) => {
+  const rings = rec.slice(7).filter(r => r.length >= 6); if (!rings.length || rings.length > 1 || halls.has(id) || homes.has(id)) return;
+  const r = ring(rings[0]), bb = bboxOf(r), x = (bb[0] + bb[2]) / 2, z = (bb[1] + bb[3]) / 2; if (!pip(x, z, r)) return;
+  const g = world.ground(x, z), at = world.buildingAt(x, z, g + 1.6);
+  if (rec[0] === 12) {
+    assert.ok(!(at?.base > 0), `canopy ${id} is solid at a man's height, the ground at ${g.toFixed(1)} m`);
+    const top = world.buildingAt(x, z, 200);
+    if (top?.base > 0) { assert.ok(Math.abs(world.freePath([x, top.y + 2, z], [0, -1, 0], 9) - 2) < 0.02, `canopy ${id} has no plate`); canopies++; }
+  } else if (!footprintHoles(id, [r]).length) {
+    assert.ok(at, `house ${id} is open at a man's height, the ground at ${g.toFixed(1)} m`); solid++; if (g < -1.6) low++;
+  }
+});
+assert.ok(canopies > 1700 && low > 50, `${canopies} canopies, ${low} houses on low ground`);
+console.log(`solid at a man's height: ${solid} houses (${low} on low ground), open: ${canopies} canopies OK`);

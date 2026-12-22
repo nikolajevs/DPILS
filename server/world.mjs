@@ -13,7 +13,7 @@ import { makePhysics } from './physics.mjs';
 import { foliageFromData } from './foliage.mjs';
 import { fenceIndex } from '../src/world/fence-shots.mjs';
 import { footprintHoles } from '../src/buildings/passage-holes.mjs';
-import { bboxOf, floorLevel, footprints, hallWalls, pip as ringPip, rampY, warehousePlans, whAt, whOpen } from '../src/buildings/warehouses.mjs';
+import { CANOPY_SKIP, bboxOf, canopyPlate, floorLevel, footprints, hallWalls, pip as ringPip, rampY, warehousePlans, whAt, whOpen } from '../src/buildings/warehouses.mjs';
 import { CAGE_W, LANDING, buildingRecords, houseOpen, housePlans, houseWalls, yardObstacles } from '../src/buildings/houses.mjs';
 import { darbaOf } from '../src/buildings/darba-houses.mjs';
 import { SegGrid } from '../src/core/seg-grid.mjs';
@@ -48,10 +48,10 @@ export function loadWorld() {
   const t0 = Date.now(), { C, Y: YD, FN, obstacles, halls, homes } = loadBuildingPlans();
   const B = [], byId = [], grid = new Map(); let nHoles = 0;
   for (let id = 0; id < C.b.length; id++) {
-    const rec = C.b[id], rings = rec.slice(7).filter(r => r && r.length >= 6).map(dec); if (!rings.length) continue;
+    const rec = C.b[id], rings = rec.slice(7).filter(r => r && r.length >= 6).map(dec); if (!rings.length || CANOPY_SKIP.has(id)) continue;
     const ring = rings[0], holes = footprintHoles(id, rings); nHoles += holes.length;
     let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (let i = 0; i < ring.length; i += 2) { x0 = Math.min(x0, ring[i]); x1 = Math.max(x1, ring[i]); z0 = Math.min(z0, ring[i + 1]); z1 = Math.max(z1, ring[i + 1]); }
-    const top = rec[1] / 10, b = { ring, bb: [x0, z0, x1, z1], top, base: rec[0] === 12 ? Math.max(0, top - 0.25) : 0, holes: holes.length ? holes : null }; B.push(b); byId[id] = b;   // style 12: a canopy on posts, open at the ground
+    const top = rec[1] / 10, b = { ring, bb: [x0, z0, x1, z1], top, base: 0, holes: holes.length ? holes : null, canopy: rec[0] === 12 }; B.push(b); byId[id] = b;
     for (let i = Math.floor(x0 / 60); i <= Math.floor(x1 / 60); i++) for (let j = Math.floor(z0 / 60); j <= Math.floor(z1 / 60); j++) { const k = (i + 2000) * 4096 + j + 2000; let l = grid.get(k); if (!l) grid.set(k, l = []); l.push(b); }
   }
   const ts = read('terrain.js'), head = JSON.parse(ts.match(/window\.TERRAIN\s*=\s*(\{.*?\});/)[1]), str = k => { const m = ts.match(new RegExp(`window\\.TERRAIN\\.${k}\\s*=\\s*'([^']*)'`)); return m ? m[1] : null; };
@@ -74,18 +74,20 @@ export function loadWorld() {
   const wmask = waterRaster(wpolys, C.hx, C.hy), waterAt = (x, z) => waterAtRaster(wmask, wpolys, x, z), water = (x, z) => waterAt(x, z) ? ground(x, z) : null;
   // a point inside the outline but in a hole (a courtyard, a passage) is open, as in the page's buildingAt (src/world/data.js)
   // a hollow warehouse (src/buildings/warehouses.mjs): its room, gates and crates answer by whAt, as in the page
-  function buildingAt(x, z, y = null) { const l = grid.get(cell(x, z)); if (!l) return null; for (const b of l) { const bb = b.bb; if (x >= bb[0] && x <= bb[2] && z >= bb[1] && z <= bb[3] && (y ?? 1) >= (b.base || 0) && pip(x, z, b.ring) && !(b.holes && b.holes.some(h => pip(x, z, h)))) { if (!b.wh) return b; const w = whAt(b, x, z, y); if (w) return w; } } return null; }
+  function buildingAt(x, z, y = null) { const l = grid.get(cell(x, z)); if (!l) return null; for (const b of l) { const bb = b.bb; if (x >= bb[0] && x <= bb[2] && z >= bb[1] && z <= bb[3] && !(b.base > 0 && (y == null || y < b.y0)) && pip(x, z, b.ring) && !(b.holes && b.holes.some(h => pip(x, z, h)))) { if (!b.wh) return b; const w = whAt(b, x, z, y); if (w) return w; } } return null; }
   // the halls: their floor a little over the ground in the middle (the page levels it at the highest ground inside), the
   // walls a margin for the bots (walkable), the openings the bots' routes go through (navDoors), and the walls a straight
   // line of a route must not cross (wallCross: the walls are thinner than the samples of a line)
   // the homes (src/buildings/houses.mjs) the same way: their floor on the plinth over the level the house stands at
   // (the page's: the upper side of its outline, at most 2.5 m over its lowest point), their windows and storeys open
   const plans = new Map([...halls, ...homes]), hallSegs = new SegGrid(20), navDoors = [], hallGrid = new Map();
-  function planFloor(p) {
-    const lr = p.ring || p.outer; let lo = 1e9, hi = -1e9;
-    for (let i = 0; i < lr.length; i += 2) { const t = ground(lr[i], lr[i + 1]); lo = Math.min(lo, t); hi = Math.max(hi, t); }
-    return floorLevel(p, Math.min(hi - 0.15, lo + 2.5), ground);
+  function level(ring) {
+    let lo = 1e9, hi = -1e9;
+    for (let i = 0; i < ring.length; i += 2) { const t = ground(ring[i], ring[i + 1]); lo = Math.min(lo, t); hi = Math.max(hi, t); }
+    return Math.min(hi - 0.15, lo + 2.5);
   }
+  const planFloor = p => floorLevel(p, level(p.ring || p.outer), ground);
+  for (const b of B) if (b.canopy) Object.assign(b, canopyPlate(b.top, level(b.ring)));   // a canopy on posts, open at the ground
   for (const [id, p] of plans) {
     const b = byId[id]; if (!b) continue; let cx = 0, cz = 0; const n = p.inner.length >> 1; for (let i = 0; i < n; i++) { cx += p.inner[2 * i] / n; cz += p.inner[2 * i + 1] / n; }
     if (p.house) {
