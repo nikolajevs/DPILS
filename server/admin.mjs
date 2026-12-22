@@ -48,6 +48,7 @@ import { fileURLToPath } from 'node:url';
 import { idOf } from './leaderboard.mjs';
 import { AMMO_NAME, CARGO, CARS, DRONES, ECON, HOLY, SIEGE, STASH_KEYS, WEAPONS, ammoOf, isCarKey } from './combat.mjs';
 import { MOD_MAX_MS } from './moderation.mjs';
+import { addressOf } from './ac-network.mjs';
 
 const TTL = 12 * 3600 * 1000, MAX_SESSIONS = 64, LOG_CAP = 1000, CHAT_CAP = 600;
 const ENV_KEYS = ['PORT', 'SERVER_NAME', 'SERVERS', 'SERVER_STEP_MIN', 'ARENA', 'BOTS', 'BOTS_MIN', 'BOT_LEVEL', 'WIN_SCORE', 'MATCH', 'DAY_MIN', 'LEADERBOARD', 'ACCOUNTS', 'TEAMS', 'EVENTS', 'MODERATION', 'STASH', 'STATIC', 'NODE_ENV'];
@@ -463,7 +464,7 @@ export function createAdmin({ pass, game: one = null, games = one ? [one] : [], 
       res.end(req.method === 'HEAD' ? undefined : page); return true;
     }
     if (p === '/admin/login' && req.method === 'POST') {
-      const ip = req.socket.remoteAddress || '?';
+      const ip = addressOf(req);
       if (!rateOk(ip)) { push('warn', 'admin: лимит попыток входа, ip=' + ip); reply(res, 429, { ok: false, error: 'rate' }); return true; }
       body(req).then(m => {
         const got = crypto.createHash('sha256').update(String((m && m.pass) || '')).digest();
@@ -484,7 +485,7 @@ export function createAdmin({ pass, game: one = null, games = one ? [one] : [], 
     const name = p.slice('/admin/api/'.length), h0 = api[req.method + ' /' + name];
     const srv = pick(url.searchParams), h = h0 && ((m, q) => { game = srv; return h0(m, q); });   // the handlers read the chosen server as `game`
     if (!h0) { reply(res, 404, { ok: false, error: 'bad-request' }); return true; }
-    const ip = req.socket.remoteAddress || '?';
+    const ip = addressOf(req);
     if (req.method === 'GET') {
       let r; try { r = h({}, url.searchParams); } catch (e) { console.error('admin:', e); reply(res, 500, { ok: false, error: 'internal' }); return true; }
       finish(res, r); return true;
