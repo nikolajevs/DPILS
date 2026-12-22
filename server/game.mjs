@@ -12,10 +12,10 @@
    as the shooter saw it at the click (the position rewound by the shooter's lag, frozen for the flight), so “shoot where
    you see” holds while the bullet takes its time to get there. */
 import { monitor } from './anticheat.mjs';
-import { movement, correction } from './ac-movement.mjs';
-import { fire, validRay, observeHit } from './ac-aim.mjs';
+import { movement, correction, fell, repeated } from './ac-movement.mjs';
+import { fire, validRay, observeHit, settle } from './ac-aim.mjs';
 import { visible } from './ac-visibility.mjs';
-import { validPacket } from './ac-network.mjs';
+import { PING, honestPing, validPacket } from './ac-network.mjs';
 import { AMMO_BOX, CARGO, DRONES, ECON, FALL, GL, HIT, HOLY, INV, ITEMS, LOADOUT, NADE, NADE_KINDS, NADE_STEP, NAPALM, PACK, RELOAD_MS, RESERVE, RULES as R, SIEGE, SMOKE, SPAWN, TRANSIT_HIT as TH, WEAPONS, W_BUS, W_CAR, W_DRONE, W_FALL, W_TRAIN, W_TRAM, W_FIRE, W_GL, W_NADE, W_STORM, ammoKey, ammoOf, bulletAt, bulletDir, domeFront, dragDist, dragTime, fireUnder, napalmCells, rayHit, rayToSegment, smokeCore, zoneDmg } from './combat.mjs';
 import { MATCH as MATCHC, STORM as STORMC, matchAt, pickFinal, stageCircle, stormField, stormPlan } from './storm.mjs';
 import { LEVELS, botName, createBrain } from './bots.mjs';
@@ -74,6 +74,8 @@ export function createGame(opts) {
   // the districts of the bots (BOT_HUBS in combat.mjs, given by the server): only in the open city
   const HUBS = !arena && Array.isArray(opts.hubs) && opts.hubs.length ? opts.hubs : null;
   const send = (p, m) => { if (p.conn) p.conn.send(JSON.stringify(m)); };
+  // a body thrown by a blast or a blow: his page adds the velocity to the walk, the anticheat lets him rise
+  const push = (p, vx, vy, vz) => { if (p.dac) p.dac.pushedAt = now(); send(p, { t: 'push', vx: +vx.toFixed(2), vy: +vy.toFixed(2), vz: +vz.toFixed(2) }); };
   /* ---- the cars of the players (server/vehicles.mjs): the car of the garage (p.car) waits by its owner ----
      The page parks it beside him at his spawn ('park': the page knows the walls, the kerbs and the streets), E gets
      him in ('enter', at the driver's door) and out ('exit'). The one at the wheel drives it on his page and reports it
@@ -95,7 +97,8 @@ export function createGame(opts) {
   function dropCar(p) { releaseCar(p); if (cars.delete(p.id)) sendAll({ t: 'carGone', id: p.id }); }
   // the run-over: the bodies the moving car met (its whole box and 0.3 m round it, at the knees) take (v − 3)·7 and a throw
   function runOver(p, c, t0) {
-    const sp = Math.abs(c.v); if (sp < RUN.minV || (MATCH && roundOver)) return;
+    // the speed is the page's word: a standing car that says 60 m/s hurts nobody. The way it covered is the server's own
+    const sp = p.dac ? Math.min(Math.abs(c.v), p.dac.speed * 1.3 + 2) : Math.abs(c.v); if (sp < RUN.minV || (MATCH && roundOver)) return;
     const dir = Math.sign(c.v), fx = -Math.sin(c.yaw) * dir, fz = -Math.cos(c.yaw) * dir, rx = Math.cos(c.yaw), rz = -Math.sin(c.yaw);
     for (const q of players.values()) {
       if (q === p || !q.alive || q.drive || ally(p, q) || t0 <= q.protectUntil || t0 - (q.runAt || 0) < RUN.gapMs) continue;
@@ -106,7 +109,7 @@ export function createGame(opts) {
       const side = Math.sign(toLocal(c, q.x, q.z)[1] || 1);   // thrown along the car and off the side it was met by, a little up
       const vx = (fx * 0.7 + rx * side * 0.5) * sp, vz = (fz * 0.7 + rz * side * 0.5) * sp, vy = Math.min(7, 2 + sp * 0.2);
       if (q.bot) { q.bot.kx += vx; q.bot.kz += vz; q.bot.vy = (q.bot.vy || 0) + vy; }
-      else send(q, { t: 'push', vx: +vx.toFixed(2), vy: +vy.toFixed(2), vz: +vz.toFixed(2) });
+      else push(q, vx, vy, vz);
     }
   }
   /* knocked down by the public transport of the timetable: the trams, the buses and the trains run on the pages
@@ -126,7 +129,7 @@ export function createGame(opts) {
     if (!q.alive) return;
     const vx = (fx * 0.8 + rx * 0.5) * sp, vz = (fz * 0.8 + rz * 0.5) * sp, vy = Math.min(7, 2 + sp * 0.2);
     if (q.bot) { q.bot.kx += vx; q.bot.kz += vz; q.bot.vy = (q.bot.vy || 0) + vy; }
-    else send(q, { t: 'push', vx: +vx.toFixed(2), vy: +vy.toFixed(2), vz: +vz.toFixed(2) });
+    else push(q, vx, vy, vz);
   }
   const sendAll = m => { const s = JSON.stringify(m); for (const p of players.values()) if (p.conn) p.conn.send(s); };
   // the chat feed of the admin panel (opts.onChat, admin.mjs): the players' lines, the team lines, the server's own lines
@@ -297,10 +300,13 @@ export function createGame(opts) {
   // damage dmg from attacker p to v (weapon w; zone 1 head, 0 torso, 2 legs, 3 arms; from = where it came from): the hit and
   // the hurt messages, and the kill
   const r3 = a => a && [+a[0].toFixed(3), +a[1].toFixed(3), +a[2].toFixed(3)];
+  // the side a hidden shooter fired from, to ten degrees and without the distance: enough for the red arc on the screen,
+  // too little to draw him behind the wall
+  const bearing = (dx, dz) => { const k = Math.PI / 18, a = Math.round(Math.atan2(dx, dz) / k) * k; return [+Math.sin(a).toFixed(3), +Math.cos(a).toFixed(3)]; };
   function hurt(p, v, dmg, zone, w, from, bd, vf) {
     if (!v.alive || dmg <= 0) return; const t0 = now(), head = zone === 1;
     if (v.bot && p !== v) v.bot.hurtFrom = { x: p.x, z: p.z, at: t0, id: p.id };   // the bot turns on an attacker it cannot see (think in bots.mjs)
-    v.hp -= dmg; if (p !== v) { v.hurtAt = t0; const d = dmg + Math.min(0, v.hp); p.st.dmg += d; if (p.prof) p.prof.add('dmg', d); } send(v, { t: 'hurt', by: p.id, hp: Math.max(0, v.hp), dx: from[0] - v.x, dz: from[2] - v.z, bd: r3(bd), vf: vf == null ? undefined : +vf.toFixed(3), fall: w === W_FALL ? 1 : undefined, fire: w === W_FIRE ? 1 : undefined, storm: w === W_STORM ? 1 : undefined, drone: w === W_DRONE ? 1 : undefined }); if (p !== v) send(p, { t: 'hit', id: v.id, head, zone, kill: v.hp <= 0, dmg: Math.min(dmg, dmg + Math.min(0, v.hp)) });
+    v.hp -= dmg; if (p !== v) { v.hurtAt = t0; const d = dmg + Math.min(0, v.hp); p.st.dmg += d; if (p.prof) p.prof.add('dmg', d); } const side = bd && v.dac && p !== v && !v.dac.seen.has(p.id) ? bearing(from[0] - v.x, from[2] - v.z) : null; send(v, { t: 'hurt', by: p.id, hp: Math.max(0, v.hp), dx: side ? side[0] : from[0] - v.x, dz: side ? side[1] : from[2] - v.z, bd: side ? [-side[0], 0, -side[1]] : r3(bd), vf: vf == null ? undefined : +vf.toFixed(3), fall: w === W_FALL ? 1 : undefined, fire: w === W_FIRE ? 1 : undefined, storm: w === W_STORM ? 1 : undefined, drone: w === W_DRONE ? 1 : undefined }); if (p !== v) send(p, { t: 'hit', id: v.id, head, zone, kill: v.hp <= 0, dmg: Math.min(dmg, dmg + Math.min(0, v.hp)) });
     if (v.hp > 0) return;
     if (v.dac) {
       v.dac.killer = p.id;
@@ -315,7 +321,10 @@ export function createGame(opts) {
     }
     if (v.markUntil) { v.markUntil = 0; all({ t: 'unmark', id: v.id }); }   // the cargo mark dies with its carrier
     if (p !== v) { p.kills++; earn(p, (v.bot ? ECON.botKill : ECON.kill) + (head ? ECON.head : 0), 'kill'); if (head) p.st.heads++; if (p.prof) { p.prof.add('kills'); if (head) p.prof.add('heads'); p.streak = (p.streak || 0) + 1; p.prof.max('best', p.streak); } }
-    all({ t: 'kill', killer: p.id, victim: v.id, kn: p.name, vn: v.name, head, w, zone: bd ? zone : undefined, bd: r3(bd), vf: vf == null ? undefined : +vf.toFixed(3), dx: +(from[0] - v.x).toFixed(2), dz: +(from[2] - v.z).toFixed(2) }); sendBoard();   // dx/dz: where the blow came from; bd: the bullet's own way at the hit — the body falls along it (ragdoll.js)
+    const killed = { t: 'kill', killer: p.id, victim: v.id, kn: p.name, vn: v.name, head, w, zone: bd ? zone : undefined, bd: r3(bd), vf: vf == null ? undefined : +vf.toFixed(3) }, way = { dx: +(from[0] - v.x).toFixed(2), dz: +(from[2] - v.z).toFixed(2) };
+    if (opts.dac && bd) for (const q of players.values()) send(q, q === p || q === v ? { ...killed, ...way } : killed);   // the way from the body to the shooter is for the two of them; the others' pages lay the body along bd
+    else all({ ...killed, ...way });
+    sendBoard();   // dx/dz: where the blow came from; bd: the bullet's own way at the hit — the body falls along it (ragdoll.js)
     dropBag(v, t0, p !== v && !p.bot);   // what he carried falls in a backpack where he fell (a bot killed by a human adds a little loot)
     if (siegeFight() && v.siege) siegeDrop(v);   // send the kill before the spawn: the client must not mark a freshly spawned player dead again
     if (p !== v && p.kills >= WIN) endRound(p);
@@ -444,7 +453,7 @@ export function createGame(opts) {
       else { ux = dx / d; uy = dy / d; uz = dz / d; }
       const s = K.push * k * self, vx = ux * s, vz = uz * s, vy = Math.max(0, uy) * s + K.pushUp * k * self;
       if (v.bot) { v.bot.kx += vx; v.bot.kz += vz; v.bot.vy = (v.bot.vy || 0) + vy; }
-      else send(v, { t: 'push', vx: +vx.toFixed(2), vy: +vy.toFixed(2), vz: +vz.toFixed(2) });
+      else push(v, vx, vy, vz);
     }
   }
   // ---- the inventory: the server keeps the magazines and the reserve; a reload takes time and fills from the reserve ----
@@ -741,7 +750,10 @@ export function createGame(opts) {
           if (!s.hit) { s.hit = true; shooter.st.hitShots++; if (shooter.prof) shooter.prof.add('hits'); }
           const h = s.hits.get(best.v.id) || { v: best.v, dmg: 0, head: false, zone: 0, top: 0, bd: null, vf: 1 };
           h.dmg += dmg; h.head = h.head || best.zone === 1; if (dmg > h.top) { h.top = dmg; h.zone = best.zone; h.bd = bd; h.vf = vf; } s.hits.set(best.v.id, h);
-          all({ t: 'bhit', bid: b.bid, by: b.by, d: +total.toFixed(2), v: best.v.id, zone: best.zone, at, bd: [+bd[0].toFixed(3), +bd[1].toFixed(3), +bd[2].toFixed(3)], vf: +vf.toFixed(3) });   // the page cuts the tracer here, shows the blood and flinches the body along bd
+          const bhit = { t: 'bhit', bid: b.bid, by: b.by, d: +total.toFixed(2), v: best.v.id, zone: best.zone, at, bd: [+bd[0].toFixed(3), +bd[1].toFixed(3), +bd[2].toFixed(3)], vf: +vf.toFixed(3) };
+          if (!opts.dac) all(bhit);
+          else for (const q of players.values()) if (q === shooter || q.dac?.seen.has(best.v.id) || q.dac?.seen.has(b.by) || (q !== best.v && Math.hypot(q.x - at[0], q.z - at[2]) < 40)) send(q, bhit);   // where a body was hit is for who sees it, or stands near enough to hear the blow (40 m, mp.js): the rest would read hidden players off it
+          // the page cuts the tracer here, shows the blood and flinches the body along bd
           gone = true;
         } else if (shield) {
           const total = dist + reach, at = bulletAt(b.o, b.d, total, b.speed, b.k);
@@ -771,6 +783,7 @@ export function createGame(opts) {
     if (MATCH && roundOver) return;   // the guns are cold after the storm, until the next match
     if (siege && siege.phase === 'prep' && p.siege) return;   // the dome's minutes: the guns are cold
     if (p.conn && !held(p, wi)) return;   // a human fires only an equipped gun
+    if (p.conn && p.drive) return;   // the hands are on the wheel (fire in src/game/mp.js)
     if (t0 - p.lastShot < W.gapMs * rateMul(p)) return;
     if (t0 < p.reloadDone) return;   // still reloading
     if (p.mag[wi] <= 0) { if (p.bot) beginReload(p, wi, t0); return; }   // a bot reloads by itself; a player asks with 'reload'
@@ -833,7 +846,7 @@ export function createGame(opts) {
   function throwNade(p, u, sp = NADE.speed, kind = 'nade') {
     if (!NADE_KINDS.includes(kind)) kind = 'nade';
     const [field] = beltOf[kind], t0 = now();
-    if (!p.alive || p[field] <= 0 || t0 - p.lastNade < NADE.cooldownMs || roundOver || (siege && siege.phase === 'prep' && p.siege)) return;
+    if (!p.alive || p.drive || p[field] <= 0 || t0 - p.lastNade < NADE.cooldownMs || roundOver || (siege && siege.phase === 'prep' && p.siege)) return;
     p[field]--; spendIssued(p, kind); p.lastNade = t0; refill(p, kind); invMsg(p);   // a stored grenade takes the thrown one's place on the belt
     sp = Math.max(NADE.minSpeed, Math.min(NADE.maxSpeed, sp)); const id = nextNade++;   // the charged throw: the client sends the speed it gathered holding the mouse
     const fuse = kind === 'smoke' ? SMOKE.fuseMs : kind === 'napalm' ? NAPALM.fuseMs : NADE.fuseMs;
@@ -1138,8 +1151,8 @@ export function createGame(opts) {
           const cap = car ? CAR_SPEC[car.kind].maxV * 1.3 : R.runSpeed * speedMul(p) * 1.6;   // the car's own top speed for a driver
           if (p.dac) {
             const eye = Math.max(0.9, Math.min(1.8, num(m.h, 1.8) || 1.7));
-            const reason = movement(p, { x, y, z, eye }, world, t0, cap, nc);
-            if (reason) { p.dac.flag(reason, t0, correction(p, x, y, z, t0)); back({ vertical: true }); return; }
+            const reason = movement(p, { x, y, z, eye }, world, t0, cap, nc, R.runSpeed * speedMul(p));
+            if (reason) { if (!repeated(p, reason)) p.dac.flag(reason, t0, correction(p, x, y, z, t0)); back({ vertical: true }); return; }
             p.dac.ads = m.ads === true;
           }
           p.free = false;
@@ -1147,9 +1160,9 @@ export function createGame(opts) {
           else { p.x = x; p.z = z; p.y = y; if (car) { Object.assign(car, nc); runOver(p, car, t0); } }
           p.fallTop = Math.max(p.fallTop ?? p.y, p.y);   // the highest point since the last landing: the fall report is capped by it
           p.yaw = num(m.yaw, 100); p.pitch = num(m.pitch, 1.6); p.eye = Math.max(0.9, Math.min(1.8, num(m.h, 1.8) || 1.7)); p.wep = okWeapon(m.w) && held(p, m.w) ? m.w : p.loadout[0];   // the gun in hand must be one of the two equipped
-          p.dac?.record(t0);
+          if (p.dac) { p.dac.record(t0); settle(p, t0); }
           p.hist.push([t0, p.x, p.y, p.z, p.eye, p.yaw, p.pitch]); while (p.hist.length > 2 && t0 - p.hist[0][0] > 1000) p.hist.shift();
-        } else if (m.t === 'shoot' && p.alive) shoot(p, okWeapon(m.w) && held(p, m.w) ? m.w : p.loadout[0], p.dac ? [m.aim] : m.rays, 120 + Math.min(300, p.rtt / 2), m.stop);
+        } else if (m.t === 'shoot' && p.alive) shoot(p, okWeapon(m.w) && held(p, m.w) ? m.w : p.loadout[0], p.dac ? [m.aim] : m.rays, 120 + Math.min(p.dac ? PING.rewind : 300, p.rtt / 2), m.stop);
         else if (m.t === 'throw') { const d = [num(m.dx, 1), num(m.dy, 1), num(m.dz, 1)], l = Math.hypot(...d); if (l >= 0.5) throwNade(p, d.map(x => x / l), m.sp == null ? NADE.speed : num(m.sp, NADE.maxSpeed), m.kind); }
         else if (m.t === 'reload' && p.alive) beginReload(p, okWeapon(m.w) ? m.w : p.wep, t0);
         else if (m.t === 'use' && m.kind === 'med') useMed(p, t0);
@@ -1157,7 +1170,7 @@ export function createGame(opts) {
           const [field, cap] = beltOf[m.kind], pi = p.pack.indexOf(m.kind);
           if (pi >= 0 && p[field] < cap) { p.pack[pi] = null; p[field]++; invMsg(p); }
         }
-        else if (m.t === 'fall' && p.alive && !p.drive) fall(p, num(m.h, FALL.maxH));
+        else if (m.t === 'fall' && p.alive && !p.drive) { if (p.dac) fell(p, num(m.h, FALL.maxH), t0); fall(p, num(m.h, FALL.maxH)); }
         else if (m.t === 'traffic') transitHit(p, m, t0);   // a tram, a bus or a train met a body on the page: its own player or a bot   // the client landed from a height: the damage is the server's
         else if (m.t === 'park' && p.alive && p.car && !p.drive) {   // the car waits by its owner: the page found it a place beside his spawn
           const x = num(m.x, HX), z = num(m.z, HY), c0 = cars.get(p.id);
@@ -1230,7 +1243,7 @@ export function createGame(opts) {
           const q = players.get(+m.to); if (!q || q === p || q.bot || !m.d || typeof m.d !== 'object') return;
           if (t0 - p.rwin > 1000) { p.rwin = t0; p.rmsgs = 0; } if (++p.rmsgs > 400) return;
           send(q, { t: 'rtc', from: p.id, d: m.d });
-        } else if (m.t === 'ping') { p.rtt = Math.max(0, Math.min(1000, num(m.rtt, 1000))); send(p, { t: 'pong', c: m.c });
+        } else if (m.t === 'ping') { p.rtt = Math.max(0, Math.min(1000, num(m.rtt, 1000))); if (p.dac) p.rtt = honestPing(p.rtt, conn.rtt); send(p, { t: 'pong', c: m.c });
         } else if (m.t === 'respawn' && !p.alive && !stormFight() && t0 - p.diedAt >= R.respawnMs) {   // the storm does not respawn: one life, the dead watch the end of the match
           const mates = m.mate ? [...players.values()].filter(q => q.alive && ally(p, q)) : [], own = mates.filter(q => sameClan(p, q)), mate = own.length ? own : mates;   // the own team first
           if (m.hill && holy && p.holyIn === holy.id && !hillOut()) { const [x, z, yaw] = hillSpot(p); spawn(p, x, z, yaw, true); }   // enlisted in the race: back beside the hill
@@ -1718,7 +1731,7 @@ export function createGame(opts) {
   const raid = createRaid({
     world, players, now, all, fmtSpan, area,
     hurt: (v, dmg, at) => hurt(v, v, dmg, 0, W_DRONE, at),
-    knock: (v, vx, vy, vz) => { if (v.bot) { v.bot.kx += vx; v.bot.kz += vz; v.bot.vy = (v.bot.vy || 0) + vy; } else send(v, { t: 'push', vx: +vx.toFixed(2), vy: +vy.toFixed(2), vz: +vz.toFixed(2) }); },
+    knock: (v, vx, vy, vz) => { if (v.bot) { v.bot.kx += vx; v.bot.kz += vz; v.bot.vy = (v.bot.vy || 0) + vy; } else push(v, vx, vy, vz); },
     earn: (p, n, why) => earn(p, n, why),
     noise: (x, y, z) => brain.noise(null, x, y, z, SEE_HEAR.blast),
     evOn: () => evOn('drones'),

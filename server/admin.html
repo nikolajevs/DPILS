@@ -839,13 +839,15 @@ async function waitRestart() {
   err.style.color = up ? 'var(--pulse)' : '';
 }
 
-const dacLabels = { kill:'Убийство', death:'Гибель', speed:'Скорость', teleport:'Скачок позиции', height:'Высота', wall:'Препятствие', float:'Зависание', acceleration:'Разгон', aim:'Наведение', packet:'Команда', shot:'Выстрел', hit:'Попадание', head:'В голову' };
+const dacLabels = { kill:'Убийство', death:'Гибель', speed:'Скорость', teleport:'Скачок позиции', height:'Высота', wall:'Препятствие', float:'Зависание', acceleration:'Разгон', aim:'Наведение', packet:'Команда', climb:'Подъём без опоры', fall:'Падение без урона', silent:'Скрытая наводка', shot:'Выстрел', hit:'Попадание', head:'В голову' };
 let dacOther = [], dacRows = [], dacFrames = [], dacTimer, dacSrv, dacLive, dacRequest = 0;
 function dacEventText(v) {
   const d = v.detail;
   let text = new Date(v.t).toLocaleTimeString() + ' · ' + dacLabels[v.reason] + ' · ' + v.score + '/100';
   if (!d) return text;
   if (d.distance != null) return text + ' · ' + (d.car ? 'транспорт' : 'пешком') + ' · отклонено ' + d.distance + ' м по горизонтали, ΔY ' + d.rise + ' м за ' + d.ms + ' мс';
+  if (d.aside) return text + ' · ' + d.weapon + ' · ' + d.hits + ' попадания за минуту, пули в стороне от взгляда на ' + d.aside + '°';
+  if (d.drop) return text + ' · упал с ' + d.drop + ' м и не сообщил';
   if (d.hits) return text + ' · ' + d.weapon + ' · в голову ' + d.heads + '/' + d.hits + ' · резких наводок ' + d.snaps;
   if (d.height != null) return text + ' · высота над землёй ' + d.height + ' м';
   return text;
