@@ -416,17 +416,25 @@
 <div class="mp-settings stash-modal" id="stashPanel" hidden>
   <div class="panel" role="dialog" aria-modal="true" aria-labelledby="stashTitle" tabindex="-1">
     <header>
-      <h2 id="stashTitle"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9l9-5 9 5v11H3zM7 20v-7h10v7M7 16h10"/></svg>Склад</h2>
+      <h2 id="stashTitle">Склад</h2>
       <nav class="stash-tabs" id="stashTabs" role="tablist" aria-label="Разделы склада">
-        <button type="button" role="tab" data-tab="kit" id="stash-kit" aria-controls="stashBody">Снаряжение</button>
-        <button type="button" role="tab" data-tab="shop" id="stash-shop" aria-controls="stashBody">Магазин</button>
-        <button type="button" role="tab" data-tab="garage" id="stash-garage" aria-controls="stashBody">Гараж</button>
+        <button type="button" role="tab" data-tab="kit" id="stash-kit" aria-controls="stashBody"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10a7 7 0 0 1 14 0v9q0 2-2 2H7q-2 0-2-2zM9 4V3a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v1M8 21v-8h8v8M10 8h4M8 16h8"/></svg>Снаряжение</button>
+        <button type="button" role="tab" data-tab="shop" id="stash-shop" aria-controls="stashBody"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 4h3l3 11h10l3-8H6"/><circle cx="9" cy="19" r="1.5"/><circle cx="18" cy="19" r="1.5"/></svg>Магазин</button>
+        <button type="button" role="tab" data-tab="garage" id="stash-garage" aria-controls="stashBody"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21V8l9-5 9 5v13M7 21V10h10v11M7 14h10M7 18h10"/></svg>Гараж</button>
       </nav>
       <span class="stash-coins" id="stashCoins" title="Латы (Ls) на складе"></span>
       <button class="btn" id="stashClose" type="button" aria-label="Закрыть склад" title="Закрыть (Esc)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     </header>
     <div class="stash-body" id="stashBody" role="tabpanel" tabindex="-1"></div>
     <div class="stash-msg" id="stashMsg" role="status"></div>
+    <dialog class="gar-prompt" id="garPrompt" aria-labelledby="garQuestion" aria-describedby="garBalance">
+      <h3 id="garQuestion"></h3>
+      <p id="garBalance"></p>
+      <div>
+        <button type="button" id="garCancel" autofocus>Отмена</button>
+        <button type="button" id="garConfirm"></button>
+      </div>
+    </dialog>
   </div>
 </div>
 <div class="mp-settings" id="mpInv" hidden><div class="panel" tabindex="-1"><header><h2>Инвентарь</h2><div class="inv-me" id="mpInvMe"></div><button class="btn" id="mpInvClose">Закрыть <kbd>Esc</kbd></button></header><div id="mpInvBody" tabindex="-1"></div></div></div>
