@@ -6,6 +6,7 @@ import { hb, rnd, sh } from '../core/util.js';
 import { wallTopSet } from '../buildings/roofs.js';
 import { mkCanvas, toTex } from '../render/textures.js';
 import { COL } from '../world/data.js';
+import { WORKS_TAG } from '../world/climb-tags.mjs';
 import { terrainH } from '../world/terrain.js';
 import { LMB } from './core.js';
 import { lmStd } from './index.js';
@@ -37,7 +38,7 @@ const RH = 160, AH = 2560, WHITE_V = 0.5 / AH, RV = RH / AH;   // a row of the a
 const SPAN = { panel: 3, brick: 4, sheet: 2.5, mesh: 2.6, bars: 2.5, weld: 2.5, slab: 3, plaster: 4, stone: 3, boards: 2.5, pickets: 2.5, slats: 2.5, rail: 2.5, euro: 2, block: 3 };
 const ROWM = 2;   // metres of wall one row of masonry shows (brick, blocks, stone, render): lower walls show its foot
 const COURSED = new Set(['brick', 'block', 'stone', 'plaster']);
-const WORKS_TAG = 14;   // COL tag
+// WORKS_TAG (src/world/climb-tags.mjs): the COL tag of these fences, which the body climbs over however tall
 const BASE = -0.5;
 const WHITE = [255, 255, 255];
 const CONC = hb('#9d9a93'), BRICK = hb('#8e4a36'), STEEL = hb('#59605f'), WIRE = hb('#6f7475'), STRIPE = hb('#c9b13a'), COPING = hb('#6d6a64');

@@ -4,7 +4,7 @@ const LATE = { gap: 0.2, burst: 250 };   // a gap of the packets, s; how long th
 // ground than STRIDE.over times the honest sprint (pace, m/s) plus STRIDE.bank metres for a stall of the network.
 const STRIDE = { over: 1.08, bank: 24 };
 // A body rising by more than CLIMB.rise in CLIMB.ms with hardly any way over the ground (CLIMB.slope of the rise) flies:
-// a stair or a rampart is walked, a vault gives 1.9 m, a blast is told by game.mjs (pushedAt), and a ladder is climbed at
+// a stair or a rampart is walked, a vault gives 1.9 m (a fence 3.1 m, src/game/player.js VAULT), a blast is told by game.mjs (pushedAt), and a ladder is climbed at
 // 3.4 m/s at most (player.js), slower than this: one the server does not know (ladders.js is a file) puts nobody back.
 const CLIMB = { ms: 1300, rise: 5, slope: 0.6 };
 // The page reports the landings above 3 m (FALL in combat.mjs) and so its own damage: a free fall of FELL.min metres the

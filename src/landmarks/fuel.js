@@ -8,6 +8,8 @@ import { lmBar, lmLathe } from './helpers.js';
 import { LMT, lr } from './tiles.js';
 import { LMB, LMWHITE } from './core.js';
 import { band, flatPlain, vband } from '../buildings/walls.js';
+import { wallSegment } from '../buildings/roofs.js';
+import { WALL_TAG } from '../world/climb-tags.mjs';
 import { COL, M_ASPH, M_PAVE, ROAD, inBuilding } from '../world/data.js';
 import { glowTex, mkCanvas, toTex } from '../render/textures.js';
 import { TERR, subTris, terrainH } from '../world/terrain.js';
@@ -247,7 +249,8 @@ function lmFuel(K, litPatch) {
       for (const [x, z] of P) { cyl([x - a[0] * 2.6, 1.25, z - a[1] * 2.6], [x + a[0] * 2.6, 1.25, z + a[1] * 2.6], 0.8, hb('#eef0ef')); for (const s of [-1.6, 1.6]) box(G, x + a[0] * s, z + a[1] * s, a[0], a[1], 0.2, 0.6, 0, 0.6, CON); }
       const c = [(P[0][0] + P[P.length - 1][0]) / 2, (P[0][1] + P[P.length - 1][1]) / 2], hl = Math.hypot(P[P.length - 1][0] - P[0][0], P[P.length - 1][1] - P[0][1]) / 2 + 1.6, fr = rectRing(c, d, hl, 3.6), m = fr.length >> 1;
       for (let i = 0; i < m; i++) { const j = (i + 1) % m, A = [fr[2 * i], fr[2 * i + 1]], Bq = [fr[2 * j], fr[2 * j + 1]], k = Math.max(1, Math.round(Math.hypot(Bq[0] - A[0], Bq[1] - A[1]) / 2.5));
-        for (const y of [0.15, 1.1, 2.0]) lmBar(G, [A[0], y, A[1]], [Bq[0], y, Bq[1]], 0.04, hb('#8c9196')); for (let s = 0; s < k; s++) { const x = A[0] + (Bq[0] - A[0]) * s / k, z = A[1] + (Bq[1] - A[1]) * s / k; lmBar(G, [x, 0, z], [x, 2.05, z], 0.06, hb('#8c9196')); } COL.add(A[0], A[1], Bq[0], Bq[1], 0, 0); } }
+        for (const y of [0.15, 1.1, 2.0]) lmBar(G, [A[0], y, A[1]], [Bq[0], y, Bq[1]], 0.04, hb('#8c9196')); for (let s = 0; s < k; s++) { const x = A[0] + (Bq[0] - A[0]) * s / k, z = A[1] + (Bq[1] - A[1]) * s / k; lmBar(G, [x, 0, z], [x, 2.05, z], 0.06, hb('#8c9196')); }
+        wallSegment(A[0], A[1], Bq[0], Bq[1], 0, Math.max(terrainH(A[0], A[1]), terrainH(Bq[0], Bq[1])) + 2.05, -Infinity, WALL_TAG); } }   // a fence the body climbs over
     for (const tw of S.tw || []) { const r = fuelRing(S, tw), E = ext(r), q = (u, v) => { const c = fuelCen(r); return [c[0] + E.tu[0] * u + E.tn[0] * v, c[1] + E.tu[1] * u + E.tn[1] * v]; }, hu = (E.u1 - E.u0) / 2 - 0.6, rows = E.v1 - E.v0 > 5.5 ? [-(E.v1 - E.v0) / 4, (E.v1 - E.v0) / 4] : [0], rad = Math.min(1.35, (E.v1 - E.v0) / rows.length * 0.36);
       for (const v of rows) { const A = q(-hu, v), Bq = q(hu, v); cyl([A[0], rad + 0.5, A[1]], [Bq[0], rad + 0.5, Bq[1]], rad, hb('#e9ebea')); for (const s of [-0.7, 0, 0.7]) { const c = q(hu * s, v); box(G, c[0], c[1], E.tn[0], E.tn[1], rad * 0.8, 0.25, 0, 0.6, CON); } } }
     STATE.GBC = null;

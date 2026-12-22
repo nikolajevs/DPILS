@@ -27,6 +27,7 @@ import { COL, LINES, M_ASPH, M_BALLAST, M_DIRT, M_MARK, M_PAVE, M_STREAM, ROAD, 
 import { LINE } from './palette.js';
 import { TERR, bridgeDeck, bridgeOf, densify, railEndH, terrainH } from './terrain.js';
 import { wallSegment } from '../buildings/roofs.js';
+import { WALL_TAG } from './climb-tags.mjs';
 import { buildRoadSurf, roadHeightAt } from './road-surface.js';
 import { SurfaceCuts } from './surface-cuts.mjs';
 import { pondBridgeLine } from './olympic-pond.js';
@@ -802,7 +803,14 @@ async function buildLines() {
           polyA(extra, [[x1 + nx, 0, z1 + nz], [x2 + nx, 0, z2 + nz], [x2 + nx, h, z2 + nz], [x1 + nx, h, z1 + nz]], col, nx, 0, nz);
           polyA(extra, [[x1 - nx, 0, z1 - nz], [x2 - nx, 0, z2 - nz], [x2 - nx, h, z2 - nz], [x1 - nx, h, z1 - nz]], col, -nx, 0, -nz);
           polyA(extra, [[x1 + nx, h, z1 + nz], [x2 + nx, h, z2 + nz], [x2 - nx, h, z2 - nz], [x1 - nx, h, z1 - nz]], sh(col, 1.1), 0, 1, 0);
-          COL.add(x1, z1, x2, z2, hw, 0);
+          if (cls !== 12) { COL.add(x1, z1, x2, z2, hw, 0); continue; }
+          // a grey wall is a fence the body climbs over (src/world/climb-tags.mjs): in pieces of 3 m at most, each with
+          // the top of the wall over the ground under it
+          const k = Math.max(1, Math.ceil(L / 3));
+          for (let j = 0; j < k; j++) {
+            const ax = x1 + (x2 - x1) * j / k, az = z1 + (z2 - z1) * j / k, bx = x1 + (x2 - x1) * (j + 1) / k, bz = z1 + (z2 - z1) * (j + 1) / k;
+            wallSegment(ax, az, bx, bz, hw, Math.max(terrainH(ax, az), terrainH(bx, bz)) + h, -Infinity, WALL_TAG);
+          }
         }
       }
       continue;

@@ -3,7 +3,10 @@ import { lmBar, lmLathe } from './helpers.js';
 import { bench, groundsOf, playground } from './school-grounds.js';
 import { bbq, picnic } from './parks.js';
 import { SER_DOORS } from '../buildings/series.js';
-import { COL, ROAD, inBuilding } from '../world/data.js';
+import { ROAD, inBuilding } from '../world/data.js';
+import { wallSegment } from '../buildings/roofs.js';
+import { WALL_TAG } from '../world/climb-tags.mjs';
+import { terrainH } from '../world/terrain.js';
 import { box, polyA } from '../core/geometry.js';
 import { hash, hb, obb, sh } from '../core/util.js';
 
@@ -50,7 +53,8 @@ function containers(G, x, z, a) {   // three on a pad, screened on three sides
   box(G, x, z, ux, uz, 2.6, 1.5, 0, 0.12, hb('#9c9a94'));
   [hb('#3b4a3f'), hb('#2f5a9a'), hb('#c9a22e')].forEach((c, k) => { const [cx, , cz] = P(-1.6 + k * 1.6, 0.25, 0); box(G, cx, cz, ux, uz, 0.65, 0.55, 0.12, 1.35, c); box(G, cx, cz, ux, uz, 0.68, 0.58, 1.35, 1.42, sh(c, 0.8)); });
   for (const [u0, v0, u1, v1] of [[-2.6, 1.5, 2.6, 1.5], [-2.6, -1.4, -2.6, 1.5], [2.6, -1.4, 2.6, 1.5]]) { const A = P(u0, v0, 0), B = P(u1, v1, 0), L = Math.hypot(B[0] - A[0], B[2] - A[2]), dx = (B[0] - A[0]) / L, dz = (B[2] - A[2]) / L;
-    box(G, (A[0] + B[0]) / 2, (A[2] + B[2]) / 2, dx, dz, L / 2, 0.03, 0.12, 1.6, SHEET); COL.add(A[0], A[2], B[0], B[2], 0.05, 0); }
+    box(G, (A[0] + B[0]) / 2, (A[2] + B[2]) / 2, dx, dz, L / 2, 0.03, 0.12, 1.6, SHEET);
+    wallSegment(A[0], A[2], B[0], B[2], 0.05, Math.max(terrainH(A[0], A[2]), terrainH(B[0], B[2])) + 1.6, -Infinity, WALL_TAG); }   // a screen the body climbs over
 }
 function lmYards(K) {
   const Y = window.YARDS; if (!Y) return;

@@ -5,6 +5,7 @@ import { hb, rnd } from '../core/util.js';
 import { mkCanvas, toTex } from '../render/textures.js';
 import { scene } from '../render/renderer.js';
 import { COL } from '../world/data.js';
+import { HEDGE_TAG } from '../world/climb-tags.mjs';
 import { terrainH } from '../world/terrain.js';
 import { LMB } from './core.js';
 import { lmStd } from './index.js';
@@ -30,7 +31,7 @@ import { lazyLod } from './lazy-tiles.js';
    and walk round it (src/buildings/houses.mjs yardObstacles). Tiles of TILE metres, built near the eye only
    (src/landmarks/lazy-tiles.js, hedgesLod from updateLod in src/render/post.js); the walk is set up at the load. */
 const TILE = 400, STEP = 0.3, TEXM = 0.8;   // metres: a tile, between the rings, one repeat of the leaf texture
-const HEDGE_TAG = 15;   // COL tag
+// HEDGE_TAG (src/world/climb-tags.mjs): the COL tag of the hedges, which the body climbs over however tall
 const FACE_R = 0.08;   // the radius of the walls of the faces, FACE_R inside the leaves
 
 // the section of a clipped hedge: [across in half widths (− the left), up in heights], from the foot on the left over
