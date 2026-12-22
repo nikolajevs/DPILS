@@ -118,8 +118,9 @@ function drawTiles(ctx, T, w, h, cx, cz, ppm, dpr, early = 0) {
   const lv = Math.ceil(Math.log2(ppm) * 2 - 1e-6), lp = Math.pow(2, lv / 2), s = ppm / lp, size = TS / lp, S = (TS + 2 * PAD) * s, night = STATE.night, miss = [];
   WANT = WANT.filter(q => q.T !== T);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.imageSmoothingEnabled = true;
-  const at = (c, half) => Math.floor((c + half / ppm) / size), a = w / 2 + early, b = h / 2 + early;
-  for (let j = at(cz, -b); j <= at(cz, b); j++) for (let i = at(cx, -a); i <= at(cx, a); i++) {
+  const at = (c, half) => Math.floor((c + half / ppm) / size), a = w / 2 + early, b = h / 2 + early, i0 = at(cx, -a), i1 = at(cx, a), j0 = at(cz, -b), j1 = at(cz, b);
+  T.max = Math.max(T.max, Math.ceil(1.5 * (i1 - i0 + 1) * (j1 - j0 + 1)));   // a big window shows up to 90 tiles: with fewer kept they would push one another out for ever
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
     const x = w / 2 + (i * size - cx) * ppm, y = h / 2 + (j * size - cz) * ppm, L = size * ppm, seen = x < w && x + L > 0 && y < h && y + L > 0;
     let t = getTile(T, lv, i, j, dpr, night);
     if (!t) miss.push({ T, k: tileKey(lv, i, j, dpr, night), lv, i, j, dpr, night, seen, d: Math.hypot(x + L / 2 - w / 2, y + L / 2 - h / 2) + (seen ? 0 : 1e6) });
