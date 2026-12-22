@@ -47,8 +47,7 @@ export function repairCar(c) {
     const u = o.userData;
     if (u.dent) for (const [key, src] of [['position', u.dent.src], ['normal', u.dent.nsrc]]) {
       const a = o.geometry.attributes[key]; if (!a || !src) continue;
-      for (let i = 0; i < a.count; i++) a.setXYZ(i, src.getX(i), src.getY(i), src.getZ(i));
-      a.needsUpdate = true;
+      a.array.set(copy(src).array); a.clearUpdateRanges(); a.needsUpdate = true;
     }
     if (u.glass0) { o.material = u.glass0; u.glass0 = null; }
   });
@@ -65,7 +64,9 @@ export function syncDamage(c, dmg, dents) {
 /* the metal pushed in around the point that met the knock, as deep as the knock was hard (up to 20 cm, over a patch of
    up to 85 cm), into the body along its normal and a little down, crumpled (a noise of the place, the same for the
    vertices of a hard edge); the normals turned with the bowl's walls and the crumples, or the light would not show
-   it. The wheels stay round. A mesh gets its own positions and normals at its first dent (the clones share theirs) */
+   it. The wheels stay round. A mesh gets its own positions and normals at its first dent (the clones share theirs).
+   All this is done in the frame of the knock, and a model has up to 270 000 vertices: the arrays are read straight, the
+   vertices out of reach are told by their distance in the mesh's own frame, and only the changed part goes to the GPU */
 const crumple = (x, y, z, s) => { const h = Math.sin(x * 12.9898 + y * 78.233 + z * 37.719 + s) * 43758.5453; return 2 * (h - Math.floor(h)) - 1; };
 function deform(c, [pu, pq, nu, nl, k]) {
   const S = CAR_SPEC[c.kind], R = Math.min(0.85, 0.32 + k * 0.022), depth = Math.min(0.2, 0.011 * k);
@@ -82,27 +83,47 @@ function deform(c, [pu, pq, nu, nl, k]) {
     if (SPH.center.distanceTo(V.set(cx, cy, cz)) > SPH.radius + R) return;
     if (!o.userData.dent) own(o);
     const pos = o.geometry.attributes.position, nor = o.geometry.attributes.normal; MI.copy(M).invert();
-    let moved = false;
+    const P = pos.array, reach = (R * MI.getMaxScaleOnAxis()) ** 2 * 1.0001; V.set(cx, cy, cz).applyMatrix4(MI);
+    const ox = V.x, oy = V.y, oz = V.z;
+    let i0 = -1, i1 = 0;
     for (let i = 0; i < pos.count; i++) {
-      V.set(pos.getX(i), pos.getY(i), pos.getZ(i)).applyMatrix4(M);
+      const ax = P[3 * i] - ox, ay = P[3 * i + 1] - oy, az = P[3 * i + 2] - oz; if (ax * ax + ay * ay + az * az > reach) continue;
+      V.fromArray(P, 3 * i).applyMatrix4(M);
       const ex = V.x - cx, ey = (V.y - cy) * 1.3, ez = V.z - cz, q = ex * ex + ey * ey + ez * ez;
       if (q >= R * R) continue;
       const r = Math.sqrt(q), w = 1 - r / R, f = w * w * depth, nx = crumple(V.x, V.y, V.z, 1), ny = crumple(V.x, V.y, V.z, 2), nz = crumple(V.x, V.y, V.z, 3);
       const g = f * (1 + 0.35 * nx);
       V.x += dx * g; V.z += dz * g; V.y -= 0.2 * g;
-      V.applyMatrix4(MI); pos.setXYZ(i, V.x, V.y, V.z); moved = true;
+      V.applyMatrix4(MI).toArray(P, 3 * i); if (i0 < 0) i0 = i; i1 = i + 1;
       if (!nor) continue;
       // the normal (to the group's frame): tilted towards the dent's middle by the slope of the bowl, and crumpled
-      N.set(nor.getX(i), nor.getY(i), nor.getZ(i)).transformDirection(M);
+      N.fromArray(nor.array, 3 * i).transformDirection(M);
       const slope = 2 * depth * w / R / Math.max(r, 1e-3), c2 = 0.6 * w;
       N.x -= ex * slope - nx * c2; N.y -= ey * slope - ny * c2; N.z -= ez * slope - nz * c2;
-      N.normalize().transformDirection(MI); nor.setXYZ(i, N.x, N.y, N.z);
+      N.normalize().transformDirection(MI).toArray(nor.array, 3 * i);
     }
-    if (moved) { pos.needsUpdate = true; if (nor) nor.needsUpdate = true; }
+    if (i0 >= 0) for (const a of [pos, nor]) if (a) { a.addUpdateRange(3 * i0, 3 * (i1 - i0)); a.needsUpdate = true; }
   });
 }
+/* the car this page drives gets its own positions and normals before the first knock, a mesh a frame (the BMWs have up
+   to 260 000 vertices to copy: 10–30 ms in one go) */
+export function readyDents(c) {
+  if (!c.model || c.ready === c.model) return;
+  const wheels = new Set((c.parts?.wheels || []).filter(Boolean)), next = o => {
+    if (wheels.has(o)) return null;
+    if (o.isMesh && !o.userData.dent) return o;
+    for (const q of o.children) { const m = next(q); if (m) return m; }
+    return null;
+  };
+  const o = next(c.model); if (o) own(o); else c.ready = c.model;
+}
 // a mesh of its own positions (floats), the rest of its geometry still shared with the template
-const copy = a => { const b = new THREE.Float32BufferAttribute(a.count * 3, 3); for (let i = 0; i < a.count; i++) b.setXYZ(i, a.getX(i), a.getY(i), a.getZ(i)); return b; };
+function copy(a) {
+  const out = new Float32Array(a.count * 3), src = a.isInterleavedBufferAttribute ? a.data.array : a.array, step = a.isInterleavedBufferAttribute ? a.data.stride : a.itemSize;
+  const k = a.normalized ? THREE.MathUtils.denormalize(1, src) : 1;   // the models are packed into 16-bit integers (tools/car.mjs)
+  for (let p = a.offset || 0, q = 0; q < out.length; p += step, q += 3) { out[q] = src[p] * k; out[q + 1] = src[p + 1] * k; out[q + 2] = src[p + 2] * k; }
+  return new THREE.BufferAttribute(out, 3);
+}
 function own(o) {
   const g = o.geometry, src = g.attributes.position, nsrc = g.attributes.normal, n = new THREE.BufferGeometry();
   n.index = g.index;
@@ -111,15 +132,33 @@ function own(o) {
   n.boundingSphere = g.boundingSphere; n.boundingBox = g.boundingBox;
   o.geometry = n; o.userData.dent = { src, nsrc };
 }
+// a car off the field: its own positions and normals off the GPU (the rest of the geometry stays, the clones share it)
+export function dropDents(c) {
+  c.model?.traverse(o => {
+    if (!o.isMesh || !o.userData.dent) return;
+    const g = o.geometry; g.index = null;
+    for (const key of Object.keys(g.attributes)) if (key !== 'position' && key !== 'normal') g.deleteAttribute(key);
+    g.dispose();
+  });
+}
 
 /* the glass crazed white, as safety glass breaks: the alpha-blended glass of the models (named so, or merged into the
-   palette of the blended pieces by tools/car.mjs) a matte light grey, hardly clear. One cracked copy per material */
-const cracked = new Map();
+   palette of the blended pieces by tools/car.mjs) a matte light grey, hardly clear. One cracked copy per material.
+   The picture of the glass gives way to a white one, not to none: a material without a picture is another shader
+   program, and the browser compiled it (four of them: the two sides of the see-through glass, with and without the
+   metal's picture) in the very frame of the first hard knock — the page stood still. With the white one the cracked
+   glass is drawn by the programs the whole glass is already drawn by */
+const cracked = new Map(), whites = new Map();
+function white(map) {   // as map is read (its uv channel is a part of the program)
+  let t = whites.get(map.channel);
+  if (!t) { t = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); t.channel = map.channel; t.needsUpdate = true; whites.set(map.channel, t); }
+  return t;
+}
 const isGlass = m => m && m.transparent && /glass|window|^PaletteMaterial002/i.test(m.name || '');
 function crackOf(m) {
   let q = cracked.get(m);
   if (!q) {
-    q = m.clone(); q.map = null; q.color.setRGB(0.74, 0.77, 0.79); q.opacity = 0.88; q.roughness = 1; q.metalness = 0;
+    q = m.clone(); if (m.map) q.map = white(m.map); q.color.setRGB(0.74, 0.77, 0.79); q.opacity = 0.88; q.roughness = 1; q.metalness = 0;
     worldSpace(q); cracked.set(m, q);
   }
   return q;

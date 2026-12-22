@@ -24,7 +24,7 @@ import { SET, keyName } from './settings.js';
 import { VEH } from './veh-col.js';
 import { inSolid, solidPush } from './solids.js';
 import { makeCarContact, placeCarContact } from './car-contact.js';
-import { damageSmoke, dentCar, dentModel, hurtCar, syncDamage } from './car-damage.js';
+import { damageSmoke, dentCar, dentModel, dropDents, hurtCar, readyDents, syncDamage } from './car-damage.js';
 import { beamOff, carLights, disposeCarLights } from './car-lights.js';
 import { tyrePuff, waterSplash } from './nades.js';
 import { playSound, soundBuf, splashSound } from './sfx.js';
@@ -122,7 +122,7 @@ function carOf(id, kind) {
 function removeCar(id) {
   const c = cars.get(id); if (!c) return;
   if (CAR.me === c) leaveSeat();
-  disposeCarLights(c);
+  disposeCarLights(c); dropDents(c);
   scene.remove(c.g, c.contact); c.contact.geometry.dispose(); c.contact.material.dispose();
   engineStop(c.eng); c.eng = null; cars.delete(id); rebuildDrivers();
 }
@@ -508,6 +508,7 @@ const clamp1 = v => Math.max(-1, Math.min(1, v));
 function carDrive(dt) {
   const c = CAR.me; if (!c) return;
   const now = performance.now();
+  readyDents(c);
   if (Math.abs(P.yaw - CAR.lastYaw) > 1e-5 || Math.abs(P.pitch - CAR.lastPitch) > 1e-5) CAR.lookT = now;   // the mouse (or the finger) turned the look
   const f = (keys.has(SET.keys.forward) || keys.has('ArrowUp') ? 1 : 0) - (keys.has(SET.keys.back) || keys.has('ArrowDown') ? 1 : 0) + touch.mz;
   const s = (keys.has(SET.keys.left) || keys.has('ArrowLeft') ? 1 : 0) - (keys.has(SET.keys.right) || keys.has('ArrowRight') ? 1 : 0) - touch.mx;
