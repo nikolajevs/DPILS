@@ -18,7 +18,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), S
 const BROWSER = new Set(['window', 'AbortController', 'HTMLInputElement', 'HTMLSelectElement', 'RTCPeerConnection', 'MediaStream', 'Audio', 'document', 'navigator', 'performance', 'requestAnimationFrame', 'cancelAnimationFrame', 'matchMedia', 'localStorage',
   'getComputedStyle', 'HTMLElement', 'HTMLButtonElement', 'HTMLAnchorElement', 'HTMLCanvasElement', 'Image', 'ImageData', 'OffscreenCanvas', 'Path2D',
   'devicePixelRatio', 'location', 'innerWidth', 'innerHeight', 'ResizeObserver', 'MutationObserver', 'screen', 'history', 'alert', 'Event', 'KeyboardEvent', 'PointerEvent', 'MouseEvent', 'WheelEvent',
-  'AudioWorkletNode', 'sampleRate', 'AudioWorkletProcessor', 'registerProcessor']);   // the last three: the audio thread's own (src/game/engine-sound.js)
+  'AudioWorkletNode', 'sampleRate', 'AudioWorkletProcessor', 'registerProcessor',   // the last three: the audio thread's own (src/game/engine-sound.js)
+  'Worker', 'self']);   // self: the helper's own (src/core/helper-worker.mjs)
 const GLOBALS = new Set([...Object.getOwnPropertyNames(globalThis), ...BROWSER]);
 
 const files = []; (function rec(d) { for (const f of fs.readdirSync(d)) { const p = path.join(d, f); if (fs.statSync(p).isDirectory()) rec(p); else if (p.endsWith('.js') || p.endsWith('.mjs')) files.push(p); } })(SRC);   // .mjs: a module of src/ the game server imports too (buildings/passage-holes.mjs)
@@ -44,7 +45,9 @@ for (const file of files) {
       if (n.declaration) for (const d of n.declaration.declarations || [n.declaration]) mod.exports.set(d.id.name, d.id.name);
     }
   }
-  mod.dynamic = []; walk.simple(ast, { ImportExpression(n) { if (n.source.type === 'Literal') mod.dynamic.push(path.resolve(path.dirname(file), n.source.value)); } });
+  mod.dynamic = []; walk.simple(ast, { ImportExpression(n) { if (n.source.type === 'Literal') mod.dynamic.push(path.resolve(path.dirname(file), n.source.value)); },
+    // new URL('./x.mjs', import.meta.url): the script of a Worker
+    NewExpression(n) { const [a, b] = n.arguments; if (n.callee.name === 'URL' && a && a.type === 'Literal' && /\.m?js$/.test(a.value) && b && b.type === 'MemberExpression' && b.object.type === 'MetaProperty') mod.dynamic.push(path.resolve(path.dirname(file), a.value)); } });
   M.set(file, mod);
 }
 function rel(f) { return path.relative(ROOT, f); }

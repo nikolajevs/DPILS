@@ -1,4 +1,4 @@
-import { GB, box, polyA } from '../core/geometry.js';
+import { GB, Sink, box, polyA } from '../core/geometry.js';
 import { edgeN, hb, rnd, sh } from '../core/util.js';
 import { STATE } from '../core/state.js';
 import { lmBar } from '../landmarks/helpers.js';
@@ -28,7 +28,7 @@ import { TERR, terrainH } from '../world/terrain.js';
 const CELL = 100, NEAR = 150, BUILD = 200, DROP = 300;
 const CELLS = new Map(), LIST = [];
 let LOOK = false, SCENE = null, MAT = null, GLASS = null, GLASS_DEPTH = null;
-const SINK = { v: 0, ensure() {}, vert() { return 0; }, tri() {}, triUp() {}, triDown() {} };
+const SINK = new Sink(false);
 function cellOf(x, z) { const i = Math.floor(x / CELL), j = Math.floor(z / CELL), k = (i + 1000) * 4096 + j + 1000; let c = CELLS.get(k); if (!c) { CELLS.set(k, c = { x0: i * CELL, z0: j * CELL, fns: [], m: null }); LIST.push(c); } return c; }
 
 const PLASTER = ['#efe9dc', '#e6ddc8', '#dfe5e0', '#e9dcd2', '#dde3ea', '#f2efe6', '#d9e3d3'].map(hb), CEIL_C = hb('#f4f2ec'), REVEAL = hb('#e8e4da'), SILL = hb('#f6f5f1');
@@ -77,7 +77,7 @@ function drawHouse(plan, G, gb, b, fa, seed = 0) {
 const gbcOf = gb => TERR.on ? (x, y, z) => { const t = terrainH(x, z); return y <= 0.05 ? Math.min(gb, t) - 0.25 - t - y : gb - t; } : null;
 // the house drawn into B (LOOK: its inside only, into the cell's builder) or walked (B = SINK: all but the inside)
 function houseBody(plan, G, gb, b, fa, B, seed, panes) {
-  const fy = fa - gb, fh = plan.fh, ou = plan.outer, inn = plan.inner, n = ou.length >> 1, id = plan.id;
+  const fy = fa - gb, fh = plan.fh, ou = plan.outer, inn = plan.inner, n = ou.length >> 1, id = plan.id, draws = B !== SINK;   // draws: a walk works out none of what it would not draw
   // the rooms (LOOK): each surface drawn takes the values of the room it faces (src/buildings/house-rooms.js)
   const rg = LOOK && B.A ? roomsOf(plan, fy, fa, seed) : null, stOf = y => Math.max(0, Math.min(plan.floors - 1, Math.floor(y / fh + 0.01)));
   const use = (f, x, z, part) => { if (!rg) return null; const r = rg.at(f, x, z); setRoom(B, r, part === 'wall' ? r.wall[0] : part === 'floor' ? r.floor[0] : 0); return r; };
@@ -85,7 +85,7 @@ function houseBody(plan, G, gb, b, fa, B, seed, panes) {
   const wallC = f => PLASTER[Math.floor(R(f) * PLASTER.length)], floorOf = f => FLOORS[Math.floor(R(5 + 17 * f) * FLOORS.length)], floorC = floorOf(0);
   const band = f => [fy + f * fh, f === plan.floors - 1 ? fy + plan.ceil : fy + (f + 1) * fh - plan.slab];
   // the inner face of the walls, storey by storey, open at the windows and the doors
-  for (let i = 0; i < n; i++) {
+  for (let i = 0; draws && i < n; i++) {
     const j = (i + 1) % n, [nx, nz, L] = edgeN(ou, i); if (L < 0.05) continue;
     const tx = -nz, tz = nx, ix = inn[2 * i], iz = inn[2 * i + 1], Lin = Math.hypot(inn[2 * j] - ix, inn[2 * j + 1] - iz); if (Lin < 0.05) continue;
     const shift = (ix - ou[2 * i]) * tx + (iz - ou[2 * i + 1]) * tz, holes = [];
@@ -111,13 +111,14 @@ function houseBody(plan, G, gb, b, fa, B, seed, panes) {
   }
   // the reveals of the windows: their jambs, the sill, the head through the thickness of the wall
   const reveal = (x1, z1, tx, tz, nx, nz, s0, s1, y0, y1, bottom) => {
+    if (!draws) return;
     const P = (s, v, y) => [x1 + tx * s + nx * v, y, z1 + tz * s + nz * v];
     polyA(B, [P(s0, 0.02, y0), P(s0, -WALL_T, y0), P(s0, -WALL_T, y1), P(s0, 0.02, y1)], REVEAL, tx, 0, tz);
     polyA(B, [P(s1, 0.02, y0), P(s1, -WALL_T, y0), P(s1, -WALL_T, y1), P(s1, 0.02, y1)], REVEAL, -tx, 0, -tz);
     polyA(B, [P(s0, 0.02, y1), P(s1, 0.02, y1), P(s1, -WALL_T, y1), P(s0, -WALL_T, y1)], REVEAL, 0, -1, 0);
     if (bottom) polyA(B, [P(s0, 0.06, y0), P(s1, 0.06, y0), P(s1, -WALL_T - 0.04, y0), P(s0, -WALL_T - 0.04, y0)], bottom, 0, 1, 0);
   };
-  for (const w of plan.wins) {
+  if (draws) for (const w of plan.wins) {
     const sm = (w.s0 + w.s1) / 2, room = use(stOf(w.y0 - fy), w.x1 + w.tx * sm - w.nx * (WALL_T + 0.35), w.z1 + w.tz * sm - w.nz * (WALL_T + 0.35), 'plain');
     if (panes) {
       windowPane(panes, plan, w, room);
@@ -185,7 +186,7 @@ function houseBody(plan, G, gb, b, fa, B, seed, panes) {
     for (let f = 1; f < plan.floors; f++) { const y = fy + f * fh, rings = [inn, ...plan.holes[f]]; flatPlain(B, rings, y, floorOf(f), false); flatPlain(B, rings, y - plan.slab, CEIL_C, true); }
     flatPlain(B, [inn], fy + plan.ceil, CEIL_C, true);
   }
-  for (let f = 1; f < plan.floors; f++) {   // the edges of the slab round the holes of the stairs
+  for (let f = 1; draws && f < plan.floors; f++) {   // the edges of the slab round the holes of the stairs
     const y = fy + f * fh;
     for (const r of plan.holes[f]) { const cx = (r[0] + r[4]) / 2, cz = (r[1] + r[5]) / 2; use(f - 1, cx, cz, 'plain'); for (let q = 0; q < 4; q++) { const a = q * 2, e = (q * 2 + 2) % 8; polyA(B, [[r[a], y - plan.slab, r[a + 1]], [r[e], y - plan.slab, r[e + 1]], [r[e], y, r[e + 1]], [r[a], y, r[a + 1]]], REVEAL, cx - (r[a] + r[e]) / 2, 0, cz - (r[a + 1] + r[e + 1]) / 2); } }
   }
@@ -214,7 +215,7 @@ function houseBody(plan, G, gb, b, fa, B, seed, panes) {
     if (p.door) { use(f, p.cx + vx * 0.2, p.cz + vz * 0.2, 'plain'); const Q = (a, s) => [p.cx + p.ux * a * p.ha + vx * s * p.hb, y0, p.cz + p.uz * a * p.ha + vz * s * p.hb]; polyA(B, [Q(-1, -1), Q(1, -1), Q(1, 1), Q(-1, 1)], REVEAL, 0, -1, 0); }
   }
   // the stairs: a solid flight, a step every rise; the rail round their hole upstairs
-  for (const s of plan.flights) {
+  if (draws) for (const s of plan.flights) {
     const stone = s.entry || s.cage != null, k = s.steps || Math.max(6, Math.round((s.y1 - s.y0) / 0.19)), d = 2 * s.ha / k, y0 = fy + s.y0, rise = s.y1 - s.y0, col = stone ? TERRAZZO : STAIR_C;
     const sr = use(stOf(s.y0), s.cx, s.cz, 'plain'); if (sr && stone) setRoom(B, sr, SURF.terr);   // terrazzo steps in a cage, wood in a house
     for (let q = 0; q < k; q++) { const u = -s.ha + (q + 0.5) * d; box(B, s.cx + s.ux * u, s.cz + s.uz * u, s.ux, s.uz, d / 2, s.hb, y0, y0 + (q + 1) * rise / k, sh(col, q % 2 ? 0.94 : 1)); }
@@ -223,14 +224,14 @@ function houseBody(plan, G, gb, b, fa, B, seed, panes) {
       const r = use(0, s.cx, s.cz, 'wall'); polyA(B, [Q(-s.ha, y0), Q(s.ha, y0), Q(s.ha, fy), Q(-s.ha, fy)], r ? r.wall[1] : wallC(0), -vx, 0, -vz);
     }
   }
-  for (const { r, y } of plan.rails) {
+  if (draws) for (const { r, y } of plan.rails) {
     const L = Math.hypot(r[2] - r[0], r[3] - r[1]); if (L < 0.2) continue; const ux = (r[2] - r[0]) / L, uz = (r[3] - r[1]) / L, yr = fy + y;
     use(stOf(y), (r[0] + r[2]) / 2, (r[1] + r[3]) / 2, 'plain');
     box(B, (r[0] + r[2]) / 2, (r[1] + r[3]) / 2, ux, uz, L / 2, 0.03, yr + 0.92, yr + 0.98, RAIL);
     for (let t = 0; t <= L + 0.01; t += Math.max(0.3, L / Math.ceil(L / 0.9))) box(B, r[0] + ux * t, r[1] + uz * t, ux, uz, 0.025, 0.025, yr, yr + 0.92, RAIL, false);
   }
   // Only commercial ground-floor halls have racks. Residential rooms stay empty.
-  for (const f of plan.furn) {
+  if (draws) for (const f of plan.furn) {
     const { cx, cz, ux, uz, ha, hb: hw, ht } = f, y0 = fy + f.y0, vx = -uz, vz = ux, c = q => R(30 + q + f.cx * 3);
     const fr = use(0, cx, cz, 'plain');
     box(B, cx, cz, ux, uz, ha, 0.04, y0, y0 + ht, SHELF);

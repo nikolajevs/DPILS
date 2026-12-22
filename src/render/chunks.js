@@ -39,6 +39,21 @@ const chunkOf = (o, alone) => { const m = o.material; return LITE && (!layered(m
 // what the cut mesh keeps: a valid geometry with nothing in it (it is not drawn any more)
 const IDENT = new THREE.Matrix4(), EMPTY = new THREE.BufferGeometry(); EMPTY.setAttribute('position', new THREE.Float32BufferAttribute([], 3)); EMPTY.setIndex([]);
 
+// the vertices `used` of an attribute one after another: a function for each kind of array (one for all of them ran four
+// times slower: the engine compiles it for no kind in particular)
+const bytes = a => new Uint8Array(a.buffer, a.byteOffset, a.length);
+function takeFloats(a, r, s, used) {
+  const n = used.length;
+  if (s === 3) for (let w = 0, o = 0; w < n; w++) { const v = 3 * used[w]; a[o++] = r[v]; a[o++] = r[v + 1]; a[o++] = r[v + 2]; }
+  else for (let w = 0, o = 0; w < n; w++) { const v = s * used[w]; for (let c = 0; c < s; c++) a[o++] = r[v + c]; }
+}
+function takeBytes(a, r, s, used) {
+  const n = used.length;
+  if (s === 3) for (let w = 0, o = 0; w < n; w++) { const v = 3 * used[w]; a[o++] = r[v]; a[o++] = r[v + 1]; a[o++] = r[v + 2]; }
+  else for (let w = 0, o = 0; w < n; w++) { const v = s * used[w]; for (let c = 0; c < s; c++) a[o++] = r[v + c]; }
+}
+function takeAny(a, r, s, used) { for (let w = 0; w < used.length; w++) for (let c = 0; c < s; c++) a[w * s + c] = r[used[w] * s + c]; }
+
 async function splitGeometry(g, size, lift) {
   const names = Object.keys(g.attributes), R = names.map(n => g.attributes[n].array), S = names.map(n => g.attributes[n].itemSize), NA = names.length;
   const INT = R.map(r => !(r instanceof Float32Array || r instanceof Float64Array)), PQ = names.indexOf('position');
@@ -62,12 +77,14 @@ async function splitGeometry(g, size, lift) {
     }
     return out;
   };
+  const VI = new Int16Array(pos.length / 3), VJ = new Int16Array(pos.length / 3);   // the tile of each vertex
+  for (let v = 0; v < VI.length; v++) { VI[v] = Math.floor(pos[3 * v] / size); VJ[v] = Math.floor(pos[3 * v + 2] / size); }
   for (let t = 0; t < nt; t++) {
     if ((t & 4095) === 0 && due()) await pause();
-    const v0 = idx[3 * t], v1 = idx[3 * t + 1], v2 = idx[3 * t + 2];
+    const v0 = idx[3 * t], v1 = idx[3 * t + 1], v2 = idx[3 * t + 2], ti = VI[v0], tj = VJ[v0];
+    if (ti === VI[v1] && ti === VI[v2] && tj === VJ[v1] && tj === VJ[v2]) { list(ti, tj).push(t); continue; }   // most of them: whole in one tile
     const x0 = pos[3 * v0], x1 = pos[3 * v1], x2 = pos[3 * v2], z0 = pos[3 * v0 + 2], z1 = pos[3 * v1 + 2], z2 = pos[3 * v2 + 2];
     const i0 = Math.floor(Math.min(x0, x1, x2) / size), i1 = Math.floor(Math.max(x0, x1, x2) / size), j0 = Math.floor(Math.min(z0, z1, z2) / size), j1 = Math.floor(Math.max(z0, z1, z2) / size);
-    if (i0 === i1 && j0 === j1) { list(i0, j0).push(t); continue; }
     const tri = [vert(v0), vert(v1), vert(v2)];
     for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
       let poly = clip(tri, 0, i * size, 1); if (poly.length < 3) continue;
@@ -86,7 +103,7 @@ async function splitGeometry(g, size, lift) {
       else { const n = pieces[-e - 1].length; np += n; ni += (n - 2) * 3; }
     }
     const nv = used.length + np, A = R.map((r, q) => new r.constructor(nv * S[q])), ix = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
-    for (let q = 0; q < NA; q++) { const s = S[q], r = R[q], a = A[q]; for (let w = 0; w < used.length; w++) { const v = used[w]; for (let c = 0; c < s; c++) a[w * s + c] = r[v * s + c]; } }
+    for (let q = 0; q < NA; q++) { const r = R[q]; if (r instanceof Float32Array) takeFloats(A[q], r, S[q], used); else if (r.BYTES_PER_ELEMENT === 1) takeBytes(bytes(A[q]), bytes(r), S[q], used); else takeAny(A[q], r, S[q], used); }
     let nn = used.length, p = 0;
     for (const e of l) {
       if (e >= 0) { ix[p++] = remap[idx[3 * e]]; ix[p++] = remap[idx[3 * e + 1]]; ix[p++] = remap[idx[3 * e + 2]]; continue; }
@@ -136,4 +153,4 @@ async function splitBigMeshes(scene) {
   return todo.length;
 }
 
-export { splitBigMeshes };
+export { MIN_TRIS, splitBigMeshes };

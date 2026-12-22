@@ -6,7 +6,7 @@ import { SHV } from './landmarks/shops.js';
 import { frame } from './game/loop.js';
 import { PERF } from './game/perf.js';
 import './game/mirror-self.js';
-import { MP, enablePlay, loadModels, prepareUi, warmSamples } from './game/mp.js';
+import { MP, enablePlay, loadModels, modelSamples, prepareUi, warmSamples } from './game/mp.js';
 import { makePics } from './game/inv-icons.js';
 import { stormState } from './game/storm.js';
 import './ui/start.js';
@@ -21,7 +21,7 @@ import './game/mobile.js';
 import './ui/auth.js';
 import './ui/hud.js';
 import './ui/map.js';
-import { PP, renderFrame, warmUp } from './render/post.js';
+import { PP, askShaders, renderFrame, warmUp } from './render/post.js';
 import { captureProbes, probeState } from './render/cityprobe.js';
 import { MIRROR_CITY } from './render/mirror-city.js';
 import { MIRROR } from './render/mirror.js';
@@ -35,7 +35,7 @@ import { splitBigMeshes } from './render/chunks.js';
 import { GFX, QUALITY, TIMES, applyGfx, dayInfo, gfxState, relight, setCycle, setGfx, setQuality, setTime } from './render/lighting.js';
 import { P } from './game/player.js';
 import './ui/places.mjs';
-import { TX, buildTransit, setClock } from './transit/transit.js';
+import { TX, buildTransit, setClock, startRoutes } from './transit/transit.js';
 import { LIDAR_STATS, buildTrees } from './world/trees.js';
 import { PSTAT } from './landmarks/parking.js';
 import { SER_STAT } from './buildings/series.js';
@@ -49,7 +49,7 @@ import './fortress/textures.js';
 import { fortPoint } from './fortress/ground-height.js';
 import './fortress/index.js';
 import { buildLamps } from './world/lamps.js';
-import { buildBuildings, finishBuildings } from './buildings/buildings.js';
+import { buildBuildings, finishBuildings, planHalls } from './buildings/buildings.js';
 import { LSTAT, buildLadders } from './buildings/ladders.js';
 import { buildLandmarks } from './landmarks/index.js';
 import { plantFlora } from './landmarks/flora.js';
@@ -77,7 +77,7 @@ import './world/tram-wires.js';
 import './world/overpass.js';
 import './world/bridge-vienibas.js';
 import { buildLines } from './world/streets.js';
-import { buildGround, groundDepth } from './world/ground.js';
+import { buildGround, groundDepth, startDepth, startGround } from './world/ground.js';
 import { buildShore } from './world/shore.js';
 import { makeMaterials } from './world/data.js';
 import './world/palette.js';
@@ -85,9 +85,12 @@ import './render/materials.js';
 import './render/textures.js';
 import { TERR, terrainH, terrainInit, walkLift } from './world/terrain.js';
 import { GPU, U, camera, renderer, scene } from './render/renderer.js';
+import { boundSphere } from './core/bounds.js';
 import { GB } from './core/geometry.js';
+import { closeHelpers, openHelpers } from './core/helpers.js';
 import { due, pause, rest } from './core/pause.js';
 import './core/util.js';
+import { TOUCH } from './render/device.js';
 import { $, C } from './core/env.js';
 
 /* ---------- build everything ----------
@@ -95,9 +98,10 @@ import { $, C } from './core/env.js';
    machine (the bar is timed by them, scaled to how fast this machine runs the steps). Measured 2026-11-18 on one
    laptop with both of its GPUs (RTX 3050 and Intel UHD: 25 and 35 s of building), the shares of the two averaged; the
    shaders and lobby are given more than a second visit takes, when the browser has them compiled already (updated
-   for the first draw of the models and the separate lobby context on the RTX 3050, 2026-12-13). Re-measure when a
-   step changes much: a step heavier than its weight slows the bar down, a lighter one leaves it behind. */
-const W = { materials: 2100, ground: 2800, lines: 1600, houses: 3100, blocks: 300, landmarks: 4000, fortress: 2400, trees: 3500, flora: 500, transit: 3500, split: 2150, probes: 2500, models: 1500, shaders: 15000, frame: 5000, lobby: 6500 };
+   for the first draw of the models and the separate lobby context on the RTX 3050, 2026-12-13). 2026-12-22: with the
+   ground, the routes and most of the shaders worked out beside the build the steps that grew shorter were scaled by what
+   they took before and after on one cloud machine (no video card there). Re-measure when a step changes much: a step heavier than its weight slows the bar down, a lighter one leaves it behind. */
+const W = { materials: 2800, ground: 600, lines: 1600, houses: 1300, blocks: 300, landmarks: 4500, fortress: 1700, trees: 3500, flora: 500, transit: 1500, split: 1200, probes: 2500, models: 1500, shaders: 4000, frame: 5000, lobby: 2000 };
 /* The total of the bar is the sum of W, and a step names its weight by its key (with the part of it that it takes: the
    houses go in parts that add up to one), so the steps and the total cannot part ways. A step without a weight, or a
    weight that no step took by the end, would make the bar stand or jump at the end: both are told in the console. */
@@ -114,30 +118,42 @@ const step = (key, text, share = 1, reported = false) => {
     // the players and the guns of the game: their files come while the city is built (src/game/mp.js loadModels)
     let modelsF = 0, modelsStep = false;
     const models = loadModels(f => { modelsF = f; if (modelsStep) loading.part(f); });
-    await step('materials', 'Рисую фасады и крыши…'); await makeMaterials(); STATE.goldGB = new GB(false); await rest();
+    // the lobby has a context of its own (src/ui/lobby.js): made ready beside the build once those files are here; on a
+    // phone after it, when the arrays of the city are let go
+    let stage = null;
+    const lobby = () => (stage ||= (async () => { prepareUi(); await warmLobby(); })().catch(e => console.error(e)));
+    if (!TOUCH) models.then(lobby);
+    // the heights first: the helpers beside the page cut the ground to them (src/world/ground-jobs.js) while the page
+    // paints the textures and plans the houses, which do not stand on it
+    openHelpers();
+    await step('materials', 'Рисую фасады и крыши…'); await terrainInit(); await startGround();
+    await makeMaterials(); STATE.goldGB = new GB(false); await rest();
     setCycle(); await rest();
-    applyGfx(true);   // the level and the player's own choices (src/render/lighting.js): the city is compiled with its shadows
-    await terrainInit();
+    applyGfx(true); await rest();   // the level and the player's own choices (src/render/lighting.js): the city is compiled with its shadows
+    const shaders = () => askShaders(before, loading.frame, modelSamples());   // of what is drawn so far, compiled while the rest is built
+    shaders(); await planHalls();
     await step('ground', 'Заливаю Даугаву и озёра…'); await buildGround();
     await step('lines', 'Прокладываю улицы, тротуары и рельсы…'); await buildLines();
+    startRoutes();   // the routes of the buses and trams on the streets laid now, found beside the page (src/transit/transit.js)
     const N = C.b.length;
     for (let i = 0; i < N; i += 4000) { const j = Math.min(N, i + 4000); await step('houses', 'Строю дома: ' + j.toLocaleString('ru') + ' из ' + N.toLocaleString('ru') + '…', (j - i) / N); await buildBuildings(i, j); }
-    await step('blocks', 'Собираю кварталы…'); finishBuildings();
-    await step('landmarks', 'Строю Дом Единства, «Латголу», университет и школы…'); await buildLandmarks();
+    await step('blocks', 'Собираю кварталы…'); finishBuildings(); shaders();
+    await step('landmarks', 'Строю Дом Единства, «Латголу», университет и школы…'); await buildLandmarks(); shaders();
     await step('fortress', 'Насыпаю валы и копаю рвы крепости…'); await buildFortress();
     await buildShore();   // the Daugava shore: shoal, reeds, boulders and the fortress promenade (src/world/shore.js)
-    await groundDepth();   // the depth grids under the ground layers, now that all of them are drawn (src/world/ground.js)
-    await rest(); await buildLamps(); relight();
+    startDepth();   // the depth grids under the ground layers, now that all of them are drawn: how deep, worked out beside the page (src/world/ground.js)
+    await rest(); await buildLamps(); relight(); shaders();
     await buildLadders();   // the fire ladders up to the roofs, once every wall, fence and lamp they must keep clear of stands
-    await step('trees', 'Сажаю деревья…'); await buildTrees();
+    await step('trees', 'Сажаю деревья…'); await buildTrees(); shaders();
     await step('flora', 'Сажаю цветы в парках…'); await plantFlora();   // their files were asked for with the parks
     await step('transit', 'Выпускаю трамваи и автобусы на линии…'); await buildTransit();
+    await groundDepth(); closeHelpers(); shaders();
     await step('split', 'Делю землю и улицы на участки…'); await splitBigMeshes(scene);   // the meshes over the whole city, cut into tiles that can be culled (src/render/chunks.js)
     if (TERR.on) {
       const ms = []; scene.traverse(o => { if (o.isMesh && o.frustumCulled && o.geometry) ms.push(o); });
-      for (const o of ms) { if (due()) await pause(); const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); if (g.boundingSphere && !g.userData.terrGrown) { g.boundingSphere.radius += TERRAIN_MARGIN; g.userData.terrGrown = true; } }
+      for (const o of ms) { if (due()) await pause(); const g = o.geometry; if (!g.boundingSphere) boundSphere(g); if (g.boundingSphere && !g.userData.terrGrown) { g.boundingSphere.radius += TERRAIN_MARGIN; g.userData.terrGrown = true; } }
     }
-    await batchStatic(before);   // the still pieces of one material drawn by one call each (src/render/batch.js)
+    await batchStatic(before); shaders();   // the still pieces of one material drawn by one call each (src/render/batch.js)
     // the players and the guns join the scene for the warm-up: the game starts with them ready (a minute at most for slow files)
     await step('models', 'Одеваю игроков и раздаю оружие…', 1, true); modelsStep = true; loading.part(modelsF);
     await Promise.race([models, new Promise(r => setTimeout(r, 60000))]); modelsStep = false; await warmSamples(true);
@@ -157,8 +173,8 @@ const step = (key, text, share = 1, reported = false) => {
     requestAnimationFrame(frame);
     // the lobby opens only now (src/ui/start.js): its stage and the chosen figure made ready first, so it opens at once
     // (src/ui/lobby.js warmLobby; 15 s at most — a lobby that cannot come keeps its silhouette, the game goes on)
-    await step('lobby', 'Готовлю лобби…'); prepareUi();
-    await Promise.race([warmLobby().catch(e => console.error(e)), new Promise(r => setTimeout(r, 15000))]);
+    await step('lobby', 'Готовлю лобби…');
+    await Promise.race([lobby(), new Promise(r => setTimeout(r, 15000))]);
     if (wLeft.size) console.error(`loading bar: weights in W (src/main.js) that no step took: ${[...wLeft].join(', ')}`);
     await loading.done();
     if (document.body.classList.contains('mp')) $('view').classList.add('shown');   // the city fades in only in a fight; src/ui/startfx.js owns the rule

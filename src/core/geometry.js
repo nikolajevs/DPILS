@@ -66,20 +66,32 @@ class GB {
     return new THREE.Mesh(g, mat);
   }
 }
+// a builder that keeps nothing (the details of a house its drawing leaves out: SINKS of src/buildings/buildings.js)
+class Sink extends GB {
+  constructor(tex) { super(tex); this.sink = true; }
+  ensure() {}
+  vert() { return this.v++; }
+  tri() {}
+  triUp() {}
+  triDown() {}
+}
 // polygon (3 or 4 points) with automatic normal, turned to face direction d
 function polyA(b, P, col, dx, dy, dz) {
+  if (b.sink) return;
   const [A, B] = P, D = P[P.length - 1];
   let nx = (B[1] - A[1]) * (D[2] - A[2]) - (B[2] - A[2]) * (D[1] - A[1]);
   let ny = (B[2] - A[2]) * (D[0] - A[0]) - (B[0] - A[0]) * (D[2] - A[2]);
   let nz = (B[0] - A[0]) * (D[1] - A[1]) - (B[1] - A[1]) * (D[0] - A[0]);
   const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
   const flip = nx * dx + ny * dy + nz * dz < 0; if (flip) { nx = -nx; ny = -ny; nz = -nz; }
-  const k = P.map(p => b.vert(p[0], p[1], p[2], nx, ny, nz, col));
-  if (flip) { b.tri(k[0], k[2], k[1]); if (k.length === 4) b.tri(k[0], k[3], k[2]); }
-  else { b.tri(k[0], k[1], k[2]); if (k.length === 4) b.tri(k[0], k[2], k[3]); }
+  const C = P[2], n = P.length, k0 = b.vert(A[0], A[1], A[2], nx, ny, nz, col), k1 = b.vert(B[0], B[1], B[2], nx, ny, nz, col), k2 = b.vert(C[0], C[1], C[2], nx, ny, nz, col), k3 = n > 3 ? b.vert(P[3][0], P[3][1], P[3][2], nx, ny, nz, col) : 0;
+  for (let i = 4; i < n; i++) b.vert(P[i][0], P[i][1], P[i][2], nx, ny, nz, col);
+  if (flip) { b.tri(k0, k2, k1); if (n === 4) b.tri(k0, k3, k2); }
+  else { b.tri(k0, k1, k2); if (n === 4) b.tri(k0, k2, k3); }
 }
 // axis-aligned-in-plan box given centre, along-axis (ux,uz), half sizes
 function box(b, cx, cz, ux, uz, ha, hb2, y0, y1, col, top = true) {
+  if (b.sink) return;
   const vx = -uz, vz = ux, P = (su, sv, y) => [cx + ux * su * ha + vx * sv * hb2, y, cz + uz * su * ha + vz * sv * hb2];
   polyA(b, [P(-1, -1, y0), P(1, -1, y0), P(1, -1, y1), P(-1, -1, y1)], col, -vx, 0, -vz);
   polyA(b, [P(-1, 1, y0), P(1, 1, y0), P(1, 1, y1), P(-1, 1, y1)], col, vx, 0, vz);
@@ -88,6 +100,7 @@ function box(b, cx, cz, ux, uz, ha, hb2, y0, y1, col, top = true) {
   if (top) polyA(b, [P(-1, -1, y1), P(1, -1, y1), P(1, 1, y1), P(-1, 1, y1)], sh(col, 1.06), 0, 1, 0);
 }
 function lathe(b, cx, cz, y0, prof, seg, rot, col) {
+  if (b.sink) return;
   for (let k = 0; k < prof.length - 1; k++) {
     const [r0, h0] = prof[k], [r1, h1] = prof[k + 1];
     for (let s = 0; s < seg; s++) {
@@ -101,4 +114,4 @@ function lathe(b, cx, cz, y0, prof, seg, rot, col) {
   }
 }
 
-export { GB, SegGrid, box, lathe, polyA };
+export { GB, SegGrid, Sink, box, lathe, polyA };

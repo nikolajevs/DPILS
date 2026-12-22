@@ -74,6 +74,8 @@ async function download() {
 (async () => {
   try {
     await authReady;   // the login gate (src/ui/auth.js): not one file of the city is asked for before it passes
+    // the code of the city (main.js), fetched and compiled beside the data: its address in the build is in the page (vite.config.mjs)
+    const code = document.querySelector('meta[name="city-code"]'); if (code) { const l = document.createElement('link'); l.rel = 'modulepreload'; l.href = code.content; document.head.appendChild(l); }
     const fonts = loadFonts();   // the parts of the font the canvases use, asked for with the data
     await loading.step('Загружаю данные города…', PHASE.data[0], PHASE.data[1], 0, true);
     let texts;

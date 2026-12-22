@@ -29,5 +29,7 @@ export default defineConfig({
   build: { outDir: 'dist', target: 'es2020', chunkSizeWarningLimit: 1500, emptyOutDir: false },
   plugins: [{ name: 'city-data', apply: 'build',
     buildStart() { rmSync('dist/assets', { recursive: true, force: true }); },
+    // the address of the city's code, which src/boot.js asks for with the data (not at once: nothing of the city before the login)
+    transformIndexHtml: { order: 'post', handler(html, { bundle }) { const f = Object.values(bundle || {}).find(c => c.type === 'chunk' && c.isDynamicEntry && c.name === 'main'); return f ? [{ tag: 'meta', attrs: { name: 'city-code', content: './' + f.fileName }, injectTo: 'head' }] : []; } },
     closeBundle() { copied = 0; for (const f of STATIC) syncStatic(f, 'dist/' + f); console.log(`city-data: ${copied} changed static file(s) copied`); } }],
 });

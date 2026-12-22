@@ -17,7 +17,7 @@ import { terrainH } from '../world/terrain.js';
 import { CAR_SPEED, GPU, LIGHTDIR, POST, U, camera, renderer, scene, sun } from './renderer.js';
 import { PU, updateProbes } from './cityprobe.js';
 import { mirrorPass } from './mirror.js';
-import { combos, compileShadows, compileSome, whenReady } from './programs.js';
+import { askEarly, combos, compileShadows, compileSome, endEarly, whenReady } from './programs.js';
 import { WATER_SKY, waterSkyU, waterSsr } from '../world/water.js';
 import { TILE, TTILE, reduceMotion } from '../core/env.js';
 
@@ -499,9 +499,16 @@ function renderFrame() {
    for the browser to finish them (whenReady): asked for and not waited for, the programs were finished by the first
    frame, which stopped the page for 5–13 s. On ANGLE even COMPLETION_STATUS_KHR occasionally blocked for
    the entire queue (30 s with 240 programs). Bound the queue as well as the time spent submitting it. */
+const sceneTarget = () => { if (!POST) return; renderer.getDrawingBufferSize(PXV); ppTargets(PXV.x, PXV.y, GFX.msaa); renderer.setRenderTarget(PP.rt); };
+// after a step of the build: the programs of what it has drawn, asked for at once
+// (src/render/programs.js askEarly); more: groups that join the scene later
+const PASSES = POST ? [[matAO, () => PP.ao], [matAoBlur, () => PP.ao2], [matSSR, () => PP.ssr], [matBright, () => PP.bl[0]], [matDown, () => PP.bl[1]], [matRays, () => PP.ao2], [matFinal, () => null]] : [];
+function compilePass([m, t]) { fsQuad.material = m; renderer.setRenderTarget(t()); renderer.compile(fsScene, fsCam); renderer.setRenderTarget(null); }
+const askShaders = (before, nextFrame, more = []) => askEarly([scene, ...more], before, camera, sceneTarget, nextFrame, PASSES.map(p => () => compilePass(p)));
 async function warmUp(report, nextFrame) {
+  endEarly();
   const objs = combos(), batch = 12, until = performance.now() + 60000;
-  const target = () => { if (!POST) return; renderer.getDrawingBufferSize(PXV); ppTargets(PXV.x, PXV.y, GFX.msaa); renderer.setRenderTarget(PP.rt); };
+  const target = sceneTarget;
   target();
   try { compileShadows(renderer, scene, camera); } finally { renderer.setRenderTarget(null); }
   let ready = renderer.info.programs.length;
@@ -516,7 +523,7 @@ async function warmUp(report, nextFrame) {
   }
   // the passes after the scene, each into the kind of target it draws into (the output encoding is part of a program)
   if (POST) { target(); renderer.setRenderTarget(null);
-    for (const [m, t] of [[matAO, PP.ao], [matAoBlur, PP.ao2], [matSSR, PP.ssr], [matBright, PP.bl[0]], [matDown, PP.bl[1]], [matRays, PP.ao2], [matFinal, null]]) { fsQuad.material = m; renderer.setRenderTarget(t); renderer.compile(fsScene, fsCam); renderer.setRenderTarget(null); } }
+    for (const p of PASSES) compilePass(p); }
   await whenReady(f => report(0.9 + 0.1 * f), nextFrame, until - performance.now());
 }
 /* The sun shadow is redrawn only when a coarse cell of the camera state changes: the cascades snap their centres to
@@ -587,4 +594,4 @@ function updateLod() {
 }
 let lodWarned = false;
 
-export { PP, renderFrame, updateLod, updateSun, warmUp };
+export { PP, askShaders, renderFrame, updateLod, updateSun, warmUp };

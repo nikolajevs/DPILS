@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { STATE } from '../core/state.js';
-import { due, pause } from '../core/pause.js';
+import { due, pause, rest } from '../core/pause.js';
 import { FORT_PAL, fortDrops, fortIn } from '../fortress/index.js';
 import { fuelDrops } from '../landmarks/fuel.js';
 import { spwDrops } from '../landmarks/speedway.js';
@@ -52,22 +52,23 @@ const sink0 = id => 0.01 + ((id * 2654435761) % 97) / 97 * 0.06;
 // houses: the server plans the same
 const records = buildingRecords(C.b);
 let HALLS = null;
-function plans() {
-  const fp = footprints(records, dec), obstacles = yardObstacles(window.GARDENS, window.FENCES, window.YARDS);
-  return new Map([...warehousePlans(records, dec, footprintHoles, fp), ...housePlans(records, dec, footprintHoles, darbaOf, fp, obstacles)]);
+async function planHalls() {
+  const fp = footprints(records, dec), obstacles = yardObstacles(window.GARDENS, window.FENCES, window.YARDS); await rest();
+  const halls = warehousePlans(records, dec, footprintHoles, fp); await rest();
+  HALLS = new Map([...halls, ...housePlans(records, dec, footprintHoles, darbaOf, fp, obstacles)]); await rest();
 }
-const hallOf = id => (HALLS ||= plans()).get(id);
+const hallOf = id => HALLS.get(id);
 
 // a hall or a home a landmark (a school, a shop, a standard block) draws its own way: the server would open it
 function lmWarn(id, p) { if (p) console.warn(p.house ? `house ${id} is drawn by a landmark: add it to HSKIP in houses.mjs` : `hall ${id} is drawn by a landmark: add it to SKIP in warehouses.mjs`); }
 /* ---------- the details, near the eye only ----------
    Balconies, entrance canopies, the trims and chimneys of the roofs, and the small buildings (sheds, garages, kiosks)
    whole: millions of vertices over the city that only the part round the player shows. The load draws them into
-   SINKS (thrown away building by building) and keeps for each tile of DT metres the list of the buildings in it;
+   SINKS (which keep nothing) and keeps for each tile of DT metres the list of the buildings in it;
    detailLod (with the LOD, src/render/post.js) has a tile drawn when the eye comes near (src/landmarks/lazy-tiles.js:
    a few milliseconds a frame) and freed when it goes far. The standard blocks (series.js) draw theirs at the load,
    into the details of the tiles of walls.js, as before. */
-const DT = 400, DTILES = new Map(), SINKS = newSet();
+const DT = 400, DTILES = new Map(), SINKS = newSet(true);
 let DLIST = null;
 function detTile(x, z) {
   const i = Math.floor(x / DT), j = Math.floor(z / DT), k = (i + 100) * 1000 + j + 100;
@@ -95,7 +96,6 @@ async function buildBuildings(from, to) {
    (detailLod below); late: { bid, set } when a tile draws them — the same code again, its walk, its records and its
    main geometry left out (G is SINKS unless the building is small and whole in the details). */
 function building(id, late = null) {
-    for (const k in SINKS) { SINKS[k].v = 0; SINKS[k].ni = 0; }
     const rec = records[id], style = rec[0], mh = rec[2] / 10, flags = rec[6]; let h = rec[1] / 10, floors = Math.max(1, rec[5]);
     const rings = []; for (let k = 7; k < rec.length; k++) { let r = dec(rec[k]); if (r.length < 6) continue; const A = area2(r); if ((k === 7) !== (A > 0)) r = reversed(r); rings.push(r); }
     if (!rings.length) return;
@@ -349,4 +349,4 @@ function finishBuildings() {
   finishInteriors(scene);   // the insides of the homes, drawn near only (house-draw.js)
 }
 
-export { buildBuildings, detailLod, finishBuildings };
+export { buildBuildings, detailLod, finishBuildings, planHalls };

@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { renderer, scene } from './renderer.js';
 import { sky } from '../world/terrain.js';
+import { boundSphere, indexBox } from '../core/bounds.js';
 import { due, pause } from '../core/pause.js';
+import { MIN_TRIS } from './chunks.js';
 import { itemsOf, releaseOnUpload } from './release.js';
 
 /* ---------- the still city in few draw calls ----------
@@ -73,18 +75,31 @@ function fits(o) {
   return o.matrixWorld.equals(IDENT);
 }
 
+// what is drawn by one batch: one material and one set of draw settings
+const groupKey = o => { const m = o.material; return [m.id, o.renderOrder, o.castShadow, o.receiveShadow, o.frustumCulled, o.customDepthMaterial ? o.customDepthMaterial.id : 0, o.customDistanceMaterial ? o.customDistanceMaterial.id : 0, sig(o.geometry)].join('|'); };
+/* The meshes of the city standing so far that batchStatic could take once it is built → Map(mesh → 1: it will be (a second
+   piece of its group stands already, or it is big enough to be cut into tiles), 0: alone so far, drawn as it is, -1: not
+   known before the end (a layer painted without depth)). For the shaders asked for early (src/render/programs.js
+   askEarly); before: as of batchStatic */
+function toBatch(before) {
+  scene.updateMatrixWorld();
+  const groups = new Map(), out = new Map();
+  const walk = o => { if (moving(o)) return; if (o.material && fits(o)) { const k = groupKey(o); let l = groups.get(k); if (!l) groups.set(k, l = []); l.push(o); } for (const c of o.children) walk(c); };
+  for (const o of scene.children) if (!before.has(o)) walk(o);
+  for (const l of groups.values()) for (const o of l) out.set(o, l.length < 2 && o.geometry.index.count < 3 * MIN_TRIS ? 0 : layered(o.material) ? -1 : 1);
+  return out;
+}
+
 /* A tile that just touches the view can still submit hundreds of thousands of triangles. Consecutive triangles
    often belong to one building or stretch of street. Keep a box per run of 1024 triangles, without rearranging
    indices or duplicating vertices. The shader lifts the vertices (same margin as the spheres in main.js).
    Only large opaque batches with multi-draw: on the single-draw fallback each extra range costs a draw call. */
 const TERRAIN_MARGIN = 70, RUN = 3 * 1024;
-const pad = new THREE.Vector3(1, TERRAIN_MARGIN, 1), point = new THREE.Vector3();
+const pad = new THREE.Vector3(1, TERRAIN_MARGIN, 1);
 function runBoxes(g) {
-  const pos = g.attributes.position, ix = g.index.array, boxes = [];
+  const ix = g.index.array, boxes = [];
   for (let start = 0; start < ix.length; start += RUN) {
-    const box = new THREE.Box3(), end = Math.min(start + RUN, ix.length);
-    for (let j = start; j < end; j++) box.expandByPoint(point.fromBufferAttribute(pos, ix[j]));
-    boxes.push(box.expandByVector(pad));
+    boxes.push(indexBox(g, start, Math.min(start + RUN, ix.length)).expandByVector(pad));
   }
   return boxes;
 }
@@ -145,7 +160,7 @@ async function batchStatic(before) {
     if (o.material) {
       const ms = Array.isArray(o.material) ? o.material : [o.material];
       if (fits(o)) {
-        const m = o.material, k = [m.id, o.renderOrder, o.castShadow, o.receiveShadow, o.frustumCulled, o.customDepthMaterial ? o.customDepthMaterial.id : 0, o.customDistanceMaterial ? o.customDistanceMaterial.id : 0, sig(o.geometry)].join('|');
+        const m = o.material, k = groupKey(o);
         let G = groups.get(k); if (!G) groups.set(k, G = { k, list: [] }); G.list.push(o);
         noteLayer(o, m, k);
       } else if (o.layers.mask) {   // (a mesh cut into tiles is not drawn itself: src/render/chunks.js)
@@ -165,7 +180,7 @@ async function batchStatic(before) {
     }
     // the geometries in the order they are added: each lies after the previous one in the buffers of the batch
     const geos = new Map(); let nv = 0, ni = 0;
-    for (const o of G.list) { const g = o.geometry; if (geos.has(g)) continue; if (!g.boundingSphere) g.computeBoundingSphere(); geos.set(g, { id: -1, v0: nv, vn: g.attributes.position.count, i0: ni, in: g.index.count, sphere: g.boundingSphere.clone() }); nv += g.attributes.position.count; ni += g.index.count; }
+    for (const o of G.list) { const g = o.geometry; if (geos.has(g)) continue; if (!g.boundingSphere) boundSphere(g); geos.set(g, { id: -1, v0: nv, vn: g.attributes.position.count, i0: ni, in: g.index.count, sphere: g.boundingSphere.clone() }); nv += g.attributes.position.count; ni += g.index.count; }
     const boxes = ni >= 90000 && o0.frustumCulled && !m.transparent && renderer.extensions.has('WEBGL_multi_draw') ? [] : null;
     // Reserve room in the multi-draw buffers for every run of every instance, even for shared geometries.
     const capacity = boxes ? G.list.reduce((n, o) => n + Math.ceil(o.geometry.index.count / RUN), 0) : G.list.length;
@@ -180,7 +195,7 @@ async function batchStatic(before) {
       if (due()) { work += performance.now() - seg; await pause(); seg = performance.now(); }
       const g = o.geometry, at = geos.get(g);
       if (boxes) boxes.push(at.boxes ||= runBoxes(g));
-      if (at.id < 0) { at.id = bm.addGeometry(g); STAT.geometries++; }   // the piece's sphere, the terrain margin included, is the batch's for it
+      if (at.id < 0) { if (!g.boundingBox) g.boundingBox = indexBox(g, 0, g.index.count); at.id = bm.addGeometry(g); STAT.geometries++; }   // the piece's sphere, the terrain margin included, is the batch's for it
       const id = bm.addInstance(at.id); B.px.push(o); B.vis.push(true);
       if (id !== B.px.length - 1) throw new Error('batch: unexpected instance id');
       PROXY.set(o, [B, id, at]); o.layers.disableAll();
@@ -228,4 +243,4 @@ function giveBack(o) {
 }
 const isStandIn = o => PROXY.has(o);
 
-export { STAT as BATCH, TERRAIN_MARGIN, batchStatic, isStandIn, unbatch };
+export { STAT as BATCH, TERRAIN_MARGIN, batchStatic, isStandIn, layered, toBatch, unbatch };

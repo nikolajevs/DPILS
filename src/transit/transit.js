@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { STATE } from '../core/state.js';
+import { ask } from '../core/helpers.js';
 import { due, pause, rest } from '../core/pause.js';
 import { TOD } from '../render/lighting.js';
 import { P } from '../game/player.js';
@@ -7,7 +8,8 @@ import { vbGround } from '../world/bridge-vienibas.js';
 import { upUnder } from '../world/underpass.js';
 import { CARROAD, LINES, inBuilding, matPlain } from '../world/data.js';
 import { LINE } from '../world/palette.js';
-import { buildNet, dDir, laneRoute, matchShape, nearOn, routeAt } from './route-match.js';
+import { laneRoute, nearOn, routeAt } from './route-match.js';
+import { routes } from './route-work.mjs';
 import { TRN, buildTrains, updateTrains } from './trains.js';
 import { TRAM_LEN, tramModel } from './tram-models.js';
 import { AO } from '../landmarks/autoosta.js';
@@ -98,12 +100,15 @@ function glide(D, T, t, acc) {
   if (t > T - ta) return D - v * ta * rise((T - t) / ta);
   return v * ta / 2 + v * (t - ta);
 }
-/* the routes: each shape laid on the network of its kind. A bus keeps to the right-hand lane: half way to the kerb on
-   a two-way road, the outer lane of one carriageway of a pair (driving it against its way is allowed but dear, in case
-   the pair is misread), and its turns are rounded over ±7 m; a tram stays on the track. Per route the points every
-   2–2.5 m with their distance along (cum), and per vertex of the shape its distance along the route (vu). */
-const ROUTE_OPT = [{ reach: 30, maxTurn: 75 * Math.PI / 180, keepRight: true, max: 8 }, { reach: 40, maxTurn: 150 * Math.PI / 180, side: true, uturn: 40, max: 6 }];
-async function buildRoutes() {
+/* the routes: each shape laid on the network of its kind (src/transit/route-work.mjs): a bus in the right-hand lane, its
+   turns rounded over ±7 m, a tram on the track. Per route the points every 2–2.5 m with their distance along (cum), and
+   per vertex of the shape its distance along the route (vu).
+   startRoutes, once the streets and the rails are laid (LINES), hands the search over to the helpers beside the page:
+   buildRoutes takes the answer when the vehicles come out, or searches itself */
+let finding = null;
+function startRoutes() {
+  if (!TR) return;
+  prepTransit();
   const tw = [], bw = [], bInfo = [];
   for (const l of LINES) {
     if (l.cls === 9) tw.push({ pts: l.pts });
@@ -115,25 +120,31 @@ async function buildRoutes() {
       const off = ao ? AO.laneOff : pair ? Math.max(0.3, hw - 1.7) : Math.max(1.4, Math.min(3.0, hw / 2)); bInfo.push({ off, hw, dp: l.isDual && l.dp !== l.pts ? l.dp : null });
     }
   }
-  const nets = [buildNet(tw), buildNet(bw, { cross: true })], aoWay = bw.findIndex(w => w.ao);
+  const aoWay = bw.findIndex(w => w.ao), bay = aoWay >= 0 ? { x: AO.stopXZ[0], z: AO.stopXZ[1], way: aoWay } : null, seen = new Set(), ids = [[], []];
+  for (const p of TX.pats) if (!seen.has(p.shape)) { seen.add(p.shape); ids[p.kind ? 1 : 0].push([p.shape, p.coach]); }
+  finding = ids.map((l, kind) => {
+    const m = { kind, ways: kind ? bw : tw, shapes: l.map(([si, coach]) => ({ pts: TX.shapes[si].pts, coach })), bay };
+    return { kind, ids: l.map(e => e[0]), bInfo, m, got: ask({ do: 'routes', ...m }).then(r => r.out, () => null) };
+  });
+}
+async function buildRoutes() {
   TX.routes = TX.shapes.map(() => null); TX.stopAt = TX.shapes.map(() => null);
-  for (const p of TX.pats) {
-    if (due()) await pause();
-    const kind = p.kind ? 1 : 0, si = p.shape; if (TX.routes[si]) continue;
-    /* the stop of the bus station lies on the buses' own driveway along the platform: a coach's vertex there may only be
-       laid on it (else the shortest way out north takes the other driveway, away from the platform) */
-    const opt = p.coach && aoWay >= 0 ? { ...ROUTE_OPT[kind], allow: (x, z, q) => Math.hypot(x - AO.stopXZ[0], z - AO.stopXZ[1]) > 12 || net.E[q.d >> 1].way === aoWay } : ROUTE_OPT[kind];
-    const net = nets[kind], sh = TX.shapes[si], m = matchShape(net, sh.pts, opt);
-    const wayOf = d => d >= 0 ? net.E[d >> 1].way : -1, offAt = d => kind && d >= 0 ? bInfo[wayOf(d)].off : 0;
-    /* a carriageway of a pair is drawn along its own line where the two split off a single road (laid straight on over
-       the last 30–55 m, see dualOf in streets.js): the route keeps to the drawn one */
-    const drawn = (d, x, z) => { const dp = kind && d >= 0 ? bInfo[wayOf(d)].dp : null; return dp ? nearOn(dp, x, z) : [x, z]; };
-    if (kind) for (let i = 0; i < m.de.length; i++) { const [x, z] = drawn(m.de[i], m.pts[2 * i], m.pts[2 * i + 1]); m.pts[2 * i] = x; m.pts[2 * i + 1] = z; }
-    TX.routes[si] = laneRoute(m, offAt, kind ? 2.5 : 2, kind ? 3 : 0);
-    // where each vertex (a stop, almost always) lies on the network: the point on the road's middle or the track, which
-    // way the vehicle goes there and the half width of the road
-    TX.stopAt[si] = m.place.map(q => { if (!q) return null; const [dx, dz] = dDir(net, q.d), [x, z] = drawn(q.d, q.x, q.z); return { x, z, dx, dz, hw: kind ? bInfo[wayOf(q.d)].hw : 0 }; });
+  for (const { kind, ids, bInfo, m: work, got } of finding) {
+    const found = await got || routes(work); let n = 0;
+    for (const m of found) {
+      if (due()) await pause();
+      const si = ids[n++], offAt = w => kind && w >= 0 ? bInfo[w].off : 0;
+      /* a carriageway of a pair is drawn along its own line where the two split off a single road (laid straight on over
+         the last 30–55 m, see dualOf in streets.js): the route keeps to the drawn one */
+      const drawn = (w, x, z) => { const dp = kind && w >= 0 ? bInfo[w].dp : null; return dp ? nearOn(dp, x, z) : [x, z]; };
+      if (kind) for (let i = 0; i < m.way.length; i++) { const [x, z] = drawn(m.way[i], m.pts[2 * i], m.pts[2 * i + 1]); m.pts[2 * i] = x; m.pts[2 * i + 1] = z; }
+      TX.routes[si] = laneRoute({ pts: m.pts, at: m.at, de: m.way }, offAt, kind ? 2.5 : 2, kind ? 3 : 0);
+      // where each vertex (a stop, almost always) lies on the network: the point on the road's middle or the track, which
+      // way the vehicle goes there and the half width of the road
+      TX.stopAt[si] = m.place.map(q => { if (!q) return null; const [x, z] = drawn(q.way, q.x, q.z); return { x, z, dx: q.dx, dz: q.dz, hw: kind ? bInfo[q.way].hw : 0 }; });
+    }
   }
+  finding = null;
   TX.pats.forEach(p => { const sh = TX.shapes[p.shape], R = TX.routes[p.shape]; p.alongU = p.along.map(a => shapeToRoute(sh, R, a)); });
   /* at the bus station the coaches stand end to end along the platform, at three bays: in the order they are there, one
      bay after the other (by the first time each pattern is there), so that the next one does not stand in the same place */
@@ -187,7 +198,8 @@ function shadowBlobTex() {
 const VCAP = [48, 140, 40, 64, 60, 60];
 async function buildTransit() {
   if (!TR) return 0;
-  prepTransit(); await rest(); const t0 = performance.now(); await buildRoutes(); await rest(); TX.routeMs = performance.now() - t0;
+  if (!finding) startRoutes();
+  await rest(); const t0 = performance.now(); await buildRoutes(); await rest(); TX.routeMs = performance.now() - t0;
   // placed in true world coordinates, rigid: lifted per vertex by the terrain, a bus bent over every step of the ground
   // under it (at the north end of Vienības tilts the street under the deck lies 5 m below it). std's own hook keeps its
   // key and compile step, so the lift is switched off here by hand (else it was added twice: the buses flew)
@@ -332,4 +344,4 @@ function drawVehicles(ctx, ox, oz, ppm, w, h, r) {
   }
 }
 
-export { CARROAD, TRAMGRID, TX, buildTransit, drawVehicles, rigaNow, setClock, transitHit, updateTags, updateTransit };
+export { CARROAD, TRAMGRID, TX, buildTransit, drawVehicles, rigaNow, setClock, startRoutes, transitHit, updateTags, updateTransit };
