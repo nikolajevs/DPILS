@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createGame } from '../server/game.mjs';
 import { makePhysics } from '../server/physics.mjs';
 import { monitor } from '../server/anticheat.mjs';
-import { budget } from '../server/ac-network.mjs';
+import { addressOf, budget, honestPing } from '../server/ac-network.mjs';
 import { observeHit, fire, validRay } from '../server/ac-aim.mjs';
 import { trunkIndex, visible } from '../server/ac-visibility.mjs';
 
@@ -97,18 +97,141 @@ p.dac.seen.clear();
 assert.ok(click.recent.has(v.id));
 assert.equal(p.dac.stats.length,0);
 
-// A single crossing of a high deck missing from the server grid is one advisory.
+// A single crossing of a high deck missing from the server grid, up its ramp, is one advisory.
 const deck = createGame({ world, area:{cx:0,cz:0}, dac:true, now:() => now });
 try {
   const h = deck.attach({ send() {}, close() {} });
   h.message(JSON.stringify({ t:'join', dac:1, name:'walker', x:0, z:0, yaw:0 }));
   for (let i=0;i<300;i++) {
     now += 50;
-    h.message(JSON.stringify({ t:'state', seq:i+1, x:0, y:1.7+Math.min(i*0.25,8), z:0, yaw:0, pitch:0 }));
+    h.message(JSON.stringify({ t:'state', seq:i+1, x:0, y:1.7+Math.min(i*0.25,8), z:-Math.min(i*0.5,16), yaw:0, pitch:0 }));
   }
   assert.deepEqual(h.player.dac.events.map(e=>e.reason), ['float']);
   assert.equal(h.player.dac.score,10);
   assert.equal(h.player.dac.move.credit,3);
   assert.equal(h.player.dac.move.lift,3);
 } finally { deck.stop(); }
-console.log('DAC: movement, session, packet, aim, visibility, replay and collision checks passed');
+
+// ---- the cheats of a changed page, each beside the honest play it resembles
+const open = { ground, floorAt: ground, buildingAt: () => null, walkable: () => true, ...makePhysics(() => null, ground),
+  ladders: [{ x: 500, z: 500 }], waterAt: (x) => x < -900 };
+let seed = 7;
+const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+function field(run, w = open) {
+  const g = createGame({ world: w, area: { cx: 0, cz: 0 }, dac: true, now: () => now });
+  const enter = (name, x, z, extra) => {
+    const out = [], conn = { send: s => out.push(JSON.parse(s)), close() {} }, h = g.attach(conn);
+    let seq = 0;
+    const send = m => h.message(JSON.stringify({ seq: ++seq, ...m }));
+    send({ t: 'join', dac: 1, name, x, z, yaw: 0, ...extra });
+    const p = h.player, at = { x, y: 1.7, z, yaw: 0, pitch: 0 };
+    const state = (m = {}) => { Object.assign(at, m); send({ t: 'state', ...at }); };
+    state();
+    return { p, out, conn, send, state, at, reasons: () => p.dac.events.map(e => e.reason) };
+  };
+  try { run(enter, g); } finally { g.stop(); }
+}
+// the sprint: 11 m/s for two minutes over a jittery network with stalls of a second and a half gives no signal;
+// the same legs at 17 m/s are held to the honest pace
+for (const [pace, honest] of [[11, true], [17, false]]) field(enter => {
+  const a = enter('runner', 0, 3000), z0 = a.at.z, t0 = now;
+  let clock = now, stall = 0;
+  for (let i = 1; i <= 2400; i++) {
+    clock += 50;
+    if (i % 400 === 0) stall = clock + 1500;
+    now = Math.max(now, clock + rnd() * 40, stall);
+    if (honest) a.state({ z: z0 - pace * (clock - t0) / 1000 });
+    else a.state({ z: a.p.z - pace * 0.05 });   // put back, it runs on from there
+  }
+  const speed = (z0 - a.p.z) / (now - t0) * 1000;
+  if (honest) { assert.deepEqual(a.reasons(), []); assert.equal(a.p.z, a.at.z); }
+  else { assert.ok(a.reasons().includes('speed')); assert.ok(speed < 12.2, 'the hack ran at ' + speed); }
+});
+// up a wall with no ladder; up a ladder, thrown by a blast and up a stair
+const up = (a, v, along = 0) => { for (let i = 0; i < 60 && a.at.y < 12; i++) { now += 50; a.state({ y: a.at.y + v * 0.05, x: a.at.x + along * 0.05 }); } };
+field(enter => { const a = enter('fly', 0, 0); up(a, 6); assert.ok(a.reasons().includes('climb')); assert.ok(a.p.y < 7.5); });
+field(enter => { const a = enter('ladder', 500, 500.5); up(a, 3.4); assert.deepEqual(a.reasons(), []); assert.ok(a.p.y > 11); });
+field(enter => { const a = enter('unknown ladder', 0, 0); up(a, 3.4); assert.deepEqual(a.reasons(), []); });
+field(enter => { const a = enter('stair', 0, 0); up(a, 6, 9); assert.deepEqual(a.reasons(), []); assert.ok(a.p.y > 11); });
+field(enter => { const a = enter('blast', 0, 0); a.p.dac.pushedAt = now; up(a, 9); assert.deepEqual(a.reasons(), []); });
+// a fall of eleven metres (under the deadly height): reported, kept quiet, understated, into the river, down a slope at a run
+function drop(name, x, said, along = 0) {
+  field(enter => {
+    const a = enter(name, x, 0); a.p.dac.pushedAt = now;
+    for (let i = 0; i < 24; i++) { now += 50; a.state({ y: 1.7 + 11 * (i + 1) / 24 }); }
+    now += 200; a.state();
+    for (let t = 0.05; a.at.y > 1.7; t += 0.05) { now += 50; const y = Math.max(1.7, 12.7 - (along ? 9 * t : 10.5 * t * t)); if (y === 1.7 && said) a.send({ t: 'fall', h: said }); a.state({ y, x: a.at.x + along * 0.05 }); }
+    for (let i = 0; i < 40; i++) { now += 50; a.state(); }
+    assert.deepEqual(a.reasons(), ['quiet', 'liar'].includes(name) ? ['fall'] : [], name);
+  });
+}
+drop('honest', 0, 11); drop('quiet', 0, 0); drop('liar', 0, 3.1); drop('river', -950, 0); drop('slope', 0, 0, 11);
+// the shots aside of the view; the flick of a hand passes through the target
+for (const honest of [true, false]) field((enter, g) => {
+  const a = enter('shooter', 0, 0), b = enter('target', 0, -30);
+  now += 3000; a.state(); b.state();
+  const aside = 0.5;   // the view stands half a radian off the target
+  for (let i = 0; i < 6; i++) {
+    b.p.hp = 1000;
+    now += 700; b.state(); a.state({ yaw: aside });
+    now += 30; a.send({ t: 'shoot', w: 0, aim: [0, -0.01, -Math.sqrt(1 - 0.0001)] });
+    now += 20; a.state({ yaw: honest ? -0.1 : aside });
+    now += 100; g.stepBullets();
+  }
+  assert.ok(b.p.hp < 1000);
+  assert.deepEqual(a.reasons(), honest ? [] : ['silent']);
+  if (!honest) assert.equal(a.p.dac.events[0].detail.aside, 29);
+});
+// the ping is the server's measure, not the page's word
+field(enter => {
+  const a = enter('laggy', 0, 0);
+  a.send({ t: 'ping', c: 1, rtt: 1000 }); assert.equal(a.p.rtt, 250);
+  a.conn.rtt = 20; a.send({ t: 'ping', c: 1, rtt: 1000 }); assert.equal(a.p.rtt, 100);
+  a.send({ t: 'ping', c: 1, rtt: 35 }); assert.equal(a.p.rtt, 35);
+});
+assert.equal(honestPing(400, 390), 400);
+// the run-over: a standing car that tells of 40 m/s, and one that drives; no gun at the wheel
+for (const real of [false, true]) field(enter => {
+  const a = enter('driver', 0, 0, { car: 'car_vaz2107' }), b = enter('walker', 0, -40);
+  now += 3000;
+  a.send({ t: 'park', x: 2, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0 }); a.send({ t: 'enter' });
+  assert.ok(a.p.drive);
+  const mag = a.p.mag[0]; a.send({ t: 'shoot', w: 0, aim: [0, 0, -1] }); assert.equal(a.p.mag[0], mag);
+  if (!real) b.state({ x: 2, z: 0 }), Object.assign(b.p, { x: 2, z: -1 });
+  else Object.assign(b.p, { x: 2, z: -24 });
+  let z = 0;
+  for (let i = 1; i <= 60; i++) { now += 50; const v = Math.min(20, i); if (real) z -= v * 0.05; a.state({ c: [2, 0, z, 0, 0, 0, v, 0] }); }
+  assert.deepEqual(a.reasons(), []);
+  assert.equal(b.p.hp < 100, real);
+});
+// a hidden shooter: the victim learns the side to ten degrees, not the place; the far third learns nothing of the hit
+field((enter, g) => {
+  const a = enter('hidden', 7, 0), b = enter('victim', 0, -40), far = enter('far', 300, 300);
+  now += 3000; for (const q of [a, b, far]) q.state();
+  const d = [-7, -0.3, -40], l = Math.hypot(...d);
+  a.send({ t: 'shoot', w: 0, aim: d.map(x => x / l) }); now += 200; g.stepBullets();
+  const hurt = b.out.find(m => m.t === 'hurt');
+  assert.ok(Math.abs(Math.hypot(hurt.dx, hurt.dz) - 1) < 0.01);
+  assert.ok(Math.abs(Math.atan2(hurt.dx, hurt.dz) - Math.PI / 18) < 0.01);
+  assert.ok(a.out.some(m => m.t === 'bhit'));
+  assert.ok(!b.out.some(m => m.t === 'bhit') && !far.out.some(m => m.t === 'bhit'));
+  b.p.dac.seen.set(a.p.id, now); now += 200;
+  a.send({ t: 'shoot', w: 0, aim: d.map(x => x / l) }); now += 200; g.stepBullets();
+  assert.equal(b.out.filter(m => m.t === 'hurt').at(-1).dx, 7);
+});
+// a wall is a wall at the chest and at the shins: in at a window over its sill, under a canopy on posts, and through
+const inside = (x, z) => x > 5 && x < 9 && Math.abs(z) < 4;
+const room = { ring: [], top: 6, wh: { top: 6 } }, canopy = { ring: [], top: 3, base: 2.75 };
+const street = { ...open, buildingAt: (x, z, y = 1) => (inside(x, z) ? (x < 5.4 && y > 1.2 && y < 2.6 ? null : room) : inside(x + 20, z) ? canopy : null) };
+field(enter => { const a = enter('window', 0, 0); for (let x = 0; x < 5.3; x += 0.4) { now += 50; a.state({ x, y: 1.7 + Math.min(1.3, Math.max(0, x - 3)) }); } assert.deepEqual(a.reasons(), []); }, street);
+field(enter => { const a = enter('canopy', -20, 0); for (let i = 0; i < 40; i++) { now += 50; a.state({ x: a.at.x + 0.5 }); if (a.at.x > -10) break; } assert.deepEqual(a.reasons(), []); }, street);
+field(enter => {
+  const a = enter('through', 3, 0);
+  for (let i = 0; i < 5; i++) { now += 5000; a.state({ x: 4.8 }); now += 100; a.state({ x: 6 }); assert.equal(a.p.x, 4.8); }
+  assert.deepEqual(a.reasons(), ['wall']);   // held every time, the points once a house
+}, street);
+const visitor = (remoteAddress, forwarded) => addressOf({ socket: { remoteAddress }, headers: { 'x-forwarded-for': forwarded } });
+assert.equal(visitor('127.0.0.1', '1.2.3.4, 5.6.7.8'), '5.6.7.8');
+assert.equal(visitor('::ffff:127.0.0.1'), '::ffff:127.0.0.1');
+assert.equal(visitor('9.9.9.9', '5.6.7.8'), '9.9.9.9');   // no proxy of ours: the header is the visitor's own word
+console.log('DAC: movement, session, packet, aim, visibility, replay, collision, speed, climb, fall, silent aim, ping and run-over checks passed');

@@ -19,7 +19,7 @@ export function visible(p, v, world, smoke, now, ally) {
     if (ground > y + 1.5) { ok = false; break; }
     const blocked = (x, z) => {
       const b = world.buildingAt(x, z, y);
-      return b && y < (b.y ?? b.wh?.top ?? ground + b.top - 1);
+      return b && !(b.base > 0) && y < (b.y ?? b.wh?.top ?? ground + b.top - 1);   // base: a canopy on posts hides nobody under it
     };
     if (!blocked(x, z)) continue;
     const off = dist < 80 ? 1.6 : 0.9, sx = off * dz / dist, sz = off * dx / dist;

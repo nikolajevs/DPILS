@@ -32,7 +32,7 @@ import fs from 'node:fs';
 import { WebSocketServer } from 'ws';
 import { loadWorld } from './world.mjs';
 import { ARENAS } from './arenas.mjs';
-import { budget } from './ac-network.mjs';
+import { addressOf, budget } from './ac-network.mjs';
 import { createGame } from './game.mjs';
 import { BOT_HUBS } from './combat.mjs';
 import { createBoard } from './leaderboard.mjs';
@@ -102,7 +102,7 @@ const social = TM ? createSocial({ accounts: ACC, teams: TM, mod: MOD, onSay: on
 // the admin panel (admin.mjs): the page /admin and its api; off until ADMIN_PASS is set. clients() reads the WebSocket
 // crowd lazily — wss below is ready by the time the first request comes
 const ADMIN = createAdmin({ pass: process.env.ADMIN_PASS || '', games, bots: BOTS_N, stepMin: STEP_MS / 60000, accounts: ACC, board: LB, teams: TM, social, events: EVENTS, mod: MOD, stash: STASH, clients: () => wss.clients.size,
-  sockets: () => [...wss.clients].map(c => ({ ip: (c._socket && c._socket.remoteAddress) || '?', path: c.where || '/', joined: !!(c.h && c.h.joined), age: Math.round((Date.now() - c.since) / 1000), buffered: c.bufferedAmount, alive: !!c.live })),
+  sockets: () => [...wss.clients].map(c => ({ ip: c.ip || '?', path: c.where || '/', joined: !!(c.h && c.h.joined), age: Math.round((Date.now() - c.since) / 1000), buffered: c.bufferedAmount, alive: !!c.live })),
   files: [{ name: 'accounts.json', path: ACC_FILE }, { name: 'leaderboard.json', path: LB_FILE }, { name: 'teams.json', path: TM_FILE }, { name: 'events.json', path: EV_FILE }, { name: 'moderation.json', path: MOD_FILE }, { name: 'stash.json', path: ST_FILE }] });
 chatSink = ADMIN.chat;   // the panel keeps the feed only while it is on (no ADMIN_PASS — no feed)
 
@@ -170,7 +170,7 @@ function authRoute(req, res) {
     authReply(res, 200, { ok: true, name: r.name }); return;
   }
   if ((url.pathname === '/auth/register' || url.pathname === '/auth/login') && req.method === 'POST') {
-    if (!rateOk(req.socket.remoteAddress || '?')) { authReply(res, 429, { ok: false, error: 'rate' }); return; }
+    if (!rateOk(addressOf(req))) { authReply(res, 429, { ok: false, error: 'rate' }); return; }
     let body = '';
     req.on('data', c => { body += c; if (body.length > 4096) { authReply(res, 413, { ok: false, error: 'bad-request' }); req.destroy(); } });
     req.on('end', () => {
@@ -202,7 +202,7 @@ function stashRoute(req, res) {
   if (req.method === 'OPTIONS') { res.writeHead(204, { 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'content-type', 'access-control-max-age': '600' }); res.end(); return; }
   if (!STASH) { authReply(res, 501, { ok: false, error: 'off' }); return; }
   if (req.method !== 'POST') { authReply(res, 405, { ok: false, error: 'bad-request' }); return; }
-  if (!stashRateOk(req.socket.remoteAddress || '?')) { authReply(res, 429, { ok: false, error: 'rate' }); return; }
+  if (!stashRateOk(addressOf(req))) { authReply(res, 429, { ok: false, error: 'rate' }); return; }
   let body = '';
   req.on('data', c => { body += c; if (body.length > 8192) { authReply(res, 413, { ok: false, error: 'bad-request' }); req.destroy(); } });
   req.on('end', () => {
@@ -236,6 +236,7 @@ wss.on('connection', (ws, req) => {
   ws.on('error', () => {});
   if (!connections(Date.now()) || wss.clients.size > 2048) return ws.terminate();
   const accept = budget(160, 400, Date.now());
+  ws.ip = addressOf(req);
   ws.since = Date.now(); ws.live = true;
   const where = req.url.split('?')[0], conn = { send: s => { if (ws.readyState === 1) ws.send(s); }, close: () => ws.close() };
   ws.where = where;   // the admin panel's socket list shows which door each connection came through
@@ -245,7 +246,16 @@ wss.on('connection', (ws, req) => {
   if (!g) { ws.h = { joined: false }; conn.send(JSON.stringify({ t: 'noserver' })); ws.close(); return; }
   const h = g.attach(conn);
   ws.h = h;
-  ws.on('pong', () => { ws.live = true; });
+  // the round trip as the server measures it (ac-network.mjs honestPing): the best of the last five. The browser answers
+  // a ping by itself, the page has no say in it
+  const trips = [];
+  ws.on('pong', data => {
+    ws.live = true;
+    if (!ws.probe || String(data) !== ws.probe.id) return;
+    trips.push(performance.now() - ws.probe.at); ws.probe = null;
+    if (trips.length > 5) trips.shift();
+    conn.rtt = Math.min(...trips);
+  });
   ws.on('message', raw => {
     if (!accept(Date.now(), 1 + raw.length / 2048)) {
       h.player?.dac?.flag('packet', Date.now());
@@ -256,6 +266,8 @@ wss.on('connection', (ws, req) => {
   ws.on('close', () => h.close());
 });
 setInterval(() => { for (const c of wss.clients) { if (!c.h.joined && Date.now() - c.since > 15000) { c.terminate(); continue; } if (!c.live) { c.terminate(); continue; } c.live = false; c.ping(); } }, 15000);
+let probes = 0;
+setInterval(() => { for (const c of wss.clients) if (c.h?.joined && c.where !== '/social' && !c.probe && c.readyState === 1) { c.probe = { id: String(++probes), at: performance.now() }; c.ping(c.probe.id); } }, 2000);
 server.listen(PORT, () => console.log('Daugavpils shooter server on :' + PORT + ', ' + N_SERVERS + (N_SERVERS > 1 ? ' servers ' + STEP_MS / 60000 + ' min apart' : ' server') + (game.arena ? ', arena ' + game.arena.name : '') + (BOTS_N ? ', bots ' + BOTS_N + ' each' : '') + (process.env.MATCH === 'off' ? '' : ', matches of ' + DAY_LEN / 60000 + ' min with the storm at the end')));
 if (STATIC) warm(STATIC);   // the compressed copies of the page's files, made in the background (compress.mjs)
 
