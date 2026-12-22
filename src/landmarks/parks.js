@@ -22,7 +22,8 @@ import { initFlora } from './flora.js';
    - benches face the nearest footway, waste baskets, bicycle stands, picnic tables, barbecues, toilet cabins and
      drinking water taps where they are mapped; playgrounds, fitness stations, pitches and fences as at the schools;
      dog parks fenced in; BMX tracks of packed earth;
-   - flower beds raised behind a granite kerb and planted in colours; clipped hedges; low walls;
+   - flower beds raised behind a granite kerb and planted in colours; low walls (the hedges: src/landmarks/hedges.js,
+     with those of the rest of the city);
    - rows of trees planted along the mapped tree rows; the trees the city scatters over the parks are denser now and
      keep off the beds, the playgrounds, the fountains and the monuments (parkNoTree);
    - fountains: the tall jet with a ring of small ones in the pond of Dubrovin park (lit at night), the nozzles of the
@@ -204,7 +205,7 @@ function artwork(K, x, z, name, i) {
 }
 function sundial(G, x, z) { lmLathe(G, x, z, 0, [[0.55, 0], [0.55, 0.15], [0.32, 0.25], [0.28, 0.95], [0.5, 1.05], [0.5, 1.12], [0.02, 1.12]], 12, hb('#1c1d1f')); polyA(G, [[x - 0.3, 1.12, z], [x + 0.3, 1.12, z], [x - 0.3, 1.5, z]], hb('#8a8478'), 0, 0, 1); NOTREE.push([x, z, 2.5]); }
 
-// ---- flower beds, hedges, low walls
+// ---- flower beds, low walls
 const FLOWERS = ['#c8263a', '#e8b52a', '#f0eee6', '#8a4fb0', '#e8722a', '#d05c8a', '#c8263a', '#f2d14a'];
 function bed(G, r, i) {
   const n = r.length >> 1, K = hb('#9c958a');
@@ -217,10 +218,6 @@ function bed(G, r, i) {
     polyA(G, [[x - 0.17 + j, 0.42, z - 0.17], [x + 0.17 + j, 0.42, z - 0.17], [x + 0.17 + j, 0.42, z + 0.17], [x - 0.17 + j, 0.42, z + 0.17]], cl, 0, 1, 0);
   }
   NOTREE_POLY.push({ r, bb: [bb[0] - 1, bb[1] - 1, bb[2] + 1, bb[3] + 1] });
-}
-function hedge(G, pts, i) {
-  const n = pts.length >> 1, C = sh(hb('#3e6a2e'), 0.92 + hash(i) * 0.16);
-  for (let k = 0; k < n - 1; k++) { const Fw = lmWF(P2(pts, k), P2(pts, k + 1)); if (Fw.L < 0.05) continue; lmBoxW(G, Fw, -0.3, Fw.L + 0.3, 0, 1.05, -0.4, 0.4, C); }
 }
 /* a reed bed: tufts about 0.7 m apart of four thin blades, each leaning its own way and of its own height, dark green
    below and olive to straw at the tips, a third of the tufts with a dark brown plume; other wetlands get lower and
@@ -271,9 +268,9 @@ function lmParks(K) {
   groundMesh(lawn, groundMaterial(groundTex('textures/ground_grass.webp', '#4a4d34'), 1 / 6, 0, 'park-lawn',
     'diffuseColor.rgb *= texture2D(uDetail, vWxz * 0.1667).rgb * 1.7;'), -39.5);
   initFlora();   // the tufts of grass and the flowers of ez-tree (MIT), instanced over the lawn
-  // beds, hedges, walls, reed beds, rows of trees
+  // beds, walls, reed beds, rows of trees (the hedges: src/landmarks/hedges.js)
   PD.beds.forEach(([, pts], i) => bed(G, ring(pts), i));
-  PD.fences.forEach(([kind, , pts], i) => { if (kind === 'hedge') hedge(G, pts, i); else if (kind === 'wall') lowWall(G, pts); });
+  PD.fences.forEach(([kind, , pts]) => { if (kind === 'wall') lowWall(G, pts); });
   (PD.wet || []).forEach(([, kind, pts], i) => reeds(G, ring(pts), i, kind));
   for (const [, needle, pts] of PD.rows) { const n = pts.length >> 1; let acc = 3;
     for (let k = 0; k < n - 1; k++) { const [ax, az] = P2(pts, k), [bx, bz] = P2(pts, k + 1), L = Math.hypot(bx - ax, bz - az);
