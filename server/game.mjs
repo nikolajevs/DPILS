@@ -256,7 +256,7 @@ export function createGame(opts) {
   // field, the best of SPAWN.tries by spawnPick
   function areaPoint(p = null) {
     const A = (p && p.bot && p.bot.hub) || area, cands = [];   // a bot of a district appears within it
-    for (let k = 0; k < SPAWN.tries; k++) { const a = Math.random() * 6.283, r = Math.sqrt(Math.random()) * (A.r - 20), x = A.cx + Math.cos(a) * r, z = A.cz + Math.sin(a) * r; if (world.walkable(x, z)) cands.push([x, z, 0]); }
+    for (let k = 0; k < SPAWN.tries; k++) { const a = Math.random() * 6.283, r = Math.sqrt(Math.random()) * (A.r - 20), x = A.cx + Math.cos(a) * r, z = A.cz + Math.sin(a) * r; if (world.walkable(x, z) && (!p?.bot?.hub || !world.waterAt?.(x, z))) cands.push([x, z, 0]); }
     const best = spawnPick(p, cands, A.r);
     return best ? [best[0], best[1], Math.random() * 6.283] : [...walkSpot(A.cx, A.cz), 0];
   }

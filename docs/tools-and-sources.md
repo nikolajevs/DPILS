@@ -8,7 +8,6 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
-| Codex | codex/bot-spread | Расширение районов ботов | server/combat.mjs, docs/game.md |
 | Claude (тред «Довести заборы города до максимума») | `claude/project-thread-ekjs1s` | гранаты отскакивают от заборов; тело и боты у заборов парков, школ и дворов | `src/world/fence-shots.mjs`, `src/world/fence-index.js`, `server/physics.mjs`, `src/game/nades.js`, `src/landmarks/school-grounds.js`, `src/landmarks/parks.js` |
 
 ## Автономный цикл улучшений
