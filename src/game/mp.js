@@ -242,6 +242,7 @@ function loadModels(onPart) {
   }).catch(e => console.error(e)).finally(() => { modelsDone = true; });
   return modelsP;
 }
+const modelSamples = () => (samples ? [samples] : []);   // for their shaders, asked for before they join the scene
 // on: the samples into the scene just before its warm-up, their textures (and those of the arms) to the GPU, one at a
 // time with a pause between them when the slice is used up (src/core/pause.js); off: out again
 async function warmSamples(on) {
@@ -1877,4 +1878,4 @@ STATE.mapOverlay = (ctx, cx, cz, ppm, w, h) => {
 };
 function enablePlay() { initUi(); el('goPlay').disabled = false; window.dispatchEvent(new Event('dpils-ready')); }   // the lobby's match card repaints its door
 
-export { MP, initUi as prepareUi, enablePlay, loadModels, mpLabels, mpTick, warmSamples, aimPunch };
+export { MP, initUi as prepareUi, enablePlay, loadModels, modelSamples, mpLabels, mpTick, warmSamples, aimPunch };

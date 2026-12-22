@@ -3,6 +3,7 @@ import { renderer, scene } from './renderer.js';
 import { sky } from '../world/terrain.js';
 import { boundSphere, indexBox } from '../core/bounds.js';
 import { due, pause } from '../core/pause.js';
+import { MIN_TRIS } from './chunks.js';
 import { itemsOf, releaseOnUpload } from './release.js';
 
 /* ---------- the still city in few draw calls ----------
@@ -72,6 +73,21 @@ function fits(o) {
   if (o.onBeforeRender !== O3.onBeforeRender || o.onAfterRender !== O3.onAfterRender || o.onBeforeShadow !== O3.onBeforeShadow || o.onAfterShadow !== O3.onAfterShadow) return false;
   if (o.layers.mask !== 1) return false;
   return o.matrixWorld.equals(IDENT);
+}
+
+// what is drawn by one batch: one material and one set of draw settings
+const groupKey = o => { const m = o.material; return [m.id, o.renderOrder, o.castShadow, o.receiveShadow, o.frustumCulled, o.customDepthMaterial ? o.customDepthMaterial.id : 0, o.customDistanceMaterial ? o.customDistanceMaterial.id : 0, sig(o.geometry)].join('|'); };
+/* The meshes of the city standing so far that batchStatic could take once it is built → Map(mesh → 1: it will be (a second
+   piece of its group stands already, or it is big enough to be cut into tiles), 0: alone so far, drawn as it is, -1: not
+   known before the end (a layer painted without depth)). For the shaders asked for early (src/render/programs.js
+   askEarly); before: as of batchStatic */
+function toBatch(before) {
+  scene.updateMatrixWorld();
+  const groups = new Map(), out = new Map();
+  const walk = o => { if (moving(o)) return; if (o.material && fits(o)) { const k = groupKey(o); let l = groups.get(k); if (!l) groups.set(k, l = []); l.push(o); } for (const c of o.children) walk(c); };
+  for (const o of scene.children) if (!before.has(o)) walk(o);
+  for (const l of groups.values()) for (const o of l) out.set(o, l.length < 2 && o.geometry.index.count < 3 * MIN_TRIS ? 0 : layered(o.material) ? -1 : 1);
+  return out;
 }
 
 /* A tile that just touches the view can still submit hundreds of thousands of triangles. Consecutive triangles
@@ -144,7 +160,7 @@ async function batchStatic(before) {
     if (o.material) {
       const ms = Array.isArray(o.material) ? o.material : [o.material];
       if (fits(o)) {
-        const m = o.material, k = [m.id, o.renderOrder, o.castShadow, o.receiveShadow, o.frustumCulled, o.customDepthMaterial ? o.customDepthMaterial.id : 0, o.customDistanceMaterial ? o.customDistanceMaterial.id : 0, sig(o.geometry)].join('|');
+        const m = o.material, k = groupKey(o);
         let G = groups.get(k); if (!G) groups.set(k, G = { k, list: [] }); G.list.push(o);
         noteLayer(o, m, k);
       } else if (o.layers.mask) {   // (a mesh cut into tiles is not drawn itself: src/render/chunks.js)
@@ -227,4 +243,4 @@ function giveBack(o) {
 }
 const isStandIn = o => PROXY.has(o);
 
-export { STAT as BATCH, TERRAIN_MARGIN, batchStatic, isStandIn, unbatch };
+export { STAT as BATCH, TERRAIN_MARGIN, batchStatic, isStandIn, layered, toBatch, unbatch };

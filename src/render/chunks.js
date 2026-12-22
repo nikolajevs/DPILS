@@ -153,4 +153,4 @@ async function splitBigMeshes(scene) {
   return todo.length;
 }
 
-export { splitBigMeshes };
+export { MIN_TRIS, splitBigMeshes };
