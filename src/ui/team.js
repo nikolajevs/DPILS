@@ -11,7 +11,7 @@ import { addLine } from '../game/chat.js';
    shows the members — online or not, and where: in the lobby, in a fight, in the storm (a teammate who fights can be
    joined: «К нему» opens the same door on the start card) — invites by nick or from the list of players online, keeps
    the invitations sent, the team chat, and the leader's tools (make leader, remove, disband).
-   An invitation that arrives anywhere pops up as a card in the corner. Switching teams requires confirmation. In a fight the mouse is
+   An invitation that arrives anywhere pops up as a card in the corner, and so does the news that a teammate came online. Switching teams requires confirmation. In a fight the mouse is
    the gun's, so the card names the key that opens the panel. The team chat also runs through the fight's chat log.
    The server (server/game.mjs) makes teammates allies in the free-for-all and the storm. */
 const $ = id => document.getElementById(id);
@@ -366,7 +366,7 @@ function chatLine(l) {
     h('span', { text: l.text }));
 }
 
-/* ---------- the cards in the corner: an invitation, a note ---------- */
+/* ---------- the cards in the corner: an invitation, a teammate online, a note ---------- */
 function toast(kind, parts, buttons = [], ms = 6000) {
   const box = h('div', { class: 'tm-toast ' + kind, role: kind === 'invite' ? 'alertdialog' : 'status' });
   const close = () => { box.classList.add('out'); setTimeout(() => box.remove(), 220); };
@@ -436,6 +436,11 @@ onSocial((ev, m) => {
     if (!panel.hidden) return;   // the open panel lists the invitation itself
     toast('invite', [h('b', { text: m.from }), ' приглашает вас в команду ', tagChip(m.tag), ' ', h('b', { text: m.name })],
       [[SOC.team ? 'Открыть' : 'Принять', 'go', () => SOC.team ? openTeam() : socialSend({ t: 'accept', team: m.team })], ['Отклонить', 'btn', () => socialSend({ t: 'decline', team: m.team })]], 25000);
+    return;
+  }
+  if (ev === 'came') {   // a teammate came online
+    if (panel.open) status(m.name + ' теперь в сети', 'ok');
+    else toast('came', [tagChip(m.tag), ' ', h('b', { text: m.name }), ' теперь в сети']);
     return;
   }
   if (ev === 'note') { if (panel.open) status(m.text, 'ok'); else toast('note', [m.text]); return; }

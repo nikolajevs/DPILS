@@ -5,7 +5,7 @@
       the team), the leader's kick, promotion and disbanding, the file kept and read back.
    2. The live side (server/social.mjs) over fake connections: the key proves the account, the invitation reaches the
       invited at once, the members see each other online and where they are, the team chat, the list of the online,
-      the fights are told about every change.
+      the fights are told about every change, the team hears of a member who came online.
    3. The fight (server/game.mjs with clans): there are no sides — everybody for himself, the team is the only ally:
       its members appear together and respawn beside each other, a new member is an ally at once, the team's
       bullets, grenades and chat spare each other and reach only them; the tag rides the board; the storm is won by
@@ -153,6 +153,29 @@ const say = (c, m) => c.h.message(JSON.stringify(m));
   ok(bo3.last('state').invites.length === 1, 'and meets him at the next login');
   say(an, { t: 'disband' });
   ok(!an.last('state').team && bo3.last('state').invites.length === 0, 'the disbanded team takes its invitations away');
+}
+
+{
+  // a teammate comes online: a card to the others of his team, once per real arrival
+  let clock = 1e9;
+  const A = fakeAccounts(['Аня', 'Боря', 'Вика']), T = createTeams({ now: () => clock });
+  const id = T.create('Аня', 'Двинские волки', 'DVN').team.id; T.invite('Аня', 'Боря'); T.accept('Боря', id);
+  const S = createSocial({ accounts: A, teams: T, now: () => clock });
+  const open = name => { const c = conn(); c.h = S.attach(c); say(c, { t: 'auth', key: A.keyOf(name), where: 'lobby' }); return c; };
+  const an = open('Аня'), vi = open('Вика'), came = () => an.all('came').length;
+  let bo = open('Боря');
+  ok(came() === 0, 'the server has just started: everybody comes back, nobody is announced');
+  bo.h.close(); clock += 61000; bo = open('Боря');
+  ok(came() === 1 && an.last('came').name === 'Боря' && an.last('came').tag === 'DVN', 'Боря comes online: Аня is told', JSON.stringify(an.last('came')));
+  ok(!bo.all('came').length && !vi.all('came').length, 'neither he himself nor a stranger is');
+  const tab = open('Боря'); tab.h.close();
+  ok(came() === 1, 'his second tab is not an arrival');
+  bo.h.close(); clock += 5000; bo = open('Боря');
+  ok(came() === 1, 'a reloaded page is not an arrival');
+  bo.h.close(); clock += 60000; bo = open('Боря');
+  ok(came() === 2, 'away for a minute and back: told again');
+  vi.h.close(); clock += 61000; open('Вика');
+  ok(came() === 2, 'a player outside the team is not announced');
 }
 
 /* ---------- 3. the fight ---------- */
