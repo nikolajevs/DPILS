@@ -29,6 +29,9 @@ import { RAIN_COVER } from './render/rain-cover.js';
 import { STATIC_WORLD, freezeWorld } from './render/static-world.js';
 import { finishFirstDraw } from './render/programs.js';
 import { BATCH, TERRAIN_MARGIN, batchStatic } from './render/batch.js';
+import { STILL, coverStill } from './render/culling.js';
+import { SUN_MAPS } from './render/sun-cascades.js';
+import { OCC, openOcclusion } from './render/occlusion.js';
 import { RELEASE, releaseCanvases } from './render/release.js';
 import { SHRINK, shrinkCanvases } from './render/shrink.js';
 import { splitBigMeshes } from './render/chunks.js';
@@ -149,11 +152,13 @@ const step = (key, text, share = 1, reported = false) => {
     await step('transit', 'Выпускаю трамваи и автобусы на линии…'); await buildTransit();
     await groundDepth(); closeHelpers(); shaders();
     await step('split', 'Делю землю и улицы на участки…'); await splitBigMeshes(scene);   // the meshes over the whole city, cut into tiles that can be culled (src/render/chunks.js)
-    if (TERR.on) {
-      const ms = []; scene.traverse(o => { if (o.isMesh && o.frustumCulled && o.geometry) ms.push(o); });
+    await batchStatic(before);   // the still pieces of one material drawn by one call each (src/render/batch.js)
+    coverStill(before);   // what stands still outside the batches: drawn when some of it is in view (src/render/culling.js)
+    if (TERR.on) {   // what is left is culled by its sphere, which knows nothing of the lift of the terrain
+      const ms = []; scene.traverse(o => { if (o.isMesh && o.frustumCulled && o.geometry && o.layers.mask && !Object.hasOwn(o, 'intersectsFrustum')) ms.push(o); });
       for (const o of ms) { if (due()) await pause(); const g = o.geometry; if (!g.boundingSphere) boundSphere(g); if (g.boundingSphere && !g.userData.terrGrown) { g.boundingSphere.radius += TERRAIN_MARGIN; g.userData.terrGrown = true; } }
     }
-    await batchStatic(before); shaders();   // the still pieces of one material drawn by one call each (src/render/batch.js)
+    openOcclusion(); shaders();   // from now on the houses hide what is behind them (src/render/occlusion.js)
     // the players and the guns join the scene for the warm-up: the game starts with them ready (a minute at most for slow files)
     await step('models', 'Одеваю игроков и раздаю оружие…', 1, true); modelsStep = true; loading.part(modelsF);
     await Promise.race([models, new Promise(r => setTimeout(r, 60000))]); modelsStep = false; await warmSamples(true);
@@ -179,6 +184,6 @@ const step = (key, text, share = 1, reported = false) => {
     await loading.done();
     if (document.body.classList.contains('mp')) $('view').classList.add('shown');   // the city fades in only in a fight; src/ui/startfx.js owns the rule
     enablePlay();
-    window.__city = { PERF, ambProbe, ambStatus, statEvent, statsOf, MP, STATE, storm: stormState, SB, SHV, TX, treeStats: LIDAR_STATS, parking: PSTAT, series: SER_STAT, gubisce: GUB_STAT, setClock, P, setTime, setCycle, dayInfo, showTime: t => (/^h/i.test(String(t)) ? setCycle(+String(t).slice(1) / 24, Infinity) : setTime(+t)), fortPoint, walkLift, terrainH, setNight: on => setTime(on ? 2 : 0), setQuality, GFX, gfx: gfxState, setGfx, scene, renderer, camera, renderFrame, U, PP, TIMES, QUALITY, GPU, probeState, mirror: MIRROR, mirrorCity: MIRROR_CITY, staticWorld: STATIC_WORLD, batch: BATCH, release: RELEASE, shrink: SHRINK, lobby: lobbyState, stash: stashState, garage: garageState, ladders: LSTAT, rainCover: RAIN_COVER };
+    window.__city = { OCC, STILL, SUN_MAPS, PERF, ambProbe, ambStatus, statEvent, statsOf, MP, STATE, storm: stormState, SB, SHV, TX, treeStats: LIDAR_STATS, parking: PSTAT, series: SER_STAT, gubisce: GUB_STAT, setClock, P, setTime, setCycle, dayInfo, showTime: t => (/^h/i.test(String(t)) ? setCycle(+String(t).slice(1) / 24, Infinity) : setTime(+t)), fortPoint, walkLift, terrainH, setNight: on => setTime(on ? 2 : 0), setQuality, GFX, gfx: gfxState, setGfx, scene, renderer, camera, renderFrame, U, PP, TIMES, QUALITY, GPU, probeState, mirror: MIRROR, mirrorCity: MIRROR_CITY, staticWorld: STATIC_WORLD, batch: BATCH, release: RELEASE, shrink: SHRINK, lobby: lobbyState, stash: stashState, garage: garageState, ladders: LSTAT, rainCover: RAIN_COVER };
   } catch (e) { console.error(e); loading.fail('Ошибка при сборке города: ' + e.message); }
 })();

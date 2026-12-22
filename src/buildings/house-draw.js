@@ -10,6 +10,7 @@ import { floorAdd } from './wh-floor.js';
 import { SURF, roomsOf, setRoom } from './house-rooms.js';
 import { windowDepth, windowMaterial, windowPane } from './house-windows.js';
 import { interiorMaterial } from '../render/materials.js';
+import { shadowsChanged } from '../render/sun-cascades.js';
 import { TERR, terrainH } from '../world/terrain.js';
 
 /* ---------- the houses drawn hollow (the plan: src/buildings/houses.mjs) ----------
@@ -301,7 +302,7 @@ function interiorLod(x, z, y) {
     const dx = Math.max(c.x0 - x, 0, x - c.x0 - CELL), dz = Math.max(c.z0 - z, 0, z - c.z0 - CELL), d = Math.hypot(dx, dz, y * 0.5);
     if (!c.m && !c.none && (d < NEAR || (d < BUILD && !one))) { one = d >= NEAR || one; buildCell(c); if (!c.m) c.none = true; }
     if (c.m && d > DROP) { SCENE.remove(c.m); c.m.traverse(m => m.geometry.dispose()); c.m = null; continue; }
-    if (c.m) { const v = d < NEAR; if (c.m.visible !== v) { c.m.visible = v; STATE.shadowDirty = true; } }
+    if (c.m) { const v = d < NEAR; if (c.m.visible !== v) { c.m.visible = v; shadowsChanged(d, 0); } }
   }
 }
 // the count of the cells built now (a check of the tools)

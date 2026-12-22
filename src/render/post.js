@@ -17,6 +17,8 @@ import { terrainH } from '../world/terrain.js';
 import { CAR_SPEED, GPU, LIGHTDIR, POST, U, camera, renderer, scene, sun } from './renderer.js';
 import { PU, updateProbes } from './cityprobe.js';
 import { mirrorPass } from './mirror.js';
+import { OCC, occFrame } from './occlusion.js';
+import { shadowsChanged, updateMaps } from './sun-cascades.js';
 import { askEarly, combos, compileShadows, compileSome, endEarly, whenReady } from './programs.js';
 import { WATER_SKY, waterSkyU, waterSsr } from '../world/water.js';
 import { TILE, TTILE, reduceMotion } from '../core/env.js';
@@ -437,8 +439,9 @@ function renderCity() {
     }
     drawList.push(o);
   }
-  try { scene.children = drawList; renderer.render(scene, camera); }
-  finally { scene.children = all; }
+  occFrame();   // what the houses hide from the eye is left out (src/render/occlusion.js)
+  try { scene.children = drawList; OCC.main = true; renderer.render(scene, camera); }
+  finally { scene.children = all; OCC.main = false; }
 }
 function renderFrame() {
   renderer.info.reset();
@@ -526,42 +529,18 @@ async function warmUp(report, nextFrame) {
     for (const p of PASSES) compilePass(p); }
   await whenReady(f => report(0.9 + 0.1 * f), nextFrame, until - performance.now());
 }
-/* The sun shadow is redrawn only when a coarse cell of the camera state changes: the cascades snap their centres to
-   their own texel grids (SunLightShadow), so between redraws the maps stay fixed in the world and do not shimmer.
-   Coverage grows with the eye's height above the ground — on foot the near cascade keeps street detail, in flight the
-   slices stretch so the ground below stays inside them. The last cascade fades to no shadow at the coverage edge.
-   The running day turns the light (src/render/lighting.js), and the maps are redrawn as it turns. The shadow of an
-   edge h metres above the ground moves on the ground by up to h × angle / sin² of the light's height: a light 44° up
-   (noon) moves it twice the angle, a light 10° up thirty times. So the step of the light between redraws is
-   texel × sin² / 100 — the shadow of an edge 25 m up moves by under a quarter of a near-cascade texel at a time, and
-   the shadows creep with the sun instead of stepping. The step was one for all heights (texel/200): at noon fine, but
-   in the morning and the evening a house's shadow jumped by a few texels three times a second — the shadows ticked.
-   The redraws are at most 20 a second: on foot at «высокая» (texel ≈ 6 cm) about 3 a second at noon, 6 with the
-   sun 30° up and 20 below ~16°, ~2 ms each on an RTX 3050; at «средняя» and in flight the texel is larger and the
-   redraws rarer. The cascades' texel grid turns with the light about the eye (src/render/renderer.js), so a redraw
-   does not shift the stairs of every edge at once. */
-let shadowFar = 0, shadowT = -1e9;
-const shadowDir = new THREE.Vector3();   // the light the cascades were last drawn in
+/* The sun's shadow maps for the frame to come (src/render/sun-cascades.js). Their reach grows with the eye's height
+   above the ground: on foot the near map keeps street detail, in flight they stretch so the ground below stays inside. */
+let shadowKey = ''; STATE.shadowDirty = true;
+renderer.shadowMap.autoUpdate = false;
 function updateSun() {
   sun.position.copy(LIGHTDIR).multiplyScalar(1000);   // the light shines from its position towards the origin
   if (!renderer.shadowMap.enabled) return;
-  const texel = 2 * sun.shadow.getCamera(0).right / sun.shadow.mapSize.x, s = Math.max(0.05, LIGHTDIR.y), now = performance.now();
-  const turned = TOD.sunI > 0.01 && now - shadowT >= 50 && LIGHTDIR.angleTo(shadowDir) > Math.min(0.0026, texel * s * s / 100);   // no light (the blue dusk) — nothing to redraw
-  const alt = Math.max(0, P.y - terrainH(P.x, P.z));
-  const far = Math.min(2400, Math.round((360 + alt * 1.8) / 20) * 20);
-  const step = far * 0.02;
-  const key = Math.round(camera.position.x / step) + ',' + Math.round(camera.position.z / step) + ',' +
-    Math.round(camera.rotation.y / 0.05) + ',' + Math.round(camera.rotation.x / 0.08) + ',' +
-    Math.round(camera.fov) + ',' + camera.aspect + ',' + Math.round(camera.near * 20) + ',' + Math.round(camera.far / 200) + ',' +
-    far + ',' + timeI + ',' + GFX.shadow;
-  if (key !== shadowKey || STATE.shadowDirty || turned) {
-    shadowKey = key; STATE.shadowDirty = false; shadowDir.copy(LIGHTDIR); shadowT = now;
-    if (far !== shadowFar) { shadowFar = far; sun.shadow.camera.far = far; }
-    renderer.shadowMap.needsUpdate = true;
-  }
+  const alt = Math.max(0, P.y - terrainH(P.x, P.z)), far = Math.min(2400, Math.round((360 + alt * 1.8) / 20) * 20);
+  const key = timeI + ',' + GFX.shadow, all = STATE.shadowDirty || key !== shadowKey;
+  shadowKey = key; STATE.shadowDirty = false;
+  updateMaps(far, LIGHTDIR, TOD.sunI > 0.01, all);   // no light (the blue dusk): its turning shows nothing
 }
-let shadowKey = ''; STATE.shadowDirty = true;
-renderer.shadowMap.autoUpdate = false;
 STATE.lodTimer = 0;
 function updateLod() {
   const q = GFX, x = camera.position.x, z = camera.position.z, y = Math.max(0, camera.position.y - terrainH(x, z));
@@ -585,7 +564,7 @@ function updateLod() {
   const hiKeys = IMP_U.hi.value; let nHi = 0;
   for (const t of treeTiles.values()) {
     const v = dist(t.x0, t.z0, TTILE) < q.tree; t.near = v;
-    if (t.hi.length && t.hi[0].visible !== v) STATE.shadowDirty = true; for (const m of t.hi) m.visible = v;
+    if (t.hi.length && t.hi[0].visible !== v) shadowsChanged(q.tree); for (const m of t.hi) m.visible = v;
     if (v) { if (nHi < IMP_HI) hiKeys[nHi++] = t.key; else if (!lodWarned) { lodWarned = true; console.warn('updateLod: more tree tiles near than IMP_HI, their impostors stay'); } }
   }
   IMP_U.n.value = nHi;

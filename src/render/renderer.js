@@ -32,15 +32,13 @@ scene.fog = new THREE.Fog(0xffffff, 1e-4, 3000);     // .near carries the haze d
 const camera = new THREE.PerspectiveCamera(66, 1, 0.3, 3200);
 camera.rotation.order = 'YXZ';
 const LIGHTDIR = new THREE.Vector3(-0.55, 0.62, 0.56).normalize();   // towards the sun (or the moon)
-/* The sun is a SunLight (three r18x): the renderer fits its shadow as two cascaded maps in one atlas — a near slice of
-   the view frustum at full detail and a far slice for the distance, blended where they meet. Each cascade is snapped
-   to its own texel grid and culled separately, so building edges stay crisp instead of one map stretched over the
-   whole city. The light has no target: it shines from its position towards the origin, so the position only carries
-   the direction. shadow.camera.far is the coverage (how far from the eye shadows reach), driven by updateSun. */
+/* The sun is a SunLight (three r18x): two shadow maps in one atlas, a near one at full detail and a far one for the
+   distance, blended where they meet, each on its own texel grid and culled separately, so building edges stay crisp
+   instead of one map stretched over the whole city. What the maps cover and when they are drawn: src/render/sun-cascades.js.
+   The light has no target: it shines from its position towards the origin, so the position only carries the direction. */
 const sun = new SunLight(0xffffff, 3 * Math.PI); scene.add(sun);
 sun.position.copy(LIGHTDIR).multiplyScalar(1000);
 sun.shadow.radius = 1;
-sun.shadow.camera.near = 1; sun.shadow.camera.far = 360;
 /* Sun only: a separable tent fixed in the shadow map. The rotating Vogel disk left a screen-door pattern
    on window projections and on long shadows at sunset. At subtexel offset f the 1:2:1 filter has weights
    (1-f, 2-f, 1+f, f). Pair adjacent taps with hardware PCF: four lookups for the whole 2D filter. */
@@ -65,45 +63,6 @@ sun.shadow.camera.near = 1; sun.shadow.camera.far = 360;
     #define sunTent getShadow
     #endif
     ${fn}`);
-}
-/* The texel grid of the cascades turns with the light about the eye, not about the origin of the world. SunLightShadow
-   fits each cascade in the light's frame (a rotation about the origin) and snaps its centre to the texel grid of that
-   frame: while the light stands the grid is fixed in the world, but as the light turns the grid swings round the
-   origin — a kilometre from it each redraw of the running day moved the grid under the eye by some five texels, and
-   every edge of every shadow changed its stair at once: the shadows ticked with the redraws. Here the cascades are fitted
-   in the world shifted by a pivot P, and when the light turns from R to R′ the pivot turns with it about the eye:
-   P′ = C + R′Rᵀ(P − C). The grid at the eye stays where it was, a point d metres away moves by d × the angle. While
-   the light stands P stays, so the grid stays fixed in the world as the eye walks, as before. */
-{
-  const P = new THREE.Vector3(), C = new THREE.Vector3(), D = new THREE.Vector3(), UP = new THREE.Vector3(), O = new THREE.Vector3();
-  const Q = new THREE.Quaternion(), QN = new THREE.Quaternion(), QI = new THREE.Quaternion(), M = new THREE.Matrix4();
-  const fits = new WeakMap();   // a stand-in of each view camera: its own matrixWorld shifted by −P, the rest read from the camera
-  const fit = sun.shadow.updateMatrices, sh = sun.shadow;
-  let placed = false;
-  sh.updateMatrices = function (light, view) {
-    if (view === undefined || typeof this._updateMatrix !== 'function') return fit.call(this, light, view);
-    D.setFromMatrixPosition(light.matrixWorld).negate().normalize();   // the frame SunLightShadow takes
-    UP.set(0, 1, 0); if (Math.abs(UP.dot(D)) > 0.99) UP.set(0, 0, 1);
-    QN.setFromRotationMatrix(M.lookAt(O, D, UP));
-    C.setFromMatrixPosition(view.matrixWorld);
-    if (!placed || QN.angleTo(Q) > 0.02) P.copy(C);   // the first fit, or a jump of the light (another time, a shot of the city cubes): a grid anew
-    else if (!QN.equals(Q)) P.sub(C).applyQuaternion(QI.copy(Q).invert()).applyQuaternion(QN).add(C);
-    Q.copy(QN); placed = true;
-    let v = fits.get(view);
-    if (!v) { v = Object.create(view); v.matrixWorld = new THREE.Matrix4(); fits.set(view, v); }
-    v.matrixWorld.copy(view.matrixWorld); const e = v.matrixWorld.elements; e[12] -= P.x; e[13] -= P.y; e[14] -= P.z;
-    fit.call(this, light, v);
-    // A fixed depth bias of 0.0002 moved a shadow by 10–20 cm on foot and the 5 cm normal offset
-    // opened another 28 cm gap on the pavement at a sun elevation of 10°. Base both on the near
-    // texel in metres and shorten the normal offset at grazing light. Keep the coarser maps usable.
-    const near = this.getCamera(0), texel = 2 * near.right / this.mapSize.x;
-    this.bias = -Math.min(0.0002, texel * 0.55 / (near.far - near.near));
-    this.normalBias = Math.min(0.05, texel * (0.12 + 0.42 * Math.abs(D.y)));
-    for (let i = 0, n = this.getViewportCount(); i < n; i++) {
-      const c = this.getCamera(i); c.position.add(P); c.updateMatrixWorld();
-      this._updateMatrix(c, this.getMatrix(i), this.getFrustum(i), this.getViewport(i));
-    }
-  };
 }
 const hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 0.15 * Math.PI); scene.add(hemi);
 // uniforms shared by many materials

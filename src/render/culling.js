@@ -1,0 +1,147 @@
+import * as THREE from 'three';
+import { scene } from './renderer.js';
+import { OCC, addBoxes, hiddenBox } from './occlusion.js';
+import { liftRange } from '../world/lift-range.js';
+import { sky } from '../world/terrain.js';
+
+/* ---------- which pieces of the still city a camera draws ----------
+   The boxes of small stretches of the city, and the test of one against the view of a camera: for the batches
+   (src/render/batch.js: the ranges of their one draw call) and, here, for all else that stands still. A box is in world
+   metres, with every lift the shaders may add for the terrain under it (src/world/lift-range.js): so it holds what is
+   drawn of the stretch, wherever the eye is, and no more than that. For the picture of the eye itself a box behind the
+   houses is left out too (src/render/occlusion.js). */
+
+/* the planes of a frustum, flat: x, y, z, w of each; for each the corner of a box farthest along it and the one nearest
+   (as places in x0, y0, z0, x1, y1, z1). Loaded once for a run of tests, and kept while the frustum is the same */
+const N = new Float64Array(24), FAR = new Uint8Array(18), NEAR = new Uint8Array(18);
+function planes(f) {
+  const P = f.planes; if (P[0].constant === N[3] && P[1].constant === N[7] && P[2].constant === N[11] && P[3].constant === N[15] && P[4].constant === N[19] && P[5].constant === N[23] && P[0].normal.x === N[0] && P[2].normal.y === N[9]) return;
+  for (let p = 0; p < 6; p++) {
+    const q = f.planes[p], n = q.normal, o = 4 * p, c = 3 * p; N[o] = n.x; N[o + 1] = n.y; N[o + 2] = n.z; N[o + 3] = q.constant;
+    FAR[c] = n.x > 0 ? 3 : 0; FAR[c + 1] = n.y > 0 ? 4 : 1; FAR[c + 2] = n.z > 0 ? 5 : 2;
+    NEAR[c] = 3 - FAR[c]; NEAR[c + 1] = 5 - FAR[c + 1]; NEAR[c + 2] = 7 - FAR[c + 2];
+  }
+}
+const M = new THREE.Matrix4(), FR = new THREE.Frustum();
+const frustumOf = cam => FR.setFromProjectionMatrix(M.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse), cam.coordinateSystem, cam.reversedDepth);
+// whether the box at o of B reaches into the view; only the planes of the mask cut (all: 63)
+function inView(B, o, cut) {
+  for (let p = 0; cut; p++, cut >>= 1) {
+    if (!(cut & 1)) continue; const q = 4 * p, c = 3 * p;
+    if (B[o + FAR[c]] * N[q] + B[o + FAR[c + 1]] * N[q + 1] + B[o + FAR[c + 2]] * N[q + 2] + N[q + 3] < 0) return false;
+  }
+  return true;
+}
+/* A box against all six planes: −1 when it is out of the view, else the mask of the planes that cut it (0: all of it is
+   in); depth is then how far its middle lies past the near plane (twice). */
+let depth = 0;
+function sides(B, o) {
+  let cut = 0;
+  for (let p = 0; p < 6; p++) {
+    const q = 4 * p, c = 3 * p, x = N[q], y = N[q + 1], z = N[q + 2], w = N[q + 3], a = B[o + FAR[c]] * x + B[o + FAR[c + 1]] * y + B[o + FAR[c + 2]] * z + w; if (a < 0) return -1;
+    const b = B[o + NEAR[c]] * x + B[o + NEAR[c + 1]] * y + B[o + NEAR[c + 2]] * z + w; if (b < 0) cut |= 1 << p;
+    depth = a + b;   // the near plane is the last
+  }
+  return cut;
+}
+const depthOf = () => depth;
+
+/* The boxes of a geometry that stands in world coordinates, one for each run of so many of its indices (or vertices,
+   without an index) → Float32Array of x0, y0, z0, x1, y1, z1. lifted: by the terrain. PAD: what rounding may add. */
+const PAD = 0.02;
+function runBoxes(g, run, lifted = true, m = null) {
+  const p = g.attributes.position, A = p.array, s = p.isInterleavedBufferAttribute ? 0 : p.itemSize, plain = s === 3 && !p.normalized && !m && A instanceof Float32Array;
+  const ix = g.index ? g.index.array : null, n = ix ? ix.length : p.count, B = new Float32Array(6 * Math.ceil(n / run)), v = new THREE.Vector3();
+  for (let a = 0, o = 0; a < n; a += run, o += 6) {
+    let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+    for (let j = a, e = Math.min(n, a + run); j < e; j++) {
+      let x, y, z; const k = ix ? ix[j] : j;
+      if (plain) { x = A[3 * k]; y = A[3 * k + 1]; z = A[3 * k + 2]; } else { v.fromBufferAttribute(p, k); if (m) v.applyMatrix4(m); x = v.x; y = v.y; z = v.z; }
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z;
+    }
+    put(B, o, x0, y0, z0, x1, y1, z1, lifted);
+  }
+  return B;
+}
+function put(B, o, x0, y0, z0, x1, y1, z1, lifted) {
+  let lo = 0, hi = 0; if (lifted) [lo, hi] = liftRange(x0, z0, x1, z1);
+  B[o] = x0 - PAD; B[o + 1] = y0 + lo - PAD; B[o + 2] = z0 - PAD; B[o + 3] = x1 + PAD; B[o + 4] = y1 + hi + PAD; B[o + 5] = z1 + PAD;
+}
+// of an instanced mesh: a box for each run of its instances
+function instanceBoxes(o, run, lifted) {
+  const g = o.geometry; if (!g.boundingBox) g.computeBoundingBox();
+  const n = o.count, B = new Float32Array(6 * Math.ceil(n / run)), b = new THREE.Box3(), u = new THREE.Box3(), m = new THREE.Matrix4();
+  for (let a = 0, k = 0; a < n; a += run, k += 6) {
+    u.makeEmpty(); for (let i = a, e = Math.min(n, a + run); i < e; i++) { o.getMatrixAt(i, m); u.union(b.copy(g.boundingBox).applyMatrix4(m.premultiply(o.matrixWorld))); }
+    put(B, k, u.min.x, u.min.y, u.min.z, u.max.x, u.max.y, u.max.z, lifted);
+  }
+  return B;
+}
+
+
+/* ---------- what stands still outside the batches ----------
+   Some 200 calls of a frame draw what no batch took: a layer of pavement alone in its place, the flowers of the parks,
+   the lamps by their tiles, the reeds, the wires' brackets. three knew one sphere of each, 70 m larger than the thing
+   for the terrain, or nothing at all (frustumCulled off: the layers over the whole city), and most of them went out
+   from anywhere, for nothing. Here each keeps the boxes of up to PARTS parts of it — runs of its triangles, or of its
+   instances — and is drawn when one of them is in view and, for the eye, not hidden by the houses. All or nothing: a
+   part more or less of so little is not worth ranges.
+
+   Not what puts its vertices elsewhere in its shader: a ShaderMaterial, the trees (userData.sways, src/world/trees.js).
+   One that is changed after all — moved, given other instances — goes back to how three culled it. */
+const PARTS = 48, STILL = { objects: 0, parts: 0, left: 0 };
+// what does not stand still, and what hangs on it: the sky round the eye, the lights, the camera, the movers (src/render/lamp-shadows.js)
+const moving = o => o === sky || o.isLight || o.isCamera || o.userData.moves || o.userData.moverR !== undefined;
+const list = m => (Array.isArray(m) ? m : [m]);
+function cover(o) {
+  const g = o.geometry, ms = list(o.material), inst = o.isInstancedMesh, p = g && g.attributes.position;
+  if (!p || !p.count || o.isSkinnedMesh || o.isBatchedMesh || g.morphAttributes.position || g.drawRange.start !== 0 || g.drawRange.count !== Infinity) return false;
+  if (ms.some(m => !m || m.isShaderMaterial || m.userData.sways) || inst && (!o.count || o.instanceMatrix.usage !== THREE.StaticDrawUsage) || p.usage !== THREE.StaticDrawUsage) return false;
+  const lifted = !ms[0].userData.noTerr; if (ms.some(m => !m.userData.noTerr !== lifted)) return false;
+  o.updateWorldMatrix(true, false);
+  const n = inst ? o.count : g.index ? g.index.count : p.count, run = inst ? Math.ceil(n / PARTS) : 3 * Math.max(8, Math.ceil(n / 3 / PARTS));
+  const B = inst ? instanceBoxes(o, run, lifted) : runBoxes(g, run, lifted, o.matrixWorld), parts = B.length / 6, tested = ms.every(m => m.depthTest), occ = tested ? addBoxes(B) : -1;
+  const all = Float32Array.from(B.subarray(0, 6)); for (let k = 6; k < B.length; k++) all[k % 6] = k % 6 < 3 ? Math.min(all[k % 6], B[k]) : Math.max(all[k % 6], B[k]);   // all of it in one box: most of the city is out of the view
+  const at = o.matrixWorld.clone(), was = o.frustumCulled, A = inst ? o.instanceMatrix : p, version = A.version, count = o.count; let up = false;
+  o.frustumCulled = true;
+  o.intersectsFrustum = f => {
+    if (A.version !== version || o.count !== count || o.geometry !== g || !same(o.matrixWorld, at)) { delete o.intersectsFrustum; o.frustumCulled = was; return true; }
+    if (!up) { up = true; return true; }   // its first time it goes to the video card, in view or not: not in the middle of a game
+    planes(f); if (!inView(all, 0, 63)) return false; const hide = OCC.main && OCC.on && tested;
+    for (let k = 0, b = 0; k < parts; k++, b += 6) if (inView(B, b, 63) && !(hide && (occ >= 0 ? OCC.hidden[occ + k] === 1 : hiddenBox(B[b], B[b + 2], B[b + 3], B[b + 5], B[b + 4])))) return true;
+    return false;
+  };
+  const s = inst ? o : g; if (!s.boundingSphere && same(at, IDENT)) s.boundingSphere = new THREE.Box3().setFromArray(B).getBoundingSphere(new THREE.Sphere());   // three sorts by its middle
+  STILL.objects++; STILL.parts += parts; return true;
+}
+const IDENT = new THREE.Matrix4(), same = (a, b) => { const p = a.elements, q = b.elements; return p[12] === q[12] && p[13] === q[13] && p[14] === q[14] && p[0] === q[0] && p[2] === q[2] && p[5] === q[5]; };
+// all that came with the city (not in before) and stands still
+function coverStill(before) {
+  const walk = o => {
+    if (moving(o)) return;
+    if (o.isMesh && o.layers.mask && !o.isBatchedMesh && !cover(o)) STILL.left++;
+    for (const c of o.children) walk(c);
+  };
+  for (const o of scene.children) if (!before.has(o)) walk(o);
+}
+
+/* ---------- vehicles ----------
+   An instanced mesh of what moves over the city (the trams, the buses, the trains): drawn when one of its instances is
+   in view and not hidden: r metres round its middle, lo … hi metres over it. */
+const V = new Float32Array(6);
+function coverMovers(o, r, lo, hi) {
+  let up = false; const lifted = !list(o.material)[0].userData.noTerr;
+  o.frustumCulled = true;
+  o.intersectsFrustum = f => {
+    if (!up && o.count) { up = true; return true; }
+    planes(f); const a = o.instanceMatrix.array, hide = OCC.main && OCC.on;
+    for (let i = 0, k = 12; i < o.count; i++, k += 16) {
+      const x = a[k], y = a[k + 1], z = a[k + 2]; let h0 = 0, h1 = 0; if (lifted) [h0, h1] = liftRange(x - r, z - r, x + r, z + r);
+      V[0] = x - r; V[1] = y + lo + h0; V[2] = z - r; V[3] = x + r; V[4] = y + hi + h1; V[5] = z + r;
+      if (inView(V, 0, 63) && !(hide && hiddenBox(V[0], V[2], V[3], V[5], V[4]))) return true;
+    }
+    return false;
+  };
+}
+
+export { STILL, cover, coverMovers, coverStill, depthOf, frustumOf, inView, moving, planes, runBoxes, sides };

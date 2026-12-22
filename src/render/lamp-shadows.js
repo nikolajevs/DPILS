@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { LIGHTDIR, U, camera, renderer } from './renderer.js';
 import { mirrorShow } from './mirror.js';
+import './sun-cascades.js';   // hooks the shadow renderer before this module does, so its hook also takes the maps drawn here
 import { LAMP_REACH, lampSlot, lampTable } from '../world/lamp-light.js';
 import { terrainH } from '../world/terrain.js';
 
@@ -14,7 +15,7 @@ import { terrainH } from '../world/terrain.js';
      elsewhere; the map fades out with the distance of the lamp from the eye, so a lamp that leaves the set or comes
      into it changes nothing on the screen;
    - the shadows of what moves — players, bots, their corpses, the items of the map, trams, buses and trains: the sun's
-     cascades are drawn only when the camera has moved a fair way or the sun has turned (src/render/post.js updateSun),
+     cascades are drawn only when the camera has moved a fair way or the sun has turned (src/render/sun-cascades.js),
      so what moves cannot be in them. It is drawn every frame into a map of its own along the sun (or the moon), round
      the eye, and that map darkens the sun's light as the cascades do; and into the maps of the lamps near it.
    All the maps are tiles of one depth atlas (one sampler: the facades use most of the 16 a shader may have): the sun's

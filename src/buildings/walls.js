@@ -13,6 +13,12 @@ function wallQuad(b, x1, z1, x2, z2, y0, y1, nx, nz, tint, u0, u1, v0, v1, row, 
   const d = b.vert(x2, y1, z2, nx, 0, nz, tint, u1, v1, row, seed, fl), e = b.vert(x1, y1, z1, nx, 0, nz, tint, u0, v1, row, seed, fl);
   b.tri(c, a, e); b.tri(c, e, d);
 }
+/* The open door of a home seen from afar: a dark leaf in the opening that the facade shader (fl 16) draws only past
+   OPEN_R, where the glass of the homes shuts too (src/render/materials.js). The inside of a home is drawn near the eye
+   only and its walls have no back, so without the leaf a far doorway showed the street behind the house; with it a home
+   past OPEN_R is closed all round, and what stands behind it need not be drawn (src/render/occlusion.js). */
+const DOOR_DARK = hb('#1d1b19');
+function farDoor(b, x1, z1, x2, z2, y0, y1, nx, nz, seed) { wallQuad(b, x1, z1, x2, z2, y0, y1, nx, nz, DOOR_DARK, 0, 1, 0, 1, 3, seed, 18); }
 // textured roof face (planar polygon), uv in metres along the eave and up the slope
 function roofFace(b, P, ex, ez, tint, mat, seed) {
   if (b.sink) return;
@@ -106,4 +112,4 @@ function church(b, gold, kind, o, h, r, wallCol, name) {
   } else { const w = Math.max(1.2, o.b * 0.3); lathe(b, o.cx, o.cz, h + r * 0.6, [[w, 0], [w, 2], [0, 2 + w * 1.6]], 6, 0, wallCol); }
 }
 
-export { band, church, flatPlain, flatRoof, gableTrim, hipTrim, newSet, roofFace, tileOf, tiles, vband, wallQuad };
+export { band, church, farDoor, flatPlain, flatRoof, gableTrim, hipTrim, newSet, roofFace, tileOf, tiles, vband, wallQuad };

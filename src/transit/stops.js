@@ -225,7 +225,7 @@ function buildStops(ctx) {
   const add = (m, shadow = true) => { if (!m) return null; m.castShadow = shadow; m.receiveShadow = true; scene.add(m); return m; };
   add(b.mesh(matPlain));
   const im = inkMaterial(AT.tex); add(ink.mesh(im));
-  const gm = gl.mesh(std({ vertexColors: true, transparent: true, opacity: 0.18, roughness: 0.05, metalness: 0.2, depthWrite: false, side: THREE.DoubleSide }, 'stop-glass'));
+  const gm = gl.mesh(std({ vertexColors: true, transparent: true, opacity: 0.18, roughness: 0.05, metalness: 0.2, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }, 'stop-glass'));
   if (gm) { gm.renderOrder = 2; add(gm, false); }
   const wm = gw.mesh(new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(1.15, 1.15, 1.15), toneMapped: true }));
   if (wm) { scene.add(wm); ctx.glow.push(wm); }

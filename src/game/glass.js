@@ -30,7 +30,7 @@ const MAX = 400, LIE = 14;
 const geo = new THREE.BufferGeometry();
 geo.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, -0.3, 0, 0.5, -0.4, 0, 0.05, 0.6, 0, 0.5, -0.4, 0, 0.35, 0.35, 0, 0.05, 0.6, 0], 3));
 geo.computeVertexNormals();
-const mat = worldSpace(new THREE.MeshStandardMaterial({ color: 0xd4e6ec, roughness: 0.06, metalness: 0.55, transparent: true, opacity: 0.72, side: THREE.DoubleSide }));
+const mat = worldSpace(new THREE.MeshStandardMaterial({ color: 0xd4e6ec, roughness: 0.06, metalness: 0.55, transparent: true, opacity: 0.72, side: THREE.DoubleSide, forceSinglePass: true }));
 const mesh = new THREE.InstancedMesh(geo, mat, MAX);
 mesh.count = 0; mesh.frustumCulled = false; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.userData.noProbe = true; scene.add(mesh);
 const shards = [], M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), S = new THREE.Vector3(), Pv = new THREE.Vector3();

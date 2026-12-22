@@ -5,6 +5,7 @@ import { modelTextures } from '../render/shrink.js';
 import { makeFlash } from './muzzle.js';
 import { at, reach, relMatrix, setFrame, turnBy, turnOf } from './ik.js';
 import { prop, onProps, splitNade } from './props.js';
+import { joinParts, oneSkeleton } from './join-parts.js';
 
 /* ---------- the AK-47 (models/fp_ak47.glb, CC BY 4.0, see models/README.md; built by tools/fp-ak.mjs) ----------
    One file, two uses. The arms of a soldier in gloves holding the rifle, rigged, with the clips idle, walk, run, fire,
@@ -60,7 +61,8 @@ function loadAK() {
   if (!loading) loading = new Promise(res => import('three/addons/libs/meshopt_decoder.module.js').then(({ MeshoptDecoder }) => {   // the decoder of the packed geometry comes only with the game
     const L = modelTextures(new GLTFLoader()); L.setMeshoptDecoder(MeshoptDecoder);   // smaller pictures on a touch screen (src/render/shrink.js)
     L.load(FILE, g => {
-      const gun = g.scene.getObjectByName('AK47_static'); if (gun) gun.removeFromParent();
+      const gun = g.scene.getObjectByName('AK47_static'); if (gun) { gun.removeFromParent(); joinParts(gun); }
+      joinParts(oneSkeleton(g.scene));
       g.scene.updateMatrixWorld(true);
       const bone = re => { let f = null; g.scene.traverse(o => { if (!f && o.isBone && re.test(o.name)) f = o; }); return f; };
       const at = o => o ? o.getWorldPosition(new THREE.Vector3()) : null;

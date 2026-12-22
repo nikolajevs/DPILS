@@ -8,7 +8,7 @@ import { LM_OWNED } from '../landmarks/rigas.js';
 import { lmDrops, lmOwns } from '../landmarks/core.js';
 import { schClaim } from '../landmarks/schools.js';
 import { shopClaim } from '../landmarks/shops.js';
-import { band, church, flatPlain, flatRoof, gableTrim, hipTrim, newSet, roofFace, tileOf, tiles, vband, wallQuad } from './walls.js';
+import { band, church, farDoor, flatPlain, flatRoof, gableTrim, hipTrim, newSet, roofFace, tileOf, tiles, vband, wallQuad } from './walls.js';
 import { lazyLod } from '../landmarks/lazy-tiles.js';
 import { lidarOf } from './lidar.js';
 import { apartmentEntrance, serBuild } from './series.js';
@@ -119,7 +119,7 @@ function building(id, late = null) {
     let bid, ph, c0 = 0, c1 = 0;
     if (late) { bid = late.bid; ph = passageHolesOf(id, outer); }   // drawn again for its details: its records stand
     else {
-      BLD.push({ ring: sq || outer, bb: sq ? bbox(sq) : bb, kind: style, top: h, base: 0, holes: footprintHoles(id, rings) }); bid = BLD.length - 1;
+      BLD.push({ ring: sq || outer, bb: sq ? bbox(sq) : bb, kind: style, top: h, base: 0, holes: footprintHoles(id, rings), shut: !(flags & 4) && mh === 0 }); bid = BLD.length - 1;   // shut: walls from the ground up, drawn at any distance (src/render/occlusion.js)
       if (style === 12) Object.assign(BLD[bid], canopyPlate(h, gb));   // a canopy on posts, open at the ground
       { const bq = BLD[bid].bb; for (let i = Math.floor(bq[0] / 60); i <= Math.floor(bq[2] / 60); i++) for (let j = Math.floor(bq[1] / 60); j <= Math.floor(bq[3] / 60); j++) { const k = (i + 2000) * 4096 + j + 2000; let l = BGRID.get(k); if (!l) BGRID.set(k, l = []); l.push(bid); } }
       ph = passageHolesOf(id, outer); c0 = COL.s.length / 6;   // through-passages (проезды): the openings their model cuts in the footprint
@@ -244,6 +244,7 @@ function building(id, late = null) {
             const y2 = hall.house ? Math.min(h + ext, yb + fh) : q.top;
             if (y2 > q.top) wallQuad(G.fac, X(q.s0), Z(q.s0), X(q.s1), Z(q.s1), q.top, y2, nx, nz, tint, U * q.s0 / L, U * q.s1 / L, vy(q.top), vy(y2), arow, seed, wf | 2);
             if (h + ext > y2) wallQuad(G.fac, X(q.s0), Z(q.s0), X(q.s1), Z(q.s1), y2, h + ext, nx, nz, tint, U * q.s0 / L, U * q.s1 / L, vy(y2), V, arow, seed, wf);
+            if (hall.house) farDoor(G.fac, X(q.s0), Z(q.s0), X(q.s1), Z(q.s1), 0, q.top, nx, nz, seed);
           }
         }
         if (!blank && !small && !late) addMirrorWall(x1 - nx * wo, z1 - nz * wo, x2 - nx * wo, z2 - nz * wo, yb, h, nx, nz);   // a wall with windows: a plane the glass mirror may take (src/render/mirror.js)

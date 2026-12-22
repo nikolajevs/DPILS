@@ -125,7 +125,7 @@ function lmSmilsu(K) {
       lmBar(G, W3(x, E(x) + sg * 0.32, H(x) + 1.1), W3(x2, E(x2) + sg * 0.32, H(x2) + 1.1), 0.05, TEAL);
       lmBar(G, at(x, 1), at(x2, 1), 0.04, POST); }
     lmBar(G, at(SM.xE, 0), at(SM.xE, 1), 0.11, POST); }
-  const gm = lmStd({ vertexColors: true, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide, roughness: 0.08, metalness: 0 }, 'sm-barrier');
+  const gm = lmStd({ vertexColors: true, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, roughness: 0.08, metalness: 0 }, 'sm-barrier');
   const gmesh = glass.mesh(gm); if (gmesh) { gmesh.renderOrder = 5; scene.add(gmesh); }
   /* ---- the noise wall along the slip road from the bridge to Smiltenes iela north (OSM way 893051160, barrier=wall):
      grey panels 4 m high between steel posts every 4 m, on the ground and the embankment, closing off the houses beyond */

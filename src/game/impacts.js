@@ -10,6 +10,7 @@ import { WEAPONS, bulletAt, bulletDir, bulletDrop, dragDist } from '../../server
 import { domeCross, domeHit } from './siege.js';
 import { clearGlass, glassHit, glassSamples, tickGlass } from './glass.js';
 import { fenceIndex } from '../world/fence-shots.mjs';
+import { markPool } from './marks.js';
 
 /* ---------- realistic shots: flying tracers, bullet marks, dust, sparks, shells ----------
    The game (mp.js) knows where every bullet stops: a wall, the ground or a body. This module draws the consequences.
@@ -27,63 +28,47 @@ import { fenceIndex } from '../world/fence-shots.mjs';
 const V = new THREE.Vector3(), V2 = new THREE.Vector3();
 
 /* ---------- textures, drawn once on a canvas ---------- */
-function canvasTex(size, draw) {
-  const c = document.createElement('canvas'); c.width = c.height = size; draw(c.getContext('2d'), size);
+function canvasTex(size, ...draws) {   // several pictures: side by side
+  const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = size * draws.length; c.height = size;
+  draws.forEach((draw, i) => { g.setTransform(1, 0, 0, 1, i * size, 0); draw(g, size); });
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
-let TEX_HOLE = null, TEX_PUFF = null, TEX_PIERCE = null;
-function holeTex() {   // a dark punched hole with a rim of dust and short cracks
-  if (TEX_HOLE) return TEX_HOLE;
-  TEX_HOLE = canvasTex(64, (g, s) => {
-    const c = s / 2;
-    let r = g.createRadialGradient(c, c, 0, c, c, 26);
-    r.addColorStop(0, 'rgba(200,195,185,0.5)'); r.addColorStop(0.45, 'rgba(160,155,145,0.28)'); r.addColorStop(1, 'rgba(160,155,145,0)');
-    g.fillStyle = r; g.fillRect(0, 0, s, s);
-    g.strokeStyle = 'rgba(15,14,12,0.75)'; g.lineWidth = 1.4;
-    for (let i = 0; i < 8; i++) { const a = Math.random() * 6.283, l = 10 + Math.random() * 14; g.beginPath(); g.moveTo(c + Math.cos(a) * 5, c + Math.sin(a) * 5); g.lineTo(c + Math.cos(a + (Math.random() - 0.5) * 0.5) * l, c + Math.sin(a + (Math.random() - 0.5) * 0.5) * l); g.stroke(); }
-    r = g.createRadialGradient(c, c, 0, c, c, 11);
-    r.addColorStop(0, 'rgba(8,8,8,1)'); r.addColorStop(0.6, 'rgba(14,13,12,0.95)'); r.addColorStop(1, 'rgba(20,18,16,0)');
-    g.fillStyle = r; g.beginPath(); g.arc(c, c, 11, 0, 6.283); g.fill();
-  });
-  return TEX_HOLE;
+const HOLE = 0, PIERCE = 1;   // the two pictures of the marks
+function drawHole(g, s) {   // a dark punched hole with a rim of dust and short cracks
+  const c = s / 2;
+  let r = g.createRadialGradient(c, c, 0, c, c, 26);
+  r.addColorStop(0, 'rgba(200,195,185,0.5)'); r.addColorStop(0.45, 'rgba(160,155,145,0.28)'); r.addColorStop(1, 'rgba(160,155,145,0)');
+  g.fillStyle = r; g.fillRect(0, 0, s, s);
+  g.strokeStyle = 'rgba(15,14,12,0.75)'; g.lineWidth = 1.4;
+  for (let i = 0; i < 8; i++) { const a = Math.random() * 6.283, l = 10 + Math.random() * 14; g.beginPath(); g.moveTo(c + Math.cos(a) * 5, c + Math.sin(a) * 5); g.lineTo(c + Math.cos(a + (Math.random() - 0.5) * 0.5) * l, c + Math.sin(a + (Math.random() - 0.5) * 0.5) * l); g.stroke(); }
+  r = g.createRadialGradient(c, c, 0, c, c, 11);
+  r.addColorStop(0, 'rgba(8,8,8,1)'); r.addColorStop(0.6, 'rgba(14,13,12,0.95)'); r.addColorStop(1, 'rgba(20,18,16,0)');
+  g.fillStyle = r; g.beginPath(); g.arc(c, c, 11, 0, 6.283); g.fill();
 }
-function pierceTex() {   // a hole through sheet steel or a board: a dark core, a crisp ring of bare metal or crushed wood, torn lips
-  if (TEX_PIERCE) return TEX_PIERCE;
-  TEX_PIERCE = canvasTex(64, (g, s) => {
-    const c = s / 2;
-    g.fillStyle = 'rgba(232,229,222,0.85)';
-    for (let i = 0; i < 7; i++) {   // the lips, torn outwards
-      const a = (i + Math.random() * 0.6) / 7 * 6.283, l = 12 + Math.random() * 7;
-      g.beginPath(); g.moveTo(c + Math.cos(a - 0.38) * 8, c + Math.sin(a - 0.38) * 8); g.lineTo(c + Math.cos(a) * l, c + Math.sin(a) * l); g.lineTo(c + Math.cos(a + 0.38) * 8, c + Math.sin(a + 0.38) * 8); g.fill();
-    }
-    let r = g.createRadialGradient(c, c, 7, c, c, 15);
-    r.addColorStop(0, 'rgba(240,238,232,0.95)'); r.addColorStop(0.55, 'rgba(226,223,216,0.6)'); r.addColorStop(1, 'rgba(226,223,216,0)');
-    g.fillStyle = r; g.beginPath(); g.arc(c, c, 15, 0, 6.283); g.fill();
-    r = g.createRadialGradient(c, c, 0, c, c, 9);
-    r.addColorStop(0, 'rgba(5,5,5,1)'); r.addColorStop(0.75, 'rgba(10,10,10,1)'); r.addColorStop(1, 'rgba(20,18,16,0)');
-    g.fillStyle = r; g.beginPath(); g.arc(c, c, 9, 0, 6.283); g.fill();
-  });
-  return TEX_PIERCE;
+function drawPierce(g, s) {   // a hole through sheet steel or a board: a dark core, a crisp ring of bare metal or crushed wood, torn lips
+  const c = s / 2;
+  g.fillStyle = 'rgba(232,229,222,0.85)';
+  for (let i = 0; i < 7; i++) {   // the lips, torn outwards
+    const a = (i + Math.random() * 0.6) / 7 * 6.283, l = 12 + Math.random() * 7;
+    g.beginPath(); g.moveTo(c + Math.cos(a - 0.38) * 8, c + Math.sin(a - 0.38) * 8); g.lineTo(c + Math.cos(a) * l, c + Math.sin(a) * l); g.lineTo(c + Math.cos(a + 0.38) * 8, c + Math.sin(a + 0.38) * 8); g.fill();
+  }
+  let r = g.createRadialGradient(c, c, 7, c, c, 15);
+  r.addColorStop(0, 'rgba(240,238,232,0.95)'); r.addColorStop(0.55, 'rgba(226,223,216,0.6)'); r.addColorStop(1, 'rgba(226,223,216,0)');
+  g.fillStyle = r; g.beginPath(); g.arc(c, c, 15, 0, 6.283); g.fill();
+  r = g.createRadialGradient(c, c, 0, c, c, 9);
+  r.addColorStop(0, 'rgba(5,5,5,1)'); r.addColorStop(0.75, 'rgba(10,10,10,1)'); r.addColorStop(1, 'rgba(20,18,16,0)');
+  g.fillStyle = r; g.beginPath(); g.arc(c, c, 9, 0, 6.283); g.fill();
 }
+let TEX_PUFF = null;
 function puffTex() {   // a soft round blob: dust, smoke, sparks
   if (TEX_PUFF) return TEX_PUFF;
   TEX_PUFF = canvasTex(32, (g, s) => { const r = g.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.5, 'rgba(255,255,255,0.5)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, s, s); });
   return TEX_PUFF;
 }
 /* ---------- bullet marks ---------- */
-const decals = [], DECAL_MAX = 140, DECAL_LIFE = 30;
-const decalGeo = new THREE.PlaneGeometry(1, 1);
-const decalMat = () => worldSpace(new THREE.MeshBasicMaterial({ map: holeTex(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
-function addDecal(x, y, z, n, size, tint, tex = holeTex()) {
-  let d;
-  if (decals.length >= DECAL_MAX) d = decals.shift();   // the oldest mark gives its place to the new one
-  else { d = { mesh: new THREE.Mesh(decalGeo, decalMat()), t: 0 }; scene.add(d.mesh); }
-  d.t = 0; d.mesh.material.color.setHex(tint); d.mesh.material.opacity = 1; d.mesh.material.map = tex;   // the hole of a wall, or one through sheet and boards
-  d.mesh.position.set(x + n[0] * 0.03, y + n[1] * 0.03, z + n[2] * 0.03);
-  V.set(x + n[0], y + n[1], z + n[2]); d.mesh.lookAt(V); d.mesh.rotateZ(Math.random() * 6.283);
-  const s = size * (0.8 + Math.random() * 0.5); d.mesh.scale.set(s, s, 1);
-  decals.push(d);
-}
+const DECAL_LIFE = 30, HOLES = markPool(canvasTex(64, drawHole, drawPierce), 140, -2, { cells: 2 });
+// cell: the hole of a wall, or one through sheet and boards
+const addDecal = (x, y, z, n, size, tint, cell = HOLE) => HOLES.put(x + n[0] * 0.03, y + n[1] * 0.03, z + n[2] * 0.03, n, size * (0.8 + Math.random() * 0.5), tint, 1, cell);
 
 /* ---------- particles: dust, sparks, smoke, the puff of a body hit ----------
    One InstancedMesh for the whole pool (as the effects of the donor game do): a soft quad per particle, turned to the
@@ -185,6 +170,7 @@ function refine(o, d, len, v, k, ev = fenceEvents(o, d, len, v, k)) {
   if (d[1] < -0.2 && y > (b.y ?? g + (b.top || 12)) - 0.9) return { x, y, z, n: [0, 1, 0], kind: 'roof' };   // came from above onto the roof
   if (b.wh && d[1] > 0 && y > b.wh.ceil - 0.3 && pip(x, z, b.wh.inner)) return { x, y, z, n: [0, -1, 0], kind: 'roof' };   // the ceiling of a hall, from below
   if (b.base > 0 && d[1] > 0 && y < b.y0 + 0.08) return { x, y, z, n: [0, -1, 0], kind: 'roof' };   // the plate of a canopy, from below
+  if (b.slab) return { x, y, z, n: [0, d[1] < 0 ? 1 : -1, 0], kind: 'roof' };   // the floor or the ceiling of a storey: it has no outline (a bullet into a ceiling was an error here, and the frame was lost)
   const r = b.ring; let nx = 0, nz = 0, bd = 1e18, e = null;   // the wall: the normal of the nearest edge of the outline
   for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) {
     const ax = r[j], az = r[j + 1], ex = r[i] - ax, ez = r[i + 1] - az, L2 = ex * ex + ez * ez; if (L2 < 1e-9) continue;
@@ -215,7 +201,7 @@ const shaded = (hex, n) => {
 // a bullet stopped on a fence: the mark on its face, what it throws back towards the shooter
 function fenceImpact(s, w) {
   const fx = FENCE_FX[s.mat] || FENCE_FX.conc, n = s.n, pel = w === 1;
-  addDecal(s.x, s.y, s.z, n, (HOLE_SIZE[w] ?? 0.1) * (fx.pierce ? 0.7 : 1), fx.pierce ? shaded(fx.tint, n) : fx.tint, fx.pierce ? pierceTex() : holeTex());
+  addDecal(s.x, s.y, s.z, n, (HOLE_SIZE[w] ?? 0.1) * (fx.pierce ? 0.7 : 1), fx.pierce ? shaded(fx.tint, n) : fx.tint, fx.pierce ? PIERCE : HOLE);
   for (let i = 0, k = pel ? Math.ceil(fx.n / 2) : fx.n; i < k; i++)
     puff(s.x + n[0] * 0.05, s.y, s.z + n[2] * 0.05, n[0] * rnd(0.6, 2) + rnd(-0.7, 0.7), rnd(0.1, 0.9), n[2] * rnd(0.6, 2) + rnd(-0.7, 0.7), rnd(0.3, 0.6), 0.06, rnd(0.25, 0.4), fx.dust, 0.5, -1.2);
   for (let i = 0; i < fx.sparks; i++)
@@ -231,8 +217,8 @@ const onFencePass = fn => { fencePassFn = fn; };
 function fencePass(tr, e) {
   const [x, y, z] = bulletAt(tr.o, tr.d, e.t, tr.speed, tr.k), fx = FENCE_FX[e.mat] || FENCE_FX.wood, size = (HOLE_SIZE[tr.w] ?? 0.1) * 0.7;
   const n = [e.nx, 0, e.nz], b = [-e.nx, 0, -e.nz], d = bulletDir(tr.d, e.t, tr.speed, tr.k);
-  addDecal(x, y, z, n, size, shaded(fx.tint, n), pierceTex());
-  addDecal(x, y, z, b, size * (e.mat === 'wood' ? 1.5 : 1.25), shaded(fx.tint, b), pierceTex());
+  addDecal(x, y, z, n, size, shaded(fx.tint, n), PIERCE);
+  addDecal(x, y, z, b, size * (e.mat === 'wood' ? 1.5 : 1.25), shaded(fx.tint, b), PIERCE);
   const out = (k, v0, v1, life, s0, s1, c, op, grav) => {
     for (let i = 0; i < k; i++) puff(x + b[0] * 0.04, y, z + b[2] * 0.04, d[0] * rnd(v0, v1) + rnd(-0.8, 0.8), d[1] * rnd(v0, v1) + rnd(-0.2, 1.2), d[2] * rnd(v0, v1) + rnd(-0.8, 0.8), life, s0, s1, c, op, grav);
   };
@@ -274,14 +260,25 @@ function nadeImpact(o, d, len, w) {
 /* ---------- tracers that fly ---------- */
 const tracers = [], SPEED = WEAPONS.map(w => w.vel ?? 560), DRAG = WEAPONS.map(w => w.drag ?? 0);   // m/s and the drag by weapon — the server's own ballistics, so the eye and the hit agree
 const byBid = new Map();   // the server's bullet id → its tracer, so 'bhit' can cut the right streak at the body
-const tracerMat = color => worldSpace(new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.85, fog: false }));
-function dropTracer(tr) { scene.remove(tr.l); tr.l.geometry.dispose(); tr.l.material.dispose(); if (tr.bid) byBid.delete(tr.bid); }
+// all the streaks in the air are one draw: two points each, the colour and the opacity in the points (each used to be a
+// line with a geometry and a material of its own, made at the shot and thrown away a tenth of a second later)
+const TRACER_MAX = 81, STREAKS = (() => {
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(TRACER_MAX * 6), 3)); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(TRACER_MAX * 8), 4));
+  for (const n in g.attributes) g.attributes[n].setUsage(THREE.DynamicDrawUsage);
+  const l = new THREE.LineSegments(g, worldSpace(new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, fog: false })));
+  l.visible = false; l.frustumCulled = false; l.userData.noProbe = true; scene.add(l); return l;
+})();
+function drawStreaks() {
+  const n = tracers.length, { position: p, color: c } = STREAKS.geometry.attributes;
+  STREAKS.visible = n > 0; if (!n) return;
+  tracers.forEach((tr, i) => { for (const [k, q] of [[2 * i, tr.tail], [2 * i + 1, tr.head]]) { p.setXYZ(k, q[0], q[1], q[2]); c.setXYZW(k, tr.c.r, tr.c.g, tr.c.b, tr.op); } });
+  STREAKS.geometry.setDrawRange(0, 2 * n);
+  for (const a of [p, c]) { a.clearUpdateRanges(); a.addUpdateRange(0, 2 * n * a.itemSize); a.needsUpdate = true; }
+}
+function dropTracer(tr) { if (tr.bid) byBid.delete(tr.bid); }
 function tracerShot(o, d, len, w, kind, color, onArrive) {
-  if (tracers.length > 80) dropTracer(tracers.shift());
-  const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
-  const l = new THREE.Line(g, tracerMat(color));
-  l.frustumCulled = false; l.userData.noProbe = true; scene.add(l);
-  const tr = { l, o, d, len, w, kind, onArrive, t: 0, speed: SPEED[w] ?? 560, k: DRAG[w] ?? 0, trail: w === 1 ? 2.5 : 7, start: 0.9, done: false, fade: 0, bid: 0 };
+  if (tracers.length >= TRACER_MAX) dropTracer(tracers.shift());
+  const tr = { c: new THREE.Color(color), op: 0.85, tail: o, head: o, o, d, len, w, kind, onArrive, t: 0, speed: SPEED[w] ?? 560, k: DRAG[w] ?? 0, trail: w === 1 ? 2.5 : 7, start: 0.9, done: false, fade: 0, bid: 0 };
   // the fences on the way: the one at the end is the surface (refine), the sheet and boards before it are punched
   tr.ev = fenceEvents(o, d, len, tr.speed, tr.k); tr.pass = tr.ev.filter(e => !e.stop && e.t < len - 0.1);
   tracers.push(tr); return tr;
@@ -420,12 +417,10 @@ function tickFx(dt) {
       else if (tr.kind === 'nade') nadeImpact(tr.o, tr.d, tr.len, tr.w);
       if (tr.onArrive && !tr.domed) tr.onArrive();
     }
-    if (tr.done) { tr.fade += dt; tr.l.material.opacity = Math.max(0, 0.85 - tr.fade * 14); if (tr.fade > 0.07) { dropTracer(tr); tracers.splice(i, 1); } continue; }
-    const p = tr.l.geometry.attributes.position, tp = bulletAt(tr.o, tr.d, tail, tr.speed, tr.k), hp = bulletAt(tr.o, tr.d, head, tr.speed, tr.k);
-    p.setXYZ(0, tp[0], tp[1] - 0.05, tp[2]);
-    p.setXYZ(1, hp[0], hp[1], hp[2]);
-    p.needsUpdate = true;
+    if (tr.done) { tr.fade += dt; tr.op = Math.max(0, 0.85 - tr.fade * 14); if (tr.fade > 0.07) { dropTracer(tr); tracers.splice(i, 1); } continue; }
+    tr.tail = bulletAt(tr.o, tr.d, tail, tr.speed, tr.k); tr.tail[1] -= 0.05; tr.head = bulletAt(tr.o, tr.d, head, tr.speed, tr.k);
   }
+  drawStreaks();
   for (let i = parts.length - 1; i >= 0; i--) {
     const p = parts[i]; p.t += dt;
     if (p.t >= p.life) { parts.splice(i, 1); free.push(p); continue; }
@@ -452,11 +447,11 @@ function tickFx(dt) {
       f.el.style.opacity = String(f.t < 0.55 ? 1 : Math.max(0, 1 - (f.t - 0.55) / 0.35));
     }
   }
-  for (let i = decals.length - 1; i >= 0; i--) {
-    const d = decals[i]; d.t += dt;
-    if (d.t >= DECAL_LIFE) { scene.remove(d.mesh); d.mesh.material.dispose(); decals.splice(i, 1); continue; }
-    if (d.t > DECAL_LIFE - 4) d.mesh.material.opacity = (DECAL_LIFE - d.t) / 4;
+  for (let i = HOLES.list.length - 1; i >= 0; i--) {
+    const d = HOLES.list[i]; d.t += dt;
+    if (d.t >= DECAL_LIFE) HOLES.drop(i); else if (d.t > DECAL_LIFE - 4) { d.op = (DECAL_LIFE - d.t) / 4; HOLES.changed(); }
   }
+  HOLES.flush();
   for (let i = pending.length - 1; i >= 0; i--) { const p = pending[i]; p.t -= dt; if (p.t <= 0) { spawnCase(p.w, p.port, p.right, p.up, p.back); pending.splice(i, 1); } }
   for (const pool of SHELL_POOLS) {
     const L = pool.list;
@@ -501,10 +496,10 @@ function tickFx(dt) {
 }
 function clearFx() {
   clearGlass();
-  for (const tr of tracers) dropTracer(tr); tracers.length = 0; byBid.clear();
+  tracers.length = 0; byBid.clear(); drawStreaks();
   free.push(...parts); parts.length = 0; partMesh.count = 0;
   for (const f of floats) f.el.remove(); floats.length = 0;
-  for (const d of decals) { scene.remove(d.mesh); d.mesh.material.dispose(); } decals.length = 0;
+  HOLES.clear(); HOLES.flush();
   pending.length = 0;
   for (const pool of SHELL_POOLS) { pool.free.push(...pool.list); pool.list.length = 0; pool.mesh.count = 0; }
 }
@@ -518,8 +513,8 @@ function fxSamples() {
     sample.setColorAt(0, new THREE.Color());   // the same instanceColor shader variant as the pool
     return sample;
   });
-  const pierced = decalMat(); pierced.map = pierceTex();   // the hole through sheet and boards: its own texture
-  return [...glassSamples(), new THREE.Mesh(decalGeo, decalMat()), new THREE.Mesh(decalGeo, pierced), new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 0, -1)]), tracerMat(0xffe9a0)), ...shells];
+  const streak = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 0, -1)]); streak.setAttribute('color', new THREE.Float32BufferAttribute(new Array(8).fill(1), 4));
+  return [...glassSamples(), HOLES.sample(), new THREE.LineSegments(streak, STREAKS.material), ...shells];
 }
 
 export { fxSamples, tracerShot, bindTracer, hitTracer, tickFx, clearFx, dmgFloat, ejectShell, onShellBounce, onFencePass, fenceSight, fenceStop, muzzleSmoke };
