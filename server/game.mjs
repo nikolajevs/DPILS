@@ -216,7 +216,7 @@ export function createGame(opts) {
   // heap in its farthest corner); and of the best few a spot no foe within SPAWN.seen can see wins (the humans always
   // look; the bots only for a human who appears — they would open fire on him once his protection is off).
   // the eyes of a player who has just appeared are not reported yet (spawn stands him at 1.7): his ground plus the height
-  const seesSpot = (q, x, z) => { const ey = !q.bot && q.free ? world.ground(q.x, q.z) + 1.7 : q.y, ty = world.ground(x, z) + 1.6, dx = x - q.x, dy = ty - ey, dz = z - q.z, d = Math.hypot(dx, dy, dz); return d < 2 || world.freePath([q.x, ey, q.z], [dx / d, dy / d, dz / d], d) >= d - 1.5; };
+  const seesSpot = (q, x, z) => { const ey = !q.bot && q.free ? world.ground(q.x, q.z) + 1.7 : q.y, ty = world.ground(x, z) + 1.6, dx = x - q.x, dy = ty - ey, dz = z - q.z, d = Math.hypot(dx, dy, dz); return d < 2 || (world.sightPath || world.freePath)([q.x, ey, q.z], [dx / d, dy / d, dz / d], d) >= d - 1.5; };
   // cands: [x, z, bonus]; fieldR: the radius of the field — a small one caps far at its half, or everybody would come up
   // on its rim, as far from the fight as it goes; null when there is no candidate
   function spawnPick(p, cands, fieldR) {

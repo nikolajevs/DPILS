@@ -46,7 +46,7 @@ import { carInit, carHello, carKnock, carMsg, carGone, carDent, carSnap, carCorr
 import { transitHit } from '../transit/transit.js';   // the timetable's trams, buses and trains knock the bodies down (transitTick)
 import { setWhere } from './social.js';
 import { glassBlast, onGlass } from './glass.js';
-import { fxSamples, tracerShot, bindTracer, hitTracer, tickFx, clearFx, dmgFloat, ejectShell, onShellBounce, muzzleSmoke } from './impacts.js';
+import { fxSamples, tracerShot, bindTracer, hitTracer, tickFx, clearFx, dmgFloat, ejectShell, onShellBounce, onFencePass, fenceSight, fenceStop, muzzleSmoke } from './impacts.js';
 import { WEAPONS as WSRV, AMMO_BOX, AMMO_NAME, GL, NAPALM, SMOKE, W_BUS, W_CAR, W_DRONE, W_TRAIN, W_TRAM, ammoKey, bulletAt, bulletDrop } from '../../server/combat.mjs';   // the server's own ballistics: the muzzle velocities, the drag and the bullet's fall
 import { makePhysics } from '../../server/physics.mjs';   // the server's own shot scan: the page predicts the punched walls by the same code
 
@@ -530,12 +530,16 @@ function occluded(x, y, z, d) {
 // it, the Minimi 0.3 over, the SCAR-L 0.3, the M4A1 0.8, the AR-15 1.6 and the Makarov 4.5 dB under; the RG-6's dull push
 // a few dB over by that measure (its energy is low, where the ear is deaf)
 const SHOT_VOL = [0.55, 0.8, 0.95, 0.55, 0.7, 0.68, 0.63, 0.66, 0.55];
+// the debris of a fence's material (src/world/fence-shots.mjs INFILL)
+const FENCE_SND = { conc: 'concrete', brick: 'stone', metal: 'metal', wood: 'wood' };
 // what a bullet hits, by the facade style of the cadastre (tools/process.js): wood, brick, plaster or metal
 const WALL_MAT = { 0: 'concrete', 1: 'stone', 2: 'stone', 3: 'concrete', 4: 'concrete', 5: 'wood', 6: 'metal', 12: 'metal', 13: 'metal', 14: 'concrete' };
 // a bullet stopped by a wall or the ground at distance len along d from o: the sound of the hit, if it is near enough to hear
 function wallHit(o, d, len, hear = 45, v = 0, k = 0) {
   const [x, y, z] = v ? bulletAt(o, d, len, v, k) : [o[0] + d[0] * len, o[1] + d[1] * len, o[2] + d[2] * len], s = spot(x, y, z);
   if (s.d > hear) return;
+  const fence = fenceStop(o, d, len, v, k);   // a fence: the ring of its sheet steel, the knock of its boards, the crack of its concrete
+  if (fence) { try { hitSound(ac(), actx.master, fence === 'metal' ? 'metal' : 'wall', (fence === 'metal' ? 0.6 : 0.7) * 4 / (4 + s.d) * (1 - s.d / hear), s.d, s.pan, FENCE_SND[fence] || 'concrete'); } catch (e) {} return; }
   const car = !!carAt(x, y, z), ground = !car && y - terrainH(x, z) < 0.5;
   if (car) { try { hitSound(ac(), actx.master, 'metal', 0.8 * 4 / (4 + s.d) * (1 - s.d / hear), s.d, s.pan); } catch (e) {} return; }
   const mat = ground ? (onRoad(x, z, 1.5) ? 'road' : 'grass') : (WALL_MAT[(buildingAt(x, z) || {}).kind] || 'concrete');
@@ -1546,6 +1550,12 @@ onShellBounce((p, sp, kind) => {
   const s = spot(p[0], p[1], p[2]);
   try { shellTink(ac(), actx.master, Math.min(0.22, 0.05 + sp * 0.04) * (1 - d / 28), s.d, s.pan, kind !== 'ground'); } catch (e) {}
 });
+// a bullet through profiled sheet or boards (impacts.js fencePass): a lighter knock of that material where it passed
+onFencePass((x, y, z, mat) => {
+  if (!MP.on) return;
+  const s = spot(x, y, z); if (s.d > 45) return;
+  try { hitSound(ac(), actx.master, 'wall', 0.4 * 4 / (4 + s.d) * (1 - s.d / 45), s.d, s.pan, FENCE_SND[mat] || 'wood'); } catch (e) {}
+});
 // a window broken (glass.js): the crash of the pane, and the tinkle of its shards landing — a few at a time
 let glassSndT = 0;
 onGlass((kind, p, k) => {
@@ -1807,9 +1817,9 @@ function mpLabels() {
     V.set(g.position.x, g.position.y + 2.0, g.position.z).project(camera);
     const d = Math.hypot(g.position.x - P.x, g.position.z - P.z), mate = isMate(r), marked = marks.has(r.id);
     if (V.z > 1 || d > (marked ? 600 : mate ? 250 : 90) || MP.dead || r.fallT) { r.tag.hidden = true; continue; }   // the cargo mark is for everyone
-    if (!mate && !marked) {   // an enemy's marker only in the line of sight: not through a wall, nor through a smoke screen (the bots' own rule, nades.js smokeHides)
+    if (!mate && !marked) {   // an enemy's marker only in the line of sight: not through a wall, a solid fence or a smoke screen (the bots' own rule: sightPath, nades.js smokeHides)
       const dy = g.position.y + 1.6 - P.y, l = Math.hypot(d, dy) || 1, dir = [(g.position.x - P.x) / l, dy / l, (g.position.z - P.z) / l];
-      if (freePath([P.x, P.y, P.z], dir, l) < l - 2 || (cores.length && smokeHides([P.x, P.y, P.z], [g.position.x, g.position.y + 1.3, g.position.z], cores))) { r.tag.hidden = true; continue; }
+      if (freePath([P.x, P.y, P.z], dir, l) < l - 2 || fenceSight([P.x, P.y, P.z], dir, l - 2) < l - 2 || (cores.length && smokeHides([P.x, P.y, P.z], [g.position.x, g.position.y + 1.3, g.position.z], cores))) { r.tag.hidden = true; continue; }
     }
     const x = (V.x + 1) / 2 * w, y = (1 - V.y) / 2 * h;
     FV.set(g.position.x, g.position.y, g.position.z).project(camera); const feet = (1 - FV.y) / 2 * h;

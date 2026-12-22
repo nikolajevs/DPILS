@@ -2,6 +2,7 @@ import { fortNearBld } from './arsenals.js';
 import { konCore } from './konstantin.js';
 import { lmL } from '../landmarks/core.js';
 import { PB, obb, pip } from '../core/util.js';
+import { FORT_CIRCLE } from './fort-circle.mjs';
 
 /* ---------- Daugavpils fortress: ramparts, moats and gates ----------
    The earthworks come from OpenStreetMap through fortress.js (tools/fortress.js). Retaining walls and embankments
@@ -11,7 +12,7 @@ import { PB, obb, pip } from '../core/util.js';
    moats. Heights follow the photographs of the Nicholas gate: the moat bottom 4 m below the town, a fieldstone
    escarp to 1.6 m with a berm behind it, the parapet crest at 5.2 m. The gates are modelled from photographs. */
 const FT = window.FORTRESS || null;
-const FORT = { cx: -2790, cz: -390, R: 560, ok: !!(FT && FT.rings) };
+const FORT = { ...FORT_CIRCLE, ok: !!(FT && FT.rings) };
 const FH = { moat: -4.0, cap: 1.6, crest: 5.2, terre: 4.2, bank: 3.6, berm: 2.5, floor: 0.15 };
 const fortIn = (x, z, m = 0) => FORT.ok && Math.hypot(x - FORT.cx, z - FORT.cz) < FORT.R + m;
 const fss = t => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);

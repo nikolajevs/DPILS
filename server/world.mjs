@@ -11,6 +11,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { makePhysics } from './physics.mjs';
 import { foliageFromData } from './foliage.mjs';
+import { fenceIndex } from '../src/world/fence-shots.mjs';
 import { footprintHoles } from '../src/buildings/passage-holes.mjs';
 import { bboxOf, floorLevel, footprints, hallWalls, pip as ringPip, rampY, warehousePlans, whAt, whOpen } from '../src/buildings/warehouses.mjs';
 import { CAGE_W, LANDING, buildingRecords, houseOpen, housePlans, houseWalls, yardObstacles } from '../src/buildings/houses.mjs';
@@ -38,13 +39,13 @@ const glob = (f, k) => { try { const s = read(f); return JSON.parse(s.slice(s.in
 export function loadBuildingPlans() {
   const cs = read('citydata.js'), C = JSON.parse(cs.slice(cs.indexOf('=') + 1).replace(/;\s*$/, ''));
   C.b = buildingRecords(C.b);
-  const YD = glob('yards.js', 'YARDS'), obstacles = yardObstacles(glob('gardens.js', 'GARDENS'), glob('fences.js', 'FENCES'), YD);
+  const YD = glob('yards.js', 'YARDS'), FN = glob('fences.js', 'FENCES'), obstacles = yardObstacles(glob('gardens.js', 'GARDENS'), FN, YD);
   const fp = footprints(C.b, dec), halls = warehousePlans(C.b, dec, footprintHoles, fp), homes = housePlans(C.b, dec, footprintHoles, darbaOf, fp, obstacles);
-  return { C, Y: YD, obstacles, halls, homes, other: fp.other };
+  return { C, Y: YD, FN, obstacles, halls, homes, other: fp.other };
 }
 
 export function loadWorld() {
-  const t0 = Date.now(), { C, Y: YD, obstacles, halls, homes } = loadBuildingPlans();
+  const t0 = Date.now(), { C, Y: YD, FN, obstacles, halls, homes } = loadBuildingPlans();
   const B = [], byId = [], grid = new Map(); let nHoles = 0;
   for (let id = 0; id < C.b.length; id++) {
     const rec = C.b[id], rings = rec.slice(7).filter(r => r && r.length >= 6).map(dec); if (!rings.length) continue;
@@ -169,9 +170,12 @@ export function loadWorld() {
     return POSTS;
   }
   const shore = shoreGrid(wpolys), waterDepth = (x, z) => waterAt(x, z) ? bedDepth(shoreDist(shore, x, z)) : 0;   // the modelled bed under the surface (a drowned car)
-  const phys = makePhysics(buildingAt, (x, z, y) => archTraceGround(x, z, y, ground(x, z)), water);
+  // the fences the shots and the looks cross (src/world/fence-shots.mjs): the same the page draws, over the same ground
+  const PK = glob('parks.js', 'PARKS'), traceGround = (x, z, y) => archTraceGround(x, z, y, ground(x, z));
+  const fenceIdx = fenceIndex({ FENCES: FN, YARDS: YD, PARKS: PK, SCHOOLS: glob('schools.js', 'SCHOOLS'), lines: C.l, dec }, traceGround);
+  const phys = makePhysics(buildingAt, traceGround, water, fenceIdx);
   // the greenery the bots look through (foliage.mjs) and the fire ladders they climb (ladders.js, tools/ladders.js)
-  const foliage = foliageFromData(C, glob('lidar-trees.js', 'LIDAR_TREES'), glob('parks.js', 'PARKS'), ground, YD);
+  const foliage = foliageFromData(C, glob('lidar-trees.js', 'LIDAR_TREES'), PK, ground, YD);
   const { fences, yard, yards } = obstacles;
   // Keep bots and spawns clear of the beams along Daugavas, including the space between posts.
   for (const rail of GUARD_RAILS) {
@@ -233,8 +237,8 @@ export function loadWorld() {
   }
   const LD = glob('ladders.js', 'LADDERS') || [], ladders = [];
   for (let i = 0; i + 7 < LD.length; i += 8) ladders.push({ x: LD[i], z: LD[i + 1], nx: LD[i + 2], nz: LD[i + 3], g: LD[i + 4], wt: LD[i + 5], yr: LD[i + 6], pitched: !!LD[i + 7] });
-  console.log(`world: ${B.length} buildings (${nHoles} courtyards and passages open, ${halls.size} hollow warehouses, ${homes.size} hollow homes), ${wpolys.length} waters, ${q.length} ground points${D ? ` and ${D.n} tiles of 1 m detail` : ''}, ${foliage.count} crowns, ${foliage.hedges} hedges, ${foliage.areas} green areas, ${ladders.length} ladders, ${yards} yard things, ${trunks} trunks, ${poles} poles, ${Date.now() - t0} ms`);
+  console.log(`world: ${B.length} buildings (${nHoles} courtyards and passages open, ${halls.size} hollow warehouses, ${homes.size} hollow homes), ${wpolys.length} waters, ${q.length} ground points${D ? ` and ${D.n} tiles of 1 m detail` : ''}, ${foliage.count} crowns, ${foliage.hedges} hedges, ${fenceIdx.lines} fence lines and ${fenceIdx.piers} piers, ${foliage.areas} green areas, ${ladders.length} ladders, ${yards} yard things, ${trunks} trunks, ${poles} poles, ${Date.now() - t0} ms`);
   // open water a bot may swim (bots.mjs): not a house, not a hall's wall
   const swimmable = (x, z) => waterAt(x, z) && !buildingAt(x, z);
-  return { ...phys, trunkPath: trunkIndex(TK, ground), walkable, swimmable, wallCross, navDoors, stairPosts, lootRooms, halls: plans.size, ground, floorAt, roofOver, buildingAt, water, waterAt, waterDepth, foliage, ladders, count: B.length };
+  return { ...phys, fences: fenceIdx, trunkPath: trunkIndex(TK, ground), walkable, swimmable, wallCross, navDoors, stairPosts, lootRooms, halls: plans.size, ground, floorAt, roofOver, buildingAt, water, waterAt, waterDepth, foliage, ladders, count: B.length };
 }

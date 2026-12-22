@@ -1,6 +1,7 @@
 /* The fences of the grounds (YARDS.works, schoolWorks, city of yards.js) as src/landmarks/industry.js draws them and
    the game server's bots walk round them (src/buildings/houses.mjs yardObstacles): the piers of an opening and the
-   leaf of a gate parked beside it, the cover of a grey OSM wall (src/world/streets.js) by these fences. */
+   leaf of a gate parked beside it, the cover of a grey OSM wall (src/world/streets.js) by these fences. The bullets
+   meet them by the same plan (src/world/fence-shots.mjs). */
 
 // the masonry: a wall of its own material, its openings between piers of it and a steel gate
 const MASONRY = new Set(['panel', 'slab', 'euro', 'plaster', 'brick', 'block', 'stone']);
@@ -29,4 +30,15 @@ function wallCover(q, hit) {
   return n ? c / n : 0;
 }
 
-export { COVERED, MASONRY, wallCover, worksGate };
+// is (x, z) on one of the fences W (within 1 m)? schools.js keeps the OSM fences of the school grounds that we draw
+function onWorks(x, z, W) {
+  if (!W) return false;
+  for (const [, , p] of W) for (let i = 0; i + 3 < p.length; i += 2) {
+    const ax = p[i], az = p[i + 1], dx = p[i + 2] - ax, dz = p[i + 3] - az, L2 = dx * dx + dz * dz || 1;
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2));
+    if (Math.hypot(ax + dx * t - x, az + dz * t - z) < 1) return true;
+  }
+  return false;
+}
+
+export { COVERED, MASONRY, onWorks, wallCover, worksGate };

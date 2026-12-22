@@ -1,14 +1,15 @@
 import * as THREE from 'three';
 import { buildingAt } from '../world/data.js';
 import { terrainH } from '../world/terrain.js';
-import { pip } from '../core/util.js';
+import { dec, pip } from '../core/util.js';
 import { walkH } from '../world/walkgrid.js';
-import { camera, scene } from '../render/renderer.js';
+import { LIGHTDIR, U, camera, scene } from '../render/renderer.js';
 import { worldSpace } from '../render/world-space.js';
 import { carAt } from '../world/car-hit.js';
 import { WEAPONS, bulletAt, bulletDir, bulletDrop, dragDist } from '../../server/combat.mjs';
 import { domeCross, domeHit } from './siege.js';
 import { clearGlass, glassHit, glassSamples, tickGlass } from './glass.js';
+import { fenceIndex } from '../world/fence-shots.mjs';
 
 /* ---------- realistic shots: flying tracers, bullet marks, dust, sparks, shells ----------
    The game (mp.js) knows where every bullet stops: a wall, the ground or a body. This module draws the consequences.
@@ -18,7 +19,10 @@ import { clearGlass, glassHit, glassSamples, tickGlass } from './glass.js';
    when its head reaches the end of the path, the mark appears: a bullet hole on the surface, a puff of dust, sparks
    off stone, a wisp of smoke. The hole is oriented by the true surface normal (the nearest wall edge of the building
    outline, the slope of the terrain), so it lies on the wall instead of floating in front of it. Marks live half a
-   minute and fade; the pools are capped so a long firefight cannot grow without bound. */
+   minute and fade; the pools are capped so a long firefight cannot grow without bound.
+   The fences are the server's own index (src/world/fence-shots.mjs): a bullet stopped by concrete, brick or stone
+   leaves its mark on the face with grey or red dust; one through profiled sheet or close boards leaves a hole in each
+   face as the streak passes, sparks or splinters thrown out of the back, and flies on. */
 
 const V = new THREE.Vector3(), V2 = new THREE.Vector3();
 
@@ -27,7 +31,7 @@ function canvasTex(size, draw) {
   const c = document.createElement('canvas'); c.width = c.height = size; draw(c.getContext('2d'), size);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
-let TEX_HOLE = null, TEX_PUFF = null;
+let TEX_HOLE = null, TEX_PUFF = null, TEX_PIERCE = null;
 function holeTex() {   // a dark punched hole with a rim of dust and short cracks
   if (TEX_HOLE) return TEX_HOLE;
   TEX_HOLE = canvasTex(64, (g, s) => {
@@ -43,6 +47,24 @@ function holeTex() {   // a dark punched hole with a rim of dust and short crack
   });
   return TEX_HOLE;
 }
+function pierceTex() {   // a hole through sheet steel or a board: a dark core, a crisp ring of bare metal or crushed wood, torn lips
+  if (TEX_PIERCE) return TEX_PIERCE;
+  TEX_PIERCE = canvasTex(64, (g, s) => {
+    const c = s / 2;
+    g.fillStyle = 'rgba(232,229,222,0.85)';
+    for (let i = 0; i < 7; i++) {   // the lips, torn outwards
+      const a = (i + Math.random() * 0.6) / 7 * 6.283, l = 12 + Math.random() * 7;
+      g.beginPath(); g.moveTo(c + Math.cos(a - 0.38) * 8, c + Math.sin(a - 0.38) * 8); g.lineTo(c + Math.cos(a) * l, c + Math.sin(a) * l); g.lineTo(c + Math.cos(a + 0.38) * 8, c + Math.sin(a + 0.38) * 8); g.fill();
+    }
+    let r = g.createRadialGradient(c, c, 7, c, c, 15);
+    r.addColorStop(0, 'rgba(240,238,232,0.95)'); r.addColorStop(0.55, 'rgba(226,223,216,0.6)'); r.addColorStop(1, 'rgba(226,223,216,0)');
+    g.fillStyle = r; g.beginPath(); g.arc(c, c, 15, 0, 6.283); g.fill();
+    r = g.createRadialGradient(c, c, 0, c, c, 9);
+    r.addColorStop(0, 'rgba(5,5,5,1)'); r.addColorStop(0.75, 'rgba(10,10,10,1)'); r.addColorStop(1, 'rgba(20,18,16,0)');
+    g.fillStyle = r; g.beginPath(); g.arc(c, c, 9, 0, 6.283); g.fill();
+  });
+  return TEX_PIERCE;
+}
 function puffTex() {   // a soft round blob: dust, smoke, sparks
   if (TEX_PUFF) return TEX_PUFF;
   TEX_PUFF = canvasTex(32, (g, s) => { const r = g.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.5, 'rgba(255,255,255,0.5)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, s, s); });
@@ -52,11 +74,11 @@ function puffTex() {   // a soft round blob: dust, smoke, sparks
 const decals = [], DECAL_MAX = 140, DECAL_LIFE = 30;
 const decalGeo = new THREE.PlaneGeometry(1, 1);
 const decalMat = () => worldSpace(new THREE.MeshBasicMaterial({ map: holeTex(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
-function addDecal(x, y, z, n, size, tint) {
+function addDecal(x, y, z, n, size, tint, tex = holeTex()) {
   let d;
   if (decals.length >= DECAL_MAX) d = decals.shift();   // the oldest mark gives its place to the new one
   else { d = { mesh: new THREE.Mesh(decalGeo, decalMat()), t: 0 }; scene.add(d.mesh); }
-  d.t = 0; d.mesh.material.color.setHex(tint); d.mesh.material.opacity = 1;
+  d.t = 0; d.mesh.material.color.setHex(tint); d.mesh.material.opacity = 1; d.mesh.material.map = tex;   // the hole of a wall, or one through sheet and boards
   d.mesh.position.set(x + n[0] * 0.03, y + n[1] * 0.03, z + n[2] * 0.03);
   V.set(x + n[0], y + n[1], z + n[2]); d.mesh.lookAt(V); d.mesh.rotateZ(Math.random() * 6.283);
   const s = size * (0.8 + Math.random() * 0.5); d.mesh.scale.set(s, s, 1);
@@ -107,11 +129,40 @@ function dmgFloat(x, y, z, text, cls) {
   floats.push({ x, y, z, el, t: 0 });
 }
 
+/* ---------- the fences the bullet meets ----------
+   The index the server flies (server/physics.mjs): concrete, brick and stone stop the bullet; profiled sheet, close
+   boards and slats let it through, the server took its speed; mesh, bars and pickets are not in it (the bullet flies
+   between the wires). Built once (~50 ms): in the warm-up of the city (fxSamples), else at the first shot. */
+let FI = null;
+function fenceIdx() {
+  if (!FI) {
+    try { FI = fenceIndex({ FENCES: window.FENCES, YARDS: window.YARDS, PARKS: window.PARKS, SCHOOLS: window.SCHOOLS, lines: window.CITY && window.CITY.l, dec }, (x, z) => terrainH(x, z)); }
+    catch (e) { console.warn('fence index:', e); FI = { hits: () => [] }; }
+  }
+  return FI;
+}
+// the fences crossed on the arc from o along d up to len, nearest first (the server rounds the length to 0.1 m: a little over)
+const fenceEvents = (o, d, len, v, k) => fenceIdx().hits(o, d, len + 0.1, t => o[1] + d[1] * t - bulletDrop(t, v, k));
+// of those, the one the bullet stopped on: the crossing within the rounding of the length
+function fenceEnd(ev, len) {
+  let best = null;
+  for (const e of ev) if (Math.abs(e.t - len) <= 0.08 && (!best || Math.abs(e.t - len) < Math.abs(best.t - len))) best = e;
+  return best;
+}
+// the first fence along a look that hides what is behind it (concrete, brick, stone, the sheet, the boards): its distance,
+// else len — the enemy's marker hides behind it (mp.js mpLabels), as the bots' eyes do (server/physics.mjs sightPath)
+const fenceSight = (o, d, len) => { for (const e of fenceIdx().hits(o, d, len)) if (e.opaque) return e.t; return len; };
+// the material of the fence a bullet stopped on (null: no fence there) — mp.js plays the hit of that material
+const fenceStop = (o, d, len, v, k) => { const e = fenceEnd(fenceEvents(o, d, len, v, k), len); return e ? e.mat || 'conc' : null; };
+
 /* ---------- where exactly the bullet met the surface, and which way the surface faces ----------
    freePath's coarse step is up to 1.5 m, so its answer can sit inside the wall: bisect the last step down to ~3 mm.
    A point-blank mark (len near 0, the muzzle resting on the face) bisects from 0 and lands on the face itself.
-   The point rides the bullet's falling arc (bulletAt at the weapon's velocity), the same one the server flew. */
-function refine(o, d, len, v, k) {
+   The point rides the bullet's falling arc (bulletAt at the weapon's velocity), the same one the server flew.
+   A fence crossed at the end (ev: the tracer's crossings) is the surface: its face and its material. */
+function refine(o, d, len, v, k, ev = fenceEvents(o, d, len, v, k)) {
+  const fe = fenceEnd(ev, len);
+  if (fe) { const [x, y, z] = bulletAt(o, d, fe.t, v, k); return { x, y, z, n: [fe.nx, 0, fe.nz], kind: 'fence', mat: fe.mat || 'conc' }; }
   const block = t => {
     const x = o[0] + d[0] * t, y = o[1] + d[1] * t - bulletDrop(t, v, k), z = o[2] + d[2] * t, g = terrainH(x, z);
     if (y < g) return 1;
@@ -144,9 +195,59 @@ function refine(o, d, len, v, k) {
   return { x, y, z, n: [nx, 0, nz], kind: 'wall', b, e };   // b, e: the house and the edge struck (the window there: glass.js)
 }
 const HOLE_SIZE = [0.1, 0.055, 0.14, 0.08, 0.1];   // by weapon: the sniper leaves a bigger mark, a pellet a small one
-function surfaceImpact(o, d, len, w) {
-  const s = refine(o, d, len, SPEED[w] ?? 560, DRAG[w] ?? 0), ground = s.kind === 'ground';
+/* A fence by its material: the tint of the mark, the dust (its colour, how many puffs), the sparks, a wisp of smoke.
+   Concrete greys like a wall; brick throws red dust; sheet steel sparks and rings, with a fleck of its paint; wood
+   throws splinters and pale sawdust, no sparks. */
+const FENCE_FX = {
+  conc: { tint: 0xc9c5bc, dust: 0xa8a29a, n: 6, sparks: 5, smoke: true },
+  brick: { tint: 0xd09a84, dust: 0x9c5c48, n: 6, sparks: 2, smoke: true },
+  metal: { tint: 0xd2d6da, dust: 0x8c9095, n: 1, sparks: 9, smoke: false, pierce: true },
+  wood: { tint: 0xe2c696, dust: 0xa8895f, n: 3, sparks: 0, smoke: false, chips: 0x6e5034, pierce: true },
+};
+// the bright ring of a hole through sheet or boards, as lit as the face it is on: the marks are unlit, and a ring of
+// bare metal shining on the shaded back of a fence, or at night, would glow
+const SHADE = new THREE.Color();
+const shaded = (hex, n) => {
+  const sun = Math.max(0, n[0] * LIGHTDIR.x + n[1] * LIGHTDIR.y + n[2] * LIGHTDIR.z);
+  return SHADE.setHex(hex).multiplyScalar((0.4 + 0.6 * sun) * (1 - 0.75 * (U.night.value || 0))).getHex();
+};
+// a bullet stopped on a fence: the mark on its face, what it throws back towards the shooter
+function fenceImpact(s, w) {
+  const fx = FENCE_FX[s.mat] || FENCE_FX.conc, n = s.n, pel = w === 1;
+  addDecal(s.x, s.y, s.z, n, (HOLE_SIZE[w] ?? 0.1) * (fx.pierce ? 0.7 : 1), fx.pierce ? shaded(fx.tint, n) : fx.tint, fx.pierce ? pierceTex() : holeTex());
+  for (let i = 0, k = pel ? Math.ceil(fx.n / 2) : fx.n; i < k; i++)
+    puff(s.x + n[0] * 0.05, s.y, s.z + n[2] * 0.05, n[0] * rnd(0.6, 2) + rnd(-0.7, 0.7), rnd(0.1, 0.9), n[2] * rnd(0.6, 2) + rnd(-0.7, 0.7), rnd(0.3, 0.6), 0.06, rnd(0.25, 0.4), fx.dust, 0.5, -1.2);
+  for (let i = 0; i < fx.sparks; i++)
+    puff(s.x + n[0] * 0.04, s.y, s.z + n[2] * 0.04, n[0] * rnd(1.5, 4) + rnd(-2, 2), rnd(-0.5, 2), n[2] * rnd(1.5, 4) + rnd(-2, 2), rnd(0.12, 0.28), 0.035, 0.008, 0xffc873, 0.95, -9);
+  if (fx.chips) for (let i = 0, k = pel ? 2 : 4; i < k; i++)   // splinters, falling
+    puff(s.x + n[0] * 0.03, s.y, s.z + n[2] * 0.03, n[0] * rnd(1, 3) + rnd(-1, 1), rnd(0.3, 1.8), n[2] * rnd(1, 3) + rnd(-1, 1), rnd(0.35, 0.6), 0.03, 0.022, fx.chips, 0.95, -9);
+  if (fx.smoke) puff(s.x + n[0] * 0.1, s.y + 0.03, s.z + n[2] * 0.1, n[0] * 0.3 + rnd(-0.15, 0.15), 0.45, n[2] * 0.3 + rnd(-0.15, 0.15), 0.8, 0.12, 0.55, 0x9a9a9a, 0.28, 0.2);
+}
+// a bullet through profiled sheet or boards (e: the crossing): a neat hole in the near face, a torn one in the far
+// face, sparks or splinters thrown out of the back along the flight; mp.js plays the knock of it (onFencePass)
+let fencePassFn = null;
+const onFencePass = fn => { fencePassFn = fn; };
+function fencePass(tr, e) {
+  const [x, y, z] = bulletAt(tr.o, tr.d, e.t, tr.speed, tr.k), fx = FENCE_FX[e.mat] || FENCE_FX.wood, size = (HOLE_SIZE[tr.w] ?? 0.1) * 0.7;
+  const n = [e.nx, 0, e.nz], b = [-e.nx, 0, -e.nz], d = bulletDir(tr.d, e.t, tr.speed, tr.k);
+  addDecal(x, y, z, n, size, shaded(fx.tint, n), pierceTex());
+  addDecal(x, y, z, b, size * (e.mat === 'wood' ? 1.5 : 1.25), shaded(fx.tint, b), pierceTex());
+  const out = (k, v0, v1, life, s0, s1, c, op, grav) => {
+    for (let i = 0; i < k; i++) puff(x + b[0] * 0.04, y, z + b[2] * 0.04, d[0] * rnd(v0, v1) + rnd(-0.8, 0.8), d[1] * rnd(v0, v1) + rnd(-0.2, 1.2), d[2] * rnd(v0, v1) + rnd(-0.8, 0.8), life, s0, s1, c, op, grav);
+  };
+  if (e.mat === 'metal') { out(5, 2, 5, 0.18, 0.03, 0.008, 0xffc873, 0.95, -9); out(1, 0.5, 1.2, 0.4, 0.04, 0.16, fx.dust, 0.35, -0.8); }
+  else { out(4, 1.5, 4, 0.5, 0.03, 0.022, fx.chips || 0x6e5034, 0.95, -9); out(2, 0.4, 1, 0.5, 0.05, 0.22, fx.dust, 0.4, -1); }
+  if (fencePassFn) fencePassFn(x, y, z, e.mat);
+}
+// the crossings the streak has passed by its head h: their holes; before the end of the path only (a body may cut it)
+function passFences(tr, h) {
+  const q = tr.pass;
+  while (q && q.length && q[0].t <= h) { const e = q.shift(); if (e.t < tr.len - 0.05) fencePass(tr, e); }
+}
+function surfaceImpact(o, d, len, w, ev) {
+  const s = refine(o, d, len, SPEED[w] ?? 560, DRAG[w] ?? 0, ev), ground = s.kind === 'ground';
   const car = s.kind === 'car';
+  if (s.kind === 'fence') { fenceImpact(s, w); return; }
   if (glassHit(s)) return;   // a window: the pane breaks, the shards fall (glass.js) — no mark, no dust
   addDecal(s.x, s.y, s.z, s.n, HOLE_SIZE[w] ?? 0.1, ground ? 0x9a8f7a : car ? 0x6a6a70 : 0xc9c5bc);
   const n = s.n;
@@ -180,6 +281,8 @@ function tracerShot(o, d, len, w, kind, color, onArrive) {
   const l = new THREE.Line(g, tracerMat(color));
   l.frustumCulled = false; l.userData.noProbe = true; scene.add(l);
   const tr = { l, o, d, len, w, kind, onArrive, t: 0, speed: SPEED[w] ?? 560, k: DRAG[w] ?? 0, trail: w === 1 ? 2.5 : 7, start: 0.9, done: false, fade: 0, bid: 0 };
+  // the fences on the way: the one at the end is the surface (refine), the sheet and boards before it are punched
+  tr.ev = fenceEvents(o, d, len, tr.speed, tr.k); tr.pass = tr.ev.filter(e => !e.stop && e.t < len - 0.1);
   tracers.push(tr); return tr;
 }
 function bindTracer(bid, tr) { if (bid && tr) { tr.bid = bid; byBid.set(bid, tr); } }
@@ -193,9 +296,9 @@ function hitTracer(bid, dist, body) {
     tr.kind = 'dome';
     if (!tr.domed) { const at = bulletAt(tr.o, tr.d, dist, tr.speed, tr.k); domeHit(at[0], at[1], at[2], 0.8); tr.domed = true; }
   } else if (body === 'nade') tr.kind = 'nade'; else if (body) tr.kind = 'body';
-  const impact = () => { if (tr.kind === 'surface' && !tr.domed) surfaceImpact(tr.o, tr.d, tr.len, tr.w); else if (tr.kind === 'body') bodyImpact(tr.o, tr.d, tr.len, tr.w); else if (tr.kind === 'nade') nadeImpact(tr.o, tr.d, tr.len, tr.w); };
+  const impact = () => { if (tr.kind === 'surface' && !tr.domed) surfaceImpact(tr.o, tr.d, tr.len, tr.w, tr.ev); else if (tr.kind === 'body') bodyImpact(tr.o, tr.d, tr.len, tr.w); else if (tr.kind === 'nade') nadeImpact(tr.o, tr.d, tr.len, tr.w); };
   if (tr.done || tr.start + dragDist(tr.t, tr.speed, tr.k) >= tr.len) {   // already there or past: the impact now, not on a later frame
-    if (!tr.done) { tr.done = true; impact(); if (tr.onArrive && !tr.domed) tr.onArrive(); }
+    if (!tr.done) { tr.done = true; passFences(tr, tr.len); impact(); if (tr.onArrive && !tr.domed) tr.onArrive(); }
     else if (body === 'nade') nadeImpact(tr.o, tr.d, tr.len, tr.w);
     else if (body && body !== 'dome') bodyImpact(tr.o, tr.d, tr.len, tr.w);
   }
@@ -308,9 +411,10 @@ function tickFx(dt) {
       }
     }
     tr.lastHead = head;
+    if (!tr.done) passFences(tr, head);
     if (!tr.done && head >= tr.len) {
       tr.done = true;
-      if (tr.kind === 'surface' && !tr.domed) surfaceImpact(tr.o, tr.d, tr.len, tr.w);
+      if (tr.kind === 'surface' && !tr.domed) surfaceImpact(tr.o, tr.d, tr.len, tr.w, tr.ev);
       else if (tr.kind === 'body') bodyImpact(tr.o, tr.d, tr.len, tr.w);
       else if (tr.kind === 'nade') nadeImpact(tr.o, tr.d, tr.len, tr.w);
       if (tr.onArrive && !tr.domed) tr.onArrive();
@@ -406,12 +510,14 @@ function clearFx() {
 // one of each mark that is made only in a firefight (a hole, a tracer, a shell), out of the scene: the game's models put them
 // into the warm-up of the city (mp.js loadModels), so the first shot does not wait for their shaders and textures
 function fxSamples() {
+  fenceIdx();   // the fences the bullets meet: built now, not at the first shot
   const shells = SHELL_POOLS.map(({ mesh }) => {
     const sample = new THREE.InstancedMesh(mesh.geometry, mesh.material, 1);
     sample.setColorAt(0, new THREE.Color());   // the same instanceColor shader variant as the pool
     return sample;
   });
-  return [...glassSamples(), new THREE.Mesh(decalGeo, decalMat()), new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 0, -1)]), tracerMat(0xffe9a0)), ...shells];
+  const pierced = decalMat(); pierced.map = pierceTex();   // the hole through sheet and boards: its own texture
+  return [...glassSamples(), new THREE.Mesh(decalGeo, decalMat()), new THREE.Mesh(decalGeo, pierced), new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 0, -1)]), tracerMat(0xffe9a0)), ...shells];
 }
 
-export { fxSamples, tracerShot, bindTracer, hitTracer, tickFx, clearFx, dmgFloat, ejectShell, onShellBounce, muzzleSmoke };
+export { fxSamples, tracerShot, bindTracer, hitTracer, tickFx, clearFx, dmgFloat, ejectShell, onShellBounce, onFencePass, fenceSight, fenceStop, muzzleSmoke };

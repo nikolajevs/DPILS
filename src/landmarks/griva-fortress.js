@@ -6,6 +6,7 @@ import { flatPlain } from '../buildings/walls.js';
 import { lmBlock, lmRow, lmLit } from './helpers.js';
 import { hb, sh, pip, rnd, dec } from '../core/util.js';
 import { C } from '../core/env.js';
+import { INNER, OUTER, gfWallSkip } from './griva-outline.mjs';
 
 /* ---------- Daugavgrīva fortress (Grīva, left bank): the bridgehead fort of the Dinaburg fortress,
    now the Daugavgrīvas cietums prison. 55°52'47"N 26°29'29"E, Lielā iela 1.
@@ -18,8 +19,6 @@ import { C } from '../core/env.js';
    track, a brick water tower and a grass-covered bunker. ESRI World Imagery for the layout. */
 
 // outer and inner rampart crests (closed), moat water rings, pitches, track — metres, city frame
-const OUTER = [-3037, 572.1, -3331.2, 384.3, -3395.4, 304, -3321.6, 147.8, -3320, 148.7, -3299.6, 105.5, -3296.5, 107, -3286.4, 84.4, -3133.4, 139.9, -2852, 326.5, -2872.7, 355.4, -2868.1, 359.8, -2875.4, 371.9, -2876.7, 371, -2886, 382.5, -2939.2, 461.6, -2982.1, 520.4, -3017.9, 563.1, -3020.9, 564.2, -3026.3, 568.3];
-const INNER = [-3287.5, 111.2, -3282, 98.1, -3139.3, 150, -2868, 330.5, -2890, 360.7, -2883.1, 366.2, -2944.3, 457, -3027.1, 561.1, -3034.9, 561.9, -3306.8, 388.1, -3379.2, 304.2, -3307.7, 154.5];
 const MOAT_S = [-3177.6, 430.6, -3177.5, 441.7, -3175.1, 447.6, -3170.4, 454, -3163.9, 458.1, -3156.6, 460.4, -3149.4, 460.6, -3136.7, 456, -3111.2, 492.9, -3096.6, 510, -3040.1, 549.3, -3033.1, 551.2, -3028.1, 548.5, -3003.1, 519, -2946.2, 444.4, -2948.2, 441.8, -2967.5, 441, -2976.8, 442.2, -2981.8, 446.6, -2980.3, 465.3, -3038.5, 536.4, -3108.8, 450.5, -3103.4, 431.8, -3111.9, 430, -3117.8, 423.3, -3120.4, 417.8, -3125, 418.5, -3132.1, 430, -3133.8, 437.2, -3139, 442.8, -3138.6, 450.7, -3149.3, 454.3, -3155.2, 455, -3160.7, 453.2, -3169.3, 445.9, -3172.1, 439.3, -3173.2, 428.4, -3171.1, 422, -3166.9, 415.9, -3161.1, 410.9, -3157, 409.2, -3152.9, 403.8, -3140.7, 399.4, -3164, 384.4, -3184.7, 401.4, -3217.9, 393.1, -3221.2, 394.5, -3286.1, 375.7, -3288.4, 373.4, -3290.6, 373.8, -3289.7, 376, -3291.6, 381.5, -3286.2, 387.3, -3273.1, 397.3, -3265, 401.7, -3244.5, 410.7, -3202, 424.5, -3191.5, 423.8];
 const MOAT_W = [-3294.2, 374.4, -3300.1, 373.8, -3305.8, 368.6, -3309.1, 360.9, -3308.4, 351.8, -3300.8, 336.1, -3279.4, 302.8, -3268.8, 288.5, -3261.4, 270, -3254, 258.4, -3246, 240.7, -3238.9, 232.2, -3212.6, 237.3, -3215.2, 277.3, -3249.1, 290.5, -3272.9, 337.1, -3288.4, 373.4];
 const PITCH = [-3055.5, 295.5, -3017.9, 326.2, -3004.2, 309.4, -3041.8, 278.7];
@@ -84,7 +83,7 @@ function gfCarve(T, q) {
 }
 /* the generic 2 m walls on the two crests and the embankment ridges by the moats are replaced by the earthworks */
 function gfSkipLine(cls, pts) {
-  if (cls === 12) { for (let i = 0; i < pts.length; i += 2) if (dPoly(pts[i], pts[i + 1], OUTER) < 2.5 || dPoly(pts[i], pts[i + 1], INNER) < 2.5) return true; return false; }
+  if (cls === 12) return gfWallSkip(pts);
   if (cls === 14) { for (let i = 0; i < pts.length; i += 2) { const x = pts[i], z = pts[i + 1]; if (x > BB[0] && x < BB[2] && z > BB[1] && z < BB[3] && (dPoly(x, z, MOAT_S) < 14 || dPoly(x, z, MOAT_W) < 14 || dPoly(x, z, OUTER) < 16)) return true; } return false; }
   return false;
 }
