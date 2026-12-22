@@ -9,8 +9,9 @@
      the middle of its height) to the top; a low tree is a bush down to the ground;
    - the woods (land class 1 of citydata.js): trunks and undergrowth at eye level, the crowns above;
    - the scrub (land class 2): thickets up to 3 m;
-   - the clipped hedges of the parks (parks.js fences 'hedge': 1.05 m high, 0.8 m thick) and their reed beds
-     (parks.js wet: a reed bed up to 2.5 m, the sedge of other wetlands up to 1 m).
+   - the hedges of the whole city (yards.js YARDS.hedges [kind, height, points, width], tools/city-fences.js: as high
+     and as thick as the street photos show them, a clipped one or a row of junipers denser than shrubs grown free),
+     and the reed beds of the parks (parks.js wet: a reed bed up to 2.5 m, the sedge of other wetlands up to 1 m).
    The trees the page moves a few metres to make room (src/world/tree-room.js) are taken where the lidar found them: the
    difference is the width of a crown at most. */
 
@@ -18,6 +19,8 @@
 // dense it is (τ a metre through it)
 const KIND = [[0.45, 0.4], [0.3, 0.6], [0.38, 0.45], [0.05, 0.9]];
 const CELL = 16, ACELL = 4, HEDGE = { h: 1.05, half: 0.4, k: 1.8 }, REED_K = 0.7;
+// τ a metre through a hedge of each kind (src/landmarks/hedges.js)
+const HEDGE_K = { clip: 1.8, conifer: 2.0, bush: 1.5, free: 1.3 };
 // the land classes: τ a metre at eye level (to 3 m over the ground) and above it up to the crowns' top
 const LAND = { 1: [0.03, 0.07, 16], 2: [0.09, 0, 3] };
 const pip = (x, z, r) => { let c = false; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) { const xi = r[i], zi = r[i + 1], xj = r[j], zj = r[j + 1]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; };
@@ -28,13 +31,15 @@ const dec = a => { const o = new Float32Array(a.length); let x = 0, z = 0; for (
 const b64 = s => { const t = atob(s), b = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) b[i] = t.charCodeAt(i); return b; };
 
 /* The greenery from the data files as the page and the server read them: C — citydata.js (window.CITY), LT —
-   lidar-trees.js (window.LIDAR_TREES), PK — parks.js (window.PARKS); ground(x, z) the height of the ground. */
-export function foliageFromData(C, LT, PK, ground) {
+   lidar-trees.js (window.LIDAR_TREES), PK — parks.js (window.PARKS), Y — yards.js (window.YARDS, its hedges); ground(x,
+   z) the height of the ground. Without the hedges of yards.js, those of the parks as they were drawn (1.05 m). */
+export function foliageFromData(C, LT, PK, ground, Y) {
   const trees = LT && LT.n && LT.d ? b64(LT.d) : null;
   const areas = [];
   for (const a of (C && C.a) || []) if (LAND[a[0]]) { const rings = a.slice(1).filter(r => r && r.length >= 6).map(dec); if (rings.length) areas.push({ cls: a[0], rings, bb: bbox(rings[0]), h: 0 }); }
   for (const [, kind, pts] of (PK && PK.wet) || []) if (pts && pts.length >= 6) { const r = Float32Array.from(pts); areas.push({ cls: 3, rings: [r], bb: bbox(r), h: kind === 'reedbed' ? 2.2 : 0.7 }); }   // a reed bed hides a man, the sedge of other wetlands a crouch at most
-  const hedges = ((PK && PK.fences) || []).filter(f => f[0] === 'hedge' && f[2] && f[2].length >= 4).map(f => f[2]);
+  const hedges = Y && Y.hedges ? Y.hedges.filter(e => e[2] && e[2].length >= 4).map(([kind, h, p, w]) => ({ p, h, half: w / 2, k: HEDGE_K[kind] || HEDGE.k }))
+    : ((PK && PK.fences) || []).filter(f => f[0] === 'hedge' && f[2] && f[2].length >= 4).map(f => f[2]);
   return makeFoliage({ trees, areas, hedges, ground });
 }
 
@@ -51,10 +56,14 @@ export function makeFoliage({ trees, areas = [], hedges = [], ground }) {
     put(grid, x - r, z - r, x + r, z + r, id);
   }
   const TR = Float32Array.from(T), stamp = new Uint32Array(TR.length / 6); let tick = 0;
-  // the hedges: segments in the cells their stripe touches
-  const H = [], hgrid = new Map();
-  for (const pts of hedges) for (let i = 0; i + 3 < pts.length; i += 2) { const id = H.length / 4; H.push(pts[i], pts[i + 1], pts[i + 2], pts[i + 3]); put(hgrid, Math.min(pts[i], pts[i + 2]) - 1, Math.min(pts[i + 1], pts[i + 3]) - 1, Math.max(pts[i], pts[i + 2]) + 1, Math.max(pts[i + 1], pts[i + 3]) + 1, id); }
-  const HS = Float32Array.from(H), hstamp = new Uint32Array(HS.length / 4);
+  // the hedges: segments [ax, az, bx, bz, height, half width, τ a metre] in the cells their stripe touches (a hedge:
+  // its points, or { p, h, half, k })
+  const H = [], hgrid = new Map(), HN = 7;
+  for (const hd of hedges) {
+    const pts = hd.p || hd, hh = hd.h || HEDGE.h, half = hd.half || HEDGE.half, k = hd.k || HEDGE.k, pad = half + 0.6;
+    for (let i = 0; i + 3 < pts.length; i += 2) { const id = H.length / HN; H.push(pts[i], pts[i + 1], pts[i + 2], pts[i + 3], hh, half, k); put(hgrid, Math.min(pts[i], pts[i + 2]) - pad, Math.min(pts[i + 1], pts[i + 3]) - pad, Math.max(pts[i], pts[i + 2]) + pad, Math.max(pts[i + 1], pts[i + 3]) + pad, id); }
+  }
+  const HS = Float32Array.from(H), hstamp = new Uint32Array(HS.length / HN);
   // the land under a point: the areas in cells of 64 m, the answer kept per cell of ACELL (0 none, else the area)
   const agrid = new Map(); areas.forEach((a, id) => { const bb = a.bb; for (let i = Math.floor(bb[0] / 64); i <= Math.floor(bb[2] / 64); i++) for (let j = Math.floor(bb[1] / 64); j <= Math.floor(bb[3] / 64); j++) { const k = key(i, j); let l = agrid.get(k); if (!l) agrid.set(k, l = []); l.push(id); } });
   const memo = new Map();
@@ -90,14 +99,14 @@ export function makeFoliage({ trees, areas = [], hedges = [], ground }) {
         const hl = hgrid.get(k);
         if (hl) for (const id of hl) {
           if (hstamp[id] === tick) continue; hstamp[id] = tick;
-          const o = id * 4, ex = HS[o + 2] - HS[o], ez = HS[o + 3] - HS[o + 1], den = dx * ez - dz * ex; if (Math.abs(den) < 1e-9) continue;
-          const wx = HS[o] - a[0], wz = HS[o + 1] - a[2], t = (wx * ez - wz * ex) / den, u = (wx * dz - wz * dx) / den;
-          const el = Math.hypot(ex, ez), pad = HEDGE.half / Math.max(1e-6, el);
-          if (t < 0 || t > 1 + HEDGE.half / Math.max(1e-6, Math.hypot(dx, dz)) || u < -pad || u > 1 + pad) continue;
+          const o = id * HN, ex = HS[o + 2] - HS[o], ez = HS[o + 3] - HS[o + 1], den = dx * ez - dz * ex; if (Math.abs(den) < 1e-9) continue;
+          const half = HS[o + 5], wx = HS[o] - a[0], wz = HS[o + 1] - a[2], t = (wx * ez - wz * ex) / den, u = (wx * dz - wz * dx) / den;
+          const el = Math.hypot(ex, ez), pad = half / Math.max(1e-6, el);
+          if (t < 0 || t > 1 + half / Math.max(1e-6, Math.hypot(dx, dz)) || u < -pad || u > 1 + pad) continue;
           const y = a[1] + dy * Math.min(1, t), gx = a[0] + dx * Math.min(1, t), gz = a[2] + dz * Math.min(1, t);
-          if (y - ground(gx, gz) > HEDGE.h) continue;
-          const sin = Math.abs(den) / (Math.hypot(dx, dz) * el), thick = Math.min(3, (2 * HEDGE.half) / Math.max(0.27, sin));
-          tau += HEDGE.k * thick * (t > 1 ? 0.5 : 1);   // a body standing in the hedge itself is half in it
+          if (y - ground(gx, gz) > HS[o + 4]) continue;
+          const sin = Math.abs(den) / (Math.hypot(dx, dz) * el), thick = Math.min(3, (2 * half) / Math.max(0.27, sin));
+          tau += HS[o + 6] * thick * (t > 1 ? 0.5 : 1);   // a body standing in the hedge itself is half in it
         }
         lastK = k;
       }
@@ -114,5 +123,5 @@ export function makeFoliage({ trees, areas = [], hedges = [], ground }) {
     }
     return tau;
   }
-  return { depth, count: TR.length / 6, hedges: HS.length / 4, areas: areas.length };
+  return { depth, count: TR.length / 6, hedges: HS.length / HN, areas: areas.length };
 }

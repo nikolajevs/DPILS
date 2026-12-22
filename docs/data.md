@@ -80,7 +80,7 @@ node tools/yards.js citydata.js yards.js --relation 5464161 osm-parking/*.osm
 node tools/yards.js citydata.js yards.js --industry osm-parking/*.osm
 node tools/yards.js citydata.js yards.js --city osm-parking/*.osm
 ```
-Вид забора по фото — таблица [tools/fence-photos.js](../tools/fence-photos.js) (номер линии OSM → вид, высота, цвет, столбы, цоколь; номер кадра Mapillary в комментарии). Новый забор с фото добавляется туда строкой, потом обе команды запускаются заново. `--city` пишет ещё `tools/private-grounds.json` — нежилые территории OSM с домами частного типа, где палисадников и дворов не будет.
+Вид забора по фото — таблица [tools/fence-photos.js](../tools/fence-photos.js) (номер линии OSM → вид, высота, цвет, столбы, цоколь; номер кадра Mapillary в комментарии). Новый забор с фото добавляется туда строкой, потом обе команды запускаются заново. `--city` пишет и живые изгороди `YARDS.hedges` ([city-districts.md](city-districts.md#живые-изгороди)); их вид по фото — [tools/hedge-photos.js](../tools/hedge-photos.js) (номер линии → вид, высота, ширина). `--city` пишет ещё `tools/private-grounds.json` — нежилые территории OSM с домами частного типа, где палисадников и дворов не будет.
 
 Порядок сборки заборов: сначала эти две команды, потом палисадники `node tools/fences.mjs` и дворы `node tools/gardens.mjs` в тёплом браузере ([city-districts.md](city-districts.md#заборы-частного-сектора)). Заборы OSM не зависят от `fences.js`, поэтому второй круг не нужен.
 

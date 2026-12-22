@@ -36,7 +36,7 @@
 'use strict';
 const fs = require('fs'), path = require('path');
 const { cutter } = require('./industry-fences.js');
-const PHOTO = require('./fence-photos.js');
+const PHOTO = require('./fence-photos.js'), HEDGE_PHOTO = require('./hedge-photos.js');
 const { COVERED, wallCover } = require('../src/landmarks/works-plan.mjs');   // as the page draws them
 
 const EDGE = 3480;                      // the square of the city
@@ -166,7 +166,7 @@ module.exports = function city({ cityFile, outFile, ways, nodes, nodeTags, relat
   const HALF = { motorway: 6, trunk: 5, primary: 4.5, secondary: 4, tertiary: 3.5, residential: 2.8, unclassified: 2.8, living_street: 2.5, service: 1.7, track: 1.3, pedestrian: 2, footway: 0.7, path: 0.6, cycleway: 0.9, steps: 0.8 };
   const roads = SegGrid(20, 6);
   for (const w of ways.values()) {
-    const hw = HALF[w.tags.highway]; if (!hw || w.tags.tunnel || w.tags.bridge || w.tags.layer > 0) continue;
+    const hw = HALF[w.tags.highway]; if (!hw || w.tags.tunnel || w.tags.bridge || w.tags.layer > 0 || w.tags.area === 'yes') continue;   // the outline of a square is no road
     const p = w.refs.map(r => nodes.get(r)); if (p.some(q => !q)) continue;
     for (let i = 0; i + 1 < p.length; i++) roads.add(p[i][0], p[i][1], p[i + 1][0], p[i + 1][1], 0, hw);
   }
@@ -232,6 +232,29 @@ module.exports = function city({ cityFile, outFile, ways, nodes, nodeTags, relat
 
   const cut = cutter({ ways, nodes, nodeTags }, { along: true, more: true });
   const r1 = v => Math.round(v * 10) / 10;
+  // the stretches of the piece q (flat x, z) that are ours: samples every STEP metres, test(x, z, ux, uz) null where a
+  // sample is ours, else why not (told to left); runs of at least min metres pushed to out as { pts, s0, s1, L }
+  const runsOf = (q, min, test, left, out) => {
+    const S = [0]; for (let i = 2; i < q.length; i += 2) S.push(S[S.length - 1] + Math.hypot(q[i] - q[i - 2], q[i + 1] - q[i - 1]));
+    const at = s => { let i = 1; while (i < S.length - 1 && S[i] < s) i++; const f = (s - S[i - 1]) / (S[i] - S[i - 1] || 1), ux = (q[2 * i] - q[2 * i - 2]) / (S[i] - S[i - 1] || 1), uz = (q[2 * i + 1] - q[2 * i - 1]) / (S[i] - S[i - 1] || 1);
+      return [q[2 * i - 2] + (q[2 * i] - q[2 * i - 2]) * f, q[2 * i - 1] + (q[2 * i + 1] - q[2 * i - 1]) * f, i, ux, uz]; };
+    const total = S[S.length - 1], n = Math.max(1, Math.round(total / STEP));
+    let from = null;
+    const close = to => {
+      if (from !== null && to - from >= min) {
+        const a = at(from), b = at(to), pts = [a[0], a[1]];
+        for (let i = a[2]; i < b[2]; i++) pts.push(q[2 * i], q[2 * i + 1]);
+        pts.push(b[0], b[1]); out.push({ pts: pts.map(r1), s0: from, s1: to, L: to - from });
+      }
+      from = null;
+    };
+    for (let k = 0; k <= n; k++) {
+      const s = total * k / n, [x, z, , ux, uz] = at(s), y = test(x, z, ux, uz);
+      if (y) { left(y); close(Math.max(0, s - STEP / 2)); }
+      else if (from === null) from = k ? s - STEP / 2 : 0;
+    }
+    close(total);
+  };
   const fences = [], gates = [], stat = { ways: 0, km: 0, kinds: {}, why: {}, looks: { photo: 0, tags: 0, ground: 0 }, private: 0 };
   const debug = [], WHY = new Set((process.env.CITY_FENCES_WHY || '').split(',')), WHYS = {};
   for (const [id, w] of ways) {
@@ -251,28 +274,10 @@ module.exports = function city({ cityFile, outFile, ways, nodes, nodeTags, relat
     const pieces = [], opens = [];
     cut(w, q => pieces.push(q), g => opens.push(g));
     const runs = [];
-    for (const q of pieces) {
-      // the samples of the piece every STEP metres: ours or not
-      const S = [0]; for (let i = 2; i < q.length; i += 2) S.push(S[S.length - 1] + Math.hypot(q[i] - q[i - 2], q[i + 1] - q[i - 1]));
-      const at = s => { let i = 1; while (i < S.length - 1 && S[i] < s) i++; const f = (s - S[i - 1]) / (S[i] - S[i - 1] || 1), ux = (q[2 * i] - q[2 * i - 2]) / (S[i] - S[i - 1] || 1), uz = (q[2 * i + 1] - q[2 * i - 1]) / (S[i] - S[i - 1] || 1);
-        return [q[2 * i - 2] + (q[2 * i] - q[2 * i - 2]) * f, q[2 * i - 1] + (q[2 * i + 1] - q[2 * i - 1]) * f, i, ux, uz]; };
-      const total = S[S.length - 1], n = Math.max(1, Math.round(total / STEP));
-      let from = null;
-      const close = to => {
-        if (from !== null && to - from >= MIN_RUN) {
-          const a = at(from), b = at(to), pts = [a[0], a[1]];
-          for (let i = a[2]; i < b[2]; i++) pts.push(q[2 * i], q[2 * i + 1]);
-          pts.push(b[0], b[1]); runs.push({ pts: pts.map(r1), s0: from, s1: to, L: to - from });
-        }
-        from = null;
-      };
-      for (let k = 0; k <= n; k++) {
-        const s = total * k / n, [x, z, , ux, uz] = at(s), y = why(x, z, ux, uz);
-        if (y) { stat.why[y] = (stat.why[y] || 0) + STEP; close(Math.max(0, s - STEP / 2)); if (WHY.has(id)) { WHYS[id] = WHYS[id] || {}; WHYS[id][y] = (WHYS[id][y] || 0) + STEP; } }
-        else if (from === null) from = k ? s - STEP / 2 : 0;
-      }
-      close(total);
-    }
+    for (const q of pieces) runsOf(q, MIN_RUN, (x, z, ux, uz) => why(x, z, ux, uz), y => {
+      stat.why[y] = (stat.why[y] || 0) + STEP;
+      if (WHY.has(id)) { WHYS[id] = WHYS[id] || {}; WHYS[id][y] = (WHYS[id][y] || 0) + STEP; }
+    }, runs);
     if (!runs.length) continue;
     // the look: the photos, the tags, the ground
     const mid = runs.reduce((a, b) => (b.L > a.L ? b : a)).pts, mk = (mid.length >> 2) << 1, mx = mid[mk], mz = mid[mk + 1];
@@ -330,6 +335,37 @@ module.exports = function city({ cityFile, outFile, ways, nodes, nodeTags, relat
     }
     if (!more) break;
   }
+  /* the hedges (barrier=hedge, no more tags on any of them): every one in the square of the city, those of the parks
+     and of the fortress too (src/landmarks/hedges.js draws them all, src/landmarks/parks.js no longer does). Not
+     inside a building nor against its wall, not on a road; open where a road, a path or a railway crosses or meets
+     it (the cutter, as for the fences: a path that runs along it over its nodes is no opening). The look: the street
+     photos (tools/hedge-photos.js), else clipped, 1.1 m high (1.05 m in a park) and 0.8 m wide.
+     YARDS.hedges [kind, height, points, width] */
+  const parkRings = P ? P.parks.map(p => ringPts(p[2])) : [];
+  const hedges = [], hs = { ways: 0, km: 0, photo: 0, kinds: {}, why: {} };
+  const hwhy = (x, z, ux, uz, half) => {
+    if (Math.abs(x) > EDGE || Math.abs(z) > EDGE) return 'edge';
+    if (x > GRIVA[0] && x < GRIVA[2] && z > GRIVA[1] && z < GRIVA[3]) return 'griva';
+    if (inBuilding(x, z)) return 'building';
+    let r = null;
+    walls.near(x, z, Math.min(half, 0.8), ux, uz, (s, d, c) => { if (c > 0.9) r = 'wall'; });
+    if (r) return r;
+    roads.near(x, z, 6, ux, uz, (s, d, c) => { if (c > 0.8 && d < s[5] + half - 0.3) r = 'road'; });
+    return r;
+  };
+  for (const [id, w] of ways) {
+    if (w.tags.barrier !== 'hedge' || w.refs.length < 2 || !w.refs.every(r => nodes.has(r))) continue;
+    const p = w.refs.map(r => nodes.get(r)), mid = p[p.length >> 1];
+    if (p.every(([x, z]) => Math.abs(x) > EDGE || Math.abs(z) > EDGE)) continue;
+    const photo = HEDGE_PHOTO[id], [kind, h, wd] = photo || ['clip', parkRings.some(g => pip(mid, g)) ? 1.05 : 1.1, 0.8];
+    const pieces = [], runs = [];
+    cut(w, q => pieces.push(q), () => {});
+    for (const q of pieces) runsOf(q, 1.5, (x, z, ux, uz) => hwhy(x, z, ux, uz, wd / 2), y => { hs.why[y] = (hs.why[y] || 0) + STEP; }, runs);
+    if (!runs.length) continue;
+    for (const run of runs) { hedges.push([kind, h, run.pts, wd]); hs.km += run.L / 1000; }
+    hs.ways++; if (photo) hs.photo++; hs.kinds[kind] = (hs.kinds[kind] || 0) + 1;
+  }
+  Y.hedges = hedges;
   const city = [], cityDebug = [];
   fences.forEach((f, k) => { if (!drop.has(k)) { city.push(f); cityDebug.push([debug[k][0], city.length - 1, debug[k][2], debug[k][3]]); } });
   Y.city = city; Y.cityGates = gates.filter(g => city.some(([, , q]) => { for (let i = 0; i + 1 < q.length; i += 2) if (Math.hypot(q[i] - g[0], q[i + 1] - g[1]) < g[4] / 2 + 0.7) return true; return false; }));
@@ -341,5 +377,6 @@ module.exports = function city({ cityFile, outFile, ways, nodes, nodeTags, relat
   console.log(`city fences: ${stat.ways} ways, ${city.length} runs, ${(city.reduce((a, [, , q]) => { for (let i = 0; i + 3 < q.length; i += 2) a += Math.hypot(q[i + 2] - q[i], q[i + 3] - q[i + 1]); return a; }, 0) / 1000).toFixed(1)} km, ${Y.cityGates.length} openings;`
     + ` looks ${JSON.stringify(stat.looks)}, kinds ${JSON.stringify(stat.kinds)}; left out (km) ${JSON.stringify(whyKm)}, ${stat.private} plot fences of the private houses;`
     + ` grey walls left to the fences ${kept}, kept where the fences cover them in part ${given} (${drop.size} runs given way);`
-    + ` ${homeless.length} grounds that are nobody's home hold ${[...held.values()].reduce((a, l) => a + l.length, 0)} houses (tools/private-grounds.json)`);
+    + ` ${homeless.length} grounds that are nobody's home hold ${[...held.values()].reduce((a, l) => a + l.length, 0)} houses (tools/private-grounds.json)`
+    + `; hedges: ${hs.ways} ways, ${hedges.length} runs, ${hs.km.toFixed(2)} km, looks of the photos ${hs.photo}, kinds ${JSON.stringify(hs.kinds)}, left out (m) ${JSON.stringify(Object.fromEntries(Object.entries(hs.why).map(([k, v]) => [k, Math.round(v)])))}`);
 };

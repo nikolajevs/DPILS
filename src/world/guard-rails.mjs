@@ -1,10 +1,15 @@
-/* ---- Steel guard rails along the streets (not in OSM: placed by Mapillary and Google Street View, June 2026) ----
-   Daugavas iela along the Daugava: W-beams on posts on both sides of the road, by the river along the verge and on the
-   other side along the grass in front of the houses, from 18. novembra iela to where the road forks before the Unity
-   bridge (the lower road under the bridge has its own rail, src/world/underpass.js); and on the dam north of the bridge
-   from the junction ramps to the end of the dam. The lines run 5.95 m off the axis of the road in the city data
-   (half width 5.5 m), just behind the kerb. f: the side the beam faces, along the normal (-dz, dx) of the line: towards
-   the road. Flat x, z. The same beam as in the cutting of Latgales iela (src/landmarks/junction.js). */
+/* ---- Steel guard rails along the streets ----
+   Placed by Mapillary and Google Street View (June 2026), not in OSM: Daugavas iela along the Daugava, W-beams on
+   posts on both sides of the road, by the river along the verge and on the other side along the grass in front of the
+   houses, from 18. novembra iela to where the road forks before the Unity bridge (the lower road under the bridge has
+   its own rail, src/world/underpass.js); and on the dam north of the bridge from the junction ramps to the end of the
+   dam. The lines run 5.95 m off the axis of the road in the city data (half width 5.5 m), just behind the kerb.
+   From OSM (barrier=guard_rail; those in the cutting of Latgales iela are src/world/cutting.js RAILS): Kārklu iela
+   under the railway bridge by the Vidzemes roundabout, along the outer edges of both carriageways and round the grass
+   median under the pier (Mapillary 2020–2021: W-beams on posts, as here), and the corner of Smilšu iela and Liepājas
+   iela at Smilšu iela 73/75 (2020–2021: short W-beams round the grass of the corner).
+   f: the side the beam faces, along the normal (-dz, dx) of the line: towards the road. Flat x, z. The same beam as in
+   the cutting of Latgales iela (src/landmarks/junction.js). */
 const GUARD_RAILS = [
   // Daugavas iela, 18. novembra iela → the fork before the Unity bridge: the river side, the side of the houses
   { f: 1, p: [-1240.4, 1909.7, -1248.6, 1907.5, -1257.8, 1904.5, -1265.5, 1901.9, -1273.1, 1898.1, -1280.3, 1894.4, -1287.5, 1890.8, -1294.7, 1887.2, -1301.9, 1883.5, -1309.0, 1879.9, -1316.2, 1876.2, -1323.4, 1872.6, -1330.6, 1869.0, -1337.8, 1865.3, -1345.0, 1861.7, -1352.2, 1858.1, -1359.4, 1854.4, -1366.6, 1850.8, -1373.8, 1847.1, -1382.6, 1842.8, -1391.6, 1838.7, -1400.6, 1834.6, -1409.7, 1830.5, -1418.7, 1826.4, -1427.7, 1822.3, -1436.8, 1818.6, -1444.3, 1815.7, -1451.7, 1812.7, -1459.2, 1809.7, -1466.7, 1806.7, -1474.2, 1803.8, -1481.6, 1800.8, -1490.8, 1797.2, -1500.0, 1793.6, -1509.3, 1790.1, -1518.5, 1786.5, -1527.7, 1782.9, -1531.4, 1781.5] },
@@ -12,6 +17,15 @@ const GUARD_RAILS = [
   // Daugavas iela on the dam north of the bridge, from the junction ramps to its end: the west side, the east side
   { f: 1, p: [-2117.2, 1483.6, -2123.2, 1478.0, -2129.2, 1472.4, -2135.3, 1466.1, -2140.7, 1459.9, -2146.2, 1453.6, -2151.8, 1447.2, -2157.5, 1439.2, -2163.2, 1431.4, -2167.7, 1424.7, -2173.0, 1416.4, -2178.2, 1408.2, -2182.5, 1401.4, -2186.6, 1394.1, -2190.7, 1386.8, -2194.7, 1379.5, -2199.2, 1370.9, -2203.5, 1362.3, -2207.1, 1355.0, -2210.5, 1347.6, -2213.9, 1340.2, -2217.3, 1332.8, -2220.8, 1324.9, -2223.6, 1317.3, -2226.3, 1309.7, -2229.1, 1302.1, -2231.9, 1294.2, -2234.6, 1284.9, -2237.3, 1275.6, -2240.1, 1266.2, -2242.1, 1258.2, -2244.1, 1250.2, -2246.0, 1242.3, -2248.0, 1234.3, -2249.9, 1226.4, -2251.7, 1218.4, -2253.5, 1210.6, -2255.2, 1202.7, -2257.0, 1194.9, -2258.7, 1187.0, -2260.5, 1179.1, -2262.0, 1171.1, -2263.5, 1163.2, -2265.0, 1155.2, -2266.5, 1147.3, -2268.1, 1139.3, -2269.4, 1131.4, -2271.0, 1121.5, -2272.6, 1111.7, -2274.3, 1101.8, -2275.9, 1092.0, -2277.5, 1082.1, -2278.6, 1073.9, -2279.5, 1065.9, -2280.4, 1057.9, -2281.3, 1049.9, -2282.2, 1041.9, -2283.1, 1034.0, -2283.9, 1025.8, -2284.6, 1017.8, -2285.3, 1009.8, -2286.0, 1001.7, -2286.7, 993.7, -2287.4, 985.7, -2288.1, 977.6, -2288.8, 969.6, -2289.5, 961.6, -2290.2, 953.6, -2291.0, 945.5, -2291.5, 937.2, -2291.9, 929.0, -2292.4, 920.9, -2292.9, 912.7, -2293.3, 904.5, -2293.7, 896.3, -2294.0, 888.3, -2294.3, 880.2, -2294.6, 872.2, -2294.9, 864.2, -2295.1, 856.1, -2295.4, 848.1, -2295.7, 840.1, -2296.0, 832.0, -2296.1, 830.0] },
   { f: -1, p: [-2109.1, 1474.9, -2115.1, 1469.3, -2121.1, 1463.7, -2127.7, 1456.7, -2133.1, 1450.5, -2138.5, 1444.3, -2144.5, 1436.9, -2150.2, 1429.1, -2155.7, 1421.5, -2160.8, 1413.4, -2166.1, 1405.1, -2171.3, 1396.9, -2176.2, 1388.3, -2180.3, 1381.0, -2184.3, 1373.9, -2188.6, 1365.4, -2193.0, 1356.9, -2197.2, 1348.2, -2200.6, 1340.8, -2204.0, 1333.4, -2207.4, 1326.0, -2211.0, 1317.1, -2213.8, 1309.5, -2216.5, 1301.9, -2219.3, 1294.3, -2222.1, 1285.3, -2224.8, 1275.9, -2227.5, 1266.6, -2230.1, 1257.3, -2232.0, 1249.4, -2234.0, 1241.4, -2235.9, 1233.5, -2237.9, 1225.6, -2240.1, 1215.8, -2241.9, 1208.0, -2243.6, 1200.1, -2245.4, 1192.3, -2247.1, 1184.4, -2249.2, 1174.8, -2250.7, 1166.9, -2252.2, 1159.0, -2253.7, 1151.1, -2255.2, 1143.1, -2257.0, 1133.4, -2258.6, 1123.5, -2260.3, 1113.7, -2261.9, 1103.8, -2263.5, 1094.0, -2265.2, 1084.1, -2266.5, 1074.5, -2267.4, 1066.6, -2268.3, 1058.6, -2269.2, 1050.6, -2270.1, 1042.6, -2271.0, 1034.6, -2272.0, 1024.8, -2272.7, 1016.7, -2273.4, 1008.7, -2274.1, 1000.7, -2274.9, 992.7, -2275.6, 984.6, -2276.3, 976.6, -2277.0, 968.6, -2277.7, 960.5, -2278.4, 952.5, -2279.1, 944.5, -2279.7, 934.5, -2280.2, 926.3, -2280.6, 918.2, -2281.1, 910.0, -2281.5, 901.8, -2281.9, 891.9, -2282.2, 883.8, -2282.5, 875.8, -2282.8, 867.8, -2283.1, 859.7, -2283.4, 851.7, -2283.7, 843.7, -2284.0, 835.6, -2284.2, 829.6] },
+  // Kārklu iela under the railway bridge: the north edge, the south edge, the median (its south side, its north side)
+  { f: 1, osm: 1021120070, p: [-1165.8, -600.2, -1159.8, -598.7, -1131.5, -599.3, -1118.2, -600.6, -1109.5, -602.5, -1096.2, -607] },
+  { f: 1, osm: 1021120071, p: [-1098.9, -579.8, -1133.6, -580.3, -1141.9, -577.5] },
+  { f: 1, osm: 1021120072, p: [-1157.7, -588.7, -1099.5, -589.2] },
+  { f: 1, osm: 1021120073, p: [-1098.1, -597.1, -1108, -594.2, -1117.8, -592.4, -1129.6, -591.3, -1152.6, -590.8, -1157.7, -588.7] },
+  // the corner of Smilšu iela and Liepājas iela
+  { f: 1, osm: 1450417703, p: [542.7, -174.7, 547.8, -180.1] },
+  { f: 1, osm: 1450417704, p: [534.9, -172.8, 536.5, -172.3, 538.2, -172.2, 540, -172.6, 541.1, -173.3] },
+  { f: 1, osm: 1450417705, p: [528.5, -177.8, 531.9, -174.8] },
 ];
 
 const RAIL_RADIUS = 0.2;

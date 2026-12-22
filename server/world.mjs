@@ -38,13 +38,13 @@ const glob = (f, k) => { try { const s = read(f); return JSON.parse(s.slice(s.in
 export function loadBuildingPlans() {
   const cs = read('citydata.js'), C = JSON.parse(cs.slice(cs.indexOf('=') + 1).replace(/;\s*$/, ''));
   C.b = buildingRecords(C.b);
-  const obstacles = yardObstacles(glob('gardens.js', 'GARDENS'), glob('fences.js', 'FENCES'), glob('yards.js', 'YARDS'));
+  const YD = glob('yards.js', 'YARDS'), obstacles = yardObstacles(glob('gardens.js', 'GARDENS'), glob('fences.js', 'FENCES'), YD);
   const fp = footprints(C.b, dec), halls = warehousePlans(C.b, dec, footprintHoles, fp), homes = housePlans(C.b, dec, footprintHoles, darbaOf, fp, obstacles);
-  return { C, obstacles, halls, homes, other: fp.other };
+  return { C, Y: YD, obstacles, halls, homes, other: fp.other };
 }
 
 export function loadWorld() {
-  const t0 = Date.now(), { C, obstacles, halls, homes } = loadBuildingPlans();
+  const t0 = Date.now(), { C, Y: YD, obstacles, halls, homes } = loadBuildingPlans();
   const B = [], byId = [], grid = new Map(); let nHoles = 0;
   for (let id = 0; id < C.b.length; id++) {
     const rec = C.b[id], rings = rec.slice(7).filter(r => r && r.length >= 6).map(dec); if (!rings.length) continue;
@@ -171,7 +171,7 @@ export function loadWorld() {
   const shore = shoreGrid(wpolys), waterDepth = (x, z) => waterAt(x, z) ? bedDepth(shoreDist(shore, x, z)) : 0;   // the modelled bed under the surface (a drowned car)
   const phys = makePhysics(buildingAt, (x, z, y) => archTraceGround(x, z, y, ground(x, z)), water);
   // the greenery the bots look through (foliage.mjs) and the fire ladders they climb (ladders.js, tools/ladders.js)
-  const foliage = foliageFromData(C, glob('lidar-trees.js', 'LIDAR_TREES'), glob('parks.js', 'PARKS'), ground);
+  const foliage = foliageFromData(C, glob('lidar-trees.js', 'LIDAR_TREES'), glob('parks.js', 'PARKS'), ground, YD);
   const { fences, yard, yards } = obstacles;
   // Keep bots and spawns clear of the beams along Daugavas, including the space between posts.
   for (const rail of GUARD_RAILS) {

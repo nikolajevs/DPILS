@@ -230,6 +230,9 @@ function yardObstacles(gardens, panels, Y) {
     const r = kind === 4 || kind === 5 ? Math.max(a, b) : b, half = kind === 4 || kind === 5 ? 0 : Math.max(0, a - r);
     yard.add(x - ux * half, z - uz * half, x + ux * half, z + uz * half, r, 0); yards++;
   }
+  // The hedges of the city (src/landmarks/hedges.js, YARDS.hedges [kind, height, points, width]): as wide as they
+  // are drawn; their openings stay open. Bullets pass them too.
+  for (const [, , p, w] of Y?.hedges || []) for (let i = 0; i + 3 < p.length; i += 2) yard.add(p[i], p[i + 1], p[i + 2], p[i + 3], w / 2, 0);
   return { fences, yard, yards };
 }
 
