@@ -1635,7 +1635,8 @@ body.storm { --ev-top: calc(14px + env(safe-area-inset-top, 0px)); }
    The reconstruction of the 1812 siege (server/game.mjs, SIEGE): registration of the two sides, the protective dome
    of the prep, the assault on the cannon-fountain altar in the garden. The panel rides in the column of the events:
    the caption and the phase clock, the two side buttons side by side (the attackers blue, the garrison red; a click
-   or a tap signs up), the altar progress of the assault, the note of what to do. The dome, the altar ring and the
+   or a tap signs up), the note of what to do. Once a side is taken it is a small chip by the minimap (.signed) till
+   the end of the siege, with the altar progress in the assault. The dome, the altar ring and the
    label in the world are drawn by src/game/siege.js. */
 .siege-hud[hidden], .siege-flash[hidden] { display: none; }
 .siege-top { display: grid; gap: 8px; padding: 10px 12px 11px; }
@@ -1643,7 +1644,7 @@ body.storm { --ev-top: calc(14px + env(safe-area-inset-top, 0px)); }
 .siege-side { --side: #6fa3ff; pointer-events: auto; display: flex; align-items: center; gap: 8px; min-width: 0; padding: 8px 7px 8px 10px; border: 1px solid var(--hud-line); border-radius: 10px; background: rgba(255, 255, 255, .06); color: #fff; font: 600 13px/1 var(--f-body); text-shadow: inherit; cursor: pointer; transition: border-color .15s, background-color .15s; }
 .siege-side.d { --side: #ff8a70; }
 .siege-side svg { flex: none; width: 17px; height: 17px; fill: none; stroke: var(--side); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.siege-side b { flex: 1 1 auto; min-width: 0; font-weight: 600; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.siege-side b { flex: 1 1 auto; min-width: 0; font-weight: 600; line-height: 1.3; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .siege-side:hover:not(:disabled) { border-color: color-mix(in srgb, var(--side) 70%, transparent); background: color-mix(in srgb, var(--side) 14%, transparent); }
 .siege-side:focus-visible { outline: 2px solid var(--side); outline-offset: 2px; }
 .siege-side.mine { border-color: var(--side); background: color-mix(in srgb, var(--side) 24%, transparent); }
@@ -1662,6 +1663,27 @@ body.storm { --ev-top: calc(14px + env(safe-area-inset-top, 0px)); }
 .siege-altar small { font: 500 11px/1.3 var(--f-body); color: var(--hud-dim); text-align: center; }
 .siege-note { font: 500 11.5px/1.35 var(--f-body); color: var(--hud-faint); text-align: center; text-wrap: balance; }
 .siege-note:empty { display: none; }
+/* a side is taken (siege.js, .signed): the choice is made, so the panel shrinks to a chip — the phase and its clock, your
+   side by name and the other by its count, the altar's bar — and leaves the middle of the view: it stands left of the
+   minimap, level with its top (the wide window's rule) or with the column, under a cargo banner if one is up */
+.siege-hud.signed { position: relative; order: 1; align-self: flex-end; right: var(--sg-out); width: 216px; --sg-out: calc(var(--ev-wid) / 2 - 50vw + var(--hud-r) + var(--mm) + 20px); }
+.siege-hud.signed .siege-top { grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 7px 8px 8px; border-radius: 12px; animation: ev-in .3s ease-out; }
+.signed .siege-title { gap: 7px; }
+.signed .siege-ico { width: 16px; height: 16px; }
+.signed .siege-t { display: grid; gap: 3px; }
+.signed .siege-t b { font-size: 9px; letter-spacing: .06em; }
+.signed .siege-t b::before { content: none; }
+.signed .siege-t small { font-size: 11px; line-height: 1.2; }
+.signed .siege-timer { padding-left: 0; font-size: 16px; }
+.signed .siege-sides { display: flex; gap: 5px; }
+.signed .siege-side { flex: none; gap: 5px; padding: 5px 6px; border-radius: 8px; font-size: 11px; }
+.signed .siege-side.mine { flex: 1 1 auto; }
+.signed .siege-side:not(.mine) b { display: none; }
+.signed .siege-side svg { width: 14px; height: 14px; }
+.signed .siege-n { padding: 2px 5px; font-size: 11px; }
+.signed .siege-altar { gap: 4px; }
+.signed .siege-altar small { font-size: 10.5px; line-height: 1.2; }
+@media (min-width: 1340px) { .siege-hud.signed { position: absolute; top: calc(14px + env(safe-area-inset-top, 0px) - var(--ev-top)); } }   /* room for it between the column and the minimap */
 .siege-flash { position: fixed; inset: 0; z-index: 6; pointer-events: none; transition: opacity .4s ease-out; }
 
 /* the panels on a phone (held either way) and in a small window: tighter panes, smaller type and clock */
@@ -1688,17 +1710,21 @@ body.storm { --ev-top: calc(14px + env(safe-area-inset-top, 0px)); }
 @media (max-height: 500px) {
   .holy-t, .siege-t { display: flex; align-items: baseline; gap: 8px; }
   .holy-t small, .siege-t small { font-size: 11px; }
+  .siege-hud.signed .siege-top { gap: 5px; padding: 5px 7px 6px; }   /* the chip of a taken side ends over the grenade button: no caption, the altar's bar without its line */
+  .signed .siege-t b, .signed .siege-altar small { display: none; }
 }
 /* ...and with the thumbs' buttons: a tall column (two events at once) comes down to the grenade button, the highest
    left one of the right cluster (style.css, «#touch .t-nade»), so the column stays narrower than the gap between them */
 @media (max-height: 500px) and (pointer: coarse) {
   :root { --ev-wid: max(300px, min(440px, calc(100vw - 2 * var(--ev-side)), calc(100vw - 2 * (var(--hud-r) + 208px * var(--tk))))); }
+  .ev-stack:has(:is(.cargo-banner, .cargo-self):not([hidden])) .siege-hud.signed { --sg-out: 0px; }   /* under a cargo banner it comes down to the buttons: it keeps to the column */
 }
 /* a phone held upright: the corners are full (the touch buttons, the score, the health and the weapons in the left
    lane, the minimap on the right), so the column spans the screen under them and the kill feed goes under it */
 @media (max-width: 700px) and (min-height: 501px) and (pointer: coarse) {
   :root, body.storm { --ev-top: calc(190px + env(safe-area-inset-top, 0px)); }
   :root { --ev-wid: calc(100vw - var(--hud-l) - var(--hud-r)); }
+  .siege-hud.signed { --sg-out: 0px; }
   body.mp.ev-on .mp-feed, body.mp.ev-on .mp-voice { top: calc(var(--ev-top) + var(--evh) + 8px); }
   body.ev-on .nade-menu { top: max(calc(50% - 130px), calc(var(--ev-top) + var(--evh) + 8px)); }
 }
@@ -1706,6 +1732,7 @@ body.storm { --ev-top: calc(14px + env(safe-area-inset-top, 0px)); }
 @media (max-width: 560px) and (pointer: fine) {
   :root, body.storm { --ev-top: calc(var(--mm) + 66px + env(safe-area-inset-top, 0px)); }
   :root { --ev-wid: calc(100vw - 20px); }
+  .siege-hud.signed { --sg-out: 0px; }
   body.mp.ev-on .mp-feed { top: calc(var(--ev-top) + var(--evh) + 8px); }
 }
 /* the kill feed (top left) keeps clear of the column beside it; the grenade menu and the item hint of a touch screen,
@@ -1720,7 +1747,7 @@ body.mp.ev-on .mp-feed { max-width: clamp(120px, calc(50vw - var(--ev-wid) / 2 -
 body.ev-on .t-tip { top: max(40%, calc(var(--ev-top) + var(--evh) + 10px)); }   /* the hint of a phone comes under the column */
 @media (min-width: 641px) and (pointer: coarse) { body.ev-on .nade-menu { top: calc(var(--ev-top) + var(--evh) + 8px); } }
 @media (pointer: coarse), (pointer: none) { body.mp.ev-on .mp-itemhint { top: calc(var(--ev-top) + var(--evh) + 8px); } }
-@media (prefers-reduced-motion: reduce) { .storm-hurt, .storm-dist, .storm-pulse, body.match-soon .mp-teams > small, .cargo-banner, .cargo-self, .holy-hold, .holy-chip.contest, .hp-medal, .hp-runes, .hp-wave, #holyPointGems circle.contest, .siege-side.kbd { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .storm-hurt, .storm-dist, .storm-pulse, body.match-soon .mp-teams > small, .cargo-banner, .cargo-self, .holy-hold, .holy-chip.contest, .hp-medal, .hp-runes, .hp-wave, #holyPointGems circle.contest, .siege-side.kbd, .siege-hud.signed .siege-top { animation: none; } }
 
 /* ---------- the teams of the players (src/ui/team.js) ----------
    The «Команда» row of the start card, the line of the lobby, the panel (a modal of the settings family), the cards in
