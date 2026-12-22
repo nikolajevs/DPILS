@@ -7,7 +7,7 @@ import { serverPick, serverReady, serverUrl } from './server.js';
    It proves the account with its key, tells the server where the player is (the lobby, a fight, the
    storm: his team sees it) and carries the actions of the team panel (src/ui/team.js). The server answers each
    change with the whole picture ('state': the team with its members online, the invitations); short events ('note',
-   'invited', 'say', 'err') go to the listeners as they come. A dropped connection comes back by itself, every 2 s
+   'invited', 'came', 'say', 'err') go to the listeners as they come. A dropped connection comes back by itself, every 2 s
    at first, then less often; a new login or a logout (auth.js fires 'dpils-account') starts it anew. */
 const SOC = { on: false, off: false, me: '', team: null, invites: [], online: [], log: [], max: 8, where: 'lobby', unread: 0 };
 const subs = new Set();
@@ -39,7 +39,7 @@ function onMsg(m) {
     case 'log': SOC.log = Array.isArray(m.lines) ? m.lines.slice(-40) : []; emit('log', m); break;
     case 'say': SOC.log.push(m); if (SOC.log.length > 40) SOC.log.shift(); if (m.from !== SOC.me) SOC.unread++; emit('say', m); break;
     case 'online': SOC.online = Array.isArray(m.list) ? m.list : []; emit('online', m); break;
-    case 'invited': case 'note': case 'err': emit(m.t, m); break;
+    case 'invited': case 'came': case 'note': case 'err': emit(m.t, m); break;
     case 'off': SOC.off = true; emit('state'); break;   // the server keeps no teams: nothing to come back for
     case 'auth-required': SOC.off = true; emit('state'); break;   // the key is not an account here any more (auth.js asks to sign in again)
   }

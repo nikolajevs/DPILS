@@ -5,12 +5,14 @@
    after that the page sends the actions of the team panel (src/ui/team.js) and its whereabouts ({t:'where'}: the
    lobby, the fight, the storm), and the server answers every change with the whole picture of the
    player ({t:'state'}: his team with the members online, the invitations to him, the invitations his team sent)
-   plus a short line for the event ({t:'note'}, {t:'invited'}). The team chat keeps its last lines in memory only.
+   plus a short line for the event ({t:'note'}, {t:'invited'}, {t:'came'}: a teammate came online). The team chat
+   keeps its last lines in memory only.
    onTeams is called after every change of a team: the fights (game.mjs) take the new tags and allies from it. */
 import { TEAM } from './teams.mjs';
 
 const low = s => String(s || '').toLowerCase();
 const WHERE = { lobby: 1, game: 2, storm: 3 };   // a player with two tabs is where the busier one is
+const BLINK = 60000;   // away for less than this (a reloaded page, a dropped line) is not an arrival: the team is not told again
 const ERR = { 'in-team': 'Вы уже в команде — сначала покиньте её', 'bad-name': 'Название: 3–24 символа — буквы, цифры, пробел, _ . -', 'bad-tag': 'Тег: 2–4 буквы или цифры',
   'name-taken': 'Команда с таким названием уже есть', 'tag-taken': 'Такой тег уже занят', 'no-team': 'Вы не в команде', 'no-user': 'Нет игрока с таким ником',
   self: 'Это вы сами', already: 'Игрок уже в команде', full: 'В команде нет мест (максимум ' + TEAM.max + ')', 'too-many': 'Слишком много приглашений ждут ответа',
@@ -19,6 +21,8 @@ const ERR = { 'in-team': 'Вы уже в команде — сначала по�
 export function createSocial({ accounts, teams, now = Date.now, onTeams = () => {}, maxSessions = 6, mod = null, onSay = null }) {   // mod: the bans and mutes (moderation.mjs); onSay: the chat feed of the admin panel
   const users = new Map();   // lower nick → { name, sessions: Set }
   const logs = new Map();    // team id → the last lines of its chat
+  const left = new Map();    // lower nick → when he went offline, kept for BLINK
+  const born = now();        // the server restarted: for BLINK everybody comes back at once, and that is no arrival either
   const enc = m => JSON.stringify(m);
   const sendTo = (name, m) => { const u = users.get(low(name)); if (!u) return; const s = enc(m); for (const x of u.sessions) x.conn.send(s); };
   const online = name => users.has(low(name));
@@ -53,6 +57,17 @@ export function createSocial({ accounts, teams, now = Date.now, onTeams = () => 
   const waiting = name => { const t = teams.of(name); return t ? teams.invitesFrom(t.id).map(i => i.to) : []; };   // who waits on an invitation of name's team
   // a member came online, went away or moved between the lobby and a fight: his team sees it, and so does he (his other tabs too)
   function presence(name) { const t = teams.of(name); if (t) pushTeam(t); }
+  // a member came online: the others of his team who are here get a card about it (src/ui/team.js)
+  function arrived(name) {
+    const at = now(), was = left.get(low(name)); left.delete(low(name));
+    if (at - born < BLINK || (was !== undefined && at - was < BLINK)) return;
+    const t = teams.of(name); if (!t) return;
+    for (const m of t.members) if (low(m) !== low(name)) sendTo(m, { t: 'came', name, tag: t.tag });
+  }
+  function gone(name) {
+    const at = now(); for (const [n, was] of left) if (at - was >= BLINK) left.delete(n);
+    left.set(low(name), at);
+  }
 
   function act(s, m) {
     const me = s.name, fail = code => s.conn.send(enc({ t: 'err', code, text: ERR[code] || ERR.bad, act: m.t }));
@@ -162,6 +177,7 @@ export function createSocial({ accounts, teams, now = Date.now, onTeams = () => 
           conn.send(enc(stateOf(s.name)));
           const tm = teams.of(s.name); conn.send(enc({ t: 'log', lines: tm ? logOf(tm.id) : [] }));
           if (first || s.where !== 'lobby') presence(s.name);
+          if (first) arrived(s.name);
           return;
         }
         act(s, m);
@@ -170,7 +186,7 @@ export function createSocial({ accounts, teams, now = Date.now, onTeams = () => 
         if (!s.name) return;
         const u = users.get(low(s.name)); if (!u) return;
         u.sessions.delete(s);
-        if (!u.sessions.size) users.delete(low(s.name));
+        if (!u.sessions.size) { users.delete(low(s.name)); gone(s.name); }
         presence(s.name);
       },
     };
