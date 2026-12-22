@@ -37,7 +37,7 @@ function make(t, build, until, on) {
   const gbc = STATE.GBC; STATE.GBC = null; let m;
   try { m = build(t, until); } finally { STATE.GBC = gbc; }
   if (m === undefined) return false;
-  t.m = m; if (!m) t.none = true; else { m.visible = on; STATE.shadowDirty = true; }
+  t.m = m; if (!m) t.none = true; else { m.updateMatrixWorld(true); m.traverse(o => { o.matrixAutoUpdate = false; }); m.visible = on; STATE.shadowDirty = true; }   // it stands still: its matrices once (as src/render/static-world.js)
   return true;
 }
 function lazyTick() {

@@ -62,7 +62,7 @@ function makeMesh(it) {
 }
 /* готовая модель со Sketchfab (models/item_*.glb), а пока она едет — самодельный ящик из боксов */
 function fillBody(body, { kind, w }) {
-  const m = kind === 'gun' ? gunModel(w) : prop(kind);
+  const m = kind === 'gun' ? gunModel(w, true) : prop(kind);   // the guns on the ground share the materials of the guns in the hands
   if (m && kind === 'gun') {
     // The avatar holds the model by its grip. Centre the whole gun over the gold ring.
     const box = new THREE.Box3().setFromObject(m), mid = box.getCenter(new THREE.Vector3());
@@ -90,7 +90,7 @@ function fillBody(body, { kind, w }) {
 function hideItem(it) {
   if (!it.group) return;
   scene.remove(it.group);
-  it.group.traverse(o => { if (o.isMesh && !o.userData.shared) o.material.dispose(); });
+  it.group.traverse(o => { if (o.isMesh && !o.userData.shared && !o.material.userData.pooled) o.material.dispose(); });
   it.group = null;
 }
 onProps(() => { for (const it of items.values()) hideItem(it); });   // replace any stand-ins on the next frame

@@ -244,7 +244,7 @@ export function createAdmin({ pass, game: one = null, games = one ? [one] : [], 
       mod.save(); return { ok: true };
     },
     'POST /bots': m => {
-      const n = Math.max(0, Math.min(63, Math.round(+m.n || 0)));
+      const n = Math.max(0, Math.min(64, Math.round(+m.n || 0)));
       let bots = [...game.players.values()].filter(p => p.bot).length;
       while (bots < n && game.addBot()) bots++;
       while (bots > n && game.removeBot()) bots--;

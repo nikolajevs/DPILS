@@ -42,7 +42,7 @@ export function makeCarContact(s) {
   geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(x0 + L / 2, 0, 0), Math.hypot(L / 2, W / 2, 2));
   const mat = worldSpace(new THREE.MeshBasicMaterial({
     map: contactMask(), vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
-    side: THREE.DoubleSide,   // the strips down the steps face either way
+    side: THREE.DoubleSide, forceSinglePass: true,   // the strips down the steps face either way; one layer: no second pass for the back faces
   }));
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'car-contact';

@@ -1,5 +1,5 @@
 /* Daugavpils shooter: the game server. The rules are in game.mjs (everybody against everybody, the members of one team
-   of the players are the only allies; an arena with spawn bases, ARENA=center|fortress|station|park|church|pond|speedway|culture|griva; bots, BOTS (not fewer than BOTS_MIN, 32 by default; 0 = none) and BOT_LEVEL=easy|normal|hard,
+   of the players are the only allies; an arena with spawn bases, ARENA=center|fortress|station|park|church|pond|speedway|culture|griva; bots, BOTS (not fewer than BOTS_MIN, 64 by default; 0 = none) and BOT_LEVEL=easy|normal|hard,
    fill the empty places). The fight goes in matches of two hours — the day of the game — with the door open for the
    first half hour and the «Шторм» in the last twenty minutes to find the winner (server/storm.mjs). This file is the
    network: WebSockets for the players and /health for the page (the lobby reads the matches from it).
@@ -77,11 +77,11 @@ const DAY_LEN = (+process.env.DAY_MIN || 120) * 60000;   // one match is one day
 const N_SERVERS = Math.max(1, Math.min(8, Math.round(+(process.env.SERVERS ?? 4)) || 1));
 const STEP_MS = (process.env.SERVER_STEP_MIN ?? '') !== '' ? Math.max(0, +process.env.SERVER_STEP_MIN || 0) * 60000 : Math.round(DAY_LEN / N_SERVERS);   // default: evenly over the match
 const BASE_NAME = String(process.env.SERVER_NAME || 'Даугавпилс').slice(0, 36);
-// the bots of every server: BOTS, but not fewer than BOTS_MIN (32 by default: the VPS's pm2 keeps an old BOTS=4 in its
-// environment, and the floor brings it up without touching it), up to 63 — with one human that fills the 64 places.
-// BOTS=0 — none. They give their places up to the humans (game.mjs)
-const BOTS_MIN = Math.max(0, Math.min(63, Math.round(+(process.env.BOTS_MIN ?? 32)) || 0)), BOTS_ENV = String(process.env.BOTS ?? '').trim();
-const BOTS_N = BOTS_ENV === '0' ? 0 : Math.max(BOTS_MIN, Math.min(63, Math.round(+BOTS_ENV) || 0));
+// the bots of every server: BOTS, but not fewer than BOTS_MIN (64 by default: the VPS's pm2 keeps an old BOTS in its
+// environment, and the floor brings it up without touching it), up to 64, the cap of the bots (game.mjs BOT_MAX; the
+// 64 places of the humans are beside them). BOTS=0 — none. A VPS too weak for 4 × 64: BOTS_MIN=32 and a restart
+const BOTS_MIN = Math.max(0, Math.min(64, Math.round(+(process.env.BOTS_MIN ?? 64)) || 0)), BOTS_ENV = String(process.env.BOTS ?? '').trim();
+const BOTS_N = BOTS_ENV === '0' ? 0 : Math.max(BOTS_MIN, Math.min(64, Math.round(+BOTS_ENV) || 0));
 const sessions = new Map();
 const history = ACC && process.env.DAC !== 'off'
   ? createHistory(process.env.DAC_HISTORY === 'off' ? null : process.env.DAC_HISTORY || path.join(path.dirname(ACC_FILE), 'dac-history.json')) : null;

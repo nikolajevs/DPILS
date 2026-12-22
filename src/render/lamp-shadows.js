@@ -69,7 +69,7 @@ function prep(o) {
   o.traverse(m => {
     if (!m.isMesh || m.userData.shPrep === m.material) return;
     m.userData.shPrep = m.material; const mat = Array.isArray(m.material) ? m.material[0] : m.material;
-    m.castShadow = !mat.transparent;
+    m.castShadow = !mat.transparent && !m.userData.noCast;   // noCast: inside the outline of another piece (the seats of a car, src/game/vehicles.js)
     if (mat.userData.noTerr) { let d = worldDepth.get(mat); if (!d) { d = new THREE.MeshDepthMaterial(); d.userData.noTerr = true; worldDepth.set(mat, d); } m.customDepthMaterial = d; }
   });
 }

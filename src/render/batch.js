@@ -117,6 +117,13 @@ function cullRuns(boxes) {
   };
 }
 
+/* The material of a batch: the same material under another number. Some materials of the city draw both batches and
+   meshes of their own (the yards and the details built near the eye). three keeps one program per material: at every
+   change from a batch to a mesh and back it worked the program out anew, a score of times a frame. The twin reads
+   everything from its material (its prototype), so a change of colour or light reaches both, and three keeps the
+   program of each. The version is counted on the material itself, whichever of the two is asked for a new program. */
+const twin = m => Object.create(m, { id: { value: new THREE.Material().id }, version: { get: () => m.version, set: v => { m.version = v; } } });
+
 // before: the objects that were in the scene before the city was built (src/main.js). localStorage 'dpils-nobatch'
 // set to 1 leaves every piece on its own (to compare)
 async function batchStatic(before) {
@@ -162,7 +169,7 @@ async function batchStatic(before) {
     const boxes = ni >= 90000 && o0.frustumCulled && !m.transparent && renderer.extensions.has('WEBGL_multi_draw') ? [] : null;
     // Reserve room in the multi-draw buffers for every run of every instance, even for shared geometries.
     const capacity = boxes ? G.list.reduce((n, o) => n + Math.ceil(o.geometry.index.count / RUN), 0) : G.list.length;
-    const bm = new THREE.BatchedMesh(capacity, nv, ni, m);
+    const bm = new THREE.BatchedMesh(capacity, nv, ni, layered(m) ? m : twin(m));   // (what is painted without depth keeps its number: three sorts by it)
     if (boxes) bm.setCustomSort(cullRuns(boxes));
     bm.name = 'batch ' + (m.name || m.type) + ' ×' + G.list.length;
     bm.renderOrder = o0.renderOrder; bm.castShadow = o0.castShadow; bm.receiveShadow = o0.receiveShadow;
