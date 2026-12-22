@@ -6,6 +6,7 @@ import { STATE } from '../core/state.js';
 import { wallTopSet } from '../buildings/roofs.js';
 import { mkCanvas, toTex } from '../render/textures.js';
 import { COL } from '../world/data.js';
+import { FENCE_TAG, GATE_TAG } from '../world/climb-tags.mjs';
 import { groundSurf } from '../world/ground.js';
 import { terrainH } from '../world/terrain.js';
 import { PIECE, lazyLod, lmSpeck } from './lazy-tiles.js';
@@ -21,8 +22,9 @@ import { GATE, gatePlan } from './fence-gates.mjs';
 // whole fence of a house is in one tile mesh of TILE metres, drawn as far as the far things of the yards (fencesLod,
 // from updateLod in post.js).
 const MAIL = PB(['#384a40', '#844132', '#44515d']);
-const SLOT = hb('#232321'), FENCE_TAG = 8;   // COL tag, also used to skip old runs in tools/fences.mjs
-const GATE_TAG = 9;   // COL tag of the gate leaves and posts: a gravel drive of tools/gardens-page.mjs runs through a gate
+const SLOT = hb('#232321');
+// FENCE_TAG: the COL tag of the runs, also used to skip old runs in tools/fences.mjs; GATE_TAG: of the gate leaves and
+// posts (a gravel drive of tools/gardens-page.mjs runs through a gate) — src/world/climb-tags.mjs, the body climbs both
 const LATCH = hb('#2a2a28'), CONC = hb('#b4b0a7'), ZINC = hb('#8f9595'), CAP = hb('#8f8c86');
 const ENTRY_WIDTH = 2.2;   // between post centres, including the paved threshold
 const BASE = -0.5;         // extend through the depth grid beneath the grass on slopes

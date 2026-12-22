@@ -5,6 +5,7 @@ import { terrainH, walkLift } from '../world/terrain.js';
 import { upLow } from '../world/underpass.js';
 import { rbLow } from '../world/bridge-railway.js';
 import { archWallBlocks } from '../world/rigas-arch-profile.mjs';
+import { CLIMB_TAGS } from '../world/climb-tags.mjs';
 import { parkedAt, parkedPush } from '../landmarks/parking.js';
 import { staticCarPush } from '../world/cars.js';
 import { vehPush } from './veh-col.js';
@@ -67,13 +68,20 @@ function collide(feet, alt = feet) {
 }
 // what stops a body standing at (x, z) with its feet at alt (feet: the ground under it): the top of the tallest wall
 // it touches (absolute), −Infinity when none, Infinity when one has no top (a house the builder does not know, a tree
-// trunk, a car) — the probe of the vault below, by the same rules as collide
+// trunk, a car) — the probe of the vault below, by the same rules as collide. wallFence: every wall it touches is a
+// fence (src/world/climb-tags.mjs), which the vault takes however tall
+let wallFence = false;
 function wallAt(x, z, feet, alt) {
-  let top = -Infinity; const low = upLow(x, z, feet), rlow = rbLow(x, z, feet);
-  COL.near(x, z, 0.45, (id, d, px, pz) => { if (top < Infinity && stops(id, px, pz, alt, low, rlow) && d < 0.45 + COL.s[id * 6 + 4]) top = Math.max(top, wallTop(id)); });   // on the line itself too
+  let top = -Infinity, fence = true; const low = upLow(x, z, feet), rlow = rbLow(x, z, feet);
+  COL.near(x, z, 0.45, (id, d, px, pz) => {   // on the line itself too
+    if (top < Infinity && stops(id, px, pz, alt, low, rlow) && d < 0.45 + COL.s[id * 6 + 4]) { top = Math.max(top, wallTop(id)); if (!CLIMB_TAGS.has(COL.s[id * 6 + 5])) fence = false; }
+  });
+  wallFence = false;
   if (top === Infinity) return top;
   const q = { x, z }; vehPush(q, alt); trunkPush(q, alt);
-  return q.x !== x || q.z !== z ? Infinity : top;
+  if (q.x !== x || q.z !== z) return Infinity;
+  wallFence = fence && top > -Infinity;
+  return top;
 }
 // the ground under the body: the walk's own (sidewalks, steps, decks, ramparts — walkLift, prev the ground it stood on)
 // or the roof of a house that is not above the feet at alt (src/buildings/roofs.js); in a river or a pond its bed
@@ -138,8 +146,13 @@ function climb(dt, wx, wz, run) {
    head), not inside a house it was not in (onto its roof only), and not over a drop deeper than a safe fall (deep
    water is safe). On the way no collisions and no gravity (vaultStep): the body rises at the face, moves across the
    top and settles; the gun is lowered and holds its fire (mp.js, viewmodel.js); the server sees a body rising and
-   moving at a walking pace. A tall wall, a house the builder does not know, a tree, a car stay what they were. */
-const VAULT = { reach: 0.8, max: 1.9, quick: 1.15, beyond: 1.7, cool: 0.3 };
+   moving at a walking pace. A tall wall, a house the builder does not know, a tree, a car stay what they were.
+   A fence (src/world/climb-tags.mjs: the private ones, the works, the schools and the city, the hedges, the grey walls)
+   is climbed however tall, up to VAULT.fence (the tallest of the city is 3 m; the owner, 22.12.2026: the body climbs
+   over every fence): what it holds on to on the way must all be fences, the drop beyond is the one from the hands
+   (it hangs from the top before it lets go), and the higher part of the climb, over VAULT.max, is a slower pull-up
+   (VAULT.pull seconds a metre). */
+const VAULT = { reach: 0.8, max: 1.9, quick: 1.15, beyond: 1.7, cool: 0.3, fence: 3.1, pull: 0.6, hang: 0.72 };
 // can the body stand at (x, z) on g: no wall round it, room for the head
 const standFree = (x, z, g) => wallAt(x, z, g, g) === -Infinity && headroom(x, z, g) >= g + 1.85;
 function vaultTry(dx, dz, inAir) {
@@ -154,18 +167,18 @@ function vaultTry(dx, dz, inAir) {
   }
   if (!sc || headroom(X, Z, alt) < alt + 1.3) return false;
   const in0 = inBuilding(X, Z);
-  let lev = Math.max(alt, gp), far = sc, end = null;   // lev: the height the feet must rise to on the way; far: the last wall met
+  let lev = Math.max(alt, gp), far = sc, end = null, fence = null;   // lev: the height the feet must rise to on the way; far: the last wall met; fence: all it holds on to are fences (null: no wall yet)
   for (let s = sc; s <= sc + VAULT.beyond + 1e-6 && !end; s += 0.1) {
     const x = X + dx * s, z = Z + dz * s, g = groundAt(x, z, g0, top - RISE);   // the highest surface in reach here: a roof, a crate, a platform or the ground beyond
-    if (g > lev) lev = g;
+    if (g > lev) { if (g > lev + STEP) fence = false; lev = g; }   // a top to get onto: no fence
     const w = wallAt(x, z, g0, lev);
     if (w === Infinity) return false;
-    if (w > -Infinity) { lev = w; far = s; if (wallAt(x, z, g0, lev) > -Infinity) return false; }   // over the walls here, and nothing over them
-    if (lev > top + 0.05 || headroom(x, z, lev) < lev + 1.3) return false;   // too tall, or no room to crawl over
+    if (w > -Infinity) { lev = w; far = s; fence = fence !== false && wallFence; if (wallAt(x, z, g0, lev) > -Infinity) return false; }   // over the walls here, and nothing over them
+    if (lev > (fence ? g0 + VAULT.fence : top) + 0.05 || headroom(x, z, lev) < lev + 1.3) return false;   // too tall, or no room to crawl over
     if (s < sc + 0.25 || !standFree(x, z, g)) continue;
     if (inBuilding(x, z) && !in0 && roofLift(x, z, g) < g - 0.01) continue;   // into a house only onto its roof
     const deep = wet(x, z) && WB.surf - g > SWIM.sub;
-    if (lev - g > FALL.safe && !deep) return false;   // over a drop that hurts: no (a jump off is still the jump)
+    if (lev - g - (fence ? VAULT.hang : 0) > FALL.safe && !deep) return false;   // over a drop that hurts: no (a jump off is still the jump)
     end = { s, g };
   }
   if (!end) return false;
@@ -176,7 +189,7 @@ function vaultTry(dx, dz, inAir) {
   }
   const a0 = Math.max(0, sc - 0.1), fm = lev + 0.08, f1 = onto ? end.g : Math.max(end.g, fm - 0.8);
   const quick = !onto && lev - g0 <= VAULT.quick, rise = Math.max(0, fm - alt), across = end.s - a0;
-  const Ta = quick ? 0.06 + 0.2 * rise : 0.12 + 0.3 * rise, Tc = quick ? 0.1 + 0.15 * across : 0.12 + 0.2 * across;
+  const Ta = (quick ? 0.06 + 0.2 * rise : 0.12 + 0.3 * rise) + VAULT.pull * Math.max(0, lev - g0 - VAULT.max), Tc = quick ? 0.1 + 0.15 * across : 0.12 + 0.2 * across;   // over VAULT.max: the pull-up
   const V = { t: 0, T: Ta + Tc, a: Ta / (Ta + Tc), X, Z, dx, dz, a0, D: end.s, f0: alt, fm, f1, g: end.g, quick, c: 0.97, px: X, pz: Z, py: alt,
     out: quick ? Math.max(4, P.vx * dx + P.vz * dz) : onto ? 1 : 2 };   // out: the speed it goes on with
   V.o = Math.min(0.08, V.a);

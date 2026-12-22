@@ -32,10 +32,11 @@ function wallBottomSet(id, y) {
   WB[id] = y;
 }
 const wallBottom = id => id < WB.length ? WB[id] : -Infinity;
-// Absolute vertical bounds for one collision segment. Deck edges have a bottom, supports end below the road.
-function wallSegment(ax, az, bx, bz, radius, top, bottom = -Infinity) {
+// Absolute vertical bounds for one collision segment. Deck edges have a bottom, supports end below the road. tag: its
+// COL tag (a fence the body climbs over: src/world/climb-tags.mjs)
+function wallSegment(ax, az, bx, bz, radius, top, bottom = -Infinity, tag = 0) {
   const id = COL.s.length / 6;
-  COL.add(ax, az, bx, bz, radius, 0);
+  COL.add(ax, az, bx, bz, radius, tag);
   wallTopSet(id, id + 1, top);
   if (bottom !== -Infinity) wallBottomSet(id, bottom);
 }
