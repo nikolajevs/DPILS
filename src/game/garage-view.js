@@ -105,6 +105,10 @@ function tick(t) {
 }
 function setRotation(on) { rotating = on; invalidate(); }
 function turnGarage(delta) { yaw = delta == null ? FRONT : yaw + delta; invalidate(); }
+function zoomGarage(factor) {
+  if (!camera || camera.zoom === factor) return;
+  camera.zoom = factor; camera.updateProjectionMatrix(); invalidate();
+}
 function wire() {
   canvas.addEventListener('pointerdown', e => {
     if (!e.isPrimary || e.button !== 0) return;
@@ -159,4 +163,4 @@ function hideGarage() {
 }
 const garageState = () => ({ renderer: !!renderer, shown: want, loaded: cache.size });   // for the tools
 
-export { showCar, pauseGarage, hideGarage, garageState, setRotation, turnGarage };
+export { showCar, pauseGarage, hideGarage, garageState, setRotation, turnGarage, zoomGarage };

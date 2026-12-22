@@ -4,7 +4,7 @@ import { account, playerKey } from './identity.js';
 import { CARS, ECON, INV, LOADOUT, WEAPONS as WSRV, cleanKit, isCarKey, kitCounts } from '../../server/combat.mjs';
 import { ABOUT, KEY_ORDER, SHORT, itemName, setPic } from './inventory.js';
 import { onPic } from './inv-icons.js';
-import { hideGarage, pauseGarage, showCar, setRotation, turnGarage } from './garage-view.js';
+import { hideGarage, pauseGarage, showCar, setRotation, turnGarage, zoomGarage } from './garage-view.js';
 import { CAR_SPEC } from '../../server/vehicles.mjs';
 import { SET, keyName } from './settings.js';
 import { setLobbyKit } from '../ui/lobby.js';
@@ -61,7 +61,7 @@ const aboutOf = k => (isGunK(k) ? gunLine(+k.slice(1)) : isCarKey(k) ? carOf(k).
 
 let V = null;   // the last view of the server: { name, coins, items, kit, short }
 let tab = 'kit', carSel = null, busy = 0, pendingKit = null, kitTimer = 0, opener = null, armed = null, sayT = 0;
-let garCanvas = null, garSpin = false;
+let garCanvas = null, garSpin = false, garZoom = 1;
 const garPrompt = $('garPrompt');
 
 function say(text, kind = '') {
@@ -80,7 +80,11 @@ async function call(op, extra = {}) {
     if (!r.ok || !j || !j.ok) { say(ERR[j && j.error] || 'Склад не ответил (' + r.status + ').', 'bad'); if (r.status === 501) V = null; return null; }
     return j;
   } catch (e) { say('Нет связи со складом: сервер не отвечает.', 'bad'); return null; }
-  finally { busy--; if (!busy) box.classList.remove('busy'); paint(); }
+  finally {
+    busy--;
+    if (!busy) { box.classList.remove('busy'); $('garConfirm').disabled = false; }
+    paint();
+  }
 }
 
 /* ---------- the kit ---------- */
@@ -254,7 +258,7 @@ const CAR_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 15.5V12
 const topSpeed = Math.max(...CARS.map(c => CAR_SPEC[c.key].maxV));
 const topRpm = Math.max(...CARS.map(c => CAR_SPEC[c.key].red));
 const garIcon = d => '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + d + '"/></svg>';
-const garThumb = i => '<span aria-hidden="true" class="gar-thumb" style="--pos:' + i * 100 / (CARS.length - 1) + '%"></span>';
+const garThumb = i => '<span aria-hidden="true" class="gar-thumb" style="background-image:url(./textures/garage-cars.webp);--pos:' + i * 100 / (CARS.length - 1) + '%"></span>';
 const garTag = k => V.items[k] ? (V.kit.car === k ? 'В комплекте' : 'В гараже') : fmt(price(k)) + ' Ls';
 function paintGarage() {
   if (!carOf(carSel)) carSel = V.kit.car || CARS.find(c => V.items[c.key])?.key || CARS[0].key;
@@ -280,6 +284,11 @@ function paintGarage() {
       <button type="button" data-act="next" aria-label="Следующая машина">${garIcon('m9 6 6 6-6 6')}</button>
       <div class="gar-tools">
         <span>${garIcon('m7 9-4 4 4 4M3 13h18m-4-4 4 4-4 4')}Потяните, чтобы повернуть</span>
+        <div class="gar-zoom">
+          <button type="button" data-act="out" aria-label="Отдалить">${garIcon('M6 12h12')}</button>
+          <output id="garScale">100%</output>
+          <button type="button" data-act="in" aria-label="Приблизить">${garIcon('M6 12h12M12 6v12')}</button>
+        </div>
         <button type="button" data-act="rotate" aria-pressed="${garSpin}" aria-label="Автовращение" title="Автовращение">${garIcon('M5 8C1 10 1 14 5 16s10 2 14 0 4-6 0-8M9 5l-4 3 4 3')}360°</button>
         <button type="button" data-act="reset" title="Вернуть исходный ракурс" aria-label="Вернуть исходный ракурс">${garIcon('M4 10a8 8 0 1 1 1.5 7M4 4v6h6')}</button>
       </div>
@@ -309,10 +318,26 @@ function paintGarage() {
   </div>`;
 }
 
+function centerCar() {
+  const list = body.querySelector('.gar-list');
+  if (!list || !list.clientWidth) return;
+  const selected = list.querySelector('[aria-pressed="true"]');
+  list.scrollLeft = selected.offsetLeft - (list.clientWidth - selected.offsetWidth) / 2;
+}
+window.addEventListener('resize', () => { if (!box.hidden && tab === 'garage') centerCar(); });
+function zoom(factor) {
+  garZoom = Math.min(2, Math.max(1, factor));
+  zoomGarage(garZoom);
+  $('garScale').textContent = Math.round(garZoom * 100) + '%';
+  body.querySelector('[data-act="out"]').disabled = garZoom === 1;
+  body.querySelector('[data-act="in"]').disabled = garZoom === 2;
+}
 function inspect(expanded) {
   const b = body.querySelector('[data-act="expand"]');
   box.classList.toggle('inspecting', expanded);
   if (!b) return;
+  zoom(expanded ? garZoom : 1);
+  if (!expanded) centerCar();
   b.title = expanded ? 'Свернуть осмотр' : 'Развернуть осмотр';
   b.setAttribute('aria-label', b.title);
   b.innerHTML = garIcon(expanded ? 'M4 10h6V4m4 0v6h6M4 14h6v6m4 0v-6h6' : 'M4 10V4h6m4 0h6v6M4 14v6h6m4 0h6v-6');
@@ -357,8 +382,7 @@ function paint() {
     (next && !next.disabled ? next : alternate || body).focus({ preventScroll: true });
   }
   if (tab === 'garage') {
-    const list = body.querySelector('.gar-list'), selected = list.querySelector('[aria-pressed="true"]');
-    list.scrollLeft = selected.offsetLeft - (list.clientWidth - selected.offsetWidth) / 2;
+    centerCar();
     if (box.classList.contains('inspecting')) inspect(true);
     // Closing the modal releases the WebGL context. Only reuse the canvas within one opening.
     if (!garCanvas) {
@@ -370,7 +394,7 @@ function paint() {
     showCar(garCanvas, carSel, st => {
       note.hidden = st === 'ready';
       garCanvas.style.visibility = note.hidden ? '' : 'hidden';
-      for (const b of stage.querySelectorAll('.gar-tools button')) b.disabled = !note.hidden;
+      for (const b of stage.querySelectorAll('.gar-tools > button')) b.disabled = !note.hidden;
       if (st === 'missing' || st === 'nogl') {
         note.innerHTML = garThumb(CARS.indexOf(carOf(carSel))) + '<span>3D-просмотр недоступен</span>';
         stage.classList.add('still');
@@ -431,8 +455,11 @@ async function trade(action, k) {
 function confirmCar(action, k) {
   const selling = action === 'sell', cost = selling ? sellPrice(k) : price(k);
   const label = selling ? 'Продать' : 'Купить';
+  // A queued kit must reach the server before a sale can remove its car.
+  if (kitTimer) { clearTimeout(kitTimer); sendKit(); }
+  $('garConfirm').disabled = !!busy;
   garPrompt.dataset.action = action; garPrompt.dataset.key = k;
-  $('garQuestion').textContent = label + ' ' + carOf(k).name + ' за ' + fmt(cost) + ' Ls?';
+  $('garQuestion').textContent = label + ' «' + carOf(k).name + '» за ' + fmt(cost) + ' Ls?';
   $('garBalance').textContent = (selling && V.kit.car === k ? 'Машина будет убрана из боевого комплекта. ' : '')
     + 'Баланс после сделки — ' + fmt(V.coins + (selling ? cost : -cost)) + ' Ls.';
   $('garConfirm').textContent = label;
@@ -471,16 +498,17 @@ body.addEventListener('click', e => {
   else if (act === 'top') { body.scrollTop = 0; body.querySelector('.sk-gun-main').focus({ preventScroll: true }); }
   else if (act === 'take') addToKit(k);
   else if (act === 'slot' || act === 'att' || act === 'pack' || act === 'return') kitAct(act, el);
-  else if ((act === 'buy' || act === 'sell') && isCarKey(k)) { if (!trading && !busy) confirmCar(act, k); }
+  else if ((act === 'buy' || act === 'sell') && isCarKey(k)) { if (!trading) confirmCar(act, k); }
   else if (act === 'buy' && !trading) trade(buy, k);
   else if (act === 'sell' && !trading) trade(sell, k);
   else if (act === 'tab') switchTab(el.dataset.tab, k);
-  else if (act === 'drive') { e.stopPropagation(); carSel = k; setKit({ ...V.kit, car: V.kit.car === k ? null : k }); say(V.kit.car === k ? carOf(k).name + ' поедет с вами в бой.' : 'Машина осталась в гараже.', 'good'); }
+  else if (act === 'drive' && !trading) { e.stopPropagation(); carSel = k; setKit({ ...V.kit, car: V.kit.car === k ? null : k }); say(V.kit.car === k ? carOf(k).name + ' поедет с вами в бой.' : 'Машина осталась в гараже.', 'good'); }
   else if (act === 'car') selectCar(k);
   else if (act === 'prev' || act === 'next') browse(act === 'prev' ? -1 : 1);
   else if (act === 'expand') { inspect(!box.classList.contains('inspecting')); body.scrollTop = 0; }
   else if (act === 'rotate') rotate(!garSpin);
-  else if (act === 'reset') { rotate(false); turnGarage(); }
+  else if (act === 'reset') { rotate(false); turnGarage(); zoom(1); }
+  else if (act === 'out' || act === 'in') zoom(garZoom + (act === 'out' ? -0.25 : 0.25));
 });
 body.addEventListener('keydown', e => {
   if (tab !== 'garage' || !V || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
