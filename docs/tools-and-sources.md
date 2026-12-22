@@ -8,7 +8,6 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
-| Claude (тред «Довести заборы города до максимума») | `claude/project-thread-ekjs1s` | Заборы и стены города: все OSM-заборы, частный сектор по фото, изгороди и отбойники, укрытие от пуль | `tools/city-fences.js`, `tools/industry-fences.js`, `tools/fence-photos.js`, `src/landmarks/industry.js`, `src/landmarks/works-plan.mjs`, `yards.js`, `src/landmarks/fences.js`, `server/physics.mjs` |
 
 ## Автономный цикл улучшений
 

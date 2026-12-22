@@ -1,4 +1,5 @@
-import { onWorks } from './industry.js';
+import { onWorks } from './works-plan.mjs';
+import { fenceKind } from '../world/fence-shots.mjs';
 import * as THREE from 'three';
 import { GB, polyA } from '../core/geometry.js';
 import { hb, obb, sh, triangulate } from '../core/util.js';
@@ -129,7 +130,6 @@ function fenceMats() {
   const m = (map, alpha) => lmStd({ map, alphaTest: alpha ? 0.45 : 0, side: THREE.DoubleSide, roughness: 0.7, metalness: alpha ? 0.4 : 0 }, 'sch-fence-' + (alpha ? 'a' : 'o'));
   FM = { chain: [m(chain, true), 2.0, 1.0], bars: [m(bars, true), 1.6, 1.0], boards: [m(boards, false), 1.6, 1.0], concrete: [m(conc, false), 2.0, 2.0] };
 }
-function fenceKind(t) { if (/wire|chain|mesh/.test(t)) return 'chain'; if (/wood/.test(t)) return 'boards'; if (/concrete/.test(t)) return 'concrete'; return 'bars'; }
 function fences(G, SD) {
   if (!SD.fences.length) return;
   if (!FM) fenceMats(); const geo = {}; for (const k in FM) geo[k] = { p: [], n: [], t: [], i: [] };

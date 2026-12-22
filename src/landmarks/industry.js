@@ -10,7 +10,7 @@ import { terrainH } from '../world/terrain.js';
 import { LMB } from './core.js';
 import { lmStd } from './index.js';
 import { lazyLod } from './lazy-tiles.js';
-import { COVERED, MASONRY, wallCover, worksGate } from './works-plan.mjs';
+import { COVERED, MASONRY, onWorks, wallCover, worksGate } from './works-plan.mjs';
 
 /* The fences and walls of the industrial grounds, from OpenStreetMap through tools/yards.js --industry
    (tools/industry-fences.js): YARDS.works [kind, height, points, colour, pier, plinth] and YARDS.workGates
@@ -346,16 +346,6 @@ function worksSkipLine(cls, pts) {
   if (!Y?.city?.length) return false;
   if (!COVER) { COVER = new SegGrid(10); for (const [, , p] of (Y.works || []).concat(Y.schoolWorks || [], Y.city)) for (let i = 0; i + 3 < p.length; i += 2) COVER.add(p[i], p[i + 1], p[i + 2], p[i + 3], 0, 0); }
   return wallCover(pts, (x, z) => { let hit = false; COVER.near(x, z, 1, () => { hit = true; }); return hit; }) >= COVERED;
-}
-// is (x, z) on one of the fences W (within 1 m)? schools.js keeps the OSM fences of the school grounds that we draw
-function onWorks(x, z, W) {
-  if (!W) return false;
-  for (const [, , p] of W) for (let i = 0; i + 3 < p.length; i += 2) {
-    const ax = p[i], az = p[i + 1], dx = p[i + 2] - ax, dz = p[i + 3] - az, L2 = dx * dx + dz * dz || 1;
-    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2));
-    if (Math.hypot(ax + dx * t - x, az + dz * t - z) < 1) return true;
-  }
-  return false;
 }
 
 export { WORKS_TAG, lmWorks, onWorks, paintRow, worksLod, worksSkipLine };

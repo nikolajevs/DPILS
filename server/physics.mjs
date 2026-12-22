@@ -1,9 +1,10 @@
 /* The physics of the shots and the grenades, for the server and for the training game in the page: the same rules over
    the functions the caller brings, which house stands at a point (with its height in .top), how high the ground is and,
-   optionally, water(x, z): the surface of a river or a pond at the point, or null on dry land (the grenade plunges in). */
+   optionally, water(x, z): the surface of a river or a pond at the point, or null on dry land (the grenade plunges in),
+   and fences: the fences of the city (src/world/fence-shots.mjs fenceIndex), which the shots and the looks cross. */
 import { NADE, bulletDrop, segToSegment } from './combat.mjs';
 import { pip } from '../src/buildings/warehouses.mjs';
-export function makePhysics(buildingAt, ground, water = null) {
+export function makePhysics(buildingAt, ground, water = null, fences = null) {
   // how far from o along d (unit) a shot flies before the ground, a hill slope or a roof line stops it; len if it does
   // not. The scan steps 0.2 m all the way (the old 1.5 m coarse step jumped clean over a half-metre shed at distance,
   // and a wall the shooter leans on must stop the shot too); 0.2 m is the smallest penetration budget, so no punchable
@@ -17,8 +18,28 @@ export function makePhysics(buildingAt, ground, water = null) {
   // through its outline is measured (walk the contour until buildingAt lets go), and a chord under the budget is punched
   // through: the bullet flies on, its speed cut by (1 − chords/pen). Too thick a chord dies at the entry face; the ground
   // always stops. Returns { dist, spent, walls: [{ at, f }] } — at: the exit face, f: the speed factor left after it.
-  function scan(o, d, len, v, k, pen) {
+  // The fences (fences.hits: every crossing along the arc that does something) are met in their order among the walls:
+  // a shot (mode 1) stops at concrete, brick or stone, punches sheet and boards at their cost of the budget (a fence
+  // costing more than is left stops it, so the shotgun's pellets stop at a sheet fence) and passes the wire; a free
+  // path (mode 0: the blast, the fire, a reach) stops at what stops a bullet only; a look (mode 2, sightPath) at the
+  // opaque ones too (the sheet, the boards). fence: what the shot met last, when a fence ended it ({ mat, nx, nz }).
+  function scan(o, d, len, v, k, pen, mode = 1) {
     const walls = []; let spent = 0, budget = pen || 0;
+    const ev = fences ? fences.hits(o, d, len, v ? t => o[1] + d[1] * t - bulletDrop(t, v, k) : null) : null;
+    let ei = 0, fence = null;
+    // the fences crossed before lim: the distance where one ends the flight, or −1
+    const through = lim => {
+      for (; ev && ei < ev.length && ev[ei].t < lim; ei++) {
+        const e = ev[ei];
+        if (e.stop || (mode === 2 && e.opaque)) { fence = e; return e.t; }
+        if (mode !== 1) continue;
+        if (e.cost >= budget - 1e-6) { fence = e; return e.t; }   // no budget left for it: dies in it
+        spent += e.cost; budget -= e.cost;
+        walls.push({ at: e.t, f: 1 - spent / pen, mat: e.mat });
+      }
+      return -1;
+    };
+    const done = dist => fence && fence.t === dist ? { dist, spent, walls, fence } : { dist, spent, walls };
     const block = t => {
       const x = o[0] + d[0] * t, y = o[1] + d[1] * t - (v ? bulletDrop(t, v, k) : 0), z = o[2] + d[2] * t, gr = ground(x, z, y);
       if (y < gr) return 1;   // the ground itself, a hill slope included
@@ -29,10 +50,11 @@ export function makePhysics(buildingAt, ground, water = null) {
     let prev = 0, t = 0.2;
     while (t < len) {
       const bl = block(t);
-      if (!bl) { prev = t; t += 0.2; continue; }
+      if (!bl) { const f = through(t); if (f >= 0) return done(f); prev = t; t += 0.2; continue; }
       let lo = prev, hi = t;
       for (let i = 0; i < 6; i++) { const m = (lo + hi) / 2; if (block(m)) hi = m; else lo = m; }
-      if (bl === 1 || !budget) return { dist: hi, spent, walls };   // the ground, or no budget: dies at the face
+      { const f = through(hi); if (f >= 0) return done(f); }   // a fence before the face
+      if (bl === 1 || !budget || mode !== 1) return { dist: hi, spent, walls };   // the ground, or no budget: dies at the face
       // the chord: walk the arc through the outline until it lets go (a touching neighbour is one thick wall)
       let exit = -1, gHit = -1;
       for (let s = hi + 0.25; s < len; s += 0.25) {
@@ -53,11 +75,15 @@ export function makePhysics(buildingAt, ground, water = null) {
       spent += chord; budget -= chord;
       walls.push({ at: hi2, f: 1 - spent / pen });
       prev = hi2; t = hi2 + 0.2;   // out of the wall: scan on, the budget carries to the next house
+      while (ev && ei < ev.length && ev[ei].t < hi2) ei++;   // a fence inside the house is the house's
     }
+    { const f = through(len); if (f >= 0) return done(f); }
     return { dist: len, spent, walls };
   }
-  const freePath = (o, d, len, v) => scan(o, d, len, v, 0, 0).dist;
-  const shotPath = (o, d, len, v, k, pen) => scan(o, d, len, v, k || 0, pen || 0);
+  const freePath = (o, d, len, v) => scan(o, d, len, v, 0, 0, 0).dist;
+  const shotPath = (o, d, len, v, k, pen) => scan(o, d, len, v, k || 0, pen || 0, 1);
+  // a look: as freePath, but the sheet and the boards of a fence hide what is behind too (the bots' eyes, the spawns)
+  const sightPath = (o, d, len) => scan(o, d, len, 0, 0, 0, 2).dist;
   // the first edge of the outline r the segment a→b crosses: { t, x, z, nx, nz } (the normal faces the motion), or null
   function ringHit(r, ax, az, bx, bz) {
     const dx = bx - ax, dz = bz - az; let best = null;
@@ -208,5 +234,5 @@ export function makePhysics(buildingAt, ground, water = null) {
   }
   // where a person can stand: no house, not in the river, a pond or a moat (the ground more than two metres under the square)
   const walkable = (x, z) => !buildingAt(x, z) && ground(x, z) > -2;   // a standing body: open canopies and passages are walkable
-  return { freePath, shotPath, stepNade, walkable };
+  return { freePath, shotPath, sightPath, stepNade, walkable };
 }

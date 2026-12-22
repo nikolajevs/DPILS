@@ -237,7 +237,7 @@ export function createBrain(g) {
         if (!inArea(x, z) || !world.walkable(x, z) || !lineFree(p.x, p.z, x, z)) continue;
         const ce = world.ground(x, z) + 1.6, dx = x - tx, dy = ce - te, dz = z - tz, d = Math.hypot(dx, dy, dz);
         if (d < 6) continue;   // not right next to the enemy
-        if (world.freePath([tx, te, tz], [dx / d, dy / d, dz / d], d) < d - 1) return [x, z];
+        if ((world.sightPath || world.freePath)([tx, te, tz], [dx / d, dy / d, dz / d], d) < d - 1) return [x, z];   // hidden: a wall, or a fence of sheet or boards (fence-shots.mjs)
       }
     }
     return null;
@@ -353,7 +353,7 @@ export function createBrain(g) {
     for (const [y, w] of pts) {
       const dx = q.x - p.x, dy = y - p.y, dz = q.z - p.z, d = Math.hypot(dx, dy, dz);
       if (d < 0.5) { e += w; continue; }
-      if (world.freePath(eye, [dx / d, dy / d, dz / d], d) < d - 1) continue;
+      if ((world.sightPath || world.freePath)(eye, [dx / d, dy / d, dz / d], d) < d - 1) continue;   // a wall, or a fence one cannot see through
       if (smoked(cores, p.x, p.y, p.z, q.x, y, q.z)) continue;
       e += w * (F ? Math.exp(-F.depth(eye, [q.x, y, q.z])) : 1);
       if (quick && e >= SEE.keep * 2) break;

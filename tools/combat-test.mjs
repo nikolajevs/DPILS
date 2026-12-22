@@ -17,6 +17,10 @@
       human, a body far from the reported place, a crawling vehicle and the spawn protection.
    2f. The wall chord (shotPath): a thin shed is punched through by the weapon's budget, the speed cut by the chord
       spent; a thick wall stays solid; the budget carries across houses; the kill carries the bullet's own vector.
+   2f'. The fences (src/world/fence-shots.mjs): concrete, brick, a plinth and a pier stop the bullet at the face;
+      profiled sheet, boards and slats are punched at their cost of the budget, the shotgun dies at the sheet; mesh
+      passes; a look (sightPath) stops at the sheet and the boards, not at slats or mesh; a target behind the sheet
+      takes the punched damage, behind a brick wall nothing.
    2g. The grenade bounces about the normal of the outline edge it crossed (a 45° bastion face), not the world axes.
    2h. The blast judges two rays, chest and head: one hidden is half the blow, both hidden is a bunker.
    2i. The drag: v(s) = v0·e^(−k·s), damage as v²/v0², the longer flight time, one formula for server, page and bots.
@@ -39,6 +43,7 @@
 import { BOT_HUBS, BULLET_G, CARGO, DOME_RISE, DRONES, FALL, GL, HIT, HOLY, INV, WEAPONS, NADE, NADE_STEP, NAPALM, RELOAD_MS, RESERVE, SIEGE, SMOKE, SPAWN, TRANSIT_HIT, W_BUS, W_DRONE, W_FALL, W_GL, W_TRAIN, W_TRAM, bulletAt, bulletDir, bulletDrop, dragDist, dragTime, dragVel, fireHeat, fireUnder, napalmCells, rayHit, smokeCore, smokeDepth, zoneDmg } from '../server/combat.mjs';
 import { createGame, MUZZLE } from '../server/game.mjs';
 import { makePhysics } from '../server/physics.mjs';
+import { fenceIndex } from '../src/world/fence-shots.mjs';
 import { makeFoliage } from '../server/foliage.mjs';
 import { MATCH as MATCHC, STORM as STORMC, matchAt, pickFinal, stageCircle, stormField, stormPlan, stormRadii } from '../server/storm.mjs';
 import { dayPhase } from '../server/daycycle.mjs';
@@ -1014,6 +1019,73 @@ console.log('wall chord (shotPath penetration):');
   const kill = A.all('kill').find(m => m.victim === B.handle.player.id);
   ok(kill && kill.bd && kill.zone === 0 && near(Math.hypot(...kill.bd), 1, 0.01), 'the kill carries the bullet vector and the zone for the ragdoll', JSON.stringify(kill && kill.bd));
   g.stop();
+}
+
+/* ---------- 2f'. the fences: concrete and brick stop the bullet, sheet and boards are punched, mesh passes ---------- */
+console.log('fences (fence-shots.mjs in shotPath and sightPath):');
+{
+  // a fence of the city (YARDS.city: [kind, h, points, colour, pier, plinth]) across the shot at z −10, 2 m high, flat ground
+  const decd = a => a;
+  const fenced = (...city) => makePhysics(() => null, () => 0, null, fenceIndex({ YARDS: { city }, lines: [], dec: decd }, () => 0));
+  const run = (kind, h = 2, pier = null, plinth = null) => [kind, h, [-3, -10, 3, -10], '#888888', pier, plinth];
+  const AK = [560, 0.0012, 0.45], SG = [380, 0.01, 0], SV = [820, 0.00013, 1.2];
+  const shot = (P, w, y = 1.2) => P.shotPath([0, y, 0], [0, 0, -1], 160, ...w);
+  const brick = fenced(run('brick')), euro = fenced(run('euro'));
+  let sp = shot(brick, AK);
+  ok(near(sp.dist, 10, 0.01) && !sp.walls.length && sp.fence && sp.fence.mat === 'brick', 'a brick fence stops the rifle at its face', JSON.stringify(sp));
+  ok(near(shot(brick, SV).dist, 10, 0.01), 'and the sniper too: cover, whatever the budget');
+  sp = shot(euro, AK);
+  ok(near(sp.dist, 10, 0.01) && sp.fence && sp.fence.mat === 'conc', 'concrete sections stop it, concrete dust on the page', JSON.stringify(sp));
+  ok(shot(brick, AK, 2.4).dist === 160, 'over the top of the 2 m wall the shot flies on');
+  ok(near(brick.freePath([0, 1.2, 0], [0, 0, -1], 160), 10, 0.01) && near(brick.sightPath([0, 1.2, 0], [0, 0, -1], 160), 10, 0.01), 'the wall stops the free path and the look');
+  const sheet = fenced(run('sheet'));
+  sp = shot(sheet, AK);
+  ok(sp.dist === 160 && sp.walls.length === 1 && near(sp.walls[0].at, 10, 0.01) && near(sp.walls[0].f, 1 - 0.03 / 0.45, 0.001) && sp.walls[0].mat === 'metal', 'the rifle punches the profiled sheet: 0.03 m of its budget', JSON.stringify(sp.walls));
+  sp = shot(sheet, SG);
+  ok(near(sp.dist, 10, 0.01) && sp.fence && sp.fence.mat === 'metal', 'the shotgun pellets (budget 0) stop at the sheet', JSON.stringify(sp));
+  ok(near(sheet.sightPath([0, 1.2, 0], [0, 0, -1], 160), 10, 0.01) && sheet.freePath([0, 1.2, 0], [0, 0, -1], 160) === 160, 'the sheet hides what is behind (sightPath) but stops no free path');
+  const boards = fenced(run('boards'), [...run('boards')].map((v, i) => i === 2 ? [-3, -20, 3, -20] : v));
+  sp = shot(boards, AK);
+  ok(sp.dist === 160 && sp.walls.length === 2 && near(sp.walls[0].f, 1 - 0.06 / 0.45, 0.001) && near(sp.walls[1].f, 1 - 0.12 / 0.45, 0.001), 'two board fences: the budget carries, the factors fall', JSON.stringify(sp.walls));
+  const slats = fenced(run('slats')), mesh = fenced(run('chain'), run('weld'), run('bars'), run('pickets'));
+  sp = shot(slats, AK);
+  ok(sp.dist === 160 && near(sp.walls[0].f, 1 - 0.04 / 0.45, 0.001) && slats.sightPath([0, 1.2, 0], [0, 0, -1], 160) === 160, 'slats: punched, and seen through');
+  sp = shot(mesh, AK);
+  ok(sp.dist === 160 && !sp.walls.length && mesh.sightPath([0, 1.2, 0], [0, 0, -1], 160) === 160, 'mesh, weld, bars and pickets: the bullet and the look pass', JSON.stringify(sp));
+  const plinth = fenced(run('bars', 1.8, null, [0.4, 'brick']));
+  sp = shot(plinth, AK, 0.2);
+  ok(near(sp.dist, 10 - 0.14, 0.01) && sp.fence && sp.fence.mat === 'brick', 'a low shot stops at the face of the brick plinth under the bars', JSON.stringify(sp));
+  ok(shot(plinth, AK, 1.0).dist === 160, 'over the plinth the bars let it pass');
+  const piers = fenced(run('chain', 2, ['brick', '#a05a3c']));   // piers at the bay starts: x −3, 0 (bays of 2.6 m → 2), +3
+  sp = P0 => P0.shotPath([0.05, 1.2, 0], [0, 0, -1], 160, ...AK);
+  const ps = sp(piers);
+  ok(near(ps.dist, 10 - 0.19, 0.02) && ps.fence && ps.fence.mat === 'brick', 'a brick pier in a mesh fence stops the shot at its face', JSON.stringify(ps));
+  ok(piers.shotPath([1.5, 1.2, 0], [0, 0, -1], 160, ...AK).dist === 160, 'between the piers the mesh lets it pass');
+}
+{
+  // the game: the target 20 m off behind the sheet takes the punched damage; behind the brick wall nothing
+  const decd = a => a;
+  const game = kind => {
+    const phys = makePhysics(() => null, () => 0, null, fenceIndex({ YARDS: { city: [[kind, 2.2, [-3, -10, 3, -10], '#888888', null, null]] }, lines: [], dec: decd }, () => 0));
+    let clock = 1e6;
+    const g = createGame({ world: { ...phys, ground: () => 0, buildingAt: () => null, walkable: () => true }, area: { cx: 0, cz: 0 }, now: () => clock, name: 'fence' });
+    const A = seat(g, conn()), B = seat(g, conn());
+    msg(A, { t: 'join', name: 'Стрелок', x: 0, z: 0, yaw: 0 });
+    msg(B, { t: 'join', name: 'Мишень', x: 0, z: -20, yaw: 0 });
+    clock += 3000;
+    msg(A, { t: 'state', x: 0, y: 1.7, z: 0, yaw: 0, pitch: 0 });
+    msg(B, { t: 'state', x: 0, y: 1.7, z: -20, yaw: 0, pitch: 0 });
+    const L = Math.hypot(0.6, 20);
+    msg(A, { t: 'shoot', w: 0, rays: [[0, -0.6 / L, -20 / L]] });
+    const len = A.last('shot').rays[0][3];
+    for (let i = 0; i < 6; i++) { clock += 50; g.stepBullets(); }
+    const h = A.last('hit'); g.stop();
+    return { len, h };
+  };
+  const s = game('sheet'), want = dmgAt(0, 20 - MUZZLE, 0, 1 - 0.03 / 0.45);
+  ok(s.h && s.h.dmg === want && want < dmgAt(0, 20 - MUZZLE), `behind the sheet the target takes the punched damage (${want})`, JSON.stringify(s.h));
+  const b = game('brick');
+  ok(!b.h && near(b.len, 10 * Math.hypot(0.6, 20) / 20 - MUZZLE, 0.06), 'behind the brick wall: no hit, the tracer ends at the wall face', String(b.len));
 }
 
 /* ---------- 2g. the grenade bounces about the crossed edge's normal, not the world axes ---------- */
