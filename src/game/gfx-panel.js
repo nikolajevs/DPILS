@@ -1,5 +1,5 @@
 import { STATE } from '../core/state.js';
-import { check, onBuild, onReset } from './settings.js';
+import { check, onBuild, onReset, showRange } from './settings.js';
 import { KNOBS, QUALITY, gfxState, setGfx } from '../render/lighting.js';
 import { GPU, POST } from '../render/renderer.js';
 import { IGPU, MEM, TOUCH } from '../render/device.js';
@@ -33,8 +33,10 @@ const wish = k => (k === 'fps' ? gfxState().fps : gfxState().wish[k]);
 function slider(label, k, step, show, opt = {}) {
   const row = el('label', 'set-row'), i = el('input'), v = el('b');
   const [lo, hi] = opt.range || KNOBS[k];
-  i.type = 'range'; i.min = lo; i.max = hi; i.step = step; i.value = Math.min(hi, wish(k)); v.textContent = show(+i.value);
-  i.oninput = () => { v.textContent = show(+i.value); if (!opt.onRelease) put(k, +i.value); };
+  i.type = 'range'; i.min = lo; i.max = hi; i.step = step; i.value = Math.min(hi, wish(k)); i.name = k;
+  v.setAttribute('aria-hidden', 'true');
+  showRange(i, v, show);
+  i.oninput = () => { showRange(i, v, show); if (!opt.onRelease) put(k, +i.value); };
   i.onchange = () => put(k, +i.value);
   row.append(el('span', null, label), i, v);
   if (opt.off) syncs.push(s => { const off = opt.off(s); i.disabled = off; row.classList.toggle('off', off); });
@@ -70,64 +72,66 @@ function fill(p) {
   for (const [v, name] of LEVELS) {
     const b = el('button', null, name); b.type = 'button'; b.dataset.v = String(v);
     b.setAttribute('aria-pressed', String(st.level === v));
-    b.onclick = () => { setGfx(v, {}, gfxState().fps); fill(p); };
+    b.onclick = () => { setGfx(v, {}, gfxState().fps); fill(p); p.querySelector('[aria-pressed="true"]').focus({ preventScroll: true }); };
     lv.append(b);
   }
-  const lvRow = el('div', 'set-row swatches'); lvRow.append(el('span', null, 'Уровень'), lv);
+  const lvRow = el('div', 'set-row swatches'); lvRow.append(el('span', null, 'Качество графики'), lv);
   const about = el('p', 'set-hint'), back = el('button', 'btn set-sub-reset', 'Вернуть настройки уровня');
   back.type = 'button'; back.onclick = () => { const s = gfxState(); setGfx(s.level, {}, s.fps); fill(p); };
   const warn = el('p', 'set-hint bad');
   syncs.push(s => {
     const n = Object.keys(s.own).length, name = `«${QUALITY[s.qi].name}»`;
     about.textContent = (s.level === 'auto' ? `Авто для этого устройства (${device(s.auto)}) — ${name}` + (s.prAuto ? `, разрешение ${pxH(s.prAuto)}.` : '.') : `Уровень ${name}.`) +
-      (n ? ` Изменено настроек: ${n}.` : '');
+      (n ? ` Изменено параметров — ${n}.` : '');
     back.hidden = !n;
     warn.hidden = !(TOUCH && (s.qi <= 1 || s.wish.shadow > 0));
   });
-  warn.textContent = 'Тени и уровни «высокая» и «средняя» на телефоне могут не поместиться в память: браузер закроет вкладку. Если игра вылетает, верните «Авто».';
+  warn.textContent = 'Для теней, высокого и среднего качества на телефоне может не хватить памяти. Если игра вылетает, верните «Авто».';
   // the sun's shadows switched on or off: after a reload
   const reload = el('div', 'set-reload'), rText = el('p', 'set-hint bad'), rBtn = el('button', 'btn', 'Перезагрузить страницу');
   rBtn.type = 'button'; rBtn.onclick = () => location.reload();
   reload.append(rText, rBtn);
   syncs.push(s => {
     reload.hidden = !s.reload;
-    rText.textContent = `Тени солнца ${s.wish.shadow > 0 ? 'включатся' : 'выключатся'} после перезагрузки страницы: с ними заново собираются шейдеры всего города.` + (STATE.mp ? ' Текущий бой при этом прервётся.' : '');
+    rText.textContent = `Тени солнца ${s.wish.shadow > 0 ? 'включатся' : 'выключатся'} после перезагрузки страницы.` + (STATE.mp ? ' Текущий бой при этом прервётся.' : '');
   });
   const prMax = Math.max(1, Math.min(KNOBS.pr[1], dpr()));
   const post = POST, glass = POST && !SOFT;
-  p.append(...[
-    group(lvRow), about, back, warn,
-    el('h3', null, 'Картинка'),
+  const top = el('div', 'set-quality'), picture = el('div', 'set-col'), light = el('div', 'set-col');
+  top.append(lvRow, about, back, warn, reload);
+  picture.append(
+    el('h3', null, 'Изображение'),
     group(
       slider('Разрешение', 'pr', 0.05, pxH, { range: [KNOBS.pr[0], prMax], onRelease: true }),
       post && seg('Сглаживание', 'msaa', [[0, 'Нет'], [2, '2×'], [4, '4×']]),
       post && flag('Мягкие тени в углах (AO)', 'ao'),
       post && flag('Свечение и лучи солнца', 'bloom'),
-      seg('Ограничение кадров', 'fps', [[0, 'Нет'], [60, '60'], [30, '30']])),
-    el('p', 'set-hint', 'Разрешение — сколько строк рисует видеокарта (больше плотности экрана не бывает). Ниже — быстрее и меньше греется телефон, но картинка мягче. Ограничение кадров бережёт батарею на экранах 90–144 Гц.'),
+      seg('Лимит FPS', 'fps', [[0, 'Нет'], [60, '60'], [30, '30']])),
+    el('p', 'set-hint', 'Снизьте разрешение, чтобы повысить частоту кадров. Ограничение FPS снижает нагрев и расход батареи.'),
     el('h3', null, 'Дальность'),
     group(
       slider('Дальность видимости', 'far', 100, metres),
       slider('Детали домов', 'det', 10, metres),
-      slider('Деревья моделями', 'tree', 10, metres)),
-    el('p', 'set-hint', 'Дальше дымка закрывает город. Детали — балконы, карнизы, окна в глубине стены; за их границей дом рисуется коробкой. Дальние деревья — плоские картинки.'),
+      slider('Объёмные деревья', 'tree', 10, metres)),
+    el('p', 'set-hint', 'За пределами этих расстояний город скрыт дымкой, дома теряют мелкие детали, а деревья становятся плоскими.'));
+  light.append(...[
     el('h3', null, 'Свет и тени'),
     group(
       seg('Тени солнца', 'shadow', KNOBS.shadow.map(v => [v, v ? String(v) : 'Нет'])),
       slider('Тени от фонарей', 'lampSh', 1, v => (v ? String(v) : 'нет'), { off: s => !(s.wish.shadow > 0) }),
       slider('Фонари на одну точку', 'lamps', 1, v => String(v))),
-    reload,
-    el('p', 'set-hint', 'Тени солнца: размер карты каждого из двух каскадов. Тени от фонарей — у скольких ближайших фонарей своя карта теней (только вместе с тенями солнца). Фонари на точку — сколько ближайших фонарей освещают одно место ночью.'),
+    el('p', 'set-hint', 'Чем выше разрешение теней солнца, тем чётче их края. Тени от ближайших фонарей работают только вместе с ними.'),
     glass || post ? el('h3', null, 'Отражения') : null,
     group(
       post && flag('Отражения в воде (SSR)', 'ssr'),
       glass && flag('Город в отражениях воды и стёкол', 'probes'),
       glass && seg('Зеркальные стёкла', 'mirror', [[0, 'Нет'], [1, 'Средние'], [2, 'Высокие']])),
-    post ? null : el('p', 'set-hint', 'Этот браузер рисует без HDR-постобработки: сглаживания, мягких теней в углах, свечения и отражений в нём нет.'),
-    glass ? el('p', 'set-hint', 'Город в отражениях снимается в первый раз несколько секунд. Зеркальные стёкла отражают улицу в витринах и стеклянных фасадах рядом.') : null,
-    el('h3', null, 'Статус'),
+    post ? null : el('p', 'set-hint', 'В этом браузере недоступны сглаживание, мягкие тени в углах, свечение и отражения.'),
+    glass ? el('p', 'set-hint', 'Первая загрузка отражений города занимает несколько секунд. Зеркальные стёкла отражают улицу в ближайших витринах.') : null,
+    el('h3', null, 'Производительность'),
     group(check('Счётчик производительности (F3)', 'perfHud')),
-    el('p', 'set-hint', 'Строка статуса внизу экрана: кадры/с, draw calls за кадр (сцена, тени, постобработка), среднее время кадра CPU и GPU. GPU замеряется, если браузер поддерживает EXT_disjoint_timer_query_webgl2, иначе «н/д».')].filter(Boolean));   // what this browser cannot draw is left out
+    el('p', 'set-hint', 'Внизу экрана появятся FPS, число вызовов отрисовки и время кадра для процессора и видеокарты.')].filter(Boolean));
+  p.append(top, picture, light);
   sync();
 }
 onBuild(panes => fill(panes.video));
