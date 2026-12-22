@@ -8,6 +8,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
+| Codex | codex/garage-ui-01a29a5b | Экран «Гараж», каталог и осмотр машин | src/game/stash.js, src/game/garage-view.js, src/style.css, index.html, textures/garage-*, vite.config.mjs, docs/game.md |
 
 ## Автономный цикл улучшений
 
