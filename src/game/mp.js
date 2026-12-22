@@ -166,7 +166,7 @@ function wallPath(o, d, len, v, k = 0) {
   const block = t => {
     const x = o[0] + d[0] * t, y = o[1] + d[1] * t - (v ? bulletDrop(t, v, k) : 0), z = o[2] + d[2] * t, g = terrainH(x, z);
     if (y < g) return true;
-    const b = buildingAt(x, z, y); return !!(b && y < g + (b.top || 12));   // the height matters: an open canopy does not muffle sound
+    const b = buildingAt(x, z, y); return !!(b && y < (b.y ?? g + (b.top || 12)));   // the height matters: an open canopy does not muffle sound
   };
   if (block(0)) return 0;
   for (let t = 0.3, step = 0.5; t < len; t += step) {

@@ -346,7 +346,7 @@ export function createGame(opts) {
   // draws both from the 'zone' message (src/game/nades.js); a late joiner gets durMs and what is left in 'hello'.
   // The fire's patch is its cells (napalmCells of combat.mjs: spread over the surface, stopped by the walls), sent as
   // [dx, dy, dz, on, off] from the burst; a cell a smoke puts out gets an earlier off ('fireOut' to the page).
-  const surfaceAt = (x, y, z) => { const g = world.ground(x, z), b = world.buildingAt(x, z, y); return b && y > g + (b.top || 12) - 0.6 ? g + (b.top || 12) : g; };
+  const surfaceAt = (x, y, z) => { const g = world.ground(x, z), b = world.buildingAt(x, z, y), top = b && (b.y ?? g + (b.top || 12)); return b && y > top - 0.6 ? top : g; };
   const cellsMsg = z => z.cells.map(c => [+(c.x - z.x).toFixed(2), +(c.y - z.y).toFixed(2), +(c.z - z.z).toFixed(2), c.on, c.off]);
   const zoneMsg = z => ({ id: z.id, kind: z.kind, x: z.x, y: z.y, z: z.z, r: z.r, durMs: z.dur, by: z.kind === 'fire' ? z.by : undefined, cells: z.cells ? cellsMsg(z) : undefined });
   function layZone(n) {

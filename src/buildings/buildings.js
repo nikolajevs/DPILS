@@ -17,7 +17,7 @@ import { frontOf, frontsDone } from './fronts.js';
 import { addMirrorWall } from '../render/mirror.js';
 import { addHoledCollision, passageHolesOf } from './passages.js';
 import { footprintHoles } from './passage-holes.mjs';
-import { edgeGaps, floorLevel, footprints, pip, solidParts, warehousePlans } from './warehouses.mjs';
+import { CANOPY_SKIP, canopyPlate, edgeGaps, floorLevel, footprints, pip, solidParts, warehousePlans } from './warehouses.mjs';
 import { buildingRecords, housePlans, yardObstacles } from './houses.mjs';
 import { drawHouse, finishInteriors } from './house-draw.js';
 import { drawHall, hallCollision } from './warehouse-draw.js';
@@ -100,7 +100,7 @@ function building(id, late = null) {
     const rings = []; for (let k = 7; k < rec.length; k++) { let r = dec(rec[k]); if (r.length < 6) continue; const A = area2(r); if ((k === 7) !== (A > 0)) r = reversed(r); rings.push(r); }
     if (!rings.length) return;
     const outer = rings[0], bb = bbox(outer), cx = (bb[0] + bb[2]) / 2, cz = (bb[1] + bb[3]) / 2;
-    if (!late && (lmDrops(outer, bb) || fortDrops(outer, bb) || spwDrops(outer, bb) || fuelDrops(outer, bb, style) || ovDrops(outer, bb) || rbDrops(outer, bb))) { lmWarn(id, hallOf(id)); return; }   // drawn by buildLandmarks or buildFortress
+    if (!late && (lmDrops(outer, bb) || fortDrops(outer, bb) || spwDrops(outer, bb) || fuelDrops(outer, bb, style) || ovDrops(outer, bb) || rbDrops(outer, bb))) { lmWarn(id, hallOf(id)); if (style === 12 && !CANOPY_SKIP.has(id)) console.warn(`canopy ${id} is drawn by a landmark: add it to CANOPY_SKIP in warehouses.mjs`); return; }   // drawn by buildLandmarks or buildFortress
     // on a slope a house stands level at the height of its upper side (no more than 2.5 m over its lowest point, the
     // rest goes into the ground), and the foot of its walls reaches down to the ground on the lower side: a plinth
     const hall = hallOf(id), sq = hall && hall.ser ? hall.outer : null;
@@ -119,7 +119,8 @@ function building(id, late = null) {
     let bid, ph, c0 = 0, c1 = 0;
     if (late) { bid = late.bid; ph = passageHolesOf(id, outer); }   // drawn again for its details: its records stand
     else {
-      BLD.push({ ring: sq || outer, bb: sq ? bbox(sq) : bb, kind: style, top: h, base: style === 12 ? Math.max(0, h - 0.25) : 0, holes: footprintHoles(id, rings) }); bid = BLD.length - 1;   // style 12: a canopy on posts, open at the ground
+      BLD.push({ ring: sq || outer, bb: sq ? bbox(sq) : bb, kind: style, top: h, base: 0, holes: footprintHoles(id, rings) }); bid = BLD.length - 1;
+      if (style === 12) Object.assign(BLD[bid], canopyPlate(h, gb));   // a canopy on posts, open at the ground
       { const bq = BLD[bid].bb; for (let i = Math.floor(bq[0] / 60); i <= Math.floor(bq[2] / 60); i++) for (let j = Math.floor(bq[1] / 60); j <= Math.floor(bq[3] / 60); j++) { const k = (i + 2000) * 4096 + j + 2000; let l = BGRID.get(k); if (!l) BGRID.set(k, l = []); l.push(bid); } }
       ph = passageHolesOf(id, outer); c0 = COL.s.length / 6;   // through-passages (проезды): the openings their model cuts in the footprint
       // a hollow warehouse: its walls round a room, open at the gates (warehouses.mjs); a home, at its doors (houses.mjs)

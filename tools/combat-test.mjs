@@ -44,6 +44,7 @@ import { BOT_HUBS, BULLET_G, CARGO, DOME_RISE, DRONES, FALL, GL, HIT, HOLY, INV,
 import { createGame, MUZZLE } from '../server/game.mjs';
 import { makePhysics } from '../server/physics.mjs';
 import { fenceIndex } from '../src/world/fence-shots.mjs';
+import { canopyPlate } from '../src/buildings/warehouses.mjs';
 import { makeFoliage } from '../server/foliage.mjs';
 import { MATCH as MATCHC, STORM as STORMC, matchAt, pickFinal, stageCircle, stormField, stormPlan, stormRadii } from '../server/storm.mjs';
 import { dayPhase } from '../server/daycycle.mjs';
@@ -426,14 +427,19 @@ console.log('bullet drop (gravity, holdover, determinism):');
 }
 {
   // the contour is solid at a height: a canopy on posts is open at the ground (a shot and a walker pass under),
-  // its roof still stops a lofted grenade; a passage cut out of a footprint is walkable and shootable
-  const canopy = (x, z, y = 1) => (Math.abs(x) < 3 && z > -13 && z < -7 && y >= 4.75) ? { top: 5, base: 4.75 } : null;
-  const C = makePhysics(canopy, () => 0);
-  ok(C.freePath([0, 1.7, 0], [0, 0, -1], 160) === 160, 'canopy: a shot at 1.7 m passes under the open roof');
-  ok(C.walkable(0, -10), 'canopy: the ground under it is walkable');
-  const cn = { p: [0, 6, -10], v: [0, -5, 0] }; let ce = null;
-  for (let i = 0; i < 30 && !ce; i++) { C.stepNade(cn, 1 / 30, 18); if (cn.bounce) ce = cn.bounce; }
-  ok(ce && ce.kind === 'roof', 'canopy: a grenade from above lands on the roof', JSON.stringify(ce));
+  // its plate stops what comes at it, at any height of the ground; a passage cut out of a footprint is walkable and shootable
+  for (const g of [0, 20, -3]) {
+    const plate = { ring: [-3, -13, 3, -13, 3, -7, -3, -7], top: 5, ...canopyPlate(5, g) }, at = `canopy, the ground at ${g} m: `;
+    const C = makePhysics((x, z, y = null) => (Math.abs(x) < 3 && z > -13 && z < -7 && y != null && y >= plate.y0 ? plate : null), () => g);
+    ok(C.freePath([0, g + 1.7, 0], [0, 0, -1], 160) === 160, at + 'a shot at 1.7 m passes under the open roof');
+    ok(C.walkable(0, -10) === g > -2, at + 'the ground under it is walkable');
+    ok(near(C.freePath([0, g + 8, -10], [0, -1, 0], 20), 3, 0.02) && near(C.freePath([0, g + 1.7, -10], [0, 1, 0], 20), 3.05, 0.02), at + 'its plate stops a look from above and from below');
+    ok(C.shotPath([0, g + 8, -10], [0, -1, 0], 7, 560, 0.0012, 0.45).walls.length === 1 && C.shotPath([0, g + 8, -10], [0, -1, 0], 7, 430, 0.002, 0.2).dist < 3.1, at + 'a rifle punches the plate, a pistol does not');
+    const toss = (p, v) => { const n = { p, v }; for (let i = 0; i < 60; i++) { C.stepNade(n, 1 / 30, 18); if (n.bounce) return { ...n.bounce, y: n.p[1] - g }; } return null; };
+    const dn = toss([0, g + 6, -10], [0, -5, 0]), up = toss([0, g + 1.7, -10], [0, 14, 0]);
+    ok(dn && dn.kind === 'roof' && near(dn.y, 5.15, 0.06), at + 'a grenade from above lands on the roof', JSON.stringify(dn));
+    ok(up && up.kind === 'wall' && up.y < 4.75 && up.y > 4, at + 'a grenade from below knocks on it and falls back', JSON.stringify(up));
+  }
   const passage = (x, z, y = 1) => (Math.abs(x) < 3 && z > -13 && z < -7 && Math.abs(x) >= 1) ? { top: 12 } : null;
   const P = makePhysics(passage, () => 0);
   ok(P.freePath([0, 1.7, 0], [0, 0, -1], 160) === 160, 'passage: a shot down the hole passes');
