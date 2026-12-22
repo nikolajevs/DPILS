@@ -9,7 +9,7 @@ async function frontGardens(check) {
   const { CITY: C } = window;
   const { SegGrid } = await import('/src/core/geometry.js');
   const { area2, bbox, dec, pip } = await import('/src/core/util.js');
-  const { COL, LINES, buildingAt, inBuilding, onRoad, wetTree } = await import('/src/world/data.js');
+  const { AREAS, COL, LINES, buildingAt, inBuilding, onRoad, wetTree } = await import('/src/world/data.js');
   const { streetTags } = await import('/src/world/street-tags.js');
   const { walkH } = await import('/src/world/walkgrid.js');
   const { terrainH } = await import('/src/world/terrain.js');
@@ -40,6 +40,13 @@ async function frontGardens(check) {
   const grounds = [...window.PARKS.parks.map(p => p[2]), ...window.SCHOOLS.schools.flatMap(s => s[2])];
   const bounds = grounds.map(bbox);
   const outside = (x, z) => !bounds.some(([x0, z0, x1, z1], i) => x >= x0 && x <= x1 && z >= z0 && z <= z1 && pip(x, z, grounds[i]));
+  // No front garden for a house on land nobody lives on, where tools/gardens-page.mjs plans no yard either: water, parks,
+  // cemeteries, industry, pitches, squares and playgrounds of the ground (its NOGO), and the grounds of OpenStreetMap
+  // that are nobody's home (a works, a shop, a hospital, a church…: tools/private-grounds.json of tools/city-fences.js).
+  const NOGO = new Set([0, 4, 5, 9, 10, 12, 13]);
+  const homeless = [...AREAS.filter(a => NOGO.has(a.cls)).map(a => a.rings[0]), ...(await (await fetch('/tools/private-grounds.json')).json()).map(g => g[1])]
+    .map(r => ({ r, bb: bbox(r) }));
+  const nobodys = (x, z) => homeless.some(({ r, bb }) => x >= bb[0] && x <= bb[2] && z >= bb[1] && z <= bb[3] && pip(x, z, r));
   const gap = 4.8, road = streets.s;
   for (const [id, rec] of C.b.entries()) {
     // Unnamed pitched houses, not apartment blocks, sheds or shops.
@@ -47,7 +54,7 @@ async function frontGardens(check) {
     const r = dec(rec[7]), area = Math.abs(area2(r));
     if (area < 45 || area > 210) continue;
     const [x0, z0, x1, z1] = bbox(r), x = (x0 + x1) / 2, z = (z0 + z1) / 2;
-    if (fortIn(x, z) || !outside(x, z)) continue;
+    if (fortIn(x, z) || !outside(x, z) || nobodys(x, z)) continue;
     let k = -1, dist = 28;
     streets.near(x, z, dist, (i, d) => { if (d < dist) { k = i * 6; dist = d; } });
     if (k < 0) continue;
@@ -94,7 +101,9 @@ async function frontGardens(check) {
     }
     return best;
   }
-  // own: the outline of a house on the street line, whose fence runs up to its wall.
+  // own: the outline of a house on the street line, whose fence runs up to its wall. The fences of the city
+  // (yards.js city, works, schoolWorks) stand in the way as walls do: where OpenStreetMap has a fence, the garden
+  // gives way to it (tools/city-fences.js does not look at fences.js, so the two need no second round).
   function clear(x, z, nx, nz, parent = null, own = null) {
     if (!clearGround(x, z) || garageAhead(x, z, nx, nz, 8)) return false;
     if (parent && (garageAhead(x, z, nz, -nx, 5) || garageAhead(x, z, -nz, nx, 5))) return false;

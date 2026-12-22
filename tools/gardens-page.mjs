@@ -53,10 +53,13 @@ export async function planYards({ box = null } = {}) {
   const boxDist = (x, z, bb) => Math.hypot(Math.max(bb[0] - x, 0, x - bb[2]), Math.max(bb[1] - z, 0, z - bb[3]));
 
   // ---- land that is nobody's yard: water, parks, cemeteries, industry, pitches, squares, playgrounds, the grounds of
-  // the parks and the schools and the yards of the blocks (each drawn by its own module)
+  // the parks and the schools and the yards of the blocks (each drawn by its own module), and the grounds of
+  // OpenStreetMap that are nobody's home with a house in them (a works, a shop, a hospital, a church…:
+  // tools/private-grounds.json of tools/city-fences.js)
   const NOGO = new Set([0, 4, 5, 9, 10, 12, 13]), agrid = new Map(), AC = 100;
+  const homeless = (await (await fetch('/tools/private-grounds.json')).json()).map(g => g[1]);
   const lands = [...AREAS.filter(a => NOGO.has(a.cls)).map(a => ({ r: a.rings[0], bb: a.bb })),
-    ...[...window.PARKS.parks.map(p => p[2]), ...window.SCHOOLS.schools.flatMap(s => s[2]), ...window.YARDS.areas.map(a => a[2])].map(r => ({ r, bb: bbox(r) }))];
+    ...[...window.PARKS.parks.map(p => p[2]), ...window.SCHOOLS.schools.flatMap(s => s[2]), ...window.YARDS.areas.map(a => a[2]), ...homeless].map(r => ({ r, bb: bbox(r) }))];
   for (const a of lands) for (let i = Math.floor(a.bb[0] / AC); i <= Math.floor(a.bb[2] / AC); i++) for (let j = Math.floor(a.bb[1] / AC); j <= Math.floor(a.bb[3] / AC); j++) {
     const k = gk(i, j); let l = agrid.get(k); if (!l) agrid.set(k, l = []); l.push(a);
   }
@@ -82,7 +85,15 @@ export async function planYards({ box = null } = {}) {
     const { tx, tz, a, b, mid, wicket } = gatePlan(g), at = s => [g[1] + tx * s, g[2] + tz * s];
     return { ends: [[g[1], g[2]], [g[3], g[4]]], mid: at(mid), half: (b - a) / 2, ways: [at(mid), ...(wicket === null ? [] : [at(wicket)])] };
   });
-  const onRing = (x, z, r) => { for (let i = 0; i < r.length; i += 2) if (Math.abs(r[i] - x) < 0.03 && Math.abs(r[i + 1] - z) < 0.03) return true; return false; };
+  // a point on the outline (a corner, or a cut in a wall: the walls of a hollow house end at its doors and windows)
+  const onRing = (x, z, r) => {
+    for (let i = 0, n = r.length; i < n; i += 2) {
+      const ax = r[i], az = r[i + 1], bx = r[(i + 2) % n], bz = r[(i + 3) % n], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1e-9;
+      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2));
+      if (Math.hypot(ax + dx * t - x, az + dz * t - z) < 0.03) return true;
+    }
+    return false;
+  };
   // the nearest collision (a wall, a fence, a pole) from (x, z), less its radius; skip: the walls of one ring;
   // gates: a drive runs through a gate, shut or open
   function colDist(x, z, r, skip = null, gates = false) {
