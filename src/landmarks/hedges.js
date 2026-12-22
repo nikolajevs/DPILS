@@ -25,7 +25,8 @@ import { lazyLod } from './lazy-tiles.js';
    green of the kind, darker down to the foot, patches along the line. The shader lifts every vertex by the ground
    under it (src/world/terrain.js): the hedge follows the slope.
    The body meets both faces and the ends up to the top and vaults a hedge up to 1.9 m (src/game/player.js); a car is
-   stopped by it. Bullets pass (leaves stop none): the bots see through it by the optical depth of server/foliage.mjs
+   stopped by it. Bullets pass (leaves stop none), a grenade is caught by the leaves (src/world/fence-shots.mjs nade):
+   the bots see through it by the optical depth of server/foliage.mjs
    and walk round it (src/buildings/houses.mjs yardObstacles). Tiles of TILE metres, built near the eye only
    (src/landmarks/lazy-tiles.js, hedgesLod from updateLod in src/render/post.js); the walk is set up at the load. */
 const TILE = 400, STEP = 0.3, TEXM = 0.8;   // metres: a tile, between the rings, one repeat of the leaf texture

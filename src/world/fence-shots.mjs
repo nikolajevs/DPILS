@@ -16,7 +16,12 @@
    bullet flies on slower; wire, welded mesh, bars, pickets, rails and the hedges let it pass. The eye: what stops a
    bullet and the close sheet and boards hide what is behind; slats, pickets, bars and wire are seen through.
    The heights are those drawn, over the ground at the crossing: the infill from its foot to its top, a plinth under
-   it, a pier a little higher than the infill. */
+   it, a pier a little higher than the infill.
+   A grenade (nade below, server/physics.mjs subStep: the server, the page's copy, the aim arc, the bots' throws) meets
+   every fence, the wire, the bars, the pickets and the rails too, the fences of the dog parks (src/landmarks/parks.js)
+   and the hedges of the city (YARDS.hedges, src/landmarks/hedges.js): a solid one throws it back as a wall does, a
+   wire mesh gives (a weak spring, the slide along it caught), the leaves of a hedge catch it. It flies over a fence
+   lower than its arc, lies on the top of a wall, a pier or a hedge and is tipped off the thin edge of the infill. */
 import { finish } from '../landmarks/fence-finish.mjs';
 import { GATE, gatePlan } from '../landmarks/fence-gates.mjs';
 import { gfWallSkip } from '../landmarks/griva-outline.mjs';
@@ -33,6 +38,12 @@ const INFILL = {
   sheet: { cost: 0.03, opaque: true, mat: 'metal' }, boards: { cost: 0.06, opaque: true, mat: 'wood' }, slats: { cost: 0.04, opaque: false, mat: 'wood' }
 };
 const masonryMat = m => m === 'brick' ? 'brick' : 'conc';   // a pier or a plinth of brick, blocks, stone, render or concrete
+/* How a fence of a kind takes a grenade: m the sound of the touch on the page (src/game/sfx.js nadeBounce), g how it
+   gives (server/physics.mjs FENCE_TOUCH): 0 solid, 1 a wire mesh, 2 the leaves of a hedge. */
+const NADE_MAT = { panel: 'conc', slab: 'conc', euro: 'conc', concrete: 'conc', plaster: 'conc', block: 'conc', stone: 'conc', brick: 'brick',
+  sheet: 'metal', bars: 'metal', weld: 'metal', rail: 'metal', boards: 'wood', pickets: 'wood', slats: 'wood', mesh: 'mesh', chain: 'mesh', hedge: 'hedge' };
+const nadeOf = kind => { const m = NADE_MAT[kind] || 'metal'; return { g: m === 'mesh' ? 1 : m === 'hedge' ? 2 : 0, m }; };
+const THIN = 0.02;   // m: the half thickness a grenade meets in an infill drawn as a plane (the sheet, the mesh, the boards)
 
 // the kind src/landmarks/school-grounds.js draws an OSM fence of the parks, the schools and the yards as
 function fenceKind(t) { if (/wire|chain|mesh/.test(t)) return 'chain'; if (/wood/.test(t)) return 'boards'; if (/concrete/.test(t)) return 'concrete'; return 'bars'; }
@@ -65,24 +76,26 @@ function greyWalls(L, Y, dec) {
 }
 
 /* The index: lines { x1, z1, x2, z2, L, tx, tz, foot, top, inf (INFILL entry or null), th (its half thickness),
-   plinth: [top, mat, half thickness] or null } and piers { x, z, r, top, mat }, kept in cells of CELL metres. A thick
-   one (a wall, a plinth) is met at its face, not at its middle line. data: { FENCES, YARDS, PARKS, SCHOOLS, lines (the
-   citydata.js lines), dec }; ground(x, z, y): the ground under a crossing (the same the caller's bullets fly over). */
+   plinth: [top, mat, half thickness] or null, shot (it does something to a bullet), g, gm (nadeOf: how it takes a
+   grenade) } and piers { x, z, r, top, mat }, kept in cells of CELL metres (a line in every cell its thickness reaches).
+   A thick one (a wall, a plinth) is met at its face, not at its middle line. data: { FENCES, YARDS, PARKS, SCHOOLS,
+   lines (the citydata.js lines), dec }; ground(x, z, y): the ground under a crossing (the same the caller's bullets
+   and grenades fly over). */
 function fenceIndex(data, ground) {
   const { FENCES, YARDS: Y, PARKS, SCHOOLS, lines: CL, dec } = data;
   const lines = [], piers = [], cells = new Map();
   const cellKey = (i, j) => (i + 4096) * 8192 + (j + 4096);
-  const put = (x0, z0, x1, z1, id) => {
-    const i0 = Math.floor(Math.min(x0, x1) / CELL), i1 = Math.floor(Math.max(x0, x1) / CELL), j0 = Math.floor(Math.min(z0, z1) / CELL), j1 = Math.floor(Math.max(z0, z1) / CELL);
+  const put = (x0, z0, x1, z1, id, pad = 0) => {
+    const i0 = Math.floor((Math.min(x0, x1) - pad) / CELL), i1 = Math.floor((Math.max(x0, x1) + pad) / CELL), j0 = Math.floor((Math.min(z0, z1) - pad) / CELL), j1 = Math.floor((Math.max(z0, z1) + pad) / CELL);
     for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const k = cellKey(i, j); let c = cells.get(k); if (!c) cells.set(k, c = []); c.push(id); }
   };
   // a line of infill from (ax, az) to (bx, bz): what it is (inf), from foot to top over the ground, th its half
-  // thickness, a plinth under it ([top, mat, half thickness])
-  const line = (ax, az, bx, bz, inf, foot, top, plinth = null, th = 0) => {
-    if (!inf && !plinth) return;
+  // thickness, a plinth under it ([top, mat, half thickness]); kind: what it is to a grenade (NADE_MAT)
+  const line = (ax, az, bx, bz, inf, foot, top, plinth = null, th = 0, kind = null) => {
     const L = Math.hypot(bx - ax, bz - az); if (L < 0.02) return;
-    lines.push({ x1: ax, z1: az, x2: bx, z2: bz, L, tx: (bx - ax) / L, tz: (bz - az) / L, foot, top, inf, plinth, th });
-    put(ax, az, bx, bz, lines.length - 1);
+    const nd = nadeOf(kind);
+    lines.push({ x1: ax, z1: az, x2: bx, z2: bz, L, tx: (bx - ax) / L, tz: (bz - az) / L, foot, top, inf: inf || null, plinth, th, shot: !!(inf || plinth), g: nd.g, gm: nd.m });
+    put(ax, az, bx, bz, lines.length - 1, Math.max(th, plinth ? plinth[2] : 0));
   };
   const pier = (x, z, r, top, mat) => { piers.push({ x, z, r, top, mat }); put(x - r, z - r, x + r, z + r, -piers.length); };
 
@@ -105,11 +118,11 @@ function fenceIndex(data, ground) {
     if (side === GATE) {
       const { posts, leaves } = gatePlan(g), leaf = INFILL[K.f.leaf[0]] || null;
       if (P) for (const [x, z] of posts) pier(x, z, P.r, P.top, P.mat);
-      for (const [hx, hz, ex, ez] of leaves) line(hx, hz, ex, ez, leaf, 0.1, K.f.h + 0.04);
+      for (const [hx, hz, ex, ez] of leaves) line(hx, hz, ex, ez, leaf, 0.1, K.f.h + 0.04, null, 0, K.f.leaf[0]);
       continue;
     }
     const length = Math.hypot(bx - ax, bz - az), ox = length ? (bz - az) / length * K.o : 0, oz = length ? -(bx - ax) / length * K.o : 0;
-    line(ax + ox, az + oz, bx + ox, bz + oz, K.inf, K.foot, K.f.h, K.plinth);
+    line(ax + ox, az + oz, bx + ox, bz + oz, K.inf, K.foot, K.f.h, K.plinth, 0, K.f.kind);
     if (!P) continue;
     const count = Math.max(1, Math.round(length / 2.5));
     for (let i = side === 1 ? 1 : 0; i <= count; i++) if (i === 0 || i === count || K.f.every) pier(ax + (bx - ax) * i / count, az + (bz - az) * i / count, P.r, P.top, P.mat);
@@ -123,7 +136,7 @@ function fenceIndex(data, ground) {
     const foot = plinth ? plinth[0] : MASONRY.has(kind) || kind === 'rail' ? -0.5 : /^(sheet|boards|slats)$/.test(kind) ? 0.05 : 0.08;
     for (let i = 0; i + 3 < p.length; i += 2) {
       const ax = p[i], az = p[i + 1], bx = p[i + 2], bz = p[i + 3], len = Math.hypot(bx - ax, bz - az); if (len < 0.05) continue;
-      line(ax, az, bx, bz, inf, foot, h, plinth);
+      line(ax, az, bx, bz, inf, foot, h, plinth, 0, kind);
       if (!pr) continue;
       const n = Math.max(1, Math.round(len / (SPAN[kind] || 2.5))), M = masonryMat(pr[0]);
       for (let j = 0; j < n; j++) pier(ax + (bx - ax) * j / n, az + (bz - az) * j / n, 0.19, h + 0.12, M);
@@ -135,27 +148,33 @@ function fenceIndex(data, ground) {
     const { posts, pr: r, leaf } = worksGate(g), city = !!kind;
     if (city ? pr || MASONRY.has(kind) : !colour)   // the piers of the city's masonry, the concrete piers of the works; a school's are steel posts
       for (const [x, z] of posts) pier(x, z, r, city ? fh + 0.12 : 2.3, city ? masonryMat(pr ? pr[0] : kind) : 'conc');
-    if (leaf && city && !MASONRY.has(kind)) line(...leaf, INFILL[kind === 'chain' ? 'mesh' : kind] || null, 0.12, Math.min(fh, 2.2));
+    if (leaf && city && !MASONRY.has(kind)) line(...leaf, INFILL[kind === 'chain' ? 'mesh' : kind] || null, 0.12, Math.min(fh, 2.2), null, 0, kind);
   }
 
   // the OSM fences school-grounds.js draws (the parks but their hedges and walls, the schools, the yards), as it does:
-  // not those the school grounds' fences of yards.js already are; the low walls of the parks (0.6 m of stone)
+  // not those the school grounds' fences of yards.js already are; the fences of the dog parks (parks.js: wire, 1.2 m);
+  // the low walls of the parks (0.6 m of stone)
   const grounds = [...(PARKS?.fences || []).filter(f => f[0] !== 'hedge' && f[0] !== 'wall'), ...(SCHOOLS?.fences || []), ...(Y?.fences || [])];
   for (const [type, hTag, p] of grounds) {
     const k2 = (p.length >> 2) << 1; if (onWorks(p[k2], p[k2 + 1], Y?.schoolWorks)) continue;
-    const kind = fenceKind(type), inf = INFILL[kind]; if (!inf) continue;
-    for (let i = 0; i + 3 < p.length; i += 2) line(p[i], p[i + 1], p[i + 2], p[i + 3], inf, 0, hTag || GROUND_H[kind]);
+    const kind = fenceKind(type);
+    for (let i = 0; i + 3 < p.length; i += 2) line(p[i], p[i + 1], p[i + 2], p[i + 3], INFILL[kind], 0, hTag || GROUND_H[kind], null, 0, kind);
   }
+  for (const [, kind, p] of PARKS?.areas || []) if (kind === 'dog_park') for (let i = 0; i + 3 < p.length; i += 2) line(p[i], p[i + 1], p[i + 2], p[i + 3], null, 0, 1.2, null, 0, 'chain');
   for (const [kind, , p] of PARKS?.fences || []) {
     if (kind !== 'wall') continue;
     for (let i = 0; i + 3 < p.length; i += 2) {
       const ax = p[i], az = p[i + 1], bx = p[i + 2], bz = p[i + 3], L = Math.hypot(bx - ax, bz - az); if (L < 0.05) continue;
       const ux = (bx - ax) / L * 0.15, uz = (bz - az) / L * 0.15;   // parks.js lowWall: 0.15 m past each end
-      line(ax - ux, az - uz, bx + ux, bz + uz, INFILL.stone, 0, 0.6, null, 0.2);
+      line(ax - ux, az - uz, bx + ux, bz + uz, INFILL.stone, 0, 0.6, null, 0.2, 'stone');
     }
   }
   // the grey walls of OSM: 2 m
-  for (const pts of greyWalls(CL, Y, dec)) for (let i = 0; i + 3 < pts.length; i += 2) line(pts[i], pts[i + 1], pts[i + 2], pts[i + 3], INFILL.stone, 0, 2, null, 0.2);
+  for (const pts of greyWalls(CL, Y, dec)) for (let i = 0; i + 3 < pts.length; i += 2) line(pts[i], pts[i + 1], pts[i + 2], pts[i + 3], INFILL.stone, 0, 2, null, 0.2, 'stone');
+  // the hedges (grenades only: a bullet and a look pass the leaves): the middle line, its half width, its height as
+  // drawn (src/landmarks/hedges.js: the leaves round it, a grown hedge's top rising and falling about it), so a grenade
+  // that comes down on it lies in the top of the leaves
+  for (const [, h, p, w] of Y?.hedges || []) for (let i = 0; i + 3 < p.length; i += 2) line(p[i], p[i + 1], p[i + 2], p[i + 3], null, 0, h, null, w / 2, 'hedge');
 
   const seen = new Uint32Array(lines.length + piers.length + 1); let stamp = 0;
   /* Every crossing of the path from o along d (unit, 3D) to len that does something, sorted by t (metres along d):
@@ -177,7 +196,8 @@ function fenceIndex(data, ground) {
     };
     const test = id => {
       if (id >= 0) {   // a line: where the path crosses it
-        const e = lines[id], den = dx * e.tz - dz * e.tx; if (Math.abs(den) < 1e-9) return;
+        const e = lines[id]; if (!e.shot) return;   // the wire, the bars, the hedge: nothing to a bullet
+        const den = dx * e.tz - dz * e.tx; if (Math.abs(den) < 1e-9) return;
         const wx = e.x1 - ox, wz = e.z1 - oz, t = (wx * e.tz - wz * e.tx) / den, s = (wx * dz - wz * dx) / den;
         if (t < 0 || t > len || s < 0 || s > e.L) return;
         let nx = e.tz, nz = -e.tx; if (nx * dx + nz * dz > 0) { nx = -nx; nz = -nz; }
@@ -205,7 +225,94 @@ function fenceIndex(data, ground) {
     }
     return out.sort((a, b) => a.t - b.t);
   }
-  return { hits, lines: lines.length, piers: piers.length };
+
+  /* The first fence a grenade (a ball of radius r) meets on a sub-step from (x0, y0, z0) to (x1, y1, z1):
+     { t (the share of the step), x, y, z (its centre at the touch), nx, ny, nz (out of the fence), g, mat, top (it lies
+     on the top) } or null. A line is a slab of its half thickness (an infill drawn as a plane: THIN), a pier a column,
+     from under the ground to the top over the ground at the touch: the step meets a face (the normal across it, round
+     the ends), the top edge in passing (tilted up by how far over the edge the ball goes) or, coming down onto it, the
+     top — a wall, a plinth, a pier or a hedge holds it (up), the thin edge of an infill tips it off to the side it came
+     down on (45°). A step that starts inside one (a throw from against it, a top rising with the slope) is set out by
+     the nearer of the side and the top. */
+  function nade(x0, y0, z0, x1, y1, z1, r = 0.1) {
+    const dx = x1 - x0, dy = y1 - y0, dz = z1 - z0;
+    let best = null;
+    // one slab: from (ax, az) along (tx, tz) for L (0: a column), th its half thickness, top its height over the
+    // ground; thick: what comes down on it lies there
+    const slab = (ax, az, tx, tz, L, th, top, thick, g, mat) => {
+      const W = th + r, wx = x0 - ax, wz = z0 - az;
+      const q0 = wx * tz - wz * tx, dq = dx * tz - dz * tx;
+      if ((q0 > W && q0 + dq > W) || (q0 < -W && q0 + dq < -W)) return;   // the step stays to one side
+      const s0 = wx * tx + wz * tz, ds = dx * tx + dz * tz;
+      if ((s0 < -W && s0 + ds < -W) || (s0 > L + W && s0 + ds > L + W)) return;   // or past an end
+      // the centre's offset across from the nearest point of the middle line at t of the step (ox, oz; od long)
+      let ox = 0, oz = 0, od = 0;
+      const off = t => { const s = s0 + ds * t, q = q0 + dq * t, e = s < 0 ? s : s > L ? s - L : 0; ox = e * tx + q * tz; oz = e * tz - q * tx; return (od = Math.hypot(ox, oz)); };
+      let t, y, yt, onTop = false, out = false;
+      if (off(0) < W) {   // the start is within the band
+        yt = ground(x0, z0, y0) + top;
+        if (y0 >= yt + r - 0.02) {   // over the top: comes down onto it within the step, or not at all
+          if (y1 >= yt + r) return;
+          t = dy < 0 ? Math.min(1, Math.max(0, (y0 - yt - r) / -dy)) : 0;
+          if (off(t) >= W) return;   // out of the band before it came down
+          onTop = true;
+        } else if (yt + r - y0 < W - od) { t = 0; onTop = true; }   // inside, nearer the top: up onto it
+        else { t = 0; out = true; }   // inside: out by the side
+      } else {   // the entry into the band: a long face, else the round of an end
+        let te = 2;
+        if (q0 > W && dq < 0) { const u = (W - q0) / dq, s = s0 + ds * u; if (u <= 1 && s >= 0 && s <= L) te = u; }
+        else if (q0 < -W && dq > 0) { const u = (-W - q0) / dq, s = s0 + ds * u; if (u <= 1 && s >= 0 && s <= L) te = u; }
+        const a = ds * ds + dq * dq;
+        if (te > 1 && a > 1e-12) for (let k = 0; k < (L > 0 ? 2 : 1); k++) {
+          const cs = s0 - (k ? L : 0), b = cs * ds + q0 * dq, c = cs * cs + q0 * q0 - W * W, disc = b * b - a * c;
+          if (c <= 0 || disc < 0) continue;
+          const u = (-b - Math.sqrt(disc)) / a; if (u >= 0 && u <= 1 && u < te) te = u;
+        }
+        if (te > 1) return;
+        off(te); const ye = y0 + dy * te; yt = ground(x0 + dx * te, z0 + dz * te, ye) + top;
+        if (ye < yt + r) t = te;   // a face, or the top edge in passing
+        else {   // over it as it comes in: comes down onto the top later in the step, or not at all
+          if (y1 >= yt + r) return;
+          t = (y0 - yt - r) / -dy; if (t > 1 || off(t) >= W) return;
+          onTop = true;
+        }
+      }
+      if (best && t >= best.t) return;
+      // the way out across: from the middle line to the centre (straight back along the step on the line itself)
+      let ux, uz;
+      if (od > 1e-6) { ux = ox / od; uz = oz / od; }
+      else { const l = Math.hypot(dx, dz); if (l > 1e-9) { ux = -dx / l; uz = -dz / l; } else { ux = tz; uz = -tx; } }
+      let x = x0 + dx * t, z = z0 + dz * t, nx, ny, nz;
+      y = y0 + dy * t;
+      if (onTop) {
+        y = yt + r;
+        if (!thick) { nx = ux * Math.SQRT1_2; ny = Math.SQRT1_2; nz = uz * Math.SQRT1_2; }   // the thin edge of an infill: off to the side
+        else if (od <= th) { nx = 0; ny = 1; nz = 0; }   // on the top
+        else { const k = Math.min(r, od - th), v = Math.sqrt(r * r - k * k); nx = ux * k / r; ny = v / r; nz = uz * k / r; }   // over its rounded edge
+      } else if (out) {   // set out to the face
+        x = x0 - ox + ux * W; z = z0 - oz + uz * W; nx = ux; ny = 0; nz = uz;
+      } else if (y > yt) {   // the top edge in passing: tilted up by how far over it
+        const k = y - yt, l = Math.hypot(r, k); nx = ux * r / l; ny = k / l; nz = uz * r / l;
+      } else { nx = ux; ny = 0; nz = uz; }   // the face
+      best = { t, x: x + nx * 0.002, y: y + ny * 0.002, z: z + nz * 0.002, nx, ny, nz, g, mat, top: onTop && ny > 0.7 };
+    };
+    if (++stamp >= 0xffffffff) { seen.fill(0); stamp = 1; }
+    const i0 = Math.floor((Math.min(x0, x1) - r) / CELL), i1 = Math.floor((Math.max(x0, x1) + r) / CELL);
+    const j0 = Math.floor((Math.min(z0, z1) - r) / CELL), j1 = Math.floor((Math.max(z0, z1) + r) / CELL);
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+      const c = cells.get(cellKey(i, j)); if (!c) continue;
+      for (const id of c) {
+        const q = id >= 0 ? id : lines.length - id; if (seen[q] === stamp) continue; seen[q] = stamp;
+        if (id >= 0) {
+          const e = lines[id];
+          slab(e.x1, e.z1, e.tx, e.tz, e.L, e.th || THIN, e.top, e.th >= 0.1, e.g, e.gm);
+          if (e.plinth) slab(e.x1, e.z1, e.tx, e.tz, e.L, e.plinth[2], e.plinth[0], e.plinth[2] >= 0.1, 0, e.plinth[1]);
+        } else { const e = piers[-id - 1]; slab(e.x, e.z, 1, 0, 0, e.r, e.top, true, 0, e.mat); }
+      }
+    }
+    return best;
+  }
+  return { hits, nade, lines: lines.length, piers: piers.length };
 }
 
-export { INFILL, fenceIndex, fenceKind, greyWalls };
+export { INFILL, NADE_MAT, fenceIndex, fenceKind, greyWalls };
