@@ -4,7 +4,9 @@ import { account, playerKey } from './identity.js';
 import { CARS, ECON, INV, LOADOUT, WEAPONS as WSRV, cleanKit, isCarKey, kitCounts } from '../../server/combat.mjs';
 import { ABOUT, KEY_ORDER, SHORT, itemName, setPic } from './inventory.js';
 import { onPic } from './inv-icons.js';
-import { hideGarage, pauseGarage, showCar } from './garage-view.js';
+import { hideGarage, pauseGarage, showCar, setRotation, turnGarage } from './garage-view.js';
+import { CAR_SPEC } from '../../server/vehicles.mjs';
+import { SET, keyName } from './settings.js';
 import { setLobbyKit } from '../ui/lobby.js';
 
 /* ---------- the stash of the account, its shop and its garage (server/stash.mjs, ECON and CARS of combat.mjs) ----------
@@ -17,7 +19,7 @@ import { setLobbyKit } from '../ui/lobby.js';
      the kit leaves empty get the free AK and pistol of the fight (казённое: never lost).
    - Магазин: everything the stash can hold, at its price, and sold back at ECON.sell of it — the boxes of rounds too,
      one kind for each gun (a box goes into the backpack of the kit and is opened by the reloads of its gun in the fight).
-   - Гараж: the cars (models/car_*.glb), one of each, turning in a small 3D view (garage-view.js); the one chosen for
+   - Гараж: the cars (models/car_*.glb), one of each, in a 3D workshop (garage-view.js); the one chosen for
      the fight goes there with the player (p.car on the server) and never leaves the garage — it is not lost in a death.
    The page reads and changes the stash through POST /stash with the account's key in the body (server/index.mjs). The
    lobby shows the kit in one line and the chosen first gun in the hands of the figure (src/ui/lobby.js setLobbyKit). */
@@ -59,7 +61,8 @@ const aboutOf = k => (isGunK(k) ? gunLine(+k.slice(1)) : isCarKey(k) ? carOf(k).
 
 let V = null;   // the last view of the server: { name, coins, items, kit, short }
 let tab = 'kit', carSel = null, busy = 0, pendingKit = null, kitTimer = 0, opener = null, armed = null, sayT = 0;
-let garCanvas = null;
+let garCanvas = null, garSpin = false;
+const garPrompt = $('garPrompt');
 
 function say(text, kind = '') {
   msg.textContent = text || ''; msg.dataset.kind = kind;
@@ -247,21 +250,87 @@ function paintShop() {
   }).join('') + '</div></section>').join('') + '<p class="sk-note">Магазин выкупает вещи за ' + Math.round(ECON.sell * 100) + ' % цены. Латы приходят за убийства (' + ECON.kill + ' за игрока, ' + ECON.botKill + ' за бота, +' + ECON.head + ' в голову), за груз (' + ECON.cargo + '), за победу в раунде (' + ECON.win + ') и призы событий.</p></div>';
 }
 const CAR_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 15.5V12l2.2-4.3A2 2 0 0 1 7 6.6h10a2 2 0 0 1 1.8 1.1L21 12v3.5a1 1 0 0 1-1 1h-1.2M5.2 16.5H4a1 1 0 0 1-1-1M9.2 16.5h5.6M3 12h18"/><circle cx="7.2" cy="16.5" r="2"/><circle cx="16.8" cy="16.5" r="2"/></svg>';
+// Relative bars use the fastest and highest-revving cars in the game's physics table.
+const topSpeed = Math.max(...CARS.map(c => CAR_SPEC[c.key].maxV));
+const topRpm = Math.max(...CARS.map(c => CAR_SPEC[c.key].red));
+const garIcon = d => '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + d + '"/></svg>';
+const garThumb = i => '<span aria-hidden="true" class="gar-thumb" style="--pos:' + i * 100 / (CARS.length - 1) + '%"></span>';
+const garTag = k => V.items[k] ? (V.kit.car === k ? 'В комплекте' : 'В гараже') : fmt(price(k)) + ' Ls';
 function paintGarage() {
-  if (!carOf(carSel)) { const owned = CARS.find(c => V.items[c.key]); carSel = V.kit.car || (owned ? owned.key : CARS[0].key); }   // first shown: the car of the kit, else one of the garage, else the cheapest
-  const list = CARS.map(c => {
-    const own = (V.items[c.key] || 0) > 0, go = own && V.kit.car === c.key, ask = armed === 'sell:' + c.key;
-    const tag = go ? 'едет на бой' : own ? 'в гараже' : fmt(price(c.key)) + ' Ls';
-    const btns = own
-      ? '<button type="button" class="btn' + (go ? ' on' : '') + '" data-act="drive" data-k="' + c.key + '">' + (go ? 'Оставить в гараже' : 'Взять на бой') + '</button><button type="button" class="btn shop-sell' + (ask ? ' ask' : '') + '" data-act="sell" data-k="' + c.key + '">' + (ask ? 'Точно продать? +' : 'Продать · ') + fmt(sellPrice(c.key)) + ' Ls</button>'
-      : '<button type="button" class="btn shop-buy" data-act="buy" data-k="' + c.key + '"' + (V.coins < price(c.key) ? ' disabled' : '') + '>Купить · ' + fmt(price(c.key)) + ' Ls</button>';
-    return '<div class="gar-car' + (c.key === carSel ? ' sel' : '') + (own ? ' own' : '') + (go ? ' ride' : '') + '" data-act="car" data-k="' + c.key + '" role="button" tabindex="0" aria-pressed="' + (c.key === carSel) + '">'
-      + '<div class="gar-name"><b>' + esc(c.name) + '</b><span class="gar-tag">' + tag + '</span></div><p>' + esc(c.about) + '</p><div class="gar-btns">' + btns + '</div></div>';
-  }).join('');
-  return '<div class="gar"><div class="gar-stage" id="garStage"><div class="gar-note" id="garNote">Загружаю модель…</div><span class="gar-hint">потяните, чтобы повернуть</span></div>'
-    + '<div class="gar-list">' + list + '<p class="sk-note">Машина не теряется: при гибели она остаётся в гараже. В бою выбранная машина ждёт у точки появления: E — сесть, T — вид сзади или из салона.</p></div></div>';
+  if (!carOf(carSel)) carSel = V.kit.car || CARS.find(c => V.items[c.key])?.key || CARS[0].key;
+  const k = carSel, car = carOf(k), S = CAR_SPEC[k], index = CARS.indexOf(car);
+  const own = !!V.items[k], go = own && V.kit.car === k, cost = price(k), short = cost - V.coins;
+  const list = CARS.map(({ key, name }, i) => `
+    <button type="button" class="gar-car${V.items[key] ? ' own' : ''}${V.items[key] && V.kit.car === key ? ' ride' : ''}"
+      data-act="car" data-k="${key}" aria-pressed="${key === k}">
+      ${garThumb(i)}<b>${esc(name)}</b><span>${garTag(key)}</span>
+    </button>`).join('');
+  const actions = own
+    ? `<button type="button" class="gar-primary" data-act="drive" data-k="${k}">${go ? 'Оставить в гараже' : 'Взять на бой'}</button>
+       <button type="button" class="gar-sell" data-act="sell" data-k="${k}">Продать за ${fmt(sellPrice(k))} Ls</button>`
+    : `<button type="button" class="gar-primary" data-act="buy" data-k="${k}" ${short > 0 ? 'disabled' : ''}>Купить за ${fmt(cost)} Ls</button>
+       <span class="gar-cost">${short > 0 ? 'Не хватает ' + fmt(short) + ' Ls' : 'После покупки останется ' + fmt(-short) + ' Ls'}</span>`;
+  return `<div class="gar">
+    <div class="gar-stage" id="garStage">
+      <img class="gar-room" src="./textures/garage-workshop.webp" alt="">
+      <div class="gar-note" id="garNote" role="status"><span>Загружаю модель…</span></div>
+      <span class="gar-index"><b>${String(index + 1).padStart(2, '0')}</b> / ${String(CARS.length).padStart(2, '0')}<em>${esc(car.name)}</em></span>
+      <button type="button" data-act="expand" title="Развернуть осмотр" aria-label="Развернуть осмотр">${garIcon('M4 10V4h6m4 0h6v6M4 14v6h6m4 0h6v-6')}</button>
+      <button type="button" data-act="prev" aria-label="Предыдущая машина">${garIcon('m15 6-6 6 6 6')}</button>
+      <button type="button" data-act="next" aria-label="Следующая машина">${garIcon('m9 6 6 6-6 6')}</button>
+      <div class="gar-tools">
+        <span>${garIcon('m7 9-4 4 4 4M3 13h18m-4-4 4 4-4 4')}Потяните, чтобы повернуть</span>
+        <button type="button" data-act="rotate" aria-pressed="${garSpin}" aria-label="Автовращение" title="Автовращение">${garIcon('M5 8C1 10 1 14 5 16s10 2 14 0 4-6 0-8M9 5l-4 3 4 3')}360°</button>
+        <button type="button" data-act="reset" title="Вернуть исходный ракурс" aria-label="Вернуть исходный ракурс">${garIcon('M4 10a8 8 0 1 1 1.5 7M4 4v6h6')}</button>
+      </div>
+    </div>
+    <div class="gar-info">
+      <div class="gar-status${own ? ' own' : ''}">${own ? garIcon('m5 12 4 4L19 6') + garTag(k) : CAR_SVG + 'В продаже'}</div>
+      <h3 aria-live="polite">${esc(car.name)}</h3>
+      <p>${esc(car.about)}</p>
+      <div class="gar-spec">
+        <div>${garIcon('M3 18a10 10 0 1 1 18 0H3ZM12 15l4-6M5 12h1m12 0h1M12 5v1')}Макс. скорость<b>${Math.round(S.maxV * 3.6)} км/ч</b></div>
+        <div class="gar-bar"><i style="width:${S.maxV / topSpeed * 100}%"></i></div>
+        <div>${garIcon('M4 17V9h5l2-3h5l2 4h3v7h-3l-2 2H9l-2-2H4ZM2 11v4m9-12h5')}Макс. обороты<b>${fmt(S.red)} об/мин</b></div>
+        <div class="gar-bar"><i style="width:${S.red / topRpm * 100}%"></i></div>
+      </div>
+      <dl>
+        <div><dt>Привод</dt><dd>${S.drive === '4wd' ? 'Полный' : 'Задний'}</dd></div>
+        <div><dt>Передач</dt><dd>${S.gears.length}</dd></div>
+        <div><dt>Масса</dt><dd>${fmt(S.mass)} кг</dd></div>
+      </dl>
+      <div class="gar-btns">${actions}</div>
+    </div>
+    <div class="gar-list" role="group" aria-label="Модели машин">${list}</div>
+    <div class="gar-tips">
+      <span>${garIcon('m12 3 8 3v6c0 4-4 7-8 9-4-2-8-5-8-9V6ZM8 12l3 3 5-6')}После гибели машина останется у вас</span>
+      <span><kbd>${esc(keyName(SET.keys.use))}</kbd>Сесть / выйти <kbd>${esc(keyName(SET.keys.carView))}</kbd>Сменить вид</span>
+    </div>
+  </div>`;
+}
+
+function inspect(expanded) {
+  const b = body.querySelector('[data-act="expand"]');
+  box.classList.toggle('inspecting', expanded);
+  if (!b) return;
+  b.title = expanded ? 'Свернуть осмотр' : 'Развернуть осмотр';
+  b.setAttribute('aria-label', b.title);
+  b.innerHTML = garIcon(expanded ? 'M4 10h6V4m4 0v6h6M4 14h6v6m4 0v-6h6' : 'M4 10V4h6m4 0h6v6M4 14v6h6m4 0h6v-6');
+}
+function selectCar(key) {
+  if (key === carSel) return;
+  carSel = key; armed = null; say(''); paint();
+}
+function browse(step) {
+  selectCar(CARS[(CARS.indexOf(carOf(carSel)) + step + CARS.length) % CARS.length].key);
+}
+function rotate(on) {
+  garSpin = on; setRotation(on);
+  body.querySelector('[data-act="rotate"]').setAttribute('aria-pressed', String(on));
 }
 function paint() {
+  box.classList.toggle('garage-open', tab === 'garage');
+  $('stashTitle').textContent = tab === 'garage' ? 'Гараж' : 'Склад';
   coinsEl.innerHTML = V ? COIN + '<b>' + fmt(V.coins) + '</b> Ls' : '';
   for (const b of $('stashTabs').children) { const on = b.dataset.tab === tab; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; }
   body.setAttribute('aria-labelledby', 'stash-' + tab);
@@ -288,14 +357,25 @@ function paint() {
     (next && !next.disabled ? next : alternate || body).focus({ preventScroll: true });
   }
   if (tab === 'garage') {
+    const list = body.querySelector('.gar-list'), selected = list.querySelector('[aria-pressed="true"]');
+    list.scrollLeft = selected.offsetLeft - (list.clientWidth - selected.offsetWidth) / 2;
+    if (box.classList.contains('inspecting')) inspect(true);
     // Closing the modal releases the WebGL context. Only reuse the canvas within one opening.
     if (!garCanvas) {
       garCanvas = document.createElement('canvas'); garCanvas.className = 'gar-view';
       garCanvas.setAttribute('aria-label', 'Машина в гараже, потяните, чтобы повернуть');
     }
-    $('garStage').prepend(garCanvas);
-    const note = $('garNote');
-    showCar(garCanvas, carSel, st => { note.hidden = st === 'ready'; note.textContent = st === 'missing' ? 'Модель не загрузилась.' : st === 'nogl' ? '3D-просмотр недоступен в этом браузере.' : 'Загружаю модель…'; });
+    const stage = $('garStage'), note = $('garNote');
+    stage.querySelector('img').after(garCanvas);
+    showCar(garCanvas, carSel, st => {
+      note.hidden = st === 'ready';
+      garCanvas.style.visibility = note.hidden ? '' : 'hidden';
+      for (const b of stage.querySelectorAll('.gar-tools button')) b.disabled = !note.hidden;
+      if (st === 'missing' || st === 'nogl') {
+        note.innerHTML = garThumb(CARS.indexOf(carOf(carSel))) + '<span>3D-просмотр недоступен</span>';
+        stage.classList.add('still');
+      }
+    });
   } else pauseGarage();
 }
 
@@ -333,7 +413,7 @@ async function buy(k) {
 }
 async function sell(k) {
   const equipped = isCarKey(k) ? V.kit.car === k : avail(k) <= 0;
-  if (armed !== 'sell:' + k && (price(k) >= 400 || equipped)) {
+  if (!isCarKey(k) && armed !== 'sell:' + k && (price(k) >= 400 || equipped)) {
     if (equipped) say('Продать из комплекта? ' + nameOf(k) + ' ×1', 'warn');
     armed = 'sell:' + k; paint();
     setTimeout(() => { if (armed === 'sell:' + k) { armed = null; say(''); paint(); } }, 3500);
@@ -348,6 +428,22 @@ async function trade(action, k) {
   trading = true;
   try { await action(k); } finally { trading = false; }
 }
+function confirmCar(action, k) {
+  const selling = action === 'sell', cost = selling ? sellPrice(k) : price(k);
+  const label = selling ? 'Продать' : 'Купить';
+  garPrompt.dataset.action = action; garPrompt.dataset.key = k;
+  $('garQuestion').textContent = label + ' ' + carOf(k).name + ' за ' + fmt(cost) + ' Ls?';
+  $('garBalance').textContent = (selling && V.kit.car === k ? 'Машина будет убрана из боевого комплекта. ' : '')
+    + 'Баланс после сделки — ' + fmt(V.coins + (selling ? cost : -cost)) + ' Ls.';
+  $('garConfirm').textContent = label;
+  garPrompt.showModal();
+}
+$('garCancel').onclick = () => garPrompt.close();
+$('garConfirm').onclick = () => {
+  const { action, key } = garPrompt.dataset;
+  garPrompt.close();
+  if (!trading && key === carSel && tab === 'garage') trade(action === 'sell' ? sell : buy, key);
+};
 function showStock(group) {
   filters.kit = group; paint();
   const reserve = body.querySelector('.sk-reserve');
@@ -356,6 +452,8 @@ function showStock(group) {
   reserve.scrollIntoView({ block: 'start' });
 }
 function switchTab(next, filter) {
+  if (tab === 'garage') inspect(false);
+  if (next === 'garage' && tab !== next) carSel = null;
   tab = next; slot = null; armed = null; say('');
   if (filter) filters[tab] = filter;
   paint(); body.scrollTop = 0;
@@ -373,13 +471,25 @@ body.addEventListener('click', e => {
   else if (act === 'top') { body.scrollTop = 0; body.querySelector('.sk-gun-main').focus({ preventScroll: true }); }
   else if (act === 'take') addToKit(k);
   else if (act === 'slot' || act === 'att' || act === 'pack' || act === 'return') kitAct(act, el);
+  else if ((act === 'buy' || act === 'sell') && isCarKey(k)) { if (!trading && !busy) confirmCar(act, k); }
   else if (act === 'buy' && !trading) trade(buy, k);
   else if (act === 'sell' && !trading) trade(sell, k);
   else if (act === 'tab') switchTab(el.dataset.tab, k);
   else if (act === 'drive') { e.stopPropagation(); carSel = k; setKit({ ...V.kit, car: V.kit.car === k ? null : k }); say(V.kit.car === k ? carOf(k).name + ' поедет с вами в бой.' : 'Машина осталась в гараже.', 'good'); }
-  else if (act === 'car') { if (carSel !== k) { carSel = k; paint(); } }
+  else if (act === 'car') selectCar(k);
+  else if (act === 'prev' || act === 'next') browse(act === 'prev' ? -1 : 1);
+  else if (act === 'expand') { inspect(!box.classList.contains('inspecting')); body.scrollTop = 0; }
+  else if (act === 'rotate') rotate(!garSpin);
+  else if (act === 'reset') { rotate(false); turnGarage(); }
 });
-body.addEventListener('keydown', e => { if ((e.code === 'Enter' || e.code === 'Space') && e.target.matches('.gar-car')) { e.preventDefault(); e.target.click(); } });
+body.addEventListener('keydown', e => {
+  if (tab !== 'garage' || !V || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+  e.preventDefault();
+  if (e.shiftKey) { rotate(false); turnGarage(e.key === 'ArrowLeft' ? -0.2 : 0.2); return; }
+  if (e.key === 'Home' || e.key === 'End') selectCar(CARS[e.key === 'Home' ? 0 : CARS.length - 1].key);
+  else browse(e.key === 'ArrowLeft' ? -1 : 1);
+  if (!box.classList.contains('inspecting')) body.querySelector('.gar-car[aria-pressed="true"]').focus({ preventScroll: true });
+});
 $('stashTabs').addEventListener('click', e => {
   const b = e.target.closest('[data-tab]'); if (b) switchTab(b.dataset.tab);
 });
@@ -399,21 +509,27 @@ function openStash(t) {
 function closeStash() {
   if (box.hidden) return;
   if (kitTimer) { clearTimeout(kitTimer); sendKit(); }
-  box.hidden = true; armed = null; hideGarage(); garCanvas = null;
+  garPrompt.close(); inspect(false);
+  box.hidden = true; armed = null; hideGarage(); garCanvas = null; garSpin = false; carSel = null;
   if (opener && opener.focus) opener.focus({ preventScroll: true });
 }
 $('stashClose').onclick = closeStash;
 box.addEventListener('click', e => { if (e.target === box) closeStash(); });
 box.addEventListener('keydown', e => {
   e.stopPropagation();
-  if (e.key !== 'Tab') return;
-  const list = [...box.querySelectorAll('button:enabled:not([tabindex="-1"]), .gar-car')].filter(el => el.getClientRects().length);
+  if (e.key !== 'Tab' || garPrompt.open) return;
+  const list = [...box.querySelectorAll('button:enabled:not([tabindex="-1"])')].filter(el => el.getClientRects().length);
   const first = list[0], last = list[list.length - 1];
   if (e.shiftKey ? (e.target === first || e.target.matches('.panel')) : e.target === last) {
     e.preventDefault(); (e.shiftKey ? last : first).focus();
   }
 });
-window.addEventListener('keydown', e => { if (e.code === 'Escape' && !box.hidden) { e.preventDefault(); e.stopImmediatePropagation(); closeStash(); } }, true);
+window.addEventListener('keydown', e => {
+  if (e.code !== 'Escape' || box.hidden || garPrompt.open) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  if (box.classList.contains('inspecting')) inspect(false);
+  else closeStash();
+}, true);
 $('bStashStart').onclick = () => openStash('kit');
 $('bStashLobby').onclick = () => openStash('kit');
 // the online lobby opened (src/ui/start.js): the kit line and the coins, fresh from the server
