@@ -10,7 +10,7 @@ import { COL } from '../world/data.js';
 import { groundSurf } from '../world/ground.js';
 import { terrainH } from '../world/terrain.js';
 import { LMB } from './core.js';
-import { lazyLod } from './lazy-tiles.js';
+import { PIECE, lazyLod, lmSpeck } from './lazy-tiles.js';
 import { lmStd } from './index.js';
 
 /* The yards of the private houses (gardens.js, planned by tools/gardens.mjs): vegetable gardens of raised beds with
@@ -230,12 +230,11 @@ const tileOf = (map, s, x, z) => {
 const SINK_T = { q() {} }, SINK_G = { vert() { return 0; }, tri() {} };
 let drawRec = null, MAT = null;
 const NEAR_L = [], FAR_L = [];
-const buildTile = (t, until) => {   // on from where it stopped (t.k) until the time is up (lazy-tiles.js)
-  if (!t.b) { t.b = new LMB(); t.k = 0; }
-  const b = t.b;
-  while (t.k < t.recs.length) { drawRec(t.recs[t.k++], t.far ? SINK_T : b, t.far ? b : SINK_T); if ((t.k & 7) === 0 && t.k < t.recs.length && performance.now() > until) return undefined; }
-  const m = b.mesh(MAT); t.b = null; if (m) m.name = t.far ? 'yards' : 'yards-near'; return m;
-};
+function* buildTile(t) {   // (lazy-tiles.js)
+  const b = new LMB(), take = () => { const m = b.take(MAT); if (m) m.name = t.far ? 'yards' : 'yards-near'; return m; };
+  for (const r of t.recs) { drawRec(r, t.far ? SINK_T : b, t.far ? b : SINK_T); yield; if (b.size > PIECE) yield take(); }
+  yield take();
+}
 // draws and shows the tiles of the small things nearer than rNear to the eye at (x, z), h above the ground (counted
 // half, as the trees), and the rest nearer than rFar
 function gardensLod(x, z, h, rNear, rFar) {
@@ -407,6 +406,7 @@ async function lmGardens() {
   }
   walk = false; drawRec = draw;
   MAT = lmStd({ map: atlas(), vertexColors: true, side: THREE.DoubleSide, alphaTest: 0.45, roughness: 0.82 }, 'garden-fences');
+  lmSpeck(MAT);
   NEAR_L.push(...TILES.near.values()); FAR_L.push(...TILES.far.values());
 }
 

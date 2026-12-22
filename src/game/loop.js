@@ -1,6 +1,6 @@
 import { STATE } from '../core/state.js';
 import { updateHud } from '../ui/hud.js';
-import { big, drawMini, mapFrame } from '../ui/map.js';
+import { big, drawMini, mapFrame, mapTick } from '../ui/map.js';
 import { renderFrame, updateLod, updateSun } from '../render/post.js';
 import { GFX, dayTick } from '../render/lighting.js';
 import { P, step } from './player.js';
@@ -77,7 +77,7 @@ function frame(now, loop = true) {
   if (gpuMeasure) gpuBegin();
   try { renderFrame(); } finally { if (gpuMeasure) gpuEnd(); }
   camera.updateMatrixWorld(); updateTags(); mpLabels();
-  if (STATE.started) { if ((STATE.hudTimer -= dt) <= 0) { STATE.hudTimer = 0.25; updateHud(); } if ((STATE.mapTimer -= dt) <= 0) { STATE.mapTimer = 0.15; drawMini(); } }
+  if (STATE.started) { if ((STATE.hudTimer -= dt) <= 0) { STATE.hudTimer = 0.25; updateHud(); } if ((STATE.mapTimer -= dt) <= 0) { STATE.mapTimer = 0.15; drawMini(); } if (big.hidden) mapTick(2); }
   perfSample(performance.now() - t0);
 }
 

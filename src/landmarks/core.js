@@ -58,6 +58,9 @@ class LMB {
     g.setAttribute('aLit', new THREE.Float32BufferAttribute(this.l, 1)); g.setIndex(this.i);
     const m = new THREE.Mesh(g, mat); m.castShadow = shadow; m.receiveShadow = true; scene.add(m); return m;
   }
+  get size() { return this.p.length / 3; }
+  // the mesh of what is drawn so far (null: nothing); the builder goes on empty: what is built near the eye comes in pieces (lazy-tiles.js)
+  take(mat) { const m = this.mesh(mat); this.p = []; this.n = []; this.t = []; this.c = []; this.l = []; this.i = []; return m; }
 }
 const LMWHITE = [255, 255, 255];
 

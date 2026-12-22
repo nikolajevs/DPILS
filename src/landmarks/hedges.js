@@ -3,12 +3,11 @@ import { wallTopSet } from '../buildings/roofs.js';
 import { due, pause } from '../core/pause.js';
 import { hb, rnd } from '../core/util.js';
 import { mkCanvas, toTex } from '../render/textures.js';
-import { scene } from '../render/renderer.js';
 import { COL } from '../world/data.js';
 import { terrainH } from '../world/terrain.js';
 import { LMB } from './core.js';
 import { lmStd } from './index.js';
-import { lazyLod } from './lazy-tiles.js';
+import { PIECE, lazyLod, lmSpeck } from './lazy-tiles.js';
 
 /* ---------- the hedges of the city ----------
    From OpenStreetMap through tools/city-fences.js: YARDS.hedges [kind, height, points, width], every barrier=hedge in
@@ -238,8 +237,9 @@ function vert(T, x, y, z, nx, ny, nz, u, v, c) {
   return k;
 }
 // the rings R (each [x, z, s, tx, tz, across, up, top lift, index, out along]) of one hedge or one ball, joined, the
-// ends capped
-function skin(T, e, R, S, half, h, green, caps) {
+// ends capped; gives way every SOME rings (buildTile below)
+const SOME = 24;
+function* skin(T, e, R, S, half, h, green, caps) {
   const K = CLIP, { N, V } = sectionOf(S, half, h), nv = S.length, base = [];
   for (const [x, z, s, tx, tz, ws, hs, lift, si, along] of R) {
     const lx = -tz, lz = tx, k0 = T.p.length / 3;
@@ -251,9 +251,12 @@ function skin(T, e, R, S, half, h, green, caps) {
       const nd = N[v][0], ny = N[v][1], c = [green[0] * shade, green[1] * shade, green[2] * shade];
       vert(T, x + lx * d, y, z + lz * d, lx * nd + tx * along, ny, lz * nd + tz * along, s / TEXM, V[v] / TEXM, c);
     }
-    base.push(k0);
+    if (base.push(k0) % SOME === 0) yield;
   }
-  for (let r = 0; r + 1 < base.length; r++) for (let v = 0; v + 1 < nv; v++) { const a = base[r] + v, b = base[r] + v + 1, c = base[r + 1] + v + 1, d = base[r + 1] + v; tri(T, a, b, d); tri(T, b, c, d); }
+  for (let r = 0; r + 1 < base.length; r++) {
+    for (let v = 0; v + 1 < nv; v++) { const a = base[r] + v, b = base[r] + v + 1, c = base[r + 1] + v + 1, d = base[r + 1] + v; tri(T, a, b, d); tri(T, b, c, d); }
+    if (r % SOME === SOME - 1) yield;
+  }
   if (caps) for (const [r, sg] of [[0, -1], [base.length - 1, 1]]) {   // a fan over the last ring, from its middle
     const k0 = base[r], [, , s, tx, tz] = R[r];
     let cx = 0, cy = 0, cz = 0; for (let v = 0; v < nv; v++) { cx += T.p[3 * (k0 + v)]; cy += T.p[3 * (k0 + v) + 1]; cz += T.p[3 * (k0 + v) + 2]; }
@@ -328,22 +331,24 @@ function plant(T, F, seed, x, z, r, H, kind, green) {
 }
 // the plants of a row along the line: each its own size, a little off the line, so close they grow together (free,
 // conifer) or a hair apart (bush)
-function plants(T, F, e, P, closed, L, kind, h, w, green) {
+function* plants(T, F, e, P, closed, L, kind, h, w, green) {
   const K = PLANT[kind], greens = GREENS[kind];
   for (let s = 0, k = 0; s < L; k++) {
     const seed = e * 997 + k, r = w / 2 * (K.r[0] + (K.r[1] - K.r[0]) * rnd(seed, 1)), H = h * (K.h[0] + (K.h[1] - K.h[0]) * rnd(seed, 2));
     const step = w * (K.gap[0] + (K.gap[1] - K.gap[0]) * rnd(seed, 3)), sc = Math.min(L - r * 0.6, Math.max(r * 0.6, s + (k ? step / 2 : r * 0.6)));
     const [x, z, tx, tz] = pointAt(P, closed, sc), o = (rnd(seed, 4) * 2 - 1) * K.off * w;
     const g = K.own ? hb(greens[Math.floor(rnd(seed, 5) * greens.length)]) : null;
-    plant(T, F, seed, x - tz * o, z + tx * o, r, H, kind, g ? [g[0] / 255, g[1] / 255, g[2] / 255] : green);
+    plant(T, F, seed, x - tz * o, z + tx * o, r, H, kind, g ? [g[0] / 255, g[1] / 255, g[2] / 255] : green); yield SEAM;
     s = sc + step / 2; if (L < r * 1.3) break;   // a short run: one plant
   }
 }
-function drawHedge(T, F, e) {
+// one hedge into T (the body) and F (its sprays), a little at a time; SEAM: what is in them so far may go into a mesh
+const SEAM = 1;
+function* drawHedge(T, F, e) {
   const [kind, h, pts, w] = E[e], half = w / 2, { P, closed } = line(pts); if (P.length < 2) return;
   const greens = GREENS[kind] || GREENS.clip, g = hb(greens[Math.floor(rnd(e, 9) * greens.length)]), green = [g[0] / 255, g[1] / 255, g[2] / 255];
   const at = stations(P, closed, half); if (!at) return;
-  if (PLANT[kind]) { plants(T, F, e, P, closed, at.L, kind, h, w, green); return; }
+  if (PLANT[kind]) { yield* plants(T, F, e, P, closed, at.L, kind, h, w, green); return; }
   // a clipped hedge: the rings of its section along the line, a rounded end at each end of an open one
   const K = CLIP, R = [];
   const ring = (x, z, s, tx, tz, mi, si, wsc = 1, hsc = 1, along = 0) => {
@@ -354,7 +359,7 @@ function drawHedge(T, F, e) {
   if (!closed) { const [x, z, , tx, tz] = st[0]; for (let k = K.end.length - 1; k >= 0; k--) { const [o, ws, hs] = K.end[k]; ring(x - tx * o * w, z - tz * o * w, -o * w, tx, tz, 1, 9000 + k, ws, hs, -(1 - ws)); } }
   for (const [x, z, s, tx, tz, mi, si] of st) ring(x, z, s, tx, tz, mi, si);
   if (!closed) { const [x, z, s, tx, tz] = st[last]; for (let k = 0; k < K.end.length; k++) { const [o, ws, hs] = K.end[k]; ring(x + tx * o * w, z + tz * o * w, s + o * w, tx, tz, 1, 9100 + k, ws, hs, 1 - ws); } }
-  skin(T, e, R, SECT, half, h, green, !closed);
+  yield* skin(T, e, R, SECT, half, h, green, !closed); yield SEAM;
 }
 
 /* Sets up the walk of every hedge and the tiles that draw them. */
@@ -369,17 +374,15 @@ async function lmHedges() {
   const map = toTex(leafCanvas(), true, true), normalMap = toTex(normalCanvas(map.image, 3.2), false, true);
   const mat = lmStd({ map, normalMap, normalScale: new THREE.Vector2(0.9, 0.9), vertexColors: true, roughness: 0.88, metalness: 0 }, 'hedges');
   const spr = lmStd({ map: sprayTex(), vertexColors: true, alphaTest: 0.5, roughness: 0.85, metalness: 0 }, 'hedge-sprays');
-  buildTile = (t, until) => {   // on from where it stopped (t.k) until the time is up (lazy-tiles.js)
-    if (!t.b) { t.b = new LMB(); t.f = new LMB(); t.k = 0; }
-    while (t.k < t.recs.length) {
-      drawHedge(t.b, t.f, t.recs[t.k++]);
-      if ((t.k & 3) === 0 && t.k < t.recs.length && performance.now() > until) return undefined;
+  lmSpeck(mat); lmSpeck(spr);
+  buildTile = function* (t) {   // (lazy-tiles.js)
+    const T = new LMB(), F = new LMB(), take = (b, m) => { const o = b.take(m); if (o) o.name = 'hedges'; return o; };
+    for (const e of t.recs) for (const seam of drawHedge(T, F, e)) {
+      yield; if (seam !== SEAM) continue;
+      if (T.size > PIECE) yield take(T, mat);
+      if (F.size > PIECE) yield take(F, spr);
     }
-    const g = new THREE.Group(); g.name = 'hedges';
-    for (const m of [t.b.mesh(mat), t.f.mesh(spr)]) if (m) g.add(m);
-    t.b = t.f = null;
-    if (!g.children.length) return null;
-    scene.add(g); return g;
+    yield take(T, mat); yield take(F, spr);
   };
 }
 

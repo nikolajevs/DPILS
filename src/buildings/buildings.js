@@ -9,7 +9,7 @@ import { lmDrops, lmOwns } from '../landmarks/core.js';
 import { schClaim } from '../landmarks/schools.js';
 import { shopClaim } from '../landmarks/shops.js';
 import { band, church, farDoor, flatPlain, flatRoof, gableTrim, hipTrim, newSet, roofFace, tileOf, tiles, vband, wallQuad } from './walls.js';
-import { lazyLod } from '../landmarks/lazy-tiles.js';
+import { PIECE, SPECK, lazyLod, speck } from '../landmarks/lazy-tiles.js';
 import { lidarOf } from './lidar.js';
 import { apartmentEntrance, serBuild } from './series.js';
 import { darbaOf } from './darba-houses.mjs';
@@ -29,7 +29,7 @@ import { BGRID, BLD, COL, matFac, matGold, matPlain, matRoof } from '../world/da
 import { BAY, LOGPAL, PLINTH, PLINTH_H, ROOFPAL, SHEDPAL, WALLPAL } from '../world/palette.js';
 import { TERR, terrainH } from '../world/terrain.js';
 import { scene } from '../render/renderer.js';
-import { box, lathe, polyA } from '../core/geometry.js';
+import { GB, box, lathe, polyA } from '../core/geometry.js';
 import { area2, bbox, dec, edgeN, hb, insetOk, obb, offsetRing, pick, reversed, rnd, sh } from '../core/util.js';
 import { C, NAMES } from '../core/env.js';
 
@@ -72,21 +72,19 @@ const DT = 400, DTILES = new Map(), SINKS = newSet(true);
 let DLIST = null;
 function detTile(x, z) {
   const i = Math.floor(x / DT), j = Math.floor(z / DT), k = (i + 100) * 1000 + j + 100;
-  let t = DTILES.get(k); if (!t) DTILES.set(k, t = { x0: i * DT, z0: j * DT, s: DT, recs: [], m: null, set: null, k: 0 });
+  let t = DTILES.get(k); if (!t) DTILES.set(k, t = { x0: i * DT, z0: j * DT, s: DT, recs: [], m: null });
   return t;
 }
-function detailBuild(t, until) {
-  t.set ||= newSet();
-  while (t.k < t.recs.length) {
-    if (performance.now() > until) return undefined;
-    const r = t.recs[t.k++]; r.set = t.set; building(r.id, r); r.set = null;
+function* detailBuild(t) {
+  const set = newSet(), kinds = [[set.fac, matFac], [set.roof, matRoof], [set.plain, matPlain]];
+  const take = ([b, mat]) => { const m = b.take(mat); if (m) { m.name = 'details'; m.castShadow = m.receiveShadow = true; } return m; };
+  for (const r of t.recs) {
+    r.set = set; building(r.id, r); r.set = null; yield;
+    for (const k of kinds) if (k[0].v > PIECE) yield take(k);
   }
-  const s = t.set, g = new THREE.Group(); g.name = 'details'; t.set = null; t.k = 0;
-  for (const m of [s.fac.mesh(matFac), s.roof.mesh(matRoof), s.plain.mesh(matPlain)]) if (m) { m.castShadow = m.receiveShadow = true; g.add(m); }
-  if (!g.children.length) return null;
-  scene.add(g); return g;
+  for (const k of kinds) yield take(k);
 }
-function detailLod(x, z, h, r) { lazyLod(DLIST ||= [...DTILES.values()], x, z, h, r, detailBuild, 0); }
+function detailLod(x, z, h, r) { lazyLod(DLIST ||= [...DTILES.values()], x, z, h, r, detailBuild, { now: 0 }); }
 
 async function buildBuildings(from, to) {
   for (let id = from; id < to; id++) { if (due()) await pause(); building(id); }
@@ -347,7 +345,10 @@ function finishBuildings() {
     }
   }
   const g = STATE.goldGB.mesh(matGold); if (g) { g.castShadow = true; scene.add(g); }
-  finishInteriors(scene);   // the insides of the homes, drawn near only (house-draw.js)
+  for (const [B, mat] of [[new GB(true), matFac], [new GB(true), matRoof], [new GB(false), matPlain]]) {   // the programs of the details (lazy-tiles.js)
+    polyA(B, SPECK, [255, 255, 255], 0, 1, 0); const m = B.mesh(mat); m.castShadow = m.receiveShadow = true; speck(m);
+  }
+  finishInteriors();   // the insides of the homes, drawn near only (house-draw.js)
 }
 
 export { buildBuildings, detailLod, finishBuildings, planHalls };
