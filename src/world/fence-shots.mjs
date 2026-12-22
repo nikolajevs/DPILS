@@ -45,9 +45,6 @@ const NADE_MAT = { panel: 'conc', slab: 'conc', euro: 'conc', concrete: 'conc', 
 const nadeOf = kind => { const m = NADE_MAT[kind] || 'metal'; return { g: m === 'mesh' ? 1 : m === 'hedge' ? 2 : 0, m }; };
 const THIN = 0.02;   // m: the half thickness a grenade meets in an infill drawn as a plane (the sheet, the mesh, the boards)
 
-// the kind src/landmarks/school-grounds.js draws an OSM fence of the parks, the schools and the yards as
-function fenceKind(t) { if (/wire|chain|mesh/.test(t)) return 'chain'; if (/wood/.test(t)) return 'boards'; if (/concrete/.test(t)) return 'concrete'; return 'bars'; }
-const GROUND_H = { chain: 2.0, bars: 1.6, boards: 1.6, concrete: 2.0 };   // its height when OSM gives none
 // the infill of a kind of fences.js: its foot (as src/landmarks/fences.js look)
 const PRIVATE_FOOT = { bars: 0.11, euro: -0.05, sheet: 0.06, weld: 0.06 };
 // industry.js: metres between the posts of a kind
@@ -78,11 +75,11 @@ function greyWalls(L, Y, dec) {
 /* The index: lines { x1, z1, x2, z2, L, tx, tz, foot, top, inf (INFILL entry or null), th (its half thickness),
    plinth: [top, mat, half thickness] or null, shot (it does something to a bullet), g, gm (nadeOf: how it takes a
    grenade) } and piers { x, z, r, top, mat }, kept in cells of CELL metres (a line in every cell its thickness reaches).
-   A thick one (a wall, a plinth) is met at its face, not at its middle line. data: { FENCES, YARDS, PARKS, SCHOOLS,
-   lines (the citydata.js lines), dec }; ground(x, z, y): the ground under a crossing (the same the caller's bullets
-   and grenades fly over). */
+   A thick one (a wall, a plinth) is met at its face, not at its middle line. data: { FENCES, YARDS, PARKS, lines (the
+   citydata.js lines), dec }; ground(x, z, y): the ground under a crossing (the same the caller's bullets and grenades
+   fly over). */
 function fenceIndex(data, ground) {
-  const { FENCES, YARDS: Y, PARKS, SCHOOLS, lines: CL, dec } = data;
+  const { FENCES, YARDS: Y, PARKS, lines: CL, dec } = data;
   const lines = [], piers = [], cells = new Map();
   const cellKey = (i, j) => (i + 4096) * 8192 + (j + 4096);
   const put = (x0, z0, x1, z1, id, pad = 0) => {
@@ -151,16 +148,8 @@ function fenceIndex(data, ground) {
     if (leaf && city && !MASONRY.has(kind)) line(...leaf, INFILL[kind === 'chain' ? 'mesh' : kind] || null, 0.12, Math.min(fh, 2.2), null, 0, kind);
   }
 
-  // the OSM fences school-grounds.js draws (the parks but their hedges and walls, the schools, the yards), as it does:
-  // not those the school grounds' fences of yards.js already are; the fences of the dog parks (parks.js: wire, 1.2 m);
-  // the low walls of the parks (0.6 m of stone)
-  const grounds = [...(PARKS?.fences || []).filter(f => f[0] !== 'hedge' && f[0] !== 'wall'), ...(SCHOOLS?.fences || []), ...(Y?.fences || [])];
-  for (const [type, hTag, p] of grounds) {
-    const k2 = (p.length >> 2) << 1; if (onWorks(p[k2], p[k2 + 1], Y?.schoolWorks)) continue;
-    const kind = fenceKind(type);
-    for (let i = 0; i + 3 < p.length; i += 2) line(p[i], p[i + 1], p[i + 2], p[i + 3], INFILL[kind], 0, hTag || GROUND_H[kind], null, 0, kind);
-  }
-  for (const [, kind, p] of PARKS?.areas || []) if (kind === 'dog_park') for (let i = 0; i + 3 < p.length; i += 2) line(p[i], p[i + 1], p[i + 2], p[i + 3], null, 0, 1.2, null, 0, 'chain');
+  // the low walls of the parks (0.6 m of stone, parks.js lowWall). Their fences, those of the schools, the yards and the
+  // dog parks are YARDS.city (above) since 22.12.2026
   for (const [kind, , p] of PARKS?.fences || []) {
     if (kind !== 'wall') continue;
     for (let i = 0; i + 3 < p.length; i += 2) {
@@ -315,4 +304,4 @@ function fenceIndex(data, ground) {
   return { hits, nade, lines: lines.length, piers: piers.length };
 }
 
-export { INFILL, NADE_MAT, fenceIndex, fenceKind, greyWalls };
+export { INFILL, NADE_MAT, fenceIndex, greyWalls };
