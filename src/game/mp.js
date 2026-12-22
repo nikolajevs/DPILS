@@ -89,7 +89,7 @@ const DMG = [
 ];
 let sequence = 0;
 const gamePacket = m => JSON.stringify({ ...m, seq: ++sequence });
-const MP = { storm: false, on: false, ws: null, id: 0, name: '', clan: '', tag: '', hp: 100, dead: false, deadAt: 0, weapon: 0, nades: 2, smokes: 1, napalms: 1, lastNade: 0, burnAt: 0, lastBurnSnd: 0, spec: 0, specMode: 0, scope: false, zoom: 0, opticMag: 8, dotBoost: 0, dotBoostAt: 0, dotBoostCd: 0, ammo: [30, 6, 5, 12, 100, 30, 30, 30, 6], reserve: [90, 24, 15, 36, 200, 90, 90, 90, 18], meds: 0, lastMed: 0, noAmmoAt: 0, reloadAt: 0, reloadW: 0, lastShot: 0, firing: false, burst: 0, rtt: 0, rtts: [], pingT: 0, server: '', kills: 0, deaths: 0, board: [], win: 30, spawn: 0, kick: 0, sendT: 0, sights: { sight: 0, optic: 0 }, attach: [null, null, null, null, null, null, null, null, null], loadout: [0, 3], pack: [1, 2, 4, 5, 6, 7, 8, ...Array(23).fill(null)], glAim: false };   // two equipped guns + the ten-cell backpack (server/combat.mjs LOADOUT/PACK): a cell holds a gun index or a stored item ('sight', 'optic', 'med', 'nade'); sights: loose in the pack, attach: mounted per weapon
+const MP = { storm: false, on: false, ws: null, id: 0, name: '', clan: '', tag: '', backPick: '', hp: 100, dead: false, deadAt: 0, weapon: 0, nades: 2, smokes: 1, napalms: 1, lastNade: 0, burnAt: 0, lastBurnSnd: 0, spec: 0, specMode: 0, scope: false, zoom: 0, opticMag: 8, dotBoost: 0, dotBoostAt: 0, dotBoostCd: 0, ammo: [30, 6, 5, 12, 100, 30, 30, 30, 6], reserve: [90, 24, 15, 36, 200, 90, 90, 90, 18], meds: 0, lastMed: 0, noAmmoAt: 0, reloadAt: 0, reloadW: 0, lastShot: 0, firing: false, burst: 0, rtt: 0, rtts: [], pingT: 0, server: '', kills: 0, deaths: 0, board: [], win: 30, spawn: 0, kick: 0, sendT: 0, sights: { sight: 0, optic: 0 }, attach: [null, null, null, null, null, null, null, null, null], loadout: [0, 3], pack: [1, 2, 4, 5, 6, 7, 8, ...Array(23).fill(null)], glAim: false };   // two equipped guns + the ten-cell backpack (server/combat.mjs LOADOUT/PACK): a cell holds a gun index or a stored item ('sight', 'optic', 'med', 'nade'); sights: loose in the pack, attach: mounted per weapon
 // the pockets (keep server/combat.mjs in step: RESERVE and INV): the server owns them, the page only shows and predicts
 const RESERVE = [90, 24, 15, 36, 200, 90, 90, 90, 18], NADE_MAX = 2, MED_MAX = 3;
 // the rounds a gun has besides its magazine: the reserve and the boxes of its rounds in the pack (the server opens them
@@ -885,7 +885,7 @@ function leaveGame() {
   $('hud').hidden = true; $('cross').hidden = true;
   for (const id of ['mpHud', 'mpDead', 'stormDead', 'mpOver', 'mpEnd', 'mpBoard', 'mpScope', 'mpScopeMag', 'mpDot', 'mpHurt', 'mpHurtDir', 'mpBurn', 'mpFlash', 'mpBanner', 'mpHit', 'nadeUi', 'nadeWarn', 'mpHints', 'mpHelp']) el(id).hidden = true;
   const over = el('mpOver').querySelector('h2'); if (over) over.textContent = 'Соединение с сервером потеряно';   // a kick wrote its reason there
-  startChoices();   // the respawn list of the next game: not the arena's bases or the hill of this one
+  cityChoices();   // the respawn list of the next game: not the arena's bases or the hill of this one
   setCycle();   // the city behind the card: the lobby's time of day again, not the fight's (lighting.js)
   el('goPlay').disabled = false;
   window.dispatchEvent(new CustomEvent('dpils-lobby', { detail: { note } }));
@@ -1116,17 +1116,17 @@ function spectate(dt, now) {
   specLabel('Наблюдение', r.name + (isMate(r) ? ' · свой' : ''), '← → — другой');
 }
 // ---------- the arena: the choices of the respawn, the edge, the ring and the bases on the maps ----------
-function arenaChoices() {   // in an arena you come back on a base point (or next to a member of your team), not where you like
-  const rs = el('mpRespawnAt'); rs.textContent = '';
-  for (const [v, t] of [['base', 'На базе арены']].concat(MP.clan ? [['mate', 'Рядом с товарищем']] : [])) { const o = document.createElement('option'); o.value = v; o.textContent = t; rs.append(o); }
-}
-function startChoices() {   // before a game (initUi, leaveGame): every choice; 'hello' drops the teammate without a team, an arena puts its own
-  const rs = el('mpRespawnAt'); rs.textContent = '';
-  for (const [v, t] of [['mate', 'Рядом с товарищем'], ['rand', 'Случайное место']].concat(PLACES.map((p, i) => [i, p[0]]))) { const o = document.createElement('option'); o.value = v; o.textContent = t; rs.append(o); }
-}
-function freeChoices() {   // the open city (the race ended): the chosen place, a member of your team or anywhere
-  const rs = el('mpRespawnAt'); rs.textContent = '';
-  for (const [v, t] of (MP.clan ? [['mate', 'Рядом с товарищем']] : []).concat([['rand', 'Случайное место']], PLACES.map((p, i) => [i, p[0]]))) { const o = document.createElement('option'); o.value = v; o.textContent = t; rs.append(o); }
+const mateHere = () => !!MP.clan && MP.board.some(e => e.id !== MP.id && e.clan === MP.clan);   // a member of the own team is in this very fight: one in the lobby or on another server is nobody to come back beside
+function backOption(v, t) { const o = document.createElement('option'); o.value = v; o.textContent = t; return o; }
+function backList(list) { const rs = el('mpRespawnAt'); rs.textContent = ''; MP.backPick = ''; for (const [v, t] of list) rs.append(backOption(v, t)); mateChoice(); }
+function arenaChoices() { backList([['base', 'На базе арены']]); }   // in an arena you come back on a base point (or next to a member of your team), not where you like
+function cityChoices() { backList([['rand', 'Случайное место']].concat(PLACES.map((p, i) => [i, p[0]]))); }   // the open city: the chosen place, a member of your team or anywhere
+function mateChoice() {   // «Рядом с товарищем» is offered only while there is somebody: every board looks again (a mate came or left, a team was joined or left in the fight)
+  const rs = el('mpRespawnAt'), o = rs.querySelector('option[value=mate]'), on = mateHere();
+  if (on === !!o) return;
+  if (!on) { o.remove(); return; }   // it was chosen: the first of the list takes over
+  rs.insertBefore(backOption('mate', 'Рядом с товарищем'), rs.querySelector('option[value=rand]'));   // before the places; in an arena after the base
+  if (MP.backPick === 'mate' || (!MP.backPick && rs.value === 'rand')) rs.value = 'mate';   // the first choice of the open city, unless the player picked another himself
 }
 const holyUnit = () => (MP.clan ? 'c' + MP.clan : 'p' + MP.id);   // the unit of the race (unitOf in server/game.mjs): the own team, or me alone
 function hillChoice(on) {   // enlisted in the «Царь горы» (the first altar taken): coming back by the hill is the first choice, and chosen
@@ -1148,7 +1148,7 @@ function respawn() {
 /* ---------- messages from the server ---------- */
 function onMsg(m) {
   switch (m.t) {
-    case 'hello': dayOf(m); if (m.drones) setDrones(m.drones); document.body.classList.add('ffa'); MP.match = null; if (m.match) setMatch(m.match); if (m.storm) { setStorm(m.storm); document.body.classList.toggle('storm', stormOn()); feed('Идёт шторм: одна жизнь, зона сужается — последний выживший побеждает', 'sys'); } else if (m.match) feed('Раунд ' + span(m.match.len) + ': вход открыт ' + span(m.match.joinMs) + ', последние ' + span(m.match.stormMs) + ' — шторм', 'sys'); MP.clan = m.clan ? m.clan.id : ''; MP.tag = m.clan ? m.clan.tag : ''; if (!MP.clan) { const o = el('mpRespawnAt').querySelector('option[value=mate]'); if (o) o.remove(); } setWhere(stormOn() ? 'storm' : 'game'); voice = createVoice({ myId: () => MP.id, send: (to, d) => MP.ws.send(gamePacket({ t: 'rtc', to, d })), info: voiceInfo, onSpeaking: showSpeaking }); voice.setVolume(SET.voiceVol); CH.send = (text, team) => MP.ws.send(gamePacket({ t: 'chat', text, team })); MP.id = m.id; STATE.mpId = m.id; MP.name = m.name; MP.win = m.win; MP.server = m.server || ''; MP.board = m.board; if (m.match) noteServer(m.srv || serverPick(), m.match.n); for (const e of m.board) addRemote(e.id, e.name, e.char);
+    case 'hello': dayOf(m); if (m.drones) setDrones(m.drones); document.body.classList.add('ffa'); MP.match = null; if (m.match) setMatch(m.match); if (m.storm) { setStorm(m.storm); document.body.classList.toggle('storm', stormOn()); feed('Идёт шторм: одна жизнь, зона сужается — последний выживший побеждает', 'sys'); } else if (m.match) feed('Раунд ' + span(m.match.len) + ': вход открыт ' + span(m.match.joinMs) + ', последние ' + span(m.match.stormMs) + ' — шторм', 'sys'); MP.clan = m.clan ? m.clan.id : ''; MP.tag = m.clan ? m.clan.tag : ''; setWhere(stormOn() ? 'storm' : 'game'); voice = createVoice({ myId: () => MP.id, send: (to, d) => MP.ws.send(gamePacket({ t: 'rtc', to, d })), info: voiceInfo, onSpeaking: showSpeaking }); voice.setVolume(SET.voiceVol); CH.send = (text, team) => MP.ws.send(gamePacket({ t: 'chat', text, team })); MP.id = m.id; STATE.mpId = m.id; MP.name = m.name; MP.win = m.win; MP.server = m.server || ''; MP.board = m.board; mateChoice(); if (m.match) noteServer(m.srv || serverPick(), m.match.n); for (const e of m.board) addRemote(e.id, e.name, e.char);
       MP.arena = m.arena || null; clearFx(); clearBlasts(); stopZoneSounds(); setItems(m.items); setBags(m.bags); for (const z of m.zones || []) { addZone(z); zoneSound(z); }   // the screens and patches already burning when we joined, the backpacks lying on the field
       cargoClock(m.now || Date.now()); clearCargo(); for (const id of [...marks.keys()]) markRemote(id, false); marks.clear();
       if (m.cargo) { cargoDrop(m.cargo); if (m.cargo.state === 'landed') cargoLand(m.cargo); }
@@ -1239,7 +1239,7 @@ function onMsg(m) {
     }
     case 'kill': { feed(m.w === 12 ? labelOf(m.victim, m.vn) + '  ⚡ поглощён штормом' : TRANSIT_FEED[m.w] ? labelOf(m.victim, m.vn) + TRANSIT_FEED[m.w] : labelOf(m.killer, m.kn) + '  ➜  ' + labelOf(m.victim, m.vn) + (m.w === W_CAR ? '  (сбит машиной)' : m.w === 9 ? '  (граната)' : m.w === 8 ? '  (РГ-6)' : m.w === 11 ? '  (напалм)' : m.w === 10 ? '  (падение)' : m.head ? '  (в голову)' : ''), m.killer === MP.id ? 'mine' : m.victim === MP.id ? 'dead' : ''); if (m.killer === MP.id) { MP.kills++; if (m.victim !== MP.id) statEvent('kill', m); } if (m.victim === MP.id) { MP.deaths++; statEvent('death'); if (!MP.dead) die(m.w === 10 || TRANSIT_FEED[m.w] ? '' : m.kn, m.killer); if (!stormOn()) deadHow(m); } else { const rv = remotes.get(m.victim); if (rv && rv.buf.length) { rv.fallT = performance.now(); rv.corpse = corpseOf(rv, m); } } updatePanel(); break; }
     case 'alive': { const r = remotes.get(m.id); if (r) { r.buf.length = 0; r.fallT = 0; } break; }
-    case 'board': MP.board = m.board; { const me = m.board.find(e => e.id === MP.id); if (me) { MP.clan = me.clan || ''; MP.tag = me.tag || ''; holyMe(holyUnit()); P.speedMul = holySpeedMul(); } }   // the own team first: the others' tags are read against it
+    case 'board': MP.board = m.board; { const me = m.board.find(e => e.id === MP.id); if (me) { MP.clan = me.clan || ''; MP.tag = me.tag || ''; holyMe(holyUnit()); P.speedMul = holySpeedMul(); } mateChoice(); }   // the own team first: the others' tags are read against it
       for (const e of m.board) { const r = addRemote(e.id, e.name, e.char); if (r) { r.bot = !!e.bot; r.name = label(e); r.clan = e.clan || ''; if (r.nm.textContent !== r.name) r.nm.textContent = r.name; const char = parseChar(e.char); if (char !== r.char) { r.char = char; rebuildAvatar(r); } } if (e.id === MP.id) { MP.kills = e.kills; MP.deaths = e.deaths; } } for (const id of [...remotes.keys()]) if (!m.board.some(e => e.id === id)) dropRemote(id); drawBoard(); updatePanel(); if (voice) voice.setPeers(m.board.filter(e => e.id !== MP.id && !e.bot).map(e => e.id)); break;
     case 'left': dropRemote(m.id); break;
     case 'car': carMsg(m.c); break;   // a car parked, taken or let go (vehicles.js)
@@ -1278,7 +1278,7 @@ function onMsg(m) {
     case 'bell': holyBell(m); break;
     case 'holyIn': holyEnlist(m); if (holyEnlisted()) { hillChoice(true); feed('Вы в ивенте «Царь горы»: после гибели — возрождение у Церковной горки', 'sys'); } break;   // the first altar I took enlisted me   // a temple taken: its bell rings near the hill (holy.js sounds it and flashes the map)
     case 'holyWin': holyWin(m); banner((m.name || 'Победитель') + ' — ГЛАВНЫЙ ПРИЗ', 'holy'); break;
-    case 'holyEnd': clearHoly(); hillChoice(false); MP.arena = m.arena || null; P.speedMul = 1; if (MP.arena) arenaChoices(); else freeChoices(); break;
+    case 'holyEnd': clearHoly(); hillChoice(false); MP.arena = m.arena || null; P.speedMul = 1; if (MP.arena) arenaChoices(); else cityChoices(); break;
     case 'siege': { const r = setSiege(m);   // the siege of the fortress: the registration, the dome, the assault
       if (r && r.first) { banner('ШТУРМ ДИНАБУРГА', 'siege'); tone(392, 392, 0.3, 0.25, 'triangle'); tone(523, 523, 0.35, 0.22, 'triangle', 0.14); tone(659, 659, 0.5, 0.2, 'triangle', 0.28); }
       else if (r && r.prevPhase === 'reg' && m.phase === 'prep') { banner('КУПОЛ ПОДНЯТ — ПОДГОТОВКА', 'siege'); tone(330, 220, 0.5, 0.25, 'sine'); }
@@ -1409,7 +1409,7 @@ function initUi() {   // the player fields: once, when the start card first need
   const acc = account(); if (acc) el('mpName').value = acc.name;   // the account's nick belongs to its key on the server
   el('mpName').placeholder = 'Игрок' + (100 + Math.floor(Math.random() * 900));
   if (!el('mpName').value) el('mpName').value = el('mpName').placeholder;
-  startChoices();
+  cityChoices(); el('mpRespawnAt').onchange = e => { MP.backPick = e.target.value; };
   el('goPlay').onclick = join; el('stormLobby').onclick = leaveGame;
   for (const id of ['mpReport', 'stormReport']) el(id).onclick = () => {
     if (!MP.dead || MP.ws?.readyState !== 1) return;
