@@ -123,7 +123,7 @@ function tickSpoons(dt) {
     if (s.rest) continue;
     s.v[1] -= 9.8 * dt; const e = Math.exp(-dt * 0.6); s.v[0] *= e; s.v[2] *= e;
     s.p[0] += s.v[0] * dt; s.p[1] += s.v[1] * dt; s.p[2] += s.v[2] * dt;
-    const b = buildingAt(s.p[0], s.p[2], s.p[1]), gr = gnd(s.p[0], s.p[2]), top = b ? gr + (b.top || 12) : gr, floor = (b && s.p[1] > top - 0.5 ? top : gr) + 0.006;
+    const b = buildingAt(s.p[0], s.p[2], s.p[1]), gr = gnd(s.p[0], s.p[2]), top = b ? b.y ?? gr + (b.top || 12) : gr, floor = (b && s.p[1] > top - 0.5 ? top : gr) + 0.006;
     if (s.p[1] < floor && s.v[1] < 0) {   // a clink on the ground: it hops once or twice and lies flat
       s.p[1] = floor; s.v[1] *= -0.32; s.v[0] *= 0.45; s.v[2] *= 0.45; s.w *= 0.4;
       if (Math.abs(s.v[1]) < 0.6) { s.rest = true; s.g.rotation.set(-Math.PI / 2 + rnd(-0.15, 0.15), rnd(0, 6.28), 0, 'YXZ'); s.g.position.set(s.p[0], floor, s.p[2]); continue; }
@@ -327,7 +327,7 @@ function dir(air, up) {
 const glow = { x: 0, y: 0, z: 0, t: 9 }, shake = { a: 0, t: 9, ph: [0, 0, 0, 0, 0, 0] };
 // k: its size (1 the frag; the RG-6's 40 mm round 0.7) — fewer and smaller billows, a shorter reach of the jolt, a smaller scorch
 function blast(x, y, z, k = 1) {
-  const gr = gnd(x, z), b = buildingAt(x, z, y), top = b ? gr + (b.top || 12) : -1e9, onRoof = !!b && y > top - 0.6;
+  const gr = gnd(x, z), b = buildingAt(x, z, y), top = b ? b.y ?? gr + (b.top || 12) : -1e9, onRoof = !!b && y > top - 0.6;
   const floor = onRoof ? top : gr, air = y - floor > 1.3, kind = air ? 'air' : onRoof ? 'roof' : onRoad(x, z, 0.5) ? 'road' : 'ground', S = SURF[kind];
   const cy = air ? y : floor + 0.12;   // the heart of the burst
   // the flash: a white-hot core and a wide glow in the air, gone in a few hundredths of a second
@@ -533,7 +533,7 @@ function discCells(r) {
   }
   return out;
 }
-const onRoof = (x, y, z) => { const b = buildingAt(x, z, y); return !!b && y > gnd(x, z) + (b.top || 12) - 0.6; };
+const onRoof = (x, y, z) => { const b = buildingAt(x, z, y); return !!b && y > (b.y ?? gnd(x, z) + (b.top || 12)) - 0.6; };
 const SOOT0 = [0.045, 0.04, 0.035], SOOT1 = [0.2, 0.19, 0.18];
 // the smoke puts cells out ('fireOut' from the server, game.mjs douse): they go out at the server's new time, and the
 // burning ones hiss off in steam at once (the patch may be gone by the time they are out)
@@ -942,7 +942,7 @@ function predictNade(p, v, maxT = FUSE, o = null) {
   }
   return { pts, first, end: n.p, wet: !!n.wet };
 }
-const surfAt = (x, z, roof) => { const g = gnd(x, z); if (roof) { const b = buildingAt(x, z); if (b) return g + (b.top || 12); } return g; };
+const surfAt = (x, z, roof) => { const g = gnd(x, z); if (roof != null) { const b = buildingAt(x, z, roof); if (b) return b.y ?? g + (b.top || 12); } return g; };   // roof: the height of the roof it lies on, or null
 const AIM_U = { uT: { value: 0 }, uCol: { value: new THREE.Color(1, 0.74, 0.34) }, uRim: { value: new THREE.Color(1, 0.24, 0.12) }, uLen: { value: 10 } };
 const DISC_U = { value: 8 };   // the reach of the disc: the blast, the screen or the patch (KIND)
 // the ribbon: aArc = (across −1…1, metres along the arc, 0 before the first touch / 1 after); uLen: the metres of the flight to the first touch
@@ -1040,11 +1040,11 @@ function showNadePreview(p, v, power = 0, from = null, kind = 'nade') {
   }
   arcGeo.attributes.position.needsUpdate = true; arcGeo.attributes.aArc.needsUpdate = true; arcGeo.setDrawRange(0, Math.max(0, n - 1) * 6);
   // the disc where it goes off, draped again only when the spot has moved
-  const [ex, ey, ez] = end, gr = gnd(ex, ez), b = buildingAt(ex, ez, ey), roof = !!b && ey > gr + (b.top || 12) - 0.6, floor = roof ? gr + (b.top || 12) : gr;
+  const [ex, ey, ez] = end, gr = gnd(ex, ez), b = buildingAt(ex, ez, ey), top = b ? b.y ?? gr + (b.top || 12) : gr, roof = !!b && ey > top - 0.6, floor = roof ? top : gr;
   if (Math.abs(ex - discAt[0]) + Math.abs(ez - discAt[2]) + Math.abs(ey - discAt[1]) > 0.02) {
     discAt = [ex, ey, ez];
     const D = discGeo.attributes.position.array, L = discGeo.attributes.aL.array;
-    for (let i = 0; i < DISC_N; i++) { const x = ex + L[i * 2], z = ez + L[i * 2 + 1]; D[i * 3] = x; D[i * 3 + 1] = surfAt(x, z, roof) + 0.07; D[i * 3 + 2] = z; }
+    for (let i = 0; i < DISC_N; i++) { const x = ex + L[i * 2], z = ez + L[i * 2 + 1]; D[i * 3] = x; D[i * 3 + 1] = surfAt(x, z, roof ? floor : null) + 0.07; D[i * 3 + 2] = z; }
     discGeo.attributes.position.needsUpdate = true;
   }
   const air = ey - floor > 1.3;

@@ -212,6 +212,12 @@ function whAt(b, x, z, y) {
 // the height of the flight of stairs r at (x, z): from y0 at its foot up to y1 at its head along (ux, uz)
 function rampY(r, x, z) { const t = ((x - r.cx) * r.ux + (z - r.cz) * r.uz) / (2 * r.ha) + 0.5; return r.y0 + (r.y1 - r.y0) * Math.max(0, Math.min(1, t)); }
 
+// A canopy on posts (style 12) of height h whose drawing stands at the level gb: its plate, y0 … y (absolute). buildingAt
+// (src/world/data.js, server/world.mjs) leaves everything under y0 open; base: its underside over its own ground.
+// CANOPY_SKIP: the canopies a landmark draws in its own way (most are filling stations): the page has no plate there, nor the server.
+const CANOPY_SKIP = new Set([2710, 4668, 4678, 4694, 5085, 5659, 6170, 6614, 6616, 6620, 6621, 17705]);
+const canopyPlate = (h, gb) => ({ base: h - 0.25, y0: gb + h - 0.25, y: gb + h });
+
 // Level a walkable interior above the highest ground on the ring and a 3 m
 // grid inside. A house stands on its plinth, a warehouse on a thin slab.
 function floorLevel(plan, gb, ground) {
@@ -224,4 +230,4 @@ function floorLevel(plan, gb, ground) {
   return Math.max(hi + 0.03, floor);
 }
 
-export { CEIL, WALL_T, area2, bboxOf, edgeDist, edgeGaps, edgeN, floorLevel, footprints, hallWalls, hash, insetOk, obb, offsetRing, pip, rampY, rect, solidParts, warehousePlans, whAt, whOpen };
+export { CANOPY_SKIP, CEIL, WALL_T, area2, bboxOf, canopyPlate, edgeDist, edgeGaps, edgeN, floorLevel, footprints, hallWalls, hash, insetOk, obb, offsetRing, pip, rampY, rect, solidParts, warehousePlans, whAt, whOpen };

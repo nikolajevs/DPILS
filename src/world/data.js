@@ -22,17 +22,16 @@ const ROAD = new SegGrid(40), COL = new SegGrid(20), BGRID = new Map(), STREAM =
 const CARROAD = new SegGrid(30), POLE_TAG = 6, POLE_DOWN = 7;
 const TRAMLINES = [];
 // the building whose footprint holds the point and is solid at height y (for the line of fire, the body and the
-// walkable grid alike). y defaults to 1 m — a standing body. b.base is the underside of the solid part: a canopy on
-// posts (style 12) is open at the ground, so a shot or a walker at 1.7 m passes under it while its roof still stops
-// a lofted grenade. b.holes are passages and courtyards cut out of the footprint: not solid, walkable and shootable.
+// walkable grid alike). y is absolute; without it (null) a standing body. A canopy on posts (style 12, b.base > 0) is
+// open at the ground: a walker, a shot, a look pass under its plate, which lies level from b.y0 to b.y (absolute, as it
+// is drawn) and stops what comes from above. b.holes are passages and courtyards cut out of the footprint: not solid, walkable and shootable.
 // A hollow warehouse (src/buildings/warehouses.mjs) carries wh: its room is open below the ceiling, its gates and doors
-// below their lintels, its crates and racks are solid up to their tops (whAt answers for a point in its outline). y is
-// absolute; without it (null) a body standing on the ground or on the floor of a hall. solid: the footprint as the
+// below their lintels, its crates and racks are solid up to their tops (whAt answers for a point in its outline). solid: the footprint as the
 // builders place things by (a tree, a lamp, a parked car do not stand in a hall)
 function buildingAt(x, z, y = null, solid = false) {
   const l = BGRID.get((Math.floor(x / 60) + 2000) * 4096 + Math.floor(z / 60) + 2000); if (!l) return null;
   for (const id of l) { const b = BLD[id], bb = b.bb;
-    if (x >= bb[0] && x <= bb[2] && z >= bb[1] && z <= bb[3] && (y ?? 1) >= (b.base || 0) && pip(x, z, b.ring) && !(b.holes && b.holes.some(h => pip(x, z, h)))) {
+    if (x >= bb[0] && x <= bb[2] && z >= bb[1] && z <= bb[3] && !(b.base > 0 && (y == null || y < b.y0)) && pip(x, z, b.ring) && !(b.holes && b.holes.some(h => pip(x, z, h)))) {
       if (b.wh && !solid) { const w = whAt(b, x, z, y); if (!w) continue; return w; }
       return b;
     } }

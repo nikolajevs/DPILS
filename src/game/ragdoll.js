@@ -126,12 +126,13 @@ function makeRagdoll(inner, find, opts) {
     for (let i = 0; i < 16; i++) {
       const p = P[i], o = O[i], b = buildingAt(p.x, p.z, p.y);   // the height matters: under an open canopy the body lies free
       if (!b) continue;
-      const roof = terrainH(p.x, p.z) + (b.top || 12);
+      const roof = b.y ?? terrainH(p.x, p.z) + (b.top || 12);   // b.y: the plate of a canopy, a storey or a thing in a room
       if (p.y > roof - 0.4) {
         const g = roof + RAD[i];
         if (p.y < g) { p.y = g; o.x = p.x - (p.x - o.x) * 0.35; o.z = p.z - (p.z - o.z) * 0.35; o.y = p.y + (p.y - o.y) * 0.1; }
         continue;
       }
+      if (!b.ring) continue;   // a storey has no outline of its own
       const r = b.ring; let qx = p.x, qz = p.z, bd = 1e18;
       for (let k = 0, j = r.length - 2; k < r.length; j = k, k += 2) {
         const ax = r[j], az = r[j + 1], ex = r[k] - ax, ez = r[k + 1] - az, L2 = ex * ex + ez * ez; if (L2 < 1e-9) continue;
