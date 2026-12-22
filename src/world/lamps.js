@@ -136,9 +136,10 @@ async function buildLamps() {
     lamps.position.set(cx, 0, cz); lamps.boundingSphere = bx.getBoundingSphere(new THREE.Sphere()); lamps.instanceMatrix.needsUpdate = true; lamps.castShadow = true; scene.add(lamps);
     nearOnly(lamps, LAMP_NEAR, bx.clone().translate(bp.set(cx, 0, cz)));
   }
-  // the halos round the glass, lit at night, by tiles of a kilometre: as far as the haze on a touch screen too
+  // the halos round the glass, lit at night, by tiles of two kilometres: as far as the haze on a touch screen too (two
+  // triangles each and seen from everywhere, by tiles of one kilometre they were ~25 draw calls of every night frame)
   lampHalos = [];
-  for (const list of tilesOf(1000).values()) {
+  for (const list of tilesOf(2000).values()) {
     const [cx, cz] = centre(list), halos = new THREE.InstancedMesh(halo, matHalo, list.length);
     bx.makeEmpty();
     list.forEach((i, k) => {

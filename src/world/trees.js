@@ -291,7 +291,7 @@ function treeMaterials(leaf) {
           totalEmissiveRadiance += diffuseColor.rgb * uSunC * vec3(1.0, 1.15, 0.45) * (tr * 0.3);
         }`).replace('reflectedLight.directSpecular + reflectedLight.indirectSpecular', '(reflectedLight.directSpecular + reflectedLight.indirectSpecular) * (1.0 - 0.88 * isLeaf)');
   });
-  matTree.extensions = { derivatives: true }; matTree.shadowSide = THREE.DoubleSide;
+  matTree.extensions = { derivatives: true }; matTree.shadowSide = THREE.DoubleSide; matTree.userData.sways = true;   // its shader moves the crowns: src/render/culling.js
   matTreeDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
   matTreeDepth.onBeforeCompile = s => { terrUniforms(s);
     s.uniforms.uLeaf = { value: leaf }; s.uniforms.uTime = U.time;
@@ -353,7 +353,7 @@ async function buildTrees() {
       diffuseColor.a *= 1.0 - smoothstep(uImpFar - 500.0, uImpFar, length(vViewPosition));   // fade into the haze before the tile stops drawing (updateLod)
       if (diffuseColor.a < 0.05) discard;`).replace('reflectedLight.directSpecular + reflectedLight.indirectSpecular', '(reflectedLight.directSpecular + reflectedLight.indirectSpecular) * 0.12');
   });
-  matTreeFar.extensions = { derivatives: true };
+  matTreeFar.extensions = { derivatives: true }; matTreeFar.userData.sways = true;
   const farGeo = new THREE.BufferGeometry();
   farGeo.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0, -1, 0, -1, -1, 0, 1, 1, 0, 1, 1, 0, -1], 3));
   farGeo.setAttribute('normal', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], 3));

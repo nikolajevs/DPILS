@@ -174,7 +174,7 @@ THREE.Material.prototype.onBeforeCompile = function (s, r) {
 const PATCHES = [];
 /* The heights of the ground and the cutting of what lies on it: src/world/terrain-tris.mjs, on TERR and PATCHES as they
    are at each call; the helpers beside the page (src/world/ground-jobs.js) run the same code on a copy of them. */
-const { gridH, groundH, detIn, inPatch, lineGap, subTrisJob } = groundShape(TERR, PATCHES);
+const { gridH, groundH, detAmp, detIn, inPatch, lineGap, subTrisJob } = groundShape(TERR, PATCHES);
 // the height of the ground at a point, metres over the zero of the page: the grid, the detail and the fine patches
 function terrainH(x, z) { return TERR.on ? groundH(x, z) : 0; }
 /* Fine patches over the grid: offsets in metres on a 1 m grid over a small box, added to the heights, for places the
@@ -582,4 +582,4 @@ sky.renderOrder = -100; sky.frustumCulled = false; scene.add(sky);
 const envScene = new THREE.Scene(); const envSky = new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), skyMaterial()); envScene.add(envSky);
 const pmrem = new THREE.PMREMGenerator(renderer); STATE.envRT = null;
 
-export { BRIDGES, BRSEG, PATCHES, TERR, railEndH, bridgeDeck, bridgeOf, bridgeY, densify, detailEye, envScene, envSky, inPatch, pmrem, sky, subTris, terrainH, terrainInit, vbComp, vbLift, walkLift, waterLevel };
+export { BRIDGES, BRSEG, PATCHES, TERR, railEndH, bridgeDeck, bridgeOf, bridgeY, densify, detAmp, detailEye, envScene, envSky, inPatch, pmrem, sky, subTris, terrainH, terrainInit, vbComp, vbLift, walkLift, waterLevel };

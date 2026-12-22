@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { renderer, scene } from './renderer.js';
-import { sky } from '../world/terrain.js';
-import { boundSphere, indexBox } from '../core/bounds.js';
+import { camera, renderer, scene } from './renderer.js';
 import { due, pause } from '../core/pause.js';
 import { MIN_TRIS } from './chunks.js';
+import { depthOf, frustumOf, inView, moving, planes, runBoxes, sides } from './culling.js';
+import { OCC, addBoxes } from './occlusion.js';
 import { itemsOf, releaseOnUpload } from './release.js';
 
 /* ---------- the still city in few draw calls ----------
@@ -14,10 +14,9 @@ import { itemsOf, releaseOnUpload } from './release.js';
    most of the ~500–650 calls of a frame at eye level, where the frame waits for the processor, not the video card.
 
    batchStatic puts the pieces of one material (and one set of draw settings) into one THREE.BatchedMesh: one buffer of
-   all their vertices, drawn by one multiDrawElements call (WEBGL_multi_draw) that lists the ranges of the pieces in
-   view. Every piece is still culled on its own, by the same sphere as before (with the terrain margin of src/main.js),
-   for each camera — the screen, the cascades of the sun, the lamp maps, the city cubes. Where the browser lacks
-   WEBGL_multi_draw, three draws the ranges one by one, as before.
+   all their vertices, drawn by one multiDrawElements call (WEBGL_multi_draw) that lists the ranges in view. What of a
+   piece is in view is worked out run by run (below), for each camera — the screen, the cascades of the sun, the lamp
+   maps, the city cubes. Where the browser lacks WEBGL_multi_draw, three draws the ranges one by one, a range a piece.
 
    The meshes stay in the scene as stand-ins: not drawn any more (no layers, an empty geometry), but code that keeps
    them to show or hide them still works — the detail of far tiles (updateLod in src/render/post.js), what the city
@@ -49,9 +48,9 @@ import { itemsOf, releaseOnUpload } from './release.js';
 const STAT = { batches: 0, pieces: 0, geometries: 0, left: 0, given: 0, ms: 0, wall: 0 };   // ms: the work of batchStatic, wall: with its pauses
 const BATCHES = [];   // { bm, px: the stand-ins, vis: the visibility each instance has now (null: given back) }
 const PROXY = new WeakMap();   // stand-in → [its batch, its instance, where its geometry lies in the batch]
-const IDENT = new THREE.Matrix4(), BOX = new THREE.Box3(), SPH = new THREE.Sphere(), EMPTY = new THREE.BufferGeometry(); EMPTY.setAttribute('position', new THREE.Float32BufferAttribute([], 3)); EMPTY.setIndex([]);
+const IDENT = new THREE.Matrix4(), EMPTY = new THREE.BufferGeometry(); EMPTY.setAttribute('position', new THREE.Float32BufferAttribute([], 3)); EMPTY.setIndex([]);
 const O3 = THREE.Object3D.prototype;
-const moving = o => o === sky || o.isLight || o.isCamera || o.userData.moves || o.userData.moverR !== undefined;   // as src/render/static-world.js
+const TERRAIN_MARGIN = 70;   // how much the lift of the terrain may differ over the city, metres
 const layered = m => m.transparent || !m.depthWrite || !m.depthTest;
 // In three's opaque list material.id precedes depth. Pavement and markings can therefore share renderOrder
 // with a different material: replacing all the non-overlapping tiles of one split mesh by a batch cannot
@@ -76,7 +75,7 @@ function fits(o) {
 }
 
 // what is drawn by one batch: one material and one set of draw settings
-const groupKey = o => { const m = o.material; return [m.id, o.renderOrder, o.castShadow, o.receiveShadow, o.frustumCulled, o.customDepthMaterial ? o.customDepthMaterial.id : 0, o.customDistanceMaterial ? o.customDistanceMaterial.id : 0, sig(o.geometry)].join('|'); };
+const groupKey = o => { const m = o.material; return [m.id, o.renderOrder, o.castShadow, o.receiveShadow, o.customDepthMaterial ? o.customDepthMaterial.id : 0, o.customDistanceMaterial ? o.customDistanceMaterial.id : 0, sig(o.geometry)].join('|'); };
 /* The meshes of the city standing so far that batchStatic could take once it is built → Map(mesh → 1: it will be (a second
    piece of its group stands already, or it is big enough to be cut into tiles), 0: alone so far, drawn as it is, -1: not
    known before the end (a layer painted without depth)). For the shaders asked for early (src/render/programs.js
@@ -90,45 +89,57 @@ function toBatch(before) {
   return out;
 }
 
-/* A tile that just touches the view can still submit hundreds of thousands of triangles. Consecutive triangles
-   often belong to one building or stretch of street. Keep a box per run of 1024 triangles, without rearranging
-   indices or duplicating vertices. The shader lifts the vertices (same margin as the spheres in main.js).
-   Only large opaque batches with multi-draw: on the single-draw fallback each extra range costs a draw call. */
-const TERRAIN_MARGIN = 70, RUN = 3 * 1024;
-const pad = new THREE.Vector3(1, TERRAIN_MARGIN, 1);
-function runBoxes(g) {
-  const ix = g.index.array, boxes = [];
-  for (let start = 0; start < ix.length; start += RUN) {
-    boxes.push(indexBox(g, start, Math.min(start + RUN, ix.length)).expandByVector(pad));
-  }
-  return boxes;
-}
+/* What of a batch is drawn, run by run. A tile that just touches the view, or stands behind a row of houses with one
+   corner out, would go out with hundreds of thousands of triangles. Consecutive triangles mostly belong to one building
+   or one stretch of street, so the box of every RUN of them is kept (world metres with the lift of the terrain:
+   src/render/culling.js), without rearranging the indices: a run is drawn when its box reaches into the view, and for
+   the eye itself only when the houses do not hide it (src/render/occlusion.js). Runs that follow one another go out as
+   one range; the pieces come nearest first, their triangles in their old order.
 
-// BatchedMesh (three r187) gives customSort the sphere-visible ranges before converting starts to byte offsets.
-// Keep its opaque sort and each tile's original triangle order. Adjacent surviving runs go out as one range.
-// Scratch records are consumed immediately by three, including on each shadow pass.
-const proj = new THREE.Matrix4(), frustum = new THREE.Frustum(), ranges = [];
-const frontToBack = (a, b) => a.z - b.z;
-function cullRuns(boxes) {
-  return function (list, camera) {
-    list.sort(frontToBack);
-    if (!list.length || camera.isArrayCamera || !this.perObjectFrustumCulled) return;
-    proj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(this.matrixWorld);
-    frustum.setFromProjectionMatrix(proj, camera.coordinateSystem, camera.reversedDepth);
-    let n = 0;
-    for (const tile of list) {
-      const runs = boxes[tile.index];
-      let prev = null;
-      for (let k = 0; k < runs.length; k++) {
-        if (!frustum.intersectsBox(runs[k])) { prev = null; continue; }
-        const count = Math.min(RUN, tile.count - k * RUN);
-        if (prev) { prev.count += count; continue; }
-        prev = ranges[n++] ||= {};
-        prev.index = tile.index; prev.start = tile.start + k * RUN; prev.count = count;
-      }
+   256 triangles a run: measured on Iris Xe under Direct3D (2026-12-22), a range costs the browser ≈ 0.4 µs and the video
+   card nothing, 256 triangles of the plainest shader 1.1 µs, of the ground three times that. Runs of 1024 with boxes
+   70 m up and down (the margin of the spheres in src/main.js) left twice as much standing behind the houses.
+
+   three fills the ranges in _updateDrawParameters, just before it draws the batch; here that is ours, over flat arrays:
+   a frame looks at tens of thousands of runs, twice more when the sun's shadows are drawn. For the eye they are filled
+   as early as three asks whether the batch is in view at all (intersectsFrustum), into arrays of the batch's own (the
+   shadow maps are drawn in between): a batch with nothing in view costs no call and no change of the program. */
+const RUN = 3 * 256;   // indices
+let starts = new Int32Array(0), counts = new Int32Array(0);   // the ranges of a batch for any other camera, drawn at once
+const PIECES = 8192, KEYS = new Float64Array(PIECES), CUT = new Uint8Array(PIECES);   // the pieces in view: their depth and number in one number, to sort; the planes that cut each
+function fill(B, hidden, S, C) {
+  const { vis, run, own, box, at, cnt, occ, back } = B, n = vis.length; let m = 0, k = 0;
+  for (let i = 0; i < n; i++) {
+    if (!vis[i]) continue;   // hidden, or given back
+    const c = sides(own, 6 * i); if (c < 0) continue;
+    CUT[i] = c; KEYS[m++] = Math.floor(((back ? -depthOf() : depthOf()) + 2e5) * 16) * PIECES + i;
+  }
+  if (m > 1) KEYS.subarray(0, m).sort();
+  for (let j = 0; j < m; j++) {
+    const i = KEYS[j] % PIECES, c = CUT[i]; let open = false;
+    for (let r = run[i], e = run[i + 1]; r < e; r++) {
+      if (hidden !== null && hidden[occ + r] === 1 || c !== 0 && !inView(box, 6 * r, c)) { open = false; continue; }
+      if (open) C[k - 1] += cnt[r]; else { S[k] = at[r]; C[k++] = cnt[r]; open = true; }
     }
-    list.length = n;
-    for (let i = 0; i < n; i++) list[i] = ranges[i];
+  }
+  return k;
+}
+// the batch bm asks for its ranges itself
+function byRuns(B) {
+  const bm = B.bm, S = new Int32Array(B.at.length), C = new Int32Array(B.at.length); let n = 0, up = false;
+  if (starts.length < S.length) { starts = new Int32Array(S.length); counts = new Int32Array(S.length); }
+  const use = (s, c, k) => { bm._multiDrawStarts = s; bm._multiDrawCounts = c; bm._multiDrawCount = k; };
+  bm.frustumCulled = true;
+  bm.intersectsFrustum = f => {
+    if (!OCC.main && !OCC.shadow) return true;   // the mirror, the city cubes: filled when it is drawn
+    planes(f);
+    if (OCC.main) n = fill(B, OCC.on && B.occ >= 0 ? OCC.hidden : null, S, C); else use(starts, counts, fill(B, null, starts, counts));
+    if (!up) { up = true; return true; }   // its first time it goes to the video card, in view or not: not in the middle of a game
+    return (OCC.main ? n : bm._multiDrawCount) > 0;
+  };
+  bm._updateDrawParameters = cam => {
+    if (OCC.main && cam === camera) { use(S, C, n); return; }
+    if (!OCC.shadow) { planes(frustumOf(cam)); use(starts, counts, fill(B, null, starts, counts)); }
   };
 }
 
@@ -139,6 +150,13 @@ function cullRuns(boxes) {
    program of each. The version is counted on the material itself, whichever of the two is asked for a new program. */
 const twin = m => Object.create(m, { id: { value: new THREE.Material().id }, version: { get: () => m.version, set: v => { m.version = v; } } });
 
+// the box round all the boxes of B, into R at o
+function around(B, R, o) {
+  R[o] = R[o + 1] = R[o + 2] = Infinity; R[o + 3] = R[o + 4] = R[o + 5] = -Infinity;
+  for (let k = 0; k < B.length; k += 6) for (let c = 0; c < 3; c++) { if (B[k + c] < R[o + c]) R[o + c] = B[k + c]; if (B[k + 3 + c] > R[o + 3 + c]) R[o + 3 + c] = B[k + 3 + c]; }
+  return R;
+}
+const box3 = (b, o) => new THREE.Box3(new THREE.Vector3(b[o], b[o + 1], b[o + 2]), new THREE.Vector3(b[o + 3], b[o + 4], b[o + 5]));
 // before: the objects that were in the scene before the city was built (src/main.js). localStorage 'dpils-nobatch'
 // set to 1 leaves every piece on its own (to compare)
 async function batchStatic(before) {
@@ -172,7 +190,7 @@ async function batchStatic(before) {
   };
   for (const o of scene.children) if (!before.has(o)) walk(o);
   for (const G of groups.values()) {
-    if (G.list.length < 2) continue;
+    if (G.list.length < 2 && G.list[0].geometry.index.count < 3 * MIN_TRIS) continue;   // alone, only a big one: for its runs
     const m = G.list[0].material, o0 = G.list[0];
     if (layered(m)) {
       const order = orders.get(o0.renderOrder);
@@ -180,33 +198,33 @@ async function batchStatic(before) {
     }
     // the geometries in the order they are added: each lies after the previous one in the buffers of the batch
     const geos = new Map(); let nv = 0, ni = 0;
-    for (const o of G.list) { const g = o.geometry; if (geos.has(g)) continue; if (!g.boundingSphere) boundSphere(g); geos.set(g, { id: -1, v0: nv, vn: g.attributes.position.count, i0: ni, in: g.index.count, sphere: g.boundingSphere.clone() }); nv += g.attributes.position.count; ni += g.index.count; }
-    const boxes = ni >= 90000 && o0.frustumCulled && !m.transparent && renderer.extensions.has('WEBGL_multi_draw') ? [] : null;
-    // Reserve room in the multi-draw buffers for every run of every instance, even for shared geometries.
-    const capacity = boxes ? G.list.reduce((n, o) => n + Math.ceil(o.geometry.index.count / RUN), 0) : G.list.length;
-    const bm = new THREE.BatchedMesh(capacity, nv, ni, layered(m) ? m : twin(m));   // (what is painted without depth keeps its number: three sorts by it)
-    if (boxes) bm.setCustomSort(cullRuns(boxes));
+    for (const o of G.list) { const g = o.geometry; if (geos.has(g)) continue; geos.set(g, { id: -1, v0: nv, vn: g.attributes.position.count, i0: ni, in: g.index.count, box: null }); nv += g.attributes.position.count; ni += g.index.count; }
+    const bm = new THREE.BatchedMesh(G.list.length, nv, ni, layered(m) ? m : twin(m));   // (what is painted without depth keeps its number: three sorts by it)
     bm.name = 'batch ' + (m.name || m.type) + ' ×' + G.list.length;
     bm.renderOrder = o0.renderOrder; bm.castShadow = o0.castShadow; bm.receiveShadow = o0.receiveShadow;
-    bm.frustumCulled = bm.perObjectFrustumCulled = o0.frustumCulled;
     bm.customDepthMaterial = o0.customDepthMaterial; bm.customDistanceMaterial = o0.customDistanceMaterial;
-    const B = { bm, px: [], vis: [] };
+    const step = renderer.extensions.has('WEBGL_multi_draw') ? RUN : Infinity, runs = [], bytes = nv > 65535 ? 4 : 2;   // bytes: of an index, as BatchedMesh makes them
+    const B = { bm, px: [], vis: [], run: [0], own: new Float32Array(6 * G.list.length), box: null, at: [], cnt: [], occ: -1, back: m.transparent };
     for (const o of G.list) {
       if (due()) { work += performance.now() - seg; await pause(); seg = performance.now(); }
-      const g = o.geometry, at = geos.get(g);
-      if (boxes) boxes.push(at.boxes ||= runBoxes(g));
-      if (at.id < 0) { if (!g.boundingBox) g.boundingBox = indexBox(g, 0, g.index.count); at.id = bm.addGeometry(g); STAT.geometries++; }   // the piece's sphere, the terrain margin included, is the batch's for it
+      const g = o.geometry, at = geos.get(g), n = at.in, i = B.px.length;
+      if (at.id < 0) {
+        at.box = runBoxes(g, Math.min(step, n)); at.id = bm.addGeometry(g); STAT.geometries++;
+      }
+      runs.push(at.box); for (let a = 0; a < n; a += step) { B.at.push((at.i0 + a) * bytes); B.cnt.push(Math.min(step, n - a)); } B.run.push(B.at.length);
+      around(at.box, B.own, 6 * i);
       const id = bm.addInstance(at.id); B.px.push(o); B.vis.push(true);
-      if (id !== B.px.length - 1) throw new Error('batch: unexpected instance id');
+      if (id !== i || i >= PIECES || bm.geometry.index.array.BYTES_PER_ELEMENT !== bytes) throw new Error('batch: unexpected instance id or index');
       PROXY.set(o, [B, id, at]); o.layers.disableAll();
     }
+    B.run = Int32Array.from(B.run); B.at = Int32Array.from(B.at); B.cnt = Int32Array.from(B.cnt); B.box = new Float32Array(6 * B.at.length); { let k = 0; for (const b of runs) { B.box.set(b, k); k += b.length; } }
+    if (m.depthTest) B.occ = addBoxes(B.box);
+    byRuns(B);
     for (const n in bm.geometry.attributes) bm.geometry.attributes[n].clearUpdateRanges();   // uploaded whole on the first draw
     if (bm.geometry.index) bm.geometry.index.clearUpdateRanges();
     for (const g of geos.keys()) if (!keep.has(g)) g.dispose();
     for (const o of G.list) o.geometry = EMPTY;
-    bm.computeBoundingSphere(); bm.computeBoundingBox();
-    // the bounds of each piece, which three works out from the arrays when first asked: before they are let go
-    for (const at of geos.values()) { bm.getBoundingBoxAt(at.id, BOX); bm.getBoundingSphereAt(at.id, SPH); }
+    bm.boundingBox = box3(around(B.own, new Float32Array(6), 0), 0); bm.boundingSphere = bm.boundingBox.getBoundingSphere(new THREE.Sphere());
     releaseOnUpload(bm.geometry);
     scene.add(bm); BATCHES.push(B);
     STAT.batches++; STAT.pieces += G.list.length;
@@ -238,7 +256,7 @@ function giveBack(o) {
   const [B, i, at] = r, src = B.bm.geometry, g = new THREE.BufferGeometry();
   for (const n in src.attributes) { const a = src.attributes[n]; g.setAttribute(n, new THREE.BufferAttribute(itemsOf(a, at.v0, at.vn), a.itemSize, a.normalized)); }
   const ix = itemsOf(src.index, at.i0, at.in); for (let k = 0; k < ix.length; k++) ix[k] -= at.v0;
-  g.setIndex(new THREE.BufferAttribute(ix, 1)); g.boundingSphere = at.sphere.clone();
+  g.setIndex(new THREE.BufferAttribute(ix, 1)); g.boundingSphere = box3(B.own, 6 * i).getBoundingSphere(new THREE.Sphere()); g.boundingSphere.radius += TERRAIN_MARGIN;   // it may go where the ground is higher
   o.geometry = g; o.layers.set(0); B.vis[i] = null; B.bm.setVisibleAt(i, false); STAT.given++;
 }
 const isStandIn = o => PROXY.has(o);

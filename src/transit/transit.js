@@ -15,6 +15,7 @@ import { TRAM_LEN, tramModel } from './tram-models.js';
 import { AO } from '../landmarks/autoosta.js';
 import { BUS, busModel } from './bus-model.js';
 import { std } from '../render/materials.js';
+import { coverMovers } from '../render/culling.js';
 import { addMoverInstances } from '../render/lamp-shadows.js';
 import { worldSpace } from '../render/world-space.js';
 import { mkCanvas, toTex } from '../render/textures.js';
@@ -212,6 +213,7 @@ async function buildTransit() {
     const [bg, gg] = vehicleModel(kind);
     const b = new THREE.InstancedMesh(bg, bodyMat, VCAP[kind]), g = new THREE.InstancedMesh(gg, glowMat, VCAP[kind]), s = new THREE.InstancedMesh(blobGeo, blobMat, VCAP[kind]);
     for (const m of [b, g, s]) { m.count = 0; m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.userData.noProbe = true; scene.add(m); }
+    for (const m of [b, g, s]) coverMovers(m, 9, -1, 7);   // drawn when one of them is in view (src/render/culling.js)
     b.receiveShadow = true; s.renderOrder = 3; TX.glow.push(g);
     addMoverInstances(b, 24, 9);   // the ones near the eye cast shadows from the sun and the lamps (src/render/lamp-shadows.js)
     return { b, g, s };

@@ -1,5 +1,7 @@
 import { STATE } from '../core/state.js';
+import { cover } from '../render/culling.js';
 import { scene } from '../render/renderer.js';
+import { shadowsChanged } from '../render/sun-cascades.js';
 
 /* ---------- tiles of small things built only near the eye ----------
    The yards and the fences of the private houses (gardens.js, fences.js) are many small pieces over the whole city:
@@ -25,26 +27,26 @@ function lazyLod(tiles, x, z, h, r, build, force = FORCE) {
   for (const t of tiles) {
     const dx = Math.max(t.x0 - x, 0, x - t.x0 - t.s), dz = Math.max(t.z0 - z, 0, z - t.z0 - t.s), d = Math.hypot(dx, dz, h * 0.5);
     if (t.m && d > r + 2 * MARGIN) { scene.remove(t.m); for (const m of t.m.isGroup ? t.m.children : [t.m]) m.geometry.dispose(); t.m = null; continue; }
-    if (t.m) { const on = d < r; if (on !== t.m.visible) { t.m.visible = on; STATE.shadowDirty = true; } }
+    if (t.m) { const on = d < r; if (on !== t.m.visible) { t.m.visible = on; shadowsChanged(d); } }
     else if (!t.none && d < r + MARGIN) {
-      if (d < Math.min(force, r * 0.5)) make(t, build, Infinity, true);   // near: at once
+      if (d < Math.min(force, r * 0.5)) make(t, build, Infinity, true, d);   // near: at once
       else QUEUE.push({ t, d, r, build, tiles });
     }
   }
   QUEUE.sort((p, q) => p.d - q.d);
 }
-function make(t, build, until, on) {
+function make(t, build, until, on, d) {
   const gbc = STATE.GBC; STATE.GBC = null; let m;
   try { m = build(t, until); } finally { STATE.GBC = gbc; }
   if (m === undefined) return false;
-  t.m = m; if (!m) t.none = true; else { m.updateMatrixWorld(true); m.traverse(o => { o.matrixAutoUpdate = false; }); m.visible = on; STATE.shadowDirty = true; }   // it stands still: its matrices once (as src/render/static-world.js)
+  t.m = m; if (!m) t.none = true; else { m.updateMatrixWorld(true); m.traverse(o => { o.matrixAutoUpdate = false; if (o.isMesh) cover(o); }); m.visible = on; if (on) shadowsChanged(d); }   // it stands still: its matrices once (as src/render/static-world.js), and the boxes of its parts (src/render/culling.js)
   return true;
 }
 function lazyTick() {
   const until = performance.now() + (QUEUE.length && QUEUE[0].d < URGENT ? RUSH : BUDGET);
   while (QUEUE.length && performance.now() < until) {
     const q = QUEUE[0]; if (q.t.m || q.t.none) { QUEUE.shift(); continue; }
-    if (!make(q.t, q.build, until, q.d < q.r)) break;
+    if (!make(q.t, q.build, until, q.d < q.r, q.d)) break;
     QUEUE.shift();
   }
 }

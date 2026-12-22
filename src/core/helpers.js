@@ -3,7 +3,8 @@ import { TOUCH } from '../render/device.js';
 /* ---------- helpers beside the page ----------
    The city is built on the thread of the page. The long sums of the build that need neither the scene nor the video card
    go to helpers (Web Workers, src/core/helper-worker.mjs) while the page goes on with what does not wait for them: the
-   ground cut to the relief (src/world/ground-jobs.js), the routes of the buses and trams (src/transit/transit.js). They
+   ground cut to the relief (src/world/ground-jobs.js), the routes of the buses and trams (src/transit/transit.js), the
+   far models of the fighters (src/game/far-models.js). They
    run the same pure modules (.mjs) with the same numbers, so what they answer is what the page would work out itself;
    and it does where there are no helpers (one processor, an old browser, a helper that failed): every ask() is refused
    then, and whoever asked has its own way.
@@ -25,7 +26,11 @@ function openHelpers() {
     team = t;
   } catch (e) { fail(t, e.message); }
 }
-function closeHelpers() { if (team) for (const { w } of team.crew) w.terminate(); team = null; }
+// they go when the city stands; whoever still waits for them is refused, as after a failure
+function closeHelpers() {
+  const t = team; team = null; if (!t) return;
+  for (const { w } of t.crew) w.terminate(); for (const p of t.wait.values()) p.no(new Error('no helpers any more')); t.wait.clear();
+}
 const helpers = () => (team ? team.crew.length : 0);
 // something every helper keeps for the work that follows (the heights of the ground)
 function tellHelpers(m) { if (team) for (const { w } of team.crew) w.postMessage(m); }

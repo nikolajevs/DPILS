@@ -8,6 +8,7 @@ import { worldSpace } from '../render/world-space.js';
 import { reduceMotion } from '../core/env.js';
 import { fbm } from './muzzle.js';
 import { prop, onProps } from './props.js';
+import { markPool } from './marks.js';
 import { makePhysics } from '../../server/physics.mjs';
 import { GL, NADE_STEP, NAPALM as NPM, SMOKE as SMK, fireHeat, fireUnder, smokeCore, smokeDepth } from '../../server/combat.mjs';
 import { nadeWater, nadeWaterMp } from './nade-water.js';
@@ -423,20 +424,12 @@ function boomNade(m) {
   return blast(m.x, m.y, m.z, m.k === 'gl' ? 0.7 : 1);   // the RG-6's 40 mm round: the same blast, smaller
 }
 /* ---------- the scorch marks ---------- */
-const scorches = [], SCORCH_MAX = 10, SCORCH_LIFE = 45;
-const scorchGeo = new THREE.PlaneGeometry(1, 1);
-const scorchMat = () => worldSpace(new THREE.MeshBasicMaterial({ map: SCORCH_TEX, color: 0x1c1915, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+const SCORCHES = markPool(SCORCH_TEX, 10, -4, { order: -0.6 }), SCORCH_LIFE = 45;   // under the bullet holes
 // s: its width; fade: the seconds it takes to come up (the napalm's ground blackens under the fire, not at once)
 function scorch(x, y, z, roof, s = rnd(3.2, 4.2), fade = 0) {
-  let d = scorches.length >= SCORCH_MAX ? scorches.shift() : null;   // the oldest mark gives its place to the new one
-  if (!d) { d = { mesh: new THREE.Mesh(scorchGeo, scorchMat()), t: 0 }; scene.add(d.mesh); }
-  d.fade = fade;
   let nx = 0, ny = 1, nz = 0;
   if (!roof) { const e = 0.8, hx = (gnd(x + e, z) - gnd(x - e, z)) / (2 * e), hz = (gnd(x, z + e) - gnd(x, z - e)) / (2 * e), L = Math.hypot(hx, 1, hz); nx = -hx / L; ny = 1 / L; nz = -hz / L; }   // lies along the slope
-  d.t = 0; d.mesh.material.opacity = fade ? 0 : 0.9; d.mesh.position.set(x + nx * 0.04, y + ny * 0.04, z + nz * 0.04);
-  d.mesh.lookAt(V.set(x + nx, y + ny, z + nz)); d.mesh.rotateZ(rnd(0, 6.283));
-  d.mesh.scale.set(s, s, 1);
-  scorches.push(d);
+  SCORCHES.put(x + nx * 0.04, y + ny * 0.04, z + nz * 0.04, [nx, ny, nz], s, 0x1c1915, fade ? 0 : 0.9).fade = fade;
 }
 /* ---------- the zones: the smoke screen and the burning patch ----------
    The server lays them where the special grenade went off ('zone', server/game.mjs) and says when they are out
@@ -882,12 +875,14 @@ function tickNades(dt) {
   tickZones(dt);
   glow.t += dt; shake.t += dt;
   stepCloud(SMOKE, dt); stepCloud(FIRE, dt); stepCloud(FLAME, dt); stepCloud(TYRE, dt); drawCloud(TYRE, true); drawCloud(SMOKE, true); drawCloud(FIRE, false); drawCloud(FLAME, false);
-  for (let i = scorches.length - 1; i >= 0; i--) {
-    const d = scorches[i]; d.t += dt;
-    if (d.t >= SCORCH_LIFE) { scene.remove(d.mesh); d.mesh.material.dispose(); scorches.splice(i, 1); continue; }
-    if (d.t > SCORCH_LIFE - 10) d.mesh.material.opacity = 0.9 * (SCORCH_LIFE - d.t) / 10;
-    else if (d.fade) d.mesh.material.opacity = 0.9 * Math.min(1, d.t / d.fade);
+  for (let i = SCORCHES.list.length - 1; i >= 0; i--) {
+    const d = SCORCHES.list[i], op = d.op; d.t += dt;
+    if (d.t >= SCORCH_LIFE) { SCORCHES.drop(i); continue; }
+    if (d.t > SCORCH_LIFE - 10) d.op = 0.9 * (SCORCH_LIFE - d.t) / 10;
+    else if (d.fade) d.op = 0.9 * Math.min(1, d.t / d.fade);
+    if (d.op !== op) SCORCHES.changed();
   }
+  SCORCHES.flush();
 }
 // the light of the latest blast for the one light of the flashes (mp.js flashLit): white in the flash, then the flicker of the fireball
 function blastGlow(out, col) {
@@ -907,7 +902,7 @@ function clearNades() { for (const n of list.values()) { scene.remove(n.mesh); f
 // a new game: no smoke, fire or scorch of the last one
 function clearBlasts() {
   for (const s of [SMOKE, FIRE, FLAME, TYRE]) { s.free.push(...s.list); s.list.length = 0; s.mesh.count = 0; }
-  for (const d of scorches) { scene.remove(d.mesh); d.mesh.material.dispose(); } scorches.length = 0;
+  SCORCHES.clear(); SCORCHES.flush();
   for (const z of zones.values()) if (z.can) scene.remove(z.can);
   for (const c of spent) scene.remove(c.m); spent.length = 0;
   zones.clear(); burning.clear(); fireLight.intensity = 0; veil = 0; VEIL.mesh.count = 0;
@@ -1060,7 +1055,7 @@ function hideNadePreview() { aimGroup.visible = false; discAt[0] = 1e9; }
 function nadeSamples() {
   const cloudSample = sys => { const m = new THREE.InstancedMesh(sys.mesh.geometry, sys.mesh.material, 1); m.setColorAt(0, new THREE.Color(1, 1, 1)); return m; };
   const aim = [arcLine, arcGhost, disc].map(o => new THREE.Mesh(o.geometry, o.material));   // the aim, the streak and the spoon too
-  return [flyNade() || new THREE.Mesh(GEO, MAT), flyNade('smoke'), flyNade('napalm'), cloudSample(SMOKE), cloudSample(FIRE), cloudSample(FLAME), new THREE.Mesh(scorchGeo, scorchMat()), new THREE.Mesh(GEO, charMat), ...aim, new THREE.Mesh(trails[0].geo, trailMat), new THREE.Mesh(spoonLong, spoonMat), glRound()];   // glRound: the RG-6's round
+  return [flyNade() || new THREE.Mesh(GEO, MAT), flyNade('smoke'), flyNade('napalm'), cloudSample(SMOKE), cloudSample(FIRE), cloudSample(FLAME), SCORCHES.sample(), new THREE.Mesh(GEO, charMat), ...aim, new THREE.Mesh(trails[0].geo, trailMat), new THREE.Mesh(spoonLong, spoonMat), glRound()];   // glRound: the RG-6's round
 }
 
 // a jolt with its own amplitude (the siege dome's collapse, siege.js): the blast's shake reaches 32 m, but the fall
