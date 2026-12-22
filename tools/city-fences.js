@@ -6,13 +6,15 @@
    0.25 m) that nothing draws yet and that stands in the open:
    - not where another fence of the data runs alongside (within 1.5 m and nearly parallel): the industrial grounds and
      the schools (yards.js works, schoolWorks), the yards of the blocks of flats (yards.js fences), the school grounds
-     and the parks (schools.js, parks.js), the front gardens of the private houses (fences.js);
+     and the parks (schools.js, parks.js). The front gardens of the private houses (fences.js) are not looked at:
+     tools/fences.mjs plans them round these fences;
    - not inside a building, nor along its wall (within 0.8 m and parallel), nor on a road (within its half width and
      parallel);
    - not in the fortress, at Daugavgrīva, in a school ground or a park (they draw their own), nor on the ways that a
      landmark draws (SKIP);
-   - not a plot fence of the private houses (a way mostly within 12 m of a house with a front garden of fences.js):
-     those are left to the gardens.
+   - not a plot fence of the private houses (a way mostly within 12 m of a house of the private sector, as
+     tools/gardens-page.mjs picks them, within 30 m of a street and on no ground that is nobody's home): those are
+     left to the front gardens. That does not hang on fences.js, which tools/fences.mjs plans around these fences.
    Stretches of less than 3 m are dropped. The openings as on the industrial grounds (tools/industry-fences.js cutter):
    at a gate, a stile or a bollard of the way, where a road, a path or a railway crosses it; a path that runs along the
    fence over its nodes is no opening.
@@ -26,6 +28,9 @@
    A wall of citydata.js (line class 12, a grey wall of src/world/streets.js) that these fences cover for the most part
    is left to them (streets.js asks industry.js worksSkipLine); one they cover in part keeps its grey wall, and no fence
    of ours is drawn on it.
+   It also writes tools/private-grounds.json: the grounds that are nobody's home (works, shops, a hospital, churches,
+   parks, pitches, car parks) with a house of the private sector in them, where tools/fences.mjs draws no front garden
+   and tools/gardens-page.mjs plans no yard (CITY_GROUNDS=1 prints them with their houses).
    CITY_FENCES_DEBUG=<file>: writes [way id, index in YARDS.city, kind, metres] of every run; CITY_FENCES_WHY=<id,…>:
    prints why the stretches of those ways were left out. */
 'use strict';
@@ -122,7 +127,7 @@ function SegGrid(cell, pad) {
 module.exports = function city({ cityFile, outFile, ways, nodes, nodeTags, relations, relTags, pip }) {
   const dir = path.dirname(cityFile);
   const load = (file, key) => { const f = path.join(dir, file); if (!fs.existsSync(f)) return null; const w = {}; new Function('window', fs.readFileSync(f, 'utf8'))(w); return w[key]; };
-  const C = load(path.basename(cityFile), 'CITY'), S = load('schools.js', 'SCHOOLS'), P = load('parks.js', 'PARKS'), F = load('fences.js', 'FENCES') || [];
+  const C = load(path.basename(cityFile), 'CITY'), S = load('schools.js', 'SCHOOLS'), P = load('parks.js', 'PARKS');
   const old = {}; new Function('window', fs.readFileSync(outFile, 'utf8'))(old); const Y = old.YARDS;
   const dec = a => { const o = []; let x = 0, z = 0; for (let i = 0; i + 1 < a.length; i += 2) { x += a[i]; z += a[i + 1]; o.push([x / 10, z / 10]); } return o; };
   const ringPts = a => { const o = []; for (let i = 0; i + 1 < a.length; i += 2) o.push([a[i], a[i + 1]]); return o; };
@@ -134,14 +139,13 @@ module.exports = function city({ cityFile, outFile, ways, nodes, nodeTags, relat
   for (const [, , p] of Y.fences || []) addLine(p, 0, 'yards');
   for (const [, , p] of S ? S.fences : []) addLine(p, 0, 'schools');
   for (const [, , p] of P ? P.fences : []) addLine(p, 0, 'parks');
-  for (const [, ax, az, bx, bz] of F) drawn.add(ax, az, bx, bz, 0, 'gardens');
   // the school grounds and the parks: they draw what stands in them
   const grounds = [];
   if (S) for (const s of S.schools) for (const r of s[2]) grounds.push(ringPts(r));
   if (P) for (const p of P.parks) grounds.push(ringPts(p[2]));
-  // the buildings (not the canopies on posts, style 12), their walls; the houses with front gardens of fences.js
+  // the buildings (not the canopies on posts, style 12), their walls
   const walls = SegGrid(20, 0.8), bgrid = new Map(), bkey = (i, j) => i * 100003 + j, rings = [];
-  const gardened = new Set(F.map(f => f[0])), houses = SegGrid(30, 12);
+  const houses = SegGrid(30, 12);
   C.b.forEach((rec, id) => {
     if (!rec) return;
     for (let k = 7; k < rec.length; k++) {
@@ -151,7 +155,6 @@ module.exports = function city({ cityFile, outFile, ways, nodes, nodeTags, relat
       for (let i = 0; i < r.length; i++) {
         const [ax, az] = r[i], [bx, bz] = r[(i + 1) % r.length];
         if (rec[0] !== 12) walls.add(ax, az, bx, bz, 0, id);
-        if (k === 7 && gardened.has(id)) houses.add(ax, az, bx, bz, 0, id);
       }
       if (k !== 7 || rec[0] === 12) continue;   // a courtyard (an inner ring) is open
       const o = { r, bb }; rings.push(o);
@@ -170,13 +173,13 @@ module.exports = function city({ cityFile, outFile, ways, nodes, nodeTags, relat
   // the grounds that tell the look of a fence: the areas with a CONTEXT, closed ways and the outer rings of relations
   const areas = [], agrid = new Map();
   const area = p => { let a = 0; for (let i = 0, j = p.length - 1; i < p.length; j = i++) a += (p[j][0] + p[i][0]) * (p[j][1] - p[i][1]); return Math.abs(a / 2); };
-  const addArea = (p, ctx) => {
+  const addArea = (p, ctx, t) => {
     const bb = [Infinity, Infinity, -Infinity, -Infinity]; for (const [x, z] of p) { bb[0] = Math.min(bb[0], x); bb[1] = Math.min(bb[1], z); bb[2] = Math.max(bb[2], x); bb[3] = Math.max(bb[3], z); }
     if (bb[2] < -EDGE - 500 || bb[0] > EDGE + 500 || bb[3] < -EDGE - 500 || bb[1] > EDGE + 500) return;
-    const o = { p, bb, ctx, a: area(p) }; areas.push(o);
+    const o = { p, bb, ctx, t, a: area(p) }; areas.push(o);
     for (let i = Math.floor(bb[0] / 50); i <= Math.floor(bb[2] / 50); i++) for (let j = Math.floor(bb[1] / 50); j <= Math.floor(bb[3] / 50); j++) { const k = bkey(i, j); if (!agrid.has(k)) agrid.set(k, []); agrid.get(k).push(o); }
   };
-  for (const w of ways.values()) { const ctx = CONTEXT(w.tags); if (!ctx || w.refs.length < 4 || w.refs[0] !== w.refs[w.refs.length - 1]) continue; const p = w.refs.map(r => nodes.get(r)); if (!p.some(q => !q)) addArea(p, ctx); }
+  for (const w of ways.values()) { const ctx = CONTEXT(w.tags); if (!ctx || w.refs.length < 4 || w.refs[0] !== w.refs[w.refs.length - 1]) continue; const p = w.refs.map(r => nodes.get(r)); if (!p.some(q => !q)) addArea(p, ctx, w.tags); }
   for (const [id, members] of relations) {
     const ctx = CONTEXT(relTags.get(id) || {}); if (!ctx) continue;
     // join the outer members into rings
@@ -186,10 +189,29 @@ module.exports = function city({ cityFile, outFile, ways, nodes, nodeTags, relat
       for (let k; cur[0] !== cur[cur.length - 1] && (k = segs.findIndex(s => s[0] === cur[cur.length - 1] || s[s.length - 1] === cur[cur.length - 1])) >= 0;) {
         const s = segs.splice(k, 1)[0]; cur = cur.concat(s[0] === cur[cur.length - 1] ? s.slice(1) : s.slice().reverse().slice(1));
       }
-      if (cur.length >= 4 && cur[0] === cur[cur.length - 1]) addArea(cur.map(r => nodes.get(r)), ctx);
+      if (cur.length >= 4 && cur[0] === cur[cur.length - 1]) addArea(cur.map(r => nodes.get(r)), ctx, relTags.get(id));
     }
   }
   const groundAt = (x, z) => { let best = null; for (const o of agrid.get(bkey(Math.floor(x / 50), Math.floor(z / 50))) || []) if (x > o.bb[0] && x < o.bb[2] && z > o.bb[1] && z < o.bb[3] && (!best || o.a < best.a) && pip([x, z], o.p)) best = o; return best; };
+  // the grounds that are nobody's home (a hospital, a works, a shop, a church, a park, a pitch…) with a house of the
+  // private sector in them (as tools/gardens-page.mjs picks the houses): tools/fences.mjs gives such a house no front
+  // garden, tools/gardens-page.mjs no yard. tools/private-grounds.json [context, ring], for the tools only
+  const HOMES = new Set(['res', 'rural', 'allot']), held = new Map();
+  // the streets a front garden of tools/fences.mjs looks at (line classes 0–3 of citydata.js, primary to residential)
+  const streets = SegGrid(30, 30);
+  for (const l of C.l) if (l[0] <= 3) { const p = dec(l[2]); for (let i = 0; i + 1 < p.length; i++) streets.add(p[i][0], p[i][1], p[i + 1][0], p[i + 1][1], 0, 0); }
+  C.b.forEach((rec, id) => {
+    if (!rec || rec[0] > 5 || rec[3] >= 0 || !(rec[4] & 16) || rec[5] > 2 || (rec[6] & 6) || rec.length !== 8) return;
+    const r = dec(rec[7]), a = area(r); if (a < 40 || a > 260) return;
+    let x = 0, z = 0; for (const [px, pz] of r) { x += px; z += pz; }
+    const g = groundAt(x / r.length, z / r.length);
+    if (g && !HOMES.has(g.ctx) && Math.abs(x / r.length) < EDGE && Math.abs(z / r.length) < EDGE) { if (!held.has(g)) held.set(g, []); held.get(g).push(id); return; }
+    // a house of the private sector on a street: the fences of its plot are left to its front garden
+    let street = false; streets.near(x / r.length, z / r.length, 30, 1, 0, () => { street = true; });
+    if (street) for (let i = 0; i < r.length; i++) houses.add(r[i][0], r[i][1], r[(i + 1) % r.length][0], r[(i + 1) % r.length][1], 0, id);
+  });
+  if (process.env.CITY_GROUNDS) for (const [g, ids] of held) console.log(g.ctx, JSON.stringify(g.t).slice(0, 90), ids.length, ids.slice(0, 6).join(' '), Math.round(g.p[0][0]), Math.round(g.p[0][1]));
+  const homeless = [...held.keys()].map(g => [g.ctx, g.p.flatMap(([x, z]) => [Math.round(x * 10) / 10, Math.round(z * 10) / 10])]);
 
   // why a sample of a fence along ux, uz is not ours: null when it is
   const why = (x, z, ux, uz) => {
@@ -312,10 +334,12 @@ module.exports = function city({ cityFile, outFile, ways, nodes, nodeTags, relat
   fences.forEach((f, k) => { if (!drop.has(k)) { city.push(f); cityDebug.push([debug[k][0], city.length - 1, debug[k][2], debug[k][3]]); } });
   Y.city = city; Y.cityGates = gates.filter(g => city.some(([, , q]) => { for (let i = 0; i + 1 < q.length; i += 2) if (Math.hypot(q[i] - g[0], q[i + 1] - g[1]) < g[4] / 2 + 0.7) return true; return false; }));
   fs.writeFileSync(outFile, '/* The yards of the blocks of flats from OpenStreetMap (© OpenStreetMap contributors, ODbL), built by tools/yards.js */\nwindow.YARDS = ' + JSON.stringify(Y) + ';\n');
+  fs.writeFileSync(path.join(__dirname, 'private-grounds.json'), '[\n' + homeless.map(g => JSON.stringify(g)).join(',\n') + '\n]\n');
   if (WHY.size > 1) console.log(WHYS);
   if (process.env.CITY_FENCES_DEBUG) fs.writeFileSync(process.env.CITY_FENCES_DEBUG, JSON.stringify(cityDebug));
   const whyKm = Object.fromEntries(Object.entries(stat.why).map(([k, v]) => [k, +(v / 1000).toFixed(1)]));
   console.log(`city fences: ${stat.ways} ways, ${city.length} runs, ${(city.reduce((a, [, , q]) => { for (let i = 0; i + 3 < q.length; i += 2) a += Math.hypot(q[i + 2] - q[i], q[i + 3] - q[i + 1]); return a; }, 0) / 1000).toFixed(1)} km, ${Y.cityGates.length} openings;`
     + ` looks ${JSON.stringify(stat.looks)}, kinds ${JSON.stringify(stat.kinds)}; left out (km) ${JSON.stringify(whyKm)}, ${stat.private} plot fences of the private houses;`
-    + ` grey walls left to the fences ${kept}, kept where the fences cover them in part ${given} (${drop.size} runs given way)`);
+    + ` grey walls left to the fences ${kept}, kept where the fences cover them in part ${given} (${drop.size} runs given way);`
+    + ` ${homeless.length} grounds that are nobody's home hold ${[...held.values()].reduce((a, l) => a + l.length, 0)} houses (tools/private-grounds.json)`);
 };

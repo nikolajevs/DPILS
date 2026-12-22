@@ -47,144 +47,151 @@ const TINT = { mesh: hb('#9aa0a2'), bars: hb('#4c5551'), weld: hb('#2f5d3a'), sh
 // the piers and plinths: the row of their material, its colour
 const MAT = { brick: ['brick', null], stone: ['stone', null], block: ['block', '#b9b4aa'], plaster: ['plaster', '#d9d5cc'] };
 
+// the rows of the atlas, each painted into 512 × RH px (src/landmarks/fences.js paints some of them into its own atlas,
+// at its own row height: paintRow)
+const noise = (g, k0, n, a, light = 0.5) => { for (let k = 0; k < n; k++) { const v = rnd(k0 + k, 1) < light; g.fillStyle = v ? `rgba(255,255,255,${a})` : `rgba(40,36,30,${a})`; g.fillRect(512 * rnd(k0 + k, 2), RH * rnd(k0 + k, 3), 1 + 2 * rnd(k0 + k, 4), 1 + 2 * rnd(k0 + k, 5)); } };
+const PAINT = {
+  // concrete panel: a frame and the rows of shallow rhombs of the standard fence panel, weathered at the foot
+  panel(g) {
+    g.fillStyle = '#a7a49d'; g.fillRect(0, 0, 512, RH);
+    for (let y = 15, j = 0; y < RH - 28; y += 17, j++) for (let x = 14 + (j % 2) * 14; x < 500; x += 28) {
+      g.fillStyle = '#cdcac3'; g.beginPath(); g.moveTo(x, y); g.lineTo(x + 12, y + 7.5); g.lineTo(x, y + 15); g.lineTo(x - 12, y + 7.5); g.fill();
+      g.fillStyle = '#74716a'; g.beginPath(); g.moveTo(x, y + 15); g.lineTo(x + 12, y + 7.5); g.lineTo(x + 9, y + 7.5); g.lineTo(x, y + 12.5); g.fill();
+    }
+    g.fillStyle = '#97948d'; g.fillRect(0, RH - 28, 512, 28); g.fillRect(0, 0, 512, 7);
+    for (let k = 0; k < 140; k++) { g.fillStyle = `rgba(60,55,45,${0.05 + 0.1 * rnd(k, 1)})`; g.fillRect(512 * rnd(k, 2), RH * (0.4 + 0.6 * rnd(k, 3)), 2 + 5 * rnd(k, 4), 4 + 25 * rnd(k, 5)); }
+  },
+  // brick, in stretcher bond, under a darker coping
+  brick(g) {
+    g.fillStyle = '#b8ab98'; g.fillRect(0, 0, 512, RH);
+    for (let y = 8, j = 0; y < RH; y += 10, j++) for (let x = (j % 2) * -16; x < 512; x += 32) {
+      const v = rnd(j * 41 + x, 6); g.fillStyle = `rgb(${150 + 40 * v | 0},${72 + 22 * v | 0},${52 + 14 * v | 0})`; g.fillRect(x + 1, y + 1, 30, 8);
+    }
+    g.fillStyle = '#6d6a64'; g.fillRect(0, 0, 512, 8);
+  },
+  // profiled sheet: trapezoid ribs, pale (painted by the vertices), streaks
+  sheet(g) {
+    for (let x = 0; x < 512; x += 32) {
+      g.fillStyle = '#d8d8d8'; g.fillRect(x, 0, 32, RH); g.fillStyle = '#fafafa'; g.fillRect(x + 4, 0, 10, RH); g.fillStyle = '#9a9a9a'; g.fillRect(x + 14, 0, 3, RH); g.fillStyle = '#c4c4c4'; g.fillRect(x + 1, 0, 3, RH);
+    }
+    for (let k = 0; k < 40; k++) { g.fillStyle = 'rgba(80,60,45,0.13)'; g.fillRect(512 * rnd(k, 7), 0, 2, RH * rnd(k, 8)); }
+    g.fillStyle = 'rgba(40,35,30,0.18)'; g.fillRect(0, RH - 10, 512, 10);
+  },
+  // chain-link: a diamond mesh, cut out; the line wires top and bottom
+  mesh(g) {
+    g.strokeStyle = '#fff'; g.lineWidth = 3;
+    for (let x = -RH; x < 512 + RH; x += 16) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x + RH, RH); g.stroke(); g.beginPath(); g.moveTo(x + RH, 0); g.lineTo(x, RH); g.stroke(); }
+    g.fillStyle = '#e4e4e4'; g.fillRect(0, 2, 512, 4); g.fillRect(0, RH - 6, 512, 4);
+  },
+  // steel bars between three rails, cut out
+  bars(g) {
+    g.fillStyle = '#fff';
+    for (const y of [4, 76, RH - 12]) g.fillRect(0, y, 512, 8);
+    for (let x = 6; x < 512; x += 21) g.fillRect(x, 0, 6, RH);
+  },
+  // welded wire panel: vertical wires 50 mm apart, horizontal ones every 200 mm, two V-bends for stiffness
+  weld(g) {
+    g.fillStyle = '#fff';
+    for (let x = 2; x < 512; x += 10) g.fillRect(x, 0, 5, RH);   // thicker than true, so that the mipmaps keep it
+    for (let y = 3; y < RH; y += 22) g.fillRect(0, y, 512, 4);
+    for (const y of [48, 116]) for (let x = 0; x < 512; x += 10) { g.fillRect(x, y - 2, 4, 3); g.fillRect(x + 2, y + 3, 3, 3); }
+    g.fillStyle = '#d6d6d6'; g.fillRect(0, RH - 4, 512, 4);
+  },
+  // smooth concrete panels, two to a bay one over the other, the joint at the post, stains from the top and the foot
+  slab(g) {
+    g.fillStyle = '#b9b6ae'; g.fillRect(0, 0, 512, RH);
+    noise(g, 1000, 900, 0.09);
+    for (let k = 0; k < 60; k++) { g.fillStyle = `rgba(70,64,54,${0.04 + 0.08 * rnd(k, 11)})`; g.fillRect(512 * rnd(k, 12), 0, 2 + 6 * rnd(k, 13), RH * (0.15 + 0.5 * rnd(k, 14))); }
+    for (let k = 0; k < 18; k++) { g.fillStyle = `rgba(80,86,60,${0.06 + 0.06 * rnd(k, 15)})`; g.beginPath(); g.ellipse(512 * rnd(k, 16), RH * (0.6 + 0.4 * rnd(k, 17)), 6 + 20 * rnd(k, 18), 3 + 8 * rnd(k, 19), 0, 0, Math.PI * 2); g.fill(); }
+    g.fillStyle = 'rgba(50,46,40,0.22)'; g.fillRect(0, RH - 16, 512, 16);
+    g.fillStyle = '#7d7a73'; g.fillRect(0, RH * 0.5 - 1, 512, 2); g.fillRect(0, 0, 3, RH);
+    g.fillStyle = '#d2cfc8'; g.fillRect(0, RH * 0.5 + 1, 512, 1); g.fillRect(0, 0, 512, 2);
+  },
+  // render: pale, the shadow of the coping at the top, splashes at the foot, patches and cracks
+  plaster(g) {
+    g.fillStyle = '#f1efea'; g.fillRect(0, 0, 512, RH);
+    noise(g, 2000, 1400, 0.07);
+    for (let k = 0; k < 7; k++) { g.fillStyle = `rgba(${rnd(k, 21) < 0.5 ? '255,255,255' : '70,64,54'},0.035)`; g.beginPath(); g.ellipse(512 * rnd(k, 22), RH * rnd(k, 23), 20 + 50 * rnd(k, 24), 8 + 22 * rnd(k, 25), 0, 0, Math.PI * 2); g.fill(); }
+    g.strokeStyle = 'rgba(60,55,48,0.35)'; g.lineWidth = 1;
+    for (let k = 0; k < 6; k++) { let x = 512 * rnd(k, 26), y = RH * rnd(k, 27); g.beginPath(); g.moveTo(x, y); for (let s = 0; s < 6; s++) { x += (rnd(k * 9 + s, 28) - 0.5) * 14; y += 4 + 6 * rnd(k * 9 + s, 29); g.lineTo(x, y); } g.stroke(); }
+    g.fillStyle = 'rgba(0,0,0,0.13)'; g.fillRect(0, 0, 512, 6);
+    const dirt = g.createLinearGradient(0, RH - 30, 0, RH); dirt.addColorStop(0, 'rgba(70,62,50,0)'); dirt.addColorStop(1, 'rgba(70,62,50,0.32)');
+    g.fillStyle = dirt; g.fillRect(0, RH - 30, 512, 30);
+  },
+  // rubble stone: rows of rounded stones in grey mortar, lit from above
+  stone(g) {
+    g.fillStyle = '#8f897f'; g.fillRect(0, 0, 512, RH);
+    for (let y = 0, j = 0; y < RH; y += 22, j++) for (let x = -20 + 13 * (j % 3); x < 532; j++) {
+      const w = 26 + 22 * rnd(j, 31), h = 17 + 6 * rnd(j, 32), v = rnd(j, 33), c = [120 + 80 * v, 114 + 72 * v, 102 + 60 * v].map(q => q | 0);
+      g.fillStyle = `rgb(${c})`; g.beginPath(); g.ellipse(x + w / 2, y + 11, w / 2 - 1, h / 2, (rnd(j, 34) - 0.5) * 0.3, 0, Math.PI * 2); g.fill();
+      g.fillStyle = 'rgba(255,255,255,0.18)'; g.beginPath(); g.ellipse(x + w / 2, y + 8, w / 2 - 5, h / 4, 0, Math.PI, Math.PI * 2); g.fill();
+      g.fillStyle = 'rgba(0,0,0,0.16)'; g.beginPath(); g.ellipse(x + w / 2, y + 15, w / 2 - 4, h / 4, 0, 0, Math.PI); g.fill();
+      x += w;
+    }
+  },
+  // close boards, upright: pale wood, the grain, a dark joint between the boards, two rows of nails
+  boards(g) {
+    for (let j = 0; j < 16; j++) {
+      const x = j * 32, v = 200 + 45 * rnd(j, 41) | 0; g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(x, 0, 32, RH);
+      for (let k = 0; k < 14; k++) { g.fillStyle = k % 3 ? 'rgba(40,26,17,0.09)' : 'rgba(255,255,255,0.25)'; g.fillRect(x + 2 + 28 * rnd(j * 20 + k, 42), 0, 1, RH); }
+      g.fillStyle = '#fff'; g.fillRect(x, 0, 1.5, RH); g.fillStyle = '#5a554e'; g.fillRect(x + 30, 0, 2, RH);
+      for (const y of [0.18, 0.8]) { g.fillStyle = '#6e685f'; g.fillRect(x + 15, y * RH, 3, 3); }
+    }
+    g.fillStyle = 'rgba(40,32,24,0.25)'; g.fillRect(0, RH - 12, 512, 12);
+  },
+  // pickets, pointed, on two rails, cut out between them
+  pickets(g) {
+    g.fillStyle = '#b8b2a8'; for (const y of [0.22, 0.72]) g.fillRect(0, y * RH, 512, 12);
+    for (let j = 0; j < 16; j++) {
+      const x = j * 32 + 5, v = 210 + 40 * rnd(j, 51) | 0;
+      g.fillStyle = `rgb(${v},${v},${v})`; g.beginPath(); g.moveTo(x, 12); g.lineTo(x + 11, 2); g.lineTo(x + 22, 12); g.lineTo(x + 22, RH - 4); g.lineTo(x, RH - 4); g.fill();
+      g.fillStyle = 'rgba(255,255,255,0.5)'; g.fillRect(x, 12, 1.5, RH - 16); g.fillStyle = 'rgba(60,50,40,0.4)'; g.fillRect(x + 20, 12, 2, RH - 16);
+    }
+  },
+  // horizontal slats with narrow dark gaps
+  slats(g) {
+    for (let j = 0; j < 8; j++) {
+      const y = j * 20, v = 205 + 40 * rnd(j, 61) | 0; g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(0, y, 512, 18);
+      for (let k = 0; k < 24; k++) { g.fillStyle = k % 3 ? 'rgba(40,26,17,0.09)' : 'rgba(255,255,255,0.25)'; g.fillRect(0, y + 1 + 16 * rnd(j * 30 + k, 62), 512, 1); }
+      g.fillStyle = '#fff'; g.fillRect(0, y, 512, 1); g.fillStyle = '#3e3a35'; g.fillRect(0, y + 18, 512, 2);
+    }
+  },
+  // post and rail: a top rail and two lower ones, round, cut out between them
+  rail(g) {
+    for (const [y, t] of [[4, 16], [76, 11], [128, 11]]) {
+      const gr = g.createLinearGradient(0, y, 0, y + t); gr.addColorStop(0, '#d0d0d0'); gr.addColorStop(0.4, '#ffffff'); gr.addColorStop(1, '#8a8a8a');
+      g.fillStyle = gr; g.fillRect(0, y, 512, t);
+    }
+  },
+  // cast concrete sections ("euro fence"): four slabs one over the other, an arcade over three of stone relief
+  euro(g) {
+    g.fillStyle = '#c9c5bc'; g.fillRect(0, 0, 512, RH);
+    for (let x = 0; x < 512; x += 32) { g.strokeStyle = 'rgba(255,255,255,0.55)'; g.lineWidth = 3; g.beginPath(); g.arc(x + 16, 34, 12, Math.PI, Math.PI * 2); g.stroke(); g.strokeStyle = 'rgba(60,55,45,0.35)'; g.beginPath(); g.arc(x + 16, 36, 12, Math.PI, Math.PI * 2); g.stroke(); }
+    for (let s = 1, j = 0; s < 4; s++) for (let x = (s % 2) * -18; x < 512; j++) {
+      const w = 26 + 20 * rnd(j, 71), y = s * 40 + 4;
+      g.fillStyle = `rgba(255,255,255,${0.12 + 0.15 * rnd(j, 72)})`; g.fillRect(x + 2, y, w - 4, 3);
+      g.fillStyle = `rgba(60,55,45,${0.2 + 0.15 * rnd(j, 73)})`; g.fillRect(x + 2, y + 30, w - 4, 3); g.fillRect(x + w - 3, y, 3, 33);
+      x += w;
+    }
+    g.fillStyle = '#8d8981'; for (const y of [40, 80, 120]) g.fillRect(0, y - 1, 512, 3);
+    noise(g, 3000, 700, 0.08);
+    g.fillStyle = 'rgba(50,46,40,0.2)'; g.fillRect(0, RH - 12, 512, 12);
+  },
+  // split-face blocks in running bond, pale (coloured by the vertices)
+  block(g) {
+    g.fillStyle = '#c9c9c9'; g.fillRect(0, 0, 512, RH);
+    for (let y = 0, j = 0; y < RH; y += 16, j++) for (let x = (j % 2) * -33; x < 512; x += 66) {
+      const v = 222 + 26 * rnd(j * 17 + x, 81) | 0; g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(x + 1, y + 1, 64, 14);
+    }
+    noise(g, 4000, 2600, 0.12);
+  },
+};
+// paints the row of a kind at y, h px high, into the 512 px wide canvas of g
+function paintRow(g, kind, y, h = RH) { g.save(); g.translate(0, y); g.scale(1, h / RH); g.beginPath(); g.rect(0, 0, 512, RH); g.clip(); PAINT[kind](g); g.restore(); }
+
 function atlas() {
   const cv = mkCanvas(512, AH), g = cv.getContext('2d');
-  const row = k => { g.save(); g.translate(0, k * RH); g.beginPath(); g.rect(0, 0, 512, RH); g.clip(); };
-  const noise = (k0, n, a, light = 0.5) => { for (let k = 0; k < n; k++) { const v = rnd(k0 + k, 1) < light; g.fillStyle = v ? `rgba(255,255,255,${a})` : `rgba(40,36,30,${a})`; g.fillRect(512 * rnd(k0 + k, 2), RH * rnd(k0 + k, 3), 1 + 2 * rnd(k0 + k, 4), 1 + 2 * rnd(k0 + k, 5)); } };
-  // concrete panel: a frame and the rows of shallow rhombs of the standard fence panel, weathered at the foot
-  row(0);
-  g.fillStyle = '#a7a49d'; g.fillRect(0, 0, 512, RH);
-  for (let y = 15, j = 0; y < RH - 28; y += 17, j++) for (let x = 14 + (j % 2) * 14; x < 500; x += 28) {
-    g.fillStyle = '#cdcac3'; g.beginPath(); g.moveTo(x, y); g.lineTo(x + 12, y + 7.5); g.lineTo(x, y + 15); g.lineTo(x - 12, y + 7.5); g.fill();
-    g.fillStyle = '#74716a'; g.beginPath(); g.moveTo(x, y + 15); g.lineTo(x + 12, y + 7.5); g.lineTo(x + 9, y + 7.5); g.lineTo(x, y + 12.5); g.fill();
-  }
-  g.fillStyle = '#97948d'; g.fillRect(0, RH - 28, 512, 28); g.fillRect(0, 0, 512, 7);
-  for (let k = 0; k < 140; k++) { g.fillStyle = `rgba(60,55,45,${0.05 + 0.1 * rnd(k, 1)})`; g.fillRect(512 * rnd(k, 2), RH * (0.4 + 0.6 * rnd(k, 3)), 2 + 5 * rnd(k, 4), 4 + 25 * rnd(k, 5)); }
-  g.restore();
-  // brick, in stretcher bond, under a darker coping
-  row(1);
-  g.fillStyle = '#b8ab98'; g.fillRect(0, 0, 512, RH);
-  for (let y = 8, j = 0; y < RH; y += 10, j++) for (let x = (j % 2) * -16; x < 512; x += 32) {
-    const v = rnd(j * 41 + x, 6); g.fillStyle = `rgb(${150 + 40 * v | 0},${72 + 22 * v | 0},${52 + 14 * v | 0})`; g.fillRect(x + 1, y + 1, 30, 8);
-  }
-  g.fillStyle = '#6d6a64'; g.fillRect(0, 0, 512, 8);
-  g.restore();
-  // profiled sheet: trapezoid ribs, pale (painted by the vertices), streaks
-  row(2);
-  for (let x = 0; x < 512; x += 32) {
-    g.fillStyle = '#d8d8d8'; g.fillRect(x, 0, 32, RH); g.fillStyle = '#fafafa'; g.fillRect(x + 4, 0, 10, RH); g.fillStyle = '#9a9a9a'; g.fillRect(x + 14, 0, 3, RH); g.fillStyle = '#c4c4c4'; g.fillRect(x + 1, 0, 3, RH);
-  }
-  for (let k = 0; k < 40; k++) { g.fillStyle = 'rgba(80,60,45,0.13)'; g.fillRect(512 * rnd(k, 7), 0, 2, RH * rnd(k, 8)); }
-  g.fillStyle = 'rgba(40,35,30,0.18)'; g.fillRect(0, RH - 10, 512, 10);
-  g.restore();
-  // chain-link: a diamond mesh, cut out; the line wires top and bottom
-  row(3);
-  g.strokeStyle = '#fff'; g.lineWidth = 3;
-  for (let x = -RH; x < 512 + RH; x += 16) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x + RH, RH); g.stroke(); g.beginPath(); g.moveTo(x + RH, 0); g.lineTo(x, RH); g.stroke(); }
-  g.fillStyle = '#e4e4e4'; g.fillRect(0, 2, 512, 4); g.fillRect(0, RH - 6, 512, 4);
-  g.restore();
-  // steel bars between three rails, cut out
-  row(4);
-  g.fillStyle = '#fff';
-  for (const y of [4, 76, RH - 12]) g.fillRect(0, y, 512, 8);
-  for (let x = 6; x < 512; x += 21) g.fillRect(x, 0, 6, RH);
-  g.restore();
-  // welded wire panel: vertical wires 50 mm apart, horizontal ones every 200 mm, two V-bends for stiffness
-  row(5);
-  g.fillStyle = '#fff';
-  for (let x = 2; x < 512; x += 10) g.fillRect(x, 0, 5, RH);   // thicker than true, so that the mipmaps keep it
-  for (let y = 3; y < RH; y += 22) g.fillRect(0, y, 512, 4);
-  for (const y of [48, 116]) for (let x = 0; x < 512; x += 10) { g.fillRect(x, y - 2, 4, 3); g.fillRect(x + 2, y + 3, 3, 3); }
-  g.fillStyle = '#d6d6d6'; g.fillRect(0, RH - 4, 512, 4);
-  g.restore();
-  // smooth concrete panels, two to a bay one over the other, the joint at the post, stains from the top and the foot
-  row(6);
-  g.fillStyle = '#b9b6ae'; g.fillRect(0, 0, 512, RH);
-  noise(1000, 900, 0.09);
-  for (let k = 0; k < 60; k++) { g.fillStyle = `rgba(70,64,54,${0.04 + 0.08 * rnd(k, 11)})`; g.fillRect(512 * rnd(k, 12), 0, 2 + 6 * rnd(k, 13), RH * (0.15 + 0.5 * rnd(k, 14))); }
-  for (let k = 0; k < 18; k++) { g.fillStyle = `rgba(80,86,60,${0.06 + 0.06 * rnd(k, 15)})`; g.beginPath(); g.ellipse(512 * rnd(k, 16), RH * (0.6 + 0.4 * rnd(k, 17)), 6 + 20 * rnd(k, 18), 3 + 8 * rnd(k, 19), 0, 0, Math.PI * 2); g.fill(); }
-  g.fillStyle = 'rgba(50,46,40,0.22)'; g.fillRect(0, RH - 16, 512, 16);
-  g.fillStyle = '#7d7a73'; g.fillRect(0, RH * 0.5 - 1, 512, 2); g.fillRect(0, 0, 3, RH);
-  g.fillStyle = '#d2cfc8'; g.fillRect(0, RH * 0.5 + 1, 512, 1); g.fillRect(0, 0, 512, 2);
-  g.restore();
-  // render: pale, the shadow of the coping at the top, splashes at the foot, patches and cracks
-  row(7);
-  g.fillStyle = '#f1efea'; g.fillRect(0, 0, 512, RH);
-  noise(2000, 1400, 0.07);
-  for (let k = 0; k < 7; k++) { g.fillStyle = `rgba(${rnd(k, 21) < 0.5 ? '255,255,255' : '70,64,54'},0.035)`; g.beginPath(); g.ellipse(512 * rnd(k, 22), RH * rnd(k, 23), 20 + 50 * rnd(k, 24), 8 + 22 * rnd(k, 25), 0, 0, Math.PI * 2); g.fill(); }
-  g.strokeStyle = 'rgba(60,55,48,0.35)'; g.lineWidth = 1;
-  for (let k = 0; k < 6; k++) { let x = 512 * rnd(k, 26), y = RH * rnd(k, 27); g.beginPath(); g.moveTo(x, y); for (let s = 0; s < 6; s++) { x += (rnd(k * 9 + s, 28) - 0.5) * 14; y += 4 + 6 * rnd(k * 9 + s, 29); g.lineTo(x, y); } g.stroke(); }
-  g.fillStyle = 'rgba(0,0,0,0.13)'; g.fillRect(0, 0, 512, 6);
-  const dirt = g.createLinearGradient(0, RH - 30, 0, RH); dirt.addColorStop(0, 'rgba(70,62,50,0)'); dirt.addColorStop(1, 'rgba(70,62,50,0.32)');
-  g.fillStyle = dirt; g.fillRect(0, RH - 30, 512, 30);
-  g.restore();
-  // rubble stone: rows of rounded stones in grey mortar, lit from above
-  row(8);
-  g.fillStyle = '#8f897f'; g.fillRect(0, 0, 512, RH);
-  for (let y = 0, j = 0; y < RH; y += 22, j++) for (let x = -20 + 13 * (j % 3); x < 532; j++) {
-    const w = 26 + 22 * rnd(j, 31), h = 17 + 6 * rnd(j, 32), v = rnd(j, 33), c = [120 + 80 * v, 114 + 72 * v, 102 + 60 * v].map(q => q | 0);
-    g.fillStyle = `rgb(${c})`; g.beginPath(); g.ellipse(x + w / 2, y + 11, w / 2 - 1, h / 2, (rnd(j, 34) - 0.5) * 0.3, 0, Math.PI * 2); g.fill();
-    g.fillStyle = 'rgba(255,255,255,0.18)'; g.beginPath(); g.ellipse(x + w / 2, y + 8, w / 2 - 5, h / 4, 0, Math.PI, Math.PI * 2); g.fill();
-    g.fillStyle = 'rgba(0,0,0,0.16)'; g.beginPath(); g.ellipse(x + w / 2, y + 15, w / 2 - 4, h / 4, 0, 0, Math.PI); g.fill();
-    x += w;
-  }
-  g.restore();
-  // close boards, upright: pale wood, the grain, a dark joint between the boards, two rows of nails
-  row(9);
-  for (let j = 0; j < 16; j++) {
-    const x = j * 32, v = 200 + 45 * rnd(j, 41) | 0; g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(x, 0, 32, RH);
-    for (let k = 0; k < 14; k++) { g.fillStyle = k % 3 ? 'rgba(40,26,17,0.09)' : 'rgba(255,255,255,0.25)'; g.fillRect(x + 2 + 28 * rnd(j * 20 + k, 42), 0, 1, RH); }
-    g.fillStyle = '#fff'; g.fillRect(x, 0, 1.5, RH); g.fillStyle = '#5a554e'; g.fillRect(x + 30, 0, 2, RH);
-    for (const y of [0.18, 0.8]) { g.fillStyle = '#6e685f'; g.fillRect(x + 15, y * RH, 3, 3); }
-  }
-  g.fillStyle = 'rgba(40,32,24,0.25)'; g.fillRect(0, RH - 12, 512, 12);
-  g.restore();
-  // pickets, pointed, on two rails, cut out between them
-  row(10);
-  g.fillStyle = '#b8b2a8'; for (const y of [0.22, 0.72]) g.fillRect(0, y * RH, 512, 12);
-  for (let j = 0; j < 16; j++) {
-    const x = j * 32 + 5, v = 210 + 40 * rnd(j, 51) | 0;
-    g.fillStyle = `rgb(${v},${v},${v})`; g.beginPath(); g.moveTo(x, 12); g.lineTo(x + 11, 2); g.lineTo(x + 22, 12); g.lineTo(x + 22, RH - 4); g.lineTo(x, RH - 4); g.fill();
-    g.fillStyle = 'rgba(255,255,255,0.5)'; g.fillRect(x, 12, 1.5, RH - 16); g.fillStyle = 'rgba(60,50,40,0.4)'; g.fillRect(x + 20, 12, 2, RH - 16);
-  }
-  g.restore();
-  // horizontal slats with narrow dark gaps
-  row(11);
-  for (let j = 0; j < 8; j++) {
-    const y = j * 20, v = 205 + 40 * rnd(j, 61) | 0; g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(0, y, 512, 18);
-    for (let k = 0; k < 24; k++) { g.fillStyle = k % 3 ? 'rgba(40,26,17,0.09)' : 'rgba(255,255,255,0.25)'; g.fillRect(0, y + 1 + 16 * rnd(j * 30 + k, 62), 512, 1); }
-    g.fillStyle = '#fff'; g.fillRect(0, y, 512, 1); g.fillStyle = '#3e3a35'; g.fillRect(0, y + 18, 512, 2);
-  }
-  g.restore();
-  // post and rail: a top rail and two lower ones, round, cut out between them
-  row(12);
-  for (const [y, t] of [[4, 16], [76, 11], [128, 11]]) {
-    const gr = g.createLinearGradient(0, y, 0, y + t); gr.addColorStop(0, '#d0d0d0'); gr.addColorStop(0.4, '#ffffff'); gr.addColorStop(1, '#8a8a8a');
-    g.fillStyle = gr; g.fillRect(0, y, 512, t);
-  }
-  g.restore();
-  // cast concrete sections ("euro fence"): four slabs one over the other, an arcade over three of stone relief
-  row(13);
-  g.fillStyle = '#c9c5bc'; g.fillRect(0, 0, 512, RH);
-  for (let x = 0; x < 512; x += 32) { g.strokeStyle = 'rgba(255,255,255,0.55)'; g.lineWidth = 3; g.beginPath(); g.arc(x + 16, 34, 12, Math.PI, Math.PI * 2); g.stroke(); g.strokeStyle = 'rgba(60,55,45,0.35)'; g.beginPath(); g.arc(x + 16, 36, 12, Math.PI, Math.PI * 2); g.stroke(); }
-  for (let s = 1, j = 0; s < 4; s++) for (let x = (s % 2) * -18; x < 512; j++) {
-    const w = 26 + 20 * rnd(j, 71), y = s * 40 + 4;
-    g.fillStyle = `rgba(255,255,255,${0.12 + 0.15 * rnd(j, 72)})`; g.fillRect(x + 2, y, w - 4, 3);
-    g.fillStyle = `rgba(60,55,45,${0.2 + 0.15 * rnd(j, 73)})`; g.fillRect(x + 2, y + 30, w - 4, 3); g.fillRect(x + w - 3, y, 3, 33);
-    x += w;
-  }
-  g.fillStyle = '#8d8981'; for (const y of [40, 80, 120]) g.fillRect(0, y - 1, 512, 3);
-  noise(3000, 700, 0.08);
-  g.fillStyle = 'rgba(50,46,40,0.2)'; g.fillRect(0, RH - 12, 512, 12);
-  g.restore();
-  // split-face blocks in running bond, pale (coloured by the vertices)
-  row(14);
-  g.fillStyle = '#c9c9c9'; g.fillRect(0, 0, 512, RH);
-  for (let y = 0, j = 0; y < RH; y += 16, j++) for (let x = (j % 2) * -33; x < 512; x += 66) {
-    const v = 222 + 26 * rnd(j * 17 + x, 81) | 0; g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(x + 1, y + 1, 64, 14);
-  }
-  noise(4000, 2600, 0.12);
-  g.restore();
+  ROWS.forEach((kind, k) => paintRow(g, kind, k * RH));
   g.fillStyle = '#fff'; g.fillRect(0, ROWS.length * RH, 512, AH - ROWS.length * RH);
   const t = toTex(cv, true, false); t.wrapS = THREE.RepeatWrapping; return t;
 }
@@ -351,4 +358,4 @@ function onWorks(x, z, W) {
   return false;
 }
 
-export { WORKS_TAG, lmWorks, onWorks, worksLod, worksSkipLine };
+export { WORKS_TAG, lmWorks, onWorks, paintRow, worksLod, worksSkipLine };
