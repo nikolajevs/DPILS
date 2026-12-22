@@ -2274,7 +2274,7 @@ body.driving #touch .t-fire, body.driving #touch .t-lfire, body.driving #touch .
 .gar-car span:last-child { font-size: 13px; color: var(--sk-gold); }
 .gar-car.own span:last-child { color: var(--sk-green); }
 .gar-thumb { display: block; width: min(94%, 164px); aspect-ratio: 352 / 166; background-position: var(--pos) center; background-size: 500% 100%; background-repeat: no-repeat; filter: drop-shadow(0 4px 3px #0008); }
-.gar-note .gar-thumb { width: min(64%, 440px); }
+.gar-note .gar-thumb { width: min(64%, 440px); max-width: none; }
 .gar-tips, .gar-tips span { display: flex; align-items: center; gap: 9px; }
 .gar-tips { grid-column: 1 / -1; justify-content: space-between; padding: 12px var(--sk-pad); color: var(--sk-muted); font-size: 13px; }
 .gar-tips svg { color: var(--sk-green); }
@@ -2356,13 +2356,12 @@ body.driving #touch .t-fire, body.driving #touch .t-lfire, body.driving #touch .
   .garage-open header { border-radius: 0; }
   .gar { grid-template-columns: minmax(0, 1fr) 292px; grid-template-rows: auto auto auto; }
   .gar-info { grid-row: 1; grid-column: 2; }
-  .gar-info h3 { font-size: 17px; margin-top: 4px; }
+  .gar-info h3 { max-width: none; font-size: 17px; margin-top: 4px; }
   .gar-info { padding-block: 9px 5px; }
   .gar-tools > span { display: none; }
   .gar-tools { justify-content: end; }
   .gar-info p { font-size: 12px; }
   .gar-info .gar-status { position: static; }
-  .gar-info h3 { max-width: none; }
   .gar-info .gar-spec { padding-block: 7px; }
   .gar-info dl { margin-bottom: 6px; padding-block: 6px; }
   .gar-list { grid-template-columns: repeat(5, minmax(0, 1fr)); padding: 9px; }
