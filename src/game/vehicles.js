@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { HX, HY, reduceMotion } from '../core/env.js';
 import { CAR_SPEED, POST, U, scene } from '../render/renderer.js';
-import { worldSpace } from '../render/world-space.js';
+import { onePass, worldSpace } from '../render/world-space.js';
 import { modelTextures } from '../render/shrink.js';
 import { addMover } from '../render/lamp-shadows.js';
 import { CARS } from '../../server/combat.mjs';
@@ -77,7 +77,7 @@ export function carSample() {
   for (const maps of [{ map }, { map, ...metal }, { map, normalMap: map }, { map, ...metal, normalMap: map }, { map, emissiveMap: map }]) {
     for (const transparent of maps.normalMap || maps.emissiveMap ? [false] : [false, true]) {
       const m = new THREE.MeshStandardMaterial({ ...maps, transparent, side: THREE.DoubleSide });
-      g.add(new THREE.Mesh(geo, worldSpace(m)));
+      g.add(new THREE.Mesh(geo, onePass(worldSpace(m))));
     }
   }
   g.add(makeCarContact(CAR_SPEC[CARS[0].key]));
@@ -92,10 +92,29 @@ function loader() {
 }
 function model(kind) {
   if (!tpl.has(kind)) tpl.set(kind, loader().then(L => new Promise(res => L.load(FILES[kind], g => {
-    g.scene.traverse(o => { if (o.isMesh) { worldSpace(o.material); o.castShadow = true; o.receiveShadow = true; o.userData.shared = true; } });   // the clones share it: nothing is disposed with a car
+    g.scene.traverse(o => { if (o.isMesh) { onePass(worldSpace(o.material)); o.castShadow = true; o.receiveShadow = true; o.userData.shared = true; } });   // the clones share it: nothing is disposed with a car
+    shadowParts(g.scene);
     res(g.scene);
   }, undefined, () => res(null)))).catch(() => null));
   return tpl.get(kind);
+}
+/* What of a car casts its shadow: the body and the tyres. The shadow of what moves is drawn anew every frame, for the
+   sun and for each street lamp near, and a parked car took part with every opaque piece of its model — the seats, the
+   brake discs, the badges, all inside the outline of the body: 19 pieces of a VAZ, each in three or four maps, 78 draw
+   calls a frame; the rims of a BMW alone are 90 000 triangles. So of the body and of each wheel only the largest piece
+   casts, and a spare wheel (a piece of the body in the material of the tyres) */
+function shadowParts(m) {
+  m.updateMatrixWorld(true);
+  const wheels = partsOf(m).wheels, at = new Map(), box = new THREE.Box3(), size = new THREE.Vector3();
+  m.traverse(o => {
+    if (!o.isMesh || o.material.transparent) return;
+    let w = null; for (let p = o; p; p = p.parent) if (wheels.includes(p)) { w = p; break; }
+    const l = box.setFromObject(o).getSize(size).length(); let g = at.get(w); if (!g) at.set(w, g = []); g.push({ o, l });
+  });
+  const cast = new Set(), tyres = new Set();
+  for (const [w, g] of at) { const o = g.reduce((a, b) => (b.l > a.l ? b : a)).o; cast.add(o); if (w) tyres.add(o.material); }
+  for (const { o } of at.get(null) || []) if (tyres.has(o.material) && !cast.has(o) && wheels.every(Boolean) && box.setFromObject(o).getSize(size).length() < 1.3) cast.add(o);
+  m.traverse(o => { if (o.isMesh && !cast.has(o)) o.userData.noCast = true; });   // src/render/lamp-shadows.js prep
 }
 function partsOf(m) {   // the nodes tools/car.mjs leaves apart: the four wheels at their hubs and the steering wheel
   let root = null; m.traverse(o => { if (!root && o.userData && o.userData.hubs) root = o; });

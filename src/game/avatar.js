@@ -118,6 +118,28 @@ function level(src, ax) {
   turn.add(src); outer.add(turn); return outer;
 }
 
+/* The materials of the figures. A figure of its own renderer (the lobby) or of its own fate (you in the glass) takes
+   copies. The players of a fight share them (fight in makeAvatar): one material per material of the file, however many
+   players there are. Sixty bots of two files, each with nine guns, used to be some 1500 materials: three uploaded the
+   whole set of a material's uniforms for every mesh of every figure in view, and a map of the shadow pass kept them
+   all alive after the bots had gone. Now the meshes of one material follow each other and set it once. A skinned mesh
+   and a plain one of the same material get one each: they are two shader programs. Shared ones are never disposed. */
+const POOL = [new Map(), new Map()];
+function shareOf(m, skinned) {
+  const by = POOL[+!!skinned]; let q = by.get(m);
+  if (!q) { q = worldSpace(m.clone()); q.userData.pooled = true; by.set(m, q); }
+  return q;
+}
+function dress(o, fight) {
+  if (!o.isMesh) return;
+  const f = fight ? m => shareOf(m, o.isSkinnedMesh) : m => worldSpace(m.clone());
+  o.material = Array.isArray(o.material) ? o.material.map(f) : f(o.material);
+}
+// the materials of a figure that goes; those the players share stay
+function dropMaterials(root) {
+  root.traverse(o => { if (o.isMesh) for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (!m.userData.pooled) m.dispose(); });
+}
+
 // the fallback rifle of boxes, the muzzle along +z, the grip at the origin, in metres
 const GEO = new THREE.BoxGeometry(1, 1, 1), M1 = worldSpace(new THREE.MeshLambertMaterial({ color: 0x2a2d31 })), M2 = worldSpace(new THREE.MeshLambertMaterial({ color: 0x6b4a2b }));
 function boxRifle() {
@@ -127,8 +149,8 @@ function boxRifle() {
 }
 // a ready gun: the fp_* models are already in metres, the old ones were in the soldier's units (scaled like him);
 // the flash is at the muzzle — its distance from the grip and its height are kept for the viewmodel
-function readyGun(src, k, yaw, metres) {
-  const g = src.clone(true); g.rotation.y = yaw || 0; g.traverse(o => { if (o.isMesh) o.material = worldSpace(o.material.clone()); });
+function readyGun(src, k, yaw, metres, fight) {
+  const g = src.clone(true); g.rotation.y = yaw || 0; g.traverse(o => dress(o, fight));
   const s = (metres ? 1 : (ready() || { scale: 1 }).scale) * k;
   const box = new THREE.Box3().setFromObject(g), holder = new THREE.Group(); holder.add(g); holder.scale.setScalar(s); holder.userData.muzzle = box.max.z * s; holder.userData.muzzleY = (box.min.y + box.max.y) / 2 * s; return holder;
 }
@@ -144,9 +166,9 @@ function readyGun(src, k, yaw, metres) {
 const V3 = a => new THREE.Vector3(...a);
 // the muzzle of a gun file, found once (muzzleOf reads every vertex of the model): each player has every gun in hand
 const MUZZLES = new WeakMap(), muzzleAt = src => { let m = MUZZLES.get(src); if (!m) MUZZLES.set(src, m = muzzleOf(src)); return m; };
-function heldGun(i) {
+function heldGun(i, fight) {
   const a = ready(), k = akReady(), sp = HOLD[i], src = i ? a && a.guns && a.guns[i] : k && k.gun; if (!k || !k.gun || !src || (i && !sp)) return null;
-  const g = src.clone(true), shift = new THREE.Group(), holder = new THREE.Group(); g.traverse(o => { if (o.isMesh) o.material = worldSpace(o.material.clone()); });
+  const g = src.clone(true), shift = new THREE.Group(), holder = new THREE.Group(); g.traverse(o => dress(o, fight));
   // (the node of a packed model keeps the scale of its geometry: it is moved by a group of its own)
   if (i) shift.position.copy(k.palm.R).add(V3(sp.shift)).sub(V3(sp.grip)).sub(k.shoulder); else shift.position.copy(k.shoulder).negate();
   shift.add(g); holder.add(shift);
@@ -194,22 +216,24 @@ function placeFlash(gun, flash, mount) {
 }
 // a new shot (its time changed): the flash of the weapon in hand; true on the frame of a new shot
 function shotFlash(flash, s, st) { let fired = false; if (s.shotAt && s.shotAt !== st.at) { st.at = s.shotAt; if (!s.dead) { flash.fire(1, FLASH_SIZE[st.w] || 1); fired = true; } } flash.tick(st.dt); return fired; }
-const makeGun = i => { const a = ready(); return heldGun(i) || (a && a.guns && a.guns[i] ? readyGun(a.guns[i], MODEL.gunLen[i], MODEL.gunYaw[i], MODEL.gunM[i]) : boxRifle()); };
+const makeGun = (i, fight) => { const a = ready(); return heldGun(i, fight) || (a && a.guns && a.guns[i] ? readyGun(a.guns[i], MODEL.gunLen[i], MODEL.gunYaw[i], MODEL.gunM[i], fight) : boxRifle()); };
 // the picked-up sights on a player seen from the side: one node per gun, on the receiver where heldGun puts scopeAt(kind)
 // (the red dot and the optic have their spots, viewmodel.js), the gun's own sight taken off where it is in the way.
 // The item models come with the city (props.js); until then the guns stay bare and refresh() puts the sights on later.
-function scopeKit(guns, getGun) {
+// A gun not made yet (null: the players of a fight, makeAvatar) gets its sight when it is
+function scopeKit(guns, getGun, fight) {
   const nodes = guns.map(() => null), kinds = guns.map(() => null);
-  const drop = i => { if (nodes[i]) { nodes[i].removeFromParent(); nodes[i].traverse(o => { if (o.isMesh) o.material.dispose(); }); nodes[i] = null; } };
+  const drop = i => { if (nodes[i]) { nodes[i].removeFromParent(); dropMaterials(nodes[i]); nodes[i] = null; } };
   function refresh() {
     guns.forEach((g, i) => {
+      if (!g) return;
       const kind = kinds[i];
       if (nodes[i] && nodes[i].userData.sight !== kind) drop(i);   // taken off, or swapped for the other kind
       if (kind && !nodes[i] && g.userData.scopeAt) {
         const src = prop(kind);
         if (src) {
           const n = src.clone(true); n.userData.sight = kind;
-          n.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.material = worldSpace(o.material.clone()); } });
+          n.traverse(o => { if (o.isMesh) { o.frustumCulled = false; dress(o, fight); } });
           n.position.copy(g.userData.scopeAt(kind)); g.add(n); nodes[i] = n;
         }
       }
@@ -322,7 +346,11 @@ function cullBounds(o) {
   if (!g.cullSphere) { o.computeBoundingSphere(); g.cullSphere = o.boundingSphere.clone(); g.cullSphere.radius += CULL_PAD / (SV.setFromMatrixScale(o.matrixWorld).x || 1); }
   o.boundingSphere = g.cullSphere.clone(); o.frustumCulled = true;
 }
-function makeAvatar(char) {
+/* fight: a player of the fight, one of dozens. It shares its materials (POOL above) and has only the guns it has held:
+   a gun is made when it is first taken in hand, a few meshes cloned. All nine at once were two thirds of the figure's
+   nodes, and three composed the matrices of the hidden ones too, every frame. every: with all the guns after all (the
+   samples whose shaders and textures are made ready at the load: mp.js) */
+function makeAvatar(char, { fight = false, every = !fight } = {}) {
   const key = parseChar(char) || 'soldier', cfg = CHARS[key], asset = assets[key] || assets.soldier;
   if (!asset) return null;
   const cc = assets[key] ? cfg : CHARS.soldier;
@@ -332,7 +360,7 @@ function makeAvatar(char) {
   root.traverse(o => {
     if (!o.isMesh) return;
     if (o.isSkinnedMesh) cullBounds(o);
-    o.material = worldSpace(Array.isArray(o.material) ? o.material.map(m => m.clone()) : o.material.clone());   // the file's textures, uncoloured
+    dress(o, fight);   // the file's textures, uncoloured
   });
   for (const n of [C.idle, C.crouch, C.jump, C.death]) if (asset.clips[n]) { act[n] = mixer.clipAction(asset.clips[n]); act[n].play(); act[n].weight = n === C.idle ? 1 : 0; }
   if (act[C.death]) { act[C.death].setLoop(THREE.LoopOnce, 1); act[C.death].clampWhenFinished = true; }
@@ -448,13 +476,17 @@ function makeAvatar(char) {
     if (H && s.throwAt) throwArm(H, inner, (performance.now() - s.throwAt) / 1000);
   }
   // a mount on the hand in metres: the skeleton of the file is in other units, so the mount is scaled back
-  const hand = root.getObjectByName(MODEL.hand), mount = new THREE.Group(), guns = MODEL.guns.map((f, i) => makeGun(i));
+  const hand = root.getObjectByName(MODEL.hand), mount = new THREE.Group(), guns = MODEL.guns.map((f, i) => (every || !i ? makeGun(i, fight) : null));
   const flash = makeFlash(); let gun = guns[0];
-  const kit = scopeKit(guns, () => gun);
+  const kit = scopeKit(guns, () => gun, fight);
   if (hand) { inner.updateMatrixWorld(true); const k = hand.getWorldScale(new THREE.Vector3()).x || 1; mount.scale.setScalar(1 / k); hand.add(mount); }
   mount.quaternion.setFromAxisAngle(new THREE.Vector3(1, 1, 1).normalize(), Math.PI * 2 / 3);   // the axes of the fist: x forward, z up; the gun's muzzle is z, its top y
-  guns.forEach((g, i) => { g.visible = i === 0; (g.userData.both ? inner : mount).add(g); });
-  function setGun(i) { i = Math.max(0, Math.min(guns.length - 1, i | 0)); guns.forEach((g, k) => { g.visible = k === i; }); gun = guns[i]; shot.w = i; placeFlash(gun, flash, mount); kit.refresh(); }
+  const wear = (g, on) => { g.visible = on; (g.userData.both ? inner : mount).add(g); };
+  guns.forEach((g, i) => { if (g) wear(g, i === 0); });
+  function setGun(i) {
+    i = Math.max(0, Math.min(guns.length - 1, i | 0));
+    if (!guns[i]) wear(guns[i] = makeGun(i, fight), true);
+    guns.forEach((g, k) => { if (g) g.visible = k === i; }); gun = guns[i]; shot.w = i; placeFlash(gun, flash, mount); kit.refresh(); }
   const arm = n => MODEL.arms.slice(n, n + 4).map(b => root.getObjectByName(b)), aL = arm(0), aR = arm(4);   // [shoulder, upper arm, forearm, fist]
   const H = aL.every(Boolean) && aR.every(Boolean) ? { R: aR.slice(1), L: aL.slice(1), fingers: null, ofs: HOLD_OFS } : null;
   const headProxy = new THREE.Object3D(), armProxy = new THREE.Object3D(); inner.userData.head = headProxy; inner.userData.arm = armProxy;   // mp.js turns these with the aim
@@ -465,6 +497,6 @@ function makeAvatar(char) {
 // the model of a weapon as its file has it (metres, the muzzle along +z, the grip at the origin): the arms of viewmodel.js hold a clone of it
 const gunSource = i => { const a = ready(); return (a && a.guns && a.guns[i]) || null; };
 // a ready gun for the viewmodel of the player himself (a clone in metres, the muzzle along +z), or null before the files have come
-function gunModel(i) { const a = ready(); return a && a.guns && a.guns[i] ? readyGun(a.guns[i], MODEL.gunLen[i], MODEL.gunYaw[i], MODEL.gunM[i]) : null; }
+function gunModel(i, fight) { const a = ready(); return a && a.guns && a.guns[i] ? readyGun(a.guns[i], MODEL.gunLen[i], MODEL.gunYaw[i], MODEL.gunM[i], fight) : null; }
 
-export { MODEL, CHARS, CHAR_KEYS, ALL_CHARS, gunModel, gunSource, hasChar, loadAvatar, loadChar, makeAvatar, parseChar, randomChar, ready };
+export { MODEL, CHARS, CHAR_KEYS, ALL_CHARS, dropMaterials, gunModel, gunSource, hasChar, loadAvatar, loadChar, makeAvatar, parseChar, randomChar, ready };

@@ -8,7 +8,7 @@ import { buildingAt, onRoad } from '../world/data.js';
 import { PERF } from './perf.js';
 import { worldSpace } from '../render/world-space.js';
 import { addMover, lampRush } from '../render/lamp-shadows.js';
-import { ALL_CHARS, CHARS, CHAR_KEYS, gunModel, gunSource, loadAvatar, makeAvatar, parseChar } from './avatar.js';
+import { ALL_CHARS, CHARS, CHAR_KEYS, dropMaterials, gunModel, gunSource, loadAvatar, makeAvatar, parseChar } from './avatar.js';
 import { drawOver, loadAK, makeViewmodel } from './viewmodel.js';
 import { onProps, prop } from './props.js';
 import { FLASH_SIZE, makeFlash } from './muzzle.js';
@@ -237,7 +237,7 @@ function loadModels(onPart) {
   modelsP = Promise.all(files).then(([k, a]) => {
     if (k) upgradeAK(); if (a) upgradeViewmodels();
     samples = new THREE.Group(); samples.visible = false;
-    for (const key of ALL_CHARS) { const av = makeAvatar(key); if (av) samples.add(av.root); }   // the bots' figures too: their shaders and textures warm with the rest
+    for (const key of ALL_CHARS) { const av = makeAvatar(key, { fight: true, every: true }); if (av) samples.add(av.root); }   // the bots' figures too: their shaders and textures warm with the rest
     for (const o of [...fxSamples(), ...nadeSamples(), vm && vm.handSamples(), prop('ammo'), prop('med'), prop('sight'), prop('optic'), cargoSample(), dronesSample()]) if (o) samples.add(o);
   }).catch(e => console.error(e)).finally(() => { modelsDone = true; });
   return modelsP;
@@ -263,7 +263,7 @@ async function warmSamples(on) {
 function attachAvatar(r) {
   if (r.av) return;
   if (!modelsDone) { loadModels().then(() => { if (!r.av && remotes.has(r.id)) attachAvatar(r); }); return; }   // only if the city was ready before the files
-  const av = makeAvatar(r.char); if (!av) return;
+  const av = makeAvatar(r.char, { fight: true }); if (!av) return;
   for (const c of r.group.children) c.visible = false; r.group.add(av.root); r.av = av;
   (r.attach || []).forEach((k, w) => av.setAttach(w, k));   // the sights the server says this player mounted
   if (av.root.userData.head) { r.group.userData.head = av.root.userData.head; r.group.userData.arm = av.root.userData.arm; }   // the aim turns the proxies of the person
@@ -271,7 +271,7 @@ function attachAvatar(r) {
 function rebuildAvatar(r) {   // the character changed on the board: the old model off, the new one on
   if (r.av) {
     r.group.remove(r.av.root);
-    r.av.root.traverse(o => { if (o.isMesh) for (const m of Array.isArray(o.material) ? o.material : [o.material]) m.dispose(); });
+    dropMaterials(r.av.root);
     r.av = null; r.group.userData.head = r.figHead; r.group.userData.arm = r.figArm;
   }
   attachAvatar(r);
@@ -1517,7 +1517,7 @@ function crossTick(dt, now) {
   const vis = show ? '' : 'hidden'; if (crossEl.style.visibility !== vis) crossEl.style.visibility = vis;
   if (show && crossEl.hidden) crossEl.hidden = false;   // whatever hid it (a lock release), the fight crosshair comes back
   if (!show) return;
-  const K = canvas.clientHeight / (2 * Math.tan(camera.fov * Math.PI / 360));   // screen pixels per radian at this fov
+  const K = window.innerHeight / (2 * Math.tan(camera.fov * Math.PI / 360));   // screen pixels per radian at this fov (not canvas.clientHeight: read here, after the HUD was written, it laid the whole page out once more every frame)
   const target = Math.min(80, (cfg.ring ? Math.max(10, spreadNow() * K) : Math.min(70, cfg.gap * SET.crossGap + (SET.crossDyn ? spreadNow() * K : 0))) + (cfg.ring || SET.crossDyn ? hurtBloom : 0));   // a hit on you blooms the crosshair too (a still one stays still)
   crossGap += (target - crossGap) * Math.min(1, dt * 14);
   hurtBloom *= Math.exp(-dt * 5); if (hurtBloom < 0.1) hurtBloom = 0;

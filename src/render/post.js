@@ -419,16 +419,20 @@ function ppTargets(w, h, msaa) {
   PP.ao = small(1); PP.ao2 = small(1); PP.ssr = small(1); PP.bl = [1, 2, 3, 4].map(small);
 }
 function fsPass(mat, target) { fsQuad.material = mat; renderer.setRenderTarget(target); renderer.render(fsScene, fsCam); }
-// Avoid visiting hidden static leaves, batch stand-ins and empty instance pools for the main camera and each
-// shadow pass. Keep every parent (its children can draw), and recheck each frame as LOD and pool counts change.
-// As with the mirror pass, the scene graph and parent links stay intact outside the synchronous render.
+// Avoid visiting hidden objects, batch stand-ins and empty instance pools for the main camera and each shadow pass.
+// three walks what is hidden too: it draws nothing of it, yet composes the matrix of every node below it. A bot out of
+// sight is a hidden group of some 250 nodes (bones, guns): 32 of them were 8000 matrices a frame, a sixth of the page's
+// main thread. An object shown again gets its matrices in the first frame it is drawn in (updateMatrix marks them).
+// Rechecked each frame as LOD and pool counts change. As with the mirror pass, the scene graph and parent links stay
+// intact outside the synchronous render.
 const drawList = [];
 function renderCity() {
   const all = scene.children;
   drawList.length = 0;
   for (const o of all) {
+    if (!o.visible) continue;
     if (o.isMesh && !o.children.length) {
-      if (!o.matrixAutoUpdate && (!o.visible || !o.layers.mask)) continue;
+      if (!o.matrixAutoUpdate && !o.layers.mask) continue;
       if (o.isInstancedMesh && o.count === 0) continue;
     }
     drawList.push(o);

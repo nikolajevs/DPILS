@@ -14,6 +14,13 @@ function worldSpace(m) {
   }
   return m;
 }
+/* See-through glass seen from both sides, drawn at one go. three draws such a mesh twice, the back faces and then the
+   front ones, and each time it changes the side of the material it works out its program anew — a dozen times a frame
+   for a car and a few sights in view. The panes here are thin and of one colour: the order of their faces does not show. */
+function onePass(m) {
+  for (const x of Array.isArray(m) ? m : [m]) if (x.transparent && x.side === 2) x.forceSinglePass = true;   // 2: THREE.DoubleSide
+  return m;
+}
 // the mark on the program cache key of a material without the lift: its program leaves the lift out (src/world/terrain.js)
 const NO_LIFT = '|NO_TERRAIN';
-export { NO_LIFT, worldSpace };
+export { NO_LIFT, onePass, worldSpace };
