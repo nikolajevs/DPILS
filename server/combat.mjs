@@ -15,7 +15,7 @@ export const SPAWN = { human: 70, gap: 30, far: 140, seen: 160, looks: 6, jitter
 // the districts of the bots of the open city on the server (index.mjs passes them as opts.hubs): a bot is born, and
 // comes back after each death, in the district that has the fewest of its share (w of the sum) and fights and roams
 // within that disc — the bots are spread over the city, not all on the square. The training of the page keeps the one
-// field round the square (no hubs). The centres stand on streets and squares (65–90 % of each disc walkable)
+// field round the square (no hubs). The centres stand on streets and squares (most of each disc walkable)
 export const BOT_HUBS = [
   { name: 'Центр', cx: -1487, cz: 1263, r: 450, w: 8 },
   { name: 'Крепость', cx: -2650, cz: -250, r: 420, w: 4 },
@@ -26,6 +26,12 @@ export const BOT_HUBS = [
   { name: 'Спидвей · Vārpa', cx: 250, cz: 450, r: 350, w: 3 },
   { name: 'Пороховка', cx: 1100, cz: -1300, r: 380, w: 2 },
   { name: 'Олимпийский центр', cx: -1490, cz: 480, r: 300, w: 2 },
+  { name: 'Центральный парк', cx: -730, cz: 1470, r: 340, w: 2 },
+  { name: 'Церковная горка', cx: 56, cz: 1214, r: 380, w: 2 },
+  { name: 'Региональная больница', cx: 3184, cz: -1719, r: 310, w: 2 },
+  { name: 'Стропское озеро', cx: 2600, cz: -3000, r: 380, w: 2 },
+  { name: 'Озеро Губищес', cx: 1380, cz: -110, r: 320, w: 2 },
+  { name: 'Воздушный мост', cx: -587, cz: -1678, r: 350, w: 2 },
 ];
 // the weapons (keep src/game/mp.js in step): pellets per shot, damage of a pellet to the body and to the head, range,
 // the least time between shots, and vel — the muzzle velocity in m/s: the bullet really flies (server/game.mjs steps it),
