@@ -24,10 +24,15 @@ COLS, ROWS = 4, 8
 rng = np.random.default_rng
 
 
+PERIODIC_Y = [False]      # the pieces that repeat up the wall too (brick, concrete, render) set it while they are drawn
+
+
 def vnoise(shape, px, py, seed):
-    """Value noise of px x py cells over the piece, periodic along x."""
+    """Value noise of px x py cells over the piece, periodic along x (and along y, see PERIODIC_Y)."""
     h, w = shape
     g = rng(seed).random((py + 1, px)).astype(np.float32)
+    if PERIODIC_Y[0]:
+        g[-1] = g[0]
     x = (np.arange(w, dtype=np.float32) + 0.5) / w * px
     y = (np.arange(h, dtype=np.float32) + 0.5) / h * py
     ix, iy = np.floor(x).astype(int), np.floor(y).astype(int)
@@ -230,8 +235,7 @@ def sheets():
             for x in (x0 + 0.022, x0 + w / 2):
                 screw(p, x, y, i * 9 + int(y * 10), 0.2, 0.009)
     weather(p, 3, streaks=0.24, dirt=0.25, patches=0.16)
-    chips = step(0.74, 0.8, p.n(40, 22, 7, 3)) * step(0.3, 0.6, p.n(7, 5, 8))
-    p.put(chips * 0.8, (0.62, 0.60, 0.56), rough=0.9)
+    p.rust(step(0.78, 0.84, p.n(44, 24, 7, 3)) * step(0.35, 0.65, p.n(7, 5, 8)) * 0.75, 4)
     p.rust(step(0.03, 0.0, p.Y) * step(0.3, 0.7, p.n(22, 6, 9)) * 0.7, 3)
     return p.finish()
 
@@ -526,8 +530,9 @@ def glaze_pvc(a):
 
 # ---------- masonry, concrete, steel: 2 m x 1 m ----------
 def brick():
+    """14 courses to the metre: an even number, so that the piece repeats up a tall chimney."""
     p = Piece(2, 1, seed=29)
-    ch, bl = 1 / 13, 0.25
+    ch, bl = 1 / 14, 0.25
     row = np.floor(p.Y / ch)
     x = p.X / bl + 0.5 * (row % 2)
     col = np.floor(x) % 8
@@ -920,13 +925,23 @@ def render():
     p.H = 0.0016 * p.n(90, 45, 2, 3)
     p.rough[:] = 0.92
     off = step(0.64, 0.68, p.n(9, 5, 3, 4))                       # the coat fallen off: brick shows
-    row = np.floor(p.Y * 13)
-    fx, fy = (p.X / 0.25 + 0.5 * (row % 2)) % 1 * 0.25, (p.Y * 13) % 1 / 13
-    joint = step(0.0075, 0.0045, np.minimum(np.minimum(fx, 0.25 - fx), np.minimum(fy, 1 / 13 - fy)))
+    row = np.floor(p.Y * 14)
+    fx, fy = (p.X / 0.25 + 0.5 * (row % 2)) % 1 * 0.25, (p.Y * 14) % 1 / 14
+    joint = step(0.0075, 0.0045, np.minimum(np.minimum(fx, 0.25 - fx), np.minimum(fy, 1 / 14 - fy)))
     p.put(off, (0.52, 0.27, 0.19), add=-0.009, rough=0.95)
     p.put(off * joint, (0.60, 0.57, 0.52), add=-0.003)
-    weather(p, 10, streaks=0.24, dirt=0.05)
+    p.mul(1 - 0.18 * step(0.55, 0.9, p.n(60, 2, 12, 3)))
     return p.finish()
+
+
+def wraps(f):
+    def g():
+        PERIODIC_Y[0] = True
+        try:
+            return f()
+        finally:
+            PERIODIC_Y[0] = False
+    return g
 
 
 # id: (column, row, rows it takes, what draws it)
@@ -934,7 +949,7 @@ PIECES = [
     (0, 0, 1, profiled), (1, 0, 1, sheets), (2, 0, 1, boards), (3, 0, 1, bars),
     (0, 1, 1, rays), (1, 1, 1, forged), (2, 1, 1, pebble), (3, 1, 1, slate),
     (0, 2, 1, lambda: glaze_wood(0)), (1, 2, 1, lambda: glaze_wood(1)), (2, 2, 1, lambda: glaze_pvc(0)), (3, 2, 1, lambda: glaze_pvc(1)),
-    (0, 3, 1, brick), (1, 3, 1, slabunder), (2, 3, 1, concrete), (3, 3, 1, render),
+    (0, 3, 1, wraps(brick)), (1, 3, 1, slabunder), (2, 3, 1, wraps(concrete)), (3, 3, 1, wraps(render)),
     (0, 4, 2, gate_plate), (1, 4, 2, gate_ribbed), (2, 4, 2, gate_boards), (3, 4, 2, gate_old),
     (0, 6, 2, lambda: split(0.85, [bdoor(True), bdoor(False), sdoor(2)], 90)), (1, 6, 2, lambda: split(0.85, [sdoor(0), sdoor(1), sdoor(0)], 95)),
     (2, 6, 2, gate_section), (3, 6, 1, laundry), (3, 7, 1, lambda: None),
