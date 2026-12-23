@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { wallBottomSet } from '../buildings/roofs.js';
 import { LAMPS } from './streets.js';
-import { inBuilding, inWater, matPlain } from './data.js';
+import { CARROAD, ROAD, inBuilding, inWater } from './data.js';
 import { TRAMGRID } from '../transit/transit.js';
 import { addPole, poleSpot } from './poles.js';
 import { glowTex } from '../render/textures.js';
@@ -13,16 +13,17 @@ import { addLight, buildLampLight, lampDark, lampLight } from './lamp-light.js';
 import { scene } from '../render/renderer.js';
 import { LITE } from '../render/device.js';
 import { nearOnly } from '../render/near.js';
-import { std } from '../render/materials.js';
-import { GB, box, lathe, polyA } from '../core/geometry.js';
-import { hb, lin } from '../core/util.js';
+import { lampFar, lampNear } from './lamp-models.js';
+import { lampDepth, lampMaterial } from './lamp-material.js';
 
 /* ---------- street lamps ----------
-   The lamps and the halos round their glass are instanced meshes, one per square kilometre: a single mesh for the whole
-   city could not be culled and drew all its 17 000 lamps (and their shadows) in every frame. A lamp — the pole with its
-   arm, the head and the glass under it — is one geometry with one material, so a square kilometre of lamps is one draw
-   call (the pole, the head and the glass were three, the largest group of calls of the city after the houses). Its
-   vertices carry their roughness and whether they glow at night (aRL): matte grey pole, satin head, glossy glass.
+   The 9 400 lamps of the city, of two kinds as in the street photographs (src/world/lamp-models.js): steel with a flat LED
+   head on the main streets, the squares and the car parks, concrete with a rounded head on most of the side streets —
+   alike along a street (kindOf). They and the halos round their glass are instanced meshes, one per square kilometre: a
+   single mesh for the whole city could not be culled and drew every lamp (and its shadow) in every frame. Both kinds are
+   one geometry of some 130 triangles with one material, so a square kilometre of lamps is one draw call and its shader
+   folds away the kind an instance is not. The lamps within NEAR_R of the eye wear the full model of their kind
+   over it (lampsNear, two draw calls): the door by the ground, the straps and the bolts, the cooling ribs, the bowl.
    The light itself is not drawn here: each lamp is a light of src/world/lamp-light.js, which every lit material takes
    (the flat additive discs that stood for it lit grass as brightly as asphalt and never touched a wall or a car). At
    night only the glass under the head glows; the housing stays grey metal.
@@ -33,24 +34,17 @@ import { hb, lin } from '../core/util.js';
    service road) is slid along its own street to the first spot off it, or left out (src/world/poles.js poleSpot). A
    car knocks a lamp down: it falls away from the car, its arm turned flat, its light and halo out, and stands up
    again minutes later (poles.js). */
-const LTILE = LITE ? 300 : 1000, LAMP_NEAR = 1.5;
+const LTILE = LITE ? 300 : 1000, LAMP_NEAR = 1.5, NEAR_R = LITE ? 55 : 100, NEAR_N = LITE ? 48 : 128;
 let lampHalos = null, matLamp = null;
-// a byte colour that the vertex shader (pow 2.2, src/render/materials.js) turns into the exact linear colour of hex
-const vcol = hex => { const c = lin(hex); return [c.r, c.g, c.b].map(v => Math.round(255 * Math.pow(v, 1 / 2.2))); };
-// a closed box, the same colour on every face (box() of src/core/geometry.js has no bottom and shades its sides)
-function cube(b, x0, x1, y0, y1, z0, z1, col) {
-  const P = (x, y, z) => [x, y, z];
-  polyA(b, [P(x0, y0, z0), P(x1, y0, z0), P(x1, y1, z0), P(x0, y1, z0)], col, 0, 0, -1); polyA(b, [P(x0, y0, z1), P(x1, y0, z1), P(x1, y1, z1), P(x0, y1, z1)], col, 0, 0, 1);
-  polyA(b, [P(x0, y0, z0), P(x0, y0, z1), P(x0, y1, z1), P(x0, y1, z0)], col, -1, 0, 0); polyA(b, [P(x1, y0, z0), P(x1, y0, z1), P(x1, y1, z1), P(x1, y1, z0)], col, 1, 0, 0);
-  polyA(b, [P(x0, y0, z0), P(x1, y0, z0), P(x1, y0, z1), P(x0, y0, z1)], col, 0, -1, 0); polyA(b, [P(x0, y1, z0), P(x1, y1, z0), P(x1, y1, z1), P(x0, y1, z1)], col, 0, 1, 0);
-}
-function lampMaterial() {
-  return std({ vertexColors: true, roughness: 1, metalness: 0, emissive: new THREE.Color(1.0, 0.8, 0.55), emissiveIntensity: 0 }, 'lamp', s => {
-    // a knocked lamp (src/world/poles.js) is tilted: its glass is dark (the instance's up no longer up)
-    s.vertexShader = 'attribute vec2 aRL; varying vec2 vRL;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvRL = aRL;\n#ifdef USE_INSTANCING\nvRL.y *= step( 0.95, instanceMatrix[ 1 ][ 1 ] );\n#endif');
-    s.fragmentShader = 'varying vec2 vRL;\n' + s.fragmentShader.replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vRL.x;')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= vRL.y;');
-  });
+/* The kind of a lamp (0 steel, 1 concrete) by the street it stands on: steel by the main streets and wherever there is no
+   carriageway of a side street near (squares, car parks, footways); of the side streets three in four have concrete posts,
+   all of one street the same */
+function kindOf(x, z) {
+  let bd = 14, cls = -1; CARROAD.near(x, z, 14, (id, d) => { d -= CARROAD.s[id * 6 + 4]; if (d < bd) { bd = d; cls = CARROAD.s[id * 6 + 5]; } });
+  if (cls !== 3) return 0;
+  let nd = 1e9, name = -1; ROAD.near(x, z, 14, (id, d) => { if (d < nd && ROAD.s[id * 6 + 5] >= 0) { nd = d; name = ROAD.s[id * 6 + 5]; } });
+  const h = Math.sin(name < 0 ? Math.floor(x / 250) * 12.9 + Math.floor(z / 250) * 78.2 : name * 12.9898 + 4.1) * 43758.5453;
+  return h - Math.floor(h) < 0.74 ? 1 : 0;
 }
 
 /* The halo: a soft glow round the glass, facing the camera — the haze of the night air round a bright lamp. It shows
@@ -100,14 +94,8 @@ async function buildLamps() {
     LAMPS[3 * i] = s[0]; LAMPS[3 * i + 1] = s[1]; put(s[0], s[1], i);
     ok.push(i);
   }
-  // the lamp: the pole with its arm (plain grey, roughness 0.85 as matPlain), the head, the glass under it (the glow at night)
-  const lamp = new GB(false), PC = hb('#55595c');
-  lathe(lamp, 0, 0, 0, [[0.11, 0], [0.08, 7.6], [0.06, 8.2]], 6, 0, PC); box(lamp, 0.7, 0, 1, 0, 0.75, 0.04, 8.05, 8.15, PC);
-  const nPole = lamp.v; cube(lamp, 1.0, 1.7, 7.9, 8.06, -0.16, 0.16, vcol('#c9cccd'));
-  const nHead = lamp.v; cube(lamp, 1.08, 1.66, 7.875, 7.905, -0.12, 0.12, vcol('#e6e8e4'));   // the glass under the head
-  const nAll = lamp.v, lg = lamp.mesh(matPlain).geometry, rl = new Uint8Array(nAll * 2);
-  for (let i = 0; i < nAll; i++) { rl[2 * i] = Math.round(255 * (i < nPole ? 0.85 : i < nHead ? 0.4 : 0.15)); rl[2 * i + 1] = i < nHead ? 0 : 255; }
-  lg.setAttribute('aRL', new THREE.BufferAttribute(rl, 2, true));
+  const far = lampFar(), depth = lampDepth(), kind = new Float32Array(n);   // kind: 0 steel, 1 concrete, and the shade of its own in the fraction
+  for (const i of ok) { const x = LAMPS[3 * i], z = LAMPS[3 * i + 1], h = Math.sin(x * 3.71 + z * 9.13) * 43758.5453; kind[i] = kindOf(x, z) + 0.9 * (h - Math.floor(h)); }
   const halo = new THREE.PlaneGeometry(1, 1);
   matLamp = lampMaterial();
   const matHalo = haloMaterial();
@@ -121,19 +109,21 @@ async function buildLamps() {
   const grow = (x, z, cx, cz, by) => { const y = by + terrainH(x, z); bx.expandByPoint(bp.set(x - cx - 3, y - 1, z - cz - 3)); bx.expandByPoint(bp.set(x - cx + 3, y + 10, z - cz + 3)); };
   // the posts with their heads, and the lights under the glass, by tiles of LTILE
   for (const list of tilesOf(LTILE).values()) {
-    const [cx, cz] = centre(list), lamps = new THREE.InstancedMesh(lg, matLamp, list.length);
+    const [cx, cz] = centre(list), lg = new THREE.BufferGeometry(), own = new Float32Array(list.length);
+    for (const a in far.attributes) lg.setAttribute(a, far.attributes[a]); lg.setIndex(far.index); lg.setAttribute('iKind', new THREE.InstancedBufferAttribute(own, 1));   // the same buffers in every tile, the kinds its own
+    const lamps = new THREE.InstancedMesh(lg, matLamp, list.length); lamps.customDepthMaterial = depth;
     bx.makeEmpty();
     list.forEach((i, k) => {
       const x = LAMPS[3 * i], z = LAMPS[3 * i + 1], a = LAMPS[3 * i + 2]; q.setFromAxisAngle(up, a);
       const ld = [Math.sin(a), Math.cos(a)], by = foot[i] = bridgeY(x, z, ld[0], ld[1]) + walkH(x, z);   // ld: along the road (the arm is across it)
-      M.compose(bp.set(x - cx, by, z - cz), q, S1); lamps.setMatrixAt(k, M);
+      M.compose(bp.set(x - cx, by, z - cz), q, S1); lamps.setMatrixAt(k, M); own[k] = kind[i]; put3(i, x, z, lamps, k, kind[i]);
       const hx = x + Math.cos(-a) * 1.37, hz = z + Math.sin(-a) * 1.37;
       const j = addLight(hx, by + 7.84, hz, 0, -a, 7.84 + walkH(x, z));   // the light under the glass, its arm towards the road
       grow(x, z, cx, cz, by);
-      const id = addPole(x, z, 0.15, lampFall(lamps, k, x - cx, by, z - cz, a, () => j, () => haloOf[i]));
+      const id = addPole(x, z, 0.15, lampFall(lamps, k, x - cx, by, z - cz, a, () => j, () => haloOf[i], i));
       if (by > 0) wallBottomSet(id, terrainH(x, z) + by);
     });
-    lamps.position.set(cx, 0, cz); lamps.boundingSphere = bx.getBoundingSphere(new THREE.Sphere()); lamps.instanceMatrix.needsUpdate = true; lamps.castShadow = true; scene.add(lamps);
+    lamps.position.set(cx, 0, cz); lamps.boundingSphere = bx.getBoundingSphere(new THREE.Sphere()); lamps.instanceMatrix.needsUpdate = true; lamps.castShadow = lamps.receiveShadow = true; scene.add(lamps);
     nearOnly(lamps, LAMP_NEAR, bx.clone().translate(bp.set(cx, 0, cz)));
   }
   // the halos round the glass, lit at night, by tiles of two kilometres: as far as the haze on a touch screen too (two
@@ -152,14 +142,15 @@ async function buildLamps() {
     halos.visible = false; halos.renderOrder = 5; halos.userData.noProbe = true;
     lampHalos.push(halos);
   }
+  nearMeshes();
   await buildLampLight();   // the park lamps and the lamps of the landmarks are registered by now (buildLandmarks)
   return ok.length;
 }
 /* lamp k of the tile `lamps`, its foot at (x, by, z) in the tile's frame, its arm at angle a: knocked down
    (src/world/poles.js) it turns th off the upright towards (fx, fz) about its foot (moved s metres that way), its arm
    turning flat on the way (along the axis it falls about, the nearer way round); off the upright its light and its
-   halo are out. light(): the index of its light, halo(): [the halos of its tile, its instance] */
-function lampFall(lamps, k, x, by, z, a, light, halo) {
+   halo are out. light(): the index of its light, halo(): [the halos of its tile, its instance]; id: the lamp */
+function lampFall(lamps, k, x, by, z, a, light, halo, id) {
   const M = new THREE.Matrix4(), q = new THREE.Quaternion(), qf = new THREE.Quaternion(), qy = new THREE.Quaternion(), ax = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), p = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1);
   let dark = false, grown = false;
   return { h: 8.2, set(th, fx, fz, s = 0) {
@@ -167,7 +158,7 @@ function lampFall(lamps, k, x, by, z, a, light, halo) {
     const t = Math.min(1, th / 1.2), yaw = a + d * t * t * (3 - 2 * t);
     qf.setFromAxisAngle(ax.set(fz, 0, -fx).normalize(), th); qy.setFromAxisAngle(up, yaw); q.multiplyQuaternions(qf, qy);
     M.compose(p.set(x + fx * s, by + 0.11 * Math.sin(th), z + fz * s), q, S); lamps.setMatrixAt(k, M);
-    lamps.instanceMatrix.addUpdateRange(k * 16, 16); lamps.instanceMatrix.needsUpdate = true;
+    lamps.instanceMatrix.addUpdateRange(k * 16, 16); lamps.instanceMatrix.needsUpdate = true; nearMoved(id);
     if (!grown && th > 0) { grown = true; const bs = lamps.boundingSphere, r = p.set(x, by, z).distanceTo(bs.center) + 26; if (r > bs.radius) bs.radius = r; }
     if (dark !== th > 0) {
       dark = th > 0; lampDark(light(), dark);
@@ -175,6 +166,35 @@ function lampFall(lamps, k, x, by, z, a, light, halo) {
     }
   } };
 }
+/* ---------- the lamps round the eye ----------
+   Their full models, two instanced meshes at the origin of the city: filled again from the matrices of the tiles when the
+   eye has moved a few metres (lampsNear, from updateLod in src/render/post.js). They throw no shadow of their own: the far
+   model inside each does. */
+const NG = 64, NCELLS = new Map(), NEAR = { m: [], x: NaN, z: NaN, at: new Map() }, NM = new THREE.Matrix4();
+function put3(i, x, z, lamps, k, kind) { const c = Math.floor(x / NG) * 4096 + Math.floor(z / NG); let l = NCELLS.get(c); if (!l) NCELLS.set(c, l = []); l.push({ i, x, z, lamps, k, kind, d: 0 }); }
+function nearMeshes() {
+  for (const k of [0, 1]) {
+    const g = lampNear(k), m = new THREE.InstancedMesh(g, matLamp, NEAR_N);
+    g.setAttribute('iKind', new THREE.InstancedBufferAttribute(new Float32Array(NEAR_N), 1).setUsage(THREE.DynamicDrawUsage));
+    m.count = 0; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.boundingSphere = new THREE.Sphere(); m.receiveShadow = true; m.userData.noProbe = true; scene.add(m); NEAR.m.push(m);
+  }
+}
+// the matrix of a lamp over the city, from its tile
+function nearMatrix(e) { e.lamps.getMatrixAt(e.k, NM); NM.elements[12] += e.lamps.position.x; NM.elements[14] += e.lamps.position.z; return NM; }
+function lampsNear(x, z, y = 0) {
+  if (!NEAR.m.length || Math.hypot(x - NEAR.x, z - NEAR.z) < 5) return;
+  NEAR.x = x; NEAR.z = z; NEAR.at.clear();
+  const pick = [[], []], i0 = Math.floor((x - NEAR_R) / NG), i1 = Math.floor((x + NEAR_R) / NG), j0 = Math.floor((z - NEAR_R) / NG), j1 = Math.floor((z + NEAR_R) / NG);
+  if (y < NEAR_R) for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) for (const e of NCELLS.get(i * 4096 + j) || []) { e.d = Math.hypot(e.x - x, e.z - z); if (e.d < NEAR_R) pick[Math.floor(e.kind)].push(e); }
+  for (const k of [0, 1]) {
+    const m = NEAR.m[k], P = pick[k], K = m.geometry.attributes.iKind; if (P.length > NEAR_N) P.sort((a, b) => a.d - b.d).length = NEAR_N;
+    P.forEach((e, j) => { m.setMatrixAt(j, nearMatrix(e)); K.array[j] = e.kind; NEAR.at.set(e.i, [m, j, e]); });
+    m.count = P.length; m.boundingSphere.center.set(x, terrainH(x, z) + 4, z); m.boundingSphere.radius = NEAR_R + 40;
+    if (P.length) { for (const [a, w] of [[m.instanceMatrix, 16], [K, 1]]) { a.clearUpdateRanges(); a.addUpdateRange(0, P.length * w); a.needsUpdate = true; } }
+  }
+}
+// lamp i moved in its tile (knocked down, standing up): its full model goes with it
+function nearMoved(i) { const s = NEAR.at.get(i); if (!s) return; const [m, j, e] = s; m.setMatrixAt(j, nearMatrix(e)); m.instanceMatrix.addUpdateRange(j * 16, 16); m.instanceMatrix.needsUpdate = true; }
 // k: the strength of the lamps — 0 by day, 1 at night (less in the evening, while the sky is still light)
 function lampsOn(k) {
   lampLight(k);
@@ -183,4 +203,4 @@ function lampsOn(k) {
   for (const m of lampHalos) m.visible = k > 0;
 }
 
-export { buildLamps, lampsOn };
+export { buildLamps, lampsNear, lampsOn };

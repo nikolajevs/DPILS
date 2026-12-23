@@ -7,8 +7,8 @@ import { LMB } from './core.js';
 
 /* ---------- tiles of small things built only near the eye ----------
    The yards and the fences of the private houses (gardens.js, fences.js), the hedges (hedges.js), the fences of the works
-   (industry.js), the details of the houses (src/buildings/buildings.js) and what is inside them
-   (src/buildings/house-draw.js) are many small pieces over the whole city: drawn at the load they held tens of millions of
+   (industry.js), the details of the houses (src/buildings/buildings.js), their smallest parts (src/buildings/near-parts.js) and
+   what is inside them (src/buildings/house-draw.js) are many small pieces over the whole city: drawn at the load they held tens of millions of
    vertices that only the tiles round the player ever show. Here a tile keeps only the list of what it holds; lazyLod (with
    the LOD, every 0.3 s) shows the built tiles nearer than the distance r they are shown at, frees those past r + keep, and
    queues the tiles to build nearer than r + margin, nearest first. lazyTick (every frame) builds from the queue for a few
@@ -32,7 +32,7 @@ const AHEAD = 2, LATE = 4, RUSH = 10, STALL = 25, HIDDEN = 20;   // milliseconds
 let QUEUE = [], stall = STALL;   // stall: what is left of it in this frame
 
 /* The tiles of one kind { x0, z0, s: the size, … } about the eye at (x, z), h above the ground (counted half).
-   now, soon, margin, keep: metres, as above; reach: how far the shadows of what is in a tile go */
+   now, soon, margin, keep: metres, as above; reach: how far the shadows of what is in a tile go (-Infinity: it throws none) */
 function lazyLod(tiles, x, z, h, r, build, { now = NOW, soon = SOON, margin = MARGIN, keep = 2 * MARGIN, reach } = {}) {
   QUEUE = QUEUE.filter(q => q.tiles !== tiles);
   for (const t of tiles) {

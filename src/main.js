@@ -83,6 +83,7 @@ import { buildLines } from './world/streets.js';
 import { buildGround, groundDepth, startDepth, startGround } from './world/ground.js';
 import { buildShore } from './world/shore.js';
 import { makeMaterials } from './world/data.js';
+import { kitMaterials } from './buildings/kit-material.js';
 import './world/palette.js';
 import './render/materials.js';
 import './render/textures.js';
@@ -130,7 +131,7 @@ const step = (key, text, share = 1, reported = false) => {
     // paints the textures and plans the houses, which do not stand on it
     openHelpers();
     await step('materials', 'Рисую фасады и крыши…'); await terrainInit(); await startGround();
-    await makeMaterials(); STATE.goldGB = new GB(false); await rest();
+    await makeMaterials(); await kitMaterials(); STATE.goldGB = new GB(false); await rest();
     setCycle(); await rest();
     applyGfx(true); await rest();   // the level and the player's own choices (src/render/lighting.js): the city is compiled with its shadows
     const shaders = () => askShaders(before, loading.frame, modelSamples());   // of what is drawn so far, compiled while the rest is built

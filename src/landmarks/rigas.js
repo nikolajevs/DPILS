@@ -2,12 +2,18 @@ import { lmDisc } from './university.js';
 import { lmBar, lmBoxW, lmLit, lmWF, lmWall } from './helpers.js';
 import { LMT, lr } from './tiles.js';
 import { LMWHITE, LM_KEYS } from './core.js';
-import { flatPlain } from '../buildings/walls.js';
+import { flatPlain, flatRoof, roofFace } from '../buildings/walls.js';
 import { ribbon } from '../world/streets.js';
-import { LINES, M_PAVE, ROAD, inBuilding } from '../world/data.js';
+import { LINES, M_PAVE, ROAD, inBuilding, matRoof } from '../world/data.js';
+import { TERR, terrainH } from '../world/terrain.js';
+import { STATE } from '../core/state.js';
+import { insetChimneys } from '../buildings/chimneys.js';
+import { KitGB, NOPEN, Pen } from '../buildings/kit.js';
+import { kitMesh } from '../buildings/kit-material.js';
+import { nearParts } from '../buildings/near-parts.js';
 import { scene } from '../render/renderer.js';
 import { GB, box, polyA } from '../core/geometry.js';
-import { hb, pip, sh } from '../core/util.js';
+import { area2, bbox, edgeN, hb, pip, sh } from '../core/util.js';
 import { NAMES } from '../core/env.js';
 
 /* ---------- Rīgas iela: historic street houses from short descriptions ----------
@@ -17,7 +23,9 @@ import { NAMES } from '../core/env.js';
    the street. Each house is described in RIG_HOUSES (a point inside its cadastre outline, floors and heights from the
    cadastre, the rest from photographs of the street) and built here on that outline: the edges facing Rīgas iela get
    the full façade, edges on other streets the same façade with windows on the ground floor, courtyard walls plain
-   windows, party walls stay blank. Owned outlines keep their collisions. */
+   windows, party walls stay blank. Owned outlines keep their collisions.
+   A façade stands on the straight line between the ground at its two corners (lineUnder): each of its points on the ground
+   under it, as the shader would lay them, bent the rows of windows with every hump of the street. */
 const LM_OWNED = [];
 const RIG_HOUSES = [
   // first block from Vienības laukums, south side, facing the hotel Latgola
@@ -41,8 +49,9 @@ function nearStreet(x, z, r) {
 }
 function lmRigas(K) {
   RIG_NAME = NAMES.indexOf('Rīgas iela');
-  const used = new Set();
-  for (const S of RIG_HOUSES) { const o = LM_OWNED.find(o => !used.has(o) && pip(S.key[0], S.key[1], o.ring)); if (!o) continue; used.add(o); lmStreetHouse(K, o.ring, S); }
+  const used = new Set(), R = { roof: new GB(true), K: new Pen(new KitGB()), id: 1 };   // their roofs in the atlas of the roofs, their chimneys in that of the small parts
+  for (const S of RIG_HOUSES) { const o = LM_OWNED.find(o => !used.has(o) && pip(S.key[0], S.key[1], o.ring)); if (!o) continue; used.add(o); lmStreetHouse(K, o.ring, S, R); }
+  for (const m of [R.roof.mesh(matRoof), kitMesh(R.K.b)]) if (m) { m.castShadow = m.receiveShadow = true; scene.add(m); }
   lmRigasPaving();
 }
 /* the pedestrian street: red concrete pavers with a granite line down the middle, granite slabs along the houses */
@@ -54,8 +63,8 @@ function lmRigasPaving() {
   const c = new GB(false); for (const l of lines) ribbon(c, l.pts, 0, 0.18, MID);
   const cm = c.mesh(M_PAVE); if (cm) { cm.renderOrder = -36.7; cm.frustumCulled = false; cm.receiveShadow = true; scene.add(cm); }
 }
-function lmStreetHouse(K, ring, S) {
-  const G = K.plain, n = ring.length >> 1, uh = S.uh, gh = S.gh, H = gh + (S.fl - 1) * uh, top = H + 0.62;
+function lmStreetHouse(K, ring, S, R) {
+  const party = [], G = K.plain, n = ring.length >> 1, uh = S.uh, gh = S.gh, H = gh + (S.fl - 1) * uh, top = H + 0.62;
   const COL = S.brick ? [246, 240, 234] : hb(S.col), GCOL = S.gcol ? hb(S.gcol) : COL, TRIM = hb(S.trim), DEC = S.brick ? TRIM : TRIM, ROOF = hb(S.roof || '#5d6164');
   const stU = S.brick ? { tex: 3, col: COL, plinth: 0.45, pcol: [200, 194, 186] } : { tex: 1, col: COL };
   const stG = S.brick ? stU : { tex: 1, col: GCOL, plinth: 0.45, pcol: sh(GCOL, 0.72) };
@@ -69,7 +78,8 @@ function lmStreetHouse(K, ring, S) {
   for (let i = 0; i < n; i++) {
     const j = (i + 1) % n, P = [ring[2 * i], ring[2 * i + 1]], Q = [ring[2 * j], ring[2 * j + 1]], F = lmWF(P, Q), L = F.L; if (L < 0.3) continue;
     const mx = (P[0] + Q[0]) / 2, mz = (P[1] + Q[1]) / 2, out = [mx + F.nx * 0.7, mz + F.nz * 0.7];
-    if (inBuilding(out[0], out[1])) { lmWall(K, P, Q, 0, top, [], stU); continue; }                // party wall: blank
+    STATE.GBC = lineUnder(P, F);
+    if (inBuilding(out[0], out[1])) { party[i] = true; lmWall(K, P, Q, 0, top, [], stU); continue; }                // party wall: blank
     const st = nearStreet(mx + F.nx * 3, mz + F.nz * 3, 16), par = st && Math.abs(st[1][0] * F.tx + st[1][1] * F.tz) > 0.9;
     const isMain = par && st[2] === RIG_NAME, isStreet = par && !isMain, ops = [], gops = [];
     if (!isMain && !isStreet) {                                                                   // courtyard: plain windows
@@ -118,17 +128,55 @@ function lmStreetHouse(K, ring, S) {
     lmBoxW(G, F, 0, L, top, top + 0.18, -0.58, 0, DEC); lmBoxW(G, F, 0, L, top + 0.18, top + 0.3, -0.64, 0, sh(DEC, 1.04));
     if (S.cornice === 'bracket') for (let s = 0.4; s < L - 0.2; s += 0.78) lmBoxW(G, F, s - 0.07, s + 0.07, H + 0.2, top, -0.46, 0, DEC);
     if (S.cornice === 'dentil') for (let s = 0.2; s < L - 0.1; s += 0.26) lmBoxW(G, F, s - 0.06, s + 0.06, top - 0.24, top - 0.12, -0.3, 0, DEC);
-    // the roof slope over this façade, a gable in the attic, chimneys
-    const k = 4.2, rise = 2.4, e0 = F.at(0, top + 0.3, -0.64), e1 = F.at(L, top + 0.3, -0.64), r0 = F.at(0, top + 0.3 + rise, k), r1 = F.at(L, top + 0.3 + rise, k);
-    polyA(G, [e0, e1, r1, r0], ROOF, -F.nx, 1.2, -F.nz);
-    for (const [e, r, s] of [[e0, r0, 0], [e1, r1, L]]) polyA(G, [F.at(s, top + 0.3, 0), r, F.at(s, top + 0.3, k)], sh(COL, 0.85), (s ? 1 : -1) * F.tx, 0, (s ? 1 : -1) * F.tz);
+    // a gable in the attic
     if (isMain && S.attic) { const a = S.attic[0] * bw, b = (S.attic[1] + 1) * bw, m = (a + b) / 2, hh = (b - a) * 0.28, A = F.at(a, top + 0.3, -0.05), B = F.at(b, top + 0.3, -0.05), Cc = F.at(m, top + 0.3 + hh, -0.05);
       polyA(G, [A, B, Cc], COL, -F.nx, 0, -F.nz); polyA(G, [F.at(a, top + 0.3, 0.3), F.at(b, top + 0.3, 0.3), F.at(m, top + 0.3 + hh, 0.3)], sh(COL, 0.8), F.nx, 0, F.nz);
       lmBar(G, F.at(a - 0.2, top + 0.28, -0.12), F.at(m, top + 0.4 + hh, -0.12), 0.18, DEC); lmBar(G, F.at(m, top + 0.4 + hh, -0.12), F.at(b + 0.2, top + 0.28, -0.12), 0.18, DEC);
       lmDisc(G, F.at(m, top + 0.3 + hh * 0.45, -0.07), Math.min(0.45, hh * 0.3), [F.tx, 0, F.tz], [0, 1, 0], sh(DEC, 0.92), [-F.nx, 0, -F.nz]); }
-    if (L > 8) for (const s of [L * 0.22, L * 0.78]) { const c = F.at(s, 0, k + 0.3); box(G, c[0], c[2], F.tx, F.tz, 0.35, 0.3, top + 0.3, top + 0.3 + rise + 1.0, sh(COL, 0.8)); }
   }
-  flatPlain(G, [ring], top + 0.28, sh(ROOF, 0.85), false);
+  STATE.GBC = null;
+  if (!streetRoof(K, ring, party, top + 0.3, ROOF, sh(COL, 0.86), R)) flatPlain(G, [ring], top + 0.28, sh(ROOF, 0.85), false);
+}
+// the lift of what stands on the wall P–Q (frame F): level across it, its foot (y = 0) down to the ground
+function lineUnder(P, F) {
+  if (!TERR.on) return null;
+  const a = terrainH(P[0], P[1]), b = terrainH(P[0] + F.tx * F.L, P[1] + F.tz * F.L);
+  return (x, y, z) => { const s = ((x - P[0]) * F.tx + (z - P[1]) * F.tz) / F.L, l = a + (b - a) * Math.max(0, Math.min(1, s)), t = terrainH(x, z); return y <= 0.05 ? Math.min(l, t) - 0.25 - t - y : l - t; };
+}
+// whether two sides of a closed outline cross
+function crossed(q) {
+  const n = q.length >> 1, side = (a, b, c) => (q[2 * b] - q[2 * a]) * (q[2 * c + 1] - q[2 * a + 1]) - (q[2 * b + 1] - q[2 * a + 1]) * (q[2 * c] - q[2 * a]);
+  for (let i = 0; i < n; i++) for (let j = i + 2; j < n; j++) {
+    const k = i + 1, l = (j + 1) % n; if (l === i) continue;
+    if (side(i, k, j) * side(i, k, l) < 0 && side(j, l, i) * side(j, l, k) < 0) return true;
+  }
+  return false;
+}
+/* The roof over a cornice at y: slopes of painted sheet from every wall but the party walls, which end in a gable, up to a
+   narrow level top where they would meet; the chimneys along it (src/buildings/chimneys.js). Each corner of it stands as
+   high as the corner of the walls under it (H). false: the outline has no room for slopes. */
+function streetRoof(K, ring, party, y, tint, wall, R) {
+  const n = ring.length >> 1, E = Array.from({ length: n }, (_, i) => edgeN(ring, i)), H = Array.from({ length: n }, (_, i) => TERR.on ? terrainH(ring[2 * i], ring[2 * i + 1]) : 0);
+  // the outline with every wall moved d(i) metres in
+  const moved = d => { const q = []; for (let i = 0; i < n; i++) { const a = E[(i - 1 + n) % n], b = E[i], da = d((i - 1 + n) % n), db = d(i), den = a[0] * b[1] - a[1] * b[0];
+    if (Math.abs(den) < 0.1) q.push(ring[2 * i] - (a[0] * da + b[0] * db) / 2, ring[2 * i + 1] - (a[1] * da + b[1] * db) / 2); else q.push(ring[2 * i] + (db * a[1] - da * b[1]) / den, ring[2 * i + 1] + (da * b[0] - db * a[0]) / den); } return q; };
+  const good = q => { if (area2(q) * Math.sign(area2(ring)) < 3) return false; for (let i = 0; i < n; i++) { const j = (i + 1) % n, L = E[i][2]; if (L > 0.05 && (q[2 * j] - q[2 * i]) * (ring[2 * j] - ring[2 * i]) + (q[2 * j + 1] - q[2 * i + 1]) * (ring[2 * j + 1] - ring[2 * i + 1]) <= 0.01 * L * L) return false; } return !crossed(q); };
+  let d = 7.4, top = null; for (; d > 1; d *= 0.95) if (good(moved(i => party[i] ? 0 : d * 1.04))) { top = moved(i => party[i] ? 0 : d); break; }   // a little short of where the slopes meet
+  if (!top) return false;
+  const yT = y + d * 0.55, eave = moved(i => party[i] ? 0 : -0.64), pts = [ring, eave, top];
+  const at = (q, i, h) => [q[2 * i], h, q[2 * i + 1]];
+  if (TERR.on) STATE.GBC = (x, h, z) => { let k = 0, b = 1e9; for (const q of pts) for (let i = 0; i < n; i++) { const e = (q[2 * i] - x) ** 2 + (q[2 * i + 1] - z) ** 2; if (e < b) { b = e; k = i; } } return H[k] - terrainH(x, z); };
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n, [nx, nz, L] = E[i]; if (L < 0.05) continue;
+    if (party[i]) polyA(K.plain, [at(ring, i, y - 0.3), at(ring, j, y - 0.3), at(top, j, yT), at(top, i, yT)], wall, nx, 0, nz);
+    else roofFace(R.roof, [at(eave, i, y), at(eave, j, y), at(top, j, yT), at(top, i, yT)], -nz, nx, tint, 2, R.id);
+  }
+  flatRoof(R.roof, [Float32Array.from(top)], yT, hb('#5a5a58'), 5, R.id);   // rolled roofing on the level top
+  // the chimneys: between the corners, the ground of the nearer ones counts more
+  if (TERR.on) STATE.GBC = (x, h, z) => { let s = 0, w = 0; for (let i = 0; i < n; i++) { const e = 1 / ((top[2 * i] - x) ** 2 + (top[2 * i + 1] - z) ** 2 + 4); s += e * H[i]; w += e; } return s / w - terrainH(x, z); };
+  const o = { id: R.id * 7919 + 13, ring: top, y: yT - 0.15, big: true };
+  insetChimneys(R.K, NOPEN, o); nearParts(bbox(ring), N => insetChimneys(NOPEN, N, o));
+  STATE.GBC = null; R.id++; return true;
 }
 
 export { LM_OWNED, lmRigas };

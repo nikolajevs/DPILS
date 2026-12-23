@@ -12,6 +12,8 @@ import { serWings } from './wings.mjs';
 import { box, polyA } from '../core/geometry.js';
 import { area2, hb, obb, offsetRing, pick, reversed, rnd, sh } from '../core/util.js';
 import { COL, onCarriage } from '../world/data.js';
+import { serBalconies } from './series-balconies.js';
+import { Pen } from './kit.js';
 import { walkSlab } from '../world/walkgrid.js';
 import { addLight } from '../world/lamp-light.js';
 import { lmBar } from '../landmarks/helpers.js';
@@ -328,34 +330,10 @@ function serWing(T, o, fl, type, id, seed, opt) {
     const number = (opt.first ?? 0) + (ent < 0 ? nSec - k : k + 1);
     const room = jambSpace + sv * (axis(k) - k - 0.5) * secW;
     serEntrance(Dd, c, nx, nz, est, id, k, hollow, layout?.flats[k], number, room); }
-  // balconies, loggias; their fronts in one colour, or each its own of the colours photographed
-  const own = opt.bal, bcol0 = hb(pick(['#e1ddd3', '#c9b48e', '#a9b4a0', '#d8d0c0', '#8a6f52', '#b9b6ae'], id, 7)), GL = hb('#8394a0');
-  const bcolAt = (k, f, fallback) => own ? hb(own[Math.floor(rnd(id * 7 + k * 3, f + 11) * own.length)]) : fallback;
-  const balcony = (c, nx, nz, hw, dep, y0, glazed, front) => {
-    box(Dd.plain, c[0] + nx * dep / 2, c[2] + nz * dep / 2, ux, uz, hw, dep / 2, y0 - 0.12, y0, hb('#a8a59e'));
-    if (glazed) { box(Dd.plain, c[0] + nx * dep / 2, c[2] + nz * dep / 2, ux, uz, hw, dep / 2, y0, y0 + 1.0, front); box(Dd.plain, c[0] + nx * dep / 2, c[2] + nz * dep / 2, ux, uz, hw, dep / 2, y0 + 1.0, y0 + 2.45, GL); }
-    else { box(Dd.plain, c[0] + nx * (dep - 0.03), c[2] + nz * (dep - 0.03), ux, uz, hw, 0.03, y0, y0 + 1.05, front); for (const s of [-1, 1]) box(Dd.plain, c[0] + ux * s * (hw - 0.03) + nx * dep / 2, c[2] + uz * s * (hw - 0.03) + nz * dep / 2, ux, uz, 0.03, dep / 2, y0, y0 + 1.05, sh(front, 0.9)); } };
-  const bs = -ent;   // the balcony side faces away from the entrances
-  if ((type === 'k5' || type === 't9') && other === 'B') { const nx = vx * bs, nz = vz * bs, glz = rnd(id, 61), fc = bcol0;
-    for (let k = 0; k < nSec; k++) for (const fr of S.bal) { const t = (-a + (k + fr) * secW) / a, c = P(t, bs, 0), kk = k * 2 + (fr > 0.5 ? 1 : 0);
-      for (let f = 2; f <= fl; f++) balcony(c, nx, nz, type === 't9' ? 1.15 : 1.2, type === 't9' ? 1.05 : 0.9, yb + (f - 1) * fh, rnd(id * 13 + k * 7 + (fr > 0.5 ? 3 : 0), f) < glz * 0.45, bcolAt(kk, f, type === 't9' && rnd(id, 62) < 0.5 ? hb('#8a3b2e') : fc)); } }
-  if (type === 'p5') { const nx = vx * bs, nz = vz * bs, c0 = P(0, bs, 0), fc = hb(pick(['#b5b2aa', '#a9a7a0', '#bdb8ad', '#a3927f', '#9c8a78'], id, 8)), glz = rnd(id, 63);
-    for (let f = 1; f <= fl; f++) { const y0 = yb + (f - 1) * fh;
-      box(Dd.plain, c0[0] + nx * 0.6, c0[2] + nz * 0.6, ux, uz, a, 0.6, y0 - 0.14, y0, hb('#a8a59e'));
-      if (own) for (let k = 0; k < nSec * 2; k++) { const cm = P(-1 + (k + 0.5) / nSec, bs, 0); box(Dd.plain, cm[0] + nx * 1.17, cm[2] + nz * 1.17, ux, uz, secW / 4 - 0.06, 0.03, y0, y0 + 1.05, bcolAt(k, f, fc)); }
-      else box(Dd.plain, c0[0] + nx * 1.17, c0[2] + nz * 1.17, ux, uz, a, 0.03, y0, y0 + 1.05, fc);
-      for (let k = 0; k <= nSec * 2; k++) { const t = -1 + k / nSec, c = P(t, bs, 0); box(Dd.plain, c[0] + nx * 0.6, c[2] + nz * 0.6, ux, uz, 0.06, 0.6, y0, y0 + fh - 0.14, sh(tint, 0.92));
-        if (k < nSec * 2 && rnd(id * 17 + k, f) < glz * 0.3) { const cm = P(-1 + (k + 0.5) / nSec, bs, 0); box(Dd.plain, cm[0] + nx * 1.15, cm[2] + nz * 1.15, ux, uz, secW / 4 - 0.08, 0.04, y0 + 1.05, y0 + fh - 0.2, GL); } } }
-    box(Dd.plain, c0[0] + nx * 0.6, c0[2] + nz * 0.6, ux, uz, a, 0.6, H - 0.14, H, hb('#a8a59e')); }
-  if (type === 'n9') { const nx = vx * bs, nz = vz * bs, fc = hb(pick(['#8a4a3a', '#b9b6ae', '#9b5a44', '#c4c0b6'], id, 9)), glz = rnd(id, 64), hw = 1.45, dep = 1.2;
-    for (let k = 0; k < nSec; k++) for (const fr of S.lg) { const c = P((-a + (k + fr) * secW) / a, bs, 0), kk = k * 2 + (fr > 0.5 ? 1 : 0);
-      for (const s of [-1, 1]) box(Dd.plain, c[0] + ux * s * (hw + 0.06) + nx * dep / 2, c[2] + uz * s * (hw + 0.06) + nz * dep / 2, ux, uz, 0.08, dep / 2, yb + fh - 0.14, H, sh(tint, 0.9));
-      for (let f = 2; f <= fl; f++) { const y0 = yb + (f - 1) * fh; box(Dd.plain, c[0] + nx * dep / 2, c[2] + nz * dep / 2, ux, uz, hw, dep / 2, y0 - 0.14, y0, hb('#a8a59e'));
-        box(Dd.plain, c[0] + nx * (dep - 0.04), c[2] + nz * (dep - 0.04), ux, uz, hw, 0.04, y0, y0 + 1.05, bcolAt(kk, f, fc));
-        if (rnd(id * 19 + k * 5 + (fr > 0.5 ? 2 : 0), f) < glz * 0.4) box(Dd.plain, c[0] + nx * (dep - 0.05), c[2] + nz * (dep - 0.05), ux, uz, hw, 0.04, y0 + 1.05, y0 + fh - 0.2, GL); }
-      box(Dd.plain, c[0] + nx * dep / 2, c[2] + nz * dep / 2, ux, uz, hw + 0.14, dep / 2, H - 0.14, H, hb('#a8a59e')); } }
+  // the balconies and the loggias, on the side away from the entrances (series-balconies.js)
+  if (type === 'p5' || type === 'n9' || other === 'B') serBalconies(Dd, { o, type, S, nSec, secW, yb, fl, bs: -ent, id, tint, own: opt.bal, mode, open: hollow, sd });
   // downpipes at the joints of the sections
-  if (type === 'k5') for (const sv of [-1, 1]) for (let k = 1; k < nSec; k++) { const c = P(-1 + 2 * k / nSec, sv, 0); box(Dd.plain, c[0] + vx * sv * 0.1, c[2] + vz * sv * 0.1, ux, uz, 0.05, 0.05, 0.3, H, hb('#8d9093')); }
+  if (type === 'k5') for (const sv of [-1, 1]) for (let k = 1; k < nSec; k++) { const c = P(-1 + 2 * k / nSec, sv, 0); new Pen(Dd.kit).on(c[0], c[2], vx * sv, vz * sv).plain(hb('#9a9ea1'), 0.5, 0.35).pipe(0, 0.09, 0.3, H, 0.055, 0.055, 6); }
   // brick pilasters every half section on both long sides, rising 0.5 m over the parapet, with light caps
   if (opt.pil) for (const sv of [-1, 1]) for (let k = 0; k <= nSec * 2; k++) { if ((k === 0 && join[-1]) || (k === nSec * 2 && join[1])) continue;
     const t = Math.max(-1 + 0.32 / a, Math.min(1 - 0.32 / a, -1 + k / nSec)), c = P(t, sv, 0), nx = vx * sv, nz = vz * sv;
@@ -583,4 +561,4 @@ function kimBuild(rec, outer, T, id, seed, K, hall = null) {
   roof.hollow = hollow; return roof;
 }
 
-export { SER, SER_DOORS, SER_STAT, apartmentEntrance, serBuild, serFiller, serLamps, serQuad, serWing, seriesAtlas, seriesMaterial, wallStrip };
+export { SER, SER_DOORS, SER_STAT, apartmentEntrance, serBuild, serEntStyle, serEntrance, serFiller, serLamps, serQuad, serWing, seriesAtlas, seriesMaterial, wallStrip };

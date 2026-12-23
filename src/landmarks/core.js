@@ -36,6 +36,9 @@ const LM_BEDS = [
   { cu: -17.5, cv: 14.65, hu: 3.0, hv: 13.65, r: 2.2, kind: 0, lamps: [2.6, 26.7] },
   { cu: 11, cv: -13, hu: 8.0, hv: 4.0, r: 3.6, kind: 1, lamps: [] }
 ];
+/* trees the landmarks set by hand, planted by src/world/trees.js whatever clears the trees round them: [x, z, kind
+   (0 pine, 1 broadleaf, 2 birch, 3 spruce, 4 wild shrub), height, radius of the crown], metres */
+const LM_TREES = [];
 function bedDist(b, u, v) { const qx = Math.abs(u - b.cu) - (b.hu - b.r), qy = Math.abs(v - b.cv) - (b.hv - b.r); return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - b.r; }
 function lmClear(x, z) { const [u, v] = lmL(LMF.vn, x, z); for (const b of LM_BEDS) if (bedDist(b, u, v) < 1.2) return true; return false; }
 
@@ -64,4 +67,4 @@ class LMB {
 }
 const LMWHITE = [255, 255, 255];
 
-export { LMB, LMF, LMWHITE, LM_BEDS, LM_KEYS, bedDist, lmClear, lmDrops, lmL, lmOwns, lmW };
+export { LMB, LMF, LMWHITE, LM_BEDS, LM_KEYS, LM_TREES, bedDist, lmClear, lmDrops, lmL, lmOwns, lmW };

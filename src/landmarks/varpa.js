@@ -1,8 +1,9 @@
 import { STATE } from '../core/state.js';
 import { lmRegisterOutline } from './tv-tower.js';
+import { shrub } from './hedges.js';
 import { lmBar, lmBlock, lmBoxL, lmBoxW, lmLathe, lmLit, lmOp, lmRow, lmWF } from './helpers.js';
 import { LMT, lr } from './tiles.js';
-import { LMWHITE, lmW } from './core.js';
+import { LMWHITE, LM_TREES, lmW } from './core.js';
 import { M_ASPH, M_PAVE } from '../world/data.js';
 import { TERR, subTris, terrainH } from '../world/terrain.js';
 import { scene } from '../render/renderer.js';
@@ -127,10 +128,8 @@ function lmVarpa(K) {
   for (let u = 13; u < 42; u += 2.6) { const A = W(u, 7.2), B = W(u, 2.6); polyA(G, [[A[0], 0.02, A[1]], [B[0], 0.02, B[1]], [B[0] + 0.12, 0.02, B[1]], [A[0] + 0.12, 0.02, A[1]]], hb('#c9c9c4'), 0, 1, 0); }
   ground([W(-9, -30), W(2, -30), W(2, -33), W(-9, -33)], M_PAVE, hb('#7f9b52'), -37.2);   // lawn strips
   ground([W(-12, 1), W(-9, 1), W(-9, -33), W(-12, -33)], M_PAVE, hb('#7f9b52'), -37.2);
-  const tree = (u, v, s) => { const [x, z] = W(u, v); lmLathe(G, x, z, 0, [[0.12 * s, 0], [0.1 * s, 1.6 * s], [0.06 * s, 2.4 * s]], 6, hb('#5a4632'));
-    lmLathe(G, x, z, 2.2 * s, [[0, 0], [1.5 * s, 0.5 * s], [1.9 * s, 1.3 * s], [1.4 * s, 2.2 * s], [0, 2.8 * s]], 8, hb('#4f6b34')); };
-  tree(-10.5, -4, 1.0); tree(-10.5, -14, 1.1); tree(-10.5, -24, 0.95); tree(-3, -31.5, 1.0); tree(0.5, -31.5, 0.9);
-  for (const [u, v] of [[-2.5, -3.5], [-2.5, -20], [-6, -28]]) { const [x, z] = W(u, v); lmLathe(G, x, z, 0, [[0.5, 0], [0.62, 0.12], [0.55, 0.5], [0.4, 0.62], [0, 0.7]], 8, hb('#5f7a3a')); }
+  for (const [u, v, s] of [[-10.5, -4, 1], [-10.5, -14, 1.1], [-10.5, -24, 0.95], [-3, -31.5, 1], [0.5, -31.5, 0.9]]) LM_TREES.push([...W(u, v), 1, 5 * s, 1.9 * s]);
+  for (const [u, v] of [[-2.5, -3.5], [-2.5, -20], [-6, -28]]) shrub(...W(u, v), 1.25, 0.8, { kind: 'bush' });
 }
 
 export { lmVarpa };

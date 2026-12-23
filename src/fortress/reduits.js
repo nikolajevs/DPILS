@@ -1,5 +1,5 @@
 import { LMWS } from '../landmarks/tiles.js';
-import { lmLathe } from '../landmarks/helpers.js';
+import { shrub } from '../landmarks/hedges.js';
 import { COL } from '../world/data.js';
 import { polyA } from '../core/geometry.js';
 import { area2, hash, hb, offsetRing, sh, triangulate } from '../core/util.js';
@@ -85,7 +85,7 @@ function fortReduit(K, B) {
   for (let k = 0; k < 14; k++) {   // bushes on the earth, at random points of the crown's triangles
     const t = 3 * Math.floor(hash(k * 7 + B.r.length) * tris.length / 3), a = hash(k * 11 + 3), b = hash(k * 13 + 5), [p, q] = a + b > 1 ? [1 - a, 1 - b] : [a, b];
     const I = tris[t], J = tris[t + 1], L = tris[t + 2], x = inner[2 * I] + (inner[2 * J] - inner[2 * I]) * p + (inner[2 * L] - inner[2 * I]) * q, z = inner[2 * I + 1] + (inner[2 * J + 1] - inner[2 * I + 1]) * p + (inner[2 * L + 1] - inner[2 * I + 1]) * q, sc = 0.6 + 1.0 * hash(k * 5 + 1);
-    lmLathe(K.cap, x, z, B.top - 0.1, [[0, 0], [0.9 * sc, 0.2 * sc], [1.15 * sc, 0.75 * sc], [0.85 * sc, 1.35 * sc], [0, 1.6 * sc]], 8, hb(k % 2 ? '#4d6b30' : '#5a7a36'));
+    shrub(x, z, 2.3 * sc, 1.7 * sc, { green: k % 2 ? 'clip' : 'free', y: B.top });
   }
 }
 function fortReduits(K) { for (const B of FORT_RED) fortReduit(K, B); }

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { STATE } from '../core/state.js';
-import { LMB } from './core.js';
+import { LMB, LM_TREES } from './core.js';
+import { shrub } from './hedges.js';
 import { lmBar, lmBoxW, lmLathe, lmWF, lmWall } from './helpers.js';
 import { LMM, lmStd } from './index.js';
 import { lmFlag } from './university.js';
@@ -188,9 +189,8 @@ function lmMiera57(K, b, litPatch) {
   const bx = Fst.at(u(17.5), 0, -5.2), bz = bx[2];
   lmLathe(G, bx[0], bz, 0, [[2.6, 0], [2.6, 0.18], [2.45, 0.2]], 14, hb('#9a958c'));
   lmLathe(G, bx[0], bz, 0.16, [[0, 0], [2.45, 0]], 14, hb('#4a3a2c'));
-  lmBar(G, [bx[0], 0.2, bz], [bx[0] + 0.25, 6.5, bz], 0.22, hb('#e8e4da'));   // the birch
-  for (const [dx, dz, r] of [[0.2, 0, 1.5], [-1.4, 1.2, 1.0], [1.5, -1.1, 0.9]]) lmLathe(G, bx[0] + dx, bz + dz, 0.2, [[r, 0], [r * 0.85, 0.7], [r * 0.4, 1.1], [0, 1.25]], 10, hb('#5a7a3a'));
-  lmLathe(G, bx[0] + 0.25, bz, 5.6, [[0.9, 0], [1.7, 0.9], [1.5, 2.0], [0.7, 2.8], [0, 3.1]], 10, hb('#6f9440'));   // the birch crown, a round blob as the city trees
+  LM_TREES.push([bx[0], bz, 2, 8.7, 1.9]);   // the birch
+  for (const [dx, dz, w, h] of [[0.9, 0.5, 2, 1.1], [-1.3, 1, 1.8, 1.2], [0.2, -1.5, 1.7, 1]]) shrub(bx[0] + dx, bz + dz, w, h, { y: 0.16 });
   const ib = Fst.at(u(23), 0, -5.6);
   for (const t of [-0.55, 0.55]) lmBar(G, [ib[0] + t * Fst.tx, 0, ib[2] + t * Fst.tz], [ib[0] + t * Fst.tx, 1.5, ib[2] + t * Fst.tz], 0.07, hb('#8a9096'));
   polyA(G, [Fst.at(u(23) - 0.7, 0.9, -5.62), Fst.at(u(23) + 0.7, 0.9, -5.62), Fst.at(u(23) + 0.7, 1.8, -5.62), Fst.at(u(23) - 0.7, 1.8, -5.62)], hb('#e9e7e0'), Fst.nx, 0, Fst.nz);

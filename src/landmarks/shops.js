@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { STATE } from '../core/state.js';
 import { LMB, LMWHITE } from './core.js';
+import { shrub } from './hedges.js';
 import { lmBar, lmBoxW, lmLathe, lmWF, lmWall } from './helpers.js';
 import { LMM, lmStd } from './index.js';
 import { lmRegisterOutline } from './tv-tower.js';
@@ -1048,10 +1049,8 @@ function magistrComplex(K, S, gbc) {
     const P2 = lmWF([x - Ff.tx * 0.5, z - Ff.tz * 0.5], [x + Ff.tx * 0.5, z + Ff.tz * 0.5]); flat(P2, 0, 1.0, 0.2, 2.4, -0.19, CT.fpTotem); }
 
   // ---- the planting: low junipers along the east front, columnar thujas at the corners of the pavilion, a spruce by the wing ----
-  const thuja = (x, z, h, r0) => { lmLathe(G, x, z, 0, [[0.1, 0], [0.1, 0.35]], 6, hb('#5a4632'));
-    lmLathe(G, x, z, 0.25, [[r0, 0], [r0 * 0.85, h * 0.35], [r0 * 0.55, h * 0.7], [r0 * 0.22, h * 0.92], [0.03, h]], 9, hb('#2f4a2c')); };
-  for (const [s, t, h, r0] of [[-3.3, 21.5, 4.6, 0.7], [SD + 1.4, TS - 1.0, 5.4, 0.75]]) { const [x, z] = W(s, t); thuja(x, z, h, r0); }
-  for (const [s, t] of [[-1.8, 11.5], [-2.0, 15.5], [-1.8, 19.5], [-1.9, 23.2]]) { const [x, z] = W(s, t); lmLathe(G, x, z, 0, [[1.0, 0], [0.8, 0.45], [0.25, 0.75]], 8, hb('#3c5236')); }
+  for (const [s, t, h, w] of [[-3.3, 21.5, 4.8, 1.5], [SD + 1.4, TS - 1.0, 5.6, 1.6]]) shrub(...W(s, t), w, h, { kind: 'conifer' });
+  for (const [s, t] of [[-1.8, 11.5], [-2.0, 15.5], [-1.8, 19.5], [-1.9, 23.2]]) shrub(...W(s, t), 2.1, 0.95, { green: 'conifer' });
   { const [x, z] = W(SD + 2.2, TB + 1.4); SHOP_TREES.push([x, z, 3, 0.75]); }
   STATE.GBC = null;
 }

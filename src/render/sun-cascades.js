@@ -183,4 +183,7 @@ function shadowsChanged(d, reach = 60) { for (const m of maps) if (d < m.r + rea
   THREE.ShaderChunk.shadowmap_pars_fragment = s;
 }
 
-export { SUN_MAPS, shadowsChanged, updateMaps };
+// how far from the eye the shadows go: the edge of the ball of the far map
+function sunReach() { const [d, r] = balls(plan.sight ? plan.fov : plan.wide, plan.aspect, plan.near, plan.far)[1]; return plan.sight ? d * (1 + TURN) + r + stepOf(1) : r; }
+
+export { SUN_MAPS, shadowsChanged, sunReach, updateMaps };

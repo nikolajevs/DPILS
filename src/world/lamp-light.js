@@ -8,7 +8,7 @@ import { terrainH } from './terrain.js';
 /* ---------- the light of the lamps ----------
    Every lit material (standard, lambert, phong — everything that runs three's lighting loop) takes the light of the
    lamps near the point it shades, the way it takes the sun: the asphalt, the walls, the trees, the cars and the players
-   are lit by the same lamps, each by its own normal, colour and gloss. 17 000 point lights cannot be three.js lights,
+   are lit by the same lamps, each by its own normal, colour and gloss. 10 000 point lights cannot be three.js lights,
    so the lamps live in one integer data texture (tLamp, RGBA32UI: one sampler, as the facades already use most of the
    16 a GPU gives a shader) and the shader finds its own (a 2-D "clustered" lookup). Its sections, in texels:
    - the lamps: per lamp its head in the world (terrain included, float bits) and its kind, the angle of its arm and
@@ -95,7 +95,7 @@ function occlusion(out, o, x, z, yH) {
 }
 
 /* Puts the registered lights together into the texture the shaders read; called once all the lamps of the city are
-   registered (buildLamps). The walls round 18 000 lamps take a few hundred milliseconds: the work pauses now and then
+   registered (buildLamps). The walls round 10 000 lamps take a few hundred milliseconds: the work pauses now and then
    so the loading screen keeps moving (src/core/pause.js). */
 async function buildLampLight() {
   const t0 = performance.now(), n = L.length / LS; if (!n) return STAT;
