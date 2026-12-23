@@ -313,7 +313,7 @@ function paintGarage() {
     <div class="gar-list" role="group" aria-label="Модели машин">${list}</div>
     <div class="gar-tips">
       <span>${garIcon('m12 3 8 3v6c0 4-4 7-8 9-4-2-8-5-8-9V6ZM8 12l3 3 5-6')}После гибели машина останется у вас</span>
-      <span><kbd>${esc(keyName(SET.keys.use))}</kbd>Сесть / выйти <kbd>${esc(keyName(SET.keys.carView))}</kbd>Сменить вид</span>
+      <span><kbd>${esc(keyName(SET.keys.use))}</kbd>Сесть / выйти <kbd>${esc(keyName(SET.keys.carView))}</kbd>Сменить вид <kbd>${esc(keyName(SET.keys.dsc))}</kbd>DSC / дрифт</span>
     </div>
   </div>`;
 }

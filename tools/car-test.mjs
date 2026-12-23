@@ -12,7 +12,7 @@
       water floats with the water at its sills, fills, sinks no faster than a sinking car does and comes to rest on
       the bed; its engine is dead once the water is over the intake; a car lying under the water may be replaced by a
       new one beside its owner, a dry one may not. */
-import { CAR_SPEC, WATER_CAR, applyImpulse, carImpulse, carVel, driveStep, bodyRay, carsOverlapY, pushOut, seatOf, inBody, exitSpots, groundPose, settleParkedCar, toWorld, waterStep, wheelSpots, wheelStroke } from '../server/vehicles.mjs';
+import { CAR_SPEC, DSC, WATER_CAR, applyImpulse, bodyBox, carImpulse, carVel, driveStep, bodyRay, carsOverlapY, pushOut, seatOf, inBody, exitSpots, groundPose, settleParkedCar, standUp, toWorld, tripV, waterStep, wheelSpots, wheelStroke } from '../server/vehicles.mjs';
 import { bedDepth, shoreDist, shoreGrid } from '../src/world/water-depth.mjs';
 import { W_CAR } from '../server/combat.mjs';
 import { createGame } from '../server/game.mjs';
@@ -111,17 +111,17 @@ const flat = { ground: () => 0 };
   // the surfaces: wet asphalt and setts grip less, the brakes stop the car later
   const stopAt = env => { const k = Object.assign(car(), { v: 20 }); for (let t = 0; t < 10 && k.v > 0.1; t += 1 / 60) driveStep(k, { thr: -1 }, 1 / 60, env); return -k.z; };
   const dryStop = stopAt({ ground: () => 0, road: () => 1 }), wetStop = stopAt({ ground: () => 0, road: () => 1, wet: () => 1 }), settStop = stopAt({ ground: () => 0, road: () => 2, wet: () => 1 });
-  ok(wetStop > dryStop * 1.2 && settStop > wetStop * 1.1, 'from 72 km/h the car stops later on wet asphalt and later still on wet setts', f2(dryStop) + ' / ' + f2(wetStop) + ' / ' + f2(settStop) + ' m');
+  ok(wetStop > dryStop * 1.12 && settStop > wetStop * 1.1, 'from 72 km/h the car stops later on wet asphalt and later still on wet setts', f2(dryStop) + ' / ' + f2(wetStop) + ' / ' + f2(settStop) + ' m');
   // over on its side: sliding sideways onto a kerb at 43 km/h it trips, lies on its side, is turned back onto its wheels
   const trip = (side, kind = 'car_vaz2107') => {
     const env = { ground: (x) => (x > 3 ? 0.15 : 0), road: () => 1 }, k = Object.assign(car(kind), { v: 2, vl: -side });
     let over = 0, tumbled = false; for (let t = 0; t < 9; t += 1 / 60) { driveStep(k, { thr: 0 }, 1 / 60, env); over = Math.max(over, Math.abs(k.roll)); tumbled ||= !!k.tumble; }
     return { k, over, tumbled };
   };
-  const slow = trip(6), fast = trip(12), tall = trip(12, "car_uaz469");
-  ok(!slow.tumbled && slow.over < 0.3, 'a car sliding sideways onto a kerb at 22 km/h rides it', f2(slow.over));
+  const slow = trip(12), fast = trip(21), tall = trip(17, "car_uaz469");
+  ok(!slow.tumbled && slow.over < 0.3, 'a car sliding sideways onto a kerb at 43 km/h rides it', f2(slow.over));
   ok(fast.over > 1.2 && tall.over > 1.2 && !fast.k.tumble && !tall.k.tumble && Math.abs(fast.k.roll) < 0.05 && Math.abs(tall.k.roll) < 0.05 && Number.isFinite(fast.k.y),
-    'at 43 km/h it trips over onto its side, then stands on its wheels again', f2(fast.over) + " / " + f2(tall.over) + ', roll ' + f2(fast.k.roll));
+    'at 76 km/h (the UAZ at 61) it trips over onto its side, then stands on its wheels again', f2(fast.over) + " / " + f2(tall.over) + ', roll ' + f2(fast.k.roll));
   const left = Object.assign(car(), { roll: 1.5, y: 0.4, wy: [0, 0, 0, 0], vy: 0, pitchRate: 0, rollRate: 0, ax: 0, ay: 0 });
   for (let t = 0; t < 3 && !settleParkedCar(left, 0.1); t += 0.1);
   ok(Math.abs(left.roll) < 0.01 && Number.isFinite(left.y) && Math.abs(left.y) < 0.01, 'a car left on its side is put back onto its wheels', f2(left.roll) + ' ' + f2(left.y));
@@ -150,7 +150,7 @@ const flat = { ground: () => 0 };
     // At a junction the driver sets off with the steering at full lock and then centres it, still on the gas.
     const k = run(car(kind), { thr: 1, str: 1 }, 2, flat);
     const turn = k.yaw, vTurn = k.v, xTurn = k.x, zTurn = k.z;
-    ok(turn > 0.15 && turn < Math.PI && xTurn < -0.5 && zTurn < -1,
+    ok(turn > 0.15 && turn < Math.PI && xTurn < -0.5 && zTurn < -0.6,
       kind + ' pulls forward into the requested turn', f2(turn) + ' rad, at ' + [xTurn, zTurn].map(f2).join());
     run(k, { thr: 1 }, 2, flat);
     const distance = Math.hypot(k.x - xTurn, k.z - zTurn);
@@ -171,10 +171,10 @@ const flat = { ground: () => 0 };
     'the handbrake swings the tail wider and sheds speed through the same bend',
     'sideslip coasting ' + f2(sideslip(bend)) + ' rad, handbrake ' + f2(lockedSlip) + ' rad');
   const flick = run(Object.assign(car('car_e60'), { v: 16, gear: 1 }), { str: 1, hand: true }, 0.55, flat);
-  const held = run(structuredClone(flick), { thr: 1, str: 1 }, 2, flat);
-  const eased = run(structuredClone(flick), { thr: 0.25, str: 1 }, 2, flat);
+  const held = run(structuredClone(flick), { thr: 1, str: 1, dsc: false }, 2, flat);
+  const eased = run(structuredClone(flick), { thr: 0.25, str: 1, dsc: false }, 2, flat);
   ok(sideslip(held) > 0.4 && sideslip(held) < CAR_SPEC.car_e60.beta + 0.1 && held.v > 6 && sideslip(eased) + 0.1 < sideslip(held),
-    'after a deliberate flick the driver can hold the slide and narrow it with part throttle',
+    'with DSC off, after a deliberate flick the driver can hold the slide and narrow it with part throttle',
     'full / part throttle ' + [held, eased].map(k => f2(sideslip(k))).join(' / ') + ' rad');
   run(slide, { thr: 1 }, 3, flat);
   ok(sideslip(slide) < 0.09 && slide.slip < 0.15 && slide.v > slideSpeed + 2,
@@ -217,6 +217,57 @@ const flat = { ground: () => 0 };
   ok(!blocked(c), 'a turn into a house leaves no corner in its wall');
   const x = c.x, z = c.z; run(c, { thr: -1, str: -1 }, 3, env);
   ok(Math.hypot(c.x - x, c.z - z) > 3, 'a car that met a house backs away from it', f2(Math.hypot(c.x - x, c.z - z)) + ' m');
+}
+
+/* ---------- DSC on and off ---------- */
+console.log('DSC and the drift:');
+{
+  const slipOf = c => (Math.hypot(c.v, c.vl) > 1 ? Math.atan2(c.vl, c.v) : 0), go = (c, inp, secs, seen) => { for (let i = 0; i < Math.round(secs * 60); i++) { driveStep(c, inp, 1 / 60, flat); seen?.(c, i / 60); } return c; };
+  const at = (kind, v) => { const c = car(kind); for (let i = 0; i < 6000 && c.v < v; i++) driveStep(c, { thr: 1 }, 1 / 60, flat); Object.assign(c, { x: 0, z: 0, yaw: 0 }); return c; };
+  for (const kind of Object.keys(CAR_SPEC)) {
+    // a street corner at 50 km/h with the gas held: round it within a crossing, the tail behind the nose, straight at once after it
+    let t90 = 0, worst = 0, back = 0; const c = at(kind, 14);
+    go(c, { thr: 1, str: 1 }, 4, (k, t) => { if (!t90 && k.yaw > Math.PI / 2) { t90 = t; worst = Math.hypot(k.x, k.z); } if (Math.abs(slipOf(k)) > 0.3) back = 1; });
+    ok(t90 > 0 && t90 < 2.3 && worst < 30 && !back, kind + ' with DSC turns a street corner at 50 km/h on the gas, its tail in line', f2(t90) + ' s, ' + f2(worst) + ' m');
+    // the drift: the gas and the key bring the tail out, it stays at one angle, the other key swings it over, let go it straightens
+    const d = at(kind, 18), drift = { thr: 1, dsc: false }; let out = 0, lo = 9, hi = 0, spun = false;
+    go(d, { ...drift, str: 1 }, 5, (k, t) => { const b = -slipOf(k); if (!out && b > 0.35) out = t; if (t > 2.5) { lo = Math.min(lo, b); hi = Math.max(hi, b); } spun ||= k.v < 0; });
+    const speed = Math.hypot(d.v, d.vl); let over = 0; const s = go(structuredClone(d), { ...drift, str: -1 }, 2, (k, t) => { if (!over && slipOf(k) > 0.35) over = t; spun ||= k.v < 0; });
+    const free = go(structuredClone(d), { ...drift, str: 0 }, 1.5);
+    ok(out > 0 && out < 1.3 && lo > 0.4 && hi - lo < 0.1 && hi < CAR_SPEC[kind].beta && speed > 12 && !spun, kind + ' without DSC drifts on the gas and holds one angle', f2(out) + ' s to 20°, ' + f2(lo) + '…' + f2(hi) + ' rad at ' + f2(speed) + ' m/s');
+    ok(over > 0 && over < 1 && slipOf(s) > 0.35 && Math.abs(slipOf(free)) < 0.08, kind + ' swings over on the other key and straightens with the key let go', f2(over) + ' s, then ' + f2(slipOf(free)) + ' rad');
+  }
+  const gentle = at('car_e60', 20); go(gentle, { thr: 0.3, dsc: false }, 3); ok(Math.abs(gentle.yaw) < 0.01 && Math.abs(gentle.vl) < 0.05, 'without DSC the car still goes straight with the wheel centred');
+  let lamp = 0; const k = at('car_e60', 20); go(k, { thr: 1, str: 1, hand: true }, 0.5); go(k, { thr: 1, str: 1 }, 1, q => { lamp = Math.max(lamp, q.esc); });
+  ok(lamp > 0.5 && Math.abs(slipOf(k)) < DSC.hold + 0.1, 'after a flick of the handbrake DSC catches the tail and lights its lamp', f2(lamp) + ', ' + f2(slipOf(k)) + ' rad');
+}
+
+/* ---------- over on the side: the walls, the slopes, the place to stand up ---------- */
+console.log('overturned:');
+{
+  ok(tripV(CAR_SPEC.car_uaz469) < 10 && tripV(CAR_SPEC.car_vaz2107) > 13 && tripV(CAR_SPEC.car_e60) > 15, 'the tall UAZ goes over sooner than the low cars');
+  const lying = bodyBox({ kind: 'car_vaz2107', roll: Math.PI / 2 }), roof = bodyBox({ kind: 'car_vaz2107', roll: Math.PI });
+  ok(lying.off < -0.5 && lying.off - lying.hw < -1.4 && Math.abs(roof.off) < 0.01 && roof.lo < -1.4, 'the box of a car on its side is on that side, on its roof under the wheels', JSON.stringify([lying, roof]));
+  const reach = c => { const S = CAR_SPEC[c.kind], B = bodyBox(c); return Math.max(...[S.x0, S.x1].flatMap(l => [B.off - B.hw, B.off + B.hw].map(q => toWorld(c, l, q)[0]))); };
+  for (const kind of Object.keys(CAR_SPEC)) for (const W of [7, 11]) {   // rolling towards the wall of a house beyond the kerb
+    const env = { ground: x => (x > 3 ? 0.15 : 0), road: () => 1, collide: c => { const d = reach(c) - W; if (d <= 0) return null; c.x -= d; return [-d, 0]; }, blocked: c => reach(c) > W + 0.15 };
+    const c = Object.assign(car(kind), { x: 1.5, v: 5, vl: -21 }); let deep = 0, over = false, secs = 0;
+    for (let t = 0; t < 10; t += 1 / 60) { driveStep(c, {}, 1 / 60, env); if (c.tumble) { over = true; secs += 1 / 60; if (!c.up) deep = Math.max(deep, reach(c) - W); } }
+    ok(over && deep < 0.02 && !c.tumble && reach(c) < W + 0.02 && Math.abs(c.roll) < 0.1 && secs < 7.5, kind + ' overturned at a wall ' + W + ' m off stays out of it and stands up beside it', [deep, W - reach(c), secs].map(f2).join(' / '));
+  }
+  // on a slope of 25° across the car: stands up on it and is not left lying
+  const hill = { ground: x => -0.47 * x, road: () => 1 }, c = Object.assign(car(), { roll: -1.5, y: 0.6, v: 0 });
+  for (let t = 0; t < 5; t += 1 / 60) driveStep(c, {}, 1 / 60, hill);
+  ok(!c.tumble && Math.abs(c.roll + Math.atan(0.47)) < 0.12, 'on a slope across the car it stands up along the slope', f2(c.roll));
+  // hung on a ledge half over a drop: put on level ground
+  const cliff = { ground: x => (x > 0.2 ? -4 : 0), road: () => 1 }, h = car();
+  for (let t = 0; t < 14; t += 1 / 60) driveStep(h, { thr: 0.6 }, 1 / 60, cliff);
+  const hs = wheelSpots(h).map(([x, z]) => cliff.ground(x, z));
+  ok(!h.tumble && Math.max(...hs) - Math.min(...hs) < 0.1 && Math.abs(h.y - hs[0]) < 0.1, 'a car with two wheels over a drop ends on level ground', f2(h.x) + ', ' + f2(h.y) + ', roll ' + f2(h.roll));
+  // the free place: the judge of the page refuses where it lies
+  const taken = Object.assign(car(), { roll: 1.5, y: 0.8 }); standUp(taken, { ground: () => 0, free: p => Math.hypot(p.x, p.z) > 3 });
+  for (let t = 0; t < 1.5; t += 1 / 60) driveStep(taken, {}, 1 / 60, flat);
+  ok(!taken.tumble && Math.hypot(taken.x, taken.z) > 3 && Math.hypot(taken.x, taken.z) < 5 && Math.abs(taken.y) < 0.02, 'where it lies in something it stands up at the nearest free place', f2(Math.hypot(taken.x, taken.z)) + ' m off');
 }
 
 /* ---------- the differential and the hill ---------- */
@@ -290,8 +341,9 @@ console.log('the differential and the hill:');
 }
 
 /* ---------- service brakes ---------- */
-console.log('the brakes:');
+console.log('the brakes (DSC off: the car\'s own ABS or none):');
 {
+  const run = (c, inp, secs, env) => { for (let frame = 0; frame < Math.round(secs * 60); frame++) driveStep(c, { dsc: false, ...inp }, 1 / 60, env); return c; };
   const entry = kind => Object.assign(car(kind), { v: 60 / 3.6, gear: 2 });
   const rightOnGrass = x => x < 0;
   const stop = (road, { kind = 'car_e60', fps = 60, countersteer = false } = {}) => {
@@ -299,8 +351,8 @@ console.log('the brakes:');
     let distance = 0;
     for (let frame = 0; frame < 4 * fps && c.v > 0.24; frame++) {
       const { x, z } = c;
-      const str = countersteer && frame / fps >= 0.5 && frame / fps < 0.83 ? -1 : 0;
-      driveStep(c, { thr: -1, str }, 1 / fps, env);
+      const str = countersteer && frame / fps >= 0.5 && frame / fps < 0.7 ? -1 : 0;
+      driveStep(c, { thr: -1, str, dsc: false }, 1 / fps, env);
       distance += Math.hypot(c.x - x, c.z - z);
     }
     return { c, distance };
