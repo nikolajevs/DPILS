@@ -140,7 +140,7 @@ class Piece:
     # once left a rim of bare light grey round the rust on dark paint
     def rust(self, m, k=0):
         t = self.n(28, 28, 900 + k, 3)[..., None]
-        c = np.array([0.20, 0.105, 0.06]) * (1 - t) + np.array([0.46, 0.25, 0.13]) * t
+        c = np.array([0.17, 0.108, 0.07]) * (1 - t) + np.array([0.41, 0.25, 0.15]) * t
         m = np.clip(m, 0, 1)
         self.col += np.clip(2 * m, 0, 1)[..., None] * (c - self.col)
         self.tint -= np.clip(2 * m - 1, 0, 1) * self.tint
@@ -707,17 +707,20 @@ def gate_boards():
 
 
 def gate_old():
-    """Old leaves patched from plates: seams, dents, the paint gone in fields of rust."""
+    """Old leaves patched from plates: seams, dents, the paint blistered off in ragged spots of rust, their stain run down."""
     p = gate_base(59)
     p.H = 0.007 * (p.n(5, 4, 1, 3) - 0.5) * 2
     for x0, x1, y0, y1, v in ((0, 1.3, 0, 0.86, 0.72), (0, 1.3, 0.86, 2.2, 0.8), (1.3, 2.6, 0, 1.22, 0.78), (1.3, 2.6, 1.22, 2.2, 0.72), (0.34, 0.82, 0.62, 1.16, 0.84)):
         p.put(p.box(x0, x1, y0, y1, 0.002), GREY(v))
         for a, b, c, d in ((x0, x1, y1 - 0.012, y1), (x0, x1, y0, y0 + 0.012), (x0, x0 + 0.012, y0, y1), (x1 - 0.012, x1, y0, y1)):
             p.put(p.box(a, b, c, d, 0.003), add=0.004)
-    n = p.n(15, 12, 2, 5)
-    p.rust(step(0.60, 0.68, n + 0.12 * step(0.8, 0.0, p.Y)), 11)
-    drips = step(0.5, 0.95, p.n(80, 3, 3, 3)) * step(0.55, 0.66, n) * 0.5
-    p.rust(drips, 12)
+    n = 0.6 * p.n(13, 11, 2, 4) + 0.4 * p.n(58, 50, 13, 4) + 0.07 * step(0.8, 0.0, p.Y)
+    run = step(0.60, 0.66, n)
+    for i in range(1, len(run)):                                  # below a spot, weaker and weaker
+        run[i] = np.maximum(run[i], run[i - 1] * np.exp(-p.py / 0.17))
+    p.rust(run * step(0.35, 0.75, p.n(90, 3, 3, 3)) * 0.34, 12)
+    p.rust(step(0.565, 0.64, n) * 0.3, 14)
+    p.rust(step(0.615, 0.65, n), 11)
     weather(p, 8, streaks=0.25, dirt=0.15, patches=0.2)
     foot_rust(p, 3, 0.35, 1)
     meeting(p)

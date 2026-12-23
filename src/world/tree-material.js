@@ -16,6 +16,7 @@ import { THICK } from './tree-models.js';
    pixel is leaf or not. */
 const TREE_U = { eye: { value: new THREE.Vector3() }, lod: { value: new THREE.Vector3(1, 2, 3) }, soft: { value: 0.5 } };
 const IN = [0.75, 0.86, 0.92];   // from this share of its reach on each level gives way
+const SKYWARD = 1.2;   // how far the light of the sky and the ground takes a leaf to be turned up
 const DITH = 'fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))';
 /* c.z is the atlas cell + 1, the same at every corner of a card, yet interpolated it comes out a hair above or below
    the whole number (3.0 as 2.9999998), and mod/floor of 2 − ε pointed the pine needles at a cell off the atlas: a pine
@@ -131,7 +132,14 @@ function treeMaterials(leaf) {
         if (isLeaf > 0.5) {   // sunlight shining through the leaves when looking towards the sun
           float tr = pow(max(dot(-normalize(vViewPosition), (viewMatrix * vec4(uSunW, 0.0)).xyz), 0.0), 3.0);
           totalEmissiveRadiance += diffuseColor.rgb * uSunC * vec3(1.0, 1.15, 0.45) * (tr * 0.3);
-        }`).replace('reflectedLight.directSpecular + reflectedLight.indirectSpecular', '(reflectedLight.directSpecular + reflectedLight.indirectSpecular) * (1.0 - 0.88 * isLeaf)');
+        }`).replace('#include <lights_fragment_maps>', `
+        if (isLeaf > 0.5) {   // leaves let the light through: under a crown it is the sky that lights them, not only the ground
+          geometryNormal = normalize(geometryNormal + ${SKYWARD.toFixed(2)} * (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+          #if NUM_HEMI_LIGHTS > 0
+            irradiance = getHemisphereLightIrradiance(hemisphereLights[0], geometryNormal);
+          #endif
+        }
+        #include <lights_fragment_maps>`).replace('reflectedLight.directSpecular + reflectedLight.indirectSpecular', '(reflectedLight.directSpecular + reflectedLight.indirectSpecular) * (1.0 - 0.88 * isLeaf)');
   });
   matTree.extensions = { derivatives: true }; matTree.shadowSide = THREE.DoubleSide; matTree.userData.sways = true;   // its shader moves the crowns: src/render/culling.js
   matTreeDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });

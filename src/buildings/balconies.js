@@ -39,9 +39,9 @@ function tenant(st, u, front = null) {
 }
 
 /* One balcony. o: s its middle along the wall, hw its half width, y the floor, h the storey over it, last nothing over
-   it (else the slab of the next one), sides false: a loggia between side walls (the front only); lamp the seed of the
-   window behind (0…255, KIT's LAMP); open a home whose inside is drawn: no inner faces and no glass before its windows;
-   st, t: balconyStyle, tenant; u its numbers */
+   it (else the slab of the next one) but, with eaves, those of a pitched roof; sides false: a loggia between side walls
+   (the front only); lamp the seed of the window behind (0…255, KIT's LAMP); open a home whose inside is drawn: no inner
+   faces and no glass before its windows; st, t: balconyStyle, tenant; u its numbers */
 function balcony(K, N, o) {
   const { s, hw, y, st, t, u, lamp = 128, open = false, sides = true } = o, { dep, th } = o.dep ? o : st;
   const a = s - hw, b = s + hw, w = 2 * hw, u0 = u(8), top = y + 1.03, see = seeThrough(t.fill), d = t.hung || !see ? dep + 0.008 : dep - 0.035;
@@ -67,7 +67,7 @@ function balcony(K, N, o) {
     if (sides) { K.left(0, d, top, gt, a, g0 - q / n, g0); K.right(0, d, top, gt, b, g1 + q / n, g1); }
     frame(N, o, t, a, b, d, top, gt, n, k, g0);
   } else railing(N, o, t, a, b, d, top, see);
-  if (o.last && (t.glaze || u(11) < 0.22)) awning(K, a, b, dep, t.glaze ? gt : y + Math.min(2.3, o.h - 0.75), u, t.glaze ? 0.06 : 0.26);
+  if (o.last && (t.glaze || !o.eaves && u(11) < 0.22)) awning(K, a, b, dep, t.glaze ? gt : y + Math.min(2.3, o.h - 0.75), u, t.glaze ? 0.06 : 0.26);
   if (N.off) return;
   N.plain(sh(st.slab, 0.55), 0.6).box(a, b, dep, dep + 0.012, y - 0.045, y + 0.012, 'FT');   // the drip strip along the edge
   if (st.console && sides) for (const c of [a + hw * 0.32, b - hw * 0.32]) bracket(N, c, dep, y - th, st);
@@ -158,17 +158,17 @@ function balconyDoor(K, s0, s1, y, h, lamp, plastic, c) {
 
 /* The balconies of one wall of a generic house (src/buildings/buildings.js), its bays bw wide, a window in the middle of
    each: x1, z1 → the start of the wall (its bays go to the left as one looks at it from outside), off which bays take
-   them, wall the number of the wall. sd: the seed of the facade, by which the shader lights the windows (materials.js): a glazed balcony is lit with
-   the window behind it. */
+   them, wall the number of the wall, eaves: the roof is a pitched one. sd: the seed of the facade, by which the shader
+   lights the windows (materials.js): a glazed balcony is lit with the window behind it. */
 function balconyWall(K, N, o) {
-  const { id, wall = 0, era, tint, x1, z1, nx, nz, cnt, bw, yb, fh, floors, off, sd, open, ownDoor } = o, st = balconyStyle(id, era, tint), small = era === 'fifties', step = small ? 3 : 2;
+  const { id, wall = 0, era, tint, x1, z1, nx, nz, cnt, bw, yb, fh, floors, off, sd, open, ownDoor, eaves } = o, st = balconyStyle(id, era, tint), small = era === 'fifties', step = small ? 3 : 2;
   K.on(x1, z1, nx, nz); N.on(x1, z1, nx, nz);
   for (let k = 0; k < cnt; k++) {
     if ((k + off) % step) continue;
     const mid = -(k + 0.5) * bw, side = st.door, s = small ? mid + side * 0.145 * bw : mid, hw = (small ? 0.345 : 0.48) * bw;
     for (let f = 1; f < floors; f++) {
       const u = q => rnd(id * 31 + wall * 1009 + k * 101 + f, 340 + q), t = tenant(st, u), y = yb + f * fh, lamp = windowLamp(k, f, sd);
-      balcony(K, N, { s, hw, y, h: fh, last: f === floors - 1, st, t, u, lamp, open });
+      balcony(K, N, { s, hw, y, h: fh, last: f === floors - 1, eaves, st, t, u, lamp, open });
       if (t.glaze || ownDoor && h12(k + sd * 97, f + sd * 97) > 0.9) continue;   // (the cell of the facade has a door already: materials.js, col 1 of row 2)
       const d0 = mid + side * 0.288 * bw, d1 = mid + side * 0.487 * bw, new1 = u(23) < st.plastic;
       balconyDoor(K, Math.min(d0, d1), Math.max(d0, d1), y, Math.min(2.2, fh * 0.75), lamp, new1, new1 ? WHITE : pick(DOORS, id, 306));

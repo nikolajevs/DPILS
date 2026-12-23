@@ -143,6 +143,15 @@ function lineUnder(P, F) {
   const a = terrainH(P[0], P[1]), b = terrainH(P[0] + F.tx * F.L, P[1] + F.tz * F.L);
   return (x, y, z) => { const s = ((x - P[0]) * F.tx + (z - P[1]) * F.tz) / F.L, l = a + (b - a) * Math.max(0, Math.min(1, s)), t = terrainH(x, z); return y <= 0.05 ? Math.min(l, t) - 0.25 - t - y : l - t; };
 }
+// whether two sides of a closed outline cross
+function crossed(q) {
+  const n = q.length >> 1, side = (a, b, c) => (q[2 * b] - q[2 * a]) * (q[2 * c + 1] - q[2 * a + 1]) - (q[2 * b + 1] - q[2 * a + 1]) * (q[2 * c] - q[2 * a]);
+  for (let i = 0; i < n; i++) for (let j = i + 2; j < n; j++) {
+    const k = i + 1, l = (j + 1) % n; if (l === i) continue;
+    if (side(i, k, j) * side(i, k, l) < 0 && side(j, l, i) * side(j, l, k) < 0) return true;
+  }
+  return false;
+}
 /* The roof over a cornice at y: slopes of painted sheet from every wall but the party walls, which end in a gable, up to a
    narrow level top where they would meet; the chimneys along it (src/buildings/chimneys.js). Each corner of it stands as
    high as the corner of the walls under it (H). false: the outline has no room for slopes. */
@@ -151,8 +160,8 @@ function streetRoof(K, ring, party, y, tint, wall, R) {
   // the outline with every wall moved d(i) metres in
   const moved = d => { const q = []; for (let i = 0; i < n; i++) { const a = E[(i - 1 + n) % n], b = E[i], da = d((i - 1 + n) % n), db = d(i), den = a[0] * b[1] - a[1] * b[0];
     if (Math.abs(den) < 0.1) q.push(ring[2 * i] - (a[0] * da + b[0] * db) / 2, ring[2 * i + 1] - (a[1] * da + b[1] * db) / 2); else q.push(ring[2 * i] + (db * a[1] - da * b[1]) / den, ring[2 * i + 1] + (da * b[0] - db * a[0]) / den); } return q; };
-  const good = q => { if (area2(q) * Math.sign(area2(ring)) < 3) return false; for (let i = 0; i < n; i++) { const j = (i + 1) % n, L = E[i][2]; if (L > 0.05 && (q[2 * j] - q[2 * i]) * (ring[2 * j] - ring[2 * i]) + (q[2 * j + 1] - q[2 * i + 1]) * (ring[2 * j + 1] - ring[2 * i + 1]) <= 0.01 * L * L) return false; } return true; };
-  let d = 7.4, top = null; for (; d > 1; d *= 0.95) { const q = moved(i => party[i] ? 0 : d); if (good(q)) { top = q; break; } }
+  const good = q => { if (area2(q) * Math.sign(area2(ring)) < 3) return false; for (let i = 0; i < n; i++) { const j = (i + 1) % n, L = E[i][2]; if (L > 0.05 && (q[2 * j] - q[2 * i]) * (ring[2 * j] - ring[2 * i]) + (q[2 * j + 1] - q[2 * i + 1]) * (ring[2 * j + 1] - ring[2 * i + 1]) <= 0.01 * L * L) return false; } return !crossed(q); };
+  let d = 7.4, top = null; for (; d > 1; d *= 0.95) if (good(moved(i => party[i] ? 0 : d * 1.04))) { top = moved(i => party[i] ? 0 : d); break; }   // a little short of where the slopes meet
   if (!top) return false;
   const yT = y + d * 0.55, eave = moved(i => party[i] ? 0 : -0.64), pts = [ring, eave, top];
   const at = (q, i, h) => [q[2 * i], h, q[2 * i + 1]];

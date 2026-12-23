@@ -263,7 +263,7 @@ function building(id, late = null) {
           if (hall?.layout ? !gaps?.length : rnd(id, 20 + i) < 0.6) { // balconies
             near = true;
             if (late) balconyWall(K, N, { id, wall: i, era: row === 4 ? 'new' : row === 3 ? 'panel' : floors <= 4 ? 'fifties' : 'sixties', tint, x1: x1 - nx * wo, z1: z1 - nz * wo, nx, nz, cnt, bw, yb, fh, floors,
-              off: Math.floor(rnd(id, 40 + i) * 2), sd: seed / 255, open: !!hall?.house, ownDoor: row === 2 });
+              off: Math.floor(rnd(id, 40 + i) * 2), sd: seed / 255, open: !!hall?.house, ownDoor: row === 2, eaves: roof !== 'flat' });
           } else if (!(hall && hall.house) && rnd(id, 80 + i) < 0.8 && !late) {   // the entrances, as of the standard blocks (a hollow block has its own: house-draw.js)
             const est = serEntStyle(row === 2 ? 'k5' : 'p5', id, 1.5, tint);
             for (let k = 1, q = 0; k < cnt; k += 4, q++) serEntrance(T.d, [x1 + tx * (k + 0.5) * bw - nx * wo, 0, z1 + tz * (k + 0.5) * bw - nz * wo], nx, nz, est, id, i * 16 + k, false, null, q + 1, 0);

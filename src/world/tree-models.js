@@ -279,26 +279,29 @@ function leafAtlas() {
     for (let k = 0; k < 9; k++) { const na = a + rr(-0.6, 0.6), n = rr(nl[0], nl[1]); line(x + ca * len, y + sa * len, x + ca * len + Math.cos(na) * n, y + sa * len + Math.sin(na) * n, w, hsl(rr(72, 98), rr(20, 33), l0 + rr(8, 17))); }
   };
   cell(2, () => { const n = 78; for (let i = 0; i < n; i++) { const k = (i * 29) % n, a = k * GOLD + rr(-0.25, 0.25), o = 205 * Math.sqrt((k + rr(-1, 2) + 1) / (n + 2)), d = a + rr(-1.1, 1.1) - 0.35 * Math.cos(a), l = rr(16, 50); brush(Math.cos(a) * o - Math.cos(d) * l * 0.5, Math.sin(a) * o * 0.88 - Math.sin(d) * l * 0.5, d, l, [15, 24], mix(17, 32, clamp01(i / n + rr(-0.25, 0.25))), 1.7); } });
-  /* a spruce: a twig with its short dense needles, the new growth at its end lighter; k: how much longer than high the
-     picture is on the model (drawn in the model's own proportions, squeezed into the cell) */
-  const sprig = (x, y, a, len, l0, nl, w) => {
-    const ca = Math.cos(a), sa = Math.sin(a); line(x, y, x + ca * len, y + sa * len, w * 1.5, '#3a2c20');
-    for (let q = 0; q < len; q += w * 1.15) for (const sd of [-1, 1]) { const tip = q / len, na = a + sd * rr(0.45, 1.05), n = rr(nl[0], nl[1]) * (1 - 0.35 * tip); line(x + ca * q, y + sa * q, x + ca * q + Math.cos(na) * n, y + sa * q + Math.sin(na) * n, w, hsl(rr(82, 116), rr(17, 29), l0 + rr(-2, 6) + 26 * Math.max(0, tip - 0.66))); }
+  /* a spruce: a twig with its short dense needles, those to the left of it (the light) lighter, the new growth at its end the
+     lightest, and the shadow it throws on those under it; k: how much longer than high the picture is on the model (drawn in
+     the model's own proportions, squeezed into the cell) */
+  const sprig = (x, y, a, len, l0, nl, w, shadow = 0.4) => {
+    const ca = Math.cos(a), sa = Math.sin(a);
+    if (shadow) { g.save(); g.globalCompositeOperation = 'source-atop'; line(x + nl[1] * 0.5, y + nl[1] * 0.3, x + ca * len + nl[1] * 0.5, y + sa * len + nl[1] * 0.3, nl[1] * 1.7, `rgba(2,7,3,${shadow})`); g.restore(); }
+    line(x, y, x + ca * len, y + sa * len, w * 1.6, '#33261a');
+    for (let q = 0; q < len; q += w * 1.2) for (const sd of [-1, 1]) { const tip = q / len, na = a + sd * rr(0.42, 1), n = rr(nl[0], nl[1]) * (1 - 0.4 * tip), cx = Math.cos(na), sy = Math.sin(na); line(x + ca * q, y + sa * q, x + ca * q + cx * n, y + sa * q + sy * n, w, hsl(rr(84, 116), rr(17, 29), l0 - 5.5 * cx - 2 * sy + rr(-3, 4) + 30 * Math.max(0, tip - 0.68))); }
   };
   cell(3, () => {
-    const k = 2.4, X = 590, n = 44; g.scale(1 / k, 1); line(-X, -238, X - 60, -238, 8, '#46362a');
+    const k = 2.4, X = 590, n = 38; g.scale(1 / k, 1); line(-X, -238, X - 60, -238, 9, '#46362a');
     for (let i = 0; i < n; i++) {
-      const j = (i * 17) % n, f = (j + rr(0.1, 0.9)) / n, x = mix(-X, X - 30, f), l = 470 * Math.min(1, 0.5 + f * 2.2) * Math.pow(1 - f, 0.66) * (j % 3 ? rr(0.5, 0.85) : rr(0.8, 1)) + 26, a = mix(1.42, 0.66, f) + rr(-0.14, 0.14), l0 = mix(16, 28, i / n);
-      sprig(x, -240, a, l, l0, [11, 17], 2.6);
-      for (let q = 26; q < l - 40; q += 44) { const px = x + Math.cos(a) * q, py = -240 + Math.sin(a) * q; for (const sd of [-1, 1]) sprig(px, py, a + sd * rr(0.45, 0.8), Math.min(92, (l - q) * 0.6) * rr(0.7, 1), l0 + 3, [10, 15], 2.6); }
+      const j = (i * 17) % n, f = (j + rr(0.1, 0.9)) / n, x = mix(-X + 6, X - 34, f), l = 560 * Math.min(1, 0.55 + f * 2) * Math.pow(1 - f, 0.62) * (j % 3 ? rr(0.42, 0.78) : rr(0.8, 1)) + 26, a = mix(1.46, 0.7, f) + rr(-0.12, 0.12), l0 = mix(19, 34, clamp01(i / n + rr(-0.2, 0.2)));
+      sprig(x, -240, a, l, l0, [10, 16], 2.4);
+      for (let q = 34 + rr(0, 20); q < l - 36; q += 50) { const px = x + Math.cos(a) * q, py = -240 + Math.sin(a) * q; for (const sd of [-1, 1]) sprig(px, py, a + sd * rr(0.42, 0.75), Math.min(96, (l - q) * 0.62) * rr(0.6, 1), l0 + rr(0, 6), [8, 13], 2.2, 0.22); }
     }
-    sprig(X - 190, -238, 0.05, 190, 20, [10, 15], 2.6);
+    sprig(X - 190, -236, 0.05, 186, 32, [9, 14], 2.4);
   });
   // the small sprays, at twice the size
   cell(4, () => { for (let k = 0; k < 7; k++) { const a = k / 7 * TAU + rr(-0.3, 0.3); twig(0, 0, a, rr(110, 172), 6, [54, 78], [0.74, 0.94], ...LIND, 0.3 + 0.7 * k / 7, 5); } });
   cell(5, () => strands(9, [40, 56], 32, 3.4));
   cell(6, () => { for (let i = 0; i < 17; i++) { const k = (i * 7) % 17, a = k * GOLD, o = 128 * Math.sqrt(k / 17), d = a + rr(-0.5, 0.5); brush(Math.cos(a) * o, Math.sin(a) * o, d, rr(56, 88), [30, 45], mix(18, 32, i / 17), 2.7); } });
-  cell(7, () => { const k = 2.1; g.scale(1 / k, 1); const X = 525; for (let i = 0; i < 22; i++) { const f = (i + 0.5) / 22, l = 232 * Math.min(1, 0.55 + f * 2) * Math.pow(1 - f, 0.55) + 20; sprig(mix(-X, X - 90, f), 0, (i % 2 ? 1 : -1) * mix(0.95, 0.6, f), l, 24, [19, 30], 3.6); } sprig(-X, 0, 0, 2 * X - 60, 28, [20, 30], 3.6); });
+  cell(7, () => { const k = 2.1; g.scale(1 / k, 1); const X = 525; for (let i = 0; i < 22; i++) { const f = (i + 0.5) / 22, l = 232 * Math.min(1, 0.55 + f * 2) * Math.pow(1 - f, 0.55) + 20; sprig(mix(-X, X - 90, f), 0, (i % 2 ? 1 : -1) * mix(0.95, 0.6, f), l, mix(23, 35, i / 22), [17, 27], 3.4, 0.25); } sprig(-X, 0, 0, 2 * X - 60, 34, [18, 28], 3.4, 0.25); });
   // give see-through texels the mean leaf colour of their cell, so mip levels do not grow dark fringes
   const id = g.getImageData(0, 0, S * 4, S * 2), d = id.data;
   for (let c = 0; c < 8; c++) {
