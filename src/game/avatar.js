@@ -12,6 +12,7 @@ import { figureBones, whenSeen } from './bones.js';
 import { clipBank, clipPlayer, clipPose } from './clips.js';
 import { FLASH_SIZE, makeFlash } from './muzzle.js';
 import { makeRagdoll } from './ragdoll.js';
+import { makeSeated } from './seated.js';
 
 /* ---------- the ready models of the players ----------
    Four characters (CC BY 4.0, see models/README.md), each a rigged body with the same Mixamo clips — standing, the
@@ -196,14 +197,18 @@ const POLE = { R: new THREE.Vector3(-0.7, -1, -0.3).normalize(), L: new THREE.Ve
 const MA = new THREE.Matrix4(), VT = new THREE.Vector3(), HP = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
 function turnHand(hand, fingers, h, holder) { const m = holder.matrix; alignHand(hand, fingers, HP[0].copy(h.w).applyMatrix4(m), HP[1].copy(h.m).applyMatrix4(m), HP[2].copy(h.i).applyMatrix4(m), HP[3].copy(h.k).applyMatrix4(m)); }
 // H: { R: [upper arm, forearm, hand], L: […] (limb, bones.js), fingers: { R: [middle, index, little], L: […] } | null, ofs, bones };
-// kick: the recoil of the last shot (RECOIL × its decay): the gun jumps back into the shoulder and its muzzle up
-function hold(H, inner, holder, pitch, kick = 0) {
+// kick: the recoil of the last shot (RECOIL × its decay): the gun jumps back into the shoulder and its muzzle up;
+// sit: in a car (seated.js) the gun turns from the way the figure sits (yaw, + to the left), is drawn up to the face
+// (rise, side) and to the nose of the car (fore), or lies lower at rest
+const STAND = { yaw: 0, rise: 0, side: 0, fore: 0 };
+function hold(H, inner, holder, pitch, kick = 0, { yaw, rise, side, fore } = STAND) {
   H.bones.pose(); frameAt(inner);
-  at(H.R[0], holder.position).add(H.ofs); holder.rotation.set(-pitch - 0.035 * kick, 0, 0); holder.scale.setScalar(1);
-  holder.position.add(VT.set(0, -Math.sin(pitch), -Math.cos(pitch)).multiplyScalar(0.022 * kick)); holder.updateMatrix();
+  at(H.R[0], holder.position).add(H.ofs); holder.rotation.set(-pitch - 0.035 * kick, yaw, 0, 'YXZ'); holder.scale.setScalar(1);
+  VT.set(0, -Math.sin(pitch), -Math.cos(pitch)).multiplyScalar(0.022 * kick); if (yaw) { VT.x += side; VT.applyAxisAngle(AY, yaw); }
+  holder.position.add(VT); holder.position.y += rise; holder.position.z += fore; holder.updateMatrix();
   const hs = holder.userData.hands;
-  if (hs.R) reach(H.R, VT.copy(hs.R.w).applyMatrix4(holder.matrix), POLE.R);
-  if (hs.L) reach(H.L, VT.copy(hs.L.w).applyMatrix4(holder.matrix), POLE.L);
+  if (hs.R) reach(H.R, VT.copy(hs.R.w).applyMatrix4(holder.matrix), yaw ? VP.copy(POLE.R).applyAxisAngle(AY, yaw) : POLE.R);
+  if (hs.L) reach(H.L, VT.copy(hs.L.w).applyMatrix4(holder.matrix), yaw ? VP.copy(POLE.L).applyAxisAngle(AY, yaw) : POLE.L);
   if (H.fingers) { if (hs.R) turnHand(H.R[2], H.fingers.R, hs.R, holder); if (hs.L) turnHand(H.L[2], H.fingers.L, hs.L, holder); }
   H.R.tip(); H.L.tip();
 }
@@ -212,7 +217,7 @@ function hold(H, inner, holder, pitch, kick = 0) {
 // the right shoulder in the frame of the figure (metres, +z forward, +y up, the right −x); weighed in and out of the hold
 const THROW = { back: V3([-0.08, 0.3, -0.2]), fwd: V3([0.02, 0.24, 0.46]), low: V3([0.1, -0.22, 0.34]) }, THROW_POLE = V3([-1, 0.15, -0.35]).normalize();
 const TW = new THREE.Vector3(), TS = new THREE.Vector3(), TQ = new THREE.Vector3();
-function throwArm(H, inner, t) {
+function throwArm(H, inner, t, yaw = 0) {
   if (!H || !(t >= 0 && t < 0.72)) return;
   H.bones.pose(); frameAt(inner); at(H.R[2], TW); at(H.R[0], TS);
   const e = k => k * k * (3 - 2 * k), cl = k => Math.max(0, Math.min(1, k));
@@ -220,6 +225,7 @@ function throwArm(H, inner, t) {
   else if (t < 0.22) TQ.copy(THROW.back).lerp(THROW.fwd, (t - 0.1) / 0.12);
   else if (t < 0.46) TQ.copy(THROW.fwd).lerp(THROW.low, e((t - 0.22) / 0.24));
   else TQ.copy(THROW.low).lerp(TW.clone().sub(TS), e(cl((t - 0.46) / 0.26)));
+  if (yaw) TQ.applyAxisAngle(AY, yaw);   // in a car: over the shoulder he has turned
   reach(H.R, TQ.add(TS), THROW_POLE); H.R.tip();
 }
 // at the moment of death the gun is tied to the right hand (rel), then carried by it
@@ -351,6 +357,7 @@ function body(B, inner, st, dt, far) {
 // taken — the head snaps back, the spine jolts. On death the skeleton falls by physics (ragdoll.js): fall — the
 // direction of the killing blow { x, z, head, nade }, vel — the speed the player had; without the bones for it the
 // death clip plays as before. lod: far away — the lean with the aim and the twist of the legs are skipped (body()).
+// seat — in a car (seated.js sit: { wheel, front, room, yaw, pitch, aim }): the figure sits, its group stands along the car.
 // char — the chosen character of CHARS ('' = the operator); if its file did not come, the operator stands in
 /* The bounds of a skinned body, for the cull of each camera. three tests a skinned mesh by its own boundingSphere, and
    the one it would compute is the pose of one moment; so the bodies used to be drawn by every camera always — the
@@ -415,7 +422,7 @@ function makeAvatar(char, { fight = false, every = !fight } = {}) {
     B.bend = ['Spine', 'Spine1', 'Spine2'].map(bone).filter(o => o && B.chain.includes(o)); B.isBend = B.chain.map(o => B.bend.includes(o));
     inner.updateMatrixWorld(true); setFrame(inner); const s = new THREE.Vector3(); relMatrix(B.hips.parent, new THREE.Matrix4()).decompose(B.T, B.K, s); B.S = s.x || 1;
   }
-  let deadT = -1, tied = null, ragdoll = null; const shot = { at: 0, w: 0, dt: 0 };
+  let deadT = -1, tied = null, ragdoll = null, seated = null; const shot = { at: 0, w: 0, dt: 0 };
   // the state of the legs: the velocity in the frame of the figure (f forward, r to its right), the direction weights,
   // the phase of the steps, the crouch, the heading of the legs against the aim, the flight and the landing
   let mvF = 0, mvR = 0, dirF = 1, dirR = 0, phase = 0, crouch = 0, lastYaw = null, airW = 0, wasAir = false, jumpT = J.takeoff, landT = -1, turning = false;
@@ -469,7 +476,20 @@ function makeAvatar(char, { fight = false, every = !fight } = {}) {
     if (act[C.jump]) act[C.jump].time = jumpT;
     st.crouch = crouch; st.moving = m;
   }
+  function flinch(s) {
+    if (!s.flinch) return;
+    const k = s.flinch.k, zn = s.flinch.zone;
+    if (head) nod(head, (zn === 1 ? -0.4 : -0.15) * k, -s.flinch.side * 0.12 * k);
+    if (spine) nod(spine, (zn === 2 ? 0.05 : 0.13) * k, -s.flinch.side * 0.09 * k);
+  }
+  // sitting in a car there are no steps and no flight: the standing clip breathes under the pose of seated.js
+  function settle() {
+    for (const n in act) act[n].weight = n === C.idle ? 1 : 0;
+    for (const e of steps) e.a.weight = 0;
+    mvF = mvR = crouch = airW = 0; landT = -1; wasAir = turning = false; lastYaw = null; st.twist = st.lift = st.fit = 0;
+  }
   function update(dt, s) {
+    const seat = !s.dead && s.seat || null;
     late += dt; if (thin && far === FARTHEST && !s.dead && deadT < 0 && late < POSE) { thin.pause(true); return; }
     dt = late; late = 0; if (thin) thin.pause(false);
     bones.touch();
@@ -481,22 +501,29 @@ function makeAvatar(char, { fight = false, every = !fight } = {}) {
       deadT = -1; ragdoll = null; for (const e of steps) e.a.weight = 0; for (const n in act) act[n].weight = n === C.idle ? 1 : 0; airW = 0; landT = -1; st.twist = 0; st.fit = 0; lastYaw = null;
     }
     if (ragdoll) ragdoll.step(dt);
-    else { if (!s.dead) legs(dt, s); play.update(dt, s.dead, s.dead || !far || !(++poses & 3)); }   // the arms are laid on the gun below; the fingers of a far figure move at every fourth pose
+    else { if (seat) settle(); else if (!s.dead) legs(dt, s); play.update(dt, s.dead, s.dead || !far || !(++poses & 3)); }   // the arms are laid on the gun below; the fingers of a far figure move at every fourth pose
     shot.dt = dt; const fired = shotFlash(flash, s, shot);
     st.kick = fired ? RECOIL[shot.w] || 1 : st.kick * (1 - ease(11, dt));
+    gun.visible = !(seat && seat.wheel);   // both hands on the wheel
     if (s.dead) { if (H && gun.userData.both && tied) carry(H, inner, gun, tied); return; }
     armBones.forEach((o, i) => o.quaternion.copy(armQ[i]));
     if (head) head.scale.setScalar(MODEL.headScale);
+    if (seat) {
+      seated ||= makeSeated({ inner, bones, hips: B.hips, head: B.head, bend: B.bend, legs: B.legs, arms: H, headStand: asset.headStand });
+      const q = seated.sit(dt, { ...seat, fired });
+      flinch(s); bones.touch();
+      if (seat.wheel) seated.steer(seat.wheel);
+      else if (H && gun.userData.both) hold(H, inner, gun, q.pitch, st.kick, q);
+      if (H && s.throwAt) throwArm(H, inner, (performance.now() - s.throwAt) / 1000, seat.yaw);
+      return;
+    }
+    if (seated) seated.stand();
     st.pitch = s.pitch ?? headProxy.rotation.x;
     st.lift = s.air && asset.jumpLift && act[C.jump] ? act[C.jump].weight * Math.max(0, asset.jumpLift(jumpT)) : 0;   // the flight lifts the body, not the clip
     if (B.hips) body(B, inner, st, dt, !!s.lod);
     // the flinch of a hit (the bhit of mp.js), on top of the clip: the clips rewrote the bones this frame, so the
     // offset is fresh every frame
-    if (s.flinch) {
-      const k = s.flinch.k, zn = s.flinch.zone;
-      if (head) nod(head, (zn === 1 ? -0.4 : -0.15) * k, -s.flinch.side * 0.12 * k);
-      if (spine) nod(spine, (zn === 2 ? 0.05 : 0.13) * k, -s.flinch.side * 0.09 * k);
-    }
+    flinch(s);
     bones.touch();
     if (H && gun.userData.both) hold(H, inner, gun, st.pitch, st.kick);
     if (H && s.throwAt) throwArm(H, inner, (performance.now() - s.throwAt) / 1000);

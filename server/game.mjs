@@ -89,6 +89,7 @@ export function createGame(opts) {
   const carPub = c => [c.id, c.kind, +c.x.toFixed(2), +c.y.toFixed(2), +c.z.toFixed(2), +c.yaw.toFixed(3), +(c.pitch || 0).toFixed(3), +(c.roll || 0).toFixed(3), c.driver || 0, c.dmg || 0, c.dents || [], c.riders];
   const carMsg = c => sendAll({ t: 'car', c: carPub(c) });
   const inCar = p => p.drive || p.ride || null;   // the car he sits in, at the wheel or not
+  const together = (a, b) => !!inCar(a) && inCar(a) === inCar(b);   // in one car: their shots out of its windows pass each other by
   const seatNo = p => p.ride ? p.ride.riders.indexOf(p.id) + 1 : 0;
   // his place in it is free again; the car whose driver is out of it (stepped out, killed, gone) stops where it is
   function vacate(p) {
@@ -809,7 +810,7 @@ export function createGame(opts) {
     if (MATCH && roundOver) return;   // the guns are cold after the storm, until the next match
     if (siege && siege.phase === 'prep' && p.siege) return;   // the dome's minutes: the guns are cold
     if (p.conn && !held(p, wi)) return;   // a human fires only an equipped gun
-    if (p.conn && inCar(p)) return;   // no gun in a car (fire in src/game/mp.js)
+    if (p.drive) return;   // the driver's hands are on the wheel; the passengers shoot (fire in src/game/mp.js)
     if (t0 - p.lastShot < W.gapMs * rateMul(p)) return;
     if (t0 < p.reloadDone) return;   // still reloading
     if (p.mag[wi] <= 0) { if (p.bot) beginReload(p, wi, t0); return; }   // a bot reloads by itself; a player asks with 'reload'
@@ -823,10 +824,11 @@ export function createGame(opts) {
     brain.noise(p, p.x, p.y, p.z, W.launcher ? SEE_HEAR.gl : SEE_HEAR.shot);   // the bots round about hear it (bots.mjs)
     if (W.launcher) { launch(p, rays[0], t0); return; }   // the grenade launcher: a round, not a bullet
     advanceBullets(t0);   // land the bullets already in the air before loosing new ones
-    const eye = [p.x, p.y, p.z], out = [];
+    // a passenger is carried on while his shot travels here: it left the place where his page showed him
+    const from = p.ride ? poseAt(p, t0 - lagMs) : p, eye = [from.x, from.y, from.z], out = [];
     // every living enemy as the shooter saw them at the click (lag-compensated), frozen for the whole flight: the page
     // aims at the same past, and a claim that drifted (lag, a crouch) must not cost a hit that was really there
-    const foes = roundOver ? [] : [...players.values()].filter(v => v !== p && v.alive && !spares(p, v) && t0 > v.protectUntil);
+    const foes = roundOver ? [] : [...players.values()].filter(v => v !== p && v.alive && !spares(p, v) && !together(p, v) && t0 > v.protectUntil);
     const shot = { aim, by: p.id, w: wi, o: eye, hit: false, hits: new Map(), pending: 0, poses: foes.map(v => ({ v, pose: poseAt(v, t0 - lagMs) })) };
     for (const [ri, ray] of rays.slice(0, W.pellets).entries()) {   // a rifle shot is one ray, a shotgun shot is up to eight pellets
       if (!Array.isArray(ray)) continue;
@@ -858,6 +860,7 @@ export function createGame(opts) {
       }
     }
   }
+  const crewOf = p => (p.ride ? [p.ride.driver, ...p.ride.riders] : null);   // thrown out of a car, a grenade does not touch those who sit beside the thrower
   // the launcher's round (GL): out of the barrel along the aim the client sent (its spread already in it), at the
   // round's speed, no loft. It starts MUZZLE along the aim, or at the wall or the fence that stands nearer (then it
   // strikes at once, unarmed: a dud). The 'nade' message is its shot too: the page draws the round, the flash and the
@@ -867,18 +870,18 @@ export function createGame(opts) {
     const d = [num(ray[0], 1), num(ray[1], 1), num(ray[2], 1)], l = Math.hypot(...d); if (l < 0.5) return; d.forEach((x, i) => d[i] = x / l);
     const eye = [p.x, p.y, p.z], wall = world.freePath(eye, d, MUZZLE + 0.3), mz = Math.max(0, Math.min(MUZZLE, wall - 0.15)), id = nextNade++;
     const m = [eye[0] + d[0] * mz, eye[1] + d[1] * mz, eye[2] + d[2] * mz], o = world.nadeStart ? world.nadeStart(eye, m) : m;
-    const n = { id, by: p.id, kind: 'gl', p: o, o: o.slice(), v: d.map(x => x * GL.speed), t: t0 + GL.maxMs, simT: t0, g: GL.g, drag: GL.drag, impact: true };
+    const n = { id, by: p.id, crew: crewOf(p), kind: 'gl', p: o, o: o.slice(), v: d.map(x => x * GL.speed), t: t0 + GL.maxMs, simT: t0, g: GL.g, drag: GL.drag, impact: true };
     nades.set(id, n); all({ t: 'nade', id, by: p.id, kind: 'gl', p: n.p, v: n.v, fuse: GL.maxMs });
   }
   function throwNade(p, u, sp = NADE.speed, kind = 'nade') {
     if (!NADE_KINDS.includes(kind)) kind = 'nade';
     const [field] = beltOf[kind], t0 = now();
-    if (!p.alive || inCar(p) || p[field] <= 0 || t0 - p.lastNade < NADE.cooldownMs || roundOver || (siege && siege.phase === 'prep' && p.siege)) return;
+    if (!p.alive || p.drive || p[field] <= 0 || t0 - p.lastNade < NADE.cooldownMs || roundOver || (siege && siege.phase === 'prep' && p.siege)) return;
     p[field]--; spendIssued(p, kind); p.lastNade = t0; refill(p, kind); invMsg(p);   // a stored grenade takes the thrown one's place on the belt
     sp = Math.max(NADE.minSpeed, Math.min(NADE.maxSpeed, sp)); const id = nextNade++;   // the charged throw: the client sends the speed it gathered holding the mouse
     const fuse = kind === 'smoke' ? SMOKE.fuseMs : kind === 'napalm' ? NAPALM.fuseMs : NADE.fuseMs;
     const h = [p.x, p.y - 0.2, p.z], s0 = [h[0] + u[0] * 0.6, h[1] + u[1] * 0.6, h[2] + u[2] * 0.6];   // 0.6 m out of the hand, or off the fence it is thrown from against
-    const n = { id, by: p.id, kind, p: world.nadeStart ? world.nadeStart(h, s0) : s0, v: [u[0] * sp, u[1] * sp + NADE.loft * sp, u[2] * sp], t: t0 + fuse, simT: t0 };
+    const n = { id, by: p.id, crew: crewOf(p), kind, p: world.nadeStart ? world.nadeStart(h, s0) : s0, v: [u[0] * sp, u[1] * sp + NADE.loft * sp, u[2] * sp], t: t0 + fuse, simT: t0 };
     nades.set(id, n); all({ t: 'nade', id, by: p.id, kind, p: n.p, v: n.v, fuse });
   }
   // the end of a round: the table of the round goes to everybody, ten seconds later the scores are cleared and the next round starts
@@ -1160,7 +1163,7 @@ export function createGame(opts) {
             if (p.dac) { p.dac.record(t0); settle(p, t0); }
             p.hist.push([t0, p.x, p.y, p.z, p.eye, p.yaw, p.pitch]); while (p.hist.length > 2 && t0 - p.hist[0][0] > 1000) p.hist.shift();
           };
-          if (p.ride) { carry(p, p.ride, seatNo(p)); p.free = false; p.fallTop = p.y; look(); return; }   // a passenger is where his seat is
+          if (p.ride) { carry(p, p.ride, seatNo(p)); p.free = false; p.fallTop = p.y; if (p.dac) p.dac.ads = m.ads === true; look(); return; }   // a passenger is where his seat is
           const car = p.drive; let nc = null;
           if (car) {   // at the wheel: the state carries the car, and the driver sits where his car is (not where his page says he is)
             if (!Array.isArray(m.c)) return;   // a state sent before the page knew it was driving
@@ -1826,7 +1829,7 @@ export function createGame(opts) {
     const t = now();
     for (const n of [...nades.values()]) {
       for (let k = 0; k < 8 && t - n.simT >= STEP_MS - 1e-6; k++) {
-        const bodies = n.wet ? null : [...players.values()].filter(v => v.alive && v.id !== n.by).map(v => ({ x: v.x, y: v.y, z: v.z, eye: v.eye }));   // the thrower's own body does not stop their grenade
+        const bodies = n.wet ? null : [...players.values()].filter(v => v.alive && v.id !== n.by && !n.crew?.includes(v.id)).map(v => ({ x: v.x, y: v.y, z: v.z, eye: v.eye }));   // the thrower's own body does not stop their grenade
         world.stepNade(n, NADE_STEP, n.g || NADE.g, bodies); n.simT += STEP_MS;
         if (n.impact && n.touch) { n.struck = true; break; }   // the launcher's round struck: it goes off there (or is a dud)
         if (n.bounce && n.bounce.kind === 'body') all({ t: 'nbounce', id: n.id, p: n.p, v: n.v, s: n.s.map(q => +q.toFixed(3)) });   // the page resyncs its copy onto the bounced flight (and its spin)
@@ -1908,7 +1911,7 @@ export function createGame(opts) {
     dronesNext: ms => raid.next(ms),   // the next raid rescheduled by the admin
     get dronesNextAt() { return raid.nextAt; },   // when the next raid is due: the admin panel's countdown
     dronesState: () => raid.pub(),   // the public picture of the raid
-    stepBullets: () => advanceBullets(now()),   // the tests drive the flight by their own clock
+    stepBullets: () => advanceBullets(now()), stepNades,   // the tests drive the flight by their own clock
     stepNades: tickNades,   // the tests drive the fuse and the zones by their own clock too
     stepBots,   // and the bots' think by the test clock, for the fall test
     stepItems: () => tickItems(now()),   // and the pickups and reload completion, for the bot-tactics tests

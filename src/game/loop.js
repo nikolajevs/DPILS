@@ -6,6 +6,7 @@ import { GFX, dayTick } from '../render/lighting.js';
 import { P, step } from './player.js';
 import { MP, mpLabels, mpTick, aimPunch } from './mp.js';
 import { carCam, carDrive, driving } from './vehicles.js';
+import { selfTick } from './mirror-self.js';
 import { stormLight } from './storm-fx.js';
 import { camShake } from './nades.js';
 import { perfSample, perfTick } from './perf.js';
@@ -51,7 +52,8 @@ function frame(now, loop = true) {
   const dt = Math.min(0.05, (now - last) / 1000); perfTick(Math.min(5, (now - last) / 1000)); last = now; clock += dt;
   if (STATE.started) { if ($('start').hidden && big.hidden && !(MP.on && MP.dead)) { if (driving()) carDrive(dt); else step(dt); } }   // at the wheel the car moves the player (vehicles.js)
   else if (!STATE.warmView) { STATE.introT += reduceMotion ? 0 : dt; P.yaw = 0.6 + STATE.introT * 0.05; P.x = -1350 + Math.sin(P.yaw) * 420; P.z = 1250 + Math.cos(P.yaw) * 420; P.y = 150 + terrainH(P.x, P.z); P.pitch = -0.33; }
-  mpTick(dt); updateTransit(dt); lmTick(); ladTick(); dayTick();   // dayTick: the sun and the light of the running day (lighting.js)
+  mpTick(dt); selfTick(); updateTransit(dt);   // selfTick: yourself in the car, seen from behind it (mirror-self.js)
+  lmTick(); ladTick(); dayTick();   // dayTick: the sun and the light of the running day (lighting.js)
   stormLight();   // the storm's flashes and its dark over the day's own light (storm-fx.js): after dayTick, which rewrites it
   if (!reduceMotion) U.time.value = clock;
   staticTick(now);   // the frozen matrices of the built city: one that moved gets its own back (src/render/static-world.js)

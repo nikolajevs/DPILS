@@ -37,8 +37,8 @@ import { ENGINES, engineFails, engineNode, engineReady } from './engine-sound.js
    it there ('park'). It does so again at a respawn more than 120 m from it — the car comes along to the new spot.
    E (SET.keys.use) by a car — his own or anybody's, all are open to all — puts the player behind the wheel, or, when
    somebody sits there, into the free passenger's seat nearest to him; the server confirms ('car' with him as the driver,
-   'riders' with him in a seat). The keys of the weapons 1–5 inside move him over to the seat of that number (1 — the
-   wheel), SET.keys.carSeat to the next free one.
+   'riders' with him in a seat). SET.keys.carSeat moves him over to the next free seat, at the wheel the keys of the
+   weapons 1–5 to the seat of that number (1 — the wheel).
    At the wheel:
    - W / S (and the arrows, and the left thumb's joystick) — the gas, the brake and the reverse; A / D — the steering;
      Space — the handbrake; T (SET.keys.carView) — the view from behind the car or from the driver's seat;
@@ -52,9 +52,10 @@ import { ENGINES, engineFails, engineNode, engineReady } from './engine-sound.js
      car, the look follows the car's turns and drifts back behind it a second after the mouse rests);
    - E again gets out at the driver's door (or the first free side), once the car is slower than 6 m/s.
    A passenger (CAR.ride, his seat CAR.seat) goes where the car goes, drawn from the driver's snapshots (rideStep): he
-   looks around, has the same two views, no gun, and gets out at his own door at any speed.
+   looks around, has the same two views — from the seat his gun is in his hands (armed, rideAim), he shoots and throws
+   grenades out of the windows, his own car and those in it do not stop them — and gets out at his own door at any speed.
    The others see the car standing ('car') or moving (the snapshots' c, drawn 120 ms in the past like the bodies), with
-   its wheels turning and steering and the figures of those in it hidden inside; their engines are heard within 70 m.
+   its wheels turning and steering and the figures of those in it sitting inside (car-crew.js); their engines are heard within 70 m.
    The car never leaves the garage, whoever drives it in the fight: it stays where it stood when its driver dies and goes
    with its owner when he leaves the fight (with others in it — once they are out).
    The poles by the streets do not stop it (src/world/poles.js): a lamp, a traffic light or a stop's sign met faster
@@ -71,9 +72,9 @@ function speedFxSet(k) {
   if (speedFx.style.getPropertyValue('--car-speed-k') !== opacity) speedFx.style.setProperty('--car-speed-k', opacity);
   if (speedFx.style.getPropertyValue('--car-speed-blur') !== blur) speedFx.style.setProperty('--car-speed-blur', blur);
 }
-try { CAR.view = localStorage.getItem('dpils.carView') === '1' ? 1 : 0; CAR.dsc = localStorage.getItem('dpils.carDsc') !== '0'; } catch (e) {}
+try { CAR.dsc = localStorage.getItem('dpils.carDsc') !== '0'; } catch (e) {}
 const cars = new Map();   // the owner's id → { id, kind, x, y, z, yaw, pitch, roll, v, steer, spin, driver, riders, buf, g, parts, eng }
-const drivers = new Set();   // the ids of the players in the cars, at the wheel or not: their figures are not drawn
+const crew = new Map();   // the id of a player in a car, at the wheel or not → [the car, his seat]: his figure sits in it (car-crew.js)
 
 /* ---------- the models (models/car_*.glb, tools/car.mjs): loaded once a car of that kind is on the field ---------- */
 const FILES = Object.fromEntries(CARS.map(c => [c.key, c.file]));
@@ -152,9 +153,9 @@ function removeCar(id) {
   if (CAR.ride === c) leaveRide();
   disposeCarLights(c); dropDents(c);
   scene.remove(c.g, c.contact); c.contact.geometry.dispose(); c.contact.material.dispose();
-  engineStop(c.eng); c.eng = null; cars.delete(id); rebuildDrivers();
+  engineStop(c.eng); c.eng = null; cars.delete(id); rebuildCrew();
 }
-function rebuildDrivers() { drivers.clear(); for (const c of cars.values()) { if (c.driver) drivers.add(c.driver); for (const id of c.riders) if (id) drivers.add(id); } }
+function rebuildCrew() { crew.clear(); for (const c of cars.values()) { if (c.driver) crew.set(c.driver, [c, 0]); c.riders.forEach((id, k) => { if (id) crew.set(id, [c, k + 1]); }); } }
 function resetBrakes(c) {
   c.brakePedal = 0; c.brakeRim = c.brakeSlip = null;
   for (const t of c.trk) { t.on = false; t.puffs = 0; }
@@ -191,7 +192,7 @@ function carHello(m) {
 }
 // who sits in the passengers' seats: the own player is put into his, or let out of it
 function setRiders(c, r) {
-  c.riders = Array.isArray(r) ? r : newRiders(c.kind); rebuildDrivers();
+  c.riders = Array.isArray(r) ? r : newRiders(c.kind); rebuildCrew();
   const me = H.me(), i = me ? c.riders.indexOf(me) + 1 : 0;
   // a message sent before the server heard that he got out does not pull him back in
   if (i) { if (CAR.ride === c || CAR.me === c || CAR.wantIn || performance.now() - CAR.outAt > 1000) takeRide(c, i); }
@@ -255,7 +256,7 @@ function carClear() {
   for (const id of [...cars.keys()]) removeCar(id);
   beamOff();   // the last cars may all have been other players' when the match ended
   raisePoles();   // the poles knocked down in the fight stand again
-  CAR.kind = ''; CAR.me = null; CAR.wantIn = 0; VEH.length = 0; drivers.clear();
+  CAR.kind = ''; CAR.me = null; CAR.wantIn = 0; VEH.length = 0; crew.clear();
   engineStop(CAR.eng); CAR.eng = null;
   hud.hidden = true; tip.hidden = true; document.body.classList.remove('driving', 'carnear', 'carstuck');
 }
@@ -343,19 +344,24 @@ function freeAt(x, z, c) {
 }
 
 /* ---------- in the car: at the wheel, in a passenger's seat ---------- */
+// the view: behind the car (0) or from the seat (1). The choice at the wheel and that of a passenger are kept apart: he
+// starts in his seat, where his gun is
+const VIEW_KEY = () => (CAR.ride ? 'dpils.rideView' : 'dpils.carView');
+function setView(v) { CAR.view = v; document.body.classList.toggle('ridegun', !!CAR.ride && !!v); }
+function keptView() { let v = null; try { v = localStorage.getItem(VIEW_KEY()); } catch (e) {} setView(v == null ? +!!CAR.ride : +(v === '1')); }
 // the look of who has just got in: along the car
 function lookAhead(c) { P.yaw = c.yaw; P.pitch = CAR.view ? 0 : -0.15; CAR.lastYaw = P.yaw; CAR.lastPitch = P.pitch; CAR.lookT = 0; CAR.camD = 0; CAR.camY = null; CAR.tipT = performance.now(); }
 function takeRide(c, i) {
   const over = CAR.me === c || CAR.ride === c;   // moved over inside: no door, the look stays
   if (over && CAR.seat === i) return;
   if (CAR.me) leaveSeat();
-  CAR.ride = c; CAR.seat = i; CAR.wantIn = 0; CAR.shake = 0; CAR.under = 0;
+  const was = !!CAR.ride; CAR.ride = c; CAR.seat = i; CAR.wantIn = 0; CAR.shake = 0; CAR.under = 0; if (!was) keptView();
   document.body.classList.add('driving', 'riding'); document.body.classList.remove('carnear');
   if (!over) { lookAhead(c); H.onEnter(); doors(c, true); }
   CAR.tipT = performance.now(); seat(c);
 }
 function leaveRide() {
-  CAR.ride = null; CAR.seat = 0; CAR.outAt = performance.now(); document.body.classList.remove('driving', 'riding');
+  CAR.ride = null; CAR.seat = 0; CAR.outAt = performance.now(); document.body.classList.remove('driving', 'riding', 'ridegun');
   CAR.fov = 0; speedFxSet(0); P.eye = 1.7;
 }
 function takeSeat(c) {
@@ -365,7 +371,7 @@ function takeSeat(c) {
     c.wy = wheelSpots(c).map(([x, z]) => carGround(x, z, c.y));
     Object.assign(c, groundPose(CAR_SPEC[c.kind], c.wy));
   }
-  lookAhead(c);
+  keptView(); lookAhead(c);
   seat(c); document.body.classList.add('driving'); document.body.classList.remove('carnear'); H.onEnter();
   doors(c, true); const A = H.audio(); CAR.startAt = A ? A.ctx.currentTime + 0.75 : 0;   // the door, then the starter
 }
@@ -398,7 +404,7 @@ function seatFor(c) {
 // out of the car onto (x, z), told to the server; the car goes on without him
 function stepOut(c, x, z, y) {
   if (CAR.me) { leaveSeat(); c.driver = 0; } else { c.riders = c.riders.map(id => id === H.me() ? 0 : id); leaveRide(); }
-  CAR.outAt = performance.now(); rebuildDrivers();
+  CAR.outAt = performance.now(); rebuildCrew();
   P.x = x; P.z = z; P.eye = 1.7; P.y = y + 1.7; P.pitch = Math.max(-0.4, Math.min(0.4, P.pitch));
   H.send({ t: 'exit', x: +x.toFixed(2), y: +P.y.toFixed(2), z: +z.toFixed(2) });
 }
@@ -444,7 +450,7 @@ function carSeat(i) {
 }
 function carView() {
   if (!CAR.me && !CAR.ride) return;
-  CAR.view = CAR.view ? 0 : 1; try { localStorage.setItem('dpils.carView', String(CAR.view)); } catch (e) {}
+  setView(CAR.view ? 0 : 1); try { localStorage.setItem(VIEW_KEY(), String(CAR.view)); } catch (e) {}
   P.pitch = CAR.view ? 0 : -0.15; CAR.lastPitch = P.pitch; CAR.camD = 0;
 }
 
@@ -719,13 +725,15 @@ function carCam(cam, dt) {
   // the speed widens the view (the street rushes past at the edges); the mp.js zoom sets the fov back each frame, this comes after it
   const sp = Math.hypot(c.v, c.vl || 0), fovT = SET.fov + (reduceMotion ? 0 : Math.max(0, Math.min(13, (sp - 8) * 0.38))) * (CAR.view ? 0.6 : 1);
   CAR.fov = CAR.fov ? CAR.fov + (fovT - CAR.fov) * Math.min(1, dt * 3) : fovT;
-  if (Math.abs(cam.fov - CAR.fov) > 0.05) { cam.fov = CAR.fov; cam.updateProjectionMatrix(); }
+  if (armed()) CAR.fov = 0;   // a passenger with his gun: the zoom of his sight rules (mp.js)
+  else if (Math.abs(cam.fov - CAR.fov) > 0.05) { cam.fov = CAR.fov; cam.updateProjectionMatrix(); }
   // the shake: a few unrelated waves (no two frames alike, no pattern), as strong as CAR.shake
   const a = reduceMotion ? 0 : CAR.shake, w = performance.now() / 1000;
   const sx = a * 0.12 * (Math.sin(w * 41.3) + Math.sin(w * 23.9 + 1.3)) / 2, sy = a * 0.12 * (Math.sin(w * 37.7 + 2.1) + Math.sin(w * 19.1)) / 2;
   const sp0 = a * 0.02 * Math.sin(w * 33.1 + 0.7), sr0 = a * 0.02 * Math.sin(w * 29.3 + 2.9);
   if (CAR.view) {
     const [x, y, z] = seatOf(c, CAR.seat), look = P.yaw - c.yaw, q = Math.cos(look), t = Math.sin(look); cam.position.set(x, y + sy * 0.3, z);
+    if (CAR.ride) { cam.rotation.set(P.pitch, P.yaw, (c.roll * q + c.pitch * t) * 0.5); return true; }   // the middle of the screen is where his shots go: the body sways round him
     cam.rotation.set(P.pitch + c.pitch * q - c.roll * t + sp0 * 0.7, P.yaw, c.roll * q + c.pitch * t + sr0 * 0.7); return true;
   }
   // the camera follows the car up and down with a little lag: a landing sinks the car under it, the camera catches up
@@ -757,8 +765,20 @@ function carState() {
   if (spin !== null) pose.push(spin);
   return pose;
 }
-const driving = () => !!(CAR.me || CAR.ride);   // in a car, at the wheel or not: no walk, no gun
-const carHidden = id => drivers.has(id);
+const driving = () => !!(CAR.me || CAR.ride);   // in a car, at the wheel or not: no walk
+const atWheel = () => !!CAR.me;   // the hands are on the wheel: no gun, no grenade, no sight
+const armed = () => !CAR.me && !(CAR.ride && !CAR.view);   // the gun is in the hands: on foot, or in a passenger's seat seen from it
+// a passenger takes to his gun (the trigger, the sight, a grenade): from the view behind the car back into the seat, the
+// look stays. false: at the wheel, no gun for him
+function rideAim() {
+  if (CAR.me) return false;
+  if (CAR.ride && !CAR.view) { setView(1); CAR.camD = 0; }
+  return true;
+}
+const rideSpeed = () => (CAR.ride ? CAR.ride.v : null);   // of a passenger's car: it spoils his aim (rideSpread); null — not a passenger
+const carSeatOf = id => crew.get(id) || null;   // [the car, the seat: 0 — the wheel] of a player in a car
+const carSelf = () => (CAR.me ? [CAR.me, 0] : CAR.ride ? [CAR.ride, CAR.seat] : null);   // your own
+const carOutside = () => driving() && !CAR.view;   // the view from behind the car: you see yourself in it (mirror-self.js)
 
 /* ---------- the sound: the engines, the tyres, the wind; the doors, the knocks ----------
    The engine is its exhaust, cylinder by cylinder, in its own firing order (src/game/engine-sound.js): the revs follow
@@ -1222,7 +1242,7 @@ function carTick(dt) {
     if (show && tip.textContent !== txt) tip.textContent = txt;
     tip.hidden = !show;
   };
-  if (CAR.ride) { hint(keyName(SET.keys.use) + ' — выйти · ' + keyName(SET.keys.carView) + ' — вид' + SEAT_KEYS(), now - CAR.tipT < 6000); return; }
+  if (CAR.ride) { hint((TOUCH ? '' : 'ЛКМ — огонь · ') + keyName(SET.keys.use) + ' — выйти · ' + keyName(SET.keys.carView) + ' — вид' + (TOUCH ? '' : ' · ' + keyName(SET.keys.carSeat) + ' — пересесть'), now - CAR.tipT < 6000); return; }
   // on foot: the hint by a car
   const at = H.alive() ? carAtDoor() : null, i = at && Math.abs(at.v) <= SLOW ? seatFor(at) : -1;
   document.body.classList.toggle('carnear', i >= 0);
@@ -1234,4 +1254,4 @@ const SEAT_KEYS = () => TOUCH ? '' : ' · ' + keyName(SET.keys.w1) + '–' + key
 // tools (tools/road-swarm-page.mjs), which drives many cars over the city with this very physics
 const carEnv = () => ({ ground: carGround, road: tyrePaved, wet: tyreWet, bumps: true, collide: carCollide, blocked: inHouse, free: carFree });
 const carNow = () => CAR.me;   // the driven car, for the tools
-export { carEnv, carNow, carInit, carHello, carKnock, carMsg, carRiders, carGone, carDent, carSnap, carCorrect, carDied, carClear, carSpawned, carOwned, carUse, carSeat, carView, carDsc, carRescue, carDrive, carCam, carState, carTick, driving, carHidden };
+export { carEnv, carNow, carInit, carHello, carKnock, carMsg, carRiders, carGone, carDent, carSnap, carCorrect, carDied, carClear, carSpawned, carOwned, carUse, carSeat, carView, carDsc, carRescue, carDrive, carCam, carState, carTick, driving, atWheel, armed, rideAim, rideSpeed, carSeatOf, carSelf, carOutside };
