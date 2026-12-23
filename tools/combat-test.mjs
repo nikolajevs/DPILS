@@ -1707,18 +1707,25 @@ console.log('the player cap (64):');
   ok(new Set(bots.map(b => b.name)).size === 64, 'the bot names stay unique past the 16-name list');
   const H = seat(g, conn());
   msg(H, { t: 'join', name: 'Игрок', x: 0, z: 0, yaw: 0 });
-  ok(H.last('hello') && g.health().players === 1 && g.health().bots === 64, 'a human joins a server of 64 bots: the bots take no place, none goes');
+  ok(H.last('hello') && g.health().players === 1 && g.health().bots === 63 && H.last('hello').board.length === 64, 'the first human replaces one bot before hello');
+  H.handle.close();
+  ok(g.health().bots === 64, 'the vacant seat is filled again');
   g.stop();
-  // a small server of two places: the bots beside them, the third human is refused
+  // a small server of two places: two bots initially, the third human is refused
   const g2 = createGame({ world: flatWorld(), area: { cx: 0, cz: 0 }, now: () => clock, name: 'full', maxPlayers: 2 });
   for (let i = 0; i < 2; i++) g2.addBot('easy');
   const A = seat(g2, conn()), B = seat(g2, conn()), C = seat(g2, conn());
   msg(A, { t: 'join', name: 'Первый', x: 0, z: 0, yaw: 0 });
   msg(B, { t: 'join', name: 'Второй', x: 0, z: 0, yaw: 0 });
-  ok(A.last('hello') && B.last('hello') && g2.health().bots === 2, 'two humans join a server whose bots fill its two places');
+  ok(A.last('hello') && B.last('hello') && g2.health().bots === 0 && A.last('left'), 'two humans join a server whose bots fill its two places');
   msg(C, { t: 'join', name: 'Третий', x: 0, z: 0, yaw: 0 });
-  ok(C.last('full') && !C.last('hello') && g2.health().bots === 2, 'the places are full of people: the third is refused, the bots stay');
-  ok(g2.addBot('easy') === null && g2.health().bots === 2, 'the bots keep their own cap');
+  ok(C.last('full') && !C.last('hello') && g2.health().bots === 0, 'a refused join leaves the roster unchanged');
+  ok(g2.addBot('easy') === null && g2.health().bots === 0, 'no bot fits beside a full team');
+  g2.setBotTarget(1);
+  A.handle.close();
+  ok(g2.health().bots === 0, 'one human still fills the reduced target');
+  B.handle.close(); B.handle.close();
+  ok(g2.health().bots === 1, 'one bot returns even after a repeated close');
   g2.stop();
 }
 

@@ -245,10 +245,7 @@ export function createAdmin({ pass, game: one = null, games = one ? [one] : [], 
     },
     'POST /bots': m => {
       const n = Math.max(0, Math.min(64, Math.round(+m.n || 0)));
-      let bots = [...game.players.values()].filter(p => p.bot).length;
-      while (bots < n && game.addBot()) bots++;
-      while (bots > n && game.removeBot()) bots--;
-      return { bots };
+      return { bots: game.setBotTarget(n) };
     },
     'POST /cargo': () => game.cargo ? { code: 409, error: 'active' } : (game.cargoDrop(), { ok: true }),
     // the restart: the books are saved, the fight hears the warning, the process goes — pm2/systemd raises it again

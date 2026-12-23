@@ -52,7 +52,7 @@ function flightSeg(b, s0, dt) {
 export function createGame(opts) {
   const history = opts.history, serverId = opts.id || 1;
   const sessions = opts.sessions || new Map(), archive = new Map();
-  const world = opts.world, MODE = 'ffa', NAME = opts.name || 'Даугавпилс', MAX = opts.maxPlayers || R.maxPlayers, BOT_MAX = opts.maxBots || MAX;   // the places are the players' only: the bots have a cap of their own beside them and never take a place (nor show in the page's list of players)
+  const world = opts.world, MODE = 'ffa', NAME = opts.name || 'Даугавпилс', MAX = opts.maxPlayers || R.maxPlayers, BOT_MAX = opts.maxBots || MAX;
   // the match of the server (storm.mjs): its length (the day of the game), the door of its first half hour, the grace of
   // a restart; no kill target — the storm of the last twenty minutes decides it. null: endless rounds (MATCH=off)
   // off: the shift of the schedule — the servers of one process start their matches one after another (index.mjs SERVERS)
@@ -960,7 +960,7 @@ export function createGame(opts) {
       if (p.mkey) match.roster.add(p.mkey);   // whoever is here plays the new match: a reload brings him back after the door closes
       const [x, z, yaw] = besideMate(p, q => q.matchSeat === match.n) || areaPoint(p); spawn(p, x, z, yaw); p.matchSeat = match.n;   // a team gathers in one place
     }
-    sendBoard(); newRound(); broadcastStorm(); broadcastMatch();
+    fillBots(); sendBoard(); newRound(); broadcastStorm(); broadcastMatch();
     all({ t: 'chat', text: 'Новый раунд: ' + fmtMin(match.len) + ', вход открыт ' + fmtMin(match.joinUntil - match.start) + ', в конце — шторм на ' + fmtMin(match.stormMs) });
   }
   function startStorm(t) {
@@ -1048,20 +1048,37 @@ export function createGame(opts) {
   // a players' car at (x, z) for a bot's step (radius 0.45 m, its feet below the roof): it walks round, as a player is pushed out (src/game/veh-col.js vehPush)
   const carAt = (x, z, p) => { for (const c of cars.values()) if (Math.abs(c.x - x) < 6 && Math.abs(c.z - z) < 6 && pushOut(c, x, z, 0.45, p ? p.y - (p.eye || 1.7) : null)) return true; return false; };
   const brain = createBrain({ players, now, world, carAt, get area() { return siegeFight() ? SIEGE_AREA : (fieldArena() || area); }, areaOf: p => (siegeFight() ? SIEGE_AREA : fieldArena() || (onHill(p) ? HILL_AREA : (p.bot && p.bot.hub) || area)), get field() { return !fieldArena(); }, get areaRev() { return areaRev; }, WEAPONS, R, shoot, throwNade, spawn, fall, roundOver: () => roundOver, enemyBase, reload: beginReload, equip, light: () => lightNow(), get items() { return items; }, get zones() { return zones; }, get cargo() { return cargo; }, get holy() { return holy; }, holyUnit: p => unitOf(p), speedMul: p => speedMul(p), spares, nearCargo, get siege() { return siegeFight() ? siege : null; }, get dome() { return siege && siege.phase === 'prep' ? { cx: SIEGE.cx, cz: SIEGE.cz, r: SIEGE.domeR } : null; }, get storm() { return stormFight() ? { ...storm.cur, next: storm.phase === 'play' ? storm.to : null } : null; } });   // the safe circle and the next one: the bots roam towards where the storm is going   // items and cargo are declared below: getters read them once the game is built; storm: the safe circle the bots run into
-  let botN = 0;
+  let botN = 0, botTarget = 0;   // population to fill with bots when there are fewer humans
   function addBot(level) {
-    if (players.size - humans().length >= BOT_MAX) return null;
+    if (players.size >= BOT_MAX) return null;
     const p = newPlayer(); let nm = botName(botN++); while ([...players.values()].some(q => q.name === nm)) nm = botName(botN++); p.name = nm; p.char = botChar(); p.joined = true; p.joinedAt = now(); brain.make(level || opts.level, p); players.set(p.id, p);
+    botTarget = Math.max(botTarget, players.size);
     spawn(p);
     if (siegeFight()) { const c = siegeCounts(); p.siege = c.a <= c.d ? 'a' : 'd'; siegeTeleport(p); }   // a bot added mid-siege joins the smaller side at once
     sendBoard(); all({ t: 'chat', text: p.name + ' в игре' }); return p;
   }
-  function removeBot() { const b = [...players.values()].reverse().find(p => p.bot); if (!b) return false; players.delete(b.id); all({ t: 'left', id: b.id }); sendBoard(); return true; }
+  function removeBot(b = [...players.values()].reverse().find(p => p.bot)) {
+    if (!b || !b.bot || !players.delete(b.id)) return false;
+    for (const q of players.values()) { q.dac?.seen.delete(b.id); q.dac?.los.delete(b.id); }
+    all({ t: 'left', id: b.id });
+    return true;
+  }
+  function fillBots() {
+    // No fresh lives during the storm. Reconnects use the vacant seats first.
+    if (!storm) while (players.size < botTarget && addBot()) {}
+  }
+  function setBotTarget(n) {
+    botTarget = Math.min(BOT_MAX, n);
+    while (players.size > botTarget && removeBot()) {}
+    fillBots();
+    sendBoard();
+    return players.size - humans().length;
+  }
   // the admin panel (admin.mjs): a player is put out of the fight (a bot simply goes), and the server says a line to everybody
   const cleanWhy = why => String(why || '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
   function kick(id, why) {
     const p = players.get(+id); if (!p) return false;
-    if (p.bot) { players.delete(p.id); all({ t: 'left', id: p.id }); sendBoard(); return true; }
+    if (p.bot) { removeBot(p); botTarget--; sendBoard(); return true; }
     const w = cleanWhy(why);
     all({ t: 'chat', text: p.name + ' исключён администратором' + (w ? ': ' + w : '') });
     send(p, { t: 'kicked', why: w || undefined });   // the player's own screen says why the connection went
@@ -1115,7 +1132,7 @@ export function createGame(opts) {
         dropCar(p);   // his car leaves the field with him
         // leaving alive puts the own things back into the stash; leaving in the middle of a fight (hurt within ECON.logoutMs) drops them as a death would
         if (p.alive) { if (now() - p.hurtAt < ECON.logoutMs) dropBag(p, now(), false); else bank(p); }
-        all({ t: 'left', id: p.id }); sendBoard(); all({ t: 'chat', text: p.name + ' вышел' });
+        all({ t: 'left', id: p.id }); fillBots(); sendBoard(); all({ t: 'chat', text: p.name + ' вышел' });
       },
       message(raw) {
         if (closed) return;
@@ -1129,7 +1146,7 @@ export function createGame(opts) {
           if (acc && !who) { send(p, { t: 'auth-required' }); conn.close(); return; }   // an account is mandatory: the key must belong to an account of this server
           const ban = who && opts.mod ? opts.mod.banOf(who.name) : null;   // a banned account stays out (moderation.mjs): the term and the reason go to its screen
           if (ban) { send(p, { t: 'banned', left: ban.until ? Math.max(0, ban.until - t0) : 0, why: ban.why || undefined }); conn.close(); return; }
-          if (humans().length >= MAX) { send(p, { t: 'full' }); conn.close(); return; }   // only the players fill the places: the bots stay
+          if (humans().length >= MAX) { send(p, { t: 'full' }); conn.close(); return; }
           const mkey = MATCH && validKey(m.key) ? m.key : '', out = !!mkey && stormFight() && match.out.has(mkey);
           if (MATCH && (out || (now() >= joinUntil() && !match.roster.has(mkey)))) { send(p, { t: 'closed', out: out ? 1 : undefined, ...matchPublic() }); conn.close(); return; }   // the door of the match: its first half hour; later only who plays in it comes back — not the one the storm took
           if (p.dac) {
@@ -1142,6 +1159,7 @@ export function createGame(opts) {
           if (lb && m.board !== false && validKey(m.key) && ![...players.values()].some(q => q.key === m.key)) { p.key = m.key; const r = lb.identify(m.key, nameBase(m.name), n => !taken(n)); p.name = r.name; p.prof = r.prof; } else p.name = cleanName(m.name);
           p.acct = who ? who.name : ''; p.clan = clanOf(p);
           if (p.dac && who) history?.connect(p, m.key, serverId);
+          if (players.size >= botTarget) removeBot();
           p.char = cleanChar(m.char); p.joined = true; p.joinedAt = t0; players.set(p.id, p);
           newKit(p); if (stash && p.acct) { wearKit(p, stash.take(p.acct)); p.car = stash.car(p.acct); } else if (!stash && isCarKind(m.car)) p.car = m.car;   // Servers with STASH=off accept a valid car from the client.
           send(p, { t: 'hello', mode: MODE, id: p.id, car: p.car || undefined, cars: [...cars.values()].map(carPub), server: NAME, srv: opts.id || 1, name: p.name, win: WIN, clan: p.clan || undefined, now: now(), arena: arenaPub(fieldArena()), holy: holyPublic() || undefined, siege: siegePublic() || undefined, drones: raid.pub() || undefined, mySide: p.siege || undefined, rules: { hp: R.hp, range: R.range }, day: dayNow() || undefined, board: board(), items: activeItems(), zones: [...zones.values()].map(z => ({ ...zoneMsg(z), left: Math.max(0, z.until - now()) })), bags: [...bags.values()].map(bagMsg), cargo: cargoMsg(), marks: marks(), attach: Object.fromEntries([...players.values()].map(q => [q.id, q.attach])), match: matchPublic() || undefined, storm: stormPublic() || undefined });
@@ -1876,7 +1894,7 @@ export function createGame(opts) {
       })).concat([...archive.values()].map(item => item.row), history?.rows(serverId) || []);
       return { enabled: !!opts.dac, storage: history?.status() || 'memory', rows };
     },
-    attach, addBot, removeBot, kick, banOut, tell, coinsTo, say, players, arena, world, mode: MODE, equip, refreshClans,   // refreshClans: the teams changed (social.mjs)   // world: the city's physics (freePath, shotPath, stepNade) — the tools and the headless checks probe it
+    attach, addBot, setBotTarget, kick, banOut, tell, coinsTo, say, players, arena, world, mode: MODE, equip, refreshClans,   // refreshClans: the teams changed (social.mjs)   // world: the city's physics (freePath, shotPath, stepNade) — the tools and the headless checks probe it
     get items() { return items; },   // the map pickups: the tests place them at a player's feet
     get bags() { return bags; },   // the dropped backpacks: the tests walk over them
     stepBags: () => stepBags(now()),   // and pick them up by the test clock

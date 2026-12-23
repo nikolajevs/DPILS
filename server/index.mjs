@@ -78,8 +78,7 @@ const N_SERVERS = Math.max(1, Math.min(8, Math.round(+(process.env.SERVERS ?? 4)
 const STEP_MS = (process.env.SERVER_STEP_MIN ?? '') !== '' ? Math.max(0, +process.env.SERVER_STEP_MIN || 0) * 60000 : Math.round(DAY_LEN / N_SERVERS);   // default: evenly over the match
 const BASE_NAME = String(process.env.SERVER_NAME || 'Даугавпилс').slice(0, 36);
 // the bots of every server: BOTS, but not fewer than BOTS_MIN (64 by default: the VPS's pm2 keeps an old BOTS in its
-// environment, and the floor brings it up without touching it), up to 64, the cap of the bots (game.mjs BOT_MAX; the
-// 64 places of the humans are beside them). BOTS=0 — none. A VPS too weak for 4 × 64: BOTS_MIN=32 and a restart
+// environment, and the floor brings it up without touching it), up to 64, including humans. BOTS=0 — none. A VPS too weak for 4 × 64: BOTS_MIN=32 and a restart
 const BOTS_MIN = Math.max(0, Math.min(64, Math.round(+(process.env.BOTS_MIN ?? 64)) || 0)), BOTS_ENV = String(process.env.BOTS ?? '').trim();
 const BOTS_N = BOTS_ENV === '0' ? 0 : Math.max(BOTS_MIN, Math.min(64, Math.round(+BOTS_ENV) || 0));
 const sessions = new Map();
@@ -89,7 +88,7 @@ const games = Array.from({ length: N_SERVERS }, (_, i) => {
   const off = (i * STEP_MS) % DAY_LEN;
   const g = createGame({ dac: process.env.DAC !== 'off', sessions, history, id: i + 1, phase: i / N_SERVERS, board: LB, accounts: ACC, clans, world: WORLD, win: +process.env.WIN_SCORE || 0, name: N_SERVERS > 1 ? BASE_NAME + ' ' + (i + 1) : BASE_NAME, arena: ARENAS[process.env.ARENA] || null, hubs: BOT_HUBS, level: process.env.BOT_LEVEL || 'normal',
     day: process.env.DAY_MIN === '0' ? null : { len: DAY_LEN, offset: off }, match: process.env.MATCH === 'off' ? null : { len: DAY_LEN, offset: off }, events: EVENTS, mod: MOD, stash: STASH, onChat });
-  for (let k = 0; k < BOTS_N; k++) g.addBot();
+  g.setBotTarget(BOTS_N);
   return g;
 });
 const game = games[0];
