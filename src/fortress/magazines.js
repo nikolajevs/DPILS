@@ -1,5 +1,6 @@
 import { fortArchRing, fortP, fortTBox, fortTile, fortWallPlane } from './gates.js';
 import { FTS, FTT } from './textures.js';
+import { FORT_MAG } from './houses.mjs';
 import { lmBar } from '../landmarks/helpers.js';
 import { LMWS } from '../landmarks/tiles.js';
 import { lmW } from '../landmarks/core.js';
@@ -18,9 +19,6 @@ import { hb, sh } from '../core/util.js';
    with three lancet niches and a round window, the gable above them in paler brick; a roof of standing-seam steel.
    Frame: u along the building from the north gable (0) to the south one (L), v across it, 0 at the west wall and
    −W at the east one. */
-const FORT_MAG = [
-  { key: 'b7', f: [-2646.2, -78.4, 0.0248, 0.9997], L: 64.5, W: 15.3, H: 4.4, pitch: 0.55, n: 15, wings: [[0, 64.5, -15.3, 0]] }
-];
 const MAG_BRK = [240, 200, 186], MAG_OCH = [236, 178, 86], MAG_WH = [246, 243, 236], MAG_PLINTH = [84, 90, 102], MAG_PALE = [255, 246, 214];
 
 // a long side: the wall is the plane u' = 0 of the frame g, facing out, from v' = va to vb; arches counted from the north
@@ -154,4 +152,4 @@ function fortMagazines(K) {
   }
 }
 
-export { FORT_MAG, fortMagazines };
+export { fortMagazines };

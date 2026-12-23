@@ -93,6 +93,7 @@ const games = Array.from({ length: N_SERVERS }, (_, i) => {
   return g;
 });
 const game = games[0];
+for (const g of games) g.siegeReady();   // the ways to the altar of the siege are found now (~0.4 s), not when the first siege starts among the players
 // the door of a server: / and /play/1 — the first, /play/<n> — the n-th; anything else is no game
 const gameAt = where => { if (where === '/') return game; const m = /^\/play\/(\d)$/.exec(where); return m ? games[+m[1] - 1] || null : null; };
 const health = () => ({ ...game.health(), servers: games.map(g => { const h = g.health(); return { id: h.id, name: h.name, players: h.players, bots: h.bots, max: h.max, day: h.day, match: h.match, storm: h.storm && { phase: h.storm.phase, alive: h.storm.alive } }; }) });

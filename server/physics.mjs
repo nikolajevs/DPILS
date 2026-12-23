@@ -2,10 +2,11 @@
    the functions the caller brings, which house stands at a point (with its height in .top), how high the ground is and,
    optionally, water(x, z): the surface of a river or a pond at the point, or null on dry land (the grenade plunges in),
    and fences: the fences of the city (src/world/fence-shots.mjs fenceIndex), which the shots and the looks cross and
-   the grenades bounce off. */
+   the grenades bounce off, and top(x, z): a height the ground round the point does not rise over, cheaper to ask than
+   the ground: a look flies above it nearly all the way, and the server takes hundreds of looks a tick. */
 import { NADE, bulletDrop, segToSegment } from './combat.mjs';
 import { pip } from '../src/buildings/warehouses.mjs';
-export function makePhysics(buildingAt, ground, water = null, fences = null) {
+export function makePhysics(buildingAt, ground, water = null, fences = null, top = null) {
   // how far from o along d (unit) a shot flies before the ground, a hill slope or a roof line stops it; len if it does
   // not. The scan steps 0.2 m all the way (the old 1.5 m coarse step jumped clean over a half-metre shed at distance,
   // and a wall the shooter leans on must stop the shot too); 0.2 m is the smallest penetration budget, so no punchable
@@ -42,10 +43,10 @@ export function makePhysics(buildingAt, ground, water = null, fences = null) {
     };
     const done = dist => fence && fence.t === dist ? { dist, spent, walls, fence } : { dist, spent, walls };
     const block = t => {
-      const x = o[0] + d[0] * t, y = o[1] + d[1] * t - (v ? bulletDrop(t, v, k) : 0), z = o[2] + d[2] * t, gr = ground(x, z, y);
-      if (y < gr) return 1;   // the ground itself, a hill slope included
+      const x = o[0] + d[0] * t, y = o[1] + d[1] * t - (v ? bulletDrop(t, v, k) : 0), z = o[2] + d[2] * t, over = mode === 2 && top && y > top(x, z);
+      if (!over && y < ground(x, z, y)) return 1;   // the ground itself, a hill slope included
       const b = buildingAt(x, z, y);   // solid at this height: a canopy on posts is open under its plate
-      return (b && y < (b.wh ? b.wh.top : b.y != null ? b.y : gr + (b.top || 12) - (b.prop ? 0 : 1))) ? 2 : 0;   // a hollow hall (warehouses.mjs) or home (houses.mjs) answers exactly: its room, gates, windows, slabs and crates (b.y: the absolute top of a thing in it); a crate has no roof margin
+      return (b && y < (b.wh ? b.wh.top : b.y != null ? b.y : ground(x, z, y) + (b.top || 12) - (b.prop ? 0 : 1))) ? 2 : 0;   // a hollow hall (warehouses.mjs) or home (houses.mjs) answers exactly: its room, gates, windows, slabs and crates (b.y: the absolute top of a thing in it); a crate has no roof margin
     };
     if (block(0)) return { dist: 0, spent, walls };
     let prev = 0, t = 0.2;

@@ -34,9 +34,11 @@ export const LEVELS = {
    side (more for a moving body), nothing behind; a body more than up above the eye's level (a roof, a window) is
    taken in by upK. A known target is held while keep of him shows, wherever he goes round the bot.
    A shot is heard far (game.mjs SEE_HEAR: a launcher's thump nearer, a blast farther), its place guessed with hearErr of the distance;
-   running feet to stepRun, walking ones to stepWalk. */
+   running feet to stepRun, walking ones to stepWalk.
+   An enemy farther than near and wholly behind a wall is looked for again after unseen ms at most: in a siege or a storm
+   thirty of them are in range, and a look at each costs some 0.1 ms. */
 const SEE = { fov: 0.9, side: 1.75, sideK: 0.28, up: 0.42, upK: 0.3, base: 0.3, perM: 0.024, forget: 0.22, keep: 0.1, flashMs: 1200,
-  hearErr: 0.14, stepRun: 14, stepWalk: 4.5 };   // how far a shot is heard: SEE_HEAR of game.mjs
+  hearErr: 0.14, stepRun: 14, stepWalk: 4.5, near: 25, unseen: 700 };   // how far a shot is heard: SEE_HEAR of game.mjs
 // the climb: the player's own speeds on a fire ladder (src/game/player.js CLIMB), the body 0.6 m off the wall (STAND)
 const CLIMB = { up: 2.4, down: 3.4, over: 0.55, stand: 0.6, cool: [40000, 90000], hold: [35000, 80000] };
 const STAIR = { up: 2.2, down: 3.0 };   // a walk up the stairs of a house to its window, a quicker one down (m/s along the path)
@@ -77,6 +79,7 @@ const SPD = { roam: 7.5, sprint: 10, approach: 5.5, strafe: 4.6, retreat: 9.5, c
 const SWIM = { sub: 1.4, speed: 2.2, fast: 3.3 }, SWIM_COST = 3.4;
 const JUMP_V = 6.4;   // the dodge hop lifts the bot at the player's own jump speed (JUMP.v), gravity FALL.g brings it down
 const ROUTE_GAP = 700;   // ms: a bot plans its next roaming route no sooner than this after its last one (the slot is shared)
+const POST_GAP = 6000;   // ms: the garrison on its post by the altar looks about for a kit or ammo this often: at ROUTE_GAP twenty of them took every slot, and the attackers stood without a route
 const LEG = 400;   // m: in the storm a bot plans no farther ahead than this; the next leg is planned where this one ends
 // a planning turn stops after so many nodes of the searches, and one search after so many cells judged for the first time
 // (~5 µs each): whoever is cut short tries again at his next turn, and the cells judged so far are kept
@@ -144,7 +147,7 @@ export function createBrain(g) {
   function judge(i, j, k) {
     const x = i * CELL + CELL / 2, z = j * CELL + CELL / 2, h = 1.8, dp = DOORS.get(k); let v;
     if (dp) v = world.walkable(dp[0], dp[1]);
-    else v = standOrSwim(x, z) && standOrSwim(x + h, z + h) && standOrSwim(x - h, z + h) && standOrSwim(x + h, z - h) && standOrSwim(x - h, z - h);
+    else v = standOrSwim(x, z) && standOrSwim(x + h, z + h) && standOrSwim(x - h, z + h) && standOrSwim(x + h, z - h) && standOrSwim(x - h, z - h) && !(world.wallBy && world.wallBy(x, z, CELL / 2 + 0.05));
     fresh++; return cells[k] = (v ? wet(x, z) ? WET : DRY : SHUT) | (dp ? DOOR : 0);
   }
   const cellAt = (i, j) => { const k = cellKey(i, j); return cells[k] || judge(i, j, k); };
@@ -176,6 +179,21 @@ export function createBrain(g) {
       }
     }
     const id = ++m.pockets; for (const k of seen) m.pocket.set(k, id); return id;
+  }
+  /* the cells of a field a bot can walk to from (x, z): (x, z) → whether the point lies in one of them. The siege puts its
+     fighters only where a route leads to the altar (game.mjs siegeSpot): the outer works of the fortress and closed yards
+     are pockets of their own. One flood for all of them */
+  function reachFrom(x, z, field) {
+    const was = cur; cur = field; const m = fieldMemo(), s0 = nearestFree(Math.floor(x / CELL), Math.floor(z / CELL)), seen = new Set();
+    if (s0) {
+      seen.add(cellKey(s0[0], s0[1])); const q = [s0[0], s0[1]];
+      for (let h = 0; h < q.length; h += 2) for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
+        if ((!di && !dj) || !stepOK(m, q[h], q[h + 1], di, dj)) continue;
+        const k = cellKey(q[h] + di, q[h + 1] + dj); if (!seen.has(k)) { seen.add(k); q.push(q[h] + di, q[h + 1] + dj); }
+      }
+    }
+    cur = was;
+    return (px, pz) => seen.has(cellKey(Math.floor(px / CELL), Math.floor(pz / CELL)));
   }
   // the nodes of the search: the cell, the cost so far, where it came from, closed; the heap: the estimate and the node.
   // Shared by all the routes (one runs at a time) and grown when a search needs more
@@ -384,11 +402,12 @@ export function createBrain(g) {
   function exposure(p, q, cores, quick) {
     const eye = [p.x, p.y, p.z], ce = q.eye || 1.7, crouch = ce < 1.5, feet = q.y - ce, F = world.foliage;
     const pts = crouch ? [[q.y - 0.1, 0.45], [q.y - 0.5, 0.55]] : [[q.y - 0.12, 0.3], [q.y - 0.62, 0.45], [feet + 0.55, 0.25]];
-    let e = 0;
+    let e = 0, shut = 0;
     for (const [y, w] of pts) {
+      if (shut === 2) break;   // neither the head nor the chest: the legs alone tell little, and a look at them costs as much
       const dx = q.x - p.x, dy = y - p.y, dz = q.z - p.z, d = Math.hypot(dx, dy, dz);
       if (d < 0.5) { e += w; continue; }
-      if ((world.sightPath || world.freePath)(eye, [dx / d, dy / d, dz / d], d) < d - 1) continue;   // a wall, or a fence one cannot see through
+      if ((world.sightPath || world.freePath)(eye, [dx / d, dy / d, dz / d], d) < d - 1) { shut++; continue; }   // a wall, or a fence one cannot see through
       if (smoked(cores, p.x, p.y, p.z, q.x, y, q.z)) continue;
       e += w * (F ? Math.exp(-F.depth(eye, [q.x, y, q.z])) : 1);
       if (quick && e >= SEE.keep * 2) break;
@@ -605,13 +624,16 @@ export function createBrain(g) {
     if (b.alert && sparedNow(p, b.alert.id)) { b.alert = null; b.alertCover = null; }
   }
 
+  // the post of a bot of the garrison: they spread round the garden
+  function siegePost(p) { const a = (p.id * 2.399) % 6.283, r = 9 + (p.id % 4) * 5; return [SIEGE.altar.x + Math.cos(a) * r, SIEGE.altar.z + Math.sin(a) * r]; }
+
   function think(p, dt) {
     const b = p.bot, L = b0(p), now = g.now();
     cur = areaFor(p);   // the bot's own field: the city, the hill of the race, an arena
     if (!p.alive) {   // back to the game after the respawn time, the favourite gun in hand again
       b.lad = null; b.gl = null;
       if (g.storm || g.siege) return;   // the storm and the siege do not respawn: the fallen wait out the event
-      if (!g.roundOver() && now - p.diedAt >= g.R.respawnMs + b.respawnExtra) { g.spawn(p); b.target = 0; b.path = null; b.cover = null; b.lastSeen = null; b.alert = null; b.heard = null; b.suspect = null; b.aware.clear(); g.equip(p, b.role); p.wep = b.role; b.switchAt = now + 400; b.lastHp = p.hp; b.respawnExtra = rnd(0, 2500); }
+      if (!g.roundOver() && now - p.diedAt >= g.R.respawnMs + b.respawnExtra) { g.spawn(p); b.target = 0; b.path = null; b.cover = null; b.lastSeen = null; b.alert = null; b.heard = null; b.suspect = null; b.aware.clear(); b.unseen.clear(); g.equip(p, b.role); p.wep = b.role; b.switchAt = now + 400; b.lastHp = p.hp; b.respawnExtra = rnd(0, 2500); }
       return;
     }
     if (g.roundOver()) return;
@@ -668,7 +690,8 @@ export function createBrain(g) {
         if (dh > 1.5) { const a = Math.acos(Math.max(-1, Math.min(1, (dx * fx + dz * fzz) / dh))); view = a < SEE.fov ? 1 : a < SEE.side ? SEE.sideK * (sp > 3 || flash ? 2.5 : 1) : 0; }
         if (!known && b.target !== q.id && ((dh < SEE.stepWalk && sp > 1) || (dh < SEE.stepRun && sp > 7))) hearAt(p, q.x, q.y, q.z, dh * 0.1, now, q.id);   // steps close by
         let e = 0;
-        if (d < (known ? sightR * 1.3 : flash ? sightR * 1.6 : sightR) && (known || view > 0)) e = exposure(p, q, cores, known);
+        const hid = !known && b.unseen.get(q.id) > now;   // wholly behind a wall a moment ago, and not close
+        if (!hid && d < (known ? sightR * 1.3 : flash ? sightR * 1.6 : sightR) && (known || view > 0)) { e = exposure(p, q, cores, known); if (!e && !known && d > SEE.near) b.unseen.set(q.id, now + rnd(0.6, 1) * SEE.unseen); }
         if (e > 0.02) {
           let rate = L.notice * (known ? 3 : 1) / (SEE.base + SEE.perM * d) * e * (known ? 1 : view);
           rate *= sp > 7 ? 1.5 : sp > 3 ? 1.2 : sp > 0.6 ? 0.9 : 0.55;   // a still body is hard to pick out, a running one jumps to the eye
@@ -846,7 +869,10 @@ export function createBrain(g) {
         b.alertCover = null;
         const hl = g.holy, sg = g.siege;
         if (hl && now - (b.holyAt || 0) > 4000) { b.holyAt = now; b.path = null; }   // the race: rethink the point every few seconds (it may have changed hands)
-        if (sg && now - (b.siegeAt || 0) > 4000) { b.siegeAt = now; b.path = null; }   // the siege: the altar's hold may have changed
+        // the siege: the hold of the altar calls the garrison to it and lets it go again. The bot plans anew at its turn and
+        // walks on along the old route till then; the attackers' goal is the altar all the time
+        if (sg && p.siege === 'd' && b.siegeHold !== sg.prog > 0.12) { b.siegeHold = sg.prog > 0.12; b.wpAt = -1e9; }
+        const post = sg && p.siege === 'd' && !b.siegeHold ? siegePost(p) : null, atPost = !!post && Math.hypot(post[0] - p.x, post[1] - p.z) < 4;
         if (b.lad) {   // on the way to a ladder: at its foot, take hold; too long on the way, give it up
           const [fx, fz] = foot(b.lad.L);
           if (Math.hypot(fx - p.x, fz - p.z) < 1.1) { b.lad.ph = 'up'; b.lad.feet = Math.max(b.lad.L.g, p.y - (p.eye || 1.7)); b.path = null; }
@@ -856,14 +882,14 @@ export function createBrain(g) {
         // one route a tick for the whole field, and each bot waits its own turn: the bots think in one fixed order, so
         // a bot that reaches its goal every tick (the garrison on its post by the altar, routed to where it already
         // stands) took the slot every time and the bots after it never got a route — the attackers stood the whole siege
-        if (!(b.lad && b.lad.ph !== 'go') && stale && now - lastRoute >= 45 && now - (b.routeAt || 0) >= ROUTE_GAP) {
+        if (!(b.lad && b.lad.ph !== 'go') && stale && now - lastRoute >= 45 && now - (b.routeAt || 0) >= (atPost ? POST_GAP : ROUTE_GAP)) {
           lastRoute = now; b.routeAt = now; b.path = null;
           let goal = needItem(p);   // a kit or ammo first
           if (!goal && sg) {   // the siege: the attackers storm the cannon fountain, the garrison holds the garden round it
             const ax = SIEGE.altar.x, az = SIEGE.altar.z;
             if (sg.phase === 'prep' && p.siege === 'a') goal = [p.x + rnd(-20, 20), p.z + rnd(-20, 20)];   // wait out the dome at the staging ground
             else if (p.siege === 'a' || sg.prog > 0.12) goal = [ax + rnd(-4, 4), az + rnd(-4, 4)];   // the hold is on: retake the altar
-            else { const a = (p.id * 2.399) % 6.283, r = 9 + (p.id % 4) * 5; goal = [ax + Math.cos(a) * r, az + Math.sin(a) * r]; }   // spread round the garden
+            else goal = post;
           }
           if (!goal && hl) {   // the bell towers draw in the bots whose field holds them (the pilgrims): take what is not ours, hold what is, spread round the hill
             const my = g.holyUnit(p); let best = null, bs = -1e9;
@@ -1001,7 +1027,7 @@ export function createBrain(g) {
     const lv = LEVELS[level] ? level : 'normal', role = pickRole(lv);
     g.equip(p, role); p.wep = role;   // born with the favourite gun equipped and in hand, so the variety shows from the first step
     p.bot = { level: lv, role, target: 0, react: 0, look: rnd(0, 0.25), nextShot: 0, pauseUntil: 0, burstLeft: 3, path: null, pi: 0, wpAt: 0, strafe: Math.random() < 0.5 ? 1 : -1, strafeT: 1, dance: 0, danceT: rnd(0.2, 1), stuckT: 1.5, sx: 0, sz: 0, moving: false, retreatUntil: 0, retreatAt: 0, respawnExtra: rnd(0, 2000), kx: 0, kz: 0, vy: 0, fallTop: 0, crouch: false, cover: null, alertCover: null, lastSeen: null, alert: null, hurtFrom: null, hurtAt: -1e9, lastHp: null, threatAt: -1e9, jumpAt: 0, flankSide: Math.random() < 0.5 ? 1 : -1, flankT: rnd(1, 4), switchAt: 0,
-      aware: new Map(), heard: null, suspect: null, tExpo: 1, glanceT: rnd(1, 4), glanceOff: 0, glanceUntil: 0, lad: null, ladCool: 0, gl: null, glAt: 0, glCheck: 0 };
+      aware: new Map(), unseen: new Map(), heard: null, suspect: null, tExpo: 1, glanceT: rnd(1, 4), glanceOff: 0, glanceUntil: 0, lad: null, ladCool: 0, gl: null, glAt: 0, glCheck: 0 };
   };
-  return { think, make, route, noise };
+  return { think, make, route, reachFrom, noise };
 }
