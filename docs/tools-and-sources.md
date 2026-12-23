@@ -8,7 +8,6 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
-| Claude (тред «Довести заборы города до максимума») | `claude/project-thread-ekjs1s` | перелезание через все заборы; тело и боты у заборов парков, школ и дворов | `src/game/player.js`, `src/world/climb-tags.mjs`, `src/world/streets.js`, `src/landmarks/school-grounds.js`, `src/landmarks/parks.js` |
 | Claude (тред «Выбрать модели для улучшения») | `claude/project-thread-o9z70b` | массовые модели: балконы, трубы, фонари, ворота гаражей и сараев, деревья | `src/buildings/buildings.js`, `src/buildings/walls.js`, `src/buildings/series.js`, `src/buildings/kit.js`, `src/world/lamps.js`, `src/world/trees.js`, `src/landmarks/helpers.js` |
 
 ## Автономный цикл улучшений

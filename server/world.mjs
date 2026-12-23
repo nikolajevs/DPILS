@@ -174,7 +174,7 @@ export function loadWorld() {
   const shore = shoreGrid(wpolys), waterDepth = (x, z) => waterAt(x, z) ? bedDepth(shoreDist(shore, x, z)) : 0;   // the modelled bed under the surface (a drowned car)
   // the fences the shots and the looks cross (src/world/fence-shots.mjs): the same the page draws, over the same ground
   const PK = glob('parks.js', 'PARKS'), traceGround = (x, z, y) => archTraceGround(x, z, y, ground(x, z));
-  const fenceIdx = fenceIndex({ FENCES: FN, YARDS: YD, PARKS: PK, SCHOOLS: glob('schools.js', 'SCHOOLS'), lines: C.l, dec }, traceGround);
+  const fenceIdx = fenceIndex({ FENCES: FN, YARDS: YD, PARKS: PK, lines: C.l, dec }, traceGround);
   const phys = makePhysics(buildingAt, traceGround, water, fenceIdx);
   // the greenery the bots look through (foliage.mjs) and the fire ladders they climb (ladders.js, tools/ladders.js)
   const foliage = foliageFromData(C, glob('lidar-trees.js', 'LIDAR_TREES'), PK, ground, YD);

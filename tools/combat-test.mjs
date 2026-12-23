@@ -1142,11 +1142,12 @@ console.log('grenades and fences (fence-shots.mjs nade in stepNade):');
   ok(f.n.touch && near(f.n.p[2], face, 0.02), "the launcher's round strikes at the face of the sheet", `${f.n.p}`);
   const st = city('sheet').nadeStart([0, 1.5, -9.65], [0, 1.5, -10.25]);
   ok(near(st[2], face, 0.01), 'a throw from against the fence starts off its face, not beyond it', `${st}`);
-  const dogs = phys({ PARKS: { areas: [[0, 'dog_park', [-3, -10, 3, -10, 3, -14, -3, -14, -3, -10]]], fences: [] } });
+  // a dog park: its outline is a fence of the city (tools/city-fences.js: chain-link 1.5 m on a dog park's ground)
+  const dogs = phys({ YARDS: { city: [['chain', 1.5, [-3, -10, 3, -10, 3, -14, -3, -14, -3, -10], '#8a8f8c']] } });
   f = fly(dogs, [0, 0.12, -7], [0, 0, -6], 120);
   ok(f.n.p[2] > -10, 'the wire of a dog park stops a rolling grenade', `${f.n.p}`);
   f = fly(dogs, [0, 1.5, -6], [0, 8, -5], 60);
-  ok(f.n.p[2] < -10.2, 'and a throw clears its 1.2 m', `${f.n.p}`);
+  ok(f.n.p[2] < -10.2, 'and a throw clears its 1.5 m', `${f.n.p}`);
   const sp = hedge.shotPath([0, 1.2, 0], [0, 0, -1], 160, 560, 0.0012, 0.45);
   ok(sp.dist === 160 && !sp.walls.length && hedge.sightPath([0, 1.2, 0], [0, 0, -1], 160) === 160, 'a bullet and a look pass the hedge');
 }
@@ -2215,6 +2216,21 @@ const LEN = MATCHC.lenMs, KA = 'a'.repeat(32), KB = 'b'.repeat(32), KC = 'c'.rep
   const d1 = Math.hypot(bot.x - g.storm.cur.x, bot.z - g.storm.cur.z);
   ok(d1 < d0 - 40, 'the bot outside the circle runs in', d0.toFixed(0) + ' -> ' + d1.toFixed(0));
   ok(bot.alive, 'the bot survives the run (the first stage burns slowly)');
+  g.stop();
+}
+{
+  // the storm opens the whole city to 64 bots at once, half of their goals past a wall with no way round: a tick of the
+  // bots stays small (all the servers share one process: a long one is everybody's ping), and they still find their ways
+  let clock = 11 * LEN + 1000, asked = 0;
+  const w = flatWorld(x => (Math.abs(x - 300) < 6 ? { top: 12 } : null)), free = w.walkable; w.walkable = (x, z) => { asked++; return free(x, z); };
+  const g = createGame({ world: w, match: { len: LEN, graceMs: 0 }, area: { cx: 0, cz: 0, r: 3300 }, now: () => clock, name: 'storm-routes', itemCount: 4 });
+  g.stop();
+  for (let i = 0; i < 64; i++) g.addBot('normal');
+  clock = 11 * LEN + LEN - 1200000; g.stepMatch();
+  let most = 0; const routed = new Set();
+  for (let i = 0; i < 120; i++) { clock += 50; asked = 0; g.stepBots(0.05); most = Math.max(most, asked); for (const p of g.players.values()) if (p.bot.path) routed.add(p.id); }
+  ok(most < 150000, 'the storm: no tick of 64 bots searches the whole city', most + ' points of the ground asked at most');
+  ok(routed.size > 48, 'and the bots have their routes', routed.size + ' of 64');
   g.stop();
 }
 /* ---------- 2n. the cargo event: the drop, the beacon, the loot, the mark ---------- */
