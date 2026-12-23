@@ -3,7 +3,7 @@ import { STATE } from '../core/state.js';
 import { clock } from '../game/loop.js';
 import { GFX, MIRROR, TOD, timeI } from './lighting.js';
 import { P } from '../game/player.js';
-import { IMP_HI, IMP_U, ITILE, impTiles, treeNear, treeTiles } from '../world/trees.js';
+import { ITILE, impTiles, treesNear } from '../world/trees.js';
 import { lampsNear } from '../world/lamps.js';
 import { nearLod } from './near.js';
 import { interiorLod } from '../buildings/house-draw.js';
@@ -19,10 +19,10 @@ import { CAR_SPEED, GPU, LIGHTDIR, POST, U, camera, renderer, scene, sun } from 
 import { PU, updateProbes } from './cityprobe.js';
 import { mirrorPass } from './mirror.js';
 import { OCC, occFrame } from './occlusion.js';
-import { shadowsChanged, updateMaps } from './sun-cascades.js';
+import { sunReach, updateMaps } from './sun-cascades.js';
 import { askEarly, combos, compileShadows, compileSome, endEarly, whenReady } from './programs.js';
 import { WATER_SKY, waterSkyU, waterSsr } from '../world/water.js';
-import { TILE, TTILE, reduceMotion } from '../core/env.js';
+import { TILE, reduceMotion } from '../core/env.js';
 
 /* ---------- HDR post-processing: ambient occlusion from depth, bloom, tone mapping ---------- */
 const FS_VERT = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
@@ -560,19 +560,9 @@ function updateLod() {
   // draws of sub-pixel trees in fog were a large share of the frame (worst on Firefox, slow per draw). The radius
   // grows with height so a flight still sees the forest out to where the haze closes; the shader fades over the last
   // 500 m (uImpFar) so the cull is never a visible pop.
-  // A tree tile near the eye shows its trees as models; the impostors are drawn by tiles of 2 × 2 tree tiles
-  // (src/world/trees.js), and the shader folds those of a tile shown as models into a point (IMP_U: their keys).
   const impFar = Math.min(q.far, 2600 + y * 6); U.impFar.value = impFar;
-  const hiKeys = IMP_U.hi.value; let nHi = 0;
-  for (const t of treeTiles.values()) {
-    const v = dist(t.x0, t.z0, TTILE) < q.tree; t.near = v;
-    if (t.hi.length && t.hi[0].visible !== v) shadowsChanged(q.tree); for (const m of t.hi) m.visible = v;
-    if (v) { if (nHi < IMP_HI) hiKeys[nHi++] = t.key; else if (!lodWarned) { lodWarned = true; console.warn('updateLod: more tree tiles near than IMP_HI, their impostors stay'); } }
-  }
-  IMP_U.n.value = nHi;
-  treeNear(x, z, q.tree);   // LITE: the models of the near trees one by one (src/world/trees.js)
-  for (const it of impTiles) { let lo = false; if (dist(it.x0, it.z0, ITILE) < impFar) for (const t of it.subs) if (!t.near) { lo = true; break; } it.lo.visible = lo; }
+  for (const it of impTiles) it.lo.visible = dist(it.x0, it.z0, ITILE) < impFar;
+  treesNear(x, z, y, q.tree, renderer.shadowMap.enabled ? Math.min(900, sunReach() + 30) : 0);   // the trees round the eye, one by one, as models (src/world/trees.js)
 }
-let lodWarned = false;
 
 export { PP, askShaders, renderFrame, updateLod, updateSun, warmUp };

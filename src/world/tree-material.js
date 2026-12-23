@@ -1,0 +1,205 @@
+import * as THREE from 'three';
+import { std } from '../render/materials.js';
+import { loadInto, mkCanvas } from '../render/textures.js';
+import { U, renderer, terrUniforms } from '../render/renderer.js';
+import { LITE } from '../render/device.js';
+
+/* ---------- the materials of the trees ----------
+   The models (src/world/tree-models.js) near the eye, matTree with its matTreeDepth for the shadow maps; their pictures
+   from afar (bakeImpostors, farMaterial).
+   A tree goes from one level of detail to the next, and from the last to its picture, over a band of distance in which
+   both are drawn, each by a share of its pixels (a dither, dithGlsl): nothing pops as one walks. TREE_U, for all of them:
+   eye — where it stands, x and z, and half its height above the ground (half: from above a tree is a crown, the rest of it
+   hides under it); lod — how far the near, the full and the light models go (src/world/trees.js treesNear); soft — the
+   least alpha of a leaf's edge that is drawn: with multisampling on, alpha is coverage and edges are smooth, without it a
+   pixel is leaf or not. */
+const TREE_U = { eye: { value: new THREE.Vector3() }, lod: { value: new THREE.Vector3(1, 2, 3) }, soft: { value: 0.5 } };
+const IN = [0.75, 0.86, 0.92];   // from this share of its reach on each level gives way
+const DITH = 'fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))';
+/* c.z is the atlas cell + 1, the same at every corner of a card, yet interpolated it comes out a hair above or below
+   the whole number (3.0 as 2.9999998), and mod/floor of 2 − ε pointed the pine needles at a cell off the atlas: a pine
+   card, or half of one, vanished and came back with the slightest move of the wind or the camera, and the pine crowns
+   flickered (in the shadow map too). Rounded, the cell is exact. */
+const LEAF_GLSL = `vec4 leafTex(vec3 c) { float cell = max(floor(c.z - 0.5), 0.0); return texture2D(uLeaf, (vec2(mod(cell, 4.0), floor(cell * 0.25)) + clamp(vec2(c.x, 1.0 - c.y), 0.02, 0.98)) * vec2(0.25, 0.5)); }\n`;
+/* Every tree its own shape: a point of a model wanders up to w metres (aBend.x) along slow waves whose phases come from c,
+   the way the tree is turned — limbs and leaves alike, so they stay together. One clump in nine (its number: aBend.y) is
+   missing, its leaves and twigs folded into a point. */
+const BEND_GLSL = `
+vec3 treeBend(vec3 p, float w, vec2 c) {
+  vec4 f = vec4(5.1 * c.x + 2.3 * c.y, 4.7 * c.y - 3.1 * c.x, 6.7 * c.x * c.y + 1.9, 3.3 * c.x - 5.9 * c.y);
+  return p + w * vec3(0.66 * sin(0.62 * p.y + 0.45 * p.z + f.x) + 0.34 * sin(1.35 * p.z - 0.8 * p.y + f.y),
+    0.5 * sin(0.95 * p.x + 0.7 * p.z + f.z), 0.66 * sin(0.57 * p.y - 0.5 * p.x + f.w) + 0.34 * sin(1.4 * p.x + 0.85 * p.y + f.z));
+}
+float treeGone(float n, vec2 c) { return n > 0.001 && fract(n * 7.31 + dot(c, vec2(1.9, 2.7)) + 5.0) < 0.11 ? 1.0 : 0.0; }
+`;
+// the turn of a tree from its matrix, its bend: at <begin_vertex>, so that its shadow coordinates go with it
+const TREE_BEGIN = `#include <begin_vertex>
+  #ifdef USE_INSTANCING
+    vec2 tTurn = normalize(instanceMatrix[0].xz);
+  #else
+    vec2 tTurn = vec2(1.0, 0.0);
+  #endif
+  float tGone = treeGone(aBend.y, tTurn);
+  transformed = tGone > 0.5 ? vec3(0.0, 1.0, 0.0) : treeBend(transformed, aBend.x, tTurn);`;
+// replaces <project_vertex>: wind sway (slow: a period of 7-14 s for the trunk, 7 s for the leaf cards), then the card corner is pushed out in view space
+const TREE_VERT = `
+  vec4 mvPosition = vec4(transformed, 1.0);
+  #ifdef USE_INSTANCING
+    mvPosition = instanceMatrix * mvPosition;
+    float tScale = length(instanceMatrix[1].xyz);
+  #else
+    float tScale = 1.0;
+  #endif
+  vec4 tWorld = modelMatrix * mvPosition; mvPosition.y += terrainH(tWorld.xz);
+  mvPosition.xz += vec2(0.8, 0.45) * ((sin(uTime * 0.45 + tWorld.x * 0.05 + tWorld.z * 0.07) + 0.5 * sin(uTime * 0.9 + tWorld.x * 0.13)) * max(transformed.y - 1.2, 0.0) * 0.006 * tScale);
+  mvPosition = modelViewMatrix * mvPosition;
+  vCard = vec3(0.5, 0.5, 0.0); vBark = aCard.w > 0.5 ? vec3(0.0) : aCard.xyz;
+  if (aCard.w > 0.5) {
+    float tA = aCard.z + sin(uTime * 0.9 + aCard.z * 40.0 + tWorld.x * 0.3 + tWorld.z * 0.3) * 0.04;
+    vec2 tC = aCard.xy * tScale * (1.0 - tGone);
+    vec2 tO = vec2(tC.x * cos(tA) - tC.y * sin(tA), tC.x * sin(tA) + tC.y * cos(tA));
+    mvPosition.xy += tO;
+    vCard = vec3(sign(aCard.xy) * 0.5 + 0.5, aCard.w);
+    /*NORMAL*/
+  }
+  gl_Position = projectionMatrix * mvPosition;`;
+/* how much of the model is drawn at its distance, by its level (aBend.z): all of it (1), a share of its pixels, or, under 0,
+   what the level before it leaves of them; nothing (0, −1): the whole model behind the eye */
+const TREE_FADE = `
+  vec3 tFoot = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+  float tD = length(vec3(tFoot.xz - uTreeEye.xy, uTreeEye.z)), tLod = aBend.z * 3.0, tIn = smoothstep(${IN[1].toFixed(2)}, 1.0, tD / uTreeLod.y);
+  vFade = tLod < 0.5 ? 1.0 - smoothstep(${IN[0].toFixed(2)}, 1.0, tD / uTreeLod.x) : tLod < 1.5 ? 1.0 - tIn : tIn < 1.0 ? tIn - 1.0 : 1.0 - smoothstep(${IN[2].toFixed(2)}, 1.0, tD / uTreeLod.z);
+  if (vFade == 0.0 || vFade <= -1.0) gl_Position = vec4(0.0, 0.0, -2.0, 1.0);`;
+const TREE_ATTR = 'attribute vec4 aCard; attribute vec4 aBend; uniform float uTime; varying vec3 vCard; varying vec3 vBark;\n' + BEND_GLSL;
+let matTree = null, matTreeDepth = null;
+// the bark photographs, tileable and neutral: birch white with black lenticels (tools/gen-birch-bark.py),
+// pine plates and spruce scales in grey (tools/gen-bark.py) so the trunk's vertex colour tints them.
+// A white pixel stands in until the file has come. Made once, with the material, not in its onBeforeCompile: that runs
+// at every compile of the program (a change of the graphics level recompiles the city), and there each compile made three
+// new textures and loads — the white pixel drawn at once, the photograph then pushed into its 1 × 1 storage («Offset
+// overflows texture dimensions» three times on «высокая» → «низкая», white bark after it), the old ones never let go.
+function barkTex(file) {
+  const c = mkCanvas(1, 1), g = c.getContext('2d'); g.fillStyle = '#ffffff'; g.fillRect(0, 0, 1, 1);
+  const t = new THREE.Texture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true;
+  return loadInto(file, t);
+}
+// the relief of the bark without a normal map of its own: its brightness taken as height (fissures and lenticels dark,
+// so deep), differenced along the screen like three's bump map, and the normal bent by it (two more reads, on the bark only)
+const BARK_GLSL = `vec3 barkCol(float sp, vec2 uv) { return sp < 1.5 ? texture2D(uBark, uv).rgb : sp < 2.5 ? texture2D(uBarkPine, uv).rgb : sp < 3.5 ? texture2D(uBarkSpruce, uv).rgb : texture2D(uBarkBroad, uv).rgb; }
+vec3 barkBump(vec3 pos, vec3 n, vec2 dH, float face) {
+  vec3 sx = normalize(dFdx(pos)), sy = normalize(dFdy(pos)), r1 = cross(sy, n), r2 = cross(n, sx);
+  float det = dot(sx, r1) * face;
+  return normalize(abs(det) * n - sign(det) * (dH.x * r1 + dH.y * r2));
+}
+`;
+function treeMaterials(leaf) {
+  const bark = { uBark: { value: barkTex('textures/bark_birch.webp') }, uBarkPine: { value: barkTex('textures/bark_pine.webp') }, uBarkSpruce: { value: barkTex('textures/bark_spruce.webp') }, uBarkBroad: { value: barkTex('textures/bark_broad.webp') } };
+  matTree = std({ vertexColors: true, roughness: 0.78, metalness: 0, side: THREE.DoubleSide }, 'tree', s => {   // both sides: the boughs of the spruce (strip)
+    Object.assign(s.uniforms, bark);
+    s.uniforms.uLeaf = { value: leaf }; s.uniforms.uTime = U.time; s.uniforms.uTreeEye = TREE_U.eye; s.uniforms.uTreeLod = TREE_U.lod; s.uniforms.uSoft = TREE_U.soft; s.uniforms.uSunW = U.sunDir; s.uniforms.uSunC = U.sunCol;
+    s.vertexShader = 'uniform vec3 uTreeEye; uniform vec3 uTreeLod; varying float vFade;\n' + TREE_ATTR + s.vertexShader.replace('#include <begin_vertex>', TREE_BEGIN).replace('#include <project_vertex>', TREE_VERT.replace('/*NORMAL*/', 'vNormal = normalize(vNormal + vec3(tO, 0.0) * (0.55 / max(length(tC), 1e-3)));') + '\n#ifdef USE_INSTANCING' + TREE_FADE + '\n#else\n  vFade = 1.0;\n#endif');
+    s.fragmentShader = '#undef OPAQUE\nvarying float vFade; uniform float uSoft; uniform sampler2D uLeaf; uniform sampler2D uBark; uniform sampler2D uBarkPine; uniform sampler2D uBarkSpruce; uniform sampler2D uBarkBroad; uniform vec3 uSunW; uniform vec3 uSunC; varying vec3 vCard; varying vec3 vBark;\n' + LEAF_GLSL + BARK_GLSL + s.fragmentShader.replace('#include <map_fragment>', `
+        if (vFade < 0.0 ? ${DITH} < -vFade : ${DITH} >= vFade) discard;
+        vec2 barkDH = vec2(0.0); float barkCut = 1.0, barkSp = 0.0;
+        vec4 lt = leafTex(vCard); float isLeaf = step(0.5, vCard.z);
+        if (isLeaf > 0.5) {
+          float cut = mix(0.45, 0.2, smoothstep(30.0, 220.0, length(vViewPosition)));
+          diffuseColor.rgb *= pow(lt.rgb, vec3(2.2));
+          diffuseColor.a = clamp((lt.a - cut) / max(fwidth(lt.a), 1e-3) + 0.5, 0.0, 1.0);
+          if (diffuseColor.a < uSoft) discard;
+        } else if (vBark.z > 0.5) {
+          float sp = floor(vBark.z + 0.5);   // rounded: interpolated, the species code must not land on a neighbour (as the leaf cell once did)
+          vec2 dx = dFdx(vBark.xy), dy = dFdy(vBark.xy);
+          vec3 bk = barkCol(sp, vBark.xy);
+          diffuseColor.rgb *= min(bk * 1.25, vec3(1.0));   // the bark photograph over the vertex colour: plates and fissures, the tint stays the trunk's
+          float h = dot(bk, vec3(0.333)), fade = 1.0 - smoothstep(12.0, 40.0, length(vViewPosition));   // no relief beyond 40 m: too fine to see, and it shimmers
+          if (fade > 0.0) {
+            float k = (sp < 1.5 ? 0.6 : sp < 3.5 ? 1.6 : 1.3) * fade;   // the birch's paper bark nearly flat, the deep fissures of the pine the most
+            barkDH = k * vec2(dot(barkCol(sp, vBark.xy + dx), vec3(0.333)) - h, dot(barkCol(sp, vBark.xy + dy), vec3(0.333)) - h);
+          }
+          barkCut = h; barkSp = sp;
+        }
+        `).replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        if (barkSp > 0.5) roughnessFactor = barkSp < 1.5 ? mix(0.95, 0.55, smoothstep(0.45, 0.8, barkCut)) : mix(1.0, 0.86, barkCut);   // the birch's white bark has a dull sheen, its lenticels and the rough bark none
+        `).replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        if (barkSp > 0.5) {
+          normal = barkBump(-vViewPosition, normal, barkDH, faceDirection);
+          diffuseColor.rgb *= mix(0.72, 1.0, smoothstep(0.08, 0.4, barkCut));   // the depths of the fissures in their own shadow
+        }
+        `).replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        if (isLeaf > 0.5) {   // sunlight shining through the leaves when looking towards the sun
+          float tr = pow(max(dot(-normalize(vViewPosition), (viewMatrix * vec4(uSunW, 0.0)).xyz), 0.0), 3.0);
+          totalEmissiveRadiance += diffuseColor.rgb * uSunC * vec3(1.0, 1.15, 0.45) * (tr * 0.3);
+        }`).replace('reflectedLight.directSpecular + reflectedLight.indirectSpecular', '(reflectedLight.directSpecular + reflectedLight.indirectSpecular) * (1.0 - 0.88 * isLeaf)');
+  });
+  matTree.extensions = { derivatives: true }; matTree.shadowSide = THREE.DoubleSide; matTree.userData.sways = true;   // its shader moves the crowns: src/render/culling.js
+  matTreeDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+  matTreeDepth.onBeforeCompile = s => { terrUniforms(s);
+    s.uniforms.uLeaf = { value: leaf }; s.uniforms.uTime = U.time;
+    s.vertexShader = TREE_ATTR + s.vertexShader.replace('#include <begin_vertex>', TREE_BEGIN).replace('#include <project_vertex>', TREE_VERT);
+    s.fragmentShader = 'uniform sampler2D uLeaf; varying vec3 vCard;\n' + LEAF_GLSL + s.fragmentShader.replace('#include <map_fragment>', 'float la = leafTex(vCard).a; if (vCard.z > 0.5 && la < 0.4) discard;');
+  };
+}
+/* Pictures of each kind for the far impostors, from the side and from above (rows 2v and 2v + 1 of its column), of VARIANTS
+   trees turned and so bent their own ways: a tree of the variation v (trees.js) takes the picture nearest to its own turn */
+const VARIANTS = LITE ? 2 : 4;
+const variantOf = v => Math.min(VARIANTS - 1, Math.floor(v * VARIANTS));
+function bakeImpostors(geos, leaf) {
+  const CS = 256, rt = new THREE.WebGLRenderTarget(CS * 4, CS * 2 * VARIANTS, { minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true });
+  const turn = { value: new THREE.Vector2() }, mat = new THREE.ShaderMaterial({
+    vertexColors: true, uniforms: { uLeaf: { value: leaf }, uTurn: turn },
+    side: THREE.DoubleSide, vertexShader: `attribute vec4 aCard; attribute vec4 aBend; uniform vec2 uTurn; varying vec3 vCard; varying vec3 vCol;
+      ${BEND_GLSL}
+      void main() { float gone = treeGone(aBend.y, uTurn); vec4 mv = modelViewMatrix * vec4(gone > 0.5 ? vec3(0.0, 1.0, 0.0) : treeBend(position, aBend.x, uTurn), 1.0); vCard = vec3(0.5, 0.5, 0.0);
+        if (aCard.w > 0.5) { float a = aCard.z; vec2 k = aCard.xy * (1.0 - gone); mv.xy += vec2(k.x * cos(a) - k.y * sin(a), k.x * sin(a) + k.y * cos(a)); vCard = vec3(sign(aCard.xy) * 0.5 + 0.5, aCard.w); }
+        vCol = color; gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: 'uniform sampler2D uLeaf; varying vec3 vCard; varying vec3 vCol;\n' + LEAF_GLSL + 'void main() { vec4 lt = leafTex(vCard); vec3 c = vCol; if (vCard.z > 0.5) { if (lt.a < 0.4) discard; c *= lt.rgb; } gl_FragColor = vec4(c, 1.0); }'
+  });
+  const sc = new THREE.Scene(), old = new THREE.Color(), oldA = renderer.getClearAlpha(); renderer.getClearColor(old);
+  renderer.setClearColor(new THREE.Color(0.17, 0.26, 0.13), 0); renderer.setRenderTarget(rt); renderer.clear(); renderer.autoClear = false; rt.scissorTest = true;
+  geos.forEach((g, t) => {
+    const m = new THREE.Mesh(g, mat); m.frustumCulled = false; sc.add(m);
+    const { H, R: Rc } = g.userData;
+    for (let row = 0; row < 2 * VARIANTS; row++) {
+      const top = row % 2, a = ((row >> 1) + 0.5) / VARIANTS * Math.PI * 2; m.rotation.y = a; turn.value.set(Math.cos(a), -Math.sin(a));
+      const cam = top ? new THREE.OrthographicCamera(-Rc, Rc, Rc, -Rc, 0.1, 200) : new THREE.OrthographicCamera(-H / 2, H / 2, H, 0, 0.1, 200);
+      if (top) { cam.position.set(0, 100, 0); cam.up.set(0, 0, -1); cam.lookAt(0, 0, 0); } else cam.position.set(0, 0, 100);
+      rt.viewport.set(t * CS, row * CS, CS, CS); rt.scissor.set(t * CS, row * CS, CS, CS);
+      renderer.setRenderTarget(rt); renderer.render(sc, cam);
+    }
+    sc.remove(m);
+  });
+  renderer.setRenderTarget(null); renderer.autoClear = true; renderer.setClearColor(old, oldA); mat.dispose();
+  return rt.texture;
+}
+/* impostor: an upright quad that turns towards the camera plus a flat cap for the view from above. aType: the kind + 8 × the
+   variant. Within the reach of the models it is a point */
+function farMaterial(imp, hi) {
+  const m = std({ roughness: 0.85, metalness: 0 }, 'treefar', s => {
+    s.uniforms.uImp = { value: imp }; s.uniforms.uImpFar = U.impFar; s.uniforms.uCap = { value: hi.map(g => new THREE.Vector2(g.userData.R / (g.userData.H / 2), g.userData.capY / g.userData.H)) };
+    s.uniforms.uTreeEye = TREE_U.eye; s.uniforms.uTreeLod = TREE_U.lod; s.uniforms.uSoft = TREE_U.soft;
+    s.vertexShader = 'attribute float aQ; attribute float aType; uniform vec2 uCap[4]; uniform vec3 uTreeEye; uniform vec3 uTreeLod; varying vec3 vImp; varying float vFade;\n' + s.vertexShader.replace('#include <project_vertex>', `
+      vec3 iC = (modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xyz; iC.y += terrainH(iC.xz); float iW = instanceMatrix[0].x, iH = instanceMatrix[1].y;
+      vFade = smoothstep(${IN[2].toFixed(2)}, 1.0, length(vec3(iC.xz - uTreeEye.xy, uTreeEye.z)) / uTreeLod.z); if (vFade == 0.0) { iW = 0.0; iH = 0.0; }
+      vec3 iTo = cameraPosition - iC; vec2 iR = normalize(vec2(iTo.z, -iTo.x) + vec2(1e-5, 0.0));
+      vec3 iP, iN; vec2 iCap = uCap[int(mod(aType, 8.0) + 0.5)];
+      if (aQ < 0.5) { iP = iC + vec3(iR.x, 0.0, iR.y) * (position.x * iW) + vec3(0.0, position.y * iH, 0.0); iN = vec3(iR.x, 0.0, iR.y) * (position.x * 0.9) + vec3(-iR.y, 0.0, iR.x) * 0.55 + vec3(0.0, position.y * 1.3 - 0.35, 0.0); }
+      else { iP = iC + vec3(position.x * iCap.x * iW, iCap.y * iH, position.z * iCap.x * iW); iN = vec3(position.x * 0.35, 1.0, position.z * 0.35); }
+      vNormal = normalize((viewMatrix * vec4(iN, 0.0)).xyz);
+      vImp = vec3(uv, aType + aQ * 4.0);
+      vec4 mvPosition = viewMatrix * vec4(iP, 1.0);
+      gl_Position = projectionMatrix * mvPosition;`);
+    s.fragmentShader = '#undef OPAQUE\nuniform sampler2D uImp; uniform float uImpFar; uniform float uSoft; varying vec3 vImp; varying float vFade;\n' + s.fragmentShader.replace('#include <map_fragment>', `
+      if (${DITH} < 1.0 - vFade) discard;
+      float ik = floor(vImp.z + 0.5), iv = floor(ik / 8.0), iq = step(3.5, ik - iv * 8.0), it = ik - iv * 8.0 - iq * 4.0;
+      vec4 it4 = texture2D(uImp, (vec2(it, iv * 2.0 + iq) + clamp(vImp.xy, 0.01, 0.99)) * vec2(0.25, ${(0.5 / VARIANTS).toFixed(4)}));
+      float icut = mix(0.4, 0.14, smoothstep(250.0, 1400.0, length(vViewPosition)));
+      diffuseColor.rgb *= pow(it4.rgb, vec3(2.2));
+      diffuseColor.a = clamp((it4.a - icut) / max(fwidth(it4.a), 1e-3) + 0.5, 0.0, 1.0);
+      diffuseColor.a *= 1.0 - smoothstep(uImpFar - 500.0, uImpFar, length(vViewPosition));   // fade into the haze before the tile stops drawing (updateLod)
+      if (diffuseColor.a < uSoft) discard;`).replace('reflectedLight.directSpecular + reflectedLight.indirectSpecular', '(reflectedLight.directSpecular + reflectedLight.indirectSpecular) * 0.12');
+  });
+  m.extensions = { derivatives: true }; m.userData.sways = true; return m;
+}
+
+export { TREE_U, bakeImpostors, farMaterial, matTree, matTreeDepth, treeMaterials, variantOf };
