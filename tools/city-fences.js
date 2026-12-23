@@ -40,6 +40,7 @@ const fs = require('fs'), path = require('path');
 const { cutter } = require('./industry-fences.js');
 const PHOTO = require('./fence-photos.js'), HEDGE_PHOTO = require('./hedge-photos.js');
 const { COVERED, wallCover } = require('../src/landmarks/works-plan.mjs');   // as the page draws them
+const { parkWallSkip } = require('../src/world/landmark-fences.mjs');
 
 const EDGE = 3480;                      // the square of the city
 const FORT = [-2790, -390, 560 + 20];   // the fortress (src/fortress/index.js FORT) draws its walls, ramparts and railings
@@ -315,10 +316,12 @@ module.exports = function city({ cityFile, outFile, ways, nodes, nodeTags, relat
   }
   // the grey walls of citydata.js that these fences cover for the most part are left to them; where they cover one in
   // part, ours give way to it (as src/landmarks/industry.js worksSkipLine decides: the middle of the wall on a fence of
-  // the works or the schools, or COVERED of it under these fences and those)
+  // the works or the schools, or COVERED of it under these fences and those). Not the grey walls on the low walls of the
+  // parks: the page does not draw them (src/world/landmark-fences.mjs parkWallSkip)
   const others = SegGrid(10, 1), drop = new Set();
   for (const [, , q] of (Y.works || []).concat(Y.schoolWorks || [])) addLine(q, 0, -1, others);
-  const greys = C.l.filter(l => l[0] === 12).map(l => dec(l[2]).flat()).filter(q => Math.hypot(q[0] - FORT[0], q[1] - FORT[1]) > FORT[2] + 40);
+  const parkWall = parkWallSkip(P);
+  const greys = C.l.filter(l => l[0] === 12).map(l => dec(l[2]).flat()).filter(q => Math.hypot(q[0] - FORT[0], q[1] - FORT[1]) > FORT[2] + 40 && !parkWall(q));
   let kept = 0, given = 0;
   for (let pass = 0; pass < 4; pass++) {
     const ours = SegGrid(10, 1); let more = false; kept = 0; given = 0;
