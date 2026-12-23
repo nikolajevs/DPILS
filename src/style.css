@@ -2076,6 +2076,8 @@ body.cardrift #touch .t-word { text-decoration: line-through; }
   body.mp .mp-feed, body.mp .mp-voice { top: calc(186px + env(safe-area-inset-top, 0px)); }
   #touch .t-nade { right: calc(var(--hud-r) + 30px); bottom: calc(var(--hud-b) + 204px); }
   #touch .t-med { right: calc(var(--hud-r) + 88px); bottom: calc(var(--hud-b) + 190px); }
+  #touch .t-use { bottom: calc(var(--hud-b) + 258px); }   /* above the grenade and the medkit: a passenger has all four */
+  #touch .t-seat { bottom: calc(var(--hud-b) + 246px); }
   .t-tip { top: 40%; }
   .nade-menu { top: calc(50% - 130px); }
 }
@@ -2484,7 +2486,7 @@ body.driving:not(.ridegun) .mp-gun, body.driving:not(.ridegun) .mp-items, body.d
 .car-hud[hidden], .car-tip[hidden], body:not(.mp) .car-hud, body:not(.mp) .car-tip, body.dead .car-hud, body.dead .car-tip { display: none; }
 /* the thumbs' layout: the speedometer in the corner of the fire button (hidden at the wheel), the top is the map's and the events' */
 @media (pointer: coarse) { .car-tip { bottom: calc(var(--hud-b, 16px) + 142px); } }
-@media (pointer: coarse) and (orientation: portrait) { .car-hud { min-width: 180px; } .car-tip { bottom: calc(var(--hud-b, 16px) + 300px); } }
+@media (pointer: coarse) and (orientation: portrait) { .car-hud { min-width: 180px; } .car-tip { bottom: calc(var(--hud-b, 16px) + 322px); } }
 /* The leaderboard in the glass of the HUD. */
 #mpLeaders .panel {
   --ink: #fff; --muted: rgba(255, 255, 255, .55); --line: var(--glass-line); --panel-solid: #12171e; --panel: rgba(255, 255, 255, .06);
