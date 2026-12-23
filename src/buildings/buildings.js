@@ -52,6 +52,13 @@ function facadeSink(id, nx, nz, x1, z1) {
   const n = (PLANES.get(k) || 0) + 1; PLANES.set(k, n);
   return sink0(id) + (n - 1) * 0.03;
 }
+/* The walls sink each along its own normal, so at an inner corner of a house they part, and one looked in between them. How
+   far a wall that goes along (tx, tz) to the corner has to run on past it, to a hair behind the next one (E its normal and
+   length, w how far it sank): 0 at an outer corner, where they cross */
+function innerCorner(tx, tz, nx, nz, wo, [mx, mz, L], w) {
+  const c = tx * mx + tz * mz; if (L < 0.05 || c > -0.2) return 0;
+  return Math.max(0, Math.min(0.3, (wo * (nx * mx + nz * mz) - w) / c + 0.01));
+}
 const sink0 = id => 0.01 + ((id * 2654435761) % 97) / 97 * 0.06;
 
 // the hollow warehouses (src/buildings/warehouses.mjs) and homes (src/buildings/houses.mjs), planned once for all the
@@ -218,27 +225,32 @@ function building(id, late = null) {
     const parapet = roof === 'flat' && !small && floors >= 2, chim = !worship && !small && !mh && (row <= 2 || row === 5) && floors <= 5;
     const pitch = (row === 5 || (row <= 2 && floors <= 2)) ? 0.62 : row === 7 ? 0.38 : 0.48;
     const tanp = useLid && o && (roof === 'gable' || roof === 'hip') ? Math.max(0.12, Math.min(1.6, (lid.top - h) / o.b)) : Math.tan(pitch);   // the ridge at the measured top
-    // plinth
-    if (plinth > 0.05) { const pc = pick(PLINTH, id, 6); for (const r of rings) { const n = r.length >> 1; for (let i = 0; i < n; i++) { const j = (i + 1) % n, e = edgeN(r, i); if (e[2] < 0.05) continue;
-      const x1 = r[2 * i], z1 = r[2 * i + 1], tx = (r[2 * j] - x1) / e[2], tz = (r[2 * j + 1] - z1) / e[2], g = hall && edgeGaps(hall.doors, x1, z1, r[2 * j], r[2 * j + 1], e[2], 0);   // a hall: none across its openings
-      for (const [s0, s1] of g ? solidParts(g, e[2]) : [[0, e[2]]]) polyA(G.plain, [[x1 + tx * s0, 0, z1 + tz * s0], [x1 + tx * s1, 0, z1 + tz * s1], [x1 + tx * s1, plinth, z1 + tz * s1], [x1 + tx * s0, plinth, z1 + tz * s0]], pc, e[0], 0, e[1]); } } }
+    const plinthC = pick(PLINTH, id, 6);
     if (mh > 0) flatPlain(G.plain, rings, mh, sh(tint, 0.6), true);
     const hallFy = hallFa - gb;
     // walls, balconies, entrances
     const apart = (flags & 2) && floors >= 3 && (row === 2 || row === 3 || row === 4);
     rings.forEach((r, ri) => {
-      const n = r.length >> 1;
+      const n = r.length >> 1, E = [], sunk = [];
+      for (let i = 0; i < n; i++) { const e = edgeN(r, i); E.push(e); sunk.push(e[2] < 0.05 ? 0 : late ? late.wo?.[ri * 4096 + i] ?? sink0(id) : facadeSink(id, e[0], e[1], r[2 * i], r[2 * i + 1])); }
       for (let i = 0; i < n; i++) {
-        const j = (i + 1) % n, [nx, nz, L] = edgeN(r, i); if (L < 0.05) continue;
+        const j = (i + 1) % n, [nx, nz, L] = E[i]; if (L < 0.05) continue;
         const x1 = r[2 * i], z1 = r[2 * i + 1], x2 = r[2 * j], z2 = r[2 * j + 1];
         const cnt = Math.max(1, Math.round(L / bay)), blank = L < bay * 0.55 || (small && row !== 5 && L < 2.5) ? 2 : 0;
         const ext = parapet ? 0.6 : 0;
-        const wo = late ? late.wo?.[ri * 4096 + i] ?? sink0(id) : facadeSink(id, nx, nz, x1, z1);
+        const wo = sunk[i];
         if (!late && wo !== sink0(id)) (lr.wo ||= {})[ri * 4096 + i] = wo;   // the details drawn later need it (facadeSink counts the planes)
         const U = blank ? L / bay : cnt, V = floors + ext / fh, wf = fl | blank | (ri === 0 && i === front ? 4 : 0) | (hall && hall.house ? 8 : 0), gaps = hall && edgeGaps(hall.doors, x1, z1, x2, z2, L, hallFy);
-        if (!gaps) wallQuad(G.fac, x1 - nx * wo, z1 - nz * wo, x2 - nx * wo, z2 - nz * wo, yb, h + ext, nx, nz, tint, 0, U, 0, V, arow, seed, wf);
+        // a point of the sunken wall, s metres along it: at an inner corner it runs on to the next wall, sunken too
+        const tx = (x2 - x1) / L, tz = (z2 - z1) / L, k = (i + n - 1) % n, e0 = innerCorner(-tx, -tz, nx, nz, wo, E[k], sunk[k]), e1 = innerCorner(tx, tz, nx, nz, wo, E[j], sunk[j]);
+        const on = s => (s <= 0 ? -e0 : s >= L ? L + e1 : s), X = s => x1 + tx * on(s) - nx * wo, Z = s => z1 + tz * on(s) - nz * wo;
+        if (plinth > 0.05) {   // the plinth: its foot on the outline, its top at the sunken wall (it stood upright, and one looked in over it, under the wall); a hall has none across its openings
+          const g = hall && edgeGaps(hall.doors, x1, z1, x2, z2, L, 0);
+          for (const [s0, s1] of g ? solidParts(g, L) : [[0, L]]) polyA(G.plain, [[x1 + tx * s0, 0, z1 + tz * s0], [x1 + tx * s1, 0, z1 + tz * s1], [X(s1), plinth, Z(s1)], [X(s0), plinth, Z(s0)]], plinthC, nx, 0, nz);
+        }
+        if (!gaps) wallQuad(G.fac, X(0), Z(0), X(L), Z(L), yb, h + ext, nx, nz, tint, 0, U, 0, V, arow, seed, wf);
         else {   // a hall: the wall round its openings, the lintel over each (the facade's grid runs on across them)
-          const tx = (x2 - x1) / L, tz = (z2 - z1) / L, X = s => x1 + tx * s - nx * wo, Z = s => z1 + tz * s - nz * wo, vy = y => V * (y - yb) / (h + ext - yb);
+          const vy = y => V * (y - yb) / (h + ext - yb);
           // a home's door: the whole cell of the facade round it on the ground storey a plain wall (the window the grid has
           // there would show round the opening)
           const cells = hall.house ? gaps.map(q => { const c = Math.floor(U * (q.s0 + q.s1) / 2 / L); return [c * L / U, (c + 1) * L / U]; }) : [], y2c = Math.min(h + ext, yb + fh);

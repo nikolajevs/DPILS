@@ -1,5 +1,7 @@
 import { KIT, h12 } from './kit.js';
 import { STATE } from '../core/state.js';
+import { groundSurf } from '../world/ground.js';
+import { terrainH } from '../world/terrain.js';
 import { PB, hb, pick, rnd, sh } from '../core/util.js';
 
 /* ---------- the gates of the garages, the doors and windows of the sheds ----------
@@ -55,13 +57,15 @@ function garageFront(K, N, { id, x1, z1, nx, nz, sink, cnt, bw, yb, fh, h, flat 
 }
 const lum = c => 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2];
 
-/* Poured before the gate: it lies on the ground, wherever the slope has that along the row (the gate itself reaches down to
-   it, as the foot of the wall does). d: how far it comes out */
+/* Poured before the gate: it lies on the ground as that is drawn (groundSurf), wherever the slope has it along the row; the
+   gate itself reaches down to it, as the foot of the wall does. d: how far it comes out */
 function ramp(N, s0, s1, d, u) {
   const gbc = STATE.GBC, y = 0.16, f = -0.05, l = Math.hypot(d, y - f), a = s0 - 0.04, b = s1 + 0.04, uv = [u, u + 0.1, 0, 0.1];
+  const at = (s, e, up) => { const x = N.x + N.nz * s + N.nx * e, z = N.z - N.nx * s + N.nz * e; return [s, e, up + groundSurf(x, z) - terrainH(x, z)]; };
+  const A = at(a - 0.08, d, f), B = at(b + 0.08, d, f), a0 = at(a, 0, f), b0 = at(b, 0, f), a1 = at(a, 0, y), b1 = at(b, 0, y);
   STATE.GBC = null;   // heights over the ground at each corner, not over the floor of the garage
-  N.use(KIT.conc, CONC).quad([a - 0.08, d, f], [b + 0.08, d, f], [b, 0, y], [a, 0, y], [0, (y - f) / l, d / l], [u, u + (s1 - s0) / 2, 0, l]);
-  N.quad([a, 0, f], [a - 0.08, d, f], [a, 0, y], [a, 0, y], [-1, 0, 0], uv); N.quad([b + 0.08, d, f], [b, 0, f], [b, 0, y], [b, 0, y], [1, 0, 0], uv);
+  N.use(KIT.conc, CONC).quad(A, B, b1, a1, [0, (y - f) / l, d / l], [u, u + (s1 - s0) / 2, 0, l]);
+  N.quad(a0, A, a1, a1, [-1, 0, 0], uv); N.quad(B, b0, b1, b1, [1, 0, 0], uv);
   STATE.GBC = gbc;
 }
 // the vent of a box through its roof, a tin hat on it
