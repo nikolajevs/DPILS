@@ -1,0 +1,49 @@
+// The fortress of the siege on the server: its ground is the one the page draws (levelled site and earthworks), its
+// walls and gates are in the way of the bots, and the attackers have a way to the altar. The bots stood by the raw lidar
+// grid there, to the waist in the grass of the ramparts or over the moats.
+import assert from 'node:assert/strict';
+import { loadWorld } from '../server/world.mjs';
+import { createGame } from '../server/game.mjs';
+import { SIEGE } from '../server/combat.mjs';
+import { FS, inFort } from '../src/fortress/works.mjs';
+
+const world = loadWorld();
+// walkLift of the page (src/world/terrain.js), read in the browser: the moats, the level of the town, the ramparts, the bastions
+const PAGE = [[-2353.63, -193.79, -4.5], [-2777.63, -777.79, -4.5], [-2381.63, -105.79, -4.5], [-3205.63, -293.79, -0.5], [-2605.63, -805.79, -0.5],
+  [-2693.63, -81.79, 3.7], [-2705.63, -817.79, 3.1], [-2777.63, -809.79, 3.1], [-2349.63, -389.79, 4.35], [-2437.63, -417.79, 4.6], [-2453.63, -153.79, 4.38], [-2473.63, -529.79, 4.7],
+  [SIEGE.altar.x, SIEGE.altar.z, -0.5]];
+for (const [x, z, y] of PAGE) assert.ok(Math.abs(world.floorAt(x, z) - y) < 0.15, `the ground at ${x}, ${z}: ${world.floorAt(x, z).toFixed(2)}, in the page ${y}`);
+
+// a look and a grenade meet a rampart: from the moat no line to the town behind the wall
+const eye = (x, z) => [x, world.ground(x, z) + 1.7, z], look = (a, b) => { const d = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]); return world.sightPath(a, [(b[0] - a[0]) / d, (b[1] - a[1]) / d, (b[2] - a[2]) / d], d) > d - 1; };
+assert.ok(!look(eye(-2353.63, -193.79), eye(SIEGE.altar.x, SIEGE.altar.z)), 'the altar is seen from the moat through the ramparts');
+
+// the gates: a straight line passes along each passage and is stopped beside it
+assert.ok(FS.gates.length >= 5, `${FS.gates.length} gates`);
+for (const g of FS.gates) {
+  const [cx, cz, ux, uz] = g.f, at = (u, v) => [cx + ux * u - uz * v, cz + uz * u + ux * v], cross = v => world.wallCross(...at(-g.a - 1, v), ...at(g.a2 + 1, v));
+  assert.ok(!cross(0), `the passage of the gate ${g.kind} is shut`);
+  assert.ok(cross(g.pw + 1) && cross(-g.pw - 1), `the gate ${g.kind} is open beside its passage`);
+}
+
+// the siege: every fighter starts with the feet on the ground, at a place with a way to the altar
+let clock = 1e6;
+const game = createGame({ world, now: () => clock, name: 'fort', itemCount: 4 }), reach = game.siegeReady(), conn = { send() {}, close() {} };
+let open = 0, led = 0;
+for (let x = SIEGE.cx - SIEGE.r; x < SIEGE.cx + SIEGE.r; x += 9) for (let z = SIEGE.cz - SIEGE.r; z < SIEGE.cz + SIEGE.r; z += 9) if (inFort(x, z, -120) && world.walkable(x, z)) { open++; if (reach(x, z)) led++; }
+assert.ok(led > open * 0.65, `a way to the altar from ${led} of ${open} places inside the fortress`);
+conn.handle = game.attach(conn); conn.handle.message(JSON.stringify({ t: 'join', name: 'Тест', x: -2700, z: -200, yaw: 0 }));
+for (let i = 0; i < 40; i++) game.addBot('normal');
+assert.equal(game.siegeStart(), 'ok'); conn.handle.message(JSON.stringify({ t: 'siegeJoin', side: 'd' }));
+clock += SIEGE.regMs; game.stepSiege();
+assert.equal(game.siege?.phase, 'prep');
+const side = { a: 0, d: 0 };
+for (const p of game.players.values()) {
+  if (!p.bot || !p.siege) continue; side[p.siege]++;
+  const over = p.y - p.eye - world.floorAt(p.x, p.z);
+  assert.ok(Math.abs(over) < 0.3, `a bot of side ${p.siege} at ${p.x.toFixed(1)}, ${p.z.toFixed(1)}: the feet ${over.toFixed(2)} m from the ground`);
+  assert.ok(reach(p.x, p.z), `no way to the altar from ${p.x.toFixed(1)}, ${p.z.toFixed(1)}`);
+}
+assert.ok(side.a > 10 && side.d > 10, `the sides: ${side.a} and ${side.d}`);
+console.log(`fort-test: ${PAGE.length} heights of the page, ${FS.gates.length} gates, a way to the altar from ${led} of ${open} places, ${side.a + side.d} fighters on the ground OK`);
+process.exit(0);

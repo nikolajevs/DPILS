@@ -1,7 +1,9 @@
 /* The city for the server: building outlines with heights and the ground, read from the same files the page uses
-   (citydata.js, terrain.js), so the server can tell whether a wall stands in the line of fire. The ground is the raw
-   5 m grid of the lidar ground points with its 1 m detail (the page also levels the fortress, the speedway and the
-   railway, a few metres at most, and drops the detail there): the check below leaves a metre of margin for that.
+   (citydata.js, terrain.js, fortress.js), so the server can tell whether a wall stands in the line of fire. The ground is
+   the page's: the 5 m grid of the lidar ground points, levelled along the railways and the dams, at the fortress, the
+   speedway and the cutting of Latgales iela (src/world/terrain-level.mjs), with its 1 m detail and the patches of the
+   crossings, and the earthworks of the fortress on it (src/fortress/works.mjs). What the page changes in the ground goes
+   into those modules: a bot stands at the server's height, and online every metre of difference shows him sunk or in the air.
    The holes of a footprint are open as in the page: closed courtyards (the inner rings of the data) and the
    through-passages (проезды) whose openings a model cuts, both from src/buildings/passage-holes.mjs — the very list the
    page's buildingAt uses, so online a bullet, a grenade and a bot pass a courtyard or a passage as in the training game. */
@@ -17,16 +19,20 @@ import { CANOPY_SKIP, bboxOf, canopyPlate, floorLevel, footprints, hallWalls, pi
 import { CAGE_W, LANDING, buildingRecords, houseOpen, housePlans, houseWalls, yardObstacles } from '../src/buildings/houses.mjs';
 import { darbaOf } from '../src/buildings/darba-houses.mjs';
 import { SegGrid } from '../src/core/seg-grid.mjs';
+import { FORT_CIRCLE } from '../src/fortress/fort-circle.mjs';
+import { dropsOf, fortPrep, fortWalk, fortWallPieces, gateStops, gateWays, gatesOf, inFort, inGateBlock, wallStop } from '../src/fortress/works.mjs';
+import { ROAD_W } from '../src/world/road-widths.mjs';
 import { GUARD_RAILS, RAIL_RADIUS, guardRailPosts } from '../src/world/guard-rails.mjs';
 import { OC_RAIL, PARK_WALL, parkWalls } from '../src/world/landmark-fences.mjs';
 import { detailAt, detailTiles, terrainDetail, terrainHeights } from '../src/world/terrain-code.mjs';
 import { waterAtRaster, waterRaster } from '../src/world/water-mask.mjs';
 import { bedDepth, shoreDist, shoreGrid } from '../src/world/water-depth.mjs';
 import { karkluPatch } from '../src/world/karklu-profile.mjs';
-import { initCut, latgalesPatch } from '../src/world/latgales-profile.mjs';
+import { latgalesPatch } from '../src/world/latgales-profile.mjs';
+import { detailKeep, levelGround } from '../src/world/terrain-level.mjs';
 import { northPatch } from '../src/world/vidzemes-north.mjs';
 import { vidzemesPatch } from '../src/world/vidzemes-profile.mjs';
-import { archPatchOffset as patchOffset, archTraceGround, makeRigasArchPatch } from '../src/world/rigas-arch-profile.mjs';
+import { RA, archPatchOffset as patchOffset, archTraceGround, makeRigasArchPatch } from '../src/world/rigas-arch-profile.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
@@ -45,6 +51,39 @@ export function loadBuildingPlans() {
   return { C, Y: YD, FN, obstacles, halls, homes, other: fp.other };
 }
 
+/* The hedges round the cannon fountain in the fortress garden (the altar of the siege) and the fence of the garden leave
+   gaps of 2–3 m, too narrow for the 4 m cells of the bots' routes: without these ways no attacker found one to the altar.
+   Each runs from the fountain (its bearing, degrees from +x towards +z) through the gaps of all the rings */
+const GARDEN = [-2815.6, -442.5];
+const GARDEN_WAYS = [298, 30.5, 121.5, 209.5].flatMap(deg => { const nx = Math.cos(deg * Math.PI / 180), nz = Math.sin(deg * Math.PI / 180); return [28, 36, 44, 52, 58].map(r => ({ x: GARDEN[0] + nx * r, z: GARDEN[1] + nz * r, nx, nz, w: 2 })); });
+
+/* The earthworks of the fortress as the page builds them (src/fortress/works.mjs) on its levelled site (site: the ground
+   without them). ground: both together. A point takes ~7 µs to work out and a bullet or a look asks for one every 0.2 m,
+   so the nodes of a 1 m lattice are kept once asked for and the height is taken between them; by a wall, where they
+   differ, the quarters of the metre are kept. stops: the walls a body goes round; ways: the passages of the gates (navDoors of
+   the bots); solid: earth and masonry of a gate beside its passage */
+function fortressGround(FT, C, site) {
+  if (!FT || !FT.rings) return { ground: site, stops: [], ways: [], solid: () => false };
+  const gates = gatesOf(FT), rings = [], roads = [];
+  for (const rec of C.b) { const r = rec[7] && rec[7].length >= 6 && dec(rec[7]); if (r && inFort(r[0], r[1], 200) && !dropsOf(gates, r, bboxOf(r))) rings.push(r); }
+  for (const l of C.l) if (l[0] <= 4) { const pts = dec(l[2]); if (inFort(pts[0], pts[1], 1500)) roads.push({ pts, w: ROAD_W[l[0]] }); }
+  fortPrep(FT, rings, roads, gates);
+  const R = FORT_CIRCLE.R + 31, X0 = FORT_CIRCLE.cx - R, Z0 = FORT_CIRCLE.cz - R, N = 2 * R + 2, H = new Float32Array(N * N).fill(NaN), steep = new Map();
+  const exact = (x, z) => site(x, z) + fortWalk(x, z), node = (i, j) => H[j * N + i] = exact(X0 + i, Z0 + j);
+  function ground(x, z) {
+    if (!inFort(x, z, 30)) return site(x, z);
+    const gx = x - X0, gz = z - Z0, i = Math.floor(gx), j = Math.floor(gz), k = j * N + i; let a = H[k], b = H[k + 1], c = H[k + N], d = H[k + N + 1];
+    if (a !== a) a = node(i, j); if (b !== b) b = node(i + 1, j); if (c !== c) c = node(i, j + 1); if (d !== d) d = node(i + 1, j + 1);
+    const fx = gx - i, fz = gz - j;
+    if (Math.max(a, b, c, d) - Math.min(a, b, c, d) > 0.9) {
+      let t = steep.get(k); if (!t) steep.set(k, t = new Float32Array(16).fill(NaN));
+      const u = Math.floor(fx * 4), v = Math.floor(fz * 4), q = v * 4 + u; return t[q] === t[q] ? t[q] : t[q] = exact(X0 + i + (u + 0.5) / 4, Z0 + j + (v + 0.5) / 4);
+    }
+    return (a + (b - a) * fx) * (1 - fz) + (c + (d - c) * fx) * fz;
+  }
+  return { ground, stops: [...fortWallPieces().filter(w => w.stop).map(wallStop), ...gateStops()], ways: gateWays(), solid: inGateBlock };
+}
+
 export function loadWorld() {
   const t0 = Date.now(), { C, Y: YD, FN, obstacles, halls, homes } = loadBuildingPlans();
   const B = [], byId = [], grid = new Map(); let nHoles = 0;
@@ -57,7 +96,10 @@ export function loadWorld() {
   }
   const ts = read('terrain.js'), head = JSON.parse(ts.match(/window\.TERRAIN\s*=\s*(\{.*?\});/)[1]), str = k => { const m = ts.match(new RegExp(`window\\.TERRAIN\\.${k}\\s*=\\s*'([^']*)'`)); return m ? m[1] : null; };
   const T = { ...head, h: str('h'), dm: str('dm'), dh: str('dh') }, q = terrainHeights(T);   // the text of src/world/terrain-code.mjs, as the page reads it
-  const det = terrainDetail(T), D = det ? detailTiles(T, det) : null;   // the 1 m detail of the lidar (the page drops it where it levels the ground)
+  // the ground the page levels before it builds on it (the railways, the dams, the fortress, the speedway, the cutting of
+  // Latgales iela): the same steps on the same grid, and the 1 m detail of the lidar left out there (terrain-level.mjs)
+  const keep = new Float32Array(q.length).fill(1); for (const _ of levelGround(T, q, keep, C, dec));
+  const det = terrainDetail(T), D = det ? detailTiles(T, det, detailKeep(T, keep)) : null;
   const raw = (x, z) => {
     let gx = (x - head.x0) / head.step, gz = (z - head.z0) / head.step; gx = Math.max(0, Math.min(head.nx - 1.001, gx)); gz = Math.max(0, Math.min(head.nz - 1.001, gz));
     const i = Math.floor(gx), j = Math.floor(gz), fx = gx - i, fz = gz - j, k = j * head.nx + i, a = q[k], b = q[k + 1], c = q[k + head.nx], d = q[k + head.nx + 1];
@@ -65,17 +107,18 @@ export function loadWorld() {
   };
   const ref = raw(-1487, 1263), baseGround = D ? (x, z) => raw(x, z) + detailAt(D, x, z) - ref : (x, z) => raw(x, z) - ref;
   const arch = makeRigasArchPatch(baseGround), vidzemes = vidzemesPatch(baseGround), karklu = karkluPatch(baseGround);
-  initCut(C, dec, raw, ref);
   const north = northPatch(baseGround), latgales = latgalesPatch(baseGround, ref);
-  const ground = (x, z) => baseGround(x, z) + patchOffset(arch, x, z) + patchOffset(vidzemes, x, z)
+  const site = (x, z) => baseGround(x, z) + patchOffset(arch, x, z) + patchOffset(vidzemes, x, z)
     + patchOffset(karklu, x, z) + patchOffset(north, x, z) + patchOffset(latgales, x, z);
+  const works = fortressGround(glob('fortress.js', 'FORTRESS'), C, site), ground = works.ground;   // site: without the earthworks of the fortress
   // the water: the polygons of the page (areas of class 0) in the page's own raster (src/world/water-mask.mjs). The lidar
   // grid lies flat on the water's surface, so the ground there is the surface a grenade plunges through (physics.mjs)
   const wpolys = C.a.filter(a => a[0] === 0).map(a => { const rings = a.slice(1).map(dec), r = rings[0]; let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (let i = 0; i < r.length; i += 2) { x0 = Math.min(x0, r[i]); x1 = Math.max(x1, r[i]); z0 = Math.min(z0, r[i + 1]); z1 = Math.max(z1, r[i + 1]); } return { rings, bb: [x0, z0, x1, z1] }; });
   const wmask = waterRaster(wpolys, C.hx, C.hy), waterAt = (x, z) => waterAtRaster(wmask, wpolys, x, z), water = (x, z) => waterAt(x, z) ? ground(x, z) : null;
   // a point inside the outline but in a hole (a courtyard, a passage) is open, as in the page's buildingAt (src/world/data.js)
   // a hollow warehouse (src/buildings/warehouses.mjs): its room, gates and crates answer by whAt, as in the page
-  function buildingAt(x, z, y = null) { const l = grid.get(cell(x, z)); if (!l) return null; for (const b of l) { const bb = b.bb; if (x >= bb[0] && x <= bb[2] && z >= bb[1] && z <= bb[3] && !(b.base > 0 && (y == null || y < b.y0)) && pip(x, z, b.ring) && !(b.holes && b.holes.some(h => pip(x, z, h)))) { if (!b.wh) return b; const w = whAt(b, x, z, y); if (w) return w; } } return null; }
+  let lastCell = -1, lastList;   // a look or a bullet asks step by step along its line: mostly the same cell again
+  function buildingAt(x, z, y = null) { const c = cell(x, z); if (c !== lastCell) { lastCell = c; lastList = grid.get(c); } const l = lastList; if (!l) return null; for (const b of l) { const bb = b.bb; if (x >= bb[0] && x <= bb[2] && z >= bb[1] && z <= bb[3] && !(b.base > 0 && (y == null || y < b.y0)) && pip(x, z, b.ring) && !(b.holes && b.holes.some(h => pip(x, z, h)))) { if (!b.wh) return b; const w = whAt(b, x, z, y); if (w) return w; } } return null; }
   // the halls: their floor a little over the ground in the middle (the page levels it at the highest ground inside), the
   // walls a margin for the bots (walkable), the openings the bots' routes go through (navDoors), and the walls a straight
   // line of a route must not cross (wallCross: the walls are thinner than the samples of a line)
@@ -103,10 +146,19 @@ export function loadWorld() {
     for (const d of p.doors) navDoors.push({ x: d.x - d.nx * 0.2, z: d.z - d.nz * 0.2, nx: d.nx, nz: d.nz, w: d.w });
     const bb = b.bb; for (let i = Math.floor(bb[0] / 60); i <= Math.floor(bb[2] / 60); i++) for (let j = Math.floor(bb[1] / 60); j <= Math.floor(bb[3] / 60); j++) { const k = (i + 2000) * 4096 + j + 2000; let l = hallGrid.get(k); if (!l) hallGrid.set(k, l = []); l.push(b); }
   }
+  // the walls of the fortress and its gates, for the bots (walkable, wallCross); the passages of the gates among the openings
+  const fortStops = new SegGrid(20); for (const w of works.stops) fortStops.add(w[0], w[1], w[2], w[3], w[4], 0);
+  navDoors.push(...works.ways, ...GARDEN_WAYS);
+  const wallBy = (x, z, r) => { let hit = false; if (inFort(x, z, r)) fortStops.near(x, z, r, () => { hit = true; }); return hit; };   // a wall of the fortress within r: a cell of a route is no way through it
   const segX = (ax, az, bx, bz, cx, cz, dx, dz) => { const d1x = bx - ax, d1z = bz - az, d2x = dx - cx, d2z = dz - cz, den = d1x * d2z - d1z * d2x; if (Math.abs(den) < 1e-12) return false; const t = ((cx - ax) * d2z - (cz - az) * d2x) / den, u = ((cx - ax) * d1z - (cz - az) * d1x) / den; return t >= 0 && t <= 1 && u >= 0 && u <= 1; };
   function wallCross(x0, z0, x1, z1) {
     if (!plans.size) return false;
     const seen = new Set(), L = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.ceil(L / 30));
+    if (inFort((x0 + x1) / 2, (z0 + z1) / 2, L / 2)) {
+      const S = fortStops.s, m = Math.max(1, Math.ceil(L / 12)); let hit = false;
+      for (let k = 0; k < m && !hit; k++) { const t = (k + 0.5) / m; fortStops.near(x0 + (x1 - x0) * t, z0 + (z1 - z0) * t, L / m / 2, i => { hit ||= segX(x0, z0, x1, z1, S[6 * i], S[6 * i + 1], S[6 * i + 2], S[6 * i + 3]); }); }
+      if (hit) return true;
+    }
     for (let k = 0; k <= n; k++) { const x = x0 + (x1 - x0) * k / n, z = z0 + (z1 - z0) * k / n;
       for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) for (const b of hallGrid.get((Math.floor(x / 60) + di + 2000) * 4096 + Math.floor(z / 60) + dj + 2000) || []) {
         if (seen.has(b)) continue; seen.add(b); const bb = b.bb;
@@ -176,7 +228,20 @@ export function loadWorld() {
   // the fences the shots and the looks cross (src/world/fence-shots.mjs): the same the page draws, over the same ground
   const PK = glob('parks.js', 'PARKS'), traceGround = (x, z, y) => archTraceGround(x, z, y, ground(x, z));
   const fenceIdx = fenceIndex({ FENCES: FN, YARDS: YD, PARKS: PK, lines: C.l, dec }, traceGround);
-  const phys = makePhysics(buildingAt, traceGround, water, fenceIdx);
+  // the highest ground of a square of 4 m, for the looks of the bots (physics.mjs top); under the arch of Rigas iela the
+  // ground depends on the height of the asker, so there is none
+  const tops = new Map(); let topKey = -1, topY = 0;
+  function groundTop(x, z) {
+    const i = Math.floor(x / 4), j = Math.floor(z / 4), k = (i + 4096) * 8192 + j + 4096; if (k === topKey) return topY;
+    let y = tops.get(k);
+    if (y === undefined) {
+      y = Math.abs(x - RA.x) < 28 && Math.abs(z - RA.z) < 28 ? Infinity : -Infinity;
+      for (let a = 0; a <= 4; a++) for (let b = 0; b <= 4; b++) y = Math.max(y, ground(4 * i + a, 4 * j + b) + 0.1);
+      tops.set(k, y);
+    }
+    topKey = k; return topY = y;
+  }
+  const phys = makePhysics(buildingAt, traceGround, water, fenceIdx, groundTop);
   // the greenery the bots look through (foliage.mjs) and the fire ladders they climb (ladders.js, tools/ladders.js)
   const foliage = foliageFromData(C, glob('lidar-trees.js', 'LIDAR_TREES'), PK, ground, YD);
   const { fences, yard, yards } = obstacles;
@@ -204,10 +269,14 @@ export function loadWorld() {
   const PL = glob('poles.js', 'POLES') || [];
   for (let k = 0; k + 2 < PL.length; k += 3) { yard.add(PL[k], PL[k + 1], PL[k], PL[k + 1], PL[k + 2], 0); poles++; }
   function walkable(x, z) {
-    if (!phys.walkable(x, z)) return false;
+    // The levelled site of the fortress lifts the river beside it over the -2 m that tells water elsewhere, and its dry
+    // moats lie under them: there the map of the water says what is water
+    if (inFort(x, z, 260)) { if (buildingAt(x, z) || waterAt(x, z) || site(x, z) <= -2) return false; }
+    else if (!phys.walkable(x, z)) return false;
     let free = true;
     fences.near(x, z, 0.55, () => { free = false; });
     if (free) hallSegs.near(x, z, 0.35, () => { free = false; });   // the walls of a hall: as wide a berth as the bot's body
+    if (free && inFort(x, z)) { fortStops.near(x, z, 0.8, (i, d) => { if (d < fortStops.s[i * 6 + 4] + 0.4) free = false; }); if (free && works.solid(x, z)) free = false; }
     if (free) yard.near(x, z, 2, (i, d) => { if (d < yard.s[i * 6 + 4] + 0.45) free = false; });
     return free;
   }
@@ -217,12 +286,9 @@ export function loadWorld() {
   function lootRooms() {
     if (rooms) return rooms;
     const upstairs = [], warehouses = [];
-    // The page levels the fortress (terrainInit, including the 200 m transition). Avoid buildings there that
-    // the raw lidar stands on top of a rampart or in a moat.
-    const lootLevel = (x, z, floor) => Math.hypot(x + 2790, z + 390) >= 820 || Math.abs(floor) <= 1;
     for (const { L, bld } of stairPosts()) {
       const { x, z } = L.spot, y = L.yr;
-      if (lootLevel(x, z, bld.wh.floor) && !waterAt(x, z) && buildingAt(x, z, y - 0.05)?.slab) upstairs.push({ x, z, y, rise: y - bld.wh.floor });
+      if (!waterAt(x, z) && buildingAt(x, z, y - 0.05)?.slab) upstairs.push({ x, z, y, rise: y - bld.wh.floor });
     }
     for (const p of halls.values()) {
       // The page raises the entire floor to the high side. Skip a steep hall if the item would be buried.
@@ -235,7 +301,7 @@ export function loadWorld() {
           if (!ringPip(x, z, p.inner) || !walkable(x, z) || waterAt(x, z)) break;
           if (r < 3) continue;
           const y = floorAt(x, z);
-          if (lootLevel(x, z, y) && Math.abs(high - y) < 0.9 && !buildingAt(x, z, y + 1.7)) spot = { x, z, y };
+          if (Math.abs(high - y) < 0.9 && !buildingAt(x, z, y + 1.7)) spot = { x, z, y };
         }
         if (spot) { warehouses.push(spot); break; }
       }
@@ -247,5 +313,5 @@ export function loadWorld() {
   console.log(`world: ${B.length} buildings (${nHoles} courtyards and passages open, ${halls.size} hollow warehouses, ${homes.size} hollow homes), ${wpolys.length} waters, ${q.length} ground points${D ? ` and ${D.n} tiles of 1 m detail` : ''}, ${foliage.count} crowns, ${foliage.hedges} hedges, ${fenceIdx.lines} fence lines and ${fenceIdx.piers} piers, ${foliage.areas} green areas, ${ladders.length} ladders, ${yards} yard things, ${trunks} trunks, ${poles} poles, ${Date.now() - t0} ms`);
   // open water a bot may swim (bots.mjs): not a house, not a hall's wall
   const swimmable = (x, z) => waterAt(x, z) && !buildingAt(x, z);
-  return { ...phys, fences: fenceIdx, trunkPath: trunkIndex(TK, ground), walkable, swimmable, wallCross, navDoors, stairPosts, lootRooms, halls: plans.size, ground, floorAt, roofOver, buildingAt, water, waterAt, waterDepth, foliage, ladders, count: B.length };
+  return { ...phys, fences: fenceIdx, trunkPath: trunkIndex(TK, ground), walkable, swimmable, wallCross, wallBy, navDoors, stairPosts, lootRooms, halls: plans.size, ground, floorAt, roofOver, buildingAt, water, waterAt, waterDepth, foliage, ladders, count: B.length };
 }

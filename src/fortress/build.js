@@ -6,7 +6,7 @@ import { fortReduits } from './reduits.js';
 import { fortGateModels } from './gates.js';
 import { fortDitches, fortField, fortFine, fortWalls } from './ground.js';
 import { fortAtlas, fortBrickTex, fortTex } from './textures.js';
-import { FS, fortGridH, fortPrep } from './ground-height.js';
+import { FS, fortGridH, fortReady } from './ground-height.js';
 import { FORT, fortIn } from './index.js';
 import { LMM, lmStd } from '../landmarks/index.js';
 import { LMB } from '../landmarks/core.js';
@@ -19,7 +19,7 @@ import { hb, pip } from '../core/util.js';
 
 async function buildFortress() {
   if (!FORT.ok) return;
-  fortPrep(); await rest();
+  fortReady(); await rest();
   const bt = fortBrickTex(), [dt, ct] = fortAtlas(), TX4 = []; for (let k = 0; k < 7; k++) { await rest(); TX4.push(fortTex(k)); }
   const M = {
     rub: lmStd({ vertexColors: true, map: TX4[0], roughness: 0.95, metalness: 0 }, 'ft-rub'), gra: lmStd({ vertexColors: true, map: TX4[1], roughness: 0.8, metalness: 0 }, 'ft-gra'),

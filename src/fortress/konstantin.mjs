@@ -1,4 +1,4 @@
-import { lmL } from '../landmarks/core.js';
+import { lmL } from '../landmarks/frame.mjs';
 
 /* ---------- the Konstantin gate: what is left of it ----------
    The gate block over the passage was pulled down (the fortress map of visitdaugavpils.lv: "Konstantīna vārti
@@ -39,6 +39,12 @@ function konWing(P, u, s) {
     if (!best || dd < best.dd) best = { dd, side: du * (s - w[i][1]) - ds * (u - w[i][0]) >= 0 ? 1 : -1, t: (at + l * q) / L, wu: pu, ws: ps, end: i === n - 2 && q >= 1 };
   }
   return { d: best.dd * best.side, t: best.t, wu: best.wu, ws: best.ws, end: best.end };
+}
+// the line of a wing in steps of 0.6 m at most
+function konWingPts(P) {
+  const w = P.wing, out = [];
+  for (let i = 0; i < w.length - 1; i++) { const [ua, sa] = w[i], [ub, sb] = w[i + 1], m = Math.max(1, Math.ceil(Math.hypot(ub - ua, sb - sa) / 0.6)); for (let k = 0; k < m; k++) out.push([ua + (ub - ua) * k / m, sa + (sb - sa) * k / m]); }
+  out.push(w[w.length - 1]); return out;
 }
 // the earth behind a side wall: just under its top along it, rising to the crest of the rampart further back
 const konE = (P, s) => KON.earth + (KON.crest - KON.earth) * ksm((s - P.back - 1) / 6);
@@ -86,4 +92,4 @@ function konPoint(x, z, o, h0, w0) {
   return [hh, ww];
 }
 
-export { KF, KON, konCore, konIn, konOm, konPoint, konUV, konWing, konWingTop, konZone, konZoneUV };
+export { KF, KON, konCore, konIn, konOm, konPoint, konUV, konWing, konWingPts, konWingTop, konZone, konZoneUV };
