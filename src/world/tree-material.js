@@ -3,6 +3,7 @@ import { std } from '../render/materials.js';
 import { loadInto, mkCanvas } from '../render/textures.js';
 import { U, renderer, terrUniforms } from '../render/renderer.js';
 import { LITE } from '../render/device.js';
+import { THICK } from './tree-models.js';
 
 /* ---------- the materials of the trees ----------
    The models (src/world/tree-models.js) near the eye, matTree with its matTreeDepth for the shadow maps; their pictures
@@ -32,31 +33,31 @@ vec3 treeBend(vec3 p, float w, vec2 c) {
 }
 float treeGone(float n, vec2 c) { return n > 0.001 && fract(n * 7.31 + dot(c, vec2(1.9, 2.7)) + 5.0) < 0.11 ? 1.0 : 0.0; }
 `;
-// the turn of a tree from its matrix, its bend: at <begin_vertex>, so that its shadow coordinates go with it
+/* The turn of a tree and its scales across (tSc) and up (tSy) from its matrix, its bend: at <begin_vertex>, so that its
+   shadow coordinates go with it. A model is stretched to the measured height and width of a tree; its wood is as thick as
+   the mean of the two makes it (the crowns the lidar found wide have no wider trunks; TRUNK_R of src/game/solids.js goes by
+   the same rule), and its sprays are as large as the crown as a whole is, or a wide one would be bare. */
 const TREE_BEGIN = `#include <begin_vertex>
   #ifdef USE_INSTANCING
-    vec2 tTurn = normalize(instanceMatrix[0].xz);
+    vec2 tTurn = normalize(instanceMatrix[0].xz); float tSc = length(instanceMatrix[0].xyz), tSy = length(instanceMatrix[1].xyz);
   #else
-    vec2 tTurn = vec2(1.0, 0.0);
+    vec2 tTurn = vec2(1.0, 0.0); float tSc = 1.0, tSy = 1.0;
   #endif
-  float tGone = treeGone(aBend.y, tTurn);
-  transformed = tGone > 0.5 ? vec3(0.0, 1.0, 0.0) : treeBend(transformed, aBend.x, tTurn);`;
+  float tGone = treeGone(aBend.y, tTurn), tLeaf = clamp(pow(tSc * tSc * tSy, 0.3333), 0.8 * tSy, 1.6 * tSy);
+  transformed = (tGone > 0.5 ? vec3(0.0, 1.0, 0.0) : treeBend(transformed, aBend.x, tTurn)) - normal * (aBend.w * ${THICK.toFixed(2)} * (1.0 - sqrt(tSy / tSc)));`;
 // replaces <project_vertex>: wind sway (slow: a period of 7-14 s for the trunk, 7 s for the leaf cards), then the card corner is pushed out in view space
 const TREE_VERT = `
   vec4 mvPosition = vec4(transformed, 1.0);
   #ifdef USE_INSTANCING
     mvPosition = instanceMatrix * mvPosition;
-    float tScale = length(instanceMatrix[1].xyz);
-  #else
-    float tScale = 1.0;
   #endif
   vec4 tWorld = modelMatrix * mvPosition; mvPosition.y += terrainH(tWorld.xz);
-  mvPosition.xz += vec2(0.8, 0.45) * ((sin(uTime * 0.45 + tWorld.x * 0.05 + tWorld.z * 0.07) + 0.5 * sin(uTime * 0.9 + tWorld.x * 0.13)) * max(transformed.y - 1.2, 0.0) * 0.006 * tScale);
+  mvPosition.xz += vec2(0.8, 0.45) * ((sin(uTime * 0.45 + tWorld.x * 0.05 + tWorld.z * 0.07) + 0.5 * sin(uTime * 0.9 + tWorld.x * 0.13)) * max(transformed.y - 1.2, 0.0) * 0.006 * tSy);
   mvPosition = modelViewMatrix * mvPosition;
   vCard = vec3(0.5, 0.5, 0.0); vBark = aCard.w > 0.5 ? vec3(0.0) : aCard.xyz;
   if (aCard.w > 0.5) {
     float tA = aCard.z + sin(uTime * 0.9 + aCard.z * 40.0 + tWorld.x * 0.3 + tWorld.z * 0.3) * 0.04;
-    vec2 tC = aCard.xy * tScale * (1.0 - tGone);
+    vec2 tC = aCard.xy * tLeaf * (1.0 - tGone);
     vec2 tO = vec2(tC.x * cos(tA) - tC.y * sin(tA), tC.x * sin(tA) + tC.y * cos(tA));
     mvPosition.xy += tO;
     vCard = vec3(sign(aCard.xy) * 0.5 + 0.5, aCard.w);
@@ -152,7 +153,8 @@ function bakeImpostors(geos, leaf) {
       ${BEND_GLSL}
       void main() { float gone = treeGone(aBend.y, uTurn); vec4 mv = modelViewMatrix * vec4(gone > 0.5 ? vec3(0.0, 1.0, 0.0) : treeBend(position, aBend.x, uTurn), 1.0); vCard = vec3(0.5, 0.5, 0.0);
         if (aCard.w > 0.5) { float a = aCard.z; vec2 k = aCard.xy * (1.0 - gone); mv.xy += vec2(k.x * cos(a) - k.y * sin(a), k.x * sin(a) + k.y * cos(a)); vCard = vec3(sign(aCard.xy) * 0.5 + 0.5, aCard.w); }
-        vCol = color; gl_Position = projectionMatrix * mv; }`,
+        vCol = color * (aCard.w > 0.5 || aCard.z < 0.5 ? 1.0 : aCard.z < 1.5 ? 0.91 : aCard.z < 2.5 ? 0.755 : 0.715);   // the mean of its bark's photograph
+        gl_Position = projectionMatrix * mv; }`,
     fragmentShader: 'uniform sampler2D uLeaf; varying vec3 vCard; varying vec3 vCol;\n' + LEAF_GLSL + 'void main() { vec4 lt = leafTex(vCard); vec3 c = vCol; if (vCard.z > 0.5) { if (lt.a < 0.4) discard; c *= lt.rgb; } gl_FragColor = vec4(c, 1.0); }'
   });
   const sc = new THREE.Scene(), old = new THREE.Color(), oldA = renderer.getClearAlpha(); renderer.getClearColor(old);
@@ -181,7 +183,8 @@ function farMaterial(imp, hi) {
     s.vertexShader = 'attribute float aQ; attribute float aType; uniform vec2 uCap[4]; uniform vec3 uTreeEye; uniform vec3 uTreeLod; varying vec3 vImp; varying float vFade;\n' + s.vertexShader.replace('#include <project_vertex>', `
       vec3 iC = (modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xyz; iC.y += terrainH(iC.xz); float iW = instanceMatrix[0].x, iH = instanceMatrix[1].y;
       vFade = smoothstep(${IN[2].toFixed(2)}, 1.0, length(vec3(iC.xz - uTreeEye.xy, uTreeEye.z)) / uTreeLod.z); if (vFade == 0.0) { iW = 0.0; iH = 0.0; }
-      vec3 iTo = cameraPosition - iC; vec2 iR = normalize(vec2(iTo.z, -iTo.x) + vec2(1e-5, 0.0));
+      vec3 iTo = cameraPosition - iC; if (aQ > 0.5 && abs(iTo.y) < 0.1 * length(iTo)) iW = 0.0;   // the cap edge on: a line across the crown
+      vec2 iR = normalize(vec2(iTo.z, -iTo.x) + vec2(1e-5, 0.0));
       vec3 iP, iN; vec2 iCap = uCap[int(mod(aType, 8.0) + 0.5)];
       if (aQ < 0.5) { iP = iC + vec3(iR.x, 0.0, iR.y) * (position.x * iW) + vec3(0.0, position.y * iH, 0.0); iN = vec3(iR.x, 0.0, iR.y) * (position.x * 0.9) + vec3(-iR.y, 0.0, iR.x) * 0.55 + vec3(0.0, position.y * 1.3 - 0.35, 0.0); }
       else { iP = iC + vec3(position.x * iCap.x * iW, iCap.y * iH, position.z * iCap.x * iW); iN = vec3(position.x * 0.35, 1.0, position.z * 0.35); }
@@ -194,7 +197,7 @@ function farMaterial(imp, hi) {
       float ik = floor(vImp.z + 0.5), iv = floor(ik / 8.0), iq = step(3.5, ik - iv * 8.0), it = ik - iv * 8.0 - iq * 4.0;
       vec4 it4 = texture2D(uImp, (vec2(it, iv * 2.0 + iq) + clamp(vImp.xy, 0.01, 0.99)) * vec2(0.25, ${(0.5 / VARIANTS).toFixed(4)}));
       float icut = mix(0.4, 0.14, smoothstep(250.0, 1400.0, length(vViewPosition)));
-      diffuseColor.rgb *= pow(it4.rgb, vec3(2.2));
+      diffuseColor.rgb *= pow(it4.rgb / max(it4.a, 0.02), vec3(2.2));   // a picture's colour fades to black together with its alpha: divided, its edges are not dark
       diffuseColor.a = clamp((it4.a - icut) / max(fwidth(it4.a), 1e-3) + 0.5, 0.0, 1.0);
       diffuseColor.a *= 1.0 - smoothstep(uImpFar - 500.0, uImpFar, length(vViewPosition));   // fade into the haze before the tile stops drawing (updateLod)
       if (diffuseColor.a < uSoft) discard;`).replace('reflectedLight.directSpecular + reflectedLight.indirectSpecular', '(reflectedLight.directSpecular + reflectedLight.indirectSpecular) * 0.12');

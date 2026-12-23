@@ -75,6 +75,7 @@ plate *= 0.88 + 0.24 * tile_noise(128, 23)
 crack = np.clip(1 - (F2 - F1) / 0.009, 0, 1) ** 0.9   # thin dark gaps
 img = plate * (1 - crack * 0.74) + 0.15 * crack
 Image.fromarray((grey_rgb(img) * 255).astype(np.uint8)).save('textures/bark_spruce.webp', quality=88)
+
 # --- broadleaf: interlacing vertical ridges and furrows ---
 def wrap_noise(period, seed, w=None):
     """Like tile_noise, but tileable: the grid is resized three times over and the middle cut out."""
@@ -83,19 +84,39 @@ def wrap_noise(period, seed, w=None):
     big = Image.fromarray((np.tile(g, (3, 3)) * 255).astype(np.uint8)).resize((S * 3, S * 3), Image.BICUBIC)
     return np.asarray(big, dtype=np.float32)[S:2 * S, S:2 * S] / 255
 
-tile_noise = wrap_noise                                # the warp of the cells tileable too
-F1, F2, ID = voronoi(10, 3, 31, warp=0.06, ax=4.0)
-tone = np.random.default_rng(32).random(10 * 3).astype(np.float32)
-ridge = 0.64 + 0.24 * tone[ID]
-ridge *= 0.82 + 0.30 * wrap_noise(24, 33, w=110)      # fibre along the trunk
-ridge *= 0.90 + 0.18 * wrap_noise(20, 34)
-edge = F2 - F1
-ridge *= 0.80 + 0.20 * np.clip(edge / 0.25, 0, 1)    # each ridge rounded: darker towards its flanks
-ys = np.arange(S)[:, None] / S
-check = np.clip(1 - abs(np.sin(ys * 2 * np.pi * 18 + wrap_noise(8, 35) * 9)) / 0.10, 0, 1) * (wrap_noise(32, 36) > 0.62)
-ridge *= 1 - 0.22 * check                             # a few short cross-checks breaking the ridges
-width = 0.07 + 0.07 * wrap_noise(12, 37)              # furrows wider and narrower along their length
-furrow = np.clip(1 - edge / width, 0, 1) ** 1.4       # softer than the pine's: rounded ridges, not plates
-img = ridge * (1 - furrow * 0.78) + 0.10 * furrow
+def ridges(n, length, width, rough, seed):
+    """n columns of long spindles run up the trunk, the end of each between the ends of its neighbours: their height 0…1
+    (0 between them) and a tone of its own for each. length and width: from, to, in pixels and in shares of a column."""
+    r = np.random.default_rng(seed)
+    H, T = np.zeros((S, S), np.float32), np.full((S, S), 0.5, np.float32)
+    xs, pitch = np.arange(S, dtype=np.float32), S / n
+    edge = (wrap_noise(40, seed + 1) - 0.5) * rough + (wrap_noise(110, seed + 2, w=90) - 0.5) * rough * 0.9
+    sway = (wrap_noise(4, seed + 3, w=5) - 0.5) * pitch * 1.1
+    for k in range(n):
+        y, side = r.random() * S, 1
+        end = y + S
+        while y < end - length[0] * 0.5:
+            l = min(r.uniform(*length), end - y)
+            y0, y1, w0, side = y - 0.25 * l, y + 1.25 * l, pitch * r.uniform(*width), -side
+            c0, lean, tone = (k + 0.5) * pitch + side * pitch * r.uniform(0.12, 0.34), r.uniform(-0.35, 0.35) * pitch, r.random()
+            y += l
+            for yy in range(int(y0), int(y1) + 1):
+                t = (yy - y0) / (y1 - y0)
+                w = w0 * max(0.0, 1 - abs(2 * t - 1) ** 2.6) ** 0.8
+                if w < 0.6:
+                    continue
+                j = yy % S
+                d = (xs - c0 - lean * (t - 0.5) - sway[j] + S * 1.5) % S - S * 0.5
+                h = np.clip((1 - np.abs(d + edge[j]) / w) * 1.5, 0, 1) * (0.72 + 0.28 * min(1, (1 - abs(2 * t - 1)) * 4))
+                m = h > H[j]
+                H[j][m], T[j][m] = h[m], tone
+    return H, T
+
+H, T = ridges(22, (80, 220), (0.45, 0.66), 5, 60)
+H = np.maximum(H, 0.16 + 0.22 * wrap_noise(9, 62, w=64))   # the floor of the furrows
+check = np.clip(1 - np.abs(wrap_noise(60, 28, w=16) - 0.5) / 0.03, 0, 1) * (wrap_noise(14, 29, w=20) > 0.58)
+img = (0.06 + 0.68 * H ** 0.8) * (0.86 + 0.22 * T)
+img *= (0.80 + 0.34 * wrap_noise(24, 8, w=170)) * (0.88 + 0.20 * wrap_noise(90, 18, w=256))   # fibre along the trunk
+img *= (0.90 + 0.20 * wrap_noise(7, 42, w=9)) * (1 - 0.35 * check * H) * 1.18                  # blotches; a few fine cross-checks
 Image.fromarray((grey_rgb(img) * 255).astype(np.uint8)).save('textures/bark_broad.webp', quality=88)
 print('wrote textures/bark_pine.webp, textures/bark_spruce.webp, textures/bark_broad.webp')
