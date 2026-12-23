@@ -66,22 +66,27 @@ function addMoverInstances(src, cap, r) {
   proxies.push({ src, p, r });
 }
 const worldDepth = new Map();
-function prep(o) {
-  o.traverse(m => {
-    if (!m.isMesh || m.userData.shPrep === m.material) return;
+// every frame, of what is shown now: the bones of the players (src/game/bones.js) and the guns not in hand are passed by
+function prep(m) {
+  if (m.isMesh && m.userData.shPrep !== m.material) {
     m.userData.shPrep = m.material; const mat = Array.isArray(m.material) ? m.material[0] : m.material;
     m.castShadow = !mat.transparent && !m.userData.noCast;   // noCast: inside the outline of another piece (the seats of a car, src/game/vehicles.js)
     if (mat.userData.noTerr) { let d = worldDepth.get(mat); if (!d) { d = new THREE.MeshDepthMaterial(); d.userData.noTerr = true; worldDepth.set(mat, d); } m.customDepthMaterial = d; }
-  });
+  }
+  for (const c of m.children) if (c.visible) prep(c);
 }
-// the movers within `far` of (cx, cz) into ROOT and MP; the far ones and the hidden ones stay out
+// the movers within `far` of (cx, cz) into ROOT and MP; the far ones and the hidden ones stay out. Those with a lighter
+// model for their shadow (userData.asShade: the players, src/game/avatar.js) stand in it until undress()
+const SHADE = [];
+function undress() { for (const o of SHADE) o.userData.asShade(false); SHADE.length = 0; }
 function gather(cx, cz, far) {
-  MP.length = 0; ROOT.children.length = 0;
+  MP.length = 0; ROOT.children.length = 0; undress();
   for (const o of movers) {
     if (!o.parent) { movers.delete(o); continue; }
     if (!o.visible) continue;
     const e = o.matrixWorld.elements, x = e[12], z = e[14];
     if (Math.abs(x - cx) > far || Math.abs(z - cz) > far) continue;
+    if (o.userData.asShade) { o.userData.asShade(true); SHADE.push(o); }
     prep(o); MP.push(x, e[13] + 1, z, o.userData.moverR); ROOT.children.push(o);
   }
   for (const q of proxies) {
@@ -242,7 +247,7 @@ function frameShadows(scene) {
     sl.dyn = hit; sl.fresh = false;
   }
   STAT.slots = used; STAT.moving = FACES.length;
-  if (FACES.length) draw(MOVE, FACES, ROOT);
+  try { if (FACES.length) draw(MOVE, FACES, ROOT); } finally { undress(); }
   renderer.setRenderTarget(prev, face, mip);
 }
 /* three draws the shadows inside renderer.render, before the scene; the maps of this module are drawn there too (only
