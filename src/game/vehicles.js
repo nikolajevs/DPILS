@@ -218,7 +218,7 @@ function carMsg(a) {
   if (localPark) { takeSeat(c); return; }   // retain the parked suspension pose the driver is looking at
   if (d) c.shove = 0;
   // an empty car shoved by another's car (his page moves it, 'shove'): it glides to each place reported, not jumps
-  else if (!c.driver && c.g.visible && !c.shove && Math.hypot(x - c.x, z - c.z) < 5) { c.glide = { x, y, z, yaw, pitch, roll }; return; }
+  else if (!c.driver && c.g.visible && !c.shove && Math.hypot(x - c.x, z - c.z) < 5) { c.glide = { x, y, z, yaw, pitch, roll }; Object.assign(c, { v: 0, vl: 0, r: 0, slip: 0, rearSlip: null }); resetBrakes(c); return; }   // it stands, also when its driver left it rolling
   Object.assign(c, { x, y, z, yaw, pitch, roll, v: 0, vl: 0, r: 0, steer: 0, slip: 0, rearSlip: null, wy: null, loads: null, air: false, settled: false, vy: 0, pitchRate: 0, rollRate: 0, ax: 0, ay: 0, pyaw: yaw, tumble: false, up: null, rollW: 0 }); c.buf.length = 0;
   resetBrakes(c);
   if (c.driver && c.driver === me && CAR.wantIn) takeSeat(c);   // the server put me behind the wheel
