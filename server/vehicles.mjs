@@ -116,6 +116,9 @@ export const newRiders = kind => CAR_SPEC[kind].pass.map(() => 0);
 export const seatTaken = (c, i) => !!(i ? c.riders?.[i - 1] : c.driver);
 export const occupied = c => !!c.driver || !!c.riders?.some(Boolean);
 export function freeSeats(c) { const out = []; for (let i = 0; i <= CAR_SPEC[c.kind].pass.length; i++) if (!seatTaken(c, i)) out.push(i); return out; }
+/* a passenger shoots from his seat (the driver has both hands on the wheel): the faster the car goes, the wider his
+   shots scatter — rad added to the cone of his gun, for the page's crosshair (spreadNow) and the server's rays (ac-aim.mjs) */
+export const rideSpread = v => Math.min(0.012, Math.abs(v) * 0.0005);
 export const SLOW = 6;   // m/s: a car faster than this lets nobody in, and its driver does not leave the wheel
 // the eyes of the one in seat i (0: the driver) on the map: x, y, z
 export function seatOf(c, i = 0) {

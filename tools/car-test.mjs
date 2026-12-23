@@ -646,8 +646,28 @@ for (const kind of CAR_KINDS) {
   ok(car.z === -10 && car.riders.every((id, k) => at(P.find(p => p.id === id), k + 1)), 'the passengers go with the car');
   clock += 50; msg(C[2], { t: 'state', x: 40, y: 1.7, z: 40, yaw: 1, pitch: 0, h: 1.1 });
   ok(at(P[2], car.riders.indexOf(P[2].id) + 1) && P[2].yaw === 1, 'a passenger looks where he wants, but sits where his seat is, whatever place his page tells');
-  const nades = P[2].nades; msg(C[2], { t: 'shoot', w: 0, rays: [[0, 0, -1]] }); msg(C[2], { t: 'throw', dx: 0, dy: 0, dz: -1 });
-  ok(!C[5].all('shot').length && P[2].nades === nades, 'no gun and no grenade in a car');
+  // the guns: the passengers shoot, the driver does not
+  const nades = friend.nades; msg(C[1], { t: 'shoot', w: 0, rays: [[0, 0, -1]] }); msg(C[1], { t: 'throw', dx: 0, dy: 0, dz: -1 });
+  ok(!C[0].all('shot').length && friend.nades === nades, 'no gun and no grenade at the wheel');
+  for (let i = 0; i < 4; i++) { drive(C[1], -12 - 4 * i, 20); C.slice(2).forEach(c => msg(c, { t: 'state', x: 0, y: 1.1, z: 0, yaw: 0, pitch: 0, h: 1.1, w: 0 })); }   // past the spawn protection, at 72 km/h
+  clock += 3000; P.forEach(p => { p.hp = 100; p.protectUntil = 0; });
+  for (let i = 0; i < 2; i++) { drive(C[1], -28, 0); C.slice(2).forEach(c => msg(c, { t: 'state', x: 0, y: 1.1, z: 0, yaw: 0, pitch: 0, h: 1.1, w: 0 })); }
+  const gunner = P.find(p => p.ride && car.riders.indexOf(p.id) === 1), gc = C[P.indexOf(gunner)];   // behind the driver
+  Object.assign(own, { x: 40, z: -28, y: 1.7, eye: 1.7, hp: 100, protectUntil: 0, hist: [] });
+  const [gx, gy, gz] = seatOf(car, 2), to = [own.x - gx, own.y - 0.5 - gy, own.z - gz], tl = Math.hypot(...to), crew = P.filter(p => p.drive || p.ride);
+  msg(gc, { t: 'shoot', w: 0, rays: [to.map(v => v / tl)] }); clock += 200; g.stepBullets();
+  ok(C[0].last('shot')?.id === gunner.id && own.hp < 100, 'a passenger shoots: across the car, out of the far window, and hits', JSON.stringify([C[0].last('shot'), own.hp]));
+  ok(crew.every(p => p.hp === 100), 'the shots out of a car pass by those who sit in it');
+  drive(C[1], -32, 20); msg(gc, { t: 'state', x: 0, y: 1.1, z: 0, yaw: 0, pitch: 0, h: 1.1, w: 0 });
+  drive(C[1], -36, 20); msg(gc, { t: 'state', x: 0, y: 1.1, z: 0, yaw: 0, pitch: 0, h: 1.1, w: 0 });
+  gunner.rtt = 0; msg(gc, { t: 'shoot', w: 0, rays: [[1, 0, 0]] });
+  const left = C[0].last('shot').o[2] - seatOf(car, 2)[2];
+  ok(left > 2 && left < 2.8, 'his shot leaves the place where he saw himself, 120 ms back on the road', f2(left) + ' m behind');
+  const had = gunner.nades; msg(gc, { t: 'throw', dx: 0, dy: 0, dz: -1 });
+  ok(gunner.nades === had - 1 && C[0].last('nade')?.by === gunner.id, 'and throws a grenade');
+  const nade = C[0].last('nade').p[2]; for (let i = 0; i < 12; i++) { clock += 25; g.stepNades(); }
+  ok(nade < seatOf(car, 2)[2] && !C[0].all('nbounce').length, 'which does not bounce off the driver before him');
+  for (let z = -30; z <= -10; z += 5) drive(C[1], z, 20); clock += 6000; P.forEach(p => { p.hp = 100; }); Object.assign(own, { x: 0, y: 1.7, z: -2 });
   msg(C[1], { t: 'seat', s: 3 }); ok(friend.drive === car, 'the driver does not leave the wheel at 72 km/h');
   const [px, , pz] = seatOf(car, car.riders.indexOf(P[2].id) + 1); clock += 100;
   msg(C[2], { t: 'exit', x: px + 1.5, y: 1.7, z: pz + 6 });

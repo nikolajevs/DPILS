@@ -43,12 +43,14 @@ import { carAt, carPath as carOnly } from '../world/car-hit.js';
 import { trunkPath } from './solids.js';
 // a bullet's way to the first car or tree trunk: the server does not know them, the shooter's page tells it (fire, ray[3])
 const carPath = (o, d, len, v, k) => trunkPath(o, d, carOnly(o, d, len, v, k), v, k);
-import { carInit, carHello, carKnock, carMsg, carRiders, carGone, carDent, carSnap, carCorrect, carDied, carClear, carSpawned, carOwned, carUse, carSeat, carView, carDsc, carRescue, carState, carTick, driving, carHidden, carSample } from './vehicles.js';
+import { carInit, carHello, carKnock, carMsg, carRiders, carGone, carDent, carSnap, carCorrect, carDied, carClear, carSpawned, carOwned, carUse, carSeat, carView, carDsc, carRescue, carState, carTick, driving, atWheel, armed, rideAim, rideSpeed, carSeatOf, carSelf, carSample } from './vehicles.js';
+import { seatGroup, seatPose } from './car-crew.js';
 import { transitHit } from '../transit/transit.js';   // the timetable's trams, buses and trains knock the bodies down (transitTick)
 import { setWhere } from './social.js';
 import { glassBlast, onGlass } from './glass.js';
 import { fxSamples, tracerShot, bindTracer, hitTracer, tickFx, clearFx, dmgFloat, ejectShell, onShellBounce, onFencePass, fenceSight, fenceStop, muzzleSmoke } from './impacts.js';
 import { WEAPONS as WSRV, AMMO_BOX, AMMO_NAME, GL, NAPALM, SMOKE, W_BUS, W_CAR, W_DRONE, W_TRAIN, W_TRAM, ammoKey, bulletAt, bulletDrop } from '../../server/combat.mjs';   // the server's own ballistics: the muzzle velocities, the drag and the bullet's fall
+import { rideSpread } from '../../server/vehicles.mjs';
 import { makePhysics } from '../../server/physics.mjs';   // the server's own shot scan: the page predicts the punched walls by the same code
 
 /* ---------- online shooter: deathmatch on the city map ----------
@@ -187,17 +189,17 @@ const aim = (yaw = P.yaw, pitch = P.pitch) => { const cp = Math.cos(pitch); retu
 // how wide the shots scatter now: a little always, more when walking or running, more after each shot of a burst
 const MOVE = () => [SET.keys.forward, SET.keys.back, SET.keys.left, SET.keys.right];
 function spreadNow() {
-  const at = MP.attach[MP.weapon], aimed = MP.zoom > 0.9;
+  const at = MP.attach[MP.weapon], aimed = MP.zoom > 0.9, ride = rideSpeed(), sway = ride == null ? 0 : rideSpread(ride);   // sway: a passenger's aim shaken by the car
   const v = Math.hypot(P.vx, P.vz);   // the real speed: the brake slide still counts as moving (the inertia, player.js MOVE)
-  const moving = MOVE().some(k => keys.has(k)) || v > 0.5, run = keys.has(SET.keys.run) || keys.has('ShiftRight') || v > 7;
+  const moving = ride == null && (MOVE().some(k => keys.has(k)) || v > 0.5), run = keys.has(SET.keys.run) || keys.has('ShiftRight') || v > 7;
   const hip = () => W().cone
     ? W().cone * (P.crouch ? 0.8 : 1) * (at === 'sight' && aimed ? 0.75 : 1) + (moving ? 0.01 : 0) + (P.up > 0.02 ? 0.03 : 0)   // the shotgun's pellets spread in a wide cone
     : ((W().base ?? 0.002) + (moving ? (run ? 0.022 : 0.008) : 0) + MP.burst) * (P.crouch ? 0.5 : 1) * (at === 'sight' && aimed ? 0.35 : 1) + (P.up > 0.02 ? 0.03 : 0);   // crouching steadies the aim, a jump spoils it; the red dot tightens it more
   if (at === 'optic' || (W().scope && !at)) {   // the long zoom (mounted optic or the sniper's own): steady only when scoped and still
-    if (aimed) return 0.0004 + (moving ? 0.03 : 0) + (P.up > 0.02 ? 0.04 : 0);
-    if (W().scope && !at) return 0.04 + (moving ? 0.03 : 0) + (P.up > 0.02 ? 0.04 : 0);
+    if (aimed) return 0.0004 + sway + (moving ? 0.03 : 0) + (P.up > 0.02 ? 0.04 : 0);
+    if (W().scope && !at) return 0.04 + sway + (moving ? 0.03 : 0) + (P.up > 0.02 ? 0.04 : 0);
   }
-  return hip();
+  return hip() + sway;
 }
 
 /* ---------- figures of the other players ---------- */
@@ -617,10 +619,14 @@ function tone(f0, f1, dur, vol, type = 'sine', delay = 0) {
 function ownShot(m) {
   const w = WSRV[m.w];
   m.rays.forEach((r, i) => {
-    const { o } = muzzleAt(m.o, r, r[3] ? MUZZLE : 0);
+    let { o } = muzzleAt(m.o, r, r[3] ? MUZZLE : 0), d = r, len = r[3];
     const kind = r[3] + MUZZLE < w.range - 0.5 ? 'surface' : 'air';
-    const impact = kind === 'surface' && i < 2 ? () => wallHit(o, r, r[3], 45, w.vel, w.drag) : null;
-    bindTracer(r[4], tracerShot(o, r, r[3], m.w, kind, 0xffe9a0, impact));
+    if (rideSpeed() != null && len > 5) {   // a passenger has gone on with the car since the click: the tracer leaves his gun where it is now, for the point the bullet flies to
+      const e = [o[0] + d[0] * len - P.x, o[1] + d[1] * len - P.y, o[2] + d[2] * len - P.z], l = Math.hypot(...e);
+      d = e.map(x => x / l); len = l - MUZZLE; o = [P.x + d[0] * MUZZLE, P.y + d[1] * MUZZLE, P.z + d[2] * MUZZLE];
+    }
+    const impact = kind === 'surface' && i < 2 ? () => wallHit(o, d, len, 45, w.vel, w.drag) : null;
+    bindTracer(r[4], tracerShot(o, d, len, m.w, kind, 0xffe9a0, impact));
   });
 }
 const W = () => WEAPONS[MP.weapon];
@@ -649,7 +655,7 @@ function setMatch(m) {
 }
 function fire(now) {
   const w = W();
-  if (driving() || P.swim || P.vault) return;   // the hands are on the wheel, swimming or on the top of a fence (player.js vaultTry)
+  if (P.swim || P.vault || !rideAim()) return;   // the hands are swimming, on the top of a fence (player.js vaultTry) or on the wheel; a passenger shoots from his seat
   if (MP.dead || !(STATE.locked || STATE.touch) || now - MP.lastShot < w.gapMs) return;   // STATE.touch: the fight buttons of a phone (src/game/mobile.js), no pointer lock there
   if (MP.match && MP.match.phase === 'over') { if (now - (MP.coldMsgAt || 0) > 3000) { MP.coldMsgAt = now; feed('Раунд завершён — следующий через ' + hms(matchLeft('left')), 'sys'); } return; }   // the guns are cold after the storm, until the next match
   if (MP.reloadAt) return;
@@ -965,7 +971,7 @@ function nadeKey() {
 }
 function nadePrep(kind = 'nade') {
   const now = performance.now();
-  if (nadeCold() || P.swim || P.vault) return;   // afloat the hands swim; climbing over they hold on
+  if (nadeCold() || P.swim || P.vault || !rideAim()) return;   // afloat the hands swim; climbing over they hold on; the driver's are on the wheel
   if (NAIM.on) { if (NAIM.kind === kind) nadeCancel(); else nadeSwap(kind); return; }   // the same key puts it away; another kind swaps it
   if (nadeCount(kind) <= 0) { feed(kind === 'smoke' ? 'Дымовых гранат нет — ищите их на карте' : kind === 'napalm' ? 'Напалма нет — ищите его на карте' : 'Гранат нет — ищите их на карте', 'sys'); tone(180, 120, 0.12, 0.2, 'square'); return; }
   if (now - MP.lastNade < 900) return;
@@ -1112,7 +1118,7 @@ function spectate(dt, now) {
   if (!r) { specLabel('Наблюдение', '', 'некого показывать'); return; }
   const p = pose(r, now - 120); if (!p) return;
   if (MP.specMode === 0) { P.x = p.x; P.y = p.y; P.z = p.z; P.yaw = p.yaw; P.pitch = p.pitch; }   // from the eyes: the watched body is hidden in mpTick
-  else { P.yaw = p.yaw; P.pitch = -0.14; P.x = p.x + Math.sin(p.yaw) * 3.2; P.z = p.z + Math.cos(p.yaw) * 3.2; P.y = p.y + 0.6; }
+  else { const k = carSeatOf(MP.spec) ? 2 : 1; P.yaw = p.yaw; P.pitch = -0.14; P.x = p.x + Math.sin(p.yaw) * 3.2 * k; P.z = p.z + Math.cos(p.yaw) * 3.2 * k; P.y = p.y + 0.6 * k; }   // a car is watched from farther off
   specLabel('Наблюдение', r.name + (isMate(r) ? ' · свой' : ''), '← → — другой');
 }
 // ---------- the arena: the choices of the respawn, the edge, the ring and the bases on the maps ----------
@@ -1429,7 +1435,7 @@ function initUi() {   // the player fields: once, when the start card first need
 
 /* ---------- input ---------- */
 canvas.addEventListener('wheel', e => {
-  if (!MP.on || MP.dead || driving()) return;
+  if (!MP.on || MP.dead || atWheel()) return;
   if (NAIM.on) {   // a grenade in hand: the wheel goes through the grenade menu, not the weapons
     e.preventDefault();
     // one step per notch of a mouse wheel; a touchpad's stream of small deltas is summed and stepped at most every 150 ms
@@ -1449,7 +1455,7 @@ canvas.addEventListener('wheel', e => {
 }, { passive: false });
 canvas.addEventListener('contextmenu', e => { if (MP.on) e.preventDefault(); });
 canvas.addEventListener('mousedown', e => {
-  if (MP.on && e.button === 2 && !driving() && !P.swim) { if (NAIM.on) { nadeCancel(); return; } if ((W().scope || MP.attach[MP.weapon]) && !MP.dead && !MP.reloadAt) MP.scope = SET.aimToggle ? !MP.scope : true; if (W().launcher && !MP.dead) MP.glAim = SET.aimToggle ? !MP.glAim : true; }   // right button: the sniper's own scope, or the sight mounted on any weapon; held, or a click in and a click out (Настройки → Оптика). The RG-6: the arc of its round (glAimTick)
+  if (MP.on && e.button === 2 && !P.swim && rideAim()) { if (NAIM.on) { nadeCancel(); return; } if ((W().scope || MP.attach[MP.weapon]) && !MP.dead && !MP.reloadAt) MP.scope = SET.aimToggle ? !MP.scope : true; if (W().launcher && !MP.dead) MP.glAim = SET.aimToggle ? !MP.glAim : true; }   // right button: the sniper's own scope, or the sight mounted on any weapon; held, or a click in and a click out (Настройки → Оптика). The RG-6: the arc of its round (glAimTick)
   if (!MP.on || e.button !== 0) return;
   if (MP.dead) {   // the follow views: the click takes the next player; the free camera: it takes the mouse back
     if (MP.specMode === 2) { if (!STATE.touch && !STATE.locked && canvas.requestPointerLock) { try { const pr = canvas.requestPointerLock(); if (pr && pr.catch) pr.catch(() => {}); } catch (err) {} } }
@@ -1472,10 +1478,10 @@ window.addEventListener('keydown', e => {
   else if (!MP.dead && e.code === SET.keys.use) carUse();   // a car of the garage, anybody's: in at its door, out of it (vehicles.js)
   else if (!MP.dead && driving() && e.code === SET.keys.carView) carView();
   else if (!MP.dead && driving() && e.code === SET.keys.carSeat) carSeat();
-  else if (!MP.dead && driving() && SEATS.some(k => SET.keys[k] === e.code)) carSeat(SEATS.findIndex(k => SET.keys[k] === e.code));   // the keys of the guns choose the seat
-  else if (!MP.dead && driving() && e.code === SET.keys.dsc) carDsc();
-  else if (!MP.dead && driving() && e.code === SET.keys.reload) carRescue();   // no gun to reload at the wheel: R sets the car free
-  else if (!MP.dead && driving() && e.code !== SET.keys.inv && e.code !== SET.keys.med && e.code !== SET.keys.board) {}   // at the wheel the hands are on it: no gun, no grenade, no reload
+  else if (!MP.dead && atWheel() && SEATS.some(k => SET.keys[k] === e.code)) carSeat(SEATS.findIndex(k => SET.keys[k] === e.code));   // at the wheel the keys of the guns choose the seat; a passenger has his guns on them
+  else if (!MP.dead && atWheel() && e.code === SET.keys.dsc) carDsc();
+  else if (!MP.dead && atWheel() && e.code === SET.keys.reload) carRescue();   // no gun to reload at the wheel: R sets the car free
+  else if (!MP.dead && atWheel() && e.code !== SET.keys.inv && e.code !== SET.keys.med && e.code !== SET.keys.board) {}   // at the wheel the hands are on it: no gun, no grenade, no reload
   else if (MP.dead && MP.specMode !== 2 && (e.code === 'ArrowRight' || e.code === 'KeyE')) specNext(1);   // in the free camera E / Q are up / down
   else if (MP.dead && MP.specMode !== 2 && (e.code === 'ArrowLeft' || e.code === 'KeyQ')) specNext(-1);
   else if (MP.dead && e.code === 'KeyF') specCam();
@@ -1578,13 +1584,13 @@ onGlass((kind, p, k) => {
 // the bodies the flying grenade (and the aim arc) bounces off, as the server sees them: the living players, the thrower
 // left out (one's own body does not stop one's own grenade); the arc of the aimed throw leaves your own body out too
 setNadeBodies(n => {
-  const out = [];
+  const out = [], car = n && (carSeatOf(n.preview ? MP.id : n.by) || [])[0];   // thrown out of a car, it does not touch those who sit in it
   for (const r of remotes.values()) {
-    if (r.fallT || !r.buf.length || (n && n.by === r.id)) continue;
+    if (r.fallT || !r.buf.length || (n && n.by === r.id) || (car && (carSeatOf(r.id) || [])[0] === car)) continue;
     const b = r.buf[r.buf.length - 1];
     out.push({ x: b.x, y: b.y, z: b.z, eye: b.h || 1.7 });
   }
-  if (!MP.dead && !(n && (n.preview || n.by === MP.id))) out.push({ x: P.x, y: P.y, z: P.z, eye: P.eye });
+  if (!MP.dead && !(n && (n.preview || n.by === MP.id)) && !(car && (carSelf() || [])[0] === car)) out.push({ x: P.x, y: P.y, z: P.z, eye: P.eye });
   return out;
 });
 // the danger indicator: a live enemy grenade near you is marked on the screen, or at its edge with a pointer when it is
@@ -1653,9 +1659,10 @@ function mpTick(dt) {
     if (el('mpScope').hidden === (scoped && !dot)) el('mpScope').hidden = !(scoped && !dot);
     if (scoped && !dot) { scopeBdc(fov); if (at === 'optic') { scopeMag.hidden = false; const lbl = MP.opticMag + '×'; if (scopeMag.textContent !== lbl) scopeMag.textContent = lbl; } else scopeMag.hidden = true; }
     if (dot) { dotHint.hidden = !!MP.dotBoostAt; dotHint.classList.toggle('cd', !MP.dotBoostAt && now < MP.dotBoostCd); }   // the hint dims while the peek recharges
-    gun.visible = !MP.dead && !nv && !driving() && !P.swim && (mode === 'sight' || MP.zoom < 0.5); }   // the grenade in hand (and the throw) replaces the gun; the long zoom hides the arms, the red dot keeps them
+    gun.visible = !MP.dead && !nv && armed() && !P.swim && (mode === 'sight' || MP.zoom < 0.5); }   // the grenade in hand (and the throw) replaces the gun; the long zoom hides the arms, the red dot keeps them
   if (P.swim && !swimSaid) { swimSaid = true; feed('Вы плывёте: оружие убрано, Shift — быстрее. На берег — где он пологий, на набережную — по ступеням', 'sys'); }   // once a game
   if (P.swim && (NAIM.on || MP.scope || MP.glAim)) { if (NAIM.on) nadeCancel(); MP.scope = false; MP.glAim = false; }   // into the water: the grenade put away, the sight down
+  if (!armed() && (NAIM.on || MP.scope || MP.glAim)) { if (NAIM.on) nadeCancel(); MP.scope = false; MP.glAim = false; }   // a passenger looks at the car from outside: no sight, no grenade there
   if (!driving()) ownSteps(dt); carTick(dt); tickNades(dt); zoneSoundTick(); roomTick(now); nadeWarnTick(); tickItems(dt, now); cargoTick(dt); holyTick(dt); siegeTick(dt); dronesTick(dt); spectate(dt, now); nadeAimTick(now); glAimTick(); nadeHandTick(nv);
   if (marks.size) MARK_MAT.opacity = 0.26 + 0.1 * Math.sin(now * 0.006);   // the mark's pillar breathes
   if (P.landH > 0) { const h = P.landH; P.landH = 0; if (h > FALL.safe && !MP.dead && MP.ws.readyState === 1) MP.ws.send(gamePacket({ t: 'fall', h: +h.toFixed(2) })); }   // a hard landing: the height goes to the server, which owns the damage
@@ -1684,7 +1691,14 @@ function mpTick(dt) {
       g.rotation.order = 'YXZ'; g.rotation.y = c.fall ? Math.atan2(c.fall.x, c.fall.z) : c.yaw + Math.PI; g.rotation.x = 1.5 * k * (2 - k); g.rotation.z = (c.fall ? c.fall.roll : 0) * k; continue;
     }
     const p = pose(r, t); if (!p) { g.visible = false; continue; }
-    if (carHidden(r.id)) { g.visible = false; continue; }   // in a car: the figure is inside (vehicles.js)
+    const inCar = carSeatOf(r.id);
+    if (inCar) {   // in a car: the figure sits in it (car-crew.js); the figure of boxes is not drawn there
+      const [c, i] = inCar;
+      if (!r.av || !c.g.visible || (MP.dead && MP.specMode === 0 && r.id === MP.spec)) { g.visible = false; continue; }
+      const fk = flinchK(now, r.flinchT); seatGroup(g, c, i); far(r, p); if (r.gunW !== p.w) { r.gunW = p.w; r.av.setGun(p.w); }
+      seatPose(r.av, g, c, i, dt, { yaw: p.yaw, pitch: p.pitch, shotAt: r.shotAt, throwAt: r.throwAt, flinch: fk ? { k: fk, zone: r.flinchZone, side: (r.flinchDX || 0) * Math.cos(p.yaw) - (r.flinchDZ || 0) * Math.sin(p.yaw) } : null });
+      continue;
+    }
     if (r.bot) transitBot(r.id, p, now);   // a tram, a bus or a train in its way (also the bot watched through its eyes, left out of BODIES)
     remoteSteps(r, p, now);
     const fk = flinchK(now, r.flinchT), side = fk ? (r.flinchDX || 0) * Math.cos(p.yaw) - (r.flinchDZ || 0) * Math.sin(p.yaw) : 0;   // the body jolts away from the bullet's path
@@ -1703,7 +1717,7 @@ function mpTick(dt) {
   MP.kick = Math.max(0, MP.kick - dt * 9); gun.position.z = -0.45 + MP.kick * 0.05; gun.rotation.x = MP.kick * 0.06; gun.rotation.z = punch.r * 1.6;   // the gun tilts with the flinch of the view
   if (MP.reloadAt) gun.rotation.x = -0.5 * Math.sin(Math.min(1, (now - MP.reloadAt) / WEAPONS[MP.reloadW].reloadMs) * Math.PI);
   if (vm) {   // the arms with the weapon in hand: your speed over the ground chooses the clip of the steps; the reload follows its progress
-    vmSpeed += (Math.hypot(P.x - vmX, P.z - vmZ) / Math.max(dt, 1e-3) - vmSpeed) * Math.min(1, dt * 8); vmX = P.x; vmZ = P.z; if (vmSpeed > 40) vmSpeed = 0;
+    vmSpeed += (Math.hypot(P.x - vmX, P.z - vmZ) / Math.max(dt, 1e-3) - vmSpeed) * Math.min(1, dt * 8); vmX = P.x; vmZ = P.z; if (vmSpeed > 40 || driving()) vmSpeed = 0;
     vm.update(dt, { show: gun.visible && vm.has(MP.weapon), nade: nv, speed: vmSpeed, reload: MP.reloadAt && MP.reloadW === MP.weapon ? (now - MP.reloadAt) / WEAPONS[MP.weapon].reloadMs : -1, yaw: P.yaw, pitch: P.pitch, kick: MP.kick, climb: P.vault ? 1 : 0, ads: MP.attach[MP.weapon] === 'sight' ? MP.zoom : 0 });
   }
   flashLit(dt);
@@ -1824,8 +1838,8 @@ function mpLabels() {
   if (!MP.on) return;
   const w = window.innerWidth, h = window.innerHeight, cores = smokeCores(), now = performance.now(), fpx = camera.projectionMatrix.elements[5] * h / 2;
   for (const r of remotes.values()) {
-    const g = r.group; if (!g.visible) { r.tag.hidden = true; continue; }
-    V.set(g.position.x, g.position.y + 2.0, g.position.z).project(camera);
+    const g = r.group, ic = carSeatOf(r.id); if (!g.visible || (ic && (carSelf() || [])[0] === ic[0])) { r.tag.hidden = true; continue; }   // those who ride with you need no marker
+    V.set(g.position.x, g.position.y + (ic ? 1.6 : 2.0), g.position.z).project(camera);   // over the roof of a car
     const d = Math.hypot(g.position.x - P.x, g.position.z - P.z), mate = isMate(r), marked = marks.has(r.id);
     if (V.z > 1 || d > (marked ? 600 : mate ? 250 : 90) || MP.dead || r.fallT) { r.tag.hidden = true; continue; }   // the cargo mark is for everyone
     if (!mate && !marked) {   // an enemy's marker only in the line of sight: not through a wall, a solid fence or a smoke screen (the bots' own rule: sightPath, nades.js smokeHides)
