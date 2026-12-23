@@ -6,6 +6,7 @@ import { FORT } from './index.js';
 import { FORT_MAG } from './magazines.js';
 import { FORT_RED } from './reduits.js';
 import { lmFlag } from '../landmarks/university.js';
+import { shrub } from '../landmarks/hedges.js';
 import { lmBar, lmBoxL, lmLathe } from '../landmarks/helpers.js';
 import { LMWS } from '../landmarks/tiles.js';
 import { lmW } from '../landmarks/core.js';
@@ -236,7 +237,7 @@ function fortArsenal(K, B) {
     for (const u of [u0, u1]) lmBar(K.cap, P(u, v0, 0), P(u, v0, 3.7), 0.14, DK);
   }
   for (const [u0, u1, v0, v1] of B.planters || []) { fortTBox(K.gra, f, u0, u1, v0, v1, 0, 0.6, FTS[1], [170, 166, 160]); polyA(K.cap, [P(u0 + 0.2, v0 + 0.2, 0.62), P(u1 - 0.2, v0 + 0.2, 0.62), P(u1 - 0.2, v1 - 0.2, 0.62), P(u0 + 0.2, v1 - 0.2, 0.62)], hb('#55703a'), 0, 1, 0);
-    for (let u = u0 + 0.8; u < u1 - 0.5; u += 1.4) lmLathe(K.cap, ...lmW(f, u, (v0 + v1) / 2), 0.6, [[0, 0], [0.45, 0.15], [0.4, 0.45], [0, 0.6]], 7, hb('#47662f')); }
+    for (let u = u0 + 0.8; u < u1 - 0.5; u += 1.4) shrub(...lmW(f, u, (v0 + v1) / 2), 1, 0.75, { kind: 'bush', y: 0.58 }); }
   for (const [u, v] of B.flags || []) { const w = lmW(f, u, v); lmFlag(K.cap, w[0], w[1], 0, 9.5, [f[2], f[3]], 1.8); }
 }
 /* The Commandant's house (Komandanta iela 7): two storeys, 107 m long, with a three-storey centre that steps forward;

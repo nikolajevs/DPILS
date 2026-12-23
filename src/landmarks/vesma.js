@@ -1,6 +1,7 @@
 import { sphereProf } from './culture-palace.js';
 import { lmEdgeBox, lmFoot, lmLen, lmNear, lmStrip } from './university.js';
 import { lmSign } from './unity-house.js';
+import { shrub } from './hedges.js';
 import { lmBar, lmBlock, lmBoxL, lmLathe, lmLit, lmOp, lmRow, lmWF } from './helpers.js';
 import { LMT, lr } from './tiles.js';
 import { LMF, LMWHITE, lmW } from './core.js';
@@ -65,7 +66,7 @@ function lmVesma(K) {
   lmBoxL(K.stone, f, 1.7, UF, -4.4, -0.8, 0, 0.15, hb('#8c8984'), false); lmBoxL(K.stone, f, 2.6, UF, -4.0, -1.2, 0.15, 0.3, hb('#94918b'), false);
   lmBoxL(G, f, UF - 0.4, UF + 0.1, V0 + 0.05, V0 + 0.55, 0, FA, WHITE);
   // junipers in front of the west wing
-  for (const [u, v, r, h] of [[1.2, -10.8, 1.1, 1.5], [2.6, -12.6, 0.9, 1.2], [0.4, -13.4, 1.0, 1.4], [2.2, -8.6, 0.7, 1.0]]) { const [x, z] = lmW(f, u, v), c = sh(hb('#2f5232'), 0.85 + lr() * 0.25); lmLathe(G, x, z, 0, [[r * 0.6, 0], [r, h * 0.3], [r * 0.9, h * 0.7], [r * 0.45, h * 0.95], [0, h]], 9, c); }
+  for (const [u, v, r, h] of [[1.2, -10.8, 1.1, 1.5], [2.6, -12.6, 0.9, 1.2], [0.4, -13.4, 1.0, 1.4], [2.2, -8.6, 0.7, 1.0]]) shrub(...lmW(f, u, v), 2.1 * r, h * 1.1, { green: 'conifer' });
 }
 
 export { lmVesma };

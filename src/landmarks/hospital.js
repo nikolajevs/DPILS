@@ -1,5 +1,5 @@
 import { lmSign } from './unity-house.js';
-import { LMF, lmW } from './core.js';
+import { LMF, LM_TREES, lmW } from './core.js';
 import { lmBlock, lmBar, lmBoxL, lmLathe, lmLit, lmOp, lmRow } from './helpers.js';
 import { polyA } from '../core/geometry.js';
 import { TERR, terrainH } from '../world/terrain.js';
@@ -161,7 +161,7 @@ function radiotherapy(K) {
 }
 
 function grounds(K) {
-  const road = hb('#5d6261'), curb = hb('#d2c355'), mark = hb('#eeeeea'), green = hb('#557455'), trunk = hb('#725c45');
+  const road = hb('#5d6261'), curb = hb('#d2c355'), mark = hb('#eeeeea');
   // The vehicle route comes from the west and turns into the covered southwest drop-off.
   strip(K.plain, HF, [[-126, 112], [-111, 91], [-96, 73], [-83, 58], [-72, 50], [-64, 50]], 3.45, 0.06, road);
   strip(K.plain, HF, [[-129.4, 113], [-114, 92], [-99, 74], [-86, 59], [-75, 51], [-67, 51]], 0.085, 0.15, curb);
@@ -202,11 +202,7 @@ function grounds(K) {
     lmBoxL(K.plain, HF, u, u + 0.18, v, v + 0.62, 0.08, 0.52, STEEL);
   }
   // Tree belts stay on the forest edge and open lawn around the campus.
-  const pine = (u, v, h) => {
-    const p = lmW(HF, u, v); lmLathe(K.plain, p[0], p[1], 0.06, [[0.12, 0], [0.09, h * 0.55]], 7, trunk);
-    for (let i = 0; i < 3; i++) { const y = h * (0.22 + i * 0.22), r = h * (0.19 - i * 0.035); lmLathe(K.plain, p[0], p[1], y, [[r, 0], [r * 0.66, h * 0.31], [0.015, h * 0.55]], 9, green); }
-  };
-  for (const [u, v, h] of [[-168, -73, 4.8], [-165, -30, 4.4], [-151, 28, 4.5], [-151, 74, 4.7], [95, -55, 4.8], [119, -34, 4.4], [129, 4, 4.3], [139, 41, 4.8], [118, 111, 4.5]]) pine(u, v, h);
+  for (const [u, v, h] of [[-168, -73, 4.8], [-165, -30, 4.4], [-151, 28, 4.5], [-151, 74, 4.7], [95, -55, 4.8], [119, -34, 4.4], [129, 4, 4.3], [139, 41, 4.8], [118, 111, 4.5]]) LM_TREES.push([...lmW(HF, u, v), 3, h * 1.25, h * 0.26]);
   for (const [u, v] of [[-62, 40], [-42, 40], [-18, 40], [24, 59], [60, 71]]) {
     const p = lmW(HF, u, v); lmLathe(K.plain, p[0], p[1], 0.05, [[0.12, 0], [0.1, 3.7]], 8, STEEL);
     lmBoxL(K.plain, HF, u - 0.2, u + 0.2, v - 0.2, v + 0.2, 3.65, 3.85, hb('#eee6cf'));

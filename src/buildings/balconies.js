@@ -161,7 +161,7 @@ function balconyDoor(K, s0, s1, y, h, lamp, plastic, c) {
    them, wall the number of the wall, eaves: the roof is a pitched one. sd: the seed of the facade, by which the shader
    lights the windows (materials.js): a glazed balcony is lit with the window behind it. */
 function balconyWall(K, N, o) {
-  const { id, wall = 0, era, tint, x1, z1, nx, nz, cnt, bw, yb, fh, floors, off, sd, open, ownDoor, eaves } = o, st = balconyStyle(id, era, tint), small = era === 'fifties', step = small ? 3 : 2;
+  const { id, wall = 0, era, tint, x1, z1, nx, nz, cnt, bw, yb, fh, floors, off, sd, open, eaves } = o, st = balconyStyle(id, era, tint), small = era === 'fifties', step = small ? 3 : 2;
   K.on(x1, z1, nx, nz); N.on(x1, z1, nx, nz);
   for (let k = 0; k < cnt; k++) {
     if ((k + off) % step) continue;
@@ -169,7 +169,7 @@ function balconyWall(K, N, o) {
     for (let f = 1; f < floors; f++) {
       const u = q => rnd(id * 31 + wall * 1009 + k * 101 + f, 340 + q), t = tenant(st, u), y = yb + f * fh, lamp = windowLamp(k, f, sd);
       balcony(K, N, { s, hw, y, h: fh, last: f === floors - 1, eaves, st, t, u, lamp, open });
-      if (t.glaze || ownDoor && h12(k + sd * 97, f + sd * 97) > 0.9) continue;   // (the cell of the facade has a door already: materials.js, col 1 of row 2)
+      if (t.glaze) continue;
       const d0 = mid + side * 0.288 * bw, d1 = mid + side * 0.487 * bw, new1 = u(23) < st.plastic;
       balconyDoor(K, Math.min(d0, d1), Math.max(d0, d1), y, Math.min(2.2, fh * 0.75), lamp, new1, new1 ? WHITE : pick(DOORS, id, 306));
     }

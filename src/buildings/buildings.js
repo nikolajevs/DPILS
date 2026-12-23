@@ -263,7 +263,7 @@ function building(id, late = null) {
           if (hall?.layout ? !gaps?.length : rnd(id, 20 + i) < 0.6) { // balconies
             near = true;
             if (late) balconyWall(K, N, { id, wall: i, era: row === 4 ? 'new' : row === 3 ? 'panel' : floors <= 4 ? 'fifties' : 'sixties', tint, x1: x1 - nx * wo, z1: z1 - nz * wo, nx, nz, cnt, bw, yb, fh, floors,
-              off: Math.floor(rnd(id, 40 + i) * 2), sd: seed / 255, open: !!hall?.house, ownDoor: row === 2, eaves: roof !== 'flat' });
+              off: Math.floor(rnd(id, 40 + i) * 2), sd: seed / 255, open: !!hall?.house, eaves: roof !== 'flat' });
           } else if (!(hall && hall.house) && rnd(id, 80 + i) < 0.8 && !late) {   // the entrances, as of the standard blocks (a hollow block has its own: house-draw.js)
             const est = serEntStyle(row === 2 ? 'k5' : 'p5', id, 1.5, tint);
             for (let k = 1, q = 0; k < cnt; k += 4, q++) serEntrance(T.d, [x1 + tx * (k + 0.5) * bw - nx * wo, 0, z1 + tz * (k + 0.5) * bw - nz * wo], nx, nz, est, id, i * 16 + k, false, null, q + 1, 0);
@@ -282,15 +282,11 @@ function building(id, late = null) {
       drawHouse(hall, G, gb, BLD[bid], hallFa, seed);
     }
     else if (hall) drawHall(hall, G, T.d, gb, h, BLD[bid], hallFa);   // its inside: src/buildings/warehouse-draw.js (its gates' shutters among the details of the tile, as before)
-    // cornice on historic façades
-    if ((row === 0 || row === 1 || worship) && !small && h > 3) {
-      const cc = row === 1 ? sh(tint, 0.85) : sh(tint, 1.04), q = offsetRing(outer, 0.3);
-      vband(G.plain, q, h - 0.45, h, cc); band(G.plain, outer, q, h - 0.45, sh(cc, 0.7), true); if (roof === 'flat') band(G.plain, outer, q, h, cc, false);
-    }
     // roofs
+    let yS = h;   // the height of the eaves
     if (roof === 'gable' || roof === 'hip') {
       const ov = row === 5 || row === 7 ? 0.45 : 0.3, A = o.a + ov, Bq = o.b + ov, yE = h - ov * tanp, yR = h + o.b * tanp, rr = roof === 'hip' ? Math.max(0, A - Bq) : 0;
-      walk = roof === 'gable' ? { k: 1, o, tp: tanp, y: yR, e: yE, wt: h } : { k: 2, o, tp: tanp, y: yR, e: yE, rr, es: (yR - yE) / Math.max(0.5, A - rr), wt: h };
+      yS = yE; walk = roof === 'gable' ? { k: 1, o, tp: tanp, y: yR, e: yE, wt: h } : { k: 2, o, tp: tanp, y: yR, e: yE, rr, es: (yR - yE) / Math.max(0.5, A - rr), wt: h };
       const P = (su, sv, y, a, b2) => [o.cx + o.ux * su * a - o.uz * sv * b2, y, o.cz + o.uz * su * a + o.ux * sv * b2];
       const capC = sh(roofTint, mat === 3 ? 0.8 : mat === 2 ? 0.93 : 0.86), fasC = sh(roofTint, 0.74);   // the ridge cap and the boards
       if (roof === 'gable') {
@@ -315,7 +311,7 @@ function building(id, late = null) {
       for (let k = 0; k < 5 && d > 0.7; k++) { const q = offsetRing(outer, -d); if (insetOk(outer, q)) { inner = q; break; } d *= 0.6; }
       if (inner) {
         const tp = useLid && lid.top > h + 0.3 ? Math.max(0.1, Math.min(1.6, (lid.top - h) / d)) : tanp;   // its top at the measured one
-        const eave = offsetRing(outer, ov), yE = h - ov * tp, yT = h + d * tp, n = outer.length >> 1;
+        const eave = offsetRing(outer, ov), yE = h - ov * tp, yT = h + d * tp, n = outer.length >> 1; yS = yE;
         for (let i = 0; i < n; i++) { const j = (i + 1) % n, e = edgeN(outer, i); if (e[2] < 0.05) continue; roofFace(G.roof, [[eave[2 * i], yE, eave[2 * i + 1]], [eave[2 * j], yE, eave[2 * j + 1]], [inner[2 * j], yT, inner[2 * j + 1]], [inner[2 * i], yT, inner[2 * i + 1]]], -e[1], e[0], roofTint, mat, seed); }
         flatRoof(G.roof, [inner], yT, roofTint, mat, seed); walk = { k: 3, tp, e: h, y: yT, wt: h };
         band(G.plain, outer, eave, yE, sh(tint, 0.55), true); vband(D.plain, eave, yE - 0.16, yE, sh(roofTint, 0.74));   // the soffit, the fascia
@@ -331,6 +327,11 @@ function building(id, late = null) {
         if (![[-1, -1], [1, -1], [1, 1], [-1, 1]].every(([a, e]) => pip(oo.cx + oo.ux * (t + a * 2.2) - oo.uz * e * 1.6, oo.cz + oo.uz * (t + a * 2.2) + oo.ux * e * 1.6, outer))) continue;   // on the roof (not over the yard of an L or a block in steps)
         box(D.plain, oo.cx + oo.ux * t, oo.cz + oo.uz * t, oo.ux, oo.uz, 2.2, 1.6, h, h + 2.4, hb('#a29f97')); plant.push({ cx: oo.cx + oo.ux * t, cz: oo.cz + oo.uz * t, ux: oo.ux, uz: oo.uz, ha: 2.2, hb: 1.6, y1: h + 2.4 }); } }
       walk = { k: 0, y: h + (parapet ? 0.05 : 0), wt: h + (parapet ? 0.6 : 0) };
+    }
+    // the cornice of a historic façade: under the eaves of a pitched roof, which reach a little beyond it, or the edge of a flat one
+    if ((row === 0 || row === 1 || worship) && !small && h > 3) {
+      const cc = row === 1 ? sh(tint, 0.85) : sh(tint, 1.04), q = offsetRing(outer, roof === 'flat' ? 0.3 : 0.22), yC = Math.min(h - 0.45, yS - 0.26);
+      vband(G.plain, q, yC, yS, cc); band(G.plain, outer, q, yC, sh(cc, 0.7), true); band(G.plain, outer, q, yS, cc, false);
     }
     if (arow === 8 && !hall) { near = true; cornerBoards(N, outer, tint, yb, h); }
     if (near && !late) nearParts(bb, N => drawLate(lr, SINKS, NOPEN, N));

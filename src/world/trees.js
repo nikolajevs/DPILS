@@ -9,7 +9,7 @@ import { upNoTree } from './underpass.js';
 import { PARK_RINGS, PARK_TREES, parkNoTree } from '../landmarks/parks.js';
 import { fuelNoTree } from '../landmarks/fuel.js';
 import { spwNoTree } from '../landmarks/speedway.js';
-import { lmClear } from '../landmarks/core.js';
+import { LM_TREES, lmClear } from '../landmarks/core.js';
 import { ssNoTree } from '../landmarks/substation.js';
 import { ovNoTree } from './overpass.js';
 import { smNoTree } from './smilsu-overpass.js';
@@ -64,6 +64,9 @@ async function buildTrees() {
   // a tree: its kind, the scale of the model across (sc) and up (sy), and a variation v for its tint and turn
   const add = (x, z, type, sc, v, sy = sc * (0.88 + (v * 7 % 1) * 0.3)) => {
     if (Math.abs(x) > HX || Math.abs(z) > HY || lmClear(x, z) || ssNoTree(x, z) || wetTree(x, z) || fortNoTree(x, z) || vbNoTree(x, z) || spwNoTree(x, z) || fuelNoTree(x, z) || ovNoTree(x, z) || smNoTree(x, z) || parkNoTree(x, z) || upNoTree(x, z)) return;
+    plant(x, z, type, sc, v, sy);
+  };
+  const plant = (x, z, type, sc, v, sy) => {
     const i = Math.floor(x / TTILE), j = Math.floor(z / TTILE), k = tileKey(i, j);
     let t = treeTiles.get(k); if (!t) treeTiles.set(k, t = { x0: i * TTILE, z0: j * TTILE, key: k, list: [] }); t.list.push(x, z, type, sc, v, sy);
   };
@@ -77,6 +80,7 @@ async function buildTrees() {
   const HAND = [];
   SQ_SPRUCES.forEach(([x, z, sc], k) => { add(x, z, 3, sc, rnd(k, 5)); HAND.push(x, z); });   // the spruces by Vienības laukums
   SHOP_TREES.forEach(([x, z, type, sc], k) => { add(x, z, type, sc, rnd(k, 11)); HAND.push(x, z); });   // trees on the lawns of the stores
+  LM_TREES.forEach(([x, z, type, h, r], k) => { const g = hi[type].userData; plant(x, z, type, r / g.R, rnd(k, 23), h / g.H); HAND.push(x, z); });   // by the landmarks
   // Low clumps and birches on the two banks above Vidzemes, clear of the track and the walks.
   const banks = [[-1071.8, -415, 0.34], [-1072.6, -418, 0.47], [-1073.4, -422, 0.28],
     [-1074.5, -433, 0.63], [-1075.8, -436, 0.32], [-1053.3, -438, 0.42], [-1053.8, -435, 0.29],

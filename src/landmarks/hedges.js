@@ -206,13 +206,19 @@ function walk(e) {
 }
 
 /* ---- the drawing ---- */
-let E = [], buildTile = null;
+const E = [];   // [kind, height, points, width, palette (its own without one), y of the foot (0)]
+let buildTile = null;
 const TILES = new Map(), LIST = [];
 const tileOf = (x, z) => {
   const i = Math.floor(x / TILE), j = Math.floor(z / TILE), k = (i + 2000) * 4096 + j + 2000;
   let t = TILES.get(k); if (!t) { TILES.set(k, t = { x0: i * TILE, z0: j * TILE, s: TILE, recs: [], m: null }); LIST.push(t); }
   return t;
 };
+/* a shrub of its own at (x, z), w metres across and h high, drawn with the hedges and as far (the scrub of the banks, the
+   plants by the houses the landmarks set by hand); y: its foot over the ground. The body walks through it. */
+function shrub(x, z, w, h, { kind = 'free', green, y = 0 } = {}) {
+  E.push([kind, h, [x, z, x + 0.1, z], w, green, y]); tileOf(x, z).recs.push(E.length - 1);
+}
 function hedgesLod(x, z, h, r) { if (buildTile) lazyLod(LIST, x, z, h, r, buildTile); }
 
 // the normals of a section scaled to half across and h up: [across, up] of each vertex, and the length along it
@@ -269,7 +275,7 @@ function* skin(T, e, R, S, half, h, green, caps) {
 /* one plant of a row: a lathe of LEVELS rings round its stem at (x, z), radius r and height H, shaped by the kind,
    bulging in a few bumps (the shrub's own masses) and every vertex a little off them; darker down to the foot, the
    bumps lighter. The normals from the grid itself. */
-function plant(T, F, seed, x, z, r, H, kind, green) {
+function plant(T, F, seed, x, z, r, H, kind, green, y0 = 0) {
   const K = PLANT[kind], AROUND = K.around, bumps = [];
   for (let b = 0, q = 0; b < K.bumps.length; b++) {   // directions on the upper part of the plant and its sides
     const [nb, a0, a1, spread] = K.bumps[b];
@@ -286,7 +292,7 @@ function plant(T, F, seed, x, z, r, H, kind, green) {
     let rho = 1;
     for (const [bx, by, bz, A, s2] of bumps) { const ang = Math.acos(Math.max(-1, Math.min(1, ux * bx + uy * by + uz * bz))); rho += A * Math.exp(-(ang * ang) / s2); }
     // the point of the lathe moved out of the middle of the plant (mid of its height) by the bumps and the jitter
-    const g = rho + (t > 0 && j < NL ? K.jit * (rnd(seed * 31 + j, i % AROUND) * 2 - 1) : 0), rr = r * f * g, y = K.mid * H + (t * H - K.mid * H) * g;
+    const g = rho + (t > 0 && j < NL ? K.jit * (rnd(seed * 31 + j, i % AROUND) * 2 - 1) : 0), rr = r * f * g, y = y0 + K.mid * H + (t * H - K.mid * H) * g;
     const shade = (K.foot + (1 - K.foot) * smooth(-0.05, 0.6, t)) * (0.9 + 0.9 * (rho - 1)) * tone * (0.96 + 0.08 * rnd(seed * 37 + j, i % AROUND));
     G.push([x + Math.cos(a) * rr, y, z + Math.sin(a) * rr, (i / AROUND) * Math.PI * 2 * r / TEXM, t * H / TEXM, shade]);
   }
@@ -332,24 +338,24 @@ function plant(T, F, seed, x, z, r, H, kind, green) {
 }
 // the plants of a row along the line: each its own size, a little off the line, so close they grow together (free,
 // conifer) or a hair apart (bush)
-function* plants(T, F, e, P, closed, L, kind, h, w, green) {
-  const K = PLANT[kind], greens = GREENS[kind];
+function* plants(T, F, e, P, closed, L, kind, h, w, green, greens, y0) {
+  const K = PLANT[kind];
   for (let s = 0, k = 0; s < L; k++) {
     const seed = e * 997 + k, r = w / 2 * (K.r[0] + (K.r[1] - K.r[0]) * rnd(seed, 1)), H = h * (K.h[0] + (K.h[1] - K.h[0]) * rnd(seed, 2));
     const step = w * (K.gap[0] + (K.gap[1] - K.gap[0]) * rnd(seed, 3)), sc = Math.min(L - r * 0.6, Math.max(r * 0.6, s + (k ? step / 2 : r * 0.6)));
     const [x, z, tx, tz] = pointAt(P, closed, sc), o = (rnd(seed, 4) * 2 - 1) * K.off * w;
     const g = K.own ? hb(greens[Math.floor(rnd(seed, 5) * greens.length)]) : null;
-    plant(T, F, seed, x - tz * o, z + tx * o, r, H, kind, g ? [g[0] / 255, g[1] / 255, g[2] / 255] : green); yield SEAM;
+    plant(T, F, seed, x - tz * o, z + tx * o, r, H, kind, g ? [g[0] / 255, g[1] / 255, g[2] / 255] : green, y0); yield SEAM;
     s = sc + step / 2; if (L < r * 1.3) break;   // a short run: one plant
   }
 }
 // one hedge into T (the body) and F (its sprays), a little at a time; SEAM: what is in them so far may go into a mesh
 const SEAM = 1;
 function* drawHedge(T, F, e) {
-  const [kind, h, pts, w] = E[e], half = w / 2, { P, closed } = line(pts); if (P.length < 2) return;
-  const greens = GREENS[kind] || GREENS.clip, g = hb(greens[Math.floor(rnd(e, 9) * greens.length)]), green = [g[0] / 255, g[1] / 255, g[2] / 255];
+  const [kind, h, pts, w, pal, y0] = E[e], half = w / 2, { P, closed } = line(pts); if (P.length < 2) return;
+  const greens = GREENS[pal || kind] || GREENS.clip, g = hb(greens[Math.floor(rnd(e, 9) * greens.length)]), green = [g[0] / 255, g[1] / 255, g[2] / 255];
   const at = stations(P, closed, half); if (!at) return;
-  if (PLANT[kind]) { yield* plants(T, F, e, P, closed, at.L, kind, h, w, green); return; }
+  if (PLANT[kind]) { yield* plants(T, F, e, P, closed, at.L, kind, h, w, green, greens, y0); return; }
   // a clipped hedge: the rings of its section along the line, a rounded end at each end of an open one
   const K = CLIP, R = [];
   const ring = (x, z, s, tx, tz, mi, si, wsc = 1, hsc = 1, along = 0) => {
@@ -366,11 +372,9 @@ function* drawHedge(T, F, e) {
 /* Sets up the walk of every hedge and the tiles that draw them. */
 async function lmHedges() {
   const Y = window.YARDS; if (!Y?.hedges?.length) return;
-  E = Y.hedges;
-  for (let e = 0; e < E.length; e++) {
+  for (const r of Y.hedges) {
     if (due()) await pause();
-    walk(e);
-    const p = E[e][2], k = (p.length >> 2) << 1; tileOf(p[k], p[k + 1]).recs.push(e);
+    const e = E.push(r) - 1, p = r[2], k = (p.length >> 2) << 1; walk(e); tileOf(p[k], p[k + 1]).recs.push(e);
   }
   const map = toTex(leafCanvas(), true, true), normalMap = toTex(normalCanvas(map.image, 3.2), false, true);
   const mat = lmStd({ map, normalMap, normalScale: new THREE.Vector2(0.9, 0.9), vertexColors: true, roughness: 0.88, metalness: 0 }, 'hedges');
@@ -387,4 +391,4 @@ async function lmHedges() {
   };
 }
 
-export { HEDGE_TAG, hedgesLod, lmHedges };
+export { HEDGE_TAG, hedgesLod, lmHedges, shrub };

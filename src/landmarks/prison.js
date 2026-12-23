@@ -1,4 +1,4 @@
-import { LM_KEYS, lmW } from './core.js';
+import { LM_KEYS, LM_TREES, lmW } from './core.js';
 import { lmBlock, lmBar, lmBoxL, lmBoxW, lmLathe, lmLit, lmOp, lmRow, lmWF, lmWall } from './helpers.js';
 import { lmSign } from './unity-house.js';
 import { polyA, box } from '../core/geometry.js';
@@ -177,14 +177,7 @@ function yard(K) {
   const { flat, tris } = triangulate([ring]), v0 = K.plain.v;
   for (let i = 0; i < flat.length; i += 2) K.plain.vert(flat[i], TH(flat[i], flat[i + 1]) + 0.12, flat[i + 1], 0, 1, 0, ASPH);
   for (let i = 0; i < tris.length; i += 3) K.plain.triUp(v0 + tris[i], v0 + tris[i + 1], v0 + tris[i + 2]);
-  const tree = (x, z, h) => {
-    const g = TH(x, z);
-    lmLathe(K.plain, x, z, g + 0.06, [[0.14, 0], [0.1, h * 0.55]], 7, hb('#6e5a44'));
-    const y = g + h * 0.5, r = h * 0.3;   // a rounded deciduous crown, as on the street photographs
-    lmLathe(K.plain, x, z, y, [[0.02, 0], [r * 0.7, h * 0.06], [r, h * 0.17], [r * 0.72, h * 0.3], [0.02, h * 0.38]], 9, hb('#5f7a45'));
-    lmLathe(K.plain, x + r * 0.4, z - r * 0.3, y + h * 0.1, [[0.02, 0], [r * 0.55, h * 0.05], [r * 0.62, h * 0.14], [0.02, h * 0.24]], 8, hb('#6b854e'));
-  };
-  for (const [x, z, h] of [[-380, 1600, 7], [-372, 1630, 8], [-300, 1560, 7.5], [-272, 1580, 7], [-270, 1610, 8], [-330, 1655, 7], [-350, 1640, 6.5]]) tree(x, z, h);
+  for (const [x, z, h] of [[-380, 1600, 7], [-372, 1630, 8], [-300, 1560, 7.5], [-272, 1580, 7], [-270, 1610, 8], [-330, 1655, 7], [-350, 1640, 6.5]]) LM_TREES.push([x, z, 1, h, h * 0.32]);   // rounded deciduous crowns, as on the street photographs
   for (const [x, z] of [[-390, 1583], [-320, 1551]]) { const g = TH(x, z); lmLathe(K.plain, x, z, g + 0.06, [[0.07, 0], [0.06, 3.6]], 8, STEEL); lmLathe(K.globe, x, z, g + 3.6, [[0.16, 0], [0.16, 0.2]], 8, hb('#fff2cf')); }
 }
 

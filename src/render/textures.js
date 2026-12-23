@@ -162,7 +162,7 @@ function facadeAtlas(photos) {
     bricks(0, 0, S, S, 16, 6, '#f0eee8', '#d6d3cc', 0.1, WALL, photos && photos.white, { hb: -0.15, hs: 0.95, rb: 0.98, rs: -0.22 });
     rect(0, S - 6, S, 6, '#c9c6bf', WALL);
     if (c === 3) { rect(92, 70, 72, S - 70, '#5c4a3c', TRIM); light(98, 76, 60, 2, 0.2); rect(84, 52, 88, 14, '#9a978f', TRIM); shade(84, 66, 88, 4, 0.4); glass(104, 24, 48, 22); return; }
-    if (c === 1) { rect(40, 36, 58, 214, '#ece9e2', TRIM); glass(48, 44, 42, 80); rect(48, 130, 42, 112, '#e2ded5', TRIM); shade(48, 130, 42, 3, 0.2); win(110, 66, 100, 134, { frame: '#ece9e2', ft: 7, lay: 'cross', sill: '#b9b6ae' }); return; }
+    if (c === 1) { win(78, 66, 100, 134, { frame: '#ece9e2', ft: 7, lay: 'cross', sill: '#b9b6ae' }); return; }   // a narrow one, of a kitchen
     win(56, 66, 144, 134, c === 2 ? { frame: '#f7f7f5', ft: 5, lay: 'two', sill: '#e3e3e0' } : { frame: '#e9e6dd', ft: 7, lay: 'soviet', sill: '#b9b6ae' });
   });
   // row 3 — concrete panel blocks
