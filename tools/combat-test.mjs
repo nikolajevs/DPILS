@@ -1707,18 +1707,25 @@ console.log('the player cap (64):');
   ok(new Set(bots.map(b => b.name)).size === 64, 'the bot names stay unique past the 16-name list');
   const H = seat(g, conn());
   msg(H, { t: 'join', name: 'Игрок', x: 0, z: 0, yaw: 0 });
-  ok(H.last('hello') && g.health().players === 1 && g.health().bots === 64, 'a human joins a server of 64 bots: the bots take no place, none goes');
+  ok(H.last('hello') && g.health().players === 1 && g.health().bots === 63 && H.last('hello').board.length === 64, 'the first human replaces one bot before hello');
+  H.handle.close();
+  ok(g.health().bots === 64, 'the vacant seat is filled again');
   g.stop();
-  // a small server of two places: the bots beside them, the third human is refused
+  // a small server of two places: two bots initially, the third human is refused
   const g2 = createGame({ world: flatWorld(), area: { cx: 0, cz: 0 }, now: () => clock, name: 'full', maxPlayers: 2 });
   for (let i = 0; i < 2; i++) g2.addBot('easy');
   const A = seat(g2, conn()), B = seat(g2, conn()), C = seat(g2, conn());
   msg(A, { t: 'join', name: 'Первый', x: 0, z: 0, yaw: 0 });
   msg(B, { t: 'join', name: 'Второй', x: 0, z: 0, yaw: 0 });
-  ok(A.last('hello') && B.last('hello') && g2.health().bots === 2, 'two humans join a server whose bots fill its two places');
+  ok(A.last('hello') && B.last('hello') && g2.health().bots === 0 && A.last('left'), 'two humans join a server whose bots fill its two places');
   msg(C, { t: 'join', name: 'Третий', x: 0, z: 0, yaw: 0 });
-  ok(C.last('full') && !C.last('hello') && g2.health().bots === 2, 'the places are full of people: the third is refused, the bots stay');
-  ok(g2.addBot('easy') === null && g2.health().bots === 2, 'the bots keep their own cap');
+  ok(C.last('full') && !C.last('hello') && g2.health().bots === 0, 'a refused join leaves the roster unchanged');
+  ok(g2.addBot('easy') === null && g2.health().bots === 0, 'no bot fits beside a full team');
+  g2.setBotTarget(1);
+  A.handle.close();
+  ok(g2.health().bots === 0, 'one human still fills the reduced target');
+  B.handle.close(); B.handle.close();
+  ok(g2.health().bots === 1, 'one bot returns even after a repeated close');
   g2.stop();
 }
 
@@ -1764,6 +1771,7 @@ console.log('bot truce (controlled clock):');
   g.holyStop(); g.stepBots(0.05);
   ok(quiet(), 'the race ends while the bots are still on the hill and the fight stops');
 
+  g.addBot('hard');   // the joining human replaces this bot, keeping the three under test
   const H = seat(g, conn()); msg(H, { t: 'join', name: 'Test', x: 900, z: 900, yaw: 0 });
   g.siegeStart(); msg(H, { t: 'siegeJoin', side: 'a' });
   face(0, 0);
@@ -2071,7 +2079,8 @@ const nearest = (p, list) => Math.min(...list.filter(q => q !== p && q.alive).ma
   const bots = []; for (let i = 0; i < 24; i++) bots.push(g.addBot('normal'));
   ok(gaps(bots) >= SPAWN.gap, 'the bots of an arena come up apart, not in a heap at a base', gaps(bots).toFixed(1) + ' m');
   const S = seat(g, conn()); msg(S, { t: 'join', name: 'Игрок', x: 0, z: 0, yaw: 0 }); const me = S.handle.player;
-  ok(nearest(me, bots) >= SPAWN.clear, 'the player of an arena comes up with no bot round him', nearest(me, bots).toFixed(1) + ' m');
+  const remaining = bots.filter(b => g.players.has(b.id));
+  ok(nearest(me, remaining) >= SPAWN.clear, 'the player of an arena comes up with no bot round him', nearest(me, remaining).toFixed(1) + ' m');
   let worst = Infinity; for (let i = 0; i < 12; i++) { const b = bots[i]; b.alive = false; g.spawn(b); worst = Math.min(worst, Math.hypot(b.x - me.x, b.z - me.z)); }
   ok(worst >= SPAWN.human, 'a bot respawns away from the player', worst.toFixed(1) + ' m');
   g.stop();
@@ -2084,13 +2093,14 @@ const nearest = (p, list) => Math.min(...list.filter(q => q !== p && q.alive).ma
   bots[0].x = 15; bots[0].z = 0;   // idle, on the player's spot: it goes
   const busy = bots[1]; busy.x = -20; busy.z = 5; busy.bot.target = bots[2].id;   // in a fight with another bot: it stays
   const S = seat(g, conn()); msg(S, { t: 'join', name: 'Игрок', x: 0, z: 0, yaw: 0 }); const me = S.handle.player;
+  const remaining = bots.filter(b => g.players.has(b.id));
   ok(me.x === 0 && me.z === 0, 'the player of the open city appears where he chose');
   ok(Math.hypot(bots[0].x, bots[0].z) >= SPAWN.clear && S.all('alive').some(m => m.id === bots[0].id), 'an idle bot on the player\'s spot is moved off it (and the page told)', Math.hypot(bots[0].x, bots[0].z).toFixed(1) + ' m');
   ok(busy.x === -20 && busy.z === 5, 'a bot in a fight keeps its place');
-  ok(bots.filter(b => b !== busy).every(b => Math.hypot(b.x, b.z) >= SPAWN.clear), 'no idle bot is left round the player');
+  ok(remaining.filter(b => b !== busy).every(b => Math.hypot(b.x, b.z) >= SPAWN.clear), 'no idle bot is left round the player');
   let worst = Infinity; for (let i = 3; i < 23; i++) { const b = bots[i]; b.alive = false; g.spawn(b); worst = Math.min(worst, Math.hypot(b.x, b.z)); }
   ok(worst >= SPAWN.human, 'a bot of the open city respawns away from the player', worst.toFixed(1) + ' m');
-  ok(gaps(bots.filter(b => b !== busy)) >= SPAWN.gap * 0.5, 'the bots of the open city stay spread', gaps(bots.filter(b => b !== busy)).toFixed(1) + ' m');
+  ok(gaps(remaining.filter(b => b !== busy)) >= SPAWN.gap * 0.5, 'the bots of the open city stay spread', gaps(remaining.filter(b => b !== busy)).toFixed(1) + ' m');
   g.stop();
 }
 
@@ -2550,7 +2560,7 @@ console.log('siege of Dinaburg event (createGame, controlled clock):');
   let clock = 2.5e6;
   const g = createGame({ world: flatWorld(), now: () => clock, name: 'siege3', itemCount: 4 });
   const tick = ms => { const n = Math.max(1, Math.ceil(ms / 200)); for (let k = 0; k < n; k++) { clock += ms / n; g.stepSiege(); } };
-  g.addBot();
+  g.addBot(); g.addBot();
   ok(g.siegeStart() === 'no-players', 'the bots alone do not call the siege');
   const H = seat(g, conn()); msg(H, { t: 'join', name: 'Одиночка', x: -2700, z: -200, yaw: 0 });
   const h = H.handle.player;

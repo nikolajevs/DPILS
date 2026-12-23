@@ -172,7 +172,7 @@ export function createAdmin({ pass, game: one = null, games = one ? [one] : [], 
     'GET /overview': () => {
       const mem = process.memoryUsage();
       return {
-        server: game.health(), bags: game.bags.size, servers: games.map(g => { const h = g.health(); return { id: h.id, name: h.name, players: h.players, bots: h.bots, match: h.match || null, storm: h.storm ? { alive: h.storm.alive } : null }; }), uptime: Math.round(process.uptime()), boot: bootAt, node: process.version,
+        server: game.health(), botTarget: game.botTarget, bags: game.bags.size, servers: games.map(g => { const h = g.health(); return { id: h.id, name: h.name, players: h.players, bots: h.bots, match: h.match || null, storm: h.storm ? { alive: h.storm.alive } : null }; }), uptime: Math.round(process.uptime()), boot: bootAt, node: process.version,
         mem: Math.round(mem.rss / 1048576), heap: Math.round(mem.heapUsed / 1048576), clients: clients(),
         loop: { last: lagLast, max: lagMax }, journal: { errors: totals.error, warns: totals.warn, held: logs.length }, chat: { players: chatPlayers, last: chatSeq - 1 },
         http: { total: http.total, perMin: perMin(), s4: http.s4, s5: http.s5 },
@@ -245,10 +245,7 @@ export function createAdmin({ pass, game: one = null, games = one ? [one] : [], 
     },
     'POST /bots': m => {
       const n = Math.max(0, Math.min(64, Math.round(+m.n || 0)));
-      let bots = [...game.players.values()].filter(p => p.bot).length;
-      while (bots < n && game.addBot()) bots++;
-      while (bots > n && game.removeBot()) bots--;
-      return { bots };
+      return { bots: game.setBotTarget(n) };
     },
     'POST /cargo': () => game.cargo ? { code: 409, error: 'active' } : (game.cargoDrop(), { ok: true }),
     // the restart: the books are saved, the fight hears the warning, the process goes — pm2/systemd raises it again
