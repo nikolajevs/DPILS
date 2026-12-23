@@ -191,7 +191,7 @@ export function createGame(opts) {
   };
   const clanOf = p => { const c = clans && p.acct ? clans(p.acct) : null; return c ? { id: c.id, tag: c.tag, name: c.name } : null; };
   // the chosen character rides the board: a key of CHARS in src/game/avatar.js; empty — the operator
-  const CHARS = ['soldier', 'spartan', 'alien', '2b'];
+  const CHARS = ['soldier', 'spartan', 'alien', '2b', 'stalker', 'gunslinger', 'ninja', 'striker', 'fox'];
   const cleanChar = s => (typeof s === 'string' && CHARS.includes(s) ? s : '');
   // the bots wear their own figures, never one a player can pick (bot: true in CHARS of avatar.js): a bot is told at a glance
   const BOT_CHARS = ['mask', 'bw'];

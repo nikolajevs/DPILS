@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { MP } from './mp.js';
 import { dropMaterials, makeAvatar, parseChar } from './avatar.js';
+import { wear, wearable } from './wardrobe.js';
 import { P } from './player.js';
 import { carOutside, carSelf } from './vehicles.js';
 import { seatGroup, seatPose } from './car-crew.js';
@@ -16,13 +17,15 @@ import { $ } from '../core/env.js';
    the same clips the other players see — the steps by your own velocity, the crouch, the jump, the aim of your pitch,
    the gun in hand, its flash at your shot, the throw of a grenade. Shown just before the mirror is drawn and hidden
    just after, so neither the screen nor the shadows ever see it. None while dead (the camera is someone else's then)
-   and in the free flight of the view tools. The model is made on the first mirror after the models have come.
+   and in the free flight of the view tools. The model is made on the first mirror after the models have come; a
+   late character (wardrobe.js) once it is ready, the operator until then.
    In a car it sits in its seat (car-crew.js), and in the view from behind the car it is on the screen too (selfTick, every
    frame before the picture): you see yourself at the wheel, or beside the driver. */
 let av = null, key = '', root = null, gunW = -1, last = 0;
 // the figure of the character chosen now, its gun in hand; false until the files have come
 function figure() {
-  const sel = $('mpChar'), k = parseChar(sel && sel.value) || 'soldier';
+  const sel = $('mpChar'); let k = parseChar(sel && sel.value) || 'soldier';
+  if (!wearable(k)) { wear(k); k = 'soldier'; }
   if (!av || k !== key) {
     const a = makeAvatar(k); if (!a) return false;   // the files have not come yet
     if (root) { scene.remove(root); dropMaterials(root); }

@@ -13,8 +13,9 @@ import { TOUCH } from '../render/device.js';
    and one piece waiting keeps a helper busy till then. */
 let team = null;
 
-function openHelpers() {
-  const n = Math.min(TOUCH ? 2 : 4, (navigator.hardwareConcurrency || 2) - 1);
+// most: no more of them than that
+function openHelpers(most = 4) {
+  const n = Math.min(most, TOUCH ? 2 : 4, (navigator.hardwareConcurrency || 2) - 1);
   if (team || n < 1 || typeof Worker === 'undefined') return;
   const t = { crew: [], queue: [], wait: new Map(), next: 1 };
   try {
