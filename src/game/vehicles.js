@@ -1210,7 +1210,7 @@ function carTick(dt) {
       const show = held || now - CAR.tipT < 6000;
       if (show) {
         const txt = held ? (TOUCH ? '↻' : keyName(SET.keys.reload)) + (c.tumble ? ' — поставить на колёса' : ' — вытащить машину')
-          : keyName(SET.keys.use) + ' — выйти · ' + keyName(SET.keys.carView) + ' — вид · ' + keyName(SET.keys.jump) + ' — ручник · ' + keyName(SET.keys.dsc) + ' — DSC / дрифт · ' + SEAT_KEYS();
+          : keyName(SET.keys.use) + ' — выйти · ' + keyName(SET.keys.carView) + ' — вид · ' + keyName(SET.keys.jump) + ' — ручник · ' + keyName(SET.keys.dsc) + ' — DSC / дрифт' + SEAT_KEYS();
         if (tip.textContent !== txt) tip.textContent = txt;
       }
       tip.hidden = !show;
@@ -1222,13 +1222,13 @@ function carTick(dt) {
     if (show && tip.textContent !== txt) tip.textContent = txt;
     tip.hidden = !show;
   };
-  if (CAR.ride) { hint(keyName(SET.keys.use) + ' — выйти · ' + keyName(SET.keys.carView) + ' — вид · ' + SEAT_KEYS(), now - CAR.tipT < 6000); return; }
+  if (CAR.ride) { hint(keyName(SET.keys.use) + ' — выйти · ' + keyName(SET.keys.carView) + ' — вид' + SEAT_KEYS(), now - CAR.tipT < 6000); return; }
   // on foot: the hint by a car
   const at = H.alive() ? carAtDoor() : null, i = at && Math.abs(at.v) <= SLOW ? seatFor(at) : -1;
   document.body.classList.toggle('carnear', i >= 0);
   hint(keyName(SET.keys.use) + (i > 0 ? ' — сесть пассажиром · свободно мест: ' + freeSeats(at).length : ' — сесть за руль'), i >= 0);
 }
-const SEAT_KEYS = () => TOUCH ? '⇄ — пересесть' : keyName(SET.keys.w1) + '–' + keyName(SET.keys.w5) + ' — пересесть';
+const SEAT_KEYS = () => TOUCH ? '' : ' · ' + keyName(SET.keys.w1) + '–' + keyName(SET.keys.w5) + ' — пересесть';
 
 // the ground, the asphalt, the walls and the houses exactly as the driver's car meets them, for the road swarm of the
 // tools (tools/road-swarm-page.mjs), which drives many cars over the city with this very physics
