@@ -3,6 +3,7 @@ import { ask } from '../core/helpers.js';
 import { rest } from '../core/pause.js';
 import { worldSpace } from '../render/world-space.js';
 import { farWork } from './far-work.mjs';
+import { whenSeen } from './bones.js';
 import { read } from './join-parts.js';
 
 /* ---------- the far models of the fighters ----------
@@ -97,7 +98,7 @@ const BODY = farMaterial(), STIFF = farMaterial();   // a skinned mesh and a pla
 
 /* A model with its far models beside it, in one group; userData.far(k) shows the k-th far model, 0 the model itself. */
 function withFar(model, geos) {
-  const g = new THREE.Group(), m = new THREE.Mesh(geos[0], STIFF); m.visible = false; g.add(model, m);
+  const g = new THREE.Group(), m = new THREE.Mesh(geos[0], STIFF); m.visible = false; g.add(whenSeen(model), m);
   g.userData.far = k => { model.visible = !k; m.visible = k > 0; if (k) m.geometry = geos[k - 1]; };
   return g;
 }

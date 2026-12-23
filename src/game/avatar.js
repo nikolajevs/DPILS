@@ -7,7 +7,9 @@ import { HOLD, akReady, loadAK, mountOf, muzzleOf, ownSight, showOwn } from './v
 import { joinParts, oneSkeleton, shareSkeleton } from './join-parts.js';
 import { FARTHEST, farBody, farModels, withFar } from './far-models.js';
 import { prop, onProps } from './props.js';
-import { alignHand, at, moveBy, reach, relMatrix, setFrame, turnBy, turnOf } from './ik.js';
+import { alignHand, at, frameAt, moveBy, reach, relMatrix, setFrame, turnBy, turnOf } from './ik.js';
+import { figureBones, whenSeen } from './bones.js';
+import { clipBank, clipPlayer, clipPose } from './clips.js';
 import { FLASH_SIZE, makeFlash } from './muzzle.js';
 import { makeRagdoll } from './ragdoll.js';
 
@@ -97,7 +99,7 @@ function loadChar1(L, key) {
         const ip = jt.createInterpolant(), p0 = hips.position.clone(), M = new THREE.Matrix3().setFromMatrix4(hips.parent.matrixWorld), d = new THREE.Vector3();
         jumpLift = t => d.fromArray(ip.evaluate(t)).sub(p0).applyMatrix3(M).y * scale;
       }
-      assets[key] = { scene: g.scene, clips, scale, floor: -box.min.y * scale, headStand: head ? (head.getWorldPosition(new THREE.Vector3()).y - box.min.y) * scale : 0, jumpLift };
+      assets[key] = { scene: g.scene, clips, bank: clipBank(g.scene, clips, MODEL.arms), arms: clipPose(clips[MODEL.clips.hold], MODEL.arms, 0.001), scale, floor: -box.min.y * scale, headStand: head ? (head.getWorldPosition(new THREE.Vector3()).y - box.min.y) * scale : 0, jumpLift };
       res(assets[key]);
     }, undefined, () => res(null));
   }).then(a => { charWait[key].res(a); return a; });
@@ -193,16 +195,17 @@ function heldGun(i, fight) {
 const POLE = { R: new THREE.Vector3(-0.7, -1, -0.3).normalize(), L: new THREE.Vector3(0.5, -1, -0.2).normalize() };   // where the elbows point
 const MA = new THREE.Matrix4(), VT = new THREE.Vector3(), HP = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
 function turnHand(hand, fingers, h, holder) { const m = holder.matrix; alignHand(hand, fingers, HP[0].copy(h.w).applyMatrix4(m), HP[1].copy(h.m).applyMatrix4(m), HP[2].copy(h.i).applyMatrix4(m), HP[3].copy(h.k).applyMatrix4(m)); }
-// H: { R: [upper arm, forearm, hand], L: […], fingers: { R: [middle, index, little], L: […] } | null, ofs };
+// H: { R: [upper arm, forearm, hand], L: […] (limb, bones.js), fingers: { R: [middle, index, little], L: […] } | null, ofs, bones };
 // kick: the recoil of the last shot (RECOIL × its decay): the gun jumps back into the shoulder and its muzzle up
 function hold(H, inner, holder, pitch, kick = 0) {
-  setFrame(inner);
+  H.bones.pose(); frameAt(inner);
   at(H.R[0], holder.position).add(H.ofs); holder.rotation.set(-pitch - 0.035 * kick, 0, 0); holder.scale.setScalar(1);
   holder.position.add(VT.set(0, -Math.sin(pitch), -Math.cos(pitch)).multiplyScalar(0.022 * kick)); holder.updateMatrix();
   const hs = holder.userData.hands;
   if (hs.R) reach(H.R, VT.copy(hs.R.w).applyMatrix4(holder.matrix), POLE.R);
   if (hs.L) reach(H.L, VT.copy(hs.L.w).applyMatrix4(holder.matrix), POLE.L);
   if (H.fingers) { if (hs.R) turnHand(H.R[2], H.fingers.R, hs.R, holder); if (hs.L) turnHand(H.L[2], H.fingers.L, hs.L, holder); }
+  H.R.tip(); H.L.tip();
 }
 // the overhand throw of a grenade, from the moment the server got it (mp.js throwAt): the right hand leaves the grip,
 // flies up behind the head, whips forward over the shoulder, follows through low and comes back to the gun. Targets from
@@ -211,13 +214,13 @@ const THROW = { back: V3([-0.08, 0.3, -0.2]), fwd: V3([0.02, 0.24, 0.46]), low: 
 const TW = new THREE.Vector3(), TS = new THREE.Vector3(), TQ = new THREE.Vector3();
 function throwArm(H, inner, t) {
   if (!H || !(t >= 0 && t < 0.72)) return;
-  setFrame(inner); at(H.R[2], TW); at(H.R[0], TS);
+  H.bones.pose(); frameAt(inner); at(H.R[2], TW); at(H.R[0], TS);
   const e = k => k * k * (3 - 2 * k), cl = k => Math.max(0, Math.min(1, k));
   if (t < 0.1) TQ.copy(TW).sub(TS).lerp(THROW.back, e(t / 0.1));
   else if (t < 0.22) TQ.copy(THROW.back).lerp(THROW.fwd, (t - 0.1) / 0.12);
   else if (t < 0.46) TQ.copy(THROW.fwd).lerp(THROW.low, e((t - 0.22) / 0.24));
   else TQ.copy(THROW.low).lerp(TW.clone().sub(TS), e(cl((t - 0.46) / 0.26)));
-  reach(H.R, TQ.add(TS), THROW_POLE);
+  reach(H.R, TQ.add(TS), THROW_POLE); H.R.tip();
 }
 // at the moment of death the gun is tied to the right hand (rel), then carried by it
 function tieToHand(H, inner, holder) { setFrame(inner); return relMatrix(H.R[2], new THREE.Matrix4()).invert().multiply(holder.matrix); }
@@ -293,6 +296,8 @@ const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const AX = new THREE.Vector3(1, 0, 0), AY = new THREE.Vector3(0, 1, 0), QA = new THREE.Quaternion(), QB = new THREE.Quaternion(), QC = new THREE.Quaternion();
 const FT = [new THREE.Vector3(), new THREE.Vector3()], FQ = [new THREE.Quaternion(), new THREE.Quaternion()], VH = new THREE.Vector3(), VP = new THREE.Vector3();
 const CW = Array.from({ length: 12 }, () => new THREE.Quaternion()), QD = new THREE.Quaternion();
+// a bone bent by its own angles, which are taken from its turn first (they do not follow it: bones.js)
+function nod(o, x, z) { const r = o.rotation; r.setFromQuaternion(o.quaternion, undefined, false); r.set(r.x + x, r.y, r.z + z); }
 // a turn q given in the frame, made in the local turn of a bone whose parent stands turned by w in the frame
 const localTurn = (o, w, q) => o.quaternion.premultiply(QD.copy(w).invert().multiply(q).multiply(w));
 /* The body on top of the clips, in the frame of the figure (+z forward, +x its left; a turn about +x by a positive angle
@@ -368,8 +373,9 @@ function makeAvatar(char, { fight = false, every = !fight } = {}) {
   const key = parseChar(char) || 'soldier', cfg = CHARS[key], asset = assets[key] || assets.soldier;
   if (!asset) return null;
   const cc = assets[key] ? cfg : CHARS.soldier;
-  const root = shareSkeleton(clone(asset.scene), asset.scene), inner = new THREE.Group(), mixer = new THREE.AnimationMixer(root), act = {}, C = MODEL.clips;
+  const root = shareSkeleton(clone(asset.scene), asset.scene), inner = new THREE.Group(), play = clipPlayer(asset.bank, root), act = {}, C = MODEL.clips;
   root.scale.setScalar(asset.scale); root.position.y = asset.floor; inner.rotation.y = cc.turn; inner.add(root);
+  const bones = figureBones(root);   // one pass a frame for all of them
   inner.updateMatrixWorld(true);
   const whole = [];   // the meshes of the body
   root.traverse(o => {
@@ -380,14 +386,13 @@ function makeAvatar(char, { fight = false, every = !fight } = {}) {
   });
   const thin = fight && FAR.has(asset.scene) ? farBody(whole, FAR.get(asset.scene), root, inner) : null; let far = 0, late = Math.random() * POSE;   // its far models (setFar below); late: the time since its last pose
   if (thin) cullBounds(thin.mesh);
-  for (const n of [C.idle, C.crouch, C.jump, C.death]) if (asset.clips[n]) { act[n] = mixer.clipAction(asset.clips[n]); act[n].play(); act[n].weight = n === C.idle ? 1 : 0; }
-  if (act[C.death]) { act[C.death].setLoop(THREE.LoopOnce, 1); act[C.death].clampWhenFinished = true; }
-  if (act[C.jump]) act[C.jump].timeScale = 0;   // posed by the flight, not played
+  for (const n of [C.idle, C.crouch, C.jump, C.death]) if (asset.clips[n]) act[n] = play.take(n, { rate: n === C.jump ? 0 : 1, once: n === C.death });   // the jump is posed by the flight, not played
+  if (act[C.idle]) act[C.idle].weight = 1;
   // the step clips, each with its ground speed in metres a second and the phases of its left foot (tools/char-clips.mjs)
   const steps = [];
   for (const set in STEP_SET) for (const side in STEP_SET[set]) {
     const clip = asset.clips[STEP_SET[set][side]], ud = clip && clip.userData; if (!ud || !(ud.speed > 0)) continue;
-    const a = mixer.clipAction(clip); a.play(); a.weight = 0; a.timeScale = 0;
+    const a = play.take(STEP_SET[set][side], { rate: 0 });
     steps.push({ a, set, side, dur: clip.duration, speed: ud.speed * asset.scale, plant: ud.plant || 0, lift: ud.lift || 0, rev: !!ud.rev });
   }
   const stepOf = (set, side) => steps.find(x => x.set === set && x.side === side), speedOf = (set, side) => { const e = stepOf(set, side); return e ? e.speed : 0; };
@@ -399,8 +404,7 @@ function makeAvatar(char, { fight = false, every = !fight } = {}) {
   const J = { takeoff: 0.57, apex: 0.81, land: 1.08, ...((asset.clips[C.jump] || {}).userData || {}) };
   // the arms keep the pose of "holding a rifle" whatever the legs and the body do: that pose is taken once from the first frame of the carry clip
   const armBones = MODEL.arms.map(n => root.getObjectByName(n)).filter(o => o && o.isBone), head = root.getObjectByName(MODEL.head);
-  const holdMixer = new THREE.AnimationMixer(root); if (asset.clips[C.hold]) { const a = holdMixer.clipAction(asset.clips[C.hold]); a.play(); holdMixer.update(0.001); }
-  const armQ = armBones.map(o => o.quaternion.clone()); holdMixer.stopAllAction(); holdMixer.uncacheRoot(root);
+  const armQ = armBones.map(o => asset.arms[o.name] || o.quaternion.clone()); let poses = 0;
   const spine = root.getObjectByName('Spine1') || root.getObjectByName('Spine');   // the flinch bends the spine and the head on top of the clip
   const bone = n => root.getObjectByName(n), leg = s => [bone('thigh_' + s), bone('calf_' + s), bone('foot_' + s)];
   const B = { hips: bone('Hips'), head, legs: [leg('l'), leg('r')], chain: [], bend: [], isBend: [], K: new THREE.Quaternion(), T: new THREE.Vector3(), S: 1 };
@@ -468,15 +472,16 @@ function makeAvatar(char, { fight = false, every = !fight } = {}) {
   function update(dt, s) {
     late += dt; if (thin && far === FARTHEST && !s.dead && deadT < 0 && late < POSE) { thin.pause(true); return; }
     dt = late; late = 0; if (thin) thin.pause(false);
+    bones.touch();
     if (s.dead && deadT < 0) {
       deadT = 0; tied = H && gun.userData.both ? tieToHand(H, inner, gun) : null;
       ragdoll = makeRagdoll(inner, n => root.getObjectByName(n), { fall: s.fall, vel: s.vel });   // the body falls from the pose it had, thrown by the blow
-      if (!ragdoll && act[C.death]) { for (const n in act) act[n].weight = 0; for (const e of steps) e.a.weight = 0; act[C.death].weight = 1; act[C.death].reset(); act[C.death].play(); }
+      if (!ragdoll && act[C.death]) { for (const n in act) act[n].weight = 0; for (const e of steps) e.a.weight = 0; act[C.death].weight = 1; act[C.death].time = 0; }
     } else if (!s.dead && deadT >= 0) {   // back alive: the clips wait in the idle pose and the rise blends out of it
       deadT = -1; ragdoll = null; for (const e of steps) e.a.weight = 0; for (const n in act) act[n].weight = n === C.idle ? 1 : 0; airW = 0; landT = -1; st.twist = 0; st.fit = 0; lastYaw = null;
     }
     if (ragdoll) ragdoll.step(dt);
-    else { if (!s.dead) legs(dt, s); mixer.update(dt); }
+    else { if (!s.dead) legs(dt, s); play.update(dt, s.dead, s.dead || !far || !(++poses & 3)); }   // the arms are laid on the gun below; the fingers of a far figure move at every fourth pose
     shot.dt = dt; const fired = shotFlash(flash, s, shot);
     st.kick = fired ? RECOIL[shot.w] || 1 : st.kick * (1 - ease(11, dt));
     if (s.dead) { if (H && gun.userData.both && tied) carry(H, inner, gun, tied); return; }
@@ -485,35 +490,41 @@ function makeAvatar(char, { fight = false, every = !fight } = {}) {
     st.pitch = s.pitch ?? headProxy.rotation.x;
     st.lift = s.air && asset.jumpLift && act[C.jump] ? act[C.jump].weight * Math.max(0, asset.jumpLift(jumpT)) : 0;   // the flight lifts the body, not the clip
     if (B.hips) body(B, inner, st, dt, !!s.lod);
-    // the flinch of a hit (the bhit of mp.js), on top of the clip: the mixer rewrote the bones this frame, so the
+    // the flinch of a hit (the bhit of mp.js), on top of the clip: the clips rewrote the bones this frame, so the
     // offset is fresh every frame
     if (s.flinch) {
       const k = s.flinch.k, zn = s.flinch.zone;
-      if (head) { head.rotation.x -= (zn === 1 ? 0.4 : 0.15) * k; head.rotation.z -= s.flinch.side * 0.12 * k; }
-      if (spine) { spine.rotation.x += (zn === 2 ? 0.05 : 0.13) * k; spine.rotation.z -= s.flinch.side * 0.09 * k; }
+      if (head) nod(head, (zn === 1 ? -0.4 : -0.15) * k, -s.flinch.side * 0.12 * k);
+      if (spine) nod(spine, (zn === 2 ? 0.05 : 0.13) * k, -s.flinch.side * 0.09 * k);
     }
+    bones.touch();
     if (H && gun.userData.both) hold(H, inner, gun, st.pitch, st.kick);
     if (H && s.throwAt) throwArm(H, inner, (performance.now() - s.throwAt) / 1000);
   }
   // a mount on the hand in metres: the skeleton of the file is in other units, so the mount is scaled back
   const hand = root.getObjectByName(MODEL.hand), mount = new THREE.Group(), guns = MODEL.guns.map((f, i) => (every || !i ? makeGun(i, fight) : null));
   const flash = makeFlash(); let gun = guns[0];
-  const kit = scopeKit(guns, () => gun, fight, () => far), farGun = () => { if (gun.userData.far) gun.userData.far(far); };
-  if (hand) { inner.updateMatrixWorld(true); const k = hand.getWorldScale(new THREE.Vector3()).x || 1; mount.scale.setScalar(1 / k); hand.add(mount); }
+  let shown = 0;   // the far model that stands there: far, or 1 for the shadow of a whole figure (asShade)
+  const kit = scopeKit(guns, () => gun, fight, () => shown), farGun = () => { if (gun.userData.far) gun.userData.far(shown); };
+  if (hand) { inner.updateMatrixWorld(true); const k = hand.getWorldScale(new THREE.Vector3()).x || 1; mount.scale.setScalar(1 / k); hand.add(mount); bones.hang(mount); }
   mount.quaternion.setFromAxisAngle(new THREE.Vector3(1, 1, 1).normalize(), Math.PI * 2 / 3);   // the axes of the fist: x forward, z up; the gun's muzzle is z, its top y
-  const wear = (g, on) => { g.visible = on; (g.userData.both ? inner : mount).add(g); };
+  const wear = (g, on) => { whenSeen(g).visible = on; if (g.userData.both) inner.add(g); else { mount.add(g); bones.show(mount); } };
   guns.forEach((g, i) => { if (g) wear(g, i === 0); });
   function setGun(i) {
     i = Math.max(0, Math.min(guns.length - 1, i | 0));
     if (!guns[i]) wear(guns[i] = makeGun(i, fight), true);
     guns.forEach((g, k) => { if (g) g.visible = k === i; }); gun = guns[i]; shot.w = i; late = POSE; farGun(); placeFlash(gun, flash, mount); kit.refresh(); }
   // k: the far model of the body, the gun in hand and its sight (farLevel, far-models.js), 0 the whole ones
-  function setFar(k) { if (k === far) return; far = k; if (thin) thin.far(k); farGun(); kit.refresh(); }
+  function show(k) { shown = k; if (thin) thin.far(k); farGun(); kit.refresh(); }
+  function setFar(k) { if (k !== far) show(far = k); }
+  // a whole figure throws the shadow of its first far model (lamp-shadows.js): 2–3 draw calls instead of a dozen for every
+  // map it is near, and its cubes of 2 cm are a quarter of a texel there
+  function asShade(on) { if (thin && !far) show(+on); }
   const arm = n => MODEL.arms.slice(n, n + 4).map(b => root.getObjectByName(b)), aL = arm(0), aR = arm(4);   // [shoulder, upper arm, forearm, fist]
-  const H = aL.every(Boolean) && aR.every(Boolean) ? { R: aR.slice(1), L: aL.slice(1), fingers: null, ofs: HOLD_OFS } : null;
+  const H = aL.every(Boolean) && aR.every(Boolean) ? { R: bones.limb(...aR.slice(1)), L: bones.limb(...aL.slice(1)), fingers: null, ofs: HOLD_OFS, bones } : null;
   const headProxy = new THREE.Object3D(), armProxy = new THREE.Object3D(); inner.userData.head = headProxy; inner.userData.arm = armProxy;   // mp.js turns these with the aim
   setGun(0);
-  return { root: inner, update, mount, setGun, setAttach: kit.setAttach, setFar, mixer, get gun() { return gun; }, get far() { return far; } };
+  return { root: inner, update, mount, setGun, setAttach: kit.setAttach, setFar, asShade, get gun() { return gun; }, get far() { return far; } };
 }
 
 // the model of a weapon as its file has it (metres, the muzzle along +z, the grip at the origin): the arms of viewmodel.js hold a clone of it

@@ -285,12 +285,22 @@ function bentQuad() {
   for (let i = 0; i < p.count; i++) { V.set(p.getX(i) * 1.7, p.getY(i) * 1.7, 1).normalize(); n.setXYZ(i, V.x, V.y, V.z); }
   return g;
 }
+const WHITE = [1, 1, 1];
+// a particle: where it is and flies, how long it lives, its size from s0 to s1 (grow: how soon it gets there), its turn and spin,
+// drag towards the air around (rise: the speed it climbs at, wind: how much of the wind takes it), gravity, colour from
+// c0 to c1 (sy: its height over its width — a flame tongue stands tall), opacity (fin: the fade-in, fout: the share of its life before it fades out), the glow of the fire for heatT
+// seconds, the atlas cell; len and w make a streak along the flight; a clod falls to the ground and may trail dust
+const PD = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, t: 0, life: 1, s0: 1, s1: 1, sy: 1, grow: 2, roll: 0, spin: 0, drag: 0, rise: 0, wind: 0, grav: 0, c0: WHITE, c1: WHITE, op: 1, fin: 0, fout: 0.5, heat: 0, heatT: 0.25, frame: 0, len: 0, w: 0, floor: -1e9, clod: false, roof: 0, trail: 0, tt: 0, dust: WHITE, d: 0, zone: null, body: false, drop: false };
+// zone: the smoke screen a puff belongs to (it thins with it, see drawCloud); body: it is one of the screen's own count;
+// drop: a drop of water, gone when it falls back through the surface (floor)
+// The spare particles are made with every field of PD at once: filled into an empty object, more than a dozen fields are
+// kept in a hash table by the browser, and a step of a smoke screen's 900 puffs took fifteen times as long
 function cloud(geo, mat, max, order) {
   const aP = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4); aP.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('aP', aP);
   const mesh = new THREE.InstancedMesh(geo, mat, max); mesh.count = 0; mesh.frustumCulled = false; mesh.renderOrder = order;
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.setColorAt(0, new THREE.Color(1, 1, 1)); mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);   // allocates the colours
   mesh.userData.noProbe = true; scene.add(mesh);
-  return { mesh, aP, list: [], free: Array.from({ length: max }, () => ({})) };
+  return { mesh, aP, list: [], free: Array.from({ length: max }, () => ({ ...PD })) };
 }
 const smokeMat = particleMat(new THREE.MeshLambertMaterial({ map: SMOKE_TEX, transparent: true, depthWrite: false }), 'nade-smoke', true);
 const fireMat = particleMat(new THREE.MeshBasicMaterial({ map: FIRE_TEX, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }), 'nade-fire');
@@ -300,14 +310,6 @@ const TYRE = cloud(bentQuad(), smokeMat, 420, 1);   // the smoke of the cars' ty
 // solid flame quads read by day as well as by night; the additive FIRE on top of them gives the bloom its glow
 const flameMat = particleMat(new THREE.MeshBasicMaterial({ map: FLAME_TEX, transparent: true, depthWrite: false, fog: false }), 'nade-flame');
 const FLAME = cloud(new THREE.PlaneGeometry(1, 1), flameMat, 760, 2);
-const WHITE = [1, 1, 1];
-// a particle: where it is and flies, how long it lives, its size from s0 to s1 (grow: how soon it gets there), its turn and spin,
-// drag towards the air around (rise: the speed it climbs at, wind: how much of the wind takes it), gravity, colour from
-// c0 to c1 (sy: its height over its width — a flame tongue stands tall), opacity (fin: the fade-in, fout: the share of its life before it fades out), the glow of the fire for heatT
-// seconds, the atlas cell; len and w make a streak along the flight; a clod falls to the ground and may trail dust
-const PD = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, t: 0, life: 1, s0: 1, s1: 1, sy: 1, grow: 2, roll: 0, spin: 0, drag: 0, rise: 0, wind: 0, grav: 0, c0: WHITE, c1: WHITE, op: 1, fin: 0, fout: 0.5, heat: 0, heatT: 0.25, frame: 0, len: 0, w: 0, floor: -1e9, clod: false, roof: 0, trail: 0, tt: 0, dust: WHITE, d: 0, zone: null, body: false, drop: false };
-// zone: the smoke screen a puff belongs to (it thins with it, see drawCloud); body: it is one of the screen's own count;
-// drop: a drop of water, gone when it falls back through the surface (floor)
 function emit(sys, o) {
   const p = sys.free.pop() || sys.list.shift();
   if (p.body && p.zone) p.zone.n--;   // the oldest taken from a screen: the screen makes it up
