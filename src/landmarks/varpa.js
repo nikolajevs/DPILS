@@ -9,6 +9,7 @@ import { TERR, subTris, terrainH } from '../world/terrain.js';
 import { scene } from '../render/renderer.js';
 import { GB, polyA } from '../core/geometry.js';
 import { area2, hb, reversed, sh, triangulate } from '../core/util.js';
+import { glaze } from './glazing.js';
 
 /* ---- Augšdaugavas novada Kultūras centrs "Vārpa", Dobeles iela 30 (1960) ----
    The cultural centre of the Augšdaugava municipality (until 2021 Daugavpils novada kultūras centrs), a Soviet-era
@@ -25,7 +26,7 @@ const VP = [197.6, 511.2, 0.676, -0.737];
 const vpWin = () => ({ d: 0.18, lit: lmLit(0.35) });
 // a tile of the detail atlas on the plane d behind the wall F, between s0..s1 and y0..y1
 function vpPane(K, F, s0, s1, y0, y1, d, tile, lit) {
-  const t = LMT[tile], a = F.at;
+  const t = LMT[tile], a = F.at; glaze(F, s0, s1, y0, y1, d, t);
   K.det.q(a(s0, y0, d), a(s1, y0, d), a(s1, y1, d), a(s0, y1, d), [F.nx, 0, F.nz], [t.u1, t.v0, t.u0, t.v0, t.u0, t.v1, t.u1, t.v1], LMWHITE, lit ? 1 : 0);
 }
 function lmVarpa(K) {

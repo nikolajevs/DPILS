@@ -52,6 +52,7 @@ import { lmSmilsu } from '../world/smilsu-overpass.js';
 import { allMats, std } from '../render/materials.js';
 import { PU } from '../render/cityprobe.js';
 import { GLASS_GLSL, MU, glassLights } from '../render/mirror.js';
+import { BRK, BRK_GLSL, BRK_POINT } from '../render/broken-glass.js';
 import { mkCanvas, toTex } from '../render/textures.js';
 import { TERR, terrainH, vbComp } from '../world/terrain.js';
 import { U, hook, scene } from '../render/renderer.js';
@@ -86,8 +87,16 @@ if (!THREE.ShaderLib.physical.fragmentShader.includes('#include <opaque_fragment
 const LM_SAFE = s => { s.fragmentShader = 'bool lmBadV(vec3 v) { uvec3 b = floatBitsToUint(v) & 0x7f800000u; return any(equal(b, uvec3(0x7f800000u))); }\n' + s.fragmentShader.replace('#include <opaque_fragment>',
   'if (lmBadV(outgoingLight)) outgoingLight = diffuseColor.rgb * 0.3;\noutgoingLight = min( outgoingLight, vec3( 40.0 ) );\n#include <opaque_fragment>'); };
 // the glass of the detail atlases (roughness 0.10–0.13 in their ORM, src/landmarks/tiles.js) mirrors the city cubes and
-// the wall in view like the glass of the houses (src/render/mirror.js)
-const LM_GLASS = s => { Object.assign(s.uniforms, PU, MU); s.fragmentShader = GLASS_GLSL + s.fragmentShader.replace('#include <lights_fragment_maps>', glassLights('1.0 - smoothstep(0.16, 0.24, roughnessFactor)')); };
+// the wall in view like the glass of the houses (src/render/mirror.js), and breaks as it does (src/render/broken-glass.js)
+const LM_GLASS = s => { Object.assign(s.uniforms, PU, MU, BRK); s.fragmentShader = GLASS_GLSL + BRK_GLSL + s.fragmentShader
+  .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
+    ${BRK_POINT}
+    if (roughnessFactor < 0.2 && uBrk.z > 0.0) {
+      vec2 brk = brokenGlass(brkP, brkN, brkFw);
+      diffuseColor.rgb = mix(mix(diffuseColor.rgb, vec3(0.012, 0.011, 0.01), brk.x), vec3(0.6, 0.67, 0.67), brk.y);
+      roughnessFactor = mix(roughnessFactor, 1.0, max(brk.x, 0.85 * brk.y)); metalnessFactor *= 1.0 - max(brk.x, brk.y);
+    }`)
+  .replace('#include <lights_fragment_maps>', glassLights('1.0 - smoothstep(0.16, 0.24, roughnessFactor)', 'brkTilt')); };
 const lmStd = (opts, key, patch) => std(opts, key, s => { LM_SAFE(s); if (opts.roughnessMap) LM_GLASS(s); if (patch) patch(s); });
 async function buildLandmarks() {
   const [dc, dorm, dglow] = lmTiles(); await rest(); const [sc, sglow] = lmSigns(), WT = []; const [ocf, ocg] = lmOCFacade();

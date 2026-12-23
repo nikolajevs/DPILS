@@ -6,6 +6,7 @@ import { walkH } from '../world/walkgrid.js';
 import { roofLift } from '../buildings/roofs.js';
 import { WALL_T } from '../buildings/warehouses.mjs';
 import { WIN, cellCol, h12 } from '../buildings/houses.mjs';
+import { glazedAt, glazedPanes, glazedRound, raise } from '../landmarks/glazing.js';
 import { U, scene } from '../render/renderer.js';
 import { TOUCH } from '../render/device.js';
 import { worldSpace } from '../render/world-space.js';
@@ -24,7 +25,8 @@ import { areaOf, fh, pieceAt, piecePoly, pieces, sectors } from '../render/fract
    - a home drawn hollow (src/buildings/houses.mjs): the windows of its plan. They are openings: a bullet and a grenade fly
      through them, so the panes are met on the way (glassEvents, glassThrough), going in and coming out;
    - any other house: the grid of its facade (BLD.win, src/buildings/buildings.js) with the panes of the cell of the atlas
-     its shader picks there (STATE.facPanes, src/render/textures.js) — the bullet ends on the wall, in the glass (glassHit).
+     its shader picks there (STATE.facPanes, src/render/textures.js) — the bullet ends on the wall, in the glass (glassHit);
+   - the landmarks, the schools and the shops: the tiles with glass laid on their walls (src/landmarks/glazing.js).
    Every page sees the same shots and blasts, and the pattern of a pane comes from its place, so every page breaks the same
    windows the same way; a new round mends them (clearGlass). */
 const S = 256, BAR = 0.05;   // a cell of the facade atlas; a bar this near the point struck does not save the pane beside it
@@ -35,9 +37,10 @@ const onGlass = fn => { glassFn = fn; };   // fn(kind, [x, y, z], strength): 'cr
 const onSpray = fn => { sprayFn = fn; };   // the particles (impacts.js puff)
 
 /* ---------- the panes ----------
-   pane: { host, i, x1, z1, tx, tz, nx, nz, s0, s1, y0, y1, sill } — its wall (a point of the plane of the glass, the way
-   along it, the way out) and its rectangle in it: s along, y absolute; sill: the level of the sill in a wall one can see
-   through, else null. host.brk[i] is its state once it broke. */
+   pane: { host, i, x1, z1, tx, tz, nx, nz, s0, s1, y0, y1, open, sill, deep } — its wall (a point of the plane of the glass,
+   the way along it, the way out) and its rectangle in it: s along, y absolute; open: there is a room behind it; sill: the
+   level of the sill under it, deep: how far the glass stands behind the face of the wall. host.brk[i] is its state once it
+   broke. */
 const inset = 0.054, half = 0.0275;
 // the panes of a window of a home, [s0, s1, y0, y1] in its own numbers: as src/buildings/house-windows.js draws its bars
 function sashes(w, h) {
@@ -57,7 +60,7 @@ function sashes(w, h) {
   }
   return out;
 }
-const homePane = (h, w, i) => { const q = sashes(w, h)[i], d = h.ser ? 0.035 : 0.08; return { host: w, i, x1: w.x1 - w.nx * d, z1: w.z1 - w.nz * d, tx: w.tx, tz: w.tz, nx: w.nx, nz: w.nz, s0: q[0], s1: q[1], y0: h.gb + q[2], y1: h.gb + q[3], sill: h.gb + w.y0, deep: d }; };
+const homePane = (h, w, i) => { const q = sashes(w, h)[i], d = h.ser ? 0.035 : 0.08; return { host: w, i, x1: w.x1 - w.nx * d, z1: w.z1 - w.nz * d, tx: w.tx, tz: w.tz, nx: w.nx, nz: w.nz, s0: q[0], s1: q[1], y0: h.gb + q[2], y1: h.gb + q[3], open: true, sill: h.gb + w.y0, deep: d }; };
 // the pane of a list of rectangles at (s, y), or the one behind the bar there
 function sashAt(list, s, y) {
   let best = -1, bd = BAR;
@@ -82,7 +85,8 @@ function facadePanes(W, k, f) {
   const g = W.b.win; if (k < 0 || k >= W.cnt || f < 0 || f >= g.floors) return [];
   return (STATE.facPanes[g.arow * 4 + facadeCol(g, W.i === g.front, k, f)] || []).map(r => [(k + r[0] / S) * W.cw, (k + r[2] / S) * W.cw, g.gb + g.yb + (f + 1 - r[3] / S) * g.fh, g.gb + g.yb + (f + 1 - r[1] / S) * g.fh]);
 }
-const facadePane = (W, k, f, i, q) => ({ host: W.b, i: W.i + ':' + k + ':' + f + ':' + i, x1: W.x1, z1: W.z1, tx: W.tx, tz: W.tz, nx: W.nx, nz: W.nz, s0: q[0], s1: q[1], y0: q[2], y1: q[3], sill: null, deep: 0 });
+const facadePane = (W, k, f, i, q) => ({ host: W.b, i: W.i + ':' + k + ':' + f + ':' + i, x1: W.x1, z1: W.z1, tx: W.tx, tz: W.tz, nx: W.nx, nz: W.nz, s0: q[0], s1: q[1], y0: q[2], y1: q[3], open: false, sill: null, deep: 0 });
+const tilePane = (g, i, q) => ({ host: g, i, x1: g.x1, z1: g.z1, tx: g.tx, tz: g.tz, nx: g.nx, nz: g.nz, s0: q[0], s1: q[1], y0: q[2], y1: q[3], open: false, sill: g.sill, deep: g.deep });
 
 /* The panes of the homes a straight way crosses: from o along the unit vector d, up to len; yAt(t): the height there (a
    bullet falls). → [{ t, pane, s, y }], nearest first. */
@@ -179,7 +183,7 @@ function strike(p, s, y, dir, dmg) {
 const DUST = new THREE.Color();
 function spray(at, dir, p, n) {
   if (!sprayFn) return; const c = DUST.setHex(0xe4eef0).multiplyScalar(1 - 0.72 * (U.night.value || 0)).getHex();
-  for (let i = 0; i < n; i++) { const k = p.sill != null && i % 3 ? rnd(1, 5) : -rnd(0.5, 2.5); sprayFn(at[0], at[1], at[2], dir[0] * k + rnd(-0.9, 0.9), dir[1] * k + rnd(-0.4, 1.2), dir[2] * k + rnd(-0.9, 0.9), rnd(0.18, 0.45), rnd(0.008, 0.02), 0.004, c, 0.9, -9); }
+  for (let i = 0; i < n; i++) { const k = p.open && i % 3 ? rnd(1, 5) : -rnd(0.5, 2.5); sprayFn(at[0], at[1], at[2], dir[0] * k + rnd(-0.9, 0.9), dir[1] * k + rnd(-0.4, 1.2), dir[2] * k + rnd(-0.9, 0.9), rnd(0.18, 0.45), rnd(0.008, 0.02), 0.004, c, 0.9, -9); }
 }
 
 /* ---------- what breaks it ---------- */
@@ -190,12 +194,26 @@ function passGlass(tr, h, dirAt) {
 }
 // a bullet met a wall (the refined hit of impacts.js: point, normal, building, edge): true when it struck the glass drawn there
 function glassHit(s, w, dir) {
-  if (s.kind !== 'wall' || !s.e || !s.b || !s.b.win || (s.b.wh && s.b.wh.wins)) return false;
+  if (s.kind !== 'wall' || (s.b && s.b.wh && s.b.wh.wins)) return false;
+  const at = tileHit(s, w, dir); if (at) return true;
+  if (!s.e || !s.b || !s.b.win) return false;
   const r = s.b.ring, n = r.length >> 1; let i = 0; while (i < n && (r[2 * i] !== s.e[0] || r[2 * i + 1] !== s.e[1])) i++;
   const W = i < n && facadeWall(s.b, i); if (!W) return false;
   const g = s.b.win, a = (s.x - W.x1) * W.tx + (s.z - W.z1) * W.tz, k = Math.floor(a / W.cw), f = Math.floor((s.y - g.gb - g.yb) / g.fh);
   const list = facadePanes(W, k, f), m = sashAt(list, a, s.y); if (m < 0) return false;
   strike(facadePane(W, k, f, m, list[m]), a, s.y, dir, DMG[w] ?? 0.5); return true;
+}
+// a landmark's glass: the wall the bullet met is the outline of the house, the glass stands a little before or behind it
+function tileHit(s, w, dir) {
+  let best = null, bt = 1.5;
+  for (const g of glazedAt(s.x, s.z)) {
+    raise(g, terrainH);
+    const den = dir[0] * g.nx + dir[2] * g.nz; if (den > -0.03) continue;
+    const t = ((g.x1 - s.x) * g.nx + (g.z1 - s.z) * g.nz) / den; if (Math.abs(t) >= bt) continue;
+    const a = (s.x + dir[0] * t - g.x1) * g.tx + (s.z + dir[2] * t - g.z1) * g.tz, y = s.y + dir[1] * t; if (a < g.s0 || a > g.s1 || y < g.ya || y > g.yb) continue;
+    const list = glazedPanes(g), k = sashAt(list, a, y); if (k >= 0) { bt = Math.abs(t); best = [tilePane(g, k, list[k]), a, y]; }
+  }
+  if (best) strike(best[0], best[1], best[2], dir, DMG[w] ?? 0.5); return !!best;
 }
 // a thrown thing went from a to b (nades.js): the pane it flew through comes down
 function glassThrough(a, b) {
@@ -218,6 +236,7 @@ function panesRound(x, y, z, R, fn) {
       for (let k = Math.max(0, Math.floor((a - R) / W.cw)); k <= Math.min(W.cnt - 1, Math.floor((a + R) / W.cw)); k++) for (let f = 0; f < g.floors; f++) facadePanes(W, k, f).forEach((q, m) => near(facadePane(W, k, f, m, q)));
     }
   }
+  for (const g of glazedRound(x, z, R)) if ((x - g.x1) * g.nx + (z - g.z1) * g.nz > 0) glazedPanes(raise(g, terrainH)).forEach((q, k) => near(tilePane(g, k, q)));
 }
 // nothing solid between the blast and the pane (half a metre short of its wall)
 function sees(x, y, z, p) {
@@ -305,7 +324,7 @@ function newShard(p, poly) {   // into the next slot: the oldest gives its place
 function launch(st, poly, area, dir, power) {
   const p = st.p; let cu = 0, cv = 0; for (const q of poly) { cu += q[0] / poly.length; cv += q[1] / poly.length; }
   const s = st.s + cu, r = Math.hypot(cu, cv), k = Math.exp(-r / (0.25 + 0.9 * power)), fast = (1.2 + 5 * power) * k * rnd(0.5, 1.2) / (1 + 12 * area);
-  const inward = dir[0] * p.nx + dir[2] * p.nz < 0, see = p.sill != null;
+  const inward = dir[0] * p.nx + dir[2] * p.nz < 0, see = p.open;
   let vx = dir[0] * fast + rnd(-0.25, 0.25), vy = dir[1] * fast * 0.6 + rnd(-0.2, 0.3), vz = dir[2] * fast + rnd(-0.25, 0.25);
   // out of the plane of the wall, or it would fall inside it: with the blow, or back at whoever fired; a wall one cannot see
   // through gives all of it back to the street

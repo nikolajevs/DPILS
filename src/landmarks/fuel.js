@@ -4,7 +4,7 @@ import { HX, HY } from '../core/env.js';
 import { LMM, lmStd } from './index.js';
 import { spwFlag } from './speedway.js';
 import { lmRegisterOutline } from './tv-tower.js';
-import { lmBar, lmLathe } from './helpers.js';
+import { lmBar, lmLathe, lmWF } from './helpers.js';
 import { LMT, lr } from './tiles.js';
 import { LMB, LMWHITE } from './core.js';
 import { band, flatPlain, vband } from '../buildings/walls.js';
@@ -16,6 +16,7 @@ import { TERR, subTris, terrainH } from '../world/terrain.js';
 import { scene } from '../render/renderer.js';
 import { GB, box, polyA } from '../core/geometry.js';
 import { area2, bbox, edgeN, hb, offsetRing, pip, reversed, sh, triangulate } from '../core/util.js';
+import { glaze } from './glazing.js';
 
 /* ---------- fuel stations ----------
    All the filling stations of the city from OpenStreetMap: the amenity=fuel points with the canopies mapped round them
@@ -123,7 +124,7 @@ function lmFuel(K, litPatch) {
   const nrm = v => { const l = Math.hypot(...v) || 1; return v.map(c => c / l); };
   // a quad of the sign atlas: corners bottom-left, bottom-right, top-right, top-left as seen by the viewer
   const sign = (name, A, B, Cc, D, n, lit = 1) => { const t = FUS[name]; TX.q(A, B, Cc, D, nrm(n), [t.u0, t.v0, t.u1, t.v0, t.u1, t.v1, t.u0, t.v1], LMWHITE, lit); };
-  const tile = (name, P, Q, y0, y1, n, lit) => { const t = LMT[name], right = [n[1], -n[0]], lft = (Q[0] - P[0]) * right[0] + (Q[1] - P[1]) * right[1] > 0, a = lft ? P : Q, b = lft ? Q : P;
+  const tile = (name, P, Q, y0, y1, n, lit) => { const t = LMT[name], right = [n[1], -n[0]], lft = (Q[0] - P[0]) * right[0] + (Q[1] - P[1]) * right[1] > 0, a = lft ? P : Q, b = lft ? Q : P; glaze(lmWF(b, a), 0, Math.hypot(P[0] - Q[0], P[1] - Q[1]), y0, y1, 0, t);
     K.det.q([a[0], y0, a[1]], [b[0], y0, b[1]], [b[0], y1, b[1]], [a[0], y1, a[1]], [n[0], 0, n[1]], [t.u0, t.v0, t.u1, t.v0, t.u1, t.v1, t.u0, t.v1], LMWHITE, lit ? 1 : 0); };
   const ground = (b, ring, col) => { const t0 = triangulate([ring]), { flat, tris } = TERR.on ? subTris(t0.flat, t0.tris, 0.25) : t0, v = b.v; b.ensure(flat.length / 2);
     for (let i = 0; i < flat.length; i += 2) b.vert(flat[i], 0, flat[i + 1], 0, 1, 0, col); for (let i = 0; i < tris.length; i += 3) b.triUp(v + tris[i], v + tris[i + 1], v + tris[i + 2]); };
