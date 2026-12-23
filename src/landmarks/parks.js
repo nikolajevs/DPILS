@@ -11,6 +11,9 @@ import { addLight } from '../world/lamp-light.js';
 import { scene } from '../render/renderer.js';
 import { TERR, subTris, terrainH } from '../world/terrain.js';
 import { inBuilding, inWater, onRoad } from '../world/data.js';
+import { WALL_TAG } from '../world/climb-tags.mjs';
+import { PARK_WALL, parkWalls } from '../world/landmark-fences.mjs';
+import { wallSegment } from '../buildings/roofs.js';
 import { initFlora } from './flora.js';
 
 /* ---------- the parks and squares ----------
@@ -244,7 +247,20 @@ function reeds(G, r, i, kind) {
   }
   NOTREE_POLY.push({ r, bb: [bb[0] - 1, bb[1] - 1, bb[2] + 1, bb[3] + 1] });
 }
-function lowWall(G, pts) { const n = pts.length >> 1; for (let k = 0; k < n - 1; k++) { const Fw = lmWF(P2(pts, k), P2(pts, k + 1)); if (Fw.L > 0.05) lmBoxW(G, Fw, -0.15, Fw.L + 0.15, 0, 0.6, -0.2, 0.2, hb('#8f8a80')); } }
+/* The low stone walls (barrier=wall and retaining_wall of OSM in the parks, src/world/landmark-fences.mjs parkWalls:
+   every straight piece a little past its ends), and walls the body meets and climbs over (WALL_TAG): in pieces of 2 m
+   at most, each as high over the ground under it as the wall is drawn */
+function lowWalls(G) {
+  const { h, half } = PARK_WALL, col = hb('#8f8a80');
+  for (const [ax, az, bx, bz] of parkWalls(PD)) {
+    const Fw = lmWF([ax, az], [bx, bz]); lmBoxW(G, Fw, 0, Fw.L, 0, h, -half, half, col);
+    const n = Math.ceil(Fw.L / 2);
+    for (let k = 0; k < n; k++) {
+      const x0 = ax + (bx - ax) * k / n, z0 = az + (bz - az) * k / n, x1 = ax + (bx - ax) * (k + 1) / n, z1 = az + (bz - az) * (k + 1) / n;
+      wallSegment(x0, z0, x1, z1, half, Math.max(terrainH(x0, z0), terrainH(x1, z1)) + h, -Infinity, WALL_TAG);
+    }
+  }
+}
 
 /* Draws what is in the parks. */
 function lmParks(K) {
@@ -271,7 +287,7 @@ function lmParks(K) {
   initFlora();   // the tufts of grass and the flowers of ez-tree (MIT), instanced over the lawn
   // beds, walls, reed beds, rows of trees (the hedges: src/landmarks/hedges.js)
   PD.beds.forEach(([, pts], i) => bed(G, ring(pts), i));
-  PD.fences.forEach(([kind, , pts]) => { if (kind === 'wall') lowWall(G, pts); });
+  lowWalls(G);
   (PD.wet || []).forEach(([, kind, pts], i) => reeds(G, ring(pts), i, kind));
   for (const [, needle, pts] of PD.rows) { const n = pts.length >> 1; let acc = 3;
     for (let k = 0; k < n - 1; k++) { const [ax, az] = P2(pts, k), [bx, bz] = P2(pts, k + 1), L = Math.hypot(bx - ax, bz - az);

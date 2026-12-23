@@ -18,6 +18,7 @@ import { CAGE_W, LANDING, buildingRecords, houseOpen, housePlans, houseWalls, ya
 import { darbaOf } from '../src/buildings/darba-houses.mjs';
 import { SegGrid } from '../src/core/seg-grid.mjs';
 import { GUARD_RAILS, RAIL_RADIUS, guardRailPosts } from '../src/world/guard-rails.mjs';
+import { OC_RAIL, PARK_WALL, parkWalls } from '../src/world/landmark-fences.mjs';
 import { detailAt, detailTiles, terrainDetail, terrainHeights } from '../src/world/terrain-code.mjs';
 import { waterAtRaster, waterRaster } from '../src/world/water-mask.mjs';
 import { bedDepth, shoreDist, shoreGrid } from '../src/world/water-depth.mjs';
@@ -179,6 +180,10 @@ export function loadWorld() {
   // the greenery the bots look through (foliage.mjs) and the fire ladders they climb (ladders.js, tools/ladders.js)
   const foliage = foliageFromData(C, glob('lidar-trees.js', 'LIDAR_TREES'), PK, ground, YD);
   const { fences, yard, yards } = obstacles;
+  // the low stone walls of the parks and the railing before the Olympic centre (src/world/landmark-fences.mjs): a bot
+  // walks round them, as a player is stopped by them (src/landmarks/parks.js, olympic-center.js)
+  for (const [ax, az, bx, bz] of parkWalls(PK)) yard.add(ax, az, bx, bz, PARK_WALL.half, 0);
+  fences.add(...OC_RAIL, 0, 0);
   // Keep bots and spawns clear of the beams along Daugavas, including the space between posts.
   for (const rail of GUARD_RAILS) {
     const posts = guardRailPosts(rail);
