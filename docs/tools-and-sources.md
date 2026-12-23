@@ -8,6 +8,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
+| Claude (тред «Довести заборы города до максимума») | `claude/project-thread-ekjs1s` | Перила олимпийского центра и низкие каменные стенки парков: тело упирается и перелезает, боты обходят | `src/landmarks/olympic-center.js`, `src/landmarks/parks.js`, `src/world/fence-shots.mjs`, `src/world/landmark-fences.mjs`, `server/world.mjs` |
 
 ## Автономный цикл улучшений
 
