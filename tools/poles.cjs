@@ -24,7 +24,7 @@ const URL = process.env.URL || 'http://127.0.0.1:8765/index.html';
     const D = await import('/src/world/data.js'), C = D.COL, r = [];
     for (let i = 0; i < C.s.length / 6; i++) if (C.s[i * 6 + 5] === D.POLE_TAG) r.push(+C.s[i * 6].toFixed(2), +C.s[i * 6 + 1].toFixed(2), +C.s[i * 6 + 4].toFixed(3));
     const T = await import('/src/world/trees.js'), { trunkR } = await import('/src/game/solids.js'), t = [];
-    for (const tile of T.treeTiles.values()) { const l = tile.list; for (let i = 0; i < l.length; i += 6) t.push(Math.round(l[i] * 10), Math.round(l[i + 1] * 10), Math.round(trunkR(l[i + 2], l[i + 3], l[i + 5]) * 100)); }
+    for (const tile of T.treeTiles.values()) { const l = tile.list; for (let i = 0; i < l.length; i += 6) { const R = Math.round(trunkR(l[i + 2], l[i + 3], l[i + 5]) * 100); if (R) t.push(Math.round(l[i] * 10), Math.round(l[i + 1] * 10), R); } }
     return { r, t };
   });
   await b.close();

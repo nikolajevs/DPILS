@@ -214,8 +214,8 @@ const tileOf = (x, z) => {
   let t = TILES.get(k); if (!t) { TILES.set(k, t = { x0: i * TILE, z0: j * TILE, s: TILE, recs: [], m: null }); LIST.push(t); }
   return t;
 };
-/* a shrub of its own at (x, z), w metres across and h high, drawn with the hedges and as far (the scrub of the banks, the
-   plants by the houses the landmarks set by hand); y: its foot over the ground. The body walks through it. */
+/* a shrub of its own at (x, z), w metres across and h high, drawn with the hedges and as far (the plants by the houses
+   the landmarks set by hand); y: its foot over the ground. The body walks through it. */
 function shrub(x, z, w, h, { kind = 'free', green, y = 0 } = {}) {
   E.push([kind, h, [x, z, x + 0.1, z], w, green, y]); tileOf(x, z).recs.push(E.length - 1);
 }

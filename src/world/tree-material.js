@@ -154,7 +154,7 @@ function treeMaterials(leaf) {
 const VARIANTS = LITE ? 2 : 4;
 const variantOf = v => Math.min(VARIANTS - 1, Math.floor(v * VARIANTS));
 function bakeImpostors(geos, leaf) {
-  const CS = 256, rt = new THREE.WebGLRenderTarget(CS * 4, CS * 2 * VARIANTS, { minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true });
+  const CS = 256, rt = new THREE.WebGLRenderTarget(CS * geos.length, CS * 2 * VARIANTS, { minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true });
   const turn = { value: new THREE.Vector2() }, mat = new THREE.ShaderMaterial({
     vertexColors: true, uniforms: { uLeaf: { value: leaf }, uTurn: turn },
     side: THREE.DoubleSide, vertexShader: `attribute vec4 aCard; attribute vec4 aBend; uniform vec2 uTurn; varying vec3 vCard; varying vec3 vCol;
@@ -188,7 +188,7 @@ function farMaterial(imp, hi) {
   const m = std({ roughness: 0.85, metalness: 0 }, 'treefar', s => {
     s.uniforms.uImp = { value: imp }; s.uniforms.uImpFar = U.impFar; s.uniforms.uCap = { value: hi.map(g => new THREE.Vector2(g.userData.R / (g.userData.H / 2), g.userData.capY / g.userData.H)) };
     s.uniforms.uTreeEye = TREE_U.eye; s.uniforms.uTreeLod = TREE_U.lod; s.uniforms.uSoft = TREE_U.soft;
-    s.vertexShader = 'attribute float aQ; attribute float aType; uniform vec2 uCap[4]; uniform vec3 uTreeEye; uniform vec3 uTreeLod; varying vec3 vImp; varying float vFade;\n' + s.vertexShader.replace('#include <project_vertex>', `
+    s.vertexShader = 'attribute float aQ; attribute float aType; uniform vec2 uCap[' + hi.length + ']; uniform vec3 uTreeEye; uniform vec3 uTreeLod; varying vec3 vImp; varying float vFade;\n' + s.vertexShader.replace('#include <project_vertex>', `
       vec3 iC = (modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xyz; iC.y += terrainH(iC.xz); float iW = instanceMatrix[0].x, iH = instanceMatrix[1].y;
       vFade = smoothstep(${IN[2].toFixed(2)}, 1.0, length(vec3(iC.xz - uTreeEye.xy, uTreeEye.z)) / uTreeLod.z); if (vFade == 0.0) { iW = 0.0; iH = 0.0; }
       vec3 iTo = cameraPosition - iC; if (aQ > 0.5 && abs(iTo.y) < 0.1 * length(iTo)) iW = 0.0;   // the cap edge on: a line across the crown
@@ -197,13 +197,13 @@ function farMaterial(imp, hi) {
       if (aQ < 0.5) { iP = iC + vec3(iR.x, 0.0, iR.y) * (position.x * iW) + vec3(0.0, position.y * iH, 0.0); iN = vec3(iR.x, 0.0, iR.y) * (position.x * 0.9) + vec3(-iR.y, 0.0, iR.x) * 0.55 + vec3(0.0, position.y * 1.3 - 0.35, 0.0); }
       else { iP = iC + vec3(position.x * iCap.x * iW, iCap.y * iH, position.z * iCap.x * iW); iN = vec3(position.x * 0.35, 1.0, position.z * 0.35); }
       vNormal = normalize((viewMatrix * vec4(iN, 0.0)).xyz);
-      vImp = vec3(uv, aType + aQ * 4.0);
+      vImp = vec3(uv, aType + aQ * 64.0);
       vec4 mvPosition = viewMatrix * vec4(iP, 1.0);
       gl_Position = projectionMatrix * mvPosition;`);
     s.fragmentShader = '#undef OPAQUE\nuniform sampler2D uImp; uniform float uImpFar; uniform float uSoft; varying vec3 vImp; varying float vFade;\n' + s.fragmentShader.replace('#include <map_fragment>', `
       if (${DITH} < 1.0 - vFade) discard;
-      float ik = floor(vImp.z + 0.5), iv = floor(ik / 8.0), iq = step(3.5, ik - iv * 8.0), it = ik - iv * 8.0 - iq * 4.0;
-      vec4 it4 = texture2D(uImp, (vec2(it, iv * 2.0 + iq) + clamp(vImp.xy, 0.01, 0.99)) * vec2(0.25, ${(0.5 / VARIANTS).toFixed(4)}));
+      float ik = floor(vImp.z + 0.5), iq = step(63.5, ik), iv = floor((ik - iq * 64.0) / 8.0), it = ik - iq * 64.0 - iv * 8.0;
+      vec4 it4 = texture2D(uImp, (vec2(it, iv * 2.0 + iq) + clamp(vImp.xy, 0.01, 0.99)) * vec2(${(1 / hi.length).toFixed(6)}, ${(0.5 / VARIANTS).toFixed(4)}));
       float icut = mix(0.4, 0.14, smoothstep(250.0, 1400.0, length(vViewPosition)));
       diffuseColor.rgb *= pow(it4.rgb / max(it4.a, 0.02), vec3(2.2));   // a picture's colour fades to black together with its alpha: divided, its edges are not dark
       diffuseColor.a = clamp((it4.a - icut) / max(fwidth(it4.a), 1e-3) + 0.5, 0.0, 1.0);

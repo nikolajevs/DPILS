@@ -4,8 +4,8 @@ import { LITE } from '../render/device.js';
 import { hash, hb } from '../core/util.js';
 
 /* ---------- the models of the trees ----------
-   Four kinds, after the street photographs of Daugavpils (Mapillary 2016–2024): 0 Scots pine, 1 broadleaf (the lindens,
-   maples and chestnuts of the streets), 2 birch, 3 Norway spruce. A crown is what one sees of a real one: a trunk that
+   Five kinds, after the street photographs of Daugavpils (Mapillary 2016–2024): 0 Scots pine, 1 broadleaf (the lindens,
+   maples and chestnuts of the streets), 2 birch, 3 Norway spruce, 4 a wild shrub (willow, hazel, lilac). A crown is what one sees of a real one: a trunk that
    forks into rising limbs, and at the ends of the limbs separate clumps of leaves with the sky between them. The leaves are
    cards that always face the viewer (and the sun in the shadow pass), each a spray of twigs from the leaf atlas; the boughs
    of the spruce, which have a direction of their own, are pictures laid on the model (strip).
@@ -23,9 +23,9 @@ import { hash, hb } from '../core/util.js';
    aBend: how far it may wander, the number of its clump, its level of detail / 3; of wood, how far from its axis it is, in
    THICK metres: a crown twice as wide as high does not have a trunk twice as thick (tree-material.js). */
 const LOD = { near: 0, full: 1, light: 2, shade: 3 };
-const BARK_TILE = 0.7, BARK = [2, 4, 1, 3];   // metres of trunk one repeat of the bark photograph covers; the photograph of each kind
+const BARK_TILE = 0.7, BARK = [2, 4, 1, 3, 4];   // metres of trunk one repeat of the bark photograph covers; the photograph of each kind
 // how high and how wide each kind is at scale 1, its leaves with it: the city's trees are scaled to their measured size by these
-const SIZE = [[14.2, 5.5], [9.3, 4.1], [10.95, 3.03], [10.95, 3.19]];
+const SIZE = [[14.2, 5.5], [9.3, 4.1], [10.95, 3.03], [10.95, 3.19], [3.2, 1.58]];
 const TAU = Math.PI * 2, GOLD = 2.39996, FLAT = 1e-4, THICK = 0.5;
 const mix = (a, b, t) => a + (b - a) * t, clamp01 = x => Math.max(0, Math.min(1, x)), smooth = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 
@@ -226,7 +226,24 @@ function spruce(b) {
   return 4.6;
 }
 
-const KINDS = [pine, broadleaf, birch, spruce], FIT = [];
+/* ---------- wild shrub: a sheaf of thin stems out of one root, leaves from the grass to the top ---------- */
+function shrub(b) {
+  b.bend = y => 0.3 * smooth(0.1, 2.2, y);
+  const { near, full, shade } = LOD, L = b.lod, wood = plain('#6f6353'), mid = 1.15, C = [];   // the clumps: three storeys, the lowest down in the grass
+  for (const [n, y, out, r, a0] of [[6, 0.46, 0.82, 0.58, 0], [6, 1.25, 0.9, 0.62, 0.5], [4, 2.05, 0.52, 0.6, 0.2]]) for (let i = 0; i < n; i++) {
+    const k = C.length, a = a0 + TAU * (i + 0.5 * (b.h(k + 3) - 0.5)) / n, o = out * (0.8 + 0.4 * b.h(k + 11)); C.push([Math.cos(a) * o, y * (0.86 + 0.3 * b.h(k + 23)), Math.sin(a) * o, r * (0.88 + 0.26 * b.h(k + 37))]);
+  }
+  if (L !== near && L !== shade) C.forEach(([x, y, z], i) => { if (i > 5 && (L === full || i % 2)) b.limb([[x * 0.08, -0.15, z * 0.08, 0.034], [x * 0.55, y * 0.6, z * 0.55, 0.022], [x, y, z, 0.01]], 3, wood); });
+  C.forEach((c, i) => {
+    b.clump = (i + 0.5) / C.length; const low = i < 6 ? 0.7 : 0.82, top = i < 6 ? 0.92 : 1;
+    if (L === near) twigs(b, c, { n: 11, m: 3, size: 0.27, cell: 4, mid, wood, r0: 0.011, top, low });
+    else clump(b, c, { n: b.of(0, 7, 3, 1), size: b.of(0, 0.44, 0.64, 0.95), out: b.of(0, 1.12, 0.95, 0.5), cell: 0, mid, top, low });
+  });
+  if (L !== near) { b.clump = 0; clump(b, [0, 1.05, 0, 0.72], { n: b.of(0, 7, 3, 2), size: b.of(0, 0.56, 0.8, 1.05), cell: 0, mid, top: 0.76, low: 0.66 }); }
+  return 1.7;
+}
+
+const KINDS = [pine, broadleaf, birch, spruce, shrub], FIT = [];
 /* the geometry of a kind at a level of detail, stretched to its SIZE: the wood keeps its thickness, the leaves their size.
    userData: H, R its height and radius, capY the height of its crown's picture seen from above */
 function treeGeo(type, lod = LOD.full) {

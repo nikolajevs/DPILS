@@ -3,7 +3,7 @@ import { STATE } from '../core/state.js';
 import { TERR, terrainH } from '../world/terrain.js';
 import { box, lathe, polyA } from '../core/geometry.js';
 import { flatPlain } from '../buildings/walls.js';
-import { shrub } from './hedges.js';
+import { LM_TREES } from './core.js';
 import { lmBlock, lmRow, lmLit } from './helpers.js';
 import { hb, sh, pip, rnd, dec } from '../core/util.js';
 import { C } from '../core/env.js';
@@ -206,7 +206,7 @@ function lmGriva(K) {
       for (let d = 2; d < L; d += step) {
         seed++;
         const t = d / L, x = x1 + (x2 - x1) * t, z = z1 + (z2 - z1) * t, o = off0 + rnd(seed, 1) * (off1 - off0);
-        shrub(x + nx * o, z + nz * o, 1.7 + rnd(seed, 3) * 2.1, 1.2 + rnd(seed, 2) * 1.5);
+        LM_TREES.push([x + nx * o, z + nz * o, 4, 1.4 + rnd(seed, 2) * 1.9, 0.9 + rnd(seed, 3) * 1.1]);
       }
     }
   };

@@ -46,6 +46,7 @@ const treeTiles = new Map();
    reaches and the sets change together, here. */
 const ITILE = TTILE * 2;
 const impTiles = [];   // { x0, z0, lo: the impostors }
+const SHRUB = 4;   // the kind of the wild shrub: no trunk to meet (src/game/solids.js)
 const REACH = LITE ? [0, 40] : [48, 125];   // a touch screen and the built-in graphics (LITE) go without the near models
 const STEP = 5;   // how far (m) the eye goes before the sets are filled anew; they hold as much more than the reaches
 const SUN_ONLY = 1;   // the layer of what the sun alone sees: its shadow camera has it (three then asks its layers, not the eye's)
@@ -53,7 +54,7 @@ const tileKey = (i, j) => (i + 100) * 1000 + j + 100;
 const LIDAR_STATS = { moved: 0, narrower: 0, out: 0 };   // what treeRoom did to the lidar trees (for checks: window.__city.treeStats)
 async function buildTrees() {
   const leaf = leafAtlas(); treeMaterials(leaf); await rest();
-  const hi = [0, 1, 2, 3].map(k => treeGeo(k)); await rest(); const geos = [LOD.near, LOD.full, LOD.light, LOD.shade].map(l => (l === LOD.full ? hi : LITE && l === LOD.near ? [] : hi.map((g, k) => treeGeo(k, l)))); await rest(); const imp = bakeImpostors(hi, leaf), gl = renderer.getContext(); await rest();
+  const hi = [0, 1, 2, 3, SHRUB].map(k => treeGeo(k)); await rest(); const geos = [LOD.near, LOD.full, LOD.light, LOD.shade].map(l => (l === LOD.full ? hi : LITE && l === LOD.near ? [] : hi.map((g, k) => treeGeo(k, l)))); await rest(); const imp = bakeImpostors(hi, leaf), gl = renderer.getContext(); await rest();
   const matTreeFar = farMaterial(imp, hi);
   const farGeo = new THREE.BufferGeometry();
   farGeo.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0, -1, 0, -1, -1, 0, 1, 1, 0, 1, 1, 0, -1], 3));
@@ -80,7 +81,7 @@ async function buildTrees() {
   const HAND = [];
   SQ_SPRUCES.forEach(([x, z, sc], k) => { add(x, z, 3, sc, rnd(k, 5)); HAND.push(x, z); });   // the spruces by Vienības laukums
   SHOP_TREES.forEach(([x, z, type, sc], k) => { add(x, z, type, sc, rnd(k, 11)); HAND.push(x, z); });   // trees on the lawns of the stores
-  LM_TREES.forEach(([x, z, type, h, r], k) => { const g = hi[type].userData; plant(x, z, type, r / g.R, rnd(k, 23), h / g.H); HAND.push(x, z); });   // by the landmarks
+  LM_TREES.forEach(([x, z, type, h, r], k) => { const g = hi[type].userData; plant(x, z, type, r / g.R, rnd(k, 23), h / g.H); if (type !== SHRUB) HAND.push(x, z); });   // by the landmarks
   // Low clumps and birches on the two banks above Vidzemes, clear of the track and the walks.
   const banks = [[-1071.8, -415, 0.34], [-1072.6, -418, 0.47], [-1073.4, -422, 0.28],
     [-1074.5, -433, 0.63], [-1075.8, -436, 0.32], [-1053.3, -438, 0.42], [-1053.8, -435, 0.29],
@@ -116,7 +117,7 @@ async function buildTrees() {
       }
     }
   }
-  banks.forEach(([x, z, sc], i) => { add(x, z, sc > 0.45 ? 2 : 1, sc, rnd(i, 22), sc > 0.45 ? sc : sc * 0.52); HAND.push(x, z); });
+  banks.forEach(([x, z, sc], i) => { if (sc > 0.45) add(x, z, 2, sc, rnd(i, 22), sc); else add(x, z, SHRUB, sc * 2.7, rnd(i, 22), sc * 1.75); HAND.push(x, z); });
   // by the garden of the Unity House: the two horse chestnuts (the lidar took them for spruces) and the columnar row
   VR_TREES.forEach(([x, z, type, r, h], k) => { const g = hi[type].userData; add(x, z, type, r / g.R, rnd(k, 17), h / g.H); HAND.push(x, z); });
   if (!LT) PARK_TREES.forEach(([x, z, type, sc], k) => add(x, z, type, sc, rnd(k, 13)));   // the rows of trees in the parks
@@ -132,7 +133,7 @@ async function buildTrees() {
     }
   }
   // density per land class: spacing (m), keep probability, type picker
-  const DENS = { 1: [17, 1, v => v < 0.58 ? 0 : v < 0.74 ? 3 : v < 0.9 ? 2 : 1], 2: [15, 0.8, v => 1], 4: [9.5, 0.82, v => v < 0.6 ? 1 : v < 0.8 ? 2 : v < 0.95 ? 3 : 0], 5: [16, 0.9, v => v < 0.55 ? 1 : v < 0.75 ? 2 : 3],
+  const DENS = { 1: [17, 1, v => v < 0.58 ? 0 : v < 0.74 ? 3 : v < 0.9 ? 2 : 1], 2: [15, 0.8, v => v < 0.62 ? SHRUB : v < 0.88 ? 1 : 2], 4: [9.5, 0.82, v => v < 0.6 ? 1 : v < 0.8 ? 2 : v < 0.95 ? 3 : 0], 5: [16, 0.9, v => v < 0.55 ? 1 : v < 0.75 ? 2 : 3],
     8: [20, 0.38, v => v < 0.72 ? 1 : v < 0.86 ? 2 : 3], 11: [12, 0.5, v => v < 0.85 ? 1 : 2], 3: [30, 0.25, v => v < 0.6 ? 1 : 2] };
   const SCALE = { 1: [0.85, 0.5], 2: [0.35, 0.3], 4: [0.85, 0.65], 5: [0.8, 0.5], 8: [0.55, 0.45], 11: [0.45, 0.3], 3: [0.7, 0.5] };
   // the paved pedestrian squares (highway areas): no tree on them in a park
@@ -147,7 +148,7 @@ async function buildTrees() {
         const x = gx * s + (h2 - 0.5) * s * 0.9, z = gz * s + (hash(gx * 19 + gz * 7 + n) - 0.5) * s * 0.9;
         if (!pip(x, z, a.rings[0])) continue; let hole = false; for (let k = 1; k < a.rings.length; k++) if (pip(x, z, a.rings[k])) { hole = true; break; } if (hole) continue;
         if (onRoad(x, z, 2) || inBuilding(x, z) || inBuilding(x + 2, z) || inBuilding(x - 2, z) || inBuilding(x, z + 2) || inBuilding(x, z - 2) || (a.cls === 4 && onPaved(x, z)) || inParking(x, z)) continue;
-        const sc = SCALE[a.cls]; add(x, z, typ(h2), sc[0] + h1 * sc[1], h2);
+        const type = typ(h2), sc = type === SHRUB ? [0.75, 0.85] : SCALE[a.cls]; add(x, z, type, sc[0] + h1 * sc[1], h2);
       }
     }
   }
