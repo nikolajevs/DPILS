@@ -136,13 +136,14 @@ class Piece:
     def mul(self, f):
         self.col *= f[..., None] if isinstance(f, np.ndarray) and f.ndim == 2 else f
 
-    # rust: a colour of its own (it keeps no tint), rougher; m 0..1
+    # rust: a colour of its own (it keeps no tint), rougher; m 0..1. The tint goes only once the colour has come: both at
+    # once left a rim of bare light grey round the rust on dark paint
     def rust(self, m, k=0):
         t = self.n(28, 28, 900 + k, 3)[..., None]
         c = np.array([0.20, 0.105, 0.06]) * (1 - t) + np.array([0.46, 0.25, 0.13]) * t
         m = np.clip(m, 0, 1)
-        self.col += m[..., None] * (c - self.col)
-        self.tint -= m * self.tint
+        self.col += np.clip(2 * m, 0, 1)[..., None] * (c - self.col)
+        self.tint -= np.clip(2 * m - 1, 0, 1) * self.tint
         self.rough += m * (0.9 - self.rough)
 
     def finish(self, ao=1.0, bump=1.0):

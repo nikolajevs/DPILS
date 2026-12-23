@@ -162,7 +162,7 @@ function streetRoof(K, ring, party, y, tint, wall, R) {
     if (party[i]) polyA(K.plain, [at(ring, i, y - 0.3), at(ring, j, y - 0.3), at(top, j, yT), at(top, i, yT)], wall, nx, 0, nz);
     else roofFace(R.roof, [at(eave, i, y), at(eave, j, y), at(top, j, yT), at(top, i, yT)], -nz, nx, tint, 2, R.id);
   }
-  flatRoof(R.roof, [Float32Array.from(top)], yT, tint, 2, R.id);
+  flatRoof(R.roof, [Float32Array.from(top)], yT, hb('#5a5a58'), 5, R.id);   // rolled roofing on the level top
   // the chimneys: between the corners, the ground of the nearer ones counts more
   if (TERR.on) STATE.GBC = (x, h, z) => { let s = 0, w = 0; for (let i = 0; i < n; i++) { const e = 1 / ((top[2 * i] - x) ** 2 + (top[2 * i + 1] - z) ** 2 + 4); s += e * H[i]; w += e; } return s / w - terrainH(x, z); };
   const o = { id: R.id * 7919 + 13, ring: top, y: yT - 0.15, big: true };
