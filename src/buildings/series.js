@@ -7,7 +7,7 @@ import { bakeAO, bakeNormals, mkCanvas, toTex } from '../render/textures.js';
 import { U } from '../render/renderer.js';
 import { PU } from '../render/cityprobe.js';
 import { GLASS_GLSL, MU, addMirrorWall, glassLights } from '../render/mirror.js';
-import { BRK, BRK_GLSL, BRK_VERT } from '../render/broken-glass.js';
+import { BRK, BRK_GLSL, BRK_POINT, BRK_VERT } from '../render/broken-glass.js';
 import { serWings } from './wings.mjs';
 import { box, polyA } from '../core/geometry.js';
 import { area2, hb, obb, offsetRing, pick, reversed, rnd, sh } from '../core/util.js';
@@ -141,9 +141,9 @@ function seriesMaterial() {
     s.vertexShader = 'attribute vec2 aUv; attribute vec3 aInfo; attribute vec3 aTint;\nvarying vec2 vCellUv; varying vec3 vInfo; varying vec3 vTint; varying vec3 vBrkP;\n' +
       s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvCellUv = aUv; vInfo = aInfo; vTint = pow(aTint, vec3(2.2));')
         .replace('#include <project_vertex>', '#include <project_vertex>' + BRK_VERT);
-    s.fragmentShader = 'uniform sampler2D uAtlas; uniform sampler2D uMask; uniform sampler2D uPbr; uniform sampler2D uNrm; uniform float uNight; uniform float uLit;\nvarying vec2 vCellUv; varying vec3 vInfo; varying vec3 vTint;\n' + SAMPLE_GLSL + WEAR_GLSL + ROOM_LIGHT_GLSL + GLASS_GLSL + BRK_GLSL +
+    s.fragmentShader = 'uniform sampler2D uAtlas; uniform sampler2D uMask; uniform sampler2D uPbr; uniform sampler2D uNrm; uniform float uNight; uniform float uLit;\nvarying vec2 vCellUv; varying vec3 vInfo; varying vec3 vTint; varying vec3 vBrkP;\n' + SAMPLE_GLSL + WEAR_GLSL + ROOM_LIGHT_GLSL + GLASS_GLSL + BRK_GLSL +
       s.fragmentShader.replace('#include <map_fragment>', `
-        vec2 cell = floor(vCellUv), f = fract(vCellUv), dX = dFdx(vCellUv), dY = dFdy(vCellUv); vec3 bPx = dFdx(vBrkP), bPy = dFdy(vBrkP);
+        vec2 cell = floor(vCellUv), f = fract(vCellUv), dX = dFdx(vCellUv), dY = dFdy(vCellUv); ${BRK_POINT}
         vec3 inf = floor(vInfo + 0.5);   // interpolated constants drift by an ulp, and the hashes below would turn that into speckle
         // x the cell; y the seed (5 bits) and the flags: 1 red-brick bands, 2 the stairs glazed, 4 a hollow block (its glass
         // open near the eye: src/buildings/houses.mjs, OPEN_R of materials.js); z the storeys (5 bits) and
@@ -179,7 +179,7 @@ function seriesMaterial() {
           pb = mix(vec4(0.12, 0.0, 0.5, 1.0), vec4(0.5, 0.0, 0.62, 1.0), clamp(mu, 0.0, 1.0));   // the glazing and its mullions, not the brick under them
         }
         if (fb > 3.5 && fm.g > 0.5 && distance(vBrkP, cameraPosition) < ${OPEN_R}.0) discard;   // the inside is seen through it (house-draw.js)
-        if (fm.g > 0.02 && uBrkN > 0) brokenLook(brokenPane(vBrkP, bPx, bPy, vCellUv, dX, dY, uMask, vec2(org.x, ${SER_ROWS - 1}.0 - org.y), sc), tcol, fm, pb);   // a pane shot or blown out (src/render/broken-glass.js)
+        if (fm.g > 0.02 && uBrk.z > 0.0) brokenLook(brokenGlass(brkP, brkN, brkFw), tcol, fm, pb);   // a pane shot or blown out (src/render/broken-glass.js)
         float hw = h12(cell * vec2(1.0, 1.7) + vec2(wid * 3.7, floor(sd * 41.0)));
         tcol = mix(tcol, tcol * (0.75 + 0.5 * hw), fm.g);
         diffuseColor.rgb = tcol * mix(vec3(1.0), wtint, wall);
@@ -187,7 +187,7 @@ function seriesMaterial() {
         diffuseColor.rgb = mix(diffuseColor.rgb, wallWear(diffuseColor.rgb, vCellUv * vec2(sw, 2.8), sd, length(vec2(dX.x, dY.x)) * sw), wall * (1.0 - fm.g));
       `).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(pb.r, 0.06, fm.g);')
         .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = pb.g * (1.0 - fm.g);')
-        .replace('#include <lights_fragment_maps>', glassLights('fm.g', 'paneTilt(cell * vec2(1.0, 1.7) + vec2(wid * 3.7, floor(sd * 41.0)), canOpen)'))   // each pane turned its own way
+        .replace('#include <lights_fragment_maps>', glassLights('fm.g', 'paneTilt(cell * vec2(1.0, 1.7) + vec2(wid * 3.7, floor(sd * 41.0)), canOpen) + brkTilt'))   // each pane turned its own way
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         {   // the baked tangent-space normal map (Sobel of the PBR height + brick pores / concrete sand), on a tangent
             // frame from the wall's uv; none on glass, fading out with distance (the blocks are read from farther away)
@@ -229,7 +229,7 @@ function seriesMaterial() {
             float shade = roomShade(vCellUv.x * sw, f.y, (abs(dX.x) + abs(dY.x)) * sw, fract(occupancy + tone));
             emit = roomLight(hw, tone) * shade * lit;
           }
-          totalEmissiveRadiance += fm.g * uNight * emit;
+          totalEmissiveRadiance += (fm.g + brkRoom) * uNight * emit;
         }
       `).replace('#include <aomap_fragment>', `
         float aoF = mix(1.0, pb.a, 0.9);

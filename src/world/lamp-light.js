@@ -4,6 +4,7 @@ import { due, pause } from '../core/pause.js';
 import { U } from '../render/renderer.js';
 import { BGRID, BLD, buildingAt } from './data.js';
 import { terrainH } from './terrain.js';
+import { BROKEN_ROWS, bindBroken } from '../render/broken-glass.js';
 
 /* ---------- the light of the lamps ----------
    Every lit material (standard, lambert, phong — everything that runs three's lighting loop) takes the light of the
@@ -20,7 +21,8 @@ import { terrainH } from './terrain.js';
      low shed, its roof and the wall facing the lamp are lit. Passages and canopies on posts let the light through.
      The nearest lamps have a real depth map instead, with the trees, the poles and what moves (lamp-shadows.js);
    - the lists: per cell the lamps that reach it, nearest to the cell first (4 indices per texel);
-   - the cells: a grid of 24 m cells over the city, each where its list starts and how long it is (4 per texel).
+   - the cells: a grid of 24 m cells over the city, each where its list starts and how long it is (4 per texel);
+   - in rows of its own at the end, the broken windows (src/render/broken-glass.js): they need a table too.
    The kinds: 0 — a street lamp on its arm (8 m, the light thrown down and wide along the road, cut off at the horizon,
    a little more towards the road than back to the houses); 1 — a park or square globe (4 m, all round, less up);
    2 — a small light (a canopy downlight, a lantern on a wall). The shader also adds a small share of each lamp as
@@ -127,7 +129,7 @@ async function buildLampLight() {
     const mx = x0 + (c % nx + 0.5) * CS, mz = z0 + (Math.floor(c / nx) + 0.5) * CS, dd = j => (L[LS * j] - mx) ** 2 + (L[LS * j + 2] - mz) ** 2;
     l.sort((a, b) => dd(a) - dd(b)); if (l.length > MAXC) l.length = MAXC; total += l.length; most = Math.max(most, l.length); }
   // the sections of the texture, in texels
-  const O0 = n, L0 = O0 + 4 * n, C0 = L0 + Math.ceil(total / 4), size = C0 + Math.ceil(nx * nz / 4), rows = Math.ceil(size / TW);
+  const O0 = n, L0 = O0 + 4 * n, C0 = L0 + Math.ceil(total / 4), size = C0 + Math.ceil(nx * nz / 4), own = Math.ceil(size / TW), rows = own + BROKEN_ROWS;
   const T = new Uint32Array(TW * rows * 4), F = new Float32Array(T.buffer);
   for (let j = 0; j < n; j++) { F[4 * j] = pos[3 * j]; F[4 * j + 1] = pos[3 * j + 1]; F[4 * j + 2] = pos[3 * j + 2]; T[4 * j + 3] = meta[j]; }
   for (let j = 0; j < n * 32; j++) T[4 * O0 + (j >> 1)] |= (occ[2 * j] | (occ[2 * j + 1] << 8)) << (16 * (j & 1));   // 2 directions per channel
@@ -135,7 +137,7 @@ async function buildLampLight() {
   for (let c = 0; c < cells.length; c++) { const l = cells[c]; if (!l) continue; T[4 * C0 + c] = (at << 5) | l.length; for (const j of l) T[4 * L0 + at++] = j; }
   const tex = new THREE.DataTexture(T, TW, rows, THREE.RGBAIntegerFormat, THREE.UnsignedIntType);
   tex.internalFormat = 'RGBA32UI'; tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false; tex.needsUpdate = true;
-  U.tLamp.value = tex; TAB = { n, T, F, tex };
+  U.tLamp.value = tex; TAB = { n, T, F, tex }; bindBroken(tex, own * TW);
   U.uLampGrid.value.set(x0, z0, 1 / CS, nx); U.uLampOn.value.z = nz; U.uLampSec.value.set(O0, L0, C0, 0);
   Object.assign(STAT, { lights: n, cells: used, entries: total, maxPerCell: most, texels: size, ms: Math.round(performance.now() - t0) });
   return STAT;

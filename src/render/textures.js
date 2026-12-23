@@ -294,10 +294,11 @@ function facadeAtlas(photos) {
   g.putImageData(id, 0, 0); p.putImageData(pid, 0, 0);
   bakeAO(p, pk.width, pk.height, S, S);
   const nk = bakeNormals(p, m, pk.width, pk.height, S, S, (c, r) => ['plaster', 'brick', 'brick', 'concrete', 'plaster', 'wood', 'metal', 'plaster', 'wood', 'wood', 'concrete', 'brick'][r], 12);
+  const panes = glassPanes(m, mk.width, mk.height, S, S);
   const tc = toTex(cv, false, false), tm = toTex(mk, false, false), tp = toTex(pk, false, false), tn = toTex(nk, false, false);
   tc.generateMipmaps = tm.generateMipmaps = tp.generateMipmaps = tn.generateMipmaps = true;
   tc.minFilter = tm.minFilter = tp.minFilter = tn.minFilter = THREE.LinearMipmapLinearFilter;
-  return [tc, tm, tp, tn];
+  return [tc, tm, tp, tn, panes];
 }
 /* Ambient occlusion from the height channel of a PBR atlas: a pixel lower than the average of its neighbourhood sits in
    a joint, a groove or a recess and takes less indirect light. Samples stay inside the cell (the neighbours across a
@@ -321,6 +322,25 @@ function bakeAO(ctx, W, H, CW, CH) {
    survives the quantisation; the mask keeps it off the glass and softens it on painted trim. kindAt(col, row) picks the
    grain of the cell; strength is the slope per unit of height gradient (the old runtime relief was ≈13.5 for the bays,
    ≈10.5 for the series). RGB = n·0.5+0.5 in the wall-uv frame: x along +u, y along +v (up the canvas). */
+/* The panes of an atlas: per cell of CW × CH pixels the rectangles of glass between the bars, [x0, y0, x1, y1] from the top
+   left of the cell (the glass is what green the mask has). Each breaks on its own (src/game/glass.js). */
+function glassPanes(ctx, W, H, CW, CH) {
+  const out = [], seen = new Uint8Array(CW * CH), stack = [];
+  for (let cy = 0; cy < H; cy += CH) for (let cx = 0; cx < W; cx += CW) {
+    const d = ctx.getImageData(cx, cy, CW, CH).data, list = []; seen.fill(0);
+    for (let k = 0; k < CW * CH; k++) {
+      if (seen[k] || d[4 * k + 1] < 128) continue;
+      let x0 = CW, y0 = CH, x1 = 0, y1 = 0; stack.push(k); seen[k] = 1;
+      while (stack.length) {
+        const q = stack.pop(), x = q % CW, y = (q - x) / CW; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+        for (const n of [x > 0 ? q - 1 : -1, x < CW - 1 ? q + 1 : -1, y > 0 ? q - CW : -1, y < CH - 1 ? q + CW : -1]) if (n >= 0 && !seen[n] && d[4 * n + 1] >= 128) { seen[n] = 1; stack.push(n); }
+      }
+      if (x1 - x0 > 5 && y1 - y0 > 5) list.push([x0, y0, x1 + 1, y1 + 1]);
+    }
+    out.push(list);
+  }
+  return out;
+}
 function bakeNormals(pctx, mctx, W, H, CW, CH, kindAt, strength) {
   const pd = pctx.getImageData(0, 0, W, H).data, md = mctx.getImageData(0, 0, W, H).data;
   const grain = valueNoise(256, 64, 77), fine = valueNoise(256, 128, 91);

@@ -269,6 +269,7 @@ function* houseBody(plan, G, gb, b, fa, B, seed, panes) {
   }
   if (draws) { if (rg) yield* rg.fixtures(B); return; }
   b.wh = houseOpen(plan, fa, gb);
+  Object.assign(b.wh, { wins: plan.wins, gb, arow: plan.arow, ser: !!plan.ser });   // its panes, for what breaks them (src/game/glass.js)
   floorAdd(inn, fa, plan.doors, fy, gb, b.wh.ramps ? b.wh.ramps.filter(r => r.entry) : [], steps);
 }
 // a skirting board: a shade of the floor of its room (a board darker than the parquet)

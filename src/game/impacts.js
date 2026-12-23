@@ -8,7 +8,7 @@ import { worldSpace } from '../render/world-space.js';
 import { carAt } from '../world/car-hit.js';
 import { WEAPONS, bulletAt, bulletDir, bulletDrop, dragDist } from '../../server/combat.mjs';
 import { domeCross, domeHit } from './siege.js';
-import { clearGlass, glassHit, glassSamples, tickGlass } from './glass.js';
+import { clearGlass, glassEvents, glassHit, glassSamples, onSpray, passGlass, tickGlass } from './glass.js';
 import { pageFences } from '../world/fence-index.js';
 import { markPool } from './marks.js';
 
@@ -103,6 +103,7 @@ function puff(x, y, z, vx, vy, vz, life, s0, s1, color, op, grav) {
   parts.push(p);
 }
 const rnd = (a, b) => a + Math.random() * (b - a);
+onSpray(puff);   // the glass dust of a window struck (glass.js)
 
 /* ---------- the numbers of damage over the one you hit ---------- */
 const floats = [];
@@ -229,7 +230,7 @@ function surfaceImpact(o, d, len, w, ev) {
   const s = refine(o, d, len, SPEED[w] ?? 560, DRAG[w] ?? 0, ev), ground = s.kind === 'ground';
   const car = s.kind === 'car';
   if (s.kind === 'fence') { fenceImpact(s, w); return; }
-  if (glassHit(s)) return;   // a window: the pane breaks, the shards fall (glass.js) — no mark, no dust
+  if (glassHit(s, w, bulletDir(d, len, SPEED[w] ?? 560, DRAG[w] ?? 0))) return true;   // a window: the pane breaks, the shards fall (glass.js) — no mark, no dust, no knock of the wall
   addDecal(s.x, s.y, s.z, s.n, HOLE_SIZE[w] ?? 0.1, ground ? 0x9a8f7a : car ? 0x6a6a70 : 0xc9c5bc);
   const n = s.n;
   for (let i = 0, k = car ? 0 : w === 1 ? 3 : 6; i < k; i++)   // dust thrown off the surface
@@ -269,12 +270,14 @@ function drawStreaks() {
   STREAKS.geometry.setDrawRange(0, 2 * n);
   for (const a of [p, c]) { a.clearUpdateRanges(); a.addUpdateRange(0, 2 * n * a.itemSize); a.needsUpdate = true; }
 }
+const dirAt = tr => t => bulletDir(tr.d, t, tr.speed, tr.k);
 function dropTracer(tr) { if (tr.bid) byBid.delete(tr.bid); }
 function tracerShot(o, d, len, w, kind, color, onArrive) {
   if (tracers.length >= TRACER_MAX) dropTracer(tracers.shift());
   const tr = { c: new THREE.Color(color), op: 0.85, tail: o, head: o, o, d, len, w, kind, onArrive, t: 0, speed: SPEED[w] ?? 560, k: DRAG[w] ?? 0, trail: w === 1 ? 2.5 : 7, start: 0.9, done: false, fade: 0, bid: 0 };
   // the fences on the way: the one at the end is the surface (refine), the sheet and boards before it are punched
   tr.ev = fenceEvents(o, d, len, tr.speed, tr.k); tr.pass = tr.ev.filter(e => !e.stop && e.t < len - 0.1);
+  tr.glass = glassEvents(o, d, len, t => o[1] + d[1] * t - bulletDrop(t, tr.speed, tr.k));   // the windows it flies through (glass.js)
   tracers.push(tr); return tr;
 }
 function bindTracer(bid, tr) { if (bid && tr) { tr.bid = bid; byBid.set(bid, tr); } }
@@ -288,9 +291,9 @@ function hitTracer(bid, dist, body) {
     tr.kind = 'dome';
     if (!tr.domed) { const at = bulletAt(tr.o, tr.d, dist, tr.speed, tr.k); domeHit(at[0], at[1], at[2], 0.8); tr.domed = true; }
   } else if (body === 'nade') tr.kind = 'nade'; else if (body) tr.kind = 'body';
-  const impact = () => { if (tr.kind === 'surface' && !tr.domed) surfaceImpact(tr.o, tr.d, tr.len, tr.w, tr.ev); else if (tr.kind === 'body') bodyImpact(tr.o, tr.d, tr.len, tr.w); else if (tr.kind === 'nade') nadeImpact(tr.o, tr.d, tr.len, tr.w); };
+  const impact = () => { if (tr.kind === 'surface' && !tr.domed) return surfaceImpact(tr.o, tr.d, tr.len, tr.w, tr.ev); else if (tr.kind === 'body') bodyImpact(tr.o, tr.d, tr.len, tr.w); else if (tr.kind === 'nade') nadeImpact(tr.o, tr.d, tr.len, tr.w); };
   if (tr.done || tr.start + dragDist(tr.t, tr.speed, tr.k) >= tr.len) {   // already there or past: the impact now, not on a later frame
-    if (!tr.done) { tr.done = true; passFences(tr, tr.len); impact(); if (tr.onArrive && !tr.domed) tr.onArrive(); }
+    if (!tr.done) { tr.done = true; passFences(tr, tr.len); passGlass(tr, tr.len, dirAt(tr)); const pane = impact(); if (tr.onArrive && !tr.domed && !pane) tr.onArrive(); }
     else if (body === 'nade') nadeImpact(tr.o, tr.d, tr.len, tr.w);
     else if (body && body !== 'dome') bodyImpact(tr.o, tr.d, tr.len, tr.w);
   }
@@ -403,13 +406,13 @@ function tickFx(dt) {
       }
     }
     tr.lastHead = head;
-    if (!tr.done) passFences(tr, head);
+    if (!tr.done) { passFences(tr, head); if (tr.glass.length) passGlass(tr, head, dirAt(tr)); }
     if (!tr.done && head >= tr.len) {
       tr.done = true;
-      if (tr.kind === 'surface' && !tr.domed) surfaceImpact(tr.o, tr.d, tr.len, tr.w, tr.ev);
+      let pane = false; if (tr.kind === 'surface' && !tr.domed) pane = surfaceImpact(tr.o, tr.d, tr.len, tr.w, tr.ev);
       else if (tr.kind === 'body') bodyImpact(tr.o, tr.d, tr.len, tr.w);
       else if (tr.kind === 'nade') nadeImpact(tr.o, tr.d, tr.len, tr.w);
-      if (tr.onArrive && !tr.domed) tr.onArrive();
+      if (tr.onArrive && !tr.domed && !pane) tr.onArrive();
     }
     if (tr.done) { tr.fade += dt; tr.op = Math.max(0, 0.85 - tr.fade * 14); if (tr.fade > 0.07) { dropTracer(tr); tracers.splice(i, 1); } continue; }
     tr.tail = bulletAt(tr.o, tr.d, tail, tr.speed, tr.k); tr.tail[1] -= 0.05; tr.head = bulletAt(tr.o, tr.d, head, tr.speed, tr.k);

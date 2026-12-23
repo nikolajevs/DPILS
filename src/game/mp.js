@@ -37,7 +37,7 @@ import { playerKey, account } from './identity.js';
 import { initLeaders } from './leaders.js';
 import { rest } from '../core/pause.js';
 import { $, reduceMotion } from '../core/env.js';
-import { glassBreak, glassTink, arcCrackle, bellSound, boomSound, splashSound, burnSound, crackSound, domeDownSound, domeHitSound, domeHum, domeUpSound, droneBuzz, fireBed, fireSound, hitSound, loadSounds, nadeBounce, rungSound, setRoom, shellTink, shotSound, sirenSound, smokeHiss, steamHiss, stepSound, stormBed, stormZap, thunderSound, waterSound } from './sfx.js';
+import { glassSound, arcCrackle, bellSound, boomSound, splashSound, burnSound, crackSound, domeDownSound, domeHitSound, domeHum, domeUpSound, droneBuzz, fireBed, fireSound, hitSound, loadSounds, nadeBounce, rungSound, setRoom, shellTink, shotSound, sirenSound, smokeHiss, steamHiss, stepSound, stormBed, stormZap, thunderSound, waterSound } from './sfx.js';
 import { ladderOn } from '../buildings/ladders.js';
 import { clearStorm, setStorm, stormAudio, stormMapOverlay, stormState, stormTick } from './storm.js';
 import { carAt, carPath as carOnly } from '../world/car-hit.js';
@@ -48,7 +48,7 @@ import { carInit, carHello, carKnock, carMsg, carRiders, carGone, carDent, carSn
 import { seatGroup, seatPose } from './car-crew.js';
 import { transitHit } from '../transit/transit.js';   // the timetable's trams, buses and trains knock the bodies down (transitTick)
 import { setWhere } from './social.js';
-import { glassBlast, onGlass } from './glass.js';
+import { glassBlast, glassUnder, onGlass } from './glass.js';
 import { fxSamples, tracerShot, bindTracer, hitTracer, tickFx, clearFx, dmgFloat, ejectShell, onShellBounce, onFencePass, fenceSight, fenceStop, muzzleSmoke } from './impacts.js';
 import { WEAPONS as WSRV, AMMO_BOX, AMMO_NAME, GL, NAPALM, SMOKE, W_BUS, W_CAR, W_DRONE, W_TRAIN, W_TRAM, ammoKey, bulletAt, bulletDrop } from '../../server/combat.mjs';   // the server's own ballistics: the muzzle velocities, the drag and the bullet's fall
 import { rideSpread } from '../../server/vehicles.mjs';
@@ -1573,15 +1573,15 @@ onFencePass((x, y, z, mat) => {
   const s = spot(x, y, z); if (s.d > 45) return;
   try { hitSound(ac(), actx.master, 'wall', 0.4 * 4 / (4 + s.d) * (1 - s.d / 45), s.d, s.pan, FENCE_SND[mat] || 'wood'); } catch (e) {}
 });
-// a window broken (glass.js): the crash of the pane, and the tinkle of its shards landing — a few at a time
+// a window struck (glass.js): the snap of a hole, the crash of the pane, and the tinkle of its pieces landing — a few at a time
 let glassSndT = 0;
 onGlass((kind, p, k) => {
   if (!MP.on || MP.dead) return;
-  const d = Math.hypot(p[0] - P.x, p[2] - P.z), far = kind === 'break' ? 140 : 25; if (d > far) return;
-  const s = spot(p[0], p[1], p[2]), v = 1 - d / far;
-  if (kind === 'break') { try { glassBreak(ac(), actx.master, Math.min(1.2, 0.7 * k) * v, s.d, s.pan, k > 1); } catch (e) {} return; }
+  const far = kind === 'break' ? 140 : kind === 'crack' ? 90 : 25; if (Math.hypot(p[0] - P.x, p[2] - P.z) > far) return;
+  const s = spot(p[0], p[1], p[2]), v = Math.max(0, 1 - s.d / far) * 20 / (20 + s.d);
+  if (kind !== 'tink') { try { glassSound(ac(), actx.master, kind === 'crack' ? 'crack' : k > 1.2 ? 'blast' : 'break', (kind === 'crack' ? 0.5 : 0.75) * Math.min(1.3, k) * v, s.d, s.pan); } catch (e) {} return; }
   const now = performance.now(); if (now - glassSndT < 45) return; glassSndT = now;
-  try { glassTink(ac(), actx.master, 0.12 * k * v, s.d, s.pan); } catch (e) {}
+  try { glassSound(ac(), actx.master, 'tink', 0.22 * k * v, s.d, s.pan); } catch (e) {}
 });
 // the bodies the flying grenade (and the aim arc) bounces off, as the server sees them: the living players, the thrower
 // left out (one's own body does not stop one's own grenade); the arc of the aimed throw leaves your own body out too
@@ -1762,9 +1762,10 @@ function flashLit(dt) {
 }
 // ---------- footsteps ----------
 let noise = null;
-function footstep(vol, pan, bright, low) {
+function footstep(vol, pan, bright, low, at) {   // at: whose step, for the broken glass under it (glass.js)
   try {
     ac();
+    const glass = at ? glassUnder(at.x, at.y, at.z) : 0; if (glass > 0) glassSound(actx, actx.master, 'step', vol * (2.5 + 3.5 * glass), 0, pan);
     if (stepSound(actx, actx.master, bright ? 'concrete' : 'grass', vol * 2, pan, low)) return;   // the recorded step (Kenney); the synthesis below is the fallback
     if (!noise) { const n = Math.floor(actx.sampleRate * 0.09); noise = actx.createBuffer(1, n, actx.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3); }
     const s = actx.createBufferSource(), f = actx.createBiquadFilter(), g = actx.createGain(), p = actx.createStereoPanner();
@@ -1796,10 +1797,10 @@ function ownSteps(dt) {
     return;
   }
   if (P.up > 0.02) { wasUp = Math.max(wasUp, P.up); return; }
-  if (wasUp > 0.05) { if (P.wade > 0.15) { try { ac(); waterSound(actx, actx.master, 0.2 + Math.min(0.4, wasUp * 0.04), 0, 0, false, Math.min(1, P.wade / SWIM.sub)); } catch (e) {} } else footstep(0.16 + Math.min(0.45, wasUp * 0.035), 0, onRoad(P.x, P.z, 1.5), true); wasUp = 0; }   // the thud grows with the height fallen
+  if (wasUp > 0.05) { if (P.wade > 0.15) { try { ac(); waterSound(actx, actx.master, 0.2 + Math.min(0.4, wasUp * 0.04), 0, 0, false, Math.min(1, P.wade / SWIM.sub)); } catch (e) {} } else footstep(0.16 + Math.min(0.45, wasUp * 0.035), 0, onRoad(P.x, P.z, 1.5), true, P); wasUp = 0; }   // the thud grows with the height fallen
   if (moved > 2 || P.crouch) return;
   ownStride += moved;
-  if (ownStride >= (run ? 3 : 2.1)) { ownStride = 0; if (P.wade > 0.15) { try { ac(); waterSound(actx, actx.master, run ? 0.14 : 0.09, 0, 0, false, Math.min(1, P.wade / SWIM.sub)); } catch (e) {} } else footstep(run ? 0.1 : 0.05, 0, onRoad(P.x, P.z, 1.5)); }   // in the shallows a slosh instead of the step
+  if (ownStride >= (run ? 3 : 2.1)) { ownStride = 0; if (P.wade > 0.15) { try { ac(); waterSound(actx, actx.master, run ? 0.14 : 0.09, 0, 0, false, Math.min(1, P.wade / SWIM.sub)); } catch (e) {} } else footstep(run ? 0.1 : 0.05, 0, onRoad(P.x, P.z, 1.5), false, P); }   // in the shallows a slosh instead of the step
 }
 // the steps of the others, by the distance they walk: heard up to 40 m (muffled behind a house), quiet when they crouch
 function remoteSteps(r, p, now) {
@@ -1832,7 +1833,7 @@ function remoteSteps(r, p, now) {
   const dx = p.x - P.x, dz = p.z - P.z, d = Math.hypot(dx, dz); if (d > 40) return;
   const right = (dx * Math.cos(P.yaw) - dz * Math.sin(P.yaw)) / (d || 1);
   const behind = (r.losT || 0) < now - 600 ? (r.losT = now, r.muffled = freePath([P.x, P.y, P.z], [dx / (d || 1), 0, dz / (d || 1)], d) < d - 1) : r.muffled;
-  footstep(0.3 * Math.pow(1 - d / 40, 2) * (run ? 1.5 : 1) * (behind ? 0.4 : 1), right, onRoad(p.x, p.z, 1.5) && !behind);
+  footstep(0.3 * Math.pow(1 - d / 40, 2) * (run ? 1.5 : 1) * (behind ? 0.4 : 1), right, onRoad(p.x, p.z, 1.5) && !behind, false, p);
 }
 // the markers over the players, as shooters do it: a green chevron over a teammate (through walls, up to 250 m), a red one
 // over an enemy (only in the line of sight, up to 90 m); the nick only under the crosshair, or over a teammate within 30 m

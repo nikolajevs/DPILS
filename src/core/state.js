@@ -4,7 +4,7 @@
      (null when none); set around each bridge, overpass, landmark or fortress part.
    - facTex, facMask, facPbr, facNrm, roofTex, roofNrm, serTex, serMask, serPbr, serNrm, matSer, goldGB, envRT: textures, materials
      and builders made while the city is being built (facPbr/serPbr: roughness/metalness/height/occlusion atlases of the
-     facades; facNrm/serNrm: their baked tangent-space normal maps).
+     facades; facNrm/serNrm: their baked tangent-space normal maps; facPanes: the panes of each cell of the facade atlas).
    - started, locked, night, introT: the state of the session (walk started, pointer locked, time of day, intro flight).
    - lodTimer, hudTimer, mapTimer, shadowDirty: countdowns and flags of the frame loop; setting a timer to 0 makes the
      next frame refresh that part.
