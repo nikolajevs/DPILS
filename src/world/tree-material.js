@@ -13,8 +13,8 @@ import { THICK } from './tree-models.js';
    eye — where it stands, x and z, and half its height above the ground (half: from above a tree is a crown, the rest of it
    hides under it); lod — how far the near, the full and the light models go (src/world/trees.js treesNear); soft — the
    least alpha of a leaf's edge that is drawn: with multisampling on, alpha is coverage and edges are smooth, without it a
-   pixel is leaf or not; self — 1 where the sun has shadow maps, 0 where it has none. */
-const TREE_U = { eye: { value: new THREE.Vector3() }, lod: { value: new THREE.Vector3(1, 2, 3) }, soft: { value: 0.5 }, self: { value: 1 } };
+   pixel is leaf or not. */
+const TREE_U = { eye: { value: new THREE.Vector3() }, lod: { value: new THREE.Vector3(1, 2, 3) }, soft: { value: 0.5 } };
 const IN = [0.75, 0.86, 0.92];   // from this share of its reach on each level gives way
 const SKYWARD = 1.2;   // how far the light of the sky and the ground takes a leaf to be turned up
 // (GLSL) the leaves let the light through: under a crown it is the sky that lights them, not only the ground
@@ -201,9 +201,10 @@ function bakeImpostors(geos, leaf) {
 /* A far tree: a quad about the middle of the tree that turns to the eye, upright for one on the ground and leaning back
    for one above, with the picture taken from about there: between two of them the one gives way to the other. aType: the
    kind + 8 × the variant. Within the reach of the models it is a point.
-   A picture throws no shadow on itself. Where the sun has shadow maps (TREE_U.self) the models beside it do: there the side
-   of the crown away from the sun stays dark, and the other loses SELF of the sun. */
-const SELF = 0.25;
+   A picture throws no shadow on itself, as the models beside it do where the sun has shadow maps. There its light, not that
+   of the lamps, leaves the far side of the crown dark and loses SELF of itself on the near one (SUN_LINE: where the shadows
+   of the movers come in, src/render/lamp-shadows.js; three compiles it with the shadow maps only). */
+const SELF = 0.25, SUN_LINE = 'directLight.color *= receiveShadow ? sunMoving() : 1.0;';
 function farQuad() {
   const g = new THREE.BufferGeometry(), F = (n, a, s) => g.setAttribute(n, new THREE.Float32BufferAttribute(a, s));
   F('position', [-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3); F('normal', [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1], 3); F('uv', [0, 0, 1, 0, 1, 1, 0, 1], 2);
@@ -212,7 +213,7 @@ function farQuad() {
 function farMaterial({ col, nrm }, hi) {
   const m = std({ roughness: 0.85, metalness: 0 }, 'treefar', s => {
     s.uniforms.uImp = { value: col }; s.uniforms.uImpN = { value: nrm }; s.uniforms.uImpFar = U.impFar; s.uniforms.uWide = { value: hi.map(g => g.userData.R / (g.userData.H / 2)) };
-    s.uniforms.uTreeEye = TREE_U.eye; s.uniforms.uTreeLod = TREE_U.lod; s.uniforms.uSoft = TREE_U.soft; s.uniforms.uSelf = TREE_U.self; s.uniforms.uSunW = U.sunDir; s.uniforms.uSunC = U.sunCol;
+    s.uniforms.uTreeEye = TREE_U.eye; s.uniforms.uTreeLod = TREE_U.lod; s.uniforms.uSoft = TREE_U.soft; s.uniforms.uSunW = U.sunDir; s.uniforms.uSunC = U.sunCol;
     s.vertexShader = 'attribute float aType; uniform float uWide[' + hi.length + ']; uniform vec3 uTreeEye; uniform vec3 uTreeLod; varying vec4 vImp; varying vec3 vImpUp; varying vec3 vCrown; varying float vFade;\n' + `
       float treeTall(float h, float r, float k) { return (k > 0.5 ? ${EDGE.toFixed(2)} : 1.0) * (h * cos(k * ${TILT.toFixed(5)}) + r * sin(k * ${TILT.toFixed(5)})); }
       ` + s.vertexShader.replace('#include <project_vertex>', `
@@ -227,7 +228,7 @@ function farMaterial({ col, nrm }, hi) {
       vImp = vec4(uv, aType, iK + iS);
       vec4 mvPosition = viewMatrix * vec4(iP, 1.0);
       gl_Position = projectionMatrix * mvPosition;`);
-    s.fragmentShader = '#undef OPAQUE\nuniform sampler2D uImp; uniform sampler2D uImpN; uniform float uImpFar; uniform float uSoft; uniform float uSelf; uniform vec3 uSunW; uniform vec3 uSunC; varying vec4 vImp; varying vec3 vImpUp; varying vec3 vCrown; varying float vFade;\n' + `
+    s.fragmentShader = '#undef OPAQUE\nuniform sampler2D uImp; uniform sampler2D uImpN; uniform float uImpFar; uniform float uSoft; uniform vec3 uSunW; uniform vec3 uSunC; varying vec4 vImp; varying vec3 vImpUp; varying vec3 vCrown; varying float vFade;\n' + `
       vec4 impTex(sampler2D t, float row) { float k = floor(vImp.z + 0.5), v = floor(k / 8.0); return texture2D(t, (vec2(k - 8.0 * v, v * ${TILTS.toFixed(1)} + row) + clamp(vImp.xy, 0.01, 0.99)) * vec2(${(1 / hi.length).toFixed(6)}, ${(1 / TILTS / VARIANTS).toFixed(6)})); }
       ` + s.fragmentShader.replace('#include <map_fragment>', `
       if (${DITH} < 1.0 - vFade) discard;
@@ -241,8 +242,8 @@ function farMaterial({ col, nrm }, hi) {
       { vec3 iN = in4.xyz / max(in4.a, 0.02) * 2.0 - 1.0; normal = normalize(vNormal * iN.x + vImpUp * iN.y + cross(vNormal, vImpUp) * (iN.z + 0.02)); }`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       totalEmissiveRadiance += diffuseColor.rgb * uSunC * vec3(1.0, 1.15, 0.45) * (0.3 * pow(max(dot(-normalize(vViewPosition), (viewMatrix * vec4(uSunW, 0.0)).xyz), 0.0), 3.0));   // as the leaves of the models`)
+        .replace('#include <lights_fragment_begin>', () => THREE.ShaderChunk.lights_fragment_begin.replace(SUN_LINE, `directLight.color *= ${(1 - SELF).toFixed(2)} * smoothstep(-0.25, 0.35, dot(normalize(vCrown), uSunW));`))
         .replace('#include <lights_fragment_maps>', `
-      reflectedLight.directDiffuse *= 1.0 - uSelf * (1.0 - ${(1 - SELF).toFixed(2)} * smoothstep(-0.25, 0.35, dot(normalize(vCrown), uSunW)));
       ${SKYLIT}
       #include <lights_fragment_maps>`).replace('reflectedLight.directSpecular + reflectedLight.indirectSpecular', '(reflectedLight.directSpecular + reflectedLight.indirectSpecular) * 0.12');
   });

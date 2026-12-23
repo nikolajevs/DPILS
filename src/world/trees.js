@@ -229,7 +229,7 @@ const SPHERE_Y = 10;
 function treesNear(x, z, h, r, shade) {
   if (!SETS) return;
   h /= 2; const full = Math.min(REACH[1], 0.6 * r), near = Math.min(REACH[0], 0.4 * r), far = h < r ? Math.max(shade, r) : 0;
-  TREE_U.eye.value.set(x, z, h); TREE_U.lod.value.set(Math.max(near, 1e-3), full, r); TREE_U.soft.value = PP.msaa > 0 ? 0.05 : 0.5; TREE_U.self.value = shade > 0 ? 1 : 0;
+  TREE_U.eye.value.set(x, z, h); TREE_U.lod.value.set(Math.max(near, 1e-3), full, r); TREE_U.soft.value = PP.msaa > 0 ? 0.05 : 0.5;
   if (r === SETS.r && Math.abs(far - SETS.far) < 1 && Math.hypot(x - SETS.x, z - SETS.z, h - SETS.h) < STEP) return;
   const jump = r !== SETS.r || !(Math.hypot(x - SETS.x, z - SETS.z) < 60);
   Object.assign(SETS, { x, z, h, r, far });
