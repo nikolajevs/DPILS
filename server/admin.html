@@ -392,7 +392,7 @@ pre.dump { background: #070b11; border: 1px solid var(--seam); border-radius: 8p
         <div class="card plate"><h3>Раунд</h3><div id="matchInfo"></div></div>
         <div class="card brick"><h3>Управление</h3>
           <div class="controls" style="margin-bottom:12px">
-            <span class="hint">Боты:</span>
+            <span class="hint">Игроки и боты, всего:</span>
             <input type="number" id="botN" min="0" max="64" value="0">
             <button class="btn btn-plate btn-sm" data-act="bots">Применить</button>
             <button class="btn btn-sm" data-act="cargo">📦 Сбросить груз</button>
@@ -1028,7 +1028,7 @@ async function loadOverview() {
   paintBadges(j);
   const many = (j.servers || []).length > 1;
   $('#sayAllWrap').hidden = !many; $('#playersScope').hidden = !many;
-  if (document.activeElement !== $('#botN')) $('#botN').value = s.bots;
+  if (document.activeElement !== $('#botN')) $('#botN').value = j.botTarget;
   const stats = [
     ['Игроки', s.players + ' / ' + s.max, ''], ['Боты', s.bots, 'blue'],
     ['Аккаунты', c.accounts == null ? 'выкл' : c.accounts, ''], ['Профили лидеров', c.board == null ? 'выкл' : c.board, 'blue'],

@@ -8,7 +8,6 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
-| Codex | chatbox/botseat23 | Замена ботов игроками | server/game.mjs, server/index.mjs, server/admin.mjs, docs/game.md, тесты |
 
 ## Автономный цикл улучшений
 

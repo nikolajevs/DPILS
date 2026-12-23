@@ -1057,19 +1057,23 @@ export function createGame(opts) {
     if (siegeFight()) { const c = siegeCounts(); p.siege = c.a <= c.d ? 'a' : 'd'; siegeTeleport(p); }   // a bot added mid-siege joins the smaller side at once
     sendBoard(); all({ t: 'chat', text: p.name + ' в игре' }); return p;
   }
-  function removeBot(b = [...players.values()].reverse().find(p => p.bot)) {
+  function detachBot(b = [...players.values()].reverse().find(p => p.bot)) {
     if (!b || !b.bot || !players.delete(b.id)) return false;
     for (const q of players.values()) { q.dac?.seen.delete(b.id); q.dac?.los.delete(b.id); }
     all({ t: 'left', id: b.id });
     return true;
   }
+  function removeBot(b) {
+    if (!detachBot(b)) return false;
+    botTarget--; sendBoard(); return true;
+  }
   function fillBots() {
     // No fresh lives during the storm. Reconnects use the vacant seats first.
-    if (!storm) while (players.size < botTarget && addBot()) {}
+    while (players.size < botTarget && addBot()) {}
   }
   function setBotTarget(n) {
     botTarget = Math.min(BOT_MAX, n);
-    while (players.size > botTarget && removeBot()) {}
+    while (players.size > botTarget && detachBot()) {}
     fillBots();
     sendBoard();
     return players.size - humans().length;
@@ -1078,7 +1082,7 @@ export function createGame(opts) {
   const cleanWhy = why => String(why || '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
   function kick(id, why) {
     const p = players.get(+id); if (!p) return false;
-    if (p.bot) { removeBot(p); botTarget--; sendBoard(); return true; }
+    if (p.bot) return removeBot(p);
     const w = cleanWhy(why);
     all({ t: 'chat', text: p.name + ' исключён администратором' + (w ? ': ' + w : '') });
     send(p, { t: 'kicked', why: w || undefined });   // the player's own screen says why the connection went
@@ -1132,7 +1136,7 @@ export function createGame(opts) {
         dropCar(p);   // his car leaves the field with him
         // leaving alive puts the own things back into the stash; leaving in the middle of a fight (hurt within ECON.logoutMs) drops them as a death would
         if (p.alive) { if (now() - p.hurtAt < ECON.logoutMs) dropBag(p, now(), false); else bank(p); }
-        all({ t: 'left', id: p.id }); fillBots(); sendBoard(); all({ t: 'chat', text: p.name + ' вышел' });
+        all({ t: 'left', id: p.id }); if (!storm) fillBots(); sendBoard(); all({ t: 'chat', text: p.name + ' вышел' });
       },
       message(raw) {
         if (closed) return;
@@ -1159,7 +1163,7 @@ export function createGame(opts) {
           if (lb && m.board !== false && validKey(m.key) && ![...players.values()].some(q => q.key === m.key)) { p.key = m.key; const r = lb.identify(m.key, nameBase(m.name), n => !taken(n)); p.name = r.name; p.prof = r.prof; } else p.name = cleanName(m.name);
           p.acct = who ? who.name : ''; p.clan = clanOf(p);
           if (p.dac && who) history?.connect(p, m.key, serverId);
-          if (players.size >= botTarget) removeBot();
+          if (players.size >= botTarget) detachBot();
           p.char = cleanChar(m.char); p.joined = true; p.joinedAt = t0; players.set(p.id, p);
           newKit(p); if (stash && p.acct) { wearKit(p, stash.take(p.acct)); p.car = stash.car(p.acct); } else if (!stash && isCarKind(m.car)) p.car = m.car;   // Servers with STASH=off accept a valid car from the client.
           send(p, { t: 'hello', mode: MODE, id: p.id, car: p.car || undefined, cars: [...cars.values()].map(carPub), server: NAME, srv: opts.id || 1, name: p.name, win: WIN, clan: p.clan || undefined, now: now(), arena: arenaPub(fieldArena()), holy: holyPublic() || undefined, siege: siegePublic() || undefined, drones: raid.pub() || undefined, mySide: p.siege || undefined, rules: { hp: R.hp, range: R.range }, day: dayNow() || undefined, board: board(), items: activeItems(), zones: [...zones.values()].map(z => ({ ...zoneMsg(z), left: Math.max(0, z.until - now()) })), bags: [...bags.values()].map(bagMsg), cargo: cargoMsg(), marks: marks(), attach: Object.fromEntries([...players.values()].map(q => [q.id, q.attach])), match: matchPublic() || undefined, storm: stormPublic() || undefined });
@@ -1894,7 +1898,8 @@ export function createGame(opts) {
       })).concat([...archive.values()].map(item => item.row), history?.rows(serverId) || []);
       return { enabled: !!opts.dac, storage: history?.status() || 'memory', rows };
     },
-    attach, addBot, setBotTarget, kick, banOut, tell, coinsTo, say, players, arena, world, mode: MODE, equip, refreshClans,   // refreshClans: the teams changed (social.mjs)   // world: the city's physics (freePath, shotPath, stepNade) — the tools and the headless checks probe it
+    get botTarget() { return botTarget; },
+    attach, addBot, removeBot, setBotTarget, kick, banOut, tell, coinsTo, say, players, arena, world, mode: MODE, equip, refreshClans,   // refreshClans: the teams changed (social.mjs)   // world: the city's physics (freePath, shotPath, stepNade) — the tools and the headless checks probe it
     get items() { return items; },   // the map pickups: the tests place them at a player's feet
     get bags() { return bags; },   // the dropped backpacks: the tests walk over them
     stepBags: () => stepBags(now()),   // and pick them up by the test clock

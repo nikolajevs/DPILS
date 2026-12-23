@@ -1771,6 +1771,7 @@ console.log('bot truce (controlled clock):');
   g.holyStop(); g.stepBots(0.05);
   ok(quiet(), 'the race ends while the bots are still on the hill and the fight stops');
 
+  g.addBot('hard');   // the joining human replaces this bot, keeping the three under test
   const H = seat(g, conn()); msg(H, { t: 'join', name: 'Test', x: 900, z: 900, yaw: 0 });
   g.siegeStart(); msg(H, { t: 'siegeJoin', side: 'a' });
   face(0, 0);
@@ -2557,7 +2558,7 @@ console.log('siege of Dinaburg event (createGame, controlled clock):');
   let clock = 2.5e6;
   const g = createGame({ world: flatWorld(), now: () => clock, name: 'siege3', itemCount: 4 });
   const tick = ms => { const n = Math.max(1, Math.ceil(ms / 200)); for (let k = 0; k < n; k++) { clock += ms / n; g.stepSiege(); } };
-  g.addBot();
+  g.addBot(); g.addBot();
   ok(g.siegeStart() === 'no-players', 'the bots alone do not call the siege');
   const H = seat(g, conn()); msg(H, { t: 'join', name: 'Одиночка', x: -2700, z: -200, yaw: 0 });
   const h = H.handle.player;
