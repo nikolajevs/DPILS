@@ -148,7 +148,7 @@ async function buildTrees() {
         const x = gx * s + (h2 - 0.5) * s * 0.9, z = gz * s + (hash(gx * 19 + gz * 7 + n) - 0.5) * s * 0.9;
         if (!pip(x, z, a.rings[0])) continue; let hole = false; for (let k = 1; k < a.rings.length; k++) if (pip(x, z, a.rings[k])) { hole = true; break; } if (hole) continue;
         if (onRoad(x, z, 2) || inBuilding(x, z) || inBuilding(x + 2, z) || inBuilding(x - 2, z) || inBuilding(x, z + 2) || inBuilding(x, z - 2) || (a.cls === 4 && onPaved(x, z)) || inParking(x, z)) continue;
-        const type = typ(h2), sc = type === SHRUB ? [0.75, 0.85] : SCALE[a.cls]; add(x, z, type, sc[0] + h1 * sc[1], h2);
+        const type = typ(h2), sc = SCALE[a.cls]; if (type === SHRUB) add(x, z, type, 0.8 + h1, h2, 0.62 + 0.75 * h1); else add(x, z, type, sc[0] + h1 * sc[1], h2);
       }
     }
   }

@@ -44,10 +44,10 @@ function garageFront(K, N, { id, x1, z1, nx, nz, cnt, bw, yb, fh, h, flat }) {
       N.plain(sh(c, 0.9), 0.5, 0.25).box(m - 0.02, m + 0.15, 0.05, 0.095, yl, yl + 0.12, 'FLRTD');
       N.plain(IRON, 0.5, 0.5).box(m - 0.13, m - 0.105, 0.05, 0.1, yl - 0.08, yl + 0.14, 'FLRTD');
     }
-    // the number of the box: on the leaf or over the gate
+    // the number of the box: on the leaf, or over the gate where neither the frame nor the eaves cover it
     const white = lum(c) < 120, dg = 0.2 + 0.06 * r(6);
-    if (r(7) < 0.8) { const over = r(8) < 0.4 && y1 + 0.27 < h; digits(N, over ? INK : white ? PALE : INK, String(first + k), over ? (s0 + s1) / 2 : s0 + (s1 - s0) * 0.27, over ? 0.05 : 0.04, over ? y1 + 0.06 : y0 + (y1 - y0) * 0.72, over ? 0.16 : dg, r(9)); }
-    ramp(N, s0, s1, yb, 0.75 + 0.35 * r(10), r(11));
+    if (r(7) < 0.8) { const over = flat && r(8) < 0.4 && y1 + 0.42 < h; digits(N, over ? INK : white ? PALE : INK, String(first + k), over ? (s0 + s1) / 2 : s0 + (s1 - s0) * 0.27, over ? 0.05 : 0.04, over ? y1 + 0.08 : y0 + (y1 - y0) * 0.72, over ? 0.16 : dg, r(9)); }
+    ramp(N, s0, s1, yb, Math.max(0.75 + 0.35 * r(10), Math.min(2, yb * 1.8)), r(11));
     if (flat && r(12) < 0.72) vent(N, (s0 + s1) / 2 + (r(13) - 0.5) * 1.4, -1.2 - 2.6 * r(14), h, 0.45 + 0.55 * r(15), r(16));
   }
 }
