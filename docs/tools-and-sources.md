@@ -8,7 +8,6 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
-| Claude (тред «Выбрать модели для улучшения») | `claude/project-thread-o9z70b` | массовые модели: балконы, трубы, фонари, ворота гаражей и сараев, деревья | `src/buildings/buildings.js`, `src/buildings/walls.js`, `src/buildings/series.js`, `src/buildings/kit.js`, `src/world/lamps.js`, `src/world/trees.js`, `src/landmarks/helpers.js` |
 
 ## Автономный цикл улучшений
 
