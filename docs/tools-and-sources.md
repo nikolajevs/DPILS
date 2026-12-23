@@ -8,6 +8,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
+| Claude | `claude/broken-glass-ff0853` | Разбитие стекла: окна жилых домов, трещины, осколки, звук | `src/game/glass.js`, `src/render/broken-glass.js`, `src/buildings/house-windows.js` |
 
 ## Автономный цикл улучшений
 
