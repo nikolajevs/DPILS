@@ -273,7 +273,7 @@ function building(id, late = null) {
         }
         if (ri === 0 && i === front && !blank && !hall) {   // the gates of a garage, the door and the windows of a shed (gates.js)
           near = true;
-          const w = { id, x1: x1 - nx * wo, z1: z1 - nz * wo, nx, nz, cnt, bw: L / cnt, yb, fh, h, sd: seed / 255, board: arow === 8, tint, flat: roof === 'flat' };
+          const w = { id, x1: x1 - nx * wo, z1: z1 - nz * wo, nx, nz, sink: wo, cnt, bw: L / cnt, yb, fh, h, sd: seed / 255, board: arow === 8, tint, flat: roof === 'flat' };
           if (late) (arow === 11 ? garageFront : shedFront)(K, N, w);
         }
       }

@@ -17,14 +17,15 @@ const G0 = 0.133, G1 = 0.867, GT = 0.852;   // the gate in its bay, and its top 
 const KINDS = [KIT.plate, KIT.ribbed, KIT.plate, KIT.ribbed, KIT.planks, KIT.old, KIT.section];
 
 /* The front of a garage: cnt bays bw wide, each a box of its own. yb the foot of the facade, fh its storey, h the top of
-   the wall; flat: a flat roof, whose edge overhangs the gates */
-function garageFront(K, N, { id, x1, z1, nx, nz, cnt, bw, yb, fh, h, flat }) {
-  K.on(x1, z1, nx, nz); N.on(x1, z1, nx, nz);
-  const L = cnt * bw, first = 1 + Math.floor(rnd(id, 520) * 140), own = pick(GATES, id, 521), alike = rnd(id, 522) * 0.6;
+   the wall; flat: a flat roof, whose edge overhangs the gates. The pen stands on the face of the plinth, the wall is W behind
+   it (sink: facadeSink, buildings.js): the gates come down to the ground before the plinth, as high as that is on a slope */
+function garageFront(K, N, { id, x1, z1, nx, nz, sink, cnt, bw, yb, fh, h, flat }) {
+  x1 += nx * sink; z1 += nz * sink; K.on(x1, z1, nx, nz); N.on(x1, z1, nx, nz);
+  const W = -sink, L = cnt * bw, first = 1 + Math.floor(rnd(id, 520) * 140), own = pick(GATES, id, 521), alike = rnd(id, 522) * 0.6;
   if (flat) {   // the slab of the roof out over the gates, the felt turned down over its edge
     const o = 0.32, c = hb('#6f6d69');
-    K.use(KIT.conc, CONC).box(-L, 0, 0, o, h - 0.13, h - 0.02, 'FLRD', [2, 1], rnd(id, 523), 0.3);
-    K.plain(c, 0.95).box(-L, 0, 0, o + 0.02, h - 0.04, h + 0.035, 'FLRTD');
+    K.use(KIT.conc, CONC).box(-L, 0, W, o, h - 0.13, h - 0.02, 'FLRD', [2, 1], rnd(id, 523), 0.3);
+    K.plain(c, 0.95).box(-L, 0, W, o + 0.02, h - 0.04, h + 0.035, 'FLRTD');
   }
   for (let k = 0; k < cnt; k++) {
     const r = q => rnd(id * 23 + k, 530 + q), kind = KINDS[Math.floor(r(0) * KINDS.length * 0.999)], c = kind === KIT.section ? (r(1) < 0.6 ? PALE : GATES[3]) : r(1) < alike ? own : GATES[Math.floor(r(2) * GATES.length)];
@@ -34,20 +35,20 @@ function garageFront(K, N, { id, x1, z1, nx, nz, cnt, bw, yb, fh, h, flat }) {
     // the frame of angle steel, the lintel over it
     const fc = r(4) < 0.5 ? sh(c, 0.72) : IRON;
     N.plain(fc, 0.6, 0.25);
-    N.box(s0 - 0.05, s0 + 0.012, 0, 0.06, y0, y1 + 0.05, 'FLR'); N.box(s1 - 0.012, s1 + 0.05, 0, 0.06, y0, y1 + 0.05, 'FLR'); N.box(s0, s1, 0, 0.06, y1 - 0.012, y1 + 0.05, 'FD');
-    if (y1 + 0.27 < h - (flat ? 0.12 : 0)) N.use(KIT.conc, CONC).box(s0 - 0.2, s1 + 0.2, 0, 0.045, y1 + 0.05, y1 + 0.24, 'FLRTD', [2, 1], r(5), 0.4);
+    N.box(s0 - 0.05, s0 + 0.012, W, 0.06, y0, y1 + 0.05, 'FLR'); N.box(s1 - 0.012, s1 + 0.05, W, 0.06, y0, y1 + 0.05, 'FLR'); N.box(s0, s1, W, 0.06, y1 - 0.012, y1 + 0.05, 'FTD');
+    if (y1 + 0.27 < h - (flat ? 0.12 : 0)) N.use(KIT.conc, CONC).box(s0 - 0.2, s1 + 0.2, W, W + 0.045, y1 + 0.05, y1 + 0.24, 'FLRTD', [2, 1], r(5), 0.4);
     // hinges, the strip over the joint of the leaves, the bolt and its lock under a hood
     if (kind !== KIT.section) {
       N.plain(sh(fc, 0.8), 0.55, 0.4);
       for (const y of [0.2, 0.52, 0.86]) for (const s of [s0 + 0.004, s1 - 0.004]) N.pipe(s, 0.072, y0 + (y1 - y0) * y - 0.07, y0 + (y1 - y0) * y + 0.07, 0.02, 0.02, 6, true);
       const m = (s0 + s1) / 2, yl = y0 + 0.98;
-      N.plain(sh(c, 0.82), 0.55, 0.2).box(m - 0.03, m + 0.03, 0.035, 0.05, y0 + 0.02, y1 - 0.02, 'FLR');
+      N.plain(sh(c, 0.82), 0.55, 0.2).box(m - 0.03, m + 0.03, 0.035, 0.05, y0, y1 - 0.02, 'FLR');
       N.plain(sh(c, 0.9), 0.5, 0.25).box(m - 0.02, m + 0.15, 0.05, 0.095, yl, yl + 0.12, 'FLRTD');
       N.plain(IRON, 0.5, 0.5).box(m - 0.13, m - 0.105, 0.05, 0.1, yl - 0.08, yl + 0.14, 'FLRTD');
     }
-    // the number of the box: on the leaf, lower under the eaves of a pitched roof, or over the gate where neither the frame nor the eaves cover it
+    // the number of the box: on the leaf, lower under the eaves of a pitched roof or a strap of the boards, or over the gate where neither the frame nor the eaves cover it
     const white = lum(c) < 120, dg = 0.2 + 0.06 * r(6);
-    if (r(7) < 0.8) { const over = flat && r(8) < 0.4 && y1 + 0.42 < h; digits(N, over ? INK : white ? PALE : INK, String(first + k), over ? (s0 + s1) / 2 : s0 + (s1 - s0) * 0.27, over ? 0.05 : 0.04, over ? y1 + 0.08 : y0 + (y1 - y0) * (flat ? 0.72 : 0.56), over ? 0.16 : dg, r(9)); }
+    if (r(7) < 0.8) { const over = flat && r(8) < 0.4 && y1 + 0.42 < h; digits(N, over ? INK : white ? PALE : INK, String(first + k), over ? (s0 + s1) / 2 : s0 + (s1 - s0) * 0.27, over ? W + 0.05 : 0.04, over ? y1 + 0.08 : y0 + (y1 - y0) * (flat && kind !== KIT.old && kind !== KIT.planks ? 0.72 : 0.56), over ? 0.16 : dg, r(9)); }
     ramp(N, s0, s1, 0.8 + 0.4 * r(10), r(11));
     if (flat && r(12) < 0.72) vent(N, (s0 + s1) / 2 + (r(13) - 0.5) * 1.4, -1.2 - 2.6 * r(14), h, 0.45 + 0.55 * r(15), r(16));
   }

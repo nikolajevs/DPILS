@@ -35,14 +35,15 @@ const DITH = 'fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.0
 const LEAF_GLSL = `vec4 leafTex(vec3 c) { float cell = max(floor(c.z - 0.5), 0.0); return texture2D(uLeaf, (vec2(mod(cell, 4.0), floor(cell * 0.25)) + clamp(vec2(c.x, 1.0 - c.y), 0.02, 0.98)) * vec2(0.25, 0.5)); }\n`;
 /* Every tree its own shape: a point of a model wanders up to w metres (aBend.x) along slow waves whose phases come from c,
    the way the tree is turned — limbs and leaves alike, so they stay together. One clump in nine (its number: aBend.y) is
-   missing, its leaves and twigs folded into a point. */
+   missing, its leaves and twigs folded into a point. The 1.94 spreads them: one or two of a crown's 11 to 16, far from each
+   other (with 7.31 half of the birches lost none and a quarter four or five in a row, a crown bitten through). */
 const BEND_GLSL = `
 vec3 treeBend(vec3 p, float w, vec2 c) {
   vec4 f = vec4(5.1 * c.x + 2.3 * c.y, 4.7 * c.y - 3.1 * c.x, 6.7 * c.x * c.y + 1.9, 3.3 * c.x - 5.9 * c.y);
   return p + w * vec3(0.66 * sin(0.62 * p.y + 0.45 * p.z + f.x) + 0.34 * sin(1.35 * p.z - 0.8 * p.y + f.y),
     0.5 * sin(0.95 * p.x + 0.7 * p.z + f.z), 0.66 * sin(0.57 * p.y - 0.5 * p.x + f.w) + 0.34 * sin(1.4 * p.x + 0.85 * p.y + f.z));
 }
-float treeGone(float n, vec2 c) { return n > 0.001 && fract(n * 7.31 + dot(c, vec2(1.9, 2.7)) + 5.0) < 0.11 ? 1.0 : 0.0; }
+float treeGone(float n, vec2 c) { return n > 0.001 && fract(n * 1.94 + dot(c, vec2(1.9, 2.7)) + 5.0) < 0.11 ? 1.0 : 0.0; }
 `;
 /* The turn of a tree and its scales across (tSc) and up (tSy) from its matrix, its bend: at <begin_vertex>, so that its
    shadow coordinates go with it. A model is stretched to the measured height and width of a tree; its wood is as thick as
@@ -111,7 +112,6 @@ function treeMaterials(leaf) {
     s.uniforms.uLeaf = { value: leaf }; s.uniforms.uTime = U.time; s.uniforms.uTreeEye = TREE_U.eye; s.uniforms.uTreeLod = TREE_U.lod; s.uniforms.uSoft = TREE_U.soft; s.uniforms.uSunW = U.sunDir; s.uniforms.uSunC = U.sunCol;
     s.vertexShader = 'uniform vec3 uTreeEye; uniform vec3 uTreeLod; varying float vFade;\n' + TREE_ATTR + s.vertexShader.replace('#include <begin_vertex>', TREE_BEGIN).replace('#include <project_vertex>', TREE_VERT.replace('/*NORMAL*/', PUFF.replace(/NORMAL/g, 'vNormal').replace('OFFSET', 'tO').replace('SIZE', 'tC')) + '\n#ifdef USE_INSTANCING' + TREE_FADE + '\n#else\n  vFade = 1.0;\n#endif');
     s.fragmentShader = '#undef OPAQUE\nvarying float vFade; uniform float uSoft; uniform sampler2D uLeaf; uniform sampler2D uBark; uniform sampler2D uBarkPine; uniform sampler2D uBarkSpruce; uniform sampler2D uBarkBroad; uniform vec3 uSunW; uniform vec3 uSunC; varying vec3 vCard; varying vec3 vBark;\n' + LEAF_GLSL + BARK_GLSL + s.fragmentShader.replace('#include <map_fragment>', `
-        if (vFade < 0.0 ? ${DITH} < -vFade : ${DITH} >= vFade) discard;
         vec2 barkDH = vec2(0.0); float barkCut = 1.0, barkSp = 0.0;
         vec4 lt = leafTex(vCard); float isLeaf = step(0.5, vCard.z);
         if (isLeaf > 0.5) {
@@ -131,6 +131,7 @@ function treeMaterials(leaf) {
           }
           barkCut = h; barkSp = sp;
         }
+        if (vFade < 0.0 ? ${DITH} < -vFade : ${DITH} >= vFade) discard;   // after the reads: they take their mip levels from the pixels beside
         `).replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         if (barkSp > 0.5) roughnessFactor = barkSp < 1.5 ? mix(0.95, 0.55, smoothstep(0.45, 0.8, barkCut)) : mix(1.0, 0.86, barkCut);   // the birch's white bark has a dull sheen, its lenticels and the rough bark none
         `).replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -234,14 +235,13 @@ function farMaterial({ col, nrm }, hi) {
     s.fragmentShader = '#undef OPAQUE\nuniform sampler2D uImp; uniform sampler2D uImpN; uniform float uImpFar; uniform float uSoft; uniform vec3 uSunW; uniform vec3 uSunC; varying vec4 vImp; varying vec3 vImpUp; varying vec3 vCrown; varying float vFade;\n' + `
       vec4 impTex(sampler2D t, float row) { float k = floor(vImp.z + 0.5), v = floor(k / 8.0); return texture2D(t, (vec2(k - 8.0 * v, v * ${TILTS.toFixed(1)} + row) + clamp(vImp.xy, 0.01, 0.99)) * vec2(${(1 / hi.length).toFixed(6)}, ${(1 / TILTS / VARIANTS).toFixed(6)})); }
       ` + s.fragmentShader.replace('#include <map_fragment>', `
-      if (${DITH} < 1.0 - vFade) discard;
       float iRow = floor(vImp.w + 0.001), iS = clamp(vImp.w - iRow, 0.0, 1.0); vec4 it4 = impTex(uImp, iRow), in4 = impTex(uImpN, iRow);
       if (iS > 0.0) { it4 = mix(it4, impTex(uImp, iRow + 1.0), iS); in4 = mix(in4, impTex(uImpN, iRow + 1.0), iS); }
       float icut = mix(0.4, 0.14, smoothstep(250.0, 1400.0, length(vViewPosition)));
       diffuseColor.rgb *= pow(it4.rgb / max(it4.a, 0.02), vec3(2.2));   // a picture's colour fades to black together with its alpha: divided, its edges are not dark
       diffuseColor.a = clamp((it4.a - icut) / max(fwidth(it4.a), 1e-3) + 0.5, 0.0, 1.0);
       diffuseColor.a *= 1.0 - smoothstep(uImpFar - 500.0, uImpFar, length(vViewPosition));   // fade into the haze before the tile stops drawing (updateLod)
-      if (diffuseColor.a < uSoft) discard;`).replace('#include <normal_fragment_maps>', `
+      if (diffuseColor.a < uSoft || ${DITH} < 1.0 - vFade) discard;`).replace('#include <normal_fragment_maps>', `
       { vec3 iN = in4.xyz / max(in4.a, 0.02) * 2.0 - 1.0; normal = normalize(vNormal * iN.x + vImpUp * iN.y + cross(vNormal, vImpUp) * (iN.z + 0.02)); }`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       totalEmissiveRadiance += diffuseColor.rgb * uSunC * vec3(1.0, 1.15, 0.45) * (0.3 * pow(max(dot(-normalize(vViewPosition), (viewMatrix * vec4(uSunW, 0.0)).xyz), 0.0), 3.0));   // as the leaves of the models`)
