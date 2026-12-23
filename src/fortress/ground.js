@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { FTS } from './textures.js';
 import { FS, fortGridH, fortPoint } from './ground-height.js';
-import { FH, FORT, FT, fortGates, fortIn } from './index.js';
-import { KON, konCore, konOm, konZone } from './konstantin.js';
+import { FH, FORT, FT, fortIn } from './index.js';
+import { fortWallPieces, wallStop } from './works.mjs';
+import { KON, konOm, konZone } from './konstantin.mjs';
 import { LM_SAFE } from '../landmarks/index.js';
-import { lmL, lmW } from '../landmarks/core.js';
+import { lmW } from '../landmarks/core.js';
 import { COL, WMASK, inWater, waterMask } from '../world/data.js';
 import { waterMat } from '../world/water.js';
 import { std } from '../render/materials.js';
@@ -145,29 +146,16 @@ function valueNoiseAt(x, z) { const i = Math.floor(x / 9), j = Math.floor(z / 9)
   const sx = fx * fx * (3 - 2 * fx), sz = fz * fz * (3 - 2 * fz); return (h(i, j) * (1 - sx) + h(i + 1, j) * sx) * (1 - sz) + (h(i, j + 1) * (1 - sx) + h(i + 1, j + 1) * sx) * sz; }
 // fieldstone retaining walls with a coping that covers the berm behind them; they also stop the walker
 function fortWalls(K) {
-  // walls stop at the gate façades: near a gate the pieces are 1 m long and dropped inside the façade's width
-  const W = K.rub, G = K.cap, gates = fortGates(), near = (x, z) => { for (const g of gates) { const [u, v] = lmL(g.f, x, z); if (u > -g.a - 40 && u < (g.kind === 'nik' ? -g.a + 3 : g.a2 + 2) && Math.abs(v) < Math.max(g.W, g.b + 0.6) - 0.3) return true; } return false; },
-    byGate = (x, z) => gates.some(g => Math.hypot(x - g.f[0], z - g.f[1]) < 70);
-  let s0 = 0;
-  for (const [x1, z1, x2, z2, kind] of FS.segs) {
-    if (kind !== 0) continue;
-    const L = Math.hypot(x2 - x1, z2 - z1), tx = (x2 - x1) / L, tz = (z2 - z1) / L, lx = tz, lz = -tx;   // (lx, lz) points to the high side
-    const pieces = Math.max(1, Math.ceil(L / (byGate(x1, z1) || byGate(x2, z2) ? 1 : 4)));
-    for (let k = 0; k < pieces; k++) {
-      const a = k * L / pieces, b = (k + 1) * L / pieces, mx = x1 + tx * (a + b) / 2, mz = z1 + tz * (a + b) / 2;
-      const lo = fortPoint(mx - lx * 1.3, mz - lz * 1.3), hi = fortPoint(mx + lx * 1.3, mz + lz * 1.3), tr = (hi.b & 16) !== 0;
-      if (near(mx, mz) || konCore(mx, mz) || (!tr && (!(hi.b & 1) || (lo.b & 1) || (lo.b & 32) || (hi.b & 32)))) continue;
-      const y0 = Math.min(lo.h, lo.w, hi.h) - 0.4, y1 = FH.cap + 0.25; if (!tr && y1 - y0 < 1.2) continue;
-      const P = [x1 + tx * a, z1 + tz * a], Q = [x1 + tx * b, z1 + tz * b], S = FTS[0];
-      // wall face towards the low side: n = (-lx, -lz)
-      W.q([P[0], y0, P[1]], [Q[0], y0, Q[1]], [Q[0], y1, Q[1]], [P[0], y1, P[1]], [-lx, 0, -lz], [(s0 + a) / S, y0 / S, (s0 + b) / S, y0 / S, (s0 + b) / S, y1 / S, (s0 + a) / S, y1 / S], [196, 192, 186]);
-      // coping slab and the berm under it
-      const dIn = FH.berm + 0.15, c0 = [P[0] + lx * dIn, P[1] + lz * dIn], c1 = [Q[0] + lx * dIn, Q[1] + lz * dIn];
-      polyA(G, [[P[0] - lx * 0.12, y1, P[1] - lz * 0.12], [Q[0] - lx * 0.12, y1, Q[1] - lz * 0.12], [c1[0], y1, c1[1]], [c0[0], y1, c0[1]]], hb('#7d8a5a'), 0, 1, 0);
-      polyA(G, [[P[0] - lx * 0.12, y1 - 0.3, P[1] - lz * 0.12], [Q[0] - lx * 0.12, y1 - 0.3, Q[1] - lz * 0.12], [Q[0] - lx * 0.12, y1, Q[1] - lz * 0.12], [P[0] - lx * 0.12, y1, P[1] - lz * 0.12]], hb('#9a958c'), -lx, 0, -lz);
-      if (y1 - lo.w > 1.4) COL.add(P[0] - lx * 0.1, P[1] - lz * 0.1, Q[0] - lx * 0.1, Q[1] - lz * 0.1, 0.25, 0);
-    }
-    s0 += L;
+  const W = K.rub, G = K.cap, S = FTS[0];
+  for (const w of fortWallPieces()) {
+    const { P, Q, a, b, lx, lz, y0, y1 } = w;
+    // wall face towards the low side: n = (-lx, -lz)
+    W.q([P[0], y0, P[1]], [Q[0], y0, Q[1]], [Q[0], y1, Q[1]], [P[0], y1, P[1]], [-lx, 0, -lz], [a / S, y0 / S, b / S, y0 / S, b / S, y1 / S, a / S, y1 / S], [196, 192, 186]);
+    // coping slab and the berm under it
+    const dIn = FH.berm + 0.15, c0 = [P[0] + lx * dIn, P[1] + lz * dIn], c1 = [Q[0] + lx * dIn, Q[1] + lz * dIn];
+    polyA(G, [[P[0] - lx * 0.12, y1, P[1] - lz * 0.12], [Q[0] - lx * 0.12, y1, Q[1] - lz * 0.12], [c1[0], y1, c1[1]], [c0[0], y1, c0[1]]], hb('#7d8a5a'), 0, 1, 0);
+    polyA(G, [[P[0] - lx * 0.12, y1 - 0.3, P[1] - lz * 0.12], [Q[0] - lx * 0.12, y1 - 0.3, Q[1] - lz * 0.12], [Q[0] - lx * 0.12, y1, Q[1] - lz * 0.12], [P[0] - lx * 0.12, y1, P[1] - lz * 0.12]], hb('#9a958c'), -lx, 0, -lz);
+    if (w.stop) COL.add(...wallStop(w), 0);
   }
 }
 // water in the ditches at the bottom of the moats

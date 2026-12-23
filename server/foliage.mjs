@@ -43,6 +43,7 @@ export function foliageFromData(C, LT, PK, ground, Y) {
   return makeFoliage({ trees, areas, hedges, ground });
 }
 
+const AROUND = [[0, 0], [CELL / 2, 0], [-CELL / 2, 0], [0, CELL / 2], [0, -CELL / 2]];   // a sample of a look and the neighbours across
 export function makeFoliage({ trees, areas = [], hedges = [], ground }) {
   // the crowns: x, z, the centre's height, the half-height, the radius, τ a metre; in the cells of CELL their box touches
   const T = [], grid = new Map(), key = (i, j) => (i + 4096) * 8192 + (j + 4096);
@@ -83,8 +84,8 @@ export function makeFoliage({ trees, areas = [], hedges = [], ground }) {
     let lastK = null;
     for (let s = 0; s <= n; s++) {
       const x = a[0] + dx * s / n, z = a[2] + dz * s / n;
-      for (const [ox, oz] of [[0, 0], [CELL / 2, 0], [-CELL / 2, 0], [0, CELL / 2], [0, -CELL / 2]]) {
-        const k = key(Math.floor((x + ox) / CELL), Math.floor((z + oz) / CELL)); if (k === lastK) continue;
+      for (let c = 0; c < 5; c++) {
+        const k = key(Math.floor((x + AROUND[c][0]) / CELL), Math.floor((z + AROUND[c][1]) / CELL)); if (k === lastK) continue;
         const l = grid.get(k);
         if (l) for (const id of l) {
           if (stamp[id] === tick) continue; stamp[id] = tick;

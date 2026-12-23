@@ -294,6 +294,7 @@ export function createGame(opts) {
     for (const h of HUBS) { const s = h.w / sum * n - bots.filter(q => q.bot.hub === h).length + Math.random() * 0.1; if (s > bs) { bs = s; best = h; } }
     return best;
   }
+  const floorOf = (x, z) => world.floorAt ? world.floorAt(x, z) : world.ground(x, z);   // where a bot is put: on the floor of a house, not on the ground under it
   // a human who appears (where he chose, by a teammate, at a base): the idle bots round him are sent elsewhere — the
   // bots were there before him. Only a
   // bot out of any fight (no target, no threat and no hit for a few seconds) that no other human stands near enough to
@@ -307,7 +308,7 @@ export function createGame(opts) {
       if (k.target || t - k.threatAt < 4000 || t - k.hurtAt < 4000) continue;
       if ([...players.values()].some(q => !q.bot && q !== p && q.joined && Math.hypot(q.x - b.x, q.z - b.z) < SPAWN.seen)) continue;
       const [x, z, yaw] = fieldArena() ? basePoint(b) : areaPoint(b);
-      b.x = x; b.z = z; b.y = world.ground(x, z) + 1.7; b.eye = 1.7; b.yaw = yaw; b.fallTop = b.y; b.hist.length = 0;
+      b.x = x; b.z = z; b.y = floorOf(x, z) + 1.7; b.eye = 1.7; b.yaw = yaw; b.fallTop = b.y; b.hist.length = 0;
       k.vy = 0; k.fallTop = 0; k.kx = k.kz = 0; k.lad = null; k.gl = null; k.path = null; k.cover = null; k.alertCover = null; k.lastSeen = null; k.alert = null; k.crouch = false;
       all({ t: 'alive', id: b.id });   // the page drops its interpolation of the bot: it stands at the new spot at once
     }
@@ -316,7 +317,7 @@ export function createGame(opts) {
     if (p.bot && p.bot.pilgrim && (!holy || p.bot.pilgrim !== holy.id)) p.bot.pilgrim = 0;   // the race is over: the pilgrim is a bot of the city again
     leaveCar(p);   // put somewhere else while in a car: the car stays where it was
     if (exact) { /* as given */ } else if (fieldArena()) [x, z, yaw] = basePoint(p); else if (p.bot) { if (HUBS && !p.bot.pilgrim) p.bot.hub = hubFor(p); [x, z, yaw] = p.bot.pilgrim ? hillSpot(p) : areaPoint(p); }   // a pilgrim of the race comes back by the hill
-    p.x = num(x, HX); p.z = num(z, HY); p.y = p.bot || p.dac ? world.ground(p.x, p.z) + 1.7 : 1.7; p.yaw = num(yaw, 10); p.pitch = 0; p.hp = R.hp; p.alive = true; p.burnUntil = 0; p.protectUntil = now() + R.protectMs; p.t = now(); p.free = true; p.hist.length = 0; if (!p.kitted) newKit(p); p.eye = 1.7; p.fallTop = p.y; if (p.bot) { p.bot.vy = 0; p.bot.fallTop = 0; p.bot.lad = null; p.bot.gl = null; }
+    p.x = num(x, HX); p.z = num(z, HY); p.y = p.bot ? floorOf(p.x, p.z) + 1.7 : p.dac ? world.ground(p.x, p.z) + 1.7 : 1.7; p.yaw = num(yaw, 10); p.pitch = 0; p.hp = R.hp; p.alive = true; p.burnUntil = 0; p.protectUntil = now() + R.protectMs; p.t = now(); p.free = true; p.hist.length = 0; if (!p.kitted) newKit(p); p.eye = 1.7; p.fallTop = p.y; if (p.bot) { p.bot.vy = 0; p.bot.fallTop = 0; p.bot.lad = null; p.bot.gl = null; }
     if (p.dac) { p.dac.reset(); p.dac.lifeStart = now(); }
     p.mag = WEAPONS.map(w => w.mag); p.reserve = RESERVE.slice(); p.reloadDone = 0; p.lastMed = 0;
     refill(p, 'med'); refill(p, 'nade'); refill(p, 'smoke'); refill(p, 'napalm');   // the kits and grenades stored in the pack top the ready belt up at once
@@ -1618,12 +1619,15 @@ export function createGame(opts) {
       area: { cx: SIEGE.cx, cz: SIEGE.cz, r: SIEGE.r }, dome: siege.phase === 'prep' ? { cx: SIEGE.cx, cz: SIEGE.cz, r: SIEGE.domeR, age: Math.max(0, t - siege.t0) } : null,   // age: ms since it went up, so a late joiner sees the rise where it stands
     };
   };
+  // a place a route leads from to the altar: not on an outwork beyond its moat and walls, not in a closed yard (bots.mjs)
+  let siegeLand = null;
+  const siegeReach = () => siegeLand || (siegeLand = brain.reachFrom(SIEGE.altar.x, SIEGE.altar.z, SIEGE_AREA));
   // where a participant appears: the garrison by the altar and round the fortress inside the dome, the attackers on the
   // staging ground outside it (the north annulus — z grows to the south — the dry land side; the Daugava runs south of the fortress). The spot must keep its side of the dome
   function siegeSpot(side) {
     const inside = (x, z) => Math.hypot(x - SIEGE.cx, z - SIEGE.cz) < SIEGE.domeR - 6;
     const outside = (x, z) => { const d = Math.hypot(x - SIEGE.cx, z - SIEGE.cz); return d > SIEGE.domeR + 6 && d < SIEGE.r - 10; };
-    const ok = side === 'd' ? inside : outside;
+    const reach = siegeReach(), ok = (x, z) => (side === 'd' ? inside : outside)(x, z) && reach(x, z);
     // the staging ground: flat ground underfoot and an open sight towards the fortress — the dome must be seen, not a wall
     const open = (x, z) => {
       const g0 = world.ground(x, z);
@@ -1894,6 +1898,7 @@ export function createGame(opts) {
     holyNext: ms => { if (holy) return false; nextHolyAt = now() + Math.max(0, ms); holyWarned = false; return true; },   // the next call rescheduled by the admin
     get holyNextAt() { return nextHolyAt; },   // when the next race is due: the admin panel's countdown
     holyState: () => holyPublic(),   // the public picture of the race: the panel reads the points and the hold
+    siegeReady: siegeReach,   // the ground of the siege read ahead, at the start of the server (~0.4 s the first time in a process)
     get siege() { return siege; },   // the siege of the fortress: the tests read the phase, the counts and the altar progress
     stepSiege: () => stepSiege(now()),   // the registration, the dome, the assault and the prize, for the tests
     siegeStart: () => startSiege(now()),   // the call to registration on demand: 'ok', or the reason it refused ('active', 'storm', 'holy', 'round', 'no-players')

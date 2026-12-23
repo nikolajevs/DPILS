@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { LMM, lmStd } from './index.js';
+import { SPW_AXIS, spwCap } from './speedway-axis.mjs';
 import { lmRegisterOutline } from './tv-tower.js';
 import { lmBar, lmBoxL, lmLathe } from './helpers.js';
 import { LMT, lr } from './tiles.js';
@@ -24,10 +25,9 @@ import { bbox, hash, hb, lin, pip, sh, triangulate } from '../core/util.js';
    advertising along the straights, orange air fences in the bends, grey masts with two lamps each, the pit boxes under
    blue roofs. Frame sp: origin in the middle of the track, u along its axis towards Puškina iela (south-east), v across
    it towards Jelgavas iela and stand A (south-west). The site is levelled in terrainInit and the stands can be climbed. */
-const SPW = { f: [379.1, 374.0, Math.cos(43.1 * Math.PI / 180), Math.sin(43.1 * Math.PI / 180)], seg: 40, pools: null };
+const SPW = { ...SPW_AXIS, pools: null };
 const spwP = (u, v, y) => { const w = lmW(SPW.f, u, v); return [w[0], y, w[1]]; };
 const spwN = (nu, nv) => [nu * SPW.f[2] - nv * SPW.f[3], nu * SPW.f[3] + nv * SPW.f[2]];   // a direction of the frame in the world
-const spwCap = (x, z) => { const [u, v] = lmL(SPW.f, x, z); return Math.hypot(Math.max(0, Math.abs(u) - SPW.seg), v); };   // distance from the axis
 // OSM in the frame: the outer edge of the track, the edge of the infield grass, the lighting masts
 const SPW_OUT = [[53, 43.1], [-51, 43.4], [-59.4, 42.4], [-67.4, 39.4], [-74.4, 34.8], [-79.5, 29.3], [-83.8, 23.4], [-86.3, 18.5], [-88.8, 11], [-89.6, 4.2], [-89.5, -4.7], [-87.7, -12.9], [-84.3, -20], [-79.5, -26.4], [-74.8, -31.1], [-68.1, -36.1], [-61.7, -39.5], [-53.7, -42.6], [-46.6, -43.8], [-37.8, -43.8], [48.5, -43.9], [54.7, -42.7], [59.8, -41.1], [64.4, -38.9], [69.2, -35.8], [73.5, -32.6], [78.3, -28.3], [82, -23.4], [86.1, -16.2], [87.8, -10.4], [88.8, -3.5], [88.9, 2.6], [87.2, 10.5], [85.4, 17.3], [81.7, 23.6], [77.9, 28.6], [74, 32.3], [69.6, 36], [64.7, 38.9], [59.7, 41.2], [53, 43.1]];
 const SPW_IN = [[-45.9, 31.8], [-51.4, 30], [-56.5, 27.8], [-65, 21.7], [-68.8, 17.1], [-71.8, 11.9], [-73.6, 6.5], [-74.1, 1.3], [-73.3, -5.2], [-71.8, -11.3], [-68.6, -17.3], [-64, -22.2], [-58.9, -26.5], [-52.8, -29.7], [-46.4, -31.8], [-39.7, -32.1], [44.8, -31.8], [50.1, -29.8], [55.3, -27.6], [59.7, -24.4], [63.8, -20.9], [67.4, -16.1], [70.1, -10.7], [71.6, -5.7], [72.2, -0.7], [71.3, 5.5], [69.5, 11.6], [66.7, 17.1], [63.1, 21.9], [58.7, 25.6], [53.8, 28.4], [48.5, 30.3], [42.6, 31.5], [-45.9, 31.8]];
@@ -320,4 +320,4 @@ function lmSpeedway(K) {
     m.renderOrder = 5; m.frustumCulled = false; m.visible = false; scene.add(m); SPW.pools = m; }
 }
 
-export { SPW, lmSpeedway, spwCap, spwDrops, spwFlag, spwGround, spwNoTree, spwTrackLine };
+export { SPW, lmSpeedway, spwDrops, spwFlag, spwGround, spwNoTree, spwTrackLine };
