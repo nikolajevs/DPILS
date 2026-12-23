@@ -49,6 +49,7 @@ import { BOT_HUBS, BULLET_G, CARGO, DOME_RISE, DRONES, FALL, GL, HIT, HOLY, INV,
 import { createGame, MUZZLE } from '../server/game.mjs';
 import { makePhysics } from '../server/physics.mjs';
 import { fenceIndex } from '../src/world/fence-shots.mjs';
+import { OC_RAIL, OC_RAIL_H } from '../src/world/landmark-fences.mjs';
 import { canopyPlate } from '../src/buildings/warehouses.mjs';
 import { makeFoliage } from '../server/foliage.mjs';
 import { MATCH as MATCHC, STORM as STORMC, matchAt, pickFinal, stageCircle, stormField, stormPlan, stormRadii } from '../server/storm.mjs';
@@ -1150,6 +1151,20 @@ console.log('grenades and fences (fence-shots.mjs nade in stepNade):');
   ok(f.n.p[2] < -10.2, 'and a throw clears its 1.5 m', `${f.n.p}`);
   const sp = hedge.shotPath([0, 1.2, 0], [0, 0, -1], 160, 560, 0.0012, 0.45);
   ok(sp.dist === 160 && !sp.walls.length && hedge.sightPath([0, 1.2, 0], [0, 0, -1], 160) === 160, 'a bullet and a look pass the hedge');
+  // the low stone wall of a park (src/world/landmark-fences.mjs: 0.6 m, 0.4 m thick); the same barrier=wall as a grey
+  // wall of OSM (class 12, 2 m) is the park's: the grey one is not there
+  const parkWall = { PARKS: { fences: [['wall', 0, [-3, -10, 3, -10]]] } }, low = phys(parkWall), both = phys({ ...parkWall, lines: [[12, '', [-3, -10, 3, -10], 0]] });
+  f = fly(low, [0, 0.12, -7], [0, 0, -6], 120);
+  ok(f.n.p[2] > -10 + 0.2, 'a grenade rolling into the low wall of a park stays on its side', `${f.n.p}`);
+  ok(near(low.shotPath([0, 0.4, 0], [0, 0, -1], 160, 560, 0.0012, 0.45).dist, 9.8, 0.01) && low.shotPath([0, 1.0, 0], [0, 0, -1], 160, 560, 0.0012, 0.45).dist === 160, 'its stone stops a bullet at its face, over its 0.6 m the bullet flies on');
+  ok(both.shotPath([0, 1.5, 0], [0, 0, -1], 160, 560, 0.0012, 0.45).dist === 160 && near(wall.shotPath([0, 1.5, 0], [0, 0, -1], 160, 560, 0.0012, 0.45).dist, 9.8, 0.01), 'a grey wall on the low wall of a park is not a 2 m wall: the shot at 1.5 m passes');
+  // the railing before the Olympic centre (olympic-center.js, 1 m of steel frames): a bullet passes, a grenade does not
+  const oc = phys({}), [rax, raz, rbx, rbz] = OC_RAIL, rl = Math.hypot(rbx - rax, rbz - raz), rnx = -(rbz - raz) / rl, rnz = (rbx - rax) / rl, rmx = (rax + rbx) / 2, rmz = (raz + rbz) / 2;
+  f = fly(oc, [rmx - rnx * 3, 0.6, rmz - rnz * 3], [rnx * 10, 0, rnz * 10], 30);
+  ok(f.ev.some(b => b.kind === 'fence' && b.mat === 'metal') && (f.n.p[0] - rmx) * rnx + (f.n.p[2] - rmz) * rnz < 0, 'a grenade thrown at the railing of the Olympic centre bounces back off it', `${f.n.p} ${JSON.stringify(f.ev)}`);
+  f = fly(oc, [rmx - rnx * 3, OC_RAIL_H + 0.6, rmz - rnz * 3], [rnx * 10, 2, rnz * 10], 40);
+  ok((f.n.p[0] - rmx) * rnx + (f.n.p[2] - rmz) * rnz > 0.5, 'and a throw over its 1 m clears it', `${f.n.p}`);
+  ok(oc.shotPath([rmx - rnx * 3, 0.6, rmz - rnz * 3], [rnx, 0, rnz], 160, 560, 0.0012, 0.45).dist === 160, 'a bullet passes between its bars');
 }
 {
   // the game: a grenade thrown from against a sheet fence bounces back off it and goes off on the thrower's side

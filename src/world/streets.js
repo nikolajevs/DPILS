@@ -28,6 +28,7 @@ import { LINE } from './palette.js';
 import { TERR, bridgeDeck, bridgeOf, densify, railEndH, terrainH } from './terrain.js';
 import { wallSegment } from '../buildings/roofs.js';
 import { WALL_TAG } from './climb-tags.mjs';
+import { parkWallSkip } from './landmark-fences.mjs';
 import { buildRoadSurf, roadHeightAt } from './road-surface.js';
 import { SurfaceCuts } from './surface-cuts.mjs';
 import { pondBridgeLine } from './olympic-pond.js';
@@ -785,11 +786,13 @@ async function buildLines() {
     const sm = (V, f) => V.map((_, i) => { let v = V[i]; for (let j = Math.max(0, i - 2); j <= Math.min(m - 1, i + 2); j++) v = f(v, V[j]); return v; });
     return [sm(A, Math.max), sm(B, Math.min)];   // a neighbour that comes and goes for a point or two makes no notch
   };
+  let parkWall = null;   // the grey walls on the low walls of the parks (parkWallSkip), made at the first grey wall
   for (let li = 0; li < sorted.length; li++) {
     if (due()) await pause();
     const l = sorted[li], { cls, pts } = l; const n = pts.length >> 1;
     if (cls === 12 || cls === 13 || cls === 14) {
       if (fortSkipLine(cls, pts) || gfSkipLine(cls, pts) || worksSkipLine(cls, pts)) continue;   // the fortress draws its own walls and earthworks, industry.js the walls of the works
+      if (cls === 12 && (parkWall ??= parkWallSkip(window.PARKS))(pts)) continue;   // a low wall of a park, which src/landmarks/parks.js draws (src/world/landmark-fences.mjs)
       /* an embankment is in the terrain model already (bare earth by lidar). The ridge, 3 m high and 10 m wide, came from
          before the terrain: it stood a second time on the top edge where OSM draws the line, so on the dam of Daugavas iela
          two of them walled in the street and covered its carriageway */

@@ -8,6 +8,9 @@ import { GB, polyA } from '../core/geometry.js';
 import { area2, hb, pip, reversed, sh, triangulate } from '../core/util.js';
 import { addLight } from '../world/lamp-light.js';
 import { COL, M_PAVE } from '../world/data.js';
+import { WALL_TAG } from '../world/climb-tags.mjs';
+import { OC_RAIL_H, OC_RAIL_L } from '../world/landmark-fences.mjs';
+import { wallSegment } from '../buildings/roofs.js';
 import { TERR, bridgeOf, subTris, terrainH } from '../world/terrain.js';
 import { scene } from '../render/renderer.js';
 import { OC_BODY, OC_WALK, ocOffset, ocWalkChain } from '../buildings/passage-holes.mjs';
@@ -331,12 +334,14 @@ function lmOlympic(K) {
     if (q === 0) lmFlag(G, w[0], w[1], 0, 11, wdir(E[21].t[0], E[21].t[1]), 2.4); else { lmBar(G, [w[0], 0, w[1]], [w[0], 11, w[1]], 0.09, hb('#d9d9d6')); lmLathe(G, w[0], w[1], 11, [[0, 0], [0.08, 0.04], [0.06, 0.12], [0, 0.16]], 8, hb('#c9c9c4')); } }
   for (const s of [239, 244, 257]) { const i = E.findIndex(e => s >= e.s0 && s < e.s0 + e.L), k = (s - E[i].s0) / E[i].L, dk = 0.9 / E[i].L;
     hq(i, k - dk, k + dk, -2.4, -2.9, 0.45, 0.45, hb('#7a5a40'), true); for (const kk of [k - dk + 0.1 / E[i].L, k + dk - 0.1 / E[i].L]) lmBar(G, pt(i, kk, -2.65, 0), pt(i, kk, -2.65, 0.45), 0.08, hb('#55595d')); }
-  // the railing of steel frames along Balvu iela (OSM 1213650027) and the tiered flower stands inside it
-  { const A = [67.7, 24.4], Bq = [58.2, -40.2], L = Math.hypot(Bq[0] - A[0], Bq[1] - A[1]), n = Math.round(L / 2.6), RAIL = hb('#a3a9ad');
+  // the railing of steel frames along Balvu iela (OSM 1213650027, src/world/landmark-fences.mjs) and the tiered flower
+  // stands inside it. Every frame is a wall the body meets and climbs over (WALL_TAG), as high as its posts
+  { const [A, Bq] = OC_RAIL_L, H = OC_RAIL_H, L = Math.hypot(Bq[0] - A[0], Bq[1] - A[1]), n = Math.round(L / 2.6), RAIL = hb('#a3a9ad');
     const p = t => at(A[0] + (Bq[0] - A[0]) * t, A[1] + (Bq[1] - A[1]) * t, 0), py = (t, y) => { const q = p(t); q[1] = y; return q; };
     for (let m = 0; m < n; m++) { const t0 = m / n, t1 = (m + 1) / n, ta = t0 + 0.12 / L, tb = t1 - 0.12 / L;
-      lmBar(G, py(t0, 0), py(t0, 1.0), 0.07, RAIL); lmBar(G, py(ta, 0.35), py(tb, 0.35), 0.045, RAIL); lmBar(G, py(ta, 0.95), py(tb, 0.95), 0.045, RAIL); lmBar(G, py(ta, 0.35), py(ta, 0.95), 0.04, RAIL); lmBar(G, py(tb, 0.35), py(tb, 0.95), 0.04, RAIL); }
-    lmBar(G, py(1, 0), py(1, 1.0), 0.07, RAIL);
+      lmBar(G, py(t0, 0), py(t0, H), 0.07, RAIL); lmBar(G, py(ta, 0.35), py(tb, 0.35), 0.045, RAIL); lmBar(G, py(ta, 0.95), py(tb, 0.95), 0.045, RAIL); lmBar(G, py(ta, 0.35), py(ta, 0.95), 0.04, RAIL); lmBar(G, py(tb, 0.35), py(tb, 0.95), 0.04, RAIL);
+      const a = p(t0), b = p(t1); wallSegment(a[0], a[2], b[0], b[2], 0.05, Math.max(terrainH(a[0], a[2]), terrainH(b[0], b[2])) + H, -Infinity, WALL_TAG); }
+    lmBar(G, py(1, 0), py(1, H), 0.07, RAIL);
     const nrm = [-(Bq[1] - A[1]) / L, (Bq[0] - A[0]) / L];   // towards the building
     for (let m = 0; m < 6; m++) { const t = (m + 0.5) / 6, c = [A[0] + (Bq[0] - A[0]) * t + nrm[0] * 1.3, A[1] + (Bq[1] - A[1]) * t + nrm[1] * 1.3], w = lmW(f, ...c);
       lmLathe(G, w[0], w[1], 0, [[0, 0], [1.1, 0], [1.1, 0.35], [0.8, 0.4], [0.8, 0.7], [0.5, 0.75], [0.5, 1.05], [0, 1.1]], 6, hb('#8d8a84'));

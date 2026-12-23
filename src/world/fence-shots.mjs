@@ -6,10 +6,10 @@
      src/landmarks/fences.js draws it) and their gates (src/landmarks/fence-gates.mjs);
    - the fences of the works, the school grounds and the rest of the city (YARDS.works, schoolWorks, city) and their
      gates (src/landmarks/works-plan.mjs worksGate), as src/landmarks/industry.js draws them;
-   - the fences of the parks, the schools and the yards of Ķīmija that src/landmarks/school-grounds.js draws, the low
-     stone walls of the parks (src/landmarks/parks.js);
+   - the low stone walls of the parks (src/landmarks/parks.js) and the railing before the Olympic centre
+     (src/landmarks/olympic-center.js), as src/world/landmark-fences.mjs describes them;
    - the grey walls of OpenStreetMap (citydata.js lines of class 12, 2 m) that src/world/streets.js draws: not in the
-     fortress, not on the ramparts of Daugavgrīva, not where the fences of yards.js cover them.
+     fortress, not on the ramparts of Daugavgrīva, not where the fences of yards.js or the low walls of the parks cover them.
    What a crossing does (the owner's rule of 19.12.2026): concrete, brick, stone and render stop a bullet — the panels,
    the cast sections, the walls, the plinths and the piers are cover; profiled sheet, close boards and spaced slats are
    punched at a cost of the weapon's budget (server/combat.mjs pen: metres of wall, as the chord of a building), the
@@ -28,6 +28,7 @@ import { gfWallSkip } from '../landmarks/griva-outline.mjs';
 import { COVERED, MASONRY, onWorks, wallCover, worksGate } from '../landmarks/works-plan.mjs';
 import { FORT_CIRCLE } from '../fortress/fort-circle.mjs';
 import { SegGrid } from '../core/seg-grid.mjs';
+import { OC_RAIL, OC_RAIL_H, PARK_WALL, parkWallSkip, parkWalls } from './landmark-fences.mjs';
 
 /* What the infill of a kind does: stops, or is punched at a cost of the budget (m); opaque: it hides what is behind.
    mat: what a hit throws up on the page (impacts.js): concrete dust, brick dust, sparks, splinters. The kinds not
@@ -53,15 +54,16 @@ const CELL = 8;   // metres: the grid the lines and the piers are kept in
 
 /* The grey walls (class 12) that src/world/streets.js draws: lines of citydata.js L ([cls, name, deltas, flags]) not
    within FORT_CIRCLE.R + 40 m of the fortress, not along the crests of Daugavgrīva, not on a fence of the works or the
-   school grounds, and not covered by the fences of yards.js for COVERED of their length. dec: the ring decoder. */
-function greyWalls(L, Y, dec) {
-  const out = [], { cx, cz, R } = FORT_CIRCLE;
+   school grounds, and not covered by the fences of yards.js or the low walls of the parks (PARKS) for COVERED of their
+   length. dec: the ring decoder. */
+function greyWalls(L, Y, dec, PARKS = null) {
+  const out = [], { cx, cz, R } = FORT_CIRCLE, park = parkWallSkip(PARKS);
   let cover = null;
   for (const l of L || []) {
     if (l[0] !== 12) continue;
     const pts = dec(l[2]), k = (pts.length >> 2) << 1;
     let fort = false; for (let i = 0; i < pts.length; i += 2) if (Math.hypot(pts[i] - cx, pts[i + 1] - cz) < R + 40) { fort = true; break; }
-    if (fort || gfWallSkip(pts)) continue;
+    if (fort || gfWallSkip(pts) || park(pts)) continue;
     if (onWorks(pts[k], pts[k + 1], Y?.works) || onWorks(pts[k], pts[k + 1], Y?.schoolWorks)) continue;
     if (Y?.city?.length) {
       if (!cover) { cover = new SegGrid(10); for (const [, , p] of (Y.works || []).concat(Y.schoolWorks || [], Y.city)) for (let i = 0; i + 3 < p.length; i += 2) cover.add(p[i], p[i + 1], p[i + 2], p[i + 3], 0, 0); }
@@ -148,18 +150,13 @@ function fenceIndex(data, ground) {
     if (leaf && city && !MASONRY.has(kind)) line(...leaf, INFILL[kind === 'chain' ? 'mesh' : kind] || null, 0.12, Math.min(fh, 2.2), null, 0, kind);
   }
 
-  // the low walls of the parks (0.6 m of stone, parks.js lowWall). Their fences, those of the schools, the yards and the
-  // dog parks are YARDS.city (above) since 22.12.2026
-  for (const [kind, , p] of PARKS?.fences || []) {
-    if (kind !== 'wall') continue;
-    for (let i = 0; i + 3 < p.length; i += 2) {
-      const ax = p[i], az = p[i + 1], bx = p[i + 2], bz = p[i + 3], L = Math.hypot(bx - ax, bz - az); if (L < 0.05) continue;
-      const ux = (bx - ax) / L * 0.15, uz = (bz - az) / L * 0.15;   // parks.js lowWall: 0.15 m past each end
-      line(ax - ux, az - uz, bx + ux, bz + uz, INFILL.stone, 0, 0.6, null, 0.2, 'stone');
-    }
-  }
+  // the low walls of the parks (0.6 m of stone, parks.js). Their fences, those of the schools, the yards and the dog
+  // parks are YARDS.city (above) since 22.12.2026
+  for (const [ax, az, bx, bz] of parkWalls(PARKS)) line(ax, az, bx, bz, INFILL.stone, 0, PARK_WALL.h, null, PARK_WALL.half, 'stone');
+  // the railing of steel frames before the Olympic centre (olympic-center.js): bullets and looks pass it, a grenade does not
+  line(...OC_RAIL, null, 0, OC_RAIL_H, null, 0, 'rail');
   // the grey walls of OSM: 2 m
-  for (const pts of greyWalls(CL, Y, dec)) for (let i = 0; i + 3 < pts.length; i += 2) line(pts[i], pts[i + 1], pts[i + 2], pts[i + 3], INFILL.stone, 0, 2, null, 0.2, 'stone');
+  for (const pts of greyWalls(CL, Y, dec, PARKS)) for (let i = 0; i + 3 < pts.length; i += 2) line(pts[i], pts[i + 1], pts[i + 2], pts[i + 3], INFILL.stone, 0, 2, null, 0.2, 'stone');
   // the hedges (grenades only: a bullet and a look pass the leaves): the middle line, its half width, its height as
   // drawn (src/landmarks/hedges.js: the leaves round it, a grown hedge's top rising and falling about it), so a grenade
   // that comes down on it lies in the top of the leaves
