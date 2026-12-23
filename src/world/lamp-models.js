@@ -7,7 +7,7 @@ import { hb, sh } from '../core/util.js';
    over the road, a flat LED head with cooling ribs. Concrete, on most of the side streets: a square post thinner to its
    top, a steel pipe held to it by two straps and bent over, a rounded head with a glass bowl.
    The light is in the same place for both (src/world/lamps.js): 1.37 m along the arm (x), 7.84 m up.
-   lampFar: both kinds in one geometry of a hundred triangles or so, for all the lamps of the city; the shader folds the
+   lampFar: both kinds in one geometry of some 130 triangles, for all the lamps of the city; the shader folds the
    parts of the other kind (the fourth byte of aRL) into a point. lampNear(kind): the full model of one kind; it holds the
    far one inside it, so the lamps near the eye wear it over themselves and nothing has to be taken away.
    aRL: roughness, glow at night, material (0 plain, 0.5 concrete, 1 bare metal), kind (0 both, 0.5 steel, 1 concrete). */
@@ -74,21 +74,25 @@ const ARM_S = [[0, 7.42, 0.036], [0, 7.6, 0.034], [0.025, 7.71, 0.032], [0.1, 7.
 const ARM_C = [[0.122, 6.25, 0.025], [0.122, 7.38, 0.025], [0.14, 7.52, 0.025], [0.2, 7.64, 0.025], [0.32, 7.72, 0.025], [1.1, 7.93, 0.025]];
 const TILT = 0.13, half = y => 0.142 - (0.142 - 0.083) * y / 7.3;   // the post: half its side at the height y
 
+// all of it stands a few millimetres inside the near model of its kind
 function lampFar() {
-  const s = new Solid();
+  const s = new Solid(), thin = (arm, r) => arm.map(([x, y]) => [x, y, r]);
   s.kind = 0.5;
   s.tube([[0, -0.3, 0.103], [0, 7.55, 0.042]], 6, sh(ZINC, 0.95), M_ZINC);
-  s.tube([ARM_S[1], ARM_S[3], ARM_S[5]].map(([x, y]) => [x, y, 0.024]), 4, ZINC, M_ZINC);
-  s.tilt(TILT, 1.08, 7.955); s.box(1.05, 1.73, 7.905, 7.965, -0.125, 0.125, HEAD, M_PAINT, 'xXYzZ'); s.box(1.12, 1.66, 7.897, 7.905, -0.105, 0.105, GLASS, M_GLOW, 'yxXzZ'); s.tilt(0);
+  s.tube(thin([ARM_S[1], ARM_S[2], ARM_S[3], ARM_S[4], [1.15, 7.969]], 0.021), 3, ZINC, M_ZINC);
+  s.tilt(TILT, 1.08, 7.955); s.box(1.165, 1.735, 7.902, 7.963, -0.112, 0.112, HEAD, M_PAINT, 'xXYzZ'); s.box(1.16, 1.65, 7.886, 7.903, -0.1, 0.1, GLASS, M_GLOW, 'y'); s.tilt(0);
   s.kind = 1;
-  const p0 = [], p1 = []; for (const [a, b] of [[1, -1], [1, 1], [-1, 1], [-1, -1]]) { p0.push([a, b]); p1.push([a, b]); }
-  for (let k = 0; k < 4; k++) {   // the post: four faces of their own
-    const [a, b] = p0[k], [e, f] = p0[(k + 1) % 4], nx = (a + e) / 2, nz = (b + f) / 2, h0 = half(-0.3) - 0.008, h1 = half(7.28) - 0.006;
+  const C4 = [[1, -1], [1, 1], [-1, 1], [-1, -1]], h0 = half(-0.3) - 0.008, h1 = half(7.28) - 0.006;
+  C4.forEach(([a, b], k) => {   // the post: four faces of their own
+    const [e, f] = C4[(k + 1) % 4], nx = (a + e) / 2, nz = (b + f) / 2;
     const q = [[a * h0, -0.3, b * h0], [e * h0, -0.3, f * h0], [e * h1, 7.28, f * h1], [a * h1, 7.28, b * h1]].map(c => s.v(c[0], c[1], c[2], nx, 0.01, nz, CONC, M_CONC)); s.quad(q[0], q[1], q[2], q[3]);
-  }
-  s.lid(p1.map(([a, b]) => [a * 0.077, 7.28, b * 0.077]), 0, 1, 0, CONC, M_CONC);
-  s.tube([ARM_C[0], ARM_C[1], ARM_C[3], ARM_C[5]].map(([x, y]) => [x, y, 0.019]), 4, sh(ZINC, 0.9), M_ZINC);
-  s.tilt(TILT, 1.06, 7.92); s.box(1.06, 1.68, 7.905, 7.985, -0.105, 0.105, COBRA, M_PAINT, 'xXYzZ'); s.box(1.2, 1.58, 7.845, 7.905, -0.085, 0.085, GLASS, M_GLOW, 'yxXzZ'); s.tilt(0);
+  });
+  s.lid(C4.map(([a, b]) => [a * h1, 7.28, b * h1]), 0, 1, 0, CONC, M_CONC);
+  s.tube(thin([ARM_C[0], ARM_C[1], ARM_C[2], ARM_C[3], ARM_C[4], [1.12, 7.935]], 0.017), 3, sh(ZINC, 0.9), M_ZINC);
+  s.tilt(TILT, 1.06, 7.92);
+  const head = [[1.12, 0.052, 7.899, 7.97], [1.32, 0.12, 7.899, 8.003], [1.5, 0.118, 7.899, 7.996], [1.68, 0.055, 7.901, 7.935]].map(([x, w, a, b]) => ({ c: COBRA, at: over(x, w, a, b, 5) }));
+  s.skin(head, M_PAINT); s.lid(head[3].at, 1, 0, 0, COBRA, M_PAINT);
+  s.box(1.24, 1.53, 7.838, 7.9, -0.062, 0.062, GLASS, M_GLOW, 'yxXzZ'); s.tilt(0);
   return s.geometry();
 }
 

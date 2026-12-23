@@ -4,6 +4,7 @@ import { clock } from '../game/loop.js';
 import { GFX, MIRROR, TOD, timeI } from './lighting.js';
 import { P } from '../game/player.js';
 import { IMP_HI, IMP_U, ITILE, impTiles, treeNear, treeTiles } from '../world/trees.js';
+import { lampsNear } from '../world/lamps.js';
 import { nearLod } from './near.js';
 import { interiorLod } from '../buildings/house-draw.js';
 import { floraLod } from '../landmarks/flora.js';
@@ -554,6 +555,7 @@ function updateLod() {
   fencesLod(x, z, y, q.det * 1.6);   // their fences and gates as far as the rest of the yards (src/landmarks/fences.js)
   interiorLod(x, z, y);   // the insides of the homes, near only (src/buildings/house-draw.js)
   nearLod(x, z, y, q.det);   // LITE: the markings and the lamp posts only near (src/render/near.js)
+  lampsNear(x, z, y);   // the full models of the lamps round the eye (src/world/lamps.js)
   // Far-tree impostors fade into the haze and their tiles stop drawing past impFar: at eye level a few hundred tile
   // draws of sub-pixel trees in fog were a large share of the frame (worst on Firefox, slow per draw). The radius
   // grows with height so a flight still sees the forest out to where the haze closes; the shader fades over the last

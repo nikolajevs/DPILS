@@ -59,7 +59,7 @@ function balcony(K, N, o) {
     if (sides) { K.right(0, d - e, y0, top, a + e, u0 - ud, u0); K.left(0, d - e, y0, top, b - e, u0 + uw + ud, u0 + uw); }
   }
   // the glazing: whole panes, up to the slab above or its own roof
-  const gt = o.last ? top + 1.5 : y + o.h - th;
+  const gt = o.last ? y + Math.min(2.53, o.h - 0.5) : y + o.h - th;
   if (t.glaze) {
     const n = PANES[t.glaze], k = Math.max(2, Math.round(w * n / 3)), q = Math.max(1, Math.round(dep * n / 3)), g0 = Math.floor(u(10) * n) / n, g1 = g0 + k / n;
     K.use(t.glaze, t.gc, lamp, LAMP + (open ? OPEN : 0));
@@ -67,7 +67,7 @@ function balcony(K, N, o) {
     if (sides) { K.left(0, d, top, gt, a, g0 - q / n, g0); K.right(0, d, top, gt, b, g1 + q / n, g1); }
     frame(N, o, t, a, b, d, top, gt, n, k, g0);
   } else railing(N, o, t, a, b, d, top, see);
-  if (o.last && (t.glaze || u(11) < 0.22)) awning(K, a, b, dep, t.glaze ? gt : y + 2.35, u, t.glaze ? 0.06 : 0.3);
+  if (o.last && (t.glaze || u(11) < 0.22)) awning(K, a, b, dep, t.glaze ? gt : y + Math.min(2.3, o.h - 0.75), u, t.glaze ? 0.06 : 0.26);
   if (N.off) return;
   N.plain(sh(st.slab, 0.55), 0.6).box(a, b, dep, dep + 0.012, y - 0.045, y + 0.012, 'FT');   // the drip strip along the edge
   if (st.console && sides) for (const c of [a + hw * 0.32, b - hw * 0.32]) bracket(N, c, dep, y - th, st);
@@ -82,7 +82,7 @@ function frame(N, o, t, a, b, d, top, gt, n, k, g0) {
   N.plain(sh(c, 0.86), 0.5);
   if (sides) { N.box(a - 0.012, a + 0.05, d - 0.05, d + 0.014, top, gt, 'FLR'); N.box(b - 0.05, b + 0.012, d - 0.05, d + 0.014, top, gt, 'FLR'); }
   N.box(a, b, d, d + 0.016, gt - 0.05, gt, 'FD');
-  if (k > 2 && u(12) < 0.3) {   // a sash turned out on its hinge, the dark of the balcony behind it
+  if (k > 2 && !o.open && u(12) < 0.3) {   // a sash turned out on its hinge, the dark of the balcony behind it
     const i = 1 + Math.floor(u(13) * (k - 2)), pw = (b - a) / k, s0 = a + i * pw + e, w = pw - 2 * e, g = g0 + i / n, an = 0.5 + 0.9 * u(14), y0 = top + 0.04, y1 = t.glaze === KIT.wood7 || t.glaze === KIT.wood5 ? gt - (gt - top) * 0.24 : gt - 0.06;
     N.plain(DARK, 0.9).front(s0, s0 + w, y0, y1, d + 0.004);
     const c1 = Math.cos(an), s1 = Math.sin(an), n0 = [-s1, c1, 0], P = [s0, d + 0.02], Q = [s0 + w * c1, d + 0.02 + w * s1], uv = [g + 0.004, g + 1 / n - 0.004, 0.01, 0.76];

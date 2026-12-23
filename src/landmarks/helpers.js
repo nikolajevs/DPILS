@@ -4,6 +4,7 @@ import { band, flatPlain, vband } from '../buildings/walls.js';
 import { polyA } from '../core/geometry.js';
 import { area2, offsetRing, reversed, sh } from '../core/util.js';
 import { addMirrorWall } from '../render/mirror.js';
+import { STATE } from '../core/state.js';
 
 /* ---- geometry helpers ---- */
 // frame of a straight wall from Pw to Qw (world xz); outward normal is (tz, -tx) as for cadastre outer rings
@@ -57,19 +58,29 @@ function lmLathe(G, cx, cz, y0, prof, seg, col) {
 
 /* One wall from Pw to Qw between y0 and y1, with openings cut into it. An opening is {s0, s1, y0, y1, d (depth),
    tile, lit, sill, kind}; the wall around it is split into rectangles, the reveals and the window or door at the
-   bottom of the recess are added. s grows to the viewer's left, so tiles are laid in mirrored. */
+   bottom of the recess are added. s grows to the viewer's left, so tiles are laid in mirrored.
+   Without a level of its own (STATE.GBC) a wall follows the ground under each of its corners. On uneven ground a long
+   piece under the sills then ran straight while the short ones between the windows followed the ground: slits up to a hand
+   high, through which one saw the street behind the house. There all the pieces are cut at the edges of all the
+   openings (cuts), so that those one over another share their corners. K.ground: the height of the ground, or null. */
 function lmWall(K, Pw, Qw, y0, y1, ops, st) {
   const F = lmWF(Pw, Qw), L = F.L; if (L < 0.02 || y1 <= y0 + 0.01) return;
   const W = K.walls[st.tex], S = LMWS[st.tex], so =Pw[0] * F.tx + Pw[1] * F.tz, N = [F.nx, 0, F.nz], at = F.at;
   const colAt = y => (st.plinth && y < st.plinth) ? st.pcol : st.col;
   const uvR = (sa, sb, ya, yb) => [(so + sa) / S, ya / S, (so + sb) / S, ya / S, (so + sb) / S, yb / S, (so + sa) / S, yb / S];
   const piece = (sa, sb, ya, yb) => { if (sb - sa > 0.004) W.q(at(sa, ya, 0), at(sb, ya, 0), at(sb, yb, 0), at(sa, yb, 0), N, uvR(sa, sb, ya, yb), colAt((ya + yb) / 2)); };
+  let cuts = null;
+  if (ops.length && !STATE.GBC && K.ground) {
+    const g0 = K.ground(Pw[0], Pw[1]), g1 = K.ground(Qw[0], Qw[1]), S0 = [...new Set(ops.flatMap(o => [o.s0, o.s1]))].filter(s => s > 0.01 && s < L - 0.01).sort((a, b) => a - b);
+    if (S0.some(s => { const p = at(s, 0, 0); return Math.abs(K.ground(p[0], p[2]) - g0 - (g1 - g0) * s / L) > 0.003; })) cuts = S0;
+  }
+  const run = (sa, sb, ya, yb) => { if (cuts) for (const c of cuts) if (c > sa + 0.01 && c < sb - 0.01) { piece(sa, c, ya, yb); sa = c; } piece(sa, sb, ya, yb); };
   const ys = [y0, y1]; if (st.plinth > y0 && st.plinth < y1) ys.push(st.plinth);
   for (const o of ops) for (const y of [o.y0, o.y1]) if (y > y0 && y < y1) ys.push(y);
   ys.sort((a, b) => a - b); const yu = ys.filter((y, k) => !k || y - ys[k - 1] > 1e-3);
   for (let k = 0; k < yu.length - 1; k++) {
     const ya = yu[k], yb = yu[k + 1], cov = ops.filter(o => o.y0 <= ya + 1e-3 && o.y1 >= yb - 1e-3).sort((a, b) => a.s0 - b.s0);
-    let s = 0; for (const o of cov) { if (o.s0 > s) piece(s, o.s0, ya, yb); s = Math.max(s, o.s1); } if (s < L) piece(s, L, ya, yb);
+    let s = 0; for (const o of cov) { if (o.s0 > s) run(s, o.s0, ya, yb); s = Math.max(s, o.s1); } if (s < L) run(s, L, ya, yb);
   }
   for (const o of ops) {
     const ya = Math.max(y0, o.y0), yb = Math.min(y1, o.y1); if (yb <= ya + 1e-3) continue;
