@@ -290,7 +290,7 @@ function hint() { info.textContent = 'Колёсико — масштаб, пе�
 function mapFrame() {
   if (big.hidden) return;
   const ctx = bctx, w = V.w, h = V.h;
-  drawTiles(ctx, BT, w, h, V.cx, V.cz, V.ppm, V.dpr); mapTick(8);
+  drawTiles(ctx, BT, w, h, V.cx, V.cz, V.ppm, V.dpr); mapTick(30);   // whoever opens the map waits for it: it fills in about half a second, at some 30 frames a second
   ctx.setTransform(V.dpr, 0, 0, V.dpr, 0, 0);
   if (!LBL || LBL.ppm !== V.ppm || LBL.night !== STATE.night || LBL.w !== w || (!drag && (Math.abs(LBL.cx - V.cx) * V.ppm > w * 0.3 || Math.abs(LBL.cz - V.cz) * V.ppm > h * 0.3))) {
     if (!(drag && LBL && LBL.ppm === V.ppm)) LBL = placeLabels(ctx, V);
