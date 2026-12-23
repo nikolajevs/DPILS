@@ -18,6 +18,7 @@ const ACTIONS = [
   ['voice', 'Рация (удерживать)', 'KeyV'], ['chat', 'Чат всем', 'KeyY'], ['teamChat', 'Чат команде', 'KeyU'], ['board', 'Таблица очков', 'Tab'],
   ['team', 'Команда: состав, приглашения, чат', 'KeyP'],
   ['use', 'Машина: сесть / выйти', 'KeyE'], ['carView', 'Машина: вид сзади / из салона', 'KeyT'],
+  ['dsc', 'Машина: DSC (выключить — режим дрифта)', 'KeyX'],
 ];
 /* the crosshair (the Прицел tab): its shape, the colour and how see-through it is, the scale of its lines and of the
    gap, the dot, the dark outline; then what it tells: the spread, the magazine, the reload, the hits */
@@ -180,7 +181,7 @@ const KEY_GROUPS = [
   ['Бой', ['reload', 'grenade', 'smoke', 'napalm', 'inv', 'med']],
   ['Оружие', ['w1', 'w2', 'w3', 'w4', 'w5', 'w6', 'w7', 'w8', 'w9']],
   ['Общение', ['voice', 'chat', 'teamChat', 'board', 'team']],
-  ['Машина', ['use', 'carView']],
+  ['Машина', ['use', 'carView', 'dsc']],
 ];
 /* the shapes of the crosshair, each with its own small picture */
 const SI = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">';

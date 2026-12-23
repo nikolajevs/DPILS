@@ -1,4 +1,4 @@
-import { CAR_SPEC, toLocal, toWorld } from '../../server/vehicles.mjs';
+import { CAR_SPEC, bodyBox, toLocal, toWorld } from '../../server/vehicles.mjs';
 import { TTILE } from '../core/env.js';
 import { TX } from '../transit/transit.js';
 import { tileKey, treeTiles } from '../world/trees.js';
@@ -41,37 +41,38 @@ export function trunksNear(x, z, r, fn) {
   }
 }
 // a trunk at the car's height: its foot not far below the wheels, nor above the roof (a bridge over the trees, a cutting)
-const trunkAtCar = (c, S, x, z) => { const y = terrainH(x, z) + fortTreeY(x, z); return c.y < y + 3 && c.y + S.h > y; };
-const boxAtCar = (c, S, b) => c.y < b.y + b.h && c.y + S.h > b.y + 0.1;
+// B: the body as it stands or lies (bodyBox)
+const trunkAtCar = (c, B, x, z) => { const y = terrainH(x, z) + fortTreeY(x, z); return c.y + Math.min(0, B.lo) < y + 3 && c.y + B.hi > y; };
+const boxAtCar = (c, B, b) => c.y + Math.min(0, B.lo) < b.y + b.h && c.y + B.hi > b.y + 0.1;
 
 /* the car out of the trunks and the transit: moves c, calls met(lx, lz, m) with the point of the body that met it (its
    own frame, as hitPoint) and the push. Returns whether it moved */
 export function solidPush(c, met) {
-  const S = CAR_SPEC[c.kind], mid = (S.x0 + S.x1) / 2, half = (S.x1 - S.x0) / 2, reach = half + 0.6;
+  const S = CAR_SPEC[c.kind], B = bodyBox(c), zl = B.off - B.hw, zr = B.off + B.hw, mid = (S.x0 + S.x1) / 2, half = (S.x1 - S.x0) / 2, reach = half + 0.6;
   let moved = false;
   const shove = (pl, ps, lx, lz) => {   // a push in the car's frame, the car with it
     const [ox, oz] = toWorld(c, 0, 0), [wx, wz] = toWorld(c, pl, ps), m = Math.hypot(pl, ps);
     c.x += wx - ox; c.z += wz - oz; met(lx, lz, m); moved = true;
   };
-  const [cx, cz] = toWorld(c, mid, 0);
+  const [cx, cz] = toWorld(c, mid, B.off);
   trunksNear(cx, cz, reach, (tx, tz, R) => {
     if (Math.abs(tx - cx) > reach || Math.abs(tz - cz) > reach) return;
-    const [tl, ts] = toLocal(c, tx, tz), ql = Math.max(S.x0, Math.min(S.x1, tl)), qs = Math.max(-S.hw, Math.min(S.hw, ts)), dl = tl - ql, ds = ts - qs, d = Math.hypot(dl, ds);
-    if (d >= R || !trunkAtCar(c, S, tx, tz)) return;
+    const [tl, ts] = toLocal(c, tx, tz), ql = Math.max(S.x0, Math.min(S.x1, tl)), qs = Math.max(zl, Math.min(zr, ts)), dl = tl - ql, ds = ts - qs, d = Math.hypot(dl, ds);
+    if (d >= R || !trunkAtCar(c, B, tx, tz)) return;
     if (d > 1e-6) { shove(-dl / d * (R - d), -ds / d * (R - d), ql, qs); return; }
     // the trunk inside the box: out over the nearest side
-    const e = [S.x1 - tl, tl - S.x0, S.hw - ts, ts + S.hw], m = Math.min(...e), k = e.indexOf(m);
-    shove(k === 0 ? -(m + R) : k === 1 ? m + R : 0, k === 2 ? -(m + R) : k === 3 ? m + R : 0, k === 0 ? S.x1 : k === 1 ? S.x0 : tl, k === 2 ? S.hw : k === 3 ? -S.hw : ts);
+    const e = [S.x1 - tl, tl - S.x0, zr - ts, ts - zl], m = Math.min(...e), k = e.indexOf(m);
+    shove(k === 0 ? -(m + R) : k === 1 ? m + R : 0, k === 2 ? -(m + R) : k === 3 ? m + R : 0, k === 0 ? S.x1 : k === 1 ? S.x0 : tl, k === 2 ? zr : k === 3 ? zl : ts);
   });
   for (const b of TX.solid) {
-    if (Math.abs(b.x - cx) > b.hl + reach || Math.abs(b.z - cz) > b.hl + reach || !boxAtCar(c, S, b)) continue;
+    if (Math.abs(b.x - cx) > b.hl + reach || Math.abs(b.z - cz) > b.hl + reach || !boxAtCar(c, B, b)) continue;
     // the two boxes apart along the axis they overlap least on (separating axes)
-    const [px, pz] = toWorld(c, mid, 0), [ax, az] = toWorld(c, mid + 1, 0), [rx, rz] = toWorld(c, mid, 1);
+    const [px, pz] = toWorld(c, mid, B.off), [ax, az] = toWorld(c, mid + 1, B.off), [rx, rz] = toWorld(c, mid, B.off + 1);
     const f = [ax - px, az - pz], r = [rx - px, rz - pz], u = [b.fx, b.fz], n = [b.fz, -b.fx], D = [px - b.x, pz - b.z];
     const dot = (p, q) => p[0] * q[0] + p[1] * q[1];
     let best = Infinity, A = null;
     for (const q of [f, r, u, n]) {
-      const o = half * Math.abs(dot(f, q)) + S.hw * Math.abs(dot(r, q)) + b.hl * Math.abs(dot(u, q)) + b.hw * Math.abs(dot(n, q)) - Math.abs(dot(D, q));
+      const o = half * Math.abs(dot(f, q)) + B.hw * Math.abs(dot(r, q)) + b.hl * Math.abs(dot(u, q)) + b.hw * Math.abs(dot(n, q)) - Math.abs(dot(D, q));
       if (o <= 0) { A = null; break; }
       if (o < best) { best = o; A = q; }
     }
@@ -79,15 +80,15 @@ export function solidPush(c, met) {
     const s = dot(D, A) < 0 ? -1 : 1, m = Math.min(1, best), wx = A[0] * s * m, wz = A[1] * s * m;
     // where they met: the car's corners in the bus, else the bus's corners in the car, else the car's side facing it
     let hl = 0, hs = 0, hn = 0;
-    for (const [a, z] of [[S.x1, -S.hw], [S.x1, S.hw], [S.x0, -S.hw], [S.x0, S.hw]]) {
+    for (const [a, z] of [[S.x1, zl], [S.x1, zr], [S.x0, zl], [S.x0, zr]]) {
       const [x, y] = toWorld(c, a, z), d = [x - b.x, y - b.z];
       if (Math.abs(dot(d, u)) < b.hl && Math.abs(dot(d, n)) < b.hw) { hl += a; hs += z; hn++; }
     }
     if (!hn) for (const [a, z] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
       const [l, w] = toLocal(c, b.x + u[0] * a * b.hl + n[0] * z * b.hw, b.z + u[1] * a * b.hl + n[1] * z * b.hw);
-      if (l > S.x0 && l < S.x1 && Math.abs(w) < S.hw) { hl += l; hs += w; hn++; }
+      if (l > S.x0 && l < S.x1 && w > zl && w < zr) { hl += l; hs += w; hn++; }
     }
-    if (!hn) { const [l, w] = toLocal(c, c.x - wx, c.z - wz); hl = Math.max(S.x0, Math.min(S.x1, l)); hs = Math.max(-S.hw, Math.min(S.hw, w)); hn = 1; }
+    if (!hn) { const [l, w] = toLocal(c, c.x - wx, c.z - wz); hl = Math.max(S.x0, Math.min(S.x1, l)); hs = Math.max(zl, Math.min(zr, w)); hn = 1; }
     c.x += wx; c.z += wz; met(hl / hn, hs / hn, m); moved = true;
   }
   return moved;
@@ -95,14 +96,14 @@ export function solidPush(c, met) {
 
 // a point of the body (map x, z) in a trunk or a transit box: blocked() of driveStep, beside the houses
 export function inSolid(c, pts) {
-  const S = CAR_SPEC[c.kind];
+  const B = bodyBox(c);
   for (const [x, z] of pts) {
     let hit = false;
-    trunksNear(x, z, 0.5, (tx, tz, R) => { if (!hit && Math.hypot(tx - x, tz - z) < R - 0.05 && trunkAtCar(c, S, tx, tz)) hit = true; });
+    trunksNear(x, z, 0.5, (tx, tz, R) => { if (!hit && Math.hypot(tx - x, tz - z) < R - 0.05 && trunkAtCar(c, B, tx, tz)) hit = true; });
     if (hit) return true;
     for (const b of TX.solid) {
       const dx = x - b.x, dz = z - b.z; if (Math.abs(dx) > b.hl + 1 || Math.abs(dz) > b.hl + 1) continue;
-      if (Math.abs(dx * b.fx + dz * b.fz) < b.hl - 0.05 && Math.abs(dx * b.fz - dz * b.fx) < b.hw - 0.05 && boxAtCar(c, S, b)) return true;
+      if (Math.abs(dx * b.fx + dz * b.fz) < b.hl - 0.05 && Math.abs(dx * b.fz - dz * b.fx) < b.hw - 0.05 && boxAtCar(c, B, b)) return true;
     }
   }
   return false;

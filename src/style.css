@@ -1989,6 +1989,12 @@ body.mp:not(.dead) #touch .t-btn { pointer-events: auto; }
 #touch .t-use { display: none; width: calc(58px * var(--tk)); height: calc(58px * var(--tk)); right: calc(var(--hud-r) + 22px * var(--tk)); bottom: calc(var(--hud-b) + 210px * var(--tk)); border-color: rgba(255, 214, 120, .7); color: #ffe3a3; }
 body.carnear #touch .t-use, body.driving #touch .t-use { display: grid; }
 body.driving #touch .t-fire, body.driving #touch .t-lfire, body.driving #touch .t-aim, body.driving #touch .t-reload, body.driving #touch .t-crouch, body.driving #touch .t-nade { display: none; }
+body.driving.carstuck #touch .t-reload { display: grid; border-color: rgba(255, 214, 120, .7); color: #ffe3a3; }   /* a stuck or overturned car: the reload button sets it free (R) */
+#touch .t-dsc { display: none; right: calc(var(--hud-r) + 84px * var(--tk)); bottom: calc(var(--hud-b) + 128px * var(--tk)); }
+body.driving #touch .t-dsc { display: grid; }
+body.driving.cardrift #touch .t-dsc { border-color: #ffb347; color: #ffb347; }
+#touch .t-word { font: 700 13px/1 var(--f-body); letter-spacing: .04em; pointer-events: none; }
+body.cardrift #touch .t-word { text-decoration: line-through; }
 /* the left thumb: the second fire, over the joystick's place */
 #touch .t-lfire { width: calc(58px * var(--tk)); height: calc(58px * var(--tk)); left: calc(var(--hud-l) + 6px * var(--tk)); bottom: calc(var(--hud-b) + 172px * var(--tk)); border-color: rgba(255, 255, 255, .45); }
 #touch .t-lfire svg { width: 44%; height: 44%; }
@@ -2456,11 +2462,15 @@ body.driving #touch .t-fire, body.driving #touch .t-lfire, body.driving #touch .
 body.driving .car-speed-fx { display: block; }
 body:not(.mp) .car-speed-fx, body.dead .car-speed-fx { display: none; }
 @media (prefers-reduced-motion: reduce) { .car-speed-fx { -webkit-backdrop-filter: none; backdrop-filter: none; } }
-.car-hud { position: fixed; right: var(--hud-r, 16px); bottom: var(--hud-b, 16px); z-index: 6; display: flex; align-items: baseline; justify-content: flex-end; gap: 6px; min-width: 150px; box-sizing: border-box; padding: 9px 14px 10px; border-radius: 12px; color: #fff; pointer-events: none;
+.car-hud { position: fixed; right: var(--hud-r, 16px); bottom: var(--hud-b, 16px); z-index: 6; display: flex; align-items: baseline; justify-content: flex-end; gap: 6px; min-width: 196px; box-sizing: border-box; padding: 9px 14px 10px; border-radius: 12px; color: #fff; pointer-events: none;
   background: var(--hud-glass, rgba(14, 19, 24, .62)); border: 1px solid var(--hud-line, rgba(255, 255, 255, .14)); backdrop-filter: var(--hud-blur, blur(8px)); -webkit-backdrop-filter: var(--hud-blur, blur(8px)); text-shadow: var(--hud-shade, none); }
 .car-hud b { font: 700 30px/1 var(--f-body); font-variant-numeric: tabular-nums; min-width: 2.2ch; text-align: right; }
 .car-hud small { font: 600 12px/1 var(--f-body); opacity: .75; letter-spacing: .04em; }
 .car-hud .car-gear { margin-left: 8px; padding-left: 9px; border-left: 1px solid var(--hud-line, rgba(255, 255, 255, .2)); font: 700 22px/1 var(--f-body); min-width: 1.1ch; text-align: center; }
+/* the electronics (X): green with DSC on, blinking while it catches the car; orange — off, the drift */
+.car-hud .car-dsc { order: -1; margin-right: auto; padding: 3px 6px; border-radius: 5px; border: 1px solid rgba(126, 211, 145, .55); color: #9fe3ae; font: 700 11px/1 var(--f-body); letter-spacing: .04em; align-self: center; }
+.car-hud .car-dsc.work { background: #ffb347; border-color: #ffb347; color: #14181d; }
+.car-hud .car-dsc.off { border-color: #ffb347; color: #ffb347; }
 .car-hud .car-rpm { position: absolute; left: 12px; right: 12px; bottom: 4px; height: 3px; border-radius: 2px; background: rgba(255, 255, 255, .14); overflow: hidden; }
 .car-hud .car-rpm u { position: absolute; inset: 0; background: #e8e2d4; transform-origin: 0 50%; transform: scaleX(0); }
 .car-hud .car-rpm.red u { background: #e0533c; }   /* the red line: the gearbox is about to change up, or the limiter cuts */
@@ -2469,7 +2479,9 @@ body:not(.mp) .car-speed-fx, body.dead .car-speed-fx { display: none; }
 /* at the wheel the hands are off the gun: its panel, the grenades, the crosshair and the walking key hints give way to the speedometer (in the gun's place) and the car tip */
 body.driving .mp-gun, body.driving .mp-items, body.driving #cross, body.driving #mpHints, body.carnear #mpHints { display: none !important; }
 .car-hud[hidden], .car-tip[hidden], body:not(.mp) .car-hud, body:not(.mp) .car-tip, body.dead .car-hud, body.dead .car-tip { display: none; }
-@media (pointer: coarse) { .car-hud { bottom: auto; top: calc(60px + env(safe-area-inset-top, 0px)); right: var(--hud-r, 12px); } .car-tip { bottom: auto; top: calc(108px + env(safe-area-inset-top, 0px)); } }
+/* the thumbs' layout: the speedometer in the corner of the fire button (hidden at the wheel), the top is the map's and the events' */
+@media (pointer: coarse) { .car-tip { bottom: calc(var(--hud-b, 16px) + 142px); } }
+@media (pointer: coarse) and (orientation: portrait) { .car-hud { min-width: 180px; } .car-tip { bottom: calc(var(--hud-b, 16px) + 300px); } }
 /* The leaderboard in the glass of the HUD. */
 #mpLeaders .panel {
   --ink: #fff; --muted: rgba(255, 255, 255, .55); --line: var(--glass-line); --panel-solid: #12171e; --panel: rgba(255, 255, 255, .06);

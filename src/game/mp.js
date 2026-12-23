@@ -43,7 +43,7 @@ import { carAt, carPath as carOnly } from '../world/car-hit.js';
 import { trunkPath } from './solids.js';
 // a bullet's way to the first car or tree trunk: the server does not know them, the shooter's page tells it (fire, ray[3])
 const carPath = (o, d, len, v, k) => trunkPath(o, d, carOnly(o, d, len, v, k), v, k);
-import { carInit, carHello, carKnock, carMsg, carGone, carDent, carSnap, carCorrect, carDied, carClear, carSpawned, carOwned, carUse, carView, carState, carTick, driving, carHidden, carSample } from './vehicles.js';
+import { carInit, carHello, carKnock, carMsg, carGone, carDent, carSnap, carCorrect, carDied, carClear, carSpawned, carOwned, carUse, carView, carDsc, carRescue, carState, carTick, driving, carHidden, carSample } from './vehicles.js';
 import { transitHit } from '../transit/transit.js';   // the timetable's trams, buses and trains knock the bodies down (transitTick)
 import { setWhere } from './social.js';
 import { glassBlast, onGlass } from './glass.js';
@@ -1469,6 +1469,8 @@ window.addEventListener('keydown', e => {
   else if (!MP.dead && (e.code === SET.keys.chat || e.code === SET.keys.teamChat || e.code === 'Enter')) { e.preventDefault(); nadeCancel(); openChat(e.code === SET.keys.teamChat && !!MP.clan); }
   else if (!MP.dead && e.code === SET.keys.use) carUse();   // the car of the garage: in at its door, out of it (vehicles.js)
   else if (!MP.dead && driving() && e.code === SET.keys.carView) carView();
+  else if (!MP.dead && driving() && e.code === SET.keys.dsc) carDsc();
+  else if (!MP.dead && driving() && e.code === SET.keys.reload) carRescue();   // no gun to reload at the wheel: R sets the car free
   else if (!MP.dead && driving() && e.code !== SET.keys.inv && e.code !== SET.keys.med && e.code !== SET.keys.board) {}   // at the wheel the hands are on it: no gun, no grenade, no reload
   else if (MP.dead && MP.specMode !== 2 && (e.code === 'ArrowRight' || e.code === 'KeyE')) specNext(1);   // in the free camera E / Q are up / down
   else if (MP.dead && MP.specMode !== 2 && (e.code === 'ArrowLeft' || e.code === 'KeyQ')) specNext(-1);

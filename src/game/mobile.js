@@ -43,6 +43,7 @@ if (COARSE) {
     mic: svg('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>'),
     use: svg('<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="2.2"/><path d="M3.8 10.5h6M14.2 10.5h6M12 14.2v6.2"/>'),   // the steering wheel: in and out of the car
   };
+  ICON.dsc = '<span class="t-word">DSC</span>';
   const nmHint = document.querySelector('.nm-hint'); if (nmHint) nmHint.textContent = 'касание — выбор';
   const layer = document.createElement('div'); layer.id = 'touch';
   const mk = (act, label, cls) => {
@@ -59,7 +60,7 @@ if (COARSE) {
   layer.append(mk('lfire', 'Огонь (левая рука)', 't-lfire'),
     mk('crouch', 'Присесть', 't-crouch'), mk('reload', 'Перезарядка', 't-reload'), mk('aim', 'Прицел', 't-aim'), mk('jump', 'Прыжок', 't-jump'),
     mk('med', 'Аптечка', 't-med'), mk('nade', 'Граната', 't-nade'), mk('fire', 'Огонь', 't-fire'),
-    mk('use', 'Машина: сесть / выйти', 't-use'));   // shown by the own car and at its wheel (body.carnear, body.driving: src/game/vehicles.js)
+    mk('use', 'Машина: сесть / выйти', 't-use'), mk('dsc', 'DSC: выключить — режим дрифта', 't-dsc'));   // shown by the own car and at its wheel (body.carnear, body.driving: src/game/vehicles.js)
   // the counts on the grenade and the med kit (the chips of the HUD stay hidden on a touch screen)
   const cnt = b => { const c = document.createElement('b'); c.className = 't-cnt'; b.append(c); return c; };
   const nadeBtn = layer.querySelector('.t-nade'), medBtn = layer.querySelector('.t-med'), nadeCnt = cnt(nadeBtn), medCnt = cnt(medBtn);
@@ -87,6 +88,7 @@ if (COARSE) {
     chat: () => tapKey(SET.keys.chat),
     menu: () => menu(true),
     use: () => tapKey(SET.keys.use),
+    dsc: () => tapKey(SET.keys.dsc),
   };
   const DRAG = new Set(['fire', 'aim']);   // held and dragged, they turn the view (the right thumb never leaves the gun)
   const held = new Set(), on = new Set();

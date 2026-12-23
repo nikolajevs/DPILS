@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { HX, HY, reduceMotion } from '../core/env.js';
+import { TOUCH } from '../render/device.js';
 import { CAR_SPEED, POST, U, scene } from '../render/renderer.js';
 import { onePass, worldSpace } from '../render/world-space.js';
 import { modelTextures } from '../render/shrink.js';
 import { addMover } from '../render/lamp-shadows.js';
 import { CARS } from '../../server/combat.mjs';
-import { CAR_SPEC, WATER_CAR as AQUA, applyImpulse, carDrowned, carImpulse, carsOverlapY, carVel, driveStep, exitSpots, gearRpm, groundPose, hitPoint, isCarKind, nearDoor, pushOut, seatOf, settleParkedCar, toLocal, toWorld, waterStep, wheelSpots, wheelStroke } from '../../server/vehicles.mjs';
+import { CAR_SPEC, WATER_CAR as AQUA, applyImpulse, bodyBox, carDrowned, carImpulse, carsOverlapY, carVel, driveStep, exitSpots, gearRpm, groundPose, hitPoint, isCarKind, nearDoor, pushOut, seatOf, settleParkedCar, standUp, toLocal, toWorld, waterStep, wheelSpots, wheelStroke } from '../../server/vehicles.mjs';
 import { AREAS, CARROAD, COL, POLE_DOWN, POLE_TAG, buildingAt, inWater, onCarriage, onRoad } from '../world/data.js';
 import { WB, wet, wetGround } from '../world/water-body.js';
 import { pip } from '../core/util.js';
@@ -38,6 +39,8 @@ import { ENGINES, engineFails, engineNode, engineReady } from './engine-sound.js
    At the wheel:
    - W / S (and the arrows, and the left thumb's joystick) — the gas, the brake and the reverse; A / D — the steering;
      Space — the handbrake; T (SET.keys.carView) — the view from behind the car or from the driver's seat;
+     X (SET.keys.dsc) — the electronics: on, the car grips and goes where it is steered; off, it drifts (carDsc);
+     R (SET.keys.reload) — a stuck or overturned car set free (carRescue);
    - the page drives the car itself (driveStep: the ground under each wheel, the kerbs, the walls, the flight off a
      ledge) and reports it in its state (c); the server checks its speed, seats the driver in it, judges the run-over
      (a body met at speed is hurt and thrown) and stops the bullets at its metal below the beltline — the glass above
@@ -54,7 +57,7 @@ import { ENGINES, engineFails, engineNode, engineReady } from './engine-sound.js
    the page tells the server ('knock'), which tells the others; a tram pole lets it through. */
 const H = { send: () => {}, me: () => 0, alive: () => false, arena: () => null, audio: () => null, spot: () => ({ d: 1e9, pan: 0 }), onEnter: () => {} };
 function carInit(hooks) { Object.assign(H, hooks); }
-const CAR = { kind: '', me: null, view: 0, wantIn: 0, lookT: 0, lastYaw: 0, lastPitch: 0, camD: 0, camY: null, shake: 0, jolt: null, crashAt: 0, tipT: 0, eng: null, startAt: 0, sayT: 0, fov: 0, stalled: false, wetSaid: false, under: 0 };   // stalled: the engine drowned (carWater)
+const CAR = { kind: '', me: null, view: 0, wantIn: 0, lookT: 0, lastYaw: 0, lastPitch: 0, camD: 0, camY: null, shake: 0, jolt: null, crashAt: 0, tipT: 0, eng: null, startAt: 0, sayT: 0, fov: 0, stalled: false, wetSaid: false, under: 0, dsc: true, free: false, stuck: 0, home: null };   // stalled: the engine drowned (carWater)
 let speedFx = null;
 function speedFxSet(k) {
   CAR_SPEED.value = k;
@@ -63,7 +66,7 @@ function speedFxSet(k) {
   if (speedFx.style.getPropertyValue('--car-speed-k') !== opacity) speedFx.style.setProperty('--car-speed-k', opacity);
   if (speedFx.style.getPropertyValue('--car-speed-blur') !== blur) speedFx.style.setProperty('--car-speed-blur', blur);
 }
-try { CAR.view = localStorage.getItem('dpils.carView') === '1' ? 1 : 0; } catch (e) {}
+try { CAR.view = localStorage.getItem('dpils.carView') === '1' ? 1 : 0; CAR.dsc = localStorage.getItem('dpils.carDsc') !== '0'; } catch (e) {}
 const cars = new Map();   // the owner's id → { id, kind, x, y, z, yaw, pitch, roll, v, steer, spin, driver, buf, g, parts, eng }
 const drivers = new Set();   // the ids of the players at a wheel: their figures are not drawn (they sit in the car)
 
@@ -196,7 +199,7 @@ function carMsg(a) {
   if (d) c.shove = 0;
   // an empty car shoved by another's car (his page moves it, 'shove'): it glides to each place reported, not jumps
   else if (!c.driver && c.g.visible && !c.shove && Math.hypot(x - c.x, z - c.z) < 5) { c.glide = { x, y, z, yaw, pitch, roll }; return; }
-  Object.assign(c, { x, y, z, yaw, pitch, roll, v: 0, vl: 0, r: 0, steer: 0, slip: 0, rearSlip: null, wy: null, loads: null, air: false, settled: false, vy: 0, pitchRate: 0, rollRate: 0, ax: 0, ay: 0, pyaw: yaw, tumble: false, righting: false, rollW: 0 }); c.buf.length = 0;
+  Object.assign(c, { x, y, z, yaw, pitch, roll, v: 0, vl: 0, r: 0, steer: 0, slip: 0, rearSlip: null, wy: null, loads: null, air: false, settled: false, vy: 0, pitchRate: 0, rollRate: 0, ax: 0, ay: 0, pyaw: yaw, tumble: false, up: null, rollW: 0 }); c.buf.length = 0;
   resetBrakes(c);
   if (c.driver && c.driver === me && CAR.wantIn) takeSeat(c);   // the server put me behind the wheel
 }
@@ -222,7 +225,7 @@ function carCorrect(m) {
   const c = CAR.me; if (!c) return false;
   if (Array.isArray(m.c)) { const [, , x, y, z, yaw, pitch, roll] = m.c; Object.assign(c, { x, y, z, yaw, pitch, roll }); }
   else { const [sx, , sz] = seatOf(c); c.x += m.x - sx; c.z += m.z - sz; }
-  c.v = 0; c.vl = 0; c.r = 0; c.ws = 0; c.wd = 0; c.clutch = 0; c.dq = 0; c.bc = 0; c.vy = c.pitchRate = c.rollRate = c.ax = c.ay = 0; c.air = false; c.wy = c.loads = null; seat(c);
+  c.v = 0; c.vl = 0; c.r = 0; c.ws = 0; c.wd = 0; c.clutch = 0; c.key = 0; c.esc = 0; c.bc = 0; c.tumble = false; c.up = null; c.vy = c.pitchRate = c.rollRate = c.ax = c.ay = 0; c.air = false; c.wy = c.loads = null; seat(c);
   resetBrakes(c);
   return true;
 }
@@ -233,7 +236,7 @@ function carClear() {
   raisePoles();   // the poles knocked down in the fight stand again
   CAR.kind = ''; CAR.me = null; CAR.wantIn = 0; VEH.length = 0; drivers.clear();
   engineStop(CAR.eng); CAR.eng = null;
-  hud.hidden = true; tip.hidden = true; document.body.classList.remove('driving', 'carnear');
+  hud.hidden = true; tip.hidden = true; document.body.classList.remove('driving', 'carnear', 'carstuck');
 }
 const carOwned = () => !!CAR.kind;   // a car of the garage waits by him at his spawn (spawn-spot.js: he comes up on the asphalt)
 // the player came up (the first spawn or a respawn): the car waits beside him, unless it already stands near
@@ -247,8 +250,8 @@ function carSpawned() {
 }
 
 /* ---------- where the car can stand ---------- */
-// the body clear of the houses, the deep water, the walls and the other cars, the wheels on ground level enough; sets c.y
-function fits(c) {
+// the body clear of the houses, the deep water, the walls and the other cars (own: the car it is a place for)
+function clearAt(c, own = c) {
   const S = CAR_SPEC[c.kind];
   for (const lx of [S.x0 + 0.1, (S.x0 + S.x1) / 2, S.x1 - 0.1]) for (const lz of [-S.hw, 0, S.hw]) {
     const [x, z] = toWorld(c, lx, lz); if (buildingAt(x, z) || (inWater(x, z) && !onRoad(x, z, 1))) return false;
@@ -259,9 +262,14 @@ function fits(c) {
     COL.near(x, z, S.hw + 0.8, (id, d) => { if (!wall && d < S.hw + 0.25 + COL.s[id * 6 + 4] && c.y + S.clear < wallTop(id) && c.y + S.h > wallBottom(id)) wall = true; });
   }
   if (wall) return false;
-  const hs = wheelSpots(c).map(([x, z]) => carGround(x, z, c.y));
+  for (const o of cars.values()) if (o !== c && o !== own && Math.hypot(o.x - c.x, o.z - c.z) < 5.5 && carsOverlapY(c, o)) return false;
+  return true;
+}
+// clear, and the wheels on ground level enough; sets c.y
+function fits(c) {
+  if (!clearAt(c)) return false;
+  const S = CAR_SPEC[c.kind], hs = wheelSpots(c).map(([x, z]) => carGround(x, z, c.y));
   if (Math.max(...hs) - Math.min(...hs) > 0.45) return false;
-  for (const o of cars.values()) if (o !== c && Math.hypot(o.x - c.x, o.z - c.z) < 5.5 && carsOverlapY(c, o)) return false;
   if (Math.hypot(P.x - c.x, P.z - c.z) < 2.6) return false;   // not on the player himself
   Object.assign(c, groundPose(S, hs)); return true;
 }
@@ -315,7 +323,7 @@ function freeAt(x, z, c) {
 
 /* ---------- at the wheel ---------- */
 function takeSeat(c) {
-  CAR.me = c; CAR.wantIn = 0; CAR.shake = 0; CAR.jolt = null; CAR.camY = null; c.shove = 0; c.glide = null; c.v = 0; c.vl = 0; c.r = 0; c.ws = 0; c.wd = 0; c.clutch = 0; c.dq = 0; c.bc = 0; c.gear = 0; c.slip = 0; c.rearSlip = null; c.rpm = 0; c.steer = 0; c.buf.length = 0;
+  CAR.me = c; CAR.wantIn = 0; CAR.free = false; CAR.stuck = 0; CAR.home = null; document.body.classList.toggle('cardrift', !CAR.dsc); CAR.shake = 0; CAR.jolt = null; CAR.camY = null; c.shove = 0; c.glide = null; c.v = 0; c.vl = 0; c.r = 0; c.ws = 0; c.wd = 0; c.clutch = 0; c.key = 0; c.esc = 0; c.bc = 0; c.gear = 0; c.slip = 0; c.rearSlip = null; c.rpm = 0; c.steer = 0; c.buf.length = 0;
   resetBrakes(c);
   if (!c.wy) {
     c.wy = wheelSpots(c).map(([x, z]) => carGround(x, z, c.y));
@@ -326,7 +334,7 @@ function takeSeat(c) {
   doors(c, true); const A = H.audio(); CAR.startAt = A ? A.ctx.currentTime + 0.75 : 0;   // the door, then the starter
 }
 function leaveSeat() {
-  const c = CAR.me; CAR.me = null; document.body.classList.remove('driving');
+  const c = CAR.me; CAR.me = null; document.body.classList.remove('driving', 'carstuck');
   if (c) { c.v = 0; c.vl = 0; c.r = 0; c.steer = 0; c.slip = 0; c.rearSlip = null; c.rpm = 0; c.cut = false; c.ax = c.ay = 0; c.settled = false; resetBrakes(c); }
   beamOff(); CAR.fov = 0; speedFxSet(0); engineStop(CAR.eng, true); CAR.eng = null; CAR.startAt = 0; CAR.stalled = false; CAR.wetSaid = false; hud.hidden = true;
   P.eye = 1.7;
@@ -342,7 +350,7 @@ function carUse() {
   const c = CAR.me;
   if (c) {
     if (Math.abs(c.v) > 6) { say('Сначала сбросьте скорость'); return; }
-    if (c.tumble) { say('Машина перевёрнута — сейчас встанет на колёса'); return; }
+    if (c.tumble) { say('Машина перевёрнута — ' + (TOUCH ? '↻' : keyName(SET.keys.reload)) + ' поставит на колёса'); return; }
     const spot = exitSpots(c).find(([x, z]) => freeAt(x, z, c));
     if (!spot) { say('Выйти негде: двери упираются'); return; }
     const [x, z] = spot, g = c.sub > 0 ? Math.max(c.y, wetGround(x, z, walkLift(x, z, c.y), c.y)) : walkLift(x, z, c.y);   // into the water: from the sill, the swim takes it from there
@@ -366,6 +374,41 @@ function carView() {
   if (!CAR.me) return;
   CAR.view = CAR.view ? 0 : 1; try { localStorage.setItem('dpils.carView', String(CAR.view)); } catch (e) {}
   P.pitch = CAR.view ? 0 : -0.15; CAR.lastPitch = P.pitch; CAR.camD = 0;
+}
+
+// X: the electronics on (the car grips, server/vehicles.mjs DSC) or off (the drift, DRIFT); the choice is kept
+function carDsc() {
+  if (!CAR.me) return;
+  CAR.dsc = !CAR.dsc; try { localStorage.setItem('dpils.carDsc', CAR.dsc ? '1' : '0'); } catch (e) {}
+  document.body.classList.toggle('cardrift', !CAR.dsc);
+  say(CAR.dsc ? 'DSC включена — машина держит дорогу' : 'DSC выключена — дрифт: газ и руль');
+}
+/* R: a car lying over is turned onto its wheels at once; one that has stood STUCK seconds under the gas (wedged between
+   walls, hung on a ledge) is moved to the nearest free place, a street first. Not a way to travel: a car that can drive is not moved */
+const STUCK = 2.5;
+const carRescue = () => { CAR.free = true; };   // taken up by the next frame of the drive
+function setFree(c) {
+  CAR.free = false; if (c.up) return;
+  if (c.tumble) { if (Math.hypot(c.v, c.vl || 0) < 3) standUp(c, carEnv()); return; }
+  if (CAR.stuck < STUCK || (c.sub || 0) > 0) return;
+  const to = freePlace(c); if (!to) { say('Рядом нет свободного места'); return; }
+  standUp(c, carEnv(), to); CAR.stuck = 0; CAR.home = null;
+}
+// a place for the stuck car 1.5–15 m off: on the asphalt, along its street; else any level ground
+function freePlace(c) {
+  for (const road of [true, false]) for (let r = 1.5; r <= 15; r += 1.5) for (let k = 0; k < 16; k++) {
+    const a = c.yaw + k * Math.PI / 8, p = { kind: c.kind, x: c.x + Math.sin(a) * r, y: c.y, z: c.z + Math.cos(a) * r, yaw: c.yaw, pitch: 0, roll: 0 };
+    if (road) {
+      if (tyrePaved(p.x, p.z, p.y) !== 1) continue;
+      let best = null; CARROAD.near(p.x, p.z, 14, (id, d) => { if (!best || d < best.d) best = { id, d }; });
+      if (best) { const s = CARROAD.s, i = best.id * 6, w = Math.atan2(s[i] - s[i + 2], s[i + 1] - s[i + 3]); p.yaw = Math.cos(w - c.yaw) < 0 ? w + Math.PI : w; }
+    }
+    p.wy = wheelSpots(p).map(([x, z]) => carGround(x, z, c.y));
+    if (Math.max(...p.wy) - Math.min(...p.wy) > 0.5) continue;
+    Object.assign(p, groundPose(CAR_SPEC[c.kind], p.wy));
+    if (Math.abs(p.y - c.y) < 3 && carFree(p, c)) return p;
+  }
+  return null;
 }
 
 /* ---------- a car in the water ----------
@@ -412,19 +455,19 @@ function drownOut(c) {
 
 // the city for the car: the walk's own ground, the walls of the houses and the fences, the banks, the other cars, the arena
 function carCollide(c) {
-  const S = CAR_SPEC[c.kind], r = S.hw, x0 = c.x, z0 = c.z, feet = c.y, low = upLow(c.x, c.z, feet), rlow = rbLow(c.x, c.z, feet);
-  const L = [S.x1 - r, (S.x0 + S.x1) / 2, S.x0 + r];   // three circles along the body
+  const S = CAR_SPEC[c.kind], B = bodyBox(c), r = B.hw, x0 = c.x, z0 = c.z, feet = c.y, low = upLow(c.x, c.z, feet), rlow = rbLow(c.x, c.z, feet);
+  const L = [S.x1 - r, (S.x0 + S.x1) / 2, S.x0 + r];   // three circles along the body, as it stands or lies on its side (bodyBox)
   const sp = Math.hypot(c.v, c.vl || 0), fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw), lx0 = -Math.cos(c.yaw), lz0 = Math.sin(c.yaw);
   // where the body met the walls (the car's own frame), each point weighted by its push: driveStep knocks the car there
   let mw = 0, hx = 0, hz = 0;
   const met = (lx, dx, dz) => { const m = Math.hypot(dx, dz); if (m < 1e-6) return; const [px, pz] = hitPoint(c, lx, -dx, -dz); hx += px * m; hz += pz * m; mw += m; };
   for (let it = 0; it < 2; it++) for (const lx of L) {
-    const [cx, cz] = toWorld(c, lx, 0); let px = 0, pz = 0;
+    const [cx, cz] = toWorld(c, lx, B.off); let px = 0, pz = 0;
     COL.near(cx, cz, r + 0.6, (id, d, qx, qz) => {
       const tg = COL.s[id * 6 + 5]; if (tg === 1 && (low || (c.sub || 0) > 0) || tg === 2 && !low || tg === 3 && !rlow || tg === POLE_DOWN) return;   // under the deck of Vienības only its walls, on it only its own; a knocked pole lies
-      if (!archWallBlocks(tg, qx, qz, feet + S.clear)) return;
-      if (feet + S.clear >= wallTop(id)) return;   // a wall lower than the bottom of the car
-      if (feet + S.h <= wallBottom(id)) return;   // the parapet of a bridge over the car
+      if (!archWallBlocks(tg, qx, qz, feet + B.lo)) return;
+      if (feet + B.lo >= wallTop(id)) return;   // a wall lower than the bottom of the car
+      if (feet + B.hi <= wallBottom(id)) return;   // the parapet of a bridge over the car
       const R = r + COL.s[id * 6 + 4]; if (d >= R || d < 1e-5) return;
       if (tg === POLE_TAG) {   // a pole by the street: knocked down away from the car, driven through, or (met at a crawl) a wall
         const vx = fx * c.v + lx0 * (c.vl || 0), vz = fz * c.v + lz0 * (c.vl || 0), ox = qx - cx, oz = qz - cz, ol = Math.hypot(ox, oz) || 1;
@@ -444,9 +487,9 @@ function carCollide(c) {
   let rx = 0, rz = 0;
   for (const o of VEH) {
     if (o === c || Math.abs(o.x - c.x) > 10 || Math.abs(o.z - c.z) > 10 || !carsOverlapY(c, o)) continue;
-    const So = CAR_SPEC[o.kind]; let deep = 0, touch = null;
-    for (const lx of L) for (const ox of [So.x1 - So.hw, (So.x0 + So.x1) / 2, So.x0 + So.hw]) {
-      const [cx, cz] = toWorld(c, lx, 0), [qx, qz] = toWorld(o, ox, 0), d = Math.hypot(cx - qx, cz - qz), R = r + So.hw;
+    const So = CAR_SPEC[o.kind], Bo = bodyBox(o); let deep = 0, touch = null;
+    for (const lx of L) for (const ox of [So.x1 - Bo.hw, (So.x0 + So.x1) / 2, So.x0 + Bo.hw]) {
+      const [cx, cz] = toWorld(c, lx, B.off), [qx, qz] = toWorld(o, ox, Bo.off), d = Math.hypot(cx - qx, cz - qz), R = r + Bo.hw;
       if (d < R && d > 1e-5) {
         const k = (R - d) / d, nx = (cx - qx) / d, nz = (cz - qz) / d;
         c.x += (cx - qx) * k; c.z += (cz - qz) * k; rx += (cx - qx) * k; rz += (cz - qz) * k;
@@ -502,8 +545,27 @@ function glideStep(c, dt) {
 }
 // a corner of the body in a house, a trunk or a bus (driveStep undoes that step, the turn too)
 function inHouse(c) {
-  const S = CAR_SPEC[c.kind], pts = [[S.x1 - 0.15, -S.hw * 0.85], [S.x1 - 0.15, S.hw * 0.85], [S.x0 + 0.15, -S.hw * 0.85], [S.x0 + 0.15, S.hw * 0.85], [S.x1 - 0.1, 0], [S.x0 + 0.1, 0]].map(([lx, lz]) => toWorld(c, lx, lz));
+  const S = CAR_SPEC[c.kind], B = bodyBox(c), l = B.off - B.hw * 0.85, r = B.off + B.hw * 0.85;
+  const pts = [[S.x1 - 0.15, l], [S.x1 - 0.15, r], [S.x0 + 0.15, l], [S.x0 + 0.15, r], [S.x1 - 0.1, B.off], [S.x0 + 0.1, B.off]].map(([lx, lz]) => toWorld(c, lx, lz));
   return pts.some(([x, z]) => buildingAt(x, z)) || inSolid(c, pts);
+}
+/* a place p for the car c put back onto its wheels (server/vehicles.mjs standUp): clear, inside the arena, with no house and
+   no wall as high as the car between it and the car — nobody is carried through a fence or a house by it. A car already
+   in a house comes out of it by the nearest side */
+function carFree(p, c) {
+  const A = H.arena(); if (A && Math.hypot(p.x - A.cx, p.z - A.cz) > A.r - 4) return false;
+  if (Math.abs(p.x) > HX - 3 || Math.abs(p.z) > HY - 3 || !clearAt(p, c) || solidPush({ ...p }, () => {})) return false;   // solidPush: a trunk, a bus
+  const B = bodyBox(c), [x, z] = toWorld(c, 0, B.off), dx = p.x - x, dz = p.z - z, l = Math.hypot(dx, dz), y = Math.max(c.y + B.lo, p.y) + 0.9;
+  if (l < 0.3 || buildingAt(x, z)) return true;
+  for (let s = 0.4; s < l; s += 0.4) if (buildingAt(x + dx / l * s, z + dz / l * s)) return false;
+  let cut = false;
+  COL.near(x + dx / 2, z + dz / 2, l / 2 + 0.5, id => {
+    if (cut || y >= wallTop(id) || y <= wallBottom(id)) return;
+    const k = id * 6, ax = COL.s[k] - x, az = COL.s[k + 1] - z, bx = COL.s[k + 2] - x, bz = COL.s[k + 3] - z;
+    const sa = dx * az - dz * ax, sb = dx * bz - dz * bx, ex = bx - ax, ez = bz - az, t0 = ex * -az - ez * -ax, t1 = ex * (dz - az) - ez * (dx - ax);
+    if (sa * sb < 0 && t0 * t1 < 0) cut = true;
+  });
+  return !cut;
 }
 let squares;
 // the surface under a tyre (driveStep's env.road): 1 asphalt (the streets, the car parks, the decks), 2 setts and pavers
@@ -531,8 +593,12 @@ function carDrive(dt) {
   if (Math.abs(P.yaw - CAR.lastYaw) > 1e-5 || Math.abs(P.pitch - CAR.lastPitch) > 1e-5) CAR.lookT = now;   // the mouse (or the finger) turned the look
   const f = (keys.has(SET.keys.forward) || keys.has('ArrowUp') ? 1 : 0) - (keys.has(SET.keys.back) || keys.has('ArrowDown') ? 1 : 0) + touch.mz;
   const s = (keys.has(SET.keys.left) || keys.has('ArrowLeft') ? 1 : 0) - (keys.has(SET.keys.right) || keys.has('ArrowRight') ? 1 : 0) - touch.mx;
-  const input = { thr: clamp1(f), str: clamp1(s), hand: keys.has(SET.keys.jump) };
+  const input = { thr: clamp1(f), str: clamp1(s), hand: keys.has(SET.keys.jump), dsc: CAR.dsc };
   if ((c.sub || 0) > AQUA.stall) { input.thr = 0; input.hand = false; }   // the water over the intake: the engine is dead
+  if (CAR.free) setFree(c);
+  // stuck: the pedals pressed, and no way made (1.2 m) for a while
+  if (!CAR.home || c.tumble || Math.hypot(c.x - CAR.home[0], c.z - CAR.home[1]) > 1.2) { CAR.home = [c.x, c.z]; CAR.stuck = 0; }
+  else if (Math.abs(input.thr) > 0.4 && !input.hand) CAR.stuck += dt;
   const yaw0 = c.yaw; let knock = driveStep(c, input, dt, carEnv());
   carWater(c, dt, true);
   knock = Math.max(knock, c.hit?.[4] || 0);   // another car met (carMeet) is not in driveStep's own knock
@@ -938,7 +1004,7 @@ function crash(k) {
 }
 
 /* ---------- the HUD: the speed at the wheel, the hint by the car ---------- */
-const hud = document.createElement('div'); hud.className = 'car-hud'; hud.hidden = true; hud.innerHTML = '<b>0</b><small>км/ч</small><span class="car-gear">1</span><i class="car-rpm"><u></u></i>';
+const hud = document.createElement('div'); hud.className = 'car-hud'; hud.hidden = true; hud.innerHTML = '<span class="car-dsc">DSC</span><b>0</b><small>км/ч</small><span class="car-gear">1</span><i class="car-rpm"><u></u></i>';
 const tip = document.createElement('div'); tip.className = 'car-tip'; tip.hidden = true; tip.setAttribute('role', 'status');
 function speedFxRing(rx, ry) {
   const c = 0.55228475, x0 = (0.5 - rx).toFixed(4), x1 = (0.5 + rx).toFixed(4), y0 = (0.5 - ry).toFixed(4), y1 = (0.5 + ry).toFixed(4);
@@ -953,7 +1019,7 @@ if (!POST) {
   document.body.append(speedFxDefs, speedFx);
 }
 document.body.append(hud, tip); speedFxSet(0);
-const kmh = hud.querySelector('b'), gearEl = hud.querySelector('.car-gear'), rpmEl = hud.querySelector('.car-rpm'), rpmFill = rpmEl.querySelector('u');
+const kmh = hud.querySelector('b'), gearEl = hud.querySelector('.car-gear'), dscEl = hud.querySelector('.car-dsc'), rpmEl = hud.querySelector('.car-rpm'), rpmFill = rpmEl.querySelector('u');
 
 // every frame of a fight (mp.js mpTick): the cars drawn where they are, their wheels, the engines, the hints
 function carTick(dt) {
@@ -1042,9 +1108,17 @@ function carTick(dt) {
     hud.hidden = false; const v = String(Math.round(Math.hypot(c.v, c.vl || 0) * 3.6)); if (kmh.textContent !== v) kmh.textContent = v;
     const S = CAR_SPEC[c.kind], gt = c.gear < 0 ? 'R' : String((c.gear || 0) + 1), rx = Math.max(0, Math.min(1, ((c.rpm || S.idle) - S.idle) / (S.red - S.idle)));
     if (gearEl.textContent !== gt) gearEl.textContent = gt; rpmFill.style.transform = 'scaleX(' + rx.toFixed(3) + ')'; rpmEl.classList.toggle('red', rx > 0.9);
+    const lamp = CAR.dsc ? 'DSC' : 'ДРИФТ'; if (dscEl.textContent !== lamp) { dscEl.textContent = lamp; dscEl.classList.toggle('off', !CAR.dsc); }
+    dscEl.classList.toggle('work', CAR.dsc && c.esc > 0.5 && now % 260 < 150);
+    const held = !c.up && (c.tumble ? c.over > 1.5 && Math.hypot(c.v, c.vl || 0) < 3 : CAR.stuck >= STUCK && !(c.sub > 0));
+    document.body.classList.toggle('carstuck', held);
     if (now > CAR.sayT) {
-      const show = now - CAR.tipT < 6000;
-      if (show) { const txt = keyName(SET.keys.use) + ' — выйти · ' + keyName(SET.keys.carView) + ' — вид · ' + keyName(SET.keys.jump) + ' — ручник'; if (tip.textContent !== txt) tip.textContent = txt; }
+      const show = held || now - CAR.tipT < 6000;
+      if (show) {
+        const txt = held ? (TOUCH ? '↻' : keyName(SET.keys.reload)) + (c.tumble ? ' — поставить на колёса' : ' — вытащить машину')
+          : keyName(SET.keys.use) + ' — выйти · ' + keyName(SET.keys.carView) + ' — вид · ' + keyName(SET.keys.jump) + ' — ручник · ' + keyName(SET.keys.dsc) + ' — DSC / дрифт';
+        if (tip.textContent !== txt) tip.textContent = txt;
+      }
       tip.hidden = !show;
     }
     return;
@@ -1060,6 +1134,6 @@ function carTick(dt) {
 
 // the ground, the asphalt, the walls and the houses exactly as the driver's car meets them, for the road swarm of the
 // tools (tools/road-swarm-page.mjs), which drives many cars over the city with this very physics
-const carEnv = () => ({ ground: carGround, road: tyrePaved, wet: tyreWet, bumps: true, collide: carCollide, blocked: inHouse });
+const carEnv = () => ({ ground: carGround, road: tyrePaved, wet: tyreWet, bumps: true, collide: carCollide, blocked: inHouse, free: carFree });
 const carNow = () => CAR.me;   // the driven car, for the tools
-export { carEnv, carNow, carInit, carHello, carKnock, carMsg, carGone, carDent, carSnap, carCorrect, carDied, carClear, carSpawned, carOwned, carUse, carView, carDrive, carCam, carState, carTick, driving, carHidden };
+export { carEnv, carNow, carInit, carHello, carKnock, carMsg, carGone, carDent, carSnap, carCorrect, carDied, carClear, carSpawned, carOwned, carUse, carView, carDsc, carRescue, carDrive, carCam, carState, carTick, driving, carHidden };
