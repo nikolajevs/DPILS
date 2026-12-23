@@ -14,7 +14,8 @@ export function validPacket(p, m) {
   if (!m || typeof m.t !== 'string' || m.t.length > 32) return false;
   if (m.t === 'state') {
     if (![m.x,m.y,m.z,m.yaw,m.pitch].every(Number.isFinite)) return false;
-    if (p.drive && (!Array.isArray(m.c) || m.c.length < 7 || !m.c.slice(0,7).every(Number.isFinite))) return false;
+    // a state sent before the page heard that it has the wheel carries no car yet: game.mjs leaves it out
+    if (p.drive && m.c != null && (!Array.isArray(m.c) || m.c.length < 7 || !m.c.slice(0,7).every(Number.isFinite))) return false;
   }
   if (m.t === 'throw' && ![m.dx,m.dy,m.dz].every(Number.isFinite)) return false;
   if (m.t === 'ready' && typeof m.kind !== 'string') return false;

@@ -7,7 +7,7 @@ import { onePass, worldSpace } from '../render/world-space.js';
 import { modelTextures } from '../render/shrink.js';
 import { addMover } from '../render/lamp-shadows.js';
 import { CARS } from '../../server/combat.mjs';
-import { CAR_SPEC, WATER_CAR as AQUA, applyImpulse, bodyBox, carDrowned, carImpulse, carsOverlapY, carVel, driveStep, exitSpots, gearRpm, groundPose, hitPoint, isCarKind, nearDoor, pushOut, seatOf, settleParkedCar, standUp, toLocal, toWorld, waterStep, wheelSpots, wheelStroke } from '../../server/vehicles.mjs';
+import { CAR_SPEC, SLOW, WATER_CAR as AQUA, applyImpulse, bodyBox, carDrowned, carImpulse, carsOverlapY, carVel, driveStep, exitSpots, freeSeats, gearRpm, groundPose, hitPoint, isCarKind, nearDoor, newRiders, occupied, pushOut, seatOf, settleParkedCar, standUp, toLocal, toWorld, waterStep, wheelSpots, wheelStroke } from '../../server/vehicles.mjs';
 import { AREAS, CARROAD, COL, POLE_DOWN, POLE_TAG, buildingAt, inWater, onCarriage, onRoad } from '../world/data.js';
 import { WB, wet, wetGround } from '../world/water-body.js';
 import { pip } from '../core/util.js';
@@ -35,7 +35,10 @@ import { ENGINES, engineFails, engineNode, engineReady } from './engine-sound.js
    The car chosen in the garage (the kit's car, hello.car) waits beside its owner when he comes into the fight: the page
    finds it a place by the kerb of the nearest street in front of him (or on open ground) and asks the server to park
    it there ('park'). It does so again at a respawn more than 120 m from it — the car comes along to the new spot.
-   E (SET.keys.use) by the car puts the player behind the wheel; the server confirms ('car' with him as the driver).
+   E (SET.keys.use) by a car — his own or anybody's, all are open to all — puts the player behind the wheel, or, when
+   somebody sits there, into the free passenger's seat nearest to him; the server confirms ('car' with him as the driver,
+   'riders' with him in a seat). The keys of the weapons 1–5 inside move him over to the seat of that number (1 — the
+   wheel), SET.keys.carSeat to the next free one.
    At the wheel:
    - W / S (and the arrows, and the left thumb's joystick) — the gas, the brake and the reverse; A / D — the steering;
      Space — the handbrake; T (SET.keys.carView) — the view from behind the car or from the driver's seat;
@@ -48,16 +51,18 @@ import { ENGINES, engineFails, engineNode, engineReady } from './engine-sound.js
    - no gun in the hands, no grenade, no sight; the camera is the player's own (the mouse turns the look around the
      car, the look follows the car's turns and drifts back behind it a second after the mouse rests);
    - E again gets out at the driver's door (or the first free side), once the car is slower than 6 m/s.
+   A passenger (CAR.ride, his seat CAR.seat) goes where the car goes, drawn from the driver's snapshots (rideStep): he
+   looks around, has the same two views, no gun, and gets out at his own door at any speed.
    The others see the car standing ('car') or moving (the snapshots' c, drawn 120 ms in the past like the bodies), with
-   its wheels turning and steering and the driver's figure hidden inside; their engines are heard within 70 m.
-   The car never leaves the garage: it is the owner's alone, it stays where it stood when he dies and goes with him
-   when he leaves the fight.
+   its wheels turning and steering and the figures of those in it hidden inside; their engines are heard within 70 m.
+   The car never leaves the garage, whoever drives it in the fight: it stays where it stood when its driver dies and goes
+   with its owner when he leaves the fight (with others in it — once they are out).
    The poles by the streets do not stop it (src/world/poles.js): a lamp, a traffic light or a stop's sign met faster
    than a walk is knocked down — it rings, falls away from the car and lies; the car loses a little of its speed — and
    the page tells the server ('knock'), which tells the others; a tram pole lets it through. */
 const H = { send: () => {}, me: () => 0, alive: () => false, arena: () => null, audio: () => null, spot: () => ({ d: 1e9, pan: 0 }), onEnter: () => {} };
 function carInit(hooks) { Object.assign(H, hooks); }
-const CAR = { kind: '', me: null, view: 0, wantIn: 0, lookT: 0, lastYaw: 0, lastPitch: 0, camD: 0, camY: null, shake: 0, jolt: null, crashAt: 0, tipT: 0, eng: null, startAt: 0, sayT: 0, fov: 0, stalled: false, wetSaid: false, under: 0, dsc: true, free: false, stuck: 0, home: null };   // stalled: the engine drowned (carWater)
+const CAR = { kind: '', me: null, ride: null, seat: 0, rode: false, outAt: -1e9, view: 0, wantIn: 0, lookT: 0, lastYaw: 0, lastPitch: 0, camD: 0, camY: null, shake: 0, jolt: null, crashAt: 0, tipT: 0, eng: null, startAt: 0, sayT: 0, fov: 0, stalled: false, wetSaid: false, under: 0, dsc: true, free: false, stuck: 0, home: null };   // stalled: the engine drowned (carWater)
 let speedFx = null;
 function speedFxSet(k) {
   CAR_SPEED.value = k;
@@ -67,8 +72,8 @@ function speedFxSet(k) {
   if (speedFx.style.getPropertyValue('--car-speed-blur') !== blur) speedFx.style.setProperty('--car-speed-blur', blur);
 }
 try { CAR.view = localStorage.getItem('dpils.carView') === '1' ? 1 : 0; CAR.dsc = localStorage.getItem('dpils.carDsc') !== '0'; } catch (e) {}
-const cars = new Map();   // the owner's id → { id, kind, x, y, z, yaw, pitch, roll, v, steer, spin, driver, buf, g, parts, eng }
-const drivers = new Set();   // the ids of the players at a wheel: their figures are not drawn (they sit in the car)
+const cars = new Map();   // the owner's id → { id, kind, x, y, z, yaw, pitch, roll, v, steer, spin, driver, riders, buf, g, parts, eng }
+const drivers = new Set();   // the ids of the players in the cars, at the wheel or not: their figures are not drawn
 
 /* ---------- the models (models/car_*.glb, tools/car.mjs): loaded once a car of that kind is on the field ---------- */
 const FILES = Object.fromEntries(CARS.map(c => [c.key, c.file]));
@@ -130,7 +135,7 @@ function carOf(id, kind) {
   let c = cars.get(id);
   if (c && c.kind !== kind) { removeCar(id); c = null; }
   if (!c) {
-    c = { id, kind, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, v: 0, vl: 0, steer: 0, spin: 0, spinR: 0, slip: 0, vy: 0, air: false, wy: null, driver: 0, buf: [], g: new THREE.Group(), parts: null, eng: null,
+    c = { id, kind, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, v: 0, vl: 0, steer: 0, spin: 0, spinR: 0, slip: 0, vy: 0, air: false, wy: null, driver: 0, riders: newRiders(kind), buf: [], g: new THREE.Group(), parts: null, eng: null,
       pitchRate: 0, rollRate: 0, loads: null, settled: false, pyaw: 0, ax: 0, ay: 0,
       wheelSpin: [0, 0, 0, 0], brakeSlip: null, trk: Array.from({ length: 4 }, () => ({ on: false, puffs: 0 })) };
     const spec = CAR_SPEC[kind];
@@ -144,11 +149,12 @@ function carOf(id, kind) {
 function removeCar(id) {
   const c = cars.get(id); if (!c) return;
   if (CAR.me === c) leaveSeat();
+  if (CAR.ride === c) leaveRide();
   disposeCarLights(c); dropDents(c);
   scene.remove(c.g, c.contact); c.contact.geometry.dispose(); c.contact.material.dispose();
   engineStop(c.eng); c.eng = null; cars.delete(id); rebuildDrivers();
 }
-function rebuildDrivers() { drivers.clear(); for (const c of cars.values()) if (c.driver) drivers.add(c.driver); }
+function rebuildDrivers() { drivers.clear(); for (const c of cars.values()) { if (c.driver) drivers.add(c.driver); for (const id of c.riders) if (id) drivers.add(id); } }
 function resetBrakes(c) {
   c.brakePedal = 0; c.brakeRim = c.brakeSlip = null;
   for (const t of c.trk) { t.on = false; t.puffs = 0; }
@@ -183,7 +189,21 @@ function carHello(m) {
   if (CAR.kind) model(CAR.kind);   // fetched while the player is still at the spawn
   for (const a of m.cars || []) carMsg(a);
 }
-// a car placed, taken or let go: [id, kind, x, y, z, yaw, pitch, roll, driver]
+// who sits in the passengers' seats: the own player is put into his, or let out of it
+function setRiders(c, r) {
+  c.riders = Array.isArray(r) ? r : newRiders(c.kind); rebuildDrivers();
+  const me = H.me(), i = me ? c.riders.indexOf(me) + 1 : 0;
+  // a message sent before the server heard that he got out does not pull him back in
+  if (i) { if (CAR.ride === c || CAR.me === c || CAR.wantIn || performance.now() - CAR.outAt > 1000) takeRide(c, i); }
+  else if (CAR.ride === c) leaveRide();
+}
+// 'riders' of the server: a passenger got in, out or over to another seat
+function carRiders(m) {
+  const c = cars.get(m.id); if (!c) return;
+  const was = c.riders.filter(Boolean).length, mine = CAR.ride === c; setRiders(c, m.r);
+  if (mine === (CAR.ride === c) && was !== c.riders.filter(Boolean).length && c.g.visible) doors(c, false);
+}
+// a car placed, taken or let go: [id, kind, x, y, z, yaw, pitch, roll, driver, damage, dents, riders]
 function carMsg(a) {
   if (!Array.isArray(a) || !isCarKind(a[1])) return;
   const [id, kind, x, y, z, yaw, pitch, roll, d] = a, c = carOf(id, kind), me = H.me();
@@ -193,12 +213,12 @@ function carMsg(a) {
     doors(c, false);
     if (d) c.startAt = performance.now(); else { engineStop(c.eng, true); c.eng = null; }
   }
-  c.driver = d || 0; rebuildDrivers();
+  c.driver = d || 0; setRiders(c, a[11]);
   if (CAR.me === c) { if (c.driver === me) return; leaveSeat(); }   // the server let go of me (a death, a respawn): out of the seat
   if (localPark) { takeSeat(c); return; }   // retain the parked suspension pose the driver is looking at
   if (d) c.shove = 0;
   // an empty car shoved by another's car (his page moves it, 'shove'): it glides to each place reported, not jumps
-  else if (!c.driver && c.g.visible && !c.shove && Math.hypot(x - c.x, z - c.z) < 5) { c.glide = { x, y, z, yaw, pitch, roll }; return; }
+  else if (!c.driver && c.g.visible && !c.shove && Math.hypot(x - c.x, z - c.z) < 5) { c.glide = { x, y, z, yaw, pitch, roll }; Object.assign(c, { v: 0, vl: 0, r: 0, slip: 0, rearSlip: null }); resetBrakes(c); return; }   // it stands, also when its driver left it rolling
   Object.assign(c, { x, y, z, yaw, pitch, roll, v: 0, vl: 0, r: 0, steer: 0, slip: 0, rearSlip: null, wy: null, loads: null, air: false, settled: false, vy: 0, pitchRate: 0, rollRate: 0, ax: 0, ay: 0, pyaw: yaw, tumble: false, up: null, rollW: 0 }); c.buf.length = 0;
   resetBrakes(c);
   if (c.driver && c.driver === me && CAR.wantIn) takeSeat(c);   // the server put me behind the wheel
@@ -222,6 +242,7 @@ function carSnap(list) {
 }
 // the server put the driver back (too fast, the edge of the arena, the dome): the car goes back whole
 function carCorrect(m) {
+  if (CAR.ride) return true;   // a passenger is where the car is
   const c = CAR.me; if (!c) return false;
   if (Array.isArray(m.c)) { const [, , x, y, z, yaw, pitch, roll] = m.c; Object.assign(c, { x, y, z, yaw, pitch, roll }); }
   else { const [sx, , sz] = seatOf(c); c.x += m.x - sx; c.z += m.z - sz; }
@@ -229,7 +250,7 @@ function carCorrect(m) {
   resetBrakes(c);
   return true;
 }
-function carDied() { if (CAR.me) leaveSeat(); }
+function carDied() { if (CAR.me) leaveSeat(); if (CAR.ride) leaveRide(); }
 function carClear() {
   for (const id of [...cars.keys()]) removeCar(id);
   beamOff();   // the last cars may all have been other players' when the match ended
@@ -241,10 +262,10 @@ function carClear() {
 const carOwned = () => !!CAR.kind;   // a car of the garage waits by him at his spawn (spawn-spot.js: he comes up on the asphalt)
 // the player came up (the first spawn or a respawn): the car waits beside him, unless it already stands near
 function carSpawned() {
-  if (CAR.me) leaveSeat();
+  carDied();
   if (!CAR.kind) return;
   const own = cars.get(H.me());
-  if (own && (own.driver || (Math.hypot(own.x - P.x, own.z - P.z) < 120 && !drowned(own)))) return;   // a drowned one is not waited for
+  if (own && (occupied(own) || (Math.hypot(own.x - P.x, own.z - P.z) < 120 && !drowned(own)))) return;   // a drowned one is not waited for
   const s = parkSpot(CAR.kind);
   if (s) H.send({ t: 'park', x: r2(s.x), y: r2(s.y), z: r2(s.z), yaw: r3(s.yaw), pitch: r3(s.pitch), roll: r3(s.roll) });
 }
@@ -321,15 +342,30 @@ function freeAt(x, z, c) {
   return true;
 }
 
-/* ---------- at the wheel ---------- */
+/* ---------- in the car: at the wheel, in a passenger's seat ---------- */
+// the look of who has just got in: along the car
+function lookAhead(c) { P.yaw = c.yaw; P.pitch = CAR.view ? 0 : -0.15; CAR.lastYaw = P.yaw; CAR.lastPitch = P.pitch; CAR.lookT = 0; CAR.camD = 0; CAR.camY = null; CAR.tipT = performance.now(); }
+function takeRide(c, i) {
+  const over = CAR.me === c || CAR.ride === c;   // moved over inside: no door, the look stays
+  if (over && CAR.seat === i) return;
+  if (CAR.me) leaveSeat();
+  CAR.ride = c; CAR.seat = i; CAR.wantIn = 0; CAR.shake = 0; CAR.under = 0;
+  document.body.classList.add('driving', 'riding'); document.body.classList.remove('carnear');
+  if (!over) { lookAhead(c); H.onEnter(); doors(c, true); }
+  CAR.tipT = performance.now(); seat(c);
+}
+function leaveRide() {
+  CAR.ride = null; CAR.seat = 0; CAR.outAt = performance.now(); document.body.classList.remove('driving', 'riding');
+  CAR.fov = 0; speedFxSet(0); P.eye = 1.7;
+}
 function takeSeat(c) {
-  CAR.me = c; CAR.wantIn = 0; CAR.free = false; CAR.stuck = 0; CAR.home = null; document.body.classList.toggle('cardrift', !CAR.dsc); CAR.shake = 0; CAR.jolt = null; CAR.camY = null; c.shove = 0; c.glide = null; c.v = 0; c.vl = 0; c.r = 0; c.ws = 0; c.wd = 0; c.clutch = 0; c.key = 0; c.esc = 0; c.bc = 0; c.gear = 0; c.slip = 0; c.rearSlip = null; c.rpm = 0; c.steer = 0; c.buf.length = 0;
+  CAR.me = c; CAR.wantIn = 0; CAR.free = false; CAR.stuck = 0; CAR.home = null; document.body.classList.toggle('cardrift', !CAR.dsc); CAR.shake = 0; CAR.jolt = null; c.shove = 0; c.glide = null; c.v = 0; c.vl = 0; c.r = 0; c.ws = 0; c.wd = 0; c.clutch = 0; c.key = 0; c.esc = 0; c.bc = 0; c.gear = 0; c.slip = 0; c.rearSlip = null; c.rpm = 0; c.steer = 0; c.buf.length = 0;
   resetBrakes(c);
   if (!c.wy) {
     c.wy = wheelSpots(c).map(([x, z]) => carGround(x, z, c.y));
     Object.assign(c, groundPose(CAR_SPEC[c.kind], c.wy));
   }
-  P.yaw = c.yaw; P.pitch = CAR.view ? 0 : -0.15; CAR.lastYaw = P.yaw; CAR.lastPitch = P.pitch; CAR.lookT = 0; CAR.camD = 0; CAR.tipT = performance.now();
+  lookAhead(c);
   seat(c); document.body.classList.add('driving'); document.body.classList.remove('carnear'); H.onEnter();
   doors(c, true); const A = H.audio(); CAR.startAt = A ? A.ctx.currentTime + 0.75 : 0;   // the door, then the starter
 }
@@ -339,39 +375,75 @@ function leaveSeat() {
   beamOff(); CAR.fov = 0; speedFxSet(0); engineStop(CAR.eng, true); CAR.eng = null; CAR.startAt = 0; CAR.stalled = false; CAR.wetSaid = false; hud.hidden = true;
   P.eye = 1.7;
 }
-function seat(c) {   // the player is where the driver's eyes are: the server takes the same from the car (seatOf)
-  const [x, y, z] = seatOf(c); P.x = x; P.y = y; P.z = z;
+function seat(c) {   // the player is where the eyes of his seat are: the server takes the same from the car (seatOf)
+  const [x, y, z] = seatOf(c, CAR.seat); P.x = x; P.y = y; P.z = z;
   P.eye = 1.1; P.up = 0; P.vy = 0; P.vx = P.vz = 0; P.kx = P.kz = 0; P.fallTop = 0; P.landH = 0; P.land = 0; P.crouch = false; P.lad = null; P.mantle = null; P.vault = null;
 }
 function say(text) { tip.textContent = text; tip.hidden = false; CAR.sayT = performance.now() + 1600; }
-// E: in at the door of the own car, or out of it
+// the car whose door the player stands at: the nearest one, one with a free seat first
+function carAtDoor() {
+  const feet = P.y - P.eye; let best = null, near = Infinity;
+  for (const c of cars.values()) {
+    if (!nearDoor(c, P.x, feet, P.z)) continue;
+    const d = Math.hypot(c.x - P.x, c.z - P.z) + (freeSeats(c).length ? 0 : 100); if (d < near) { near = d; best = c; }
+  }
+  return best;
+}
+// the seat E gives: the wheel while it is free, then the free place nearest to the door he stands at (-1: the car is full)
+function seatFor(c) {
+  const free = freeSeats(c); if (!free.length || !free[0]) return free[0] ?? -1;
+  const far = i => { const [x, , z] = seatOf(c, i); return Math.hypot(x - P.x, z - P.z); };
+  return free.reduce((a, b) => (far(b) < far(a) ? b : a));
+}
+// out of the car onto (x, z), told to the server; the car goes on without him
+function stepOut(c, x, z, y) {
+  if (CAR.me) { leaveSeat(); c.driver = 0; } else { c.riders = c.riders.map(id => id === H.me() ? 0 : id); leaveRide(); }
+  CAR.outAt = performance.now(); rebuildDrivers();
+  P.x = x; P.z = z; P.eye = 1.7; P.y = y + 1.7; P.pitch = Math.max(-0.4, Math.min(0.4, P.pitch));
+  H.send({ t: 'exit', x: +x.toFixed(2), y: +P.y.toFixed(2), z: +z.toFixed(2) });
+}
+// E: in at the door of a car, or out of it
 function carUse() {
   if (!H.alive()) return;
-  const c = CAR.me;
+  const c = CAR.me || CAR.ride;
   if (c) {
-    if (Math.abs(c.v) > 6) { say('Сначала сбросьте скорость'); return; }
-    if (c.tumble) { say('Машина перевёрнута — ' + (TOUCH ? '↻' : keyName(SET.keys.reload)) + ' поставит на колёса'); return; }
-    const spot = exitSpots(c).find(([x, z]) => freeAt(x, z, c));
+    if (CAR.me && Math.abs(c.v) > SLOW) { say('Сначала сбросьте скорость'); return; }
+    if (CAR.me && c.tumble) { say('Машина перевёрнута — ' + (TOUCH ? '↻' : keyName(SET.keys.reload)) + ' поставит на колёса'); return; }
+    const spot = exitSpots(c, CAR.seat).find(([x, z]) => freeAt(x, z, c));
     if (!spot) { say('Выйти негде: двери упираются'); return; }
-    const [x, z] = spot, g = c.sub > 0 ? Math.max(c.y, wetGround(x, z, walkLift(x, z, c.y), c.y)) : walkLift(x, z, c.y);   // into the water: from the sill, the swim takes it from there
-    leaveSeat(); c.driver = 0; rebuildDrivers(); doors(c, true);
-    P.x = x; P.z = z; P.eye = 1.7; P.y = g + 1.7; P.pitch = Math.max(-0.4, Math.min(0.4, P.pitch));
-    H.send({ t: 'exit', x: +x.toFixed(2), y: +P.y.toFixed(2), z: +z.toFixed(2) });
+    const [x, z] = spot;
+    stepOut(c, x, z, c.sub > 0 ? Math.max(c.y, wetGround(x, z, walkLift(x, z, c.y), c.y)) : walkLift(x, z, c.y)); doors(c, true);   // into the water: from the sill, the swim takes it from there
     return;
   }
-  const own = cars.get(H.me()); if (!own || own.driver) return;
+  const own = cars.get(H.me()), at = carAtDoor(), feet = P.y - P.eye;
+  if (at && !(at === own && drowned(own) && !occupied(own))) {
+    if ((at.sub || 0) > AQUA.stall) { say('Машина залита водой'); return; }
+    if (Math.abs(at.v) > SLOW) { say('Машина едет слишком быстро'); return; }
+    const i = seatFor(at); if (i < 0) { say('В машине нет мест'); return; }
+    CAR.wantIn = performance.now(); H.send({ t: 'enter', id: at.id, s: i }); return;
+  }
+  if (!own) return;
+  const far = Math.round(Math.hypot(own.x - P.x, own.y - feet, own.z - P.z)) + ' м';
+  if (occupied(own)) { say('В вашей машине другой игрок, до неё ' + far); return; }
   if (drowned(own)) {   // under the water: a new one from the garage, by the bank
     if (P.swim || P.wade > 0.5) { say('Машина утонула. Выберитесь на берег — E вызовет новую'); return; }
     const s = parkSpot(CAR.kind); if (!s) { say('Здесь машину не поставить'); return; }
     H.send({ t: 'park', x: r2(s.x), y: r2(s.y), z: r2(s.z), yaw: r3(s.yaw), pitch: r3(s.pitch), roll: r3(s.roll) }); say('Новая машина из гаража'); return;
   }
-  const feet = P.y - P.eye;
-  if (!nearDoor(own, P.x, feet, P.z)) { say('Ваша машина в ' + Math.round(Math.hypot(own.x - P.x, own.y - feet, own.z - P.z)) + ' м'); return; }
-  if ((own.sub || 0) > AQUA.stall) { say('Машина залита водой'); return; }
-  CAR.wantIn = performance.now(); H.send({ t: 'enter' });
+  say('Ваша машина в ' + far);
+}
+// over to seat i of the same car (0: the wheel); without i — to the next free one round the car
+function carSeat(i) {
+  const c = CAR.me || CAR.ride; if (!c || !H.alive()) return;
+  const free = freeSeats(c), n = c.riders.length + 1;
+  if (i == null) i = free.length ? free.reduce((a, b) => ((b - CAR.seat + n) % n < (a - CAR.seat + n) % n ? b : a)) : -1;
+  if (i === CAR.seat || i >= n) return;
+  if (!free.includes(i)) { say(i < 0 ? 'Свободных мест нет' : 'Место ' + (i + 1) + ' занято'); return; }
+  if (CAR.me && Math.abs(c.v) > SLOW) { say('Сначала сбросьте скорость'); return; }
+  CAR.wantIn = performance.now(); H.send({ t: 'seat', s: i });
 }
 function carView() {
-  if (!CAR.me) return;
+  if (!CAR.me && !CAR.ride) return;
   CAR.view = CAR.view ? 0 : 1; try { localStorage.setItem('dpils.carView', String(CAR.view)); } catch (e) {}
   P.pitch = CAR.view ? 0 : -0.15; CAR.lastPitch = P.pitch; CAR.camD = 0;
 }
@@ -386,7 +458,7 @@ function carDsc() {
 /* R: a car lying over is turned onto its wheels at once; one that has stood STUCK seconds under the gas (wedged between
    walls, hung on a ledge) is moved to the nearest free place, a street first. Not a way to travel: a car that can drive is not moved */
 const STUCK = 2.5;
-const carRescue = () => { CAR.free = true; };   // taken up by the next frame of the drive
+const carRescue = () => { CAR.free = !!CAR.me; };   // taken up by the next frame of the drive
 function setFree(c) {
   CAR.free = false; if (c.up) return;
   if (c.tumble) { if (Math.hypot(c.v, c.vl || 0) < 3) standUp(c, carEnv()); return; }
@@ -444,12 +516,10 @@ function waterEntry(c) {
 }
 // a car lost to the water: it lies under it, too deep to drive out of (the server judges the same: game.mjs drowned)
 const drowned = c => c && wet(c.x, c.z) && carDrowned(c, WB.surf, WB.depth);
-// the driver out of a car the water has filled: through the door or the window, on the side the water lets him
+// somebody out of a car the water has filled: through the door or the window, on the side the water lets him
 function drownOut(c) {
-  const spot = exitSpots(c).find(([x, z]) => freeAt(x, z, c)) || [c.x, c.z], [x, z] = spot;
-  leaveSeat(); c.driver = 0; rebuildDrivers();
-  P.x = x; P.z = z; P.eye = 1.7; P.y = Math.max(c.y, wetGround(x, z, walkLift(x, z, c.y), c.y)) + 1.7; P.pitch = Math.max(-0.4, Math.min(0.4, P.pitch));
-  H.send({ t: 'exit', x: +x.toFixed(2), y: +P.y.toFixed(2), z: +z.toFixed(2) });
+  const [x, z] = exitSpots(c, CAR.seat).find(([x, z]) => freeAt(x, z, c)) || [c.x, c.z];
+  stepOut(c, x, z, Math.max(c.y, wetGround(x, z, walkLift(x, z, c.y), c.y)));
   say('Машина утонула — выплывайте');
 }
 
@@ -585,12 +655,33 @@ function tyrePaved(x, z, y) {
 // how wet the ground is under a tyre: the rain beyond the storm's wall (src/render/wet.js), as the ground is drawn
 function tyreWet(x, z) { const w = U.uWet?.value; return w && w.w > 0 && (x - w.x) ** 2 + (z - w.y) ** 2 > w.z * w.z ? w.w : 0; }
 const clamp1 = v => Math.max(-1, Math.min(1, v));
-// the frame of the driver (instead of the walk, src/game/loop.js)
+// the mouse at rest: the camera drifts back behind the car — in a drift between the nose and where the car goes, so the slide is seen from its side
+function lookBack(c, dt, now) {
+  if (!CAR.view && now - CAR.lookT > 1100 && Math.abs(c.v) > 2) {
+    const aim = c.yaw + (c.v > 3 ? 0.6 * Math.atan2(c.vl || 0, c.v) : 0), off = Math.atan2(Math.sin(P.yaw - aim), Math.cos(P.yaw - aim)); P.yaw -= off * Math.min(1, dt * 2.2);
+    P.pitch += (-0.15 - P.pitch) * Math.min(1, dt * 1.2);
+  }
+  P.pitch = CAR.view ? Math.max(-1.1, Math.min(0.9, P.pitch)) : Math.max(-0.8, Math.min(0.3, P.pitch));
+  CAR.lastYaw = P.yaw; CAR.lastPitch = P.pitch;
+}
+const turnedLook = now => { if (Math.abs(P.yaw - CAR.lastYaw) > 1e-5 || Math.abs(P.pitch - CAR.lastPitch) > 1e-5) CAR.lookT = now; };   // the mouse (or the finger) turned the look
+/* the frame of a passenger: the car taken along its snapshots before the camera is set (carTick, later in the frame,
+   leaves it there), his eyes and his look carried with it */
+function rideStep(dt) {
+  const c = CAR.ride, now = performance.now(), yaw0 = c.yaw; CAR.rode = true;
+  turnedLook(now);
+  if (c.driver && c.buf.length) follow(c, now - 120, dt);
+  P.yaw += Math.atan2(Math.sin(c.yaw - yaw0), Math.cos(c.yaw - yaw0));
+  lookBack(c, dt, now); seat(c);
+  if (carSub(c) > 0 && P.y < WB.surf + 0.05) { if ((CAR.under += dt) > 1.2) drownOut(c); } else CAR.under = 0;
+}
+// the frame of the one in a car (instead of the walk, src/game/loop.js)
 function carDrive(dt) {
+  if (CAR.ride) { rideStep(dt); return; }
   const c = CAR.me; if (!c) return;
   const now = performance.now();
   readyDents(c);
-  if (Math.abs(P.yaw - CAR.lastYaw) > 1e-5 || Math.abs(P.pitch - CAR.lastPitch) > 1e-5) CAR.lookT = now;   // the mouse (or the finger) turned the look
+  turnedLook(now);
   const f = (keys.has(SET.keys.forward) || keys.has('ArrowUp') ? 1 : 0) - (keys.has(SET.keys.back) || keys.has('ArrowDown') ? 1 : 0) + touch.mz;
   const s = (keys.has(SET.keys.left) || keys.has('ArrowLeft') ? 1 : 0) - (keys.has(SET.keys.right) || keys.has('ArrowRight') ? 1 : 0) - touch.mx;
   const input = { thr: clamp1(f), str: clamp1(s), hand: keys.has(SET.keys.jump), dsc: CAR.dsc };
@@ -611,12 +702,7 @@ function carDrive(dt) {
   const sp = Math.hypot(c.v, c.vl || 0), paved = pavedShare(c), rough = c.tumble ? 0 : (0.07 * (c.setts || 0) + 0.08 * (1 - paved)) * Math.min(1, sp / 14);
   CAR.shake = Math.max(CAR.shake * Math.exp(-dt * 6), knock > 1.5 ? Math.min(1, knock / 12) : 0, Math.min(0.4, Math.max(0, (jolt - 0.08) * 0.5)), rough);
   P.yaw += c.yaw - yaw0;   // the look turns with the car
-  if (!CAR.view && now - CAR.lookT > 1100 && Math.abs(c.v) > 2) {   // the mouse at rest: the camera drifts back behind the car — in a drift between the nose and where the car goes, so the slide is seen from its side
-    const aim = c.yaw + (c.v > 3 ? 0.6 * Math.atan2(c.vl || 0, c.v) : 0), off = Math.atan2(Math.sin(P.yaw - aim), Math.cos(P.yaw - aim)); P.yaw -= off * Math.min(1, dt * 2.2);
-    P.pitch += (-0.15 - P.pitch) * Math.min(1, dt * 1.2);
-  }
-  P.pitch = CAR.view ? Math.max(-1.1, Math.min(0.9, P.pitch)) : Math.max(-0.8, Math.min(0.3, P.pitch));
-  CAR.lastYaw = P.yaw; CAR.lastPitch = P.pitch;
+  lookBack(c, dt, now);
   if (knock > 3) crash(knock);
   seat(c);
   if (c.sub > 0) {
@@ -625,10 +711,10 @@ function carDrive(dt) {
     if (CAR.under > 1.2 || (CAR.under > 0 && c.flood > 0.6)) drownOut(c);   // a plunge that bobs up again is lived through; a cabin full of water is not: out through the window, up to the surface
   } else { CAR.wetSaid = false; CAR.under = 0; }
 }
-/* the camera at the wheel (src/game/loop.js): behind and above the car, pulled in before a house, or the driver's eyes.
+/* the camera at the wheel (src/game/loop.js): behind and above the car, pulled in before a house, or the eyes of his seat.
    It is the player's own view of his drive, turned by his mouse; it is not moved for an effect */
 function carCam(cam, dt) {
-  const c = CAR.me; if (!c) return false;
+  const c = CAR.me || CAR.ride; if (!c) return false;
   const S = CAR_SPEC[c.kind];
   // the speed widens the view (the street rushes past at the edges); the mp.js zoom sets the fov back each frame, this comes after it
   const sp = Math.hypot(c.v, c.vl || 0), fovT = SET.fov + (reduceMotion ? 0 : Math.max(0, Math.min(13, (sp - 8) * 0.38))) * (CAR.view ? 0.6 : 1);
@@ -639,7 +725,7 @@ function carCam(cam, dt) {
   const sx = a * 0.12 * (Math.sin(w * 41.3) + Math.sin(w * 23.9 + 1.3)) / 2, sy = a * 0.12 * (Math.sin(w * 37.7 + 2.1) + Math.sin(w * 19.1)) / 2;
   const sp0 = a * 0.02 * Math.sin(w * 33.1 + 0.7), sr0 = a * 0.02 * Math.sin(w * 29.3 + 2.9);
   if (CAR.view) {
-    const [x, y, z] = seatOf(c), look = P.yaw - c.yaw, q = Math.cos(look), t = Math.sin(look); cam.position.set(x, y + sy * 0.3, z);
+    const [x, y, z] = seatOf(c, CAR.seat), look = P.yaw - c.yaw, q = Math.cos(look), t = Math.sin(look); cam.position.set(x, y + sy * 0.3, z);
     cam.rotation.set(P.pitch + c.pitch * q - c.roll * t + sp0 * 0.7, P.yaw, c.roll * q + c.pitch * t + sr0 * 0.7); return true;
   }
   // the camera follows the car up and down with a little lag: a landing sinks the car under it, the camera catches up
@@ -671,7 +757,7 @@ function carState() {
   if (spin !== null) pose.push(spin);
   return pose;
 }
-const driving = () => !!CAR.me;
+const driving = () => !!(CAR.me || CAR.ride);   // in a car, at the wheel or not: no walk, no gun
 const carHidden = id => drivers.has(id);
 
 /* ---------- the sound: the engines, the tyres, the wind; the doors, the knocks ----------
@@ -1021,29 +1107,35 @@ if (!POST) {
 document.body.append(hud, tip); speedFxSet(0);
 const kmh = hud.querySelector('b'), gearEl = hud.querySelector('.car-gear'), dscEl = hud.querySelector('.car-dsc'), rpmEl = hud.querySelector('.car-rpm'), rpmFill = rpmEl.querySelector('u');
 
+// a car driven on another's page: where its snapshots had it at the time t
+function follow(c, t, dt) {
+  const b = c.buf; let p = b[b.length - 1];
+  for (let i = b.length - 2; i >= 0; i--) if (b[i].t <= t) {
+    const a = b[i], n = b[i + 1], k = Math.min(1, (t - a.t) / Math.max(1, n.t - a.t)), wy = Math.atan2(Math.sin(n.yaw - a.yaw), Math.cos(n.yaw - a.yaw));
+    p = { x: a.x + (n.x - a.x) * k, y: a.y + (n.y - a.y) * k, z: a.z + (n.z - a.z) * k, yaw: a.yaw + wy * k, pitch: a.pitch + (n.pitch - a.pitch) * k, roll: a.roll + Math.atan2(Math.sin(n.roll - a.roll), Math.cos(n.roll - a.roll)) * k, v: a.v + (n.v - a.v) * k, steer: a.steer + (n.steer - a.steer) * k, slip: a.slip + (n.slip - a.slip) * k,
+      r: a.r + (n.r - a.r) * k, brakeSlip: k < 0.5 ? a.brakeSlip : n.brakeSlip, rearSlip: k < 0.5 ? a.rearSlip : n.rearSlip };
+    break;
+  }
+  if (b[0].t > t) p = b[0];
+  Object.assign(c, p);
+  // its speed on the map as seen here (carMeet shares a knock by it): how fast the drawn car moves, smoothed
+  if (dt > 0 && c.ox != null) { const k = Math.min(1, dt * 12); c.wvx += ((c.x - c.ox) / dt - c.wvx) * k; c.wvz += ((c.z - c.oz) / dt - c.wvz) * k; }
+  else c.wvx = c.wvz = 0;
+  c.ox = c.x; c.oz = c.z;
+}
 // every frame of a fight (mp.js mpTick): the cars drawn where they are, their wheels, the engines, the hints
 function carTick(dt) {
   const now = performance.now(), t = now - 120;
   tickPoles(dt, P.x, P.z);   // the knocked poles fall, lie and stand up again (src/world/poles.js)
   if (CAR.wantIn && now - CAR.wantIn > 2000) CAR.wantIn = 0;   // the server said no (the car taken, too far): forget the ask
+  if (CAR.ride && !CAR.rode) rideStep(dt);   // the map open over the fight: the ride goes on
+  CAR.rode = false;
   VEH.length = 0;
   for (const c of cars.values()) {
     const near = Math.abs(c.x - P.x) < 80 && Math.abs(c.z - P.z) < 80;
     if (c !== CAR.me) {
       if (c.driver && c.buf.length) {
-        const b = c.buf; let p = b[b.length - 1];
-        for (let i = b.length - 2; i >= 0; i--) if (b[i].t <= t) {
-          const a = b[i], n = b[i + 1], k = Math.min(1, (t - a.t) / Math.max(1, n.t - a.t)), wy = Math.atan2(Math.sin(n.yaw - a.yaw), Math.cos(n.yaw - a.yaw));
-          p = { x: a.x + (n.x - a.x) * k, y: a.y + (n.y - a.y) * k, z: a.z + (n.z - a.z) * k, yaw: a.yaw + wy * k, pitch: a.pitch + (n.pitch - a.pitch) * k, roll: a.roll + Math.atan2(Math.sin(n.roll - a.roll), Math.cos(n.roll - a.roll)) * k, v: a.v + (n.v - a.v) * k, steer: a.steer + (n.steer - a.steer) * k, slip: a.slip + (n.slip - a.slip) * k,
-            r: a.r + (n.r - a.r) * k, brakeSlip: k < 0.5 ? a.brakeSlip : n.brakeSlip, rearSlip: k < 0.5 ? a.rearSlip : n.rearSlip };
-          break;
-        }
-        if (b[0].t > t) p = b[0];
-        Object.assign(c, p);
-        // its speed on the map as seen here (carMeet shares a knock by it): how fast the drawn car moves, smoothed
-        if (dt > 0 && c.ox != null) { const k = Math.min(1, dt * 12); c.wvx += ((c.x - c.ox) / dt - c.wvx) * k; c.wvz += ((c.z - c.oz) / dt - c.wvz) * k; }
-        else c.wvx = c.wvz = 0;
-        c.ox = c.x; c.oz = c.z;
+        if (c !== CAR.ride) follow(c, t, dt);   // the passenger's own has been taken along already (rideStep)
       } else c.ox = null;
       // each wheel rolls its own path (the inner ones slower in a turn); a driven rear one spins on as hard as it slips
       const R = CAR_SPEC[c.kind].wheelR, t2 = CAR_SPEC[c.kind].track / 2;
@@ -1071,7 +1163,7 @@ function carTick(dt) {
       /* the engine of another's car, heard within 70 m: its gas guessed from how it gathers speed (a spinning tyre:
          full), its pitch shifted by how fast it comes or goes (Doppler) */
       if (c.driver && near) { const was = c.sub || 0; if (carSub(c) && !was) waterEntry(c); }   // another's car driven into the water
-      const s = c.driver && !(c.sub > AQUA.stall) ? H.spot(c.x, c.y + 0.6, c.z) : null;   // drowned, its engine is dead
+      const s = c.driver && !(c.sub > AQUA.stall) ? c === CAR.ride ? { d: 0.5, pan: 0 } : H.spot(c.x, c.y + 0.6, c.z) : null;   // drowned, its engine is dead
       if (s && s.d < 70) {
         if (!c.eng) {
           c.eng = engineMake(false, c);
@@ -1091,7 +1183,11 @@ function carTick(dt) {
     placeCarContact(c.contact, c, near);
   }
   carLights(cars, CAR.me);
-  const c = CAR.me;
+  const c = CAR.me, inside = c || CAR.ride;
+  if (inside) {
+    const sp = Math.hypot(inside.v, inside.vl || 0), k = reduceMotion ? 0 : Math.min(1, Math.max(0, (sp - 11) / 30) + Math.min(0.12, Math.abs(inside.vl || 0) * 0.008));
+    speedFxSet(k);
+  }
   if (c) {
     if (c.sub > AQUA.stall) { if (CAR.eng) { engineStop(CAR.eng, true); CAR.eng = null; } CAR.stalled = true; }   // the water in the engine: it dies
     else if (!CAR.eng) {
@@ -1100,8 +1196,6 @@ function carTick(dt) {
       else if (CAR.eng && CAR.startAt) CAR.eng.start = CAR.startAt;
       CAR.startAt = 0; CAR.stalled = false;
     }
-    const sp = Math.hypot(c.v, c.vl || 0), k = reduceMotion ? 0 : Math.min(1, Math.max(0, (sp - 11) / 30) + Math.min(0.12, Math.abs(c.vl || 0) * 0.008));
-    speedFxSet(k);
     const pedal = (keys.has(SET.keys.forward) || keys.has('ArrowUp') ? 1 : 0) - (keys.has(SET.keys.back) || keys.has('ArrowDown') ? 1 : 0) + touch.mz;
     const throttle = c.brakePedal ? 0 : THREE.MathUtils.clamp(c.gear < 0 ? -pedal : pedal, 0, 1);
     engineSet(CAR.eng, c, throttle, 1, 0);
@@ -1116,24 +1210,28 @@ function carTick(dt) {
       const show = held || now - CAR.tipT < 6000;
       if (show) {
         const txt = held ? (TOUCH ? '↻' : keyName(SET.keys.reload)) + (c.tumble ? ' — поставить на колёса' : ' — вытащить машину')
-          : keyName(SET.keys.use) + ' — выйти · ' + keyName(SET.keys.carView) + ' — вид · ' + keyName(SET.keys.jump) + ' — ручник · ' + keyName(SET.keys.dsc) + ' — DSC / дрифт';
+          : keyName(SET.keys.use) + ' — выйти · ' + keyName(SET.keys.carView) + ' — вид · ' + keyName(SET.keys.jump) + ' — ручник · ' + keyName(SET.keys.dsc) + ' — DSC / дрифт' + SEAT_KEYS();
         if (tip.textContent !== txt) tip.textContent = txt;
       }
       tip.hidden = !show;
     }
     return;
   }
-  // on foot: the hint by the own car
-  const own = cars.get(H.me()), near = !!own && !own.driver && H.alive() && nearDoor(own, P.x, P.y - P.eye, P.z);
-  document.body.classList.toggle('carnear', near);
-  if (now > CAR.sayT) {
-    if (near) { const txt = keyName(SET.keys.use) + ' — сесть в машину'; if (tip.textContent !== txt) tip.textContent = txt; }
-    tip.hidden = !near;
-  }
+  const hint = (txt, show) => {
+    if (now <= CAR.sayT) return;
+    if (show && tip.textContent !== txt) tip.textContent = txt;
+    tip.hidden = !show;
+  };
+  if (CAR.ride) { hint(keyName(SET.keys.use) + ' — выйти · ' + keyName(SET.keys.carView) + ' — вид' + SEAT_KEYS(), now - CAR.tipT < 6000); return; }
+  // on foot: the hint by a car
+  const at = H.alive() ? carAtDoor() : null, i = at && Math.abs(at.v) <= SLOW ? seatFor(at) : -1;
+  document.body.classList.toggle('carnear', i >= 0);
+  hint(keyName(SET.keys.use) + (i > 0 ? ' — сесть пассажиром · свободно мест: ' + freeSeats(at).length : ' — сесть за руль'), i >= 0);
 }
+const SEAT_KEYS = () => TOUCH ? '' : ' · ' + keyName(SET.keys.w1) + '–' + keyName(SET.keys.w5) + ' — пересесть';
 
 // the ground, the asphalt, the walls and the houses exactly as the driver's car meets them, for the road swarm of the
 // tools (tools/road-swarm-page.mjs), which drives many cars over the city with this very physics
 const carEnv = () => ({ ground: carGround, road: tyrePaved, wet: tyreWet, bumps: true, collide: carCollide, blocked: inHouse, free: carFree });
 const carNow = () => CAR.me;   // the driven car, for the tools
-export { carEnv, carNow, carInit, carHello, carKnock, carMsg, carGone, carDent, carSnap, carCorrect, carDied, carClear, carSpawned, carOwned, carUse, carView, carDsc, carRescue, carDrive, carCam, carState, carTick, driving, carHidden };
+export { carEnv, carNow, carInit, carHello, carKnock, carMsg, carRiders, carGone, carDent, carSnap, carCorrect, carDied, carClear, carSpawned, carOwned, carUse, carSeat, carView, carDsc, carRescue, carDrive, carCam, carState, carTick, driving, carHidden };

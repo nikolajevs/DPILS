@@ -43,7 +43,7 @@ import { carAt, carPath as carOnly } from '../world/car-hit.js';
 import { trunkPath } from './solids.js';
 // a bullet's way to the first car or tree trunk: the server does not know them, the shooter's page tells it (fire, ray[3])
 const carPath = (o, d, len, v, k) => trunkPath(o, d, carOnly(o, d, len, v, k), v, k);
-import { carInit, carHello, carKnock, carMsg, carGone, carDent, carSnap, carCorrect, carDied, carClear, carSpawned, carOwned, carUse, carView, carDsc, carRescue, carState, carTick, driving, carHidden, carSample } from './vehicles.js';
+import { carInit, carHello, carKnock, carMsg, carRiders, carGone, carDent, carSnap, carCorrect, carDied, carClear, carSpawned, carOwned, carUse, carSeat, carView, carDsc, carRescue, carState, carTick, driving, carHidden, carSample } from './vehicles.js';
 import { transitHit } from '../transit/transit.js';   // the timetable's trams, buses and trains knock the bodies down (transitTick)
 import { setWhere } from './social.js';
 import { glassBlast, onGlass } from './glass.js';
@@ -1245,6 +1245,7 @@ function onMsg(m) {
     case 'car': carMsg(m.c); break;   // a car parked, taken or let go (vehicles.js)
     case 'knock': carKnock(m); break;
     case 'dent': carDent(m); break;   // a car dented by the page that moves it (src/game/car-damage.js)   // another's car knocked a pole down (vehicles.js, src/world/poles.js)
+    case 'riders': carRiders(m); break;   // a passenger got in, out or over to another seat
     case 'carGone': carGone(m.id); break;   // its owner left the fight
     case 'dud': { dudNade(m); const s = spot(m.x, m.y, m.z); if (s.d < 50) { try { nadeBounce(ac(), actx.master, 'ground', 0.6 * (1 - s.d / 50), s.d, s.pan); } catch (e) {} } break; }   // an RG-6 round struck short of arming: a clink, no blast
     case 'nade': if (m.kind === 'gl') { glShot(m); break; } { const own = m.by === MP.id && !!NTHROW.at; addNade(m, own ? (vm && vm.canNade ? vm.nadeAt(MV) : nadeBall.getWorldPosition(MV)) : null); if (own) NTHROW.gone = true; } if (m.by !== MP.id) { const rt = remotes.get(m.by); if (rt) rt.throwAt = performance.now(); const dd = Math.hypot(m.p[0] - P.x, m.p[2] - P.z); if (dd < 40) tone(500, 300, 0.08, 0.1 * (1 - dd / 40), 'triangle'); } break;
@@ -1462,13 +1463,16 @@ window.addEventListener('mouseup', e => {
   if (e.button === 0) { MP.firing = false; if (NAIM.on && NAIM.charging) { NAIM.charging = false; throwNade(NAIM.power); } }   // the release throws with the gathered power
   if (e.button === 2 && !SET.aimToggle) { MP.scope = false; MP.glAim = false; }
 });
+const SEATS = ['w1', 'w2', 'w3', 'w4', 'w5'];   // in a car: the wheel, then the passengers' seats (vehicles.js carSeat)
 window.addEventListener('keydown', e => {
   if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;   // typing in the chat box
   if (!MP.on || e.repeat) return;
   if (e.code === SET.keys.voice && voice) { if (!voice.hasMic) { voice.enableMic().then(ok => { el('mpVoice').dataset.mic = ok ? 'on' : 'denied'; }); } else voice.talk(true); }
   else if (!MP.dead && (e.code === SET.keys.chat || e.code === SET.keys.teamChat || e.code === 'Enter')) { e.preventDefault(); nadeCancel(); openChat(e.code === SET.keys.teamChat && !!MP.clan); }
-  else if (!MP.dead && e.code === SET.keys.use) carUse();   // the car of the garage: in at its door, out of it (vehicles.js)
+  else if (!MP.dead && e.code === SET.keys.use) carUse();   // a car of the garage, anybody's: in at its door, out of it (vehicles.js)
   else if (!MP.dead && driving() && e.code === SET.keys.carView) carView();
+  else if (!MP.dead && driving() && e.code === SET.keys.carSeat) carSeat();
+  else if (!MP.dead && driving() && SEATS.some(k => SET.keys[k] === e.code)) carSeat(SEATS.findIndex(k => SET.keys[k] === e.code));   // the keys of the guns choose the seat
   else if (!MP.dead && driving() && e.code === SET.keys.dsc) carDsc();
   else if (!MP.dead && driving() && e.code === SET.keys.reload) carRescue();   // no gun to reload at the wheel: R sets the car free
   else if (!MP.dead && driving() && e.code !== SET.keys.inv && e.code !== SET.keys.med && e.code !== SET.keys.board) {}   // at the wheel the hands are on it: no gun, no grenade, no reload
@@ -1680,7 +1684,7 @@ function mpTick(dt) {
       g.rotation.order = 'YXZ'; g.rotation.y = c.fall ? Math.atan2(c.fall.x, c.fall.z) : c.yaw + Math.PI; g.rotation.x = 1.5 * k * (2 - k); g.rotation.z = (c.fall ? c.fall.roll : 0) * k; continue;
     }
     const p = pose(r, t); if (!p) { g.visible = false; continue; }
-    if (carHidden(r.id)) { g.visible = false; continue; }   // at the wheel: the figure sits in the car (vehicles.js)
+    if (carHidden(r.id)) { g.visible = false; continue; }   // in a car: the figure is inside (vehicles.js)
     if (r.bot) transitBot(r.id, p, now);   // a tram, a bus or a train in its way (also the bot watched through its eyes, left out of BODIES)
     remoteSteps(r, p, now);
     const fk = flinchK(now, r.flinchT), side = fk ? (r.flinchDX || 0) * Math.cos(p.yaw) - (r.flinchDZ || 0) * Math.sin(p.yaw) : 0;   // the body jolts away from the bullet's path

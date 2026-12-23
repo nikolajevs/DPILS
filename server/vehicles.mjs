@@ -5,7 +5,7 @@
    - the shapes of the cars, measured from the models (the extras tools/car.mjs writes into each file): the body
      from the rear bumper to the front one along the car's own x (nose +x), the half-width of the body without the
      mirrors, the roof, the beltline — the metal below it stops a bullet, the glass above lets it through — the hubs,
-     the radius of the wheels and the driver's eye (the driver sits on the left, −z);
+     the radius of the wheels, the driver's eye (the driver sits on the left, −z) and the passengers' (pass);
    - the frame of a car: yaw as the players' own (the look of yaw 0 goes to −z: forward (−sin, −cos), right
      (cos, −sin)), the base at the ground under the middle of the wheelbase;
    - the bullet stopped by the metal (bodyRay), the body that pushes a walker out (pushOut), the body met by a walker
@@ -33,24 +33,26 @@
    wheel that slips to the one that grips, the torque it moves with no drive at all (m/s² per kilogram of the car) and
    the torque it adds per m/s of the slip between them (a speed-sensing lock). mass — the kerb weight (kg): two cars
    that meet share the knock by it (carImpulse). The bevel gears of an open differential
-   rub a little (lsd 0.1: the wheel on the grass still spins alone); the M5 have a limited-slip one */
+   rub a little (lsd 0.1: the wheel on the grass still spins alone); the M5 have a limited-slip one.
+   seat — the driver's eyes, pass — the passengers' (seats 1, 2, …): as many as the model has seats, the one beside the
+   driver, then the rear ones by the left door, by the right one and in the middle */
 export const CAR_SPEC = {
-  car_vaz2107: { mass: 1030, x0: -2.28, x1: 1.857, hw: 0.81, h: 1.41, belt: 0.95, clear: 0.2, wb: 2.424, track: 1.39, wheelR: 0.285, seat: [-0.18, 1.1, -0.33],
+  car_vaz2107: { mass: 1030, x0: -2.28, x1: 1.857, hw: 0.81, h: 1.41, belt: 0.95, clear: 0.2, wb: 2.424, track: 1.39, wheelR: 0.285, seat: [-0.18, 1.1, -0.33], pass: [[-0.18, 1.1, 0.33], [-0.95, 1.08, -0.36], [-0.95, 1.08, 0.36], [-0.95, 1.08, 0]],
     droop: 0.125, bump: 0.16, brakeBias: 0.64, abs: false, drive: 'rwd', lsd: 0.1, pre: 0, vlock: 0, rg: 1.07, cg: 0.45, hcg: 0.52, mu: 1.05, muOff: 0.62, gears: [3.67, 2.1, 1.36, 1.0], fin: 4.1, idle: 850, red: 6200,
     accel: 10.5, maxV: 41, brake: 10, rev: 8, steer: 0.62, lock: 0.8, beta: 0.9, roll: 0.15, rollOff: 0.9, offK: 0.1, step: 0.32, cam: 6.2 },
-  car_gaz24: { mass: 1420, x0: -2.609, x1: 2.188, hw: 0.94, h: 1.51, belt: 1.0, clear: 0.2, wb: 2.8, track: 1.48, wheelR: 0.33, seat: [-0.2, 1.18, -0.42],
+  car_gaz24: { mass: 1420, x0: -2.609, x1: 2.188, hw: 0.94, h: 1.51, belt: 1.0, clear: 0.2, wb: 2.8, track: 1.48, wheelR: 0.33, seat: [-0.2, 1.18, -0.42], pass: [[-0.2, 1.18, 0.42], [-1.02, 1.16, -0.42], [-1.02, 1.16, 0.42], [-1.02, 1.16, 0]],
     droop: 0.14, bump: 0.17, brakeBias: 0.64, abs: false, drive: 'rwd', lsd: 0.1, pre: 0, vlock: 0, rg: 1.07, cg: 0.47, hcg: 0.56, mu: 1.0, muOff: 0.6, gears: [3.5, 2.26, 1.45, 1.0], fin: 4.1, idle: 750, red: 5000,
     accel: 9.5, maxV: 40, brake: 9.5, rev: 8, steer: 0.56, lock: 0.75, beta: 0.85, roll: 0.15, rollOff: 1.0, offK: 0.1, step: 0.32, cam: 6.8 },
-  car_uaz469: { mass: 1540, x0: -2.177, x1: 1.845, hw: 0.89, h: 1.93, belt: 1.18, clear: 0.32, wb: 2.38, track: 1.498, wheelR: 0.371, seat: [-0.3, 1.5, -0.42],
+  car_uaz469: { mass: 1540, x0: -2.177, x1: 1.845, hw: 0.89, h: 1.93, belt: 1.18, clear: 0.32, wb: 2.38, track: 1.498, wheelR: 0.371, seat: [-0.3, 1.5, -0.42], pass: [[-0.3, 1.5, 0.36], [-1.05, 1.5, -0.48], [-1.05, 1.5, 0.47], [-1.05, 1.5, 0]],
     droop: 0.19, bump: 0.23, brakeBias: 0.62, abs: false, drive: '4wd', lsd: 0.1, pre: 0, vlock: 0, rg: 1.15, cg: 0.46, hcg: 0.78, mu: 0.95, muOff: 0.85, gears: [4.12, 2.64, 1.58, 1.0], fin: 5.13, idle: 750, red: 4500,
     accel: 9.5, maxV: 31, brake: 9, rev: 7, steer: 0.6, lock: 0.7, beta: 0.7, roll: 0.18, rollOff: 0.35, offK: 0.012, step: 0.48, cam: 6.6 },
   // the two BMW M5: the weight split half and half, wide tyres that grip, the E39's six-speed box and V8, the E60's
   // seven-speed SMG and V10 revving to 8250; the quickest of the garage, the E60 a little more than the E39. The E39's
   // limited-slip differential locks 25 %, the E60's M Variable Differential Lock more, and harder the more one wheel slips
-  car_e39: { mass: 1720, x0: -2.497, x1: 2.265, hw: 0.9, h: 1.43, belt: 0.98, clear: 0.15, wb: 2.83, track: 1.506, wheelR: 0.333, seat: [-0.2, 1.12, -0.38],
+  car_e39: { mass: 1720, x0: -2.497, x1: 2.265, hw: 0.9, h: 1.43, belt: 0.98, clear: 0.15, wb: 2.83, track: 1.506, wheelR: 0.333, seat: [-0.2, 1.12, -0.38], pass: [[-0.2, 1.12, 0.38], [-1.05, 1.12, -0.38], [-1.05, 1.12, 0.38], [-1.05, 1.12, 0]],
     droop: 0.095, bump: 0.14, brakeBias: 0.64, abs: true, drive: 'rwd', lsd: 0.25, pre: 0.3, vlock: 0, rg: 1.07, cg: 0.5, hcg: 0.5, mu: 1.1, muOff: 0.6, gears: [4.23, 2.53, 1.67, 1.23, 1.0, 0.83], fin: 3.15, idle: 750, red: 7000,
     accel: 12.5, maxV: 52, brake: 11, rev: 8, steer: 0.58, lock: 0.85, beta: 0.95, roll: 0.15, rollOff: 1.0, offK: 0.1, step: 0.3, cam: 6.8 },
-  car_e60: { mass: 1830, x0: -2.525, x1: 2.288, hw: 0.92, h: 1.45, belt: 0.98, clear: 0.14, wb: 2.888, track: 1.601, wheelR: 0.33, seat: [-0.2, 1.13, -0.37],
+  car_e60: { mass: 1830, x0: -2.525, x1: 2.288, hw: 0.92, h: 1.45, belt: 0.98, clear: 0.14, wb: 2.888, track: 1.601, wheelR: 0.33, seat: [-0.2, 1.13, -0.37], pass: [[-0.2, 1.13, 0.37], [-1.03, 1.13, -0.38], [-1.03, 1.13, 0.38], [-1.03, 1.13, 0]],
     droop: 0.09, bump: 0.14, brakeBias: 0.65, abs: true, drive: 'rwd', lsd: 0.45, pre: 0.3, vlock: 3, rg: 1.07, cg: 0.5, hcg: 0.5, mu: 1.12, muOff: 0.6, gears: [3.985, 2.652, 1.806, 1.392, 1.159, 1.0, 0.833], fin: 3.62, idle: 800, red: 8250,
     accel: 14.5, maxV: 55, brake: 11.5, rev: 8, steer: 0.57, lock: 0.9, beta: 1.0, roll: 0.15, rollOff: 1.0, offK: 0.1, step: 0.3, cam: 6.9 },
 };
@@ -108,17 +110,24 @@ export function carVel(c) {
   const fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw), lx = -Math.cos(c.yaw), lz = Math.sin(c.yaw), v = c.v || 0, vl = c.vl || 0;
   return [fx * v + lx * vl, fz * v + lz * vl, c.r || 0];
 }
-// the driver's eye on the map: x, y, z
-export function seatOf(c) {
-  const [forward, up, right] = CAR_SPEC[c.kind].seat;
+/* the seats: 0 — the wheel (c.driver), 1… — the passengers' (c.riders, one id or 0 for each place of the spec's pass).
+   Anybody may take any free one, in anybody's car */
+export const newRiders = kind => CAR_SPEC[kind].pass.map(() => 0);
+export const seatTaken = (c, i) => !!(i ? c.riders?.[i - 1] : c.driver);
+export const occupied = c => !!c.driver || !!c.riders?.some(Boolean);
+export function freeSeats(c) { const out = []; for (let i = 0; i <= CAR_SPEC[c.kind].pass.length; i++) if (!seatTaken(c, i)) out.push(i); return out; }
+export const SLOW = 6;   // m/s: a car faster than this lets nobody in, and its driver does not leave the wheel
+// the eyes of the one in seat i (0: the driver) on the map: x, y, z
+export function seatOf(c, i = 0) {
+  const S = CAR_SPEC[c.kind], [forward, up, right] = i ? S.pass[i - 1] : S.seat;
   const pitch = c.pitch || 0, roll = c.roll || 0, upright = up * Math.cos(roll) + right * Math.sin(roll);
   const [x, z] = toWorld(c, forward * Math.cos(pitch) - upright * Math.sin(pitch), right * Math.cos(roll) - up * Math.sin(roll));
   return [x, c.y + forward * Math.sin(pitch) + upright * Math.cos(pitch), z];
 }
-// where the driver stands after getting out: beside his door, then the other side, behind, before — the first spot ok(x, z) takes
-export function exitSpots(c) {
-  const S = CAR_SPEC[c.kind], out = S.hw + 0.65;
-  return [[S.seat[0], -out], [S.seat[0], out], [S.x0 - 0.7, -0.4], [S.x1 + 0.7, -0.4], [S.seat[0] + 1.2, -out], [S.seat[0] - 1.2, -out]].map(([lx, lz]) => toWorld(c, lx, lz));
+// where the one of seat i stands after getting out: beside his door, then the other side, behind, before — the first spot ok(x, z) takes
+export function exitSpots(c, i = 0) {
+  const S = CAR_SPEC[c.kind], [sx, , sz] = i ? S.pass[i - 1] : S.seat, out = (S.hw + 0.65) * (sz > 0 ? -1 : 1);
+  return [[sx, -out], [sx, out], [S.x0 - 0.7, -0.4], [S.x1 + 0.7, -0.4], [sx + 1.2, -out], [sx - 1.2, -out]].map(([lx, lz]) => toWorld(c, lx, lz));
 }
 // a point in the body (its whole height, pad metres around it): the walker met by the car, the probe of the page
 export function inBody(c, x, y, z, pad = 0) {

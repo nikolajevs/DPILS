@@ -1984,7 +1984,7 @@ body.mp:not(.dead) #touch .t-btn { pointer-events: auto; }
 #touch .t-med { right: calc(var(--hud-r) + 189px * var(--tk)); bottom: calc(var(--hud-b) + 95px * var(--tk)); }
 #touch .t-nade[data-kind="smoke"] { color: #cfe0ee; } #touch .t-nade[data-kind="napalm"] { color: #ff9a6a; }
 #touch .t-cnt { position: absolute; right: -4px; bottom: -4px; min-width: 18px; height: 18px; padding: 0 4px; box-sizing: border-box; border-radius: 9px; background: #fff; color: #10141a; font: 700 11px/18px var(--f-body); font-variant-numeric: tabular-nums; text-align: center; pointer-events: none; }
-/* the car of the garage (src/game/vehicles.js): the steering wheel shows by the own car and at its wheel; at the wheel the
+/* the cars (src/game/vehicles.js): the steering wheel shows by a car and in it; at the wheel the
    gun's buttons go — the jump button is the handbrake, the left thumb's joystick the gas, the brake and the steering */
 #touch .t-use { display: none; width: calc(58px * var(--tk)); height: calc(58px * var(--tk)); right: calc(var(--hud-r) + 22px * var(--tk)); bottom: calc(var(--hud-b) + 210px * var(--tk)); border-color: rgba(255, 214, 120, .7); color: #ffe3a3; }
 body.carnear #touch .t-use, body.driving #touch .t-use { display: grid; }
@@ -1992,6 +1992,9 @@ body.driving #touch .t-fire, body.driving #touch .t-lfire, body.driving #touch .
 body.driving.carstuck #touch .t-reload { display: grid; border-color: rgba(255, 214, 120, .7); color: #ffe3a3; }   /* a stuck or overturned car: the reload button sets it free (R) */
 #touch .t-dsc { display: none; right: calc(var(--hud-r) + 84px * var(--tk)); bottom: calc(var(--hud-b) + 128px * var(--tk)); }
 body.driving #touch .t-dsc { display: grid; }
+#touch .t-seat { display: none; right: calc(var(--hud-r) + 92px * var(--tk)); bottom: calc(var(--hud-b) + 196px * var(--tk)); }
+body.driving #touch .t-seat { display: grid; }
+body.riding #touch .t-dsc, body.riding #touch .t-jump, body.riding .joy { display: none; }   /* a passenger has nothing to drive with */
 body.driving.cardrift #touch .t-dsc { border-color: #ffb347; color: #ffb347; }
 #touch .t-word { font: 700 13px/1 var(--f-body); letter-spacing: .04em; pointer-events: none; }
 body.cardrift #touch .t-word { text-decoration: line-through; }
@@ -2007,7 +2010,7 @@ body.cardrift #touch .t-word { text-decoration: line-through; }
    sprint (pushed on forward past the ring) and the lock of the sprint (slid up to it and let go) */
 .joy { display: none; left: calc(var(--hud-l) + 92px); top: calc(100% - var(--hud-b) - 92px); }
 .joy.on { display: block; }
-@media (pointer: coarse) { body.mp:not(.dead):not(.tmenu) .joy { display: block; } }
+@media (pointer: coarse) { body.mp:not(.dead):not(.tmenu):not(.riding) .joy { display: block; } }
 .joy:not(.on) { opacity: .42; } .joy.lock { opacity: .8; }
 .joy .joy-run { position: absolute; left: 50%; top: -60px; width: 30px; height: 30px; margin-left: -15px; border-radius: 50%; border: 1.5px solid rgba(255, 255, 255, .45); background: rgba(12, 16, 22, .3); color: #fff; display: none; place-items: center; transition: background-color .12s, color .12s; }
 .joy.on .joy-run, .joy.lock .joy-run { display: grid; }

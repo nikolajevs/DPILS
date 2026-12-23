@@ -204,6 +204,20 @@ for (const real of [false, true]) field(enter => {
   assert.deepEqual(a.reasons(), []);
   assert.equal(b.p.hp < 100, real);
 });
+// the passenger: carried at 30 m/s and out on the move without a flag; a state sent before the page knew that it had the
+// wheel is no broken packet
+field(enter => {
+  const a = enter('owner', 0, 0, { car: 'car_vaz2107' }), b = enter('driver', 0, 3), c = enter('rider', 0, -3);
+  now += 3000; a.send({ t: 'park', x: 2, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0 });
+  b.send({ t: 'enter', id: a.p.id, s: 0 }); c.send({ t: 'enter', id: a.p.id, s: 1 }); b.state(); c.state();
+  assert.ok(b.p.drive && c.p.ride === b.p.drive);
+  let z = 0;
+  for (let i = 1; i <= 80; i++) { now += 50; const v = Math.min(30, i); z -= v * 0.05; b.state({ c: [2, 0, z, 0, 0, 0, v, 0] }); c.state({ x: 2.3, y: 1.1, h: 1.1, z: z + 4 }); }
+  now += 50; c.send({ t: 'exit', x: 4, y: 1.7, z: z + 5 }); assert.ok(!c.p.ride && c.p.z === z + 5);
+  for (let i = 1; i <= 20; i++) { now += 50; c.state({ x: 4 + i * 0.3, y: 1.7, h: 1.7, z: z + 5 }); }
+  for (const q of [b, c]) assert.deepEqual(q.reasons(), []);
+  assert.ok(Math.abs(c.p.x - 10) < 0.01);
+});
 // a hidden shooter: the victim learns the side to ten degrees, not the place; the far third learns nothing of the hit
 field((enter, g) => {
   const a = enter('hidden', 7, 0), b = enter('victim', 0, -40), far = enter('far', 300, 300);
@@ -234,4 +248,4 @@ const visitor = (remoteAddress, forwarded) => addressOf({ socket: { remoteAddres
 assert.equal(visitor('127.0.0.1', '1.2.3.4, 5.6.7.8'), '5.6.7.8');
 assert.equal(visitor('::ffff:127.0.0.1'), '::ffff:127.0.0.1');
 assert.equal(visitor('9.9.9.9', '5.6.7.8'), '9.9.9.9');   // no proxy of ours: the header is the visitor's own word
-console.log('DAC: movement, session, packet, aim, visibility, replay, collision, speed, climb, fall, silent aim, ping and run-over checks passed');
+console.log('DAC: movement, session, packet, aim, visibility, replay, collision, speed, climb, fall, silent aim, ping, run-over and passenger checks passed');
