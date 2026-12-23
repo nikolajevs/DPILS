@@ -6,7 +6,7 @@ import { GLASS_GLSL, MU, glassLights } from './mirror.js';
 import { wetGround, wetUniforms } from './wet.js';
 import { LITE } from './device.js';
 import { ATLAS_ROWS, macroTex } from './textures.js';
-import { BRK, BRK_GLSL, BRK_VERT } from './broken-glass.js';
+import { BRK, BRK_GLSL, BRK_POINT, BRK_VERT } from './broken-glass.js';
 
 /* ---------- materials ---------- */
 // vertex colours are given in sRGB: they are made linear as they are read. Since three.js r15x vColor is a vec4 and
@@ -74,9 +74,9 @@ function facadeMaterial() {
     s.vertexShader = 'attribute vec2 aUv; attribute vec3 aInfo; attribute vec3 aTint;\nvarying vec2 vCellUv; varying vec3 vInfo; varying vec3 vTint; varying float vWy; varying vec3 vBrkP;\n' +
       s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvCellUv = aUv; vInfo = aInfo; vTint = pow(aTint, vec3(2.2)); vWy = (modelMatrix * vec4(transformed, 1.0)).y;')
         .replace('#include <project_vertex>', '#include <project_vertex>' + BRK_VERT);
-    s.fragmentShader = 'uniform sampler2D uAtlas; uniform sampler2D uMask; uniform sampler2D uPbr; uniform sampler2D uNrm; uniform float uNight; uniform float uLit; uniform float uTime;\nvarying vec2 vCellUv; varying vec3 vInfo; varying vec3 vTint; varying float vWy;\n' + SAMPLE_GLSL + WEAR_GLSL + ROOM_LIGHT_GLSL + GLASS_GLSL + BRK_GLSL +
+    s.fragmentShader = 'uniform sampler2D uAtlas; uniform sampler2D uMask; uniform sampler2D uPbr; uniform sampler2D uNrm; uniform float uNight; uniform float uLit; uniform float uTime;\nvarying vec2 vCellUv; varying vec3 vInfo; varying vec3 vTint; varying float vWy; varying vec3 vBrkP;\n' + SAMPLE_GLSL + WEAR_GLSL + ROOM_LIGHT_GLSL + GLASS_GLSL + BRK_GLSL +
       s.fragmentShader.replace('#include <map_fragment>', `
-        vec2 dX = dFdx(vCellUv), dY = dFdy(vCellUv); vec3 bPx = dFdx(vBrkP), bPy = dFdy(vBrkP);
+        vec2 dX = dFdx(vCellUv), dY = dFdy(vCellUv); ${BRK_POINT}
         // interpolated constants drift by an ulp, and the hashes below (the window cell, the lit column, the stairwell,
         // the room colours, the television) would turn that into speckle: whole columns of panes flickered pixel by pixel
         // like TV static where a hash sat on its threshold (the series round them the same way)
@@ -122,7 +122,7 @@ function facadeMaterial() {
         // a home's window near the eye: no glass, the room behind it is drawn (src/buildings/house-draw.js, within its NEAR)
         if (openG && fm.g > 0.5 && distance(vBrkP, cameraPosition) < ${OPEN_R}.0) discard;
         vec4 pb = ATLAS(uPbr, auv, gx, gy);   // R roughness, G metalness, B height, A occlusion (src/render/textures.js)
-        if (fm.g > 0.02 && uBrkN > 0) brokenLook(brokenPane(vBrkP, bPx, bPy, vCellUv, dX, dY, uMask, vec2(col, ${ATLAS_ROWS - 1}.0 - row), AT), tcol, fm, pb);   // a pane shot or blown out (src/render/broken-glass.js)
+        if (fm.g > 0.02 && uBrk.z > 0.0) brokenLook(brokenGlass(brkP, brkN, brkFw), tcol, fm, pb);   // a pane shot or blown out (src/render/broken-glass.js)
         float hc2 = h12(cell * 1.7 + sd * 31.0 + 3.0);
         tcol = mix(tcol, tcol * (0.7 + 0.6 * hc2) + vec3(0.02, 0.015, 0.0) * step(0.7, hc2), fm.g);
         diffuseColor.rgb = tcol * mix(vec3(1.0), vTint, fm.r);
@@ -133,7 +133,7 @@ function facadeMaterial() {
         .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = pb.g * (1.0 - fm.g);')
         // the glass: the sky, the city cubes where they reach, the houses round the eye, the mirror of the wall in view;
         // each sash of a window turned its own way, a shop window never open (src/render/mirror.js)
-        .replace('#include <lights_fragment_maps>', glassLights('fm.g', 'paneTilt(cell + sd * 97.0 + vec2(step(0.5, f.x) * 0.5, 0.0), col > 2.5 ? 0.0 : 1.0)'))
+        .replace('#include <lights_fragment_maps>', glassLights('fm.g', 'paneTilt(cell + sd * 97.0 + vec2(step(0.5, f.x) * 0.5, 0.0), col > 2.5 ? 0.0 : 1.0) + brkTilt'))
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         {   // the baked tangent-space normal map (Sobel of the PBR height + the micro-grain of the material, see
             // bakeNormals): one fetch, laid on a tangent frame taken from the wall's uv; none on glass, fading out
@@ -169,7 +169,7 @@ function facadeMaterial() {
         float f1 = h12(vec2(floor(ft) + 1.0, cell.x * 3.1 + cell.y * 7.7) + sd);
         float flick = 0.8 + 0.25 * mix(f0, f1, smoothstep(0.0, 1.0, fract(ft)));
         emit += vec3(0.5, 0.66, 0.95) * tv * flick * 0.2;
-        totalEmissiveRadiance += fm.g * uNight * emit;
+        totalEmissiveRadiance += (fm.g + brkRoom) * uNight * emit;   // the room is lit behind a hole in its window too
       `).replace('#include <aomap_fragment>', `
         float aoF = mix(1.0, pb.a, 0.9);   // the crevices baked from the height take less indirect light
         reflectedLight.indirectDiffuse *= aoF;

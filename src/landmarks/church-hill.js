@@ -14,6 +14,7 @@ import { walkSlab } from '../world/walkgrid.js';
 import { TERR, terrainH } from '../world/terrain.js';
 import { mkCanvas, toTex } from '../render/textures.js';
 import { scene } from '../render/renderer.js';
+import { paneBar, paneMark, tilePanes } from './glazing.js';
 
 /* ---------- Church Hill (Baznīcu kalns) ----------
    Four churches of four confessions within 300 m of each other in Jaunbūve, modelled from the Wikimedia Commons
@@ -62,8 +63,9 @@ function chAtlas() {
   g.fillStyle = '#808080'; g.fillRect(0, 0, AW, AH); o.fillStyle = 'rgb(0,225,0)'; o.fillRect(0, 0, AW, AH); e.fillStyle = '#000'; e.fillRect(0, 0, AW, AH);
   let X = 0, Y = 0;
   const ORM = { matte: 'rgb(0,225,0)', glass: 'rgb(0,26,0)' };
-  const R = (x, y, w, h, col, k = 'matte', glow = '#000') => { g.fillStyle = col; g.fillRect(X + x * PX, Y + y * PX, w * PX, h * PX); o.fillStyle = ORM[k]; o.fillRect(X + x * PX, Y + y * PX, w * PX, h * PX); e.fillStyle = glow; e.fillRect(X + x * PX, Y + y * PX, w * PX, h * PX); };
+  const R = (x, y, w, h, col, k = 'matte', glow = '#000') => { if (k !== 'glass') paneBar(x, y, w, h); g.fillStyle = col; g.fillRect(X + x * PX, Y + y * PX, w * PX, h * PX); o.fillStyle = ORM[k]; o.fillRect(X + x * PX, Y + y * PX, w * PX, h * PX); e.fillStyle = glow; e.fillRect(X + x * PX, Y + y * PX, w * PX, h * PX); };
   const glass = (x, y, w, h, c = ['#2f3a43', '#55656f', '#28313a'], glow = '#ffcf94') => {
+    paneMark(x, y, w, h);
     const a = X + x * PX, b = Y + y * PX, gr = g.createLinearGradient(0, b, 0, b + h * PX); gr.addColorStop(0, c[0]); gr.addColorStop(0.45, c[1]); gr.addColorStop(0.55, c[2]); gr.addColorStop(1, c[0]);
     g.fillStyle = gr; g.fillRect(a, b, w * PX, h * PX); o.fillStyle = ORM.glass; o.fillRect(a, b, w * PX, h * PX); e.fillStyle = glow; e.fillRect(a, b, w * PX, h * PX);
   };
@@ -99,8 +101,8 @@ function chAtlas() {
   let x0 = 2, rowY = 2, rowH = 0;
   for (const [name, w, h, draw] of defs.sort((a, b) => b[2] - a[2])) {
     const pw = Math.ceil(w * PX), ph = Math.ceil(h * PX); if (x0 + pw > AW) { x0 = 2; rowY += rowH + 4; rowH = 0; }
-    X = x0; Y = rowY; for (const c of [g, o, e]) { c.save(); c.beginPath(); c.rect(X, Y, pw, ph); c.clip(); } draw(); for (const c of [g, o, e]) c.restore();
-    CT[name] = { u0: (X + 0.5) / AW, u1: (X + pw - 0.5) / AW, v0: 1 - (Y + ph - 0.5) / AH, v1: 1 - (Y + 0.5) / AH };
+    X = x0; Y = rowY; for (const c of [g, o, e]) { c.save(); c.beginPath(); c.rect(X, Y, pw, ph); c.clip(); } const panes = tilePanes(draw, w, h); for (const c of [g, o, e]) c.restore();
+    CT[name] = { glass: panes, u0: (X + 0.5) / AW, u1: (X + pw - 0.5) / AW, v0: 1 - (Y + ph - 0.5) / AH, v1: 1 - (Y + 0.5) / AH };
     x0 += pw + 4; rowH = Math.max(rowH, ph);
   }
   const mk = (c, srgb) => { const t = toTex(c, srgb, false); t.minFilter = THREE.LinearMipmapLinearFilter; return t; };

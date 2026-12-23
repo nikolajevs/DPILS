@@ -58,7 +58,7 @@ function onCarriage(x, z, r = 0) { let on = false; CARROAD.near(x, z, 16, (id, d
 function onRoad(x, z, margin) { let ok = false; ROAD.near(x, z, 14, (id, d) => { if (d < ROAD.s[id * 6 + 4] + margin) ok = true; }); return ok; }
 let matFac, matRoof, matPlain, matGold, matBank, M_LAND, M_STREAM, M_PAVE, M_DIRT, M_BALLAST, M_ASPH, M_MARK;   // the water's material: src/world/water.js
 async function makeMaterials() {
-  [STATE.facTex, STATE.facMask, STATE.facPbr, STATE.facNrm] = facadeAtlas(await facadePhotos()); await rest(); [STATE.roofTex, STATE.roofNrm] = await roofAtlas(); await rest();
+  [STATE.facTex, STATE.facMask, STATE.facPbr, STATE.facNrm, STATE.facPanes] = facadeAtlas(await facadePhotos()); await rest(); [STATE.roofTex, STATE.roofNrm] = await roofAtlas(); await rest();
   const dGrass = detailTex(0), dAsph = detailTex(1), dPave = detailTex(2), dGravel = detailTex(3); await rest();
   matFac = facadeMaterial(); matRoof = roofMaterial(); [STATE.serTex, STATE.serMask, STATE.serPbr, STATE.serNrm] = seriesAtlas(); await rest(); STATE.matSer = seriesMaterial();
   matPlain = std({ vertexColors: true, roughness: 0.85, metalness: 0 }, 'plain');

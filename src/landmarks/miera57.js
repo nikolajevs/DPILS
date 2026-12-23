@@ -11,6 +11,7 @@ import { M_ASPH, M_PAVE } from '../world/data.js';
 import { scene } from '../render/renderer.js';
 import { area2, hb, offsetRing, reversed, sh } from '../core/util.js';
 import { mkCanvas, toTex } from '../render/textures.js';
+import { paneBar, paneMark, tilePanes } from './glazing.js';
 
 /* ---------- Miera iela 57: Daugavpils Tirdzniecības profesionālā vidusskola ----------
    The college of 1962 (OSM way 130274810, one cadastre part of four storeys) is really three volumes, measured on
@@ -38,16 +39,17 @@ function mAtlas() {
   g.fillStyle = '#808080'; g.fillRect(0, 0, AW, AH); o.fillStyle = 'rgb(0,225,0)'; o.fillRect(0, 0, AW, AH); e.fillStyle = '#000'; e.fillRect(0, 0, AW, AH);
   let X = 2, Y = 2;
   const T = {};
-  const R = (x, y, w, h, col, k = 'matte') => { g.fillStyle = col; g.fillRect(X + x * PX, Y + y * PX, w * PX, h * PX); o.fillStyle = { matte: 'rgb(0,225,0)', metal: 'rgb(0,110,110)', glass: 'rgb(0,26,0)' }[k]; o.fillRect(X + x * PX, Y + y * PX, w * PX, h * PX); e.fillStyle = '#000'; e.fillRect(X + x * PX, Y + y * PX, w * PX, h * PX); };
+  const R = (x, y, w, h, col, k = 'matte') => { if (k !== 'glass') paneBar(x, y, w, h); g.fillStyle = col; g.fillRect(X + x * PX, Y + y * PX, w * PX, h * PX); o.fillStyle = { matte: 'rgb(0,225,0)', metal: 'rgb(0,110,110)', glass: 'rgb(0,26,0)' }[k]; o.fillRect(X + x * PX, Y + y * PX, w * PX, h * PX); e.fillStyle = '#000'; e.fillRect(X + x * PX, Y + y * PX, w * PX, h * PX); };
   const glass = (x, y, w, h, tone = 0, glow = '#ffcf94') => {
+    paneMark(x, y, w, h);
     const a = X + x * PX, b = Y + y * PX, gr = g.createLinearGradient(0, b, 0, b + h * PX), c = [['#3a4650', '#62717d', '#2c353d'], ['#4a6b7c', '#8fb0c0', '#3a5a6c']][tone];
     gr.addColorStop(0, c[0]); gr.addColorStop(0.45, c[1]); gr.addColorStop(0.52, c[2]); gr.addColorStop(1, c[0]); g.fillStyle = gr; g.fillRect(a, b, w * PX, h * PX);
     o.fillStyle = 'rgb(0,26,0)'; o.fillRect(a, b, w * PX, h * PX); e.fillStyle = glow; e.fillRect(a, b, w * PX, h * PX);
   };
   const put = (name, w, h, draw) => {
     const pw = Math.ceil(w * PX), ph = Math.ceil(h * PX);
-    for (const c of [g, o, e]) { c.save(); c.beginPath(); c.rect(X, Y, pw, ph); c.clip(); } draw(); for (const c of [g, o, e]) c.restore();
-    T[name] = { u0: (X + 0.5) / AW, u1: (X + pw - 0.5) / AW, v0: 1 - (Y + ph - 0.5) / AH, v1: 1 - (Y + 0.5) / AH };
+    for (const c of [g, o, e]) { c.save(); c.beginPath(); c.rect(X, Y, pw, ph); c.clip(); } const panes = tilePanes(draw, w, h); for (const c of [g, o, e]) c.restore();
+    T[name] = { glass: panes, u0: (X + 0.5) / AW, u1: (X + pw - 0.5) / AW, v0: 1 - (Y + ph - 0.5) / AH, v1: 1 - (Y + 0.5) / AH };
     X += pw + 4;
   };
   const win = (w, h, f, cols, splits, frame, tone) => { R(0, 0, w, h, frame); let x = f;

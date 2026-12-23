@@ -13,6 +13,7 @@ import { box, polyA } from '../core/geometry.js';
 import { area2, bbox, edgeN, hb, insetOk, obb, offsetRing, pick, pip, reversed, rnd } from '../core/util.js';
 import { TERR, terrainH } from '../world/terrain.js';
 import { mkCanvas, toTex } from '../render/textures.js';
+import { glaze, paneBar, paneMark, tilePanes } from './glazing.js';
 
 /* ---------- supermarkets: Rimi, Maxima, Mego, Lidl and Beta; the Ditton nams and Solo shopping centres ----------
    Every store of the five chains in Daugavpils that OpenStreetMap knows (shop=supermarket|convenience with their
@@ -156,9 +157,10 @@ function shAtlas() {
   o.fillStyle = 'rgb(0,225,0)'; o.fillRect(0, 0, AW, AH); e.fillStyle = '#000'; e.fillRect(0, 0, AW, AH);
   let X = 0, Y = 0;
   const ORM = { matte: 'rgb(0,225,0)', glass: 'rgb(0,26,0)', metal: 'rgb(0,90,140)', gloss: 'rgb(0,120,0)' };
-  const R = (x, y, w, h, col, k = 'matte', glow = '#000') => { g.fillStyle = col; g.fillRect(X + x * PX, Y + y * PX, w * PX, h * PX); o.fillStyle = ORM[k]; o.fillRect(X + x * PX, Y + y * PX, w * PX, h * PX); e.fillStyle = glow; e.fillRect(X + x * PX, Y + y * PX, w * PX, h * PX); };
+  const R = (x, y, w, h, col, k = 'matte', glow = '#000') => { if (k !== 'glass') paneBar(x, y, w, h); g.fillStyle = col; g.fillRect(X + x * PX, Y + y * PX, w * PX, h * PX); o.fillStyle = ORM[k]; o.fillRect(X + x * PX, Y + y * PX, w * PX, h * PX); e.fillStyle = glow; e.fillRect(X + x * PX, Y + y * PX, w * PX, h * PX); };
   const RR = (x, y, w, h, r, col, glow = '#000') => { for (const [c, s] of [[g, col], [o, ORM.gloss], [e, glow]]) { c.fillStyle = s; c.beginPath(); c.roundRect(X + x * PX, Y + y * PX, w * PX, h * PX, r * PX); c.fill(); } };
   const glass = (x, y, w, h, c = ['#3a454d', '#64737d', '#30393f'], glow = '#ffe6bd') => {
+    paneMark(x, y, w, h);
     const a = X + x * PX, b = Y + y * PX, gr = g.createLinearGradient(0, b, 0, b + h * PX); gr.addColorStop(0, c[0]); gr.addColorStop(0.45, c[1]); gr.addColorStop(0.55, c[2]); gr.addColorStop(1, c[0]);
     g.fillStyle = gr; g.fillRect(a, b, w * PX, h * PX); o.fillStyle = ORM.glass; o.fillRect(a, b, w * PX, h * PX); e.fillStyle = glow; e.fillRect(a, b, w * PX, h * PX);
   };
@@ -313,8 +315,8 @@ function shAtlas() {
   let x0 = 2, rowY = 2, rowH = 0;
   for (const [name, w, h, draw] of defs.sort((a, b) => b[2] - a[2])) {
     const pw = Math.ceil(w * PX), ph = Math.ceil(h * PX); if (x0 + pw > AW) { x0 = 2; rowY += rowH + 6; rowH = 0; }
-    X = x0; Y = rowY; for (const c of [g, o, e]) { c.save(); c.beginPath(); c.rect(X, Y, pw, ph); c.clip(); } draw(); for (const c of [g, o, e]) c.restore();
-    CT[name] = { u0: (X + 0.5) / AW, u1: (X + pw - 0.5) / AW, v0: 1 - (Y + ph - 0.5) / AH, v1: 1 - (Y + 0.5) / AH, w, h };
+    X = x0; Y = rowY; for (const c of [g, o, e]) { c.save(); c.beginPath(); c.rect(X, Y, pw, ph); c.clip(); } const panes = tilePanes(draw, w, h); for (const c of [g, o, e]) c.restore();
+    CT[name] = { glass: panes, u0: (X + 0.5) / AW, u1: (X + pw - 0.5) / AW, v0: 1 - (Y + ph - 0.5) / AH, v1: 1 - (Y + 0.5) / AH, w, h };
     x0 += pw + 6; rowH = Math.max(rowH, ph);
   }
   const mk = (c, srgb) => { const t = toTex(c, srgb, false); t.minFilter = THREE.LinearMipmapLinearFilter; return t; };
@@ -328,7 +330,7 @@ const SHOP_TREES = [];   // trees planted by the stores [x, z, type, scale], add
 const N_ = Fw => [Fw.nx, 0, Fw.nz];
 const sh2 = (c, f) => c.map(v => Math.min(255, Math.round(v * f)));
 // a tile laid flat on the frame Fw from s0..s1, y0..y1 at depth d (negative: in front of the wall)
-function flat(Fw, s0, s1, y0, y1, d, t, lit = 1) { KS.det.q(Fw.at(s0, y0, d), Fw.at(s1, y0, d), Fw.at(s1, y1, d), Fw.at(s0, y1, d), N_(Fw), [t.u1, t.v0, t.u0, t.v0, t.u0, t.v1, t.u1, t.v1], LMWHITE, lit); }
+function flat(Fw, s0, s1, y0, y1, d, t, lit = 1) { glaze(Fw, s0, s1, y0, y1, d, t); KS.det.q(Fw.at(s0, y0, d), Fw.at(s1, y0, d), Fw.at(s1, y1, d), Fw.at(s0, y1, d), N_(Fw), [t.u1, t.v0, t.u0, t.v0, t.u0, t.v1, t.u1, t.v1], LMWHITE, lit); }
 // a board centred at s with its lower edge at y, h high (its width by the tile), on a backing box d deep
 function board(K, Fw, name, s, y, h, d = 0.12, back = '#2e3033') { const t = CT[name], w = h * t.w / t.h; if (back) lmBoxW(K.plain, Fw, s - w / 2 - 0.04, s + w / 2 + 0.04, y - 0.04, y + h + 0.04, -d, 0, hb(back)); flat(Fw, s - w / 2, s + w / 2, y, y + h, -d - 0.012, t); return w; }
 // a frame round s0..s1, y0..y1 of the bar width t standing d out of the wall

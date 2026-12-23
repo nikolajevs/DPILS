@@ -10,6 +10,7 @@ import { TERR, subTris, terrainH } from '../world/terrain.js';
 import { scene } from '../render/renderer.js';
 import { GB, polyA } from '../core/geometry.js';
 import { area2, hb, reversed, sh, triangulate } from '../core/util.js';
+import { glaze } from './glazing.js';
 
 /* ---- the square in front: paving, flower beds, candelabra, benches ---- */
 const sphereProf = r => { const p = []; for (let k = 0; k <= 8; k++) { const a = -Math.PI / 2 + k * Math.PI / 8; p.push([Math.abs(Math.cos(a)) * r, r + Math.sin(a) * r]); } return p; };
@@ -29,7 +30,7 @@ const KP = { L: 96.5, W: 35.2, H: 12.5, FAS: 10.2, PW: 1.4, N: 16, D: 0.85, ENT:
 const kpPier = k => KP.PW / 2 + k * (KP.L - KP.PW) / KP.N;   // centre lines of the piers along the front
 // a tile of the detail atlas on the plane d behind the wall F, between s0..s1 and y0..y1
 function lmPane(K, F, s0, s1, y0, y1, d, tile, lit) {
-  const t = LMT[tile], a = F.at;
+  const t = LMT[tile], a = F.at; glaze(F, s0, s1, y0, y1, d, t);
   K.det.q(a(s0, y0, d), a(s1, y0, d), a(s1, y1, d), a(s0, y1, d), [F.nx, 0, F.nz], [t.u1, t.v0, t.u0, t.v0, t.u0, t.v1, t.u1, t.v1], LMWHITE, lit ? 1 : 0);
 }
 function lmKP(K) {

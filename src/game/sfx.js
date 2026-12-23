@@ -5,6 +5,7 @@
      (www.kenney.nl, "Impact Sounds" and "RPG Audio", CC0). Chrome and Firefox decode OGG themselves; where a browser
      cannot (Safari) the buffer simply stays absent and the caller plays its own synthesis, as before the recordings.
    Every function returns false when its buffers have not come yet: mp.js then synthesises the sound itself. */
+import { glassTakes } from './glass-sound.mjs';
 const GUNS = ['ak', 'sg', 'sn', 'pi', 'mg'];   // the five recorded guns (sounds/README.md); the nine in the hands are voiced out of them (VOICE)
 const NAMES = [...GUNS.flatMap(g => [g + '-1', g + '-2', g + '-far']), 'hit-body-1', 'hit-body-2', 'hit-body-3', 'hit-body-4', 'hit-head', 'hit-wall-1', 'hit-wall-2', 'hit-wall-3', 'hit-ground', 'ricochet', 'crack-1', 'crack-2',
   // the cars (tools/car-sounds.py): the squeal and the gravel are loops written twice over, the rest one-shots
@@ -19,7 +20,12 @@ function loadSounds(ctx) {
   const grab = (name, ext) => fetch('sounds/' + name + '.' + ext).then(r => { if (!r.ok) throw new Error(name); return r.arrayBuffer(); }).then(b => ctx.decodeAudioData(b)).then(buf => { BUF.set(name, buf); PEAK.set(name, peakOf(buf)); }).catch(() => {});
   for (const n of NAMES) grab(n, 'mp3');
   for (const n of OGG) grab(n, 'ogg');
+  // the takes of breaking glass, one at a time between other work (10 ms at most each)
+  const todo = Object.entries(glassTakes).flatMap(([n, [k, make]]) => { GLASS_N.set(n.slice(6), k); return Array.from({ length: k }, (_, i) => [n + '-' + i, make]); });
+  const next = () => { const t = todo.shift(); if (!t) return; const d = t[1](ctx.sampleRate), b = ctx.createBuffer(1, d.length, ctx.sampleRate); b.copyToChannel(d, 0); BUF.set(t[0], b); setTimeout(next, 15); };
+  setTimeout(next, 50);
 }
+const GLASS_N = new Map();   // how many takes of each kind there are
 function peakOf(buf) {
   const d = buf.getChannelData(0), n = Math.min(d.length, Math.round(buf.sampleRate * 0.08)); let m = 0, at = 0;
   for (let i = 0; i < n; i++) { const a = Math.abs(d[i]); if (a > m) { m = a; at = i; } }
@@ -421,24 +427,11 @@ function noise(ctx) {
   if (!NOISE) { NOISE = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate); const d = NOISE.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
   return NOISE;
 }
-// glass: the crash of a pane — a bright hiss of the spray and a scatter of pings over half a second (big: a blast took
-// several); and the tinkle of a shard on the pavement. d: the distance (the delay of the sound), pan the side
-function glassBreak(ctx, out, vol = 1, d = 0, pan = 0, big = false) {
-  const dl = d / 340;
-  noisePlay(ctx, out, { type: 'highpass', freq: 3200, vol: vol * 0.32, dur: big ? 0.7 : 0.32, attack: 0.004, delay: dl, pan });
-  noisePlay(ctx, out, { type: 'bandpass', freq: 1800, q: 1.2, vol: vol * 0.18, dur: 0.12, attack: 0.003, delay: dl, pan });
-  for (let i = 0, n = big ? 16 : 9; i < n; i++) glassTink(ctx, out, vol * (0.25 + Math.random() * 0.3), d + Math.random() * (big ? 280 : 170), pan);
-}
-function glassTink(ctx, out, vol = 0.2, d = 0, pan = 0) {
-  const t = ctx.currentTime + d / 340, f0 = 3600 + Math.random() * 3800, g = ctx.createGain();
-  g.gain.setValueAtTime(Math.max(0.001, vol), t); g.gain.exponentialRampToValueAtTime(0.0006, t + 0.07 + Math.random() * 0.08);
-  let tail = g;
-  if (pan) { const p = ctx.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, pan)); g.connect(p); tail = p; }
-  tail.connect(out);
-  for (const [m, a] of [[1, 1], [2.43, 0.4], [3.9, 0.2]]) {
-    const o = ctx.createOscillator(), og = ctx.createGain(); o.type = 'sine'; o.frequency.value = f0 * m; og.gain.value = a;
-    o.connect(og); og.connect(g); o.start(t); o.stop(t + 0.2);
-  }
+// breaking glass (glass-sound.mjs renders the takes): kind 'crack' a bullet through a pane that holds, 'break' the pane comes
+// down, 'blast' several at once, 'tink' a piece on the ground, 'step' the glass under a boot
+function glassSound(ctx, out, kind, vol = 1, d = 0, pan = 0) {
+  const n = GLASS_N.get(kind);
+  return !!n && snd(ctx, out, 'glass-' + kind + '-' + Math.floor(Math.random() * n), { vol, pan, lp: lpFor(d), delay: d / 340, rate: 0.88 + Math.random() * 0.26 });
 }
 function noisePlay(ctx, out, o) {
   const s = ctx.createBufferSource(); s.buffer = noise(ctx); s.loop = true;
@@ -818,4 +811,4 @@ function sirenSound(ctx, out, vol = 1) {
     return { stop() { try { const n = ctx.currentTime; g.gain.cancelScheduledValues(n); g.gain.setTargetAtTime(0, n, 0.3); } catch (e) {} } };
   } catch (e) { return null; }
 }
-export { snd as playSound, soundBuf, waterSound, glassBreak, glassTink, arcCrackle, bellSound, boomSound, splashSound, burnSound, crackSound, domeDownSound, domeHitSound, domeHum, domeUpSound, droneBuzz, fireBed, fireSound, hitSound, loadSounds, nadeBounce, rungSound, setRoom, shellTink, shotSound, sirenSound, smokeHiss, steamHiss, stepSound, stormBed, stormZap, thunderSound };
+export { snd as playSound, soundBuf, waterSound, glassSound, arcCrackle, bellSound, boomSound, splashSound, burnSound, crackSound, domeDownSound, domeHitSound, domeHum, domeUpSound, droneBuzz, fireBed, fireSound, hitSound, loadSounds, nadeBounce, rungSound, setRoom, shellTink, shotSound, sirenSound, smokeHiss, steamHiss, stepSound, stormBed, stormZap, thunderSound };

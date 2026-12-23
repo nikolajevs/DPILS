@@ -9,6 +9,7 @@ import { reduceMotion } from '../core/env.js';
 import { fbm } from './muzzle.js';
 import { prop, onProps } from './props.js';
 import { markPool } from './marks.js';
+import { glassThrough } from './glass.js';
 import { makePhysics } from '../../server/physics.mjs';
 import { lazyFences } from '../world/fence-index.js';
 import { GL, NADE_STEP, NAPALM as NPM, SMOKE as SMK, fireHeat, fireUnder, smokeCore, smokeDepth } from '../../server/combat.mjs';
@@ -838,7 +839,7 @@ function tickNades(dt) {
     // goes at 4 s anyway); each touch clinks (mp.js) and a plunge splashes
     n.acc += dt;
     for (let s = 0; n.acc >= NADE_STEP && s < 150 && !n.hit; s++) {
-      n.prev = n.p; stepNade(n, NADE_STEP); n.acc -= NADE_STEP;
+      n.prev = n.p; stepNade(n, NADE_STEP); n.acc -= NADE_STEP; glassThrough(n.prev, n.p);   // through a window: the pane goes (glass.js)
       if (n.impact && n.touch) { n.hit = true; n.prev = n.p; n.acc = 0; break; }   // the round struck: it waits there for the server's blast (or dud)
       const b = n.bounce; if (!b) continue;
       if (bounceCb) bounceCb(n.p, b);
