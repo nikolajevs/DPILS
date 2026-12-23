@@ -12,7 +12,7 @@
       water floats with the water at its sills, fills, sinks no faster than a sinking car does and comes to rest on
       the bed; its engine is dead once the water is over the intake; a car lying under the water may be replaced by a
       new one beside its owner, a dry one may not. */
-import { CAR_SPEC, DSC, WATER_CAR, applyImpulse, bodyBox, carImpulse, carVel, driveStep, bodyRay, carsOverlapY, pushOut, seatOf, inBody, exitSpots, groundPose, settleParkedCar, standUp, toWorld, tripV, waterStep, wheelSpots, wheelStroke } from '../server/vehicles.mjs';
+import { toLocal, CAR_KINDS, CAR_SPEC, DSC, WATER_CAR, applyImpulse, bodyBox, carImpulse, carVel, driveStep, bodyRay, carsOverlapY, pushOut, seatOf, inBody, exitSpots, groundPose, settleParkedCar, standUp, toWorld, tripV, waterStep, wheelSpots, wheelStroke } from '../server/vehicles.mjs';
 import { bedDepth, shoreDist, shoreGrid } from '../src/world/water-depth.mjs';
 import { W_CAR } from '../server/combat.mjs';
 import { createGame } from '../server/game.mjs';
@@ -523,7 +523,7 @@ const seat = (g, c) => { c.handle = g.attach(c); return c; };
   msg(A, { t: 'park', x: 0, y: 0, z: 10, yaw: 0 });
   ok(car0.x === 14, 'a car that stands near is not moved again');
   msg(B, { t: 'enter' });
-  ok(!b.drive && !car0.driver, 'only the owner drives his car');
+  ok(!b.drive && !car0.driver, 'another player does not get in from 20 m away');
   msg(A, { t: 'enter' });
   ok(!a.drive, 'not from 14 m away');
   for (let x = 4; x <= 12; x += 4) { clock += 500; msg(A, { t: 'state', x, y: 1.7, z: 0, yaw: 0, pitch: 0 }); }
@@ -617,6 +617,52 @@ const seat = (g, c) => { c.handle = g.attach(c); return c; };
   const D = seat(g, conn()); msg(D, { t: 'join', name: 'Поздний', x: 0, z: 20, yaw: 0 });
   const late = D.last('hello').cars.find(c => c[0] === b.id);
   ok(late && late[9] === 0.12 && late[10].length === 1, 'a page that comes later gets the damage with the car', JSON.stringify(late));
+  g.stop();
+}
+
+// the seats: as many people as the car has places, everybody in anybody's car
+for (const kind of CAR_KINDS) {
+  const S = CAR_SPEC[kind], c = { kind, x: 3, y: 1, z: -7, yaw: 0.7, pitch: 0, roll: 0 }, all = [0, 1, 2, 3, 4].map(i => seatOf(c, i));
+  ok(S.pass.length === 4 && all.every(([x, y, z]) => { const [lx, lz] = toLocal(c, x, z); return lx > S.x0 + 0.8 && lx < 0.2 && Math.abs(lz) < S.hw - 0.2 && y - c.y > S.belt && y - c.y < S.h - 0.2; })
+    && all.every((a, i) => all.every((b, k) => i === k || Math.hypot(a[0] - b[0], a[2] - b[2]) > 0.3)), kind + ': five seats apart from each other, the eyes in the windows under the roof');
+  ok(exitSpots(c, 1)[0].every((v, i) => Math.abs(v - toWorld(c, S.pass[0][0], S.hw + 0.65)[i]) < 1e-9) && exitSpots(c, 2)[0].every((v, i) => Math.abs(v - toWorld(c, S.pass[1][0], -S.hw - 0.65)[i]) < 1e-9), kind + ': each passenger gets out at his own side');
+}
+{
+  let clock = 5e6;
+  const g = createGame({ world: flatWorld(), area: { cx: 0, cz: 0 }, now: () => clock, name: 'seats' });
+  const names = ['Хозяин', 'Друг', 'Чужой', 'Третий', 'Четвёртый', 'Лишний'], C = names.map(() => seat(g, conn()));
+  C.forEach((c, i) => { msg(c, { t: 'join', name: names[i], car: i ? undefined : 'car_e39', x: 0, z: i, yaw: 0 }); msg(c, { t: 'state', x: 0, y: 1.7, z: i - 2, yaw: 0, pitch: 0 }); });
+  const P = C.map(c => c.handle.player), [own, friend] = P;
+  msg(C[0], { t: 'park', x: 2, y: 0, z: 0, yaw: 0 });
+  const car = g.cars.get(own.id), drive = (c, z, v) => { clock += 200; msg(c, { t: 'state', x: 0, y: 1.1, z: 0, yaw: 0, pitch: 0, h: 1.1, c: [2, 0, z, 0, 0, 0, v, 0] }); };
+  msg(C[1], { t: 'enter', id: own.id, s: 0 });
+  ok(friend.drive === car && car.driver === friend.id, 'the wheel of a car is open to everybody, not only its owner');
+  C.slice(2).forEach(c => msg(c, { t: 'enter', id: own.id, s: 0 })); msg(C[0], { t: 'enter' });
+  const inside = P.filter(p => p.drive === car || p.ride === car);
+  ok(inside.length === 5 && new Set([car.driver, ...car.riders]).size === 5 && !own.ride && !own.drive, 'five get in, each to a seat of his own; the sixth finds no place, though the car is his', JSON.stringify([car.driver, car.riders]));
+  ok(JSON.stringify(C[5].last('riders')) === JSON.stringify({ t: 'riders', id: own.id, r: car.riders }), 'everybody is told who sits where');
+  drive(C[1], -10, 20);
+  const at = (p, i) => { const s = seatOf(car, i); return Math.hypot(p.x - s[0], p.y - s[1], p.z - s[2]) < 0.01; };
+  ok(car.z === -10 && car.riders.every((id, k) => at(P.find(p => p.id === id), k + 1)), 'the passengers go with the car');
+  clock += 50; msg(C[2], { t: 'state', x: 40, y: 1.7, z: 40, yaw: 1, pitch: 0, h: 1.1 });
+  ok(at(P[2], car.riders.indexOf(P[2].id) + 1) && P[2].yaw === 1, 'a passenger looks where he wants, but sits where his seat is, whatever place his page tells');
+  const nades = P[2].nades; msg(C[2], { t: 'shoot', w: 0, rays: [[0, 0, -1]] }); msg(C[2], { t: 'throw', dx: 0, dy: 0, dz: -1 });
+  ok(!C[5].all('shot').length && P[2].nades === nades, 'no gun and no grenade in a car');
+  msg(C[1], { t: 'seat', s: 3 }); ok(friend.drive === car, 'the driver does not leave the wheel at 72 km/h');
+  const [px, , pz] = seatOf(car, car.riders.indexOf(P[2].id) + 1); clock += 100;
+  msg(C[2], { t: 'exit', x: px + 1.5, y: 1.7, z: pz + 6 });
+  ok(!P[2].ride && P[2].z === pz + 6 && !car.riders.includes(P[2].id) && car.v === 20 && car.driver === friend.id, 'a passenger jumps out on the move, the car goes on');
+  drive(C[1], -12, 0); Object.assign(P[2], { x: 60, z: 60 });
+  msg(C[0], { t: 'state', x: 0, y: 1.7, z: -8, yaw: 0, pitch: 0 }); clock += 3000; msg(C[0], { t: 'state', x: 0, y: 1.7, z: -11, yaw: 0, pitch: 0 }); msg(C[0], { t: 'enter', id: own.id });
+  ok(own.ride === car, 'the owner takes the place that has come free');
+  const was = car.riders.indexOf(own.id); friend.hp = 1; msg(C[1], { t: 'exit', x: 0.5, y: 1.7, z: -12 }); msg(C[0], { t: 'seat', s: 0 });
+  ok(own.drive === car && !own.ride && car.driver === own.id && !car.riders[was] && C[5].last('car').c[8] === own.id, 'the driver out, a passenger moves over to the wheel');
+  msg(C[0], { t: 'seat', s: 1 + was }); msg(C[0], { t: 'park', x: 3, y: 0, z: -8, yaw: 0 });
+  ok(own.ride === car && !car.driver && car.x === 2, 'and back again; a car with somebody in it is not brought anew');
+  C[0].handle.close();
+  ok(g.cars.has(own.id) && car.riders.filter(Boolean).length === 3, 'the owner leaves the fight: the car stays with those who sit in it');
+  P.forEach((p, i) => { if (p.ride) msg(C[i], { t: 'exit', x: 0.4, y: 1.7, z: -12 }); });
+  ok(!g.cars.size && C[1].last('carGone')?.id === own.id, 'and goes when the last of them is out');
   g.stop();
 }
 

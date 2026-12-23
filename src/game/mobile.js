@@ -43,6 +43,7 @@ if (COARSE) {
     mic: svg('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>'),
     use: svg('<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="2.2"/><path d="M3.8 10.5h6M14.2 10.5h6M12 14.2v6.2"/>'),   // the steering wheel: in and out of the car
   };
+  ICON.seat = svg('<path d="M7 4.5v8h7l2.5 7M7 12.5v7"/><path d="M13 5.5h7M17.5 3l2.5 2.5L17.5 8"/>');   // a seat and the way to the next one
   ICON.dsc = '<span class="t-word">DSC</span>';
   const nmHint = document.querySelector('.nm-hint'); if (nmHint) nmHint.textContent = 'касание — выбор';
   const layer = document.createElement('div'); layer.id = 'touch';
@@ -60,7 +61,7 @@ if (COARSE) {
   layer.append(mk('lfire', 'Огонь (левая рука)', 't-lfire'),
     mk('crouch', 'Присесть', 't-crouch'), mk('reload', 'Перезарядка', 't-reload'), mk('aim', 'Прицел', 't-aim'), mk('jump', 'Прыжок', 't-jump'),
     mk('med', 'Аптечка', 't-med'), mk('nade', 'Граната', 't-nade'), mk('fire', 'Огонь', 't-fire'),
-    mk('use', 'Машина: сесть / выйти', 't-use'), mk('dsc', 'DSC: выключить — режим дрифта', 't-dsc'));   // shown by the own car and at its wheel (body.carnear, body.driving: src/game/vehicles.js)
+    mk('use', 'Машина: сесть / выйти', 't-use'), mk('dsc', 'DSC: выключить — режим дрифта', 't-dsc'), mk('seat', 'Пересесть на свободное место', 't-seat'));   // shown by a car and in it (body.carnear, body.driving, a passenger body.riding: src/game/vehicles.js)
   // the counts on the grenade and the med kit (the chips of the HUD stay hidden on a touch screen)
   const cnt = b => { const c = document.createElement('b'); c.className = 't-cnt'; b.append(c); return c; };
   const nadeBtn = layer.querySelector('.t-nade'), medBtn = layer.querySelector('.t-med'), nadeCnt = cnt(nadeBtn), medCnt = cnt(medBtn);
@@ -89,6 +90,7 @@ if (COARSE) {
     menu: () => menu(true),
     use: () => tapKey(SET.keys.use),
     dsc: () => tapKey(SET.keys.dsc),
+    seat: () => tapKey(SET.keys.carSeat),
   };
   const DRAG = new Set(['fire', 'aim']);   // held and dragged, they turn the view (the right thumb never leaves the gun)
   const held = new Set(), on = new Set();
