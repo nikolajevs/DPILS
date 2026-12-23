@@ -2479,7 +2479,9 @@ body:not(.mp) .car-speed-fx, body.dead .car-speed-fx { display: none; }
 /* at the wheel the hands are off the gun: its panel, the grenades, the crosshair and the walking key hints give way to the speedometer (in the gun's place) and the car tip */
 body.driving .mp-gun, body.driving .mp-items, body.driving #cross, body.driving #mpHints, body.carnear #mpHints { display: none !important; }
 .car-hud[hidden], .car-tip[hidden], body:not(.mp) .car-hud, body:not(.mp) .car-tip, body.dead .car-hud, body.dead .car-tip { display: none; }
-@media (pointer: coarse) { .car-hud { bottom: auto; top: calc(60px + env(safe-area-inset-top, 0px)); right: calc(var(--hud-r, 12px) + var(--mm) + 18px); } .car-tip { bottom: auto; top: calc(118px + env(safe-area-inset-top, 0px)); } }   /* left of the map, under the score */
+/* the thumbs' layout: the speedometer in the corner of the fire button (hidden at the wheel), the top is the map's and the events' */
+@media (pointer: coarse) { .car-tip { bottom: calc(var(--hud-b, 16px) + 142px); } }
+@media (pointer: coarse) and (orientation: portrait) { .car-hud { min-width: 180px; } .car-tip { bottom: calc(var(--hud-b, 16px) + 300px); } }
 /* The leaderboard in the glass of the HUD. */
 #mpLeaders .panel {
   --ink: #fff; --muted: rgba(255, 255, 255, .55); --line: var(--glass-line); --panel-solid: #12171e; --panel: rgba(255, 255, 255, .06);
