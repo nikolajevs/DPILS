@@ -16,13 +16,20 @@
      2b      NieR:Automata 2B    cec89dce88cf4b3082c73c07ab5613e7  Negin/LeoZack   -> 2B.glb
      mask    Military tactical suit (LowPolyGameReady) ef698ce36b1545a78ce592dd3db4c7ed 1799danly  -> Mask.glb (bot)
      bw      German Bundeswehr soldier - rigged        3d7944fea17b494abf220cc11ddabfd1 42manako   -> Bundeswehr.glb (bot)
+   and, on skeletons of other makes, put on the standard one by tools/char-rig.mjs:
+     stalker    Stalker (Mercenary)                    4d1c5aa051aa4914b973596e576577af  KpecT18      -> Stalker.glb
+     gunslinger Gunnar the Gunslinger (rigged, motions) 1bb1864f3e414215850e3b37d3c65db2 tegnemaskin  -> Gunslinger.glb
+     ninja      Tsukuyomi Ninja                        aef866a40515448698e91c0865d97b62  tnnv         -> Ninja.glb
+     striker    Jumpsuit Low Poly Game Ready (Striker14) da288adbddf949aa85962968732f0999 DanlyVostok -> Striker.glb
+     fox        Asher                                  17679fa31a184a6699d3c19a3e93ae24  AKM          -> Fox.glb
    Sources: node tools/sf-dl.mjs <uid> <SB>/<name>.glb   (swat comes as a gltf zip: unpack to <SB>/swat/)
    Clips (fauze, CC-BY): rifle-idle d9ed346ee92c4606baca727b0ad6ed7b, pistol-walk 94486ec326714092aec96746e3315c3c,
-     pistol-run c2985913ff7a4988b34374af1ee13d28, jumping 9d8127cec9f04c3db3287cab301b4529,
+     synth-fwd 6826f3a868fc4071aac3de237bb3f577 (the run; char-clips puts it in again), walk-back-a 244e1a6443bd43019243e13713ebbf58
+     (its skeleton has whole hands: the reference of char-rig), jumping 9d8127cec9f04c3db3287cab301b4529,
      death-falling 61732876c5ad4d548c433252be7f2d25  ->  <SB>/clips/<name>.glb
 
    Run: npm i --no-save @gltf-transform/core@4 @gltf-transform/extensions@4 @gltf-transform/functions@4 sharp meshoptimizer
-        node tools/character.mjs <swat|spartan|alien|2b|mask|bw|all>
+        node tools/character.mjs <swat|spartan|alien|2b|mask|bw|stalker|gunslinger|ninja|striker|fox|all>
         SB=<dir> OUT=<path> COMPRESS=0 node tools/character.mjs <name>   (overrides) */
 import { NodeIO, Node } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
@@ -31,11 +38,12 @@ import { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer
 import * as THREE from 'three';
 import sharp from 'sharp';
 import { fileURLToPath } from 'node:url';
+import { RIGS, bindOfRef, curlFingers, standardRig } from './char-rig.mjs';
 
 const SB = process.env.SB || 'C:/Users/igors/AppData/Local/Temp/chatbox-sandbox/edf6b850-2043-474a-ba0e-70b619aa0027/';
 const COMPRESS = process.env.COMPRESS !== '0';
 const TARGET_TRIS = 40000;
-const CLIPS = { Idle: SB + 'clips/rifle-idle.glb', Walk: SB + 'clips/pistol-walk.glb', Run: SB + 'clips/pistol-run.glb', Jump: SB + 'clips/jumping.glb', Death: SB + 'clips/death-falling.glb' };
+const CLIPS = { Idle: SB + 'clips/rifle-idle.glb', Walk: SB + 'clips/pistol-walk.glb', Run: SB + 'clips/synth-fwd.glb', Jump: SB + 'clips/jumping.glb', Death: SB + 'clips/death-falling.glb' };
 
 // the standard bone names of avatar.js (MODEL.arms / hand / head)
 const STD = ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head', 'HeadTop_End',
@@ -74,12 +82,23 @@ const CHARS = {
   // they are moved onto the cap: centred over it and their top a tenth of the cap's height above its top
   // the second bot: a Bundeswehr soldier in flecktarn with a helmet and a backpack (7.6 k triangles, a Mixamo rig)
   bw: { body: SB + 'cand/3d7944fe.glb', out: 'Bundeswehr.glb', map: MIXAMO, killMats: [], killStatic: true },
+  // the later characters: bodies on other skeletons, put on the standard one first (rig: tools/char-rig.mjs)
+  stalker: { body: SB + 'cand/4d1c5aa0.glb', out: 'Stalker.glb', rig: 'rigify', height: 1.8 },
+  gunslinger: { body: SB + 'cand/1bb1864f.glb', out: 'Gunslinger.glb', rig: 'cc', height: 1.92, tris: 52000, cut: ['cowboy-texset-05'], under: { 'cowboy-texset-05': 1.79 }, rough: { 'cowboy-texset-04': 0.72 } },
+  ninja: { body: SB + 'cand/aef866a4.glb', out: 'Ninja.glb', rig: 'unreal', height: 1.8, kill: ['M_NinjaSwords'], cut: ['Eyelashes.002'] },
+  // the export of the striker gave every part a scale of its own (the head over the collar, the gloves at the knees); the
+  // places come from the weights: where a part is held half by one bone and half by the next, there is their joint (the
+  // gloves fit to 3–5 mm, the suit to 2 cm); the head by the cap over it and the collar
+  striker: { body: SB + 'cand/da288adb.glb', out: 'Striker.glb', rig: 'mixamo', height: 1.86, fit: { bones: [0.004116, 0.006635, 0.006635], parts: {
+    material: [[0.004116, 0.006635, 0.006635], [0, 0, 0]], Jumpsuit: [[0.00405, 0.0053, 0.0053], [0, 0.015, 0]], gloves: [[0.004124, 0.011, 0.011], [0, 0.081, 0.002]],
+    Boots: [[0.00405, 0.0064, 0.0064], [0, -0.021, 0.017]], Head: [[0.00405, 0.005, 0.005], [0.0413, 0.035, -0.018]], Glass: [[0.00405, 0.005, 0.005], [0.0413, 0.035, -0.018]] } } },
+  fox: { body: SB + 'cand/17679fa3.glb', out: 'Fox.glb', rig: 'asher', height: 1.95, drop: ['thermal_sword'], white: 0.8 },
   mask: { body: SB + 'cand/ef698ce3.glb', out: 'Mask.glb', map: MIXAMO, killMats: [], killStatic: false, seat: [{ mat: 'HeadphonesT', on: 'GreenCap' }] },
 };
 
 await Promise.all([MeshoptDecoder.ready, MeshoptEncoder.ready, MeshoptSimplifier.ready]);
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder, 'meshopt.encoder': MeshoptEncoder });
-const clean = s => s.replace(/^mixamorig:/, '').replace(/_\d+$/, '');
+const clean = s => s.replace(/^mixamorig\d*:/, '').replace(/_\d+$/, '');
 const qFromM = m => { const q = new THREE.Quaternion(); new THREE.Matrix4().fromArray(m).decompose(new THREE.Vector3(), q, new THREE.Vector3()); return q; };
 const qArr = q => [q.x, q.y, q.z, q.w];
 const parentNode = n => n.listParents().find(p => p instanceof Node);
@@ -115,11 +134,27 @@ function restHeight(d) {
 async function build(name) {
   const cfg = CHARS[name];
   const OUT = process.env.OUT || fileURLToPath(new URL('../models/' + cfg.out, import.meta.url));
-  const renamed = n => cfg.map[clean(n)] || clean(n);
   const doc = await io.read(cfg.body), root = doc.getRoot();
+  if (cfg.rig) {
+    // the clips' own skeleton has a thumb and an index only; the other fingers as in the skeleton of a clip with whole hands
+    const std = n => MIXAMO[clean(n)], ref = bindOfRef(await io.read(CLIPS.Idle), std), hands = bindOfRef(await io.read(SB + 'clips/walk-back-a.glb'), std);
+    standardRig(doc, { map: cfg.rig === 'mixamo' ? MIXAMO : RIGS[cfg.rig], kill: cfg.kill, drop: cfg.drop, fit: cfg.fit, under: cfg.under, height: cfg.height }, ref, hands, clean);
+    for (const m of root.listMaterials()) if (m.getAlphaMode() === 'BLEND') m.setAlphaMode((cfg.cut || []).includes(m.getName()) ? 'MASK' : 'BLEND').setAlphaCutoff(0.3);   // hair and lashes: cut out, not glass
+    for (const m of root.listMaterials()) {
+      m.setExtension('KHR_materials_specular', null);   // a standard material: the game's shaders of the figures, not a physical one of its own
+      const c = m.getBaseColorFactor(), floor = (cfg.rough || {})[m.getName()], mr = m.getMetallicRoughnessTexture();
+      if (cfg.white) m.setBaseColorFactor([...c.slice(0, 3).map(x => Math.min(x, cfg.white)), c[3]]);   // pure white fur burns out in the sun: snow is about this bright
+      if (floor && mr) {   // cloth baked as smooth as plastic: no smoother than floor
+        const { data, info } = await sharp(mr.getImage()).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+        for (let i = 1; i < data.length; i += 3) data[i] = Math.max(data[i], floor * 255);
+        mr.setImage(await sharp(data, { raw: info }).png().toBuffer()).setMimeType('image/png');
+      }
+    }
+  }
+  const renamed = n => (cfg.map && cfg.map[clean(n)]) || clean(n);
   const skin = root.listSkins()[0], joints = skin.listJoints();
   // ---- strip display gear ----
-  const KILL_MATS = new Set(cfg.killMats);
+  const KILL_MATS = new Set(cfg.killMats || []);
   const disposed = new Set();
   const disposeTree = n => { if (disposed.has(n)) return; disposed.add(n); for (const c of [...n.listChildren()]) disposeTree(c); const m = n.getMesh(); n.dispose(); if (m && !disposed.has(m)) { disposed.add(m); m.dispose(); } };
   for (const n of [...root.listNodes()]) {
@@ -233,14 +268,20 @@ async function build(name) {
   await retargetClip(CLIPS.Jump, 'Jump', { stripRoot: true });
   await retargetClip(CLIPS.Death, 'Death');
   await retargetClip(CLIPS.Idle, 'Carry', { armsAbsolute: true });
+  if (cfg.rig) curlFingers(doc);
 
   // ---- decimate + compress ----
   if (COMPRESS) {
     let tris = 0; for (const m of root.listMeshes()) for (const p of m.listPrimitives()) tris += (p.getIndices()?.getCount() || 0) / 3;
-    const ratio = Math.min(1, TARGET_TRIS / tris);
+    const cut = m => cfg.rig && (cfg.cut || []).includes(m.getName());   // the cards of hair stay whole: thinned out, a beard comes in tufts
+    let kept = 0; for (const m of root.listMeshes()) for (const p of m.listPrimitives()) if (cut(p.getMaterial())) kept += p.getIndices().getCount() / 3;
+    const ratio = Math.min(1, ((cfg.tris || TARGET_TRIS) - kept) / (tris - kept));
     if (ratio < 1) for (const m of root.listMeshes()) for (const p of m.listPrimitives()) {
       const pos = p.getAttribute('POSITION').getArray(), idx = p.getIndices().getArray();
-      const [dst, err] = MeshoptSimplifier.simplify(idx, pos, 3, Math.max(3, Math.floor(idx.length * ratio / 3) * 3), 0.02);
+      if (cut(p.getMaterial())) continue;
+      const n = Math.max(3, Math.floor(idx.length * ratio / 3) * 3), uv = p.getAttribute('TEXCOORD_0');
+      // with the picture coordinates among what must stay put, the simplifier does not drag a triangle over a seam (specks of the neighbour's colour)
+      const [dst, err] = cfg.rig ? MeshoptSimplifier.simplifyWithAttributes(idx, pos, 3, uv.getArray(), 2, [0.5, 0.5], null, n, 0.02) : MeshoptSimplifier.simplify(idx, pos, 3, n, 0.02);
       if (err < 1) { p.getIndices().setArray(dst); }
     }
     for (const t of root.listTextures()) { const img = t.getImage(); if (!img) continue;

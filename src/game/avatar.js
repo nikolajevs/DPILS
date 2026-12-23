@@ -47,6 +47,12 @@ const CHARS = {
   spartan: { file: 'models/Spartan.glb', name: 'Спартанец MKV', height: 2.0, turn: Math.PI },
   alien: { file: 'models/Alien.glb', name: 'Пришелец', height: 1.9, turn: Math.PI },
   '2b': { file: 'models/2B.glb', name: '2B — NieR', height: 1.68, turn: Math.PI },
+  // late: the file is asked for only when somebody wears the figure (wantChar), not with the city
+  stalker: { file: 'models/Stalker.glb', name: 'Сталкер', height: 1.8, turn: Math.PI, late: true },
+  gunslinger: { file: 'models/Gunslinger.glb', name: 'Стрелок', height: 1.92, turn: Math.PI, late: true },
+  ninja: { file: 'models/Ninja.glb', name: 'Ниндзя', height: 1.8, turn: Math.PI, late: true },
+  striker: { file: 'models/Striker.glb', name: 'Страйкер', height: 1.86, turn: Math.PI, late: true },
+  fox: { file: 'models/Fox.glb', name: 'Лис-наёмник', height: 1.95, turn: Math.PI, late: true },
   // the bots only: not in the game panel nor in the lobby (CHAR_KEYS), the server puts them on its bots (server/game.mjs)
   bw: { file: 'models/Bundeswehr.glb', name: 'Солдат бундесвера', height: 1.8, turn: Math.PI, bot: true },
   mask: { file: 'models/Mask.glb', name: 'Боец в маске', height: 1.78, turn: Math.PI, bot: true },
@@ -58,19 +64,18 @@ const assets = {};
 // each character on its own: its asset, or null if its file did not come (loadChar)
 const charWait = {};
 for (const key of ALL_CHARS) { let res; charWait[key] = { p: new Promise(r => { res = r; }), res }; }
-let gunsP = null;
+let gunsP = null, loaderP = null; const asked = {};   // asked: the characters whose files are on their way (loadChar1)
 /* The files of the players are many megabytes (the four characters 8.6 MB, the guns 2.9, the AK of viewmodel.js 3.9)
    and come while the city is built. The lobby needs only the chosen character and the AK in its hands, so these are
    asked for first; the other characters and the guns only once both have come (or 12 s later at most). Asked for all at
    once, they shared the line and the chosen figure came with the last of them, after all ~17 MB.
    first: the key of the chosen character (the one kept in the browser, src/game/mp.js), the soldier by default. */
 function loadAvatar(first) {
-  if (!gunsP) gunsP = import('three/addons/libs/meshopt_decoder.module.js').then(({ MeshoptDecoder }) => {
-    const L = modelTextures(new GLTFLoader()); L.setMeshoptDecoder(MeshoptDecoder);   // the character files are packed with EXT_meshopt_compression
+  if (!gunsP) gunsP = loader().then(L => {
     const k0 = parseChar(first) || 'soldier';
     const head = Promise.all([loadChar1(L, k0), loadAK()]);
     const rest = Promise.race([head, new Promise(r => setTimeout(r, 12000))]);
-    const chars = rest.then(() => Promise.all(ALL_CHARS.filter(k => k !== k0).map(k => loadChar1(L, k))));
+    const chars = rest.then(() => Promise.all(ALL_CHARS.filter(k => k !== k0 && !CHARS[k].late).map(k => loadChar1(L, k))));
     // the guns come with the characters; without them the simple rifle is drawn
     const guns = rest.then(() => Promise.all([...new Set(MODEL.guns.filter(Boolean))].map(f => new Promise(r => L.load(f, x => r([f, x.scene]), undefined, () => r([f, null])))))).then(list => {
       const by = Object.fromEntries(list); return MODEL.guns.map((f, i) => { const g = (f && by[f]) || null; return level(g && joinParts(g, ownSight(i, g)), MODEL.gunAxes[i]); });
@@ -80,9 +85,12 @@ function loadAvatar(first) {
   gunsP.catch(() => { for (const k of ALL_CHARS) charWait[k].res(null); });   // no decoder: no character will come
   return gunsP;
 }
+const loader = () => loaderP || (loaderP = import('three/addons/libs/meshopt_decoder.module.js').then(({ MeshoptDecoder }) => {
+  const L = modelTextures(new GLTFLoader()); L.setMeshoptDecoder(MeshoptDecoder); return L;   // the character files are packed with EXT_meshopt_compression
+}));
 // one character's file: its asset ready for makeAvatar, null if it did not come
 function loadChar1(L, key) {
-  return new Promise(res => {
+  return asked[key] || (asked[key] = new Promise(res => {
     L.load(CHARS[key].file, g => {
       joinParts(oneSkeleton(g.scene));
       const clips = Object.fromEntries(g.animations.map(c => [c.name, c])), probe = clone(g.scene), mixer = new THREE.AnimationMixer(probe);
@@ -102,13 +110,14 @@ function loadChar1(L, key) {
       assets[key] = { scene: g.scene, clips, bank: clipBank(g.scene, clips, MODEL.arms), arms: clipPose(clips[MODEL.clips.hold], MODEL.arms, 0.001), scale, floor: -box.min.y * scale, headStand: head ? (head.getWorldPosition(new THREE.Vector3()).y - box.min.y) * scale : 0, jumpLift };
       res(assets[key]);
     }, undefined, () => res(null));
-  }).then(a => { charWait[key].res(a); return a; });
+  }).then(a => { charWait[key].res(a); return a; }));
 }
 // the asset of one character as soon as its own file has come (null if it did not): the lobby shows the chosen figure
 // without waiting for the others and the guns. Asks for the files if nobody has yet, this character first.
 function loadChar(key) {
   const k = parseChar(key) || 'soldier';
   loadAvatar(k);
+  if (CHARS[k].late) loader().then(L => loadChar1(L, k), () => {});
   return charWait[k].p;
 }
 /* The far models (far-models.js) of the figures, the guns and the sights, made once their files have come (mp.js

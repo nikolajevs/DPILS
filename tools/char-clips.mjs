@@ -41,7 +41,7 @@
    clips land together, and at the rate the speed of the player asks for, so they do not slide.
 
    Run: npm i --no-save @gltf-transform/core@4 @gltf-transform/extensions@4 @gltf-transform/functions@4 meshoptimizer three@0.187.0
-        node tools/char-clips.mjs <clips dir> [Soldier Spartan Alien 2B Mask Bundeswehr]
+        node tools/char-clips.mjs <clips dir> [Soldier Spartan Alien 2B Mask Bundeswehr Stalker Gunslinger Ninja Striker Fox]
         MODELS=<dir> overrides the folder of the models (they are rewritten in place). */
 import { NodeIO, Node } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
@@ -85,6 +85,10 @@ for (const side of ['Left', 'Right']) { const s = side === 'Left' ? 'l' : 'r';
     for (let i = 1; i <= 4; i++) MIXAMO[`${side}Hand${f}${i}`] = i < 4 ? `${fn}_0${i}_${s}` : `${fn}_end_${s}`; } }
 const twin = n => n.startsWith('Left') ? 'Right' + n.slice(4) : n.startsWith('Right') ? 'Left' + n.slice(5) : n;
 const FEET = ['foot_l', 'foot_r', 'ball_l', 'ball_r'];
+// the bodies put on the standard skeleton (a node "Rig", tools/char-rig.mjs): their limbs have the axes of the Mixamo
+// T-pose, so they take the turn of the source's limb in the world as it is — a body bound in an A-pose or with its feet
+// wide apart stands as the source does. The trunk, the head and the feet keep to their own bind pose, as everywhere
+const ABSOLUTE = /^(UpperArm[LR]|LowerArm[LR]|Fist[LR]|(thumb|index|middle|ring|pinky)_0\d_[lr]|thigh_[lr]|calf_[lr])$/;
 
 await Promise.all([MeshoptDecoder.ready, MeshoptEncoder.ready]);
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder, 'meshopt.encoder': MeshoptEncoder });
@@ -151,7 +155,8 @@ async function retarget(doc, T, cfg) {
   const tHipsRest = V().fromArray(tHips.getWorldMatrix().slice(12, 15));
   // the joints of the source each with its target bone; the target's bones under the hips in order (parents first)
   const pairs = []; for (const j of S.joints) { const std = MIXAMO[clean(j.getName())], t = std && byName.get(std); if (t && tBind.has(t)) pairs.push({ j, t }); }
-  const tOf = new Map(pairs.map(p => [p.t, p])), order = []; (function rec(n) { order.push(n); for (const c of n.listChildren()) rec(c); })(tHips);
+  const T0 = byName.has('Rig') ? await source('rifle-idle') : null;   // the T-pose whose axes a standard skeleton has
+  const order = []; (function rec(n) { order.push(n); for (const c of n.listChildren()) rec(c); })(tHips);
   const scale = T.leg / S.leg, frames = Math.max(2, Math.round(S.dur * FPS) + 1), times = Array.from({ length: frames }, (_, i) => i * S.dur / (frames - 1));
   const sHips = S.find('Hips'), sHipsW = [], sLow = [];
   for (const t of times) { S.P.play(S.anim, t); sHipsW.push(S.P.obj.get(sHips).getWorldPosition(V())); sLow.push(lowest(S.P, S.find)); }
@@ -167,7 +172,7 @@ async function retarget(doc, T, cfg) {
       const src = cfg.mirror ? S.byClean.get(twin(clean(j.getName()))) || j : j;
       S.P.obj.get(src).getWorldQuaternion(WQ); D.copy(WQ).multiply(S.bind.get(src).clone().invert());
       if (cfg.mirror) { D.y = -D.y; D.z = -D.z; }
-      desired.set(t, D.clone().multiply(tBind.get(t)));
+      desired.set(t, D.clone().multiply(T0 && ABSOLUTE.test(t.getName()) && T0.find(t.getName()) ? T0.bind.get(T0.find(t.getName())) : tBind.get(t)));
     }
     // the local turns down the target's own hierarchy: a bone the source does not move keeps its node turn
     W.clear();
