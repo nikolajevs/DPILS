@@ -305,7 +305,7 @@ const mat = worldSpace(new THREE.MeshStandardMaterial({ color: 0x9fbab6, roughne
   mat.customProgramCacheKey = () => 'shard';
 }
 const mesh = new THREE.InstancedMesh(geo, mat, MAX);
-mesh.count = 0; mesh.frustumCulled = false; mesh.userData.noProbe = true; scene.add(mesh);
+mesh.count = 0; mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.userData.noProbe = true; scene.add(mesh);
 for (const a of [mesh.instanceMatrix, ...COR]) a.setUsage(THREE.DynamicDrawUsage);
 const slots = new Array(MAX).fill(null), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), ONE = new THREE.Vector3(), Pv = new THREE.Vector3(), AX = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), RX = new THREE.Vector3(1, 0, 0);
 let turn = 0, sweep = 0, moving = 0;
@@ -392,7 +392,9 @@ function clearGlass() {
   for (const st of states) { st.id = 0; delete st.p.host.brk[st.p.i]; } states.clear(); mendPanes();
 }
 function glassSamples() {   // for the warm-up of the shaders (mp.js loadModels)
-  const m = new THREE.InstancedMesh(geo, mat, 1); m.setMatrixAt(0, M.makeScale(0, 0, 0)); return [m];
+  const m = new THREE.InstancedMesh(geo, mat, 1); m.receiveShadow = true; m.setMatrixAt(0, M.makeScale(0, 0, 0)); return [m];
 }
 
-export { clearGlass, glassBlast, glassEvents, glassHit, glassSamples, glassThrough, glassUnder, onGlass, onSpray, passGlass, tickGlass };
+const glassState = () => ({ broken: states.size, down: [...states].filter(s => s.full).length, moving, lying: slots.filter(p => p && p.down).length, events: glassEvents });   // for checks: window.__city.glass
+
+export { glassState, clearGlass, glassBlast, glassEvents, glassHit, glassSamples, glassThrough, glassUnder, onGlass, onSpray, passGlass, tickGlass };
