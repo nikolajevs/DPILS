@@ -14,18 +14,20 @@ import { FLASH_SIZE, makeFlash } from './muzzle.js';
 import { makeRagdoll } from './ragdoll.js';
 
 /* ---------- the ready models of the players ----------
-   Four characters (CC BY 4.0, see models/README.md), each a rigged body with the same Mixamo clips — standing, the
+   Nine characters (CC BY 4.0, see models/README.md), each a rigged body with the same Mixamo clips — standing, the
    steps forward, sideways and back at a walk and at a run, kneeling and the crouched steps, the jump, the fall (see
    STEP_SET and legs() below; tools/char-clips.mjs retargets them onto each skeleton; Carry, the hold of the arms, is
    from tools/character.mjs):
    the S.W.A.T. operator (Soldier.glb, the default), the Halo Spartan MKV (Spartan.glb), the alien of the
    Mixamo retexture (Alien.glb) and 2B of NieR:Automata (2B.glb, a 3ds Max biped rig with skirt bones).
+   The others are the stalker, the gunslinger in a hat, the ninja, the striker in a suit and the white fox; their skeletons
+   are of other makes, put on the standard one by tools/char-rig.mjs.
    The player picks one in the game panel; the choice rides the join/board messages as its key (CHARS).
    The bots wear figures of their own that no player can pick (bot: true in CHARS, the server gives them out): the
    masked fighter in olive (Mask.glb) and the Bundeswehr soldier in flecktarn (Bundeswehr.glb), so a bot is told from a
    player at a glance.
-   All are loaded once, with the city (loadModels of src/game/mp.js); every player gets a clone with its
-   own skeleton and mixer. The models keep their original textures, uncoloured: the two teams will get
+   All are loaded once, with the city (loadModels of src/game/mp.js), but for the late ones: those come when somebody wears
+   them (wardrobe.js). Every player gets a clone with its own skeleton and mixer. The models keep their original textures, uncoloured: the two teams will get
    their own models later, so no team painting is applied.
    Only if the files cannot come are the players the simple figures of src/game/mp.js.
    Each model is scaled to its height with the feet on the ground and turned to look where the game looks
@@ -47,7 +49,7 @@ const CHARS = {
   spartan: { file: 'models/Spartan.glb', name: 'Спартанец MKV', height: 2.0, turn: Math.PI },
   alien: { file: 'models/Alien.glb', name: 'Пришелец', height: 1.9, turn: Math.PI },
   '2b': { file: 'models/2B.glb', name: '2B — NieR', height: 1.68, turn: Math.PI },
-  // late: the file is asked for only when somebody wears the figure (wantChar), not with the city
+  // late: the file is asked for only when somebody wears the figure (wardrobe.js, the lobby), not with the city
   stalker: { file: 'models/Stalker.glb', name: 'Сталкер', height: 1.8, turn: Math.PI, late: true },
   gunslinger: { file: 'models/Gunslinger.glb', name: 'Стрелок', height: 1.92, turn: Math.PI, late: true },
   ninja: { file: 'models/Ninja.glb', name: 'Ниндзя', height: 1.8, turn: Math.PI, late: true },
@@ -65,7 +67,7 @@ const assets = {};
 const charWait = {};
 for (const key of ALL_CHARS) { let res; charWait[key] = { p: new Promise(r => { res = r; }), res }; }
 let gunsP = null, loaderP = null; const asked = {};   // asked: the characters whose files are on their way (loadChar1)
-/* The files of the players are many megabytes (the four characters 8.6 MB, the guns 2.9, the AK of viewmodel.js 3.9)
+/* The files of the players are many megabytes (the first four characters 8.6 MB, the guns 2.9, the AK of viewmodel.js 3.9)
    and come while the city is built. The lobby needs only the chosen character and the AK in its hands, so these are
    asked for first; the other characters and the guns only once both have come (or 12 s later at most). Asked for all at
    once, they shared the line and the chosen figure came with the last of them, after all ~17 MB.
@@ -122,13 +124,15 @@ function loadChar(key) {
 }
 /* The far models (far-models.js) of the figures, the guns and the sights, made once their files have come (mp.js
    loadModels), for the players of a fight: makeAvatar, setFar. By the scene of a figure, the source of a gun, the kind of
-   a sight; what is missing here is drawn whole at any distance. */
+   a sight; what is missing here is drawn whole at any distance. A late character: loadFarChar, once its file is here. */
 const FAR = new Map();
+async function farOf(key, model, height) { try { const g = model && !FAR.has(key) && await farModels(model, height); if (g) FAR.set(key, g); } catch (e) { console.warn('far models: ' + e.message); } }
+const loadFarChar = key => farOf(assets[key].scene, assets[key].scene, CHARS[key].height);
 async function loadFar() {
   const a = ready(), k = akReady(), list = Object.entries(assets).map(([key, q]) => [q.scene, q.scene, CHARS[key].height]);
   for (const g of [k && k.gun, ...((a && a.guns) || [])]) if (g) list.push([g, g]);
   for (const kind of ['sight', 'optic']) list.push([kind, prop(kind)]);
-  await Promise.all(list.map(async ([key, model, height]) => { try { const g = model && await farModels(model, height); if (g) FAR.set(key, g); } catch (e) { console.warn('far models: ' + e.message); } }));
+  await Promise.all(list.map(a => farOf(...a)));
 }
 const hasChar = key => !!assets[parseChar(key) || 'soldier'];
 const ready = () => assets.soldier || null;
@@ -541,4 +545,4 @@ const gunSource = i => { const a = ready(); return (a && a.guns && a.guns[i]) ||
 // a ready gun for the viewmodel of the player himself (a clone in metres, the muzzle along +z), or null before the files have come
 function gunModel(i, fight) { const a = ready(); return a && a.guns && a.guns[i] ? readyGun(a.guns[i], MODEL.gunLen[i], MODEL.gunYaw[i], MODEL.gunM[i], fight) : null; }
 
-export { MODEL, CHARS, CHAR_KEYS, ALL_CHARS, dropMaterials, gunModel, gunSource, hasChar, loadAvatar, loadChar, loadFar, makeAvatar, parseChar, randomChar, ready };
+export { MODEL, CHARS, CHAR_KEYS, ALL_CHARS, dropMaterials, gunModel, gunSource, hasChar, loadAvatar, loadChar, loadFar, loadFarChar, makeAvatar, parseChar, randomChar, ready };

@@ -83,13 +83,13 @@ const CHARS = {
   // the second bot: a Bundeswehr soldier in flecktarn with a helmet and a backpack (7.6 k triangles, a Mixamo rig)
   bw: { body: SB + 'cand/3d7944fe.glb', out: 'Bundeswehr.glb', map: MIXAMO, killMats: [], killStatic: true },
   // the later characters: bodies on other skeletons, put on the standard one first (rig: tools/char-rig.mjs)
-  stalker: { body: SB + 'cand/4d1c5aa0.glb', out: 'Stalker.glb', rig: 'rigify', height: 1.8 },
-  gunslinger: { body: SB + 'cand/1bb1864f.glb', out: 'Gunslinger.glb', rig: 'cc', height: 1.92, tris: 52000, cut: ['cowboy-texset-05'], under: { 'cowboy-texset-05': 1.79 }, rough: { 'cowboy-texset-04': 0.72 } },
+  stalker: { body: SB + 'cand/4d1c5aa0.glb', out: 'Stalker.glb', rig: 'rigify', height: 1.8, solid: true },
+  gunslinger: { body: SB + 'cand/1bb1864f.glb', out: 'Gunslinger.glb', rig: 'cc', height: 1.92, solid: true, tris: 52000, cut: ['cowboy-texset-05'], under: { 'cowboy-texset-05': 1.79 }, rough: { 'cowboy-texset-04': 0.72 } },
   ninja: { body: SB + 'cand/aef866a4.glb', out: 'Ninja.glb', rig: 'unreal', height: 1.8, kill: ['M_NinjaSwords'], cut: ['Eyelashes.002'] },
   // the export of the striker gave every part a scale of its own (the head over the collar, the gloves at the knees); the
   // places come from the weights: where a part is held half by one bone and half by the next, there is their joint (the
   // gloves fit to 3–5 mm, the suit to 2 cm); the head by the cap over it and the collar
-  striker: { body: SB + 'cand/da288adb.glb', out: 'Striker.glb', rig: 'mixamo', height: 1.86, fit: { bones: [0.004116, 0.006635, 0.006635], parts: {
+  striker: { body: SB + 'cand/da288adb.glb', out: 'Striker.glb', rig: 'mixamo', height: 1.86, solid: true, fit: { bones: [0.004116, 0.006635, 0.006635], parts: {
     material: [[0.004116, 0.006635, 0.006635], [0, 0, 0]], Jumpsuit: [[0.00405, 0.0053, 0.0053], [0, 0.015, 0]], gloves: [[0.004124, 0.011, 0.011], [0, 0.081, 0.002]],
     Boots: [[0.00405, 0.0064, 0.0064], [0, -0.021, 0.017]], Head: [[0.00405, 0.005, 0.005], [0.0413, 0.035, -0.018]], Glass: [[0.00405, 0.005, 0.005], [0.0413, 0.035, -0.018]] } } },
   fox: { body: SB + 'cand/17679fa3.glb', out: 'Fox.glb', rig: 'asher', height: 1.95, drop: ['thermal_sword'], white: 0.8 },
@@ -142,6 +142,10 @@ async function build(name) {
     for (const m of root.listMaterials()) if (m.getAlphaMode() === 'BLEND') m.setAlphaMode((cfg.cut || []).includes(m.getName()) ? 'MASK' : 'BLEND').setAlphaCutoff(0.3);   // hair and lashes: cut out, not glass
     for (const m of root.listMaterials()) {
       m.setExtension('KHR_materials_specular', null);   // a standard material: the game's shaders of the figures, not a physical one of its own
+      // one-sided, and no roughness picture on lashes: the shader programs the first characters have already, so nothing is
+      // left to compile when such a figure turns up in a fight
+      if (cfg.solid && m.getAlphaMode() === 'OPAQUE') m.setDoubleSided(false);
+      if (m.getAlphaMode() === 'MASK') m.setMetallicRoughnessTexture(null).setMetallicFactor(0).setRoughnessFactor(0.9);
       const c = m.getBaseColorFactor(), floor = (cfg.rough || {})[m.getName()], mr = m.getMetallicRoughnessTexture();
       if (cfg.white) m.setBaseColorFactor([...c.slice(0, 3).map(x => Math.min(x, cfg.white)), c[3]]);   // pure white fur burns out in the sun: snow is about this bright
       if (floor && mr) {   // cloth baked as smooth as plastic: no smoother than floor

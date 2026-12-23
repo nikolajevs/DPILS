@@ -13,9 +13,10 @@ import { TOUCH } from '../render/device.js';
    The settings of the fight stand beside a live preview of the chosen character: the same ready model the game
    draws (makeAvatar of src/game/avatar.js), idle on a lit pedestal in its own small WebGL scene — a second renderer
    over the city's, created only when the lobby first opens and paused whenever the card is away. The figure turns
-   by itself, the pointer turns it by hand, the wheel brings it closer. The four characters are chosen on cards under
+   by itself, the pointer turns it by hand, the wheel brings it closer. The characters are chosen on cards under
    the stage; each card carries a portrait rendered once from its own model (a 2× supersampled shot of the same
-   scene), so the choice is a face, not a name in a list. The cards update #mpChar, which mp.js reads on join.
+   scene), so the choice is a face, not a name in a list. The portraits of the late characters (late: true in CHARS) are
+   ready pictures of the same kind (models/portraits, tools/portraits.mjs): their models come only when they are chosen. The cards update #mpChar, which mp.js reads on join.
    There are no sides to choose: everybody
    fights for himself (the only allies are the own team of the players), so the pedestal ring and the chip over the
    stage are amber, the colour of the free-for-all.
@@ -33,6 +34,11 @@ const LORE = {
   spartan: { role: 'Тяжёлая броня', desc: 'Суперсолдат программы MKV: силовая броня и спокойствие танка.' },
   alien: { role: 'Разведчик', desc: 'Гость с другой планеты: лёгкий, быстрый и совершенно нездешний.' },
   '2b': { role: 'Андроид', desc: 'Боевой андроид YoRHa: точные движения и холодный расчёт.' },
+  stalker: { role: 'Следопыт', desc: 'Бывалый ходок по Зоне: респиратор, рюкзак и привычка смотреть под ноги.' },
+  gunslinger: { role: 'Ковбой', desc: 'Гость с Дикого Запада: шляпа, шейный платок и твёрдая рука.' },
+  ninja: { role: 'Лазутчик', desc: 'Мастер теней: лицо под маской, татуировки и бесшумный шаг.' },
+  striker: { role: 'Налётчик', desc: 'Чёрный комбинезон с оранжевыми полосами, кепка и маска: лица никто не видел.' },
+  fox: { role: 'Наёмник', desc: 'Белый лис в зимнем камуфляже: разгрузка, очки и пушистый хвост.' },
 };
 const IDLE = { speed: 0, yaw: 0, pitch: 0, h: 1.7, air: false, dead: false };
 const SIL = '<svg viewBox="0 0 64 96" aria-hidden="true"><circle cx="32" cy="15" r="11"/><path d="M21 29h22l7 31h-8l-3 33h-7l-2-25h-4l-2 25h-7l-3-33h-8z"/></svg>';
@@ -184,10 +190,11 @@ function showChar(key) {
    is back before the next frame), its pixels read back without waiting for the GPU. Taken all at once before the first
    figure, they stopped the page for about three seconds. A fight that begins stops the run (none is taken under it);
    the lobby the player comes back to takes the rest (openLobby): the page is not reloaded for it any more. */
+const LIVE = CHAR_KEYS.filter(k => !CHARS[k].late);   // whose portraits are taken here
 const posed = new Set();   // the characters done with: the portrait on the card, or no file to take it from
 let shooting = false;
 function portraits() {
-  if (shooting || !renderer || posed.size === CHAR_KEYS.length) return shots;
+  if (shooting || !renderer || posed.size === LIVE.length) return shots;
   shooting = true;
   let done; shots = new Promise(r => { done = r; });
   const W = 400, H = 480, OW = 200, OH = 240;
@@ -234,8 +241,8 @@ function portraits() {
     if (c) { c.img.src = out.toDataURL('image/png'); c.img.hidden = false; c.ph.hidden = true; }
     posed.add(key);
   }
-  let queue = Promise.resolve(), left = CHAR_KEYS.length;
-  for (const key of CHAR_KEYS) Promise.all([loadChar(key), loadAK()]).then(() => {
+  let queue = Promise.resolve(), left = LIVE.length;
+  for (const key of LIVE) Promise.all([loadChar(key), loadAK()]).then(() => {
     queue = queue.then(() => shot(key)).catch(e => console.error(e)).then(() => {
       if (--left) return;
       rt.dispose(); for (const a of made) disposeAvatar(a);
@@ -257,6 +264,7 @@ function buildCards() {
     b.addEventListener('click', () => select(key));
     box.append(b);
     cards[key] = { el: b, img: b.querySelector('img'), ph: b.querySelector('.char-ph') };
+    if (CHARS[key].late) { const c = cards[key]; c.img.onload = () => { c.img.hidden = false; c.ph.hidden = true; }; c.img.src = `models/portraits/${key}.webp`; }
   }
 }
 function select(key) {

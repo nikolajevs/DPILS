@@ -8,7 +8,8 @@ import { buildingAt, onRoad } from '../world/data.js';
 import { PERF } from './perf.js';
 import { worldSpace } from '../render/world-space.js';
 import { addMover, lampRush } from '../render/lamp-shadows.js';
-import { ALL_CHARS, CHARS, CHAR_KEYS, dropMaterials, gunModel, gunSource, loadAvatar, loadFar, makeAvatar, parseChar } from './avatar.js';
+import { ALL_CHARS, CHARS, CHAR_KEYS, dropMaterials, gunModel, gunSource, hasChar, loadAvatar, loadFar, makeAvatar, parseChar } from './avatar.js';
+import { wear, wearable } from './wardrobe.js';
 import { farLevel } from './far-models.js';
 import { drawOver, loadAK, makeViewmodel } from './viewmodel.js';
 import { onProps, prop } from './props.js';
@@ -238,7 +239,7 @@ function loadModels(onPart) {
   modelsP = Promise.all(files).then(([k, a]) => {
     if (k) upgradeAK(); if (a) upgradeViewmodels();
     samples = new THREE.Group(); samples.visible = false;
-    for (const key of ALL_CHARS) { const av = makeAvatar(key, { fight: true, every: true }); if (av) samples.add(av.root); }   // the bots' figures too: their shaders and textures warm with the rest
+    for (const key of ALL_CHARS) if (hasChar(key)) { const av = makeAvatar(key, { fight: true, every: true }); if (av) samples.add(av.root); }   // the bots' figures too: their shaders and textures warm with the rest
     for (const o of [...fxSamples(), ...nadeSamples(), vm && vm.handSamples(), prop('ammo'), prop('med'), prop('sight'), prop('optic'), cargoSample(), dronesSample()]) if (o) samples.add(o);
     loadFar().then(() => { const av = samples && makeAvatar('bw', { fight: true }); if (av) { av.setFar(1); samples.add(av.root); } });   // worked out beside the page; the load does not wait for them
   }).catch(e => console.error(e)).finally(() => { modelsDone = true; });
@@ -266,7 +267,8 @@ async function warmSamples(on) {
 function attachAvatar(r) {
   if (r.av) return;
   if (!modelsDone) { loadModels().then(() => { if (!r.av && remotes.has(r.id)) attachAvatar(r); }); return; }   // only if the city was ready before the files
-  const av = makeAvatar(r.char, { fight: true }); if (!av) return;
+  const own = wearable(r.char), av = makeAvatar(own ? r.char : '', { fight: true }); if (!av) return;
+  if (!own) { const key = r.char; wear(key).then(ok => { if (ok && r.char === key && r.av === av) r.fit = true; }); }   // a late character: the operator stands in, the tick puts it on
   for (const c of r.group.children) c.visible = false; r.group.add(av.root); r.av = av; r.group.userData.asShade = av.asShade;
   (r.attach || []).forEach((k, w) => av.setAttach(w, k));   // the sights the server says this player mounted
   if (av.root.userData.head) { r.group.userData.head = av.root.userData.head; r.group.userData.arm = av.root.userData.arm; }   // the aim turns the proxies of the person
@@ -275,7 +277,7 @@ function rebuildAvatar(r) {   // the character changed on the board: the old mod
   if (r.av) {
     r.group.remove(r.av.root);
     dropMaterials(r.av.root);
-    r.av = null; r.group.userData.asShade = null; r.group.userData.head = r.figHead; r.group.userData.arm = r.figArm;
+    r.av = null; r.fit = false; r.gunW = -1; r.shotAt = 0; r.group.userData.asShade = null; r.group.userData.head = r.figHead; r.group.userData.arm = r.figArm;
   }
   attachAvatar(r);
 }
@@ -1683,6 +1685,7 @@ function mpTick(dt) {
       g.position.set(c.x, c.y - (c.h || 1.7) + 0.18 * k, c.z);
       g.rotation.order = 'YXZ'; g.rotation.y = c.fall ? Math.atan2(c.fall.x, c.fall.z) : c.yaw + Math.PI; g.rotation.x = 1.5 * k * (2 - k); g.rotation.z = (c.fall ? c.fall.roll : 0) * k; continue;
     }
+    if (r.fit) rebuildAvatar(r);   // its own figure is ready (wardrobe.js); not while it lies dead: it would fall again
     const p = pose(r, t); if (!p) { g.visible = false; continue; }
     if (carHidden(r.id)) { g.visible = false; continue; }   // in a car: the figure is inside (vehicles.js)
     if (r.bot) transitBot(r.id, p, now);   // a tram, a bus or a train in its way (also the bot watched through its eyes, left out of BODIES)

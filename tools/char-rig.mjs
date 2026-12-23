@@ -64,6 +64,16 @@ export function bindOfRef(doc, nameOf) {
   return out;
 }
 
+// only TEXCOORD_0 is kept: a picture that asks for another set (copies of the first, by some exporters) is moved to it
+function oneUv(prim) {
+  const m = prim.getMaterial(); if (!m) return;
+  for (const s of ['BaseColor', 'Normal', 'MetallicRoughness', 'Occlusion', 'Emissive']) {
+    const info = m[`get${s}TextureInfo`](), k = info ? info.getTexCoord() : 0; if (!k) continue;
+    const A = prim.getAttribute('TEXCOORD_0').getArray(), B = prim.getAttribute('TEXCOORD_' + k).getArray();
+    if (A.some((v, i) => Math.abs(v - B[i]) > 1e-4)) throw new Error(`${m.getName()}: ${s} lies on picture coordinates of its own`);
+    info.setTexCoord(0);
+  }
+}
 // cfg: { map: clean joint name → standard name, kill: [materials], drop: [static mesh or parent names], fit }; height in metres
 // fit: { bones: [x, y, z], parts: { material: [[x, y, z], [x, y, z]] } } for a file whose parts lost their common space on
 // the export: the scale that brings the joints of the bind pose to metres, and the scale and shift of each part to them
@@ -93,6 +103,7 @@ export function standardRig(doc, { map, kill = [], drop = [], fit = null, under 
   // ---- the pieces: skinned ones and things on bones, as plain arrays in that space
   const used = new Set(), pieces = [];
   const gather = (prim, M, bone, weights) => {
+    oneUv(prim);
     const mat = prim.getMaterial(), pa = prim.getAttribute('POSITION'), na = prim.getAttribute('NORMAL'), uv = prim.getAttribute('TEXCOORD_0'), J = prim.getAttribute('JOINTS_0'), W = prim.getAttribute('WEIGHTS_0'), n = pa.getCount();
     const G = new THREE.Matrix4().multiplyMatrices(N, M), G3 = new THREE.Matrix3().getNormalMatrix(G), P = new Float32Array(n * 3), Nn = new Float32Array(n * 3), JJ = new Uint8Array(n * 4), WW = new Float32Array(n * 4), v = V(), e = [], w = [];
     const morphs = prim.listTargets().map((t, i) => [t, (weights || [])[i] || 0]).filter(x => x[1]);
