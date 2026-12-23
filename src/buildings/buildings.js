@@ -9,10 +9,10 @@ import { lmDrops, lmOwns } from '../landmarks/core.js';
 import { schClaim } from '../landmarks/schools.js';
 import { shopClaim } from '../landmarks/shops.js';
 import { band, church, farDoor, flatPlain, flatRoof, gableTrim, hipTrim, newSet, roofFace, tileOf, tiles, vband, wallQuad } from './walls.js';
-import { lazyLod } from '../landmarks/lazy-tiles.js';
+import { PIECE, SPECK, lazyLod, speck } from '../landmarks/lazy-tiles.js';
 import { lidarOf } from './lidar.js';
 import { apartmentEntrance, serBuild, serEntStyle, serEntrance } from './series.js';
-import { NOPEN, Pen } from './kit.js';
+import { KitGB, NOPEN, Pen } from './kit.js';
 import { kitMesh } from './kit-material.js';
 import { nearLod, nearParts } from './near-parts.js';
 import { balconyWall } from './balconies.js';
@@ -35,7 +35,7 @@ import { BGRID, BLD, COL, matFac, matGold, matPlain, matRoof } from '../world/da
 import { BAY, LOGPAL, PLINTH, PLINTH_H, ROOFPAL, SHEDPAL, WALLPAL } from '../world/palette.js';
 import { TERR, terrainH } from '../world/terrain.js';
 import { scene } from '../render/renderer.js';
-import { box, lathe, polyA } from '../core/geometry.js';
+import { GB, box, lathe, polyA } from '../core/geometry.js';
 import { area2, bbox, dec, edgeN, hb, insetOk, obb, offsetRing, pick, reversed, rnd, sh } from '../core/util.js';
 import { C, NAMES } from '../core/env.js';
 
@@ -79,23 +79,21 @@ const DT = 400, DTILES = new Map(), SINKS = newSet(true);
 let DLIST = null;
 function detTile(x, z) {
   const i = Math.floor(x / DT), j = Math.floor(z / DT), k = (i + 100) * 1000 + j + 100;
-  let t = DTILES.get(k); if (!t) DTILES.set(k, t = { x0: i * DT, z0: j * DT, s: DT, recs: [], m: null, set: null, k: 0 });
+  let t = DTILES.get(k); if (!t) DTILES.set(k, t = { x0: i * DT, z0: j * DT, s: DT, recs: [], m: null });
   return t;
 }
-function detailBuild(t, until) {
-  if (!t.set) { t.set = newSet(); t.set.plain = t.set.kit; }   // the plain faces go in the mesh of the small parts: one draw for both
-  while (t.k < t.recs.length) {
-    if (performance.now() > until) return undefined;
-    drawLate(t.recs[t.k++], t.set, new Pen(t.set.kit), NOPEN);
+function* detailBuild(t) {
+  const set = newSet(); set.plain = set.kit;   // the plain faces go in the mesh of the small parts: one draw for both
+  const K = new Pen(set.kit), lit = mat => b => { const m = b.take(mat); if (m) m.castShadow = m.receiveShadow = true; return m; };
+  const kinds = [[set.fac, lit(matFac)], [set.roof, lit(matRoof)], [set.kit, b => kitMesh(b, true, true)]], take = ([b, mesh]) => { const m = mesh(b); if (m) m.name = 'details'; return m; };
+  for (const r of t.recs) {
+    drawLate(r, set, K, NOPEN); yield;
+    for (const k of kinds) if (k[0].v > PIECE) yield take(k);
   }
-  const s = t.set, g = new THREE.Group(); g.name = 'details'; t.set = null; t.k = 0;
-  for (const m of [s.fac.mesh(matFac), s.roof.mesh(matRoof)]) if (m) { m.castShadow = m.receiveShadow = true; g.add(m); }
-  const k = kitMesh(s.kit); if (k) g.add(k);
-  if (!g.children.length) return null;
-  scene.add(g); return g;
+  for (const k of kinds) yield take(k);
 }
 function drawLate(r, set, K, N) { r.set = set; r.K = K; r.N = N; building(r.id, r); r.set = r.K = r.N = null; }
-function detailLod(x, z, h, r) { lazyLod(DLIST ||= [...DTILES.values()], x, z, h, r, detailBuild, 0); nearLod(x, z, h, r); }
+function detailLod(x, z, h, r) { lazyLod(DLIST ||= [...DTILES.values()], x, z, h, r, detailBuild, { now: 0 }); nearLod(x, z, h, r); }
 
 async function buildBuildings(from, to) {
   for (let id = from; id < to; id++) { if (due()) await pause(); building(id); }
@@ -363,7 +361,10 @@ function finishBuildings() {
     }
   }
   const g = STATE.goldGB.mesh(matGold); if (g) { g.castShadow = true; scene.add(g); }
-  finishInteriors(scene);   // the insides of the homes, drawn near only (house-draw.js)
+  for (const [B, mat] of [[new GB(true), matFac], [new GB(true), matRoof], [new KitGB(), null]]) {   // the programs of the details (lazy-tiles.js)
+    polyA(B, SPECK, [255, 255, 255], 0, 1, 0); const m = mat ? B.mesh(mat) : kitMesh(B); m.castShadow = m.receiveShadow = true; speck(m);
+  }
+  finishInteriors();   // the insides of the homes, drawn near only (house-draw.js)
 }
 
 export { buildBuildings, detailLod, finishBuildings, planHalls };

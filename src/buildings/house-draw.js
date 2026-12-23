@@ -2,6 +2,7 @@ import { GB, Sink, box, polyA } from '../core/geometry.js';
 import { edgeN, hb, rnd, sh } from '../core/util.js';
 import { STATE } from '../core/state.js';
 import { lmBar } from '../landmarks/helpers.js';
+import { PIECE, SPECK, lazyLod, speck } from '../landmarks/lazy-tiles.js';
 import { flatPlain } from './walls.js';
 import { wallSegment } from './roofs.js';
 import { WALL_T } from './warehouses.mjs';
@@ -9,8 +10,7 @@ import { houseBarriers, houseOpen } from './houses.mjs';
 import { floorAdd } from './wh-floor.js';
 import { SURF, roomsOf, setRoom } from './house-rooms.js';
 import { windowDepth, windowMaterial, windowPane } from './house-windows.js';
-import { interiorMaterial } from '../render/materials.js';
-import { shadowsChanged } from '../render/sun-cascades.js';
+import { OPEN_R, interiorMaterial } from '../render/materials.js';
 import { TERR, terrainH } from '../world/terrain.js';
 
 /* ---------- the houses drawn hollow (the plan: src/buildings/houses.mjs) ----------
@@ -24,13 +24,16 @@ import { TERR, terrainH } from '../world/terrain.js';
    open glass (OPEN_R in src/render/materials.js), so a window never shows a house empty inside.
    The meshes of a cell are built only near too: the city's load runs drawHouse for the walk alone (the walls of COL,
    the floors, the steps and the canopy of the tile; its drawing goes into SINK, nowhere) and notes the house in its
-   cell; interiorLod draws a cell when the eye comes within BUILD of it (at once within NEAR, one cell a call before)
-   and frees it past DROP, so the memory holds a few dozen homes, not thousands. */
-const CELL = 100, NEAR = 150, BUILD = 200, DROP = 300;
+   cell; interiorLod has a cell built when the eye comes within EARLY of being shown it, a few milliseconds a frame
+   (src/landmarks/lazy-tiles.js), and freed KEEP past that, so the memory holds a few dozen homes, not thousands.
+   A cell in one go was 4 ms at the median and up to 92 ms (a quarter of flats, one cloud core), all of those within
+   NEAR at once after a respawn: so the drawing of a house is a generator that gives way (yield) after every window,
+   partition, flight or slab. */
+const CELL = 100, NEAR = 150, EARLY = 90, KEEP = 170;
 const CELLS = new Map(), LIST = [];
-let LOOK = false, SCENE = null, MAT = null, GLASS = null, GLASS_DEPTH = null;
+let MAT = null, GLASS = null, GLASS_DEPTH = null;
 const SINK = new Sink(false);
-function cellOf(x, z) { const i = Math.floor(x / CELL), j = Math.floor(z / CELL), k = (i + 1000) * 4096 + j + 1000; let c = CELLS.get(k); if (!c) { CELLS.set(k, c = { x0: i * CELL, z0: j * CELL, fns: [], m: null }); LIST.push(c); } return c; }
+function cellOf(x, z) { const i = Math.floor(x / CELL), j = Math.floor(z / CELL), k = (i + 1000) * 4096 + j + 1000; let c = CELLS.get(k); if (!c) { CELLS.set(k, c = { x0: i * CELL, z0: j * CELL, s: CELL, fns: [], m: null }); LIST.push(c); } return c; }
 
 const PLASTER = ['#efe9dc', '#e6ddc8', '#dfe5e0', '#e9dcd2', '#dde3ea', '#f2efe6', '#d9e3d3'].map(hb), CEIL_C = hb('#f4f2ec'), REVEAL = hb('#e8e4da'), SILL = hb('#f6f5f1');
 const FLOORS = ['#a8794f', '#8f6a48', '#b58e62', '#9c8a74', '#7f6a58'].map(hb), STAIR_C = hb('#8a6440'), RAIL = hb('#5b4a3a'), LEAF = hb('#7a5536'), STEP_C = hb('#a8a49b');
@@ -72,17 +75,26 @@ function drawHouse(plan, G, gb, b, fa, seed = 0) {
   const inn = plan.inner, n = inn.length >> 1; let mx = 0, mz = 0; for (let i = 0; i < n; i++) { mx += inn[2 * i] / n; mz += inn[2 * i + 1] / n; }
   lateInside(mx, mz, (B, panes) => houseBody(plan, null, gb, null, fa, B, seed, panes), gb);
   houseBarriers(plan, fa, wallSegment);
-  houseBody(plan, G, gb, b, fa, SINK, seed);
+  const walk = houseBody(plan, G, gb, b, fa, SINK, seed); while (!walk.next().done);   // in one go: it is short
 }
-// heights over gb as the load draws them (buildings.js): the cell's builder takes the house's level besides the ground's
-const gbcOf = gb => TERR.on ? (x, y, z) => { const t = terrainH(x, z); return y <= 0.05 ? Math.min(gb, t) - 0.25 - t - y : gb - t; } : null;
-// the house drawn into B (LOOK: its inside only, into the cell's builder) or walked (B = SINK: all but the inside)
-function houseBody(plan, G, gb, b, fa, B, seed, panes) {
+/* heights over gb as the load draws them (buildings.js): the cell's builder takes the house's level besides the ground's.
+   The four corners of a wall stand on two points of the ground: the last two are remembered. */
+const gbcOf = gb => {
+  if (!TERR.on) return null;
+  let x0 = NaN, z0 = 0, t0 = 0, x1 = NaN, z1 = 0, t1 = 0;
+  return (x, y, z) => {
+    let t; if (x === x0 && z === z0) t = t0; else if (x === x1 && z === z1) t = t1; else { x1 = x0; z1 = z0; t1 = t0; x0 = x; z0 = z; t = t0 = terrainH(x, z); }
+    return y <= 0.05 ? Math.min(gb, t) - 0.25 - t - y : gb - t;
+  };
+};
+/* the house drawn into B, the cell's builder (its inside only), or walked (B = SINK: all but the inside). A generator:
+   it gives way after every piece, where no polygon is half done */
+function* houseBody(plan, G, gb, b, fa, B, seed, panes) {
   const fy = fa - gb, fh = plan.fh, ou = plan.outer, inn = plan.inner, n = ou.length >> 1, id = plan.id, draws = B !== SINK;   // draws: a walk works out none of what it would not draw
-  // the rooms (LOOK): each surface drawn takes the values of the room it faces (src/buildings/house-rooms.js)
-  const rg = LOOK && B.A ? roomsOf(plan, fy, fa, seed) : null, stOf = y => Math.max(0, Math.min(plan.floors - 1, Math.floor(y / fh + 0.01)));
+  // the rooms: each surface drawn takes the values of the room it faces (src/buildings/house-rooms.js)
+  const rg = draws && B.A ? roomsOf(plan, fy, fa, seed) : null, stOf = y => Math.max(0, Math.min(plan.floors - 1, Math.floor(y / fh + 0.01)));
   const use = (f, x, z, part) => { if (!rg) return null; const r = rg.at(f, x, z); setRoom(B, r, part === 'wall' ? r.wall[0] : part === 'floor' ? r.floor[0] : 0); return r; };
-  const R = k => rnd(id, 200 + k), T = LOOK ? SINK : G.plain;   // T: the tile's set (the steps, the canopy outside)
+  const R = k => rnd(id, 200 + k), T = draws ? SINK : G.plain;   // T: the tile's set (the steps, the canopy outside)
   const wallC = f => PLASTER[Math.floor(R(f) * PLASTER.length)], floorOf = f => FLOORS[Math.floor(R(5 + 17 * f) * FLOORS.length)], floorC = floorOf(0);
   const band = f => [fy + f * fh, f === plan.floors - 1 ? fy + plan.ceil : fy + (f + 1) * fh - plan.slab];
   // the inner face of the walls, storey by storey, open at the windows and the doors
@@ -103,11 +115,13 @@ function houseBody(plan, G, gb, b, fa, B, seed, panes) {
         polyA(B, [P(s0, a), P(s1, a), P(s1, e), P(s0, e)], REVEAL, -nx, 0, -nz);
       }
     }
+    yield;
     for (let f = 0; f < plan.floors; f++) {
       const [y0, y1] = band(f), c = wallC(f), brk = rg ? rg.breaks(f, ix - nx * 0.1, iz - nz * 0.1, tx, tz, Lin) : [], mid = (s0, s1) => [ix + tx * (s0 + s1) / 2 - nx * 0.1, iz + tz * (s0 + s1) / 2 - nz * 0.1];
       for (const [s0, s1, a, e] of cut(Lin, y0, y1, holes, brk)) { const r = use(f, ...mid(s0, s1), 'wall'); polyA(B, [[ix + tx * s0, a, iz + tz * s0], [ix + tx * s1, a, iz + tz * s1], [ix + tx * s1, e, iz + tz * s1], [ix + tx * s0, e, iz + tz * s0]], r ? r.wall[1] : c, -nx, 0, -nz); }
       // a skirting board round the room
       for (const [s0, s1] of cut(Lin, y0, y0 + 0.08, holes, brk)) { const r = use(f, ...mid(s0, s1), 'plain'); polyA(B, [[ix + tx * s0 - nx * 0.015, y0, iz + tz * s0 - nz * 0.015], [ix + tx * s1 - nx * 0.015, y0, iz + tz * s1 - nz * 0.015], [ix + tx * s1 - nx * 0.015, y0 + 0.08, iz + tz * s1 - nz * 0.015], [ix + tx * s0 - nx * 0.015, y0 + 0.08, iz + tz * s0 - nz * 0.015]], r ? skirt(r) : sh(floorOf(f), 0.8), -nx, 0, -nz); }
+      yield;
     }
   }
   // the reveals of the windows: their jambs, the sill, the head through the thickness of the wall
@@ -130,6 +144,7 @@ function houseBody(plan, G, gb, b, fa, B, seed, panes) {
     // a landing window of a standard block straddles a slab: its edge behind the glass
     for (let f = 1; f < plan.floors; f++) { const y = fy + f * fh, a = Math.max(w.y0, y - plan.slab), e = Math.min(w.y1, y); if (e - a < 0.01) continue;
       const P = (s, h) => [w.x1 + w.tx * s - w.nx * WALL_T, h, w.z1 + w.tz * s - w.nz * WALL_T]; polyA(B, [P(w.s0, a), P(w.s1, a), P(w.s1, e), P(w.s0, e)], REVEAL, w.nx, 0, w.nz); }
+    yield;
   }
   // the doors: the reveals, the threshold, the leaf open into the room, the steps up from the ground outside
   const steps = [];
@@ -157,7 +172,7 @@ function houseBody(plan, G, gb, b, fa, B, seed, panes) {
       leaf(0.85, 0.03, 0.026, 0.079, 0.94, 1.04, BRASS);
     }
     if (plan.block && !plan.layout && !d.gate) box(T, d.x + d.nx * 0.6, d.z + d.nz * 0.6, d.tx, d.tz, W + 0.5, 0.6, top + 0.25, top + 0.4, hb('#9d9a93'));
-    if (!LOOK) {
+    if (!draws) {
       // The plinth is level, the yard is not. Find the ground at the foot of
       // this entrance, then give the drawing and the walk the same rise and run.
       const landing = plan.layout ? 0.94 : 0;
@@ -181,8 +196,8 @@ function houseBody(plan, G, gb, b, fa, B, seed, panes) {
     }
   }
   // the floors, the slab with the hole of the stairs, the ceilings: room by room (a walk draws none)
-  if (rg) rg.slabs(B, band);
-  else if (LOOK) {
+  if (rg) yield* rg.slabs(B, band);
+  else if (draws) {
     flatPlain(B, [inn, ...(plan.pits || [])], fy, floorC, false);
     for (let f = 1; f < plan.floors; f++) { const y = fy + f * fh, rings = [inn, ...plan.holes[f]]; flatPlain(B, rings, y, floorOf(f), false); flatPlain(B, rings, y - plan.slab, CEIL_C, true); }
     flatPlain(B, [inn], fy + plan.ceil, CEIL_C, true);
@@ -214,6 +229,7 @@ function houseBody(plan, G, gb, b, fa, B, seed, panes) {
       polyA(B, [[ex - vx * p.hb, y0, ez - vz * p.hb], [ex + vx * p.hb, y0, ez + vz * p.hb], [ex + vx * p.hb, y1, ez + vz * p.hb], [ex - vx * p.hb, y1, ez - vz * p.hb]], r.wall[1], p.ux * a, 0, p.uz * a);
     }
     if (p.door) { use(f, p.cx + vx * 0.2, p.cz + vz * 0.2, 'plain'); const Q = (a, s) => [p.cx + p.ux * a * p.ha + vx * s * p.hb, y0, p.cz + p.uz * a * p.ha + vz * s * p.hb]; polyA(B, [Q(-1, -1), Q(1, -1), Q(1, 1), Q(-1, 1)], REVEAL, 0, -1, 0); }
+    yield;
   }
   // the stairs: a solid flight, a step every rise; the rail round their hole upstairs
   if (draws) for (const s of plan.flights) {
@@ -224,6 +240,7 @@ function houseBody(plan, G, gb, b, fa, B, seed, panes) {
       const vx = -s.uz * e * s.hb, vz = s.ux * e * s.hb, Q = (u, y) => [s.cx + s.ux * u + vx, y, s.cz + s.uz * u + vz];
       const r = use(0, s.cx, s.cz, 'wall'); polyA(B, [Q(-s.ha, y0), Q(s.ha, y0), Q(s.ha, fy), Q(-s.ha, fy)], r ? r.wall[1] : wallC(0), -vx, 0, -vz);
     }
+    yield;
   }
   if (draws) for (const { r, y } of plan.rails) {
     const L = Math.hypot(r[2] - r[0], r[3] - r[1]); if (L < 0.2) continue; const ux = (r[2] - r[0]) / L, uz = (r[3] - r[1]) / L, yr = fy + y;
@@ -248,8 +265,9 @@ function houseBody(plan, G, gb, b, fa, B, seed, panes) {
     const ceil = band(0)[1];
     if (fr) setRoom(B, fr, SURF.shade);
     box(B, cx, cz, ux, uz, 0.6, 0.07, ceil - 0.08, ceil, LAMP, false);
+    yield;
   }
-  if (LOOK) { if (rg) rg.fixtures(B); return; }
+  if (draws) { if (rg) yield* rg.fixtures(B); return; }
   b.wh = houseOpen(plan, fa, gb);
   floorAdd(inn, fa, plan.doors, fy, gb, b.wh.ramps ? b.wh.ramps.filter(r => r.entry) : [], steps);
 }
@@ -265,46 +283,40 @@ function stoop(d, floor, landing) {
   return { out, rise, count: rise < 0.08 ? 0 : Math.max(1, Math.round(rise / 0.17)) };
 }
 
-// what else is drawn only near, into the cell of (x, z): draw(B) draws it into B (the insides of the halls, warehouse-draw.js),
-// its heights over gb (the level of the house) as the load draws them
+// what else is drawn only near, into the cell of (x, z): draw(B), a generator, draws it into B a little at a time (the insides
+// of the halls, warehouse-draw.js), its heights over gb (the level of the house) as the load draws them
 function lateInside(x, z, draw, gb = null) { draw.gbc = gb == null ? null : gbcOf(gb); cellOf(x, z).fns.push(draw); }
 /* The cells are drawn later, near the eye (interiorLod): the scene, and the material of the insides (materials.js
    interiorMaterial). A speck of it is in the scene from the load on, so its programs (the shadow's too) are compiled with
-   the city's (src/render/programs.js compiles what is visible), not at the first cell. */
-function finishInteriors(scene) {
-  SCENE = scene; MAT = interiorMaterial(); GLASS = windowMaterial(); GLASS_DEPTH = windowDepth();
-  const B = new GB(false, true), gbc = STATE.GBC; STATE.GBC = null; setRoom(B, null);
-  polyA(B, [[0, -400, 0], [0.001, -400, 0], [0, -400, 0.001]], WHITE, 0, 1, 0); STATE.GBC = gbc;
-  const m = B.mesh(MAT); m.frustumCulled = false; m.castShadow = true; m.userData.noProbe = true; scene.add(m);
-  const sample = new GB(true, true);
-  polyA(sample, [[0, -400, 0], [0.001, -400, 0], [0, -400, 0.001]], WHITE, 0, 1, 0);
-  const pane = addPanes(m, sample); pane.frustumCulled = false;
+   the city's, not at the first cell (lazy-tiles.js speck). */
+function finishInteriors() {
+  MAT = interiorMaterial(); GLASS = windowMaterial(); GLASS_DEPTH = windowDepth();
+  const gbc = STATE.GBC; STATE.GBC = null;
+  for (const [B, look] of [[new GB(false, true), inside], [new GB(true, true), glazing]]) { setRoom(B, null); polyA(B, SPECK, WHITE, 0, 1, 0); speck(look(B)); }
+  STATE.GBC = gbc;
 }
-// One transparent draw per cell. Only the frame writes depth to the shadow map.
-function addPanes(parent, panes) {
-  const glass = panes.mesh(GLASS);
-  if (glass) { glass.userData.noProbe = true; glass.castShadow = true; glass.customDepthMaterial = GLASS_DEPTH; parent.add(glass); }
-  return glass;
-}
-/* A cell's mesh casts shadows: the sun comes into a room through its windows only (the facade facing the sun is not in
-   the map: a facade shows its outer face only), the walls, the slabs and the partitions keep it out. */
-function buildCell(c) {
-  const B = new GB(false, true), panes = new GB(true, true), gbc = STATE.GBC; LOOK = true;
-  try { for (const f of c.fns) { STATE.GBC = f.gbc || null; setRoom(B, null); f(B, panes); } } finally { LOOK = false; STATE.GBC = gbc; }
-  const m = B.mesh(MAT); if (!m) return; m.castShadow = true; m.receiveShadow = true; m.userData.noProbe = true; m.visible = false; SCENE.add(m); c.m = m;
-  addPanes(m, panes);
-}
-// the cells within NEAR of the eye (x, z; y its height over the ground) are drawn; within BUILD built (one a call, but
-// all at once within NEAR: a window never shows a house empty), past DROP freed
-function interiorLod(x, z, y) {
-  if (!SCENE) return; let one = false;
-  for (const c of LIST) {
-    const dx = Math.max(c.x0 - x, 0, x - c.x0 - CELL), dz = Math.max(c.z0 - z, 0, z - c.z0 - CELL), d = Math.hypot(dx, dz, y * 0.5);
-    if (!c.m && !c.none && (d < NEAR || (d < BUILD && !one))) { one = d >= NEAR || one; buildCell(c); if (!c.m) c.none = true; }
-    if (c.m && d > DROP) { SCENE.remove(c.m); c.m.traverse(m => m.geometry.dispose()); c.m = null; continue; }
-    if (c.m) { const v = d < NEAR; if (c.m.visible !== v) { c.m.visible = v; shadowsChanged(d, 0); } }
+/* What is drawn so far of a cell. It casts shadows: the sun comes into a room through its windows only (the facade facing
+   the sun is not in the map: a facade shows its outer face only), the walls, the slabs and the partitions keep it out. */
+function inside(B) { const m = B.take(MAT); if (m) { m.name = 'inside'; m.castShadow = m.receiveShadow = true; m.userData.noProbe = true; } return m; }
+// and its glass: one transparent draw per cell. Only the frame writes depth to the shadow map.
+function glazing(B) { const m = B.take(GLASS); if (m) { m.name = 'panes'; m.castShadow = true; m.customDepthMaterial = GLASS_DEPTH; m.userData.noProbe = true; } return m; }
+const IDLE = [];   // the builders that wait for the next cell, their buffers grown already
+function* buildCell(c) {   // (lazy-tiles.js)
+  const B = IDLE.pop() || new GB(false, true), panes = new GB(true, true);
+  for (const f of c.fns) {
+    setRoom(B, null); const it = f(B, panes); let done = false;
+    while (!done) {
+      const gbc = STATE.GBC; STATE.GBC = f.gbc || null;
+      try { done = it.next().done; } finally { STATE.GBC = gbc; }
+      yield; if (B.v > PIECE) yield inside(B);
+    }
   }
+  yield inside(B); if (IDLE.length < 2) IDLE.push(B);
+  yield glazing(panes);
 }
+// the cells within NEAR of the eye (x, z; y its height over the ground) are drawn, those within EARLY more are built. A
+// window opens at OPEN_R: a cell missing nearer than that has the haste of lazy-tiles.js (after a respawn)
+function interiorLod(x, z, y) { if (MAT) lazyLod(LIST, x, z, y, NEAR, buildCell, { soon: OPEN_R, margin: EARLY, keep: KEEP, reach: 0 }); }
 // the count of the cells built now (a check of the tools)
 const interiorCells = () => LIST.filter(c => c.m).length;
 

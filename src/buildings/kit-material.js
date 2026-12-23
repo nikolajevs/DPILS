@@ -102,9 +102,9 @@ async function kitMaterials() {
   });
   matKitDepth.polygonOffset = true; matKitDepth.polygonOffsetFactor = 1.5; matKitDepth.polygonOffsetUnits = 4;   // its lit faces are in the map too: off their own shadow
 }
-// the mesh of a builder of these parts (null: nothing in it)
-function kitMesh(b, shadow = true) {
-  const m = b.mesh(matKit); if (!m) return null;
+// the mesh of a builder of these parts (null: nothing in it); more: the builder goes on with the next piece (GB.take)
+function kitMesh(b, shadow = true, more = false) {
+  const m = more ? b.take(matKit) : b.mesh(matKit); if (!m) return null;
   m.receiveShadow = true; m.castShadow = shadow; if (shadow) m.customDepthMaterial = matKitDepth;
   return m;
 }

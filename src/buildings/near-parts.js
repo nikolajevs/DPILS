@@ -1,6 +1,5 @@
 import { STATE } from '../core/state.js';
-import { lazyLod } from '../landmarks/lazy-tiles.js';
-import { scene } from '../render/renderer.js';
+import { PIECE, lazyLod } from '../landmarks/lazy-tiles.js';
 import { KitGB, Pen } from './kit.js';
 import { kitMesh } from './kit-material.js';
 
@@ -15,22 +14,21 @@ let LIST = null;
 
 function nearParts([x0, z0, x1, z1], draw) {
   const i = Math.floor((x0 + x1) / 2 / NT), j = Math.floor((z0 + z1) / 2 / NT), k = (i + 1000) * 4096 + j + 1000;
-  let t = TILES.get(k); if (!t) { TILES.set(k, t = { x0: i * NT, z0: j * NT, s: NT, draws: [], m: null, pen: null, k: 0, unshaded: true }); LIST = null; }
+  let t = TILES.get(k); if (!t) { TILES.set(k, t = { x0: i * NT, z0: j * NT, s: NT, draws: [], m: null }); LIST = null; }
   // the tile covers all that is drawn in it: a long house reaches over its sides
   const x = Math.min(t.x0, x0), z = Math.min(t.z0, z0), s = Math.max(t.x0 + t.s, x1) - x, w = Math.max(t.z0 + t.s, z1) - z;
   t.x0 = x; t.z0 = z; t.s = Math.max(s, w); t.draws.push(STATE.GBC, draw);   // the lift of its house over the ground goes with it
 }
-function build(t, until) {
-  t.pen ||= new Pen(new KitGB());
-  while (t.k < t.draws.length) {
-    if (performance.now() > until) return undefined;
-    STATE.GBC = t.draws[t.k]; t.draws[t.k + 1](t.pen); t.k += 2;
+function* build(t) {
+  const P = new Pen(new KitGB()), take = () => { const m = kitMesh(P.b, false, true); if (m) m.name = 'near parts'; return m; };
+  for (let k = 0; k < t.draws.length; k += 2) {
+    const gbc = STATE.GBC; STATE.GBC = t.draws[k];
+    try { t.draws[k + 1](P); } finally { STATE.GBC = gbc; }
+    yield; if (P.b.v > PIECE) yield take();
   }
-  const m = kitMesh(t.pen.b, false); t.pen = null; t.k = 0;
-  if (!m) return null;
-  m.name = 'near parts'; scene.add(m); return m;
+  yield take();
 }
 // with the LOD (src/buildings/buildings.js, detailLod): r how far the details of the houses are drawn on this device
-function nearLod(x, z, h, r) { lazyLod(LIST ||= [...TILES.values()], x, z, h, Math.min(NEAR_R, r * 0.4), build, 0, AHEAD); }
+function nearLod(x, z, h, r) { lazyLod(LIST ||= [...TILES.values()], x, z, h, Math.min(NEAR_R, r * 0.4), build, { now: 0, soon: 0, margin: AHEAD, keep: 2 * AHEAD, reach: -Infinity }); }
 
 export { nearLod, nearParts };

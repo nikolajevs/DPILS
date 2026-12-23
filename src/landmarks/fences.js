@@ -9,7 +9,7 @@ import { COL } from '../world/data.js';
 import { FENCE_TAG, GATE_TAG } from '../world/climb-tags.mjs';
 import { groundSurf } from '../world/ground.js';
 import { terrainH } from '../world/terrain.js';
-import { lazyLod } from './lazy-tiles.js';
+import { PIECE, lazyLod, lmSpeck } from './lazy-tiles.js';
 import { LMB } from './core.js';
 import { lmStd } from './index.js';
 import { paintRow } from './industry.js';
@@ -283,11 +283,14 @@ async function lmFences() {
   }
   walk = false;
   const mat = lmStd({ map: panels(), vertexColors: true, side: THREE.DoubleSide, alphaTest: 0.45, roughness: 0.82 }, 'garden-fences');
-  buildTile = (t, until) => {   // on from where it stopped (t.k) until the time is up (lazy-tiles.js)
-    if (!t.b) { t.b = new LMB(); t.k = 0; }
-    T = t.b; G = plain(t.b);
-    try { while (t.k < t.recs.length) { draw(t.recs[t.k++]); if ((t.k & 7) === 0 && t.k < t.recs.length && performance.now() > until) return undefined; } } finally { T = SINK_T; G = SINK_G; }
-    const m = t.b.mesh(mat); t.b = null; if (m) m.name = 'fences'; return m;
+  lmSpeck(mat);
+  buildTile = function* (t) {   // (lazy-tiles.js)
+    const b = new LMB(), g = plain(b), take = () => { const m = b.take(mat); if (m) m.name = 'fences'; return m; };
+    for (const r of t.recs) {
+      T = b; G = g; try { draw(r); } finally { T = SINK_T; G = SINK_G; }
+      yield; if (b.size > PIECE) yield take();
+    }
+    yield take();
   };
 }
 

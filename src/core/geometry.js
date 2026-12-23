@@ -37,7 +37,11 @@ class GB {
     this.nrm[k3] = Math.round(nx * 127); this.nrm[k3 + 1] = Math.round(ny * 127); this.nrm[k3 + 2] = Math.round(nz * 127);
     this.col[k3] = c[0]; this.col[k3 + 1] = c[1]; this.col[k3 + 2] = c[2];
     if (this.tex) { this.uv[2 * k] = u; this.uv[2 * k + 1] = v; this.inf[k3] = i0; this.inf[k3 + 1] = i1; this.inf[k3 + 2] = i2; }
-    if (this.ext) { this.lp.set(this.L, k3); this.rm.set(this.A, k * 8); }
+    if (this.ext) {   // one by one: a set() of three or eight elements costs more than all the rest here
+      const L = this.L, A = this.A, lp = this.lp, rm = this.rm, k8 = k * 8;
+      lp[k3] = L[0]; lp[k3 + 1] = L[1]; lp[k3 + 2] = L[2];
+      rm[k8] = A[0]; rm[k8 + 1] = A[1]; rm[k8 + 2] = A[2]; rm[k8 + 3] = A[3]; rm[k8 + 4] = A[4]; rm[k8 + 5] = A[5]; rm[k8 + 6] = A[6]; rm[k8 + 7] = A[7];
+    }
     return this.v++;
   }
   tri(a, b, c) { if (this.ni + 3 > this.idx.length) { const n = new Uint32Array(this.idx.length * 2); n.set(this.idx); this.idx = n; } this.idx[this.ni++] = a; this.idx[this.ni++] = b; this.idx[this.ni++] = c; }
@@ -47,7 +51,13 @@ class GB {
   // lit are unused — it is just polyA — so landmark code can draw simple quads into a GB without switching buffers.
   q(A, B, Cc, D, n, uv, c) { polyA(this, [A, B, Cc, D], c, n[0], n[1], n[2]); }
   mesh(mat) {
-    if (!this.v || !this.ni) return null;
+    const m = this.take(mat); if (m) this.pos = this.nrm = this.col = this.uv = this.inf = this.idx = this.lp = this.rm = null;
+    return m;
+  }
+  // the mesh of what is drawn so far (null: nothing); the builder goes on empty, in the same buffers: what is built near
+  // the eye comes in pieces (src/landmarks/lazy-tiles.js)
+  take(mat) {
+    if (!this.v || !this.ni) { this.v = 0; return null; }
     const v = this.v, g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(this.pos.slice(0, v * 3), 3));
     g.setAttribute('normal', new THREE.BufferAttribute(this.nrm.slice(0, v * 3), 3, true));
@@ -62,7 +72,7 @@ class GB {
       g.setAttribute('aRm', new THREE.InterleavedBufferAttribute(ib, 4, 0)); g.setAttribute('aRm2', new THREE.InterleavedBufferAttribute(ib, 4, 4));
     }
     g.setIndex(new THREE.BufferAttribute(this.idx.slice(0, this.ni), 1));
-    this.pos = this.nrm = this.col = this.uv = this.inf = this.idx = this.lp = this.rm = null;
+    this.v = this.ni = 0;
     return new THREE.Mesh(g, mat);
   }
 }

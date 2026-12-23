@@ -100,7 +100,7 @@ function cover(o) {
   const lifted = !ms[0].userData.noTerr; if (ms.some(m => !m.userData.noTerr !== lifted)) return false;
   o.updateWorldMatrix(true, false);
   const n = inst ? o.count : g.index ? g.index.count : p.count, run = inst ? Math.ceil(n / PARTS) : 3 * Math.max(8, Math.ceil(n / 3 / PARTS));
-  const B = inst ? instanceBoxes(o, run, lifted) : runBoxes(g, run, lifted, o.matrixWorld), parts = B.length / 6, tested = ms.every(m => m.depthTest), occ = tested ? addBoxes(B) : -1;
+  const B = inst ? instanceBoxes(o, run, lifted) : runBoxes(g, run, lifted, same(o.matrixWorld, IDENT) ? null : o.matrixWorld), parts = B.length / 6, tested = ms.every(m => m.depthTest), occ = tested ? addBoxes(B) : -1;
   const all = Float32Array.from(B.subarray(0, 6)); for (let k = 6; k < B.length; k++) all[k % 6] = k % 6 < 3 ? Math.min(all[k % 6], B[k]) : Math.max(all[k % 6], B[k]);   // all of it in one box: most of the city is out of the view
   const at = o.matrixWorld.clone(), was = o.frustumCulled, A = inst ? o.instanceMatrix : p, version = A.version, count = o.count; let up = false;
   o.frustumCulled = true;

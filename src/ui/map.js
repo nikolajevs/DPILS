@@ -8,7 +8,7 @@ import { $, C, HX, HY, NAMES } from '../core/env.js';
 
 /* ---------- 2D map (minimap and full map) ----------
    Both are drawn from square tiles of the map (256 CSS pixels, at zoom levels half an octave apart) that are drawn
-   once and kept: the level is the next finer one, scaled down to the zoom of the moment, and every tile carries a 2 px
+   once, beside the game, and kept: the level is the next finer one, scaled down to the zoom of the moment, and every tile carries a 2 px
    margin so the scaled tiles overlap without seams. What lies in a tile is found through a grid of the areas, houses
    and lines (400 m cells). The full map adds over the tiles the names of the streets, of the river and of the places,
    and, every frame, the vehicles and the player. */
@@ -52,8 +52,10 @@ function query(x0, z0, x1, z1) {
   return out;
 }
 
-/* ---- one view of the map: areas, houses, lines ---- */
-function drawMap(ctx, w, h, cx, cz, ppm, dpr, K = pal()) {
+/* ---- one view of the map: areas, houses, lines ----
+   A generator: it gives way (yield) after every piece of work, a fraction of a millisecond (mapTick below). The path of
+   the houses is one, so that two of them side by side leave no seam: it grows from step to step. */
+function* drawMap(ctx, w, h, cx, cz, ppm, dpr, K) {
   const detail = ppm > 0.22 ? 2 : ppm > 0.07 ? 1 : 0, px = 1 / ppm;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.fillStyle = K.bg; ctx.fillRect(0, 0, w, h);
   const x0 = cx - w / 2 / ppm, x1 = cx + w / 2 / ppm, z0 = cz - h / 2 / ppm, z1 = cz + h / 2 / ppm;
@@ -61,73 +63,89 @@ function drawMap(ctx, w, h, cx, cz, ppm, dpr, K = pal()) {
   const vis = bb => bb[2] >= x0 && bb[0] <= x1 && bb[3] >= z0 && bb[1] <= z1;
   const ring = r => { ctx.moveTo(r[0], r[1]); for (let i = 2; i < r.length; i += 2) ctx.lineTo(r[i], r[i + 1]); ctx.closePath(); };
   const [areas, blds, lines] = query(x0, z0, x1, z1);
-  for (const n of areas) { const a = AREAS[n], c = K.area[a.cls]; if (!c || !vis(a.bb)) continue; ctx.beginPath(); for (const r of a.rings) ring(r); ctx.fillStyle = c; ctx.fill('evenodd'); }
+  for (const n of areas) { const a = AREAS[n], c = K.area[a.cls]; if (!c || !vis(a.bb)) continue; ctx.beginPath(); for (const r of a.rings) ring(r); ctx.fillStyle = c; ctx.fill('evenodd'); yield; }
   if (detail > 0) {
     for (const shed of [false, true]) {
       if (shed && detail < 2) continue;
-      ctx.beginPath(); for (const n of blds) { const b = BLD[n]; if ((b.kind === 7) === shed && vis(b.bb)) ring(b.ring); }
-      ctx.fillStyle = shed ? K.shed : K.bld; ctx.fill();
-      if (ppm > 0.7) { ctx.strokeStyle = K.edge; ctx.lineWidth = px; ctx.stroke(); }   // close in, the outlines of the houses
+      let k = 0; ctx.beginPath(); for (const n of blds) { const b = BLD[n]; if ((b.kind === 7) === shed && vis(b.bb)) ring(b.ring); if (++k % 50 === 0) yield; }
+      ctx.fillStyle = shed ? K.shed : K.bld; ctx.fill(); yield;
+      if (ppm > 0.7) { ctx.strokeStyle = K.edge; ctx.lineWidth = px; ctx.stroke(); yield; }   // close in, the outlines of the houses
     }
   }
   // lines of one kind go into one path: all lines of a class have the same width
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  const pass = (test, color, wOf, dash) => {
-    const byW = new Map();
+  function* pass(test, color, wOf, dash) {
+    const byW = new Map(); let k = 0;
     for (const n of lines) { const l = LINES[n]; if (!test(l.cls) || !vis(l.bb)) continue; const lw = wOf(l); let a = byW.get(lw); if (!a) byW.set(lw, a = []); a.push(l.pts); }
     ctx.strokeStyle = color; ctx.setLineDash(dash || []);
-    for (const [lw, list] of byW) { ctx.lineWidth = lw; ctx.beginPath(); for (const p of list) { ctx.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) ctx.lineTo(p[i], p[i + 1]); } ctx.stroke(); }
-    ctx.setLineDash([]);
-  };
+    for (const [lw, list] of byW) { ctx.lineWidth = lw; ctx.beginPath(); for (const p of list) { ctx.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) ctx.lineTo(p[i], p[i + 1]); if (++k % 50 === 0) yield; } ctx.stroke(); yield; }
+    ctx.setLineDash([]); yield;
+  }
   const road = (l, mul, min) => Math.max(l.w * mul, min * px);
-  pass(c => c === 10 || c === 11, K.water, l => road(l, 1, 0.8));
-  if (detail > 1) { pass(c => c === 6 || c === 15, K.path, l => road(l, 1, 0.6), ppm > 1.2 ? [3 * px, 2 * px] : null); pass(c => c === 7, K.track, l => road(l, 1, 0.7), [4 * px, 3 * px]); }
+  yield* pass(c => c === 10 || c === 11, K.water, l => road(l, 1, 0.8));
+  if (detail > 1) { yield* pass(c => c === 6 || c === 15, K.path, l => road(l, 1, 0.6), ppm > 1.2 ? [3 * px, 2 * px] : null); yield* pass(c => c === 7, K.track, l => road(l, 1, 0.7), [4 * px, 3 * px]); }
   // railways: a grey line, closer in with white dashes across it
-  pass(c => c === 8, K.rail, l => road(l, 0.5, ppm > 0.25 ? 3 : 0.9));
-  if (ppm > 0.25) pass(c => c === 8, K.railDash, l => road(l, 0.3, 1.4), [6 * px, 6 * px]);
+  yield* pass(c => c === 8, K.rail, l => road(l, 0.5, ppm > 0.25 ? 3 : 0.9));
+  if (ppm > 0.25) yield* pass(c => c === 8, K.railDash, l => road(l, 0.3, 1.4), [6 * px, 6 * px]);
   // roads: the casings first, then the fills, so that the junctions join
   const cased = ppm > 0.12, minor = c => c === 4 || c === 5;
-  if (cased && detail > 0) pass(minor, K.casing, l => road(l, 1, 0.7) + 1.6 * px);
-  if (cased) { pass(c => c === 3, K.casing, l => road(l, 1, 1.1) + 1.6 * px); pass(c => c <= 2, K.majorCase, l => road(l, 1.1, 1.8) + 1.8 * px); }
-  if (detail > 0) pass(minor, K.minor, l => road(l, 1, 0.7));
-  pass(c => c === 3, K.minor, l => road(l, 1, 1.1));
-  pass(c => c <= 2, K.major, l => road(l, 1.1, 1.8));
-  if (detail > 1) pass(c => c === 9, K.tram, l => road(l, 0.25, 1));
+  if (cased && detail > 0) yield* pass(minor, K.casing, l => road(l, 1, 0.7) + 1.6 * px);
+  if (cased) { yield* pass(c => c === 3, K.casing, l => road(l, 1, 1.1) + 1.6 * px); yield* pass(c => c <= 2, K.majorCase, l => road(l, 1.1, 1.8) + 1.8 * px); }
+  if (detail > 0) yield* pass(minor, K.minor, l => road(l, 1, 0.7));
+  yield* pass(c => c === 3, K.minor, l => road(l, 1, 1.1));
+  yield* pass(c => c <= 2, K.major, l => road(l, 1.1, 1.8));
+  if (detail > 1) yield* pass(c => c === 9, K.tram, l => road(l, 0.25, 1));
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
 
-/* ---- the tiles ---- */
-const TS = 256, PAD = 2;
+/* ---- the tiles ----
+   No frame waits for one: a tile not drawn yet is asked for (WANT) and drawn beside the game, a little a frame (mapTick,
+   from the frame loop). A tile of a dense quarter took 4–20 ms, and driving across the city the minimap stopped up to
+   four times in one frame (70 ms). Until it is there its place shows the same tile of the other palette (at dusk), the
+   one an octave coarser, or the bare ground. The minimap asks for the tiles EARLY pixels past its edges too, so they are
+   there before it comes to them. */
+const TS = 256, PAD = 2, EARLY = 96;
 const MT = { max: 20, cache: new Map() }, BT = { max: 64, cache: new Map() };   // minimap, full map (emptied when it closes)
-const tileKey = (lv, i, j, dpr) => lv + ':' + i + ':' + j + ':' + (STATE.night ? 1 : 0) + ':' + dpr;
-function makeTile(T, lv, i, j, dpr) {
-  const ppm = Math.pow(2, lv / 2), S = TS + 2 * PAD, size = TS / ppm, c = document.createElement('canvas'); c.width = c.height = Math.round(S * dpr);
-  drawMap(c.getContext('2d'), S, S, (i + 0.5) * size, (j + 0.5) * size, ppm, dpr);
-  T.cache.set(tileKey(lv, i, j, dpr), c); if (T.cache.size > T.max) T.cache.delete(T.cache.keys().next().value);
+const tileKey = (lv, i, j, dpr, night) => lv + ':' + i + ':' + j + ':' + (night ? 1 : 0) + ':' + dpr;
+let WANT = [], job = null;   // the tiles asked for { T: the cache, k: the key, lv, i, j, dpr, night, seen: it is in view }, the one being drawn
+function getTile(T, lv, i, j, dpr, night) {
+  const k = tileKey(lv, i, j, dpr, night), c = T.cache.get(k);
+  if (c) { T.cache.delete(k); T.cache.set(k, c); }   // the caches keep the most recently used tiles
   return c;
 }
-function getTile(T, lv, i, j, dpr, make) {
-  const k = tileKey(lv, i, j, dpr), c = T.cache.get(k);
-  if (c) { T.cache.delete(k); T.cache.set(k, c); return c; }   // the caches keep the most recently used tiles
-  return make ? makeTile(T, lv, i, j, dpr) : null;
-}
-/* the view (cx, cz) at ppm into a w × h canvas. budget: milliseconds this call may spend drawing new tiles (the full
-   map fills in over a few frames: a tile not drawn yet shows the one an octave coarser, if kept); returns whether all
-   tiles were at hand */
-function drawTiles(ctx, T, w, h, cx, cz, ppm, dpr, budget) {
-  const lv = Math.ceil(Math.log2(ppm) * 2 - 1e-6), lp = Math.pow(2, lv / 2), s = ppm / lp, size = TS / lp, S = (TS + 2 * PAD) * s, t0 = performance.now();
-  let whole = true;
+/* the view (cx, cz) at ppm into a w × h canvas, the tiles that are missing asked for; early: how many pixels past the edge */
+function drawTiles(ctx, T, w, h, cx, cz, ppm, dpr, early = 0) {
+  const lv = Math.ceil(Math.log2(ppm) * 2 - 1e-6), lp = Math.pow(2, lv / 2), s = ppm / lp, size = TS / lp, S = (TS + 2 * PAD) * s, night = STATE.night, miss = [];
+  WANT = WANT.filter(q => q.T !== T);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.imageSmoothingEnabled = true;
-  for (let j = Math.floor((cz - h / 2 / ppm) / size); j <= Math.floor((cz + h / 2 / ppm) / size); j++) for (let i = Math.floor((cx - w / 2 / ppm) / size); i <= Math.floor((cx + w / 2 / ppm) / size); i++) {
-    const x = w / 2 + (i * size - cx) * ppm, y = h / 2 + (j * size - cz) * ppm;
-    let t = getTile(T, lv, i, j, dpr, budget === undefined || performance.now() - t0 < budget);
-    if (t) { ctx.drawImage(t, x - PAD * s, y - PAD * s, S, S); continue; }
-    whole = false;
-    t = getTile(T, lv - 2, i >> 1, j >> 1, dpr, false);   // an octave coarser: four times the ground, half the detail
-    if (t) { const qi = i - 2 * (i >> 1), qj = j - 2 * (j >> 1), src = (TS / 2) * (t.width / (TS + 2 * PAD)), o = PAD * (t.width / (TS + 2 * PAD)); ctx.drawImage(t, o + qi * src, o + qj * src, src, src, x, y, size * ppm, size * ppm); }
-    else { ctx.fillStyle = pal().bg; ctx.fillRect(x, y, size * ppm + 1, size * ppm + 1); }
+  const at = (c, half) => Math.floor((c + half / ppm) / size), a = w / 2 + early, b = h / 2 + early, i0 = at(cx, -a), i1 = at(cx, a), j0 = at(cz, -b), j1 = at(cz, b);
+  T.max = Math.max(T.max, Math.ceil(1.5 * (i1 - i0 + 1) * (j1 - j0 + 1)));   // a big window shows up to 90 tiles: with fewer kept they would push one another out for ever
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+    const x = w / 2 + (i * size - cx) * ppm, y = h / 2 + (j * size - cz) * ppm, L = size * ppm, seen = x < w && x + L > 0 && y < h && y + L > 0;
+    let t = getTile(T, lv, i, j, dpr, night);
+    if (!t) miss.push({ T, k: tileKey(lv, i, j, dpr, night), lv, i, j, dpr, night, seen, d: Math.hypot(x + L / 2 - w / 2, y + L / 2 - h / 2) + (seen ? 0 : 1e6) });
+    if (!seen) continue;
+    if (t ||= getTile(T, lv, i, j, dpr, !night)) { ctx.drawImage(t, x - PAD * s, y - PAD * s, S, S); continue; }
+    t = getTile(T, lv - 2, i >> 1, j >> 1, dpr, night);   // an octave coarser: four times the ground, half the detail
+    if (t) { const qi = i - 2 * (i >> 1), qj = j - 2 * (j >> 1), src = (TS / 2) * (t.width / (TS + 2 * PAD)), o = PAD * (t.width / (TS + 2 * PAD)); ctx.drawImage(t, o + qi * src, o + qj * src, src, src, x, y, L, L); }
+    else { ctx.fillStyle = pal().bg; ctx.fillRect(x, y, L + 1, L + 1); }
   }
-  return whole;
+  WANT.push(...miss.sort((p, q) => p.d - q.d));
+}
+// draws the tiles asked for, those in view first, for ms milliseconds
+function mapTick(ms) {
+  const until = performance.now() + ms;
+  while ((job || WANT.length) && performance.now() < until) {
+    if (!job) {
+      const q = WANT.shift(); if (q.T.cache.has(q.k)) continue;
+      const ppm = Math.pow(2, q.lv / 2), S = TS + 2 * PAD, size = TS / ppm, c = document.createElement('canvas'); c.width = c.height = Math.round(S * q.dpr);
+      job = { ...q, c, it: drawMap(c.getContext('2d'), S, S, (q.i + 0.5) * size, (q.j + 0.5) * size, ppm, q.dpr, q.night ? PAL.night : PAL.day) };
+    }
+    if (!job.it.next().done) continue;
+    const { T, k, c, seen } = job; job = null;
+    T.cache.set(k, c); if (T.cache.size > T.max) T.cache.delete(T.cache.keys().next().value);
+    if (seen && T === MT) STATE.mapTimer = 0;   // onto the minimap with the next frame
+  }
 }
 
 /* ---- the minimap ---- */
@@ -136,7 +154,7 @@ function drawMini() {
   const css = mini.clientWidth || 190, dpr = Math.min(2, window.devicePixelRatio || 1);
   if (mini.width !== Math.round(css * dpr)) mini.width = mini.height = Math.round(css * dpr);
   const ppm = P.fly ? Math.max(0.03, css / (700 + P.y * 9)) : css / 380;
-  drawTiles(mctx, MT, css, css, P.x, P.z, ppm, dpr);
+  drawTiles(mctx, MT, css, css, P.x, P.z, ppm, dpr, EARLY);
   drawVehicles(mctx, P.x, P.z, ppm, css, css, ppm > 0.1 ? 3.5 : 2.5);
   if (STATE.mapOverlay) STATE.mapOverlay(mctx, P.x, P.z, ppm, css, css);
   arrow(mctx, css / 2, css / 2, 1);
@@ -266,13 +284,13 @@ function openMap() {
   if (!V.opened) { V.opened = true; showAll(); } clampView();
   hint();
 }
-function closeMap() { big.hidden = true; STATE.mapOpen = false; BT.cache.clear(); LBL = null; canvas.focus(); }
+function closeMap() { big.hidden = true; STATE.mapOpen = false; BT.cache.clear(); WANT = WANT.filter(q => q.T !== BT); if (job && job.T === BT) job = null; LBL = null; canvas.focus(); }
 function hint() { info.textContent = 'Колёсико — масштаб, перетаскивание — сдвиг'; }
 // a frame of the full map (called by the frame loop while it is open)
 function mapFrame() {
   if (big.hidden) return;
   const ctx = bctx, w = V.w, h = V.h;
-  drawTiles(ctx, BT, w, h, V.cx, V.cz, V.ppm, V.dpr, 10);
+  drawTiles(ctx, BT, w, h, V.cx, V.cz, V.ppm, V.dpr); mapTick(30);   // whoever opens the map waits for it: it fills in about half a second, at some 30 frames a second
   ctx.setTransform(V.dpr, 0, 0, V.dpr, 0, 0);
   if (!LBL || LBL.ppm !== V.ppm || LBL.night !== STATE.night || LBL.w !== w || (!drag && (Math.abs(LBL.cx - V.cx) * V.ppm > w * 0.3 || Math.abs(LBL.cz - V.cz) * V.ppm > h * 0.3))) {
     if (!(drag && LBL && LBL.ppm === V.ppm)) LBL = placeLabels(ctx, V);
@@ -345,4 +363,4 @@ window.addEventListener('keydown', e => {
 });
 window.addEventListener('resize', () => { if (!big.hidden) { sizeMap(); sizeMap(); clampView(); } });
 
-export { big, closeMap, drawMini, mapFrame, openMap };
+export { big, closeMap, drawMini, mapFrame, mapTick, openMap };
