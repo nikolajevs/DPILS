@@ -199,7 +199,7 @@ function pine(b) {
 function spruce(b) {
   b.bend = y => 0.16 * smooth(1, 8, y);
   const { near, full } = LOD, L = b.lod, N = b.of(16, 16, 15, 7), top = 10.05;
-  trunk(b, [[0, -0.3, 0, 0.24], [0, 0.6, 0, 0.215], [0.03, 5, 0.02, 0.13], [0, 10.5, 0, 0.02]], b.of(14, 6, 4, 4), plain('#4f4436'), 0.33, 5);
+  trunk(b, [[0, -0.3, 0, 0.24], [0, 0.6, 0, 0.215], [0.03, 5, 0.02, 0.13], [0, 10.5, 0, 0.02]], b.of(14, 6, 4, 4), plain('#6a5c4c'), 0.33, 5);
   // a bough of the length l at the height y, f of the way up, turned to a; wide: its sides to its length
   const bough = (y, f, a, l, wide, lit, seg) => {
     const ca = Math.cos(a), sa = Math.sin(a), sag = mix(0.34, 0.02, f), at = t => [ca * l * t, y - sag * l * t * (1.45 - 0.8 * t * t) + mix(0, 0.24, f) * l * t, sa * l * t];

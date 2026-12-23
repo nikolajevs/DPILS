@@ -17,8 +17,8 @@
    built-in graphics' page on any computer, '0' leaves it (a card taken for what it is not; the comparisons of the tools).
    LITE: the lighter geometry of the city — tiles of the houses' detail of 400 m (src/core/env.js), the big meshes cut
    into 500 m tiles (src/render/chunks.js), the street markings and the lamp posts only near (src/render/near.js,
-   src/world/lamps.js), the near trees as models one by one (src/world/trees.js), the roof atlas at 256 px
-   (src/render/roof-atlas.js) and the cheaper branches of the ground and roof shaders (src/render/materials.js).
+   src/world/lamps.js), no fuller models of the trees right by the eye (src/world/trees.js), the roof
+   atlas at 256 px (src/render/roof-atlas.js) and the cheaper branches of the ground and roof shaders (src/render/materials.js).
    What is about a phone itself (its controls, the smaller pictures of the models, the cap of 60 frames, the lobby's
    resolution) stays on TOUCH.
    GPU_NAME: the name the probe read ('' when it could not); FLOAT_RT: float targets render (EXT_color_buffer_float),
