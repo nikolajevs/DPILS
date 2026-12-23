@@ -145,23 +145,23 @@ function birch(b) {
   b.bend = y => 0.42 * smooth(1.5, 9, y);
   const { near, full, light } = LOD, L = b.lod, brown = plain('#6d5a4c'), mid = 7, axis = y => [0.1 * Math.sin(y * 0.55), y, 0.09 * Math.sin(y * 0.7 + 1)];
   const white = y => { const e = smooth(0.15, 1.5, y); return [mix(92, 231, e), mix(86, 228, e), mix(80, 220, e)]; };
-  trunk(b, [[0, -0.3, 0, 0.175], [...axis(0.5), 0.155], [...axis(1.6), 0.14], [...axis(3.6), 0.12], [...axis(6.4), 0.075], [...axis(9.9), 0.02]], b.of(14, 7, 5, 4), white, 0.235, 4);
-  const S = [], N = 14;   // the sprays: where each hangs from, how far down the crown there, how large, the number of its limb
+  trunk(b, [[0, -0.3, 0, 0.175], [...axis(0.5), 0.155], [...axis(1.6), 0.14], [...axis(3.6), 0.12], [...axis(6.4), 0.075], [...axis(10.3), 0.015]], b.of(14, 7, 5, 4), white, 0.235, 4);
+  const S = [], N = 14;   // the sprays: where each hangs from, how far out and to which side, the number of its limb, its size: the crown runs up to a point
   for (let i = 0; i < N; i++) {   // the limbs: steeply up and out to the skin of an egg, widest at a third of the crown's height
-    const f = i / (N - 1), a = i * GOLD + 0.9 * b.h(i + 2), y = 2.7 + 5.9 * f, rise = mix(1.7, 1.15, f) * (0.85 + 0.3 * b.h(i + 8)), out = mix(1.72, 0.62, smooth(0.15, 1.05, f)) * (0.78 + 0.36 * b.h(i + 5)), h0 = axis(y), ca = Math.cos(a), sa = Math.sin(a);
+    const f = i / (N - 1), a = i * GOLD + 0.9 * b.h(i + 2), y = 2.7 + 5.9 * f, rise = mix(1.7, 1.15, f) * (0.85 + 0.3 * b.h(i + 8)), out = mix(1.72, 0.36, smooth(0.28, 1.1, f)) * (0.78 + 0.36 * b.h(i + 5)), h0 = axis(y), ca = Math.cos(a), sa = Math.sin(a), k = mix(1, 0.74, smooth(0.45, 1, f));
     const e = [h0[0] + ca * out, y + rise, h0[2] + sa * out], m = [h0[0] + ca * out * 0.45, y + rise * 0.64, h0[2] + sa * out * 0.45], t = [e[0] + ca * 0.36, e[1] - 0.22, e[2] + sa * 0.36];
     b.clump = (i + 0.5) / (N + 1);
     if (L === full) b.limb([[...h0, 0.042], [...m, 0.028], [...e, 0.014], [...t, 0.006]], 3, brown); else if (L === light) b.limb([[...h0, 0.042], [...e, 0.014]], 3, brown);
-    S.push([e, ca, sa, out, i], [[m[0] + 0.22 * sa, m[1] + 0.2, m[2] - 0.22 * ca], ca, sa, out * 0.55, i]);
+    S.push([e, ca, sa, out, i, k], [[m[0] + 0.22 * sa, m[1] + 0.2, m[2] - 0.22 * ca], ca, sa, out * 0.55, i, k]);
   }
-  S.push([[...axis(9.9)], 1, 0, 0.2, N], [[0.2, 9.1, 0.25], 0.5, 0.8, 0.3, N], [[-0.25, 8.7, -0.2], -0.8, -0.3, 0.3, N]);
-  for (const [[x, y, z], ca, sa, out, i] of S) {   // one under another, the lower ones farther out
+  S.push([[...axis(10.25)], 1, 0, 0.1, N, 0.56], [[0.14, 9.7, 0.18], 0.5, 0.8, 0.2, N, 0.68], [[-0.2, 9.15, -0.16], -0.8, -0.3, 0.3, N, 0.78]);
+  for (const [[x, y, z], ca, sa, out, i, size] of S) {   // one under another, the lower ones farther out
     b.clump = (i + 0.5) / (N + 1); const n = b.of(4, out > 0.8 ? 4 : 3, 2, 1), len = 0.35 + 0.75 * Math.min(1, out), big = b.of(0, 1, 1.4, 1.9);
     for (let k = 0; k < n; k++) {
-      const t = n > 1 ? k / (n - 1) : 0.4, s = b.seq, jx = (b.h(s + 1) - 0.5) * 0.7, jz = (b.h(s + 2) - 0.5) * 0.7, X = x + ca * 0.25 * t + jx, Y = y + 0.3 - t * len + 0.3 * (b.h(s + 5) - 0.5), Z = z + sa * 0.25 * t + jz, r = Math.hypot(X, Z) || 1;
+      const t = n > 1 ? k / (n - 1) : 0.4, s = b.seq, w = size * size * 0.7, jx = (b.h(s + 1) - 0.5) * w, jz = (b.h(s + 2) - 0.5) * w, X = x + ca * 0.25 * t + jx, Y = y + 0.3 * size - t * len + 0.3 * (b.h(s + 5) - 0.5), Z = z + sa * 0.25 * t + jz, r = Math.hypot(X, Z), R = Math.max(0.8, r);   // over the leader the light comes from above, not from a side
       const shade = mix(0.72, 1, smooth(0.1, 1.25, r + (Y - 5) * 0.12)) * (0.86 + 0.14 * b.h(s + 3)), up = mix(0.65, 0.15, t);
-      if (L !== near) b.card(X, Y, Z, 0.6 * big * (0.8 + 0.4 * b.h(s + 4)), X / r, up, Z / r, shade, 1, (b.h(s + 6) - 0.5) * 0.6);
-      else for (let q = 0; q < 4; q++) { const u = b.seq; b.card(X + (b.h(u + 1) - 0.5) * 0.85, Y + (b.h(u + 2) - 0.5) * 0.6, Z + (b.h(u + 3) - 0.5) * 0.85, 0.3 * (0.85 + 0.3 * b.h(u + 4)), X / r, up, Z / r, shade, 5, (b.h(u + 6) - 0.5) * 0.6); }
+      if (L !== near) b.card(X, Y, Z, 0.6 * size * big * (0.8 + 0.4 * b.h(s + 4)), X / R, up, Z / R, shade, 1, (b.h(s + 6) - 0.5) * 0.6);
+      else for (let q = 0; q < 4; q++) { const u = b.seq; b.card(X + (b.h(u + 1) - 0.5) * 0.85 * size, Y + (b.h(u + 2) - 0.5) * 0.6 * size, Z + (b.h(u + 3) - 0.5) * 0.85 * size, 0.3 * (0.85 + 0.3 * b.h(u + 4)), X / R, up, Z / R, shade, 5, (b.h(u + 6) - 0.5) * 0.6); }
     }
   }
 }
@@ -293,7 +293,7 @@ function leafAtlas() {
   };
   const bough = (m, n, len, step, w) => {
     for (let i = 0; i < m; i++) {
-      const j = (i * 3) % m, s = (j + rr(0.25, 0.75)) / m * 2 - 1, X = s * 212, Y = rr(-232, -120), at = q => [mix(s * 30, X, q), mix(20, Y, Math.sin(q * Math.PI / 2))], t = clamp01(i / m + rr(-0.2, 0.2)); let p = at(0);
+      const j = (i * 3) % m, s = (j + rr(0.25, 0.75)) / m * 2 - 1, X = s * 212, Y = rr(-232, -150) + 95 * s * s, at = q => [mix(s * 30, X, q), mix(20, Y, Math.sin(q * Math.PI / 2))], t = clamp01(i / m + rr(-0.2, 0.2)); let p = at(0);
       for (let k = 1; k <= 7; k++) { const c = at(k / 7), l = rr(len[0], len[1]) * 0.9; line(...p, ...c, w * (1.7 - 0.7 * k / 7), '#4c3c30'); if (k > 2) leaf(...c, Math.atan2(c[1] - p[1], c[0] - p[0]) + (k % 2 ? 1 : -1) * rr(0.5, 1.2), l, l * 0.76, rr(...BIR[0]), rr(...BIR[1]), mix(BIR[2][0], BIR[2][1], t)); p = c; }
       for (let k = 0; k < n; k++) { const q = 1 - k / n * 0.72, [x, y] = at(q), l = rr(110, 400) * (1 - 0.25 * s * s); strand(x, y, x + (s + rr(-0.5, 0.5)) * rr(10, 40), Math.min(236, y + l), step, len, clamp01(t + rr(-0.25, 0.25)), w); }
     }
