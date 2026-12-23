@@ -2079,7 +2079,8 @@ const nearest = (p, list) => Math.min(...list.filter(q => q !== p && q.alive).ma
   const bots = []; for (let i = 0; i < 24; i++) bots.push(g.addBot('normal'));
   ok(gaps(bots) >= SPAWN.gap, 'the bots of an arena come up apart, not in a heap at a base', gaps(bots).toFixed(1) + ' m');
   const S = seat(g, conn()); msg(S, { t: 'join', name: 'Игрок', x: 0, z: 0, yaw: 0 }); const me = S.handle.player;
-  ok(nearest(me, bots) >= SPAWN.clear, 'the player of an arena comes up with no bot round him', nearest(me, bots).toFixed(1) + ' m');
+  const remaining = bots.filter(b => g.players.has(b.id));
+  ok(nearest(me, remaining) >= SPAWN.clear, 'the player of an arena comes up with no bot round him', nearest(me, remaining).toFixed(1) + ' m');
   let worst = Infinity; for (let i = 0; i < 12; i++) { const b = bots[i]; b.alive = false; g.spawn(b); worst = Math.min(worst, Math.hypot(b.x - me.x, b.z - me.z)); }
   ok(worst >= SPAWN.human, 'a bot respawns away from the player', worst.toFixed(1) + ' m');
   g.stop();
@@ -2092,13 +2093,14 @@ const nearest = (p, list) => Math.min(...list.filter(q => q !== p && q.alive).ma
   bots[0].x = 15; bots[0].z = 0;   // idle, on the player's spot: it goes
   const busy = bots[1]; busy.x = -20; busy.z = 5; busy.bot.target = bots[2].id;   // in a fight with another bot: it stays
   const S = seat(g, conn()); msg(S, { t: 'join', name: 'Игрок', x: 0, z: 0, yaw: 0 }); const me = S.handle.player;
+  const remaining = bots.filter(b => g.players.has(b.id));
   ok(me.x === 0 && me.z === 0, 'the player of the open city appears where he chose');
   ok(Math.hypot(bots[0].x, bots[0].z) >= SPAWN.clear && S.all('alive').some(m => m.id === bots[0].id), 'an idle bot on the player\'s spot is moved off it (and the page told)', Math.hypot(bots[0].x, bots[0].z).toFixed(1) + ' m');
   ok(busy.x === -20 && busy.z === 5, 'a bot in a fight keeps its place');
-  ok(bots.filter(b => b !== busy).every(b => Math.hypot(b.x, b.z) >= SPAWN.clear), 'no idle bot is left round the player');
+  ok(remaining.filter(b => b !== busy).every(b => Math.hypot(b.x, b.z) >= SPAWN.clear), 'no idle bot is left round the player');
   let worst = Infinity; for (let i = 3; i < 23; i++) { const b = bots[i]; b.alive = false; g.spawn(b); worst = Math.min(worst, Math.hypot(b.x, b.z)); }
   ok(worst >= SPAWN.human, 'a bot of the open city respawns away from the player', worst.toFixed(1) + ' m');
-  ok(gaps(bots.filter(b => b !== busy)) >= SPAWN.gap * 0.5, 'the bots of the open city stay spread', gaps(bots.filter(b => b !== busy)).toFixed(1) + ' m');
+  ok(gaps(remaining.filter(b => b !== busy)) >= SPAWN.gap * 0.5, 'the bots of the open city stay spread', gaps(remaining.filter(b => b !== busy)).toFixed(1) + ' m');
   g.stop();
 }
 

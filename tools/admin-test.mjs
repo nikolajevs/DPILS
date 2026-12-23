@@ -191,6 +191,7 @@ try {
   ok((await api('dac')).j.rows.some(r => r.account === 'Аня'), 'DAC shows the active player to admins');
   let pl = (await api('players')).j.rows;
   const anya = pl.find(r => !r.bot);
+  ok(!pl.some(r => r.bot), 'the player has displaced the only bot');
   ok(anya && anya.name === 'Аня' && anya.acct === 'Аня' && anya.since > 0 && anya.alive, 'the human in the players list, with the account and the join time');
   ok((await api('debug')).j.sockets.some(s => s.joined && s.path === '/'), 'the socket list shows the joined player on his door');
   const pd = (await api('player', { q: '?id=' + anya.id })).j;
@@ -216,7 +217,7 @@ try {
 
   // the list of servers: four games in one process, their matches 30 minutes apart (the two hours shared evenly), each on its own door /play/<n>
   const hl = (await req('/health')).j;
-  ok(hl.servers && hl.servers.length === 4 && hl.servers.map(v => v.name).join() === 'Тест 1,Тест 2,Тест 3,Тест 4' && hl.name === 'Тест 1' && hl.servers.every((v, i) => v.id === i + 1 && v.bots === (i ? 2 : 1) && v.match), 'the health lists four servers with their matches and bots (the first one set to 1 above), the first one on top');
+  ok(hl.servers && hl.servers.length === 4 && hl.servers.map(v => v.name).join() === 'Тест 1,Тест 2,Тест 3,Тест 4' && hl.name === 'Тест 1' && hl.servers.every((v, i) => v.id === i + 1 && v.bots === (i ? 2 : v.storm ? 0 : 1) && v.match), 'the health lists four servers with their matches and bots (the first refills outside the storm), the first one on top');
   const L = hl.servers.map(v => v.match.left), mlen = hl.servers[0].match.len;
   ok(L.every((x, i) => !i || Math.abs((((x - L[i - 1]) % mlen) + mlen) % mlen - 1800000) < 3000), 'each next server ends its match 30 minutes after the one before: the match shared evenly', L.join());
   ok(hl.servers.every((v, i) => !i || Math.abs((((hl.servers[i - 1].day.f - v.day.f) % 1) + 1) % 1 - 0.25) < 0.001), 'and its day runs 30 minutes behind: the midnight comes with its match');
