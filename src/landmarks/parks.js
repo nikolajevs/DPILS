@@ -251,10 +251,11 @@ function lmParks(K) {
   if (!PD) return;
   const G = K.plain, surf = new GB(false), pools = [];
   PARK_JETS = new GB(false);
-  // what the school grounds draw: pitches, tracks, playgrounds, fitness stations, fences, bins, bicycle stands
+  // what the school grounds draw: pitches, tracks, playgrounds, fitness stations, bins, bicycle stands. The fences of
+  // the parks and of the dog parks are drawn as every fence of OSM in the city (YARDS.city, src/landmarks/industry.js),
+  // the hedges by src/landmarks/hedges.js, the low walls below
   const dogs = PD.areas.filter(a => a[1] === 'dog_park'), bmx = PD.tracks.filter(t => /bmx/.test(t[4]));
   groundsOf(G, { pitches: PD.pitches, tracks: PD.tracks.filter(t => !/bmx/.test(t[4])), areas: PD.areas.filter(a => a[1] !== 'dog_park'),
-    fences: PD.fences.filter(f => f[0] !== 'hedge' && f[0] !== 'wall').concat(dogs.map(d => ['chain', 1.2, d[2]])),
     points: PD.points.filter(p => /^(waste_basket|bicycle_parking|playground|fitness_station)$/.test(p[1])) });
   for (const [, , , , , pts] of PD.pitches) { const r = ring(pts), bb = bbox(r); NOTREE_POLY.push({ r, bb }); }
   for (const [, , pts] of PD.areas) { const r = ring(pts), bb = bbox(r); NOTREE_POLY.push({ r, bb: [bb[0] - 1.5, bb[1] - 1.5, bb[2] + 1.5, bb[3] + 1.5] }); }

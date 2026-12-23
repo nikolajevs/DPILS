@@ -10,6 +10,9 @@ import { lmBar, lmBoxL, lmLathe } from '../landmarks/helpers.js';
 import { LMWS } from '../landmarks/tiles.js';
 import { lmW } from '../landmarks/core.js';
 import { COL } from '../world/data.js';
+import { wallSegment } from '../buildings/roofs.js';
+import { WALL_TAG } from '../world/climb-tags.mjs';
+import { terrainH } from '../world/terrain.js';
 import { addStaticCar } from '../world/cars.js';
 import { polyA } from '../core/geometry.js';
 import { bbox, hash, hb, pip, sh } from '../core/util.js';
@@ -365,7 +368,10 @@ function fortPolice(K) {
   for (const [u0, u1] of [[3.4, 51.7], [58.5, 108.6]]) {
     const v = 18; lmBar(K.cap, P(u0, v, 1.15), P(u1, v, 1.15), 0.05, BLK); lmBar(K.cap, P(u0, v, 0.15), P(u1, v, 0.15), 0.05, BLK);
     for (let u = u0; u <= u1 + 0.01; u += 0.18) { const post = Math.abs((u - u0) % 2.52) < 0.09; lmBar(K.cap, P(u, v, 0), P(u, v, post ? 1.3 : 1.15), post ? 0.09 : 0.025, BLK); }
-    COL.add(...lmW(f, u0, v), ...lmW(f, u1, v), 0.1, 0);
+    for (let a = u0, n = Math.ceil((u1 - u0) / 3); a < u1 - 1e-6; a += (u1 - u0) / n) {   // a fence the body climbs over (src/world/climb-tags.mjs), its top over the ground
+      const A = lmW(f, a, v), Bq = lmW(f, Math.min(u1, a + (u1 - u0) / n), v);
+      wallSegment(A[0], A[1], Bq[0], Bq[1], 0.1, Math.max(terrainH(A[0], A[1]), terrainH(Bq[0], Bq[1])) + 1.3, -Infinity, WALL_TAG);
+    }
   }
   // the car park behind: asphalt with white bays, rows of cars nose to the kerb, every third a police car
   const AS = hb('#55575a'), LN = hb('#d9d9d4');

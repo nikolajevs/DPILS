@@ -60,7 +60,8 @@ function lmYards(K) {
   const Y = window.YARDS; if (!Y) return;
   const G = K.plain, pick = k => Y.points.filter(p => p[1] === k);
   STATE.GBC = null;
-  groundsOf(G, { pitches: Y.pitches, tracks: Y.tracks, areas: Y.areas, fences: Y.fences, points: Y.points.filter(p => /^(bench|waste_basket|bicycle_parking|fitness_station|playground)$/.test(p[1])).concat(pick('pg:horizontal_bar').map(p => [0, 'fitness_station', p[2], p[3]])) });
+  // the fences of the yards are drawn as every fence of OSM in the city (YARDS.city, src/landmarks/industry.js)
+  groundsOf(G, { pitches: Y.pitches, tracks: Y.tracks, areas: Y.areas, points: Y.points.filter(p => /^(bench|waste_basket|bicycle_parking|fitness_station|playground)$/.test(p[1])).concat(pick('pg:horizontal_bar').map(p => [0, 'fitness_station', p[2], p[3]])) });
   const ang = (x, z) => (x * 7.3 + z * 3.1) % 6.283;
   for (const [, k, x, z] of Y.points) {
     if (k === 'pg:swing') swing(G, x, z, ang(x, z)); else if (k === 'pg:slide') slide(G, x, z, ang(x, z)); else if (k === 'pg:roundabout') roundabout(G, x, z);
