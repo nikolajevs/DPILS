@@ -149,12 +149,17 @@ function treeMaterials(leaf) {
     s.fragmentShader = 'uniform sampler2D uLeaf; varying vec3 vCard;\n' + LEAF_GLSL + s.fragmentShader.replace('#include <map_fragment>', 'float la = leafTex(vCard).a; if (vCard.z > 0.5 && la < 0.4) discard;');
   };
 }
-/* Pictures of each kind for the far impostors, from the side and from above (rows 2v and 2v + 1 of its column), of VARIANTS
-   trees turned and so bent their own ways: a tree of the variation v (trees.js) takes the picture nearest to its own turn */
-const VARIANTS = LITE ? 2 : 4;
+/* Pictures of each kind for the far trees: of VARIANTS trees turned and so bent their own ways — a tree of the variation v
+   (trees.js) takes the one nearest to its own turn — and each from TILTS heights over the horizon, TILT apart: from the
+   side, from 30° and 60° above, from right above. A kind has a column of the atlas, a variant TILTS rows of it. A picture
+   is as wide as the tree is high, and as high as the tree looks from there (tall). Until December 2026 there were two, one
+   upright and one lying flat in the crown: from a roof or a hill the crowns were plates on sticks. */
+const VARIANTS = LITE ? 2 : 4, TILTS = 4, TILT = Math.PI / 6;
 const variantOf = v => Math.min(VARIANTS - 1, Math.floor(v * VARIANTS));
+const EDGE = 1.05;   // the pictures from above keep clear of their neighbours in the atlas by so much
+const tall = (H, R, k) => (k ? EDGE : 1) * (H / 2 * Math.cos(k * TILT) + R * Math.sin(k * TILT));   // half its height
 function bakeImpostors(geos, leaf) {
-  const CS = 256, rt = new THREE.WebGLRenderTarget(CS * geos.length, CS * 2 * VARIANTS, { minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true });
+  const CS = 256, rt = new THREE.WebGLRenderTarget(CS * geos.length, CS * TILTS * VARIANTS, { minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true });
   const turn = { value: new THREE.Vector2() }, mat = new THREE.ShaderMaterial({
     vertexColors: true, uniforms: { uLeaf: { value: leaf }, uTurn: turn },
     side: THREE.DoubleSide, vertexShader: `attribute vec4 aCard; attribute vec4 aBend; uniform vec2 uTurn; varying vec3 vCard; varying vec3 vCol;
@@ -169,11 +174,11 @@ function bakeImpostors(geos, leaf) {
   renderer.setClearColor(new THREE.Color(0.17, 0.26, 0.13), 0); renderer.setRenderTarget(rt); renderer.clear(); renderer.autoClear = false; rt.scissorTest = true;
   geos.forEach((g, t) => {
     const m = new THREE.Mesh(g, mat); m.frustumCulled = false; sc.add(m);
-    const { H, R: Rc } = g.userData;
-    for (let row = 0; row < 2 * VARIANTS; row++) {
-      const top = row % 2, a = ((row >> 1) + 0.5) / VARIANTS * Math.PI * 2; m.rotation.y = a; turn.value.set(Math.cos(a), -Math.sin(a));
-      const cam = top ? new THREE.OrthographicCamera(-Rc, Rc, Rc, -Rc, 0.1, 200) : new THREE.OrthographicCamera(-H / 2, H / 2, H, 0, 0.1, 200);
-      if (top) { cam.position.set(0, 100, 0); cam.up.set(0, 0, -1); cam.lookAt(0, 0, 0); } else cam.position.set(0, 0, 100);
+    const { H, R } = g.userData;
+    for (let row = 0; row < TILTS * VARIANTS; row++) {
+      const k = row % TILTS, a = (Math.floor(row / TILTS) + 0.5) / VARIANTS * Math.PI * 2; m.rotation.y = a; turn.value.set(Math.cos(a), -Math.sin(a));
+      const h = tall(H, R, k), cam = new THREE.OrthographicCamera(-H / 2, H / 2, h, -h, 0.1, 200);
+      cam.position.set(0, H / 2 + 100 * Math.sin(k * TILT), 100 * Math.cos(k * TILT)); cam.up.set(0, Math.cos(k * TILT), -Math.sin(k * TILT)); cam.lookAt(0, H / 2, 0);
       rt.viewport.set(t * CS, row * CS, CS, CS); rt.scissor.set(t * CS, row * CS, CS, CS);
       renderer.setRenderTarget(rt); renderer.render(sc, cam);
     }
@@ -182,28 +187,37 @@ function bakeImpostors(geos, leaf) {
   renderer.setRenderTarget(null); renderer.autoClear = true; renderer.setClearColor(old, oldA); mat.dispose();
   return rt.texture;
 }
-/* impostor: an upright quad that turns towards the camera plus a flat cap for the view from above. aType: the kind + 8 × the
-   variant. Within the reach of the models it is a point */
+/* A far tree: a quad about the middle of the tree that turns to the eye, upright for one on the ground and leaning back
+   for one above, with the picture taken from about there: between two of them the one gives way to the other. aType: the
+   kind + 8 × the variant. Within the reach of the models it is a point */
+function farQuad() {
+  const g = new THREE.BufferGeometry(), F = (n, a, s) => g.setAttribute(n, new THREE.Float32BufferAttribute(a, s));
+  F('position', [-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3); F('normal', [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1], 3); F('uv', [0, 0, 1, 0, 1, 1, 0, 1], 2);
+  g.setIndex([0, 1, 2, 0, 2, 3]); return g;
+}
 function farMaterial(imp, hi) {
   const m = std({ roughness: 0.85, metalness: 0 }, 'treefar', s => {
-    s.uniforms.uImp = { value: imp }; s.uniforms.uImpFar = U.impFar; s.uniforms.uCap = { value: hi.map(g => new THREE.Vector2(g.userData.R / (g.userData.H / 2), g.userData.capY / g.userData.H)) };
+    s.uniforms.uImp = { value: imp }; s.uniforms.uImpFar = U.impFar; s.uniforms.uWide = { value: hi.map(g => g.userData.R / (g.userData.H / 2)) };
     s.uniforms.uTreeEye = TREE_U.eye; s.uniforms.uTreeLod = TREE_U.lod; s.uniforms.uSoft = TREE_U.soft;
-    s.vertexShader = 'attribute float aQ; attribute float aType; uniform vec2 uCap[' + hi.length + ']; uniform vec3 uTreeEye; uniform vec3 uTreeLod; varying vec3 vImp; varying float vFade;\n' + s.vertexShader.replace('#include <project_vertex>', `
-      vec3 iC = (modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xyz; iC.y += terrainH(iC.xz); float iW = instanceMatrix[0].x, iH = instanceMatrix[1].y;
+    s.vertexShader = 'attribute float aType; uniform float uWide[' + hi.length + ']; uniform vec3 uTreeEye; uniform vec3 uTreeLod; varying vec4 vImp; varying float vFade;\n' + `
+      float treeTall(float h, float r, float k) { return (k > 0.5 ? ${EDGE.toFixed(2)} : 1.0) * (h * cos(k * ${TILT.toFixed(5)}) + r * sin(k * ${TILT.toFixed(5)})); }
+      ` + s.vertexShader.replace('#include <project_vertex>', `
+      vec3 iC = (modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xyz; iC.y += terrainH(iC.xz); float iW = instanceMatrix[0].x, iH = 0.5 * instanceMatrix[1].y;   // half the width and the height of the tree
       vFade = smoothstep(${IN[2].toFixed(2)}, 1.0, length(vec3(iC.xz - uTreeEye.xy, uTreeEye.z)) / uTreeLod.z); if (vFade == 0.0) { iW = 0.0; iH = 0.0; }
-      vec3 iTo = cameraPosition - iC; if (aQ > 0.5 && abs(iTo.y) < 0.1 * length(iTo)) iW = 0.0;   // the cap edge on: a line across the crown
-      vec2 iR = normalize(vec2(iTo.z, -iTo.x) + vec2(1e-5, 0.0));
-      vec3 iP, iN; vec2 iCap = uCap[int(mod(aType, 8.0) + 0.5)];
-      if (aQ < 0.5) { iP = iC + vec3(iR.x, 0.0, iR.y) * (position.x * iW) + vec3(0.0, position.y * iH, 0.0); iN = vec3(iR.x, 0.0, iR.y) * (position.x * 0.9) + vec3(-iR.y, 0.0, iR.x) * 0.55 + vec3(0.0, position.y * 1.3 - 0.35, 0.0); }
-      else { iP = iC + vec3(position.x * iCap.x * iW, iCap.y * iH, position.z * iCap.x * iW); iN = vec3(position.x * 0.35, 1.0, position.z * 0.35); }
+      iC.y += iH; vec3 iTo = cameraPosition - iC; iTo = normalize(vec3(iTo.x + 1e-4, max(iTo.y, 0.0), iTo.z));
+      vec3 iR = normalize(vec3(iTo.z, 0.0, -iTo.x)), iU = cross(iTo, iR);
+      float iA = asin(min(iTo.y, 1.0)) / ${TILT.toFixed(5)}, iK = min(floor(iA), ${(TILTS - 2).toFixed(1)}), iS = smoothstep(0.3, 0.7, iA - iK), iRc = uWide[int(mod(aType, 8.0) + 0.5)] * iW;
+      vec3 iP = iC + iR * (position.x * iW) + iU * (position.y * mix(treeTall(iH, iRc, iK), treeTall(iH, iRc, iK + 1.0), iS));
+      vec3 iN = iR * (position.x * 0.9) + iTo * mix(0.55, 1.0, iTo.y) + iU * (position.y * 0.65 + 0.3 * (1.0 - iTo.y));   // a crown is round
       vNormal = normalize((viewMatrix * vec4(iN, 0.0)).xyz);
-      vImp = vec3(uv, aType + aQ * 64.0);
+      vImp = vec4(uv, aType, iK + iS);
       vec4 mvPosition = viewMatrix * vec4(iP, 1.0);
       gl_Position = projectionMatrix * mvPosition;`);
-    s.fragmentShader = '#undef OPAQUE\nuniform sampler2D uImp; uniform float uImpFar; uniform float uSoft; varying vec3 vImp; varying float vFade;\n' + s.fragmentShader.replace('#include <map_fragment>', `
+    s.fragmentShader = '#undef OPAQUE\nuniform sampler2D uImp; uniform float uImpFar; uniform float uSoft; varying vec4 vImp; varying float vFade;\n' + `
+      vec4 impTex(float row) { float t = floor(vImp.z + 0.5), v = floor(t / 8.0); return texture2D(uImp, (vec2(t - 8.0 * v, v * ${TILTS.toFixed(1)} + row) + clamp(vImp.xy, 0.01, 0.99)) * vec2(${(1 / hi.length).toFixed(6)}, ${(1 / TILTS / VARIANTS).toFixed(6)})); }
+      ` + s.fragmentShader.replace('#include <map_fragment>', `
       if (${DITH} < 1.0 - vFade) discard;
-      float ik = floor(vImp.z + 0.5), iq = step(63.5, ik), iv = floor((ik - iq * 64.0) / 8.0), it = ik - iq * 64.0 - iv * 8.0;
-      vec4 it4 = texture2D(uImp, (vec2(it, iv * 2.0 + iq) + clamp(vImp.xy, 0.01, 0.99)) * vec2(${(1 / hi.length).toFixed(6)}, ${(0.5 / VARIANTS).toFixed(4)}));
+      float iRow = floor(vImp.w + 0.001), iS = clamp(vImp.w - iRow, 0.0, 1.0); vec4 it4 = impTex(iRow); if (iS > 0.0) it4 = mix(it4, impTex(iRow + 1.0), iS);
       float icut = mix(0.4, 0.14, smoothstep(250.0, 1400.0, length(vViewPosition)));
       diffuseColor.rgb *= pow(it4.rgb / max(it4.a, 0.02), vec3(2.2));   // a picture's colour fades to black together with its alpha: divided, its edges are not dark
       diffuseColor.a = clamp((it4.a - icut) / max(fwidth(it4.a), 1e-3) + 0.5, 0.0, 1.0);
@@ -213,4 +227,4 @@ function farMaterial(imp, hi) {
   m.extensions = { derivatives: true }; m.userData.sways = true; return m;
 }
 
-export { TREE_U, bakeImpostors, farMaterial, matTree, matTreeDepth, treeMaterials, variantOf };
+export { TREE_U, bakeImpostors, farMaterial, farQuad, matTree, matTreeDepth, treeMaterials, variantOf };

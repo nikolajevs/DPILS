@@ -17,7 +17,7 @@ import { vbNoTree } from './bridge-vienibas.js';
 import { AREAS, inBuilding, onRoad, wetTree } from './data.js';
 import { treeRoom } from './tree-room.js';
 import { inParking } from '../landmarks/parking.js';
-import { TREE_U, bakeImpostors, farMaterial, matTree, matTreeDepth, treeMaterials, variantOf } from './tree-material.js';
+import { TREE_U, bakeImpostors, farMaterial, farQuad, matTree, matTreeDepth, treeMaterials, variantOf } from './tree-material.js';
 import { LOD, leafAtlas, treeGeo } from './tree-models.js';
 import { CUT, JN } from './cutting.js';
 import { terrainH } from './terrain.js';
@@ -39,8 +39,8 @@ const treeTiles = new Map();
    already a picture but the sun's far map still reaches: seen by the sun alone (SUN_ONLY). Until December 2026 a whole
    tile of 500 m put its trees up as models when the eye came within GFX.tree of it, out to 700 m and 1200–2800 of them;
    one by one they are 230–820, and most of those of the light kind.
-   Beyond GFX.tree the far trees (impostors): an upright picture and a cap for the view from above, baked from the very
-   same models, drawn by tiles of ITILE = 2 × 2 tree tiles — one draw call a square kilometre. Within the reach of the
+   Beyond GFX.tree the far trees (impostors): a picture turned to the eye, baked from the very same models from the side
+   and from above, drawn by tiles of ITILE = 2 × 2 tree tiles — one draw call a square kilometre. Within the reach of the
    models an impostor is a point.
    One level gives way to the next over a band of distance, pixel by pixel (src/world/tree-material.js); the eye, the
    reaches and the sets change together, here. */
@@ -56,12 +56,7 @@ async function buildTrees() {
   const leaf = leafAtlas(); treeMaterials(leaf); await rest();
   const hi = [0, 1, 2, 3, SHRUB].map(k => treeGeo(k)); await rest(); const geos = [LOD.near, LOD.full, LOD.light, LOD.shade].map(l => (l === LOD.full ? hi : LITE && l === LOD.near ? [] : hi.map((g, k) => treeGeo(k, l)))); await rest(); const imp = bakeImpostors(hi, leaf), gl = renderer.getContext(); await rest();
   const matTreeFar = farMaterial(imp, hi);
-  const farGeo = new THREE.BufferGeometry();
-  farGeo.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0, -1, 0, -1, -1, 0, 1, 1, 0, 1, 1, 0, -1], 3));
-  farGeo.setAttribute('normal', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], 3));
-  farGeo.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1, 0, 1, 0, 0, 1, 0, 1, 1], 2));
-  farGeo.setAttribute('aQ', new THREE.Float32BufferAttribute([0, 0, 0, 0, 1, 1, 1, 1], 1));
-  farGeo.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]);
+  const farGeo = farQuad();
   // a tree: its kind, the scale of the model across (sc) and up (sy), and a variation v for its tint and turn
   const add = (x, z, type, sc, v, sy = sc * (0.88 + (v * 7 % 1) * 0.3)) => {
     if (Math.abs(x) > HX || Math.abs(z) > HY || lmClear(x, z) || ssNoTree(x, z) || wetTree(x, z) || fortNoTree(x, z) || vbNoTree(x, z) || spwNoTree(x, z) || fuelNoTree(x, z) || ovNoTree(x, z) || smNoTree(x, z) || parkNoTree(x, z) || upNoTree(x, z)) return;

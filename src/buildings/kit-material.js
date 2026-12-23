@@ -68,7 +68,11 @@ async function kitMaterials() {
           }
           bool pane = ki.x > 7.5 && ki.x < 11.5 || ki.x > 23.5 && ki.x < 24.5 || ki.x > 30.5;
           if (pane) kGlass = 1.0 - smoothstep(0.13, 0.24, kn.b);
-          if (mod(ki.y, 2.0) > 0.5 && kGlass > 0.5 && kFar < ${OPEN_R}.0) discard;   // the glass of a home whose inside is drawn (src/buildings/house-draw.js)
+          float kEdge = max(fwidth(kGlass), 1e-3);
+          if (kGlass > 0.0 && mod(ki.y, 2.0) > 0.5 && kFar < ${OPEN_R}.0) {   // the glass of a home whose inside is drawn (src/buildings/house-draw.js) is not there, only its frame: painted to the edge, without the dark of the glass
+            diffuseColor.a = clamp((0.5 - kGlass) / kEdge + 0.5, 0.0, 1.0); if (diffuseColor.a < 0.06) discard;
+            kt.rgb = mix(kt.rgb, vec3(0.42), kGlass); tint = mix(tint, 1.0, kGlass); kGlass = 0.0;
+          }
           diffuseColor.rgb = kt.rgb * mix(vec3(1.0), vKitC, tint);
           kRough = mix(kn.b, 0.06, kGlass); kMetal = 0.0;
           kN.xy = (kn.rg * 2.0 - 1.0) * (1.0 - kGlass); kN.z = 1.0;

@@ -86,11 +86,13 @@ function* detailBuild(t) {
   const set = newSet(); set.plain = set.kit;   // the plain faces go in the mesh of the small parts: one draw for both
   const K = new Pen(set.kit), lit = mat => b => { const m = b.take(mat); if (m) m.castShadow = m.receiveShadow = true; return m; };
   const kinds = [[set.fac, lit(matFac)], [set.roof, lit(matRoof)], [set.kit, b => kitMesh(b, true, true)]], take = ([b, mesh]) => { const m = mesh(b); if (m) m.name = 'details'; return m; };
+  // handed over together at the end, the walls first: a shed shown as soon as its boards were there stood without its walls for some frames
+  const done = kinds.map(() => []);
   for (const r of t.recs) {
     drawLate(r, set, K, NOPEN); yield;
-    for (const k of kinds) if (k[0].v > PIECE) yield take(k);
+    for (let i = 0; i < kinds.length; i++) if (kinds[i][0].v > PIECE) { done[i].push(take(kinds[i])); yield; }
   }
-  for (const k of kinds) yield take(k);
+  for (let i = 0; i < kinds.length; i++) { yield* done[i]; yield take(kinds[i]); }
 }
 function drawLate(r, set, K, N) { r.set = set; r.K = K; r.N = N; building(r.id, r); r.set = r.K = r.N = null; }
 function detailLod(x, z, h, r) { lazyLod(DLIST ||= [...DTILES.values()], x, z, h, r, detailBuild, { now: 0 }); nearLod(x, z, h, r); }

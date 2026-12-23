@@ -137,7 +137,6 @@ function broadleaf(b) {
     else clump(b, c, { n: Math.round(c[3] * c[3] * b.of(0, 7.2, 2.7, 1.1)), size: b.of(0, 0.62, 0.95, 1.4), out: b.of(0, 1.16, 1, 0.75), cell: 0, mid });
   });
   if (L !== near) { b.clump = 0; clump(b, [0, 5.4, 0, 1.7], { n: b.of(0, 9, 4, 2), size: b.of(0, 0.8, 1.15, 1.6), cell: 0, mid, top: 0.84, low: 0.76 }); }   // the dark of the middle: the crown is not hollow
-  return 5.6;
 }
 
 /* ---------- birch: a white pole, black and cracked at its foot, that runs right up the crown, thin limbs rising steeply,
@@ -165,7 +164,6 @@ function birch(b) {
       else for (let q = 0; q < 4; q++) { const u = b.seq; b.card(X + (b.h(u + 1) - 0.5) * 0.85, Y + (b.h(u + 2) - 0.5) * 0.6, Z + (b.h(u + 3) - 0.5) * 0.85, 0.3 * (0.85 + 0.3 * b.h(u + 4)), X / r, up, Z / r, shade, 5, (b.h(u + 6) - 0.5) * 0.6); }
     }
   }
-  return 7;
 }
 
 /* ---------- Scots pine: a clean bole, grey-brown below and orange above, a few dead stubs, and an open crown of flat pads of
@@ -189,7 +187,6 @@ function pine(b) {
     if (L === near) twigs(b, p, { n: 14, m: 5, size: 0.36, cell: 6, ys: 0.42, mid, wood: bark, r0: 0.02, top: 1, low: 0.82 });
     else clump(b, p, { n: Math.max(b.of(0, 5, 2, 1), Math.round(p[3] * p[3] * b.of(0, 9, 3.4, 1.4))), size: b.of(0, 0.66, 0.98, 1.35), out: b.of(0, 1.14, 1, 0.8), cell: 2, ys: 0.4, mid, in0: 0.35, top: 1, low: 0.8, round: 0.15 });
   }
-  return 10.8;
 }
 
 /* ---------- Norway spruce: whorls of boughs that sag and turn up again at their ends, none quite at the height of its
@@ -223,7 +220,6 @@ function spruce(b) {
   }
   b.clump = 0;   // the leader, on two crossed pictures
   if (L !== near) for (let c = 0; c < (L === full ? 3 : 2); c++) { const a = c * 1.05, ca = Math.cos(a) * 0.2, sa = Math.sin(a) * 0.2; b.strip([[[-ca, top - 0.35, -sa], [ca, top - 0.35, sa]], [[-ca, 10.75, -sa], [ca, 10.75, sa]]], 7, [-sa, 0.4, ca], () => 1); }
-  return 4.6;
 }
 
 /* ---------- wild shrub: a sheaf of thin stems out of one root, leaves from the grass to the top ---------- */
@@ -240,17 +236,16 @@ function shrub(b) {
     else clump(b, c, { n: b.of(0, 7, 3, 1), size: b.of(0, 0.44, 0.64, 0.95), out: b.of(0, 1.12, 0.95, 0.5), cell: 0, mid, top, low });
   });
   if (L !== near) { b.clump = 0; clump(b, [0, 1.05, 0, 0.72], { n: b.of(0, 7, 3, 2), size: b.of(0, 0.56, 0.8, 1.05), cell: 0, mid, top: 0.76, low: 0.66 }); }
-  return 1.7;
 }
 
 const KINDS = [pine, broadleaf, birch, spruce, shrub], FIT = [];
 /* the geometry of a kind at a level of detail, stretched to its SIZE: the wood keeps its thickness, the leaves their size.
-   userData: H, R its height and radius, capY the height of its crown's picture seen from above */
+   userData: H, R its height and radius */
 function treeGeo(type, lod = LOD.full) {
   const [H, R] = SIZE[type];
   if (!FIT[type]) { let kx = 1, ky = 1; for (let i = 0; i < 4; i++) { const b = new TreeB(type, LOD.full, kx, ky); KINDS[type](b); kx *= R / b.R; ky *= H / b.H; } FIT[type] = [kx, ky]; }
-  const b = new TreeB(type, lod, ...FIT[type]), capY = KINDS[type](b) * FIT[type][1], g = b.geometry();
-  g.userData = { H, R, capY }; return g;
+  const b = new TreeB(type, lod, ...FIT[type]); KINDS[type](b); const g = b.geometry();
+  g.userData = { H, R }; return g;
 }
 
 /* ---------- the leaves ----------
