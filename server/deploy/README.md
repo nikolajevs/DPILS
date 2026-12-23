@@ -95,3 +95,24 @@ ssh kicad-vps "bash -lc 'source ~/.nvm/nvm.sh; ADMIN_PASS=новый-парол�
 ```
 
 Пароль хранится только в окружении процесса (и в `~/.pm2/dump.pm2` после `pm2 save`); для удобства владельца он также лежит в `~/dpils-admin-pass.txt` (chmod 600). Сессия панели живёт 12 часов в памяти процесса, перезапуск сервера просит войти снова; подбор пароля ограничен 10 попытками за 10 минут с адреса. Возможности панели — в разделе «Админ-панель сервера» корневого [README.md](../../README.md).
+
+## Перенос на другой VPS
+
+VPS `kicad-vps` стоит в Канзас-Сити (США), около 8000 км от Даугавпилса: пинг из Латвии не бывает ниже ~130 мс, и кодом это не исправить. Поэтому игра переезжает в Стокгольм (решение владельца от 23.12.2026). На новом сервере она стоит без Traefik: сертификат получает Caddy, остальное — как раньше (пользователь `administrator`, `~/dpils`, pm2 `dpils`, порт 3000), поэтому автодеплой работает без изменений в коде. Нужно: Ubuntu 24.04, от 2 ядер и 4 ГБ, открытые порты 22, 80 и 443. `IP` ниже — адрес нового сервера.
+
+1. **Заранее** уменьшить TTL записи `dvinsk.lat` в DNS (например, до 300 с), чтобы переключение прошло за минуты.
+2. **Установка** ([setup-vps.sh](setup-vps.sh)): ставит Node 22, pm2 и Caddy, клонирует и собирает игру, запускает её и заводит ключ автодеплоя. Повторный запуск безопасен. Пароль админки — прежний, из `~/dpils-admin-pass.txt` старого сервера.
+
+   ```bash
+   ssh root@IP "curl -fsSL https://raw.githubusercontent.com/nikolajevs/DPILS/main/server/deploy/setup-vps.sh | ADMIN_PASS='пароль' bash"
+   ```
+3. **Автодеплой**: в [секретах](https://github.com/nikolajevs/DPILS/settings/secrets/actions) заменить `VPS_HOST` на новый `IP`, `VPS_SSH_KEY` — на вывод `ssh root@IP cat /home/administrator/.ssh/gh_actions_dpils`; `VPS_USER`, `VPS_PORT` и `VPS_KNOWN_HOSTS`, если заданы, — удалить или обновить. Проверка — Actions → Deploy → Run workflow: в логе `на VPS уже …`.
+4. **Данные игроков** (аккаунты, таблица лидеров, команды, запасы, баны): старая игра останавливается, чтобы ничего не потерялось, и папка копируется. С этой минуты и до шага 5 сайт не работает.
+
+   ```bash
+   ssh kicad-vps "bash -lc 'source ~/.nvm/nvm.sh; pm2 stop dpils && pm2 save'"
+   scp -3 -r kicad-vps:dpils/server/data root@IP:/root/dpils-data
+   ssh root@IP "runuser -l administrator -c 'pm2 stop dpils'; cp /root/dpils-data/* /home/administrator/dpils/server/data/ && chown -R administrator: /home/administrator/dpils/server/data && runuser -l administrator -c 'pm2 start dpils && pm2 save'"
+   ```
+5. **DNS**: A-запись `dvinsk.lat` — на новый `IP` (AAAA-запись, если есть, удалить). Caddy получит сертификат сам, как только запись обновится. Если что-то не так, вернуть прежнюю запись и на старом сервере `pm2 start dpils`.
+6. Старую копию держать остановленной неделю, потом удалить: `pm2 delete dpils && pm2 save`. На старом VPS живут и другие проекты, сам сервер не трогать.
