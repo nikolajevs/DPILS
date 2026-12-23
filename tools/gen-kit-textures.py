@@ -474,10 +474,10 @@ def frames(p, xs, ys, w, v=0.86, sash=0.0, rough=0.55, seal=0.0):
     return lines
 
 
-def oldpaint(p, m, k):
-    """Old paint on the frames: cracks down to the wood, dirt in the corners."""
+def oldpaint(p, m, k, bare=0.64, wood=WOOD * 0.85):
+    """Old paint on the frames: cracks down to the wood (more of them the lower `bare`), dirt in the corners."""
     n = p.n(50, 26, k, 3)
-    p.put(m * step(0.64, 0.72, n), WOOD * 0.85, rough=0.9, add=-0.0008)
+    p.put(m * step(bare, bare + 0.08, n), wood, rough=0.9, add=-0.0008)
     p.mul(1 - 0.16 * m * p.n(16, 8, k + 1))
 
 
@@ -499,8 +499,8 @@ def glaze_wood(a):
         curtain(p, 1.82, 2.38, 0.0, 1.5, (0.62, 0.55, 0.52), 6, 0.06)
         curtain(p, 2.42, 2.6, 0.0, 1.5, (0.64, 0.63, 0.6), 7)
     m = frames(p, [i * w for i in range(n + 1)], [(0.022, 0.03), (tr, 0.024), (1.478, 0.03)], 0.026, 0.82, seal=0.02)
-    # the glazing beads: a thinner line inside each pane
-    oldpaint(p, m, 31)
+    # few and grey, as wood that has long been bare: seen through, a thin bar with brown spots looks broken into pieces
+    oldpaint(p, m, 31, 0.71, np.array([0.50, 0.475, 0.43]))
     return p.finish(0.8)
 
 

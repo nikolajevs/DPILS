@@ -15,7 +15,10 @@ import { THICK } from './tree-models.js';
    least alpha of a leaf's edge that is drawn: with multisampling on, alpha is coverage and edges are smooth, without it a
    pixel is leaf or not. */
 const TREE_U = { eye: { value: new THREE.Vector3() }, lod: { value: new THREE.Vector3(1, 2, 3) }, soft: { value: 0.5 } };
-const IN = [0.75, 0.86, 0.92];   // from this share of its reach on each level gives way
+/* From this share of its reach on each level gives way. The last one to a picture, whose outline is not quite its own: by a
+   share of the pixels each, one saw through the tree. There the picture comes in behind the model over the first half of the
+   band (to MID), and the model goes over the second. */
+const IN = [0.75, 0.86, 0.88], MID = (IN[2] + 1) / 2;
 const SKYWARD = 1.2;   // how far the light of the sky and the ground takes a leaf to be turned up
 // (GLSL) the leaves let the light through: under a crown it is the sky that lights them, not only the ground
 const SKYLIT = `geometryNormal = normalize(geometryNormal + ${SKYWARD.toFixed(2)} * (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
@@ -77,7 +80,7 @@ const TREE_VERT = `
 const TREE_FADE = `
   vec3 tFoot = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
   float tD = length(vec3(tFoot.xz - uTreeEye.xy, uTreeEye.z)), tLod = aBend.z * 3.0, tIn = smoothstep(${IN[1].toFixed(2)}, 1.0, tD / uTreeLod.y);
-  vFade = tLod < 0.5 ? 1.0 - smoothstep(${IN[0].toFixed(2)}, 1.0, tD / uTreeLod.x) : tLod < 1.5 ? 1.0 - tIn : tIn < 1.0 ? tIn - 1.0 : 1.0 - smoothstep(${IN[2].toFixed(2)}, 1.0, tD / uTreeLod.z);
+  vFade = tLod < 0.5 ? 1.0 - smoothstep(${IN[0].toFixed(2)}, 1.0, tD / uTreeLod.x) : tLod < 1.5 ? 1.0 - tIn : tIn < 1.0 ? tIn - 1.0 : 1.0 - smoothstep(${MID.toFixed(2)}, 1.0, tD / uTreeLod.z);
   if (vFade == 0.0 || vFade <= -1.0) gl_Position = vec4(0.0, 0.0, -2.0, 1.0);`;
 const TREE_ATTR = 'attribute vec4 aCard; attribute vec4 aBend; uniform float uTime; varying vec3 vCard; varying vec3 vBark;\n' + BEND_GLSL;
 let matTree = null, matTreeDepth = null;
@@ -204,7 +207,7 @@ function bakeImpostors(geos, leaf) {
    A picture throws no shadow on itself, as the models beside it do where the sun has shadow maps. There its light, not that
    of the lamps, leaves the far side of the crown dark and loses SELF of itself on the near one (SUN_LINE: where the shadows
    of the movers come in, src/render/lamp-shadows.js; three compiles it with the shadow maps only). */
-const SELF = 0.25, SUN_LINE = 'directLight.color *= receiveShadow ? sunMoving() : 1.0;';
+const SELF = 0.3, SUN_LINE = 'directLight.color *= receiveShadow ? sunMoving() : 1.0;';
 function farQuad() {
   const g = new THREE.BufferGeometry(), F = (n, a, s) => g.setAttribute(n, new THREE.Float32BufferAttribute(a, s));
   F('position', [-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3); F('normal', [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1], 3); F('uv', [0, 0, 1, 0, 1, 1, 0, 1], 2);
@@ -218,7 +221,7 @@ function farMaterial({ col, nrm }, hi) {
       float treeTall(float h, float r, float k) { return (k > 0.5 ? ${EDGE.toFixed(2)} : 1.0) * (h * cos(k * ${TILT.toFixed(5)}) + r * sin(k * ${TILT.toFixed(5)})); }
       ` + s.vertexShader.replace('#include <project_vertex>', `
       vec3 iC = (modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xyz; iC.y += terrainH(iC.xz); float iW = instanceMatrix[0].x, iH = 0.5 * instanceMatrix[1].y;   // half the width and the height of the tree
-      vFade = smoothstep(${IN[2].toFixed(2)}, 1.0, length(vec3(iC.xz - uTreeEye.xy, uTreeEye.z)) / uTreeLod.z); if (vFade == 0.0) { iW = 0.0; iH = 0.0; }
+      vFade = smoothstep(${IN[2].toFixed(2)}, ${MID.toFixed(2)}, length(vec3(iC.xz - uTreeEye.xy, uTreeEye.z)) / uTreeLod.z); if (vFade == 0.0) { iW = 0.0; iH = 0.0; }
       iC.y += iH; vec3 iTo = cameraPosition - iC; iTo = normalize(vec3(iTo.x + 1e-4, max(iTo.y, 0.0), iTo.z));
       vec3 iR = normalize(vec3(iTo.z, 0.0, -iTo.x)), iU = cross(iTo, iR);
       float iA = asin(min(iTo.y, 1.0)) / ${TILT.toFixed(5)}, iK = min(floor(iA), ${(TILTS - 2).toFixed(1)}), iS = smoothstep(0.3, 0.7, iA - iK), iRc = uWide[int(mod(aType, 8.0) + 0.5)] * iW;

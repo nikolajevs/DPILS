@@ -1,4 +1,5 @@
 import { KIT, h12 } from './kit.js';
+import { STATE } from '../core/state.js';
 import { PB, hb, pick, rnd, sh } from '../core/util.js';
 
 /* ---------- the gates of the garages, the doors and windows of the sheds ----------
@@ -44,19 +45,23 @@ function garageFront(K, N, { id, x1, z1, nx, nz, cnt, bw, yb, fh, h, flat }) {
       N.plain(sh(c, 0.9), 0.5, 0.25).box(m - 0.02, m + 0.15, 0.05, 0.095, yl, yl + 0.12, 'FLRTD');
       N.plain(IRON, 0.5, 0.5).box(m - 0.13, m - 0.105, 0.05, 0.1, yl - 0.08, yl + 0.14, 'FLRTD');
     }
-    // the number of the box: on the leaf, or over the gate where neither the frame nor the eaves cover it
+    // the number of the box: on the leaf, lower under the eaves of a pitched roof, or over the gate where neither the frame nor the eaves cover it
     const white = lum(c) < 120, dg = 0.2 + 0.06 * r(6);
-    if (r(7) < 0.8) { const over = flat && r(8) < 0.4 && y1 + 0.42 < h; digits(N, over ? INK : white ? PALE : INK, String(first + k), over ? (s0 + s1) / 2 : s0 + (s1 - s0) * 0.27, over ? 0.05 : 0.04, over ? y1 + 0.08 : y0 + (y1 - y0) * 0.72, over ? 0.16 : dg, r(9)); }
-    ramp(N, s0, s1, yb, Math.max(0.75 + 0.35 * r(10), Math.min(2, yb * 1.8)), r(11));
+    if (r(7) < 0.8) { const over = flat && r(8) < 0.4 && y1 + 0.42 < h; digits(N, over ? INK : white ? PALE : INK, String(first + k), over ? (s0 + s1) / 2 : s0 + (s1 - s0) * 0.27, over ? 0.05 : 0.04, over ? y1 + 0.08 : y0 + (y1 - y0) * (flat ? 0.72 : 0.56), over ? 0.16 : dg, r(9)); }
+    ramp(N, s0, s1, 0.8 + 0.4 * r(10), r(11));
     if (flat && r(12) < 0.72) vent(N, (s0 + s1) / 2 + (r(13) - 0.5) * 1.4, -1.2 - 2.6 * r(14), h, 0.45 + 0.55 * r(15), r(16));
   }
 }
 const lum = c => 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2];
 
-// poured before the gate, down to the ground
-function ramp(N, s0, s1, y, d, u) {
-  const l = Math.hypot(d, y), n = [0, y / l, d / l], v = l;
-  N.use(KIT.conc, CONC).quad([s0 - 0.12, d, 0], [s1 + 0.12, d, 0], [s1 + 0.04, 0, y], [s0 - 0.04, 0, y], n, [u, u + (s1 - s0) / 2, 0, v]);
+/* Poured before the gate: it lies on the ground, wherever the slope has that along the row (the gate itself reaches down to
+   it, as the foot of the wall does). d: how far it comes out */
+function ramp(N, s0, s1, d, u) {
+  const gbc = STATE.GBC, y = 0.16, f = -0.05, l = Math.hypot(d, y - f), a = s0 - 0.04, b = s1 + 0.04, uv = [u, u + 0.1, 0, 0.1];
+  STATE.GBC = null;   // heights over the ground at each corner, not over the floor of the garage
+  N.use(KIT.conc, CONC).quad([a - 0.08, d, f], [b + 0.08, d, f], [b, 0, y], [a, 0, y], [0, (y - f) / l, d / l], [u, u + (s1 - s0) / 2, 0, l]);
+  N.quad([a, 0, f], [a - 0.08, d, f], [a, 0, y], [a, 0, y], [-1, 0, 0], uv); N.quad([b + 0.08, d, f], [b, 0, f], [b, 0, y], [b, 0, y], [1, 0, 0], uv);
+  STATE.GBC = gbc;
 }
 // the vent of a box through its roof, a tin hat on it
 function vent(N, s, d, h, up, k) {
