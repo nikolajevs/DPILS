@@ -77,8 +77,8 @@ function drawHall(plan, G, D, gb, h, b, fa) {
 }
 
 // the inside of a hall, into B (a cell of the insides, built near the eye): the walkway line a metre in from the walls,
-// the roof trusses with their lamps, the racks, the crates and the sacks
-function hallInside(plan, B, fy, yc) {
+// the roof trusses with their lamps, the racks, the crates and the sacks; a truss or a prop at a time
+function* hallInside(plan, B, fy, yc) {
   const r = plan.inner, n = r.length >> 1;
   // the floor markings: a yellow walkway line a metre in from the walls
   const m0 = offsetRing(r, -1.0), m1 = offsetRing(r, -1.12);
@@ -93,6 +93,7 @@ function hallInside(plan, B, fy, yc) {
       const ns = Math.max(1, Math.round(o.b / 2));
       for (let q = -ns; q <= ns; q++) { const v = q * (o.b - 0.2) / ns; box(B, cx + vx * v, cz + vz * v, o.ux, o.uz, 0.05, 0.05, yb0 + 0.18, yc, STEEL); }
       if (k % 2 === 0) for (const v of o.b > 8 ? [-o.b / 3, o.b / 3] : [0]) box(B, cx + vx * v + o.ux * 0.6, cz + vz * v + o.uz * 0.6, vx, vz, 0.6, 0.12, yb0 - 0.12, yb0 - 0.02, LAMP);
+      yield;
     }
     for (const v of [-o.b * 0.5, 0, o.b * 0.5]) box(B, o.cx + vx * v, o.cz + vz * v, o.ux, o.uz, o.a - 0.05, 0.06, yc - 0.14, yc, STEEL, false);
   }
@@ -118,6 +119,7 @@ function hallInside(plan, B, fy, yc) {
       box(B, cx, cz, ux, uz, ha, hw, fy, fy + 0.15, PALLET, false);
       box(B, cx, cz, ux, uz, ha - 0.05, hw - 0.05, fy + 0.15, fy + ht, SACK);
     }
+    yield;
   }
 }
 

@@ -10,7 +10,7 @@ import { WORKS_TAG } from '../world/climb-tags.mjs';
 import { terrainH } from '../world/terrain.js';
 import { LMB } from './core.js';
 import { lmStd } from './index.js';
-import { lazyLod } from './lazy-tiles.js';
+import { PIECE, lazyLod, lmSpeck } from './lazy-tiles.js';
 import { COVERED, MASONRY, onWorks, wallCover, worksGate } from './works-plan.mjs';
 
 /* The fences and walls of the industrial grounds, from OpenStreetMap through tools/yards.js --industry
@@ -325,14 +325,14 @@ async function lmWorks() {
     tileOf(x, z).recs.push({ gate: g });
   }
   const mat = lmStd({ map: atlas(), vertexColors: true, side: THREE.DoubleSide, alphaTest: 0.45, roughness: 0.85 }, 'works-fences');
-  buildTile = (t, until) => {   // on from where it stopped (t.k) until the time is up (lazy-tiles.js)
-    if (!t.b) { t.b = new LMB(); t.k = 0; }
-    const T = t.b, G = plain(T);
-    while (t.k < t.recs.length) {
-      const r = t.recs[t.k++]; if (r.gate) drawGate(T, G, r.gate); else drawRec(T, G, r);
-      if ((t.k & 15) === 0 && t.k < t.recs.length && performance.now() > until) return undefined;
+  lmSpeck(mat);
+  buildTile = function* (t) {   // (lazy-tiles.js)
+    const T = new LMB(), G = plain(T), take = () => { const m = T.take(mat); if (m) m.name = 'works'; return m; };
+    for (const r of t.recs) {
+      if (r.gate) drawGate(T, G, r.gate); else drawRec(T, G, r);
+      yield; if (T.size > PIECE) yield take();
     }
-    const m = t.b.mesh(mat); t.b = null; if (m) m.name = 'works'; return m;
+    yield take();
   };
 }
 

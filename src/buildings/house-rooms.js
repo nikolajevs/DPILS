@@ -173,7 +173,7 @@ function roomsOf(plan, fy, fa, seed) {
   // in the largest room's colours
   const area = Q => { let A = 0; for (let i = 0; i < Q.length; i++) { const a = Q[i], b = Q[(i + 1) % Q.length]; A += a[0] * b[1] - b[0] * a[1]; } return Math.abs(A) / 2; };
   const innA = area(inn);
-  const slabs = (B, band) => {
+  function* slabs(B, band) {   // a room at a time
     for (let f = 0; f < F; f++) {
       const yF = fy + f * fh, yC = band(f)[1], rF = f === 0 ? plan.pits || [] : plan.holes[f], rC = f + 1 < F ? plan.holes[f + 1] : [], hF = rF.map(rectOf), hC = rC.map(rectOf), done = [];
       const pcs = [[], []], cov = [0, 0], holeA = hs => hs.reduce((A, q) => A + area(clipRect(inn, q)), 0);
@@ -187,13 +187,13 @@ function roomsOf(plan, fy, fa, seed) {
       for (const [k, y, down] of [[0, yF, false], [1, yC, true]]) for (const [r, Q] of pcs[k]) {
         const [s, c] = down ? r.ceil : r.floor; setRoom(B, r, s);
         const ring = []; for (const [u, v] of Q) ring.push(...toXZ(u, v));
-        flatPlain(B, [ring], y, c, down);
+        flatPlain(B, [ring], y, c, down); yield;
       }
     }
-  };
+  }
   // the lamps: a shade on a cord over a living room, a bedroom, a kitchen; a dome on the ceiling of a hall, a bathroom, a
   // cage; a strip light in an office. Their shades glow when the room is lit
-  const fixtures = B => {
+  function* fixtures(B) {
     for (let f = 0; f < F; f++) for (const r of byF[f]) {
       // (a room of the frame out past the outline of an L, a U, a staggered block: no lamp in the air)
       if (!r.fix || !pip(r.lx, r.lz, plan.inner)) continue; setRoom(B, r, S.shade); const yc = fy + f * fh + r.ch;
@@ -209,8 +209,9 @@ function roomsOf(plan, fy, fa, seed) {
         lathe(B, r.lx, r.lz, yc, [[0, -0.045], [0.086, -0.025], [0.09, 0]], 8, 0, BRASS);
       } else if (r.fix === 'plaf') lathe(B, r.lx, r.lz, yc - 0.1, [[0, 0], [0.13, 0.015], [0.17, 0.1]], 6, 0.4, SHADE);
       else { const vx = -o.uz, vz = o.ux; box(B, r.lx, r.lz, o.ux, o.uz, 0.6, 0.07, yc - 0.07, yc, SHADE); if ((r.q[2] - r.q[0]) > 5) for (const e of [-1, 1]) box(B, r.lx + o.ux * e * 2.2 + vx * 0, r.lz + o.uz * e * 2.2 + vz * 0, o.ux, o.uz, 0.6, 0.07, yc - 0.07, yc, SHADE); }
+      yield;
     }
-  };
+  }
   return { at, breaks, slabs, fixtures, byF };
 }
 
