@@ -13,10 +13,17 @@ import { THICK } from './tree-models.js';
    eye — where it stands, x and z, and half its height above the ground (half: from above a tree is a crown, the rest of it
    hides under it); lod — how far the near, the full and the light models go (src/world/trees.js treesNear); soft — the
    least alpha of a leaf's edge that is drawn: with multisampling on, alpha is coverage and edges are smooth, without it a
-   pixel is leaf or not. */
-const TREE_U = { eye: { value: new THREE.Vector3() }, lod: { value: new THREE.Vector3(1, 2, 3) }, soft: { value: 0.5 } };
+   pixel is leaf or not; self — 1 where the sun has shadow maps, 0 where it has none. */
+const TREE_U = { eye: { value: new THREE.Vector3() }, lod: { value: new THREE.Vector3(1, 2, 3) }, soft: { value: 0.5 }, self: { value: 1 } };
 const IN = [0.75, 0.86, 0.92];   // from this share of its reach on each level gives way
 const SKYWARD = 1.2;   // how far the light of the sky and the ground takes a leaf to be turned up
+// (GLSL) the leaves let the light through: under a crown it is the sky that lights them, not only the ground
+const SKYLIT = `geometryNormal = normalize(geometryNormal + ${SKYWARD.toFixed(2)} * (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+          #if NUM_HEMI_LIGHTS > 0
+            irradiance = getHemisphereLightIrradiance(hemisphereLights[0], geometryNormal);
+          #endif`;
+// (GLSL) a card of leaves is a little round, the hanging spray of a birch less so: NORMAL of the corner that lies OFFSET from its middle, SIZE the same before it was turned
+const PUFF = 'NORMAL = normalize(NORMAL + vec3(OFFSET, 0.0) * ((mod(aCard.w, 4.0) == 2.0 ? 0.2 : 0.55) / max(length(SIZE), 1e-3)));';
 const DITH = 'fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))';
 /* c.z is the atlas cell + 1, the same at every corner of a card, yet interpolated it comes out a hair above or below
    the whole number (3.0 as 2.9999998), and mod/floor of 2 − ε pointed the pine needles at a cell off the atlas: a pine
@@ -99,7 +106,7 @@ function treeMaterials(leaf) {
   matTree = std({ vertexColors: true, roughness: 0.78, metalness: 0, side: THREE.DoubleSide }, 'tree', s => {   // both sides: the boughs of the spruce (strip)
     Object.assign(s.uniforms, bark);
     s.uniforms.uLeaf = { value: leaf }; s.uniforms.uTime = U.time; s.uniforms.uTreeEye = TREE_U.eye; s.uniforms.uTreeLod = TREE_U.lod; s.uniforms.uSoft = TREE_U.soft; s.uniforms.uSunW = U.sunDir; s.uniforms.uSunC = U.sunCol;
-    s.vertexShader = 'uniform vec3 uTreeEye; uniform vec3 uTreeLod; varying float vFade;\n' + TREE_ATTR + s.vertexShader.replace('#include <begin_vertex>', TREE_BEGIN).replace('#include <project_vertex>', TREE_VERT.replace('/*NORMAL*/', 'vNormal = normalize(vNormal + vec3(tO, 0.0) * ((mod(aCard.w, 4.0) == 2.0 ? 0.2 : 0.55) / max(length(tC), 1e-3)));') + '\n#ifdef USE_INSTANCING' + TREE_FADE + '\n#else\n  vFade = 1.0;\n#endif');
+    s.vertexShader = 'uniform vec3 uTreeEye; uniform vec3 uTreeLod; varying float vFade;\n' + TREE_ATTR + s.vertexShader.replace('#include <begin_vertex>', TREE_BEGIN).replace('#include <project_vertex>', TREE_VERT.replace('/*NORMAL*/', PUFF.replace(/NORMAL/g, 'vNormal').replace('OFFSET', 'tO').replace('SIZE', 'tC')) + '\n#ifdef USE_INSTANCING' + TREE_FADE + '\n#else\n  vFade = 1.0;\n#endif');
     s.fragmentShader = '#undef OPAQUE\nvarying float vFade; uniform float uSoft; uniform sampler2D uLeaf; uniform sampler2D uBark; uniform sampler2D uBarkPine; uniform sampler2D uBarkSpruce; uniform sampler2D uBarkBroad; uniform vec3 uSunW; uniform vec3 uSunC; varying vec3 vCard; varying vec3 vBark;\n' + LEAF_GLSL + BARK_GLSL + s.fragmentShader.replace('#include <map_fragment>', `
         if (vFade < 0.0 ? ${DITH} < -vFade : ${DITH} >= vFade) discard;
         vec2 barkDH = vec2(0.0); float barkCut = 1.0, barkSp = 0.0;
@@ -133,11 +140,8 @@ function treeMaterials(leaf) {
           float tr = pow(max(dot(-normalize(vViewPosition), (viewMatrix * vec4(uSunW, 0.0)).xyz), 0.0), 3.0);
           totalEmissiveRadiance += diffuseColor.rgb * uSunC * vec3(1.0, 1.15, 0.45) * (tr * 0.3);
         }`).replace('#include <lights_fragment_maps>', `
-        if (isLeaf > 0.5) {   // leaves let the light through: under a crown it is the sky that lights them, not only the ground
-          geometryNormal = normalize(geometryNormal + ${SKYWARD.toFixed(2)} * (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
-          #if NUM_HEMI_LIGHTS > 0
-            irradiance = getHemisphereLightIrradiance(hemisphereLights[0], geometryNormal);
-          #endif
+        if (isLeaf > 0.5) {
+          ${SKYLIT}
         }
         #include <lights_fragment_maps>`).replace('reflectedLight.directSpecular + reflectedLight.indirectSpecular', '(reflectedLight.directSpecular + reflectedLight.indirectSpecular) * (1.0 - 0.88 * isLeaf)');
   });
@@ -153,53 +157,63 @@ function treeMaterials(leaf) {
    (trees.js) takes the one nearest to its own turn — and each from TILTS heights over the horizon, TILT apart: from the
    side, from 30° and 60° above, from right above. A kind has a column of the atlas, a variant TILTS rows of it. A picture
    is as wide as the tree is high, and as high as the tree looks from there (tall). Until December 2026 there were two, one
-   upright and one lying flat in the crown: from a roof or a hill the crowns were plates on sticks. */
+   upright and one lying flat in the crown: from a roof or a hill the crowns were plates on sticks.
+   With the colours go the normals (x to the right of the picture, y up, z to the eye), at half the size: so the sun falls on
+   a picture as on the model, on one side of every clump of leaves; lit as one ball it was pale and flat beside the models */
 const VARIANTS = LITE ? 2 : 4, TILTS = 4, TILT = Math.PI / 6;
 const variantOf = v => Math.min(VARIANTS - 1, Math.floor(v * VARIANTS));
 const EDGE = 1.05;   // the pictures from above keep clear of their neighbours in the atlas by so much
 const tall = (H, R, k) => (k ? EDGE : 1) * (H / 2 * Math.cos(k * TILT) + R * Math.sin(k * TILT));   // half its height
 function bakeImpostors(geos, leaf) {
-  const CS = 256, rt = new THREE.WebGLRenderTarget(CS * geos.length, CS * TILTS * VARIANTS, { minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true });
-  const turn = { value: new THREE.Vector2() }, mat = new THREE.ShaderMaterial({
-    vertexColors: true, uniforms: { uLeaf: { value: leaf }, uTurn: turn },
-    side: THREE.DoubleSide, vertexShader: `attribute vec4 aCard; attribute vec4 aBend; uniform vec2 uTurn; varying vec3 vCard; varying vec3 vCol;
+  const target = CS => new THREE.WebGLRenderTarget(CS * geos.length, CS * TILTS * VARIANTS, { minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true });
+  const turn = { value: new THREE.Vector2() }, what = { value: 0 }, mat = new THREE.ShaderMaterial({
+    vertexColors: true, uniforms: { uLeaf: { value: leaf }, uTurn: turn, uNormals: what },
+    side: THREE.DoubleSide, vertexShader: `attribute vec4 aCard; attribute vec4 aBend; uniform vec2 uTurn; varying vec3 vCard; varying vec3 vCol; varying vec3 vN;
       ${BEND_GLSL}
-      void main() { float gone = treeGone(aBend.y, uTurn); vec4 mv = modelViewMatrix * vec4(gone > 0.5 ? vec3(0.0, 1.0, 0.0) : treeBend(position, aBend.x, uTurn), 1.0); vCard = vec3(0.5, 0.5, 0.0);
-        if (aCard.w > 0.5) { float a = aCard.z; vec2 k = aCard.xy * (1.0 - gone); mv.xy += vec2(k.x * cos(a) - k.y * sin(a), k.x * sin(a) + k.y * cos(a)); vCard = vec3(sign(aCard.xy) * 0.5 + 0.5, aCard.w); }
+      void main() { float gone = treeGone(aBend.y, uTurn); vec4 mv = modelViewMatrix * vec4(gone > 0.5 ? vec3(0.0, 1.0, 0.0) : treeBend(position, aBend.x, uTurn), 1.0); vCard = vec3(0.5, 0.5, 0.0); vN = normalMatrix * normal;
+        if (aCard.w > 0.5) { float a = aCard.z; vec2 k = aCard.xy * (1.0 - gone), o = vec2(k.x * cos(a) - k.y * sin(a), k.x * sin(a) + k.y * cos(a)); mv.xy += o; vCard = vec3(sign(aCard.xy) * 0.5 + 0.5, aCard.w); ${PUFF.replace(/NORMAL/g, 'vN').replace('OFFSET', 'o').replace('SIZE', 'k')} }
         vCol = color * (aCard.w > 0.5 || aCard.z < 0.5 ? 1.0 : aCard.z < 1.5 ? 0.91 : aCard.z < 2.5 ? 0.755 : 0.715);   // the mean of its bark's photograph
         gl_Position = projectionMatrix * mv; }`,
-    fragmentShader: 'uniform sampler2D uLeaf; varying vec3 vCard; varying vec3 vCol;\n' + LEAF_GLSL + 'void main() { vec4 lt = leafTex(vCard); vec3 c = vCol; if (vCard.z > 0.5) { if (lt.a < 0.4) discard; c *= lt.rgb; } gl_FragColor = vec4(c, 1.0); }'
+    fragmentShader: 'uniform sampler2D uLeaf; uniform float uNormals; varying vec3 vCard; varying vec3 vCol; varying vec3 vN;\n' + LEAF_GLSL + `void main() { vec4 lt = leafTex(vCard); vec3 c = vCol; if (vCard.z > 0.5) { if (lt.a < 0.4) discard; c *= lt.rgb; }
+        gl_FragColor = vec4(uNormals > 0.5 ? normalize(vN) * (gl_FrontFacing ? 0.5 : -0.5) + 0.5 : c, 1.0); }`
   });
-  const sc = new THREE.Scene(), old = new THREE.Color(), oldA = renderer.getClearAlpha(); renderer.getClearColor(old);
-  renderer.setClearColor(new THREE.Color(0.17, 0.26, 0.13), 0); renderer.setRenderTarget(rt); renderer.clear(); renderer.autoClear = false; rt.scissorTest = true;
-  geos.forEach((g, t) => {
-    const m = new THREE.Mesh(g, mat); m.frustumCulled = false; sc.add(m);
-    const { H, R } = g.userData;
-    for (let row = 0; row < TILTS * VARIANTS; row++) {
-      const k = row % TILTS, a = (Math.floor(row / TILTS) + 0.5) / VARIANTS * Math.PI * 2; m.rotation.y = a; turn.value.set(Math.cos(a), -Math.sin(a));
-      const h = tall(H, R, k), cam = new THREE.OrthographicCamera(-H / 2, H / 2, h, -h, 0.1, 200);
-      cam.position.set(0, H / 2 + 100 * Math.sin(k * TILT), 100 * Math.cos(k * TILT)); cam.up.set(0, Math.cos(k * TILT), -Math.sin(k * TILT)); cam.lookAt(0, H / 2, 0);
-      rt.viewport.set(t * CS, row * CS, CS, CS); rt.scissor.set(t * CS, row * CS, CS, CS);
-      renderer.setRenderTarget(rt); renderer.render(sc, cam);
-    }
-    sc.remove(m);
+  const sc = new THREE.Scene(), old = new THREE.Color(), oldA = renderer.getClearAlpha(); renderer.getClearColor(old); renderer.setClearColor(0x000000, 0);
+  const shots = [256, 128].map((CS, pass) => {
+    const rt = target(CS); what.value = pass;
+    renderer.setRenderTarget(rt); renderer.clear(); renderer.autoClear = false; rt.scissorTest = true;
+    geos.forEach((g, t) => {
+      const m = new THREE.Mesh(g, mat); m.frustumCulled = false; sc.add(m);
+      const { H, R } = g.userData;
+      for (let row = 0; row < TILTS * VARIANTS; row++) {
+        const k = row % TILTS, a = (Math.floor(row / TILTS) + 0.5) / VARIANTS * Math.PI * 2; m.rotation.y = a; turn.value.set(Math.cos(a), -Math.sin(a));
+        const h = tall(H, R, k), cam = new THREE.OrthographicCamera(-H / 2, H / 2, h, -h, 0.1, 200);
+        cam.position.set(0, H / 2 + 100 * Math.sin(k * TILT), 100 * Math.cos(k * TILT)); cam.up.set(0, Math.cos(k * TILT), -Math.sin(k * TILT)); cam.lookAt(0, H / 2, 0);
+        rt.viewport.set(t * CS, row * CS, CS, CS); rt.scissor.set(t * CS, row * CS, CS, CS);
+        renderer.setRenderTarget(rt); renderer.render(sc, cam);
+      }
+      sc.remove(m);
+    });
+    renderer.autoClear = true; return rt.texture;
   });
-  renderer.setRenderTarget(null); renderer.autoClear = true; renderer.setClearColor(old, oldA); mat.dispose();
-  return rt.texture;
+  renderer.setRenderTarget(null); renderer.setClearColor(old, oldA); mat.dispose();
+  return { col: shots[0], nrm: shots[1] };
 }
 /* A far tree: a quad about the middle of the tree that turns to the eye, upright for one on the ground and leaning back
    for one above, with the picture taken from about there: between two of them the one gives way to the other. aType: the
-   kind + 8 × the variant. Within the reach of the models it is a point */
+   kind + 8 × the variant. Within the reach of the models it is a point.
+   A picture throws no shadow on itself. Where the sun has shadow maps (TREE_U.self) the models beside it do: there the side
+   of the crown away from the sun stays dark, and the other loses SELF of the sun. */
+const SELF = 0.25;
 function farQuad() {
   const g = new THREE.BufferGeometry(), F = (n, a, s) => g.setAttribute(n, new THREE.Float32BufferAttribute(a, s));
   F('position', [-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3); F('normal', [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1], 3); F('uv', [0, 0, 1, 0, 1, 1, 0, 1], 2);
   g.setIndex([0, 1, 2, 0, 2, 3]); return g;
 }
-function farMaterial(imp, hi) {
+function farMaterial({ col, nrm }, hi) {
   const m = std({ roughness: 0.85, metalness: 0 }, 'treefar', s => {
-    s.uniforms.uImp = { value: imp }; s.uniforms.uImpFar = U.impFar; s.uniforms.uWide = { value: hi.map(g => g.userData.R / (g.userData.H / 2)) };
-    s.uniforms.uTreeEye = TREE_U.eye; s.uniforms.uTreeLod = TREE_U.lod; s.uniforms.uSoft = TREE_U.soft;
-    s.vertexShader = 'attribute float aType; uniform float uWide[' + hi.length + ']; uniform vec3 uTreeEye; uniform vec3 uTreeLod; varying vec4 vImp; varying float vFade;\n' + `
+    s.uniforms.uImp = { value: col }; s.uniforms.uImpN = { value: nrm }; s.uniforms.uImpFar = U.impFar; s.uniforms.uWide = { value: hi.map(g => g.userData.R / (g.userData.H / 2)) };
+    s.uniforms.uTreeEye = TREE_U.eye; s.uniforms.uTreeLod = TREE_U.lod; s.uniforms.uSoft = TREE_U.soft; s.uniforms.uSelf = TREE_U.self; s.uniforms.uSunW = U.sunDir; s.uniforms.uSunC = U.sunCol;
+    s.vertexShader = 'attribute float aType; uniform float uWide[' + hi.length + ']; uniform vec3 uTreeEye; uniform vec3 uTreeLod; varying vec4 vImp; varying vec3 vImpUp; varying vec3 vCrown; varying float vFade;\n' + `
       float treeTall(float h, float r, float k) { return (k > 0.5 ? ${EDGE.toFixed(2)} : 1.0) * (h * cos(k * ${TILT.toFixed(5)}) + r * sin(k * ${TILT.toFixed(5)})); }
       ` + s.vertexShader.replace('#include <project_vertex>', `
       vec3 iC = (modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xyz; iC.y += terrainH(iC.xz); float iW = instanceMatrix[0].x, iH = 0.5 * instanceMatrix[1].y;   // half the width and the height of the tree
@@ -208,21 +222,29 @@ function farMaterial(imp, hi) {
       vec3 iR = normalize(vec3(iTo.z, 0.0, -iTo.x)), iU = cross(iTo, iR);
       float iA = asin(min(iTo.y, 1.0)) / ${TILT.toFixed(5)}, iK = min(floor(iA), ${(TILTS - 2).toFixed(1)}), iS = smoothstep(0.3, 0.7, iA - iK), iRc = uWide[int(mod(aType, 8.0) + 0.5)] * iW;
       vec3 iP = iC + iR * (position.x * iW) + iU * (position.y * mix(treeTall(iH, iRc, iK), treeTall(iH, iRc, iK + 1.0), iS));
-      vec3 iN = iR * (position.x * 0.9) + iTo * mix(0.55, 1.0, iTo.y) + iU * (position.y * 0.65 + 0.3 * (1.0 - iTo.y));   // a crown is round
-      vNormal = normalize((viewMatrix * vec4(iN, 0.0)).xyz);
+      vCrown = iR * (position.x * 0.9) + iTo * mix(0.55, 1.0, iTo.y) + iU * (position.y * 0.65 + 0.3 * (1.0 - iTo.y));   // the way the crown as a whole faces there: it is round
+      vNormal = (viewMatrix * vec4(iR, 0.0)).xyz; vImpUp = (viewMatrix * vec4(iU, 0.0)).xyz;
       vImp = vec4(uv, aType, iK + iS);
       vec4 mvPosition = viewMatrix * vec4(iP, 1.0);
       gl_Position = projectionMatrix * mvPosition;`);
-    s.fragmentShader = '#undef OPAQUE\nuniform sampler2D uImp; uniform float uImpFar; uniform float uSoft; varying vec4 vImp; varying float vFade;\n' + `
-      vec4 impTex(float row) { float t = floor(vImp.z + 0.5), v = floor(t / 8.0); return texture2D(uImp, (vec2(t - 8.0 * v, v * ${TILTS.toFixed(1)} + row) + clamp(vImp.xy, 0.01, 0.99)) * vec2(${(1 / hi.length).toFixed(6)}, ${(1 / TILTS / VARIANTS).toFixed(6)})); }
+    s.fragmentShader = '#undef OPAQUE\nuniform sampler2D uImp; uniform sampler2D uImpN; uniform float uImpFar; uniform float uSoft; uniform float uSelf; uniform vec3 uSunW; uniform vec3 uSunC; varying vec4 vImp; varying vec3 vImpUp; varying vec3 vCrown; varying float vFade;\n' + `
+      vec4 impTex(sampler2D t, float row) { float k = floor(vImp.z + 0.5), v = floor(k / 8.0); return texture2D(t, (vec2(k - 8.0 * v, v * ${TILTS.toFixed(1)} + row) + clamp(vImp.xy, 0.01, 0.99)) * vec2(${(1 / hi.length).toFixed(6)}, ${(1 / TILTS / VARIANTS).toFixed(6)})); }
       ` + s.fragmentShader.replace('#include <map_fragment>', `
       if (${DITH} < 1.0 - vFade) discard;
-      float iRow = floor(vImp.w + 0.001), iS = clamp(vImp.w - iRow, 0.0, 1.0); vec4 it4 = impTex(iRow); if (iS > 0.0) it4 = mix(it4, impTex(iRow + 1.0), iS);
+      float iRow = floor(vImp.w + 0.001), iS = clamp(vImp.w - iRow, 0.0, 1.0); vec4 it4 = impTex(uImp, iRow), in4 = impTex(uImpN, iRow);
+      if (iS > 0.0) { it4 = mix(it4, impTex(uImp, iRow + 1.0), iS); in4 = mix(in4, impTex(uImpN, iRow + 1.0), iS); }
       float icut = mix(0.4, 0.14, smoothstep(250.0, 1400.0, length(vViewPosition)));
       diffuseColor.rgb *= pow(it4.rgb / max(it4.a, 0.02), vec3(2.2));   // a picture's colour fades to black together with its alpha: divided, its edges are not dark
       diffuseColor.a = clamp((it4.a - icut) / max(fwidth(it4.a), 1e-3) + 0.5, 0.0, 1.0);
       diffuseColor.a *= 1.0 - smoothstep(uImpFar - 500.0, uImpFar, length(vViewPosition));   // fade into the haze before the tile stops drawing (updateLod)
-      if (diffuseColor.a < uSoft) discard;`).replace('reflectedLight.directSpecular + reflectedLight.indirectSpecular', '(reflectedLight.directSpecular + reflectedLight.indirectSpecular) * 0.12');
+      if (diffuseColor.a < uSoft) discard;`).replace('#include <normal_fragment_maps>', `
+      { vec3 iN = in4.xyz / max(in4.a, 0.02) * 2.0 - 1.0; normal = normalize(vNormal * iN.x + vImpUp * iN.y + cross(vNormal, vImpUp) * (iN.z + 0.02)); }`)
+        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      totalEmissiveRadiance += diffuseColor.rgb * uSunC * vec3(1.0, 1.15, 0.45) * (0.3 * pow(max(dot(-normalize(vViewPosition), (viewMatrix * vec4(uSunW, 0.0)).xyz), 0.0), 3.0));   // as the leaves of the models`)
+        .replace('#include <lights_fragment_maps>', `
+      reflectedLight.directDiffuse *= 1.0 - uSelf * (1.0 - ${(1 - SELF).toFixed(2)} * smoothstep(-0.25, 0.35, dot(normalize(vCrown), uSunW)));
+      ${SKYLIT}
+      #include <lights_fragment_maps>`).replace('reflectedLight.directSpecular + reflectedLight.indirectSpecular', '(reflectedLight.directSpecular + reflectedLight.indirectSpecular) * 0.12');
   });
   m.extensions = { derivatives: true }; m.userData.sways = true; return m;
 }
