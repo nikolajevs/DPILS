@@ -86,7 +86,8 @@ for (const r of RAMPS.filter(r => r.vault)) {
   const [u, v] = lmL(r.f, n.p[0], n.p[2]); assert.ok(Math.abs(u - m) < 1.5 && v > r.out && n.p[1] - world.ground(n.p[0], n.p[2]) < 0.4, `a grenade thrown into the vault at ${m} ends at ${u.toFixed(1)}, ${v.toFixed(1)}`);
   for (const [a, b, h] of [[m, mid, 2.7], [r.head, r.v0, r.up + r.high], [(r.head + r.far) / 2, mid, r.up]]) { const y = up(a, b); assert.ok(Math.abs(y - h) < 0.6, `a grenade dropped at ${a}, ${b} lies ${y.toFixed(2)} m over the ground`); }
 }
-assert.ok(!world.walkable(...lmW(RAMPS[0].f, 59.5, -25)) && !world.walkable(...lmW(RAMPS[0].f, 26, -30)) && world.walkable(...lmW(RAMPS[0].f, 59.5, -33)), 'a bot on the platform before the doors of the art centre or on the terrace of its café');
+assert.ok(!world.walkable(...lmW(RAMPS[0].f, 26, -30)) && world.walkable(...lmW(RAMPS[0].f, 59.5, -33)), 'a bot on the terrace of the café of the art centre');
+for (const [v, y] of [[-25, -1.05], [-27.3, -1.18], [0.6, -1.07], [1.7, -1.41]]) { const at = lmW(RAMPS[0].f, 59.5, v); assert.ok(world.walkable(...at) && Math.abs(world.floorAt(...at) - y) < 0.01, `the steps before the doors of the art centre at ${v}: ${world.floorAt(...at).toFixed(2)}`); }
 for (const w of yardWays()) for (const d of [-2, 0, 2]) assert.ok(world.walkable(w.x + w.nx * d, w.z + w.nz * d), `a gate of the museum's yard at ${w.x.toFixed(1)}, ${w.z.toFixed(1)} is shut`);
 for (const { f } of [TRAM, TRUCK, FIRE, GAZ, TOWER]) assert.ok(!world.walkable(f[0], f[1]), `a place for a bot inside an exhibit at ${f[0]}, ${f[1]}`);
 

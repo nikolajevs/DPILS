@@ -25,7 +25,7 @@ import { GUARD_RAILS, RAIL_RADIUS, guardRailPosts } from '../src/world/guard-rai
 import { OC_RAIL, PARK_WALL, parkWalls } from '../src/world/landmark-fences.mjs';
 import { fortYardWalls } from '../src/fortress/yard-plan.mjs';
 import { handPlans } from '../src/fortress/hall-plans.mjs';
-import { rampFeet, rampUp, underRamp, yardWays } from '../src/fortress/ramps.mjs';
+import { doorSteps, rampFeet, rampUp, underRamp, yardWays } from '../src/fortress/ramps.mjs';
 import { detailAt, detailTiles, terrainDetail, terrainHeights } from '../src/world/terrain-code.mjs';
 import { waterAtRaster, waterRaster } from '../src/world/water-mask.mjs';
 import { bedDepth, shoreDist, shoreGrid } from '../src/world/water-depth.mjs';
@@ -196,6 +196,7 @@ export function loadWorld() {
       if (x >= ib[0] && x <= ib[2] && z >= ib[1] && z <= ib[3] && w.floor > g && ringPip(x, z, w.inner)) {
       if (w.ramps) for (const r of w.ramps) if (r.entry && ringPip(x, z, r.ring)) return rampY(r, x, z);   // the steps inside the door of a standard block
       return w.floor; } }
+    if (inFort(x, z)) { const up = doorSteps(x, z); if (up != null && up > g) return up; }   // the steps before the doors of the artillery arsenal
     return g;
   }
   /* the windows a marksman climbs the stairs to (bots.mjs, as to a roof by a fire ladder): in a house with stair cages
@@ -286,7 +287,7 @@ export function loadWorld() {
   function walkable(x, z) {
     // The dry moats of the fortress lie under the -2 m that tell water elsewhere: there the map of the water says what is
     // water, and the river beside them is 5.6 m under the zero
-    if (inFort(x, z, 260)) { if (buildingAt(x, z) || waterAt(x, z) || ground(x, z) <= -5 || rampUp(x, z) != null && !underRamp(x, z)) return false; }
+    if (inFort(x, z, 260)) { if (buildingAt(x, z) || waterAt(x, z) || ground(x, z) <= -5 || rampUp(x, z) != null && !underRamp(x, z) && doorSteps(x, z) == null) return false; }
     else if (!phys.walkable(x, z)) return false;
     let free = true;
     fences.near(x, z, 0.55, () => { free = false; });
