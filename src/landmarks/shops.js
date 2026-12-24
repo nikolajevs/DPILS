@@ -21,7 +21,7 @@ import { glaze, paneBar, paneMark, tilePanes } from './glazing.js';
    photographs of its stores in Latvia: Lidl's new stores (Ķīšezera iela and Bieriņi in Riga, Dobeles šoseja in
    Jelgava, 2021–25: a long box of light grey panels, the front glazed under a deep canopy on columns, the blue square
    sign on the corner and on a pylon by the car park), Rimi (the red board with the white name, Rimi Hyper in Jelgava),
-   Maxima (each Daugavpils store from its own street photographs: red brick on Piekrastes, a cream pavilion on Smilšu,
+   Maxima (each Daugavpils store from its own street photographs: red brick on Piekrastes, a grey pavilion on Smilšu,
    grey panels on Aveņu, a silver hall on Arhitektu, a tenant front on Arodu and Kandavas, the mall on Strādnieku;
    Maxima XX on Cietokšņa keeps its own model). Mego and
    Beta follow photographs of their Daugavpils stores sent by the owner of the project (Mego on Inženieru iela 3, Beta
@@ -46,10 +46,10 @@ const SHOPS = [
   { id: 'w132266129', b: 'maxima', n: 'Maxima X', a: 'Piekrastes iela 29', k: 'box', style: 'maxBrick', p: [-529, -1895], e: [-533.7, -1877.7], drop: [[-524.3, -1908.6]] },
   { id: 'w366850613', b: 'maxima', n: 'Maxima X', a: 'Smilšu iela 98A', k: 'box', style: 'maxCream', p: [824.7, -760.3], pk: [811.9, -776.6] },
   { id: 'w817340088', b: 'maxima', n: 'Maxima X', a: 'Aveņu iela 35B', k: 'box', style: 'maxGrey', p: [-867.7, -2435.4], e: [-865.1, -2447.6] },
-  { id: 'n7627429907', b: 'maxima', n: 'Maxima X', a: 'Arodu iela 15', k: 'in', style: 'maxTenant', p: [-59.5, 576], pk: [-5.8, 546.7] },
+  { id: 'n7627429907', b: 'maxima', n: 'Maxima X', a: 'Arodu iela 15', k: 'in', style: 'maxTenant', p: [-59.5, 576], e: [-52.0, 586.0], pk: [-5.8, 546.7] },
   { id: 'n460001555', b: 'maxima', n: 'Maxima X', a: 'Strādnieku iela 103', k: 'in', model: 'stradMall', p: [1215.2, 153.3], e: [1204, 165.7] },
   { id: 'n4128737289', b: 'maxima', n: 'Maxima X', a: 'Arhitektu iela 3', k: 'box', style: 'maxMetal', p: [1230.9, -1012.4], e: [1257.4, -1029.1] },
-  { id: 'n8746469346', b: 'maxima', n: 'Maxima X', a: 'Kandavas iela 5', k: 'in', style: 'maxWindows', p: [-1688, 991.4], pk: [-1676.6, 999.1] },
+  { id: 'n8746469346', b: 'maxima', n: 'Maxima X', a: 'Kandavas iela 5', k: 'in', style: 'maxWindows', p: [-1688, 991.4], e: [-1676.6, 999.1], pk: [-1676.6, 999.1] },
   { id: 'n1314059910', b: 'maxima', n: 'Maxima XX', a: 'Cietokšņa iela 60', k: 'box', style: 'maximaXX', p: [-1183.7, 844.8], e: [-1224.4, 804.6], pk: [-1151.2, 829.1] },
   { id: 'w115783101', b: 'mego', n: 'Mego', a: 'Inženieru iela 3', k: 'box', p: [1332.6, -1149.9], pk: [1358, -1134] },   // the long side on the street (photographs)
   { id: 'w238279628', b: 'mego', n: 'Mego', a: 'Valkas iela 1A', k: 'box', p: [1295.4, 316.8], pk: [1280, 310.4] },
@@ -80,12 +80,12 @@ const STY = {
   maxima: { h: 5.8, tex: 5, wall: '#f1f2f0', plinth: '#73777b', glaze: 0.4, gTop: 3.2, bands: [[0.75, 0.45, '#1d3d8f']], gBand: '#1d3d8f', canopy: 1.3, pylon: 'maxima' },
   // Piekrastes 29 (Mapillary): one-storey red brick, punched windows and condensers on the long side, a blue lightbox on the corner
   maxBrick: { h: 5.0, tex: 3, wall: '#ffffff', plinth: '#6a4034', gW: 5.6, gTop: 2.65, punch: 1, ac: 1, sign: 'corner' },
-  // Smilšu 98A (Mapillary, across the street): a low cream pavilion, the name on a blue fascia
-  maxCream: { h: 4.8, tex: 1, wall: '#efe4c4', plinth: '#8a7860', gW: 7.2, gTop: 2.85, bands: [[0.18, 0.82, '#1d3d8f']], sign: 'onband' },
+  // Smilšu 98A (Mapillary 2020): a low grey pavilion, clerestory under a blue fascia, bike hoops at the doors
+  maxCream: { h: 4.8, tex: 5, wall: '#9a9ea2', plinth: '#6a7074', gW: 7.2, gTop: 2.85, bands: [[0.18, 0.82, '#1d3d8f']], sign: 'onband', clerestory: 1, bikes: 1 },
   // Aveņu 35B after the December 2019 refit (grani.lv; Mapillary 2020): grey panels, a brown corner pier, a blue wrap, a tall side window, bikes
   maxGrey: { h: 5.4, tex: 5, wall: '#6e7276', plinth: '#4e5256', gW: 6.4, gTop: 3.25, pier: 1, sideWin: 1, bikes: 1, sign: 'wrap' },
   // Arhitektu 3 (Mapillary): silver vertical metal, a ribbon of dark windows, the lightbox at the glazed corner
-  maxMetal: { h: 6.2, tex: 5, wall: '#d5d8db', plinth: '#6a7074', gW: 8.4, gTop: 3.45, rib: 1, ribbon: 1, sign: 'corner' },
+  maxMetal: { h: 6.2, tex: 5, wall: '#d5d8db', plinth: '#6a7074', gW: 8.4, gTop: 3.45, rib: 1, ribbon: 1, sign: 'corner', pylon: 'maxima' },
   // Mego (Inženieru iela 3 in Ķīmiķu ciemats, photographs sent by the owner of the project): light grey panels, a deep dark blue canopy along the
   // front with the hours in yellow, the name in big yellow letters on the wall above it
   mego: { h: 7.6, tex: 5, wall: '#b9bdc1', plinth: '#6c7074', glaze: 0.5, gTop: 3.6, canopy: 3.0, pylon: 'mego' },
@@ -402,6 +402,7 @@ function storeBox(K, S, r, H, gbc) {
     if (st.punch && i === longI && L > 14) for (let s = 2.4; s < L - 3; s += 4.6) ops.push({ s0: s, s1: s + 0.9, y0: 1.15, y1: 2.2, d: 0.14, tile: CT.dark, det: KS.det, lit: 0 });
     if (st.sideWin && i === longI && L > 12) { const s = Math.min(L - 4.2, Math.max(1.6, L * 0.36)); ops.push({ s0: s, s1: s + 2.35, y0: 0.55, y1: Math.min(st.gTop - 0.08, 3.2), d: 0.14, tile: CT.win2, det: KS.det, lit: 1 }); }
     if (st.ribbon && i !== fi && L > 20) for (let s = 1.6; s < L - 3.4; s += 3.7) ops.push({ s0: s, s1: s + 2.45, y0: 2.7, y1: 3.65, d: 0.1, tile: CT.dark, det: KS.det, lit: 0 });
+    if (st.clerestory && L > 8) for (let s = 1.1; s < L - 2.4; s += 2.6) ops.push({ s0: s, s1: s + 1.7, y0: H - 1.22, y1: H - 0.42, d: 0.1, tile: CT.dark, det: KS.det, lit: 1 });
     lmWall(K, P, Q, 0, H, ops, wall);
     for (const [top, hh, col] of st.bands || []) lmBoxW(G, Fw, -0.06, L + 0.06, H - top - hh, H - top, -0.07, 0, hb(i !== fi && st.bandSide ? st.bandSide : col));
     if (!st.pitched) lmBoxW(G, Fw, -0.12, L + 0.12, H - 0.18, H, -0.12, 0.35, hb(S.b === 'mego' ? '#2e3033' : '#9aa0a4'));   // the coping of the parapet
@@ -452,7 +453,7 @@ function storeBox(K, S, r, H, gbc) {
   if (!st.pitched) for (const [a, b] of [[0, 0], [3.5, 1.5], [-3, -2]]) { const x = cx + Fw.tx * a - Fw.nx * b, z = cz + Fw.tz * a - Fw.nz * b; if (pip(x, z, r)) box(G, x, z, Fw.tx, Fw.tz, 1.1, 0.7, H - 0.45, H + 0.85, hb('#a7abae')); }
   if (S.slat) slatBlock(K, S);
   if (S.b === 'maxima' && /XX/.test(S.n)) maximaXX(K, S, r, H, front, gbc);
-  if (st.pylon && (S.b !== 'maxima' || /XX/.test(S.n)) && (S.b !== 'rimi' || /Hyper|Super/.test(S.n) || L > 30)) pylon(K, S, r, fi, signOf(S), gbc);
+  if (st.pylon && (S.b !== 'maxima' || /XX/.test(S.n) || S.style === 'maxMetal') && (S.b !== 'rimi' || /Hyper|Super/.test(S.n) || L > 30)) pylon(K, S, r, fi, signOf(S), gbc);
 }
 /* The photographed Maxima X pavilions: the lightbox on the corner (Piekrastes, Arhitektu), on the blue fascia
    (Smilšu) or wrapped round the glazed corner (Aveņu), plus the brown pier and the bike hoops where the photo has them. */
@@ -461,7 +462,17 @@ function maximaDress(K, S, r, H, front, st) {
   if (st.sign === 'onband') {
     const band = (st.bands || [[0.2, 0.8]])[0], top = band[0], hh = band[1], h = Math.min(0.78, hh - 0.1), w = h * t.w / t.h;
     const s = Math.max(w / 2 + 0.4, Math.min(L - w / 2 - 0.4, sc)), y = H - top - hh + (hh - h) / 2;
-    flat(Fw, s - w / 2, s + w / 2, y, y + h, -0.1, t); return;
+    flat(Fw, s - w / 2, s + w / 2, y, y + h, -0.1, t);
+    if (st.bikes) {
+      const GR = hb('#8b9095');
+      for (const q of [-1.55, 0.45]) {
+        const s0 = Math.max(0.3, Math.min(L - 1.15, sc + q));
+        lmBar(G, Fw.at(s0, 0.12, -1.4), Fw.at(s0, 0.82, -1.4), 0.045, GR);
+        lmBar(G, Fw.at(s0 + 0.7, 0.12, -1.4), Fw.at(s0 + 0.7, 0.82, -1.4), 0.045, GR);
+        lmBar(G, Fw.at(s0, 0.82, -1.4), Fw.at(s0 + 0.7, 0.82, -1.4), 0.045, GR);
+      }
+    }
+    return;
   }
   const room0 = sc - gw / 2, room1 = L - (sc + gw / 2), end = room0 <= room1 ? 0 : 1, h = 1.02, w = h * t.w / t.h;
   const y = Math.min(H - h - 0.32, Math.max(st.gTop + 0.12, H - h - 0.45));
@@ -547,7 +558,7 @@ function maximaXX(K, S, r, H, front, gbc) {
   { const q = [-1187.1, 897.4]; let bi = -1, bd = 1e9;
     for (let i = 0; i < n; i++) { const j = (i + 1) % n, ax = r[2 * i], az = r[2 * i + 1], bx = r[2 * j], bz = r[2 * j + 1], l = Math.hypot(bx - ax, bz - az); if (l < 3) continue;
       const t = Math.max(0, Math.min(1, ((q[0] - ax) * (bx - ax) + (q[1] - az) * (bz - az)) / (l * l))), d = Math.hypot(q[0] - ax - (bx - ax) * t, q[1] - az - (bz - az) * t); if (d < bd) { bd = d; bi = i; } }
-    if (bi >= 0 && bd < 8 && bi !== fi) { const F2 = edgeF(r, bi), s0 = Math.max(1.6, Math.min(F2.L - 1.6, along(r, bi, q)));
+    if (bi >= 0 && bd < 16 && bi !== fi) { const F2 = edgeF(r, bi), s0 = Math.max(1.6, Math.min(F2.L - 1.6, along(r, bi, q)));
       lmBoxW(G, F2, s0 - 1.6, s0 + 1.6, 0, 3.0, -0.12, 0, hb('#2d3135')); flat(F2, s0 - 1.4, s0 + 1.4, 0.1, 2.9, -0.14, CT.door);
       lmBoxW(G, F2, s0 - 2.0, s0 + 2.0, 3.1, 3.4, -1.8, 0, hb('#233a73')); const [x, z] = freeAt(F2, s0 + 2.4, -1.2); box(G, x, z, F2.tx, F2.tz, 0.3, 0.3, 0, 0.9, hb('#3a3d40')); STATE.GBC = gbc; } }
   // the roof: units on a grid at least 2–4 m inside the walls, of four kinds, and rows of skylights
@@ -601,9 +612,13 @@ function tenant(K, S, host) {
   const strong = S.style === 'maxTenant', gw = Math.min(L - 1, strong ? 12 : S.b === 'maxima' || S.b === 'mego' ? 9 : 6.2), sc = Math.max(gw / 2 + 0.5, Math.min(L - gw / 2 - 0.5, along(r, i, S.e || (strong ? S.pk : null) || S.p)));
   const top = Math.min(floors >= 3 ? 3.1 : h - 0.6, 3.2), m = Math.max(1, Math.round(gw / 3)), mw = gw / m;
   { const [x, , z] = Fw.at(sc, 0, 0); SHV.push({ n: S.n, a: S.a, x, z, nx: Fw.nx, nz: Fw.nz }); }
-  for (let k = 0; k < m; k++) flat(Fw, sc - gw / 2 + k * mw, sc - gw / 2 + (k + 1) * mw, 0.15, top - 0.35, -0.05, k === Math.floor(m / 2) ? CT.door : CT.glass);
+  if (strong) {   // Arodu 15: grey shop floor, dark frames, a dark canopy (street photographs)
+    lmBoxW(K.plain, Fw, -0.04, L + 0.04, 0, 3.25, -0.08, 0, hb('#8d9194'));
+    lmBoxW(K.plain, Fw, -0.04, L + 0.04, 0, 0.38, -0.1, 0, hb('#5c6166'));
+  }
+  for (let k = 0; k < m; k++) flat(Fw, sc - gw / 2 + k * mw, sc - gw / 2 + (k + 1) * mw, 0.15, top - 0.35, strong ? -0.1 : -0.05, k === Math.floor(m / 2) ? CT.door : CT.glass);
   const name = signOf(S), t = CT[name], bh = Math.min(t.h, floors >= 3 ? (strong ? 1.05 : 0.95) : 1.3), y = floors >= 3 ? top - 0.2 : Math.max(top - 0.2, h - 0.5 - bh);
-  lmBoxW(K.plain, Fw, sc - gw / 2 - 0.15, sc + gw / 2 + 0.15, top - 0.42, top - 0.22, strong ? -1.25 : -0.9, 0, hb(strong ? '#1d3d8f' : '#cfd2d4'));
+  lmBoxW(K.plain, Fw, sc - gw / 2 - 0.15, sc + gw / 2 + 0.15, top - 0.42, top - 0.22, strong ? -1.35 : -0.9, 0, hb(strong ? '#2c3136' : '#cfd2d4'));
   board(K, Fw, name, sc, y, bh, 0.12, S.b === 'beta' ? '#c9252c' : null);
 }
 /* Kandavas 5: a ground-floor tenant in the white host. Continuous white-framed windows, a grey sloping metal skirt, brick pavers. The upper floor stays the generic house. */

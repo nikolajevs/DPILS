@@ -183,7 +183,7 @@ function warehousePlans(B, dec, holesOf, fp = footprints(B, dec)) {
    (the page's drawn one, the server's cadastre one), top — the absolute top of the walls. The physics of a prop is a
    small building of its own (prop: no roof margin in the line of fire, server/physics.mjs). */
 function whOpen(plan, groundRef, h) {
-  const rooms = [plan.inner], ceil = groundRef + h - CEIL, ib = bboxOf(plan.inner);
+  const rooms = [plan.inner], ceil = groundRef + (plan.ceil ?? h - CEIL), ib = bboxOf(plan.inner);
   const doors = plan.doors.map(d => {
     const W = d.w / 2, r = []; for (const [a, b] of [[-W, 0.3], [W, 0.3], [W, -WALL_T - 0.3], [-W, -WALL_T - 0.3]]) r.push(d.x + d.tx * a + d.nx * b, d.z + d.tz * a + d.nz * b);
     return { r, y: groundRef + d.ht };
