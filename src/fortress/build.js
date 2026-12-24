@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { fortMonuments } from './monuments.js';
+import { fortFurnish } from './furnish.js';
 import { fortBuildings } from './arsenals.js';
 import { fortMagazines } from './magazines.js';
 import { fortReduits } from './reduits.js';
@@ -36,7 +37,7 @@ async function buildFortress() {
   const K = { rub: new LMB(), ash: new LMB(), plk: new LMB(), cob: new LMB(), gra: new LMB(), snd: new LMB(), wood: new LMB(), brk: new LMB(), ren: new LMB(), det: new LMB(), cut: new LMB(), cnc: new LMB(), rus: new LMB(), roof: new LMB(), pla: new LMB(), cap2b: new LMB(), cap: new GB(false), cap2: new GB(false), lip: new GB(false) };
   // a part at a time, with a pause between them when the slice is used up (src/core/pause.js)
   await rest(); await fortField();
-  for (const f of [fortEdge, () => fortWalls(K), fortDitches, () => fortGateModels(K), () => outwork(K), () => fortBuildings(K), () => fortMagazines(K), () => fortReduits(K), () => fortMonuments(K)]) { await rest(); f(); }
+  for (const f of [fortEdge, () => fortWalls(K), fortDitches, () => fortGateModels(K), () => outwork(K), () => fortBuildings(K), () => fortMagazines(K), () => fortReduits(K), () => fortMonuments(K), () => fortFurnish(K)]) { await rest(); f(); }
   await rest(); await fortPaving(); await townWalls();
   await rest();
   K.rub.mesh(M.rub); K.gra.mesh(M.gra); K.snd.mesh(M.snd); K.wood.mesh(M.wood); K.det.mesh(M.det); K.cut.mesh(M.cut, false); K.cnc.mesh(M.gra); K.rus.mesh(M.rus); K.roof.mesh(M.roof); K.pla.mesh(M.pla); K.cap2b.mesh(LMM.plain);

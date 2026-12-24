@@ -14,7 +14,7 @@ import { terrainH } from '../world/terrain.js';
    The fountain in the fortress garden: four cast-iron barrels standing on their square breeches and leaning
    together, on a granite block with the name ДИНАБУРГЪ and lions' heads, on a stepped base in a round basin with a
    curb of rounded granite blocks (photographs: Wikimedia Commons, "Fountain in Daugavpils Fortress Garden"). The
-   historic guns mapped in OSM stand on garrison carriages; the one named Mortīra is a mortar on its bed. */
+   historic guns mapped in OSM stand on garrison carriages; the steel mortar is in furnish.js. */
 const FORT_FOUNTAIN = [-2815.6, -442.5];
 // a lathe around any axis: prof is [radius, distance along the axis]
 function fortLatheAx(G, O, D, prof, seg, col) {
@@ -72,14 +72,9 @@ function fortFountain(K) {
       lmBar(K.cap, [x + (x1 - x) * t0, y(t0), z + (z1 - z) * t0], [x + (x1 - x) * t1, y(t1), z + (z1 - z) * t1], 0.018, IRON); }
   }
 }
-// a cast-iron gun on a garrison carriage pointing along (dx, dz), or a mortar on its bed
-function fortGun(K, x, z, dx, dz, mortar) {
+// a cast-iron gun on a garrison carriage pointing along (dx, dz)
+function fortGun(K, x, z, dx, dz) {
   const f = [x, z, dx, dz], IRON = hb('#2e3033'), WOOD = hb('#5b4a3a'), P = (u, v, y) => fortP(f, u, v, y);
-  if (mortar) {
-    lmBoxL(K.cap, f, -0.8, 0.8, -0.55, 0.55, 0, 0.45, WOOD);
-    const d = [dx * 0.7071, 0.7071, dz * 0.7071]; fortLatheAx(K.cap, P(-0.2, 0, 0.45), d, [[0, -0.25], [0.38, -0.2], [0.42, 0.2], [0.36, 0.8], [0.4, 0.95], [0.4, 1.05], [0.28, 1.05], [0.2, 0.9]], 12, IRON);
-    return;
-  }
   for (const s of [-1, 1]) { lmBoxL(K.cap, f, -1.0, 0.7, s * 0.28 - 0.07, s * 0.28 + 0.07, 0.25, 0.85, WOOD); fortLatheAx(K.cap, P(0.35, s * 0.36, 0.42), [-dz * s, 0, dx * s], [[0, 0], [0.42, 0], [0.42, 0.1], [0, 0.1]], 14, WOOD); }
   lmBar(K.cap, P(0.35, -0.45, 0.42), P(0.35, 0.45, 0.42), 0.12, IRON); lmBoxL(K.cap, f, -1.1, -0.85, -0.3, 0.3, 0, 0.35, WOOD);
   const d = [dx * 0.995, 0.1, dz * 0.995]; fortLatheAx(K.cap, P(-0.95, 0, 0.92), d, [[0, -0.15], [0.12, -0.12], [0.24, 0], [0.26, 0.6], [0.23, 0.65], [0.21, 1.5], [0.17, 2.6], [0.2, 2.7], [0.2, 2.8], [0.1, 2.8], [0.1, 2.5]], 12, IRON);
@@ -88,9 +83,10 @@ function fortGun(K, x, z, dx, dz, mortar) {
 function fortMonuments(K) {
   const [cx, cz] = FORT_FOUNTAIN; standing(terrainH(cx, cz), () => fortFountain(K), false);
   for (const [name, x, z] of FT.guns || []) {
+    if (/mort/i.test(name)) continue;   // drawn from its photographs (furnish.js)
     // point away from the nearest building
     let best = 1e9, bx = 0, bz = 1; for (const b of BLD) { const cx = (b.bb[0] + b.bb[2]) / 2, cz = (b.bb[1] + b.bb[3]) / 2, d = Math.hypot(cx - x, cz - z); if (d < best) { best = d; bx = x - cx; bz = z - cz; } }
-    const l = Math.hypot(bx, bz) || 1; standing(terrainH(x, z) + fortLift(x, z), () => fortGun(K, x, z, bx / l, bz / l, /mort/i.test(name)), false);
+    const l = Math.hypot(bx, bz) || 1; standing(terrainH(x, z) + fortLift(x, z), () => fortGun(K, x, z, bx / l, bz / l), false);
   }
 }
 

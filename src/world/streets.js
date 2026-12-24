@@ -9,6 +9,7 @@ import { gubOnLine } from '../landmarks/gubisce.js';
 import { deckOver, jnFix } from '../landmarks/junction.js';
 import { spwTrackLine } from '../landmarks/speedway.js';
 import { VR_CAPS, vrTramPaved, vrTrim } from '../landmarks/vienibas-paving.js';
+import { FORT_CAPS } from '../fortress/fort-circle.mjs';
 import { ovComp, ovDensify, ovPrep, ovRoadHW, ovTouches } from './overpass.js';
 import { smBridge, smOnLine, smRamp } from './smilsu-overpass.js';
 import { VB, vbLocal, vbOnLine, vbP } from './bridge-vienibas.js';
@@ -538,7 +539,7 @@ async function buildLines() {
      kerbs and slabs of the narrower street that carries on from a wider one */
   const ZFL = [], addZone = (x1, z1, x2, z2, li, hw, fl = 0) => { ZR.add(x1, z1, x2, z2, li, hw); ZFL.push(fl); if (hw > zMax) zMax = hw; };
   // a landmark's paved floor over a junction (src/landmarks/vienibas-paving.js): every kerb, raised sidewalk, gutter and marking stops there
-  const PVZ = new SegGrid(30); for (const c of VR_CAPS) PVZ.add(c[0], c[1], c[2], c[3], -1, c[4]);
+  const PVZ = new SegGrid(30); for (const c of [...VR_CAPS, ...FORT_CAPS]) PVZ.add(c[0], c[1], c[2], c[3], -1, c[4]);
   const FIL = new SegGrid(20), FILS = [];   // the rounded corners of the kerbs (corners, below): a segment from the corner to the centre of its arc
   // the polyline p moved off to the side (off: a number, or one per point), mitred at the joints like a ribbon (E as in frame)
   function offPoly(p, off, E = null) {

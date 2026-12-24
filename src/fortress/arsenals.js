@@ -102,9 +102,15 @@ function fortRamp(K, B, ulow, uhigh, v0, v1, y1) {
     for (const [v, nv] of [[v0, -1], [v1, 1]]) {
       const nn = [-f[3] * nv, 0, f[2] * nv];
       K.ren.q(P(ua, v, 0), P(ub, v, 0), P(ub, v, yb + 0.9), P(ua, v, ya + 0.9), nn, [ua / LMWS[1], 0, ub / LMWS[1], 0, ub / LMWS[1], (yb + 0.9) / LMWS[1], ua / LMWS[1], (ya + 0.9) / LMWS[1]], Y);
+      const vi = v - nv * 0.15;   // the parapet from within
+      K.ren.q(P(ua, vi, ya), P(ub, vi, yb), P(ub, vi, yb + 0.9), P(ua, vi, ya + 0.9), [-nn[0], 0, -nn[2]], [ua / LMWS[1], ya / LMWS[1], ub / LMWS[1], yb / LMWS[1], ub / LMWS[1], (yb + 0.9) / LMWS[1], ua / LMWS[1], (ya + 0.9) / LMWS[1]], Y);
       polyA(K.cap, [P(ua, v - 0.15, ya + 0.9), P(ub, v - 0.15, yb + 0.9), P(ub, v + 0.15, yb + 0.9), P(ua, v + 0.15, ya + 0.9)], hb('#efece4'), 0, 1, 0);   // white coping
     }
-    polyA(K.cap, [P(ua, v0 + 0.15, ya + 0.02), P(ub, v0 + 0.15, yb + 0.02), P(ub, v1 - 0.15, yb + 0.02), P(ua, v1 - 0.15, ya + 0.02)], hb('#8f8a82'), 0, 1, 0);   // paving
+  }
+  const N = 34, GR = hb('#9c958b'), a0 = v0 + 0.15, a1 = v1 - 0.15;   // 34 steps of granite (OSM), the slope the body walks through their middles
+  for (let k = 0; k < N; k++) {
+    const ua = ulow + (uhigh - ulow) * k / N, ub = ulow + (uhigh - ulow) * (k + 1) / N, y = (k + 0.55) * y1 / N, y0 = Math.max(0, (k - 0.45) * y1 / N);
+    polyA(K.cap, [P(ua, a0, y), P(ub, a0, y), P(ub, a1, y), P(ua, a1, y)], sh(GR, 0.94 + 0.12 * hash(k * 2.3 + ulow)), 0, 1, 0); polyA(K.cap, [P(ua, a0, y0), P(ua, a1, y0), P(ua, a1, y), P(ua, a0, y)], sh(GR, 0.8), -s * f[2], 0, -s * f[3]);
   }
   // the arched passage under the higher half, on the side away from the building: in the frame g that side is the
   // plane u' = |outV| and v' runs along u (reversed when the side faces +v)

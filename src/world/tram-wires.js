@@ -6,6 +6,7 @@ import { ovDensify } from './overpass.js';
 import { VB, vbEmb, vbGround, vbP, vbY } from './bridge-vienibas.js';
 import { UP, upGap } from './underpass.js';
 import { COL, TRAMLINES, inBuilding, onCarriage } from './data.js';
+import { FORT_TOWN } from '../fortress/fort-circle.mjs';
 import { addPole } from './poles.js';
 import { groundMaterial } from '../render/materials.js';
 import { detailTex } from '../render/textures.js';
@@ -13,7 +14,7 @@ import { bridgeY, terrainH, vbLift } from './terrain.js';
 import { walkH } from './walkgrid.js';
 import { scene } from '../render/renderer.js';
 import { GB, SegGrid, box, polyA } from '../core/geometry.js';
-import { hb, sh } from '../core/util.js';
+import { hb, pip, sh } from '../core/util.js';
 import { WL } from '../core/env.js';
 import { addLight } from './lamp-light.js';
 
@@ -28,7 +29,7 @@ import { addLight } from './lamp-light.js';
    crossing street moves along the track (2 m at a time, up to 8 m) to where all its poles stand off it. The span wires
    hang on the poles, so a car does not knock them down: it drives through them (src/world/poles.js). */
 function lmTramWires(K) {
-  const G = K.plain, POLE = hb('#7b8084'), WIRE = hb('#2b2d2f'), CW = 5.8, TL = TRAMLINES; if (!TL.length) return;
+  const G = K.plain, POLE = hb('#7b8084'), WIRE = hb('#2b2d2f'), CW = 5.8, TL = TRAMLINES.filter(p => !pip(p[0], p[1], FORT_TOWN)); if (!TL.length) return;   // none over the tram on show in the fortress
   const lift = (x, z) => vbGround(x, z) + vbLift(x, z) + bridgeY(x, z) + walkH(x, z), P3 = (x, z, y) => [x, y + lift(x, z), z];
   const grid = new SegGrid(20); TL.forEach((p, li) => { for (let i = 0; i < p.length - 2; i += 2) grid.add(p[i], p[i + 1], p[i + 2], p[i + 3], li, 0); });
   const inRoad = (x, z) => { let best = null, bd = 1e9; CARROAD.near(x, z, 10, (id, d) => { if (CARROAD.s[id * 6 + 5] <= 3 && d < CARROAD.s[id * 6 + 4] - 0.3 && d < bd) { bd = d; best = id; } }); return best; };

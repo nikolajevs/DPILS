@@ -22,6 +22,7 @@ import { SegGrid } from '../src/core/seg-grid.mjs';
 import { FS, fortPond, fortPrep, fortStops, fortY, gateWays, gatesOf, inFort, inGateHouse, noHouse } from '../src/fortress/works.mjs';
 import { GUARD_RAILS, RAIL_RADIUS, guardRailPosts } from '../src/world/guard-rails.mjs';
 import { OC_RAIL, PARK_WALL, parkWalls } from '../src/world/landmark-fences.mjs';
+import { fortYardWalls } from '../src/fortress/yard-plan.mjs';
 import { detailAt, detailTiles, terrainDetail, terrainHeights } from '../src/world/terrain-code.mjs';
 import { waterAtRaster, waterRaster } from '../src/world/water-mask.mjs';
 import { bedDepth, shoreDist, shoreGrid } from '../src/world/water-depth.mjs';
@@ -251,6 +252,8 @@ export function loadWorld() {
   // walks round them, as a player is stopped by them (src/landmarks/parks.js, olympic-center.js)
   for (const [ax, az, bx, bz] of parkWalls(PK)) yard.add(ax, az, bx, bz, PARK_WALL.half, 0);
   fences.add(...OC_RAIL, 0, 0);
+  // what stands in the yards of the fortress: the tram, the crane truck, the horse (src/fortress/yard-plan.mjs)
+  for (const [ax, az, bx, bz, , half] of fortYardWalls()) yard.add(ax, az, bx, bz, half, 0);
   // Keep bots and spawns clear of the beams along Daugavas, including the space between posts.
   for (const rail of GUARD_RAILS) {
     const posts = guardRailPosts(rail);

@@ -149,7 +149,7 @@ function fortEdge() {
 
 /* The retaining walls: fieldstone from the foot to the top, whose edge the turf of the rampart overhangs; dressed stones
    up the corners. The walls of the Konstantin cut and its wings are render over rubble with brick above. */
-const STONE = [255, 255, 255], TURF = hb('#7d7448'), QUOIN = [214, 206, 190];
+const STONE = [255, 255, 255], TURF = hb('#575a39'), QUOIN = [214, 206, 190];
 function wallFace(B, w, S, y0a, y0b, y1a, y1b, d, col) {   // a strip of a piece of wall between two heights over the page's zero, d before its line
   const P = (x, z, h) => [x + w.nx * d, h - terrainH(x + w.nx * d, z + w.nz * d), z + w.nz * d], u0 = w.s / S, u1 = (w.s + w.len) / S;
   B.q(P(w.ax, w.az, y0a), P(w.bx, w.bz, y0b), P(w.bx, w.bz, y1b), P(w.ax, w.az, y1a), [w.nx, 0, w.nz], [u0, y0a / S, u1, y0b / S, u1, y1b / S, u0, y1a / S], col);

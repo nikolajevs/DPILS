@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { FORT } from '../fortress/index.js';
 import { fortCut } from '../fortress/ground-height.js';
+import { FORT_TOWN } from '../fortress/fort-circle.mjs';
 import { fortPond } from '../fortress/works.mjs';
 import { AREAS, M_ASPH, M_LAND, M_MARK, WATER, WMASK, matBank, waterMask } from './data.js';
 import { SMALL_WATER, prepShore, waterDeep, waterDepth, waterMat } from './water.js';
@@ -17,7 +18,7 @@ import { RING_AREAS } from './roundabouts.js';
 import { scene } from '../render/renderer.js';
 import { due, pause, rest } from '../core/pause.js';
 import { GB, polyA } from '../core/geometry.js';
-import { bbox, dec, hb, rnd, sh, triangulate } from '../core/util.js';
+import { bbox, dec, hb, pip, rnd, sh, triangulate } from '../core/util.js';
 import { C, HX, HY, WL } from '../core/env.js';
 
 /* ---------- ground: land use, water in its bed ---------- */
@@ -257,6 +258,8 @@ async function startGround() {
   const parts = []; for (const a of AREAS) { if (due()) await pause(); parts.push({ ...triangulate(a.rings), tol: a.cls === 0 ? 0.4 : inTown(a.bb) ? FINE : 0.35, dips: a.cls !== 0 }); }
   areaCut = TERR.on ? cutMeshes(parts) : i => parts[i];
 }
+const FORT_GRASS = hb('#626e47');
+function inFortTown(r) { let x = 0, z = 0; for (let i = 0; i < r.length; i += 2) { x += r[i] * 2 / r.length; z += r[i + 1] * 2 / r.length; } return pip(x, z, FORT_TOWN); }
 async function buildGround() {
   const bc = hb('#637048'), matBase = groundMaterial(detailTex(0), 1 / 9, 0.5, 'base');
   // far plane under everything, then a grid on the nodes of the height grid over the city
@@ -303,10 +306,12 @@ async function buildGround() {
     if (TERR.on) { dig(dip); const w0 = LANDSUB ? LANDSUB.flat.length / 2 : 0; if (!LANDSUB) LANDSUB = { flat: [], tris: [] };
       for (let i = 0; i < flat.length; i += 2) LANDSUB.flat.push(flat[i], flat[i + 1]);
       for (let i = 0; i < tris.length; i += 3) LANDSUB.tris.push(tris[i] + w0, tris[i + 1] + w0, tris[i + 2] + w0); }
-    const v0 = land.v, col = sh(colors[a.cls], 0.94 + rnd(n, 3) * 0.12);
+    // the lawns and the yards of the town in the fortress are one worn grass: OSM maps some of it, and its outlines showed as straight borders
+    const yard = (a.cls === 3 || a.cls === 8) && inFortTown(a.rings[0]), cls = yard ? 3 : a.cls;
+    const v0 = land.v, col = yard ? FORT_GRASS : sh(colors[cls], 0.94 + rnd(n, 3) * 0.12);
     land.ensure(flat.length / 2);
     if (grpN.length < v0 + flat.length / 2) { const g2 = new Uint8Array(Math.max(grpN.length * 2, v0 + flat.length / 2)); g2.set(grpN); grpN = g2; }
-    grpN.fill(AREA_GRP[a.cls] || 0, v0, v0 + flat.length / 2);
+    grpN.fill(AREA_GRP[cls] || 0, v0, v0 + flat.length / 2);
     for (let i = 0; i < flat.length; i += 2) land.vert(flat[i], 0, flat[i + 1], 0, 1, 0, col);
     for (let i = 0; i < tris.length; i += 3) land.triUp(v0 + tris[i], v0 + tris[i + 1], v0 + tris[i + 2]);
   }
