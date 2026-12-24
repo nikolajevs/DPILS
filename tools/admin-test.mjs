@@ -78,6 +78,11 @@ console.log('admin events (the settings store):');
   const E3 = createEvents({ file: null });
   ok(E3.set('holy', { capMs: 5000 }).ok && HOLY.capMs === 5000, 'a fileless store works in memory');
   E3.reset('holy');
+  // a file from before the swarm grew: its 20–30 were the defaults of then, not the owner's; what he did set stays, and so does a 20 set since
+  fs.writeFileSync(file, JSON.stringify({ drones: { enabled: true, cfg: { countMin: 20, countMax: 30, waves: 4, dmg: 90 } } }));
+  const E4 = createEvents({ file }), d4 = E4.view().drones.cfg;
+  ok(d4.countMin === 30 && d4.countMax === 60 && d4.dmg === 90 && !('waves' in d4), 'an old file: the old default swarm gives way to the new one, a changed value stays');
+  E4.set('drones', { countMin: 20 }); const E5 = createEvents({ file }); ok(E5.view().drones.cfg.countMin === 20, 'a swarm set by hand survives a reload'); E5.reset('all');
 }
 
 /* ---------- 1c. the moderation book ---------- */
@@ -326,8 +331,9 @@ try {
     ok((await api('events/holy/next', { method: 'POST', body: { inMs: 600000 } })).j.ok, 'the next race rescheduled');
   }
   // the drone raid: its settings within the bounds, and no raid on an empty field (the bots alone are not raided)
-  ok(evR0.drones.cfg.warnMs === 60000 && evR0.drones.cfg.durMs === 300000 && evR0.drones.cfg.countMin === 20 && evR0.drones.cfg.countMax === 30 && typeof evR0.state.drones.nextIn === 'number', 'the drone raid in the events view: a minute of warning, five of raid, 20 to 30 drones');
-  ok((await api('events/drones', { method: 'POST', body: { cfg: { dmg: 100, throughShare: 0.3 } } })).j.ok && (await api('events')).j.drones.cfg.dmg === 100, 'the raid settings applied');
+  ok(evR0.drones.cfg.warnMs === 60000 && evR0.drones.cfg.durMs === 300000 && evR0.drones.cfg.countMin === 30 && evR0.drones.cfg.countMax === 60 && evR0.drones.cfg.plans.chaos === 3 && typeof evR0.state.drones.nextIn === 'number', 'the drone raid in the events view: a minute of warning, five of raid, 30 to 60 drones, the odds of the plans');
+  ok((await api('events/drones', { method: 'POST', body: { cfg: { dmg: 100, throughShare: 0.3, countMax: 999, plans: { ring: 7.4 } } } })).j.ok, 'the raid settings taken');
+  { const c = (await api('events')).j.drones.cfg; ok(c.dmg === 100 && c.countMax === 300 && c.plans.ring === 7 && c.plans.waves === 3, 'the raid settings applied: up to 300 drones, the odds of one plan, the rest kept', JSON.stringify(c)); }
   ok((await api('events/drones/stop', { method: 'POST', body: {} })).status === 409 && (await api('events/drones/next', { method: 'POST', body: { inMs: 900000 } })).j.ok, 'stopping an idle raid refused, the next one rescheduled');
   // the crate dropped above: take it away (a bot may have carried it off already)
   const cActive = (await api('events')).j.state.cargo.active;

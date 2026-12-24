@@ -430,7 +430,7 @@ function waterBlast(x, y, z) {
 function boomNade(m) {
   const n = list.get(m.id); if (n) { scene.remove(n.mesh); freeTrail(n.trail); list.delete(m.id); }
   if (m.w != null) return waterBlast(m.x, waterTop(m.x, m.z, m.w), m.z);   // under water (the server says the surface)
-  return blast(m.x, m.y, m.z, m.k === 'gl' ? 0.7 : 1);   // the RG-6's 40 mm round: the same blast, smaller
+  return blast(m.x, m.y, m.z, m.size || (m.k === 'gl' ? 0.7 : 1));   // the RG-6's 40 mm round: the same blast, smaller; a drone's by its kind (mp.js)
 }
 /* ---------- the scorch marks ---------- */
 const SCORCHES = markPool(SCORCH_TEX, 10, -4, { order: -0.6 }), SCORCH_LIFE = 45;   // under the bullet holes

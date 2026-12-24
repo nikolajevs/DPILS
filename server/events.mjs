@@ -11,19 +11,21 @@
    no file, the changes stay in memory). Values are clamped to sane ranges, an unknown key is refused. */
 import fs from 'node:fs';
 import path from 'node:path';
-import { HOLY, CARGO, SIEGE, DRONES } from './combat.mjs';
+import { HOLY, CARGO, SIEGE, DRONES, RAID_PLANS } from './combat.mjs';
 import { MATCH, STORM } from './storm.mjs';
 
 export const EVENT_KINDS = ['holy', 'cargo', 'storm', 'siege', 'drones'];
-const DRONE_KEYS = ['firstMs', 'gapMs', 'warnMs', 'durMs', 'countMin', 'countMax', 'waves', 'speed', 'diveSpeed', 'see', 'radius', 'dmg', 'maxDive', 'throughShare'];
+const DRONE_KEYS = ['firstMs', 'gapMs', 'warnMs', 'durMs', 'countMin', 'countMax', 'airMax', 'wavesMin', 'wavesMax', 'waveShare', 'humanW', 'mixFast', 'mixHeavy', 'mixScout', 'heavyHp', 'speed', 'diveSpeed', 'see', 'radius', 'dmg', 'maxDive', 'throughShare', 'plans'];
 // the defaults: the rules as written in combat.mjs and storm.mjs, captured before any override
 const DEF = {
   holy: { firstMs: HOLY.firstMs, gapMs: HOLY.gapMs, durMs: HOLY.durMs, warnMs: HOLY.warnMs, capMs: HOLY.capMs, capR: HOLY.capR, holdMs: HOLY.holdMs, prizeKills: HOLY.prizeKills, buffs: { ...HOLY.buffs } },
   cargo: { firstMs: CARGO.firstMs, gapMs: CARGO.gapMs, groundMs: CARGO.groundMs, markMs: CARGO.markMs, alt: CARGO.alt, speed: CARGO.speed, pickR: CARGO.pickR, beaconR: CARGO.beaconR, loot: Object.fromEntries(CARGO.loot) },
   storm: { share: MATCH.stormShare, suddenMs: STORM.suddenMs, suddenDps: STORM.suddenDps, rEnd: STORM.rEnd },
   siege: { firstMs: SIEGE.firstMs, gapMs: SIEGE.gapMs, regMs: SIEGE.regMs, prepMs: SIEGE.prepMs, durMs: SIEGE.durMs, warnMs: SIEGE.warnMs, holdMs: SIEGE.holdMs, capR: SIEGE.capR, balance: SIEGE.balance, prizeKills: SIEGE.prizeKills },
-  drones: Object.fromEntries(DRONE_KEYS.map(k => [k, DRONES[k]])),
+  drones: { ...Object.fromEntries(DRONE_KEYS.map(k => [k, DRONES[k]])), plans: { ...DRONES.plans } },
 };
+// defaults that were raised since: the file holds every value, so an old default in a file from before `v` was nobody's choice
+const FILE_V = 2, WAS = { drones: { countMin: 20, countMax: 30 } };
 const DEF_BUFFNAME = { ...HOLY.buffName };
 // the sane ranges of every tunable value (nested keys as 'buffs.dmg'); the panel's inputs carry the same bounds
 const RANGE = {
@@ -31,9 +33,9 @@ const RANGE = {
   cargo: { firstMs: [10000, 21600000], gapMs: [30000, 86400000], groundMs: [10000, 21600000], markMs: [0, 1800000], alt: [20, 500], speed: [1, 30], pickR: [1, 10], beaconR: [1, 30], 'loot.med': [0, 9], 'loot.nade': [0, 9], 'loot.smoke': [0, 9], 'loot.napalm': [0, 9], 'loot.optic': [0, 9] },
   storm: { share: [0.05, 0.5], suddenMs: [0, 300000], suddenDps: [1, 100], rEnd: [5, 100] },
   siege: { firstMs: [10000, 21600000], gapMs: [30000, 86400000], regMs: [30000, 1800000], prepMs: [10000, 600000], durMs: [60000, 3600000], warnMs: [5000, 600000], holdMs: [10000, 600000], capR: [3, 50], balance: [0, 20], prizeKills: [0, 100] },
-  drones: { firstMs: [10000, 21600000], gapMs: [30000, 86400000], warnMs: [5000, 600000], durMs: [30000, 1800000], countMin: [1, 60], countMax: [1, 60], waves: [1, 10], speed: [8, 40], diveSpeed: [15, 70], see: [40, 300], radius: [2, 15], dmg: [10, 300], maxDive: [1, 10], throughShare: [0, 1] },
+  drones: { firstMs: [10000, 21600000], gapMs: [30000, 86400000], warnMs: [5000, 600000], durMs: [30000, 1800000], countMin: [1, 300], countMax: [1, 300], airMax: [5, 200], wavesMin: [1, 20], wavesMax: [1, 20], waveShare: [0.1, 0.95], humanW: [1, 50], mixFast: [0, 1], mixHeavy: [0, 1], mixScout: [0, 1], heavyHp: [1, 1000], speed: [8, 40], diveSpeed: [15, 70], see: [40, 300], radius: [2, 15], dmg: [10, 300], maxDive: [1, 10], throughShare: [0, 1], ...Object.fromEntries(Object.keys(RAID_PLANS).map(k => ['plans.' + k, [0, 10]])) },
 };
-const INT_KEYS = new Set(['capR', 'prizeKills', 'rEnd', 'balance', 'countMin', 'countMax', 'waves', 'maxDive']);
+const INT_KEYS = new Set(['capR', 'prizeKills', 'rEnd', 'balance', 'countMin', 'countMax', 'airMax', 'wavesMin', 'wavesMax', 'maxDive']);
 const clone = o => JSON.parse(JSON.stringify(o));
 function put(o, k, v) { const ps = k.split('.'); let t = o; for (let i = 0; i < ps.length - 1; i++) t = t[ps[i]] = t[ps[i]] || {}; t[ps[ps.length - 1]] = v; }
 const clamp = (v, [lo, hi]) => Math.max(lo, Math.min(hi, v));
@@ -62,8 +64,8 @@ function apply(kind, cfg) {
   } else if (kind === 'siege') {
     for (const k of ['firstMs', 'gapMs', 'regMs', 'prepMs', 'durMs', 'warnMs', 'holdMs', 'capR', 'balance', 'prizeKills']) SIEGE[k] = cfg[k];
   } else if (kind === 'drones') {
-    for (const k of DRONE_KEYS) DRONES[k] = cfg[k];
-    if (DRONES.countMax < DRONES.countMin) DRONES.countMax = DRONES.countMin;   // the swarm's bounds stay in order
+    for (const k of DRONE_KEYS) DRONES[k] = k === 'plans' ? { ...cfg.plans } : cfg[k];
+    DRONES.countMax = Math.max(DRONES.countMin, DRONES.countMax); DRONES.wavesMax = Math.max(DRONES.wavesMin, DRONES.wavesMax);   // the bounds stay in order
   }
 }
 
@@ -72,7 +74,7 @@ export function createEvents({ file = null } = {}) {
   for (const k of EVENT_KINDS) st[k] = { enabled: true, cfg: clone(DEF[k]) };
   function save() {
     if (!file) return;
-    try { fs.mkdirSync(path.dirname(file), { recursive: true }); const tmp = file + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(st)); fs.renameSync(tmp, file); }
+    try { fs.mkdirSync(path.dirname(file), { recursive: true }); const tmp = file + '.tmp'; fs.writeFileSync(tmp, JSON.stringify({ v: FILE_V, ...st })); fs.renameSync(tmp, file); }
     catch (e) { console.error('events: не сохранились настройки', e.message); }
   }
   // a patch of settings: the known numeric keys, clamped; anything else is refused
@@ -84,7 +86,7 @@ export function createEvents({ file = null } = {}) {
     for (const [key, v] of Object.entries(flat)) {
       const r = RANGE[kind][key];
       if (!r || typeof v !== 'number' || !Number.isFinite(v)) return { error: 'bad-cfg' };
-      put(st[kind].cfg, key, clamp(INT_KEYS.has(key) || key.startsWith('loot.') ? Math.round(v) : v, r));
+      put(st[kind].cfg, key, clamp(INT_KEYS.has(key) || /^(loot|plans)\./.test(key) ? Math.round(v) : v, r));
     }
     apply(kind, st[kind].cfg); save();
     return { ok: true };
@@ -109,7 +111,7 @@ export function createEvents({ file = null } = {}) {
         if (s.cfg && typeof s.cfg === 'object') {
           const flat = {};
           (function walk(o, pre) { for (const [key, v] of Object.entries(o)) { const kk = pre ? pre + '.' + key : key; if (v && typeof v === 'object') walk(v, kk); else flat[kk] = v; } })(s.cfg, '');
-          for (const [key, v] of Object.entries(flat)) { const r = RANGE[k][key]; if (r && typeof v === 'number' && Number.isFinite(v)) put(st[k].cfg, key, clamp(v, r)); }
+          for (const [key, v] of Object.entries(flat)) { const r = RANGE[k][key]; if (r && typeof v === 'number' && Number.isFinite(v) && !(!saved.v && WAS[k] && WAS[k][key] === v)) put(st[k].cfg, key, clamp(v, r)); }
         }
       }
     } catch (e) { /* no file yet, or a broken one: the defaults stand */ }
