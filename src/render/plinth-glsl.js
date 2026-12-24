@@ -45,8 +45,8 @@ vec3 plinthLook(vec3 col, float row, vec2 m, float h, float sd, float px) {
   }
   float run = smoothstep(0.52, 0.9, wvn(vec2(o.x * 4.6, m.y * 0.5 + sd * 7.0)));
   col *= 1.0 - (0.34 * run * exp(m.y * 1.6) + 0.12 * exp(m.y * 14.0)) * (0.4 + 0.6 * soft);
-  float e = h + (n2 - 0.5) * 0.34 + (n3 - 0.5) * 0.12, dirt = 1.0 - smoothstep(0.0, clamp(0.6 * (h - m.y), 0.12, 0.52), e);   // not over the whole of a low one
-  col = mix(col, col * vec3(0.56, 0.53, 0.48) + vec3(0.006, 0.005, 0.003), dirt * 0.8);
+  float e = h + (n2 - 0.5) * 0.34 + (n3 - 0.5) * 0.12, high = h - m.y, dirt = 1.0 - smoothstep(0.0, clamp(0.6 * high, 0.12, 0.52), e);   // less of it on a low one, and on what is washed
+  col = mix(col, col * vec3(0.56, 0.53, 0.48) + vec3(0.006, 0.005, 0.003), dirt * (0.4 + 0.4 * soft) * clamp(high * 1.2, 0.6, 1.0));
   float moss = (1.0 - smoothstep(0.02, 0.26, h + (n3 - 0.5) * 0.24)) * smoothstep(0.42, 0.7, n1 * 0.6 + n2 * 0.4 + (sd - 0.5) * 0.2);
   return mix(col, vec3(0.052, 0.066, 0.022) * (0.7 + 0.6 * n3), moss * 0.7);
 }

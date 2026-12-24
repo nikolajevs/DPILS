@@ -136,7 +136,7 @@ function facadeMaterial() {
           diffuseColor.rgb = mix(vTint * 0.78, mix(vTint * 0.7, diffuseColor.rgb, open.y) * open.z, open.x);
           pb = mix(vec4(0.92, 0.0, 0.5, 1.0), pb, open.x * open.y);
         } else if (row > 11.5) {
-          diffuseColor.rgb = plinthLook(diffuseColor.rgb, row, vCellUv, vWy, sd, max(length(dX), length(dY))) * mix(0.8, 1.0, smoothstep(0.0, 0.7, vWy));
+          diffuseColor.rgb = plinthLook(diffuseColor.rgb, row, vCellUv, vWy, sd, max(length(dX), length(dY))) * mix(0.85, 1.0, smoothstep(0.0, 0.5, vWy));
         } else {
         // weathered patches and rain streaks on the wall (bays ≈ 3.4 m, storeys ≈ 3 m), not on the glass
         diffuseColor.rgb = mix(diffuseColor.rgb, wallWear(diffuseColor.rgb, vCellUv * vec2(3.4, 3.0), sd, length(vec2(dX.x, dY.x)) * 3.4), fm.r * (1.0 - fm.g));
