@@ -441,7 +441,7 @@ const GRASS_KEYS = /^(land|base|park-lawn|spw-lawn)$/, GRASS_SHADE = `
       float gNear = length(vViewPosition) / max(uGrassL.x, 1e-3);
       if (gNear < 4.0) {
         vec2 gUv = 0.5 + (vWxz - cameraPosition.xz + uGrassM.xy) * vec2(uGrassM.z, -uGrassM.z);
-        diffuseColor.rgb *= 1.0 - 0.55 * smoothstep(0.02, 0.2, textureLod(tGrassC, gUv, 0.0).a) * (1.0 - smoothstep(1.0, 4.0, gNear));
+        diffuseColor.rgb *= 1.0 - 0.5 * smoothstep(0.02, 0.3, textureLod(tGrassC, gUv, 0.0).a) * textureLod(tGrassP, gUv, 0.0).y * (1.0 - smoothstep(0.8, 3.0, gNear));
       }`;
 function groundMaterial(tex, scale, amt, key, extra = '') {   // extra: GLSL that may change diffuseColor at the world point vWxz
   const wet = wetGround(key), nrm = amt > 0 && tex.userData.nrm, hex = !!(nrm && tex.userData.hex && !LITE), sc = scale.toFixed(4);
@@ -474,7 +474,7 @@ function groundMaterial(tex, scale, amt, key, extra = '') {   // extra: GLSL tha
         float gX = -sl.x + (tf[0] - tf[1]) / 1.5;
         float gZ = -sl.y + (tf[2] - tf[3]) / 1.5;
         vec3 objectNormal = normalize(vec3(gX, 1.0, gZ));`);
-    s.fragmentShader = 'uniform sampler2D uDetail; varying vec2 vWxz;\n' + grpV[2] + (nrm ? 'uniform sampler2D uDetailN;\n' : '') + SAMPLE_GLSL + (hex ? HEX_GLSL : '') + (mac ? MACRO_GLSL : '') + (grass ? 'uniform sampler2D tGrassC; uniform vec4 uGrassM; uniform vec4 uGrassL;\n' : '') + wet.pars +
+    s.fragmentShader = 'uniform sampler2D uDetail; varying vec2 vWxz;\n' + grpV[2] + (nrm ? 'uniform sampler2D uDetailN;\n' : '') + SAMPLE_GLSL + (hex ? HEX_GLSL : '') + (mac ? MACRO_GLSL : '') + (grass ? 'uniform sampler2D tGrassC; uniform sampler2D tGrassP; uniform vec4 uGrassM; uniform vec4 uGrassL;\n' : '') + wet.pars +
       s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>${detail}
       float dt2 = texture2D(uDetail, vWxz * ${(scale * 0.137).toFixed(4)} + 0.37).r * 2.0;
       diffuseColor.rgb *= mix(1.0, dt, ${amt.toFixed(3)}) * mix(1.0, dt2, ${(amt * 0.6).toFixed(3)});${extra}${mac}${grass ? GRASS_SHADE : ''}${wet.color}`)

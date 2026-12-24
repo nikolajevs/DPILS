@@ -52,7 +52,7 @@ ${MACRO_GLSL}
 // the kinds of the land: the height of its grass (m), how dense it stands, how wild it grows
 vec3 kindOf(float k) {
   if (k < 0.5) return vec3(0.13, 1.0, 0.35);    // grass
-  if (k < 1.5) return vec3(0.17, 0.45, 0.8);    // the floor of a wood
+  if (k < 1.5) return vec3(0.17, 0.7, 0.8);     // the floor of a wood
   if (k < 2.5) return vec3(0.28, 0.75, 0.9);    // fields, allotments
   if (k < 3.5) return vec3(0.1, 0.95, 0.3);     // yards
   if (k < 4.5) return vec3(0.26, 0.6, 1.0);     // the weeds of the works
@@ -232,14 +232,15 @@ function askTiles() {
 }
 
 /* ---------- the blades ---------- */
-/* The blades of one tile, evenly spread however many of the first are taken (the R2 sequence), drawn a little together
-   into tufts that lean outwards: x, z, rank, a random number, the lean x and z, the random of the tuft, of the height. */
+/* The blades of one tile, evenly spread however many of the first are taken (the R2 sequence, each a little off its
+   place: on it a thin lawn would stand in rows), drawn together into tufts that lean outwards: x, z, rank, a random
+   number, the lean x and z, the random of the tuft, of the height. */
 function blades() {
   const rnd = (() => { let s = 12345; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
   const C = 7, cen = []; for (let i = 0; i < C; i++) for (let j = 0; j < C; j++) cen.push([(i + 0.15 + 0.7 * rnd()) / C, (j + 0.15 + 0.7 * rnd()) / C, rnd()]);
   const out = [];
   for (let k = 0; k < NB; k++) {
-    let x = (0.5 + k * 0.7548776662466927) % 1, z = (0.5 + k * 0.5698402909980532) % 1, best = 9, B = null, dx = 0, dz = 0;
+    const off = 0.9 / Math.sqrt(k + 1); let x = (1.5 + k * 0.7548776662466927 + (rnd() - 0.5) * off) % 1, z = (1.5 + k * 0.5698402909980532 + (rnd() - 0.5) * off) % 1, best = 9, B = null, dx = 0, dz = 0;
     for (const c of cen) { let ex = x - c[0], ez = z - c[1]; ex -= Math.round(ex); ez -= Math.round(ez); const d = ex * ex + ez * ez; if (d < best) { best = d; B = c; dx = ex; dz = ez; } }
     x = (x - dx * 0.15 + 1) % 1; z = (z - dz * 0.15 + 1) % 1;
     const l = Math.hypot(dx, dz) || 1, a = rnd() * 6.2832, o = Math.min(1, l * C * 1.6);
@@ -260,14 +261,14 @@ function bladeGeo(list, s) {
 }
 const VPARS = `
 attribute vec4 aA; attribute vec4 iTile;
-uniform sampler2D tGrassC; uniform sampler2D tGrassP; uniform vec4 uGrassM; uniform vec4 uGrassL; uniform float uTime; uniform vec4 uWet;
-varying vec3 vGr;
+uniform sampler2D tGrassC; uniform sampler2D tGrassP; uniform sampler2D uMacro; uniform vec4 uGrassM; uniform vec4 uGrassL; uniform float uTime; uniform vec4 uWet;
+varying vec3 vGr; varying float vSun;
 `;
 /* Where a blade or a flower of a tile stands: ln — its lean, r — from the eye (x, z), gc and gp — the map there, y — the
    ground from the eye, d — how far it is. A tile is turned and mirrored by its own number (iTile.z), so that no pattern
    repeats. Everything is reckoned from the eye (gRel): in metres of the city a blade would tremble. */
 const PLACE = `
-vec3 gRel = vec3(0.0, -50.0, 0.0), objectNormal = vec3(0.0, 1.0, 0.0); vGr = vec3(0.0);
+vec3 gRel = vec3(0.0, -50.0, 0.0), objectNormal = vec3(0.0, 1.0, 0.0); vGr = vec3(0.0); vSun = 1.0;
 {
 vec2 q = aA.xy, ln = normal.xy; float hs = iTile.z;
 if (fract(hs * 2.0) > 0.5) { q.x = 1.0 - q.x; ln.x = -ln.x; }
@@ -291,14 +292,14 @@ const BLADE = `${PLACE}  float D = min(1.0, uGrassL.x * uGrassL.x / (d * d)) * g
     vec2 bend = ln * (0.5 + 0.4 * gp.z) + wind;
     float b2 = min(dot(bend, bend), 0.9);
     vec3 c = gc.rgb * gc.rgb;
-    float L = dot(c, vec3(0.2126, 0.7152, 0.0722));
-    c *= mix(vec3(0.86, 0.95, 0.8), vec3(1.16, 1.07, 0.95), position.z) * (0.85 + 0.3 * normal.z);
-    c = mix(c, L * vec3(1.5, 1.3, 0.74), step(0.94 - 0.06 * gp.z, fract(aA.w * 7.31)) * 0.7);   // a dry one here and there
-    c *= vec3(0.94, 1.03, 0.88) * mix(0.6, 1.32, t * t * 0.35 + t * 0.65);   // dark at the root
-    vGr = c * wet;
+    float L = dot(c, vec3(0.2126, 0.7152, 0.0722)), far = smoothstep(1.2, 4.5, d / uGrassL.x);   // there the ground shows between the blades: they are nearly of its colour
+    vec3 own = mix(vec3(0.86, 0.95, 0.8), vec3(1.16, 1.07, 0.95), position.z) * (0.85 + 0.3 * normal.z);
+    own = mix(own, L * vec3(1.5, 1.3, 0.74) / max(c, 1e-4), step(0.94 - 0.06 * gp.z, fract(aA.w * 7.31)) * 0.7);   // a dry one here and there
+    own *= vec3(0.94, 1.03, 0.88) * mix(0.6, 1.32, t * t * 0.35 + t * 0.65);   // dark at the root
+    vGr = c * mix(own, vec3(0.97, 1.0, 0.94), 0.6 * far) * wet; vSun = 1.0 - 0.7 * far;
     gRel = vec3(r.x + bend.x * h * t * t + S.x * position.x * w * (1.0 - t * 0.55), y - 0.01 + h * (t - 0.38 * b2 * t * t), r.y + bend.y * h * t * t + S.y * position.x * w * (1.0 - t * 0.55));
     vec3 fn = vec3(-S.y, 0.0, S.x); fn *= dot(fn.xz, V) < 0.0 ? -1.0 : 1.0;
-    objectNormal = normalize(vec3(0.0, 1.0, 0.0) + fn * 0.28 + vec3(S.x, 0.0, S.y) * position.x * 0.25 + vec3(bend.x, 0.0, bend.y) * 0.3 * t);   // lit almost as the ground is
+    objectNormal = normalize(vec3(0.0, 1.0, 0.0) + (fn * 0.28 + vec3(S.x, 0.0, S.y) * position.x * 0.25 + vec3(bend.x, 0.0, bend.y) * 0.3 * t) * smoothstep(0.02, 0.12, h) * (1.0 - 0.5 * far));   // lit almost as the ground is, a pitch and what is far away wholly so
   }
 }`;
 /* ---------- the flowers ----------
@@ -345,10 +346,10 @@ function material(key, main) {
       .replace('#include <project_vertex>', `vec4 terrWorld = vec4(cameraPosition + gRel, 1.0);
 #define TERR_WORLD
 vec4 mvPosition = vec4(mat3(viewMatrix) * gRel, 1.0); gl_Position = projectionMatrix * mvPosition;`);
-    s.fragmentShader = 'varying vec3 vGr;\n' + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = vGr;')
+    s.fragmentShader = 'varying vec3 vGr; varying float vSun;\n' + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = vGr;')
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);')
       .replace('#include <lights_fragment_begin>', () => THREE.ShaderChunk.lights_fragment_begin.replace(SUN_LINE, SUN_LINE + `
-        reflectedLight.directDiffuse += directLight.color * diffuseColor.rgb * vec3(1.0, 1.15, 0.45) * (0.1 * pow(max(dot(-geometryViewDir, directLight.direction), 0.0), 3.0));   // the sun through the blades`))
+        reflectedLight.directDiffuse += directLight.color * diffuseColor.rgb * vec3(1.0, 1.15, 0.45) * (0.08 * vSun * pow(max(dot(-geometryViewDir, directLight.direction), 0.0), 3.0));   // the sun through the blades`))
       .replace('reflectedLight.directSpecular + reflectedLight.indirectSpecular', '(reflectedLight.directSpecular + reflectedLight.indirectSpecular) * 0.25')
       .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a = -1.0;');   // the sign for the shade passes (src/render/post.js)
   });

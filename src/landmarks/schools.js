@@ -272,12 +272,17 @@ function schRoofCap(G, e, h, top) {
   vband(G, lip, top - 0.07, top, sh(COP, 0.72), 1);       // its drip edge
   const o = obb(e.outer), area = Math.abs(area2(e.outer));
   if (o && o.a > 5 && area > 160) {
-    const bx = o.cx + o.ux * (o.a - 3.4), bz = o.cz + o.uz * (o.a - 3.4);
-    box(G, bx, bz, o.ux, o.uz, 1.5, 1.2, h, h + 2.4, hb('#d3cec6'));                 // the stair bulkhead
-    box(G, bx, bz, o.ux, o.uz, 1.6, 1.3, h + 2.4, h + 2.52, hb('#9a958c'));           // its cap
+    // t along the roof, s across it, from its middle: wholly on the roof? The middle of an L or a U hangs over the yard
+    const at = (t, s) => [o.cx + o.ux * t - o.uz * s, o.cz + o.uz * t + o.ux * s];
+    const on = (t, s, a, b) => [[-a, -b], [a, -b], [a, b], [-a, b]].every(([p, q]) => pip(...at(t + p, s + q), e.outer) && !(e.rings || []).slice(1).some(r => pip(...at(t + p, s + q), r)));
+    let spot = null; for (const s of [0, 0.45, -0.45, 0.75, -0.75]) for (const t of [1, -1, 0.5, -0.5]) spot = spot || (on(t * (o.a - 3.4), s * o.b, 1.9, 1.6) ? at(t * (o.a - 3.4), s * o.b) : null);
+    if (spot) {
+      box(G, ...spot, o.ux, o.uz, 1.5, 1.2, h, h + 2.4, hb('#d3cec6'));                 // the stair bulkhead
+      box(G, ...spot, o.ux, o.uz, 1.6, 1.3, h + 2.4, h + 2.52, hb('#9a958c'));           // its cap
+    }
     const nv = Math.max(2, Math.min(5, Math.round(area / 150)));
     for (let k = 0; k < nv; k++) {
-      const t = (rnd(e.id * 3 + k, 7) - 0.5) * 1.5 * o.a, s = (rnd(e.id + k, 11) - 0.5) * 1.3 * o.b;
+      const t = (rnd(e.id * 3 + k, 7) - 0.5) * 1.5 * o.a, s = (rnd(e.id + k, 11) - 0.5) * 1.3 * o.b; if (!on(t, s, 0.5, 0.5)) continue;
       lmLathe(G, o.cx + o.ux * t - o.uz * s, o.cz + o.uz * t + o.ux * s, h, [[0.15, 0], [0.15, 0.65], [0.21, 0.68], [0.21, 0.78]], 8, hb('#8f9294'));
     }
   }
