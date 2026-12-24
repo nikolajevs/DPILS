@@ -8,6 +8,7 @@ import { outwork } from './outwork.js';
 import { fortDitches, fortEdge, fortField, fortWalls } from './ground.js';
 import { cobbles } from './ways.js';
 import { fortPaving } from './paving.js';
+import { townWalls } from './town.js';
 import { fortAtlas, fortPhoto, fortTex } from './textures.js';
 import { FORT } from './index.js';
 import { LMM, lmStd } from '../landmarks/index.js';
@@ -36,7 +37,7 @@ async function buildFortress() {
   // a part at a time, with a pause between them when the slice is used up (src/core/pause.js)
   await rest(); await fortField();
   for (const f of [fortEdge, () => fortWalls(K), fortDitches, () => fortGateModels(K), () => outwork(K), () => fortBuildings(K), () => fortMagazines(K), () => fortReduits(K), () => fortMonuments(K)]) { await rest(); f(); }
-  await rest(); await fortPaving();
+  await rest(); await fortPaving(); await townWalls();
   await rest();
   K.rub.mesh(M.rub); K.gra.mesh(M.gra); K.snd.mesh(M.snd); K.wood.mesh(M.wood); K.det.mesh(M.det); K.cut.mesh(M.cut, false); K.cnc.mesh(M.gra); K.rus.mesh(M.rus); K.roof.mesh(M.roof); K.pla.mesh(M.pla); K.cap2b.mesh(LMM.plain);
   K.brk.mesh(M.brk); K.ash.mesh(M.ash); K.plk.mesh(M.plk); K.cob.mesh(cobbles(), false); K.ren.mesh(LMM.ren);

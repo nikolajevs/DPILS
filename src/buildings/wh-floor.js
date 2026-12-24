@@ -20,9 +20,9 @@ function floorAdd(ring, y, doors, fy, gb, pits = [], steps = null) {
     put({ r, bb: bbOf(r), d, out, end, y0, y1 });
   };
   if (steps) for (const { d, out, rise, landing = 0 } of steps) {
-    const w = d.w / 2 + 0.25;
-    ramp(d, w, out, landing, y - rise, y);
-    if (landing) ramp(d, w, landing, 0, y, y);
+    const w = d.w / 2 + 0.25, top = d.lo != null ? gb + d.lo : y;
+    ramp(d, w, out, landing, top - rise, top);
+    if (landing) ramp(d, w, landing, 0, top, top);
   }
   for (const d of doors) {
     const top = d.lo != null ? gb + d.lo : y;

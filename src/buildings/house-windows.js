@@ -17,11 +17,11 @@ const PAINT = [242, 235, 217], STEEL = [93, 104, 108], WOOD = [170, 124, 80];
 function windowPane(b, plan, w, room) {
   setRoom(b, room);
   const { x1, z1, tx, tz, nx, nz, s0, s1, y0, y1 } = w, row = plan.arow;
-  const cell = plan.ser ? w.panes : 4 + row * 4 + w.col;
-  const rect = plan.ser ? null : WIN[row][w.col];
-  const tint = plan.indus || (row === 4 && w.col === 1) ? STEEL : row === 5 || row === 9 ? WOOD : PAINT;
+  const cell = w.panes ?? 4 + row * 4 + w.col;
+  const rect = w.panes != null ? null : WIN[row][w.col];
+  const tint = w.tint || (plan.indus || (row === 4 && w.col === 1) ? STEEL : row === 5 || row === 9 ? WOOD : PAINT);
   const point = (i, j) => {
-    const s = i ? s1 : s0, d = plan.ser ? 0.035 : 0.08;
+    const s = i ? s1 : s0, d = plan.deep ?? (plan.ser ? 0.035 : 0.08);
     return b.vert(x1 + tx * s - nx * d, j ? y1 : y0, z1 + tz * s - nz * d, -nx, 0, -nz,
       tint, (i - 0.5) * (s1 - s0), (j - 0.5) * (y1 - y0), cell,
       rect ? Math.min(255, rect[i * 2]) : 0, rect ? rect[3 - j * 2] : 0);

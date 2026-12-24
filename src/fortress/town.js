@@ -1,0 +1,282 @@
+import { GB } from '../core/geometry.js';
+import { STATE } from '../core/state.js';
+import { hb, obb, pip, rnd, sh } from '../core/util.js';
+import { roofFace } from '../buildings/walls.js';
+import { scene } from '../render/renderer.js';
+import { terrainH } from '../world/terrain.js';
+import { rest } from '../core/pause.js';
+import { KIND, PATCH, SHUT, townGlass, townWall } from './town-material.js';
+import { TOWN_DEEP, panesOf, townSides } from './town-houses.mjs';
+
+/* ---------- the houses inside the fortress, drawn from their descriptions (town-data.mjs, town-houses.mjs) ----------
+   building() of src/buildings/buildings.js draws the roof and the inside of such a house with the rest of the city and
+   leaves its walls to this module (townHouse); they are built with the fortress. A wall is a plane with its openings cut
+   out, each with its reveal, its sashes set back in it and its trim; a base before it, string courses and a cornice
+   round the house, mitred at the corners. A door the plan of the inside has (HOME) stands open near the eye as in any home of the
+   city, the windows show the rooms behind them; the other doors are shut. */
+const HOUSES = [];   // { T, ring, gb, plan, id } drawn by townWalls
+const townHouse = h => HOUSES.push(h);
+
+/* ---- the roof ----
+   Every slope rises at one pitch from the eaves: over a plan of square corners that is the union of the hipped roofs of all
+   the largest rectangles inside it. */
+const near = (v, l) => { let b = 0; for (let i = 1; i < l.length; i++) if (Math.abs(l[i] - v) < Math.abs(l[b] - v)) b = i; return b; };
+function wings(ring) {
+  const o = obb(ring); if (!o) return null;
+  const n = ring.length >> 1, uv = []; for (let i = 0; i < n; i++) { const x = ring[2 * i] - o.cx, z = ring[2 * i + 1] - o.cz; uv.push([x * o.ux + z * o.uz, -x * o.uz + z * o.ux]); }
+  for (let i = 0; i < n; i++) { const a = uv[i], b = uv[(i + 1) % n], du = Math.abs(b[0] - a[0]), dv = Math.abs(b[1] - a[1]); if (Math.min(du, dv) > 0.45 && Math.min(du, dv) > 0.12 * Math.max(du, dv)) return null; }
+  const lines = k => { const s = uv.map(p => p[k]).sort((a, b) => a - b), out = []; let g = [s[0]]; for (const v of s.slice(1)) { if (v - g[g.length - 1] > 0.7) { out.push(g.reduce((a, b) => a + b) / g.length); g = []; } g.push(v); } out.push(g.reduce((a, b) => a + b) / g.length); return out; };
+  const U = lines(0), V = lines(1), W = (u, v) => [o.cx + u * o.ux - v * o.uz, o.cz + u * o.uz + v * o.ux];
+  const inn = []; for (let i = 0; i + 1 < U.length; i++) { inn.push([]); for (let j = 0; j + 1 < V.length; j++) inn[i].push(pip(...W((U[i] + U[i + 1]) / 2, (V[j] + V[j + 1]) / 2), ring)); }
+  const all = []; for (let i0 = 0; i0 + 1 < U.length; i0++) for (let i1 = i0; i1 + 1 < U.length; i1++) for (let j0 = 0; j0 + 1 < V.length; j0++) for (let j1 = j0; j1 + 1 < V.length; j1++) {
+    let ok = true; for (let i = i0; i <= i1 && ok; i++) for (let j = j0; j <= j1 && ok; j++) ok = inn[i][j]; if (ok) all.push([i0, i1, j0, j1]); }
+  const R = all.filter(a => !all.some(b => b !== a && b[0] <= a[0] && b[1] >= a[1] && b[2] <= a[2] && b[3] >= a[3])).map(([i0, i1, j0, j1]) => [U[i0], U[i1 + 1], V[j0], V[j1 + 1]]);
+  return { o, W, R, lines: [U, V], near };
+}
+const MAT = { slate: 1, seam: 2, tile: 3, felt: 5 };
+/* Draws the roof into b (the roofs of the tile, heights over the level of the house) and tells its shape for the walk
+   (roofSet): slopes from the walls up to its top */
+function townRoof(b, T, ring, seed) {
+  const r = T.roof, ov = r.k === 'flat' ? 0.1 : T.cornice.p + 0.1, c = hb(r.c || '#85847e'), mat = MAT[r.m] ?? 1, w = r.k === 'flat' ? null : wings(ring), sides = townSides(T, ring);
+  if (!w) return null;
+  let most = 0; for (const [u0, u1, v0, v1] of w.R) most = Math.max(most, Math.min(u1 - u0, v1 - v0) / 2);
+  const tan = Math.max(0.1, (r.top - T.H) / (most + ov)), { ux, uz } = w.o;
+  const gable = (x, z) => r.k === 'gable' || sides.some(e => e.side && e.side.gable && Math.abs((x - e.x1) * e.nx + (z - e.z1) * e.nz) < 0.8 && (x - e.x1) * e.tx + (z - e.z1) * e.tz > 0 && (x - e.x1) * e.tx + (z - e.z1) * e.tz < e.L);
+  for (const [u0, u1, v0, v1] of w.R) {
+    const along = u1 - u0 >= v1 - v0, a = (along ? u1 - u0 : v1 - v0) / 2, h = (along ? v1 - v0 : u1 - u0) / 2, cu = (u0 + u1) / 2, cv = (v0 + v1) / 2;
+    const P = (s, t, y) => { const q = along ? w.W(cu + s, cv + t) : w.W(cu + t, cv + s); return [q[0], y, q[1]]; }, yE = T.H + 0.02, yR = yE + (h + ov) * tan;
+    const e = [-1, 1].map(s => { const q = P(s * a, 0, 0); return gable(q[0], q[2]); }), A = e.map(g => a + (g ? Math.min(0.35, ov) : ov)), rr = e.map((g, i) => (g ? A[i] : Math.max(0, a - h)));
+    const dx = along ? ux : -uz, dz = along ? uz : ux;
+    for (const t of [-1, 1]) roofFace(b, [P(-A[0], t * (h + ov), yE), P(A[1], t * (h + ov), yE), P(rr[1], 0, yR), P(-rr[0], 0, yR)], dx, dz, c, mat, seed);
+    for (const i of [0, 1]) if (!e[i]) { const s = i ? 1 : -1; roofFace(b, [P(s * A[i], -(h + ov), yE), P(s * A[i], h + ov, yE), P(s * rr[i], 0, yR)], -dz, dx, c, mat, seed); }
+  }
+  return { k: 3, tp: tan, e: T.H + ov * tan, y: r.top + 0.02, wt: T.H, wings: w, ov };
+}
+
+/* ---- a wall ---- */
+const archY = (h, s) => {   // the top of an opening at s
+  const d = Math.abs(s - h.s); if (d >= h.hw || h.sh === 'rect') return h.ys;
+  const H = h.y1 - h.ys; if (h.sh === 'round') return h.ys + H * Math.sqrt(Math.max(0, 1 - (d / h.hw) * (d / h.hw)));
+  const R = (h.hw * h.hw + H * H) / (2 * h.hw); return h.ys + Math.sqrt(Math.max(0, R * R - (h.hw - R - d) * (h.hw - R - d)));
+};
+const steps = h => (h.sh === 'rect' ? 1 : h.hw > 1.2 ? 14 : 8);
+// the solid parts [s0, s1, y0, y1] of a band of wall round its openings
+function solid(s0, s1, y0, y1, holes) {
+  const H = holes.filter(h => h.s + h.hw > s0 && h.s - h.hw < s1 && h.y1 > y0 && h.y0 < y1), xs = [...new Set([s0, s1, ...H.flatMap(h => [h.s - h.hw, h.s + h.hw])].filter(s => s >= s0 && s <= s1))].sort((a, b) => a - b), out = [];
+  for (let i = 0; i + 1 < xs.length; i++) {
+    const a = xs[i], b = xs[i + 1]; if (b - a < 1e-4) continue; const m = (a + b) / 2; let y = y0;
+    for (const h of H.filter(h => m > h.s - h.hw && m < h.s + h.hw).sort((p, q) => p.y0 - q.y0)) { if (h.y0 > y + 1e-3) out.push([a, b, y, Math.min(h.y0, y1)]); y = Math.max(y, h.y1); }
+    if (y < y1 - 1e-3) out.push([a, b, y, y1]);
+  }
+  return out;
+}
+// the tone mapping of the game makes a paint read stronger than the photograph it was taken from
+const tame = c => { const l = 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]; return c.map(v => (l + (v - l) * 0.7) * 0.98); };
+class Wall {
+  constructor(B, G, e, off, m0, m1, H) { Object.assign(this, { B, G, e, off, m0, m1, H }); }
+  // colour: [r, g, b], its kind and wear
+  look(c, kind = 0, wear = 0, pal = 0) { return { c: tame(c), i: [kind * 32 + Math.round(Math.min(1, wear) * 31), Math.min(255, Math.round(this.H * 10)), pal] }; }
+  // a face of three or four points [s, d, y]; n its normal in the same frame
+  face(P, n, k, f = 1) {
+    const { e, B, off } = this, N = [e.tx * n[0] + e.nx * n[1], n[2], e.tz * n[0] + e.nz * n[1]], c = f === 1 ? k.c : sh(k.c, f), flat = Math.abs(n[2]) > 0.75, Q = [];
+    const v = P.map(([s, d, y]) => { const x = e.x1 + e.tx * s + e.nx * d, z = e.z1 + e.tz * s + e.nz * d; Q.push([x, y, z]); return B.vert(x, y, z, N[0], N[1], N[2], c, off + s + (flat ? 0 : d), flat ? y + d : y, k.i[0], k.i[1], k.i[2]); });
+    const [a, b, q] = Q, ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], wx = q[0] - a[0], wy = q[1] - a[1], wz = q[2] - a[2];
+    const up = (uy * wz - uz * wy) * N[0] + (uz * wx - ux * wz) * N[1] + (ux * wy - uy * wx) * N[2] >= 0;
+    for (let i = 1; i + 1 < v.length; i++) if (up) B.tri(v[0], v[i], v[i + 1]); else B.tri(v[0], v[i + 1], v[i]);
+  }
+  rect(s0, s1, y0, y1, d, k, f) { this.face([[s0, d, y0], [s1, d, y0], [s1, d, y1], [s0, d, y1]], [0, 1, 0], k, f); }
+  // the plane d of the wall between the heights, its openings cut out
+  plane(s0, s1, y0, y1, d, holes, k) {
+    for (const [a, b, p, q] of solid(s0, s1, y0, y1, holes)) this.rect(a, b, p, q, d, k);
+    for (const h of holes) if (h.sh !== 'rect' && h.y1 > y0 && h.ys < y1) { const n = steps(h); for (let i = 0; i < n; i++) { const a = h.s - h.hw + 2 * h.hw * i / n, b = h.s - h.hw + 2 * h.hw * (i + 1) / n, ya = Math.max(y0, archY(h, a)), yb = Math.max(y0, archY(h, b)), t = Math.min(y1, h.y1); if (ya < t || yb < t) this.face([[a, d, Math.min(ya, t)], [b, d, Math.min(yb, t)], [b, d, t], [a, d, t]], [0, 1, 0], k); } }
+  }
+  // the sides of an opening from the plane d0 back to d1, between the heights y0 and y1
+  reveal(h, d0, d1, k, y0 = h.y0, y1 = h.y1, sill = true) {
+    const lo = Math.max(y0, h.y0), hi = Math.min(y1, h.ys);
+    if (hi > lo) for (const q of [-1, 1]) this.face([[h.s + q * h.hw, d0, lo], [h.s + q * h.hw, d1, lo], [h.s + q * h.hw, d1, hi], [h.s + q * h.hw, d0, hi]], [-q, 0, 0], k, 0.92);
+    if (sill && h.y0 >= y0) this.face([[h.s - h.hw, d0, h.y0], [h.s + h.hw, d0, h.y0], [h.s + h.hw, d1, h.y0], [h.s - h.hw, d1, h.y0]], [0, 0, 1], k);
+    if (h.y1 > y1) return;
+    const n = steps(h); for (let i = 0; i < n; i++) { const a = h.s - h.hw + 2 * h.hw * i / n, b = h.s - h.hw + 2 * h.hw * (i + 1) / n, ya = h.sh === 'rect' ? h.y1 : archY(h, a), yb = h.sh === 'rect' ? h.y1 : archY(h, b), l = Math.hypot(b - a, yb - ya);
+      this.face([[a, d0, ya], [b, d0, yb], [b, d1, yb], [a, d1, ya]], [(yb - ya) / l, 0, -(b - a) / l], k, 0.8); }
+  }
+  // a box standing d0–d1 out of the wall; faces: front, left, right, top, bottom
+  box(s0, s1, d0, d1, y0, y1, k, faces = 'flrtb') {
+    if (faces.includes('f')) this.rect(s0, s1, y0, y1, d1, k);
+    if (faces.includes('l')) this.face([[s0, d0, y0], [s0, d1, y0], [s0, d1, y1], [s0, d0, y1]], [-1, 0, 0], k, 0.95);
+    if (faces.includes('r')) this.face([[s1, d0, y0], [s1, d1, y0], [s1, d1, y1], [s1, d0, y1]], [1, 0, 0], k, 0.95);
+    if (faces.includes('t')) this.face([[s0, d0, y1], [s1, d0, y1], [s1, d1, y1], [s0, d1, y1]], [0, 0, 1], k);
+    if (faces.includes('b')) this.face([[s0, d0, y0], [s1, d0, y0], [s1, d1, y0], [s0, d1, y0]], [0, 0, -1], k, 0.75);
+  }
+  // a moulding along the whole wall, mitred with those of its neighbours: prof [out of the wall, y] from below
+  mould(prof, k, gaps = []) {
+    const L = this.e.L, ends = [[null, gaps.length ? gaps[0][0] : null]]; gaps.forEach((g, i) => ends.push([g[1], i + 1 < gaps.length ? gaps[i + 1][0] : null]));
+    for (const [a, b] of ends) for (let i = 0; i + 1 < prof.length; i++) {
+      const [d0, y0] = prof[i], [d1, y1] = prof[i + 1], l = Math.hypot(d1 - d0, y1 - y0); if (l < 1e-4) continue;
+      const s0 = d => (a == null ? -this.m0 * d : a), s1 = d => (b == null ? L + this.m1 * d : b); if (s1(d0) - s0(d0) < 0.02) continue;
+      this.face([[s0(d0), d0, y0], [s1(d0), d0, y0], [s1(d1), d1, y1], [s0(d1), d1, y1]], [0, (y1 - y0) / l, -(d1 - d0) / l], k, d1 > d0 ? 0.86 : 1);
+    }
+    for (const g of gaps) for (const [s, q] of [[g[0], 1], [g[1], -1]]) { const P = prof.map(([d, y]) => [s, d, y]); for (let i = 1; i + 1 < P.length; i++) this.face([P[0], P[i], P[i + 1]], [q, 0, 0], k, 0.9); }
+  }
+  // a ring round an arch: w wide, proud of the plane d
+  arc(h, w, d, out, k) {
+    const n = steps(h) + 2, H = h.y1 - h.ys, at = t => { const a = Math.PI * t; return h.sh === 'pointed' ? null : [-Math.cos(a), Math.sin(a)]; };
+    for (let i = 0; i < n; i++) {
+      const p = at(i / n), q = at((i + 1) / n); if (!p) return;
+      const I = r => [h.s + r[0] * h.hw, h.ys + r[1] * H], O = r => [h.s + r[0] * (h.hw + w), h.ys + r[1] * (H + w)], a = I(p), b = I(q), c = O(q), e = O(p), D = d + out;
+      this.face([[a[0], D, a[1]], [b[0], D, b[1]], [c[0], D, c[1]], [e[0], D, e[1]]], [0, 1, 0], k);
+      this.face([[e[0], d, e[1]], [c[0], d, c[1]], [c[0], D, c[1]], [e[0], D, e[1]]], [(p[0] + q[0]) / 2, 0, (p[1] + q[1]) / 2], k, 0.95);
+      this.face([[a[0], d, a[1]], [b[0], d, b[1]], [b[0], D, b[1]], [a[0], D, a[1]]], [-(p[0] + q[0]) / 2, 0, -(p[1] + q[1]) / 2], k, 0.7);
+    }
+  }
+  // what closes an opening, on the plane d
+  shut(h, d, what, c, o = {}) {
+    const { e, G } = this, hh = (h.y1 - h.y0) / 2, m = (h.y0 + h.y1) / 2, arch = h.sh === 'rect' ? 0 : 1 + Math.round(30 * Math.max(0, Math.min(1, (h.ys - h.y0) / (h.y1 - h.y0))));
+    const z = Math.floor(rnd(o.id | 0, Math.round(h.s * 7 + h.y0 * 31) & 1023) * 31.99) + 32 * Math.round(7 * (o.lit || 0)), v = [];
+    for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) v.push(G.vert(e.x1 + e.tx * (h.s + i * h.hw) + e.nx * d, m + j * hh, e.z1 + e.tz * (h.s + i * h.hw) + e.nz * d, e.nx, 0, e.nz, c, -i * h.hw, j * hh, (o.n || 1) + (o.open ? 8 : 0) + 16 * what, arch, z));
+    G.tri(v[0], v[2], v[1]); G.tri(v[0], v[3], v[2]);
+  }
+}
+
+const palette = [];
+function patchOf(T) {   // the colour under the render: its place in the uniform of the material
+  const key = T.patch || '#a39a8c'; let i = palette.indexOf(key); if (i < 0) { i = palette.push(key) - 1; const c = hb(key).map(v => Math.pow(v / 255, 2.2)); if (i < PATCH.length) PATCH[i].set(...c); }
+  return Math.min(i, PATCH.length - 1) + (T.under === 'brick' ? 128 : 0);
+}
+const ZINC = hb('#7f8486'), IRON = hb('#2c2b2a'), CONC = hb('#8d8a84'), DOOR = '#5a4a3c';
+
+function townWalls1({ T, ring, gb, plan, id }, B, G, roof) {
+  const E = townSides(T, ring), n = E.length, pal = patchOf(T), wear = T.wear ?? 0.2, base = { h: 0, p: 0.05, c: '#7c766d', k: 'plain', ...T.base }, win = { p: 2, c: '#d8d4c8', ...T.win }, lit = T.lit ?? 0.3;
+  const kindOf = k => (k === 'rust' ? KIND.scored : k === 'stone' ? KIND.stone : k === 'brick' ? KIND.brick : KIND.render);
+  let off = (id * 7.31) % 50;
+  for (let i = 0; i < n; i++) {
+    const e = E[i], p = E[(i + n - 1) % n], q = E[(i + 1) % n], side = e.side || {}; if (e.L < 0.05) continue;
+    const turn = (a, b) => { const cr = a.tx * b.tz - a.tz * b.tx, dt = a.tx * b.tx + a.tz * b.tz; return Math.max(-2, Math.min(2, cr / (1 + dt + 1e-6))); };
+    const W = new Wall(B, G, e, off, turn(p, e), turn(e, q), T.H), at = u => e.at ? e.at(u) : e.L - u; off += e.L;
+    const wall = W.look(hb(side.wall || T.wall), T.brick || side.brick ? KIND.brick : KIND.render, side.wear ?? wear, pal), trimC = c => W.look(hb(c || T.trimC || T.cornice.c), KIND.render, wear * 0.45, pal & 127);
+    const bs = { ...base, ...side.base }, baseL = W.look(hb(bs.c), kindOf(bs.k), wear * 0.8, pal);
+    let foot = 0; for (let k = 0; k <= Math.ceil(e.L / 5); k++) { const s = e.L * k / Math.ceil(e.L / 5); foot = Math.min(foot, terrainH(e.x1 + e.tx * s, e.z1 + e.tz * s) - gb); } foot -= 0.35;
+    // the openings: the doors of the plan where it has them, the others as described
+    const doors = plan ? plan.doors.filter(d => d.edge === i) : [], holes = [], niches = [];
+    for (const d of doors) holes.push({ k: 'door', plan: d, s: d.s, hw: d.w / 2, y0: d.lo ?? plan.yb, y1: plan.yb + d.ht, ys: plan.yb + d.ht, sh: 'rect' });
+    for (const o of e.open) {
+      const d = doors.find(d => Math.abs(d.s - o.s) < d.w / 2 + o.hw && o.y0 < plan.yb + d.ht && o.y1 > (d.lo ?? plan.yb));
+      if (d) { const H = holes.find(h => h.plan === d); if (o.k === 'door') { H.c = o.c; H.trim = o.trim; H.tc = o.tc; } continue; }
+      if (o.s - o.hw < 0.05 || o.s + o.hw > e.L - 0.05) continue;
+      if (o.ring) { const [w, y0, y1] = o.ring, hw = w / 2, N = { s: o.s, hw, y0, y1, ys: Math.max(y0, y1 - hw), sh: 'round', k: 'niche', in: [], tc: o.tc }; if (!niches.some(m => Math.abs(m.s - N.s) < 0.5 && Math.abs(m.y0 - N.y0) < 0.5)) niches.push(N); }
+      holes.push(o);
+    }
+    for (const h of holes) h.niche = niches.find(m => Math.abs(m.s - h.s) < m.hw && h.y0 >= m.y0 - 0.05 && (h.y0 + h.y1) / 2 < m.y1) || null;
+    const cuts = [...niches, ...holes.filter(h => !h.niche)];
+    // the base, the wall over it, the gable
+    const top = side.H || T.H, bh = Math.min(bs.h, top);
+    if (bh > 0.05) {
+      W.plane(-W.m0 * bs.p, e.L + W.m1 * bs.p, foot, bh, bs.p, cuts, baseL);
+      const g = cuts.filter(h => h.y0 < bh && h.y1 > bh).sort((a, b) => a.s - b.s).map(h => [h.s - h.hw, h.s + h.hw]); W.mould([[bs.p, bh], [0, bh + bs.p * 0.6]], baseL, g);
+    }
+    W.plane(0, e.L, bh > 0.05 ? bh : foot, top, 0, cuts, wall);
+    if (side.gable && roof) W.face([[0, 0, T.H], [e.L, 0, T.H], [e.L / 2, 0, T.H + (e.L / 2) * roof.tp + roof.ov * roof.tp]], [0, 1, 0], wall);
+    // the niches of the arches, then each opening on its plane
+    const NICHE = -0.13, rim = d => (d.y0 < bh ? bs.p : 0);
+    for (const m of niches) { W.plane(m.s - m.hw, m.s + m.hw, m.y0, m.y1, NICHE, holes.filter(h => h.niche === m), wall); W.reveal(m, 0, NICHE, wall); W.arc(m, 0.24, 0, 0.07, trimC(m.tc)); }
+    for (const h of holes) {
+      const d0 = h.niche ? NICHE : 0, frame = hb(h.c || win.c), o = { id, lit }, pl = h.y0 < bh && !h.niche;
+      const side1 = (k, d1) => { if (pl) { W.reveal(h, bs.p, d1, baseL, h.y0, Math.min(bh, h.y1)); if (h.y1 > bh) W.reveal(h, 0, d1, k, bh, h.y1, false); } else W.reveal(h, d0, d1, k); };
+      if (h.k === 'blind') { const D = d0 - (h.d || 0.1); side1(wall, D); W.plane(h.s - h.hw, h.s + h.hw, h.y0, h.y1, D, [], h.fill ? W.look(hb(h.fill), 0, wear, pal) : wall); }
+      else if (h.k === 'board') { side1(wall, d0 - 0.12); W.shut(h, d0 - 0.12, SHUT.boards, hb(h.c || '#7d6f5d'), o); }
+      else if (h.k === 'door') {
+        const deep = -TOWN_DEEP; side1(wall, deep); W.shut(h, deep, SHUT.door, hb(h.c || DOOR), { ...o, n: 2 * h.hw > 1.15 ? 2 : 1, open: !!h.plan });
+        if (!h.plan && h.y0 > 0.2) stairs(W, h, foot, bs.p);
+      } else {
+        const cellar = h.k === 'cellar', deep = d0 - (cellar ? 0.16 : h.niche ? TOWN_DEEP + NICHE : TOWN_DEEP), room = plan && plan.wins.some(w => w.edge === i && Math.abs((w.s0 + w.s1) / 2 - h.s) < 0.05 && Math.abs(w.y0 - h.y0) < 0.05);
+        side1(cellar ? baseL : wall, deep);
+        W.shut(h, deep, cellar ? SHUT.cellar : SHUT.window, frame, { ...o, n: cellar ? 1 : panesOf(T, h), open: !!room });
+        if (h.g || cellar) W.shut(h, (pl ? bs.p : d0) - 0.05, SHUT.bars, IRON, o);
+        if (room && h.sh !== 'rect') lining(W, h, wall);
+        if (!cellar && !h.niche && h.k === 'win' && !(h.trim || []).includes('frame')) W.box(h.s - h.hw - 0.05, h.s + h.hw + 0.05, 0, 0.06, h.y0 - 0.05, h.y0, W.look(ZINC, KIND.plain), 'ft');
+      }
+      for (const t of h.trim || T.trim || []) if (h.k !== 'blind' || h.trim) trim(W, h, t, pl ? bs.p : d0, trimC(h.tc));
+    }
+    // courses, piers, the cornice
+    for (const [y, hh, p, c] of [...(T.bands || []), ...(side.bands || [])]) { const g = [...cuts].filter(h => h.y0 < y + hh - 0.02 && h.y1 > y + 0.02).sort((a, b) => a.s - b.s).map(h => [h.s - h.hw, h.s + h.hw]); W.mould([[0, y], [p, y + 0.03], [p, y + hh - 0.04], [0, y + hh]], c ? W.look(hb(c), KIND.render, wear * 0.6, pal & 127) : trimC(), g); }
+    const C = T.cornice, y = top, h = C.h, pr = C.p, cl = W.look(hb(C.c), KIND.render, wear * 0.4, pal & 127);
+    if (h > 0 && !side.gable) W.mould([[0, y - h], [pr * 0.18, y - h + 0.03], [pr * 0.2, y - h * 0.62], [pr * 0.5, y - h * 0.42], [pr * 0.55, y - h * 0.3], [pr * 0.96, y - h * 0.22], [pr, y - 0.05], [pr, y], [pr + 0.1, y + 0.02]], cl);
+    if (side.pier) { const [hw, y0, y1, out] = side.pier; for (let k = 0; k + 1 < e.bays.length; k++) if (e.bays[k][1] === 'p' && e.bays[k + 1][1] === 'p') { const s = (e.bays[k][0] + e.bays[k + 1][0]) / 2, w = Math.min(hw, (e.bays[k + 1][0] - e.bays[k][0]) / 2) * 0.42; W.box(s - w, s + w, 0, out, y0, y1, wall, 'flr'); } }
+    for (const u of side.pipes || []) { const s = at(u), d = bs.p + 0.05, z = W.look(ZINC, KIND.plain); W.box(s - 0.055, s + 0.055, d, d + 0.11, 0.25, top - h - 0.1, z, 'flr'); W.box(s - 0.12, s + 0.12, d - 0.05, d + 0.2, top - h - 0.35, top - h - 0.02, z); W.face([[s - 0.055, d + 0.11, top - h], [s + 0.055, d + 0.11, top - h], [s + 0.055, pr + 0.08, top - 0.06], [s - 0.055, pr + 0.08, top - 0.06]], [0, 0.7, -0.7], z); }
+    for (const x of side.x || []) extra(W, x, at, { foot, wall, trimC, T, wear, pal, bs });
+  }
+}
+// steps up to a door that stays shut
+function stairs(W, h, foot, d) { const k = W.look(CONC, KIND.plain), n = Math.max(1, Math.round((h.y0 - 0.02) / 0.17)); for (let i = 0; i < n; i++) W.box(h.s - h.hw - 0.25, h.s + h.hw + 0.25, 0, d + 0.3 * (i + 1), foot, h.y0 - i * h.y0 / n, k, 'flrt'); }
+// behind the corners of an arched window one looks through from the room: they are closed on the inside
+function lining(W, h, k) { const n = steps(h); for (let i = 0; i < n; i++) { const a = h.s - h.hw + 2 * h.hw * i / n, b = h.s - h.hw + 2 * h.hw * (i + 1) / n; W.face([[a, -0.03, archY(h, a)], [b, -0.03, archY(h, b)], [b, -0.03, h.y1], [a, -0.03, h.y1]], [0, -1, 0], k); } }
+function trim(W, h, t, d, k) {
+  const { s, hw, y0, y1, ys } = h, top = h.sh === 'rect' ? y1 : ys;
+  if (t === 'frame' || t === 'arc') {
+    const w = 0.16, o = 0.05; for (const q of [-1, 1]) W.box(q < 0 ? s - hw - w : s + hw, q < 0 ? s - hw : s + hw + w, d, d + o, y0 - (t === 'frame' ? 0.02 : 0), top, k, 'flr');
+    if (h.sh === 'rect') W.box(s - hw - w, s + hw + w, d, d + o, y1, y1 + w, k); else W.arc(h, w, d, o, k);
+    if (t === 'frame') W.box(s - hw - w - 0.05, s + hw + w + 0.05, d, d + 0.1, y0 - 0.12, y0 - 0.02, k);
+  } else if (t === 'sill') W.box(s - hw - 0.14, s + hw + 0.14, d, d + 0.11, y0 - 0.14, y0 - 0.01, k);
+  else if (t === 'key') { const yk = y1 - 0.03; W.face([[s - 0.13, d + 0.09, yk], [s + 0.13, d + 0.09, yk], [s + 0.2, d + 0.09, yk + 0.42], [s - 0.2, d + 0.09, yk + 0.42]], [0, 1, 0], k); for (const q of [-1, 1]) W.face([[s + q * 0.13, d, yk], [s + q * 0.13, d + 0.09, yk], [s + q * 0.2, d + 0.09, yk + 0.42], [s + q * 0.2, d, yk + 0.42]], [q, 0, 0], k); W.face([[s - 0.13, d, yk], [s + 0.13, d, yk], [s + 0.13, d + 0.09, yk], [s - 0.13, d + 0.09, yk]], [0, 0, -1], k, 0.8); }
+  else if (t === 'hood') { W.box(s - hw - 0.12, s + hw + 0.12, d, d + 0.06, y1 + 0.02, y1 + 0.24, k, 'flrb'); W.box(s - hw - 0.24, s + hw + 0.24, d, d + 0.2, y1 + 0.24, y1 + 0.36, k); }
+  else if (t === 'ped') { W.box(s - hw - 0.24, s + hw + 0.24, d, d + 0.18, y1 + 0.2, y1 + 0.3, k); W.face([[s - hw - 0.2, d + 0.08, y1 + 0.3], [s + hw + 0.2, d + 0.08, y1 + 0.3], [s, d + 0.08, y1 + 0.3 + (hw + 0.2) * 0.42]], [0, 1, 0], k); for (const q of [-1, 1]) W.face([[s + q * (hw + 0.24), d, y1 + 0.3], [s + q * (hw + 0.24), d + 0.2, y1 + 0.3], [s, d + 0.2, y1 + 0.34 + (hw + 0.24) * 0.42], [s, d, y1 + 0.34 + (hw + 0.24) * 0.42]], [q * 0.39, 0, 0.92], k); }
+  else if (t === 'imp') for (const q of [-1, 1]) W.box(q < 0 ? s - hw - 0.34 : s + hw - 0.03, q < 0 ? s - hw + 0.03 : s + hw + 0.34, d, d + 0.09, ys - 0.2, ys, k);
+}
+function extra(W, x, at, { foot, wall, T, wear, pal, bs }) {
+  const [what, u, ...a] = x, s = at(u), plain = c => W.look(hb(c), KIND.plain);
+  if (what === 'canopy') { const [y, w, depth, c = '#6d6a66'] = a, k = plain(c); W.box(s - w / 2, s + w / 2, 0, depth, y, y + 0.13, k); for (const q of [-1, 1]) W.face([[s + q * (w / 2 - 0.1), 0, y - 0.55], [s + q * (w / 2 - 0.1), 0.05, y - 0.55], [s + q * (w / 2 - 0.1), depth * 0.8, y], [s + q * (w / 2 - 0.1), 0, y]], [q, 0, 0], k); }
+  else if (what === 'pil') { const [w, y0, y1, p, c] = a; W.box(s - w / 2, s + w / 2, 0, p, y0, y1, c ? W.look(hb(c), KIND.render, wear * 0.6, pal) : wall, 'flrt'); }
+  else if (what === 'block') { const [w, y0, y1, d0, d1, c, kind] = a; W.box(s - w / 2, s + w / 2, d0, d1, y0 <= 0 ? foot : y0, y1, W.look(hb(c || T.wall), KIND[kind] ?? KIND.render, wear * 0.7, pal)); }
+  else if (what === 'steps') {   // an outside stair along the wall up to a door of the first floor, on a wall of brick
+    const [w, len, to, y1 = 2.6] = a, k = W.look(hb('#8f5a49'), KIND.brick), c = plain('#8d8a84'), n = Math.round(y1 / 0.18), run = Math.min(len, n * 0.3), dir = to === 'left' ? 1 : -1, d0 = bs.p, d1 = d0 + w;   // left as seen from the street: s grows to the left
+    W.box(s - 1.1, s + 1.1, 0, d1, foot, y1 - 0.02, k, 'flr'); W.box(s - 1.15, s + 1.15, 0, d1 + 0.05, y1 - 0.12, y1, c);
+    for (let i = 0; i < n; i++) { const p = s + dir * (1.1 + run * i / n), q = s + dir * (1.1 + run * (i + 1) / n), y = y1 * (1 - (i + 1) / n); if (y > 0.05) W.box(Math.min(p, q), Math.max(p, q), 0, d1, foot, y, k, 'f'); W.box(Math.min(p, q), Math.max(p, q), 0, d1 + 0.04, y - 0.05, y + 0.02, c, 'flrt'); }
+  }
+}
+// chimneys and dormers, on the slopes of the roof
+function townTop({ T, ring, id }, B, roof) {
+  if (!roof) return;
+  const { o, R, W: at } = roof.wings, r = T.roof, info = (kind, wear = 0) => [kind * 32 + Math.round(wear * 31), 255, 0], E = townSides(T, ring);
+  const yAt = (x, z) => { let d = Infinity; for (const e of E) { const s = Math.max(0, Math.min(e.L, (x - e.x1) * e.tx + (z - e.z1) * e.tz)); d = Math.min(d, Math.hypot(x - e.x1 - e.tx * s, z - e.z1 - e.tz * s)); } return Math.min(roof.y, roof.e + d * roof.tp); };
+  const quad = (P, n, c, i, uv) => { const v = P.map((p, k) => B.vert(p[0], p[1], p[2], n[0], n[1], n[2], c, uv[k][0], uv[k][1], i[0], i[1], i[2])), [a, b, q] = P, X = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], Y = [q[0] - a[0], q[1] - a[1], q[2] - a[2]], up = (X[1] * Y[2] - X[2] * Y[1]) * n[0] + (X[2] * Y[0] - X[0] * Y[2]) * n[1] + (X[0] * Y[1] - X[1] * Y[0]) * n[2] >= 0;
+    for (let k = 1; k + 1 < v.length; k++) if (up) B.tri(v[0], v[k], v[k + 1]); else B.tri(v[0], v[k + 1], v[k]); };
+  const block = (x, z, a, b, y0, y1, c, i, top = true) => {
+    const P = (u, v, y) => [x + o.ux * u * a - o.uz * v * b, y, z + o.uz * u * a + o.ux * v * b];
+    for (const [u, v] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const q = u ? [P(u, -1, y0), P(u, 1, y0), P(u, 1, y1), P(u, -1, y1)] : [P(-1, v, y0), P(1, v, y0), P(1, v, y1), P(-1, v, y1)], w = u ? b : a; quad(q, [o.ux * u - o.uz * v, 0, o.uz * u + o.ux * v], c, i, [[-w, y0], [w, y0], [w, y1], [-w, y1]]); }
+    if (top) quad([P(-1, -1, y1), P(1, -1, y1), P(1, 1, y1), P(-1, 1, y1)], [0, 1, 0], c, i, [[-a, -b], [a, -b], [a, b], [-a, b]]);
+  };
+  const chim = (x, z, L, w, h, c) => { const y = yAt(x, z), brick = !c || c === 'brick', k = hb(brick ? '#a2604a' : c), i = info(brick ? KIND.brick : KIND.render, 0.35); block(x, z, L / 2, w / 2, y - 1.2, y + h, k, i, false); block(x, z, L / 2 + 0.07, w / 2 + 0.07, y + h - 0.28, y + h - 0.12, k, i); block(x, z, L / 2 + 0.03, w / 2 + 0.03, y + h - 0.12, y + h, k, i); block(x, z, L / 2 - 0.12, w / 2 - 0.12, y + h, y + h + 0.02, hb('#191715'), info(KIND.plain)); };
+  if (r.chim && r.chim.length) for (const c of r.chim) chim(...c);
+  else if (r.chim !== 0) R.forEach(([u0, u1, v0, v1], k) => {   // not measured: stacks beside the ridge, every fifteen metres or so
+    const along = u1 - u0 >= v1 - v0, len = along ? u1 - u0 : v1 - v0, wid = along ? v1 - v0 : u1 - u0, m = Math.floor((len - wid * 0.8) / 15); if (wid < 7) return;
+    for (let j = 0; j < m; j++) { const t = (j + 0.5) / m * (len - wid * 0.8) - (len - wid * 0.8) / 2 + (rnd(id, 310 + k * 9 + j) - 0.5) * 4, q = (rnd(id, 330 + k * 9 + j) < 0.5 ? -1 : 1) * 0.9, [x, z] = along ? at((u0 + u1) / 2 + t, (v0 + v1) / 2 + q) : at((u0 + u1) / 2 + q, (v0 + v1) / 2 + t); chim(x, z, 0.7 + 0.6 * rnd(id, 350 + k * 9 + j), 0.62, 1.5, rnd(id, 370 + k * 9 + j) < 0.35 ? '#b9b1a2' : 'brick'); }
+  });
+  for (const [x, z, kind, w = 1.7] of r.dorm || []) {
+    let e = null, bd = 9; for (const q of E) { const d = Math.abs((x - q.x1) * q.nx + (z - q.z1) * q.nz), s = (x - q.x1) * q.tx + (z - q.z1) * q.tz; if (s > 0 && s < q.L && d < bd) { bd = d; e = { q, s }; } } if (!e) continue;
+    const { q, s } = e, d0 = 1.1, y0 = roof.e + d0 * roof.tp, hw = w / 2, P = (a, d, y) => [q.x1 + q.tx * (s + a) - q.nx * d, y, q.z1 + q.tz * (s + a) - q.nz * d], c = hb(r.c || '#85847e'), rise = kind === 'round' ? hw : hw * 0.75, back = (rise + 0.4) / roof.tp, wood = hb('#4d4238'), M = 10;
+    const prof = Array.from({ length: kind === 'round' ? M + 1 : 3 }, (_, k) => { if (kind !== 'round') return [(k - 1) * hw, k === 1 ? rise : 0]; const a = Math.PI * k / M; return [-Math.cos(a) * hw, Math.sin(a) * rise]; });
+    quad([P(-hw, d0, y0 - 0.1), P(hw, d0, y0 - 0.1), P(hw, d0, y0 + 0.35), P(-hw, d0, y0 + 0.35)], [q.nx, 0, q.nz], wood, info(KIND.boards), [[0, 0], [w, 0], [w, 0.4], [0, 0.4]]);
+    for (let k = 0; k + 1 < prof.length; k++) { const [a, h0] = prof[k], [b, h1] = prof[k + 1], l = Math.hypot(b - a, h1 - h0), nn = [-(h1 - h0) / l, (b - a) / l];
+      quad([P(a, d0, y0 + 0.35), P(b, d0, y0 + 0.35), P(b, d0, y0 + 0.35 + h1), P(a, d0, y0 + 0.35 + h0)], [q.nx, 0, q.nz], wood, info(KIND.boards), [[a, 0], [b, 0], [b, h1], [a, h0]]);
+      const g = 1.1; quad([P(a * g, d0 - 0.15, y0 + 0.35 + h0 * g), P(b * g, d0 - 0.15, y0 + 0.35 + h1 * g), P(b * g, d0 + back, y0 + 0.35 + h1 * g), P(a * g, d0 + back, y0 + 0.35 + h0 * g)], [q.tx * nn[0], nn[1], q.tz * nn[0]], c, info(KIND.plain), [[a, 0], [b, 0], [b, back], [a, back]]); }
+    for (const e of [-1, 1]) quad([P(e * hw, d0, y0), P(e * hw, d0 + back, y0), P(e * hw, d0 + back, y0 + 0.36), P(e * hw, d0, y0 + 0.36)], [q.tx * e, 0, q.tz * e], wood, info(KIND.boards), [[0, 0], [back, 0], [back, 0.4], [0, 0.4]]);
+  }
+}
+
+// the walls of all described houses: two meshes for each square of the fortress
+const CELL = 240, STAT = { houses: 0, tris: 0 };
+async function townWalls() {
+  if (!HOUSES.length) return;
+  const cells = new Map(), M = [townWall(), townGlass()];
+  for (const h of HOUSES) {
+    await rest();
+    const k = Math.floor(h.ring[0] / CELL) + ':' + Math.floor(h.ring[1] / CELL); let c = cells.get(k); if (!c) cells.set(k, c = [new GB(true), new GB(true)]);
+    const memo = new Map(), was = STATE.GBC;   // heights over the level of the house; the same few points of the ground are asked for again and again
+    STATE.GBC = (x, y, z) => { const q = Math.round(x * 500) * 1e7 + Math.round(z * 500); let t = memo.get(q); if (t === undefined) memo.set(q, t = h.gb - terrainH(x, z)); return t; };
+    try { townWalls1(h, c[0], c[1], h.roof); townTop(h, c[0], h.roof); } finally { STATE.GBC = was; }
+    STAT.houses++;
+  }
+  for (const c of cells.values()) c.forEach((b, i) => { STAT.tris += b.ni / 3; const m = b.mesh(M[i]); if (!m) return; m.name = i ? 'town-glass' : 'town-wall'; m.castShadow = !i; m.receiveShadow = true; scene.add(m); });
+  HOUSES.length = 0;
+}
+
+export { STAT as TOWN_STAT, townHouse, townRoof, townWalls };

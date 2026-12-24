@@ -21,6 +21,7 @@ import { entranceLayout } from './entrances.mjs';
 import { serWings } from './wings.mjs';
 import { KIM_HOUSES } from './kimija.mjs';
 import { mieraOf } from './passage-holes.mjs';
+import { TOWN_DEEP, panesOf, townOf, townRecord, townSides } from '../fortress/town-houses.mjs';
 
 const SLAB = 0.22;                       // the slab between the storeys
 const DOOR = { w: 1.6, h: 2.1 };        // the front door; a doorway inside is DW wide
@@ -59,6 +60,8 @@ function buildingRecords(records) {
     result[2938] = records[2938].slice();
     result[2938][7] = [1962, -8486, 14, 322, 237, 226, -84, 89, -273, -257, -16, -375];
   }
+  // the houses inside the fortress as measured (src/fortress/town-houses.mjs): their storeys and their real height
+  for (let id = 0; id < result.length; id++) if (townOf(result[id])) result[id] = townRecord(result[id]);
   return result;
 }
 
@@ -243,23 +246,23 @@ function housePlans(B, dec, holesOf, rowOf = null, fp = footprints(B, dec), obst
   const { all, other } = fp, plans = new Map();
   for (let id = 0; id < B.length; id++) {
     const rec = B[id]; if (!rec || rec[0] > 6 || (rec[6] & 4) || rec[2] !== 0 || HSKIP.has(id) || !all[id]) continue;
-    const floors = Math.max(1, rec[5]);
+    const floors = Math.max(1, rec[5]), town = townOf(rec);   // town: a house inside the fortress, its walls described (src/fortress/town-houses.mjs)
     const rings = []; for (let k = 7; k < rec.length; k++) if (rec[k] && rec[k].length >= 6) rings.push(dec(rec[k]));
     if (rings.length !== 1 || holesOf(id, rings).length) continue;
     let outer = all[id].r.slice(); if (area2(outer) < 0) { const n = outer.length >> 1, o = []; for (let i = 0; i < n; i++) o.push(outer[2 * (n - 1 - i)], outer[2 * (n - 1 - i) + 1]); outer = o; }
     // a standard block (src/buildings/series.js serBuild: the same test): its plan from its series
-    if (mieraOf(outer)) continue;   // serBuild draws it its own way
+    if (!town && mieraOf(outer)) continue;   // serBuild draws it its own way
     // Keep an irregular outline that kimBuild cannot split in the ordinary
     // planner. Otherwise the renderer and the server both lose its entrances.
-    const K = kimOf(outer);
+    const K = town ? null : kimOf(outer);
     if (K) {
       const p = kimPlan(id, rec, outer, K);
       if (p) { plans.set(id, p); continue; }
       const o = obb(outer);
       if (o && (o.fill >= 0.8 || serWings(outer, o))) continue;
     }
-    let frame = floors >= 5 && floors <= 10 && rec[0] < 5 ? obb(outer) : null;
-    const layout = entranceLayout(id, frame);
+    let frame = !town && floors >= 5 && floors <= 10 && rec[0] < 5 ? obb(outer) : null;
+    const layout = town ? null : entranceLayout(id, frame);
     if (frame) {
       const so = frame, type = so.fill >= 0.93 && serType(floors, 2 * so.a, 2 * so.b);
       if (type) {
@@ -285,7 +288,7 @@ function housePlans(B, dec, holesOf, rowOf = null, fp = footprints(B, dec), obst
     // indus: a building of the industry (style 6) — a hall of one storey over 100 m² is a warehouse's (warehouses.mjs)
     const A = area2(outer), indus = rec[0] === 6; if (indus && floors === 1 && A >= 100) continue;
     const big = floors <= 2 && A > 450, block = floors > 2 || big, cage = block && floors > 1, h = rec[1] / 10, shopB = (rec[6] & 1) === 1;
-    if (h < 3 || h > (floors > 2 ? 34 : big ? (indus ? 16 : 13) : 9.5)) continue;
+    if (!town && (h < 3 || h > (floors > 2 ? 34 : big ? (indus ? 16 : 13) : 9.5))) continue;
     if (A < 36 || A > (block ? (indus ? 6000 : 3000) : 450)) continue;
     const inner = offsetRing(outer, -WALL_T); if (!insetOk(outer, inner)) continue;
     let ob = obb(inner); if (!ob || ob.b < 1.7 || ob.a < 2.2) continue;
@@ -296,12 +299,14 @@ function housePlans(B, dec, holesOf, rowOf = null, fp = footprints(B, dec), obst
     let row = rec[0]; if (DH && DH.row != null) row = DH.row;
     const arow = !DH && row === 5 ? (prnd(id, 15) < 0.3 ? 9 : 5) : !DH && row === 6 ? (prnd(id, 16) < (A > 1500 ? 0.7 : A > 400 ? 0.5 : 0.25) ? 10 : 6) : row;   // as buildings.js
     if (!WIN[arow]) continue;
-    const yb = Math.min(PLINTH_H[row], h * 0.22), fh = Math.max(1.5, (h - yb) / floors); if (fh < 2.5 || fh > (indus ? 7 : big ? 6 : 4.5)) continue;
-    if (cage && 2 * ob.b < runB(fh) + 2 * MIN_LANDING) continue;   // too shallow for a stair cage
+    const yb = town ? town.floors[0] : Math.min(PLINTH_H[row], h * 0.22), fh = town ? town.floors[1] : Math.max(1.5, (h - yb) / floors); if (!town && (fh < 2.5 || fh > (indus ? 7 : big ? 6 : 4.5))) continue;
+    if (cage && !(town && floors === 2) && 2 * ob.b < runB(fh) + 2 * MIN_LANDING) continue;   // too shallow for a stair cage
     const bay = BAY[row], sd = Math.floor(prnd(id, 9) * 255) / 255, shop = (rec[6] & 1) === 1;
     const n = outer.length >> 1, E = [];
     for (let i = 0; i < n; i++) { const j = (i + 1) % n, [nx, nz, L] = edgeN(outer, i); E.push({ i, x1: outer[2 * i], z1: outer[2 * i + 1], tx: -nz, tz: nx, nx, nz, L, cnt: Math.max(1, Math.round(L / bay)), blank: L < bay * 0.55, j }); }
-    const glass = (e, k, f) => { if (e.blank || e.L < 0.05) return null; const col = cellCol(arow, sd, k, f, shop), c = WIN[arow][col]; if (!c) return null; const cw = e.L / e.cnt;
+    if (town) for (const w of townSides(town, outer)) Object.assign(E[w.i], { open: w.open }, townBays(town, w));
+    const mid = (e, k) => e.bays ? e.bays[k].s : (k + 0.5) * e.L / e.cnt;   // the middle of a bay
+    const glass = (e, k, f) => { if (e.bays) return e.bays[k].door ? null : e.bays[k]; if (e.blank || e.L < 0.05) return null; const col = cellCol(arow, sd, k, f, shop), c = WIN[arow][col]; if (!c) return null; const cw = e.L / e.cnt;
       return { col, s0: (k + c[0] / S) * cw, s1: (k + c[2] / S) * cw, y0: yb + (f + 1 - c[3] / S) * fh, y1: yb + (f + 1 - c[1] / S) * fh }; };
     // the doors: in the middle of a bay of the ground floor, where the ground before it is free and the inside behind
     // it; a bay with no window wins, then the longer wall. A back door in a bigger house, on the far side
@@ -329,17 +334,17 @@ function housePlans(B, dec, holesOf, rowOf = null, fp = footprints(B, dec), obst
       // the uphill frontage, leaving a clear approach only at either end.
       if (id === 26961 && rec[7][0] === 21758 && rec[7][1] === -8632 &&
           !(e.i === 28 && k === 0 || e.i === 32 && k === e.cnt - 1)) return false;
-      const g = gateOf(e, k), cw = e.L / e.cnt, s = (k + 0.5) * cw, W = g ? g.w : Math.min(DOOR.w, 2 * Math.min(s, e.L - s) - 1.1);
+      const g = gateOf(e, k), s = mid(e, k), town = e.bays?.[k].door ? e.bays[k] : null, W = g ? g.w : Math.min(town ? town.w : DOOR.w, 2 * Math.min(s, e.L - s) - 1.1);
       if (W < 1.15) return false;
       const x = e.x1 + e.tx * s, z = e.z1 + e.tz * s;
       for (const [a, d] of [[0, 0.8], [0, 2.5], [-W / 2, 1.2], [W / 2, 1.2]]) { const px = x + e.tx * a + e.nx * d, pz = z + e.tz * a + e.nz * d; if (other(id, px, pz) || pip(px, pz, outer)) return false; }
       for (const a of [-W / 2 - 0.1, 0, W / 2 + 0.1]) if (!pip(x + e.tx * a - e.nx * (WALL_T + 0.7), z + e.tz * a - e.nz * (WALL_T + 0.7), inner)) return false;
       if (edgeDist(inner, x - e.nx * 1.1, z - e.nz * 1.1) < 0.55 || (!fallback && obstructed(x, z, e.nx, e.nz))) return false;
       if (doors.some(d => Math.hypot(d.x - x, d.z - z) < 3 + (d.w + W) / 2 - DOOR.w)) return false;
-      doors.push({ x, z, tx: e.tx, tz: e.tz, nx: e.nx, nz: e.nz, w: W, ht: g ? g.ht : ht, gate: !!g, edge: e.i, k, s }); return true;
+      doors.push({ x, z, tx: e.tx, tz: e.tz, nx: e.nx, nz: e.nz, w: W, ht: g ? g.ht : town ? town.ht : ht, gate: !!g, edge: e.i, k, s }); if (town && town.lo != null) doors[doors.length - 1].lo = town.lo; return true;
     };
     const cands = [];
-    for (const e of E) { if (e.L < (block && !layout ? 5 : 2.4)) continue; for (let k = 0; k < e.cnt; k++) cands.push({ e, k, sc: (glass(e, k, 0) ? 0 : 3) + (gateOf(e, k) ? 4 : 0) + e.L / 8 + prnd(id, 30 + e.i * 7 + k) }); }
+    for (const e of E) { if (e.L < (block && !layout ? 5 : 2.4)) continue; for (let k = 0; k < e.cnt; k++) cands.push({ e, k, sc: (glass(e, k, 0) ? 0 : town ? 40 : 3) + (gateOf(e, k) ? 4 : 0) + e.L / 8 + prnd(id, 30 + e.i * 7 + k) }); }
     cands.sort((p, q) => q.sc - p.sc);
     if (block) {   // a block: an entrance in a long wall every 26 m or so, a stair cage behind each, clear of the ends
       // and inside the building all across it (an L or a U: not where a wing is shallower); a low hall: a door every 15 m
@@ -407,7 +412,7 @@ function housePlans(B, dec, holesOf, rowOf = null, fp = footprints(B, dec), obst
       };
       if (cage) {   // prefer a full room beside the stairs over a sliver at the end of the house
         const roomy = ({ e, k }) => {
-          const s = (k + 0.5) * e.L / e.cnt;
+          const s = mid(e, k); if (e.bays?.[k].door) return true;
           return Math.abs(toUV(ob, e.x1 + e.tx * s, e.z1 + e.tz * s)[0]) + CAGE_W + 4 <= ob.a;
         };
         cands.sort((p, q) => +roomy(q) - +roomy(p));
@@ -470,6 +475,11 @@ function housePlans(B, dec, holesOf, rowOf = null, fp = footprints(B, dec), obst
       // the free part of the room, independent of the entrance.
       if (floors === 2 && !doors.length) pick({ standalone: true });
       if (!doors.length) pick({ fallback: true, compact: true });
+      if (town) for (const c of cands) {   // the rest of its doors: into the rooms, clear of the cages
+        if (!c.e.bays[c.k].door || doors.some(d => d.edge === c.e.i && d.k === c.k) || !tryDoor(c.e, c.k)) continue;
+        const d = doors[doors.length - 1], du = toUV(ob, d.x, d.z)[0]; d.cv = false;
+        if (doors.slice(0, -1).some(q => q.cv && Math.abs((q.cageU ?? toUV(ob, q.x, q.z)[0]) - du) < CAGE_W + d.w / 2 + 1.8)) doors.pop();
+      }
       if (cage && indus) for (const c of cands) {   // up to two gates, clear of the cages: no cage behind a gate
         if (doors.filter(d => d.cv === false).length >= 2) break; if (!gateOf(c.e, c.k) || !tryDoor(c.e, c.k)) continue;
         const d = doors[doors.length - 1], du = toUV(ob, d.x, d.z)[0];
@@ -477,19 +487,56 @@ function housePlans(B, dec, holesOf, rowOf = null, fp = footprints(B, dec), obst
       }
     } else if (!cands.some(c => tryDoor(c.e, c.k))) cands.some(c => tryDoor(c.e, c.k, true));
     if (!doors.length) continue;
-    if (!block && A > 110) { const d0 = doors[0]; for (const c of cands.filter(c => c.e.nx * d0.nx + c.e.nz * d0.nz < -0.5)) if (tryDoor(c.e, c.k)) break; }
+    if (!block && town) { for (const c of cands) if (c.e.bays[c.k].door && !doors.some(d => d.edge === c.e.i && d.k === c.k)) tryDoor(c.e, c.k); }
+    if (!block && A > 110 && doors.length < 2) { const d0 = doors[0]; for (const c of cands.filter(c => c.e.nx * d0.nx + c.e.nz * d0.nz < -0.5)) if (tryDoor(c.e, c.k)) break; }
     // the windows where the facade draws glass, none in a bay with a door
-    const wins = [];
-    for (const e of E) for (let f = 0; f < floors; f++) for (let k = 0; k < e.cnt; k++) {
+    const wins = town ? townWins(town, E, doors, yb, fh, floors) : [];
+    if (!town) for (const e of E) for (let f = 0; f < floors; f++) for (let k = 0; k < e.cnt; k++) {
       if (f === 0 && doors.some(d => d.edge === e.i && d.k === k)) continue;
       const g = glass(e, k, f); if (!g || g.s0 < 0.45 || g.s1 > e.L - 0.45 || g.y1 - g.y0 < 0.5 || g.s1 - g.s0 < 0.35 || g.y1 > h - 0.25) continue;
       wins.push({ edge: e.i, x1: e.x1, z1: e.z1, tx: e.tx, tz: e.tz, nx: e.nx, nz: e.nz, ...g, ck: k, cf: f });   // ck, cf: its cell of the facade (house-draw.js lights the room as the shader lights the pane)
     }
     const o = ob, { flights, holes, rails, parts, furn, rooms, cages, cor } = furnish(id, o, inner, doors, wins, floors, fh, block, (big && shopB) || (block && indus), indus, false, other);
     if (block && flights.some(f => { for (let i = 0; i < 8; i += 2) { const x = f.ring[i] + (f.cx - f.ring[i]) * 0.02, z = f.ring[i + 1] + (f.cz - f.ring[i + 1]) * 0.02; if (!pip(x, z, inner)) return true; } return false; })) continue;   // a flight out of a notch of the outline
-    plans.set(id, { id, house: true, block, big, indus, shop: big && shopB, layout, outer, inner, h, row, arow, yb, fh, floors, ceil: floors * fh - 0.2, slab: SLAB, doors, wins, flights, holes, rails, parts, furn, rooms, cages, cor, o });
+    const more = town ? { town: true, deep: TOWN_DEEP, pits: porchSteps(doors, flights, yb) } : null;
+    plans.set(id, { id, house: true, block, big, indus, shop: big && shopB, layout, outer, inner, h, row, arow, yb, fh, floors, ceil: floors * fh - 0.2, slab: SLAB, doors, wins, flights, holes, rails, parts, furn, rooms, cages, cor, o, ...more });
   }
   return plans;
+}
+
+// the steps inside each door that stands lower than the floor (lo), from its threshold up to the floor: a flight walked in
+// (entry), in a pit of the ground floor. Returns the pits
+function porchSteps(doors, flights, yb) {
+  const pits = [];
+  for (const d of doors) {
+    if (d.lo == null) continue;
+    const n = Math.max(1, Math.round((yb - d.lo) / 0.17)), D = n * 0.28, cx = d.x - d.nx * (WALL_T + D / 2), cz = d.z - d.nz * (WALL_T + D / 2);
+    const st = { cx, cz, ux: -d.nx, uz: -d.nz, ha: D / 2, hb: 0.72, y0: d.lo - yb, y1: 0, ring: rect(cx, cz, -d.nx, -d.nz, D / 2, 0.72), entry: true, steps: n };
+    flights.push(st); pits.push(st.ring);
+  }
+  return pits;
+}
+/* A described house (src/fortress/town-houses.mjs): the places on an edge where a door may be — its doors on the ground,
+   then the windows of the ground floor for a house whose own doors do not do — and its windows, open as those of any home */
+function townBays(T, w) {
+  const [yb, fh] = T.floors, bays = [];
+  for (const o of w.open) {
+    if (o.k === 'door' && o.y0 < yb + 0.8) {   // the threshold: at the floor, or lower with steps inside (no more than six)
+      const lo = Math.max(0.1, o.y0, yb - 1.02), low = yb - lo > 0.2;
+      bays.push({ s: o.s, w: Math.max(1.2, Math.min(2.4, 2 * o.hw)), door: true, ht: Math.min(fh - 0.35, Math.max(o.y1, (low ? lo : yb) + 2.05) - yb), lo: low ? lo : null });
+    } else if (o.k === 'win' && o.y0 >= yb + 0.2 && o.y1 < yb + fh) bays.push({ s: o.s, door: false });
+  }
+  return { bays, cnt: bays.length };
+}
+function townWins(T, E, doors, yb, fh, floors) {
+  const wins = [];
+  for (const e of E) for (const o of e.open || []) {
+    if (o.k !== 'win' || 2 * o.hw < 0.45 || o.s - o.hw < 0.45 || o.s + o.hw > e.L - 0.45) continue;
+    const f = Math.floor(((o.y0 + o.y1) / 2 - yb) / fh); if (f < 0 || f >= floors || o.y0 < yb + f * fh + 0.1 || o.y1 > yb + (f + 1) * fh - 0.1) continue;
+    if (doors.some(d => d.edge === e.i && Math.abs(d.s - o.s) < d.w / 2 + o.hw + 0.05 && o.y0 < yb + d.ht + 0.05)) continue;
+    wins.push({ edge: e.i, x1: e.x1, z1: e.z1, tx: e.tx, tz: e.tz, nx: e.nx, nz: e.nz, s0: o.s - o.hw, s1: o.s + o.hw, y0: o.y0, y1: o.y1, ck: Math.round(o.s), cf: f, panes: panesOf(T, o) });
+  }
+  return wins;
 }
 
 /* A standard block (src/buildings/series.js serWing draws it): the rectangle of its series, its entrances on the mapped
@@ -537,12 +584,7 @@ function seriesPlan(id, ring, so, type, fl, opt = {}) {
     for (let f = 0; f < fl; f++) SP.end.forEach(([fr], j) => { const t = -1 + 2 * fr; win(e, at(t - w / (2 * b)), at(t + w / (2 * b)), yb + f * fh + 0.85, yb + f * fh + 2.3, 0, f, (j + 1) % 16); }); }
   const o = { cx: so.cx, cz: so.cz, ux, uz, a: a - WALL_T, b: b - WALL_T, fill: 1 };
   const { flights, holes, rails, parts, furn, rooms, cages, cor } = furnish(id, o, inner, doors, wins, fl, fh, true, false, false, true);
-  // the steps inside each door from the porch up to the floor: a flight walked in (entry), in a pit of the ground floor
-  for (const d of doors) {
-    const n = Math.max(1, Math.round((yb - hp) / 0.17)), D = n * 0.28, cx = d.x - d.nx * (WALL_T + D / 2), cz = d.z - d.nz * (WALL_T + D / 2);
-    const st = { cx, cz, ux: -d.nx, uz: -d.nz, ha: D / 2, hb: 0.72, y0: hp - yb, y1: 0, ring: rect(cx, cz, -d.nx, -d.nz, D / 2, 0.72), entry: true, steps: n };
-    flights.push(st); pits.push(st.ring);
-  }
+  pits.push(...porchSteps(doors, flights, yb));
   return { id, house: true, block: true, ser: type, ent, layout, ring, outer, inner, h: H, yb, fh, floors: fl, ceil: fl * fh - 0.2, slab: SLAB, doors, wins, flights, holes, rails, parts, furn, rooms, cages, cor, pits, o };
 }
 
