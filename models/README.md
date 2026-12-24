@@ -197,18 +197,21 @@ This work is based on "Soviet Weapons Ammo Crate Box Animated Low Poly" by lil_b
 
 Загружаются один раз в [src/game/props.js](../src/game/props.js) и клонируются на каждый предмет на карте ([src/game/inventory.js](../src/game/inventory.js)) и на летящую гранату ([src/game/nades.js](../src/game/nades.js)); пока модель едет, рисуется прежний фолбэк из боксов. Проверка без экрана — [tools/shot-items.mjs](../tools/shot-items.mjs).
 
-## Прицелы (`item_sight.glb`, `item_optic.glb`)
+## Прицелы (`item_sight.glb`, `item_mro.glb`, `item_optic.glb`)
 
-Оба — **CC-BY-4.0** со Sketchfab, атрибуция обязательна:
+Все три — **CC-BY-4.0** со Sketchfab, атрибуция обязательна:
 
 | Файл | Что | Откуда |
 |---|---|---|
-| `item_sight.glb` | голографический прицел EoTech EXPS3-0: кожух над прозрачным окном, красная сетка (кольцо с точкой) как emissive-декаль, маркировка EOTECH | [EoTech EXPS3-0 Holographic Weapon Sight Lowpoly](https://sketchfab.com/3d-models/eotech-exps3-0-holographic-weapon-sight-lowpoly-45e4fcdfb1b34756ab9e866564a12f66), автор [valterjherson1](https://sketchfab.com/valterjherson1) |
+| `item_sight.glb` | открытый коллиматор Holosun 510C: тонкая рамка над низким корпусом, солнечная панель, маркировка HOLOSUN | [Collimator Sight Holosun 3D Model](https://sketchfab.com/3d-models/collimator-sight-holosun-3d-model-e287e52d07a843799fa57a541630a487), автор [seahamster_art](https://sketchfab.com/seahamster_art) |
+| `item_mro.glb` | коллиматор-трубка Trijicon MRO на высоком кронштейне, барабанчик сверху | [Trijicon MRO Compatible Reflex Sight](https://sketchfab.com/3d-models/trijicon-mro-compatible-reflex-sight-fd0494a607074e89b2676ad87d12ea8c), автор [aleksfotoart](https://sketchfab.com/aleksfotoart) |
 | `item_optic.glb` | оптический прицел 8x Night-Force: длинная труба, нумерованные барабанчики поправок, кольца крепления, просветлённая линза объектива | [Night-Force Scope](https://sketchfab.com/3d-models/night-force-scope-8348839d996f4cf9a7443f92b92d10c8), автор [Steven Janes](https://sketchfab.com/Ebethrone) |
 
-This work is based on "EoTech EXPS3-0 Holographic Weapon Sight Lowpoly" by valterjherson1 and "Night-Force Scope" by Steven Janes (Sketchfab), licensed under [CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/).
+This work is based on "Collimator Sight Holosun 3D Model" by seahamster_art, "Trijicon MRO Compatible Reflex Sight" by aleksfotoart and "Night-Force Scope" by Steven Janes (Sketchfab), licensed under [CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/).
 
-Собираются [tools/sights.mjs](../tools/sights.mjs) тем же конвейером, что и предметы: вершины запекаются в мировые координаты с поворотом на игровую конвенцию (смотрит вдоль +z, верх +y, низ крепления в y=0, центр по x/z), сливаются по материалу (alphaMode линзы сохраняется), нормируются в метры (коллиматор 0.16 м в длину, оптика 0.36 м); текстуры WebP 1024 px, геометрия `EXT_meshopt_compression`. Конвейер также сохраняет emissive сетки (`KHR_materials_emissive_strength`, яркость ограничена 2 — иначе ACES уводит красный в белый), запекает альфу декали сетки из яркости её текстуры (в исходнике альфа-канала нет, а factor 0.05 топил бы сетку) и заменяет `KHR_materials_transmission` стекла на BLEND с альфой 0.12. Итог: коллиматор 0.48 МБ / 8.5 тыс. треугольников, оптика 0.29 МБ / 7.4 тыс. Один и тот же файл служит и предметом на карте, и установленным на оружие прицелом (реальный размер); центр окна коллиматора для ADS измерен в [src/game/viewmodel.js](../src/game/viewmodel.js) (`T.set(0.002, 0.089, 0.023)`).
+Собираются [tools/sights.mjs](../tools/sights.mjs) (`ONLY=sight,mro` — только названные) тем же конвейером, что и предметы: вершины запекаются в мировые координаты с поворотом на игровую конвенцию (смотрит вдоль +z, верх +y, низ крепления в y=0, центр по x/z), сливаются по материалу; текстуры WebP 1024 px, геометрия `EXT_meshopt_compression`. Размер настоящий: 510C 8,3 × 5,8 × 4,4 см, MRO 6,6 × 8,1 × 4,4 см (длина, высота, ширина), оптика 36 см; лежащий на карте коллиматор рисуется вдвое крупнее, как гранаты (`fillBody` в [src/game/inventory.js](../src/game/inventory.js)). До 24.12.2026 на месте коллиматора стоял EOTech EXPS3 длиной 16 см, в 1,6 раза больше настоящего и батарейным отсеком к лицу.
+
+У обоих коллиматоров стекло в исходнике непрозрачное, частью общей текстуры: узел `szybka` у 510C и плоские грани в плоскостях линз у MRO конвейер выносит в отдельный материал `lens` (BLEND, альфа 0.14), иначе сквозь прицел не видно. У MRO убрана планка Пикатинни и вдвое сокращены треугольники. Итог: 510C 0,18 МБ / 1,0 тыс. треугольников, MRO 0,30 МБ / 6,1 тыс., оптика 0,29 МБ / 7,4 тыс. Красную точку рисует страница (`#mpDot`). Середина окна каждого коллиматора и расстояние от глаза до него в прицеливании — `DOT_VIEW` в [src/game/viewmodel.js](../src/game/viewmodel.js).
 
 ## Груз (`cargo.glb`)
 

@@ -1,8 +1,8 @@
 import { $ } from '../core/env.js';
 import { serverHttp, serverReady } from './server.js';
 import { account, playerKey } from './identity.js';
-import { CARS, ECON, INV, LOADOUT, WEAPONS as WSRV, cleanKit, isCarKey, kitCounts } from '../../server/combat.mjs';
-import { ABOUT, KEY_ORDER, SHORT, itemName, setPic } from './inventory.js';
+import { CARS, ECON, INV, LOADOUT, SIGHT_KEYS, WEAPONS as WSRV, cleanKit, isCarKey, isSightKey, kitCounts } from '../../server/combat.mjs';
+import { ABOUT, KEY_ORDER, SHORT, itemName, setPic, sightName } from './inventory.js';
 import { onPic } from './inv-icons.js';
 import { hideGarage, pauseGarage, showCar, setRotation, turnGarage, zoomGarage } from './garage-view.js';
 import { CAR_SPEC } from '../../server/vehicles.mjs';
@@ -39,11 +39,11 @@ const ERR = {
 };
 const GROUPS = [
   { id: 'guns', title: 'Оружие', keys: WSRV.map((w, i) => 'g' + i) },
-  { id: 'sights', title: 'Прицелы', keys: ['sight', 'optic'] },
+  { id: 'sights', title: 'Прицелы', keys: SIGHT_KEYS },
   { id: 'supplies', title: 'Расходники', keys: ['med', 'nade', 'smoke', 'napalm'] },
   { id: 'ammo', title: 'Патроны', keys: WSRV.map((w, i) => 'a' + i) },
 ];
-const isGunK = k => /^g\d$/.test(k), isSightK = k => k === 'sight' || k === 'optic';
+const isGunK = k => /^g\d$/.test(k), isSightK = isSightKey;
 const price = k => ECON.price[k] || 0, sellPrice = k => Math.floor(price(k) * ECON.sell);
 const fmt = n => Math.round(n).toLocaleString('ru-RU');
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -144,7 +144,7 @@ function kitAct(act, el) {
     if (kit.guns[s] == null) { say('Сначала поставьте ствол в слот.', ''); return; }
     if (kit.attach[s]) kit.attach[s] = null;
     else {
-      const k = ['sight', 'optic'].find(x => avail(x) > 0);
+      const k = SIGHT_KEYS.find(x => avail(x) > 0);
       if (!k) { say('На складе нет свободного прицела. Купить можно в магазине.', 'warn'); return; }
       kit.attach[s] = k;
     }
@@ -180,7 +180,7 @@ const absent = '<em class="sk-no">Нет</em>';
 function gunSlot(s, missing) {
   const w = V.kit.guns[s], a = V.kit.attach[s], k = 'g' + w, empty = w == null;
   const title = empty ? 'Выбрать оружие' : 'Убрать ' + nameOf(k) + ' из комплекта';
-  const sight = a ? 'Снять ' + SHORT[a].toLowerCase() : 'Поставить прицел';
+  const sight = a ? 'Снять ' + sightName(a) : 'Поставить прицел';
   return `<div class="sk-gun${empty ? ' empty' : missing.guns[s] ? ' short' : ''}">
     <button type="button" class="sk-gun-main" data-act="slot" data-s="${s}" aria-label="${esc(title)}" title="${esc(title)}">
       <span class="sk-number">0${s + 1}</span>

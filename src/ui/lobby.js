@@ -453,7 +453,7 @@ async function warmLobby() {
   // The account's kit arrives on opening the lobby. Its extra materials must be ready for the stage
   // (with tone mapping) even though they have already been drawn by the city's separate WebGL context.
   const extras = new THREE.Group();
-  for (const k of ['sight', 'optic']) { const o = prop(k); if (o) extras.add(o); }
+  for (const k of ['sight', 'mro', 'optic']) { const o = prop(k); if (o) extras.add(o); }
   const depthTarget = new THREE.WebGLRenderTarget(1, 1);
   renderer.setRenderTarget(depthTarget);
   try { compileShadows(renderer, scene, camera); }

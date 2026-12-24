@@ -49,7 +49,7 @@ import { transitHit } from '../transit/transit.js';   // the timetable's trams, 
 import { setWhere } from './social.js';
 import { glassBlast, glassUnder, onGlass } from './glass.js';
 import { fxSamples, tracerShot, bindTracer, hitTracer, tickFx, clearFx, dmgFloat, ejectShell, onShellBounce, onFencePass, fenceSight, fenceStop, muzzleSmoke } from './impacts.js';
-import { WEAPONS as WSRV, AMMO_BOX, AMMO_NAME, GL, NAPALM, SMOKE, W_BUS, W_CAR, W_DRONE, W_TRAIN, W_TRAM, ammoKey, bulletAt, bulletDrop } from '../../server/combat.mjs';   // the server's own ballistics: the muzzle velocities, the drag and the bullet's fall
+import { WEAPONS as WSRV, AMMO_BOX, AMMO_NAME, GL, NAPALM, SMOKE, W_BUS, W_CAR, W_DRONE, W_TRAIN, W_TRAM, ammoKey, bulletAt, bulletDrop, isDot } from '../../server/combat.mjs';   // the server's own ballistics: the muzzle velocities, the drag and the bullet's fall
 import { rideSpread } from '../../server/vehicles.mjs';
 import { makePhysics } from '../../server/physics.mjs';   // the server's own shot scan: the page predicts the punched walls by the same code
 import { groundH } from '../fortress/ground-height.js';
@@ -194,8 +194,8 @@ function spreadNow() {
   const v = Math.hypot(P.vx, P.vz);   // the real speed: the brake slide still counts as moving (the inertia, player.js MOVE)
   const moving = ride == null && (MOVE().some(k => keys.has(k)) || v > 0.5), run = keys.has(SET.keys.run) || keys.has('ShiftRight') || v > 7;
   const hip = () => W().cone
-    ? W().cone * (P.crouch ? 0.8 : 1) * (at === 'sight' && aimed ? 0.75 : 1) + (moving ? 0.01 : 0) + (P.up > 0.02 ? 0.03 : 0)   // the shotgun's pellets spread in a wide cone
-    : ((W().base ?? 0.002) + (moving ? (run ? 0.022 : 0.008) : 0) + MP.burst) * (P.crouch ? 0.5 : 1) * (at === 'sight' && aimed ? 0.35 : 1) + (P.up > 0.02 ? 0.03 : 0);   // crouching steadies the aim, a jump spoils it; the red dot tightens it more
+    ? W().cone * (P.crouch ? 0.8 : 1) * (isDot(at) && aimed ? 0.75 : 1) + (moving ? 0.01 : 0) + (P.up > 0.02 ? 0.03 : 0)   // the shotgun's pellets spread in a wide cone
+    : ((W().base ?? 0.002) + (moving ? (run ? 0.022 : 0.008) : 0) + MP.burst) * (P.crouch ? 0.5 : 1) * (isDot(at) && aimed ? 0.35 : 1) + (P.up > 0.02 ? 0.03 : 0);   // crouching steadies the aim, a jump spoils it; the red dot tightens it more
   if (at === 'optic' || (W().scope && !at)) {   // the long zoom (mounted optic or the sniper's own): steady only when scoped and still
     if (aimed) return 0.0004 + sway + (moving ? 0.03 : 0) + (P.up > 0.02 ? 0.04 : 0);
     if (W().scope && !at) return 0.04 + sway + (moving ? 0.03 : 0) + (P.up > 0.02 ? 0.04 : 0);
@@ -242,7 +242,7 @@ function loadModels(onPart) {
     if (k) upgradeAK(); if (a) upgradeViewmodels();
     samples = new THREE.Group(); samples.visible = false;
     for (const key of ALL_CHARS) if (hasChar(key)) { const av = makeAvatar(key, { fight: true, every: true }); if (av) samples.add(av.root); }   // the bots' figures too: their shaders and textures warm with the rest
-    for (const o of [...fxSamples(), ...nadeSamples(), vm && vm.handSamples(), prop('ammo'), prop('med'), prop('sight'), prop('optic'), cargoSample(), dronesSample()]) if (o) samples.add(o);
+    for (const o of [...fxSamples(), ...nadeSamples(), vm && vm.handSamples(), prop('ammo'), prop('med'), prop('sight'), prop('mro'), prop('optic'), cargoSample(), dronesSample()]) if (o) samples.add(o);
     loadFar().then(() => { const av = samples && makeAvatar('bw', { fight: true }); if (av) { av.setFar(1); samples.add(av.root); } });   // worked out beside the page; the load does not wait for them
   }).catch(e => console.error(e)).finally(() => { modelsDone = true; });
   return modelsP;
@@ -1296,7 +1296,7 @@ function onMsg(m) {
     case 'siegeYou': siegeYou(m); feed(m.side ? 'Вы записаны в ' + (m.side === 'a' ? 'штурмующие' : 'гарнизон') : 'Заявка на штурм снята', 'sys'); tone(m.side ? 660 : 440, m.side ? 880 : 330, 0.12, 0.2, 'triangle'); break;
     case 'siegeDeny': feed(m.reason === 'balance' ? 'Баланс сторон: эта сторона уже полнее — выберите другую' : 'Регистрация на штурм закрыта', 'sys'); break;
     case 'siegeOut': siegeOut(); feed('Вы выбыли из штурма — возвращение в город', 'dead'); break;
-    case 'siegeWin': { siegeWin(m); banner((m.name || 'Победитель') + ' — ПОБЕДА В ШТУРМЕ', 'siege'); const ln = { optic: 'оптика 8×', sight: 'коллиматор' }; feed('🎁 Редкий лут выжившим: ' + ((m.loot || []).map(k => ln[k] || k).join(', ') || 'полный боезапас') + ', +' + (m.prizeKills || 0) + ' очков', 'sys'); tone(523, 523, 0.25, 0.25, 'triangle'); tone(659, 659, 0.25, 0.25, 'triangle', 0.12); tone(784, 784, 0.4, 0.25, 'triangle', 0.24); tone(1047, 1047, 0.5, 0.2, 'triangle', 0.36); break; }
+    case 'siegeWin': { siegeWin(m); banner((m.name || 'Победитель') + ' — ПОБЕДА В ШТУРМЕ', 'siege'); const ln = { optic: 'оптика 8×', sight: 'коллиматор 510C', mro: 'коллиматор MRO' }; feed('🎁 Редкий лут выжившим: ' + ((m.loot || []).map(k => ln[k] || k).join(', ') || 'полный боезапас') + ', +' + (m.prizeKills || 0) + ' очков', 'sys'); tone(523, 523, 0.25, 0.25, 'triangle'); tone(659, 659, 0.25, 0.25, 'triangle', 0.12); tone(784, 784, 0.4, 0.25, 'triangle', 0.24); tone(1047, 1047, 0.5, 0.2, 'triangle', 0.36); break; }
     case 'siegeEnd': clearSiege(); break;
     case 'drones': { const r = setDrones(m);   // the «Горячие небеса» raid: the siren and the countdown, then the drones
       if (r.changed && m.phase === 'warn') banner('ГОРЯЧИЕ НЕБЕСА', 'drones');
@@ -1493,7 +1493,7 @@ window.addEventListener('keydown', e => {
   else if (e.code === SET.keys.smoke) { closeInv(); nadePrep('smoke'); }
   else if (e.code === SET.keys.napalm) { closeInv(); nadePrep('napalm'); }
   else if (e.code === SET.keys.reload) { closeInv(); nadeCancel(); reload(performance.now()); }
-  else if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') { const t = performance.now(); if (MP.scope && MP.attach[MP.weapon] === 'sight' && !MP.dead && !MP.reloadAt && MP.zoom > 0.6 && !MP.dotBoostAt && t >= MP.dotBoostCd) { MP.dotBoostAt = t; tone(680, 920, 0.06, 0.14, 'sine'); } }   // the red dot's brief extra zoom on Shift, only while aiming through it (a press starts one peek; holding does not extend it)
+  else if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') { const t = performance.now(); if (MP.scope && isDot(MP.attach[MP.weapon]) && !MP.dead && !MP.reloadAt && MP.zoom > 0.6 && !MP.dotBoostAt && t >= MP.dotBoostCd) { MP.dotBoostAt = t; tone(680, 920, 0.06, 0.14, 'sine'); } }   // the red dot's brief extra zoom on Shift, only while aiming through it (a press starts one peek; holding does not extend it)
   else if (e.code === SET.keys.w1) switchWeapon(0); else if (e.code === SET.keys.w2) switchWeapon(1); else if (e.code === SET.keys.w3) switchWeapon(2); else if (e.code === SET.keys.w4) switchWeapon(3); else if (e.code === SET.keys.w5) switchWeapon(4); else if (e.code === SET.keys.w6) switchWeapon(5); else if (e.code === SET.keys.w7) switchWeapon(6); else if (e.code === SET.keys.w8) switchWeapon(7); else if (e.code === SET.keys.w9) switchWeapon(8);
   else if (e.code === SET.keys.board) { e.preventDefault(); el('mpBoard').hidden = false; drawBoard(); }
   else if ((e.code === 'Enter' || (e.code === 'Space' && MP.specMode !== 2)) && MP.dead) { e.preventDefault(); respawn(); }   // in the free camera Space is up, Enter respawns
@@ -1643,25 +1643,25 @@ function mpTick(dt) {
   const nv = nadeView(now);   // the arms with the grenade, or null
   // the scope: the picture closes in and the gun goes out of sight. The mounted 8× optic zooms by its magnification
   // (the wheel changes it, 4×–8×); the red dot holds ~1.5× and Shift gives it a brief extra peek (~3×) that fades back.
-  { const at = MP.attach[MP.weapon], mode = at || (W().scope ? 'optic' : null);   // the mounted sight, or the sniper's own scope
+  { const at = MP.attach[MP.weapon], mode = at || (W().scope ? 'optic' : null), red = isDot(mode);   // the mounted sight, or the sniper's own scope
     const want = MP.scope && mode && !MP.dead && !MP.reloadAt ? 1 : 0;
-    MP.zoom += (want - MP.zoom) * Math.min(1, dt * (mode === 'sight' ? 18 : 14)); if (Math.abs(MP.zoom - want) < 0.01) MP.zoom = want;   // the red dot comes up quicker than the long scope
-    const dotAim = mode === 'sight' && want === 1;
+    MP.zoom += (want - MP.zoom) * Math.min(1, dt * (red ? 18 : 14)); if (Math.abs(MP.zoom - want) < 0.01) MP.zoom = want;   // the red dot comes up quicker than the long scope
+    const dotAim = red && want === 1;
     if (!dotAim) MP.dotBoostAt = 0;
     if (MP.dotBoostAt && now - MP.dotBoostAt >= DOT_BOOST_MS) { MP.dotBoostAt = 0; MP.dotBoostCd = now + DOT_BOOST_CD; }   // the peek ends on its own, then a cooldown before the next press
     const boostWant = dotAim && MP.dotBoostAt ? 1 : 0;
     MP.dotBoost += (boostWant - MP.dotBoost) * Math.min(1, dt * (boostWant ? 16 : 10)); if (Math.abs(MP.dotBoost - boostWant) < 0.01) MP.dotBoost = boostWant;
     const fovDot = 50 - (50 - DOT_BOOST_FOV) * MP.dotBoost;   // the red dot ~1.5×, up to ~3× for the Shift peek
     const fovOptic = 2 * Math.atan(Math.tan(SET.fov * Math.PI / 360) / MP.opticMag) * 180 / Math.PI;   // true optical magnification of the mounted 8×
-    const fovT = mode === 'sight' ? fovDot : at === 'optic' ? fovOptic : 20;   // red dot, the wheel-adjustable 8×, the sniper's own ~3.5×
+    const fovT = red ? fovDot : at === 'optic' ? fovOptic : 20;   // red dot, the wheel-adjustable 8×, the sniper's own ~3.5×
     const fov = SET.fov - (SET.fov - fovT) * MP.zoom; if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = fov; camera.updateProjectionMatrix(); }
     STATE.aimK = 1 + (SET.adsSens - 1) * MP.zoom;   // the mouse while aiming (input.js look), on top of the slowing by the zoom
-    const scoped = MP.zoom > 0.6, dot = scoped && mode === 'sight';
+    const scoped = MP.zoom > 0.6, dot = scoped && red;
     if (el('mpDot').hidden === dot) el('mpDot').hidden = !dot;   // the red dot of the collimator; the crosshair hides itself in crossTick
     if (el('mpScope').hidden === (scoped && !dot)) el('mpScope').hidden = !(scoped && !dot);
     if (scoped && !dot) { scopeBdc(fov); if (at === 'optic') { scopeMag.hidden = false; const lbl = MP.opticMag + '×'; if (scopeMag.textContent !== lbl) scopeMag.textContent = lbl; } else scopeMag.hidden = true; }
     if (dot) { dotHint.hidden = !!MP.dotBoostAt; dotHint.classList.toggle('cd', !MP.dotBoostAt && now < MP.dotBoostCd); }   // the hint dims while the peek recharges
-    gun.visible = !MP.dead && !nv && armed() && !P.swim && (mode === 'sight' || MP.zoom < 0.5); }   // the grenade in hand (and the throw) replaces the gun; the long zoom hides the arms, the red dot keeps them
+    gun.visible = !MP.dead && !nv && armed() && !P.swim && (red || MP.zoom < 0.5); }   // the grenade in hand (and the throw) replaces the gun; the long zoom hides the arms, the red dot keeps them
   if (P.swim && !swimSaid) { swimSaid = true; feed('Вы плывёте: оружие убрано, Shift — быстрее. На берег — где он пологий, на набережную — по ступеням', 'sys'); }   // once a game
   if (P.swim && (NAIM.on || MP.scope || MP.glAim)) { if (NAIM.on) nadeCancel(); MP.scope = false; MP.glAim = false; }   // into the water: the grenade put away, the sight down
   if (!armed() && (NAIM.on || MP.scope || MP.glAim)) { if (NAIM.on) nadeCancel(); MP.scope = false; MP.glAim = false; }   // a passenger looks at the car from outside: no sight, no grenade there
@@ -1721,7 +1721,7 @@ function mpTick(dt) {
   if (MP.reloadAt) gun.rotation.x = -0.5 * Math.sin(Math.min(1, (now - MP.reloadAt) / WEAPONS[MP.reloadW].reloadMs) * Math.PI);
   if (vm) {   // the arms with the weapon in hand: your speed over the ground chooses the clip of the steps; the reload follows its progress
     vmSpeed += (Math.hypot(P.x - vmX, P.z - vmZ) / Math.max(dt, 1e-3) - vmSpeed) * Math.min(1, dt * 8); vmX = P.x; vmZ = P.z; if (vmSpeed > 40 || driving()) vmSpeed = 0;
-    vm.update(dt, { show: gun.visible && vm.has(MP.weapon), nade: nv, speed: vmSpeed, reload: MP.reloadAt && MP.reloadW === MP.weapon ? (now - MP.reloadAt) / WEAPONS[MP.weapon].reloadMs : -1, yaw: P.yaw, pitch: P.pitch, kick: MP.kick, climb: P.vault ? 1 : 0, ads: MP.attach[MP.weapon] === 'sight' ? MP.zoom : 0 });
+    vm.update(dt, { show: gun.visible && vm.has(MP.weapon), nade: nv, speed: vmSpeed, reload: MP.reloadAt && MP.reloadW === MP.weapon ? (now - MP.reloadAt) / WEAPONS[MP.weapon].reloadMs : -1, yaw: P.yaw, pitch: P.pitch, kick: MP.kick, climb: P.vault ? 1 : 0, ads: isDot(MP.attach[MP.weapon]) ? MP.zoom : 0 });
   }
   flashLit(dt);
   if (hitT && now - hitT > hitDur) { hitT = 0; el('mpHit').hidden = true; }

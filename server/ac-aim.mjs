@@ -1,4 +1,4 @@
-import { WEAPONS } from './combat.mjs';
+import { WEAPONS, isDot } from './combat.mjs';
 import { rideSpread } from './vehicles.mjs';
 
 const base = [0.002, 0.05, 0.04, 0.001, 0.012, 0.0018, 0.0022, 0.0015, 0.006];
@@ -54,7 +54,7 @@ export function fire(p, w, d, now, random = Math.random) {
   const ride = p.ride;   // a passenger: he sits still, neither crouched nor in the air, but the car shakes his aim
   const moving = !ride && a.speed > 0.5, crouch = !ride && p.eye < 1.35;
   const optic = a.ads && (p.attach[w] === 'optic' || (w === 2 && !p.attach[w]));
-  const sight = a.ads && p.attach[w] === 'sight';
+  const sight = a.ads && isDot(p.attach[w]);
   let cone = (base[w] + bloom + (moving ? a.speed > 7 ? 0.022 : 0.008 : 0)) * (crouch ? 0.5 : 1) * (sight ? 0.35 : 1);
   if (w === 1) cone = base[w] * (crouch ? 0.8 : 1) * (sight ? 0.75 : 1) + (moving ? 0.01 : 0);
   if (optic) cone = 0.0004 + (moving ? 0.03 : 0);
