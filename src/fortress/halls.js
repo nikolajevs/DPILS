@@ -26,7 +26,7 @@ import { Wall } from './town.js';
    The museum of technology is limewashed brick below and bare brick above over grey tiles, the Rothko centre white over
    oak, the smithy as its last tenant left it. Three halls in a row make a tile, built near the eye only (lazy-tiles.js). */
 const NEAR = 150, EARLY = 90, KEEP = 170, TILES = []; let MAT = null;
-const BLACK = K('#1d1e20', HALL.paint, 0.42), LENS = K('#fff0d8', HALL.lamp, 0.8), STEEL = K('#26282b', HALL.paint, 0.35), OAK = K('#6b4d33', HALL.wood, 0.02), STONE = K('#9a958c', HALL.plaster), GAP = K('#ffffff', HALL.gap), BULB = K('#ffc27a', HALL.lamp, 1);
+const BLACK = K('#1d1e20', HALL.paint, 0.42), LENS = K('#fff0d8', HALL.lamp, 0.8), STEEL = K('#26282b', HALL.paint, 0.35), OAK = K('#6b4d33', HALL.wood, 0.02), STONE = K('#9a958c', HALL.plaster), GAP = K('#ffffff', HALL.gap), BULB = K('#ffc27a', HALL.lamp, 1), DARK = K('#000000', HALL.paint, 1);
 const LOOK = {
   art: [0, 1].map(st => ({ wall: K('#e9e6df', HALL.plaster), vault: K('#eeebe5', HALL.plaster), jamb: K('#e4e1d9', HALL.plaster), floor: K(st ? '#a98a63' : '#9c7c56', HALL.oak), step: K('#8f8b84', HALL.plaster), sill: K('#e8e5de', HALL.paint, 0.5), frame: K('#463a30', HALL.paint, 0.5), lamps: LAMPS.wash, pitch: 2.5 })),
   eng: [{ wall: K('#cdc1ab', HALL.lime, 0.2), vault: K('#c2b59e', HALL.lime, 0.34), jamb: K('#c2b198', HALL.lime, 0.5), floor: K('#6f7072', HALL.tiles), step: K('#7d7c7a', HALL.plaster), sill: K('#d6d2c8', HALL.paint, 0.55), frame: K('#dcdad4', HALL.paint, 0.5), ring: K('#bfae94', HALL.lime, 0.62), lamps: LAMPS.spots, pitch: 2.75, strip: 1 },
@@ -56,6 +56,8 @@ class Room {
   }
   // which wall of the hall holds the point (u, v) of the building, and where: [side, s]
   find(u, v) { const { r } = this, [a, b] = r.ax ? [v, u] : [u, v], T = 0.12, ina = a > r.a0 - T && a < r.a1 + T, inb = b > r.b0 - T && b < r.b1 + T; return !ina || !inb ? null : Math.abs(a - r.a0) < T ? ['a0', b - r.b0] : Math.abs(a - r.a1) < T ? ['a1', b - r.b0] : Math.abs(b - r.b0) < T ? ['b0', a - r.a0] : Math.abs(b - r.b1) < T ? ['b1', a - r.a0] : null; }
+  // no hall behind that wall
+  outer(side) { const { r } = this, m = side[0] === 'a' ? [side === 'a1' ? r.a1 + 1.4 : r.a0 - 1.4, this.bm] : [this.am, side === 'b1' ? r.b1 + 1.4 : r.b0 - 1.4], [u, v] = r.ax ? [m[1], m[0]] : m; return !this.plan.rooms.some(q => { const [a, b] = q.ax ? [v, u] : [u, v]; return a > q.a0 && a < q.a1 && b > q.b0 && b < q.b1; }); }
   // the openings in its walls: an arch or a door as it is, a window by its embrasure, a lunette whole
   openings() {
     const { plan, st, Y } = this, F = FORM[plan.key], base = plan.base, out = { a0: [], a1: [], b0: [], b1: [] };
@@ -88,7 +90,7 @@ function* drawRoom(R) {
       for (let i = 0; i + 1 < xs.length; i++) { const a = xs[i], b = xs[i + 1], m = (a + b) / 2, y0 = Math.max(spring, ...holes.filter(h => Math.abs(m - h.s) < h.hw && h.y1 > spring).map(h => h.y1)); W.face([[a, 0, y0], [b, 0, y0], [b, 0, Math.max(y0, vy(r.a0 + b))], [a, 0, Math.max(y0, vy(r.a0 + a))]], [0, 1, 0], look.wall); }
     }
     for (const h of holes) { if (h.o.k === 'arch') archway(R, W, h, look); else opening(R, W, h, look); }
-    if (side[0] === 'a' && plan.key !== 'smi') pictures(R, W, holes, plan.key === 'art'); yield;
+    if (side[0] === 'a' && plan.key !== 'smi') pictures(R, W, holes, plan.key === 'art'); if (R.outer(side)) core(R, W, holes); yield;
   }
   /* the vault: strips from window to window, smooth; open over the stairs */
   const well = st ? null : plan.holes[1]?.map(q => { const c = [0, 2, 4, 6].map(i => { const [u, v] = lmL(plan.f, q[i], q[i + 1]); return r.ax ? [v, u] : [u, v]; }); return [Math.min(...c.map(p => p[0])), Math.max(...c.map(p => p[0])), Math.min(...c.map(p => p[1])), Math.max(...c.map(p => p[1]))]; }).find(q => q[1] > r.a0 + 0.1 && q[0] < r.a1 - 0.1 && q[3] > r.b0 && q[2] < r.b1);
@@ -104,6 +106,16 @@ function* drawRoom(R) {
   yield;
   floor(R, r.a0, r.a1, r.b0, r.b1, st ? stairWell(plan, r) : null); lamps(R); yield;
   yield* exhibits(R, plan.rooms.indexOf(r)); for (const s of plan.flights) { if (!r.ax && s.u0 > r.a0 - 0.1 && s.u1 < r.a1 + 0.1) { if (st) railing(R, s); else stairs(R, s); yield; } }
+}
+/* A black sheet within an outer wall, seen by nobody: the faces of a wall are cut round its openings, and between the cuts a
+   lit hall would glitter on the street through cracks a hair wide, or the day in a dark one */
+function core(R, W, holes) {
+  const { L } = W.e, g = 0.03, D = -0.45, top = R.st ? R.crown + 0.3 : R.fh, H = holes.map(h => ({ a: h.s - h.hw - g, b: h.s + h.hw + g, y0: h.y0 - g, y1: s => (h.sh === 'round' ? h.ys + Math.sqrt(Math.max(0, (h.hw + g) ** 2 - (s - h.s) ** 2)) : h.y1 + g), n: h.sh === 'round' ? 8 : 1 })).sort((p, q) => p.y0 - q.y0);
+  const xs = [...new Set([0, L, ...H.flatMap(h => Array.from({ length: h.n + 1 }, (_, i) => h.a + (h.b - h.a) * i / h.n))])].filter(s => s >= 0 && s <= L).sort((a, b) => a - b);
+  for (let i = 0; i + 1 < xs.length; i++) {
+    const a = xs[i], b = xs[i + 1], put = (y0, y1) => { if (y1 - y0 > 0.01) for (const q of [-1, 1]) W.face([[a, D, y0], [b, D, y0], [b, D, y1], [a, D, y1]], [0, q, 0], DARK); }; let y = -0.6;
+    if (b - a < 1e-3) continue; for (const h of H) if ((a + b) / 2 > h.a && (a + b) / 2 < h.b) { put(y, Math.min(h.y0, top)); y = Math.max(y, h.y1(a), h.y1(b)); } put(y, top);
+  }
 }
 const stairWell = (plan, r) => { const s = r.ax ? null : plan.flights.find(s => s.u0 > r.a0 - 0.1 && s.u1 < r.a1 + 0.1); return s && [s.u0, s.u1, Math.min(s.foot, s.head), Math.max(s.foot, s.head)]; };
 // the floor from a0 to a1, b0 to b1, less the well of the stairs; its tiles lie in one net through the whole house
@@ -247,7 +259,7 @@ function wayStops(plan, { x1, z1, tx, tz, L }, inside) {
   for (let i = 0; i + 1 < cuts.length; i++) {
     const p = cuts[i], q = cuts[i + 1], on = ways.filter(d => Math.abs((p + q) / 2 - d.s) < d.hw).sort((a, b) => a.y0 - b.y0); let y = -Infinity; if (q - p < 1e-3) continue;
     if (!on.length) { COL.add(...P(p), ...P(q), 0, 0); const a = p + (p > 0 ? 0.2 : 0), b = q - (q < L ? 0.2 : 0); if (!inside && b > a) COL.add(...P(a, 0.05), ...P(b, 0.05), 0.2, 0); continue; }
-    for (const d of on) { if (d.y0 > y) wallSegment(...P(p), ...P(q), 0, fa + d.y0, fa + y); y = d.y1 + 0.06; }   // (the door to the gallery is just as high as a body)
+    for (const d of on) { if (d.y0 > y) wallSegment(...P(p), ...P(q), 0, fa + d.y0 - 0.35, fa + y); y = d.y1 + 0.06; }   // (the door to the gallery is just as high as a body, and one goes up a step at its sill)
     wallSegment(...P(p), ...P(q), 0, Infinity, fa + y);
   }
 }
