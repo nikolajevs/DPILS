@@ -42,6 +42,26 @@ const TAGS = [
   [625581583, -2759, 484, -2769, 471, { rural: true, hw: 3.2, noCentre: true }],
   [625581584, -2710, 748, -2759, 484, { rural: true, hw: 3.2, noCentre: true }],
   [178446347, -2769, 471, -3182, 541, { rural: true, hw: 3.2, noCentre: true }],
+  /* The rest of Lielā iela (OSM API, December 2026: one-way ways of the A13 and P68; Mapillary 2020–2025 and Google Street
+     View 2025). Along the river north of the roundabout and east of Upes iela it is the same narrow road of about 6.5 m
+     between grass verges, lit from the river side, with no kerb, sidewalk or centre line, and east of Upes iela no edge
+     lines either. A lane to the houses (OSM way 723582530) runs along it 10 m off the axis, lower: the full width of a
+     primary street, 11 m and two sidewalks, lay over it and stood in the air. Between Upes iela and the bridge by the
+     roundabout: 8 m, a kerb and a sidewalk on the river side only. */
+  [196145758, -2289.1, 1855.2, -2585.4, 1417.3, { rural: true, hw: 3.2, noCentre: true, lamps: 1 }],
+  [694354733, -2585.4, 1417.3, -2692, 850.7, { rural: true, hw: 3.2, noCentre: true, lamps: 1 }],
+  [1567346331, -2692, 850.7, -2710, 748, { rural: true, hw: 3.2, noCentre: true, lamps: 1 }],
+  [207329986, -1246.5, 2351.4, -1703.9, 2107.9, { rural: true, hw: 3.2, noCentre: true, noEdge: true, lamps: 1 }],
+  [23050001, -563.1, 2625.4, -1246.5, 2351.4, { rural: true, hw: 3.2, noCentre: true, noEdge: true, lamps: 1 }],
+  [23682358, -1703.9, 2107.9, -1799, 2063.4, { hw: 4, walkSide: 1 }],
+  [328757800, -1799, 2063.4, -1856.8, 2035.2, { hw: 4, walkSide: 1 }],
+  [207327573, -1856.8, 2035.2, -1905.5, 2011.9, { hw: 4, walkSide: 1 }],
+  [792968089, -1905.5, 2011.9, -1945, 1994.4, { hw: 4, walkSide: 1 }],
+  [178446349, -1945, 1994.4, -2185.2, 1949.1, { hw: 4, walkSide: 1 }],
+  // its slip roads to and from Sēlijas iela: one lane, no sidewalk
+  [23050000, -1905.5, 2011.9, -1940.4, 2044.4, { hw: 3, noWalk: true, noCentre: true }],
+  [23682357, -1945, 1994.4, -1940.4, 2044.4, { hw: 3, noWalk: true, noCentre: true }],
+  [207329984, -1732.3, 2162.1, -1703.9, 2107.9, { hw: 3, noWalk: true, noCentre: true }],
   // Latgales iela between its two roundabouts, the two one-way carriageways of the cutting (lanes=2)
   [133296796, -309, -1184, -1109, -1269, { lanes: 2 }],
   [133296797, -1098, -1236, -331, -1174, { lanes: 2 }],
