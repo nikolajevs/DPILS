@@ -405,8 +405,8 @@ async function buildLines() {
      out to its own line over FORK metres, the distance between the two and their width growing with it, so the outer
      kerbs carry on the road's and the gore between them is painted (a double line, then hatching) until it is wide
      enough for the ground. forkOf: the road's half width hS, its way r out of the node, where this carriageway's line
-     starts (ox, oz) and the points q of the other one; null where the two would fit side by side within the road (the
-     west end of the overpass bridge, where they are laid straight on instead, below). */
+     starts (ox, oz), the other one and the length of the fork; straight where the two run on side by side into the road
+     (the west end of the overpass bridge, where they are laid straight on instead, below); null where there is no fork. */
   const FORK = 30;
   const segDist = (x, z, q) => { let b = Infinity;
     for (let i = 0; i < q.length - 2; i += 2) { const ax = q[i], az = q[i + 1], dx = q[i + 2] - ax, dz = q[i + 3] - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); b = Math.min(b, Math.hypot(ax + dx * t - x, az + dz * t - z)); }
@@ -416,41 +416,65 @@ async function buildLines() {
       if (acc + l >= s) { const t = (s - acc) / (l || 1); return [p[2 * i] + (p[2 * j] - p[2 * i]) * t, p[2 * i + 1] + (p[2 * j + 1] - p[2 * i + 1]) * t]; } acc += l; }
     return null; };
   const lenOf = p => { let s = 0; for (let i = 2; i < p.length; i += 2) s += Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]); return s; };
-  // at end `end` of line li: the other carriageway (lj, its end oe at the node) and the road (o, its way b out of the node), when just these two of the street end there
+  // the way p leaves its end, to the point FORK metres on: two carriageways that bow out round an island leave the node almost opposite each other
+  const wayOut = (p, end) => { const L = lenOf(p), n = p.length, q = ptFrom(p, end, Math.min(FORK, L - 0.01)) || [end ? p[0] : p[n - 2], end ? p[1] : p[n - 1]], x = q[0] - (end ? p[n - 2] : p[0]), z = q[1] - (end ? p[n - 1] : p[1]), l = Math.hypot(x, z) || 1; return [x / l, z / l]; };
+  /* at end `end` of line li: the other carriageway (lj, its end oe at the node) and the road (o, its way b out of the
+     node), when just these two of the street end there; where the street changes its name at the node, the road is the
+     one that runs on straightest */
   function forkNode(li, end) {
-    const me = sorted[li], p = me.pts, np = p.length, ex = end ? p[np - 2] : p[0], ez = end ? p[np - 1] : p[1], a = dirFrom(p, end);
-    let pair = null, road = null, k = 0;
-    for (const [x, z, lj] of ENDS) { if (lj === li || Math.abs(x - ex) > 2.5 || Math.abs(z - ez) > 2.5) continue; const o = sorted[lj]; if (o.name !== me.name || o.cls !== me.cls) continue;
-      k++; const oe = x === o.pts[0] && z === o.pts[1] ? 0 : 1, b = dirFrom(o.pts, oe), c = a[0] * b[0] + a[1] * b[1];
-      if (c > 0.7) pair = { lj, oe }; else if (c < -0.7) road = { o, b }; }
-    return k === 2 && pair && road ? { pair, road, ex, ez } : null;
+    const me = sorted[li], p = me.pts, np = p.length, ex = end ? p[np - 2] : p[0], ez = end ? p[np - 1] : p[1], a = wayOut(p, end);
+    let pair = null, road = null, k = 0; const others = [];
+    for (const [x, z, lj] of ENDS) { if (lj === li || Math.abs(x - ex) > 2.5 || Math.abs(z - ez) > 2.5) continue; const o = sorted[lj], oe = x === o.pts[0] && z === o.pts[1] ? 0 : 1;
+      if (o.name !== me.name || o.cls !== me.cls) { if (!o.ring) others.push({ o, oe }); continue; }
+      k++; const w = wayOut(o.pts, oe), c = a[0] * w[0] + a[1] * w[1]; if (c < -0.5) road = { o, b: dirFrom(o.pts, oe) }; else if (c > 0.3) pair = { lj, oe, w }; }
+    if (!pair || k !== (road ? 2 : 1)) return null;
+    let mx = a[0] + pair.w[0], mz = a[1] + pair.w[1]; const ml = Math.hypot(mx, mz) || 1; mx /= ml; mz /= ml; let best = -0.7;   // the way between the two
+    if (road) return road.b[0] * mx + road.b[1] * mz < best ? { pair, road, ex, ez } : null;
+    for (const { o, oe } of others) { const b = dirFrom(o.pts, oe), c = b[0] * mx + b[1] * mz; if (c < best) { best = c; road = { o, b }; } }
+    return road ? { pair, road, ex, ez } : null;
   }
-  // long enough for a fork at this end: FORK m and 15 more, or two forks with 5 m between where the other end is one too (the islands of Telts iela)
-  const forkRoom = (li, end) => lenOf(sorted[li].pts) >= (forkNode(li, 1 - end) ? 2 * FORK + 5 : FORK + 15);
+  // how long the fork at this end is: FORK m, less on a short pair, which keeps 5 m of its own line (the islands of the crossings on Cietokšņa iela, a fork at either end)
+  const forkLen = (li, end) => { const L = lenOf(sorted[li].pts) - 5; return Math.min(FORK, forkNode(li, 1 - end) ? L / 2 : L); };
+  // where the end of the line comes to when its last FORK m are laid straight on, the way it runs from 55 to 30 m out; null for a line too short for that
+  const straightEnd = (p, end) => { const L = lenOf(p); if (L < 45) return null; const A = ptFrom(p, end, FORK), B = ptFrom(p, end, Math.min(55, L - 0.01)), l = Math.hypot(A[0] - B[0], A[1] - B[1]) || 1; return [A[0] + (A[0] - B[0]) / l * FORK, A[1] + (A[1] - B[1]) / l * FORK]; };
   // decided the same way from either carriageway of the pair, so both are laid as a fork or neither
   function forkOf(li, end) {
     const nd = forkNode(li, end); if (!nd) return null;
     const { pair, road, ex, ez } = nd, pts = sorted[li].pts, q = sorted[pair.lj].pts, t = tagsOf(road.o.pts), tq = tagsOf(q);
-    if ((t && t.oneway) || (tq && tq.oneway) || !isPair(pair.lj) || !forkRoom(li, end) || !forkRoom(pair.lj, pair.oe)) return null;
+    if ((t && t.oneway) || (tq && tq.oneway) || !isPair(pair.lj)) return null;
+    const len = Math.min(forkLen(li, end), forkLen(pair.lj, pair.oe)); if (len < 10) return null;
     const hS = t && t.lanes >= 4 ? 6.5 : t && t.hw ? t.hw : LINE[road.o.cls][0] / 2;
-    const O = ptFrom(pts, end, FORK), Q = ptFrom(q, pair.oe, FORK);
-    if ((segDist(O[0], O[1], q) + segDist(Q[0], Q[1], pts)) / 4 <= hS) return null;   // the two fit side by side in the road
-    const r = road.b, nx = -r[1], nz = r[0], sg = Math.sign((O[0] - Q[0]) * nx + (O[1] - Q[1]) * nz) || 1;
-    return { hS, r, ox: ex + nx * sg * hS / 2, oz: ez + nz * sg * hS / 2, q };
+    const O = ptFrom(pts, end, len), Q = ptFrom(q, pair.oe, len), r = road.b, nx = -r[1], nz = r[0], across = (P, R) => (P[0] - R[0]) * nx + (P[1] - R[1]) * nz, sg = Math.sign(across(O, Q)) || 1;
+    /* laid straight on instead where the two run side by side already and come out side by side within the road. By the
+       fortress they still draw together 30–55 m out (the legs of a roundabout, 50 m long): laid on straight they crossed
+       each other before the node, or ended beside the road in the grass */
+    const d = segDist(O[0], O[1], q) + segDist(Q[0], Q[1], pts);
+    if (d / 4 <= hS) { const S = straightEnd(pts, end), T = straightEnd(q, pair.oe), N = [ex, ez];
+      if (S && T && sg * across(S, T) > 0.375 * d && Math.max(Math.abs(across(S, N)), Math.abs(across(T, N))) < hS) return { straight: true }; }
+    return { hS, r, ox: ex + nx * sg * hS / 2, oz: ez + nz * sg * hS / 2, pair, len };
   }
   const revPairs = a => { for (let i = 0, j = a.length - 2; i < j; i += 2, j -= 2) { const x = a[i], z = a[i + 1]; a[i] = a[j]; a[i + 1] = a[j + 1]; a[j] = x; a[j + 1] = z; } };
-  // dp (an array) laid from its end at the node out to its own line at FORK m, a point every 2.5 m; per new point from the end: [weight of its own line, distance of that to the other one]
+  // dp (an array) laid from its end at the node out to its own line at f.len m (forkLen), a point every 2.5 m; the weights of its own line per new point from the end
   function layFork(dp, end, f) {
     if (end) revPairs(dp);
     const cum = [0]; for (let i = 2; i < dp.length; i += 2) cum.push(cum[cum.length - 1] + Math.hypot(dp[i] - dp[i - 2], dp[i + 1] - dp[i - 1]));
     const head = [], info = [];
-    for (let s = 0; s <= FORK; s += 2.5) { const O = ptFrom(dp, 0, s), u = s / FORK, w = u * u * (3 - 2 * u), tx = f.ox - f.r[0] * s, tz = f.oz - f.r[1] * s;
-      head.push(tx + (O[0] - tx) * w, tz + (O[1] - tz) * w); info.push([w, segDist(O[0], O[1], f.q)]); }
-    let k = 0; while (cum[k] <= FORK + 0.5) k++;   // the first point past the end of the fork
+    for (let j = 0, m = Math.round(f.len / 2.5); j <= m; j++) { const u = j / m, s = f.len * u, O = ptFrom(dp, 0, s), w = u * u * (3 - 2 * u), tx = f.ox - f.r[0] * s, tz = f.oz - f.r[1] * s;
+      head.push(tx + (O[0] - tx) * w, tz + (O[1] - tz) * w); info.push(w); }
+    let k = 0; while (cum[k] <= f.len + 0.5) k++;   // the first point past the end of the fork
     dp.splice(0, 2 * k, ...head);
     if (end) revPairs(dp);
     return info;
   }
+  // whether another line of the same street carries on from this end of line li ahead, the way (tx, tz)
+  const runsOn = (li, end, tx, tz) => { const me = sorted[li], p = me.pts, n = p.length, x = end ? p[n - 2] : p[0], z = end ? p[n - 1] : p[1];
+    return ENDS.some(([ex, ez, lj]) => { const o = sorted[lj]; if (lj === li || o.name !== me.name || o.cls !== me.cls || Math.abs(ex - x) > 2.5 || Math.abs(ez - z) > 2.5) return false;
+      const d = dirFrom(o.pts, ex === o.pts[0] && ez === o.pts[1] ? 0 : 1); return d[0] * tx + d[1] * tz > 0.7; }); };
+  // whether (x, z) lies on the carriageway of a street across the way (tx, tz)
+  const ontoStreet = (li, x, z, tx, tz) => { let on = false;
+    PAIR.near(x, z, 7, (id, d) => { const s = PAIR.s, k = id * 6, o = sorted[s[k + 4]]; if (s[k + 4] === li || d > LINE[o.cls][0] / 2) return;
+      const dx = s[k + 2] - s[k], dz = s[k + 3] - s[k + 1]; if (Math.abs(dx * tx + dz * tz) < 0.7 * Math.hypot(dx, dz)) on = true; });
+    return on; };
   // most of the line has another way of the same street beside it: one carriageway of a pair (memoised on the line)
   function isPair(li) {
     const l = sorted[li]; if (l.pairHit !== undefined) return l.pairHit;
@@ -461,9 +485,12 @@ async function buildLines() {
   }
   function dualOf(li, pts, dp, lanes) {   // per point of dp: the distance to the other carriageway and the half width; null if not a pair
     if (!isPair(li)) return null;
-    const fk = [0, 1].map(end => { const f = Array.isArray(dp) && dp !== pts ? forkOf(li, end) : null; return f && { hS: f.hS, info: layFork(dp, end, f) }; });   // before the distances: it adds points
+    const forks = [0, 1].map(end => Array.isArray(dp) && dp !== pts ? forkOf(li, end) : null);
+    // laid before the distances: it adds points. q: the other carriageway as it will be laid
+    const fk = forks.map((f, end) => { if (!f || f.straight) return null; const { lj, oe } = f.pair, q = Array.from(sorted[lj].pts); MITER.delete(li + ':' + lj); MITER.delete(lj + ':' + li);   // bowed out round an island the two leave the node almost opposite each other, but neither carries on the other
+      layFork(q, oe, forkOf(lj, oe)); return { hS: f.hS, info: layFork(dp, end, f), q }; });
     const m = dp.length >> 1, D = new Array(m).fill(null), S = new Array(m).fill(0);
-    const inFork = fn => { for (const end of [0, 1]) if (fk[end]) fk[end].info.forEach((v, k) => fn(end ? m - 1 - k : k, v, fk[end].hS)); };
+    const inFork = fn => { for (const end of [0, 1]) if (fk[end]) fk[end].info.forEach((w, k) => fn(end ? m - 1 - k : k, w, fk[end])); };
     for (let i = 0; i < m; i++) { const a = Math.max(0, i - 1), c = Math.min(m - 1, i + 1), tx = dp[2 * c] - dp[2 * a], tz = dp[2 * c + 1] - dp[2 * a + 1], l = Math.hypot(tx, tz) || 1;
       const q = partner(li, dp[2 * i], dp[2 * i + 1], tx / l, tz / l); if (q) { D[i] = q.d; S[i] = q.s; } }
     // the side most of it has; where the other way is missing (past its ends) the nearest known distance; smoothed
@@ -484,15 +511,21 @@ async function buildLines() {
       const at = sv => { let k = 0; while (k < m - 2 && cum[k + 1] < sv) k++; const i = idx[k], j = idx[k + 1], t = Math.max(0, Math.min(1, (sv - cum[k]) / ((cum[k + 1] - cum[k]) || 1)));
         return [dp[2 * i] + (dp[2 * j] - dp[2 * i]) * t, dp[2 * i + 1] + (dp[2 * j + 1] - dp[2 * i + 1]) * t]; };
       const A = at(30), B = at(Math.min(55, acc)), tl = Math.hypot(A[0] - B[0], A[1] - B[1]) || 1, tx = (A[0] - B[0]) / tl, tz = (A[1] - B[1]) / tl;
+      /* only into a road the two fit in side by side (forkOf), onto the carriageway of a street across the end of this one,
+         or where the end hardly moves: elsewhere it left the road it belongs to by up to 32 m (Cietokšņa iela by the
+         fortress, Kārklu iela) and stopped in the grass */
+      const ex = A[0] + tx * 30, ez = A[1] + tz * 30, off = Math.hypot(ex - (end ? pts[np - 2] : pts[0]), ez - (end ? pts[np - 1] : pts[1]));
+      if (off > 1.5 && !forks[end]?.straight && !(off < 12 && !runsOn(li, end, tx, tz) && ontoStreet(li, ex, ez, tx, tz))) continue;
       const kA = cum.findIndex(c => c >= 30), dRef = D[idx[kA]];
       for (let k = 0; k < kA; k++) { const i = idx[k], r = 30 - cum[k]; dp[2 * i] = A[0] + tx * r; dp[2 * i + 1] = A[1] + tz * r; if (D[i] < dRef) D[i] = dRef; }
     }
-    inFork((i, [w, d], hS) => { D[i] = (1 - w) * hS + w * d; });   // in a fork: from the width of the road to the distance of the two lines
+    inFork((i, w, f) => { D[i] = segDist(dp[2 * i], dp[2 * i + 1], f.q); });   // in a fork: the distance of the two as laid, half the width of the road at the node
     const Ds = D.map((_, i) => { let a = 0, k = 0; for (let j = Math.max(0, i - 2); j <= Math.min(m - 1, i + 2); j++) { a += D[j]; k++; } return a / k; });
+    inFork(i => { Ds[i] = D[i]; });   // not smoothed: the double line runs in the middle between them
     /* lanes of 3.25 m where OSM gives their number (where the two carriageways run closer than their width, up to the
        middle between them); otherwise guessed from the distance */
     const H = Ds.map(d => lanes ? Math.min(lanes * 1.625, Math.max(1.85, d / 2)) : Math.max(1.85, Math.min(3.4, 1.85 + (d - 8) * 0.5)));
-    inFork((i, [w], hS) => { H[i] = (1 - w) * hS / 2 + w * H[i]; });   // and from a lane of the road to its own width
+    inFork((i, w, { hS }) => { H[i] = (1 - w) * hS / 2 + w * H[i]; });   // and from a lane of the road to its own width
     const trm = Ds.map((d, i) => { const a = Math.max(0, i - 1), c = Math.min(m - 1, i + 1), tx = dp[2 * c] - dp[2 * a], tz = dp[2 * c + 1] - dp[2 * a + 1], l = Math.hypot(tx, tz) || 1;
       const cx = dp[2 * i] - tz / l * side * d / 2, cz = dp[2 * i + 1] + tx / l * side * d / 2; let t = false; TRK.near(cx, cz, Math.max(0.5, d / 2 - 0.6 * H[i]), () => { t = true; }); return t; });
     /* A narrow median is asphalt: painted under 4 m, or under 4.5 m where tram tracks run in it (by the overpass bridge):
@@ -511,7 +544,7 @@ async function buildLines() {
     return { side, D: Ds, H, paint, trm, bed };
   }
   // the diagonal hatching of a painted median from the edge of the lane (off a) to its middle (off b), s the side of it;
-  // no stripe where cut(x, z, tx, tz) says the middle of it lies in a junction
+  // no stripe where cut(x, z, tx, tz, ex, ez) says the middle of it (x, z) or its far end (ex, ez) lies in a junction
   function hatch(b, p, A, B, s, col, cut) {
     let acc = 0; const n = p.length >> 1;
     for (let i = 0; i < n - 1; i++) {
@@ -519,8 +552,8 @@ async function buildLines() {
       const tx = (p[2 * i + 2] - x1) / L, tz = (p[2 * i + 3] - z1) / L, nx = -tz * s, nz = tx * s, a = A[i], w = B[i] - A[i];
       for (let t = (6 - acc % 6) % 6; t < L; t += 6) {
         if (w < 1.1) continue;   // no stubs where the median is only just wider than a double line
-        const v = b.v, P = (u, o, e) => [x1 + tx * (u + e) + nx * o, z1 + tz * (u + e) + nz * o], m = P(t + w / 2, a + w / 2, 0);
-        if (cut(m[0], m[1], tx, tz)) continue;
+        const v = b.v, P = (u, o, e) => [x1 + tx * (u + e) + nx * o, z1 + tz * (u + e) + nz * o], m = P(t + w / 2, a + w / 2, 0), e = P(t + w, a + w, 0);
+        if (cut(m[0], m[1], tx, tz, e[0], e[1])) continue;
         const q = [P(t, a, -0.2), P(t, a, 0.2), P(t + w, a + w, -0.2), P(t + w, a + w, 0.2)]; for (const [x, z] of q) b.vert(x, 0, z, 0, 1, 0, col);
         b.triUp(v, v + 1, v + 3); b.triUp(v, v + 3, v + 2); }
       acc += L;
@@ -559,7 +592,8 @@ async function buildLines() {
      A carriageway running alongside (within 20°: a road beside this one, a ramp or a street forking off at a shallow
      angle) cuts only the kerbs, the gutters and the slabs: the painted lines of the two carriageways of a pair run
      inside each other's capsules, but no kerb or sidewalk may lie on the asphalt of another road (they did, across the
-     mouth of every slip road and along the roads that run side by side). */
+     mouth of every slip road and along the roads that run side by side). Near the node where the two run into each other
+     it cuts the lines too: alongside is 2 where the edge lines stop, 3 where the centre line does as well (joinCut). */
   // A road above Latgales cannot trim its markings or pavement, or vice versa.
   const separateLevels = (a, b) => a.junction && b.latgales || b.junction && a.latgales;
   const sameLevel = (a, b, x, z) => !separateLevels(a, b) && (a.gbc === b.gbc ||
@@ -567,6 +601,33 @@ async function buildLines() {
   let asphalt = new SurfaceCuts((i, j, x, z) => sameLevel(sorted[i], sorted[j], x, z));
   // The sleepers extend 1.25 m either way, the ballast 1.30 m. Allow for the width of the stone too.
   const tramClear = LINE[9][0] / 2 + 0.25, trkSeen = new Int32Array(TRK.s.length / 6);
+  /* Where two streets run into each other at a shallow angle (a ramp, a fork, a slip road), both are laid whole up to the
+     node, and their edge lines went on across each other's asphalt, crossing in an X. Near such a node the edge lines of
+     both stop at the other's carriageway, and so does the centre line of the one that joins: the one that ends on the
+     side of the other, or at a node the one that carries on the road there worse (another name or class, a sharper turn).
+     meetOf: for line li [the other line, x, z, whether li is the one that joins] */
+  const MEET = new Map(), MEET_R = 90; let met = false;
+  function meetOf(li) {
+    if (!met) { met = true; const G = new SegGrid(20), add = (i, j, x, z, m) => { let a = MEET.get(i); if (!a) MEET.set(i, a = []); a.push([j, x, z, m]); };
+      sorted.forEach((l, i) => { if (l.cls <= 3 && !l.ring) for (let k = 0; k + 3 < l.pts.length; k += 2) G.add(l.pts[k], l.pts[k + 1], l.pts[k + 2], l.pts[k + 3], i, k); });
+      const endAt = (l, x, z) => { const p = l.pts, n = p.length; return Math.hypot(p[0] - x, p[1] - z) < 1 ? 0 : Math.hypot(p[n - 2] - x, p[n - 1] - z) < 1 ? 1 : -1; };
+      sorted.forEach((l, i) => { if (l.cls > 3 || l.ring) return; const p = l.pts, n = p.length;
+        for (const e of [0, 1]) { const x = e ? p[n - 2] : p[0], z = e ? p[n - 1] : p[1], near = new Set(); G.near(x, z, 1, id => { const j = G.s[id * 6 + 4]; if (j !== i) near.add(j); });
+          const all = [...near].map(j => ({ j, e: endAt(sorted[j], x, z) })), a = dirFrom(p, e);
+          for (const o of all) { if (o.e < 0) { add(i, o.j, x, z, true); add(o.j, i, x, z, false); continue; }
+            // both end here: which of them carries on the road opposite better
+            const b = dirFrom(sorted[o.j].pts, o.e); if (a[0] * b[0] + a[1] * b[1] < 0) continue;
+            const worse = (d, m) => { let w = Infinity; for (const r of all) { if (r.j === o.j || r.e < 0) continue; const R = sorted[r.j], c = dirFrom(R.pts, r.e), t = c[0] * d[0] + c[1] * d[1]; if (t < -0.5) w = Math.min(w, t + (R.name === m.name ? 0 : 2) + (R.cls === m.cls ? 0 : 1)); } return w; };
+            const wi = worse(a, l), wj = worse(b, sorted[o.j]); add(i, o.j, x, z, wi > wj || (wi === wj && i < o.j)); } } });
+      // a line that begins at the end of another close to such a node goes on with it (the carriageways of Daugavas iela where it leaves the slip road to Cietokšņa iela)
+      const more = []; for (const [i, a] of MEET) { const p = sorted[i].pts, n = p.length;
+        for (const e of [0, 1]) { const x = e ? p[n - 2] : p[0], z = e ? p[n - 1] : p[1], on = a.filter(m => { const d = Math.hypot(m[1] - x, m[2] - z); return d > 1 && d < 60; }); if (!on.length) continue;
+          G.near(x, z, 1, id => { const j = G.s[id * 6 + 4]; if (j === i || endAt(sorted[j], x, z) < 0) return; for (const m of on) if (m[0] !== j) more.push([j, ...m], [m[0], j, m[1], m[2], !m[3]]); }); } }
+      for (const [i, j, x, z, m] of more) if (!(MEET.get(i) || []).some(o => o[0] === j)) add(i, j, x, z, m); }
+    return MEET.get(li) || ZNONE; }
+  // the two carriageways of a pair, or two one-way ramps out of one node, have lines of their own along each other
+  const siblings = (a, b) => a.isDual && b.isDual && a.name === b.name && a.cls === b.cls || a.one && b.one;
+  const joinCut = (li, lj, x, z) => { if (siblings(sorted[li], sorted[lj])) return 1; let c = 1; for (const m of meetOf(li)) if (m[0] === lj && Math.hypot(m[1] - x, m[2] - z) < MEET_R) c = Math.max(c, m[3] ? 3 : 2); return c; };
   const ZNONE = []; let zSeen = null, zStamp = 0;
   function zonesNear(li, x, z, r, tx, tz, skip = null) {   // skip(lj): the lines whose carriageways are not wanted
     const me = sorted[li], s = ZR.s, e = ZEB.s; let out = ZNONE; zStamp++;
@@ -575,7 +636,7 @@ async function buildLines() {
       if (separateLevels(me, o)) return;
       if (o.name === me.name && o.cls === me.cls && !(me.one && o.one) && MITER.has(li + ':' + lj)) return;   // the same street continuing through a mitred joint (one-way ramps crossing in a junction do cut each other); a fork of the same name is a crossing
       const dx = s[k + 2] - s[k], dz = s[k + 3] - s[k + 1], l = Math.hypot(dx, dz) || 1;
-      put(k, s, s[k + 5] + 0.15, o.cls === 4 ? 1 : 0, Math.abs((dx * tx + dz * tz) / l) > 0.94, ZFL[id]); });
+      put(k, s, s[k + 5] + 0.15, o.cls === 4 ? 1 : 0, Math.abs((dx * tx + dz * tz) / l) > 0.94 && (lj < 0 || o.cls === 4 ? 1 : joinCut(li, lj, x, z)), ZFL[id]); });
     // At a crossing both the edge paint and centre lines stop before the rails.
     // Tracks running along this street still have the ordinary lane markings beside them.
     TRK.near(x, z, r + tramClear, (id, d, px, pz) => {
@@ -602,7 +663,7 @@ async function buildLines() {
   function zoneCuts(c, kind) {
     if (c[6] === 2) return kind === 'c' || kind === 'e';
     if (c[6] === 3) return kind === 'c';
-    if (c[6] === 1 || c[7]) return kind === 'k' || kind === 'g' || kind === 's';
+    if (c[6] === 1 || c[7]) return kind === 'k' || kind === 'g' || kind === 's' || (c[7] === 2 && kind === 'e') || (c[7] === 3 && (kind === 'e' || kind === 'c'));
     return true;
   }
   function inZones(Z, kind, x, z) {
@@ -633,6 +694,17 @@ async function buildLines() {
     if (t0 < t1) { lo = Math.min(lo, t0); hi = Math.max(hi, t1); }
     return hi <= 0 || lo >= 1 || lo >= hi ? null : [Math.max(0, lo), Math.min(1, hi)];   // a capsule is convex: one interval
   }
+  /* The inner line of a carriageway of a pair ends where the two come together before their node: past the middle between
+     them it ran on over the other carriageway, across that one's line. overMid: whether (x, z) lies nearer to the other */
+  let DUAL = null;
+  const overMid = (li, x, z) => { const me = sorted[li];
+    if (!DUAL) { DUAL = new SegGrid(20); sorted.forEach((l, i) => { if (l.isDual) for (let k = 0; k + 3 < l.dp.length; k += 2) DUAL.add(l.dp[k], l.dp[k + 1], l.dp[k + 2], l.dp[k + 3], i, 0); }); }
+    let own = Infinity, other = Infinity;
+    DUAL.near(x, z, 16, (id, d) => { const j = DUAL.s[id * 6 + 4]; if (j === li) own = Math.min(own, d); else if (sorted[j].name === me.name && sorted[j].cls === me.cls && !MITER.has(li + ':' + j)) other = Math.min(other, d); });
+    return other < own - 0.05; };
+  function crossedCuts(li, ax, az, dx, dz, out) {
+    const n = Math.max(1, Math.ceil(Math.hypot(dx, dz)));
+    for (let k = 0; k < n; k++) if (overMid(li, ax + dx * (k + 0.5) / n, az + dz * (k + 0.5) / n)) out.push([k / n, (k + 1) / n]); }
   // the runs of a marking outside the zones that apply to its kind
   function clipRuns(J) {
     const q = J.q, n = q.length >> 1, runs = [], kind = J.kind, raised = kind === 'k' || kind === 'g', iv = [];
@@ -658,6 +730,7 @@ async function buildLines() {
       const Z = segZones(J.li, J.p, J.i0 + i); iv.length = 0;
       for (const c of Z) { if (!zoneCuts(c, kind)) continue; const r = capInt(ax, az, dx, dz, c); if (r) iv.push(r); }
       if (raised) asphalt.cuts(J.li, ax, az, dx, dz, iv, kind === 'k');
+      if (J.inner) crossedCuts(J.li, ax, az, dx, dz, iv);
       if (kind === 'g') cornerCuts(ax, az, dx, dz, iv);
       if (!iv.length) { if (!cur) cur = [ax, az]; cur.push(bx, bz); continue; }
       iv.sort((a, b) => a[0] - b[0]); let t = 0;
@@ -954,7 +1027,7 @@ async function buildLines() {
       /* the inner line: half of the double line on a narrow median, the lane's edge where it is wider (hatched up to the
          middle) or not painted; none where tram tracks run in the median */
       const narrow = D.map((d, i) => paint[i] && d - 2 * H[i] < 1.4), off = D.map((d, i) => s * (narrow[i] ? d / 2 - 0.13 : paint[i] ? H[i] - 0.05 : H[i] - 0.3));
-      mark(li, dp, off, 0.065, WHITE, 'c', null, trm.map(t => !t));
+      const j0 = JOBS.length; mark(li, dp, off, 0.065, WHITE, 'c', null, trm.map(t => !t)); for (let j = j0; j < JOBS.length; j++) JOBS[j].inner = true;
       HATCH.push({ li, p: dp, A: H.map((h, i) => paint[i] && !narrow[i] && !trm[i] ? h + 0.1 : 0), B: D.map((d, i) => paint[i] && !narrow[i] && !trm[i] ? d / 2 : 0), s, gbc: STATE.GBC });
       hwC = H.slice().sort((a, b) => a - b)[H.length >> 1];
       mark(li, dp, 0, 0.07, WHITE, 'c', [3, 9], H.map(h => h >= 3));                                      // the line between two lanes, where there are two
@@ -1627,7 +1700,7 @@ async function buildLines() {
         continue; }
       if (J.dash) dashes(tgt, run, 0, J.w, J.dash[0], J.dash[1], J.col); else ribbon(tgt, run, 0, J.w, J.col); } }
   asphalt = null;
-  for (const Hh of HATCH) { if (due()) await pause(); STATE.GBC = Hh.gbc; hatch(marks, Hh.p, Hh.A, Hh.B, Hh.s, WHITE, (x, z, tx, tz) => inZones(zonesNear(Hh.li, x, z, 0.2, tx, tz), 'c', x, z)); }
+  for (const Hh of HATCH) { if (due()) await pause(); STATE.GBC = Hh.gbc; hatch(marks, Hh.p, Hh.A, Hh.B, Hh.s, WHITE, (x, z, tx, tz, ex, ez) => inZones(zonesNear(Hh.li, x, z, 0.2, tx, tz), 'e', x, z) || inZones(zonesNear(Hh.li, ex, ez, 0.2, tx, tz), 'e', ex, ez) || (sorted[Hh.li].isDual && overMid(Hh.li, x, z))); }
   STATE.GBC = null;
   const orders = [-37, -37, -36, -35, -34, -33], mats = [M_STREAM, M_PAVE, M_DIRT, M_BALLAST, M_ASPH, M_MARK];
   groups.forEach((g, k) => { const m = g.mesh(mats[k]); if (m) { m.renderOrder = orders[k] + (k === 0 ? -0.5 : 0); m.frustumCulled = false; m.receiveShadow = true; scene.add(m); } });
