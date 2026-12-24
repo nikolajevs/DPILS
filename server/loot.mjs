@@ -2,8 +2,9 @@ import { INV, WEAPONS } from './combat.mjs';
 import { PLACES } from '../src/ui/places.mjs';
 
 // Keep the mix stable even on small fields. Guns are an incentive to look inside, away from the spawn points.
-const SUPPLIES = ['ammo', 'nade', 'med', 'ammo', 'sight', 'optic', 'smoke', 'napalm', 'med', 'ammo', 'nade', 'med', 'smoke', 'ammo', 'sight', 'med'];
-const INDOORS = ['gun', 'ammo', 'med', 'sight', 'nade', 'ammo', 'optic', 'smoke', 'med', 'napalm', 'ammo', 'med'];
+const SUPPLIES = ['ammo', 'nade', 'med', 'ammo', 'sight', 'optic', 'smoke', 'napalm', 'med', 'ammo', 'nade', 'med', 'smoke', 'ammo', 'mro', 'med'];
+const ROOM = ['gun', 'ammo', 'med', 'sight', 'nade', 'ammo', 'optic', 'smoke', 'med', 'napalm', 'ammo', 'med'];
+const INDOORS = [...ROOM, ...ROOM.map(k => (k === 'sight' ? 'mro' : k))];   // the two red dots by turns
 const GUNS = [1, 2, 4, 5, 6, 7];   // shotgun, sniper, machine gun, M4A1, SCAR-L, AR-15
 const pick = a => a[Math.floor(Math.random() * a.length)];
 export const lootWeapon = kind => kind === 'gun' ? pick(GUNS) : kind === 'ammo' ? Math.floor(Math.random() * WEAPONS.length) : undefined;

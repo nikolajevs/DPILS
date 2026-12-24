@@ -46,7 +46,7 @@ import util from 'node:util';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { idOf } from './leaderboard.mjs';
-import { AMMO_NAME, CARGO, CARS, DRONES, ECON, HOLY, SIEGE, STASH_KEYS, WEAPONS, ammoOf, isCarKey } from './combat.mjs';
+import { AMMO_NAME, CARGO, CARS, DRONES, ECON, HOLY, SIEGE, STASH_KEYS, WEAPONS, ammoOf, isCarKey, isSightKey } from './combat.mjs';
 import { MOD_MAX_MS } from './moderation.mjs';
 import { addressOf } from './ac-network.mjs';
 
@@ -55,8 +55,8 @@ const ENV_KEYS = ['PORT', 'SERVER_NAME', 'SERVERS', 'SERVER_STEP_MIN', 'ARENA', 
 const CHAT_KINDS = ['say', 'team', 'squad', 'sys', 'admin'];
 const mb = b => Math.round(b / 1048576 * 10) / 10;
 // the catalog of the stash for the «Склад» window: every key the stash holds, by group, with its name, price and cap
-const KIND_NAME = { sight: 'Коллиматор', optic: 'Оптика 8×', med: 'Аптечка', nade: 'Осколочная граната', smoke: 'Дымовая граната', napalm: 'Напалм' };
-const GROUP_OF = k => (isCarKey(k) ? 'cars' : /^g\d$/.test(k) ? 'guns' : ammoOf(k) >= 0 ? 'ammo' : k === 'sight' || k === 'optic' ? 'sights' : 'supplies');
+const KIND_NAME = { sight: 'Коллиматор 510C', mro: 'Коллиматор MRO', optic: 'Оптика 8×', med: 'Аптечка', nade: 'Осколочная граната', smoke: 'Дымовая граната', napalm: 'Напалм' };
+const GROUP_OF = k => (isCarKey(k) ? 'cars' : /^g\d$/.test(k) ? 'guns' : ammoOf(k) >= 0 ? 'ammo' : isSightKey(k) ? 'sights' : 'supplies');
 const nameOfKey = k => (isCarKey(k) ? CARS.find(c => c.key === k).name : /^g\d$/.test(k) ? WEAPONS[+k.slice(1)].name : ammoOf(k) >= 0 ? AMMO_NAME[ammoOf(k)] : KIND_NAME[k] || k);
 const CATALOG = STASH_KEYS.map(k => ({ key: k, group: GROUP_OF(k), name: nameOfKey(k), price: ECON.price[k] || 0, max: isCarKey(k) ? 1 : ECON.itemMax }));
 

@@ -21,11 +21,25 @@ import { joinParts, oneSkeleton } from './join-parts.js';
    never goes into a wall you stand at, and the near plane of the city (0.09–0.3 m, src/game/loop.js) does not cut the hands. */
 const FILE = 'models/fp_ak47.glb';
 const EYE = new THREE.Vector3(0, 1.598, 0.022);
-// where the picked-up red dot sits on each weapon (the optic: OPTIC_MOUNT below), in the frame of its file (metres, lens +z, mount bottom y=0):
+// where a picked-up red dot (the 510C and the MRO alike) sits on each weapon (the optic: OPTIC_MOUNT below), in the frame of its file (metres, lens +z, mount bottom y=0):
 // the AK in the coordinates of its own file (the arms' bone carries it), the others from their grip (HOLD).
 // The top of the receiver was measured off the models (tools/sights.mjs builds the sights to the same convention).
 // The pistol's is on the top of its slide once avatar.js has levelled it.
-const SIGHT_MOUNT = [[-0.13, 1.5, 0.24], [0, 0.088, 0.1], [0, 0.045, 0.05], [0.01, 0.063, -0.055], [0, 0.112, 0], [0, 0.104, 0.04], [0, 0.084, 0.15], [0, 0.069, 0.28], [0, 0.083, 0.05]];   // the RG-6's on the flat top of its frame, behind the drum
+const SIGHT_MOUNT = [
+  [-0.122, 1.5035, 0.3],   // AK: on the receiver cover
+  [0, 0.081, 0.165],   // Remington 870: on the receiver, ahead of the knob of its own sight
+  [0.0038, 0.0425, 0.05],   // SVD
+  [0.0092, 0.065, -0.06],   // Makarov: the back of the slide
+  [0, 0.1125, 0.032],   // Minimi: the rail of the top cover, over the rear sight
+  [0.0006, 0.104, 0.065],   // M4A1: the flat top, ahead of the folded rear sight; its EOTech goes (OWN_SIGHT)
+  [0, 0.084, 0.105],   // SCAR-L: the rail ahead of its rear aperture; both its sights go (OWN_SIGHT)
+  [0.001, 0.074, 0.15],   // AR-15: the flat top in place of its ACOG (OWN_SIGHT)
+  [0, 0.082, 0.02],   // RG-6: the flat top of the frame, behind the drum
+];
+/* Looking through a red dot: eye — the middle of its window in its own file, d — how far ahead of the eye the window
+   comes (metres). The models are at their true size, so the window (2.5–3.5 cm) is brought close, the same on every gun,
+   and takes about a fifth of the height of the screen, the picture round it left free. */
+const DOT_VIEW = { sight: { eye: [0, 0.0415, 0.02], d: 0.17 }, mro: { eye: [0.00155, 0.0495, -0.03], d: 0.13 } };
 /* The 8× optic (item_optic.glb) is 36 cm long: its rings stand 7.5 cm apart (their feet 5.5 cm behind and 2 cm ahead of
    the origin of the file, at y=0), and its tube is not in the middle of the box — the side turret pushes the box out, so
    the tube's axis is 7.6 mm to the right of the origin (x −0.0076) and 3.65 cm above the feet. Where the red dot's spot
@@ -50,12 +64,13 @@ const OPTIC_MOUNT = [
 ];
 // where a sight of this kind sits on weapon i (the frame of its file, as SIGHT_MOUNT)
 const mountOf = (kind, i) => (kind === 'optic' ? OPTIC_MOUNT : SIGHT_MOUNT)[i];
-// the sight a gun file comes with, taken off while a picked-up one is mounted in its place: the M4's EOTech is where any
-// sight goes; the AR-15's ACOG only gives way to the optic (the red dot stands ahead of it, looked over it)
-const OWN_SIGHT = { 5: { re: /^Spart_/, kinds: ['sight', 'optic'] }, 7: { re: /^acog/, kinds: ['optic'] } };
+// the sight a gun file comes with, taken off while a picked-up one is mounted in its place: the M4's EOTech and
+// the AR-15's ACOG stand where any sight goes, the SCAR's rear aperture right between the eye and a
+// red dot, its front post in the middle of the window
+const OWN_SIGHT = { 5: /^Spart_/, 6: /^(Circle001|Cube022|Cylinder011|Front_Sight)_/, 7: /^acog/ };
 // the meshes of a gun's own sight (a clone keeps the names of its file), and showing them for the mounted kind
-const ownSight = (i, model) => { const o = OWN_SIGHT[i], list = []; if (o) model.traverse(m => { if (m.isMesh && o.re.test(m.name)) list.push(m); }); return list; };
-const showOwn = (i, list, kind) => { const off = !!kind && !!OWN_SIGHT[i] && OWN_SIGHT[i].kinds.includes(kind); for (const m of list) m.visible = !off; };
+const ownSight = (i, model) => { const o = OWN_SIGHT[i], list = []; if (o) model.traverse(m => { if (m.isMesh && o.test(m.name)) list.push(m); }); return list; };
+const showOwn = (i, list, kind) => { const off = !!kind && !!OWN_SIGHT[i]; for (const m of list) m.visible = !off; };
 let loading = null, ak = null, settled = false;
 function loadAK() {
   if (!loading) loading = new Promise(res => import('three/addons/libs/meshopt_decoder.module.js').then(({ MeshoptDecoder }) => {   // the decoder of the packed geometry comes only with the game
@@ -190,13 +205,9 @@ function makeViewmodel(parent) {
     n.userData.sight = kind; keep(n);
     if (i === 0) {
       if (!ak.root) return;
-      rig.updateMatrixWorld(true);
-      n.position.copy(ak.root.worldToLocal(rig.localToWorld(V3(mountOf(kind, 0)))));
-      // the bone's own axes are turned against the rig: carry the rig's orientation into it, like the muzzle flash does
-      const qb = new THREE.Quaternion(), qr = new THREE.Quaternion();
-      ak.root.getWorldQuaternion(qb); rig.getWorldQuaternion(qr);
-      n.quaternion.copy(qb.invert().multiply(qr));
-      n.scale.setScalar(1 / (ak.root.getWorldScale(new THREE.Vector3()).x || 1));   // the bone lives in centimetres
+      // the spot is in the rest pose of the arms: a sight picked up in the middle of a clip must not take the pose of
+      // that moment, or it hangs beside the receiver, tilted (as the holders of the other guns, addWeapon)
+      restInv.clone().multiply(new THREE.Matrix4().makeTranslation(V3(mountOf(kind, 0)))).decompose(n.position, n.quaternion, n.scale);
       ak.root.add(n);
     } else {
       const g = guns[i]; if (!g) return;
@@ -385,9 +396,10 @@ function makeViewmodel(parent) {
     climbT += ((s.climb || 0) - climbT) * Math.min(1, dt * (s.climb ? 14 : 8));   // over a fence (player.js vaultTry): the gun goes down and aside, the hands busy
     sway.rotation.set((-swY + (s.kick || 0) * 0.035) * calm - 0.55 * climbT, -swX * calm + 0.25 * climbT, 0.45 * climbT); sway.position.z = (s.kick || 0) * 0.03 * calm; sway.position.y = -0.12 * climbT; lastYaw = s.yaw; lastPitch = s.pitch;   // and kicks back at a shot (kick 1 → 0, mp.js)
     const sc = scopes[cur];
-    if (sc && adsT > 0.001 && attachK[cur] === 'sight') {
-      T.set(0.002, 0.089, 0.023); sc.localToWorld(T); holder.worldToLocal(T);   // the lens centre measured in item_sight.glb (EoTech EXPS3-0)
-      holder.position.set(-T.x * adsT, -T.y * adsT, 0);
+    const dv = sc && DOT_VIEW[attachK[cur]];
+    if (dv && adsT > 0.001) {
+      T.fromArray(dv.eye); sc.localToWorld(T); holder.worldToLocal(T);
+      holder.position.set(-T.x * adsT, -T.y * adsT, (-dv.d - T.z) * adsT);
     } else holder.position.set(0, 0, 0);
   }
   return {
@@ -406,7 +418,7 @@ function makeViewmodel(parent) {
     handSamples() {
       const g = new THREE.Group();
       for (const k of ['nade', 'smoke', 'napalm']) { const h = held(k) || standIn(k); for (const o of [h.body || h, h.pin]) if (o) g.add(o.clone()); }
-      for (const k of ['sight', 'optic']) { const o = prop(k); if (o) { keep(o); o.visible = false; g.add(o); } }
+      for (const k of ['sight', 'mro', 'optic']) { const o = prop(k); if (o) { keep(o); o.visible = false; g.add(o); } }
       return g;
     },
   };

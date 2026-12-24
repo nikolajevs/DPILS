@@ -1356,6 +1356,12 @@ console.log('the ready belt and the backpack stores:');
   ok(!s2.active && p.pack.filter(k => k === 'sight').length === 2, 'a second collimator is taken (one for each gun)');
   const s3 = pick('sight');   // the third is refused while two are owned
   ok(s3.active && p.pack.filter(k => k === 'sight').length === 2, 'a third collimator is refused while two are owned');
+  pick('mro');
+  ok(p.pack.includes('mro') && A.last('inv').sights.mro === 1, 'the other red dot (the MRO) is a kind of its own: taken with two 510C at hand');
+  msg(A, { t: 'attach', w: 0, kind: 'mro' });
+  ok(p.attach[0] === 'mro' && p.pack.includes('optic') && !p.pack.includes('mro'), 'the MRO goes on the gun as any sight');
+  msg(A, { t: 'attach', w: 0, kind: 'optic' });
+  p.pack[p.pack.indexOf('mro')] = null;   // the kits below fill the pack as before
   // a full pack refuses the take-off
   let guard = 0;
   while (p.pack.includes(null) && guard++ < 40) pick('med');

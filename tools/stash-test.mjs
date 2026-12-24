@@ -49,6 +49,9 @@ console.log('the stash book:');
   ok(k.pack.join() === 'g0,sight,sight,med', 'the pack drops a gun of the slots, a repeated gun, the sights over the cap and the unknown keys', k.pack.join());
   ok(cleanKit({ pack: Array(40).fill('med') }).pack.length === INV.packSlots, 'the pack fits its cells');
   ok(JSON.stringify(kitCounts(k)) === JSON.stringify({ g2: 1, optic: 1, g0: 1, sight: 2, med: 1 }), 'the kit counts its things', JSON.stringify(kitCounts(k)));
+  const k2 = cleanKit({ guns: [5, 6], attach: ['mro', 'sight'], pack: ['mro', 'mro', 'sight'] });
+  ok(k2.attach.join() === 'mro,sight' && k2.pack.join() === 'mro,sight', 'the two red dots are kinds of their own, two of each', JSON.stringify(k2));
+  ok(ITEM_KEYS.includes('mro') && ITEMS.mro && ECON.price.mro === ECON.price.sight, 'the MRO is sold at the price of the 510C');
   // the shop
   ok(st.buy('Тест', 'optic').ok && st.view('Тест').coins === ECON.start.coins - ECON.price.optic && st.view('Тест').items.optic === 1, 'buying takes the price and adds the thing');
   ok(st.buy('Тест', 'g4', 5).error === 'coins', 'buying past the coins is refused');
