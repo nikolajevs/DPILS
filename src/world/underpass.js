@@ -19,7 +19,8 @@ import { walkSlab } from './walkgrid.js';
    Here:
    - the bridge ends at the height of the junction, read 10 m past its end on its axis;
    - the street has its own profile: straight from one end of the way to the other, under the bridge 5 m below the
-     deck (3.9 m clear under a beam of 1.1 m), no steeper than 4.5 %, the corners rounded;
+     deck (3.9 m clear under a beam of 1.1 m), no steeper than 4.5 %, the corners rounded; west of the bridge, while it
+     runs beside the upper carriageway, it keeps to the ground and goes down from there at 5.5 %;
    - a fine patch of the terrain (1 m, src/world/terrain.js) lays it out: the street level across its carriageway and
      sidewalk, gabions of 1.8 m on the dam side and 0.8 m towards the river with slopes of 1 : 1.5 above them, the end of
      the bridge on a level of its own; under the bridge the box is concrete, the embankment of the bridge open over it.

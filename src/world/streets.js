@@ -79,22 +79,27 @@ function ribbonV(b, p, A, B, col, E = null) {
    crowned ground — up to 1 m under it on Daugavas iela by Vienības tilts, where another street runs lower beside it —
    with the grass through it, the lane line over it, and an invisible step across the street for the cars, whose wheels
    take the asphalt only within 0.4 m of the ground (wheelGround, src/world/road-surface.js). A deck, whose heights
-   STATE.GBC gives, stays straight. The points beside such a place get the row across as well: the pieces then fan out to
-   the two edges only from a row that lies straight. */
-const BULGE = 0.08, ACROSS = 6;
+   STATE.GBC gives, stays straight. Beside such a place the street gets more rows, STEP metres apart at most, and the rows
+   on both sides of it have the points across as well: the pieces fan out to the two edges only from a row that lies
+   straight. */
+const BULGE = 0.08, ACROSS = 6, STEP = 5;
 function carriage(b, p, A, B, col, E = null) {
-  const n = p.length >> 1; if (n < 2) return; const row = [], flat = !TERR.on || STATE.GBC;
+  const n = p.length >> 1, flat = !TERR.on || STATE.GBC; if (n < 2) return;
+  const lay = (ax, az, bx, bz) => { let bulge = false;   // a row from edge to edge
+    if (!flat) { const h0 = terrainH(ax, az), h1 = terrainH(bx, bz);
+      for (let k = 1; k < ACROSS && !bulge; k++) { const t = k / ACROSS; bulge = Math.abs(terrainH(ax + (bx - ax) * t, az + (bz - az) * t) - h0 - (h1 - h0) * t) > BULGE; } }
+    return { ax, az, bx, bz, bulge, v: 0, c: 1 }; };
+  const row = []; let q = null;
   for (let i = 0; i < n; i++) {
-    const [tx, tz, m] = frame(p, i, n, E), x = p[2 * i], z = p[2 * i + 1], a = (typeof A === 'number' ? A : A[i]) * m, w = (typeof B === 'number' ? B : B[i]) * m - a;
-    let bulge = false;
-    if (!flat) { const h0 = terrainH(x - tz * a, z + tx * a), h1 = terrainH(x - tz * (a + w), z + tx * (a + w));
-      for (let k = 1; k < ACROSS && !bulge; k++) { const t = k / ACROSS, d = a + w * t; bulge = Math.abs(terrainH(x - tz * d, z + tx * d) - h0 - (h1 - h0) * t) > BULGE; } }
-    row.push({ x, z, tx, tz, a, w, bulge, v: 0, c: 1 });
+    const [tx, tz, m] = frame(p, i, n, E), x = p[2 * i], z = p[2 * i + 1], a = (typeof A === 'number' ? A : A[i]) * m, e = (typeof B === 'number' ? B : B[i]) * m;
+    const r = lay(x - tz * a, z + tx * a, x - tz * e, z + tx * e);
+    if (q && (q.bulge || r.bulge)) { const m = Math.ceil(Math.hypot(x - p[2 * i - 2], z - p[2 * i - 1]) / STEP);
+      for (let k = 1; k < m; k++) { const t = k / m; row.push(lay(q.ax + (r.ax - q.ax) * t, q.az + (r.az - q.az) * t, q.bx + (r.bx - q.bx) * t, q.bz + (r.bz - q.bz) * t)); } }
+    row.push(q = r);
   }
-  for (let i = 0; i < n; i++) { const r = row[i], c = r.c = r.bulge || i && row[i - 1].bulge || i < n - 1 && row[i + 1].bulge ? ACROSS : 1;
-    b.ensure(c + 1); r.v = b.v;
-    for (let k = 0; k <= c; k++) { const d = r.a + r.w * k / c; b.vert(r.x - r.tz * d, 0, r.z + r.tx * d, 0, 1, 0, col); } }
-  for (let i = 0; i < n - 1; i++) { const { v, c } = row[i], { v: u, c: e } = row[i + 1];
+  row.forEach((r, i) => { const c = r.c = r.bulge || row[i - 1]?.bulge || row[i + 1]?.bulge ? ACROSS : 1; b.ensure(c + 1); r.v = b.v;
+    for (let k = 0; k <= c; k++) b.vert(r.ax + (r.bx - r.ax) * k / c, 0, r.az + (r.bz - r.az) * k / c, 0, 1, 0, col); });
+  for (let i = 1; i < row.length; i++) { const { v, c } = row[i - 1], { v: u, c: e } = row[i];
     for (let j = 0, k = 0; j < c || k < e;)
       if (k === e || j < c && (j + 1) / c <= (k + 1) / e) { b.triUp(v + j, v + j + 1, u + k); j++; } else { b.triUp(v + j, u + k, u + k + 1); k++; } }
 }

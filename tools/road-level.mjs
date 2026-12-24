@@ -17,7 +17,8 @@
    levels itself (terrain-level.mjs: the railways, the dams, the cutting), 45 m round the bridges and the arch of Rīgas iela
    are left alone.
    The change goes into the detail blocks of the file (the 5 m grid is not touched); the server and the page read the same
-   file. Run it after tools/terrain.js --las and tools/road-profile.mjs; a second run finds little left to change. */
+   file. Run it once, after tools/terrain.js --las and tools/road-profile.mjs, on what they
+   wrote: a second run still moves the slopes beside the streets by up to 0.3 m. */
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import { decodeHeights, detailAt, detailTiles, encodeDetail, terrainDetail } from '../src/world/terrain-code.mjs';
