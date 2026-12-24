@@ -5,6 +5,7 @@ import { worldSpace } from '../render/world-space.js';
 import { COVER_GLSL, rainCoverTick } from '../render/rain-cover.js';
 import { setWet } from '../render/wet.js';
 import { sky, terrainH } from '../world/terrain.js';
+import { groundH } from '../fortress/ground-height.js';
 
 /* ---------- the electric storm: the lightning, the arcs, the charged air and the light of the flashes ----------
    storm.js keeps the zone (the circle from the server, the wall, the HUD, the maps); this module is its weather, all
@@ -298,7 +299,7 @@ function freeBolt() { let b = bolts[0]; for (const B of bolts) { if (B.t >= B.en
 // a cloud-to-ground bolt hitting (x, z) from `top`
 function groundBolt(B, x, z, top) {
   const R = B.R; R.n = 0;
-  const gy = terrainH(x, z), H = top - gy, lean = H * 0.32;
+  const gy = groundH(x, z), H = top - gy, lean = H * 0.32;
   const p = zig(x + (Math.random() - 0.5) * lean, top, z + (Math.random() - 0.5) * lean, x, gy - 0.5, z, 7, 0.24);
   chain(R, p, 1.5, 1, 1, 0, 1, 0);   // the half-width with its glow: close by a wider ribbon blooms into a pillar
   const n = p.length / 3, nf = 3 + Math.floor(Math.random() * 5);
@@ -320,7 +321,7 @@ function cloudBolt(B, x, z, tx, tz, y) {
 // the strike itself: the bolt, its sound and, near, the white of the screen
 function strike(x, z, cx, cz, kind, d, tx, tz) {
   const B = freeBolt(), ground = kind !== 'cloud';
-  if (ground) groundBolt(B, x, z, terrainH(x, z) + 300 + Math.random() * 160);
+  if (ground) groundBolt(B, x, z, groundH(x, z) + 300 + Math.random() * 160);
   else cloudBolt(B, x, z, tx, tz, terrainH(x, z) + 230 + Math.random() * 160);
   life(B, ground);
   B.x = x; B.z = z; B.d = d; B.ang = Math.atan2(z - cz, x - cx) / 6.2831853 + 0.5;
@@ -353,11 +354,11 @@ function boltTick(B, dt) {
 function arcShape(A) {
   const R = A.R; R.n = 0;
   const ax = A.x - A.tx * A.len / 2, az = A.z - A.tz * A.len / 2, bx = A.x + A.tx * A.len / 2, bz = A.z + A.tz * A.len / 2;
-  const p = zig(ax, terrainH(ax, az) + 0.15, az, bx, terrainH(bx, bz) + 0.15, bz, 4, 0.34), n = p.length / 3;
+  const p = zig(ax, groundH(ax, az) + 0.15, az, bx, groundH(bx, bz) + 0.15, bz, 4, 0.34), n = p.length / 3;
   for (let i = 0; i < n; i++) p[i * 3 + 1] += Math.sin(Math.PI * i / (n - 1)) * A.hgt * (0.7 + Math.random() * 0.3);   // an arch over the ground
   chain(R, p, 0.2, 1, 1, 0, 1, 0);
   const m = Math.floor(n * (0.3 + Math.random() * 0.4)) * 3, gx = p[m] + (Math.random() - 0.5) * 3, gz = p[m + 2] + (Math.random() - 0.5) * 3;
-  chain(R, zig(p[m], p[m + 1], p[m + 2], gx, terrainH(gx, gz), gz, 3, 0.4), 0.12, 0.7, 0.4, 0, 1, 0);   // a spit down to the ground
+  chain(R, zig(p[m], p[m + 1], p[m + 2], gx, groundH(gx, gz), gz, 3, 0.4), 0.12, 0.7, 0.4, 0, 1, 0);   // a spit down to the ground
   commit(R);
 }
 function spawnArc(x, z, tx, tz) {

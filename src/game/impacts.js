@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { buildingAt } from '../world/data.js';
-import { terrainH } from '../world/terrain.js';
 import { pip } from '../core/util.js';
 import { walkH } from '../world/walkgrid.js';
 import { LIGHTDIR, U, camera, scene } from '../render/renderer.js';
@@ -11,6 +10,7 @@ import { domeCross, domeHit } from './siege.js';
 import { clearGlass, glassEvents, glassHit, glassSamples, onSpray, passGlass, tickGlass } from './glass.js';
 import { pageFences } from '../world/fence-index.js';
 import { markPool } from './marks.js';
+import { groundH } from '../fortress/ground-height.js';
 
 /* ---------- realistic shots: flying tracers, bullet marks, dust, sparks, shells ----------
    The game (mp.js) knows where every bullet stops: a wall, the ground or a body. This module draws the consequences.
@@ -144,13 +144,13 @@ function refine(o, d, len, v, k, ev = fenceEvents(o, d, len, v, k)) {
   const fe = fenceEnd(ev, len);
   if (fe) { const [x, y, z] = bulletAt(o, d, fe.t, v, k); return { x, y, z, n: [fe.nx, 0, fe.nz], kind: 'fence', mat: fe.mat || 'conc' }; }
   const block = t => {
-    const x = o[0] + d[0] * t, y = o[1] + d[1] * t - bulletDrop(t, v, k), z = o[2] + d[2] * t, g = terrainH(x, z);
+    const x = o[0] + d[0] * t, y = o[1] + d[1] * t - bulletDrop(t, v, k), z = o[2] + d[2] * t, g = groundH(x, z, y);
     if (y < g) return 1;
     const b = buildingAt(x, z, y); return b && y < (b.y ?? g + (b.top || 12)) ? 2 : carAt(x, y, z) ? 3 : 0;
   };
   let lo = Math.max(0, len - 1.6), hi = len;
   if (!block(hi)) hi = len; else for (let i = 0; i < 9; i++) { const mid = (lo + hi) / 2; if (block(mid)) hi = mid; else lo = mid; }
-  const [x, y, z] = bulletAt(o, d, hi, v, k), g = terrainH(x, z), b = buildingAt(x, z, y);
+  const [x, y, z] = bulletAt(o, d, hi, v, k), g = groundH(x, z, y), b = buildingAt(x, z, y);
   d = bulletDir(d, hi, v, k);   // the way the bullet was going when it met the surface: the roof and the wall face read it
   const car = carAt(x, y, z);
   if (car && !b) {   // a car: from above the roof, else the side facing away from the axis
@@ -159,7 +159,7 @@ function refine(o, d, len, v, k, ev = fenceEvents(o, d, len, v, k)) {
     return { x, y, z, n: [nx / L, 0, nz / L], kind: 'car' };
   }
   if (!b || y < g + 0.08) {   // the ground: its normal is the slope of the terrain
-    const e = 0.6, hx = (terrainH(x + e, z) - terrainH(x - e, z)) / (2 * e), hz = (terrainH(x, z + e) - terrainH(x, z - e)) / (2 * e), L = Math.hypot(hx, 1, hz);
+    const e = 0.6, hx = (groundH(x + e, z, y) - groundH(x - e, z, y)) / (2 * e), hz = (groundH(x, z + e, y) - groundH(x, z - e, y)) / (2 * e), L = Math.hypot(hx, 1, hz);
     return { x, y: Math.max(y, g), z, n: [-hx / L, 1 / L, -hz / L], kind: 'ground' };
   }
   if (d[1] < -0.2 && y > (b.y ?? g + (b.top || 12)) - 0.9) return { x, y, z, n: [0, 1, 0], kind: 'roof' };   // came from above onto the roof
@@ -458,7 +458,7 @@ function tickFx(dt) {
       if (!s.sleep) {
         s.vy -= 9.81 * dt; s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt;
         if (s.spin > 0.01) { SQ.setFromAxisAngle(s.ax, s.spin * dt); s.q.premultiply(SQ); }
-        const g0 = terrainH(s.x, s.z); let g = g0 + walkH(s.x, s.z), kind = 'ground';
+        const g0 = groundH(s.x, s.z, s.y); let g = g0 + walkH(s.x, s.z), kind = 'ground';
         const b = buildingAt(s.x, s.z, s.y);
         const top = b && (b.y ?? g0 + (b.top || 12));
         if (b && s.y >= top - 0.1) { g = top; kind = 'roof'; }   // fired from a roof: the case stays on it

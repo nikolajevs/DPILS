@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GRASS_U, MACRO_GLSL, std } from '../render/materials.js';
+import { PAVED_GLSL, PAVING } from '../render/fort-paving.js';
 import { macroTex } from '../render/textures.js';
 import { POST, U, camera, renderer, scene, terrUniforms } from '../render/renderer.js';
 import { NO_LIFT } from '../render/world-space.js';
@@ -8,6 +9,7 @@ import { yardRects } from '../landmarks/gardens.js';
 import { BGRID, BLD, COL } from './data.js';
 import { FENCE_TAG, WALL_TAG, WORKS_TAG } from './climb-tags.mjs';
 import { terrainH } from './terrain.js';
+import { fortGround } from '../fortress/ground-height.js';
 import { WH, eachSlab } from './walkgrid.js';
 
 /* ---------- the grass ----------
@@ -16,7 +18,9 @@ import { WH, eachSlab } from './walkgrid.js';
    drawn once more, from above, into a map of 88 × 88 m around the eye (drawMap; a new one every 8 m of the way). The map
    holds, 17 cm a texel, the colour of the ground and the height of its grass (tGrassC), the height of the drawn ground
    itself (up to 0.35 m under terrainH, as its triangles are coarser), how dense the grass stands and how wild it grows
-   (tGrassP). Houses, slabs, garden beds and drives are cut out of it; along walls and fences the grass is taller (onGround).
+   (tGrassP). Houses, slabs, garden beds and drives are cut out of it, and what is paved in the fortress (fort-paving.js);
+   along walls and fences the grass is taller (onGround). The works of the fortress bring their own colour and say where
+   they are trodden (userData.grows of their material, src/fortress/ground.js).
    The blades stand in tiles of 2 × 2 m, one mesh for a level of detail, an instance a tile: a blade reads the map in the
    vertex shader and folds up where nothing grows. Its base and its mean colour are those of the ground beneath, so the
    blades run out into the painted ground without a line. The density falls as the square of the distance and their
@@ -29,26 +33,27 @@ const STAT = { draws: 0, ms: 0, tiles: 0, blades: 0, tris: 0 };
 const cam = new THREE.OrthographicCamera(-HALF, HALF, HALF, -HALF, 1, 2 * UP);
 cam.up.set(0, 0, -1);
 const top = new THREE.Scene(); top.matrixWorldAutoUpdate = false;
-let rt = null, layers = null, stones = null, cx = 1e9, cz = 0, cy = 0;
-const uY0 = { value: 0 }, uAside = { value: new THREE.Vector2() };
+let rt = null, layers = null, stones = null, cx = 1e9, cz = 0, cy = 0, paved = 0;
+const uY0 = { value: 0 }, uAside = { value: new THREE.Vector2() }, uBare = { value: 0 };
 
-const VERT = `
+// own: what a ground with a colour of its own adds { attrs, vars, vert, pars, colour }
+const VERT = own => `
 #include <common>
-attribute float aGrp; varying vec3 vC; varying vec3 vP; varying float vK; uniform float uKind; uniform vec2 uAside;
+${own ? own.attrs + own.vars : ''}attribute float aGrp; varying vec3 vC; varying vec3 vP; varying float vK; uniform float uKind; uniform vec2 uAside;
 void main() {
   vec4 p = modelMatrix * vec4(position, 1.0); p.xz += uAside; p.y += terrainH(p.xz);
   vP = p.xyz; vK = 0.0;
 #ifdef GROWS
-  vC = pow(color, vec3(2.2)); vK = uKind < 0.0 ? floor(aGrp * 255.0 + 0.5) : uKind; if (vK > 9.5) vK = 0.0;
+  vC = pow(color, vec3(2.2)); vK = uKind < 0.0 ? floor(aGrp * 255.0 + 0.5) : uKind; if (vK > 9.5) vK = 0.0;${own ? own.vert : ''}
 #endif
   gl_Position = projectionMatrix * viewMatrix * p;
 }`;
-const FRAG = `
+const FRAG = own => `
 layout(location = 0) out vec4 oC; layout(location = 1) out vec4 oP;
-varying vec3 vC; varying vec3 vP; varying float vK; uniform float uY0; uniform vec4 uLook; uniform vec3 uTint;
+varying vec3 vC; varying vec3 vP; varying float vK; uniform float uY0; uniform float uBare; uniform vec4 uLook; uniform vec3 uTint;
 #include <common>
 #ifdef GROWS
-${MACRO_GLSL}
+${own ? own.vars + own.pars : ''}${MACRO_GLSL}${PAVED_GLSL}
 // the kinds of the land: the height of its grass (m), how dense it stands, how wild it grows
 vec3 kindOf(float k) {
   if (k < 0.5) return vec3(0.13, 1.0, 0.35);    // grass
@@ -64,31 +69,31 @@ void main() {
 #ifdef GROWS
   float k = floor(vK + 0.5); vec3 c = vC * uTint; if (uLook.w > 0.5) c = groundMacro(c, vP.xz, k, 1.0);
   vec3 s = uLook.x < 0.0 ? kindOf(k) : uLook.xyz;
-  float green = smoothstep(0.8, 0.92, c.g / max(c.r, 1e-4)) * smoothstep(0.92, 0.8, c.b / max(c.g, 1e-4));   // a grey pitch, a brown path
+  float green = smoothstep(0.8, 0.92, c.g / max(c.r, 1e-4)) * smoothstep(0.92, 0.8, c.b / max(c.g, 1e-4));   // a grey pitch, a brown path${own ? own.colour : ''}
   vec4 n = texture2D(uMacro, vP.xz * 0.021 + 0.13);
-  float g = green * mGreen, h = s.x * smoothstep(0.1, 0.6, g) * mix(1.0, 0.55 + 1.1 * n.r * n.r, s.z);
+  float g = green * mGreen, h = s.x * smoothstep(0.1, 0.6, g) * mix(1.0, 0.55 + 1.1 * n.r * n.r, s.z) * (1.0 - fortPaved(vP.xz)) * (1.0 - uBare);
   oC = vec4(sqrt(c), h / ${HMAX.toFixed(2)}); oP = vec4(vP.y - uY0, s.y * mix(0.35, 1.0, g), s.z, 1.0);
 #else
   oC = oP = vec4(0.0);
 #endif
 }`;
-function topMat(grows, look, kind, tint = [1, 1, 1]) {
-  const m = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VERT, fragmentShader: FRAG, vertexColors: grows, defines: grows ? { GROWS: 1 } : {},
-    uniforms: { uY0, uAside, uKind: { value: kind }, uLook: { value: new THREE.Vector4(...look) }, uTint: { value: new THREE.Vector3(...tint) }, uMacro: { value: macroTex() } }, depthTest: false, depthWrite: false, side: THREE.DoubleSide });
+function topMat(grows, look, kind, tint = [1, 1, 1], own = null) {
+  const m = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VERT(own), fragmentShader: FRAG(own), vertexColors: grows, defines: grows ? { GROWS: 1 } : {},
+    uniforms: { uY0, uAside, uBare, uKind: { value: kind }, uLook: { value: new THREE.Vector4(...look) }, uTint: { value: new THREE.Vector3(...tint) }, uMacro: { value: macroTex() }, uPavMap: PAVING.uPavMap, uPavBox: PAVING.uPavBox, ...(own ? own.uniforms : {}) }, depthTest: false, depthWrite: false, side: THREE.DoubleSide });
   terrUniforms(m);
   if (!grows) Object.assign(m, { transparent: false, blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.ZeroFactor });
   else m.blending = THREE.NoBlending;
   return m;
 }
 let NONE = null;
-function layerMat(key) {
+function layerMat(key, own) {
+  if (own) return topMat(true, own.look, 0, [1, 1, 1], own);
   const k = key.replace(/^ground-/, '').replace(/-hex$/, '');
   if (k === 'land') return topMat(true, [-1, 0, 0, 1], -1);
   if (k === 'base') return topMat(true, [0.14, 1, 0.6, 1], 0);
   if (k === 'park-lawn') return topMat(true, [0.07, 1, 0.1, 1], 0, [0.27, 0.32, 0.16]);
   if (k === 'spw-lawn') return topMat(true, [0.05, 1, 0, 1], 0);
   if (k === 'sch-pitch') return topMat(true, [0.04, 1, 0, 1], 6);
-  if (/^fort-ground/.test(k)) return topMat(true, [0.2, 1, 0.7, 0], 0);
   return NONE;
 }
 function findLayers() {
@@ -96,12 +101,12 @@ function findLayers() {
   scene.updateMatrixWorld();
   scene.traverse(o => {
     const m = o.material; if (!o.isMesh || !m || Array.isArray(m) || !o.layers.mask || o.isInstancedMesh || o.userData.grass) return;
-    const key = m.customProgramCacheKey().replace(NO_LIFT, ''), fort = /^(fort-ground|ft-path|ft-snd)/.test(key);
+    const key = m.customProgramCacheKey().replace(NO_LIFT, ''), own = m.userData.grows || null, fort = own || /^ft-(snd|cob)/.test(key);
     if (/^(kerb|ft-wood|lm-(nv-|us-)?bed)$/.test(key)) { stones.push(o); return; }   // the kerb stones, the flower beds: lower than the grass, it would stick out of them
     if (!fort && !(o.renderOrder > -51 && o.renderOrder < -29.5)) return;
     if (!fort && (m.colorWrite === false || (m.transparent && !m.isShaderMaterial) || key === 'mark')) return;
-    if (!mats.has(key)) mats.set(key, layerMat(key));
-    layers.push({ o, m: mats.get(key), n: fort ? 1 : 0 });
+    if (!mats.has(key)) mats.set(key, layerMat(key, own));
+    layers.push({ o, m: mats.get(key), n: fort ? 1 : 0, bb: own && own.bb });
   });
   layers.sort((a, b) => a.n - b.n || a.o.renderOrder - b.o.renderOrder);
 }
@@ -190,18 +195,20 @@ function drawMap(x, z) {
     rt.textures[1].type = THREE.HalfFloatType; GRASS_U.tGrassC.value = rt.textures[0]; GRASS_U.tGrassP.value = rt.textures[1];
   }
   if (!layers) findLayers();
-  cx = Math.round(x / TILE) * TILE; cz = Math.round(z / TILE) * TILE; cy = terrainH(cx, cz); uY0.value = cy;
+  cx = Math.round(x / TILE) * TILE; cz = Math.round(z / TILE) * TILE; cy = terrainH(cx, cz); uY0.value = cy; paved = PAVING.uPavBox.value.z;
   cam.position.set(cx, UP, cz); cam.lookAt(cx, 0, cz); cam.updateMatrixWorld();
   onGround();
-  const list = [], back = [];
+  const list = [], back = [], works = [];
   const take = (o, m, r, to) => { for (let p = o; p; p = p.parent) if (!p.visible) return; back.push([o, o.material, o.renderOrder]); o.material = m; o.renderOrder = r; to.push(o); }, low = [];
-  for (const l of layers) take(l.o, l.m, l.n ? -20 : l.o.renderOrder, list);
+  for (const l of layers) { if (l.bb && (cx + HALF < l.bb[0] || cx - HALF > l.bb[2] || cz + HALF < l.bb[1] || cz - HALF > l.bb[3])) continue; take(l.o, l.m, l.bb ? -20 : l.n ? -19 : l.o.renderOrder, list); if (l.bb) works.push(l); }
   for (const o of stones) take(o, NONE, 0, low);
   list.push(band, solid);
   try {
-    draw(list, true);
+    // the walls of the works leave gaps in their ground: its edges run on into them, bare, or the blades there would hang between the ground and nothing
+    if (works.length) { uBare.value = 1; [[1, 1], [-1, 1], [1, -1], [-1, -1]].forEach(([a, b], k) => { uAside.value.set(a * 0.25, b * 0.25); draw(works.map(l => l.o), !k); }); uBare.value = 0; uAside.value.set(0, 0); }
+    draw(list, !works.length);
     if (low.length) for (const [a, b] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) { uAside.value.set(a * 0.07, b * 0.07); draw(low, false); }   // a kerb is a texel wide: drawn a little aside each way, it takes the grass by its foot too
-  } finally { uAside.value.set(0, 0); for (const [o, m, r] of back) { o.material = m; o.renderOrder = r; } }
+  } finally { uBare.value = 0; uAside.value.set(0, 0); for (const [o, m, r] of back) { o.material = m; o.renderOrder = r; } }
   askTiles(); drawCuts();
   STAT.draws++; STAT.ms = +(performance.now() - t0).toFixed(2);
 }
@@ -377,9 +384,9 @@ function grassFrame(R = 34) {
   STAT.tiles = STAT.blades = STAT.tris = 0; GRASS_U.uGrassL.value.x = 0;
   if (!POST) return;
   if (!LV) build();
-  const p = camera.position, gy = terrainH(p.x, p.z), alt = p.y - gy;
+  const p = camera.position, gy = terrainH(p.x, p.z) + fortGround(p.x, p.z, p.y), alt = p.y - gy;
   if (!R || alt > R) { for (const l of LV) l.m.visible = false; return; }
-  if (Math.max(Math.abs(p.x - cx), Math.abs(p.z - cz)) > STEP) drawMap(p.x, p.z); else if (fresh) drawCuts();
+  if (Math.max(Math.abs(p.x - cx), Math.abs(p.z - cz)) > STEP || paved !== PAVING.uPavBox.value.z) drawMap(p.x, p.z); else if (fresh) drawCuts();
   camera.updateMatrixWorld();
   const near = 0.9 + 0.0735 * R, px = 2 * Math.tan(camera.fov * Math.PI / 360) / renderer.domElement.height;
   GRASS_U.uGrassM.value.set(p.x - cx, p.z - cz, 1 / (2 * HALF), cy - p.y);

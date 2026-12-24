@@ -20,8 +20,8 @@ function giveGround() {
 let local = null;
 const byPage = m => (local ||= groundWork(TERR, PATCHES))(m);
 // one mesh cut by the page, answering in between
-async function cutHere({ flat, tris, tol, dips }) {
-  const job = groundShape(TERR, PATCHES).subTrisJob(flat, tris, tol); while (!job.run(1024)) if (due()) await pause();
+async function cutHere({ flat, tris, tol, dips, closer }) {
+  const job = groundShape(TERR, PATCHES).subTrisJob(flat, tris, tol, closer); while (!job.run(1024)) if (due()) await pause();
   if (due()) await pause(); return { ...job.out, dip: dips ? byPage({ do: 'dips', ...job.out }).dip : null };
 }
 
@@ -42,13 +42,13 @@ function cutMeshes(parts) {
 
 /* The grid of squares over the city, NX × NZ of them, cut until it lies on the ground: in bands of its rows side by side,
    which then tell each other the sides they split on the lines between them, and are put together again, each point on
-   those lines once → a function that gives the promise of { flat, tris, dip } */
-function cutGrid(NX, NZ, tol) {
+   those lines once → a function that gives the promise of { flat, tris, dip }. closer: where it lies closer (subTrisJob) */
+function cutGrid(NX, NZ, tol, closer = null) {
   const X = i => -HX + i * 2 * HX / NX, Z = j => -HY + j * 2 * HY / NZ;
   const rows = (j0, j1) => {
     const flat = [], tris = []; for (let j = j0; j <= j1; j++) for (let i = 0; i <= NX; i++) flat.push(X(i), Z(j));
     for (let j = 0; j < j1 - j0; j++) for (let i = 0; i < NX; i++) { const k = j * (NX + 1) + i; tris.push(k, k + NX + 1, k + 1, k + 1, k + NX + 1, k + NX + 2); }
-    return { flat, tris, tol };
+    return { flat, tris, tol, closer };
   };
   const K = Math.min(NZ, Math.max(1, 2 * helpers())), at = k => Math.round(k * NZ / K);
   const first = Array.from({ length: K }, (_, k) => ask({ do: 'band', key: k, ...rows(at(k), at(k + 1)), lines: [k ? Z(at(k)) : null, k < K - 1 ? Z(at(k + 1)) : null].filter(z => z !== null) }));

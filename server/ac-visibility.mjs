@@ -15,7 +15,7 @@ export function visible(p, v, world, smoke, now, ally) {
   let ok = true;
   for (let i = 1; i < steps; i++) {
     const f = i / steps, x = p.x + f * dx, z = p.z + f * dz, y = p.y + f * dy;
-    const ground = world.ground(x, z);
+    const ground = world.ground(x, z, y);
     if (ground > y + 1.5) { ok = false; break; }
     const blocked = (x, z) => {
       const b = world.buildingAt(x, z, y);

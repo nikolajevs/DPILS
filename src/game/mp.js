@@ -25,7 +25,6 @@ import { setHoly, clearHoly, holyBell, holyWin, holyTick, holyMap, holyMe, holyS
 import { domeSample } from './siege-dome.js';
 import { setSiege, siegeYou, siegeOut, siegeWin, clearSiege, siegeTick, siegeMap, siegeNet, siegeAudio, domeHit } from './siege.js';
 import { setDrones, dronesSnap, droneGone, clearDrones, dronesTick, dronesMap, dronesSample, dronesAudio } from './drones.js';
-import { terrainH } from '../world/terrain.js';
 import { camera, canvas, renderer, scene } from '../render/renderer.js';
 import { setCycle } from '../render/lighting.js';
 import { big, closeMap, drawMini, mapTick } from '../ui/map.js';
@@ -53,6 +52,7 @@ import { fxSamples, tracerShot, bindTracer, hitTracer, tickFx, clearFx, dmgFloat
 import { WEAPONS as WSRV, AMMO_BOX, AMMO_NAME, GL, NAPALM, SMOKE, W_BUS, W_CAR, W_DRONE, W_TRAIN, W_TRAM, ammoKey, bulletAt, bulletDrop } from '../../server/combat.mjs';   // the server's own ballistics: the muzzle velocities, the drag and the bullet's fall
 import { rideSpread } from '../../server/vehicles.mjs';
 import { makePhysics } from '../../server/physics.mjs';   // the server's own shot scan: the page predicts the punched walls by the same code
+import { groundH } from '../fortress/ground-height.js';
 
 /* ---------- online shooter: deathmatch on the city map ----------
    The server (server/index.mjs) owns health, kills and respawns. This module: the connection, the other players
@@ -155,7 +155,7 @@ const marks = new Map();   // id → until: the cargo carriers marked for everyo
 /* ---------- geometry ---------- */
 // the server's shot scan over the page's own city data: fire() predicts the wall (and the walls punched through by the
 // weapon's budget) by exactly the code the server flies — the tracer and the hit agree on thin sheds and corner clips
-const cityPhys = makePhysics(buildingAt, terrainH);
+const cityPhys = makePhysics(buildingAt, (x, z, y) => groundH(x, z, y));
 // how far the shot flies before the ground or a roof line stops it (sight lines, sound, the near-wall muzzle check);
 // the scan starts at 0.3 m (a wall the shooter leans on stops the shot too) and is bisected to ~3 mm (the same
 // refinement impacts.js uses for the mark), so the tracer stops at the wall, not up to 1.5 m inside it. The barrel
@@ -168,7 +168,7 @@ function freePath(o, d, len, cars = false, v = 0, k = 0) {   // cars: parked and
 }
 function wallPath(o, d, len, v, k = 0) {
   const block = t => {
-    const x = o[0] + d[0] * t, y = o[1] + d[1] * t - (v ? bulletDrop(t, v, k) : 0), z = o[2] + d[2] * t, g = terrainH(x, z);
+    const x = o[0] + d[0] * t, y = o[1] + d[1] * t - (v ? bulletDrop(t, v, k) : 0), z = o[2] + d[2] * t, g = groundH(x, z, y);
     if (y < g) return true;
     const b = buildingAt(x, z, y); return !!(b && y < (b.y ?? g + (b.top || 12)));   // the height matters: an open canopy does not muffle sound
   };
@@ -547,7 +547,7 @@ function wallHit(o, d, len, hear = 45, v = 0, k = 0) {
   if (s.d > hear) return;
   const fence = fenceStop(o, d, len, v, k);   // a fence: the ring of its sheet steel, the knock of its boards, the crack of its concrete
   if (fence) { try { hitSound(ac(), actx.master, fence === 'metal' ? 'metal' : 'wall', (fence === 'metal' ? 0.6 : 0.7) * 4 / (4 + s.d) * (1 - s.d / hear), s.d, s.pan, FENCE_SND[fence] || 'concrete'); } catch (e) {} return; }
-  const car = !!carAt(x, y, z), ground = !car && y - terrainH(x, z) < 0.5;
+  const car = !!carAt(x, y, z), ground = !car && y - groundH(x, z, y) < 0.5;
   if (car) { try { hitSound(ac(), actx.master, 'metal', 0.8 * 4 / (4 + s.d) * (1 - s.d / hear), s.d, s.pan); } catch (e) {} return; }
   const mat = ground ? (onRoad(x, z, 1.5) ? 'road' : 'grass') : (WALL_MAT[(buildingAt(x, z) || {}).kind] || 'concrete');
   try { hitSound(ac(), actx.master, ground ? 'ground' : 'wall', 0.7 * 4 / (4 + s.d) * (1 - s.d / hear), s.d, s.pan, mat); } catch (e) {}

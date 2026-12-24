@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { STATE } from '../core/state.js';
 import { rest } from '../core/pause.js';
-import { fortGround } from '../fortress/ground-height.js';
+import { fortGround, fortReady } from '../fortress/ground-height.js';
 import { gfCarve } from '../landmarks/griva-fortress.js';
 import { spwGround } from '../landmarks/speedway.js';
 import { RAIL_ENDS, detailKeep, levelGround } from './terrain-level.mjs';
@@ -213,7 +213,7 @@ async function terrainInit() {
   // where the page levels the ground itself (src/world/terrain-level.mjs, the server does the same); keep: how much of the
   // fine detail stays at each node of the grid
   const keep = new Float32Array(n).fill(1);
-  for (const _ of levelGround(T, q, keep, C, dec)) await rest();
+  for (const _ of levelGround(T, q, keep, C, dec, window.FORT_LAND)) await rest();
   // the Grīva bridgehead fort: rampart band raised, moats dug (src/landmarks/griva-fortress.js) — on a coarse grid only:
   // the lidar 5 m grid has its ramparts (half of the band 1.7 m and more over the ground round it) and moats (3.5 m
   // deep) already, and the carve doubled them
@@ -233,7 +233,7 @@ async function terrainInit() {
   setPatch(karkluPatch(terrainH));   // Kārklu iela by the Vidzemes roundabout
   setPatch(vidzemesPatch(terrainH));   // Vidzemes iela under the railway at 1. Pasažieru iela
   setPatch(rigasArchPatch());   // Rīgas iela: the ramp below the flood dike and through its arch (src/world/rigas-arch.js)
-
+  await rest(); fortReady();   // the works of the fortress stand on heights of their own (src/fortress/works.mjs)
 }
 /* The fine detail (terrain.js d: the 1 m lattice of the lidar, smoothed, with the streets levelled, over the bilinear
    grid; tools/terrain.js) into TERR.det for terrainH, and into one texture for the shaders (tDet, above). keep scales it
@@ -344,7 +344,7 @@ function walkLift(x, z, prev = null) {
   const floor = terrainH(x, z), bridge = bridgeY(x, z, 0, 0, prev);
   // The sidewalks above the Rīgas iela passage have no raised edge on the lower ramp.
   const underArch = prev !== null && prev <= floor + 1 && rigasArchRoadLift(x, z, 0, 0, null) > 1.2 && !bridge;
-  const y = fortGround(x, z) + (upUnder(x, z, 0, 0, prev) ? 0 : vbGround(x, z) + vbLift(x, z))
+  const y = fortGround(x, z, prev) + (upUnder(x, z, 0, 0, prev) ? 0 : vbGround(x, z) + vbLift(x, z))
     + floor + bridge + spwGround(x, z) + (underArch ? 0 : walkH(x, z, bridge));
   const hall = whFloor(x, z);   // the floor of a hollow warehouse (src/buildings/wh-floor.js), level over the ground inside
   return hall > y ? hall : y;

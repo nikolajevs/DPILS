@@ -41,7 +41,7 @@ vec3 waterSky(vec3 R) {
 }`;
 const waterSkyU = () => { const su = sky.material.uniforms; return { uSunDir: U.sunDir, uSkyTop: su.uSkyTop, uSkyHor: su.uSkyHor, uSkyGlow: su.uSkyGlow, uCloudLit: su.uCloudLit, uCloudDark: su.uCloudDark, uCover: su.uCover }; };
 const FRAG = `uniform float uTime; uniform sampler2D uNormal; uniform sampler2D uShore; uniform vec4 uShoreA;
-uniform vec3 uSunCol; uniform float uNight; uniform float uShoreFix;
+uniform vec3 uSunCol; uniform float uNight; uniform float uShoreFix; uniform vec4 uMurk;
 uniform samplerCube uProbeA; uniform samplerCube uProbeB; uniform float uProbeMix; uniform float uProbeOn;
 varying vec3 vWorld;
 #include <common>
@@ -56,9 +56,10 @@ void main() {
   vec3 n1 = sampleN(p / 34.0 + uTime * vec2(0.010, 0.006)), n2 = sampleN(p / 13.0 + uTime * vec2(-0.012, 0.018));
   vec3 n = normalize(vec3(n1.x + n2.x, n1.y * n2.y, n1.z + n2.z));
   n = normalize(mix(n, vec3(0.0, 1.0, 0.0), smoothstep(150.0, 1500.0, dist) * 0.75));
+  n = normalize(mix(n, vec3(0.0, 1.0, 0.0), uMurk.a * 0.9));   // no wind down in a moat
   vec3 V = normalize(cameraPosition - vWorld), R = reflect(-V, n);
   // Fresnel: at a grazing angle the water mirrors the sky, from above one sees into it
-  float F = 0.05 + 0.95 * pow(1.0 - max(dot(n, V), 0.0), 4.0);
+  float F = (0.05 + 0.95 * pow(1.0 - max(dot(n, V), 0.0), 4.0)) * (1.0 - 0.45 * uMurk.a);
   float sd = max(dot(R, uSunDir), 0.0);
   vec3 skyc = waterSky(R);
   // the city itself in the mirror: the two nearest probes (bridge, square, Gubišče), shot once per time of day;
@@ -70,7 +71,8 @@ void main() {
   }
   // the water body: greener over the shallows by the banks, dark blue-green out in the stream
   float dark = 1.0 - 0.6 * uNight - 0.3 * pow(uNight, 4.0);   // 1 by day, 0.4 in the evening (uNight 0.8), 0.1 at night
-  vec3 body = mix(vec3(0.075, 0.30, 0.28), vec3(0.012, 0.085, 0.13), smoothstep(0.05, 0.8, depth)) * dark;
+  vec3 body = mix(vec3(0.075, 0.30, 0.28), vec3(0.012, 0.085, 0.13), smoothstep(0.05, 0.8, depth));
+  body = mix(body, uMurk.rgb, uMurk.a) * dark;   // standing water: a moat, dark with weed
   vec3 col = mix(body, skyc, F);
   // the sun: a wide sheen and sharp sparks on the ripples
   col += uSunCol * (pow(sd, 1200.0) * 1.2 + pow(sd, 120.0) * 0.12) * smoothstep(-0.05, 0.1, uSunDir.y);
@@ -81,7 +83,7 @@ void main() {
   /* see-through over the shallows, as in the game, and fading in over the first metres from the bank: the edge one sees
      is the smooth line of the distance field, not the straight sides and corners of the OSM outline */
   float alpha = (0.55 + 0.4 * smoothstep(3.0, 16.0, shore)) + F * 0.3 + foam;
-  alpha = clamp(alpha, 0.0, 1.0) * (uShoreFix >= 0.0 ? 1.0 : smoothstep(0.0, 3.5, shore));
+  alpha = clamp(alpha + 0.3 * uMurk.a, 0.0, 1.0) * (uShoreFix >= 0.0 ? 1.0 : smoothstep(0.0, 3.5, shore));
   gl_FragColor = vec4(col, alpha);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -141,15 +143,15 @@ function waterDeep(a) {
 }
 
 let SHORE = null, NORMAL = null; const MATS = new Map();
-function waterMat(shoreFix = -1) {
-  if (MATS.has(shoreFix)) return MATS.get(shoreFix);
+function waterMat(shoreFix = -1, murk = false) {
+  const key = murk ? 'murk' : shoreFix; if (MATS.has(key)) return MATS.get(key);
   if (!SHORE) SHORE = shoreTexture();
   if (!NORMAL) { NORMAL = { value: waterNormalTex() }; NORMAL.value.wrapS = NORMAL.value.wrapT = THREE.RepeatWrapping;
     // the game's normal map once it has arrived (till then the procedural one of the city)
     new THREE.TextureLoader().load('textures/water_normal.webp', t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; NORMAL.value = t; }); }
   const m = hook(new THREE.ShaderMaterial({ uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog]), vertexShader: VERT, fragmentShader: FRAG, fog: true, transparent: true, depthWrite: false }), 'water');
-  Object.assign(m.uniforms, PU, waterSkyU(), { uTime: U.time, uNormal: NORMAL, uShore: { value: SHORE.tex }, uShoreA: { value: SHORE.a }, uShoreFix: { value: shoreFix }, uSunCol: U.sunCol, uNight: U.night });
-  MATS.set(shoreFix, m);
+  Object.assign(m.uniforms, PU, waterSkyU(), { uTime: U.time, uNormal: NORMAL, uShore: { value: SHORE.tex }, uShoreA: { value: SHORE.a }, uShoreFix: { value: shoreFix }, uMurk: { value: new THREE.Vector4(0.030, 0.042, 0.022, murk ? 1 : 0) }, uSunCol: U.sunCol, uNight: U.night });
+  MATS.set(key, m);
   return m;
 }
 

@@ -4,6 +4,7 @@ import { U, hook } from './renderer.js';
 import { PU } from './cityprobe.js';
 import { GLASS_GLSL, MU, glassLights } from './mirror.js';
 import { wetGround, wetUniforms } from './wet.js';
+import { PAVE_GLSL, PAVING, pavingOf } from './fort-paving.js';
 import { LITE } from './device.js';
 import { ATLAS_ROWS, macroTex } from './textures.js';
 import { BRK, BRK_GLSL, BRK_POINT, BRK_VERT } from './broken-glass.js';
@@ -422,7 +423,7 @@ vec3 groundMacro(vec3 c, vec2 w, float grp, float dt) {
 }
 `;
 // the kind of ground of a material key (the land of the city: per vertex, vGrp); -1: no macro field (the markings)
-const macroOf = key => key === 'land' ? 'vGrp' : /pitch/.test(key) ? 6 : /lawn|base/.test(key) ? 0 : /asph|deck/.test(key) ? 7
+const macroOf = key => key === 'land' ? 'vGrp' : /^fort/.test(key) ? -1 : /pitch/.test(key) ? 6 : /lawn|base/.test(key) ? 0 : /asph|deck/.test(key) ? 7
   : /pave|esplanade/.test(key) ? 8 : /sand/.test(key) ? 5 : /dirt|ground|track|ballast/.test(key) ? 9 : -1;
 /* The ground is dry and matte: the grain of the detail varies the roughness slightly, nothing more. The damp asphalt
    patches that mirrored the lamps and the sky are gone — at eye level their sheen shimmered and hid the far players.
@@ -437,14 +438,18 @@ const macroOf = key => key === 'land' ? 'vGrp' : /pitch/.test(key) ? 6 : /lawn|b
    the least width of a blade at 1 m, the density. Under the blades the ground is in their shade (GRASS_SHADE): seen from
    above, near the eye, it shows between them. */
 const GRASS_U = { tGrassC: { value: null }, tGrassP: { value: null }, uGrassM: { value: new THREE.Vector4() }, uGrassL: { value: new THREE.Vector4(0, 1, 0, 1) } };
-const GRASS_KEYS = /^(land|base|park-lawn|spw-lawn)$/, GRASS_SHADE = `
+const GRASS_KEYS = /^(land|base|park-lawn|spw-lawn|fort-lawn)$/, GRASS_SHADE = `
       float gNear = length(vViewPosition) / max(uGrassL.x, 1e-3);
       if (gNear < 4.0) {
         vec2 gUv = 0.5 + (vWxz - cameraPosition.xz + uGrassM.xy) * vec2(uGrassM.z, -uGrassM.z);
         diffuseColor.rgb *= 1.0 - 0.5 * smoothstep(0.02, 0.3, textureLod(tGrassC, gUv, 0.0).a) * textureLod(tGrassP, gUv, 0.0).y * (1.0 - smoothstep(0.8, 3.0, gNear));
       }`;
-function groundMaterial(tex, scale, amt, key, extra = '') {   // extra: GLSL that may change diffuseColor at the world point vWxz
+/* extra: GLSL that may change diffuseColor at the world point vWxz. own: a ground with a shape and normals of its own
+   (the works of the fortress, src/fortress/ground.js), which writes depth like any solid: { uniforms, attrs: its own vertex
+   attributes, vert: GLSL that takes them into vars, the varyings; pars: what extra needs declared (after uDetail) } */
+function groundMaterial(tex, scale, amt, key, extra = '', own = null) {
   const wet = wetGround(key), nrm = amt > 0 && tex.userData.nrm, hex = !!(nrm && tex.userData.hex && !LITE), sc = scale.toFixed(4);
+  const pv = pavingOf(key), pave = pv < 0 ? '' : `\n      diffuseColor.rgb = fortPaving(diffuseColor.rgb, vWxz, length(vViewPosition), ${pv.toFixed(1)});${nrm ? ' dN *= 1.0 - pvM;' : ''}`;   // the streets, squares and walks of the fortress
   const grp = macroOf(key), mac = grp === -1 ? '' : `\n      diffuseColor.rgb = groundMacro(diffuseColor.rgb, vWxz, ${typeof grp === 'number' ? grp.toFixed(1) : grp}, dt);`;
   // the land of the city brings its kind per vertex (0…9, normalised bytes); a mesh of it without one reads 0, grass —
   // and whatever else a stray generic attribute value says is taken for grass as well
@@ -461,10 +466,11 @@ function groundMaterial(tex, scale, amt, key, extra = '') {   // extra: GLSL tha
       float nFade = 1.0 - smoothstep(20.0, 90.0, length(vViewPosition)); vec2 dN = vec2(0.0);
       if (nFade > 0.0) dN = (ATLAS(uDetailN, nq, ndx, ndy).xy * 2.0 - 1.0) * nFade;` : `
       float dt = texture2D(uDetail, vWxz * ${sc}).r * 2.0;`;
-  return std({ vertexColors: true, roughness: 0.96, metalness: 0, depthWrite: false }, 'ground-' + key + (hex ? '-hex' : ''), s => {
-    s.uniforms.uDetail = { value: tex }; if (nrm) s.uniforms.uDetailN = { value: nrm }; if (mac) s.uniforms.uMacro = { value: macroTex() }; if (grass) Object.assign(s.uniforms, GRASS_U); wetUniforms(s);
-    s.vertexShader = 'varying vec2 vWxz;\n' + grpV[0] + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvWxz = (modelMatrix * vec4(transformed, 1.0)).xz;' + grpV[1])
-      .replace('#include <beginnormal_vertex>', `vec2 tW = (modelMatrix * vec4(position, 1.0)).xz;   // ground lies flat in its geometry: its normal is that of the terrain
+  return std({ vertexColors: true, roughness: 0.96, metalness: 0, depthWrite: !!own }, 'ground-' + key + (hex ? '-hex' : ''), s => {
+    s.uniforms.uDetail = { value: tex }; if (nrm) s.uniforms.uDetailN = { value: nrm }; if (mac) s.uniforms.uMacro = { value: macroTex() }; if (pave) Object.assign(s.uniforms, PAVING); if (grass) Object.assign(s.uniforms, GRASS_U); wetUniforms(s);
+    if (own) Object.assign(s.uniforms, own.uniforms);
+    s.vertexShader = 'varying vec2 vWxz;\n' + grpV[0] + (own ? own.attrs + own.vars : '') + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvWxz = (modelMatrix * vec4(transformed, 1.0)).xz;' + grpV[1] + (own ? own.vert : ''));
+    if (!own) s.vertexShader = s.vertexShader.replace('#include <beginnormal_vertex>', `vec2 tW = (modelMatrix * vec4(position, 1.0)).xz;   // ground lies flat in its geometry: its normal is that of the terrain
         // the smooth slope of the height grid (terrSlope: its bilinear cells would light in facets), that of the 1 m
         // detail and the fine patches over 1.5 m: ditches, banks and embankments light as slopes (src/world/terrain.js)
         // the four samples in a loop: written out, terrFine (the detail and ten patches) was inlined four times, and
@@ -474,10 +480,10 @@ function groundMaterial(tex, scale, amt, key, extra = '') {   // extra: GLSL tha
         float gX = -sl.x + (tf[0] - tf[1]) / 1.5;
         float gZ = -sl.y + (tf[2] - tf[3]) / 1.5;
         vec3 objectNormal = normalize(vec3(gX, 1.0, gZ));`);
-    s.fragmentShader = 'uniform sampler2D uDetail; varying vec2 vWxz;\n' + grpV[2] + (nrm ? 'uniform sampler2D uDetailN;\n' : '') + SAMPLE_GLSL + (hex ? HEX_GLSL : '') + (mac ? MACRO_GLSL : '') + (grass ? 'uniform sampler2D tGrassC; uniform sampler2D tGrassP; uniform vec4 uGrassM; uniform vec4 uGrassL;\n' : '') + wet.pars +
+    s.fragmentShader = 'uniform sampler2D uDetail; varying vec2 vWxz;\n' + grpV[2] + (own ? own.vars + own.pars : '') + (nrm ? 'uniform sampler2D uDetailN;\n' : '') + SAMPLE_GLSL + (hex ? HEX_GLSL : '') + (mac ? MACRO_GLSL : '') + (pave ? PAVE_GLSL : '') + (grass ? 'uniform sampler2D tGrassC; uniform sampler2D tGrassP; uniform vec4 uGrassM; uniform vec4 uGrassL;\n' : '') + wet.pars +
       s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>${detail}
       float dt2 = texture2D(uDetail, vWxz * ${(scale * 0.137).toFixed(4)} + 0.37).r * 2.0;
-      diffuseColor.rgb *= mix(1.0, dt, ${amt.toFixed(3)}) * mix(1.0, dt2, ${(amt * 0.6).toFixed(3)});${extra}${mac}${grass ? GRASS_SHADE : ''}${wet.color}`)
+      diffuseColor.rgb *= mix(1.0, dt, ${amt.toFixed(3)}) * mix(1.0, dt2, ${(amt * 0.6).toFixed(3)});${extra}${mac}${pave}${grass ? GRASS_SHADE : ''}${wet.color}`)
       .replace('#include <roughnessmap_fragment>', `float roughnessFactor = roughness * (0.9 + 0.1 * dt);${wet.rough}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       #if ${nrm ? 1 : 0}
@@ -492,10 +498,10 @@ function groundMaterial(tex, scale, amt, key, extra = '') {   // extra: GLSL tha
         vec2 q = vWxz * ${scale.toFixed(4)};
         float gx = texture2D(uDetail, q + vec2(e, 0.0)).r - texture2D(uDetail, q - vec2(e, 0.0)).r;
         float gz = texture2D(uDetail, q + vec2(0.0, e)).r - texture2D(uDetail, q - vec2(0.0, e)).r;
-        vec3 slope = mat3(viewMatrix) * vec3(-gx, 0.0, -gz) * k * (1.0 - smoothstep(20.0, 90.0, length(vViewPosition)));
+        vec3 slope = mat3(viewMatrix) * vec3(-gx, 0.0, -gz) * k * (1.0 - smoothstep(20.0, 90.0, length(vViewPosition)))${pave ? ' * (1.0 - pvM)' : ''};
         normal = normalize(normal + slope);
       }
-      #endif${wet.normal}`);
+      #endif${pave ? '\n      normal = normalize(normal + mat3(viewMatrix) * vec3(pvN.x, 0.0, pvN.y));' : ''}${wet.normal}`);
   });
 }
 

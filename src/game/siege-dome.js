@@ -26,7 +26,7 @@
    pointer) the finer currents are left out (LITE). */
 import * as THREE from 'three';
 import { POST, U, camera, renderer, scene } from '../render/renderer.js';
-import { terrainH } from '../world/terrain.js';
+import { groundH } from '../fortress/ground-height.js';
 import { reduceMotion } from '../core/env.js';
 import { DOME_RISE, SIEGE, domeFront } from '../../server/combat.mjs';
 import { P } from './player.js';
@@ -146,7 +146,7 @@ function shellGeometry(R, ox, oy, oz) {
       const vv = [cn[0] * sp + scatter(), cn[1] * sp + 4 + 10 * Math.random(), cn[2] * sp + scatter()];
       let tl = 0;
       for (let it = 0; it < 3; it++) {   // when its centre comes down to the ground where it will land
-        const gl = terrainH(ox + pv[0] + vv[0] * tl, oz + pv[2] + vv[2] * tl) - oy + 0.35, dy = pv[1] - gl;
+        const gl = groundH(ox + pv[0] + vv[0] * tl, oz + pv[2] + vv[2] * tl) - oy + 0.35, dy = pv[1] - gl;
         tl = dy <= 0 ? 0 : (vv[1] + Math.sqrt(vv[1] * vv[1] + 2 * G * dy)) / G;
       }
       const release = (wave + times[a] + times[b]) / 3 + ws * 0.13;
@@ -173,24 +173,24 @@ function groundGeometry(R, RY, ox, oy, oz) {
     for (let j = 0; j < rows - 1; j++) for (let i = 0; i < cols - 1; i++) { const q = b + j * cols + i; idx.push(q, q + cols, q + 1, q + 1, q + cols, q + cols + 1); }
   };
   const SEG = 361, foot = az => {   // where the shell meets the ground at this azimuth
-    const c = Math.cos(az), s = Math.sin(az), gl = terrainH(ox + c * R, oz + s * R) - oy;
+    const c = Math.cos(az), s = Math.sin(az), gl = groundH(ox + c * R, oz + s * R) - oy;
     return R * Math.sqrt(Math.max(0, 1 - (gl / RY) * (gl / RY)));
   };
   const feet = Array.from({ length: SEG }, (_, i) => foot(i / (SEG - 1) * Math.PI * 2));
   const RM = [-26, -12, -5, -1.5, -0.5, 0, 0.5, 1.5, 5, 12, 26, 44];
   grid(SEG, RM.length, (i, j) => {
     const az = i / (SEG - 1) * Math.PI * 2, r = feet[i] + RM[j], x = Math.cos(az) * r, z = Math.sin(az) * r;
-    return [[x, terrainH(ox + x, oz + z) - oy + 0.3, z], [0, i / (SEG - 1), RM[j]]];
+    return [[x, groundH(ox + x, oz + z) - oy + 0.3, z], [0, i / (SEG - 1), RM[j]]];
   });
   const HC = 26, CR = [0, 0.15, 0.4, 0.7, 1];
   grid(SEG, CR.length, (i, j) => {
-    const az = i / (SEG - 1) * Math.PI * 2, g0 = terrainH(ox + Math.cos(az) * feet[i], oz + Math.sin(az) * feet[i]) - oy - 1, y = g0 + CR[j] * HC;
+    const az = i / (SEG - 1) * Math.PI * 2, g0 = groundH(ox + Math.cos(az) * feet[i], oz + Math.sin(az) * feet[i]) - oy - 1, y = g0 + CR[j] * HC;
     const r = R * Math.sqrt(Math.max(0, 1 - (y / RY) * (y / RY))) + 0.8;
     return [[Math.cos(az) * r, y, Math.sin(az) * r], [1, i / (SEG - 1), CR[j]]];
   });
   grid(145, 38, (i, j) => {
     const az = i / 144 * Math.PI * 2, f = j / 37, r = R * 1.45 * f, x = Math.cos(az) * r, z = Math.sin(az) * r;
-    return [[x, terrainH(ox + x, oz + z) - oy + 0.9, z], [2, i / 144, f]];
+    return [[x, groundH(ox + x, oz + z) - oy + 0.9, z], [2, i / 144, f]];
   });
   grid(SEG, 5, (i, j) => {
     const az = i / (SEG - 1) * Math.PI * 2;
@@ -241,7 +241,7 @@ function pointsGeometry(R, RY, ox, oy, oz) {
   pos.push(0, RY + 2, 0); ap.push(1, 0, 0, 0);
   for (let i = 0; i < NS; i++) {
     const a = Math.random() * Math.PI * 2, x = Math.cos(a) * (R + 0.5), z = Math.sin(a) * (R + 0.5);
-    pos.push(x, terrainH(ox + x, oz + z) - oy + 0.4, z); ap.push(2, Math.random(), 0, Math.random());
+    pos.push(x, groundH(ox + x, oz + z) - oy + 0.4, z); ap.push(2, Math.random(), 0, Math.random());
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -797,7 +797,7 @@ const LIGHT_IDLE = new THREE.Color(0x8fa8ff), LIGHT_HOT = new THREE.Color(0xfff1
 const panOf = (x, z) => { const dx = x - P.x, dz = z - P.z, d = Math.hypot(dx, dz); return d > 0.01 ? Math.max(-1, Math.min(1, (Math.cos(P.yaw) * dx - Math.sin(P.yaw) * dz) / d)) : 0; };
 export function domeShow(d) {
   domeClear();
-  const R = d.r, RY = R * SQ, gy = terrainH(d.cx, d.cz), oy = gy - 3, m = mats();
+  const R = d.r, RY = R * SQ, gy = groundH(d.cx, d.cz), oy = gy - 3, m = mats();
   DU.uR.value = R; DU.uRy.value = RY; DU.uFallT.value = -1; DU.uHot.value = 0; DU.uFlare.value = 0; DU.uTime.value = 0;
   for (const h of DU.uHits.value) h.set(0, 0, 0, -99);
   const root = new THREE.Group(); root.position.set(d.cx, oy, d.cz); root.userData.noProbe = true;

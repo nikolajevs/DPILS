@@ -1,21 +1,21 @@
-import { FORT_CIRCLE } from '../fortress/fort-circle.mjs';
-import { fss } from '../fortress/works.mjs';
 import { spwCap } from '../landmarks/speedway-axis.mjs';
 import { southApproach } from './karklu-profile.mjs';
 import { CUT, JN, WTAPER, cutH, cutLocal, initCut, wallSide } from './latgales-profile.mjs';
 import { northGrade } from './vidzemes-north.mjs';
 
+const fss = t => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
+
 /* ---------- where the page levels the ground of the lidar ----------
    The railways, the streets on dams, the fortress, the speedway and the cutting of Latgales iela: the height grid of
    terrain.js (q: decimetres) is changed in place before anything stands on it. The page does it in terrainInit
    (terrain.js), the server in loadWorld (server/world.mjs): with the raw grid there the bots of the fortress stood up to
-   10 m off the ground the players saw. C: the city (citydata.js), dec: the decoder of its lines.
+   10 m off the ground the players saw. C: the city (citydata.js), dec: the decoder of its lines, LAND: fortress-relief.js.
    The fine detail of the lidar would stand on the levelled grid as a second relief: keep (per node of the grid) is how
    much of it stays there (detailKeep). A generator, so that the page can pause between the steps. */
-function* levelGround(T, q, keep, C, dec) {
+function* levelGround(T, q, keep, C, dec, LAND) {
   terrainRails(T, q, keep, C, dec); yield;
   terrainDams(T, q, keep, C, dec); yield;
-  fortSite(T, q, keep); speedwaySite(T, q, keep); yield;
+  if (LAND) fortLand(q, T.nx, keep, LAND); speedwaySite(T, q, keep); yield;
   cutCarve(T, q, keep, C, dec); yield;
 }
 // how much of the fine detail stays at a point, for detailTiles (terrain-code.mjs)
@@ -157,11 +157,11 @@ function terrainDams(T, q, keep, C, dec) {
   }
   for (let c = 0; c < q.length; c++) if (dmin[c] < R) { const w = dmin[c] < R0 ? 1 : 1 - fss((dmin[c] - R0) / (R - R0)); q[c] = Math.round(q[c] * (1 - w) + tgt[c] * 10 * w); keep[c] = Math.min(keep[c], 1 - w); }
 }
-// the fortress keeps a level site: inside it the height of the ground round it, blending out over 200 m
-function fortSite(T, q, keep) {
-  const { cx, cz, R } = FORT_CIRCLE, n = q.length, at = k => Math.hypot(T.x0 + (k % T.nx) * T.step - cx, T.z0 + Math.floor(k / T.nx) * T.step - cz);
-  let s = 0, m = 0; for (let k = 0; k < n; k++) { const d = at(k); if (d > R + 60 && d < R + 160) { s += q[k]; m++; } }
-  const c = m ? s / m : 0; for (let k = 0; k < n; k++) { const d = at(k); if (d < R + 260) { const f = fss((d - R - 60) / 200); q[k] = Math.round(c + (q[k] - c) * f); keep[k] = Math.min(keep[k], f); } }
+/* The works of the fortress stand on their own triangles (src/fortress/relief.mjs, fortress-relief.js). Under them the
+   grid is a smooth sheet that meets the ground round them, and the streets that run through the works lie on it: the
+   nodes LAND.base lists, [row, first column, height, steps to the next ones …] (tools/fort-relief.mjs). */
+function fortLand(q, nx, keep, LAND) {
+  for (const [j, i, h, ...d] of LAND.base) { let k = j * nx + i, v = h; q[k] = v; keep[k] = 0; for (const e of d) { q[++k] = v += e; keep[k] = 0; } }
 }
 // the speedway stadium lies level: the track, both stands and the paddock at the mean height of the track (the ground
 // there falls 1.5 m towards Jelgavas iela), blending back to the terrain between 90 and 140 m from the axis of the track
