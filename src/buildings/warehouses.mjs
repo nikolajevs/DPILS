@@ -68,11 +68,11 @@ const rect = (cx, cz, ux, uz, ha, hb) => { const vx = -uz, vz = ux, o = []; for 
 const bboxOf = r => { let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (let i = 0; i < r.length; i += 2) { x0 = Math.min(x0, r[i]); x1 = Math.max(x1, r[i]); z0 = Math.min(z0, r[i + 1]); z1 = Math.max(z1, r[i + 1]); } return [x0, z0, x1, z1]; };
 
 // the openings on the edge (x1, z1)–(x2, z2) of a ring: [{ s0, s1, top }] along it, sorted; in: the inner ring (the
-// openings stand WALL_T in from the outer face there)
+// openings stand WALL_T in from the outer face there, or as thick as the door says: d.t)
 function edgeGaps(doors, x1, z1, x2, z2, L, fy, inner = false) {
   if (!doors || L < 0.5) return null; const tx = (x2 - x1) / L, tz = (z2 - z1) / L, out = [];
   for (const d of doors) {
-    const k = inner ? WALL_T : 0, cx = d.x - d.nx * k, cz = d.z - d.nz * k;
+    const k = inner ? d.t ?? WALL_T : 0, cx = d.x - d.nx * k, cz = d.z - d.nz * k;
     if (Math.abs(tx * d.tx + tz * d.tz) < 0.98) continue;
     const s = (cx - x1) * tx + (cz - z1) * tz, off = Math.abs(-(cx - x1) * tz + (cz - z1) * tx); if (off > 0.15 || s < 0 || s > L) continue;
     out.push({ s0: Math.max(0, s - d.w / 2), s1: Math.min(L, s + d.w / 2), top: fy + d.ht });
@@ -94,7 +94,7 @@ function hallWalls(plan) {
       for (const [s0, s1] of g ? solidParts(g, L) : [[0, L]]) out.push([x1 + tx * s0, z1 + tz * s0, x1 + tx * s1, z1 + tz * s1]);
     }
   }
-  for (const d of plan.doors) for (const s of [-1, 1]) { const x = d.x + d.tx * s * d.w / 2, z = d.z + d.tz * s * d.w / 2; out.push([x, z, x - d.nx * WALL_T, z - d.nz * WALL_T]); }
+  for (const d of plan.doors) for (const s of [-1, 1]) { const x = d.x + d.tx * s * d.w / 2, z = d.z + d.tz * s * d.w / 2; out.push([x, z, x - d.nx * (d.t ?? WALL_T), z - d.nz * (d.t ?? WALL_T)]); }
   return out;
 }
 
@@ -193,16 +193,17 @@ function whOpen(plan, groundRef, h) {
 }
 /* a point (x, z) inside the outline of the hall b at the height y (absolute; null: a body standing on the floor): the
    prop that stands there, the hall itself where it is solid (the walls, the roof over the room), or null where it is open */
+const NONE = [];
 function whAt(b, x, z, y) {
   const w = b.wh, ib = w.ib, low = w.floor + 0.5;
   if (x >= ib[0] && x <= ib[2] && z >= ib[1] && z <= ib[3] && pip(x, z, w.inner)) {
     // y0: the underside of a thing on an upper storey of a house (src/buildings/houses.mjs) — a body on the ground floor
     // (y null) is not stopped by it
-    const list = w.pf ? w.pf[y == null ? 0 : Math.max(0, Math.min(w.pf.length - 1, Math.floor((y - w.floor) / w.fh)))] : w.props;   // a home: the things of the storey of y
+    const st = w.pf ? y == null ? 0 : Math.max(0, Math.min(w.pf.length - 1, Math.floor((y - w.floor) / w.fh))) : 0, list = w.near ? w.near[st].get(Math.floor(x / 4) * 65536 + Math.floor(z / 4)) || NONE : w.pf ? w.pf[st] : w.props;   // a home: the things of the storey of y
     for (const p of list) { const bb = p.bb; if (x >= bb[0] && x <= bb[2] && z >= bb[1] && z <= bb[3] && (y == null ? !(p.y0 > low) : y < p.y && !(y < p.y0)) && pip(x, z, p.ring)) return p; }
     if (w.ramps) for (const r of w.ramps) { const bb = r.bb; if (x >= bb[0] && x <= bb[2] && z >= bb[1] && z <= bb[3] && pip(x, z, r.ring)) { const ry = rampY(r, x, z); if (y == null ? !(r.y0 > low) && !r.entry : y < ry && y >= r.y0 - 0.05) return { ...r, y: ry }; } }
     if (y != null && w.slabs) for (const s of w.slabs) if (y < s.y && y >= s.y0 && !(s.holes && s.holes.some(h => pip(x, z, h)))) return s;
-    return y == null || y < w.ceil ? null : b;
+    return y == null || y < w.ceil && !(w.vault && w.vault(x, z, y - w.floor)) ? null : b;   // (a hall of an arsenal: the masonry over its vault)
   }
   // the openings: a door is open below its lintel; a window (y0: its sill) only between its sill and its head, and never
   // for a body standing (y null)
@@ -221,6 +222,7 @@ const canopyPlate = (h, gb) => ({ base: h - 0.25, y0: gb + h - 0.25, y: gb + h }
 // Level a walkable interior above the highest ground on the ring and a 3 m
 // grid inside. A house stands on its plinth, a warehouse on a thin slab.
 function floorLevel(plan, gb, ground) {
+  if (plan.floor != null) return plan.floor;   // measured (src/fortress/hall-plans.mjs)
   const floor = gb + (plan.yb ?? 0.06);
   if (!ground || plan.ser) return floor;
   const r = plan.inner, [x0, z0, x1, z1] = bboxOf(r);

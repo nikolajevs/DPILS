@@ -324,4 +324,4 @@ function interiorLod(x, z, y) { if (MAT) lazyLod(LIST, x, z, y, NEAR, buildCell,
 // the count of the cells built now (a check of the tools)
 const interiorCells = () => LIST.filter(c => c.m).length;
 
-export { drawHouse, finishInteriors, interiorCells, interiorLod, lateInside };
+export { drawHouse, finishInteriors, glazing, interiorCells, interiorLod, lateInside };

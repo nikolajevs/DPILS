@@ -1,3 +1,5 @@
+import { hallPlan } from '../fortress/hall-plans.mjs';
+import { lmL } from '../landmarks/frame.mjs';
 import { spwCap } from '../landmarks/speedway-axis.mjs';
 import { southApproach } from './karklu-profile.mjs';
 import { CUT, JN, WTAPER, cutH, cutLocal, initCut, wallSide } from './latgales-profile.mjs';
@@ -15,7 +17,7 @@ const fss = t => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
 function* levelGround(T, q, keep, C, dec, LAND) {
   terrainRails(T, q, keep, C, dec); yield;
   terrainDams(T, q, keep, C, dec); yield;
-  if (LAND) fortLand(q, T.nx, keep, LAND); speedwaySite(T, q, keep); yield;
+  if (LAND) { fortLand(q, T.nx, keep, LAND); underHall(T, q, keep); } speedwaySite(T, q, keep); yield;
   cutCarve(T, q, keep, C, dec); yield;
 }
 // how much of the fine detail stays at a point, for detailTiles (terrain-code.mjs)
@@ -162,6 +164,16 @@ function terrainDams(T, q, keep, C, dec) {
    nodes LAND.base lists, [row, first column, height, steps to the next ones …] (tools/fort-relief.mjs). */
 function fortLand(q, nx, keep, LAND) {
   for (const [j, i, h, ...d] of LAND.base) { let k = j * nx + i, v = h; q[k] = v; keep[k] = 0; for (const e of d) { q[++k] = v += e; keep[k] = 0; } }
+}
+/* The lidar took the stairs in the yard of the engineers' arsenal for ground, up to a metre over the floor of its halls:
+   the grid stays a hand under the floor there */
+function underHall(T, q, keep) {
+  const { f, floor, outer } = hallPlan('eng'), s = T.step, { nx } = T, node = (x, z) => Math.round((z - T.z0) / s) * nx + Math.round((x - T.x0) / s), top = q[node(-1487, 1263)] + 10 * (floor - 0.22);
+  let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (let i = 0; i < outer.length; i += 2) { x0 = Math.min(x0, outer[i]); x1 = Math.max(x1, outer[i]); z0 = Math.min(z0, outer[i + 1]); z1 = Math.max(z1, outer[i + 1]); }
+  for (let j = Math.floor((z0 - 8 - T.z0) / s); j <= (z1 + 8 - T.z0) / s; j++) for (let i = Math.floor((x0 - 8 - T.x0) / s); i <= (x1 + 8 - T.x0) / s; i++) {
+    const [u, v] = lmL(f, T.x0 + i * s, T.z0 + j * s), k = j * nx + i; if (u < -s || u > 129 + s || v < -18.5 - s || v > s) continue;
+    if (q[k] > top) { q[k] = Math.round(top); keep[k] = 0; } else if (u > 0 && u < 129 && v > -18.5 && v < 0) keep[k] = 0;
+  }
 }
 // the speedway stadium lies level: the track, both stands and the paddock at the mean height of the track (the ground
 // there falls 1.5 m towards Jelgavas iela), blending back to the terrain between 90 and 140 m from the axis of the track
