@@ -38,6 +38,7 @@ import { pondBridgeLine } from './olympic-pond.js';
 import { groundSurf, releaseGroundSurf } from './ground.js';
 import { WH, walkSlab as walkRing } from './walkgrid.js';
 import { buildStreetWear, wearMat } from './streetwear.js';
+import { roundTracks } from './track-curves.mjs';
 import { layTracks } from './tracks.js';
 import { KL, KerbB, PROF_N, kerbMaterial, kerbProfile, profileP } from './kerbs.js';
 import { scene } from '../render/renderer.js';
@@ -264,6 +265,7 @@ async function buildLines() {
      a chain leave the list, and the streets ending on it are snapped onto the circle; again in the order of the classes */
   const RINGS = findRings(sorted); sorted.sort((a, b) => rank(a) - rank(b));
   for (const _ of roundRoads(sorted, { tagsOf, keepTags, still: stillAxis(sorted) })) if (due()) await pause();   // the bends of the lines (src/world/road-curves.mjs): l.pts is the curve, l.raw the line of the data
+  roundTracks(sorted);   // those of the tracks (src/world/track-curves.mjs)
   /* Joints. OSM splits a street into ways at many nodes where nothing else meets it, and each piece was laid with square
      ends across its own last segment: where the two turn there, even by a few degrees, a wedge of ground showed between
      them from the centre line out, widest at the outer edge of the sidewalk (in the fortress by the Konstantin gate,

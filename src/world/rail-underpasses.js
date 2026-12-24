@@ -16,7 +16,7 @@ const concrete = hb('#aaa79c'), steel = hb('#48595b'), rim = hb('#798986'), dark
 function railUnderpass(b, B, { karklu, twin }) {
   const { L, pts } = B, end = L / 2, TX = (pts[2] - pts[0]) / L, TZ = (pts[3] - pts[1]) / L;
   const railPoint = (s, d) => [pts[0] + (s + end) * TX - d * TZ, pts[1] + (s + end) * TZ + d * TX];
-  const sleepers = Math.floor((end + 1.8) / 0.6), posts = Math.round(end / 1.65), ribs = Math.floor(end / 1.48);
+  const posts = Math.round(end / 1.65), ribs = Math.floor(end / 1.48);
   const point = (s, d, y) => { const [x, z] = railPoint(s, d); return [x, y, z]; };
   function beam(s, d, length, width, lo, hi, color, bottom = false) {
     const [x, z] = railPoint(s, d);
@@ -30,7 +30,6 @@ function railUnderpass(b, B, { karklu, twin }) {
   // so the backs of the wings cannot show through the ballast from above.
   beam(0, 0, L + 4, twin ? 4.4 : 4.52, -0.34, -0.08, concrete, true);
   beam(0, 0, L + 4, 3.8, -0.085, -0.012, hb('#80786e'));
-  for (let k = -sleepers; k <= sleepers; k++) beam(k * 0.6, 0, 0.24, 2.5, -0.015, 0.046, hb('#66574b'));
   for (const side of [-1, 1]) {
     // Riveted plate girders, with transverse stiffeners and a striped clearance board on each approach.
     const g = 1.79 * side;

@@ -58,8 +58,8 @@ const SLOPE = `vec2 tS = -terrSlope((modelMatrix * vec4(position, 1.0)).xz); vec
 const WEED = `
 float weedAt(vec2 p, float kind, float e) {   // 0 bare stone … 1 overgrown
   vec4 a = texture2D(uMacro, p * 0.021 + 0.13), b = texture2D(uMacro, p * 0.13);
-  float n = mStr(a.g, b.r, 0.5), old = min(0.55 * kind, 0.1 + 0.45 * kind);
-  return smoothstep(0.98 - 0.42 * old, 1.12 - 0.36 * old, n + 0.35 * (1.0 - smoothstep(0.1, 0.9, e)) * (0.4 + 0.6 * old));
+  float n = mStr(a.g, b.r, 0.5) + 0.16 * (texture2D(uMacro, p * 0.71).g - 0.5), old = min(0.55 * kind, 0.1 + 0.45 * kind);
+  return smoothstep(0.96 - 0.42 * old, 1.18 - 0.36 * old, n + 0.35 * (1.0 - smoothstep(0.1, 0.9, e)) * (0.4 + 0.6 * old));
 }
 `;
 function bedMaterial() {
@@ -79,9 +79,9 @@ function bedMaterial() {
         float yard = smoothstep(0.0, 1.0, vT.w);
         vec3 c = st.c * mix(vec3(1.9, 1.8, 1.66), vec3(1.22, 1.08, 0.93), yard);
         c *= mix(vec3(1.08, 1.02, 0.94), vec3(0.88, 0.86, 0.85), mA.g) * (0.84 + 0.32 * mB.g);
-        float w = weedAt(vWxz, vT.w, vT.z), lum = dot(st.c, vec3(0.33));
+        float w = clamp(weedAt(vWxz, vT.w, vT.z) * (1.0 + 1.1 * (0.62 - st.h) * step(dEye, 90.0)), 0.0, 1.0), lum = dot(st.c, vec3(0.33));
         c = mix(c, vec3(0.085, 0.066, 0.043) * (0.6 + 2.0 * lum), smoothstep(0.0, 0.5, w) * 0.75);   // earth has gathered where it grows
-        c = mix(c, vec3(0.07, 0.092, 0.03) * (0.7 + 1.6 * lum), smoothstep(0.35, 0.9, w) * 0.8);
+        c = mix(c, vec3(0.095, 0.12, 0.042) * (0.7 + 1.6 * lum), smoothstep(0.35, 0.9, w) * 0.8);
         diffuseColor.rgb = c; dN = st.n * (1.0 - 0.6 * w);
       } else {   // the pavers: rows across the track, 10 x 20 cm, the row next to it half a stone aside; two red courses along the edge
         float edge = 1.0 - step(0.24, vT.z); vec2 q = mix(vec2(vT.y, vT.x), vec2(vT.x, vT.z + 0.04), edge) / vec2(0.2, 0.1);
@@ -109,8 +109,8 @@ function bedMaterial() {
 }
 
 /* aT: metres along the track, metres across, how far the sleepers reach to the left and to the right (0: none here).
-   aQ (bytes): how much of the ground is bare stone and earth, how well the sleepers show, wood 0 … concrete 1, open 0 …
-   pavers 0.5 … asphalt 1. aO: oil and rust */
+   aQ (bytes): how much of the ground is bare stone and earth, how well the sleepers show, wood 0 … concrete 1 (in asphalt
+   1: the slabs of a level crossing), open 0 … pavers 0.5 … asphalt 1. aO: oil and rust */
 const BARE = `
 float bareAt(vec2 p, float u, float cov) {   // 1 bare earth and stone … 0 grass
   vec4 a = texture2D(uMacro, p * 0.047 + 0.4), b = texture2D(uMacro, p * 0.21);
@@ -158,7 +158,10 @@ function stripMaterial() {
       // in asphalt and pavers: the groove for the flange inside of each rail, the dark seam that seals it
       float shut = smoothstep(0.3, 0.45, vQ.w);
       if (shut > 0.0) {
-        float asp = smoothstep(0.6, 0.9, vQ.w), in1 = 0.76 - au, wob = (mC.r - 0.5) * 0.05 + (mB.b - 0.5) * 0.05;
+        float asp = smoothstep(0.6, 0.9, vQ.w), in1 = 0.76 - au, wob = (mC.r - 0.5) * 0.05 + (mB.b - 0.5) * 0.05, slab = shut * asp * smoothstep(0.4, 0.6, vQ.z);
+        float sl = abs(fract(sM / 1.2) - 0.5) * 1.2, seam = max(clamp((sl - 0.594) / fs + 0.5, 0.0, 1.0) * min(1.0, 0.012 / fs), 0.0);   // slabs of 1.2 m between the rails and on both sides of them
+        o = over(o, vec3(0.15, 0.148, 0.142) * (0.78 + 0.3 * mB.b + 0.2 * h12(vec2(floor(sM / 1.2 + 0.5), step(0.0, u) + 2.0 * step(0.76, au)))) * (1.0 - 0.75 * seam), slab * clamp((1.42 - au) / fu + 0.5, 0.0, 1.0));
+        asp *= 1.0 - slab;
         o = over(o, vec3(0.02, 0.019, 0.018), shut * asp * (1.0 - smoothstep(0.075, 0.125, side + wob)) * 0.75);
         o = over(o, vec3(0.018, 0.017, 0.016), shut * asp * band(au - 1.28 - wob * 2.0, 0.012, fu) * 0.6);
         o = over(o, vec3(0.1, 0.06, 0.036), shut * (1.0 - asp) * (1.0 - smoothstep(0.04, 0.11, side)) * 0.6);
@@ -178,9 +181,9 @@ function stripMaterial() {
   return m;
 }
 
-/* The rails. aR: metres along, the edge of the profile (0 … 11, src/world/tracks.js PROFILE), how bright trains keep the
-   head; the normal of a vertex is the way across the track. The faces of the profile get their normals here: a ring of
-   twelve points is enough for a foot, a web and a head with a rounded top. */
+/* The rails. aR: metres along, the point of the profile (1 … 10, src/world/tracks.js PROFILE), how bright trains keep the
+   head; the normal of a vertex is the way across the track. The faces of the profile get their normals here: ten
+   points are enough for a foot, a web and a head with a rounded top. */
 function railMaterial() {
   const m = std({ roughness: 0.6, metalness: 0 }, 'rail', s => {
     s.uniforms.uMacro = { value: macroTex() };
@@ -226,8 +229,8 @@ function sleeperMaterial() {
         float g = sn(vec2(vL.z * 70.0 + vS.y * 90.0, vL.x * 2.2)), g2 = sn(vec2(vL.z * 210.0 + vS.y * 40.0, vL.x * 5.0)), cr = smoothstep(0.8, 0.9, sn(vec2(vL.z * 46.0 + vS.y * 700.0, vL.x * 1.1 + vS.y * 9.0)));
         diffuseColor.rgb = mix(vec3(0.115, 0.09, 0.068), vec3(0.2, 0.172, 0.14), vS.y * 0.65 + 0.35 * g) * (0.72 + 0.5 * g) * mix(1.0, 0.75 + 0.5 * g2, fine); diffuseColor.rgb *= 1.0 - 0.75 * cr * fine;
         diffuseColor.rgb *= 0.55 + 0.45 * smoothstep(-0.2, 0.5, vL.w);
-      } else if (vS.x < 2.5) { diffuseColor.rgb = vColor.rgb * mix(vec3(0.6, 0.55, 0.5), vec3(1.5, 1.1, 0.85), sn(vL.xz * 60.0 + vS.y * 30.0)); sR = 0.75; }
-      else diffuseColor.rgb = vColor.rgb * (0.75 + 0.5 * sn(vL.xz * 90.0 + vL.y * 70.0));
+      } else if (vS.x < 2.5) { diffuseColor.rgb = vColor.rgb * mix(vec3(0.6, 0.57, 0.53), vec3(1.25, 1.0, 0.82), sn(vL.xz * 60.0 + vS.y * 30.0)); sR = 0.75; }
+      else diffuseColor.rgb = vColor.rgb * (0.38 + 0.36 * sn(vL.xz * 90.0 + vL.y * 70.0));
       if (vS.x < 1.5) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.072, 0.04), exp(-side * side * 90.0) * 0.55);
       if (vS.x < 1.5) diffuseColor.rgb *= 0.62 + 0.38 * smoothstep(-0.012, 0.02, vL.y);`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = sR;');

@@ -29,8 +29,9 @@ const KINDS = {   // top: the head of the rail over the ground, cov: bare ground
   G: { top: 0.075, cov: 0.36, slp: 0, flu: 0 }, S: { top: 0.15, cov: 0.7, slp: 1, flu: 0 }, B: { top: 0.15, cov: 1, slp: 1, flu: 0 },
   rail: { top: RAIL_TOP, cov: 0, slp: 1, flu: 0 }, cross: { top: 0.018, cov: 0, slp: 0, flu: 1 } };
 const RAMP = { 8: 9, 9: 2.5 }, LONG = 1.35, PAIR = 2.72, WIDE = 1.7;
-/* The profile of a rail, foot to foot over the head: across, up. The material gives its faces their normals */
-const PROFILE = [[-0.06, 0], [-0.06, 0.011], [-0.012, 0.026], [-0.01, 0.094], [-0.035, 0.105], [-0.034, 0.13], [0.034, 0.13], [0.035, 0.105], [0.01, 0.094], [0.012, 0.026], [0.06, 0.011], [0.06, 0]];
+/* The profile of a rail, foot to foot over the head: across, up, the number of the point: the material gives the faces between
+   them their normals by it. LITE: the sides go straight from the foot to the head */
+const PROFILE = [[-0.06, 0.01, 1], [-0.012, 0.026, 2], [-0.01, 0.094, 3], [-0.035, 0.105, 4], [-0.034, 0.13, 5], [0.034, 0.13, 6], [0.035, 0.105, 7], [0.01, 0.094, 8], [0.012, 0.026, 9], [0.06, 0.01, 10]].filter(p => !LITE || p[2] % 5 < 2 || p[2] === 4 || p[2] === 7);
 const STAT = { tracks: 0, rows: 0, km: 0, long: 0, near: [0, 0, 0, 0], ms: 0 };
 
 /* ---------- a mesh with its own attributes ---------- */
@@ -93,7 +94,18 @@ function rowsOf(T, others, lows, frame) {
     rows.push({ x, z, tx, tz, m: k, s: S[i], K, kind: kindAt(S[i]), top: topAt(S[i], x, z, tx, tz), l, r, sw: !!nb, yl: y(-1.5, T.gbc), yr: y(1.5, T.gbc) });
   }
   for (let i = 1; i < m - 1; i++) { const a = rows[i]; if (!a.l && rows[i - 1].l && rows[i + 1].l) a.l = a.r = LONG; }
-  return rows;
+  return fewer(rows);
+}
+/* The rows that matter: on a straight level piece of track most lie on the line between two others, across it, in height and
+   in all else within SLACK. They leave a third of the triangles out */
+const SLACK = 0.015, APART = 48;
+function fewer(rows) {
+  const out = [rows[0]]; let a = 0;
+  const free = (a, b) => { const A = rows[a], B = rows[b], d = B.s - A.s; if (d > APART) return false;
+    for (let i = a + 1; i < b; i++) { const r = rows[i], t = (r.s - A.s) / d, off = k => Math.abs(r[k] - A[k] - (B[k] - A[k]) * t); if (r.kind !== A.kind || r.kind !== B.kind || r.sw !== A.sw || r.sw !== B.sw || off('x') + off('z') > SLACK || off('yl') > SLACK || off('yr') > SLACK || off('top') > 0.004 || off('l') + off('r') > 0.03) return false; }
+    return true; };
+  for (let i = 1; i < rows.length; i++) if (i === rows.length - 1 || !free(a, i + 1)) { out.push(rows[i]); a = i; }
+  return out;
 }
 
 /* The tracks of the city. list: { li, id, cls, pts, dp, je, gbc }; o, from src/world/streets.js: spans (where a track is
@@ -124,20 +136,20 @@ function* layTracks(list, o) {
     for (const r of rows) {
       const wl = Math.max(WIDE, r.l + 0.15), wr = Math.max(WIDE, r.r + 0.15);
       const v = [-wl, wr].map(u => { const [x, z] = across(r, u), k = strip.at(x, 0, z); strip.aT.set([base + r.s, u, r.l, r.r], 4 * k);
-        strip.aQ.set([255 * r.K.cov, 255 * r.K.slp, con && !r.sw ? 255 : 0, Math.round(255 * r.K.flu)], 4 * k); strip.aO[k] = T.cls === 9 ? 90 * (r.K.cov > 0) : [110, 230, 170][old]; return k; });
+        strip.aQ.set([255 * r.K.cov, 255 * r.K.slp, (r.kind === 'cross' ? old < 2 : con && !r.sw) ? 255 : 0, Math.round(255 * r.K.flu)], 4 * k); strip.aO[k] = T.cls === 9 ? 90 * (r.K.cov > 0) : [110, 230, 170][old]; return k; });
       if (last) strip.quad(last[0], v[0], last[1], v[1]); last = v;
     }
     // the rails
     const bright = T.cls === 9 ? 1 : [1, 0.9, 0.45][old];
-    for (const side of [-1, 1]) { let from = -1;
+    for (const side of [-1, 1]) { let from = -1, was = 0;
       for (const r of rows) {
-        const off = side * GAUGE, [cx, cz] = across(r, off), want = r.yl + (r.yr - r.yl) * (off + 1.5) / 3, lift = want - terrainH(cx, cz) - (T.gbc ? T.gbc(cx, 0, cz) : 0), k0 = rail.n;
-        PROFILE.forEach(([w, h], j) => {
-          let y = r.top - FOOT + h; if (y < 0.002) { y = 0.002; w = Math.sign(w) * 0.037; }
+        const off = side * GAUGE, [cx, cz] = across(r, off), want = r.yl + (r.yr - r.yl) * (off + 1.5) / 3, lift = want - terrainH(cx, cz) - (T.gbc ? T.gbc(cx, 0, cz) : 0), k0 = rail.n, up = r.top - FOOT;
+        PROFILE.forEach(([w, h, j]) => {
+          let y = up + h; if (y < 0.002) { y = 0.002; w = Math.sign(w) * 0.037; }
           const [x, z] = across(r, off + w), k = rail.at(x, 0, z); rail.position[3 * k + 1] = lift + y + (terrainH(cx, cz) - terrainH(x, z)) + (T.gbc ? T.gbc(cx, 0, cz) : 0);
           rail.normal.set([Math.round(-r.tz * 127), 0, Math.round(r.tx * 127)], 3 * k); rail.aR.set([base + r.s, j, bright], 3 * k); });
-        if (from >= 0) for (let j = 0; j < 11; j++) rail.quad(from + j, k0 + j, from + j + 1, k0 + j + 1);
-        from = k0;
+        if (from >= 0) for (let j = 0; j + 1 < PROFILE.length; j++) if (Math.max(up, was) + Math.max(PROFILE[j][1], PROFILE[j + 1][1]) > 0.002) rail.quad(from + j, k0 + j, from + j + 1, k0 + j + 1);   // but for what lies in the ground
+        from = k0; was = up;
       } }
     // for the sleepers round the eye and the height of the rails
     const f = new Float32Array(rows.length * F), t = NEAR.rows.push(f) - 1;
@@ -157,7 +169,7 @@ function bedEdges(T, rows, grid, kinds) {
   const S = grid.s, tram = T.cls === 9, reach = tram ? 5.4 : 9, free = tram ? 1.3 : 2.35;
   const sides = rows.map(r => { const w = [free, free, -1, -1];
     grid.near(r.x, r.z, reach, (id, d, px, pz) => { const o = id * 6; if (S[o + 5] === T.li) return; const ex = S[o + 2] - S[o], ez = S[o + 3] - S[o + 1], el = Math.hypot(ex, ez) || 1; if (Math.abs(ex * r.tx + ez * r.tz) < 0.8 * el) return;
-      const lat = (px - r.x) * -r.tz + (pz - r.z) * r.tx; if (Math.abs(lat) < (tram ? 1.6 : 2.5)) return; const h = Math.min(4.6, Math.abs(lat) / 2 + 0.05), k = lat > 0 ? 1 : 0; if (w[k] > 0 || h < -w[k]) { w[k] = -h; w[2 + k] = kinds.get(S[o + 5]) ?? -1; } });
+      const lat = (px - r.x) * -r.tz + (pz - r.z) * r.tx; if (Math.abs(lat) < (tram ? 1.6 : 2.5)) return; const h = Math.abs(lat) / 2 + 0.25, k = lat > 0 ? 1 : 0; if (w[k] > 0 || h < -w[k]) { w[k] = -h; w[2 + k] = kinds.get(S[o + 5]) ?? -1; } });
     return w; });   // negative: a neighbour that far
   return [0, 1].map(k => sides.map((w, i) => { let v = w[k]; if (v < 0) for (let j = Math.max(0, i - 2); j <= Math.min(rows.length - 1, i + 2); j++) if (sides[j][k] > 0 && Math.abs(rows[j].s - rows[i].s) < 6) v = free;   // a neighbour that comes and goes for a point or two makes no notch
     const u = Math.abs(v); return { u: k ? u : -u, e: v < 0 ? 2 : 0, k: v < 0 ? w[2 + k] : -1 }; }));
@@ -175,6 +187,8 @@ function makeNear() {
     scene.add(m); mesh.push(m);
   }
 }
+// where the sleepers of one track give way to those of another, the last of them are as long as those before
+const reach = (f, a, b, t) => f[a] < 0.5 ? f[b] : f[b] < 0.5 ? f[a] : f[a] + (f[b] - f[a]) * t;
 // the sleepers round the eye at (x, z), y over the ground, when it has moved a few metres (from updateLod in src/render/post.js)
 function tracksNear(x, z, y = 0) {
   if (!mesh.length || Math.hypot(x - ex, z - ez) < STEP && Math.abs(y - ey) < STEP) return;
@@ -184,15 +198,15 @@ function tracksNear(x, z, y = 0) {
     const l = NEAR.cells.get(i * 4096 + j); if (!l) continue;
     for (let q = 0; q < l.length; q += 2) {
       const key = l[q] * 65536 + l[q + 1]; if (seen.has(key)) continue; seen.add(key);
-      const f = NEAR.rows[l[q]], a = l[q + 1] * F, b = a + F; if (f[a + 10] < 0.5 || f[b + 10] < 0.5 || Math.min(f[a + 7], f[b + 7]) < 0.5) continue;
+      const f = NEAR.rows[l[q]], a = l[q + 1] * F, b = a + F; if (f[a + 10] < 0.5 || f[b + 10] < 0.5) continue;
       const s0 = f[a + 4], s1 = f[b + 4], ds = s1 - s0;
       for (let k = Math.ceil(s0 / PITCH - 0.5); (k + 0.5) * PITCH < s1; k++) {
-        const t = ((k + 0.5) * PITCH - s0) / ds, v = c => f[a + c] + (f[b + c] - f[a + c]) * t, X = v(0), Z = v(1), D = Math.hypot(X - x, Z - z, y); if (D > R) continue;
+        const t = ((k + 0.5) * PITCH - s0) / ds, v = c => f[a + c] + (f[b + c] - f[a + c]) * t, X = v(0), Z = v(1), D = Math.hypot(X - x, Z - z, y); if (D > R || v(7) + v(8) < 1) continue;
         const wood = !(f[a + 11] > 0.5 && f[b + 11] > 0.5), M = wood ? 0 : 2, w = D < FULL_R && n[M] < CAPS[0] ? M : M + 1; if (n[w] >= CAPS[w & 1]) continue;
         const h = rnd(k, 31), turn = wood ? (rnd(k, 17) - 0.5) * 0.05 : 0, nx = v(2) - v(3) * turn, nz = v(3) + v(2) * turn, l1 = Math.hypot(nx, nz), g = mesh[w].geometry.attributes, o = n[w]++;
         g.iA.array.set([X, Z, nx / l1, nz / l1], 4 * o);
         // the slope along: per metre of the way −t, which is what z of the model runs along
-        g.iB.array.set([v(5), v(6), 0.5 * (f[a + 5] + f[a + 6] - f[b + 5] - f[b + 6]) / ds, h], 4 * o); g.iC.array.set([v(7), v(8), Math.max(0.012, v(9) - FOOT + 0.002) + (wood ? 0.006 * (rnd(k, 5) - 0.5) : 0)], 3 * o);
+        g.iB.array.set([v(5), v(6), 0.5 * (f[a + 5] + f[a + 6] - f[b + 5] - f[b + 6]) / ds, h], 4 * o); g.iC.array.set([reach(f, a + 7, b + 7, t), reach(f, a + 8, b + 8, t), Math.max(0.012, v(9) - FOOT + 0.002) + (wood ? 0.006 * (rnd(k, 5) - 0.5) : 0)], 3 * o);
       }
     }
   }
