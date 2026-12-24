@@ -17,6 +17,7 @@ import { fenceIndex } from '../src/world/fence-shots.mjs';
 import { footprintHoles } from '../src/buildings/passage-holes.mjs';
 import { CANOPY_SKIP, bboxOf, canopyPlate, floorLevel, footprints, hallWalls, pip as ringPip, rampY, warehousePlans, whAt, whOpen } from '../src/buildings/warehouses.mjs';
 import { CAGE_W, LANDING, buildingRecords, houseOpen, housePlans, houseWalls, yardObstacles } from '../src/buildings/houses.mjs';
+import { shopDoors, shopPlans } from '../src/buildings/shops-plan.mjs';
 import { darbaOf } from '../src/buildings/darba-houses.mjs';
 import { SegGrid } from '../src/core/seg-grid.mjs';
 import { FS, fortPond, fortPrep, fortStops, fortY, gateWays, gatesOf, inFort, inGateHouse, noHouse } from '../src/fortress/works.mjs';
@@ -48,7 +49,9 @@ export function loadBuildingPlans() {
   C.b = buildingRecords(C.b);
   const YD = glob('yards.js', 'YARDS'), FN = glob('fences.js', 'FENCES'), obstacles = yardObstacles(glob('gardens.js', 'GARDENS'), FN, YD);
   const fp = footprints(C.b, dec), halls = warehousePlans(C.b, dec, footprintHoles, fp), homes = housePlans(C.b, dec, footprintHoles, darbaOf, fp, obstacles);
-  return { C, Y: YD, FN, obstacles, halls, homes, other: fp.other };
+  shopDoors(homes, C.b, dec, fp);
+  const shops = shopPlans(C.b, dec, footprintHoles, fp);
+  return { C, Y: YD, FN, obstacles, halls, homes, shops, other: fp.other };
 }
 
 /* The hedges round the cannon fountain in the fortress garden (the altar of the siege) and the fence of the garden leave
@@ -86,7 +89,7 @@ function fortressGround(gates, LAND, site, zero) {
 }
 
 export function loadWorld() {
-  const t0 = Date.now(), { C, Y: YD, FN, obstacles, halls, homes } = loadBuildingPlans();
+  const t0 = Date.now(), { C, Y: YD, FN, obstacles, halls, homes, shops } = loadBuildingPlans();
   const B = [], byId = [], grid = new Map(), FT = glob('fortress.js', 'FORTRESS'), LAND = glob('fortress-relief.js', 'FORT_LAND'), gates = FT && FT.rings && LAND ? gatesOf(FT) : null; let nHoles = 0;
   for (let id = 0; id < C.b.length; id++) {
     const rec = C.b[id], rings = rec.slice(7).filter(r => r && r.length >= 6).map(dec); if (!rings.length || CANOPY_SKIP.has(id)) continue;
@@ -126,7 +129,7 @@ export function loadWorld() {
   // line of a route must not cross (wallCross: the walls are thinner than the samples of a line)
   // the homes (src/buildings/houses.mjs) the same way: their floor on the plinth over the level the house stands at
   // (the page's: the upper side of its outline, at most 2.5 m over its lowest point), their windows and storeys open
-  const plans = new Map([...halls, ...homes]), hallSegs = new SegGrid(20), navDoors = [], hallGrid = new Map();
+  const plans = new Map([...halls, ...homes, ...shops]), hallSegs = new SegGrid(20), navDoors = [], hallGrid = new Map();
   function level(ring) {
     let lo = 1e9, hi = -1e9;
     for (let i = 0; i < ring.length; i += 2) { const t = site(ring[i], ring[i + 1]); lo = Math.min(lo, t); hi = Math.max(hi, t); }
@@ -143,7 +146,7 @@ export function loadWorld() {
       }
       const fa = planFloor(p);
       b.wh = houseOpen(p, fa, fa - p.yb); b.walls = houseWalls(p, hallWalls);
-    } else { b.wh = whOpen(p, site(cx, cz) + 0.05, p.h); b.walls = hallWalls(p); }
+    } else { b.wh = whOpen(p, (p.shop ? planFloor(p) : site(cx, cz) + 0.05), p.h); b.walls = hallWalls(p); }
     for (const w of b.walls) hallSegs.add(w[0], w[1], w[2], w[3], 0, 0);
     for (const d of p.doors) navDoors.push({ x: d.x - d.nx * 0.2, z: d.z - d.nz * 0.2, nx: d.nx, nz: d.nz, w: d.w });
     const bb = b.bb; for (let i = Math.floor(bb[0] / 60); i <= Math.floor(bb[2] / 60); i++) for (let j = Math.floor(bb[1] / 60); j <= Math.floor(bb[3] / 60); j++) { const k = (i + 2000) * 4096 + j + 2000; let l = hallGrid.get(k); if (!l) hallGrid.set(k, l = []); l.push(b); }
@@ -298,7 +301,7 @@ export function loadWorld() {
       const { x, z } = L.spot, y = L.yr;
       if (!waterAt(x, z) && buildingAt(x, z, y - 0.05)?.slab) upstairs.push({ x, z, y, rise: y - bld.wh.floor });
     }
-    for (const p of halls.values()) {
+    for (const p of [...halls.values(), ...shops.values()]) {
       // The page raises the entire floor to the high side. Skip a steep hall if the item would be buried.
       const high = planFloor(p);
       for (const d of p.doors) {
@@ -318,7 +321,7 @@ export function loadWorld() {
   }
   const LD = glob('ladders.js', 'LADDERS') || [], ladders = [];
   for (let i = 0; i + 7 < LD.length; i += 8) ladders.push({ x: LD[i], z: LD[i + 1], nx: LD[i + 2], nz: LD[i + 3], g: LD[i + 4], wt: LD[i + 5], yr: LD[i + 6], pitched: !!LD[i + 7] });
-  console.log(`world: ${B.length} buildings (${nHoles} courtyards and passages open, ${halls.size} hollow warehouses, ${homes.size} hollow homes), ${wpolys.length} waters, ${q.length} ground points${D ? ` and ${D.n} tiles of 1 m detail` : ''}, ${foliage.count} crowns, ${foliage.hedges} hedges, ${fenceIdx.lines} fence lines and ${fenceIdx.piers} piers, ${foliage.areas} green areas, ${ladders.length} ladders, ${yards} yard things, ${trunks} trunks, ${poles} poles, ${Date.now() - t0} ms`);
+  console.log(`world: ${B.length} buildings (${nHoles} courtyards and passages open, ${halls.size} hollow warehouses, ${homes.size} hollow homes, ${shops.size} hollow shops), ${wpolys.length} waters, ${q.length} ground points${D ? ` and ${D.n} tiles of 1 m detail` : ''}, ${foliage.count} crowns, ${foliage.hedges} hedges, ${fenceIdx.lines} fence lines and ${fenceIdx.piers} piers, ${foliage.areas} green areas, ${ladders.length} ladders, ${yards} yard things, ${trunks} trunks, ${poles} poles, ${Date.now() - t0} ms`);
   // open water a bot may swim (bots.mjs): not a house, not a hall's wall
   const swimmable = (x, z) => waterAt(x, z) && !buildingAt(x, z);
   return { ...phys, fences: fenceIdx, trunkPath: trunkIndex(TK, ground), walkable, swimmable, wallCross, wallBy, navDoors, stairPosts, lootRooms, halls: plans.size, ground, floorAt, roofOver, buildingAt, water, waterAt, waterDepth, foliage, ladders, count: B.length };

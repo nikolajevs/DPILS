@@ -16,7 +16,7 @@ corner.add(-2, 0, 2, 0, 0.06, 0);
 corner.pushOut(body, 0.45, () => true);
 assert.ok(Math.hypot(body.x - 0.45, body.z - 0.51) < 1e-6);
 
-const { C, halls, homes, other } = loadBuildingPlans();
+const { C, halls, homes, shops, other } = loadBuildingPlans();
 assert.ok(homes.size > 6000);
 // Fixed bearings are independent of the order of the footprint vertices.
 for (const [id, count, east, south] of [
@@ -45,11 +45,12 @@ for (const p of homes.values()) {
   mapped++;
   const { count, through, side, end, flats } = p.layout, o = obb(p.ring || p.outer);
   const nx = side * (end ? -o.ux : -o.uz), nz = side * (end ? -o.uz : o.ux);
+  const ents = p.doors.filter(d => !d.shop);
   assert.equal(p.cages.length, count, `stair count in ${p.id}`);
-  assert.equal(p.doors.length, count * (through ? 2 : 1), `entrance count in ${p.id}`);
+  assert.equal(ents.length, count * (through ? 2 : 1), `entrance count in ${p.id}`);
   assert.ok(!flats.length || flats.length === count);
   for (let i = 0; i < count; i++) {
-    const pair = p.doors.filter(d => d.section === i);
+    const pair = ents.filter(d => d.section === i);
     const front = pair.filter(d => d.cv !== false);
     assert.equal(front.length, 1, `missing stair for section ${i} in ${p.id}`);
     if (through) assert.equal(pair.length, 2, `unpaired doors in ${p.id}`);
@@ -100,7 +101,7 @@ for (const p of homes.values()) {
   }
   assert.ok(p.doors.length, `house ${p.id} has no entrance`);
   assert.ok(p.block || p.rooms.length <= 2, `too many rooms in home ${p.id}`);
-  assert.ok(p.furn.every(f => (p.indus || p.shop) && f.y0 === 0 && f.kind === 7), `furniture in ${p.id}`);
+  assert.ok(p.furn.every(f => (p.indus || p.shop || p.doors.some(d => d.shop)) && f.y0 === 0 && f.kind === 7), `furniture in ${p.id}`);
   assert.ok(!wh.pf.slice(1).some(f => f.some(q => q.kind === 5)), `furniture upstairs in ${p.id}`);
   for (const d of p.doors) {
     for (const a of [-0.35, 0, 0.4, 0.85, 1.15]) {
@@ -144,7 +145,7 @@ console.log(`houses: ${homes.size} plans, ${windows} windows, ${doors} entrances
 const world = loadWorld(), ring = d => { let x = 0, z = 0; return d.map((v, i) => (i % 2 ? z += v : x += v) / 10); };
 let solid = 0, low = 0, canopies = 0;
 C.b.forEach((rec, id) => {
-  const rings = rec.slice(7).filter(r => r.length >= 6); if (!rings.length || rings.length > 1 || halls.has(id) || homes.has(id)) return;
+  const rings = rec.slice(7).filter(r => r.length >= 6); if (!rings.length || rings.length > 1 || halls.has(id) || homes.has(id) || shops.has(id)) return;
   const r = ring(rings[0]), bb = bboxOf(r), x = (bb[0] + bb[2]) / 2, z = (bb[1] + bb[3]) / 2; if (!pip(x, z, r) || noHouse(FS.gates, x, z)) return;   // (a gate or a casemate of the fortress: its rampart stands there)
   const g = world.ground(x, z), at = world.buildingAt(x, z, g + 1.6);
   if (rec[0] === 12) {
@@ -157,3 +158,20 @@ C.b.forEach((rec, id) => {
 });
 assert.ok(canopies > 1700 && low > 50, `${canopies} canopies, ${low} houses on low ground`);
 console.log(`solid at a man's height: ${solid} houses (${low} on low ground), open: ${canopies} canopies OK`);
+
+// Maxima: own buildings and the mall are hollow halls; tenant hosts keep a shop door on the glazed front.
+assert.equal(shops.size, 6, `Maxima halls: ${shops.size}`);
+assert.ok(shops.get(9686)?.doors.length >= 2, 'Maxima XX needs the south door as well as the main entrance');
+for (const p of shops.values()) {
+  assert.ok(p.doors.length, `Maxima hall ${p.id} has no entrance`);
+  const d = p.doors[0], ix = d.x - d.nx * 1.8, iz = d.z - d.nz * 1.8, g = world.ground(ix, iz);
+  assert.ok(pip(ix, iz, p.inner), `Maxima hall ${p.id} door does not open into the hall`);
+  assert.equal(world.buildingAt(ix, iz, g + 1.6), null, `Maxima hall ${p.id} is solid inside`);
+  assert.equal(world.buildingAt(d.x, d.z, g + 1.2), null, `Maxima hall ${p.id} door is shut`);
+}
+for (const id of [516, 274]) {
+  const p = homes.get(id); assert.ok(p?.doors.some(d => d.shop), `Maxima tenant ${id} has no shop door`);
+  const d = p.doors.find(q => q.shop), g = world.ground(d.x, d.z);
+  assert.equal(world.buildingAt(d.x - d.nx * 0.2, d.z - d.nz * 0.2, g + 1.2), null, `Maxima tenant ${id} shop door is shut`);
+}
+console.log(`Maxima: ${shops.size} hollow halls, tenant doors on 516 and 274 OK`);

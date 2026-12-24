@@ -30,6 +30,8 @@ import { CANOPY_SKIP, canopyPlate, edgeGaps, floorLevel, footprints, pip, solidP
 import { buildingRecords, housePlans, yardObstacles } from './houses.mjs';
 import { drawHouse, finishInteriors } from './house-draw.js';
 import { drawHall, hallCollision } from './warehouse-draw.js';
+import { drawShop, drawTenantShop } from './shop-draw.js';
+import { shopDoors, shopPlans } from './shops-plan.mjs';
 import { roofSet } from './roofs.js';
 import { ladderEdges, ladderWant } from './ladders.js';
 import { ovDrops } from '../world/overpass.js';
@@ -71,12 +73,13 @@ let HALLS = null;
 async function planHalls() {
   const fp = footprints(records, dec), obstacles = yardObstacles(window.GARDENS, window.FENCES, window.YARDS); await rest();
   const halls = warehousePlans(records, dec, footprintHoles, fp); await rest();
-  HALLS = new Map([...halls, ...housePlans(records, dec, footprintHoles, darbaOf, fp, obstacles)]); await rest();
+  const homes = housePlans(records, dec, footprintHoles, darbaOf, fp, obstacles); shopDoors(homes, records, dec, fp); await rest();
+  HALLS = new Map([...halls, ...homes, ...shopPlans(records, dec, footprintHoles, fp)]); await rest();
 }
 const hallOf = id => HALLS.get(id);
 
 // a hall or a home a landmark (a school, a shop, a standard block) draws its own way: the server would open it
-function lmWarn(id, p) { if (p) console.warn(p.house ? `house ${id} is drawn by a landmark: add it to HSKIP in houses.mjs` : `hall ${id} is drawn by a landmark: add it to SKIP in warehouses.mjs`); }
+function lmWarn(id, p) { if (p && !p.shop) console.warn(p.house ? `house ${id} is drawn by a landmark: add it to HSKIP in houses.mjs` : `hall ${id} is drawn by a landmark: add it to SKIP in warehouses.mjs`); }
 /* ---------- the details, near the eye only ----------
    Balconies, entrance canopies, the trims and chimneys of the roofs, and the small buildings (sheds, garages, kiosks)
    whole: millions of vertices over the city that only the part round the player shows. The load draws them into
@@ -151,7 +154,15 @@ function building(id, late = null) {
       c1 = COL.s.length / 6;   // its walls: [c0, c1) of COL, as tall as the sky until the roof is known (roofSet)
       if (lmOwns(outer, bb)) { lmHall(); LM_OWNED.push({ ring: outer, bb }); return; }   // drawn by buildLandmarks
       if (schClaim(id, rec, rings, outer, bb)) { lmHall(); return; }   // a school: its roof is drawn now, its walls by lmSchools
-      if (shopClaim(id, rec, rings, outer, bb)) { lmHall(); return; }   // a supermarket or a part of Ditton nams or Solo: drawn by lmShops
+      if (shopClaim(id, rec, rings, outer, bb)) {   // a supermarket or a part of Ditton nams or Solo: drawn by lmShops
+        if (hall?.shop) {
+          const Tm = tileOf(cx, cz), fa = floorLevel(hall, gb, TERR.on ? terrainH : null);
+          drawShop(hall, Tm.m, gb, BLD[bid], fa);
+          BLD[bid].top = hall.h;
+          roofSet(bid, { k: 0, y: hall.h - 0.45, wt: hall.h }, gb, c0, c1, rings);
+        } else lmHall();
+        return;
+      }
     }
     const small = (flags & 4) !== 0, T = tileOf(cx, cz), seed = Math.floor(rnd(id, 9) * 255);
     // G: the main geometry, D: the details. The details go by tiles drawn near the eye (detailLod), and so does all of a
@@ -160,7 +171,7 @@ function building(id, late = null) {
     let near = false;   // whether it has parts for near-parts.js
     const town = late ? null : townOf(rec);   // a house inside the fortress: its walls as described are built with the fortress (src/fortress/town.js)
     if (town) {
-      if (hall) { for (const w of hall.wins) w.tint = hb(town.win?.c || '#d8d4c8'); drawHouse(hall, G, gb, BLD[bid], hallFa, seed); }
+      if (hall) { for (const w of hall.wins) w.tint = hb(town.win?.c || '#d8d4c8'); drawHouse(hall, G, gb, BLD[bid], hallFa, seed); if (hall.doors?.some(d => d.shop)) drawTenantShop(hall, gb, hallFa); }
       const roof = townRoof(G.roof, town, outer, seed);
       Object.assign(BLD[bid], { win: { arow: -1 }, tint: hb(town.wall), fh: town.floors[1] });
       roofSet(bid, roof || { k: 0, y: h, wt: h }, gb, c0, c1, rings);
@@ -168,7 +179,7 @@ function building(id, late = null) {
     }
     const sr = !small && !late && serBuild(rec, rings, outer, T, id, seed, hall);   // a standard Soviet block of 5–9 storeys
     if (sr && !sr.hollow) lmHall();   // the server would open it
-    if (sr && sr.hollow) drawHouse(hall, G, gb, BLD[bid], gb + hall.yb, seed);   // its inside (src/buildings/house-draw.js)
+    if (sr && sr.hollow) { drawHouse(hall, G, gb, BLD[bid], gb + hall.yb, seed); if (hall.doors?.some(d => d.shop)) drawTenantShop(hall, gb, gb + hall.yb); }   // its inside (src/buildings/house-draw.js)
     if (sr) BLD[bid].win = { arow: -1 };   // its windows are those of its plan (src/game/glass.js)
     if (sr) {   // its roof for the walk, and a ladder on an end wall of a flat roof (src/buildings/ladders.js)
       if (sr.k !== undefined && !ph.length) { roofSet(bid, sr, gb, c0, c1, rings, sr.plant); if (sr.ends && sr.ends.length) ladderWant(bid, sr.ends, c0, c1, sr.len > 50 ? 2 : 1); }
@@ -305,8 +316,9 @@ function building(id, late = null) {
     });
     if (late) { /* its inside is drawn at the load */ }
     else if (hall && hall.house) {
-      if (hall.layout) for (const door of hall.doors) apartmentEntrance(T.d, hall, door);
+      if (hall.layout) for (const door of hall.doors) if (!door.shop) apartmentEntrance(T.d, hall, door);
       drawHouse(hall, G, gb, BLD[bid], hallFa, seed);
+      if (hall.doors?.some(d => d.shop)) drawTenantShop(hall, gb, hallFa);
     }
     else if (hall) drawHall(hall, G, T.d, gb, h, BLD[bid], hallFa);   // its inside: src/buildings/warehouse-draw.js (its gates' shutters among the details of the tile, as before)
     // roofs
