@@ -140,6 +140,23 @@ function lampNear(kind) {
   }
   return s.geometry();
 }
+/* The lamp of the fortress: a black pole, thick to the height of a man, a tube bent over like the neck of a swan and a wide
+   flat shade of sheet iron turned a little to the road (Mapillary, 2020 and 2021). Lower than the others, one model for
+   any distance; FORT_LAMP: where its light is along the arm and over the ground, and its height */
+const BLACK = hb('#2b2c2e'), INNER = hb('#b9bab4'), FORT_LAMP = { u: 1.1, y: 5.62, h: 6.5 };
+function lampFort() {
+  const s = new Solid(), n = 12, circle = (r, y, ny) => Array.from({ length: n }, (_, j) => { const t = (j + 0.5) / n * 2 * Math.PI, e = Math.cos(t), f = Math.sin(t); return [1.05 + r * e, y, r * f, (ny > 0 ? 0.4 : -0.35) * e, ny, (ny > 0 ? 0.4 : -0.35) * f]; });
+  s.box(-0.15, 0.15, -0.2, 0.03, -0.15, 0.15, BLACK, M_PAINT, 'xXYzZ');
+  s.tube([[0, 0, 0.088], [0, 1.15, 0.088], [0, 1.2, 0.062], [0, 5.35, 0.05]], 8, BLACK, M_PAINT);
+  s.tube([[0, 5.3, 0.052], [0, 5.32, 0.074], [0, 5.62, 0.074], [0, 5.66, 0.036]], 8, BLACK, M_PAINT);
+  s.tube([[0, 5.6, 0.032], [0, 5.97, 0.032], [0.06, 6.2, 0.032], [0.2, 6.36, 0.032], [0.42, 6.43, 0.032], [0.66, 6.38, 0.032], [0.86, 6.24, 0.032], [1, 6.02, 0.032], [1.04, 5.88, 0.032]], 6, BLACK, M_PAINT);
+  s.tilt(0.3, 1.05, 5.86);
+  s.tube([[1.05, 5.93, 0.03], [1.05, 5.92, 0.085], [1.05, 5.8, 0.11]], 10, BLACK, M_PAINT);
+  s.skin([circle(0.1, 5.81, 1), circle(0.24, 5.755, 1), circle(0.43, 5.665, 1), circle(0.445, 5.64, 1)].map(at => ({ c: BLACK, at })), M_PAINT);
+  s.skin([circle(0.445, 5.64, -1), circle(0.2, 5.725, -1), circle(0.13, 5.735, -1)].map(at => ({ c: INNER, at })), M_PAINT);
+  s.lid(circle(0.15, 5.7, -1), 0, -1, 0, GLASS, M_GLOW); s.tilt(0);
+  return s.geometry();
+}
 const ringAt = (r, y, n, x = 0, z = 0) => Array.from({ length: n }, (_, j) => { const t = (j + 0.5) / n * 2 * Math.PI; return [x + r * Math.cos(t), y, z + r * Math.sin(t)]; });
 
-export { lampFar, lampNear };
+export { FORT_LAMP, lampFar, lampFort, lampNear };

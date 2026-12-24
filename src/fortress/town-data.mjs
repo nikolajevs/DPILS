@@ -541,10 +541,10 @@ const TOWN = [
       [-2737.5, -603.2, -2787.6, -631.1, 'wbwwdwwbwwGwbw', [2.05, 6.15, 10.25, 14.35, 18.45, 22.55, 26.65, 30.75, 34.85, 38.95, 43.05, 47.15, 51.25, 55.35]]],
     roof: { k: 'hip', top: 5.9, m: 'slate', c: '#857f76', chim: [], dorm: [] } },
   // Mihaila iela 7
-  { at: [-28347, -2492], key: 'mi7', wall: '#b86e55', wear: 0.62, patch: '#d2c8ba', under: 'brick', floors: [0.3, 3.7, 1], H: 5, base: { h: 0.5, c: '#8a7a70', k: 'plain', p: 0.04 }, bands: [], cornice: { h: 0.45, p: 0.4, c: '#a8705c' }, win: { p: 2, t: 0.7, c: '#5c4a40' }, lit: 0,
+  { at: [-28347, -2492], key: 'mi7', wall: '#a5523c', wear: 0.5, patch: '#cfc5b6', under: 'plaster', floors: [0.3, 3.7, 1], H: 5, base: { h: 0.5, c: '#8a7a70', k: 'plain', p: 0.04 }, bands: [], cornice: { h: 0.45, p: 0.4, c: '#a8705c' }, trimC: '#d8cfc0', win: { p: 2, t: 0.7, c: '#5c4a40' }, lit: 0,
     K: {
       w: [[0.85, 3, 1.15, { g: 1 }]],
-      b: [[1, 3.45, 1.25, { k: 'blind', a: 'round', trim: ['arc'] }]],
+      b: [[1, 3.45, 1.25, { k: 'blind', a: 'round', trim: ['arc'], fill: '#b5583f' }]],
       d: [[0.15, 2.5, 1.4, { k: 'door', c: '#8c9296' }]],
       x: [[0.85, 3, 1.15, { k: 'board', c: '#8b8f8e' }]] },
     sides: [
