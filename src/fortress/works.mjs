@@ -62,7 +62,7 @@ const CASEMATES = [-2378.4, -84.3, -2311.9, -165.4, -2805.2, -57.3, -2501.3, 23.
 const isCasemate = (cx, cz) => { for (let i = 0; i < CASEMATES.length; i += 2) if (Math.abs(CASEMATES[i] - cx) < 0.3 && Math.abs(CASEMATES[i + 1] - cz) < 0.3) return true; return false; };
 const isGate = (gates, cx, cz) => konCore(cx, cz) || gates.some(g => { const [u, v] = lmL(g.f, cx, cz); return u > -g.a - 2 && u < g.a2 + 2 && Math.abs(v) < g.W + 4; });
 // an outline with its middle there is no house: OpenStreetMap draws a gate or a casemate, and the works say what stands there
-const isCanopy = (x, z) => Math.hypot(x + 2658.9, z + 139.5) < 2;   // before the doors of the art centre, drawn by rothko.js (house 7157, CANOPY_SKIP of warehouses.mjs)
+const isCanopy = (x, z) => Math.hypot(x + 2659.1, z + 139.3) < 0.5;   // before the doors of the art centre, drawn by rothko.js (house 7157, CANOPY_SKIP of warehouses.mjs); the middle of the centre itself lies 1.3 m off
 const noHouse = (gates, cx, cz) => inFort(cx, cz) && (isGate(gates, cx, cz) || isCasemate(cx, cz) || isCanopy(cx, cz));
 function dropsOf(gates, ring, bb) {
   const cx = (bb[0] + bb[2]) / 2, cz = (bb[1] + bb[3]) / 2; if (!inFort(cx, cz)) return false;
