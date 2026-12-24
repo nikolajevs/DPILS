@@ -158,7 +158,7 @@ function building(id, late = null) {
     let near = false;   // whether it has parts for near-parts.js
     const town = late ? null : townOf(rec);   // a house inside the fortress: its walls as described are built with the fortress (src/fortress/town.js)
     if (town) {
-      if (hall) drawHouse(hall, G, gb, BLD[bid], hallFa, seed);
+      if (hall) { for (const w of hall.wins) w.tint = hb(town.win?.c || '#d8d4c8'); drawHouse(hall, G, gb, BLD[bid], hallFa, seed); }
       const roof = townRoof(G.roof, town, outer, seed);
       Object.assign(BLD[bid], { win: { arow: -1 }, tint: hb(town.wall), fh: town.floors[1] });
       roofSet(bid, roof || { k: 0, y: h, wt: h }, gb, c0, c1, rings);

@@ -56,6 +56,8 @@ function townSides(T, ring) {
 }
 // the sashes a window has across, as the panes near the eye and the broken ones count them (house-windows.js, glass.js)
 const panesOf = (T, o) => Math.max(1, Math.min(3, o.p || (2 * o.hw < 0.8 ? 1 : 2 * o.hw > 2.6 ? 3 : (T.win && T.win.p) || 2)));
+// a thin bar across the lower sashes, as the old windows of two sashes have it
+const barsOf = (T, o) => ((o.b ?? (T.win && T.win.b) ?? 1) && o.y1 - o.y0 > 1.45 ? 1 : 0);
 const TOWN_DEEP = 0.2;   // how far the sashes stand back from the face of the wall
 
-export { TOWN, TOWN_DEEP, panesOf, townOf, townRecord, townSides };
+export { TOWN, TOWN_DEEP, barsOf, panesOf, townOf, townRecord, townSides };

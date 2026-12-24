@@ -54,26 +54,7 @@ const FORT_CLASSIC = [
       [44.9, 0, 44.9, 0.9, 0, { H: 13.2 }], [67.4, 0, 67.4, 0.9, 0, { H: 13.2 }],
       [0, -17.3, 44.9, -17.3, 11], [67.4, -17.3, 106.7, -17.3, 10], [44.9, -17.3, 67.4, -17.3, 5, { H: 13.2, floors: 3 }],
       [0, -17.3, 0, 0, 4], [106.7, -17.3, 106.7, 0, 4], [44.9, -17.3, 44.9, 0, 0, { H: 13.2, y0: 9.2 }], [67.4, -17.3, 67.4, 0, 0, { H: 13.2, y0: 9.2 }]],
-    roofs: [[0, 106.7, -17.3, 0, 9.2], [44.9, 67.4, -17.3, 0.9, 13.2]], steps: [53.1, 59.2, 0.9, 3.2] },
-  // officers' houses and the officers' club in the same order (Wikimedia Commons, categories "1st Oficieru iela",
-  // "2nd Oficieru iela", "Konstantīna iela (Daugavpils)", "Hekeļa iela (Daugavpils)"): a rusticated ground floor with a
-  // keystone over each window, rendered upper floors with white surrounds, a white band and cornice, a hipped roof.
-  // Frames and sizes are the outlines in citydata.js (from OSM), the eaves the LGIA lidar (src/buildings/lidar.js)
-  ...[
-    ['of2', [-2786.6, -341.9, -0.4897, 0.8719], 68.8, 19.0, 10.2, [222, 168, 124]],                                   // 1. Oficieru iela 2
-    ['of4', [-2767.7, -342.3, 0.4923, -0.8704], 53.4, 17.0, 9.7, [224, 152, 118], { floors: 3, gz: 3.5, fh: 2.95 }],   // 1. Oficieru iela 4: three storeys, salmon
-    ['of6', [-2730.7, -407.6, 0.4973, -0.8676], 54.3, 16.3, 9.4, [226, 160, 120]],                                    // 1. Oficieru iela 6, the district engineering office
-    ['of8', [-2695.8, -460.2, 0.4858, -0.8741], 69.8, 21.7, 10.6, [222, 190, 126], { plain: 1 }],                      // 1. Oficieru iela 8: plain render, rusticated quoins
-    ['o21', [-2911.7, -423.0, 0.4915, -0.8709], 53.5, 16.8, 9.4, [228, 178, 120]],                                    // 2. Oficieru iela 1
-    ['o23', [-2862.7, -543.8, -0.4900, 0.8717], 54.5, 16.5, 9.2, [230, 174, 120]],                                    // 2. Oficieru iela 3
-    ['ko8', [-2930.4, -518.8, 0.8832, 0.4689], 39.0, 22.0, 9.0, [242, 220, 148]],                                     // Konstantīna iela 8, restored in yellow
-    ['he4', [-2967.4, -540.2, 0.4936, -0.8697], 54.5, 21.3, 9.3, [224, 178, 110]],                                    // Hekeļa iela 4, the officers' club
-    ['he6', [-2940.0, -597.9, 0.4888, -0.8724], 70.4, 17.1, 9.2, [222, 170, 118]]                                     // Hekeļa iela 6
-  ].map(([key, f, L, W, H, col, o = {}]) => {
-    const nL = Math.round(L / 3.4), nW = Math.round(W / 3.4), door = Math.floor(nL / 2);
-    return Object.assign({ key, f, H, col, wings: [[0, L, -W, 0]], roofs: [[0, L, -W, 0, H]],
-      sides: [[0, 0, L, 0, nL, { door }], [0, -W, L, -W, nL, { door }], [0, -W, 0, 0, nW], [L, -W, L, 0, nW]] }, o);
-  })
+    roofs: [[0, 106.7, -17.3, 0, 9.2], [44.9, 67.4, -17.3, 0.9, 13.2]], steps: [53.1, 59.2, 0.9, 3.2] }
 ];
 // the powder magazine of the 7th bastion (magazines.js)
 const FORT_MAG = [

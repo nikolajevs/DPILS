@@ -12,7 +12,7 @@ import { fortPhoto } from './textures.js';
    metre, z the colour under the render (uPatch), + 128 where bricks show there. The render is the colour of the house over
    the tone, the streaks and the patches of fort_plaster.webp (tools/gen-fort-textures.py), the brick and the stone are
    photographs. */
-const KIND = { render: 0, scored: 1, stone: 2, brick: 3, plain: 4, boards: 5 };
+const KIND = { render: 0, scored: 1, stone: 2, brick: 3, plain: 4, boards: 5, lined: 6 };   // scored: a render cut into blocks, lined: into courses only
 const PATCH = Array.from({ length: 48 }, () => new THREE.Vector3(0.36, 0.33, 0.28));   // linear; filled by town.js patchOf
 const VERT = s => { s.vertexShader = 'attribute vec2 aUv; attribute vec3 aInfo; attribute vec3 aTint;\nvarying vec2 vTu; varying vec4 vPane; varying vec3 vTi; varying vec3 vTc; varying vec3 vBrkP;\n' +
   s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvTu = aUv; vPane = vec4(aUv, abs(aUv)); vTi = aInfo; vTc = pow(aTint, vec3(2.2));').replace('#include <project_vertex>', '#include <project_vertex>' + BRK_VERT); };
@@ -27,7 +27,7 @@ function townWall() {
       float code = floor(vTi.x + 0.5), kind = floor(code / 32.0), wear = (code - kind * 32.0) / 31.0, pal = floor(vTi.z + 0.5);
       vec2 p = vTu; float up = floor(vTi.y + 0.5) * 0.1 - p.y, fw = max(length(dFdx(p)), length(dFdy(p))), bare = 0.0, brick = 0.0;
       vec3 a = texture2D(tPl, p / 3.2).rgb, col = vTc;
-      if (kind < 1.5) {
+      if (kind < 1.5 || kind > 5.5) {
         vec3 b = texture2D(tPl, p / vec2(13.7, 11.9) + 0.37).rgb, c = texture2D(tPl, p / vec2(47.0, 31.0) + 0.61).rgb, under = uPatch[int(mod(pal, 128.0))];
         float tone = 0.52 + 0.96 * a.r;
         col *= tone * mix(0.86, 1.1, c.b);
@@ -45,7 +45,7 @@ function townWall() {
         }
         col *= 1.0 - 0.38 * smoothstep(0.05, 0.0, abs(field - 0.012)) * step(0.02, wear) * (1.0 - smoothstep(0.01, 0.05, fw));   // the broken edge of the coat
         if (kind > 0.5) {   // scored into blocks
-          float row = floor(p.y / 0.43); vec2 q = vec2(fract(p.x / 0.98 + 0.5 * mod(row, 2.0)) * 0.98, fract(p.y / 0.43) * 0.43), e = min(q, vec2(0.98, 0.43) - q);
+          float H = kind > 5.5 ? 0.6 : 0.43, row = floor(p.y / H); vec2 q = vec2(kind > 5.5 ? 0.49 : fract(p.x / 0.98 + 0.5 * mod(row, 2.0)) * 0.98, fract(p.y / H) * H), e = min(q, vec2(0.98, H) - q);
           float j = 1.0 - smoothstep(0.006, 0.024 + fw, min(e.x, e.y));
           col *= 1.0 - (0.5 * j + 0.16 * smoothstep(0.05, 0.0, q.y) ) * (1.0 - smoothstep(0.06, 0.3, fw)) * (1.0 - 0.6 * bare);
         }
@@ -69,7 +69,7 @@ function townWall() {
 }
 
 /* What closes the openings: aUv centred on the opening, metres; aInfo.x the panes across + 8 for a home open near the eye
-   (house-windows.js draws its sashes there) + 16 × what it is, y the arch of its top (0 none, else 1 + 30 × the height of
+   (house-windows.js draws its sashes there) + 16 × what it is + 128 with a bar across the lower sashes, y the arch of its top (0 none, else 1 + 30 × the height of
    the springing), z a seed 0–31 + 32 × the share of lit rooms 0–7. The rails are those of sash() there. */
 const SHUT = { window: 0, door: 1, bars: 2, cellar: 3, boards: 4 };
 function townGlass() {
@@ -77,7 +77,7 @@ function townGlass() {
     Object.assign(s.uniforms, PU, MU, { uNight: U.night, uLit: U.lit });
     VERT(s);
     s.fragmentShader = 'uniform float uNight; uniform float uLit;\n' + VARY + SAMPLE_GLSL + ROOM_LIGHT_GLSL + GLASS_GLSL + s.fragmentShader.replace('#include <map_fragment>', `
-      float code = floor(vTi.x + 0.5), n = max(1.0, mod(code, 8.0)), what = floor(code / 16.0), arch = floor(vTi.y + 0.5), sz = floor(vTi.z + 0.5), seed = (mod(sz, 32.0) + 0.5) / 32.0;
+      float code = floor(vTi.x + 0.5), n = max(1.0, mod(code, 8.0)), what = floor(mod(code, 128.0) / 16.0), arch = floor(vTi.y + 0.5), sz = floor(vTi.z + 0.5), seed = (mod(sz, 32.0) + 0.5) / 32.0;
       if (mod(floor(code / 8.0), 2.0) > 0.5 && distance(vBrkP, cameraPosition) < ${OPEN_R}.0) discard;
       vec2 p = vPane.xy, hs = vPane.zw; float fw = max(0.0008, max(length(dFdx(p)), length(dFdy(p))));
       float edge = min(hs.x - abs(p.x), p.y + hs.y), gl = 0.0, rail = 1.0;
@@ -87,9 +87,10 @@ function townGlass() {
       } else edge = min(edge, hs.y - p.y);
       vec3 col = vTc;
       if (what < 0.5 || (what > 2.5 && what < 3.5)) {
-        float e = edge - 0.055, pitch = (2.0 * hs.x - 0.055) / n;
-        if (n > 1.5) { e = min(e, abs(mod(hs.x - abs(p.x) - 0.0275 + pitch * 0.5, pitch) - pitch * 0.5) - 0.0275); }
-        if (arch < 0.5 || arch > 2.5) if (hs.y > 0.55) e = min(e, abs(p.y - hs.y * 0.4) - 0.0275);
+        float e = edge - 0.095, pitch = (2.0 * hs.x - 0.095) / n;
+        if (n > 1.5) { e = min(e, abs(mod(hs.x - abs(p.x) - 0.0475 + pitch * 0.5, pitch) - pitch * 0.5) - 0.0475); }
+        if (arch < 0.5 || arch > 2.5) if (hs.y > 0.55) e = min(e, abs(p.y - hs.y * 0.4) - 0.0475);
+        if (code > 127.5) e = min(e, abs(p.y + hs.y * 0.3) - 0.016);
         rail = 1.0 - smoothstep(-fw, fw, e); gl = 1.0 - rail;
         float dust = 0.5 + 0.5 * p.y / hs.y;
         vec3 room = mix(vec3(0.014, 0.016, 0.018), vec3(0.20, 0.19, 0.165), step(0.8, seed) * step(0.2, dust) * 0.6);

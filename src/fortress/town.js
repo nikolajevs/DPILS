@@ -6,7 +6,7 @@ import { scene } from '../render/renderer.js';
 import { terrainH } from '../world/terrain.js';
 import { rest } from '../core/pause.js';
 import { KIND, PATCH, SHUT, townGlass, townWall } from './town-material.js';
-import { TOWN_DEEP, panesOf, townSides } from './town-houses.mjs';
+import { TOWN_DEEP, barsOf, panesOf, townSides } from './town-houses.mjs';
 
 /* ---------- the houses inside the fortress, drawn from their descriptions (town-data.mjs, town-houses.mjs) ----------
    building() of src/buildings/buildings.js draws the roof and the inside of such a house with the rest of the city and
@@ -128,11 +128,16 @@ class Wall {
       this.face([[a[0], d, a[1]], [b[0], d, b[1]], [b[0], D, b[1]], [a[0], D, a[1]]], [-(p[0] + q[0]) / 2, 0, -(p[1] + q[1]) / 2], k, 0.7);
     }
   }
+  // a keystone round s: half its width below and above, from y up by h
+  wedge(s, y, w0, w1, h, d, out, k) {
+    const D = d + out, t = y + h; this.face([[s - w0, D, y], [s + w0, D, y], [s + w1, D, t], [s - w1, D, t]], [0, 1, 0], k); this.face([[s - w0, d, y], [s + w0, d, y], [s + w0, D, y], [s - w0, D, y]], [0, 0, -1], k, 0.75); this.face([[s - w1, d, t], [s + w1, d, t], [s + w1, D, t], [s - w1, D, t]], [0, 0, 1], k);
+    for (const q of [-1, 1]) this.face([[s + q * w0, d, y], [s + q * w0, D, y], [s + q * w1, D, t], [s + q * w1, d, t]], [q, 0, 0], k, 0.95);
+  }
   // what closes an opening, on the plane d
   shut(h, d, what, c, o = {}) {
     const { e, G } = this, hh = (h.y1 - h.y0) / 2, m = (h.y0 + h.y1) / 2, arch = h.sh === 'rect' ? 0 : 1 + Math.round(30 * Math.max(0, Math.min(1, (h.ys - h.y0) / (h.y1 - h.y0))));
     const z = Math.floor(rnd(o.id | 0, Math.round(h.s * 7 + h.y0 * 31) & 1023) * 31.99) + 32 * Math.round(7 * (o.lit || 0)), v = [];
-    for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) v.push(G.vert(e.x1 + e.tx * (h.s + i * h.hw) + e.nx * d, m + j * hh, e.z1 + e.tz * (h.s + i * h.hw) + e.nz * d, e.nx, 0, e.nz, c, -i * h.hw, j * hh, (o.n || 1) + (o.open ? 8 : 0) + 16 * what, arch, z));
+    for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) v.push(G.vert(e.x1 + e.tx * (h.s + i * h.hw) + e.nx * d, m + j * hh, e.z1 + e.tz * (h.s + i * h.hw) + e.nz * d, e.nx, 0, e.nz, c, -i * h.hw, j * hh, (o.n || 1) + (o.open ? 8 : 0) + 16 * what + (o.bar ? 128 : 0), arch, z));
     G.tri(v[0], v[2], v[1]); G.tri(v[0], v[3], v[2]);
   }
 }
@@ -146,7 +151,7 @@ const ZINC = hb('#7f8486'), IRON = hb('#2c2b2a'), CONC = hb('#8d8a84'), DOOR = '
 
 function townWalls1({ T, ring, gb, plan, id }, B, G, roof) {
   const E = townSides(T, ring), n = E.length, pal = patchOf(T), wear = T.wear ?? 0.2, base = { h: 0, p: 0.05, c: '#7c766d', k: 'plain', ...T.base }, win = { p: 2, c: '#d8d4c8', ...T.win }, lit = T.lit ?? 0.3;
-  const kindOf = k => (k === 'rust' ? KIND.scored : k === 'stone' ? KIND.stone : k === 'brick' ? KIND.brick : KIND.render);
+  const kindOf = k => (k === 'rust' ? KIND.scored : k === 'plain' ? KIND.render : KIND[k] ?? KIND.render);
   let off = (id * 7.31) % 50;
   for (let i = 0; i < n; i++) {
     const e = E[i], p = E[(i + n - 1) % n], q = E[(i + 1) % n], side = e.side || {}; if (e.L < 0.05) continue;
@@ -162,7 +167,7 @@ function townWalls1({ T, ring, gb, plan, id }, B, G, roof) {
       const d = doors.find(d => Math.abs(d.s - o.s) < d.w / 2 + o.hw && o.y0 < plan.yb + d.ht && o.y1 > (d.lo ?? plan.yb));
       if (d) { const H = holes.find(h => h.plan === d); if (o.k === 'door') { H.c = o.c; H.trim = o.trim; H.tc = o.tc; } continue; }
       if (o.s - o.hw < 0.05 || o.s + o.hw > e.L - 0.05) continue;
-      if (o.ring) { const [w, y0, y1] = o.ring, hw = w / 2, N = { s: o.s, hw, y0, y1, ys: Math.max(y0, y1 - hw), sh: 'round', k: 'niche', in: [], tc: o.tc }; if (!niches.some(m => Math.abs(m.s - N.s) < 0.5 && Math.abs(m.y0 - N.y0) < 0.5)) niches.push(N); }
+      if (o.ring) { const [w, y0, y1, fill] = o.ring, hw = w / 2, N = { s: o.s, hw, y0, y1, ys: Math.max(y0, y1 - hw), sh: 'round', k: 'niche', tc: o.tc, fill, key: (o.trim || []).includes('akey') }; if (!niches.some(m => Math.abs(m.s - N.s) < 0.5 && Math.abs(m.y0 - N.y0) < 0.5)) niches.push(N); }
       holes.push(o);
     }
     for (const h of holes) h.niche = niches.find(m => Math.abs(m.s - h.s) < m.hw && h.y0 >= m.y0 - 0.05 && (h.y0 + h.y1) / 2 < m.y1) || null;
@@ -177,7 +182,7 @@ function townWalls1({ T, ring, gb, plan, id }, B, G, roof) {
     if (side.gable && roof) W.face([[0, 0, T.H], [e.L, 0, T.H], [e.L / 2, 0, T.H + (e.L / 2) * roof.tp + roof.ov * roof.tp]], [0, 1, 0], wall);
     // the niches of the arches, then each opening on its plane
     const NICHE = -0.13, rim = d => (d.y0 < bh ? bs.p : 0);
-    for (const m of niches) { W.plane(m.s - m.hw, m.s + m.hw, m.y0, m.y1, NICHE, holes.filter(h => h.niche === m), wall); W.reveal(m, 0, NICHE, wall); W.arc(m, 0.24, 0, 0.07, trimC(m.tc)); }
+    for (const m of niches) { W.plane(m.s - m.hw, m.s + m.hw, m.y0, m.y1, NICHE, holes.filter(h => h.niche === m), m.fill ? W.look(hb(m.fill), KIND.render, wear * 0.7, pal) : wall); W.reveal(m, 0, NICHE, wall); W.arc(m, 0.24, 0, 0.07, trimC(m.tc)); if (m.key) W.wedge(m.s, m.y1 - 0.12, 0.2, 0.31, 1.02, 0, 0.15, trimC(m.tc)); }
     for (const h of holes) {
       const d0 = h.niche ? NICHE : 0, frame = hb(h.c || win.c), o = { id, lit }, pl = h.y0 < bh && !h.niche;
       const side1 = (k, d1) => { if (pl) { W.reveal(h, bs.p, d1, baseL, h.y0, Math.min(bh, h.y1)); if (h.y1 > bh) W.reveal(h, 0, d1, k, bh, h.y1, false); } else W.reveal(h, d0, d1, k); };
@@ -189,7 +194,7 @@ function townWalls1({ T, ring, gb, plan, id }, B, G, roof) {
       } else {
         const cellar = h.k === 'cellar', deep = d0 - (cellar ? 0.16 : h.niche ? TOWN_DEEP + NICHE : TOWN_DEEP), room = plan && plan.wins.some(w => w.edge === i && Math.abs((w.s0 + w.s1) / 2 - h.s) < 0.05 && Math.abs(w.y0 - h.y0) < 0.05);
         side1(cellar ? baseL : wall, deep);
-        W.shut(h, deep, cellar ? SHUT.cellar : SHUT.window, frame, { ...o, n: cellar ? 1 : panesOf(T, h), open: !!room });
+        W.shut(h, deep, cellar ? SHUT.cellar : SHUT.window, frame, { ...o, n: cellar ? 1 : panesOf(T, h), open: !!room, bar: !cellar && barsOf(T, h) });
         if (h.g || cellar) W.shut(h, (pl ? bs.p : d0) - 0.05, SHUT.bars, IRON, o);
         if (room && h.sh !== 'rect') lining(W, h, wall);
         if (!cellar && !h.niche && h.k === 'win' && !(h.trim || []).includes('frame')) W.box(h.s - h.hw - 0.05, h.s + h.hw + 0.05, 0, 0.06, h.y0 - 0.05, h.y0, W.look(ZINC, KIND.plain), 'ft');
@@ -200,7 +205,7 @@ function townWalls1({ T, ring, gb, plan, id }, B, G, roof) {
     for (const [y, hh, p, c] of [...(T.bands || []), ...(side.bands || [])]) { const g = [...cuts].filter(h => h.y0 < y + hh - 0.02 && h.y1 > y + 0.02).sort((a, b) => a.s - b.s).map(h => [h.s - h.hw, h.s + h.hw]); W.mould([[0, y], [p, y + 0.03], [p, y + hh - 0.04], [0, y + hh]], c ? W.look(hb(c), KIND.render, wear * 0.6, pal & 127) : trimC(), g); }
     const C = T.cornice, y = top, h = C.h, pr = C.p, cl = W.look(hb(C.c), KIND.render, wear * 0.4, pal & 127);
     if (h > 0 && !side.gable) W.mould([[0, y - h], [pr * 0.18, y - h + 0.03], [pr * 0.2, y - h * 0.62], [pr * 0.5, y - h * 0.42], [pr * 0.55, y - h * 0.3], [pr * 0.96, y - h * 0.22], [pr, y - 0.05], [pr, y], [pr + 0.1, y + 0.02]], cl);
-    if (side.pier) { const [hw, y0, y1, out] = side.pier; for (let k = 0; k + 1 < e.bays.length; k++) if (e.bays[k][1] === 'p' && e.bays[k + 1][1] === 'p') { const s = (e.bays[k][0] + e.bays[k + 1][0]) / 2, w = Math.min(hw, (e.bays[k + 1][0] - e.bays[k][0]) / 2) * 0.42; W.box(s - w, s + w, 0, out, y0, y1, wall, 'flr'); } }
+    if (side.pier) { const [hw, y0, y1, out, kind] = side.pier, k0 = kind ? W.look(hb(side.wall || T.wall), kindOf(kind), side.wear ?? wear, pal) : wall; for (let k = 0; k + 1 < e.bays.length; k++) if (kind || (e.bays[k][1] === 'p' && e.bays[k + 1][1] === 'p')) { const s = (e.bays[k][0] + e.bays[k + 1][0]) / 2, w = kind ? hw : Math.min(hw, (e.bays[k + 1][0] - e.bays[k][0]) / 2) * 0.42; W.box(s - w, s + w, 0, out, y0, y1, k0, 'flrt'); } }
     for (const u of side.pipes || []) { const s = at(u), d = bs.p + 0.05, z = W.look(ZINC, KIND.plain); W.box(s - 0.055, s + 0.055, d, d + 0.11, 0.25, top - h - 0.1, z, 'flr'); W.box(s - 0.12, s + 0.12, d - 0.05, d + 0.2, top - h - 0.35, top - h - 0.02, z); W.face([[s - 0.055, d + 0.11, top - h], [s + 0.055, d + 0.11, top - h], [s + 0.055, pr + 0.08, top - 0.06], [s - 0.055, pr + 0.08, top - 0.06]], [0, 0.7, -0.7], z); }
     for (const x of side.x || []) extra(W, x, at, { foot, wall, trimC, T, wear, pal, bs });
   }
@@ -216,16 +221,25 @@ function trim(W, h, t, d, k) {
     if (h.sh === 'rect') W.box(s - hw - w, s + hw + w, d, d + o, y1, y1 + w, k); else W.arc(h, w, d, o, k);
     if (t === 'frame') W.box(s - hw - w - 0.05, s + hw + w + 0.05, d, d + 0.1, y0 - 0.12, y0 - 0.02, k);
   } else if (t === 'sill') W.box(s - hw - 0.14, s + hw + 0.14, d, d + 0.11, y0 - 0.14, y0 - 0.01, k);
-  else if (t === 'key') { const yk = y1 - 0.03; W.face([[s - 0.13, d + 0.09, yk], [s + 0.13, d + 0.09, yk], [s + 0.2, d + 0.09, yk + 0.42], [s - 0.2, d + 0.09, yk + 0.42]], [0, 1, 0], k); for (const q of [-1, 1]) W.face([[s + q * 0.13, d, yk], [s + q * 0.13, d + 0.09, yk], [s + q * 0.2, d + 0.09, yk + 0.42], [s + q * 0.2, d, yk + 0.42]], [q, 0, 0], k); W.face([[s - 0.13, d, yk], [s + 0.13, d, yk], [s + 0.13, d + 0.09, yk], [s - 0.13, d + 0.09, yk]], [0, 0, -1], k, 0.8); }
+  else if (t === 'key') W.wedge(s, y1 - 0.03, 0.13, 0.2, 0.45, d, 0.09, k);
+  else if (t === 'akey' && !h.niche) W.wedge(s, y1 - 0.12, 0.2, 0.31, 1.0, d, 0.15, k);
   else if (t === 'hood') { W.box(s - hw - 0.12, s + hw + 0.12, d, d + 0.06, y1 + 0.02, y1 + 0.24, k, 'flrb'); W.box(s - hw - 0.24, s + hw + 0.24, d, d + 0.2, y1 + 0.24, y1 + 0.36, k); }
   else if (t === 'ped') { W.box(s - hw - 0.24, s + hw + 0.24, d, d + 0.18, y1 + 0.2, y1 + 0.3, k); W.face([[s - hw - 0.2, d + 0.08, y1 + 0.3], [s + hw + 0.2, d + 0.08, y1 + 0.3], [s, d + 0.08, y1 + 0.3 + (hw + 0.2) * 0.42]], [0, 1, 0], k); for (const q of [-1, 1]) W.face([[s + q * (hw + 0.24), d, y1 + 0.3], [s + q * (hw + 0.24), d + 0.2, y1 + 0.3], [s, d + 0.2, y1 + 0.34 + (hw + 0.24) * 0.42], [s, d, y1 + 0.34 + (hw + 0.24) * 0.42]], [q * 0.39, 0, 0.92], k); }
-  else if (t === 'imp') for (const q of [-1, 1]) W.box(q < 0 ? s - hw - 0.34 : s + hw - 0.03, q < 0 ? s - hw + 0.03 : s + hw + 0.34, d, d + 0.09, ys - 0.2, ys, k);
+  else if (t === 'portal') {   // a pilaster on each side, a beam over them and a pediment
+    const y = y1 + 0.18, w = hw + 0.62; for (const q of [-1, 1]) { const a = s + q * (hw + 0.34); W.box(a - 0.2, a + 0.2, d, d + 0.2, Math.max(0, y0 - 0.1), y, k, 'flr'); W.box(a - 0.26, a + 0.26, d, d + 0.27, y - 0.22, y, k); }
+    W.box(s - w, s + w, d, d + 0.24, y, y + 0.34, k, 'flrb'); W.box(s - w - 0.14, s + w + 0.14, d, d + 0.42, y + 0.34, y + 0.46, k);
+    const rise = (w + 0.14) * 0.4, Y = y + 0.46; W.face([[s - w, d + 0.2, Y], [s + w, d + 0.2, Y], [s, d + 0.2, Y + rise - 0.05]], [0, 1, 0], k);
+    for (const q of [-1, 1]) { const a = s + q * (w + 0.18), n = [q * 0.37, 0, 0.93]; W.face([[a, d, Y + 0.13], [a, d + 0.44, Y + 0.13], [s, d + 0.44, Y + rise + 0.16], [s, d, Y + rise + 0.16]], n, k); W.face([[a, d + 0.44, Y], [s, d + 0.44, Y + rise], [s, d + 0.44, Y + rise + 0.16], [a, d + 0.44, Y + 0.13]], [0, 1, 0], k); W.face([[a, d + 0.2, Y], [a, d + 0.44, Y], [s, d + 0.44, Y + rise], [s, d + 0.2, Y + rise]], [-n[0], 0, -n[2]], k, 0.75); }
+  } else if (t === 'imp') for (const q of [-1, 1]) W.box(q < 0 ? s - hw - 0.34 : s + hw - 0.03, q < 0 ? s - hw + 0.03 : s + hw + 0.34, d, d + 0.09, ys - 0.2, ys, k);
 }
 function extra(W, x, at, { foot, wall, T, wear, pal, bs }) {
   const [what, u, ...a] = x, s = at(u), plain = c => W.look(hb(c), KIND.plain);
   if (what === 'canopy') { const [y, w, depth, c = '#6d6a66'] = a, k = plain(c); W.box(s - w / 2, s + w / 2, 0, depth, y, y + 0.13, k); for (const q of [-1, 1]) W.face([[s + q * (w / 2 - 0.1), 0, y - 0.55], [s + q * (w / 2 - 0.1), 0.05, y - 0.55], [s + q * (w / 2 - 0.1), depth * 0.8, y], [s + q * (w / 2 - 0.1), 0, y]], [q, 0, 0], k); }
   else if (what === 'pil') { const [w, y0, y1, p, c] = a; W.box(s - w / 2, s + w / 2, 0, p, y0, y1, c ? W.look(hb(c), KIND.render, wear * 0.6, pal) : wall, 'flrt'); }
-  else if (what === 'block') { const [w, y0, y1, d0, d1, c, kind] = a; W.box(s - w / 2, s + w / 2, d0, d1, y0 <= 0 ? foot : y0, y1, W.look(hb(c || T.wall), KIND[kind] ?? KIND.render, wear * 0.7, pal)); }
+  else if (what === 'quoin') {   // blocks, a long one over a short one; at a corner they reach round it
+    const [w, y0, y1, p, c] = a, k = W.look(hb(c), KIND.render, wear * 0.6, pal & 127), L = W.e.L, n = Math.round((y1 - y0) / 0.44);
+    for (let i = 0; i < n; i++) { const l = i % 2 ? w * 0.62 : w, lo = y0 + (y1 - y0) * i / n, hi = y0 + (y1 - y0) * (i + 1) / n - 0.025, [s0, s1] = s < 1 ? [-p, l] : s > L - 1 ? [L - l, L + p] : [s - l / 2, s + l / 2]; W.box(s0, s1, 0, p, lo, hi, k, 'flrt'); }
+  } else if (what === 'block') { const [w, y0, y1, d0, d1, c, kind] = a; W.box(s - w / 2, s + w / 2, d0, d1, y0 <= 0 ? foot : y0, y1, W.look(hb(c || T.wall), KIND[kind] ?? KIND.render, wear * 0.7, pal)); }
   else if (what === 'steps') {   // an outside stair along the wall up to a door of the first floor, on a wall of brick
     const [w, len, to, y1 = 2.6] = a, k = W.look(hb('#8f5a49'), KIND.brick), c = plain('#8d8a84'), n = Math.round(y1 / 0.18), run = Math.min(len, n * 0.3), dir = to === 'left' ? 1 : -1, d0 = bs.p, d1 = d0 + w;   // left as seen from the street: s grows to the left
     W.box(s - 1.1, s + 1.1, 0, d1, foot, y1 - 0.02, k, 'flr'); W.box(s - 1.15, s + 1.15, 0, d1 + 0.05, y1 - 0.12, y1, c);

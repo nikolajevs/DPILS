@@ -24,7 +24,7 @@ function windowPane(b, plan, w, room) {
     const s = i ? s1 : s0, d = plan.deep ?? (plan.ser ? 0.035 : 0.08);
     return b.vert(x1 + tx * s - nx * d, j ? y1 : y0, z1 + tz * s - nz * d, -nx, 0, -nz,
       tint, (i - 0.5) * (s1 - s0), (j - 0.5) * (y1 - y0), cell,
-      rect ? Math.min(255, rect[i * 2]) : 0, rect ? rect[3 - j * 2] : 0);
+      rect ? Math.min(255, rect[i * 2]) : w.rail || 0, rect ? rect[3 - j * 2] : w.bar || 0);
   };
   const a = point(0, 0), c = point(1, 0), e = point(1, 1), f = point(0, 1);
   b.tri(a, c, e); b.tri(a, e, f);
@@ -52,13 +52,14 @@ float sash(float fw, out float rim) {
     // Match seriesAtlas: 55 mm rails, transom at 70%, door glass in one piece.
     if (cell < 0.5) edge = min(edge, abs(mod(p.y + halfSize.y + 1.8 + 0.434, 0.933) - 0.4665) - 0.032);
     if (cell > 1.5) {
-      float pitch = (2.0 * halfSize.x - 0.055) / cell;
-      edge = min(edge, abs(mod(gap.x - 0.0275 + pitch * 0.5, pitch) - pitch * 0.5) - 0.0275);
-      edge = min(edge, abs(p.y - halfSize.y * 0.4) - 0.0275);
+      float hw = 0.0275 + vAtlas.y * 0.005, pitch = (2.0 * halfSize.x - 2.0 * hw) / cell;   // an old house of the fortress has thicker rails (vAtlas.y, cm)
+      edge = min(edge, abs(mod(gap.x - hw + pitch * 0.5, pitch) - pitch * 0.5) - hw);
+      edge = min(edge, abs(p.y - halfSize.y * 0.4) - hw);
+      if (vAtlas.z > 0.5) edge = min(edge, abs(p.y + halfSize.y * 0.3) - 0.016);
     }
     mask = 1.0;
   }
-  float bevel = cell < 3.5 ? 0.054 : 0.033;
+  float bevel = cell < 3.5 ? 0.054 + vAtlas.y * 0.01 : 0.033;
   float rail = max(1.0 - smoothstep(0.34, 0.66, mask), 1.0 - smoothstep(bevel - fw, bevel + fw, min(gap.x, gap.y)));
   if (cell < 3.5) rail = max(rail, 1.0 - smoothstep(-fw, fw, edge));
   rim = min(edge, min(gap.x, gap.y) - bevel);

@@ -21,7 +21,7 @@ import { entranceLayout } from './entrances.mjs';
 import { serWings } from './wings.mjs';
 import { KIM_HOUSES } from './kimija.mjs';
 import { mieraOf } from './passage-holes.mjs';
-import { TOWN_DEEP, panesOf, townOf, townRecord, townSides } from '../fortress/town-houses.mjs';
+import { TOWN_DEEP, barsOf, panesOf, townOf, townRecord, townSides } from '../fortress/town-houses.mjs';
 
 const SLAB = 0.22;                       // the slab between the storeys
 const DOOR = { w: 1.6, h: 2.1 };        // the front door; a doorway inside is DW wide
@@ -534,7 +534,7 @@ function townWins(T, E, doors, yb, fh, floors) {
     if (o.k !== 'win' || 2 * o.hw < 0.45 || o.s - o.hw < 0.45 || o.s + o.hw > e.L - 0.45) continue;
     const f = Math.floor(((o.y0 + o.y1) / 2 - yb) / fh); if (f < 0 || f >= floors || o.y0 < yb + f * fh + 0.1 || o.y1 > yb + (f + 1) * fh - 0.1) continue;
     if (doors.some(d => d.edge === e.i && Math.abs(d.s - o.s) < d.w / 2 + o.hw + 0.05 && o.y0 < yb + d.ht + 0.05)) continue;
-    wins.push({ edge: e.i, x1: e.x1, z1: e.z1, tx: e.tx, tz: e.tz, nx: e.nx, nz: e.nz, s0: o.s - o.hw, s1: o.s + o.hw, y0: o.y0, y1: o.y1, ck: Math.round(o.s), cf: f, panes: panesOf(T, o) });
+    wins.push({ edge: e.i, x1: e.x1, z1: e.z1, tx: e.tx, tz: e.tz, nx: e.nx, nz: e.nz, s0: o.s - o.hw, s1: o.s + o.hw, y0: o.y0, y1: o.y1, ck: Math.round(o.s), cf: f, panes: panesOf(T, o), rail: 4, bar: barsOf(T, o) });
   }
   return wins;
 }
