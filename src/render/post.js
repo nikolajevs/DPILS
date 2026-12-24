@@ -394,7 +394,7 @@ const PROJ = new THREE.Vector4(), PXV = new THREE.Vector2(), LIGHT_VIEW = new TH
 const SOFT = /SwiftShader|llvmpipe|Software/i.test(GPU);   // software WebGL: no mirror in the glass, as no city cubes (cityprobe.js)
 // scale: the share of the drawing buffer the scene is drawn at (set by the frame rate, see src/game/perf.js); the
 // last pass draws it up to the full canvas
-const PP = { rt: null, ao: null, ao2: null, ssr: null, pic: null, bl: [], w: 0, h: 0, msaa: -1, scale: 1 };
+const PP = { rt: null, ao: null, ao2: null, ssr: null, pic: null, end: null, bl: [], w: 0, h: 0, msaa: -1, scale: 1 };
 let matAO, matAoBlur, matSSR, matGlowIn, matGlowDown, matGlowUp, matRays, matFinal, matEdge;
 if (POST) {
   const t = () => ({ value: null }), v2 = () => ({ value: new THREE.Vector2() });
@@ -409,9 +409,9 @@ if (POST) {
     uFilm: { value: new THREE.Vector3() }, uSat: { value: 1 }, uShade: { value: new THREE.Vector3(1, 1, 1) }, uLight: { value: new THREE.Vector3(1, 1, 1) }, uLuma: { value: 0 } });
   matEdge = fsMat(EDGE_FRAG, { tSrc: t(), uPx: v2(), uSharp: { value: 0.12 } });
 }
-function ppTargets(w, h, msaa) {
+function ppTargets(w, h, msaa, edge) {
   w = Math.max(1, Math.round(w * PP.scale)); h = Math.max(1, Math.round(h * PP.scale));
-  if (PP.rt && PP.w === w && PP.h === h && PP.msaa === msaa) return;
+  if (PP.rt && PP.w === w && PP.h === h && PP.msaa === msaa) { PP.end = edge ? PP.pic : null; return; }
   for (const t of [PP.rt, PP.ao, PP.ao2, PP.ssr, PP.pic, ...PP.bl]) if (t) t.dispose();
   PP.w = w; PP.h = h; PP.msaa = msaa;
   const o = { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, stencilBuffer: false };
@@ -420,6 +420,7 @@ function ppTargets(w, h, msaa) {
   const small = k => new THREE.WebGLRenderTarget(Math.max(1, w >> k), Math.max(1, h >> k), Object.assign({ depthBuffer: false }, o));
   PP.ao = small(1); PP.ao2 = small(1); PP.ssr = small(1); PP.bl = [2, 3, 4, 5, 6].map(small);
   PP.pic = new THREE.WebGLRenderTarget(w, h, { depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });   // the finished picture, 8 bits, for the last pass (EDGE_FRAG)
+  PP.end = edge ? PP.pic : null;
 }
 function fsPass(mat, target) { fsQuad.material = mat; renderer.setRenderTarget(target); renderer.render(fsScene, fsCam); }
 // Avoid visiting hidden objects, batch stand-ins and empty instance pools for the main camera and each shadow pass.
@@ -449,7 +450,7 @@ function renderFrame() {
   updateProbes(camera.position.x, camera.position.z);   // the two nearest city cubes for the water and the glass
   if (!POST) { mirrorPass(0); renderCity(); return; }
   const q = GFX, T = TOD;   // the light of this moment: a fixed time or the running day (lighting.js)
-  renderer.getDrawingBufferSize(PXV); ppTargets(PXV.x, PXV.y, q.msaa);
+  renderer.getDrawingBufferSize(PXV); ppTargets(PXV.x, PXV.y, q.msaa, q.edge);
   mirrorPass(MIRROR[q.mirror], PP.w, PP.h, (STATE.started || STATE.warmView) && !SOFT, terrainH);   // the glass of the wall in view: its mirror, drawn before the scene that samples it (src/render/mirror.js)
   grassFrame(q.grass);
   renderer.setRenderTarget(PP.rt); renderCity();
@@ -502,8 +503,8 @@ function renderFrame() {
       fsPass(matRays, PP.ao2); u.uRayMode.value = 2;
     } else u.uRayMode.value = 1;
   }
-  if (!q.edge) { fsPass(matFinal, null); return; }
-  fsPass(matFinal, PP.pic);
+  fsPass(matFinal, PP.end);   // onto the screen, or into PP.pic for the last pass
+  if (!PP.end) return;
   const e = matEdge.uniforms; e.tSrc.value = PP.pic.texture; e.uPx.value.set(1 / PP.w, 1 / PP.h);
   fsPass(matEdge, null);
 }
@@ -513,11 +514,10 @@ function renderFrame() {
    for the browser to finish them (whenReady): asked for and not waited for, the programs were finished by the first
    frame, which stopped the page for 5–13 s. On ANGLE even COMPLETION_STATUS_KHR occasionally blocked for
    the entire queue (30 s with 240 programs). Bound the queue as well as the time spent submitting it. */
-const sceneTarget = () => { if (!POST) return; renderer.getDrawingBufferSize(PXV); ppTargets(PXV.x, PXV.y, GFX.msaa); renderer.setRenderTarget(PP.rt); };
+const sceneTarget = () => { if (!POST) return; renderer.getDrawingBufferSize(PXV); ppTargets(PXV.x, PXV.y, GFX.msaa, GFX.edge); renderer.setRenderTarget(PP.rt); };
 // after a step of the build: the programs of what it has drawn, asked for at once
 // (src/render/programs.js askEarly); more: groups that join the scene later
-const PASSES = POST ? [[matAO, () => PP.ao], [matAoBlur, () => PP.ao2], [matSSR, () => PP.ssr], [matGlowIn, () => PP.bl[0]], [matGlowDown, () => PP.bl[1]], [matGlowUp, () => PP.bl[0]], [matRays, () => PP.ao2], [matFinal, finalTarget], [matEdge, () => null]] : [];
-function finalTarget() { return GFX.edge ? PP.pic : null; }
+const PASSES = POST ? [[matAO, () => PP.ao], [matAoBlur, () => PP.ao2], [matSSR, () => PP.ssr], [matGlowIn, () => PP.bl[0]], [matGlowDown, () => PP.bl[1]], [matGlowUp, () => PP.bl[0]], [matRays, () => PP.ao2], [matFinal, () => PP.end], [matEdge, () => null]] : [];
 function compilePass([m, t]) { fsQuad.material = m; renderer.setRenderTarget(t()); renderer.compile(fsScene, fsCam); renderer.setRenderTarget(null); }
 const askShaders = (before, nextFrame, more = []) => askEarly([scene, ...more], before, camera, sceneTarget, nextFrame, PASSES.map(p => () => compilePass(p)));
 async function warmUp(report, nextFrame) {
