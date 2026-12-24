@@ -1,4 +1,4 @@
-import { fortP, fortTBox } from './gates.js';
+import { fortP, fortTBox } from './parts.js';
 import { FTS } from './textures.js';
 import { FT } from './index.js';
 import { lmBar, lmBoxL, lmLathe } from '../landmarks/helpers.js';
@@ -6,6 +6,9 @@ import { lmW } from '../landmarks/core.js';
 import { BLD } from '../world/data.js';
 import { polyA } from '../core/geometry.js';
 import { hash, hb, sh } from '../core/util.js';
+import { fortLift } from './ground-height.js';
+import { standing } from './stand.js';
+import { terrainH } from '../world/terrain.js';
 
 /* ---- monuments of the fortress ----
    The fountain in the fortress garden: four cast-iron barrels standing on their square breeches and leaning
@@ -83,11 +86,11 @@ function fortGun(K, x, z, dx, dz, mortar) {
   lmBar(K.cap, P(0.15, -0.3, 0.98), P(0.15, 0.3, 0.98), 0.14, IRON);
 }
 function fortMonuments(K) {
-  fortFountain(K);
+  const [cx, cz] = FORT_FOUNTAIN; standing(terrainH(cx, cz), () => fortFountain(K), false);
   for (const [name, x, z] of FT.guns || []) {
     // point away from the nearest building
     let best = 1e9, bx = 0, bz = 1; for (const b of BLD) { const cx = (b.bb[0] + b.bb[2]) / 2, cz = (b.bb[1] + b.bb[3]) / 2, d = Math.hypot(cx - x, cz - z); if (d < best) { best = d; bx = x - cx; bz = z - cz; } }
-    const l = Math.hypot(bx, bz) || 1; fortGun(K, x, z, bx / l, bz / l, /mort/i.test(name));
+    const l = Math.hypot(bx, bz) || 1; standing(terrainH(x, z) + fortLift(x, z), () => fortGun(K, x, z, bx / l, bz / l, /mort/i.test(name)), false);
   }
 }
 

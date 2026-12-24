@@ -6,6 +6,7 @@ import { lmBar } from '../landmarks/helpers.js';
 import { VB, vbLocal, vbP, vbY } from './bridge-vienibas.js';
 import { COL } from './data.js';
 import { terrainH } from './terrain.js';   // a cycle: used at run time only
+import { streetTags } from './street-tags.js';
 import { walkSlab } from './walkgrid.js';
 
 /* ---------- Daugavas iela under the north end of Vienības tilts ----------
@@ -18,16 +19,20 @@ import { walkSlab } from './walkgrid.js';
    Here:
    - the bridge ends at the height of the junction, read 10 m past its end on its axis;
    - the street has its own profile: straight from one end of the way to the other, under the bridge 5 m below the
-     deck (3.9 m clear under a beam of 1.1 m), no steeper than 4.5 %, the corners rounded;
+     deck (3.9 m clear under a beam of 1.1 m), no steeper than 4.5 %, the corners rounded; west of the bridge, while it
+     runs beside the upper carriageway, it keeps to the ground and goes down from there at 5.5 %;
    - a fine patch of the terrain (1 m, src/world/terrain.js) lays it out: the street level across its carriageway and
      sidewalk, gabions of 1.8 m on the dam side and 0.8 m towards the river with slopes of 1 : 1.5 above them, the end of
      the bridge on a level of its own; under the bridge the box is concrete, the embankment of the bridge open over it.
    Frame of the street: s along the way from its west end, d across it (positive towards the river). */
-const UP = { ok: false, L: 0, X: null, Z: null, TX: null, TZ: null, h: null, w: null, nw: null, sc: 0, sbC: 0, gap: [0, 0], D1: 0, h0: 0, NW: 4.3, SW: 4.3, bb: [0, 0, 0, 0] };
+const UP = { ok: false, L: 0, X: null, Z: null, TX: null, TZ: null, h: null, w: null, nw: null, gab: null, sc: 0, sbC: 0, gap: [0, 0], D1: 0, h0: 0, NW: 4.3, SW: 4.3, bb: [0, 0, 0, 0] };
 const STEP = 2;
 // the step of the fine patch of the terrain; the street's level goes on MG under the faces of the gabions and the walls,
 // the gabions are TW deep under a flat top (upPatch)
 const PS = 0.5, MG = 0.75, TW = 1.5;
+// west of the bridge, where the street leaves the upper carriageway: its grade; the least it keeps on the side of the dam
+// (its half width of 3.2 m and the kerb); from the axis of the upper one to its edge and the kerb there
+const GW = 0.055, NW0 = 3.4, UPW = 5.9;
 const WING = 3.5;   // how far the wall under the end of the deck runs on beside it, holding the level of the junction
 const fss = t => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
 // the height of the bridge deck at s along it (above the reference, like terrainH), with the end raised to the junction
@@ -76,7 +81,12 @@ function upPatch() {
   // the profile: straight between the heights at the ends, under the deck 5 m below it, 4.5 % at most, corners rounded
   const g0 = terrainH(X[0], Z[0]), g1 = terrainH(X[M - 1], Z[M - 1]), U = [];
   for (let k = 0; k < M; k++) { const s = k * STEP; let u = g0 + (g1 - g0) * s / UP.L; if (Math.abs(s - UP.sc) <= VB.HW + 1.5) u = Math.min(u, Uc); U.push(u); }
-  const G = 0.045 * STEP; let h = U.map((_, k) => { let m = 1e9; for (let j = 0; j < M; j++) m = Math.min(m, U[j] + G * Math.abs(k - j)); return m; });
+  /* West of the bridge it keeps to the ground it runs on beside the upper carriageway and goes down only as late as GW
+     lets it: the straight line lay 0.4 m under that ground from the start, and the patch dug the street down, with its
+     gabion, where the two carriageways still touch */
+  const kb = Math.round((UP.sc - 40) / STEP), raw = U.map((_, k) => terrainH(X[k], Z[k]));
+  for (let k = 0; k < kb; k++) { const w = Math.min(4, k); let t = 0; for (let j = -w; j <= w; j++) t += raw[k + j]; U[k] = t / (2 * w + 1); }
+  const G = 0.045 * STEP; let h = U.map((_, k) => { let m = 1e9; for (let j = 0; j < M; j++) m = Math.min(m, U[j] + (k < j ? GW * STEP : G) * Math.abs(k - j)); return m; });
   h = h.map((_, k) => { const w = Math.min(7, k, M - 1 - k); let t = 0; for (let j = -w; j <= w; j++) t += h[k + j]; return Math.min(U[k], t / (2 * w + 1)); });
   UP.h = Float32Array.from(h);
   /* Where the street runs beside another carriageway at about its level (near its ends it leaves Daugavas iela on the dam
@@ -86,7 +96,12 @@ function upPatch() {
      gabion on the dam side and its wall stood across the left lane of the dam carriageway for some 100 m west of the
      bridge, a strip and an invisible wall in the street. Roads well above or below (the ramps of the junction) keep it. */
   const oth = []; for (const l of C.l) { if (l[0] > 5 || l[3]) continue; const p = dec(l[2]); if (p === way || p.length === way.length && p.every((v, i) => v === way[i])) continue; oth.push(p); }
-  UP.w = new Float32Array(M); UP.nw = new Float32Array(M).fill(UP.NW);
+  /* West of the bridge (k < kb) the upper carriageway is the higher one by up to 2 m, and it moves away slowly. The gabion
+     stands clear of it: from the edge of the upper one its top (TW), then its face, the street below keeping NW0. It begins
+     where there is room for that (UP.gab); before, the slope between the two edges takes the whole drop. Its face stood
+     at the edge of the upper one, the top and the slope behind it in the lane: a strip across the street, an invisible
+     wall, and the asphalt over that slope up to 1 m under the ground (55.8675, 26.5117). */
+  UP.w = new Float32Array(M); UP.nw = new Float32Array(M).fill(UP.NW); UP.gab = new Uint8Array(M).fill(1); const gap = new Float32Array(M).fill(1e9);
   for (let k = 0; k < M; k++) { let bd = 1e9, bx = 0, bz = 0, nw = UP.NW;
     for (const p of oth) for (let i = 0; i + 3 < p.length; i += 2) { const x1 = p[i], z1 = p[i + 1], dx = p[i + 2] - x1, dz = p[i + 3] - z1; if (Math.min(Math.abs(x1 - X[k]), Math.abs(x1 + dx - X[k])) > 60 + Math.abs(dx)) continue;
       const l2 = dx * dx + dz * dz || 1e-9, t = Math.max(0, Math.min(1, ((X[k] - x1) * dx + (Z[k] - z1) * dz) / l2)), px = x1 + dx * t, pz = z1 + dz * t, d = Math.hypot(X[k] - px, Z[k] - pz); if (d < bd) { bd = d; bx = px; bz = pz; }
@@ -97,7 +112,11 @@ function upPatch() {
          climbed the step to the deck (a kerb hanging down by the box, white wedges through the end of the deck) */
       if (d - 5.8 < UP.NW) nw = Math.min(nw, UP.NW - (UP.NW - Math.max(2.7, d - 5.8)) * (1 - fss(Math.abs(terrainH(px, pz) - h[k]) - 1))); }
     UP.w[k] = bd < 30 ? Math.max(fss((bd - UP.NW - 8) / 6), fss(Math.abs(terrainH(bx, bz) - h[k]) - 1)) : 1;
-    UP.nw[k] = nw; }
+    UP.nw[k] = nw;
+    if (k < kb) { gap[k] = bd - UPW; UP.w[k] = fss((gap[k] - 3.1) / 1.8); UP.gab[k] = gap[k] >= NW0 + TW ? 1 : 0; UP.nw[k] = Math.max(NW0, Math.min(UP.NW, gap[k] - TW)); } }
+  // the carriageways round the west part: the gabion's slope does not reach under them
+  const near = []; for (const p of oth) { const tg = streetTags(p), hw = tg && tg.oneway ? 3 : UPW; for (let i = 0; i + 3 < p.length; i += 2) near.push([p[i], p[i + 1], p[i + 2] - p[i], p[i + 3] - p[i + 1], hw]); }
+  const onOther = (x, z) => { for (const [ax, az, dx, dz, hw] of near) { const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1e-9))); if (Math.hypot(x - ax - dx * t, z - az - dz * t) < hw) return true; } return false; };
   /* the patch: a 0.5 m grid over the street and 25 m round it. Between its nodes the ground is bilinear, so a step drawn
      on it is a ramp as wide as a cell is across the step: on the 1 m grid up to 1.3 m. The street kept the edge of its
      level only up to the faces of the gabions and the walls of the box, and the ground in front of them rose by half the
@@ -120,8 +139,10 @@ function upPatch() {
     // (the end of the bridge and the start of the ramps beyond it keep the level of the junction up to the wall of the box:
     // the gabion and its slope had cut it by up to a metre just past the end of the deck, which then stood in the air)
     let t;
-    const nw = upNW(s);
-    if (dd >= -nw - MG && dd <= UP.SW + MG) t = hs;   // the street, level across, and on under the faces of the gabions and walls
+    const nw = upNW(s), kn = Math.min(M - 1, Math.round(s / STEP)), gab = UP.gab[kn];
+    if (dd >= -nw - (gab ? MG : 0) && dd <= UP.SW + MG) t = hs;   // the street, level across, and on under the faces of the gabions and walls
+    else if (dd < 0 && !gab) t = hs + (He - hs) * Math.min(1, (-nw - dd) / Math.max(0.8, gap[kn] - nw));   // no room for a gabion yet: the slope up to the edge of the upper carriageway
+    else if (dd < 0 && kn < kb && onOther(x, z)) t = He;
     else { const e = dd < 0 ? -nw - dd : dd - UP.SW; t = under ? He : Math.min(He, hs + (dd < 0 ? 1.8 : 0.8) + Math.max(0, e - TW) / 1.5);   // gabion and slope above it; under the bridge its walls
       // past the end of the wing the level of the junction comes down 1 : 1.5 to the slope over the gabion, which holds it
       // at the street: it dropped there in a cliff of 3 m, a face of grass across the slope beside the box
@@ -183,6 +204,7 @@ function lmUnderpass(K) {
       if (s2 - s < 0.05) continue;
       const a = gnd(s, dE(s) - sg * 0.1), b = gnd(s2, dE(s2) - sg * 0.1);   // the street as the patch laid it
       const ga = gnd(s, dE(s) + sg * (TW + 0.1)), gb = gnd(s2, dE(s2) + sg * (TW + 0.1));   // the ground behind the top (in front of that the patch steps up)
+      if (sg < 0 && !(UP.gab[Math.floor(s / STEP)] && UP.gab[Math.min(UP.gab.length - 1, Math.ceil(s2 / STEP))])) continue;
       const lo0 = Math.min(a, ga) - 0.2, lo1 = Math.min(b, gb) - 0.2, hi0 = Math.max(a, ga) + 0.1, hi1 = Math.max(b, gb) + 0.1;
       if (hi0 - lo0 < 0.55 && hi1 - lo1 < 0.55) continue;
       const fi = [at(s, dE(s), lo0), at(s2, dE(s2), lo1), at(s2, dE(s2), hi1), at(s, dE(s), hi0)], n = nrm(s, -sg);   // the face towards the street

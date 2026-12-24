@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { buildingAt, onRoad } from '../world/data.js';
-import { sky, terrainH, walkLift } from '../world/terrain.js';
+import { sky, walkLift } from '../world/terrain.js';
 import { grassCut } from '../world/grass.js';
 import { archTraceGround } from '../world/rigas-arch-profile.mjs';
 import { STATE } from '../core/state.js';
@@ -15,6 +15,7 @@ import { makePhysics } from '../../server/physics.mjs';
 import { lazyFences } from '../world/fence-index.js';
 import { GL, NADE_STEP, NAPALM as NPM, SMOKE as SMK, fireHeat, fireUnder, smokeCore, smokeDepth } from '../../server/combat.mjs';
 import { nadeWater, nadeWaterMp } from './nade-water.js';
+import { groundH } from '../fortress/ground-height.js';
 
 /* ---------- grenades ----------
    The server flies every grenade and says where and when it goes off (server/game.mjs, damage and all). Each page
@@ -35,8 +36,8 @@ const MATS = { smoke: worldSpace(new THREE.MeshLambertMaterial({ color: 0x6a7a5a
 // the flight is the server's own step (server/physics.mjs), so the copy, the aim arc and the server never drift apart;
 // it also reports each touch (n.bounce) for the clink, and rolls a settled grenade downhill on a slope
 // Match the server's terrain in a game and the visible surface in a preview.
-const gnd = (x, z) => STATE.mp ? terrainH(x, z) : walkLift(x, z, null);
-const gnd3 = (x, z, y = null) => archTraceGround(x, z, y, STATE.mp ? terrainH(x, z) : walkLift(x, z, y == null ? null : y - 1.7));
+const gnd = (x, z) => STATE.mp ? groundH(x, z) : walkLift(x, z, null);
+const gnd3 = (x, z, y = null) => archTraceGround(x, z, y, STATE.mp ? groundH(x, z, y) : walkLift(x, z, y == null ? null : y - 1.7));
 const wat = (x, z) => STATE.mp ? nadeWaterMp(x, z) : nadeWater(x, z);
 // the fences too (src/world/fence-index.js: the index the server's grenades bounce off); nadeStart: where a throw leaves
 // the hand, short of a fence it is thrown from against (the server's throw starts there too)

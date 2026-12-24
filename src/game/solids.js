@@ -3,7 +3,7 @@ import { TTILE } from '../core/env.js';
 import { TX } from '../transit/transit.js';
 import { tileKey, treeTiles } from '../world/trees.js';
 import { terrainH } from '../world/terrain.js';
-import { fortTreeY } from '../fortress/build.js';
+import { fortLift } from '../fortress/ground-height.js';
 import { bulletDrop } from '../../server/combat.mjs';
 
 /* ---------- the buses, the trams, the trains and the tree trunks for a player's car ----------
@@ -42,7 +42,7 @@ export function trunksNear(x, z, r, fn) {
 }
 // a trunk at the car's height: its foot not far below the wheels, nor above the roof (a bridge over the trees, a cutting)
 // B: the body as it stands or lies (bodyBox)
-const trunkAtCar = (c, B, x, z) => { const y = terrainH(x, z) + fortTreeY(x, z); return c.y + Math.min(0, B.lo) < y + 3 && c.y + B.hi > y; };
+const trunkAtCar = (c, B, x, z) => { const y = terrainH(x, z) + fortLift(x, z); return c.y + Math.min(0, B.lo) < y + 3 && c.y + B.hi > y; };
 const boxAtCar = (c, B, b) => c.y + Math.min(0, B.lo) < b.y + b.h && c.y + B.hi > b.y + 0.1;
 
 /* the car out of the trunks and the transit: moves c, calls met(lx, lz, m) with the point of the body that met it (its
@@ -114,7 +114,7 @@ export function trunkPush(P, feet) {
   trunksNear(P.x, P.z, 1, (tx, tz, R) => {
     const dx = P.x - tx, dz = P.z - tz, d = Math.hypot(dx, dz), Rr = R + 0.45;
     if (d >= Rr || d < 1e-5) return;
-    const y = terrainH(tx, tz) + fortTreeY(tx, tz); if (feet >= y + 3 || feet + 1.9 <= y) return;   // over the trunk (a roof, a bridge) or under it
+    const y = terrainH(tx, tz) + fortLift(tx, tz); if (feet >= y + 3 || feet + 1.9 <= y) return;   // over the trunk (a roof, a bridge) or under it
     P.x = tx + dx / d * Rr; P.z = tz + dz / d * Rr;
   });
 }
@@ -133,7 +133,7 @@ export function trunkPath(o, d, len, v, k = 0) {
       const ax = tx - o[0], az = tz - o[2], along = ax * ux + az * uz, off2 = ax * ax + az * az - along * along;
       if (along < 0 || off2 >= R * R) return;
       const t = (along - Math.sqrt(R * R - off2)) / h; if (t < 0 || t >= best) return;   // t: along d (the full direction)
-      const y = o[1] + d[1] * t - (v ? bulletDrop(t, v, k) : 0), foot = terrainH(tx, tz) + fortTreeY(tx, tz);
+      const y = o[1] + d[1] * t - (v ? bulletDrop(t, v, k) : 0), foot = terrainH(tx, tz) + fortLift(tx, tz);
       if (y > foot && y < foot + TRUNK_UP) best = t;
     });
   }

@@ -19,9 +19,7 @@ import { CANOPY_SKIP, bboxOf, canopyPlate, floorLevel, footprints, hallWalls, pi
 import { CAGE_W, LANDING, buildingRecords, houseOpen, housePlans, houseWalls, yardObstacles } from '../src/buildings/houses.mjs';
 import { darbaOf } from '../src/buildings/darba-houses.mjs';
 import { SegGrid } from '../src/core/seg-grid.mjs';
-import { FORT_CIRCLE } from '../src/fortress/fort-circle.mjs';
-import { dropsOf, fortPrep, fortWalk, fortWallPieces, gateStops, gateWays, gatesOf, inFort, inGateBlock, wallStop } from '../src/fortress/works.mjs';
-import { ROAD_W } from '../src/world/road-widths.mjs';
+import { FS, fortPond, fortPrep, fortStops, fortY, gateWays, gatesOf, inFort, inGateHouse, noHouse } from '../src/fortress/works.mjs';
 import { GUARD_RAILS, RAIL_RADIUS, guardRailPosts } from '../src/world/guard-rails.mjs';
 import { OC_RAIL, PARK_WALL, parkWalls } from '../src/world/landmark-fences.mjs';
 import { detailAt, detailTiles, terrainDetail, terrainHeights } from '../src/world/terrain-code.mjs';
@@ -57,22 +55,23 @@ export function loadBuildingPlans() {
 const GARDEN = [-2815.6, -442.5];
 const GARDEN_WAYS = [298, 30.5, 121.5, 209.5].flatMap(deg => { const nx = Math.cos(deg * Math.PI / 180), nz = Math.sin(deg * Math.PI / 180); return [28, 36, 44, 52, 58].map(r => ({ x: GARDEN[0] + nx * r, z: GARDEN[1] + nz * r, nx, nz, w: 2 })); });
 
-/* The earthworks of the fortress as the page builds them (src/fortress/works.mjs) on its levelled site (site: the ground
-   without them). ground: both together. A point takes ~7 µs to work out and a bullet or a look asks for one every 0.2 m,
-   so the nodes of a 1 m lattice are kept once asked for and the height is taken between them; by a wall, where they
-   differ, the quarters of the metre are kept. stops: the walls a body goes round; ways: the passages of the gates (navDoors of
-   the bots); solid: earth and masonry of a gate beside its passage */
-function fortressGround(FT, C, site) {
-  if (!FT || !FT.rings) return { ground: site, stops: [], ways: [], solid: () => false };
-  const gates = gatesOf(FT), rings = [], roads = [];
-  for (const rec of C.b) { const r = rec[7] && rec[7].length >= 6 && dec(rec[7]); if (r && inFort(r[0], r[1], 200) && !dropsOf(gates, r, bboxOf(r))) rings.push(r); }
-  for (const l of C.l) if (l[0] <= 4) { const pts = dec(l[2]); if (inFort(pts[0], pts[1], 1500)) roads.push({ pts, w: ROAD_W[l[0]] }); }
-  fortPrep(FT, rings, roads, gates);
-  const R = FORT_CIRCLE.R + 31, X0 = FORT_CIRCLE.cx - R, Z0 = FORT_CIRCLE.cz - R, N = 2 * R + 2, H = new Float32Array(N * N).fill(NaN), steep = new Map();
-  const exact = (x, z) => site(x, z) + fortWalk(x, z), node = (i, j) => H[j * N + i] = exact(X0 + i, Z0 + j);
-  function ground(x, z) {
-    if (!inFort(x, z, 30)) return site(x, z);
-    const gx = x - X0, gz = z - Z0, i = Math.floor(gx), j = Math.floor(gz), k = j * N + i; let a = H[k], b = H[k + 1], c = H[k + N], d = H[k + N + 1];
+/* The works of the fortress as the page draws them (src/fortress/works.mjs, on the lidar of fortress-relief.js). site: the
+   ground of the city, which goes on where they end; zero: that of the page above sea level. ground: both together, and with
+   y, the height one asks from, the floor of a passage or the rampart over it, the bridge or the moat under it (over: such
+   a place; top: the uppermost of them). A point takes some µs to find among the triangles and a bullet or a look asks for
+   one every 0.2 m, so the nodes of a 1 m lattice are kept once asked for and the height is taken between them; by a wall,
+   where they differ, the quarters of the metre are kept. stops: the walls a body goes round; ways: the passages of the gates
+   (navDoors of the bots); solid: the masonry of a gate beside its passage */
+function fortressGround(gates, LAND, site, zero) {
+  if (!gates) return { ground: site, top: site, over: () => false, stops: [], ways: [], solid: () => false };
+  fortPrep(LAND, gates, zero);
+  const L = FS.land, X0 = Math.floor(L.x0) - 1, Z0 = Math.floor(L.z0) - 1, NX = Math.ceil(L.x1) + 2 - X0, NZ = Math.ceil(L.z1) + 2 - Z0, H = new Float32Array(NX * NZ).fill(NaN), steep = new Map();
+  const exact = (x, z, y = null) => { const h = fortY(x, z, y); return h === h ? h : site(x, z); }, node = (i, j) => H[j * NX + i] = exact(X0 + i, Z0 + j);
+  const over = (x, z) => inFort(x, z, 60) && gates.some(g => { const dx = x - g.f[0], dz = z - g.f[1]; if (dx * dx + dz * dz > g.far * g.far) return false; const u = dx * g.f[2] + dz * g.f[3], s = Math.abs(dz * g.f[2] - dx * g.f[3]); return u > (g.deck ? g.deck[0][0] - 1 : -g.a - 0.5) && u < g.a2 + 0.5 && s < (u < 0 && g.deck ? 9 : g.W + 1); });
+  function ground(x, z, y = null) {
+    if (!(x > X0 && z > Z0 && x < X0 + NX - 2 && z < Z0 + NZ - 2)) return site(x, z);
+    if (y != null && over(x, z)) return exact(x, z, y);
+    const gx = x - X0, gz = z - Z0, i = Math.floor(gx), j = Math.floor(gz), k = j * NX + i; let a = H[k], b = H[k + 1], c = H[k + NX], d = H[k + NX + 1];
     if (a !== a) a = node(i, j); if (b !== b) b = node(i + 1, j); if (c !== c) c = node(i, j + 1); if (d !== d) d = node(i + 1, j + 1);
     const fx = gx - i, fz = gz - j;
     if (Math.max(a, b, c, d) - Math.min(a, b, c, d) > 0.9) {
@@ -81,16 +80,17 @@ function fortressGround(FT, C, site) {
     }
     return (a + (b - a) * fx) * (1 - fz) + (c + (d - c) * fx) * fz;
   }
-  return { ground, stops: [...fortWallPieces().filter(w => w.stop).map(wallStop), ...gateStops()], ways: gateWays(), solid: inGateBlock };
+  return { ground, over, top: (x, z) => over(x, z) ? Math.max(ground(x, z), exact(x, z, 1e3)) : ground(x, z), stops: fortStops(), ways: gateWays(), solid: inGateHouse };
 }
 
 export function loadWorld() {
   const t0 = Date.now(), { C, Y: YD, FN, obstacles, halls, homes } = loadBuildingPlans();
-  const B = [], byId = [], grid = new Map(); let nHoles = 0;
+  const B = [], byId = [], grid = new Map(), FT = glob('fortress.js', 'FORTRESS'), LAND = glob('fortress-relief.js', 'FORT_LAND'), gates = FT && FT.rings && LAND ? gatesOf(FT) : null; let nHoles = 0;
   for (let id = 0; id < C.b.length; id++) {
     const rec = C.b[id], rings = rec.slice(7).filter(r => r && r.length >= 6).map(dec); if (!rings.length || CANOPY_SKIP.has(id)) continue;
-    const ring = rings[0], holes = footprintHoles(id, rings); nHoles += holes.length;
+    const ring = rings[0], holes = footprintHoles(id, rings);
     let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (let i = 0; i < ring.length; i += 2) { x0 = Math.min(x0, ring[i]); x1 = Math.max(x1, ring[i]); z0 = Math.min(z0, ring[i + 1]); z1 = Math.max(z1, ring[i + 1]); }
+    if (gates && noHouse(gates, (x0 + x1) / 2, (z0 + z1) / 2)) continue; nHoles += holes.length;   // a gate or a casemate of the fortress: its works say what stands there
     const top = rec[1] / 10, b = { ring, bb: [x0, z0, x1, z1], top, base: 0, holes: holes.length ? holes : null, canopy: rec[0] === 12 }; B.push(b); byId[id] = b;
     for (let i = Math.floor(x0 / 60); i <= Math.floor(x1 / 60); i++) for (let j = Math.floor(z0 / 60); j <= Math.floor(z1 / 60); j++) { const k = (i + 2000) * 4096 + j + 2000; let l = grid.get(k); if (!l) grid.set(k, l = []); l.push(b); }
   }
@@ -98,7 +98,7 @@ export function loadWorld() {
   const T = { ...head, h: str('h'), dm: str('dm'), dh: str('dh') }, q = terrainHeights(T);   // the text of src/world/terrain-code.mjs, as the page reads it
   // the ground the page levels before it builds on it (the railways, the dams, the fortress, the speedway, the cutting of
   // Latgales iela): the same steps on the same grid, and the 1 m detail of the lidar left out there (terrain-level.mjs)
-  const keep = new Float32Array(q.length).fill(1); for (const _ of levelGround(T, q, keep, C, dec));
+  const keep = new Float32Array(q.length).fill(1); for (const _ of levelGround(T, q, keep, C, dec, LAND));
   const det = terrainDetail(T), D = det ? detailTiles(T, det, detailKeep(T, keep)) : null;
   const raw = (x, z) => {
     let gx = (x - head.x0) / head.step, gz = (z - head.z0) / head.step; gx = Math.max(0, Math.min(head.nx - 1.001, gx)); gz = Math.max(0, Math.min(head.nz - 1.001, gz));
@@ -110,10 +110,10 @@ export function loadWorld() {
   const north = northPatch(baseGround), latgales = latgalesPatch(baseGround, ref);
   const site = (x, z) => baseGround(x, z) + patchOffset(arch, x, z) + patchOffset(vidzemes, x, z)
     + patchOffset(karklu, x, z) + patchOffset(north, x, z) + patchOffset(latgales, x, z);
-  const works = fortressGround(glob('fortress.js', 'FORTRESS'), C, site), ground = works.ground;   // site: without the earthworks of the fortress
+  const works = fortressGround(gates, LAND, site, head.base + ref), ground = works.ground;   // site: without the works of the fortress
   // the water: the polygons of the page (areas of class 0) in the page's own raster (src/world/water-mask.mjs). The lidar
   // grid lies flat on the water's surface, so the ground there is the surface a grenade plunges through (physics.mjs)
-  const wpolys = C.a.filter(a => a[0] === 0).map(a => { const rings = a.slice(1).map(dec), r = rings[0]; let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (let i = 0; i < r.length; i += 2) { x0 = Math.min(x0, r[i]); x1 = Math.max(x1, r[i]); z0 = Math.min(z0, r[i + 1]); z1 = Math.max(z1, r[i + 1]); } return { rings, bb: [x0, z0, x1, z1] }; });
+  const wpolys = C.a.filter(a => a[0] === 0 && !(LAND && fortPond(dec(a[1])))).map(a => { const rings = a.slice(1).map(dec), r = rings[0]; let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (let i = 0; i < r.length; i += 2) { x0 = Math.min(x0, r[i]); x1 = Math.max(x1, r[i]); z0 = Math.min(z0, r[i + 1]); z1 = Math.max(z1, r[i + 1]); } return { rings, bb: [x0, z0, x1, z1] }; });
   const wmask = waterRaster(wpolys, C.hx, C.hy), waterAt = (x, z) => waterAtRaster(wmask, wpolys, x, z), water = (x, z) => waterAt(x, z) ? ground(x, z) : null;
   // a point inside the outline but in a hole (a courtyard, a passage) is open, as in the page's buildingAt (src/world/data.js)
   // a hollow warehouse (src/buildings/warehouses.mjs): its room, gates and crates answer by whAt, as in the page
@@ -127,10 +127,10 @@ export function loadWorld() {
   const plans = new Map([...halls, ...homes]), hallSegs = new SegGrid(20), navDoors = [], hallGrid = new Map();
   function level(ring) {
     let lo = 1e9, hi = -1e9;
-    for (let i = 0; i < ring.length; i += 2) { const t = ground(ring[i], ring[i + 1]); lo = Math.min(lo, t); hi = Math.max(hi, t); }
+    for (let i = 0; i < ring.length; i += 2) { const t = site(ring[i], ring[i + 1]); lo = Math.min(lo, t); hi = Math.max(hi, t); }
     return Math.min(hi - 0.15, lo + 2.5);
   }
-  const planFloor = p => floorLevel(p, level(p.ring || p.outer), ground);
+  const planFloor = p => floorLevel(p, level(p.ring || p.outer), site);   // on the ground of the city, as in the page, also at the foot of a rampart
   for (const b of B) if (b.canopy) Object.assign(b, canopyPlate(b.top, level(b.ring)));   // a canopy on posts, open at the ground
   for (const [id, p] of plans) {
     const b = byId[id]; if (!b) continue; let cx = 0, cz = 0; const n = p.inner.length >> 1; for (let i = 0; i < n; i++) { cx += p.inner[2 * i] / n; cz += p.inner[2 * i + 1] / n; }
@@ -141,7 +141,7 @@ export function loadWorld() {
       }
       const fa = planFloor(p);
       b.wh = houseOpen(p, fa, fa - p.yb); b.walls = houseWalls(p, hallWalls);
-    } else { b.wh = whOpen(p, ground(cx, cz) + 0.05, p.h); b.walls = hallWalls(p); }
+    } else { b.wh = whOpen(p, site(cx, cz) + 0.05, p.h); b.walls = hallWalls(p); }
     for (const w of b.walls) hallSegs.add(w[0], w[1], w[2], w[3], 0, 0);
     for (const d of p.doors) navDoors.push({ x: d.x - d.nx * 0.2, z: d.z - d.nz * 0.2, nx: d.nx, nz: d.nz, w: d.w });
     const bb = b.bb; for (let i = Math.floor(bb[0] / 60); i <= Math.floor(bb[2] / 60); i++) for (let j = Math.floor(bb[1] / 60); j <= Math.floor(bb[3] / 60); j++) { const k = (i + 2000) * 4096 + j + 2000; let l = hallGrid.get(k); if (!l) hallGrid.set(k, l = []); l.push(b); }
@@ -171,6 +171,7 @@ export function loadWorld() {
   // passage are open; a canopy on posts does not count), null under the open sky. The drones of the «Горячие небеса»
   // (drones.mjs) keep above it and tell a body in a room from one in the street by it
   function roofOver(x, z) {
+    if (works.over(x, z)) { const y = works.top(x, z); if (y > ground(x, z) + 1) return y; }   // the passage of a gate, under the rampart
     const l = grid.get(cell(x, z)); if (!l) return null; let top = null;
     for (const b of l) {
       const bb = b.bb; if (x < bb[0] || x > bb[2] || z < bb[1] || z > bb[3] || b.base > 0 || !pip(x, z, b.ring) || (b.holes && b.holes.some(h => pip(x, z, h)))) continue;
@@ -178,9 +179,10 @@ export function loadWorld() {
     }
     return top;
   }
-  // the floor a body stands on at (x, z): the ground, or the floor of a hall or the ground floor of a home over it
-  function floorAt(x, z) {
-    const g = ground(x, z);
+  // the floor a body stands on at (x, z): the ground, or the floor of a hall or the ground floor of a home over it. y: the
+  // height of its feet, where one ground lies over another (the gates of the fortress)
+  function floorAt(x, z, y = null) {
+    const g = ground(x, z, y);
     for (const b of hallGrid.get(cell(x, z)) || []) { const w = b.wh, ib = w.ib; if (x >= ib[0] && x <= ib[2] && z >= ib[1] && z <= ib[3] && w.floor > g && ringPip(x, z, w.inner)) {
       if (w.ramps) for (const r of w.ramps) if (r.entry && ringPip(x, z, r.ring)) return rampY(r, x, z);   // the steps inside the door of a standard block
       return w.floor; } }
@@ -226,7 +228,7 @@ export function loadWorld() {
   }
   const shore = shoreGrid(wpolys), waterDepth = (x, z) => waterAt(x, z) ? bedDepth(shoreDist(shore, x, z)) : 0;   // the modelled bed under the surface (a drowned car)
   // the fences the shots and the looks cross (src/world/fence-shots.mjs): the same the page draws, over the same ground
-  const PK = glob('parks.js', 'PARKS'), traceGround = (x, z, y) => archTraceGround(x, z, y, ground(x, z));
+  const PK = glob('parks.js', 'PARKS'), traceGround = (x, z, y) => archTraceGround(x, z, y, ground(x, z, y));
   const fenceIdx = fenceIndex({ FENCES: FN, YARDS: YD, PARKS: PK, lines: C.l, dec }, traceGround);
   // the highest ground of a square of 4 m, for the looks of the bots (physics.mjs top); under the arch of Rigas iela the
   // ground depends on the height of the asker, so there is none
@@ -236,7 +238,7 @@ export function loadWorld() {
     let y = tops.get(k);
     if (y === undefined) {
       y = Math.abs(x - RA.x) < 28 && Math.abs(z - RA.z) < 28 ? Infinity : -Infinity;
-      for (let a = 0; a <= 4; a++) for (let b = 0; b <= 4; b++) y = Math.max(y, ground(4 * i + a, 4 * j + b) + 0.1);
+      for (let a = 0; a <= 4; a++) for (let b = 0; b <= 4; b++) y = Math.max(y, works.top(4 * i + a, 4 * j + b) + 0.1);
       tops.set(k, y);
     }
     topKey = k; return topY = y;
@@ -269,9 +271,9 @@ export function loadWorld() {
   const PL = glob('poles.js', 'POLES') || [];
   for (let k = 0; k + 2 < PL.length; k += 3) { yard.add(PL[k], PL[k + 1], PL[k], PL[k + 1], PL[k + 2], 0); poles++; }
   function walkable(x, z) {
-    // The levelled site of the fortress lifts the river beside it over the -2 m that tells water elsewhere, and its dry
-    // moats lie under them: there the map of the water says what is water
-    if (inFort(x, z, 260)) { if (buildingAt(x, z) || waterAt(x, z) || site(x, z) <= -2) return false; }
+    // The dry moats of the fortress lie under the -2 m that tell water elsewhere: there the map of the water says what is
+    // water, and the river beside them is 5.6 m under the zero
+    if (inFort(x, z, 260)) { if (buildingAt(x, z) || waterAt(x, z) || ground(x, z) <= -5) return false; }
     else if (!phys.walkable(x, z)) return false;
     let free = true;
     fences.near(x, z, 0.55, () => { free = false; });

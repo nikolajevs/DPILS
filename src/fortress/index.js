@@ -1,16 +1,14 @@
 import { PB, pip } from '../core/util.js';
 import { FORT_CIRCLE } from './fort-circle.mjs';
-import { FH, dropsOf, fss, gatesOf } from './works.mjs';
+import { dropsOf, fss, gatesOf } from './works.mjs';
 
 /* ---------- Daugavpils fortress: ramparts, moats and gates ----------
-   The earthworks come from OpenStreetMap through fortress.js (tools/fortress.js). Retaining walls and embankments
-   there have their high side on the left, so closed walls outline raised works (bastions, curtain lunettes,
-   counterguards) and the inner rampart is a band between two walls. The ground is raised on the high side of the
-   nearest wall or embankment and dug down to the moat bottom along the ditches that OSM draws at the bottom of the
-   moats. Heights follow the photographs of the Nicholas gate: the moat bottom 4 m below the town, a fieldstone
-   escarp to 1.6 m with a berm behind it, the parapet crest at 5.2 m. The gates are modelled from photographs. */
+   The ramparts, the moats, the ravelins and lunettes beyond them and every retaining wall are those of the lidar
+   (fortress-relief.js, tools/fort-relief.mjs; relief.mjs reads them, works.mjs tells their heights to the page and to the
+   server, ground.js draws them). The lines of OpenStreetMap (fortress.js, tools/fortress.js) say where the walls, the
+   gates and the bridge are. The gates and the main buildings are modelled from photographs. */
 const FT = window.FORTRESS || null;
-const FORT = { ...FORT_CIRCLE, ok: !!(FT && FT.rings) };
+const FORT = { ...FORT_CIRCLE, ok: !!(FT && FT.rings && window.FORT_LAND) };
 const fortIn = (x, z, m = 0) => FORT.ok && Math.hypot(x - FORT.cx, z - FORT.cz) < FORT.R + m;
 // rendered buildings of the fortress (barracks, stores, officers' houses): ochre, yellow and salmon as on the photographs
 const FORT_PAL = PB(['#d9c38a', '#e0c98f', '#d6b77c', '#e6cf9b', '#cfae78', '#dba98a', '#d39a7c', '#e3d2a8']);
@@ -24,4 +22,4 @@ function fortBridgeLine(pts) {
   for (const [m, p] of FT.bridges) if (m === 'wood' && pip(x, z, p)) return true; return false;
 }
 
-export { FH, FORT, FORT_PAL, FT, fortBridgeLine, fortDrops, fortGates, fortIn, fortSkipLine, fss };
+export { FORT, FORT_PAL, FT, fortBridgeLine, fortDrops, fortGates, fortIn, fortSkipLine, fss };

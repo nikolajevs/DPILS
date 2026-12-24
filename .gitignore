@@ -11,3 +11,4 @@ road-swarm/
 
 # логи прогонов боя
 combat-run.log
+__pycache__/

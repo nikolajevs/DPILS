@@ -1,200 +1,151 @@
-import { area2, bboxOf as bbox, obb, pip } from '../buildings/warehouses.mjs';
-import { SegGrid } from '../core/seg-grid.mjs';
+import { obb } from '../buildings/warehouses.mjs';
 import { lmL, lmW } from '../landmarks/frame.mjs';
 import { FORT_CIRCLE } from './fort-circle.mjs';
-import { fortBldHulls, fortNearBld } from './houses.mjs';
-import { KON, konCore, konPoint, konWingPts } from './konstantin.mjs';
+import { fortNearBld } from './houses.mjs';
+import { KON, konCore, konWing } from './konstantin.mjs';
+import { decodeLand, landIndex } from './relief.mjs';
 
-/* ---- the earthworks of the fortress: their heights, their walls and their gates ----
-   The page draws them (ground.js, gates.js) and walks on them (fortGround in ground-height.js), the server stands its
-   bots on them and leads them round the walls (server/world.mjs): both read them here, so nobody online sinks into a
-   rampart or hangs over a moat. What the works are made of is told in index.js. */
-const FH = { moat: -4.0, cap: 1.6, crest: 5.2, terre: 4.2, bank: 3.6, berm: 2.5, floor: 0.15 };
+/* ---- the works of the fortress: their heights, their walls and their gates ----
+   The ground is that of the lidar (relief.mjs, fortress-relief.js). The page draws it (ground.js, gates.js) and walks on
+   it (fortGround in ground-height.js), the server stands its bots on it and leads them round the walls (server/world.mjs):
+   both read it here, so nobody online sinks into a rampart or hangs over a moat. Heights are metres over the zero of the
+   page (FS.zero above sea level), unless told otherwise. */
 const inFort = (x, z, m = 0) => { const dx = x - FORT_CIRCLE.cx, dz = z - FORT_CIRCLE.cz, r = FORT_CIRCLE.R + m; return dx * dx + dz * dz < r * r; };
 const fss = t => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
-const inBB = (bb, x, z) => x >= bb[0] && x <= bb[2] && z >= bb[1] && z <= bb[3];
-/* gates: the passage of each runs along u from the field (u < 0) into the town (u > 0); a = half its length,
-   b = half the width of the gate block across it. Recognised by the centre of the OSM tunnel outline.
-   pw: half the width of the passage itself. */
-const FORT_GATE_KEYS = [['nik', -2754.9, -115.2, 1], ['mih', -2552.7, -97.3, 0], ['ale', -2468.4, -484.5, 0], ['pst', -2505.7, -114.9, 0], ['pst', -2419.6, -180.4, 0], ['pst', -2401.0, -272.8, 0]];
-const PASS = { nik: 2.25, mih: 2.0, ale: 2.1, pst: 1.5 };
+/* The outwork at the far end of the bridge of the Nicholas gate (src/fortress/outwork.js), on the lidar: the faces of its
+   casemate seen from left to right, [x, z], the wing wall that goes on from the first of them, the wall behind it, the wall
+   of the yard towards the moat (quay); lvl: the yard above sea level, h: the faces over it; gate: the middle between its two piers, the way out of it, half the distance
+   between the piers; rails: the wooden rails along the edge of the yard. */
+const OUTWORK = { lvl: 92.05, h: 4.75, face: [[-2799.6, -50.7], [-2797.1, -61.6], [-2808.9, -64.4]], wing: [[-2799.6, -50.7], [-2793.3, -49.3], [-2791.6, -48.95], [-2789.4, -48.5]], back: [[-2808.9, -64.4], [-2810.2, -63.9], [-2813.2, -53.2]], quay: [[-2796.7, -68.1], [-2790, -64.6], [-2787.1, -63.3]],
+  gate: { at: [-2808.2, -68.15], dir: [-0.936, -0.353], half: 1.98, lvl: 92.3 }, rails: [[[-2796.9, -68.2], [-2806.5, -70.5]], [[-2787.2, -62.9], [-2781.4, -60.1]]] };
+/* The gates. The passage of each runs along u from the field (u < 0) into the town (u > 0), v across it; the frame f is
+   that of the tunnel in OpenStreetMap (the outline whose middle is x, z). Measured on the lidar in that frame:
+   a, a2: from the middle to the face towards the field and to the one towards the town; pw: half the width of the
+   passage; ys, rise: the springing of its vault over the floor and how much the vault rises over that; W: half the width
+   of the portal; h: the height of the portal over the floor; lvl: the floor, [u, metres above sea level], level across;
+   cut: behind the town end of a postern, buried in the slope of the rampart, an open cut as far as u. The Nicholas gate has
+   a house of its own behind the rampart (house: u from, to, half its width; roof: its ridge and its eaves above sea level)
+   and its bridge (deck: the middle of its two ends [u, v], the far one first; rail: half its width); from hall[0] on its
+   passage is wider: hall: u, pw, ys, rise. wings: the walls that go on from a portal and curve away as the slope behind
+   them falls, [u, v] from the portal outwards. */
+const GATES = [
+  { kind: 'nik', x: -2754.9, z: -115.2, turn: true, a: 6.3, a2: 14.6, pw: 1.75, ys: 2.8, rise: 1.75, W: 10, h: 6.9, hall: [-2.9, 2.6, 3, 2.4], house: [5, 14.6, 9.8], roof: [98.8, 97.4], deck: [[-59, -1.15], [-6.4, -0.05]], rail: 3.45, lvl: [[-64, 92.13], [14.6, 92.1], [22, 92]] },
+  { kind: 'mih', x: -2552.7, z: -97.3, a: 10.3, a2: 11.2, pw: 1.6, ys: 2.4, rise: 1.6, W: 4, h: 7, wings: [[[11.2, 3.4], [11.2, 5.7], [11.7, 7], [12.6, 7.9], [13.7, 8.4], [15.2, 8.9]], [[11.2, -3.4], [11.2, -5.9], [11.8, -7.2], [12.7, -8.3], [13.8, -9.4], [15.2, -11]]], lvl: [[-14, 92.38], [-10, 92.38], [11.2, 92.2], [16, 92.2]] },
+  { kind: 'ale', x: -2468.4, z: -484.5, a: 10.4, a2: 10.8, pw: 1.7, ys: 2.5, rise: 1.7, W: 3.9, h: 7.1, wings: [[[10.8, -3.4], [10.8, -6.3], [11.4, -7.4], [12.5, -8.2], [14.6, -9]], [[-10.4, 3.4], [-10.4, 6.4]]], lvl: [[-14, 92.88], [-10, 92.88], [10.8, 92.4], [16, 92.38]] },
+  { kind: 'pst', x: -2505.7, z: -114.9, a: 10.6, a2: 11.1, pw: 1.3, ys: 2.1, rise: 1.3, W: 2.6, h: 4.4, cut: 17, lvl: [[-14, 91.4], [-10.6, 91.5], [11.1, 92.75], [18, 92.6]] },
+  { kind: 'pst', x: -2419.6, z: -180.4, a: 8.1, a2: 13, pw: 1.3, ys: 2.1, rise: 1.3, W: 2.6, h: 4.4, cut: 17.5, lvl: [[-12, 91.25], [-8.1, 91.3], [13, 92.45], [18.5, 92.3]] },
+  { kind: 'pst', x: -2401.0, z: -272.8, a: 11, a2: 8.4, pw: 1.3, ys: 2.1, rise: 1.3, W: 2.6, h: 4.4, cut: 12.6, lvl: [[-15, 91], [-11, 91.1], [8.4, 92.5], [13.5, 92.35]] }
+];
 function gatesOf(FT) {
   const FG = [];
   for (const [, ring] of FT.tunnels) {
     const o = obb(ring); if (!o) continue;
-    const k = FORT_GATE_KEYS.find(q => Math.hypot(q[1] - o.cx, q[2] - o.cz) < 6); if (!k) continue;
-    let ux = o.ux, uz = o.uz, a = o.a, b = o.b;
-    if (k[3]) { ux = -o.uz; uz = o.ux; a = o.b; b = o.a; }          // the Nicholas gate is crossed along its short side
+    const k = GATES.find(q => Math.hypot(q.x - o.cx, q.z - o.cz) < 6); if (!k) continue;
+    let ux = o.ux, uz = o.uz; if (k.turn) { ux = -o.uz; uz = o.ux; }          // the Nicholas gate is crossed along its short side
     if ((FORT_CIRCLE.cx - o.cx) * ux + (FORT_CIRCLE.cz - o.cz) * uz < 0) { ux = -ux; uz = -uz; }
-    // a2: the town end of the passage. Behind the outer gate block of the Nicholas gate stands the gate house
-    // (Nikolaja iela 3A, a building with a passage in OSM); its façade to the town is 14.8 m from the tunnel's axis
-    const g = { kind: k[0], f: [o.cx, o.cz, ux, uz], a, a2: k[0] === 'nik' ? 14.8 : a, b, pw: PASS[k[0]], cuts: [], ways: [], W: k[0] === 'nik' ? 13 : k[0] === 'mih' ? 5.8 : k[0] === 'ale' ? 5.6 : Math.min(b + 0.7, 4.5) };
-    // flat ground cut through the rampart [u0, u1, half width at u0, at u1] and causeways across the moat
-    if (g.kind === 'nik') g.cuts.push([g.a2, g.a2 + 10, 7.8, 9]);
-    if (g.kind === 'mih') { g.cuts.push([a, a + 8, 19, 19]); g.ways.push([-a - 32, -a, 3.5]); }
-    if (g.kind === 'ale') { g.cuts.push([a, a + 10, 6, 8]); g.ways.push([-a - 34, -a, 4.5]); }
-    if (g.kind === 'pst') { g.cuts.push([a, a + 6, 3, 3]); g.ways.push([-a - 26, -a, 2.5]); }
-    FG.push(g);
+    FG.push({ ...k, f: [o.cx, o.cz, ux, uz], far: Math.max(k.a, k.a2, k.deck ? -k.deck[0][0] : 0, k.W) + 5 });
   }
   return FG;
 }
-// cadastre or OSM buildings standing for a gate are replaced by the gate models
+// the floor of a gate at u, metres above sea level
+function gateLevel(g, u) { const L = g.lvl; if (u <= L[0][0]) return L[0][1]; for (let i = 1; i < L.length; i++) if (u <= L[i][0]) return L[i - 1][1] + (L[i][1] - L[i - 1][1]) * (u - L[i - 1][0]) / (L[i][0] - L[i - 1][0]); return L[L.length - 1][1]; }
+// half the width of its passage at u, and its vault at v over the floor
+const gateHalf = (g, u) => g.hall && u > g.hall[0] ? g.hall[1] : g.pw;
+const gateVault = (g, u, v) => { const [pw, ys, rise] = g.hall && u > g.hall[0] ? g.hall.slice(1) : [g.pw, g.ys, g.rise]; return ys + rise * Math.sqrt(Math.max(0, 1 - (v / pw) ** 2)); };
+// the bridge of the Nicholas gate: how far a point is along it (0 at the field, 1 at the gate) and to the side of its middle
+function deckAt(g, u, v) { const [[u0, v0], [u1, v1]] = g.deck, du = u1 - u0, dv = v1 - v0, l2 = du * du + dv * dv, t = ((u - u0) * du + (v - v0) * dv) / l2; return [t, ((v - v0) * du - (u - u0) * dv) / Math.sqrt(l2)]; }
+
+/* What the cadastre and OpenStreetMap have as houses and the page builds in another way: the blocks of the gates, the
+   buildings modelled by hand (houses.mjs) and the casemates — vaults under the earth of the works, whose tops are ground
+   and whose sides are walls in the relief. The casemates by the middles of their outlines, x, z */
+const CASEMATES = [-2378.4, -84.3, -2311.9, -165.4, -2805.2, -57.3, -2501.3, 23.1, -2562, 16.6, -2982.9, -240.3, -2509.3, 15.5, -2504.8, 12.5, -2580.4, -40.3, -3186.8, -682, -2364.1, -513.3, -2804.4, -125.9, -3167.6, -465.6, -3172.9, -373, -2411.4, -473.7, -3183.1, -556];
+const isCasemate = (cx, cz) => { for (let i = 0; i < CASEMATES.length; i += 2) if (Math.abs(CASEMATES[i] - cx) < 0.3 && Math.abs(CASEMATES[i + 1] - cz) < 0.3) return true; return false; };
+const isGate = (gates, cx, cz) => konCore(cx, cz) || gates.some(g => { const [u, v] = lmL(g.f, cx, cz); return u > -g.a - 2 && u < g.a2 + 2 && Math.abs(v) < g.W + 4; });
+// an outline with its middle there is no house: OpenStreetMap draws a gate or a casemate, and the works say what stands there
+const noHouse = (gates, cx, cz) => inFort(cx, cz) && (isGate(gates, cx, cz) || isCasemate(cx, cz));
 function dropsOf(gates, ring, bb) {
   const cx = (bb[0] + bb[2]) / 2, cz = (bb[1] + bb[3]) / 2; if (!inFort(cx, cz)) return false;
-  if (konCore(cx, cz)) return true;   // the walls of the Konstantin gate (two buildings named Konstantīna vārti in OSM)
+  if (noHouse(gates, cx, cz)) return true;
   // most of its corners on or by a modelled building (the outline of a U has its centre in the courtyard)
-  const n = ring.length >> 1; let k = 0; for (let i = 0; i < n; i++) if (fortNearBld(ring[2 * i], ring[2 * i + 1], 2.5)) k++; if (k >= n * 0.6) return true;
-  for (const g of gates) { const [u, v] = lmL(g.f, cx, cz); if (u > -g.a - 2 && u < g.a2 + 2 && Math.abs(v) < g.b + 2) return true; }
-  return false;
+  const n = ring.length >> 1; let k = 0; for (let i = 0; i < n; i++) if (fortNearBld(ring[2 * i], ring[2 * i + 1], 2.5)) k++; return k >= n * 0.6;
 }
+// the ponds OpenStreetMap draws in the moats: the water there is that of the lidar, at its own level (fortress-relief.js)
+const fortPond = ring => { const n = ring.length >> 1; let x = 0, z = 0; for (let i = 0; i < n; i++) { x += ring[2 * i] / n; z += ring[2 * i + 1] / n; } return Math.hypot(x + 2703, z + 898) < 14 || Math.hypot(x + 3126, z + 779) < 10; };
 
-/* ---- the height of the ground at a point (used for the mesh, the walls, trees and walking) ---- */
-const FS = { segs: [], SEG: null, DSEG: null, RSEG: null, BSEG: null, rings: [], moats: [], bridge: null, gates: [] };
-/* FT: window.FORTRESS (fortress.js); rings: the outlines of the houses drawn in the fortress; roads: { pts, w } of the
-   streets a car drives (line classes 0–4) */
-function fortPrep(FT, rings, roads, gates) {
-  Object.assign(FS, { segs: [], rings: [], moats: [], bridge: null, gates });
-  const SEG = new SegGrid(16), DSEG = new SegGrid(16), RSEG = new SegGrid(20), segs = FS.segs, lines = [];
-  // segs: [x1, z1, x2, z2, kind, line, start is a free end, end is a free end]
-  const addLine = (p, kind, open) => { const n = p.length >> 1, line = lines.length; lines.push(p); for (let i = 0; i < n - 1; i++) {
-    const x1 = p[2 * i], z1 = p[2 * i + 1], x2 = p[2 * i + 2], z2 = p[2 * i + 3]; if (Math.hypot(x2 - x1, z2 - z1) < 0.05 || !inFort((x1 + x2) / 2, (z1 + z2) / 2)) continue;
-    SEG.add(x1, z1, x2, z2, kind, segs.length); segs.push([x1, z1, x2, z2, kind, line, open && i === 0, open && i === n - 2]); } };
-  // closed walls under 100 m² are plinths and casemate entrances, not raised works
-  for (const [, , p] of FT.rings) { if (Math.abs(area2(p)) < 100) continue; addLine(p, 0, false); const bb = bbox(p); if (inFort((bb[0] + bb[2]) / 2, (bb[1] + bb[3]) / 2)) FS.rings.push({ r: p, bb }); }
-  addLine(FT.main, 0, true); for (const p of FT.walls) addLine(p, 0, true);
-  for (const [, p] of FT.banks) { let ok = true; for (let i = 0; i < p.length; i += 2) if (!inFort(p[i], p[i + 1], 60)) { ok = false; break; } if (ok) addLine(p, 1, true); }
-  // an open end is free unless another line has a vertex within 3 m of it
-  for (const s of segs) for (const e of [0, 1]) if (s[6 + e]) { const x = s[2 * e], z = s[2 * e + 1];
-    SEG.near(x, z, 3, id => { if (segs[SEG.s[id * 6 + 5]][5] !== s[5]) s[6 + e] = false; }); }
-  FS.main = FT.main; FS.mainBB = bbox(FT.main);
-  for (const p of FT.ditches) { const n = p.length >> 1; for (let i = 0; i < n - 1; i++) if (inFort(p[2 * i], p[2 * i + 1], 30)) DSEG.add(p[2 * i], p[2 * i + 1], p[2 * i + 2], p[2 * i + 3], 0, 0); }
-  for (const [k, p] of FT.moats) { const bb = bbox(p); if (inFort((bb[0] + bb[2]) / 2, (bb[1] + bb[3]) / 2, 40)) FS.moats.push({ k, r: p, bb }); }
-  for (const l of roads) { const p = l.pts, n = p.length >> 1;
-    for (let i = 0; i < n - 1; i++) if (inFort(p[2 * i], p[2 * i + 1], 40)) RSEG.add(p[2 * i], p[2 * i + 1], p[2 * i + 2], p[2 * i + 3], l.w / 2, 0); }
-  for (const [m, p] of FT.bridges) if (m === 'wood') FS.bridge = p;
-  // buildings keep the town level around them: houses, sheds and garages built into the ramparts or the moats stand in cuts
-  const BSEG = new SegGrid(16);
-  FS.brings = rings.concat(fortBldHulls().map(h => h.r));
-  FS.brings.forEach((r, id) => { const bb = bbox(r); if (!inFort((bb[0] + bb[2]) / 2, (bb[1] + bb[3]) / 2, 20)) return; const n = r.length >> 1;
-    for (let i = 0; i < n; i++) { const j = (i + 1) % n; BSEG.add(r[2 * i], r[2 * i + 1], r[2 * j], r[2 * j + 1], id, 0); } });
-  Object.assign(FS, { SEG, DSEG, RSEG, BSEG });
-}
-// h: visible ground; w: where one walks; b: bits 1 raised, 2 moat, 4 wet moat, 8 gate block, 16 berm behind a wall, 32 cut or road
-function fortPoint(x, z) {
-  const o = { h: 0, w: 0, b: 0 }; if (!FS.SEG || !inFort(x, z, 30)) return o;
-  // the nearest wall or bank, and the nearest one that does not end in a free end right there: beyond the free end of
-  // a wall the side of its line says little, so the other one is taken when it raises the ground higher
-  let best = 1e9, bid = -1, bx = 0, bz = 0, bestI = 1e9, bidI = -1;
-  const atEnd = (s, px, pz) => (s[6] && px === s[0] && pz === s[1]) || (s[7] && px === s[2] && pz === s[3]);
-  FS.SEG.near(x, z, 32, (id, d, px, pz) => { if (d < best) { best = d; bid = id; bx = px; bz = pz; }
-    if (d < bestI && !atEnd(FS.segs[FS.SEG.s[id * 6 + 5]], px, pz)) { bestI = d; bidI = id; } });
-  let raised = false, kind = -1, d = best, endF = 1;
-  const judge = (id, dd, end) => {
-    const s = FS.segs[FS.SEG.s[id * 6 + 5]], r = (s[2] - s[0]) * (z - s[1]) - (s[3] - s[1]) * (x - s[0]) < 0; let e = 1;
-    // beyond the free end of a wall or bank the raised ground rounds off instead of running on as a half disc
-    if (r && end) e = 1 - fss((dd - 1) / 9);
-    // far from any wall, outside the works, the raised ground falls away instead of ending in a cliff
-    if (r && s[4] === 0 && dd > 22 && !(inBB(FS.mainBB, x, z) && pip(x, z, FS.main)) && !FS.rings.some(q => inBB(q.bb, x, z) && pip(x, z, q.r))) e = Math.min(e, 1 - fss((dd - 22) / 9));
-    return { r, kind: s[4], d: dd, e: r ? e : 0 };
-  };
-  if (bid >= 0) {
-    let J = judge(bid, best, atEnd(FS.segs[FS.SEG.s[bid * 6 + 5]], bx, bz));
-    if (J.e < 1 && bidI >= 0 && bidI !== bid) { const J2 = judge(bidI, bestI, false); if (J2.e > J.e) J = J2; }
-    raised = J.r; kind = J.kind; d = J.d; endF = J.r ? J.e : 1;
-  }
-  else for (const r of FS.rings) if (inBB(r.bb, x, z) && pip(x, z, r.r)) { raised = true; kind = 0; d = 30; break; }
-  let mt = 0; for (const m of FS.moats) if (inBB(m.bb, x, z) && pip(x, z, m.r)) { mt = m.k; break; }
-  let dd = 1e9; FS.DSEG.near(x, z, 24, (id, dist) => { if (dist < dd) dd = dist; });
-  const moatF = mt ? 1 : 1 - fss((dd - 16) / 8), base = FH.moat * moatF;
-  let h, w;
-  if (raised) {
-    if (kind === 0) h = d < FH.berm ? FH.cap : d < 7.5 ? FH.cap + (FH.crest - FH.cap) * fss((d - FH.berm) / 5) : d < 8.5 ? FH.crest : d < 11.5 ? FH.crest - (FH.crest - FH.terre) * fss((d - 8.5) / 3) : FH.terre;
-    else h = d < 22 ? FH.bank : FH.bank + (base - FH.bank) * fss((d - 22) / 8);
-    h = base + (h - base) * endF; w = h; if (endF >= 0.5) o.b |= 1;
-    if (kind === 0 && d < FH.berm && endF === 1) { h = base; o.b |= 16; }       // the ground steps down behind the wall; the coping covers the gap
-  } else { h = kind === 1 && d < 8 ? FH.bank + (base - FH.bank) * fss(d / 8) : base; w = h; }
-  if (moatF > 0.5 && !(o.b & 1)) o.b |= 2; if (mt === 1 && !(o.b & 1)) o.b |= 4;
-  // roads keep their level, with earth slopes up the ramparts and down into the moats
-  let rd = 1e9; FS.RSEG.near(x, z, 14, (id, dist) => { const e = dist - FS.RSEG.s[id * 6 + 4]; if (e < rd) rd = e; });
-  let inB = false; FS.BSEG.near(x, z, 12, (id, dist) => { if (dist + 1 < rd) rd = dist + 1; if (!inB && pip(x, z, FS.brings[FS.BSEG.s[id * 6 + 4]])) inB = true; });
-  if (inB) rd = 0;
-  // gates: the block over the passage, the flat cut on the town side, causeways across the moat
+/* ---- the ground ---- */
+const FS = { land: null, zero: 0, gates: [] };
+// LAND: window.FORT_LAND; zero: the zero of the page above sea level
+function fortPrep(LAND, gates, zero) { Object.assign(FS, { land: landIndex(decodeLand(LAND)), zero, gates }); }
+// the relief itself, without the passages under it and the bridge over it; NaN where the ground of the city goes on
+const landY = (x, z) => FS.land ? FS.land.at(x, z) - FS.zero : NaN;
+/* What bears a body at (x, z), NaN where the ground of the city does. In the passage of a gate and under the bridge there
+   are two such heights, one over the other: y, the height one asks from, tells which; without it the floor and the deck */
+function fortY(x, z, y = null) {
+  const L = FS.land; if (!L || x < L.x0 || x > L.x1 || z < L.z0 || z > L.z1) return NaN;
   for (const g of FS.gates) {
-    const [u, v] = lmL(g.f, x, z); if (u < -80 || u > 60 || Math.abs(v) > 40) continue;
-    if (u > -g.a - 0.6 && u < g.a2 + 0.6 && Math.abs(v) < g.b + 0.6) { o.b |= 8; h = 0; w = FH.floor; }
-    for (const [u0, u1, w0, w1] of g.cuts) { const t = (u - u0) / (u1 - u0), hw = w0 + (w1 - w0) * Math.max(0, Math.min(1, t)) + 2; if (u > u0 - 0.6 && u < u1 && Math.abs(v) < hw) { h = 0; w = 0; o.b |= 32; o.b &= ~(1 | 2 | 16); } }
-    for (const [u0, u1, hw] of g.ways) { const du = u < u0 ? u0 - u : u > u1 ? u - u1 : 0, e = Math.hypot(du, Math.max(0, Math.abs(v) - hw)); if (e < rd) rd = e; }
-    // the earth behind the curved wing walls of the Michael gate falls with their tops
-    if (g.kind === 'mih' && u < g.a - 0.6 && u > g.a - 30 && Math.abs(v) > g.b + 0.6 && Math.abs(v) < 21) {
-      const t = Math.min(1, Math.max(0, (Math.abs(v) - 5) / 14)), top = fortWingTop(t) - 0.15 + (g.a - 0.6 - u) * 0.7; if (h > top) h = w = top;
-    }
+    const dx = x - g.f[0], dz = z - g.f[1]; if (dx * dx + dz * dz > g.far * g.far) continue;
+    const u = dx * g.f[2] + dz * g.f[3], v = dz * g.f[2] - dx * g.f[3], s = Math.abs(v);
+    if (u >= -g.a && u <= g.a2) {
+      if (s < gateHalf(g, u)) { const h = gateLevel(g, u) - FS.zero; if (y == null || y < h + gateVault(g, u, v)) return h; }
+      if (g.house && u > g.house[0] && s < g.house[2]) return g.roof[0] - (g.roof[0] - g.roof[1]) * s / g.house[2] - FS.zero;
+    } else if (g.deck && u < 0) { const [t, d] = deckAt(g, u, v); if (t >= 0 && t <= 1 && Math.abs(d) < g.rail + 0.1) { const h = gateLevel(g, u) - FS.zero; if (y == null || y > h - 0.6) return h; } }
   }
-  if (rd < 2.5) { h = 0; w = 0; o.b |= 32; o.b &= ~(2 | 4 | 16); }
-  else if (rd < 10.5 && !(o.b & 8)) { const lim = (rd - 2.5) * 0.9; h = Math.max(-lim, Math.min(lim, h)); w = Math.max(-lim, Math.min(lim, w)); }
-  if (FS.bridge && pip(x, z, FS.bridge)) w = FH.floor;
-  [h, w] = konPoint(x, z, o, h, w);   // the walls of the Konstantin gate and the earth they hold
-  o.h = h; o.w = w; return o;
+  return L.at(x, z) - FS.zero;
 }
-const fortWingTop = t => 1.0 + 6.6 * Math.sqrt(Math.max(0, 1 - t * t));
-// what is walked on at a point, over the level of the town
-const fortWalk = (x, z) => FS.SEG && inFort(x, z, 30) ? fortPoint(x, z).w : 0;
 
-/* The fieldstone retaining walls in pieces of 4 m at most (1 m by a gate, whose façade they stop at): the ends P and Q,
-   how far along its line (a, b) of length L, the unit vector (lx, lz) to the high side, the foot y0 and the top y1;
-   stop: too high to step up, a body goes round it. */
+/* ---- the walls ----
+   The retaining walls in pieces of 3 m or so: ax, az, bx, bz, the line; la, lb its foot and ha, hb its top at the two ends;
+   nx, nz the unit normal to the low side; s: how far along its wall the piece begins; kon: how far along a wing of the
+   Konstantin gate (0 … 1), else null. The openings of the gates are left out: portal, of the pieces beside one, the gate. */
 function fortWallPieces() {
-  const gates = FS.gates, out = [];
-  const near = (x, z) => { for (const g of gates) { const [u, v] = lmL(g.f, x, z); if (u > -g.a - 40 && u < (g.kind === 'nik' ? -g.a + 3 : g.a2 + 2) && Math.abs(v) < Math.max(g.W, g.b + 0.6) - 0.3) return true; } return false; },
-    byGate = (x, z) => gates.some(g => Math.hypot(x - g.f[0], z - g.f[1]) < 70);
-  let s0 = 0;
-  for (const [x1, z1, x2, z2, kind] of FS.segs) {
-    if (kind !== 0) continue;
-    const L = Math.hypot(x2 - x1, z2 - z1), tx = (x2 - x1) / L, tz = (z2 - z1) / L, lx = tz, lz = -tx;
-    const pieces = Math.max(1, Math.ceil(L / (byGate(x1, z1) || byGate(x2, z2) ? 1 : 4)));
-    for (let k = 0; k < pieces; k++) {
-      const a = k * L / pieces, b = (k + 1) * L / pieces, mx = x1 + tx * (a + b) / 2, mz = z1 + tz * (a + b) / 2;
-      const lo = fortPoint(mx - lx * 1.3, mz - lz * 1.3), hi = fortPoint(mx + lx * 1.3, mz + lz * 1.3), tr = (hi.b & 16) !== 0;
-      if (near(mx, mz) || konCore(mx, mz) || (!tr && (!(hi.b & 1) || (lo.b & 1) || (lo.b & 32) || (hi.b & 32)))) continue;
-      const y0 = Math.min(lo.h, lo.w, hi.h) - 0.4, y1 = FH.cap + 0.25; if (!tr && y1 - y0 < 1.2) continue;
-      out.push({ P: [x1 + tx * a, z1 + tz * a], Q: [x1 + tx * b, z1 + tz * b], a: s0 + a, b: s0 + b, lx, lz, y0, y1, stop: y1 - lo.w > 1.4 });
-    }
-    s0 += L;
+  const out = [], from = new Map(), key = (x, z) => Math.round(x * 16) * 1e6 + Math.round(z * 16);
+  for (const w of FS.land.walls) {
+    const mx = (w.ax + w.bx) / 2, mz = (w.az + w.bz) / 2; let portal = null, open = false;
+    for (const g of FS.gates) { const [u, v] = lmL(g.f, mx, mz), s = Math.abs(v), out = Math.abs(u + g.a) < 0.4, inn = Math.abs(u - g.a2) < 0.4; if ((out || inn) && s < g.W + 0.6) { portal = g; if (s < g.pw + 0.1) open = true; } }
+    if (open) continue;
+    const q = konWing(mx, mz), p = { ax: w.ax, az: w.az, bx: w.bx, bz: w.bz, la: w.la - FS.zero, lb: w.lb - FS.zero, ha: w.ha - FS.zero, hb: w.hb - FS.zero, nx: w.nx, nz: w.nz, len: Math.hypot(w.bx - w.ax, w.bz - w.az), s: -1, kon: q ? q.t : null, portal };
+    out.push(p); const k = key(p.ax, p.az); if (!from.has(k)) from.set(k, []); from.get(k).push(p);
   }
+  const next = p => (from.get(key(p.bx, p.bz)) || []).find(q => q.s < 0 && q.nx * p.nx + q.nz * p.nz > 0.5), has = new Set();
+  for (const p of out) for (const q of from.get(key(p.bx, p.bz)) || []) if (q.nx * p.nx + q.nz * p.nz > 0.5) has.add(q);
+  for (const heads of [true, false]) for (let p of out) { if (p.s >= 0 || (heads && has.has(p))) continue; let s = 0; for (; p; p = next(p)) { p.s = s; s += p.len; } }
   return out;
 }
-/* what stops a body at the works: [x1, z1, x2, z2, half its thickness]. The retaining walls; of a gate the sides of its
-   passage, its façades beside it, the rails of the wooden bridge, the wings of the Michael gate; what is left of the
-   Konstantin gate */
-const wallStop = w => [w.P[0] - w.lx * 0.1, w.P[1] - w.lz * 0.1, w.Q[0] - w.lx * 0.1, w.Q[1] - w.lz * 0.1, 0.25];
-const NIK_RAIL = 3.7;   // half the width of the wooden bridge
-// where the wooden bridge of the Nicholas gate ends in the field (u in the frame of the gate)
-const bridgeEnd = g => { if (!FS.bridge) return -g.a - 50; let u = 0; for (let i = 0; i < FS.bridge.length; i += 2) u = Math.min(u, lmL(g.f, FS.bridge[i], FS.bridge[i + 1])[0]); return u; };
-function gateStops() {
-  const out = [], add = (f, u0, v0, u1, v1, r) => out.push([...lmW(f, u0, v0), ...lmW(f, u1, v1), r]);
-  for (const { kind, f, a, a2, pw, W } of FS.gates) for (const s of [-1, 1]) {
-    const front = (u, in_, out_) => add(f, u, s * in_, u, s * out_, 0.2);   // a façade beside the passage
-    add(f, -a, s * (pw - 0.05), a2, s * (pw - 0.05), 0.1);
-    if (kind === 'nik') { front(-a - 0.2, pw, 13); front(a2 + 0.2, pw, 10); add(f, -a, s * NIK_RAIL, bridgeEnd({ f, a }), s * NIK_RAIL, 0.15); }
-    else if (kind === 'mih') { front(-a, 2.3, 5); front(a, 2.3, 5); add(f, a + 0.15, s * 5, a + 0.15, s * 19, 0.2); }
-    else { front(-a, pw, W); front(a, pw, W); }
+/* What stops a body at the works: [x1, z1, x2, z2, half its thickness, its top, its foot]. A body whose feet are over the
+   top passes (off the edge of a rampart one falls), one whose head is under the foot does too (under the bridge). The
+   retaining walls too tall to step up; of a gate the sides of its passage; the house of the Nicholas gate and the rails of
+   its bridge; the walls of the Konstantin cut */
+function fortStops() {
+  const out = [], add = (f, u0, v0, u1, v1, r, top, foot = -Infinity) => out.push([...lmW(f, u0, v0), ...lmW(f, u1, v1), r, top, foot]);
+  for (const w of fortWallPieces()) if (Math.max(w.ha - w.la, w.hb - w.lb) > 1) out.push([w.ax - w.nx * 0.12, w.az - w.nz * 0.12, w.bx - w.nx * 0.12, w.bz - w.nz * 0.12, 0.2, Math.min(w.ha, w.hb) - 0.25, -Infinity]);
+  const over = (f, u, v) => landY(...lmW(f, u, v)) - 0.4;   // the ground over the side of a passage
+  for (const g of FS.gates) for (const s of [-1, 1]) {
+    const f = g.f, u1 = g.house ? g.house[0] : g.a2, U = [-g.a, ...(g.hall ? [g.hall[0]] : []), u1];
+    for (let i = 0; i + 1 < U.length; i++) { const w = s * gateHalf(g, U[i] + 0.1), n = Math.ceil((U[i + 1] - U[i]) / 3); for (let k = 0; k < n; k++) { const a = U[i] + (U[i + 1] - U[i]) * k / n, b = U[i] + (U[i + 1] - U[i]) * (k + 1) / n; add(f, a, w, b, w, 0.1, over(f, (a + b) / 2, w + s * 0.3)); } }
+    if (g.hall) add(f, g.hall[0], s * g.pw, g.hall[0], s * g.hall[1], 0.1, over(f, g.hall[0], s * g.pw));
+    if (!g.house) continue;
+    const eaves = g.roof[1] - FS.zero - 0.2, [h0, h1, hw] = g.house, [[d0, e0], [d1, e1]] = g.deck, dy = gateLevel(g, 0) - FS.zero;
+    const w = gateHalf(g, h1); add(f, h0, s * w, h1, s * w, 0.1, eaves); add(f, h1 - 0.1, s * w, h1 - 0.1, s * hw, 0.2, eaves); add(f, h0, s * (hw - 0.1), h1, s * (hw - 0.1), 0.2, eaves);
+    add(f, d0, e0 + s * g.rail, d1, e1 + s * g.rail, 0.15, dy + 1.2, dy - 0.4);
   }
-  for (const P of KON.sides) {
-    const { sg } = P, f = KON.f; add(f, P.u0, sg * KON.pw, P.u1, sg * KON.pw, 0.2);
-    for (const [ue, end] of [[P.u0 - 0.15, P.endO], [P.u1 + 0.15, P.endI]]) add(f, ue, sg * KON.pw, ue, sg * end, 0.2);
-    const wp = konWingPts(P);
-    for (let i = 0; i < wp.length - 1; i++) { const [ua, sa] = wp[i], [ub, sb] = wp[i + 1], l = Math.hypot(ub - ua, sb - sa), nu = -(sb - sa) / l, ns = (ub - ua) / l; add(f, ua - nu * 0.6, sg * (sa - ns * 0.6), ub - nu * 0.6, sg * (sb - ns * 0.6), 0.2); }
-  }
+  { const { at, dir: [ux, uz], half, lvl } = OUTWORK.gate, y = lvl - FS.zero, P = (u, v) => [at[0] + ux * u - uz * v, at[1] + uz * u + ux * v];   // the piers and the open leaves of the yard at the end of the bridge, its rails
+    for (const q of [-1, 1]) { out.push([...P(-0.05, q * half), ...P(0.05, q * half), 0.74, y + 4.4, -Infinity], [...P(0.6, q * (half - 0.86)), ...P(1.7, q * (half - 0.86)), 0.06, y + 2.5, -Infinity]); }
+    for (const R of OUTWORK.rails) for (let i = 0; i + 1 < R.length; i++) out.push([...R[i], ...R[i + 1], 0.1, landY(...R[i]) + 1.2, -Infinity]); }
+  for (const { sg, uo, ui } of KON.sides) for (let k = 0; k < 7; k++) { const a = uo + (ui - uo) * k / 7, b = uo + (ui - uo) * (k + 1) / 7; add(KON.f, a, sg * (KON.pw + 0.1), b, sg * (KON.pw + 0.1), 0.2, over(KON.f, (a + b) / 2, sg * (KON.pw + 0.4))); }
   return out;
 }
-// a point within the block of a gate, beside its passage: earth and masonry, though the ground there reads as its floor
-const inGateBlock = (x, z) => FS.gates.some(g => { const [u, v] = lmL(g.f, x, z), s = Math.abs(v); return u > -g.a && u < g.a2 && s > g.pw && s < g.b + 0.6; });
+// a point within the house of a gate, beside the passage: masonry
+const inGateHouse = (x, z) => FS.gates.some(g => { if (!g.house) return false; const [u, v] = lmL(g.f, x, z), s = Math.abs(v); return u > g.house[0] && u < g.house[1] && s > gateHalf(g, u) && s < g.house[2]; });
 /* the ways through the gates for the routes of the bots, whose cells of 4 m are too coarse for a passage: points along the
    axis with its direction, from the far end of the causeway or the bridge over the moat into the town */
 function gateWays() {
-  const out = [], line = (f, u0, u1, w) => { const n = Math.ceil((u1 - u0) / 7); for (let k = 0; k <= n; k++) { const [x, z] = lmW(f, u0 + (u1 - u0) * k / n, 0); out.push({ x, z, nx: f[2], nz: f[3], w }); } };
-  for (const g of FS.gates) line(g.f, g.kind === 'nik' ? bridgeEnd(g) : g.ways[0][0], g.a2 + 5, 2 * g.pw);
-  line(KON.f, KON.sides[0].u0 - 5, KON.sides[0].u1 + 5, 2 * KON.pw);
+  const out = [], line = (f, u0, v0, u1, v1, w) => { const L = Math.hypot(u1 - u0, v1 - v0), n = Math.ceil(L / 7), A = lmW(f, u0, v0), B = lmW(f, u1, v1), nx = (B[0] - A[0]) / L, nz = (B[1] - A[1]) / L; for (let k = 0; k <= n; k++) out.push({ x: A[0] + (B[0] - A[0]) * k / n, z: A[1] + (B[1] - A[1]) * k / n, nx, nz, w }); };
+  for (const g of FS.gates) {
+    if (g.deck) { const [[d0, e0], [d1, e1]] = g.deck; line(g.f, d0 - 4, e0, d1, e1, 2 * g.pw); line(g.f, d1 + 4, 0, g.a2 + 5, 0, 2 * g.pw); }
+    else line(g.f, -g.a - 8, 0, (g.cut || g.a2) + 5, 0, 2 * g.pw);
+  }
+  line(KON.f, KON.sides[1].uo - 5, 0, KON.sides[0].ui + 5, 0, 2 * KON.pw);
   return out;
 }
 
-export { FH, FS, NIK_RAIL, bridgeEnd, dropsOf, fortPoint, fortPrep, fortWalk, fortWallPieces, fortWingTop, fss, gateStops, gateWays, gatesOf, inBB, inFort, inGateBlock, wallStop };
+export { FS, OUTWORK, dropsOf, fortPond, fortPrep, fortStops, fortWallPieces, fortY, fss, gateLevel, gateWays, gatesOf, inFort, inGateHouse, isCasemate, isGate, landY, noHouse };

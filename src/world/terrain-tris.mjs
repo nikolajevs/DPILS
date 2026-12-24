@@ -111,8 +111,13 @@ function groundShape(S, PATCHES) {
      close(n) joins n more (the conformity pass, below); each tells whether it is through. run(n) does both. The result
      is then in out: { flat: Float64Array of x, z, tris: Uint32Array }. A big mesh can be cut in bands side by side
      (src/world/ground-work.mjs): between the two parts each band takes over from its neighbours which sides on the
-     line between them they have split (marks, mark), and the result is the one of the whole mesh. */
-  function subTrisJob(flat, tris, tol) {
+     line between them they have split (marks, mark), and the result is the one of the whole mesh.
+     closer: [x, z, r, t] — within r metres of (x, z) the triangles lie on the ground to within t instead (the town inside
+     the fortress, whose paving shows what grass hides), or null. */
+  function subTrisJob(flat, tris, tol, closer = null) {
+    // the tolerance over a box
+    const tolIn = (x0, z0, x1, z1) => { if (!closer) return tol; const dx = Math.max(x0 - closer[0], 0, closer[0] - x1), dz = Math.max(z0 - closer[1], 0, closer[1] - z1); return dx * dx + dz * dz < closer[2] * closer[2] ? closer[3] : tol; };
+    let lim = tol;   // of the triangle looked at
     const q = S.q, nx = S.nx, nz = S.nz, G = S.s, X0 = S.x0, Z0 = S.z0, ref = S.ref, D = S.det, DM = D ? D.b * D.s : 1;
     let F = new Float64Array(Math.max(64, 4 * flat.length)), H = new Float64Array(F.length >> 1).fill(NaN), nv = flat.length >> 1;   // the points and their heights
     F.set(flat);
@@ -134,7 +139,7 @@ function groundShape(S, PATCHES) {
       if (2 * nv === F.length) { const F2 = new Float64Array(4 * nv), H2 = new Float64Array(2 * nv).fill(NaN); F2.set(F); H2.set(H); F = F2; H = H2; }
       F[2 * nv] = (F[2 * a] + F[2 * b]) / 2; F[2 * nv + 1] = (F[2 * a + 1] + F[2 * b + 1]) / 2; return SM[i] = nv++;
     };
-    const sideOff = (a, b) => { const i = slot(a, b); if (SE[i] < 0) SE[i] = lineGap(F[2 * a], F[2 * a + 1], F[2 * b], F[2 * b + 1], hAt(a), hAt(b), tol); return SE[i] > tol; };
+    const sideOff = (a, b) => { const i = slot(a, b), ax = F[2 * a], az = F[2 * a + 1], bx = F[2 * b], bz = F[2 * b + 1], t = closer ? tolIn(Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz)) : tol; if (SE[i] < 0) SE[i] = lineGap(ax, az, bx, bz, hAt(a), hAt(b), t); return SE[i] > t; };
     // where the row z leaves the triangle on the left (lr 1) and on the right (lr -1)
     const cut = (z, px, pz, qx, qz, lr) => z < Math.min(pz, qz) || z > Math.max(pz, qz) ? lr * Infinity : pz === qz ? (lr < 0 ? Math.max(px, qx) : Math.min(px, qx)) : px + (qx - px) * (z - pz) / (qz - pz);
     const left = (z, ax, az, bx, bz, cx, cz) => Math.min(cut(z, ax, az, bx, bz, 1), cut(z, bx, bz, cx, cz, 1), cut(z, cx, cz, ax, az, 1));
@@ -147,7 +152,7 @@ function groundShape(S, PATCHES) {
       const gx = ((hb - ha) * (cz - az) - (hc - ha) * (bz - az)) / det, gz = ((hc - ha) * (bx - ax) - (hb - ha) * (cx - ax)) / det;
       for (let j = Math.max(0, Math.ceil((Math.min(az, bz, cz) - z0) / s)), je = Math.min(gnz - 1, Math.floor((Math.max(az, bz, cz) - z0) / s)); j <= je; j++) {
         const z = z0 + j * s, xl = left(z, ax, az, bx, bz, cx, cz), xr = right(z, ax, az, bx, bz, cx, cz);
-        for (let i = Math.max(0, Math.ceil((xl - x0) / s)), ie = Math.min(gnx - 1, Math.floor((xr - x0) / s)); i <= ie; i++) if (Math.abs((whole ? groundH(x0 + i * s, z) : q[j * nx + i] * 0.1 - ref) - ha - gx * (x0 + i * s - ax) - gz * (z - az)) > tol) return true;
+        for (let i = Math.max(0, Math.ceil((xl - x0) / s)), ie = Math.min(gnx - 1, Math.floor((xr - x0) / s)); i <= ie; i++) if (Math.abs((whole ? groundH(x0 + i * s, z) : q[j * nx + i] * 0.1 - ref) - ha - gx * (x0 + i * s - ax) - gz * (z - az)) > lim) return true;
       }
       return false;
     };
@@ -172,8 +177,8 @@ function groundShape(S, PATCHES) {
         for (let i = c0; i <= c1; i++) { const h = ref + ha + gx * (X0 + i * G - ax); let e = 0; for (let j = j0; j <= je; j++) { const v = Math.abs(q[j * nx + i] * 0.1 - h - gz * (Z0 + j * G - az)); if (v > e) e = v; } devs[i - c0] = e; }
         for (let n = 0; n < nb; n++) {
           const id = idx[bj * D.nbx + bi0 + n]; doubt[n] = 0; if (!id) continue;
-          const BX = D.x0 + (bi0 + n) * DM, lim = tol - amp[id - 1] - 1e-9;
-          for (let i = Math.max(0, Math.floor((BX - X0) / G)), ie = Math.min(nx - 1, Math.ceil((BX + DM - X0) / G)); i <= ie; i++) if (devs[i - c0] > lim) { doubt[n] = 1; any = true; break; }
+          const BX = D.x0 + (bi0 + n) * DM, room = lim - amp[id - 1] - 1e-9;
+          for (let i = Math.max(0, Math.floor((BX - X0) / G)), ie = Math.min(nx - 1, Math.ceil((BX + DM - X0) / G)); i <= ie; i++) if (devs[i - c0] > room) { doubt[n] = 1; any = true; break; }
         }
         if (!any) continue;
         for (let j = 0; j < db; j++) {
@@ -186,7 +191,7 @@ function groundShape(S, PATCHES) {
             for (let i = Math.max(0, Math.ceil((xl - BX) / ds)), ie = Math.min(db - 1, Math.floor((xr - BX) / ds)); i <= ie; i++) {
               const x = BX + i * ds; let gi = (x - X0) / G; gi = gi < 0 ? 0 : gi > nx - 1.001 ? nx - 1.001 : gi;
               const ig = Math.floor(gi), fx = gi - ig, k = k0 + ig, h1 = q[k], h2 = q[k + 1], h3 = q[k + nx], h4 = q[k + nx + 1];
-              if (Math.abs(((h1 + (h2 - h1) * fx) * (1 - fz) + (h3 + (h4 - h3) * fx) * fz) * 0.1 - ref + t[o + i] * D.q - (ha + gx * (x - ax) + hz)) > tol) return true;
+              if (Math.abs(((h1 + (h2 - h1) * fx) * (1 - fz) + (h3 + (h4 - h3) * fx) * fz) * 0.1 - ref + t[o + i] * D.q - (ha + gx * (x - ax) + hz)) > lim) return true;
             }
           }
         }
@@ -223,7 +228,7 @@ function groundShape(S, PATCHES) {
           const lab = Math.hypot(bx - ax, bz - az), lbc = Math.hypot(cx - bx, cz - bz), lca = Math.hypot(ax - cx, az - cz), lm = Math.max(lab, lbc, lca);
           const tx0 = Math.min(ax, bx, cx), tz0 = Math.min(az, bz, cz), tx1 = Math.max(ax, bx, cx), tz1 = Math.max(az, bz, cz), fine = inPatch(tx0, tz0, tx1, tz1);
           const mn = fine ? patchMt(tx0, tz0, tx1, tz1) : lm <= S.mt && D && detIn(tx0, tz0, tx1, tz1) ? S.dmt : S.mt, dm = fine ? 24 : 22;
-          if (lm > mn && d < dm && (lm > 400 || off(a, b, c, fine))) {
+          if (lm > mn && d < dm && (lm > 400 || (lim = tolIn(tx0, tz0, tx1, tz1), off(a, b, c, fine)))) {
             if (lab === lm) { const m = split(a, b); push(a, m, c, d + 1); push(m, b, c, d + 1); }
             else if (lbc === lm) { const m = split(b, c); push(a, b, m, d + 1); push(a, m, c, d + 1); }
             else { const m = split(c, a); push(a, b, m, d + 1); push(m, b, c, d + 1); }

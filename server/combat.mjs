@@ -152,7 +152,7 @@ export function napalmCells(world, x, y, z, rnd = Math.random) {
   const N = NAPALM, R = N.radius, s = N.step, h = s * Math.sqrt(3) / 2;
   const l1 = rnd() * 6.283, l2 = rnd() * 6.283, reach = a => R * (0.84 + 0.09 * Math.sin(3 * a + l1) + 0.07 * Math.sin(5 * a + l2));
   const surf = (cx, cz, y0) => {
-    const g = world.ground(cx, cz), b = world.buildingAt(cx, cz, y0 + 0.3);
+    const g = world.ground(cx, cz, y0), b = world.buildingAt(cx, cz, y0 + 0.3);
     const top = b && (b.y ?? g + (b.top || 12)), sy = !b ? g : y0 + 0.3 > top - 0.6 ? top : null;   // in the wall of a house: no fire there
     return sy != null && Math.abs(sy - y0) <= N.climb ? sy : null;
   };

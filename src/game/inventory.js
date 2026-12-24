@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { STATE } from '../core/state.js';
 import { P, keys } from './player.js';
-import { terrainH, walkLift } from '../world/terrain.js';
+import { walkLift } from '../world/terrain.js';
 import { grassBack, grassCut } from '../world/grass.js';
 import { resumeGame } from './pointer-lock.js';
 import { canvas, scene } from '../render/renderer.js';
@@ -12,6 +12,7 @@ import { prop, onProps } from './props.js';
 import { gunModel } from './avatar.js';
 import { makePics, onPic, picUrl } from './inv-icons.js';
 import { AMMO_BOX, AMMO_NAME, AMMO_SHORT, WEAPONS as WSRV, ammoOf } from '../../server/combat.mjs';
+import { groundH } from '../fortress/ground-height.js';
 
 /* ---------- the inventory ----------
    The server owns what a player carries (server/game.mjs: magazines, reserve, grenades, med kits); this module draws
@@ -128,7 +129,7 @@ function bagMesh() {
 function addBag(b) {
   const had = bags.get(b.id);
   if (had) { had.b = b; return; }   // the same bag, emptied a little: its contents change, it stays where it lies
-  const { g, ring } = bagMesh(), y = Number.isFinite(b.y) ? Math.max(b.y, terrainH(b.x, b.z) - 0.3) : terrainH(b.x, b.z);
+  const { g, ring } = bagMesh(), y = Number.isFinite(b.y) ? Math.max(b.y, groundH(b.x, b.z, b.y) - 0.3) : groundH(b.x, b.z);
   g.position.set(b.x, y, b.z); scene.add(g); addMover(g, 0.7); grassCut('bag' + b.id, b.x, b.z, 1.1);
   bags.set(b.id, { group: g, ring, b, until: performance.now() + (b.left || 0) });
 }

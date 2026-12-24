@@ -1,20 +1,33 @@
 import { FORT_FOUNTAIN } from './monuments.js';
 import { fortNearBld } from './houses.mjs';
-import { FORT, FT, fortGates, fortIn } from './index.js';
+import { FORT, fortGates, fortIn } from './index.js';
+import { cutter } from './ground-cut.mjs';
 import { konZone } from './konstantin.mjs';
-import { FS, fortPoint, fortPrep, fortWalk, fortWingTop } from './works.mjs';
-import { BLD, LINES } from '../world/data.js';
+import { FS, fortPrep, fortY, landY } from './works.mjs';
+import { lmL } from '../landmarks/frame.mjs';
+import { TERR, terrainH } from '../world/terrain.js';
 
-/* ---- the ground of the fortress on the page: the heights of works.mjs over the page's houses and streets ---- */
-const fortReady = () => fortPrep(FT, BLD.map(b => b.ring), LINES.filter(l => l.cls <= 4), fortGates());
-const fortGround = fortWalk;
-// the height of the terrain mesh itself (its triangles), for trees and paths laid on it
-function fortGridH(x, z) {
-  const G = FORT.grid; if (!G) return 0; const fx0 = (x - G.X0) / G.c, fz0 = (z - G.Z0) / G.c, i = Math.floor(fx0), j = Math.floor(fz0);
-  if (i < 0 || j < 0 || i >= G.N - 1 || j >= G.N - 1) return 0;
-  const fx = fx0 - i, fz = fz0 - j, k = j * G.N + i, H = G.H, a = H[k], b = H[k + 1], d = H[k + G.N], e = H[k + G.N + 1];
-  return fx + fz <= 1 ? a + fx * (b - a) + fz * (d - a) : e + (1 - fx) * (d - e) + (1 - fz) * (b - e);
+/* ---- the ground of the fortress on the page: the heights of works.mjs over the height grid of the city ----
+   Every vertex the page draws is lifted by terrainH in its shader, so what stands on the works is told by its height over
+   that: fortGround where a body stands (y: the height it asks from, absolute — the floor of a passage or the rampart over
+   it), fortLift the grass itself. Outside the works both are 0. groundH: the ground itself there and everywhere else in
+   the city, absolute, for what flies over it, falls on it or lies on it (a floor, a sidewalk, a bridge: walkLift). */
+const zeroOf = () => window.TERRAIN.base + TERR.ref;
+const fortReady = () => { if (FORT.ok && !FS.land) fortPrep(window.FORT_LAND, fortGates(), zeroOf()); };
+const fortGround = (x, z, y = null) => { if (!FS.land) return 0; const h = fortY(x, z, y); return h === h ? h - terrainH(x, z) : 0; };
+const groundH = (x, z, y = null) => { const h = FS.land ? fortY(x, z, y) : NaN; return h === h ? h : terrainH(x, z); };
+const fortLift = (x, z) => { if (!FS.land) return 0; const h = landY(x, z); return h === h ? h - terrainH(x, z) : 0; };
+// what cuts the sheets of the city along the edge of the works (ground-cut.mjs); null without the works
+let cut = null;
+const fortCut = () => FS.land ? cut || (cut = cutter(FS.land)) : null;
+// no tree on a wall, in a gate and before its portals, in the Konstantin cut, on a building modelled by hand, by the fountain
+function fortNoTree(x, z) {
+  if (!FS.land || !fortIn(x, z, 90)) return false;
+  if (konZone(x, z) || fortNearBld(x, z, 2) || Math.hypot(x - FORT_FOUNTAIN[0], z - FORT_FOUNTAIN[1]) < 9) return true;
+  if (FS.gates.some(g => { const [u, v] = lmL(g.f, x, z); return u > (g.deck ? g.deck[0][0] : -g.a - 8) && u < (g.cut || g.a2) + 8 && Math.abs(v) < (g.deck ? 6 : g.pw + 2.5); })) return true;
+  const h = landY(x, z); if (h !== h) return false;
+  for (const [dx, dz] of [[0.9, 0], [-0.9, 0], [0, 0.9], [0, -0.9]]) if (Math.abs(landY(x + dx, z + dz) - h) > 1.6) return true;   // a wall within a step
+  return false;
 }
-function fortNoTree(x, z) { if (!fortIn(x, z, 30) || !FS.SEG) return false; if (konZone(x, z) || fortNearBld(x, z, 2) || Math.hypot(x - FORT_FOUNTAIN[0], z - FORT_FOUNTAIN[1]) < 9) return true; const p = fortPoint(x, z); return (p.b & (8 | 16 | 32)) !== 0 || Math.abs(p.h - p.w) > 0.5; }
 
-export { FS, fortGridH, fortGround, fortNoTree, fortPoint, fortReady, fortWingTop };
+export { fortCut, fortGround, fortLift, fortNoTree, fortReady, groundH };

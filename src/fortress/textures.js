@@ -1,34 +1,13 @@
 import * as THREE from 'three';
-import { FORT } from './index.js';
-import { LMM } from '../landmarks/index.js';
-import { LMWS } from '../landmarks/tiles.js';
-import { mkCanvas, toTex } from '../render/textures.js';
-import { hb } from '../core/util.js';
 
-/* ---- textures of the fortress: fieldstone escarps, granite dressings, sandstone, planks ---- */
+import { loadInto, mkCanvas, toTex } from '../render/textures.js';
+
+/* ---- textures of the fortress, drawn: granite dressings (1), sandstone (2), planks (3), steel roofs (4), render (5, 6);
+   the fieldstone (0) is a photograph (fortPhoto) ---- */
 function fortTex(kind) {
   const S = 512, cv = mkCanvas(S, S), g = cv.getContext('2d');
   let seed = 911 + kind * 77; const rr = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  if (kind === 0) {                                   // fieldstone: rounded granite boulders in grey mortar, 4 m per tile
-    g.fillStyle = '#a9a398'; g.fillRect(0, 0, S, S);
-    const PAL = ['#8e8a85', '#9c8578', '#7f776f', '#a49f97', '#6f6b66', '#b3a99c', '#8a7a6a', '#958f88', '#a08c7e', '#77736d'];
-    const rows = []; let tot = 0; while (tot < S) { const h = 28 + rr() * 34; rows.push(h); tot += h; } const kf = S / tot;
-    let y = 0;
-    for (const h0 of rows) {
-      const h = h0 * kf; let x = -rr() * 60;
-      while (x < S) {
-        const w = 36 + rr() * 70, col = PAL[Math.floor(rr() * PAL.length)];
-        for (const ox of [0, -S, S]) {
-          const x0 = x + ox + 2 + rr() * 2, y0 = y + 2 + rr() * 3, ww = w - 5, hh = h - 5 - rr() * 3, r = Math.min(ww, hh) * 0.4;
-          if (x0 > S || x0 + ww < 0) continue;
-          const gr = g.createLinearGradient(x0, y0, x0 + ww * 0.4, y0 + hh); gr.addColorStop(0, shadeHexF(col, 1.18)); gr.addColorStop(0.55, col); gr.addColorStop(1, shadeHexF(col, 0.72));
-          g.fillStyle = gr; g.beginPath(); g.moveTo(x0 + r, y0); g.arcTo(x0 + ww, y0, x0 + ww, y0 + hh, r); g.arcTo(x0 + ww, y0 + hh, x0, y0 + hh, r); g.arcTo(x0, y0 + hh, x0, y0, r); g.arcTo(x0, y0, x0 + ww, y0, r); g.fill();
-        }
-        x += w;
-      }
-      y += h;
-    }
-  } else if (kind === 1 || kind === 2) {              // dressed granite (1, grey, 2 m per tile) or sandstone (2, beige, 3 m)
+  if (kind === 1 || kind === 2) {              // dressed granite (1, grey, 2 m per tile) or sandstone (2, beige, 3 m)
     const base = kind === 1 ? [184, 182, 176] : [206, 184, 140], bh = kind === 1 ? 64 : 85;
     g.fillStyle = kind === 1 ? '#8f8d88' : '#9c8a68'; g.fillRect(0, 0, S, S);
     for (let y = 0, row = 0; y < S; y += bh, row++) { let x = row % 2 ? -bh * 0.8 : 0;
@@ -72,17 +51,9 @@ function fortTex(kind) {
   for (let i = 0; i < d.length; i += 4) { const n = 1 + (Math.random() - 0.5) * (kind === 1 ? 0.22 : 0.12); d[i] = Math.min(255, d[i] * n); d[i + 1] = Math.min(255, d[i + 1] * n); d[i + 2] = Math.min(255, d[i + 2] * n); }
   g.putImageData(id, 0, 0); const t = toTex(cv, true, true); t.minFilter = THREE.LinearMipmapLinearFilter; return t;
 }
-// the brick of the gates: the city's red facing brick, paler and more salmon, as on the restored Nicholas gate
-function fortBrickTex() {
-  const src = LMM.brick && LMM.brick.map && LMM.brick.map.image; if (!src) return null;
-  const cv = mkCanvas(src.width, src.height), g = cv.getContext('2d'); g.drawImage(src, 0, 0);
-  g.globalCompositeOperation = 'screen'; g.fillStyle = 'rgba(190,140,120,0.3)'; g.fillRect(0, 0, cv.width, cv.height);
-  FORT.brickCv = cv; const t = toTex(cv, true, true); t.minFilter = THREE.LinearMipmapLinearFilter; return t;
-}
-function shadeHexF(h, f) { const c = hb(h); return `rgb(${Math.min(255, c[0] * f) | 0},${Math.min(255, c[1] * f) | 0},${Math.min(255, c[2] * f) | 0})`; }
-const FTS = [4, 2, 3, 2, 2.2, 4, 4];   // metres per tile: fieldstone, granite, sandstone, planks, roof steel, rusticated render, weathered render; brick uses LMWS[3]
+const FTS = [2.6, 2, 3, 2, 2.2, 4, 4];   // metres per tile: fieldstone (fortStone: the photograph is two tiles wide), granite, sandstone, planks, roof steel, rusticated render, weathered render; brick uses LMWS[3]
 
-/* gate details: an opaque atlas (doors, grilles, the frieze of the Nicholas gate) and a cut-out one (eagles,
+/* details: an opaque atlas (doors and windows, plates, the winged wheel) and a cut-out one (eagles, axes,
    lettering) — drawn like the landmark atlas, in metres from the top-left of each tile */
 const FTT = {};
 function fortAtlas() {
@@ -101,19 +72,6 @@ function fortAtlas() {
   tile('door', 2.6, 3.6, x => { x.fillStyle = '#8a6036'; x.fillRect(0, 0, 2.6, 3.6); x.strokeStyle = '#5a3c20'; lw(x, 0.07);
     for (let k = -8; k < 12; k++) { x.beginPath(); x.moveTo(k * 0.5, 0); x.lineTo(k * 0.5 + 3.6, 3.6); x.stroke(); x.beginPath(); x.moveTo(k * 0.5, 3.6); x.lineTo(k * 0.5 + 3.6, 0); x.stroke(); }
     x.strokeStyle = '#3a2814'; lw(x, 0.12); x.strokeRect(0.06, 0.06, 2.48, 3.48); x.fillStyle = '#2b2b2b'; x.fillRect(0.1, 2.0, 2.0, 0.08); });
-  tile('grille', 1.0, 1.0, x => { x.fillStyle = '#22272b'; x.fillRect(0, 0, 1, 1); x.strokeStyle = '#4a4440'; lw(x, 0.035); for (let k = 1; k < 5; k++) { x.beginPath(); x.moveTo(k / 5, 0); x.lineTo(k / 5, 1); x.stroke(); x.beginPath(); x.moveTo(0, k / 5); x.lineTo(1, k / 5); x.stroke(); } });
-  tile('arcade', 4.0, 0.7, x => { x.fillStyle = '#b8b6b0'; x.fillRect(0, 0, 4, 0.7); for (let k = 0; k < 8; k++) { const cx = k * 0.5 + 0.25; x.fillStyle = '#6e6c68'; x.beginPath(); x.moveTo(cx - 0.17, 0.62); x.lineTo(cx - 0.17, 0.32); x.arc(cx, 0.32, 0.17, Math.PI, 0); x.lineTo(cx + 0.17, 0.62); x.fill(); x.fillStyle = '#d2d0ca'; x.fillRect(cx + 0.19, 0.18, 0.08, 0.44); } x.fillStyle = '#9a9893'; x.fillRect(0, 0.62, 4, 0.08); });
-  // a side bay of the inner façade: a blind pointed arch over a door and two windows, on salmon render
-  const brickBg = (x, w, h) => { const im = FORT.brickCv; if (!im) { x.fillStyle = '#b4654e'; x.fillRect(0, 0, w, h); return; }
-    for (let yy = 0; yy < h; yy += LMWS[3]) for (let xx = 0; xx < w; xx += LMWS[3]) x.drawImage(im, xx, yy, LMWS[3], LMWS[3]); };
-  tile('bay', 5.6, 6.0, x => { brickBg(x, 5.6, 6); const arch = (cx, w, ys, ya, col, lwd) => { x.strokeStyle = col; lw(x, lwd); x.beginPath(); x.moveTo(cx - w, 6); x.lineTo(cx - w, ys); x.quadraticCurveTo(cx - w, ya + (ys - ya) * 0.2, cx, ya); x.quadraticCurveTo(cx + w, ya + (ys - ya) * 0.2, cx + w, ys); x.lineTo(cx + w, 6); x.stroke(); };
-    arch(2.8, 2.55, 2.4, 0.15, '#ece4d8', 0.22); x.fillStyle = '#e6ddd0'; x.fillRect(0.1, 2.3, 5.4, 0.12);
-    const win = (cx, y0, w, h) => { x.fillStyle = '#ece4d8'; x.fillRect(cx - w / 2 - 0.08, y0 - 0.08, w + 0.16, h + 0.16); x.fillStyle = '#4e5a63'; x.fillRect(cx - w / 2, y0, w, h); x.strokeStyle = '#d8d4cc'; lw(x, 0.04); x.beginPath(); x.moveTo(cx, y0); x.lineTo(cx, y0 + h); x.stroke(); };
-    win(1.3, 3.55, 0.5, 1.6); win(4.3, 3.55, 0.5, 1.6); x.fillStyle = '#7d8c99'; x.fillRect(2.45, 3.35, 0.7, 2.55); x.strokeStyle = '#5c6a76'; lw(x, 0.05); x.strokeRect(2.5, 3.4, 0.6, 2.45);
-    for (const [cx, ys] of [[1.3, 3.4], [2.8, 3.25], [4.3, 3.4]]) { x.fillStyle = '#4e5a63'; x.beginPath(); x.moveTo(cx - 0.25, ys); x.quadraticCurveTo(cx - 0.25, ys - 0.45, cx, ys - 0.75); x.quadraticCurveTo(cx + 0.25, ys - 0.45, cx + 0.25, ys); x.fill(); }
-    x.fillStyle = '#6c6a66'; x.fillRect(0, 5.75, 5.6, 0.25); });
-  tile('corbels', 4.0, 0.5, x => { brickBg(x, 4, 0.5); x.fillStyle = '#e9e2d6'; x.fillRect(0, 0, 4, 0.14); for (let k = 0; k < 8; k++) { x.fillRect(k * 0.5 + 0.17, 0.14, 0.16, 0.24); x.fillStyle = 'rgba(0,0,0,0.25)'; x.fillRect(k * 0.5 + 0.17, 0.38, 0.16, 0.05); x.fillStyle = '#e9e2d6'; } });
-  tile('meander', 4.0, 0.6, x => { x.fillStyle = '#c9c1b4'; x.fillRect(0, 0, 4, 0.6); x.strokeStyle = '#8a4e3a'; lw(x, 0.07); for (let k = 0; k < 8; k++) { const ox = k * 0.5; x.beginPath(); x.moveTo(ox, 0.48); x.lineTo(ox, 0.12); x.lineTo(ox + 0.38, 0.12); x.lineTo(ox + 0.38, 0.38); x.lineTo(ox + 0.16, 0.38); x.lineTo(ox + 0.16, 0.24); x.stroke(); } x.fillStyle = '#8a4e3a'; x.fillRect(0, 0.52, 4, 0.06); x.fillRect(0, 0.02, 4, 0.05); });
   tile('winged', 4.4, 1.2, x => { x.fillStyle = '#bab8b2'; x.fillRect(0, 0, 4.4, 1.2); x.strokeStyle = '#7e7c77'; lw(x, 0.05); x.beginPath(); x.arc(2.2, 0.6, 0.28, 0, 6.3); x.stroke();
     for (const s of [-1, 1]) { for (let k = 0; k < 7; k++) { x.beginPath(); x.moveTo(2.2 + s * 0.3, 0.45 + k * 0.05); x.quadraticCurveTo(2.2 + s * 1.2, 0.2 + k * 0.08, 2.2 + s * (1.95 - k * 0.12), 0.25 + k * 0.1); x.stroke(); }
       x.beginPath(); x.moveTo(2.2 + s * 0.25, 0.85); x.bezierCurveTo(2.2 + s * 0.5, 1.1, 2.2 + s * 0.7, 0.75, 2.2 + s * 0.9, 1.0); x.stroke(); } });
@@ -132,24 +90,52 @@ function fortAtlas() {
   tile('ramparch', 3.2, 2.2, x => { x.fillStyle = '#2b2a28'; x.fillRect(0, 0, 3.2, 2.2); const gr = x.createLinearGradient(0, 0, 0, 2.2); gr.addColorStop(0, '#1d1c1a'); gr.addColorStop(1, '#55524c'); x.fillStyle = gr; x.fillRect(0.2, 0.3, 2.8, 1.9); });
   // cut-outs: double-headed eagle, the name of the gate, an iron halberd
   X = 2; Y = 2; rowH = 0;
-  tile('eagle', 5.0, 2.6, x => { x.fillStyle = '#2d2f30'; x.strokeStyle = '#2d2f30'; lw(x, 0.08);
-    x.beginPath(); x.ellipse(2.5, 1.45, 0.42, 0.7, 0, 0, 6.3); x.fill();
-    for (const s of [-1, 1]) { x.beginPath(); x.moveTo(2.5 + s * 0.3, 1.2); for (let k = 0; k <= 6; k++) { const t = k / 6; x.lineTo(2.5 + s * (0.4 + t * 2.0), 0.35 + t * 0.5 + Math.sin(t * Math.PI) * -0.2); } for (let k = 6; k >= 0; k--) { const t = k / 6; x.lineTo(2.5 + s * (0.45 + t * 1.85), 1.0 + t * 0.55 + (k % 2) * 0.12); } x.closePath(); x.fill();
-      x.beginPath(); x.moveTo(2.5 + s * 0.15, 0.95); x.quadraticCurveTo(2.5 + s * 0.35, 0.45, 2.5 + s * 0.42, 0.42); x.lineTo(2.5 + s * 0.62, 0.48); x.lineTo(2.5 + s * 0.45, 0.6); x.quadraticCurveTo(2.5 + s * 0.3, 0.8, 2.5 + s * 0.25, 1.0); x.fill();
-      x.beginPath(); x.ellipse(2.5 + s * 0.42, 0.33, 0.1, 0.1, 0, 0, 6.3); x.fill(); }
-    x.beginPath(); x.moveTo(2.2, 0.32); x.lineTo(2.3, 0.08); x.lineTo(2.5, 0.2); x.lineTo(2.7, 0.08); x.lineTo(2.8, 0.32); x.closePath(); x.fill();
-    x.beginPath(); x.moveTo(2.2, 2.05); x.lineTo(2.5, 2.55); x.lineTo(2.8, 2.05); x.closePath(); x.fill();
-    for (const s of [-1, 1]) { x.beginPath(); x.moveTo(2.5 + s * 0.2, 2.0); x.quadraticCurveTo(2.5 + s * 1.2, 2.5, 2.5 + s * 2.1, 2.2); x.stroke(); } }, c, W, 512);
-  tile('nikname', 6.0, 0.5, x => { x.fillStyle = '#2e2c29'; x.font = '700 0.4px "Times New Roman", Georgia, serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('НИКОЛАЕВСКІЯ', 3.0, 0.27); }, c, W, 512);
+  /* the double-headed eagle of the Nicholas gate, wings spread over cannon, balls and flags: black iron, its feathers
+     picked out by the light (8 x 3 units, drawn larger than the rest) */
+  tile('eagle', 8, 3, x => {
+    const IR = '#24272a', ED = '#6f767c', q = (P, fill = IR, w = 0) => { x.beginPath(); P.forEach(([a, b], k) => (k ? x.lineTo(a, b) : x.moveTo(a, b))); x.closePath(); x.fillStyle = fill; x.fill(); if (w) { x.strokeStyle = ED; lw(x, w); x.stroke(); } };
+    // the trophies along the foot: barrels, wheels, balls, folds of flags
+    for (const s of [-1, 1]) { for (const [a, b, c, d, w] of [[0.5, 2.86, 3.5, 2.72, 0.2], [1.1, 2.55, 2.9, 2.86, 0.15], [2.1, 2.42, 3.6, 2.8, 0.12]]) { x.strokeStyle = IR; lw(x, w); x.beginPath(); x.moveTo(4 + s * a, b); x.lineTo(4 + s * c, d); x.stroke(); x.strokeStyle = ED; lw(x, 0.025); x.beginPath(); x.moveTo(4 + s * a, b - w * 0.3); x.lineTo(4 + s * c, d - w * 0.3); x.stroke(); }
+      for (const [a, b, r] of [[1.0, 2.8, 0.16], [1.75, 2.82, 0.17], [2.05, 2.84, 0.13], [3.3, 2.84, 0.15], [3.05, 2.6, 0.12]]) { x.beginPath(); x.arc(4 + s * a, b, r, 0, 6.3); x.fillStyle = IR; x.fill(); x.strokeStyle = ED; lw(x, 0.025); x.beginPath(); x.arc(4 + s * a, b, r * 0.8, 3.6, 5.6); x.stroke(); } }
+    x.fillStyle = IR; x.fillRect(0.6, 2.84, 6.8, 0.16);
+    // the wings: the bone of each, feathers hanging from it that turn outwards towards its end
+    const B = [[0.28, 1.02], [0.75, 0.62], [1.5, 0.42], [2.4, 0.55], [3.3, 0.98], [3.8, 1.3]], at = t => { const u = Math.min(4.999, t * 5), i = Math.floor(u), f = u - i; return [B[i][0] + (B[i + 1][0] - B[i][0]) * f, B[i][1] + (B[i + 1][1] - B[i][1]) * f]; };
+    for (const s of [-1, 1]) {
+      for (const [n, L0, L1, w] of [[13, 1.25, 0.55, 0.15], [11, 0.72, 0.36, 0.13], [9, 0.4, 0.24, 0.12]]) for (let k = 0; k < n; k++) { const t = 0.04 + 0.95 * k / (n - 1), [a, b] = at(t), g2 = 0.12 + 1.02 * t, L = L0 + (L1 - L0) * t * t + 0.22 * Math.sin(Math.PI * t), dx = Math.sin(g2), dy = Math.cos(g2), P = (l, o) => [4 + s * (a + dx * l + dy * o), b + dy * l - dx * o]; q([P(0, -w), P(L * 0.85, -w), P(L, 0), P(L * 0.85, w), P(0, w)], IR, 0.022); }
+      x.strokeStyle = IR; lw(x, 0.24); x.lineJoin = x.lineCap = 'round'; x.beginPath(); B.forEach(([a, b], k) => (k ? x.lineTo(4 + s * a, b) : x.moveTo(4 + s * a, b))); x.stroke(); x.strokeStyle = ED; lw(x, 0.03); x.beginPath(); B.forEach(([a, b], k) => (k ? x.lineTo(4 + s * a, b - 0.07) : x.moveTo(4 + s * a, b - 0.07))); x.stroke();
+      // the leg, the tail, the neck and the head with its beak
+      x.strokeStyle = IR; lw(x, 0.2); x.beginPath(); x.moveTo(4 + s * 0.25, 1.95); x.lineTo(4 + s * 0.75, 2.55); x.stroke(); for (let k = 0; k < 4; k++) q([[4 + s * 0.02, 1.9], [4 + s * (0.1 + k * 0.17), 2.72 - k * 0.07], [4 + s * (0.28 + k * 0.17), 2.66 - k * 0.09], [4 + s * 0.22, 1.9]], IR, 0.02);
+      x.strokeStyle = IR; lw(x, 0.24); x.beginPath(); x.moveTo(4 + s * 0.12, 1.1); x.quadraticCurveTo(4 + s * 0.2, 0.62, 4 + s * 0.42, 0.55); x.stroke(); x.fillStyle = IR; x.beginPath(); x.ellipse(4 + s * 0.45, 0.52, 0.17, 0.14, 0, 0, 6.3); x.fill(); q([[4 + s * 0.55, 0.42], [4 + s * 0.85, 0.56], [4 + s * 0.76, 0.66], [4 + s * 0.56, 0.62]]); q([[4 + s * 0.3, 0.42], [4 + s * 0.28, 0.2], [4 + s * 0.42, 0.29], [4 + s * 0.52, 0.18], [4 + s * 0.56, 0.42]]); }
+    x.fillStyle = IR; x.beginPath(); x.ellipse(4, 1.52, 0.42, 0.68, 0, 0, 6.3); x.fill(); q([[3.62, 1.1], [4.38, 1.1], [4.34, 1.62], [4, 1.98], [3.66, 1.62]], '#3a4045', 0.04); q([[3.78, 0.3], [3.72, 0.02], [3.9, 0.12], [4, 0], [4.1, 0.12], [4.28, 0.02], [4.22, 0.3]], IR, 0.02);
+    for (let r = 0; r < 4; r++) for (let k = -2; k < 3; k++) { x.strokeStyle = ED; lw(x, 0.018); x.beginPath(); x.arc(4 + k * 0.14 + (r % 2) * 0.07, 1.2 + r * 0.14, 0.06, 0.2, 2.9); x.stroke(); }
+  }, c, W, 512);
   // lunette window of the arsenals: a half disc of small panes in a dark frame
   tile('lunette', 4.4, 2.2, x => { x.save(); x.beginPath(); x.moveTo(0, 2.2); x.arc(2.2, 2.2, 2.2, Math.PI, 0); x.closePath(); x.clip();
     x.fillStyle = '#2e2924'; x.fillRect(0, 0, 4.4, 2.2); const gr = x.createLinearGradient(0, 0, 4.4, 2.2); gr.addColorStop(0, '#6a7b87'); gr.addColorStop(0.6, '#36434d'); gr.addColorStop(1, '#4d5b66'); x.fillStyle = gr;
     x.beginPath(); x.moveTo(0.12, 2.2); x.arc(2.2, 2.2, 2.08, Math.PI, 0); x.closePath(); x.fill(); x.fillStyle = '#2e2924';
     for (let k = 1; k < 11; k++) x.fillRect(k * 0.4 - 0.03, 0, 0.06, 2.2); for (let k = 1; k < 5; k++) x.fillRect(0, 2.2 - k * 0.45 - 0.03, 4.4, 0.06); x.fillRect(0, 2.08, 4.4, 0.12); x.restore(); }, c, W, 512);
+  // the axe of the lictors: a spear head over two crescents on a long shaft
+  tile('halberd', 1.0, 2.6, x => { const IR = '#26292b', ED = '#6a7177'; x.fillStyle = IR; x.fillRect(0.455, 0.3, 0.09, 2.2); x.beginPath(); x.ellipse(0.5, 2.5, 0.08, 0.08, 0, 0, 6.3); x.fill();
+    x.beginPath(); x.moveTo(0.5, 0); x.lineTo(0.585, 0.24); x.lineTo(0.545, 0.42); x.lineTo(0.455, 0.42); x.lineTo(0.415, 0.24); x.closePath(); x.fill();
+    for (const s of [-1, 1]) { const X = v => 0.5 + s * v; x.fillStyle = IR; x.beginPath(); x.moveTo(X(0.03), 0.62); x.quadraticCurveTo(X(0.2), 0.62, X(0.27), 0.42); x.quadraticCurveTo(X(0.46), 0.74, X(0.27), 1.08); x.quadraticCurveTo(X(0.2), 0.88, X(0.03), 0.88); x.closePath(); x.fill(); x.strokeStyle = ED; lw(x, 0.022); x.beginPath(); x.moveTo(X(0.27), 0.44); x.quadraticCurveTo(X(0.445), 0.74, X(0.27), 1.06); x.stroke(); }
+    for (const y of [0.5, 0.56, 0.95, 1.02, 2.4]) { x.fillStyle = IR; x.fillRect(0.42, y, 0.16, 0.035); } }, c, W, 512);
   tile('policija', 10.9, 0.58, x => { x.fillStyle = '#2a2b2c'; x.font = '700 0.5px Arial, "Helvetica Neue", sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('VALSTS POLICIJA', 5.45, 0.31); }, c, W, 512);
-  tile('halberd', 1.0, 2.6, x => { x.fillStyle = '#2b2d2f'; x.fillRect(0.45, 0.25, 0.1, 2.3); x.beginPath(); x.moveTo(0.5, 0); x.lineTo(0.58, 0.35); x.lineTo(0.42, 0.35); x.fill();
-    for (const s of [-1, 1]) { x.beginPath(); x.moveTo(0.5, 0.45); x.quadraticCurveTo(0.5 + s * 0.5, 0.35, 0.5 + s * 0.48, 0.75); x.quadraticCurveTo(0.5 + s * 0.3, 0.62, 0.5, 0.95); x.fill(); } }, c, W, 512);
+  tile('nikname', 6.0, 0.5, x => { x.fillStyle = '#2e2c29'; x.font = '700 0.4px "Times New Roman", Georgia, serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('Николаевскія', 3.0, 0.27); }, c, W, 512);
   const t1 = toTex(cv, true, false), t2 = toTex(cc, true, false); t1.minFilter = t2.minFilter = THREE.LinearMipmapLinearFilter; return [t1, t2];
 }
 
-export { FTS, FTT, fortAtlas, fortBrickTex, fortTex };
+/* The materials from photographs (tools/gen-fort-textures.py): the picture and its normal map; wide: a picture two tiles
+   wide. The tiles in metres: PHOTO_M. */
+const PHOTOS = {}, PHOTO_M = { fort_stone: 2.6, fort_cobble: 2.4, fort_ashlar: 2, fort_brick: 3, fort_planks: 2 };
+const MEANS = { fort_stone: '#a2968c', fort_cobble: '#877b70', fort_ashlar: '#918c85', fort_brick: '#ac705c', fort_planks: '#5c4a3e' };
+function fortPhoto(name, wide = true) {
+  if (PHOTOS[name]) return PHOTOS[name];
+  const one = (file, colour, srgb) => { const cv = mkCanvas(4, 4), g = cv.getContext('2d'); g.fillStyle = colour; g.fillRect(0, 0, 4, 4); const t = toTex(cv, srgb, true); t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 8; if (wide) t.repeat.set(0.5, 1); return loadInto(file, t); };
+  return (PHOTOS[name] = { map: one(`textures/${name}.webp`, MEANS[name], true), normalMap: one(`textures/${name}_n.webp`, 'rgb(128,128,255)', false) });
+}
+/* The single blocks in the picture of the granite, without their joints: [u0, v0, u1, v1] in tiles (the courses from the
+   top and the joints in them: BLOCKS of tools/gen-fort-textures.py) */
+const ASHLAR = []; [[0, 0.203, [0.137, 0.47, 0.775]], [0.203, 0.403, [0.045, 0.28, 0.6625, 0.845]], [0.403, 0.611, [0.025, 0.375, 0.575]], [0.611, 0.81, [0.31, 0.7475, 0.955]], [0.81, 1, [0.1875, 0.52, 0.645]]].forEach(([a, b, J]) =>
+  J.forEach((j, i) => { const e = i + 1 < J.length ? J[i + 1] : J[0] + 1; for (const k of [0, 1]) ASHLAR.push([j + k + 0.014, 1 - b + 0.014, e + k - 0.014, 1 - a - 0.014]); }));
+
+export { ASHLAR, FTS, FTT, PHOTO_M, fortAtlas, fortPhoto, fortTex };

@@ -74,6 +74,35 @@ function ribbonV(b, p, A, B, col, E = null) {
   }
   for (let i = 0; i < n - 1; i++) { const k = v0 + 2 * i; b.triUp(k, k + 1, k + 3); b.triUp(k, k + 3, k + 2); }
 }
+/* The asphalt of a carriageway: ribbonV (A and B numbers or arrays) with points across it too where the ground between
+   its edges leaves the straight line from one to the other by more than BULGE. With the edges alone it ran under a
+   crowned ground — up to 1 m under it on Daugavas iela by Vienības tilts, where another street runs lower beside it —
+   with the grass through it, the lane line over it, and an invisible step across the street for the cars, whose wheels
+   take the asphalt only within 0.4 m of the ground (wheelGround, src/world/road-surface.js). A deck, whose heights
+   STATE.GBC gives, stays straight. Beside such a place the street gets more rows, STEP metres apart at most, and the rows
+   on both sides of it have the points across as well: the pieces fan out to the two edges only from a row that lies
+   straight. */
+const BULGE = 0.08, ACROSS = 6, STEP = 5;
+function carriage(b, p, A, B, col, E = null) {
+  const n = p.length >> 1, flat = !TERR.on || STATE.GBC; if (n < 2) return;
+  const lay = (ax, az, bx, bz) => { let bulge = false;   // a row from edge to edge
+    if (!flat) { const h0 = terrainH(ax, az), h1 = terrainH(bx, bz);
+      for (let k = 1; k < ACROSS && !bulge; k++) { const t = k / ACROSS; bulge = Math.abs(terrainH(ax + (bx - ax) * t, az + (bz - az) * t) - h0 - (h1 - h0) * t) > BULGE; } }
+    return { ax, az, bx, bz, bulge, v: 0, c: 1 }; };
+  const row = []; let q = null;
+  for (let i = 0; i < n; i++) {
+    const [tx, tz, m] = frame(p, i, n, E), x = p[2 * i], z = p[2 * i + 1], a = (typeof A === 'number' ? A : A[i]) * m, e = (typeof B === 'number' ? B : B[i]) * m;
+    const r = lay(x - tz * a, z + tx * a, x - tz * e, z + tx * e);
+    if (q && (q.bulge || r.bulge)) { const m = Math.ceil(Math.hypot(x - p[2 * i - 2], z - p[2 * i - 1]) / STEP);
+      for (let k = 1; k < m; k++) { const t = k / m; row.push(lay(q.ax + (r.ax - q.ax) * t, q.az + (r.az - q.az) * t, q.bx + (r.bx - q.bx) * t, q.bz + (r.bz - q.bz) * t)); } }
+    row.push(q = r);
+  }
+  row.forEach((r, i) => { const c = r.c = r.bulge || row[i - 1]?.bulge || row[i + 1]?.bulge ? ACROSS : 1; b.ensure(c + 1); r.v = b.v;
+    for (let k = 0; k <= c; k++) b.vert(r.ax + (r.bx - r.ax) * k / c, 0, r.az + (r.bz - r.az) * k / c, 0, 1, 0, col); });
+  for (let i = 1; i < row.length; i++) { const { v, c } = row[i - 1], { v: u, c: e } = row[i];
+    for (let j = 0, k = 0; j < c || k < e;)
+      if (k === e || j < c && (j + 1) / c <= (k + 1) / e) { b.triUp(v + j, v + j + 1, u + k); j++; } else { b.triUp(v + j, u + k, u + k + 1); k++; } }
+}
 function dashes(b, p, off, hw, on, period, col) {
   let acc = 0; const n = p.length >> 1;
   for (let i = 0; i < n - 1; i++) {
@@ -141,6 +170,20 @@ function skirt(sk, q, y, col, flip, F = null) {
 const SLABS = [];
 function walkSlab(b, sk, li, p, off, hw, col, E = null, g = null) { SLABS.push({ li, p, off, hw, col, E, gbc: STATE.GBC, v: 0, g }); }
 function walkSlabV(b, sk, li, p, A, B, col, E = null, g = null) { SLABS.push({ li, p, A, B, col, E, gbc: STATE.GBC, v: 1, g }); }
+/* No sidewalk on a bank: where a street runs at the foot of another (Lielā iela in Grīva, Daugavas iela by Vienības tilts)
+   the ground beside the upper one falls straight to the lower one, and the slab laid there by default leaned with it. The
+   stretches of a slab on ground that falls across it by more than BANK are left out: its other pieces, or null where all
+   of it stays. */
+const BANK = 0.35;
+function offBank(S) {
+  if (S.gbc || S.pri) return null; const n = S.p.length >> 1, p = S.p, ok = new Uint8Array(n); let bad = 0;
+  for (let i = 0; i < n; i++) { const [tx, tz, m] = frame(p, i, n, S.E), a = (S.v ? S.A[i] : S.off - S.hw) * m, b = (S.v ? S.B[i] : S.off + S.hw) * m;
+    ok[i] = Math.abs(terrainH(p[2 * i] - tz * a, p[2 * i + 1] + tx * a) - terrainH(p[2 * i] - tz * b, p[2 * i + 1] + tx * b)) <= BANK * Math.abs(b - a) ? 1 : (bad++, 0); }
+  if (!bad) return null; const out = [];
+  for (let i = 0; i < n; i++) { if (!ok[i]) continue; let j = i; while (j + 1 < n && ok[j + 1]) j++;
+    if (j > i) out.push({ ...S, p: p.slice(2 * i, 2 * j + 2), E: S.E && [i ? null : S.E[0], j < n - 1 ? null : S.E[1]], ...(S.v ? { A: S.A.slice(i, j + 1), B: S.B.slice(i, j + 1) } : {}) }); i = j; }
+  return out;
+}
 /* a run of kerb stones along p (src/world/kerbs.js): the profile swept along it, the road to the left of p; sA < 0
    mirrors it to the other side by walking p backwards, keeping the winding. s0: where the run starts in the stones (a
    whole number of them, so each run weathers its own way); H: per point the height of the kerb (CH, less where it is
@@ -316,21 +359,26 @@ async function buildLines() {
   /* One-way ramps (OSM oneway, street-tags.js) that leave the end of a two-way road together, as at both ends of the
      teardrop junction at VienД«bas tilts: OSM starts both from the road's end node, so their kerbs and edge lines crossed
      in a V. Each is laid in its half of the road it splits from (a lane's half width aside at the node), turning back to
-     its own line over 30 m. */
+     its own line over 30 m, and starts square across that road, like its end: cut across their own directions, the two left
+     a wedge of grass over the whole street (55.8674, 26.5120). → the cuts for frame's E, null where an end is no split */
   const ONE = []; sorted.forEach((l, li) => { if (l.cls <= 3) { const t = tagsOf(l.pts); if (t && t.oneway) { const p = l.pts, n = p.length; ONE.push([p[0], p[1], li, 0], [p[n - 2], p[n - 1], li, 1]); } } });
   const dirFrom = (p, end) => { const n = p.length >> 1; let acc = 0, x = end ? p[2 * n - 2] : p[0], z = end ? p[2 * n - 1] : p[1]; const x0 = x, z0 = z;
     for (let k = 1; k < n && acc < 15; k++) { const i = end ? n - 1 - k : k; acc += Math.hypot(p[2 * i] - x, p[2 * i + 1] - z); x = p[2 * i]; z = p[2 * i + 1]; }
     const l = Math.hypot(x - x0, z - z0) || 1; return [(x - x0) / l, (z - z0) / l]; };
   function splitApart(li, pts, dp, hw) {
-    const n = pts.length, m = dp.length >> 1;
+    const n = pts.length, m = dp.length >> 1, cut = [null, null];
     for (const end of [0, 1]) {
       const ex = end ? pts[n - 2] : pts[0], ez = end ? pts[n - 1] : pts[1], near = o => Math.abs(o[0] - ex) < 1 && Math.abs(o[1] - ez) < 1;
-      const sibs = ONE.filter(o => o[2] !== li && near(o)); if (sibs.length !== 1 || !ENDS.some(o => near(o) && !ONE.some(q => q[2] === o[2]))) continue;
+      const sibs = ONE.filter(o => o[2] !== li && near(o)), stem = ENDS.find(o => near(o) && !ONE.some(q => q[2] === o[2])); if (sibs.length !== 1 || !stem) continue;
       const a = dirFrom(pts, end), b = dirFrom(sorted[sibs[0][2]].pts, sibs[0][3]); let bx = a[0] + b[0], bz = a[1] + b[1]; const bl = Math.hypot(bx, bz) || 1; bx /= bl; bz /= bl;
+      // the way the road runs on past its end, where both turn off it by less than 60°
+      const q = sorted[stem[2]].pts, k = q.length, e = Math.hypot(q[k - 2] - ex, q[k - 1] - ez) < 1, sx = e ? q[k - 2] - q[k - 4] : q[0] - q[2], sz = e ? q[k - 1] - q[k - 3] : q[1] - q[3], sl = Math.hypot(sx, sz) || 1;
+      if (Math.min(sx * a[0] + sz * a[1], sx * b[0] + sz * b[1]) > 0.5 * sl) { bx = sx / sl; bz = sz / sl; cut[end] = end ? [-bx, -bz, hw] : [bx, bz, hw]; }
       let px = -bz, pz = bx; if (px * a[0] + pz * a[1] < 0) { px = -px; pz = -pz; }
       const idx = Array.from({ length: m }, (_, k) => end ? m - 1 - k : k), cum = [0]; for (let k = 1; k < m; k++) cum.push(cum[k - 1] + Math.hypot(dp[2 * idx[k]] - dp[2 * idx[k - 1]], dp[2 * idx[k] + 1] - dp[2 * idx[k - 1] + 1]));
       for (let k = 0; k < m && cum[k] < 30; k++) { const t = cum[k] / 30, w = hw * (1 - t * t * (3 - 2 * t)), i = idx[k]; dp[2 * i] += px * w; dp[2 * i + 1] += pz * w; }
     }
+    return cut;
   }
   const splitAt = (li, x, z) => { const me = sorted[li], seen = new Set();
     for (const [ex, ez, lj] of ENDS) if (lj !== li && Math.abs(ex - x) < 2.5 && Math.abs(ez - z) < 2.5 && sorted[lj].name === me.name && sorted[lj].cls === me.cls) seen.add(lj);
@@ -888,7 +936,7 @@ async function buildLines() {
       const { side: s, D, H, paint, trm } = dual, m = dp.length >> 1, A = [], B = [];
       // a painted median: each carriageway's asphalt reaches 0.3 m past the middle, so the two always meet
       for (let i = 0; i < m; i++) { const inner = paint[i] ? D[i] / 2 + 0.3 : H[i]; if (s > 0) { A.push(-H[i]); B.push(inner); } else { A.push(-inner); B.push(H[i]); } }
-      ribbonV(groups[def[2]], dp, A, B, lineCol[cls], je);
+      carriage(groups[def[2]], dp, A, B, lineCol[cls], je);
       for (let i = 0; i < m - 1; i++) if (paint[i] && paint[i + 1]) {   // a painted median cuts the markings of the streets crossing it; tracks in it lie flush
         const o = j => { const a = Math.max(0, j - 1), c = Math.min(m - 1, j + 1), tx = dp[2 * c] - dp[2 * a], tz = dp[2 * c + 1] - dp[2 * a + 1], l = Math.hypot(tx, tz) || 1; return [dp[2 * j] - tz / l * s * D[j] / 2, dp[2 * j + 1] + tx / l * s * D[j] / 2]; };
         const p0 = o(i), p1 = o(i + 1);
@@ -908,7 +956,7 @@ async function buildLines() {
       mark(li, dp, H.map(h => -s * (h - 0.02)), 0.09, GUT, 'g');   // the gutter shadow at the kerb foot
     } else if (W) {   // 18. novembra iela with four lanes: a double centre line, broken lines between the lanes, the trams in the inner two
       const H = W, four = H.map(h => h >= 6);
-      ribbonV(groups[def[2]], dp, H.map(h => -h), H, lineCol[cls], je);
+      carriage(groups[def[2]], dp, H.map(h => -h), H, lineCol[cls], je);
       const ws4 = tags && tags.walkSide;   // a sidewalk on one side only (the overpass at Smilšu iela: a walkway apart on its south side)
       if (!ws4 || ws4 > 0) walkSlabV(walk, extra, li, dp, H.map(h => h + 0.1), H.map(h => h + 2.7), PAVE, je); if (!ws4 || ws4 < 0) walkSlabV(walk, extra, li, dp, H.map(h => -h - 2.7), H.map(h => -h - 0.1), PAVE, je);
       for (const sg of [1, -1]) {
@@ -922,9 +970,12 @@ async function buildLines() {
       for (const sg of [1, -1]) mark(li, dp, H.map(h => sg * (h - 0.02)), 0.09, GUT, 'g');   // the gutter shadow at each kerb
     } else if (one) {   // a one-way ramp (OSM oneway): its lanes of 3.5 m with margins, kerbs and edge lines, no sidewalk
       const h1 = tags.hw || Math.max(2.6, tags.lanes * 1.75 + 0.85);
-      if (!sm) { splitApart(li, pts, dp, h1); l.je = je = jointEnds(li, dp); }
+      const cut = sm ? null : splitApart(li, pts, dp, h1);
+      if (cut) { const at = jointEnds(li, dp); l.je = je = cut[0] || cut[1] ? [cut[0] || at?.[0] || null, cut[1] || at?.[1] || null] : at; }
       const ramp = TERR.on && joinVienibas(dp, je, h1);
-      ribbon(groups[def[2]], dp, 0, h1, lineCol[cls], 0, je);
+      const rp = dp.slice(), m0 = dp.length - 2, LAP = 0.4;   // the asphalt starts a little way on the road it splits from: their rows across lie up to BULGE apart in height, a seam of grass
+      if (cut?.[0]) { rp[0] -= cut[0][0] * LAP; rp[1] -= cut[0][1] * LAP; } if (cut?.[1]) { rp[m0] += cut[1][0] * LAP; rp[m0 + 1] += cut[1][1] * LAP; }
+      carriage(groups[def[2]], rp, -h1, h1, lineCol[cls], je);
       // gore: a ramp that leaves the side of another carriageway (OSM starts it on that way) has no kerb or edge line over
       // its first metres, where it still lies on the other's asphalt
       const gk = tags.gore || tags.goreEnd ? (() => { const m = dp.length >> 1, c = [0]; for (let i = 1; i < m; i++) c.push(c[i - 1] + Math.hypot(dp[2 * i] - dp[2 * i - 2], dp[2 * i + 1] - dp[2 * i - 1]));
@@ -965,8 +1016,9 @@ async function buildLines() {
       if (cls === 8) { const [A, B] = railBed(li, dp, hw); ribbonV(groups[def[2]], dp, A, B, lineCol[cls], je); }
       else if (archPath !== pts) { if (archPath.length) ribbon(groups[def[2]], densify(archPath, 0.12, reach), 0, hw, lineCol[cls]); }
       else if (cls !== 9 && !paved && !l.ring) { const [rp, c0, c1] = cls <= 3 ? vrTrim(dp) : [dp, false, false];   // cut back where it runs out under a paved floor (src/landmarks/vienibas-paving.js)
-        const dirt = rural && tags.gravel;   // an unpaved lane (gravel): no asphalt, the gravel of a shoulder over its whole width
-        ribbon(groups[dirt ? 2 : def[2]], rp, 0, hw, dirt ? GRAVEL : lineCol[cls], 0, je && (c0 || c1) ? [c0 ? null : je[0], c1 ? null : je[1]] : je); }
+        const re = je && (c0 || c1) ? [c0 ? null : je[0], c1 ? null : je[1]] : je, dirt = rural && tags.gravel;   // an unpaved lane (gravel): no asphalt, the gravel of a shoulder over its whole width
+        const g = groups[dirt ? 2 : def[2]], col = dirt ? GRAVEL : lineCol[cls];
+        if (cls <= 5) carriage(g, rp, -hw, hw, col, re); else ribbon(g, rp, 0, hw, col, 0, re); }
       if (!l.ring && !paved && cls <= 2 && !(tags && tags.noCentre)) mark(li, dp, 0, 0.07, WHITE, 'c', [3, 9]);   // no centre line where OSM says lane_markings=no
       if (!l.ring && cls === 0 && !(tags && tags.noEdge)) { mark(li, dp, hw - 0.45, 0.07, WHITE, 'e'); mark(li, dp, -hw + 0.45, 0.07, WHITE, 'e'); }
       if (cls <= 3 && !rural && !paved && !l.ring) { const ws = tags && tags.walkSide; for (const sg of [1, -1]) if (!ws || ws === sg) mark(li, dp, sg * (hw - 0.02), 0.09, GUT, 'g'); }   // the gutter shadow where a kerb stands
@@ -1496,6 +1548,7 @@ async function buildLines() {
   corners();
   buildRoadSurf(groups[4]);   // the carriageways the skirt feet must meet (src/world/streets.js, footAt)
   // Meet both streets at the kerb. Cutting one top against a sampled edge of the other left triangular gaps.
+  if (TERR.on) for (let k = SLABS.length - 1; k >= 0; k--) { const cut = offBank(SLABS[k]); if (cut) SLABS.splice(k, 1, ...cut); }
   const order = SLABS.map((S, k) => { S.len = lenOf(S.p); return k; });
   order.sort((a, b) => (SLABS[a].pri || 0) - (SLABS[b].pri || 0) || sorted[SLABS[a].li].cls - sorted[SLABS[b].li].cls || SLABS[b].len - SLABS[a].len || a - b);
   for (const k of order) {   // the sidewalk slabs, cut at the junctions now that every carriageway is in ZR

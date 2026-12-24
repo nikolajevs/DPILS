@@ -160,7 +160,7 @@ function groundWork(S, patches) {
   const whole = (job, dips) => { const { flat, tris } = job.out; return { flat, tris, dip: dips ? dipsOf(flat, tris) : null }; };
   const DO = {
     cut: ({ parts }) => parts.map(({ flat, tris, tol, dips }) => { const job = subTrisJob(flat, tris, tol); while (!job.run(1e9)); return whole(job, dips); }),
-    band: ({ key, flat, tris, tol, lines }) => { const job = subTrisJob(flat, tris, tol); job.cut(Infinity); held.set(key, { job, lines }); return { marks: lines.map(z => job.marks(z)) }; },
+    band: ({ key, flat, tris, tol, closer, lines }) => { const job = subTrisJob(flat, tris, tol, closer); job.cut(Infinity); held.set(key, { job, lines }); return { marks: lines.map(z => job.marks(z)) }; },
     close: ({ key, marks }) => { const { job, lines } = held.get(key); held.delete(key); lines.forEach((z, i) => job.mark(z, marks[i])); job.close(Infinity); return whole(job, true); },
     dips: ({ flat, tris }) => ({ dip: dipsOf(flat, tris) }),
     sag,

@@ -595,7 +595,7 @@ export function createBrain(g) {
     const b = p.bot;
     if (!L.gl || b.gl || now < (b.glAt || 0) || now < (b.glCheck || 0) || dist < 24 || dist > 160 || glRounds(p) <= 0) return false;
     b.glCheck = now + 1200;
-    const up = (q.y - (q.eye || 1.7)) - world.ground(q.x, q.z) > 2.5;
+    const up = (q.y - (q.eye || 1.7)) - world.ground(q.x, q.z, q.y - (q.eye || 1.7)) > 2.5;
     let cluster = 0; for (const r of g.players.values()) if (r !== p && r.alive && !g.spares(p, r) && Math.hypot(r.x - q.x, r.z - q.z) < 6) cluster++;
     const cs = b.camp, still = cs && cs.id === q.id && now - cs.at > 3000 && Math.hypot(q.x - cs.x, q.z - cs.z) < 1.5;
     const ch = L.gl * (up ? 0.6 : cluster >= 2 ? 0.55 : still ? 0.4 : (b.tExpo ?? 1) < 0.45 ? 0.3 : 0.03);
@@ -938,7 +938,7 @@ export function createBrain(g) {
       b.vy = 0; b.fallTop = 0;
       if (b.lad && b.lad.ph !== 'roof') b.crouch = false;
     } else {
-      let gNow = world.floorAt ? world.floorAt(p.x, p.z) : world.ground(p.x, p.z); feet = p.y - (p.eye || 1.7);   // in a hall or a home: its floor
+      feet = p.y - (p.eye || 1.7); let gNow = world.floorAt ? world.floorAt(p.x, p.z, feet) : world.ground(p.x, p.z, feet);   // in a hall or a home: its floor
       if (wet(p.x, p.z)) gNow -= Math.min(SWIM.sub, world.waterDepth ? world.waterDepth(p.x, p.z) : SWIM.sub);   // in the water: on the bed of the shallows, afloat (the eyes 0.3 m over the surface) where it is deeper
       if (b.vy || feet - gNow > 0.5 + 12 * dt) {
         b.crouch = false;

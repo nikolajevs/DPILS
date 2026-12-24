@@ -1,4 +1,4 @@
-import { fortArchRing, fortP, fortTBox, fortTile, fortWallPlane } from './gates.js';
+import { fortArchRing, fortP, fortTBox, fortTile, fortWallPlane } from './parts.js';
 import { FTS, FTT } from './textures.js';
 import { FORT_MAG } from './houses.mjs';
 import { lmBar } from '../landmarks/helpers.js';
@@ -7,6 +7,7 @@ import { lmW } from '../landmarks/core.js';
 import { COL } from '../world/data.js';
 import { polyA } from '../core/geometry.js';
 import { hb, sh } from '../core/util.js';
+import { floorOf, standing } from './stand.js';
 
 /* ---- the powder magazine of the 7th bastion ----
    A long vaulted store of red brick at the foot of the 7th bastion (OSM way 116596097, "7. bastiona pulverpagrabs",
@@ -146,9 +147,11 @@ function fortMagazines(K) {
   for (const B of FORT_MAG) {
     const f = B.f, ex = f[2], ez = f[3];
     // the west wall (v = 0, facing +v; along it v' = −u) and the east one (v = −W, facing −v; v' = u)
-    fortMagSide(K, B, [...lmW(f, 0, 0), -ez, ex], -B.L, 0, -1);
-    fortMagSide(K, B, [...lmW(f, 0, -B.W), ez, -ex], 0, B.L, 1);
-    fortMagNorth(K, B); fortMagSouth(K, B); fortMagRoof(K, B);
+    standing(floorOf(B), () => {
+      fortMagSide(K, B, [...lmW(f, 0, 0), -ez, ex], -B.L, 0, -1);
+      fortMagSide(K, B, [...lmW(f, 0, -B.W), ez, -ex], 0, B.L, 1);
+      fortMagNorth(K, B); fortMagSouth(K, B); fortMagRoof(K, B);
+    });
   }
 }
 
