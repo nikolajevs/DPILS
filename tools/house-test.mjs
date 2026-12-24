@@ -67,6 +67,7 @@ const bank = { inner: [0, 0, 20, 0, 20, 20, 0, 20], yb: 0.8 };
 assert.equal(floorLevel(bank, 32.5, (x, z) => 30 + z / 2), 40.03);
 let doors = 0, openings = 0, flights = 0, windows = 0;
 for (const p of homes.values()) {
+  if (p.hand) continue;   // the arsenals of the fortress and its smithy: tools/fort-test.mjs goes through their halls
   const walls = new SegGrid(6), top = [], bottom = [];
   function segment(x0, z0, x1, z1, radius, hi, lo) {
     walls.add(x0, z0, x1, z1, radius, 0);
