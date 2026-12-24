@@ -134,7 +134,7 @@ export function createRaid(g) {
     const plan = planRaid(DRONES, kind, lastPlan); lastPlan = plan.kind;
     raid = { id: seq++, phase: 'warn', t0: t + DRONES.warnMs, until: 0, plan, total: plan.total, launched: 0, downs: 0, kills: 0, queue: [], wave: null, beat: t };
     beat(t);
-    all({ t: 'chat', text: '🚨 Горячие небеса: через ' + g.fmtSpan(DRONES.warnMs) + ' ' + fromText(plan.sides) + ' налетят FPV-дроны камикадзе. «' + RAID_PLANS[plan.kind].name + '» — ' + RAID_PLANS[plan.kind].hint + '. Уходите под крышу и держитесь подальше от окон' });
+    all({ t: 'chat', text: '🚨 Горячие небеса: через ' + g.fmtSpan(DRONES.warnMs) + ' налетят FPV-дроны камикадзе ' + fromText(plan.sides) + '. «' + RAID_PLANS[plan.kind].name + '» — ' + RAID_PLANS[plan.kind].hint + '. Уходите под крышу и держитесь подальше от окон' });
     return 'ok';
   }
   function begin(t) {
