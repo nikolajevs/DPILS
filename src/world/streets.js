@@ -1006,7 +1006,7 @@ async function buildLines() {
         mark(li, dp, -si * (hw - 0.02), 0.09, GUT, 'g'); JOBS[JOBS.length - 1].ro = R;
         if (R.lanes > 1) mark(li, dp, 0, 0.07, WHITE, 'c', [2, 5]);
       }
-      else if (rural) { ribbon(groups[2], dp, hw + 0.6, 0.6, GRAVEL, 0, je); ribbon(groups[2], dp, -hw - 0.6, 0.6, GRAVEL, 0, je); }   // a country road: gravel shoulders, no kerb or sidewalk
+      else if (rural) { if (!tags.gravel) { ribbon(groups[2], dp, hw + 0.6, 0.6, GRAVEL, 0, je); ribbon(groups[2], dp, -hw - 0.6, 0.6, GRAVEL, 0, je); } }   // a country road: gravel shoulders, no kerb or sidewalk
       else if (paved) { /* a shared street paved wall to wall (OSM surface=paved, motor_vehicle=destination): the landmark lays the floor, no kerb, sidewalk or line */ }
       else if (cls <= 3 && !paved) { const ws = tags && tags.walkSide, wp = tags && tags.walk;   // OSM sidewalk=right/left: a raised walk and kerb on one side only; walk: an asphalt walk set back behind a grass verge (Miera iela, Mapillary)
         const wo = wp ? hw + wp.verge + wp.hw : hw + 1.4, whw = wp ? wp.hw : 1.3, wg = wp ? walkAsph : walk, wcol = wp ? ASPH_WALK : PAVE;
@@ -1016,10 +1016,11 @@ async function buildLines() {
       if (cls === 8) { const [A, B] = railBed(li, dp, hw); ribbonV(groups[def[2]], dp, A, B, lineCol[cls], je); }
       else if (archPath !== pts) { if (archPath.length) ribbon(groups[def[2]], densify(archPath, 0.12, reach), 0, hw, lineCol[cls]); }
       else if (cls !== 9 && !paved && !l.ring) { const [rp, c0, c1] = cls <= 3 ? vrTrim(dp) : [dp, false, false];   // cut back where it runs out under a paved floor (src/landmarks/vienibas-paving.js)
-        const re = je && (c0 || c1) ? [c0 ? null : je[0], c1 ? null : je[1]] : je;
-        if (cls <= 5) carriage(groups[def[2]], rp, -hw, hw, lineCol[cls], re); else ribbon(groups[def[2]], rp, 0, hw, lineCol[cls], 0, re); }
+        const re = je && (c0 || c1) ? [c0 ? null : je[0], c1 ? null : je[1]] : je, dirt = rural && tags.gravel;   // an unpaved lane (gravel): no asphalt, the gravel of a shoulder over its whole width
+        const g = groups[dirt ? 2 : def[2]], col = dirt ? GRAVEL : lineCol[cls];
+        if (cls <= 5) carriage(g, rp, -hw, hw, col, re); else ribbon(g, rp, 0, hw, col, 0, re); }
       if (!l.ring && !paved && cls <= 2 && !(tags && tags.noCentre)) mark(li, dp, 0, 0.07, WHITE, 'c', [3, 9]);   // no centre line where OSM says lane_markings=no
-      if (!l.ring && cls === 0) { mark(li, dp, hw - 0.45, 0.07, WHITE, 'e'); mark(li, dp, -hw + 0.45, 0.07, WHITE, 'e'); }
+      if (!l.ring && cls === 0 && !(tags && tags.noEdge)) { mark(li, dp, hw - 0.45, 0.07, WHITE, 'e'); mark(li, dp, -hw + 0.45, 0.07, WHITE, 'e'); }
       if (cls <= 3 && !rural && !paved && !l.ring) { const ws = tags && tags.walkSide; for (const sg of [1, -1]) if (!ws || ws === sg) mark(li, dp, sg * (hw - 0.02), 0.09, GUT, 'g'); }   // the gutter shadow where a kerb stands
     }
     if (cls <= 4) { l.zone = hwC; const shut = n > 2 && pts[0] === pts[2 * n - 2] && pts[1] === pts[2 * n - 1];   // a closed line has no ends
@@ -1057,10 +1058,11 @@ async function buildLines() {
     if (cls <= 4) for (let i = 0; i < n - 1; i++) CARROAD.add(pts[2 * i], pts[2 * i + 1], pts[2 * i + 2], pts[2 * i + 3], hwC, cls);
     if (cls < 10 || cls === 15) for (let i = 0; i < n - 1; i++) ROAD.add(pts[2 * i], pts[2 * i + 1], pts[2 * i + 2], pts[2 * i + 3], hwC + (cls <= 3 ? 2.6 : 0), cls <= 7 ? l.name : -1);
     if (railSpan) railUnderpass(extra, railSpan, l);
-    else if (l.bridge && cls !== 10 && cls !== 11 && !fortBridgeLine(pts) && !onOv && !jn && !(cls === 8 && rbOnLine(pts)) && !pondBridgeLine(pts) && !onSm) bridge(extra, dp, hw + (cls <= 3 ? 2.7 : 0.3));   // the railway bridge over the Daugava: lmRailBridge; the footbridge at Olimpiskais centrs: lmPondBridge
+    else if (l.bridge && cls !== 10 && cls !== 11 && !fortBridgeLine(pts) && !onOv && !jn && !(cls === 8 && rbOnLine(pts)) && !pondBridgeLine(pts) && !onSm && !(cls === 6 && tagsOf(pts)?.noParapet)) bridge(extra, dp, hw + (cls <= 3 ? 2.7 : 0.3));   // the railway bridge over the Daugava: lmRailBridge; the footbridge at Olimpiskais centrs: lmPondBridge
     STATE.GBC = null;
-    if (cls <= 3 && !rural && !paved && !l.ring) { // street lamps every ~32 m on one side (the outer side of a carriageway of a pair); none on a country road or a paved shared street (the landmark lights it)
-      const side = dual ? -dual.side : (tags && tags.walkSide) ? tags.walkSide : rnd(lampSeq++, 5) < 0.5 ? 1 : -1, hw = hwC; let acc = 14;
+    if (rural && tags.gravel) lampSeq++;   // no lamps on it, but the ones after it keep their sides
+    if (cls <= 3 && (!rural || tags.lamps) && !paved && !l.ring) { // street lamps every ~32 m on one side (the outer side of a carriageway of a pair); none on a country road, unless its tag says on which side (lamps: past the shoulder and the guard rail), or a paved shared street (the landmark lights it)
+      const side = dual ? -dual.side : tags && tags.lamps ? (lampSeq++, tags.lamps) : (tags && tags.walkSide) ? tags.walkSide : rnd(lampSeq++, 5) < 0.5 ? 1 : -1, hw = hwC + (rural ? 1.9 : 0); let acc = 14;
       for (let i = 0; i < n - 1; i++) {
         const x1 = pts[2 * i], z1 = pts[2 * i + 1], x2 = pts[2 * i + 2], z2 = pts[2 * i + 3], L = Math.hypot(x2 - x1, z2 - z1); if (L < 0.01) continue;
         const tx = (x2 - x1) / L, tz = (z2 - z1) / L;
