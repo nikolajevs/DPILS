@@ -6,13 +6,14 @@ import { hook, scene } from '../render/renderer.js';
 import { GB, box, lathe } from '../core/geometry.js';
 import { area2, hb, offsetRing, reversed, sh } from '../core/util.js';
 import { addLight } from '../world/lamp-light.js';
+import { RAIL_TOP, railTop } from '../world/tracks.js';
 
 /* ---- the railway station round its tracks (trains.js, from OpenStreetMap; the main platform is lmStation's) ----
    - the island platforms: low (0.35 m, as the main one), asphalt with a white edge, lamp posts every 30 m and benches;
    - the footbridge over the tracks south-west of the station: a steel deck 6.8 m over the ground on piers that keep off
      the tracks, parapets, and its steps as mapped, from their foot up to the deck;
-   - the pedestrian crossings over the tracks: rubber panels between and beside the rails; the level crossings: wider
-     panels, a striped half barrier standing up at each side and a pair of red lamps;
+   - the pedestrian crossings over the tracks: rubber panels between and beside the rails; the level crossings
+     (their slabs: src/world/tracks.js): a striped half barrier standing up at each side and a pair of red lamps;
    - the signals, as mapped (which way they face, on which side): the exit signals on 5 m masts with three lamps, red lit;
      the shunting signals low by the track, blue lit. Their lamps are lit day and night;
    - the buffer stops at the ends of the sidings, facing along the track. */
@@ -49,9 +50,8 @@ function lmStationYard(K) {
     COL.add(fx, fz, tx, tz, 1.1, 0);
   }
   // crossings over the tracks: between and beside the rails, at the height of their heads
-  for (const [x, z, dx, dz] of S.crossings) box(G, x, z, -dz, dx, 1.35, 1.5, 0.12, 0.19, RUBBER);
+  for (const [x, z, dx, dz] of S.crossings) { const y = railTop(x, z, 8) || RAIL_TOP; if (y > 0.1) box(G, x, z, -dz, dx, 1.35, 1.5, y - 0.05, y + 0.02, RUBBER); }   // lower ones lie in the asphalt of a level crossing
   for (const [x, z, dx, dz] of S.level) {
-    box(G, x, z, -dz, dx, 1.4, 3.6, 0.12, 0.19, RUBBER);
     for (const s of [-1, 1]) { const px = x - dz * s * 4.2 + dx * s * 4.2, pz = z + dx * s * 4.2 + dz * s * 4.2;   // a half barrier standing up on the right of the road
       lathe(G, px, pz, 0, [[0.11, 0], [0.09, 1.1]], 8, 0, WHITE); box(G, px, pz, dx, dz, 0.18, 0.18, 0.9, 1.25, DARK);
       for (let k = 0; k < 8; k++) box(G, px, pz, dx, dz, 0.05, 0.05, 1.25 + k * 0.5, 1.75 + k * 0.5, k % 2 ? WHITE : RED);
