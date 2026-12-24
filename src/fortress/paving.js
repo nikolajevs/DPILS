@@ -9,6 +9,7 @@ import { due, pause } from '../core/pause.js';
 import { hb, pip } from '../core/util.js';
 import { YARD } from './yard-plan.mjs';
 import { lmW } from '../landmarks/frame.mjs';
+import { streetTags } from '../world/street-tags.js';
 
 /* ---- what the streets, the squares and the walks of the fortress are paved with ----
    A map of distances for the ground shaders (src/render/fort-paving.js), painted in order, what comes later over what came
@@ -17,6 +18,8 @@ import { lmW } from '../landmarks/frame.mjs';
    The carriageways are a map of their own: each point takes the kind of the street nearest to it. */
 const SETT = 0, COB = 1, PAV = 2, MIX = 3, RED = 4, GRAV = 5, NONE = 6, TURN = 7;   // TURN: the channel that says which way the courses lie
 const OF = { sett: SETT, cob: COB, pav: PAV, conc: PAV, brk: RED, grav: GRAV };
+// streets whose surface OSM leaves out, by photographs and the orthophoto: where they begin
+const OWN = [[-2907.2, -415.9, 'pav'], [-2882, -517.7, 'pav']], ownOf = p => OWN.find(o => Math.hypot(o[0] - p[0], o[1] - p[1]) < 1.5)?.[2];
 /* [kind, 1: over the carriageways too, x, z, …]; 2: bays as well, a row of pavers between each and the next (bayLines) */
 const MUSEUM = [-2506, -385.5, -2506.1, -387.1, -2507.4, -388.6, -2508.7, -389.1, -2509.9, -388.3, -2554.2, -332.6, -2556.5, -328.7, -2556.6, -325.7, -2554.5, -323.7, -2550.2, -322.5, -2526.1, -319.2, -2521.3, -319.2, -2517.6, -320.8, -2515.1, -324, -2513.7, -328.6, -2514.3, -333, -2515.8, -338.3, -2517.1, -343, -2517, -347.5, -2514.8, -351.8, -2511.5, -356.4, -2509.1, -363.1];   // the pavers in the middle of the yard of the engineers' arsenal
 const YARDS = [
@@ -72,6 +75,7 @@ async function pavingMap() {
   // kind over the others: the union with its own field, the rest cut back. at: the first of the channels, n: how many
   const paint = (kind, at, n) => (k, s) => { const a = q(s), b = q(-s); for (let e = 0; e < n; e++) { const i = (e < 4 ? 0 : N * N * 4) + k * 4 + (e & 3) + at; if (e === kind) { if (a > D[i]) D[i] = a; } else if (b < D[i]) D[i] = b; } };
   const ways = FT.ways || [];
+  for (const [w, , , , p] of ways) { const t = w === 'street' && streetTags(p); if (t && t.gravel) field(M, paint(GRAV, 0, 6)).line(p, t.hw + 0.25); }   // the unpaved lanes: the gravel runs out a little past the strip that streets.js lays
   for (const kind of [GRAV, PAV, RED, SETT, COB]) for (const [w, surf, wide, flags, p] of ways) {
     if (w !== 'path' || OF[surf] !== kind || /[btxw]/.test(flags)) continue; if (due()) await pause();
     if (/a/.test(flags)) field(M, paint(kind, 0, 6)).area(p.slice(0, -2)); else field(M, paint(kind, 0, 6)).line(p, (wide || (kind === COB ? 2.8 : kind === SETT ? 3 : 1.8)) / 2);
@@ -80,7 +84,7 @@ async function pavingMap() {
      across which the courses lie */
   const near = Array.from({ length: 5 }, () => new Float32Array(N * N).fill(1e3)), best = new Float32Array(N * N).fill(1e3), dir = new Uint8Array(N * N);
   for (const [w, surf, wide, flags, p] of ways) {
-    if ((w !== 'street' && w !== 'path') || /[bt]/.test(flags)) continue; const k0 = OF[surf], kind = k0 === undefined || k0 > MIX ? 4 : k0, hw = wide / 2 || (w === 'street' ? 3 : 1), F = near[kind]; if (due()) await pause();
+    if ((w !== 'street' && w !== 'path') || /[bt]/.test(flags)) continue; const k0 = OF[surf || w === 'street' && ownOf(p)], kind = k0 === undefined || k0 > MIX ? 4 : k0, hw = wide / 2 || (w === 'street' ? 3 : 1), F = near[kind]; if (due()) await pause();
     field(M, (k, s, ax, az, bx, bz) => { if (w === 'street' && -s < F[k]) F[k] = -s; if (bx !== undefined && -s < best[k]) { best[k] = -s; const dx = bx - ax, dz = bz - az; dir[k] = Math.abs(dx * 0.4909 - dz * 0.8712) < Math.abs(dx * 0.8712 + dz * 0.4909) ? 255 : 0; } }).line(p, hw + 2);
   }
   const L2 = N * N * 8; for (let k = 0; k < N * N; k++) { for (let e = 0; e < 4; e++) { let o = 9; for (let j = 0; j < 5; j++) if (j !== e) o = Math.min(o, near[j][k]); D[L2 + k * 4 + e] = q(Math.min(REACH, (o - near[e][k]) / 2)); } D[N * N * 4 + k * 4 + 3] = dir[k]; }

@@ -117,6 +117,30 @@ const TAGS = [
   [701653837, -610.2, 487.2, -689.1, 424.2, { oneway: true, lanes: 1, gore: 22, smRamp: 'slip' }],
   [701653832, -665.4, 463.9, -685.4, 435.5, { oneway: true, lanes: 1 }],
   [806911993, -685.4, 435.5, -680.6, 469, { oneway: true, lanes: 1 }],
+  /* The lanes inside the ramparts of the fortress that were never paved (OSM: surface=compacted, sand or unpaved, or none
+     where the orthophoto of the state land survey shows bare ground): gravel, no kerb, sidewalk or lamps. hw: half the
+     width of the bare strip on that orthophoto; src/fortress/paving.js lays the gravel along them */
+  [819616989, -2609.1, -326.3, -2484.3, -291.8, { rural: true, gravel: true, hw: 2.4 }],   // Imperatora iela south of the engineers' arsenal
+  [1165402153, -2569.8, -128.2, -2484.3, -291.8, { rural: true, gravel: true, hw: 3.2 }],
+  [107298761, -2484.3, -291.8, -2518.5, -441.5, { rural: true, gravel: true, hw: 1.6 }],   // Aleksandra iela east of it
+  [107298763, -2799.6, -184.7, -3066.3, -333.9, { rural: true, gravel: true, hw: 1.6 }],   // Nikolaja iela
+  [127860335, -3066.3, -570.8, -3098.9, -428.3, { rural: true, gravel: true, hw: 1.5 }],
+  [127860345, -3057.5, -626.8, -2936.7, -678.3, { rural: true, gravel: true, hw: 1.8 }],
+  [1165023415, -2936.7, -678.3, -2928.3, -674.4, { rural: true, gravel: true, hw: 1.8 }],
+  [765197568, -2735.4, -586.1, -2648.7, -609.9, { rural: true, gravel: true, hw: 1.7 }],
+  [765199814, -2947.1, -264.7, -2836.7, -162.9, { rural: true, gravel: true, hw: 1.4 }],
+  [794493497, -2691.4, -396.8, -2697.5, -455.3, { rural: true, gravel: true, hw: 1.8 }],
+  [794493498, -2716.7, -420.3, -2726.7, -406.1, { rural: true, gravel: true, hw: 1.8 }],
+  [1165402151, -3114.3, -482.6, -3090.9, -469.2, { rural: true, gravel: true, hw: 2.2 }],
+  [62321222, -2624.1, -202.9, -2629.6, -298.9, { rural: true, gravel: true, hw: 1.3 }],
+  [845487409, -2469.5, -355.5, -2488.7, -459.4, { rural: true, gravel: true, hw: 1.5 }],
+  [1165402156, -2463.7, -392.9, -2444.1, -395.9, { rural: true, gravel: true, hw: 1.5 }],
+  [1165402157, -2446.8, -355.1, -2481.3, -239.2, { rural: true, gravel: true, hw: 1.5 }],
+  [62323434, -2579.1, -458.2, -2532.7, -421.8, { rural: true, gravel: true, hw: 2 }],
+  [62323442, -2637.7, -422, -2559.3, -442.8, { rural: true, gravel: true, hw: 2 }],
+  [710675544, -2615.1, -318.3, -2516.1, -284.5, { rural: true, gravel: true, hw: 1.8 }],
+  [953837868, -2597, -399.6, -2635.1, -375.6, { rural: true, gravel: true, hw: 1.8 }],
+  [794299418, -2921.5, -255.2, -2889.5, -309.6, { rural: true, gravel: true, hw: 1.7 }],
   // Local paved junctions where the mapped centre lines alone leave an artificial island.
   // Kandavas × Viestura: the short link up to the ring is part of the junction.
   [0, -1246.8, 789.7, -1233.7, 779.1, {
