@@ -37,6 +37,14 @@ void pvStones(inout vec3 c, float m, vec2 p, vec2 dx, vec2 dy, vec3 tint, float 
   if (near > 0.0) { n = mix(textureGrad(uPavTex, vec3(q + o0, ${KINDS + 1}.0), gx, gy).xy, textureGrad(uPavTex, vec3(q + o1, ${KINDS + 1}.0), gx, gy).xy, w) * 2.0 - 1.0; n = vec2(n.x, -n.y) * near; }
   pvOver(c, m, pvLin(mix(a, b, w)) * tint, n);
 }
+// bare trodden ground: the fieldstones at a tenth of their size are its pebbles, twice and turned, and worn patches of some metres
+void pvGravel(inout vec3 c, float m, vec2 p, vec2 dx, vec2 dy, vec3 tint, float near) {
+  if (m < 0.004) return;
+  const mat2 T = mat2(1.84, 1.38, -1.38, 1.84); vec2 q = p * 3.7, gx = dx * 3.7, gy = dy * 3.7, r = T * p + 0.37, hx = T * dx, hy = T * dy, n = vec2(0.0);
+  float s = 0.5 * (textureGrad(uPavTex, vec3(q, 1.0), gx, gy).g + textureGrad(uPavTex, vec3(r, 1.0), hx, hy).g), w = textureGrad(uPavTex, vec3(p.yx * 0.19, 1.0), dx.yx * 0.19, dy.yx * 0.19).g;
+  if (near > 0.0) { n = (textureGrad(uPavTex, vec3(q, ${KINDS + 1}.0), gx, gy).xy - 0.5) * 0.9 * near; n.y = -n.y; }
+  pvOver(c, m, tint * (0.4 + 1.25 * s) * (0.72 + 0.58 * w), n);
+}
 /* mode 0: the ground, paved where the map says so, with a low kerb round it; 1: a carriageway; 2: a sidewalk, of grey pavers
    where the map says nothing else. d: how far the eye is */
 vec3 fortPaving(vec3 c, vec2 p, float d, float mode) {
@@ -61,14 +69,14 @@ vec3 fortPaving(vec3 c, vec2 p, float d, float mode) {
   pvLay(c, m.r, 0.0, ${f(1 / 2.5)}, R, p, dx, dy, PV_SETTS * age, near);
   pvLay(c, mr.x, 2.0, ${f(1 / 1.6)}, R, p, dx, dy, PV_RED * age, near);
   pvStones(c, m.g, p, dx, dy, PV_STONES * age, near, clamp(small * 0.7 + big * 0.5, 0.0, 1.0));
-  if (mr.y > 0.004) pvOver(c, mr.y, PV_GRAVEL * age * (0.8 + 0.4 * textureGrad(uPavTex, vec3(p * 0.9, 0.0), dx * 0.9, dy * 0.9).g), vec2(0.0));
+  pvGravel(c, mr.y, p, dx, dy, PV_GRAVEL * age, near);
   if (mode == 0.0 && px < 0.2) {   // the kerb laid flush round the paving
     float k = clamp((side + 0.02) * w + 0.5, 0.0, 1.0) * clamp((0.10 - side) * w + 0.5, 0.0, 1.0) * (1.0 - mr.y) * (1.0 - smoothstep(0.05, 0.2, px));
     pvOver(c, k, PV_KERB * age * (0.86 + 0.28 * fract(sin(dot(floor(R * p), vec2(12.9898, 78.233))) * 43758.5453)), vec2(0.0));
   }
   return c;
 }
-`.replace(/PV_(\w+)/g, (_, k) => 'vec3(' + ({ STREET: [0.62, 0.6, 0.56], WALK: [0.74, 0.68, 0.58], MIXED: [0.62, 0.62, 0.62], SETTS: [0.66, 0.66, 0.66], RED: [0.72, 0.4, 0.33], STONES: [0.60, 0.61, 0.62], GRAVEL: [0.2, 0.175, 0.14], KERB: [0.27, 0.26, 0.24] })[k].map(v => v.toFixed(3)).join(', ') + ')');
+`.replace(/PV_(\w+)/g, (_, k) => 'vec3(' + ({ STREET: [0.62, 0.6, 0.56], WALK: [0.74, 0.68, 0.58], MIXED: [0.62, 0.62, 0.62], SETTS: [0.66, 0.66, 0.66], RED: [0.72, 0.4, 0.33], STONES: [0.60, 0.61, 0.62], GRAVEL: [0.31, 0.255, 0.195], KERB: [0.27, 0.26, 0.24] })[k].map(v => v.toFixed(3)).join(', ') + ')');
 // how much of the ground at p is paved, for what grows on it (src/world/grass.js): the kerb takes a hand's breadth more
 const PAVED_GLSL = `
 uniform mediump sampler2DArray uPavMap; uniform vec4 uPavBox;

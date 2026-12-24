@@ -8,6 +8,8 @@
    When a new block with a passage is modelled, register its holes in passageHolesOf: the model, the body, the shots,
    the grenades and the bots then all open it, in the page and on the server. */
 
+import { rampHoles } from '../fortress/ramps.mjs';
+
 /* Miera iela 143 (drawn by src/buildings/miera.js): the frame of the house — u along the long side
    (0.684 · east − 0.7295 · south), v across it towards the south-east, origin (905, −247) — and the two bridges over
    the passages: [u0, u1, v0, v1], the centre and the width of the opening, whether cars drive through. */
@@ -69,7 +71,7 @@ function ocOf(outer) {
 function passageHolesOf(id, outer) {
   if (mieraOf(outer)) return mieraHoles();
   if (ocOf(outer)) return [ocWalkHole()];
-  return [];
+  return rampHoles(outer);   // the ramps of the artillery arsenal: their steps and terraces are those of src/fortress/ramps.mjs
 }
 
 // all the holes of a building: its inner rings in the data (closed courtyards) and its through-passages.

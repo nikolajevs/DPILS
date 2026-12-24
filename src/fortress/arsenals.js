@@ -11,6 +11,8 @@ import { wallSegment } from '../buildings/roofs.js';
 import { WALL_TAG } from '../world/climb-tags.mjs';
 import { terrainH } from '../world/terrain.js';
 import { floorOf, standing } from './stand.js';
+import { RAMPS } from './ramps.mjs';
+import { rampBody, rampSteps } from './ramps.js';
 import { addStaticCar } from '../world/cars.js';
 import { polyA } from '../core/geometry.js';
 import { hash, hb, pip, sh } from '../core/util.js';
@@ -92,7 +94,7 @@ function fortHipRoof(K, f, u0, u1, v0, v1, y, pitch, ov = 0.5) {
   polyA(K.cap, [P(u0, v0, y - 0.02), P(u1, v0, y - 0.02), P(u1, v1, y - 0.02), P(u0, v1, y - 0.02)], hb('#d6d2c8'), 0, -1, 0);   // soffit
   return rise;
 }
-// a ramp to the upper floor along the end of a wing: from (ulow) at the ground to (uhigh) at y1, between v0 and v1
+// a ramp to the upper floor along the end of a wing: from (ulow) at the ground to (uhigh) at y1, between v0 and v1; one walks up its steps to the terrace on the annex (ramps.mjs)
 function fortRamp(K, B, ulow, uhigh, v0, v1, y1) {
   const f = B.f, Y = B.col, WH = [244, 241, 233], P = (u, v, y) => fortP(f, u, v, y), s = Math.sign(uhigh - ulow), L = Math.abs(uhigh - ulow);
   const yAt = u => Math.max(0, Math.min(y1, (u - ulow) * s / L * y1));
@@ -102,17 +104,18 @@ function fortRamp(K, B, ulow, uhigh, v0, v1, y1) {
     for (const [v, nv] of [[v0, -1], [v1, 1]]) {
       const nn = [-f[3] * nv, 0, f[2] * nv];
       K.ren.q(P(ua, v, 0), P(ub, v, 0), P(ub, v, yb + 0.9), P(ua, v, ya + 0.9), nn, [ua / LMWS[1], 0, ub / LMWS[1], 0, ub / LMWS[1], (yb + 0.9) / LMWS[1], ua / LMWS[1], (ya + 0.9) / LMWS[1]], Y);
+      const vi = v - nv * 0.15;   // the parapet from within
+      K.ren.q(P(ua, vi, ya), P(ub, vi, yb), P(ub, vi, yb + 0.9), P(ua, vi, ya + 0.9), [-nn[0], 0, -nn[2]], [ua / LMWS[1], ya / LMWS[1], ub / LMWS[1], yb / LMWS[1], ub / LMWS[1], (yb + 0.9) / LMWS[1], ua / LMWS[1], (ya + 0.9) / LMWS[1]], Y);
       polyA(K.cap, [P(ua, v - 0.15, ya + 0.9), P(ub, v - 0.15, yb + 0.9), P(ub, v + 0.15, yb + 0.9), P(ua, v + 0.15, ya + 0.9)], hb('#efece4'), 0, 1, 0);   // white coping
     }
-    polyA(K.cap, [P(ua, v0 + 0.15, ya + 0.02), P(ub, v0 + 0.15, yb + 0.02), P(ub, v1 - 0.15, yb + 0.02), P(ua, v1 - 0.15, ya + 0.02)], hb('#8f8a82'), 0, 1, 0);   // paving
   }
+  const r = RAMPS.find(q => q.f === f && q.foot === ulow), base = floorOf(B); standing(base, () => rampSteps(K, r), false); rampBody(r, base);
   // the arched passage under the higher half, on the side away from the building: in the frame g that side is the
   // plane u' = |outV| and v' runs along u (reversed when the side faces +v)
   const ua = ulow + (uhigh - ulow) * 0.62, outV = Math.abs(v0) > Math.abs(v1) ? v0 : v1, out = Math.sign(outV), g = [f[0], f[1], -f[3] * out, f[2] * out];
   const cv = -out * ua, A = { vc: cv, w: 1.5, ys: 0.6, ya: 2.1, sh: 'round', yb: 0 }, up = Math.abs(outV);
   fortTile(K.det, g, up + 0.02, 1, cv - 1.5, cv + 1.5, 0, 2.1, FTT.ramparch);
   fortArchRing(K.ren, g, up + 0.08, up, 1, A, { vc: cv, w: 1.85, ys: 0.6, ya: 2.45, sh: 'round' }, LMWS[1], WH, 14);
-  for (const v of [v0, v1]) COL.add(...lmW(f, ulow, v), ...lmW(f, uhigh, v), 0.2, 0);
 }
 function fortArsenal(K, B) {
   const f = B.f, Y = B.col, WH = [244, 241, 233], P = (u, v, y) => fortP(f, u, v, y);
@@ -161,7 +164,6 @@ function fortArsenal(K, B) {
         for (const s of [-1, 1]) fortTBox(K.ren, g, -0.2, 0, hl.vc + s * hl.w, hl.vc + s * hl.w, hl.yb, hl.ys, LMWS[1], sh(Y, 0.85), s < 0 ? 's' : 'n'); }
       if (outer) { fortTBox(K.cap2b, g, 0, 1.0, L / 2 - 1.5, L / 2 + 1.5, 2.85, 2.95, 1, [70, 98, 84]); }   // a small green canopy over the door
       fortTBox(K.ren, g, 0, 0.3, -0.3, L + 0.3, 4.6, 5.0, LMWS[1], WH, 'enswb');
-      COL.add(...lmW(g, 0.15, 0), ...lmW(g, 0.15, L), 0.2, 0);
     }
     polyA(K.cap, [P(u0, v0, 5.0), P(u1, v0, 5.0), P(u1, v1, 5.0), P(u0, v1, 5.0)], hb('#8f8a82'), 0, 1, 0);
     for (const [a, b] of [[[u0, v0], [u1, v0]], [[u1, v0], [u1, v1]], [[u0, v1], [u1, v1]], [[u0, v0], [u0, v1]]]) {

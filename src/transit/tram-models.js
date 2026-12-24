@@ -184,9 +184,11 @@ function t623() {
 /* ---- RVZ-6 (Riga, 1960s–80s): white over sky blue with a white skirt, the rounded ends with three windscreens, the
    small route window over them, one headlamp in the middle over the chrome bumper, the row of windows with white posts
    and their small top lights, three double doors on the right; the grey diamond pantograph. Runs alone or in pairs. */
-function rvz6() {
+/* look: other paint for a tram on show (src/fortress/furnish.js) — top, low, side and roof its colours, down: the
+   pantograph folded */
+function rvz6(look = {}) {
   const G = new GB(false), H = new GB(false);
-  const WHT = hb('#eef0ee'), ROOF = hb('#d3d7d7'), BLUE = hb('#2f74c4'), GLASS = hb('#253139'), DOORF = hb('#4b5154'), CHROME = hb('#c9cdcf'),
+  const WHT = hb(look.top || '#eef0ee'), ROOF = hb(look.roof || '#d3d7d7'), BLUE = hb(look.low || '#2f74c4'), SIDE = look.side ? hb(look.side) : WHT, GLASS = hb('#253139'), DOORF = hb(look.side || '#4b5154'), CHROME = hb('#c9cdcf'),
     DARK = hb('#262829'), PANC = hb('#8b9194'), BLACK = hb('#151515'), LENS = hb('#e9e6d8'), TAILC = hb('#b51a1a');
   const WARM = hb('#d9b27c'), WHITE = hb('#fffaf0'), REDL = hb('#ff2a18');
   const L = TRAM_LEN.rvz / 2, W = 1.3;
@@ -200,7 +202,7 @@ function rvz6() {
       if (b >= 6) return ROOF;
       if (b === 0) return WHT;
       if (b === 1) return BLUE;
-      if (zone === 'side') return WHT;
+      if (zone === 'side') return b === 2 ? SIDE : WHT;
       if (b === 2) return BLUE;
       if (b === 3) return (zone === 'fc' || zone === 'rc') && ci === 0 ? WHT : GLASS;
       return WHT;
@@ -226,7 +228,7 @@ function rvz6() {
     const m = (a + b) / 2;
     side(G, S, -1, a - 0.04, b + 0.04, 0.5, 2.4, DOORF);
     for (const [p, q] of [[a, m - 0.015], [m + 0.015, b]]) {
-      side(G, S, -1, p, q, 0.52, 2.37, WHT, 0.016);
+      side(G, S, -1, p, q, 0.52, 2.37, SIDE, 0.016);
       side(G, S, -1, p + 0.05, q - 0.05, 0.6, 1.14, BLUE, 0.022); side(G, S, -1, p + 0.05, q - 0.05, 1.24, 2.28, GLASS, 0.022);
       side(H, S, -1, p + 0.08, q - 0.08, 1.27, 2.25, WARM, 0.03); }
   }
@@ -241,7 +243,7 @@ function rvz6() {
     face(G, S, -1, sx * 0.42 - 0.07, sx * 0.42 + 0.07, 0.72, 0.86, TAILC); face(H, S, -1, sx * 0.42 - 0.07, sx * 0.42 + 0.07, 0.72, 0.86, REDL, 0.025); }
   box(G, 0, L - 0.95, 1, 0, 0.16, 0.1, 2.98, 3.16, WHT);   // the roof lamp over the cab
   // the diamond pantograph up to the contact wire
-  const pz = 1.3, yb = 3.22, ym = 4.45, yt = 5.72;
+  const pz = 1.3, yb = 3.22, ym = look.down ? 3.3 : 4.45, yt = look.down ? 3.42 : 5.72;
   box(G, 0, pz, 0, 1, 0.55, 0.5, 3.0, 3.15, DARK);
   for (const sx of [-0.35, 0.35]) {
     const B = [sx, yb, pz], F = [sx, ym, pz + 0.85], Bk = [sx, ym, pz - 0.85], T = [sx, yt, pz];
@@ -249,11 +251,11 @@ function rvz6() {
     bar(G, [sx, 3.15, pz - 0.3], B, 0.06, PANC); bar(G, [sx, 3.15, pz + 0.3], B, 0.06, PANC);
   }
   for (const [y, z] of [[ym, pz + 0.85], [ym, pz - 0.85], [yt, pz]]) bar(G, [-0.35, y, z], [0.35, y, z], 0.04, PANC);
-  bar(G, [-0.7, 5.78, pz], [0.7, 5.78, pz], 0.06, BLACK); bar(G, [-0.7, 5.78, pz], [-0.88, 5.67, pz], 0.04, BLACK); bar(G, [0.7, 5.78, pz], [0.88, 5.67, pz], 0.04, BLACK);
+  for (const [x0, y0, x1, y1, w] of [[-0.7, 0, 0.7, 0, 0.06], [-0.7, 0, -0.88, -0.11, 0.04], [0.7, 0, 0.88, -0.11, 0.04]]) bar(G, [x0, yt + 0.06 + y0, pz], [x1, yt + 0.06 + y1, pz], w, BLACK);
   return [G, H];
 }
 
 // the two tram models as [body, glow] builders: 't623' or 'rvz'
-function tramModel(type) { return type === 'rvz' ? rvz6() : t623(); }
+function tramModel(type, look) { return type === 'rvz' ? rvz6(look) : t623(); }
 
 export { TRAM_LEN, tramModel };

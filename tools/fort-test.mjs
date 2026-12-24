@@ -6,6 +6,9 @@ import { loadWorld } from '../server/world.mjs';
 import { createGame } from '../server/game.mjs';
 import { SIEGE } from '../server/combat.mjs';
 import { FS, inFort } from '../src/fortress/works.mjs';
+import { RAMPS, yardWays } from '../src/fortress/ramps.mjs';
+import { FIRE, TRAM, TRUCK } from '../src/fortress/yard-plan.mjs';
+import { lmW } from '../src/landmarks/frame.mjs';
 
 const world = loadWorld();
 // walkLift of the page (src/world/terrain.js), read in the browser: the town, the passage and the bridge of the Nicholas gate, the glacis; the moats; the ramparts, the bastions
@@ -32,6 +35,15 @@ for (const g of FS.gates) {
   assert.ok(!look(end(-g.a - 6, 5), end(g.a2 + 6, 5)), `a look through the rampart over the gate ${g.kind}`);
 }
 
+// the ramps of the arsenals: no house over their steps and terraces but a floor of that height, so that a body there does
+// not fly for the server; no place for a bot. The gates of the museum's yard let one through, its tram holds none
+for (const r of RAMPS) {
+  const [a, b, c, d] = r.deck[0], over = (u, v, up, what) => { const [x, z] = lmW(r.f, u, v); assert.ok(!world.buildingAt(x, z) && !world.walkable(x, z), `${what} at ${x.toFixed(1)}, ${z.toFixed(1)}`); assert.ok(Math.abs(world.roofOver(x, z) - world.ground(x, z) - up) < 0.6, `${what}: ${world.roofOver(x, z)}`); };
+  over((r.foot + r.head) / 2, (r.v0 + r.v1) / 2, 2.8, 'the steps of a ramp'); over((a + b) / 2, (c + d) / 2, 5.3, 'the terrace of a ramp');
+}
+for (const w of yardWays()) for (const d of [-2, 0, 2]) assert.ok(world.walkable(w.x + w.nx * d, w.z + w.nz * d), `a gate of the museum's yard at ${w.x.toFixed(1)}, ${w.z.toFixed(1)} is shut`);
+for (const { f } of [TRAM, TRUCK, FIRE]) assert.ok(!world.walkable(f[0], f[1]), `a place for a bot inside an exhibit at ${f[0]}, ${f[1]}`);
+
 // the siege: every fighter starts with the feet on the ground, at a place with a way to the altar
 let clock = 1e6;
 const game = createGame({ world, now: () => clock, name: 'fort', itemCount: 4 }), reach = game.siegeReady(), conn = { send() {}, close() {} };
@@ -51,5 +63,5 @@ for (const p of game.players.values()) {
   assert.ok(reach(p.x, p.z), `no way to the altar from ${p.x.toFixed(1)}, ${p.z.toFixed(1)}`);
 }
 assert.ok(side.a > 10 && side.d > 10, `the sides: ${side.a} and ${side.d}`);
-console.log(`fort-test: ${PAGE.length} heights of the page, ${FS.gates.length} gates, a way to the altar from ${led} of ${open} places, ${side.a + side.d} fighters on the ground OK`);
+console.log(`fort-test: ${PAGE.length} heights of the page, ${FS.gates.length} gates, ${RAMPS.length} ramps, a way to the altar from ${led} of ${open} places, ${side.a + side.d} fighters on the ground OK`);
 process.exit(0);

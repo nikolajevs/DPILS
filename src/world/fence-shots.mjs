@@ -29,6 +29,7 @@ import { COVERED, MASONRY, onWorks, wallCover, worksGate } from '../landmarks/wo
 import { FORT_CIRCLE } from '../fortress/fort-circle.mjs';
 import { SegGrid } from '../core/seg-grid.mjs';
 import { OC_RAIL, OC_RAIL_H, PARK_WALL, parkWallSkip, parkWalls } from './landmark-fences.mjs';
+import { fortYardWalls } from '../fortress/yard-plan.mjs';
 
 /* What the infill of a kind does: stops, or is punched at a cost of the budget (m); opaque: it hides what is behind.
    mat: what a hit throws up on the page (impacts.js): concrete dust, brick dust, sparks, splinters. The kinds not
@@ -36,13 +37,13 @@ import { OC_RAIL, OC_RAIL_H, PARK_WALL, parkWallSkip, parkWalls } from './landma
 const INFILL = {
   panel: { stop: true, mat: 'conc' }, slab: { stop: true, mat: 'conc' }, euro: { stop: true, mat: 'conc' }, concrete: { stop: true, mat: 'conc' },
   plaster: { stop: true, mat: 'conc' }, block: { stop: true, mat: 'conc' }, stone: { stop: true, mat: 'conc' }, brick: { stop: true, mat: 'brick' },
-  sheet: { cost: 0.03, opaque: true, mat: 'metal' }, boards: { cost: 0.06, opaque: true, mat: 'wood' }, slats: { cost: 0.04, opaque: false, mat: 'wood' }
+  steel: { stop: true, mat: 'metal' }, sheet: { cost: 0.03, opaque: true, mat: 'metal' }, boards: { cost: 0.06, opaque: true, mat: 'wood' }, slats: { cost: 0.04, opaque: false, mat: 'wood' }
 };
 const masonryMat = m => m === 'brick' ? 'brick' : 'conc';   // a pier or a plinth of brick, blocks, stone, render or concrete
 /* How a fence of a kind takes a grenade: m the sound of the touch on the page (src/game/sfx.js nadeBounce), g how it
    gives (server/physics.mjs FENCE_TOUCH): 0 solid, 1 a wire mesh, 2 the leaves of a hedge. */
 const NADE_MAT = { panel: 'conc', slab: 'conc', euro: 'conc', concrete: 'conc', plaster: 'conc', block: 'conc', stone: 'conc', brick: 'brick',
-  sheet: 'metal', bars: 'metal', weld: 'metal', rail: 'metal', boards: 'wood', pickets: 'wood', slats: 'wood', mesh: 'mesh', chain: 'mesh', hedge: 'hedge' };
+  steel: 'metal', sheet: 'metal', bars: 'metal', weld: 'metal', rail: 'metal', boards: 'wood', pickets: 'wood', slats: 'wood', mesh: 'mesh', chain: 'mesh', hedge: 'hedge' };
 const nadeOf = kind => { const m = NADE_MAT[kind] || 'metal'; return { g: m === 'mesh' ? 1 : m === 'hedge' ? 2 : 0, m }; };
 const THIN = 0.02;   // m: the half thickness a grenade meets in an infill drawn as a plane (the sheet, the mesh, the boards)
 
@@ -155,6 +156,8 @@ function fenceIndex(data, ground) {
   for (const [ax, az, bx, bz] of parkWalls(PARKS)) line(ax, az, bx, bz, INFILL.stone, 0, PARK_WALL.h, null, PARK_WALL.half, 'stone');
   // the railing of steel frames before the Olympic centre (olympic-center.js): bullets and looks pass it, a grenade does not
   line(...OC_RAIL, null, 0, OC_RAIL_H, null, 0, 'rail');
+  // the tram, the crane truck, the horse and the like in the yards of the fortress (src/fortress/yard-plan.mjs)
+  for (const [ax, az, bx, bz, h, half, kind] of fortYardWalls()) line(ax, az, bx, bz, INFILL[kind], 0, h, null, half, kind);
   // the grey walls of OSM: 2 m
   for (const pts of greyWalls(CL, Y, dec, PARKS)) for (let i = 0; i + 3 < pts.length; i += 2) line(pts[i], pts[i + 1], pts[i + 2], pts[i + 3], INFILL.stone, 0, 2, null, 0.2, 'stone');
   // the hedges (grenades only: a bullet and a look pass the leaves): the middle line, its half width, its height as

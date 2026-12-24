@@ -23,6 +23,8 @@ import { SegGrid } from '../src/core/seg-grid.mjs';
 import { FS, fortPond, fortPrep, fortStops, fortY, gateWays, gatesOf, inFort, inGateHouse, noHouse } from '../src/fortress/works.mjs';
 import { GUARD_RAILS, RAIL_RADIUS, guardRailPosts } from '../src/world/guard-rails.mjs';
 import { OC_RAIL, PARK_WALL, parkWalls } from '../src/world/landmark-fences.mjs';
+import { fortYardWalls } from '../src/fortress/yard-plan.mjs';
+import { rampFeet, rampUp, yardWays } from '../src/fortress/ramps.mjs';
 import { detailAt, detailTiles, terrainDetail, terrainHeights } from '../src/world/terrain-code.mjs';
 import { waterAtRaster, waterRaster } from '../src/world/water-mask.mjs';
 import { bedDepth, shoreDist, shoreGrid } from '../src/world/water-depth.mjs';
@@ -151,7 +153,7 @@ export function loadWorld() {
   }
   // the walls of the fortress and its gates, for the bots (walkable, wallCross); the passages of the gates among the openings
   const fortStops = new SegGrid(20); for (const w of works.stops) fortStops.add(w[0], w[1], w[2], w[3], w[4], 0);
-  navDoors.push(...works.ways, ...GARDEN_WAYS);
+  navDoors.push(...works.ways, ...GARDEN_WAYS, ...yardWays());
   const wallBy = (x, z, r) => { let hit = false; if (inFort(x, z, r)) fortStops.near(x, z, r, () => { hit = true; }); return hit; };   // a wall of the fortress within r: a cell of a route is no way through it
   const segX = (ax, az, bx, bz, cx, cz, dx, dz) => { const d1x = bx - ax, d1z = bz - az, d2x = dx - cx, d2z = dz - cz, den = d1x * d2z - d1z * d2x; if (Math.abs(den) < 1e-12) return false; const t = ((cx - ax) * d2z - (cz - az) * d2x) / den, u = ((cx - ax) * d1z - (cz - az) * d1x) / den; return t >= 0 && t <= 1 && u >= 0 && u <= 1; };
   function wallCross(x0, z0, x1, z1) {
@@ -175,6 +177,7 @@ export function loadWorld() {
   // (drones.mjs) keep above it and tell a body in a room from one in the street by it
   function roofOver(x, z) {
     if (works.over(x, z)) { const y = works.top(x, z); if (y > ground(x, z) + 1) return y; }   // the passage of a gate, under the rampart
+    if (inFort(x, z)) { const up = rampUp(x, z); if (up != null) return ground(x, z) + up + 0.3; }   // the steps and the terraces of the arsenals
     const l = grid.get(cell(x, z)); if (!l) return null; let top = null;
     for (const b of l) {
       const bb = b.bb; if (x < bb[0] || x > bb[2] || z < bb[1] || z > bb[3] || b.base > 0 || !pip(x, z, b.ring) || (b.holes && b.holes.some(h => pip(x, z, h)))) continue;
@@ -254,6 +257,9 @@ export function loadWorld() {
   // walks round them, as a player is stopped by them (src/landmarks/parks.js, olympic-center.js)
   for (const [ax, az, bx, bz] of parkWalls(PK)) yard.add(ax, az, bx, bz, PARK_WALL.half, 0);
   fences.add(...OC_RAIL, 0, 0);
+  // what stands in the yards of the fortress: the tram, the crane truck, the horse (src/fortress/yard-plan.mjs)
+  for (const [ax, az, bx, bz, , half] of fortYardWalls()) yard.add(ax, az, bx, bz, half, 0);
+  for (const [ax, az, bx, bz] of rampFeet()) yard.add(ax, az, bx, bz, 0.2, 0);   // a bot does not climb the ramps of the arsenals
   // Keep bots and spawns clear of the beams along Daugavas, including the space between posts.
   for (const rail of GUARD_RAILS) {
     const posts = guardRailPosts(rail);
@@ -276,7 +282,7 @@ export function loadWorld() {
   function walkable(x, z) {
     // The dry moats of the fortress lie under the -2 m that tell water elsewhere: there the map of the water says what is
     // water, and the river beside them is 5.6 m under the zero
-    if (inFort(x, z, 260)) { if (buildingAt(x, z) || waterAt(x, z) || ground(x, z) <= -5) return false; }
+    if (inFort(x, z, 260)) { if (buildingAt(x, z) || waterAt(x, z) || ground(x, z) <= -5 || rampUp(x, z) != null) return false; }
     else if (!phys.walkable(x, z)) return false;
     let free = true;
     fences.near(x, z, 0.55, () => { free = false; });

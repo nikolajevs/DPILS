@@ -219,6 +219,10 @@ const tileOf = (x, z) => {
 function shrub(x, z, w, h, { kind = 'free', green, y = 0 } = {}) {
   E.push([kind, h, [x, z, x + 0.1, z], w, green, y]); tileOf(x, z).recs.push(E.length - 1);
 }
+/* a low hedge of its own along pts (flat x, z), w metres wide and h high, drawn as those of OSM; the body steps through it */
+function hedge(pts, w, h, { kind = 'clip', green, y = 0 } = {}) {
+  E.push([kind, h, pts, w, green, y]); tileOf(pts[0], pts[1]).recs.push(E.length - 1);
+}
 function hedgesLod(x, z, h, r) { if (buildTile) lazyLod(LIST, x, z, h, r, buildTile); }
 
 // the normals of a section scaled to half across and h up: [across, up] of each vertex, and the length along it
@@ -391,4 +395,4 @@ async function lmHedges() {
   };
 }
 
-export { HEDGE_TAG, hedgesLod, lmHedges, shrub };
+export { hedge, HEDGE_TAG, hedgesLod, lmHedges, shrub };

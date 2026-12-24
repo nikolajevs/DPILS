@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { STATE } from '../core/state.js';
 import { due, pause, rest } from '../core/pause.js';
-import { FORT_PAL, fortDrops, fortIn } from '../fortress/index.js';
+import { FORT_PAL, fortDrops, fortIn, fortVoid } from '../fortress/index.js';
 import { townOf } from '../fortress/town-houses.mjs';
 import { townHouse, townRoof } from '../fortress/town.js';
 import { fuelDrops } from '../landmarks/fuel.js';
@@ -123,7 +123,8 @@ function building(id, late = null) {
     const rings = []; for (let k = 7; k < rec.length; k++) { let r = dec(rec[k]); if (r.length < 6) continue; const A = area2(r); if ((k === 7) !== (A > 0)) r = reversed(r); rings.push(r); }
     if (!rings.length) return;
     const outer = rings[0], bb = bbox(outer), cx = (bb[0] + bb[2]) / 2, cz = (bb[1] + bb[3]) / 2;
-    if (!late && (lmDrops(outer, bb) || fortDrops(outer, bb) || spwDrops(outer, bb) || fuelDrops(outer, bb, style) || ovDrops(outer, bb) || rbDrops(outer, bb))) { lmWarn(id, hallOf(id)); if (style === 12 && !CANOPY_SKIP.has(id)) console.warn(`canopy ${id} is drawn by a landmark: add it to CANOPY_SKIP in warehouses.mjs`); return; }   // drawn by buildLandmarks or buildFortress
+    const fort = !late && fortDrops(outer, bb);   // drawn by buildFortress
+    if (!late && (lmDrops(outer, bb) || fort && fortVoid(bb) || spwDrops(outer, bb) || fuelDrops(outer, bb, style) || ovDrops(outer, bb) || rbDrops(outer, bb))) { lmWarn(id, hallOf(id)); if (style === 12 && !CANOPY_SKIP.has(id)) console.warn(`canopy ${id} is drawn by a landmark: add it to CANOPY_SKIP in warehouses.mjs`); return; }   // drawn by buildLandmarks or buildFortress
     // on a slope a house stands level at the height of its upper side (no more than 2.5 m over its lowest point, the
     // rest goes into the ground), and the foot of its walls reaches down to the ground on the lower side: a plinth
     const hall = hallOf(id), sq = hall && hall.ser ? hall.outer : null;
@@ -145,6 +146,7 @@ function building(id, late = null) {
       BLD.push({ ring: sq || outer, bb: sq ? bbox(sq) : bb, kind: style, top: h, base: 0, holes: footprintHoles(id, rings), shut: !(flags & 4) && mh === 0 }); bid = BLD.length - 1;   // shut: walls from the ground up, drawn at any distance (src/render/occlusion.js)
       if (style === 12) Object.assign(BLD[bid], canopyPlate(h, gb));   // a canopy on posts, open at the ground
       { const bq = BLD[bid].bb; for (let i = Math.floor(bq[0] / 60); i <= Math.floor(bq[2] / 60); i++) for (let j = Math.floor(bq[1] / 60); j <= Math.floor(bq[3] / 60); j++) { const k = (i + 2000) * 4096 + j + 2000; let l = BGRID.get(k); if (!l) BGRID.set(k, l = []); l.push(bid); } }
+      if (fort) { BLD[bid].shut = false; lmHall(); return; }   // an arsenal, a magazine: solid for the bullets and on the map, its walls for the body are those of the model
       ph = passageHolesOf(id, outer); c0 = COL.s.length / 6;   // through-passages (проезды): the openings their model cuts in the footprint
       // a hollow warehouse: its walls round a room, open at the gates (warehouses.mjs); a home, at its doors (houses.mjs)
       if (hall) hallCollision(hall);
