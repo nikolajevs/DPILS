@@ -708,7 +708,7 @@ async function buildLines() {
         const len = runLen(cur), last = cur.length - 2;
         // Two separate track axes can leave a short isolated stone between the tracks.
         const min = raised ? 0.4 : J.dash ? 3.5 : 1.5;
-        if (len > min && !(raised && len < 4 && atTrack(cur[0], cur[1]) && atTrack(cur[last], cur[last + 1]))) runs.push(cur);
+        if (len > min && !(raised && len < 7 && atTrack(cur[0], cur[1]) && atTrack(cur[last], cur[last + 1]))) runs.push(cur);
       }
       cur = null;
     };
@@ -781,7 +781,7 @@ async function buildLines() {
   // one edge of a slab ({x, z, y, si, s}), cut outside cutsOf: its runs, each point with the segment of p it lies on (i) and s
   function clipEdge(li, p, q) {
     const n = q.length, runs = [], iv = []; let cur = null;
-    const end = () => { if (cur && cur.length >= 2) { let len = 0; for (let k = 0; k < cur.length - 1; k++) len += Math.hypot(cur[k + 1].x - cur[k].x, cur[k + 1].z - cur[k].z); const e = cur[cur.length - 1]; if (len > 0.2 && !(len < 4 && byTrack(li, cur[0].x, cur[0].z) && byTrack(li, e.x, e.z))) runs.push(cur); } cur = null; };   // no island of slab between two tracks
+    const end = () => { if (cur && cur.length >= 2) { let len = 0; for (let k = 0; k < cur.length - 1; k++) len += Math.hypot(cur[k + 1].x - cur[k].x, cur[k + 1].z - cur[k].z); const e = cur[cur.length - 1]; if (len > 0.2 && !(len < 7 && byTrack(li, cur[0].x, cur[0].z) && byTrack(li, e.x, e.z))) runs.push(cur); } cur = null; };   // no island of slab between two tracks
     for (let i = 0; i < n - 1; i++) {
       const a = q[i], b = q[i + 1], ax = a.x, az = a.z, dx = b.x - ax, dz = b.z - az; if (dx * dx + dz * dz < 1e-8) continue;
       const si = a.si; iv.length = 0; cutsOf(li, p, si, ax, az, dx, dz, iv);
