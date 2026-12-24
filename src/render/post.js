@@ -25,6 +25,7 @@ import { sunReach, updateMaps } from './sun-cascades.js';
 import { askEarly, combos, compileShadows, compileSome, endEarly, whenReady } from './programs.js';
 import { EDGE_FRAG, FILM_GLSL, GLOW_DOWN_FRAG, GLOW_IN_FRAG, GLOW_UP_FRAG, GRADE_GLSL, VEIL, filmOf } from './film.js';
 import { WATER_SKY, waterSkyU, waterSsr } from '../world/water.js';
+import { WAVE_TEX, wavesFrame } from '../world/waves.js';
 import { GRASS, grassFrame } from '../world/grass.js';
 import { TILE, reduceMotion } from '../core/env.js';
 
@@ -167,8 +168,8 @@ void main() {
   gl_FragColor = vec4(a / w, c.g, k5 / w5, g / w);
 }`;
 /* Screen-space reflections for the water. No extra geometry pass: the mask is rebuilt from the depth buffer alone —
-   a flat normal near the terrain where the shore field says water stands. The ripples are the very normal map of the
-   water (src/world/water.js), so the mirror agrees with what the surface already shows. The ray marches the depth of
+   a flat normal near the terrain where the shore field says water stands. The ripples, the Fresnel and the roughness
+   are the water's own (WATER_SKY in src/world/water.js), so the mirror agrees with what the surface already shows. The ray marches the depth of
    the scene (28 growing steps, 5 of bisection); where it finds geometry, the static city cube gives way to the true
    buildings (the delta keeps the probe as the fallback where the ray leaves the screen). The ground does not mirror:
    the damp-asphalt puddles shimmered at eye level and hid the far players. Half the resolution, faded at the screen
@@ -180,7 +181,7 @@ void main() {
 const SSR_FRAG = `${DEPTH_GLSL}
 #include <common>
 uniform mat4 uView; uniform vec3 uCamPos;   // the city camera's view matrix and position (not fsCam's)
-uniform sampler2D tScene; uniform sampler2D uShore; uniform sampler2D uNormal;
+uniform sampler2D tScene; uniform sampler2D uShore;
 uniform vec4 uShoreA; uniform vec2 uPx; uniform vec2 uSsrPx; uniform float uTime;
 uniform samplerCube uProbeA; uniform samplerCube uProbeB; uniform float uProbeMix; uniform float uProbeOn;
 varying vec2 vUv;
@@ -199,7 +200,7 @@ vec3 viewN(vec3 P) {
    few of 0.4 m, and the ray gave up 26 m out — nothing of the far bank could ever be found. The jitter shifts them by
    up to one step, and a hit may lie behind the depth by as much as the ray moved in depth over its last step (a
    coarse step jumps over the surface it crosses). */
-vec3 march(vec3 P, vec3 R, float ry, float maxD, float blur, out float conf) {
+vec3 march(vec3 P, vec3 R, float ry, float maxD, float rough, out float conf) {
   conf = 0.0;
   const float G = 1.27;
   float t = 0.5 * pow(G, ign(gl_FragCoord.xy)), prev = 0.0, pz = P.z, h0 = 0.2 + P.z * 0.002;
@@ -227,10 +228,11 @@ vec3 march(vec3 P, vec3 R, float ry, float maxD, float blur, out float conf) {
   vec3 Q = P + R * t; uv = Q.xy / (Q.z * uProj.zw) * 0.5 + 0.5;
   float edge = smoothstep(0.0, 0.10, uv.x) * smoothstep(1.0, 0.90, uv.x) * smoothstep(0.0, 0.10, uv.y) * smoothstep(1.0, 0.90, uv.y);
   conf = edge * (1.0 - smoothstep(maxD * 0.55, maxD, t));
-  vec2 e = uSsrPx * blur * (1.0 + t * 0.012);   // a cross tap for the ripple's roughness, wider far off
-  return textureLod(tScene, uv, 0.0).rgb * 0.4
-    + (textureLod(tScene, uv + vec2(e.x, 0.0), 0.0).rgb + textureLod(tScene, uv - vec2(e.x, 0.0), 0.0).rgb
-    + textureLod(tScene, uv + vec2(0.0, e.y), 0.0).rgb + textureLod(tScene, uv - vec2(0.0, e.y), 0.0).rgb) * 0.15;
+  // the ripples too small to be drawn smear the mirror up and down, the farther the thing stands behind the water the
+  // more: a pillar runs down the river in one long streak
+  float sm = min(16.0, 1.0 + rough * t / (t + P.z) / uProj.w * 0.9 / uSsrPx.y), sum = 0.0; vec3 c = vec3(0.0);
+  for (int i = -3; i <= 3; i++) { float k = exp(-0.22 * float(i * i)); c += textureLod(tScene, uv + vec2(0.0, float(i) * 0.65 * sm * uSsrPx.y), 0.0).rgb * k; sum += k; }
+  return c / sum;
 }
 void main() {
   gl_FragColor = vec4(0.0, 0.0, 0.0, ${NOZ});   // no mirror here (NOZ)
@@ -245,23 +247,17 @@ void main() {
   vec3 Vw = normalize(uCamPos - w);
   vec3 col = vec3(0.0); float conf = 0.0;
   if (shore > 0.005 && w.y - th < 1.2) {   // water (the depth there is its surface: waterDepth in src/world/water.js); dry ground mirrors nothing
-    vec3 n1 = texture2D(uNormal, w.xz / 34.0 + uTime * vec2(0.010, 0.006)).xyz * 2.0 - 1.0;
-    vec3 n2 = texture2D(uNormal, w.xz / 13.0 + uTime * vec2(-0.012, 0.018)).xyz * 2.0 - 1.0;
-    vec3 wn = normalize(vec3(n1.x + n2.x, n1.z * n2.z, n1.y + n2.y));   // the map's z up, as in the water shader
-    wn = normalize(mix(wn, vec3(0.0, 1.0, 0.0), smoothstep(150.0, 1500.0, length(P)) * 0.75));
-    vec3 Rw = reflect(-Vw, wn);
-    if (Rw.y < 0.03) return;   // a steep ripple would mirror the bed, not the city
-    float F = 0.05 + 0.95 * pow(1.0 - max(dot(wn, Vw), 0.0), 4.0);
-    if (F < 0.06) return;   // seen from high above (a flight), the water mirrors next to nothing: no march
-    vec3 nv = mat3(uView) * wn;
-    vec3 hit = march(P, reflect(normalize(P), normalize(vec3(nv.x, nv.y, -nv.z))), Rw.y, 420.0, 0.8, conf);
-    vec3 Rp = normalize(vec3(Rw.x, max(Rw.y, 0.02), Rw.z));
+    vec3 wn; float F, rough, sm = shore * 64.0;
+    surface(w.xz, Vw, sm, 0.0, wn, F, rough);
+    if (F < 0.03) return;   // seen from high above (a flight), the water mirrors next to nothing: no march
+    vec3 Rw = reflect(-Vw, wn); Rw.y = abs(Rw.y);
+    vec3 rv = mat3(uView) * Rw;
+    vec3 hit = march(P, normalize(vec3(rv.xy, -rv.z)), max(Rw.y, 0.02), 420.0, rough, conf);
     // what the water mirrors there now (src/world/water.js): the city cubes, or the sky beyond their reach
-    vec3 pc = conf > 0.0 ? mix(waterSky(Rw), mix(textureCube(uProbeA, Rp).rgb, textureCube(uProbeB, Rp).rgb, uProbeMix), uProbeOn) : vec3(0.0);
-    // as much as the water shows over the bed (its alpha in src/world/water.js, without the foam): it fades in over
-    // the first metres from the bank, and so does its mirror
-    float sm = shore * 64.0, a = clamp(0.55 + 0.4 * smoothstep(3.0, 16.0, sm) + F * 0.3, 0.0, 1.0) * smoothstep(0.0, 3.5, sm) * smoothstep(0.06, 0.12, F);
-    col = a * F * conf * (hit - pc);   // the cube (the sky) keeps the mirror where the ray found nothing
+    vec3 Rp = normalize(vec3(Rw.x, max(Rw.y, 0.02), Rw.z)), pc = vec3(0.0); float lod = min(3.0, log2(1.0 + 160.0 * rough));
+    if (conf > 0.0) pc = mix(waterSky(Rw, rough), mix(textureLod(uProbeA, Rp, lod).rgb, textureLod(uProbeB, Rp, lod).rgb, uProbeMix), uProbeOn);
+    // the mirror fades in over the first metres from the bank, as the water does
+    col = F * conf * smoothstep(0.0, 3.5, sm) * smoothstep(0.03, 0.06, F) * (hit - pc);   // the cube (the sky) keeps the mirror where the ray found nothing
   }
   gl_FragColor = vec4(col, P.z);
 }`;
@@ -400,7 +396,7 @@ if (POST) {
   const t = () => ({ value: null }), v2 = () => ({ value: new THREE.Vector2() });
   matAO = fsMat(AO_FRAG, { tDepth: t(), uProj: { value: PROJ }, uPx: v2(), uAoRes: { value: 1 }, uLightView: { value: LIGHT_VIEW }, uSunContact: { value: 0 }, tScene: t(), uGrass: { value: 0 } });
   matAoBlur = fsMat(AO_BLUR_FRAG, { tSrc: t(), uDir: v2() });
-  matSSR = fsMat(SSR_FRAG, Object.assign({ tDepth: t(), tScene: t(), uProj: { value: PROJ }, uPx: v2(), uSsrPx: v2(), uShore: t(), uShoreA: { value: new THREE.Vector4() }, uNormal: t(), uTime: U.time, uView: { value: camera.matrixWorldInverse }, uCamPos: { value: new THREE.Vector3() } }, PU, waterSkyU()));
+  matSSR = fsMat(SSR_FRAG, Object.assign({ tDepth: t(), tScene: t(), uProj: { value: PROJ }, uPx: v2(), uSsrPx: v2(), uShore: t(), uShoreA: { value: new THREE.Vector4() }, uWaves: WAVE_TEX, uTime: U.time, uView: { value: camera.matrixWorldInverse }, uCamPos: { value: new THREE.Vector3() } }, PU, waterSkyU()));
   matGlowIn = fsMat(GLOW_IN_FRAG, { tSrc: t(), uPx: v2(), uThresh: { value: 2 }, uExposure: { value: 1 } });
   matGlowDown = fsMat(GLOW_DOWN_FRAG, { tSrc: t(), uPx: v2() });
   matGlowUp = fsMat(GLOW_UP_FRAG, { tSrc: t(), uPx: v2(), uMix: { value: 0.62 } }); matGlowUp.transparent = true;
@@ -448,6 +444,7 @@ function renderCity() {
 function renderFrame() {
   renderer.info.reset();
   updateProbes(camera.position.x, camera.position.z);   // the two nearest city cubes for the water and the glass
+  wavesFrame(!GFX.ssr);   // the ripples of the water for this moment (src/world/waves.js)
   if (!POST) { mirrorPass(0); renderCity(); return; }
   const q = GFX, T = TOD;   // the light of this moment: a fixed time or the running day (lighting.js)
   renderer.getDrawingBufferSize(PXV); ppTargets(PXV.x, PXV.y, q.msaa, q.edge);
@@ -467,12 +464,12 @@ function renderFrame() {
   }
   let ssrOn = false;
   if (q.ssr) {
-    const wu = waterSsr();   // the shore field and the ripple map appear while the city is built; till then, no mirror
-    if (wu.shoreTex && wu.normal && wu.normal.value) {
+    const wu = waterSsr();   // the shore field appears while the city is built; till then, no mirror
+    if (wu.shoreTex) {
       const u = matSSR.uniforms;
       u.tDepth.value = PP.rt.depthTexture; u.tScene.value = PP.rt.texture;
       u.uPx.value.set(1 / PP.w, 1 / PP.h); u.uSsrPx.value.set(1 / PP.ssr.width, 1 / PP.ssr.height);
-      u.uShore.value = wu.shoreTex; u.uShoreA.value.copy(wu.shoreA); u.uNormal.value = wu.normal.value;
+      u.uShore.value = wu.shoreTex; u.uShoreA.value.copy(wu.shoreA);
       u.uCamPos.value.setFromMatrixPosition(camera.matrixWorld);   // uView is camera.matrixWorldInverse itself, brought up to date by the render above
       fsPass(matSSR, PP.ssr); ssrOn = true;
     }

@@ -82,7 +82,9 @@ THREE.ShaderChunk.fog_fragment = `#ifdef USE_FOG
   float fogFactor = 1.0 - exp(-fogI - 5.0 * fogQ * fogQ * fogQ);
   float fogS = max(dot(fogR, uFogSun), 0.0);
   vec3 fogC = fogColor + uFogGlow * (pow(fogS, 6.0) * 0.5 + pow(fogS, 48.0) * 0.6);
-  gl_FragColor.rgb = mix(gl_FragColor.rgb, fogC, fogFactor);
+  // the clamp: a sample of a far edge outside its triangle, where the values of the corners run on (a kerb on the other
+  // bank of the river), could shine with minus infinity; the mirror of the water and the glow made black squares of it
+  gl_FragColor.rgb = clamp(mix(gl_FragColor.rgb, fogC, fogFactor), 0.0, 900.0);
   if (uMirFade.y > 0.0) gl_FragColor *= 1.0 - smoothstep(uMirFade.x, uMirFade.y, fogD);   // the far edge of the glass mirror: premultiplied, the city cubes show through
 #endif`;
 // every fogged material gets the extra fog uniforms; patch may edit the shader further
