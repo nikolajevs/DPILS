@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The materials of the Dinaburg fortress: textures/fort_stone, fort_cobble, fort_ashlar, fort_brick, fort_planks,
-fort_paving (.webp) and their normal maps (_n).
+fort_plaster, fort_paving (.webp) and their normal maps (_n).
 
 The escarps of the fortress are laid of split fieldstones, no two of a colour — pink and red granite, grey gneiss, buff
 and brown stones — in pale flush mortar, and its streets and yards are paved with round fieldstones of the same colours
@@ -11,6 +11,10 @@ Each of these is the scan twice side by side, coloured anew the second time, so 
 2 x 1 tiles, and tiles both ways. So are the squared granite blocks of the portals and of the eastern escarp ("Medieval
 Blocks 03": its joints are straight, the blocks are told by their places, BLOCKS). The brick of the gates ("Brick Wall 006")
 and the planks of the bridge ("Dark Wooden Planks") only get their colour and contrast (grade).
+fort_plaster is the render of the houses inside (src/fortress/town-material.js), three numbers a pixel and not a picture:
+red the tone of the render ("Blue Plaster Weathered", its paint taken off), green how firmly the paint sits (the streaks of
+the same scan, spread evenly over 0..1: where it is under the wear of a wall, the paint is gone), blue the same for whole
+patches of fallen render (noise with ragged edges, spread evenly too).
 fort_paving is what the streets are paved with, four tiles side by side (src/render/fort-paving.js reads them as layers):
 granite setts ("Cobblestone Pavement"), the fieldstones of fort_cobble, grey concrete pavers and the mixed pavers of the
 street by the arsenal, both of these laid here.
@@ -165,13 +169,17 @@ def grade(a, mean, sat, contrast):
     return a / a.mean((0, 1)) * lin(mean)
 
 
-def save(out, img, n, relief, size, quality=(80, 82)):
-    img = np.clip(srgb(img), 0, 255).round().astype(np.uint8)
+def write(out, img, n, relief, size, quality):
     Image.fromarray(img).save(out + '.webp', quality=quality[0], method=6)
     v = (n * 2 - 1) * np.array([relief, relief, 1], np.float32)
     v /= np.linalg.norm(v, axis=2, keepdims=True)
     v = cv2.resize(((v + 1) / 2 * 255).round().astype(np.uint8), size, interpolation=cv2.INTER_AREA)
     Image.fromarray(v).save(out + '_n.webp', quality=quality[1], method=6)
+
+
+def save(out, img, n, relief, size, quality=(80, 82)):
+    img = np.clip(srgb(img), 0, 255).round().astype(np.uint8)
+    write(out, img, n, relief, size, quality)
     lm = lin(img.reshape(-1, 3)).mean(0)
     print(out, 'mean #%02x%02x%02x' % tuple(int(round(x)) for x in srgb(lm)), os.path.getsize(out + '.webp') // 1024, '+', os.path.getsize(out + '_n.webp') // 1024, 'KB')
 
@@ -282,6 +290,39 @@ def paving(cache, out):
     save(out, img, n, 1.0, (4 * k, k))
 
 
+def even(a):
+    """A field spread evenly over 0..1: the share of it under t is t."""
+    r = np.empty(a.size)
+    r[np.argsort(a, axis=None)] = np.linspace(0, 1, a.size)
+    return r.reshape(a.shape)
+
+
+def cloud(seed, octaves):
+    """Noise that tiles: bands of waves (periods in pixels, weights)."""
+    rng = np.random.default_rng(seed)
+    f = np.hypot(np.fft.fftfreq(S)[:, None], np.fft.fftfreq(S)[None, :]) * S
+    out = np.zeros((S, S))
+    for period, w in octaves:
+        k = S / period
+        n = np.fft.ifft2(np.fft.fft2(rng.standard_normal((S, S))) * np.exp(-((f - k) / (0.45 * k)) ** 2)).real
+        out += w * n / n.std()
+    return out
+
+
+def plaster(name, cache, out):
+    c = lin(source(cache, name, 'diff')[:, :, 2::-1])
+    lum = c @ np.array([0.2126, 0.7152, 0.0722])
+    paint = nd.gaussian_filter((c[:, :, 1] + c[:, :, 2]) / 2 / (c[:, :, 0] + 0.02), 1.0, mode='wrap')   # teal over grey
+    tone = lum / nd.gaussian_filter(lum, 60, mode='wrap')
+    tone = tone / nd.gaussian_filter(paint, 2, mode='wrap') ** 0.35
+    tone = np.clip(0.5 + 0.9 * (tone / tone.mean() - 1), 0, 1)
+    firm = even(paint / paint.std() + 0.8 * even(nd.gaussian_filter(paint, 9, mode='wrap')) * 2)
+    patch = even(cloud(5, ((340, 1.0), (170, 0.75), (85, 0.42), (40, 0.22), (18, 0.1))) + 0.16 * (even(paint) - 0.5))
+    img = (np.dstack([tone, firm, patch]) * 255).round().astype(np.uint8)
+    write(out, img, normals(cache, name), 0.9, (S // 2, S // 2), (88, 80))
+    print(out, os.path.getsize(out + '.webp') // 1024, '+', os.path.getsize(out + '_n.webp') // 1024, 'KB')
+
+
 def main():
     cache = sys.argv[1]
     os.makedirs(cache, exist_ok=True)
@@ -290,6 +331,7 @@ def main():
     ashlar('medieval_blocks_03', cache, 'textures/fort_ashlar', (142, 139, 134), GRANITE, 3, 1.2)
     scan('brick_wall_006', cache, 'textures/fort_brick', (172, 112, 92), 0.75, 0.9, 1.0)
     scan('dark_wooden_planks', cache, 'textures/fort_planks', (92, 74, 62), 1.0, 1.15, 1.0)
+    plaster('blue_plaster_weathered', cache, 'textures/fort_plaster')
     paving(cache, 'textures/fort_paving')
 
 

@@ -126,12 +126,12 @@ function fortAtlas() {
 
 /* The materials from photographs (tools/gen-fort-textures.py): the picture and its normal map; wide: a picture two tiles
    wide. The tiles in metres: PHOTO_M. */
-const PHOTOS = {}, PHOTO_M = { fort_stone: 2.6, fort_cobble: 2.4, fort_ashlar: 2, fort_brick: 3, fort_planks: 2 };
-const MEANS = { fort_stone: '#a2968c', fort_cobble: '#877b70', fort_ashlar: '#918c85', fort_brick: '#ac705c', fort_planks: '#5c4a3e' };
+const PHOTOS = {}, PHOTO_M = { fort_stone: 2.6, fort_cobble: 2.4, fort_ashlar: 2, fort_brick: 3, fort_planks: 2, fort_plaster: 3.2 };
+const MEANS = { fort_stone: '#a2968c', fort_cobble: '#877b70', fort_ashlar: '#918c85', fort_brick: '#ac705c', fort_planks: '#5c4a3e', fort_plaster: 'rgb(128,128,128)' };
 function fortPhoto(name, wide = true) {
   if (PHOTOS[name]) return PHOTOS[name];
   const one = (file, colour, srgb) => { const cv = mkCanvas(4, 4), g = cv.getContext('2d'); g.fillStyle = colour; g.fillRect(0, 0, 4, 4); const t = toTex(cv, srgb, true); t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 8; if (wide) t.repeat.set(0.5, 1); return loadInto(file, t); };
-  return (PHOTOS[name] = { map: one(`textures/${name}.webp`, MEANS[name], true), normalMap: one(`textures/${name}_n.webp`, 'rgb(128,128,255)', false) });
+  return (PHOTOS[name] = { map: one(`textures/${name}.webp`, MEANS[name], name !== 'fort_plaster'), normalMap: one(`textures/${name}_n.webp`, 'rgb(128,128,255)', false) });
 }
 /* The single blocks in the picture of the granite, without their joints: [u0, v0, u1, v1] in tiles (the courses from the
    top and the joints in them: BLOCKS of tools/gen-fort-textures.py) */

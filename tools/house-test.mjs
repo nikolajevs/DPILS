@@ -88,6 +88,9 @@ for (const p of homes.values()) {
     if (p.ser) {
       assert.ok([0, 1, 2, 3].includes(w.panes), `no window divisions in ${p.id}`);
       if (!w.panes) assert.equal(w.cw, 15, 'continuous glass belongs to a stairwell');
+    } else if (p.town) {   // a house inside the fortress: its windows as described (src/fortress/town-houses.mjs), each on one storey
+      assert.ok([1, 2, 3].includes(w.panes), `no window divisions in ${p.id}`);
+      assert.ok(w.y0 > p.yb + w.cf * p.fh && w.y1 < p.yb + (w.cf + 1) * p.fh, `a window across a floor in ${p.id}`);
     } else {
       const rect = WIN[p.arow]?.[w.col];
       assert.ok(rect, `no facade glass for a window in ${p.id}`);

@@ -124,14 +124,16 @@ function* houseBody(plan, G, gb, b, fa, B, seed, panes) {
       yield;
     }
   }
-  // the reveals of the windows: their jambs, the sill, the head through the thickness of the wall
+  // the reveals of the windows: their jambs, the sill, the head through the thickness of the wall (of a house inside the
+  // fortress from the sashes in: src/fortress/town.js draws the outer part)
+  const RV = plan.deep ? -plan.deep : 0.02;
   const reveal = (x1, z1, tx, tz, nx, nz, s0, s1, y0, y1, bottom) => {
     if (!draws) return;
     const P = (s, v, y) => [x1 + tx * s + nx * v, y, z1 + tz * s + nz * v];
-    polyA(B, [P(s0, 0.02, y0), P(s0, -WALL_T, y0), P(s0, -WALL_T, y1), P(s0, 0.02, y1)], REVEAL, tx, 0, tz);
-    polyA(B, [P(s1, 0.02, y0), P(s1, -WALL_T, y0), P(s1, -WALL_T, y1), P(s1, 0.02, y1)], REVEAL, -tx, 0, -tz);
-    polyA(B, [P(s0, 0.02, y1), P(s1, 0.02, y1), P(s1, -WALL_T, y1), P(s0, -WALL_T, y1)], REVEAL, 0, -1, 0);
-    if (bottom) polyA(B, [P(s0, 0.06, y0), P(s1, 0.06, y0), P(s1, -WALL_T - 0.04, y0), P(s0, -WALL_T - 0.04, y0)], bottom, 0, 1, 0);
+    polyA(B, [P(s0, RV, y0), P(s0, -WALL_T, y0), P(s0, -WALL_T, y1), P(s0, RV, y1)], REVEAL, tx, 0, tz);
+    polyA(B, [P(s1, RV, y0), P(s1, -WALL_T, y0), P(s1, -WALL_T, y1), P(s1, RV, y1)], REVEAL, -tx, 0, -tz);
+    polyA(B, [P(s0, RV, y1), P(s1, RV, y1), P(s1, -WALL_T, y1), P(s0, -WALL_T, y1)], REVEAL, 0, -1, 0);
+    if (bottom) polyA(B, [P(s0, plan.deep ? RV : 0.06, y0), P(s1, plan.deep ? RV : 0.06, y0), P(s1, -WALL_T - 0.04, y0), P(s0, -WALL_T - 0.04, y0)], bottom, 0, 1, 0);
   };
   if (draws) for (const w of plan.wins) {
     const sm = (w.s0 + w.s1) / 2, room = use(stOf(w.y0 - fy), w.x1 + w.tx * sm - w.nx * (WALL_T + 0.35), w.z1 + w.tz * sm - w.nz * (WALL_T + 0.35), 'plain');
@@ -153,16 +155,17 @@ function* houseBody(plan, G, gb, b, fa, B, seed, panes) {
     const room = use(0, d.x - d.nx * (WALL_T + 0.5), d.z - d.nz * (WALL_T + 0.5), 'plain');
     if (room && !d.gate) casing(B, d.x - d.nx * WALL_T, d.z - d.nz * WALL_T, d.tx, d.tz, -d.nx, -d.nz,
       W, d.lo ?? fy, top, room.trim || WHITE);
-    if (d.lo != null) {   // the door of a standard block over its porch (series.js serEntrance): the threshold, the steps inside (flights)
+    if (d.lo != null && !plan.town) {   // the door of a standard block over its porch (series.js serEntrance): the threshold, the steps inside (flights)
       reveal(d.x, d.z, d.tx, d.tz, d.nx, d.nz, -W, W, d.lo, top, null);
       polyA(B, [P(-W, 0.02, d.lo), P(W, 0.02, d.lo), P(W, -WALL_T, d.lo), P(-W, -WALL_T, d.lo)], STEP_C, 0, 1, 0);
       continue;
     }
-    reveal(d.x, d.z, d.tx, d.tz, d.nx, d.nz, -W, W, 0, top, null);
-    polyA(B, [P(-W, 0.02, fy), P(W, 0.02, fy), P(W, -WALL_T, fy), P(-W, -WALL_T, fy)], STEP_C, 0, 1, 0);
-    if (fy > 0.08) polyA(T, [P(-W, 0.021, 0), P(W, 0.021, 0), P(W, 0.021, fy), P(-W, 0.021, fy)], STEP_C, d.nx, 0, d.nz);
+    const sill = d.lo ?? fy;   // the threshold
+    reveal(d.x, d.z, d.tx, d.tz, d.nx, d.nz, -W, W, plan.town ? sill : 0, top, null);
+    polyA(B, [P(-W, 0.02, sill), P(W, 0.02, sill), P(W, -WALL_T, sill), P(-W, -WALL_T, sill)], STEP_C, 0, 1, 0);
+    if (fy > 0.08 && !plan.town) polyA(T, [P(-W, 0.021, 0), P(W, 0.021, 0), P(W, 0.021, fy), P(-W, 0.021, fy)], STEP_C, d.nx, 0, d.nz);
     const hx = d.x - d.tx * W - d.nx * WALL_T, hz = d.z - d.tz * W - d.nz * WALL_T;   // the hinge at the inner face
-    if (!plan.layout && !d.gate && room) {
+    if (!plan.layout && !d.gate && d.lo == null && room) {
       const leaf = (u, a, h, depth, lo, hi, c) => box(B, hx - d.nx * u + d.tx * a, hz - d.nz * u + d.tz * a, -d.nx, -d.nz, h, depth, fy + lo, fy + hi, c);
       leaf(0.47, 0.03, 0.45, 0.025, 0.01, d.ht - 0.02, LEAF);
       for (const [lo, hi] of [[0.15, 0.83], [0.98, d.ht - 0.15]]) {
@@ -171,15 +174,15 @@ function* houseBody(plan, G, gb, b, fa, B, seed, panes) {
       }
       leaf(0.85, 0.03, 0.026, 0.079, 0.94, 1.04, BRASS);
     }
-    if (plan.block && !plan.layout && !d.gate) box(T, d.x + d.nx * 0.6, d.z + d.nz * 0.6, d.tx, d.tz, W + 0.5, 0.6, top + 0.25, top + 0.4, hb('#9d9a93'));
+    if (plan.block && !plan.layout && !d.gate && !plan.town) box(T, d.x + d.nx * 0.6, d.z + d.nz * 0.6, d.tx, d.tz, W + 0.5, 0.6, top + 0.25, top + 0.4, hb('#9d9a93'));
     if (!draws) {
       // The plinth is level, the yard is not. Find the ground at the foot of
       // this entrance, then give the drawing and the walk the same rise and run.
       const landing = plan.layout ? 0.94 : 0;
-      const { out, rise, count } = stoop(d, fa, landing);
+      const sillA = gb + sill, { out, rise, count } = stoop(d, plan.town ? sillA : fa, landing);
       steps.push({ d, out, rise, landing });
       if (!count) continue;
-      const dp = (out - landing) / count, gbc = STATE.GBC;
+      const dp = (out - landing) / count, gbc = STATE.GBC, y0 = plan.town ? sill : fy;
       if (gbc) STATE.GBC = (x, y, z) => gbc(x, 1, z);   // treads can be below the plinth datum
       if (landing && count >= 3) {
         const s = W + 0.19, a = landing, b = out - dp / 2, end = fy - rise + rise / count;
@@ -190,7 +193,7 @@ function* houseBody(plan, G, gb, b, fa, B, seed, panes) {
       for (let q = 0; q < count; q++) {
         const depth = q === 0 ? dp + landing : dp;
         const dist = landing + dp * (q + 1) - depth / 2;
-        box(T, d.x + d.nx * dist, d.z + d.nz * dist, d.tx, d.tz, W + 0.25, depth / 2, fy - rise - 0.35, fy - rise * q / count, STEP_C);
+        box(T, d.x + d.nx * dist, d.z + d.nz * dist, d.tx, d.tz, W + 0.25, depth / 2, y0 - rise - 0.35, y0 - rise * q / count, STEP_C);
       }
       STATE.GBC = gbc;
     }
@@ -269,7 +272,7 @@ function* houseBody(plan, G, gb, b, fa, B, seed, panes) {
   }
   if (draws) { if (rg) yield* rg.fixtures(B); return; }
   b.wh = houseOpen(plan, fa, gb);
-  Object.assign(b.wh, { wins: plan.wins, gb, arow: plan.arow, ser: !!plan.ser });   // its panes, for what breaks them (src/game/glass.js)
+  Object.assign(b.wh, { wins: plan.wins, gb, arow: plan.arow, ser: !!plan.ser || !!plan.town, deep: plan.deep });   // its panes, for what breaks them (src/game/glass.js)
   floorAdd(inn, fa, plan.doors, fy, gb, b.wh.ramps ? b.wh.ramps.filter(r => r.entry) : [], steps);
 }
 // a skirting board: a shade of the floor of its room (a board darker than the parquet)

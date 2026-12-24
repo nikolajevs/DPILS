@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { STATE } from '../core/state.js';
 import { due, pause, rest } from '../core/pause.js';
 import { FORT_PAL, fortDrops, fortIn } from '../fortress/index.js';
+import { townOf } from '../fortress/town-houses.mjs';
+import { townHouse, townRoof } from '../fortress/town.js';
 import { fuelDrops } from '../landmarks/fuel.js';
 import { spwDrops } from '../landmarks/speedway.js';
 import { LM_OWNED } from '../landmarks/rigas.js';
@@ -154,6 +156,14 @@ function building(id, late = null) {
     // small building but a hollow one or a church; a standard block draws its own as before (serBuild into T)
     const whole = small && !hall && !(style >= 8 && style <= 11), G = late ? (whole ? late.set : SINKS) : whole ? SINKS : small ? T.d : T.m, D = late ? late.set : SINKS, K = late ? late.K : NOPEN, N = late ? late.N : NOPEN;
     let near = false;   // whether it has parts for near-parts.js
+    const town = late ? null : townOf(rec);   // a house inside the fortress: its walls as described are built with the fortress (src/fortress/town.js)
+    if (town) {
+      if (hall) { for (const w of hall.wins) w.tint = hb(town.win?.c || '#d8d4c8'); drawHouse(hall, G, gb, BLD[bid], hallFa, seed); }
+      const roof = townRoof(G.roof, town, outer, seed);
+      Object.assign(BLD[bid], { win: { arow: -1 }, tint: hb(town.wall), fh: town.floors[1] });
+      roofSet(bid, roof || { k: 0, y: h, wt: h }, gb, c0, c1, rings);
+      townHouse({ T: town, ring: outer, gb, plan: hall, id, roof }); return;
+    }
     const sr = !small && !late && serBuild(rec, rings, outer, T, id, seed, hall);   // a standard Soviet block of 5–9 storeys
     if (sr && !sr.hollow) lmHall();   // the server would open it
     if (sr && sr.hollow) drawHouse(hall, G, gb, BLD[bid], gb + hall.yb, seed);   // its inside (src/buildings/house-draw.js)
