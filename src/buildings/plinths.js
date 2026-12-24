@@ -132,7 +132,8 @@ function apronFeet(P, ring) {
   return Int8Array.from(out);
 }
 /* The strip itself. shut(i, s0, s1): whether there is none between s0 and s1 of the edge i (a gate, a passage). It
-   follows the ground, a hand's breadth over it, and lies on a sidewalk that comes up to the wall. */
+   follows the ground, a few centimetres over it, and lies on a sidewalk that comes up to the wall. Its edge ends at the
+   ground: that one writes no depth, and what goes on under it shows through down to the depth grid (ground.js). */
 function plinthApron(N, P, ring, feet, shut = null) {
   if (N.off || !P.apron) return;
   const g0 = STATE.GBC, a = P.apron; STATE.GBC = null; let f = 0;
@@ -149,9 +150,9 @@ function plinthApron(N, P, ring, feet, shut = null) {
       const [s0, p0] = Q[k], [s1, p1] = Q[k + 1], h0 = Math.max(H[k], U[k] || -1), h1 = Math.max(H[k + 1], U[k] || -1), i0 = h0 + 0.085, i1 = h1 + 0.085, y0 = h0 + 0.045, y1 = h1 + 0.045, u0 = s0 / 2, u1 = s1 / 2;
       N.use(KIT.conc, sh(P.slab, 0.94 + 0.12 * rnd(P.id, 800 + i * 13 + k)));
       N.quad([p0, a, y0], [p1, a, y1], [s1, -0.02, i1], [s0, -0.02, i0], [0, 0.05, 1], [u0, u1, 0.05, 0.05 + a]);
-      N.quad([p0, a, h0 - 0.2], [p1, a, h1 - 0.2], [p1, a, y1], [p0, a, y0], [0, 1, 0], [u0, u1, 0, 0.25]);
-      if (k === 0 ? o0 >= -0.01 : U[k - 1] === null) N.quad([s0, -0.02, h0 - 0.2], [p0, a, h0 - 0.2], [p0, a, y0], [s0, -0.02, i0], [-1, 0, 0], [0, a / 2, 0, 0.25]);
-      if (k === m - 1 ? o1 <= L + 0.01 : U[k + 1] === null) N.quad([p1, a, h1 - 0.2], [s1, -0.02, h1 - 0.2], [s1, -0.02, i1], [p1, a, y1], [1, 0, 0], [0, a / 2, 0, 0.25]);
+      N.quad([p0, a, h0 - 0.02], [p1, a, h1 - 0.02], [p1, a, y1], [p0, a, y0], [0, 1, 0], [u0, u1, 0, 0.07]);
+      if (k === 0 ? o0 >= -0.01 : U[k - 1] === null) N.quad([s0, -0.02, h0 - 0.02], [p0, a, h0 - 0.02], [p0, a, y0], [s0, -0.02, i0], [-1, 0, 0], [0, a / 2, 0, 0.07]);
+      if (k === m - 1 ? o1 <= L + 0.01 : U[k + 1] === null) N.quad([p1, a, h1 - 0.02], [s1, -0.02, h1 - 0.02], [s1, -0.02, i1], [p1, a, y1], [1, 0, 0], [0, a / 2, 0, 0.07]);
     }
   }
   STATE.GBC = g0;
