@@ -55,7 +55,7 @@ const TAGS = [
   [23050001, -563.1, 2625.4, -1246.5, 2351.4, { rural: true, hw: 3.2, noCentre: true, noEdge: true, lamps: 1 }],
   [23682358, -1703.9, 2107.9, -1799, 2063.4, { hw: 4, walkSide: 1, lamps: 1 }],
   [328757800, -1799, 2063.4, -1856.8, 2035.2, { hw: 4, walkSide: 1, lamps: 1 }],
-  [207327564, -1817.3, 2033.4, -1856.8, 2035.2, { hw: 4, walkSide: 1, noCentre: true, noEdge: true }],   // the ramp off Vienības tilts that joins it
+  [207327564, -1817.3, 2033.4, -1856.8, 2035.2, { hw: 4, walkSide: 1, lamps: 1, noCentre: true, noEdge: true }],   // the ramp off Vienības tilts that joins it
   [207327573, -1856.8, 2035.2, -1905.5, 2011.9, { hw: 4, walkSide: 1, lamps: 1 }],
   [792968089, -1905.5, 2011.9, -1945, 1994.4, { hw: 4, walkSide: 1, lamps: 1 }],
   [178446349, -1945, 1994.4, -2185.2, 1949.1, { hw: 4, walkSide: 1, lamps: 1 }],
