@@ -1144,11 +1144,12 @@ async function buildLines() {
     if (rural && tags.gravel) lampSeq++;   // no lamps on it, but the ones after it keep their sides
     if (cls <= 3 && (!rural || tags.lamps) && !paved && !l.ring) { // street lamps every ~32 m on one side (the outer side of a carriageway of a pair); none on a country road, unless its tag says on which side (lamps: past the shoulder and the guard rail), or a paved shared street (the landmark lights it)
       const side = dual ? -dual.side : tags && tags.lamps ? (lampSeq++, tags.lamps) : (tags && tags.walkSide) ? tags.walkSide : rnd(lampSeq++, 5) < 0.5 ? 1 : -1, hw = hwC + (rural ? 1.9 : 0); let acc = 14;
-      for (let i = 0; i < n - 1; i++) {
-        const x1 = pts[2 * i], z1 = pts[2 * i + 1], x2 = pts[2 * i + 2], z2 = pts[2 * i + 3], L = Math.hypot(x2 - x1, z2 - z1); if (L < 0.01) continue;
+      const lp = dual ? dp : pts;   // a carriageway of a pair is laid aside from its line at a fork, and its width changes along it
+      for (let i = 0; i < (lp.length >> 1) - 1; i++) {
+        const x1 = lp[2 * i], z1 = lp[2 * i + 1], x2 = lp[2 * i + 2], z2 = lp[2 * i + 3], L = Math.hypot(x2 - x1, z2 - z1); if (L < 0.01) continue;
         const tx = (x2 - x1) / L, tz = (z2 - z1) / L;
         while (acc < L) {
-          const off = (hw + 0.6) * side, x = x1 + tx * acc - tz * off, z = z1 + tz * acc + tx * off, k = Math.round(x / 14) + ',' + Math.round(z / 14);
+          const off = ((dual ? dual.H[i] + (dual.H[i + 1] - dual.H[i]) * acc / L : hw) + 0.6) * side, x = x1 + tx * acc - tz * off, z = z1 + tz * acc + tx * off, k = Math.round(x / 14) + ',' + Math.round(z / 14);
           let trk = false; TRK.near(x, z, 2.2, () => { trk = true; });   // not on a tram bed
           if (!trk && !jn && !(l.latgales && deckOver(x, z, 2)) && !lampGrid.has(k) && Math.abs(x) < HX && Math.abs(z) < HY) { lampGrid.add(k); LAMPS.push(x, z, Math.atan2(tx * side, tz * side)); }   // the arm (local +x turned by the angle: cos a, −sin a) reaches over the carriageway
           acc += 32;
