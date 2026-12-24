@@ -99,8 +99,8 @@ export function planRaid(cfg = DRONES, kind = '', last = '', rnd = Math.random) 
     if (got > size[i] * 0.6) lead = led;
     while (crew.length < size[i]) { let k = draw(); if (!k) { deck.scout--; k = 'scout'; } crew.push(k); }
     // the groups: the crew dealt over the sides of the wave, each side's share cut to the size of the formation
-    const groups = [], F = RAID_FORMS[form], on = ss.slice(0, size[i]);
-    on.forEach((sd, j) => { const part = crew.filter((_, c) => c % on.length === j); const cut = Math.ceil(part.length / F.max); for (let c = 0; c < cut; c++) groups.push([sd, part.slice(Math.floor(part.length * c / cut), Math.floor(part.length * (c + 1) / cut))]); });
+    const groups = [], most = Math.max(1, Math.min(RAID_FORMS[form].max, Math.ceil(cfg.airMax / 4))), on = ss.slice(0, size[i]);   // most: with few allowed in the air the groups are small, or the scouts hanging there would leave them no room
+    on.forEach((sd, j) => { const part = crew.filter((_, c) => c % on.length === j); const cut = Math.ceil(part.length / most); for (let c = 0; c < cut; c++) groups.push([sd, part.slice(Math.floor(part.length * c / cut), Math.floor(part.length * (c + 1) / cut))]); });
     return { at: Math.round(at * span), n: size[i], sides: on, form, level, lead, groups, hunt: kind === 'hunt', quiet };
   });
   return { kind, sides, total: n, waves: waves.sort((a, b) => a.at - b.at) };
