@@ -18,9 +18,11 @@ const fortDrops = (ring, bb) => FORT.ok && dropsOf(fortGates(), ring, bb);
 const fortVoid = bb => noHouse(fortGates(), (bb[0] + bb[2]) / 2, (bb[1] + bb[3]) / 2);   // of those, a gate or a casemate: no house stands there
 // walls, city walls and embankments of the fortress are drawn here instead of as generic lines
 function fortSkipLine(cls, pts) { if (!FORT.ok || cls < 12 || cls > 14) return false; for (let i = 0; i < pts.length; i += 2) if (fortIn(pts[i], pts[i + 1], 40)) return true; return false; }
+// the drive across the yard of the engineers' arsenal: the yard is paved (paving.js), the line stays on the map only
+const fortYardLine = (cls, p) => FORT.ok && cls === 4 && Math.hypot(p[0] + 2540.3, p[1] + 303.4) < 1.5 && Math.hypot(p[p.length - 2] + 2508.6, p[p.length - 1] + 388.8) < 1.5;
 function fortBridgeLine(pts) {
   if (!FORT.ok) return false; const n = pts.length >> 1, x = (pts[0] + pts[2 * n - 2]) / 2, z = (pts[1] + pts[2 * n - 1]) / 2;
   for (const [m, p] of FT.bridges) if (m === 'wood' && pip(x, z, p)) return true; return false;
 }
 
-export { FORT, FORT_PAL, FT, fortBridgeLine, fortDrops, fortGates, fortIn, fortSkipLine, fortVoid, fss };
+export { FORT, FORT_PAL, FT, fortBridgeLine, fortDrops, fortGates, fortIn, fortSkipLine, fortVoid, fortYardLine, fss };

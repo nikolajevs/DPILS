@@ -1,7 +1,7 @@
 ﻿import { STATE } from '../core/state.js';
 import { due, pause } from '../core/pause.js';
 import { CARROAD, TRAMGRID } from '../transit/transit.js';
-import { fortBridgeLine, fortSkipLine } from '../fortress/index.js';
+import { fortBridgeLine, fortSkipLine, fortYardLine } from '../fortress/index.js';
 import { gfSkipLine } from '../landmarks/griva-fortress.js';
 import { worksSkipLine } from '../landmarks/industry.js';
 import { airOnLine } from '../landmarks/air-bridge.js';
@@ -879,6 +879,7 @@ async function buildLines() {
       if (inside > (n - 1) * 0.3) continue;
     }
     l.bb = bbox(pts); l.w = def[0]; LINES.push(l);
+    if (fortYardLine(cls, pts)) continue;
     if (spwTrackLine(cls, pts)) continue;   // the speedway track: lmSpeedway lays the whole track, the line stays on the map
     const tag0 = cls <= 3 && !l.ring ? tagsOf(pts) : null, hw = l.ring ? l.ring.hw : tag0 && tag0.hw && !tag0.oneway ? tag0.hw : def[0] / 2;   // a narrower country road where OSM says so (src/world/street-tags.js); a roundabout by its size (src/world/roundabouts.js)
     if (l.bridge && vbOnLine(pts)) {   // on VienД«bas tilts: lmVienibas draws the deck, the line still guides traffic and walking
