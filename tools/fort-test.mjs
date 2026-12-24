@@ -8,7 +8,7 @@ import { SIEGE } from '../server/combat.mjs';
 import { FS, inFort } from '../src/fortress/works.mjs';
 import { GALLERY, RAMPS, yardWays } from '../src/fortress/ramps.mjs';
 import { FIRE, GAZ, TOWER, TRAM, TRUCK } from '../src/fortress/yard-plan.mjs';
-import { lmW } from '../src/landmarks/frame.mjs';
+import { lmL, lmW } from '../src/landmarks/frame.mjs';
 
 const world = loadWorld();
 // walkLift of the page (src/world/terrain.js), read in the browser: the town, the passage and the bridge of the Nicholas gate, the glacis; the moats; the ramparts, the bastions
@@ -43,6 +43,11 @@ for (const r of RAMPS) {
 }
 // the gallery of the yard: a look passes its arches, not the piers between them
 for (const [u, free] of [...GALLERY.arches.map(A => [A[0], true]), [57, false], [62.1, false], [67, false], [72.2, false]]) assert.equal(look(eye(...lmW(GALLERY.f, u, -29)), eye(...lmW(GALLERY.f, u, -20))), free, `a look into the gallery at ${u}`);
+// and so does a grenade: thrown at an arch it goes in under the landing, at a pier it comes back; dropped on the landing and on the steps it lies there
+const fly = (u, v, up, dv) => { const [x, z] = lmW(GALLERY.f, u, v), n = { p: [x, world.ground(x, z) + up, z], v: [-GALLERY.f[3] * dv, 0, GALLERY.f[2] * dv] }; for (let t = 0; t < 5 && !n.rest; t += 1 / 60) world.stepNade(n, 1 / 60, 9.8, null); return [lmL(GALLERY.f, n.p[0], n.p[2])[1], n.p[1] - world.ground(n.p[0], n.p[2])]; };
+for (const [u] of GALLERY.arches) { const [v, up] = fly(u, -27, 1.1, 9); assert.ok(v > GALLERY.front && up < 0.4, `a grenade at the arch ${u} ends at ${v.toFixed(1)}, ${up.toFixed(1)} m up`); }
+{ const [v] = fly(57, -27, 1.1, 9); assert.ok(v < GALLERY.front, `a grenade flies through a pier to ${v.toFixed(1)}`); }
+for (const [u, h] of [[64.5, 5], [58, 4.5], [45, 1.5]]) { const [, up] = fly(u, -21.4, h + 1.5, 0); assert.ok(Math.abs(up - h) < 0.9, `a grenade dropped on the gallery at ${u} lies ${up.toFixed(2)} m over the yard`); }
 for (const w of yardWays()) for (const d of [-2, 0, 2]) assert.ok(world.walkable(w.x + w.nx * d, w.z + w.nz * d), `a gate of the museum's yard at ${w.x.toFixed(1)}, ${w.z.toFixed(1)} is shut`);
 for (const { f } of [TRAM, TRUCK, FIRE, GAZ, TOWER]) assert.ok(!world.walkable(f[0], f[1]), `a place for a bot inside an exhibit at ${f[0]}, ${f[1]}`);
 

@@ -58,7 +58,7 @@ function rampFloors(r) {
 function galleryWalls() {
   const { f, front, wall, feet, heads, half, hollow, arches } = GALLERY, v = front + half, out = [], at = [...feet, ...heads, 45.6, 83.5, ...arches.flatMap(([m, w]) => [-1, -0.88, -0.58, -0.3, 0.3, 0.58, 0.88, 1].map(t => m + w * t))].sort((a, b) => a - b);
   for (let i = 0; i + 1 < at.length; i++) { const a = at[i], b = at[i + 1], m = (a + b) / 2; if (b - a > 0.01) out.push([...lmW(f, a, v), ...lmW(f, b, v), Math.max(galleryTop(a), galleryTop(b)), half, 'brick', Math.max(0, ...arches.map(A => archAt(A, m)))]); }
-  for (const u of hollow) out.push([...lmW(f, u, front + 2 * half), ...lmW(f, u, wall), UP * galleryShare(u), 0.1, 'brick', 0]);   // where the hollow ends
+  for (const u of hollow) out.push([...lmW(f, u, front + 2 * half), ...lmW(f, u, wall), UP * galleryShare(u) - 0.42, 0.1, 'brick', 0]);   // where the hollow ends; under the slab, so as not to stop the feet of one who comes up the steps over it
   return out;
 }
 function rampWalls(r) {
@@ -75,6 +75,18 @@ function yardWall() {
 }
 // the feet of the ramps, which a bot does not climb, and the ways through the gates for its routes (server/world.mjs)
 const rampFeet = () => RAMPS.map(r => [...lmW(r.f, r.foot, r.v0), ...lmW(r.f, r.foot, r.v1)]);
+/* What holds a grenade on the steps and the terraces (src/world/fence-shots.mjs): strips [ax, az, bx, bz, the top over the
+   foot of the ramp, half the width, the underside where one walks below or 0, x, z of the foot] */
+function rampStrips() {
+  const out = [];
+  for (const r of RAMPS) {
+    const at = k => r.foot + (r.head - r.foot) * k / STEPS, foot = lmW(r.f, ...(r.gallery ? [(GALLERY.heads[0] + GALLERY.heads[1]) / 2, GALLERY.front - 1] : [r.foot, (r.v0 + r.v1) / 2]));
+    const under = (u, y) => (r.gallery && u > GALLERY.hollow[0] && u < GALLERY.hollow[1] ? y - GALLERY.slab : 0);
+    for (let k = 0; k < STEPS; k++) { const u = at(k + 0.5); out.push([...lmW(r.f, u, r.v0), ...lmW(r.f, u, r.v1), stepY(k), Math.abs(at(1) - at(0)) / 2, under(u, stepY(k)), ...foot]); }
+    for (const [a, b, c, d] of r.deck) { const n = Math.round((d - c) / 0.6), w = (d - c) / n; for (let i = 0; i < n; i++) { const v = c + (i + 0.5) * w; out.push([...lmW(r.f, a, v), ...lmW(r.f, b, v), UP, w / 2, under((a + b) / 2, UP), ...foot]); } }
+  }
+  return out;
+}
 const yardWays = () => [...YARD_WALL.gates.map(([a, b]) => { const [x, z] = lmW(SOUTH, (a + b) / 2, 0.25); return { x, z, nx: -SOUTH[3], nz: SOUTH[2], w: b - a - 0.3 }; }),
   ...GALLERY.arches.map(([u, w]) => { const [x, z] = lmW(GALLERY.f, u, GALLERY.front + 0.25); return { x, z, nx: -GALLERY.f[3], nz: GALLERY.f[2], w: Math.min(2 * w, 2.8) - 0.3 }; })];
 /* The outlines of the data that hold a ramp or its annex, opened (passage-holes.mjs): the two houses of the ramps whole,
@@ -87,4 +99,4 @@ function rampHoles(outer) {
   return n > 24 && Math.hypot(x + 2661, z + 131.8) < 3 ? ART.annex.map(([a, b, c, d]) => strip(a - 0.4, b + 0.4, c - 0.6, d)) : [];
 }
 
-export { GALLERY, MUSEUM_RAMP, RAMPS, SOUTH, STEPS, UP, YARD_WALL, archAt, galleryShare, galleryTop, rampFeet, rampFloors, rampHoles, rampUp, rampWalls, stepY, underGallery, yardWall, yardWays };
+export { GALLERY, MUSEUM_RAMP, RAMPS, SOUTH, STEPS, UP, YARD_WALL, archAt, galleryShare, galleryTop, rampFeet, rampFloors, rampHoles, rampStrips, rampUp, rampWalls, stepY, underGallery, yardWall, yardWays };
