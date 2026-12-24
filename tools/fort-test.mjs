@@ -8,6 +8,7 @@ import { SIEGE } from '../server/combat.mjs';
 import { FS, inFort } from '../src/fortress/works.mjs';
 import { GALLERY, RAMPS, yardWays } from '../src/fortress/ramps.mjs';
 import { FIRE, GAZ, TOWER, TRAM, TRUCK } from '../src/fortress/yard-plan.mjs';
+import { FORT_BLD, FORT_MAG } from '../src/fortress/houses.mjs';
 import { lmL, lmW } from '../src/landmarks/frame.mjs';
 
 const world = loadWorld();
@@ -21,6 +22,12 @@ for (const [x, z, y] of PAGE) assert.ok(Math.abs(world.floorAt(x, z) - y) < 0.15
 // a look and a grenade meet a rampart: from the moat no line to the town behind the wall
 const eye = (x, z) => [x, world.ground(x, z) + 1.7, z], look = (a, b) => { const d = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]); return world.sightPath(a, [(b[0] - a[0]) / d, (b[1] - a[1]) / d, (b[2] - a[2]) / d], d) > d - 1; };
 assert.ok(!look(eye(-2353.63, -193.79), eye(SIEGE.altar.x, SIEGE.altar.z)), 'the altar is seen from the moat through the ramparts');
+
+// the buildings modelled by hand stand in the way of a shot from wall to wall: a rule that drops a shed of the data (works.mjs noHouse) may not take one of them along
+for (const B of [...FORT_BLD, ...FORT_MAG]) for (const [u0, u1, v0, v1] of B.wings) {
+  const cu = (u0 + u1) / 2, cv = (v0 + v1) / 2, out = [[cu, v0 - 3], [cu, v1 + 3]].map(([u, v]) => eye(...lmW(B.f, u, v)));
+  if (u1 - u0 > v1 - v0) assert.ok(!look(...out), `the building ${B.key} at ${cu.toFixed(1)}, ${cv.toFixed(1)} does not stop a look`);
+}
 
 // the gates: a straight line passes along each passage and is stopped beside it
 assert.ok(FS.gates.length >= 5, `${FS.gates.length} gates`);
