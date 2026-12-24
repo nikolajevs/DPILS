@@ -18,7 +18,7 @@ import { KIT } from './kit.js';
    - The ledge (plinthLedge) and the strip (plinthApron) are drawn right round the eye only (near-parts.js), with the
      pen N of kit.js; the strip breaks off at steps, gates, passages, roads and other houses. */
 const CEMENT = PB(['#b3afa6', '#a5a198', '#bcb6aa', '#ada79a', '#9d9a92']), CONCRETE = PB(['#b5b0a6', '#a8a49b', '#bdb7ab', '#aca79c']), GRANITE = PB(['#c2bfbc', '#d0c6ba', '#a3a3a7', '#d3b8a8']);
-const PAINTED = PB(['#a3b0a7', '#bfab96', '#b0aba1', '#b98b7d', '#cec6b6', '#9ca2a6']), STONE = PB(['#e6e0d6', '#d6d0c6', '#efe8dc']);
+const PAINTED = PB(['#a3b0a7', '#bfab96', '#b0aba1', '#b59d92', '#cec6b6', '#9ca2a6']), STONE = PB(['#e6e0d6', '#d6d0c6', '#efe8dc']);
 const SHEET = PB(['#8f9497', '#7b8083', '#6a4636', '#5b5f61', '#8a8d8c']), BOARD = PB(['#6f6353', '#8a8272', '#5c5247']), SLAB = PB(['#a8a49b', '#9b978e', '#b1aca1']);
 
 /* What the plinth of a house is: k — the material, c — its colour, ledge — [kind, how far out, colour] or null, cellar —
