@@ -333,7 +333,7 @@ button:focus-visible, a:focus-visible, .mini:focus-visible { outline: 2px solid 
 .mp-scope em { left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px 0 0 -2px; border-radius: 50%; background: #e03528; box-shadow: 0 0 3px rgba(224, 53, 40, .7); }
 /* the red dot of a mounted collimator: the arms stay in view, only the dot replaces the crosshair */
 .mp-dot { --rd: #ff2a1a; --rd1: rgba(255, 42, 26, .75); --rd2: rgba(255, 42, 26, .28); --rds: 6px; position: fixed; left: 50%; top: 50%; width: var(--rds); height: var(--rds); margin: calc(var(--rds) / -2) 0 0 calc(var(--rds) / -2); border-radius: 50%; background: var(--rd); box-shadow: 0 0 6px 2px var(--rd1), 0 0 18px 6px var(--rd2); pointer-events: none; z-index: 4; }   /* colour and size: Настройки → Оптика (mp.js applySights) */
-.mp-dot .dot-hint { position: absolute; left: 50%; top: 16px; transform: translateX(-50%); white-space: nowrap; font: 600 11px/1 'Segoe UI', system-ui, sans-serif; letter-spacing: .3px; color: rgba(255, 255, 255, .82); text-shadow: 0 1px 3px rgba(0, 0, 0, .9); transition: opacity .2s; }
+.mp-dot .dot-hint { position: absolute; left: 50%; top: 12vh; transform: translateX(-50%); white-space: nowrap; font: 600 11px/1 'Segoe UI', system-ui, sans-serif; letter-spacing: .3px; color: rgba(255, 255, 255, .82); text-shadow: 0 1px 3px rgba(0, 0, 0, .9); transition: opacity .2s; }   /* under the window of the sight, on its body: the window stays clear */
 .mp-dot .dot-hint.cd { opacity: .35; }
 /* the illuminated reticle (Настройки → Оптика → Сетка): the thin lines, the dots and the range marks glow in the chosen
    colour, the thick posts stay black; without the range marks (BDC) only the cross and the mil dots are left */

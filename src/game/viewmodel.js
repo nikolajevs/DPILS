@@ -205,13 +205,9 @@ function makeViewmodel(parent) {
     n.userData.sight = kind; keep(n);
     if (i === 0) {
       if (!ak.root) return;
-      rig.updateMatrixWorld(true);
-      n.position.copy(ak.root.worldToLocal(rig.localToWorld(V3(mountOf(kind, 0)))));
-      // the bone's own axes are turned against the rig: carry the rig's orientation into it, like the muzzle flash does
-      const qb = new THREE.Quaternion(), qr = new THREE.Quaternion();
-      ak.root.getWorldQuaternion(qb); rig.getWorldQuaternion(qr);
-      n.quaternion.copy(qb.invert().multiply(qr));
-      n.scale.setScalar(1 / (ak.root.getWorldScale(new THREE.Vector3()).x || 1));   // the bone lives in centimetres
+      // the spot is in the rest pose of the arms: a sight picked up in the middle of a clip must not take the pose of
+      // that moment, or it hangs beside the receiver, tilted (as the holders of the other guns, addWeapon)
+      restInv.clone().multiply(new THREE.Matrix4().makeTranslation(V3(mountOf(kind, 0)))).decompose(n.position, n.quaternion, n.scale);
       ak.root.add(n);
     } else {
       const g = guns[i]; if (!g) return;
