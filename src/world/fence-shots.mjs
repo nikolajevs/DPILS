@@ -157,7 +157,7 @@ function fenceIndex(data, ground) {
   // the railing of steel frames before the Olympic centre (olympic-center.js): bullets and looks pass it, a grenade does not
   line(...OC_RAIL, null, 0, OC_RAIL_H, null, 0, 'rail');
   // the tram, the crane truck, the horse and the like in the yards of the fortress (src/fortress/yard-plan.mjs)
-  for (const [ax, az, bx, bz, h, half, kind] of fortYardWalls()) line(ax, az, bx, bz, INFILL[kind], 0, h, null, half, kind);
+  for (const [ax, az, bx, bz, h, half, kind, foot = 0] of fortYardWalls()) line(ax, az, bx, bz, INFILL[kind], foot, h, null, half, kind);
   // the grey walls of OSM: 2 m
   for (const pts of greyWalls(CL, Y, dec, PARKS)) for (let i = 0; i + 3 < pts.length; i += 2) line(pts[i], pts[i + 1], pts[i + 2], pts[i + 3], INFILL.stone, 0, 2, null, 0.2, 'stone');
   // the hedges (grenades only: a bullet and a look pass the leaves): the middle line, its half width, its height as

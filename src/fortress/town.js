@@ -16,6 +16,8 @@ import { TOWN_DEEP, barsOf, panesOf, townSides } from './town-houses.mjs';
    city, the windows show the rooms behind them; the other doors are shut. */
 const HOUSES = [];   // { T, ring, gb, plan, id } drawn by townWalls
 const townHouse = h => HOUSES.push(h);
+const OTHERS = [];   // { x, z, gb, draw }: more walls of the same materials (old-walls.js), over the level gb
+const townDraw = (x, z, gb, draw) => OTHERS.push({ x, z, gb, draw });
 
 /* ---- the roof ----
    Every slope rises at one pitch from the eaves: over a plan of square corners that is the union of the hipped roofs of all
@@ -276,21 +278,21 @@ function townTop({ T, ring, id }, B, roof) {
   }
 }
 
-// the walls of all described houses: two meshes for each square of the fortress
+// the walls of all described houses, and those of townDraw: two meshes for each square of the fortress
 const CELL = 240, STAT = { houses: 0, tris: 0 };
 async function townWalls() {
-  if (!HOUSES.length) return;
+  if (!HOUSES.length && !OTHERS.length) return;
   const cells = new Map(), M = [townWall(), townGlass()];
-  for (const h of HOUSES) {
-    await rest();
-    const k = Math.floor(h.ring[0] / CELL) + ':' + Math.floor(h.ring[1] / CELL); let c = cells.get(k); if (!c) cells.set(k, c = [new GB(true), new GB(true)]);
-    const memo = new Map(), was = STATE.GBC;   // heights over the level of the house; the same few points of the ground are asked for again and again
-    STATE.GBC = (x, y, z) => { const q = Math.round(x * 500) * 1e7 + Math.round(z * 500); let t = memo.get(q); if (t === undefined) memo.set(q, t = h.gb - terrainH(x, z)); return t; };
-    try { townWalls1(h, c[0], c[1], h.roof); townTop(h, c[0], h.roof); } finally { STATE.GBC = was; }
-    STAT.houses++;
-  }
+  const at = (x, z) => { const k = Math.floor(x / CELL) + ':' + Math.floor(z / CELL); let c = cells.get(k); if (!c) cells.set(k, c = [new GB(true), new GB(true)]); return c; };
+  const over = (gb, draw) => {   // heights over the level gb; the same few points of the ground are asked for again and again
+    const memo = new Map(), was = STATE.GBC;
+    STATE.GBC = (x, y, z) => { const q = Math.round(x * 500) * 1e7 + Math.round(z * 500); let t = memo.get(q); if (t === undefined) memo.set(q, t = gb - terrainH(x, z)); return t; };
+    try { draw(); } finally { STATE.GBC = was; }
+  };
+  for (const h of HOUSES) { await rest(); const c = at(h.ring[0], h.ring[1]); over(h.gb, () => { townWalls1(h, c[0], c[1], h.roof); townTop(h, c[0], h.roof); }); STAT.houses++; }
+  for (const o of OTHERS) { await rest(); const c = at(o.x, o.z); over(o.gb, () => o.draw(c[0], c[1])); }
   for (const c of cells.values()) c.forEach((b, i) => { STAT.tris += b.ni / 3; const m = b.mesh(M[i]); if (!m) return; m.name = i ? 'town-glass' : 'town-wall'; m.castShadow = !i; m.receiveShadow = true; scene.add(m); });
-  HOUSES.length = 0;
+  HOUSES.length = OTHERS.length = 0;
 }
 
-export { STAT as TOWN_STAT, townHouse, townRoof, townWalls };
+export { STAT as TOWN_STAT, Wall, patchOf, townDraw, townHouse, townRoof, townWalls };

@@ -78,12 +78,12 @@ function roofSet(bid, r, gb, c0, c1, rings, plant) {
 }
 /* The flat tops of small solid things the body can climb onto (src/game/player.js vaultTry): a woodpile, a compost
    box of a yard (src/landmarks/gardens.js). ring: the outline (x, z pairs), y: the top, absolute; their sides are COL
-   walls with that top. A grid of TOP_CELL metres; roofLift stands the body on them as on a roof */
+   walls with that top. y0: the underside of one that people walk under (the gallery of the arsenal, src/fortress/ramps.mjs). A grid of TOP_CELL metres; roofLift stands the body on them as on a roof */
 const TOPS = new Map(), TOP_CELL = 20;
-function topSet(ring, y) {
+function topSet(ring, y, y0 = -Infinity) {
   const bb = [Infinity, Infinity, -Infinity, -Infinity];
   for (let i = 0; i < ring.length; i += 2) { bb[0] = Math.min(bb[0], ring[i]); bb[1] = Math.min(bb[1], ring[i + 1]); bb[2] = Math.max(bb[2], ring[i]); bb[3] = Math.max(bb[3], ring[i + 1]); }
-  const t = { ring, bb, y };
+  const t = { ring, bb, y, y0 };
   for (let i = Math.floor(bb[0] / TOP_CELL); i <= Math.floor(bb[2] / TOP_CELL); i++) for (let j = Math.floor(bb[1] / TOP_CELL); j <= Math.floor(bb[3] / TOP_CELL); j++) {
     const k = (i + 2000) * 4096 + j + 2000; let l = TOPS.get(k); if (!l) TOPS.set(k, l = []); l.push(t);
   }
@@ -112,11 +112,13 @@ function roofLift(x, z, alt) {
   return best;
 }
 
-// the lowest ceiling over the feet at feet (absolute) at (x, z) in a home: the underside of its slab, its top ceiling;
-// Infinity outside (a jump does not put the head through the floor upstairs)
+// the lowest ceiling over the feet at feet (absolute) at (x, z) in a home: the underside of its slab, its top ceiling,
+// and that of a landing one walks under; Infinity in the open (a jump does not put the head through the floor upstairs)
 function headroom(x, z, feet) {
-  const l = BGRID.get((Math.floor(x / 60) + 2000) * 4096 + Math.floor(z / 60) + 2000); if (!l) return Infinity;
   let best = Infinity;
+  const tl = TOPS.get((Math.floor(x / TOP_CELL) + 2000) * 4096 + Math.floor(z / TOP_CELL) + 2000);
+  if (tl) for (const t of tl) { const bb = t.bb; if (t.y0 > feet + 0.3 && t.y0 < best && x >= bb[0] && x <= bb[2] && z >= bb[1] && z <= bb[3] && pip(x, z, t.ring)) best = t.y0; }
+  const l = BGRID.get((Math.floor(x / 60) + 2000) * 4096 + Math.floor(z / 60) + 2000); if (!l) return best;
   for (let q = 0; q < l.length; q++) {
     const w = BLD[l[q]].wh; if (!w || !w.house) continue; const ib = w.ib;
     if (x < ib[0] || x > ib[2] || z < ib[1] || z > ib[3] || !pip(x, z, w.inner)) continue;

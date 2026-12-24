@@ -25,12 +25,10 @@ const FORT_BLD = [
     flags: [[30, -34], [36, -34.5], [42, -35], [48, -35.5], [54, -36]]
   },
   { // Engineering arsenal (1830s, restored 2023, now a centre of technology and design): two wings in a V meeting in a
-    // head block on Aleksandra iela; the street fronts in yellow render, the fronts to the courtyard in red brick.
+    // head block on Aleksandra iela. Its walls, each side in its own state: old-walls.js.
     // Frame: origin at the north corner, u along the wing on Imperatora iela, v towards the courtyard (negative)
-    key: 'eng', f: [-2514.2, -428.6, -0.6176, 0.7865], H: 9.5, col: [252, 214, 124],
+    key: 'eng', f: [-2514.2, -428.6, -0.6176, 0.7865], H: 9.6, y: -0.75,   // y: its floor, by the lidar of the eaves
     outline: [[18.9, -43.0], [18.5, -18.7], [129.2, -18.1], [129.1, 0], [0, 0], [0, -0.9], [-4.7, -0.9], [-4.7, -1.8], [0, -1.8], [0.3, -53.8], [81.1, -100.1], [90.1, -84.7]],
-    brick: [[18.9, -43.0], [18.5, -18.7], [129.2, -18.1], [90.1, -84.7]],   // first corners of the courtyard sides
-    entrance: [[129.1, 0], [0, 0], 13],   // side and bay of the main door, counted from its first corner
     wings: [[0, 129.2, -18.5, 0], [0, 18.7, -53.8, -18.5]],
     roofs: [[null, 0, 129.2, -18.5, 0, 1], [null, 0, 18.7, -53.8, -18.5, 0], [[-2472.1, -395.1, -0.1440, 0.9896], 0, 93.1, 0, 18, 1]]
   },

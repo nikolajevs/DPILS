@@ -12,7 +12,7 @@ import { fortPhoto } from './textures.js';
    metre, z the colour under the render (uPatch), + 128 where bricks show there. The render is the colour of the house over
    the tone, the streaks and the patches of fort_plaster.webp (tools/gen-fort-textures.py), the brick and the stone are
    photographs. */
-const KIND = { render: 0, scored: 1, stone: 2, brick: 3, plain: 4, boards: 5, lined: 6 };   // scored: a render cut into blocks, lined: into courses only
+const KIND = { render: 0, scored: 1, stone: 2, brick: 3, plain: 4, boards: 5, lined: 6, old: 7 };   // scored: a render cut into blocks, lined: into courses only; old: what is left of a render over brick (old-walls.js)
 const PATCH = Array.from({ length: 48 }, () => new THREE.Vector3(0.36, 0.33, 0.28));   // linear; filled by town.js patchOf
 const VERT = s => { s.vertexShader = 'attribute vec2 aUv; attribute vec3 aInfo; attribute vec3 aTint;\nvarying vec2 vTu; varying vec4 vPane; varying vec3 vTi; varying vec3 vTc; varying vec3 vBrkP;\n' +
   s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvTu = aUv; vPane = vec4(aUv, abs(aUv)); vTi = aInfo; vTc = pow(aTint, vec3(2.2));').replace('#include <project_vertex>', '#include <project_vertex>' + BRK_VERT); };
@@ -27,7 +27,16 @@ function townWall() {
       float code = floor(vTi.x + 0.5), kind = floor(code / 32.0), wear = (code - kind * 32.0) / 31.0, pal = floor(vTi.z + 0.5);
       vec2 p = vTu; float up = floor(vTi.y + 0.5) * 0.1 - p.y, fw = max(length(dFdx(p)), length(dFdy(p))), bare = 0.0, brick = 0.0;
       vec3 a = texture2D(tPl, p / 3.2).rgb, col = vTc;
-      if (kind < 1.5 || kind > 5.5) {
+      if (kind > 6.5) {   // aTint the render, uPatch the brick, the wear the share of the wall that has lost its render
+        vec3 b = texture2D(tPl, p / vec2(13.7, 11.9) + 0.37).rgb, c = texture2D(tPl, p / vec2(47.0, 31.0) + 0.61).rgb, under = uPatch[int(mod(pal, 128.0))];
+        float field = 0.76 * b.b + 0.24 * a.g - wear;
+        vec3 bricks = texture2D(tBr, p / 2.6).rgb * vec3(2.42, 6.15, 9.3) * under * mix(0.8, 1.14, c.g);
+        bricks = mix(bricks, vTc * (0.62 + 0.5 * a.r), 0.4 * smoothstep(0.42, 0.85, 0.65 * c.b + 0.35 * a.b));   // a film of whitewash
+        brick = smoothstep(0.01 + fw, -0.012 - fw, field);
+        col = mix(vTc * (0.56 + 0.88 * a.r) * mix(0.84, 1.1, c.b), bricks, brick);
+        col *= 1.0 - 0.45 * smoothstep(0.035, 0.0, abs(field + 0.004)) * step(0.04, wear) * (1.0 - smoothstep(0.01, 0.05, fw));   // the broken edge of the render
+        col *= mix(vec3(0.66, 0.64, 0.58), vec3(1.0), smoothstep(-0.45, 0.7, p.y + 0.8 * (b.g - 0.4))) * mix(0.86, 1.0, smoothstep(0.0, 0.8, up + 0.5 * (a.g - 0.5)));
+      } else if (kind < 1.5 || kind > 5.5) {
         vec3 b = texture2D(tPl, p / vec2(13.7, 11.9) + 0.37).rgb, c = texture2D(tPl, p / vec2(47.0, 31.0) + 0.61).rgb, under = uPatch[int(mod(pal, 128.0))];
         float tone = 0.52 + 0.96 * a.r;
         col *= tone * mix(0.86, 1.1, c.b);
@@ -59,7 +68,7 @@ function townWall() {
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       {
         vec3 nm = (texture2D(tPlN, p / 3.2).rgb * 2.0 - 1.0) * vec3(1.5, 1.5, 1.0);
-        if (brick > 0.01) nm = mix(nm, texture2D(tBrN, p / 3.0).rgb * 2.0 - 1.0, brick * max(bare, step(2.5, kind)));
+        if (brick > 0.01) nm = mix(nm, texture2D(tBrN, p / (kind > 6.5 ? 2.6 : 3.0)).rgb * 2.0 - 1.0, brick * max(bare, step(2.5, kind)));
         vec3 pp = -vViewPosition, dp1 = dFdx(pp), dp2 = dFdy(pp); vec2 du1 = dFdx(p), du2 = dFdy(p);
         vec3 p2 = cross(dp2, normal), p1 = cross(normal, dp1), tT = p2 * du1.x + p1 * du2.x, tB = p2 * du1.y + p1 * du2.y;
         float im = inversesqrt(max(max(dot(tT, tT), dot(tB, tB)), 1e-12));
@@ -71,7 +80,7 @@ function townWall() {
 /* What closes the openings: aUv centred on the opening, metres; aInfo.x the panes across + 8 for a home open near the eye
    (house-windows.js draws its sashes there) + 16 × what it is + 128 with a bar across the lower sashes, y the arch of its top (0 none, else 1 + 30 × the height of
    the springing), z a seed 0–31 + 32 × the share of lit rooms 0–7. The rails are those of sash() there. */
-const SHUT = { window: 0, door: 1, bars: 2, cellar: 3, boards: 4 };
+const SHUT = { window: 0, door: 1, bars: 2, cellar: 3, boards: 4, mesh: 5 };
 function townGlass() {
   return std({ roughness: 0.8, metalness: 0 }, 'town-glass', s => {
     Object.assign(s.uniforms, PU, MU, { uNight: U.night, uLit: U.lit });
@@ -104,6 +113,11 @@ function townGlass() {
       } else if (what < 2.5) {   // iron bars over a window
         vec2 g = abs(fract(p / vec2(0.15, 0.48) + 0.5) - 0.5) * vec2(0.15, 0.48);
         if (min(g.x - 0.009, g.y - 0.013) > 0.0 || fw > 0.035) discard;
+      } else if (what > 4.5) {   // expanded metal in a frame of steel before a dark hall
+        float pitch = (2.0 * hs.x - 0.07) / n, e = edge - 0.07; if (n > 1.5) e = min(e, abs(mod(hs.x - abs(p.x) - 0.035 + pitch * 0.5, pitch) - pitch * 0.5) - 0.04);
+        vec2 g = p / vec2(0.075, 0.032); g = abs(fract(vec2(g.x + g.y, g.x - g.y) * 0.5) - 0.5);
+        float wire = mix(1.0 - smoothstep(0.05, 0.11, min(g.x, g.y)), 0.27, smoothstep(0.006, 0.02, fw));
+        col = mix(mix(vec3(0.007, 0.0075, 0.008), vec3(0.045, 0.046, 0.048), wire), col * (0.75 + 0.25 * smoothstep(0.0, 0.02, abs(e + 0.03))), 1.0 - smoothstep(-fw, fw, e));
       } else {   // boarded up
         float k = fract(p.y / 0.16 + seed); col *= (0.75 + 0.45 * h12(vec2(floor(p.y / 0.16 + seed), seed * 53.0))) * (1.0 - 0.6 * (1.0 - smoothstep(0.02, 0.09, min(k, 1.0 - k))));
       }
