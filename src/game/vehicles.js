@@ -1251,7 +1251,7 @@ function carTick(dt) {
   document.body.classList.toggle('carnear', i >= 0);
   hint(keyName(SET.keys.use) + (i > 0 ? ' — сесть пассажиром · свободно мест: ' + freeSeats(at).length : ' — сесть за руль'), i >= 0);
 }
-const SEAT_KEYS = () => TOUCH ? '' : ' · ' + keyName(SET.keys.w1) + '–' + keyName(SET.keys.w5) + ' — пересесть';
+const SEAT_KEYS = () => TOUCH ? '' : ' · ' + keyName(SET.keys.w1) + '–' + keyName(SET.keys['w' + (CAR_SPEC[CAR.me.kind].pass.length + 1)]) + ' — пересесть';   // as many as the car has seats
 
 // the ground, the asphalt, the walls and the houses exactly as the driver's car meets them, for the road swarm of the
 // tools (tools/road-swarm-page.mjs), which drives many cars over the city with this very physics
