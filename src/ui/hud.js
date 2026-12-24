@@ -19,8 +19,8 @@ const points = WIND.map((name, i) => {
   compass.appendChild(mark);
   return mark;
 });
-export function markRaidSide(side) {
-  points.forEach((mark, i) => mark.classList.toggle('raid', i === side));
+export function markRaidSides(sides) {
+  points.forEach((mark, i) => mark.classList.toggle('raid', sides.includes(i)));
 }
 
 function updateHud() {

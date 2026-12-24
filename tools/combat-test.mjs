@@ -45,7 +45,8 @@
    3d. The bots' eyes: noticing takes a moment (field of view, distance, stillness, a crouch), a shot is heard, leaves
       hide (server/foliage.mjs); a marksman climbs a fire ladder onto a roof and down; the RG-6 at a man on a roof and
       behind a wall. */
-import { BOT_HUBS, BULLET_G, CARGO, DOME_RISE, DRONES, FALL, GL, HIT, HOLY, INV, WEAPONS, NADE, NADE_STEP, NAPALM, RELOAD_MS, RESERVE, SIEGE, SMOKE, SPAWN, TRANSIT_HIT, W_BUS, W_DRONE, W_FALL, W_GL, W_TRAIN, W_TRAM, bulletAt, bulletDir, bulletDrop, dragDist, dragTime, dragVel, fireHeat, fireUnder, napalmCells, rayHit, smokeCore, smokeDepth, zoneDmg } from '../server/combat.mjs';
+import { DRONE_KINDS, RAID_FORMS, RAID_PLANS, BOT_HUBS, BULLET_G, CARGO, DOME_RISE, DRONES, FALL, GL, HIT, HOLY, INV, WEAPONS, NADE, NADE_STEP, NAPALM, RELOAD_MS, RESERVE, SIEGE, SMOKE, SPAWN, TRANSIT_HIT, W_BUS, W_DRONE, W_FALL, W_GL, W_TRAIN, W_TRAM, bulletAt, bulletDir, bulletDrop, dragDist, dragTime, dragVel, fireHeat, fireUnder, napalmCells, rayHit, smokeCore, smokeDepth, zoneDmg } from '../server/combat.mjs';
+import { fromText, planRaid } from '../server/drones.mjs';
 import { createGame, MUZZLE } from '../server/game.mjs';
 import { makePhysics } from '../server/physics.mjs';
 import { fenceIndex } from '../src/world/fence-shots.mjs';
@@ -2675,12 +2676,11 @@ console.log('drone raid event (createGame, controlled clock):');
     ok(A.all('chat').some(m => /Горячие небеса/.test(m.text) && m.text.includes(w.from)), 'the chat names the event and the side the drones come from');
     ok(g.dronesStart() === 'active' && g.siegeStart() === 'drones' && g.holyStart() === 'drones', 'no second raid, and no other event over this one');
     ok(!g.raid.drones.size, 'no drone in the air during the warning');
-    const side = g.raid.raid.side, first = [];
+    const vecs = g.raid.raid.plan.waves.flatMap(w => w.sides).map(k => [Math.sin(k * Math.PI / 4), -Math.cos(k * Math.PI / 4)]), first = [];
     s.run(DRONES.warnMs + 3000, () => { for (const d of g.raid.drones.values()) if (!first.some(f => f.id === d.id)) first.push({ id: d.id, x: d.x, z: d.z }); });
     const r = g.raid.raid;
-    ok(r.phase === 'raid' && r.total >= 20 && r.total <= 30, 'the raid follows: 20 to 30 drones', 'total ' + r?.total);
-    const sx = Math.sin(side * Math.PI / 4), sz = -Math.cos(side * Math.PI / 4);
-    ok(first.length > 2 && first.every(f => f.x * sx + f.z * sz > DRONES.enterR * 0.7), 'the drones come in from the announced side', JSON.stringify(first.slice(0, 2)));
+    ok(r.phase === 'raid' && r.total >= DRONES.countMin && r.total <= DRONES.countMax, 'the raid follows: the swarm of the settings', 'total ' + r?.total);
+    ok(first.length > 2 && first.every(f => vecs.some(([sx, sz]) => f.x * sx + f.z * sz > DRONES.enterR * 0.6)), 'the drones come in from the sides of the waves', JSON.stringify(first.slice(0, 2)));
     // the rest of the raid with the target out of it: the swarm is all launched, flies home, the next raid is scheduled
     const t0 = r.t0; let hiLaunched = 0, until = 0;
     s.p[0].siege = 'x';
@@ -2693,7 +2693,7 @@ console.log('drone raid event (createGame, controlled clock):');
   }
   { // a man in the open street
     const s = make({ ...flatWorld(), roofOver: () => null }), { g } = s, A = s.c[0], p = s.p[0];
-    s.place(p, 0, 0); g.dronesStart();
+    s.place(p, 0, 0); g.dronesStart('waves');
     s.run(DRONES.warnMs + 120000, () => p.alive);
     const h = A.all('hurt').filter(m => m.drone), k = A.last('kill');
     ok(!p.alive && h.length, 'a man in the open is hunted down', 'hp ' + p.hp);
@@ -2705,7 +2705,7 @@ console.log('drone raid event (createGame, controlled clock):');
   // (he stands by the east wall: at its window, when there is one)
   const inHouse = (win, seed) => withRandom(() => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296), () => {
     const s = make(house(win)), { g } = s, A = s.c[0], p = s.p[0]; let inRoom = 0, dives = 0, strikes = new Set(), deaths = 0;
-    s.place(p, 4, 0); g.dronesStart();
+    s.place(p, 4, 0); g.dronesStart('waves');
     s.run(DRONES.warnMs + DRONES.durMs, () => {
       if (!p.alive) { deaths++; s.place(p, 4, 0); }
       for (const d of g.raid.drones.values()) {
@@ -2721,7 +2721,7 @@ console.log('drone raid event (createGame, controlled clock):');
   const open = inHouse(true, 7);
   ok(open.dives && open.hurt && open.strikes.has('window') && open.strikes.has('body'), 'a man seen in a window is struck: some through it at him, some at the window', JSON.stringify({ dives: open.dives, hurt: open.hurt, strikes: [...open.strikes] }));
   ok(!open.inRoom, 'no drone is in the room but on the strike at the man himself', open.inRoom + ' steps');
-  ok(open.booms.every(b => Math.hypot(b.x, b.z) < 8), 'every blast is at the house he was seen in', JSON.stringify(open.booms.find(b => Math.hypot(b.x, b.z) >= 8)));
+  ok(open.booms.every(b => Math.hypot(b.x, b.z) < 9.5), 'every blast is at the house he was seen in (a drone next to the one that struck goes off with it, up to 3.5 m out)', JSON.stringify(open.booms.find(b => Math.hypot(b.x, b.z) >= 9.5)));
   { // a drone brought down by a bullet
     const s = make({ ...flatWorld(), roofOver: () => null }), { g } = s, A = s.c[0], p = s.p[0];
     s.place(p, 0, 0); p.siege = 'x';   // not a target: the drone hangs where the test puts it
@@ -2736,6 +2736,53 @@ console.log('drone raid event (createGame, controlled clock):');
     ok(!g.raid.drones.has(d.id) && A.last('dshot') && b && b.by === p.id && near(b.z, -30, 1), 'a bullet brings a drone down: it blows up where it hung', JSON.stringify(b));
     ok(hit && hit.kill && g.raid.raid.downs === 1 && p.hp === 100, 'the shooter gets the hitmarker, the raid counts the drone, the far blast hurts nobody');
     ok(g.dronesStop() && g.raid.raid?.phase === 'end', 'the admin calls the raid off');
+    g.stop();
+  }
+  { // the plans: every one of them sums up to its swarm, in waves, by the settings
+    const bad = [], span = DRONES.durMs * DRONES.waveShare, seen = new Set();
+    for (const kind of Object.keys(RAID_PLANS)) for (let k = 0; k < 60; k++) {
+      const cfg = { ...DRONES, countMin: 1 + k * 5, countMax: 1 + k * 5, wavesMin: 1 + k % 9, wavesMax: 1 + k % 9, mixFast: k % 3 / 2, mixHeavy: k % 4 / 3, mixScout: k % 5 / 4 };
+      const p = planRaid(cfg, kind), crew = p.waves.map(w => w.groups.flatMap(e => e[1]));
+      if (p.kind !== kind || p.total !== 1 + k * 5 || crew.flat().length !== p.total || p.waves.some((w, i) => crew[i].length !== w.n || !w.n || w.at < 0 || w.at > span || w.groups.some(([s, c]) => !c.length || c.length > RAID_FORMS[w.form].max || !w.sides.includes(s)) || crew[i].some(c => !DRONE_KINDS.some(K => K.k === c)))) bad.push(kind + ' ' + k);
+    }
+    ok(!bad.length, 'every plan at 1 to 296 drones: the waves add up, their groups fit their formations', bad.slice(0, 5).join(', '));
+    let last = '', twice = 0; for (let k = 0; k < 300; k++) { const p = planRaid(DRONES, '', last); if (p.kind === last) twice++; last = p.kind; seen.add(p.kind); }
+    ok(!twice && seen.size === Object.keys(RAID_PLANS).length, 'by lot all the plans come, none twice in a row', [...seen].join(' '));
+    const only = { ...DRONES, plans: { ...Object.fromEntries(Object.keys(RAID_PLANS).map(k => [k, 0])), ring: 1 } };
+    ok(planRaid(only, '', 'ring').kind === 'ring' && planRaid({ ...only, plans: {} }).kind === 'waves', 'the odds of the settings: only the ring; with none of them the waves');
+    const g1 = planRaid({ ...DRONES, countMin: 60, countMax: 60, wavesMin: 5, wavesMax: 5 }, 'growth').waves.map(w => w.n), pin = planRaid(DRONES, 'pincer'), ring = planRaid({ ...DRONES, countMin: 60, countMax: 60 }, 'ring'), pure = planRaid({ ...DRONES, mixFast: 0, mixHeavy: 0, mixScout: 0 }, 'chaos');
+    ok(g1.every((n, i) => !i || n >= g1[i - 1]) && g1[4] > g1[0], 'the growth: every wave is bigger', g1.join(' '));
+    ok(pin.sides.length === 2 && pin.waves.every(w => w.n < 2 || w.sides.length === 2) && ring.waves.every(w => w.sides.length === 8), 'the pincer comes from two sides at once, the ring from all eight');
+    ok(pure.waves.every(w => w.groups.every(e => e[1].every(c => c === 'fpv'))) && !pure.sides.length && fromText(pure.sides) === 'с разных сторон', 'no shares of the kinds: plain drones only; the chaos does not say from where');
+    ok(fromText([0]) === 'с севера' && fromText([0, 4]) === 'с севера и юга' && fromText(ring.sides) === 'со всех сторон', 'the sides in words');
+  }
+  { // the most in the air at once: the next groups wait for room
+    const s = make({ ...flatWorld(), roofOver: () => null }), { g } = s, keep = { airMax: DRONES.airMax, countMin: DRONES.countMin, countMax: DRONES.countMax }; let most = 0;
+    Object.assign(DRONES, { airMax: 20, countMin: 200, countMax: 200 }); g.dronesStart('strike'); s.run(DRONES.warnMs + 100000, () => { s.p[0].hp = 100; most = Math.max(most, g.raid.drones.size); });
+    ok(g.raid.raid.total === 200 && most > 12 && most <= 20, 'two hundred drones, no more than twenty of them in the air', 'most ' + most); Object.assign(DRONES, keep); g.stop();
+  }
+  { // the first group of a wave goes to a human, the hunt after one
+    const s = make({ ...flatWorld(), roofOver: () => null }, 2), { g } = s; for (let i = 0; i < 20; i++) g.addBot?.();
+    for (const p of s.p) p.protectUntil = 1e12;   // sought, but not struck
+    g.dronesStart('hunt'); const seek = new Map(), at = new Map(); s.run(DRONES.warnMs + DRONES.durMs * DRONES.waveShare + 5000, () => { for (const d of g.raid.drones.values()) if (d.grp && !at.has(d.id)) { at.set(d.id, d.grp.seek); const i = g.raid.raid.wave.i; seek.set(i, (seek.get(i) || new Set()).add(d.grp.seek)); } });
+    ok(seek.size >= DRONES.wavesMin && [...seek.values()].every(q => q.size === 1 && s.p.some(p => q.has(p.id))), 'a hunt: every wave after one human', JSON.stringify([...seek].map(([i, q]) => [i, [...q]])));
+    const w = s.c[0].all('drones').filter(m => m.wave).map(m => m.wave.i); ok(new Set(w).size === g.raid.raid.plan.waves.length, 'every wave is called out to the pages', [...new Set(w)].join(' '));
+    g.stop();
+  }
+  { // the kinds: the heavy one stands the first bullets, the scout calls the others and does not dive
+    const s = make({ ...flatWorld(), roofOver: () => null }), { g } = s, A = s.c[0], p = s.p[0], keep = { mixFast: DRONES.mixFast, mixHeavy: DRONES.mixHeavy, mixScout: DRONES.mixScout };
+    const kind = k => DRONE_KINDS.find(K => K.k === k); s.place(p, 0, 0); p.siege = 'x';
+    Object.assign(DRONES, { mixFast: 0, mixHeavy: 1, mixScout: 0 }); g.dronesStart('waves'); s.run(DRONES.warnMs + 1500, () => !g.raid.drones.size); Object.assign(DRONES, keep);
+    const d = [...g.raid.drones.values()].find(q => q.K.k === 'heavy'), hang = () => Object.assign(d, { x: 0, y: 21.7, z: -30, vx: 0, vy: 0, vz: 0, hist: [[s.clock - 2000, 0, 21.7, -30], [s.clock, 0, 21.7, -30]] }); s.place(p, 0, 0);
+    const l = Math.hypot(20, 30); let shots = 0;
+    while (g.raid.drones.has(d.id) && shots < 20) { hang(); msg(A, { t: 'shoot', w: 0, rays: [[0, 20 / l, -30 / l]] }); s.clock += 150; g.stepBullets(); shots++; }
+    ok(shots >= 6 && shots <= 9 && A.all('hit').filter(m => m.drone && !m.kill).length === shots - 1 && A.last('dboom').k === DRONE_KINDS.indexOf(kind('heavy')), 'the heavy drone falls to the seventh or so bullet of a rifle', 'shots ' + shots);
+    const [sc, near] = [...g.raid.drones.values()]; p.siege = null; g.raid.drones.clear();
+    Object.assign(sc, { K: kind('scout'), x: 0, y: 60, z: 60, vx: 0, vy: 0, vz: 0, grp: null, mode: 'search', seek: 0, scanAt: 0 }); Object.assign(near, { x: 400, y: 60, z: 0, grp: null, mode: 'search', seek: 0, sx: 900, sz: 0, seekAt: 1e12, scanAt: 1e12 });
+    g.raid.drones.set(sc.id, sc); g.raid.drones.set(near.id, near); p.protectUntil = 0; g.raid.raid.queue.length = 0; s.run(100);
+    ok(near.seek === p.id && Math.hypot(near.sx - p.x, near.sz - p.z) < 30 && A.last('dspot')?.n === 1, 'a scout that sees a man turns the drones near by to him, and he is told');
+    let dived = false; s.run(20000, () => { dived ||= sc.mode === 'dive'; p.hp = 100; }); ok(!dived && g.raid.drones.has(sc.id), 'the scout itself never dives');
+    const rows = [[1, 0, 0, 0], [2, 499, 0, 0], [3, 501, 0, 0], [4, 0, 0, -2000]]; ok(g.raid.near(rows, 0, 0).length === 2 && g.raid.near(undefined, 0, 0) === undefined, 'a page gets only the drones round its player');
     g.stop();
   }
 }

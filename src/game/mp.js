@@ -49,7 +49,7 @@ import { transitHit } from '../transit/transit.js';   // the timetable's trams, 
 import { setWhere } from './social.js';
 import { glassBlast, glassUnder, onGlass } from './glass.js';
 import { fxSamples, tracerShot, bindTracer, hitTracer, tickFx, clearFx, dmgFloat, ejectShell, onShellBounce, onFencePass, fenceSight, fenceStop, muzzleSmoke } from './impacts.js';
-import { WEAPONS as WSRV, AMMO_BOX, AMMO_NAME, GL, NAPALM, SMOKE, W_BUS, W_CAR, W_DRONE, W_TRAIN, W_TRAM, ammoKey, bulletAt, bulletDrop, isDot } from '../../server/combat.mjs';   // the server's own ballistics: the muzzle velocities, the drag and the bullet's fall
+import { WEAPONS as WSRV, AMMO_BOX, AMMO_NAME, DRONE_KINDS, GL, NAPALM, SMOKE, W_BUS, W_CAR, W_DRONE, W_TRAIN, W_TRAM, ammoKey, bulletAt, bulletDrop, isDot } from '../../server/combat.mjs';   // the server's own ballistics: the muzzle velocities, the drag and the bullet's fall
 import { rideSpread } from '../../server/vehicles.mjs';
 import { makePhysics } from '../../server/physics.mjs';   // the server's own shot scan: the page predicts the punched walls by the same code
 import { groundH } from '../fortress/ground-height.js';
@@ -900,7 +900,7 @@ function leaveGame() {
 }
 let bannerT = 0;
 // a blast where the server says (a grenade's 'boom', a drone's 'dboom'): the fireball and the smoke, the bang, the windows
-// round it, the white of the flash and the deafness close by; K scales the reach (the RG-6's round 0.75, a drone 1.15)
+// round it, the white of the flash and the deafness close by; K scales the reach (the RG-6's round 0.75, a drone 1.15 and by its kind)
 function blastFx(m, K) {
   const surf = boomNade(m), dd = Math.hypot(m.x - P.x, m.z - P.z), hear = 300; if (dd < hear) { const v = Math.min(1.2, (1 - dd / hear) * K); let real = false; try { real = boomSound(ac(), actx.master, 1.1 * v, dd, spot(m.x, P.y, m.z).pan, surf); } catch (e) {} if (!real) { bang(1.1 * v, true); tone(80, 35, 0.6, 0.5 * v, 'sine'); } }
   if (m.w != null) { if (dd < 6 && !MP.dead) deafen(0.4 * (1 - dd / 6), dd / 340); return; }   // under water: no flash, a dull thump
@@ -1301,10 +1301,12 @@ function onMsg(m) {
     case 'drones': { const r = setDrones(m);   // the «Горячие небеса» raid: the siren and the countdown, then the drones
       if (r.changed && m.phase === 'warn') banner('ГОРЯЧИЕ НЕБЕСА', 'drones');
       else if (r.changed && m.phase === 'raid') { banner('НАЛЁТ ДРОНОВ', 'drones'); tone(220, 180, 0.5, 0.25, 'sawtooth'); }
+      if (r.wave) feed('Волна ' + r.wave.i + ' из ' + r.wave.of + ': ' + r.wave.text, 'sys');
       break; }
     case 'dronesEnd': clearDrones(); break;
     case 'dshot': hitTracer(m.bid, m.d, 'nade'); if (m.by === MP.id) tone(1200, 1800, 0.09, 0.25, 'triangle'); break;   // a bullet met a drone: the tracer ends there in sparks, its blast ('dboom') comes at once
-    case 'dboom': droneGone(m.id); blastFx(m, 1.15); if (m.by) feed(m.by === MP.id ? 'Вы сбили FPV-дрон' : (m.bn || 'Игрок') + ' сбил FPV-дрон', m.by === MP.id ? 'mine' : 'sys'); break;   // a drone went off: the warhead's blast, a little bigger than a grenade's
+    case 'dspot': feed('Дрон-разведчик заметил вас: сюда летят дроны', 'dead'); tone(1500, 1500, 0.07, 0.2, 'square'); tone(1500, 1500, 0.07, 0.2, 'square', 0.14); break;
+    case 'dboom': { droneGone(m.id); const K = DRONE_KINDS[m.k] || DRONE_KINDS[0]; blastFx({ ...m, id: 0, size: K.radius }, 1.15 * K.radius); if (m.by) feed((m.by === MP.id ? 'Вы сбили ' : (m.bn || 'Игрок') + ' сбил ') + K.name, m.by === MP.id ? 'mine' : 'sys'); break; }   // a drone went off: the warhead's blast by its kind, the plain one's a little bigger than a grenade's; id 0: the grenades have numbers of their own
     case 'item': itemBack(m); break;
     case 'bag': addBag(m); if (m.own === MP.id && MP.dead) { const d = el('mpDeadBag'); d.textContent = 'Ваш рюкзак остался на месте гибели: ' + itemsLine(m.items, 5) + '. Его может забрать любой — успейте первым (' + span(m.left || 300000) + ')'; d.hidden = false; } break;   // the backpack of a fallen (server/game.mjs dropBag)
     case 'bagEnd': bagEnd(m.id); break;

@@ -2,13 +2,18 @@
    page draws it in src/game/drones.js). The game (game.mjs) owns the bodies, the damage and the sockets; this module
    owns the raid: its schedule, the warning, the swarm and every drone's flight, sight, dive and blast.
 
-   The schedule: DRONES.warnMs before the raid the siren sounds on every page and the chat names the side of the city
-   the drones come from (one of eight, at random); the raid lasts durMs. Like the other events it waits while another
-   one holds the field (the storm, the race on the hill, the siege) and never runs with the bots alone.
+   The schedule: DRONES.warnMs before the raid the siren sounds on every page and the chat names its plan and the sides of
+   the city the drones come from; the raid lasts durMs. Like the other events it waits while another one holds the field
+   (the storm, the race on the hill, the siege) and never runs with the bots alone.
 
-   The swarm: countMin…countMax drones, launched in `waves` over the first waveShare of the raid (the first wave the
-   biggest). Each is sent to where a player is (a human draws humanW times a bot's share, and a player already sought
-   by many draws fewer) and appears enterR metres out from him on the side of the raid, high over the roofs, flying in.
+   The plan (planRaid: all of it is drawn at the warning): countMin…countMax drones by one of RAID_PLANS — the odds are the
+   admin's, the last plan does not come twice in a row — cut into waves, each with its moment, its sides, its formation,
+   its height (low over the roofs, plain, high) and its crew: mixed, or as many of one kind as the deck has. A wave flies
+   in groups. A group appears enterR metres out from a player on its side, high over the roofs, and holds its formation
+   (the speed of its slowest, some of them round by a flank) until it is over him; there it breaks up and every drone
+   hunts by itself. Who a group is sent to: the first one of a wave to the human sought by the fewest, the rest by lot (a
+   human draws humanW times a bot's share, a player already sought by many draws fewer); in a hunt the whole wave goes
+   after one. With airMax drones in the air the next groups wait for room.
 
    A drone's flight, every STEP: 'search' — it cruises to the spot of the player it seeks (the spot is refreshed every
    few seconds, a few dozen metres off), circles it at `alt` metres over the highest roof ahead and scans for a victim
@@ -21,58 +26,126 @@
    touching anything (a wall, the ground) or within proxR of any body. A victim lost from sight for 3 s sends it back
    to the search. 'leave' — the raid is over: it climbs away to where it came from and is gone.
 
+   The kinds (DRONE_KINDS): the fast one and the heavy one fly the same with other numbers; the heavy one takes heavyHp of
+   damage before it falls. The scout never dives: over the spot it hangs higher and sees farther, and a body it sees is
+   called out — up to CALL drones near by turn to it, and a human is told he has been spotted.
+
    The blast is a grenade's (walls shield, two rays — chest and head), dmg at the heart falling to 0 at `radius`; it
    kills for nobody (W_DRONE: the kill feed names the drone) and sets off the drones close by. A bullet brings a drone
    down: the game's bullets meet it (posAt: its place rewound by the shooter's lag, as the page draws it) and it blows
    up where it is hit; the shooter earns ECON.drone. */
-import { DRONES, ECON } from './combat.mjs';
+import { DRONES, DRONE_KINDS, ECON, RAID_FORMS, RAID_PLANS } from './combat.mjs';
 
 const STEP = 50;   // ms: the flight's clock (game.mjs runs step on it)
 const SIDES = ['севера', 'северо-востока', 'востока', 'юго-востока', 'юга', 'юго-запада', 'запада', 'северо-запада'];
-const EDGE = 3400;   // the city is a square of ±3500 m: the drones appear within it
+const EDGE = 3300;   // the city is a square of ±3500 m: the groups appear within it
+const SEND_R = 500;   // metres round a player within which his snapshots carry the drones: the page draws them to 450 (src/game/drones.js SHOW)
+const CALL = 5, CALL_R = 700, CALL_MS = 4000;   // a scout's call: how many drones turn to the body it sees, from how far, how often
+const LEVELS = { low: { name: ' на бреющем', k: 0.45 }, mid: { name: '', k: 1 }, high: { name: ' с большой высоты', k: 1.9 } };   // the height of a wave over the roofs, the share of DRONES.alt
+
+const many = (n, one, few, lots) => (n % 10 === 1 && n % 100 !== 11 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? few : lots);
+const CREW = { mix: ['', ''], fast: ['скоростной ', 'скоростных '], heavy: ['тяжёлый ', 'тяжёлых '] };
+const swarmText = (n, lead = 'mix') => n + ' ' + many(n, ...CREW[lead], CREW[lead][1]) + many(n, 'дрон', 'дрона', 'дронов');
+// «с севера», «с севера и юга», «со всех сторон»
+export function fromText(sides) {
+  if (!sides.length) return 'с разных сторон';
+  if (sides.length > 4) return 'со всех сторон';
+  const n = sides.map(k => SIDES[k]);
+  return 'с ' + (n.length > 1 ? n.slice(0, -1).join(', ') + ' и ' + n[n.length - 1] : n[0]);
+}
+
+/* The plan of one raid: { kind, sides (announced; none: unknown), total, waves: [{ at (ms from the start), sides, form,
+   level, lead, crew: [[side, [the kind of each drone]], …] (the groups), hunt, quiet (not announced) }] }.
+   kind: one of RAID_PLANS, else it is drawn by the odds of cfg.plans, `last` left out while there is another. */
+export function planRaid(cfg = DRONES, kind = '', last = '', rnd = Math.random) {
+  const int = (a, b) => a + Math.floor(rnd() * (b - a + 1)), pick = a => a[Math.floor(rnd() * a.length)], shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = int(0, i); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  if (!Object.hasOwn(RAID_PLANS, kind)) {
+    let odds = Object.keys(RAID_PLANS).map(k => [k, cfg.plans[k] || 0]).filter(o => o[1] > 0);
+    if (odds.length > 1) odds = odds.filter(o => o[0] !== last);
+    let r = rnd() * odds.reduce((s, o) => s + o[1], 0); kind = odds.length ? odds[odds.length - 1][0] : 'waves';
+    for (const [k, w] of odds) if ((r -= w) <= 0) { kind = k; break; }
+  }
+  const n = int(cfg.countMin, Math.max(cfg.countMin, cfg.countMax)), side = int(0, 7), span = cfg.durMs * cfg.waveShare;
+  let W = Math.min(n, int(cfg.wavesMin, Math.max(cfg.wavesMin, cfg.wavesMax)));
+  // the deck: the kinds of all the drones of the raid, their shares a little off the settings each time
+  const some = share => Math.round(n * share * (0.6 + rnd() * 0.8)), deck = { heavy: some(cfg.mixHeavy), fast: some(cfg.mixFast), scout: some(cfg.mixScout), fpv: 0 };
+  const extra = deck.heavy + deck.fast + deck.scout - n; if (extra > 0) for (const k of ['fast', 'heavy', 'scout']) deck[k] = Math.floor(deck[k] * n / (n + extra));
+  deck.fpv = n - deck.heavy - deck.fast - deck.scout;
+  const draw = () => { let r = rnd() * (deck.fpv + deck.fast + deck.heavy); for (const k of ['fast', 'heavy', 'fpv']) if (deck[k] && (r -= deck[k]) <= 0) { deck[k]--; return k; } return deck.fpv ? (deck.fpv--, 'fpv') : null; };
+  // the waves by the plan: [the weight of its size, its moment 0…1, its sides]
+  const even = (k, m) => (m > 1 ? k / (m - 1) : 0), opp = (side + 4) % 8; let sides = [side], rows;
+  if (kind === 'growth') rows = Array.from({ length: W }, (_, i) => [i + 1, 1 - (1 - even(i, W)) ** 1.4, [side]]);   // the waves grow, the pauses shrink
+  else if (kind === 'pincer') { sides = [side, rnd() < 0.7 ? opp : (side + pick([2, 3, 5, 6])) % 8]; rows = Array.from({ length: W }, (_, i) => [1, even(i, W), sides]); }
+  else if (kind === 'ring') { sides = [0, 1, 2, 3, 4, 5, 6, 7]; W = Math.max(1, Math.min(W, Math.ceil(n / 8))); rows = Array.from({ length: W }, (_, i) => [1, even(i, W), shuffle([...sides])]); }
+  else if (kind === 'stream') { W = Math.ceil(n / 2); rows = Array.from({ length: W }, (_, i) => [1, even(i, W), [(side + int(7, 9)) % 8]]); }
+  else if (kind === 'strike') { W = Math.min(n, 3); rows = [[0.12, 0, [side]], [0.63, 0.3, [side]], [0.25, 1, [rnd() < 0.5 ? side : opp]]].slice(0, W); }
+  else if (kind === 'hunt') rows = Array.from({ length: W }, (_, i) => [1, even(i, W), [(side + int(7, 9)) % 8]]);
+  else if (kind === 'chaos') { sides = []; rows = Array.from({ length: W }, (_, i) => [0.4 + rnd() * 1.6, i ? Math.min(1, (i + (rnd() - 0.5) * 0.9) / Math.max(1, W - 1)) : 0, shuffle([0, 1, 2, 3, 4, 5, 6, 7]).slice(0, pick([1, 1, 2, 3]))]); }
+  else rows = Array.from({ length: W }, (_, i) => [W - i, even(i, W), [side]]);   // 'waves'
+  // the sizes: one drone a wave at least, the rest by the weights
+  const wsum = rows.reduce((s, r) => s + r[0], 0), size = rows.map(r => 1 + Math.floor((n - W) * r[0] / wsum));
+  for (let left = n - size.reduce((s, k) => s + k, 0), i = 0; left > 0; left--, i = (i + 1) % W) size[kind === 'growth' ? W - 1 - i : i]++;
+  let form = '';
+  const waves = rows.map(([, at, ss], i) => {
+    const quiet = kind === 'stream';
+    form = pick((quiet ? ['string', 'pairs'] : Object.keys(RAID_FORMS)).filter(f => quiet || f !== form));
+    const level = pick(['mid', 'mid', 'mid', 'low', 'low', 'high']);
+    // the crew: the scouts are dealt over the first waves, then as many of the leading kind as there are, then by lot
+    const crew = []; let lead = 'mix';
+    const sc = kind === 'strike' ? (i ? 0 : deck.scout) : Math.ceil(deck.scout / Math.max(1, Math.ceil(W / 2) - i));
+    for (let k = Math.min(sc, deck.scout, size[i]); k > 0; k--) { deck.scout--; crew.push('scout'); }
+    const led = rnd() < 0.45 ? pick(['fast', 'fast', 'heavy']) : ''; let got = 0;
+    if (led) while (crew.length < size[i] && deck[led]) { deck[led]--; crew.push(led); got++; }
+    if (got > size[i] * 0.6) lead = led;
+    while (crew.length < size[i]) { let k = draw(); if (!k) { deck.scout--; k = 'scout'; } crew.push(k); }
+    // the groups: the crew dealt over the sides of the wave, each side's share cut to the size of the formation
+    const groups = [], F = RAID_FORMS[form], on = ss.slice(0, size[i]);
+    on.forEach((sd, j) => { const part = crew.filter((_, c) => c % on.length === j); const cut = Math.ceil(part.length / F.max); for (let c = 0; c < cut; c++) groups.push([sd, part.slice(Math.floor(part.length * c / cut), Math.floor(part.length * (c + 1) / cut))]); });
+    return { at: Math.round(at * span), n: size[i], sides: on, form, level, lead, groups, hunt: kind === 'hunt', quiet };
+  });
+  return { kind, sides, total: n, waves: waves.sort((a, b) => a.at - b.at) };
+}
 
 /* g: the game's side of it — world (freePath, ground, roofOver, foliage), players, now(), all(msg), hurt(v, dmg, at)
-   (a drone's blow: nobody's), knock(v, vx, vy, vz) (the blast's push), earn(p, coins, why), noise(x, y, z) (the bots
+   (a drone's blow: nobody's), tell(p, msg) (a word to one player), knock(v, vx, vy, vz) (the blast's push), earn(p, coins, why), noise(x, y, z) (the bots
    hear the blast), evOn() (the admin's auto-run), busy() (the reason another event holds the field, or ''), fmtSpan(ms),
    area {cx, cz} (where to go with nobody on the field) */
 export function createRaid(g) {
   const { world, players, now, all } = g;
   const drones = new Map();
-  let raid = null, seq = 1, did = 1, nextAt = now() + DRONES.firstMs;
+  let raid = null, lastPlan = '', seq = 1, did = 1, nextAt = now() + DRONES.firstMs;
   const r1 = v => Math.round(v * 10) / 10;
   const sky = (x, z) => { const gr = world.ground(x, z), r = world.roofOver ? world.roofOver(x, z) : null; return r != null && r > gr ? r : gr; };
   const sideVec = k => [Math.sin(k * Math.PI / 4), -Math.cos(k * Math.PI / 4)];   // toward where they come from: north is −z, east +x
 
   function pub(t = now()) {
     if (!raid) return null;
-    const until = raid.phase === 'warn' ? raid.t0 : raid.until;
-    return { id: raid.id, phase: raid.phase, left: Math.max(0, until - t), side: raid.side, from: SIDES[raid.side], total: raid.total, air: drones.size, launched: raid.launched, downs: raid.downs, kills: raid.kills, durMs: DRONES.durMs };
+    const until = raid.phase === 'warn' ? raid.t0 : raid.until, w = raid.wave, sides = w && raid.phase === 'raid' ? w.sides : raid.plan.sides, P = RAID_PLANS[raid.plan.kind];
+    return { id: raid.id, phase: raid.phase, left: Math.max(0, until - t), plan: raid.plan.kind, name: P.name, hint: P.hint, sides, from: fromText(sides), total: raid.total, air: drones.size, launched: raid.launched, downs: raid.downs, kills: raid.kills, durMs: DRONES.durMs,
+      wave: w && !w.quiet ? { i: w.i, of: raid.plan.waves.length, text: w.text } : undefined };
   }
   const beat = t => { raid.beat = t; all({ t: 'drones', ...pub(t) }); };
 
-  // the warning: the raid itself follows it warnMs later. 'ok', or why not ('active', 'storm', 'siege', 'holy', 'round', 'no-players')
-  function start(t) {
+  // the warning: the raid itself follows it warnMs later; kind: the plan the admin chose ('' — by lot). 'ok', or why not ('active', 'storm', 'siege', 'holy', 'round', 'no-players')
+  function start(t, kind = '') {
     if (raid) return 'active';
     const b = g.busy(); if (b) return b;
     if (![...players.values()].some(p => !p.bot)) return 'no-players';   // the bots alone are not raided: nobody would see it
-    raid = { id: seq++, phase: 'warn', t0: t + DRONES.warnMs, until: 0, side: Math.random() * 8 | 0, total: 0, launched: 0, downs: 0, kills: 0, plan: [], pi: 0, beat: t };
+    const plan = planRaid(DRONES, kind, lastPlan); lastPlan = plan.kind;
+    raid = { id: seq++, phase: 'warn', t0: t + DRONES.warnMs, until: 0, plan, total: plan.total, launched: 0, downs: 0, kills: 0, queue: [], wave: null, beat: t };
     beat(t);
-    all({ t: 'chat', text: '🚨 Горячие небеса: через ' + g.fmtSpan(DRONES.warnMs) + ' с ' + SIDES[raid.side] + ' налетят FPV-дроны камикадзе. Уходите под крышу и держитесь подальше от окон' });
+    all({ t: 'chat', text: '🚨 Горячие небеса: через ' + g.fmtSpan(DRONES.warnMs) + ' ' + fromText(plan.sides) + ' налетят FPV-дроны камикадзе. «' + RAID_PLANS[plan.kind].name + '» — ' + RAID_PLANS[plan.kind].hint + '. Уходите под крышу и держитесь подальше от окон' });
     return 'ok';
   }
   function begin(t) {
     raid.phase = 'raid'; raid.t0 = t; raid.until = t + DRONES.durMs;
-    const n = DRONES.countMin + Math.floor(Math.random() * (Math.max(DRONES.countMin, DRONES.countMax) - DRONES.countMin + 1));
-    const W = Math.max(1, Math.round(DRONES.waves)), span = DRONES.durMs * DRONES.waveShare, wsum = W * (W + 1) / 2;
-    let left = n;
-    for (let i = 0; i < W; i++) {
-      const k = i === W - 1 ? left : Math.min(left, Math.round(n * (W - i) / wsum)); left -= k;
-      const at = t + (W > 1 ? span * i / (W - 1) : 0);
-      for (let j = 0; j < k; j++) raid.plan.push(at + j * 500 + Math.random() * 400);   // a wave comes in a string, half a second apart
-    }
-    raid.plan.sort((a, b) => a - b); raid.total = n;
+    raid.plan.waves.forEach((w, i) => {
+      w.i = i + 1; w.text = swarmText(w.n, w.lead) + ' ' + fromText(w.sides) + ', ' + RAID_FORMS[w.form].name + LEVELS[w.level].name;
+      w.groups.forEach(([side, crew], j) => raid.queue.push({ at: t + w.at + (j ? Math.random() * 4000 : 0), w, side, crew, lead: !j }));   // the groups of a wave come within a few seconds
+    });
+    raid.queue.sort((a, b) => a.at - b.at);
     beat(t);
-    all({ t: 'chat', text: '🚨 Горячие небеса: налёт! ' + n + ' FPV-дронов с ' + SIDES[raid.side] + ' — ' + g.fmtSpan(DRONES.durMs) + '. Дрон можно сбить выстрелом' });
+    all({ t: 'chat', text: '🚨 Горячие небеса: налёт! ' + swarmText(raid.total) + ' ' + fromText(raid.plan.sides) + ' — ' + g.fmtSpan(DRONES.durMs) + '. Дрон можно сбить выстрелом' });
   }
   // the raid is over (its time, the admin, the storm): the drones left fly home; the event ends once they are gone
   function finish(t, why) {
@@ -91,8 +164,14 @@ export function createRaid(g) {
   // ---- the victims: who a drone is sent to, and who it sees ----
   const divers = id => { let n = 0; for (const d of drones.values()) if (d.mode === 'dive' && d.target === id) n++; return n; };
   const free = (p, t) => p.alive && t > p.protectUntil && !p.siege;
-  function pickSeek(t) {
+  // human: the human sought by the fewest, if there is one in the field
+  function pickSeek(human = false) {
     const cnt = new Map(); for (const d of drones.values()) if (d.seek) cnt.set(d.seek, (cnt.get(d.seek) || 0) + 1);
+    if (human) {
+      let best = null, least = 1e9;
+      for (const p of players.values()) { if (p.bot || !p.alive || p.siege) continue; const n = (cnt.get(p.id) || 0) + Math.random(); if (n < least) { least = n; best = p; } }
+      if (best) return best;
+    }
     const c = []; let tot = 0;
     for (const p of players.values()) { if (!p.alive || p.siege) continue; const w = (p.bot ? 1 : DRONES.humanW) / (1 + (cnt.get(p.id) || 0)); c.push([p, w]); tot += w; }
     let r = Math.random() * tot; for (const [p, w] of c) if ((r -= w) <= 0) return p;
@@ -102,7 +181,7 @@ export function createRaid(g) {
   function seenPart(d, p) {
     for (const pt of [[p.x, p.y - 0.45 * (p.eye || 1.7), p.z], [p.x, p.y - 0.12, p.z]]) {
       const dx = pt[0] - d.x, dy = pt[1] - d.y, dz = pt[2] - d.z, l = Math.hypot(dx, dy, dz);
-      if (l > DRONES.see) return null;
+      if (l > DRONES.see * d.K.see) return null;
       if (l > 1 && world.freePath([d.x, d.y, d.z], [dx / l, dy / l, dz / l], l) < l - 0.5) continue;
       if (world.foliage) { const tau = world.foliage.depth([d.x, d.y, d.z], pt); if (tau > 0.05 && Math.random() > Math.exp(-tau)) continue; }   // the leaves hide: the deeper, the likelier unseen
       return pt;
@@ -122,11 +201,18 @@ export function createRaid(g) {
   }
   // the nearest free bodies within sight: the first one seen (and not already dived on by maxDive) is the victim
   function scan(d, t) {
-    const c = [];
-    for (const p of players.values()) { if (!free(p, t)) continue; const dd = Math.hypot(p.x - d.x, p.y - d.y, p.z - d.z); if (dd < DRONES.see) c.push([dd, p]); }
+    const c = [], see = DRONES.see * d.K.see;
+    for (const p of players.values()) { if (!free(p, t)) continue; const dd = Math.hypot(p.x - d.x, p.y - d.y, p.z - d.z); if (dd < see) c.push([dd, p]); }
     c.sort((a, b) => a[0] - b[0]);
-    for (let i = 0; i < c.length && i < 3; i++) { const p = c[i][1]; if (divers(p.id) >= DRONES.maxDive) continue; const pt = seenPart(d, p); if (pt) return { p, pt }; }
+    for (let i = 0; i < c.length && i < 3; i++) { const p = c[i][1]; if (d.K.k !== 'scout' && divers(p.id) >= DRONES.maxDive) continue; const pt = seenPart(d, p); if (pt) return { p, pt }; }
     return null;
+  }
+  // a scout sees a body: the nearest drones still searching turn to it, and a human is told
+  function callOut(d, p, t) {
+    const near = [...drones.values()].filter(o => o.mode === 'search' && o.K.k !== 'scout' && o.seek !== p.id && Math.hypot(o.x - p.x, o.z - p.z) < CALL_R).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z)).slice(0, CALL);
+    for (const o of near) { o.grp = null; o.seek = p.id; o.sx = p.x + (Math.random() - 0.5) * 30; o.sz = p.z + (Math.random() - 0.5) * 30; o.seekAt = t + 8000; }
+    d.seek = p.id; d.sx = p.x; d.sz = p.z; d.seekAt = t + 8000;
+    if (!p.bot && near.length && g.tell && t >= (p.spottedAt || 0) + 12000) { p.spottedAt = t; g.tell(p, { t: 'dspot', n: near.length }); }
   }
   function dive(d, v, t) {
     d.mode = 'dive'; d.target = v.p.id; d.seenAt = t; d.checkAt = t + 150;
@@ -139,19 +225,19 @@ export function createRaid(g) {
   // ---- the blast: a grenade's, nobody's ----
   function boom(d, at, by = null) {
     if (!drones.delete(d.id)) return;
-    const t = now();
-    all({ t: 'dboom', id: d.id, x: +at[0].toFixed(2), y: +at[1].toFixed(2), z: +at[2].toFixed(2), by: by ? by.id : undefined, bn: by ? by.name : undefined });
+    const t = now(), R = DRONES.radius * d.K.radius;
+    all({ t: 'dboom', id: d.id, k: DRONE_KINDS.indexOf(d.K) || undefined, x: +at[0].toFixed(2), y: +at[1].toFixed(2), z: +at[2].toFixed(2), by: by ? by.id : undefined, bn: by ? by.name : undefined });
     if (g.noise) g.noise(at[0], at[1], at[2]);
     const blocked = (o, p) => { const bx = p[0] - o[0], by2 = p[1] - o[1], bz = p[2] - o[2], l = Math.hypot(bx, by2, bz); return l > 0.6 && world.freePath(o, [bx / l, by2 / l, bz / l], l) < l - 0.7; };
     const o = [at[0], at[1], at[2]];
     for (const v of players.values()) {
       if (!v.alive || t <= v.protectUntil || v.siege) continue;
       const c = [v.x, v.y - 0.41 * (v.eye || 1.7), v.z], dx = c[0] - o[0], dy = c[1] - o[1], dz = c[2] - o[2], dist = Math.hypot(dx, dy, dz);
-      if (dist >= DRONES.radius) continue;
+      if (dist >= R) continue;
       const cover = (blocked(o, c) ? 1 : 0) + (blocked(o, [v.x, v.y - 0.1, v.z]) ? 1 : 0);
       if (cover === 2) continue;
-      const k = (1 - dist / DRONES.radius) * (cover ? 0.5 : 1);
-      g.hurt(v, Math.round(DRONES.dmg * k), o);
+      const k = (1 - dist / R) * (cover ? 0.5 : 1);
+      g.hurt(v, Math.round(DRONES.dmg * d.K.dmg * k), o);
       if (!v.alive) { if (raid) raid.kills++; continue; }
       let ux, uy, uz;
       if (dist < 0.5) { const a = Math.random() * 6.283; ux = Math.cos(a) * 0.78; uz = Math.sin(a) * 0.78; uy = 0.62; } else { ux = dx / dist; uy = dy / dist; uz = dz / dist; }
@@ -161,14 +247,23 @@ export function createRaid(g) {
   }
 
   // ---- the flight ----
-  function launch(t) {
-    const seek = pickSeek(t), ax = seek ? seek.x : g.area.cx, az = seek ? seek.z : g.area.cz, [sx, sz] = sideVec(raid.side);
-    const back = DRONES.enterR * (0.85 + Math.random() * 0.3), lat = (Math.random() - 0.5) * 320;
-    const x = Math.max(-EDGE, Math.min(EDGE, ax + sx * back - sz * lat)), z = Math.max(-EDGE, Math.min(EDGE, az + sz * back + sx * lat));
-    const d = { id: did++, x, y: sky(x, z) + DRONES.alt + 25 + Math.random() * 25, z, vx: -sx * DRONES.speed, vy: 0, vz: -sz * DRONES.speed, mode: 'search',
-      seek: seek ? seek.id : 0, sx: ax, sz: az, seekAt: t + 6000, alt: DRONES.alt * (0.8 + Math.random() * 0.45), orbit: Math.random() * 6.283, odir: Math.random() < 0.5 ? 1 : -1,
-      scanAt: t + 1500 + Math.random() * 500, target: 0, strike: 'body', aim: null, seenAt: 0, checkAt: 0, hist: [], fuse: false, leaveAt: 0 };
-    drones.set(d.id, d); raid.launched++;
+  // a group flies in: in its formation, enterR out from the one it is sent to, some of them round by a flank
+  function launch(e, t) {
+    const { w, crew } = e, hunted = w.hunt && w.prey && players.get(w.prey), seek = hunted && hunted.alive && !hunted.siege ? hunted : pickSeek(e.lead);
+    if (w.hunt && seek) w.prey = seek.id;
+    if (raid.wave !== w) { raid.wave = w; raid.fresh = true; }
+    const ax = seek ? seek.x : g.area.cx, az = seek ? seek.z : g.area.cz, [sx, sz] = sideVec(e.side), clamp = v => Math.max(-EDGE, Math.min(EDGE, v));
+    const back = DRONES.enterR * (0.85 + Math.random() * 0.45), lat = (Math.random() - 0.5) * 320, x0 = clamp(ax + sx * back - sz * lat), z0 = clamp(az + sz * back + sx * lat);
+    const bend = Math.random() < 0.4 ? (Math.random() < 0.5 ? 1 : -1) * (120 + Math.random() * 160) : 0;   // by a flank: over a point aside of the straight way
+    const kinds = crew.map(k => DRONE_KINDS.find(K => K.k === k)), alt = DRONES.alt * LEVELS[w.level].k * (0.85 + Math.random() * 0.3), F = RAID_FORMS[w.form];
+    const grp = { seek: seek ? seek.id : 0, x: ax, z: az, at: t + 6000, sp: DRONES.speed * Math.min(...kinds.map(K => K.speed)), way: bend ? [ax + sx * back * 0.45 - sz * bend, az + sz * back * 0.45 + sx * bend] : null };
+    kinds.forEach((K, i) => {
+      const [f, s, up] = F.at(i, kinds.length), ox = -sx * f - sz * s + (Math.random() - 0.5) * 2, oz = -sz * f + sx * s + (Math.random() - 0.5) * 2, x = x0 + ox, z = z0 + oz, a = Math.max(10, alt * K.alt) + up;
+      const d = { id: did++, K, hp: K.k === 'heavy' ? DRONES.heavyHp : 1, x, y: sky(x, z) + a + 15, z, vx: -sx * grp.sp, vy: 0, vz: -sz * grp.sp, mode: 'search', side: e.side, grp, ox, oz, way: grp.way,
+        seek: grp.seek, sx: ax, sz: az, seekAt: 0, alt: a, orbit: Math.random() * 6.283, odir: Math.random() < 0.5 ? 1 : -1,
+        scanAt: t + 1500 + Math.random() * 500, target: 0, strike: 'body', aim: null, seenAt: 0, checkAt: 0, hist: [], fuse: false, leaveAt: 0, floor: 0, floorAt: 0 };
+      drones.set(d.id, d); raid.launched++;
+    });
   }
   function steer(d, vx, vy, vz, acc, dt) {
     let ax = vx - d.vx, ay = vy - d.vy, az = vz - d.vz; const a = Math.hypot(ax, ay, az), m = acc * dt;
@@ -176,7 +271,10 @@ export function createRaid(g) {
     d.vx += ax; d.vy += ay; d.vz += az;
   }
   // the height over the roofs ahead along the heading (hx, hz)
-  function cruiseY(d, hx, hz) { let fl = -1e9; for (const s of [0, 12, 28, 48]) fl = Math.max(fl, sky(d.x + hx * s, d.z + hz * s)); return fl + d.alt; }
+  function cruiseY(d, hx, hz, t) {
+    if (t >= d.floorAt) { d.floorAt = t + 3 * STEP; d.floor = -1e9; for (const s of [0, 12, 28, 48]) d.floor = Math.max(d.floor, sky(d.x + hx * s, d.z + hz * s)); }   // the roofs ahead: every third step is enough
+    return d.floor + d.alt;
+  }
   function fly(d, t, dt) {
     if (d.fuse) { boom(d, [d.x, d.y, d.z]); return; }
     if (d.mode === 'dive') {
@@ -196,25 +294,32 @@ export function createRaid(g) {
       const ax = d.aim[0] - d.x, ay = d.aim[1] - d.y, az = d.aim[2] - d.z, l = Math.hypot(ax, ay, az) || 1;
       if (d.strike === 'window' && l < Math.max(0.9, Math.hypot(d.vx, d.vy, d.vz) * dt)) { boom(d, d.aim); return; }   // at the glass, or past it with this very step (2 m at full speed)
       if (t - d.seenAt > 600 && l < 1.2) toSearch(d, t);   // at the spot he was last seen, and he is not there: up again
-      else steer(d, ax / l * DRONES.diveSpeed, ay / l * DRONES.diveSpeed, az / l * DRONES.diveSpeed, DRONES.diveAccel, dt);
+      else { const v = DRONES.diveSpeed * d.K.dive; steer(d, ax / l * v, ay / l * v, az / l * v, DRONES.diveAccel * d.K.turn, dt); }
     }
     if (d.mode !== 'dive' && under(d.x, d.y, d.z)) { boom(d, [d.x, d.y, d.z]); return; }   // the dive through a window was broken off in the room (the victim is gone): it goes off there, a room is no place to search
     if (d.mode === 'search') {
-      let p = players.get(d.seek);
-      if (!p || !p.alive) { p = pickSeek(t); d.seek = p ? p.id : 0; d.seekAt = 0; }
-      if (p && t >= d.seekAt) { d.sx = p.x + (Math.random() - 0.5) * 70; d.sz = p.z + (Math.random() - 0.5) * 70; d.seekAt = t + 5000 + Math.random() * 3000; }
-      const dx = d.sx - d.x, dz = d.sz - d.z, dh = Math.hypot(dx, dz);
-      let hx, hz, sp = DRONES.speed;
-      if (dh > 90) { hx = dx / dh; hz = dz / dh; }
-      else {   // over the spot: circles round it, 50 m out, looking down into the streets
-        d.orbit += d.odir * dt * sp * 0.7 / 50;
-        const ox = d.sx + Math.cos(d.orbit) * 50 - d.x, oz = d.sz + Math.sin(d.orbit) * 50 - d.z, ol = Math.hypot(ox, oz) || 1; hx = ox / ol; hz = oz / ol; sp *= 0.7;
+      const q = d.grp, scout = d.K.k === 'scout'; let hx, hz, sp = DRONES.speed * d.K.speed;
+      if (q) {   // in the formation: the group's spot (or the point of the flank first), its own place in it, the speed of the slowest
+        if (t >= q.at) { const p = players.get(q.seek); q.at = t + 5000 + Math.random() * 3000; if (p && p.alive) { q.x = p.x + (Math.random() - 0.5) * 60; q.z = p.z + (Math.random() - 0.5) * 60; } }
+        const dx = (d.way ? d.way[0] : q.x) + d.ox - d.x, dz = (d.way ? d.way[1] : q.z) + d.oz - d.z, dh = Math.hypot(dx, dz) || 1;
+        if (d.way && dh < 50) d.way = null; else if (!d.way && dh < 110) { d.grp = null; d.sx = q.x; d.sz = q.z; d.seekAt = t + 3000 + Math.random() * 3000; }
+        hx = dx / dh; hz = dz / dh; sp = q.sp;
+      } else {
+        let p = players.get(d.seek);
+        if (!p || !p.alive) { p = pickSeek(); d.seek = p ? p.id : 0; d.seekAt = 0; }
+        if (p && t >= d.seekAt) { d.sx = p.x + (Math.random() - 0.5) * 70; d.sz = p.z + (Math.random() - 0.5) * 70; d.seekAt = t + 5000 + Math.random() * 3000; }
+        const dx = d.sx - d.x, dz = d.sz - d.z, dh = Math.hypot(dx, dz), R = scout ? 75 : 50;
+        if (dh > R + 40) { hx = dx / dh; hz = dz / dh; }
+        else {   // over the spot: circles round it, R metres out, looking down into the streets
+          d.orbit += d.odir * dt * sp * 0.7 / R;
+          const ox = d.sx + Math.cos(d.orbit) * R - d.x, oz = d.sz + Math.sin(d.orbit) * R - d.z, ol = Math.hypot(ox, oz) || 1; hx = ox / ol; hz = oz / ol; sp *= 0.7;
+        }
       }
-      steer(d, hx * sp, Math.max(-5, Math.min(8, (cruiseY(d, hx, hz) - d.y) * 0.9)), hz * sp, DRONES.accel, dt);
-      if (t >= d.scanAt) { d.scanAt = t + 500; const v = scan(d, t); if (v) dive(d, v, t); }
+      steer(d, hx * sp, Math.max(-5, Math.min(8, (cruiseY(d, hx, hz, t) - d.y) * 0.9)), hz * sp, DRONES.accel * d.K.turn, dt);
+      if (t >= d.scanAt) { d.scanAt = t + 500; const v = scan(d, t); if (v) { if (scout) { callOut(d, v.p, t); d.scanAt = t + CALL_MS; } else { d.grp = null; dive(d, v, t); } } }
     } else if (d.mode === 'leave') {
-      const [sx, sz] = sideVec(raid ? raid.side : 0);
-      steer(d, sx * DRONES.speed * 1.2, Math.max(-2, Math.min(8, (cruiseY(d, sx, sz) + 30 - d.y) * 0.5)), sz * DRONES.speed * 1.2, DRONES.accel, dt);
+      const [sx, sz] = sideVec(d.side);
+      steer(d, sx * DRONES.speed * 1.2, Math.max(-2, Math.min(8, (cruiseY(d, sx, sz, t) + 30 - d.y) * 0.5)), sz * DRONES.speed * 1.2, DRONES.accel, dt);
     }
     // the move: a dive ends on what it touches; the cruise never throws itself on a wall — it rises over it
     const sp = Math.hypot(d.vx, d.vy, d.vz), len = sp * dt;
@@ -257,7 +362,7 @@ export function createRaid(g) {
     if (raid.phase !== 'end' && g.busy() === 'storm') finish(t, 'storm');   // the storm takes the field: the drones go home
     if (raid.phase === 'warn') { if (t >= raid.t0) begin(t); else if (t - raid.beat >= 1000) beat(t); return; }
     if (raid.phase === 'raid') {
-      while (raid.pi < raid.plan.length && raid.plan[raid.pi] <= t) { raid.pi++; launch(t); }
+      while (raid.queue.length && raid.queue[0].at <= t && (!drones.size || drones.size + raid.queue[0].crew.length <= DRONES.airMax)) launch(raid.queue.shift(), t);
       if (t >= raid.until) finish(t, 'time');
     }
     for (const d of [...drones.values()]) {
@@ -265,7 +370,7 @@ export function createRaid(g) {
       if (d.mode === 'leave' && drones.has(d.id) && t - d.leaveAt > 25000) drones.delete(d.id);
     }
     if (raid.phase === 'end' && (!drones.size || t - raid.until > 30000)) { close(t); return; }
-    if (t - raid.beat >= 1000) beat(t);
+    if (raid.fresh || t - raid.beat >= 1000) { raid.fresh = false; beat(t); }   // a new wave is called out at once
   }
 
   return {
@@ -274,11 +379,17 @@ export function createRaid(g) {
     get nextAt() { return nextAt; },
     stop() { if (!raid) return false; const t = now(); if (raid.phase === 'warn') { finish(t, 'admin'); close(t); } else finish(t, 'admin'); return true; },
     next(ms) { if (raid) return false; nextAt = now() + Math.max(0, ms); return true; },
-    reset() { const t = now(); if (raid) close(t); nextAt = t + DRONES.firstMs; },   // a new match: the schedule from its start
-    // a bullet met drone d at `at`: it blows up there, the shooter earns his coins
-    shotDown(d, at, by) { if (!drones.has(d.id)) return; if (raid) raid.downs++; if (by && g.earn) g.earn(by, ECON.drone, 'drone'); boom(d, at, by); },
-    // the drones in the air for the snapshot: [id, x, y, z, heading, mode] (0 search, 1 dive, 2 leave)
-    snap() { if (!drones.size) return undefined; const o = []; for (const d of drones.values()) o.push([d.id, r1(d.x), r1(d.y), r1(d.z), +Math.atan2(d.vx, d.vz).toFixed(2), d.mode === 'dive' ? 1 : d.mode === 'leave' ? 2 : 0]); return o; },
+    reset() { const t = now(); lastPlan = ''; if (raid) close(t); nextAt = t + DRONES.firstMs; },   // a new match: the schedule from its start
+    // a bullet of dmg met drone d at `at`: a heavy one stands the first few; downed, it blows up there and the shooter earns his coins. true: it is down
+    shot(d, at, by, dmg = Infinity) {
+      if (!drones.has(d.id)) return false;
+      if (d.K.k === 'heavy' && (d.hp -= dmg) > 0) return false;
+      if (raid) raid.downs++; if (by && g.earn) g.earn(by, Math.round(ECON.drone * d.K.coins), 'drone'); boom(d, at, by); return true;
+    },
+    // the drones in the air for the snapshot: [id, x, y, z, heading, mode (0 search, 1 dive, 2 leave), kind (DRONE_KINDS)]
+    snap() { if (!drones.size) return undefined; const o = []; for (const d of drones.values()) o.push([d.id, r1(d.x), r1(d.y), r1(d.z), +Math.atan2(d.vx, d.vz).toFixed(2), d.mode === 'dive' ? 1 : d.mode === 'leave' ? 2 : 0, DRONE_KINDS.indexOf(d.K)]); return o; },
+    // the rows of that list a page at (x, z) can draw or hear: with a hundred in the air the rest is only traffic
+    near(rows, x, z) { return rows && rows.filter(r => Math.abs(r[1] - x) < SEND_R && Math.abs(r[3] - z) < SEND_R); },
     STEP,
   };
 }

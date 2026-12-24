@@ -197,6 +197,7 @@ tr.dim td { opacity: .45; }
 .ev-grid label { display: grid; gap: 5px; font-size: 10px; letter-spacing: .09em; color: var(--muted); text-transform: uppercase; font-family: var(--f-display); }
 .ev-grid input { width: 100%; padding: 7px 10px; font-family: var(--f-mono); font-variant-numeric: tabular-nums; }
 .ev-grid input[data-dirty] { border-color: var(--flare); }   /* typed, not applied yet */
+.ev-sub { margin: 16px 0 0; font: 600 11px/1.2 var(--f-display); letter-spacing: .09em; text-transform: uppercase; color: var(--text); }
 .ev-note { color: var(--muted); font-size: 12.5px; margin-top: 10px; }
 .ev-note b { color: var(--text); }
 
@@ -625,6 +626,9 @@ pre.dump { background: #070b11; border: 1px solid var(--seam); border-radius: 8p
           <span class="hint">Автозапуск:</span>
           <span class="seg" data-seg="drones"><button data-on="1">Вкл</button><button data-on="0">Выкл</button></span>
           <div class="grow"></div>
+          <select id="evDronesPlan" title="Сценарий налёта, который начнёт кнопка «Объявить налёт»">
+            <option value="">Случайный сценарий</option><option value="waves">Волны</option><option value="growth">Нарастание</option><option value="pincer">Клещи</option><option value="ring">Кольцо</option><option value="stream">Поток</option><option value="strike">Единый удар</option><option value="hunt">Охота</option><option value="chaos">Хаос</option>
+          </select>
           <button class="btn btn-plate btn-sm" data-act="ev-start" data-kind="drones">▶ Объявить налёт</button>
           <button class="btn btn-sm btn-danger" data-act="ev-stop" data-kind="drones">⏹ Завершить</button>
           <button class="btn btn-sm" data-act="ev-next" data-kind="drones" title="Следующий запуск — через обычную паузу после изменений">⏭ Отложить</button>
@@ -634,9 +638,37 @@ pre.dump { background: #070b11; border: 1px solid var(--seam); border-radius: 8p
           <label>Пауза между, мин<input type="number" data-key="gapMs" data-unit="min" step="0.5" min="0.5" max="1440"></label>
           <label>Предупреждение, с<input type="number" data-key="warnMs" data-unit="sec" step="5" min="5" max="600"></label>
           <label>Налёт, мин<input type="number" data-key="durMs" data-unit="min" step="0.5" min="0.5" max="30"></label>
-          <label>Дронов от, шт<input type="number" data-key="countMin" step="1" min="1" max="60"></label>
-          <label>Дронов до, шт<input type="number" data-key="countMax" step="1" min="1" max="60"></label>
-          <label>Волн<input type="number" data-key="waves" step="1" min="1" max="10"></label>
+        </div>
+        <h4 class="ev-sub">Стая и волны</h4>
+        <div class="ev-grid">
+          <label>Дронов от, шт<input type="number" data-key="countMin" step="1" min="1" max="300"></label>
+          <label>Дронов до, шт<input type="number" data-key="countMax" step="1" min="1" max="300"></label>
+          <label title="Следующие группы ждут, пока часть дронов собьют или они взорвутся">Одновременно в воздухе, шт<input type="number" data-key="airMax" step="5" min="5" max="200"></label>
+          <label>Волн от<input type="number" data-key="wavesMin" step="1" min="1" max="20"></label>
+          <label>Волн до<input type="number" data-key="wavesMax" step="1" min="1" max="20"></label>
+          <label title="За какую часть налёта прилетят все волны; остальное время дроны доискивают цели">Волны идут, % налёта<input type="number" data-key="waveShare" data-unit="pct" step="5" min="10" max="95"></label>
+          <label title="Во сколько раз чаще группа летит к игроку, чем к боту; первая группа каждой волны всегда летит к игроку">Интерес к людям, ×<input type="number" data-key="humanW" step="1" min="1" max="50"></label>
+        </div>
+        <h4 class="ev-sub">Типы дронов, доля стаи</h4>
+        <div class="ev-grid">
+          <label title="Быстрее и вёртче, взрыв слабее">Скоростные, %<input type="number" data-key="mixFast" data-unit="pct" step="5" min="0" max="100"></label>
+          <label title="Медленные, держат несколько пуль, большой взрыв">Тяжёлые, %<input type="number" data-key="mixHeavy" data-unit="pct" step="5" min="0" max="100"></label>
+          <label title="Не пикируют: находят цель и зовут к ней соседние дроны">Разведчики, %<input type="number" data-key="mixScout" data-unit="pct" step="1" min="0" max="100"></label>
+          <label>Прочность тяжёлого, HP<input type="number" data-key="heavyHp" step="10" min="1" max="1000"></label>
+        </div>
+        <h4 class="ev-sub">Сценарии: как часто выпадает (0 — никогда)</h4>
+        <div class="ev-grid">
+          <label title="С одной стороны, первая волна самая большая">Волны<input type="number" data-key="plans.waves" step="1" min="0" max="10"></label>
+          <label title="Каждая волна больше прошлой, паузы короче">Нарастание<input type="number" data-key="plans.growth" step="1" min="0" max="10"></label>
+          <label title="Каждая волна сразу с двух сторон">Клещи<input type="number" data-key="plans.pincer" step="1" min="0" max="10"></label>
+          <label title="Каждая волна со всех сторон">Кольцо<input type="number" data-key="plans.ring" step="1" min="0" max="10"></label>
+          <label title="По одному и парами без перерыва">Поток<input type="number" data-key="plans.stream" step="1" min="0" max="10"></label>
+          <label title="Разведка, потом почти вся стая разом, потом добивание">Единый удар<input type="number" data-key="plans.strike" step="1" min="0" max="10"></label>
+          <label title="Каждая волна целиком идёт за одним игроком">Охота<input type="number" data-key="plans.hunt" step="1" min="0" max="10"></label>
+          <label title="Размер, время и стороны волн случайны и не объявляются">Хаос<input type="number" data-key="plans.chaos" step="1" min="0" max="10"></label>
+        </div>
+        <h4 class="ev-sub">Полёт и взрыв</h4>
+        <div class="ev-grid">
           <label>Скорость поиска, м/с<input type="number" data-key="speed" step="1" min="8" max="40"></label>
           <label>Скорость атаки, м/с<input type="number" data-key="diveSpeed" step="1" min="15" max="70"></label>
           <label>Видит на, м<input type="number" data-key="see" step="5" min="40" max="300"></label>
@@ -650,7 +682,7 @@ pre.dump { background: #070b11; border: 1px solid var(--seam); border-radius: 8p
           <button class="btn btn-sm" data-act="ev-reset" data-kind="drones">По умолчанию</button>
           <span class="hint">применяются сразу, сохраняются между перезапусками</span>
         </div>
-        <div class="ev-note">FPV-дроны камикадзе летят с одной случайной стороны города и ищут жертву. Предупреждение приходит всем заранее. В помещения дроны не залетают; увидев игрока в окне, бьют через окно в него (доля — «Через окно в игрока») или в само окно. Дрон можно сбить выстрелом.</div>
+        <div class="ev-note">FPV-дроны камикадзе прилетают по одному из восьми сценариев (один и тот же не выпадает дважды подряд), волны идут группами в разном строю и на разной высоте. Предупреждение со сценарием и сторонами света приходит всем заранее. Числа полёта и взрыва — для обычного дрона, у остальных типов они пересчитываются. В помещения дроны не залетают; увидев игрока в окне, бьют через окно в него (доля — «Через окно в игрока») или в само окно. Дрон можно сбить выстрелом.</div>
       </div>
     </section>
 
@@ -1285,7 +1317,7 @@ async function loadEvents() {
     const ph = dr.phase === 'warn' ? 'Тревога' : dr.phase === 'raid' ? 'Налёт' : 'Отбой';
     ds = '<span class="phase ' + (dr.phase === 'raid' ? 'storm' : dr.phase === 'warn' ? 'fight' : 'over') + '">' + ph + '</span>';
     if (dr.phase !== 'end') ds += '<span class="big num">' + fmtLeft(dr.left) + '</span>';
-    ds += '<span class="hint">' + (dr.phase === 'warn' ? 'до налёта' : dr.phase === 'raid' ? 'до конца' : 'дроны улетают') + ' · с ' + esc(dr.from) + '</span>';
+    ds += '<span class="hint">' + (dr.phase === 'warn' ? 'до налёта' : dr.phase === 'raid' ? 'до конца' : 'дроны улетают') + ' · «' + esc(dr.name) + '» ' + esc(dr.from) + (dr.wave && dr.phase === 'raid' ? ' · волна ' + dr.wave.i + ' из ' + dr.wave.of : '') + '</span>';
     if (dr.phase !== 'warn') ds += '<span class="chip mark">в воздухе ' + dr.air + ' · прилетело ' + dr.launched + ' из ' + dr.total + ' · сбито ' + dr.downs + ' · погибло ' + dr.kills + '</span>';
   } else if (!on('drones')) ds = '<span class="phase over">Выключен</span><span class="hint">автозапуск остановлен — можно запустить вручную</span>';
   else ds = '<span class="phase fight">Ожидание</span><span class="big num">' + fmtLeft(dr.nextIn) + '</span><span class="hint">до налёта</span>';
@@ -1365,7 +1397,7 @@ document.addEventListener('click', e => {
     if (!ok) return;
     await api('events/reset', { method: 'POST', body: { kind } }); evClean(kind); toast('Настройки по умолчанию: ' + EV_NAME[kind]); loadEvents();
   });
-  if (act === 'ev-start') return run(async () => { await api('events/' + kind + '/start', { method: 'POST', body: {} }); toast(kind === 'siege' ? '🏰 Регистрация на штурм Динабурга открыта' : kind === 'drones' ? '🚨 Налёт объявлен — сирена у всех, дроны прилетят после предупреждения' : '🔔 Царь горы начался — алтари на Церковной горке горят, игроки добираются туда сами'); loadEvents(); });
+  if (act === 'ev-start') return run(async () => { await api('events/' + kind + '/start', { method: 'POST', body: kind === 'drones' ? { plan: $('#evDronesPlan').value } : {} }); toast(kind === 'siege' ? '🏰 Регистрация на штурм Динабурга открыта' : kind === 'drones' ? '🚨 Налёт объявлен — сирена у всех, дроны прилетят после предупреждения' : '🔔 Царь горы начался — алтари на Церковной горке горят, игроки добираются туда сами'); loadEvents(); });
   if (act === 'ev-stop') return run(async () => {
     const ok = await ask({ title: 'Завершить ивент', text: '«' + EV_NAME[kind] + '» завершится сейчас' + (kind === 'siege' ? ': участники вернутся на свои места.' : kind === 'drones' ? ': дроны развернутся и улетят.' : ': игроки останутся там, где были.'), okText: 'Завершить', danger: true });
     if (!ok) return;
