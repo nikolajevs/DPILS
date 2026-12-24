@@ -37,7 +37,7 @@ function plinthOf(id, row, floors, tint, small = false) {
     if (r(9) < 0.3) P.apron = 0.6;
   } else if (row === 5) {
     const t = r(4);
-    if (t < 0.38) { P.k = PLINTH.stone; P.c = pick(STONE, id, 605); } else if (t < 0.52) { P.k = r(5) < 0.5 ? PLINTH.red : PLINTH.white; P.c = P.k === PLINTH.red ? hb('#a85c46') : hb('#d2cdc2'); }
+    if (t < 0.38) { P.k = PLINTH.stone; P.c = pick(STONE, id, 605); } else if (t < 0.52) { P.k = r(5) < 0.5 ? PLINTH.red : PLINTH.white; P.c = P.k === PLINTH.red ? hb('#c07a62') : hb('#d2cdc2'); }
     P.ledge = r(6) < 0.7 ? ['board', 0.07, pick(BOARD, id, 606)] : iron; P.vent = [r(8) < 0.5 ? OPENING.holes : OPENING.louvre, 2];
     if (r(9) < 0.4) P.apron = 0.5;
   } else if (row === 4) {
