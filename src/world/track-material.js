@@ -176,7 +176,7 @@ function stripMaterial() {
   });
   // the grass is thinner between the rails and gone where the ground is bare
   m.userData.grows = { attrs: 'attribute vec4 aT; attribute vec4 aQ;\n', vars: 'varying vec4 vT; varying vec4 vQ;\n', vert: '\nvT = aT; vQ = aQ;', uniforms: {}, pars: '', inOrder: true, late: BARE, look: [0, 0, 0, 0], colour: '',
-    mow: `vQ.w > 0.2 ? 0.0 : (1.0 - bareAt(vP.xz, vT.y, vQ.x)) * mix(0.42, 1.0, smoothstep(0.95, 1.6, abs(vT.y))) * smoothstep(0.045, 0.1, abs(abs(vT.y) - 0.76))
+    mow: `vQ.w > 0.2 ? smoothstep(1.3, 1.42, abs(vT.y)) : (1.0 - bareAt(vP.xz, vT.y, vQ.x)) * mix(0.42, 1.0, smoothstep(0.95, 1.6, abs(vT.y))) * smoothstep(0.045, 0.1, abs(abs(vT.y) - 0.76))
       * (1.0 - vQ.y * step(-vT.z, vT.y) * step(vT.y, vT.w) * (1.0 - smoothstep(0.1, 0.2, abs(fract(vT.x / ${PITCH.toFixed(2)}) - 0.5) * ${PITCH.toFixed(2)})))` };
   return m;
 }
