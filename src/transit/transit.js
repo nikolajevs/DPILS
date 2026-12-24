@@ -20,6 +20,7 @@ import { addMoverInstances } from '../render/lamp-shadows.js';
 import { worldSpace } from '../render/world-space.js';
 import { mkCanvas, toTex } from '../render/textures.js';
 import { bridgeY, terrainH, vbLift } from '../world/terrain.js';
+import { railTop } from '../world/tracks.js';
 import { camera, scene } from '../render/renderer.js';
 import { GB, SegGrid, box } from '../core/geometry.js';
 import { hb } from '../core/util.js';
@@ -277,7 +278,8 @@ function updateTransit(dt) {
       const cx = (PA[0] + PB2[0]) / 2, cz = (PA[1] + PB2[1]) / 2, yaw = Math.atan2(PA[0] - PB2[0], PA[1] - PB2[1]);
       // over a bridge the deck stands above the ground under it: up Vienības tilts nose up or down
       const hdx = PA[0] - PB2[0], hdz = PA[1] - PB2[1], lift = (x, z) => (upUnder(x, z, hdx, hdz) ? 0 : vbGround(x, z) + vbLift(x, z)) + bridgeY(x, z, hdx, hdz), ya = lift(PA[0], PA[1]), yb = lift(PB2[0], PB2[1]), gy = (ya + yb) / 2;
-      const wa = terrainH(PA[0], PA[1]) + ya, wb = terrainH(PB2[0], PB2[1]) + yb;   // the bogies in world heights: the body rigid between them
+      const up = (x, z) => kind ? 0 : railTop(x, z, 9);   // a tram stands on the heads of its rails (src/world/tracks.js)
+      const wa = terrainH(PA[0], PA[1]) + ya + up(PA[0], PA[1]), wb = terrainH(PB2[0], PB2[1]) + yb + up(PB2[0], PB2[1]);   // the bogies in world heights: the body rigid between them
       QY.setFromEuler(VE.set(-Math.atan2(wa - wb, L), yaw, 0, 'YXZ'));
       MX.compose(VP.set(cx, (wa + wb) / 2, cz), QY, VS.set(1, 1, L / MODEL_LEN[mi])); M.b.setMatrixAt(cnt[mi], MX); M.g.setMatrixAt(cnt[mi], MX);
       QY.setFromAxisAngle(VUP, yaw);

@@ -8,6 +8,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
+| Claude (рельсы) | `claude/project-thread-4kfg24` | Рельсы и полотно железной дороги и трамвая | `src/world/tracks.js`, `track-*.js`, `tram-beds.mjs`, `rail-kinds.mjs`, пути в `streets.js` |
 
 ## Автономный цикл улучшений
 

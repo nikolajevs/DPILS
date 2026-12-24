@@ -20,7 +20,9 @@ import { WH, eachSlab } from './walkgrid.js';
    itself (up to 0.35 m under terrainH, as its triangles are coarser), how dense the grass stands and how wild it grows
    (tGrassP). Houses, slabs, garden beds and drives are cut out of it, and what is paved in the fortress (fort-paving.js);
    along walls and fences the grass is taller (onGround). The works of the fortress bring their own colour and say where
-   they are trodden (userData.grows of their material, src/fortress/ground.js).
+   they are trodden (userData.grows of their material, src/fortress/ground.js). So does the bed of the tracks, in its own
+   place among the layers (grows.inOrder), and what lies along a track on the ground mows the grass there (grows.mow, the
+   share of it that stands; src/world/track-material.js).
    The blades stand in tiles of 2 × 2 m, one mesh for a level of detail, an instance a tile: a blade reads the map in the
    vertex shader and folds up where nothing grows. Its base and its mean colour are those of the ground beneath, so the
    blades run out into the painted ground without a line. The density falls as the square of the distance and their
@@ -36,7 +38,7 @@ const top = new THREE.Scene(); top.matrixWorldAutoUpdate = false;
 let rt = null, layers = null, stones = null, cx = 1e9, cz = 0, cy = 0, paved = 0;
 const uY0 = { value: 0 }, uAside = { value: new THREE.Vector2() }, uBare = { value: 0 };
 
-// own: what a ground with a colour of its own adds { attrs, vars, vert, pars, colour }
+// own: what a ground with a colour of its own adds { attrs, vars, vert, pars, late, colour }: late — after the noises
 const VERT = own => `
 #include <common>
 ${own ? own.attrs + own.vars : ''}attribute float aGrp; varying vec3 vC; varying vec3 vP; varying float vK; uniform float uKind; uniform vec2 uAside;
@@ -53,7 +55,7 @@ layout(location = 0) out vec4 oC; layout(location = 1) out vec4 oP;
 varying vec3 vC; varying vec3 vP; varying float vK; uniform float uY0; uniform float uBare; uniform vec4 uLook; uniform vec3 uTint;
 #include <common>
 #ifdef GROWS
-${own ? own.vars + own.pars : ''}${MACRO_GLSL}${PAVED_GLSL}
+${own ? own.vars + own.pars : ''}${MACRO_GLSL}${PAVED_GLSL}${own && own.late || ''}
 // the kinds of the land: the height of its grass (m), how dense it stands, how wild it grows
 vec3 kindOf(float k) {
   if (k < 0.5) return vec3(0.13, 1.0, 0.35);    // grass
@@ -66,7 +68,9 @@ vec3 kindOf(float k) {
 }
 #endif
 void main() {
-#ifdef GROWS
+#ifdef MOW
+  float m = ${own && own.mow || '1.0'}; oC = vec4(1.0, 1.0, 1.0, m); oP = vec4(1.0, m, 1.0, 1.0);
+#elif defined(GROWS)
   float k = floor(vK + 0.5); vec3 c = vC * uTint; if (uLook.w > 0.5) c = groundMacro(c, vP.xz, k, 1.0);
   vec3 s = uLook.x < 0.0 ? kindOf(k) : uLook.xyz;
   float green = smoothstep(0.8, 0.92, c.g / max(c.r, 1e-4)) * smoothstep(0.92, 0.8, c.b / max(c.g, 1e-4));   // a grey pitch, a brown path${own ? own.colour : ''}
@@ -81,7 +85,8 @@ function topMat(grows, look, kind, tint = [1, 1, 1], own = null) {
   const m = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VERT(own), fragmentShader: FRAG(own), vertexColors: grows, defines: grows ? { GROWS: 1 } : {},
     uniforms: { uY0, uAside, uBare, uKind: { value: kind }, uLook: { value: new THREE.Vector4(...look) }, uTint: { value: new THREE.Vector3(...tint) }, uMacro: { value: macroTex() }, uPavMap: PAVING.uPavMap, uPavBox: PAVING.uPavBox, ...(own ? own.uniforms : {}) }, depthTest: false, depthWrite: false, side: THREE.DoubleSide });
   terrUniforms(m);
-  if (!grows) Object.assign(m, { transparent: false, blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.ZeroFactor });
+  if (own && own.mow) { m.defines.MOW = 1; Object.assign(m, { blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.SrcAlphaFactor }); }
+  else if (!grows) Object.assign(m, { transparent: false, blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.ZeroFactor });
   else m.blending = THREE.NoBlending;
   return m;
 }
@@ -101,10 +106,10 @@ function findLayers() {
   scene.updateMatrixWorld();
   scene.traverse(o => {
     const m = o.material; if (!o.isMesh || !m || Array.isArray(m) || !o.layers.mask || o.isInstancedMesh || o.userData.grass) return;
-    const key = m.customProgramCacheKey().replace(NO_LIFT, ''), own = m.userData.grows || null, fort = own || /^ft-(snd|cob)/.test(key);
+    const key = m.customProgramCacheKey().replace(NO_LIFT, ''), own = m.userData.grows || null, fort = own && !own.inOrder || /^ft-(snd|cob)/.test(key);
     if (/^(kerb|ft-wood|lm-(nv-|us-)?bed)$/.test(key)) { stones.push(o); return; }   // the kerb stones, the flower beds: lower than the grass, it would stick out of them
     if (!fort && !(o.renderOrder > -51 && o.renderOrder < -29.5)) return;
-    if (!fort && (m.colorWrite === false || (m.transparent && !m.isShaderMaterial) || key === 'mark')) return;
+    if (!fort && !own && (m.colorWrite === false || (m.transparent && !m.isShaderMaterial) || key === 'mark')) return;
     if (!mats.has(key)) mats.set(key, layerMat(key, own));
     layers.push({ o, m: mats.get(key), n: fort ? 1 : 0, bb: own && own.bb });
   });

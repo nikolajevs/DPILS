@@ -4,6 +4,7 @@ import { std } from '../render/materials.js';
 import { coverMovers } from '../render/culling.js';
 import { addMoverInstances } from '../render/lamp-shadows.js';
 import { bridgeY, terrainH } from '../world/terrain.js';
+import { RAIL_TOP, railTop } from '../world/tracks.js';
 import { hook, scene } from '../render/renderer.js';
 import { GB, box } from '../core/geometry.js';
 import { hb } from '../core/util.js';
@@ -110,7 +111,8 @@ function updateTrains(sec, day, placed, hits, sp = 1, solid = null) {
       if (cnt[type] >= M.instanceMatrix.count) continue;
       routeAt(P, mid + q.dir * (CAR / 2 - 3), PA); routeAt(P, mid - q.dir * (CAR / 2 - 3), PB);   // the two bogies on the track
       const cx = (PA[0] + PB[0]) / 2, cz = (PA[1] + PB[1]) / 2, dx = PA[0] - PB[0], dz = PA[1] - PB[1];
-      QY.setFromAxisAngle(VUP, Math.atan2(dx, dz)); MX.compose(VP.set(cx, (bridgeY(PA[0], PA[1], dx, dz) + bridgeY(PB[0], PB[1], dx, dz)) / 2, cz), QY, VS);
+      const up = p => bridgeY(p[0], p[1], dx, dz) + (railTop(p[0], p[1], 8) || RAIL_TOP) - RAIL_TOP;   // the model stands on the ground with the rails at RAIL_TOP over it; on a level crossing they are lower
+      QY.setFromAxisAngle(VUP, Math.atan2(dx, dz)); MX.compose(VP.set(cx, (up(PA) + up(PB)) / 2, cz), QY, VS);
       M.setMatrixAt(cnt[type], MX); TRN.glow[type].setMatrixAt(cnt[type], MX); cnt[type]++;
       if (k === 0) placed.push({ x: cx, z: cz, kind: 2, route: 'Поезд', dest: t.dest, dx, dz });
       const l = Math.hypot(dx, dz) || 1, box = { x: cx, y: terrainH(cx, cz) + VP.y, z: cz, fx: dx / l, fz: dz / l, hl: CAR / 2, hw: 1.55, h: 4, v, k: 2 };
