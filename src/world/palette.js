@@ -26,7 +26,6 @@ const WALLPAL = {
 // the board sheds left bare to weather (atlas row 8) and the log houses in the colour of their wood (row 9)
 const SHEDPAL = PB(['#a8a092', '#9c9284', '#b0a696', '#8f877b', '#a69a86', '#b5a184', '#9d9990', '#a0937c']);
 const LOGPAL = PB(['#8a6a4a', '#7a5c40', '#96764f', '#6e5640', '#a08060', '#7d6a55', '#8f7a63']);
-const PLINTH = PB(['#77716a', '#837b71', '#655f59', '#8c8378', '#6f6a62']);
 const ROOFPAL = {
   0: PB(['#9c9a94', '#8f8d88']), 1: PB(['#9a9a92', '#a3a29a', '#8b8d87', '#b0aea4', '#8f9282']), 2: PB(['#5f7a5f', '#843e30', '#6d7175', '#3f4b57', '#8f5d3e', '#a1a6a8', '#4f6b4c']),
   3: PB(['#a8553a', '#b5623f', '#94472f']), 4: PB(['#5e3d34', '#4d4c4c', '#743d30', '#3e4a3e']), 5: PB(['#5a5a58', '#636260', '#4e4f50', '#6c6a66']), 6: PB(['#dce9e8']), 7: PB(['#7a6d5a'])
@@ -35,4 +34,4 @@ const ROUGH = [235, 240, 130, 225, 240, 215, 20, 245];
 const BAY = [3.6, 3.4, 3.1, 3.2, 3.4, 3.0, 6.0, 4.0];
 const PLINTH_H = [0.9, 0.8, 0.6, 0.7, 0.45, 0.5, 0.3, 0.15];
 
-export { AREA_GRP, AREA_HEX, AREA_ORDER, BAY, LINE, LOGPAL, PLINTH, PLINTH_H, ROOFPAL, ROUGH, SHEDPAL, WALLPAL };
+export { AREA_GRP, AREA_HEX, AREA_ORDER, BAY, LINE, LOGPAL, PLINTH_H, ROOFPAL, ROUGH, SHEDPAL, WALLPAL };

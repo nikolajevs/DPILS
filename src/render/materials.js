@@ -8,6 +8,7 @@ import { PAVE_GLSL, PAVING, pavingOf } from './fort-paving.js';
 import { LITE } from './device.js';
 import { ATLAS_ROWS, macroTex } from './textures.js';
 import { BRK, BRK_GLSL, BRK_POINT, BRK_VERT } from './broken-glass.js';
+import { plinthGLSL } from './plinth-glsl.js';
 
 /* ---------- materials ---------- */
 // vertex colours are given in sRGB: they are made linear as they are read. Since three.js r15x vColor is a vec4 and
@@ -75,21 +76,21 @@ function facadeMaterial() {
     s.vertexShader = 'attribute vec2 aUv; attribute vec3 aInfo; attribute vec3 aTint;\nvarying vec2 vCellUv; varying vec3 vInfo; varying vec3 vTint; varying float vWy; varying vec3 vBrkP;\n' +
       s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvCellUv = aUv; vInfo = aInfo; vTint = pow(aTint, vec3(2.2)); vWy = (modelMatrix * vec4(transformed, 1.0)).y;')
         .replace('#include <project_vertex>', '#include <project_vertex>' + BRK_VERT);
-    s.fragmentShader = 'uniform sampler2D uAtlas; uniform sampler2D uMask; uniform sampler2D uPbr; uniform sampler2D uNrm; uniform float uNight; uniform float uLit; uniform float uTime;\nvarying vec2 vCellUv; varying vec3 vInfo; varying vec3 vTint; varying float vWy; varying vec3 vBrkP;\n' + SAMPLE_GLSL + WEAR_GLSL + ROOM_LIGHT_GLSL + GLASS_GLSL + BRK_GLSL +
+    s.fragmentShader = 'uniform sampler2D uAtlas; uniform sampler2D uMask; uniform sampler2D uPbr; uniform sampler2D uNrm; uniform float uNight; uniform float uLit; uniform float uTime;\nvarying vec2 vCellUv; varying vec3 vInfo; varying vec3 vTint; varying float vWy; varying vec3 vBrkP;\n' + SAMPLE_GLSL + WEAR_GLSL + ROOM_LIGHT_GLSL + GLASS_GLSL + BRK_GLSL + plinthGLSL(ATLAS_ROWS) +
       s.fragmentShader.replace('#include <map_fragment>', `
         vec2 dX = dFdx(vCellUv), dY = dFdy(vCellUv); ${BRK_POINT}
         // interpolated constants drift by an ulp, and the hashes below (the window cell, the lit column, the stairwell,
         // the room colours, the television) would turn that into speckle: whole columns of panes flickered pixel by pixel
         // like TV static where a hash sat on its threshold (the series round them the same way)
         vec3 inf = floor(vInfo + 0.5);
-        float row = inf.x, sd = inf.y / 255.0, fl = inf.z;
+        float row = inf.x, sd = inf.y / 255.0, fl = row > 11.5 ? 0.0 : inf.z;
         // fl: 1 a shop floor, 2 a blank wall, 4 the front of a shed or a garage (its door, its gates: src/buildings/buildings.js),
         // 8 a home with its inside drawn (src/buildings/houses.mjs): its glass is open near the eye; 16 the dark leaf in
         // its doorway, there only where the glass is shut (farDoor, src/buildings/walls.js)
         bool shopF = mod(fl, 2.0) > 0.5, blank = mod(floor(fl * 0.5), 2.0) > 0.5, front = mod(floor(fl * 0.25), 2.0) > 0.5, openG = fl > 7.5;
         if (fl > 15.5 && distance(vBrkP, cameraPosition) < ${OPEN_R}.0) discard;
         // the rows of the atlas (src/render/textures.js): 0–7 the styles, 8 board sheds, 9 log houses, 10 concrete
-        // panels of the industry, 11 brick garages
+        // panels of the industry, 11 brick garages; from 12 on a plinth and from 20 on the openings in it (plinth-glsl.js)
         bool timber = (row > 4.5 && row < 5.5) || (row > 8.5 && row < 9.5), indus = (row > 5.5 && row < 6.5) || (row > 9.5 && row < 10.5);
         bool shed = (row > 6.5 && row < 8.5) || row > 10.5;
         vec2 cell = floor(vCellUv), f = fract(vCellUv);
@@ -118,18 +119,29 @@ function facadeMaterial() {
         const vec2 AT = vec2(0.25, 1.0 / ${ATLAS_ROWS}.0);
         vec2 auv = (vec2(col, ${ATLAS_ROWS - 1}.0 - row) + clamp(f, 0.003, 0.997)) * AT;
         vec2 gx = dX * sc * AT, gy = dY * sc * AT;
+        vec3 open = vec3(1.0);
+        if (row > 19.5) open = openAt(row - 20.0, inf.z, vCellUv, dX, dY, normalize(vNormal), -vViewPosition, auv, gx, gy);
+        else if (row > 11.5) plinthAt(row, vCellUv, dX, dY, sd, auv, gx, gy);
         vec3 tcol = pow(ATLAS(uAtlas, auv, gx, gy).rgb, vec3(2.2));
         vec4 fm = ATLAS(uMask, auv, gx, gy);
         // a home's window near the eye: no glass, the room behind it is drawn (src/buildings/house-draw.js, within its NEAR)
         if (openG && fm.g > 0.5 && distance(vBrkP, cameraPosition) < ${OPEN_R}.0) discard;
+        fm.g *= open.x * open.y;
         vec4 pb = ATLAS(uPbr, auv, gx, gy);   // R roughness, G metalness, B height, A occlusion (src/render/textures.js)
         if (fm.g > 0.02 && uBrk.z > 0.0) brokenLook(brokenGlass(brkP, brkN, brkFw), tcol, fm, pb);   // a pane shot or blown out (src/render/broken-glass.js)
         float hc2 = h12(cell * 1.7 + sd * 31.0 + 3.0);
         tcol = mix(tcol, tcol * (0.7 + 0.6 * hc2) + vec3(0.02, 0.015, 0.0) * step(0.7, hc2), fm.g);
         diffuseColor.rgb = tcol * mix(vec3(1.0), vTint, fm.r);
+        if (row > 19.5) {
+          diffuseColor.rgb = mix(vTint * 0.78, mix(vTint * 0.7, diffuseColor.rgb, open.y) * open.z, open.x);
+          pb = mix(vec4(0.92, 0.0, 0.5, 1.0), pb, open.x * open.y);
+        } else if (row > 11.5) {
+          diffuseColor.rgb = plinthLook(diffuseColor.rgb, row, vCellUv, vWy, sd, max(length(dX), length(dY))) * mix(0.8, 1.0, smoothstep(0.0, 0.7, vWy));
+        } else {
         // weathered patches and rain streaks on the wall (bays ≈ 3.4 m, storeys ≈ 3 m), not on the glass
         diffuseColor.rgb = mix(diffuseColor.rgb, wallWear(diffuseColor.rgb, vCellUv * vec2(3.4, 3.0), sd, length(vec2(dX.x, dY.x)) * 3.4), fm.r * (1.0 - fm.g));
         diffuseColor.rgb *= mix(0.55, 1.0, smoothstep(0.0, 2.4, vWy));
+        }
       `).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(pb.r, 0.06, fm.g);')
         .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = pb.g * (1.0 - fm.g);')
         // the glass: the sky, the city cubes where they reach, the houses round the eye, the mirror of the wall in view;
@@ -144,7 +156,7 @@ function facadeMaterial() {
           vec3 p2 = cross(dp2, normal), p1 = cross(normal, dp1);
           vec3 tT = p2 * du1.x + p1 * du2.x, tB = p2 * du1.y + p1 * du2.y;
           float im = inversesqrt(max(max(dot(tT, tT), dot(tB, tB)), 1e-12));
-          float bw = (1.0 - step(0.1, fm.g)) * (blank && row < 4.5 ? 0.0 : 1.0) * (1.0 - smoothstep(15.0, 80.0, length(vViewPosition)));
+          float bw = (1.0 - step(0.1, fm.g)) * (blank && row < 4.5 ? 0.0 : 1.0) * open.x * open.y * (1.0 - smoothstep(15.0, 80.0, length(vViewPosition)));
           normal = normalize(normal + (nm.x * tT + nm.y * tB) * im * bw);
         }`).replace('#include <emissivemap_fragment>', `
         // the evening reads in columns and floors, not random cells: a column with the curtains drawn stays dark,

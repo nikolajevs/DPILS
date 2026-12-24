@@ -24,11 +24,12 @@ function toTex(cv, srgb, repeat) {
   return t;
 }
 
-/* Facade atlas: 12 rows × 4 columns (variant); each cell is one bay × one floor. Rows 0–7 are the styles of
+/* Facade atlas: 14 rows × 4 columns (variant); each cell is one bay × one floor. Rows 0–7 are the styles of
    citydata.js; 8–11 are variants of the most common facades that buildBuildings picks per house (src/buildings/
    buildings.js): 8 the board sheds (small timber buildings), 9 log houses, 10 Soviet concrete panels of the industry,
-   11 brick garages. Colour atlas is near-neutral; the mask says what the building tint applies to (R), where glass is (G). */
-const ATLAS_ROWS = 12;
+   11 brick garages. Rows 12 and 13 are the plinths: their materials and the openings in them (src/render/plinth-glsl.js).
+   Colour atlas is near-neutral; the mask says what the building tint applies to (R), where glass is (G). */
+const ATLAS_ROWS = 14;
 // The brick photographs (ambientCG CC0, grey: the building tint colours them) and the material tiles of the most common
 // facades (tools/gen-facade-textures.py: R albedo, G height, B the share of the tint), loaded before the atlas is drawn;
 // each is null if its file is missing, and the row falls back to its drawn material
@@ -36,8 +37,8 @@ const loadImg = url => new Promise(res => new THREE.ImageLoader().load(url, res,
 const MAT_TILES = ['wood', 'boards', 'logs', 'metal', 'concrete', 'block'];
 const tilePixels = img => { const c = mkCanvas(256, 256), x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(img, 0, 0, 256, 256); return x.getImageData(0, 0, 256, 256).data; };
 async function facadePhotos() {
-  const imgs = await Promise.all(['textures/brick_red.webp', 'textures/brick_white.webp', ...MAT_TILES.map(n => `textures/facade_${n}.webp`)].map(loadImg));
-  const out = { red: imgs[0], white: imgs[1] };
+  const imgs = await Promise.all(['textures/brick_red.webp', 'textures/brick_white.webp', ...MAT_TILES.map(n => `textures/facade_${n}.webp`), 'textures/facade_plinth.webp', 'textures/facade_plinth_n.webp'].map(loadImg));
+  const out = { red: imgs[0], white: imgs[1], plinth: imgs[MAT_TILES.length + 2], plinthN: imgs[MAT_TILES.length + 3] };
   MAT_TILES.forEach((n, i) => { out[n] = imgs[i + 2] ? tilePixels(imgs[i + 2]) : null; });
   return out;
 }
@@ -279,6 +280,33 @@ function facadeAtlas(photos) {
     for (const hy of [64, 150, 232]) { rect(36, hy, 8, 12, '#2f2e2c', TRIM, { r: 0.6, m: 0.5, h: 0.62 }); rect(212, hy, 8, 12, '#2f2e2c', TRIM, { r: 0.6, m: 0.5, h: 0.62 }); }
     rect(134, 140, 10, 6, '#262523', TRIM, { r: 0.5, m: 0.6, h: 0.64 });
   });
+  // rows 12, 13 — the plinths (tools/gen-plinth-textures.py): cement render, plinth panels, field stones (two cells);
+  // granite slabs, red brick, the openings: a cellar window over its iron cover, then a louvre and a perforated
+  // plate over a barred hole. The colour of the plinth tints them all but the openings
+  const PLN = [[0, 12, 256], [1, 12, 256], [2, 12, 512], [0, 13, 256]];
+  WM = { r: 0.93, m: 0, h: 0.5 }; TM = { r: 0.6, m: 0.3, h: 0.62 };
+  { let u = 0; for (const [c, r, w] of PLN) { cell(c, r, () => rect(0, 0, S, S, '#c8c4bc', WALL, r === 13 ? { r: 0.55, m: 0, h: 0.5 } : null)); if (w > S) cell(c + 1, r, () => rect(0, 0, S, S, '#b0a89e', WALL)); if (photos.plinth) g.drawImage(photos.plinth, u, 0, w, S, c * S, r * S, w, S); u += w; } }
+  tiled.add(12);
+  WM = { r: 0.85, m: 0, h: 0.58 }; cell(1, 13, () => bricks(0, 0, S, S, 16, 6, '#e6dad2', '#d9d3cb', 0.22, HALF, photos.red, { hb: 0.72, hs: -0.52, rb: 0.7, rs: 0.28 }));
+  cell(2, 13, () => {
+    const H2 = S / 2; win(0, 0, S, H2, { frame: '#8d8878', ft: 9, lay: 'two' });   // the window: old paint on wood, a dirty pane mended with board
+    for (let k = 0; k < 26; k++) { g.fillStyle = `rgba(150,142,122,${0.05 + 0.06 * ph(k, 3)})`; g.fillRect(ox + 9 + ph(k, 1) * 225, oy + 70 + ph(k, 2) * 44, 14, 9); }
+    for (let x = 20; x < S; x += 24) rect(x, 0, 4, H2, '#3b3632', TRIM, { r: 0.6, m: 0.5, h: 0.72 });   // the bars before it
+    rect(0, H2, S, H2, '#6d6a63', TRIM, { r: 0.6, m: 0.45, h: 0.55 });   // the cover: sheet iron under grey paint, rusting from its edges
+    for (let k = 0; k < 60; k++) { const e = ph(k, 9) < 0.5; g.fillStyle = `rgba(${96 + 40 * ph(k, 4) | 0},${52 + 20 * ph(k, 5) | 0},30,0.28)`; g.fillRect(ox + ph(k, 6) * 240, oy + H2 + (e ? ph(k, 7) * 14 : 108 + ph(k, 7) * 16), 6 + ph(k, 8) * 22, 4 + ph(k, 11) * 9); }
+    for (const y of [H2 + 10, S - 18]) { shade(0, y + 5, S, 2, 0.35); light(0, y - 1, S, 1, 0.2); pset(0, y, S, 5, { r: 0.6, m: 0.45, h: 0.68 }); }
+    rect(S / 2 - 1, H2, 3, H2, '#33312d', TRIM, { r: 0.8, m: 0.2, h: 0.3 }); rect(S / 2 + 8, H2 + 56, 14, 16, '#4a4843', TRIM, { r: 0.45, m: 0.6, h: 0.75 });
+  });
+  cell(3, 13, () => {
+    const H2 = S / 2, IRON = { r: 0.55, m: 0.5, h: 0.6 };
+    rect(0, 0, H2, H2, '#7d7f7e', TRIM, IRON);
+    for (let y = 10; y < 118; y += 18) { rect(10, y, 108, 9, '#1d1c1b', TRIM, { r: 0.9, m: 0, h: 0.25 }); rect(10, y + 9, 108, 9, '#94979a', TRIM, { r: 0.5, m: 0.5, h: 0.72 }); light(10, y + 9, 108, 2, 0.25); }
+    rect(H2, 0, H2, H2, '#8b8579', TRIM, { r: 0.7, m: 0.3, h: 0.58 });
+    for (let y = 12; y < 112; y += 17) for (let x = 12; x < 112; x += 17) rect(H2 + x, y, 9, 9, '#171614', TRIM, { r: 0.9, m: 0, h: 0.2 });
+    rect(0, H2, S, H2, '#121110', TRIM, { r: 0.95, m: 0, h: 0.2 });
+    for (let x = 14; x < S; x += 28) { rect(x, H2, 6, H2, '#4d443c', TRIM, IRON); light(x, H2, 2, H2, 0.18); }
+    for (const y of [H2 + 30, H2 + 88]) { rect(0, y, S, 7, '#53493f', TRIM, IRON); light(0, y, S, 2, 0.18); }
+  });
   // plaster grain and soiling where the tint applies; the same grain goes into the height and the roughness, so the
   // relief and the sheen carry the grain of the plaster instead of a flat plane
   const id = g.getImageData(0, 0, cv.width, cv.height), md = m.getImageData(0, 0, cv.width, cv.height).data, d = id.data;
@@ -293,7 +321,8 @@ function facadeAtlas(photos) {
   }
   g.putImageData(id, 0, 0); p.putImageData(pid, 0, 0);
   bakeAO(p, pk.width, pk.height, S, S);
-  const nk = bakeNormals(p, m, pk.width, pk.height, S, S, (c, r) => ['plaster', 'brick', 'brick', 'concrete', 'plaster', 'wood', 'metal', 'plaster', 'wood', 'wood', 'concrete', 'brick'][r], 12);
+  const nk = bakeNormals(p, m, pk.width, pk.height, S, S, (c, r) => ['plaster', 'brick', 'brick', 'concrete', 'plaster', 'wood', 'metal', 'plaster', 'wood', 'wood', 'concrete', 'brick', 'concrete', 'metal'][r], 12);
+  if (photos.plinthN) { const n = nk.getContext('2d'); let u = 0; for (const [c, r, w] of PLN) { n.drawImage(photos.plinthN, u, 0, w, S, c * S, r * S, w, S); u += w; } }
   const panes = glassPanes(m, mk.width, mk.height, S, S);
   const tc = toTex(cv, false, false), tm = toTex(mk, false, false), tp = toTex(pk, false, false), tn = toTex(nk, false, false);
   tc.generateMipmaps = tm.generateMipmaps = tp.generateMipmaps = tn.generateMipmaps = true;
