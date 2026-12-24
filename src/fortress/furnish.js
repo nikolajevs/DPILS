@@ -1,4 +1,6 @@
-import { BEDS, HORSE, KERB, MORTAR, TRAM, TRUCK, WELL, YARD, fortYardWalls } from './yard-plan.mjs';
+import { BEDS, FIRE, HORSE, KERB, MORTAR, TRAM, TRUCK, WELL, YARD, fortExhibits } from './yard-plan.mjs';
+import { yardWall } from './ramps.mjs';
+import { southYard } from './ramps.js';
 import { fortP, fortTBox } from './parts.js';
 import { fortLatheAx } from './monuments.js';
 import { groundH } from './ground-height.js';
@@ -53,9 +55,26 @@ function museumTram(K) {
   });
 }
 
+// the cab of a ZIL truck, its glass, the bonnet, the wings, the lamps, the grille, the bumper: the front of it at u = 3.46
+const GLASS = hb('#20282d');
+function zilCab(G, f, P, col) {
+  const box = (...a) => lmBoxL(G, f, ...a), bar = (a, b, w, c) => lmBar(G, P(...a), P(...b), w, c);
+  prism(G, f, [[0.6, 1.0], [2.05, 1.0], [2.05, 1.74], [1.74, 2.3], [1.66, 2.37], [0.72, 2.37], [0.63, 2.28]], -0.98, 0.98, col);
+  for (const s of [-1, 1]) polyA(G, [P(0.98, s * 0.99, 1.74), P(1.88, s * 0.99, 1.74), P(1.62, s * 0.99, 2.22), P(0.98, s * 0.99, 2.22)], GLASS, -s * f[3], 0, s * f[2]);
+  polyA(G, [P(0.6, -0.55, 1.8), P(0.6, 0.55, 1.8), P(0.615, 0.55, 2.16), P(0.615, -0.55, 2.16)], GLASS, -f[2], 0, -f[3]);
+  polyA(G, [P(2.045, -0.86, 1.79), P(2.045, 0.86, 1.79), P(1.775, 0.8, 2.27), P(1.775, -0.8, 2.27)], GLASS, f[2] * 0.87, 0.48, f[3] * 0.87);
+  prism(G, f, [[2.05, 1.0], [3.3, 1.0], [3.32, 1.42], [3.16, 1.6], [2.3, 1.74], [2.05, 1.74]], -0.62, 0.62, col);
+  for (const s of [-1, 1]) {
+    wing(G, f, [[1.2, 0.84], [1.55, 1.14], [1.85, 1.36], [2.55, 1.4], [3.05, 1.26], [3.34, 0.9]], [[1.45, 0.8], [1.66, 1.02], [1.92, 1.12], [2.42, 1.12], [2.72, 1.0], [2.94, 0.8]], ...(s < 0 ? [-1.16, -0.6] : [0.6, 1.16]), col);
+    fortLatheAx(G, P(3.24, s * 0.86, 1.06), [f[2], 0, f[3]], [[0.13, -0.1], [0.13, 0.03], [0.1, 0.05], [0, 0.06]], 12, hb('#c9ccca')); bar([1.98, s * 1.0, 1.55], [2.12, s * 1.2, 1.7], 0.03, IRON); box(2.1, 2.14, s * 1.2 - 0.08, s * 1.2 + 0.08, 1.6, 1.92, DARK);
+  }
+  box(3.31, 3.36, -0.52, 0.52, 0.8, 1.4, hb('#c4c6c1')); for (let k = 0; k < 5; k++) box(3.35, 3.37, -0.46, 0.46, 0.88 + k * 0.1, 0.92 + k * 0.1, DARK);
+  box(3.38, 3.46, -1.12, 1.12, 0.6, 0.8, IRON);
+}
+
 /* A crane KS-2561 on the chassis of a ZIL-130, its jib laid forward over the cab */
 function craneTruck(K) {
-  const G = K.cap, { f } = TRUCK, BLUE = hb('#2b4d86'), YEL = hb('#b98a1c'), RED = hb('#8c2620'), GLASS = hb('#20282d'), box = (...a) => lmBoxL(G, f, ...a);
+  const G = K.cap, { f } = TRUCK, BLUE = hb('#2b4d86'), YEL = hb('#b98a1c'), RED = hb('#8c2620'), box = (...a) => lmBoxL(G, f, ...a);
   on(f, P => {
     const bar = (a, b, w, c = YEL) => lmBar(G, P(...a), P(...b), w, c);
     // the chassis, the platform with its outriggers, the wheels
@@ -69,18 +88,7 @@ function craneTruck(K) {
         for (let k = 0; k < 6; k++) { const a = k / 6, b = (k + 1) / 6, u0 = u - 0.05, q = t => u0 + lean * 1.5 * t; polyA(G, [P(q(a), s * 1.21, 1.24 - 0.62 * a), P(q(b), s * 1.21, 1.24 - 0.62 * b), P(q(b), s * 1.21, 0.98 - 0.62 * b), P(q(a), s * 1.21, 0.98 - 0.62 * a)], k & 1 ? DARK : YEL, -s * f[3], 0, s * f[2]); }
       }
     }
-    // the cab, its glass, the bonnet, the wings, the grille, the bumper
-    prism(G, f, [[0.6, 1.0], [2.05, 1.0], [2.05, 1.74], [1.74, 2.3], [1.66, 2.37], [0.72, 2.37], [0.63, 2.28]], -0.98, 0.98, BLUE);
-    for (const s of [-1, 1]) polyA(G, [P(0.98, s * 0.99, 1.74), P(1.88, s * 0.99, 1.74), P(1.62, s * 0.99, 2.22), P(0.98, s * 0.99, 2.22)], GLASS, -s * f[3], 0, s * f[2]);
-    polyA(G, [P(0.6, -0.55, 1.8), P(0.6, 0.55, 1.8), P(0.615, 0.55, 2.16), P(0.615, -0.55, 2.16)], GLASS, -f[2], 0, -f[3]);
-    polyA(G, [P(2.045, -0.86, 1.79), P(2.045, 0.86, 1.79), P(1.775, 0.8, 2.27), P(1.775, -0.8, 2.27)], GLASS, f[2] * 0.87, 0.48, f[3] * 0.87);
-    prism(G, f, [[2.05, 1.0], [3.3, 1.0], [3.32, 1.42], [3.16, 1.6], [2.3, 1.74], [2.05, 1.74]], -0.62, 0.62, BLUE);
-    for (const s of [-1, 1]) {
-      wing(G, f, [[1.2, 0.84], [1.55, 1.14], [1.85, 1.36], [2.55, 1.4], [3.05, 1.26], [3.34, 0.9]], [[1.45, 0.8], [1.66, 1.02], [1.92, 1.12], [2.42, 1.12], [2.72, 1.0], [2.94, 0.8]], ...(s < 0 ? [-1.16, -0.6] : [0.6, 1.16]), BLUE);
-      fortLatheAx(G, P(3.24, s * 0.86, 1.06), [f[2], 0, f[3]], [[0.13, -0.1], [0.13, 0.03], [0.1, 0.05], [0, 0.06]], 12, hb('#c9ccca')); bar([1.98, s * 1.0, 1.55], [2.12, s * 1.2, 1.7], 0.03, IRON); box(2.1, 2.14, s * 1.2 - 0.08, s * 1.2 + 0.08, 1.6, 1.92, DARK);
-    }
-    box(3.31, 3.36, -0.52, 0.52, 0.8, 1.4, hb('#c4c6c1')); for (let k = 0; k < 5; k++) box(3.35, 3.37, -0.46, 0.46, 0.88 + k * 0.1, 0.92 + k * 0.1, DARK);
-    box(3.38, 3.46, -1.12, 1.12, 0.6, 0.8, IRON);
+    zilCab(G, f, P, BLUE);
     // the crane: the turntable, the machinery house with its ballast, the driver's cabin, the frame with the red sheave
     fortLatheAx(G, P(-1.5, 0, 1.26), [0, 1, 0], [[0.72, 0], [0.72, 0.16], [0, 0.16]], 18, YEL);
     prism(G, f, [[-3.45, 1.62], [-2.9, 1.42], [0.25, 1.42], [0.25, 2.14], [-3.45, 2.2]], -1.15, 1.15, YEL);
@@ -103,6 +111,44 @@ function craneTruck(K) {
     fortLatheAx(G, P(6.6, 0, 1.42), [-f[3], 0, f[2]], [[0.1, -0.03], [0.16, -0.03], [0.16, 0.03], [0.1, 0.03]], 10, RED);
   });
 }
+
+/* The fire engine AC-40 on the chassis of a ZIL-131: a second cab for the crew, the lockers of the body behind rolled
+   shutters, the ladder and the hoses on its roof */
+function fireEngine(K) {
+  const G = K.cap, { f } = FIRE, RED = hb('#8a211a'), W = hb('#cfcdc6'), ALU = hb('#9ea3a5'), box = (...a) => lmBoxL(G, f, ...a);
+  on(f, P => {
+    for (const s of [-0.42, 0.42]) box(-3.5, 3.3, s - 0.06, s + 0.06, 0.74, 0.98, DARK);
+    for (const s of [-1, 1]) for (const u of [2.15, -1.55, -2.75]) wheel(G, P, f, u, s * 0.82, s, 0.56, 0.32);
+    zilCab(G, f, P, RED); box(-0.55, 0.62, -0.99, 0.99, 1.0, 2.4, RED);   // the crew's cab
+    for (const s of [-1, 1]) {
+      const side = (a, b, c, d, y, col) => polyA(G, [P(a, s * y, c), P(b, s * y, c), P(b, s * y, d), P(a, s * y, d)], col, -s * f[3], 0, s * f[2]);
+      side(-0.42, 0.5, 1.72, 2.2, 1.0, GLASS); side(-0.55, 2.05, 1.42, 1.56, 0.998, W); side(-3.6, -0.6, 1.42, 1.56, 1.226, W);
+      for (const [a, b] of [[-3.45, -2.65], [-2.55, -1.75], [-1.65, -0.8]]) { side(a, b, 1.62, 2.4, 1.224, ALU); for (let y = 1.7; y < 2.4; y += 0.1) side(a, b, y, y + 0.012, 1.227, sh(ALU, 0.6)); }
+      wing(G, f, [[-3.35, 0.8], [-3.1, 1.2], [-1.2, 1.2], [-0.95, 0.8]], [[-3.3, 0.78], [-3.05, 1.12], [-1.25, 1.12], [-1.0, 0.78]], ...(s < 0 ? [-1.2, -0.6] : [0.6, 1.2]), DARK);
+      lmBar(G, P(-3.5, s * 0.34, 2.72), P(1.3, s * 0.34, 2.72), 0.06, ALU);
+    }
+    box(-3.65, -0.58, -1.22, 1.22, 1.2, 2.52, RED); box(-3.68, -0.56, -1.24, 1.24, 2.52, 2.57, ALU); box(-3.67, -3.64, -0.5, 0.5, 1.3, 2.3, ALU);
+    for (let u = -3.3; u < 1.3; u += 0.36) lmBar(G, P(u, -0.34, 2.72), P(u, 0.34, 2.72), 0.035, ALU);
+    for (const s of [-1, 1]) fortLatheAx(G, P(-3.4, s * 0.85, 2.72), [f[2], 0, f[3]], [[0, 0], [0.13, 0], [0.13, 2.6], [0, 2.6]], 8, hb('#6d6a62'));
+    for (const s of [-0.5, 0.5]) lmLathe(G, ...lmW(f, 1.35, s), 2.37, [[0.09, 0], [0.09, 0.14], [0.05, 0.2], [0, 0.21]], 10, hb('#2a4f9c'));
+  });
+}
+
+/* The café in the yard's lodge: the deck of grey boards along its north side, black boxes of flowers round it */
+function cafe(K) {
+  const f = [-2552, -324.4, 0.9906, 0.137], G = K.cap, B = hb('#6c7a86'), H = 0.26, V = -4.4;
+  on(f, P => {
+    const n = 30; for (let k = 0; k < n; k++) lmBoxL(G, f, -2.6, 10.6, V + -V * k / n + 0.006, V + -V * (k + 1) / n - 0.006, H - 0.05, H, sh(B, 0.92 + 0.16 * hash(k * 3.1)), false);
+    for (const [a, b, c, d] of [[-2.6, 10.6, V, V + 0.04], [-2.6, -2.56, V, 0], [10.56, 10.6, V, 0]]) lmBoxL(G, f, a, b, c, d, -0.2, H, sh(B, 0.6), false);
+    for (let k = 0; k < 6; k++) { const u = 0.2 + k * 1.8; lmBoxL(G, f, u - 0.85, u + 0.85, V + 0.1, V + 0.62, H, H + 0.62, DARK); for (const d of [-0.45, 0.42]) { const [x, z] = lmW(f, u + d, V + 0.36); shrub(x, z, 0.85, 0.42, { y: H + 0.55, green: FLOWERS }); } }
+    for (const [u, v] of [[2.2, -2], [5.6, -2.1], [8.9, -1.9]]) {   // tables with two chairs each
+      const [x, z] = lmW(f, u, v); lmLathe(G, x, z, H, [[0.2, 0], [0.03, 0.04], [0.03, 0.7], [0.38, 0.71], [0.38, 0.74], [0, 0.74]], 12, DARK);
+      for (const s of [-1, 1]) { const c = u + s * 0.72; lmBoxL(G, f, c - 0.2, c + 0.2, v - 0.21, v + 0.21, H + 0.42, H + 0.46, TIMBER); lmBoxL(G, f, c + s * 0.18 - 0.02, c + s * 0.18 + 0.02, v - 0.21, v + 0.21, H + 0.46, H + 0.88, TIMBER); for (const [p, q] of [[-0.17, -0.18], [0.17, -0.18], [0.17, 0.18], [-0.17, 0.18]]) lmBar(G, P(c + p, v + q, H), P(c + p, v + q, H + 0.42), 0.03, IRON); }
+    }
+  });
+  walkSlab([[-2.6, V], [10.6, V], [10.6, 0], [-2.6, 0]].flatMap(([u, v]) => lmW(f, u, v)), H);
+}
+const FLOWERS = ['#a8701c', '#9a551a', '#5f6e2a', '#7d8a34', '#8d3a26'];
 
 // a tuft of tall grass at (u, v): thin blades from a patch of soil, straight below and bent above, a third of them with a pale plume
 function tuft(G, P, u, v, y, h, seed) {
@@ -283,16 +329,16 @@ function forecourt(K) {
 }
 
 function fortFurnish(K) {
-  museumTram(K); craneTruck(K); yardBeds(K); whiteHorse(K); steelMortar(K);
+  museumTram(K); craneTruck(K); fireEngine(K); southYard(K); cafe(K); yardBeds(K); whiteHorse(K); steelMortar(K);
   for (const s of FLIGHTS) flight(K, s); for (const b of BENCHES) bench(K.cap, b); for (const [x, z] of BINS) bin(K.cap, x, z); for (const b of BOARDS) board(K.cap, b);
   churchStones(K.cap); flags(K.cap); forecourt(K);
   // what stops the body (yard-plan.mjs), in pieces of 2 m, each to its height over the ground under it: the low ones are
   // climbed onto (slabs), the tall ones are not, or one would land inside the tram
   for (const [u0, u1, v0, v1] of BEDS) walkSlab([[u0, v0], [u1, v0], [u1, v1], [u0, v1]].flatMap(([u, v]) => lmW(YARD, u, v)), KERB.h);
   walkSlab(Array.from({ length: 12 }, (_, k) => { const a = k / 6 * Math.PI; return [WELL.f[0] + Math.cos(a) * WELL.r, WELL.f[1] + Math.sin(a) * WELL.r]; }).flat(), WELL.h);
-  for (const [ax, az, bx, bz, h, half] of fortYardWalls()) {
+  for (const [ax, az, bx, bz, h, half, kind] of [...fortExhibits(), ...yardWall()]) {
     const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 2)), at = k => [ax + (bx - ax) * k / n, az + (bz - az) * k / n];
-    for (let k = 0; k < n; k++) { const [x0, z0] = at(k), [x1, z1] = at(k + 1); wallSegment(x0, z0, x1, z1, half, Math.max(groundH(x0, z0), groundH(x1, z1)) + h, -Infinity, h < 1.2 ? WALL_TAG : 0); }
+    for (let k = 0; k < n; k++) { const [x0, z0] = at(k), [x1, z1] = at(k + 1); wallSegment(x0, z0, x1, z1, half, Math.max(groundH(x0, z0), groundH(x1, z1)) + h, -Infinity, h < 1.2 || kind === 'brick' ? WALL_TAG : 0); }
   }
 }
 
