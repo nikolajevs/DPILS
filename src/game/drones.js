@@ -33,7 +33,7 @@ const MOTORS = [[0.177, 0.176], [-0.177, 0.176], [0.177, -0.176], [-0.177, -0.17
 const PITCH = [1, 1.3, 0.6, 1.12], LAMP = [0xff3020, 0xff8a1e, 0xff1010, 0x4aa8ff];   // by the kind: the pitch of the whine, the lamp
 const BOX_MAT = worldSpace(new THREE.MeshLambertMaterial({ color: 0xffffff }));   // the small mesh and the stand-in: the colour is in the vertices and the instance
 BOX_MAT.vertexColors = true;
-// the drone of boxes: the cross of the arms, the motors, the battery on top, the warhead slung under it (260 triangles against the model's 14 thousand)
+// the drone of boxes: the cross of the arms, the motors, the battery on top, the warhead slung under it (164 triangles against the 24 thousand of the model)
 const BOX_GEO = (() => {
   const P = [], N = [], C = [], c = new THREE.Color();
   const add = (g, hex) => { const q = g.index ? g.toNonIndexed() : g; P.push(...q.attributes.position.array); N.push(...q.attributes.normal.array); c.setHex(hex); for (let i = 0; i < q.attributes.position.count; i++) C.push(c.r, c.g, c.b); };
