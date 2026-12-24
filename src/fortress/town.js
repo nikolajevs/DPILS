@@ -16,7 +16,7 @@ import { TOWN_DEEP, barsOf, panesOf, townSides } from './town-houses.mjs';
    city, the windows show the rooms behind them; the other doors are shut. */
 const HOUSES = [];   // { T, ring, gb, plan, id } drawn by townWalls
 const townHouse = h => HOUSES.push(h);
-const OTHERS = [];   // { x, z, gb, draw }: more walls of the same materials (old-walls.js), over the level gb
+const OTHERS = [];   // { x, z, gb, draw }: more walls of the same materials (arsenal-walls.js), over the level gb
 const townDraw = (x, z, gb, draw) => OTHERS.push({ x, z, gb, draw });
 
 /* ---- the roof ----
@@ -87,6 +87,9 @@ class Wall {
     for (let i = 1; i + 1 < v.length; i++) if (up) B.tri(v[0], v[i], v[i + 1]); else B.tri(v[0], v[i + 1], v[i]);
   }
   rect(s0, s1, y0, y1, d, k, f) { this.face([[s0, d, y0], [s1, d, y0], [s1, d, y1], [s0, d, y1]], [0, 1, 0], k, f); }
+  // a flat top, and one with its middle open: a rim w wide
+  rectTop(s0, s1, d0, d1, y, k) { this.face([[s0, d0, y], [s1, d0, y], [s1, d1, y], [s0, d1, y]], [0, 0, 1], k); }
+  ring(s0, s1, d0, d1, w, y, k) { this.rectTop(s0, s1, d0, d0 + w, y, k); this.rectTop(s0, s1, d1 - w, d1, y, k); this.rectTop(s0, s0 + w, d0 + w, d1 - w, y, k); this.rectTop(s1 - w, s1, d0 + w, d1 - w, y, k); }
   // the plane d of the wall between the heights, its openings cut out
   plane(s0, s1, y0, y1, d, holes, k) {
     for (const [a, b, p, q] of solid(s0, s1, y0, y1, holes)) this.rect(a, b, p, q, d, k);
@@ -117,11 +120,11 @@ class Wall {
       const s0 = d => (a == null ? -this.m0 * d : a), s1 = d => (b == null ? L + this.m1 * d : b); if (s1(d0) - s0(d0) < 0.02) continue;
       this.face([[s0(d0), d0, y0], [s1(d0), d0, y0], [s1(d1), d1, y1], [s0(d1), d1, y1]], [0, (y1 - y0) / l, -(d1 - d0) / l], k, d1 > d0 ? 0.86 : 1);
     }
-    for (const g of gaps) for (const [s, q] of [[g[0], 1], [g[1], -1]]) { const P = prof.map(([d, y]) => [s, d, y]); for (let i = 1; i + 1 < P.length; i++) this.face([P[0], P[i], P[i + 1]], [q, 0, 0], k, 0.9); }
+    for (const g of gaps) for (const [s, q] of [[g[0], 1], [g[1], -1]]) if (s >= 0 && s <= L) { const P = prof.map(([d, y]) => [s, d, y]); for (let i = 1; i + 1 < P.length; i++) this.face([P[0], P[i], P[i + 1]], [q, 0, 0], k, 0.9); }
   }
-  // a ring round an arch: w wide, proud of the plane d
-  arc(h, w, d, out, k) {
-    const n = steps(h) + 2, H = h.y1 - h.ys, at = t => { const a = Math.PI * t; return h.sh === 'pointed' ? null : [-Math.cos(a), Math.sin(a)]; };
+  // a ring round an arch: w wide, proud of the plane d; lo: it begins so much over the springing, on a string course
+  arc(h, w, d, out, k, lo = 0) {
+    const n = steps(h) + 2, H = h.y1 - h.ys, a0 = lo ? Math.asin(lo / (h.hw + w)) : 0, at = t => { const a = a0 + (Math.PI - 2 * a0) * t; return h.sh === 'pointed' ? null : [-Math.cos(a), Math.sin(a)]; };
     for (let i = 0; i < n; i++) {
       const p = at(i / n), q = at((i + 1) / n); if (!p) return;
       const I = r => [h.s + r[0] * h.hw, h.ys + r[1] * H], O = r => [h.s + r[0] * (h.hw + w), h.ys + r[1] * (H + w)], a = I(p), b = I(q), c = O(q), e = O(p), D = d + out;

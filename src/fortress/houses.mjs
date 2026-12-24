@@ -6,26 +6,22 @@ import { lmW } from '../landmarks/frame.mjs';
    alike, so this module takes nothing of the page. */
 
 /* ---- buildings of the fortress: the arsenals ----
-   Both arsenals share one order: a ground floor scored into rustication with groups of three tall windows between
-   white pilasters, a white frieze of dentils above them, and over each group a lunette under a broad white
-   archivolt with a keystone; between the groups, plain rusticated piers; a white cornice and a low hipped roof of
-   standing-seam steel with small round dormers. Measured on photographs (Wikimedia Commons, categories "Artillery
-   arsenal (Daugavpils fortress)" and "Engineering Arsenal (Daugavpils Fortress)") against the OSM outlines.
-   Each building is given in a local frame (u, v) as rectangular wings, the sides that show with their number of
-   bays, and extras (ramps, annexes, the entrance canopy). */
+   Both arsenals and the smithy share one order (arsenal-walls.js: what stands in which bay) under hipped roofs of
+   standing-seam steel (arsenals.js). Each building is given in a local frame (u, v): the outline of its walls, its
+   rectangular wings, H the height of the eaves over its floor, y the floor over the zero of the page, and extras. */
 const FORT_BLD = [
-  { // Artillery arsenal (1830s), since 2013 the Mark Rothko Art Centre: a U open to the north with ramps to the upper floor
-    key: 'art', f: [-2595.3, -131.3, -0.8713, -0.4907], H: 9.0, col: [252, 198, 92],
+  { // Artillery arsenal (1830s), since 2013 the Mark Rothko Art Centre: a U open to the north, a low annex at the end of each
+    // wing and a ramp up to its roof (rothko.js, ramps.mjs). Frame: origin at the east corner of the street front, u along
+    // it, v out of it: the court is at v < −21. annex: [u0, u1, v0, v1], v0 its front; ramps: where the parapets end on the
+    // ground, where the steps come to the terrace, the outer face, the inner one
+    key: 'art', f: [-2595.3, -131.3, -0.8713, -0.4907], H: 9.4, y: -1.05,
+    outline: [[119, 0], [69.95, 0], [69.95, 0.2], [49.05, 0.2], [49.05, 0], [0, 0], [0, -42.4], [18.8, -42.4], [18.8, -21.3], [100.3, -21.3], [100.3, -42.5], [118.9, -42.5]],
     wings: [[0, 119, -21.3, 0], [0, 18.8, -42.4, 0], [100.3, 118.9, -42.5, 0]],
-    sides: [[0, 0, 119, 0, 15], [18.8, -21.3, 100.3, -21.3, 11, 5], [0, -42.4, 0, 0, 6], [18.8, -42.4, 18.8, -21.3, 3], [0, -42.4, 18.8, -42.4, 2],
-      [100.3, -42.5, 100.3, -21.3, 3], [118.9, -42.5, 118.9, 0, 6], [100.3, -42.5, 118.9, -42.5, 2]],
-    annex: [[0.7, 17.0, -46.7, -42.4], [101.2, 117.7, -47.4, -42.4]],
-    ramps: [[33.1, 17.0, -46.75, -41.1], [84.8, 101.2, -47.35, -41.0]],
-    canopy: [56.9, 62.1, -27.2, -21.3], planters: [[46.4, 56.4, -27.5, -25.4], [62.3, 72.2, -27.3, -25.1]],
-    flags: [[30, -34], [36, -34.5], [42, -35], [48, -35.5], [54, -36]]
+    annex: [[0.5, 17, -46.95, -42.4], [101.2, 117.8, -47.35, -42.5]],
+    ramps: [[34.5, 12, -46.85, -41.1], [83.6, 105.7, -47, -41.1]]
   },
   { // Engineering arsenal (1830s, restored 2023, now a centre of technology and design): two wings in a V meeting in a
-    // head block on Aleksandra iela. Its walls, each side in its own state: old-walls.js.
+    // head block on Aleksandra iela. Its walls, each side in its own state: arsenal-walls.js.
     // Frame: origin at the north corner, u along the wing on Imperatora iela, v towards the courtyard (negative)
     key: 'eng', f: [-2514.2, -428.6, -0.6176, 0.7865], H: 9.6, y: -0.75,   // y: its floor, by the lidar of the eaves
     outline: [[18.9, -43.0], [18.5, -18.7], [129.2, -18.1], [129.1, 0], [0, 0], [0, -0.9], [-4.7, -0.9], [-4.7, -1.8], [0, -1.8], [0.3, -53.8], [81.1, -100.1], [90.1, -84.7]],
@@ -33,10 +29,9 @@ const FORT_BLD = [
     roofs: [[null, 0, 129.2, -18.5, 0, 1], [null, 0, 18.7, -53.8, -18.5, 0], [[-2472.1, -395.1, -0.1440, 0.9896], 0, 93.1, 0, 18, 1]]
   },
   { // the artillery smithy, Imperatora iela 2 (Wikimedia Commons, "Eka Imperatora iela 2.jpg"): the same order on a
-    // single long block, pale ochre, brick chimneys along the roof. Frame and size from its outline, the eaves the lidar
-    key: 'smi', f: [-2621.7, -291.2, -0.6219, 0.7831], H: 9.4, col: [236, 214, 168],
-    outline: [[0, 0], [62.7, 0], [62.7, -13.1], [0, -13.1]], wings: [[0, 62.7, -13.1, 0]],
-    roofs: [[null, 0, 62.7, -13.1, 0, 1]]
+    // single long block with a lean-to at its east end (porch: [u0, u1, v0, v1, its height]). Frame from its outline, the heights by the lidar
+    key: 'smi', f: [-2621.7, -291.2, -0.6219, 0.7831], H: 9, y: -0.9,
+    outline: [[2.7, 0], [62.8, 0], [62.8, -13.1], [2.7, -13.1]], wings: [[2.7, 62.8, -13.1, 0]], porch: [0.1, 2.7, -11.6, -5.9, 7.7]
   }
 ];
 
@@ -75,8 +70,8 @@ let FB_HULLS = null;   // world outlines of the wings and annexes, for dropping 
 function fortBldHulls() {
   if (FB_HULLS) return FB_HULLS; FB_HULLS = [];
   for (const B of [...FORT_BLD, ...FORT_CLASSIC, ...FORT_MAG, ...FORT_RED]) {
-    if (B.outline) { const r = []; for (const [u, v] of B.outline) r.push(...lmW(B.f, u, v)); FB_HULLS.push({ r, bb: bbox(r) }); continue; }
-    for (const [u0, u1, v0, v1] of [...B.wings, ...(B.annex || []), ...(B.ramps || []).map(r => [Math.min(r[0], r[1]), Math.max(r[0], r[1]), r[2], r[3]])]) {
+    if (B.outline) { const r = []; for (const [u, v] of B.outline) r.push(...lmW(B.f, u, v)); FB_HULLS.push({ r, bb: bbox(r) }); }
+    for (const [u0, u1, v0, v1] of [...(B.outline ? [] : B.wings), ...(B.annex || []), ...(B.porch ? [B.porch] : []), ...(B.ramps || []).map(r => [Math.min(r[0], r[1]), Math.max(r[0], r[1]), r[2], r[3]])]) {
       const r = []; for (const [u, v] of [[u0, v0], [u1, v0], [u1, v1], [u0, v1]]) r.push(...lmW(B.f, u, v)); FB_HULLS.push({ r, bb: bbox(r) });
     }
   }

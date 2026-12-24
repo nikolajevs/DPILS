@@ -2,8 +2,7 @@ import { fortArchRing, fortP, fortTBox, fortTile, fortWallPlane } from './parts.
 import { FTS, FTT } from './textures.js';
 import { FORT_BLD, FORT_CLASSIC } from './houses.mjs';
 import { lmFlag } from '../landmarks/university.js';
-import { shrub } from '../landmarks/hedges.js';
-import { lmBar, lmBoxL, lmLathe } from '../landmarks/helpers.js';
+import { lmBar, lmBoxL } from '../landmarks/helpers.js';
 import { LMWS } from '../landmarks/tiles.js';
 import { lmW } from '../landmarks/core.js';
 import { COL } from '../world/data.js';
@@ -11,12 +10,11 @@ import { wallSegment } from '../buildings/roofs.js';
 import { WALL_TAG } from '../world/climb-tags.mjs';
 import { terrainH } from '../world/terrain.js';
 import { floorOf, standing } from './stand.js';
-import { oldWalls } from './old-walls.js';
-import { RAMPS } from './ramps.mjs';
-import { rampBody, rampSteps } from './ramps.js';
+import { arsenalWalls } from './arsenal-walls.js';
+import { rothko } from './rothko.js';
 import { addStaticCar } from '../world/cars.js';
 import { polyA } from '../core/geometry.js';
-import { hash, hb, pip, sh } from '../core/util.js';
+import { hash, hb, sh } from '../core/util.js';
 
 // a frame for one side of a building: u out of the wall, v along it from 0 to L
 function fortSideFrame(f, A, B, inside) {
@@ -25,52 +23,11 @@ function fortSideFrame(f, A, B, inside) {
   if (nx * (C[0] - P[0]) + nz * (C[1] - P[1]) > 0) { const T = P; P = Q; Q = T; tx = -tx; tz = -tz; nx = -nx; nz = -nz; }
   return { g: [P[0], P[1], nx, nz], L };
 }
-// one façade of the arsenal order with n bays (bay e is the entrance)
-function fortArsenalSide(K, B, side, inside) {
-  const [ua, va, ub, vb, n, ent] = side, { g, L } = fortSideFrame(B.f, [ua, va], [ub, vb], inside), H = B.H, WH = [244, 241, 233], R = 2.15, YS = 5.3, GZ = 4.45, Y = B.col;
-  const bay = L / n, holesG = [], holesU = [], P = (u, v, y) => fortP(g, u, v, y);
-  for (let k = 0; k < n; k++) {
-    const c = (k + 0.5) * bay;
-    if (k === ent) holesG.push({ vc: c, w: 1.3, ys: 3.6, ya: 3.6, sh: 'rect', yb: 0.15 });
-    else for (const d of [-1.5, 0, 1.5]) holesG.push({ vc: c + d, w: 0.45, ys: 3.75, ya: 3.75, sh: 'rect', yb: 0.65 });
-    holesU.push({ vc: c, w: R, ys: YS, ya: YS + R, sh: 'round', yb: YS });
-  }
-  fortWallPlane(K.rus, g, 0, 1, -0.02, L + 0.02, -0.3, GZ, holesG, FTS[5], Y);
-  fortWallPlane(K.ren, g, 0, 1, -0.02, L + 0.02, GZ, H, holesU, LMWS[1], Y);
-  fortTBox(K.gra, g, 0, 0.12, -0.05, L + 0.05, -0.3, 0.3, FTS[1], [176, 172, 166], 'et');                       // granite socle
-  for (let k = 0; k < n; k++) {
-    const c = (k + 0.5) * bay;
-    // ground floor: three windows (or the door) in reveals, pilasters between them, the dentil frieze over the group
-    if (k === ent) { fortTBox(K.ren, g, -0.3, 0, c - 1.3, c + 1.3, 3.6, 3.6, LMWS[1], sh(Y, 0.8), 'b'); for (const s of [-1, 1]) fortTBox(K.ren, g, -0.3, 0, s * 1.3 + c, s * 1.3 + c, 0.15, 3.6, LMWS[1], sh(Y, 0.85), s < 0 ? 's' : 'n');
-      fortTile(K.det, g, -0.3, 1, c - 1.3, c + 1.3, 0.15, 3.6, FTT.adoor); }
-    else for (const d of [-1.5, 0, 1.5]) {
-      const v = c + d; fortTile(K.det, g, -0.22, 1, v - 0.45, v + 0.45, 0.65, 3.75, FTT.awin);
-      fortTBox(K.ren, g, -0.22, 0, v + 0.45, v + 0.45, 0.65, 3.75, LMWS[1], sh(Y, 0.85), 'n'); fortTBox(K.ren, g, -0.22, 0, v - 0.45, v - 0.45, 0.65, 3.75, LMWS[1], sh(Y, 0.85), 's');
-      fortTBox(K.ren, g, -0.22, 0, v - 0.45, v + 0.45, 3.75, 3.75, LMWS[1], sh(Y, 0.8), 'b'); fortTBox(K.ren, g, 0, 0.1, v - 0.5, v + 0.5, 0.57, 0.65, LMWS[1], WH, 'etb');
-    }
-    if (k !== ent) for (const d of [-2.25, -0.75, 0.75, 2.25]) fortTBox(K.ren, g, 0, 0.14, c + d - 0.27, c + d + 0.27, 0.3, GZ, LMWS[1], WH, 'ensw');
-    fortTBox(K.ren, g, 0, 0.18, c - 2.6, c + 2.6, GZ, GZ + 0.62, LMWS[1], WH, 'ensbw'); fortTile(K.det, g, 0.185, 1, c - 2.6, c + 2.6, GZ, GZ + 0.62, FTT.dent);
-    // the lunette: glazing set back, the archivolt and the keystone
-    fortTile(K.cut, g, -0.25, 1, c - R, c + R, YS, YS + R, FTT.lunette);
-    fortArchRing(K.ren, g, 0, -0.25, 1, { vc: c, w: R, ys: YS, ya: YS + R, sh: 'round' }, { vc: c, w: R, ys: YS, ya: YS + R, sh: 'round' }, LMWS[1], sh(Y, 0.85), 14);
-    fortTBox(K.ren, g, -0.25, 0, c - R, c + R, YS, YS, LMWS[1], sh(WH, 0.9), 't');
-    fortArchRing(K.ren, g, 0.14, 0, 1, { vc: c, w: R, ys: YS, ya: YS + R, sh: 'round' }, { vc: c, w: R + 0.5, ys: YS, ya: YS + R + 0.5, sh: 'round' }, LMWS[1], WH, 16);
-    fortTBox(K.ren, g, 0, 0.2, c - 0.32, c + 0.32, YS + R - 0.15, YS + R + 0.75, LMWS[1], WH, 'enswt');
-  }
-  // string course at the springing of the lunettes, frieze and cornice, a white strip at each corner
-  fortTBox(K.ren, g, 0, 0.12, -0.05, L + 0.05, GZ + 0.62, GZ + 0.8, LMWS[1], WH, 'enswt');
-  fortTBox(K.ren, g, 0, 0.1, -0.05, L + 0.05, H - 0.55, H - 0.4, LMWS[1], WH, 'ensbw');
-  fortTBox(K.ren, g, 0, 0.45, -0.45, L + 0.45, H - 0.4, H, LMWS[1], WH, 'enswb');
-  for (const v of [0.35, L - 0.35]) fortTBox(K.ren, g, 0, 0.06, v - 0.35, v + 0.35, -0.3, H - 0.55, LMWS[1], sh(Y, 1.03), 'ensw');
-  // downpipes at every second pier
-  for (let k = 1; k < n; k += 2) lmBar(K.cap, P(0.22, k * bay, 0.2), P(0.22, k * bay, H - 0.1), 0.12, hb('#8d9296'));
-  COL.add(...lmW(g, 0.15, 0), ...lmW(g, 0.15, L), 0.2, 0);
-}
 // a hipped roof over a rectangle of the local frame, eaves at y, ridge along the longer side
-function fortHipRoof(K, f, u0, u1, v0, v1, y, pitch, ov = 0.5) {
+function fortHipRoof(K, f, u0, u1, v0, v1, y, pitch, ov = 0.5, RF = [208, 210, 212]) {
   u0 -= ov; u1 += ov; v0 -= ov; v1 += ov;
   const du = u1 - u0, dv = v1 - v0, along = du >= dv, half = (along ? dv : du) / 2, rise = half * pitch, P = (u, v, yy) => { const w = lmW(f, u, v); return [w[0], yy, w[1]]; };
-  const S = FTS[4], RF = [208, 210, 212];
+  const S = FTS[4];
   const q = (A, B2, C2, D, n) => K.roof.q(A, B2, C2, D, n, [0, 0, 1, 0, 1, 1, 0, 1].map((t, i) => i % 2 ? t * Math.hypot(C2[0] - B2[0], C2[1] - B2[1], C2[2] - B2[2]) / S : t * Math.hypot(B2[0] - A[0], B2[2] - A[2]) / S), RF);
   const tri = (A, B2, C2, n) => q(A, B2, C2, C2, n);
   const nrm = (a, b) => { const l = Math.hypot(a, 1, b); return [a / l, 1 / l, b / l]; }, ex = f[2], ez = f[3], vx = -ez, vz = ex;
@@ -88,93 +45,49 @@ function fortHipRoof(K, f, u0, u1, v0, v1, y, pitch, ov = 0.5) {
   polyA(K.cap, [P(u0, v0, y - 0.02), P(u1, v0, y - 0.02), P(u1, v1, y - 0.02), P(u0, v1, y - 0.02)], hb('#d6d2c8'), 0, -1, 0);   // soffit
   return rise;
 }
-// a ramp to the upper floor along the end of a wing: from (ulow) at the ground to (uhigh) at y1, between v0 and v1; one walks up its steps to the terrace on the annex (ramps.mjs)
-function fortRamp(K, B, ulow, uhigh, v0, v1, y1) {
-  const f = B.f, Y = B.col, WH = [244, 241, 233], P = (u, v, y) => fortP(f, u, v, y), s = Math.sign(uhigh - ulow), L = Math.abs(uhigh - ulow);
-  const yAt = u => Math.max(0, Math.min(y1, (u - ulow) * s / L * y1));
-  const n = 8;
-  for (let k = 0; k < n; k++) {
-    const ua = ulow + (uhigh - ulow) * k / n, ub = ulow + (uhigh - ulow) * (k + 1) / n, ya = yAt(ua), yb = yAt(ub);
-    for (const [v, nv] of [[v0, -1], [v1, 1]]) {
-      const nn = [-f[3] * nv, 0, f[2] * nv];
-      K.ren.q(P(ua, v, 0), P(ub, v, 0), P(ub, v, yb + 0.9), P(ua, v, ya + 0.9), nn, [ua / LMWS[1], 0, ub / LMWS[1], 0, ub / LMWS[1], (yb + 0.9) / LMWS[1], ua / LMWS[1], (ya + 0.9) / LMWS[1]], Y);
-      const vi = v - nv * 0.15;   // the parapet from within
-      K.ren.q(P(ua, vi, ya), P(ub, vi, yb), P(ub, vi, yb + 0.9), P(ua, vi, ya + 0.9), [-nn[0], 0, -nn[2]], [ua / LMWS[1], ya / LMWS[1], ub / LMWS[1], yb / LMWS[1], ub / LMWS[1], (yb + 0.9) / LMWS[1], ua / LMWS[1], (ya + 0.9) / LMWS[1]], Y);
-      polyA(K.cap, [P(ua, v - 0.15, ya + 0.9), P(ub, v - 0.15, yb + 0.9), P(ub, v + 0.15, yb + 0.9), P(ua, v + 0.15, ya + 0.9)], hb('#efece4'), 0, 1, 0);   // white coping
-    }
+/* What stands on a roof of pitch p over (u, v), dir: the way it falls (±1 along v, or along u with across): a half-round
+   dormer with grey louvres, r its radius; a chimney of old brick under a slab, its top over the floor */
+function dormer(K, f, u, v, dir, across, y, p, r = 0.6) {
+  const W = (a, o, h) => { const w = across ? lmW(f, u + dir * o, v + a) : lmW(f, u + a, v + dir * o); return [w[0], y + h, w[1]]; }, nr = (a, o) => (across ? [f[2] * dir * o - f[3] * a, f[3] * dir * o + f[2] * a] : [f[2] * a - f[3] * dir * o, f[3] * a + f[2] * dir * o]);
+  const TIN = hb('#8f9aa2'), N = 10, at = i => [Math.cos(Math.PI * i / N) * r, Math.sin(Math.PI * i / N) * r], [ox, oz] = nr(0, 1);
+  for (let i = 0; i < N; i++) {   // the barrel runs back into the slope
+    const [a, h] = at(i), [b, k] = at(i + 1), [nx, nz] = nr((a + b) / 2 / r, 0); polyA(K.cap, [W(a, 0.05, h), W(b, 0.05, k), W(b, -k / p, k), W(a, -h / p, h)], sh(TIN, 0.94 + 0.02 * i), nx, (h + k) / 2 / r, nz);
+    polyA(K.cap, [W(0, 0, 0), W(a * 0.98, 0, h * 0.98), W(b * 0.98, 0, k * 0.98)], hb('#a9adaa'), ox, 0, oz);
   }
-  const r = RAMPS.find(q => q.f === f && q.foot === ulow), base = floorOf(B); standing(base, () => rampSteps(K, r), false); rampBody(r, base);
-  // the arched passage under the higher half, on the side away from the building: in the frame g that side is the
-  // plane u' = |outV| and v' runs along u (reversed when the side faces +v)
-  const ua = ulow + (uhigh - ulow) * 0.62, outV = Math.abs(v0) > Math.abs(v1) ? v0 : v1, out = Math.sign(outV), g = [f[0], f[1], -f[3] * out, f[2] * out];
-  const cv = -out * ua, A = { vc: cv, w: 1.5, ys: 0.6, ya: 2.1, sh: 'round', yb: 0 }, up = Math.abs(outV);
-  fortTile(K.det, g, up + 0.02, 1, cv - 1.5, cv + 1.5, 0, 2.1, FTT.ramparch);
-  fortArchRing(K.ren, g, up + 0.08, up, 1, A, { vc: cv, w: 1.85, ys: 0.6, ya: 2.45, sh: 'round' }, LMWS[1], WH, 14);
+  for (let h = 0.09; h < r - 0.06; h += 0.11) { const w = Math.sqrt(r * r - h * h) - 0.06; polyA(K.cap, [W(-w, 0.012, h), W(w, 0.012, h), W(w, 0.03, h + 0.045), W(-w, 0.03, h + 0.045)], hb('#c3c7c4'), ox, 0.3, oz); }
 }
+function chimney(K, f, u, v, y0, top, w = 0.9, d = 0.62) {
+  const c = sh(hb('#96604f'), 0.9 + 0.2 * hash(u * 3.1 + v)), S = LMWS[3]; fortTBox(K.brk, f, u - w / 2, u + w / 2, v - d / 2, v + d / 2, y0, top - 0.2, S, c, 'ensw'); fortTBox(K.brk, f, u - w / 2 - 0.07, u + w / 2 + 0.07, v - d / 2 - 0.07, v + d / 2 + 0.07, top - 0.42, top - 0.26, S, sh(c, 0.94), 'enswtb');
+  lmBoxL(K.cap, f, u - w / 2 - 0.09, u + w / 2 + 0.09, v - d / 2 - 0.09, v + d / 2 + 0.09, top - 0.2, top - 0.08, hb('#8a8681'));
+}
+// on the roof of the artillery arsenal: [u, v, dir, across]; of the smithy, with its chimneys [u, v, top]; by the lidar and the aerial photograph
+const ART_VENTS = [...[13.5, 29.3, 45.3, 59.4, 74, 89.8, 105.8].map(u => [u, -3.6, 1]), ...[21.3, 37, 52.8, 66.1, 81.8, 97.5].map(u => [u, -17.7, -1]),
+  ...[-13.4, -29.2].flatMap(v => [[3.6, v, -1, 1], [115.4, v, 1, 1]]), [15.2, -29.2, 1, 1], [103.9, -29.2, -1, 1], [10, -38.8, -1], [109.6, -38.9, -1]];
+const SMITHY_VENTS = [[10.9, -3.4, 1], [24.2, -3.4, 1], [48.7, -3.4, 1], [23.8, -9.7, -1], [38.8, -9.7, -1], [51.4, -9.7, -1]];
+const SMITHY_FLUES = [[7.5, -12.2, 11.2], [7.5, -0.9, 11.3], ...[14.7, 22.2, 29.4].flatMap(u => [[u, -12.2, 11.6], [u, -0.9, 11.6]]), [36, -6.5, 12.9], [43, -6.5, 12.9], [58.3, -12.4, 10.8], [58.3, -0.8, 11.2], [62, -9, 11], [62, -6, 11.5]];
+
 function fortArsenal(K, B) {
-  const f = B.f, Y = B.col, WH = [244, 241, 233], P = (u, v, y) => fortP(f, u, v, y);
-  const cu = B.wings.reduce((s, w) => s + (w[0] + w[1]) / 2, 0) / B.wings.length;
+  const f = B.f, H = B.H + 0.05; arsenalWalls(B, B.y);
   if (B.key === 'eng') {
-    oldWalls(B, B.y); fortTile(K.det, [f[0], f[1], -f[3], f[2]], 0.03, 1, -66, -63.1, 4.75, 5.09, FTT.engsign);   // the name on the ribbon over the door
-  } else if (B.outline) {
-    const O = B.outline, flat = []; for (const [u, v] of O) flat.push(u, v);
-    O.forEach((A, i) => {
-      const Bq = O[(i + 1) % O.length], L = Math.hypot(Bq[0] - A[0], Bq[1] - A[1]), tx = (Bq[0] - A[0]) / L, tv = (Bq[1] - A[1]) / L, m = [(A[0] + Bq[0]) / 2, (A[1] + Bq[1]) / 2];
-      const inside = pip(m[0] + tv * 0.5, m[1] - tx * 0.5, flat) ? [m[0] + tv * 3, m[1] - tx * 3] : [m[0] - tv * 3, m[1] + tx * 3];
-      fortArsenalSide(K, B, [A[0], A[1], Bq[0], Bq[1], Math.max(1, Math.round(L / 7.4)), -1], inside);
-    });
-  }
-  for (const side of B.sides || []) {
-    // the inside of a side is the centre of the wing it belongs to
-    const w = B.wings.find(w => Math.min(side[0], side[2]) >= w[0] - 0.01 && Math.max(side[0], side[2]) <= w[1] + 0.01 && Math.min(side[1], side[3]) >= w[2] - 0.01 && Math.max(side[1], side[3]) <= w[3] + 0.01);
-    fortArsenalSide(K, B, side, w ? [(w[0] + w[1]) / 2, (w[2] + w[3]) / 2] : [cu, -10]);
-  }
-  if (B.roofs) {
+    fortTile(K.det, [f[0], f[1], -f[3], f[2]], 0.03, 1, -66, -63.1, 4.75, 5.09, FTT.engsign);   // the name on the ribbon over the door
     for (const [rf, u0, u1, v0, v1, chim] of B.roofs) {
       const F = rf || f; fortHipRoof(K, F, u0, u1, v0, v1, B.H, 0.42);
-      // brick chimneys along the street side of the roof
-      if (chim) { const vv = Math.abs(v0) < Math.abs(v1) ? v0 + 5.5 : v1 - 5.5, y = B.H + 6 * 0.42;
+      if (chim) { const vv = Math.abs(v0) < Math.abs(v1) ? v0 + 5.5 : v1 - 5.5, y = B.H + 6 * 0.42;   // brick chimneys along the street side of the roof
         for (let u = u0 + 7; u < u1 - 6; u += 9.5) { lmBoxL(K.cap, F, u - 0.45, u + 0.45, vv - 0.3, vv + 0.3, y - 1.2, y + 1.6, hb('#a4553f')); lmBoxL(K.cap, F, u - 0.55, u + 0.55, vv - 0.4, vv + 0.4, y + 1.6, y + 1.75, hb('#8a8681')); } }
     }
+  } else if (B.key === 'art') {   // the long wing has the lower pitch: its ridge meets those of the two others
+    const ZINC = [152, 172, 194], [long, ...cross] = B.wings, ov = 0.55, p = 0.314, q = 0.354; fortHipRoof(K, f, ...long, H, p, ov, ZINC); for (const w of cross) fortHipRoof(K, f, ...w, H, q, ov, ZINC);
+    fortTBox(K.cap, f, 49.05 - ov, 69.95 + ov, 0.4, 0.2 + ov, H - 0.04, H + 0.02, 1, sh(ZINC, 0.8), 'enswt');   // over the middle of the front, which stands forward
+    for (const [u, v, dir, across] of ART_VENTS) { const e = across ? (u < 60 ? Math.min(u, 18.8 - u) : Math.min(u - 100.3, 118.9 - u)) : v < -30 ? v + 42.4 : Math.min(-v, v + 21.3); dormer(K, f, u, v, dir, across, H + (e + ov) * (across || v < -30 ? q : p), across || v < -30 ? q : p); }
   } else {
-  // roofs: the long wing with a lower pitch, so that its ridge meets the ridges of the cross wings
-  const [m, ...cross] = B.wings, pc = 0.42;
-  for (const w of cross) { fortHipRoof(K, f, w[0], w[1], w[2], w[3], B.H, pc); }
-  const dm = Math.min(m[1] - m[0], m[3] - m[2]), dc = Math.min(...cross.map(w => Math.min(w[1] - w[0], w[3] - w[2])));
-  fortHipRoof(K, f, m[0], m[1], m[2], m[3], B.H, pc * (dc + 1) / (dm + 1));
-  // small round vents on the long roof, 3.4 m in from the eaves
-  const pm = pc * (dc + 1) / (dm + 1);
-  for (let u = 26; u < m[1] - 25; u += 16) for (const vv of [m[2] + 3.4, m[3] - 3.4]) lmLathe(K.cap, ...lmW(f, u, vv), B.H + 3.9 * pm - 0.25, [[0, 0], [0.42, 0], [0.42, 0.3], [0.3, 0.55], [0, 0.65]], 10, hb('#a7acb0'));
+    const RUST = [150, 112, 98], ov = 0.6, p = 0.413, [w] = B.wings, at = (u, v) => H + p * (Math.min(-v, v + 13.1, u - w[0], w[1] - u) + ov); fortHipRoof(K, f, ...w, H, p, ov, RUST);
+    for (const [u, v, dir] of SMITHY_VENTS) dormer(K, f, u, v, dir, 0, at(u, v), p, 0.42); for (const [u, v, top] of SMITHY_FLUES) chimney(K, f, u, v, at(u, v) - 0.5, top);
+    const [u0, u1, v0, v1, h] = B.porch, P = (u, v, y) => fortP(f, u, v, y), n = [-f[2] * 0.3, 0.95, -f[3] * 0.3];   // the lean-to: brick, one slope of slate up to the house
+    fortTBox(K.brk, f, u0, u1, v0, v1, -0.6, h, LMWS[3], [196, 160, 140], 'nsw'); fortTBox(K.brk, f, u0, u0, v0, v1, -0.6, h, LMWS[3], [196, 160, 140], 'w');
+    for (const v of [v0, v1]) polyA(K.cap, [P(u0, v, h), P(u1, v, h), P(u1, v, h + 0.8)], hb('#84604f'), ...(v === v0 ? [f[3], 0, -f[2]] : [-f[3], 0, f[2]]));
+    polyA(K.cap, [P(u0 - 0.3, v0 - 0.25, h - 0.02), P(u1, v0 - 0.25, h + 0.88), P(u1, v1 + 0.25, h + 0.88), P(u0 - 0.3, v1 + 0.25, h - 0.02)], hb('#8c8f8f'), ...n); polyA(K.cap, [P(u0 - 0.3, v0 - 0.25, h - 0.1), P(u1, v0 - 0.25, h + 0.8), P(u1, v1 + 0.25, h + 0.8), P(u0 - 0.3, v1 + 0.25, h - 0.1)], hb('#5d5a56'), ...n.map(t => -t));
+    const c = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]].map(([u, v]) => lmW(f, u, v)); for (const [i, j] of [[0, 1], [0, 3], [3, 2]]) COL.add(...c[i], ...c[j], 0.15, 0);
   }
-  // annexes at the ends of the cross wings: one storey, their roofs the landings of the ramps
-  for (const [u0, u1, v0, v1] of B.annex || []) {
-    const st = { tex: 1, col: Y }, ring = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
-    for (let i = 0; i < 4; i++) { const A = ring[i], Bq = ring[(i + 1) % 4]; if (Math.abs(A[1] - Bq[1]) < 0.01 && Math.abs(A[1] - Math.max(v0, v1)) < 0.01) continue;
-      const { g, L } = fortSideFrame(f, A, Bq, [(u0 + u1) / 2, (v0 + v1) / 2]), outer = Math.abs(A[1] - Bq[1]) < 0.01;
-      const holes = outer ? [{ vc: L / 2, w: 1.0, ys: 2.6, ya: 2.6, sh: 'rect', yb: 0.15 }, { vc: L / 2 - 4, w: 0.5, ys: 3.2, ya: 3.2, sh: 'rect', yb: 1.0 }, { vc: L / 2 + 4, w: 0.5, ys: 3.2, ya: 3.2, sh: 'rect', yb: 1.0 }] : [];
-      fortWallPlane(K.rus, g, 0, 1, 0, L, -0.3, 5.0, holes, FTS[5], Y);
-      for (const hl of holes) { fortTile(K.det, g, -0.2, 1, hl.vc - hl.w, hl.vc + hl.w, hl.yb, hl.ys, hl.w > 0.8 ? FTT.adoor : FTT.awin); fortTBox(K.ren, g, -0.2, 0, hl.vc - hl.w, hl.vc + hl.w, hl.ys, hl.ys, LMWS[1], sh(Y, 0.8), 'b');
-        for (const s of [-1, 1]) fortTBox(K.ren, g, -0.2, 0, hl.vc + s * hl.w, hl.vc + s * hl.w, hl.yb, hl.ys, LMWS[1], sh(Y, 0.85), s < 0 ? 's' : 'n'); }
-      if (outer) { fortTBox(K.cap2b, g, 0, 1.0, L / 2 - 1.5, L / 2 + 1.5, 2.85, 2.95, 1, [70, 98, 84]); }   // a small green canopy over the door
-      fortTBox(K.ren, g, 0, 0.3, -0.3, L + 0.3, 4.6, 5.0, LMWS[1], WH, 'enswb');
-    }
-    polyA(K.cap, [P(u0, v0, 5.0), P(u1, v0, 5.0), P(u1, v1, 5.0), P(u0, v1, 5.0)], hb('#8f8a82'), 0, 1, 0);
-    for (const [a, b] of [[[u0, v0], [u1, v0]], [[u1, v0], [u1, v1]], [[u0, v1], [u1, v1]], [[u0, v0], [u0, v1]]]) {
-      if (Math.abs(a[1] - b[1]) < 0.01 && Math.abs(a[1] - Math.max(v0, v1)) < 0.01) continue;
-      const A3 = P(a[0], a[1], 5.0), B3 = P(b[0], b[1], 5.0); lmBar(K.cap, [A3[0], 6.0, A3[2]], [B3[0], 6.0, B3[2]], 0.06, hb('#3d4145'));
-      const Lr = Math.hypot(B3[0] - A3[0], B3[2] - A3[2]); for (let t = 0; t <= Lr; t += 1.6) { const x = A3[0] + (B3[0] - A3[0]) * t / Lr, z = A3[2] + (B3[2] - A3[2]) * t / Lr; lmBar(K.cap, [x, 5.0, z], [x, 6.0, z], 0.04, hb('#3d4145')); }
-    }
-  }
-  for (const [ulow, uhigh, v0, v1] of B.ramps || []) fortRamp(K, B, ulow, uhigh, v0, v1, 5.0);
-  // entrance canopy: a dark steel plate on slender posts, glazed at the sides
-  if (B.canopy) {
-    const [u0, u1, v0, v1] = B.canopy, DK = hb('#3a3633');
-    fortTBox(K.cap2b, f, u0 - 0.3, u1 + 0.3, v0 - 0.3, v1, 3.7, 4.05, 1, [62, 58, 54]);
-    for (const u of [u0, u1]) lmBar(K.cap, P(u, v0, 0), P(u, v0, 3.7), 0.14, DK);
-  }
-  for (const [u0, u1, v0, v1] of B.planters || []) { fortTBox(K.gra, f, u0, u1, v0, v1, 0, 0.6, FTS[1], [170, 166, 160]); polyA(K.cap, [P(u0 + 0.2, v0 + 0.2, 0.62), P(u1 - 0.2, v0 + 0.2, 0.62), P(u1 - 0.2, v1 - 0.2, 0.62), P(u0 + 0.2, v1 - 0.2, 0.62)], hb('#55703a'), 0, 1, 0);
-    for (let u = u0 + 0.8; u < u1 - 0.5; u += 1.4) shrub(...lmW(f, u, (v0 + v1) / 2), 1, 0.75, { kind: 'bush', y: 0.58 }); }
-  for (const [u, v] of B.flags || []) { const w = lmW(f, u, v); lmFlag(K.cap, w[0], w[1], 0, 9.5, [f[2], f[3]], 1.8); }
 }
 function fortClassicSide(K, B, side, inside) {
   const [ua, va, ub, vb, n, opt = {}] = side, { g, L } = fortSideFrame(B.f, [ua, va], [ub, vb], inside), H = opt.H || B.H, y0 = opt.y0 || 0, fl = opt.floors || B.floors || 2;
@@ -277,6 +190,6 @@ function fortPolice(K) {
     }
   }
 }
-function fortBuildings(K) { for (const B of FORT_BLD) standing(floorOf(B), () => fortArsenal(K, B)); for (const B of FORT_CLASSIC) standing(floorOf(B), () => fortClassic(K, B)); fortPolice(K); }
+function fortBuildings(K) { rothko(K); for (const B of FORT_BLD) standing(floorOf(B), () => fortArsenal(K, B)); for (const B of FORT_CLASSIC) standing(floorOf(B), () => fortClassic(K, B)); fortPolice(K); }
 
 export { fortBuildings, fortCar };
