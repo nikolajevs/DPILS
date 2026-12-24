@@ -1,8 +1,10 @@
 import { hb } from '../core/util.js';
-import { COL } from '../world/data.js';
 import { terrainH } from '../world/terrain.js';
 import { lmW } from '../landmarks/frame.mjs';
 import { wallSegment } from '../buildings/roofs.js';
+import { FORM, GAP, SIDES, TERRACE, WIDE, box, two } from './arsenal-bays.mjs';
+import { hallPlan } from './hall-plans.mjs';
+import { wayStops } from './halls.js';
 import { KIND, SHUT } from './town-material.js';
 import { Wall, patchOf, townDraw } from './town.js';
 
@@ -16,24 +18,6 @@ import { Wall, patchOf, townDraw } from './town.js';
    Which bay holds what, the sizes and the colours are read off street photographs (Mapillary, 2020–2024, only looked
    at), the lie of the walls is that of OSM, their height that of the lidar. Heights over the floor of the building; s
    along a side from its start, which is to the right as seen from outside. */
-
-/* The forms, from the floor and from the middle of a bay. H: the eaves; BASE, BAND: the first course and the eleven over
-   it; STRING, YS: the string course; YC, R: the middle and the radius of a lunette, RINGS: the bands of its archivolt,
-   KEY: the keystone [half its width below, above, its wings: how far off, half their width below, above]; HALF, DEEP: half
-   the width of a bay, how far it stands back, HOLE: its windows behind the wall; SILL, TALL, TRI: the three windows
-   [the middle, the width]; INNER, OUTER: the pilasters beside them, TAPER: what they lose going up; CAP: the capital in
-   two steps, where it ends; FRIEZE: the fillet, the triglyphs from and to, their step, or LINTEL: the moulding;
-   MUL: the mullions of a lunette [how far off, half the width, their face], BARS: its glazing bars [across the middle light, the side
-   lights, the height]; SMALL: a small window over the string course [width, from, to]; FAN: a round-headed one [half
-   the width, the sill, the springing]; PLINTH: the top of the socle, where it is level */
-const FORM = {
-  eng: { H: 9.6, BASE: 0.57, BAND: 0.43, STRING: 5.3, YS: 5.64, YC: 5.64, R: 1.7, RINGS: [0.3, 0.26, 0.075], KEY: [0.2, 0.25, 0.38, 0.17, 0.19], HALF: 2.12, DEEP: 0.14, HOLE: 0.42, SILL: 0.62, TALL: 1.95, TRI: [[-1.45, 0.58], [0, 0.96], [1.45, 0.58]],
-    INNER: [0.54, 1.12], OUTER: [1.78, 2.12], TAPER: 0, CAP: [4.14, 4.3, 4.44], FRIEZE: [4.46, 4.62, 5.2, 0.81], MUL: [0.68, 0.14, -0.1], BARS: [[0.27], [0.98, 1.2], [0.32, 0.7, 1.08]], CORNICE: 1, SMALL: [0.86, 6.05, 7.25], FAN: [0.47, 0.98, 2.72] },
-  art: { H: 9.4, BASE: 0.75, BAND: 0.448, STRING: 5.68, YS: 6.02, YC: 5.72, R: 1.95, RINGS: [0.3, 0.38, 0.09], KEY: [0.28, 0.4, 0.52, 0.17, 0.2], HALF: 2.3, DEEP: 0.2, HOLE: 0.5, SILL: 0.85, TALL: 2.23, TRI: [[-1.76, 0.5], [0, 0.86], [1.76, 0.5]],
-    INNER: [0.58, 1.4], OUTER: [2.08, 2.3], TAPER: 0.06, CAP: [4.52, 4.68, 4.86], FRIEZE: [4.96, 5.1, 5.6, 0.97], MUL: [0.92, 0.1, -0.22], BARS: [[0.41], [1.27, 1.56], [0.62, 0.95, 1.28, 1.6]], CORNICE: 0.55, SMALL: [0.94, 6.1, 7.6], FAN: [0.44, 0.75, 3.08], PLINTH: 0 },
-  smi: { H: 9, BASE: 0.6, BAND: 0.42, STRING: 5.22, YS: 5.52, YC: 5.25, R: 2, RINGS: [0.22, 0.34, 0.1], KEY: [0.26, 0.36, 0.5, 0.15, 0.18], HALF: 2.32, DEEP: 0.16, HOLE: 0.4, SILL: 0.6, TALL: 2, TRI: [[-1.8, 0.74], [0, 1.04], [1.8, 0.74]],
-    INNER: [0.54, 1.41], LINTEL: 2.6, CORNICE: 0.62, SMALL: [1, 5.95, 7.6], PLINTH: 0 }
-};
 
 /* The looks: a part of the wall → [colour, kind, wear, the brick under the render]. A wear may depend on the height:
    the render holds longest near the ground. */
@@ -52,54 +36,6 @@ const LOOK = {
   chalk: { ...old('#d3cab6', '#a5705c', { up: 0.2, core: 0.22, band: low(0.5, 0.16), base: 0.62, pan: 0.16, pil: 0.36, cap: 0.3, str: 0.24, in: 0.2, ar: 0.22, key: 0.16, cor: 0.5 }), osb: ['#a08d6c', KIND.render, 0.25], win: '#5d574e', lit: 0 }
 };
 
-/* The sides by the first corner of their line in houses.mjs (FORT_BLD, outline): the look and the bays [s, what the
-   ground floor holds, what is over it]. Below: w three windows, b with bars, k three windows boarded up, j with new
-   boards, n three blind panels, s a square opening, S one with a barred window beside it, g G gates, P the gate with the
-   poster, o the gate of planks, O one as wide as the bay, d a door in a pier, i one in the middle of a bay, c a door under
-   a canopy, f a window under a fan of voussoirs, e E the entrances from the street, h the one from the court in a smooth
-   pier, m the doors of the museum under the gallery, z a smooth stretch with a slit and a round window, . nothing. Above:
-   l a lunette of glass, p one walled up round a small window, b one boarded up, W a window of three lights, C one light
-   between white pilasters, N a small window at the back of a niche, D doors to a landing, T one to a terrace with its
-   shutters open, n a blind one, q a small window alone, Q one boarded up, . nothing. bars: all windows below have them;
-   plain: a smooth return without a string course */
-const run = (from, step, below, above) => [...below].map((g, i) => [from + step * i, g, above[i]]);
-const MID = 64.55, FIRST = 11.39, STEP = 7.594;
-const SIDES = {
-  eng: {
-    '18.9,-43': { look: 'yard', sill: 0.95, bays: [[3.3, 'd', '.'], [8.55, 'P', 'p'], [16.15, 's', 'p'], [21.8, 'd', 'q']], doors: ['#33302c', '#d8d4ca'], pipes: [] },
-    '18.5,-18.7': { look: 'clean', sill: 0.9, bays: [4.29, 11.88, 19.47, 27.07, 34.66, 41.15, 46.05, 50.95, 57.44, 65.03, 72.63, 80.22, 87.81, 95.41, 103].map((s, i) => [s, 'wowwwfmfwwwwwww'[i].replace('f', '.'), 'WWWWWqDqWWWWWDW'[i]]), pipes: [0.3, 23.3, 38.35, 53.75, 68.8, 84, 99.2], attic: [38.3, 53.8, '#e6e2d9'] },
-    '129.2,-18.1': { look: 'street', bars: 1, bays: run(5.25, 7.6, 'ww', 'WW'), pipes: [0.3, 17.8] },
-    '129.1,0': { look: 'street', bars: 1, corner: 2.4, bays: [...run(MID - FIRST - 6 * STEP + 0.4, STEP, 'wwwwwww', 'WWWWWWW').map((b, i) => [i ? b[0] - 0.4 : b[0], b[1], b[2]]), [MID - 4.92, 'f', 'q'], [MID, 'e', 'W'], [MID + 4.92, 'f', 'q'], ...run(MID + FIRST, STEP, 'wwwwwww', 'WWWWWWW').map((b, i) => [i < 6 ? b[0] : b[0] - 0.4, b[1], b[2]])],
-      pipes: [0.45, 22.8, 41.8, 56.85, 72.25, 87.3, 106.3, 128.65], attic: [56.9, 72.2, '#e4bf7c'] },
-    '0,0': { look: 'lane', turn: ['street', 2.3], bays: [...run(8.9, 7.6, 'nnnnnn', 'pnpnpn')], pipes: [30.2, 53.4] },
-    '0.3,-53.8': { look: 'lane', bays: run(4.75, 7.6, 'Sbbbbbbbbbcb', 'ppplllllllll'), pipes: [0.35, 23.75, 46.5, 69.35, 92.8] },
-    '81.1,-100.1': { look: 'pale', bays: [[4.95, 'n', 'n'], [12.5, 'n', 'n']], pipes: [0.35, 17.45], vent: [8.6, 1.7] },
-    '90.1,-84.7': { look: 'yard', sill: 1.3, bays: run(3.25, 7.6, '.bbbbGbgssg', 'lllllllllpp'), pipes: [22.25, 37.45, 60.25, 82.2] }
-  },
-  art: {   // the middle of the street front stands 0.2 m forward, its ends are smooth
-    '119,0': { look: 'gold', bars: 1, bays: run(5.55, 7.95, 'wwwwww', 'WWWWWW'), pipes: [0.4, 33.3, 48.75] },
-    '69.95,0': { look: 'gold', plain: 1, bays: [] }, '49.05,0.2': { look: 'gold', plain: 1, bays: [] },
-    '69.95,0.2': { look: 'gold', bars: 1, bays: [[2.1, 'z', '.'], [6.55, 'f', 'q'], [10.45, 'E', 'C'], [14.35, 'f', 'q'], [18.8, 'z', '.']] },
-    '49.05,0': { look: 'gold', bars: 1, bays: run(3.75, 7.95, 'wwwwww', 'WWWWWW'), pipes: [0.3, 15.75, 48.65] },
-    '0,0': { look: 'gold', bars: 1, bays: run(5.5, 7.9, 'nnwww', 'nnWWW'), pipes: [0.4, 17.2, 25.1, 42] },
-    '0,-42.4': { look: 'gold', bays: [[9.4, '.', 'T']], pipes: [0.4, 18.4] },
-    '18.8,-42.4': { look: 'gold', bays: [...run(5.3, 7.9, 'ww', 'WW'), [18.1, 'd', 'q']], pipes: [1.6, 20.75], doors: ['#4a3b30'] },
-    '18.8,-21.3': { look: 'gold', bays: [...run(2.57, 7.87, 'wwwww', 'WWWWW'), [40.7, 'h', 'N'], ...run(47.35, 7.87, 'wwwww', 'WWWWW')], pipes: [6.5, 22.2, 30.1, 51.3, 59.2, 74.9], banners: [34.05, 47.35] },
-    '100.3,-21.3': { look: 'gold', bays: [[3, 'd', 'q'], ...run(7.9, 7.9, 'ww', 'WW')], pipes: [0.35, 19.5], doors: ['#4a3b30'] },
-    '100.3,-42.5': { look: 'gold', bays: [[9.3, '.', 'T']], pipes: [0.4, 18.2] },
-    '118.9,-42.5': { look: 'gold', bars: 1, bays: run(5.4, 7.9, 'wwwnn', 'WWWnn'), pipes: [0.5, 17.4, 25.3, 42.1] }
-  },
-  smi: {
-    '2.7,0': { look: 'smoke', bays: run(8.15, 7.3, 'Okkkkkk', 'bbbbbbb'), pipes: [40.95] },
-    '62.8,0': { look: 'smoke', bays: [] },
-    '62.8,-13.1': { look: 'chalk', bays: [...run(8.15, 7.3, 'kkjikkw', 'bbbbbbb'), [56.4, '.', 'Q']], pipes: [] },
-    '2.7,-13.1': { look: 'chalk', bays: [] }
-  }
-};
-
-const box = (s, w, y0, y1) => ({ s, hw: w / 2, y0, y1, ys: y1, sh: 'rect' }), two = r => (r ? [[-r[1], -r[0]], r] : []);
-const GAP = { g: 1.05, G: 1.5, P: 1.3, o: 1.275, e: 1.3, m: 1.2, O: 2.25, i: 0.55 }, WIDE = { E: 1.9, z: 2.1, h: 4.28 }, TERRACE = 4.92;   // half the width of a gate, of a bay unlike the others; the sill of a door to a terrace
-
 // one side, or a part of it: its bays from left to right, everything over the level gb
 function side(B, G, e, D, S, F, m0, m1, gb) {
   const { H, R, YC, YS, HALF, DEEP, STRING, BASE, BAND } = F, W = new Wall(B, G, e, D.off, m0, m1, H), L = e.L, LK = LOOK[D.look], memo = new Map(), eaves = H - F.CORNICE;
@@ -109,12 +45,15 @@ function side(B, G, e, D, S, F, m0, m1, gb) {
   const ground = s => terrainH(e.x1 + e.tx * s, e.z1 + e.tz * s) - gb; let foot = 0, plinth = -Infinity; for (let i = 0; i <= 20; i++) { const g = ground(L * i / 20); foot = Math.min(foot, g); plinth = Math.max(plinth, g); } foot -= 0.4; plinth = F.PLINTH ?? Math.min(0.3, plinth + 0.42);
   const bays = D.bays, half = b => WIDE[b[1]] ?? HALF, groups = bays.filter(b => !'fd.'.includes(b[1]) || (b[1] === '.' && !'q.TQ'.includes(b[2])));
   const o = (id, more = {}) => ({ id: D.id * 40 + id, lit: 0, ...more });
+  // near the eye the glass and the doors of the halls are those of halls.js: what closes them here is left out then
+  const real = D.plan.openings.flatMap(q => { const [x, z] = lmW(D.plan.f, q.u, q.v), dx = x - e.x1, dz = z - e.z1; return (q.k === 'win' || q.k === 'door') && Math.abs(dx * e.nx + dz * e.nz) < 0.3 ? [{ s: dx * e.tx + dz * e.tz, y0: q.y0 + D.plan.base, y1: q.y1 + D.plan.base }] : []; }), hang = W.shut.bind(W);
+  W.shut = (h, d, what, c, more) => hang(h, d, what, c, what !== SHUT.bars && real.some(q => Math.abs(q.s - h.s) < h.hw && q.y1 > h.y0 + 0.1 && q.y0 < h.y1 - 0.1) ? { ...more, open: true } : more);
 
   /* what closes an opening on the plane d: a face set back in its reveal */
   const shut = (h, d0, d1, what, c, more, look = k('pan')) => { W.reveal(h, d0, d1, look); W.shut(h, d1, what, c, more); };
 
   /* ---- over the string course ---- */
-  const small = s => box(s, ...F.SMALL), sorties = bays.filter(b => b[2] === 'T').map(b => box(b[0], 1.64, TERRACE, YS));
+  const small = s => box(s, ...F.SMALL), sorties = bays.filter(b => 'TU'.includes(b[2])).map(b => box(b[0], 1.64, b[2] === 'T' ? TERRACE : STRING, YS));
   W.plane(0, L, STRING, H, 0, [...bays.filter(b => b[2] !== '.').map(([s, , a]) => ('qQ'.includes(a) ? small(s) : semi(s, a === 'C' ? 1.85 : R))), ...sorties], k('up'));
   bays.forEach(([s, , a], i) => {
     if (a === '.') return;
@@ -141,13 +80,13 @@ function side(B, G, e, D, S, F, m0, m1, gb) {
       const bar = (a, b, y0, y1) => W.rect(s + a, s + b, y0, y1, lun + 0.035, k('mul'));
       for (const x of [...mid.map(x => -x), 0, ...mid]) bar(x - (x ? 0.014 : 0.035), x + (x ? 0.014 : 0.035), YS, top(x)); for (const x of sides) for (const q of [-1, 1]) bar(q * x - 0.014, q * x + 0.014, YS, top(x));
       for (const y of rows) { const x = Math.sqrt(Math.max(0, (R - 0.14) ** 2 - y * y)); bar(-x0, x0, YC + y - 0.014, YC + y + 0.014); if (x > x1 + 0.03) for (const q of [-1, 1]) bar(Math.min(q * x1, q * x), Math.max(q * x1, q * x), YC + y - 0.014, YC + y + 0.014); }
-      if (a === 'T') sortie(W, s, sorties.find(q => q.s === s), R, YC, shut, glass, o(i, { n: 2 }), k('up'), zinc);
+      if ('TU'.includes(a)) sortie(W, s, sorties.find(q => q.s === s), R, YC, shut, glass, o(i, { n: 2 }), k('up'), zinc, a === 'T');
     }
   });
 
   /* ---- the piers: courses with a groove between them, on a higher one ---- */
   const edges = [0, ...groups.flatMap(b => [b[0] - half(b), b[0] + half(b)]), L], out = 0.07;
-  const cut = sorties.map(h => ({ ...h, g: 'T' }));   // what interrupts a pier: a door in it, a window under a fan
+  const cut = sorties.filter(h => h.y0 < STRING).map(h => ({ ...h, g: 'T' }));   // what interrupts a pier: a door in it, a window under a fan
   bays.forEach(([s, g], i) => { if (g === 'd') cut.push({ ...box(s, 1.24, ground(s), ground(s) + 2.55), g, i }); else if (g === 'f') { const [hw, y0, ys] = F.FAN; cut.push({ s, hw, y0, ys, y1: ys + hw, sh: 'round', g, i }); } });
   if (S.vent) cut.push({ ...box(S.vent[0], 0.26, S.vent[1], S.vent[1] + 0.28), g: 'v' });
   const parts = (a, b, y0, y1) => {   // the stretches of a course that the openings leave
@@ -221,7 +160,7 @@ function side(B, G, e, D, S, F, m0, m1, gb) {
   const gaps = [...bays.filter(b => GAP[b[1]]).map(b => [b[0] - GAP[b[1]], b[0] + GAP[b[1]]]), ...cut.filter(h => h.g === 'd').map(h => [h.s - h.hw, h.s + h.hw])].sort((a, b) => a[0] - b[0]);
   const wide = S.corner && !D.part ? 0.12 : 0;
   if (LK.grid && F.PLINTH !== undefined) { W.mould([[0.16, foot], [0.16, -0.05]], granite, gaps); W.mould([[0.19, -0.06], [0.19, -0.03], [0.05, 0.05]], zinc, gaps); } else W.mould([[0.1 + wide, foot], [0.1 + wide, plinth], [0, plinth + 0.03]], granite, gaps);
-  if (!S.plain) W.mould([[0, STRING - 0.02], [0.07, STRING + 0.02], [0.13, STRING + 0.1], [0.14, STRING + 0.24], [0, YS - 0.01]], k('str'), [...bays.filter(b => b[1] === 'z').map(([s]) => [s < 2.2 ? -1 : s - 2.1, s > L - 2.2 ? L + 1 : s + 2.1]), ...sorties.map(h => [h.s - h.hw, h.s + h.hw])]);
+  if (!S.plain) W.mould([[0, STRING - 0.02], [0.07, STRING + 0.02], [0.13, STRING + 0.1], [0.14, STRING + 0.24], [0, YS - 0.01]], k('str'), [...bays.filter(b => b[1] === 'z').map(([s]) => [s < 2.2 ? -1 : s - 2.1, s > L - 2.2 ? L + 1 : s + 2.1]), ...sorties.map(h => [h.s - h.hw, h.s + h.hw])].sort((a, b) => a[0] - b[0]));
   W.mould([[0, 1], [0.07, 0.97], [0.09, 0.72], [0.2, 0.62], [0.24, 0.5], [0.42, 0.42], [0.44, 0.1], [0.5, 0.08]].map(([d, y]) => [d, H - F.CORNICE * y]), LK.cor ? k('cor') : plain(white)); W.mould([[0.5, H - 0.08 * F.CORNICE], [0.56, H - 0.02], [0.56, H + 0.05], [0.44, H + 0.08]], zinc);
   for (const s of S.pipes || []) if (s >= D.from - 0.01 && s <= D.from + L + 0.01) pipe(W, H, s - D.from, foot + 0.35, zinc);
   if (S.attic && !D.part) { const [a, b, c] = S.attic, look = W.look(hb(c), KIND.render, 0.04); W.box(a, b, -0.3, 0.12, H, H + 0.72, look); W.box(a - 0.07, b + 0.07, -0.37, 0.2, H + 0.72, H + 0.8, zinc); }
@@ -238,8 +177,8 @@ function eye(W, s, y, r, k, c) {
   W.face(P(r + 0.09, 0.006), [0, 1, 0], k, 0.72); W.face(P(r, 0.012), [0, 1, 0], pane); for (const [a, b] of [[0.02, r * 0.97], [r * 0.97, 0.02]]) W.rect(s - a, s + a, y - b, y + b, 0.018, bar);
 }
 // the door to a terrace under its lunette, the two plank shutters of the arch swung out of the wall
-function sortie(W, s, h, R, YC, shut, glass, o, look, zinc) {
-  shut(h, 0, -0.3, SHUT.window, glass, o, look); W.box(h.s - h.hw - 0.3, h.s + h.hw + 0.3, 0, 0.5, h.y0 - 0.2, h.y0, zinc);
+function sortie(W, s, h, R, YC, shut, glass, o, look, zinc, shutters) {
+  shut(h, 0, -0.3, SHUT.window, glass, o, look); if (!shutters) return; W.box(h.s - h.hw - 0.3, h.s + h.hw + 0.3, 0, 0.5, h.y0 - 0.2, h.y0, zinc);
   const plank = W.look(hb('#4f3f34'), KIND.boards), n = 7;
   for (const q of [-1, 1]) for (const f of [-1, 1]) {   // a quarter of a disc, hinged at the edge of the opening: seen from either side
     const at = (r, y) => [s + q * (R + 0.34 * r / R + 0.02), 0.06 + 0.94 * r + 0.02 * f, y], P = [at(0, YC + 0.32), at(R, YC + 0.32)];
@@ -274,14 +213,9 @@ function canopy(W, c, y) {
   const k = W.look(hb('#8b877e'), KIND.plain), S = W.look(hb('#55585a'), KIND.plain); W.box(c - 1.5, c + 1.5, -0.1, 1.5, y - 0.4, y + 0.18, k); W.box(c - 1.75, c + 1.75, -0.1, 1.85, y - 0.4, y + 0.02, k); W.box(c - 1.6, c + 1.6, -0.1, 1.6, y + 2.95, y + 3.1, k);
   for (const q of [-1, 1]) { W.box(c + q * 1.42 - 0.04, c + q * 1.42 + 0.04, 1.4, 1.48, y + 0.18, y + 2.95, S, 'flr'); W.box(c + q * 1.42 - 0.05, c + q * 1.42 + 0.05, -0.05, 0.12, y + 0.18, y + 2.95, k, 'flr'); }
 }
-// the entrance on Imperatora iela: oak doors with pyramids in their panels, a broken keystone, the name on a ribbon
+// the entrance on Imperatora iela: a broken keystone, the name on a ribbon
 function entrance(W, G, c, y, k) {
-  const { DEEP, HOLE } = FORM.eng, wh = k('str'), oak = W.look(hb('#7a5534'), KIND.plain), dark = W.look(hb('#4b3422'), KIND.plain), d = -HOLE + 0.03, Y = y + 3.3;
-  for (const q of [-1, 1]) for (let i = 0; i < 2; i++) for (let j = 0; j < 6; j++) {   // two leaves, each 2 × 6 panels
-    const s = c + q * (0.36 + 0.6 * i), h = y + 0.36 + j * 0.51, a = 0.235, b = 0.19; W.box(s - a, s + a, d, d + 0.03, h - b, h + b, dark, 'flrtb');
-    const T = [s, d + 0.13, h], P = [[s - a + 0.03, d + 0.03, h - b + 0.03], [s + a - 0.03, d + 0.03, h - b + 0.03], [s + a - 0.03, d + 0.03, h + b - 0.03], [s - a + 0.03, d + 0.03, h + b - 0.03]];
-    [[0, 0.85, -0.5], [0.5, 0.85, 0], [0, 0.85, 0.5], [-0.5, 0.85, 0]].forEach((n, t) => W.face([P[t], P[(t + 1) % 4], T], n, oak));
-  }
+  const { DEEP } = FORM.eng, wh = k('str'), Y = y + 3.3;
   W.wedge(c, Y - 0.16, 0.17, 0.24, 4.44 - Y + 0.16, -DEEP, 0.2, wh); for (const q of [-1, 1]) W.wedge(c + q * 0.36, Y - 0.02, 0.15, 0.2, 4.44 - Y + 0.02, -DEEP, 0.14, wh);
   // the ribbon with its tails; the letters are of black metal
   W.box(c - 1.75, c + 1.75, -DEEP, 0.02, 4.72, 5.12, wh); for (const q of [-1, 1]) W.face([[c + q * 1.75, 0, 4.72], [c + q * 2.02, 0, 4.64], [c + q * 1.93, 0, 4.92], [c + q * 2.02, 0, 5.2], [c + q * 1.75, 0, 5.12]], [0, 1, 0], wh);
@@ -311,18 +245,18 @@ function arsenalWalls(BD, gb) {
   let A = 0; for (const e of E) A += e.a[0] * e.b[1] - e.b[0] * e.a[1];
   if (A < 0) { for (const e of E) { [e.a, e.b] = [e.b, e.a]; e.tx = -e.tx; e.tz = -e.tz; e.flip = true; } E.reverse(); }
   const m = E.length, turn = (p, q) => { const cr = p.tx * q.tz - p.tz * q.tx, dt = p.tx * q.tx + p.tz * q.tz; return Math.max(-2, Math.min(2, cr / (1 + dt + 1e-6))); };
-  let off = 0;
+  let off = 0; const plan = hallPlan(BD.key);
   E.forEach((e, i) => {
     const S = SIDES[BD.key][e.key]; if (!S) return; const p = E[(i + m - 1) % m], q = E[(i + 1) % m], f = e.flip ? s => e.L - s : s => s;
     const part = (from, to, look, bays, k) => {
       const P = { x1: e.a[0] + e.tx * from, z1: e.a[1] + e.tz * from, tx: e.tx, tz: e.tz, nx: e.tz, nz: -e.tx, L: to - from };
-      const D = { look, bays, from, off: off + from, id: i * 2 + k, part: from > 0 || to < e.L }, m0 = from > 0 ? 0 : turn(p, e), m1 = to < e.L ? 0 : turn(e, q), SS = { ...S, pipes: (S.pipes || []).map(f), banners: (S.banners || []).map(f), vent: S.vent && [f(S.vent[0]) - from, S.vent[1]], attic: S.attic && [Math.min(f(S.attic[0]), f(S.attic[1])), Math.max(f(S.attic[0]), f(S.attic[1])), S.attic[2]] };
+      const D = { look, bays, from, off: off + from, id: i * 2 + k, part: from > 0 || to < e.L, plan }, m0 = from > 0 ? 0 : turn(p, e), m1 = to < e.L ? 0 : turn(e, q), SS = { ...S, pipes: (S.pipes || []).map(f), banners: (S.banners || []).map(f), vent: S.vent && [f(S.vent[0]) - from, S.vent[1]], attic: S.attic && [Math.min(f(S.attic[0]), f(S.attic[1])), Math.max(f(S.attic[0]), f(S.attic[1])), S.attic[2]] };
       townDraw(P.x1 + e.tx * P.L / 2, P.z1 + e.tz * P.L / 2, gb, (B, G) => side(B, G, P, D, SS, F, m0, m1, gb));
     };
     const bays = S.bays.map(b => [f(b[0]), b[1], b[2]]).sort((a, b) => a[0] - b[0]); if (S.doors && e.flip) S.doors.reverse();
     if (S.turn) { const c = f(S.turn[1]); if (e.flip) { part(0, c, S.look, bays, 0); part(c, e.L, S.turn[0], [], 1); } else { part(0, c, S.turn[0], [], 0); part(c, e.L, S.look, bays.map(b => [b[0] - c, b[1], b[2]]), 1); } }
     else part(0, e.L, S.look, bays, 0);
-    off += e.L; COL.add(e.a[0] - e.tz * 0.05, e.a[1] + e.tx * 0.05, e.b[0] - e.tz * 0.05, e.b[1] + e.tx * 0.05, 0.2, 0);
+    off += e.L; wayStops(plan, { x1: e.a[0], z1: e.a[1], tx: e.tx, tz: e.tz, L: e.L });
   });
 }
 

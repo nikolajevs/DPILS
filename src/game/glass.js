@@ -61,7 +61,7 @@ function sashes(w, h) {
   }
   return out;
 }
-const homePane = (h, w, i) => { const q = sashes(w, h)[i], d = h.deep ?? (h.ser ? 0.035 : 0.08); return { host: w, i, x1: w.x1 - w.nx * d, z1: w.z1 - w.nz * d, tx: w.tx, tz: w.tz, nx: w.nx, nz: w.nz, s0: q[0], s1: q[1], y0: h.gb + q[2], y1: h.gb + q[3], open: true, sill: h.gb + w.y0, deep: d }; };
+const homePane = (h, w, i) => { const q = sashes(w, h)[i], d = w.deep ?? h.deep ?? (h.ser ? 0.035 : 0.08); return { host: w, i, x1: w.x1 - w.nx * d, z1: w.z1 - w.nz * d, tx: w.tx, tz: w.tz, nx: w.nx, nz: w.nz, s0: q[0], s1: q[1], y0: h.gb + q[2], y1: h.gb + q[3], open: true, sill: h.gb + w.y0, deep: d }; };
 // the pane of a list of rectangles at (s, y), or the one behind the bar there
 function sashAt(list, s, y) {
   let best = -1, bd = BAR;
@@ -109,7 +109,7 @@ function glassEvents(o, d, len, yAt = t => o[1] + d[1] * t) {
       const deep = h.deep ?? (h.ser ? 0.035 : 0.08);
       for (const w of h.wins) {
         const den = d[0] * w.nx + d[2] * w.nz; if (Math.abs(den) < 1e-4) continue;
-        const t = ((w.x1 - o[0]) * w.nx + (w.z1 - o[2]) * w.nz - deep) / den; if (t <= 0 || t > len) continue;
+        const t = ((w.x1 - o[0]) * w.nx + (w.z1 - o[2]) * w.nz - (w.deep ?? deep)) / den; if (t <= 0 || t > len) continue;
         const s = (o[0] + d[0] * t - w.x1) * w.tx + (o[2] + d[2] * t - w.z1) * w.tz; if (s < w.s0 || s > w.s1) continue;
         const y = yAt(t); if (y < h.gb + w.y0 || y > h.gb + w.y1) continue;
         const k = sashAt(sashes(w, h), s, y - h.gb); if (k >= 0) out.push({ t, pane: homePane(h, w, k), s, y });

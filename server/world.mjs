@@ -24,6 +24,7 @@ import { FS, fortPond, fortPrep, fortStops, fortY, gateWays, gatesOf, inFort, in
 import { GUARD_RAILS, RAIL_RADIUS, guardRailPosts } from '../src/world/guard-rails.mjs';
 import { OC_RAIL, PARK_WALL, parkWalls } from '../src/world/landmark-fences.mjs';
 import { fortYardWalls } from '../src/fortress/yard-plan.mjs';
+import { handPlans } from '../src/fortress/hall-plans.mjs';
 import { rampFeet, rampUp, underRamp, yardWays } from '../src/fortress/ramps.mjs';
 import { detailAt, detailTiles, terrainDetail, terrainHeights } from '../src/world/terrain-code.mjs';
 import { waterAtRaster, waterRaster } from '../src/world/water-mask.mjs';
@@ -49,6 +50,7 @@ export function loadBuildingPlans() {
   C.b = buildingRecords(C.b);
   const YD = glob('yards.js', 'YARDS'), FN = glob('fences.js', 'FENCES'), obstacles = yardObstacles(glob('gardens.js', 'GARDENS'), FN, YD);
   const fp = footprints(C.b, dec), halls = warehousePlans(C.b, dec, footprintHoles, fp), homes = housePlans(C.b, dec, footprintHoles, darbaOf, fp, obstacles);
+  for (const [id, p] of handPlans(C.b, dec)) homes.set(id, p);   // the arsenals of the fortress and its smithy
   shopDoors(homes, C.b, dec, fp);
   const shops = shopPlans(C.b, dec, footprintHoles, fp);
   return { C, Y: YD, FN, obstacles, halls, homes, shops, other: fp.other };
@@ -140,7 +142,7 @@ export function loadWorld() {
   for (const [id, p] of plans) {
     const b = byId[id]; if (!b) continue; let cx = 0, cz = 0; const n = p.inner.length >> 1; for (let i = 0; i < n; i++) { cx += p.inner[2 * i] / n; cz += p.inner[2 * i + 1] / n; }
     if (p.house) {
-      if (p.ser) {   // a standard block: its walls on the rectangle of its series (the page's BLD ring)
+      if (p.ser || p.hand) {   // a standard block: its walls on the rectangle of its series (the page's BLD ring); an arsenal of the fortress: on its measured outline
         b.ring = p.outer; b.bb = bboxOf(p.outer);
         for (let i = Math.floor(b.bb[0] / 60); i <= Math.floor(b.bb[2] / 60); i++) for (let j = Math.floor(b.bb[1] / 60); j <= Math.floor(b.bb[3] / 60); j++) { const k = (i + 2000) * 4096 + j + 2000; let l = grid.get(k); if (!l) grid.set(k, l = []); if (!l.includes(b)) l.push(b); }
       }
@@ -149,6 +151,7 @@ export function loadWorld() {
     } else { b.wh = whOpen(p, (p.shop ? planFloor(p) : site(cx, cz) + 0.05), p.h); b.walls = hallWalls(p); }
     for (const w of b.walls) hallSegs.add(w[0], w[1], w[2], w[3], 0, 0);
     for (const d of p.doors) navDoors.push({ x: d.x - d.nx * 0.2, z: d.z - d.nz * 0.2, nx: d.nx, nz: d.nz, w: d.w });
+    if (p.navs) navDoors.push(...p.navs);   // the arches between its halls
     const bb = b.bb; for (let i = Math.floor(bb[0] / 60); i <= Math.floor(bb[2] / 60); i++) for (let j = Math.floor(bb[1] / 60); j <= Math.floor(bb[3] / 60); j++) { const k = (i + 2000) * 4096 + j + 2000; let l = hallGrid.get(k); if (!l) hallGrid.set(k, l = []); l.push(b); }
   }
   // the walls of the fortress and its gates, for the bots (walkable, wallCross); the passages of the gates among the openings
@@ -189,7 +192,8 @@ export function loadWorld() {
   // height of its feet, where one ground lies over another (the gates of the fortress)
   function floorAt(x, z, y = null) {
     const g = ground(x, z, y);
-    for (const b of hallGrid.get(cell(x, z)) || []) { const w = b.wh, ib = w.ib; if (x >= ib[0] && x <= ib[2] && z >= ib[1] && z <= ib[3] && w.floor > g && ringPip(x, z, w.inner)) {
+    for (const b of hallGrid.get(cell(x, z)) || []) { const w = b.wh, ib = w.ib; if (w.ways) for (const r of w.ways) if (ringPip(x, z, r.ring)) return rampY(r, x, z);   // the steps in the doorway of an arsenal
+      if (x >= ib[0] && x <= ib[2] && z >= ib[1] && z <= ib[3] && w.floor > g && ringPip(x, z, w.inner)) {
       if (w.ramps) for (const r of w.ramps) if (r.entry && ringPip(x, z, r.ring)) return rampY(r, x, z);   // the steps inside the door of a standard block
       return w.floor; } }
     return g;
