@@ -26,7 +26,7 @@ const STAT = { posts: 0, spans: 0, drops: 0 };
 function wirePost(i, x, z, a, y) { const p = { i, x, z, a, y, w: [], chain: -1 }; POSTS.push(p); AT.set(i, p); }
 
 function material(uH) {
-  const m = new THREE.MeshBasicMaterial({ color: 0x1c1d1f, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+  const m = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
   return hook(m, 'wire' + NO_LIFT, s => {
     s.uniforms.uTime = U.time; s.uniforms.uH = uH;
     s.vertexShader = `attribute vec4 iA; attribute vec4 iB; uniform float uTime; uniform float uH; varying float vA;\n` + s.vertexShader.replace('#include <begin_vertex>', `
@@ -103,7 +103,7 @@ function buildWires() {
   g.instanceCount = 0;
   const uH = { value: 1080 }, m = NEAR.mesh = new THREE.Mesh(g, material(uH));
   m.name = 'wires'; m.frustumCulled = false; m.renderOrder = 4; m.visible = false; m.userData.moves = m.userData.noProbe = true;   // not for a batch, a box or a city cube (src/render/batch.js, culling.js, cityprobe.js)
-  m.onBeforeRender = r => { uH.value = (r.getRenderTarget() || r.domElement).height; };
+  m.onBeforeRender = r => { uH.value = (r.getRenderTarget() || r.domElement).height; m.material.color.copy(U.sunCol.value).multiplyScalar(0.013); };   // black rubber in the light of the hour
   scene.add(m);
 }
 /* the wires round the eye, nearest first, when it has moved a few metres (from updateLod in src/render/post.js) */

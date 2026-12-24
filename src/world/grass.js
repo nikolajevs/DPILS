@@ -296,7 +296,7 @@ const BLADE = `${PLACE}  float D = min(1.0, uGrassL.x * uGrassL.x / (d * d)) * g
     vec3 own = mix(vec3(0.86, 0.95, 0.8), vec3(1.16, 1.07, 0.95), position.z) * (0.85 + 0.3 * normal.z);
     own = mix(own, L * vec3(1.5, 1.3, 0.74) / max(c, 1e-4), step(0.94 - 0.06 * gp.z, fract(aA.w * 7.31)) * 0.7);   // a dry one here and there
     own *= vec3(0.94, 1.03, 0.88) * mix(0.6, 1.32, t * t * 0.35 + t * 0.65);   // dark at the root
-    vGr = c * mix(own, vec3(0.97, 1.0, 0.94), 0.6 * far) * wet; vSun = 1.0 - 0.7 * far;
+    vGr = c * mix(own, vec3(0.97, 1.0, 0.94), max(0.6 * far, 0.8 - 0.8 * smoothstep(0.03, 0.08, h))) * wet; vSun = 1.0 - 0.7 * far;   // so is a pitch, cut short
     gRel = vec3(r.x + bend.x * h * t * t + S.x * position.x * w * (1.0 - t * 0.55), y - 0.01 + h * (t - 0.38 * b2 * t * t), r.y + bend.y * h * t * t + S.y * position.x * w * (1.0 - t * 0.55));
     vec3 fn = vec3(-S.y, 0.0, S.x); fn *= dot(fn.xz, V) < 0.0 ? -1.0 : 1.0;
     objectNormal = normalize(vec3(0.0, 1.0, 0.0) + (fn * 0.28 + vec3(S.x, 0.0, S.y) * position.x * 0.25 + vec3(bend.x, 0.0, bend.y) * 0.3 * t) * smoothstep(0.02, 0.12, h) * (1.0 - 0.5 * far));   // lit almost as the ground is, a pitch and what is far away wholly so
@@ -372,7 +372,7 @@ function build() {
 const FR = new THREE.Frustum(), M4 = new THREE.Matrix4(), BX = new THREE.Box3(), NEAR = [];
 const h2 = (i, j) => { let h = Math.imul(i, 374761393) ^ Math.imul(j, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 /* Each frame, before the city is drawn: the tiles in view, nearest first, each at its level. R: how far the grass goes, m
-   (0: none); a tenth of it is at full density. */
+   (0: none); about a tenth of it is at full density. */
 function grassFrame(R = 34) {
   STAT.tiles = STAT.blades = STAT.tris = 0; GRASS_U.uGrassL.value.x = 0;
   if (!POST) return;
@@ -381,7 +381,7 @@ function grassFrame(R = 34) {
   if (!R || alt > R) { for (const l of LV) l.m.visible = false; return; }
   if (Math.max(Math.abs(p.x - cx), Math.abs(p.z - cz)) > STEP) drawMap(p.x, p.z); else if (fresh) drawCuts();
   camera.updateMatrixWorld();
-  const near = R / 10, px = 2 * Math.tan(camera.fov * Math.PI / 360) / renderer.domElement.height;
+  const near = 0.9 + 0.0735 * R, px = 2 * Math.tan(camera.fov * Math.PI / 360) / renderer.domElement.height;
   GRASS_U.uGrassM.value.set(p.x - cx, p.z - cz, 1 / (2 * HALF), cy - p.y);
   GRASS_U.uGrassL.value.set(near, R, Math.max(0.75 * px, 0.0011 * Math.sqrt(34 / R)), 1);
   FR.setFromProjectionMatrix(M4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
