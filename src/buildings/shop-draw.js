@@ -1,6 +1,8 @@
+import { STATE } from '../core/state.js';
 import { box, polyA } from '../core/geometry.js';
 import { hb, obb, pip, rnd, sh } from '../core/util.js';
 import { COL } from '../world/data.js';
+import { TERR, terrainH } from '../world/terrain.js';
 import { flatPlain, flatRoof } from './walls.js';
 import { wallTopSet } from './roofs.js';
 import { WALL_T, edgeGaps, solidParts, whOpen } from './warehouses.mjs';
@@ -30,12 +32,23 @@ function drawShop(plan, G, gb, b, fa) {
   flatRoof(G.roof, [r], fy, FLOOR, 0, seed);
   flatPlain(G.plain, [r], yc, CEIL_C, true);
   shopFit(plan, G.plain, fy, yc);
+  const steps = [];
   for (const d of plan.doors) {
     const top = fy + d.ht, P = (s, v, y) => [d.x + d.tx * s + d.nx * v, y, d.z + d.tz * s + d.nz * v], W = d.w / 2;
     polyA(G.plain, [P(-W, 0.02, 0), P(-W, -WALL_T, 0), P(-W, -WALL_T, top), P(-W, 0.02, top)], REVEAL, d.tx, 0, d.tz);
     polyA(G.plain, [P(W, 0.02, 0), P(W, -WALL_T, 0), P(W, -WALL_T, top), P(W, 0.02, top)], REVEAL, -d.tx, 0, -d.tz);
     polyA(G.plain, [P(-W, 0.02, top), P(W, 0.02, top), P(W, -WALL_T, top), P(-W, -WALL_T, top)], REVEAL, 0, -1, 0);
     polyA(G.plain, [P(-W, 0.02, 0.02), P(W, 0.02, 0.02), P(W, -WALL_T, fy), P(-W, -WALL_T, fy)], FLOOR, 0, 1, 0);
+    const { out, rise, count } = shopStoop(d, fa);
+    if (!count) continue;
+    steps.push({ d, out, rise });
+    const dp = out / count, gbc = STATE.GBC;
+    if (gbc) STATE.GBC = (x, y, z) => gbc(x, 1, z);
+    for (let q = 0; q < count; q++) {
+      const dist = dp * (q + 1) - dp / 2;
+      box(G.plain, d.x + d.nx * dist, d.z + d.nz * dist, d.tx, d.tz, W + 0.25, dp / 2, fy - rise - 0.35, fy - rise * q / count, REVEAL);
+    }
+    STATE.GBC = gbc;
   }
   for (const p of plan.props) {
     const { cx, cz, ux, uz, ha, hb: hw, ht } = p;
@@ -45,7 +58,15 @@ function drawShop(plan, G, gb, b, fa) {
   }
   b.wh = whOpen(plan, fa, plan.h);
   b.top = plan.h;
-  floorAdd(plan.inner, fa, plan.doors, fy, gb);
+  floorAdd(plan.inner, fa, plan.doors, fy, gb, [], steps);
+}
+function shopStoop(d, floor) {
+  if (!TERR.on) return { out: 0, rise: 0, count: 0 };
+  const height = v => Math.max(0, floor - terrainH(d.x + d.nx * v, d.z + d.nz * v));
+  let out = 0;
+  for (let i = 0; i < 3; i++) out = Math.min(2.5, Math.max(0.28, Math.round(height(out) / 0.17) * 0.28));
+  const rise = height(out);
+  return { out, rise, count: rise < 0.4 ? 0 : Math.max(1, Math.round(rise / 0.17)) };
 }
 
 function shopFit(plan, B, fy, yc) {

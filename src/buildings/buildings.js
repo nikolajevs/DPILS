@@ -154,7 +154,7 @@ function building(id, late = null) {
       c1 = COL.s.length / 6;   // its walls: [c0, c1) of COL, as tall as the sky until the roof is known (roofSet)
       if (lmOwns(outer, bb)) { lmHall(); LM_OWNED.push({ ring: outer, bb }); return; }   // drawn by buildLandmarks
       if (schClaim(id, rec, rings, outer, bb)) { lmHall(); return; }   // a school: its roof is drawn now, its walls by lmSchools
-      if (shopClaim(id, rec, rings, outer, bb)) {   // a supermarket or a part of Ditton nams or Solo: drawn by lmShops
+      if (shopClaim(id, rec, rings, outer, bb, hall)) {   // a supermarket or a part of Ditton nams or Solo: drawn by lmShops
         if (hall?.shop) {
           const Tm = tileOf(cx, cz), fa = floorLevel(hall, gb, TERR.on ? terrainH : null);
           drawShop(hall, Tm.m, gb, BLD[bid], fa);

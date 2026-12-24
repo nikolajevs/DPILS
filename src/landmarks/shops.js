@@ -103,7 +103,7 @@ const signOf = S => S.b === 'rimi' ? (/Hyper/.test(S.n) ? 'rimiHyper' : /Super/.
 const MALL = { ditton: [[-1210, 915], [-1290, 960], [-1400, 980], [-1268, 993.5]] };
 
 // ---- claiming the buildings while buildBuildings runs
-const SH = { own: new Map(), host: new Map(), custom: new Map(), mall: { ditton: [] } };
+const SH = { own: new Map(), host: new Map(), custom: new Map(), hall: new Map(), mall: { ditton: [] } };
 const H_OF = S => STY[S.style || S.b].h;
 function inner(r) {   // a point inside a ring (its centre, else the middle of the widest run through it)
   const n = r.length >> 1; let cx = 0, cz = 0; for (let i = 0; i < r.length; i += 2) { cx += r[i]; cz += r[i + 1]; } cx /= n; cz /= n;
@@ -120,13 +120,14 @@ const JYSK_H = 9.6;   // Stadiona 3G hall: roof drawn at claim time (the tile is
    roof textures, its walls later by lmShops); the parts of the two shopping centres are kept for their models; the
    buildings that hold a store as a tenant are noted and left to the generic generator; the canopy parts of the stores
    whose outline comes from OSM are dropped. */
-function shopClaim(id, rec, rings, outer, bb) {
+function shopClaim(id, rec, rings, outer, bb, hall) {
   const p = inner(outer);
   for (const { r, bb: ob } of osmRings()) if (near(ob, p) && pip(p[0], p[1], r)) return true;
   for (const S of SHOPS) for (const d of S.drop || []) if (near(bb, d) && pip(d[0], d[1], outer)) return true;
   for (const [m, keys] of Object.entries(MALL)) for (const q of keys) if (near(bb, q) && pip(q[0], q[1], outer)) { SH.mall[m].push({ id, rings, outer, bb, h: rec[1] / 10, gbc: STATE.GBC, key: q }); return true; }
   for (const S of SHOPS) {
     if ((S.k !== 'box' && S.k !== 'in') || !near(bb, S.p) || !pip(S.p[0], S.p[1], outer)) continue;
+    if (hall) SH.hall.set(S.id, hall);
     const part = { id, rings, outer, bb, h: rec[1] / 10, floors: Math.max(1, rec[5]), gbc: STATE.GBC };
     if (S.k === 'in') { SH.host.set(S.id, part);
       if (S.model === 'jyskCentre' || S.model === 'stradMall') { SH.custom.set(S.id, part);
@@ -346,6 +347,24 @@ const N_ = Fw => [Fw.nx, 0, Fw.nz];
 const sh2 = (c, f) => c.map(v => Math.min(255, Math.round(v * f)));
 // a tile laid flat on the frame Fw from s0..s1, y0..y1 at depth d (negative: in front of the wall)
 function flat(Fw, s0, s1, y0, y1, d, t, lit = 1) { glaze(Fw, s0, s1, y0, y1, d, t); KS.det.q(Fw.at(s0, y0, d), Fw.at(s1, y0, d), Fw.at(s1, y1, d), Fw.at(s0, y1, d), N_(Fw), [t.u1, t.v0, t.u0, t.v0, t.u0, t.v1, t.u1, t.v1], LMWHITE, lit); }
+// sliding leaves parked beside an open shop doorway, so the opening stays walkable and still reads as a door
+function shopLeaves(K, Fw, sc, w, y0, y1, d = -0.12, avoid = []) {
+  const G = K.plain, hw = w / 2, GL = hb('#b7d4e0'), FR = hb('#2a2e32'), leaf = Math.max(0.7, w * 0.92);
+  for (const side of [-1, 1]) {
+    const a = sc + side * (hw + 0.04), b = a + side * leaf; let s0 = Math.min(a, b), s1 = Math.max(a, b);
+    for (const [g0, g1] of avoid) {
+      if (s1 <= g0 || s0 >= g1) continue;
+      if (side < 0) s0 = Math.max(s0, g1); else s1 = Math.min(s1, g0);
+    }
+    if (s1 - s0 < 0.35) continue;
+    lmBoxW(G, Fw, s0, s1, y0, y1, d - 0.05, d, GL, false);
+    lmBoxW(G, Fw, s0, s0 + 0.05, y0, y1, d - 0.07, d + 0.01, FR, false);
+    lmBoxW(G, Fw, s1 - 0.05, s1, y0, y1, d - 0.07, d + 0.01, FR, false);
+    lmBoxW(G, Fw, s0, s1, y1 - 0.05, y1, d - 0.07, d + 0.01, FR, false);
+  }
+}
+const hallDoors = S => SH.hall.get(S.id)?.doors || [];
+const doorAlong = (r, i, d) => { const F = edgeF(r, i), s = along(r, i, [d.x, d.z]), px = F.P[0] + F.tx * s, pz = F.P[1] + F.tz * s; return Math.hypot(d.x - px, d.z - pz) < 1.4 && s > 0.15 && s < F.L - 0.15 ? s : null; };
 // a board centred at s with its lower edge at y, h high (its width by the tile), on a backing box d deep
 function board(K, Fw, name, s, y, h, d = 0.12, back = '#2e3033') { const t = CT[name], w = h * t.w / t.h; if (back) lmBoxW(K.plain, Fw, s - w / 2 - 0.04, s + w / 2 + 0.04, y - 0.04, y + h + 0.04, -d, 0, hb(back)); flat(Fw, s - w / 2, s + w / 2, y, y + h, -d - 0.012, t); return w; }
 // a frame round s0..s1, y0..y1 of the bar width t standing d out of the wall
@@ -396,9 +415,10 @@ function storeBox(K, S, r, H, gbc) {
       const gw = st.glaze === 'all' ? L - 1.4 : Math.min(L - 1.2, st.gW || Math.max(6, L * (st.glaze || 0.4))), q = S.e || S.pk || S.p;
       const sc = Math.max(gw / 2 + 0.7, Math.min(L - gw / 2 - 0.7, st.glaze === 'all' ? L / 2 : along(r, i, q))), m = Math.max(1, Math.round(gw / 3)), mw = gw / m, md = Math.floor(m / 2);
       if (S.b === 'beta') { const m2 = Math.max(1, Math.round(gw / 4.2)), w2 = gw / m2; for (let k = 0; k < m2; k++) { const a = sc - gw / 2 + k * w2; ops.push(k === Math.floor(m2 / 2) ? { s0: a + w2 / 2 - 0.8, s1: a + w2 / 2 + 0.8, y0: 0.1, y1: st.gTop - 0.1, d: 0.25, tile: CT.door, det: KS.det, lit: 1 } : { s0: a + 0.45, s1: a + w2 - 0.45, y0: 0.35, y1: st.gTop - 0.1, d: 0.12, tile: CT.win2, det: KS.det, lit: 1 }); } }
-      else for (let k = 0; k < m; k++) ops.push({ s0: sc - gw / 2 + k * mw, s1: sc - gw / 2 + (k + 1) * mw, y0: 0.1, y1: st.gTop, d: 0.15, tile: k === md ? CT.door : CT.glass, det: KS.det, lit: 1 });
+      else for (let k = 0; k < m; k++) ops.push({ s0: sc - gw / 2 + k * mw, s1: sc - gw / 2 + (k + 1) * mw, y0: 0.1, y1: st.gTop, d: 0.15, tile: k === md ? (S.b === 'maxima' ? null : CT.door) : CT.glass, det: KS.det, lit: 1 });
       front = { Fw, L, sc, gw, i };
     }
+    if (S.b === 'maxima') for (const d of hallDoors(S)) { const s = doorAlong(r, i, d); if (s == null || i === fi) continue; ops.push({ s0: Math.max(0.2, s - d.w / 2), s1: Math.min(L - 0.2, s + d.w / 2), y0: 0.1, y1: Math.min(st.gTop, d.ht || 2.45), d: 0.15 }); }
     if (st.punch && i === longI && L > 14) for (let s = 2.4; s < L - 3; s += 4.6) ops.push({ s0: s, s1: s + 0.9, y0: 1.15, y1: 2.2, d: 0.14, tile: CT.dark, det: KS.det, lit: 0 });
     if (st.sideWin && i === longI && L > 12) { const s = Math.min(L - 4.2, Math.max(1.6, L * 0.36)); ops.push({ s0: s, s1: s + 2.35, y0: 0.55, y1: Math.min(st.gTop - 0.08, 3.2), d: 0.14, tile: CT.win2, det: KS.det, lit: 1 }); }
     if (st.ribbon && i !== fi && L > 20) for (let s = 1.6; s < L - 3.4; s += 3.7) ops.push({ s0: s, s1: s + 2.45, y0: 2.7, y1: 3.65, d: 0.1, tile: CT.dark, det: KS.det, lit: 0 });
@@ -415,6 +435,11 @@ function storeBox(K, S, r, H, gbc) {
   }
   if (!front) return;
   const { Fw, L, sc, gw } = front; { const [x, , z] = Fw.at(sc, 0, 0); SHV.push({ n: S.n, a: S.a, x, z, nx: Fw.nx, nz: Fw.nz }); }
+  if (S.b === 'maxima') {
+    const m = Math.max(1, Math.round(gw / 3)), mw = gw / m, md = Math.floor(m / 2);
+    shopLeaves(K, Fw, sc - gw / 2 + (md + 0.5) * mw, mw, 0.12, Math.min(st.gTop - 0.08, 2.55));
+    for (const d of hallDoors(S)) { if (d.edge === fi) continue; for (let i = 0; i < n; i++) { const s = doorAlong(r, i, d); if (s == null) continue; shopLeaves(K, edgeF(r, i), s, d.w, 0.12, Math.min(2.55, d.ht || 2.45)); break; } }
+  }
   if (st.gBand) lmBoxW(G, Fw, sc - gw / 2 - 0.3, sc + gw / 2 + 0.3, st.gTop + 0.05, st.gTop + 0.5, -0.09, 0, hb(st.gBand));
   if (S.b === 'lidl') {   // the dark upper band of the front, the deep canopy on columns, the square board on the corner
     lmBoxW(G, Fw, -0.1, L + 0.1, st.gTop + 0.6, H - 0.18, -0.1, 0, hb('#53595e'));
@@ -517,7 +542,8 @@ function maximaXX(K, S, r, H, front, gbc) {
   const freeAt = (F, s, d) => { const [x, , z] = F.at(s, 0, d); STATE.GBC = levelAt(x, z); return [x, z]; };
   // the vestibule over the middle of the glazing: a glass front in four modules with the doors in the two middle ones, solid white sides, a roof slab with a blue fascia
   const vw = Math.min(10, gw - 2), dp = 2.8, vh = 3.55, v0 = sc - vw / 2, v1 = sc + vw / 2, m = 4, mw = vw / m, NB = hb('#233a73'), cw = Math.min(L - 0.5, vw + 8), c0 = Math.max(-0.3, sc - cw / 2), c1 = Math.min(L + 0.3, sc + cw / 2), cd = 3.6, cy = 3.75;
-  for (let k = 0; k < m; k++) flat(Fw, v0 + k * mw, v0 + (k + 1) * mw, 0.1, vh, -dp, k === 1 || k === 2 ? CT.door : CT.glass);
+  for (let k = 0; k < m; k++) if (k !== 1 && k !== 2) flat(Fw, v0 + k * mw, v0 + (k + 1) * mw, 0.1, vh, -dp, CT.glass);
+  shopLeaves(K, Fw, sc, mw * 2, 0.12, vh - 0.15, -dp - 0.04);
   for (const s of [v0, v1 - 0.25]) lmBoxW(G, Fw, s, s + 0.25, 0, vh, -dp - 0.05, -0.05, hb('#3a3f45'));
   for (let k = 1; k < m; k++) lmBoxW(G, Fw, v0 + k * mw - 0.05, v0 + k * mw + 0.05, 0, vh, -dp - 0.07, -dp, hb('#2d3135'), false);
   // the deep canopy over the entrance: a dark blue fascia, lights in its underside, louvres on the top of its outer end
@@ -559,7 +585,8 @@ function maximaXX(K, S, r, H, front, gbc) {
     for (let i = 0; i < n; i++) { const j = (i + 1) % n, ax = r[2 * i], az = r[2 * i + 1], bx = r[2 * j], bz = r[2 * j + 1], l = Math.hypot(bx - ax, bz - az); if (l < 3) continue;
       const t = Math.max(0, Math.min(1, ((q[0] - ax) * (bx - ax) + (q[1] - az) * (bz - az)) / (l * l))), d = Math.hypot(q[0] - ax - (bx - ax) * t, q[1] - az - (bz - az) * t); if (d < bd) { bd = d; bi = i; } }
     if (bi >= 0 && bd < 16 && bi !== fi) { const F2 = edgeF(r, bi), s0 = Math.max(1.6, Math.min(F2.L - 1.6, along(r, bi, q)));
-      lmBoxW(G, F2, s0 - 1.6, s0 + 1.6, 0, 3.0, -0.12, 0, hb('#2d3135')); flat(F2, s0 - 1.4, s0 + 1.4, 0.1, 2.9, -0.14, CT.door);
+      lmBoxW(G, F2, s0 - 1.6, s0 - 1.4, 0, 3.0, -0.12, 0, hb('#2d3135')); lmBoxW(G, F2, s0 + 1.4, s0 + 1.6, 0, 3.0, -0.12, 0, hb('#2d3135'));
+      lmBoxW(G, F2, s0 - 1.6, s0 + 1.6, 2.9, 3.0, -0.12, 0, hb('#2d3135')); shopLeaves(K, F2, s0, 2.8, 0.12, 2.85, -0.16);
       lmBoxW(G, F2, s0 - 2.0, s0 + 2.0, 3.1, 3.4, -1.8, 0, hb('#233a73')); const [x, z] = freeAt(F2, s0 + 2.4, -1.2); box(G, x, z, F2.tx, F2.tz, 0.3, 0.3, 0, 0.9, hb('#3a3d40')); STATE.GBC = gbc; } }
   // the roof: units on a grid at least 2–4 m inside the walls, of four kinds, and rows of skylights
   const yR = H - 0.45, [cx, cz] = inner(r); let inn = null;
@@ -612,11 +639,17 @@ function tenant(K, S, host) {
   const strong = S.style === 'maxTenant', gw = Math.min(L - 1, strong ? 12 : S.b === 'maxima' || S.b === 'mego' ? 9 : 6.2), sc = Math.max(gw / 2 + 0.5, Math.min(L - gw / 2 - 0.5, along(r, i, S.e || (strong ? S.pk : null) || S.p)));
   const top = Math.min(floors >= 3 ? 3.1 : h - 0.6, 3.2), m = Math.max(1, Math.round(gw / 3)), mw = gw / m;
   { const [x, , z] = Fw.at(sc, 0, 0); SHV.push({ n: S.n, a: S.a, x, z, nx: Fw.nx, nz: Fw.nz }); }
+  const shop = hallDoors(S).find(d => d.shop), sd = shop ? along(r, i, [shop.x, shop.z]) : sc, sw = shop ? shop.w : 2.6, openTenant = S.b === 'maxima';
   if (strong) {   // Arodu 15: grey shop floor, dark frames, a dark canopy (street photographs)
-    lmBoxW(K.plain, Fw, -0.04, L + 0.04, 0, 3.25, -0.08, 0, hb('#8d9194'));
-    lmBoxW(K.plain, Fw, -0.04, L + 0.04, 0, 0.38, -0.1, 0, hb('#5c6166'));
+    const a = Math.max(0, sd - sw / 2), b = Math.min(L, sd + sw / 2);
+    if (a > 0.08) lmBoxW(K.plain, Fw, -0.04, a, 0, 3.25, -0.08, 0, hb('#8d9194'));
+    if (b < L - 0.08) lmBoxW(K.plain, Fw, b, L + 0.04, 0, 3.25, -0.08, 0, hb('#8d9194'));
+    lmBoxW(K.plain, Fw, a, b, Math.min(top - 0.2, (shop?.ht || 2.35) + 0.12), 3.25, -0.08, 0, hb('#8d9194'));
+    if (a > 0.08) lmBoxW(K.plain, Fw, -0.04, a, 0, 0.38, -0.1, 0, hb('#5c6166'));
+    if (b < L - 0.08) lmBoxW(K.plain, Fw, b, L + 0.04, 0, 0.38, -0.1, 0, hb('#5c6166'));
   }
-  for (let k = 0; k < m; k++) flat(Fw, sc - gw / 2 + k * mw, sc - gw / 2 + (k + 1) * mw, 0.15, top - 0.35, strong ? -0.1 : -0.05, k === Math.floor(m / 2) ? CT.door : CT.glass);
+  for (let k = 0; k < m; k++) { const a = sc - gw / 2 + k * mw, b = a + mw, door = k === Math.floor(m / 2); if (door && openTenant) continue; flat(Fw, a, b, 0.15, top - 0.35, strong ? -0.1 : -0.05, door ? CT.door : CT.glass); }
+  if (openTenant) shopLeaves(K, Fw, sd, sw, 0.16, Math.min(top - 0.4, 2.45), strong ? -0.12 : -0.08);
   const name = signOf(S), t = CT[name], bh = Math.min(t.h, floors >= 3 ? (strong ? 1.05 : 0.95) : 1.3), y = floors >= 3 ? top - 0.2 : Math.max(top - 0.2, h - 0.5 - bh);
   lmBoxW(K.plain, Fw, sc - gw / 2 - 0.15, sc + gw / 2 + 0.15, top - 0.42, top - 0.22, strong ? -1.35 : -0.9, 0, hb(strong ? '#2c3136' : '#cfd2d4'));
   board(K, Fw, name, sc, y, bh, 0.12, S.b === 'beta' ? '#c9252c' : null);
@@ -626,10 +659,16 @@ function shopWindows(K, S, Fw) {
   const G = K.plain, L = Fw.L, gw = Math.min(L - 1.2, 14), q = S.e || S.pk || S.p;
   const sc = Math.max(gw / 2 + 0.4, Math.min(L - gw / 2 - 0.4, alongOf(Fw, q))), top = 2.95, m = Math.max(3, Math.round(gw / 2.15)), mw = gw / m;
   { const [x, , z] = Fw.at(sc, 0, 0); SHV.push({ n: S.n, a: S.a, x, z, nx: Fw.nx, nz: Fw.nz }); }
+  const gaps = hallDoors(S).map(d => { const s = alongOf(Fw, [d.x, d.z]); return [s - d.w / 2 - 0.08, s + d.w / 2 + 0.08, d]; });
+  const inGap = (a, b) => gaps.some(([g0, g1]) => a < g1 && b > g0);
   for (let k = 0; k < m; k++) {
-    const a = sc - gw / 2 + k * mw, b = a + mw, door = k === Math.floor(m / 2);
-    flat(Fw, a + 0.08, b - 0.08, 0.18, top - 0.12, -0.06, door ? CT.door : CT.glass);
+    const a = sc - gw / 2 + k * mw, b = a + mw; if (inGap(a, b)) continue;
+    flat(Fw, a + 0.08, b - 0.08, 0.18, top - 0.12, -0.06, CT.glass);
     frame(G, Fw, a, b, 0.08, top, 0.07, 0.14, hb('#f4f5f6'));
+  }
+  const shop = hallDoors(S).find(d => d.shop); if (shop) {
+    const avoid = hallDoors(S).filter(d => d !== shop).map(d => { const s = alongOf(Fw, [d.x, d.z]); return [s - d.w / 2 - 0.1, s + d.w / 2 + 0.1]; });
+    shopLeaves(K, Fw, alongOf(Fw, [shop.x, shop.z]), shop.w, 0.16, 2.4, -0.1, avoid);
   }
   const y0 = top + 0.02, dp = -1.7, GR = hb('#8a9094'), s0 = sc - gw / 2 - 0.15, s1 = sc + gw / 2 + 0.15;
   polyA(G, [Fw.at(s0, y0, -0.02), Fw.at(s1, y0, -0.02), Fw.at(s1, y0 - 0.62, dp), Fw.at(s0, y0 - 0.62, dp)], GR, Fw.nx, 0.42, Fw.nz);
@@ -1264,11 +1303,23 @@ function stradMall(K, S, part) {
   for (let i = 0; i < n; i++) if (!seen.has(i)) { const L = edgeF(r, i).L; if (L > sideL) { sideL = L; side = i; } }
   const ops = new Map(), add = (i, o) => { let list = ops.get(i); if (!list) ops.set(i, list = []); list.push(o); };
   const scOf = i => Math.max(1.5, Math.min(edgeF(r, i).L - 1.5, along(r, i, S.e || S.p)));
+  const mallDoors = hallDoors(S);
+  const doorsOn = i => mallDoors.map(d => ({ d, s: doorAlong(r, i, d) })).filter(q => q.s != null);
   for (const i of front) {
     const L = edgeF(r, i).L; if (L < 3.2) continue;
-    if (i === fi) {
+    const ds = doorsOn(i).sort((a, b) => a.s - b.s);
+    if (ds.length) {
+      let s = 0.35;
+      for (const { d, s: sc } of ds) {
+        const a = Math.max(0.2, sc - d.w / 2), b = Math.min(L - 0.2, sc + d.w / 2);
+        if (a - s > 0.28) add(i, { s0: s, s1: a - 0.06, y0: 0.22, y1: 2.95, d: 0.12, tile: CT.glass, det: KS.det, lit: 1 });
+        add(i, { s0: a, s1: b, y0: 0.08, y1: 2.85, d: 0.16 });
+        s = b + 0.06;
+      }
+      if (L - 0.35 - s > 0.28) add(i, { s0: s, s1: L - 0.35, y0: 0.22, y1: 2.95, d: 0.12, tile: CT.glass, det: KS.det, lit: 1 });
+    } else if (i === fi) {
       const sc = scOf(i);
-      add(i, { s0: Math.max(0.2, sc - 1.15), s1: Math.min(L - 0.2, sc + 1.15), y0: 0.08, y1: 2.85, d: 0.16, tile: CT.door, det: KS.det, lit: 1 });
+      add(i, { s0: Math.max(0.2, sc - 1.15), s1: Math.min(L - 0.2, sc + 1.15), y0: 0.08, y1: 2.85, d: 0.16 });
       if (sc > 2.8) add(i, { s0: 0.35, s1: sc - 1.28, y0: 0.22, y1: 2.95, d: 0.12, tile: CT.glass, det: KS.det, lit: 1 });
       if (L - sc > 2.8) add(i, { s0: sc + 1.28, s1: L - 0.35, y0: 0.22, y1: 2.95, d: 0.12, tile: CT.glass, det: KS.det, lit: 1 });
     } else add(i, { s0: 0.4, s1: L - 0.4, y0: 0.22, y1: 2.95, d: 0.12, tile: CT.glass, det: KS.det, lit: 1 });
@@ -1276,6 +1327,7 @@ function stradMall(K, S, part) {
   for (let i = 0; i < n; i++) {
     if (seen.has(i)) continue;
     const L = edgeF(r, i).L;
+    for (const { d, s } of doorsOn(i)) add(i, { s0: Math.max(0.2, s - d.w / 2), s1: Math.min(L - 0.2, s + d.w / 2), y0: 0.08, y1: 2.85, d: 0.16 });
     if (L > 18) for (let s = 1.8; s < L - 3.2; s += 4.4) add(i, { s0: s, s1: s + 2.3, y0: 4.55, y1: 6.35, d: 0.12, tile: CT.dark, det: KS.det, lit: 0 });
   }
   STATE.GBC = part.gbc;
@@ -1296,6 +1348,7 @@ function stradMall(K, S, part) {
   }
   const F = edgeF(r, fi), sc = scOf(fi);
   { const [x, , z] = F.at(sc, 0, 0); SHV.push({ n: S.n, a: S.a, x, z, nx: F.nx, nz: F.nz }); }
+  for (const d of mallDoors) for (let i = 0; i < n; i++) { const s = doorAlong(r, i, d); if (s == null) continue; shopLeaves(K, edgeF(r, i), s, d.w, 0.1, 2.75); break; }
   lmBoxW(G, F, sc - 2.4, sc + 2.4, 3.05, 3.32, -2.2, -0.04, hb('#2c3136'));
   for (let k = 0; k < 3; k++) {
     const y1 = 0.15 * (k + 1), d0 = -0.4 - k * 0.42;

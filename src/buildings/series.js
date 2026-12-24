@@ -261,7 +261,7 @@ function serBuild(rec, rings, outer, T, id, seed, hall = null) {
   const type = serType(fl, 2 * o.a, 2 * o.b); if (!type) return false;
   const layout = hall?.layout, ent = hall?.ent ?? 1;
   const other = layout?.through ? 'A' : type === 'k5' && rnd(id, 52) > 0.65 ? 'C' : 'B';
-  const r = serWing(T, o, fl, type, id, seed, { ent, other, layout, tint: hb(pick(SER[type].pal, id, 1)), pitched: type === 'k5' && rec[4] >= 16, hollow: !!(hall && hall.ser) });
+  const r = serWing(T, o, fl, type, id, seed, { ent, other, layout, hall, tint: hb(pick(SER[type].pal, id, 1)), pitched: type === 'k5' && rec[4] >= 16, hollow: !!(hall && hall.ser) });
   r.hollow = !!(hall && hall.ser); return r;
 }
 /* One block (or one wing of a block) on the rectangle o of the series type. opt: ent the side of the entrances (±1),
@@ -284,16 +284,24 @@ function serWing(T, o, fl, type, id, seed, opt) {
   const jambSpace = Math.min(...S.A.map(([u, kind]) => kind === 'S' ? Infinity :
     Math.abs(u - 0.5) - (kind === 'K' ? 0.6 : 0.75) / S.W)) * secW;
   // long façades (u in sections, v in storeys) and the ends
-  for (const sv of [-1, 1]) { const side = sv === ent ? 'A' : other, p0 = P(-1, sv, 0), p1 = P(1, sv, 0);
-    if (!hollow || (sv !== ent && !layout?.through)) { serQuad(G.ser, p0[0], p0[2], p1[0], p1[2], yb, H, vx * sv, vz * sv, tint, 0, nSec, 0, fl, S.cells[side], sv === ent ? fA : fB, fl + 32 * mode); continue; }
-    // the side of the entrances of a hollow block: the ground storey in pieces round the openings of the doors
-    addMirrorWall(p0[0], p0[2], p1[0], p1[2], yb, H, vx * sv, vz * sv);
-    const Qd = (u0, u1, v0, v1) => { if (u1 - u0 < 1e-4) return; const A = P(-1 + 2 * u0 / nSec, sv, 0), B = P(-1 + 2 * u1 / nSec, sv, 0); serQuad(G.ser, A[0], A[2], B[0], B[2], yb + v0 * fh, yb + v1 * fh, vx * sv, vz * sv, tint, u0, u1, v0, v1, S.cells[side], fA, fl + 32 * mode, false); };
-    const hw = dhw / secW, vt = (est.hp + 2.3 - yb) / fh; let u = 0;
+  const shopOn = (nx, nz) => (opt.hall?.doors || []).filter(d => d.shop && d.nx * nx + d.nz * nz > 0.65);
+  for (const sv of [-1, 1]) { const side = sv === ent ? 'A' : other, p0 = P(-1, sv, 0), p1 = P(1, sv, 0), nx = vx * sv, nz = vz * sv, shops = hollow ? shopOn(nx, nz) : [];
+    if (!hollow || (sv !== ent && !layout?.through && !shops.length)) { serQuad(G.ser, p0[0], p0[2], p1[0], p1[2], yb, H, nx, nz, tint, 0, nSec, 0, fl, S.cells[side], sv === ent ? fA : fB, fl + 32 * mode); continue; }
+    // the side of the entrances of a hollow block, or the shop door of a tenant (Arodu): the ground storey in pieces round the openings
+    addMirrorWall(p0[0], p0[2], p1[0], p1[2], yb, H, nx, nz);
+    const flags = sv === ent || layout?.through ? fA : fB;
+    const Qd = (u0, u1, v0, v1) => { if (u1 - u0 < 1e-4) return; const A = P(-1 + 2 * u0 / nSec, sv, 0), B = P(-1 + 2 * u1 / nSec, sv, 0); serQuad(G.ser, A[0], A[2], B[0], B[2], yb + v0 * fh, yb + v1 * fh, nx, nz, tint, u0, u1, v0, v1, S.cells[side], flags, fl + 32 * mode, false); };
     Qd(0, nSec, 1, fl);
-    for (let k = 0; k < nSec; k++) { const c = axis(k); Qd(u, c - hw, 0, 1); Qd(c - hw, c + hw, vt, 1); u = c + hw;
-      const D = P(-1 + 2 * c / nSec, sv, 0), nx = vx * sv, nz = vz * sv; farDoor(G.fac, D[0] + nz * dhw, D[2] - nx * dhw, D[0] - nz * dhw, D[2] + nx * dhw, est.hp, est.hp + 2.3, nx, nz, seed); }
-    Qd(u, nSec, 0, 1); }
+    if (sv === ent || layout?.through) {
+      const hw = dhw / secW, vt = (est.hp + 2.3 - yb) / fh; let u = 0;
+      for (let k = 0; k < nSec; k++) { const c = axis(k); Qd(u, c - hw, 0, 1); Qd(c - hw, c + hw, vt, 1); u = c + hw;
+        const D = P(-1 + 2 * c / nSec, sv, 0); farDoor(G.fac, D[0] + nz * dhw, D[2] - nx * dhw, D[0] - nz * dhw, D[2] + nx * dhw, est.hp, est.hp + 2.3, nx, nz, seed); }
+      Qd(u, nSec, 0, 1);
+    } else {
+      const cuts = shops.map(d => { const s = (d.x - p0[0]) * ux + (d.z - p0[2]) * uz; return { c: s / (2 * a) * nSec, hw: d.w / 2 / (2 * a) * nSec, vt: Math.min(0.95, (d.ht || 2.35) / fh) }; }).sort((p, q) => p.c - q.c);
+      let u = 0; for (const q of cuts) { Qd(u, q.c - q.hw, 0, 1); Qd(q.c - q.hw, q.c + q.hw, q.vt, 1); u = q.c + q.hw; }
+      Qd(u, nSec, 0, 1);
+    } }
   for (const su of [-1, 1]) for (const [g0, g1] of endGaps(join, cover, su)) { const p0 = P(su, g0, 0), p1 = P(su, g1, 0); serQuad(G.ser, p0[0], p0[2], p1[0], p1[2], yb, H, ux * su, uz * su, opt.endTint || tint, (g0 + 1) / 2, (g1 + 1) / 2, 0, fl, S.cells.E, fB, 32 * mode); }
   // plinth, parapet and roof
   let ring = new Float32Array([P(-1, -1, 0), P(1, -1, 0), P(1, 1, 0), P(-1, 1, 0)].flatMap(p => [p[0], p[2]])); if (area2(ring) < 0) ring = reversed(ring);
@@ -301,6 +309,16 @@ function serWing(T, o, fl, type, id, seed, opt) {
   if (hollow) for (const [s0, t0, s1, t1, nx, nz] of serEdges(join, cover)) {   // the plinth and its ledge open at the doors down to the porch
     const n0 = ux * nx + vx * nz, n1 = uz * nx + vz * nz, cuts = [nx === 0 ? [s0, s1, yb] : [t0, t1, yb]];   // (along a side in u, along an end in v)
     if (nx === 0 && (nz === ent || layout?.through)) { cuts.length = 0; let s = -1; for (let k = 0; k < nSec; k++) { const c = -1 + 2 * axis(k) / nSec, h = dhw / a; cuts.push([s, c - h, yb], [c - h, c + h, est.hp]); s = c + h; } cuts.push([s, 1, yb]); }
+    else if (nx === 0) {
+      const shops = (opt.hall?.doors || []).filter(d => d.shop && d.nx * n0 + d.nz * n1 > 0.65);
+      if (shops.length) {
+        cuts.length = 0; let s = s0;
+        for (const d of shops.map(d => ({ c: ((d.x - o.cx) * ux + (d.z - o.cz) * uz) / a, hw: d.w / 2 / a })).sort((p, q) => p.c - q.c)) {
+          cuts.push([s, d.c - d.hw, yb], [d.c - d.hw, d.c + d.hw, 0]); s = d.c + d.hw;
+        }
+        cuts.push([s, s1, yb]);
+      }
+    }
     for (const [q0, q1, y] of cuts) { const A0 = nx === 0 ? P(q0, t0, 0) : P(s0, q0, 0), A1 = nx === 0 ? P(q1, t0, 0) : P(s0, q1, 0); wallStrip(G.plain, A0, A1, 0, y, plinth, n0, n1);
       if (y === yb) polyA(G.plain, [[A0[0], yb, A0[2]], [A1[0], yb, A1[2]], [A1[0] + n0 * 0.06, yb, A1[2] + n1 * 0.06], [A0[0] + n0 * 0.06, yb, A0[2] + n1 * 0.06]], hb('#a29e97'), 0, 1, 0); }
   }

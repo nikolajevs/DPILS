@@ -8,6 +8,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
+| Cursor | cursor/maxima-doors-fa6e | Maxima: двери открываются, вход в зал | src/landmarks/shops.js, src/buildings/series.js, src/buildings/shop-draw.js, src/buildings/buildings.js, docs/city-places.md |
 
 ## Автономный цикл улучшений
 
