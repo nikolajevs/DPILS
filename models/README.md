@@ -147,7 +147,7 @@ This work is based on "Walk Left", "Walk Right", "ST Idle Crouching Aiming" by f
 
 ## Машины для езды (`car_*.glb`)
 
-Пять машин для транспорта игроков: подробные, с текстурами и отдельными колёсами. Их будет немного, поэтому они не урезаны: треугольники, салон и текстуры остаются как у автора. Все пять — **CC BY 4.0**, атрибуции обязательны:
+Восемь машин для транспорта игроков: подробные, с текстурами и отдельными колёсами. Пять первых не урезаны: треугольники, салон и текстуры остаются как у автора. Семь — **CC BY 4.0**, а Subaru Impreza — **CC BY-NC 4.0**: её нельзя использовать, если игра станет коммерческой. Атрибуции обязательны:
 
 | Файл | Модель | Автор | Лицензия | Итог |
 |---|---|---|---|---|
@@ -156,6 +156,9 @@ This work is based on "Walk Left", "Walk Right", "ST Idle Crouching Aiming" by f
 | `car_gaz24.glb` | [GAZ 24 Volga](https://sketchfab.com/3d-models/gaz-24-volga-19074d0e6287462ea5e2be3e0a115665) — Волга ГАЗ-24, зелёная, с салоном | maxdragonn | [CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/) | 1,4 МБ, 36 тыс. трис, 25 вызовов |
 | `car_e39.glb` | [BMW E39 Free](https://sketchfab.com/3d-models/bmw-e39-free-531a5a93da5d493d9918eb36f011c20d) — BMW M5 E39, красный, салон в бежевой коже | Black Snow | [CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/) | 2,0 МБ, 287 тыс. трис на экране (239 тыс. в файле: одинаковые диски хранятся один раз), 15 вызовов |
 | `car_e60.glb` | [2009 BMW M5](https://sketchfab.com/3d-models/2009-bmw-m5-f4e5d063bbd9473c89b5fc5f17283982) — BMW M5 E60, синий, с подробным салоном без ремня безопасности | lostbobcat4952812 | [CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/) | 3,7 МБ, 270 тыс. трис, 33 вызова |
+| `car_quattro.glb` | [1980 Audi Ur Quattro](https://sketchfab.com/3d-models/1980-audi-ur-quattro-b9ccdd8ddc154ee99ab153794042fd07) — раллийная Audi Quattro, каркас безопасности, два места | Robert Doman | [CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/) | 1,3 МБ, 149 тыс. трис, 13 вызовов |
+| `car_impreza.glb` | [Rally Car](https://sketchfab.com/3d-models/rally-car-e0dfd3b6d19947df85002fd8de0a3a02) — раллийная Subaru Impreza, белая, с салоном, два места | SpatialNeglect | [CC-BY-NC-4.0](http://creativecommons.org/licenses/by-nc/4.0/) | 3,8 МБ, 135 тыс. трис, 22 вызова |
+| `car_outlander.glb` | [Outlander quad bike](https://sketchfab.com/3d-models/outlander-quad-bike-068e9e38826b4a4aab4fa9a8f3e6c2f5) — квадроцикл, красный | Mariks14 | [CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/) | 1,4 МБ, 149 тыс. трис, 7 вызовов |
 
 This work is based on "U469" (https://sketchfab.com/3d-models/u469-b5a9f983a5a143f2a6994e083ef2b867) by buh (https://sketchfab.com/buh-late) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/).
 
@@ -167,13 +170,22 @@ This work is based on "BMW E39 Free" (https://sketchfab.com/3d-models/bmw-e39-fr
 
 This work is based on "2009 BMW M5" (https://sketchfab.com/3d-models/2009-bmw-m5-f4e5d063bbd9473c89b5fc5f17283982) by lostbobcat4952812 (https://sketchfab.com/lostbobcat4952812) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/).
 
-Собирает [tools/car.mjs](../tools/car.mjs): `node tools/car.mjs [.claude/car-src] [uaz469|vaz2107|gaz24|e39|e60|all]`, исходники — `scene.gltf` в подпапках `uaz469/`, `vaz2107/`, `gaz24/`, `e39/`, `e60/` (скачивание — `node tools/sf-dl.mjs <uid> <zip> gltf`, uid в шапке скрипта). Что делает:
+This work is based on "1980 Audi Ur Quattro" (https://sketchfab.com/3d-models/1980-audi-ur-quattro-b9ccdd8ddc154ee99ab153794042fd07) by Robert Doman (https://sketchfab.com/RDoman) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/).
+
+This work is based on "Rally Car" (https://sketchfab.com/3d-models/rally-car-e0dfd3b6d19947df85002fd8de0a3a02) by SpatialNeglect (https://sketchfab.com/jeandiz) licensed under CC-BY-NC-4.0 (http://creativecommons.org/licenses/by-nc/4.0/).
+
+This work is based on "Outlander quad bike" (https://sketchfab.com/3d-models/outlander-quad-bike-068e9e38826b4a4aab4fa9a8f3e6c2f5) by Mariks14 (https://sketchfab.com/Mariks14) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/).
+
+Собирает [tools/car.mjs](../tools/car.mjs): `node tools/car.mjs [.claude/car-src] [uaz469|vaz2107|gaz24|e39|e60|quattro|impreza|outlander|all]`, исходники — `scene.gltf` в подпапках `uaz469/`, `vaz2107/`, `gaz24/`, `e39/`, `e60/`, `quattro/`, `impreza/`, `outlander/` (скачивание — `node tools/sf-dl.mjs <uid> <zip> gltf`, uid в шапке скрипта). Что делает:
 
 - **оси города**: метры, нос вдоль +x, верх +y, сторона водителя (левая) −z, низ шин на y = 0, середина колёсной базы и колеи в начале координат. Масштаб берётся из настоящей колёсной базы (УАЗ 2,38 м, ВАЗ 2,424 м, Волга 2,80 м, E39 2,83 м, E60 2,888 м), а не из длины; длина вышла 4,02 / 4,14 / 4,80 м (по паспорту 4,025 / 4,145 / 4,735);
 - **узлы**: `car` → `body` (всё неподвижное, слито по материалам), `wheel_fl`, `wheel_fr`, `wheel_rl`, `wheel_rr` (шина, диск, колпак, тормоз; узел стоит в ступице: качение — поворот вокруг локальной z, руление передней пары — вокруг y), `steer` (руль со спицами у ВАЗа и Волги, узел в ступице руля; у УАЗа руль слит с салоном и отдельно не крутится). Колесо — всё, что лежит внутри диска шины и отцентровано по ступице;
 - **размеры для кода езды** — в extras узла `car` (в three.js это `userData`): `length`, `width` (вместе с зеркалами), `height`, `box`, `wheelbase`, `track`, `wheelR`, `hubs` (четыре ступицы), `steerHub`, `steerAxis`;
 - **материалы**: `KHR_materials_transmission` (стекло Волги — в three.js это лишний рендер всей сцены), specular и clearcoat сняты, стекло — обычное полупрозрачное; материалы без текстур слиты в палитру, детали каждого узла — в один меш на материал (у Волги было 136 мешей и 400 вызовов отрисовки, стало 25);
 - **E60**: отдельный ремень безопасности (`RightSetabelt1Mtl`) убран вместе с его картами base и normal: это уменьшило GLB с 5,06 до 3,84 МБ; остальные детали салона и кузова сохранены. Ступицы и рычаги подвески были покрашены служебными цветами автора (розовый, фиолетовый, оранжевый) — они стали тёмной сталью (`metal` в `CFG`); подсветка (emissive) осталась только у приборки и дневных огней, эмблемы, строчка и винты ночью больше не светятся (`glow`). Руль у E60 слит с салоном в общие меши по материалам, поэтому он не поворачивается; у E39 руль отдельный и крутится.
+- **Quattro**: колёса и руль у автора слиты с кузовом по материалам. Скрипт режет такие меши на связные куски (`split`), колёса собирает по четырём углам машины (`corners`), руль берёт по номерам кусков;
+- **Impreza**: экипаж, блокнот штурмана и ремни убраны; суппорты и пружины, которых почти не видно, прорежены (`thin`); в 2048 px оставлены только главные карты (`fine`), остальные — 1024 и 512 px;
+- **квадроцикл**: вместо руля — `bars`: ось колонки и точка на ней заданы числами, узел `steer` — руль с ручками и рычагами;
 - **нормали**, смотревшие против обхода граней, развёрнуты (у Волги правая задняя дверь блестела серым вместо зелёного — 16 таких деталей);
 - текстуры WebP: цвет и нормали до 2048 px, остальное до 1024 px; геометрия — `EXT_meshopt_compression`.
 

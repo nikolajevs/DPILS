@@ -48,6 +48,7 @@ const srcDir = process.argv[2] || '.claude/car-src', which = process.argv[3] || 
 // axis of the column] in the finished frame, the nodes of cfg.steer turn about it;
 // fine: the few textures kept at 2048 px where a source brings dozens of 4096 px ones: its other colour and normal maps
 // go to 1024 px, the rest to 512 px;
+// clear: the opacity of the glass where the usual 0.35–0.55 leaves the driver a dark windscreen (glass on both sides);
 // glow: when given, only these materials keep their emissive (the E60 lit its badges, stitching and screws at night)
 const CFG = {
   uaz469: { out: 'models/car_uaz469.glb', yaw: Math.PI / 2, wheelbase: 2.38, tyre: /^u wheel(\.\d+)?$/, glass: /^glass$/ },
@@ -58,7 +59,7 @@ const CFG = {
     metal: /^(Hub1|Upperarm1|Upperarmb1|Springtop1|Cupper1|W1)Mtl/, glow: /^(Gauges1|LeftDrlHeadlights1)Mtl/, drop: /^RightSetabelt1Mtl/ },
   quattro: { out: 'models/car_quattro.glb', yaw: Math.PI / 2, wheelbase: 2.524, corners: /^(Rubber|Rims)$/, split: /^(Plastic|Metal|Inside_Metal)$/, tyre: /^corner_\d:Rubber$/,
     steer: /^piece_Inside_Metal_(0|17)$/, glass: /^Glass$/, glow: /^$/ },
-  impreza: { out: 'models/car_impreza.glb', yaw: Math.PI / 2, wheelbase: 2.52, tyre: /^Wheel\.00\d$/, steer: /^wheel$/, glass: /^glass$/,
+  impreza: { out: 'models/car_impreza.glb', yaw: Math.PI / 2, wheelbase: 2.52, tyre: /^Wheel\.00\d$/, steer: /^wheel$/, glass: /^glass$/, clear: 0.2,
     drop: /^(driver|notes)$/, dropNode: /^seatbelts/, thin: [/^(Brake Caliper|spring)/, 0.15],
     glow: /^lcd_screen$/, fine: /^(livery|interior|wheel)_base$/ },
   outlander: { out: 'models/car_outlander.glb', yaw: 0, wheelbase: 1.3, tyre: /^STD_(Carcass|TrailBlocks)_(FL|FR|RL|RR)$/, glass: /Optical$/,
@@ -265,7 +266,7 @@ async function build(name) {
     if (cfg.glow && !cfg.glow.test(m.getName())) m.setEmissiveFactor([0, 0, 0]).setEmissiveTexture(null);
     if (cfg.glass.test(m.getName())) {
       const c = m.getBaseColorFactor();
-      m.setAlphaMode('BLEND').setBaseColorFactor([Math.min(c[0], 0.12), Math.min(c[1], 0.14), Math.min(c[2], 0.15), Math.max(0.35, Math.min(c[3], 0.55))]).setMetallicFactor(0).setRoughnessFactor(0.05).setDoubleSided(true);
+      m.setAlphaMode('BLEND').setBaseColorFactor([Math.min(c[0], 0.12), Math.min(c[1], 0.14), Math.min(c[2], 0.15), cfg.clear || Math.max(0.35, Math.min(c[3], 0.55))]).setMetallicFactor(0).setRoughnessFactor(0.05).setDoubleSided(true);
     }
   }
   for (const e of root.listExtensionsUsed()) if (DROP_EXT.includes(e.extensionName) || e.extensionName === 'KHR_lights_punctual') e.dispose();
