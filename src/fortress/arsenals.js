@@ -11,6 +11,7 @@ import { wallSegment } from '../buildings/roofs.js';
 import { WALL_TAG } from '../world/climb-tags.mjs';
 import { terrainH } from '../world/terrain.js';
 import { floorOf, standing } from './stand.js';
+import { oldWalls } from './old-walls.js';
 import { RAMPS } from './ramps.mjs';
 import { rampBody, rampSteps } from './ramps.js';
 import { addStaticCar } from '../world/cars.js';
@@ -26,10 +27,7 @@ function fortSideFrame(f, A, B, inside) {
 }
 // one façade of the arsenal order with n bays (bay e is the entrance)
 function fortArsenalSide(K, B, side, inside) {
-  const [ua, va, ub, vb, n, ent0, opt = {}] = side, { g, L } = fortSideFrame(B.f, [ua, va], [ub, vb], inside), H = B.H, WH = [244, 241, 233], R = 2.15, YS = 5.3, GZ = 4.45;
-  // the entrance bay is counted from the side's first corner; the frame may run the other way
-  let ent = ent0; if (opt.fromA && ent0 >= 0) { const PA = lmW(B.f, ua, va); if (Math.hypot(g[0] - PA[0], g[1] - PA[1]) > 0.01) ent = n - 1 - ent0; }
-  const brick = !!opt.brick, Y = brick ? [236, 214, 206] : B.col, WG = brick ? K.brk : K.rus, WU = brick ? K.brk : K.ren, SG = brick ? LMWS[3] : FTS[5], SU = brick ? LMWS[3] : LMWS[1];
+  const [ua, va, ub, vb, n, ent] = side, { g, L } = fortSideFrame(B.f, [ua, va], [ub, vb], inside), H = B.H, WH = [244, 241, 233], R = 2.15, YS = 5.3, GZ = 4.45, Y = B.col;
   const bay = L / n, holesG = [], holesU = [], P = (u, v, y) => fortP(g, u, v, y);
   for (let k = 0; k < n; k++) {
     const c = (k + 0.5) * bay;
@@ -37,18 +35,14 @@ function fortArsenalSide(K, B, side, inside) {
     else for (const d of [-1.5, 0, 1.5]) holesG.push({ vc: c + d, w: 0.45, ys: 3.75, ya: 3.75, sh: 'rect', yb: 0.65 });
     holesU.push({ vc: c, w: R, ys: YS, ya: YS + R, sh: 'round', yb: YS });
   }
-  fortWallPlane(WG, g, 0, 1, -0.02, L + 0.02, -0.3, GZ, holesG, SG, Y);
-  fortWallPlane(WU, g, 0, 1, -0.02, L + 0.02, GZ, H, holesU, SU, Y);
+  fortWallPlane(K.rus, g, 0, 1, -0.02, L + 0.02, -0.3, GZ, holesG, FTS[5], Y);
+  fortWallPlane(K.ren, g, 0, 1, -0.02, L + 0.02, GZ, H, holesU, LMWS[1], Y);
   fortTBox(K.gra, g, 0, 0.12, -0.05, L + 0.05, -0.3, 0.3, FTS[1], [176, 172, 166], 'et');                       // granite socle
   for (let k = 0; k < n; k++) {
     const c = (k + 0.5) * bay;
     // ground floor: three windows (or the door) in reveals, pilasters between them, the dentil frieze over the group
     if (k === ent) { fortTBox(K.ren, g, -0.3, 0, c - 1.3, c + 1.3, 3.6, 3.6, LMWS[1], sh(Y, 0.8), 'b'); for (const s of [-1, 1]) fortTBox(K.ren, g, -0.3, 0, s * 1.3 + c, s * 1.3 + c, 0.15, 3.6, LMWS[1], sh(Y, 0.85), s < 0 ? 's' : 'n');
-      if (opt.oak) {   // oak double door in a white surround under a plaque with the name, as restored in 2023
-        fortTile(K.det, g, -0.3, 1, c - 1.3, c, 0.15, 3.6, FTT.door); fortTile(K.det, g, -0.3, 1, c, c + 1.3, 0.15, 3.6, FTT.door);
-        for (const s of [-1, 1]) fortTBox(K.ren, g, 0, 0.16, c + s * 1.3 - 0.25, c + s * 1.3 + 0.25, 0.15, 3.9, LMWS[1], WH, 'enst');
-        fortTBox(K.ren, g, 0, 0.2, c - 1.7, c + 1.7, 3.9, 4.15, LMWS[1], WH, 'enstb'); fortTile(K.det, g, 0.06, 1, c - 1.4, c + 1.4, 4.2, 4.42, FTT.engsign);
-      } else fortTile(K.det, g, -0.3, 1, c - 1.3, c + 1.3, 0.15, 3.6, FTT.adoor); }
+      fortTile(K.det, g, -0.3, 1, c - 1.3, c + 1.3, 0.15, 3.6, FTT.adoor); }
     else for (const d of [-1.5, 0, 1.5]) {
       const v = c + d; fortTile(K.det, g, -0.22, 1, v - 0.45, v + 0.45, 0.65, 3.75, FTT.awin);
       fortTBox(K.ren, g, -0.22, 0, v + 0.45, v + 0.45, 0.65, 3.75, LMWS[1], sh(Y, 0.85), 'n'); fortTBox(K.ren, g, -0.22, 0, v - 0.45, v - 0.45, 0.65, 3.75, LMWS[1], sh(Y, 0.85), 's');
@@ -120,15 +114,14 @@ function fortRamp(K, B, ulow, uhigh, v0, v1, y1) {
 function fortArsenal(K, B) {
   const f = B.f, Y = B.col, WH = [244, 241, 233], P = (u, v, y) => fortP(f, u, v, y);
   const cu = B.wings.reduce((s, w) => s + (w[0] + w[1]) / 2, 0) / B.wings.length;
-  if (B.outline) {
+  if (B.key === 'eng') {
+    oldWalls(B, B.y); fortTile(K.det, [f[0], f[1], -f[3], f[2]], 0.03, 1, -66, -63.1, 4.75, 5.09, FTT.engsign);   // the name on the ribbon over the door
+  } else if (B.outline) {
     const O = B.outline, flat = []; for (const [u, v] of O) flat.push(u, v);
     O.forEach((A, i) => {
       const Bq = O[(i + 1) % O.length], L = Math.hypot(Bq[0] - A[0], Bq[1] - A[1]), tx = (Bq[0] - A[0]) / L, tv = (Bq[1] - A[1]) / L, m = [(A[0] + Bq[0]) / 2, (A[1] + Bq[1]) / 2];
       const inside = pip(m[0] + tv * 0.5, m[1] - tx * 0.5, flat) ? [m[0] + tv * 3, m[1] - tx * 3] : [m[0] - tv * 3, m[1] + tx * 3];
-      const ent = B.entrance && Math.hypot(B.entrance[0][0] - A[0], B.entrance[0][1] - A[1]) < 0.1 ? B.entrance[2] : -1;
-      const opt = { brick: (B.brick || []).some(p => Math.hypot(p[0] - A[0], p[1] - A[1]) < 0.1), oak: ent >= 0, fromA: true };
-      const n = L < 6 ? 0 : Math.max(1, Math.round(L / 7.4));
-      fortArsenalSide(K, B, [A[0], A[1], Bq[0], Bq[1], n, ent >= 0 ? ent : -1, opt], inside);
+      fortArsenalSide(K, B, [A[0], A[1], Bq[0], Bq[1], Math.max(1, Math.round(L / 7.4)), -1], inside);
     });
   }
   for (const side of B.sides || []) {

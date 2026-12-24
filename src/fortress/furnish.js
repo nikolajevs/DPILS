@@ -1,5 +1,7 @@
 import { BEDS, FIRE, HORSE, KERB, MORTAR, TRAM, TRUCK, WELL, YARD, fortExhibits } from './yard-plan.mjs';
 import { yardWall } from './ramps.mjs';
+import { gallery } from './gallery.js';
+import { gazTruck, stairTower } from './yard-tower.js';
 import { southYard } from './ramps.js';
 import { fortP, fortTBox } from './parts.js';
 import { fortLatheAx } from './monuments.js';
@@ -337,7 +339,7 @@ function forecourt(K) {
 }
 
 function fortFurnish(K) {
-  museumTram(K); craneTruck(K); fireEngine(K); southYard(K); cafe(K); yardBeds(K); whiteHorse(K); steelMortar(K);
+  museumTram(K); craneTruck(K); fireEngine(K); southYard(K); gallery(K); stairTower(K); gazTruck(K, wheel, prism); cafe(K); yardBeds(K); whiteHorse(K); steelMortar(K);
   for (const s of FLIGHTS) flight(K, s); for (const b of BENCHES) bench(K.cap, b); for (const [x, z] of BINS) bin(K.cap, x, z); for (const b of BOARDS) board(K.cap, b);
   churchStones(K.cap); flags(K.cap); forecourt(K);
   // what stops the body (yard-plan.mjs), in pieces of 2 m, each to its height over the ground under it: the low ones are

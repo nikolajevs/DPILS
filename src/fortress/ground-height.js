@@ -1,5 +1,6 @@
 import { FORT_FOUNTAIN } from './monuments.js';
 import { fortNearBld } from './houses.mjs';
+import { inCourt } from './yard-plan.mjs';
 import { FORT, fortGates, fortIn } from './index.js';
 import { cutter } from './ground-cut.mjs';
 import { konZone } from './konstantin.mjs';
@@ -20,10 +21,10 @@ const fortLift = (x, z) => { if (!FS.land) return 0; const h = landY(x, z); retu
 // what cuts the sheets of the city along the edge of the works (ground-cut.mjs); null without the works
 let cut = null;
 const fortCut = () => FS.land ? cut || (cut = cutter(FS.land)) : null;
-// no tree on a wall, in a gate and before its portals, in the Konstantin cut, on a building modelled by hand, by the fountain
+// no tree on a wall, in a gate and before its portals, in the Konstantin cut, on a building modelled by hand, in the yard of the museum, by the fountain
 function fortNoTree(x, z) {
   if (!FS.land || !fortIn(x, z, 90)) return false;
-  if (konZone(x, z) || fortNearBld(x, z, 2) || Math.hypot(x - FORT_FOUNTAIN[0], z - FORT_FOUNTAIN[1]) < 9) return true;
+  if (konZone(x, z) || fortNearBld(x, z, 2) || inCourt(x, z) || Math.hypot(x - FORT_FOUNTAIN[0], z - FORT_FOUNTAIN[1]) < 9) return true;
   if (FS.gates.some(g => { const [u, v] = lmL(g.f, x, z); return u > (g.deck ? g.deck[0][0] : -g.a - 8) && u < (g.cut || g.a2) + 8 && Math.abs(v) < (g.deck ? 6 : g.pw + 2.5); })) return true;
   const h = landY(x, z); if (h !== h) return false;
   for (const [dx, dz] of [[0.9, 0], [-0.9, 0], [0, 0.9], [0, -0.9]]) if (Math.abs(landY(x + dx, z + dz) - h) > 1.6) return true;   // a wall within a step

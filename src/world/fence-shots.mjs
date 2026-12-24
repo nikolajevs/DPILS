@@ -30,6 +30,7 @@ import { FORT_CIRCLE } from '../fortress/fort-circle.mjs';
 import { SegGrid } from '../core/seg-grid.mjs';
 import { OC_RAIL, OC_RAIL_H, PARK_WALL, parkWallSkip, parkWalls } from './landmark-fences.mjs';
 import { fortYardWalls } from '../fortress/yard-plan.mjs';
+import { rampStrips } from '../fortress/ramps.mjs';
 
 /* What the infill of a kind does: stops, or is punched at a cost of the budget (m); opaque: it hides what is behind.
    mat: what a hit throws up on the page (impacts.js): concrete dust, brick dust, sparks, splinters. The kinds not
@@ -45,6 +46,7 @@ const masonryMat = m => m === 'brick' ? 'brick' : 'conc';   // a pier or a plint
 const NADE_MAT = { panel: 'conc', slab: 'conc', euro: 'conc', concrete: 'conc', plaster: 'conc', block: 'conc', stone: 'conc', brick: 'brick',
   steel: 'metal', sheet: 'metal', bars: 'metal', weld: 'metal', rail: 'metal', boards: 'wood', pickets: 'wood', slats: 'wood', mesh: 'mesh', chain: 'mesh', hedge: 'hedge' };
 const nadeOf = kind => { const m = NADE_MAT[kind] || 'metal'; return { g: m === 'mesh' ? 1 : m === 'hedge' ? 2 : 0, m }; };
+const LINTEL = 1;   // m: a line that begins higher is walked under (a fence's own gap over the ground, some centimetres, lets no grenade through)
 const THIN = 0.02;   // m: the half thickness a grenade meets in an infill drawn as a plane (the sheet, the mesh, the boards)
 
 // the infill of a kind of fences.js: its foot (as src/landmarks/fences.js look)
@@ -157,7 +159,9 @@ function fenceIndex(data, ground) {
   // the railing of steel frames before the Olympic centre (olympic-center.js): bullets and looks pass it, a grenade does not
   line(...OC_RAIL, null, 0, OC_RAIL_H, null, 0, 'rail');
   // the tram, the crane truck, the horse and the like in the yards of the fortress (src/fortress/yard-plan.mjs)
-  for (const [ax, az, bx, bz, h, half, kind] of fortYardWalls()) line(ax, az, bx, bz, INFILL[kind], 0, h, null, half, kind);
+  for (const [ax, az, bx, bz, h, half, kind, foot = 0] of fortYardWalls()) line(ax, az, bx, bz, INFILL[kind], foot, h, null, half, kind);
+  // the steps and the terraces of its arsenals (src/fortress/ramps.mjs): they hold a grenade, a bullet meets their walls
+  for (const [ax, az, bx, bz, h, half, foot, x, z] of rampStrips()) { const d = ground(x, z, 0) - ground((ax + bx) / 2, (az + bz) / 2, 0); line(ax, az, bx, bz, null, foot && foot + d, h + d, null, half, 'stone'); }
   // the grey walls of OSM: 2 m
   for (const pts of greyWalls(CL, Y, dec, PARKS)) for (let i = 0; i + 3 < pts.length; i += 2) line(pts[i], pts[i + 1], pts[i + 2], pts[i + 3], INFILL.stone, 0, 2, null, 0.2, 'stone');
   // the hedges (grenades only: a bullet and a look pass the leaves): the middle line, its half width, its height as
@@ -221,14 +225,15 @@ function fenceIndex(data, ground) {
      from under the ground to the top over the ground at the touch: the step meets a face (the normal across it, round
      the ends), the top edge in passing (tilted up by how far over the edge the ball goes) or, coming down onto it, the
      top — a wall, a plinth, a pier or a hedge holds it (up), the thin edge of an infill tips it off to the side it came
-     down on (45°). A step that starts inside one (a throw from against it, a top rising with the slope) is set out by
+     down on (45°). What begins over a man's head (LINTEL: the wall over an arch, the landing of the gallery in the fortress)
+     lets it pass below and meets it with its underside. A step that starts inside one (a throw from against it, a top rising with the slope) is set out by
      the nearer of the side and the top. */
   function nade(x0, y0, z0, x1, y1, z1, r = 0.1) {
     const dx = x1 - x0, dy = y1 - y0, dz = z1 - z0;
     let best = null;
     // one slab: from (ax, az) along (tx, tz) for L (0: a column), th its half thickness, top its height over the
-    // ground; thick: what comes down on it lies there
-    const slab = (ax, az, tx, tz, L, th, top, thick, g, mat) => {
+    // ground; thick: what comes down on it lies there; foot: the height it begins at, 0: at the ground
+    const slab = (ax, az, tx, tz, L, th, top, thick, g, mat, foot = 0) => {
       const W = th + r, wx = x0 - ax, wz = z0 - az;
       const q0 = wx * tz - wz * tx, dq = dx * tz - dz * tx;
       if ((q0 > W && q0 + dq > W) || (q0 < -W && q0 + dq < -W)) return;   // the step stays to one side
@@ -237,10 +242,15 @@ function fenceIndex(data, ground) {
       // the centre's offset across from the nearest point of the middle line at t of the step (ox, oz; od long)
       let ox = 0, oz = 0, od = 0;
       const off = t => { const s = s0 + ds * t, q = q0 + dq * t, e = s < 0 ? s : s > L ? s - L : 0; ox = e * tx + q * tz; oz = e * tz - q * tx; return (od = Math.hypot(ox, oz)); };
-      let t, y, yt, onTop = false, out = false;
+      let t, y, yt, onTop = false, out = false, under = false;
       if (off(0) < W) {   // the start is within the band
         yt = ground(x0, z0, y0) + top;
-        if (y0 >= yt + r - 0.02) {   // over the top: comes down onto it within the step, or not at all
+        const yu = yt - top + foot - r;   // where its centre is when it touches the underside
+        if (foot && y0 <= yu + 0.02) {   // below: up against the underside within the step, or not at all
+          if (y1 <= yu) return;
+          t = dy > 0 ? Math.min(1, Math.max(0, (yu - y0) / dy)) : 0; if (off(t) >= W) return;
+          under = true;
+        } else if (y0 >= yt + r - 0.02) {   // over the top: comes down onto it within the step, or not at all
           if (y1 >= yt + r) return;
           t = dy < 0 ? Math.min(1, Math.max(0, (y0 - yt - r) / -dy)) : 0;
           if (off(t) >= W) return;   // out of the band before it came down
@@ -259,6 +269,7 @@ function fenceIndex(data, ground) {
         }
         if (te > 1) return;
         off(te); const ye = y0 + dy * te; yt = ground(x0 + dx * te, z0 + dz * te, ye) + top;
+        if (foot && ye + r <= yt - top + foot) return;   // in under it
         if (ye < yt + r) t = te;   // a face, or the top edge in passing
         else {   // over it as it comes in: comes down onto the top later in the step, or not at all
           if (y1 >= yt + r) return;
@@ -278,6 +289,7 @@ function fenceIndex(data, ground) {
         if (!thick) { nx = ux * Math.SQRT1_2; ny = Math.SQRT1_2; nz = uz * Math.SQRT1_2; }   // the thin edge of an infill: off to the side
         else if (od <= th) { nx = 0; ny = 1; nz = 0; }   // on the top
         else { const k = Math.min(r, od - th), v = Math.sqrt(r * r - k * k); nx = ux * k / r; ny = v / r; nz = uz * k / r; }   // over its rounded edge
+      } else if (under) { y = yt - top + foot - r; nx = nz = 0; ny = -1;
       } else if (out) {   // set out to the face
         x = x0 - ox + ux * W; z = z0 - oz + uz * W; nx = ux; ny = 0; nz = uz;
       } else if (y > yt) {   // the top edge in passing: tilted up by how far over it
@@ -294,7 +306,7 @@ function fenceIndex(data, ground) {
         const q = id >= 0 ? id : lines.length - id; if (seen[q] === stamp) continue; seen[q] = stamp;
         if (id >= 0) {
           const e = lines[id];
-          slab(e.x1, e.z1, e.tx, e.tz, e.L, e.th || THIN, e.top, e.th >= 0.1, e.g, e.gm);
+          slab(e.x1, e.z1, e.tx, e.tz, e.L, e.th || THIN, e.top, e.th >= 0.1, e.g, e.gm, e.foot > LINTEL ? e.foot : 0);
           if (e.plinth) slab(e.x1, e.z1, e.tx, e.tz, e.L, e.plinth[2], e.plinth[0], e.plinth[2] >= 0.1, 0, e.plinth[1]);
         } else { const e = piers[-id - 1]; slab(e.x, e.z, 1, 0, 0, e.r, e.top, true, 0, e.mat); }
       }

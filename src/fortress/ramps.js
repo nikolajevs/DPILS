@@ -27,8 +27,8 @@ function rampSteps(K, r) {
 }
 // what bears the body on a ramp and what stops it; base: the floor its heights are over
 function rampBody(r, base) {
-  for (const [ring, y] of rampFloors(r)) topSet(ring, base + y);
-  for (const [ax, az, bx, bz, h, half] of rampWalls(r)) wallSegment(ax, az, bx, bz, half, base + h);
+  for (const [ring, y, y0] of rampFloors(r)) topSet(ring, base + y, y0 === undefined ? undefined : base + y0);
+  for (const [ax, az, bx, bz, h, half, , foot] of rampWalls(r)) wallSegment(ax, az, bx, bz, half, base + h, foot ? base + foot : undefined);
 }
 
 function southYard(K) {
