@@ -1,4 +1,4 @@
-import { MUSEUM_RAMP, SOUTH, STEPS, UP, YARD_WALL, rampFloors, rampWalls, stepY } from './ramps.mjs';
+import { MUSEUM_RAMP, SOUTH, YARD_WALL, rampFloors, rampWalls, stepY } from './ramps.mjs';
 import { fortArchRing, fortP, fortReveal, fortTBox, fortTile, fortWallPlane } from './parts.js';
 import { FTT } from './textures.js';
 import { groundH } from './ground-height.js';
@@ -11,17 +11,17 @@ import { polyA } from '../core/geometry.js';
 import { hash, hb, sh } from '../core/util.js';
 
 /* ---------- the ramps of the arsenals (ramps.mjs) and the south wall of the museum's yard ----------
-   The steps are the same for all three ramps; the walls of the two at the artillery arsenal are drawn with it
-   (arsenals.js). The third runs along the south wall of the yard: brown brick to the yard, whitewashed brick with
+   The steps are the same for all the ramps; the walls of the two at the artillery arsenal are drawn by rothko.js, the
+   gallery by gallery.js. The third runs along the south wall of the yard: brown brick to the yard, whitewashed brick with
    blind arches to the lane outside, under a capping of zinc; the wall goes on past two gates of steel mesh to the
    wing on Imperatora iela. From street photographs (Mapillary, 2024, only looked at). */
 const GRAN = hb('#9c958b'), TIN = hb('#aab0b2'), STEEL = hb('#2b2d2f'), BRICK = [206, 176, 164], PALE = [222, 205, 186], S3 = LMWS[3], S1 = LMWS[1];
 
-// 34 steps of granite between the parapets, a pale edge to each; the lowest three meet a lower ground
+// the steps of granite between the parapets, a pale edge to each; the lowest three meet a lower ground
 function rampSteps(K, r) {
-  const P = (u, v, y) => fortP(r.f, u, v, y), s = Math.sign(r.head - r.foot), n = [-s * r.f[2], 0, -s * r.f[3]], a = r.v0 + r.half, b = r.v1 - r.half, at = k => r.foot + (r.head - r.foot) * k / STEPS;
-  for (let k = -3; k < STEPS; k++) {
-    const u0 = at(k), u1 = at(k + 1), y = stepY(k), y0 = stepY(k - 1), c = sh(GRAN, 0.93 + 0.14 * hash(k * 2.3 + r.foot)), rise = (y1, y2, col) => polyA(K.cap, [P(u0, a, y1), P(u0, b, y1), P(u0, b, y2), P(u0, a, y2)], col, ...n);
+  const P = (u, v, y) => fortP(r.f, u, v, y), s = Math.sign(r.head - r.foot), n = [-s * r.f[2], 0, -s * r.f[3]], a = r.v0 + r.half, b = r.v1 - r.half, at = k => r.foot + (r.head - r.foot) * k / r.n;
+  for (let k = -3; k < r.n; k++) {
+    const u0 = at(k), u1 = at(k + 1), y = stepY(r, k), y0 = stepY(r, k - 1), c = sh(GRAN, 0.93 + 0.14 * hash(k * 2.3 + r.foot)), rise = (y1, y2, col) => polyA(K.cap, [P(u0, a, y1), P(u0, b, y1), P(u0, b, y2), P(u0, a, y2)], col, ...n);
     polyA(K.cap, [P(u0, a, y), P(u1, a, y), P(u1, b, y), P(u0, b, y)], c, 0, 1, 0); rise(y0 - (k < -2 ? 0.5 : 0), y - 0.035, sh(c, 0.74)); rise(y - 0.035, y, sh(c, 1.06));
   }
 }
@@ -32,7 +32,7 @@ function rampBody(r, base) {
 }
 
 function southYard(K) {
-  const r = MUSEUM_RAMP, f = SOUTH, { h: H, w: W, gates: [GA, GB], end } = YARD_WALL, V = r.v1 + r.half, V2 = r.deck[1][3], U = r.deck[1][1], TOP = UP + 0.9;
+  const r = MUSEUM_RAMP, f = SOUTH, { h: H, w: W, gates: [GA, GB], end } = YARD_WALL, V = r.v1 + r.half, V2 = r.deck[1][3], U = r.deck[1][1], UP = r.up, TOP = UP + 0.9;
   const base = groundH(...lmW(f, r.foot, 2.7)) + 0.02, P = (u, v, y) => fortP(f, u, v, y), N = [f[0], f[1], -f[3], f[2]], O = [f[0], f[1], f[3], -f[2]];   // N, O: frames of a wall that faces the yard (its v is −u) and the lane (its v is u)
   const share = u => Math.max(0, Math.min(1, (r.foot - u) / (r.foot - r.head))), steps = u => UP * share(u), inner = u => steps(u) + 0.45 * (1 + share(u)), outer = u => Math.max(inner(u), H);
   const cuts = (a, b) => [a, ...[r.head, 10.4, 12.8, 15.2, 17.5, 19.72, 22, 24, r.foot].filter(u => u > a + 0.01 && u < b - 0.01), b];

@@ -1,4 +1,4 @@
-import { BEDS, FIRE, HORSE, KERB, MORTAR, TRAM, TRUCK, WELL, YARD, fortExhibits } from './yard-plan.mjs';
+import { BEDS, FIRE, FORECOURT, HORSE, KERB, MORTAR, TRAM, TRUCK, WELL, YARD, fortExhibits } from './yard-plan.mjs';
 import { yardWall } from './ramps.mjs';
 import { gallery } from './gallery.js';
 import { gazTruck, stairTower } from './yard-tower.js';
@@ -21,8 +21,8 @@ import { hash, hb, sh } from '../core/util.js';
 /* ---------- what stands in the yards, on the squares and on the slopes of the fortress ----------
    The exhibits of yard-plan.mjs (the tram, the crane truck, the well and the beds in the yard of the engineering arsenal;
    the white horse; the mortar on its round of setts), the stairs up the ramparts with their steel rails, the benches,
-   the bins, the boards with the history of the place, the flags, the white balls and the shrubs in pots before the
-   artillery arsenal, the umbrellas of its café. Places: OpenStreetMap and the aerial photograph of LGIA; shapes: street
+   the bins, the boards with the history of the place, the flags, the white drums of concrete and the bowls of cannas before the
+   artillery arsenal. Places: OpenStreetMap and the aerial photograph of LGIA; shapes: street
    photographs (Mapillary, 2020–2024, only looked at). */
 const IRON = hb('#26282b'), DARK = hb('#1d1e20'), STEEL = hb('#a9adaf'), GRANITE = hb('#9a948b'), PAVER = hb('#a0978a'), TIMBER = hb('#4a3a2e'), WHITE = hb('#e6e4dc');
 const on = (f, build, feet = false) => standing(groundH(f[0], f[1]), () => build((u, v, y) => fortP(f, u, v, y)), feet);
@@ -310,32 +310,29 @@ function flags(G) {
   flag(G, -2772.3, -130.4, 9, 2, 1, -0.35, [[0.4, RED], [0.2, W], [0.4, RED]]); flag(G, -2769.4, -128.7, 9, 1.7, 1.1, -0.35, [[1, BLUE]], true); flag(G, -2767.4, -127.2, 9, 1.8, 1.1, -0.35, [[0.5, W], [0.5, BLUE]]);
 }
 
-// before the artillery arsenal: white balls along the edges of the paving, shrubs in pots between them, the umbrellas of the café
+/* before the artillery arsenal: a line of white bowls with cannas along the edge of the paving, drums of white concrete
+   between them and along both sides of the court */
 const POTS = [[-2684.2, -128.4], [-2680.1, -126.3], [-2675.2, -123.6], [-2670.4, -120.5], [-2665.7, -117.7], [-2661.1, -115.1], [-2657.2, -112.9]];
 function forecourt(K) {
-  const G = K.cap, ball = (x, z) => on([x, z, 1, 0], () => lmLathe(G, x, z, 0.1, [[0.11, -0.12], [0.17, -0.04], [0.19, 0.06], [0.15, 0.17], [0.08, 0.23], [0, 0.25]], 10, WHITE));
-  for (const [ax, az, bx, bz, n] of [[-2674.2, -145.3, -2682, -131, 9], [-2645.5, -130.2, -2651.5, -118, 8]]) for (let k = 0; k < n; k++) ball(ax + (bx - ax) * k / (n - 1), az + (bz - az) * k / (n - 1));
+  const G = K.cap, { f } = FORECOURT, CONC = hb('#d9d6cd'), HOLE = hb('#3a3834');
+  const drum = (x, z, a) => on([x, z, Math.cos(a), Math.sin(a)], () => {
+    lmLathe(G, x, z, 0, [[0.2, -0.05], [0.2, 0.44], [0.185, 0.47], [0, 0.47]], 14, CONC);
+    const c = [x + Math.cos(a) * 0.201, 0.33, z + Math.sin(a) * 0.201], P = t => [c[0] - Math.sin(a) * Math.cos(t) * 0.045, c[1] + Math.sin(t) * 0.045, c[2] + Math.cos(a) * Math.cos(t) * 0.045]; for (let k = 0; k < 8; k++) polyA(G, [c, P(k * Math.PI / 4), P((k + 1) * Math.PI / 4)], HOLE, Math.cos(a), 0, Math.sin(a));   // the hole a chain once ran through
+  });
+  for (const u of [42.8, 75.8]) for (let k = 0; k < 9; k++) drum(...lmW(f, u, -25.5 - 1.94 * k), Math.atan2(-f[2], f[3]));
   for (let i = 0; i < POTS.length; i++) {
-    const [x, z] = POTS[i]; on([x, z, 1, 0], () => { lmLathe(G, x, z, 0, [[0.42, 0], [0.56, 0.42], [0.58, 0.5], [0.5, 0.5], [0.48, 0.44], [0, 0.44]], 16, hb('#b3aea4')); }, true); shrub(x, z, 1.15, 0.75, { y: 0.4 });
-    if (i) ball((x + POTS[i - 1][0]) / 2, (z + POTS[i - 1][1]) / 2);
+    const [x, z] = POTS[i]; on([x, z, 1, 0], () => {
+      lmLathe(G, x, z, 0, [[0.42, 0], [0.56, 0.42], [0.58, 0.5], [0.5, 0.5], [0.48, 0.44], [0, 0.44]], 16, hb('#cfccc3'));
+      // cannas: broad leaves of a dark red round a few stalks
+      for (let k = 0; k < 15; k++) {
+        const a = k * 2.4, r = 0.05 + 0.2 * hash(k + i), h = 0.5 + 0.5 * hash(k * 3 + i), w = 0.09 + 0.04 * hash(k * 5 + i), c = Math.cos(a), n = Math.sin(a), at = (d, y, q) => [x + c * d - n * q, 0.42 + y, z + n * d + c * q], col = sh(hb(k % 3 ? '#4a2430' : '#6b3038'), 0.85 + 0.4 * hash(k * 7 + i));
+        for (const e of [1, -1]) { polyA(G, [at(r, h * 0.35, 0), at(r + 0.1, h * 0.7, w), at(r + 0.12, h * 0.72, 0), at(r + 0.1, h * 0.7, -w)], col, e * c * 0.8, 0.5 * e, e * n * 0.8); polyA(G, [at(r + 0.1, h * 0.7, w), at(r + 0.3, h + 0.12, 0), at(r + 0.1, h * 0.7, -w), at(r + 0.12, h * 0.72, 0)], col, e * c * 0.7, 0.7 * e, e * n * 0.7); }
+      }
+    }, true);
+    shrub(x, z, 1.1, 0.4, { y: 0.36 }); if (i) drum((x + POTS[i - 1][0]) / 2, (z + POTS[i - 1][1]) / 2, Math.atan2(-f[2], f[3]));
   }
   // the clipped hedges between the fieldstones and the paving
   for (const h of [[-2717.6, -130.5, -2700.7, -119], [-2694.2, -114.7, -2681.6, -106]]) hedge(h, 1.5, 0.7);
-  const CLOTH = hb('#d8d2c2');
-  for (const [x, z] of [[-2632.8, -122.3], [-2634.5, -118.3], [-2636.4, -114.4]]) {
-    const f = [x, z, -0.8713, -0.4907];
-    on(f, P => {
-      lmBar(G, P(0, 0, 0), P(0, 0, 3.1), 0.08, STEEL); lmBoxL(G, f, -0.4, 0.4, -0.4, 0.4, 0, 0.12, GRANITE, false);
-      for (const [a, b] of [[[-1.95, -1.95], [1.95, -1.95]], [[1.95, -1.95], [1.95, 1.95]], [[1.95, 1.95], [-1.95, 1.95]], [[-1.95, 1.95], [-1.95, -1.95]]]) {
-        const nu = (a[0] + b[0]) / 3.9, nv = (a[1] + b[1]) / 3.9, w = (s, y) => [s * (nu * f[2] - nv * f[3]), y, s * (nu * f[3] + nv * f[2])], T = [P(a[0], a[1], 2.42), P(b[0], b[1], 2.42), P(0, 0, 3.12)], S = [P(a[0], a[1], 2.22), P(b[0], b[1], 2.22), P(b[0], b[1], 2.42), P(a[0], a[1], 2.42)];
-        polyA(G, T, CLOTH, ...w(0.34, 0.94)); polyA(G, T, sh(CLOTH, 0.8), ...w(-0.34, -0.94)); polyA(G, S, CLOTH, ...w(1, 0)); polyA(G, S, sh(CLOTH, 0.8), ...w(-1, 0));
-      }
-      for (const [u, v] of [[-1.1, 0], [1.1, 0]]) {
-        const [tx, tz] = lmW(f, u, v); lmLathe(G, tx, tz, 0, [[0.2, 0], [0.03, 0.04], [0.03, 0.7], [0.38, 0.71], [0.38, 0.74], [0, 0.74]], 12, TIMBER);
-        for (const s of [-1, 1]) { const c = v + s * 0.68; lmBoxL(G, f, u - 0.21, u + 0.21, c - 0.2, c + 0.2, 0.42, 0.46, TIMBER); lmBoxL(G, f, u - 0.21, u + 0.21, c + s * 0.18 - 0.02, c + s * 0.18 + 0.02, 0.46, 0.88, TIMBER); for (const [p, q] of [[-0.18, -0.17], [0.18, -0.17], [0.18, 0.17], [-0.18, 0.17]]) lmBar(G, P(u + p, c + q, 0), P(u + p, c + q, 0.42), 0.03, IRON); }
-      }
-    });
-  }
 }
 
 function fortFurnish(K) {

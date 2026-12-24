@@ -12,7 +12,7 @@ import { fortPhoto } from './textures.js';
    metre, z the colour under the render (uPatch), + 128 where bricks show there. The render is the colour of the house over
    the tone, the streaks and the patches of fort_plaster.webp (tools/gen-fort-textures.py), the brick and the stone are
    photographs. */
-const KIND = { render: 0, scored: 1, stone: 2, brick: 3, plain: 4, boards: 5, lined: 6, old: 7 };   // scored: a render cut into blocks, lined: into courses only; old: what is left of a render over brick (old-walls.js)
+const KIND = { render: 0, scored: 1, stone: 2, brick: 3, plain: 4, boards: 5, lined: 6, old: 7 };   // scored: a render cut into blocks, lined: into courses only; old: what is left of a render over brick (arsenal-walls.js)
 const PATCH = Array.from({ length: 48 }, () => new THREE.Vector3(0.36, 0.33, 0.28));   // linear; filled by town.js patchOf
 const VERT = s => { s.vertexShader = 'attribute vec2 aUv; attribute vec3 aInfo; attribute vec3 aTint;\nvarying vec2 vTu; varying vec4 vPane; varying vec3 vTi; varying vec3 vTc; varying vec3 vBrkP;\n' +
   s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvTu = aUv; vPane = vec4(aUv, abs(aUv)); vTi = aInfo; vTc = pow(aTint, vec3(2.2));').replace('#include <project_vertex>', '#include <project_vertex>' + BRK_VERT); };

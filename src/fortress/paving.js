@@ -7,7 +7,7 @@ import { scene } from '../render/renderer.js';
 import { GB } from '../core/geometry.js';
 import { due, pause } from '../core/pause.js';
 import { hb, pip } from '../core/util.js';
-import { YARD } from './yard-plan.mjs';
+import { FORECOURT, YARD } from './yard-plan.mjs';
 import { lmW } from '../landmarks/frame.mjs';
 import { streetTags } from '../world/street-tags.js';
 
@@ -109,6 +109,8 @@ function bayLines() {
     const c = (along ? 36 : 12) + 6 * k, P = t => along ? [t, c] : [c, t]; let from = null;
     for (let t = 0; t < 110; t += 0.25) { const ok = inside(...P(t)); if (ok && from === null) from = t; if (!ok && from !== null) { if (t - from > 1) quad(...lmW(YARD, ...P(from)), ...lmW(YARD, ...P(t - 0.25)), 0.16, GREY); from = null; } }
   }
+  // the court of the artillery arsenal: bands of dark setts one round the other before the steps to its doors [the far side, from, to, where the sides begin]
+  const C = (u, v) => lmW(FORECOURT.f, u, v), SETTS = hb('#4b4e53'); for (const [v, u0, u1, v0] of [[-31.1, 52.7, 65.5, -28.4], [-33.1, 50.6, 67.6, -27.5], [-35.1, 48.6, 69.6, -27.5], [-37.1, 46.6, 71.6, -27.5], [-41, 42.8, 75.8, -24.6]]) for (const [a, b, c, d] of [[u0, v0, u0, v], [u0, v, u1, v], [u1, v, u1, v0]]) quad(...C(a, b), ...C(c, d), 0.11, SETTS);
   const m = g.mesh(std({ vertexColors: true, roughness: 0.95, metalness: 0, depthWrite: false }, 'fort-bay')); if (m) { m.renderOrder = -34.3; m.frustumCulled = false; m.receiveShadow = true; scene.add(m); }
 }
 const picture = (file, tries = 3, wait = 2000) => new Promise(ok => new THREE.ImageLoader().load(file, ok, undefined, () => { if (tries > 0) setTimeout(() => picture(file, tries - 1, wait * 3).then(ok), wait); else { console.warn(`${file} did not load: the streets of the fortress stay as they are`); ok(null); } }));

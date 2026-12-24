@@ -30,7 +30,7 @@ import { FORT_CIRCLE } from '../fortress/fort-circle.mjs';
 import { SegGrid } from '../core/seg-grid.mjs';
 import { OC_RAIL, OC_RAIL_H, PARK_WALL, parkWallSkip, parkWalls } from './landmark-fences.mjs';
 import { fortYardWalls } from '../fortress/yard-plan.mjs';
-import { rampStrips } from '../fortress/ramps.mjs';
+import { padStrips, rampStrips } from '../fortress/ramps.mjs';
 
 /* What the infill of a kind does: stops, or is punched at a cost of the budget (m); opaque: it hides what is behind.
    mat: what a hit throws up on the page (impacts.js): concrete dust, brick dust, sparks, splinters. The kinds not
@@ -162,6 +162,7 @@ function fenceIndex(data, ground) {
   for (const [ax, az, bx, bz, h, half, kind, foot = 0] of fortYardWalls()) line(ax, az, bx, bz, INFILL[kind], foot, h, null, half, kind);
   // the steps and the terraces of its arsenals (src/fortress/ramps.mjs): they hold a grenade, a bullet meets their walls
   for (const [ax, az, bx, bz, h, half, foot, x, z] of rampStrips()) { const d = ground(x, z, 0) - ground((ax + bx) / 2, (az + bz) / 2, 0); line(ax, az, bx, bz, null, foot && foot + d, h + d, null, half, 'stone'); }
+  for (const [ax, az, bx, bz, y, half] of padStrips()) line(ax, az, bx, bz, null, 0, y - ground((ax + bx) / 2, (az + bz) / 2, 0), null, half, 'stone');
   // the grey walls of OSM: 2 m
   for (const pts of greyWalls(CL, Y, dec, PARKS)) for (let i = 0; i + 3 < pts.length; i += 2) line(pts[i], pts[i + 1], pts[i + 2], pts[i + 3], INFILL.stone, 0, 2, null, 0.2, 'stone');
   // the hedges (grenades only: a bullet and a look pass the leaves): the middle line, its half width, its height as

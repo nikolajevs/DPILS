@@ -39,7 +39,7 @@ for (const g of FS.gates) {
 // not fly for the server; no place for a bot. The gates of the museum's yard let one through, its tram holds none
 for (const r of RAMPS) {
   const over = (u, v, up, what, below = false) => { const [x, z] = lmW(r.f, u, v); assert.ok(!world.buildingAt(x, z) && world.walkable(x, z) === below, `${what} at ${x.toFixed(1)}, ${z.toFixed(1)}`); assert.ok(Math.abs(world.roofOver(x, z) - world.ground(x, z) - up) < 0.6, `${what}: ${world.roofOver(x, z)}`); };
-  over((r.foot + r.head) / 2, (r.v0 + r.v1) / 2, 2.8, 'the steps of a ramp'); for (const [a, b, c, d] of r.deck.slice(0, 1)) over((a + b) / 2, (c + d) / 2, 5.3, 'the terrace of a ramp', !!r.gallery);   // under the landing of the gallery one walks
+  over((r.foot + r.head) / 2 + 2, (r.v0 + r.v1) / 2, r.up / 2 + 0.3 - 2 / (r.foot - r.head) * r.up, 'the steps of a ramp'); for (const [a, b, c, d] of r.deck.slice(0, 1)) over((a + b) / 2, (c + d) / 2, r.up + 0.3, 'the terrace of a ramp', !!r.gallery);   // under the landing of the gallery one walks
 }
 // the gallery of the yard: a look passes its arches, not the piers between them
 for (const [u, free] of [...GALLERY.arches.map(A => [A[0], true]), [57, false], [62.1, false], [67, false], [72.2, false]]) assert.equal(look(eye(...lmW(GALLERY.f, u, -29)), eye(...lmW(GALLERY.f, u, -20))), free, `a look into the gallery at ${u}`);
@@ -48,6 +48,18 @@ const fly = (u, v, up, dv) => { const [x, z] = lmW(GALLERY.f, u, v), n = { p: [x
 for (const [u] of GALLERY.arches) { const [v, up] = fly(u, -27, 1.1, 9); assert.ok(v > GALLERY.front && up < 0.4, `a grenade at the arch ${u} ends at ${v.toFixed(1)}, ${up.toFixed(1)} m up`); }
 { const [v] = fly(57, -27, 1.1, 9); assert.ok(v < GALLERY.front, `a grenade flies through a pier to ${v.toFixed(1)}`); }
 for (const [u, h] of [[64.5, 5], [58, 4.5], [45, 1.5]]) { const [, up] = fly(u, -21.4, h + 1.5, 0); assert.ok(Math.abs(up - h) < 0.9, `a grenade dropped on the gallery at ${u} lies ${up.toFixed(2)} m over the yard`); }
+// the ramps of the artillery arsenal: one walks through the vault under the steps and sees through it, not beside it; a
+// grenade thrown into it lies in it, one dropped on the steps over it, on a parapet and on the terrace stays there
+for (const r of RAMPS.filter(r => r.vault)) {
+  const [m] = r.vault, mid = (r.out + r.inn) / 2, W = (u, v) => lmW(r.f, u, v), up = (u, v) => { const [x, z] = W(u, v), n = { p: [x, world.ground(x, z) + 7.4, z], v: [0, 0, 0] }; for (let t = 0; t < 5 && !n.rest; t += 1 / 60) world.stepNade(n, 1 / 60, 9.8, null); return n.p[1] - world.ground(n.p[0], n.p[2]); };
+  for (const v of [r.out - 2, r.out + 0.2, mid, r.inn - 0.2, r.inn + 2]) assert.ok(world.walkable(...W(m, v)), `the vault under the ramp at ${m} is shut at ${v}`);
+  for (const q of [-1.6, 1.6]) assert.ok(!world.walkable(...W(m + q, mid)), `the foot of the vault at ${m + q} holds a bot`);
+  for (const [q, free] of [[0, true], [-3.2, false], [3.2, false]]) assert.equal(look(eye(...W(m + q, r.out - 4)), eye(...W(m + q, r.inn + 4))), free, `a look under the ramp at ${m + q}`);
+  const n = { p: [...W(m, r.out - 2)], v: [-r.f[3] * 6, 0, r.f[2] * 6] }; n.p = [n.p[0], world.ground(...n.p) + 1.2, n.p[1]]; for (let t = 0; t < 5 && !n.rest; t += 1 / 60) world.stepNade(n, 1 / 60, 9.8, null);
+  const [u, v] = lmL(r.f, n.p[0], n.p[2]); assert.ok(Math.abs(u - m) < 1.5 && v > r.out && n.p[1] - world.ground(n.p[0], n.p[2]) < 0.4, `a grenade thrown into the vault at ${m} ends at ${u.toFixed(1)}, ${v.toFixed(1)}`);
+  for (const [a, b, h] of [[m, mid, 2.7], [r.head, r.v0, r.up + r.high], [(r.head + r.far) / 2, mid, r.up]]) { const y = up(a, b); assert.ok(Math.abs(y - h) < 0.6, `a grenade dropped at ${a}, ${b} lies ${y.toFixed(2)} m over the ground`); }
+}
+assert.ok(!world.walkable(...lmW(RAMPS[0].f, 59.5, -25)) && !world.walkable(...lmW(RAMPS[0].f, 26, -30)) && world.walkable(...lmW(RAMPS[0].f, 59.5, -33)), 'a bot on the platform before the doors of the art centre or on the terrace of its café');
 for (const w of yardWays()) for (const d of [-2, 0, 2]) assert.ok(world.walkable(w.x + w.nx * d, w.z + w.nz * d), `a gate of the museum's yard at ${w.x.toFixed(1)}, ${w.z.toFixed(1)} is shut`);
 for (const { f } of [TRAM, TRUCK, FIRE, GAZ, TOWER]) assert.ok(!world.walkable(f[0], f[1]), `a place for a bot inside an exhibit at ${f[0]}, ${f[1]}`);
 
