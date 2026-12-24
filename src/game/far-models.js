@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { ask } from '../core/helpers.js';
 import { rest } from '../core/pause.js';
 import { worldSpace } from '../render/world-space.js';
+import { metalSky } from '../render/metal.js';
 import { farWork } from './far-work.mjs';
 import { whenSeen } from './bones.js';
 import { read } from './join-parts.js';
@@ -81,7 +82,7 @@ async function farModels(root, height = 0) {
 
 /* ---------- their materials: what the pictures said, from the vertices ---------- */
 function farMaterial() {
-  const m = worldSpace(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+  const m = metalSky(worldSpace(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide })));
   m.onBeforeCompile = function (s, r) {
     THREE.Material.prototype.onBeforeCompile.call(this, s, r);   // the page's own patch (src/world/terrain.js)
     s.vertexShader = 'attribute vec4 aSurf; attribute vec3 aGlow; varying vec4 vSurf; varying vec3 vGlow;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurf = aSurf; vGlow = aGlow;');

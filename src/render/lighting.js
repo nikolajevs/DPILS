@@ -21,14 +21,16 @@ import { IGPU, MEM, TOUCH } from './device.js';
    haze = fog density per metre at ground level, lit = share of windows with the light on, lamps = strength of the
    street lamps (src/world/lamp-light.js; in the evening the sky is still light, so they add less), nt = the night of the
    lit windows, the landmarks and the water (U.night), probe = which city cubes the reflections take (0 day, 1 evening,
-   2 night; between — a mix of the two, src/render/cityprobe.js). The tools can also select a fixed time. */
+   2 night; between — a mix of the two, src/render/cityprobe.js). The film (src/render/film.js): con = its contrast, sat =
+   the saturation, shade and light = the tints of the dark and of the bright parts of the picture. The tools can also
+   select a fixed time. */
 const TIMES = [
-  { name: 'день', dir: [-0.55, 0.62, 0.56], top: '#1f5fbf', hor: '#b9d0e6', glow: [0.9, 0.78, 0.55], gnd: '#737868', sun: '#ffeacb', sunI: 2.75, disc: 60, hemi: 0.19, exp: 0.8,
-    lit: 0, cover: 0.42, cloudLit: [1.35, 1.3, 1.22], cloudDark: [0.36, 0.43, 0.56], stars: 0, haze: 1 / 9000, thresh: 2.6, bloom: 0.45, rays: 0.23, lamps: 0, nt: 0, probe: 0 },
-  { name: 'вечер', dir: [-0.9, 0.17, -0.4], top: '#2f5596', hor: '#e2b189', glow: [1.7, 0.72, 0.26], gnd: '#6a6052', sun: '#ffaf68', sunI: 2.5, disc: 50, hemi: 0.16, exp: 0.95,
-    lit: 0.3, cover: 0.5, cloudLit: [1.5, 0.9, 0.55], cloudDark: [0.3, 0.3, 0.42], stars: 0, haze: 1 / 5500, thresh: 2.0, bloom: 0.6, rays: 0.6, lamps: 0.55, nt: 0.8, probe: 1 },
-  { name: 'ночь', dir: [0.45, 0.7, -0.4], top: '#03060d', hor: '#111927', glow: [0.1, 0.12, 0.18], gnd: '#0b0f17', sun: '#8ea6f2', sunI: 0.34, disc: 3, hemi: 0.05, exp: 1.25,
-    lit: 0.5, cover: 0.38, cloudLit: [0.1, 0.115, 0.15], cloudDark: [0.02, 0.025, 0.035], stars: 1, haze: 1 / 5000, thresh: 1.1, bloom: 0.9, rays: 0.1, lamps: 1, nt: 1, probe: 2 }
+  { name: 'день', dir: [-0.55, 0.62, 0.56], top: '#1f5fbf', hor: '#b9d0e6', glow: [0.9, 0.78, 0.55], gnd: '#737868', sun: '#fff0da', sunI: 3.0, disc: 60, hemi: 0.24, exp: 1.0, con: 1.42, sat: 1.12, shade: [0.985, 1, 1.02], light: [1.02, 1, 0.965],
+    lit: 0, cover: 0.42, cloudLit: [1.35, 1.3, 1.22], cloudDark: [0.36, 0.43, 0.56], stars: 0, haze: 1 / 9000, thresh: 3.2, bloom: 0.5, rays: 0.23, lamps: 0, nt: 0, probe: 0 },
+  { name: 'вечер', dir: [-0.9, 0.17, -0.4], top: '#2f5596', hor: '#e2b189', glow: [1.7, 0.72, 0.26], gnd: '#6a6052', sun: '#ffaf68', sunI: 2.5, disc: 50, hemi: 0.18, exp: 1.12, con: 1.4, sat: 1.12, shade: [0.95, 0.985, 1.07], light: [1.035, 1, 0.94],
+    lit: 0.3, cover: 0.5, cloudLit: [1.5, 0.9, 0.55], cloudDark: [0.3, 0.3, 0.42], stars: 0, haze: 1 / 5500, thresh: 2.4, bloom: 0.62, rays: 0.6, lamps: 0.55, nt: 0.8, probe: 1 },
+  { name: 'ночь', dir: [0.45, 0.7, -0.4], top: '#03060d', hor: '#111927', glow: [0.1, 0.12, 0.18], gnd: '#0b0f17', sun: '#8ea6f2', sunI: 0.34, disc: 3, hemi: 0.05, exp: 1.4, con: 1.42, sat: 1.06, shade: [0.92, 1, 1.1], light: [1.035, 1, 0.94],
+    lit: 0.5, cover: 0.38, cloudLit: [0.1, 0.115, 0.15], cloudDark: [0.02, 0.025, 0.035], stars: 1, haze: 1 / 5000, thresh: 1.3, bloom: 0.9, rays: 0.1, lamps: 1, nt: 1, probe: 2 }
 ];
 
 /* ---------- the day of the game ----------
@@ -40,14 +42,14 @@ const TIMES = [
    and every parameter goes smoothly from one key to the next. The morning keys differ from the evening ones (a cooler,
    pinker dawn, the lamps going out). The direct light is the sun while it is up; below the horizon it fades out, and
    in the blue dusk, where it is nothing, the light passes to the moon. */
-const SET = { name: 'закат', top: '#243a70', hor: '#e8946a', glow: [2.2, 0.7, 0.22], gnd: '#544538', sun: '#ff7a38', sunI: 1.8, disc: 40, hemi: 0.09, exp: 1.05,
-  lit: 0.4, cover: 0.5, cloudLit: [1.6, 0.62, 0.35], cloudDark: [0.26, 0.2, 0.3], stars: 0, haze: 1 / 5000, thresh: 1.7, bloom: 0.7, rays: 0.75, lamps: 0.8, nt: 0.9, probe: 1.3 };
-const BLUE = { name: 'сумерки', top: '#0a1530', hor: '#2e3b58', glow: [0, 0, 0], gnd: '#171a22', sun: '#8ea6f2', sunI: 0, disc: 0, hemi: 0.065, exp: 1.2,
-  lit: 0.48, cover: 0.42, cloudLit: [0.14, 0.12, 0.16], cloudDark: [0.045, 0.05, 0.075], stars: 0.2, haze: 1 / 5000, thresh: 1.3, bloom: 0.85, rays: 0, lamps: 1, nt: 1, probe: 1.75 };
-const DAWN = { name: 'рассвет', top: '#2c4a86', hor: '#e6a296', glow: [1.8, 0.8, 0.5], gnd: '#4f4a48', sun: '#ff9a70', sunI: 1.8, disc: 40, hemi: 0.09, exp: 1.05,
-  lit: 0.3, cover: 0.45, cloudLit: [1.55, 0.85, 0.75], cloudDark: [0.27, 0.25, 0.36], stars: 0, haze: 1 / 4200, thresh: 1.8, bloom: 0.7, rays: 0.65, lamps: 0.8, nt: 0.85, probe: 1.3 };
-const MORN = { name: 'утро', top: '#2a59a8', hor: '#d6c4b4', glow: [1.3, 0.92, 0.6], gnd: '#6b695e', sun: '#ffcf9c', sunI: 2.5, disc: 55, hemi: 0.17, exp: 0.88,
-  lit: 0.05, cover: 0.42, cloudLit: [1.45, 1.15, 0.95], cloudDark: [0.33, 0.36, 0.48], stars: 0, haze: 1 / 6000, thresh: 2.3, bloom: 0.55, rays: 0.4, lamps: 0, nt: 0.25, probe: 0.5 };
+const SET = { name: 'закат', top: '#243a70', hor: '#e8946a', glow: [2.2, 0.7, 0.22], gnd: '#544538', sun: '#ff7a38', sunI: 1.8, disc: 40, hemi: 0.1, exp: 1.25, con: 1.4, sat: 1.12, shade: [0.95, 0.975, 1.08], light: [1.045, 1, 0.92],
+  lit: 0.4, cover: 0.5, cloudLit: [1.6, 0.62, 0.35], cloudDark: [0.26, 0.2, 0.3], stars: 0, haze: 1 / 5000, thresh: 2.1, bloom: 0.72, rays: 0.75, lamps: 0.8, nt: 0.9, probe: 1.3 };
+const BLUE = { name: 'сумерки', top: '#0a1530', hor: '#2e3b58', glow: [0, 0, 0], gnd: '#171a22', sun: '#8ea6f2', sunI: 0, disc: 0, hemi: 0.07, exp: 1.4, con: 1.4, sat: 1.1, shade: [0.93, 0.99, 1.1], light: [1.03, 1, 0.95],
+  lit: 0.48, cover: 0.42, cloudLit: [0.14, 0.12, 0.16], cloudDark: [0.045, 0.05, 0.075], stars: 0.2, haze: 1 / 5000, thresh: 1.6, bloom: 0.85, rays: 0, lamps: 1, nt: 1, probe: 1.75 };
+const DAWN = { name: 'рассвет', top: '#2c4a86', hor: '#e6a296', glow: [1.8, 0.8, 0.5], gnd: '#4f4a48', sun: '#ff9a70', sunI: 1.8, disc: 40, hemi: 0.1, exp: 1.25, con: 1.4, sat: 1.12, shade: [0.95, 0.98, 1.08], light: [1.035, 1, 0.945],
+  lit: 0.3, cover: 0.45, cloudLit: [1.55, 0.85, 0.75], cloudDark: [0.27, 0.25, 0.36], stars: 0, haze: 1 / 4200, thresh: 2.2, bloom: 0.72, rays: 0.65, lamps: 0.8, nt: 0.85, probe: 1.3 };
+const MORN = { name: 'утро', top: '#2a59a8', hor: '#d6c4b4', glow: [1.3, 0.92, 0.6], gnd: '#6b695e', sun: '#ffcf9c', sunI: 2.5, disc: 55, hemi: 0.2, exp: 1.08, con: 1.41, sat: 1.12, shade: [0.96, 0.99, 1.06], light: [1.025, 1, 0.955],
+  lit: 0.05, cover: 0.42, cloudLit: [1.45, 1.15, 0.95], cloudDark: [0.33, 0.36, 0.48], stars: 0, haze: 1 / 6000, thresh: 2.8, bloom: 0.55, rays: 0.4, lamps: 0, nt: 0.25, probe: 0.5 };
 const DEG = Math.PI / 180, LAT = 55.87 * DEG, DECL = 10 * DEG, MOON_DECL = 8 * DEG, BLUE_E = -7;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -68,8 +70,8 @@ const KEYS = [...TIMES, SET, BLUE, DAWN, MORN];
 }
 for (const K of KEYS) K.c = { top: lin(K.top), hor: lin(K.hor), gnd: lin(K.gnd), sun: lin(K.sun) };
 // the light of this moment: a key, or a mix of two (post.js takes the exposure, the bloom and the rays from it)
-const TOD = { c: { top: new THREE.Color(), hor: new THREE.Color(), gnd: new THREE.Color(), sun: new THREE.Color() }, glow: [0, 0, 0], cloudLit: [0, 0, 0], cloudDark: [0, 0, 0] };
-const SC = ['sunI', 'disc', 'hemi', 'exp', 'lit', 'cover', 'stars', 'thresh', 'bloom', 'rays', 'lamps', 'nt', 'probe'], SC3 = ['glow', 'cloudLit', 'cloudDark'];
+const TOD = { c: { top: new THREE.Color(), hor: new THREE.Color(), gnd: new THREE.Color(), sun: new THREE.Color() }, glow: [0, 0, 0], cloudLit: [0, 0, 0], cloudDark: [0, 0, 0], shade: [1, 1, 1], light: [1, 1, 1] };
+const SC = ['sunI', 'disc', 'hemi', 'exp', 'con', 'sat', 'lit', 'cover', 'stars', 'thresh', 'bloom', 'rays', 'lamps', 'nt', 'probe'], SC3 = ['glow', 'cloudLit', 'cloudDark', 'shade', 'light'];
 function mixKeys(A, B, t) {   // every frame of a running day: no allocations
   for (const k in TOD.c) TOD.c[k].copy(A.c[k]).lerp(B.c[k], t);
   for (const k of SC3) for (let j = 0; j < 3; j++) TOD[k][j] = A[k][j] + (B[k][j] - A[k][j]) * t;
@@ -82,7 +84,19 @@ function skyLook(s, T, env) {
   u.uSunDisc.value.copy(T.c.sun).multiplyScalar(env ? 0 : T.disc); u.uCloudLit.value.fromArray(T.cloudLit); u.uCloudDark.value.fromArray(T.cloudDark);
   u.uStars.value = env ? 0 : T.stars; u.uCover.value = T.cover; u.uSkyline.value = env ? 1 : 0;
 }
-const SKY_FILL = new THREE.Color(0.64, 0.82, 1), GROUND_FILL = new THREE.Color(0.40, 0.33, 0.27);
+/* The surroundings that light the shade (the environment of a key) are not the sky that is seen. Its lower half is the
+   ground of the city as the light falls on it: some 0.62 of it in the sun, the rest under the sky alone, the lamps at
+   night — the sunlit pavement throws a warm light up a wall in the shade, five times that of a grey "ground" colour, and
+   without it every such wall was a black cut-out. And its blue is a third paler: half of the light of a clear sky comes
+   to a wall by way of other walls and the haze. */
+const ALBEDO = [0.2, 0.185, 0.155], BOUNCE = 0.62, PALE = 0.33;
+function surroundings(s, K) {
+  const u = s.material.uniforms, y = Math.max(0, K.dir[1] / Math.hypot(...K.dir)), sunC = K.c.sun.toArray(), top = K.c.top.toArray(), hor = K.c.hor.toArray();
+  const g = ALBEDO.map((a, i) => a * (BOUNCE * K.sunI * y * sunC[i] + 0.55 * top[i] + 0.15 * hor[i] + 0.3 * (0.5 * K.cloudLit[i] + 0.5 * K.cloudDark[i])) + K.lamps * [0.016, 0.011, 0.006][i]);
+  u.uSkyGnd.value.fromArray(g);
+  for (const c of [u.uSkyTop.value, u.uSkyHor.value]) { const y0 = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b; c.r += (y0 - c.r) * PALE; c.g += (y0 - c.g) * PALE; c.b += (y0 - c.b) * PALE; }
+}
+const SKY_FILL = new THREE.Color(0.8, 0.9, 1), GROUND_FILL = new THREE.Color(0.46, 0.39, 0.32);
 // TOD onto the scene: the sky (the water takes the same uniforms), the haze, the sun or the moon, the windows, the lamps
 let shownN = -1, shownL = -1;
 function apply(force) {
@@ -111,7 +125,7 @@ const TMPV = new THREE.Vector3();
 function envOf(K) {
   if (K.env) return K.env;
   TMPV.copy(LIGHTDIR); LIGHTDIR.set(K.dir[0], K.dir[1], K.dir[2]).normalize();   // U.sunDir is LIGHTDIR: the glow of the key's sky
-  skyLook(envSky, K, true);
+  skyLook(envSky, K, true); surroundings(envSky, K);
   K.env = pmrem.fromScene(envScene, 0, 0.1, 100);
   LIGHTDIR.copy(TMPV);
   return K.env;
@@ -192,10 +206,10 @@ function dayInfo() {
 // mirror: the glass of the wall in view as a mirror, an index of MIRROR (src/render/mirror.js); probes: the city in the
 // reflections of the water and the glass (src/render/cityprobe.js)
 const QUALITY = [
-  { name: 'высокая', shadow: Math.min(4096, MAXTEX >> 1), pr: 2, tree: 300, grass: 34, det: 700, far: 4200, msaa: 4, ao: 1, bloom: 1, ssr: 1, lamps: 16, lampSh: 12, mirror: 2, probes: 1 },
-  { name: 'средняя', shadow: Math.min(2048, MAXTEX >> 1), pr: 1.25, tree: 170, grass: 26, det: 520, far: 3000, msaa: 4, ao: 1, bloom: 1, ssr: 1, lamps: 12, lampSh: 6, mirror: 1, probes: 1 },
-  { name: 'низкая', shadow: 0, pr: 1, tree: 100, grass: 15, det: 360, far: 2400, msaa: 0, ao: 0, bloom: 0, ssr: 0, lamps: 8, lampSh: 0, mirror: 0, probes: 0 },
-  { name: 'минимум', shadow: 0, pr: 0.7, tree: 50, grass: 0, det: 200, far: 1500, msaa: 0, ao: 0, bloom: 0, ssr: 0, lamps: 4, lampSh: 0, mirror: 0, probes: 0 }   // for weak machines: a smaller picture, near houses only
+  { name: 'высокая', shadow: Math.min(4096, MAXTEX >> 1), pr: 2, tree: 300, grass: 34, det: 700, far: 4200, msaa: 4, edge: 1, ao: 1, bloom: 1, ssr: 1, lamps: 16, lampSh: 12, mirror: 2, probes: 1 },
+  { name: 'средняя', shadow: Math.min(2048, MAXTEX >> 1), pr: 1.25, tree: 170, grass: 26, det: 520, far: 3000, msaa: 4, edge: 1, ao: 1, bloom: 1, ssr: 1, lamps: 12, lampSh: 6, mirror: 1, probes: 1 },
+  { name: 'низкая', shadow: 0, pr: 1, tree: 100, grass: 15, det: 360, far: 2400, msaa: 0, edge: 0, ao: 0, bloom: 0, ssr: 0, lamps: 8, lampSh: 0, mirror: 0, probes: 0 },
+  { name: 'минимум', shadow: 0, pr: 0.7, tree: 50, grass: 0, det: 200, far: 1500, msaa: 0, edge: 0, ao: 0, bloom: 0, ssr: 0, lamps: 4, lampSh: 0, mirror: 0, probes: 0 }   // for weak machines: a smaller picture, near houses only
 ];
 // the mirror of the glass: the scene drawn at this share of the screen's size, out to far metres; none on the low levels
 const MIRROR = [null, { scale: 0.4, far: 120 }, { scale: 0.5, far: 180 }];
@@ -229,9 +243,9 @@ const startLevel = () => (TOUCH ? (MEM > 0 && MEM <= 2 ? 3 : 2) : IGPU ? 2 : 0);
 const PREF_GFX = 'dpils.gfx';
 const KNOBS = {   // what a player may change and to what: [min, max] of a number, or the list of the values allowed
   shadow: [0, 1024, 2048, 4096].filter(v => v <= MAXTEX >> 1), pr: [0.5, 2], far: [1000, 5000], det: [150, 900], tree: [30, 400], grass: [0, 36],
-  msaa: [0, 2, 4], ao: [0, 1], bloom: [0, 1], ssr: [0, 1], lamps: [2, 16], lampSh: [0, 12], mirror: [0, 1, 2], probes: [0, 1]
+  msaa: [0, 2, 4], edge: [0, 1], ao: [0, 1], bloom: [0, 1], ssr: [0, 1], lamps: [2, 16], lampSh: [0, 12], mirror: [0, 1, 2], probes: [0, 1]
 };
-const LISTS = new Set(['shadow', 'msaa', 'ao', 'bloom', 'ssr', 'mirror', 'probes']);
+const LISTS = new Set(['shadow', 'msaa', 'edge', 'ao', 'bloom', 'ssr', 'mirror', 'probes']);
 const FPS = [0, 30, 60];   // the cap of the frame rate: none, 30, 60 a second
 /* The cap of the device till the player picks one: a phone or a tablet 60 a second. Their screens run at 90–120 Hz,
    and the city drawn at that rate only heats the phone and drains it (the mobile shooters hold 60 too); the frames
