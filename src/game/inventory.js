@@ -11,7 +11,7 @@ import { $ } from '../core/env.js';
 import { prop, onProps } from './props.js';
 import { gunModel } from './avatar.js';
 import { makePics, onPic, picUrl } from './inv-icons.js';
-import { AMMO_BOX, AMMO_NAME, AMMO_SHORT, WEAPONS as WSRV, ammoOf } from '../../server/combat.mjs';
+import { AMMO_BOX, AMMO_NAME, AMMO_SHORT, SIGHT_KEYS, WEAPONS as WSRV, ammoOf, isDot, isSightKey } from '../../server/combat.mjs';
 import { groundH } from '../fortress/ground-height.js';
 
 /* ---------- the inventory ----------
@@ -29,14 +29,15 @@ const KINDS = {
   smoke: { name: 'Дымовая граната', color: 0x9fb4c4, hint: 'дымовая завеса на 15 с · до 2 готовы, излишки — в рюкзак' },
   napalm: { name: 'Напалм', color: 0xff6a2a, hint: 'огонь на 8 с, 30 урона/с, липнет: горит ещё 2 с, тушат вода и дым · до 2 готовы, излишки — в рюкзак' },
   med: { name: 'Аптечка', color: 0xf2f2f2, hint: 'лечит 50 HP · до 3 готовы, излишки — в рюкзак' },
-  sight: { name: 'Коллиматор', color: 0xff5040, hint: 'быстрый прицел с красной точкой — хранится в рюкзаке, ставится на оружие' },
+  sight: { name: 'Коллиматор 510C', color: 0xff5040, hint: 'быстрый прицел с красной точкой, открытая рамка — хранится в рюкзаке, ставится на оружие' },
+  mro: { name: 'Коллиматор MRO', color: 0xff5040, hint: 'быстрый прицел с красной точкой, трубка — хранится в рюкзаке, ставится на оружие' },
   optic: { name: 'Оптика 8x', color: 0x7fb2ff, hint: 'дальний зум с сеткой — хранится в рюкзаке, ставится на оружие' },
 };
 // the name of a stash key ('g0'…'g8' the guns, 'a0'…'a8' their rounds, the kinds): the bag hints, the pickup lines and
 // the stash panel (stash.js)
 const itemName = k => (k[0] === 'g' && WSRV[+k.slice(1)] ? WSRV[+k.slice(1)].name : ammoOf(k) >= 0 ? AMMO_NAME[ammoOf(k)] : KINDS[k] ? KINDS[k].name : k);
 // { key: n } in words: the guns first, then the sights, then the kits and grenades, then the rounds — «SCAR-L, коллиматор, 2 × аптечка»
-const KEY_ORDER = ['g0', 'g1', 'g2', 'g3', 'g4', 'g5', 'g6', 'g7', 'g8', 'optic', 'sight', 'med', 'nade', 'smoke', 'napalm', ...WSRV.map((w, i) => 'a' + i)];
+const KEY_ORDER = ['g0', 'g1', 'g2', 'g3', 'g4', 'g5', 'g6', 'g7', 'g8', 'optic', 'sight', 'mro', 'med', 'nade', 'smoke', 'napalm', ...WSRV.map((w, i) => 'a' + i)];
 const lowName = n => (/^.[a-zа-яё]/.test(n) ? n[0].toLowerCase() + n.slice(1) : n);   // «Аптечка» → «аптечка», «M4A1» and «РГ-6» stay
 const itemsLine = (it, max = 6) => {
   const keys = KEY_ORDER.filter(k => it && it[k] > 0), out = keys.slice(0, max).map(k => (it[k] > 1 ? it[k] + ' × ' : '') + lowName(itemName(k)));
@@ -70,6 +71,7 @@ function fillBody(body, { kind, w }) {
     const box = new THREE.Box3().setFromObject(m), mid = box.getCenter(new THREE.Vector3());
     m.position.set(-mid.x, 0.12 - box.min.y, -mid.z);
   }
+  if (m && isDot(kind)) m.scale.setScalar(2);   // on the ground twice its true size, as the grenades: 7–8 cm would be lost on the pavement
   if (m) { body.add(m); return; }
   const box = (c, sx, sy, sz, x, y, z) => { const o = new THREE.Mesh(GEO.box, mat(c)); o.scale.set(sx, sy, sz); o.position.set(x, y, z); body.add(o); };
   if (kind === 'gun') {
@@ -79,10 +81,10 @@ function fillBody(body, { kind, w }) {
   else if (kind === 'nade') { const s = new THREE.Mesh(GEO.sph, mat(0x3d5a2a)); s.position.y = 0.16; body.add(s); box(0x777c80, 0.06, 0.08, 0.06, 0, 0.31, 0); }
   else if (kind === 'smoke' || kind === 'napalm') { const c = new THREE.Mesh(GEO.tube, mat(kind === 'napalm' ? 0x8a2a22 : 0x6a7a5a)); c.scale.set(1.6, 0.85, 1.6); c.position.y = 0.15; body.add(c); box(0x777c80, 0.07, 0.06, 0.07, 0, 0.32, 0); }
   else if (kind === 'med') { box(0xf2f2f2, 0.32, 0.2, 0.26, 0, 0.12, 0); box(0xd8392f, 0.2, 0.055, 0.02, 0, 0.14, 0.135); box(0xd8392f, 0.055, 0.16, 0.02, 0, 0.14, 0.135); }
-  else if (kind === 'sight') {   // an open red dot: the base, two cheeks and a hood over a tinted window
-    box(0x23262a, 0.09, 0.05, 0.12, 0, 0.03, 0); box(0x23262a, 0.02, 0.09, 0.1, -0.045, 0.1, 0); box(0x23262a, 0.02, 0.09, 0.1, 0.045, 0.1, 0); box(0x23262a, 0.11, 0.02, 0.1, 0, 0.15, 0);
+  else if (isDot(kind)) {   // an open red dot: the base, two cheeks and a hood over a tinted window
+    box(0x23262a, 0.045, 0.028, 0.08, 0, 0.014, 0); box(0x23262a, 0.006, 0.03, 0.035, -0.02, 0.042, 0.02); box(0x23262a, 0.006, 0.03, 0.035, 0.02, 0.042, 0.02); box(0x23262a, 0.045, 0.006, 0.035, 0, 0.058, 0.02);
     const lens = new THREE.Mesh(GEO.box, worldSpace(new THREE.MeshBasicMaterial({ color: 0x7fd4ff, transparent: true, opacity: 0.35 })));
-    lens.scale.set(0.08, 0.08, 0.005); lens.position.set(0, 0.1, 0.02); body.add(lens);
+    lens.scale.set(0.036, 0.028, 0.003); lens.position.set(0, 0.041, 0.03); body.add(lens);
   } else {   // the long scope: a tube on two rings
     const tube = new THREE.Mesh(GEO.tube, mat(0x1d2023)); tube.rotation.x = Math.PI / 2; tube.position.y = 0.09; body.add(tube);
     box(0x1d2023, 0.05, 0.06, 0.06, 0, 0.03, -0.07); box(0x1d2023, 0.05, 0.06, 0.06, 0, 0.03, 0.07);
@@ -203,6 +205,7 @@ const ITEM_SVG = {   // stroke icons of the items (the gun silhouettes are fille
   med: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="6" width="16" height="14" rx="2"/><path d="M12 10v6M9 13h6M9 6V4h6v2"/></svg>',
   ammo: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="9" width="18" height="10" rx="1"/><path d="M3 12h18M8 9V6h8v3"/></svg>',
   sight: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 18h14v2H5zM6 8h2v10H6zM16 8h2v10h-2zM6 6h12v2H6z"/><circle cx="12" cy="12" r="1.6"/></svg>',
+  mro: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="10" r="6.5"/><circle cx="12" cy="10" r="1.6"/><path d="M10 2h4v2h-4zM9 16h6l1.5 4h-9z"/></svg>',
   optic: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="9" width="18" height="5" rx="2.5"/><rect x="6" y="14" width="3" height="5"/><rect x="15" y="14" width="3" height="5"/><rect x="10" y="6" width="4" height="3"/></svg>',
   '-sight': '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5.5"/><path d="M12 3v5M12 16v5M3 12h5M16 12h5"/></svg>',   // the empty sight slot
 };
@@ -213,9 +216,11 @@ const ABOUT = {
   napalm: 'Зажигательная AN-M14: огонь радиусом 4 м на 8 с, 30 урона в секунду всем, кто стоит в огне.',
   med: 'Лечит 50 HP. Между двумя аптечками — 0,8 с.',
   sight: 'Красная точка: ПКМ поднимает ствол к прицелу, разброс втрое меньше; Shift в прицеле — короткий зум.',
+  mro: 'Красная точка в круглой трубке: ПКМ поднимает ствол к прицелу, разброс втрое меньше; Shift в прицеле — короткий зум. Бьёт так же, как 510C.',
   optic: 'Зум 8× с сеткой: ПКМ — прицел, колесо мыши меняет кратность 4–8×; точно только стоя на месте.',
 };
-const SHORT = { nade: 'Граната', smoke: 'Дым', napalm: 'Напалм', med: 'Аптечка', sight: 'Коллиматор', optic: 'Оптика 8×' };
+const SHORT = { nade: 'Граната', smoke: 'Дым', napalm: 'Напалм', med: 'Аптечка', sight: '510C', mro: 'MRO', optic: 'Оптика 8×' };
+const sightName = k => lowName(KINDS[k].name);   // «коллиматор MRO» inside a sentence
 // the boxes of rounds: what each holds, its short label
 WSRV.forEach((w, i) => {
   ABOUT['a' + i] = (w.launcher ? AMMO_BOX[i] + ' гранат к РГ-6' : AMMO_BOX[i] + (w.pellets > 1 ? ' патронов с дробью' : ' патронов') + ' — только к стволу «' + w.name + '»') + '. Лежит в рюкзаке и сама открывается при перезарядке, когда кончается запас ствола.';
@@ -228,7 +233,7 @@ const fmt1 = x => (Math.round(x * 10) / 10).toString().replace('.', ',');
 const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const isGun = it => !!it && typeof it.i === 'number';
 const lent = k => !!(data && data.issued && data.issued[k] > 0);   // a thing the fight lent (the free kit): never dropped, never banked
-const isSight = k => k === 'sight' || k === 'optic';
+const isSight = isSightKey;
 
 const box = $('mpInv'), body = $('mpInvBody'), meChip = $('mpInvMe');
 let open = false, wasLocked = false, escDown = false, data = null, refs = null, hov = null, drag = null, eatClick = false, cardSig = '';
@@ -377,7 +382,7 @@ function paint() {
     if (!reloading) r.rlF.style.width = '0';
     r.att.classList.toggle('filled', !!w.attach);
     setPic(r.attPic, w.attach || '-sight');
-    r.att.setAttribute('aria-label', w.attach ? SHORT[w.attach] + ' на оружии — снять в рюкзак' : 'Слот прицела — пуст');
+    r.att.setAttribute('aria-label', w.attach ? KINDS[w.attach].name + ' на оружии — снять в рюкзак' : 'Слот прицела — пуст');
   });
   for (const k of BELT) {
     const r = R.belt[k], n = beltN(k);
@@ -441,7 +446,7 @@ function showCard() {
     stat('темп', Math.round(60000 / w.gapMs) + '/мин', (60000 / w.gapMs) / maxRate);
     stat('дальность', w.range + ' м', w.range / maxRange);
     txt.append(stats);
-    p(gunTag(w) + (w.launcher ? ' · барабан ' : ' · магазин ') + w.magSize + ' · перезарядка ' + fmt1(w.reloadMs / 1000) + ' с · прицел: ' + (w.attach ? SHORT[w.attach].toLowerCase() : 'нет'));
+    p(gunTag(w) + (w.launcher ? ' · барабан ' : ' · магазин ') + w.magSize + ' · перезарядка ' + fmt1(w.reloadMs / 1000) + ' с · прицел: ' + (w.attach ? sightName(w.attach) : 'нет'));
     if (lent('g' + w.i)) p('Казённое: выдано на бой. После гибели не выпадает в рюкзак и на склад не уходит.').classList.add('inv-card-lent');
     hint.textContent = x.where === 'pack' ? 'Щелчок или ' + w.key + ' — поменять с оружием в руках · или перетащите на любой слот оружия'
       : w.on ? 'В руках · ' + data.reloadKey + ' — перезарядка · колесо мыши — второй ствол' : 'Щелчок или ' + w.key + ' — взять в руки';
@@ -453,8 +458,8 @@ function showCard() {
       hint.textContent = 'Щелчок — снять в рюкзак · перетащите на другое оружие';
     } else {
       setPic(pic, '-sight'); title.textContent = 'Слот прицела'; tag.textContent = w.name;
-      const loose = ['sight', 'optic'].filter(k => packN(k) > 0).map(k => SHORT[k].toLowerCase());
-      p(loose.length ? 'В рюкзаке: ' + loose.join(', ') + '.' : 'Прицелов нет. Коллиматор и оптика 8× лежат на карте — подберите, они лягут в рюкзак.');
+      const loose = SIGHT_KEYS.filter(k => packN(k) > 0).map(sightName);
+      p(loose.length ? 'В рюкзаке: ' + loose.join(', ') + '.' : 'Прицелов нет. Коллиматоры и оптика 8× лежат на карте — подберите, они лягут в рюкзак.');
       hint.textContent = loose.length ? 'Щелчок — поставить прицел из рюкзака · или перетащите его сюда' : 'Пусто';
     }
   } else if (x.t === 'belt') {
@@ -605,4 +610,4 @@ window.addEventListener('blur', () => { escDown = false; });
 $('mpInvClose').onclick = () => closeInv();
 box.addEventListener('click', e => { if (e.target === box) closeInv(); });
 
-export { KINDS, pickupName, SLOT_SVG, ITEM_SVG, ABOUT, SHORT, KEY_ORDER, gunTag, setPic, itemName, itemsLine, bindInv, setItems, itemBack, itemTook, clearItems, tickItems, renderInv, invTick, openInv, closeInv, toggleInv, invOpen, addBag, setBags, bagEnd, bagOf, clearBags };
+export { KINDS, pickupName, SLOT_SVG, ITEM_SVG, ABOUT, SHORT, KEY_ORDER, gunTag, setPic, itemName, sightName, itemsLine, bindInv, setItems, itemBack, itemTook, clearItems, tickItems, renderInv, invTick, openInv, closeInv, toggleInv, invOpen, addBag, setBags, bagEnd, bagOf, clearBags };
