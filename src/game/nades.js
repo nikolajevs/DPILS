@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { buildingAt, onRoad } from '../world/data.js';
 import { sky, terrainH, walkLift } from '../world/terrain.js';
+import { grassCut } from '../world/grass.js';
 import { archTraceGround } from '../world/rigas-arch-profile.mjs';
 import { STATE } from '../core/state.js';
 import { U, camera, scene } from '../render/renderer.js';
@@ -432,11 +433,13 @@ function boomNade(m) {
 }
 /* ---------- the scorch marks ---------- */
 const SCORCHES = markPool(SCORCH_TEX, 10, -4, { order: -0.6 }), SCORCH_LIFE = 45;   // under the bullet holes
+let burnt = 0;
 // s: its width; fade: the seconds it takes to come up (the napalm's ground blackens under the fire, not at once)
 function scorch(x, y, z, roof, s = rnd(3.2, 4.2), fade = 0) {
   let nx = 0, ny = 1, nz = 0;
   if (!roof) { const e = 0.8, hx = (gnd(x + e, z) - gnd(x - e, z)) / (2 * e), hz = (gnd(x, z + e) - gnd(x, z - e)) / (2 * e), L = Math.hypot(hx, 1, hz); nx = -hx / L; ny = 1 / L; nz = -hz / L; }   // lies along the slope
   SCORCHES.put(x + nx * 0.04, y + ny * 0.04, z + nz * 0.04, [nx, ny, nz], s, 0x1c1915, fade ? 0 : 0.9).fade = fade;
+  if (!roof) grassCut('scorch' + (burnt = (burnt + 1) % 32), x, z, s * 0.36, SCORCH_LIFE * 1000);   // the grass is burnt away
 }
 /* ---------- the zones: the smoke screen and the burning patch ----------
    The server lays them where the special grenade went off ('zone', server/game.mjs) and says when they are out

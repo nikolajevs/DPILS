@@ -5,6 +5,7 @@ import { GFX, MIRROR, TOD, timeI } from './lighting.js';
 import { P } from '../game/player.js';
 import { ITILE, impTiles, treesNear } from '../world/trees.js';
 import { lampsNear } from '../world/lamps.js';
+import { wiresNear } from '../world/wires.js';
 import { nearLod } from './near.js';
 import { interiorLod } from '../buildings/house-draw.js';
 import { floraLod } from '../landmarks/flora.js';
@@ -22,6 +23,7 @@ import { OCC, occFrame } from './occlusion.js';
 import { sunReach, updateMaps } from './sun-cascades.js';
 import { askEarly, combos, compileShadows, compileSome, endEarly, whenReady } from './programs.js';
 import { WATER_SKY, waterSkyU, waterSsr } from '../world/water.js';
+import { GRASS, grassFrame } from '../world/grass.js';
 import { TILE, reduceMotion } from '../core/env.js';
 
 /* ---------- HDR post-processing: ambient occlusion from depth, bloom, tone mapping ---------- */
@@ -48,10 +50,12 @@ const NOZ = '6e4';
    centre of the texel it actually reads (posT). */
 const AO_FRAG = `${DEPTH_GLSL}
 uniform vec2 uPx; uniform float uAoRes; varying vec2 vUv;
-uniform vec3 uLightView; uniform float uSunContact;
+uniform vec3 uLightView; uniform float uSunContact; uniform sampler2D tScene; uniform float uGrass;
 #define NS 12
 float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
 vec3 posT(vec2 uv) { return posAt((floor(uv / uPx) + 0.5) * uPx); }
+// a blade of grass (alpha under 0: src/world/grass.js): too thin and too many to shade what is beside them tap by tap
+bool blade(vec2 uv) { return uGrass > 0.5 && textureLod(tScene, uv, 0.0).a < 0.0; }
 // Trace the last half metre to the sun where back-face shadow maps miss the foot of a prop.
 // In this pass +Z points into the scene. Require a blocker above the receiver plane and close
 // to the ray, so a sloping pavement or a foreground silhouette cannot shadow a distant wall.
@@ -67,7 +71,7 @@ float sunContact(vec3 p, vec3 n) {
     vec2 uv = q.xy / (q.z * uProj.zw) * 0.5 + 0.5;
     if (any(greaterThan(abs(uv - 0.5), vec2(0.5)))) break;
     vec3 delta = posT(uv) - q;
-    if (delta.z < -0.005 && dot(n, delta) > 0.004) {
+    if (delta.z < -0.005 && dot(n, delta) > 0.004 && !blade(uv)) {
       // The visible face of a planter can be its whole width in front of the point touched by the ray.
       hit = max(hit, (1.0 - t * t * t) * (1.0 - smoothstep(0.46, 1.15, -delta.z)));
     }
@@ -76,7 +80,7 @@ float sunContact(vec3 p, vec3 n) {
 }
 void main() {
   vec2 uv0 = (floor(vUv / uPx - 0.5 + 1e-3) + 0.5) * uPx;
-  if (textureLod(tDepth, uv0, 0.0).x >= 0.999999) { gl_FragColor = vec4(1.0, ${NOZ}, 1.0, 1.0); return; }
+  if (textureLod(tDepth, uv0, 0.0).x >= 0.999999) { gl_FragColor = vec4(1.0, ${NOZ}, 1.0, 0.0); return; }
   vec3 P = posAt(uv0);
   vec3 l = posAt(uv0 - vec2(uPx.x, 0.0)), r = posAt(uv0 + vec2(uPx.x, 0.0)), dn = posAt(uv0 - vec2(0.0, uPx.y)), up = posAt(uv0 + vec2(0.0, uPx.y));
   vec3 dx = abs(l.z - P.z) < abs(r.z - P.z) ? P - l : r - P, dy = abs(dn.z - P.z) < abs(up.z - P.z) ? P - dn : up - P;
@@ -117,13 +121,14 @@ void main() {
   ao *= 0.25 + 0.75 * aoM;
   // contact shadows: a second, tight spiral (35 cm) that darkens the seams where geometry meets — wall bases, curbs,
   // props on the ground. The cascaded sun map cannot resolve such small occluders, so this carries the contact detail.
-  float contact = 1.0, Rc = 0.35;
+  float contact = 1.0, Rc = 0.35, grass = 0.0;   // grass: the share of the blades round here, the final pass lets both shades go by it
   float rPixC = min(Rc / (P.z * uProj.w) * 0.5 * uAoRes, 0.1 * uAoRes);
   if (rPixC > 0.75) {
     float phiC = ign(gl_FragCoord.xy + 17.0) * 6.2831853, sumC = 0.0;
     for (int i = 0; i < 8; i++) {
       float a = (float(i) + 0.5) / 8.0, ang = float(i) * 2.3999632 + phiC;
-      vec3 v = posT(uv0 + vec2(cos(ang), sin(ang)) * (sqrt(a) * rPixC) * uPx * 2.0) - P;
+      vec2 uv = uv0 + vec2(cos(ang), sin(ang)) * (sqrt(a) * rPixC) * uPx * 2.0; if (blade(uv)) { grass += 0.3; continue; }
+      vec3 v = posT(uv) - P;
       float vv = dot(v, v), f = max(Rc * Rc - vv, 0.0);
       sumC += f * f * f * max((dot(v, n) - 0.002 * P.z - 0.006) / (vv + 0.005), 0.0);
     }
@@ -131,7 +136,7 @@ void main() {
     if (badF(contact) || !(contact >= 0.0)) contact = 1.0;
   }
   contact *= 1.0 - 0.88 * sunContact(P, n);
-  gl_FragColor = vec4(ao, P.z, contact, 1.0);
+  gl_FragColor = vec4(ao, P.z, contact, blade(uv0) ? 1.0 : min(grass, 1.0));
 }`;
 /* The AO is noisy by design: a dozen taps a pixel, their spiral turned anew from pixel to pixel. The 3×3 of the final
    pass hid it on open ground, but where a wall meets the pavement every column caught the crease differently and the
@@ -146,17 +151,17 @@ void main() {
   if (!(c.g < ${NOZ})) { gl_FragColor = c; return; }   // the sky (NOZ)
   float q0 = 1.0 / c.g, ql = 1.0 / textureLod(tSrc, vUv - uDir, 0.0).g, qr = 1.0 / textureLod(tSrc, vUv + uDir, 0.0).g;
   float sq = abs(qr - q0) < abs(q0 - ql) ? qr - q0 : q0 - ql, tol = 0.015 * c.g + 0.03;
-  float a = c.r, w = 1.0, k5 = c.b, w5 = 1.0;
+  float a = c.r, w = 1.0, k5 = c.b, w5 = 1.0, g = c.a;
   for (int i = -4; i <= 4; i++) {
     if (i == 0) continue;
     float fi = float(i);
     vec4 t = textureLod(tSrc, vUv + uDir * fi, 0.0);
     float qe = q0 + sq * fi;
     float k = qe > 0.0 && t.g < ${NOZ} ? exp(-fi * fi / 8.0) * max(0.0, 1.0 - abs(t.g - 1.0 / qe) / tol) : 0.0;
-    a += t.r * k; w += k;
+    a += t.r * k; g += t.a * k; w += k;
     if (abs(i) <= 2) { k5 += t.b * k; w5 += k; }
   }
-  gl_FragColor = vec4(a / w, c.g, k5 / w5, 1.0);
+  gl_FragColor = vec4(a / w, c.g, k5 / w5, g / w);
 }`;
 /* Screen-space reflections for the water. No extra geometry pass: the mask is rebuilt from the depth buffer alone —
    a flat normal near the terrain where the shore field says water stands. The ripples are the very normal map of the
@@ -351,17 +356,18 @@ void main() {
   }
   vec3 col = sceneCol * uExposure;
   if (uAo > 0.0 && textureLod(tDepth, vUv, 0.0).x < 0.999999) {
-    float z = zAt(vUv), a = 0.0, c = 0.0, w = 0.0;
+    float z = zAt(vUv), a = 0.0, c = 0.0, g = 0.0, w = 0.0;
     for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
-      vec3 s = textureLod(tAO, vUv + vec2(float(i), float(j)) * uAoPx, 0.0).rgb;
-      float k = max(0.0, 1.0 - abs(s.g - z) / (0.08 * z + 0.05)) + 1e-3; a += s.r * k; c += s.b * k; w += k;
+      vec4 s = textureLod(tAO, vUv + vec2(float(i), float(j)) * uAoPx, 0.0);
+      float k = max(0.0, 1.0 - abs(s.g - z) / (0.08 * z + 0.05)) + 1e-3; a += s.r * k; c += s.b * k; g += s.a * k; w += k;
     }
-    a /= w; c /= w; if (badF(a)) a = 1.0; if (badF(c)) c = 1.0;
+    a /= w; c /= w; g = max(g / w, clamp(-sceneSample.a, 0.0, 1.0)); if (badF(a)) a = 1.0; if (badF(c)) c = 1.0;
     a = mix(a, 1.0, clamp(dot(col, vec3(0.2126, 0.7152, 0.0722)) * 0.4, 0.0, 0.65));   // sunlit surfaces keep most of their brightness
+    a = mix(a, 1.0, 0.85 * g); c = mix(c, 1.0, g);   // in the grass: its blades are dark at the root themselves, and these passes make of them blots
     col *= mix(1.0, a, uAo * (1.0 - smoothstep(1500.0, 3000.0, z)));
     // Opaque rooms put their contact strength in the HDR target's spare alpha channel (interiorMaterial).
     // Keep the full outdoor response on everything else, including the street seen through a window.
-    col *= mix(1.0, c, uContact * sceneSample.a * (1.0 - smoothstep(40.0, 140.0, z)));
+    col *= mix(1.0, c, uContact * abs(sceneSample.a) * (1.0 - smoothstep(40.0, 140.0, z)));
   }
   if (uSsr > 0.0 && textureLod(tDepth, vUv, 0.0).x < 0.999999) {   // the mirror, upsampled by depth like the AO
     float z = zAt(vUv); vec3 s = vec3(0.0); float w = 0.0;
@@ -402,7 +408,7 @@ const PP = { rt: null, ao: null, ao2: null, ssr: null, bl: [], w: 0, h: 0, msaa:
 let matAO, matAoBlur, matSSR, matBright, matDown, matRays, matFinal;
 if (POST) {
   const t = () => ({ value: null }), v2 = () => ({ value: new THREE.Vector2() });
-  matAO = fsMat(AO_FRAG, { tDepth: t(), uProj: { value: PROJ }, uPx: v2(), uAoRes: { value: 1 }, uLightView: { value: LIGHT_VIEW }, uSunContact: { value: 0 } });
+  matAO = fsMat(AO_FRAG, { tDepth: t(), uProj: { value: PROJ }, uPx: v2(), uAoRes: { value: 1 }, uLightView: { value: LIGHT_VIEW }, uSunContact: { value: 0 }, tScene: t(), uGrass: { value: 0 } });
   matAoBlur = fsMat(AO_BLUR_FRAG, { tSrc: t(), uDir: v2() });
   matSSR = fsMat(SSR_FRAG, Object.assign({ tDepth: t(), tScene: t(), uProj: { value: PROJ }, uPx: v2(), uSsrPx: v2(), uShore: t(), uShoreA: { value: new THREE.Vector4() }, uNormal: t(), uTime: U.time, uView: { value: camera.matrixWorldInverse }, uCamPos: { value: new THREE.Vector3() } }, PU, waterSkyU()));
   matBright = fsMat(BRIGHT_FRAG, { tSrc: t(), uPx: v2(), uThresh: { value: 2 }, uExposure: { value: 1 } });
@@ -451,11 +457,13 @@ function renderFrame() {
   const q = GFX, T = TOD;   // the light of this moment: a fixed time or the running day (lighting.js)
   renderer.getDrawingBufferSize(PXV); ppTargets(PXV.x, PXV.y, q.msaa);
   mirrorPass(MIRROR[q.mirror], PP.w, PP.h, (STATE.started || STATE.warmView) && !SOFT, terrainH);   // the glass of the wall in view: its mirror, drawn before the scene that samples it (src/render/mirror.js)
+  grassFrame(q.grass);
   renderer.setRenderTarget(PP.rt); renderCity();
   const th = Math.tan(camera.fov * Math.PI / 360); PROJ.set(camera.near, camera.far, th * camera.aspect, th);
   LIGHT_VIEW.copy(LIGHTDIR).transformDirection(camera.matrixWorldInverse);
   if (q.ao) {
     const u = matAO.uniforms; u.tDepth.value = PP.rt.depthTexture; u.uPx.value.set(1 / PP.w, 1 / PP.h); u.uAoRes.value = PP.ao.height;
+    u.tScene.value = PP.rt.texture; u.uGrass.value = GRASS.tiles ? 1 : 0;
     u.uSunContact.value = q.shadow ? THREE.MathUtils.smoothstep(sun.intensity / Math.PI, 0.35, 1.5) : 0;
     fsPass(matAO, PP.ao);
     const b = matAoBlur.uniforms;   // the noise of the spiral turns blurred away: across, then down, back into PP.ao
@@ -556,6 +564,7 @@ function updateLod() {
   interiorLod(x, z, y);   // the insides of the homes, near only (src/buildings/house-draw.js)
   nearLod(x, z, y, q.det);   // LITE: the markings and the lamp posts only near (src/render/near.js)
   lampsNear(x, z, y);   // the full models of the lamps round the eye (src/world/lamps.js)
+  wiresNear(x, z, y);   // the wires of the side streets round it (src/world/wires.js)
   // Far-tree impostors fade into the haze and their tiles stop drawing past impFar: at eye level a few hundred tile
   // draws of sub-pixel trees in fog were a large share of the frame (worst on Firefox, slow per draw). The radius
   // grows with height so a flight still sees the forest out to where the haze closes; the shader fades over the last

@@ -18,6 +18,7 @@ import { nearLod, nearParts } from './near-parts.js';
 import { balconyWall } from './balconies.js';
 import { houseChimneys, houseStacks, insetChimneys } from './chimneys.js';
 import { cornerBoards, garageFront, shedFront } from './gates.js';
+import { gutters } from './gutters.js';
 import { darbaOf } from './darba-houses.mjs';
 import { frontOf, frontsDone } from './fronts.js';
 import { addMirrorWall } from '../render/mirror.js';
@@ -297,11 +298,12 @@ function building(id, late = null) {
     }
     else if (hall) drawHall(hall, G, T.d, gb, h, BLD[bid], hallFa);   // its inside: src/buildings/warehouse-draw.js (its gates' shutters among the details of the tile, as before)
     // roofs
-    let yS = h;   // the height of the eaves
+    let yS = h, eaveRing = null;   // the height of the eaves and the edge of the roof there
     if (roof === 'gable' || roof === 'hip') {
       const ov = row === 5 || row === 7 ? 0.45 : 0.3, A = o.a + ov, Bq = o.b + ov, yE = h - ov * tanp, yR = h + o.b * tanp, rr = roof === 'hip' ? Math.max(0, A - Bq) : 0;
       yS = yE; walk = roof === 'gable' ? { k: 1, o, tp: tanp, y: yR, e: yE, wt: h } : { k: 2, o, tp: tanp, y: yR, e: yE, rr, es: (yR - yE) / Math.max(0.5, A - rr), wt: h };
       const P = (su, sv, y, a, b2) => [o.cx + o.ux * su * a - o.uz * sv * b2, y, o.cz + o.uz * su * a + o.ux * sv * b2];
+      eaveRing = [[-1, -1], [1, -1], [1, 1], [-1, 1]].flatMap(([su, sv]) => { const p = P(su, sv, 0, A, Bq); return [p[0], p[2]]; });
       const capC = sh(roofTint, mat === 3 ? 0.8 : mat === 2 ? 0.93 : 0.86), fasC = sh(roofTint, 0.74);   // the ridge cap and the boards
       if (roof === 'gable') {
         for (const sv of [-1, 1]) roofFace(G.roof, [P(-1, sv, yE, A, Bq), P(1, sv, yE, A, Bq), P(1, 0, yR, A, 0), P(-1, 0, yR, A, 0)], o.ux, o.uz, roofTint, mat, seed);
@@ -325,7 +327,7 @@ function building(id, late = null) {
       for (let k = 0; k < 5 && d > 0.7; k++) { const q = offsetRing(outer, -d); if (insetOk(outer, q)) { inner = q; break; } d *= 0.6; }
       if (inner) {
         const tp = useLid && lid.top > h + 0.3 ? Math.max(0.1, Math.min(1.6, (lid.top - h) / d)) : tanp;   // its top at the measured one
-        const eave = offsetRing(outer, ov), yE = h - ov * tp, yT = h + d * tp, n = outer.length >> 1; yS = yE;
+        const eave = eaveRing = offsetRing(outer, ov), yE = h - ov * tp, yT = h + d * tp, n = outer.length >> 1; yS = yE;
         for (let i = 0; i < n; i++) { const j = (i + 1) % n, e = edgeN(outer, i); if (e[2] < 0.05) continue; roofFace(G.roof, [[eave[2 * i], yE, eave[2 * i + 1]], [eave[2 * j], yE, eave[2 * j + 1]], [inner[2 * j], yT, inner[2 * j + 1]], [inner[2 * i], yT, inner[2 * i + 1]]], -e[1], e[0], roofTint, mat, seed); }
         flatRoof(G.roof, [inner], yT, roofTint, mat, seed); walk = { k: 3, tp, e: h, y: yT, wt: h };
         band(G.plain, outer, eave, yE, sh(tint, 0.55), true); vband(D.plain, eave, yE - 0.16, yE, sh(roofTint, 0.74));   // the soffit, the fascia
@@ -343,11 +345,16 @@ function building(id, late = null) {
       walk = { k: 0, y: h + (parapet ? 0.05 : 0), wt: h + (parapet ? 0.6 : 0) };
     }
     // the cornice of a historic façade: under the eaves of a pitched roof, which reach a little beyond it, or the edge of a flat one
-    if ((row === 0 || row === 1 || worship) && !small && h > 3) {
-      const cc = row === 1 ? sh(tint, 0.85) : sh(tint, 1.04), q = offsetRing(outer, roof === 'flat' ? 0.3 : 0.22), yC = Math.min(h - 0.45, yS - 0.26);
+    const cornice = (row === 0 || row === 1 || worship) && !small && h > 3, yC = Math.min(h - 0.45, yS - 0.26);
+    if (cornice) {
+      const cc = row === 1 ? sh(tint, 0.85) : sh(tint, 1.04), q = offsetRing(outer, roof === 'flat' ? 0.3 : 0.22);
       vband(G.plain, q, yC, yS, cc); band(G.plain, outer, q, yC, sh(cc, 0.7), true); band(G.plain, outer, q, yS, cc, false);
     }
     if (arow === 8 && !hall) { near = true; cornerBoards(N, outer, tint, yb, h); }
+    if (roof !== 'flat' && !small && !mh && !worship && h > 2) {   // gutters.js
+      near = true; if (!late) BLD[bid].eave = gb + yS;   // where the wires of the street come in (src/world/wires.js)
+      if (late) gutters(N, { id, outer, eave: eaveRing, only: roof === 'gable' ? (nx, nz) => Math.abs(nz * o.ux - nx * o.uz) > 0.7 : null, y: yS - 0.03, yn: cornice ? yC - 0.05 : yS, old: row === 5, foot: (x, z) => gb - terrainH(x, z) });
+    }
     if (near && !late) nearParts(bb, N => drawLate(lr, SINKS, NOPEN, N));
     if (worship && o && !late) church(G.plain, STATE.goldGB, style, o, h, o.b * tanp, tint, name);
     // the roof for the walk (src/buildings/roofs.js): not a church's, nor over a passage

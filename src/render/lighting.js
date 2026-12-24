@@ -192,10 +192,10 @@ function dayInfo() {
 // mirror: the glass of the wall in view as a mirror, an index of MIRROR (src/render/mirror.js); probes: the city in the
 // reflections of the water and the glass (src/render/cityprobe.js)
 const QUALITY = [
-  { name: 'высокая', shadow: Math.min(4096, MAXTEX >> 1), pr: 2, tree: 300, det: 700, far: 4200, msaa: 4, ao: 1, bloom: 1, ssr: 1, lamps: 16, lampSh: 12, mirror: 2, probes: 1 },
-  { name: 'средняя', shadow: Math.min(2048, MAXTEX >> 1), pr: 1.25, tree: 170, det: 520, far: 3000, msaa: 4, ao: 1, bloom: 1, ssr: 1, lamps: 12, lampSh: 6, mirror: 1, probes: 1 },
-  { name: 'низкая', shadow: 0, pr: 1, tree: 100, det: 360, far: 2400, msaa: 0, ao: 0, bloom: 0, ssr: 0, lamps: 8, lampSh: 0, mirror: 0, probes: 0 },
-  { name: 'минимум', shadow: 0, pr: 0.7, tree: 50, det: 200, far: 1500, msaa: 0, ao: 0, bloom: 0, ssr: 0, lamps: 4, lampSh: 0, mirror: 0, probes: 0 }   // for weak machines: a smaller picture, near houses only
+  { name: 'высокая', shadow: Math.min(4096, MAXTEX >> 1), pr: 2, tree: 300, grass: 34, det: 700, far: 4200, msaa: 4, ao: 1, bloom: 1, ssr: 1, lamps: 16, lampSh: 12, mirror: 2, probes: 1 },
+  { name: 'средняя', shadow: Math.min(2048, MAXTEX >> 1), pr: 1.25, tree: 170, grass: 26, det: 520, far: 3000, msaa: 4, ao: 1, bloom: 1, ssr: 1, lamps: 12, lampSh: 6, mirror: 1, probes: 1 },
+  { name: 'низкая', shadow: 0, pr: 1, tree: 100, grass: 15, det: 360, far: 2400, msaa: 0, ao: 0, bloom: 0, ssr: 0, lamps: 8, lampSh: 0, mirror: 0, probes: 0 },
+  { name: 'минимум', shadow: 0, pr: 0.7, tree: 50, grass: 0, det: 200, far: 1500, msaa: 0, ao: 0, bloom: 0, ssr: 0, lamps: 4, lampSh: 0, mirror: 0, probes: 0 }   // for weak machines: a smaller picture, near houses only
 ];
 // the mirror of the glass: the scene drawn at this share of the screen's size, out to far metres; none on the low levels
 const MIRROR = [null, { scale: 0.4, far: 120 }, { scale: 0.5, far: 180 }];
@@ -228,7 +228,7 @@ const MIRROR = [null, { scale: 0.4, far: 120 }, { scale: 0.5, far: 180 }];
 const startLevel = () => (TOUCH ? (MEM > 0 && MEM <= 2 ? 3 : 2) : IGPU ? 2 : 0);   // the kind of the device: src/render/device.js
 const PREF_GFX = 'dpils.gfx';
 const KNOBS = {   // what a player may change and to what: [min, max] of a number, or the list of the values allowed
-  shadow: [0, 1024, 2048, 4096].filter(v => v <= MAXTEX >> 1), pr: [0.5, 2], far: [1000, 5000], det: [150, 900], tree: [30, 400],
+  shadow: [0, 1024, 2048, 4096].filter(v => v <= MAXTEX >> 1), pr: [0.5, 2], far: [1000, 5000], det: [150, 900], tree: [30, 400], grass: [0, 36],
   msaa: [0, 2, 4], ao: [0, 1], bloom: [0, 1], ssr: [0, 1], lamps: [2, 16], lampSh: [0, 12], mirror: [0, 1, 2], probes: [0, 1]
 };
 const LISTS = new Set(['shadow', 'msaa', 'ao', 'bloom', 'ssr', 'mirror', 'probes']);

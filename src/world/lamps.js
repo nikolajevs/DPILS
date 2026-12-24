@@ -15,6 +15,7 @@ import { LITE } from '../render/device.js';
 import { nearOnly } from '../render/near.js';
 import { lampFar, lampNear } from './lamp-models.js';
 import { lampDepth, lampMaterial } from './lamp-material.js';
+import { wireMoved, wirePost } from './wires.js';
 
 /* ---------- street lamps ----------
    The 9 400 lamps of the city, of two kinds as in the street photographs (src/world/lamp-models.js): steel with a flat LED
@@ -119,7 +120,7 @@ async function buildLamps() {
       M.compose(bp.set(x - cx, by, z - cz), q, S1); lamps.setMatrixAt(k, M); own[k] = kind[i]; put3(i, x, z, lamps, k, kind[i]);
       const hx = x + Math.cos(-a) * 1.37, hz = z + Math.sin(-a) * 1.37;
       const j = addLight(hx, by + 7.84, hz, 0, -a, 7.84 + walkH(x, z));   // the light under the glass, its arm towards the road
-      grow(x, z, cx, cz, by);
+      grow(x, z, cx, cz, by); if (kind[i] >= 1) wirePost(i, x, z, a, by + terrainH(x, z));   // the concrete posts carry the wires
       const id = addPole(x, z, 0.15, lampFall(lamps, k, x - cx, by, z - cz, a, () => j, () => haloOf[i], i));
       if (by > 0) wallBottomSet(id, terrainH(x, z) + by);
     });
@@ -158,7 +159,7 @@ function lampFall(lamps, k, x, by, z, a, light, halo, id) {
     const t = Math.min(1, th / 1.2), yaw = a + d * t * t * (3 - 2 * t);
     qf.setFromAxisAngle(ax.set(fz, 0, -fx).normalize(), th); qy.setFromAxisAngle(up, yaw); q.multiplyQuaternions(qf, qy);
     M.compose(p.set(x + fx * s, by + 0.11 * Math.sin(th), z + fz * s), q, S); lamps.setMatrixAt(k, M);
-    lamps.instanceMatrix.addUpdateRange(k * 16, 16); lamps.instanceMatrix.needsUpdate = true; nearMoved(id);
+    lamps.instanceMatrix.addUpdateRange(k * 16, 16); lamps.instanceMatrix.needsUpdate = true; nearMoved(id); wireMoved(id, th, fx, fz, s);
     if (!grown && th > 0) { grown = true; const bs = lamps.boundingSphere, r = p.set(x, by, z).distanceTo(bs.center) + 26; if (r > bs.radius) bs.radius = r; }
     if (dark !== th > 0) {
       dark = th > 0; lampDark(light(), dark);

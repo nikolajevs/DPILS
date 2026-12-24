@@ -410,4 +410,11 @@ async function lmGardens() {
   NEAR_L.push(...TILES.near.values()); FAR_L.push(...TILES.far.values());
 }
 
-export { YARD_TAG, gardensLod, lmGardens };
+// the things of the yards with their middle within 12 m of the box, each once: fn([kind, x, z, heading, half its length, half its width])
+function yardRects(x0, z0, x1, z1, fn) {
+  x0 -= 12; z0 -= 12; x1 += 12; z1 += 12;
+  for (let i = Math.floor(x0 / NEAR); i <= Math.floor(x1 / NEAR); i++) for (let j = Math.floor(z0 / NEAR); j <= Math.floor(z1 / NEAR); j++)
+    for (const r of TILES.near.get((i + 2000) * 4096 + j + 2000)?.recs || []) if (r[1] >= x0 && r[1] <= x1 && r[2] >= z0 && r[2] <= z1) fn(r);
+}
+
+export { YARD_TAG, gardensLod, lmGardens, yardRects };

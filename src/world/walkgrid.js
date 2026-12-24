@@ -35,4 +35,13 @@ function walkH(x, z, lift = null) {
   return h;
 }
 
-export { WH, walkH, walkSlab };
+// the slabs with a point in the box, each once: fn(its ring, its height over the ground or the function of it)
+function eachSlab(x0, z0, x1, z1, fn) {
+  const seen = new Set();
+  for (let i = Math.floor(x0 / SCELL); i <= Math.floor(x1 / SCELL); i++) for (let j = Math.floor(z0 / SCELL); j <= Math.floor(z1 / SCELL); j++) for (const id of SG.get(skey(i, j)) || []) {
+    if (seen.has(id)) continue; seen.add(id);
+    const { r, h, bb } = SLABS[id]; if (bb[2] >= x0 && bb[0] <= x1 && bb[3] >= z0 && bb[1] <= z1) fn(r, h);
+  }
+}
+
+export { WH, eachSlab, walkH, walkSlab };
