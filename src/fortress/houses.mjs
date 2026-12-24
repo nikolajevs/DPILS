@@ -112,4 +112,4 @@ function fortNearBld(x, z, m) {
   return false;
 }
 
-export { FORT_BLD, FORT_CLASSIC, FORT_MAG, FORT_RED, fortBldHulls, fortNearBld };
+export { FORT_BLD, FORT_CLASSIC, FORT_MAG, FORT_RED, fortNearBld };

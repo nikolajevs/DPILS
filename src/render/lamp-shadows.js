@@ -269,6 +269,16 @@ const G = (1 / GRID).toFixed(4), PX = (2 / TILE).toFixed(6);
 THREE.ShaderChunk.shadowmap_pars_fragment += `
 #ifdef USE_SHADOWMAP
 uniform highp sampler2DShadow tShAtlas; uniform vec4 uShFade[ 3 ]; uniform vec4 uShCam; uniform mat4 uShSunM; uniform vec4 uShSun;
+/* What moves and is seen from both sides (the cars, src/render/world-space.js) is drawn into the maps with its lit faces
+   too, not with its far ones alone, and so it is its own shade: the filter reads the map up to two texels off the
+   point, and on a face turned away from the light by the angle a the map there is nearer the light by 2 texels × tan a.
+   A shift of the point along its normal by d clears d / cos a, so it takes 2 texels × sin a. With a fixed 6 cm (a
+   texel of the sun's map is 9 cm) the sides of a car in a low sun, and under a street lamp, were striped with its own
+   shadow. What does not move is not in the sun's map of what moves and keeps the small shift. */
+#if defined( NO_TERRAIN ) && defined( DOUBLE_SIDED )
+#define SELF_SHADE
+#endif
+float sinTo( vec3 n, vec3 l ) { float c = dot( n, l ); return sqrt( max( 1.0 - c * c, 0.0 ) ); }
 // four hardware-filtered taps in a turned square, kept inside the tile (box: its corners in the atlas)
 float shPcf( vec2 uv, float z, vec4 box, float r ) {
   return 0.25 * (
@@ -283,7 +293,11 @@ float lampMap( int s, vec3 lamp, vec3 p, vec3 n, float foot, out float m ) {
   m = 0.0;
   float fade = uShFade[ s >> 2 ][ s & 3 ];
   if ( fade <= 0.0 || lamp.y - p.y <= uShCam.y + 0.1 ) return 1.0;
-  vec3 q = p + n * ( ( lamp.y - p.y ) * uShCam.x * ${PX} ) + normalize( lamp - p ) * 0.03;   // off the surface by a texel of the map there
+  vec3 l = normalize( lamp - p ); float off = 1.0;   // off the surface by a texel of the map there
+  #ifdef SELF_SHADE
+  off = 0.4 + 2.2 * sinTo( n, l );
+  #endif
+  vec3 q = p + n * ( ( lamp.y - p.y ) * uShCam.x * ${PX} * off ) + l * 0.03;
   vec3 d = q - lamp; float dq = - d.y;
   vec2 c = vec2( d.x, - d.z ) / ( dq * uShCam.x );
   float e = max( abs( c.x ), abs( c.y ) );
@@ -298,7 +312,13 @@ float lampMap( int s, vec3 lamp, vec3 p, vec3 n, float foot, out float m ) {
 // the sun's map of what moves at this point: 1 lit, 0 in the shadow of a player or a vehicle
 float sunMoving() {
   if ( uShSun.w <= 0.0 ) return 1.0;
-  vec3 p = vSunShadowWorldPosition.xyz + vSunShadowWorldNormal * 0.06;
+  vec3 p = vSunShadowWorldPosition.xyz;
+  #ifdef SELF_SHADE
+  vec3 n = vSunShadowWorldNormal / max( length( vSunShadowWorldNormal ), 1e-4 ) * ( gl_FrontFacing ? 1.0 : - 1.0 ), l = - normalize( vec3( uShSunM[ 0 ].z, uShSunM[ 1 ].z, uShSunM[ 2 ].z ) );
+  p += n * ( 0.02 + uShSun.z * ${(2 * 1.9 / (TILE * SUNT)).toFixed(6)} * sinTo( n, l ) );   // 1.9 texels of this map
+  #else
+  p += vSunShadowWorldNormal * 0.06;
+  #endif
   float r = length( p.xz - uShSun.xy ) / uShSun.z; if ( r >= 1.0 ) return 1.0;
   vec4 c = uShSunM * vec4( p, 1.0 );
   float s = shPcf( c.xy, min( c.z, 1.0 ), vec4( vec2( 1.5 * uShCam.z ), vec2( ${(SUNT / GRID).toFixed(4)} - 1.5 * uShCam.z ) ), uShCam.z );

@@ -39,7 +39,7 @@ npm run server     # игровой сервер (порт 8787) для онла
 
 - [index.html](index.html) и [src/](src/) — страница и её ES-модули (`core`, `render`, `world`, `buildings`, `landmarks`, `fortress`, `transit`, `game`, `ui`).
 - [server/](server/) — игровой сервер: бой, боты, раунды, аккаунты, команды, админ-панель.
-- `citydata.js`, `terrain.js`, `lidar.js`, `lidar-trees.js`, `transit.js`, `trains.js`, `intercity.js`, `fortress.js`, `schools.js`, `parks.js`, `parking.js`, `yards.js` в корне — собранные данные города. Как их пересобрать — в [docs/data.md](docs/data.md).
+- `citydata.js`, `terrain.js`, `lidar.js`, `lidar-trees.js`, `transit.js`, `trains.js`, `intercity.js`, `fortress.js`, `fortress-relief.js`, `schools.js`, `parks.js`, `parking.js`, `yards.js` в корне — собранные данные города. Как их пересобрать — в [docs/data.md](docs/data.md).
 - [tools/](tools/) — сборщики данных, проверки и тесты; [models/](models/), [textures/](textures/), [sounds/](sounds/) — ассеты.
 
 ## Продакшен и правила работы

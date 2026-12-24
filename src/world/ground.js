@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { FORT } from '../fortress/index.js';
+import { fortCut } from '../fortress/ground-height.js';
+import { fortPond } from '../fortress/works.mjs';
 import { AREAS, M_ASPH, M_LAND, M_MARK, WATER, WMASK, matBank, waterMask } from './data.js';
 import { SMALL_WATER, prepShore, waterDeep, waterDepth, waterMat } from './water.js';
 import { AREA_GRP, AREA_HEX, AREA_ORDER } from './palette.js';
@@ -22,7 +24,36 @@ import { C, HX, HY, WL } from '../core/env.js';
 /* The ground layers are drawn without writing depth, one over the other in their order; a hill must still hide what lies
    behind it. A grid on the height grid, DEEP under the ground, writes depth first (and casts the shadows of the hills); a
    second one, just under the ground, writes it after them for everything else. Both leave out the water, which lies
-   lower, and the fortress, which has its own ground and depth mask. DEEP: 0.5 m (src/world/ground-work.mjs). */
+   lower, and the works of the fortress, which have a ground of their own. DEEP: 0.5 m (src/world/ground-work.mjs). */
+/* The sheets of the city end at the edge of the works of the fortress (src/fortress/ground.js): what of a sheet lies in
+   them is cut away (src/fortress/ground-cut.mjs), and the corners the cut adds lie on the sheet as it was. y(k): how far
+   the sheet lies over the height grid at its corner k. → F, T, y of the sheet that is left. */
+function outsideWorks(F, T, y) {
+  const cut = fortCut(), C = cut && cut(F, 2, T); if (!C) return { F, T, y };
+  const at = k => terrainH(F[2 * k], F[2 * k + 1]) + y(k), up = new Float32Array(C.add.length / 2), M = C.mix;
+  for (let i = 0; i < up.length; i++) up[i] = M[6 * i + 3] * at(M[6 * i]) + M[6 * i + 4] * at(M[6 * i + 1]) + M[6 * i + 5] * at(M[6 * i + 2]) - terrainH(C.add[2 * i], C.add[2 * i + 1]);
+  return { F: Array.from(F).concat(C.add), T: C.tris, y: k => k < C.n ? y(k) : up[k - C.n] };
+}
+// the same for a layer that is drawn already: every attribute of a new corner is mixed from those of its triangle; the grass
+// (up to −40) meets the edge of the works at its height
+function trimLayer(o, cut) {
+  const g = o.geometry, I = g.index.array, A = g.attributes.position.array, e = o.matrixWorld.elements, ox = e[12], oz = e[14], B = cut.box, near = []; let m = 0;
+  const in_ = t => { const a = 3 * I[t], b = 3 * I[t + 1], c = 3 * I[t + 2]; return Math.max(A[a], A[b], A[c]) + ox > B[0] && Math.min(A[a], A[b], A[c]) + ox < B[2] && Math.max(A[a + 2], A[b + 2], A[c + 2]) + oz > B[1] && Math.min(A[a + 2], A[b + 2], A[c + 2]) + oz < B[3]; };
+  for (let t = 0; t < I.length; t += 3) if (in_(t)) near.push(I[t], I[t + 1], I[t + 2]);
+  const C = near.length ? cut(A, 3, near, ox, oz) : null; if (!C) return;
+  const idx = new Uint32Array(I.length - near.length + C.tris.length); for (let t = 0; t < I.length; t += 3) if (!in_(t)) { idx[m++] = I[t]; idx[m++] = I[t + 1]; idx[m++] = I[t + 2]; } idx.set(C.tris, m);
+  const n = C.n, M = C.mix, k = M.length / 6;
+  for (const name in g.attributes) { const a = g.attributes[name], s = a.itemSize, q = new a.array.constructor((n + k) * s), whole = !(q instanceof Float32Array); q.set(a.array);
+    for (let i = 0; i < k; i++) for (let j = 0; j < s; j++) { const v = M[6 * i + 3] * q[M[6 * i] * s + j] + M[6 * i + 4] * q[M[6 * i + 1] * s + j] + M[6 * i + 5] * q[M[6 * i + 2] * s + j]; q[(n + i) * s + j] = whole ? Math.round(v) : v; }
+    if (name === 'position') { const h = v => A[3 * v + 1] + terrainH(A[3 * v] + ox, A[3 * v + 2] + oz); for (let i = 0; i < k; i++) { const x = C.add[2 * i], z = C.add[2 * i + 1]; q[3 * (n + i)] = x; q[3 * (n + i) + 2] = z; q[3 * (n + i) + 1] = M[6 * i + 3] * h(M[6 * i]) + M[6 * i + 4] * h(M[6 * i + 1]) + M[6 * i + 5] * h(M[6 * i + 2]) - terrainH(x + ox, z + oz); if (C.on[i] && o.renderOrder < -39.5) q[3 * (n + i) + 1] = 0; } }
+    g.setAttribute(name, new THREE.BufferAttribute(q, s, a.normalized)); }
+  g.setIndex(new THREE.BufferAttribute(idx, 1)); g.boundingBox = g.boundingSphere = null;
+}
+async function trimLayers() {
+  const cut = fortCut(), list = []; if (!cut) return; scene.updateMatrixWorld(true);
+  scene.traverse(o => { const mt = o.material; if (o.isMesh && !o.isInstancedMesh && o.renderOrder > -50.5 && o.renderOrder < -29.5 && o.geometry.index && mt && !Array.isArray(mt) && mt.colorWrite !== false && !Object.values(o.geometry.attributes).some(a => a.isInterleavedBufferAttribute)) list.push(o); });
+  for (const o of list) { if (due()) await pause(); trimLayer(o, cut); }
+}
 /* The surface grid lies this far under the base ground. The base hugs the terrain (subTris 0.35 m, and the conforming
    pass puts midpoints of shared sides exactly on it), while a street ribbon is a chord that sags up to its densify tol
    (0.15 m) under the terrain: without a clearance the grid would sit above the ribbon and depth-test the street away
@@ -106,16 +137,15 @@ async function terrainDepth(dip) {
      behind it: they are drawn after this grid and depth-test against it. The coarse 20 m grid sat metres under the ground
      on embankment slopes (the twist of a cell), letting them show through. Water, fortress and the fine patch are left out. */
   if (BASESUB) {
-    const F = BASESUB.flat, T = BASESUB.tris, keep = [];
+    const { F, T, y } = outsideWorks(BASESUB.flat, BASESUB.tris, k => -offAt(BASESUB.flat[2 * k], BASESUB.flat[2 * k + 1])), keep = [];
     for (let t = 0; t < T.length; t += 3) {
       const a = T[t], b = T[t + 1], c = T[t + 2];
       const cx = (F[2 * a] + F[2 * b] + F[2 * c]) / 3, cz = (F[2 * a + 1] + F[2 * b + 1] + F[2 * c + 1]) / 3;
-      if (FORT.ok && Math.abs(cx - FORT.cx) < FORT.R + 60 && Math.abs(cz - FORT.cz) < FORT.R + 60) continue;
       if (touchesWater(cx, cz, cx, cz) || inPatch(cx, cz, cx, cz)) continue;
       keep.push(a, b, c);
     }
     g.ensure(F.length / 2);
-    for (let i = 0; i < F.length; i += 2) g.vert(F[i], -offAt(F[i], F[i + 1]), F[i + 1], 0, 1, 0, C0);
+    for (let i = 0; i < F.length; i += 2) g.vert(F[i], y(i >> 1), F[i + 1], 0, 1, 0, C0);
     for (let t = 0; t < keep.length; t += 3) g.triUp(keep[t], keep[t + 1], keep[t + 2]);
   } else {
     g.ensure(nx * nz);
@@ -142,11 +172,11 @@ async function terrainDepth(dip) {
      railway embankment by the abutment). */
   const topPatch = (x, z) => PATCHES.some(P => P.top && x >= P.bb[0] && x <= P.bb[2] && z >= P.bb[1] && z <= P.bb[3]);
   if (BASESUB) {
-    const F = BASESUB.flat, T = BASESUB.tris, keep = [], shoulder = new Uint8Array(F.length / 2);
+    const F0 = BASESUB.flat, shoulder = new Uint8Array(F0.length / 2), keep = [];
+    const { F, T, y } = outsideWorks(F0, BASESUB.tris, k => (shoulder[k] ? 0 : DEEP + 0.4 - offAt(F0[2 * k], F0[2 * k + 1])) - TOP_CLEAR - (VLOW ? VLOW[k] : 0));
     for (let t = 0; t < T.length; t += 3) {
       const a = T[t], b = T[t + 1], c = T[t + 2];
       const cx = (F[2 * a] + F[2 * b] + F[2 * c]) / 3, cz = (F[2 * a + 1] + F[2 * b + 1] + F[2 * c + 1]) / 3;
-      if (FORT.ok && Math.abs(cx - FORT.cx) < FORT.R + 60 && Math.abs(cz - FORT.cz) < FORT.R + 60) continue;
       if (touchesWater(cx, cz, cx, cz)) continue;
       const lat = cutTouches([cx, cz, cx, cz]);
       if (inPatch(cx, cz, cx, cz) && !topPatch(cx, cz)) {
@@ -158,7 +188,7 @@ async function terrainDepth(dip) {
       keep.push(a, b, c);
     }
     top.ensure(F.length / 2);
-    for (let i = 0; i < F.length; i += 2) top.vert(F[i], (shoulder[i >> 1] ? 0 : DEEP + 0.4 - offAt(F[i], F[i + 1])) - TOP_CLEAR - (VLOW ? VLOW[i >> 1] : 0), F[i + 1], 0, 1, 0, C0);
+    for (let i = 0; i < F.length; i += 2) top.vert(F[i], y(i >> 1), F[i + 1], 0, 1, 0, C0);
     for (let t = 0; t < keep.length; t += 3) top.triUp(keep[t], keep[t + 1], keep[t + 2]);
   } else {
     top.ensure(nx * nz);
@@ -216,11 +246,15 @@ async function terrainDepth(dip) {
    stand on it (src/main.js), buildGround takes it over */
 const BX = Math.ceil(2 * HX / 400), BZ = Math.ceil(2 * HY / 400);
 let baseCut = null, areaCut = null;
+/* The ground of the city lies on the heights to within 0.35 m, which grass forgives. Inside the fortress it is paved and
+   meets the works, whose triangles lie on the heights to the centimetre (src/fortress/ground.js): there, TOWN metres round
+   its middle, it lies to within FINE, and so do the areas of the map within the walls */
+const TOWN = 330, FINE = 0.1, inTown = b => FORT.ok && Math.hypot((b[0] + b[2]) / 2 - FORT.cx, (b[1] + b[3]) / 2 - FORT.cz) + Math.hypot(b[2] - b[0], b[3] - b[1]) / 2 < FORT.R;
 async function startGround() {
-  if (TERR.on) { giveGround(); baseCut = cutGrid(BX, BZ, 0.35); }
-  for (const a of C.a) { const rings = a.slice(1).map(dec); const o = { cls: a[0], rings, bb: bbox(rings[0]) }; AREAS.push(o); if (o.cls === 0) WATER.push(o); }
+  if (TERR.on) { giveGround(); baseCut = cutGrid(BX, BZ, 0.35, FORT.ok ? [FORT.cx, FORT.cz, TOWN, FINE] : null); }
+  for (const a of C.a) { const rings = a.slice(1).map(dec); if (a[0] === 0 && FORT.ok && fortPond(rings[0])) continue; const o = { cls: a[0], rings, bb: bbox(rings[0]) }; AREAS.push(o); if (o.cls === 0) WATER.push(o); }
   AREAS.sort((p, q) => AREA_ORDER.indexOf(p.cls) - AREA_ORDER.indexOf(q.cls));
-  const parts = []; for (const a of AREAS) { if (due()) await pause(); parts.push({ ...triangulate(a.rings), tol: a.cls === 0 ? 0.4 : 0.35, dips: a.cls !== 0 }); }
+  const parts = []; for (const a of AREAS) { if (due()) await pause(); parts.push({ ...triangulate(a.rings), tol: a.cls === 0 ? 0.4 : inTown(a.bb) ? FINE : 0.35, dips: a.cls !== 0 }); }
   areaCut = TERR.on ? cutMeshes(parts) : i => parts[i];
 }
 async function buildGround() {
@@ -298,8 +332,9 @@ async function buildGround() {
    (src/world/ground-work.mjs sag): startDepth hands over the layers drawn by now and the page goes on with the trees and
    the transit, groundDepth takes the answer and makes the grids. */
 let sagging = null;
-function startDepth() {
+async function startDepth() {
   if (!TERR.on) return;
+  await trimLayers();
   const list = [];
   scene.updateMatrixWorld(true);
   scene.traverse(o => {

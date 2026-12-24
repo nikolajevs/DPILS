@@ -4,6 +4,7 @@ import { HX, HY, reduceMotion } from '../core/env.js';
 import { TOUCH } from '../render/device.js';
 import { CAR_SPEED, POST, U, scene } from '../render/renderer.js';
 import { onePass, worldSpace } from '../render/world-space.js';
+import { metalSky } from '../render/metal.js';
 import { modelTextures } from '../render/shrink.js';
 import { addMover } from '../render/lamp-shadows.js';
 import { CARS } from '../../server/combat.mjs';
@@ -13,7 +14,7 @@ import { WB, wet, wetGround } from '../world/water-body.js';
 import { pip } from '../core/util.js';
 import { parkingPaved } from '../landmarks/parking.js';
 import { hitPole, knockByKey, poleFx, raisePoles, tickPoles } from '../world/poles.js';
-import { terrainH, walkLift } from '../world/terrain.js';
+import { walkLift } from '../world/terrain.js';
 import { roadHeightAt, wheelGround } from '../world/road-surface.js';
 import { walkH } from '../world/walkgrid.js';
 import { archWallBlocks } from '../world/rigas-arch-profile.mjs';
@@ -30,6 +31,7 @@ import { beamOff, carLights, disposeCarLights } from './car-lights.js';
 import { tyrePuff, waterSplash } from './nades.js';
 import { playSound, soundBuf, splashSound } from './sfx.js';
 import { ENGINES, engineFails, engineNode, engineReady } from './engine-sound.js';
+import { groundH } from '../fortress/ground-height.js';
 
 /* ---------- the cars of the players: driving the car of the garage (server/vehicles.mjs, game.mjs) ----------
    The car chosen in the garage (the kit's car, hello.car) waits beside its owner when he comes into the fight: the page
@@ -86,7 +88,7 @@ export function carSample() {
   for (const maps of [{ map }, { map, ...metal }, { map, normalMap: map }, { map, ...metal, normalMap: map }, { map, emissiveMap: map }]) {
     for (const transparent of maps.normalMap || maps.emissiveMap ? [false] : [false, true]) {
       const m = new THREE.MeshStandardMaterial({ ...maps, transparent, side: THREE.DoubleSide });
-      g.add(new THREE.Mesh(geo, onePass(worldSpace(m))));
+      g.add(new THREE.Mesh(geo, metalSky(onePass(worldSpace(m)))));
     }
   }
   g.add(makeCarContact(CAR_SPEC[CARS[0].key]));
@@ -101,7 +103,7 @@ function loader() {
 }
 function model(kind) {
   if (!tpl.has(kind)) tpl.set(kind, loader().then(L => new Promise(res => L.load(FILES[kind], g => {
-    g.scene.traverse(o => { if (o.isMesh) { onePass(worldSpace(o.material)); o.castShadow = true; o.receiveShadow = true; o.userData.shared = true; } });   // the clones share it: nothing is disposed with a car
+    g.scene.traverse(o => { if (o.isMesh) { metalSky(onePass(worldSpace(o.material))); o.castShadow = true; o.receiveShadow = true; o.userData.shared = true; } });   // the clones share it: nothing is disposed with a car
     shadowParts(g.scene);
     res(g.scene);
   }, undefined, () => res(null)))).catch(() => null));
@@ -742,7 +744,7 @@ function carCam(cam, dt) {
   const dist = S.cam + Math.min(2.5, Math.abs(c.v) * 0.06), dx = Math.sin(P.yaw) * Math.cos(pitch), dy = -Math.sin(pitch), dz = Math.cos(P.yaw) * Math.cos(pitch);
   let d = dist;
   for (let s = 1; s <= dist; s += 0.5) {
-    const x = tx + dx * s, z = tz + dz * s, y = ty + dy * s, floor = terrainH(x, z);
+    const x = tx + dx * s, z = tz + dz * s, y = ty + dy * s, floor = groundH(x, z, y);
     // Sample the upper surface as well as the road. The chase camera can reach the girders
     // even when the car itself fits comfortably (Smilšu over Varšavas, 1.7 m deep).
     const deck = walkLift(x, z);
@@ -750,7 +752,7 @@ function carCam(cam, dt) {
     if (buildingAt(x, z, y) || y < floor + 0.25 || beam) { d = Math.max(1.2, s - 0.6); break; }
   }
   CAR.camD = !CAR.camD || d < CAR.camD ? d : CAR.camD + (d - CAR.camD) * Math.min(1, dt * 2.5);   // in at once before a wall, out again smoothly
-  const x = tx + dx * CAR.camD, z = tz + dz * CAR.camD; let y = ty + dy * CAR.camD; y = Math.max(y, terrainH(x, z) + 0.35);
+  const x = tx + dx * CAR.camD, z = tz + dz * CAR.camD; let y = ty + dy * CAR.camD; y = Math.max(y, groundH(x, z, y) + 0.35);
   cam.position.set(x + sx * Math.cos(P.yaw), y + sy, z - sx * Math.sin(P.yaw)); cam.rotation.set(pitch + sp0, P.yaw, sr0);
   return true;
 }

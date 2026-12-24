@@ -325,4 +325,4 @@ function lmParks(K) {
 // at night: the lit jets (the light of the lamps is src/world/lamp-light.js)
 function parksNight(n) { if (PARK_JETS) PARK_JETS.emissiveIntensity = n * 0.9; }
 
-export { PARK_RINGS, PARK_TREES, bbq, lmParks, onPath, parkNoTree, parksNight, picnic };
+export { PARK_RINGS, PARK_TREES, bbq, groundTex, lmParks, onPath, parkNoTree, parksNight, picnic };

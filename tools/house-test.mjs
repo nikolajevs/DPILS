@@ -6,6 +6,7 @@ import { SegGrid } from '../src/core/seg-grid.mjs';
 import { CAGE_W, WIN, houseBarriers, houseOpen } from '../src/buildings/houses.mjs';
 import { bboxOf, floorLevel, hallWalls, obb, pip } from '../src/buildings/warehouses.mjs';
 import { footprintHoles } from '../src/buildings/passage-holes.mjs';
+import { FS, noHouse } from '../src/fortress/works.mjs';
 
 // At a grid boundary near() can return the same wall twice. A correction at a
 // corner must neither multiply the previous push nor move along the other wall.
@@ -141,7 +142,7 @@ const world = loadWorld(), ring = d => { let x = 0, z = 0; return d.map((v, i) =
 let solid = 0, low = 0, canopies = 0;
 C.b.forEach((rec, id) => {
   const rings = rec.slice(7).filter(r => r.length >= 6); if (!rings.length || rings.length > 1 || halls.has(id) || homes.has(id)) return;
-  const r = ring(rings[0]), bb = bboxOf(r), x = (bb[0] + bb[2]) / 2, z = (bb[1] + bb[3]) / 2; if (!pip(x, z, r)) return;
+  const r = ring(rings[0]), bb = bboxOf(r), x = (bb[0] + bb[2]) / 2, z = (bb[1] + bb[3]) / 2; if (!pip(x, z, r) || noHouse(FS.gates, x, z)) return;   // (a gate or a casemate of the fortress: its rampart stands there)
   const g = world.ground(x, z), at = world.buildingAt(x, z, g + 1.6);
   if (rec[0] === 12) {
     assert.ok(!(at?.base > 0), `canopy ${id} is solid at a man's height, the ground at ${g.toFixed(1)} m`);

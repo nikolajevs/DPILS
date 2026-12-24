@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { STATE } from '../core/state.js';
 import { BGRID, BLD, buildingAt } from '../world/data.js';
-import { terrainH } from '../world/terrain.js';
 import { walkH } from '../world/walkgrid.js';
 import { roofLift } from '../buildings/roofs.js';
 import { WALL_T } from '../buildings/warehouses.mjs';
@@ -12,6 +11,8 @@ import { TOUCH } from '../render/device.js';
 import { worldSpace } from '../render/world-space.js';
 import { addPane, mendPanes, setPane } from '../render/broken-glass.js';
 import { areaOf, fh, pieceAt, piecePoly, pieces, sectors } from '../render/fracture.mjs';
+import { groundH } from '../fortress/ground-height.js';
+import { terrainH } from '../world/terrain.js';
 
 /* ---------- windows that break ----------
    Every pane between the bars of a window breaks on its own (the shader draws it: src/render/broken-glass.js; the pattern of
@@ -336,7 +337,7 @@ function launch(st, poly, area, dir, power) {
     ax: new THREE.Vector3(p.tx * side + rnd(-0.5, 0.5), rnd(-0.5, 0.5), p.tz * side + rnd(-0.5, 0.5)).normalize(), sp, wait: power > 0.3 ? rnd(0, 0.04) : r * 0.1 + Math.max(0, cv) * 0.12 + rnd(0, 0.16) * (1 + 2 * area),
     t: 0, k: 1, r: Math.sqrt(area), poly: poly.map(q => [q[0] - cu, q[1] - cv]), floor: null, wall: p, down: false, hit: 0 }, poly.map(q => [q[0] - cu, q[1] - cv]));
 }
-const floorAt = (x, y, z) => Math.max(terrainH(x, z) + walkH(x, z), roofLift(x, z, y));
+const floorAt = (x, y, z) => Math.max(groundH(x, z, y) + walkH(x, z), roofLift(x, z, y));
 function rest(p, y) {   // it lies flat, not quite: on the grit under it
   p.down = true; moving--; p.y = y + rnd(0.003, 0.009); p.t = 0;
   p.q.setFromAxisAngle(UP, rnd(0, 6.28)).multiply(Q.setFromAxisAngle(RX, Math.PI / 2 + rnd(-0.07, 0.07)));

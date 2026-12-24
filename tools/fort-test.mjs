@@ -8,10 +8,11 @@ import { SIEGE } from '../server/combat.mjs';
 import { FS, inFort } from '../src/fortress/works.mjs';
 
 const world = loadWorld();
-// walkLift of the page (src/world/terrain.js), read in the browser: the moats, the level of the town, the ramparts, the bastions
-const PAGE = [[-2353.63, -193.79, -4.5], [-2777.63, -777.79, -4.5], [-2381.63, -105.79, -4.5], [-3205.63, -293.79, -0.5], [-2605.63, -805.79, -0.5],
-  [-2693.63, -81.79, 3.7], [-2705.63, -817.79, 3.1], [-2777.63, -809.79, 3.1], [-2349.63, -389.79, 4.35], [-2437.63, -417.79, 4.6], [-2453.63, -153.79, 4.38], [-2473.63, -529.79, 4.7],
-  [SIEGE.altar.x, SIEGE.altar.z, -0.5]];
+// walkLift of the page (src/world/terrain.js), read in the browser: the town, the passage and the bridge of the Nicholas gate, the glacis; the moats; the ramparts, the bastions
+const PAGE = [[-2700, -200, -1.8], [-3100, -640, -0.9], [-2757.2, -113.4, -1.29], [-2776, -88, -1.25], [-2600, -20, 0.99],
+  [-2830, -100, -4.14], [-2353.63, -193.79, -3.38], [-2777.63, -777.79, -3.07], [-2381.63, -105.79, -3.76], [-2950, -120, -2.57],
+  [-2822, -112, 5.85], [-2712, -89, 5.56], [-2553, -92, 5.54], [-2453.63, -153.79, 5.79], [-3205.63, -293.79, 4.85], [-2349.63, -389.79, 4.72], [-2437.63, -417.79, 3.94],
+  [SIEGE.altar.x, SIEGE.altar.z, -1.2]];
 for (const [x, z, y] of PAGE) assert.ok(Math.abs(world.floorAt(x, z) - y) < 0.15, `the ground at ${x}, ${z}: ${world.floorAt(x, z).toFixed(2)}, in the page ${y}`);
 
 // a look and a grenade meet a rampart: from the moat no line to the town behind the wall
@@ -24,6 +25,11 @@ for (const g of FS.gates) {
   const [cx, cz, ux, uz] = g.f, at = (u, v) => [cx + ux * u - uz * v, cz + uz * u + ux * v], cross = v => world.wallCross(...at(-g.a - 1, v), ...at(g.a2 + 1, v));
   assert.ok(!cross(0), `the passage of the gate ${g.kind} is shut`);
   assert.ok(cross(g.pw + 1) && cross(-g.pw - 1), `the gate ${g.kind} is open beside its passage`);
+  // two grounds one over the other: the floor of the passage and the rampart; a look goes through the vault, not through what lies over it
+  const [x, z] = at(0, 0), low = world.floorAt(x, z), high = world.floorAt(x, z, low + 9), end = (u, h) => { const [a, b] = at(u, 0); return [a, low + h, b]; };
+  assert.ok(high - low > 5, `the gate ${g.kind}: the rampart ${high.toFixed(2)} over the floor ${low.toFixed(2)}`);
+  assert.ok(look(end(-g.a + 0.5, 1.6), end(g.a2 - 0.5, 1.6)), `no sight through the passage of the gate ${g.kind}`);
+  assert.ok(!look(end(-g.a - 6, 5), end(g.a2 + 6, 5)), `a look through the rampart over the gate ${g.kind}`);
 }
 
 // the siege: every fighter starts with the feet on the ground, at a place with a way to the altar
