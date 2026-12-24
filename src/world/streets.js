@@ -593,6 +593,7 @@ async function buildLines() {
   // RLS: the tracks of the tram and of the railway, whose level crossings are cut the same way.
   const RLS = new SegGrid(20); sorted.forEach((l, li) => { if (l.cls === 8 || l.cls === 9) for (let i = 0; i + 3 < l.pts.length; i += 2) RLS.add(l.pts[i], l.pts[i + 1], l.pts[i + 2], l.pts[i + 3], li, 0); });
   const tramClear = LINE[9][0] / 2 + 0.25, trkSeen = new Int32Array(RLS.s.length / 6);
+  const byTrack = (li, x, z) => { let hit = false; RLS.near(x, z, tramClear + 0.01, (id, d, px, pz) => { if (sameLevel(sorted[li], sorted[RLS.s[id * 6 + 4]], px, pz)) hit = true; }); return hit; };   // whether (x, z) lies where line li is cut at a track
   /* Where two streets run into each other at a shallow angle (a ramp, a fork, a slip road), both are laid whole up to the
      node, and their edge lines went on across each other's asphalt, crossing in an X. Near such a node the edge lines of
      both stop at the other's carriageway, and so does the centre line of the one that joins: the one that ends on the
@@ -701,13 +702,7 @@ async function buildLines() {
   function clipRuns(J) {
     const q = J.q, n = q.length >> 1, runs = [], kind = J.kind, raised = kind === 'k' || kind === 'g', iv = [];
     let cur = null;
-    const atTrack = (x, z) => {
-      let hit = false;
-      RLS.near(x, z, tramClear + 0.01, (id, d, px, pz) => {
-        if (sameLevel(sorted[J.li], sorted[RLS.s[id * 6 + 4]], px, pz)) hit = true;
-      });
-      return hit;
-    };
+    const atTrack = (x, z) => byTrack(J.li, x, z);
     const end = () => {
       if (cur && cur.length >= 4) {
         const len = runLen(cur), last = cur.length - 2;
@@ -786,7 +781,7 @@ async function buildLines() {
   // one edge of a slab ({x, z, y, si, s}), cut outside cutsOf: its runs, each point with the segment of p it lies on (i) and s
   function clipEdge(li, p, q) {
     const n = q.length, runs = [], iv = []; let cur = null;
-    const end = () => { if (cur && cur.length >= 2) { let len = 0; for (let k = 0; k < cur.length - 1; k++) len += Math.hypot(cur[k + 1].x - cur[k].x, cur[k + 1].z - cur[k].z); if (len > 0.2) runs.push(cur); } cur = null; };
+    const end = () => { if (cur && cur.length >= 2) { let len = 0; for (let k = 0; k < cur.length - 1; k++) len += Math.hypot(cur[k + 1].x - cur[k].x, cur[k + 1].z - cur[k].z); const e = cur[cur.length - 1]; if (len > 0.2 && !(len < 4 && byTrack(li, cur[0].x, cur[0].z) && byTrack(li, e.x, e.z))) runs.push(cur); } cur = null; };   // no island of slab between two tracks
     for (let i = 0; i < n - 1; i++) {
       const a = q[i], b = q[i + 1], ax = a.x, az = a.z, dx = b.x - ax, dz = b.z - az; if (dx * dx + dz * dz < 1e-8) continue;
       const si = a.si; iv.length = 0; cutsOf(li, p, si, ax, az, dx, dz, iv);
