@@ -21,6 +21,7 @@ import { balconyWall } from './balconies.js';
 import { houseChimneys, houseStacks, insetChimneys } from './chimneys.js';
 import { cornerBoards, garageFront, shedFront } from './gates.js';
 import { gutters } from './gutters.js';
+import { apronFeet, plinthApron, plinthFace, plinthLedge, plinthOf, plinthOpenings } from './plinths.js';
 import { darbaOf } from './darba-houses.mjs';
 import { frontOf, frontsDone } from './fronts.js';
 import { addMirrorWall } from '../render/mirror.js';
@@ -34,10 +35,11 @@ import { drawShop, drawTenantShop } from './shop-draw.js';
 import { shopDoors, shopPlans } from './shops-plan.mjs';
 import { roofSet } from './roofs.js';
 import { ladderEdges, ladderWant } from './ladders.js';
+import { releaseGroundSurf } from '../world/ground.js';
 import { ovDrops } from '../world/overpass.js';
 import { rbDrops } from '../world/bridge-railway.js';
 import { BGRID, BLD, COL, matFac, matGold, matPlain, matRoof } from '../world/data.js';
-import { BAY, LOGPAL, PLINTH, PLINTH_H, ROOFPAL, SHEDPAL, WALLPAL } from '../world/palette.js';
+import { BAY, LOGPAL, PLINTH_H, ROOFPAL, SHEDPAL, WALLPAL } from '../world/palette.js';
 import { TERR, terrainH } from '../world/terrain.js';
 import { scene } from '../render/renderer.js';
 import { GB, box, lathe, polyA } from '../core/geometry.js';
@@ -63,6 +65,19 @@ function facadeSink(id, nx, nz, x1, z1) {
 function innerCorner(tx, tz, nx, nz, wo, [mx, mz, L], w) {
   const c = tx * mx + tz * mz; if (L < 0.05 || c > -0.2) return 0;
   return Math.max(0, Math.min(0.3, (wo * (nx * mx + nz * mz) - w) / c + 0.01));
+}
+// whether the walls with the normals a and b, one after the other round a house, meet at an outer corner
+const turnsOut = (a, b) => a[0] * b[1] - a[1] * b[0] > 0.2;
+/* Where a house has no strip of concrete along its foot (plinthApron): at its gates and over its passages (holes) */
+function footShut(hall, holes, ring) {
+  const gates = hall && hall.doors ? hall.doors.filter(d => d.gate || d.w > 1.7) : []; if (!gates.length && !holes.length) return null;
+  const n = ring.length >> 1;
+  return (i, s0, s1) => {
+    const j = (i + 1) % n, ax = ring[2 * i], az = ring[2 * i + 1], L = Math.hypot(ring[2 * j] - ax, ring[2 * j + 1] - az), tx = (ring[2 * j] - ax) / L, tz = (ring[2 * j + 1] - az) / L;
+    for (const d of gates) { const s = (d.x - ax) * tx + (d.z - az) * tz, off = Math.abs((d.z - az) * tx - (d.x - ax) * tz); if (off < 0.4 && s1 > s - d.w / 2 - 0.2 && s0 < s + d.w / 2 + 0.2) return true; }
+    for (let q = 0; q <= 4; q++) { const s = s0 + (s1 - s0) * q / 4, x = ax + tx * s - tz * 0.6, z = az + tz * s + tx * 0.6, x2 = ax + tx * s + tz * 0.6, z2 = az + tz * s - tx * 0.6; if (holes.some(h => pip(x, z, h) || pip(x2, z2, h))) return true; }
+    return false;
+  };
 }
 const sink0 = id => 0.01 + ((id * 2654435761) % 97) / 97 * 0.06;
 
@@ -180,6 +195,10 @@ function building(id, late = null) {
     const sr = !small && !late && serBuild(rec, rings, outer, T, id, seed, hall);   // a standard Soviet block of 5–9 storeys
     if (sr && !sr.hollow) lmHall();   // the server would open it
     if (sr && sr.hollow) { drawHouse(hall, G, gb, BLD[bid], gb + hall.yb, seed); if (hall.doors?.some(d => d.shop)) drawTenantShop(hall, gb, gb + hall.yb); }   // its inside (src/buildings/house-draw.js)
+    if (sr) {   // the strip along its foot (plinths.js)
+      const P = plinthOf(id, 2, rec[5], [255, 255, 255]); BLD[bid].apron = P.apron;
+      if (P.apron) { const shut = footShut(hall, ph, outer), feet = apronFeet(P, outer); nearParts(bb, N => plinthApron(N, P, outer, feet, shut)); }
+    }
     if (sr) BLD[bid].win = { arow: -1 };   // its windows are those of its plan (src/game/glass.js)
     if (sr) {   // its roof for the walk, and a ladder on an end wall of a flat roof (src/buildings/ladders.js)
       if (sr.k !== undefined && !ph.length) { roofSet(bid, sr, gb, c0, c1, rings, sr.plant); if (sr.ends && sr.ends.length) ladderWant(bid, sr.ends, c0, c1, sr.len > 50 ? 2 : 1); }
@@ -249,7 +268,8 @@ function building(id, late = null) {
     const parapet = roof === 'flat' && !small && floors >= 2, chim = !worship && !small && !mh && (row <= 2 || row === 5) && floors <= 5;
     const pitch = (row === 5 || (row <= 2 && floors <= 2)) ? 0.62 : row === 7 ? 0.38 : 0.48;
     const tanp = useLid && o && (roof === 'gable' || roof === 'hip') ? Math.max(0.12, Math.min(1.6, (lid.top - h) / o.b)) : Math.tan(pitch);   // the ridge at the measured top
-    const plinthC = pick(PLINTH, id, 6);
+    const foot = plinthOf(id, row, floors, tint, small);   // its plinth (plinths.js)
+    if (foot.apron && !mh && !late) { near = true; BLD[bid].apron = foot.apron; BLD[bid].feet = apronFeet(foot, outer); }
     if (mh > 0) flatPlain(G.plain, rings, mh, sh(tint, 0.6), true);
     const hallFy = hallFa - gb;
     // walls, balconies, entrances
@@ -270,7 +290,12 @@ function building(id, late = null) {
         const on = s => (s <= 0 ? -e0 : s >= L ? L + e1 : s), X = s => x1 + tx * on(s) - nx * wo, Z = s => z1 + tz * on(s) - nz * wo;
         if (plinth > 0.05) {   // the plinth: its foot on the outline, its top at the sunken wall (it stood upright, and one looked in over it, under the wall); a hall has none across its openings
           const g = hall && edgeGaps(hall.doors, x1, z1, x2, z2, L, 0);
-          for (const [s0, s1] of g ? solidParts(g, L) : [[0, L]]) polyA(G.plain, [[x1 + tx * s0, 0, z1 + tz * s0], [x1 + tx * s1, 0, z1 + tz * s1], [X(s1), plinth, Z(s1)], [X(s0), plinth, Z(s0)]], plinthC, nx, 0, nz);
+          const parts = g ? solidParts(g, L) : [[0, L]];
+          for (const [s0, s1] of parts) plinthFace(G.fac, foot, seed, x1 + tx * s0, z1 + tz * s0, x1 + tx * s1, z1 + tz * s1, X(s0), Z(s0), X(s1), Z(s1), plinth, nx, nz, s0);
+          if (late && !small && plinth > 0.25) {
+            plinthOpenings(D.fac, foot, ri * 97 + i, x1, z1, x2, z2, nx, nz, plinth, cnt, g && g.map(q => [q.s0, q.s1]), wo);
+            plinthLedge(N, foot, x1, z1, x2, z2, nx, nz, plinth, -wo - 0.01, parts, turnsOut(E[k], E[i]), turnsOut(E[i], E[j]));
+          }
         }
         if (!gaps) wallQuad(G.fac, X(0), Z(0), X(L), Z(L), yb, h + ext, nx, nz, tint, 0, U, 0, V, arow, seed, wf);
         else {   // a hall: the wall round its openings, the lintel over each (the facade's grid runs on across them)
@@ -379,6 +404,8 @@ function building(id, late = null) {
       near = true; if (!late) BLD[bid].eave = gb + yS;   // where the wires of the street come in (src/world/wires.js)
       if (late) gutters(N, { id, outer, eave: eaveRing, only: roof === 'gable' ? (nx, nz) => Math.abs(nz * o.ux - nx * o.uz) > 0.7 : null, y: yS - 0.03, yn: cornice ? yC - 0.05 : yS, old: row === 5, foot: (x, z) => gb - terrainH(x, z) });
     }
+    if (foot.ledge && plinth > 0.25) near = true;
+    if (late && foot.apron && !mh) plinthApron(N, foot, outer, BLD[bid].feet, footShut(hall, ph, outer));
     if (near && !late) nearParts(bb, N => drawLate(lr, SINKS, NOPEN, N));
     if (worship && o && !late) church(G.plain, STATE.goldGB, style, o, h, o.b * tanp, tint, name);
     // the roof for the walk (src/buildings/roofs.js): not a church's, nor over a passage
@@ -399,7 +426,7 @@ function flatEdge(b, outer, h, o, y, col) {
   vband(b, q, h - 0.09, y, sh(col, 0.86)); band(b, outer, q, h - 0.09, sh(col, 0.5), true);
 }
 function finishBuildings() {
-  STATE.GBC = null; frontsDone();
+  STATE.GBC = null; frontsDone(); releaseGroundSurf();
   for (const t of tiles.values()) {
     for (const [set, list] of [[t.m, t.meshes], [t.d, t.det]]) {
       const ms = [set.fac.mesh(matFac), set.roof.mesh(matRoof), set.plain.mesh(matPlain), set.ser.mesh(STATE.matSer), kitMesh(set.kit)];

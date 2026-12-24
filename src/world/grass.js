@@ -4,7 +4,7 @@ import { PAVED_GLSL, PAVING } from '../render/fort-paving.js';
 import { macroTex } from '../render/textures.js';
 import { POST, U, camera, renderer, scene, terrUniforms } from '../render/renderer.js';
 import { NO_LIFT } from '../render/world-space.js';
-import { triangulate } from '../core/util.js';
+import { offsetRing, triangulate } from '../core/util.js';
 import { yardRects } from '../landmarks/gardens.js';
 import { BGRID, BLD, COL } from './data.js';
 import { FENCE_TAG, WALL_TAG, WORKS_TAG } from './climb-tags.mjs';
@@ -151,7 +151,12 @@ function onGround() {
     if (seen.has(id)) continue; seen.add(id);
     const b = BLD[id], bb = b.bb; if (b.base > 0 || bb[2] < x0 || bb[0] > x1 || bb[3] < z0 || bb[1] > z1) continue;
     const t = ringTris(id); for (let k = 0; k < t.length; k += 2) S.push(t[k], 0, t[k + 1]);
-    const r = b.ring, n = r.length >> 1; for (let k = 0; k < n; k++) { const q = (k + 1) % n; seg(r[2 * k], r[2 * k + 1], r[2 * q], r[2 * q + 1], 0.7); }
+    let r = b.ring; const n = r.length >> 1;
+    if (b.apron) {   // the strip of concrete along its foot (src/buildings/plinths.js): the grass begins past it
+      const o = offsetRing(r, b.apron); for (let k = 0; k < n; k++) { const q = (k + 1) % n; S.push(r[2 * k], 0, r[2 * k + 1], r[2 * q], 0, r[2 * q + 1], o[2 * q], 0, o[2 * q + 1], r[2 * k], 0, r[2 * k + 1], o[2 * q], 0, o[2 * q + 1], o[2 * k], 0, o[2 * k + 1]); }
+      r = o;
+    }
+    for (let k = 0; k < n; k++) { const q = (k + 1) % n; seg(r[2 * k], r[2 * k + 1], r[2 * q], r[2 * q + 1], 0.7); }
   }
   eachSlab(x0, z0, x1, z1, (r, h) => {
     if (typeof h !== 'number' || h === WH) return;

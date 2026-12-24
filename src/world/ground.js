@@ -92,6 +92,12 @@ function groundSurf(x, z) {
   if (landSurf) h = Math.max(h, surfaceHeight(landSurf, x, z));
   return h === -Infinity ? terrainH(x, z) : h;
 }
+// the ground as it is seen: no layer of it writes depth, so the land-use colour, drawn last, hides the base wherever it lies
+function groundSeen(x, z) {
+  let h = landSurf ? surfaceHeight(landSurf, x, z) : -Infinity;
+  if (h === -Infinity && baseSurf) h = surfaceHeight(baseSurf, x, z);
+  return h === -Infinity ? terrainH(x, z) : h;
+}
 function releaseGroundSurf() { landSurf = null; LANDSUB = null; }
 // the deep grid lowered under a layer cut to the ground, on the nodes it says ([node, metres, …], ground-work.mjs dipsOf)
 function dig(dip) { for (let i = 0; i < dip.length; i += 2) if (DIP[dip[i]] < dip[i + 1]) DIP[dip[i]] = dip[i + 1]; }
@@ -355,4 +361,4 @@ async function groundDepth() {
   VLOW = vlow; await rest(); await terrainDepth(DIP); VLOW = null;
 }
 
-export { buildGround, groundDepth, groundSurf, releaseGroundSurf, startDepth, startGround };
+export { buildGround, groundDepth, groundSeen, groundSurf, releaseGroundSurf, startDepth, startGround };
