@@ -15,7 +15,8 @@ const KEY = (x, z) => Math.round(x * 10) * 1048576 + Math.round(z * 10);
 const segT = (x, z, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1e-9; return Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)); };
 
 /* the network: ways = [{ pts: flat x, z array, fwd / back: false where it may not be driven along / against its points,
-   cf / cb: the cost of a metre along / against them (1 by default), bridge }].
+   cf / cb: the cost of a metre along / against them (1 by default), bridge, curve: a street drawn in curves, whose own
+   points (road-curves.mjs) are no place to turn round }].
    OSM joins two ways at a shared node, but the lines of citydata.js are simplified and a through way may have lost the
    node where another one ends on it (a T junction) or crosses it: such an end is cut into the segment it lies on (within
    0.6 m), and with cross: true two ways crossing at grade (neither on a bridge) are joined where they cross. */
@@ -41,14 +42,15 @@ function buildNet(ways, opt = {}) {
   for (let s = 0; s < S.length; s += 2) { const wi = S[s], p = ways[wi].pts, i = S[s + 1], pts = [[p[i], p[i + 1]], ...(cuts.get(s) || []).sort((u, v) => u[0] - v[0]).map(c => [c[1], c[2]]), [p[i + 2], p[i + 3]]];
     for (let k = 0; k + 1 < pts.length; k++) { const [ax, az] = pts[k], [bx, bz] = pts[k + 1], len = Math.hypot(bx - ax, bz - az); if (len < 0.05) continue;
       E.push({ a: nodeOf(ax, az), b: nodeOf(bx, bz), len, way: wi, seg: i >> 1, dx: (bx - ax) / len, dz: (bz - az) / len }); } }
+  const ends = new Uint8Array(NX.length), hard = new Uint8Array(NX.length); for (const e of E) for (const n of [e.a, e.b]) { ends[n]++; if (!ways[e.way].curve) hard[n] = 1; }
   // directed edges: 2e along the segment, 2e + 1 against it; out[n] = the directed edges leaving node n
   const out = NX.map(() => []);
   E.forEach((e, i) => { const w = ways[e.way]; if (w.fwd !== false) out[e.a].push(2 * i); if (w.back !== false) out[e.b].push(2 * i + 1); });
   const CF = new Float32Array(2 * E.length); E.forEach((e, i) => { CF[2 * i] = ways[e.way].cf || 1; CF[2 * i + 1] = ways[e.way].cb || 1; });
   const grid = new Map();
   E.forEach((e, i) => cellsOf(Math.min(NX[e.a], NX[e.b]), Math.min(NZ[e.a], NZ[e.b]), Math.max(NX[e.a], NX[e.b]), Math.max(NZ[e.a], NZ[e.b]), k => { let l = grid.get(k); if (!l) grid.set(k, l = []); l.push(i); }));
-  const nd = 2 * E.length;
-  return { ways, NX, NZ, E, CF, cfMax: CF.reduce((a, b) => Math.max(a, b), 1), out, grid, cell, cache: new Map(), D: { dist: new Float64Array(nd), len: new Float64Array(nd), base: new Float64Array(nd), prev: new Int32Array(nd), mark: new Int32Array(nd), gen: 0 } };
+  const mid = Uint8Array.from(NX, (_, n) => +(ends[n] === 2 && !hard[n])), nd = 2 * E.length;   // mid[n]: a point within a curve
+  return { ways, NX, NZ, E, CF, mid, cfMax: CF.reduce((a, b) => Math.max(a, b), 1), out, grid, cell, cache: new Map(), D: { dist: new Float64Array(nd), len: new Float64Array(nd), base: new Float64Array(nd), prev: new Int32Array(nd), mark: new Int32Array(nd), gen: 0 } };
 }
 const dEnd = (net, d) => { const e = net.E[d >> 1]; return d & 1 ? e.a : e.b; };   // the node a directed edge ends at
 const dDir = (net, d) => { const e = net.E[d >> 1]; return d & 1 ? [-e.dx, -e.dz] : [e.dx, e.dz]; };
@@ -91,7 +93,7 @@ function routeTo(net, A, Bs, limit, maxTurn, uturn = Infinity) {
       /* back the way it came: a bus turns round where it must (at the end of its line), at a price; a tram only at the end
          of a track */
       const e2 = E[d2 >> 1], vx = d2 & 1 ? -e2.dx : e2.dx, vz = d2 & 1 ? -e2.dz : e2.dz, cs = ux * vx + uz * vz, back = (d2 >> 1) === (d >> 1) || cs < -0.97;
-      if (back ? !(uturn < Infinity || dead) : cs < cosMax) continue;
+      if (back ? !(uturn < Infinity && !net.mid[n] || dead) : cs < cosMax) continue;
       const tc = back ? (uturn < Infinity ? uturn : 30) : (1 - cs) * 6, cIn = c0 + tc, bIn = B0 + tc;
       const ks = byEdge.get(d2); if (ks) for (const k of ks) { const c = cIn + Bs[k].t * e2.len * CF[d2]; if (c < res[k].cost) res[k] = { cost: c, len: L0 + Bs[k].t * e2.len, base: bIn + Bs[k].t * e2.len, last: d }; }
       const c2 = cIn + e2.len * CF[d2]; if (L0 + e2.len <= limit && (D.mark[d2] !== g || c2 < D.dist[d2])) { D.mark[d2] = g; D.dist[d2] = c2; D.len[d2] = L0 + e2.len; D.base[d2] = bIn + e2.len; D.prev[d2] = d; H.push(c2, d2); }

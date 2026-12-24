@@ -20,6 +20,8 @@ const jKey = (x, z) => Math.round(x * 10) + ',' + Math.round(z * 10);
 // the tags of a street matched by its ends (street-tags.js) as they were before an end was snapped onto a ring
 const RTAGS = new WeakMap();
 const tagsOf = p => RTAGS.has(p) ? RTAGS.get(p) : streetTags(p);
+// the line p drawn as q (rounded, its ends perhaps moved with a node): the same street
+const keepTags = (q, p) => { RTAGS.set(q, tagsOf(p)); };
 
 // the circle through flat points (x, z) by least squares (Kåsa): [cx, cz, R]
 function fitCircle(P) {
@@ -147,4 +149,4 @@ function ringFillet(ox, oz, Rk, ax, az, dx, dz, sx, sz, r) {
   return { fx, fz, r, cut: t, t1x: ax - dx * t, t1z: az - dz * t, t2x: ox + (fx - ox) * Rk / fl, t2z: oz + (fz - oz) * Rk / fl, cx: ax + dx * u, cz: az + dz * u };
 }
 
-export { RING_AREAS, findRings, ringFillet, ringHW, tagsOf };
+export { RING_AREAS, findRings, keepTags, ringFillet, ringHW, tagsOf };

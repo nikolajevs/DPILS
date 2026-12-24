@@ -20,7 +20,9 @@ import { vidzemesWay } from './vidzemes-profile.mjs';
 import { rbOnLine } from './bridge-railway.js';
 import { rigasArchPath, rigasArchRoadComp } from './rigas-arch.js';
 import { CROSSINGS, CROSSINGS_LAT } from './street-tags.js';
-import { findRings, ringFillet, tagsOf } from './roundabouts.js';
+import { findRings, keepTags, ringFillet, tagsOf } from './roundabouts.js';
+import { roundRoads } from './road-curves.mjs';
+import { stillAxis } from './road-still.js';
 import { cutComp, cutTouches } from './cutting.js';
 import { buildSignals } from './signals.js';
 import { COL, LINES, M_ASPH, M_BALLAST, M_DIRT, M_MARK, M_PAVE, M_STREAM, ROAD, STREAM, TRAMLINES, inWater, matPlain } from './data.js';
@@ -272,6 +274,7 @@ async function buildLines() {
   /* the roundabouts (src/world/roundabouts.js): each becomes one closed circle (its first line, l.ring), the others of
      a chain leave the list, and the streets ending on it are snapped onto the circle; again in the order of the classes */
   const RINGS = findRings(sorted); sorted.sort((a, b) => rank(a) - rank(b));
+  for (const _ of roundRoads(sorted, { tagsOf, keepTags, still: stillAxis(sorted) })) if (due()) await pause();   // the bends of the lines (src/world/road-curves.mjs): l.pts is the curve, l.raw the line of the data
   /* Joints. OSM splits a street into ways at many nodes where nothing else meets it, and each piece was laid with square
      ends across its own last segment: where the two turn there, even by a few degrees, a wedge of ground showed between
      them from the centre line out, widest at the outer edge of the sidewalk (in the fortress by the Konstantin gate,
@@ -342,6 +345,9 @@ async function buildLines() {
       E[end] = [tx / tl, tz / tl];   // along the line: from the other line into this one at its start, on into it at its end
       if (l.cls === 3 && l.name < 0 && sorted[lj].name === l.name) MITER.add(li + ':' + lj);
     }
+    // two ways cut apart on a bend (road-curves.mjs): both across the way the curve runs there, whatever their classes
+    if (l.tan) for (const end of [0, 1]) { const k = end ? m - 2 : 0, i = end ? n - 2 : 0;
+      if (l.tan[end] && !E[end]?.[2] && Math.abs(dp[k] - p[i]) < 0.01 && Math.abs(dp[k + 1] - p[i + 1]) < 0.01) E[end] = l.tan[end]; }
     return E[0] || E[1] ? E : null;
   }
   let lampSeq = 0; const lampGrid = new Set(), tramLater = [];
@@ -734,7 +740,7 @@ async function buildLines() {
     const cum = new Float64Array(n); for (let i = 1; i < n; i++) cum[i] = cum[i - 1] + Math.hypot(p[2 * i] - p[2 * i - 2], p[2 * i + 1] - p[2 * i - 1]);
     // the turn of each vertex: a straight run of the line folds nothing, and most of the city is straight
     const bend = new Uint8Array(n); for (let i = 1; i < n - 1; i++) { const ax = p[2 * i] - p[2 * i - 2], az = p[2 * i + 1] - p[2 * i - 1], bx = p[2 * i + 2] - p[2 * i], bz = p[2 * i + 3] - p[2 * i + 1], l = Math.hypot(ax, az) * Math.hypot(bx, bz);
-      if (l > 1e-9 && (ax * bx + az * bz) / l < 0.985) bend[i] = 1; }
+      if (l > 1e-9 && ((ax * bx + az * bz) / l < 0.985 || Math.abs(ax * bz - az * bx) / l > 0.06 * (Math.hypot(ax, az) + Math.hypot(bx, bz)))) bend[i] = 1; }   // a corner, or a point of a curve of under 8 m
     const segD = (x, z, j) => { const ax = p[2 * j], az = p[2 * j + 1], dx = p[2 * j + 2] - ax, dz = p[2 * j + 3] - az, l2 = dx * dx + dz * dz || 1e-12; let t = ((x - ax) * dx + (z - az) * dz) / l2; t = t < 0 ? 0 : t > 1 ? 1 : t; return Math.hypot(ax + dx * t - x, az + dz * t - z); };
     const out = [];
     for (const o of q) {
