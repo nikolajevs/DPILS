@@ -16,7 +16,8 @@
      run it: it checks the speed of the car the driver reports and judges the run-over and the bullets against it.
    The numbers are a game's, not a test bench's: the "семёрка" quick and nimble, the Volga long, heavy and the fastest
    on a straight, the UAZ slower on the asphalt but the one that keeps its speed on the grass and climbs a high kerb, the
-   two BMW M5 the quickest of all on the asphalt and the worst off it. */
+   two BMW M5 the quickest of all on the asphalt and the worst off it, the two rally cars (the Quattro, the Impreza) sure of
+   foot on both, the quad bike small, light and at home where there is no road at all. */
 /* the drive (driveStep below): drive — the driven axle ('rwd': the rear, the "семёрка" and the Volga drift; '4wd': the
    UAZ pulls with both and keeps its line), cg — the share of the wheelbase from the front axle to the centre of mass
    (a front engine: more weight on the front wheels), hcg — its height (the load the braking throws onto the front
@@ -35,7 +36,9 @@
    that meet share the knock by it (carImpulse). The bevel gears of an open differential
    rub a little (lsd 0.1: the wheel on the grass still spins alone); the M5 have a limited-slip one.
    seat — the driver's eyes, pass — the passengers' (seats 1, 2, …): as many as the model has seats, the one beside the
-   driver, then the rear ones by the left door, by the right one and in the middle */
+   driver, then the rear ones by the left door, by the right one and in the middle; the rally cars have a cage and spare
+   wheels instead of a rear seat, the quad (saddle: people sit astride, in the open, over its roof line h) takes one
+   behind the driver. camUp — how high over h the chase camera looks from (0.45): over the heads of a quad's riders */
 export const CAR_SPEC = {
   car_vaz2107: { mass: 1030, x0: -2.28, x1: 1.857, hw: 0.81, h: 1.41, belt: 0.95, clear: 0.2, wb: 2.424, track: 1.39, wheelR: 0.285, seat: [-0.18, 1.1, -0.33], pass: [[-0.18, 1.1, 0.33], [-0.95, 1.08, -0.36], [-0.95, 1.08, 0.36], [-0.95, 1.08, 0]],
     droop: 0.125, bump: 0.16, brakeBias: 0.64, abs: false, drive: 'rwd', lsd: 0.1, pre: 0, vlock: 0, rg: 1.07, cg: 0.45, hcg: 0.52, mu: 1.05, muOff: 0.62, gears: [3.67, 2.1, 1.36, 1.0], fin: 4.1, idle: 850, red: 6200,
@@ -55,6 +58,18 @@ export const CAR_SPEC = {
   car_e60: { mass: 1830, x0: -2.525, x1: 2.288, hw: 0.92, h: 1.45, belt: 0.98, clear: 0.14, wb: 2.888, track: 1.601, wheelR: 0.33, seat: [-0.2, 1.13, -0.37], pass: [[-0.2, 1.13, 0.37], [-1.03, 1.13, -0.38], [-1.03, 1.13, 0.38], [-1.03, 1.13, 0]],
     droop: 0.09, bump: 0.14, brakeBias: 0.65, abs: true, drive: 'rwd', lsd: 0.45, pre: 0.3, vlock: 3, rg: 1.07, cg: 0.5, hcg: 0.5, mu: 1.12, muOff: 0.6, gears: [3.985, 2.652, 1.806, 1.392, 1.159, 1.0, 0.833], fin: 3.62, idle: 800, red: 8250,
     accel: 14.5, maxV: 55, brake: 11.5, rev: 8, steer: 0.57, lock: 0.9, beta: 1.0, roll: 0.15, rollOff: 1.0, offK: 0.1, step: 0.3, cam: 6.9 },
+  // the two rally cars: all four wheels pull, long springs and knobbly tyres. The Quattro of 1981 with its five cylinders
+  // and a heavy nose runs wide sooner; the Impreza WRC with the low flat four is lighter on its feet and quicker
+  car_quattro: { mass: 1290, x0: -2.219, x1: 2.203, hw: 0.84, h: 1.314, belt: 0.9, clear: 0.2, wb: 2.524, track: 1.386, wheelR: 0.317, seat: [-0.1, 1.11, -0.33], pass: [[-0.1, 1.11, 0.33]],
+    droop: 0.13, bump: 0.17, brakeBias: 0.64, abs: false, drive: '4wd', lsd: 0.3, pre: 0.2, vlock: 1, rg: 1.12, cg: 0.45, hcg: 0.5, mu: 1.06, muOff: 0.82, gears: [3.6, 2.125, 1.458, 1.071, 0.857], fin: 4.5, idle: 900, red: 6800,
+    accel: 11.5, maxV: 47, brake: 10.5, rev: 8, steer: 0.6, lock: 0.85, beta: 0.95, roll: 0.15, rollOff: 0.55, offK: 0.035, step: 0.36, cam: 6.5 },
+  car_impreza: { mass: 1230, x0: -2.132, x1: 2.144, hw: 0.89, h: 1.389, belt: 0.93, clear: 0.2, wb: 2.52, track: 1.6, wheelR: 0.335, seat: [-0.17, 1.15, -0.39], pass: [[-0.17, 1.15, 0.39]],
+    droop: 0.13, bump: 0.17, brakeBias: 0.63, abs: false, drive: '4wd', lsd: 0.4, pre: 0.3, vlock: 2, rg: 1.1, cg: 0.47, hcg: 0.48, mu: 1.1, muOff: 0.82, gears: [3.166, 1.882, 1.296, 0.972, 0.78], fin: 4.8, idle: 900, red: 7400,
+    accel: 13.5, maxV: 50, brake: 11, rev: 8, steer: 0.6, lock: 0.9, beta: 1.0, roll: 0.15, rollOff: 0.55, offK: 0.035, step: 0.36, cam: 6.5 },
+  // the quad bike: a V-twin of 0.8 l under a third of a ton, balloon tyres that do not mind the ground
+  car_outlander: { mass: 330, x0: -1.096, x1: 1.096, hw: 0.57, h: 1.12, belt: 0.88, clear: 0.3, wb: 1.3, track: 0.943, wheelR: 0.331, saddle: true, seat: [-0.02, 1.6, 0], pass: [[-0.5, 1.66, 0]],
+    droop: 0.15, bump: 0.19, brakeBias: 0.58, abs: false, drive: '4wd', lsd: 0.3, pre: 0.2, vlock: 1, rg: 1.05, cg: 0.48, hcg: 0.42, mu: 1.02, muOff: 0.88, gears: [2.7, 1.85, 1.35, 1.02, 0.8], fin: 9.6, idle: 1100, red: 7800,
+    accel: 11, maxV: 31, brake: 9, rev: 6, steer: 0.62, lock: 0.75, beta: 0.8, roll: 0.18, rollOff: 0.3, offK: 0.012, step: 0.46, cam: 4.6, camUp: 0.85 },
 };
 export const CAR_KINDS = Object.keys(CAR_SPEC);
 export const isCarKind = k => Object.prototype.hasOwnProperty.call(CAR_SPEC, k);

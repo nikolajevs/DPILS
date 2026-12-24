@@ -15,7 +15,7 @@ import { CAR_SPEC } from '../../server/vehicles.mjs';
    Every material is worldSpace: the page lifts all shaders by the terrain height, the garage stands at its own origin.
    The car starts at a three-quarter view. Render only on demand unless the player turns on the turntable. */
 const FRONT = -2.46;
-let renderer = null, scene = null, camera = null, spin = null, raf = 0, lastT = 0, canvas = null, ro = null;
+let renderer = null, scene = null, camera = null, spin = null, shade = null, raf = 0, lastT = 0, canvas = null, ro = null;
 let loaderP = null, want = '', shown = null, yaw = FRONT, pointer = null, lastX = 0, rotating = false, visible = false;
 const cache = new Map();   // key → the promise of its model (null if it did not come)
 
@@ -75,7 +75,7 @@ function build() {
   grad.addColorStop(0, '#fff'); grad.addColorStop(0.55, 'rgba(255,255,255,.75)'); grad.addColorStop(1, 'rgba(255,255,255,0)');
   g.fillStyle = grad; g.fillRect(0, 0, 256, 256);
   const fadeTex = new THREE.CanvasTexture(fade);
-  const shade = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 3.1), worldSpace(new THREE.MeshBasicMaterial({ color: 0x030711, map: fadeTex, transparent: true, opacity: 0.94, depthWrite: false })));
+  shade = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 3.1), worldSpace(new THREE.MeshBasicMaterial({ color: 0x030711, map: fadeTex, transparent: true, opacity: 0.94, depthWrite: false })));
   shade.rotation.x = -Math.PI / 2; shade.renderOrder = -1; spin.add(shade);
   ro = new ResizeObserver(fit); ro.observe(canvas);
   return true;
@@ -86,6 +86,7 @@ function fit() {
   renderer.setSize(w, h, false); camera.aspect = w / h;
   const S = CAR_SPEC[want];
   if (!S) return;
+  shade.scale.set(Math.min(1, (S.x1 - S.x0) / 4.1), Math.min(1, S.hw / 0.8), 1);   // drawn for a car, smaller under the quad
   // Leave room for the bumpers at every angle, including in a narrow portrait viewport.
   const span = Math.max((S.h + 0.9) / 0.65, Math.hypot(S.x1 - S.x0, S.hw * 2) / (camera.aspect * 0.77));
   const d = span / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
@@ -159,7 +160,7 @@ function hideGarage() {
     drop(scene);
   }
   if (renderer) { renderer.dispose(); renderer.forceContextLoss(); }
-  renderer = scene = camera = spin = shown = canvas = null; want = ''; rotating = false;
+  renderer = scene = camera = spin = shade = shown = canvas = null; want = ''; rotating = false;
 }
 const garageState = () => ({ renderer: !!renderer, shown: want, loaded: cache.size });   // for the tools
 

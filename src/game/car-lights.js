@@ -8,11 +8,15 @@ import { wallBottom, wallTop } from '../buildings/roofs.js';
 import { WATER_CAR } from '../../server/vehicles.mjs';
 
 // Centres measured on the glass, half-width, half-height, sweep towards the wing and slope with height.
-// The BMWs have a second, dimmer ring next to the projector. The older cars have warm halogen light.
+// The BMWs have a second, dimmer ring next to the projector, the Quattro and the quad a second lamp (twin) as bright as
+// the first; the tail lamps of the quad are round. The older cars have warm halogen light.
 const LAMPS = {
   car_vaz2107: { front: [1.777, 0.656, 0.48, 0.108, 0.059, 0.08, 0.12], back: [-2.228, 0.694, 0.49, 0.164, 0.06, 0.03, -0.13], square: true },
   car_gaz24:   { front: [2.096, 0.77, 0.723, 0.084, 0.084], back: [-2.55, 0.805, 0.766, 0.05, 0.043, 0, 0.16] },
   car_uaz469:  { front: [1.734, 0.977, 0.54, 0.082, 0.082, 0, 0.14], back: [-1.88, 0.815, 0.684, 0.039, 0.081, 0, -0.1] },
+  car_quattro: { front: [2.006, 0.668, 0.618, 0.066, 0.042], twin: [2.036, 0.668, 0.443, 0.062, 0.042], back: [-2.12, 0.708, 0.665, 0.07, 0.036, 0.3, 0.12], square: true, cool: 0.1 },
+  car_impreza: { front: [1.953, 0.642, 0.562, 0.09, 0.05, 0.42, -0.3], back: [-2.05, 0.766, 0.57, 0.15, 0.05, 0.36], square: true, cool: 0.2 },
+  car_outlander: { front: [0.982, 0.757, 0.367, 0.044, 0.044, 0.38, -0.06], twin: [1.04, 0.726, 0.245, 0.028, 0.028, 0.38, -0.06], back: [-1.075, 0.757, 0.41, 0.044, 0.044, 0.18], round: true, cool: 0.6 },
   car_e39:     { front: [2.121, 0.61, 0.597, 0.052, 0.052, 0.34, -0.13], ring: [2.165, 0.61, 0.442, 0.057, 0.057, 0.25, -0.13], back: [-2.382, 0.765, 0.602, 0.14, 0.05, 0.22], cool: 0.7 },
   car_e60:     { front: [2.062, 0.65, 0.664, 0.052, 0.05, 0.53, -0.43], ring: [2.119, 0.65, 0.542, 0.045, 0.044, 0.48, -0.43], back: [-2.393, 0.825, 0.65, 0.097, 0.052, 0.42, 0.2], cool: 1 },
 };
@@ -42,8 +46,9 @@ function lensGeometry(spec, front) {
   }
   if (front) {
     pair(spec.front, spec.square, [[0, 5], [0.42, 3.2], [0.84, 1.3], [1, 0.25]]);
+    if (spec.twin) pair(spec.twin, spec.square, [[0, 5], [0.42, 3.2], [0.84, 1.3], [1, 0.25]]);
     if (spec.ring) pair(spec.ring, false, [[0.75, 0], [0.87, 1.7], [1, 0.35]]);
-  } else pair(spec.back, true, [[0, 1.6], [0.75, 1], [1, 0.28]]);
+  } else pair(spec.back, !spec.round, [[0, 1.6], [0.75, 1], [1, 0.28]]);
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));

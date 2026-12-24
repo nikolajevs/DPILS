@@ -41,6 +41,21 @@ export const ENGINES = {
   car_uaz469: { cyl: 4, fire: [0, 180, 540, 360], bank: [0, 0, 0, 0], run: [0.42, 0.36, 0.36, 0.42], pipe: [2.1], cross: 0, tail: 0.35,
     muf: 820, boom: [72, 3.5, 1.0], W: 130, rasp: 0.48, rough: 0.24, imb: 0.12, tick: 0.36, tickF: 4300, intake: [360, 0.55], carb: 0.45, pop: 0.5,
     gearT: 21, axleT: 41, gearW: 1.0, axleW: 0.9, idle: 750, crank: 1.0, block: 0.55, gain: 1.12 },
+  // Audi WR: 2.1 l inline five with a turbo, the firing order 1-2-4-5-3 every 144° of the crank — the warble between a
+  // four and a six; a straight rally pipe, the turbine takes the edge off the pulses, bangs in it with the gas shut
+  car_quattro: { cyl: 5, fire: [0, 144, 576, 288, 432], bank: [0, 0, 0, 0, 0], run: [0.52, 0.42, 0.36, 0.42, 0.52], pipe: [2.4], cross: 0, tail: 0.55,
+    muf: 1250, boom: [88, 3.5, 1.0], W: 120, rasp: 0.4, rough: 0.14, imb: 0.08, tick: 0.2, tickF: 5400, intake: [560, 0.45], carb: 0.55, pop: 1.2,
+    gearT: 21, axleT: 37, gearW: 0.7, axleW: 0.3, idle: 900, crank: 0.6, block: 0.3, gain: 1.1 },
+  // EJ20: 2.0 l flat four with a turbo, the firing order 1-3-2-4, headers of unequal length — two of the pulses come
+  // late to the collector, and the even beat of a four turns into the boxer's rumble; the straight gears of a rally box
+  car_impreza: { cyl: 4, fire: [0, 360, 180, 540], bank: [0, 0, 0, 0], run: [0.4, 1.35, 0.5, 1.55], pipe: [2.5], cross: 0, tail: 0.5,
+    muf: 1100, boom: [76, 4.5, 1.0], W: 130, rasp: 0.38, rough: 0.16, imb: 0.14, tick: 0.18, tickF: 5000, intake: [480, 0.45], carb: 0.5, pop: 1.3,
+    gearT: 23, axleT: 39, gearW: 0.9, axleW: 0.25, idle: 900, crank: 0.55, block: 0.28, gain: 1.15 },
+  // Rotax 810: a V-twin of 80°, 0.8 l: the second cylinder fires 280° after the first and then nothing for 440° — the lope
+  // of a big motorcycle; a short pipe and a small muffler right behind the rider, the belt of the variator humming
+  car_outlander: { cyl: 2, fire: [0, 280], bank: [0, 0], run: [0.45, 0.6], pipe: [1.1], cross: 0, tail: 0.25,
+    muf: 1000, boom: [105, 3, 1.1], W: 140, rasp: 0.4, rough: 0.16, imb: 0.1, tick: 0.3, tickF: 5200, intake: [420, 0.5], carb: 0.4, pop: 0.5,
+    gearT: 27, axleT: 33, gearW: 0.45, axleW: 0.5, idle: 1100, crank: 0.45, block: 0.45, gain: 1.1 },
   // S62: 4.9 l 90° V8, cross-plane crank, the firing order 1-5-4-8-6-3-7-2 (1–4 the right bank, 5–8 the left), a
   // throttle for each cylinder (the induction's howl at full throttle), two pipes crossed over
   car_e39: { cyl: 8, fire: [0, 630, 450, 180, 90, 360, 540, 270], bank: [0, 0, 0, 0, 1, 1, 1, 1], run: [0.42, 0.48, 0.48, 0.42, 0.42, 0.48, 0.48, 0.42],

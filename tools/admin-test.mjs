@@ -137,7 +137,8 @@ const join = async (name, key) => {
 };
 try {
   let up = false;
-  for (let k = 0; k < 60 && !up; k++) { try { up = (await req('/health')).j.ok === true; } catch (e) { await sleep(250); } }
+  // the world and the graphs of the bots take 6–25 s by the machine (14.4 s on a slow CI runner): wait up to a minute
+  for (let k = 0; k < 240 && !up; k++) { try { up = (await req('/health')).j.ok === true; } catch (e) { await sleep(250); } }
   ok(up, 'the server is up', serverLog.slice(0, 400));
   if (!up) throw new Error('server did not start');
 
@@ -455,7 +456,7 @@ try {
   if (!ex) child.kill();
   startServer();
   let back = false;
-  for (let k = 0; k < 60 && !back; k++) { try { back = (await req('/health')).j.ok === true; } catch (e) { await sleep(250); } }
+  for (let k = 0; k < 240 && !back; k++) { try { back = (await req('/health')).j.ok === true; } catch (e) { await sleep(250); } }
   ok(back, 'the server is back up', serverLog.slice(-400));
   ok((await api('overview')).status === 401, 'the old session died with the process');
   const login2 = await req('/admin/login', { method: 'POST', body: { pass: 'test-admin-pass' } });

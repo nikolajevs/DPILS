@@ -28,6 +28,7 @@ import { inSolid, solidPush } from './solids.js';
 import { makeCarContact, placeCarContact } from './car-contact.js';
 import { damageSmoke, dentCar, dentModel, dropDents, hurtCar, readyDents, syncDamage } from './car-damage.js';
 import { beamOff, carLights, disposeCarLights } from './car-lights.js';
+import { steerTurn } from './car-crew.js';
 import { tyrePuff, waterSplash } from './nades.js';
 import { playSound, soundBuf, splashSound } from './sfx.js';
 import { ENGINES, engineFails, engineNode, engineReady } from './engine-sound.js';
@@ -182,7 +183,7 @@ function place(c) {
     w.position.y = radius + THREE.MathUtils.clamp(stroke, -spec.droop, spec.bump);
     w.rotation.y = i < 2 ? c.steer : 0; w.rotation.z = -c.wheelSpin[i];
   }
-  if (p.steer) p.steer.quaternion.setFromAxisAngle(p.ax, -c.steer * 6);
+  if (p.steer) p.steer.quaternion.setFromAxisAngle(p.ax, -c.steer * steerTurn(c.kind));
 }
 
 /* ---------- the messages of the server ---------- */
@@ -739,7 +740,7 @@ function carCam(cam, dt) {
     cam.rotation.set(P.pitch + c.pitch * q - c.roll * t + sp0 * 0.7, P.yaw, c.roll * q + c.pitch * t + sr0 * 0.7); return true;
   }
   // the camera follows the car up and down with a little lag: a landing sinks the car under it, the camera catches up
-  const up = c.y + S.h + 0.45; CAR.camY = CAR.camY == null || Math.abs(up - CAR.camY) > 3 ? up : CAR.camY + (up - CAR.camY) * Math.min(1, dt * 7);
+  const up = c.y + S.h + (S.camUp || 0.45); CAR.camY = CAR.camY == null || Math.abs(up - CAR.camY) > 3 ? up : CAR.camY + (up - CAR.camY) * Math.min(1, dt * 7);
   const pitch = P.pitch, tx = c.x, ty = CAR.camY, tz = c.z;
   const dist = S.cam + Math.min(2.5, Math.abs(c.v) * 0.06), dx = Math.sin(P.yaw) * Math.cos(pitch), dy = -Math.sin(pitch), dz = Math.cos(P.yaw) * Math.cos(pitch);
   let d = dist;
@@ -907,7 +908,7 @@ function revsOf(c) {
    d: the distance (the air dulls it); dop: the Doppler factor of its pitch */
 function engineSet(e, c, load, vol, pan, d = 0, dop = 1) {
   if (!e || e.gone) return;
-  const S = CAR_SPEC[c.kind], E = ENGINES[c.kind], t = e.ctx.currentTime, sp = Math.hypot(c.v, c.vl || 0);
+  const S = CAR_SPEC[c.kind], E = ENGINES[c.kind], open = S.saddle, t = e.ctx.currentTime, sp = Math.hypot(c.v, c.vl || 0);
   if (!e.node && !e.osc) {
     const n = engineNode(e.ctx, e.kind, e.seed);
     if (n) { n.connect(e.mg); e.node = n; e.prm = {}; n.parameters.forEach((v, k) => { e.prm[k] = v; }); }
@@ -929,7 +930,7 @@ function engineSet(e, c, load, vol, pan, d = 0, dop = 1) {
     const P = e.prm, gear = e.own ? c.gear : c.revG ?? 0, top = S.gears.length - 1;
     P.rpm.setTargetAtTime(rpm * dop, t, ign ? 0.025 : 0.01); P.load.setTargetAtTime(load, t, 0.04);
     P.ign.setValueAtTime(ign, t); P.cut.setValueAtTime(cut ? 1 : 0, t); P.starter.setTargetAtTime(starter, t, starter ? 0.01 : 0.04);
-    P.cabin.setValueAtTime(e.own && CAR.view ? 1 : 0, t);   // the processor glides between the two
+    P.cabin.setValueAtTime(e.own && CAR.view && !open ? 1 : 0, t);   // the processor glides between the two
     // the axle sings by its crown wheel's teeth, the gearbox by its mesh outside the direct gear (the reverse's straight teeth the loudest)
     P.axle.setTargetAtTime(Math.abs(c.v) / (2 * Math.PI * S.wheelR) * E.axleT * dop, t, 0.05);
     P.axleAmp.setTargetAtTime(E.axleW * Math.min(1, sp / 25) * (0.4 + 0.6 * load), t, 0.1);
@@ -939,7 +940,7 @@ function engineSet(e, c, load, vol, pan, d = 0, dop = 1) {
     const Z = REC[c.kind];
     if (Z) {   // the recordings where there are some (the starter and the catch of a start are the model's), the model the rest
       const cov = recMix(e, Z, rpm, load, ign && !starter ? caught : 0, cut, dop, t);
-      e.mg.gain.setTargetAtTime(Math.sqrt(1 - cov), t, 0.05); e.cf.frequency.setTargetAtTime(e.own && CAR.view ? 900 : 20000, t, 0.1);
+      e.mg.gain.setTargetAtTime(Math.sqrt(1 - cov), t, 0.05); e.cf.frequency.setTargetAtTime(e.own && CAR.view && !open ? 900 : 20000, t, 0.1);
     }
   } else if (e.osc) {
     const o = e.osc, x = Math.min(1.05, rpm / S.red), fq = rpm * dop / 30, lim = cut ? 0.55 + 0.45 * Math.random() : 1;   // the limiter's stutter
@@ -957,7 +958,7 @@ function engineSet(e, c, load, vol, pan, d = 0, dop = 1) {
   // the gravel's crunch off the road, a lighter rattle of the setts; the tyres' hum on the road, a hiss of spray when it is wet
   const setts = c.setts || 0, wetK = c.wetK || 0;
   if (e.gr) { e.gr.s.playbackRate.setTargetAtTime(0.75 + Math.min(0.6, sp / 40) + 0.35 * setts, t, 0.1); e.gr.g.gain.setTargetAtTime(0.3 * Math.min(1, sp / 15) * (0.7 + 0.6 * sl) * (1 - paved + 0.35 * setts), t, 0.08); }
-  e.rd.f.frequency.setTargetAtTime(250 + sp * 14 + 900 * wetK, t, 0.2); e.rd.g.gain.setTargetAtTime(0.25 * Math.min(1.3, (sp / 30) ** 1.5) * (0.35 + 0.65 * paved) * (1 + 0.7 * wetK) * (e.own && CAR.view ? 1.3 : 1), t, 0.15);
+  e.rd.f.frequency.setTargetAtTime(250 + sp * 14 + 900 * wetK, t, 0.2); e.rd.g.gain.setTargetAtTime(0.25 * Math.min(1.3, (sp / 30) ** 1.5) * (0.35 + 0.65 * paved) * (1 + 0.7 * wetK) * (e.own && CAR.view && !open ? 1.3 : 1), t, 0.15);
   if (e.wg) { e.wg.gain.setTargetAtTime(0.09 * Math.min(1, (sp / 38) ** 2), t, 0.2); e.wf.frequency.setTargetAtTime(300 + sp * 22, t, 0.2); }
   e.g.gain.setTargetAtTime(vol, t, 0.05);
   e.bus.frequency.setTargetAtTime(d ? 16000 / (1 + d * 0.06) : 18000, t, 0.1);
@@ -998,9 +999,9 @@ function engineStop(e, shut = false) {
     } catch (err) {}
   }, shut ? 1400 : 700);
 }
-// a door of a car: opened, then shut; the own one at full, another's within 30 m
+// a door of a car: opened, then shut; the own one at full, another's within 30 m. A quad has none
 function doors(c, own) {
-  const A = H.audio(); if (!A) return;
+  const A = H.audio(); if (!A || CAR_SPEC[c.kind].saddle) return;
   const s = own ? { d: 0, pan: 0 } : H.spot(c.x, c.y + 1, c.z); if (s.d > 30) return;
   const vol = own ? 0.3 : 0.3 * (1 - s.d / 30) ** 2, lp = own ? 0 : 16000 / (1 + s.d * 0.06);
   try {
@@ -1250,7 +1251,7 @@ function carTick(dt) {
   document.body.classList.toggle('carnear', i >= 0);
   hint(keyName(SET.keys.use) + (i > 0 ? ' — сесть пассажиром · свободно мест: ' + freeSeats(at).length : ' — сесть за руль'), i >= 0);
 }
-const SEAT_KEYS = () => TOUCH ? '' : ' · ' + keyName(SET.keys.w1) + '–' + keyName(SET.keys.w5) + ' — пересесть';
+const SEAT_KEYS = () => TOUCH ? '' : ' · ' + keyName(SET.keys.w1) + '–' + keyName(SET.keys['w' + (CAR_SPEC[CAR.me.kind].pass.length + 1)]) + ' — пересесть';   // as many as the car has seats
 
 // the ground, the asphalt, the walls and the houses exactly as the driver's car meets them, for the road swarm of the
 // tools (tools/road-swarm-page.mjs), which drives many cars over the city with this very physics
