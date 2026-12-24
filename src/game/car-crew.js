@@ -18,7 +18,7 @@ const WHEEL = {
   car_e60: { at: [0.33, 0.93, -0.37], ax: [0.93, -0.37, 0], r: 0.18 },
   car_quattro: { at: [0.364, 0.878, -0.323], ax: [0.909, -0.417, 0], r: 0.155 },
   car_impreza: { at: [0.237, 0.844, -0.383], ax: [0.982, -0.189, 0], r: 0.155 },
-  car_outlander: { at: [0.1425, 1.065, 0], ax: [0.447, -0.894, 0], r: 0.34, bars: true, turn: 1 },
+  car_outlander: { at: [0.1425, 1.065, 0], ax: [0.447, -0.894, 0], r: 0.37, bars: true, turn: 1 },
 };
 const SADDLE = { car_outlander: [[0.08, 0.37, 0.34], [-0.17, 0.37, 0.36]] };
 const steerTurn = kind => WHEEL[kind].turn || 6;

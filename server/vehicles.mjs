@@ -60,10 +60,10 @@ export const CAR_SPEC = {
     accel: 14.5, maxV: 55, brake: 11.5, rev: 8, steer: 0.57, lock: 0.9, beta: 1.0, roll: 0.15, rollOff: 1.0, offK: 0.1, step: 0.3, cam: 6.9 },
   // the two rally cars: all four wheels pull, long springs and knobbly tyres. The Quattro of 1981 with its five cylinders
   // and a heavy nose runs wide sooner; the Impreza WRC with the low flat four is lighter on its feet and quicker
-  car_quattro: { mass: 1290, x0: -2.219, x1: 2.203, hw: 0.84, h: 1.314, belt: 0.9, clear: 0.2, wb: 2.524, track: 1.386, wheelR: 0.317, seat: [-0.2, 1.05, -0.33], pass: [[-0.2, 1.05, 0.33]],
+  car_quattro: { mass: 1290, x0: -2.219, x1: 2.203, hw: 0.84, h: 1.314, belt: 0.9, clear: 0.2, wb: 2.524, track: 1.386, wheelR: 0.317, seat: [-0.1, 1.11, -0.33], pass: [[-0.1, 1.11, 0.33]],
     droop: 0.13, bump: 0.17, brakeBias: 0.64, abs: false, drive: '4wd', lsd: 0.3, pre: 0.2, vlock: 1, rg: 1.12, cg: 0.45, hcg: 0.5, mu: 1.06, muOff: 0.82, gears: [3.6, 2.125, 1.458, 1.071, 0.857], fin: 4.5, idle: 900, red: 6800,
     accel: 11.5, maxV: 47, brake: 10.5, rev: 8, steer: 0.6, lock: 0.85, beta: 0.95, roll: 0.15, rollOff: 0.55, offK: 0.035, step: 0.36, cam: 6.5 },
-  car_impreza: { mass: 1230, x0: -2.132, x1: 2.144, hw: 0.89, h: 1.389, belt: 0.93, clear: 0.2, wb: 2.52, track: 1.6, wheelR: 0.335, seat: [-0.3, 1.08, -0.39], pass: [[-0.3, 1.08, 0.39]],
+  car_impreza: { mass: 1230, x0: -2.132, x1: 2.144, hw: 0.89, h: 1.389, belt: 0.93, clear: 0.2, wb: 2.52, track: 1.6, wheelR: 0.335, seat: [-0.17, 1.15, -0.39], pass: [[-0.17, 1.15, 0.39]],
     droop: 0.13, bump: 0.17, brakeBias: 0.63, abs: false, drive: '4wd', lsd: 0.4, pre: 0.3, vlock: 2, rg: 1.1, cg: 0.47, hcg: 0.48, mu: 1.1, muOff: 0.82, gears: [3.166, 1.882, 1.296, 0.972, 0.78], fin: 4.8, idle: 900, red: 7400,
     accel: 13.5, maxV: 50, brake: 11, rev: 8, steer: 0.6, lock: 0.9, beta: 1.0, roll: 0.15, rollOff: 0.55, offK: 0.035, step: 0.36, cam: 6.5 },
   // the quad bike: a V-twin of 0.8 l under a third of a ton, balloon tyres that do not mind the ground
