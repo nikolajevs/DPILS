@@ -4,6 +4,7 @@ import { HX, HY, reduceMotion } from '../core/env.js';
 import { TOUCH } from '../render/device.js';
 import { CAR_SPEED, POST, U, scene } from '../render/renderer.js';
 import { onePass, worldSpace } from '../render/world-space.js';
+import { metalSky } from '../render/metal.js';
 import { modelTextures } from '../render/shrink.js';
 import { addMover } from '../render/lamp-shadows.js';
 import { CARS } from '../../server/combat.mjs';
@@ -87,7 +88,7 @@ export function carSample() {
   for (const maps of [{ map }, { map, ...metal }, { map, normalMap: map }, { map, ...metal, normalMap: map }, { map, emissiveMap: map }]) {
     for (const transparent of maps.normalMap || maps.emissiveMap ? [false] : [false, true]) {
       const m = new THREE.MeshStandardMaterial({ ...maps, transparent, side: THREE.DoubleSide });
-      g.add(new THREE.Mesh(geo, onePass(worldSpace(m))));
+      g.add(new THREE.Mesh(geo, metalSky(onePass(worldSpace(m)))));
     }
   }
   g.add(makeCarContact(CAR_SPEC[CARS[0].key]));
@@ -102,7 +103,7 @@ function loader() {
 }
 function model(kind) {
   if (!tpl.has(kind)) tpl.set(kind, loader().then(L => new Promise(res => L.load(FILES[kind], g => {
-    g.scene.traverse(o => { if (o.isMesh) { onePass(worldSpace(o.material)); o.castShadow = true; o.receiveShadow = true; o.userData.shared = true; } });   // the clones share it: nothing is disposed with a car
+    g.scene.traverse(o => { if (o.isMesh) { metalSky(onePass(worldSpace(o.material))); o.castShadow = true; o.receiveShadow = true; o.userData.shared = true; } });   // the clones share it: nothing is disposed with a car
     shadowParts(g.scene);
     res(g.scene);
   }, undefined, () => res(null)))).catch(() => null));
