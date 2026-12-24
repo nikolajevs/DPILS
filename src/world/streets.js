@@ -359,21 +359,26 @@ async function buildLines() {
   /* One-way ramps (OSM oneway, street-tags.js) that leave the end of a two-way road together, as at both ends of the
      teardrop junction at VienД«bas tilts: OSM starts both from the road's end node, so their kerbs and edge lines crossed
      in a V. Each is laid in its half of the road it splits from (a lane's half width aside at the node), turning back to
-     its own line over 30 m. */
+     its own line over 30 m, and starts square across that road, like its end: cut across their own directions, the two left
+     a wedge of grass over the whole street (55.8674, 26.5120). → the cuts for frame's E, null where an end is no split */
   const ONE = []; sorted.forEach((l, li) => { if (l.cls <= 3) { const t = tagsOf(l.pts); if (t && t.oneway) { const p = l.pts, n = p.length; ONE.push([p[0], p[1], li, 0], [p[n - 2], p[n - 1], li, 1]); } } });
   const dirFrom = (p, end) => { const n = p.length >> 1; let acc = 0, x = end ? p[2 * n - 2] : p[0], z = end ? p[2 * n - 1] : p[1]; const x0 = x, z0 = z;
     for (let k = 1; k < n && acc < 15; k++) { const i = end ? n - 1 - k : k; acc += Math.hypot(p[2 * i] - x, p[2 * i + 1] - z); x = p[2 * i]; z = p[2 * i + 1]; }
     const l = Math.hypot(x - x0, z - z0) || 1; return [(x - x0) / l, (z - z0) / l]; };
   function splitApart(li, pts, dp, hw) {
-    const n = pts.length, m = dp.length >> 1;
+    const n = pts.length, m = dp.length >> 1, cut = [null, null];
     for (const end of [0, 1]) {
       const ex = end ? pts[n - 2] : pts[0], ez = end ? pts[n - 1] : pts[1], near = o => Math.abs(o[0] - ex) < 1 && Math.abs(o[1] - ez) < 1;
-      const sibs = ONE.filter(o => o[2] !== li && near(o)); if (sibs.length !== 1 || !ENDS.some(o => near(o) && !ONE.some(q => q[2] === o[2]))) continue;
+      const sibs = ONE.filter(o => o[2] !== li && near(o)), stem = ENDS.find(o => near(o) && !ONE.some(q => q[2] === o[2])); if (sibs.length !== 1 || !stem) continue;
       const a = dirFrom(pts, end), b = dirFrom(sorted[sibs[0][2]].pts, sibs[0][3]); let bx = a[0] + b[0], bz = a[1] + b[1]; const bl = Math.hypot(bx, bz) || 1; bx /= bl; bz /= bl;
+      // the way the road runs on past its end, where both turn off it by less than 60°
+      const q = sorted[stem[2]].pts, k = q.length, e = Math.hypot(q[k - 2] - ex, q[k - 1] - ez) < 1, sx = e ? q[k - 2] - q[k - 4] : q[0] - q[2], sz = e ? q[k - 1] - q[k - 3] : q[1] - q[3], sl = Math.hypot(sx, sz) || 1;
+      if (Math.min(sx * a[0] + sz * a[1], sx * b[0] + sz * b[1]) > 0.5 * sl) { bx = sx / sl; bz = sz / sl; cut[end] = end ? [-bx, -bz, hw] : [bx, bz, hw]; }
       let px = -bz, pz = bx; if (px * a[0] + pz * a[1] < 0) { px = -px; pz = -pz; }
       const idx = Array.from({ length: m }, (_, k) => end ? m - 1 - k : k), cum = [0]; for (let k = 1; k < m; k++) cum.push(cum[k - 1] + Math.hypot(dp[2 * idx[k]] - dp[2 * idx[k - 1]], dp[2 * idx[k] + 1] - dp[2 * idx[k - 1] + 1]));
       for (let k = 0; k < m && cum[k] < 30; k++) { const t = cum[k] / 30, w = hw * (1 - t * t * (3 - 2 * t)), i = idx[k]; dp[2 * i] += px * w; dp[2 * i + 1] += pz * w; }
     }
+    return cut;
   }
   const splitAt = (li, x, z) => { const me = sorted[li], seen = new Set();
     for (const [ex, ez, lj] of ENDS) if (lj !== li && Math.abs(ex - x) < 2.5 && Math.abs(ez - z) < 2.5 && sorted[lj].name === me.name && sorted[lj].cls === me.cls) seen.add(lj);
@@ -965,9 +970,12 @@ async function buildLines() {
       for (const sg of [1, -1]) mark(li, dp, H.map(h => sg * (h - 0.02)), 0.09, GUT, 'g');   // the gutter shadow at each kerb
     } else if (one) {   // a one-way ramp (OSM oneway): its lanes of 3.5 m with margins, kerbs and edge lines, no sidewalk
       const h1 = tags.hw || Math.max(2.6, tags.lanes * 1.75 + 0.85);
-      if (!sm) { splitApart(li, pts, dp, h1); l.je = je = jointEnds(li, dp); }
+      const cut = sm ? null : splitApart(li, pts, dp, h1);
+      if (cut) { const at = jointEnds(li, dp); l.je = je = cut[0] || cut[1] ? [cut[0] || at?.[0] || null, cut[1] || at?.[1] || null] : at; }
       const ramp = TERR.on && joinVienibas(dp, je, h1);
-      carriage(groups[def[2]], dp, -h1, h1, lineCol[cls], je);
+      const rp = dp.slice(), m0 = dp.length - 2, LAP = 0.4;   // the asphalt starts a little way on the road it splits from: their rows across lie up to BULGE apart in height, a seam of grass
+      if (cut?.[0]) { rp[0] -= cut[0][0] * LAP; rp[1] -= cut[0][1] * LAP; } if (cut?.[1]) { rp[m0] += cut[1][0] * LAP; rp[m0 + 1] += cut[1][1] * LAP; }
+      carriage(groups[def[2]], rp, -h1, h1, lineCol[cls], je);
       // gore: a ramp that leaves the side of another carriageway (OSM starts it on that way) has no kerb or edge line over
       // its first metres, where it still lies on the other's asphalt
       const gk = tags.gore || tags.goreEnd ? (() => { const m = dp.length >> 1, c = [0]; for (let i = 1; i < m; i++) c.push(c[i - 1] + Math.hypot(dp[2 * i] - dp[2 * i - 2], dp[2 * i + 1] - dp[2 * i - 1]));
