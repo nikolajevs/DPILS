@@ -1,5 +1,4 @@
-import { fortLatheAx } from './monuments.js';
-import { fortArchRing, fortP, fortTBox, fortTile, fortWallPlane } from './gates.js';
+import { fortArchRing, fortP, fortTBox, fortTile, fortWallPlane } from './parts.js';
 import { FTS, FTT } from './textures.js';
 import { FORT_BLD, FORT_CLASSIC } from './houses.mjs';
 import { lmFlag } from '../landmarks/university.js';
@@ -11,9 +10,10 @@ import { COL } from '../world/data.js';
 import { wallSegment } from '../buildings/roofs.js';
 import { WALL_TAG } from '../world/climb-tags.mjs';
 import { terrainH } from '../world/terrain.js';
+import { floorOf, standing } from './stand.js';
 import { addStaticCar } from '../world/cars.js';
 import { polyA } from '../core/geometry.js';
-import { bbox, hash, hb, pip, sh } from '../core/util.js';
+import { hash, hb, pip, sh } from '../core/util.js';
 
 // a frame for one side of a building: u out of the wall, v along it from 0 to L
 function fortSideFrame(f, A, B, inside) {
@@ -269,8 +269,7 @@ function fortPolice(K) {
   const B = FORT_CLASSIC.find(b => b.key === 'kom'); if (!B) return; const f = B.f, P = (u, v, y) => fortP(f, u, v, y);
   // letters and the plate on the front of the centre (the front of the risalit is the plane v = 0.9, facing +v)
   const g = [...lmW(f, 0, 0.9), -f[3], f[2]];   // u' = v - 0.9 out of the wall, v' = -u along it
-  fortTile(K.cut, g, 0.06, 1, -61.6, -50.7, 4.74, 5.32, FTT.policija);
-  fortTile(K.det, g, 0.03, 1, -54.2, -53.6, 1.3, 2.1, FTT.polplate);   // on the pier left of the door
+  standing(floorOf(B), () => { fortTile(K.cut, g, 0.06, 1, -61.6, -50.7, 4.74, 5.32, FTT.policija); fortTile(K.det, g, 0.03, 1, -54.2, -53.6, 1.3, 2.1, FTT.polplate); });   // the plate on the pier left of the door
   for (const u of [47.5, 64.8]) { const w = lmW(f, u, 10.5); lmFlag(K.cap, w[0], w[1], 0, 8.5, [f[2], f[3]], 1.9); }
   // railing along the front, open opposite the door
   const BLK = hb('#24272a');
@@ -282,19 +281,7 @@ function fortPolice(K) {
       wallSegment(A[0], A[1], Bq[0], Bq[1], 0.1, Math.max(terrainH(A[0], A[1]), terrainH(Bq[0], Bq[1])) + 1.3, -Infinity, WALL_TAG);
     }
   }
-  // the car park behind: asphalt with white bays, rows of cars nose to the kerb, every third a police car
-  const AS = hb('#55575a'), LN = hb('#d9d9d4');
-  polyA(K.cap, [P(-1.5, -32.2, 0.03), P(108.4, -32.2, 0.03), P(108.4, -66.7, 0.03), P(-1.5, -66.7, 0.03)], AS, 0, 1, 0);
-  for (const [v0, v1] of [[-32.6, -38.4], [-41.4, -47.2], [-52.5, -58.3], [-60.6, -66.4]]) for (let u = 1.125; u < 105; u += 2.75)
-    polyA(K.cap, [P(u - 0.06, v0, 0.04), P(u + 0.06, v0, 0.04), P(u + 0.06, v1, 0.04), P(u - 0.06, v1, 0.04)], LN, 0, 1, 0);
-  const COLS = ['#2f3338', '#8d9196', '#c9ccd0', '#5b1f22', '#203a5c', '#e9e9e6', '#3d4a3a', '#6b6f73'];
-  let n = 0;
-  for (const [vRow, face] of [[-35.5, 1], [-44.3, -1], [-55.4, 1], [-63.4, -1]]) for (let u = 2.5; u < 104; u += 2.75) {
-    const r = hash(Math.round(u * 10) * 31 + Math.round(-vRow * 10)); if (r < 0.5) continue;
-    const w = lmW(f, u, vRow), d = [-f[3] * face, f[2] * face], police = r > 0.8 || (n % 3 === 0 && r > 0.55);
-    fortCar(K.cap, w[0], w[1], d[0], d[1], police ? hb('#f2f2ef') : hb(COLS[Math.floor(r * 97) % COLS.length]), police); n++;
-  }
 }
-function fortBuildings(K) { for (const B of FORT_BLD) fortArsenal(K, B); for (const B of FORT_CLASSIC) fortClassic(K, B); fortPolice(K); }
+function fortBuildings(K) { for (const B of FORT_BLD) standing(floorOf(B), () => fortArsenal(K, B)); for (const B of FORT_CLASSIC) standing(floorOf(B), () => fortClassic(K, B)); fortPolice(K); }
 
 export { fortBuildings, fortCar };

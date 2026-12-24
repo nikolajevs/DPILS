@@ -14,6 +14,7 @@ import { RISE, headroom, roofLift, wallBottom, wallTop } from '../buildings/roof
 import { STAND, ladderGrab } from '../buildings/ladders.js';
 import { SET } from './settings.js';
 import { HX, HY } from '../core/env.js';
+import { groundH } from '../fortress/ground-height.js';
 
 /* ---------- player ---------- */
 // eye: height of the eyes over the feet (1.7 standing, 1.1 crouched); up: the jump, metres over the ground; vy: its speed;
@@ -58,7 +59,7 @@ function stops(id, px, pz, alt, low, rlow) {
   return alt + 1.9 > wallBottom(id);   // not the parapet of a bridge overhead
 }
 function collide(feet, alt = feet) {
-  const high = alt - terrainH(P.x, P.z) > 2.5;   // up on a roof the cars in the street below do not push
+  const high = alt - groundH(P.x, P.z, alt) > 2.5;   // up on a roof the cars in the street below do not push
   for (let it = 0; it < 2; it++) {
     const low = upLow(P.x, P.z, feet), rlow = rbLow(P.x, P.z, feet);
     COL.pushOut(P, 0.45, (id, px, pz) => stops(id, px, pz, alt, low, rlow));

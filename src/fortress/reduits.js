@@ -3,7 +3,8 @@ import { LMWS } from '../landmarks/tiles.js';
 import { shrub } from '../landmarks/hedges.js';
 import { COL } from '../world/data.js';
 import { polyA } from '../core/geometry.js';
-import { area2, hash, hb, offsetRing, sh, triangulate } from '../core/util.js';
+import { hash, hb, offsetRing, sh, triangulate } from '../core/util.js';
+import { floorOf, standing } from './stand.js';
 
 /* ---- the reduits of the lunettes ----
    Casemated keeps of red brick standing in the dry moats of the outer works (OSM: defensive_works=reduit, named
@@ -78,6 +79,6 @@ function fortReduit(K, B) {
     shrub(x, z, 2.3 * sc, 1.7 * sc, { green: k % 2 ? 'clip' : 'free', y: B.top });
   }
 }
-function fortReduits(K) { for (const B of FORT_RED) fortReduit(K, B); }
+function fortReduits(K) { for (const B of FORT_RED) standing(floorOf(B), () => fortReduit(K, B)); }
 
 export { fortReduits };

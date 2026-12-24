@@ -52,6 +52,17 @@ for (const w of ways) {
   else if (t.man_made === 'bridge' && w.closed) F.bridges.push([t.material || '', flat(w.pts)]);
 }
 for (const [t, p] of nodeTags) if (t.barrier === 'sally_port' || t.barrier === 'city_gate') F.ports.push([t.name || '', p[0], p[1]]);
+// the ways round the fortress with what they are paved with (src/fortress/ways.js): citydata.js knows only their class
+const TRAIL = /^(grass|dirt|ground|earth|sand|mud)$/, SURF = { asphalt: 'asph', concrete: 'conc', 'concrete:plates': 'conc', paving_stones: 'pav', sett: 'sett', cobblestone: 'cob', unhewn_cobblestone: 'cob', wood: 'wood', compacted: 'grav', gravel: 'grav', fine_gravel: 'grav', unpaved: 'grav', pebblestone: 'grav', bricks: 'brk' };
+F.ways = []; for (const w of ways) {
+  const t = w.tags, h = t.highway, kind = h === 'steps' ? 'steps' : /^(footway|path|cycleway|pedestrian)$/.test(h) ? 'path' : h === 'track' ? 'track' : /^(service|living_street|residential|unclassified|tertiary|secondary)$/.test(h) ? 'street' : '';
+  if (!kind || w.pts.length < 2 || !w.pts.some(p => Math.hypot(p[0] + 2790, p[1] + 390) < 600)) continue;
+  const surf = TRAIL.test(t.surface || '') ? 'trail' : SURF[t.surface] || (kind === 'path' && h === 'path' ? 'trail' : kind === 'track' ? 'trail' : '');
+  F.ways.push([kind, surf, +t.width || 0, (t.area === 'yes' && w.closed ? 'a' : '') + (t.bridge ? 'b' : '') + (t.tunnel ? 't' : '') + (t.footway === 'sidewalk' ? 's' : '') + (t.footway === 'crossing' ? 'x' : '') + (t.service === 'parking_aisle' ? 'p' : ''), flat(w.pts)]);
+}
+// the lawns that lie within the paved squares by the arsenal (src/fortress/paving.js cuts them out of the paving)
+const LAWNS = ['794299392', '794299393', '794299394', '794299395', '794299396', '794299397', '794299398', '794299400'];
+F.lawns = ways.filter(w => LAWNS.includes(w.id)).map(w => flat(w.pts));
 F.guns = []; for (const [t, p] of nodeTags) if (t.historic === 'cannon') F.guns.push([t.name || '', p[0], p[1]]);
 
 // The escarp of the inner rampart is mapped as a few long open walls; chain them end to end (the high side stays on
@@ -71,6 +82,6 @@ for (const w of openWalls) if (!used.has(w.id)) F.walls.push(flat(w.pts));
 
 const round = a => a.map(v => Math.round(v * 10) / 10);
 const out = { rings: F.rings.map(([k, n, p]) => [k, n, round(p)]), main: round(F.main), walls: F.walls.map(round), banks: F.banks.map(([k, p]) => [k, round(p)]),
-  moats: F.moats.map(([k, p]) => [k, round(p)]), ditches: F.ditches.map(round), tunnels: F.tunnels.map(([n, p]) => [n, round(p)]), bridges: F.bridges.map(([m, p]) => [m, round(p)]), ports: F.ports, guns: F.guns };
+  moats: F.moats.map(([k, p]) => [k, round(p)]), ditches: F.ditches.map(round), tunnels: F.tunnels.map(([n, p]) => [n, round(p)]), bridges: F.bridges.map(([m, p]) => [m, round(p)]), ports: F.ports, guns: F.guns, lawns: F.lawns.map(round), ways: F.ways.map(([k, s, w, f, p]) => [k, s, w, f, round(p)]) };
 fs.writeFileSync(outFile, '/* Daugavpils fortress from OpenStreetMap (© OpenStreetMap contributors, ODbL), built by tools/fortress.js */\nwindow.FORTRESS = ' + JSON.stringify(out) + ';\n');
-console.log(`rings ${out.rings.length}, main escarp ${out.main.length / 2} points, walls ${out.walls.length}, embankments ${out.banks.length}, moats ${out.moats.length}, ditches ${out.ditches.length}, tunnels ${out.tunnels.length}, bridges ${out.bridges.length}, gates ${out.ports.length}, guns ${out.guns.length}`);
+console.log(`rings ${out.rings.length}, main escarp ${out.main.length / 2} points, walls ${out.walls.length}, embankments ${out.banks.length}, moats ${out.moats.length}, ditches ${out.ditches.length}, tunnels ${out.tunnels.length}, bridges ${out.bridges.length}, gates ${out.ports.length}, guns ${out.guns.length}, lawns ${out.lawns.length}, ways ${out.ways.length}`);

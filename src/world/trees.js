@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { PP } from '../render/post.js';
-import { fortTreeY } from '../fortress/build.js';
+import { fortLift } from '../fortress/ground-height.js';
 import { fortNoTree } from '../fortress/ground-height.js';
 import { SQ_SPRUCES } from '../landmarks/unity-square.js';
 import { SHOP_TREES } from '../landmarks/shops.js';
@@ -169,7 +169,7 @@ async function buildTrees() {
   const sphereOf = (l, n, cx, cz) => {
     box.makeEmpty();
     for (let i = 0; i < n; i++) {
-      const x = l[6 * i], z = l[6 * i + 1], g = hi[l[6 * i + 2]].userData, sc = l[6 * i + 3], sy = l[6 * i + 5], r = Math.max(g.R, g.H / 2) * sc + 1, y = fortTreeY(x, z) + terrainH(x, z);
+      const x = l[6 * i], z = l[6 * i + 1], g = hi[l[6 * i + 2]].userData, sc = l[6 * i + 3], sy = l[6 * i + 5], r = Math.max(g.R, g.H / 2) * sc + 1, y = fortLift(x, z) + terrainH(x, z);
       box.expandByPoint(bp.set(x - cx - r, y - 1, z - cz - r)); box.expandByPoint(bp.set(x - cx + r, y + g.H * sy + 1, z - cz + r));
     }
     return box.getBoundingSphere(new THREE.Sphere());
@@ -190,7 +190,7 @@ async function buildTrees() {
     const L = new THREE.InstancedMesh(fg, matTreeFar, n), ts = sphereOf(l, n, cx, cz); L.boundingSphere = ts;
     for (let i = 0; i < n; i++) {
       const type = l[6 * i + 2], sc = l[6 * i + 3], v = l[6 * i + 4], sy = l[6 * i + 5], H = hi[type].userData.H; types[i] = type + 8 * variantOf(v);
-      M.compose(new THREE.Vector3(l[6 * i] - cx, fortTreeY(l[6 * i], l[6 * i + 1]), l[6 * i + 1] - cz), q0, new THREE.Vector3(sc * H / 2, sy * H, 1)); L.setMatrixAt(i, M); L.setColorAt(i, tint(v));
+      M.compose(new THREE.Vector3(l[6 * i] - cx, fortLift(l[6 * i], l[6 * i + 1]), l[6 * i + 1] - cz), q0, new THREE.Vector3(sc * H / 2, sy * H, 1)); L.setMatrixAt(i, M); L.setColorAt(i, tint(v));
     }
     fg.setAttribute('aType', new THREE.InstancedBufferAttribute(types, 1));
     L.position.set(cx, 0, cz); L.instanceMatrix.needsUpdate = true; L.instanceColor.needsUpdate = true; L.onBeforeRender = a2cOn; L.onAfterRender = a2cOff; L.userData.noProbe = true; scene.add(L);
@@ -203,7 +203,7 @@ async function buildTrees() {
     const w = t.w = { n, xz: new Float32Array(2 * n), kind: new Uint8Array(n), mat: new Float32Array(16 * n), col: new Float32Array(3 * n) };
     for (let i = 0; i < n; i++) {
       const x = l[6 * i], z = l[6 * i + 1], sc = l[6 * i + 3], v = l[6 * i + 4], sy = l[6 * i + 5]; q.setFromAxisAngle(up, v * 6.283);
-      M.compose(bp.set(x, fortTreeY(x, z), z), q, new THREE.Vector3(sc, sy, sc)); M.toArray(w.mat, 16 * i); tint(v).toArray(w.col, 3 * i); w.xz[2 * i] = x; w.xz[2 * i + 1] = z; w.kind[i] = l[6 * i + 2];
+      M.compose(bp.set(x, fortLift(x, z), z), q, new THREE.Vector3(sc, sy, sc)); M.toArray(w.mat, 16 * i); tint(v).toArray(w.col, 3 * i); w.xz[2 * i] = x; w.xz[2 * i + 1] = z; w.kind[i] = l[6 * i + 2];
     }
   }
   // the instanced meshes of the levels, as large as they had to be so far (cap)

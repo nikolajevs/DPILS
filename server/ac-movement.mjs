@@ -69,7 +69,7 @@ function judge(p, next, world, now, cap, car, pace) {
   const slack = car ? 6 : 3;
   const credit = Math.min(slack + cap, (prev?.credit ?? slack) + dt * cap);
   const lift = Math.min(13, (prev?.lift ?? 3) + dt * 10);
-  const floor = world.floorAt?.(next.x, next.z) ?? world.ground(next.x, next.z);
+  const floor = world.floorAt?.(next.x, next.z, next.y - next.eye) ?? world.ground(next.x, next.z, next.y - next.eye);
   const walking = !first && !car && prev && !prev.car;
   const stride = walking ? Math.min(STRIDE.bank, prev.stride + (now - prev.at) / 1000 * pace * STRIDE.over) : STRIDE.bank;
   if (dist > (first ? 80 : credit)) return dist > 20 ? 'teleport' : 'speed';
@@ -85,7 +85,7 @@ function judge(p, next, world, now, cap, car, pace) {
       const x = p.x + (next.x - p.x) * f, z = p.z + (next.z - p.z) * f, eye = p.eye + (next.eye - p.eye) * f;
       const y = p.y + rise * f, at = h => {
         const b = world.buildingAt(x, z, h);
-        return b && !(b.base > 0) && h < (b.y ?? b.wh?.top ?? world.ground(x, z) + b.top - 0.5) ? b.ring || b : null;
+        return b && !(b.base > 0) && h < (b.y ?? b.wh?.top ?? world.ground(x, z, h) + b.top - 0.5) ? b.ring || b : null;
       };
       const b = at(y - 0.45);
       return b && at(y - eye + 0.35) ? a.wall = b : null;
