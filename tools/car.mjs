@@ -1,13 +1,16 @@
 #!/usr/bin/env node
-/* Builds the drivable cars from Sketchfab downloads (all CC BY 4.0, credits in models/README.md):
+/* Builds the drivable cars from Sketchfab downloads (CC BY 4.0 where not said otherwise, credits in models/README.md):
      models/car_uaz469.glb   UAZ-469, army green, worn      by buh-late       (b5a9f983a5a143f2a6994e083ef2b867)
      models/car_vaz2107.glb  VAZ-2107 «Zhiguli», with cabin by Aslan_         (55bd23c141284e758e4eacc01df14037)
      models/car_gaz24.glb    GAZ-24 «Volga», with cabin     by maxdragon      (19074d0e6287462ea5e2be3e0a115665)
      models/car_e39.glb      BMW M5 E39, red, with cabin    by BlackSnow02    (531a5a93da5d493d9918eb36f011c20d)
      models/car_e60.glb      BMW M5 E60, blue, with cabin   by lostbobcat4952812 (f4e5d063bbd9473c89b5fc5f17283982)
+     models/car_quattro.glb  Audi Ur-Quattro, rally livery  by RDoman         (b9ccdd8ddc154ee99ab153794042fd07)
+     models/car_impreza.glb  Subaru Impreza, rally, white   by jeandiz        (e0dfd3b6d19947df85002fd8de0a3a02), CC BY-NC 4.0
+     models/car_outlander.glb   Outlander, a quad bike      by Mariks14       (068e9e38826b4a4aab4fa9a8f3e6c2f5)
    The download needs a Sketchfab account and its token (sketchfab.token, see tools/sf-dl.mjs):
      node tools/sf-dl.mjs <uid> .claude/car-src/zip/<name>.zip gltf   and unzip it into .claude/car-src/<name>/
-     node tools/car.mjs [<source dir, .claude/car-src by default>] [uaz469|vaz2107|gaz24|e39|e60|all]
+     node tools/car.mjs [<source dir, .claude/car-src by default>] [uaz469|vaz2107|gaz24|e39|e60|quattro|impreza|outlander|all]
 
    Unlike the removed parked BMWs (one vertex-coloured mesh of 4000 triangles), these are meant to be driven, so
    they keep their detail, their textures and their cabin, and their wheels come apart. Every file leaves here in the
@@ -29,14 +32,22 @@
 import fs from 'node:fs';
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
-import { dedup, join, meshopt, palette, prune, textureCompress } from '@gltf-transform/functions';
-import { MeshoptEncoder } from 'meshoptimizer';
+import { dedup, join, meshopt, palette, prune, simplifyPrimitive, textureCompress, weldPrimitive } from '@gltf-transform/functions';
+import { MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
 import sharp from 'sharp';
 
 const srcDir = process.argv[2] || '.claude/car-src', which = process.argv[3] || 'all';
 // yaw: the turn about +y that brings the source's nose to +x; tyre: the nodes holding the four tyres (the four lowest
 // win, so a spare wheel is left in the body); steer: the steering wheel's node; wheelbase: the real one, metres;
 // metal: materials left in a modeller's marker colour (the E60's pink hubs, purple and orange arms) painted dark steel;
+// corners: materials of a source merged into one mesh each whose pieces are the four wheels', cut into four by the corner
+// they stand at (nodes corner_0…3, a tyre: corner_…:<material>); split: such materials cut into their loose pieces, so
+// the steering wheel, the brake discs come free (nodes piece_<material>_<n>); round: pieces of a wheel that lie off its hub (the nuts,
+// the spokes); drop / dropNode: materials and nodes left out (the crew of the rally car: the players sit there);
+// thin: [nodes, share] simplified to that share of their triangles; bars: the handlebar of a quad bike [its hub, the
+// axis of the column] in the finished frame, the nodes of cfg.steer turn about it;
+// fine: the few textures kept at 2048 px where a source brings dozens of 4096 px ones: its other colour and normal maps
+// go to 1024 px, the rest to 512 px;
 // glow: when given, only these materials keep their emissive (the E60 lit its badges, stitching and screws at night)
 const CFG = {
   uaz469: { out: 'models/car_uaz469.glb', yaw: Math.PI / 2, wheelbase: 2.38, tyre: /^u wheel(\.\d+)?$/, glass: /^glass$/ },
@@ -45,10 +56,17 @@ const CFG = {
   e39: { out: 'models/car_e39.glb', yaw: -Math.PI / 2, wheelbase: 2.83, tyre: /^Object_39\.00\d$/, steer: /^Object_35\.002$/, glass: /^window$/ },
   e60: { out: 'models/car_e60.glb', yaw: -Math.PI / 2, wheelbase: 2.888, tyre: /^WHEEL_LF_RT_Battistrada_0/, glass: /^RearWindow1Mtl/,
     metal: /^(Hub1|Upperarm1|Upperarmb1|Springtop1|Cupper1|W1)Mtl/, glow: /^(Gauges1|LeftDrlHeadlights1)Mtl/, drop: /^RightSetabelt1Mtl/ },
+  quattro: { out: 'models/car_quattro.glb', yaw: Math.PI / 2, wheelbase: 2.524, corners: /^(Rubber|Rims)$/, split: /^(Plastic|Metal|Inside_Metal)$/, tyre: /^corner_\d:Rubber$/,
+    steer: /^piece_Inside_Metal_(0|17)$/, glass: /^Glass$/, glow: /^$/ },
+  impreza: { out: 'models/car_impreza.glb', yaw: Math.PI / 2, wheelbase: 2.52, tyre: /^Wheel\.00\d$/, steer: /^wheel$/, glass: /^glass$/,
+    drop: /^(driver|notes)$/, dropNode: /^seatbelts/, thin: [/^(Brake Caliper|spring)/, 0.15],
+    glow: /^lcd_screen$/, fine: /^(livery|interior|wheel)_base$/ },
+  outlander: { out: 'models/car_outlander.glb', yaw: 0, wheelbase: 1.3, tyre: /^STD_(Carcass|TrailBlocks)_(FL|FR|RL|RR)$/, glass: /Optical$/,
+    round: /_(FL|FR|RL|RR)$/, steer: /^STD_(Bars|BarEnd|Brake_L|Display|HandGrip|SwitchBracket|SwitchPod|ThrottleArm)/, bars: [[0.18, 0.99, 0], [0.447, -0.894, 0]] },
 };
 const DROP_EXT = ['KHR_materials_transmission', 'KHR_materials_volume', 'KHR_materials_specular', 'KHR_materials_ior', 'KHR_materials_clearcoat'];
 
-await MeshoptEncoder.ready;
+await MeshoptEncoder.ready; await MeshoptSimplifier.ready;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder });
 
 // column-major 4×4 helpers
@@ -134,11 +152,48 @@ function ringAxis(pts) {
   return ax[0] < 0 ? ax.map(v => -v) : ax;   // pointing forward, from the driver to the dashboard
 }
 
+/* a mesh of a merged source cut apart: the triangles of each primitive whose material matches go, piece by piece (what
+   shares a vertex position is one piece), into new nodes beside the old one — `corners` gathers the pieces into the four
+   corners of the car, `split` leaves each to itself */
+function cut(doc, meshNodes, cfg) {
+  for (const n of meshNodes) for (const p of [...n.getMesh().listPrimitives()]) {
+    const mat = p.getMaterial()?.getName() || '', corner = cfg.corners?.test(mat);
+    if (!corner && !cfg.split?.test(mat)) continue;
+    const A = p.getAttribute('POSITION').getArray(), idx = p.getIndices() ? p.getIndices().getArray() : Uint32Array.from({ length: A.length / 3 }, (_, i) => i);
+    const at = new Map(), up = [], find = i => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
+    const weld = i => { const k = [0, 1, 2].map(j => Math.round(A[i * 3 + j] * 1e4)).join(); let w = at.get(k); if (w === undefined) { at.set(k, w = up.length); up.push(w); } return w; };
+    const w = Array.from(idx, weld);
+    for (let i = 0; i < w.length; i += 3) { up[find(w[i + 1])] = find(w[i]); up[find(w[i + 2])] = find(w[i]); }
+    const pieces = new Map(), W = n.getWorldMatrix();
+    for (let i = 0; i < w.length; i += 3) { const r = find(w[i]); if (!pieces.has(r)) pieces.set(r, []); pieces.get(r).push(idx[i], idx[i + 1], idx[i + 2]); }
+    const out = new Map(); let k = 0;
+    for (const tri of pieces.values()) {
+      let name = `piece_${mat}_${k++}`;
+      if (corner) { let x = 0, z = 0; for (const i of tri) { const v = apply(W, A[i * 3], A[i * 3 + 1], A[i * 3 + 2]); x += v[0]; z += v[2]; } name = `corner_${(x > 0 ? 1 : 0) + (z > 0 ? 2 : 0)}:${mat}`; }
+      if (!out.has(name)) out.set(name, []); for (const i of tri) out.get(name).push(i);
+    }
+    for (const [name, tri] of out) {
+      const used = [...new Set(tri)], to = new Map(used.map((v, i) => [v, i])), q = doc.createPrimitive().setMaterial(p.getMaterial());
+      for (const sem of p.listSemantics()) {
+        const B = p.getAttribute(sem), b = B.getArray(), s = B.getElementSize(), c = new b.constructor(used.length * s);
+        used.forEach((v, i) => { for (let j = 0; j < s; j++) c[i * s + j] = b[v * s + j]; });
+        q.setAttribute(sem, doc.createAccessor().setType(B.getType()).setNormalized(B.getNormalized()).setArray(c));
+      }
+      q.setIndices(doc.createAccessor().setType('SCALAR').setArray(Uint32Array.from(tri, v => to.get(v))));
+      const node = doc.createNode(name).setMatrix(n.getMatrix()).setMesh(doc.createMesh(name).addPrimitive(q)), dad = n.getParentNode();
+      (dad || n.listParents().find(o => o.propertyType === 'Scene')).addChild(node);
+    }
+    n.getMesh().removePrimitive(p);
+  }
+}
+
 async function build(name) {
   flippedNormals = 0;
   const cfg = CFG[name], doc = await io.read(`${srcDir}/${name}/scene.gltf`), root = doc.getRoot();
   const scene = root.getDefaultScene() || root.listScenes()[0];
-  const meshNodes = root.listNodes().filter(n => n.getMesh() && listScene(n) === scene && n.getMesh().listPrimitives().some(p => p.getMode() === 4 && !cfg.drop?.test(p.getMaterial()?.getName() || '')));
+  if (cfg.corners || cfg.split) cut(doc, root.listNodes().filter(n => n.getMesh() && listScene(n) === scene), cfg);
+  if (cfg.thin) for (const n of root.listNodes()) if (n.getMesh() && under(n, cfg.thin[0])) for (const p of n.getMesh().listPrimitives()) { weldPrimitive(p); simplifyPrimitive(p, { simplifier: MeshoptSimplifier, ratio: cfg.thin[1], error: 0.02 }); }
+  const meshNodes = root.listNodes().filter(n => n.getMesh() && listScene(n) === scene && !(cfg.dropNode && under(n, cfg.dropNode)) && n.getMesh().listPrimitives().some(p => p.getMode() === 4 && !cfg.drop?.test(p.getMaterial()?.getName() || '')));
 
   // 1. the turn to the city's axes, then the scale from the wheelbase measured between the tyres
   const R = rotY(cfg.yaw);
@@ -160,18 +215,18 @@ async function build(name) {
   if (new Set(wheels.map(w => w.name)).size !== 4) throw new Error(`${name}: the tyres do not sit at four corners: ${wheels.map(w => r3(w.hub))}`);
 
   // 3. sort the pieces: a piece lying inside a tyre's disc and centred on its hub turns with it (rim, cap, brake disc)
-  const inWheel = (b, w) => {
+  const inWheel = (b, w, off) => {
     const c = b.mn.map((v, i) => (v + b.mx[i]) / 2), tol = w.r * 0.06;
     return b.mn[0] > w.mn[0] - tol && b.mx[0] < w.mx[0] + tol && b.mn[1] > w.mn[1] - tol && b.mx[1] < w.mx[1] + tol &&
-      b.mn[2] > w.mn[2] - 0.06 && b.mx[2] < w.mx[2] + 0.06 && Math.hypot(c[0] - w.hub[0], c[1] - w.hub[1]) < w.r * 0.15;
+      b.mn[2] > w.mn[2] - 0.06 && b.mx[2] < w.mx[2] + 0.06 && (off || Math.hypot(c[0] - w.hub[0], c[1] - w.hub[1]) < w.r * 0.15);
   };
   const groups = { body: [], steer: [] }; for (const w of wheels) groups[w.name] = [];
   for (const n of meshNodes) {
-    const W = mul(F, n.getWorldMatrix()), b = meshBox(n, W), w = wheels.find(w => inWheel(b, w));
+    const W = mul(F, n.getWorldMatrix()), b = meshBox(n, W), w = wheels.find(w => inWheel(b, w, cfg.round && under(n, cfg.round)));
     groups[w ? w.name : cfg.steer && under(n, cfg.steer) ? 'steer' : 'body'].push({ n, W, b });
   }
   // the steering wheel: its ring (cfg.steer) and whatever lies within the ring's box around its hub (spokes, horn pad)
-  if (groups.steer.length) {
+  if (groups.steer.length && !cfg.bars) {
     const rb = union(groups.steer.map(g => g.b)), rc = rb.mn.map((v, i) => (v + rb.mx[i]) / 2), rr = Math.max(...rb.mx.map((v, i) => v - rb.mn[i])) / 2;
     groups.body = groups.body.filter(g => {
       const c = g.b.mn.map((v, i) => (v + g.b.mx[i]) / 2), inside = g.b.mn.every((v, i) => v > rb.mn[i] - 0.01) && g.b.mx.every((v, i) => v < rb.mx[i] + 0.01);
@@ -186,7 +241,7 @@ async function build(name) {
     const pts = [];
     for (const { n, W } of groups.steer) for (const p of n.getMesh().listPrimitives()) { const A = p.getAttribute('POSITION'), a = A.getArray(), s = A.getElementSize(); for (let i = 0; i < A.getCount(); i++) pts.push(apply(W, a[i * s], a[i * s + 1], a[i * s + 2])); }
     const b = union(groups.steer.map(g => g.b));
-    steer = { hub: b.mn.map((v, i) => (v + b.mx[i]) / 2), axis: ringAxis(pts) };
+    steer = cfg.bars ? { hub: cfg.bars[0], axis: cfg.bars[1] } : { hub: b.mn.map((v, i) => (v + b.mx[i]) / 2), axis: ringAxis(pts) };
   }
 
   // 4. the new tree: car > body | wheel_* | steer > the baked pieces
@@ -219,9 +274,11 @@ async function build(name) {
   await doc.transform(prune(), dedup(), palette({ min: 3 }), join({ keepNamed: false }), prune(), dedup());
   for (const m of root.listMaterials()) for (const [slot, t] of [['base', m.getBaseColorTexture()], ['normal', m.getNormalTexture()], ['mr', m.getMetallicRoughnessTexture()], ['occ', m.getOcclusionTexture()], ['emissive', m.getEmissiveTexture()]])
     if (t && !t.getName().endsWith('_pal')) t.setName(/^Palette/i.test(m.getName()) ? m.getName() + '_pal' : (m.getName() || 'mat') + '_' + slot);
+  const big = cfg.fine ? 1024 : 2048;
   await doc.transform(
-    textureCompress({ encoder: sharp, targetFormat: 'webp', resize: [2048, 2048], pattern: /_(base|normal)$/, quality: 86 }),
-    textureCompress({ encoder: sharp, targetFormat: 'webp', resize: [1024, 1024], pattern: /_(mr|occ|emissive)$/, quality: 86 }),
+    ...(cfg.fine ? [textureCompress({ encoder: sharp, targetFormat: 'webp', resize: [2048, 2048], pattern: cfg.fine, quality: 86 })] : []),
+    textureCompress({ encoder: sharp, targetFormat: 'webp', resize: [big, big], pattern: cfg.fine ? new RegExp(`^(?!${cfg.fine.source.slice(1)}).*_(base|normal)$`) : /_(base|normal)$/, quality: 86 }),
+    textureCompress({ encoder: sharp, targetFormat: 'webp', resize: [big / 2, big / 2], pattern: /_(mr|occ|emissive)$/, quality: 86 }),
     prune(), dedup(),
   );
 

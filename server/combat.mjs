@@ -353,7 +353,7 @@ export const INV = { nadeMax: 2, medMax: 3, reserveCap: 2, itemCount: 48, pickR:
    reads it into the player (p.car, game.mjs) without taking it out of the garage: the driving of the cars hangs on it. */
 export const ECON = {
   start: { coins: 1000, items: { g5: 1, sight: 1, med: 2, car_vaz2107: 1 }, kit: { guns: [5, null], attach: ['sight', null], pack: ['med', 'med'], car: 'car_vaz2107' } },   // a new stash: an M4A1 with a red dot and two kits, put on as the first kit, and a «семёрка» in the garage
-  price: { g0: 500, g1: 450, g2: 1100, g3: 120, g4: 1300, g5: 800, g6: 950, g7: 900, g8: 1600, car_vaz2107: 2500, car_gaz24: 3500, car_uaz469: 5000, car_e39: 7000, car_e60: 9000, sight: 300, optic: 650, med: 60, nade: 80, smoke: 70, napalm: 120,
+  price: { g0: 500, g1: 450, g2: 1100, g3: 120, g4: 1300, g5: 800, g6: 950, g7: 900, g8: 1600, car_vaz2107: 2500, car_outlander: 3000, car_gaz24: 3500, car_uaz469: 5000, car_quattro: 6000, car_e39: 7000, car_impreza: 8000, car_e60: 9000, sight: 300, optic: 650, med: 60, nade: 80, smoke: 70, napalm: 120,
     a0: 40, a1: 35, a2: 60, a3: 20, a4: 90, a5: 45, a6: 50, a7: 45, a8: 140 },   // a box of rounds (AMMO_BOX)
   sell: 0.4,   // the shop buys back at 40 % of the price
   kill: 25, botKill: 10, head: 10, cargo: 60, win: 500, holy: 250, siege: 300, drone: 30,   // the coins (drone: an FPV kamikaze shot down)
@@ -364,9 +364,12 @@ export const ITEM_KEYS = ['g0', 'g1', 'g2', 'g3', 'g4', 'g5', 'g6', 'g7', 'g8', 
 // the garage: the cars for the players (models/car_<model>.glb), cheapest first; at most one of each in a stash
 export const CARS = [
   { key: 'car_vaz2107', name: 'ВАЗ-2107', file: 'models/car_vaz2107.glb', about: '«Семёрка»: лёгкая и юркая, четыре двери, салон на пятерых.' },
+  { key: 'car_outlander', name: 'Квадроцикл Outlander', file: 'models/car_outlander.glb', about: 'Маленький и лёгкий, едет без дорог. Двое верхом, без кабины: от пуль не укрывает.' },
   { key: 'car_gaz24', name: 'Волга ГАЗ-24', file: 'models/car_gaz24.glb', about: 'Длинная и тяжёлая «Волга»: много железа между вами и пулей.' },
   { key: 'car_uaz469', name: 'УАЗ-469', file: 'models/car_uaz469.glb', about: 'Армейский вездеход под тентом: высокий, полный привод, бездорожье.' },
+  { key: 'car_quattro', name: 'Audi Quattro', file: 'models/car_quattro.glb', about: 'Раллийная легенда 1981 года: пять цилиндров, турбина, полный привод. Два места.' },
   { key: 'car_e39', name: 'BMW M5 E39', file: 'models/car_e39.glb', about: 'Классика конца девяностых: V8, задний привод, салон в бежевой коже.' },
+  { key: 'car_impreza', name: 'Subaru Impreza', file: 'models/car_impreza.glb', about: 'Раллийная, оппозитный мотор и полный привод: быстра и на асфальте, и на траве. Два места.' },
   { key: 'car_e60', name: 'BMW M5 E60', file: 'models/car_e60.glb', about: 'V10 до 8250 оборотов и семь передач: самая быстрая машина гаража.' },
 ];
 export const CAR_KEYS = CARS.map(c => c.key);
