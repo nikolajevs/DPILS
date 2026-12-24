@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { STATE } from '../core/state.js';
 import { P, keys } from './player.js';
 import { terrainH, walkLift } from '../world/terrain.js';
+import { grassBack, grassCut } from '../world/grass.js';
 import { resumeGame } from './pointer-lock.js';
 import { canvas, scene } from '../render/renderer.js';
 import { worldSpace } from '../render/world-space.js';
@@ -89,7 +90,7 @@ function fillBody(body, { kind, w }) {
 // Hundreds of locations fit in the join message. Only build the few models visible from this part of town.
 function hideItem(it) {
   if (!it.group) return;
-  scene.remove(it.group);
+  scene.remove(it.group); grassBack('item' + it.id);
   it.group.traverse(o => { if (o.isMesh && !o.userData.shared && !o.material.userData.pooled) o.material.dispose(); });
   it.group = null;
 }
@@ -97,7 +98,7 @@ onProps(() => { for (const it of items.values()) hideItem(it); });   // replace 
 function showItem(it) {
   const g = it.group = makeMesh(it);
   it.baseY = walkLift(it.x, it.z) + (it.rise || 0);
-  g.position.set(it.x, it.baseY, it.z); g.userData.noProbe = true; scene.add(g); addMover(g, 0.6);
+  g.position.set(it.x, it.baseY, it.z); g.userData.noProbe = true; scene.add(g); addMover(g, 0.6); grassCut('item' + it.id, it.x, it.z, 0.9);   // the grass must not hide it
 }
 function setItems(list) { clearItems(); for (const it of list || []) itemBack(it); }
 function itemBack(it) { itemTook(it.id); items.set(it.id, it); }
@@ -128,12 +129,12 @@ function addBag(b) {
   const had = bags.get(b.id);
   if (had) { had.b = b; return; }   // the same bag, emptied a little: its contents change, it stays where it lies
   const { g, ring } = bagMesh(), y = Number.isFinite(b.y) ? Math.max(b.y, terrainH(b.x, b.z) - 0.3) : terrainH(b.x, b.z);
-  g.position.set(b.x, y, b.z); scene.add(g); addMover(g, 0.7);
+  g.position.set(b.x, y, b.z); scene.add(g); addMover(g, 0.7); grassCut('bag' + b.id, b.x, b.z, 1.1);
   bags.set(b.id, { group: g, ring, b, until: performance.now() + (b.left || 0) });
 }
 function setBags(list) { clearBags(); for (const b of list || []) addBag(b); }
-function bagEnd(id) { const r = bags.get(id); if (!r) return; scene.remove(r.group); bags.delete(id); }
-function clearBags() { for (const r of bags.values()) scene.remove(r.group); bags.clear(); }
+function bagEnd(id) { const r = bags.get(id); if (!r) return; scene.remove(r.group); grassBack('bag' + id); bags.delete(id); }
+function clearBags() { for (const [id, r] of bags) { scene.remove(r.group); grassBack('bag' + id); } bags.clear(); }
 const bagOf = id => (bags.get(id) || {}).b || null;
 const hint = $('mpItemHint');
 function tickItems(dt, now) {

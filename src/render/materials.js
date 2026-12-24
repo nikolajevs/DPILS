@@ -370,6 +370,7 @@ uniform sampler2D uMacro;
 // two even-spread noises mixed (w: the share of b), stretched back to about the spread of one: a mix of two is narrower
 // and its thresholds would rarely be crossed
 float mStr(float a, float b, float w) { return clamp((mix(a, b, w) - 0.5) * inversesqrt(w * w + (1.0 - w) * (1.0 - w)) + 0.5, 0.0, 1.0); }
+float mGreen = 1.0;   // of groundMacro: the share of the ground that is overgrown (src/world/grass.js grows its blades by it)
 vec3 groundMacro(vec3 c, vec2 w, float grp, float dt) {
   vec4 s1 = texture2D(uMacro, w * 0.00288);
   vec4 s2 = texture2D(uMacro, mat2(0.866, 0.5, -0.5, 0.866) * w * 0.0103 + 0.31);
@@ -391,20 +392,20 @@ vec3 groundMacro(vec3 c, vec2 w, float grp, float dt) {
     c *= mix(vec3(1.06, 1.03, 0.86), vec3(0.94, 0.98, 1.1), mid);   // yellower and bluer greens, clump by clump
     c *= (0.8 + 0.4 * mid) * (0.86 + 0.28 * fine);
     float bare = smoothstep(0.87 - 0.12 * yard, 0.96 - 0.09 * yard, mStr(small, fine, 0.45));
-    c = mix(c, soil, bare * (0.6 + 0.3 * yard));
+    c = mix(c, soil, bare * (0.6 + 0.3 * yard)); mGreen = 1.0 - bare;
   } else if (grp < 1.5) {
     float litter = smoothstep(0.35, 0.8, mStr(mid, fine, 0.4));
-    c = mix(c * vec3(0.82, 1.03, 0.76), vec3(1.5, 1.05, 0.6) * L * mix(1.0, dt, 0.6), litter * 0.8);
+    c = mix(c * vec3(0.82, 1.03, 0.76), vec3(1.5, 1.05, 0.6) * L * mix(1.0, dt, 0.6), litter * 0.8); mGreen = 1.0 - 0.8 * litter;
     c *= 0.78 + 0.4 * big;
   } else if (grp < 2.5) {
     float st = smoothstep(0.35, 0.7, big), pl = smoothstep(0.6, 0.8, mid);
     c = mix(c * vec3(0.78, 1.06, 0.66), c * vec3(1.28, 1.1, 0.72), st);
-    c = mix(c, soil * 0.85, pl * 0.75);
+    c = mix(c, soil * 0.85, pl * 0.75); mGreen = 1.0 - pl;
     c *= 0.86 + 0.28 * small;
   } else if (grp < 4.5) {
     float weed = smoothstep(0.55, 0.85, mStr(mid, small, 0.4)), oil = smoothstep(0.78, 0.94, mStr(small, fine, 0.5));
     c *= 0.84 + 0.32 * big;
-    c = mix(c, vec3(0.72, 1.18, 0.46) * L, weed * 0.65);
+    c = mix(c, vec3(0.72, 1.18, 0.46) * L, weed * 0.65); mGreen = weed;
     c *= 1.0 - 0.35 * oil;
   } else if (grp < 5.5) {
     c *= (0.86 + 0.26 * mid) * (1.0 - 0.18 * smoothstep(0.75, 0.92, small));
@@ -430,12 +431,25 @@ const macroOf = key => key === 'land' ? 'vGrp' : /pitch/.test(key) ? 6 : /lawn|b
    the light by it instead of the bump guessed from the grey; with tex.userData.hex it is laid in hexagons (HEX_GLSL) — on
    a computer with a video card of its own only: a touch screen and the built-in Intel graphics (LITE) read it once, as
    before. */
+/* The map of the grass round the eye (src/world/grass.js draws it): tGrassC — the colour of the ground and the height of its
+   grass, tGrassP — the height of the drawn ground, how dense the grass is, how wild; uGrassM — the eye from the middle of
+   the map (x, z), 1 / its side, the zero of its heights from the eye; uGrassL — full density out to, the end of the grass,
+   the least width of a blade at 1 m, the density. Under the blades the ground is in their shade (GRASS_SHADE): seen from
+   above, near the eye, it shows between them. */
+const GRASS_U = { tGrassC: { value: null }, tGrassP: { value: null }, uGrassM: { value: new THREE.Vector4() }, uGrassL: { value: new THREE.Vector4(0, 1, 0, 1) } };
+const GRASS_KEYS = /^(land|base|park-lawn|spw-lawn)$/, GRASS_SHADE = `
+      float gNear = length(vViewPosition) / max(uGrassL.x, 1e-3);
+      if (gNear < 4.0) {
+        vec2 gUv = 0.5 + (vWxz - cameraPosition.xz + uGrassM.xy) * vec2(uGrassM.z, -uGrassM.z);
+        diffuseColor.rgb *= 1.0 - 0.5 * smoothstep(0.02, 0.3, textureLod(tGrassC, gUv, 0.0).a) * textureLod(tGrassP, gUv, 0.0).y * (1.0 - smoothstep(0.8, 3.0, gNear));
+      }`;
 function groundMaterial(tex, scale, amt, key, extra = '') {   // extra: GLSL that may change diffuseColor at the world point vWxz
   const wet = wetGround(key), nrm = amt > 0 && tex.userData.nrm, hex = !!(nrm && tex.userData.hex && !LITE), sc = scale.toFixed(4);
   const grp = macroOf(key), mac = grp === -1 ? '' : `\n      diffuseColor.rgb = groundMacro(diffuseColor.rgb, vWxz, ${typeof grp === 'number' ? grp.toFixed(1) : grp}, dt);`;
   // the land of the city brings its kind per vertex (0…9, normalised bytes); a mesh of it without one reads 0, grass —
   // and whatever else a stray generic attribute value says is taken for grass as well
   const grpV = grp === 'vGrp' ? ['attribute float aGrp; varying float vGrp;\n', '\nvGrp = floor(aGrp * 255.0 + 0.5); if (vGrp > 9.5) vGrp = 0.0;', 'varying float vGrp;\n'] : ['', '', ''];
+  const grass = GRASS_KEYS.test(key);
   // the normal map is read only where it still tilts the light (it fades out from 20 to 90 m)
   const detail = hex ? `
       vec2 hq = vWxz * ${sc}, hdx = dFdx(hq), hdy = dFdy(hq); HexT ht = hexTiles(hq); vec3 hW;
@@ -448,7 +462,7 @@ function groundMaterial(tex, scale, amt, key, extra = '') {   // extra: GLSL tha
       if (nFade > 0.0) dN = (ATLAS(uDetailN, nq, ndx, ndy).xy * 2.0 - 1.0) * nFade;` : `
       float dt = texture2D(uDetail, vWxz * ${sc}).r * 2.0;`;
   return std({ vertexColors: true, roughness: 0.96, metalness: 0, depthWrite: false }, 'ground-' + key + (hex ? '-hex' : ''), s => {
-    s.uniforms.uDetail = { value: tex }; if (nrm) s.uniforms.uDetailN = { value: nrm }; if (mac) s.uniforms.uMacro = { value: macroTex() }; wetUniforms(s);
+    s.uniforms.uDetail = { value: tex }; if (nrm) s.uniforms.uDetailN = { value: nrm }; if (mac) s.uniforms.uMacro = { value: macroTex() }; if (grass) Object.assign(s.uniforms, GRASS_U); wetUniforms(s);
     s.vertexShader = 'varying vec2 vWxz;\n' + grpV[0] + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvWxz = (modelMatrix * vec4(transformed, 1.0)).xz;' + grpV[1])
       .replace('#include <beginnormal_vertex>', `vec2 tW = (modelMatrix * vec4(position, 1.0)).xz;   // ground lies flat in its geometry: its normal is that of the terrain
         // the smooth slope of the height grid (terrSlope: its bilinear cells would light in facets), that of the 1 m
@@ -460,10 +474,10 @@ function groundMaterial(tex, scale, amt, key, extra = '') {   // extra: GLSL tha
         float gX = -sl.x + (tf[0] - tf[1]) / 1.5;
         float gZ = -sl.y + (tf[2] - tf[3]) / 1.5;
         vec3 objectNormal = normalize(vec3(gX, 1.0, gZ));`);
-    s.fragmentShader = 'uniform sampler2D uDetail; varying vec2 vWxz;\n' + grpV[2] + (nrm ? 'uniform sampler2D uDetailN;\n' : '') + SAMPLE_GLSL + (hex ? HEX_GLSL : '') + (mac ? MACRO_GLSL : '') + wet.pars +
+    s.fragmentShader = 'uniform sampler2D uDetail; varying vec2 vWxz;\n' + grpV[2] + (nrm ? 'uniform sampler2D uDetailN;\n' : '') + SAMPLE_GLSL + (hex ? HEX_GLSL : '') + (mac ? MACRO_GLSL : '') + (grass ? 'uniform sampler2D tGrassC; uniform sampler2D tGrassP; uniform vec4 uGrassM; uniform vec4 uGrassL;\n' : '') + wet.pars +
       s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>${detail}
       float dt2 = texture2D(uDetail, vWxz * ${(scale * 0.137).toFixed(4)} + 0.37).r * 2.0;
-      diffuseColor.rgb *= mix(1.0, dt, ${amt.toFixed(3)}) * mix(1.0, dt2, ${(amt * 0.6).toFixed(3)});${extra}${mac}${wet.color}`)
+      diffuseColor.rgb *= mix(1.0, dt, ${amt.toFixed(3)}) * mix(1.0, dt2, ${(amt * 0.6).toFixed(3)});${extra}${mac}${grass ? GRASS_SHADE : ''}${wet.color}`)
       .replace('#include <roughnessmap_fragment>', `float roughnessFactor = roughness * (0.9 + 0.1 * dt);${wet.rough}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       #if ${nrm ? 1 : 0}
@@ -713,4 +727,4 @@ function interiorMaterial() {
   m.extensions = { derivatives: true }; return m;
 }
 
-export { OPEN_R, ROOM_LIGHT_GLSL, SAMPLE_GLSL, WEAR_GLSL, allMats, facadeMaterial, groundMaterial, interiorMaterial, roofMaterial, std };
+export { GRASS_U, MACRO_GLSL, OPEN_R, ROOM_LIGHT_GLSL, SAMPLE_GLSL, WEAR_GLSL, allMats, facadeMaterial, groundMaterial, interiorMaterial, roofMaterial, std };

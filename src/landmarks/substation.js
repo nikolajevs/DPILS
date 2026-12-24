@@ -222,11 +222,11 @@ function lmSubstation(K) {
     for (let k = 0; k <= n; k++) { const t = k / n, cu = u0 + dx * t, cv = v0 + dv * t, c = at(cu, cv, 0);
       lmBar(G, [c[0], 0.2, c[2]], [c[0], y - 0.75, c[2]], 0.14, STEEL_D);
       lmBar(G, at(cu - px * sp, cv - pv * sp, y - 0.75), at(cu + px * sp, cv + pv * sp, y - 0.75), 0.08, STEEL_D);
-      for (let i = 0; i < 3; i++) { const o = (i - 1) * sp, w = at(cu + px * o, cv + pv * o, 0); ins(w[0], w[1], y - 0.75, 0.55); } }
+      for (let i = 0; i < 3; i++) { const o = (i - 1) * sp, w = at(cu + px * o, cv + pv * o, 0); ins(w[0], w[2], y - 0.75, 0.55); } }
     for (let i = 0; i < 3; i++) { const o = (i - 1) * sp;
       lmBar(G, at(u0 + px * o, v0 + pv * o, y), at(u1 + px * o, v1 + pv * o, y), 0.14, STEEL);
       for (let k = 0; k <= n; k++) { const t = k / n, w = at(u0 + dx * t + px * o, v0 + dv * t + pv * o, y);
-        lmLathe(G, w[0], w[1], y - 0.08, [[0.17, 0], [0.17, 0.16]], 8, PH[i]); }
+        lmLathe(G, w[0], w[2], y - 0.08, [[0.17, 0], [0.17, 0.16]], 8, PH[i]); }
       taps.push(t => at(u0 + dx * t + px * o, v0 + dv * t + pv * o, y)); }
     taps.u0 = u0; taps.v0 = v0; taps.dx = dx; taps.dv = dv; taps.L2 = dx * dx + dv * dv;
     return taps;
