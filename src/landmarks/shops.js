@@ -545,7 +545,7 @@ function maximaXX(K, S, r, H, front, gbc) {
   for (let k = 0; k < m; k++) if (k !== 1 && k !== 2) flat(Fw, v0 + k * mw, v0 + (k + 1) * mw, 0.1, vh, -dp, CT.glass);
   shopLeaves(K, Fw, sc, mw * 2, 0.12, vh - 0.15, -dp - 0.04);
   for (const s of [v0, v1 - 0.25]) lmBoxW(G, Fw, s, s + 0.25, 0, vh, -dp - 0.05, -0.05, hb('#3a3f45'));
-  for (let k = 1; k < m; k++) lmBoxW(G, Fw, v0 + k * mw - 0.05, v0 + k * mw + 0.05, 0, vh, -dp - 0.07, -dp, hb('#2d3135'), false);
+  for (let k = 1; k < m; k++) if (k !== 2) lmBoxW(G, Fw, v0 + k * mw - 0.05, v0 + k * mw + 0.05, 0, vh, -dp - 0.07, -dp, hb('#2d3135'), false);
   // the deep canopy over the entrance: a dark blue fascia, lights in its underside, louvres on the top of its outer end
   lmBoxW(G, Fw, c0, c1, cy, cy + 0.65, -cd, 0, NB);
   for (let s = c0 + 0.8; s < c1 - 0.5; s += 1.6) lmBoxW(G, Fw, s - 0.12, s + 0.12, cy - 0.03, cy, -cd + 0.5, -cd + 0.74, hb('#fff6e0'));
