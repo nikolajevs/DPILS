@@ -9,9 +9,10 @@ import { FS, inFort } from '../src/fortress/works.mjs';
 import { GALLERY, RAMPS, yardWays } from '../src/fortress/ramps.mjs';
 import { FIRE, GAZ, TOWER, TRAM, TRUCK } from '../src/fortress/yard-plan.mjs';
 import { FORT_BLD, FORT_MAG } from '../src/fortress/houses.mjs';
+import { hallPlan } from '../src/fortress/hall-plans.mjs';
 import { lmL, lmW } from '../src/landmarks/frame.mjs';
 
-const world = loadWorld();
+const world = loadWorld(), HALLS = ['art', 'eng', 'smi'].map(hallPlan);
 // walkLift of the page (src/world/terrain.js), read in the browser: the town, the passage and the bridge of the Nicholas gate, the glacis; the moats; the ramparts, the bastions
 const PAGE = [[-2700, -200, -1.8], [-3100, -640, -0.9], [-2757.2, -113.4, -1.29], [-2776, -88, -1.25], [-2600, -20, 0.99],
   [-2830, -100, -4.14], [-2353.63, -193.79, -3.38], [-2777.63, -777.79, -3.07], [-2381.63, -105.79, -3.76], [-2950, -120, -2.57],
@@ -25,8 +26,28 @@ assert.ok(!look(eye(-2353.63, -193.79), eye(SIEGE.altar.x, SIEGE.altar.z)), 'the
 
 // the buildings modelled by hand stand in the way of a shot from wall to wall: a rule that drops a shed of the data (works.mjs noHouse) may not take one of them along
 for (const B of [...FORT_BLD, ...FORT_MAG]) for (const [u0, u1, v0, v1] of B.wings) {
-  const cu = (u0 + u1) / 2, cv = (v0 + v1) / 2, out = [[cu, v0 - 3], [cu, v1 + 3]].map(([u, v]) => eye(...lmW(B.f, u, v)));
+  const mid = (u0 + u1) / 2, cv = (v0 + v1) / 2, hall = HALLS.find(p => p.key === B.key), cu = hall ? hall.walls.filter(w => !w[0]).map(w => w[1]).sort((a, b) => Math.abs(a - mid) - Math.abs(b - mid))[0] : mid, out = [[cu, v0 - 3], [cu, v1 + 3]].map(([u, v]) => eye(...lmW(B.f, u, v)));
   if (u1 - u0 > v1 - v0) assert.ok(!look(...out), `the building ${B.key} at ${cu.toFixed(1)}, ${cv.toFixed(1)} does not stop a look`);
+}
+
+/* the halls of the arsenals and of the smithy: one walks and sees from hall to hall through the arches and out of the
+   windows and the doors, not through the walls between them; the floors, the vaults and the stairs hold a grenade */
+for (const p of HALLS) {
+  const at = (u, v, h) => { const [x, z] = lmW(p.f, u, v); return [x, p.floor + h, z]; }, rooms = p.rooms.filter(r => !r.ax), mid = r => (r.a0 + r.a1) / 2, arch = p.openings.find(o => o.k === 'arch' && o.st === 0 && Math.abs(o.u - (rooms[2].a1)) < 0.1), v = arch.v, first = rooms[2], last = rooms[p.key === 'smi' ? 6 : 14 - 2 * (p.key === 'art')];
+  for (let u = mid(first); u < mid(last); u += 0.5) { const [x, , z] = at(u, v, 0); assert.ok(!world.buildingAt(x, z), `the way through the halls of ${p.key} is shut at ${u}`); assert.ok(Math.abs(world.floorAt(x, z) - p.floor) < 0.01, `the floor of ${p.key} at ${u}`); }
+  for (let st = 0; st < p.floors; st++) {
+    const h = st * p.fh + 1.5; assert.ok(look(at(mid(first), v, h), at(mid(last), v, h)), `no sight along the halls of ${p.key}, storey ${st}`);
+    assert.ok(!look(at(mid(first), v + 3, h), at(mid(rooms[3]), v + 3, h)), `a look through a wall between the halls of ${p.key}, storey ${st}`);
+  }
+  if (p.fh) assert.ok(!look(at(mid(first), v, 1.5), at(mid(first), v, p.fh + 1.5)), `a look through the floor of ${p.key}`);
+  assert.ok(world.buildingAt(...[0, 2].map(i => at(first.a0 + 0.15, v + 4, 0)[i]), p.floor + p.crown[0] - 0.1), `the vault of ${p.key} is hollow at its springing`);
+  for (const w of p.wins.filter((_, i) => i % 9 === 0)) { const s = (w.s0 + w.s1) / 2, y = p.floor + (w.y0 + w.y1) / 2, q = d => [w.x1 + w.tx * s + w.nx * d, y, w.z1 + w.tz * s + w.nz * d]; assert.ok(look(q(0.4), q(-w.wt - 1.2)), `a window of ${p.key} at ${w.u.toFixed(1)}, ${w.v.toFixed(1)} is shut`); }
+  for (const d of p.doors) for (let t = 1; t > -d.t - 1; t -= 0.4) assert.ok(!world.buildingAt(d.x + d.nx * t, d.z + d.nz * t), `the door ${d.g} of ${p.key} is shut ${t.toFixed(1)} m from its face`);
+  for (const n of p.navs) for (let t = -2; t <= 2; t += 0.5) assert.ok(world.walkable(n.x + n.nx * t, n.z + n.nz * t), `something stands in the arch of ${p.key} at ${lmL(p.f, n.x, n.z).map(q => q.toFixed(1))}`);
+  for (const f of p.flights) { const h = t => p.floor + f.y0 + (f.y1 - f.y0) * t, q = t => [f.cx + f.ux * f.ha * (2 * t - 1), f.cz + f.uz * f.ha * (2 * t - 1)]; for (const t of [0.2, 0.5, 0.8]) assert.ok(world.buildingAt(...q(t), h(t) - 0.2) && !world.buildingAt(...q(t), h(t) + 0.9), `the stairs of ${p.key} at ${t}`); }
+  // a grenade rolls through an arch, another one stays in the hall it was thrown in
+  const throwIt = (v0, up) => { const [x, y, z] = at(mid(first), v0, up), n = { p: [x, y, z], v: [p.f[2] * 7, 1, p.f[3] * 7] }; for (let t = 0; t < 6 && !n.rest; t += 1 / 60) world.stepNade(n, 1 / 60, 9.8, null); return [...lmL(p.f, n.p[0], n.p[2]), n.p[1] - p.floor]; };
+  const a = throwIt(v, 1.2), b = throwIt(v + 3, 1.2); assert.ok(a[0] > first.a1 + 0.9 && Math.abs(a[2]) < 0.3, `a grenade thrown through an arch of ${p.key} ends at ${a.map(t => t.toFixed(1))}`); assert.ok(b[0] < first.a1 && b[0] > first.a0 && Math.abs(b[2]) < 0.3, `a grenade thrown at a wall of ${p.key} ends at ${b.map(t => t.toFixed(1))}`);
 }
 
 // the gates: a straight line passes along each passage and is stopped beside it
@@ -66,7 +87,8 @@ for (const r of RAMPS.filter(r => r.vault)) {
   const [u, v] = lmL(r.f, n.p[0], n.p[2]); assert.ok(Math.abs(u - m) < 1.5 && v > r.out && n.p[1] - world.ground(n.p[0], n.p[2]) < 0.4, `a grenade thrown into the vault at ${m} ends at ${u.toFixed(1)}, ${v.toFixed(1)}`);
   for (const [a, b, h] of [[m, mid, 2.7], [r.head, r.v0, r.up + r.high], [(r.head + r.far) / 2, mid, r.up]]) { const y = up(a, b); assert.ok(Math.abs(y - h) < 0.6, `a grenade dropped at ${a}, ${b} lies ${y.toFixed(2)} m over the ground`); }
 }
-assert.ok(!world.walkable(...lmW(RAMPS[0].f, 59.5, -25)) && !world.walkable(...lmW(RAMPS[0].f, 26, -30)) && world.walkable(...lmW(RAMPS[0].f, 59.5, -33)), 'a bot on the platform before the doors of the art centre or on the terrace of its café');
+assert.ok(!world.walkable(...lmW(RAMPS[0].f, 26, -30)) && world.walkable(...lmW(RAMPS[0].f, 59.5, -33)), 'a bot on the terrace of the café of the art centre');
+for (const [v, y] of [[-25, -1.05], [-27.3, -1.18], [0.6, -1.07], [1.7, -1.41]]) { const at = lmW(RAMPS[0].f, 59.5, v); assert.ok(world.walkable(...at) && Math.abs(world.floorAt(...at) - y) < 0.01, `the steps before the doors of the art centre at ${v}: ${world.floorAt(...at).toFixed(2)}`); }
 for (const w of yardWays()) for (const d of [-2, 0, 2]) assert.ok(world.walkable(w.x + w.nx * d, w.z + w.nz * d), `a gate of the museum's yard at ${w.x.toFixed(1)}, ${w.z.toFixed(1)} is shut`);
 for (const { f } of [TRAM, TRUCK, FIRE, GAZ, TOWER]) assert.ok(!world.walkable(f[0], f[1]), `a place for a bot inside an exhibit at ${f[0]}, ${f[1]}`);
 
@@ -76,6 +98,8 @@ const game = createGame({ world, now: () => clock, name: 'fort', itemCount: 4 })
 let open = 0, led = 0;
 for (let x = SIEGE.cx - SIEGE.r; x < SIEGE.cx + SIEGE.r; x += 9) for (let z = SIEGE.cz - SIEGE.r; z < SIEGE.cz + SIEGE.r; z += 9) if (inFort(x, z, -120) && world.walkable(x, z)) { open++; if (reach(x, z)) led++; }
 assert.ok(led > open * 0.65, `a way to the altar from ${led} of ${open} places inside the fortress`);
+// …and one from each hall of the arsenals and of the smithy
+for (const p of HALLS) for (const r of p.rooms) { const [u0, u1, v0, v1] = r.ax ? [r.b0, r.b1, r.a0, r.a1] : [r.a0, r.a1, r.b0, r.b1]; let n = 0; for (let u = u0 + 1; u < u1 - 0.9; u += 1) for (let v = v0 + 1; v < v1 - 0.9; v += 1) { const [x, z] = lmW(p.f, u, v); if (world.walkable(x, z) && reach(x, z)) n++; } assert.ok(n, `no way out of the hall of ${p.key} at ${((u0 + u1) / 2).toFixed(1)}, ${((v0 + v1) / 2).toFixed(1)}`); }
 conn.handle = game.attach(conn); conn.handle.message(JSON.stringify({ t: 'join', name: 'Тест', x: -2700, z: -200, yaw: 0 }));
 for (let i = 0; i < 40; i++) game.addBot('normal');
 assert.equal(game.siegeStart(), 'ok'); conn.handle.message(JSON.stringify({ t: 'siegeJoin', side: 'd' }));

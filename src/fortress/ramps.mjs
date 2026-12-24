@@ -67,13 +67,16 @@ function copings(r) {
 }
 /* Low platforms one walks up to by a step or two: [frame, u0, u1, v0, v1, the top over the zero of the page]. The door steps
    of the annexes of the artillery arsenal, the platform before its doors in the court, the ways up to it for a wheelchair,
-   the terrace of the café. A bot walks round them. */
-const PADS = [], FLOOR = ART.y, pad = (u0, u1, v0, v1, over) => PADS.push([ART.f, u0, u1, v0, v1, FLOOR + over]);
+   the terrace of the café. A bot walks round them, but for the ones before the doors of the arsenal itself (IN: doorSteps). */
+const PADS = [], FLOOR = ART.y, pad = (u0, u1, v0, v1, over) => PADS.push([ART.f, u0, u1, v0, v1, FLOOR + over]), IN = [];
 const DOORS_OUT = [{ door: 9.05, front: -46.95, steps: [5.5, 11.1] }, { door: 109.4, front: -47.35, steps: [106.9, 112.4] }], COURT_DOOR = { door: 59.5, top: [56, 63.4, -27.1, -21.3], wing: [46.6, 72.2], way: [-25, -23.7] };
+for (let i = 0; i < 3; i++) pad(57.75 - 0.3 * i, 61.25 + 0.3 * i, 0.15, 1.25 + 0.3 * i, -0.02 - 0.17 * i);   // the oval steps before the door on Mihaila iela (arsenal-walls.js streetDoor)
+IN.push(...PADS);
 for (const { front, steps: [a, b] } of DOORS_OUT) for (let i = 0; i < 3; i++) pad(a - 0.05 * i, b + 0.05 * i, front - 1.45 - 0.38 * i, front, -0.02 - 0.15 * i);
 { const { top: [a, b, c, d], wing: [p, q], way: [e, g] } = COURT_DOOR; pad(a, b, c, d, 0);
   for (let i = 1; i < 4; i++) pad(a - 1, b + 1.1, c - 0.36 * i, c, -0.13 * i);
-  for (let i = 0; i < 7; i++) { const t = (i + 0.5) / 7; pad(a - (a - p) * (i + 1) / 7, a - (a - p) * i / 7, e, g, -0.5 * t); pad(b + (q - b) * i / 7, b + (q - b) * (i + 1) / 7, e, g, -0.5 * t); } }
+  for (let i = 0; i < 7; i++) { const t = (i + 0.5) / 7; pad(a - (a - p) * (i + 1) / 7, a - (a - p) * i / 7, e, g, -0.5 * t); pad(b + (q - b) * i / 7, b + (q - b) * (i + 1) / 7, e, g, -0.5 * t); }
+  IN.push(...PADS.slice(-18)); }
 const CAFE = [20.4, 32, -38, -23.4]; pad(...CAFE, -0.05);
 for (let i = 0; i < 5; i++) pad(4.45 - i, 5.45 - i, -48.35, -46.95, -0.06 - 0.09 * i);   // up to the café from the corner
 
@@ -89,6 +92,13 @@ function rampUp(x, z) {
     p ??= r.vault && PADS.some(([, a, b, c, d]) => u > a && u < b && v > c && v < d) ? 0.6 : null;
   }
   return p;
+}
+// the top of the steps before a door of the arsenal at (x, z), over the zero of the page: a bot goes up them; null beside them
+function doorSteps(x, z) {
+  if (Math.abs(x - ART.f[0]) > 130 || Math.abs(z - ART.f[1]) > 130) return null;
+  const [u, v] = lmL(ART.f, x, z); let top = null;
+  for (const [, a, b, c, d, y] of IN) if (u > a && u < b && v > c && v < d && (top == null || y > top)) top = y;
+  return top;
 }
 // what bears the body: [its outline, the height over the foot, its underside where one walks below]; the three lowest steps meet a lower ground
 function rampFloors(r) {
@@ -134,7 +144,7 @@ function yardWall() {
   return out;
 }
 // the feet of the ramps and the edges of the low platforms, which a bot does not climb, and the ways through the gates for its routes (server/world.mjs)
-const rampFeet = () => [...RAMPS.map(r => [...lmW(r.f, r.foot, r.v0), ...lmW(r.f, r.foot, r.v1)]), ...PADS.flatMap(([f, a, b, c, d]) => [[a, c, b, c], [b, c, b, d], [b, d, a, d], [a, d, a, c]].map(([p, q, u, v]) => [...lmW(f, p, q), ...lmW(f, u, v)]))];
+const rampFeet = () => [...RAMPS.map(r => [...lmW(r.f, r.foot, r.v0), ...lmW(r.f, r.foot, r.v1)]), ...PADS.filter(p => !IN.includes(p)).flatMap(([f, a, b, c, d]) => [[a, c, b, c], [b, c, b, d], [b, d, a, d], [a, d, a, c]].map(([p, q, u, v]) => [...lmW(f, p, q), ...lmW(f, u, v)]))];
 /* What holds a grenade on the steps, the terraces and the parapets (src/world/fence-shots.mjs): strips [ax, az, bx, bz, the top
    over the foot of the ramp, half the width, the underside where one walks below or 0, x, z of the foot] */
 function rampStrips() {
@@ -163,4 +173,4 @@ function rampHoles(outer) {
   return n > 24 && Math.hypot(x + 2661, z + 131.8) < 3 ? ART.annex.map(([a, b, c, d]) => strip(a - 0.4, b + 0.4, c - 0.6, d)) : [];
 }
 
-export { CAFE, COURT_DOOR, DOORS_OUT, GALLERY, MUSEUM_RAMP, PADS, RAMPS, SOUTH, THICK, UP, YARD_WALL, archAt, galleryShare, galleryTop, padStrips, parapetAt, rampFeet, rampFloors, rampHoles, rampStrips, rampUp, rampWalls, stepY, stepsAt, underRamp, vaultAt, yardWall, yardWays };
+export { CAFE, COURT_DOOR, DOORS_OUT, GALLERY, MUSEUM_RAMP, PADS, RAMPS, SOUTH, THICK, UP, YARD_WALL, archAt, doorSteps, galleryShare, galleryTop, padStrips, parapetAt, rampFeet, rampFloors, rampHoles, rampStrips, rampUp, rampWalls, stepY, stepsAt, underRamp, vaultAt, yardWall, yardWays };

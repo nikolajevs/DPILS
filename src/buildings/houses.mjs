@@ -818,16 +818,21 @@ function furnish(id, o, inner, doors, wins, floors, fh, block, hall = false, ind
    level it stands at (its windows are over it), groundRef: the server's guess of fa when it differs */
 function houseOpen(plan, fa, gb) {
   const fh = plan.fh, doors = [];
-  for (const d of plan.doors) { const W = d.w / 2, r = []; for (const [a, b] of [[-W, 0.3], [W, 0.3], [W, -WALL_T - 0.3], [-W, -WALL_T - 0.3]]) r.push(d.x + d.tx * a + d.nx * b, d.z + d.tz * a + d.nz * b); doors.push({ r, bb: bboxOf(r), y: fa + d.ht }); }
-  for (const w of plan.wins) { const r = []; for (const [s, b] of [[w.s0, 0.3], [w.s1, 0.3], [w.s1, -WALL_T - 0.3], [w.s0, -WALL_T - 0.3]]) r.push(w.x1 + w.tx * s + w.nx * b, w.z1 + w.tz * s + w.nz * b); doors.push({ r, bb: bboxOf(r), y0: gb + w.y0, y: gb + w.y1 }); }
+  for (const d of plan.doors) { const W = d.w / 2, T = -(d.t ?? WALL_T) - 0.3, r = []; for (const [a, b] of [[-W, 0.3], [W, 0.3], [W, T], [-W, T]]) r.push(d.x + d.tx * a + d.nx * b, d.z + d.tz * a + d.nz * b); doors.push({ r, bb: bboxOf(r), y: fa + d.ht }); }
+  for (const w of plan.gaps || plan.wins) { const T = -(w.wt ?? WALL_T) - 0.3, r = []; for (const [s, b] of [[w.s0, 0.3], [w.s1, 0.3], [w.s1, T], [w.s0, T]]) r.push(w.x1 + w.tx * s + w.nx * b, w.z1 + w.tz * s + w.nz * b); doors.push({ r, bb: bboxOf(r), y0: gb + w.y0, y: gb + w.y1 }); }
   const props = [], pf = Array.from({ length: plan.floors }, () => []);   // pf: the things of each storey (whAt looks at one)
   const add = (cx, cz, ux, uz, ha, hb, y0, y1, kind) => { const ring = rect(cx, cz, ux, uz, ha, hb), p = { ring, bb: bboxOf(ring), top: y1, y: fa + y1, y0: y0 > 0.3 ? fa + y0 : undefined, kind, prop: true, base: 0 }; props.push(p); pf[Math.min(plan.floors - 1, Math.floor(y0 / fh + 0.01))].push(p); };
   for (const p of plan.parts) add(p.cx, p.cz, p.ux, p.uz, p.ha, p.hb, p.y0, p.y1, 6);
   for (const f of plan.furn) add(f.cx, f.cz, f.ux, f.uz, f.ha, f.hb, f.y0, f.y0 + f.ht, 5);
   const slabs = [{ y0: fa - 3, y: fa, slab: true, holes: plan.pits && plan.pits.length ? plan.pits : null }];   // the ground floor: the plinth under it is solid (not the steps up from a porch)
   for (let k = 1; k < plan.floors; k++) slabs.push({ y0: fa + k * fh - plan.slab, y: fa + k * fh, holes: plan.holes[k].length ? plan.holes[k] : null, slab: true });
-  const ramps = plan.flights.length ? plan.flights.map(s => ({ ring: s.ring, bb: bboxOf(s.ring), cx: s.cx, cz: s.cz, ux: s.ux, uz: s.uz, ha: s.ha, y0: fa + s.y0, y1: fa + s.y1, prop: true, kind: 6, base: 0, top: s.y1, entry: s.entry })) : null;
-  return { inner: plan.inner, ib: bboxOf(plan.inner), rooms: [plan.inner], ceil: fa + plan.ceil, doors, props, pf, fh, slabs, ramps, top: gb + plan.h, floor: fa, house: true };
+  const up = [...plan.flights, ...(plan.entries || []).map(s => ({ ...s, entry: true }))], ramps = up.length ? up.map(s => ({ ring: s.ring, bb: bboxOf(s.ring), cx: s.cx, cz: s.cz, ux: s.ux, uz: s.uz, ha: s.ha, y0: fa + s.y0, y1: fa + s.y1, prop: true, kind: 6, base: 0, top: s.y1, entry: s.entry })) : null;
+  return { inner: plan.inner, ib: bboxOf(plan.inner), rooms: [plan.inner], ceil: fa + plan.ceil, doors, props, pf, fh, slabs, ramps, ways: plan.entries && ramps.filter(r => r.entry), vault: plan.vault, near: plan.hand && nearLists(pf), top: gb + plan.h, floor: fa, house: true };
+}
+
+// the things of each storey by squares of 4 m: the arches of an arsenal are hundreds of pieces
+function nearLists(pf) {
+  return pf.map(list => { const m = new Map(); for (const p of list) for (let i = Math.floor(p.bb[0] / 4); i <= Math.floor(p.bb[2] / 4); i++) for (let j = Math.floor(p.bb[1] / 4); j <= Math.floor(p.bb[3] / 4); j++) { const k = i * 65536 + j; let l = m.get(k); if (!l) m.set(k, l = []); l.push(p); } return m; });
 }
 
 // Walking barriers inside a house, in absolute metres. The facade itself is
@@ -835,7 +840,7 @@ function houseOpen(plan, fa, gb) {
 function houseBarriers(plan, fa, segment) {
   // A ground-floor entrance cuts both faces. Close them above that storey,
   // including the landing windows directly over the porch.
-  if (plan.floors > 1) for (const d of plan.doors) for (const v of [0, -WALL_T]) {
+  if (plan.floors > 1 && !plan.hand) for (const d of plan.doors) for (const v of [0, -WALL_T]) {
     const x = d.x + d.nx * v, z = d.z + d.nz * v, dx = d.tx * d.w / 2, dz = d.tz * d.w / 2;
     segment(x - dx, z - dz, x + dx, z + dz, 0, fa + plan.ceil, fa + plan.fh - plan.slab);
   }

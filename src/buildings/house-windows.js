@@ -21,7 +21,7 @@ function windowPane(b, plan, w, room) {
   const rect = w.panes != null ? null : WIN[row][w.col];
   const tint = w.tint || (plan.indus || (row === 4 && w.col === 1) ? STEEL : row === 5 || row === 9 ? WOOD : PAINT);
   const point = (i, j) => {
-    const s = i ? s1 : s0, d = plan.deep ?? (plan.ser ? 0.035 : 0.08);
+    const s = i ? s1 : s0, d = w.deep ?? plan.deep ?? (plan.ser ? 0.035 : 0.08);
     return b.vert(x1 + tx * s - nx * d, j ? y1 : y0, z1 + tz * s - nz * d, -nx, 0, -nz,
       tint, (i - 0.5) * (s1 - s0), (j - 0.5) * (y1 - y0), cell,
       rect ? Math.min(255, rect[i * 2]) : w.rail || 0, rect ? rect[3 - j * 2] : w.bar || 0);
@@ -45,6 +45,7 @@ float sash(float fw, out float rim) {
   vec2 p = vPane.xy, halfSize = vPane.zw, gap = halfSize - abs(p);
   float edge = min(gap.x, gap.y);
   float cell = floor(vAtlas.x + 0.5);
+  if (cell < 3.5 && vAtlas.z > 1.5) { rim = edge; return 0.0; }   // glass alone: its bars are drawn with the wall (src/fortress/halls.js)
   vec2 at = vec2(mod(cell, 4.0), floor(cell / 4.0) - 1.0) + vAtlas.yz / 256.0;
   at = vec2(at.x * 0.25, 1.0 - at.y / ${ATLAS_ROWS}.0);
   float mask = textureLod(uMask, at, max(0.0, log2(fw * 70.0))).g;
