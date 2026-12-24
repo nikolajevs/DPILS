@@ -35,7 +35,7 @@ import { parkWallSkip } from './landmark-fences.mjs';
 import { buildRoadSurf, roadHeightAt } from './road-surface.js';
 import { SurfaceCuts } from './surface-cuts.mjs';
 import { pondBridgeLine } from './olympic-pond.js';
-import { groundSurf, releaseGroundSurf } from './ground.js';
+import { groundSurf } from './ground.js';
 import { WH, walkSlab as walkRing } from './walkgrid.js';
 import { buildStreetWear, wearMat } from './streetwear.js';
 import { KL, KerbB, PROF_N, kerbMaterial, kerbProfile, profileP } from './kerbs.js';
@@ -1720,7 +1720,6 @@ async function buildLines() {
   const km = kerbs.mesh(kerbMaterial()); if (km) { km.castShadow = km.receiveShadow = true; scene.add(km); }   // the kerb stones (src/world/kerbs.js)
   const wm = wear.mesh(wearMat()); if (wm) { wm.renderOrder = -33.6; wm.frustumCulled = false; wm.receiveShadow = true; scene.add(wm); }
   await buildStreetWear(sorted);   // covers, patches, stains and the weeds of the kerbs (src/world/streetwear.js)
-  releaseGroundSurf();
 }
 function bridge(b, p, hw) {
   const n = p.length >> 1, CON = hb('#9d9a92'), RAILC = hb('#5f6266');
