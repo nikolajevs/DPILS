@@ -104,7 +104,7 @@ function plinthLedge(N, P, x1, z1, x2, z2, nx, nz, y, d, parts, e0, e1) {
     if (kind === 'iron') { N.plain(c, 0.45, 0.4); drip(out, y + 0.035, y + 0.004, 0.028); }
     else if (kind === 'board') { N.plain(c, 0.8); drip(out, y + 0.045, y + 0.012, 0.03); }
     else if (kind === 'cement') { N.use(KIT.conc, c); drip(out, y + 0.03, y, 0.06); }
-    else if (kind === 'brick') { N.use(KIT.brick, c).box(s0, s1, d, out, y - 0.07, y + 0.004, 'FTD', [2, 1], 0.1, 0.07); for (const [open, s, side] of ends) if (open) N[side](d, out, y - 0.07, y + 0.004, s, 0, 0.05, 0.07, 0.14); }
+    else if (kind === 'brick') { N.use(KIT.brick, sh(c, 0.88)).box(s0, s1, d, out, y - 0.07, y + 0.004, 'FTD', [2, 1], 0.1, 0.07); for (const [open, s, side] of ends) if (open) N[side](d, out, y - 0.07, y + 0.004, s, 0, 0.05, 0.07, 0.14); }
     else { N.plain(c, 0.88); drip(out, y + 0.06, y + 0.015, 0.045); N.plain(sh(c, 0.93), 0.9); N.front(s0, s1, y - 0.075, y - 0.03, out * 0.55); N.under(s0, s1, -0.01, out * 0.55, y - 0.075); }
   }
   STATE.GBC = g0;
