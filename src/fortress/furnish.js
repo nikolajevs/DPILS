@@ -139,8 +139,8 @@ function cafe(K) {
   const f = [-2552, -324.4, 0.9906, 0.137], G = K.cap, B = hb('#6c7a86'), H = 0.26, V = -4.4;
   on(f, P => {
     const n = 30; for (let k = 0; k < n; k++) lmBoxL(G, f, -2.6, 10.6, V + -V * k / n + 0.006, V + -V * (k + 1) / n - 0.006, H - 0.05, H, sh(B, 0.92 + 0.16 * hash(k * 3.1)), false);
-    for (const [a, b, c, d] of [[-2.6, 10.6, V, V + 0.04], [-2.6, -2.56, V, 0], [10.56, 10.6, V, 0]]) lmBoxL(G, f, a, b, c, d, -0.2, H, sh(B, 0.6), false);
-    for (let k = 0; k < 6; k++) { const u = 0.2 + k * 1.8; lmBoxL(G, f, u - 0.85, u + 0.85, V + 0.1, V + 0.62, H, H + 0.62, DARK); for (const d of [-0.45, 0.42]) { const [x, z] = lmW(f, u + d, V + 0.36); shrub(x, z, 0.85, 0.42, { y: H + 0.55, green: FLOWERS }); } }
+    for (const [a, b, c, d] of [[-2.58, 10.58, V + 0.02, V + 0.06], [-2.58, -2.54, V + 0.02, 0], [10.54, 10.58, V + 0.02, 0]]) lmBoxL(G, f, a, b, c, d, -0.2, H - 0.05, sh(B, 0.6), false);   // the skirt under the ends of the boards
+    for (let k = 0; k < 6; k++) { const u = 0.2 + k * 1.8; lmBoxL(G, f, u - 0.85, u + 0.85, V + 0.1, V + 0.62, H, H + 0.62, DARK); for (const d of [-0.45, 0.42]) { const [x, z] = lmW(f, u + d, V + 0.36); shrub(x, z, 0.85, 0.36, { y: H + 0.55, green: 'bush' }); } blooms(G, P, u, V + 0.36, 0.82, 0.32, H + 0.62, 0.36, 60, k * 17); }
     for (const [u, v] of [[2.2, -2], [5.6, -2.1], [8.9, -1.9]]) {   // tables with two chairs each
       const [x, z] = lmW(f, u, v); lmLathe(G, x, z, H, [[0.2, 0], [0.03, 0.04], [0.03, 0.7], [0.38, 0.71], [0.38, 0.74], [0, 0.74]], 12, DARK);
       for (const s of [-1, 1]) { const c = u + s * 0.72; lmBoxL(G, f, c - 0.2, c + 0.2, v - 0.21, v + 0.21, H + 0.42, H + 0.46, TIMBER); lmBoxL(G, f, c + s * 0.18 - 0.02, c + s * 0.18 + 0.02, v - 0.21, v + 0.21, H + 0.46, H + 0.88, TIMBER); for (const [p, q] of [[-0.17, -0.18], [0.17, -0.18], [0.17, 0.18], [-0.17, 0.18]]) lmBar(G, P(c + p, v + q, H), P(c + p, v + q, H + 0.42), 0.03, IRON); }
@@ -148,7 +148,15 @@ function cafe(K) {
   });
   walkSlab([[-2.6, V], [10.6, V], [10.6, 0], [-2.6, 0]].flatMap(([u, v]) => lmW(f, u, v)), H);
 }
-const FLOWERS = ['#a8701c', '#9a551a', '#5f6e2a', '#7d8a34', '#8d3a26'];
+const FLOWERS = ['#c07d14', '#b4560f', '#c99a22', '#8f2f1c', '#c07d14'].map(hb);
+// flowers on the top of a bush of the half sizes a × b and the height h: small heads of four petals, more of them near its middle
+function blooms(G, P, u, v, a, b, y, h, n, seed) {
+  for (let k = 0; k < n; k++) {
+    const r = t => hash(k * t + seed), p = (2 * r(1.7) - 1) * 0.96, q = (2 * r(2.9) - 1) * 0.96, d = 1 - Math.max(Math.abs(p) ** 4, q * q); if (d < 0.05) continue;
+    const c = FLOWERS[Math.floor(r(4.3) * 5)], w = 0.03 + 0.022 * r(5.1), Y = y + h * (0.55 + 0.5 * Math.sqrt(d)) * (0.85 + 0.25 * r(3.7)), at = (i, j, o) => P(u + p * a + i * w, v + q * b + j * w, Y + o), top = at(0, 0, 0.03), R = [at(-1, -1, 0), at(1, -1, 0), at(1, 1, 0), at(-1, 1, 0)];
+    for (let i = 0; i < 4; i++) polyA(G, [R[i], R[(i + 1) & 3], top], sh(c, 0.8 + 0.1 * i), [0, 0.6, 0, -0.6][i], 0.7, [-0.6, 0, 0.6, 0][i]);
+  }
+}
 
 // a tuft of tall grass at (u, v): thin blades from a patch of soil, straight below and bent above, a third of them with a pale plume
 function tuft(G, P, u, v, y, h, seed) {
