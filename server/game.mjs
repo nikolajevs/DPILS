@@ -16,7 +16,7 @@ import { movement, correction, fell, repeated } from './ac-movement.mjs';
 import { fire, validRay, observeHit, settle } from './ac-aim.mjs';
 import { visible } from './ac-visibility.mjs';
 import { PING, honestPing, validPacket } from './ac-network.mjs';
-import { AMMO_BOX, CARGO, DRONES, ECON, FALL, GL, HIT, HOLY, INV, ITEMS, LOADOUT, NADE, NADE_KINDS, NADE_STEP, NAPALM, PACK, RELOAD_MS, RESERVE, RULES as R, SIEGE, SMOKE, SPAWN, TRANSIT_HIT as TH, WEAPONS, W_BUS, W_CAR, W_DRONE, W_FALL, W_TRAIN, W_TRAM, W_FIRE, W_GL, W_NADE, W_STORM, ammoKey, ammoOf, bulletAt, bulletDir, domeFront, dragDist, dragTime, fireUnder, napalmCells, rayHit, rayToSegment, smokeCore, zoneDmg } from './combat.mjs';
+import { AMMO_BOX, CARGO, DRONES, ECON, FALL, GL, HIT, HOLY, INV, ITEMS, LOADOUT, NADE, NADE_KINDS, NADE_STEP, NAPALM, PACK, RELOAD_MS, RESERVE, RULES as R, SIEGE, SIGHT_KEYS, SMOKE, SPAWN, TRANSIT_HIT as TH, WEAPONS, W_BUS, W_CAR, W_DRONE, W_FALL, W_TRAIN, W_TRAM, W_FIRE, W_GL, W_NADE, W_STORM, ammoKey, ammoOf, bulletAt, bulletDir, domeFront, dragDist, dragTime, fireUnder, isSightKey, napalmCells, rayHit, rayToSegment, smokeCore, zoneDmg } from './combat.mjs';
 import { MATCH as MATCHC, STORM as STORMC, matchAt, pickFinal, stageCircle, stormField, stormPlan } from './storm.mjs';
 import { LEVELS, botName, createBrain } from './bots.mjs';
 import { createRaid } from './drones.mjs';
@@ -487,7 +487,7 @@ export function createGame(opts) {
   // ---- the inventory: the server keeps the magazines and the reserve; a reload takes time and fills from the reserve ----
   const invMsg = p => send(p, { t: 'inv', mag: p.mag, reserve: p.reserve, nades: p.nades, smokes: p.smokes, napalms: p.napalms, meds: p.meds, sights: looseSights(p), attach: p.attach, loadout: p.loadout, pack: p.pack, issued: p.issued });
   // the sights ride in the backpack until mounted: the loose count the panel shows is what the pack holds
-  const looseSights = p => ({ sight: p.pack.filter(k => k === 'sight').length, optic: p.pack.filter(k => k === 'optic').length });
+  const looseSights = p => Object.fromEntries(SIGHT_KEYS.map(s => [s, p.pack.filter(k => k === s).length]));
   // the ready belt (med kits, grenades of each kind) refills from the pack as it is spent, up to the cap of its kind
   const beltOf = { med: ['meds', INV.medMax], nade: ['nades', INV.nadeMax], smoke: ['smokes', INV.nadeMax], napalm: ['napalms', INV.nadeMax] };
   function refill(p, kind) {
@@ -526,7 +526,7 @@ export function createGame(opts) {
     }
     for (const w of p.loadout) if (!lo.includes(w) && p.issued[gk(w)]) { delete p.issued[gk(w)]; const pi = p.pack.indexOf(w); if (pi < 0) continue; p.pack[pi] = null; }
     p.loadout = lo;
-    kit.guns.forEach((w, s) => { const a = kit.attach[s]; if (okWeapon(w) && (a === 'sight' || a === 'optic')) p.attach[w] = a; });
+    kit.guns.forEach((w, s) => { const a = kit.attach[s]; if (okWeapon(w) && isSightKey(a)) p.attach[w] = a; });
     for (const k of kit.pack) {
       const w = gunOf(k);
       if (w >= 0) { if (held(p, w)) { delete p.issued[k]; continue; } const pi = p.pack.indexOf(w); if (pi >= 0) { delete p.issued[k]; continue; } }
@@ -596,7 +596,7 @@ export function createGame(opts) {
       if (held(p, w) || p.pack.includes(w)) { if (!p.issued[k]) return false; delete p.issued[k]; return held(p, w) ? 'belt' : 'pack'; }
       const fi = p.pack.indexOf(null); if (fi < 0) return false; p.pack[fi] = w; return 'pack';
     }
-    if (k === 'sight' || k === 'optic') {
+    if (isSightKey(k)) {
       const owned = p.pack.filter(x => x === k).length + p.attach.filter(a => a === k).length;
       if (owned >= INV[k + 'Max']) return false;
       const fi = p.pack.indexOf(null); if (fi < 0) return false; p.pack[fi] = k; return 'pack';
@@ -623,7 +623,7 @@ export function createGame(opts) {
         const got = lootBag(p, b);
         if (!Object.keys(got).length) continue;   // nothing of it fits: the bag stays for someone else
         if (p.conn) { send(p, { t: 'bagTook', id: b.id, items: got, name: b.name, own: b.own === p.id ? 1 : undefined }); invMsg(p); }
-        if (p.bot) for (const k of ['sight', 'optic']) if (p.pack.includes(k)) setSight(p, p.wep, k);
+        if (p.bot) for (const k of SIGHT_KEYS) if (p.pack.includes(k)) setSight(p, p.wep, k);
         if (Object.keys(b.items).length) all(bagMsg(b)); else { bags.delete(b.id); all({ t: 'bagEnd', id: b.id }); }
         break;
       }
@@ -1287,7 +1287,7 @@ export function createGame(opts) {
           p.runAt = t0;   // the car he left does not run him over at once
           p.free = true; p.fallTop = p.y; p.eye = 1.7;
         }
-        else if (m.t === 'attach') setSight(p, okWeapon(m.w) ? m.w : p.wep, m.kind === 'sight' || m.kind === 'optic' ? m.kind : null);
+        else if (m.t === 'attach') setSight(p, okWeapon(m.w) ? m.w : p.wep, isSightKey(m.kind) ? m.kind : null);
         else if (m.t === 'swap' && p.alive) swapWeapon(p, m.w, m.slot);   // exchange a backpack gun with an equipped slot
         else if (m.t === 'siegeJoin') {   // the registration of the siege: a side by hand, the balance keeps the sides even
           if (!siege || siege.phase !== 'reg') { send(p, { t: 'siegeDeny', reason: 'closed' }); return; }
@@ -1352,7 +1352,7 @@ export function createGame(opts) {
         it.active = false; it.respawnAt = t + ITEMS[it.kind].respawnMs;
         all({ t: 'took', id: it.id, kind: it.kind, w: it.w, to: p.id, where: got === 'pack' ? 'pack' : undefined });
         if (p.conn) invMsg(p);
-        if (p.bot) for (const k of ['sight', 'optic']) if (p.pack.includes(k)) setSight(p, p.wep, k);   // a bot mounts what it picked, on the weapon in hand
+        if (p.bot) for (const k of SIGHT_KEYS) if (p.pack.includes(k)) setSight(p, p.wep, k);   // a bot mounts what it picked, on the weapon in hand
         break;
       }
     }
@@ -1395,7 +1395,7 @@ export function createGame(opts) {
     const got = [];
     for (const w of p.loadout) if (okWeapon(w)) for (let n = 0; n < CARGO.ammo; n++) if (putIn(p, ammoKey(w))) got.push(ammoKey(w));
     for (const [kind, n] of CARGO.loot) for (let k = 0; k < n; k++) {
-      if (kind === 'sight' || kind === 'optic') {
+      if (isSightKey(kind)) {
         const owned = p.pack.filter(x => x === kind).length + p.attach.filter(a => a === kind).length;
         if (owned >= INV[kind + 'Max']) continue;
         const fi = p.pack.indexOf(null); if (fi < 0) continue;
@@ -1437,7 +1437,7 @@ export function createGame(opts) {
       if (!got.length) continue;   // the belt and the pack are full: the crate stays for someone else
       cargo.tookBy = p.id; cargo.tookName = p.name; earn(p, ECON.cargo, 'cargo');
       p.markUntil = t + CARGO.markMs;
-      if (p.bot) for (const k of ['sight', 'optic']) if (p.pack.includes(k)) setSight(p, p.wep, k);   // a bot mounts the rare sight at once
+      if (p.bot) for (const k of SIGHT_KEYS) if (p.pack.includes(k)) setSight(p, p.wep, k);   // a bot mounts the rare sight at once
       if (p.conn) invMsg(p);
       all({ t: 'marked', id: p.id, until: p.markUntil, name: p.name });
       cargoGone(t, 'took');

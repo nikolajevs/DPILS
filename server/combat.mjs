@@ -310,7 +310,7 @@ export const RELOAD_MS = [1800, 2600, 2800, 1400, 4500, 1700, 2000, 1800, 3600];
 // pistol by default. The other seven ride in the backpack (PACK): 30 cells, seven filled with them at the start and
 // 23 free for loot. A weapon index lives in exactly one place — a loadout slot or a pack cell — never both. Swapping exchanges a
 // pack cell with a loadout slot (server/game.mjs swapWeapon); the magazines and the reserve stay per weapon type.
-// A pack cell holds a weapon index or an item kind string ('sight', 'optic', 'med', 'nade', 'smoke', 'napalm'): the sights live in the pack
+// A pack cell holds a weapon index or an item kind string ('sight', 'mro', 'optic', 'med', 'nade', 'smoke', 'napalm'): the sights live in the pack
 // until mounted (mounting frees the cell, taking off returns the sight to a free cell), and the med kits and grenades
 // beyond the ready belt (INV.medMax / INV.nadeMax) are stored here — the belt refills from the pack as it is spent.
 export const LOADOUT = [0, 3];
@@ -322,7 +322,8 @@ export const ITEMS = {
   smoke: { name: 'Дымовая граната', respawnMs: 35000 },
   napalm: { name: 'Напалм', respawnMs: 40000 },
   med: { name: 'Аптечка', respawnMs: 35000, heal: 50 },
-  sight: { name: 'Коллиматор', respawnMs: 45000 },   // the red dot: fast aim, tighter spread, on any weapon
+  sight: { name: 'Коллиматор 510C', respawnMs: 45000 },   // the red dot: fast aim, tighter spread, on any weapon
+  mro: { name: 'Коллиматор MRO', respawnMs: 45000 },   // the other red dot: a tube instead of the open frame, aims the same (isDot)
   optic: { name: 'Оптика 8x', respawnMs: 60000 },   // the long scope: strong zoom with its overlay, on any weapon
 };
 /* The rounds are each gun's own: a box 'a0'…'a8' (AMMO_BOX[i] rounds) fits only the gun WEAPONS[i]. A box is a thing like
@@ -335,7 +336,7 @@ export const AMMO_NAME = ['Патроны к автомату', 'Патроны 
 export const AMMO_SHORT = ['АК', 'Дробь', 'СВД', 'Пистолет', 'Пулемёт', 'M4A1', 'SCAR-L', 'AR-15', 'РГ-6'];   // the label of a box in a cell
 export const ammoKey = w => 'a' + w;
 export const ammoOf = k => (typeof k === 'string' && /^a\d$/.test(k) && +k.slice(1) < WEAPONS.length ? +k.slice(1) : -1);   // the gun of a box key, −1: not a box
-export const INV = { nadeMax: 2, medMax: 3, reserveCap: 2, itemCount: 48, pickR: 1.7, medGapMs: 800, sightMax: 2, opticMax: 2, weaponSlots: 2, packSlots: 30 };   // reserveCap: reserve up to RESERVE × this; nadeMax/medMax: the ready belt (grenades of one kind / med kits) — the surplus rides in the pack and refills the belt as it is spent; sightMax/opticMax: owned of each kind, in the pack + mounted (one for each equipped gun); weaponSlots: equipped guns; packSlots: the backpack
+export const INV = { nadeMax: 2, medMax: 3, reserveCap: 2, itemCount: 48, pickR: 1.7, medGapMs: 800, sightMax: 2, mroMax: 2, opticMax: 2, weaponSlots: 2, packSlots: 30 };   // reserveCap: reserve up to RESERVE × this; nadeMax/medMax: the ready belt (grenades of one kind / med kits) — the surplus rides in the pack and refills the belt as it is spent; sightMax/mroMax/opticMax: owned of each kind, in the pack + mounted (one for each equipped gun); weaponSlots: equipped guns; packSlots: the backpack
 /* The stash and the loot (server/stash.mjs, server/game.mjs, src/game/stash.js): what a player owns lives in the stash
    of his account between the fights — the guns, the sights, the med kits and the grenades he won or bought — with the
    coins (латы, Ls). In the lobby he puts a kit together from the stash; the join takes it out of the stash into the
@@ -347,26 +348,29 @@ export const INV = { nadeMax: 2, medMax: 3, reserveCap: 2, itemCount: 48, pickR:
    headshot on top), the cargo, the storm's win and the events' prizes; the shop sells at price and buys back at
    sell × price. A fallen bot drops a bag with a chance of a little loot (botDrop: [key, chance]).
    Keys: 'g0'…'g8' the guns (the order of WEAPONS), 'a0'…'a8' the boxes of rounds of each gun (AMMO_BOX), 'sight',
-   'optic', 'med', 'nade', 'smoke', 'napalm'.
+   'mro', 'optic', 'med', 'nade', 'smoke', 'napalm'.
    The garage is a part of the stash: the cars (CARS, the models/car_*.glb of tools/car.mjs) are bought and sold in the
    same shop, one of each model, and are never at risk — the kit names the car taken to the fight (kit.car), the join
    reads it into the player (p.car, game.mjs) without taking it out of the garage: the driving of the cars hangs on it. */
 export const ECON = {
   start: { coins: 1000, items: { g5: 1, sight: 1, med: 2, car_vaz2107: 1 }, kit: { guns: [5, null], attach: ['sight', null], pack: ['med', 'med'], car: 'car_vaz2107' } },   // a new stash: an M4A1 with a red dot and two kits, put on as the first kit, and a «семёрка» in the garage
-  price: { g0: 500, g1: 450, g2: 1100, g3: 120, g4: 1300, g5: 800, g6: 950, g7: 900, g8: 1600, car_vaz2107: 2500, car_gaz24: 3500, car_uaz469: 5000, car_e39: 7000, car_e60: 9000, sight: 300, optic: 650, med: 60, nade: 80, smoke: 70, napalm: 120,
+  price: { g0: 500, g1: 450, g2: 1100, g3: 120, g4: 1300, g5: 800, g6: 950, g7: 900, g8: 1600, car_vaz2107: 2500, car_outlander: 3000, car_gaz24: 3500, car_uaz469: 5000, car_quattro: 6000, car_e39: 7000, car_impreza: 8000, car_e60: 9000, sight: 300, mro: 300, optic: 650, med: 60, nade: 80, smoke: 70, napalm: 120,
     a0: 40, a1: 35, a2: 60, a3: 20, a4: 90, a5: 45, a6: 50, a7: 45, a8: 140 },   // a box of rounds (AMMO_BOX)
   sell: 0.4,   // the shop buys back at 40 % of the price
   kill: 25, botKill: 10, head: 10, cargo: 60, win: 500, holy: 250, siege: 300, drone: 30,   // the coins (drone: an FPV kamikaze shot down)
   bagMs: 300000, bagR: 1.9, bagMax: 60, logoutMs: 10000, itemMax: 999,   // the dropped bag lies 5 minutes, walked over within 1.9 m, at most 60 on the field (the oldest goes); at most 999 of a key in the stash
-  botDrop: [['ammo', 0.5], ['med', 0.45], ['nade', 0.25], ['smoke', 0.12], ['napalm', 0.1], ['sight', 0.05], ['optic', 0.03], ['gun', 0.07]],   // 'gun': one of the rifles, the shotgun, the SVD or the machine gun; 'ammo': a box for the gun the bot held
+  botDrop: [['ammo', 0.5], ['med', 0.45], ['nade', 0.25], ['smoke', 0.12], ['napalm', 0.1], ['sight', 0.03], ['mro', 0.02], ['optic', 0.03], ['gun', 0.07]],   // 'gun': one of the rifles, the shotgun, the SVD or the machine gun; 'ammo': a box for the gun the bot held
 };
-export const ITEM_KEYS = ['g0', 'g1', 'g2', 'g3', 'g4', 'g5', 'g6', 'g7', 'g8', 'sight', 'optic', 'med', 'nade', 'smoke', 'napalm', ...WEAPONS.map((w, i) => ammoKey(i))];
+export const ITEM_KEYS = ['g0', 'g1', 'g2', 'g3', 'g4', 'g5', 'g6', 'g7', 'g8', 'sight', 'mro', 'optic', 'med', 'nade', 'smoke', 'napalm', ...WEAPONS.map((w, i) => ammoKey(i))];
 // the garage: the cars for the players (models/car_<model>.glb), cheapest first; at most one of each in a stash
 export const CARS = [
   { key: 'car_vaz2107', name: 'ВАЗ-2107', file: 'models/car_vaz2107.glb', about: '«Семёрка»: лёгкая и юркая, четыре двери, салон на пятерых.' },
+  { key: 'car_outlander', name: 'Квадроцикл Outlander', file: 'models/car_outlander.glb', about: 'Маленький и лёгкий, едет без дорог. Двое верхом, без кабины: от пуль не укрывает.' },
   { key: 'car_gaz24', name: 'Волга ГАЗ-24', file: 'models/car_gaz24.glb', about: 'Длинная и тяжёлая «Волга»: много железа между вами и пулей.' },
   { key: 'car_uaz469', name: 'УАЗ-469', file: 'models/car_uaz469.glb', about: 'Армейский вездеход под тентом: высокий, полный привод, бездорожье.' },
+  { key: 'car_quattro', name: 'Audi Quattro', file: 'models/car_quattro.glb', about: 'Раллийная легенда 1981 года: пять цилиндров, турбина, полный привод. Два места.' },
   { key: 'car_e39', name: 'BMW M5 E39', file: 'models/car_e39.glb', about: 'Классика конца девяностых: V8, задний привод, салон в бежевой коже.' },
+  { key: 'car_impreza', name: 'Subaru Impreza', file: 'models/car_impreza.glb', about: 'Раллийная, оппозитный мотор и полный привод: быстра и на асфальте, и на траве. Два места.' },
   { key: 'car_e60', name: 'BMW M5 E60', file: 'models/car_e60.glb', about: 'V10 до 8250 оборотов и семь передач: самая быстрая машина гаража.' },
 ];
 export const CAR_KEYS = CARS.map(c => c.key);
@@ -374,18 +378,20 @@ export const STASH_KEYS = [...ITEM_KEYS, ...CAR_KEYS];   // what a stash can hol
 export const isCarKey = k => CAR_KEYS.includes(k);
 const KIT_KEYS = new Set(ITEM_KEYS);
 const isGunKey = k => /^g\d$/.test(k) && +k.slice(1) < WEAPONS.length;
-const isSightKey = k => k === 'sight' || k === 'optic';
+// the sights a gun can wear: the two red dots (the same in the fight, another body to look through) and the 8× optic
+export const DOT_KEYS = ['sight', 'mro'], SIGHT_KEYS = [...DOT_KEYS, 'optic'];
+export const isDot = k => DOT_KEYS.includes(k), isSightKey = k => SIGHT_KEYS.includes(k);
 
 /* a kit from the page, cleaned: two gun slots (distinct guns or empty), a sight on a filled slot only, the pack of known
    keys that fit its cells — a gun of the pack not one of the slots and not twice, the sights of a kind (mounted and
-   stored) within INV.sightMax / opticMax. What does not fit is dropped, so a stale page cannot store a broken kit */
+   stored) within INV.sightMax / mroMax / opticMax. What does not fit is dropped, so a stale page cannot store a broken kit */
 export function cleanKit(k) {
   const out = { guns: [null, null], attach: [null, null], pack: [], car: null };
   if (!k || typeof k !== 'object') return out;
   if (isCarKey(k.car)) out.car = k.car;
   const guns = Array.isArray(k.guns) ? k.guns : [];
   for (let s = 0; s < 2; s++) { const w = guns[s]; if (Number.isInteger(w) && w >= 0 && w < WEAPONS.length && !out.guns.includes(w)) out.guns[s] = w; }
-  const owned = { sight: 0, optic: 0 }, cap = kind => INV[kind + 'Max'];
+  const owned = Object.fromEntries(SIGHT_KEYS.map(a => [a, 0])), cap = kind => INV[kind + 'Max'];
   const att = Array.isArray(k.attach) ? k.attach : [];
   for (let s = 0; s < 2; s++) { const a = att[s]; if (out.guns[s] != null && isSightKey(a) && owned[a] < cap(a)) { out.attach[s] = a; owned[a]++; } }
   const seen = new Set(out.guns.filter(w => w != null).map(w => 'g' + w));

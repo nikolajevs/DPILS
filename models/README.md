@@ -147,7 +147,7 @@ This work is based on "Walk Left", "Walk Right", "ST Idle Crouching Aiming" by f
 
 ## Машины для езды (`car_*.glb`)
 
-Пять машин для транспорта игроков: подробные, с текстурами и отдельными колёсами. Их будет немного, поэтому они не урезаны: треугольники, салон и текстуры остаются как у автора. Все пять — **CC BY 4.0**, атрибуции обязательны:
+Восемь машин для транспорта игроков: подробные, с текстурами и отдельными колёсами. Пять первых не урезаны: треугольники, салон и текстуры остаются как у автора. Семь — **CC BY 4.0**, а Subaru Impreza — **CC BY-NC 4.0**: её нельзя использовать, если игра станет коммерческой. Атрибуции обязательны:
 
 | Файл | Модель | Автор | Лицензия | Итог |
 |---|---|---|---|---|
@@ -156,6 +156,9 @@ This work is based on "Walk Left", "Walk Right", "ST Idle Crouching Aiming" by f
 | `car_gaz24.glb` | [GAZ 24 Volga](https://sketchfab.com/3d-models/gaz-24-volga-19074d0e6287462ea5e2be3e0a115665) — Волга ГАЗ-24, зелёная, с салоном | maxdragonn | [CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/) | 1,4 МБ, 36 тыс. трис, 25 вызовов |
 | `car_e39.glb` | [BMW E39 Free](https://sketchfab.com/3d-models/bmw-e39-free-531a5a93da5d493d9918eb36f011c20d) — BMW M5 E39, красный, салон в бежевой коже | Black Snow | [CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/) | 2,0 МБ, 287 тыс. трис на экране (239 тыс. в файле: одинаковые диски хранятся один раз), 15 вызовов |
 | `car_e60.glb` | [2009 BMW M5](https://sketchfab.com/3d-models/2009-bmw-m5-f4e5d063bbd9473c89b5fc5f17283982) — BMW M5 E60, синий, с подробным салоном без ремня безопасности | lostbobcat4952812 | [CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/) | 3,7 МБ, 270 тыс. трис, 33 вызова |
+| `car_quattro.glb` | [1980 Audi Ur Quattro](https://sketchfab.com/3d-models/1980-audi-ur-quattro-b9ccdd8ddc154ee99ab153794042fd07) — раллийная Audi Quattro, каркас безопасности, два места | Robert Doman | [CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/) | 1,3 МБ, 149 тыс. трис, 13 вызовов |
+| `car_impreza.glb` | [Rally Car](https://sketchfab.com/3d-models/rally-car-e0dfd3b6d19947df85002fd8de0a3a02) — раллийная Subaru Impreza, белая, с салоном, два места | SpatialNeglect | [CC-BY-NC-4.0](http://creativecommons.org/licenses/by-nc/4.0/) | 3,8 МБ, 135 тыс. трис, 22 вызова |
+| `car_outlander.glb` | [Outlander quad bike](https://sketchfab.com/3d-models/outlander-quad-bike-068e9e38826b4a4aab4fa9a8f3e6c2f5) — квадроцикл, красный | Mariks14 | [CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/) | 1,4 МБ, 149 тыс. трис, 7 вызовов |
 
 This work is based on "U469" (https://sketchfab.com/3d-models/u469-b5a9f983a5a143f2a6994e083ef2b867) by buh (https://sketchfab.com/buh-late) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/).
 
@@ -167,13 +170,22 @@ This work is based on "BMW E39 Free" (https://sketchfab.com/3d-models/bmw-e39-fr
 
 This work is based on "2009 BMW M5" (https://sketchfab.com/3d-models/2009-bmw-m5-f4e5d063bbd9473c89b5fc5f17283982) by lostbobcat4952812 (https://sketchfab.com/lostbobcat4952812) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/).
 
-Собирает [tools/car.mjs](../tools/car.mjs): `node tools/car.mjs [.claude/car-src] [uaz469|vaz2107|gaz24|e39|e60|all]`, исходники — `scene.gltf` в подпапках `uaz469/`, `vaz2107/`, `gaz24/`, `e39/`, `e60/` (скачивание — `node tools/sf-dl.mjs <uid> <zip> gltf`, uid в шапке скрипта). Что делает:
+This work is based on "1980 Audi Ur Quattro" (https://sketchfab.com/3d-models/1980-audi-ur-quattro-b9ccdd8ddc154ee99ab153794042fd07) by Robert Doman (https://sketchfab.com/RDoman) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/).
+
+This work is based on "Rally Car" (https://sketchfab.com/3d-models/rally-car-e0dfd3b6d19947df85002fd8de0a3a02) by SpatialNeglect (https://sketchfab.com/jeandiz) licensed under CC-BY-NC-4.0 (http://creativecommons.org/licenses/by-nc/4.0/).
+
+This work is based on "Outlander quad bike" (https://sketchfab.com/3d-models/outlander-quad-bike-068e9e38826b4a4aab4fa9a8f3e6c2f5) by Mariks14 (https://sketchfab.com/Mariks14) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/).
+
+Собирает [tools/car.mjs](../tools/car.mjs): `node tools/car.mjs [.claude/car-src] [uaz469|vaz2107|gaz24|e39|e60|quattro|impreza|outlander|all]`, исходники — `scene.gltf` в подпапках `uaz469/`, `vaz2107/`, `gaz24/`, `e39/`, `e60/`, `quattro/`, `impreza/`, `outlander/` (скачивание — `node tools/sf-dl.mjs <uid> <zip> gltf`, uid в шапке скрипта). Что делает:
 
 - **оси города**: метры, нос вдоль +x, верх +y, сторона водителя (левая) −z, низ шин на y = 0, середина колёсной базы и колеи в начале координат. Масштаб берётся из настоящей колёсной базы (УАЗ 2,38 м, ВАЗ 2,424 м, Волга 2,80 м, E39 2,83 м, E60 2,888 м), а не из длины; длина вышла 4,02 / 4,14 / 4,80 м (по паспорту 4,025 / 4,145 / 4,735);
 - **узлы**: `car` → `body` (всё неподвижное, слито по материалам), `wheel_fl`, `wheel_fr`, `wheel_rl`, `wheel_rr` (шина, диск, колпак, тормоз; узел стоит в ступице: качение — поворот вокруг локальной z, руление передней пары — вокруг y), `steer` (руль со спицами у ВАЗа и Волги, узел в ступице руля; у УАЗа руль слит с салоном и отдельно не крутится). Колесо — всё, что лежит внутри диска шины и отцентровано по ступице;
 - **размеры для кода езды** — в extras узла `car` (в three.js это `userData`): `length`, `width` (вместе с зеркалами), `height`, `box`, `wheelbase`, `track`, `wheelR`, `hubs` (четыре ступицы), `steerHub`, `steerAxis`;
 - **материалы**: `KHR_materials_transmission` (стекло Волги — в three.js это лишний рендер всей сцены), specular и clearcoat сняты, стекло — обычное полупрозрачное; материалы без текстур слиты в палитру, детали каждого узла — в один меш на материал (у Волги было 136 мешей и 400 вызовов отрисовки, стало 25);
 - **E60**: отдельный ремень безопасности (`RightSetabelt1Mtl`) убран вместе с его картами base и normal: это уменьшило GLB с 5,06 до 3,84 МБ; остальные детали салона и кузова сохранены. Ступицы и рычаги подвески были покрашены служебными цветами автора (розовый, фиолетовый, оранжевый) — они стали тёмной сталью (`metal` в `CFG`); подсветка (emissive) осталась только у приборки и дневных огней, эмблемы, строчка и винты ночью больше не светятся (`glow`). Руль у E60 слит с салоном в общие меши по материалам, поэтому он не поворачивается; у E39 руль отдельный и крутится.
+- **Quattro**: колёса и руль у автора слиты с кузовом по материалам. Скрипт режет такие меши на связные куски (`split`), колёса собирает по четырём углам машины (`corners`), руль берёт по номерам кусков;
+- **Impreza**: экипаж, блокнот штурмана и ремни убраны; суппорты и пружины, которых почти не видно, прорежены (`thin`); в 2048 px оставлены только главные карты (`fine`), остальные — 1024 и 512 px;
+- **квадроцикл**: вместо руля — `bars`: ось колонки и точка на ней заданы числами, узел `steer` — руль с ручками и рычагами;
 - **нормали**, смотревшие против обхода граней, развёрнуты (у Волги правая задняя дверь блестела серым вместо зелёного — 16 таких деталей);
 - текстуры WebP: цвет и нормали до 2048 px, остальное до 1024 px; геометрия — `EXT_meshopt_compression`.
 
@@ -197,18 +209,21 @@ This work is based on "Soviet Weapons Ammo Crate Box Animated Low Poly" by lil_b
 
 Загружаются один раз в [src/game/props.js](../src/game/props.js) и клонируются на каждый предмет на карте ([src/game/inventory.js](../src/game/inventory.js)) и на летящую гранату ([src/game/nades.js](../src/game/nades.js)); пока модель едет, рисуется прежний фолбэк из боксов. Проверка без экрана — [tools/shot-items.mjs](../tools/shot-items.mjs).
 
-## Прицелы (`item_sight.glb`, `item_optic.glb`)
+## Прицелы (`item_sight.glb`, `item_mro.glb`, `item_optic.glb`)
 
-Оба — **CC-BY-4.0** со Sketchfab, атрибуция обязательна:
+Все три — **CC-BY-4.0** со Sketchfab, атрибуция обязательна:
 
 | Файл | Что | Откуда |
 |---|---|---|
-| `item_sight.glb` | голографический прицел EoTech EXPS3-0: кожух над прозрачным окном, красная сетка (кольцо с точкой) как emissive-декаль, маркировка EOTECH | [EoTech EXPS3-0 Holographic Weapon Sight Lowpoly](https://sketchfab.com/3d-models/eotech-exps3-0-holographic-weapon-sight-lowpoly-45e4fcdfb1b34756ab9e866564a12f66), автор [valterjherson1](https://sketchfab.com/valterjherson1) |
+| `item_sight.glb` | открытый коллиматор Holosun 510C: тонкая рамка над низким корпусом, солнечная панель, маркировка HOLOSUN | [Collimator Sight Holosun 3D Model](https://sketchfab.com/3d-models/collimator-sight-holosun-3d-model-e287e52d07a843799fa57a541630a487), автор [seahamster_art](https://sketchfab.com/seahamster_art) |
+| `item_mro.glb` | коллиматор-трубка Trijicon MRO на высоком кронштейне, барабанчик сверху | [Trijicon MRO Compatible Reflex Sight](https://sketchfab.com/3d-models/trijicon-mro-compatible-reflex-sight-fd0494a607074e89b2676ad87d12ea8c), автор [aleksfotoart](https://sketchfab.com/aleksfotoart) |
 | `item_optic.glb` | оптический прицел 8x Night-Force: длинная труба, нумерованные барабанчики поправок, кольца крепления, просветлённая линза объектива | [Night-Force Scope](https://sketchfab.com/3d-models/night-force-scope-8348839d996f4cf9a7443f92b92d10c8), автор [Steven Janes](https://sketchfab.com/Ebethrone) |
 
-This work is based on "EoTech EXPS3-0 Holographic Weapon Sight Lowpoly" by valterjherson1 and "Night-Force Scope" by Steven Janes (Sketchfab), licensed under [CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/).
+This work is based on "Collimator Sight Holosun 3D Model" by seahamster_art, "Trijicon MRO Compatible Reflex Sight" by aleksfotoart and "Night-Force Scope" by Steven Janes (Sketchfab), licensed under [CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/).
 
-Собираются [tools/sights.mjs](../tools/sights.mjs) тем же конвейером, что и предметы: вершины запекаются в мировые координаты с поворотом на игровую конвенцию (смотрит вдоль +z, верх +y, низ крепления в y=0, центр по x/z), сливаются по материалу (alphaMode линзы сохраняется), нормируются в метры (коллиматор 0.16 м в длину, оптика 0.36 м); текстуры WebP 1024 px, геометрия `EXT_meshopt_compression`. Конвейер также сохраняет emissive сетки (`KHR_materials_emissive_strength`, яркость ограничена 2 — иначе ACES уводит красный в белый), запекает альфу декали сетки из яркости её текстуры (в исходнике альфа-канала нет, а factor 0.05 топил бы сетку) и заменяет `KHR_materials_transmission` стекла на BLEND с альфой 0.12. Итог: коллиматор 0.48 МБ / 8.5 тыс. треугольников, оптика 0.29 МБ / 7.4 тыс. Один и тот же файл служит и предметом на карте, и установленным на оружие прицелом (реальный размер); центр окна коллиматора для ADS измерен в [src/game/viewmodel.js](../src/game/viewmodel.js) (`T.set(0.002, 0.089, 0.023)`).
+Собираются [tools/sights.mjs](../tools/sights.mjs) (`ONLY=sight,mro` — только названные) тем же конвейером, что и предметы: вершины запекаются в мировые координаты с поворотом на игровую конвенцию (смотрит вдоль +z, верх +y, низ крепления в y=0, центр по x/z), сливаются по материалу; текстуры WebP 1024 px, геометрия `EXT_meshopt_compression`. Размер настоящий: 510C 8,3 × 5,8 × 4,4 см, MRO 6,6 × 8,1 × 4,4 см (длина, высота, ширина), оптика 36 см; лежащий на карте коллиматор рисуется вдвое крупнее, как гранаты (`fillBody` в [src/game/inventory.js](../src/game/inventory.js)). До 24.12.2026 на месте коллиматора стоял EOTech EXPS3 длиной 16 см, в 1,6 раза больше настоящего и батарейным отсеком к лицу.
+
+У обоих коллиматоров стекло в исходнике непрозрачное, частью общей текстуры: узел `szybka` у 510C и плоские грани в плоскостях линз у MRO конвейер выносит в отдельный материал `lens` (BLEND, альфа 0.14), иначе сквозь прицел не видно. У MRO убрана планка Пикатинни и вдвое сокращены треугольники. Итог: 510C 0,18 МБ / 1,0 тыс. треугольников, MRO 0,30 МБ / 6,1 тыс., оптика 0,29 МБ / 7,4 тыс. Красную точку рисует страница (`#mpDot`). Середина окна каждого коллиматора и расстояние от глаза до него в прицеливании — `DOT_VIEW` в [src/game/viewmodel.js](../src/game/viewmodel.js).
 
 ## Груз (`cargo.glb`)
 

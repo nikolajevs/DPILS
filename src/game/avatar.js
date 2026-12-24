@@ -132,7 +132,7 @@ const loadFarChar = key => farOf(assets[key].scene, assets[key].scene, CHARS[key
 async function loadFar() {
   const a = ready(), k = akReady(), list = Object.entries(assets).map(([key, q]) => [q.scene, q.scene, CHARS[key].height]);
   for (const g of [k && k.gun, ...((a && a.guns) || [])]) if (g) list.push([g, g]);
-  for (const kind of ['sight', 'optic']) list.push([kind, prop(kind)]);
+  for (const kind of ['sight', 'mro', 'optic']) list.push([kind, prop(kind)]);
   await Promise.all(list.map(a => farOf(...a)));
 }
 const hasChar = key => !!assets[parseChar(key) || 'soldier'];
@@ -253,7 +253,7 @@ function placeFlash(gun, flash, mount) {
 function shotFlash(flash, s, st) { let fired = false; if (s.shotAt && s.shotAt !== st.at) { st.at = s.shotAt; if (!s.dead) { flash.fire(1, FLASH_SIZE[st.w] || 1); fired = true; } } flash.tick(st.dt); return fired; }
 const makeGun = (i, fight) => { const a = ready(); return heldGun(i, fight) || (a && a.guns && a.guns[i] ? readyGun(a.guns[i], MODEL.gunLen[i], MODEL.gunYaw[i], MODEL.gunM[i], fight) : boxRifle()); };
 // the picked-up sights on a player seen from the side: one node per gun, on the receiver where heldGun puts scopeAt(kind)
-// (the red dot and the optic have their spots, viewmodel.js), the gun's own sight taken off where it is in the way.
+// (the red dots and the optic have their spots, viewmodel.js), the gun's own sight taken off where it is in the way.
 // The item models come with the city (props.js); until then the guns stay bare and refresh() puts the sights on later.
 // A gun not made yet (null: the players of a fight, makeAvatar) gets its sight when it is
 function scopeKit(guns, getGun, fight, getFar) {

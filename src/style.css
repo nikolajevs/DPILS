@@ -333,7 +333,7 @@ button:focus-visible, a:focus-visible, .mini:focus-visible { outline: 2px solid 
 .mp-scope em { left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px 0 0 -2px; border-radius: 50%; background: #e03528; box-shadow: 0 0 3px rgba(224, 53, 40, .7); }
 /* the red dot of a mounted collimator: the arms stay in view, only the dot replaces the crosshair */
 .mp-dot { --rd: #ff2a1a; --rd1: rgba(255, 42, 26, .75); --rd2: rgba(255, 42, 26, .28); --rds: 6px; position: fixed; left: 50%; top: 50%; width: var(--rds); height: var(--rds); margin: calc(var(--rds) / -2) 0 0 calc(var(--rds) / -2); border-radius: 50%; background: var(--rd); box-shadow: 0 0 6px 2px var(--rd1), 0 0 18px 6px var(--rd2); pointer-events: none; z-index: 4; }   /* colour and size: Настройки → Оптика (mp.js applySights) */
-.mp-dot .dot-hint { position: absolute; left: 50%; top: 16px; transform: translateX(-50%); white-space: nowrap; font: 600 11px/1 'Segoe UI', system-ui, sans-serif; letter-spacing: .3px; color: rgba(255, 255, 255, .82); text-shadow: 0 1px 3px rgba(0, 0, 0, .9); transition: opacity .2s; }
+.mp-dot .dot-hint { position: absolute; left: 50%; top: 12vh; transform: translateX(-50%); white-space: nowrap; font: 600 11px/1 'Segoe UI', system-ui, sans-serif; letter-spacing: .3px; color: rgba(255, 255, 255, .82); text-shadow: 0 1px 3px rgba(0, 0, 0, .9); transition: opacity .2s; }   /* under the window of the sight, on its body: the window stays clear */
 .mp-dot .dot-hint.cd { opacity: .35; }
 /* the illuminated reticle (Настройки → Оптика → Сетка): the thin lines, the dots and the range marks glow in the chosen
    colour, the thick posts stay black; without the range marks (BDC) only the cross and the mil dots are left */
@@ -508,7 +508,7 @@ label.chk { display: flex; align-items: center; gap: 8px; font-size: 13px; color
 .inv-slot[role="button"]:hover, button.inv-slot:hover { border-color: rgba(240, 180, 41, .65); }
 .inv-slot:focus-visible { outline: 2px solid var(--warn); outline-offset: 1px; }
 [data-kind="gun"] { --tone: 214, 192, 146; } [data-kind="nade"] { --tone: 150, 176, 104; } [data-kind="smoke"] { --tone: 168, 188, 204; }
-[data-kind="napalm"] { --tone: 255, 122, 58; } [data-kind="med"] { --tone: 236, 88, 74; } [data-kind="sight"] { --tone: 255, 110, 96; } [data-kind="optic"] { --tone: 127, 178, 255; }
+[data-kind="napalm"] { --tone: 255, 122, 58; } [data-kind="med"] { --tone: 236, 88, 74; } [data-kind="sight"], [data-kind="mro"] { --tone: 255, 110, 96; } [data-kind="optic"] { --tone: 127, 178, 255; }
 .inv-c.filled, .inv-b { background: radial-gradient(circle at 50% 55%, rgba(var(--tone), .2), transparent 70%), linear-gradient(180deg, rgba(255, 255, 255, .055), rgba(255, 255, 255, .02)); box-shadow: inset 0 -2px 0 rgba(var(--tone), .5); }
 .inv-pic { position: relative; display: grid; place-items: center; min-width: 0; min-height: 0; pointer-events: none; }
 .inv-pic img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 3px 4px rgba(0, 0, 0, .5)); }   /* the box of the picture is the slot's: never over the name under it */
@@ -2274,7 +2274,7 @@ body.cardrift #touch .t-word { text-decoration: line-through; }
 .gar .gar-sell:hover:not(:disabled) { color: #ff9a8b; background: #ff85661a; border-color: transparent; }
 
 .gar-list {
-  grid-column: 1 / -1; position: relative; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px;
+  grid-column: 1 / -1; position: relative; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 10px;
   padding: 17px var(--sk-pad); background: #091b25; border-block: 1px solid var(--sk-line);
 }
 .gar-list .gar-car {
@@ -2284,7 +2284,7 @@ body.cardrift #touch .t-word { text-decoration: line-through; }
 .gar-car b { font-size: 15px; font-weight: 600; }
 .gar-car span:last-child { font-size: 13px; color: var(--sk-gold); }
 .gar-car.own span:last-child { color: var(--sk-green); }
-.gar-thumb { display: block; width: min(94%, 164px); aspect-ratio: 352 / 166; background-position: var(--pos) center; background-size: 500% 100%; background-repeat: no-repeat; filter: drop-shadow(0 4px 3px #0008); }
+.gar-thumb { display: block; width: min(94%, 164px); aspect-ratio: 352 / 166; background-position: var(--pos) center; background-size: 800% 100%; background-repeat: no-repeat; filter: drop-shadow(0 4px 3px #0008); }
 .gar-note .gar-thumb { width: min(64%, 440px); max-width: none; }
 .gar-tips, .gar-tips span { display: flex; align-items: center; gap: 9px; }
 .gar-tips { grid-column: 1 / -1; justify-content: space-between; padding: 12px var(--sk-pad); color: var(--sk-muted); font-size: 13px; }
@@ -2375,7 +2375,7 @@ body.cardrift #touch .t-word { text-decoration: line-through; }
   .gar-info .gar-status { position: static; }
   .gar-info .gar-spec { padding-block: 7px; }
   .gar-info dl { margin-bottom: 6px; padding-block: 6px; }
-  .gar-list { grid-template-columns: repeat(5, minmax(0, 1fr)); padding: 9px; }
+  .gar-list { grid-template-columns: repeat(8, minmax(0, 1fr)); padding: 9px; }
   .gar-list .gar-car { font-size: 12px; }
   .gar-car b { font-size: 12px; }
   .gar-list .gar-thumb { max-width: 92px; }
