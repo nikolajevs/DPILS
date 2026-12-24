@@ -43,6 +43,7 @@ for (const p of HALLS) {
   assert.ok(world.buildingAt(...[0, 2].map(i => at(first.a0 + 0.15, v + 4, 0)[i]), p.floor + p.crown[0] - 0.1), `the vault of ${p.key} is hollow at its springing`);
   for (const w of p.wins.filter((_, i) => i % 9 === 0)) { const s = (w.s0 + w.s1) / 2, y = p.floor + (w.y0 + w.y1) / 2, q = d => [w.x1 + w.tx * s + w.nx * d, y, w.z1 + w.tz * s + w.nz * d]; assert.ok(look(q(0.4), q(-w.wt - 1.2)), `a window of ${p.key} at ${w.u.toFixed(1)}, ${w.v.toFixed(1)} is shut`); }
   for (const d of p.doors) for (let t = 1; t > -d.t - 1; t -= 0.4) assert.ok(!world.buildingAt(d.x + d.nx * t, d.z + d.nz * t), `the door ${d.g} of ${p.key} is shut ${t.toFixed(1)} m from its face`);
+  for (const n of p.navs) for (let t = -2; t <= 2; t += 0.5) assert.ok(world.walkable(n.x + n.nx * t, n.z + n.nz * t), `something stands in the arch of ${p.key} at ${lmL(p.f, n.x, n.z).map(q => q.toFixed(1))}`);
   for (const f of p.flights) { const h = t => p.floor + f.y0 + (f.y1 - f.y0) * t, q = t => [f.cx + f.ux * f.ha * (2 * t - 1), f.cz + f.uz * f.ha * (2 * t - 1)]; for (const t of [0.2, 0.5, 0.8]) assert.ok(world.buildingAt(...q(t), h(t) - 0.2) && !world.buildingAt(...q(t), h(t) + 0.9), `the stairs of ${p.key} at ${t}`); }
   // a grenade rolls through an arch, another one stays in the hall it was thrown in
   const throwIt = (v0, up) => { const [x, y, z] = at(mid(first), v0, up), n = { p: [x, y, z], v: [p.f[2] * 7, 1, p.f[3] * 7] }; for (let t = 0; t < 6 && !n.rest; t += 1 / 60) world.stepNade(n, 1 / 60, 9.8, null); return [...lmL(p.f, n.p[0], n.p[2]), n.p[1] - p.floor]; };
@@ -97,7 +98,8 @@ const game = createGame({ world, now: () => clock, name: 'fort', itemCount: 4 })
 let open = 0, led = 0;
 for (let x = SIEGE.cx - SIEGE.r; x < SIEGE.cx + SIEGE.r; x += 9) for (let z = SIEGE.cz - SIEGE.r; z < SIEGE.cz + SIEGE.r; z += 9) if (inFort(x, z, -120) && world.walkable(x, z)) { open++; if (reach(x, z)) led++; }
 assert.ok(led > open * 0.65, `a way to the altar from ${led} of ${open} places inside the fortress`);
-for (const p of HALLS) for (const r of p.rooms) { const [x, z] = r.ax ? lmW(p.f, (r.b0 + r.b1) / 2, (r.a0 + r.a1) / 2) : lmW(p.f, (r.a0 + r.a1) / 2, p.key === 'smi' ? -6.5 : p.key === 'eng' ? -9 : -10.6); assert.ok(reach(x, z), `no way out of the hall of ${p.key} at ${x.toFixed(1)}, ${z.toFixed(1)}`); }
+// …and one from each hall of the arsenals and of the smithy
+for (const p of HALLS) for (const r of p.rooms) { const [u0, u1, v0, v1] = r.ax ? [r.b0, r.b1, r.a0, r.a1] : [r.a0, r.a1, r.b0, r.b1]; let n = 0; for (let u = u0 + 1; u < u1 - 0.9; u += 1) for (let v = v0 + 1; v < v1 - 0.9; v += 1) { const [x, z] = lmW(p.f, u, v); if (world.walkable(x, z) && reach(x, z)) n++; } assert.ok(n, `no way out of the hall of ${p.key} at ${((u0 + u1) / 2).toFixed(1)}, ${((v0 + v1) / 2).toFixed(1)}`); }
 conn.handle = game.attach(conn); conn.handle.message(JSON.stringify({ t: 'join', name: 'Тест', x: -2700, z: -200, yaw: 0 }));
 for (let i = 0; i < 40; i++) game.addBot('normal');
 assert.equal(game.siegeStart(), 'ok'); conn.handle.message(JSON.stringify({ t: 'siegeJoin', side: 'd' }));

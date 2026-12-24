@@ -11,16 +11,16 @@ const KINDS = {
 };
 const N = -13.8, S = -4.4, eng = [];   // north and south of the enfilade
 const row = (room, wall, at, kinds, seed) => kinds.forEach((k, i) => eng.push([room, 0, wall, at + (i - (kinds.length - 1) / 2) * (k === 'bike' ? 2.05 : k === 'engine' ? 2.2 : 2.45), k, seed + i]));
-row(1, 0, N, ['bike', 'bike', 'bike'], 1); row(1, 1, S, ['engine', 'engine'], 4); row(2, 0, S, ['moto', 'moto'], 7); row(2, 1, N, ['engine', 'press'], 9); row(3, 0, N, ['car'], 12); row(3, 1, S, ['moto', 'case'], 14);
+row(1, 0, S, ['bike', 'bike', 'bike'], 1); row(1, 1, N, ['engine', 'engine'], 4); row(2, 0, S, ['moto', 'moto'], 7); row(2, 1, N, ['engine', 'press'], 9); row(3, 0, N, ['car'], 12); row(3, 1, S, ['moto', 'case'], 14);
 row(4, 0, S, ['bike', 'bike', 'bike'], 17); row(4, 1, N, ['moto', 'moto'], 21); row(5, 0, N, ['engine', 'engine'], 24); row(5, 1, S, ['car'], 27); row(6, 0, S, ['case', 'moto'], 30); row(6, 1, N, ['press', 'engine'], 33);
 row(10, 0, N, ['moto', 'moto'], 36); row(10, 1, S, ['engine', 'press'], 39); row(11, 0, S, ['car'], 42); row(11, 1, N, ['bike', 'bike', 'bike'], 44); row(12, 0, N, ['engine', 'engine'], 48); row(12, 1, S, ['moto', 'case'], 51);
-row(13, 0, S, ['press', 'engine'], 54); row(13, 1, N, ['car'], 57); row(14, 0, N, ['case', 'moto'], 60); row(14, 1, S, ['bike', 'bike', 'bike'], 63); row(15, 0, S, ['engine', 'engine'], 67); row(15, 1, N, ['moto', 'moto'], 70);
+row(13, 0, S, ['press', 'engine'], 54); row(13, 1, N, ['car'], 57); row(14, 0, N, ['case', 'moto'], 60); row(14, 1, S, ['bike', 'bike', 'bike'], 63); row(15, 0, N, ['engine', 'engine'], 67); row(15, 1, S, ['moto', 'moto'], 70);
 for (const [r, w, b, s] of [[2, 0, -9.05 - 3.05, 80], [4, 1, -9.05 + 3.05, 82], [6, 0, -9.05 - 3.05, 84], [11, 1, -9.05 + 3.05, 86], [13, 0, -9.05 - 3.05, 88], [15, 1, -9.05 + 3.05, 90]]) eng.push([r, 1, w, b, 'case', s]);
 
 const art = [];
 for (const [r, w, s] of [[2, 0, 1], [4, 1, 4], [6, 0, 7], [10, 1, 10], [12, 0, 13]]) for (const [i, b] of [-14.4, -16, -17.6].entries()) art.push([r, 0, w, b, 'plinth', s + i]);
 for (const [r, st, s] of [[3, 0, 20], [5, 1, 21], [9, 1, 22], [11, 0, 23]]) art.push([r, st, 2, -5.2, 'bench', s]);
-for (const [r, st, b, s] of [[15, 0, 4.6, 24], [18, 0, 105, 25], [16, 1, 9.4, 26], [19, 1, 109.6, 27]]) art.push([r, st, 2, b, 'bench', s]);
+for (const [r, st, b, s] of [[15, 0, 4.6, 24], [18, 0, 105, 25], [16, 1, 14.2, 26], [19, 1, 104.8, 27]]) art.push([r, st, 2, b, 'bench', s]);
 for (const [r, w, b, s] of [[3, 1, -13.4, 30], [7, 0, -13.4, 31], [10, 0, -13.4, 32], [12, 1, -13.4, 33]]) art.push([r, 1, w, b, 'plinth', s]);
 
 const smi = [[0, 0, 0, -9.6, 'barrel', 1], [0, 0, 0, -8.8, 'barrel', 2], [2, 0, 0, -10.2, 'hearth', 3], [2, 0, 2, -9.6, 'anvil', 4], [2, 0, 1, -3.1, 'work', 5], [3, 0, 1, -9.8, 'cart', 6], [3, 0, 0, -2.6, 'beams', 7], [4, 0, 1, -10, 'rubble', 8], [5, 0, 0, -10.2, 'hearth', 9], [5, 0, 2, -9.6, 'anvil', 10], [6, 0, 0, -3, 'rubble', 11], [6, 0, 1, -9.8, 'work', 12], [7, 0, 0, -9.7, 'beams', 13], [7, 0, 1, -3, 'rubble', 14], [7, 0, 1, -10.4, 'barrel', 15]];

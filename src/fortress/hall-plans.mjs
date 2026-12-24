@@ -121,7 +121,7 @@ function hallPlan(key) {
     : (([a, c, d, e]) => [[a, d], [c, d], [c, e], [a, e]])(H.rooms.map(hull).reduce((p, q) => [Math.min(p[0], q[0]), Math.max(p[1], q[1]), Math.min(p[2], q[2]), Math.max(p[3], q[3])]));
   let inner = in0.flatMap(([u, v]) => XZ(u, v)); if (area2(inner) < 0) inner = in0.slice().reverse().flatMap(([u, v]) => XZ(u, v));
   /* the ways in: steps or a slope in the thickness of the wall, from the ground up to the floor */
-  const pits = [], entries = doors.map(d => { const L = d.t + 0.1, cx = d.x - d.nx * (d.t - 0.1) / 2, cz = d.z - d.nz * (d.t - 0.1) / 2, ring = rect(cx, cz, -d.nx, -d.nz, L / 2, d.w / 2); return { ring, bb: bboxOf(ring), cx, cz, ux: -d.nx, uz: -d.nz, ha: L / 2, hb: d.w / 2, y0: d.lo, y1: 0, d }; });
+  const pits = [], entries = doors.map(d => { const L = d.t + 0.16, cx = d.x - d.nx * (d.t - 0.04) / 2, cz = d.z - d.nz * (d.t - 0.04) / 2, ring = rect(cx, cz, -d.nx, -d.nz, L / 2, d.w / 2); return { ring, bb: bboxOf(ring), cx, cz, ux: -d.nx, uz: -d.nz, ha: L / 2, hb: d.w / 2, y0: d.lo, y1: 0, d }; });
   /* whether the masonry of a vault fills the point (x, z), h over the floor: the rooms come one after another, so the one it is in is soon found */
   const wells = H.stairs.map(([u0, u1, a, b]) => [u0, u1, Math.min(a, b), Math.max(a, b)]);
   const vault = (x, z, h) => {

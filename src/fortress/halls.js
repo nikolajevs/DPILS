@@ -26,12 +26,12 @@ import { Wall } from './town.js';
    The museum of technology is limewashed brick below and bare brick above over grey tiles, the Rothko centre white over
    oak, the smithy as its last tenant left it. Three halls in a row make a tile, built near the eye only (lazy-tiles.js). */
 const NEAR = 150, EARLY = 90, KEEP = 170, TILES = []; let MAT = null;
-const BLACK = K('#1d1e20', HALL.paint, 0.42), LENS = K('#fff0d8', HALL.lamp, 0.8), STEEL = K('#26282b', HALL.paint, 0.35), OAK = K('#6b4d33', HALL.wood, 0.02), STONE = K('#9a958c', HALL.plaster), GAP = K('#ffffff', HALL.gap);
+const BLACK = K('#1d1e20', HALL.paint, 0.42), LENS = K('#fff0d8', HALL.lamp, 0.8), STEEL = K('#26282b', HALL.paint, 0.35), OAK = K('#6b4d33', HALL.wood, 0.02), STONE = K('#9a958c', HALL.plaster), GAP = K('#ffffff', HALL.gap), BULB = K('#ffc27a', HALL.lamp, 1);
 const LOOK = {
   art: [0, 1].map(st => ({ wall: K('#e9e6df', HALL.plaster), vault: K('#eeebe5', HALL.plaster), jamb: K('#e4e1d9', HALL.plaster), floor: K(st ? '#a98a63' : '#9c7c56', HALL.oak), step: K('#8f8b84', HALL.plaster), sill: K('#e8e5de', HALL.paint, 0.5), frame: K('#463a30', HALL.paint, 0.5), lamps: LAMPS.wash, pitch: 2.5 })),
-  eng: [{ wall: K('#d6c6a8', HALL.lime, 0.2), vault: K('#cdbd9f', HALL.lime, 0.34), jamb: K('#cbb693', HALL.lime, 0.5), floor: K('#6f7072', HALL.tiles), step: K('#7d7c7a', HALL.plaster), sill: K('#d6d2c8', HALL.paint, 0.55), frame: K('#dcdad4', HALL.paint, 0.5), ring: K('#c9b38f', HALL.lime, 0.62), lamps: LAMPS.spots, pitch: 2.75, strip: 1 },
+  eng: [{ wall: K('#cdc1ab', HALL.lime, 0.2), vault: K('#c2b59e', HALL.lime, 0.34), jamb: K('#c2b198', HALL.lime, 0.5), floor: K('#6f7072', HALL.tiles), step: K('#7d7c7a', HALL.plaster), sill: K('#d6d2c8', HALL.paint, 0.55), frame: K('#dcdad4', HALL.paint, 0.5), ring: K('#bfae94', HALL.lime, 0.62), lamps: LAMPS.spots, pitch: 2.75, strip: 1 },
     { wall: K('#a47465', HALL.brick), vault: K('#996b5c', HALL.brick, 0.5), jamb: K('#9c6b5b', HALL.brick), floor: K('#6a6b6d', HALL.tiles), step: K('#7d7c7a', HALL.plaster), sill: K('#c9b9a4', HALL.paint, 0.6), frame: K('#dcdad4', HALL.paint, 0.5), ring: K('#935f4f', HALL.brick), lamps: LAMPS.spots, pitch: 2.75, strip: 1 }],
-  smi: [{ wall: K('#80655a', HALL.brick, 1), vault: K('#665249', HALL.brick, 1), jamb: K('#785c50', HALL.brick, 1), floor: K('#74685a', HALL.earth), step: K('#77706a', HALL.plaster), sill: K('#7a7268', HALL.plaster), frame: K('#4a4038', HALL.paint, 0.8), ring: K('#6f5347', HALL.brick, 1), lamps: LAMPS.none, pitch: 2.5 }]
+  smi: [{ wall: K('#80655a', HALL.brick, 1), vault: K('#665249', HALL.brick, 1), jamb: K('#785c50', HALL.brick, 1), floor: K('#74685a', HALL.earth), step: K('#77706a', HALL.plaster), sill: K('#7a7268', HALL.plaster), frame: K('#4a4038', HALL.paint, 0.8), ring: K('#6f5347', HALL.brick, 1), lamps: LAMPS.bulbs, pitch: 3.75 }]
 };
 const TINT = { gold: '#463a30', clean: '#e4e2dc', street: '#dcdad4', chalk: '#5d574e', smoke: '#3d3833' };
 
@@ -178,9 +178,18 @@ function leaves(R, W, h, D, look) {
 }
 // a track under the crown, a pair of spots every few metres, one to either wall
 function lamps(R) {
-  const { look, r, crown } = R; if (!look.lamps) return; const p = look.pitch, half = R.l / 2 - 1.2, n = Math.floor(half / p + 1e-6), y = crown - 0.32, rod = (a, b, w, y0, y1, l) => slab(R, a, b, w, l, y0, y1, BLACK);
+  const { look, r, crown } = R; if (!look.lamps) return; if (look.lamps === LAMPS.bulbs) { bulbs(R); return; } const p = look.pitch, half = R.l / 2 - 1.2, n = Math.floor(half / p + 1e-6), y = crown - 0.32, rod = (a, b, w, y0, y1, l) => slab(R, a, b, w, l, y0, y1, BLACK);
   rod(R.am, R.bm, 0.017, y, y + 0.035, n * p + 0.5); for (const e of [-1, 0, 1]) rod(R.am, R.bm + e * (n * p + 0.2), 0.008, y + 0.035, crown + 0.02, 0.008);
   for (let i = -n; i <= n; i++) for (const q of [-1, 1]) spot(R, R.am, R.bm + i * p + q * 0.16, y - 0.02, Math.atan2(R.w / 2, crown - 1.7) * q);
+}
+// bare bulbs on their wires, down the middle of the hall
+function bulbs(R) {
+  const p = R.look.pitch, n = Math.floor((R.l / 2 - 1.2) / p + 1e-6), y = R.crown - 1.05, m = 8, prof = [[0.012, 0.075], [0.016, 0.05], [0.03, 0.01], [0.032, -0.012], [0.022, -0.034], [0.001, -0.042]];
+  for (let i = -n; i <= n; i++) {
+    const b = R.bm + i * p, at = (q, r, h) => { const t = 2 * Math.PI * q / m; return R.at(R.am + r * Math.cos(t), b + r * Math.sin(t), y + h); }; slab(R, R.am, b, 0.004, 0.004, y + 0.13, R.crown, BLACK, false); slab(R, R.am, b, 0.018, 0.018, y + 0.07, y + 0.13, BLACK);
+    for (let k = 0; k + 1 < prof.length; k++) for (let q = 0; q < m; q++) quad(R.B, [at(q, ...prof[k]), at(q + 1, ...prof[k]), at(q + 1, ...prof[k + 1]), at(q, ...prof[k + 1])], [q, q + 1, q + 1, q].map(j => R.dir(Math.cos(2 * Math.PI * j / m), 0.01, Math.sin(2 * Math.PI * j / m))), [[0, 0], [0, 0], [0, 0], [0, 0]], BULB);
+  }
+  if (n) slab(R, R.am, R.bm, 0.004, p * n, R.crown - 0.03, R.crown - 0.022, BLACK);
 }
 // an upright box, w and l its halves along a and b
 function slab(R, a, b, w, l, y0, y1, k, top = true) {
@@ -238,7 +247,8 @@ function wayStops(plan, { x1, z1, tx, tz, L }, inside) {
   for (let i = 0; i + 1 < cuts.length; i++) {
     const p = cuts[i], q = cuts[i + 1], on = ways.filter(d => Math.abs((p + q) / 2 - d.s) < d.hw).sort((a, b) => a.y0 - b.y0); let y = -Infinity; if (q - p < 1e-3) continue;
     if (!on.length) { COL.add(...P(p), ...P(q), 0, 0); const a = p + (p > 0 ? 0.2 : 0), b = q - (q < L ? 0.2 : 0); if (!inside && b > a) COL.add(...P(a, 0.05), ...P(b, 0.05), 0.2, 0); continue; }
-    for (const d of on) { if (d.y0 > y) wallSegment(...P(p), ...P(q), 0, fa + d.y0, fa + y); y = d.y1; } wallSegment(...P(p), ...P(q), 0, Infinity, fa + y);
+    for (const d of on) { if (d.y0 > y) wallSegment(...P(p), ...P(q), 0, fa + d.y0, fa + y); y = d.y1 + 0.06; }   // (the door to the gallery is just as high as a body)
+    wallSegment(...P(p), ...P(q), 0, Infinity, fa + y);
   }
 }
 
