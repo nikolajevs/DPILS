@@ -1060,6 +1060,7 @@ async function buildLines() {
     if (railSpan) railUnderpass(extra, railSpan, l);
     else if (l.bridge && cls !== 10 && cls !== 11 && !fortBridgeLine(pts) && !onOv && !jn && !(cls === 8 && rbOnLine(pts)) && !pondBridgeLine(pts) && !onSm && !(cls === 6 && tagsOf(pts)?.noParapet)) bridge(extra, dp, hw + (cls <= 3 ? 2.7 : 0.3));   // the railway bridge over the Daugava: lmRailBridge; the footbridge at Olimpiskais centrs: lmPondBridge
     STATE.GBC = null;
+    if (rural && tags.gravel) lampSeq++;   // no lamps on it, but the ones after it keep their sides
     if (cls <= 3 && (!rural || tags.lamps) && !paved && !l.ring) { // street lamps every ~32 m on one side (the outer side of a carriageway of a pair); none on a country road, unless its tag says on which side (lamps: past the shoulder and the guard rail), or a paved shared street (the landmark lights it)
       const side = dual ? -dual.side : tags && tags.lamps ? (lampSeq++, tags.lamps) : (tags && tags.walkSide) ? tags.walkSide : rnd(lampSeq++, 5) < 0.5 ? 1 : -1, hw = hwC + (rural ? 1.9 : 0); let acc = 14;
       for (let i = 0; i < n - 1; i++) {
