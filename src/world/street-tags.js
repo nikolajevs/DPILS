@@ -58,6 +58,11 @@ const TAGS = [
   [207327573, -1856.8, 2035.2, -1905.5, 2011.9, { hw: 4, walkSide: 1, lamps: 1 }],
   [792968089, -1905.5, 2011.9, -1945, 1994.4, { hw: 4, walkSide: 1, lamps: 1 }],
   [178446349, -1945, 1994.4, -2185.2, 1949.1, { hw: 4, walkSide: 1, lamps: 1 }],
+  // the bridge over the Laucesa: 7.5 m between two sidewalks; OSM draws those as footway bridges of their own, whose parapets stood on the asphalt
+  [127800649, -2185.2, 1949.1, -2224.8, 1956.9, { hw: 3.9 }],
+  [196147172, -2224.8, 1956.9, -2262, 1962.2, { hw: 4 }],
+  [914583396, -2186.5, 1943.8, -2225.9, 1952.3, { noParapet: true }],
+  [1163895458, -2223.4, 1962.4, -2184.1, 1953.7, { noParapet: true }],
   // the lane to the houses below it by the river: compacted gravel (surface=compacted), no kerb, sidewalk or lamps
   [723582530, -1640.6, 2117.3, -1246.5, 2351.4, { rural: true, gravel: true, hw: 1.7 }],
   [792968065, -1640.6, 2117.3, -1648.8, 2128.7, { rural: true, gravel: true, hw: 1.7 }],
