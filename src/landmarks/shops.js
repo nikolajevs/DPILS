@@ -21,7 +21,9 @@ import { glaze, paneBar, paneMark, tilePanes } from './glazing.js';
    photographs of its stores in Latvia: Lidl's new stores (Ķīšezera iela and Bieriņi in Riga, Dobeles šoseja in
    Jelgava, 2021–25: a long box of light grey panels, the front glazed under a deep canopy on columns, the blue square
    sign on the corner and on a pylon by the car park), Rimi (the red board with the white name, Rimi Hyper in Jelgava),
-   Maxima (white walls with blue bands, the white name on blue and the red squares with the X of the format). Mego and
+   Maxima (each Daugavpils store from its own street photographs: red brick on Piekrastes, a cream pavilion on Smilšu,
+   grey panels on Aveņu, a silver hall on Arhitektu, a tenant front on Arodu and Kandavas, the mall on Strādnieku;
+   Maxima XX on Cietokšņa keeps its own model). Mego and
    Beta follow photographs of their Daugavpils stores sent by the owner of the project (Mego on Inženieru iela 3, Beta
    on Šaurā iela 31).
    - k 'box': the store is a building of its own; its cadastre part (the one holding p) is drawn here with the
@@ -41,13 +43,13 @@ const SHOPS = [
   { id: 'n3712549204', b: 'beta', n: 'Beta', a: 'Inženieru iela 1', k: 'box', style: 'betaGlass', p: [1313.5, -1186.9], e: [1311.3, -1198] },
   { id: 'w989692937', b: 'lidl', n: 'Lidl', a: '18. novembra iela 146', k: 'osm', p: [800.4, 505.6], pk: [791.6, 539.9], o: [[825.4, 453.8], [847.7, 475.7], [811.7, 512.7], [811.7, 516.7], [796.6, 532.5], [795.5, 533.5], [770.7, 509.7], [771.7, 508.6], [772.9, 507.4]] },
   { id: 'w1339342377', b: 'lidl', n: 'Lidl', a: 'Cietokšņa iela 74', k: 'box', p: [-1847.5, 430.6], pk: [-1890, 440] },   // the long side on the car park
-  { id: 'w132266129', b: 'maxima', n: 'Maxima X', a: 'Piekrastes iela 29', k: 'box', p: [-529, -1895], e: [-533.7, -1877.7], drop: [[-524.3, -1908.6]] },
-  { id: 'w366850613', b: 'maxima', n: 'Maxima X', a: 'Smilšu iela 98A', k: 'box', p: [824.7, -760.3], pk: [811.9, -776.6] },
-  { id: 'w817340088', b: 'maxima', n: 'Maxima X', a: 'Aveņu iela 35B', k: 'box', p: [-867.7, -2435.4], e: [-865.1, -2447.6] },
-  { id: 'n7627429907', b: 'maxima', n: 'Maxima X', a: 'Arodu iela 15', k: 'in', p: [-59.5, 576], pk: [-5.8, 546.7] },
-  { id: 'n460001555', b: 'maxima', n: 'Maxima X', a: 'Strādnieku iela 103', k: 'in', p: [1215.2, 153.3], e: [1204, 165.7] },
-  { id: 'n4128737289', b: 'maxima', n: 'Maxima X', a: 'Arhitektu iela 3', k: 'box', p: [1230.9, -1012.4], e: [1257.4, -1029.1] },
-  { id: 'n8746469346', b: 'maxima', n: 'Maxima X', a: 'Kandavas iela 5', k: 'in', p: [-1688, 991.4], pk: [-1676.6, 999.1] },
+  { id: 'w132266129', b: 'maxima', n: 'Maxima X', a: 'Piekrastes iela 29', k: 'box', style: 'maxBrick', p: [-529, -1895], e: [-533.7, -1877.7], drop: [[-524.3, -1908.6]] },
+  { id: 'w366850613', b: 'maxima', n: 'Maxima X', a: 'Smilšu iela 98A', k: 'box', style: 'maxCream', p: [824.7, -760.3], pk: [811.9, -776.6] },
+  { id: 'w817340088', b: 'maxima', n: 'Maxima X', a: 'Aveņu iela 35B', k: 'box', style: 'maxGrey', p: [-867.7, -2435.4], e: [-865.1, -2447.6] },
+  { id: 'n7627429907', b: 'maxima', n: 'Maxima X', a: 'Arodu iela 15', k: 'in', style: 'maxTenant', p: [-59.5, 576], pk: [-5.8, 546.7] },
+  { id: 'n460001555', b: 'maxima', n: 'Maxima X', a: 'Strādnieku iela 103', k: 'in', model: 'stradMall', p: [1215.2, 153.3], e: [1204, 165.7] },
+  { id: 'n4128737289', b: 'maxima', n: 'Maxima X', a: 'Arhitektu iela 3', k: 'box', style: 'maxMetal', p: [1230.9, -1012.4], e: [1257.4, -1029.1] },
+  { id: 'n8746469346', b: 'maxima', n: 'Maxima X', a: 'Kandavas iela 5', k: 'in', style: 'maxWindows', p: [-1688, 991.4], pk: [-1676.6, 999.1] },
   { id: 'n1314059910', b: 'maxima', n: 'Maxima XX', a: 'Cietokšņa iela 60', k: 'box', style: 'maximaXX', p: [-1183.7, 844.8], e: [-1224.4, 804.6], pk: [-1151.2, 829.1] },
   { id: 'w115783101', b: 'mego', n: 'Mego', a: 'Inženieru iela 3', k: 'box', p: [1332.6, -1149.9], pk: [1358, -1134] },   // the long side on the street (photographs)
   { id: 'w238279628', b: 'mego', n: 'Mego', a: 'Valkas iela 1A', k: 'box', p: [1295.4, 316.8], pk: [1280, 310.4] },
@@ -76,6 +78,14 @@ const STY = {
   // the name in blue letters with a red X straight on the brown (the other walls carry grey-blue metal panels above the brick), and the white squares with the red X of the format
   maximaXX: { h: 6.6, tex: 6, wall: '#ffffff', plinth: '#6e6a62', glaze: 0.55, gTop: 3.7, bands: [[0, 2.3, '#4a3b36']], bandSide: '#76828f', canopy: 0, pylon: 'maxima' },
   maxima: { h: 5.8, tex: 5, wall: '#f1f2f0', plinth: '#73777b', glaze: 0.4, gTop: 3.2, bands: [[0.75, 0.45, '#1d3d8f']], gBand: '#1d3d8f', canopy: 1.3, pylon: 'maxima' },
+  // Piekrastes 29 (Mapillary): one-storey red brick, punched windows and condensers on the long side, a blue lightbox on the corner
+  maxBrick: { h: 5.0, tex: 3, wall: '#ffffff', plinth: '#6a4034', gW: 5.6, gTop: 2.65, punch: 1, ac: 1, sign: 'corner' },
+  // Smilšu 98A (Mapillary, across the street): a low cream pavilion, the name on a blue fascia
+  maxCream: { h: 4.8, tex: 1, wall: '#efe4c4', plinth: '#8a7860', gW: 7.2, gTop: 2.85, bands: [[0.18, 0.82, '#1d3d8f']], sign: 'onband' },
+  // Aveņu 35B after the December 2019 refit (grani.lv; Mapillary 2020): grey panels, a brown corner pier, a blue wrap, a tall side window, bikes
+  maxGrey: { h: 5.4, tex: 5, wall: '#6e7276', plinth: '#4e5256', gW: 6.4, gTop: 3.25, pier: 1, sideWin: 1, bikes: 1, sign: 'wrap' },
+  // Arhitektu 3 (Mapillary): silver vertical metal, a ribbon of dark windows, the lightbox at the glazed corner
+  maxMetal: { h: 6.2, tex: 5, wall: '#d5d8db', plinth: '#6a7074', gW: 8.4, gTop: 3.45, rib: 1, ribbon: 1, sign: 'corner' },
   // Mego (Inženieru iela 3 in Ķīmiķu ciemats, photographs sent by the owner of the project): light grey panels, a deep dark blue canopy along the
   // front with the hours in yellow, the name in big yellow letters on the wall above it
   mego: { h: 7.6, tex: 5, wall: '#b9bdc1', plinth: '#6c7074', glaze: 0.5, gTop: 3.6, canopy: 3.0, pylon: 'mego' },
@@ -119,9 +129,10 @@ function shopClaim(id, rec, rings, outer, bb) {
     if ((S.k !== 'box' && S.k !== 'in') || !near(bb, S.p) || !pip(S.p[0], S.p[1], outer)) continue;
     const part = { id, rings, outer, bb, h: rec[1] / 10, floors: Math.max(1, rec[5]), gbc: STATE.GBC };
     if (S.k === 'in') { SH.host.set(S.id, part);
-      if (S.model === 'jyskCentre') { SH.custom.set(S.id, part);
+      if (S.model === 'jyskCentre' || S.model === 'stradMall') { SH.custom.set(S.id, part);
         const T = tileOf((bb[0] + bb[2]) / 2, (bb[1] + bb[3]) / 2), seed = Math.floor(rnd(id, 9) * 255);
-        flatRoof(T.m.roof, rings, JYSK_H - 0.28, hb('#747a7d'), 5, seed); return true; }
+        const y = S.model === 'jyskCentre' ? JYSK_H - 0.28 : part.h - 0.45, col = S.model === 'jyskCentre' ? hb('#747a7d') : pick(ROOFPAL[5], id, 2);
+        flatRoof(T.m.roof, rings, y, col, 5, seed); return true; }
       return false; }
     part.H = Math.max(part.h, H_OF(S)); SH.own.set(S.id, part);
     const T = tileOf((bb[0] + bb[2]) / 2, (bb[1] + bb[3]) / 2), seed = Math.floor(rnd(id, 9) * 255);
@@ -200,6 +211,10 @@ function shAtlas() {
         for (const [c, s2] of [[g, col], [e, glow], [o, ORM.gloss]]) { c.font = f(); c.textAlign = 'left'; c.textBaseline = 'alphabetic'; if (c === g) { c.lineWidth = sz * 0.07; c.strokeStyle = '#ffffff'; c.lineJoin = 'round'; c.strokeText(t, x0, yb); } c.fillStyle = s2; c.fillText(t, x0, yb); }
         x0 += w; } }],
     ['xxSq', 1.4, 1.4, () => { R(0, 0, 1.4, 1.4, '#ffffff', 'gloss', '#ffffff'); text('X', 0.08, 0.05, 1.24, 1.3, '#d8202c', { wt: 900, glow: '#ff3a3a' }); }],
+    // Strādnieku 103, the current fascia (the colour photograph): sinsay, Euro Aptieka, the clock arch
+    ['sinsay', 3.6, 1.15, () => { R(0, 0, 3.6, 1.15, '#111214', 'gloss', '#2a2a2e'); text('sinsay', 0.18, 0.12, 3.24, 0.9, '#ffffff', { italic: true, wt: 700, glow: '#ffffff' }); }],
+    ['euroApt', 4.8, 1.15, () => { R(0, 0, 4.8, 1.15, '#1f8a3b', 'gloss', '#34c060'); text('EURO', 0.16, 0.06, 2.4, 0.52, '#ffffff', { wt: 900, glow: '#ffffff', align: 'left' }); text('APTIEKA', 0.16, 0.58, 4.45, 0.48, '#ffffff', { wt: 800, glow: '#ffffff', align: 'left' }); }],
+    ['sab', 2.4, 1.0, () => { R(0, 0, 2.4, 1.0, '#f4f5f6', 'gloss', '#ffffff'); text('SAB', 0.12, 0.08, 2.16, 0.84, '#1a1c1e', { wt: 900, glow: '#303438' }); }],
     ['lidl', 2.6, 2.6, () => { R(0, 0, 2.6, 2.6, '#0a50a8', 'gloss', '#2a70d8'); for (const [c, s] of [[g, '#fff100'], [e, '#fff36a'], [o, ORM.gloss]]) { c.fillStyle = s; c.beginPath(); c.arc(X + 1.3 * PX, Y + 1.3 * PX, 1.08 * PX, 0, 7); c.fill(); }
       for (const [c, s] of [[g, '#e0101c'], [e, '#ff3030']]) { c.strokeStyle = s; c.lineWidth = 0.07 * PX; c.beginPath(); c.arc(X + 1.3 * PX, Y + 1.3 * PX, 1.0 * PX, 0, 7); c.stroke(); }
       text('LIDL', 0.4, 0.92, 1.8, 0.78, '#0a50a8', { wt: 900, glow: '#0a3a90' }); }],
@@ -370,21 +385,32 @@ function pylon(K, S, r, i, name, gbc) {
    glazed (the whole of it for Lidl), the doors in the middle of the glazing, a canopy over it, the board above it. */
 function storeBox(K, S, r, H, gbc) {
   const st = STY[S.style || S.b], G = K.plain, n = r.length >> 1, fi = frontEdge(r, S), wall = { tex: st.tex, col: hb(st.wall), plinth: 0.45, pcol: hb(st.plinth) };
+  let longI = -1, longL = 0;
+  for (let i = 0; i < n; i++) { if (i === fi) continue; const L = edgeF(r, i).L; if (L > longL) { longL = L; longI = i; } }
   STATE.GBC = gbc;
   let front = null;
   for (let i = 0; i < n; i++) {
     const j = (i + 1) % n, P = [r[2 * i], r[2 * i + 1]], Q = [r[2 * j], r[2 * j + 1]], Fw = lmWF(P, Q), L = Fw.L; if (L < 0.05) continue;
     const ops = [];
     if (i === fi && L > 4) {
-      const gw = st.glaze === 'all' ? L - 1.4 : Math.min(L - 2, Math.max(6, L * st.glaze)), q = S.e || S.pk || S.p;
+      const gw = st.glaze === 'all' ? L - 1.4 : Math.min(L - 1.2, st.gW || Math.max(6, L * (st.glaze || 0.4))), q = S.e || S.pk || S.p;
       const sc = Math.max(gw / 2 + 0.7, Math.min(L - gw / 2 - 0.7, st.glaze === 'all' ? L / 2 : along(r, i, q))), m = Math.max(1, Math.round(gw / 3)), mw = gw / m, md = Math.floor(m / 2);
       if (S.b === 'beta') { const m2 = Math.max(1, Math.round(gw / 4.2)), w2 = gw / m2; for (let k = 0; k < m2; k++) { const a = sc - gw / 2 + k * w2; ops.push(k === Math.floor(m2 / 2) ? { s0: a + w2 / 2 - 0.8, s1: a + w2 / 2 + 0.8, y0: 0.1, y1: st.gTop - 0.1, d: 0.25, tile: CT.door, det: KS.det, lit: 1 } : { s0: a + 0.45, s1: a + w2 - 0.45, y0: 0.35, y1: st.gTop - 0.1, d: 0.12, tile: CT.win2, det: KS.det, lit: 1 }); } }
       else for (let k = 0; k < m; k++) ops.push({ s0: sc - gw / 2 + k * mw, s1: sc - gw / 2 + (k + 1) * mw, y0: 0.1, y1: st.gTop, d: 0.15, tile: k === md ? CT.door : CT.glass, det: KS.det, lit: 1 });
       front = { Fw, L, sc, gw, i };
     }
+    if (st.punch && i === longI && L > 14) for (let s = 2.4; s < L - 3; s += 4.6) ops.push({ s0: s, s1: s + 0.9, y0: 1.15, y1: 2.2, d: 0.14, tile: CT.dark, det: KS.det, lit: 0 });
+    if (st.sideWin && i === longI && L > 12) { const s = Math.min(L - 4.2, Math.max(1.6, L * 0.36)); ops.push({ s0: s, s1: s + 2.35, y0: 0.55, y1: Math.min(st.gTop - 0.08, 3.2), d: 0.14, tile: CT.win2, det: KS.det, lit: 1 }); }
+    if (st.ribbon && i !== fi && L > 20) for (let s = 1.6; s < L - 3.4; s += 3.7) ops.push({ s0: s, s1: s + 2.45, y0: 2.7, y1: 3.65, d: 0.1, tile: CT.dark, det: KS.det, lit: 0 });
     lmWall(K, P, Q, 0, H, ops, wall);
     for (const [top, hh, col] of st.bands || []) lmBoxW(G, Fw, -0.06, L + 0.06, H - top - hh, H - top, -0.07, 0, hb(i !== fi && st.bandSide ? st.bandSide : col));
-    if (!st.pitched) lmBoxW(G, Fw, -0.12, L + 0.12, H - 0.18, H, -0.12, 0.35, hb(st.b === 'mego' ? '#2e3033' : '#9aa0a4'));   // the coping of the parapet
+    if (!st.pitched) lmBoxW(G, Fw, -0.12, L + 0.12, H - 0.18, H, -0.12, 0.35, hb(S.b === 'mego' ? '#2e3033' : '#9aa0a4'));   // the coping of the parapet
+    if (st.rib) for (let s = 0.45; s < L - 0.2; s += 0.62) {
+      const spans = [[0.45, H - 0.22]];
+      for (const o of ops) if (s > o.s0 - 0.04 && s < o.s1 + 0.04) for (let k = spans.length - 1; k >= 0; k--) { const [a, b] = spans[k]; if (o.y1 <= a || o.y0 >= b) continue; spans.splice(k, 1, ...(o.y0 > a + 0.05 ? [[a, o.y0 - 0.04]] : []), ...(o.y1 < b - 0.05 ? [[o.y1 + 0.04, b]] : [])); }
+      for (const [a, b] of spans) if (b - a > 0.25) lmBoxW(G, Fw, s - 0.018, s + 0.018, a, b, -0.07, -0.03, hb('#f3f5f6'), false);
+    }
+    if (st.ac && i === longI && L > 14) for (let s = 2.4; s < L - 3; s += 4.6) lmBoxW(G, Fw, s + 0.08, s + 0.82, 2.28, 2.72, -0.42, -0.02, hb('#e4e7ea'));
   }
   if (!front) return;
   const { Fw, L, sc, gw } = front; { const [x, , z] = Fw.at(sc, 0, 0); SHV.push({ n: S.n, a: S.a, x, z, nx: Fw.nx, nz: Fw.nz }); }
@@ -409,7 +435,8 @@ function storeBox(K, S, r, H, gbc) {
     const t = CT.betaL, w = Math.min(7, L * 0.35), hh = w * t.h / t.w, s = Math.max(w / 2 + 0.5, Math.min(L - w / 2 - 0.5, sc - gw / 2 + w / 2)), yb = H + 0.15;
     for (const q of [s - w * 0.3, s + w * 0.3]) lmBar(G, Fw.at(q, H - 0.4, 0.4), Fw.at(q, yb + hh * 0.6, 0.4), 0.1, hb('#55595d'));
     flat(Fw, s - w / 2, s + w / 2, yb, yb + hh, 0.25, t);
-  } else {
+  } else if (st.sign) maximaDress(K, S, r, H, front, st);
+  else {
     if (S.style === 'maximaXX') {   // the name and the two squares on the brown fascia over the canopy
       const yb = Math.min(H - 1.75, st.gTop + 1.0), t = CT.xxName, w = 1.4 * t.w / t.h, sx = Math.max(w / 2 + 6.7, Math.min(L - w / 2 - 1.5, sc + 3));   // seen from outside s runs right to left: the squares at the smaller s stand right of the name
       flat(Fw, sx - w / 2, sx + w / 2, yb, yb + 1.4, -0.1, t);
@@ -426,6 +453,47 @@ function storeBox(K, S, r, H, gbc) {
   if (S.slat) slatBlock(K, S);
   if (S.b === 'maxima' && /XX/.test(S.n)) maximaXX(K, S, r, H, front, gbc);
   if (st.pylon && (S.b !== 'maxima' || /XX/.test(S.n)) && (S.b !== 'rimi' || /Hyper|Super/.test(S.n) || L > 30)) pylon(K, S, r, fi, signOf(S), gbc);
+}
+/* The photographed Maxima X pavilions: the lightbox on the corner (Piekrastes, Arhitektu), on the blue fascia
+   (Smilšu) or wrapped round the glazed corner (Aveņu), plus the brown pier and the bike hoops where the photo has them. */
+function maximaDress(K, S, r, H, front, st) {
+  const G = K.plain, { Fw, L, sc, gw, i: fi } = front, n = r.length >> 1, t = CT.maximaX, BLUE = hb('#1d3d8f');
+  if (st.sign === 'onband') {
+    const band = (st.bands || [[0.2, 0.8]])[0], top = band[0], hh = band[1], h = Math.min(0.78, hh - 0.1), w = h * t.w / t.h;
+    const s = Math.max(w / 2 + 0.4, Math.min(L - w / 2 - 0.4, sc)), y = H - top - hh + (hh - h) / 2;
+    flat(Fw, s - w / 2, s + w / 2, y, y + h, -0.1, t); return;
+  }
+  const room0 = sc - gw / 2, room1 = L - (sc + gw / 2), end = room0 <= room1 ? 0 : 1, h = 1.02, w = h * t.w / t.h;
+  const y = Math.min(H - h - 0.32, Math.max(st.gTop + 0.12, H - h - 0.45));
+  let s = end === 0 ? room0 - 0.3 - w / 2 : sc + gw / 2 + 0.3 + w / 2;
+  if ((end === 0 ? room0 : room1) < w + 0.45) s = end === 0 ? room0 + w / 2 + 0.15 : sc + gw / 2 - w / 2 - 0.15;
+  s = Math.max(w / 2 + 0.15, Math.min(L - w / 2 - 0.15, s));
+  if (st.sign === 'wrap') {
+    const y0 = st.gTop + 0.06, y1 = y0 + h + 0.14, s0 = end === 0 ? -0.04 : s - w / 2 - 0.25, s1 = end === 0 ? s + w / 2 + 0.25 : L + 0.04;
+    lmBoxW(G, Fw, Math.max(-0.08, s0), Math.min(L + 0.08, s1), y0, y1, -0.1, 0, BLUE);
+    flat(Fw, s - w / 2, s + w / 2, y0 + 0.07, y0 + 0.07 + h, -0.12, t);
+    const adj = end === 0 ? (fi + n - 1) % n : (fi + 1) % n, Fa = edgeF(r, adj), wA = Math.min(5.2, Math.max(0, Fa.L - 0.3));
+    if (wA > 1.4) {
+      const a0 = end === 0 ? Fa.L - wA : 0, a1 = end === 0 ? Fa.L + 0.04 : wA;
+      lmBoxW(G, Fa, a0, a1, y0, y1, -0.1, 0, BLUE);
+      const h2 = Math.min(h, (wA - 0.35) * t.h / t.w);
+      if (h2 > 0.55) { const w2 = h2 * t.w / t.h, as = end === 0 ? Fa.L - 0.16 - w2 : 0.16, y2 = y0 + (y1 - y0 - h2) / 2; flat(Fa, as, as + w2, y2, y2 + h2, -0.12, t); }
+    }
+  } else board(K, Fw, 'maximaX', s, y, h, 0.16, '#16357a');
+  if (st.pier) {
+    const BR = hb('#5a3828');
+    if (end === 0) lmBoxW(G, Fw, -0.02, 0.42, 0, st.gTop + 0.12, -0.22, 0.02, BR);
+    else lmBoxW(G, Fw, L - 0.42, L + 0.02, 0, st.gTop + 0.12, -0.22, 0.02, BR);
+  }
+  if (st.bikes) {
+    const GR = hb('#8b9095');
+    for (const q of [-1.55, 0.45]) {
+      const s0 = Math.max(0.3, Math.min(L - 1.15, sc + q));
+      lmBar(G, Fw.at(s0, 0.12, -1.4), Fw.at(s0, 0.82, -1.4), 0.045, GR);
+      lmBar(G, Fw.at(s0 + 0.7, 0.12, -1.4), Fw.at(s0 + 0.7, 0.82, -1.4), 0.045, GR);
+      lmBar(G, Fw.at(s0, 0.82, -1.4), Fw.at(s0 + 0.7, 0.82, -1.4), 0.045, GR);
+    }
+  }
 }
 /* Maxima XX on Cietokšņa iela 60, the big store next to Ditton nams: over the plain walls of storeBox a glazed
    vestibule of the entrance (two pairs of sliding doors, a white roof slab with a blue fascia), a shelter with the
@@ -528,14 +596,35 @@ function tenant(K, S, host) {
   let r = host && host.outer, h = host ? host.h : 7, floors = host ? host.floors : 2, gbc = host ? host.gbc : levelAt(S.p[0], S.p[1]);
   if (!r) { for (const b of BLD) if (near(b.bb, S.p) && pip(S.p[0], S.p[1], b.ring)) { r = b.ring; break; } if (!r) return; }
   STATE.GBC = gbc;
-  const i = frontEdge(r, S), Fw = edgeF(r, i), L = Fw.L, gw = Math.min(L - 1, S.b === 'maxima' || S.b === 'mego' ? 9 : 6.2), sc = Math.max(gw / 2 + 0.5, Math.min(L - gw / 2 - 0.5, along(r, i, S.e || S.p)));
+  const i = frontEdge(r, S), Fw = edgeF(r, i), L = Fw.L;
+  if (S.style === 'maxWindows') { shopWindows(K, S, Fw); return; }
+  const strong = S.style === 'maxTenant', gw = Math.min(L - 1, strong ? 12 : S.b === 'maxima' || S.b === 'mego' ? 9 : 6.2), sc = Math.max(gw / 2 + 0.5, Math.min(L - gw / 2 - 0.5, along(r, i, S.e || (strong ? S.pk : null) || S.p)));
   const top = Math.min(floors >= 3 ? 3.1 : h - 0.6, 3.2), m = Math.max(1, Math.round(gw / 3)), mw = gw / m;
   { const [x, , z] = Fw.at(sc, 0, 0); SHV.push({ n: S.n, a: S.a, x, z, nx: Fw.nx, nz: Fw.nz }); }
   for (let k = 0; k < m; k++) flat(Fw, sc - gw / 2 + k * mw, sc - gw / 2 + (k + 1) * mw, 0.15, top - 0.35, -0.05, k === Math.floor(m / 2) ? CT.door : CT.glass);
-  const name = signOf(S), t = CT[name], bh = Math.min(t.h, floors >= 3 ? 0.95 : 1.3), y = floors >= 3 ? top - 0.25 : Math.max(top - 0.2, h - 0.5 - bh);
-  lmBoxW(K.plain, Fw, sc - gw / 2 - 0.15, sc + gw / 2 + 0.15, top - 0.35, top - 0.25, -0.9, 0, hb('#cfd2d4'));
+  const name = signOf(S), t = CT[name], bh = Math.min(t.h, floors >= 3 ? (strong ? 1.05 : 0.95) : 1.3), y = floors >= 3 ? top - 0.2 : Math.max(top - 0.2, h - 0.5 - bh);
+  lmBoxW(K.plain, Fw, sc - gw / 2 - 0.15, sc + gw / 2 + 0.15, top - 0.42, top - 0.22, strong ? -1.25 : -0.9, 0, hb(strong ? '#1d3d8f' : '#cfd2d4'));
   board(K, Fw, name, sc, y, bh, 0.12, S.b === 'beta' ? '#c9252c' : null);
 }
+/* Kandavas 5: a ground-floor tenant in the white host. Continuous white-framed windows, a grey sloping metal skirt, brick pavers. The upper floor stays the generic house. */
+function shopWindows(K, S, Fw) {
+  const G = K.plain, L = Fw.L, gw = Math.min(L - 1.2, 14), q = S.e || S.pk || S.p;
+  const sc = Math.max(gw / 2 + 0.4, Math.min(L - gw / 2 - 0.4, alongOf(Fw, q))), top = 2.95, m = Math.max(3, Math.round(gw / 2.15)), mw = gw / m;
+  { const [x, , z] = Fw.at(sc, 0, 0); SHV.push({ n: S.n, a: S.a, x, z, nx: Fw.nx, nz: Fw.nz }); }
+  for (let k = 0; k < m; k++) {
+    const a = sc - gw / 2 + k * mw, b = a + mw, door = k === Math.floor(m / 2);
+    flat(Fw, a + 0.08, b - 0.08, 0.18, top - 0.12, -0.06, door ? CT.door : CT.glass);
+    frame(G, Fw, a, b, 0.08, top, 0.07, 0.14, hb('#f4f5f6'));
+  }
+  const y0 = top + 0.02, dp = -1.7, GR = hb('#8a9094'), s0 = sc - gw / 2 - 0.15, s1 = sc + gw / 2 + 0.15;
+  polyA(G, [Fw.at(s0, y0, -0.02), Fw.at(s1, y0, -0.02), Fw.at(s1, y0 - 0.62, dp), Fw.at(s0, y0 - 0.62, dp)], GR, Fw.nx, 0.42, Fw.nz);
+  lmBoxW(G, Fw, s0, s1, y0 - 0.7, y0 - 0.55, dp, dp + 0.16, hb('#6e7478'));
+  const t = CT.maximaX, bh = 0.62, w = bh * t.w / t.h;
+  flat(Fw, sc - w / 2, sc + w / 2, y0 + 0.08, y0 + 0.08 + bh, -0.08, t);
+  const apron = [Fw.at(s0, 0, -0.2), Fw.at(s1, 0, -0.2), Fw.at(s1, 0, -3.4), Fw.at(s0, 0, -3.4)].map(p => [p[0], p[2]]);
+  flatPlain(G, [new Float32Array(apron.flat())], 0.04, hb('#b09a88'), false);
+}
+const alongOf = (Fw, q) => ((q[0] - Fw.P[0]) * Fw.tx + (q[1] - Fw.P[1]) * Fw.tz);
 
 /* Stadiona 3G is a one-storey corrugated-metal retail hall shared by JYSK and PROMO. The mapped JYSK door is on
    the Stadiona-side end wall; PROMO's sliding door is on the long south frontage. Replace the generic two-storey
@@ -1141,6 +1230,82 @@ function topArodu(K, S, part) {
   STATE.GBC = null;
 }
 
+/* Strādnieku iela 103 is the mall itself (cadastre id 29, 9.3 m, three floors), not a counter in someone else's
+   wall. Current colour photograph: grey ground floor, orange panels above, a blue fascia along the south-west
+   front (pepco, sinsay, MAXIMA X, EURO APTIEKA), a dark canopy and yellow-nosed steps at the Maxima door, cobbles,
+   the SAB clock arch, a red pot and a yellow pot. The long north side keeps the red brick of the 2020 side view. */
+function stradMall(K, S, part) {
+  if (!part) return;
+  const r = part.outer, n = r.length >> 1, H = part.h, G = K.plain, fi = frontEdge(r, S), F0 = edgeF(r, fi);
+  const seen = new Set(), front = [];
+  const walk = i => {
+    if (seen.has(i)) return;
+    const F = edgeF(r, i); if (F.L < 2.2 || F.nx * F0.nx + F.nz * F0.nz < 0.985) return;
+    seen.add(i); front.push(i); walk((i + 1) % n); walk((i + n - 1) % n);
+  };
+  walk(fi); front.sort((a, b) => a - b);
+  const yS = 3.45, yB = H - 1.32, low = { tex: 5, col: hb('#c8cbce'), plinth: 0.38, pcol: hb('#8d9296') }, up = { tex: 5, col: hb('#e07a28'), plinth: 0, pcol: hb('#e07a28') }, brick = { tex: 3, col: hb('#ffffff'), plinth: 0.4, pcol: hb('#6a4034') };
+  let side = -1, sideL = 0;
+  for (let i = 0; i < n; i++) if (!seen.has(i)) { const L = edgeF(r, i).L; if (L > sideL) { sideL = L; side = i; } }
+  const ops = new Map(), add = (i, o) => { let list = ops.get(i); if (!list) ops.set(i, list = []); list.push(o); };
+  const scOf = i => Math.max(1.5, Math.min(edgeF(r, i).L - 1.5, along(r, i, S.e || S.p)));
+  for (const i of front) {
+    const L = edgeF(r, i).L; if (L < 3.2) continue;
+    if (i === fi) {
+      const sc = scOf(i);
+      add(i, { s0: Math.max(0.2, sc - 1.15), s1: Math.min(L - 0.2, sc + 1.15), y0: 0.08, y1: 2.85, d: 0.16, tile: CT.door, det: KS.det, lit: 1 });
+      if (sc > 2.8) add(i, { s0: 0.35, s1: sc - 1.28, y0: 0.22, y1: 2.95, d: 0.12, tile: CT.glass, det: KS.det, lit: 1 });
+      if (L - sc > 2.8) add(i, { s0: sc + 1.28, s1: L - 0.35, y0: 0.22, y1: 2.95, d: 0.12, tile: CT.glass, det: KS.det, lit: 1 });
+    } else add(i, { s0: 0.4, s1: L - 0.4, y0: 0.22, y1: 2.95, d: 0.12, tile: CT.glass, det: KS.det, lit: 1 });
+  }
+  for (let i = 0; i < n; i++) {
+    if (seen.has(i)) continue;
+    const L = edgeF(r, i).L;
+    if (L > 18) for (let s = 1.8; s < L - 3.2; s += 4.4) add(i, { s0: s, s1: s + 2.3, y0: 4.55, y1: 6.35, d: 0.12, tile: CT.dark, det: KS.det, lit: 0 });
+  }
+  STATE.GBC = part.gbc;
+  for (let i = 0; i < n; i++) {
+    const F = edgeF(r, i), L = F.L; if (L < 0.4) continue;
+    const P = F.P, Q = [P[0] + F.tx * L, P[1] + F.tz * L], o = ops.get(i) || [];
+    lmWall(K, P, Q, 0, yS, o, i === side ? brick : low);
+    lmWall(K, P, Q, yS, seen.has(i) ? yB : H - 0.16, o, up);
+    if (seen.has(i)) lmBoxW(G, F, -0.05, L + 0.05, yB, H - 0.16, -0.08, 0, hb('#1d4ea3'));
+    lmBoxW(G, F, -0.1, L + 0.1, H - 0.16, H, -0.1, 0.22, hb('#9aa0a4'));
+  }
+  const slots = front.filter(i => edgeF(r, i).L >= 3.6), labels = slots.map(i => i === fi ? 'maximaX' : null);
+  for (const name of ['pepco', 'sinsay', 'euroApt']) { const k = labels.indexOf(null); if (k >= 0) labels[k] = name; }
+  for (let k = 0; k < slots.length; k++) if (labels[k]) {
+    const F = edgeF(r, slots[k]), t = CT[labels[k]], h = Math.min(0.95, F.L * t.h / t.w * 0.78), w = h * t.w / t.h;
+    const s = Math.max(w / 2 + 0.2, Math.min(F.L - w / 2 - 0.2, slots[k] === fi ? scOf(fi) : F.L / 2));
+    flat(F, s - w / 2, s + w / 2, yB + 0.14, yB + 0.14 + h, -0.11, t);
+  }
+  const F = edgeF(r, fi), sc = scOf(fi);
+  { const [x, , z] = F.at(sc, 0, 0); SHV.push({ n: S.n, a: S.a, x, z, nx: F.nx, nz: F.nz }); }
+  lmBoxW(G, F, sc - 2.4, sc + 2.4, 3.05, 3.32, -2.2, -0.04, hb('#2c3136'));
+  for (let k = 0; k < 3; k++) {
+    const y1 = 0.15 * (k + 1), d0 = -0.4 - k * 0.42;
+    lmBoxW(G, F, sc - 1.7, sc + 1.7, y1 - 0.15, y1 - 0.03, d0, -0.06, hb('#b7bcc0'));
+    lmBoxW(G, F, sc - 1.7, sc + 1.7, y1 - 0.03, y1, d0, d0 + 0.09, hb('#e0b020'), false);
+  }
+  for (const q of [-1.65, 1.65]) lmBar(G, F.at(sc + q, 0.12, -1.65), F.at(sc + q, 0.95, -0.3), 0.05, hb('#1c1e20'));
+  for (const i of front) {
+    const F2 = edgeF(r, i); if (F2.L < 3) continue;
+    const apron = [F2.at(0.15, 0, -0.2), F2.at(F2.L - 0.15, 0, -0.2), F2.at(F2.L - 0.15, 0, -5.2), F2.at(0.15, 0, -5.2)].map(p => [p[0], p[2]]);
+    flatPlain(G, [new Float32Array(apron.flat())], 0.035, hb('#b7b3aa'), false);
+  }
+  let cd = -6.4;
+  for (const d of [-6.4, -8.2, -4.6]) { const [x, , z] = F.at(Math.min(F.L - 1.4, sc + 4.2), 0, d); if (!inBuilding(x, z) && !onRoad(x, z, 0.6)) { cd = d; break; } }
+  const cs = Math.min(F.L - 1.4, Math.max(1.4, sc + 4.2)), A = F.at(cs - 1.25, 0, cd), B = F.at(cs + 1.25, 0, cd), Fc = lmWF([A[0], A[2]], [B[0], B[2]]);
+  lmBar(G, Fc.at(0.08, 0, 0), Fc.at(0.08, 3.05, 0), 0.11, hb('#e6e8ea')); lmBar(G, Fc.at(2.42, 0, 0), Fc.at(2.42, 3.05, 0), 0.11, hb('#e6e8ea'));
+  for (let k = 0; k < 8; k++) {
+    const a0 = Math.PI * (1 - k / 8), a1 = Math.PI * (1 - (k + 1) / 8);
+    lmBar(G, Fc.at(1.25 + Math.cos(a0) * 1.17, 2.05 + Math.sin(a0) * 1.05, 0), Fc.at(1.25 + Math.cos(a1) * 1.17, 2.05 + Math.sin(a1) * 1.05, 0), 0.09, hb('#f2f3f4'));
+  }
+  flat(Fc, 0.55, 1.95, 2.2, 3.0, -0.05, CT.sab);
+  for (const [ds, col] of [[-2.6, '#c42828'], [2.7, '#e2b423']]) { const [x, , z] = F.at(cs + ds, 0, cd + 0.2); lmLathe(G, x, z, 0, [[0.5, 0], [0.7, 0.3], [0.82, 1.05], [0.62, 1.28]], 12, hb(col)); lmLathe(G, x, z, 1.15, [[0.28, 0], [0.5, 0.4], [0.12, 0.65]], 8, hb('#2f7a32')); }
+  STATE.GBC = null;
+}
+
 /* Draws the stores: their own buildings, the tenants' fronts and boards, the two shopping centres. */
 function lmShops(K, litPatch) {
   const [dc, dorm, dglow] = shAtlas();
@@ -1156,7 +1321,7 @@ function lmShops(K, litPatch) {
       lmRegisterOutline([0, 0, 1, 0], S.o, 4);
       STATE.GBC = gbc; flatPlain(K.plain, [r], H - 0.45, hb('#8d9194'), false);
       storeBox(K, S, r, H, gbc);
-    } else if (S.k === 'in') { if (S.model === 'jyskCentre') jyskCentre(K, S, SH.custom.get(S.id)); else tenant(K, S, SH.host.get(S.id)); }
+    } else if (S.k === 'in') { if (S.model === 'jyskCentre') jyskCentre(K, S, SH.custom.get(S.id)); else if (S.model === 'stradMall') stradMall(K, S, SH.custom.get(S.id)); else tenant(K, S, SH.host.get(S.id)); }
   }
   ditton(K); solo(K);
   STATE.GBC = null;

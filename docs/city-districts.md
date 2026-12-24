@@ -145,7 +145,7 @@ node tools/lidar.js lidar.js
 
 Посмотреть: телепорт «Подстанция «Daugavpils» 330/110 кВ», ОРУ с Jātnieku iela, ряд 330 кВ с юга, ПС B, киоск ТП на Šaurā 23A.
 
-Магазины района — Beta и Mego на Inženieru iela, Maxima X на Arhitektu iela — проработаны раньше по фото владельца проекта (см. [«Супермаркеты»](city-places.md#супермаркеты-ditton-nams-и-solo)).
+Магазины района — Beta и Mego на Inženieru iela — проработаны раньше по фото владельца проекта; Maxima X на Arhitektu iela — серебристый зал с лентой окон по снимкам Mapillary (см. [«Супермаркеты»](city-places.md#супермаркеты-ditton-nams-и-solo)).
 
 ## Miera iela 143 и дворы вдоль Darba и Aizpilsētas
 
