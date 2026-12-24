@@ -1027,8 +1027,13 @@ async function buildLines() {
       /* the inner line: half of the double line on a narrow median, the lane's edge where it is wider (hatched up to the
          middle) or not painted; none where tram tracks run in the median */
       const narrow = D.map((d, i) => paint[i] && d - 2 * H[i] < 1.4), off = D.map((d, i) => s * (narrow[i] ? d / 2 - 0.13 : paint[i] ? H[i] - 0.05 : H[i] - 0.3));
-      const j0 = JOBS.length; mark(li, dp, off, 0.065, WHITE, 'c', null, trm.map(t => !t)); for (let j = j0; j < JOBS.length; j++) JOBS[j].inner = true;
-      HATCH.push({ li, p: dp, A: H.map((h, i) => paint[i] && !narrow[i] && !trm[i] ? h + 0.1 : 0), B: D.map((d, i) => paint[i] && !narrow[i] && !trm[i] ? d / 2 : 0), s, gbc: STATE.GBC });
+      // the two halves of the double line part over 15 m, not in one step to the edges of the lanes
+      const cum = [0]; for (let i = 1; i < m; i++) cum.push(cum[i - 1] + Math.hypot(dp[2 * i] - dp[2 * i - 2], dp[2 * i + 1] - dp[2 * i - 1]));
+      const ease = off.map((o, i) => { if (!paint[i]) return o; let a = 0, k = 0, mix = false;
+        for (const dir of [-1, 1]) for (let j = dir < 0 ? i : i + 1; j >= 0 && j < m && paint[j] && Math.abs(cum[j] - cum[i]) <= 7.5; j += dir) { a += Math.abs(off[j]); k++; if (narrow[j] !== narrow[i]) mix = true; }
+        return mix ? s * Math.min(a / k, D[i] / 2 - 0.13) : o; });
+      const j0 = JOBS.length; mark(li, dp, ease, 0.065, WHITE, 'c', null, trm.map(t => !t)); for (let j = j0; j < JOBS.length; j++) JOBS[j].inner = true;
+      HATCH.push({ li, p: dp, A: H.map((h, i) => paint[i] && !narrow[i] && !trm[i] ? Math.abs(ease[i]) + 0.15 : 0), B: D.map((d, i) => paint[i] && !narrow[i] && !trm[i] ? d / 2 : 0), s, gbc: STATE.GBC });
       hwC = H.slice().sort((a, b) => a - b)[H.length >> 1];
       mark(li, dp, 0, 0.07, WHITE, 'c', [3, 9], H.map(h => h >= 3));                                      // the line between two lanes, where there are two
       const wk = H.map((h, i) => dual.bed[i] ? h + 0.1 : h + 2.7);   // a sidewalk of no width beside a tram bed
