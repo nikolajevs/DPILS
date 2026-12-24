@@ -169,7 +169,7 @@ THREE.Material.prototype.customProgramCacheKey = function () {
 THREE.Material.prototype.onBeforeCompile = function (s, r) {
   terrUniforms(s, r);
   if (liftOff(this)) s.uniforms.uTerrA = TERR_OFF;
-  if (String(s.customProgramCacheKey).endsWith(NO_LIFT)) noCity(s, 'NO_TERRAIN');
+  if (String(s.customProgramCacheKey).endsWith(NO_LIFT)) noCity(s, 'NO_TERRAIN', 'NO_TERRAIN');   // in the fragment shader: src/render/lamp-shadows.js, the pieces that shade themselves
 };
 const PATCHES = [];
 /* The heights of the ground and the cutting of what lies on it: src/world/terrain-tris.mjs, on TERR and PATCHES as they
