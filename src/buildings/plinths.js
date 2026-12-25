@@ -133,29 +133,42 @@ function apronFeet(P, ring) {
 }
 /* The strip itself. shut(i, s0, s1): whether there is none between s0 and s1 of the edge i (a gate, a passage). It
    follows the ground, a few centimetres over it; by a sidewalk that comes up to the wall or passes within half a metre of
-   it, it lies on the level of that one: the ground between the two is drawn up to 0.2 m higher than the sidewalk, and a
-   strip on it hung over the paving. Its edge ends at the ground: that one writes no depth, and what goes on under it
-   shows through down to the depth grid (ground.js). */
+   it, it lies on the level of that one and reaches to its edge: the ground between the two is drawn up to 0.2 m higher than
+   the sidewalk, and a strip on it hung over the paving. Its edge ends at the ground: that one writes no depth, and what
+   goes on under it shows through down to the depth grid (ground.js). */
 function plinthApron(N, P, ring, feet, shut = null) {
   if (N.off || !P.apron) return;
-  const g0 = STATE.GBC, a = P.apron; STATE.GBC = null; let f = 0;
-  for (const { i, L, x: bx, z: bz, nx, nz, o0, o1, m } of apronEdges(P, ring)) {
-    N.on(bx, bz, nx, nz);
-    const at = (s, d) => [bx + nz * s + nx * d, bz - nx * s + nz * d], Q = [], H = [], U = [];
+  const g0 = STATE.GBC, a = P.apron, n = ring.length >> 1, E = new Map(); STATE.GBC = null; let f = 0;
+  for (const e of apronEdges(P, ring)) {
+    const { i, L, x, z, nx, nz, o0, o1, m } = e, at = (s, d) => [x + nz * s + nx * d, z - nx * s + nz * d];
+    const Q = [], H = [], U = [], D = [];   // the ends of the pieces, their heights; of the pieces: the sidewalk by it (null: no strip), how far out it reaches
     for (let k = 0; k <= m; k++) { Q.push([L * k / m, o0 + (o1 - o0) * k / m]); H.push(feet[f++] / 100); }
     for (let k = 0; k < m; k++) {
-      const s0 = Q[k][0], s1 = Q[k + 1][0], s = (s0 + s1) / 2, h = Math.max(walkH(...at(s, 0.15 * a)), walkH(...at(s, 0.6 * a)), walkH(...at(s, a + 0.25)), walkH(...at(s, a + 0.5)));
-      U.push(shut && shut(i, L - s1, L - s0) || h > 0.2 || onCarriage(...at(s, 1.1 * a)) || inBuilding(...at(s, 0.6 * a)) || inBuilding(...at(s, 1.1 * a)) ? null : h);
+      const s0 = Q[k][0], s1 = Q[k + 1][0], s = (s0 + s1) / 2, by = Math.max(walkH(...at(s, a + 0.25)), walkH(...at(s, a + 0.5))), h = Math.max(by, walkH(...at(s, 0.15 * a)), walkH(...at(s, 0.6 * a)));
+      const no = shut && shut(i, L - s1, L - s0) || h > 0.2 || onCarriage(...at(s, 1.1 * a)) || inBuilding(...at(s, 0.6 * a)) || inBuilding(...at(s, 1.1 * a));
+      let d = a; if (!no && by > 0) while (d < a + 0.5 && walkH(...at(s, d)) === 0) d += 0.05;
+      U.push(no ? null : h); D.push(d);
     }
     for (let k = 0; k <= m; k++) H[k] = U[k] || U[k - 1] || H[k];   // an end belongs to both its pieces
+    E.set(i, { ...e, Q, H, U, W: H.map((_, k) => Math.max(D[k] || a, D[k - 1] || a)) });
+  }
+  // where the strips of two walls meet: d out of the wall e and as far out of its neighbour o as that one reaches (null: a corner too flat or too sharp for it)
+  const meet = (e, o, d, end) => {
+    if (!o) return null;
+    const ms = o.nx * e.nz - o.nz * e.nx, md = o.nx * e.nx + o.nz * e.nz; return Math.abs(ms) < 0.2 || md < -0.65 ? null : (o.W[end ? 0 : o.m] - md * d) / ms;
+  };
+  for (const e of E.values()) {
+    const { i, L, Q, H, U, W, m, o0, o1 } = e, c0 = meet(e, E.get((i + 1) % n), W[0], 0), c1 = meet(e, E.get((i + n - 1) % n), W[m], 1);
+    if (c0 !== null) Q[0][1] = c0; if (c1 !== null) Q[m][1] = L + c1;
+    N.on(e.x, e.z, e.nx, e.nz);
     for (let k = 0; k < m; k++) {
       if (U[k] === null) continue;
-      const [s0, p0] = Q[k], [s1, p1] = Q[k + 1], h0 = H[k], h1 = H[k + 1], i0 = h0 + 0.085, i1 = h1 + 0.085, y0 = h0 + 0.045, y1 = h1 + 0.045, u0 = s0 / 2, u1 = s1 / 2;
+      const [s0, p0] = Q[k], [s1, p1] = Q[k + 1], a0 = W[k], a1 = W[k + 1], h0 = H[k], h1 = H[k + 1], i0 = h0 + 0.085, i1 = h1 + 0.085, y0 = h0 + 0.045, y1 = h1 + 0.045, u0 = s0 / 2, u1 = s1 / 2;
       N.use(KIT.conc, sh(P.slab, 0.94 + 0.12 * rnd(P.id, 800 + i * 13 + k)));
-      N.quad([p0, a, y0], [p1, a, y1], [s1, -0.02, i1], [s0, -0.02, i0], [0, 0.05, 1], [u0, u1, 0.05, 0.05 + a]);
-      N.quad([p0, a, h0 - 0.02], [p1, a, h1 - 0.02], [p1, a, y1], [p0, a, y0], [0, 1, 0], [u0, u1, 0, 0.07]);
-      if (k === 0 ? o0 >= -0.01 : U[k - 1] === null) N.quad([s0, -0.02, h0 - 0.02], [p0, a, h0 - 0.02], [p0, a, y0], [s0, -0.02, i0], [-1, 0, 0], [0, a / 2, 0, 0.07]);
-      if (k === m - 1 ? o1 <= L + 0.01 : U[k + 1] === null) N.quad([p1, a, h1 - 0.02], [s1, -0.02, h1 - 0.02], [s1, -0.02, i1], [p1, a, y1], [1, 0, 0], [0, a / 2, 0, 0.07]);
+      N.quad([p0, a0, y0], [p1, a1, y1], [s1, -0.02, i1], [s0, -0.02, i0], [0, 0.05, 1], [u0, u1, 0.05, 0.05 + a]);
+      N.quad([p0, a0, h0 - 0.02], [p1, a1, h1 - 0.02], [p1, a1, y1], [p0, a0, y0], [0, 1, 0], [u0, u1, 0, 0.07]);
+      if (k === 0 ? o0 >= -0.01 : U[k - 1] === null) N.quad([s0, -0.02, h0 - 0.02], [p0, a0, h0 - 0.02], [p0, a0, y0], [s0, -0.02, i0], [-1, 0, 0], [0, a / 2, 0, 0.07]);
+      if (k === m - 1 ? o1 <= L + 0.01 : U[k + 1] === null) N.quad([p1, a1, h1 - 0.02], [s1, -0.02, h1 - 0.02], [s1, -0.02, i1], [p1, a1, y1], [1, 0, 0], [0, a / 2, 0, 0.07]);
     }
   }
   STATE.GBC = g0;

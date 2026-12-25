@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { LITE } from './device.js';
 import { drawArray } from './array-texture.js';
-import { renderer } from './renderer.js';
 
 /* ---------- the grain of the ground and the walls near the eye ----------
    What the city is made of at its true size: every stone of the asphalt, the washed sand of a paver, the pebbles of a
@@ -20,9 +19,8 @@ const flat = new THREE.DataArrayTexture(new Uint8Array(Array.from({ length: LAYE
 flat.needsUpdate = true;
 const GRAIN = { uGrain: { value: flat } };
 
-let pics = null, rt = null;
-function pack() {
-  rt = drawArray(SIZE, SIZE, LAYERS, { tA: { value: pics[0] }, tB: { value: pics[1] } }, `uniform sampler2D tA; uniform sampler2D tB;
+function pack(pics) {
+  GRAIN.uGrain.value = drawArray(SIZE, SIZE, LAYERS, { tA: { value: pics[0] }, tB: { value: pics[1] } }, `uniform sampler2D tA; uniform sampler2D tB;
 void main() {
   const int N = ${TILE / SIZE}; int L = int(uL + 0.5); ivec2 o = ivec2(gl_FragCoord.xy) * N + ivec2(L % ${COLS}, ${LAYERS / COLS - 1} - L / ${COLS}) * ${TILE}; vec4 g = vec4(0.0);
   for (int j = 0; j < N; j++) for (int i = 0; i < N; i++) {
@@ -30,9 +28,8 @@ void main() {
     g += L == ${LAYER.wear} ? vec4(0.5, 0.5, a.g, b.g) : vec4(b.xy, sqrt(dot(r, vec3(0.2126, 0.7152, 0.0722))), 0.5 + 0.5 * (r.r - r.b) / max(r.r + r.b, 1e-3));
   }
   gl_FragColor = g / float(N * N);
-}`, THREE.RepeatWrapping, rt);
-  for (const p of pics) p.dispose();   // the array has them now; the pictures stay with the browser, for a lost context
-  GRAIN.uGrain.value = rt.texture;
+}`, THREE.RepeatWrapping);
+  for (const p of pics) p.dispose();   // the array has them now
 }
 let asked = false;
 /* Asks for the pictures, once; a request that fails is tried again after 2, 6 and 18 s (as loadInto of textures.js) */
@@ -41,9 +38,8 @@ function loadGrain() {
   const load = (f, tries = 3, wait = 2000) => new Promise((ok, no) => new THREE.TextureLoader().load(f, t => {
     t.generateMipmaps = false; t.minFilter = t.magFilter = THREE.NearestFilter; const img = t.image; (img.decode ? img.decode().catch(() => {}) : Promise.resolve()).then(() => ok(t));   // unpacked off the page's thread
   }, undefined, () => { if (tries > 0) setTimeout(() => load(f, tries - 1, wait * 3).then(ok, no), wait); else no(f); }));
-  Promise.all([load('textures/grain.webp'), load('textures/grain_n.webp')]).then(p => { pics = p; pack(); }, f => console.warn(`${f} did not load: the ground and the walls stay without their grain`));
+  Promise.all([load('textures/grain.webp'), load('textures/grain_n.webp')]).then(pack, f => console.warn(`${f} did not load: the ground and the walls stay without their grain`));
 }
-renderer.domElement.addEventListener('webglcontextrestored', () => { if (pics) setTimeout(pack, 0); });
 
 // a number 0…1 for a point: the shaders of the city tell one window, one brick from the next by it
 const HASH_GLSL = 'float h12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }';
