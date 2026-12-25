@@ -12,7 +12,7 @@
       water floats with the water at its sills, fills, sinks no faster than a sinking car does and comes to rest on
       the bed; its engine is dead once the water is over the intake; a car lying under the water may be replaced by a
       new one beside its owner, a dry one may not. */
-import { toLocal, CAR_KINDS, CAR_SPEC, DSC, WATER_CAR, applyImpulse, bodyBox, carImpulse, carVel, driveStep, bodyRay, carsOverlapY, pushOut, seatOf, inBody, exitSpots, groundPose, settleParkedCar, standUp, toWorld, tripV, waterStep, wheelSpots, wheelStroke } from '../server/vehicles.mjs';
+import { toLocal, CAR_KINDS, CAR_SPEC, DSC, WATER_CAR, applyImpulse, bodyBox, carCorners, carImpulse, carVel, coastParkedCar, driveStep, hitBody, ladenMass, bodyRay, carsOverlapY, pushOut, seatOf, inBody, exitSpots, groundPose, settleParkedCar, standUp, toWorld, tripV, waterStep, wheelSpots, wheelStroke } from '../server/vehicles.mjs';
 import { bedDepth, shoreDist, shoreGrid } from '../src/world/water-depth.mjs';
 import { W_CAR } from '../server/combat.mjs';
 import { createGame } from '../server/game.mjs';
@@ -729,6 +729,29 @@ console.log('the water:');
   msg(A, { t: 'park', x: 0, y: 0, z: 10, yaw: 0 });
   ok(car.x === 0 && car.z === 10 && A.last('car').c[2] === 0, 'a car lying under the water is replaced by a new one beside its owner', JSON.stringify(A.last('car').c));
   g.stop();
+}
+
+console.log('the coast, the crew, the wear and the run-over:');
+{
+  const hill = { ground: (x, z) => -0.12 * z, road: () => 1 };
+  const c = Object.assign(car(), { v: 8, z: 0, yaw: 0 });
+  const z0 = c.z; for (let i = 0; i < 90; i++) coastParkedCar(c, 1 / 60, hill);
+  ok(c.z < z0 - 2 && Math.hypot(c.v, c.vl || 0) > 1, 'a car left on a slope keeps rolling after the driver is gone', f2(c.z) + ' m, ' + f2(c.v) + ' m/s');
+  const flatStop = Object.assign(car(), { v: 6 });
+  for (let i = 0; i < 600; i++) coastParkedCar(flatStop, 1 / 60, flat);
+  ok(Math.hypot(flatStop.v, flatStop.vl || 0) < 0.4, 'on the level the coasting car comes to a stop', f2(flatStop.v));
+  const light = run(car(), { thr: 1 }, 3, flat), heavy = Object.assign(car(), { crew: 5 });
+  run(heavy, { thr: 1 }, 3, flat);
+  ok(ladenMass(heavy) > ladenMass(car()) && heavy.v < light.v - 0.4, 'five people in the car slow the same three-second pull', f2(light.v) + ' / ' + f2(heavy.v));
+  const whole = run(car('car_e60'), { thr: 1 }, 4, flat), worn = Object.assign(car('car_e60'), { dmg: 0.8 });
+  run(worn, { thr: 1 }, 4, flat);
+  ok(worn.v < whole.v - 1, 'a worn car pulls and grips worse than a whole one', f2(whole.v) + ' / ' + f2(worn.v));
+  const ram = Object.assign(car(), { v: 15 }); const before = ram.v; hitBody(ram, 0, -1.2);
+  ok(ram.v < before - 0.4, 'a body in the way takes speed off the car', f2(before) + ' → ' + f2(ram.v));
+  const corners = carCorners({ kind: 'car_vaz2107', x: 0, y: 0, z: 0, yaw: 0 });
+  ok(corners.length === 8 && corners.some(([x, z]) => z < -1.8), 'the body corners sit at the bumpers, not at the seat');
+  const uaz = run(car('car_uaz469'), { thr: 1 }, 2, flat), quattro = run(car('car_quattro'), { thr: 1 }, 2, flat), quad = run(car('car_outlander'), { thr: 1 }, 2, flat);
+  ok(uaz.v > 6 && quattro.v > uaz.v && quad.v > 5, 'the four-wheel-drive cars pull away, the rally car quicker than the UAZ', [uaz, quattro, quad].map(k => f2(k.v)).join(' / '));
 }
 
 console.log((fail ? fail + ' FAILED, ' : 'all ') + pass + (fail ? ' passed' : ' tests passed'));
