@@ -1398,7 +1398,7 @@ async function buildLines() {
        1.25 m from its edge), a landmark's paved floor */
     function clear(F) {
       let hit = false;
-      for (const f of [0.15, 0.5, 0.85]) { const a = F.a0 + F.da * f, ax = F.ox + Math.cos(a) * F.r, az = F.oz + Math.sin(a) * F.r;
+      for (const f of [0, 0.15, 0.5, 0.85, 1]) { const a = F.a0 + F.da * f, ax = F.ox + Math.cos(a) * F.r, az = F.oz + Math.sin(a) * F.r;
         TRK.near(ax, az, tramClear, () => { hit = true; });
         for (const k of [0.3, 0.7]) TRK.near(F.cx + (ax - F.cx) * k, F.cz + (az - F.cz) * k, 1, () => { hit = true; }); }
       PVZ.near(F.cx, F.cz, F.r + 1, () => { hit = true; });
@@ -1435,7 +1435,8 @@ async function buildLines() {
         if (s < L - 0.02) { G.J.runs[G.ri] = s > 0.01 ? cutRun(r, G.e, s) : s < -0.01 ? G.e ? [...r, x, z] : [x, z, ...r] : r; break; }
         G.J.runs[G.ri] = []; s -= L; if (G.far) G.far.used = true; } }
     // the cutter of the slabs: the kite of the corner, the tangent points (pushed out towards the roads) and the centre of the arc
-    function cutter(F, lap) {
+    const TIPS = [];   // the ends of the arcs
+    function cutter(F, lap) { TIPS.push(F.tax, F.taz, F.tbx, F.tbz);
       const out = (x, z) => [x + (x - F.ox) / F.r * 0.7, z + (z - F.oz) / F.r * 0.7];
       const K = [[F.cx - F.bx * lap, F.cz - F.bz * lap], out(F.tax, F.taz), [F.ox, F.oz], out(F.tbx, F.tbz)];
       let s2 = 0; for (let k = 0; k < 4; k++) { const p = K[k], q = K[(k + 1) & 3]; s2 += p[0] * q[1] - q[0] * p[1]; }
@@ -1474,7 +1475,7 @@ async function buildLines() {
         const ka = arcPoints(F, F.r, Math.PI / 24), deep = walkDepth(E.J, E.x, E.z), full = ka.slice(); let x = F.tbx, z = F.tbz;
         const behind = (x, z) => { let d = Infinity; for (let i = 0; i + 3 < PA.p.length; i += 2) d = Math.min(d, segDist(x, z, PA.p[i], PA.p[i + 1], PA.p[i + 2], PA.p[i + 3])); return d; };
         for (let i = 0; i < PB.s.length && behind(x, z) < deep - 0.05; i++) { if (PB.s[i] <= F.sb + 0.02) continue;
-          const nx = PB.p[2 * i], nz = PB.p[2 * i + 1], d0 = behind(x, z), d1 = behind(nx, nz), f = d1 > deep ? (deep - d0) / (d1 - d0) : 1; x += (nx - x) * f; z += (nz - z) * f; full.push(x, z); }
+          const nx = PB.p[2 * i], nz = PB.p[2 * i + 1], d0 = behind(x, z), d1 = behind(nx, nz), f = d1 > deep ? (deep - d0) / (d1 - d0) : 1; x += (nx - x) * f; z += (nz - z) * f; let rail = false; TRK.near(x, z, tramClear, () => { rail = true; }); if (rail) break; full.push(x, z); }
         const kd = kerbDrop(E.J.li, full), ks = -F.side, k0 = Math.floor(rnd(kSeq++, 13) * 4000) * KL;
         if (kd) kerbRun(kerbs, kd.q, E.J.w, ks, k0, kd.H); else kerbRun(kerbs, full, E.J.w, ks, k0);
         fan(groups[sorted[li].dirt ? 2 : 4], cornerFan(F, 0.28, 0.28, ka), sorted[li].dirt ? GRAVEL : lineCol[4]);
@@ -1753,6 +1754,20 @@ async function buildLines() {
     bends();
     driveways();
     STATE.GBC = null;
+    /* A stone or two left alone between two cuts, with no kerb at either end (in the mouth of a slip road, once the
+       corners beside it are round) */
+    {
+      const R = [], T = new SegGrid(10), near = (r, f) => { for (const i of [0, r.length - 2]) T.near(r[i], r[i + 1], 0.35, f); };
+      for (const J of JOBS) if (J.kind === 'k') J.runs.forEach((r, i) => { if (r.length >= 4) R.push({ J, i, r, len: runLen(r), seen: false }); });
+      R.forEach(({ r }, k) => { for (const i of [0, r.length - 2]) T.add(r[i], r[i + 1], r[i], r[i + 1], k, 0); });
+      for (let i = 0; i < TIPS.length; i += 2) T.add(TIPS[i], TIPS[i + 1], TIPS[i], TIPS[i + 1], -1, 0);
+      for (const q of R) {
+        if (q.seen || q.len > 1.6) continue;
+        const set = [q]; let len = 0, held = false; q.seen = true;
+        for (let k = 0; k < set.length; k++) { len += set[k].len; near(set[k].r, seg => { const id = T.s[seg * 6 + 4]; if (id < 0) held = true; else if (R[id].len > 1.6) held = true; else if (!R[id].seen) { R[id].seen = true; set.push(R[id]); } }); }
+        if (!held && len < 2.5) for (const x of set) x.J.runs[x.i] = [];
+      }
+    }
     // At shallow angles there is no arc. Cut the two stones across the same bisector so neither
     // square cap sticks out into the road. kerbRun reverses runs with the pavement on the left.
     const endOf = E => E.J.sA > 0 ? E.e : 1 - E.e;

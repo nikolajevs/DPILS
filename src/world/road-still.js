@@ -14,7 +14,7 @@ import { TERR, inPatch } from './terrain.js';
    - Lielā iela in Grīva and its slip roads: the guard rails stand a hand's width from the asphalt.
    lines: the lines of the city as streets.js has them. → still(x, z, class): how far a line may leave its corner by, m */
 const NEAR = 0.25, NEAR_GRIVA = 0.12, NEAR_YARD = 0.5;   // YARD: the lanes and the paths, with nothing along them
-const ZONES = [[-1918, 1608, 80], [-1539, 1330, 75], [-1750, 2130, 75]], GRIVA = 700;
+const ZONES = [[-1539, 1330, 75], [-1750, 2130, 75]], RAMP = [-1918, 1608, 80], GRIVA = 700;
 function stillAxis(lines) {
   if (!TERR.on) return () => Infinity;
   const B = new SegGrid(50), F = new SegGrid(20), G = new SegGrid(40);
@@ -25,7 +25,7 @@ function stillAxis(lines) {
   const by = (g, x, z, r) => { let on = false; g.near(x, z, r, () => { on = true; }); return on; };
   // on the profile of the cutting or of the overpass, or within 15 m of it
   const on = (touches, comp, x, z) => { if (!touches([x - 15, z - 15, x + 15, z + 15])) return false; for (const [a, b] of [[0, 0], [15, 0], [-15, 0], [0, 15], [0, -15]]) if (Math.abs(comp(x + a, 0, z + b)) > 0.03) return true; return false; };
-  return (x, z, cls) => on(ovTouches, ovComp, x, z) || on(cutTouches, cutComp, x, z) ? 0 : by(G, x, z, 25) ? NEAR_GRIVA
+  return (x, z, cls) => on(ovTouches, ovComp, x, z) || on(cutTouches, cutComp, x, z) || cls <= 3 && Math.hypot(x - RAMP[0], z - RAMP[1]) < RAMP[2] ? 0 : by(G, x, z, 25) ? NEAR_GRIVA
     : ZONES.some(([a, b, r]) => (x - a) ** 2 + (z - b) ** 2 < r * r) || inPatch(x - 5, z - 5, x + 5, z + 5) || by(B, x, z, 40) || by(F, x, z, 8) ? cls >= 4 ? NEAR_YARD : NEAR : Infinity;
 }
 
