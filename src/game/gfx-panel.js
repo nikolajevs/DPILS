@@ -104,6 +104,7 @@ function fill(p) {
     group(
       slider('Разрешение', 'pr', 0.05, pxH, { range: [KNOBS.pr[0], prMax], onRelease: true }),
       post && seg('Сглаживание', 'msaa', [[0, 'Нет'], [2, '2×'], [4, '4×']]),
+      post && flag('Чёткость и гладкие края', 'edge'),
       post && flag('Мягкие тени в углах (AO)', 'ao'),
       post && flag('Свечение и лучи солнца', 'bloom'),
       seg('Лимит FPS', 'fps', [[0, 'Нет'], [60, '60'], [30, '30']])),

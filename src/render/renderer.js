@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { SunLight } from 'three/addons/lights/SunLight.js';
 import { $, progress } from '../core/env.js';
 import { FLOAT_RT, LITE } from './device.js';
+import { FILM_GLSL, filmOf } from './film.js';
 
 /* ---------- renderer & scene ---------- */
 // Colours stay as the city was tuned under three.js r128, before it managed colour spaces: hex values and vertex
@@ -17,7 +18,12 @@ let renderer;
 try { renderer = new THREE.WebGLRenderer({ canvas, antialias: !POST, powerPreference: 'high-performance' }); }
 catch (e) { progress.textContent = 'Браузер не смог запустить 3D-графику (WebGL).'; throw new Error('the city cannot be built'); }
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.toneMapping = POST ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
+if (!POST) {   // no last pass here: every material puts its light through the film itself, at one contrast for all hours
+  const f = filmOf(1.4, {}), none = 'vec3 CustomToneMapping( vec3 color ) { return color; }', src = THREE.ShaderChunk.tonemapping_pars_fragment;
+  if (!src.includes(none)) throw new Error('Tone mapping shader changed (three.js update?)');
+  THREE.ShaderChunk.tonemapping_pars_fragment = src.replace(none, `${FILM_GLSL}vec3 CustomToneMapping( vec3 color ) { return film( color * toneMappingExposure, vec3( ${f.x.toFixed(6)}, ${f.y.toFixed(6)}, ${f.z.toFixed(6)} ) ); }`);
+}
+renderer.toneMapping = POST ? THREE.NoToneMapping : THREE.CustomToneMapping;
 renderer.toneMappingExposure = 1.0;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;

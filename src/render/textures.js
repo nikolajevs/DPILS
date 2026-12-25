@@ -458,16 +458,6 @@ function macroTex() {
   t.needsUpdate = true;
   return t;
 }
-function waterNormalTex() {
-  const S = 256, cv = mkCanvas(S, S), g = cv.getContext('2d'), id = g.createImageData(S, S), d = id.data;
-  const W = [[3, 1, 0.5], [-2, 4, 0.35], [7, -3, 0.18], [-9, -6, 0.12], [13, 11, 0.06], [5, 17, 0.05]];
-  const H = (x, y) => W.reduce((s, [a, b, amp], k) => s + amp * Math.sin(2 * Math.PI * (a * x + b * y) / S + k * 1.7), 0);
-  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
-    const dx = H(x + 1, y) - H(x - 1, y), dy = H(x, y + 1) - H(x, y - 1); const l = Math.hypot(dx * 2, dy * 2, 1);
-    const k = (y * S + x) * 4; d[k] = (dx * 2 / l * 0.5 + 0.5) * 255; d[k + 1] = (dy * 2 / l * 0.5 + 0.5) * 255; d[k + 2] = (1 / l * 0.5 + 0.5) * 255; d[k + 3] = 255;
-  }
-  g.putImageData(id, 0, 0); return toTex(cv, false, true);
-}
 function glowTex() { const cv = mkCanvas(128, 128), g = cv.getContext('2d'), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.4, 'rgba(255,255,255,0.45)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); return toTex(cv, false, false); }
 
-export { ATLAS_ROWS, R, bakeAO, bakeNormals, detailTex, facadeAtlas, facadePhotos, fbm, glowTex, loadInto, macroTex, mkCanvas, toTex, valueNoise, waterNormalTex };
+export { ATLAS_ROWS, R, bakeAO, bakeNormals, detailTex, facadeAtlas, facadePhotos, fbm, glowTex, loadInto, macroTex, mkCanvas, toTex, valueNoise };
