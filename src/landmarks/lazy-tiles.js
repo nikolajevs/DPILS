@@ -74,6 +74,9 @@ function lazyTick() {
   while (QUEUE.length && performance.now() < until && work(QUEUE[0], until)) QUEUE.shift();
 }
 
+// for the tools (tools/quick.mjs): how many tiles wait to be built round the eye
+const lazyLeft = () => QUEUE.length;
+
 /* A material that only such tiles use: the scene holds a speck of it from the load on, deep under the ground, so that its
    programs — of its shadow too — are compiled with those of the city (src/render/programs.js), not when the first tile of
    its kind comes near in the middle of a game: with Direct3D that stops the page for tens to hundreds of milliseconds. It is
@@ -89,4 +92,4 @@ const SPECK = [[0, -400, 0], [0.001, -400, 0], [0.001, -400, 0.001], [0, -400, 0
 // one drawn as the landmarks are (core.js LMB)
 function lmSpeck(mat) { const b = new LMB(); b.q(...SPECK, [0, 1, 0], [0, 0, 1, 0, 1, 1, 0, 1], [255, 255, 255]); return speck(b.mesh(mat)); }
 
-export { PIECE, SPECK, lazyLod, lazyTick, lmSpeck, speck };
+export { PIECE, SPECK, lazyLeft, lazyLod, lazyTick, lmSpeck, speck };

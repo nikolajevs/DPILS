@@ -75,9 +75,10 @@ function frame(now, loop = true) {
   updateSun();
   if ((STATE.lodTimer -= dt) <= 0) { STATE.lodTimer = 0.3; updateLod(); }
   lazyTick();   // the yards and the fences near the eye, a few milliseconds a frame (src/landmarks/lazy-tiles.js)
+  // STATE.still: only the tools set it (tools/quick.mjs), a frame then costs seconds and is drawn when a picture is asked for
   const gpuMeasure = STATE.started;   // GPU frame time (gputime.js): only while the HUD is live — during the build and the intro three streams textures, and the counter is hidden anyway
   if (gpuMeasure) gpuBegin();
-  try { renderFrame(); } finally { if (gpuMeasure) gpuEnd(); }
+  try { if (!STATE.still) renderFrame(); } finally { if (gpuMeasure) gpuEnd(); }
   camera.updateMatrixWorld(); updateTags(); mpLabels();
   if (STATE.started) { if ((STATE.hudTimer -= dt) <= 0) { STATE.hudTimer = 0.25; updateHud(); } if ((STATE.mapTimer -= dt) <= 0) { STATE.mapTimer = 0.15; drawMini(); } if (big.hidden) mapTick(2); }
   perfSample(performance.now() - t0);
