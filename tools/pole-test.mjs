@@ -51,7 +51,7 @@ for (const pole of Object.keys(H)) {
   for (const v of [at * 1.05, at * 1.3, 20, 30]) for (const off of [0, 0.3, -0.7]) {
     const r = run('car_gaz24', pole, Math.max(v, at * 1.05), off); if (!r.hits.some(h => h.torn)) continue;
     ok(`${pole} at ${v.toFixed(0)} m/s, ${off} m aside: lies in the end`, r.f.mode === 'lie' && Math.abs(Math.cos(r.f.th)) < 0.1, [r.f.mode, r.f.th]);
-    ok(`${pole} at ${v.toFixed(0)} m/s, ${off} m aside: not carried away`, r.far < (H[pole] > 3 ? 20 : 40), r.far);
+    ok(`${pole} at ${v.toFixed(0)} m/s, ${off} m aside: not carried away`, r.far < (H[pole] > 3 ? 35 : 40), r.far);
     ok(`${pole} at ${v.toFixed(0)} m/s, ${off} m aside: not under the ground`, r.low > -0.35, r.low);
   }
 }

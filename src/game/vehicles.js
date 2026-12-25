@@ -8,7 +8,7 @@ import { carBody } from '../render/metal.js';
 import { modelTextures } from '../render/shrink.js';
 import { addMover } from '../render/lamp-shadows.js';
 import { CARS } from '../../server/combat.mjs';
-import { CAR_SPEC, SLOW, WATER_CAR as AQUA, applyImpulse, bodyBox, carDrowned, carImpulse, carsMeet, carsOverlapY, carVel, driveStep, exitSpots, freeSeats, gearRpm, groundPose, hitBodyOnce, hitPoint, inBody, isCarKind, nearDoor, ladenMass, newRiders, occupied, pushOut, seatOf, settleParkedCar, standUp, toLocal, toWorld, waterStep, wheelSpots, wheelStroke } from '../../server/vehicles.mjs';
+import { CAR_SPEC, SLOW, WATER_CAR as AQUA, applyImpulse, bodyBox, carDrowned, carImpulse, carsMeet, carsOverlapY, carVel, driveStep, exitSpots, freeSeats, gearRpm, groundPose, hitBodyOnce, hitPoint, inBody, isCarKind, nearDoor, ladenMass, newRiders, occupied, pushOut, roadUnder, seatOf, settleParkedCar, standUp, toLocal, toWorld, waterStep, wheelSpots, wheelStroke } from '../../server/vehicles.mjs';
 import { railTop } from '../world/tracks.js';
 import { AREAS, CARROAD, COL, POLE_DOWN, POLE_TAG, buildingAt, inWater, onCarriage, onRoad } from '../world/data.js';
 import { WB, wet, wetGround } from '../world/water-body.js';
@@ -76,7 +76,7 @@ import { onBridge } from '../fortress/works.mjs';
    stands whatever hits it. */
 const H = { send: () => {}, me: () => 0, alive: () => false, arena: () => null, audio: () => null, spot: () => ({ d: 1e9, pan: 0 }), onEnter: () => {} };
 function carInit(hooks) { Object.assign(H, hooks); }
-const CAR = { kind: '', me: null, ride: null, seat: 0, rode: false, outAt: -1e9, view: 0, wantIn: 0, lookT: 0, lastYaw: 0, lastPitch: 0, camD: 0, camY: null, shake: 0, jolt: null, crashAt: 0, tipT: 0, eng: null, startAt: 0, sayT: 0, fov: 0, stalled: false, wetSaid: false, under: 0, dsc: true, free: false, stuck: 0, home: null };   // stalled: the engine drowned (carWater)
+const CAR = { kind: '', me: null, ride: null, seat: 0, rode: false, outAt: -1e9, view: 0, wantIn: 0, lookT: 0, lastYaw: 0, lastPitch: 0, camD: 0, camY: null, camYaw: null, lag: 0, pull: 0, shake: 0, jolt: null, crashAt: 0, tipT: 0, eng: null, startAt: 0, sayT: 0, fov: 0, stalled: false, wetSaid: false, under: 0, dsc: true, free: false, stuck: 0, home: null };   // stalled: the engine drowned (carWater)
 let speedFx = null;
 function speedFxSet(k) {
   CAR_SPEED.value = k;
@@ -94,12 +94,13 @@ const FILES = Object.fromEntries(CARS.map(c => [c.key, c.file]));
 // Only the material features of the GLBs are needed by renderer.compile. Keep the models themselves
 // on demand: the server tells us which cars are on the field only after the player joins.
 export function carSample() {
-  const g = new THREE.Group(), geo = new THREE.PlaneGeometry(), map = new THREE.Texture();
+  const g = new THREE.Group(), geo = new THREE.PlaneGeometry(), map = new THREE.Texture(), tint = new THREE.PlaneGeometry();
+  tint.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(12).fill(255), 3, true));   // shadeBody
   const metal = { metalnessMap: map, roughnessMap: map };
   for (const maps of [{ map }, { map, ...metal }, { map, normalMap: map }, { map, ...metal, normalMap: map }, { map, emissiveMap: map }]) {
     for (const transparent of maps.normalMap || maps.emissiveMap ? [false] : [false, true]) {
-      const m = new THREE.MeshStandardMaterial({ ...maps, transparent, side: THREE.DoubleSide });
-      g.add(new THREE.Mesh(geo, carBody(onePass(worldSpace(m)))));
+      const m = new THREE.MeshStandardMaterial({ ...maps, transparent, side: THREE.DoubleSide, vertexColors: !transparent });
+      g.add(new THREE.Mesh(transparent ? geo : tint, carBody(onePass(worldSpace(m)))));
       if (transparent) g.add(glassSample(geo, m));
     }
   }
@@ -116,7 +117,7 @@ function loader() {
 function model(kind) {
   if (!tpl.has(kind)) tpl.set(kind, loader().then(L => new Promise(res => L.load(FILES[kind], g => {
     g.scene.traverse(o => { if (o.isMesh) { carBody(onePass(worldSpace(o.material))); o.castShadow = true; o.receiveShadow = true; o.userData.shared = true; } });   // the clones share it: nothing is disposed with a car
-    shadowParts(g.scene); glassTemplate(kind, g.scene);
+    shadowParts(g.scene); shadeBody(g.scene, CAR_SPEC[kind]); glassTemplate(kind, g.scene);
     res(g.scene);
   }, undefined, () => res(null)))).catch(() => null));
   return tpl.get(kind);
@@ -138,6 +139,36 @@ function shadowParts(m) {
   for (const [w, g] of at) { const o = g.reduce((a, b) => (b.l > a.l ? b : a)).o; cast.add(o); if (w) tyres.add(o.material); }
   for (const { o } of at.get(null) || []) if (tyres.has(o.material) && !cast.has(o) && wheels.every(Boolean) && box.setFromObject(o).getSize(size).length() < 1.3) cast.add(o);
   m.traverse(o => { if (o.isMesh && !cast.has(o)) o.userData.noCast = true; });   // src/render/lamp-shadows.js prep
+}
+/* The light that does not reach the car's own low and hidden places, laid into the colours of its vertices once (the
+   clones share them): the sills darken towards the road, the floor, the wheel arches and the inner sides of the wheels
+   are dark, the rubber is darker than its picture. The model alone was lit evenly down to the road, the arches as bright
+   as the wings, and the car looked cut out and laid over the city */
+const low = (a, b, x) => THREE.MathUtils.smoothstep(x, a, b);
+function shadeBody(m, S) {
+  m.updateMatrixWorld(true);
+  const wheels = partsOf(m).wheels, v = new THREE.Vector3(), n = new THREE.Vector3(), nm = new THREE.Matrix3(), hub = new THREE.Vector3(), done = new Map();
+  m.traverse(o => {
+    if (!o.isMesh || o.material.transparent) return;
+    let w = null; for (let p = o; p; p = p.parent) if (wheels.includes(p)) { w = p; break; }
+    if (done.has(o.geometry)) o.geometry = o.geometry.clone();   // one geometry in two places: each has its own shade
+    done.set(o.geometry, o);
+    const pos = o.geometry.attributes.position, nor = o.geometry.attributes.normal, c = new Uint8Array(pos.count * 3); nm.getNormalMatrix(o.matrixWorld); if (w) w.getWorldPosition(hub);
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld); if (nor) n.fromBufferAttribute(nor, i).applyMatrix3(nm).normalize(); else n.set(0, 0, 0);
+      let k;
+      if (w) {
+        const r = Math.hypot(v.x - hub.x, v.y - hub.y) / S.wheelR, out = (v.z - hub.z) * Math.sign(hub.z);
+        k = (0.25 + 0.75 * low(-0.12, 0.02, out)) * (r > 0.66 ? 0.3 : 0.8);
+      } else {
+        k = 0.34 + 0.66 * low(0.12, 0.72, v.y);
+        if (v.y < 0.55) k *= 1 - 0.7 * low(0.3, 0.9, -n.y);   // the floor
+        for (const x of [S.wb / 2, -S.wb / 2]) if (Math.hypot(v.x - x, v.y - S.wheelR) < S.wheelR * 1.5) k *= 0.18 + 0.82 * low(S.hw - 0.1, S.hw - 0.04, Math.abs(v.z));   // an arch
+      }
+      c[3 * i] = c[3 * i + 1] = c[3 * i + 2] = Math.round(255 * k);
+    }
+    o.geometry.setAttribute('color', new THREE.BufferAttribute(c, 3, true)); o.material.vertexColors = true;
+  });
 }
 function partsOf(m) {   // the nodes tools/car.mjs leaves apart: the four wheels at their hubs and the steering wheel
   let root = null; m.traverse(o => { if (!root && o.userData && o.userData.hubs) root = o; });
@@ -190,7 +221,7 @@ function place(c) {
     const baseY = c.y + w.position.x * VX.y + w.position.z * VZ.y;
     const axleY = i < 2 ? VX.y * Math.sin(c.steer) + VZ.y * Math.cos(c.steer) : VZ.y;
     const radiusY = radius * Math.sqrt(Math.max(0, 1 - axleY * axleY));
-    const stroke = c.wy ? (c.wy[i] - baseY + radiusY) / VY.y - radius : 0;
+    const stroke = c.wy ? (roadUnder(c, i) - baseY + radiusY) / VY.y - radius : 0;
     w.position.y = radius + THREE.MathUtils.clamp(stroke, -spec.droop, spec.bump);
     w.rotation.y = i < 2 ? c.steer : 0; w.rotation.z = -c.wheelSpin[i];
   }
@@ -389,7 +420,7 @@ const VIEW_KEY = () => (CAR.ride ? 'dpils.rideView' : 'dpils.carView');
 function setView(v) { CAR.view = v; document.body.classList.toggle('ridegun', !!CAR.ride && !!v); }
 function keptView() { let v = null; try { v = localStorage.getItem(VIEW_KEY()); } catch (e) {} setView(v == null ? +!!CAR.ride : +(v === '1')); }
 // the look of who has just got in: along the car
-function lookAhead(c) { P.yaw = c.yaw; P.pitch = CAR.view ? 0 : -0.15; CAR.lastYaw = P.yaw; CAR.lastPitch = P.pitch; CAR.lookT = 0; CAR.camD = 0; CAR.camY = null; CAR.tipT = performance.now(); }
+function lookAhead(c) { P.yaw = c.yaw; P.pitch = CAR.view ? 0 : CAM.rest; CAR.lastYaw = P.yaw; CAR.lastPitch = P.pitch; CAR.lookT = 0; CAR.camD = CAR.lag = CAR.pull = 0; CAR.camY = CAR.camYaw = null; CAR.tipT = performance.now(); }
 function takeRide(c, i) {
   const over = CAR.me === c || CAR.ride === c;   // moved over inside: no door, the look stays
   if (over && CAR.seat === i) return;
@@ -495,7 +526,7 @@ function carSeat(i) {
 function carView() {
   if (!CAR.me && !CAR.ride) return;
   setView(CAR.view ? 0 : 1); try { localStorage.setItem(VIEW_KEY(), String(CAR.view)); } catch (e) {}
-  P.pitch = CAR.view ? 0 : -0.15; CAR.lastPitch = P.pitch; CAR.camD = 0;
+  P.pitch = CAR.view ? 0 : CAM.rest; CAR.lastPitch = P.pitch; CAR.camD = 0;
 }
 
 // X: the electronics on (the car grips, server/vehicles.mjs DSC) or off (the drift, DRIFT); the choice is kept
@@ -735,7 +766,7 @@ function shoveStep(c, dt, now) {
   const end = now - (c.still || now) > 500 || now - c.shove > (c.tumble ? 20000 : 14000);
   if (end) c.v = c.vl = c.r = 0;
   if (end || now - (c.shoveSent || 0) > 100) {
-    const pose = [r2(c.x), r2(c.y), r2(c.z), r3(Math.atan2(Math.sin(c.yaw), Math.cos(c.yaw))), r3(c.pitch), r3(c.roll), r2(c.v), r2(c.vl || 0), r3(c.r || 0), c.wy?.map(r2)];
+    const pose = [r2(c.x), r2(c.y), r2(c.z), r3(Math.atan2(Math.sin(c.yaw), Math.cos(c.yaw))), r3(c.pitch), r3(c.roll), r2(c.v), r2(c.vl || 0), r3(c.r || 0), wheelsY(c)];
     H.send({ t: 'shove', id: c.id, c: pose, take: c.take || undefined }); c.shoveSent = now; c.take = false;
   }
   if (end) { c.shove = 0; c.still = 0; c.settled = false; }
@@ -787,12 +818,12 @@ function tyrePaved(x, z, y) {
 }
 // how wet the ground is under a tyre: the rain beyond the storm's wall (src/render/wet.js), as the ground is drawn
 function tyreWet(x, z) { const w = U.uWet?.value; return w && w.w > 0 && (x - w.x) ** 2 + (z - w.y) ** 2 > w.z * w.z ? w.w : 0; }
-const clamp1 = v => Math.max(-1, Math.min(1, v));
+const clamp1 = v => Math.max(-1, Math.min(1, v)), clampG = v => Math.max(-9, Math.min(9, v || 0));
 // the mouse at rest: the camera drifts back behind the car — in a drift between the nose and where the car goes, so the slide is seen from its side
 function lookBack(c, dt, now) {
   if (!CAR.view && now - CAR.lookT > 1100 && Math.abs(c.v) > 2) {
     const aim = c.yaw + (c.v > 3 ? 0.6 * Math.atan2(c.vl || 0, c.v) : 0), off = Math.atan2(Math.sin(P.yaw - aim), Math.cos(P.yaw - aim)); P.yaw -= off * Math.min(1, dt * 2.2);
-    P.pitch += (-0.15 - P.pitch) * Math.min(1, dt * 1.2);
+    P.pitch += (CAM.rest - P.pitch) * Math.min(1, dt * 1.2);
   }
   P.pitch = CAR.view ? Math.max(-1.1, Math.min(0.9, P.pitch)) : Math.max(-0.8, Math.min(0.3, P.pitch));
   CAR.lastYaw = P.yaw; CAR.lastPitch = P.pitch;
@@ -824,7 +855,8 @@ function carDrive(dt) {
   if (!CAR.home || c.tumble || Math.hypot(c.x - CAR.home[0], c.z - CAR.home[1]) > 1.2) { CAR.home = [c.x, c.z]; CAR.stuck = 0; }
   else if (Math.abs(input.thr) > 0.4 && !input.hand) CAR.stuck += dt;
   c.crew = 1 + (c.riders ? c.riders.filter(Boolean).length : 0);
-  const yaw0 = c.yaw; let knock = driveStep(c, input, dt, carEnv());
+  const yaw0 = c.yaw, off0 = c.wy?.off; let knock = driveStep(c, input, dt, carEnv());
+  if (off0 && c.wy?.off) wheelThud(Math.max(...c.wy.off.map((y, i) => Math.abs(y - off0[i]))) / dt, now);
   tellFuel(c, H.send, now);
   carWater(c, dt, true); carHedge(c, dt, true);
   for (const b of H.bodies?.() || []) if (b && inBody(c, b.x, b.y, b.z, 0.3)) hitBodyOnce(c, b.id, b.x, b.z, now);
@@ -848,12 +880,18 @@ function carDrive(dt) {
   } else { CAR.wetSaid = false; CAR.under = 0; }
 }
 /* the camera at the wheel (src/game/loop.js): behind and above the car, pulled in before a house, or the eyes of his seat.
-   It is the player's own view of his drive, turned by his mouse; it is not moved for an effect */
+   It is the player's own view of his drive, turned by his mouse. It hangs behind the car as on a rope and not on a rod:
+   the car turns in first and the view comes round after it (CAM.lag seconds), the car pulls away from it under the gas
+   and nears it under the brake (CAM.pull), in the seat the head goes with the weight (CAM.head). Bolted to the car it
+   kept the car still in the middle of the screen, and the city seemed to turn round it (reduceMotion: bolted).
+   It stands low and far with a longer lens (rest, up, tilt; fov: the share of the player's own): from 2.8 m up through a
+   wide one the bumper hid the tyres, a body with no wheels hung over the road, and near to the lens it looked a toy */
+const CAM = { rest: -0.09, up: 0.2, tilt: 0.045, fov: 0.85, lag: 0.26, max: 0.4, aim: 0.65, pull: 0.09, head: 0.007 };
 function carCam(cam, dt) {
   const c = CAR.me || CAR.ride; if (!c) return false;
   const S = CAR_SPEC[c.kind];
   // the speed widens the view (the street rushes past at the edges); the mp.js zoom sets the fov back each frame, this comes after it
-  const sp = Math.hypot(c.v, c.vl || 0), fovT = SET.fov + (reduceMotion ? 0 : Math.max(0, Math.min(13, (sp - 8) * 0.38))) * (CAR.view ? 0.6 : 1);
+  const sp = Math.hypot(c.v, c.vl || 0), fovT = SET.fov * (CAR.view ? 1 : CAM.fov) + (reduceMotion ? 0 : Math.max(0, Math.min(13, (sp - 8) * 0.38))) * (CAR.view ? 0.6 : 1);
   CAR.fov = CAR.fov ? CAR.fov + (fovT - CAR.fov) * Math.min(1, dt * 3) : fovT;
   if (armed()) CAR.fov = 0;   // a passenger with his gun: the zoom of his sight rules (mp.js)
   else if (Math.abs(cam.fov - CAR.fov) > 0.05) { cam.fov = CAR.fov; cam.updateProjectionMatrix(); }
@@ -861,15 +899,20 @@ function carCam(cam, dt) {
   const a = reduceMotion ? 0 : CAR.shake, w = performance.now() / 1000;
   const sx = a * 0.12 * (Math.sin(w * 41.3) + Math.sin(w * 23.9 + 1.3)) / 2, sy = a * 0.12 * (Math.sin(w * 37.7 + 2.1) + Math.sin(w * 19.1)) / 2;
   const sp0 = a * 0.02 * Math.sin(w * 33.1 + 0.7), sr0 = a * 0.02 * Math.sin(w * 29.3 + 2.9);
+  const turned = CAR.camYaw == null ? 0 : Math.atan2(Math.sin(c.yaw - CAR.camYaw), Math.cos(c.yaw - CAR.camYaw)); CAR.camYaw = c.yaw;
+  CAR.lag = reduceMotion || CAR.view || Math.abs(turned) > 0.5 ? 0 : THREE.MathUtils.clamp((CAR.lag + turned) * Math.exp(-dt / CAM.lag), -CAM.max, CAM.max);
+  CAR.pull += ((reduceMotion ? 0 : THREE.MathUtils.clamp((c.ax || 0) * CAM.pull, -0.7, 0.7)) - CAR.pull) * Math.min(1, dt * 5);
   if (CAR.view) {
     const [x, y, z] = seatOf(c, CAR.seat), look = P.yaw - c.yaw, q = Math.cos(look), t = Math.sin(look); cam.position.set(x, y + sy * 0.3, z);
+    if (!CAR.ride && !reduceMotion) { const f = -CAM.head * clampG(c.ax), l = -CAM.head * clampG(c.ay), s = Math.sin(c.yaw), k = Math.cos(c.yaw); cam.position.x += -s * f - k * l; cam.position.z += -k * f + s * l; }
     if (CAR.ride) { cam.rotation.set(P.pitch, P.yaw, (c.roll * q + c.pitch * t) * 0.5); return true; }   // the middle of the screen is where his shots go: the body sways round him
     cam.rotation.set(P.pitch + c.pitch * q - c.roll * t + sp0 * 0.7, P.yaw, c.roll * q + c.pitch * t + sr0 * 0.7); return true;
   }
   // the camera follows the car up and down with a little lag: a landing sinks the car under it, the camera catches up
-  const up = c.y + S.h + (S.camUp || 0.45); CAR.camY = CAR.camY == null || Math.abs(up - CAR.camY) > 3 ? up : CAR.camY + (up - CAR.camY) * Math.min(1, dt * 7);
+  const up = c.y + S.h + (S.camUp ?? CAM.up); CAR.camY = CAR.camY == null || Math.abs(up - CAR.camY) > 3 ? up : CAR.camY + (up - CAR.camY) * Math.min(1, dt * 7);
   const pitch = P.pitch, tx = c.x, ty = CAR.camY, tz = c.z;
-  const dist = S.cam + Math.min(2.5, Math.abs(c.v) * 0.06), dx = Math.sin(P.yaw) * Math.cos(pitch), dy = -Math.sin(pitch), dz = Math.cos(P.yaw) * Math.cos(pitch);
+  const from = P.yaw - CAR.lag, aim = P.yaw - CAR.lag * CAM.aim;   // where it stands, and where it looks: a little into the bend, the car goes to its outside
+  const dist = S.cam + Math.min(2.5, Math.abs(c.v) * 0.06) + CAR.pull, dx = Math.sin(from) * Math.cos(pitch), dy = -Math.sin(pitch), dz = Math.cos(from) * Math.cos(pitch);
   let d = dist;
   for (let s = 1; s <= dist; s += 0.5) {
     const x = tx + dx * s, z = tz + dz * s, y = ty + dy * s, floor = groundH(x, z, y);
@@ -881,14 +924,14 @@ function carCam(cam, dt) {
   }
   CAR.camD = !CAR.camD || d < CAR.camD ? d : CAR.camD + (d - CAR.camD) * Math.min(1, dt * 2.5);   // in at once before a wall, out again smoothly
   const x = tx + dx * CAR.camD, z = tz + dz * CAR.camD; let y = ty + dy * CAR.camD; y = Math.max(y, groundH(x, z, y) + 0.35);
-  cam.position.set(x + sx * Math.cos(P.yaw), y + sy, z - sx * Math.sin(P.yaw)); cam.rotation.set(pitch + sp0, P.yaw, sr0);
+  cam.position.set(x + sx * Math.cos(aim), y + sy, z - sx * Math.sin(aim)); cam.rotation.set(pitch + CAM.tilt + sp0, aim, sr0);
   return true;
 }
 // what the state message carries for the driver: the car's pose and motion
-const r2 = v => +v.toFixed(2), r3 = v => +v.toFixed(3);
+const r2 = v => +v.toFixed(2), r3 = v => +v.toFixed(3), wheelsY = c => c.wy?.map((y, i) => r2(roadUnder(c, i)));
 function carState() {
   const c = CAR.me; if (!c) return;
-  const pose = [r2(c.x), r2(c.y), r2(c.z), r3(Math.atan2(Math.sin(c.yaw), Math.cos(c.yaw))), r3(c.pitch), r3(c.roll), r2(c.v), r3(c.steer), r2(c.slip || 0), c.wy?.map(r2)];
+  const pose = [r2(c.x), r2(c.y), r2(c.z), r3(Math.atan2(Math.sin(c.yaw), Math.cos(c.yaw))), r3(c.pitch), r3(c.roll), r2(c.v), r3(c.steer), r2(c.slip || 0), wheelsY(c)];
   const brake = c.brakeSlip ? c.brakeSlip.reduce((bits, ratio, i) => bits | (Math.round(ratio * 15) << (4 * i)), 0) : null;
   const spin = c.rearSlip ? Math.round(c.rearSlip[0] * 15) | Math.round(c.rearSlip[1] * 15) << 4 : null;
   if (brake !== null || spin !== null || c.vl || c.r) pose.push(brake);
@@ -1172,7 +1215,7 @@ function wheelFx(c, dt) {
   for (let k = 0; k < 4; k++) {
     const t = c.trk[k], sl = c.brakeSlip ? THREE.MathUtils.clamp((c.brakeSlip[k] - 0.13) / 0.65, 0, 1) : c.rearSlip && k > 1 ? c.rearSlip[k - 2] : (c.slip || 0);
     if (k < 2 && (!c.brakeSlip || sl <= 0.2)) { t.on = false; continue; }
-    const [x, z] = W[k], y = c.wy?.[k] ?? carGround(x, z, c.y);
+    const [x, z] = W[k], y = c.wy ? roadUnder(c, k) : carGround(x, z, c.y);
     if (c.loads ? c.loads[k] <= 0 : wheelStroke(c, S, k, y) <= -S.droop) { t.on = false; continue; }
     const road = tyrePaved(x, z, y);
     if (road && sl > 0.22) {
@@ -1240,6 +1283,13 @@ poleFx.land = (p, blow) => {   // it struck the ground at `blow` m/s: the dust a
 // another driver struck a pole ('knock' of the server)
 function carKnock(m) { const p = knockByKey(m.k, +m.dx || 0, +m.dz || 0, +m.v || 0, m.e); if (p) poleClang(p.x, p.z, Math.min(25, 3 + Math.sqrt((m.e || 50) * 1.4)), false, m.v >= 0); }
 
+// a wheel over a patch or a sunken lid of the street (SURF.hole; k: how fast it throws the wheel, m/s): the dull thud of the tyre and the spring
+let thudAt = 0;
+function wheelThud(k, now) {
+  if (k < 0.35 || now - thudAt < 110) return;
+  const A = H.audio(); if (!A) return;
+  thudAt = now; playSound(A.ctx, A.out, 'car-thud', { vol: Math.min(0.16, 0.03 + k * 0.06) * (CAR.view ? 1 : 0.7), rate: 0.8 + Math.random() * 0.25, lp: 320 + Math.min(500, k * 200) });
+}
 // a knock of the own car (k: m/s into a wall, or of a landing): a thud of the springs, the clank of the body, a crash
 function crash(k) {
   const now = performance.now(); if (now - CAR.crashAt < 300) return; CAR.crashAt = now;

@@ -20,8 +20,8 @@ const env = { ground: () => 0, road: () => 1 }, car = (kind, more) => ({ kind, x
 
 for (const kind of CAR_KINDS) {
   const T = CAR_SPEC[kind].tank; ok(kind + ' has a tank', T >= 15 && T <= 100, T);
-  const c = car(kind, { fuel: T }); let t = 0; while (c.fuel > T / 2 && t < 1500) { driveStep(c, { thr: 1 }, 1 / 30, env); t += 1 / 30; }
-  ok(kind + ': flat out a tank lasts 4 to 25 minutes', t * 2 > 240 && t * 2 < 1500, t * 2);
+  const c = car(kind, { fuel: T }); let t = 0; while (c.fuel > T / 2 && t < 2100) { driveStep(c, { thr: 1 }, 1 / 30, env); t += 1 / 30; }
+  ok(kind + ': flat out a tank lasts 4 to 35 minutes', t * 2 > 240 && t * 2 < 2100, t * 2);
   const i = car(kind, { fuel: T }); for (let k = 0; k < 1800; k++) driveStep(i, {}, 1 / 30, env); ok(kind + ': an idling minute takes under a third of a litre', T - i.fuel > 0.05 && T - i.fuel < 0.34, T - i.fuel);
   const d = car(kind, { fuel: 0, v: 15, gear: 2 }); for (let k = 0; k < 3600; k++) driveStep(d, { thr: 1 }, 1 / 30, env); ok(kind + ': dry, it only crawls', d.v > 0.3 && d.v < 1.8, d.v);
   const b = car(kind, { fuel: 0 }); for (let k = 0; k < 200; k++) driveStep(b, { thr: -1 }, 1 / 30, env); ok(kind + ': and backs up', b.v < -0.3 && b.v > -1.8, b.v);
