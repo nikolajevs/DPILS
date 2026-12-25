@@ -577,7 +577,7 @@ function otherShot(m, rs) {
     const bounce = Array.isArray(r[6]) ? r[6] : null, walls = Array.isArray(r[5]) ? r[5] : null;
     const endO = bounce ? bounce[5] : o, endD = bounce ? bounce : r, endLen = bounce ? bounce[3] : len;
     const cb = kind === 'surface' && heard < 2 ? (heard++, () => wallHit(endO, endD, endLen, 45, bounce ? bounce[4] : vel, drag)) : null;   // of a shotgun's pellets, two are heard
-    bindTracer(r[4], tracerShot(o, r, len, m.w, kind, 0xffb060, cb, walls, bounce));
+    bindTracer(r[4], tracerShot(o, r, len, m.w, kind, 0xffb060, cb, walls, bounce, carSeatOf(m.id) ? MUZZLE : 0));
     if (crack || MP.dead) continue;
     const t = (P.x - m.o[0]) * r[0] + (P.y - m.o[1]) * r[1] + (P.z - m.o[2]) * r[2];   // the point of the bullet's path nearest to your head
     if (t < 6 || t > mz + len + 1) continue;
@@ -638,7 +638,7 @@ function ownShot(m) {
     const bounce = Array.isArray(r[6]) ? r[6] : null, walls = Array.isArray(r[5]) ? r[5] : null;
     const endO = bounce ? bounce[5] : o, endD = bounce ? bounce : d, endLen = bounce ? bounce[3] : len;
     const impact = kind === 'surface' && i < 2 ? () => wallHit(endO, endD, endLen, 45, bounce ? bounce[4] : w.vel, w.drag) : null;
-    bindTracer(r[4], tracerShot(o, d, len, m.w, kind, 0xffe9a0, impact, walls, bounce));
+    bindTracer(r[4], tracerShot(o, d, len, m.w, kind, 0xffe9a0, impact, walls, bounce, rideSpeed() != null ? MUZZLE : 0));
   });
 }
 const W = () => WEAPONS[MP.weapon];

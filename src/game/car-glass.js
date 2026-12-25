@@ -201,9 +201,10 @@ export function glassDent(c, [pu, pq, , , k], done = false) {
   });
   if (loud > 0.05 && !done) noise(c, li, 'crack', Math.min(1.2, 0.4 + loud));
 }
-/* a bullet from o along d (unit) for len metres: the panes it crosses, [{ t, c, i, u, v }] by the distance */
-export function carGlassEvents(o, d, len) {
-  const out = [];
+/* a bullet from o along d (unit) for len metres: the panes it crosses, [{ t, c, i, u, v }] by the distance. back: the
+   shooter sits in a car, his eye so many metres behind o, the muzzle — the glass before him is between them */
+export function carGlassEvents(o, d, len, back = 0) {
+  const out = []; if (back) { o = [o[0] - d[0] * back, o[1] - d[1] * back, o[2] - d[2] * back]; len += back; }
   for (const c of CARS()) {
     const g = c.glass; if (!g || !c.g.visible) continue;
     const wx = c.x - o[0], wz = c.z - o[2], s = Math.max(0, Math.min(len, wx * d[0] + wz * d[2])); if (Math.hypot(wx - d[0] * s, wz - d[2] * s) > 3.2) continue;
@@ -217,7 +218,7 @@ export function carGlassEvents(o, d, len) {
         const qx = sy * e1z - sz * e1y, qy = sz * e1x - sx * e1z, qz = sx * e1y - sy * e1x, v = f * (D.x * qx + D.y * qy + D.z * qz); if (v < 0 || u + v > 1) continue;
         const w = f * (e2x * qx + e2y * qy + e2z * qz); if (w > 0 && w < best) best = w;
       }
-      if (best > len) return; V.copy(O).addScaledVector(D, best); out.push({ t: best, c, i, u: V.dot(P.T), v: V.dot(P.B) });
+      if (best > len) return; V.copy(O).addScaledVector(D, best); out.push({ t: best - back, c, i, u: V.dot(P.T), v: V.dot(P.B) });
     });
   }
   return out.sort((a, b) => a.t - b.t);

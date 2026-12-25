@@ -286,14 +286,14 @@ function armLeg(tr, o, d, len, speed, walls) {
   tr.o = o; tr.d = d; tr.legLen = len; tr.speed = speed; tr.walls = walls || null;
   tr.ev = fenceEvents(o, d, len, speed, tr.k, tr.walls); tr.pass = tr.ev.filter(e => !e.stop && e.t < len - 0.1);
   tr.glass = glassEvents(o, d, len, t => o[1] + d[1] * t - bulletDrop(t, speed, tr.k, tr.walls));
-  tr.cars = carGlassEvents(o, d, len);
+  tr.cars = carGlassEvents(o, d, len, tr.leg ? 0 : tr.back);
 }
-function tracerShot(o, d, len, w, kind, color, onArrive, walls, bounce) {
+function tracerShot(o, d, len, w, kind, color, onArrive, walls, bounce, back = 0) {   // back: the shooter's eye is in a car, so far behind the muzzle (car-glass.js)
   if (tracers.length >= TRACER_MAX) dropTracer(tracers.shift());
   const speed = SPEED[w] ?? 560, k = DRAG[w] ?? 0;
   const bnc = bounce && Array.isArray(bounce) ? { d: [bounce[0], bounce[1], bounce[2]], len: bounce[3], speed: bounce[4] || speed, o: bounce[5], walls: wallsOf(bounce[6]) } : null;
   const w0 = wallsOf(walls);
-  const tr = { c: new THREE.Color(color), op: 0.85, tail: o, head: o, o, d, o0: o, d0: d, len: bnc ? len + bnc.len : len, leg1: len, w, kind, onArrive, t: 0, speed, speed0: speed, k, trail: w === 1 ? 2.5 : 7, start: 0.9, done: false, fade: 0, bid: 0, bounce: bnc, walls: w0, walls0: w0, base: 0 };
+  const tr = { c: new THREE.Color(color), op: 0.85, tail: o, head: o, o, d, o0: o, d0: d, len: bnc ? len + bnc.len : len, leg1: len, w, kind, onArrive, t: 0, speed, speed0: speed, k, trail: w === 1 ? 2.5 : 7, start: 0.9, done: false, fade: 0, bid: 0, bounce: bnc, walls: w0, walls0: w0, base: 0, back };
   armLeg(tr, o, d, len, speed, w0);
   tracers.push(tr); return tr;
 }
@@ -442,7 +442,7 @@ function tickFx(dt) {
     if (!tr.done && tr.bounce && head > tr.leg1 && tr.leg !== 1) {   // the glance: sparks at the face, then the second streak
       const at = pointOn(tr, tr.leg1);
       for (let n = 0; n < 6; n++) puff(at[0], at[1], at[2], rnd(-2, 2), rnd(0.4, 2.4), rnd(-2, 2), rnd(0.1, 0.22), 0.03, 0.008, 0xffc873, 0.9, -9);
-      armLeg(tr, tr.bounce.o, tr.bounce.d, tr.bounce.len, tr.bounce.speed, tr.bounce.walls); tr.leg = 1;
+      tr.leg = 1; armLeg(tr, tr.bounce.o, tr.bounce.d, tr.bounce.len, tr.bounce.speed, tr.bounce.walls);
     }
     if (!tr.done) { const local = tr.leg === 1 ? head - tr.leg1 : head; passFences(tr, local); if (tr.glass.length) passGlass(tr, local, dirAt(tr)); if (tr.cars.length) passCarGlass(tr.cars, local, tr.w, tr.d, tr.len); }
     if (!tr.done && head >= tr.len) {
