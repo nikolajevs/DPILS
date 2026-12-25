@@ -5,7 +5,9 @@ import * as THREE from 'three';
    as the sky shader draws it, src/world/terrain.js) is several times darker than the asphalt beside the car. In the
    shade at noon the silver VAZ was black (3, 4, 6) next to a road of (35, 45, 65). Here a marked material reflects the
    hemisphere too: its radiance along the reflected ray is the irradiance of that direction over π, taken nearer to the
-   normal as the surface gets rougher, as three does with the environment.
+   normal as the surface gets rougher, as three does with the environment. Marked are the cars, the rails, and the guns
+   and the gear of the players: in their own hands (viewmodel.js), in the hands of the others (avatar.js, their far
+   models in far-models.js) and on the ground (props.js) — the receiver of the AK was one black patch.
    The mark is a define, so it is in the program's key; a clone of the material does not carry it (three resets the
    defines), and see-through pieces are left alone: the cracked copies of the panes (src/game/car-damage.js) keep the
    program of the whole ones. */

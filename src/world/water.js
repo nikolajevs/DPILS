@@ -5,17 +5,16 @@ import { pip } from '../core/util.js';
 import { sky } from './terrain.js';
 import { U, hook } from '../render/renderer.js';
 import { PU } from '../render/cityprobe.js';
-import { waterNormalTex } from '../render/textures.js';
+import { WAVES_GLSL, WAVE_TEX } from './waves.js';
 
 /* ---------- water ----------
-   After the water of the game nikolajevs/game (public/js/gfx/water.js), without extra render passes: ripples from two
-   copies of a normal map drifting against each other (the game's own texture, textures/water_normal.webp, made by its
-   tools/gen-textures.mjs), the sky mirrored by the angle of view (Fresnel) with the same gradient, sun glow and clouds
-   as the sky of the city, glints of the sun, the colour of the water body by depth and a light band along the banks.
-   Made for a river and lakes rather than the sea of the game: the ripples sized in metres (about 34 and 13 m) and drifting
-   at a third of a metre a second, the colours darker, no breakers rolling in and no swell. Depth here is the distance
-   from the bank (the game read it from its island map): a distance field on an 8 m grid over the water mask, up to
-   64 m. The water lies at the height of the terrain plus its own small offset, like every other layer of ground. */
+   The rivers, the lakes and the ponds. Ripples that live (src/world/waves.js), smooth lanes and ruffled ones as the
+   wind falls; the sky mirrored by the angle of view (Fresnel) with the gradient, the glow round the sun and the clouds
+   of the sky of the city; the path of the sun; the dark water of a river that comes through the peat, its bed seen in
+   the shallows. No breakers, no swell and no blue-green of a southern sea: that is what it had from the game it came
+   from (nikolajevs/game, public/js/gfx/water.js), and at noon the Daugava was a white and turquoise ripple all over.
+   Depth here is the distance from the bank: a distance field on an 8 m grid over the water mask, up to 64 m. The water
+   lies at the height of the terrain plus its own small offset, like every other layer of ground. */
 const VERT = `varying vec3 vWorld;
 #include <common>
 #include <fog_pars_vertex>
@@ -24,67 +23,81 @@ void main() {
   vec4 mvPosition = viewMatrix * wp; gl_Position = projectionMatrix * mvPosition;
   #include <fog_vertex>
 }`;
-/* The sky the water mirrors along R, without the city: the gradient, the glow round the sun and the clouds of the sky
-   (their uniforms: waterSkyU). The screen-space mirror (src/render/post.js) takes the same away where it finds the
-   city, wherever the city cubes do not reach (or are off, as on a software renderer); it needs uTime declared first. */
+/* The mirror of the water, the same in the shader of the water and in the screen-space mirror (src/render/post.js),
+   which takes away the sky or the city cubes where it finds the city itself. It needs uTime declared first.
+   surface: the normal, how much is mirrored and how rough the water still is (the ripples too small to see at this
+   distance, waves.js). calm: 0 the open river, 1 a moat with no wind down in it. waterSky: the sky along R without the
+   city — the gradient, the glow round the sun, the clouds (their uniforms: waterSkyU). */
 const WATER_SKY = `uniform vec3 uSunDir; uniform vec3 uSkyTop; uniform vec3 uSkyHor; uniform vec3 uSkyGlow; uniform vec3 uCloudLit; uniform vec3 uCloudDark; uniform float uCover;
+${WAVES_GLSL}
 float wh21(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 float wnoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(wh21(i), wh21(i + vec2(1.0, 0.0)), f.x), mix(wh21(i + vec2(0.0, 1.0)), wh21(i + vec2(1.0, 1.0)), f.x), f.y); }
 float wfbm(vec2 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 4; i++) { s += a * wnoise(p); p = p * 2.03 + vec2(17.1, 9.2); a *= 0.5; } return s; }
-vec3 waterSky(vec3 R) {
+vec3 surface(vec2 p, vec3 V, float shore, float calm, out vec3 n, out float F, out float rough) {
+  // the wind lies down in lanes: ruffled water between smooth water that mirrors; it is calmer under the bank
+  float gust = wnoise(p / 52.0 + uTime * vec2(0.020, 0.013)) * 0.6 + wnoise(p / 19.0 - uTime * vec2(0.016, -0.019)) * 0.4;
+  float amp = mix(0.22, 1.1, smoothstep(0.30, 0.78, gust)) * mix(0.4, 1.0, smoothstep(0.0, 16.0, shore)) * (1.0 - 0.8 * calm);
+  vec3 w = waves(p) * vec3(amp, amp, amp * amp);
+  rough = sqrt(w.z);
+  // from low over the water the sides of the waves turned to the eye hide the others: the mirror leans to the eye
+  float low = 1.0 - clamp(V.y, 0.0, 1.0);
+  vec2 s = w.xy - normalize(V.xz + 1e-5) * (rough * 0.3 * low * low);
+  n = normalize(vec3(-s.x, 1.0, -s.y));
+  // Fresnel over what the ripples hide from each other (Bruneton et al.): a rough sea never mirrors whole
+  F = 0.02 + 0.98 * pow(1.0 - max(dot(n, V), 0.0), 5.0 * exp(-2.69 * rough)) / (1.0 + 22.7 * rough * sqrt(rough));
+  return w;
+}
+vec3 waterSky(vec3 R, float rough) {
   float ry = max(R.y, 0.0), sd = max(dot(R, uSunDir), 0.0);
   vec3 skyc = mix(uSkyHor, uSkyTop, 1.0 - exp(-ry * 3.4)) + uSkyGlow * ((pow(sd, 6.0) * 0.5 + pow(sd, 48.0) * 0.6) * (0.3 + 0.7 * exp(-ry * 5.0)));
-  // the clouds of the sky, mirrored
+  // the clouds of the sky, mirrored: as soft as the water is rough
   vec2 cp = R.xz / (ry + 0.12) * 1.5 + uTime * vec2(0.004, 0.0015);
-  float cn = wfbm(cp) + 0.3 * wfbm(cp * 0.31 + 5.3), dn = smoothstep(0.80 - uCover * 0.4, 1.10 - uCover * 0.4, cn) * smoothstep(0.0, 0.26, ry);
+  float cn = wfbm(cp) + 0.3 * wfbm(cp * 0.31 + 5.3), soft = 0.15 + 2.0 * rough;
+  float dn = smoothstep(0.95 - uCover * 0.4 - soft, 0.95 - uCover * 0.4 + soft, cn) * smoothstep(0.0, 0.26, ry);
   return mix(skyc, mix(uCloudDark, uCloudLit, 0.55 + 0.45 * pow(sd, 4.0)), dn * 0.85);
 }`;
 const waterSkyU = () => { const su = sky.material.uniforms; return { uSunDir: U.sunDir, uSkyTop: su.uSkyTop, uSkyHor: su.uSkyHor, uSkyGlow: su.uSkyGlow, uCloudLit: su.uCloudLit, uCloudDark: su.uCloudDark, uCover: su.uCover }; };
-const FRAG = `uniform float uTime; uniform sampler2D uNormal; uniform sampler2D uShore; uniform vec4 uShoreA;
+const FRAG = `uniform float uTime; uniform sampler2D uShore; uniform vec4 uShoreA;
 uniform vec3 uSunCol; uniform float uNight; uniform float uShoreFix; uniform vec4 uMurk;
 uniform samplerCube uProbeA; uniform samplerCube uProbeB; uniform float uProbeMix; uniform float uProbeOn;
 varying vec3 vWorld;
 #include <common>
 #include <fog_pars_fragment>
 ${WATER_SKY}
-vec3 sampleN(vec2 uv) { vec3 n = texture2D(uNormal, uv).xyz * 2.0 - 1.0; return vec3(n.x, n.z, n.y); }   // the map's z up: the world's y up
 void main() {
   vec2 p = vWorld.xz;
   float shore = uShoreFix >= 0.0 ? uShoreFix : texture2D(uShore, (p - uShoreA.xy) * uShoreA.zw).r * 64.0;   // metres from the bank
-  float depth = clamp(shore / 40.0, 0.0, 1.0), dist = length(cameraPosition - vWorld);
-  // ripples: two copies of the normal map drifting against each other, calmer far off (no shimmer)
-  vec3 n1 = sampleN(p / 34.0 + uTime * vec2(0.010, 0.006)), n2 = sampleN(p / 13.0 + uTime * vec2(-0.012, 0.018));
-  vec3 n = normalize(vec3(n1.x + n2.x, n1.y * n2.y, n1.z + n2.z));
-  n = normalize(mix(n, vec3(0.0, 1.0, 0.0), smoothstep(150.0, 1500.0, dist) * 0.75));
-  n = normalize(mix(n, vec3(0.0, 1.0, 0.0), uMurk.a * 0.9));   // no wind down in a moat
-  vec3 V = normalize(cameraPosition - vWorld), R = reflect(-V, n);
-  // Fresnel: at a grazing angle the water mirrors the sky, from above one sees into it
-  float F = (0.05 + 0.95 * pow(1.0 - max(dot(n, V), 0.0), 4.0)) * (1.0 - 0.45 * uMurk.a);
-  float sd = max(dot(R, uSunDir), 0.0);
-  vec3 skyc = waterSky(R);
+  vec3 V = normalize(cameraPosition - vWorld), n; float F, rough;
+  vec3 w = surface(p, V, shore, uMurk.a, n, F, rough);
+  vec3 R = reflect(-V, n); R.y = abs(R.y);   // the far side of a steep ripple mirrors what the next one throws back to it
+  vec3 skyc = waterSky(R, rough);
   // the city itself in the mirror: the two nearest probes (bridge, square, Gubišče), shot once per time of day;
   // they carry the sky and the clouds too, so where they reach they replace the procedural gradient whole
   if (uProbeOn > 0.01) {
-    vec3 Rp = normalize(vec3(R.x, max(R.y, 0.02), R.z));   // the mirror shows only what stands above the waterline: a steep ripple
-    vec3 pc = mix(textureCube(uProbeA, Rp).rgb, textureCube(uProbeB, Rp).rgb, uProbeMix);   // would otherwise dip into the ground under the probe
-    skyc = mix(skyc, pc, uProbeOn);
+    vec3 Rp = normalize(vec3(R.x, max(R.y, 0.02), R.z));   // the mirror shows only what stands above the waterline: a steep ripple would otherwise dip into the ground under the probe
+    float lod = min(3.0, log2(1.0 + 160.0 * rough));   // the smaller copies of the cube are its blur
+    skyc = mix(skyc, mix(textureLod(uProbeA, Rp, lod).rgb, textureLod(uProbeB, Rp, lod).rgb, uProbeMix), uProbeOn);
   }
-  // the water body: greener over the shallows by the banks, dark blue-green out in the stream
+  // the water itself: brown-green over the sand by the banks, nearly black out in the stream
   float dark = 1.0 - 0.6 * uNight - 0.3 * pow(uNight, 4.0);   // 1 by day, 0.4 in the evening (uNight 0.8), 0.1 at night
-  vec3 body = mix(vec3(0.075, 0.30, 0.28), vec3(0.012, 0.085, 0.13), smoothstep(0.05, 0.8, depth));
+  vec3 body = mix(vec3(0.060, 0.078, 0.046), vec3(0.009, 0.025, 0.028), smoothstep(1.0, 26.0, shore));
   body = mix(body, uMurk.rgb, uMurk.a) * dark;   // standing water: a moat, dark with weed
-  vec3 col = mix(body, skyc, F);
-  // the sun: a wide sheen and sharp sparks on the ripples
-  col += uSunCol * (pow(sd, 1200.0) * 1.2 + pow(sd, 120.0) * 0.12) * smoothstep(-0.05, 0.1, uSunDir.y);
-  // a faint light band where the water begins, broken by the ripples
-  float tex = smoothstep(-0.25, 0.45, n1.x + n2.z + sin(p.x * 0.35 + uTime * 0.7) * 0.15);
-  float foam = smoothstep(0.5, 2.5, shore) * (1.0 - smoothstep(2.5, 6.0, shore)) * tex * 0.22;
-  col = mix(col, vec3(0.82, 0.86, 0.84) * dark, foam);
-  /* see-through over the shallows, as in the game, and fading in over the first metres from the bank: the edge one sees
-     is the smooth line of the distance field, not the straight sides and corners of the OSM outline */
-  float alpha = (0.55 + 0.4 * smoothstep(3.0, 16.0, shore)) + F * 0.3 + foam;
-  alpha = clamp(alpha + 0.3 * uMurk.a, 0.0, 1.0) * (uShoreFix >= 0.0 ? 1.0 : smoothstep(0.0, 3.5, shore));
-  gl_FragColor = vec4(col, alpha);
+  // how much of the bed it hides; what is mirrored lies on top and hides the bed by itself
+  float thick = mix(0.6 + 0.37 * smoothstep(1.0, 14.0, shore), 0.97, uMurk.a);
+  float alpha = F + (1.0 - F) * thick;
+  vec3 col = (skyc * F + body * (1.0 - F) * thick) / alpha;
+  /* the sun: the share of the facets of the ripples that throw it into the eye (Cox and Munk). Single sparks at one's
+     feet, where the ripples are drawn, a path of light where they are too small to be. 0.0007: the disc itself */
+  vec3 H = normalize(V + uSunDir); float var = 0.5 * rough * rough + 0.0007; vec2 off = -H.xz / max(H.y, 0.05) - w.xy;
+  float glint = exp(-dot(off, off) / (2.0 * var)) / (6.2831853 * var * H.y * H.y * H.y * H.y);
+  glint *= (0.02 + 0.98 * pow(1.0 - max(dot(V, H), 0.0), 5.0)) * 0.785 / max(V.y, 0.08);
+  col += uSunCol * min(glint, 9.0) * smoothstep(-0.02, 0.06, uSunDir.y) / alpha;
+  // a faint wet line where the water begins, broken by the ripples
+  float foam = smoothstep(0.6, 2.4, shore) * (1.0 - smoothstep(2.4, 5.0, shore)) * smoothstep(-0.02, 0.08, w.x + w.y) * 0.10 * (1.0 - uMurk.a);
+  col = mix(col, vec3(0.62, 0.64, 0.60) * dark, foam);
+  // fading in over the first metres from the bank: the edge one sees is the smooth line of the distance field, not the
+  // straight sides and corners of the OSM outline
+  gl_FragColor = vec4(col, alpha * (uShoreFix >= 0.0 ? 1.0 : smoothstep(0.0, 3.5, shore)));
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
   #include <fog_fragment>
@@ -142,15 +155,12 @@ function waterDeep(a) {
   return n > 0 && full * 2 >= n;
 }
 
-let SHORE = null, NORMAL = null; const MATS = new Map();
+let SHORE = null; const MATS = new Map();
 function waterMat(shoreFix = -1, murk = false) {
   const key = murk ? 'murk' : shoreFix; if (MATS.has(key)) return MATS.get(key);
   if (!SHORE) SHORE = shoreTexture();
-  if (!NORMAL) { NORMAL = { value: waterNormalTex() }; NORMAL.value.wrapS = NORMAL.value.wrapT = THREE.RepeatWrapping;
-    // the game's normal map once it has arrived (till then the procedural one of the city)
-    new THREE.TextureLoader().load('textures/water_normal.webp', t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; NORMAL.value = t; }); }
   const m = hook(new THREE.ShaderMaterial({ uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog]), vertexShader: VERT, fragmentShader: FRAG, fog: true, transparent: true, depthWrite: false }), 'water');
-  Object.assign(m.uniforms, PU, waterSkyU(), { uTime: U.time, uNormal: NORMAL, uShore: { value: SHORE.tex }, uShoreA: { value: SHORE.a }, uShoreFix: { value: shoreFix }, uMurk: { value: new THREE.Vector4(0.030, 0.042, 0.022, murk ? 1 : 0) }, uSunCol: U.sunCol, uNight: U.night });
+  Object.assign(m.uniforms, PU, waterSkyU(), { uTime: U.time, uWaves: WAVE_TEX, uShore: { value: SHORE.tex }, uShoreA: { value: SHORE.a }, uShoreFix: { value: shoreFix }, uMurk: { value: new THREE.Vector4(0.030, 0.042, 0.022, murk ? 1 : 0) }, uSunCol: U.sunCol, uNight: U.night });
   MATS.set(key, m);
   return m;
 }
@@ -172,7 +182,7 @@ function waterDepth(geometry) {
 }
 
 // what the screen-space mirror of the water reads (src/render/post.js): the shore field that marks the water in the
-// depth buffer and the drifting ripple map; both appear while the city is built, the normal once waterMat is made
-function waterSsr() { return { shoreTex: SHORE && SHORE.tex, shoreA: SHORE && SHORE.a, normal: NORMAL }; }
+// depth buffer; it appears while the city is built. wet: some water is there to be drawn
+const waterSsr = () => ({ shoreTex: SHORE && SHORE.tex, shoreA: SHORE && SHORE.a });
 
 export { SMALL_WATER, WATER_SKY, prepShore, waterDeep, waterDepth, waterMat, waterSkyU, waterSsr };

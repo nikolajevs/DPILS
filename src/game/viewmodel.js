@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { NO_LIFT, worldSpace } from '../render/world-space.js';
+import { metalSky } from '../render/metal.js';
 import { modelTextures } from '../render/shrink.js';
 import { makeFlash } from './muzzle.js';
 import { at, reach, relMatrix, setFrame, turnBy, turnOf } from './ik.js';
@@ -129,6 +130,7 @@ const V3 = a => new THREE.Vector3(...a);
 // over everything: the depth of each vertex squeezed into the near end, by its distance (up to 4 m)
 const OVER = 'gl_Position.z = (-1.0 + 0.0015 * clamp(-mvPosition.z / 4.0, 0.0, 1.0)) * gl_Position.w;';
 function drawOver(m) {
+  metalSky(m);   // the steel of the gun in the shade: the sky in it, not a black cut-out (src/render/metal.js)
   const base = m.onBeforeCompile;   // the page's own patch (world/terrain.js) stays
   m.onBeforeCompile = function (s, r) { base.call(this, s, r); s.vertexShader = s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n' + OVER); };
   m.customProgramCacheKey = () => 'over' + NO_LIFT;   // all of them are worldSpace: no terrain lift in the program
