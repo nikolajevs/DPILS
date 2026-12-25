@@ -8,7 +8,6 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
-| Claude (тред «Проработать все заправки города») | `claude/project-thread-2r47rp` | Заправки: проезды, магазины, внешний вид | `src/landmarks/fuel*.js`, `fuel-plan.mjs`, `tools/fuel-test.mjs` |
 | Claude (тред «Сделать графику игры дорогой») | `claude/project-thread-cn818h` | Асфальт, плитка и фасады вблизи | `src/render/materials.js`, `textures.js`, `ground-grain.js`, `src/core/geometry.js`, `paving.js`, `src/world/streets.js` |
 
 ## Автономный цикл улучшений
