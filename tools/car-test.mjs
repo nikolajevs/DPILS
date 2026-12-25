@@ -12,7 +12,7 @@
       water floats with the water at its sills, fills, sinks no faster than a sinking car does and comes to rest on
       the bed; its engine is dead once the water is over the intake; a car lying under the water may be replaced by a
       new one beside its owner, a dry one may not. */
-import { toLocal, CAR_KINDS, CAR_SPEC, DSC, WATER_CAR, applyImpulse, bodyBox, carCorners, carImpulse, carsMeet, carVel, coastParkedCar, driveStep, hitBody, hitBodyOnce, ladenMass, bodyRay, carsOverlapY, pushOut, seatOf, inBody, exitSpots, groundPose, settleParkedCar, standUp, toWorld, tripV, waterStep, wheelSpots, wheelStroke } from '../server/vehicles.mjs';
+import { toLocal, CAR_KINDS, CAR_SPEC, DSC, WATER_CAR, applyImpulse, bodyBox, carImpulse, carsMeet, carVel, driveStep, hitBody, hitBodyOnce, ladenMass, bodyRay, carsOverlapY, pushOut, seatOf, inBody, exitSpots, groundPose, settleParkedCar, standUp, toWorld, tripV, waterStep, wheelSpots, wheelStroke } from '../server/vehicles.mjs';
 import { bedDepth, shoreDist, shoreGrid } from '../src/world/water-depth.mjs';
 import { W_CAR } from '../server/combat.mjs';
 import { createGame } from '../server/game.mjs';
@@ -620,7 +620,7 @@ const seat = (g, c) => { c.handle = g.attach(c); return c; };
   g.stop();
 }
 
-// two driven cars that still close after the pages' own knock: the server shares the impulse and puts both back
+// two driven cars that meet on the server: both are told the knock, nobody is put back
 {
   let clock = 4e6;
   const g = createGame({ world: flatWorld(), area: { cx: 0, cz: 0 }, now: () => clock, name: 'meet' });
@@ -631,12 +631,44 @@ const seat = (g, c) => { c.handle = g.attach(c); return c; };
   msg(A, { t: 'park', x: 0, y: 0, z: 0, yaw: 0 }); msg(B, { t: 'park', x: 0, y: 0, z: -8, yaw: Math.PI });
   msg(A, { t: 'enter' });
   clock += 400; msg(B, { t: 'enter' });
-  const ca = g.cars.get(A.handle.player.id), cb = g.cars.get(B.handle.player.id);
   clock += 200; msg(B, { t: 'state', h: 1.1, c: [0, 0, -3.5, Math.PI, 0, 0, 0, 0] });
   clock += 200; msg(A, { t: 'state', h: 1.1, c: [0, 0, -0.3, 0, 0, 0, 14, 0, 0, null, null, null, 0, 0] });
-  const corA = A.last('correct'), corB = B.last('correct');
-  ok(!!(ca && cb && A.handle.player.drive && B.handle.player.drive && (corA?.keep || corB?.keep) && (Math.abs(ca.v) < 13.5 || Math.abs(cb.v || 0) > 0.3)),
-    'two driven cars that meet are knocked apart by the server', JSON.stringify({ entered: [!!A.handle.player.drive, !!B.handle.player.drive], av: ca?.v, bv: cb?.v, az: ca?.z, bz: cb?.z, corA: !!corA?.keep, corB: !!corB?.keep }));
+  const ba = A.last('bump'), bb = B.last('bump');
+  ok(ba && bb && ba.d[1] > 5 && bb.d[1] < -5 && Math.abs(ba.d[1] * CAR_SPEC.car_vaz2107.mass + bb.d[1] * CAR_SPEC.car_uaz469.mass) < 20 && ba.id === B.handle.player.id,
+    'two driven cars that meet: each is told its share of the knock, by the weights', JSON.stringify([ba, bb]));
+  ok(!A.last('correct') && !B.last('correct'), 'and neither is put back');
+  clock += 100; msg(A, { t: 'state', h: 1.1, c: [0, 0, -0.3, 0, 0, 0, 14, 0, 0, null, null, null, 0, 0] });
+  ok(A.all('bump').length === 1, 'one meeting is told once');
+  g.stop();
+}
+
+// a car let go on the move: the page of the one who drove it takes it to its stop
+{
+  let clock = 6e6;
+  const g = createGame({ world: { ...flatWorld(), ground: () => -16 }, area: { cx: 0, cz: 0 }, now: () => clock, name: 'let go' });   // a bridge: the server's ground is the river's
+  const A = seat(g, conn()), B = seat(g, conn()), C = seat(g, conn());
+  msg(A, { t: 'join', name: 'Водитель', car: 'car_e39', x: 0, z: 0, yaw: 0 }); msg(B, { t: 'join', name: 'Пассажир', x: 0, z: 1, yaw: 0 }); msg(C, { t: 'join', name: 'Прохожий', x: 1.6, z: -40, yaw: 0 });
+  const [a, b, w] = [A, B, C].map(c => c.handle.player), at = (c, x, z) => msg(c, { t: 'state', x, y: 1.7, z, yaw: 0, pitch: 0 });
+  at(A, 0, 0); at(B, 0, 1); at(C, 1.6, -40); msg(A, { t: 'park', x: 2, y: 0, z: 0, yaw: 0 }); msg(A, { t: 'enter' }); msg(B, { t: 'enter', id: a.id, s: 1 });
+  const car = g.cars.get(a.id), wy = [0, 0, 0, 0];
+  for (let i = 1; i <= 4; i++) { clock += 200; msg(A, { t: 'state', h: 1.1, c: [2, 0, -3 * i, 0, 0, 0, 15, 0, 0, wy] }); }
+  msg(A, { t: 'exit', x: 0.5, y: 1.7, z: -12 });
+  ok(!car.driver && car.by === a.id && car.v === 15 && B.last('car').c[15] === a.id, 'a car let go on the move keeps its speed, held by the page of its driver', JSON.stringify(B.last('car').c));
+  const seen = B.all('car').length, z0 = car.z;
+  for (let i = 1; i <= 8; i++) { clock += 100; msg(A, { t: 'shove', id: a.id, c: [2, 0, z0 - 1.4 * i, 0, 0, 0, 14, 0, 0, wy] }); }
+  ok(Math.abs(car.z - z0 + 11.2) < 1e-9 && b.ride === car && Math.abs(b.z - seatOf(car, 1)[2]) < 0.01 && B.all('car').length === seen, 'he takes it on, the passenger goes with it; on the move it is told by the snapshots', f2(car.z));
+  msg(B, { t: 'shove', id: a.id, c: [2, 0, car.z - 2, 0, 0, 0, 14, 0, 0, wy] });
+  ok(Math.abs(car.z - z0 + 11.2) < 1e-9, 'nobody else moves it');
+  w.protectUntil = 0; w.hp = 100;
+  for (let i = 9; i <= 22 && w.hp === 100; i++) { clock += 100; msg(A, { t: 'shove', id: a.id, c: [2, 0, z0 - 1.4 * i, 0, 0, 0, 14, 0, 0, wy] }); }
+  ok(w.hp < 100, 'it runs over who stands in its way', String(w.hp));
+  clock += 100; msg(A, { t: 'shove', id: a.id, c: [2, 0, car.z - 0.1, 0, 0, 0, 0, 0, 0, wy] });
+  ok(!car.by && B.last('car').c[4] === +car.z.toFixed(2) && !B.last('car').c[15], 'and tells where it stopped');
+  for (let i = 0; i < 30 && car.wy; i++) { clock += 100; await new Promise(r => setTimeout(r, 55)); }
+  ok(!car.wy && Math.abs(car.y) < 0.02, 'on a bridge it stands on the deck, not on the river under it', f2(car.y));
+  // the page gone: it stops where it was
+  Object.assign(car, { by: 999, byT: clock, v: 10, wy: null }); clock += 100; await new Promise(r => setTimeout(r, 120));
+  ok(!car.by && car.v === 0 && Math.abs(car.y) < 0.1, 'left by a page that is gone it stands where it was', f2(car.y));
   g.stop();
 }
 
@@ -751,15 +783,8 @@ console.log('the water:');
   g.stop();
 }
 
-console.log('the coast, the crew, the wear and the run-over:');
+console.log('the crew, the wear and the run-over:');
 {
-  const hill = { ground: (x, z) => -0.12 * z, road: () => 1 };
-  const c = Object.assign(car(), { v: 8, z: 0, yaw: 0 });
-  const z0 = c.z; for (let i = 0; i < 90; i++) coastParkedCar(c, 1 / 60, hill);
-  ok(c.z < z0 - 2 && Math.hypot(c.v, c.vl || 0) > 1, 'a car left on a slope keeps rolling after the driver is gone', f2(c.z) + ' m, ' + f2(c.v) + ' m/s');
-  const flatStop = Object.assign(car(), { v: 6 });
-  for (let i = 0; i < 1800; i++) coastParkedCar(flatStop, 1 / 60, flat);
-  ok(Math.hypot(flatStop.v, flatStop.vl || 0) < 0.4, 'on the level the coasting car comes to a stop', f2(flatStop.v));
   const once = Object.assign(car(), { v: 15 }); hitBodyOnce(once, 7, 0, -1.2, 1000); const after = once.v;
   hitBodyOnce(once, 7, 0, -1.2, 1400);
   ok(after < 14.5 && once.v === after, 'the same body slows the car once in 0.9 s', f2(after) + ' / ' + f2(once.v));
@@ -774,8 +799,6 @@ console.log('the coast, the crew, the wear and the run-over:');
   ok(worn.v < whole.v - 1, 'a worn car pulls and grips worse than a whole one', f2(whole.v) + ' / ' + f2(worn.v));
   const ram = Object.assign(car(), { v: 15 }); const before = ram.v; hitBody(ram, 0, -1.2);
   ok(ram.v < before - 0.4, 'a body in the way takes speed off the car', f2(before) + ' → ' + f2(ram.v));
-  const corners = carCorners({ kind: 'car_vaz2107', x: 0, y: 0, z: 0, yaw: 0 });
-  ok(corners.length === 8 && corners.some(([x, z]) => z < -1.8), 'the body corners sit at the bumpers, not at the seat');
   const uaz = run(car('car_uaz469'), { thr: 1 }, 2, flat), quattro = run(car('car_quattro'), { thr: 1 }, 2, flat), quad = run(car('car_outlander'), { thr: 1 }, 2, flat);
   ok(uaz.v > 6 && quattro.v > uaz.v && quad.v > 5, 'the four-wheel-drive cars pull away, the rally car quicker than the UAZ', [uaz, quattro, quad].map(k => f2(k.v)).join(' / '));
 }
