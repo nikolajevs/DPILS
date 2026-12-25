@@ -882,7 +882,7 @@ body.mp #status { position: fixed; left: auto; right: calc(var(--hud-r) + 1px); 
 body.mp #status span + span::before { content: none; }
 body.mp #status [hidden], body.mp #status span:empty { display: none; }
 /* the panel of F3 in the place of the performance line (src/ui/debug-panel.js): on its own dark ground, so a screenshot is read over any wall */
-.f3 { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 9px; box-sizing: border-box; width: max-content; max-width: min(470px, 46vw); margin-top: 2px; padding: 8px 10px; border-radius: 9px; background: rgba(8, 11, 16, .66); font: 500 11px/1.3 var(--f-body); font-variant-numeric: tabular-nums; letter-spacing: 0; color: #fff; text-align: left; text-shadow: none; white-space: pre-wrap; overflow-wrap: anywhere; contain: content; }
+.f3 { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 9px; box-sizing: border-box; width: max-content; max-width: min(470px, 34vw); margin-top: 2px; padding: 8px 10px; border-radius: 9px; background: rgba(8, 11, 16, .66); font: 500 11px/1.3 var(--f-body); font-variant-numeric: tabular-nums; letter-spacing: 0; color: #fff; text-align: left; text-shadow: none; white-space: pre-wrap; overflow-wrap: anywhere; contain: content; }
 .f3 b { font-weight: 500; color: rgba(255, 255, 255, .58); }
 .f3 .bad { color: #ffb39a; }
 /* hints over the bottom corners; the chat above the health */
