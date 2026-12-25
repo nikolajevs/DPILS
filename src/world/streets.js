@@ -251,7 +251,7 @@ const LAMPS = [];
 async function buildLines() {
   if (TERR.on) ovPrep();
   const groups = [0, 1, 2, 3, 4, 5].map(() => new GB(false)), lineCol = {}; for (const k in LINE) lineCol[k] = hb(LINE[k][1]);
-  const walk = new GB(false), marks = groups[5], extra = new GB(false), wear = new GB(false);
+  const walk = new GB(false), marks = groups[5], extra = new GB(false), skirts = new GB(false), wear = new GB(false);
   groups[1].paves = -1;   // the paths: ribbon says how their pavers lie, in the pattern of the quarter
   const vbMedian = [];   // the two inner kerbs at the nose of the island beyond the bridge
   /* an asphalt walk set back behind a grass verge (Miera iela, src/world/street-tags.js walk): its own group so the top
@@ -765,7 +765,7 @@ async function buildLines() {
   function exposedSkirt(piece, edge, col, flip) {
     const iv = [], q = [], y = [], feet = [];
     const flush = () => {
-      if (q.length >= 4) skirt(extra, q, y, col, flip, feet);
+      if (q.length >= 4) skirt(skirts, q, y, col, flip, feet);
       q.length = y.length = feet.length = 0;
     };
     for (let i = 1; i < edge.length; i++) {
@@ -1698,6 +1698,9 @@ async function buildLines() {
   }
   drawSmallBridges(extra, sorted);
   const em = extra.mesh(matPlain); if (em) { em.castShadow = em.receiveShadow = true; scene.add(em); }
+  // the sides of the slabs cast no shadow: the one towards a house, its back to the sun, stood right at the foot of the
+  // wall and of the steps, and the soft edge of the shadow map laid a dirty band on them over the paving
+  const sm = skirts.mesh(matPlain); if (sm) { sm.receiveShadow = true; scene.add(sm); }
   const km = kerbs.mesh(kerbMaterial()); if (km) { km.castShadow = km.receiveShadow = true; scene.add(km); }   // the kerb stones (src/world/kerbs.js)
   const wm = wear.mesh(wearMat()); if (wm) { wm.renderOrder = -33.6; wm.frustumCulled = false; wm.receiveShadow = true; scene.add(wm); }
   await buildStreetWear(sorted);   // covers, patches, stains and the weeds of the kerbs (src/world/streetwear.js)
