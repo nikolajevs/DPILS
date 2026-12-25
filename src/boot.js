@@ -85,6 +85,7 @@ async function download() {
     await loading.step('Читаю данные и загружаю код…', PHASE.code[0], PHASE.code[1], 400);
     FILES.forEach((name, k) => { const s = document.createElement('script'); s.text = texts[k] + '\n//# sourceURL=' + name; document.head.appendChild(s); });
     texts = null;
+    window.__tool?.crop?.();   // only in the tools (tools/quick.mjs): the data cut to the places looked at
     await import('./main.js');
   } catch (e) {
     console.error(e);

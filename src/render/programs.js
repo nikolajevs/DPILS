@@ -38,10 +38,11 @@ async function whenReady(report, nextFrame, limit = 60000, target = renderer) {
 // renderer.compile covers the colour pass only. WebGLShadowMap uses depth materials with no scene fog,
 // the same lights, and (for PCF) the opposite face. Compile those variants too, including the animated
 // models whose shadows lamp-shadows.js enables only when they first get near the camera.
-function compileShadows(r, root, cam) {
+// only(object), here and in combos: a tool that looks at one place asks for the programs of what is seen there.
+function compileShadows(r, root, cam, only) {
   if (!r.shadowMap.enabled) return;
   const seen = new Set(), samples = [];
-  root.traverse(o => { if (o.isMesh && o.layers.mask && !isStandIn(o)) samples.push(...shadowSamples(o, seen)); });
+  root.traverse(o => { if (o.isMesh && o.layers.mask && !isStandIn(o) && (!only || only(o))) samples.push(...shadowSamples(o, seen)); });
   compileSamples(r, root, cam, samples);
 }
 function compileSamples(r, root, cam, samples) {
@@ -80,10 +81,10 @@ function shadowSamples(o, seen) {
    renderer.compile is given the scene with that object alone (and the lights): it compiles everything it is given. */
 const comboKey = (o, m) => m.uuid + (o.isInstancedMesh ? 'i' : o.isBatchedMesh ? 'b' : '') + (o.receiveShadow ? 'r' : '') + (o.isPoints ? 'p' : o.isLine ? 'l' : o.isSprite ? 's' : '');
 const materialsOf = o => (Array.isArray(o.material) ? o.material : o.material ? [o.material] : []);
-function combos() {
+function combos(only) {
   const seen = new Set(), objs = [];
   scene.traverse(o => {
-    if (!o.layers.mask || isStandIn(o)) return;   // not drawn: a mesh cut into tiles, a piece drawn by its batch (src/render/batch.js)
+    if (!o.layers.mask || isStandIn(o) || (only && !only(o))) return;   // not drawn: a mesh cut into tiles, a piece drawn by its batch (src/render/batch.js)
     for (const m of materialsOf(o)) { const k = comboKey(o, m); if (!seen.has(k)) { seen.add(k); objs.push(o); } }
   });
   return objs;
