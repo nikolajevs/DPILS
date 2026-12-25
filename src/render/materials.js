@@ -431,6 +431,12 @@ const HARD_GLSL = {
   // K: how much of the grain the ground takes
   asph: K => `{ vec4 g = asphaltGrain(vWxz, gdx, gdy); dt = g.z; dN = g.xy * ${K}; diffuseColor.rgb *= mix(vec3(1.0), g.z * (1.0 + g.w * vec3(0.5, 0.0, -0.5)), ${K}); }`,
   earth: K => `{ vec4 g = earthGrain(vWxz, gdx, gdy); dt = g.z; dN = g.xy * ${K}; diffuseColor.rgb *= mix(vec3(1.0), g.z * (1.0 + g.w * vec3(0.5, 0.0, -0.5)), ${K}); }`,
+  /* The paint of the markings: a film over the stones of the asphalt, grey with dust. It goes first from the tops of the
+     stones and along the cracks, more on the old stretches, and the street shows through (blended: groundMaterial) */
+  paint: () => `{ vec4 g = asphaltGrain(vWxz, gdx, gdy), a = texture2D(uMacro, vWxz * 0.043 + 0.21), b = texture2D(uMacro, vWxz * 0.31); dN = g.xy * 0.6;
+        float worn = smoothstep(0.35, 0.95, mStr(a.r, b.g, 0.5)), near = 1.0 - smoothstep(0.012, 0.03, pixelOf(gdx, gdy)), top = smoothstep(1.2, 1.5, g.z + 0.75 * worn - 0.35);
+        diffuseColor.rgb *= vec3(0.62, 0.61, 0.585) * (0.9 + 0.2 * b.b) * mix(1.0, 0.75 + 0.25 * g.z, near);
+        diffuseColor.a = 1.0 - max(mix(0.04 + 0.42 * worn, top * 0.92, near), 0.8 * (1.0 - gCrack)); }`,
   // q: where the point lies in the pattern of the paving, k: the pattern
   pave: (q, k) => `{ vec2 q = ${q}, qx = dFdx(q), qy = dFdy(q); vec4 a = texture2D(uMacro, vWxz * 0.021 + 0.13), b = texture2D(uMacro, vWxz * 0.19);
         vec3 n = pavers(diffuseColor.rgb, q, ${k}, qx, qy, smoothstep(0.62, 0.85, mStr(b.b, a.b, 0.45))); dt = n.z; dN = pvTurn(n.xy, qx, qy, gdx, gdy);
@@ -440,7 +446,7 @@ const HARD_GLSL = {
    (the works of the fortress, src/fortress/ground.js), which writes depth like any solid: { uniforms, attrs: its own vertex
    attributes, vert: GLSL that takes them into vars, the varyings; pars: what extra needs declared (after uDetail) } */
 function groundMaterial(tex, scale, amt, key, extra = '', own = null) {
-  const wet = wetGround(key), hard = tex.userData.hard || '', land = key === 'land', grain = hard || land;
+  const wet = wetGround(key), hard = tex.userData.hard || '', land = key === 'land', grain = hard || land, field = hard === 'pave' || hard === 'paint';
   const pv = pavingOf(key), pave = pv < 0 ? '' : `\n      diffuseColor.rgb = fortPaving(diffuseColor.rgb, vWxz, length(vViewPosition), ${pv.toFixed(1)});${grain ? ' dN *= 1.0 - pvM;' : ''}`;   // the streets, squares and walks of the fortress
   const grp = macroOf(key), mac = grp === -1 ? '' : `\n      diffuseColor.rgb = groundMacro(diffuseColor.rgb, vWxz, ${typeof grp === 'number' ? grp.toFixed(1) : grp}, min(dt, 1.5));`;
   // the land of the city brings its kind per vertex (0…9, normalised bytes); a mesh of it without one reads 0, grass —
@@ -468,7 +474,7 @@ function groundMaterial(tex, scale, amt, key, extra = '', own = null) {
       }`;
   if (grain) loadGrain();
   const m = std({ vertexColors: true, roughness: 0.96, metalness: 0, depthWrite: !!own }, 'ground-' + key, s => {
-    if (!hard) s.uniforms.uDetail = { value: tex }; if (grain) Object.assign(s.uniforms, GRAIN); if (mac || hard === 'pave') s.uniforms.uMacro = { value: macroTex() }; if (pave) Object.assign(s.uniforms, PAVING); if (grass) Object.assign(s.uniforms, GRASS_U); wetUniforms(s);
+    if (!hard) s.uniforms.uDetail = { value: tex }; if (grain) Object.assign(s.uniforms, GRAIN); if (mac || field) s.uniforms.uMacro = { value: macroTex() }; if (pave) Object.assign(s.uniforms, PAVING); if (grass) Object.assign(s.uniforms, GRASS_U); wetUniforms(s);
     if (own) Object.assign(s.uniforms, own.uniforms);
     s.vertexShader = 'varying vec2 vWxz;\n' + inn[0] + (own ? own.attrs + own.vars : '') + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvWxz = (modelMatrix * vec4(transformed, 1.0)).xz;' + inn[1] + (own ? own.vert : ''));
     if (!own) s.vertexShader = s.vertexShader.replace('#include <beginnormal_vertex>', `vec2 tW = (modelMatrix * vec4(position, 1.0)).xz;   // ground lies flat in its geometry: its normal is that of the terrain
@@ -481,13 +487,15 @@ function groundMaterial(tex, scale, amt, key, extra = '', own = null) {
         float gX = -sl.x + (tf[0] - tf[1]) / 1.5;
         float gZ = -sl.y + (tf[2] - tf[3]) / 1.5;
         vec3 objectNormal = normalize(vec3(gX, 1.0, gZ));`);
-    s.fragmentShader = (hard ? '' : 'uniform sampler2D uDetail; ') + 'varying vec2 vWxz;\n' + inn[2] + (own ? own.vars + own.pars : '') + SAMPLE_GLSL + (mac || hard === 'pave' ? MACRO_GLSL : '') + (grain ? GRAIN_GLSL : '') + (land || hard === 'pave' ? PAVERS_GLSL : '') + (pave ? PAVE_GLSL : '') + (grass ? 'uniform sampler2D tGrassC; uniform sampler2D tGrassP; uniform vec4 uGrassM; uniform vec4 uGrassL;\n' : '') + wet.pars +
+    s.fragmentShader = (hard ? '' : 'uniform sampler2D uDetail; ') + 'varying vec2 vWxz;\n' + inn[2] + (own ? own.vars + own.pars : '') + SAMPLE_GLSL + (mac || field ? MACRO_GLSL : '') + (grain ? GRAIN_GLSL : '') + (land || hard === 'pave' ? PAVERS_GLSL : '') + (pave ? PAVE_GLSL : '') + (grass ? 'uniform sampler2D tGrassC; uniform sampler2D tGrassP; uniform vec4 uGrassM; uniform vec4 uGrassL;\n' : '') + wet.pars +
       s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>${detail}${extra}${mac}${mac && (land || hard === 'asph') ? crack : ''}${pave}${grass ? GRASS_SHADE : ''}${wet.color}`)
       .replace('#include <roughnessmap_fragment>', `float roughnessFactor = roughness * (0.9 + 0.1 * min(dt, 1.1));${wet.rough}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       ${grain ? `normal = normalize(normal + mat3(viewMatrix) * vec3(dN.x, 0.0, dN.y) * ${NRM_K.toFixed(3)});` : ''}
       ${hard || amt <= 0 ? '' : (land ? 'if (vGrp < 3.5 || vGrp > 4.5 && vGrp < 6.5) ' : '') + bump}${pave ? '\n      normal = normalize(normal + mat3(viewMatrix) * vec3(pvN.x, 0.0, pvN.y));' : ''}${wet.normal}`);
   });
+  // blended over the asphalt where it is drawn, among the layers of the ground; the alpha of the frame is not its own (post.js)
+  if (hard === 'paint') { m.blending = THREE.CustomBlending; m.blendSrc = THREE.SrcAlphaFactor; m.blendDst = THREE.OneMinusSrcAlphaFactor; m.blendSrcAlpha = THREE.ZeroFactor; m.blendDstAlpha = THREE.OneFactor; }
   if (hard === 'pave') m.userData.lay = true;   // its geometry says where every vertex lies in the pattern (src/core/paving.js)
   return m;
 }

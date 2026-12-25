@@ -39,7 +39,7 @@ function owned(x, z) {
 const KIND_DRAWN = k => k <= 3;   // surface, street_side, lane, layby (multi-storey, underground and rooftop ones are buildings)
 const STRIP = k => k >= 1 && k <= 3;   // along a street
 const SURF = [  // asphalt, paving, gravel or earth, grass pavers, concrete: [material, colour]
-  () => [M_ASPH, '#5c5d5e'], () => [M_PAVE, '#8e877c'], () => [M_DIRT, '#867a62'], () => [M_LAND, '#66734f'], () => [M_ASPH, '#8b8a85']];
+  () => [M_ASPH, '#5c5d5e'], () => [M_PAVE, '#8b8780'], () => [M_DIRT, '#867a62'], () => [M_LAND, '#66734f'], () => [M_ASPH, '#8b8a85']];
 const COLS = ['#e8e8e6', '#1d1f22', '#8d9196', '#5b6067', '#7a1f22', '#1f3f6e', '#c9c6bd', '#2f4a35', '#b8bcc0', '#3a3d42', '#e8e8e6', '#1d1f22', '#8d9196', '#9a2a1e', '#2a4f8f', '#6e5a3e'];
 // how full a car park is through the day, by whose cars stand in it: [hour, share] on weekdays and at the weekend
 const OCC = [

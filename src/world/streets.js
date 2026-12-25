@@ -256,7 +256,7 @@ async function buildLines() {
   /* an asphalt walk set back behind a grass verge (Miera iela, src/world/street-tags.js walk): its own group so the top
      takes the asphalt texture, not the paving one, and stays out of the carriageway index buildRoadSurf reads */
   const walkAsph = new GB(false);
-  const PAVE = hb('#8f897e'), ASPH_WALK = hb('#83847f'), CURB = hb('#a9a69e'), WHITE = hb('#e8e6df'), GRAVEL = hb('#8b8475');
+  const PAVE = hb('#8c8881'), ASPH_WALK = hb('#83847f'), CURB = hb('#a9a69e'), WHITE = hb('#e8e6df'), GRAVEL = hb('#8b8475');
   const GUT = hb('#0a0a0a');   // the gutter shadow at the kerb foot: a transparent ribbon over the asphalt (src/world/streetwear.js)
   const sorted = C.l.map((l, id) => ({ id, cls: l[0], name: l[1], pts: dec(l[2]), bridge: !!l[3] }));
   for (const l of sorted) {

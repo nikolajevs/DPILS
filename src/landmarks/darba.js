@@ -194,7 +194,7 @@ function lmDarbaCorner(K) {
   const fm = fill.mesh(M_ASPH); if (fm) { fm.renderOrder = -33.8; fm.receiveShadow = true; fm.frustumCulled = false; scene.add(fm); }
   // a walk ribbon along a path with per-point outward normals: top at WH+0.03, skirt outside, kerb face inside,
   // square end caps; each face takes its normal from the outward direction, so the path may run either way
-  const PAVE = hb('#8f897e'), CURB = hb('#a9a69e'), SC = sh(PAVE, 0.72);
+  const PAVE = hb('#8c8881'), CURB = hb('#a9a69e'), SC = sh(PAVE, 0.72);
   function walkWrap(pts, nrm, mit, sand) {
     const n = pts.length, b = new GB(false), v = b.v; b.ensure(n * 2);
     const inn = [], out = [];
