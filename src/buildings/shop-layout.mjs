@@ -174,14 +174,15 @@ function layoutMall(H) {
         const W = p1 - p0, rays = []; for (let p = p0 + 0.15; p < p1; p += 0.5) rays.push([p, ...ray(p)]);
         const stop = Math.min(...rays.filter(r => !r[2]).map(r => r[1]), 46), dep = Math.min(stop, Math.max(...rays.map(r => r[1]))) - STREET;
         const wall = (A, B, k = 0) => { const s2 = strip(A, B, 0.075); if (s2.ha > 0.1) F.add({ ...s2, y0: 0, ht: ceil, kind: K.wall, c: k }); };
-        for (const [p, last] of [[p0, false], [p1, true]]) { const q = Math.min(ray(p + (last ? -0.1 : 0.1))[0], stop); if (q > STREET + 0.4) { const A = at(p, STREET - 0.1), B = at(p, q); if (!F.props.some(o => o.kind === K.wall && Math.hypot(o.cx - (A[0] + B[0]) / 2, o.cz - (A[1] + B[1]) / 2) < 0.6)) wall(A, B); } }
+        const front = [[p0, -1.5], [p1, 1.5]].map(([p, d]) => [1.2, 3, 5].every(q => !pip(...at(p + d, STREET + q), inner)));   // the wall of the house itself is beside it: its windows look into the shop
+        for (const [p, last] of [[p0, false], [p1, true]]) { if (front[+last]) continue; const q = Math.min(ray(p + (last ? -0.1 : 0.1))[0], stop); if (q > STREET + 0.4) { const A = at(p, STREET - 0.1), B = at(p, q); if (!F.props.some(o => o.kind === K.wall && Math.hypot(o.cx - (A[0] + B[0]) / 2, o.cz - (A[1] + B[1]) / 2) < 0.6)) wall(A, B); } }
         if (stop < 46) { const on = rays.filter(r => r[1] >= stop - 0.3); if (on.length) wall(at(on[0][0] - 0.15, stop), at(on[on.length - 1][0] + 0.35, stop)); }
         for (const r of rays) for (let q = STREET; q < Math.min(r[1], stop) + 0.3; q += 0.5) { const [x, z] = at(r[0], q), c = cell(x, z); if (!own[c]) own[c] = no; }
         const mid = at((p0 + p1) / 2, STREET - 0.02), far = Math.min(stop, ...rays.map(r => r[1])), anchor = anchors.find(o => { const u = dot(o.p[0] - a[0], o.p[1] - a[1], tx, tz), v = dot(o.p[0] - a[0], o.p[1] - a[1], nx, nz); return u > p0 && u < p1 && v > 0 && v < dep + STREET + 2; });
         const trade = anchor ? anchor.trade : dep * W > 330 ? ['home', 'sport', 'market', 'fashion', 'tech', 'toys'][(big++ + id) % 6] : TRADES[(no * 5 + id) % TRADES.length];
         F.add({ cx: mid[0], cz: mid[1], ux: tx * -s, uz: tz * -s, ha: W / 2, hb: 0.12, y0: head, ht: ceil, kind: K.header, c: 0, sign: trade, brand: anchor?.brand });   // the band with the sign, over the open front
         F.zones.push({ kind: 'shop', trade, brand: anchor?.brand, ring: [...at(p0, STREET), ...at(p1, STREET), ...at(p1, STREET + dep), ...at(p0, STREET + dep)], o: at(p0, STREET), t: [tx, tz], n: [nx, nz], w: W, d: dep, no });
-        fit(at, p0, p1, STREET, STREET + dep, far, trade, tx, tz, nx, nz, s, no);
+        fit(at, p0, p1, STREET, STREET + dep, far, trade, tx, tz, nx, nz, s, no, front);
       }
     }
     // the street: benches, plants and stands with a poster beside the lane
@@ -192,13 +193,15 @@ const what = [K.bench, K.stand, K.plant, K.bench, K.plant, K.stand][(k + (s > 0 
     }
   }
   // what stands in a shop from p0 to p1 along the street, q0 to q1 away from it
-  function fit(at, p0, p1, q0, q1, far, trade, tx, tz, nx, nz, s, no) {
+  function fit(at, p0, p1, q0, q1, far, trade, tx, tz, nx, nz, s, no, front) {
     const W = p1 - p0, D = q1 - q0, put = (p, q, along, ha, hb, ht, kind, c, gap = 0.95, m = 0.7) => { const [x, z] = at(p, q); return F.put(x, z, along ? tx * -s : nx * s, along ? tz * -s : nz * s, ha, hb, ht, kind, c, gap, m); };
     const wk = { fashion: [K.rail, 1], shoes: [K.shelf, 6], tech: [K.show, 0], home: [K.shelf, 7], toys: [K.shelf, 8], pharmacy: [K.shelf, 9], cafe: [K.counter, 1], books: [K.shelf, 10], sport: [K.rail, 2], beauty: [K.shelf, 11], pets: [K.shelf, 12], phones: [K.show, 1], market: [K.fridge, 0] }[trade];
     // the walls of the shop, the floor on the left of the way
     const side = (A, B, from, to) => alongWall(F, A, B, 1.25, trade === 'market' ? 0.85 : 0.5, () => [wk[0], wk[1], wk[0] === K.counter ? 1.2 : trade === 'tech' ? 1.9 : 2.15], { from, to, off: 0.1 });
     const P0 = at(p0, q0), P1 = at(p0, q1), Q0 = at(p1, q0), Q1 = at(p1, q1), left = s > 0;
-    if (trade !== 'cafe') { if (left) { side(P1, P0, 0, D - 1.6); side(Q0, Q1, 1.6, D); } else { side(P0, P1, 1.6, D); side(Q1, Q0, 0, D - 1.6); } }
+    if (trade !== 'cafe') { if (!front[0]) left ? side(P1, P0, 0, D - 1.6) : side(P0, P1, 1.6, D); if (!front[1]) left ? side(Q0, Q1, 1.6, D) : side(Q1, Q0, 0, D - 1.6); }
+    // behind the windows of the house: figures in the clothes of the shop, or its goods on stands
+    for (const [i, p, d] of [[0, p0, 1], [1, p1, -1]]) if (front[i]) for (let q = q0 + 2.2; q < q1 - 1; q += 2.4) if (trade === 'cafe') put(p + d * 0.75, q, false, 0.42, 0.42, 0.76, K.cafe, no % 3, 0.6, 0.2); else if (trade === 'fashion' || trade === 'sport' || trade === 'shoes') put(p + d * 0.75, q, false, 0.75, 0.35, 1.95, K.dummy, Math.floor(q) % 4, 0.6, 0.2); else put(p + d * 0.75, q, false, 0.8, 0.35, 0.95, K.show, 2, 0.6, 0.2);
     if (left) side(Q1, P1); else side(P1, Q1);
     if (trade !== 'market') put(hash(no * 3 + id) < 0.5 ? p0 + 2.0 : p1 - 2.0, q0 + Math.min(3.2, D * 0.45), false, 0.9, 0.35, 1.1, K.desk, no % 4, 0.75, 0.6);
     const rows = Math.max(1, Math.floor((W - 3.0) / 2.9)), goods = { market: -1, toys: 10, books: 11, pets: 12 }[trade];
