@@ -105,20 +105,34 @@ function toBatch(before) {
    as early as three asks whether the batch is in view at all (intersectsFrustum), into arrays of the batch's own (the
    shadow maps are drawn in between): a batch with nothing in view costs no call and no change of the program. */
 const RUN = 3 * 256;   // indices
+/* What is thinner than THIN of a pixel is not drawn for the eye. A stone of a kerb is 15 cm across: 700 m away it is a
+   seventh of a pixel, and a flight over the city (2026-12-25: 12.8 million triangles, 36 frames a second
+   on the page of the owner) drew every kerb and every rail of it, each triangle shading four pixels to change none.
+   userData.fine of a material: how thick its things are, metres. The size of a pixel is that of the picture drawn, so a
+   finer screen sees them farther. */
+const THIN = 0.15;
+const farthest = m => (m.userData.fine ? m.userData.fine * camera.projectionMatrix.elements[5] * renderer.getDrawingBufferSize(SIZE).y / 2 / THIN : 0), SIZE = new THREE.Vector2();
+// the square of the distance from the eye to the box at o of B
+function away(B, o) {
+  const x = EYE.x < B[o] ? B[o] - EYE.x : EYE.x > B[o + 3] ? EYE.x - B[o + 3] : 0, y = EYE.y < B[o + 1] ? B[o + 1] - EYE.y : EYE.y > B[o + 4] ? EYE.y - B[o + 4] : 0, z = EYE.z < B[o + 2] ? B[o + 2] - EYE.z : EYE.z > B[o + 5] ? EYE.z - B[o + 5] : 0;
+  return x * x + y * y + z * z;
+}
+const EYE = new THREE.Vector3();
 let starts = new Int32Array(0), counts = new Int32Array(0);   // the ranges of a batch for any other camera, drawn at once
 const PIECES = 8192, KEYS = new Float64Array(PIECES), CUT = new Uint8Array(PIECES);   // the pieces in view: their depth and number in one number, to sort; the planes that cut each
-function fill(B, hidden, S, C) {
-  const { vis, run, own, box, at, cnt, occ, back } = B, n = vis.length; let m = 0, k = 0;
+function fill(B, hidden, S, C, eye = false) {
+  const { vis, run, own, box, at, cnt, occ, back } = B, n = vis.length, far = eye ? farthest(B.bm.material) ** 2 : 0; let m = 0, k = 0;
+  if (far) EYE.setFromMatrixPosition(camera.matrixWorld);
   for (let i = 0; i < n; i++) {
     if (!vis[i]) continue;   // hidden, or given back
-    const c = sides(own, 6 * i); if (c < 0) continue;
+    const c = sides(own, 6 * i); if (c < 0 || far && away(own, 6 * i) > far) continue;
     CUT[i] = c; KEYS[m++] = Math.floor(((back ? -depthOf() : depthOf()) + 2e5) * 16) * PIECES + i;
   }
   if (m > 1) KEYS.subarray(0, m).sort();
   for (let j = 0; j < m; j++) {
     const i = KEYS[j] % PIECES, c = CUT[i]; let open = false;
     for (let r = run[i], e = run[i + 1]; r < e; r++) {
-      if (hidden !== null && hidden[occ + r] === 1 || c !== 0 && !inView(box, 6 * r, c)) { open = false; continue; }
+      if (hidden !== null && hidden[occ + r] === 1 || c !== 0 && !inView(box, 6 * r, c) || far && away(box, 6 * r) > far) { open = false; continue; }
       if (open) C[k - 1] += cnt[r]; else { S[k] = at[r]; C[k++] = cnt[r]; open = true; }
     }
   }
@@ -133,7 +147,7 @@ function byRuns(B) {
   bm.intersectsFrustum = f => {
     if (!OCC.main && !OCC.shadow) return true;   // the mirror, the city cubes: filled when it is drawn
     planes(f);
-    if (OCC.main) n = fill(B, OCC.on && B.occ >= 0 ? OCC.hidden : null, S, C); else use(starts, counts, fill(B, null, starts, counts));
+    if (OCC.main) n = fill(B, OCC.on && B.occ >= 0 ? OCC.hidden : null, S, C, true); else use(starts, counts, fill(B, null, starts, counts));
     if (!up) { up = true; return true; }   // its first time it goes to the video card, in view or not: not in the middle of a game
     return (OCC.main ? n : bm._multiDrawCount) > 0;
   };
