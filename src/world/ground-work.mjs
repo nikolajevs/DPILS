@@ -4,13 +4,14 @@
    cut    parts: [{ flat, tris, tol, dips, soft }] — meshes cut until they lie on the ground (terrain-tris.mjs), each
           → { flat, tris, dip, rim } (dip: what the deep grid must go down under it, if dips says so; rim: with soft)
    rim    flat, tris, tol, dips, soft: the soft rim of a mesh cut already, soft metres wide (soft-edge.mjs), cut to the
-          ground too → { rim: { flat, tris, dip, t } or null }, t: per point, 0 at the outline … 1 outside
+          ground too → { rim: { flat, tris, dip, t } or null }, t: per point, 0 at the outline … 1 outside;
+          rings instead of flat, tris: the outlines themselves (ringRim)
    band   flat, tris, tol, lines: a band of a big mesh cut up to its joining, kept here under key → { marks }: the sides
           it split on each of the lines (the z of its edges)
    close  key, marks: of the neighbours, on the same lines → { flat, tris, dip }, the band joined to them
    dips   flat, tris → { dip } alone
    sag    how deep the streets and the paved grounds sag under the ground: see below */
-import { softRim } from './soft-edge.mjs';
+import { ringRim, softRim } from './soft-edge.mjs';
 import { groundShape } from './terrain-tris.mjs';
 
 /* The ground layers are drawn without writing depth; a grid DEEP under the ground writes it first, a second one TOP_CLEAR
@@ -161,8 +162,8 @@ function groundWork(S, patches) {
     return { dip, vlow };
   }
   const whole = (job, dips) => { const { flat, tris } = job.out; return { flat, tris, dip: dips ? dipsOf(flat, tris) : null }; };
-  function rim({ flat, tris, tol, dips, soft }) {
-    const r = softRim(flat, tris, soft); if (!r) return null;
+  function rim({ flat, tris, rings, tol, dips, soft }) {
+    const r = rings ? ringRim(rings, soft) : softRim(flat, tris, soft); if (!r) return null;
     const job = subTrisJob(r.flat, r.tris, tol), n0 = r.t.length; while (!job.run(1e9));
     const up = job.parents(n0), t = new Float32Array(job.out.flat.length >> 1); t.set(r.t);
     for (let i = n0; i < t.length; i++) t[i] = (t[up[2 * (i - n0)]] + t[up[2 * (i - n0) + 1]]) / 2;
