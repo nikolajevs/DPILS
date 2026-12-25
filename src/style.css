@@ -2002,6 +2002,8 @@ body.driving.carstuck #touch .t-reload { display: grid; border-color: rgba(255, 
 body.driving #touch .t-dsc { display: grid; }
 #touch .t-seat { display: none; right: calc(var(--hud-r) + 92px * var(--tk)); bottom: calc(var(--hud-b) + 196px * var(--tk)); }
 body.driving #touch .t-seat { display: grid; }
+#touch .t-horn { display: none; right: calc(var(--hud-r) + 150px * var(--tk)); bottom: calc(var(--hud-b) + 138px * var(--tk)); }
+body.driving:not(.riding) #touch .t-horn { display: grid; }
 body.riding #touch .t-dsc, body.riding #touch .t-jump, body.riding .joy { display: none; }   /* a passenger has nothing to drive with */
 body.driving.cardrift #touch .t-dsc { border-color: #ffb347; color: #ffb347; }
 #touch .t-word { font: 700 13px/1 var(--f-body); letter-spacing: .04em; pointer-events: none; }

@@ -92,6 +92,26 @@ function ribbonV(b, p, A, B, col, E = null) {
   }
   for (let i = 0; i < n - 1; i++) { const k = v0 + 2 * i; b.triUp(k, k + 1, k + 3); b.triUp(k, k + 3, k + 2); }
 }
+/* A way of earth or gravel: ribbon, its sides run out over the grass (sides: 1 the one at off − hw, 2 the other). Beside
+   the whole part lies a strip from IN inside its edge to OUT beyond it, across which the ground shader lets the earth end
+   where the noise says (GB.soft). None on a deck, where it would hang over the edge. */
+const IN = 0.3, OUT = 0.55;
+function earthRibbon(b, p, off, hw, col, E = null, sides = 3) {
+  if (STATE.GBC) sides = 0;
+  const a = off - hw + (sides & 1 ? IN : 0), e = off + hw - (sides & 2 ? IN : 0);
+  ribbon(b, p, (a + e) / 2, (e - a) / 2, col, 0, E);
+  if (sides & 1) runOut(b, p, a, a - IN - OUT, col, E); if (sides & 2) runOut(b, p, e, e + IN + OUT, col, E);
+}
+function runOut(b, p, from, to, col, E = null) {
+  const n = p.length >> 1, v0 = b.v; ribbonV(b, p, new Array(n).fill(from), new Array(n).fill(to), col, E);
+  for (let v = v0; v < b.v; v++) b.soft(v, (v - v0) % 2);
+}
+// the same along an edge that is known by its points: P where the earth is whole, Q where it is gone, one for one
+function runOutTo(b, P, Q, col) {
+  if (STATE.GBC) return; const v0 = b.v; b.ensure(P.length);
+  for (let i = 0; i < P.length; i += 2) { b.soft(b.vert(P[i], 0, P[i + 1], 0, 1, 0, col), 0); b.soft(b.vert(Q[i], 0, Q[i + 1], 0, 1, 0, col), 1); }
+  for (let k = v0; k + 3 < b.v; k += 2) { b.triUp(k, k + 1, k + 3); b.triUp(k, k + 3, k + 2); }
+}
 /* The asphalt of a carriageway: ribbonV (A and B numbers or arrays) with points across it too where the ground between
    its edges leaves the straight line from one to the other by more than BULGE. With the edges alone it ran under a
    crowned ground — up to 1 m under it on Daugavas iela by Vienības tilts, where another street runs lower beside it —
@@ -1139,7 +1159,7 @@ async function buildLines() {
         mark(li, dp, -si * (hw - 0.02), 0.09, GUT, 'g'); JOBS[JOBS.length - 1].ro = R;
         if (R.lanes > 1) mark(li, dp, 0, 0.07, WHITE, 'c', [2, 5]);
       }
-      else if (rural) { if (!tags.gravel) { ribbon(groups[2], dp, hw + 0.6, 0.6, GRAVEL, 0, je); ribbon(groups[2], dp, -hw - 0.6, 0.6, GRAVEL, 0, je); } }   // a country road: gravel shoulders, no kerb or sidewalk
+      else if (rural) { if (!tags.gravel) { earthRibbon(groups[2], dp, hw + 0.6, 0.6, GRAVEL, je, 2); earthRibbon(groups[2], dp, -hw - 0.6, 0.6, GRAVEL, je, 1); } }   // a country road: gravel shoulders, no kerb or sidewalk
       else if (paved) { /* a shared street paved wall to wall (OSM surface=paved, motor_vehicle=destination): the landmark lays the floor, no kerb, sidewalk or line */ }
       else if (cls <= 3 && !paved) { const ws = tags && tags.walkSide, wp = tags && tags.walk;   // OSM sidewalk=right/left: a raised walk and kerb on one side only; walk: an asphalt walk set back behind a grass verge (Miera iela, Mapillary)
         const wo = wp ? hw + wp.verge + wp.hw : hw + 1.4, whw = wp ? wp.hw : 1.3, wg = wp ? walkAsph : walk, wcol = wp ? ASPH_WALK : PAVE;
@@ -1153,7 +1173,8 @@ async function buildLines() {
       else if (cls !== 9 && !paved && !l.ring) { const [rp, c0, c1] = cls <= 3 ? vrTrim(dp) : [dp, false, false];   // cut back where it runs out under a paved floor (src/landmarks/vienibas-paving.js)
         const re = je && (c0 || c1) ? [c0 ? null : je[0], c1 ? null : je[1]] : je, dirt = rural && tags.gravel;   // an unpaved lane (gravel): no asphalt, the gravel of a shoulder over its whole width
         const g = groups[dirt ? 2 : def[2]], col = dirt ? GRAVEL : lineCol[cls];
-        if (cls <= 5) { const H = taper && rp === dp && taper.H; carriage(g, rp, H ? H.map(h => -h) : -hw, H || hw, col, re); } else ribbon(g, rp, 0, hw, col, 0, re); }
+        if (cls <= 5) { const H = taper && rp === dp && taper.H; carriage(g, rp, H ? H.map(h => -h) : -hw, H || hw, col, re); if (dirt && !STATE.GBC) for (const s of [-1, 1]) runOut(g, rp, s * (hw - 0.05), s * (hw + OUT), col, re); }
+        else if (def[2] === 2) earthRibbon(g, rp, 0, hw, col, re); else ribbon(g, rp, 0, hw, col, 0, re); }
       if (!l.ring && !paved && cls <= 2 && !(tags && tags.noCentre)) mark(li, dp, 0, 0.07, WHITE, 'c', [3, 9]);   // no centre line where OSM says lane_markings=no
       if (!l.ring && cls === 0 && !(tags && tags.noEdge)) { mark(li, dp, hw - 0.45, 0.07, WHITE, 'e'); mark(li, dp, -hw + 0.45, 0.07, WHITE, 'e'); }
       if (cls <= 3 && !rural && !paved && !l.ring) { const ws = tags && tags.walkSide; for (const sg of [1, -1]) if (!ws || ws === sg) mark(li, dp, taper ? taper.H.map(h => sg * (h - 0.02)) : sg * (hw - 0.02), 0.09, GUT, 'g'); }   // the gutter shadow where a kerb stands
@@ -1481,7 +1502,7 @@ async function buildLines() {
           const nx = PB.p[2 * i], nz = PB.p[2 * i + 1], d0 = behind(x, z), d1 = behind(nx, nz), f = d1 > deep ? (deep - d0) / (d1 - d0) : 1; x += (nx - x) * f; z += (nz - z) * f; let rail = false; TRK.near(x, z, tramClear, () => { rail = true; }); if (rail) break; full.push(x, z); }
         const kd = kerbDrop(E.J.li, full), ks = -F.side, k0 = Math.floor(rnd(kSeq++, 13) * 4000) * KL;
         if (kd) kerbRun(kerbs, kd.q, E.J.w, ks, k0, kd.H); else kerbRun(kerbs, full, E.J.w, ks, k0);
-        fan(groups[sorted[li].dirt ? 2 : 4], cornerFan(F, 0.28, 0.28, ka), sorted[li].dirt ? GRAVEL : lineCol[4]);
+        fan(groups[sorted[li].dirt ? 2 : 4], cornerFan(F, 0.35, 0.35, ka), sorted[li].dirt ? GRAVEL : lineCol[4]);
         ribbon(wear, arcPoints(F, F.r + 0.1), 0, 0.09, GUT);
         cutter(F, 0.08 / F.sn + 0.6);
       }
@@ -1529,13 +1550,13 @@ async function buildLines() {
           const dirt = A.l.dirt || B.l.dirt, g = groups[dirt ? 2 : 4], D = A.l.dirt ? A.l : B.l.dirt ? B.l : A.l.cls > B.l.cls ? A.l : B.l, col = D.cls <= 4 && dirt ? GRAVEL : lineCol[D.cls];
           if (th > Math.PI * 1.06 && arms.length === 2) {   // the outside of a bend between two lanes: a sector of the asphalt
             const P = [A.q[0], A.q[1]], a0 = A.a - Math.PI / 2, a1 = B.a + Math.PI / 2 - 2 * Math.PI * (B.a > A.a ? 1 : 0), n = Math.max(2, Math.ceil(Math.abs(a1 - a0) / 0.2));
-            for (let k = 0; k <= n; k++) { const f = k / n, a = a0 + (a1 - a0) * f, r = A.hw + (B.hw - A.hw) * f; P.push(P[0] + Math.cos(a) * r, P[1] + Math.sin(a) * r); }
-            fan(g, P, col); continue; }
+            const Q = []; for (let k = 0; k <= n; k++) { const f = k / n, a = a0 + (a1 - a0) * f, r = A.hw + (B.hw - A.hw) * f; P.push(P[0] + Math.cos(a) * r, P[1] + Math.sin(a) * r); Q.push(P[0] + Math.cos(a) * (r + OUT), P[1] + Math.sin(a) * (r + OUT)); }
+            fan(g, P, col); if (dirt) runOutTo(g, P.slice(2), Q, col); continue; }
           if (th > 2.75 || th < 0.3) continue;
           const PA = pathOf(offPoly(A.q, A.hw), 0, 2.5, 9), PB = pathOf(offPoly(B.q, -B.hw), 0, 2.5, 9), X = crossing(PA, PB); if (!X) continue;
           let kerb = false; kerbAt.near(X[0], X[1], 1.6, () => { kerb = true; }); if (kerb) continue;
           const F = round(PA, PB, 1, Math.min(A.l.cls, B.l.cls) <= 3 ? 4.5 : 2.4, 0.6, 5.5, PA.s[PA.s.length - 1] - 0.3, PB.s[PB.s.length - 1] - 0.3); if (!F) continue;
-          fan(g, cornerFan(F, 0.2, 0.2, arcPoints(F, F.r, Math.PI / 24)), col); } }
+          const arc = arcPoints(F, F.r, Math.PI / 24); fan(g, cornerFan(F, 0.35, 0.35, arc), col); if (dirt) runOutTo(g, arc, arcPoints(F, F.r - OUT, Math.PI / 24), col); } }
       STATE.GBC = null;
     }
     /* ---------- roundabouts (src/world/roundabouts.js) ----------

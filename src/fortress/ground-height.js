@@ -26,7 +26,7 @@ const fortCut = () => FS.land ? cut || (cut = cutter(FS.land)) : null;
 function fortNoTree(x, z) {
   if (!FS.land || !fortIn(x, z, 90)) return false;
   if (konZone(x, z) || fortNearBld(x, z, 2) || inCourt(x, z) || Math.hypot(x - FORT_FOUNTAIN[0], z - FORT_FOUNTAIN[1]) < 9) return true;
-  if (FS.gates.some(g => { const [u, v] = lmL(g.f, x, z); return u > (g.deck ? g.deck[0][0] : -g.a - 8) && u < (g.cut || g.a2) + 8 && Math.abs(v) < (g.deck ? 6 : g.pw + 2.5); })) return true;
+  if (FS.gates.some(g => { const [u, v] = lmL(g.f, x, z); return u > (g.deck ? g.deck[0][0] - 5 : -g.a - 8) && u < (g.cut || g.a2) + 8 && Math.abs(v) < (g.deck ? (u < g.deck[0][0] + 3 ? 10 : 6) : g.pw + 2.5); })) return true;
   const h = landY(x, z); if (h !== h) return false;
   for (const [dx, dz] of [[0.9, 0], [-0.9, 0], [0, 0.9], [0, -0.9]]) if (Math.abs(landY(x + dx, z + dz) - h) > 1.6) return true;   // a wall within a step
   return false;

@@ -7,6 +7,7 @@ import { wallTopSet } from '../buildings/roofs.js';
 import { mkCanvas, toTex } from '../render/textures.js';
 import { COL } from '../world/data.js';
 import { WORKS_TAG } from '../world/climb-tags.mjs';
+import { addBay, bayMarks } from '../world/fence-fall.js';
 import { terrainH } from '../world/terrain.js';
 import { LMB } from './core.js';
 import { lmStd } from './index.js';
@@ -251,23 +252,25 @@ function postAt(T, G, L, x, z, tx, tz, end) {
   if (L.kind === 'euro') box(G, x, z, tx, tz, 0.13, 0.13, L.ph, L.ph + 0.04, sh(L.post, 0.92));
 }
 /* a record of a tile: bays j0 to j1 of the segment from point i of entry e, the texture at u0 there; the last bay of the
-   entry gets its end post */
-function drawRec(T, G, { e, i, j0, j1, u0, end }) {
+   entry gets its end post. id: the COL id of its first bay; marks: where each lies in the mesh (src/world/fence-fall.js) */
+function drawRec(T, G, { e, i, j0, j1, u0, end, id }, marks) {
   const L = LOOK[e], pts = E[e][2], ax = pts[i], az = pts[i + 1], bx = pts[i + 2], bz = pts[i + 3], len = Math.hypot(bx - ax, bz - az);
   const tx = (bx - ax) / len, tz = (bz - az) / len, n = Math.max(1, Math.round(len / L.span)), w = len / n;
   const top = 1 - L.k * RV, [vb, vt] = vOf(L.k, L.foot, L.h, COURSED.has(L.kind)), bottom = COURSED.has(L.kind) ? vb : top - RV;
   let u = u0;
   for (let j = j0; j < j1; j++) {
-    const x0 = ax + tx * w * j, z0 = az + tz * w * j, x1 = x0 + tx * w, z1 = z0 + tz * w, u1 = u + w / L.span;
+    const x0 = ax + tx * w * j, z0 = az + tz * w * j, x1 = x0 + tx * w, z1 = z0 + tz * w, u1 = u + w / L.span, i0 = T.i.length;
     T.q([x0, L.foot, z0], [x1, L.foot, z1], [x1, L.h, z1], [x0, L.h, z0], [tz, 0, -tx], [u, bottom, u1, bottom, u1, COURSED.has(L.kind) ? vt : top, u, COURSED.has(L.kind) ? vt : top], L.tint);
+    // the barbed wire of chain-link, on its arms: seen from the side, thin bands
+    if (L.wire) for (const k of [1, 2, 3]) { const wx = tz * 0.13 * k, wz = -tx * 0.13 * k, y = L.h + 0.07 * k; T.q([x0 + wx, y, z0 + wz], [x1 + wx, y, z1 + wz], [x1 + wx, y + 0.014, z1 + wz], [x0 + wx, y + 0.014, z0 + wz], [tz, 0, -tx], WHITE_UV, WIRE); }
+    const i1 = T.i.length;
     if (L.pl) { const p = L.pl; tbox(T, (x0 + x1) / 2, (z0 + z1) / 2, tx, tz, w / 2, 0.14, BASE, p.h, p.k, p.tint, p.cap); }
     postAt(T, G, L, x0, z0, tx, tz, j === 0 && i === 0);
     if (L.wire) box(G, x0 + tz * 0.2, z0 - tx * 0.2, tx, tz, 0.025, 0.24, L.h + 0.25, L.h + 0.3, STEEL);
-    u = u1;
+    marks.push(id + j - j0, i0, i1, i1, T.i.length); u = u1;
   }
-  // along the bays: the barbed wire of chain-link, the coping of a wall
+  // along the bays: the coping of a wall
   const s0 = w * j0, s1 = w * j1, mx = ax + tx * (s0 + s1) / 2, mz = az + tz * (s0 + s1) / 2, hl = (s1 - s0) / 2;
-  if (L.wire) for (const k of [1, 2, 3]) box(G, mx + tz * 0.13 * k, mz - tx * 0.13 * k, tx, tz, hl, 0.006, L.h + 0.07 * k, L.h + 0.07 * k + 0.012, WIRE, false);
   if (L.coping) box(G, mx, mz, tx, tz, hl, L.kind === 'brick' ? 0.16 : 0.14, L.h, L.h + 0.06, L.coping);
   if (end) postAt(T, G, L, bx, bz, tx, tz, true);
 }
@@ -275,7 +278,7 @@ function drawRec(T, G, { e, i, j0, j1, u0, end }) {
 /* an opening: a pier each side; a vehicle gate's leaf rolled back along the fence, a lift gate's arm up. The gates of
    the schools: steel posts and leaves of bars in the colour of their fence, as high; the gates of the city: the piers
    and the infill of their fence, a steel gate in a wall */
-function drawGate(T, G, g) {
+function drawGate(T, G, g, id, marks) {
   const [x, z, tx, tz, w, type, colour, fh, kind, pier] = g, hw = w / 2, { posts, pr, leaf } = worksGate(g);
   const city = !!kind, L = city ? lookOf([kind, fh, null, colour, pier]) : null, c = colour ? hb(colour) : null;
   const ph = city ? fh + 0.12 : colour ? fh + 0.15 : 2.3, lh = city ? Math.min(fh, 2.2) : colour ? fh : 2.0;
@@ -285,11 +288,12 @@ function drawGate(T, G, g) {
     else box(G, px, pz, tx, tz, pr, pr, BASE, ph, L ? L.post : c ? sh(c, 0.8) : CONC);
   }
   if (leaf) {   // a sliding leaf, parked 0.3 m in front of the fence beyond the right pier: bars, or the infill of its fence
-    const lk = L && !L.masonry ? L : null, k = lk ? lk.k : 4, tint = lk ? lk.tint : L ? hb('#3b4540') : c || TINT.bars, span = lk ? lk.span : 2.5;
+    const i0 = T.i.length, lk = L && !L.masonry ? L : null, k = lk ? lk.k : 4, tint = lk ? lk.tint : L ? hb('#3b4540') : c || TINT.bars, span = lk ? lk.span : 2.5;
     const [x0, z0, x1, z1] = leaf, top = 1 - k * RV;
     T.q([x0, 0.12, z0], [x1, 0.12, z1], [x1, lh, z1], [x0, lh, z0], [tz, 0, -tx], [0, top - RV, w / span, top - RV, w / span, top, 0, top], tint);
     box(G, (x0 + x1) / 2, (z0 + z1) / 2, tx, tz, hw, 0.04, 0.05, 0.15, lk ? sh(tint, 0.7) : c || STEEL);
     if (city) for (const s of [0.04, w - 0.04]) box(G, x0 + tx * s, z0 + tz * s, tx, tz, 0.04, 0.03, 0.05, lh, sh(tint, 0.75));
+    marks.push(id, i0, T.i.length, 0, 0);
   } else if (type === 2) {   // the arm of a lift gate, raised
     box(G, x - tx * (hw - 0.2), z - tz * (hw - 0.2), tx, tz, 0.25, 0.2, BASE, 1.0, STRIPE);
     for (let k = 0; k < 6; k++) box(G, x - tx * (hw - 0.2), z - tz * (hw - 0.2), tx, tz, 0.04, 0.04, 1.0 + k * 0.6, 1.6 + k * 0.6, k % 2 ? WHITE : hb('#c23a2e'));
@@ -309,8 +313,9 @@ async function lmWorks() {
       let rec = null;
       for (let j = 0; j < n; j++) {
         const x0 = ax + tx * w * j, z0 = az + tz * w * j, t = tileOf(x0 + tx * w / 2, z0 + tz * w / 2);
+        const id = COL.s.length / 6; addBay(id, L.kind, { solid: !!(L.pier || L.pl), joined: i + j > 0 });
         solid(x0, z0, x0 + tx * w, z0 + tz * w, L.r, L.h);
-        if (!rec || rec.t !== t) { rec = { t, e, i, j0: j, j1: j, u0: u, end: false }; t.recs.push(rec); }
+        if (!rec || rec.t !== t) { rec = { t, e, i, j0: j, j1: j, u0: u, end: false, id }; t.recs.push(rec); }
         rec.j1 = j + 1; u += w / L.span;
       }
       if (rec && i + 4 >= pts.length) rec.end = true;
@@ -321,15 +326,16 @@ async function lmWorks() {
     const [x, z, tx, tz, w, type, colour, fh, kind] = g; if (type === 3) continue;   // a siding: the line just ends
     const { posts, pr, leaf } = worksGate(g), ph = kind ? fh + 0.12 : colour ? fh + 0.15 : 2.3;
     for (const [px, pz] of posts) solid(px, pz, px, pz, pr, ph);
+    const id = COL.s.length / 6; if (leaf && kind && !MASONRY.has(kind)) addBay(id, kind === 'chain' ? 'mesh' : kind, { gate: true });
     if (leaf) solid(leaf[0], leaf[1], leaf[2], leaf[3], 0.06, kind ? Math.min(fh, 2.2) : colour ? fh : 2.0);
-    tileOf(x, z).recs.push({ gate: g });
+    tileOf(x, z).recs.push({ gate: g, id });
   }
   const mat = lmStd({ map: atlas(), vertexColors: true, side: THREE.DoubleSide, alphaTest: 0.45, roughness: 0.85 }, 'works-fences');
   lmSpeck(mat);
   buildTile = function* (t) {   // (lazy-tiles.js)
-    const T = new LMB(), G = plain(T), take = () => { const m = T.take(mat); if (m) m.name = 'works'; return m; };
+    const T = new LMB(), G = plain(T), marks = [], take = () => { const m = T.take(mat); if (m) { m.name = 'works'; bayMarks(m, marks); } marks.length = 0; return m; };
     for (const r of t.recs) {
-      if (r.gate) drawGate(T, G, r.gate); else drawRec(T, G, r);
+      if (r.gate) drawGate(T, G, r.gate, r.id, marks); else drawRec(T, G, r, marks);
       yield; if (T.size > PIECE) yield take();
     }
     yield take();

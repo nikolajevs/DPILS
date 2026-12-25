@@ -1,5 +1,5 @@
 import { FTT, PHOTO_M } from './textures.js';
-import { FS, fortStops, gateLevel, landY } from './works.mjs';
+import { BRIDGE, FS, fortStops, gateLevel, landY, quayAt } from './works.mjs';
 import { fortArchRing, fortCourse, fortCurve, fortFan, fortMould, fortP, fortReveal, fortStone, fortTBox, fortTile, fortVoussoirs, fortWallPlane, stoneUV } from './parts.js';
 import { standing } from './stand.js';
 import { lmBar, lmLathe } from '../landmarks/helpers.js';
@@ -159,23 +159,50 @@ function nicholas(K, g) {
   nicholasField(K, g); nicholasTown(K, g); bridge(K, g);
 }
 /* The bridge of the Nicholas gate, as rebuilt: dark planks along it, a raised walk on either side, a railing with three
-   rails whose posts are propped from outside, trestles on blocks of concrete in the moat. */
+   rails whose posts are propped from outside, trestles on blocks of concrete in the moat. At its far end the planks run up
+   to the edge of the yard, which lies aslant, the left walk turns out to the corner of the yard, and flagstones lie along
+   the edge (BRIDGE and what follows it in works.mjs, on which a body walks). Here u runs from the gate along the bridge
+   (L − s there), v to the left of one who walks to the gate (−d). */
 function bridge(K, g) {
   const [[u0, v0], [u1, v1]] = g.deck, A = lmW(g.f, u1, v1), B = lmW(g.f, u0, v0), L = Math.hypot(B[0] - A[0], B[1] - A[1]), f = [A[0], A[1], (B[0] - A[0]) / L, (B[1] - A[1]) / L], G = K.cap, hw = g.rail, W = [255, 250, 246], POST = hb('#4a3a30'), BEAM = hb('#5d4b3f'), y0 = gateLevel(g, 0) - FS.zero;
-  const deck = (a, b, y) => { for (let u = 0; u < L; u += 6) { const e = Math.min(L, u + 6); K.plk.q(fortP(f, u, a, y), fortP(f, e, a, y), fortP(f, e, b, y), fortP(f, u, b, y), [0, 1, 0], [u / SP, a / SP, e / SP, a / SP, e / SP, b / SP, u / SP, b / SP], W); } };
-  deck(-2.35, 2.35, 0.02);
-  for (const s of [-1, 1]) {
-    const a = Math.min(s * 2.35, s * hw), b = Math.max(s * 2.35, s * hw); deck(a, b, 0.16); fortTBox(K.plk, f, 0, L, a, b, 0.02, 0.16, SP, [220, 214, 208], s > 0 ? 'n' : 's'); fortTBox(K.plk, f, 0, L, a, b, -0.34, 0.16, SP, [220, 214, 208], s > 0 ? 's' : 'n');
-    const v = s * (hw - 0.08), n = Math.round(L / 2.45); for (let k = 0; k <= n; k++) { const u = 0.1 + (L - 0.2) * k / n; fortTBox(G2(G), f, u - 0.07, u + 0.07, v - 0.07, v + 0.07, 0.1, 1.22, 1, POST); lmBar(G, fortP(f, u, v + s * 0.52, -0.25), fortP(f, u, v + s * 0.03, 0.78), 0.1, POST); if (k % 2 === 0) lmBar(G, fortP(f, u, s * 2.3, -0.22), fortP(f, u, v + s * 0.58, -0.22), 0.14, BEAM); }
-    fortTBox(G2(G), f, 0, L, v - 0.09, v + 0.09, 1.2, 1.27, 1, POST); for (const y of [0.5, 0.86]) fortTBox(G2(G), f, 0, L, v - s * 0.1 - 0.03, v - s * 0.1 + 0.03, y - 0.06, y + 0.06, 1, POST);
-  }
-  polyA(G, [fortP(f, 0, -hw, -0.34), fortP(f, L, -hw, -0.34), fortP(f, L, hw, -0.34), fortP(f, 0, hw, -0.34)], hb('#3d3129'), 0, -1, 0);
-  for (const v of [-2.9, -1, 1, 2.9]) fortTBox(G2(G), f, 0, L, v - 0.14, v + 0.14, -0.72, -0.3, 1, BEAM, 'nsb');
+  const { LIP, STEP, SPREAD, SILL, TURN, WALK } = BRIDGE, Y = 0.02, TOP = Y + STEP, LOW = -0.34, inn = hw - WALK, U = L - TURN, uq = v => L - quayAt(g, -v), c = Math.hypot(1, SPREAD), FACE = [220, 214, 208];
+  const out = u => hw + (u - U) * SPREAD, U2 = U + (WALK * c - WALK) / SPREAD;   // the outer edge of the walk that turns; where its inner edge leaves that of the straight one
+  const meet = off => { let u = L; for (let k = 0; k < 20; k++) u = uq(out(u) - off); return u; }, P1 = meet(0), I1 = meet(WALK * c);   // both edges at the yard
+  const quad = (Q, y) => { const P = Q.length < 4 ? [...Q, Q[2]] : Q; K.plk.q(...P.map(([u, v]) => fortP(f, u, v, y)), [0, 1, 0], P.flatMap(([u, v]) => [u / SP, v / SP]), W); };
+  const wall = (P, Q, ya, yb, col) => { const l = Math.hypot(Q[0] - P[0], Q[1] - P[1]), n = lmW([0, 0, f[2], f[3]], -(Q[1] - P[1]) / l, (Q[0] - P[0]) / l); K.plk.q(fortP(f, ...P, ya), fortP(f, ...Q, ya), fortP(f, ...Q, yb), fortP(f, ...P, yb), [n[0], 0, n[1]], [0, ya / SP, l / SP, ya / SP, l / SP, yb / SP, 0, yb / SP], col); };   // it looks to the left of P → Q (+v)
+  const run = (a, b, end, y) => { for (let u = 0; u < end; u += 6) { const e = Math.min(end, u + 6); quad([[u, a], [e, a], [e, b], [u, b]], y); } };
+  // the planks of the middle: straight as far as the turn, then board by board to the yard
+  run(-inn, inn, U2, Y); const bend = g.quay.map(q => -q[1]), cuts = [-inn, ...bend.filter(v => v > -inn && v < inn), inn].sort((p, q) => p - q);
+  for (let i = 0; i + 1 < cuts.length; i++) { const [a, b] = [cuts[i], cuts[i + 1]]; quad([[U2, a], [uq(a), a], [uq(b), b], [U2, b]], Y); } quad([[U2, inn], [uq(inn), inn], [I1, out(I1) - WALK * c]], Y);
+  // the walks: the right one to the yard, the left one to its turn and then along its own boards
+  run(-hw, -inn, U, TOP); quad([[U, -hw], [uq(-hw), -hw], [uq(-inn), -inn], [U, -inn]], TOP);
+  run(inn, hw, U, TOP); quad([[U, inn], [U2, inn], [U, hw]], TOP);
+  { const t = [1 / c, SPREAD / c], uv = ([u, v]) => [((u - U) * t[0] + (v - hw) * t[1]) / SP, ((v - hw) * t[0] - (u - U) * t[1]) / SP], P = [[U, hw], [U2, inn], [I1, out(I1) - WALK * c], [P1, out(P1)]]; K.plk.q(...P.map(([u, v]) => fortP(f, u, v, TOP)), [0, 1, 0], P.flatMap(uv), W); }
+  wall([0, -inn], [uq(-inn), -inn], Y, TOP, FACE); wall([uq(-hw), -hw], [0, -hw], LOW, TOP, FACE); wall([U2, inn], [0, inn], Y, TOP, FACE); wall([I1, out(I1) - WALK * c], [U2, inn], Y, TOP, FACE); wall([0, hw], [U, hw], LOW, TOP, FACE); wall([U, hw], [P1, out(P1)], LOW, TOP, FACE);
+  const under = P => polyA(G, P.map(([u, v]) => fortP(f, u, v, LOW)), hb('#3d3129'), 0, -1, 0); under([[0, -hw], [U, -hw], [U, hw], [0, hw]]); under([[U, -hw], [uq(-hw), -hw], [uq(-bend[1]), -bend[1]], [U, hw]]); under([[U, hw], [uq(-bend[1]), -bend[1]], [P1, out(P1)]]);
+  // the railings, each leg in a frame of its own along its outer edge, s: the side it looks out to
+  const rails = (F, a, b, s) => {
+    const v = -s * 0.08, l = b - a, n = Math.max(1, Math.round(l / 2.45));
+    for (let k = 0; k <= n; k++) { const u = a + 0.1 + (l - 0.2) * k / n; fortTBox(G2(G), F, u - 0.07, u + 0.07, v - 0.07, v + 0.07, 0.1, 1.22, 1, POST); lmBar(G, fortP(F, u, v + s * 0.52, -0.25), fortP(F, u, v + s * 0.03, 0.78), 0.1, POST); if (k % 2 === 0) lmBar(G, fortP(F, u, v - s * 1.07, -0.22), fortP(F, u, v + s * 0.58, -0.22), 0.14, BEAM); }
+    fortTBox(G2(G), F, a, b, v - 0.09, v + 0.09, 1.2, 1.27, 1, POST); for (const y of [0.5, 0.86]) fortTBox(G2(G), F, a, b, v - s * 0.1 - 0.03, v - s * 0.1 + 0.03, y - 0.06, y + 0.06, 1, POST);
+  };
+  const edge = v => [...lmW(f, 0, v), f[2], f[3]], turn = [...lmW(f, U, hw), ...lmW([0, 0, f[2], f[3]], 1 / c, SPREAD / c)];
+  rails(edge(-hw), 0, uq(-hw) + 0.4, -1); rails(edge(hw), 0, U, 1); rails(turn, 0, (P1 - U) * c + 0.2, 1);
+  for (const [v, a] of [[-2.9, 0], [-1, 0], [1, 0], [2.9, 0], [4.6, U + (4.8 - hw) / SPREAD], [6, U + (6.2 - hw) / SPREAD]]) fortTBox(G2(G), f, a, uq(v), v - 0.14, v + 0.14, -0.72, -0.3, 1, BEAM, 'nsb');
   for (let u = 3; u < L - 1.5; u += 5.4) {
     const h = v => landY(...lmW(f, u, v)) - y0; if (!(h(0) < -1.3)) continue;
     fortTBox(G2(G), f, u - 0.16, u + 0.16, -3.6, 3.6, -1.04, -0.7, 1, BEAM);
     for (const v of [-2.9, -1, 1, 2.9]) { const y = h(v); fortTBox(K.gra, f, u - 0.42, u + 0.42, v - 0.42, v + 0.42, y - 0.5, y + 0.45, 2, [222, 220, 214]); fortTBox(G2(G), f, u - 0.13, u + 0.13, v - 0.13, v + 0.13, y + 0.4, -1, 1, BEAM); }
     for (const s of [-1, 1]) { lmBar(G, fortP(f, u, s * 2.9, h(s * 2.9) + 0.7), fortP(f, u, s * 1, -1.05), 0.14, BEAM); lmBar(G, fortP(f, u, s * 1, h(s) + 0.7), fortP(f, u, s * 2.9, -1.05), 0.14, BEAM); lmBar(G, fortP(f, u + 0.2, s * 2.9, -2), fortP(f, u + 1.5, s * 2.9, -0.72), 0.13, BEAM); lmBar(G, fortP(f, u - 0.2, s * 2.9, -2), fortP(f, u - 1.5, s * 2.9, -0.72), 0.13, BEAM); }
+  }
+  /* the edge of the yard: flagstones a stride long, a finger over the planks, their faces no lower than the yard, whose
+     sheet writes no depth and would let them through; and under the last planks a bed of cobbles, seen by nobody, in which no grass grows (src/world/grass.js) */
+  const va = -hw - 0.05, vb = out(P1) + 0.05, n = Math.round((vb - va) / 1.05), at = k => va + (vb - va) * k / n, SLAB = [236, 232, 224];
+  for (let k = 0; k < n; k++) {
+    const a = at(k) + 0.006, b = at(k + 1) - 0.006, P = [[uq(a), a], [uq(a) + SILL, a], [uq(b) + SILL, b], [uq(b), b]], top = LIP,
+      col = sh(SLAB, 0.93 + 0.12 * hash(k * 17 + 5)), o = hash(k * 7) * 3; K.ash.q(...P.map(([u, v]) => fortP(f, u, v, top)), [0, 1, 0], P.flatMap(([u, v]) => [(v + o) / 2, u / 2]), col);
+    for (const [p, q, m] of [[P[0], P[3], -1], [P[1], P[2], 1]]) { const N = lmW([0, 0, f[2], f[3]], m, 0); K.ash.q(fortP(f, ...p, -0.01), fortP(f, ...q, -0.01), fortP(f, ...q, top), fortP(f, ...p, top), [N[0], 0, N[1]], [0, 0, 0.5, 0, 0.5, 0.08, 0, 0.08], sh(col, 0.85)); }
+    const from = v => Math.max(uq(v) - 3.4, U + (v - hw + 0.2) / SPREAD), ia = Math.max(a, 0.1 - hw), ib = b; K.cob.q(...[[from(ia), ia], [uq(ia) + SILL, ia], [uq(ib) + SILL, ib], [from(ib), ib]].map(([u, v]) => fortP(f, u, v, -0.1)), [0, 1, 0], [0, 0, 1, 0, 1, 1, 0, 1], SLAB);
   }
 }
 // a plain builder (GB) that takes the boxes of fortTBox: no picture, the face shaded by where it looks

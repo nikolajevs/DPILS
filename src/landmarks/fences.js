@@ -7,6 +7,7 @@ import { wallTopSet } from '../buildings/roofs.js';
 import { mkCanvas, toTex } from '../render/textures.js';
 import { COL } from '../world/data.js';
 import { FENCE_TAG, GATE_TAG } from '../world/climb-tags.mjs';
+import { addBay, bayMarks } from '../world/fence-fall.js';
 import { groundSurf } from '../world/ground.js';
 import { terrainH } from '../world/terrain.js';
 import { PIECE, lazyLod, lmSpeck } from './lazy-tiles.js';
@@ -219,7 +220,9 @@ async function lmFences() {
     }
   };
   let walk = true;   // the load: the walk only, nothing drawn (T, G: sinks); a tile drawn later: no walk
-  const SINK_T = { q() {} }, SINK_G = { vert() { return 0; }, tri() {} };
+  const SINK_T = { q() {}, i: [] }, SINK_G = { vert() { return 0; }, tri() {} };
+  // the bays for the cars (src/world/fence-fall.js): bay0 — the COL id of the first of the fence being drawn, MARKS — where they lie in the mesh being built
+  let bay0 = 0, MARKS = [];
   const solid = (x0, z0, x1, z1, r, top, tag) => { if (!walk) return; const k = COL.s.length / 6; COL.add(x0, z0, x1, z1, r, tag); wallTopSet(k, k + 1, terrainH((x0 + x1) / 2, (z0 + z1) / 2) + top); };
   const mailed = new Set(), MAIL_AT = new Set();   // the runs with the letter box of their house (the first street run of it)
   const draw = g => {
@@ -229,10 +232,12 @@ async function lmFences() {
     const count = Math.max(1, Math.round(length / 2.5)), w = length / count, L = look(id);
     let x = ax, z = az;
     for (let i = 0; i <= count; i++) {
+      const p0 = T.i.length;
       if (i || side !== 1) postAt(x, z, tx, tz, i === 0 || i === count ? L.end : L.mid);   // a continuous return starts on the last post of the street fence
       if (i === count) break;
       const u = ax + tx * w * (i + 1), v = az + tz * w * (i + 1);
-      bay(x, z, u, v, tx, tz, w, L);
+      const p1 = T.i.length; bay(x, z, u, v, tx, tz, w, L);
+      if (walk) addBay(COL.s.length / 6, L.kind, { solid: L.every || !!L.plinth, joined: i > 0 }); else MARKS.push(bay0 + i, p1, T.i.length, p0, p1);
       // One finite-height collision per bay follows the terrain under the posts.
       solid(x, z, u, v, 0.09, L.h, FENCE_TAG);
       x = u; z = v;
@@ -259,7 +264,8 @@ async function lmFences() {
   function gate(g) {
     const L = look(g[0]), f = L.leaf, { tx, tz, posts, leaves } = gatePlan(g), lh = L.h + 0.04;
     for (const [x, z] of posts) { postAt(x, z, tx, tz, L.end); solid(x, z, x, z, 0.12, L.h, GATE_TAG); }   // the ways through the gate keep their width (fence-gates.mjs)
-    for (const [hx, hz, ex, ez, wicket] of leaves) {
+    for (const [k, [hx, hz, ex, ez, wicket]] of leaves.entries()) {
+      const i0 = T.i.length;
       const len = Math.hypot(ex - hx, ez - hz), ux = (ex - hx) / len, uz = (ez - hz) / len, mx = (hx + ex) / 2, mz = (hz + ez) / 2;
       const foot = f.metal ? 0.13 : 0.1, span = Math.min(1, len / 2.5), uv = [0, f.bottom, span, f.bottom, span, f.top, 0, f.top];
       T.q([hx, foot, hz], [ex, foot, ez], [ex, lh, ez], [hx, lh, hz], [uz, 0, -ux], uv, f.colour);
@@ -270,6 +276,7 @@ async function lmFences() {
       // the hinges on the post side and a latch or handle at the free end
       for (const y of [0.32, lh - 0.3]) box(G, hx + ux * 0.07, hz + uz * 0.07, ux, uz, 0.08, 0.035, y, y + 0.035, LATCH);
       box(G, ex - ux * 0.09, ez - uz * 0.09, ux, uz, 0.025, 0.06, wicket ? 1.0 : 1.05, wicket ? 1.12 : 1.13, LATCH);
+      if (walk) addBay(COL.s.length / 6, f.kind, { gate: true }); else MARKS.push(bay0 + posts.length + k, i0, T.i.length, 0, 0);
       solid(hx, hz, ex, ez, 0.06, lh, GATE_TAG);
     }
   }
@@ -279,15 +286,15 @@ async function lmFences() {
     if (due()) await pause();
     const [id, ax, az, , , side] = g;
     if (side !== GATE && !side && !mailed.has(id) && rnd(id, 5) < 0.65) { mailed.add(id); MAIL_AT.add(g); }
-    draw(g); tileOf(ax, az).recs.push(g);
+    tileOf(ax, az).recs.push([g, COL.s.length / 6]); draw(g);
   }
   walk = false;
   const mat = lmStd({ map: panels(), vertexColors: true, side: THREE.DoubleSide, alphaTest: 0.45, roughness: 0.82 }, 'garden-fences');
   lmSpeck(mat);
   buildTile = function* (t) {   // (lazy-tiles.js)
-    const b = new LMB(), g = plain(b), take = () => { const m = b.take(mat); if (m) m.name = 'fences'; return m; };
-    for (const r of t.recs) {
-      T = b; G = g; try { draw(r); } finally { T = SINK_T; G = SINK_G; }
+    const b = new LMB(), g = plain(b), marks = [], take = () => { const m = b.take(mat); if (m) { m.name = 'fences'; bayMarks(m, marks); } marks.length = 0; return m; };
+    for (const [r, id] of t.recs) {
+      T = b; G = g; bay0 = id; MARKS = marks; try { draw(r); } finally { T = SINK_T; G = SINK_G; }
       yield; if (b.size > PIECE) yield take();
     }
     yield take();
