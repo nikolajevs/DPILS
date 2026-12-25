@@ -6,7 +6,7 @@ import { gfSkipLine } from '../landmarks/griva-fortress.js';
 import { worksSkipLine } from '../landmarks/industry.js';
 import { airOnLine } from '../landmarks/air-bridge.js';
 import { gubOnLine } from '../landmarks/gubisce.js';
-import { deckOver, jnFix } from '../landmarks/junction.js';
+import { deckOver, jnFix, jnOf } from '../landmarks/junction.js';
 import { spwTrackLine } from '../landmarks/speedway.js';
 import { VR_CAPS, vrTramPaved, vrTrim } from '../landmarks/vienibas-paving.js';
 import { FORT_CAPS } from '../fortress/fort-circle.mjs';
@@ -24,6 +24,7 @@ import { CROSSINGS, CROSSINGS_LAT } from './street-tags.js';
 import { findRings, keepTags, ringFillet, tagsOf } from './roundabouts.js';
 import { roundRoads } from './road-curves.mjs';
 import { stillAxis } from './road-still.js';
+import { drawSmallBridges, joinDecks, smallDeck } from './small-bridges.js';
 import { cutComp, cutTouches } from './cutting.js';
 import { buildSignals } from './signals.js';
 import { COL, LINES, M_ASPH, M_BALLAST, M_DIRT, M_MARK, M_PAVE, M_STREAM, ROAD, STREAM, TRAMLINES, inWater, matPlain } from './data.js';
@@ -889,6 +890,15 @@ async function buildLines() {
       if (best) out.push(best); }
     return out; }
   const N18 = C.names.indexOf('18. novembra iela');
+  /* the bridges no landmark draws: their decks first, for a footbridge takes the level of the street beside it
+     (src/world/small-bridges.js) */
+  const halfOf = l => { const t = l.cls <= 3 && !l.ring ? tagsOf(l.pts) : null; return l.ring ? l.ring.hw : t && t.hw && !t.oneway ? t.hw : LINE[l.cls][0] / 2; };   // a narrower country road where OSM says so (src/world/street-tags.js); a roundabout by its size (src/world/roundabouts.js)
+  const decks = new Map();
+  for (let li = 0; li < sorted.length; li++) { const l = sorted[li], { cls, pts } = l;
+    if (!l.bridge || cls > 9 || !LINE[cls] || vbOnLine(pts) || gubOnLine(pts) || airOnLine(pts) || fortYardLine(cls, pts) || spwTrackLine(cls, pts) || fortBridgeLine(pts) || pondBridgeLine(pts) || smOnLine(pts) || jnOf(pts)) continue;
+    if (cls === 8 ? rbOnLine(pts) || l.karklu || l.twin || onVidzemes(pts) || onDaugavas(pts) : TERR.on && ovTouches(bbox(pts))) continue;
+    decks.set(li, smallDeck(l, pts, halfOf(l), tagsOf(pts))); }
+  joinDecks();
   let parkWall = null;   // the grey walls on the low walls of the parks (parkWallSkip), made at the first grey wall
   for (let li = 0; li < sorted.length; li++) {
     if (due()) await pause();
@@ -929,7 +939,7 @@ async function buildLines() {
     l.bb = bbox(pts); l.w = def[0]; LINES.push(l);
     if (fortYardLine(cls, pts)) continue;
     if (spwTrackLine(cls, pts)) continue;   // the speedway track: lmSpeedway lays the whole track, the line stays on the map
-    const tag0 = cls <= 3 && !l.ring ? tagsOf(pts) : null, hw = l.ring ? l.ring.hw : tag0 && tag0.hw && !tag0.oneway ? tag0.hw : def[0] / 2;   // a narrower country road where OSM says so (src/world/street-tags.js); a roundabout by its size (src/world/roundabouts.js)
+    const tag0 = cls <= 3 && !l.ring ? tagsOf(pts) : null, hw = halfOf(l);
     if (l.bridge && vbOnLine(pts)) {   // on VienД«bas tilts: lmVienibas draws the deck, the line still guides traffic and walking
       if (cls <= 4) for (let i = 0; i < n - 1; i++) CARROAD.add(pts[2 * i], pts[2 * i + 1], pts[2 * i + 2], pts[2 * i + 3], hw, cls);
       for (let i = 0; i < n - 1; i++) ROAD.add(pts[2 * i], pts[2 * i + 1], pts[2 * i + 2], pts[2 * i + 3], hw + (cls <= 3 ? 2.6 : 0), cls <= 7 ? l.name : -1);
@@ -948,7 +958,7 @@ async function buildLines() {
     // cut where the ground bends under the middle or under the outer edges of the sidewalks (or the gravel shoulders)
     const reach = (tag0 && tag0.lanes >= 4 ? Math.max(hw, 6.5) : hw) + (cls > 3 ? 0.3 : tag0 && tag0.rural ? 1.2 : tag0 && tag0.walk ? tag0.walk.verge + 2 * tag0.walk.hw : 2.7);
     const onBridge = l.bridge && cls !== 10 && cls !== 11 && TERR.on && !onOv;
-    let dp = onOv ? ovDensify(densify(pts, 0.15, reach)) : onBridge && smOnLine(pts) ? ovDensify(densify(pts, 0.15, reach), 3) : TERR.on ? densify(pts, 0.15, reach) : pts;   // on Smilšu ielas pārvads a point every 3 m: the chords of its crest sank under the slab
+    let dp = onOv ? ovDensify(densify(pts, 0.15, reach)) : onBridge && smOnLine(pts) ? ovDensify(densify(pts, 0.15, reach), 3) : decks.has(li) && cls !== 8 ? ovDensify(densify(pts, 0.15, reach), 1) : TERR.on ? densify(pts, 0.15, reach) : pts;   // on Smilšu ielas pārvads a point every 3 m: the chords of its crest sank under the slab; on a small bridge every metre, its deck leans across towards its ends
     const sm = tag0?.smRamp ? smRamp(dp, tag0.smRamp) : null;
     if (sm) dp = sm.p;
     const archPath = sm ? dp : TERR.on && cls === 4 ? rigasArchPath(pts) : pts;
@@ -960,7 +970,7 @@ async function buildLines() {
     else if (onOv) STATE.GBC = ovComp;
     else if (onSm) { const B = smBridge(pts, hw + (cls <= 3 ? 2.7 : 0.3)); STATE.GBC = bridgeDeck(B); }
     else if (onBridge) {
-      const B = bridgeOf(pts, hw + (cls <= 3 ? 2.7 : 0.3));
+      const B = decks.get(li) || bridgeOf(pts, hw + (cls <= 3 ? 2.7 : 0.3));
       // a railway bridge: its deck at the rails' own profile (the ground at the ends of a short bridge over a street is the street,
       // and so may be the end of the profile of a line that meets it there)
       if (cls === 8 && TERR.on) {   // the rails run level (1.2 % at most): no end of the deck lower than that below the higher one
@@ -1119,7 +1129,6 @@ async function buildLines() {
     if (cls <= 4) for (let i = 0; i < n - 1; i++) CARROAD.add(pts[2 * i], pts[2 * i + 1], pts[2 * i + 2], pts[2 * i + 3], hwC, cls);
     if (cls < 10 || cls === 15) for (let i = 0; i < n - 1; i++) ROAD.add(pts[2 * i], pts[2 * i + 1], pts[2 * i + 2], pts[2 * i + 3], hwC + (cls <= 3 ? 2.6 : 0), cls <= 7 ? l.name : -1);
     if (railSpan) railUnderpass(extra, railSpan, l);
-    else if (l.bridge && cls !== 10 && cls !== 11 && !fortBridgeLine(pts) && !onOv && !jn && !(cls === 8 && rbOnLine(pts)) && !pondBridgeLine(pts) && !onSm && !(cls === 6 && tagsOf(pts)?.noParapet)) bridge(extra, dp, hw + (cls <= 3 ? 2.7 : 0.3));   // the railway bridge over the Daugava: lmRailBridge; the footbridge at Olimpiskais centrs: lmPondBridge
     STATE.GBC = null;
     if (rural && tags.gravel) lampSeq++;   // no lamps on it, but the ones after it keep their sides
     if (cls <= 3 && (!rural || tags.lamps) && !paved && !l.ring) { // street lamps every ~32 m on one side (the outer side of a carriageway of a pair); none on a country road, unless its tag says on which side (lamps: past the shoulder and the guard rail), or a paved shared street (the landmark lights it)
@@ -1663,29 +1672,12 @@ async function buildLines() {
     const m = g.mesh(mat); if (!m) continue;
     m.renderOrder = -34.2; m.frustumCulled = false; m.receiveShadow = true; scene.add(m);
   }
+  drawSmallBridges(extra, sorted);
   const em = extra.mesh(matPlain); if (em) { em.castShadow = em.receiveShadow = true; scene.add(em); }
   const km = kerbs.mesh(kerbMaterial()); if (km) { km.castShadow = km.receiveShadow = true; scene.add(km); }   // the kerb stones (src/world/kerbs.js)
   const wm = wear.mesh(wearMat()); if (wm) { wm.renderOrder = -33.6; wm.frustumCulled = false; wm.receiveShadow = true; scene.add(wm); }
   await buildStreetWear(sorted);   // covers, patches, stains and the weeds of the kerbs (src/world/streetwear.js)
 }
-function bridge(b, p, hw) {
-  const n = p.length >> 1, CON = hb('#9d9a92'), RAILC = hb('#5f6266');
-  for (let i = 0; i < n - 1; i++) {
-    const x1 = p[2 * i], z1 = p[2 * i + 1], x2 = p[2 * i + 2], z2 = p[2 * i + 3], L = Math.hypot(x2 - x1, z2 - z1); if (L < 0.05) continue;
-    const tx = (x2 - x1) / L, tz = (z2 - z1) / L, nx = -tz, nz = tx;
-    for (const s of [-1, 1]) {
-      const ax = x1 + nx * hw * s, az = z1 + nz * hw * s, bx = x2 + nx * hw * s, bz = z2 + nz * hw * s;
-      polyA(b, [[ax, 0.02, az], [bx, 0.02, bz], [bx, -1.3, bz], [ax, -1.3, az]], CON, nx * s, 0, nz * s);
-      polyA(b, [[ax, 0.0, az], [bx, 0.0, bz], [bx, 1.05, bz], [ax, 1.05, az]], RAILC, nx * s, 0, nz * s);
-      polyA(b, [[ax, 0.0, az], [bx, 0.0, bz], [bx, 1.05, bz], [ax, 1.05, az]], RAILC, -nx * s, 0, -nz * s);
-      const ha = terrainH(ax, az) + (STATE.GBC?.(ax, 0, az) ?? 0), hb2 = terrainH(bx, bz) + (STATE.GBC?.(bx, 0, bz) ?? 0);
-      wallSegment(ax, az, bx, bz, 0.15, Math.max(ha, hb2) + 1.05, Math.min(ha, hb2) - 1.3);
-    }
-    polyA(b, [[x1 - nx * hw, -1.3, z1 - nz * hw], [x2 - nx * hw, -1.3, z2 - nz * hw], [x2 + nx * hw, -1.3, z2 + nz * hw], [x1 + nx * hw, -1.3, z1 + nz * hw]], sh(CON, 0.7), 0, -1, 0);
-    for (let t = 15; t < L; t += 32) { const cx = x1 + tx * t, cz = z1 + tz * t; if (inWater(cx, cz)) box(b, cx, cz, nx, nz, hw * 0.8, 1.0, WL - 1, -1.3, sh(CON, 0.85), false); }
-  }
-}
-
 export { LAMPS, buildLines, ribbon };
 
 

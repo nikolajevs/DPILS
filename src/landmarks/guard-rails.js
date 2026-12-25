@@ -3,7 +3,7 @@ import { box, polyA } from '../core/geometry.js';
 import { STATE } from '../core/state.js';
 import { hb, sh } from '../core/util.js';
 import { GUARD_RAILS, RAIL_RADIUS, guardRailPosts } from '../world/guard-rails.mjs';
-import { terrainH } from '../world/terrain.js';
+import { bridgeY, terrainH } from '../world/terrain.js';
 
 // W-beam section in metres toward the road and above grade.
 const W = [[0.12, 0.53], [0.19, 0.61], [0.14, 0.695], [0.19, 0.78], [0.12, 0.86]];
@@ -39,7 +39,7 @@ function lmGuardRails(K) {
   try {
     for (const rail of GUARD_RAILS) {
       const posts = guardRailPosts(rail), last = posts.length - 1;
-      const ground = posts.map(([x, z]) => terrainH(x, z));
+      const ground = posts.map(([x, z]) => terrainH(x, z) + (rail.deck ? bridgeY(x, z) : 0));
       let prev, prevY;
       for (let i = 0; i <= last; i++) {
         const [x, z] = posts[i], a = Math.max(0, i - 1), b = Math.min(last, i + 1);
