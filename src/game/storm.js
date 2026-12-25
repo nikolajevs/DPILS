@@ -187,7 +187,7 @@ export function stormTick(dt, now) {
   wall.scale.set(Math.max(1, c.r), 520, Math.max(1, c.r)); wall.position.set(c.x, 220, c.z);
   const u = wall.material.uniforms;
   u.uTime.value = now / 1000; u.uOutside.value = outK; u.uCx.value = c.x; u.uCz.value = c.z;
-  u.uLum.value = Math.min(1.1, Math.max(0.55, 0.85 / (renderer.toneMappingExposure || 1)));   // the exposure of the day (lighting.js) taken back
+  u.uLum.value = Math.min(1.35, Math.max(0.7, 1.05 / (renderer.toneMappingExposure || 1)));   // the exposure of the day (lighting.js) taken back
   const circ = 6.2831853 * c.r;
   u.uPer12.value = Math.max(8, Math.round(circ / 12)); u.uPer5.value = Math.max(16, Math.round(circ / 5)); u.uPer9.value = Math.max(12, Math.round(circ / 9)); u.uCirc.value = Math.max(1, circ);
   // the weather of the storm: the bolts, the arcs, the air, the hum (storm-fx.js); the wall glows round its bolts

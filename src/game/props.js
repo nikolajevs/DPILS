@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { onePass, worldSpace } from '../render/world-space.js';
+import { metalSky } from '../render/metal.js';
 import { modelTextures } from '../render/shrink.js';
 
 const FILES = { ammo: 'models/item_ammo.glb', nade: 'models/item_nade.glb', smoke: 'models/item_smoke.glb', napalm: 'models/item_napalm.glb', med: 'models/item_med.glb', sight: 'models/item_sight.glb', mro: 'models/item_mro.glb', optic: 'models/item_optic.glb', cargo: 'models/cargo.glb', drone: 'models/drone.glb' };   // drone: the FPV kamikaze of the «Горячие небеса» raid (src/game/drones.js)
@@ -17,7 +18,7 @@ import('three/addons/libs/meshopt_decoder.module.js').then(({ MeshoptDecoder }) 
   L.setMeshoptDecoder(MeshoptDecoder);
   for (const [kind, f] of Object.entries(FILES)) L.load(f, g => {
     // геометрия и материалы общие на все клоны: пометка, чтобы чистка предметов их не диспоузила
-    g.scene.traverse(o => { if (o.isMesh) { onePass(worldSpace(o.material)); o.userData.shared = true; } });
+    g.scene.traverse(o => { if (o.isMesh) { metalSky(onePass(worldSpace(o.material))); o.userData.shared = true; } });
     templates[kind] = g.scene;
     done();
   }, undefined, done);
