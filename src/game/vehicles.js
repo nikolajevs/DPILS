@@ -14,7 +14,7 @@ import { AREAS, CARROAD, COL, POLE_DOWN, POLE_TAG, buildingAt, inWater, onCarria
 import { WB, wet, wetGround } from '../world/water-body.js';
 import { pip } from '../core/util.js';
 import { parkingPaved } from '../landmarks/parking.js';
-import { hitPole, knockByKey, poleFx, raisePoles, tickPoles } from '../world/poles.js';
+import { hitPole, knockByKey, poleBump, poleFx, polesDown, raisePoles, tickPoles } from '../world/poles.js';
 import { walkLift } from '../world/terrain.js';
 import { roadHeightAt, wheelGround } from '../world/road-surface.js';
 import { walkH } from '../world/walkgrid.js';
@@ -29,6 +29,7 @@ import { inSolid, solidPush } from './solids.js';
 import { makeCarContact, placeCarContact } from './car-contact.js';
 import { damageSmoke, dentCar, dentModel, dropDents, hurtCar, readyDents, syncDamage } from './car-damage.js';
 import { beamOff, carLights, disposeCarLights } from './car-lights.js';
+import { dry, filling, fuelMsg, gaugeTick, tellFuel } from './petrol.js';
 import { steerTurn } from './car-crew.js';
 import { tyrePuff, waterSplash } from './nades.js';
 import { playSound, soundBuf, splashSound } from './sfx.js';
@@ -62,9 +63,10 @@ import { groundH } from '../fortress/ground-height.js';
    its wheels turning and steering and the figures of those in it sitting inside (car-crew.js); their engines are heard within 70 m.
    The car never leaves the garage, whoever drives it in the fight: it stays where it stood when its driver dies and goes
    with its owner when he leaves the fight (with others in it — once they are out).
-   The poles by the streets do not stop it (src/world/poles.js): a lamp, a traffic light or a stop's sign met faster
-   than a walk is knocked down — it rings, falls away from the car and lies; the car loses a little of its speed — and
-   the page tells the server ('knock'), which tells the others; a tram pole lets it through. */
+   The poles by the streets are steel and concrete (src/world/poles.js, pole-fall.mjs): the energy of the knock goes into
+   the foot of the lamp, the traffic light or the sign. A weaker one bends it and stops the car, a stronger one breaks it
+   off, and the car goes on with what is left; the page tells the server ('knock'), which tells the others. A tram pole
+   stands whatever hits it. */
 const H = { send: () => {}, me: () => 0, alive: () => false, arena: () => null, audio: () => null, spot: () => ({ d: 1e9, pan: 0 }), onEnter: () => {} };
 function carInit(hooks) { Object.assign(H, hooks); }
 const CAR = { kind: '', me: null, ride: null, seat: 0, rode: false, outAt: -1e9, view: 0, wantIn: 0, lookT: 0, lastYaw: 0, lastPitch: 0, camD: 0, camY: null, shake: 0, jolt: null, crashAt: 0, tipT: 0, eng: null, startAt: 0, sayT: 0, fov: 0, stalled: false, wetSaid: false, under: 0, dsc: true, free: false, stuck: 0, home: null };   // stalled: the engine drowned (carWater)
@@ -208,7 +210,7 @@ function carRiders(m) {
   const was = c.riders.filter(Boolean).length, mine = CAR.ride === c; setRiders(c, m.r);
   if (mine === (CAR.ride === c) && was !== c.riders.filter(Boolean).length && c.g.visible) doors(c, false);
 }
-// a car placed, taken or let go: [id, kind, x, y, z, yaw, pitch, roll, driver, damage, dents, riders]
+// a car placed, taken or let go: [id, kind, x, y, z, yaw, pitch, roll, driver, damage, dents, riders, v, vl, r, by, petrol]
 function carMsg(a) {
   if (!Array.isArray(a) || !isCarKind(a[1])) return;
   const [id, kind, x, y, z, yaw, pitch, roll, d] = a, c = carOf(id, kind), me = H.me();
@@ -220,6 +222,7 @@ function carMsg(a) {
   }
   c.driver = d || 0; setRiders(c, a[11]);
   if (CAR.me === c) { if (c.driver === me) return; leaveSeat(true); }   // the server let go of me (a death, a respawn): out of the seat
+  c.fuel = Number.isFinite(a[16]) ? a[16] : undefined;
   if (localPark) { takeSeat(c); return; }   // retain the parked suspension pose the driver is looking at
   if (d) { c.shove = 0; c.coast = 0; }
   const cv = a[12], cvl = a[13], cr = a[14], by = a[15] || 0;
@@ -425,7 +428,7 @@ function seatFor(c) {
 }
 // out of the car onto (x, z), told to the server; the car goes on without him
 function stepOut(c, x, z, y) {
-  if (CAR.me) { leaveSeat(); c.driver = 0; } else { c.riders = c.riders.map(id => id === H.me() ? 0 : id); leaveRide(); }
+  if (CAR.me) { tellFuel(c, H.send, performance.now(), true); leaveSeat(); c.driver = 0; } else { c.riders = c.riders.map(id => id === H.me() ? 0 : id); leaveRide(); }
   CAR.outAt = performance.now(); rebuildCrew();
   P.x = x; P.z = z; P.eye = 1.7; P.y = y + 1.7; P.pitch = Math.max(-0.4, Math.min(0.4, P.pitch));
   H.send({ t: 'exit', x: +x.toFixed(2), y: +P.y.toFixed(2), z: +z.toFixed(2) });
@@ -559,25 +562,17 @@ function carCollide(c) {
   const S = CAR_SPEC[c.kind], B = bodyBox(c), r = B.hw, x0 = c.x, z0 = c.z, feet = c.y, low = upLow(c.x, c.z, feet), rlow = rbLow(c.x, c.z, feet);
   const L = [S.x1 - r, (S.x0 + S.x1) / 2, S.x0 + r];   // three circles along the body, as it stands or lies on its side (bodyBox)
   const box = [[S.x1, B.off - B.hw], [S.x1, B.off + B.hw], [S.x0, B.off - B.hw], [S.x0, B.off + B.hw], [S.x1, B.off], [S.x0, B.off], [(S.x0 + S.x1) / 2, B.off - B.hw], [(S.x0 + S.x1) / 2, B.off + B.hw]];
-  const sp = Math.hypot(c.v, c.vl || 0), fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw), lx0 = -Math.cos(c.yaw), lz0 = Math.sin(c.yaw);
   // where the body met the walls (the car's own frame), each point weighted by its push: driveStep knocks the car there
   let mw = 0, hx = 0, hz = 0;
   const met = (lx, dx, dz) => { const m = Math.hypot(dx, dz); if (m < 1e-6) return; const [px, pz] = hitPoint(c, lx, -dx, -dz); hx += px * m; hz += pz * m; mw += m; };
   for (let it = 0; it < 2; it++) for (const lx of L) {
     const [cx, cz] = toWorld(c, lx, B.off); let px = 0, pz = 0;
     COL.near(cx, cz, r + 0.6, (id, d, qx, qz) => {
-      const tg = COL.s[id * 6 + 5]; if (tg === 1 && (low || (c.sub || 0) > 0) || tg === 2 && !low || tg === 3 && !rlow || tg === POLE_DOWN) return;   // under the deck of Vienības only its walls, on it only its own; a knocked pole lies
+      const tg = COL.s[id * 6 + 5]; if (tg === 1 && (low || (c.sub || 0) > 0) || tg === 2 && !low || tg === 3 && !rlow || tg === POLE_DOWN || tg === POLE_TAG) return;   // under the deck of Vienības only its walls, on it only its own; the poles: below
       if (!archWallBlocks(tg, qx, qz, feet + B.lo)) return;
       if (feet + B.lo >= wallTop(id)) return;   // a wall lower than the bottom of the car
       if (feet + B.hi <= wallBottom(id)) return;   // the parapet of a bridge over the car
       const R = r + COL.s[id * 6 + 4]; if (d >= R || d < 1e-5) return;
-      if (tg === POLE_TAG) {   // a pole by the street: knocked down away from the car, driven through, or (met at a crawl) a wall
-        const vx = fx * c.v + lx0 * (c.vl || 0), vz = fz * c.v + lz0 * (c.vl || 0), ox = qx - cx, oz = qz - cz, ol = Math.hypot(ox, oz) || 1;
-        let dx = (vx / (sp || 1)) * 0.7 + ox / ol * 0.3, dz = (vz / (sp || 1)) * 0.7 + oz / ol * 0.3; const dl = Math.hypot(dx, dz) || 1; dx /= dl; dz /= dl;
-        const got = hitPole(id, dx, dz, sp);
-        if (got === 'pass') return;
-        if (got !== 'wall') { c.v *= 0.86; c.vl = (c.vl || 0) * 0.86; poleClang(qx, qz, sp, true); H.send({ t: 'knock', k: got, dx: +dx.toFixed(2), dz: +dz.toFixed(2), v: +sp.toFixed(1) }); return; }
-      }
       const k = (R - d) / d; px += (cx - qx) * k; pz += (cz - qz) * k;
     });
     const pl = Math.hypot(px, pz); if (pl > r) { px *= r / pl; pz *= r / pl; }   // a wall counted twice (it lies in two cells of the grid) pushes once
@@ -596,10 +591,20 @@ function carCollide(c) {
     });
     if (px || pz) { met(lx, px, pz); c.x += px; c.z += pz; }
   }
-  /* the other cars: the two boxes apart, and the knock of two bodies shared by their masses (carMeet) —
-     not a wall's: rx, rz, their push, is left out of what driveStep knocks the car by.
-     Two driven cars are settled again by the server, so both pages take the same knock */
+  /* the poles and the other cars: the car is moved out of them, and the knock — of a pole that bends or breaks (hitPole),
+     of two bodies that share it by their masses (carMeet) — is no wall's: rx, rz, their push, is left out of what
+     driveStep knocks the car by. Two driven cars are settled again by the server, so both pages take the same knock */
   let rx = 0, rz = 0;
+  const poles = []; COL.near(c.x, c.z, Math.max(S.x1, -S.x0) + 1, id => { if (COL.s[id * 6 + 5] === POLE_TAG && !poles.includes(id)) poles.push(id); });
+  for (const id of poles) {
+    if (feet + B.lo >= wallTop(id) || feet + B.hi <= wallBottom(id)) continue;
+    const got = hitPole(id, c); if (!got) continue;
+    if (got.push) { c.x += got.push[0]; c.z += got.push[1]; rx += got.push[0]; rz += got.push[1]; }
+    const h = got.hit; if (!h || h.k < 0.8) continue;
+    markHit(c, got.px, got.pz, -got.dx, -got.dz, h.torn ? h.k - 0.6 * h.v : h.k);
+    poleClang(got.px, got.pz, h.k, true, h.torn); if (h.torn) poleDust(got.px, c.y, got.pz, got.dx * h.v, got.dz * h.v, h.e);
+    if (got.key) H.send({ t: 'knock', k: got.key, dx: r2(got.dx), dz: r2(got.dz), v: h.torn ? +h.v.toFixed(1) : -1, e: +h.e.toFixed(1) });
+  }
   for (const o of VEH) {
     if (o === c || Math.abs(o.x - c.x) > 10 || Math.abs(o.z - c.z) > 10) continue;
     const hit = carsMeet(c, o); if (!hit) continue;
@@ -742,6 +747,7 @@ function carDrive(dt) {
   else if (Math.abs(input.thr) > 0.4 && !input.hand) CAR.stuck += dt;
   c.crew = 1 + (c.riders ? c.riders.filter(Boolean).length : 0);
   const yaw0 = c.yaw; let knock = driveStep(c, input, dt, carEnv());
+  tellFuel(c, H.send, now);
   carWater(c, dt, true);
   for (const b of H.bodies?.() || []) if (b && inBody(c, b.x, b.y, b.z, 0.3)) hitBodyOnce(c, b.id, b.x, b.z, now);
   knock = Math.max(knock, c.hit?.[4] || 0);   // another car met (carMeet) is not in driveStep's own knock
@@ -1111,7 +1117,7 @@ function wheelFx(c, dt) {
 /* a pole met by a car: the clang of hollow steel (a few partials of its ringing, the higher ones dying first, over a
    short knock of noise), loud for the driver (own), as far as 80 m for the others; and the thud of a pole that falls
    onto the ground (poleFx.land: src/world/poles.js) */
-function poleClang(x, z, v, own) {
+function poleClang(x, z, v, own, torn = false) {
   const A = H.audio(); if (!A) return;
   const s = own ? { d: 0, pan: 0 } : H.spot(x, 1, z); if (s.d > 80) return;
   try {
@@ -1123,9 +1129,25 @@ function poleClang(x, z, v, own) {
     const n = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
     n.buffer = noiseBuf(ctx); f.type = 'bandpass'; f.frequency.value = 900; f.Q.value = 0.8;
     g.gain.setValueAtTime(vol * 0.9, t); g.gain.exponentialRampToValueAtTime(0.0005, t + 0.18); n.connect(f); f.connect(g); g.connect(pan); n.start(t); n.stop(t + 0.2);
+    if (torn) {   // the foot breaks: a deep crack under the ring
+      const b = ctx.createBufferSource(), bf = ctx.createBiquadFilter(), bg = ctx.createGain(); b.buffer = noiseBuf(ctx); b.playbackRate.value = 0.5; bf.type = 'lowpass'; bf.frequency.value = 420;
+      bg.gain.setValueAtTime(vol * 1.6, t); bg.gain.exponentialRampToValueAtTime(0.0005, t + 0.45); b.connect(bf); bf.connect(bg); bg.connect(pan); b.start(t); b.stop(t + 0.5);
+    }
   } catch (e) {}
 }
-poleFx.land = (x, z, k) => {
+// dust and crumbs of earth at (x, y, z), thrown along (vx, vz)
+function crumbs(x, y, z, vx, vz, up, size, op) {
+  tyrePuff({ x, y, z, vx: vx + rnd(-1.1, 1.1), vy: rnd(0.3, 1) * up, vz: vz + rnd(-1.1, 1.1), drag: 2, rise: -0.1, wind: 0.8, life: rnd(0.8, 1.6), s0: 0.25, s1: size * rnd(0.7, 1.3), grow: 2.5,
+    roll: rnd(0, 6.28), spin: rnd(-0.5, 0.5), c0: DUST[0], c1: DUST[1], op, fin: 0.04, fout: 0.4, frame: (Math.random() * 3) | 0, floor: y - 0.1 });
+}
+// the foot of a pole broken off at (x, y, z) by a car going on at (vx, vz); e: the energy it took (kJ)
+function poleDust(x, y, z, vx, vz, e) { for (let i = 0, n = 4 + Math.min(8, e / 20); i < n; i++) { const k = rnd(0.1, 0.5); crumbs(x + rnd(-0.2, 0.2), y + rnd(0.1, 0.5), z + rnd(-0.2, 0.2), vx * k, vz * k, 2, 1.4, 0.4); } }
+poleFx.cars = () => VEH.map(c => { const [vx, vz] = carVel(c); return { c, vx, vz }; });
+// a pole came down on the roof of a car: the clank of its sheet
+poleFx.roof = (p, k) => poleClang(p.x + p.fall.ox, p.z + p.fall.oz, Math.min(12, k), false);
+poleFx.land = (p, blow) => {   // it struck the ground at `blow` m/s: the dust along it and the thud
+  const f = p.fall, L = p.h * Math.sin(f.th), k = Math.min(1, blow / 9 * (p.h > 5 ? 1 : 0.5)), at = q => [p.x + f.ox + f.fx * L * q, p.z + f.oz + f.fz * L * q], [x, z] = at(0.6);
+  for (let i = 0, n = k * 7 | 0; i < n; i++) { const [px, pz] = at(rnd(0.1, 1)); crumbs(px, carGround(px, pz, P.y) + 0.1, pz, 0, 0, 0.6, 1.5, 0.22); }
   const A = H.audio(); if (!A) return;
   const s = H.spot(x, 0.5, z); if (s.d > 70) return;
   try {
@@ -1137,8 +1159,8 @@ poleFx.land = (x, z, k) => {
     go.gain.setValueAtTime(vol * 0.5, t); go.gain.exponentialRampToValueAtTime(0.0005, t + 0.6); o.connect(go); go.connect(pan); o.start(t); o.stop(t + 0.65);
   } catch (e) {}
 };
-// another driver knocked a pole down ('knock' of the server)
-function carKnock(m) { if (knockByKey(m.k, +m.dx || 0, +m.dz || 0, +m.v || 0)) { const id = String(m.k).split(','); poleClang(+id[0] / 10, +id[1] / 10, +m.v || 5, false); } }
+// another driver struck a pole ('knock' of the server)
+function carKnock(m) { const p = knockByKey(m.k, +m.dx || 0, +m.dz || 0, +m.v || 0, m.e); if (p) poleClang(p.x, p.z, Math.min(25, 3 + Math.sqrt((m.e || 50) * 1.4)), false, m.v >= 0); }
 
 // a knock of the own car (k: m/s into a wall, or of a landing): a thud of the springs, the clank of the body, a crash
 function crash(k) {
@@ -1256,7 +1278,7 @@ function carTick(dt) {
     speedFxSet(k);
   }
   if (c) {
-    if (c.sub > AQUA.stall) { if (CAR.eng) { engineStop(CAR.eng, true); CAR.eng = null; } CAR.stalled = true; }   // the water in the engine: it dies
+    if (c.sub > AQUA.stall || dry(c) || filling(now)) { if (CAR.eng) { engineStop(CAR.eng, true); CAR.eng = null; } CAR.stalled = true; }   // the water in the engine: it dies; so it does with the tank dry, and by the pump it is shut off
     else if (!CAR.eng) {
       CAR.eng = engineMake(true, c);
       if (CAR.stalled && CAR.eng) CAR.eng.start = CAR.eng.ctx.currentTime + 0.2;   // out of the water: the starter turns it over again
@@ -1273,10 +1295,11 @@ function carTick(dt) {
     dscEl.classList.toggle('work', CAR.dsc && c.esc > 0.5 && now % 260 < 150);
     const held = !c.up && (c.tumble ? c.over > 1.5 && Math.hypot(c.v, c.vl || 0) < 3 : CAR.stuck >= STUCK && !(c.sub > 0));
     document.body.classList.toggle('carstuck', held);
+    const petrol = gaugeTick(hud, c, now);
     if (now > CAR.sayT) {
-      const show = held || now - CAR.tipT < 6000;
+      const show = held || petrol || now - CAR.tipT < 6000;
       if (show) {
-        const txt = held ? (TOUCH ? '↻' : keyName(SET.keys.reload)) + (c.tumble ? ' — поставить на колёса' : ' — вытащить машину')
+        const txt = !held && petrol ? petrol : held ? (TOUCH ? '↻' : keyName(SET.keys.reload)) + (c.tumble ? ' — поставить на колёса' : ' — вытащить машину')
           : keyName(SET.keys.use) + ' — выйти · ' + keyName(SET.keys.carView) + ' — вид · ' + keyName(SET.keys.jump) + ' — ручник · ' + keyName(SET.keys.dsc) + ' — DSC / дрифт' + SEAT_KEYS();
         if (tip.textContent !== txt) tip.textContent = txt;
       }
@@ -1299,6 +1322,9 @@ const SEAT_KEYS = () => TOUCH ? '' : ' · ' + keyName(SET.keys.w1) + '–' + key
 
 // the ground, the asphalt, the walls and the houses exactly as the driver's car meets them, for the road swarm of the
 // tools (tools/road-swarm-page.mjs), which drives many cars over the city with this very physics
-const carEnv = () => ({ ground: carGround, road: tyrePaved, wet: tyreWet, rail: (x, z) => Math.max(railTop(x, z, 8), railTop(x, z, 9)), bumps: true, collide: carCollide, blocked: inHouse, free: carFree });
+const overPole = (x, z, y) => carGround(x, z, y) + poleBump(x, z, y, 0.32);   // the wheels roll over the poles that lie there
+const carEnv = () => ({ ground: polesDown() ? overPole : carGround, road: tyrePaved, wet: tyreWet, rail: (x, z) => Math.max(railTop(x, z, 8), railTop(x, z, 9)), bumps: true, collide: carCollide, blocked: inHouse, free: carFree });
 const carNow = () => CAR.me;   // the driven car, for the tools
-export { carEnv, carNow, carInit, carHello, carKnock, carBump, carMsg, carRiders, carGone, carDent, carSnap, carCorrect, carDied, carClear, carSpawned, carOwned, carUse, carSeat, carView, carDsc, carRescue, carDrive, carCam, carState, carTick, driving, atWheel, armed, rideAim, rideSpeed, carSeatOf, carSelf, carOutside };
+// 'gas' of the server: the petrol in a car (petrol.js)
+function carGas(m) { const c = cars.get(m.id); if (c) fuelMsg(c, m, c === CAR.me, performance.now()); }
+export { carEnv, carGas, carNow, carInit, carHello, carKnock, carBump, carMsg, carRiders, carGone, carDent, carSnap, carCorrect, carDied, carClear, carSpawned, carOwned, carUse, carSeat, carView, carDsc, carRescue, carDrive, carCam, carState, carTick, driving, atWheel, armed, rideAim, rideSpeed, carSeatOf, carSelf, carOutside };

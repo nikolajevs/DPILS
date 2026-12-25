@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { STATE } from '../core/state.js';
-import { AREAS, COL, M_ASPH, M_DIRT, M_LAND, M_MARK, M_PAVE, ROAD, inBuilding } from '../world/data.js';
+import { AREAS, COL, M_ASPH, M_DIRT, M_LAND, M_MARK, M_PAVE, ROAD, inBuilding, matPlain } from '../world/data.js';
 import { carProbes } from '../world/car-hit.js';
 import { LAMPS } from '../world/streets.js';
 import { walkH } from '../world/walkgrid.js';
@@ -13,7 +13,7 @@ import { lmClear, lmL } from './core.js';
 import { HF, RF } from './hospital.js';
 import { spwNoTree } from './speedway.js';
 import { fuelNoTree } from './fuel.js';
-import { addPole } from '../world/poles.js';
+import { addPole, rangeFall } from '../world/poles.js';
 
 /* ---- the car parks of the city (parking.js, from OpenStreetMap: every amenity=parking with its aisles and spaces) ----
    - the ground by its surface: asphalt, concrete, paving, gravel or earth, grass pavers; a low kerb where it borders
@@ -207,7 +207,7 @@ function lmParking(K) {
   { const m = lines.mesh(M_MARK); if (m) { m.renderOrder = -34.3; m.frustumCulled = false; m.receiveShadow = true; scene.add(m); } }
 
   // the P sign at the way in (the point of the outline nearest a street or an aisle), the lift gates
-  const BLUE = hb('#1f56b5'), STEEL = hb('#8a8f94'), RED = hb('#c8312a');
+  const BLUE = hb('#1f56b5'), STEEL = hb('#8a8f94'), RED = hb('#c8312a'), signs = new GB(false), posts = [];
   for (const L of LOTS) {
     if (L.A < 300 || STRIP(L.kind) || L.stalls.length < 8 || (L.prof === 0 && L.acc === 2)) continue;
     const r = L.rings[0], n = r.length >> 1; let best = null, bd = 30;
@@ -217,12 +217,17 @@ function lmParking(K) {
     let x = vx + (cx - vx) / cl * 1.4, z = vz + (cz - vz) / cl * 1.4; for (let t = 0; t < 4 && (blocked(x, z) || H.hit([x, z, 1, 0, 0.3, 0.3])); t++) { x += (cx - vx) / cl * 1.2; z += (cz - vz) / cl * 1.2; }
     if (!inLot(L, x, z) || blocked(x, z) || inBuilding(x, z) || H.hit([x, z, 1, 0, 0.3, 0.3])) continue;
     let fx = px - x, fz = pz - z; const fl = Math.hypot(fx, fz) || 1; fx /= fl; fz /= fl; const tx = -fz, tz = fx;
-    lathe(G, x, z, 0, [[0.04, 0], [0.04, 2.35]], 6, 0, STEEL);
-    box(G, x + fx * 0.06, z + fz * 0.06, tx, tz, 0.31, 0.02, 1.72, 2.34, hb('#e8e8e4'));
-    box(G, x + fx * 0.08, z + fz * 0.08, tx, tz, 0.28, 0.005, 1.75, 2.31, BLUE);
-    const P = (a, b, y0, y1) => box(G, x + fx * 0.09 + tx * (a + b) / 2, z + fz * 0.09 + tz * (a + b) / 2, tx, tz, (b - a) / 2, 0.004, y0, y1, WHITE);
+    const v0 = signs.v; lathe(signs, x, z, 0, [[0.04, 0], [0.04, 2.35]], 6, 0, STEEL);
+    box(signs, x + fx * 0.06, z + fz * 0.06, tx, tz, 0.31, 0.02, 1.72, 2.34, hb('#e8e8e4'));
+    box(signs, x + fx * 0.08, z + fz * 0.08, tx, tz, 0.28, 0.005, 1.75, 2.31, BLUE);
+    const P = (a, b, y0, y1) => box(signs, x + fx * 0.09 + tx * (a + b) / 2, z + fz * 0.09 + tz * (a + b) / 2, tx, tz, (b - a) / 2, 0.004, y0, y1, WHITE);
     P(-0.13, -0.06, 1.83, 2.23); P(-0.06, 0.06, 2.16, 2.23); P(-0.06, 0.06, 1.99, 2.06); P(0.06, 0.12, 2.0, 2.22);
-    addPole(x, z, 0.06); H.add([x, z, 1, 0, 0.3, 0.3]);   // a car drives through the sign's pole (src/world/poles.js)
+    posts.push([x, z, v0, signs.v]); H.add([x, z, 1, 0, 0.3, 0.3]);
+  }
+  const sm = signs.mesh(matPlain);
+  if (sm) {   // a mesh of its own (not batched): a sign a car knocks down turns its vertices (src/world/poles.js)
+    sm.castShadow = sm.receiveShadow = true; sm.userData.moves = true; scene.add(sm);
+    for (const [x, z, v0, v1] of posts) addPole(x, z, 0.06, rangeFall('plate', [{ geo: sm.geometry, v0, v1, nrm: true }], x, 0, z, 2.35));
   }
   for (const [k, x, z, dx, dz] of D.gates) { if (!byData.has(k)) continue; const nx = -dz, nz = dx, hx = x + nx * 2.3, hz = z + nz * 2.3;
     box(G, hx, hz, dx, dz, 0.16, 0.16, 0, 1.05, hb('#e4e2dc')); box(G, hx, hz, dx, dz, 0.18, 0.18, 0.75, 1.05, RED);

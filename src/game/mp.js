@@ -43,7 +43,8 @@ import { carAt, carPath as carOnly } from '../world/car-hit.js';
 import { trunkPath } from './solids.js';
 // a bullet's way to the first car or tree trunk: the server does not know them, the shooter's page tells it (fire, ray[3])
 const carPath = (o, d, len, v, k) => trunkPath(o, d, carOnly(o, d, len, v, k), v, k);
-import { carInit, carHello, carKnock, carBump, carMsg, carRiders, carGone, carDent, carSnap, carCorrect, carDied, carClear, carSpawned, carOwned, carUse, carSeat, carView, carDsc, carRescue, carState, carTick, driving, atWheel, armed, rideAim, rideSpeed, carSeatOf, carSelf, carSample } from './vehicles.js';
+import { fuelMap } from './petrol.js';
+import { carInit, carGas, carHello, carKnock, carBump, carMsg, carRiders, carGone, carDent, carSnap, carCorrect, carDied, carClear, carSpawned, carOwned, carUse, carSeat, carView, carDsc, carRescue, carState, carTick, driving, atWheel, armed, rideAim, rideSpeed, carSeatOf, carSelf, carSample } from './vehicles.js';
 import { seatGroup, seatPose } from './car-crew.js';
 import { transitHit } from '../transit/transit.js';   // the timetable's trams, buses and trains knock the bodies down (transitTick)
 import { setWhere } from './social.js';
@@ -1366,6 +1367,7 @@ function onMsg(m) {
     case 'bump': carBump(m); break;   // the server saw his car meet another driven one
     case 'car': carMsg(m.c); break;   // a car parked, taken or let go (vehicles.js)
     case 'knock': carKnock(m); break;
+    case 'gas': carGas(m); break;   // the pump fills the tank (src/game/petrol.js)
     case 'dent': carDent(m); break;   // a car dented by the page that moves it (src/game/car-damage.js)   // another's car knocked a pole down (vehicles.js, src/world/poles.js)
     case 'riders': carRiders(m); break;   // a passenger got in, out or over to another seat
     case 'carGone': carGone(m.id); break;   // its owner left the fight
@@ -1425,7 +1427,7 @@ function onMsg(m) {
     case 'bag': addBag(m); if (m.own === MP.id && MP.dead) { const d = el('mpDeadBag'); d.textContent = 'Ваш рюкзак остался на месте гибели: ' + itemsLine(m.items, 5) + '. Его может забрать любой — успейте первым (' + span(m.left || 300000) + ')'; d.hidden = false; } break;   // the backpack of a fallen (server/game.mjs dropBag)
     case 'bagEnd': bagEnd(m.id); break;
     case 'bagTook': feed('+ ' + itemsLine(m.items) + (m.own ? ' — из вашего рюкзака' : ' — из рюкзака ' + m.name), 'sys'); tone(520, 880, 0.1, 0.24, 'triangle'); tone(880, 1180, 0.14, 0.2, 'triangle', 0.08); break;
-    case 'coins': MP.coins = m.coins; feed((m.add < 0 ? '' : '+') + m.add + ' Ls ' + ({ kill: 'за убийство', cargo: 'за груз', win: 'за победу в раунде', holy: '— приз «Царя горы»', siege: '— приз штурма', drone: 'за сбитый дрон', admin: 'от администрации' }[m.why] || '') + ' · на складе ' + m.coins.toLocaleString('ru-RU') + ' Ls', 'coin'); break;   // the coins go straight into the stash of the account (server/stash.mjs)
+    case 'coins': MP.coins = m.coins; feed((m.add < 0 ? '' : '+') + m.add + ' Ls ' + ({ kill: 'за убийство', cargo: 'за груз', win: 'за победу в раунде', holy: '— приз «Царя горы»', siege: '— приз штурма', drone: 'за сбитый дрон', admin: 'от администрации', petrol: 'за бензин' }[m.why] || '') + ' · на складе ' + m.coins.toLocaleString('ru-RU') + ' Ls', 'coin'); break;   // the coins go straight into the stash of the account (server/stash.mjs)
     case 'took': itemTook(m.id); if (m.to === MP.id) { feed('+ ' + pickupName(m) + (m.where === 'pack' ? ' · в рюкзак' : ''), 'sys'); tone(660, 990, 0.09, 0.22, 'triangle'); } break;
     case 'inv': if (m.issued) MP.issued = m.issued; if (performance.now() - MP.lastShot > 400) MP.ammo = m.mag.slice();   // in the middle of a burst the page's own count is ahead of the message
       MP.reserve = m.reserve.slice(); MP.nades = m.nades; MP.smokes = m.smokes ?? MP.smokes; MP.napalms = m.napalms ?? MP.napalms; MP.meds = m.meds; if (m.sights) MP.sights = { ...m.sights }; if (Array.isArray(m.attach)) { MP.attach = m.attach.slice(); syncVm(); } if (Array.isArray(m.loadout)) MP.loadout = m.loadout.slice(); if (Array.isArray(m.pack)) MP.pack = m.pack.slice(); if (!MP.loadout.includes(MP.weapon)) { MP.weapon = MP.loadout[0]; models.forEach((mm, k) => { mm.visible = k === MP.weapon; }); if (vm) { vm.setWeapon(MP.weapon); vm.equip(); } } updatePanel(); break;
@@ -2033,6 +2035,7 @@ STATE.mapOverlay = (ctx, cx, cz, ppm, w, h) => {
     ctx.beginPath(); ctx.arc(x, y, 5, 0, 6.3); ctx.fillStyle = marked ? '#ff3b2a' : isMate(r) ? '#4fc26a' : '#e8a317'; ctx.fill();   // the own team in green, a rival who fired in amber ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.6; ctx.stroke();
     if (marked) { ctx.beginPath(); ctx.arc(x, y, 8 + 2.5 * Math.sin(now * 0.006), 0, 6.3); ctx.strokeStyle = 'rgba(255, 59, 42, .85)'; ctx.lineWidth = 2; ctx.stroke(); }
   }
+  fuelMap(ctx, cx, cz, ppm, w, h, atWheel() ? carSelf()[0] : null);   // the filling stations: at the wheel, on the full map always
   cargoMap(ctx, cx, cz, ppm, w, h);
   holyMap(ctx, cx, cz, ppm, w, h);   // the four temples of the race: their owners, the capture arcs and the bell flashes
   siegeMap(ctx, cx, cz, ppm, w, h);   // the siege: the dome of the prep and the altar of the assault

@@ -36,41 +36,41 @@
    lsd / pre / vlock — the differential of the driven axle: the share of the drive torque its friction can move from the
    wheel that slips to the one that grips, the torque it moves with no drive at all (m/s² per kilogram of the car) and
    the torque it adds per m/s of the slip between them (a speed-sensing lock). mass — the kerb weight (kg): two cars
-   that meet share the knock by it (carImpulse). The bevel gears of an open differential
+   that meet share the knock by it (carImpulse). tank — the petrol it holds (litres; server/petrol.mjs). The bevel gears of an open differential
    rub a little (lsd 0.1: the wheel on the grass still spins alone); the M5 have a limited-slip one.
    seat — the driver's eyes, pass — the passengers' (seats 1, 2, …): as many as the model has seats, the one beside the
    driver, then the rear ones by the left door, by the right one and in the middle; the rally cars have a cage and spare
    wheels instead of a rear seat, the quad (saddle: people sit astride, in the open, over its roof line h) takes one
    behind the driver. camUp — how high over h the chase camera looks from (0.45): over the heads of a quad's riders */
 export const CAR_SPEC = {
-  car_vaz2107: { mass: 1030, x0: -2.28, x1: 1.857, hw: 0.81, h: 1.41, belt: 0.95, clear: 0.2, wb: 2.424, track: 1.39, wheelR: 0.285, seat: [-0.18, 1.1, -0.33], pass: [[-0.18, 1.1, 0.33], [-0.95, 1.08, -0.36], [-0.95, 1.08, 0.36], [-0.95, 1.08, 0]],
+  car_vaz2107: { mass: 1030, tank: 39, x0: -2.28, x1: 1.857, hw: 0.81, h: 1.41, belt: 0.95, clear: 0.2, wb: 2.424, track: 1.39, wheelR: 0.285, seat: [-0.18, 1.1, -0.33], pass: [[-0.18, 1.1, 0.33], [-0.95, 1.08, -0.36], [-0.95, 1.08, 0.36], [-0.95, 1.08, 0]],
     droop: 0.125, bump: 0.16, brakeBias: 0.64, abs: false, drive: 'rwd', lsd: 0.1, pre: 0, vlock: 0, rg: 1.07, cg: 0.45, hcg: 0.52, mu: 1.05, muOff: 0.62, gears: [3.67, 2.1, 1.36, 1.0], fin: 4.1, idle: 850, red: 6200,
     accel: 10.5, maxV: 41, brake: 10, rev: 8, steer: 0.62, lock: 0.8, beta: 0.9, roll: 0.15, rollOff: 0.9, offK: 0.1, step: 0.32, cam: 6.2 },
-  car_gaz24: { mass: 1420, x0: -2.609, x1: 2.188, hw: 0.94, h: 1.51, belt: 1.0, clear: 0.2, wb: 2.8, track: 1.48, wheelR: 0.33, seat: [-0.2, 1.18, -0.42], pass: [[-0.2, 1.18, 0.42], [-1.02, 1.16, -0.42], [-1.02, 1.16, 0.42], [-1.02, 1.16, 0]],
+  car_gaz24: { mass: 1420, tank: 55, x0: -2.609, x1: 2.188, hw: 0.94, h: 1.51, belt: 1.0, clear: 0.2, wb: 2.8, track: 1.48, wheelR: 0.33, seat: [-0.2, 1.18, -0.42], pass: [[-0.2, 1.18, 0.42], [-1.02, 1.16, -0.42], [-1.02, 1.16, 0.42], [-1.02, 1.16, 0]],
     droop: 0.14, bump: 0.17, brakeBias: 0.64, abs: false, drive: 'rwd', lsd: 0.1, pre: 0, vlock: 0, rg: 1.07, cg: 0.47, hcg: 0.56, mu: 1.0, muOff: 0.6, gears: [3.5, 2.26, 1.45, 1.0], fin: 4.1, idle: 750, red: 5000,
     accel: 9.5, maxV: 40, brake: 9.5, rev: 8, steer: 0.56, lock: 0.75, beta: 0.85, roll: 0.15, rollOff: 1.0, offK: 0.1, step: 0.32, cam: 6.8 },
-  car_uaz469: { mass: 1540, x0: -2.177, x1: 1.845, hw: 0.89, h: 1.93, belt: 1.18, clear: 0.32, wb: 2.38, track: 1.498, wheelR: 0.371, seat: [-0.3, 1.5, -0.42], pass: [[-0.3, 1.5, 0.36], [-1.05, 1.5, -0.48], [-1.05, 1.5, 0.47], [-1.05, 1.5, 0]],
+  car_uaz469: { mass: 1540, tank: 78, x0: -2.177, x1: 1.845, hw: 0.89, h: 1.93, belt: 1.18, clear: 0.32, wb: 2.38, track: 1.498, wheelR: 0.371, seat: [-0.3, 1.5, -0.42], pass: [[-0.3, 1.5, 0.36], [-1.05, 1.5, -0.48], [-1.05, 1.5, 0.47], [-1.05, 1.5, 0]],
     droop: 0.19, bump: 0.23, brakeBias: 0.62, abs: false, drive: '4wd', lsd: 0.1, pre: 0, vlock: 0, rg: 1.15, cg: 0.46, hcg: 0.78, mu: 0.95, muOff: 0.85, gears: [4.12, 2.64, 1.58, 1.0], fin: 5.13, idle: 750, red: 4500,
     accel: 9.5, maxV: 31, brake: 9, rev: 7, steer: 0.6, lock: 0.7, beta: 0.7, roll: 0.18, rollOff: 0.35, offK: 0.012, step: 0.48, cam: 6.6 },
   // the two BMW M5: the weight split half and half, wide tyres that grip, the E39's six-speed box and V8, the E60's
   // seven-speed SMG and V10 revving to 8250; the quickest of the garage, the E60 a little more than the E39. The E39's
   // limited-slip differential locks 25 %, the E60's M Variable Differential Lock more, and harder the more one wheel slips
-  car_e39: { mass: 1720, x0: -2.497, x1: 2.265, hw: 0.9, h: 1.43, belt: 0.98, clear: 0.15, wb: 2.83, track: 1.506, wheelR: 0.333, seat: [-0.2, 1.12, -0.38], pass: [[-0.2, 1.12, 0.38], [-1.05, 1.12, -0.38], [-1.05, 1.12, 0.38], [-1.05, 1.12, 0]],
+  car_e39: { mass: 1720, tank: 70, x0: -2.497, x1: 2.265, hw: 0.9, h: 1.43, belt: 0.98, clear: 0.15, wb: 2.83, track: 1.506, wheelR: 0.333, seat: [-0.2, 1.12, -0.38], pass: [[-0.2, 1.12, 0.38], [-1.05, 1.12, -0.38], [-1.05, 1.12, 0.38], [-1.05, 1.12, 0]],
     droop: 0.095, bump: 0.14, brakeBias: 0.64, abs: true, drive: 'rwd', lsd: 0.25, pre: 0.3, vlock: 0, rg: 1.07, cg: 0.5, hcg: 0.5, mu: 1.1, muOff: 0.6, gears: [4.23, 2.53, 1.67, 1.23, 1.0, 0.83], fin: 3.15, idle: 750, red: 7000,
     accel: 12.5, maxV: 52, brake: 11, rev: 8, steer: 0.58, lock: 0.85, beta: 0.95, roll: 0.15, rollOff: 1.0, offK: 0.1, step: 0.3, cam: 6.8 },
-  car_e60: { mass: 1830, x0: -2.525, x1: 2.288, hw: 0.92, h: 1.45, belt: 0.98, clear: 0.14, wb: 2.888, track: 1.601, wheelR: 0.33, seat: [-0.2, 1.13, -0.37], pass: [[-0.2, 1.13, 0.37], [-1.03, 1.13, -0.38], [-1.03, 1.13, 0.38], [-1.03, 1.13, 0]],
+  car_e60: { mass: 1830, tank: 70, x0: -2.525, x1: 2.288, hw: 0.92, h: 1.45, belt: 0.98, clear: 0.14, wb: 2.888, track: 1.601, wheelR: 0.33, seat: [-0.2, 1.13, -0.37], pass: [[-0.2, 1.13, 0.37], [-1.03, 1.13, -0.38], [-1.03, 1.13, 0.38], [-1.03, 1.13, 0]],
     droop: 0.09, bump: 0.14, brakeBias: 0.65, abs: true, drive: 'rwd', lsd: 0.45, pre: 0.3, vlock: 3, rg: 1.07, cg: 0.5, hcg: 0.5, mu: 1.12, muOff: 0.6, gears: [3.985, 2.652, 1.806, 1.392, 1.159, 1.0, 0.833], fin: 3.62, idle: 800, red: 8250,
     accel: 14.5, maxV: 55, brake: 11.5, rev: 8, steer: 0.57, lock: 0.9, beta: 1.0, roll: 0.15, rollOff: 1.0, offK: 0.1, step: 0.3, cam: 6.9 },
   // the two rally cars: all four wheels pull, long springs and knobbly tyres. The Quattro of 1981 with its five cylinders
   // and a heavy nose runs wide sooner; the Impreza WRC with the low flat four is lighter on its feet and quicker
-  car_quattro: { mass: 1290, x0: -2.219, x1: 2.203, hw: 0.84, h: 1.314, belt: 0.9, clear: 0.2, wb: 2.524, track: 1.386, wheelR: 0.317, seat: [-0.1, 1.11, -0.33], pass: [[-0.1, 1.11, 0.33]],
+  car_quattro: { mass: 1290, tank: 90, x0: -2.219, x1: 2.203, hw: 0.84, h: 1.314, belt: 0.9, clear: 0.2, wb: 2.524, track: 1.386, wheelR: 0.317, seat: [-0.1, 1.11, -0.33], pass: [[-0.1, 1.11, 0.33]],
     droop: 0.13, bump: 0.17, brakeBias: 0.64, abs: false, drive: '4wd', lsd: 0.3, pre: 0.2, vlock: 1, rg: 1.12, cg: 0.45, hcg: 0.5, mu: 1.06, muOff: 0.82, gears: [3.6, 2.125, 1.458, 1.071, 0.857], fin: 4.5, idle: 900, red: 6800,
     accel: 11.5, maxV: 47, brake: 10.5, rev: 8, steer: 0.6, lock: 0.85, beta: 0.95, roll: 0.15, rollOff: 0.55, offK: 0.035, step: 0.36, cam: 6.5 },
-  car_impreza: { mass: 1230, x0: -2.132, x1: 2.144, hw: 0.89, h: 1.389, belt: 0.93, clear: 0.2, wb: 2.52, track: 1.6, wheelR: 0.335, seat: [-0.17, 1.15, -0.39], pass: [[-0.17, 1.15, 0.39]],
+  car_impreza: { mass: 1230, tank: 75, x0: -2.132, x1: 2.144, hw: 0.89, h: 1.389, belt: 0.93, clear: 0.2, wb: 2.52, track: 1.6, wheelR: 0.335, seat: [-0.17, 1.15, -0.39], pass: [[-0.17, 1.15, 0.39]],
     droop: 0.13, bump: 0.17, brakeBias: 0.63, abs: false, drive: '4wd', lsd: 0.4, pre: 0.3, vlock: 2, rg: 1.1, cg: 0.47, hcg: 0.48, mu: 1.1, muOff: 0.82, gears: [3.166, 1.882, 1.296, 0.972, 0.78], fin: 4.8, idle: 900, red: 7400,
     accel: 13.5, maxV: 50, brake: 11, rev: 8, steer: 0.6, lock: 0.9, beta: 1.0, roll: 0.15, rollOff: 0.55, offK: 0.035, step: 0.36, cam: 6.5 },
   // the quad bike: a V-twin of 0.8 l under a third of a ton, balloon tyres that do not mind the ground
-  car_outlander: { mass: 330, x0: -1.096, x1: 1.096, hw: 0.57, h: 1.12, belt: 0.88, clear: 0.3, wb: 1.3, track: 0.943, wheelR: 0.331, saddle: true, seat: [-0.02, 1.6, 0], pass: [[-0.5, 1.66, 0]],
+  car_outlander: { mass: 330, tank: 20, x0: -1.096, x1: 1.096, hw: 0.57, h: 1.12, belt: 0.88, clear: 0.3, wb: 1.3, track: 0.943, wheelR: 0.331, saddle: true, seat: [-0.02, 1.6, 0], pass: [[-0.5, 1.66, 0]],
     droop: 0.15, bump: 0.19, brakeBias: 0.58, abs: false, drive: '4wd', lsd: 0.3, pre: 0.2, vlock: 1, rg: 1.05, cg: 0.48, hcg: 0.42, mu: 1.02, muOff: 0.88, gears: [2.7, 1.85, 1.35, 1.02, 0.8], fin: 9.6, idle: 1100, red: 7800,
     accel: 11, maxV: 31, brake: 9, rev: 6, steer: 0.62, lock: 0.75, beta: 0.8, roll: 0.18, rollOff: 0.3, offK: 0.012, step: 0.46, cam: 4.6, camUp: 0.85 },
 };
@@ -332,6 +332,9 @@ const KNOCK_R = 2.6, AIR_R = 1.6, AIR_PR = 2, CAR_E = 0.2;   // CAR_E: the bounc
    swung over by the keys and the car does not spin round; push keeps the speed of the slide up (m/s² along its way) */
 export const DSC = { lat: 1.4, yaw: 6.4, cap: 6.6, hold: 0.09, pull: 2.2 };
 export const DRIFT = { front: 1.4, rear: 1.05, angle: 0.3, angleK: 0.5, beta: 2.6, yaw: 6, cap: 9, push: 2.5 };
+/* what the engine burns: BURN.work — litres for a joule of its work (0.38 l for a kilowatt-hour), BURN.idle — litres a
+   second at its idle revs, more as they rise; both HASTE times over (server/petrol.mjs says why) */
+const HASTE = 6, BURN = { work: 0.38 / 3.6e6 * HASTE, idle: 0.9 / 3600 * HASTE };
 const pk = s => (s > 1e-6 ? Math.sin(1.5 * Math.atan(1.732 * s)) / s : 2.598);
 // Two evenly loaded tyres have slightly more grip than the same axle riding on one tyre.
 const tyreGrip = (load, staticLoad, mu) => mu * load * 1.08 / (1 + 0.08 * load / staticLoad);
@@ -721,6 +724,10 @@ export function driveStep(c, inp, dt, env) {
   if (couple >= 1) c.clutch = 1;
   else if (Math.abs(thr) > 0.05 && !hand) c.clutch = Math.min(1, c.clutch + dt / 0.3);
   else if (rimRpm < S.idle) c.clutch = Math.max(0, c.clutch - dt / 0.15);
+  /* the petrol (c.fuel, litres; none given — it does not end). The last half litre does not reach the pump all the time: the
+     engine stutters. With the tank dry it is dead, and the gas turns the starter in the first gear: the car crawls */
+  const dry = c.fuel != null && c.fuel <= 0, gasp = !dry && c.fuel < 0.5 && Math.sin(c.fuel * 260) > 0.2;
+  let work = 0;
   const J = 0.1 + 0.3 * (gr / S.gears[0]) ** 2 * couple;   // the driven wheels, with the engine behind them once the clutch is in: their inertia as a share of the car's mass
   // the engine's revs at the driven wheels' turning (rw) and its pull at them (m/s², per kilogram of the car)
   const engine = rw => {
@@ -735,6 +742,8 @@ export function driveStep(c, inp, dt, env) {
       if (c.gear >= 0) f = Math.min(f * ease, most);
       f *= (1 - 0.45 * dmg) * massK;   // a broken car pulls weaker; people in the seats add mass
     }
+    if (dry) f = hand || Math.abs(thr) < 0.05 ? 0 : (thr > 0 === c.gear >= 0 ? 1.1 * thr * clamp(1.6 - Math.abs(u0), 0, 1) : 0);
+    else if (gasp) f = 0;
     return [rpm, f];
   };
   const brakeDemand = thr < -0.05 && u0 > 0.5 && c.gear >= 0 ? -thr : thr > 0.05 && u0 < -0.5 && c.gear < 0 ? thr : 0;
@@ -757,6 +766,7 @@ export function driveStep(c, inp, dt, env) {
     c.brakePedal += clamp(brakeDemand - c.brakePedal, -12 * h, 7 * h);
     const brake = c.brakePedal * S.brake * (1 - 0.38 * dmg) * massK;
     const drive = brake ? 0 : engine((u + c.ws) * kr)[1];
+    work += Math.abs(drive * (Math.abs(u) + c.ws)) * h;
     for (let k = 0; k < 4; k++) grip[k] = k < 2 ? tyreGrip(c.loads[k], staticFront, mu[k]) : S.rg * tyreGrip(c.loads[k], staticRear, mu[k]);
     // A locked wheel still has to spin back up after pedal release. Apply gas through the same contact until it rolls.
     const recovering = !brake && c.brakeRim && !hand && Math.abs(u) > 1 && c.brakeSlip.some((slip, k) => slip > KP && grip[k] > 0.35);
@@ -1026,6 +1036,7 @@ export function driveStep(c, inp, dt, env) {
     }
     c.bc = betaOf(c);
   }
+  if (c.fuel > 0) c.fuel = Math.max(0, c.fuel - BURN.work * S.mass * work - BURN.idle * Math.max(1, (c.rpm || 0) / S.idle) * dt);
   c.bc = betaOf(c);
   c.esc += ((esc > 0.3 ? 1 : 0) - c.esc) * Math.min(1, dt * 8);   // the lamp of DSC at work
   // what the driver feels (the body's sway on its springs): the pull forward and the side

@@ -234,7 +234,7 @@ function buildStops(ctx) {
   const pi = add(inkP.mesh(im)); if (pi) pi.userData.moves = true;
   for (const [x, z, y0, v0, v1, i0, i1] of poles) {
     const parts = [{ geo: pm.geometry, v0, v1, nrm: true }]; if (pi && i1 > i0) parts.push({ geo: pi.geometry, v0: i0, v1: i1, nrm: true });
-    addPole(x, z, 0.08, rangeFall(parts, x, y0, z, 2.95, 0.045));
+    addPole(x, z, 0.08, rangeFall('sign', parts, x, y0, z, 2.95));
   }
 }
 
