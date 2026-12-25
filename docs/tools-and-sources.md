@@ -8,7 +8,6 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
-| Claude (тред «Проработать все магазины города») | `claude/project-thread-0hkk40` | Магазины и торговые центры внутри, сквозной проезд | `src/buildings/shop*.js`, `shops-plan.mjs`, `src/landmarks/shops.js`, `carve.js` |
 
 ## Автономный цикл улучшений
 

@@ -30,6 +30,7 @@ import { EDGE_FRAG, FILM_GLSL, GLOW_DOWN_FRAG, GLOW_IN_FRAG, GLOW_UP_FRAG, GRADE
 import { WATER_SKY, waterSkyU, waterSsr } from '../world/water.js';
 import { WAVE_TEX, wavesFrame } from '../world/waves.js';
 import { GRASS, grassFrame } from '../world/grass.js';
+import { HAZE } from '../game/fire.js';
 import { TILE, reduceMotion } from '../core/env.js';
 
 /* ---------- HDR post-processing: ambient occlusion from depth, the mirror of the water, the sun shafts ----------
@@ -300,6 +301,7 @@ ${RAY_GLSL}
 uniform sampler2D tScene; uniform sampler2D tAO; uniform sampler2D tSSR; uniform sampler2D tGlow;
 uniform vec2 uAoPx; uniform vec2 uSsrPx; uniform float uExposure; uniform float uBloom; uniform float uAo; uniform float uContact; uniform float uSsr; uniform float uSeed; uniform float uCarSpeed;
 uniform sampler2D tRays; uniform vec3 uLightView; uniform vec3 uRayC; uniform int uRayMode;
+uniform vec4 uHaze; uniform vec2 uHazeZT;
 uniform vec3 uFilm; uniform float uSat; uniform vec3 uShade; uniform vec3 uLight; uniform float uLuma;
 varying vec2 vUv;
 ${FILM_GLSL}${GRADE_GLSL}
@@ -333,8 +335,18 @@ float skyLight() {
   }
   return s * (fade / 24.0);
 }
+// the air shimmering over burning fuel (src/game/fire.js HAZE): uHaze is the middle of it on the screen, its half size in
+// screen heights and how far it bends; uHazeZT its distance and the time. Nothing nearer than the fire is bent.
+vec2 hazeUv() {
+  vec2 d = (vUv - uHaze.xy) * vec2(uProj.z / uProj.w, 1.0) / uHaze.z; d.y *= 0.7;
+  float m = 1.0 - smoothstep(0.15, 1.0, length(d));
+  if (m <= 0.0 || zAt(vUv) < uHazeZT.x) return vUv;
+  float t = uHazeZT.y; vec2 p = d * 8.0 - vec2(0.0, t * 4.6);
+  vec2 w = vec2(sin(p.y * 2.3 + 1.7 * sin(p.x * 1.9 + t * 1.3)) + 0.6 * sin(p.y * 5.1 - p.x * 3.7), 0.7 * sin(p.x * 2.9 + p.y * 1.7 + 1.3 * sin(p.y * 2.1)));
+  return vUv + w * (m * uHaze.w);
+}
 void main() {
-  vec4 sceneSample = texture2D(tScene, vUv);
+  vec4 sceneSample = texture2D(tScene, uHaze.w > 0.0 ? hazeUv() : vUv);
   vec3 sceneCol = sceneSample.rgb;
   vec2 radial = vUv - vec2(0.5, 0.46); float speedBlur = uCarSpeed * smoothstep(0.10, 0.72, length(radial));
   if (speedBlur > 0.001) {
@@ -394,7 +406,7 @@ void main() {
 const fsCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), fsScene = new THREE.Scene();
 const fsQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), null); fsQuad.frustumCulled = false; fsScene.add(fsQuad);
 const fsMat = (frag, uniforms) => new THREE.ShaderMaterial({ vertexShader: FS_VERT, fragmentShader: frag, uniforms, depthTest: false, depthWrite: false });
-const PROJ = new THREE.Vector4(), PXV = new THREE.Vector2(), LIGHT_VIEW = new THREE.Vector3();
+const PROJ = new THREE.Vector4(), PXV = new THREE.Vector2(), LIGHT_VIEW = new THREE.Vector3(), HZ = new THREE.Vector3();
 const SOFT = /SwiftShader|llvmpipe|Software/i.test(GPU);   // software WebGL: no mirror in the glass, as no city cubes (cityprobe.js)
 // scale: the share of the drawing buffer the scene is drawn at (set by the frame rate, see src/game/perf.js); the
 // last pass draws it up to the full canvas
@@ -410,7 +422,7 @@ if (POST) {
   matGlowUp = fsMat(GLOW_UP_FRAG, { tSrc: t(), uPx: v2(), uMix: { value: 0.62 } }); matGlowUp.transparent = true;
   matRays = fsMat(RAY_FRAG, { tDepth: t(), tSun: t(), uProj: { value: PROJ }, uViewToSun: { value: new THREE.Matrix4() } });
   matFinal = fsMat(FINAL_FRAG, { tDepth: t(), uProj: { value: PROJ }, tScene: t(), tAO: t(), tSSR: t(), tGlow: t(), uAoPx: v2(), uSsrPx: v2(), uExposure: { value: 1 }, uBloom: { value: 0 }, uAo: { value: 0 }, uContact: { value: 0 }, uSsr: { value: 0 }, uSeed: { value: 0 }, uCarSpeed: CAR_SPEED, tRays: t(), uLightView: { value: LIGHT_VIEW }, uRayMode: { value: 0 }, uRayC: { value: new THREE.Color() },
-    uFilm: { value: new THREE.Vector3() }, uSat: { value: 1 }, uShade: { value: new THREE.Vector3(1, 1, 1) }, uLight: { value: new THREE.Vector3(1, 1, 1) }, uLuma: { value: 0 } });
+    uHaze: { value: new THREE.Vector4() }, uHazeZT: { value: new THREE.Vector2() }, uFilm: { value: new THREE.Vector3() }, uSat: { value: 1 }, uShade: { value: new THREE.Vector3(1, 1, 1) }, uLight: { value: new THREE.Vector3(1, 1, 1) }, uLuma: { value: 0 } });
   matEdge = fsMat(EDGE_FRAG, { tSrc: t(), uPx: v2(), uSharp: { value: 0.12 } });
 }
 function ppTargets(w, h, msaa, edge) {
@@ -495,6 +507,12 @@ function renderFrame() {
   u.tScene.value = PP.rt.texture; u.tDepth.value = PP.rt.depthTexture; u.tAO.value = PP.ao.texture; u.tSSR.value = PP.ssr.texture; u.tGlow.value = PP.bl[0].texture;
   u.uAoPx.value.set(1 / PP.ao.width, 1 / PP.ao.height); u.uSsrPx.value.set(1 / PP.ssr.width, 1 / PP.ssr.height); u.uExposure.value = T.exp; u.uBloom.value = q.bloom ? T.bloom : 0; u.uAo.value = q.ao ? 0.85 : 0; u.uContact.value = q.ao ? 0.9 : 0; u.uSsr.value = ssrOn ? 1 : 0; u.uSeed.value = reduceMotion ? 0 : (clock * 60 % 64);
   filmOf(T.con, u.uFilm.value); u.uSat.value = T.sat; u.uShade.value.fromArray(T.shade); u.uLight.value.fromArray(T.light); u.uLuma.value = q.edge ? 1 : 0;
+  // the hot air over a fire: seen within 60 m, weaker with the distance
+  u.uHaze.value.w = 0;
+  if (HAZE.k > 0.02 && !reduceMotion) {
+    HZ.set(HAZE.x, HAZE.y, HAZE.z).applyMatrix4(camera.matrixWorldInverse); const z = -HZ.z;
+    if (z > 1 && z < 60) { u.uHaze.value.set(0.5 + 0.5 * HZ.x / (z * PROJ.z), 0.5 + 0.5 * HZ.y / (z * PROJ.w), 0.5 * HAZE.r / (z * PROJ.w), Math.min(0.0019, 0.015 / z) * HAZE.k * (1 - z / 60)); u.uHazeZT.value.set(Math.max(1.2, z - HAZE.r), clock % 600); }
+  }
   // The AO blur has finished with ao2. Use it for the shafts even when AO is off. U.sunCol includes the storm.
   const strength = q.bloom ? T.rays * T.exp * THREE.MathUtils.smoothstep(-LIGHT_VIEW.z, 0.05, 0.45) : 0;
   u.tRays.value = PP.ao2.texture; u.uRayMode.value = 0;
