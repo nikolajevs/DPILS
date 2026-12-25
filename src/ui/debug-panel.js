@@ -33,7 +33,7 @@ function put(name, text, bad = false) {   // an empty text hides the row
   if (r.text === text) return;
   r.text = text; r.v.textContent = text; r.k.hidden = r.v.hidden = !text; r.v.classList.toggle('bad', bad);
 }
-const line = (...parts) => parts.filter(Boolean).join(' · ');
+const line = (...parts) => parts.filter(Boolean).map(s => s.replace(/ /g, '\u00a0')).join('\u00a0· ');   // a row breaks between its parts, not inside one
 const size = b => (b >= 1e9 ? (b / 1073741824).toFixed(1) + ' ГБ' : Math.round(b / 1048576) + ' МБ');
 const point = (x, y, z) => `x ${x.toFixed(1)}  z ${z.toFixed(1)}  y ${y.toFixed(1)}`;
 const count = n => (n >= 1e6 ? (n / 1e6).toFixed(1) + ' млн' : Math.round(n / 1000) + ' тыс.');
@@ -49,7 +49,7 @@ function browserName(ua = navigator.userAgent) {
   }
   return '';
 }
-const machine = line(cardName(GPU), browserName(), navigator.hardwareConcurrency ? navigator.hardwareConcurrency + ' потоков CPU' : '', MEM ? 'ОЗУ ' + (MEM >= 8 ? 'от 8' : MEM) + ' ГБ' : '');
+const machine = line(cardName(GPU), browserName(), navigator.hardwareConcurrency ? 'потоков CPU ' + navigator.hardwareConcurrency : '', MEM ? 'ОЗУ ' + (MEM >= 8 ? 'от 8' : MEM) + ' ГБ' : '');
 // the version of the page: written into index.html by the build (vite.config.mjs) — the commit, its pull request, its time
 const build = (() => {
   const m = document.querySelector('meta[name="build"]'), [commit, pr, at] = m ? m.content.split(' ') : [];
@@ -98,8 +98,8 @@ function debugPanel() {
   const deg = ((-camera.rotation.y * 180 / Math.PI) % 360 + 360) % 360;
   put('Камера', line(point(c.x, c.y, c.z), (c.y - groundH(c.x, c.z, c.y)).toFixed(1) + ' м над землёй', `курс ${deg.toFixed(0)}° наклон ${(camera.rotation.x * 180 / Math.PI).toFixed(0)}°`, `обзор ${camera.fov.toFixed(0)}°`));
   put('Прицел', aim());
-  const f = fighters(c.x, c.z, 100);
-  put('Игра', line(day.clock || day.name, stormState.on ? 'шторм' : '', doing(), `людей ${f.people}, ботов ${f.bots}, ближе 100 м ${f.near}`));
+  const f = fighters();
+  put('Игра', line(day.clock || day.name, stormState.on ? 'шторм' : '', doing(), `людей ${f.people}, ботов ${f.bots}, видно ${f.seen}`));
   const spread = MP.rtts.length ? Math.round(Math.max(...MP.rtts) - Math.min(...MP.rtts)) : 0;
   put('Сеть', line(MP.server, `пинг ${MP.rtt} мс (разброс ${spread})`, `${p.snaps} снимков/с`, `пауза до ${Math.round(p.gap)} мс`, p.kbs.toFixed(0) + ' КБ/с'));
   put('Версия', line(build, `открыта ${Math.round(performance.now() / 60000)} мин`));
