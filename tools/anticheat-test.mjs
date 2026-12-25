@@ -213,6 +213,8 @@ field(enter => {
   assert.ok(b.p.drive && c.p.ride === b.p.drive);
   let z = 0;
   for (let i = 1; i <= 80; i++) { now += 50; const v = Math.min(30, i); z -= v * 0.05; b.state({ c: [2, 0, z, 0, 0, 0, v, 0] }); c.state({ x: 2.3, y: 1.1, h: 1.1, z: z + 4 }); }
+  for (let v = 29.5; v >= 0; v -= 0.5) { now += 50; z -= v * 0.05; b.state({ c: [2, 0, z, 0, 0, 0, v, 0] }); c.state({ z: z + 4 }); }   // the brakes, not a wall: nobody is hurt
+  assert.equal(c.p.hp, 100);
   // he shoots on the move: the page's look and shots raise no flag, the driver has no gun
   const wide = V => {   // the widest of forty single shots from a car at V m/s
     let most = 0, v = 0;
@@ -227,6 +229,7 @@ field(enter => {
   assert.ok(still < 0.009 && fast > still && fast < 0.02, `the aim from a standing car ${still}, at 72 km/h ${fast}`);
   const mag = b.p.mag[0]; b.send({ t: 'shoot', w: 0, aim: [0, 0, -1] }); assert.equal(b.p.mag[0], mag);
   now += 50; c.send({ t: 'exit', x: 4, y: 1.7, z: z + 5 }); assert.ok(!c.p.ride && c.p.z === z + 5);
+  assert.ok(c.p.hp < 100 && c.p.hp > 50 && b.p.hp === 100, 'a jump at 72 km/h hurts the one who jumps, and only him: ' + c.p.hp);
   for (let i = 1; i <= 20; i++) { now += 50; c.state({ x: 4 + i * 0.3, y: 1.7, h: 1.7, z: z + 5 }); }
   for (const q of [b, c]) assert.deepEqual(q.reasons(), []);
   assert.ok(Math.abs(c.p.x - 10) < 0.01);
