@@ -45,7 +45,7 @@
    3d. The bots' eyes: noticing takes a moment (field of view, distance, stillness, a crouch), a shot is heard, leaves
       hide (server/foliage.mjs); a marksman climbs a fire ladder onto a roof and down; the RG-6 at a man on a roof and
       behind a wall. */
-import { DRONE_KINDS, RAID_FORMS, RAID_PLANS, BOT_HUBS, BULLET_G, CARGO, DOME_RISE, DRONES, FALL, GL, HIT, HOLY, INV, WEAPONS, NADE, NADE_STEP, NAPALM, RELOAD_MS, RESERVE, SIEGE, SMOKE, SPAWN, TRANSIT_HIT, W_BUS, W_DRONE, W_FALL, W_GL, W_TRAIN, W_TRAM, bulletAt, bulletDir, bulletDrop, dragDist, dragTime, dragVel, fireHeat, fireUnder, napalmCells, rayHit, smokeCore, smokeDepth, zoneDmg } from '../server/combat.mjs';
+import { DRONE_KINDS, RAID_FORMS, RAID_PLANS, BOT_HUBS, BULLET_G, CARGO, DOME_RISE, DRONES, FALL, GL, HIT, HOLY, INV, WEAPONS, NADE, NADE_STEP, NAPALM, RELOAD_MS, RESERVE, RICO, SIEGE, SMOKE, SPAWN, TRANSIT_HIT, W_BUS, W_DRONE, W_FALL, W_GL, W_TRAIN, W_TRAM, bulletAt, bulletDir, bulletDrop, canRicochet, dragDist, dragTime, dragVel, fireHeat, fireUnder, flightDist, flightTime, napalmCells, rayHit, ricochetDir, smokeCore, smokeDepth, zoneDmg } from '../server/combat.mjs';
 import { fromText, planRaid } from '../server/drones.mjs';
 import { createGame, MUZZLE } from '../server/game.mjs';
 import { makePhysics } from '../server/physics.mjs';
@@ -978,7 +978,7 @@ console.log('wall chord (shotPath penetration):');
   const shed = (x, z) => (Math.abs(x) < 3 && z > -10.3 && z < -10) ? { top: 12 } : null;
   const P = makePhysics(shed, () => 0);
   const sp = P.shotPath([0, 1.7, 0], [0, 0, -1], 160, 560, 0.0012, 0.45);
-  ok(sp.dist === 160 && sp.walls.length === 1 && near(sp.walls[0].f, 1 - 0.3 / 0.45, 0.03), 'the rifle punches the 0.3 m shed: the chord is spent, the factor left', JSON.stringify(sp.walls));
+  ok(sp.dist > 20 && sp.dist < 160 && sp.hit === 'ground' && sp.walls.length === 1 && near(sp.walls[0].f, 1 - 0.3 / 0.45, 0.03), 'the rifle punches the 0.3 m shed: the chord is spent, the slowed bullet meets the ground before its range', JSON.stringify(sp));
   ok(near(sp.walls[0].at, 10.3, 0.05), 'the exit face is the far side of the shed', String(sp.walls[0] && sp.walls[0].at));
   const sp0 = P.shotPath([0, 1.7, 0], [0, 0, -1], 160, 380, 0.01, 0);
   ok(near(sp0.dist, 10, 0.05) && !sp0.walls.length, 'the shotgun (budget 0) dies at the entry face', String(sp0.dist));
@@ -992,11 +992,11 @@ console.log('wall chord (shotPath penetration):');
   ok(near(makePhysics(over, () => 0).shotPath([0, 1.7, 0], [0, 0, -1], 140, 560, 0.001, 0.6).dist, 10, 0.05), 'a 0.7 m wall is past the machine gun budget too');
   const half = (x, z) => (Math.abs(x) < 3 && z > -10.5 && z < -10) ? { top: 12 } : null;
   const spm = makePhysics(half, () => 0).shotPath([0, 1.7, 0], [0, 0, -1], 140, 560, 0.001, 0.6);
-  ok(spm.dist === 140 && near(spm.walls[0].f, 1 - 0.5 / 0.6, 0.03), 'the machine gun punches 0.5 m of its 0.6 budget', JSON.stringify(spm.walls));
+  ok(spm.dist > 20 && spm.dist < 140 && spm.walls.length === 1 && near(spm.walls[0].f, 1 - 0.5 / 0.6, 0.03), 'the machine gun punches 0.5 m of its 0.6 budget, then the slowed bullet meets the ground', JSON.stringify(spm));
   // the budget carries across two sheds: 0.2 + 0.2 = 0.4 of 0.45 — through both, barely; a third stops the bullet
   const two = (x, z) => ((Math.abs(x) < 3 && z > -8.2 && z < -8) || (Math.abs(x) < 3 && z > -12.2 && z < -12)) ? { top: 12 } : null;
   const spt = makePhysics(two, () => 0).shotPath([0, 1.7, 0], [0, 0, -1], 160, 560, 0.0012, 0.45);
-  ok(spt.dist === 160 && spt.walls.length === 2 && near(spt.walls[1].f, 1 - 0.4 / 0.45, 0.04), 'two thin sheds: the budget carries, the factors multiply down', JSON.stringify(spt.walls));
+  ok(spt.dist > 20 && spt.dist < 160 && spt.walls.length === 2 && near(spt.walls[1].f, 1 - 0.4 / 0.45, 0.04), 'two thin sheds: the budget carries, the factors multiply down, the slowed bullet meets the ground', JSON.stringify(spt));
 }
 {
   // the game: a target behind the shed is hit, weakly and later; the kill carries the bullet's own vector
@@ -2785,6 +2785,64 @@ console.log('drone raid event (createGame, controlled clock):');
     const rows = [[1, 0, 0, 0], [2, 499, 0, 0], [3, 501, 0, 0], [4, 0, 0, -2000]]; ok(g.raid.near(rows, 0, 0).length === 2 && g.raid.near(undefined, 0, 0) === undefined, 'a page gets only the drones round its player');
     g.stop();
   }
+}
+
+/* ---------- 2n. the slowed bullet after a punched wall, and the ricochet ---------- */
+console.log('ballistics after a wall, ricochet:');
+{
+  const walls = [{ at: 10.3, f: 1 - 0.3 / 0.45 }];
+  const t0 = flightTime(90, 560, 0.0012), t1 = flightTime(90, 560, 0.0012, walls);
+  ok(t1 > t0 + 0.15, 'a punched wall lengthens the flight', t0.toFixed(3) + ' → ' + t1.toFixed(3));
+  ok(near(flightTime(40, 560, 0.0012, []), dragTime(40, 560, 0.0012), 1e-9), 'no walls: flightTime is the old dragTime');
+  ok(near(flightDist(flightTime(55, 560, 0.0012, walls), 560, 0.0012, walls), 55, 1e-4), 'flightDist inverts flightTime through a wall');
+  const drop0 = bulletDrop(90, 560, 0.0012), drop1 = bulletDrop(90, 560, 0.0012, walls);
+  ok(drop1 > drop0 + 0.4, 'the slowed bullet falls farther over the same metres', drop0.toFixed(3) + ' → ' + drop1.toFixed(3));
+  const y0 = bulletAt([0, 1.7, 0], [0, 0, -1], 90, 560, 0.0012)[1];
+  const y1 = bulletAt([0, 1.7, 0], [0, 0, -1], 90, 560, 0.0012, [0, 0, 0], walls)[1];
+  ok(y1 < y0 - 0.4, 'bulletAt rides the deeper arc after the wall', y0.toFixed(3) + ' → ' + y1.toFixed(3));
+  ok(canRicochet([0, 0, -1], [0, 0, 1], 500) === false, 'a head-on hit does not ricochet');
+  ok(canRicochet([0.98, 0, -0.2], [0, 0, 1], 500), 'a glance off a wall can ricochet');
+  ok(!canRicochet([0.98, 0, -0.2], [0, 0, 1], 80), 'a slow bullet embeds instead of glancing');
+  const rd = ricochetDir([0.2, 0, -1], [0, 0, 1]);
+  ok(rd[2] > 0.5 && near(Math.hypot(...rd), 1, 1e-6), 'the ricochet leaves the face', JSON.stringify(rd));
+}
+{
+  // a thick wall along z, the shot glances along it: the first face throws the bullet back out
+  const wall = (x, z) => (x > 2 && x < 8 && z < 4 && z > -40) ? { top: 12 } : null;
+  const P = makePhysics(wall, () => 0);
+  const head = P.shotFlight([0, 1.7, 0], [1, 0, 0], 40, 560, 0.0012, 0.45);
+  ok(!head.bounce && head.dist < 3, 'a square hit on the wall stops there', JSON.stringify({ dist: head.dist, bounce: !!head.bounce }));
+  const glance = P.shotFlight([0, 1.7, 0], [0.22, 0, -0.975], 80, 560, 0.0012, 0.45);
+  ok(glance.bounce && glance.bounce.d[0] < 0, 'a glance ricochets back off the wall', JSON.stringify(glance.bounce && glance.bounce.d));
+  ok(glance.bounce && glance.bounce.speed < 560 * RICO.keep + 1 && glance.bounce.speed > 200, 'the ricochet keeps a share of the speed', String(glance.bounce && glance.bounce.speed));
+}
+{
+  // water: a steep shot splashes in, a flat one skips
+  const water = (x, z) => z < -8 ? 0 : null;
+  const P = makePhysics(() => null, () => 0, water);
+  const steep = P.shotFlight([0, 1.7, 0], [0, -0.7, -0.714], 40, 560, 0.0012, 0.45);
+  ok(!steep.bounce, 'a steep shot into the water does not skip', JSON.stringify({ hit: steep.hit, bounce: !!steep.bounce }));
+  const skip = P.shotFlight([0, 1.2, 0], [0, -0.08, -0.997], 80, 820, 0.00013, 1.2);
+  ok(skip.bounce && skip.bounce.d[1] > 0, 'a flat shot skips off the water', JSON.stringify(skip.bounce && skip.bounce.d));
+}
+{
+  // the game: a target behind the shed is still hit, and the punched bullet arrives lower than the muzzle arc
+  let clock = 1e6;
+  const shed = (x, z) => (Math.abs(x) < 3 && z > -10.3 && z < -10) ? { top: 12 } : null;
+  const g = createGame({ world: flatWorld(shed), area: { cx: 0, cz: 0 }, now: () => clock, name: 'slowdrop' });
+  const A = seat(g, conn()), B = seat(g, conn());
+  msg(A, { t: 'join', name: 'Стрелок', x: 0, z: 0, yaw: 0 });
+  msg(B, { t: 'join', name: 'Мишень', x: 0, z: -28, yaw: 0 });
+  clock += 3000;
+  msg(A, { t: 'state', x: 0, y: 1.7, z: 0, yaw: 0, pitch: 0 });
+  msg(B, { t: 'state', x: 0, y: 1.7, z: -28, yaw: 0, pitch: 0 });
+  const L = Math.hypot(0.55, 28), d = [0, -0.55 / L, -28 / L];
+  msg(A, { t: 'shoot', w: 0, rays: [d] });
+  clock += 250; g.stepBullets();
+  const bh = A.last('bhit');
+  ok(bh && bh.v === B.handle.player.id, 'the punched shot still reaches the target behind the shed', JSON.stringify(bh));
+  ok(bh && bh.at[1] < 1.25, 'after the shed the bullet is lower than a full-speed arc would put it', String(bh && bh.at[1]));
+  g.stop();
 }
 
 console.log(fail ? `\n${fail} FAILED, ${pass} passed` : `\nall ${pass} tests passed`);

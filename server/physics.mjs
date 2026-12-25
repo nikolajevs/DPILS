@@ -4,7 +4,7 @@
    and fences: the fences of the city (src/world/fence-shots.mjs fenceIndex), which the shots and the looks cross and
    the grenades bounce off, and top(x, z): a height the ground round the point does not rise over, cheaper to ask than
    the ground: a look flies above it nearly all the way, and the server takes hundreds of looks a tick. */
-import { NADE, bulletDrop, segToSegment } from './combat.mjs';
+import { NADE, RICO, bulletAt, bulletDir, bulletDrop, bulletSpeed, canRicochet, ricochetDir, segToSegment } from './combat.mjs';
 import { pip } from '../src/buildings/warehouses.mjs';
 export function makePhysics(buildingAt, ground, water = null, fences = null, top = null, ramp = null) {
   const foot = ramp ? (x, z, y = null) => Math.max(ground(x, z, y), ramp(x, z)) : ground;   // ramp(x, z): the ramp before the door of a shop, or −Infinity — a grenade lies and rolls on it
@@ -28,8 +28,16 @@ export function makePhysics(buildingAt, ground, water = null, fences = null, top
   // opaque ones too (the sheet, the boards). fence: what the shot met last, when a fence ended it ({ mat, nx, nz }).
   function scan(o, d, len, v, k, pen, mode = 1) {
     const walls = []; let spent = 0, budget = pen || 0;
-    const ev = fences ? fences.hits(o, d, len, v ? t => o[1] + d[1] * t - bulletDrop(t, v, k) : null) : null;
+    const dropAt = t => v ? bulletDrop(t, v, k, walls) : 0;
+    const yAt = v ? t => o[1] + d[1] * t - dropAt(t) : null;
+    let ev = fences ? fences.hits(o, d, len, yAt) : null;
     let ei = 0, fence = null;
+    // a punched wall slows the bullet: the arc after it falls more, so the fences still ahead are read again
+    const refresh = from => {
+      if (!fences || !v) return;
+      ev = fences.hits(o, d, len, yAt); ei = 0;
+      while (ev && ei < ev.length && ev[ei].t < from - 1e-6) ei++;
+    };
     // the fences crossed before lim: the distance where one ends the flight, or −1
     const through = lim => {
       for (; ev && ei < ev.length && ev[ei].t < lim; ei++) {
@@ -39,17 +47,18 @@ export function makePhysics(buildingAt, ground, water = null, fences = null, top
         if (e.cost >= budget - 1e-6) { fence = e; return e.t; }   // no budget left for it: dies in it
         spent += e.cost; budget -= e.cost;
         walls.push({ at: e.t, f: 1 - spent / pen, mat: e.mat });
+        refresh(e.t);
       }
       return -1;
     };
-    const done = dist => fence && fence.t === dist ? { dist, spent, walls, fence } : { dist, spent, walls };
+    const done = dist => fence && fence.t === dist ? { dist, spent, walls, fence, hit: 'fence' } : { dist, spent, walls, hit: 'range' };
     const block = t => {
-      const x = o[0] + d[0] * t, y = o[1] + d[1] * t - (v ? bulletDrop(t, v, k) : 0), z = o[2] + d[2] * t, over = mode === 2 && top && y > top(x, z);
+      const x = o[0] + d[0] * t, y = o[1] + d[1] * t - dropAt(t), z = o[2] + d[2] * t, over = mode === 2 && top && y > top(x, z);
       if (!over && y < ground(x, z, y)) return 1;   // the ground itself, a hill slope included
       const b = buildingAt(x, z, y);   // solid at this height: a canopy on posts is open under its plate
       return (b && y < (b.wh ? b.wh.top : b.y != null ? b.y : ground(x, z, y) + (b.top || 12) - (b.prop ? 0 : 1))) ? 2 : 0;   // a hollow hall (warehouses.mjs) or home (houses.mjs) answers exactly: its room, gates, windows, slabs and crates (b.y: the absolute top of a thing in it); a crate has no roof margin
     };
-    if (block(0)) return { dist: 0, spent, walls };
+    if (block(0)) return { dist: 0, spent, walls, hit: 'wall' };
     let prev = 0, t = 0.2;
     while (t < len) {
       const bl = block(t);
@@ -57,7 +66,7 @@ export function makePhysics(buildingAt, ground, water = null, fences = null, top
       let lo = prev, hi = t;
       for (let i = 0; i < 6; i++) { const m = (lo + hi) / 2; if (block(m)) hi = m; else lo = m; }
       { const f = through(hi); if (f >= 0) return done(f); }   // a fence before the face
-      if (bl === 1 || !budget || mode !== 1) return { dist: hi, spent, walls };   // the ground, or no budget: dies at the face
+      if (bl === 1 || !budget || mode !== 1) return { dist: hi, spent, walls, hit: bl === 1 ? 'ground' : 'wall' };   // the ground, or no budget: dies at the face
       // the chord: walk the arc through the outline until it lets go (a touching neighbour is one thick wall)
       let exit = -1, gHit = -1;
       for (let s = hi + 0.25; s < len; s += 0.25) {
@@ -68,23 +77,68 @@ export function makePhysics(buildingAt, ground, water = null, fences = null, top
       if (gHit >= 0) {   // the ground catches the arc inside the outline
         let lo2 = gHit - 0.25, hi2 = gHit;
         for (let i = 0; i < 6; i++) { const m = (lo2 + hi2) / 2; if (block(m) === 1) hi2 = m; else lo2 = m; }
-        return { dist: hi2, spent, walls };
+        return { dist: hi2, spent, walls, hit: 'ground' };
       }
-      if (exit < 0) return { dist: hi, spent, walls };   // the outline holds past the range: no confirmed exit, no punch
+      if (exit < 0) return { dist: hi, spent, walls, hit: 'wall' };   // the outline holds past the range: no confirmed exit, no punch
       let lo2 = exit - 0.25, hi2 = exit;
       for (let i = 0; i < 6; i++) { const m = (lo2 + hi2) / 2; if (block(m)) lo2 = m; else hi2 = m; }
       const chord = hi2 - hi;
-      if (chord >= budget - 1e-6) return { dist: hi, spent, walls };   // too thick: the bullet dies at the entry face
+      if (chord >= budget - 1e-6) return { dist: hi, spent, walls, hit: 'wall' };   // too thick: the bullet dies at the entry face
       spent += chord; budget -= chord;
       walls.push({ at: hi2, f: 1 - spent / pen });
+      refresh(hi2);
       prev = hi2; t = hi2 + 0.2;   // out of the wall: scan on, the budget carries to the next house
       while (ev && ei < ev.length && ev[ei].t < hi2) ei++;   // a fence inside the house is the house's
     }
     { const f = through(len); if (f >= 0) return done(f); }
-    return { dist: len, spent, walls };
+    return { dist: len, spent, walls, hit: 'range' };
   }
   const freePath = (o, d, len, v) => scan(o, d, len, v, 0, 0, 0).dist;
   const shotPath = (o, d, len, v, k, pen) => scan(o, d, len, v, k || 0, pen || 0, 1);
+  // the outward normal of the face a stopped shot met: water and a roof look up, a wall looks back along the nearest free side
+  function hitNormal(o, d, s, v, k, walls, hit, fence) {
+    const p = bulletAt(o, d, s, v, k, [0, 0, 0], walls), dir = bulletDir(d, s, v, k, [0, 0, 0], walls);
+    if (fence) { const l = Math.hypot(fence.nx, fence.nz) || 1; return [fence.nx / l, 0, fence.nz / l]; }
+    const x = p[0], y = p[1], z = p[2];
+    if (hit === 'ground' || (water && water(x, z) != null && y - ground(x, z, y) < 0.35)) {
+      const e = 0.45, hx = ground(x + e, z, y) - ground(x - e, z, y), hz = ground(x, z + e, y) - ground(x, z - e, y);
+      const n = [-hx / (2 * e), 1, -hz / (2 * e)], L = Math.hypot(...n) || 1; return [n[0] / L, n[1] / L, n[2] / L];
+    }
+    const b = buildingAt(x, z, y);
+    const roof = b && (b.wh ? b.wh.top : b.y != null ? b.y : ground(x, z, y) + (b.top || 12));
+    if (roof != null && y > roof - 0.45 && dir[1] < -0.15) return [0, 1, 0];
+    const e = 0.12, solid = (px, pz) => !!buildingAt(px, pz, y);
+    let nx = (solid(x - e, z) ? 1 : 0) - (solid(x + e, z) ? 1 : 0), nz = (solid(x, z - e) ? 1 : 0) - (solid(x, z + e) ? 1 : 0);
+    if (!nx && !nz) { nx = -dir[0]; nz = -dir[2]; }
+    const L = Math.hypot(nx, nz) || 1; nx /= L; nz /= L;
+    if (nx * dir[0] + nz * dir[2] > 0) { nx = -nx; nz = -nz; }
+    return [nx, 0, nz];
+  }
+  /* One shot, and at most one ricochet. The first leg is shotPath. A hard face (wall, concrete fence, water, roof) throws
+     a fast glancing bullet on: the reflected direction, the speed cut by RICO.keep, the rest of the range. Dirt and a
+     steep hit stay where they struck. Returns the first leg plus bounce: { at, o, d, speed, walls, dist, hit } or null.
+     at is metres from o along the first leg. */
+  function shotFlight(o, d, len, v, k, pen) {
+    const first = scan(o, d, len, v, k || 0, pen || 0, 1);
+    const out = { dist: first.dist, spent: first.spent, walls: first.walls, fence: first.fence, hit: first.hit, bounce: null };
+    if (!(v > 0) || first.hit === 'range' || !(first.dist > 0.05) || first.dist >= len - 0.05) return out;
+    const p = bulletAt(o, d, first.dist, v, k, [0, 0, 0], first.walls);
+    const wet = !!(water && water(p[0], p[2]) != null && p[1] - ground(p[0], p[2], p[1]) < 0.4);
+    if (first.hit === 'ground' && !wet) return out;   // earth and a road swallow the bullet
+    if (first.hit === 'fence' && first.fence && first.fence.mat !== 'conc' && first.fence.mat !== 'brick' && first.fence.mat !== 'metal') return out;
+    const dir = bulletDir(d, first.dist, v, k, [0, 0, 0], first.walls);
+    const n = hitNormal(o, d, first.dist, v, k, first.walls, wet ? 'ground' : first.hit, first.fence);
+    const spd = bulletSpeed(first.dist, v, k, first.walls);
+    if (!canRicochet(dir, n, spd)) return out;
+    const nd = ricochetDir(dir, n), spd2 = spd * RICO.keep;
+    const o2 = [p[0] + nd[0] * 0.04, p[1] + nd[1] * 0.04, p[2] + nd[2] * 0.04];
+    const left = Math.max(0, len - first.dist);
+    const pen2 = (pen || 0) * RICO.keep;
+    const second = scan(o2, nd, left, spd2, k || 0, pen2, 1);
+    out.bounce = { at: first.dist, o: o2, d: nd, speed: spd2, walls: second.walls, dist: second.dist, hit: second.hit, fence: second.fence || null, n };
+    out.hit = second.hit;
+    return out;
+  }
   // a look: as freePath, but the sheet and the boards of a fence hide what is behind too (the bots' eyes, the spawns)
   const sightPath = (o, d, len) => scan(o, d, len, 0, 0, 0, 2).dist;
   // the first edge of the outline r the segment a→b crosses: { t, x, z, nx, nz } (the normal faces the motion), or null
@@ -271,5 +325,5 @@ export function makePhysics(buildingAt, ground, water = null, fences = null, top
   const nadeStart = (o, e) => { const c = fences && fences.nade ? fences.nade(o[0], o[1], o[2], e[0], e[1], e[2], NADE.r) : null; return c ? [c.x, c.y, c.z] : e; };
   // where a person can stand: no house, not in the river, a pond or a moat (the ground more than two metres under the square)
   const walkable = (x, z) => !buildingAt(x, z) && ground(x, z) > -2;   // a standing body: open canopies and passages are walkable
-  return { freePath, shotPath, sightPath, stepNade, nadeStart, walkable };
+  return { freePath, shotPath, shotFlight, sightPath, stepNade, nadeStart, walkable };
 }

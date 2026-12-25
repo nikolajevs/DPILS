@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import { buildingAt } from '../world/data.js';
+import { buildingAt, waterAt } from '../world/data.js';
 import { pip } from '../core/util.js';
 import { walkH } from '../world/walkgrid.js';
 import { LIGHTDIR, U, camera, scene } from '../render/renderer.js';
 import { worldSpace } from '../render/world-space.js';
 import { carAt } from '../world/car-hit.js';
-import { WEAPONS, bulletAt, bulletDir, bulletDrop, dragDist } from '../../server/combat.mjs';
+import { WEAPONS, bulletAt, bulletDir, bulletDrop, flightDist, flightTime } from '../../server/combat.mjs';
 import { domeCross, domeHit } from './siege.js';
 import { clearGlass, glassEvents, glassHit, glassSamples, onSpray, passGlass, tickGlass } from './glass.js';
 import { pageFences } from '../world/fence-index.js';
@@ -16,7 +16,7 @@ import { shellNormal } from '../world/vidzemes-tunnel.mjs';
 /* ---------- realistic shots: flying tracers, bullet marks, dust, sparks, shells ----------
    The game (mp.js) knows where every bullet stops: a wall, the ground or a body. This module draws the consequences.
    A tracer is a short bright streak that really flies at the weapon's muzzle velocity, braked by the same drag
-   (dragDist: the server's v(t) = v0/(1+k·v0·t), server/combat.mjs) along the same falling arc (bulletAt: gravity sinks
+   (flightDist: the server's v(t) = v0/(1+k·v0·t), slower after a punched wall) along the same falling arc (bulletAt: gravity sinks
    the bullet ½·g·t(s)², ~1.23 m at 400 m with the sniper), so the streak and the hit arrive together; the server's 'bhit' cuts it short at a body;
    when its head reaches the end of the path, the mark appears: a bullet hole on the surface, a puff of dust, sparks
    off stone, a wisp of smoke. The hole is oriented by the true surface normal (the nearest wall edge of the building
@@ -123,7 +123,7 @@ function dmgFloat(x, y, z, text, cls) {
    (fxSamples), else at the first shot. */
 const fenceIdx = pageFences;
 // the fences crossed on the arc from o along d up to len, nearest first (the server rounds the length to 0.1 m: a little over)
-const fenceEvents = (o, d, len, v, k) => fenceIdx().hits(o, d, len + 0.1, t => o[1] + d[1] * t - bulletDrop(t, v, k));
+const fenceEvents = (o, d, len, v, k, walls) => fenceIdx().hits(o, d, len + 0.1, t => o[1] + d[1] * t - bulletDrop(t, v, k, walls));
 // of those, the one the bullet stopped on: the crossing within the rounding of the length
 function fenceEnd(ev, len) {
   let best = null;
@@ -141,18 +141,18 @@ const fenceStop = (o, d, len, v, k) => { const e = fenceEnd(fenceEvents(o, d, le
    A point-blank mark (len near 0, the muzzle resting on the face) bisects from 0 and lands on the face itself.
    The point rides the bullet's falling arc (bulletAt at the weapon's velocity), the same one the server flew.
    A fence crossed at the end (ev: the tracer's crossings) is the surface: its face and its material. */
-function refine(o, d, len, v, k, ev = fenceEvents(o, d, len, v, k)) {
+function refine(o, d, len, v, k, ev = fenceEvents(o, d, len, v, k), walls) {
   const fe = fenceEnd(ev, len);
-  if (fe) { const [x, y, z] = bulletAt(o, d, fe.t, v, k); return { x, y, z, n: [fe.nx, 0, fe.nz], kind: 'fence', mat: fe.mat || 'conc' }; }
+  if (fe) { const [x, y, z] = bulletAt(o, d, fe.t, v, k, [0, 0, 0], walls); return { x, y, z, n: [fe.nx, 0, fe.nz], kind: 'fence', mat: fe.mat || 'conc' }; }
   const block = t => {
-    const x = o[0] + d[0] * t, y = o[1] + d[1] * t - bulletDrop(t, v, k), z = o[2] + d[2] * t, g = groundH(x, z, y);
+    const x = o[0] + d[0] * t, y = o[1] + d[1] * t - bulletDrop(t, v, k, walls), z = o[2] + d[2] * t, g = groundH(x, z, y);
     if (y < g) return 1;
     const b = buildingAt(x, z, y); return b && y < (b.y ?? g + (b.top || 12)) ? 2 : carAt(x, y, z) ? 3 : 0;
   };
   let lo = Math.max(0, len - 1.6), hi = len;
   if (!block(hi)) hi = len; else for (let i = 0; i < 9; i++) { const mid = (lo + hi) / 2; if (block(mid)) hi = mid; else lo = mid; }
-  const [x, y, z] = bulletAt(o, d, hi, v, k), g = groundH(x, z, y), b = buildingAt(x, z, y);
-  d = bulletDir(d, hi, v, k);   // the way the bullet was going when it met the surface: the roof and the wall face read it
+  const [x, y, z] = bulletAt(o, d, hi, v, k, [0, 0, 0], walls), g = groundH(x, z, y), b = buildingAt(x, z, y);
+  d = bulletDir(d, hi, v, k, [0, 0, 0], walls);   // the way the bullet was going when it met the surface: the roof and the wall face read it
   const car = carAt(x, y, z);
   if (car && !b) {   // a car: from above the roof, else the side facing away from the axis
     if (y > car.top - 0.25) return { x, y, z, n: [0, 1, 0], kind: 'car' };
@@ -229,8 +229,13 @@ function passFences(tr, h) {
   const q = tr.pass;
   while (q && q.length && q[0].t <= h) { const e = q.shift(); if (e.t < tr.len - 0.05) fencePass(tr, e); }
 }
-function surfaceImpact(o, d, len, w, ev) {
-  const s = refine(o, d, len, SPEED[w] ?? 560, DRAG[w] ?? 0, ev), ground = s.kind === 'ground';
+function surfaceImpact(o, d, len, w, ev, walls) {
+  const s = refine(o, d, len, SPEED[w] ?? 560, DRAG[w] ?? 0, ev, walls), ground = s.kind === 'ground';
+  if (ground && waterAt(s.x, s.z)) {   // the river takes the bullet: a crown of spray, no hole in the water
+    for (let i = 0; i < 10; i++) puff(s.x, s.y + 0.04, s.z, rnd(-1.4, 1.4), rnd(1.2, 3.2), rnd(-1.4, 1.4), rnd(0.35, 0.7), 0.05, 0.02, 0xd5e4ea, 0.85, -9);
+    puff(s.x, s.y + 0.1, s.z, 0, 1.4, 0, 0.7, 0.16, 0.55, 0xe7f1f4, 0.55, -2);
+    return;
+  }
   const car = s.kind === 'car';
   if (s.kind === 'fence') { fenceImpact(s, w); return; }
   if (glassHit(s, w, bulletDir(d, len, SPEED[w] ?? 560, DRAG[w] ?? 0))) return true;   // a window: the pane breaks, the shards fall (glass.js) — no mark, no dust, no knock of the wall
@@ -273,15 +278,40 @@ function drawStreaks() {
   STREAKS.geometry.setDrawRange(0, 2 * n);
   for (const a of [p, c]) { a.clearUpdateRanges(); a.addUpdateRange(0, 2 * n * a.itemSize); a.needsUpdate = true; }
 }
-const dirAt = tr => t => bulletDir(tr.d, t, tr.speed, tr.k);
+const wallsOf = raw => Array.isArray(raw) ? raw.map(w => Array.isArray(w) ? { at: w[0], f: w[1] } : w) : null;
+const dirAt = tr => t => bulletDir(tr.d, t, tr.speed, tr.k, [0, 0, 0], tr.walls);
 function dropTracer(tr) { if (tr.bid) byBid.delete(tr.bid); }
-function tracerShot(o, d, len, w, kind, color, onArrive) {
+function armLeg(tr, o, d, len, speed, walls) {
+  tr.o = o; tr.d = d; tr.legLen = len; tr.speed = speed; tr.walls = walls || null;
+  tr.ev = fenceEvents(o, d, len, speed, tr.k, tr.walls); tr.pass = tr.ev.filter(e => !e.stop && e.t < len - 0.1);
+  tr.glass = glassEvents(o, d, len, t => o[1] + d[1] * t - bulletDrop(t, speed, tr.k, tr.walls));
+}
+function tracerShot(o, d, len, w, kind, color, onArrive, walls, bounce) {
   if (tracers.length >= TRACER_MAX) dropTracer(tracers.shift());
-  const tr = { c: new THREE.Color(color), op: 0.85, tail: o, head: o, o, d, len, w, kind, onArrive, t: 0, speed: SPEED[w] ?? 560, k: DRAG[w] ?? 0, trail: w === 1 ? 2.5 : 7, start: 0.9, done: false, fade: 0, bid: 0 };
-  // the fences on the way: the one at the end is the surface (refine), the sheet and boards before it are punched
-  tr.ev = fenceEvents(o, d, len, tr.speed, tr.k); tr.pass = tr.ev.filter(e => !e.stop && e.t < len - 0.1);
-  tr.glass = glassEvents(o, d, len, t => o[1] + d[1] * t - bulletDrop(t, tr.speed, tr.k));   // the windows it flies through (glass.js)
+  const speed = SPEED[w] ?? 560, k = DRAG[w] ?? 0;
+  const bnc = bounce && Array.isArray(bounce) ? { d: [bounce[0], bounce[1], bounce[2]], len: bounce[3], speed: bounce[4] || speed, o: bounce[5], walls: wallsOf(bounce[6]) } : null;
+  const w0 = wallsOf(walls);
+  const tr = { c: new THREE.Color(color), op: 0.85, tail: o, head: o, o, d, o0: o, d0: d, len: bnc ? len + bnc.len : len, leg1: len, w, kind, onArrive, t: 0, speed, speed0: speed, k, trail: w === 1 ? 2.5 : 7, start: 0.9, done: false, fade: 0, bid: 0, bounce: bnc, walls: w0, walls0: w0, base: 0 };
+  armLeg(tr, o, d, len, speed, w0);
   tracers.push(tr); return tr;
+}
+// path metres from the muzzle → the leg the bullet is on, and the metres along that leg
+function onPath(tr, s) {
+  if (tr.bounce && s > tr.leg1 + 1e-4) return { o: tr.bounce.o, d: tr.bounce.d, s: s - tr.leg1, speed: tr.bounce.speed, walls: tr.bounce.walls, leg: 1 };
+  return { o: tr.o0 || tr.o, d: tr.d0 || tr.d, s: Math.min(s, tr.leg1 ?? tr.len), speed: tr.speed0 || tr.speed, walls: tr.walls0 || tr.walls, leg: 0 };
+}
+function pointOn(tr, s) { const L = onPath(tr, s); return bulletAt(L.o, L.d, L.s, L.speed, tr.k, [0, 0, 0], L.walls); }
+function pathFlown(tr) {
+  const s1 = tr.start + flightDist(tr.t, tr.speed0 || tr.speed, tr.k, tr.walls0 || tr.walls);
+  if (!tr.bounce || s1 <= tr.leg1) return Math.min(tr.len, s1);
+  const t1 = flightTime(Math.max(0, tr.leg1 - tr.start), tr.speed0 || tr.speed, tr.k, tr.walls0 || tr.walls);
+  return Math.min(tr.len, tr.leg1 + flightDist(Math.max(0, tr.t - t1), tr.bounce.speed, tr.k, tr.bounce.walls));
+}
+function showImpact(tr) {
+  const L = onPath(tr, tr.len);
+  if (tr.kind === 'surface' && !tr.domed) return surfaceImpact(L.o, L.d, L.s, tr.w, tr.leg1 != null && tr.len > tr.leg1 ? fenceEvents(L.o, L.d, L.s, L.speed, tr.k, L.walls) : tr.ev, L.walls);
+  if (tr.kind === 'body') { const [x, y, z] = pointOn(tr, tr.len); for (let i = 0; i < 5; i++) puff(x, y, z, rnd(-1.2, 1.2) + L.d[0] * 0.6, rnd(-0.4, 1.2), rnd(-1.2, 1.2) + L.d[2] * 0.6, rnd(0.18, 0.3), 0.05, rnd(0.12, 0.2), 0x7a1f1f, 0.7, -3); }
+  else if (tr.kind === 'nade') nadeImpact(L.o, L.d, L.s, tr.w);
 }
 function bindTracer(bid, tr) { if (bid && tr) { tr.bid = bid; byBid.set(bid, tr); } }
 // the bullet reached a body (the server's 'bhit') or a grenade ('nshot', body = 'nade'): cut the tracer at the hit
@@ -292,13 +322,11 @@ function hitTracer(bid, dist, body) {
   tr.len = Math.min(tr.len, dist);
   if (body === 'dome') {
     tr.kind = 'dome';
-    if (!tr.domed) { const at = bulletAt(tr.o, tr.d, dist, tr.speed, tr.k); domeHit(at[0], at[1], at[2], 0.8); tr.domed = true; }
+    if (!tr.domed) { const at = pointOn(tr, dist); domeHit(at[0], at[1], at[2], 0.8); tr.domed = true; }
   } else if (body === 'nade') tr.kind = 'nade'; else if (body) tr.kind = 'body';
-  const impact = () => { if (tr.kind === 'surface' && !tr.domed) return surfaceImpact(tr.o, tr.d, tr.len, tr.w, tr.ev); else if (tr.kind === 'body') bodyImpact(tr.o, tr.d, tr.len, tr.w); else if (tr.kind === 'nade') nadeImpact(tr.o, tr.d, tr.len, tr.w); };
-  if (tr.done || tr.start + dragDist(tr.t, tr.speed, tr.k) >= tr.len) {   // already there or past: the impact now, not on a later frame
-    if (!tr.done) { tr.done = true; passFences(tr, tr.len); passGlass(tr, tr.len, dirAt(tr)); const pane = impact(); if (tr.onArrive && !tr.domed && !pane) tr.onArrive(); }
-    else if (body === 'nade') nadeImpact(tr.o, tr.d, tr.len, tr.w);
-    else if (body && body !== 'dome') bodyImpact(tr.o, tr.d, tr.len, tr.w);
+  if (tr.done || pathFlown(tr) >= tr.len) {   // already there or past: the impact now, not on a later frame
+    if (!tr.done) { tr.done = true; const pane = showImpact(tr); if (tr.onArrive && !tr.domed && !pane) tr.onArrive(); }
+    else if (body === 'nade' || (body && body !== 'dome')) showImpact(tr);
   }
 }
 
@@ -395,10 +423,10 @@ function tickFx(dt) {
   tickGlass(dt);
   for (let i = tracers.length - 1; i >= 0; i--) {
     const tr = tracers[i]; tr.t += dt;
-    let head = Math.min(tr.len, tr.start + dragDist(tr.t, tr.speed, tr.k)), tail = Math.max(Math.min(tr.start, head), head - tr.trail);   // the drag brakes the streak as it brakes the bullet
+    let head = pathFlown(tr), tail = Math.max(Math.min(tr.start, head), head - tr.trail);   // the drag brakes the streak as it brakes the bullet
     // the siege shield: a bystander's bullet crosses the field — a ripple and an electric slap exactly where it passes
     if (!tr.domed && head > (tr.lastHead ?? tr.start)) {
-      const p0 = bulletAt(tr.o, tr.d, tr.lastHead ?? tr.start, tr.speed, tr.k), p1 = bulletAt(tr.o, tr.d, head, tr.speed, tr.k);
+      const p0 = pointOn(tr, tr.lastHead ?? tr.start), p1 = pointOn(tr, head);
       const dh = domeCross(p0[0], p0[1], p0[2], p1[0], p1[1], p1[2]);
       if (dh) {
         const vx = p1[0] - p0[0], vy = p1[1] - p0[1], vz = p1[2] - p0[2], den = vx * vx + vy * vy + vz * vz;
@@ -409,16 +437,19 @@ function tickFx(dt) {
       }
     }
     tr.lastHead = head;
-    if (!tr.done) { passFences(tr, head); if (tr.glass.length) passGlass(tr, head, dirAt(tr)); }
+    if (!tr.done && tr.bounce && head > tr.leg1 && tr.leg !== 1) {   // the glance: sparks at the face, then the second streak
+      const at = pointOn(tr, tr.leg1);
+      for (let n = 0; n < 6; n++) puff(at[0], at[1], at[2], rnd(-2, 2), rnd(0.4, 2.4), rnd(-2, 2), rnd(0.1, 0.22), 0.03, 0.008, 0xffc873, 0.9, -9);
+      armLeg(tr, tr.bounce.o, tr.bounce.d, tr.bounce.len, tr.bounce.speed, tr.bounce.walls); tr.leg = 1;
+    }
+    if (!tr.done) { const local = tr.leg === 1 ? head - tr.leg1 : head; passFences(tr, local); if (tr.glass.length) passGlass(tr, local, dirAt(tr)); }
     if (!tr.done && head >= tr.len) {
       tr.done = true;
-      let pane = false; if (tr.kind === 'surface' && !tr.domed) pane = surfaceImpact(tr.o, tr.d, tr.len, tr.w, tr.ev);
-      else if (tr.kind === 'body') bodyImpact(tr.o, tr.d, tr.len, tr.w);
-      else if (tr.kind === 'nade') nadeImpact(tr.o, tr.d, tr.len, tr.w);
+      const pane = showImpact(tr);
       if (tr.onArrive && !tr.domed && !pane) tr.onArrive();
     }
     if (tr.done) { tr.fade += dt; tr.op = Math.max(0, 0.85 - tr.fade * 14); if (tr.fade > 0.07) { dropTracer(tr); tracers.splice(i, 1); } continue; }
-    tr.tail = bulletAt(tr.o, tr.d, tail, tr.speed, tr.k); tr.tail[1] -= 0.05; tr.head = bulletAt(tr.o, tr.d, head, tr.speed, tr.k);
+    tr.tail = pointOn(tr, tail); tr.tail[1] -= 0.05; tr.head = pointOn(tr, head);
   }
   drawStreaks();
   for (let i = parts.length - 1; i >= 0; i--) {

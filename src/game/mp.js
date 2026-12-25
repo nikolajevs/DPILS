@@ -4,7 +4,7 @@ import { FALL, P, SWIM, flyStep, keys } from './player.js';
 import { spawnSpot } from './spawn-spot.js';
 import { WB, wet } from '../world/water-body.js';
 import { PLACES } from '../ui/places.mjs';
-import { buildingAt, onRoad } from '../world/data.js';
+import { buildingAt, onRoad, waterAt } from '../world/data.js';
 import { PERF } from './perf.js';
 import { worldSpace } from '../render/world-space.js';
 import { addMover, lampRush } from '../render/lamp-shadows.js';
@@ -18,7 +18,7 @@ import { SET, crossLook, keyName, onChange, rgba, save } from './settings.js';
 import { firstGames } from './help.js';
 import { requireAccount } from '../ui/auth.js';
 import { gameUrl, noteServer, serverPick, serverUrl } from './server.js';
-import { addNade, dudNade, addZone, endZone, douseFire, burnBodies, quench, fireNow, blastGlow, boomNade, clearBlasts, clearNades, nadeSamples, tickNades, onNadeBounce, setNadeBodies, syncNade, liveNades, liveZones, smokeCores, smokeHides, NADE_THROW, showNadePreview, hideNadePreview, nadeStart } from './nades.js';
+import { addNade, dudNade, addZone, endZone, douseFire, burnBodies, quench, fireNow, blastGlow, boomNade, clearBlasts, clearNades, nadeSamples, tickNades, onNadeBounce, setNadeBodies, syncNade, liveNades, liveZones, smokeCores, smokeHides, NADE_THROW, showNadePreview, hideNadePreview, nadeStart, waterSplash } from './nades.js';
 import { pickupName, SLOT_SVG, itemName, bindInv, setItems, clearItems, itemBack, itemTook, tickItems, renderInv, invTick, closeInv, toggleInv, addBag, setBags, bagEnd, itemsLine } from './inventory.js';
 import { cargoDrop, cargoLand, cargoTook, cargoEnd, cargoSelf, cargoTick, cargoMap, cargoClock, cargoSample, clearCargo } from './cargo.js';
 import { setHoly, clearHoly, holyBell, holyWin, holyTick, holyMap, holyMe, holySpeedMul, holyState, holyAudio, holyEnlist, holyEnlisted, holySample } from './holy.js';
@@ -550,6 +550,7 @@ function wallHit(o, d, len, hear = 45, v = 0, k = 0) {
   if (fence) { try { hitSound(ac(), actx.master, fence === 'metal' ? 'metal' : 'wall', (fence === 'metal' ? 0.6 : 0.7) * 4 / (4 + s.d) * (1 - s.d / hear), s.d, s.pan, FENCE_SND[fence] || 'concrete'); } catch (e) {} return; }
   const car = !!carAt(x, y, z), ground = !car && y - groundH(x, z, y) < 0.5;
   if (car) { try { hitSound(ac(), actx.master, 'metal', 0.8 * 4 / (4 + s.d) * (1 - s.d / hear), s.d, s.pan); } catch (e) {} return; }
+  if (ground && waterAt(x, z)) { try { waterSplash(x, groundH(x, z, y), z, 8); splashSound(ac(), actx.master, 0.55 * 4 / (4 + s.d), s.d, s.pan); } catch (e) {} return; }
   const mat = ground ? (onRoad(x, z, 1.5) ? 'road' : 'grass') : (WALL_MAT[(buildingAt(x, z) || {}).kind] || 'concrete');
   try { hitSound(ac(), actx.master, ground ? 'ground' : 'wall', 0.7 * 4 / (4 + s.d) * (1 - s.d / hear), s.d, s.pan, mat); } catch (e) {}
 }
@@ -569,9 +570,12 @@ function otherShot(m, rs) {
     const mz = r[3] > 0 ? MUZZLE : Math.min(MUZZLE, wallPath(m.o, r, MUZZLE + 0.5, vel, drag));
     const o = [m.o[0] + r[0] * mz, m.o[1] + r[1] * mz, m.o[2] + r[2] * mz];
     const len = carPath(o, r, r[3], vel, drag);   // the shooter's page told the server of the car or trunk it met; this page stops it there too
-    const kind = mz + len < wf.range - 0.5 ? 'surface' : 'air';   // a body hit arrives as 'bhit' and cuts the tracer there
-    const cb = kind === 'surface' && heard < 2 ? (heard++, () => wallHit(o, r, len, 45, vel, drag)) : null;   // of a shotgun's pellets, two are heard
-    bindTracer(r[4], tracerShot(o, r, len, m.w, kind, 0xffb060, cb));
+    const bounceKind = Array.isArray(r[6]) ? r[6] : null;
+    const kind = mz + (bounceKind ? len + bounceKind[3] : len) < wf.range - 0.5 ? 'surface' : 'air';   // a body hit arrives as 'bhit' and cuts the tracer there
+    const bounce = Array.isArray(r[6]) ? r[6] : null, walls = Array.isArray(r[5]) ? r[5] : null;
+    const endO = bounce ? bounce[5] : o, endD = bounce ? bounce : r, endLen = bounce ? bounce[3] : len;
+    const cb = kind === 'surface' && heard < 2 ? (heard++, () => wallHit(endO, endD, endLen, 45, bounce ? bounce[4] : vel, drag)) : null;   // of a shotgun's pellets, two are heard
+    bindTracer(r[4], tracerShot(o, r, len, m.w, kind, 0xffb060, cb, walls, bounce));
     if (crack || MP.dead) continue;
     const t = (P.x - m.o[0]) * r[0] + (P.y - m.o[1]) * r[1] + (P.z - m.o[2]) * r[2];   // the point of the bullet's path nearest to your head
     if (t < 6 || t > mz + len + 1) continue;
@@ -623,13 +627,16 @@ function ownShot(m) {
   const w = WSRV[m.w];
   m.rays.forEach((r, i) => {
     let { o } = muzzleAt(m.o, r, r[3] ? MUZZLE : 0), d = r, len = r[3];
-    const kind = r[3] + MUZZLE < w.range - 0.5 ? 'surface' : 'air';
+    const bounce0 = Array.isArray(r[6]) ? r[6] : null;
+    const kind = (bounce0 ? r[3] + bounce0[3] : r[3]) + MUZZLE < w.range - 0.5 ? 'surface' : 'air';
     if (rideSpeed() != null && len > 5) {   // a passenger has gone on with the car since the click: the tracer leaves his gun where it is now, for the point the bullet flies to
       const e = [o[0] + d[0] * len - P.x, o[1] + d[1] * len - P.y, o[2] + d[2] * len - P.z], l = Math.hypot(...e);
       d = e.map(x => x / l); len = l - MUZZLE; o = [P.x + d[0] * MUZZLE, P.y + d[1] * MUZZLE, P.z + d[2] * MUZZLE];
     }
-    const impact = kind === 'surface' && i < 2 ? () => wallHit(o, d, len, 45, w.vel, w.drag) : null;
-    bindTracer(r[4], tracerShot(o, d, len, m.w, kind, 0xffe9a0, impact));
+    const bounce = Array.isArray(r[6]) ? r[6] : null, walls = Array.isArray(r[5]) ? r[5] : null;
+    const endO = bounce ? bounce[5] : o, endD = bounce ? bounce : d, endLen = bounce ? bounce[3] : len;
+    const impact = kind === 'surface' && i < 2 ? () => wallHit(endO, endD, endLen, 45, bounce ? bounce[4] : w.vel, w.drag) : null;
+    bindTracer(r[4], tracerShot(o, d, len, m.w, kind, 0xffe9a0, impact, walls, bounce));
   });
 }
 const W = () => WEAPONS[MP.weapon];
@@ -664,13 +671,13 @@ function fire(now) {
   if (MP.reloadAt) return;
   if (MP.ammo[MP.weapon] <= 0) { reload(now); return; }
   statEvent('shot'); MP.lastShot = now; MP.ammo[MP.weapon]--; MP.kick = 1;
-  const yaw0 = P.yaw + punch.y, pitch0 = P.pitch + punch.p;   // the rays fly where the crosshair stands (the aim punch included): the shot's own recoil kicks the view only after they are computed — kicking first lifted every sniper shot 0.03 rad (1.7°) over the target, a clean miss past ~40 m
+  const yaw0 = P.yaw + punch.y, pitch0 = P.pitch + punch.p;   // the rays fly where the crosshair stands (the aim punch and the unrecovered recoil included): the shot's own kick lands only after they are computed
   if (w.launcher) { launch(now, w, yaw0, pitch0); return; }
   const rays = Array.from({ length: w.pellets }, () => {
     const ang = Math.random() * Math.PI * 2, rad = spreadNow() * Math.sqrt(Math.random());
     return aim(yaw0 + Math.cos(ang) * rad, pitch0 + Math.sin(ang) * rad);
   });   // compatibility for servers running with DAC=off
-  P.pitch = Math.min(1.5, P.pitch + (w.pellets > 1 ? 0.02 : w.scope ? 0.03 : (w.kick ?? FEEL.kick))); P.yaw += (Math.random() - 0.5) * (w.pellets > 1 ? 0.006 : 0.0016); if (w.auto) MP.burst = Math.min(w.cap ?? 0.03, MP.burst + (w.burst ?? 0.0045));
+  kickRecoil(w.pellets > 1 ? 0.02 : w.scope ? 0.03 : (w.kick ?? FEEL.kick), w.pellets > 1 ? 0.006 : 0.0016); if (w.auto) MP.burst = Math.min(w.cap ?? 0.03, MP.burst + (w.burst ?? 0.0045));
   if (vm && vm.has(MP.weapon)) { vm.fire(FLASH_SIZE[MP.weapon]); vm.muzzle(MV); }
   else { const f = ownFlash(); f.fire(1, FLASH_SIZE[MP.weapon]); gun.updateWorldMatrix(true, false); f.group.getWorldPosition(MV); }
   camera.updateMatrixWorld(); const ce = camera.matrixWorld.elements;   // the case leaves the port on the right of the receiver: back from the muzzle, out to the right of the view
@@ -688,7 +695,7 @@ function fire(now) {
 function launch(now, w, yaw0, pitch0) {
   const sp = spreadNow(), ang = Math.random() * 6.283, rad = sp * Math.sqrt(Math.random()), d = aim(yaw0 + Math.cos(ang) * rad, pitch0 + Math.sin(ang) * rad);
   MP.ws.send(gamePacket({ t: 'shoot', aim: aim(yaw0, pitch0), w: MP.weapon, rays: [[+d[0].toFixed(4), +d[1].toFixed(4), +d[2].toFixed(4)]] }));
-  P.pitch = Math.min(1.5, P.pitch + w.kick); P.yaw += (Math.random() - 0.5) * 0.012; MP.burst = Math.min(w.cap, MP.burst + w.burst);
+  kickRecoil(w.kick, 0.012); MP.burst = Math.min(w.cap, MP.burst + w.burst);
   if (vm && vm.has(MP.weapon)) { vm.fire(FLASH_SIZE[MP.weapon]); vm.muzzle(MV); }
   else { const f = ownFlash(); f.fire(1, FLASH_SIZE[MP.weapon]); gun.updateWorldMatrix(true, false); f.group.getWorldPosition(MV); }
   muzzleSmoke(MV.x, MV.y, MV.z, aim()); muzzleSmoke(MV.x, MV.y, MV.z, aim());   // a 40 mm round leaves a fat puff
@@ -728,11 +735,29 @@ let hitT = 0, hitDur = 180, hurtT = 0, hurtAmp = 1, hurtBloom = 0;
    bullet flies where the flinching crosshair points. The gun in hand jolts (MP.kick), the crosshair blooms (hurtBloom),
    the red vignette flares and fades (hurtAmp). */
 const punch = { p: 0, y: 0, r: 0 };
+// the shot kicks the view; the shoulder brings most of it back. A share stays in the aim, so a burst still climbs
+// unless the player pulls down. Crouch and the sight cut the kick. The state the server sees carries the kicked pitch.
+const recoil = { p: 0, y: 0 };
+function kickRecoil(kp, ky) {
+  if (P.crouch) { kp *= 0.62; ky *= 0.62; }
+  if (MP.zoom > 0.9) { kp *= 0.7; ky *= 0.7; }
+  P.pitch = Math.min(1.5, P.pitch + kp);
+  const yw = (Math.random() - 0.5) * ky * 2;
+  P.yaw += yw; recoil.p += kp; recoil.y += yw;
+}
+function recoverRecoil(dt) {
+  if (!recoil.p && !recoil.y) return;
+  const k = 1 - Math.exp(-dt * 8);
+  const dp = recoil.p * k, dy = recoil.y * k;
+  P.pitch -= dp; P.yaw -= dy; recoil.p -= dp; recoil.y -= dy;
+  if (Math.abs(recoil.p) < 1e-5) recoil.p = 0;
+  if (Math.abs(recoil.y) < 1e-5) recoil.y = 0;
+}
 function aimPunch(cam) {
   if (reduceMotion || (!punch.p && !punch.y && !punch.r)) return;
   cam.rotation.x += punch.p; cam.rotation.y += punch.y; cam.rotation.z += punch.r;
 }
-function punchReset() { punch.p = punch.y = punch.r = 0; hurtBloom = 0; hurtT = 0; el('mpHurt').hidden = true; }
+function punchReset() { punch.p = punch.y = punch.r = 0; recoil.p = recoil.y = 0; hurtBloom = 0; hurtT = 0; el('mpHurt').hidden = true; }
 // the flinch of a body that took a hit: a sharp jolt in 45 ms, then a springy decay (mp.js puts it on the group, avatar.js on the bones)
 function flinchK(now, t) { if (!t) return 0; const a = (now - t) / 1000; if (a < 0 || a > 0.42) return 0; return a < 0.045 ? a / 0.045 : Math.exp(-(a - 0.045) * 8.5); }
 function updatePanel() {
@@ -1675,7 +1700,7 @@ function mpTick(dt) {
     const rw = MP.reloadW; MP.reloadAt = 0; const k = Math.min(WEAPONS[rw].mag - MP.ammo[rw], MP.reserve[rw]);
     MP.ammo[rw] += k; MP.reserve[rw] -= k; updatePanel();
   }
-  MP.burst = Math.max(0, MP.burst - dt * 0.03); crossTick(dt, now); autoHealTick(now);
+  MP.burst = Math.max(0, MP.burst - dt * 0.03); recoverRecoil(dt); crossTick(dt, now); autoHealTick(now);
   { const pk = Math.exp(-dt * 8); punch.p *= pk; punch.y *= pk; punch.r *= pk; if (punch.p < 1e-4) punch.p = 0; if (Math.abs(punch.y) < 1e-4) punch.y = 0; if (Math.abs(punch.r) < 1e-4) punch.r = 0; }   // the aim punch springs back
   if ((MP.pingT -= dt) <= 0 && MP.ws.readyState === 1) { MP.pingT = MP.rtts.length < 5 ? 0.5 : 2; MP.ws.send(gamePacket({ t: 'ping', c: performance.now(), rtt: MP.rtt })); }   // the first five come fast, to fill the window
   if (MP.firing && W().auto) fire(now);

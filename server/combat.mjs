@@ -458,15 +458,61 @@ export const BULLET_G = 9.81;
 export const dragTime = (s, v, k) => (k > 0 ? (Math.exp(k * s) - 1) / (k * v) : s / v);   // seconds to fly s metres
 export const dragDist = (t, v, k) => (k > 0 ? Math.log(1 + k * v * t) / k : v * t);   // metres flown in t seconds
 export const dragVel = (s, v, k) => v * Math.exp(-k * s);   // the speed left after s metres
-export const bulletDrop = (s, v, k = 0) => { const t = dragTime(s, v, k); return 0.5 * BULLET_G * t * t; };
+// walls: the punched faces [{ at, f }] from shotPath, at in metres from the same origin as s, f the speed factor left
+// after that face (relative to the muzzle law). A punched wall slows the bullet, so the rest of the flight takes longer
+// and the drop grows. Without walls the old closed forms stay bit for bit.
+const wallFactor = (s, walls) => { let f = 1; if (walls) for (const w of walls) { if (w.at <= s + 1e-9) f = w.f; else break; } return f; };
+export function flightTime(s, v, k, walls) {
+  if (!(s > 0)) return 0;
+  if (!walls || !walls.length) return dragTime(s, v, k);
+  let t = 0, prev = 0, f = 1;
+  for (const w of walls) {
+    if (w.at >= s - 1e-12) break;
+    const span = w.at - prev;
+    if (span > 0) t += dragTime(span, v * Math.exp(-k * prev) * f, k);
+    prev = w.at; f = w.f;
+  }
+  const span = s - prev;
+  if (span > 0) t += dragTime(span, v * Math.exp(-k * prev) * f, k);
+  return t;
+}
+export function flightDist(t, v, k, walls) {
+  if (!(t > 0)) return 0;
+  if (!walls || !walls.length) return dragDist(t, v, k);
+  let s = 0, rem = t, f = 1, i = 0;
+  while (rem > 1e-12) {
+    const w = walls[i], lim = w ? w.at : Infinity;
+    const va = v * Math.exp(-k * s) * f, dc = dragDist(rem, va, k);
+    if (s + dc <= lim) return s + dc;
+    rem -= dragTime(Math.max(0, lim - s), va, k);
+    s = lim; f = w.f; i++;
+  }
+  return s;
+}
+export const bulletSpeed = (s, v, k, walls) => v * Math.exp(-k * s) * wallFactor(s, walls);
+export const bulletDrop = (s, v, k = 0, walls) => { const t = flightTime(s, v, k, walls); return 0.5 * BULLET_G * t * t; };
 // the point of the arc s metres along d from o (out, when given, is filled and returned)
-export function bulletAt(o, d, s, v, k = 0, out = [0, 0, 0]) {
-  out[0] = o[0] + d[0] * s; out[1] = o[1] + d[1] * s - bulletDrop(s, v, k); out[2] = o[2] + d[2] * s; return out;
+export function bulletAt(o, d, s, v, k = 0, out = [0, 0, 0], walls) {
+  out[0] = o[0] + d[0] * s; out[1] = o[1] + d[1] * s - bulletDrop(s, v, k, walls); out[2] = o[2] + d[2] * s; return out;
 }
 // the unit tangent of the arc at s: the initial direction bent down by g·t(s)/v(s) (the way the bullet is going there)
-export function bulletDir(d, s, v, k = 0, out = [0, 0, 0]) {
-  const x = d[0], y = d[1] - BULLET_G * dragTime(s, v, k) * Math.exp(k * s) / v, z = d[2], l = Math.hypot(x, y, z);
+export function bulletDir(d, s, v, k = 0, out = [0, 0, 0], walls) {
+  const spd = Math.max(1e-3, bulletSpeed(s, v, k, walls));
+  const x = d[0], y = d[1] - BULLET_G * flightTime(s, v, k, walls) / spd, z = d[2], l = Math.hypot(x, y, z);
   out[0] = x / l; out[1] = y / l; out[2] = z / l; return out;
+}
+// ricochet off a hard face: the shot must arrive fast and glance (the angle off the surface under ~18°). One bounce.
+// keep: the share of the speed that leaves with the bullet; rest: the share of the normal speed that springs back.
+export const RICO = { minV: 200, glance: 0.32, keep: 0.58, rest: 0.38 };
+export function ricochetDir(dir, n, out = [0, 0, 0]) {
+  const vn = dir[0] * n[0] + dir[1] * n[1] + dir[2] * n[2];
+  let x = dir[0] - (1 + RICO.rest) * vn * n[0], y = dir[1] - (1 + RICO.rest) * vn * n[1], z = dir[2] - (1 + RICO.rest) * vn * n[2];
+  const l = Math.hypot(x, y, z) || 1; out[0] = x / l; out[1] = y / l; out[2] = z / l; return out;
+}
+export function canRicochet(dir, n, speed) {
+  if (!(speed >= RICO.minV)) return false;
+  const vn = dir[0] * n[0] + dir[1] * n[1] + dir[2] * n[2];
+  return vn < 0 && -vn <= RICO.glance;
 }
 // closest distance between the ray (o + t·d, 0 ≤ t ≤ len, |d| = 1) and the segment a–b; returns { dist, t }
 export function rayToSegment(o, d, len, a, b) {
