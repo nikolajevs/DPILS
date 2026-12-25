@@ -30,7 +30,7 @@ import { lmGuardRails } from './guard-rails.js';
 import { lmVidzemesTunnel } from './vidzemes-tunnel.js';
 import { lmSC } from './heat-plant.js';
 import { lmKP } from './culture-palace.js';
-import { FUEL_POOLS, lmFuel } from './fuel.js';
+import { lmFuel } from './fuel.js';
 import { SPW, lmSpeedway } from './speedway.js';
 import { lmStation } from './station.js';
 import { lmStationYard } from './station-yard.js';
@@ -70,7 +70,6 @@ function lmNight(n) {
   if (LMM.chDet) LMM.chDet.emissiveIntensity = n * 1.7;   // Church Hill: the lit windows
   if (LMM.shDet) LMM.shDet.emissiveIntensity = n * 1.05;   // supermarkets: shop windows and boards
   parksNight(n);   // the parks: the light under the lamps, the lit fountains
-  if (LMM.fuLamp) { LMM.fuLamp.emissiveIntensity = n * 2.6; LMM.fuTxt.emissiveIntensity = n * 1.6; LMM.fuFascia.userData.glow.value = 0.28 + n * 0.45; } if (FUEL_POOLS) FUEL_POOLS.visible = n > 0.5;   // fuel stations
   if (SS_POOLS) SS_POOLS.visible = n > 0.5;   // the 330 kV switchyard: floodlight spill on the gravel
 }
 function lmTick() {
