@@ -15,9 +15,8 @@
      sidewalks, bridge decks, ramparts), a kerb climbed and a wall stopped, the flight off a ledge. Each wheel
      pulls along and across its own patch; the axle forces of the bicycle model stay the mean of those pulls,
      and each patch's own slip adds the left-right yaw. The server does not run the driven car: it checks the
-     speed and the body the driver reports, puts two driven cars apart when they still close, and judges the
-     run-over and the bullets against it. A car whose driver has left keeps its speed and coasts on the server
-     (coastParkedCar) until the tyres stop it.
+     speed the driver reports, tells both when two driven cars meet, and judges the run-over and the bullets against it.
+     A car whose driver has left it on the move is taken to its stop by his page the same way.
    The numbers are a game's, not a test bench's: the "семёрка" quick and nimble, the Volga long and heavy, the
    UAZ slower on the asphalt but the one that keeps its speed on the grass and climbs a high kerb, the
    two BMW M5 the quickest of all on the asphalt and the worst off it, the two rally cars (the Quattro, the Impreza) sure of
@@ -139,11 +138,6 @@ export function crewCount(c) {
 export function ladenMass(c) {
   const S = CAR_SPEC[c.kind];
   return (S ? S.mass : 1000) + CREW_KG * Math.max(0, crewCount(c));
-}
-// the corners of the body on the map, for a wall or a house the seat itself may still stand clear of
-export function carCorners(c) {
-  const S = CAR_SPEC[c.kind], B = bodyBox(c), l = B.off - B.hw, r = B.off + B.hw;
-  return [[S.x1, l], [S.x1, r], [S.x0, l], [S.x0, r], [S.x1, B.off], [S.x0, B.off], [(S.x0 + S.x1) / 2, l], [(S.x0 + S.x1) / 2, r]].map(([lx, lz]) => toWorld(c, lx, lz));
 }
 /* a body the car ran over: the car loses the share of its speed a person of BODY_KG takes, along its own way.
    The page of the driver and the server both call it, so the slowdown is the same on both */
@@ -606,25 +600,6 @@ export function waterStep(c, dt, surf, own = false) {
 
 // On exit the server parks the car at its last reported pose. Let a compressed or airborne body
 // settle on those four stationary contact points, then sleep until the car moves again.
-/* a car whose driver has left: it keeps the speed it had, the tyres and the slope take it from there.
-   env.ground is required; collide and blocked keep it out of walls and houses when the page has them */
-export function coastParkedCar(c, dt, env) {
-  if (!c || c.driver || !(dt > 0) || !env?.ground) return false;
-  const S = CAR_SPEC[c.kind]; if (!S) return false;
-  c.v = c.v || 0; c.vl = c.vl || 0; c.r = c.r || 0;
-  const moving = Math.hypot(c.v, c.vl) > 0.04 || Math.abs(c.r) > 0.03;
-  if (!c.wy) c.wy = wheelSpots(c).map(([x, z]) => env.ground(x, z, c.y));
-  if (!moving) {
-    const grade = (c.wy[0] + c.wy[1] - c.wy[2] - c.wy[3]) / (2 * S.wb);
-    if (Math.abs(grade) <= 0.012) return false;
-  }
-  c.ax = c.ax || 0; c.ay = c.ay || 0;
-  driveStep(c, { thr: 0, str: 0, hand: false, dsc: true }, dt, env);
-  const grade = c.wy ? (c.wy[0] + c.wy[1] - c.wy[2] - c.wy[3]) / (2 * S.wb) : 0;
-  if (Math.hypot(c.v || 0, c.vl || 0) < 0.12 && Math.abs(grade) < 0.02) { c.v = 0; c.vl = 0; c.r = 0; }
-  return Math.hypot(c.v || 0, c.vl || 0) > 0.04 || Math.abs(c.r || 0) > 0.03 || !!c.air || !!c.tumble;
-}
-
 export function settleParkedCar(c, dt) {
   if (!c.wy || !(dt > 0)) return false;
   const s = CAR_SPEC[c.kind], n = Math.ceil(dt * 120);

@@ -7,6 +7,8 @@ const STRIDE = { over: 1.08, bank: 24 };
 // a stair or a rampart is walked, a vault gives 1.9 m (a fence 3.1 m, src/game/player.js VAULT), a blast is told by game.mjs (pushedAt), and a ladder is climbed at
 // 3.4 m/s at most (player.js), slower than this: one the server does not know (ladders.js is a file) puts nobody back.
 const CLIMB = { ms: 1300, rise: 5, slope: 0.6 };
+// the speed a car may gain at once, m/s: rammed by a heavier car or a tram it is thrown ahead at up to their speed
+const KNOCK = 26;
 // The page reports the landings above 3 m (FALL in combat.mjs) and so its own damage: a free fall of FELL.min metres the
 // server saw end on dry ground must come with a report of a like height.
 const FELL = { min: 6, g: 21, share: 0.6, waitMs: 1500 };
@@ -64,7 +66,7 @@ function judge(p, next, world, now, cap, car, pace) {
   const rise = next.y - p.y;
   const first = a.spawn;
   const drop = Math.min(80, (prev?.drop ?? 6) + dt * 75);
-  const accel = Math.min(44, (prev?.accel ?? 12) + dt * 32);
+  const accel = Math.min(44, (prev?.accel ?? KNOCK) + dt * 32);
   const gain = car && prev?.car ? Math.max(0, Math.abs(car.v) - Math.abs(prev.v)) : 0;
   const slack = car ? 6 : 3;
   const credit = Math.min(slack + cap, (prev?.credit ?? slack) + dt * cap);
@@ -138,7 +140,7 @@ function judge(p, next, world, now, cap, car, pace) {
   a.air = airborneUntil > now;
   a.move = { at: now, trail, airborneUntil, stride: stride - (walking ? dist : 0), path, rises, late, credit: first ? 3 : Math.min(keep ? Infinity : slack, credit - dist),
     lift: first ? 3 : Math.min(keep ? Infinity : 3, lift - Math.max(0, rise)), floating, reported, car: !!car, v: car?.v,
-    drop: first ? 6 : Math.min(keep ? Infinity : 6, drop - Math.max(0, -rise)), accel: Math.min(keep ? Infinity : 12, accel - gain) };
+    drop: first ? 6 : Math.min(keep ? Infinity : 6, drop - Math.max(0, -rise)), accel: Math.min(keep ? Infinity : KNOCK, accel - gain) };
   a.spawn = false;
   return null;
 }
