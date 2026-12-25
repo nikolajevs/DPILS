@@ -12,24 +12,55 @@ import { gpuOk, gpuPoll } from '../render/gputime.js';
    slow to it: it dropped «средняя» to «низкая» there, which turns the shadows off and recompiles the shader of every
    material of the city (≈100 programs, seconds to tens of seconds on Direct3D), and later raised it back with the
    same recompile. Those were the worst stalls of the first minute online. */
-// calls: draw calls of the last frame (scene, shadows, post-processing — renderer.info is reset by renderFrame);
-// cpu/gpu: the average frame time of the last second, ms — CPU is the whole frame on the processor (simulation,
-// draw submission, HUD), GPU is the video card's work measured by gputime.js (0 and gpuOk false when it cannot)
-const PERF = { fps: 60, calls: 0, cpu: 0, gpu: 0, gpuOk, gpuSeen: false };
-let fpsFrames = 0, fpsSpan = 0, cpuSum = 0, cpuN = 0, gpuSum = 0, gpuN = 0;
+// calls, tris: draw calls and triangles of the last frame (scene, shadows, post-processing — renderer.info is reset by
+// renderFrame); ms: the mean time from frame to frame; cpu/gpu: the average frame time of the last second, ms — CPU is
+// the whole frame on the processor (simulation, draw submission, HUD), draw — the part of it inside renderFrame, GPU is
+// the video card's work measured by gputime.js (0 and gpuOk false when it cannot). Over the last SPAN seconds: worst —
+// the longest frame, slow — how many took over 50 ms, gap — the longest wait for a snapshot of the server. snaps — the
+// snapshots of the last second, kbs — what the server sent in it, KB
+const PERF = { fps: 60, ms: 0, worst: 0, slow: 0, calls: 0, tris: 0, cpu: 0, draw: 0, gpu: 0, gpuOk, gpuSeen: false, snaps: 0, gap: 0, kbs: 0 };
+const SPAN = 10, HITCH = 0.05, past = [];   // past: { worst, slow, gap } of the last seconds, the current one first
+const second = () => ({ worst: 0, slow: 0, gap: 0 });
+let cur = second(), fpsFrames = 0, fpsSpan = 0, cpuSum = 0, drawSum = 0, cpuN = 0, gpuSum = 0, gpuN = 0, snaps = 0, snapAt = 0, chars = 0;
+let away = false; document.addEventListener('visibilitychange', () => { away = true; snapAt = 0; });   // a hidden page draws no frames: the wait is no hitch
 function perfTick(rdt) {   // rdt: the real time of the frame, seconds
+  if (away) away = false; else { cur.worst = Math.max(cur.worst, rdt * 1000); if (rdt > HITCH) cur.slow++; }
   fpsFrames++; fpsSpan += rdt;
   if (fpsSpan < 1) return;
-  PERF.fps = Math.round(fpsFrames / fpsSpan); fpsFrames = 0; fpsSpan = 0;
-  PERF.cpu = cpuN ? cpuSum / cpuN : 0; PERF.gpu = gpuN ? gpuSum / gpuN : 0; PERF.gpuSeen = gpuN > 0; cpuSum = cpuN = gpuSum = gpuN = 0;
+  PERF.fps = Math.round(fpsFrames / fpsSpan); PERF.ms = fpsSpan * 1000 / fpsFrames; PERF.snaps = Math.round(snaps / fpsSpan); PERF.kbs = chars / 1024 / fpsSpan;
+  fpsFrames = 0; fpsSpan = 0; snaps = 0; chars = 0;
+  PERF.cpu = cpuN ? cpuSum / cpuN : 0; PERF.draw = cpuN ? drawSum / cpuN : 0; PERF.gpu = gpuN ? gpuSum / gpuN : 0; PERF.gpuSeen = gpuN > 0; cpuSum = drawSum = cpuN = gpuSum = gpuN = 0;
+  waited(); past.unshift(cur); past.length = Math.min(past.length, SPAN); cur = second();
+  PERF.worst = Math.max(...past.map(s => s.worst)); PERF.gap = Math.max(...past.map(s => s.gap)); PERF.slow = past.reduce((n, s) => n + s.slow, 0);
 }
 
-/* Called at the end of the frame (loop.js): the draw calls it issued and the CPU time it took; the GPU result of
-   an earlier frame, if one is ready. The averages are published by perfTick with the frame rate, once a second. */
-function perfSample(cpuMs) {
-  PERF.calls = renderer.info.render.calls;
-  cpuSum += cpuMs; cpuN++;
+/* Called at the end of the frame (loop.js): the draw calls it issued and the CPU time it took, drawMs of it in
+   renderFrame; the GPU result of an earlier frame, if one is ready. The averages are published by perfTick with the
+   frame rate, once a second. */
+function perfSample(cpuMs, drawMs = 0) {
+  PERF.calls = renderer.info.render.calls; PERF.tris = renderer.info.render.triangles;
+  cpuSum += cpuMs; drawSum += drawMs; cpuN++;
   const g = gpuPoll(); if (g >= 0) { gpuSum += g; gpuN++; }
 }
 
-export { PERF, perfSample, perfTick };
+/* The messages of the game server as they come (mp.js): the length of each; of a snapshot of the players also how long
+   it was waited for. */
+function netSample(length, snap) {
+  chars += length; if (!snap) return;
+  waited(); snapAt = performance.now(); snaps++;
+}
+// how long the snapshot is being waited for; from one fight to the next is no wait
+function waited() { const w = snapAt ? performance.now() - snapAt : 0; if (w < 15000) cur.gap = Math.max(cur.gap, w); else snapAt = 0; }
+
+/* What holds the frame rate: the cap of the settings, the video card or the processor, when its work fills the time from
+   frame to frame (four fifths of it: the rest goes to the browser), else nothing here — the page waits for the screen.
+   '' when the card's time is unknown and it is not the processor. */
+function bottleneck(p = PERF, cap = 0) {
+  if (cap && p.fps >= cap - 2) return 'лимит ' + cap;
+  const busy = p.ms * 0.8;
+  if (p.gpuSeen && p.gpu >= busy && p.gpu >= p.cpu) return 'видеокарта';
+  if (p.cpu >= busy) return 'процессор';
+  return p.gpuSeen ? 'запас есть' : '';
+}
+
+export { PERF, bottleneck, netSample, perfSample, perfTick };

@@ -44,7 +44,8 @@ async function serveRepo() {
 
 // 'name:x,z,h:tx,tz,th[:fov]' → { name, x, z, h, tx, tz, th, fov }
 function parseView(v) {
-  const [name, pos, tgt, fov] = v.split(':'), [x, z, h] = pos.split(',').map(Number), [tx, tz, th] = tgt.split(',').map(Number);
+  const num = s => (s[0] === '@' ? s : Number(s));   // '@102.3': a height over the sea, as the panel of F3 shows it
+  const [name, pos, tgt, fov] = v.split(':'), [x, z, h] = pos.split(',').map(num), [tx, tz, th] = tgt.split(',').map(num);
   return { name, x, z, h, tx, tz, th, fov: +fov || 60 };
 }
 // the places as rectangles [x0, z0, x1, z1]: 'x,z,r;x,z,r…', or r metres round every view (the camera and its point)
@@ -145,9 +146,9 @@ const enterView = page => page.evaluate(() => {
 // the picture of a view at the time t ('0', '1', '2' or 'h<hour>'), a JPEG
 async function takeShot(page, t, view) {
   await page.evaluate(async ([t, { x, z, h, tx, tz, th, fov }]) => {
-    const c = window.__city, P = c.P, S = c.STATE, g = c.terrainH(tx, tz), tick = () => new Promise(r => requestAnimationFrame(r));
-    c.showTime(t); P.x = x; P.z = z; P.y = g + h; P.fly = true;
-    P.yaw = Math.atan2(x - tx, z - tz); P.pitch = Math.atan2(g + th - P.y, Math.hypot(tx - x, tz - z));
+    const c = window.__city, P = c.P, S = c.STATE, g = c.terrainH(tx, tz), up = v => (String(v)[0] === '@' ? +String(v).slice(1) : g + +v), tick = () => new Promise(r => requestAnimationFrame(r));
+    c.showTime(t); P.x = x; P.z = z; P.y = up(h); P.fly = true;
+    P.yaw = Math.atan2(x - tx, z - tz); P.pitch = Math.atan2(up(th) - P.y, Math.hypot(tx - x, tz - z));
     c.camera.fov = fov; c.camera.updateProjectionMatrix();
     const three = async () => { for (let k = 0; k < 3; k++) await tick(); };
     if (!S.still) return three();
