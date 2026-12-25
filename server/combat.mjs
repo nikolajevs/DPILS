@@ -275,23 +275,58 @@ export const SIEGE = {
   domeSquash: 0.38,   // the shell is a low ellipsoid over the ramparts: its height is domeR × this (the page and the bullets alike)
 };
 /* The «Горячие небеса» event (server/drones.mjs, src/game/drones.js): a raid of FPV kamikaze drones. warnMs before it
-   everybody hears the siren and reads from which side of the city they come; then for durMs a swarm of countMin…
-   countMax drones flies in from that side — in waves over the first waveShare of the raid, the most in the first —
-   each sent to the part of the city where a player is (a human draws them humanW times as much as a bot). A drone
-   cruises alt metres over the roofs at `speed` m/s, circles a spot and looks for a victim: a body within `see`
-   metres with a clear line to it (the leaves hide: their depth, foliage.mjs). It never flies into a room: a body under
-   a roof is a victim only when it is seen through a window or a door — then the drone dives either into him through
-   that opening (throughShare of them) or into the window itself, near him. A body in the open it simply dives into,
-   at diveSpeed. It goes off on touching anything in the dive, or within proxR of a body: dmg at the heart falling
-   to 0 at `radius` (walls shield as from a grenade), a push like a grenade's. At most maxDive drones dive on one body.
-   A bullet brings one down (hitR, its airframe and the warhead): it blows up where it is hit, the shooter earns
-   ECON.drone. The raid's end sends the drones left back where they came from. The admin panel's «Ивенты» tab tunes
-   these live (server/events.mjs). */
+   everybody hears the siren and reads where they come from; then for durMs a swarm of countMin…countMax drones flies in
+   by one of the plans (RAID_PLANS: drawn by the odds in `plans`, never the same twice in a row) — in wavesMin…wavesMax
+   waves over the first waveShare of the raid, no more than airMax of them in the air at once (the rest wait for room).
+   A wave comes in groups, each in a formation (RAID_FORMS) and sent to where a player is (a human draws them humanW
+   times as much as a bot, and the first group of a wave always goes to a human). A drone cruises alt metres over the
+   roofs at `speed` m/s, circles a spot and looks for a victim: a body within `see` metres with a clear line to it (the
+   leaves hide: their depth, foliage.mjs). It never flies into a room: a body under a roof is a victim only when it is
+   seen through a window or a door — then the drone dives either into him through that opening (throughShare of them) or
+   into the window itself, near him. A body in the open it simply dives into, at diveSpeed. It goes off on touching
+   anything in the dive, or within proxR of a body: dmg at the heart falling to 0 at `radius` (walls shield as from a
+   grenade), a push like a grenade's. At most maxDive drones dive on one body. A bullet brings one down (hitR, its
+   airframe and the warhead): it blows up where it is hit, the shooter earns ECON.drone.
+   Four kinds of drones (DRONE_KINDS scales the numbers above): the plain one, the fast one, the heavy one (heavyHp of
+   the bullets' damage to bring down, a big blast) and the scout, which never dives: it hangs high, and when it sees a
+   body it calls the drones near by to it. mixFast, mixHeavy, mixScout: their shares of the swarm.
+   The raid's end sends the drones left back where they came from. The admin panel's «Ивенты» tab tunes these live
+   (server/events.mjs). */
 export const DRONES = {
   firstMs: 900000, gapMs: 1500000, warnMs: 60000, durMs: 300000,   // the first raid at 15 min, the next 25 min after one ends; the siren a minute ahead; five minutes of it
-  countMin: 20, countMax: 30, waves: 4, waveShare: 0.6, humanW: 4,   // the swarm, its waves over the first 60 % of the raid, a human draws four times a bot's share
+  countMin: 30, countMax: 60, airMax: 80, wavesMin: 3, wavesMax: 7, waveShare: 0.65, humanW: 4,   // the swarm, the most in the air at once, its waves over the first 65 % of the raid, a human draws four times a bot's share
   speed: 24, diveSpeed: 40, accel: 14, diveAccel: 45, alt: 32, see: 150, enterR: 650,   // cruise, the dive, how hard it turns (m/s²); over the roofs, sight, how far out it starts
   radius: 7, dmg: 150, push: 14, pushUp: 3, proxR: 1.7, hitR: 0.55, maxDive: 2, throughShare: 0.5,
+  mixFast: 0.2, mixHeavy: 0.1, mixScout: 0.07, heavyHp: 150,
+  plans: { waves: 3, growth: 2, pincer: 3, ring: 2, stream: 2, strike: 2, hunt: 2, chaos: 3 },   // the odds of each plan; 0: never
+};
+/* The kinds of the drones, in the order of the snapshot's number: the factors of speed (the cruise and the dive), of the
+   turn, the blast (dmg, radius), the body a bullet must meet (hitR), the height, the sight and the coins; size and tint are the page's */
+export const DRONE_KINDS = [
+  { k: 'fpv', name: 'FPV-дрон', speed: 1, dive: 1, turn: 1, dmg: 1, radius: 1, hitR: 1, alt: 1, see: 1, coins: 1, size: 1, tint: 0xffffff },
+  { k: 'fast', name: 'скоростной дрон', speed: 1.45, dive: 1.35, turn: 1.5, dmg: 0.6, radius: 0.8, hitR: 0.85, alt: 0.85, see: 0.9, coins: 1.5, size: 0.8, tint: 0xff9a5c },
+  { k: 'heavy', name: 'тяжёлый дрон', speed: 0.7, dive: 0.72, turn: 0.6, dmg: 1.5, radius: 1.5, hitR: 1.7, alt: 1.15, see: 1, coins: 3, size: 1.9, tint: 0x8f9a72 },
+  { k: 'scout', name: 'дрон-разведчик', speed: 1.1, dive: 1, turn: 1, dmg: 0.3, radius: 0.6, hitR: 1.1, alt: 1.6, see: 1.4, coins: 2, size: 1.1, tint: 0x9fd0ff },
+];
+/* The plans of a raid (planRaid, drones.mjs): the name for the chat, the panel and the admin, and what to expect of it */
+export const RAID_PLANS = {
+  waves: { name: 'Волны', hint: 'идут волнами с одной стороны, первая — самая большая' },
+  growth: { name: 'Нарастание', hint: 'каждая волна больше прошлой' },
+  pincer: { name: 'Клещи', hint: 'заходят сразу с двух сторон' },
+  ring: { name: 'Кольцо', hint: 'заходят со всех сторон сразу' },
+  stream: { name: 'Поток', hint: 'летят по одному и парами без передышки' },
+  strike: { name: 'Единый удар', hint: 'сначала разведка, потом вся стая разом' },
+  hunt: { name: 'Охота', hint: 'каждая волна идёт за одним игроком' },
+  chaos: { name: 'Хаос', hint: 'откуда и сколько — неизвестно' },
+};
+/* The formations of a group: how many fly in one, and where the i-th of k flies in it — metres [ahead, aside, up] of the first */
+export const RAID_FORMS = {
+  string: { name: 'цепочкой', max: 6, at: i => [-16 * i, 0, 0] },
+  pairs: { name: 'парами', max: 6, at: i => [-34 * (i >> 1), i % 2 ? 9 : -9, 0] },
+  line: { name: 'шеренгой', max: 6, at: (i, k) => [0, (i - (k - 1) / 2) * 13, 0] },
+  wedge: { name: 'клином', max: 7, at: i => { const r = (i + 1) >> 1; return [-10 * r, (i % 2 ? 1 : -1) * 10 * r, 0]; } },
+  stack: { name: 'этажеркой', max: 5, at: i => [-7 * i, 0, 8 * i] },
+  swarm: { name: 'роем', max: 8, at: i => { const a = i * 2.4, r = 9 * Math.sqrt(i); return [Math.cos(a) * r, Math.sin(a) * r, (i % 3) * 6]; } },
 };
 /* The rise of the siege dome, shared by the page (src/game/siege-dome.js draws it) and the server (the bullets stop on
    it): the plates of the shell lock from the foot up — the plate at the normalised height h (0 the foot, 1 the crown)

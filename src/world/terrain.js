@@ -168,6 +168,7 @@ THREE.Material.prototype.customProgramCacheKey = function () {
 };
 THREE.Material.prototype.onBeforeCompile = function (s, r) {
   terrUniforms(s, r);
+  s.uniforms.uMirFade = U.mirFade;   // the glass mirror's pass is known by it (fog_fragment, src/render/renderer.js; the cars, src/render/metal.js)
   if (liftOff(this)) s.uniforms.uTerrA = TERR_OFF;
   if (String(s.customProgramCacheKey).endsWith(NO_LIFT)) noCity(s, 'NO_TERRAIN', 'NO_TERRAIN');   // in the fragment shader: src/render/lamp-shadows.js, the pieces that shade themselves
 };

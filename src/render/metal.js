@@ -22,4 +22,21 @@ function metalSky(m) {
   return m;
 }
 
-export { metalSky };
+/* The bodies of the cars. The tight shade of the post pass (contact, src/render/post.js) looks for whatever stands within
+   35 cm in front of a pixel: right for a wall on the ground, but a car is all folds of that size, and the spoiler, the
+   sills and the pillars of the white Impreza got black blots. So a body asks for a little of it, through the spare alpha
+   the pass reads as its strength, as the rooms do (interiorMaterial, src/render/materials.js); the wide shade and the
+   ground under the car stay as they were. Panes keep their alpha: it is their opacity. In the glass mirror (uMirFade,
+   src/render/mirror.js) alpha is how much of the glass the image covers, so there a body stays whole. */
+THREE.ShaderChunk.opaque_fragment += `
+#if defined( CAR_BODY ) && defined( USE_FOG )
+  if ( uMirFade.y <= 0.0 ) gl_FragColor.a = 0.2;
+#endif
+`;
+function carBody(m) {
+  metalSky(m);
+  for (const x of Array.isArray(m) ? m : [m]) if (x.isMeshStandardMaterial && !x.transparent) x.defines.CAR_BODY = '';
+  return m;
+}
+
+export { carBody, metalSky };

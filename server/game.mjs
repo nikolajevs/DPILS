@@ -751,15 +751,16 @@ export function createGame(opts) {
           }
           for (const dr of raid.drones.values()) {   // an FPV drone of the raid (drones.mjs): met where the shooter saw it, swept over the substep
             const h = rayToSegment(o, dir, reach + grace, raid.posAt(dr, t - (b.lag || 0)), raid.posAt(dr, nt - (b.lag || 0)));
-            if (h.dist <= DRONES.hitR && h.t <= reach + grace && (!best || h.t < best.t)) best = { t: Math.min(h.t, reach), drone: dr };
+            if (h.dist <= DRONES.hitR * dr.K.hitR && h.t <= reach + grace && (!best || h.t < best.t)) best = { t: Math.min(h.t, reach), drone: dr };
           }
         }
         if (best && best.drone) {   // the drone is down: it blows up where it was hit, the shooter's hitmarker and coins
           const total = dist + best.t, at = bulletAt(b.o, b.d, total, b.speed, b.k), s = b.shot;
           if (!s.hit) { s.hit = true; shooter.st.hitShots++; if (shooter.prof) shooter.prof.add('hits'); }
-          all({ t: 'dshot', bid: b.bid, by: b.by, d: +total.toFixed(2), at });   // the page cuts the tracer here and strikes sparks; the blast ('dboom') follows at once
-          send(shooter, { t: 'hit', id: 0, head: false, zone: 0, kill: true, dmg: 0, drone: true });
-          raid.shotDown(best.drone, at, shooter);
+          let f = 1; for (const w of b.walls) if (w.at <= total + 1e-6) f = w.f;
+          const vf = Math.exp(-b.k * total) * f;
+          all({ t: 'dshot', bid: b.bid, by: b.by, d: +total.toFixed(2), at });   // the page cuts the tracer here and strikes sparks; the blast ('dboom') follows at once, if it was enough (the heavy one stands a few)
+          send(shooter, { t: 'hit', id: 0, head: false, zone: 0, kill: raid.shot(best.drone, at, shooter, W.dmg * vf * vf), dmg: 0, drone: true });
           gone = true;
         } else if (best && best.nade) {
           const total = dist + best.t, at = bulletAt(b.o, b.d, total, b.speed, b.k), s = b.shot;
@@ -1796,13 +1797,13 @@ export function createGame(opts) {
   }
   timers.push(setInterval(() => stepSiege(now()), 200));
   // ---- the «Горячие небеса» event (DRONES, combat.mjs; the raid itself in drones.mjs): a minute's warning, then five
-  // minutes of FPV kamikaze drones from one side of the city, hunting the bodies they see. Their blast is nobody's
+  // minutes of FPV kamikaze drones by one of the plans, hunting the bodies they see. Their blast is nobody's
   // (W_DRONE), the bullets bring them down (advanceBullets), the snapshot carries them to the pages (src/game/drones.js)
   const raid = createRaid({
     world, players, now, all, fmtSpan, area,
     hurt: (v, dmg, at) => hurt(v, v, dmg, 0, W_DRONE, at),
     knock: (v, vx, vy, vz) => { if (v.bot) { v.bot.kx += vx; v.bot.kz += vz; v.bot.vy = (v.bot.vy || 0) + vy; } else push(v, vx, vy, vz); },
-    earn: (p, n, why) => earn(p, n, why),
+    earn: (p, n, why) => earn(p, n, why), tell: send,
     noise: (x, y, z) => brain.noise(null, x, y, z, SEE_HEAR.blast),
     evOn: () => evOn('drones'),
     busy: () => (storm ? 'storm' : siege ? 'siege' : holy ? 'holy' : roundOver ? 'round' : ''),
@@ -1841,8 +1842,8 @@ export function createGame(opts) {
         return ok;
       });
       const moving = cl.filter((_, i) => crews[i].some(id => id && a.seen.has(id)));   // seen with anybody in it, whoever owns it
-      send(p, { t: 'snap', now: t, p: rows, c: moving.length ? moving : undefined, d });
-    }   // d: the drones of the raid in the air
+      send(p, { t: 'snap', now: t, p: rows, c: moving.length ? moving : undefined, d: raid.near(d, p.x, p.z) });
+    }   // d: the drones of the raid in the air (near the player)
   }, 1000 / R.tickHz);
   timers.push(setInterval(() => { for (const p of players.values()) if (p.prof) p.prof.add('secs'); }, 1000));   // the time played
   timers.push(setInterval(() => { if (players.size) sendBoard(); }, 2000));   // the held Tab keeps living: damage, accuracy, ping and the fallen refresh between kills
@@ -1934,7 +1935,7 @@ export function createGame(opts) {
     siegeState: () => siegePublic(),   // the public picture of the siege: the panel reads the phase and the altar
     get raid() { return raid; },   // the «Горячие небеса» raid (drones.mjs): the tests read the drones and drive the flight
     stepDrones: () => raid.step(now()),   // the warning, the waves, the flight and the blasts, for the tests
-    dronesStart: () => raid.start(now()),   // the warning on demand (the raid follows it): 'ok', or the reason it refused ('active', 'storm', 'siege', 'holy', 'round', 'no-players')
+    dronesStart: kind => raid.start(now(), kind),   // the warning on demand, by the plan `kind` or by lot (the raid follows it): 'ok', or the reason it refused ('active', 'storm', 'siege', 'holy', 'round', 'no-players')
     dronesStop: () => raid.stop(),   // the admin ends the raid: the drones fly home
     dronesNext: ms => raid.next(ms),   // the next raid rescheduled by the admin
     get dronesNextAt() { return raid.nextAt; },   // when the next raid is due: the admin panel's countdown
