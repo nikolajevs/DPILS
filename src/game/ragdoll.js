@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { walkLift, terrainH } from '../world/terrain.js';
+import { nearTunnel } from '../world/vidzemes-tunnel.mjs';
 import { buildingAt } from '../world/data.js';
 
 /* ---------- the ragdoll of a killed player ----------
@@ -111,7 +112,7 @@ function makeRagdoll(inner, find, opts) {
   }
   function ground() {
     for (let i = 0; i < 16; i++) {
-      const p = P[i], o = O[i], g = walkLift(p.x, p.z) + RAD[i];
+      const p = P[i], o = O[i], g = walkLift(p.x, p.z, nearTunnel(p.x, p.z) ? p.y : null) + RAD[i];   // on the embankment over a tunnel or in it
       if (p.y < g) {
         p.y = g;
         o.x = p.x - (p.x - o.x) * 0.35; o.z = p.z - (p.z - o.z) * 0.35;   // the ground drags the slide

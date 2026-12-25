@@ -166,6 +166,7 @@ export function makePhysics(buildingAt, ground, water = null, fences = null, top
   // after the touch — a solid one as a wall; a wire mesh gives (a weak spring, the slide caught in the wire); the leaves
   // of a hedge catch it (next to no spring, the slide all but stopped)
   const FENCE_TOUCH = [{ e: NADE.wallBounce, keep: 1 }, { e: NADE.mesh.bounce, keep: NADE.mesh.keep }, { e: NADE.hedge.bounce, keep: NADE.hedge.keep }];
+  const VAULT = 1;   // m: a rise of the ground within a step (a quarter of a metre of flight) that no slope has
   function subStep(n, h, g, bodies) {
     const [px, py, pz] = n.p, v = n.v;
     n.bounce = null;
@@ -227,9 +228,18 @@ export function makePhysics(buildingAt, ground, water = null, fences = null, top
           v[0] *= K; v[1] *= K; v[2] *= K; n.s[0] = n.s[1] = n.s[2] = 0;
           n.wet = true; n.ws = ws; y = Math.min(y, ws); n.touch = true; n.bounce = { sp, kind: 'water' };
         }
+      } else if (gr - y > VAULT && foot(px, pz, py) <= py) {   // the ground far over a step that was open: the vault or a side of a passage under an embankment (a tunnel, the gate of a rampart)
+        const open = (a, c, e) => foot(a, e, c) <= c, back = Math.hypot(v[0], v[2]) || 1;
+        const N = open(x, py, z) ? [0, -1, 0] : open(px, y, z) ? [-Math.sign(v[0]) || 1, 0, 0] : open(x, y, pz) ? [0, 0, -Math.sign(v[2]) || 1] : [-v[0] / back, 0, -v[2] / back];
+        if (N[1]) y = py; else { if (N[0]) x = px; if (N[2]) z = pz; }
+        if (!open(x, y, z)) { x = px; y = py; z = pz; }
+        const sp = touch(n, N[0], N[1], N[2], NADE.wallBounce, h);
+        n.touch = true; if (sp > 1.2) n.bounce = { sp, kind: 'wall' };
       } else if (y < gr + 0.12) {   // the ground: about its normal, so a slope throws it the way it should and a rampart rolls it down
         y = gr + 0.12; on = 'ground';
-        const e = 0.5, hx = (foot(x + e, z) - foot(x - e, z)) / (2 * e), hz = (foot(x, z + e) - foot(x, z - e)) / (2 * e), L = Math.hypot(hx, 1, hz);
+        // asked from the height of the grenade (a floor under an embankment or the grass over it); the foot of a wall beside it is no slope
+        const e = 0.5, at = (a, c) => { const s = foot(a, c, y); return Math.abs(s - gr) > VAULT ? gr : s; };
+        const hx = (at(x + e, z) - at(x - e, z)) / (2 * e), hz = (at(x, z + e) - at(x, z - e)) / (2 * e), L = Math.hypot(hx, 1, hz);
         const sp = touch(n, -hx / L, 1 / L, -hz / L, NADE.bounce, h);
         if (sp) n.touch = true; if (sp > 1.2) n.bounce = { sp, kind: 'ground' };
       }

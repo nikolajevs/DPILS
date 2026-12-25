@@ -71,6 +71,15 @@ const TAGS = [
   [23050000, -1905.5, 2011.9, -1940.4, 2044.4, { hw: 3, noWalk: true, noCentre: true }],
   [23682357, -1945, 1994.4, -1940.4, 2044.4, { hw: 3, noWalk: true, noCentre: true }],
   [207329984, -1732.3, 2162.1, -1703.9, 2107.9, { hw: 3, noWalk: true, noCentre: true }],
+  /* Daugavas iela by the pumping station «Šuņupe» (Mapillary 2019–2023): a sidewalk only on the side of the station, on the
+     other a guard rail over the retaining walls of the stream (src/world/guard-rails.mjs). The way to the door of the
+     station is a bridge of its own in OSM, whose first half lies on the carriageway: a walkway off the side of the street
+     (deck: src/world/small-bridges.js). The footbridge below the street has green railings. */
+  [1569097763, -2292.9, 753.5, -2318, 615.9, { walkSide: -1, lamps: -1 }],
+  [370852166, -2318, 615.9, -2324.6, 600.4, { walkSide: -1, lamps: -1 }],
+  [551382833, -2324.6, 600.4, -2332.1, 582.2, { walkSide: -1, lamps: -1 }],
+  [1413970106, -2321.9, 617.7, -2329.9, 613.3, { deck: 'flat' }],
+  [0, -2302, 612.2, -2310, 593.7, { rail: 'green' }],
   // Latgales iela between its two roundabouts, the two one-way carriageways of the cutting (lanes=2)
   [133296796, -309, -1184, -1109, -1269, { lanes: 2 }],
   [133296797, -1098, -1236, -331, -1174, { lanes: 2 }],

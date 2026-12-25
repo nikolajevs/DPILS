@@ -9,6 +9,7 @@ import { yardRects } from '../landmarks/gardens.js';
 import { BGRID, BLD, COL } from './data.js';
 import { FENCE_TAG, WALL_TAG, WORKS_TAG } from './climb-tags.mjs';
 import { terrainH } from './terrain.js';
+import { mouthBare, nearTunnel } from './vidzemes-tunnel.mjs';
 import { fortGround } from '../fortress/ground-height.js';
 import { WH, eachSlab } from './walkgrid.js';
 
@@ -158,6 +159,7 @@ function onGround() {
     }
     for (let k = 0; k < n; k++) { const q = (k + 1) % n; seg(r[2 * k], r[2 * k + 1], r[2 * q], r[2 * q + 1], 0.7); }
   }
+  if (nearTunnel((x0 + x1) / 2, (z0 + z1) / 2, HALF)) { const t = mouthBare(); for (let k = 0; k < t.length; k += 2) S.push(t[k], 0, t[k + 1]); }   // the openings of the tunnel under the railway by Vidzemes iela
   eachSlab(x0, z0, x1, z1, (r, h) => {
     if (typeof h !== 'number' || h === WH) return;
     const { flat, tris } = triangulate([Array.from(r)]); for (const k of tris) S.push(flat[2 * k], 0, flat[2 * k + 1]);
