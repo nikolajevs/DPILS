@@ -24,11 +24,14 @@ import { mirrorPass } from './mirror.js';
 import { OCC, occFrame } from './occlusion.js';
 import { sunReach, updateMaps } from './sun-cascades.js';
 import { askEarly, combos, compileShadows, compileSome, endEarly, whenReady } from './programs.js';
+import { EDGE_FRAG, FILM_GLSL, GLOW_DOWN_FRAG, GLOW_IN_FRAG, GLOW_UP_FRAG, GRADE_GLSL, VEIL, filmOf } from './film.js';
 import { WATER_SKY, waterSkyU, waterSsr } from '../world/water.js';
+import { WAVE_TEX, wavesFrame } from '../world/waves.js';
 import { GRASS, grassFrame } from '../world/grass.js';
 import { TILE, reduceMotion } from '../core/env.js';
 
-/* ---------- HDR post-processing: ambient occlusion from depth, bloom, tone mapping ---------- */
+/* ---------- HDR post-processing: ambient occlusion from depth, the mirror of the water, the sun shafts ----------
+   The film (the curve and the grade), the glow and the last pass over the finished picture: src/render/film.js. */
 const FS_VERT = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 /* NaN or ±Inf: all bits of the exponent set. A test of the bits, not isnan()/isinf(): ANGLE's D3D compiler takes a
    float for never NaN and may drop those calls (warning X3577 in the console), which left the guards below empty */
@@ -52,12 +55,17 @@ const NOZ = '6e4';
    centre of the texel it actually reads (posT). */
 const AO_FRAG = `${DEPTH_GLSL}
 uniform vec2 uPx; uniform float uAoRes; varying vec2 vUv;
-uniform vec3 uLightView; uniform float uSunContact; uniform sampler2D tScene; uniform float uGrass;
+uniform vec3 uLightView; uniform vec3 uUp; uniform float uSunContact; uniform sampler2D tScene; uniform float uGrass;
 #define NS 12
 float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
 vec3 posT(vec2 uv) { return posAt((floor(uv / uPx) + 0.5) * uPx); }
 // a blade of grass (alpha under 0: src/world/grass.js): too thin and too many to shade what is beside them tap by tap
 bool blade(vec2 uv) { return uGrass > 0.5 && textureLod(tScene, uv, 0.0).a < 0.0; }
+/* What lies under a point hides from it no more than the light has counted already: the lower half of the surroundings
+   is the ground as the sun falls on it (surroundings, src/render/lighting.js). Without this every wall, step and kerb
+   stood in the shade on a black foot, dark three times over, once by each of the spirals below, for the pavement that
+   in truth throws the light up. A quarter stays: the crease itself. */
+float under(vec3 v, float vv) { return 1.0 - 0.75 * clamp(-2.5 * dot(v, uUp) * inversesqrt(vv + 1e-4), 0.0, 1.0); }
 // Trace the last half metre to the sun where back-face shadow maps miss the foot of a prop.
 // In this pass +Z points into the scene. Require a blocker above the receiver plane and close
 // to the ray, so a sloping pavement or a foreground silhouette cannot shadow a distant wall.
@@ -97,7 +105,7 @@ void main() {
       float a = (float(i) + 0.5) / float(NS), ang = float(i) * 2.3999632 + phi;
       vec3 v = posT(uv0 + vec2(cos(ang), sin(ang)) * (sqrt(a) * rPix) * uPx * 2.0) - P;
       float vv = dot(v, v), f = max(R * R - vv, 0.0);
-      sum += f * f * f * max((dot(v, n) - 0.004 * P.z - 0.015) / (vv + 0.02), 0.0);
+      sum += f * f * f * max((dot(v, n) - 0.004 * P.z - 0.015) / (vv + 0.02), 0.0) * under(v, vv);
     }
     ao = max(0.0, 1.0 - sum * 5.0 * (R / 18.0) / (float(NS) * R * R * R * R * R * R));
   }
@@ -115,7 +123,7 @@ void main() {
       float a = (float(i) + 0.5) / 8.0, ang = float(i) * 2.3999632 + phiM;
       vec3 v = posT(uv0 + vec2(cos(ang), sin(ang)) * (sqrt(a) * rPixM) * uPx * 2.0) - P;
       float vv = dot(v, v), f = max(Rm * Rm - vv, 0.0);
-      sumM += f * f * f * max((dot(v, n) - 0.003 * P.z - 0.01) / sqrt(vv + 0.01), 0.0);
+      sumM += f * f * f * max((dot(v, n) - 0.003 * P.z - 0.01) / sqrt(vv + 0.01), 0.0) * under(v, vv);
     }
     aoM = max(0.0, 1.0 - sumM * 2.0 / (8.0 * Rm * Rm * Rm * Rm * Rm * Rm));
     if (badF(aoM) || !(aoM >= 0.0)) aoM = 1.0;
@@ -132,7 +140,7 @@ void main() {
       vec2 uv = uv0 + vec2(cos(ang), sin(ang)) * (sqrt(a) * rPixC) * uPx * 2.0; if (blade(uv)) { grass += 0.3; continue; }
       vec3 v = posT(uv) - P;
       float vv = dot(v, v), f = max(Rc * Rc - vv, 0.0);
-      sumC += f * f * f * max((dot(v, n) - 0.002 * P.z - 0.006) / (vv + 0.005), 0.0);
+      sumC += f * f * f * max((dot(v, n) - 0.002 * P.z - 0.006) / (vv + 0.005), 0.0) * under(v, vv);
     }
     contact = max(0.0, 1.0 - sumC * 6.5 / (8.0 * Rc * Rc * Rc * Rc * Rc * Rc));
     if (badF(contact) || !(contact >= 0.0)) contact = 1.0;
@@ -166,8 +174,8 @@ void main() {
   gl_FragColor = vec4(a / w, c.g, k5 / w5, g / w);
 }`;
 /* Screen-space reflections for the water. No extra geometry pass: the mask is rebuilt from the depth buffer alone —
-   a flat normal near the terrain where the shore field says water stands. The ripples are the very normal map of the
-   water (src/world/water.js), so the mirror agrees with what the surface already shows. The ray marches the depth of
+   a flat normal near the terrain where the shore field says water stands. The ripples, the Fresnel and the roughness
+   are the water's own (WATER_SKY in src/world/water.js), so the mirror agrees with what the surface already shows. The ray marches the depth of
    the scene (28 growing steps, 5 of bisection); where it finds geometry, the static city cube gives way to the true
    buildings (the delta keeps the probe as the fallback where the ray leaves the screen). The ground does not mirror:
    the damp-asphalt puddles shimmered at eye level and hid the far players. Half the resolution, faded at the screen
@@ -179,7 +187,7 @@ void main() {
 const SSR_FRAG = `${DEPTH_GLSL}
 #include <common>
 uniform mat4 uView; uniform vec3 uCamPos;   // the city camera's view matrix and position (not fsCam's)
-uniform sampler2D tScene; uniform sampler2D uShore; uniform sampler2D uNormal;
+uniform sampler2D tScene; uniform sampler2D uShore;
 uniform vec4 uShoreA; uniform vec2 uPx; uniform vec2 uSsrPx; uniform float uTime;
 uniform samplerCube uProbeA; uniform samplerCube uProbeB; uniform float uProbeMix; uniform float uProbeOn;
 varying vec2 vUv;
@@ -198,7 +206,7 @@ vec3 viewN(vec3 P) {
    few of 0.4 m, and the ray gave up 26 m out — nothing of the far bank could ever be found. The jitter shifts them by
    up to one step, and a hit may lie behind the depth by as much as the ray moved in depth over its last step (a
    coarse step jumps over the surface it crosses). */
-vec3 march(vec3 P, vec3 R, float ry, float maxD, float blur, out float conf) {
+vec3 march(vec3 P, vec3 R, float ry, float maxD, float rough, out float conf) {
   conf = 0.0;
   const float G = 1.27;
   float t = 0.5 * pow(G, ign(gl_FragCoord.xy)), prev = 0.0, pz = P.z, h0 = 0.2 + P.z * 0.002;
@@ -226,10 +234,11 @@ vec3 march(vec3 P, vec3 R, float ry, float maxD, float blur, out float conf) {
   vec3 Q = P + R * t; uv = Q.xy / (Q.z * uProj.zw) * 0.5 + 0.5;
   float edge = smoothstep(0.0, 0.10, uv.x) * smoothstep(1.0, 0.90, uv.x) * smoothstep(0.0, 0.10, uv.y) * smoothstep(1.0, 0.90, uv.y);
   conf = edge * (1.0 - smoothstep(maxD * 0.55, maxD, t));
-  vec2 e = uSsrPx * blur * (1.0 + t * 0.012);   // a cross tap for the ripple's roughness, wider far off
-  return textureLod(tScene, uv, 0.0).rgb * 0.4
-    + (textureLod(tScene, uv + vec2(e.x, 0.0), 0.0).rgb + textureLod(tScene, uv - vec2(e.x, 0.0), 0.0).rgb
-    + textureLod(tScene, uv + vec2(0.0, e.y), 0.0).rgb + textureLod(tScene, uv - vec2(0.0, e.y), 0.0).rgb) * 0.15;
+  // the ripples too small to be drawn smear the mirror up and down, the farther the thing stands behind the water the
+  // more: a pillar runs down the river in one long streak
+  float sm = min(16.0, 1.0 + rough * t / (t + P.z) / uProj.w * 0.9 / uSsrPx.y), sum = 0.0; vec3 c = vec3(0.0);
+  for (int i = -3; i <= 3; i++) { float k = exp(-0.22 * float(i * i)); c += textureLod(tScene, uv + vec2(0.0, float(i) * 0.65 * sm * uSsrPx.y), 0.0).rgb * k; sum += k; }
+  return c / sum;
 }
 void main() {
   gl_FragColor = vec4(0.0, 0.0, 0.0, ${NOZ});   // no mirror here (NOZ)
@@ -244,38 +253,20 @@ void main() {
   vec3 Vw = normalize(uCamPos - w);
   vec3 col = vec3(0.0); float conf = 0.0;
   if (shore > 0.005 && w.y - th < 1.2) {   // water (the depth there is its surface: waterDepth in src/world/water.js); dry ground mirrors nothing
-    vec3 n1 = texture2D(uNormal, w.xz / 34.0 + uTime * vec2(0.010, 0.006)).xyz * 2.0 - 1.0;
-    vec3 n2 = texture2D(uNormal, w.xz / 13.0 + uTime * vec2(-0.012, 0.018)).xyz * 2.0 - 1.0;
-    vec3 wn = normalize(vec3(n1.x + n2.x, n1.z * n2.z, n1.y + n2.y));   // the map's z up, as in the water shader
-    wn = normalize(mix(wn, vec3(0.0, 1.0, 0.0), smoothstep(150.0, 1500.0, length(P)) * 0.75));
-    vec3 Rw = reflect(-Vw, wn);
-    if (Rw.y < 0.03) return;   // a steep ripple would mirror the bed, not the city
-    float F = 0.05 + 0.95 * pow(1.0 - max(dot(wn, Vw), 0.0), 4.0);
-    if (F < 0.06) return;   // seen from high above (a flight), the water mirrors next to nothing: no march
-    vec3 nv = mat3(uView) * wn;
-    vec3 hit = march(P, reflect(normalize(P), normalize(vec3(nv.x, nv.y, -nv.z))), Rw.y, 420.0, 0.8, conf);
-    vec3 Rp = normalize(vec3(Rw.x, max(Rw.y, 0.02), Rw.z));
+    vec3 wn; float F, rough, sm = shore * 64.0;
+    surface(w.xz, Vw, sm, 0.0, wn, F, rough);
+    if (F < 0.03) return;   // seen from high above (a flight), the water mirrors next to nothing: no march
+    vec3 Rw = reflect(-Vw, wn); Rw.y = abs(Rw.y);
+    vec3 rv = mat3(uView) * Rw;
+    vec3 hit = march(P, normalize(vec3(rv.xy, -rv.z)), max(Rw.y, 0.02), 420.0, rough, conf);
     // what the water mirrors there now (src/world/water.js): the city cubes, or the sky beyond their reach
-    vec3 pc = conf > 0.0 ? mix(waterSky(Rw), mix(textureCube(uProbeA, Rp).rgb, textureCube(uProbeB, Rp).rgb, uProbeMix), uProbeOn) : vec3(0.0);
-    // as much as the water shows over the bed (its alpha in src/world/water.js, without the foam): it fades in over
-    // the first metres from the bank, and so does its mirror
-    float sm = shore * 64.0, a = clamp(0.55 + 0.4 * smoothstep(3.0, 16.0, sm) + F * 0.3, 0.0, 1.0) * smoothstep(0.0, 3.5, sm) * smoothstep(0.06, 0.12, F);
-    col = a * F * conf * (hit - pc);   // the cube (the sky) keeps the mirror where the ray found nothing
+    vec3 Rp = normalize(vec3(Rw.x, max(Rw.y, 0.02), Rw.z)), pc = vec3(0.0); float lod = min(3.0, log2(1.0 + 160.0 * rough));
+    if (conf > 0.0) pc = mix(waterSky(Rw, rough), mix(textureLod(uProbeA, Rp, lod).rgb, textureLod(uProbeB, Rp, lod).rgb, uProbeMix), uProbeOn);
+    // the mirror fades in over the first metres from the bank, as the water does
+    col = F * conf * smoothstep(0.0, 3.5, sm) * smoothstep(0.03, 0.06, F) * (hit - pc);   // the cube (the sky) keeps the mirror where the ray found nothing
   }
   gl_FragColor = vec4(col, P.z);
 }`;
-const BRIGHT_FRAG = `uniform sampler2D tSrc; uniform vec2 uPx; uniform float uThresh; uniform float uExposure; varying vec2 vUv;
-void main() {
-  vec3 s = vec3(0.0); float w = 0.0;
-  for (int j = 0; j < 2; j++) for (int i = 0; i < 2; i++) {
-    vec3 c = min(textureLod(tSrc, vUv + (vec2(float(i), float(j)) - 0.5) * uPx, 0.0).rgb * uExposure, vec3(24.0));
-    float k = 1.0 / (1.0 + max(c.r, max(c.g, c.b))); s += c * k; w += k;
-  }
-  s /= w; float br = max(s.r, max(s.g, s.b));
-  gl_FragColor = vec4(s * (max(br - uThresh, 0.0) / max(br, 1e-4)), 1.0);
-}`;
-const DOWN_FRAG = `uniform sampler2D tSrc; uniform vec2 uPx; varying vec2 vUv;
-void main() { gl_FragColor = vec4((texture2D(tSrc, vUv + uPx * vec2(-1.0, -1.0)).rgb + texture2D(tSrc, vUv + uPx * vec2(1.0, -1.0)).rgb + texture2D(tSrc, vUv + uPx * vec2(-1.0, 1.0)).rgb + texture2D(tSrc, vUv + uPx).rgb) * 0.25, 1.0); }`;
 /* Single scattering in the air between the eye and the first visible surface. The near sun cascade already
    covers the first 90 m of the view, even on foot. Its projection is orthographic, so we transform the eye
    and one unit of the view ray once, then just step along that line in the atlas. Uniform steps in d/(d+30)
@@ -304,16 +295,12 @@ void main() {
 }`;
 const FINAL_FRAG = `${DEPTH_GLSL}
 ${RAY_GLSL}
-uniform sampler2D tScene; uniform sampler2D tAO; uniform sampler2D tSSR; uniform sampler2D tB1; uniform sampler2D tB2; uniform sampler2D tB3;
+uniform sampler2D tScene; uniform sampler2D tAO; uniform sampler2D tSSR; uniform sampler2D tGlow;
 uniform vec2 uAoPx; uniform vec2 uSsrPx; uniform float uExposure; uniform float uBloom; uniform float uAo; uniform float uContact; uniform float uSsr; uniform float uSeed; uniform float uCarSpeed;
 uniform sampler2D tRays; uniform vec3 uLightView; uniform vec3 uRayC; uniform int uRayMode;
+uniform vec3 uFilm; uniform float uSat; uniform vec3 uShade; uniform vec3 uLight; uniform float uLuma;
 varying vec2 vUv;
-vec3 fit(vec3 v) { vec3 a = v * (v + 0.0245786) - 0.000090537; vec3 b = v * (0.983729 * v + 0.4329510) + 0.238081; return a / b; }
-vec3 aces(vec3 c) {
-  const mat3 I = mat3(vec3(0.59719, 0.07600, 0.02840), vec3(0.35458, 0.90834, 0.13383), vec3(0.04823, 0.01566, 0.83777));
-  const mat3 O = mat3(vec3(1.60475, -0.10208, -0.00327), vec3(-0.53108, 1.10813, -0.07276), vec3(-0.07367, -0.00605, 1.07602));
-  return clamp(O * fit(I * (c / 0.6)), 0.0, 1.0);
-}
+${FILM_GLSL}${GRADE_GLSL}
 float h12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 // Filter the fraction of lit air at half resolution, but take the path length at full resolution so even a
 // thin post or the edge of a window stops the shafts. Neighbours across a jump in depth contribute very little.
@@ -366,7 +353,12 @@ void main() {
     a /= w; c /= w; g = max(g / w, clamp(-sceneSample.a, 0.0, 1.0)); if (badF(a)) a = 1.0; if (badF(c)) c = 1.0;
     a = mix(a, 1.0, clamp(dot(col, vec3(0.2126, 0.7152, 0.0722)) * 0.4, 0.0, 0.65));   // sunlit surfaces keep most of their brightness
     a = mix(a, 1.0, 0.85 * g); c = mix(c, 1.0, g);   // in the grass: its blades are dark at the root themselves, and these passes make of them blots
-    col *= mix(1.0, a, uAo * (1.0 - smoothstep(1500.0, 3000.0, z)));
+    // light that reaches a corner has been thrown about its own walls: red comes back from brick, green from leaves, so
+    // the corner keeps the colour of the surface instead of a grey smear (the many bounces of Jimenez et al., fitted
+    // over the albedo; the hue of the pixel stands for the albedo here)
+    vec3 alb = col * (0.62 / max(max(col.r, max(col.g, col.b)), 1e-4));
+    vec3 bounced = max(vec3(a), ((a * (2.0404 * alb - 0.3324) + (0.6417 - 4.7951 * alb)) * a + (2.7552 * alb + 0.6903)) * a);
+    col *= mix(vec3(1.0), bounced, uAo * (1.0 - smoothstep(1500.0, 3000.0, z)));
     // Opaque rooms put their contact strength in the HDR target's spare alpha channel (interiorMaterial).
     // Keep the full outdoor response on everything else, including the street seen through a window.
     col *= mix(1.0, c, uContact * abs(sceneSample.a) * (1.0 - smoothstep(40.0, 140.0, z)));
@@ -381,7 +373,7 @@ void main() {
     vec3 m = s / w; if (badV(m)) m = vec3(0.0);   // one bad texel must not blacken the scene
     col += m * uExposure;   // read from the scene before its exposure, as the scene itself above
   }
-  if (uBloom > 0.0) col += (texture2D(tB1, vUv).rgb * 0.45 + texture2D(tB2, vUv).rgb * 0.33 + texture2D(tB3, vUv).rgb * 0.22) * uBloom;
+  if (uBloom > 0.0) col = col * (1.0 - uBloom * ${VEIL}) + texture2D(tGlow, vUv).rgb * uBloom;
   if (uRayMode != 0) {
     vec3 ray = viewRay(vUv);
     float mu = clamp(dot(normalize(ray), uLightView), 0.0, 1.0);
@@ -392,12 +384,10 @@ void main() {
     float scattered = lit * (1.0 + 1.95 * (1.0 - lit) * (1.0 - lit));
     col += uRayC * (phase * path * scattered);
   }
-  col = aces(col);
-  col = mix(vec3(dot(col, vec3(0.2126, 0.7152, 0.0722))), col, 1.06);
-  vec2 q = vUv - 0.5; col *= 1.0 - 0.32 * dot(q, q);
-  col = mix(col * 12.92, 1.055 * pow(max(col, vec3(1e-5)), vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), col));
+  vec2 q = vUv - 0.5; col *= 1.0 - 0.32 * dot(q, q);   // the corners of the lens: of its light, so a lamp there stays white
+  col = toScreen(grade(film(col, uFilm), uShade, uLight, uSat));
   col += (h12(gl_FragCoord.xy + uSeed) - 0.5) * (2.0 / 255.0);
-  gl_FragColor = vec4(col, 1.0);
+  gl_FragColor = vec4(col, mix(1.0, dot(clamp(col, 0.0, 1.0), vec3(0.299, 0.587, 0.114)), uLuma));   // the brightness for the last pass
 }`;
 const fsCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), fsScene = new THREE.Scene();
 const fsQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), null); fsQuad.frustumCulled = false; fsScene.add(fsQuad);
@@ -406,28 +396,33 @@ const PROJ = new THREE.Vector4(), PXV = new THREE.Vector2(), LIGHT_VIEW = new TH
 const SOFT = /SwiftShader|llvmpipe|Software/i.test(GPU);   // software WebGL: no mirror in the glass, as no city cubes (cityprobe.js)
 // scale: the share of the drawing buffer the scene is drawn at (set by the frame rate, see src/game/perf.js); the
 // last pass draws it up to the full canvas
-const PP = { rt: null, ao: null, ao2: null, ssr: null, bl: [], w: 0, h: 0, msaa: -1, scale: 1 };
-let matAO, matAoBlur, matSSR, matBright, matDown, matRays, matFinal;
+const PP = { rt: null, ao: null, ao2: null, ssr: null, pic: null, end: null, bl: [], w: 0, h: 0, msaa: -1, scale: 1 };
+let matAO, matAoBlur, matSSR, matGlowIn, matGlowDown, matGlowUp, matRays, matFinal, matEdge;
 if (POST) {
   const t = () => ({ value: null }), v2 = () => ({ value: new THREE.Vector2() });
-  matAO = fsMat(AO_FRAG, { tDepth: t(), uProj: { value: PROJ }, uPx: v2(), uAoRes: { value: 1 }, uLightView: { value: LIGHT_VIEW }, uSunContact: { value: 0 }, tScene: t(), uGrass: { value: 0 } });
+  matAO = fsMat(AO_FRAG, { tDepth: t(), uProj: { value: PROJ }, uPx: v2(), uAoRes: { value: 1 }, uLightView: { value: LIGHT_VIEW }, uUp: { value: new THREE.Vector3() }, uSunContact: { value: 0 }, tScene: t(), uGrass: { value: 0 } });
   matAoBlur = fsMat(AO_BLUR_FRAG, { tSrc: t(), uDir: v2() });
-  matSSR = fsMat(SSR_FRAG, Object.assign({ tDepth: t(), tScene: t(), uProj: { value: PROJ }, uPx: v2(), uSsrPx: v2(), uShore: t(), uShoreA: { value: new THREE.Vector4() }, uNormal: t(), uTime: U.time, uView: { value: camera.matrixWorldInverse }, uCamPos: { value: new THREE.Vector3() } }, PU, waterSkyU()));
-  matBright = fsMat(BRIGHT_FRAG, { tSrc: t(), uPx: v2(), uThresh: { value: 2 }, uExposure: { value: 1 } });
-  matDown = fsMat(DOWN_FRAG, { tSrc: t(), uPx: v2() });
+  matSSR = fsMat(SSR_FRAG, Object.assign({ tDepth: t(), tScene: t(), uProj: { value: PROJ }, uPx: v2(), uSsrPx: v2(), uShore: t(), uShoreA: { value: new THREE.Vector4() }, uWaves: WAVE_TEX, uTime: U.time, uView: { value: camera.matrixWorldInverse }, uCamPos: { value: new THREE.Vector3() } }, PU, waterSkyU()));
+  matGlowIn = fsMat(GLOW_IN_FRAG, { tSrc: t(), uPx: v2(), uThresh: { value: 2 }, uExposure: { value: 1 } });
+  matGlowDown = fsMat(GLOW_DOWN_FRAG, { tSrc: t(), uPx: v2() });
+  matGlowUp = fsMat(GLOW_UP_FRAG, { tSrc: t(), uPx: v2(), uMix: { value: 0.62 } }); matGlowUp.transparent = true;
   matRays = fsMat(RAY_FRAG, { tDepth: t(), tSun: t(), uProj: { value: PROJ }, uViewToSun: { value: new THREE.Matrix4() } });
-  matFinal = fsMat(FINAL_FRAG, { tDepth: t(), uProj: { value: PROJ }, tScene: t(), tAO: t(), tSSR: t(), tB1: t(), tB2: t(), tB3: t(), uAoPx: v2(), uSsrPx: v2(), uExposure: { value: 1 }, uBloom: { value: 0 }, uAo: { value: 0 }, uContact: { value: 0 }, uSsr: { value: 0 }, uSeed: { value: 0 }, uCarSpeed: CAR_SPEED, tRays: t(), uLightView: { value: LIGHT_VIEW }, uRayMode: { value: 0 }, uRayC: { value: new THREE.Color() } });
+  matFinal = fsMat(FINAL_FRAG, { tDepth: t(), uProj: { value: PROJ }, tScene: t(), tAO: t(), tSSR: t(), tGlow: t(), uAoPx: v2(), uSsrPx: v2(), uExposure: { value: 1 }, uBloom: { value: 0 }, uAo: { value: 0 }, uContact: { value: 0 }, uSsr: { value: 0 }, uSeed: { value: 0 }, uCarSpeed: CAR_SPEED, tRays: t(), uLightView: { value: LIGHT_VIEW }, uRayMode: { value: 0 }, uRayC: { value: new THREE.Color() },
+    uFilm: { value: new THREE.Vector3() }, uSat: { value: 1 }, uShade: { value: new THREE.Vector3(1, 1, 1) }, uLight: { value: new THREE.Vector3(1, 1, 1) }, uLuma: { value: 0 } });
+  matEdge = fsMat(EDGE_FRAG, { tSrc: t(), uPx: v2(), uSharp: { value: 0.12 } });
 }
-function ppTargets(w, h, msaa) {
+function ppTargets(w, h, msaa, edge) {
   w = Math.max(1, Math.round(w * PP.scale)); h = Math.max(1, Math.round(h * PP.scale));
-  if (PP.rt && PP.w === w && PP.h === h && PP.msaa === msaa) return;
-  for (const t of [PP.rt, PP.ao, PP.ao2, PP.ssr, ...PP.bl]) if (t) t.dispose();
+  if (PP.rt && PP.w === w && PP.h === h && PP.msaa === msaa) { PP.end = edge ? PP.pic : null; return; }
+  for (const t of [PP.rt, PP.ao, PP.ao2, PP.ssr, PP.pic, ...PP.bl]) if (t) t.dispose();
   PP.w = w; PP.h = h; PP.msaa = msaa;
   const o = { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, stencilBuffer: false };
   PP.rt = new THREE.WebGLRenderTarget(w, h, Object.assign({ samples: Math.max(0, msaa) }, o));
   PP.rt.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType);
   const small = k => new THREE.WebGLRenderTarget(Math.max(1, w >> k), Math.max(1, h >> k), Object.assign({ depthBuffer: false }, o));
-  PP.ao = small(1); PP.ao2 = small(1); PP.ssr = small(1); PP.bl = [1, 2, 3, 4].map(small);
+  PP.ao = small(1); PP.ao2 = small(1); PP.ssr = small(1); PP.bl = [2, 3, 4, 5, 6].map(small);
+  PP.pic = new THREE.WebGLRenderTarget(w, h, { depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });   // the finished picture, 8 bits, for the last pass (EDGE_FRAG)
+  PP.end = edge ? PP.pic : null;
 }
 function fsPass(mat, target) { fsQuad.material = mat; renderer.setRenderTarget(target); renderer.render(fsScene, fsCam); }
 // Avoid visiting hidden objects, batch stand-ins and empty instance pools for the main camera and each shadow pass.
@@ -455,9 +450,10 @@ function renderCity() {
 function renderFrame() {
   renderer.info.reset();
   updateProbes(camera.position.x, camera.position.z);   // the two nearest city cubes for the water and the glass
+  wavesFrame(!GFX.ssr);   // the ripples of the water for this moment (src/world/waves.js)
   if (!POST) { mirrorPass(0); renderCity(); return; }
   const q = GFX, T = TOD;   // the light of this moment: a fixed time or the running day (lighting.js)
-  renderer.getDrawingBufferSize(PXV); ppTargets(PXV.x, PXV.y, q.msaa);
+  renderer.getDrawingBufferSize(PXV); ppTargets(PXV.x, PXV.y, q.msaa, q.edge);
   mirrorPass(MIRROR[q.mirror], PP.w, PP.h, (STATE.started || STATE.warmView) && !SOFT, terrainH);   // the glass of the wall in view: its mirror, drawn before the scene that samples it (src/render/mirror.js)
   grassFrame(q.grass);
   renderer.setRenderTarget(PP.rt); renderCity();
@@ -466,6 +462,7 @@ function renderFrame() {
   if (q.ao) {
     const u = matAO.uniforms; u.tDepth.value = PP.rt.depthTexture; u.uPx.value.set(1 / PP.w, 1 / PP.h); u.uAoRes.value = PP.ao.height;
     u.tScene.value = PP.rt.texture; u.uGrass.value = GRASS.tiles ? 1 : 0;
+    { const m = camera.matrixWorldInverse.elements; u.uUp.value.set(m[4], m[5], -m[6]); }   // in these passes +z points into the scene
     u.uSunContact.value = q.shadow ? THREE.MathUtils.smoothstep(sun.intensity / Math.PI, 0.35, 1.5) : 0;
     fsPass(matAO, PP.ao);
     const b = matAoBlur.uniforms;   // the noise of the spiral turns blurred away: across, then down, back into PP.ao
@@ -474,23 +471,28 @@ function renderFrame() {
   }
   let ssrOn = false;
   if (q.ssr) {
-    const wu = waterSsr();   // the shore field and the ripple map appear while the city is built; till then, no mirror
-    if (wu.shoreTex && wu.normal && wu.normal.value) {
+    const wu = waterSsr();   // the shore field appears while the city is built; till then, no mirror
+    if (wu.shoreTex) {
       const u = matSSR.uniforms;
       u.tDepth.value = PP.rt.depthTexture; u.tScene.value = PP.rt.texture;
       u.uPx.value.set(1 / PP.w, 1 / PP.h); u.uSsrPx.value.set(1 / PP.ssr.width, 1 / PP.ssr.height);
-      u.uShore.value = wu.shoreTex; u.uShoreA.value.copy(wu.shoreA); u.uNormal.value = wu.normal.value;
+      u.uShore.value = wu.shoreTex; u.uShoreA.value.copy(wu.shoreA);
       u.uCamPos.value.setFromMatrixPosition(camera.matrixWorld);   // uView is camera.matrixWorldInverse itself, brought up to date by the render above
       fsPass(matSSR, PP.ssr); ssrOn = true;
     }
   }
   if (q.bloom) {
-    let u = matBright.uniforms; u.tSrc.value = PP.rt.texture; u.uPx.value.set(1 / PP.w, 1 / PP.h); u.uThresh.value = T.thresh; u.uExposure.value = T.exp; fsPass(matBright, PP.bl[0]);
-    u = matDown.uniforms; for (let k = 1; k < 4; k++) { u.tSrc.value = PP.bl[k - 1].texture; u.uPx.value.set(1 / PP.bl[k - 1].width, 1 / PP.bl[k - 1].height); fsPass(matDown, PP.bl[k]); }
+    const from = (u, t) => { u.tSrc.value = t.texture; u.uPx.value.set(1 / t.width, 1 / t.height); }, n = PP.bl.length;
+    const g = matGlowIn.uniforms; from(g, PP.rt); g.uThresh.value = T.thresh; g.uExposure.value = T.exp; fsPass(matGlowIn, PP.bl[0]);
+    for (let k = 1; k < n; k++) { from(matGlowDown.uniforms, PP.bl[k - 1]); fsPass(matGlowDown, PP.bl[k]); }
+    renderer.autoClear = false;   // each level laid over the finer one
+    for (let k = n - 1; k > 0; k--) { from(matGlowUp.uniforms, PP.bl[k]); fsPass(matGlowUp, PP.bl[k - 1]); }
+    renderer.autoClear = true;
   }
   const u = matFinal.uniforms;
-  u.tScene.value = PP.rt.texture; u.tDepth.value = PP.rt.depthTexture; u.tAO.value = PP.ao.texture; u.tSSR.value = PP.ssr.texture; u.tB1.value = PP.bl[1].texture; u.tB2.value = PP.bl[2].texture; u.tB3.value = PP.bl[3].texture;
+  u.tScene.value = PP.rt.texture; u.tDepth.value = PP.rt.depthTexture; u.tAO.value = PP.ao.texture; u.tSSR.value = PP.ssr.texture; u.tGlow.value = PP.bl[0].texture;
   u.uAoPx.value.set(1 / PP.ao.width, 1 / PP.ao.height); u.uSsrPx.value.set(1 / PP.ssr.width, 1 / PP.ssr.height); u.uExposure.value = T.exp; u.uBloom.value = q.bloom ? T.bloom : 0; u.uAo.value = q.ao ? 0.85 : 0; u.uContact.value = q.ao ? 0.9 : 0; u.uSsr.value = ssrOn ? 1 : 0; u.uSeed.value = reduceMotion ? 0 : (clock * 60 % 64);
+  filmOf(T.con, u.uFilm.value); u.uSat.value = T.sat; u.uShade.value.fromArray(T.shade); u.uLight.value.fromArray(T.light); u.uLuma.value = q.edge ? 1 : 0;
   // The AO blur has finished with ao2. Use it for the shafts even when AO is off. U.sunCol includes the storm.
   const strength = q.bloom ? T.rays * T.exp * THREE.MathUtils.smoothstep(-LIGHT_VIEW.z, 0.05, 0.45) : 0;
   u.tRays.value = PP.ao2.texture; u.uRayMode.value = 0;
@@ -505,7 +507,10 @@ function renderFrame() {
       fsPass(matRays, PP.ao2); u.uRayMode.value = 2;
     } else u.uRayMode.value = 1;
   }
-  fsPass(matFinal, null);
+  fsPass(matFinal, PP.end);   // onto the screen, or into PP.pic for the last pass
+  if (!PP.end) return;
+  const e = matEdge.uniforms; e.tSrc.value = PP.pic.texture; e.uPx.value.set(1 / PP.w, 1 / PP.h);
+  fsPass(matEdge, null);
 }
 /* Compiles the shaders of everything in the scene before the first frame, a slice of about 40 ms at a time with a
    frame between them, so the page stays responsive and the loading bar can follow: one object of each combination of
@@ -513,10 +518,10 @@ function renderFrame() {
    for the browser to finish them (whenReady): asked for and not waited for, the programs were finished by the first
    frame, which stopped the page for 5–13 s. On ANGLE even COMPLETION_STATUS_KHR occasionally blocked for
    the entire queue (30 s with 240 programs). Bound the queue as well as the time spent submitting it. */
-const sceneTarget = () => { if (!POST) return; renderer.getDrawingBufferSize(PXV); ppTargets(PXV.x, PXV.y, GFX.msaa); renderer.setRenderTarget(PP.rt); };
+const sceneTarget = () => { if (!POST) return; renderer.getDrawingBufferSize(PXV); ppTargets(PXV.x, PXV.y, GFX.msaa, GFX.edge); renderer.setRenderTarget(PP.rt); };
 // after a step of the build: the programs of what it has drawn, asked for at once
 // (src/render/programs.js askEarly); more: groups that join the scene later
-const PASSES = POST ? [[matAO, () => PP.ao], [matAoBlur, () => PP.ao2], [matSSR, () => PP.ssr], [matBright, () => PP.bl[0]], [matDown, () => PP.bl[1]], [matRays, () => PP.ao2], [matFinal, () => null]] : [];
+const PASSES = POST ? [[matAO, () => PP.ao], [matAoBlur, () => PP.ao2], [matSSR, () => PP.ssr], [matGlowIn, () => PP.bl[0]], [matGlowDown, () => PP.bl[1]], [matGlowUp, () => PP.bl[0]], [matRays, () => PP.ao2], [matFinal, () => PP.end], [matEdge, () => null]] : [];
 function compilePass([m, t]) { fsQuad.material = m; renderer.setRenderTarget(t()); renderer.compile(fsScene, fsCam); renderer.setRenderTarget(null); }
 const askShaders = (before, nextFrame, more = []) => askEarly([scene, ...more], before, camera, sceneTarget, nextFrame, PASSES.map(p => () => compilePass(p)));
 async function warmUp(report, nextFrame) {

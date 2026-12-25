@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { worldSpace } from '../render/world-space.js';
+import { metalSky } from '../render/metal.js';
 import { modelTextures } from '../render/shrink.js';
 import { HOLD, akReady, loadAK, mountOf, muzzleOf, ownSight, showOwn } from './viewmodel.js';
 import { joinParts, oneSkeleton, shareSkeleton } from './join-parts.js';
@@ -156,12 +157,12 @@ function level(src, ax) {
 const POOL = [new Map(), new Map()];
 function shareOf(m, skinned) {
   const by = POOL[+!!skinned]; let q = by.get(m);
-  if (!q) { q = worldSpace(m.clone()); q.userData.pooled = true; by.set(m, q); }
+  if (!q) { q = metalSky(worldSpace(m.clone())); q.userData.pooled = true; by.set(m, q); }
   return q;
 }
 function dress(o, fight) {
   if (!o.isMesh) return;
-  const f = fight ? m => shareOf(m, o.isSkinnedMesh) : m => worldSpace(m.clone());
+  const f = fight ? m => shareOf(m, o.isSkinnedMesh) : m => metalSky(worldSpace(m.clone()));
   o.material = Array.isArray(o.material) ? o.material.map(f) : f(o.material);
 }
 // the materials of a figure that goes; those the players share stay
