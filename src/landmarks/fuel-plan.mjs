@@ -76,7 +76,7 @@ const FUEL = [
 ];
 /* The houses of the cadastre that stand for these canopies, shops, washes and tanks (their numbers in citydata.js): the page
    and the server leave them out. The tanks (13) lie under the ground, no silos stand on a forecourt. */
-const FUEL_DROP = new Set([4, 289, 591, 987, 1012, 1267, 1269, 1447, 2317, 2710, 4119, 4678, 4694, 4695, 4697, 4797, 5085, 5659, 6015, 6016, 6017, 6170, 6222, 6614, 6615, 6620, 6621, 8675, 9077, 9078, 12201, 13221, 17705, 17794, 17802, 17892, 17987, 18015, 18556, 27278]);
+const FUEL_DROP = new Set([4, 289, 591, 987, 1012, 1267, 1269, 1447, 2317, 2710, 4119, 4678, 4694, 4695, 4697, 4797, 5085, 5659, 6015, 6016, 6017, 6170, 6222, 6614, 6615, 6616, 6620, 6621, 8675, 9075, 9077, 9078, 12201, 13221, 17705, 17794, 17802, 17892, 17987, 18015, 18556, 27278]);
 
 const CANOPY = 4.7, PLATE = 1, KERB = 0.15, ISLAND = 0.62, WASH = 3.4;   // the underside of a canopy, how thick it is, the kerb of an island and half its width, the underside of the roof of a wash
 const SHOP = { h: 4.45, ceil: 3.2, door: 2.35, glass: [0.14, 2.78], gate: 3, gateW: 3.9 };   // of every shop, over its floor: the walls, the ceiling, the lintel of the doors, the glass, the gates of a car wash

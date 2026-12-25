@@ -217,7 +217,7 @@ function rampY(r, x, z) { const t = ((x - r.cx) * r.ux + (z - r.cz) * r.uz) / (2
 // (src/world/data.js, server/world.mjs) leaves everything under y0 open; base: its underside over its own ground.
 // CANOPY_SKIP: the canopies a landmark draws in its own way (those of the filling stations: FUEL_DROP of
 // src/landmarks/fuel-plan.mjs): the page has no plate there, nor the server.
-const CANOPY_SKIP = new Set([4668, 6616, 7157]);
+const CANOPY_SKIP = new Set([4668, 7157]);
 const canopyPlate = (h, gb) => ({ base: h - 0.25, y0: gb + h - 0.25, y: gb + h });
 
 // Level a walkable interior above the highest ground on the ring and a 3 m

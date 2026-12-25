@@ -7,7 +7,7 @@ import { WALL_T, hallWalls } from '../buildings/warehouses.mjs';
 import { floorAdd } from '../buildings/wh-floor.js';
 import { scene } from '../render/renderer.js';
 import { WALL_TAG } from '../world/climb-tags.mjs';
-import { BGRID, BLD, COL, M_ASPH, M_PAVE } from '../world/data.js';
+import { BGRID, BLD, COL, M_ASPH } from '../world/data.js';
 import { addLight } from '../world/lamp-light.js';
 import { TERR, subTris, terrainH } from '../world/terrain.js';
 import { walkSlab } from '../world/walkgrid.js';
@@ -68,6 +68,18 @@ function aprons(p) {
   return out;
 }
 
+/* The joints of the concrete under a canopy: strips of 3 cm along u and across it, about 4 m apart, cut off by the outline */
+function joints(ring, ux, uz, put) {
+  const n = ring.length >> 1, W = 0.015;
+  for (const [ax, az] of [[ux, uz], [-uz, ux]]) {   // the strips run along (ax, az), one beside the other along (-az, ax)
+    const uv = Array.from({ length: n }, (_, i) => [ring[2 * i] * ax + ring[2 * i + 1] * az, ring[2 * i + 1] * ax - ring[2 * i] * az]), v0 = Math.min(...uv.map(q => q[1])), v1 = Math.max(...uv.map(q => q[1])), m = Math.max(1, Math.round((v1 - v0) / 4));
+    for (let k = 1; k < m; k++) {
+      const v = v0 + (v1 - v0) * k / m, cut = []; for (let i = 0; i < n; i++) { const [a, b] = uv[i], [c, d] = uv[(i + 1) % n]; if ((b > v) !== (d > v)) cut.push(a + (c - a) * (v - b) / (d - b)); }
+      cut.sort((p, q) => p - q); for (let i = 0; i + 1 < cut.length; i += 2) put([[cut[i], v - W], [cut[i + 1], v - W], [cut[i + 1], v + W], [cut[i], v + W]].flatMap(([a, b]) => [a * ax - b * az, a * az + b * ax]));
+    }
+  }
+}
+
 const TILES = []; let MAT = null;
 function* build(t) {   // the small things of a station, near the eye only
   const B = new GB(true), it = details(B, t.st, lookOf(t.st.S)); let done = false;
@@ -88,7 +100,8 @@ function lmFuel(K0) {
     for (let i = 0; i < flat.length; i += 2) b.vert(flat[i], 0, flat[i + 1], 0, 1, 0, col); for (let i = 0; i < tris.length; i += 3) b.triUp(v + tris[i], v + tris[i + 1], v + tris[i + 2]); };
   for (const st of world.stations) {
     const { S } = st, A = lookOf(S), bb = bbox(Float32Array.from([...st.canopy.ring, ...st.shops.flatMap(p => p.outer), ...st.washes.flatMap(w => w.ring), ...st.stands.flatMap(o => [o.cx, o.cz])]));
-    STATE.GBC = null; ground(asph, st.plot || offsetRing(Float32Array.from(st.canopy.ring), 7), hb('#5d5e60')); for (const c of [st.canopy, ...st.gas, ...st.washes]) ground(conc, c.ring, hb('#7b7872'));
+    STATE.GBC = null; ground(asph, st.plot || offsetRing(Float32Array.from(st.canopy.ring), 7), hb('#5d5e60')); for (const c of [st.canopy, ...st.gas, ...st.washes]) ground(conc, c.ring, hb('#8b8881'));
+    for (const c of [st.canopy, ...st.washes]) joints(c.ring, c.tx ?? st.islands[0].ux, c.tz ?? st.islands[0].uz, r => ground(conc, r, hb('#4d4c4a')));
     for (const c of [{ ...st.canopy, islands: st.islands }, ...st.gas.map(g => ({ ...g, islands: [g.island], gas: true }))]) {
       const Q = c.gas ? BR.lpg : A; level(c.base, () => canopy(B, c, Q, st, (x, y, z) => addLight(x, y, z, 2)));
       c.islands.forEach((o, i) => { level(o.base, () => island(B, o, Q, i + 1, c)); const n = 8, cap = []; for (const q of [-1, 1]) for (let j = 0; j <= n; j++) { const a = (j / n - 0.5) * Math.PI + (q > 0 ? 0 : Math.PI), s = q * (o.h - o.w) + Math.cos(a) * o.w, v = Math.sin(a) * o.w; cap.push(o.cx + o.ux * s - o.uz * v, o.cz + o.uz * s + o.ux * v); } walkSlab(cap, over(o.base + KERB)); });
@@ -101,7 +114,7 @@ function lmFuel(K0) {
   }
   STATE.GBC = null;
   const gm = (b, mat, order) => { const m = b.mesh(mat); if (m) { m.renderOrder = order; m.frustumCulled = false; m.receiveShadow = true; scene.add(m); } };
-  gm(asph, M_ASPH, -37.4); gm(conc, M_PAVE, -33.9);   // the plots under the sidewalks and service roads, the slabs under the canopies over them
+  gm(asph, M_ASPH, -37.4); gm(conc, M_ASPH, -33.9);   // the plots under the sidewalks and service roads, the slabs under the canopies over them
   const m = B.mesh(MAT); m.name = 'fuel stations'; m.castShadow = m.receiveShadow = true; scene.add(m);
   const f = FAR.mesh(MAT); if (f) { f.name = 'fuel far glass'; f.receiveShadow = true; f.userData.noProbe = true; scene.add(f); }
   { const D = new GB(true); new Pen(D, 0, 0, 1, 0).face(SPECK.map(([x, y, z]) => [x, z, y]), [0, 0, 1], K('#888888', 0, 0.5)); speck(D.mesh(MAT)); }

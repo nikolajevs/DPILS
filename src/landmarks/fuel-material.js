@@ -62,11 +62,11 @@ const KINDS = `
         vec2 q = p / 0.6, c = floor(q), e = min(fract(q), 1.0 - fract(q)) * 0.6; float j = 1.0 - smoothstep(0.011, 0.012 + fw, min(e.x, e.y)), on = step(max(mod(c.x, 4.0), mod(c.y, 4.0)), 0.5) * step(0.5, much);
         col *= mix(0.95 + 0.08 * wvn(p * 90.0) * nearF, 1.05, j); fRough = 0.9; if (on > 0.5) { col = mix(vec3(0.9), col, j); glowing = vec3(1.0, 0.96, 0.90) * 2.7 * (1.0 - j); }
       } else if (kind < 15.5) {   // goods side by side on a shelf, their feet at p.y = 0; much: what shelf
-        float sd = floor(much * 255.0), w = 0.06 + 0.035 * floor(4.0 * h12(vec2(sd, 1.7))), id = floor(p.x / w), g = floor(id / (2.0 + floor(3.0 * h12(vec2(sd, 5.1))))), h = 0.13 + 0.15 * h12(vec2(g, sd)), x = fract(p.x / w), y = p.y / h, k = h12(vec2(g + 7.0, sd * 1.3)); vec3 a = fPal(k), b = fPal(h12(vec2(g, sd + 31.0)));
+        float sd = floor(much * 255.0 + 0.5), w = 0.06 + 0.035 * floor(4.0 * h12(vec2(sd, 1.7))), id = floor(p.x / w), g = floor(id / (2.0 + floor(3.0 * h12(vec2(sd, 5.1))))), h = 0.13 + 0.15 * h12(vec2(g, sd)), x = fract(p.x / w), y = p.y / h, k = h12(vec2(g + 7.0, sd * 1.3)); vec3 a = fPal(k), b = fPal(h12(vec2(g, sd + 31.0)));
         float gap = step(0.03, x) * step(x, 0.97), on = step(y, 1.0) * gap, lab = step(0.28, y) * step(y, 0.72), txt = step(0.44, y) * step(y, 0.56) * step(0.18, x) * step(x, 0.18 + 0.64 * h12(vec2(g, 9.0)));
-        col = mix(vec3(0.05), mix(a, mix(b * 0.6 + 0.35, a * 0.3, txt), lab) * (0.7 + 0.5 * smoothstep(0.0, 0.3, x) * smoothstep(1.0, 0.7, x)), on); if (p.y < -0.001) { float tk = step(abs(fract(p.x / 0.31) - 0.5), 0.11); col = mix(vec3(0.72), vec3(0.9, 0.78, 0.1), tk); } fRough = 0.4;
+        col = mix(vec3(0.20, 0.19, 0.18) * (0.35 + 0.65 * smoothstep(0.0, 0.3, p.y)), mix(a, mix(b * 0.6 + 0.35, a * 0.3, txt), lab) * (0.7 + 0.5 * smoothstep(0.0, 0.3, x) * smoothstep(1.0, 0.7, x)), on); if (p.y < -0.001) { float tk = step(abs(fract(p.x / 0.31) - 0.5), 0.11); col = mix(vec3(0.72), vec3(0.9, 0.78, 0.1), tk); } fRough = 0.4;
       } else if (kind < 16.5) {   // a refrigerator through its glass: bottles and cans on five lit shelves
-        float sd = floor(much * 255.0), S = 0.335, s = floor(p.y / S), y = mod(p.y, S), w = h12(vec2(s, sd)) < 0.4 ? 0.066 : 0.082, id = floor(p.x / w), g = floor(id / 3.0) + s * 17.0 + sd, x = (fract(p.x / w) - 0.5) * w, can = step(h12(vec2(s, sd)), 0.4), top = can > 0.5 ? 0.165 : 0.27, r = w * 0.43 * (can > 0.5 ? 1.0 : 1.0 - 0.62 * smoothstep(0.17, 0.235, y));
+        float sd = floor(much * 255.0 + 0.5), S = 0.335, s = floor(p.y / S), y = mod(p.y, S), w = h12(vec2(s, sd)) < 0.4 ? 0.066 : 0.082, id = floor(p.x / w), g = floor(id / 3.0) + s * 17.0 + sd, x = (fract(p.x / w) - 0.5) * w, can = step(h12(vec2(s, sd)), 0.4), top = can > 0.5 ? 0.165 : 0.27, r = w * 0.43 * (can > 0.5 ? 1.0 : 1.0 - 0.62 * smoothstep(0.17, 0.235, y));
         vec3 a = fPal(h12(vec2(g, 2.0))), b = fPal(h12(vec2(g, 8.0))); float on = step(abs(x), r) * step(y, top) * step(0.016, y), sh = 1.0 - 0.75 * pow(abs(x) / r, 3.0), lab = step(0.06, y) * step(y, 0.135);
         col = vec3(0.50, 0.55, 0.58) * (0.45 + 0.55 * y / S); col = mix(col, mix(mix(a, vec3(0.75, 0.8, 0.78), 0.25 * (1.0 - can)), mix(b, vec3(0.8), 0.5), lab * (1.0 - can)) * sh, on); if (y > top - 0.02 && on > 0.5 && can < 0.5) col = b; if (y < 0.016) col = vec3(0.7); glowing = col * 0.85; fRough = 0.06;
       } else if (kind < 17.5) { float n = wvn(vec2(p.x * 2.6, p.y * 46.0)) * 0.6 + wvn(vec2(p.x * 9.0, p.y * 150.0)) * 0.4; col *= 0.78 + 0.4 * mix(0.5, n, nearF); fRough = 0.45; }
@@ -88,7 +88,7 @@ const BUMP = `#include <normal_fragment_maps>
       }`;
 // the light forecourt throws the day back up: the underside of a canopy and what stands in its shade are not black
 const OUTSIDE = `#include <aomap_fragment>
-      { float up = inverseTransformDirection(normal, viewMatrix).y; reflectedLight.indirectDiffuse += material.diffuseColor * vec3(0.30, 0.285, 0.26) * (0.62 - 0.38 * up) * (1.0 - uNight); }`;
+      { float up = inverseTransformDirection(normal, viewMatrix).y; reflectedLight.indirectDiffuse += material.diffuseColor * vec3(0.12, 0.114, 0.104) * (0.62 - 0.38 * up) * (1.0 - uNight); }`;
 const INSIDE = `#include <aomap_fragment>
       {
         vec4 ra = floor(vRm + 0.5), rb = floor(vRm2 + 0.5); float ang = (ra.z * 256.0 + ra.w) / 65536.0 * 6.2831853, L = ra.x * 0.1, D = ra.y * 0.1, H = ${SHOP.ceil.toFixed(2)}, share = rb.w / 255.0;

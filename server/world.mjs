@@ -297,11 +297,13 @@ export function loadWorld() {
   let poles = 0;
   const PL = glob('poles.js', 'POLES') || [];
   for (let k = 0; k + 2 < PL.length; k += 3) { yard.add(PL[k], PL[k + 1], PL[k], PL[k + 1], PL[k + 2], 0); poles++; }
+  // a filling station on land below the -2 m that tell water elsewhere (Intergaz near the fortress): the map of the water decides there
+  const lowFuel = fuel.stations.filter(st => ground(...st.S.at) < -1).map(st => st.S.at);
   function walkable(x, z) {
     // The dry moats of the fortress lie under the -2 m that tell water elsewhere: there the map of the water says what is
     // water, and the river beside them is 5.6 m under the zero
     if (inFort(x, z, 260)) { if (buildingAt(x, z) || waterAt(x, z) || ground(x, z) <= -5 || rampUp(x, z) != null && !underRamp(x, z) && doorSteps(x, z) == null) return false; }
-    else if (!phys.walkable(x, z)) return false;
+    else if (!phys.walkable(x, z) && (buildingAt(x, z) || !lowFuel.some(([a, b]) => Math.hypot(x - a, z - b) < 90) || waterAt(x, z))) return false;
     let free = true;
     fences.near(x, z, 0.55, () => { free = false; });
     if (free) hallSegs.near(x, z, 0.35, () => { free = false; });   // the walls of a hall: as wide a berth as the bot's body
