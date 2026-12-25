@@ -39,7 +39,7 @@ function wet(x, z) {
   if (!WATER.length || !waterAt(x, z)) return false;
   const surf = surfaceAt(x, z), g = terrainH(x, z);
   if (g > surf + 0.25 && onBed(x, z)) return false;   // a bank the patch's own bed leaves dry
-  if (onRoad(x, z, 0.5) && lowRoad(x, z)) return false;   // a dam, a ford, a low bridge: the road over the water
+  if (onRoad(x, z, 0.5) && (g > surf + 1 || lowRoad(x, z))) return false;   // a dam, a ford, a low bridge: the road over the water; or the ground itself, the stream in a culvert under it (Kārklu iela: a footbridge 2.4 m over the water beside the street made a pit in the asphalt)
   if (!G) G = shoreGrid(WATER);
   WB.surf = surf; WB.bed = Math.min(g, surf - bedDepth(shoreDist(G, x, z))); WB.depth = surf - WB.bed;   // a patch's own bed, where it lies deeper
   return true;

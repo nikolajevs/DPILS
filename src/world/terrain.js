@@ -276,7 +276,17 @@ function bridgeOf(pts, hw) {
   return B;
 }
 // a bridge may carry its own profile of heights along it (B.prof) and a half width per segment (B.hws)
-const bridgeAt = (B, i, px, pz) => { const s = B.cum[i] + Math.hypot(px - B.pts[2 * i], pz - B.pts[2 * i + 1]); if (B.prof) return B.prof(s); const u = B.up || bridgeUp(B), k = Math.max(0, Math.min(u.length - 1.001, s)), j = Math.floor(k), f = k - j; return B.H0 + (B.H1 - B.H0) * s / B.L + u[j] + (u[Math.min(u.length - 1, j + 1)] - u[j]) * f; };
+const bridgeLine = (B, i, px, pz) => { const s = B.cum[i] + Math.hypot(px - B.pts[2 * i], pz - B.pts[2 * i + 1]); if (B.prof) return B.prof(s); const u = B.up || bridgeUp(B), k = Math.max(0, Math.min(u.length - 1.001, s)), j = Math.floor(k), f = k - j; return B.H0 + (B.H1 - B.H0) * s / B.L + u[j] + (u[Math.min(u.length - 1, j + 1)] - u[j]) * f; };
+/* the level of a deck at (x, z), whose nearest point of the axis is (px, pz). B.lean (the small bridges of the streets): near
+   its ends the deck leans across as the ground does there. A deck level across met a street that was not, and between the
+   two the grass came through as a green line across the asphalt, with a step under the wheels */
+const LEAN = 4;
+const bridgeAt = (B, i, px, pz, x = px, z = pz) => {
+  let h = bridgeLine(B, i, px, pz); if (!B.lean) return h;
+  const s = B.cum[i] + Math.hypot(px - B.pts[2 * i], pz - B.pts[2 * i + 1]), m = B.pts.length - 2, R = Math.min(LEAN, B.L / 2);
+  for (const [a, k] of [[s, 0], [B.L - s, m]]) if (a < R) { const ex = B.pts[k], ez = B.pts[k + 1], t = 1 - a / R; h += Math.max(-0.35, Math.min(0.35, terrainH(ex + x - px, ez + z - pz) - terrainH(ex, ez))) * t * t * (3 - 2 * t); }
+  return h;
+};
 /* A straight deck from end to end can dip under the ground between them where the bank rises past an end (Daugavas iela
    over the moat by the fortress: 0.1 m at its north end): the grass came through the asphalt as a strip across the
    street and the parapets sank. B.up, per metre: how far the deck rises over the straight line to stay 3 cm over the
@@ -289,11 +299,14 @@ function bridgeUp(B) {
     u[k] = Math.max(0, g + 0.03 - (B.H0 + (B.H1 - B.H0) * s / B.L)) * Math.min(1, s / 1.5, (B.L - s) / 1.5); }
   return (B.up = u);
 }
+function bridgeLevel(B, x, z) {   // the height of a deck at (x, z), past its edges and ends that of the nearest point of its axis
+  let best = 1e9, v = 0; const n = B.pts.length >> 1;
+  for (let i = 0; i < n - 1; i++) { const x1 = B.pts[2 * i], z1 = B.pts[2 * i + 1], dx = B.pts[2 * i + 2] - x1, dz = B.pts[2 * i + 3] - z1, l2 = dx * dx + dz * dz || 1;
+    const t = Math.max(0, Math.min(1, ((x - x1) * dx + (z - z1) * dz) / l2)), px = x1 + dx * t, pz = z1 + dz * t, d = Math.hypot(x - px, z - pz); if (d < best) { best = d; v = bridgeAt(B, i, px, pz, x, z); } }
+  return v;
+}
 function bridgeDeck(B) {   // GBC for the geometry of one bridge: everything above the underside of the deck goes with the deck
-  return (x, y, z) => { if (y < -1.4) return 0; let best = 1e9, v = 0; const n = B.pts.length >> 1;
-    for (let i = 0; i < n - 1; i++) { const x1 = B.pts[2 * i], z1 = B.pts[2 * i + 1], dx = B.pts[2 * i + 2] - x1, dz = B.pts[2 * i + 3] - z1, l2 = dx * dx + dz * dz || 1;
-      const t = Math.max(0, Math.min(1, ((x - x1) * dx + (z - z1) * dz) / l2)), px = x1 + dx * t, pz = z1 + dz * t, d = Math.hypot(x - px, z - pz); if (d < best) { best = d; v = bridgeAt(B, i, px, pz); } }
-    return v - terrainH(x, z); };
+  return (x, y, z) => y < -1.4 ? 0 : bridgeLevel(B, x, z) - terrainH(x, z);
 }
 /* which ends of a deck land on the ground: its height there within a kerb of the ground (the bridges of the streets,
    whose ends are the ground by bridgeOf, the overpass of 18. novembra iela at its feet). Such a deck ends at that end:
@@ -314,14 +327,18 @@ function bridgeY(x, z, dx = 0, dz = 0, prev = null) {
   const arch = rigasArchRoadLift(x, z, dx, dz, prev);
   if (arch !== null) return arch;
   let r = 0, bd = 1e9; const dl = Math.hypot(dx, dz), S = BRSEG.s;
-  BRSEG.near(x, z, 16, (id, d, px, pz) => { const o = id * 6, B = BRIDGES[S[o + 4]], i = S[o + 5]; if (d >= (B.hws ? B.hws[i] : B.hw) + 1 || d >= bd) return;
+  BRSEG.near(x, z, 16, (id, d, px, pz) => { const o = id * 6, B = BRIDGES[S[o + 4]], i = S[o + 5]; if (d >= (B.hws ? B.hws[i] : B.hw) + 1) return;
+    if (B.small) {   // its edges may lie at different distances; on a street bridge a footbridge beside it does not count
+      const e = (x - S[o]) * (S[o + 1] - S[o + 3]) + (z - S[o + 1]) * (S[o + 2] - S[o]) > 0 ? B.small.q1 : B.small.q0; if (d >= e + 1) return; if (B.small.road && d < e) d = 0;
+    }
+    if (d >= bd) return;
     const last = (B.pts.length >> 1) - 2;
     if (i === 0 || i === last) {   // past an end that lands on the ground: no deck there (landsOf)
       const t = (x - S[o]) * (S[o + 2] - S[o]) + (z - S[o + 1]) * (S[o + 3] - S[o + 1]), l2 = (S[o + 2] - S[o]) ** 2 + (S[o + 3] - S[o + 1]) ** 2;
       if (i === 0 && t < 0 && landsOf(B)[0] || i === last && t > l2 && landsOf(B)[1]) return;
     }
     if (dl > 0) { const sx = S[o + 2] - S[o], sz = S[o + 3] - S[o + 1], sl = Math.hypot(sx, sz) || 1; if (Math.abs(sx * dx + sz * dz) < 0.7 * sl * dl) return; }
-    const h = bridgeAt(B, S[o + 5], px, pz); if (prev !== null && Math.abs(h - prev) > 1.6) return;
+    const h = bridgeAt(B, S[o + 5], px, pz, x, z); if (prev !== null && Math.abs(h - prev) > 1.6) return;
     bd = d; r = h - terrainH(x, z); });
   return bd < 1e9 ? Math.max(0, r) : cutY(x, z);   // off the decks, the road of the Latgales iela cutting has its own profile
 }
@@ -434,4 +451,4 @@ sky.renderOrder = -100; sky.frustumCulled = false; scene.add(sky);
 const envScene = new THREE.Scene(); const envSky = new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), skyMaterial()); envScene.add(envSky);
 const pmrem = new THREE.PMREMGenerator(renderer); STATE.envRT = null;
 
-export { BRIDGES, BRSEG, PATCHES, TERR, railEndH, bridgeDeck, bridgeOf, bridgeY, densify, detAmp, detailEye, envScene, envSky, inPatch, pmrem, sky, subTris, terrainH, terrainInit, vbComp, vbLift, walkLift, waterLevel };
+export { BRIDGES, BRSEG, PATCHES, TERR, railEndH, bridgeDeck, bridgeLevel, bridgeOf, bridgeY, densify, detAmp, detailEye, envScene, envSky, inPatch, pmrem, sky, subTris, terrainH, terrainInit, vbComp, vbLift, walkLift, waterLevel };

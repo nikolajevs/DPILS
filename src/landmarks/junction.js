@@ -233,4 +233,4 @@ function jnWalls(G, bed) {
   const vm = verge.mesh(M_LAND); if (vm) { vm.renderOrder = -39.6; vm.frustumCulled = false; vm.receiveShadow = true; scene.add(vm); }
 }
 
-export { deckOver, jnFix, lmJunction };
+export { deckOver, jnFix, jnOf, lmJunction };
