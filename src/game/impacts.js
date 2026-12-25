@@ -7,6 +7,7 @@ import { worldSpace } from '../render/world-space.js';
 import { carAt } from '../world/car-hit.js';
 import { WEAPONS, bulletAt, bulletDir, bulletDrop, flightDist, flightTime } from '../../server/combat.mjs';
 import { domeCross, domeHit } from './siege.js';
+import { carGlassEvents, passCarGlass } from './car-glass.js';
 import { clearGlass, glassEvents, glassHit, glassSamples, onSpray, passGlass, tickGlass } from './glass.js';
 import { pageFences } from '../world/fence-index.js';
 import { markPool } from './marks.js';
@@ -285,6 +286,7 @@ function armLeg(tr, o, d, len, speed, walls) {
   tr.o = o; tr.d = d; tr.legLen = len; tr.speed = speed; tr.walls = walls || null;
   tr.ev = fenceEvents(o, d, len, speed, tr.k, tr.walls); tr.pass = tr.ev.filter(e => !e.stop && e.t < len - 0.1);
   tr.glass = glassEvents(o, d, len, t => o[1] + d[1] * t - bulletDrop(t, speed, tr.k, tr.walls));
+  tr.cars = carGlassEvents(o, d, len);
 }
 function tracerShot(o, d, len, w, kind, color, onArrive, walls, bounce) {
   if (tracers.length >= TRACER_MAX) dropTracer(tracers.shift());
@@ -442,7 +444,7 @@ function tickFx(dt) {
       for (let n = 0; n < 6; n++) puff(at[0], at[1], at[2], rnd(-2, 2), rnd(0.4, 2.4), rnd(-2, 2), rnd(0.1, 0.22), 0.03, 0.008, 0xffc873, 0.9, -9);
       armLeg(tr, tr.bounce.o, tr.bounce.d, tr.bounce.len, tr.bounce.speed, tr.bounce.walls); tr.leg = 1;
     }
-    if (!tr.done) { const local = tr.leg === 1 ? head - tr.leg1 : head; passFences(tr, local); if (tr.glass.length) passGlass(tr, local, dirAt(tr)); }
+    if (!tr.done) { const local = tr.leg === 1 ? head - tr.leg1 : head; passFences(tr, local); if (tr.glass.length) passGlass(tr, local, dirAt(tr)); if (tr.cars.length) passCarGlass(tr.cars, local, tr.w, tr.d, tr.len); }
     if (!tr.done && head >= tr.len) {
       tr.done = true;
       const pane = showImpact(tr);

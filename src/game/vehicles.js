@@ -27,6 +27,7 @@ import { SET, keyName } from './settings.js';
 import { VEH } from './veh-col.js';
 import { inSolid, solidPush } from './solids.js';
 import { makeCarContact, placeCarContact } from './car-contact.js';
+import { glassCars, glassSample, glassTemplate, tickCarGlass } from './car-glass.js';
 import { damageSmoke, dentCar, dentModel, dropDents, hurtCar, readyDents, syncDamage } from './car-damage.js';
 import { beamOff, carLights, disposeCarLights } from './car-lights.js';
 import { dry, filling, fuelMsg, gaugeTick, tellFuel } from './petrol.js';
@@ -79,7 +80,7 @@ function speedFxSet(k) {
   if (speedFx.style.getPropertyValue('--car-speed-blur') !== blur) speedFx.style.setProperty('--car-speed-blur', blur);
 }
 try { CAR.dsc = localStorage.getItem('dpils.carDsc') !== '0'; } catch (e) {}
-const cars = new Map();   // the owner's id → { id, kind, x, y, z, yaw, pitch, roll, v, steer, spin, driver, riders, buf, g, parts, eng }
+const cars = new Map(); glassCars(() => cars.values());   // the owner's id → { id, kind, x, y, z, yaw, pitch, roll, v, steer, spin, driver, riders, buf, g, parts, eng }
 const crew = new Map();   // the id of a player in a car, at the wheel or not → [the car, his seat]: his figure sits in it (car-crew.js)
 
 /* ---------- the models (models/car_*.glb, tools/car.mjs): loaded once a car of that kind is on the field ---------- */
@@ -93,6 +94,7 @@ export function carSample() {
     for (const transparent of maps.normalMap || maps.emissiveMap ? [false] : [false, true]) {
       const m = new THREE.MeshStandardMaterial({ ...maps, transparent, side: THREE.DoubleSide });
       g.add(new THREE.Mesh(geo, carBody(onePass(worldSpace(m)))));
+      if (transparent) g.add(glassSample(geo, m));
     }
   }
   g.add(makeCarContact(CAR_SPEC[CARS[0].key]));
@@ -108,7 +110,7 @@ function loader() {
 function model(kind) {
   if (!tpl.has(kind)) tpl.set(kind, loader().then(L => new Promise(res => L.load(FILES[kind], g => {
     g.scene.traverse(o => { if (o.isMesh) { carBody(onePass(worldSpace(o.material))); o.castShadow = true; o.receiveShadow = true; o.userData.shared = true; } });   // the clones share it: nothing is disposed with a car
-    shadowParts(g.scene);
+    shadowParts(g.scene); glassTemplate(kind, g.scene);
     res(g.scene);
   }, undefined, () => res(null)))).catch(() => null));
   return tpl.get(kind);
@@ -1267,7 +1269,7 @@ function carTick(dt) {
       } else if (c.eng) { engineStop(c.eng); c.eng = null; }
     }
     wheelFx(c, dt);
-    if (near) damageSmoke(c, dt, tyrePuff);
+    tickCarGlass(c, dt); if (near) damageSmoke(c, dt, tyrePuff);
     place(c);
     placeCarContact(c.contact, c, near);
   }

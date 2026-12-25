@@ -9,8 +9,7 @@ import * as THREE from 'three';
    and the gear of the players: in their own hands (viewmodel.js), in the hands of the others (avatar.js, their far
    models in far-models.js) and on the ground (props.js) — the receiver of the AK was one black patch.
    The mark is a define, so it is in the program's key; a clone of the material does not carry it (three resets the
-   defines), and see-through pieces are left alone: the cracked copies of the panes (src/game/car-damage.js) keep the
-   program of the whole ones. */
+   defines), and see-through pieces are left alone: the panes have a program of their own (src/game/car-glass.js). */
 THREE.ShaderChunk.lights_fragment_maps += `
 #if defined( METAL_SKY ) && defined( RE_IndirectSpecular ) && NUM_HEMI_LIGHTS > 0
   { vec3 skyRay = normalize( mix( reflect( - geometryViewDir, geometryNormal ), geometryNormal, pow4( material.roughness ) ) );

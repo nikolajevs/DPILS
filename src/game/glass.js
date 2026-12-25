@@ -387,6 +387,14 @@ function glassUnder(x, y, z) {
   for (let i = 0; i < mesh.count; i++) { const p = slots[i]; if (p && p.down && Math.abs(p.x - x) < 0.5 && Math.abs(p.z - z) < 0.5 && p.y < y && p.y > y - 2.2) n += 0.12 + 2 * p.r; }
   return Math.min(1, n);
 }
+/* the glass of the cars (car-glass.js): a crumb of a tempered pane, r its size, thrown from (x, y, z); the noise and the dust
+   of a pane struck there */
+function crumb(x, y, z, vx, vy, vz, r) {
+  const n = 4 + (Math.random() * 2 | 0), poly = Array.from({ length: n }, (_, k) => { const a = k / n * 6.283 + rnd(-0.3, 0.3), l = r * rnd(0.7, 1.1); return [Math.cos(a) * l, Math.sin(a) * l]; });
+  newShard({ x, y, z, vx, vy, vz, q: new THREE.Quaternion().setFromAxisAngle(UP, rnd(0, 6.28)), ax: new THREE.Vector3(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).normalize(), sp: rnd(4, 14), wait: 0, t: 0, k: 1, r, poly, floor: null, wall: null, down: false, hit: 1 }, poly);
+}
+const glassNoise = (kind, at, k) => { if (glassFn) glassFn(kind, at, k); };
+const glassSpray = (at, dir, n) => spray(at, dir, { open: true }, n);
 function clearGlass() {
   slots.fill(null); mesh.count = 0; turn = 0; moving = 0; late.length = 0; jobs.length = 0;
   for (const st of states) { st.id = 0; delete st.p.host.brk[st.p.i]; } states.clear(); mendPanes();
@@ -397,4 +405,4 @@ function glassSamples() {   // for the warm-up of the shaders (mp.js loadModels)
 
 const glassState = () => ({ broken: states.size, down: [...states].filter(s => s.full).length, moving, lying: slots.filter(p => p && p.down).length, events: glassEvents });   // for checks: window.__city.glass
 
-export { glassState, clearGlass, glassBlast, glassEvents, glassHit, glassSamples, glassThrough, glassUnder, onGlass, onSpray, passGlass, tickGlass };
+export { crumb, glassNoise, glassSpray, glassState, clearGlass, glassBlast, glassEvents, glassHit, glassSamples, glassThrough, glassUnder, onGlass, onSpray, passGlass, tickGlass };

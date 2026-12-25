@@ -1,15 +1,15 @@
-/* ---------- the damage of the cars: dents, cracked glass, the smoke from under the bonnet ----------
+/* ---------- the damage of the cars: dents, the smoke from under the bonnet ----------
    A knock harder than DMG.min m/s (into a wall, a house, a tree or another car: driveStep and carCollide leave it in
    c.hit — [the point along the car, to its left, the normal into the body along and to the left, the speed]) dents
    the metal there and adds to c.dmg (0 whole … 1 a wreck): ~0.01 at 30 km/h, ~0.17 at 60, ~0.5 at 90. A broken car
-   pulls weaker (driveStep: up to 45 % less), smokes white from 35 % and black from 70 %, and its glass cracks after
-   a hard knock or past half of the damage. The page that drives the car (or shoves an empty one) dents it and tells
+   pulls weaker (driveStep: up to 45 % less), smokes white from 35 % and black from 70 %; its glass cracks and falls out
+   pane by pane (src/game/car-glass.js). The page that drives the car (or shoves an empty one) dents it and tells
    the server ('dent'); the others dent their copy alike; a car brought anew at its owner's spawn is whole again. */
 import * as THREE from 'three';
-import { worldSpace } from '../render/world-space.js';
 import { CAR_SPEC, toWorld } from '../../server/vehicles.mjs';
+import { glassDent, glassDrop, glassModel, glassWhole } from './car-glass.js';
 
-export const DMG = { min: 5, span: 22, k: 0.6, gapMs: 250, smoke: 0.35, black: 0.7, crack: 11, crackDmg: 0.5 };
+export const DMG = { min: 5, span: 22, k: 0.6, gapMs: 250, smoke: 0.35, black: 0.7 };
 
 const M = new THREE.Matrix4(), MI = new THREE.Matrix4(), GI = new THREE.Matrix4(), V = new THREE.Vector3(), N = new THREE.Vector3(), SPH = new THREE.Sphere();
 
@@ -27,21 +27,21 @@ export function hurtCar(c, hit, now) {
 // a dent [pu, pq, nu, nl, k] on the car (kept in c.dents: a model that loads later takes them all)
 export function dentCar(c, d) {
   (c.dents ??= []).push(d);
-  if (c.model) deform(c, d);
-  if (d[4] > DMG.crack || (c.dmg || 0) > DMG.crackDmg) crack(c);
+  if (c.model) { deform(c, d); glassDent(c, d); }
 }
 
 // the model is in: the dents the car already has
 export function dentModel(c, m) {
   c.model = m;
   for (const d of c.dents || []) deform(c, d);
-  if (c.cracked) { c.cracked = false; crack(c); }
+  glassModel(c, m);
 }
 
-// whole again (a car brought anew): the metal as it was, the glass clear
+// whole again (a car brought anew): the metal as it was, the panes in
 export function repairCar(c) {
-  c.dmg = 0; c.dents = []; c.cracked = false;
+  c.dmg = 0; c.dents = [];
   if (!c.model) return;
+  glassWhole(c);
   c.model.traverse(o => {
     if (!o.isMesh) return;
     const u = o.userData;
@@ -49,7 +49,6 @@ export function repairCar(c) {
       const a = o.geometry.attributes[key]; if (!a || !src) continue;
       a.array.set(copy(src).array); a.clearUpdateRanges(); a.needsUpdate = true;
     }
-    if (u.glass0) { o.material = u.glass0; u.glass0 = null; }
   });
 }
 
@@ -134,45 +133,12 @@ function own(o) {
 }
 // a car off the field: its own positions and normals off the GPU (the rest of the geometry stays, the clones share it)
 export function dropDents(c) {
+  glassDrop(c);
   c.model?.traverse(o => {
     if (!o.isMesh || !o.userData.dent) return;
     const g = o.geometry; g.index = null;
     for (const key of Object.keys(g.attributes)) if (key !== 'position' && key !== 'normal') g.deleteAttribute(key);
     g.dispose();
-  });
-}
-
-/* the glass crazed white, as safety glass breaks: the alpha-blended glass of the models (named so, or merged into the
-   palette of the blended pieces by tools/car.mjs) a matte light grey, hardly clear. One cracked copy per material.
-   The picture of the glass gives way to a white one, not to none: a material without a picture is another shader
-   program, and the browser compiled it (four of them: the two sides of the see-through glass, with and without the
-   metal's picture) in the very frame of the first hard knock — the page stood still. With the white one the cracked
-   glass is drawn by the programs the whole glass is already drawn by */
-const cracked = new Map(), whites = new Map();
-function white(map) {   // as map is read (its uv channel is a part of the program)
-  let t = whites.get(map.channel);
-  if (!t) { t = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); t.channel = map.channel; t.needsUpdate = true; whites.set(map.channel, t); }
-  return t;
-}
-const isGlass = m => m && m.transparent && /glass|window|^PaletteMaterial002/i.test(m.name || '');
-function crackOf(m) {
-  let q = cracked.get(m);
-  if (!q) {
-    q = m.clone(); if (m.map) q.map = white(m.map); q.color.setRGB(0.74, 0.77, 0.79); q.opacity = 0.88; q.roughness = 1; q.metalness = 0;
-    worldSpace(q); cracked.set(m, q);
-  }
-  return q;
-}
-function crack(c) {
-  if (c.cracked) return; c.cracked = true;
-  if (!c.model) return;
-  c.model.traverse(o => {
-    if (!o.isMesh || o.userData.glass0) return;
-    const list = Array.isArray(o.material) ? o.material : [o.material];
-    if (!list.some(isGlass)) return;
-    o.userData.glass0 = o.material;
-    const out = list.map(m => (isGlass(m) ? crackOf(m) : m));
-    o.material = Array.isArray(o.material) ? out : out[0];
   });
 }
 
