@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { SunLight } from 'three/addons/lights/SunLight.js';
 import { $, progress } from '../core/env.js';
 import { FLOAT_RT, LITE } from './device.js';
+import { countMemory } from './vram.js';
 import { FILM_GLSL, filmOf } from './film.js';
 
 /* ---------- renderer & scene ---------- */
@@ -17,6 +18,7 @@ const POST = FLOAT_RT;
 let renderer;
 try { renderer = new THREE.WebGLRenderer({ canvas, antialias: !POST, powerPreference: 'high-performance' }); }
 catch (e) { progress.textContent = 'Браузер не смог запустить 3D-графику (WebGL).'; throw new Error('the city cannot be built'); }
+countMemory(renderer.getContext());   // the memory of the video card, for the panel of F3 (vram.js)
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 if (!POST) {   // no last pass here: every material puts its light through the film itself, at one contrast for all hours
   const f = filmOf(1.4, {}), none = 'vec3 CustomToneMapping( vec3 color ) { return color; }', src = THREE.ShaderChunk.tonemapping_pars_fragment;

@@ -1,6 +1,7 @@
 import { defineConfig } from 'vite';
 import { copyFileSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { execFileSync } from 'node:child_process';
 
 // The city data stay plain scripts that set window.CITY, window.TRANSIT, window.FORTRESS, window.TERRAIN, window.SCHOOLS, window.PARKS, window.LIDAR and window.LIDAR_TREES (written
 // by the tools in tools/; src/boot.js downloads them with a progress bar); they are copied next to the bundle as they
@@ -22,6 +23,15 @@ function syncStatic(src, dest) {
   if (!d || d.size !== s.size || s.mtimeMs > d.mtimeMs) { mkdirSync(dirname(dest), { recursive: true }); copyFileSync(src, dest); copied++; }
 }
 
+// «commit pull-request time» of what is built, for the panel of F3 (src/ui/debug-panel.js): in index.html and not in
+// the code, so a build of the same src keeps the names of its files and the browsers keep them
+function version() {
+  try {
+    const [commit, at, title] = execFileSync('git', ['log', '-1', '--format=%h%x09%ct%x09%s'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim().split('\t');
+    return `${commit} ${(/^Merge pull request #(\d+)/.exec(title) || [])[1] || '-'} ${at}`;
+  } catch (e) { return ''; }   // built outside git
+}
+
 export default defineConfig({
   base: './',
   publicDir: false,
@@ -30,6 +40,10 @@ export default defineConfig({
   plugins: [{ name: 'city-data', apply: 'build',
     buildStart() { rmSync('dist/assets', { recursive: true, force: true }); },
     // the address of the city's code, which src/boot.js asks for with the data (not at once: nothing of the city before the login)
-    transformIndexHtml: { order: 'post', handler(html, { bundle }) { const f = Object.values(bundle || {}).find(c => c.type === 'chunk' && c.isDynamicEntry && c.name === 'main'); return f ? [{ tag: 'meta', attrs: { name: 'city-code', content: './' + f.fileName }, injectTo: 'head' }] : []; } },
+    transformIndexHtml: { order: 'post', handler(html, { bundle }) {
+      const f = Object.values(bundle || {}).find(c => c.type === 'chunk' && c.isDynamicEntry && c.name === 'main'), v = version();
+      const meta = (name, content) => ({ tag: 'meta', attrs: { name, content }, injectTo: 'head' });
+      return [f && meta('city-code', './' + f.fileName), v && meta('build', v)].filter(Boolean);
+    } },
     closeBundle() { copied = 0; for (const f of STATIC) syncStatic(f, 'dist/' + f); console.log(`city-data: ${copied} changed static file(s) copied`); } }],
 });

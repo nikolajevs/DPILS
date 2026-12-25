@@ -2,6 +2,7 @@
    SCHOOLS, PARKS, LIDAR, LIDAR_TREES, TRAINS, INTERCITY, PARKING, YARDS and FENCES (written by the tools in tools/). They are
    downloaded first, with the megabytes shown on the loading bar, run in their old order, and only then are the modules
    that build the city loaded: they read the data while they are evaluated. */
+import './core/errors.js';   // first: it counts the errors of all that follows (the panel of F3)
 import { PHASE, loading } from './ui/loading.js';
 // the login gate is the first stage of the page: it opens here, before the city data are downloaded, so a new visitor
 // sees the login screen first and the loading screen only after a successful login.

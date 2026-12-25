@@ -37,7 +37,7 @@ const serial = fn => { const p = busy.then(fn); busy = p.catch(() => {}); return
 async function shot(q) {
   const n = k => +(q.get(k) || 0);
   await page.setViewportSize({ width: n('w') || VW, height: n('vh') || VH });
-  return takeShot(page, q.get('t') || '0', { x: n('x'), z: n('z'), h: n('h'), tx: n('tx'), tz: n('tz'), th: n('th'), fov: n('fov') || 60 });
+  return takeShot(page, q.get('t') || '0', { x: n('x'), z: n('z'), h: q.get('h') || 0, tx: n('tx'), tz: n('tz'), th: q.get('th') || 0, fov: n('fov') || 60 });
 }
 async function reload(area) {
   if (area) {

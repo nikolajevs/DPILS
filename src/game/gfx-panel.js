@@ -1,5 +1,5 @@
 import { STATE } from '../core/state.js';
-import { check, onBuild, onReset, showRange } from './settings.js';
+import { SET, onBuild, onChange, onReset, save, showRange } from './settings.js';
 import { KNOBS, QUALITY, gfxState, setGfx } from '../render/lighting.js';
 import { GPU, POST } from '../render/renderer.js';
 import { IGPU, MEM, TOUCH } from '../render/device.js';
@@ -12,7 +12,7 @@ import { IGPU, MEM, TOUCH } from '../render/device.js';
    in the browser; a level picked anew drops the single changes. The sun's shadows switched on or off wait for the next
    load of the page (the shaders of the whole city are compiled with them): the tab says so and offers the reload.
    What this browser cannot draw (no HDR post passes; software WebGL without the city cubes and the mirror) is not
-   offered. The performance line of the status (F3) is here too. */
+   offered. The measurements under the minimap (F3: none, the performance line, the full panel) are here too. */
 const SOFT = /SwiftShader|llvmpipe|Software/i.test(GPU);
 const LEVELS = [['auto', 'Авто'], [0, 'Высокая'], [1, 'Средняя'], [2, 'Низкая'], [3, 'Минимум']];
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -60,6 +60,20 @@ function flag(label, k) {
   c.onchange = () => put(k, c.checked ? 1 : 0);
   syncs.push(s => { c.checked = !!s.wish[k]; });
   row.append(c, el('span', null, label));
+  return row;
+}
+let perfSync = () => {};   // F3 changes it too while the tab is built
+onChange(() => perfSync());
+function perfSeg() {
+  const row = el('div', 'set-row swatches'), box = el('div', 'set-seg'), label = 'Замеры на экране (F3)';
+  box.setAttribute('role', 'group'); box.setAttribute('aria-label', label);
+  for (const [v, name] of [[0, 'Нет'], [1, 'Строка'], [2, 'Подробно']]) {
+    const b = el('button', null, name); b.type = 'button'; b.dataset.v = String(v);
+    b.onclick = () => { SET.perfHud = v; save(); };
+    box.append(b);
+  }
+  perfSync = () => { for (const b of box.children) b.setAttribute('aria-pressed', String(b.dataset.v === String(SET.perfHud))); };
+  perfSync(); row.append(el('span', null, label), box);
   return row;
 }
 const group = (...rows) => { const g = el('div', 'set-group'); g.append(...rows.filter(Boolean)); return g; };
@@ -131,8 +145,8 @@ function fill(p) {
     post ? null : el('p', 'set-hint', 'В этом браузере недоступны сглаживание, мягкие тени в углах, свечение и отражения.'),
     glass ? el('p', 'set-hint', 'Первая загрузка отражений города занимает несколько секунд. Зеркальные стёкла отражают улицу в ближайших витринах.') : null,
     el('h3', null, 'Производительность'),
-    group(check('Счётчик производительности (F3)', 'perfHud')),
-    el('p', 'set-hint', 'Внизу экрана появятся FPS, число вызовов отрисовки и время кадра для процессора и видеокарты.')].filter(Boolean));
+    group(perfSeg()),
+    el('p', 'set-hint', '«Строка» показывает под картой города FPS, число вызовов отрисовки и время кадра для процессора и видеокарты. «Подробно» добавляет память, настройки графики, место, сеть и ошибки: включите её перед скриншотом о проблеме.')].filter(Boolean));
   p.append(top, picture, light);
   sync();
 }
