@@ -145,9 +145,9 @@ function door(ax, at, c, w, y0 = FL[0], h = 2.25, o = {}) {
 }
 const main = { leaf: 'bronze', h: 1 };
 for (const v of [8.21, 14.65, 21.09]) door('u', 3.3, v, 1.62, TH[0], 4.08, main);
-door('u', 2.9, -1.8, 1.3, TH[0], 2.3, { leaf: 'street', g: 0.1 }); door('u', 3.2, 30.7, 1.3, TH[0], 2.3, { leaf: 'street', g: 0.2 });
-door('v', -2.7, 13.8, 1.5, TH[0], 2.6, { leaf: 'street', g: 0.3 }); door('v', 30.8, 14.2, 1.5, TH[0], 2.6, { leaf: 'street', g: 0.3 });
-door('v', 30.8, 24.9, 1.2, FL[0], 2.3, { leaf: 'street', g: 0.35 });
+door('u', 2.9, -1.8, 1.3, TH[0], 2.3, { leaf: 'street', g: 0.1 }); door('u', 3.2, 30.7, 1.3, TH[0], 2.3, { leaf: 'street', g: 0.27 });
+door('v', -2.7, 13.8, 1.5, TH[0], 2.6, { leaf: 'street', g: 0.18 }); door('v', 30.8, 14.2, 1.5, TH[0], 2.6, { leaf: 'street', g: 0.46 });
+door('v', 30.8, 24.9, 1.2, FL[0], 2.3, { leaf: 'street', g: 0.49 });
 door('v', 0.5, 7.4, 1.8); door('v', 29.2, 7.4, 2.2); door('u', 11.7, -1, 1.3); 
 for (const v of [9, 15, 21]) { door('u', 12.4, v, 1.9, TH[0], 2.7, { leaf: 'velvet' }); if (v !== 15) door('u', 12.4, v, 1.7, TH[1], 2.4, { leaf: 'velvet' }); }
 for (const v of [9, 21]) door('u', 12.4, v, 1.6, TH[2], 2.3, { leaf: 'velvet' });
@@ -156,7 +156,7 @@ door('v', 4.2, 7.8, 1.8, TH[1], 2.4); door('v', 25.2, 7.8, 1.8, TH[1], 2.4);
 door('u', 21.2, 2.1, 1.6); door('v', 3.6, 31, 1.6, FL[0], 2.4, { leaf: 'velvet' }); door('v', 26.3, 31, 1.6, FL[0], 2.4, { leaf: 'velvet' });
 door('u', 37.5, 29.2, 1.6); door('v', 27.4, 50, 2.2, STAGE, 2.4); door('v', 2.4, 46, 1.6, STAGE, 2.3);
 for (let k = 0; k < 3; k++) { door('v', -3.3, 35, 1.6, FL[k]); door('v', 31.1, 33, 1.6, FL[k]); door('u', 39.5, 34.2, 1.6, FL[k]); }
-door('u', 30.3, -6.2, 3.4, FL[0], 2.75, { leaf: 'glass', g: 0.4 }); door('v', -14.7, 46.4, 1.3, FL[0], 2.35, { leaf: 'street', g: 0.65 });
+door('u', 30.3, -6.2, 3.4, FL[0], 2.75, { leaf: 'glass', g: 0.3 }); door('v', -14.7, 46.4, 1.3, FL[0], 2.35, { leaf: 'street', g: 0.65 });
 for (let k = 0; k < 3; k++) door('v', -8.85, 32.1, 2.6, FL[k], 2.5, { leaf: null });
 door('v', -8.9, 37.6, 3, FL[0], 2.6, { leaf: null }); door('v', -8.9, 44.7, 1.4); door('u', 33.8, -6.2, 1.8, FL[2]);
 door('v', -3.3, 44, 1.5); door('v', -3.3, 44, 1.5, FL[1]); door('u', 48.5, -5.2, 1.4); door('u', 48.5, 0.2, 1.4); door('u', 48.5, 0.2, 1.4, FL[1]);
@@ -168,8 +168,8 @@ door('v', 2, 66, 1.7, FL[0], 2.4, { leaf: 'glass', g: 1 }); door('u', 74.3, 24.2
 door('v', 1.85, 56.8, 1.1, FL[0], 2.3, { leaf: null }); door('v', 27.85, 56.8, 1.1, FL[0], 2.3, { leaf: null }); door('v', 30.7, 44.8, 1.6); door('v', 30.6, 76, 2.2, FL[0], 2.5, { leaf: null });
 for (let k = 0; k < 4; k++) { door('u', 77.6, -4.4, 2, FL[k], 2.4, { leaf: null }); door('u', 46.3, 32.3, 1.7, FL[k], 2.4, { leaf: null }); door('v', 37.2, 41.6, 2.4, FL[k], 2.4, { leaf: null }); door('v', 33.6, 70.2, 2.4, FL[k], 2.5, { leaf: null }); door('v', 36, 68.5, 2.6, FL[k], 2.5, { leaf: null }); }
 door('u', 61.7, 32.3, 1.5, FL[0], 2.3, { leaf: 'street', gate: true }); door('u', 66.3, 32.3, 1.5, FL[0], 2.3, { leaf: 'street', gate: true });
-door('u', 87.5, 2.43, 1.5, FL[0], 2.6, { leaf: 'glass', g: 0.7 }); door('u', 87.5, 12.69, 1.5, FL[0], 2.6, { leaf: 'glass', g: 0.75 }); door('u', 87.5, 26.37, 1.5, FL[0], 2.6, { leaf: 'glass', g: 0.85 }); door('u', 87.5, 36.63, 1.5, FL[0], 2.6, { leaf: 'glass', g: 0.95 });
-door('v', 44.9, 71.9, 2.1, FL[0], 2.7, { leaf: 'street', g: 0.8 }); door('v', 44.9, 44.8, 1.5, FL[0], 2.6, { leaf: 'street', g: 0.7 });
+door('u', 87.5, 2.43, 1.5, FL[0], 2.6, { leaf: 'glass', g: 0.83 }); door('u', 87.5, 12.69, 1.5, FL[0], 2.6, { leaf: 'glass', g: 0.91 }); door('u', 87.5, 26.37, 1.5, FL[0], 2.6, { leaf: 'glass', g: 0.97 }); door('u', 87.5, 36.63, 1.5, FL[0], 2.6, { leaf: 'glass', g: 1 });
+door('v', 44.9, 71.9, 2.1, FL[0], 2.7, { leaf: 'street', g: 0.83 }); door('v', 44.9, 44.8, 1.5, FL[0], 2.6, { leaf: 'street', g: 0.67 });
 for (const v of [2.4, 12.7, 24.6]) door('u', 77.6, v, 1.3); door('u', 77.6, 32.45, 1.1, FL[0], 2.2); door('u', 73.6, 39, 1.5);
 door('v', 33.6, 49.8, 1.5); door('v', 33.6, 57.4, 1.5);
 for (const v of [4.2, 13.4, 24.6]) door('u', 77.6, v, 1.5, FL[1]); for (const v of [2.4, 12.7, 23, 30]) door('u', 77.6, v, 1.4, FL[2]); for (const v of [2.4, 12.7, 23]) door('u', 77.6, v, 1.4, FL[3]);
