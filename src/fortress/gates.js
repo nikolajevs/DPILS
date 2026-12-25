@@ -168,7 +168,7 @@ function bridge(K, g) {
   const { LIP, STEP, SPREAD, SILL, TURN, WALK } = BRIDGE, Y = 0.02, TOP = Y + STEP, LOW = -0.34, inn = hw - WALK, U = L - TURN, uq = v => L - quayAt(g, -v), c = Math.hypot(1, SPREAD), FACE = [220, 214, 208];
   const out = u => hw + (u - U) * SPREAD, U2 = U + (WALK * c - WALK) / SPREAD;   // the outer edge of the walk that turns; where its inner edge leaves that of the straight one
   const meet = off => { let u = L; for (let k = 0; k < 20; k++) u = uq(out(u) - off); return u; }, P1 = meet(0), I1 = meet(WALK * c);   // both edges at the yard
-  const quad = (P, y) => K.plk.q(...P.map(([u, v]) => fortP(f, u, v, y)), [0, 1, 0], P.flatMap(([u, v]) => [u / SP, v / SP]), W);
+  const quad = (Q, y) => { const P = Q.length < 4 ? [...Q, Q[2]] : Q; K.plk.q(...P.map(([u, v]) => fortP(f, u, v, y)), [0, 1, 0], P.flatMap(([u, v]) => [u / SP, v / SP]), W); };
   const wall = (P, Q, ya, yb, col) => { const l = Math.hypot(Q[0] - P[0], Q[1] - P[1]), n = lmW([0, 0, f[2], f[3]], -(Q[1] - P[1]) / l, (Q[0] - P[0]) / l); K.plk.q(fortP(f, ...P, ya), fortP(f, ...Q, ya), fortP(f, ...Q, yb), fortP(f, ...P, yb), [n[0], 0, n[1]], [0, ya / SP, l / SP, ya / SP, l / SP, yb / SP, 0, yb / SP], col); };   // it looks to the left of P → Q (+v)
   const run = (a, b, end, y) => { for (let u = 0; u < end; u += 6) { const e = Math.min(end, u + 6); quad([[u, a], [e, a], [e, b], [u, b]], y); } };
   // the planks of the middle: straight as far as the turn, then board by board to the yard
@@ -187,7 +187,7 @@ function bridge(K, g) {
     fortTBox(G2(G), F, a, b, v - 0.09, v + 0.09, 1.2, 1.27, 1, POST); for (const y of [0.5, 0.86]) fortTBox(G2(G), F, a, b, v - s * 0.1 - 0.03, v - s * 0.1 + 0.03, y - 0.06, y + 0.06, 1, POST);
   };
   const edge = v => [...lmW(f, 0, v), f[2], f[3]], turn = [...lmW(f, U, hw), ...lmW([0, 0, f[2], f[3]], 1 / c, SPREAD / c)];
-  rails(edge(-hw), 0, uq(-hw) + 0.4, -1); rails(edge(hw), 0, U, 1); rails(turn, 0, (P1 - U) * c, 1);
+  rails(edge(-hw), 0, uq(-hw) + 0.4, -1); rails(edge(hw), 0, U, 1); rails(turn, 0, (P1 - U) * c + 0.2, 1);
   for (const [v, a] of [[-2.9, 0], [-1, 0], [1, 0], [2.9, 0], [4.6, U + (4.8 - hw) / SPREAD], [6, U + (6.2 - hw) / SPREAD]]) fortTBox(G2(G), f, a, uq(v), v - 0.14, v + 0.14, -0.72, -0.3, 1, BEAM, 'nsb');
   for (let u = 3; u < L - 1.5; u += 5.4) {
     const h = v => landY(...lmW(f, u, v)) - y0; if (!(h(0) < -1.3)) continue;
@@ -195,13 +195,13 @@ function bridge(K, g) {
     for (const v of [-2.9, -1, 1, 2.9]) { const y = h(v); fortTBox(K.gra, f, u - 0.42, u + 0.42, v - 0.42, v + 0.42, y - 0.5, y + 0.45, 2, [222, 220, 214]); fortTBox(G2(G), f, u - 0.13, u + 0.13, v - 0.13, v + 0.13, y + 0.4, -1, 1, BEAM); }
     for (const s of [-1, 1]) { lmBar(G, fortP(f, u, s * 2.9, h(s * 2.9) + 0.7), fortP(f, u, s * 1, -1.05), 0.14, BEAM); lmBar(G, fortP(f, u, s * 1, h(s) + 0.7), fortP(f, u, s * 2.9, -1.05), 0.14, BEAM); lmBar(G, fortP(f, u + 0.2, s * 2.9, -2), fortP(f, u + 1.5, s * 2.9, -0.72), 0.13, BEAM); lmBar(G, fortP(f, u - 0.2, s * 2.9, -2), fortP(f, u - 1.5, s * 2.9, -0.72), 0.13, BEAM); }
   }
-  /* the edge of the yard: flagstones a stride long, a finger over the planks and never under the ground beside them; and
-     under the last planks a bed of cobbles, seen by nobody, in which no grass grows (src/world/grass.js) */
+  /* the edge of the yard: flagstones a stride long, a finger over the planks, their faces no lower than the yard, whose
+     sheet writes no depth and would let them through; and under the last planks a bed of cobbles, seen by nobody, in which no grass grows (src/world/grass.js) */
   const va = -hw - 0.05, vb = out(P1) + 0.05, n = Math.round((vb - va) / 1.05), at = k => va + (vb - va) * k / n, SLAB = [236, 232, 224];
   for (let k = 0; k < n; k++) {
-    const a = at(k) + 0.006, b = at(k + 1) - 0.006, P = [[uq(a), a], [uq(a) + SILL, a], [uq(b) + SILL, b], [uq(b), b]], top = Math.max(LIP, ...P.map(p => { const h = landY(...lmW(f, ...p)) - y0; return h === h && h < 0.2 ? h + 0.015 : 0; }));
-    const col = sh(SLAB, 0.93 + 0.12 * hash(k * 17 + 5)), o = hash(k * 7) * 3; K.ash.q(...P.map(([u, v]) => fortP(f, u, v, top)), [0, 1, 0], P.flatMap(([u, v]) => [(v + o) / 2, u / 2]), col);
-    for (const [p, q, m] of [[P[0], P[3], -1], [P[1], P[2], 1]]) { const N = lmW([0, 0, f[2], f[3]], m, 0); K.ash.q(fortP(f, ...p, -0.12), fortP(f, ...q, -0.12), fortP(f, ...q, top), fortP(f, ...p, top), [N[0], 0, N[1]], [0, 0, 0.5, 0, 0.5, 0.08, 0, 0.08], sh(col, 0.85)); }
+    const a = at(k) + 0.006, b = at(k + 1) - 0.006, P = [[uq(a), a], [uq(a) + SILL, a], [uq(b) + SILL, b], [uq(b), b]], top = LIP,
+      col = sh(SLAB, 0.93 + 0.12 * hash(k * 17 + 5)), o = hash(k * 7) * 3; K.ash.q(...P.map(([u, v]) => fortP(f, u, v, top)), [0, 1, 0], P.flatMap(([u, v]) => [(v + o) / 2, u / 2]), col);
+    for (const [p, q, m] of [[P[0], P[3], -1], [P[1], P[2], 1]]) { const N = lmW([0, 0, f[2], f[3]], m, 0); K.ash.q(fortP(f, ...p, -0.01), fortP(f, ...q, -0.01), fortP(f, ...q, top), fortP(f, ...p, top), [N[0], 0, N[1]], [0, 0, 0.5, 0, 0.5, 0.08, 0, 0.08], sh(col, 0.85)); }
     const from = v => Math.max(uq(v) - 3.4, U + (v - hw + 0.2) / SPREAD), ia = Math.max(a, 0.1 - hw), ib = b; K.cob.q(...[[from(ia), ia], [uq(ia) + SILL, ia], [uq(ib) + SILL, ib], [from(ib), ib]].map(([u, v]) => fortP(f, u, v, -0.1)), [0, 1, 0], [0, 0, 1, 0, 1, 1, 0, 1], SLAB);
   }
 }

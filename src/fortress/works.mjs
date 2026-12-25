@@ -97,7 +97,12 @@ const fortPond = ring => { const n = ring.length >> 1; let x = 0, z = 0; for (le
 /* ---- the ground ---- */
 const FS = { land: null, zero: 0, gates: [] };
 // LAND: window.FORT_LAND; zero: the zero of the page above sea level
-function fortPrep(LAND, gates, zero) { Object.assign(FS, { land: landIndex(decodeLand(LAND)), zero, gates }); }
+function fortPrep(LAND, gates, zero) {
+  const L = decodeLand(LAND);
+  // the edge of the yard under the end of the bridge lies up to 0.15 m over its planks: down under them and the sill
+  for (const g of gates) if (g.deck) { const top = gateLevel(g, g.deck[0][0]) - 0.07; for (let k = 0; k < L.nv; k++) { if (L.H[k] <= top || L.H[k] > top + 0.4 || Math.hypot(L.X[k] - g.f[0], L.Z[k] - g.f[1]) > g.far) continue; const [s, d] = deckAt(g, ...lmL(g.f, L.X[k], L.Z[k])); if (s < g.quay[2][0] + 3 && s > quayAt(g, d) - BRIDGE.SILL && d < g.rail + 0.3 && d > deckLeft(g, s) - 0.3) L.H[k] = top; } }
+  Object.assign(FS, { land: landIndex(L), zero, gates });
+}
 // the relief itself, without the passages under it and the bridge over it; NaN where the ground of the city goes on
 const landY = (x, z) => FS.land ? FS.land.at(x, z) - FS.zero : NaN;
 /* What bears a body at (x, z), NaN where the ground of the city does. In the passage of a gate and under the bridge there

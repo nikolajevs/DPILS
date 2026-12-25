@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import { loadWorld } from '../server/world.mjs';
 import { createGame } from '../server/game.mjs';
 import { SIEGE } from '../server/combat.mjs';
-import { FS, inFort } from '../src/fortress/works.mjs';
+import { driveStep } from '../server/vehicles.mjs';
+import { FS, fortWallPieces, inFort } from '../src/fortress/works.mjs';
 import { GALLERY, RAMPS, yardWays } from '../src/fortress/ramps.mjs';
 import { FIRE, GAZ, TOWER, TRAM, TRUCK } from '../src/fortress/yard-plan.mjs';
 import { FORT_BLD, FORT_MAG } from '../src/fortress/houses.mjs';
@@ -62,6 +63,20 @@ for (const g of FS.gates) {
   assert.ok(look(end(-g.a + 0.5, 1.6), end(g.a2 - 0.5, 1.6)), `no sight through the passage of the gate ${g.kind}`);
   assert.ok(!look(end(-g.a - 6, 5), end(g.a2 + 6, 5)), `a look through the rampart over the gate ${g.kind}`);
 }
+
+/* the bridge of the Nicholas gate: from the yard of the outwork over the deck into the passage no wheel finds a hole (the
+   deck ended 2.6 m before the yard, and a car went through the gap into the moat), and a car drives over it both ways */
+{
+  const g = FS.gates.find(q => q.deck), [[u0, v0], [u1, v1]] = g.deck, L = Math.hypot(u1 - u0, v1 - v0), a = (u1 - u0) / L, b = (v1 - v0) / L, at = (s, d) => lmW(g.f, u0 + a * s - b * d, v0 + b * s + a * d);
+  for (let d = -3; d <= 3; d += 0.1) { let y = world.ground(...at(-5, d)); for (let s = -5; s < (Math.abs(d) < 1.6 ? L + 20 : L - 0.1); s += 0.05) { const h = world.ground(...at(s, d), y); assert.ok(Math.abs(h - y) < 0.2, `a step of ${(h - y).toFixed(2)} m on the bridge, ${s.toFixed(2)} m along it, ${d.toFixed(1)} m aside`); y = h; } }
+  const env = { ground: world.ground, road: () => 1 }, [A, B] = [at(0, 0), at(L, 0)], tx = (B[0] - A[0]) / L, tz = (B[1] - A[1]) / L, deck = world.ground(...at(20, 0));
+  for (const kind of ['car_vaz2107', 'car_uaz469']) for (const way of [1, -1]) for (const d of [-1.4, -0.7, 0, 0.7, 1.4]) {
+    const [x, z] = at(way > 0 ? -5 : L - 4, d), c = { kind, x, z, y: deck, yaw: Math.atan2(-tx * way, -tz * way), v: 5 };
+    for (let t = 0, s = way > 0 ? -5 : L; t < 15 && (way > 0 ? s < L - 4 : s > -4); t += 1 / 30) { driveStep(c, { thr: 0.6, str: 0, hand: false, dsc: true }, 1 / 30, env); s = (c.x - A[0]) * tx + (c.z - A[1]) * tz; assert.ok(Math.abs(c.y - deck) < 0.2, `${kind} is ${(c.y - deck).toFixed(2)} m off the bridge, ${s.toFixed(1)} m along it`); }
+  }
+}
+// no wall of the works is drawn upside down: a piece whose top falls under its foot is parted there
+for (const w of fortWallPieces()) assert.ok(Math.min(w.ha - w.la, w.hb - w.lb) > -0.11, `a wall upside down at ${w.ax.toFixed(1)}, ${w.az.toFixed(1)}`);
 
 // the ramps of the arsenals: no house over their steps and terraces but a floor of that height, so that a body there does
 // not fly for the server; no place for a bot. The gates of the museum's yard let one through, its tram holds none
