@@ -1298,11 +1298,11 @@ export function createGame(opts) {
           const c = inCar(p); if ((p.drive && Math.abs(c.v) > SLOW) || !freeSeats(c).includes(m.s)) return;
           sitDown(p, c, m.s);
         }
-        else if (m.t === 'knock' && p.drive) {   // his car knocked a pole of the street down (src/world/poles.js): the others' pages knock the same one; nothing of the fight depends on it
+        else if (m.t === 'knock' && p.drive) {   // his car struck a pole of the street (src/world/poles.js; e: the energy it took, v: how fast it was broken off, −1: only bent): the others' pages bend or fell the same one; nothing of the fight depends on it
           if (t0 - (p.knockT || 0) > 1000) { p.knockT = t0; p.knockN = 0; }
           const k = String(m.k || '');
           if (p.knockN++ < 20 && /^-?\d{1,6},-?\d{1,6}$/.test(k)) {
-            const s = JSON.stringify({ t: 'knock', k, dx: +num(m.dx, 1).toFixed(2), dz: +num(m.dz, 1).toFixed(2), v: +Math.max(0, num(m.v, 60)).toFixed(1) });
+            const s = JSON.stringify({ t: 'knock', k, dx: +num(m.dx, 1).toFixed(2), dz: +num(m.dz, 1).toFixed(2), v: +Math.max(-1, num(m.v, 60)).toFixed(1), e: Number.isFinite(m.e) ? +Math.max(0, num(m.e, 1000)).toFixed(1) : undefined });
             for (const q of players.values()) if (q !== p && q.conn) q.conn.send(s);
           }
         }
