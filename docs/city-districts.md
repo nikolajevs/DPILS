@@ -500,5 +500,6 @@ node tools/las-ground.js las-cache
 node tools/terrain.js citydata.js terrain.js --las las-cache
 node tools/road-profile.mjs
 node tools/road-level.mjs
+node tools/bridge-ends.mjs
 ```
 Шаг сетки задаёт `STEP` (по умолчанию 5 м; при `STEP=2.5` узлов вчетверо больше). Тот же запуск строит детализацию 1 м и выравнивает улицы: σ сглаживания — `SIGMA` (1,2 м), порог — `T0` (0,12 м), с `DETAIL=0` собирается одна сетка. Прежние источники остались: модель LGIA с сеткой 20 м (`DTM_Latvija_20m.7z`, ≈400 МБ, внутри текстовый файл 4,7 ГБ, строки «восток север высота» в LKS-92 TM, [data.gov.lv](https://data.gov.lv/dati/lv/dataset/digitlais-reljefa-modelis-ar-tkla-soli-20m)) — `--lgia DTM_Latvija_20m.txt`, и AWS Terrain Tiles (EU-DEM, сглаженный; тайлы кешируются в папке) — `--tiles terrain-tiles`.

@@ -110,7 +110,7 @@ function drawDeck(G, B, id, lines) {
   const lip = b.wood ? 0 : b.cls <= 3 ? WALK + 0.05 : 0.12, E = b.wood ? 0.1 : 0.35, qe = sd => sd > 0 ? b.q1 : b.q0;
   const quad = (a, c, d, e, col, n) => polyA(G, [a, c, d, e], col, n[0], n[1], n[2]);
   // what lies beyond an edge point: (nx, nz) outwards: null: nothing; else the gap to the deck there (0: on it) and that deck
-  const beyond = (x, z, nx, nz) => { let r = null; for (let k = 0; k < SMALL.length; k++) { const O = SMALL[k]; if (O === B || O.small.hidden || O.small.cls === 8) continue; const l = local(O, x, z); if (l.out > 0.6) continue; const g = Math.max(0, gapTo(O, l)); if (g > 0 && gapTo(O, local(O, x + nx, z + nz)) > g) continue; if (g < BESIDE && (!r || g < r.g) && Math.abs(bridgeLevel(O, l.x, l.z) - lvl(x, z)) < 0.8) r = { g, k }; } return r; };
+  const beyond = (x, z, nx, nz) => { let r = null; for (let k = 0; k < SMALL.length; k++) { const O = SMALL[k]; if (O === B || O.small.hidden || O.small.cls === 8) continue; const l = local(O, x, z); if (l.out > (b.flat && O === b.of ? 4 : 0.6)) continue; const g = Math.max(0, gapTo(O, l)); if (g > 0 && gapTo(O, local(O, x + nx, z + nz)) > g) continue; if (g < BESIDE && (!r || g < r.g) && Math.abs(bridgeLevel(O, l.x, l.z) - lvl(x, z)) < 0.8) r = { g, k }; } return r; };
   const sides = [-1, 1].map(sd => S.map(e => beyond(...pt(e, sd * qe(sd)), -e.tz * sd * 0.2, e.tx * sd * 0.2)));
   for (let i = 0; i < N - 1; i++) {
     const e = S[i], f = S[i + 1], L = f.s - e.s, dn = [0, -1, 0], up = [0, 1, 0];
@@ -142,7 +142,7 @@ function drawDeck(G, B, id, lines) {
       for (let k = 0; k < m; k++) { const u = -0.8 + (W + 0.8) * k / m, v = -0.8 + (W + 0.8) * (k + 1) / m, g = (a, d, y) => P(...off(d, a), y), low = a => Math.min(foot(q + sd * 0.4, a), foot(q, a)) - 0.5, r = q - sd * 0.3;
         quad(g(u, q, low(u)), g(v, q, low(v)), g(v, q, y1(v)), g(u, q, y1(u)), sh(CON, 0.93), nrm); quad(g(u, q, y1(u)), g(v, q, y1(v)), g(v, r, y1(v)), g(u, r, y1(u)), sh(CON, 1.05), [0, 1, 0]); quad(g(u, r, y1(u) - 0.4), g(v, r, y1(v) - 0.4), g(v, r, y1(v)), g(u, r, y1(u)), CON, [-nrm[0], 0, -nrm[2]]);
         if (k === m - 1) quad(g(v, q, low(v)), g(v, r, low(v)), g(v, r, y1(v)), g(v, q, y1(v)), CON, [e.tx * dir, 0, e.tz * dir]); } }
-    if (foot) { const m = Math.ceil((b.q0 + b.q1) / 2); for (let k = 0; k < m; k++) { const qa = -b.q0 + (b.q0 + b.q1) * k / m, qc = -b.q0 + (b.q0 + b.q1) * (k + 1) / m, g = (q, y) => P(...off(q, -0.7), y), y = q => lvl(...off(q, -0.7)) - 0.1, low = q => Math.min(y(q), foot(q, -1.4) - 0.4);
+    if (foot) { const m = Math.ceil((b.q0 + b.q1) / 2); for (let k = 0; k < m; k++) { const qa = -b.q0 + (b.q0 + b.q1) * k / m, qc = -b.q0 + (b.q0 + b.q1) * (k + 1) / m, g = (q, y) => P(...off(q, -0.7), y), y = q => lvl(...off(q, -0.7)) - 0.3, low = q => Math.min(y(q), foot(q, -1.4) - 0.4);
       quad(g(qa, low(qa)), g(qc, low(qc)), g(qc, y(qc)), g(qa, y(qa)), sh(CON, 0.88), [-e.tx * dir, 0, -e.tz * dir]); } }
   }
   // ---- piers under the long ones, clear of what passes under the bridge; the posts of a boardwalk
@@ -172,13 +172,19 @@ function drawDeck(G, B, id, lines) {
    the ground lies (src/world/ground.js), so that no step in depth is left there for the ambient occlusion to shade */
 function depthDeck(D, B) {
   const under = (x, z) => 0.03 + (B.small.of && gapTo(B.small.of, local(B.small.of, x, z)) < 0 ? 0.2 : 0);   // on the deck of the street beside it that one's holds
-  const b = B.small, S = stations(B), N = S.length, lvl = (x, z) => bridgeLevel(B, x, z), m = Math.max(2, Math.ceil((b.q0 + b.q1) / 1.5)), v0 = D.v; if (b.wood) return;
-  const row = f => { for (let k = 0; k <= m; k++) { const [x, y, z] = f(-b.q0 + (b.q0 + b.q1) * k / m); D.vert(x, y, z, 0, 1, 0, CON); } }, past = (e, dir) => q => { const p = pt(e, q), x = p[0] + e.tx * dir * 2, z = p[1] + e.tz * dir * 2; return [x, -0.35, z]; };
-  D.ensure((m + 1) * (N + 2)); const open = !(b.flat);
-  row(open ? past(S[0], -1) : q => { const p = pt(S[0], q); return P(...p, lvl(...p) - under(...p)); });
-  for (const e of S) row(q => { const p = pt(e, q); return P(...p, lvl(...p) - under(...p)); });
-  row(open ? past(S[N - 1], 1) : q => { const p = pt(S[N - 1], q); return P(...p, lvl(...p) - under(...p)); });
-  for (let i = 0; i < N + 1; i++) for (let k = 0; k < m; k++) { const a = v0 + i * (m + 1) + k, c = a + m + 1; D.triUp(a, a + 1, c + 1); D.triUp(a, c + 1, c); }
+  const b = B.small, S = stations(B), N = S.length, lvl = (x, z) => bridgeLevel(B, x, z), v0 = D.v; if (b.wood) return;
+  // across, a street is straight from edge to edge (carriage in streets.js), and so is its copy
+  const Q = b.cls <= 4 ? [-b.q0, -b.hw, b.hw, b.q1] : [-b.q0, b.q1], m = Q.length - 1;
+  const row = f => { for (const q of Q) { const [x, y, z] = f(q); D.vert(x, y, z, 0, 1, 0, CON); } };
+  /* Beyond the ends the copy goes on under the street: by the water the ground has no depth of its own (touchesWater in
+     ground.js), and the end of the copy would be a step there, shaded dark across the asphalt. So it sinks, under the
+     ground all the way, to the grid that lies TOP_CLEAR under it further out. At the end itself it is lower than along
+     the deck: the asphalt goes over to the ground there and sags a little */
+  const OUT = 10, open = !b.flat, past = (e, dir, a) => q => { const p = pt(e, q); return [p[0] + e.tx * dir * a, -0.18 - 0.17 * a / OUT, p[1] + e.tz * dir * a]; };
+  const rows = S.map((e, i) => q => { const p = pt(e, q); return P(...p, lvl(...p) - under(...p) - (open && (i === 0 || i === N - 1) ? 0.1 : 0)); });
+  if (open) for (let a = 1; a <= OUT; a++) { rows.unshift(past(S[0], -1, a)); rows.push(past(S[N - 1], 1, a)); }
+  D.ensure((m + 1) * rows.length); rows.forEach(row);
+  for (let i = 0; i < rows.length - 1; i++) for (let k = 0; k < m; k++) { const a = v0 + i * (m + 1) + k, c = a + m + 1; D.triUp(a, a + 1, c + 1); D.triUp(a, c + 1, c); }
 }
 // everything over the decks of streets.js, once all the lines are known
 function drawSmallBridges(G, sorted) {
