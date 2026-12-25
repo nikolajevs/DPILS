@@ -132,8 +132,10 @@ function apronFeet(P, ring) {
   return Int8Array.from(out);
 }
 /* The strip itself. shut(i, s0, s1): whether there is none between s0 and s1 of the edge i (a gate, a passage). It
-   follows the ground, a few centimetres over it, and lies on a sidewalk that comes up to the wall. Its edge ends at the
-   ground: that one writes no depth, and what goes on under it shows through down to the depth grid (ground.js). */
+   follows the ground, a few centimetres over it; by a sidewalk that comes up to the wall or passes within half a metre of
+   it, it lies on the level of that one: the ground between the two is drawn up to 0.2 m higher than the sidewalk, and a
+   strip on it hung over the paving. Its edge ends at the ground: that one writes no depth, and what goes on under it
+   shows through down to the depth grid (ground.js). */
 function plinthApron(N, P, ring, feet, shut = null) {
   if (N.off || !P.apron) return;
   const g0 = STATE.GBC, a = P.apron; STATE.GBC = null; let f = 0;
@@ -142,12 +144,13 @@ function plinthApron(N, P, ring, feet, shut = null) {
     const at = (s, d) => [bx + nz * s + nx * d, bz - nx * s + nz * d], Q = [], H = [], U = [];
     for (let k = 0; k <= m; k++) { Q.push([L * k / m, o0 + (o1 - o0) * k / m]); H.push(feet[f++] / 100); }
     for (let k = 0; k < m; k++) {
-      const s0 = Q[k][0], s1 = Q[k + 1][0], s = (s0 + s1) / 2, h = Math.max(walkH(...at(s, 0.6 * a)), walkH(...at(s, 0.15 * a)));
+      const s0 = Q[k][0], s1 = Q[k + 1][0], s = (s0 + s1) / 2, h = Math.max(walkH(...at(s, 0.15 * a)), walkH(...at(s, 0.6 * a)), walkH(...at(s, a + 0.25)), walkH(...at(s, a + 0.5)));
       U.push(shut && shut(i, L - s1, L - s0) || h > 0.2 || onCarriage(...at(s, 1.1 * a)) || inBuilding(...at(s, 0.6 * a)) || inBuilding(...at(s, 1.1 * a)) ? null : h);
     }
+    for (let k = 0; k <= m; k++) H[k] = U[k] || U[k - 1] || H[k];   // an end belongs to both its pieces
     for (let k = 0; k < m; k++) {
       if (U[k] === null) continue;
-      const [s0, p0] = Q[k], [s1, p1] = Q[k + 1], h0 = Math.max(H[k], U[k] || -1), h1 = Math.max(H[k + 1], U[k] || -1), i0 = h0 + 0.085, i1 = h1 + 0.085, y0 = h0 + 0.045, y1 = h1 + 0.045, u0 = s0 / 2, u1 = s1 / 2;
+      const [s0, p0] = Q[k], [s1, p1] = Q[k + 1], h0 = H[k], h1 = H[k + 1], i0 = h0 + 0.085, i1 = h1 + 0.085, y0 = h0 + 0.045, y1 = h1 + 0.045, u0 = s0 / 2, u1 = s1 / 2;
       N.use(KIT.conc, sh(P.slab, 0.94 + 0.12 * rnd(P.id, 800 + i * 13 + k)));
       N.quad([p0, a, y0], [p1, a, y1], [s1, -0.02, i1], [s0, -0.02, i0], [0, 0.05, 1], [u0, u1, 0.05, 0.05 + a]);
       N.quad([p0, a, h0 - 0.02], [p1, a, h1 - 0.02], [p1, a, y1], [p0, a, y0], [0, 1, 0], [u0, u1, 0, 0.07]);

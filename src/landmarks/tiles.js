@@ -9,7 +9,10 @@ let lmRand = 7; const lr = () => (lmRand = (lmRand * 16807) % 2147483647) / 2147
 /* The walls of the landmarks: what is larger than a hand, the shade of a block and its joints. The skin of the render near
    the eye is laid by the shader (skinned, src/render/wall-grain.js), the bricks of 3, 6 and 7 as well, one by one. */
 function lmWallTex(kind) {
-  if (kind === 3 || kind === 6 || kind === 7) { const t = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); t.needsUpdate = true; return t; }
+  if (kind === 3 || kind === 6 || kind === 7) {
+    for (let k = 0; k < 4096; k++) lr();   // the signs and the lit windows of the landmarks are drawn from the same sequence: it goes on as before
+    const t = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); t.needsUpdate = true; return t;
+  }
   if (kind >= 2) return lmWallTex2(kind);
   const S = 512, cv = mkCanvas(S, S), g = cv.getContext('2d'), id = g.createImageData(S, S), d = id.data, n1 = fbm(S, [4, 16, 64], 31 + kind), n2 = valueNoise(S, 128, 77 + kind);
   const PXM = kind === 0 ? S / 6 : S / 8;                    // 6 m or 8 m per tile

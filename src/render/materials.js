@@ -171,6 +171,7 @@ function facadeMaterial() {
           else if (!indus || row > 9.5) g = plaster(q, wDx, wDy, row > 2.5 ? 0.45 : 0.75);   // the panels and the new render are smoother than the old plaster
           float k = (1.0 - fm.g) * mix(0.16 * (1.0 - step(0.05, pb.g)), 1.0, fm.r); diffuseColor.rgb *= mix(1.0, g.x, k) * (1.0 + g.y * k * vec3(0.3, 0.0, -0.3)); wSlope *= k;
         }
+        if (row > 15.5 && row < 17.5) { vec3 m = brickTone(vTint, row - 16.0); bricks(m, q, wDx, wDy, row - 16.0); diffuseColor.rgb = m * tcol.g / ${linGrey(BRICK_GREY)}; }   // a plinth of bricks (PLINTH, src/render/plinth-glsl.js)
         if (row > 19.5) {
           diffuseColor.rgb = mix(vTint * 0.78, mix(vTint * 0.7, diffuseColor.rgb, open.y) * open.z, open.x);
           pb = mix(vec4(0.92, 0.0, 0.5, 1.0), pb, open.x * open.y);
@@ -474,7 +475,7 @@ const HARD_GLSL = {
   /* The paint of the markings: a film over the stones of the asphalt, grey with dust. It goes first from the tops of the
      stones and along the cracks, more on the old stretches, and the street shows through (blended: groundMaterial) */
   paint: () => `{ vec4 g = asphaltGrain(vWxz, gdx, gdy), a = texture2D(uMacro, vWxz * 0.043 + 0.21), b = texture2D(uMacro, vWxz * 0.31); dN = g.xy * 0.6;
-        float worn = smoothstep(0.35, 0.95, mStr(a.r, b.g, 0.5)), near = 1.0 - smoothstep(0.012, 0.03, pixelOf(gdx, gdy)), top = smoothstep(1.2, 1.5, g.z + 0.75 * worn - 0.35);
+        float worn = smoothstep(0.15, 0.95, mStr(a.r, b.g, 0.5)), near = 1.0 - smoothstep(0.012, 0.03, pixelOf(gdx, gdy)), top = smoothstep(1.2, 1.5, g.z + 0.7 * worn - 0.2);
         diffuseColor.rgb *= vec3(0.62, 0.61, 0.585) * (0.9 + 0.2 * b.b) * mix(1.0, 0.75 + 0.25 * g.z, near);
         diffuseColor.a = 1.0 - max(mix(0.04 + 0.42 * worn, top * 0.92, near), 0.8 * (1.0 - gCrack)); }`,
   // q: where the point lies in the pattern of the paving, k: the pattern

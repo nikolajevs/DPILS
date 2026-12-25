@@ -115,7 +115,7 @@ async function buildLandmarks() {
   LMM.brick = lmStd({ vertexColors: true, map: WT[3], roughness: 0.88, metalness: 0 }, 'lm-brick', s => bricked(s, [140, 82, 66], 0, LMWS[3]));
   LMM.tile = lmStd({ vertexColors: true, map: WT[4], roughness: 0.55, metalness: 0 }, 'lm-tile');
   LMM.panel = lmStd({ vertexColors: true, map: WT[5], roughness: 0.7, metalness: 0 }, 'lm-panel');
-  LMM.buff = lmStd({ vertexColors: true, map: WT[6], roughness: 0.88, metalness: 0 }, 'lm-buff', s => bricked(s, [182, 152, 112], 0.4, LMWS[6]));
+  LMM.buff = lmStd({ vertexColors: true, map: WT[6], roughness: 0.88, metalness: 0 }, 'lm-buff', s => bricked(s, [178, 152, 118], 0.4, LMWS[6]));
   LMM.sil = lmStd({ vertexColors: true, map: WT[7], roughness: 0.9, metalness: 0 }, 'lm-sil', s => bricked(s, [208, 203, 191], 1, LMWS[7]));
   LMM.det = lmStd({ vertexColors: true, map: dc, roughnessMap: dorm, metalnessMap: dorm, roughness: 1, metalness: 1, emissive: new THREE.Color(1, 1, 1), emissiveMap: dglow, emissiveIntensity: 0 }, 'lm-det', litPatch);
   LMM.txt = lmStd({ vertexColors: true, map: sc, alphaTest: 0.5, roughness: 0.35, metalness: 0.45, emissive: new THREE.Color(1, 1, 1), emissiveMap: sglow, emissiveIntensity: 0 }, 'lm-txt', litPatch);
