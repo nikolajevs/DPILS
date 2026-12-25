@@ -10,6 +10,7 @@ import { glazing } from './house-draw.js';
 import { windowPane } from './house-windows.js';
 import { wallSegment } from './roofs.js';
 import { KIND } from './shop-layout.mjs';
+import { SCALE, mapShops } from './shop-map.js';
 import { LINES, SHOP, shopMaterial } from './shop-material.js';
 import { DRAW, K, Pen, reg } from './shop-things.js';
 import { shopRamps } from './shops-plan.mjs';
@@ -24,10 +25,10 @@ import { floorAdd } from './wh-floor.js';
    openShop sets up the walk and the bullets for a store, tenantShop for a shop within a house. */
 const NEAR = 150, EARLY = 70, KEEP = 160, TILES = [], FAR = new GB(false), SHOPS = new Map();   // SHOPS: the plans, by the number of the house
 const LOOK = {
-  rimi: { floor: '#cbc5b8', wall: '#efede8', band: '#c8222c', accent: '#c8222c' }, maxima: { floor: '#c9c9c6', wall: '#eeefef', band: '#1d3d8f', accent: '#1d3d8f' }, mego: { floor: '#cfc8ba', wall: '#f0ece2', band: '#23408e', accent: '#23408e' }, lidl: { floor: '#bfc1c2', wall: '#e9eaea', band: '#0a50a8', accent: '#0a50a8' },
-  beta: { floor: '#cdc4b4', wall: '#f0eadf', band: '#d88a1c', accent: '#2445b8' }, top: { floor: '#c4c2bd', wall: '#edecea', band: '#d8262c', accent: '#d8262c' }, jysk: { floor: '#bdb6aa', wall: '#efeeec', band: '#174b91', accent: '#174b91' }, fixprice: { floor: '#c6c6c4', wall: '#eeeeec', band: '#1f62b8', accent: '#1f62b8' }, mall: { floor: '#d2ccc0', wall: '#edeae4', band: '#b9a98f', accent: '#8a6f4a' },
+  rimi: { floor: '#a8a196', wall: '#e2e0da', band: '#c8222c', accent: '#c8222c' }, maxima: { floor: '#a3a4a2', wall: '#e1e2e2', band: '#1d3d8f', accent: '#1d3d8f' }, mego: { floor: '#aca497', wall: '#e4e0d6', band: '#23408e', accent: '#23408e' }, lidl: { floor: '#94979a', wall: '#dcdddd', band: '#0a50a8', accent: '#0a50a8' },
+  beta: { floor: '#ab9f8d', wall: '#e4ded2', band: '#d88a1c', accent: '#2445b8' }, top: { floor: '#a09e99', wall: '#e0dfdd', band: '#d8262c', accent: '#d8262c' }, jysk: { floor: '#988f82', wall: '#e2e1df', band: '#174b91', accent: '#174b91' }, fixprice: { floor: '#a2a2a0', wall: '#e1e1df', band: '#1f62b8', accent: '#1f62b8' }, mall: { floor: '#b3aa9b', wall: '#e2dfd8', band: '#b9a98f', accent: '#8a6f4a' },
 };
-const WOODEN = new Set(['fashion', 'home', 'books', 'cafe', 'shoes']), ROOM_FLOOR = { fashion: '#b9966a', home: '#c2a279', books: '#8a6444', cafe: '#7c5a40', shoes: '#ad8a62', tech: '#8f959a', phones: '#dcdddd', sport: '#6f757a', beauty: '#e2d4d2', toys: '#cfc6a8', pharmacy: '#dfe3df', pets: '#b9b8a8', market: '#cbc5b8' };
+const WOODEN = new Set(['fashion', 'home', 'books', 'cafe', 'shoes']), ROOM_FLOOR = { fashion: '#b9966a', home: '#c2a279', books: '#8a6444', cafe: '#7c5a40', shoes: '#ad8a62', tech: '#8f959a', phones: '#b9bbbc', sport: '#6f757a', beauty: '#c2b0ae', toys: '#b3a884', pharmacy: '#b9c0ba', pets: '#b9b8a8', market: '#a8a196' };
 const FRAME = K('#2f3439', SHOP.paint, 0.4), ALU = K('#b9bdc0', SHOP.metal, 0.34), CONCRETE = K('#8d8c88', SHOP.rough, 1), HAZARD = K('#e8b81c', SHOP.stripe), LED = K('#fffaf0', SHOP.lamp, 0.85), HOUSING = K('#e6e8e9', SHOP.paint, 0.5), DUCT = K('#b4babd', SHOP.metal, 0.42), PIPE = K('#a8221e', SHOP.paint, 0.45), MAT_ = K('#26282a', SHOP.cloth), SHUTTER = K('#a5abaf', SHOP.metal, 0.5);
 let MAT = null;
 
@@ -72,10 +73,13 @@ function* shell(B, plan, fy, L, look) {
     yield;
   }
   // the floor in one net along the lane, the ceiling: panels, or the ribbed deck of a high hall
-  const { flat, tris } = triangulate([inner]), n = flat.length / 2, big = ceil > 3.9, uv = i => { const x = flat[2 * i] - L.o[0], z = flat[2 * i + 1] - L.o[2]; return [x * L.la[0] + z * L.la[1], x * L.lb[0] + z * L.lb[1]]; }, kf = K(look.floor, SHOP.floor, 0), kc = K(big ? '#c9cccd' : '#eeeeec', SHOP.ceil, big ? 1 : 0);
-  for (const [y, k, s] of [[fy, kf, 1], [fy + ceil, kc, -1]]) { const v0 = B.v; for (let i = 0; i < n; i++) { const [a, b] = uv(i); B.vert(flat[2 * i], y, flat[2 * i + 1], 0, s, 0, k.c, a, b, k.i[0], k.i[1], k.i[2]); } for (let i = 0; i < tris.length; i += 3) B[s > 0 ? 'triUp' : 'triDown'](v0 + tris[i], v0 + tris[i + 1], v0 + tris[i + 2]); }
+  const { flat, tris } = triangulate([inner]), n = flat.length / 2, big = ceil > 3.9, uv = i => net(L, flat[2 * i], flat[2 * i + 1]), kf = K(look.floor, SHOP.floor, 0), kc = K(big ? '#aeb2b4' : '#e4e4e2', SHOP.ceil, big ? 1 : 0);
+  for (const [y, k, s] of [[fy, kf, 1], [fy + ceil, kc, -1]]) { const v0 = B.v; for (let i = 0; i < n; i++) { const [a, b] = s > 0 ? onMap(plan, L, flat[2 * i], flat[2 * i + 1]) : uv(i); B.vert(flat[2 * i], y, flat[2 * i + 1], 0, s, 0, k.c, a, b, k.i[0], k.i[1], k.i[2]); } for (let i = 0; i < tris.length; i += 3) B[s > 0 ? 'triUp' : 'triDown'](v0 + tris[i], v0 + tris[i + 1], v0 + tris[i + 2]); }
   yield;
 }
+// a point in the net of the lamps, metres; and its place on the map of the floors (shop-map.js)
+const net = (L, x, z) => { const u = x - L.o[0], v = z - L.o[2]; return [u * L.la[0] + v * L.la[1], u * L.lb[0] + v * L.lb[1]]; };
+const onMap = (plan, L, x, z) => { const [a, b] = net(L, x, z), m = plan.map || [0, 0]; return [m[0] + a * SCALE, m[1] + b * SCALE]; };
 // runs of a line o + la·a inside the hall: [[a0, a1], …]
 function runs(plan, x, z, dx, dz, R, m = 0.35) { const out = []; let s = null; const on = a => pip(x + dx * a, z + dz * a, plan.inner) && pip(x + dx * (a - m), z + dz * (a - m), plan.inner) && pip(x + dx * (a + m), z + dz * (a + m), plan.inner); for (let a = -R; a <= R; a += 0.5) { const q = on(a); if (q && s == null) s = a; if (!q && s != null) { if (a - 0.5 - s > 1) out.push([s, a - 0.5]); s = null; } } return out; }
 /* The lamps under the ceiling: lines of light along the lane, or square ones; in a high hall the ducts and the red pipes of the
@@ -117,11 +121,12 @@ function ramp(B, r, fy, gb) {
 }
 /* What the parts of the hall show for themselves: the floors of the shops along a street, the boards over the cabinets along
    the walls, the name of the chain, arrows of a darker stone down the lane */
-function* zones(B, plan, fy, look) {
-  for (const l of plan.lanes) for (let i = 0; i + 1 < l.length; i++) { const [a, b] = [l[i], l[i + 1]], L = Math.hypot(b[0] - a[0], b[1] - a[1]), q = new Pen(B, { cx: (a[0] + b[0]) / 2, cz: (a[1] + b[1]) / 2, ux: (b[0] - a[0]) / L, uz: (b[1] - a[1]) / L }, fy, 1), k = K('#8f8b84', SHOP.floor, 0.05); for (const s of [-1, 1]) q.flat(-L / 2 + 0.4, L / 2 - 0.4, s * 2.3 - 0.09, s * 2.3 + 0.09, 0.006, 1, k); }
+function* zones(B, plan, fy, L) {
+  const lay = (P, y, k) => quad(B, P.map(([x, z]) => [x, fy + y, z]), [0, 1, 0], P.map(([x, z]) => onMap(plan, L, x, z)), k);
+  for (const l of plan.lanes) for (let i = 0; i + 1 < l.length; i++) { const [a, b] = [l[i], l[i + 1]], m = Math.hypot(b[0] - a[0], b[1] - a[1]), tx = (b[0] - a[0]) / m, tz = (b[1] - a[1]) / m, k = K('#77736c', SHOP.floor, 0.02); for (const s of [-1, 1]) lay([[0.4, s * 2.3 - 0.09], [m - 0.4, s * 2.3 - 0.09], [m - 0.4, s * 2.3 + 0.09], [0.4, s * 2.3 + 0.09]].map(([u, v]) => [a[0] + tx * u - tz * v, a[1] + tz * u + tx * v]), 0.006, k); }
   for (const z of plan.zones) {
-    if (z.kind !== 'shop') continue; const [ox, oz] = z.o, P = (p, q) => [ox + z.t[0] * p + z.n[0] * q, oz + z.t[1] * p + z.n[1] * q], n = Math.max(1, Math.round(z.w / 1.2)), k = K(ROOM_FLOOR[z.trade] || '#cbc5b8', WOODEN.has(z.trade) ? SHOP.wood : SHOP.floor, 0.02);
-    for (let i = 0; i < n; i++) { const p0 = z.w * i / n, p1 = z.w * (i + 1) / n; let d = 0; while (d < z.d && [p0 + 0.02, p1 - 0.02].every(p => pip(...P(p, d + 0.3), plan.inner))) d += 0.3; d = Math.min(d, z.d); if (d > 0.3) quad(B, [[p0, 0], [p1, 0], [p1, d], [p0, d]].map(([p, q]) => { const [x, zz] = P(p, q); return [x, fy + 0.008, zz]; }), [0, 1, 0], [[0, p0], [0, p1], [d, p1], [d, p0]], k); }
+    if (z.kind !== 'shop') continue; const [ox, oz] = z.o, P = (p, q) => [ox + z.t[0] * p + z.n[0] * q, oz + z.t[1] * p + z.n[1] * q], n = Math.max(1, Math.round(z.w / 1.2)), k = K(ROOM_FLOOR[z.trade] || '#cbc5b8', WOODEN.has(z.trade) ? SHOP.parquet : SHOP.floor, 0);
+    for (let i = 0; i < n; i++) { const p0 = z.w * i / n, p1 = z.w * (i + 1) / n; let d = 0; while (d < z.d && [p0 + 0.02, p1 - 0.02].every(p => pip(...P(p, d + 0.3), plan.inner))) d += 0.3; d = Math.min(d, z.d); if (d > 0.3) lay([[p0, 0], [p1, 0], [p1, d], [p0, d]].map(q => P(...q)), 0.008, k); }
     yield;
   }
   if (plan.mall) return;
@@ -137,7 +142,7 @@ function* build(t) {
   // runs a generator with the heights counted from the level of the house, whatever else is drawn between two of its steps
   const run = function* (it) { let done = false; while (!done) { const was = STATE.GBC; STATE.GBC = gbc; setLight(B, L); try { done = it.next().done; } finally { STATE.GBC = was; } yield B.v > PIECE ? inShop(B) : undefined; } };
   if (!t.only) {
-    yield* run(shell(B, plan, fy, L, look)); yield* run(lamps(B, plan, fy, L)); yield* run(zones(B, plan, fy, look));
+    yield* run(shell(B, plan, fy, L, look)); yield* run(lamps(B, plan, fy, L)); yield* run(zones(B, plan, fy, L));
     yield* run((function* () { for (const d of plan.doors) { door(B, panes, plan, d, fy, look); yield; } for (const r of t.ramps) { ramp(B, r, fy, gb); yield; } for (const w of plan.wins) mullions(B, w, gb); })());
     yield* run((function* () { for (const w of plan.wins) windowPane(panes, plan, w, null); yield; })()); { const m = glazing(panes); if (m) yield m; }
   }
@@ -170,6 +175,7 @@ function openShop(plan, b, gb, fa, plans) {
 }
 // with the load: a speck of the material, so that its programs are there before the first shop, and what shuts the openings from afar
 function finishShops() {
+  mapShops([...SHOPS.values()].filter(p => p.fa != null || p.osm).map(plan => ({ plan, L: lightOf(plan, 0), look: { wall: hb(LOOK.mall.wall) } })));
   const was = STATE.GBC; STATE.GBC = null; MAT ||= shopMaterial(); const B = new GB(true, true); setLight(B, { o: [0, 0, 0], la: [1, 0], pitch: 3, H: 3, mode: 0, day: [0, 0, 0] }); quad(B, SPECK, [0, 1, 0], [[0, 0], [0, 0], [0, 0], [0, 0]], HOUSING); speck(inShop(B)); STATE.GBC = was;
   const m = FAR.take(farMaterial({ roughness: 0.3, metalness: 0, side: 2 }, 'shop-far')); if (m) { m.name = 'shop-far'; m.frustumCulled = false; m.receiveShadow = true; scene.add(m); }
 }
