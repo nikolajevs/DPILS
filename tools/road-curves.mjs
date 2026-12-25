@@ -27,7 +27,7 @@ async function bends(check) {
   for (let i = 0; i < CURVE_CAPS.length; i += 3) old.set(CURVE_CAPS[i] + ',' + CURVE_CAPS[i + 1], CURVE_CAPS[i + 2] / 10);
   const WALK = 2.7, NEAR = 0.1, s = COL.s, log = [];
   // corners held by hand: three lines meet at a sharp angle there, and the kerb stones of the curves cross (tools/kerb-test.mjs)
-  const HOLD = ['-21944,1209', '7525,-7630'], caps = check ? old : new Map(HOLD.map(k => [k, 0]));
+  const HOLD = ['-21944,1209', '7525,-7630', '-17448,16806', '-16219,17155', '-6854,4355'], caps = check ? old : new Map(HOLD.map(k => [k, 0]));
   const numeric = m => new Map([...m].map(([k, v]) => { const [x, z] = k.split(',').map(Number); return [x * 1048576 + z, v]; }));
   const tracks = new SegGrid(20); for (const l of C.l) if (l[0] === 8 || l[0] === 9) { const p = dec(l[2]); for (let i = 0; i + 3 < p.length; i += 2) tracks.add(p[i], p[i + 1], p[i + 2], p[i + 3], 1.3, 'track'); }   // the ends of the sleepers
   let found = [];
