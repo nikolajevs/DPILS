@@ -17,7 +17,8 @@
      and each patch's own slip adds the left-right yaw. The server does not run the driven car: it checks the
      speed the driver reports, tells both when two driven cars meet, and judges the run-over and the bullets against it.
      A car whose driver has left it on the move is taken to its stop by his page the same way.
-   The numbers are a game's, not a test bench's: the "семёрка" quick and nimble, the Volga long and heavy, the
+   The numbers are near the real cars' (a game's quick ones made every car a toy: a "семёрка" to 100 km/h in 7.8 s, round
+   a bend at 1.3 g, on its full lock in 0.15 s): the "семёрка" light and lazy, the Volga long, heavy and soft, the
    UAZ slower on the asphalt but the one that keeps its speed on the grass and climbs a high kerb, the
    two BMW M5 the quickest of all on the asphalt and the worst off it, the two rally cars (the Quattro, the Impreza) sure of
    foot on both, the quad bike small, light and at home where there is no road at all. */
@@ -32,6 +33,8 @@
    a slide (the countersteer: a drift car's, more than the road's), beta — the slide's angle past which the tail is
    held back (rad), roll / rollOff —
    the rolling drag on the road and off it (offK: more of it the faster the car goes on the grass), step — the kerb the wheels climb,
+   shift — how long the driver takes to change up, with no pull (s), hand — how fast his hands turn the wheel to the
+   full lock (1/s), damp — the shock absorbers against a sporting car's (1): the Volga floats, the M5 does not,
    droop / bump — wheel travel below / above its loaded ride height (m), cam — the chase camera's distance,
    lsd / pre / vlock — the differential of the driven axle: the share of the drive torque its friction can move from the
    wheel that slips to the one that grips, the torque it moves with no drive at all (m/s² per kilogram of the car) and
@@ -44,35 +47,35 @@
    behind the driver. camUp — how high over h the chase camera looks from (0.45): over the heads of a quad's riders */
 export const CAR_SPEC = {
   car_vaz2107: { mass: 1030, tank: 39, x0: -2.28, x1: 1.857, hw: 0.81, h: 1.41, belt: 0.95, clear: 0.2, wb: 2.424, track: 1.39, wheelR: 0.285, seat: [-0.18, 1.1, -0.33], pass: [[-0.18, 1.1, 0.33], [-0.95, 1.08, -0.36], [-0.95, 1.08, 0.36], [-0.95, 1.08, 0]],
-    droop: 0.125, bump: 0.16, brakeBias: 0.64, abs: false, drive: 'rwd', lsd: 0.1, pre: 0, vlock: 0, rg: 1.07, cg: 0.45, hcg: 0.52, mu: 1.05, muOff: 0.62, gears: [3.67, 2.1, 1.36, 1.0], fin: 4.1, idle: 850, red: 6200,
-    accel: 10.5, maxV: 41, brake: 10, rev: 8, steer: 0.62, lock: 0.8, beta: 0.9, roll: 0.15, rollOff: 0.9, offK: 0.1, step: 0.32, cam: 6.2 },
+    droop: 0.125, bump: 0.16, brakeBias: 0.64, abs: false, drive: 'rwd', lsd: 0.1, pre: 0, vlock: 0, rg: 1.07, cg: 0.45, hcg: 0.52, mu: 0.8, muOff: 0.5, gears: [3.67, 2.1, 1.36, 1.0], fin: 4.1, idle: 850, red: 6200,
+    accel: 5.0, maxV: 41, brake: 7.6, rev: 8, shift: 0.45, hand: 2.8, damp: 0.72, steer: 0.62, lock: 0.8, beta: 0.9, roll: 0.15, rollOff: 0.72, offK: 0.07, step: 0.32, cam: 6.2 },
   car_gaz24: { mass: 1420, tank: 55, x0: -2.609, x1: 2.188, hw: 0.94, h: 1.51, belt: 1.0, clear: 0.2, wb: 2.8, track: 1.48, wheelR: 0.33, seat: [-0.2, 1.18, -0.42], pass: [[-0.2, 1.18, 0.42], [-1.02, 1.16, -0.42], [-1.02, 1.16, 0.42], [-1.02, 1.16, 0]],
-    droop: 0.14, bump: 0.17, brakeBias: 0.64, abs: false, drive: 'rwd', lsd: 0.1, pre: 0, vlock: 0, rg: 1.07, cg: 0.47, hcg: 0.56, mu: 1.0, muOff: 0.6, gears: [3.5, 2.26, 1.45, 1.0], fin: 4.1, idle: 750, red: 5000,
-    accel: 9.5, maxV: 40, brake: 9.5, rev: 8, steer: 0.56, lock: 0.75, beta: 0.85, roll: 0.15, rollOff: 1.0, offK: 0.1, step: 0.32, cam: 6.8 },
+    droop: 0.14, bump: 0.17, brakeBias: 0.64, abs: false, drive: 'rwd', lsd: 0.1, pre: 0, vlock: 0, rg: 1.07, cg: 0.47, hcg: 0.56, mu: 0.76, muOff: 0.48, gears: [3.5, 2.26, 1.45, 1.0], fin: 4.1, idle: 750, red: 5000,
+    accel: 5.2, maxV: 40, brake: 7.0, rev: 8, shift: 0.55, hand: 2.3, damp: 0.62, steer: 0.56, lock: 0.75, beta: 0.85, roll: 0.15, rollOff: 0.7, offK: 0.08, step: 0.32, cam: 6.8 },
   car_uaz469: { mass: 1540, tank: 78, x0: -2.177, x1: 1.845, hw: 0.89, h: 1.93, belt: 1.18, clear: 0.32, wb: 2.38, track: 1.498, wheelR: 0.371, seat: [-0.3, 1.5, -0.42], pass: [[-0.3, 1.5, 0.36], [-1.05, 1.5, -0.48], [-1.05, 1.5, 0.47], [-1.05, 1.5, 0]],
-    droop: 0.19, bump: 0.23, brakeBias: 0.62, abs: false, drive: '4wd', lsd: 0.1, pre: 0, vlock: 0, rg: 1.15, cg: 0.46, hcg: 0.78, mu: 0.95, muOff: 0.85, gears: [4.12, 2.64, 1.58, 1.0], fin: 5.13, idle: 750, red: 4500,
-    accel: 9.5, maxV: 31, brake: 9, rev: 7, steer: 0.6, lock: 0.7, beta: 0.7, roll: 0.18, rollOff: 0.35, offK: 0.012, step: 0.48, cam: 6.6 },
+    droop: 0.19, bump: 0.23, brakeBias: 0.62, abs: false, drive: '4wd', lsd: 0.1, pre: 0, vlock: 0, rg: 1.15, cg: 0.46, hcg: 0.78, mu: 0.72, muOff: 0.64, gears: [4.12, 2.64, 1.58, 1.0], fin: 5.13, idle: 750, red: 4500,
+    accel: 5.7, maxV: 31, brake: 6.8, rev: 7, shift: 0.6, hand: 2.4, damp: 0.7, steer: 0.6, lock: 0.7, beta: 0.7, roll: 0.18, rollOff: 0.35, offK: 0.012, step: 0.48, cam: 6.6 },
   // the two BMW M5: the weight split half and half, wide tyres that grip, the E39's six-speed box and V8, the E60's
   // seven-speed SMG and V10 revving to 8250; the quickest of the garage, the E60 a little more than the E39. The E39's
   // limited-slip differential locks 25 %, the E60's M Variable Differential Lock more, and harder the more one wheel slips
   car_e39: { mass: 1720, tank: 70, x0: -2.497, x1: 2.265, hw: 0.9, h: 1.43, belt: 0.98, clear: 0.15, wb: 2.83, track: 1.506, wheelR: 0.333, seat: [-0.2, 1.12, -0.38], pass: [[-0.2, 1.12, 0.38], [-1.05, 1.12, -0.38], [-1.05, 1.12, 0.38], [-1.05, 1.12, 0]],
-    droop: 0.095, bump: 0.14, brakeBias: 0.64, abs: true, drive: 'rwd', lsd: 0.25, pre: 0.3, vlock: 0, rg: 1.07, cg: 0.5, hcg: 0.5, mu: 1.1, muOff: 0.6, gears: [4.23, 2.53, 1.67, 1.23, 1.0, 0.83], fin: 3.15, idle: 750, red: 7000,
-    accel: 12.5, maxV: 52, brake: 11, rev: 8, steer: 0.58, lock: 0.85, beta: 0.95, roll: 0.15, rollOff: 1.0, offK: 0.1, step: 0.3, cam: 6.8 },
+    droop: 0.095, bump: 0.14, brakeBias: 0.64, abs: true, drive: 'rwd', lsd: 0.25, pre: 0.3, vlock: 0, rg: 1.07, cg: 0.5, hcg: 0.5, mu: 1.02, muOff: 0.5, gears: [4.23, 2.53, 1.67, 1.23, 1.0, 0.83], fin: 3.15, idle: 750, red: 7000,
+    accel: 10.8, maxV: 52, brake: 10, rev: 8, shift: 0.3, hand: 3.6, damp: 1, steer: 0.58, lock: 0.85, beta: 0.95, roll: 0.15, rollOff: 0.75, offK: 0.075, step: 0.3, cam: 6.8 },
   car_e60: { mass: 1830, tank: 70, x0: -2.525, x1: 2.288, hw: 0.92, h: 1.45, belt: 0.98, clear: 0.14, wb: 2.888, track: 1.601, wheelR: 0.33, seat: [-0.2, 1.13, -0.37], pass: [[-0.2, 1.13, 0.37], [-1.03, 1.13, -0.38], [-1.03, 1.13, 0.38], [-1.03, 1.13, 0]],
-    droop: 0.09, bump: 0.14, brakeBias: 0.65, abs: true, drive: 'rwd', lsd: 0.45, pre: 0.3, vlock: 3, rg: 1.07, cg: 0.5, hcg: 0.5, mu: 1.12, muOff: 0.6, gears: [3.985, 2.652, 1.806, 1.392, 1.159, 1.0, 0.833], fin: 3.62, idle: 800, red: 8250,
-    accel: 14.5, maxV: 55, brake: 11.5, rev: 8, steer: 0.57, lock: 0.9, beta: 1.0, roll: 0.15, rollOff: 1.0, offK: 0.1, step: 0.3, cam: 6.9 },
+    droop: 0.09, bump: 0.14, brakeBias: 0.65, abs: true, drive: 'rwd', lsd: 0.45, pre: 0.3, vlock: 3, rg: 1.07, cg: 0.5, hcg: 0.5, mu: 1.05, muOff: 0.5, gears: [3.985, 2.652, 1.806, 1.392, 1.159, 1.0, 0.833], fin: 3.62, idle: 800, red: 8250,
+    accel: 11.4, maxV: 55, brake: 10.4, rev: 8, shift: 0.12, hand: 3.8, damp: 1.05, steer: 0.57, lock: 0.9, beta: 1.0, roll: 0.15, rollOff: 0.75, offK: 0.075, step: 0.3, cam: 6.9 },
   // the two rally cars: all four wheels pull, long springs and knobbly tyres. The Quattro of 1981 with its five cylinders
   // and a heavy nose runs wide sooner; the Impreza WRC with the low flat four is lighter on its feet and quicker
   car_quattro: { mass: 1290, tank: 90, x0: -2.219, x1: 2.203, hw: 0.84, h: 1.314, belt: 0.9, clear: 0.2, wb: 2.524, track: 1.386, wheelR: 0.317, seat: [-0.1, 1.11, -0.33], pass: [[-0.1, 1.11, 0.33]],
-    droop: 0.13, bump: 0.17, brakeBias: 0.64, abs: false, drive: '4wd', lsd: 0.3, pre: 0.2, vlock: 1, rg: 1.12, cg: 0.45, hcg: 0.5, mu: 1.06, muOff: 0.82, gears: [3.6, 2.125, 1.458, 1.071, 0.857], fin: 4.5, idle: 900, red: 6800,
-    accel: 11.5, maxV: 47, brake: 10.5, rev: 8, steer: 0.6, lock: 0.85, beta: 0.95, roll: 0.15, rollOff: 0.55, offK: 0.035, step: 0.36, cam: 6.5 },
+    droop: 0.13, bump: 0.17, brakeBias: 0.64, abs: false, drive: '4wd', lsd: 0.3, pre: 0.2, vlock: 1, rg: 1.12, cg: 0.45, hcg: 0.5, mu: 0.95, muOff: 0.66, gears: [3.6, 2.125, 1.458, 1.071, 0.857], fin: 4.5, idle: 900, red: 6800,
+    accel: 9.6, maxV: 47, brake: 9, rev: 8, shift: 0.28, hand: 3.5, damp: 0.9, steer: 0.6, lock: 0.85, beta: 0.95, roll: 0.15, rollOff: 0.55, offK: 0.035, step: 0.36, cam: 6.5 },
   car_impreza: { mass: 1230, tank: 75, x0: -2.132, x1: 2.144, hw: 0.89, h: 1.389, belt: 0.93, clear: 0.2, wb: 2.52, track: 1.6, wheelR: 0.335, seat: [-0.17, 1.15, -0.39], pass: [[-0.17, 1.15, 0.39]],
-    droop: 0.13, bump: 0.17, brakeBias: 0.63, abs: false, drive: '4wd', lsd: 0.4, pre: 0.3, vlock: 2, rg: 1.1, cg: 0.47, hcg: 0.48, mu: 1.1, muOff: 0.82, gears: [3.166, 1.882, 1.296, 0.972, 0.78], fin: 4.8, idle: 900, red: 7400,
-    accel: 13.5, maxV: 50, brake: 11, rev: 8, steer: 0.6, lock: 0.9, beta: 1.0, roll: 0.15, rollOff: 0.55, offK: 0.035, step: 0.36, cam: 6.5 },
+    droop: 0.13, bump: 0.17, brakeBias: 0.63, abs: false, drive: '4wd', lsd: 0.4, pre: 0.3, vlock: 2, rg: 1.1, cg: 0.47, hcg: 0.48, mu: 1.05, muOff: 0.68, gears: [3.166, 1.882, 1.296, 0.972, 0.78], fin: 4.8, idle: 900, red: 7400,
+    accel: 14, maxV: 50, brake: 10.3, rev: 8, shift: 0.12, hand: 4.2, damp: 1, steer: 0.6, lock: 0.9, beta: 1.0, roll: 0.15, rollOff: 0.55, offK: 0.035, step: 0.36, cam: 6.5 },
   // the quad bike: a V-twin of 0.8 l under a third of a ton, balloon tyres that do not mind the ground
   car_outlander: { mass: 330, tank: 20, x0: -1.096, x1: 1.096, hw: 0.57, h: 1.12, belt: 0.88, clear: 0.3, wb: 1.3, track: 0.943, wheelR: 0.331, saddle: true, seat: [-0.02, 1.6, 0], pass: [[-0.5, 1.66, 0]],
-    droop: 0.15, bump: 0.19, brakeBias: 0.58, abs: false, drive: '4wd', lsd: 0.3, pre: 0.2, vlock: 1, rg: 1.05, cg: 0.48, hcg: 0.42, mu: 1.02, muOff: 0.88, gears: [2.7, 1.85, 1.35, 1.02, 0.8], fin: 9.6, idle: 1100, red: 7800,
-    accel: 11, maxV: 31, brake: 9, rev: 6, steer: 0.62, lock: 0.75, beta: 0.8, roll: 0.18, rollOff: 0.3, offK: 0.012, step: 0.46, cam: 4.6, camUp: 0.85 },
+    droop: 0.15, bump: 0.19, brakeBias: 0.58, abs: false, drive: '4wd', lsd: 0.3, pre: 0.2, vlock: 1, rg: 1.05, cg: 0.48, hcg: 0.42, mu: 0.78, muOff: 0.68, gears: [2.7, 1.85, 1.35, 1.02, 0.8], fin: 9.6, idle: 1100, red: 7800,
+    accel: 13.5, maxV: 31, brake: 7.5, rev: 6, shift: 0.06, hand: 4, damp: 0.9, steer: 0.62, lock: 0.75, beta: 0.8, roll: 0.18, rollOff: 0.3, offK: 0.012, step: 0.46, cam: 4.6, camUp: 0.85 },
 };
 export const CAR_KINDS = Object.keys(CAR_SPEC);
 export const isCarKind = k => Object.prototype.hasOwnProperty.call(CAR_SPEC, k);
@@ -311,9 +314,19 @@ const WALL_E = 0.15, WALL_MU = 0.35;   // a knock into a wall: the bounce of the
    help — a car thrown off a ledge spinning landed still spinning as hard) */
 /* the surface under a tyre (env.road: 0 off the road, 1 asphalt, 2 setts and pavers — sidewalks, squares, aprons;
    env.wet: 0…1, the rain beyond the storm's wall): the grip of the setts, of wet asphalt and setts (less) and of wet
-   grass; env.bumps — the ground off the road is uneven (two waves of the place, ~1.5 cm), the springs feel it */
-export const SURF = { setts: 0.9, wet: 0.28, wetSetts: 0.4, wetOff: 0.15, bump: 0.015 };
+   grass; env.bumps — no ground is even: off the road short waves of ~1.5 cm (bump), on the asphalt and the setts long
+   ones of ~2 cm (road), and in `holes` of the cells of 6 m a patch or a sunken lid (hole deep), as a city street has. The
+   springs feel them and the body lives on them. Nothing is drawn of them: c.wy.off — how much of c.wy is theirs under each
+   wheel, for the drawn wheel and its marks (roadUnder). A car that stands still stands on the drawn ground */
+export const SURF = { setts: 0.9, wet: 0.28, wetSetts: 0.4, wetOff: 0.15, bump: 0.015, road: 0.02, holes: 0.5, hole: 0.022 };
 const bumpAt = (x, z) => SURF.bump * (0.6 * Math.sin(x * 3.7 + Math.sin(z * 1.3)) * Math.sin(z * 4.1 + 1.7) + 0.4 * Math.sin(x * 1.9 + z * 2.3));
+const cell = (i, j) => { const h = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return h - Math.floor(h); };
+function roadAt(x, z) {
+  const wave = 0.5 * Math.sin(x * 0.47 + Math.sin(z * 0.19) * 1.7) * Math.sin(z * 0.41 + 0.6) + 0.3 * Math.sin(x * 0.93 - z * 0.77 + 2) + 0.2 * Math.sin(x * 1.9 + z * 2.2);
+  const i = Math.floor(x / 6), j = Math.floor(z / 6), k = cell(i, j); if (k > SURF.holes) return SURF.road * wave;
+  const dx = x - (i + 0.2 + 0.6 * cell(j, i + 7)) * 6, dz = z - (j + 0.2 + 0.6 * cell(j + 3, i)) * 6;   // a patch or a sunken lid of the cell
+  return SURF.road * wave + (k < SURF.holes / 2 ? -1 : 0.6) * SURF.hole * Math.exp(-(dx * dx + dz * dz) / 0.12);
+}
 /* the car over on its side or roof (c.tumble, tumbleStep): it starts past TUMBLE.at of roll still rolling over, or
    tripped (a kerb rising under the wheels it slides sideways onto, faster than tripV: the roll it takes is w + wk × the
    speed past tripV); on its metal it slides with mu, on its wheels with wheelMu. Ground more than `ledge` over the body is a
@@ -330,8 +343,8 @@ const KNOCK_R = 2.6, AIR_R = 1.6, AIR_PR = 2, CAR_E = 0.2;   // CAR_E: the bounc
    (rear), the gas breaks the rear wheels loose, the UAZ drives its rear axle alone; the steering key asks for the angle of the
    slide (S.beta × (angle + gas·angleK)) and the car is brought to it (beta 1/s, yaw, cap), so the slide is held, narrowed and
    swung over by the keys and the car does not spin round; push keeps the speed of the slide up (m/s² along its way) */
-export const DSC = { lat: 1.4, yaw: 6.4, cap: 6.6, hold: 0.09, pull: 2.2 };
-export const DRIFT = { front: 1.4, rear: 1.05, angle: 0.3, angleK: 0.5, beta: 2.6, yaw: 6, cap: 9, push: 2.5 };
+export const DSC = { lat: 1.25, yaw: 5, cap: 5, hold: 0.09, pull: 0 };
+export const DRIFT = { front: 1.3, rear: 1.0, angle: 0.3, angleK: 0.5, beta: 2.6, yaw: 6, cap: 9, push: 2.5 };
 /* what the engine burns: BURN.work — litres for a joule of its work (0.38 l for a kilowatt-hour), BURN.idle — litres a
    second at its idle revs, more as they rise; both HASTE times over (server/petrol.mjs says why) */
 const HASTE = 6, BURN = { work: 0.38 / 3.6e6 * HASTE, idle: 0.9 / 3600 * HASTE };
@@ -498,6 +511,9 @@ function tumbleStep(c, S, inp, dt, env) {
   return knock;
 }
 
+// The drawn road under a wheel: without the unevenness only the springs feel (SURF).
+export const roadUnder = (c, i) => c.wy[i] - (c.wy.off ? c.wy.off[i] : 0);
+
 // Vertical distance from the road to the wheel's loaded ride position, positive in compression.
 export function wheelStroke(c, s, i, roadY) {
   const x = (i < 2 ? 0.5 : -0.5) * s.wb, z = (i % 2 ? 0.5 : -0.5) * s.track;
@@ -508,10 +524,11 @@ export function wheelStroke(c, s, i, roadY) {
 // at rest is gravity. Their moments about the centre of mass give pitch and roll. The road can push a
 // tyre, but cannot pull it down over a crest. The same loads limit the planar tyre forces next substep.
 // roadSpeed(i): how fast the road itself rises under tyre i (m/s), for a bottomed corner; none: it stands.
+const DIVE = 6.5;   // m/s²: the braking and the gas past which the body dips no further (a quad stood on its nose)
 function suspensionStep(c, s, heights, h, roadSpeed = null) {
   const frontArm = s.wb * s.cg, rearArm = frontArm - s.wb, halfTrack = s.track / 2;
   const cgOffset = s.wb / 2 - frontArm, pitchInertia = -frontArm * rearArm, rollInertia = halfTrack * halfTrack;
-  const spring = GT / s.droop, damping = Math.sqrt(spring);
+  const spring = GT / s.droop, damping = Math.sqrt(spring) * s.damp;
   const pitch = Math.tan(c.pitch), roll = Math.tan(c.roll);
   let total = 0, pitchMoment = 0, rollMoment = 0, bottom = -Infinity, impact = 0;
   for (let i = 0; i < 4; i++) {
@@ -532,7 +549,7 @@ function suspensionStep(c, s, heights, h, roadSpeed = null) {
   if (!h) return 0;
   // Applying tyre forces below the centre of mass lifts the nose under power and loads the outer tyres in a turn.
   const supported = Math.min(1, total / GT);
-  c.pitchRate += (pitchMoment + supported * clamp(c.ax, -5, 5) * s.hcg) * h / pitchInertia;
+  c.pitchRate += (pitchMoment + supported * clamp(c.ax, -DIVE, DIVE) * s.hcg) * h / pitchInertia;
   // The side force lifts the inner wheels once it passes the roll threshold of the track and the centre of mass.
   // Below that the car stays on its wheels; past it the roll grows and tumbleStep takes over (driveStep).
   const lean = 0.88 * GT * halfTrack / s.hcg;
@@ -670,7 +687,7 @@ export function driveStep(c, inp, dt, env) {
   const thr = clamp(inp.thr || 0, -1, 1), str = clamp(inp.str || 0, -1, 1), hand = !!inp.hand, dsc = inp.dsc !== false;
   const dmg = clamp(c.dmg || 0, 0, 1), wear = 1 - 0.28 * dmg, massK = S.mass / ladenMass(c);
   const lat = dsc ? [DSC.lat, DSC.lat] : [DRIFT.front, DRIFT.rear];   // how much of the side the front and the rear tyres hold
-  c.key += clamp(str - c.key, -7 * dt, 7 * dt);   // the steering asked of the electronics: a key pressed comes in over 0.15 s
+  { const k = S.hand * (Math.abs(str) < Math.abs(c.key) || str * c.key < 0 ? 1.6 : 1) * dt; c.key += clamp(str - c.key, -k, k); }   // the driver's hands on the wheel: a key turns it over S.hand, it runs back by itself quicker
   const L = S.wb, a = L * S.cg, b = L - a;
   const surf = env.road ? contacts.map(([x, z], i) => +env.road(x, z, c.wy[i]) || 0) : [1, 1, 1, 1];
   const paved = surf.map(k => Number(k > 0));
@@ -690,8 +707,8 @@ export function driveStep(c, inp, dt, env) {
   const hs = clamp((Math.abs(u0) - HS0) / HSW, 0, 1);
   const tail = u0 > 3 ? Math.abs(Math.atan2(c.vl - c.r * b, u0)) : 0;   // how far the rear axle goes off the nose: 0 while it rolls, the tight circle of a full lock too
   const sl = clamp((dsc ? tail - 0.12 : Math.abs(bf) - 0.05 - SLT * hs) / 0.15, 0, 1);   // 0: the tyres grip, 1: the car slides
-  const gripSteer = (str * sMax + bf * (0.85 - 0.35 * Math.abs(str))) * (1 - hs) + str * (sMax + AH) * hs;
-  const slideSteer = bf + str * Math.max(sMax, 0.16);
+  const gripSteer = (c.key * sMax + bf * (0.85 - 0.35 * Math.abs(c.key))) * (1 - hs) + c.key * (sMax + AH) * hs;
+  const slideSteer = bf + c.key * Math.max(sMax, 0.16);
   const lim = S.steer + (S.lock - S.steer) * sl;
   const want = clamp(gripSteer + (slideSteer - gripSteer) * sl, -lim, lim);
   const steerStep = ((sMax + AH * hs) * (8 - 2 * Math.abs(str)) + 3 * sl) * dt;
@@ -700,7 +717,7 @@ export function driveStep(c, inp, dt, env) {
      the wheels spinning, and holds its gear through a drift (on the limiter, as a driver would); down by the wheels' own
      turning, but a locked tyre cannot request a downshift below the gear for the road speed */
   // DSC eases the gas in a full bend (it goes round at its speed instead of running wide) and when the tail steps out
-  const ease = dsc ? clamp(1 - 3 * Math.max(0, tail - DSC.hold - 0.03), 0.15, 1) : 1, most = dsc ? S.accel - (S.accel - DSC.pull) * Math.abs(c.key) * clamp((u0 - 8) / 6, 0, 1) : Infinity;
+  const ease = dsc ? clamp(1 - 3 * Math.max(0, tail - DSC.hold - 0.03), 0.15, 1) : 1, most = dsc ? S.accel - (S.accel - DSC.pull) * Math.abs(c.key) * clamp((u0 - 5) / 5, 0, 1) : Infinity;
   const drifting = c.slip > 0.35 || (Math.abs(u0) > 3 && Math.abs(c.vl) > Math.abs(u0) * 0.2);
   // A car rolling back down a hill in a forward gear takes the gas as gas (the clutch slips it forward), not as the
   // brake: only a car backing in the reverse brakes on the gas key, and only one going forward on the brake key
@@ -708,8 +725,9 @@ export function driveStep(c, inp, dt, env) {
   else if (c.gear < 0 && (thr > 0.05 ? u0 > -0.5 : u0 > 0.5)) c.gear = 0;
   if (c.gear >= 0) {
     const ru = gearRpm(S, u0, c.gear), rw = gearRpm(S, Math.max(0, u0 + Math.max(0, c.ws)), c.gear);
-    if (c.gear < S.gears.length - 1 && !c.shiftT && ru > S.red * (drifting ? 0.98 : thr > 0.6 ? 0.93 : 0.7)) { c.gear++; c.shiftT = 0.2; }
-    else if (c.gear > 0 && rw < S.idle + (S.red - S.idle) * 0.22) { c.gear--; c.shiftT = 0.12; }
+    if (c.gear < S.gears.length - 1 && !c.shiftT && ru > S.red * (drifting ? 0.98 : thr > 0.6 ? 0.93 : 0.7)) { c.gear++; c.shiftT = S.shift; }
+    // down as the revs fall, and for the pedal on the floor (the kickdown), if the lower gear has room to pull
+    else if (c.gear > 0 && (rw < S.idle + (S.red - S.idle) * 0.22 || (thr > 0.8 && !c.shiftT && !drifting && gearRpm(S, u0, c.gear - 1) < S.red * 0.72))) { c.gear--; c.shiftT = S.shift * 0.6; }
   }
   c.shiftT = Math.max(0, c.shiftT - dt);
   const gr = c.gear < 0 ? S.gears[0] * 0.95 : S.gears[c.gear], kr = gr * S.fin * RPM / S.wheelR;   // kr: the engine's revs per m/s of the driven wheels
@@ -997,14 +1015,16 @@ export function driveStep(c, inp, dt, env) {
       }
     }
     const at = wheelSpots(c), prev = c.air ? [c.y, c.y, c.y, c.y] : c.wy;
-    let hs = at.map(([x, z], k) => env.ground(x, z, prev[k]) + (env.bumps && !paved[k] ? bumpAt(x, z) : 0));
+    const still = Math.min(1, Math.hypot(c.v, c.vl) / 2), off = env.bumps ? at.map(([x, z], k) => still * (surf[k] ? roadAt(x, z) : bumpAt(x, z))) : null;
+    let hs = at.map(([x, z], k) => env.ground(x, z, prev[k]) + (off ? off[k] : 0));
+    if (off) hs.off = off;
     /* how fast the road rises under a tyre: the slope over the last RAMP_PROBE of its way, times its speed. Not the rise
        over the whole substep: at speed a substep runs 25 cm, and a 15 cm kerb crossed in it read as a 31° ramp the
        tyre climbs at 18 m/s — the bump stop then threw the car up at that speed, tens of metres into the air */
     let rise = k => {
       const [x1, z1] = at[k], dx = x1 - was[k][0], dz = z1 - was[k][1], d = Math.hypot(dx, dz);
       if (d < 1e-4) return 0;
-      const span = Math.min(d, RAMP_PROBE), slope = (hs[k] - env.ground(x1 - dx / d * span, z1 - dz / d * span, prev[k])) / span;
+      const span = Math.min(d, RAMP_PROBE), slope = (hs[k] - (off ? off[k] : 0) - env.ground(x1 - dx / d * span, z1 - dz / d * span, prev[k])) / span;
       return Math.abs(slope) <= RAMP_MAX ? slope * d / h : 0;   // steeper: a step, its top stands still
     };
     // Measure a step from the tyre's actual reach when crossing a ditch or a lower deck.
