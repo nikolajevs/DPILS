@@ -102,7 +102,7 @@ export function loadWorld() {
     const ring = rings[0], holes = footprintHoles(id, rings);
     let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (let i = 0; i < ring.length; i += 2) { x0 = Math.min(x0, ring[i]); x1 = Math.max(x1, ring[i]); z0 = Math.min(z0, ring[i + 1]); z1 = Math.max(z1, ring[i + 1]); }
     if (gates && noHouse(gates, (x0 + x1) / 2, (z0 + z1) / 2)) continue; nHoles += holes.length;   // a gate or a casemate of the fortress: its works say what stands there
-    const top = rec[1] / 10, b = { ring, bb: [x0, z0, x1, z1], top, base: 0, holes: holes.length ? holes : null, canopy: rec[0] === 12 }; byId[id] = file(b);
+    const top = rec[1] / 10, b = { ring, bb: [x0, z0, x1, z1], top, base: 0, holes: holes.length ? holes : null, canopy: rec[0] === 12, kind: rec[0] }; byId[id] = file(b);
   }
   for (const [id, p] of shops) if (p.osm) byId[id] = file({ ring: p.outer, bb: bboxOf(p.outer), top: p.h, base: 0, holes: null, canopy: false });   // a store built after the cadastre extract
   const ts = read('terrain.js'), head = JSON.parse(ts.match(/window\.TERRAIN\s*=\s*(\{.*?\});/)[1]), str = k => { const m = ts.match(new RegExp(`window\\.TERRAIN\\.${k}\\s*=\\s*'([^']*)'`)); return m ? m[1] : null; };

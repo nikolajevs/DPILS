@@ -1,9 +1,6 @@
-import { WEAPONS, isDot } from './combat.mjs';
+import { WEAPONS } from './combat.mjs';
+import { DECAY, GUN, coneOf, sightOf } from './gunplay.mjs';
 import { rideSpread } from './vehicles.mjs';
-
-const base = [0.002, 0.05, 0.04, 0.001, 0.012, 0.0018, 0.0022, 0.0015, 0.006];
-const burst = [0.0045, 0, 0, 0, 0.003, 0.0018, 0.0026, 0.0015, 0.004];
-const limit = [0.03, 0, 0, 0, 0.05, 0.03, 0.04, 0.025, 0.02];
 
 // The page aims where its player looks, so the view the states report passes through the direction of every shot. A
 // silent aimbot sends a shot aside while the view stands: from the view before the shot to the aim and back to the view
@@ -48,17 +45,13 @@ export function fire(p, w, d, now, random = Math.random) {
   const from = viewOf(p), turn = between(from, d);
   const look = { at: now, w, from, aim: d, fresh: now - p.t < SILENT.fresh, hit: false, bend: null };
   a.looks.push(look);
-  const bloom = a.weapon === w ? Math.max(0, a.bloom - dt * 0.00003) : 0;
-  a.bloom = Math.min(limit[w], bloom + burst[w]);
+  const bloom = a.weapon === w ? Math.max(0, a.bloom - dt * DECAY / 1000) : 0;
+  a.bloom = Math.min(GUN[w].cap, bloom + GUN[w].grow);
   a.weapon = w; a.shotAt = now;
   const ride = p.ride;   // a passenger: he sits still, neither crouched nor in the air, but the car shakes his aim
-  const moving = !ride && a.speed > 0.5, crouch = !ride && p.eye < 1.35;
-  const optic = a.ads && (p.attach[w] === 'optic' || (w === 2 && !p.attach[w]));
-  const sight = a.ads && isDot(p.attach[w]);
-  let cone = (base[w] + bloom + (moving ? a.speed > 7 ? 0.022 : 0.008 : 0)) * (crouch ? 0.5 : 1) * (sight ? 0.35 : 1);
-  if (w === 1) cone = base[w] * (crouch ? 0.8 : 1) * (sight ? 0.75 : 1) + (moving ? 0.01 : 0);
-  if (optic) cone = 0.0004 + (moving ? 0.03 : 0);
-  if (ride) cone += rideSpread(ride.v); else if (a.air) cone += 0.03;
+  const move = ride || a.speed <= 0.5 ? 0 : a.speed > 7 ? 2 : 1, crouch = !ride && p.eye < 1.35;
+  const mode = a.ads && move < 2 ? sightOf(w, p.attach[w]) : null;   // nobody runs with the sights at his eye, whatever the page says
+  const cone = coneOf(w, { mode, bloom, move, crouch, air: !ride && a.air }) + (ride ? rideSpread(ride.v) : 0);
   a.record(now, 'shot', w);
   // A target may move behind cover during bullet flight.
   const recent = new Set();

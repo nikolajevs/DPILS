@@ -112,6 +112,20 @@ const ACT = {
     ['c', 0.047, 0.3, 4200, [[5000, 1, 0.01]]]],
   drum: [['c', 0.09, 0.8, 1600, [[700, 1, 0.04], [1800, 0.5, 0.03]]], ['c', 0.14, 0.5, 2400, [[1300, 1, 0.02], [2900, 0.4, 0.012]]]],
 };
+// the hands on the gun (handSound): the magazine out and in, the bolt, the pistol's slide, a round into a tube or a drum,
+// the pump, the feed cover and the belt of the Minimi, a trigger on nothing, a gun brought up
+Object.assign(ACT, {
+  magOut: [['c', 0.01, 0.55, 2100, [[1250, 1, 0.02], [2900, 0.4, 0.012]]], ['s', 0.05, 0.45, 1500, 0.7, 0.03, 0.12], ['c', 0.17, 0.35, 900, [[430, 1, 0.03], [1100, 0.4, 0.02]]]],
+  magIn: [['s', 0.0, 0.3, 1700, 0.7, 0.02, 0.08], ['c', 0.09, 0.9, 1300, [[620, 1, 0.045], [1500, 0.6, 0.03], [2700, 0.3, 0.02]]], ['c', 0.125, 0.6, 2500, [[1700, 1, 0.018], [3600, 0.4, 0.012]]]],
+  bolt: [['s', 0.0, 0.5, 1900, 0.8, 0.02, 0.09], ['c', 0.09, 0.7, 1700, [[950, 1, 0.035], [2200, 0.5, 0.025]]], ['r', 0.1, 0.18, 1900, 1500, 0.05, 0.08], ['c', 0.23, 1, 1500, [[780, 1, 0.05], [1850, 0.6, 0.035], [3200, 0.3, 0.02]]]],
+  slide: [['s', 0.0, 0.4, 2600, 0.9, 0.012, 0.06], ['c', 0.06, 0.6, 2700, [[1900, 1, 0.02], [4100, 0.5, 0.012]]], ['c', 0.17, 1, 2300, [[1500, 1, 0.03], [3300, 0.5, 0.02]]]],
+  rack: [['s', 0.0, 0.4, 1200, 0.8, 0.012, 0.08], ['c', 0.08, 0.85, 1700, [[820, 1, 0.04], [1960, 0.6, 0.03]]], ['s', 0.17, 0.35, 1500, 0.8, 0.01, 0.07], ['c', 0.24, 1, 2100, [[1050, 1, 0.05], [2480, 0.6, 0.03], [3900, 0.3, 0.02]]]],
+  shell: [['s', 0.0, 0.35, 1500, 0.8, 0.02, 0.07], ['c', 0.075, 0.8, 1500, [[740, 1, 0.03], [1750, 0.5, 0.02]]], ['c', 0.11, 0.4, 2900, [[2100, 1, 0.014]]]],
+  cover: [['c', 0.0, 0.5, 2300, [[1300, 1, 0.02]]], ['s', 0.03, 0.3, 1300, 0.7, 0.03, 0.1], ['c', 0.15, 1, 1100, [[520, 1, 0.06], [1250, 0.6, 0.04], [2300, 0.3, 0.025]]]],
+  belt: ACT.belt,
+  dry: [['c', 0.004, 1, 3100, [[2300, 1, 0.014], [4700, 0.4, 0.008]]], ['c', 0.03, 0.25, 1500, [[900, 1, 0.012]]]],
+  draw: [['s', 0.0, 0.55, 700, 0.6, 0.06, 0.2], ['c', 0.12, 0.35, 1600, [[880, 1, 0.025], [2100, 0.4, 0.015]]], ['c', 0.2, 0.22, 2400, [[1500, 1, 0.016]]]],
+});
 const ACT_VOL = { ak: 0.1, pump: 0.18, svd: 0.1, slide: 0.09, belt: 0.12, buffer: 0.08, buffer2: 0.065, piston: 0.1, drum: 0.25 };
 const ACT_HEAR = 18;   // m: another's action is heard this near
 const ACTS = new Map();   // kind → its three takes
@@ -276,9 +290,25 @@ function launcherSound(ctx, out, vol = 1, d = 0, pan = 0, occ = 0) {
   if (d < 1) thump(ctx, mix, t, VOICE[8].thump);
   return voiceOut(ctx, out, air, vol, d, pan, occ, VOICE[8].wet);
 }
-// a bullet past the head: the crack of the shock wave (no distance delay — it is born at the ear)
-function crackSound(ctx, out, vol = 1, pan = 0) {
-  return snd(ctx, out, 'crack-' + (1 + Math.floor(Math.random() * 2)), { vol, pan, rate: 0.9 + Math.random() * 0.25 });
+// a sound of the hands on a gun: kind — one of the ACT above; d metres away
+function handSound(ctx, out, kind, vol = 0.5, d = 0, pan = 0, delay = 0) {
+  if (!ACT[kind] || vol < 0.01) return false;
+  pl(ctx, out, actBuf(ctx, kind), { vol: vol * 0.42, pan, lp: d > 2 ? lpFor(d) : 0, rate: 0.96 + Math.random() * 0.08, delay: delay + d / 340 }); return true;
+}
+// the breath behind a scope: drawn in and held, let out, or gasped for
+function breathSound(ctx, out, kind, vol = 0.4) {
+  const puffs = kind === 'in' ? [[0, 1500, 0.42, 0.2, 0.3]] : kind === 'out' ? [[0, 900, 0.6, 0.12, 0.3]] : [[0, 1000, 0.45, 0.06, 0.55], [0.55, 1500, 0.4, 0.18, 0.4], [1.05, 900, 0.6, 0.12, 0.4]];
+  for (const [delay, freq, dur, attack, k] of puffs) noisePlay(ctx, out, { type: 'bandpass', freq, q: 0.9, vol: vol * k * 0.3, dur, attack, delay });
+}
+// a bullet thrown off a hard face: the recorded ricochet, its pitch falling away
+function ricoSound(ctx, out, vol = 0.5, d = 0, pan = 0) {
+  return snd(ctx, out, 'ricochet', { vol, pan, lp: lpFor(d), delay: d / 340, rate: 0.8 + Math.random() * 0.45 });
+}
+// a bullet past the head: the crack of the shock wave, born at the ear when the bullet gets there (delay, s). slow: a
+// bullet slower than sound carries no shock wave — only the hiss of the air it cuts
+function crackSound(ctx, out, vol = 1, pan = 0, delay = 0, slow = false) {
+  if (slow) { noisePlay(ctx, out, { type: 'bandpass', freq: 2300 + Math.random() * 900, q: 2.4, vol: vol * 0.5, dur: 0.16, attack: 0.05, delay: Math.max(0, delay - 0.05), pan }); return true; }
+  return snd(ctx, out, 'crack-' + (1 + Math.floor(Math.random() * 2)), { vol, pan, delay, rate: 0.9 + Math.random() * 0.25 });
 }
 // a hit: kind 'body' | 'head' | 'wall' | 'ground' | 'metal' (a car); mat tells what the bullet met — 'wood', 'stone', 'concrete',
 // 'metal' for a wall, 'grass' or 'road' for the ground: the recorded thud gets a layer of the debris of that material
@@ -811,4 +841,4 @@ function sirenSound(ctx, out, vol = 1) {
     return { stop() { try { const n = ctx.currentTime; g.gain.cancelScheduledValues(n); g.gain.setTargetAtTime(0, n, 0.3); } catch (e) {} } };
   } catch (e) { return null; }
 }
-export { snd as playSound, soundBuf, waterSound, glassSound, arcCrackle, bellSound, boomSound, splashSound, burnSound, crackSound, domeDownSound, domeHitSound, domeHum, domeUpSound, droneBuzz, fireBed, fireSound, hitSound, loadSounds, nadeBounce, rungSound, setRoom, shellTink, shotSound, sirenSound, smokeHiss, steamHiss, stepSound, stormBed, stormZap, thunderSound };
+export { snd as playSound, handSound, breathSound, ricoSound, soundBuf, waterSound, glassSound, arcCrackle, bellSound, boomSound, splashSound, burnSound, crackSound, domeDownSound, domeHitSound, domeHum, domeUpSound, droneBuzz, fireBed, fireSound, hitSound, loadSounds, nadeBounce, rungSound, setRoom, shellTink, shotSound, sirenSound, smokeHiss, steamHiss, stepSound, stormBed, stormZap, thunderSound };

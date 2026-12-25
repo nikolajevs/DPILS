@@ -341,7 +341,15 @@ button:focus-visible, a:focus-visible, .mini:focus-visible { outline: 2px solid 
 .mp-scope[data-ret="green"] { --ret: #46f05a; --ret-glow: rgba(70, 240, 90, .7); }
 .mp-scope[data-ret="red"] i, .mp-scope[data-ret="red"] s, .mp-scope[data-ret="green"] i, .mp-scope[data-ret="green"] s, .mp-scope[data-ret="green"] em { background: var(--ret); box-shadow: 0 0 3px var(--ret-glow); }
 .mp-scope[data-ret="red"] s.b1::after, .mp-scope[data-ret="red"] s.b3::after, .mp-scope[data-ret="green"] s.b1::after, .mp-scope[data-ret="green"] s.b3::after { color: var(--ret); text-shadow: 0 0 3px var(--ret-glow); }
-.mp-scope.nobdc s.b1, .mp-scope.nobdc s.b2, .mp-scope.nobdc s.b3 { display: none; }
+.mp-scope.nobdc s.b1, .mp-scope.nobdc s.b2, .mp-scope.nobdc s.b3, .mp-scope.tight s.b1, .mp-scope.tight s.b2, .mp-scope.tight s.b3 { display: none; }
+/* the breath behind a long sight (mp.js swayTick): what is left of it, and the key that holds it */
+.mp-breath { position: fixed; left: 50%; bottom: 9vh; width: 132px; height: 3px; margin-left: -66px; z-index: 5; pointer-events: none; border-radius: 2px; background: rgba(255, 255, 255, .16); }
+.mp-breath i { display: block; height: 100%; border-radius: 2px; background: rgba(230, 238, 245, .8); }
+.mp-breath span { position: absolute; left: 50%; top: 9px; transform: translateX(-50%); white-space: nowrap; font: 600 11px/1 'Segoe UI', system-ui, sans-serif; letter-spacing: .3px; color: rgba(255, 255, 255, .6); text-shadow: 0 1px 3px rgba(0, 0, 0, .9); transition: opacity .2s; }
+.mp-breath[data-st="on"] i { background: #8fd0ff; } .mp-breath[data-st="on"] span { opacity: 0; }
+.mp-breath[data-st="out"] i { background: #ff7a5a; } .mp-breath[data-st="out"] span { opacity: .3; }
+/* bullets close by: the edges of the picture go dark (mp.js nearMiss) */
+.mp-supp { position: fixed; inset: 0; z-index: 3; pointer-events: none; background: radial-gradient(ellipse at center, transparent 38%, rgba(6, 8, 10, .78)); }
 .mp-scope .sc-mag { left: 50%; top: calc(50% + 30vmin); transform: translateX(-50%); background: none; font: 600 12px/1 'Segoe UI', system-ui, sans-serif; letter-spacing: .5px; color: rgba(225, 230, 235, .8); text-shadow: 0 1px 2px rgba(0, 0, 0, .8); }
 .mp-settings { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; background: rgba(0, 0, 0, .45); padding: 12px; }
 .mp-settings[hidden] { display: none; }
