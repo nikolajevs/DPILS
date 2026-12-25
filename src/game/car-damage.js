@@ -1,15 +1,16 @@
-/* ---------- the damage of the cars: dents, the smoke from under the bonnet ----------
+/* ---------- the damage of the cars: the dents of the body and its glass ----------
    A knock harder than DMG.min m/s (into a wall, a house, a tree or another car: driveStep and carCollide leave it in
    c.hit — [the point along the car, to its left, the normal into the body along and to the left, the speed]) dents
-   the metal there and adds to c.dmg (0 whole … 1 a wreck): ~0.01 at 30 km/h, ~0.17 at 60, ~0.5 at 90. A broken car
-   pulls weaker (driveStep: up to 45 % less), smokes white from 35 % and black from 70 %; its glass cracks and falls out
-   pane by pane (src/game/car-glass.js). The page that drives the car (or shoves an empty one) dents it and tells
-   the server ('dent'); the others dent their copy alike; a car brought anew at its owner's spawn is whole again. */
+   the metal there and adds to c.dmg (0 whole … 1 a wreck): ~0.01 at 30 km/h, ~0.17 at 60, ~0.5 at 90. The same knock
+   breaks the parts under the metal there (crashWear of server/breakdown.mjs; what comes of it: src/game/breakdown.js); the
+   glass cracks and falls out pane by pane (src/game/car-glass.js). The page that drives the car (or shoves an empty one) dents it and tells
+   the server ('dent'); the others dent their copy alike; a car service makes the body whole again (server/repair.mjs). */
 import * as THREE from 'three';
-import { CAR_SPEC, toWorld } from '../../server/vehicles.mjs';
+import { CAR_SPEC } from '../../server/vehicles.mjs';
+import { crashWear } from '../../server/breakdown.mjs';
 import { glassDent, glassDrop, glassModel, glassWhole } from './car-glass.js';
 
-export const DMG = { min: 5, span: 22, k: 0.6, gapMs: 250, smoke: 0.35, black: 0.7 };
+export const DMG = { min: 5, span: 22, k: 0.6, gapMs: 250 };
 
 const M = new THREE.Matrix4(), MI = new THREE.Matrix4(), GI = new THREE.Matrix4(), V = new THREE.Vector3(), N = new THREE.Vector3(), SPH = new THREE.Sphere();
 
@@ -20,6 +21,7 @@ export function hurtCar(c, hit, now) {
   c.dentAt = now; c.dentK = k;
   c.dmg = Math.min(1, (c.dmg || 0) + DMG.k * Math.min(1.2, (k - DMG.min) / DMG.span) ** 2);
   const d = hit.map(v => +v.toFixed(2));
+  crashWear(c, CAR_SPEC[c.kind], d);   // the server works out the same from the dent told to it
   dentCar(c, d);
   return d;
 }
@@ -37,7 +39,7 @@ export function dentModel(c, m) {
   glassModel(c, m);
 }
 
-// whole again (a car brought anew): the metal as it was, the panes in
+// whole again (a car service has done with it): the metal as it was, the panes in
 export function repairCar(c) {
   c.dmg = 0; c.dents = [];
   if (!c.model) return;
@@ -140,20 +142,4 @@ export function dropDents(c) {
     for (const key of Object.keys(g.attributes)) if (key !== 'position' && key !== 'normal') g.deleteAttribute(key);
     g.dispose();
   });
-}
-
-// the smoke from under the bonnet of a broken car: white steam from DMG.smoke, thick and black from DMG.black
-const STEAM = [[0.84, 0.84, 0.83], [0.72, 0.72, 0.72]], SOOT = [[0.22, 0.22, 0.23], [0.34, 0.34, 0.35]];
-const rnd = (a, b) => a + Math.random() * (b - a);
-export function damageSmoke(c, dt, puff) {   // puff: tyrePuff of src/game/nades.js
-  const d = c.dmg || 0; if (d < DMG.smoke || !c.g.visible || (c.sub || 0) > 0.4) return;
-  const black = d >= DMG.black, S = CAR_SPEC[c.kind];
-  c.smokeN = (c.smokeN || 0) + dt * (black ? 9 + 8 * (d - DMG.black) : 2.5 + 10 * (d - DMG.smoke));
-  while (c.smokeN >= 1) {
-    c.smokeN--;
-    const [x, z] = toWorld(c, S.x1 - 0.75 + rnd(-0.25, 0.25), rnd(-0.3, 0.3)), y = c.y + S.belt + 0.05, col = black ? SOOT : STEAM;
-    puff({ x, y, z, vx: rnd(-0.3, 0.3), vy: rnd(0.8, 1.6), vz: rnd(-0.3, 0.3), drag: 1.1, rise: black ? 0.7 : 0.5, wind: 1,
-      life: rnd(1.6, 2.6) * (black ? 1.3 : 1), s0: 0.3, s1: rnd(1.6, 2.6) * (black ? 1.4 : 1), grow: 2, roll: rnd(0, 6.28), spin: rnd(-0.5, 0.5), c0: col[0], c1: col[1],
-      op: black ? 0.55 : 0.28, fin: 0.06, fout: 0.4, frame: (Math.random() * 3) | 0, floor: y });
-  }
 }

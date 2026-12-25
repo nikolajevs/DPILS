@@ -44,7 +44,8 @@ import { trunkPath } from './solids.js';
 // a bullet's way to the first car or tree trunk: the server does not know them, the shooter's page tells it (fire, ray[3])
 const carPath = (o, d, len, v, k) => trunkPath(o, d, carOnly(o, d, len, v, k), v, k);
 import { fuelMap } from './petrol.js';
-import { carInit, carGas, carHello, carFence, carHorn, carHorned, carKnock, carBump, carMsg, carRiders, carGone, carDent, carSnap, carCorrect, carDied, carClear, carSpawned, carOwned, carUse, carSeat, carView, carDsc, carRescue, carState, carTick, driving, atWheel, armed, rideAim, rideSpeed, carSeatOf, carSelf, carSample } from './vehicles.js';
+import { serviceMap } from './breakdown.js';
+import { carInit, carGas, carWear, carHello, carFence, carHorn, carHorned, carKnock, carBump, carMsg, carRiders, carGone, carDent, carSnap, carCorrect, carDied, carClear, carSpawned, carOwned, carUse, carSeat, carView, carDsc, carRescue, carState, carTick, driving, atWheel, armed, rideAim, rideSpeed, carSeatOf, carSelf, carSample } from './vehicles.js';
 import { seatGroup, seatPose } from './car-crew.js';
 import { raiseHedges } from '../landmarks/hedges.js';
 import { breakBay, mendFences } from '../world/fence-fall.js';
@@ -1373,6 +1374,7 @@ function onMsg(m) {
     case 'knock': carKnock(m); break;
     case 'horn': carHorned(m); break;
     case 'fence': carFence(m); break;   // another's car went through a fence, or fences stand again (src/world/fence-fall.js)
+    case 'wear': carWear(m); break;   // the parts of a car broken or mended (src/game/breakdown.js)
     case 'gas': carGas(m); break;   // the pump fills the tank (src/game/petrol.js)
     case 'dent': carDent(m); break;   // a car dented by the page that moves it (src/game/car-damage.js)   // another's car knocked a pole down (vehicles.js, src/world/poles.js)
     case 'riders': carRiders(m); break;   // a passenger got in, out or over to another seat
@@ -2043,6 +2045,7 @@ STATE.mapOverlay = (ctx, cx, cz, ppm, w, h) => {
     ctx.beginPath(); ctx.arc(x, y, 5, 0, 6.3); ctx.fillStyle = marked ? '#ff3b2a' : isMate(r) ? '#4fc26a' : '#e8a317'; ctx.fill();   // the own team in green, a rival who fired in amber ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.6; ctx.stroke();
     if (marked) { ctx.beginPath(); ctx.arc(x, y, 8 + 2.5 * Math.sin(now * 0.006), 0, 6.3); ctx.strokeStyle = 'rgba(255, 59, 42, .85)'; ctx.lineWidth = 2; ctx.stroke(); }
   }
+  serviceMap(ctx, cx, cz, ppm, w, h, atWheel() ? carSelf()[0] : null);   // the car services, the same way
   fuelMap(ctx, cx, cz, ppm, w, h, atWheel() ? carSelf()[0] : null);   // the filling stations: at the wheel, on the full map always
   cargoMap(ctx, cx, cz, ppm, w, h);
   holyMap(ctx, cx, cz, ppm, w, h);   // the four temples of the race: their owners, the capture arcs and the bell flashes

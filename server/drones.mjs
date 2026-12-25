@@ -109,7 +109,7 @@ export function planRaid(cfg = DRONES, kind = '', last = '', rnd = Math.random) 
 /* g: the game's side of it — world (freePath, ground, roofOver, foliage), players, now(), all(msg), hurt(v, dmg, at)
    (a drone's blow: nobody's), tell(p, msg) (a word to one player), knock(v, vx, vy, vz) (the blast's push), earn(p, coins, why), noise(x, y, z) (the bots
    hear the blast), evOn() (the admin's auto-run), busy() (the reason another event holds the field, or ''), fmtSpan(ms),
-   area {cx, cz} (where to go with nobody on the field) */
+   cars(o, R, power) (what the blast does to the cars), area {cx, cz} (where to go with nobody on the field) */
 export function createRaid(g) {
   const { world, players, now, all } = g;
   const drones = new Map();
@@ -230,6 +230,7 @@ export function createRaid(g) {
     if (g.noise) g.noise(at[0], at[1], at[2]);
     const blocked = (o, p) => { const bx = p[0] - o[0], by2 = p[1] - o[1], bz = p[2] - o[2], l = Math.hypot(bx, by2, bz); return l > 0.6 && world.freePath(o, [bx / l, by2 / l, bz / l], l) < l - 0.7; };
     const o = [at[0], at[1], at[2]];
+    g.cars?.(o, R, d.K.dmg);   // the cars by it (game.mjs blastCars)
     for (const v of players.values()) {
       if (!v.alive || t <= v.protectUntil || v.siege) continue;
       const c = [v.x, v.y - 0.41 * (v.eye || 1.7), v.z], dx = c[0] - o[0], dy = c[1] - o[1], dz = c[2] - o[2], dist = Math.hypot(dx, dy, dz);

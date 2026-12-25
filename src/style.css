@@ -2498,8 +2498,15 @@ body:not(.mp) .car-speed-fx, body.dead .car-speed-fx { display: none; }
 .car-hud .car-fuel.low { color: #ffb347; border-color: #ffb347; animation: car-fuel-low 1s steps(2, jump-none) infinite; }
 .car-hud .car-fuel.low u { background: #ffb347; }
 .car-hud .car-fuel.fill u { background: #7ed391; }
+/* the lamps of what is broken (src/game/breakdown.js): yellow — worn, red — it will not hold long, green — mended right now */
+.car-hud .car-lamps { position: absolute; right: 0; bottom: calc(100% + 38px); display: flex; gap: 7px; padding: 5px 8px; border-radius: 9px; background: var(--hud-glass, rgba(14, 19, 24, .62)); border: 1px solid var(--hud-line, rgba(255, 255, 255, .14)); }
+.car-hud .car-lamps[hidden] { display: none; }
+.car-hud .car-lamps svg { width: 17px; height: 17px; display: none; }
+.car-hud .car-lamps [data-st="mid"] { display: block; color: #ffb347; }
+.car-hud .car-lamps [data-st="bad"] { display: block; color: #ff5a3c; animation: car-fuel-low 1s steps(2, jump-none) infinite; }
+.car-hud .car-lamps svg.fix { display: block; color: #7ed391; animation: none; }
 @keyframes car-fuel-low { from { opacity: 1; } to { opacity: .55; } }
-@media (prefers-reduced-motion: reduce) { .car-hud .car-fuel.low { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .car-hud .car-fuel.low, .car-hud .car-lamps [data-st="bad"] { animation: none; } }
 .car-tip { position: fixed; left: 50%; bottom: calc(var(--hud-b, 16px) + 136px); transform: translateX(-50%); z-index: 6; padding: 6px 12px; border-radius: 9px; color: #fff; font: 500 12.5px/1.3 var(--f-body); pointer-events: none; white-space: nowrap;
   background: var(--hud-glass, rgba(14, 19, 24, .62)); border: 1px solid var(--hud-line, rgba(255, 255, 255, .14)); backdrop-filter: var(--hud-blur, blur(8px)); -webkit-backdrop-filter: var(--hud-blur, blur(8px)); }
 /* at the wheel the hands are off the gun: its panel, the grenades, the crosshair and the walking key hints give way to the speedometer (in the gun's place) and the car tip */
