@@ -22,7 +22,7 @@ import { LEVELS, botName, createBrain } from './bots.mjs';
 import { createRaid } from './drones.mjs';
 import { lootWeapon, mapLoot } from './loot.mjs';
 import { DAY_MS, dayPhase } from './daycycle.mjs';
-import { CAR_SPEC, RUN, bodyRay, SLOW, carCorners, carDrowned, coastParkedCar, freeSeats, hitBody, inBody, isCarKind, nearDoor, newRiders, occupied, pushOut, seatOf, settleParkedCar, toLocal, waterStep, wheelStroke } from './vehicles.mjs';
+import { CAR_SPEC, RUN, applyImpulse, bodyRay, SLOW, carCorners, carDrowned, carImpulse, carsMeet, carVel, coastParkedCar, freeSeats, hitBody, inBody, isCarKind, nearDoor, newRiders, occupied, pushOut, seatOf, settleParkedCar, toLocal, waterStep, wheelSpots, wheelStroke } from './vehicles.mjs';
 
 const HX = 3500, HY = 3500;   // the city: a square of 7 × 7 km round the origin (hx, hy of citydata.js, cut by tools/crop-city.js)
 const num = (v, lim) => (typeof v === 'number' && isFinite(v) ? Math.max(-lim, Math.min(lim, v)) : 0);
@@ -86,7 +86,28 @@ export function createGame(opts) {
      dies; it goes when its owner leaves the fight — with somebody in it, once the last of them is out (c.orphan). */
   const cars = new Map();   // the owner's id → his car: { id, kind, x, y, z, yaw, pitch, roll, v, steer, driver, riders }
   // dmg, dents: the damage the pages reported ('dent', src/game/car-damage.js) — a page that comes later dents the car alike
-  const carPub = c => [c.id, c.kind, +c.x.toFixed(2), +c.y.toFixed(2), +c.z.toFixed(2), +c.yaw.toFixed(3), +(c.pitch || 0).toFixed(3), +(c.roll || 0).toFixed(3), c.driver || 0, c.dmg || 0, c.dents || [], c.riders];
+  const carPub = c => [c.id, c.kind, +c.x.toFixed(2), +c.y.toFixed(2), +c.z.toFixed(2), +c.yaw.toFixed(3), +(c.pitch || 0).toFixed(3), +(c.roll || 0).toFixed(3), c.driver || 0, c.dmg || 0, c.dents || [], c.riders, +(c.v || 0).toFixed(2), +(c.vl || 0).toFixed(2), +(c.r || 0).toFixed(3)];
+  const meetAt = new Map();
+  function meetCars(car, t0) {
+    for (const o of cars.values()) {
+      if (o === car || Math.hypot(o.x - car.x, o.z - car.z) > 10) continue;
+      const hit = carsMeet(car, o); if (!hit) continue;
+      const key = car.id < o.id ? car.id + ':' + o.id : o.id + ':' + car.id;
+      if (t0 - (meetAt.get(key) || 0) < 220) continue;
+      const J = carImpulse(car, carVel(car), o, carVel(o), hit.px, hit.pz, hit.nx, hit.nz); if (!J) continue;
+      meetAt.set(key, t0);
+      applyImpulse(car, J.c); applyImpulse(o, J.o);
+      car.x += hit.nx * hit.gap * 0.55; car.z += hit.nz * hit.gap * 0.55;
+      o.x -= hit.nx * hit.gap * 0.55; o.z -= hit.nz * hit.gap * 0.55;
+      carryRiders(car); carryRiders(o);
+      for (const c of [car, o]) {
+        const q = c.driver && players.get(c.driver); if (!q) continue;
+        carry(q, c, 0);
+        if (q.conn) send(q, { t: 'correct', x: q.x, y: q.y, z: q.z, keep: true, c: carPub(c) });
+      }
+    }
+  }
+  const carSolid = (c) => carCorners(c).some(([cx, cz]) => (world.buildingAt && world.buildingAt(cx, cz, c.y + 0.6)) || (world.carBlocked && world.carBlocked(cx, cz)));
   const carMsg = c => sendAll({ t: 'car', c: carPub(c) });
   const inCar = p => p.drive || p.ride || null;   // the car he sits in, at the wheel or not
   const together = (a, b) => !!inCar(a) && inCar(a) === inCar(b);   // in one car: their shots out of its windows pass each other by
@@ -1214,7 +1235,7 @@ export function createGame(opts) {
             if ((d0 < SIEGE.domeR) !== (d1 < SIEGE.domeR)) { back({ dome: true }); return; }
           }
           const far = Math.hypot(x - p.x, z - p.z), first = p.free && far < 80;   // right after a spawn the client may nudge itself off a wall or out of the water
-          if (car && nc && world.buildingAt && carCorners(nc).some(([cx, cz]) => world.buildingAt(cx, cz, nc.y + 0.6))) { back({ wall: true }); return; }   // a corner of the body in a house, even if the seat is still outside
+          if (car && nc && carSolid(nc)) { back({ wall: true }); return; }   // a corner of the body in a house, a fence, a trunk or a pole
           const cap = car ? CAR_SPEC[car.kind].maxV * 1.3 : R.runSpeed * speedMul(p) * 1.6;   // the car's own top speed for a driver
           if (p.dac) {
             const eye = Math.max(0.9, Math.min(1.8, num(m.h, 1.8) || 1.7));
@@ -1224,7 +1245,7 @@ export function createGame(opts) {
           }
           p.free = false;
           if (!p.dac && !first && far > cap * dt + 3) back({});   // too fast: put back
-          else { p.x = x; p.z = z; p.y = y; if (car) { Object.assign(car, nc); carryRiders(car); runOver(p, car, t0); } }
+          else { p.x = x; p.z = z; p.y = y; if (car) { Object.assign(car, nc); carryRiders(car); runOver(p, car, t0); meetCars(car, t0); } }
           p.fallTop = Math.max(p.fallTop ?? p.y, p.y);   // the highest point since the last landing: the fall report is capped by it
           look();
         } else if (m.t === 'shoot' && p.alive) shoot(p, okWeapon(m.w) && held(p, m.w) ? m.w : p.loadout[0], p.dac ? [m.aim] : m.rays, 120 + Math.min(p.dac ? PING.rewind : 300, p.rtt / 2), m.stop);
@@ -1878,12 +1899,12 @@ export function createGame(opts) {
   clock(() => {
     const t = now(), dt = Math.min(0.2, (t - last) / 1000); last = t; stepBots(dt);
     for (const c of cars.values()) if (!c.driver) {   // a car left without a driver coasts, then settles; in the water it goes down onto the bed
-      const env = { ground: (x, z) => world.ground(x, z), road: () => 1 };
-      if (!c.wy) c.wy = [0, 1, 2, 3].map(() => world.ground(c.x, c.z));
+      const env = { ground: (x, z, y) => world.ground(x, z, y), road: () => 1, blocked: carSolid };
+      if (!c.wy) c.wy = wheelSpots(c).map(([x, z]) => world.ground(x, z, c.y));
       const coasting = Math.hypot(c.v || 0, c.vl || 0) > 0.12 || Math.abs(c.r || 0) > 0.04 ? coastParkedCar(c, dt, env) : false;
       const rest = coasting ? false : settleParkedCar(c, dt), ws = world.water ? world.water(c.x, c.z) : null;
       const still = (waterStep(c, dt, ws) ? !c.air && Math.abs(c.vy) + Math.abs(c.pitchRate) + Math.abs(c.rollRate) < 0.003 : rest);
-      if (coasting) { carryRiders(c); if ((c.coastN = (c.coastN || 0) + 1) % 4 === 0) carMsg(c); }
+      if (coasting) { c.coast = 1; carryRiders(c); }   // the snapshots carry the coast; the pages follow them
       else if (still) { c.wy = null; c.coast = 0; c.v = 0; c.vl = 0; c.r = 0; carMsg(c); }   // sleeping pose for collisions, spectators and late joins
     }
   }, 50);
