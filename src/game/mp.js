@@ -48,7 +48,7 @@ import { seatGroup, seatPose } from './car-crew.js';
 import { transitHit } from '../transit/transit.js';   // the timetable's trams, buses and trains knock the bodies down (transitTick)
 import { setWhere } from './social.js';
 import { glassBlast, glassUnder, onGlass } from './glass.js';
-import { fxSamples, tracerShot, bindTracer, hitTracer, tickFx, clearFx, dmgFloat, ejectShell, onShellBounce, onFencePass, onRico, WALL_MAT, fenceSight, fenceStop, muzzleSmoke } from './impacts.js';
+import { fxSamples, tracerShot, bindTracer, hitTracer, tickFx, clearFx, dmgFloat, ejectShell, onShellBounce, onFencePass, onRico, WALL_MAT, hardGround, fenceSight, fenceStop, muzzleSmoke } from './impacts.js';
 import { WEAPONS as WSRV, AMMO_BOX, AMMO_NAME, DRONE_KINDS, GL, NAPALM, SMOKE, W_BUS, W_CAR, W_DRONE, W_TRAIN, W_TRAM, ammoKey, bulletAt, bulletDrop, bulletSpeed, flightTime } from '../../server/combat.mjs';   // the server's own ballistics: the muzzle velocities, the drag and the bullet's fall
 import { DECAY, FEED, GUN, byRound, coneOf, farSight, kickOf, magMost, reloadAll, reloadMs, sightOf } from '../../server/gunplay.mjs';   // the sights, the scatter, the kick and the reload: one table with the server
 import { rideSpread } from '../../server/vehicles.mjs';
@@ -543,7 +543,7 @@ function wallHit(o, d, len, hear = 45, v = 0, k = 0) {
   const car = !!carAt(x, y, z), ground = !car && y - groundH(x, z, y) < 0.5;
   if (car) { try { hitSound(ac(), actx.master, 'metal', 0.8 * 4 / (4 + s.d) * (1 - s.d / hear), s.d, s.pan); } catch (e) {} return; }
   if (ground && waterAt(x, z)) { try { waterSplash(x, groundH(x, z, y), z, 8); splashSound(ac(), actx.master, 0.55 * 4 / (4 + s.d), s.d, s.pan); } catch (e) {} return; }
-  const mat = ground ? (onRoad(x, z, 1.5) ? 'road' : 'grass') : (WALL_MAT[(buildingAt(x, z) || {}).kind] || 'concrete');
+  const mat = ground ? (hardGround(x, z) ? 'road' : 'grass') : (WALL_MAT[(buildingAt(x, z) || {}).kind] || 'concrete');
   try { hitSound(ac(), actx.master, ground ? 'ground' : 'wall', 0.7 * 4 / (4 + s.d) * (1 - s.d / hear), s.d, s.pan, mat); } catch (e) {}
 }
 // someone else's shot: its sound (later and duller the farther it is), the hits of its bullets near you and the crack of one

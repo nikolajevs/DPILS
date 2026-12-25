@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { buildingAt, onRoad, waterAt } from '../world/data.js';
+import { AREAS, buildingAt, onRoad, waterAt } from '../world/data.js';
+import { parkingPaved } from '../landmarks/parking.js';
 import { pip } from '../core/util.js';
 import { walkH } from '../world/walkgrid.js';
 import { LIGHTDIR, U, camera, scene } from '../render/renderer.js';
@@ -209,11 +210,18 @@ const FX = {
 // the wall of a house by its facade style in the cadastre (tools/process.js); mp.js knocks by the same table
 const WALL_MAT = { 0: 'concrete', 1: 'stone', 2: 'stone', 3: 'concrete', 4: 'concrete', 5: 'wood', 6: 'metal', 12: 'metal', 13: 'metal', 14: 'concrete' };
 const FX_OF = { concrete: 'conc', stone: 'brick', wood: 'wood', metal: 'metal' };
+// ground a bullet chips and does not dig: a street with its walks, a slab, a car park, a paved square (area class 12)
+let squares = null;
+function hardGround(x, z) {
+  if (onRoad(x, z, 1.5) || walkH(x, z) > 0.03 || parkingPaved(x, z) === true) return true;
+  squares ??= AREAS.filter(a => a.cls === 12);
+  return squares.some(a => x >= a.bb[0] && x <= a.bb[2] && z >= a.bb[1] && z <= a.bb[3] && pip(x, z, a.rings[0]) && !a.rings.slice(1).some(h => pip(x, z, h)));
+}
 // what was struck at s (refine), a key of FX
 function stuffOf(s) {
   if (s.kind === 'fence') return FX[s.mat] ? s.mat : 'conc';
   if (s.kind === 'car') return 'car';
-  if (s.kind === 'ground') return onRoad(s.x, s.z, 1.5) ? 'road' : 'soil';
+  if (s.kind === 'ground') return hardGround(s.x, s.z) ? 'road' : 'soil';
   const b = s.b; if (!b) return 'conc';   // a roof, a floor, a ceiling
   return b.prop ? (b.kind === 5 ? 'wood' : 'conc') : FX_OF[WALL_MAT[b.kind]] || 'conc';
 }
@@ -604,4 +612,4 @@ function fxSamples() {
   return [...glassSamples(), HOLES.sample(), new THREE.LineSegments(streak, STREAKS.material), ...shells];
 }
 
-export { fxSamples, tracerShot, bindTracer, hitTracer, tickFx, clearFx, dmgFloat, ejectShell, onShellBounce, onFencePass, onRico, WALL_MAT, fenceSight, fenceStop, muzzleSmoke };
+export { fxSamples, tracerShot, bindTracer, hitTracer, tickFx, clearFx, dmgFloat, ejectShell, onShellBounce, onFencePass, onRico, WALL_MAT, hardGround, fenceSight, fenceStop, muzzleSmoke };
