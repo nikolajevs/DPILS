@@ -186,6 +186,11 @@ function depthDeck(D, B) {
   D.ensure((m + 1) * rows.length); rows.forEach(row);
   for (let i = 0; i < rows.length - 1; i++) for (let k = 0; k < m; k++) { const a = v0 + i * (m + 1) + k, c = a + m + 1; D.triUp(a, a + 1, c + 1); D.triUp(a, c + 1, c); }
 }
+// a line longer by d at both its ends
+function lapEnds(p, d) {
+  const q = Array.from(p), n = q.length, end = (i, j) => { const x = q[i] - q[j], z = q[i + 1] - q[j + 1], l = Math.hypot(x, z) || 1; q[i] += x / l * d; q[i + 1] += z / l * d; };
+  end(0, 2); end(n - 2, n - 4); return q;
+}
 // everything over the decks of streets.js, once all the lines are known
 function drawSmallBridges(G, sorted) {
   const gbc = STATE.GBC; STATE.GBC = null;
@@ -196,4 +201,4 @@ function drawSmallBridges(G, sorted) {
   STATE.GBC = gbc;
 }
 
-export { SMALL, drawSmallBridges, joinDecks, smallDeck };
+export { SMALL, drawSmallBridges, joinDecks, lapEnds, smallDeck };
