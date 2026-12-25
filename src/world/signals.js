@@ -224,7 +224,7 @@ function buildSignals(sorted, ZR, ZB, marks, WHITE, N18, outFil, reserve, tracks
   if (lm) { lm.userData.moves = true; scene.add(lm); }
   if (pm) for (const [bx, bz, lift, top, p0, p1, l0, l1] of posts) {
     const parts = [{ geo: pm.geometry, v0: p0, v1: p1, nrm: true }]; if (lm && l1 > l0) parts.push({ geo: lm.geometry, v0: l0, v1: l1 });   // the lenses' normals carry their roles
-    addPole(bx, bz, 0.12, rangeFall(parts, bx, lift, bz, top - lift, 0.07));
+    addPole(bx, bz, 0.12, rangeFall('signal', parts, bx, lift, bz, top - lift));
   }
   return groups.size;
 }

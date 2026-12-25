@@ -22,6 +22,7 @@ import { LEVELS, botName, createBrain } from './bots.mjs';
 import { createRaid } from './drones.mjs';
 import { lootWeapon, mapLoot } from './loot.mjs';
 import { DAY_MS, dayPhase } from './daycycle.mjs';
+import { PETROL, pumpAt } from './petrol.mjs';
 import { CAR_SPEC, RUN, bodyRay, SLOW, carDrowned, carImpulse, carsMeet, carVel, freeSeats, hitBody, inBody, isCarKind, nearDoor, newRiders, occupied, pushOut, seatOf, settleParkedCar, toLocal, waterStep, wheelSpots, wheelStroke } from './vehicles.mjs';
 
 const HX = 3500, HY = 3500;   // the city: a square of 7 × 7 km round the origin (hx, hy of citydata.js, cut by tools/crop-city.js)
@@ -86,7 +87,7 @@ export function createGame(opts) {
      dies; it goes when its owner leaves the fight — with somebody in it, once the last of them is out (c.orphan). */
   const cars = new Map();   // the owner's id → his car: { id, kind, x, y, z, yaw, pitch, roll, v, steer, driver, riders }
   // dmg, dents: the damage the pages reported ('dent', src/game/car-damage.js) — a page that comes later dents the car alike
-  const carPub = c => [c.id, c.kind, +c.x.toFixed(2), +c.y.toFixed(2), +c.z.toFixed(2), +c.yaw.toFixed(3), +(c.pitch || 0).toFixed(3), +(c.roll || 0).toFixed(3), c.driver || 0, c.dmg || 0, c.dents || [], c.riders, +(c.v || 0).toFixed(2), +(c.vl || 0).toFixed(2), +(c.r || 0).toFixed(3), c.by || 0];
+  const carPub = c => [c.id, c.kind, +c.x.toFixed(2), +c.y.toFixed(2), +c.z.toFixed(2), +c.yaw.toFixed(3), +(c.pitch || 0).toFixed(3), +(c.roll || 0).toFixed(3), c.driver || 0, c.dmg || 0, c.dents || [], c.riders, +(c.v || 0).toFixed(2), +(c.vl || 0).toFixed(2), +(c.r || 0).toFixed(3), c.by || 0, +(c.fuel ?? 0).toFixed(2)];
   /* two driven cars that met here: each page sees the other's car a moment in the past, so of two that cross only one may
      notice the meeting. Both are told the knock of the two bodies ('bump': the change of the speed and of the turn), and
      a page that has already taken it by itself lets it pass (src/game/vehicles.js carBump). Nobody is moved from here:
@@ -107,6 +108,25 @@ export function createGame(opts) {
     }
   }
   const carMsg = c => sendAll({ t: 'car', c: carPub(c) });
+  /* the petrol (server/petrol.mjs): the driver's page burns it and says what is left ('gas'), only downwards; a car that stands
+     by a pump with its driver in it is filled here, and he pays when the filling ends (with what he has: nobody is left
+     without petrol for his last coins). What is left in the car of an account waits for its next arrival (tanks) */
+  const tanks = new Map(), tankKey = p => (p.acct || p.name || p.id) + '|' + p.car;
+  function setFuel(c, l) { c.fuel = Math.max(0, Math.min(CAR_SPEC[c.kind].tank, l)); if (c.tank) tanks.set(c.tank, c.fuel); }
+  function fillStep(c, t, dt) {
+    const p = players.get(c.driver), room = CAR_SPEC[c.kind].tank - c.fuel;
+    if (p && !p.bot && Math.hypot(c.v || 0, c.vl || 0) < PETROL.still && room > 0.02 && (c.fill || room > 1) && pumpAt(c)) {
+      if (!c.fill) { c.fill = { t: t + 700, l: 0 }; return; }   // the hose first
+      if (t < c.fill.t) return;
+      const l = Math.min(room, PETROL.flow * dt); c.fill.l += l; setFuel(c, c.fuel + l);
+      if (t - (c.fill.said || 0) > 240 && room - l > 0.02) { c.fill.said = t; send(p, { t: 'gas', id: c.id, l: +c.fuel.toFixed(2), cost: Math.round(c.fill.l * PETROL.price) }); }
+      return;
+    }
+    const f = c.fill; if (!f) return; c.fill = null; if (!p || !f.l) return;
+    const cost = Math.round(f.l * PETROL.price), had = stash && p.acct ? stash.coinsOf(p.acct) : 0, add = -Math.min(had, cost);
+    send(p, { t: 'gas', id: c.id, l: +c.fuel.toFixed(2), cost: stash && p.acct ? -add : cost, done: 1 });
+    if (add) send(p, { t: 'coins', coins: stash.earn(p.acct, add), add, why: 'petrol' });
+  }
   const inCar = p => p.drive || p.ride || null;   // the car he sits in, at the wheel or not
   const together = (a, b) => !!inCar(a) && inCar(a) === inCar(b);   // in one car: their shots out of its windows pass each other by
   const seatNo = p => p.ride ? p.ride.riders.indexOf(p.id) + 1 : 0;
@@ -1287,7 +1307,8 @@ export function createGame(opts) {
           if (Math.hypot(x - p.x, z - p.z) > 30 || (p.dac && Math.abs(m.y - p.y) > 8)) return;
           if (c0 && (occupied(c0) || (Math.hypot(c0.x - p.x, c0.z - p.z) < 120 && !drowned(c0)))) return;   // it stands near already: no car out of thin air for a wall — unless it lies under the water
           const c = c0 || { id: p.id, driver: 0, riders: newRiders(p.car) };
-          Object.assign(c, { kind: p.car, x, z, y: Math.max(-50, Math.min(400, num(m.y, 400))), yaw: num(m.yaw, 100), pitch: num(m.pitch, 1.2), roll: num(m.roll, 1.2), v: 0, vl: 0, r: 0, by: 0, steer: 0, wy: null, dmg: 0, dents: [] });   // brought anew: whole again
+          Object.assign(c, { kind: p.car, x, z, y: Math.max(-50, Math.min(400, num(m.y, 400))), yaw: num(m.yaw, 100), pitch: num(m.pitch, 1.2), roll: num(m.roll, 1.2), v: 0, vl: 0, r: 0, by: 0, steer: 0, wy: null, dmg: 0, dents: [], tank: tankKey(p) });   // brought anew: whole again
+          { const T = CAR_SPEC[c.kind].tank; setFuel(c, Math.max(T * PETROL.spare, tanks.get(c.tank) ?? T * PETROL.start)); }
           cars.set(p.id, c); carMsg(c);
         }
         else if (m.t === 'enter' && p.alive && !inCar(p)) {   // into any car from beside it: the seat he asks for, or the first free one if somebody was quicker (id left out: the own car)
@@ -1298,11 +1319,12 @@ export function createGame(opts) {
           const c = inCar(p); if ((p.drive && Math.abs(c.v) > SLOW) || !freeSeats(c).includes(m.s)) return;
           sitDown(p, c, m.s);
         }
-        else if (m.t === 'knock' && p.drive) {   // his car knocked a pole of the street down (src/world/poles.js): the others' pages knock the same one; nothing of the fight depends on it
+        else if (m.t === 'gas' && p.drive) { if (Number.isFinite(m.l) && !p.drive.fill) setFuel(p.drive, Math.min(p.drive.fuel, m.l)); }   // the petrol his engine has burnt
+        else if (m.t === 'knock' && p.drive) {   // his car struck a pole of the street (src/world/poles.js; e: the energy it took, v: how fast it was broken off, −1: only bent): the others' pages bend or fell the same one; nothing of the fight depends on it
           if (t0 - (p.knockT || 0) > 1000) { p.knockT = t0; p.knockN = 0; }
           const k = String(m.k || '');
           if (p.knockN++ < 20 && /^-?\d{1,6},-?\d{1,6}$/.test(k)) {
-            const s = JSON.stringify({ t: 'knock', k, dx: +num(m.dx, 1).toFixed(2), dz: +num(m.dz, 1).toFixed(2), v: +Math.max(0, num(m.v, 60)).toFixed(1) });
+            const s = JSON.stringify({ t: 'knock', k, dx: +num(m.dx, 1).toFixed(2), dz: +num(m.dz, 1).toFixed(2), v: +Math.max(-1, num(m.v, 60)).toFixed(1), e: Number.isFinite(m.e) ? +Math.max(0, num(m.e, 1000)).toFixed(1) : undefined });
             for (const q of players.values()) if (q !== p && q.conn) q.conn.send(s);
           }
         }
@@ -1927,6 +1949,7 @@ export function createGame(opts) {
   function stepBots(dt) { for (const p of [...players.values()]) if (p.bot) brain.think(p, dt); }
   clock(() => {
     const t = now(), dt = Math.min(0.2, (t - last) / 1000); last = t; stepBots(dt);
+    for (const c of cars.values()) if (c.driver || c.fill) fillStep(c, t, dt);
     for (const c of cars.values()) if (!c.driver) {   // a car left without a driver: held by a page till it stops, then it settles; in the water it goes down onto the bed
       if (c.by) { if (t - c.byT < 1500 && players.has(c.by)) continue; letStand(c); }   // the page that held it is gone
       else if (!c.wy) continue;

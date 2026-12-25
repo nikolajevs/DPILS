@@ -43,10 +43,11 @@ function material(uH) {
   });
 }
 
-// the end of a wire on a post at the height h: standing, or turned th off the upright towards (fx, fz), its foot moved s that way
-function onPost(p, h, o, k, th = 0, fx = 0, fz = 0, s = 0) {
-  const c = Math.cos(th), q = Math.sin(th) * h + s;
-  o[k] = p.x + Math.cos(p.a) * OUT * c + fx * q; o[k + 1] = p.y + h * c; o[k + 2] = p.z - Math.sin(p.a) * OUT * c + fz * q;
+// the end of a wire on a post at the height h: standing, or turned th off the upright towards (fx, fz), its foot moved by (ox, oy, oz)
+const STILL = { th: 0, fx: 0, fz: 0, ox: 0, oy: 0, oz: 0 };
+function onPost(p, h, o, k, { th, fx, fz, ox, oy, oz } = STILL) {
+  const c = Math.cos(th), q = Math.sin(th) * h;
+  o[k] = p.x + Math.cos(p.a) * OUT * c + fx * q + ox; o[k + 1] = p.y + h * c + oy; o[k + 2] = p.z - Math.sin(p.a) * OUT * c + fz * q + oz;
 }
 function buildWires() {
   const grid = new Map(), key = (x, z) => Math.floor(x / 60) * 4096 + Math.floor(z / 60);
@@ -120,12 +121,11 @@ function wiresNear(x, z, y = 0) {
   for (const a of [A, B]) { a.clearUpdateRanges(); a.addUpdateRange(0, 4 * pick.length); a.needsUpdate = true; }
   m.geometry.instanceCount = pick.length; m.visible = pick.length > 0;
 }
-/* the post of lamp i knocked down or standing up (src/world/lamps.js lampFall): turned th off the upright towards
-   (fx, fz), its foot moved s metres that way */
-function wireMoved(i, th, fx, fz, s) {
+/* the post of lamp i struck or standing up (src/world/lamps.js lampFall): at its pose of src/world/poles.js */
+function wireMoved(i, pose) {
   const p = AT.get(i); if (!p || !NEAR.mesh) return;
   for (const [k, end, h] of p.w) {
-    const o = end ? S.b : S.a, at = NEAR.slot.get(k); onPost(p, h, o, 4 * k, th, fx, fz, s);
+    const o = end ? S.b : S.a, at = NEAR.slot.get(k); onPost(p, h, o, 4 * k, pose);
     if (at === undefined) continue;
     const a = NEAR.mesh.geometry.attributes[end ? 'iB' : 'iA']; a.array.set(o.subarray(4 * k, 4 * k + 4), 4 * at); a.addUpdateRange(4 * at, 4); a.needsUpdate = true;
   }
