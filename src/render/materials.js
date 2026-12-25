@@ -12,6 +12,7 @@ import { ATLAS_ROWS, BRICK_GREY, macroTex } from './textures.js';
 import { SUN_DIR, WALL_GLSL, WALL_NORMAL, WALL_X, linGrey, wallSun } from './wall-grain.js';
 import { BRK, BRK_GLSL, BRK_POINT, BRK_VERT } from './broken-glass.js';
 import { plinthGLSL } from './plinth-glsl.js';
+import { MOUTH_GLSL } from '../world/vidzemes-tunnel.mjs';
 
 /* ---------- materials ---------- */
 // vertex colours are given in sRGB: they are made linear as they are read. Since three.js r15x vColor is a vec4 and
@@ -495,9 +496,10 @@ function groundMaterial(tex, scale, amt, key, extra = '', own = null) {
   // terrain, so the squares carry in theirs the direction their paving lies in (src/core/paving.js)
   const inn = land ? ['attribute float aGrp; varying float vGrp; varying vec2 vLay;\n', '\nvGrp = floor(aGrp * 255.0 + 0.5); if (vGrp > 9.5) vGrp = 0.0; vLay = normal.xz;', 'varying float vGrp; varying vec2 vLay;\n']
     : hard === 'pave' ? ['attribute vec3 aLay; varying vec3 vLay;\n', '\nvLay = aLay;', 'varying vec3 vLay;\n'] : ['', '', ''];
-  const grass = GRASS_KEYS.test(key), k = Math.min(1, amt * 2).toFixed(3), crack = `\n      diffuseColor.rgb *= mix(1.0, gCrack, 0.2 + 0.8 * mOld);`;
+  // holes: the slopes are open at the mouths of the tunnel by Vidzemes iela
+  const grass = GRASS_KEYS.test(key), holes = !own && (key === 'base' || land), k = Math.min(1, amt * 2).toFixed(3), crack = `\n      diffuseColor.rgb *= mix(1.0, gCrack, 0.2 + 0.8 * mOld);`;
   const photo = `diffuseColor.rgb *= mix(1.0, dt, ${amt.toFixed(3)}) * mix(1.0, texture2D(uDetail, vWxz * ${(scale * 0.137).toFixed(4)} + 0.37).r * 2.0, ${(amt * 0.6).toFixed(3)});`;
-  const detail = (grain ? '\n      vec2 gdx = dFdx(vWxz), gdy = dFdy(vWxz), dN = vec2(0.0);' : '') + (hard ? '' : `\n      float dt = texture2D(uDetail, vWxz * ${scale.toFixed(4)}).r * 2.0;`) + (land ? `
+  const detail = (grain ? '\n      vec2 gdx = dFdx(vWxz), gdy = dFdy(vWxz), dN = vec2(0.0);' : '') + (holes ? '\n      if (inMouth(vWxz)) discard;' : '') + (hard ? '' : `\n      float dt = texture2D(uDetail, vWxz * ${scale.toFixed(4)}).r * 2.0;`) + (land ? `
       if (vGrp > 6.5 && vGrp < 7.5) ${HARD_GLSL.asph('0.9')}
       else if (vGrp > 7.5 && vGrp < 8.5) { vec2 d = floor(vLay * 127.0 + 0.5); d = dot(d, d) < 1.0 ? vec2(1.0, 0.0) : normalize(d); ${HARD_GLSL.pave('vec2(dot(vWxz, d), dot(vWxz, vec2(-d.y, d.x)))', '1.0')} }
       else if (vGrp > 8.5 || vGrp > 3.5 && vGrp < 4.5) ${HARD_GLSL.earth('0.8')}
@@ -528,7 +530,7 @@ function groundMaterial(tex, scale, amt, key, extra = '', own = null) {
         float gX = -sl.x + (tf[0] - tf[1]) / 1.5;
         float gZ = -sl.y + (tf[2] - tf[3]) / 1.5;
         vec3 objectNormal = normalize(vec3(gX, 1.0, gZ));`);
-    s.fragmentShader = (hard ? '' : 'uniform sampler2D uDetail; ') + 'varying vec2 vWxz;\n' + inn[2] + (own ? own.vars + own.pars : '') + SAMPLE_GLSL + (mac || field ? MACRO_GLSL : '') + (grain ? GROUND_GLSL : '') + (land || hard === 'pave' ? PAVERS_GLSL : '') + (pave ? PAVE_GLSL : '') + (grass ? 'uniform sampler2D tGrassC; uniform sampler2D tGrassP; uniform vec4 uGrassM; uniform vec4 uGrassL;\n' : '') + wet.pars +
+    s.fragmentShader = (hard ? '' : 'uniform sampler2D uDetail; ') + 'varying vec2 vWxz;\n' + inn[2] + (own ? own.vars + own.pars : '') + SAMPLE_GLSL + (mac || field ? MACRO_GLSL : '') + (grain ? GROUND_GLSL : '') + (land || hard === 'pave' ? PAVERS_GLSL : '') + (pave ? PAVE_GLSL : '') + (holes ? MOUTH_GLSL + '\n' : '') + (grass ? 'uniform sampler2D tGrassC; uniform sampler2D tGrassP; uniform vec4 uGrassM; uniform vec4 uGrassL;\n' : '') + wet.pars +
       s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>${detail}${extra}${mac}${mac && (land || hard === 'asph') ? crack : ''}${pave}${grass ? GRASS_SHADE : ''}${wet.color}`)
       .replace('#include <roughnessmap_fragment>', `float roughnessFactor = roughness * (0.9 + 0.1 * min(dt, 1.1));${wet.rough}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
