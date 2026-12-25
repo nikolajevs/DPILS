@@ -21,7 +21,7 @@ import { gameUrl, noteServer, serverPick, serverUrl } from './server.js';
 import { addNade, dudNade, addZone, endZone, douseFire, burnBodies, quench, fireNow, blastGlow, boomNade, clearBlasts, clearNades, nadeSamples, tickNades, onNadeBounce, setNadeBodies, syncNade, liveNades, liveZones, smokeCores, smokeHides, NADE_THROW, showNadePreview, hideNadePreview, nadeStart, waterSplash } from './nades.js';
 import { pickupName, SLOT_SVG, itemName, bindInv, setItems, clearItems, itemBack, itemTook, tickItems, renderInv, invTick, closeInv, toggleInv, addBag, setBags, bagEnd, itemsLine } from './inventory.js';
 import { cargoDrop, cargoLand, cargoTook, cargoEnd, cargoSelf, cargoTick, cargoMap, cargoClock, cargoSample, clearCargo } from './cargo.js';
-import { setHoly, clearHoly, holyBell, holyWin, holyTick, holyMap, holyMe, holySpeedMul, holyState, holyAudio, holyEnlist, holyEnlisted, holySample } from './holy.js';
+import { setHoly, clearHoly, holyBell, holyWin, holyTick, holyMap, holyMe, holyReloadMul, holySpeedMul, holyState, holyAudio, holyEnlist, holyEnlisted, holySample } from './holy.js';
 import { domeSample } from './siege-dome.js';
 import { setSiege, siegeYou, siegeOut, siegeWin, clearSiege, siegeTick, siegeMap, siegeNet, siegeAudio, domeHit } from './siege.js';
 import { setDrones, dronesSnap, droneGone, clearDrones, dronesTick, dronesMap, dronesSample, dronesAudio } from './drones.js';
@@ -36,7 +36,7 @@ import { playerKey, account } from './identity.js';
 import { initLeaders } from './leaders.js';
 import { rest } from '../core/pause.js';
 import { $, reduceMotion } from '../core/env.js';
-import { glassSound, arcCrackle, bellSound, boomSound, splashSound, burnSound, crackSound, domeDownSound, domeHitSound, domeHum, domeUpSound, droneBuzz, fireBed, fireSound, hitSound, loadSounds, nadeBounce, rungSound, setRoom, shellTink, shotSound, sirenSound, smokeHiss, steamHiss, stepSound, stormBed, stormZap, thunderSound, waterSound } from './sfx.js';
+import { glassSound, arcCrackle, bellSound, boomSound, splashSound, burnSound, crackSound, domeDownSound, domeHitSound, domeHum, domeUpSound, droneBuzz, fireBed, fireSound, handSound, hitSound, loadSounds, nadeBounce, breathSound, ricoSound, rungSound, setRoom, shellTink, shotSound, sirenSound, smokeHiss, steamHiss, stepSound, stormBed, stormZap, thunderSound, waterSound } from './sfx.js';
 import { ladderOn } from '../buildings/ladders.js';
 import { clearStorm, setStorm, stormAudio, stormMapOverlay, stormState, stormTick } from './storm.js';
 import { carAt, carPath as carOnly } from '../world/car-hit.js';
@@ -49,8 +49,9 @@ import { seatGroup, seatPose } from './car-crew.js';
 import { transitHit } from '../transit/transit.js';   // the timetable's trams, buses and trains knock the bodies down (transitTick)
 import { setWhere } from './social.js';
 import { glassBlast, glassUnder, onGlass } from './glass.js';
-import { fxSamples, tracerShot, bindTracer, hitTracer, tickFx, clearFx, dmgFloat, ejectShell, onShellBounce, onFencePass, fenceSight, fenceStop, muzzleSmoke } from './impacts.js';
-import { WEAPONS as WSRV, AMMO_BOX, AMMO_NAME, DRONE_KINDS, GL, NAPALM, SMOKE, W_BUS, W_CAR, W_DRONE, W_TRAIN, W_TRAM, ammoKey, bulletAt, bulletDrop, isDot } from '../../server/combat.mjs';   // the server's own ballistics: the muzzle velocities, the drag and the bullet's fall
+import { fxSamples, tracerShot, bindTracer, hitTracer, tickFx, clearFx, dmgFloat, ejectShell, onShellBounce, onFencePass, onRico, WALL_MAT, hardGround, fenceSight, fenceStop, muzzleSmoke } from './impacts.js';
+import { WEAPONS as WSRV, AMMO_BOX, AMMO_NAME, DRONE_KINDS, GL, NAPALM, SMOKE, W_BUS, W_CAR, W_DRONE, W_TRAIN, W_TRAM, ammoKey, bulletAt, bulletDrop, bulletSpeed, flightTime } from '../../server/combat.mjs';   // the server's own ballistics: the muzzle velocities, the drag and the bullet's fall
+import { DECAY, FEED, GUN, byRound, coneOf, farSight, kickOf, magMost, reloadAll, reloadMs, sightOf } from '../../server/gunplay.mjs';   // the sights, the scatter, the kick and the reload: one table with the server
 import { rideSpread } from '../../server/vehicles.mjs';
 import { makePhysics } from '../../server/physics.mjs';   // the server's own shot scan: the page predicts the punched walls by the same code
 import { groundH } from '../fortress/ground-height.js';
@@ -62,28 +63,28 @@ import { groundH } from '../fortress/ground-height.js';
    (server/game.mjs, at the weapon's vel from server/combat.mjs): the page draws the tracer to the wall and the server's
    'bhit' cuts it at the body when the bullet arrives — the damage, the hit marker and the blood all land together. */
 // the weapons (keep server/combat.mjs in step; the server has the damage): the rifle fires bursts, the shotgun
-// throws eight pellets in a cone, one shot per click
+// throws eight pellets in a cone, one shot per click. The scatter, the kick and the sights are in server/gunplay.mjs
 const WEAPONS = [
-  { name: 'Автомат', mag: 30, reloadMs: 1800, gapMs: 100, range: 160, pellets: 1, cone: 0, auto: true },
-  { name: 'Дробовик', mag: 6, reloadMs: 2600, gapMs: 800, range: 45, pellets: 8, cone: 0.05, auto: false },
-  { name: 'Снайперская', mag: 5, reloadMs: 2800, gapMs: 1300, range: 400, pellets: 1, cone: 0, auto: false, scope: true },   // right mouse button: the scope
-  { name: 'Пистолет', mag: 12, reloadMs: 1400, gapMs: 170, range: 90, pellets: 1, cone: 0, auto: false, base: 0.001, kick: 0.006, vol: 0.25, hear: 150 },
-  { name: 'Пулемёт', mag: 100, reloadMs: 4500, gapMs: 65, range: 140, pellets: 1, cone: 0, auto: true, base: 0.012, burst: 0.003, cap: 0.05, kick: 0.004, vol: 0.45, hear: 260 },
-  { name: 'M4A1', mag: 30, reloadMs: 1700, gapMs: 90, range: 170, pellets: 1, cone: 0, auto: true, base: 0.0018, burst: 0.0018, cap: 0.03, kick: 0.003, vol: 0.35, hear: 220 },
-  { name: 'SCAR-L', mag: 30, reloadMs: 2000, gapMs: 110, range: 180, pellets: 1, cone: 0, auto: true, base: 0.0022, burst: 0.0026, cap: 0.04, kick: 0.0045, vol: 0.42, hear: 240 },
-  { name: 'AR-15', mag: 30, reloadMs: 1800, gapMs: 105, range: 200, pellets: 1, cone: 0, auto: true, base: 0.0015, burst: 0.0015, cap: 0.025, kick: 0.0028, vol: 0.33, hear: 230 },
+  { name: 'Автомат', mag: 30, reloadMs: 1800, gapMs: 100, range: 160, pellets: 1, auto: true },
+  { name: 'Дробовик', mag: 6, reloadMs: 2600, gapMs: 800, range: 45, pellets: 8, auto: false },
+  { name: 'Снайперская', mag: 5, reloadMs: 2800, gapMs: 1300, range: 400, pellets: 1, auto: false, scope: true },   // right mouse button: the scope
+  { name: 'Пистолет', mag: 12, reloadMs: 1400, gapMs: 170, range: 90, pellets: 1, auto: false, vol: 0.25, hear: 150 },
+  { name: 'Пулемёт', mag: 100, reloadMs: 4500, gapMs: 65, range: 140, pellets: 1, auto: true, vol: 0.45, hear: 260 },
+  { name: 'M4A1', mag: 30, reloadMs: 1700, gapMs: 90, range: 170, pellets: 1, auto: true, vol: 0.35, hear: 220 },
+  { name: 'SCAR-L', mag: 30, reloadMs: 2000, gapMs: 110, range: 180, pellets: 1, auto: true, vol: 0.42, hear: 240 },
+  { name: 'AR-15', mag: 30, reloadMs: 1800, gapMs: 105, range: 200, pellets: 1, auto: true, vol: 0.33, hear: 230 },
   // the RG-6 hand grenade launcher: the trigger held fires the drum round by round; each is a grenade the server flies
   // (combat.mjs GL), not a bullet — range is only the inventory's bar (its sight is graduated to 350 m)
-  { name: 'РГ-6', mag: 6, reloadMs: 3600, gapMs: 320, range: 350, pellets: 1, cone: 0, auto: true, launcher: true, base: 0.006, burst: 0.004, cap: 0.02, kick: 0.03, vol: 0.5, hear: 220 },
+  { name: 'РГ-6', mag: 6, reloadMs: 3600, gapMs: 320, range: 350, pellets: 1, auto: true, launcher: true, vol: 0.5, hear: 220 },
 ];
-// what the weapons of the table do not say themselves: the kick of one shot, how loud, how far it is heard, the size of the gun in your hands
-const FEEL = { kick: 0.0035, vol: 0.35, hear: 220, vm: 0.55 };
+// what the weapons of the table do not say themselves: how loud, how far it is heard, the size of the gun in your hands
+const FEEL = { vol: 0.35, hear: 220, vm: 0.55 };
 const MUZZLE = 0.6;   // the barrel this far along the ray from the eye (keep server/game.mjs in step): the tracer leaves the gun, not the face
 // the damage of one pellet to the body and to the head (keep server/combat.mjs in step); the inventory panel shows it
 const DMG = [
   { dmg: 22, head: 130 },
   { dmg: 9, head: 24 },
-  { dmg: 70, head: 150 },
+  { dmg: 79, head: 160 },
   { dmg: 20, head: 110 },
   { dmg: 16, head: 80 },
   { dmg: 20, head: 120 },
@@ -93,7 +94,7 @@ const DMG = [
 ];
 let sequence = 0;
 const gamePacket = m => JSON.stringify({ ...m, seq: ++sequence });
-const MP = { storm: false, on: false, ws: null, id: 0, name: '', clan: '', tag: '', backPick: '', hp: 100, dead: false, deadAt: 0, weapon: 0, nades: 2, smokes: 1, napalms: 1, lastNade: 0, burnAt: 0, lastBurnSnd: 0, spec: 0, specMode: 0, scope: false, zoom: 0, opticMag: 8, dotBoost: 0, dotBoostAt: 0, dotBoostCd: 0, ammo: [30, 6, 5, 12, 100, 30, 30, 30, 6], reserve: [90, 24, 15, 36, 200, 90, 90, 90, 18], meds: 0, lastMed: 0, noAmmoAt: 0, reloadAt: 0, reloadW: 0, lastShot: 0, firing: false, burst: 0, rtt: 0, rtts: [], pingT: 0, server: '', kills: 0, deaths: 0, board: [], win: 30, spawn: 0, kick: 0, sendT: 0, sights: { sight: 0, optic: 0 }, attach: [null, null, null, null, null, null, null, null, null], loadout: [0, 3], pack: [1, 2, 4, 5, 6, 7, 8, ...Array(23).fill(null)], glAim: false };   // two equipped guns + the ten-cell backpack (server/combat.mjs LOADOUT/PACK): a cell holds a gun index or a stored item ('sight', 'optic', 'med', 'nade'); sights: loose in the pack, attach: mounted per weapon
+const MP = { storm: false, on: false, ws: null, id: 0, name: '', clan: '', tag: '', backPick: '', hp: 100, dead: false, deadAt: 0, weapon: 0, nades: 2, smokes: 1, napalms: 1, lastNade: 0, burnAt: 0, lastBurnSnd: 0, spec: 0, specMode: 0, scope: false, zoom: 0, opticMag: 8, dotBoost: 0, dotBoostAt: 0, dotBoostCd: 0, ammo: [30, 6, 5, 12, 100, 30, 30, 30, 6], reserve: [90, 24, 15, 36, 200, 90, 90, 90, 18], meds: 0, lastMed: 0, noAmmoAt: 0, dryT: 0, reloadAt: 0, reloadW: 0, reloadMs: 1, reloadNext: 0, reloadDry: false, lastShot: 0, drawT: 0, firing: false, burst: 0, shotN: 0, heat: 0, supp: 0, rtt: 0, rtts: [], pingT: 0, server: '', kills: 0, deaths: 0, board: [], win: 30, spawn: 0, kick: 0, sendT: 0, sights: { sight: 0, optic: 0 }, attach: [null, null, null, null, null, null, null, null, null], loadout: [0, 3], pack: [1, 2, 4, 5, 6, 7, 8, ...Array(23).fill(null)], glAim: false };   // two equipped guns + the ten-cell backpack (server/combat.mjs LOADOUT/PACK): a cell holds a gun index or a stored item ('sight', 'optic', 'med', 'nade'); sights: loose in the pack, attach: mounted per weapon
 // the pockets (keep server/combat.mjs in step: RESERVE and INV): the server owns them, the page only shows and predicts
 const RESERVE = [90, 24, 15, 36, 200, 90, 90, 90, 18], NADE_MAX = 2, MED_MAX = 3;
 // the rounds a gun has besides its magazine: the reserve and the boxes of its rounds in the pack (the server opens them
@@ -123,7 +124,7 @@ bindInv({ useMed, switchWeapon,
     if (MP.loadout[slot] === MP.weapon) { switchWeapon(w); return; }
     const pi = MP.pack.indexOf(w); if (pi < 0 || MP.loadout.includes(w)) return;
     MP.pack[pi] = MP.loadout[slot]; MP.loadout[slot] = w;   // predicted; the server's 'inv' confirms
-    MP.ws.send(gamePacket({ t: 'swap', w, slot })); tone(300, 200, 0.06, 0.15, 'square'); slotsT = performance.now() + 1600; updatePanel();
+    MP.ws.send(gamePacket({ t: 'swap', w, slot })); hand('draw', 0.4); slotsT = performance.now() + 1600; updatePanel();
   },
   nade: kind => { closeInv(); nadePrep(kind); },   // a grenade clicked in the inventory: as its key, to the hand
   ready: kind => { if (MP.dead || !MP.ws || MP.ws.readyState !== 1) return; MP.ws.send(gamePacket({ t: 'ready', kind })); tone(500, 700, 0.07, 0.18, 'triangle'); }, attach: (w, kind) => { if (MP.dead || !MP.ws || MP.ws.readyState !== 1) return; MP.ws.send(gamePacket({ t: 'attach', w, kind })); tone(kind ? 520 : 300, kind ? 780 : 200, 0.08, 0.2, 'triangle'); }, beep: kind => { if (kind === 'pick') tone(660, 990, 0.09, 0.22, 'triangle'); else if (kind === 'med') tone(440, 660, 0.16, 0.25, 'sine'); else tone(180, 120, 0.12, 0.2, 'square'); } });
@@ -190,18 +191,11 @@ function muzzleAt(eye, d, wallEye) {
 const aim = (yaw = P.yaw, pitch = P.pitch) => { const cp = Math.cos(pitch); return [-Math.sin(yaw) * cp, Math.sin(pitch), -Math.cos(yaw) * cp]; };
 // how wide the shots scatter now: a little always, more when walking or running, more after each shot of a burst
 const MOVE = () => [SET.keys.forward, SET.keys.back, SET.keys.left, SET.keys.right];
+const aimMode = () => sightOf(MP.weapon, MP.attach[MP.weapon]);   // what the right button brings to the eye (gunplay.mjs); null: the arc of the RG-6
 function spreadNow() {
-  const at = MP.attach[MP.weapon], aimed = MP.zoom > 0.9, ride = rideSpeed(), sway = ride == null ? 0 : rideSpread(ride);   // sway: a passenger's aim shaken by the car
-  const v = Math.hypot(P.vx, P.vz);   // the real speed: the brake slide still counts as moving (the inertia, player.js MOVE)
-  const moving = ride == null && (MOVE().some(k => keys.has(k)) || v > 0.5), run = keys.has(SET.keys.run) || keys.has('ShiftRight') || v > 7;
-  const hip = () => W().cone
-    ? W().cone * (P.crouch ? 0.8 : 1) * (isDot(at) && aimed ? 0.75 : 1) + (moving ? 0.01 : 0) + (P.up > 0.02 ? 0.03 : 0)   // the shotgun's pellets spread in a wide cone
-    : ((W().base ?? 0.002) + (moving ? (run ? 0.022 : 0.008) : 0) + MP.burst) * (P.crouch ? 0.5 : 1) * (isDot(at) && aimed ? 0.35 : 1) + (P.up > 0.02 ? 0.03 : 0);   // crouching steadies the aim, a jump spoils it; the red dot tightens it more
-  if (at === 'optic' || (W().scope && !at)) {   // the long zoom (mounted optic or the sniper's own): steady only when scoped and still
-    if (aimed) return 0.0004 + sway + (moving ? 0.03 : 0) + (P.up > 0.02 ? 0.04 : 0);
-    if (W().scope && !at) return 0.04 + sway + (moving ? 0.03 : 0) + (P.up > 0.02 ? 0.04 : 0);
-  }
-  return hip() + sway;
+  const ride = rideSpeed(), v = Math.hypot(P.vx, P.vz);   // the real speed: the brake slide still counts as moving (the inertia, player.js MOVE)
+  const moving = ride == null && (MOVE().some(k => keys.has(k)) || v > 0.5), run = !P.steady && (keys.has(SET.keys.run) || keys.has('ShiftRight')) || v > 7;
+  return coneOf(MP.weapon, { mode: MP.zoom > 0.9 ? aimMode() : null, bloom: MP.burst, move: !moving ? 0 : run ? 2 : 1, crouch: ride == null && P.crouch, air: ride == null && P.up > 0.02 }) + (ride == null ? 0 : rideSpread(ride));   // a passenger's aim is shaken by the car
 }
 
 /* ---------- figures of the other players ---------- */
@@ -541,8 +535,6 @@ function occluded(x, y, z, d) {
 const SHOT_VOL = [0.55, 0.8, 0.95, 0.55, 0.7, 0.68, 0.63, 0.66, 0.55];
 // the debris of a fence's material (src/world/fence-shots.mjs INFILL)
 const FENCE_SND = { conc: 'concrete', brick: 'stone', metal: 'metal', wood: 'wood' };
-// what a bullet hits, by the facade style of the cadastre (tools/process.js): wood, brick, plaster or metal
-const WALL_MAT = { 0: 'concrete', 1: 'stone', 2: 'stone', 3: 'concrete', 4: 'concrete', 5: 'wood', 6: 'metal', 12: 'metal', 13: 'metal', 14: 'concrete' };
 // a bullet stopped by a wall or the ground at distance len along d from o: the sound of the hit, if it is near enough to hear
 function wallHit(o, d, len, hear = 45, v = 0, k = 0) {
   const [x, y, z] = v ? bulletAt(o, d, len, v, k) : [o[0] + d[0] * len, o[1] + d[1] * len, o[2] + d[2] * len], s = spot(x, y, z);
@@ -552,7 +544,7 @@ function wallHit(o, d, len, hear = 45, v = 0, k = 0) {
   const car = !!carAt(x, y, z), ground = !car && y - groundH(x, z, y) < 0.5;
   if (car) { try { hitSound(ac(), actx.master, 'metal', 0.8 * 4 / (4 + s.d) * (1 - s.d / hear), s.d, s.pan); } catch (e) {} return; }
   if (ground && waterAt(x, z)) { try { waterSplash(x, groundH(x, z, y), z, 8); splashSound(ac(), actx.master, 0.55 * 4 / (4 + s.d), s.d, s.pan); } catch (e) {} return; }
-  const mat = ground ? (onRoad(x, z, 1.5) ? 'road' : 'grass') : (WALL_MAT[(buildingAt(x, z) || {}).kind] || 'concrete');
+  const mat = ground ? (hardGround(x, z) ? 'road' : 'grass') : (WALL_MAT[(buildingAt(x, z) || {}).kind] || 'concrete');
   try { hitSound(ac(), actx.master, ground ? 'ground' : 'wall', 0.7 * 4 / (4 + s.d) * (1 - s.d / hear), s.d, s.pan, mat); } catch (e) {}
 }
 // someone else's shot: its sound (later and duller the farther it is), the hits of its bullets near you and the crack of one
@@ -564,7 +556,7 @@ function otherShot(m, rs) {
     let real = false; try { real = shotSound(ac(), actx.master, m.w, (SHOT_VOL[m.w] ?? 0.5) * (1 - s.d / hear) * 25 / (25 + s.d), s.d, s.pan, occluded(m.o[0], m.o[1], m.o[2], s.d)); } catch (e) {}
     if (!real) bang((m.w === 2 ? 0.7 : m.w === 1 ? 0.5 : (wf.vol ?? FEEL.vol) * 0.85) * (1 - s.d / hear), true);
   }
-  let heard = 0, crack = false;
+  let heard = 0, close = 9, at = null;
   for (const r of m.rays) {
     // the server's length starts at the barrel; a zero length means the muzzle rested on a wall nearer than MUZZLE
     const vel = (WSRV[m.w] || WSRV[0]).vel || 560, drag = (WSRV[m.w] || WSRV[0]).drag || 0;   // the muzzle velocity and the drag live in the server's table (the page's copy above has neither)
@@ -577,12 +569,13 @@ function otherShot(m, rs) {
     const endO = bounce ? bounce[5] : o, endD = bounce ? bounce : r, endLen = bounce ? bounce[3] : len;
     const cb = kind === 'surface' && heard < 2 ? (heard++, () => wallHit(endO, endD, endLen, 45, bounce ? bounce[4] : vel, drag)) : null;   // of a shotgun's pellets, two are heard
     bindTracer(r[4], tracerShot(o, r, len, m.w, kind, 0xffb060, cb, walls, bounce));
-    if (crack || MP.dead) continue;
+    if (MP.dead) continue;
     const t = (P.x - m.o[0]) * r[0] + (P.y - m.o[1]) * r[1] + (P.z - m.o[2]) * r[2];   // the point of the bullet's path nearest to your head
     if (t < 6 || t > mz + len + 1) continue;
-    const cx = m.o[0] + r[0] * t, cy = m.o[1] + r[1] * t - bulletDrop(Math.max(0, t - mz), vel, drag), cz = m.o[2] + r[2] * t, near = Math.hypot(cx - P.x, cy - P.y, cz - P.z);
-    if (near < 2.5) { crack = true; try { crackSound(ac(), actx.master, 0.25 + 0.5 * (1 - near / 2.5), spot(cx, cy, cz).pan); } catch (e) {} }
+    const cx = m.o[0] + r[0] * t, cy = m.o[1] + r[1] * t - bulletDrop(Math.max(0, t - mz), vel, drag), cz = m.o[2] + r[2] * t, miss = Math.hypot(cx - P.x, cy - P.y, cz - P.z);
+    if (miss < Math.min(close, 6)) { const s0 = Math.max(0, t - mz), ws = walls && walls.map(w => ({ at: w[0], f: w[1] })); close = miss; at = { t: flightTime(s0, vel, drag, ws), v: bulletSpeed(s0, vel, drag, ws), pan: spot(cx, cy, cz).pan }; }
   }
+  if (at) nearMiss(close, at.t, at.v, at.pan, m.w);
   // the shooter's own case: out of the port of the gun in hand (the avatar holds it in the frame of the figure: +z
   // the barrel, +y the top, the right −x), or from the shoulder of the box figure while the models have not come
   if (rs && !rs.fallT) {
@@ -597,6 +590,19 @@ function otherShot(m, rs) {
       ejectShell(m.w, [m.o[0] + d[0] * 0.4 + rx * 0.12, m.o[1] - 0.12, m.o[2] + d[2] * 0.4 + rz * 0.12], [rx, 0, rz], [0, 1, 0], [-d[0], -d[1], -d[2]]);
     }
   }
+}
+/* A bullet past the head, when it gets there (t seconds after the shot, at v m/s): faster than sound it cracks, slower it
+   only hisses by. One that passes within two metres presses you down: the view jerks, the edges of the picture darken,
+   the breath behind a sight goes ragged (MP.supp, swayTick) for a couple of seconds. */
+function nearMiss(d, t, v, pan, w) {
+  try { crackSound(ac(), actx.master, d < 2.5 ? 0.25 + 0.5 * (1 - d / 2.5) : 0.2 * (1 - (d - 2.5) / 3.5), pan, t, v < 343); } catch (e) {}
+  if (d > 2) return;
+  setTimeout(() => {
+    if (!MP.on || MP.dead) return;
+    const k = (1 - d / 2.6) * (w === 2 ? 1.6 : w === 3 ? 0.7 : 1);
+    MP.supp = Math.min(1, MP.supp + 0.3 * k);
+    punch.p = Math.min(0.05, punch.p + 0.006 * k * Math.random()); punch.y += (Math.random() - 0.5) * 0.01 * k; punch.r = Math.max(-0.03, Math.min(0.03, punch.r + (Math.random() - 0.5) * 0.02 * k));
+  }, t * 1000);
 }
 // a round of the RG-6 left a barrel (server/game.mjs launch; its 'nade' message is the shot): its copy flies from the
 // muzzle. Your own thump and flash were made at the click (launch); another's come now — the dull 'thoomp' later and
@@ -667,19 +673,20 @@ function setMatch(m) {
 function fire(now) {
   const w = W();
   if (P.swim || P.vault || !rideAim()) return;   // the hands are swimming, on the top of a fence (player.js vaultTry) or on the wheel; a passenger shoots from his seat
-  if (MP.dead || !(STATE.locked || STATE.touch) || now - MP.lastShot < w.gapMs) return;   // STATE.touch: the fight buttons of a phone (src/game/mobile.js), no pointer lock there
+  if (MP.dead || !(STATE.locked || STATE.touch) || now - MP.lastShot < w.gapMs || now < MP.drawT) return;   // drawT: the gun is still coming up; STATE.touch: the fight buttons of a phone (src/game/mobile.js), no pointer lock there
   if (MP.match && MP.match.phase === 'over') { if (now - (MP.coldMsgAt || 0) > 3000) { MP.coldMsgAt = now; feed('Раунд завершён — следующий через ' + hms(matchLeft('left')), 'sys'); } return; }   // the guns are cold after the storm, until the next match
-  if (MP.reloadAt) return;
-  if (MP.ammo[MP.weapon] <= 0) { reload(now); return; }
-  statEvent('shot'); MP.lastShot = now; MP.ammo[MP.weapon]--; MP.kick = 1;
-  const yaw0 = P.yaw + punch.y, pitch0 = P.pitch + punch.p;   // the rays fly where the crosshair stands (the aim punch and the unrecovered recoil included): the shot's own kick lands only after they are computed
+  if (MP.reloadAt) { if (!byRound(MP.reloadW) || MP.ammo[MP.weapon] <= 0) return; MP.reloadAt = 0; }   // a gun filled round by round breaks the reload off and fires (game.mjs shoot)
+  if (MP.ammo[MP.weapon] <= 0) { if (now - MP.dryT > 350) { MP.dryT = now; hand('dry', 0.5); } reload(now); return; }
+  MP.shotN = now - MP.lastShot < w.gapMs * 1.6 + 60 ? MP.shotN + 1 : 0;   // which shot of the burst this is (gunplay.mjs kickOf)
+  statEvent('shot'); MP.lastShot = now; MP.ammo[MP.weapon]--; MP.kick = 1; MP.heat = Math.min(1.6, MP.heat + (w.pellets > 1 ? 0.2 : 0.05));
+  const yaw0 = P.yaw + punch.y + hold.y, pitch0 = P.pitch + punch.p + hold.p;   // the rays fly where the crosshair stands (the flinch, the breath and the unrecovered recoil included): the shot's own kick lands only after they are computed
   if (w.launcher) { launch(now, w, yaw0, pitch0); return; }
   const rays = Array.from({ length: w.pellets }, () => {
     const ang = Math.random() * Math.PI * 2, rad = spreadNow() * Math.sqrt(Math.random());
     return aim(yaw0 + Math.cos(ang) * rad, pitch0 + Math.sin(ang) * rad);
   });   // compatibility for servers running with DAC=off
-  kickRecoil(w.pellets > 1 ? 0.02 : w.scope ? 0.03 : (w.kick ?? FEEL.kick), w.pellets > 1 ? 0.006 : 0.0016); if (w.auto) MP.burst = Math.min(w.cap ?? 0.03, MP.burst + (w.burst ?? 0.0045));
-  if (vm && vm.has(MP.weapon)) { vm.fire(FLASH_SIZE[MP.weapon]); vm.muzzle(MV); }
+  kickRecoil(now);
+  if (vm && vm.has(MP.weapon)) { vm.fire(FLASH_SIZE[MP.weapon], GUN[MP.weapon].push); vm.muzzle(MV); }
   else { const f = ownFlash(); f.fire(1, FLASH_SIZE[MP.weapon]); gun.updateWorldMatrix(true, false); f.group.getWorldPosition(MV); }
   camera.updateMatrixWorld(); const ce = camera.matrixWorld.elements;   // the case leaves the port on the right of the receiver: back from the muzzle, out to the right of the view
   ejectShell(MP.weapon, [MV.x, MV.y, MV.z], [ce[0], ce[1], ce[2]], [ce[4], ce[5], ce[6]], [ce[8], ce[9], ce[10]]);
@@ -696,8 +703,8 @@ function fire(now) {
 function launch(now, w, yaw0, pitch0) {
   const sp = spreadNow(), ang = Math.random() * 6.283, rad = sp * Math.sqrt(Math.random()), d = aim(yaw0 + Math.cos(ang) * rad, pitch0 + Math.sin(ang) * rad);
   MP.ws.send(gamePacket({ t: 'shoot', aim: aim(yaw0, pitch0), w: MP.weapon, rays: [[+d[0].toFixed(4), +d[1].toFixed(4), +d[2].toFixed(4)]] }));
-  kickRecoil(w.kick, 0.012); MP.burst = Math.min(w.cap, MP.burst + w.burst);
-  if (vm && vm.has(MP.weapon)) { vm.fire(FLASH_SIZE[MP.weapon]); vm.muzzle(MV); }
+  kickRecoil(now);
+  if (vm && vm.has(MP.weapon)) { vm.fire(FLASH_SIZE[MP.weapon], GUN[MP.weapon].push); vm.muzzle(MV); }
   else { const f = ownFlash(); f.fire(1, FLASH_SIZE[MP.weapon]); gun.updateWorldMatrix(true, false); f.group.getWorldPosition(MV); }
   muzzleSmoke(MV.x, MV.y, MV.z, aim()); muzzleSmoke(MV.x, MV.y, MV.z, aim());   // a 40 mm round leaves a fat puff
   let real = false; try { real = shotSound(ac(), actx.master, MP.weapon, SHOT_VOL[MP.weapon]); } catch (e) {}
@@ -718,14 +725,55 @@ function switchWeapon(i) {
     MP.pack[pi] = MP.loadout[slot]; MP.loadout[slot] = i;   // the old gun takes the cell the new one left
     if (MP.ws && MP.ws.readyState === 1) MP.ws.send(gamePacket({ t: 'swap', w: i, slot }));
   }
-  MP.weapon = i; MP.firing = false; MP.scope = false; MP.glAim = false; MP.dotBoostAt = 0; MP.dotBoost = 0; crossGap = CROSS[i].ring ? 20 : CROSS[i].gap * SET.crossGap; models.forEach((m, k) => { m.visible = k === i; }); if (vm) { vm.setWeapon(i); vm.equip(); } tone(300, 200, 0.06, 0.15, 'square'); slotsT = performance.now() + 1600; updatePanel();   // the reload keeps running: the server locks every weapon until it ends (server/game.mjs shoot)
+  MP.reloadAt = 0;   // the hands leave the magazine for the other gun: the reload is off, here and on the server (game.mjs)
+  MP.weapon = i; MP.firing = false; MP.scope = false; MP.glAim = false; MP.shotN = 0; MP.burst = 0; MP.drawT = performance.now() + GUN[i].raise * 1.6; MP.dotBoostAt = 0; MP.dotBoost = 0; crossGap = CROSS[i].ring ? 20 : CROSS[i].gap * SET.crossGap; models.forEach((m, k) => { m.visible = k === i; }); if (vm) { vm.setWeapon(i); vm.equip(); } hand('draw', 0.4); slotsT = performance.now() + 1600; updatePanel();
 }
+/* The reload as the page shows it; the server counts its own by the same table (gunplay.mjs FEED) and its 'inv' settles
+   the rounds. reloadNext: when the next rounds are in the gun — all of them, or the next one of a tube or a drum. */
 function reload(now) {
-  const w = W(); MP.scope = false;
-  if (MP.reloadAt || MP.ammo[MP.weapon] >= w.mag || MP.dead) return;
-  if (spare(MP.weapon) <= 0) { if (now - MP.noAmmoAt > 3000) { MP.noAmmoAt = now; feed(AMMO_NAME[MP.weapon] + ' кончились — ищите ящик к этому стволу на карте, в рюкзаках павших или купите в магазине склада', 'sys'); } return; }
-  MP.reloadAt = now; MP.reloadW = MP.weapon; MP.ws.send(gamePacket({ t: 'reload', w: MP.weapon })); updatePanel();   // the server counts the reload and takes the rounds from the reserve
+  const i = MP.weapon, mag = MP.ammo[i];
+  if (MP.reloadAt || mag >= magMost(i, mag) || MP.dead) return;
+  if (spare(i) <= 0) { if (now - MP.noAmmoAt > 3000) { MP.noAmmoAt = now; feed(AMMO_NAME[i] + ' кончились — ищите ящик к этому стволу на карте, в рюкзаках павших или купите в магазине склада', 'sys'); } return; }
+  const k = holyReloadMul();
+  MP.reloadAt = now; MP.reloadW = i; MP.reloadDry = mag === 0; MP.reloadMs = reloadAll(i, mag, spare(i)) * k; MP.reloadNext = now + reloadMs(i, mag) * k; rlCue = 0;
+  MP.ws.send(gamePacket({ t: 'reload', w: i })); updatePanel();   // the server counts the reload and takes the rounds from the reserve
 }
+function reloadTick(now) {
+  if (!MP.reloadAt) return;
+  const i = MP.reloadW;
+  if (!byRound(i)) {   // the sounds of the hands, each at its moment of the clip
+    const cues = i === 4 ? RL_BELT : MP.reloadDry ? i === 3 ? RL_DRY_PI : RL_DRY : RL_MAG, k = (now - MP.reloadAt) / MP.reloadMs;
+    while (rlCue < cues.length && k >= cues[rlCue][0]) hand(cues[rlCue++][1], 0.55);
+  }
+  if (now < MP.reloadNext) return;
+  if (byRound(i)) {
+    if (MP.reserve[i] > 0 && MP.ammo[i] < WEAPONS[i].mag) { MP.ammo[i]++; MP.reserve[i]--; hand('shell', 0.6); }
+    if (MP.ammo[i] < WEAPONS[i].mag && spare(i) > 0) MP.reloadNext += FEED[i].each * holyReloadMul();
+    else { MP.reloadAt = 0; if (MP.reloadDry) hand(i === 1 ? 'rack' : 'magIn', 0.6); }
+  } else {
+    const k = Math.min(magMost(i, MP.ammo[i]) - MP.ammo[i], MP.reserve[i]); MP.reloadAt = 0;
+    MP.ammo[i] += k; MP.reserve[i] -= k;
+  }
+  updatePanel();
+}
+let rlCue = 0;
+const RL_MAG = [[0.3, 'magOut'], [0.74, 'magIn']], RL_DRY = [[0.22, 'magOut'], [0.54, 'magIn'], [0.72, 'bolt']], RL_DRY_PI = [[0.22, 'magOut'], [0.54, 'magIn'], [0.76, 'slide']];
+const RL_BELT = [[0.1, 'cover'], [0.26, 'magOut'], [0.52, 'magIn'], [0.7, 'belt'], [0.88, 'cover']];
+// where in the reload clip of the arms the hands are (0…1; the old magazine out at 0.21, the new one in at 0.5, the bolt
+// at 0.58–0.8). A quick change hurries past the bolt; a tube takes the hand from the belt to the port again for each round
+function reloadClip(now) {
+  if (!MP.reloadAt || MP.reloadW !== MP.weapon) return -1;
+  const i = MP.reloadW;
+  if (byRound(i)) {
+    const each = FEED[i].each * holyReloadMul(), left = MP.reloadNext - now, first = MP.reloadNext - MP.reloadAt <= FEED[i].first * holyReloadMul() + 1;
+    if (first) return 0.5 * Math.min(1, (now - MP.reloadAt) / (MP.reloadNext - MP.reloadAt));
+    const c = 1 - left / each; return 0.5 - 0.13 * Math.sin(Math.PI * Math.max(0, Math.min(1, c)));
+  }
+  const k = Math.min(1, (now - MP.reloadAt) / MP.reloadMs), m = MP.reloadDry || i === 4 ? 0.6 : 0.82;
+  return k < m ? k / m * 0.54 : 0.54 + (k - m) / (1 - m) * 0.46;
+}
+// a sound of the hands on the gun (sfx.js handSound)
+function hand(kind, vol, d = 0, pan = 0, delay = 0) { try { handSound(ac(), actx.master, kind, vol, d, pan, delay); } catch (e) {} }
 
 /* ---------- panels ---------- */
 const el = id => $(id);
@@ -736,29 +784,60 @@ let hitT = 0, hitDur = 180, hurtT = 0, hurtAmp = 1, hurtBloom = 0;
    bullet flies where the flinching crosshair points. The gun in hand jolts (MP.kick), the crosshair blooms (hurtBloom),
    the red vignette flares and fades (hurtAmp). */
 const punch = { p: 0, y: 0, r: 0 };
-// the shot kicks the view; the shoulder brings most of it back. A share stays in the aim, so a burst still climbs
-// unless the player pulls down. Crouch and the sight cut the kick. The state the server sees carries the kicked pitch.
-const recoil = { p: 0, y: 0 };
-function kickRecoil(kp, ky) {
-  if (P.crouch) { kp *= 0.62; ky *= 0.62; }
-  if (MP.zoom > 0.9) { kp *= 0.7; ky *= 0.7; }
-  P.pitch = Math.min(1.5, P.pitch + kp);
-  const yw = (Math.random() - 0.5) * ky * 2;
-  P.yaw += yw; recoil.p += kp; recoil.y += yw;
+/* The recoil: each shot throws the view up and aside by the gun's own measure (gunplay.mjs kickOf; the side pattern is the
+   same every burst, so it can be learnt). The throw comes in over a few hundredths of a second, not in one frame, and
+   stays while the burst lasts: the player holds it down himself. A little after the last shot the shoulder brings the
+   view back to where the burst began — less what the player has already pulled. The state the server sees carries the
+   kicked view, so the shots fly where the crosshair stands. */
+const recoil = { p: 0, y: 0, inP: 0, inY: 0, until: 0, lastP: null, lastY: 0 };   // p, y: thrown and not yet back; in: still coming in
+function kickRecoil(now) {
+  const G = GUN[MP.weapon], k = kickOf(MP.weapon, MP.shotN, { crouch: P.crouch, mode: MP.zoom > 0.9 ? aimMode() : null }), soft = STATE.touch ? 0.6 : 1;   // a thumb has no mouse to pull with
+  recoil.inP += k.p * soft; recoil.inY += k.y * soft; recoil.until = now + W().gapMs * 1.35 + 40;
+  MP.burst = Math.min(G.cap, MP.burst + G.grow);
 }
-function recoverRecoil(dt) {
-  if (!recoil.p && !recoil.y) return;
-  const k = 1 - Math.exp(-dt * 8);
-  const dp = recoil.p * k, dy = recoil.y * k;
-  P.pitch -= dp; P.yaw -= dy; recoil.p -= dp; recoil.y -= dy;
-  if (Math.abs(recoil.p) < 1e-5) recoil.p = 0;
-  if (Math.abs(recoil.y) < 1e-5) recoil.y = 0;
+function recoilTick(dt, now) {
+  if (recoil.lastP != null && (recoil.p || recoil.y)) {   // the player's own pull against the throw since the last frame
+    const dp = P.pitch - recoil.lastP, dy = Math.atan2(Math.sin(P.yaw - recoil.lastY), Math.cos(P.yaw - recoil.lastY));
+    if (dp < 0) recoil.p = Math.max(0, recoil.p + dp);
+    if (dy * recoil.y < 0) recoil.y = Math.abs(dy) >= Math.abs(recoil.y) ? 0 : recoil.y + dy;
+  }
+  if (recoil.inP || recoil.inY) {
+    const k = 1 - Math.exp(-dt / 0.022), dp = Math.min(recoil.inP * k, 1.5 - P.pitch), dy = recoil.inY * k;
+    P.pitch += dp; P.yaw += dy; recoil.p += dp; recoil.y += dy; recoil.inP -= recoil.inP * k; recoil.inY -= dy;
+    if (Math.abs(recoil.inP) < 1e-5) recoil.inP = 0; if (Math.abs(recoil.inY) < 1e-5) recoil.inY = 0;
+  }
+  if (now > recoil.until && (recoil.p || recoil.y)) {
+    const k = 1 - Math.exp(-dt * 7), dp = recoil.p * k, dy = recoil.y * k;
+    P.pitch -= dp; P.yaw -= dy; recoil.p -= dp; recoil.y -= dy;
+    if (Math.abs(recoil.p) < 1e-5) recoil.p = 0; if (Math.abs(recoil.y) < 1e-5) recoil.y = 0;
+  }
+  recoil.lastP = P.pitch; recoil.lastY = P.yaw;
+}
+/* The breath: nobody holds a gun dead still. Over a sight the aim wanders slowly by a hair, through a magnifying one the
+   hair shows; it is put on the camera with the flinch (aimPunch), and the shots fly by it. Crouching halves it, a long
+   run and bullets close by make it worse. Shift behind a scope holds the breath for HOLD_S seconds — the picture all but
+   stands; out of breath it swings wider until the chest calms down. */
+const hold = { p: 0, y: 0, t: 0, air: 1, on: false, gasp: 0, tired: 0 }, HOLD_S = 5;
+const SWAY = { scope: 0.0022, acog: 0.0013, dot: 0.0006, iron: 0.0006 };
+function swayTick(dt) {
+  const mode = MP.zoom > 0.3 && !MP.dead ? aimMode() : null, far = !!mode && farSight(mode), shift = keys.has(SET.keys.run) || keys.has('ShiftRight'), v = Math.hypot(P.vx, P.vz);
+  hold.tired = Math.max(0, Math.min(1, hold.tired + (v > 8 ? dt / 7 : -dt / 5)));
+  const want = far && MP.zoom > 0.8 && shift && !STATE.touch && !hold.gasp && hold.air > 0;
+  if (want !== hold.on) { hold.on = want; try { breathSound(ac(), actx.master, want ? 'in' : hold.air < 0.25 ? 'gasp' : 'out', 0.5); } catch (e) {} }
+  if (hold.on) { hold.air = Math.max(0, hold.air - dt / HOLD_S); if (!hold.air) hold.gasp = 1; }
+  else hold.air = Math.min(1, hold.air + dt / 6);
+  if (hold.gasp && hold.air > 0.4) hold.gasp = 0;
+  const bar = $('mpBreath'); if (bar) { const show = far && MP.zoom > 0.8 && !STATE.touch; if (bar.hidden === show) bar.hidden = !show; if (show) { bar.firstElementChild.style.width = (hold.air * 100).toFixed(0) + '%'; bar.dataset.st = hold.gasp ? 'out' : hold.on ? 'on' : ''; } }
+  hold.calm = (hold.calm ?? 1) + ((hold.on ? 0.1 : 1) - (hold.calm ?? 1)) * Math.min(1, dt * 7);
+  const a = mode && !reduceMotion && rideSpeed() == null ? SWAY[mode] * MP.zoom * (P.crouch ? 0.5 : 1) * (v > 0.5 ? 1.5 : 1) * (1 + 1.3 * hold.tired) * (1 + 1.6 * MP.supp) * (hold.gasp ? 1.9 : 1) * (STATE.touch ? 0.35 : 1) * hold.calm : 0;
+  hold.t += dt * (1 + 0.5 * hold.tired + 0.4 * hold.gasp); const t = hold.t;
+  hold.p = a * (0.62 * Math.sin(t * 1.55) + 0.28 * Math.sin(t * 2.63 + 1.1) + 0.1 * Math.sin(t * 6.9)); hold.y = a * (0.66 * Math.sin(t * 0.83 + 2) + 0.3 * Math.sin(t * 1.97) + 0.1 * Math.sin(t * 7.7 + 0.6));
 }
 function aimPunch(cam) {
-  if (reduceMotion || (!punch.p && !punch.y && !punch.r)) return;
-  cam.rotation.x += punch.p; cam.rotation.y += punch.y; cam.rotation.z += punch.r;
+  if (reduceMotion) return;
+  cam.rotation.x += punch.p + hold.p; cam.rotation.y += punch.y + hold.y; cam.rotation.z += punch.r;
 }
-function punchReset() { punch.p = punch.y = punch.r = 0; recoil.p = recoil.y = 0; hurtBloom = 0; hurtT = 0; el('mpHurt').hidden = true; }
+function punchReset() { punch.p = punch.y = punch.r = 0; recoil.p = recoil.y = recoil.inP = recoil.inY = 0; recoil.lastP = null; MP.supp = 0; MP.heat = 0; hold.air = 1; hold.gasp = hold.tired = 0; slowed.at = 0; hurtBloom = 0; hurtT = 0; el('mpHurt').hidden = true; }
 // the flinch of a body that took a hit: a sharp jolt in 45 ms, then a springy decay (mp.js puts it on the group, avatar.js on the bones)
 function flinchK(now, t) { if (!t) return 0; const a = (now - t) / 1000; if (a < 0 || a > 0.42) return 0; return a < 0.045 ? a / 0.045 : Math.exp(-(a - 0.045) * 8.5); }
 function updatePanel() {
@@ -777,7 +856,7 @@ function updatePanel() {
   if (NAIM.on) nadeMenu();
   const sl = el('mpSlots'); if (sl.dataset.sig !== MP.loadout.join()) { sl.dataset.sig = MP.loadout.join(); sl.textContent = ''; MP.loadout.forEach(w => { const d = document.createElement('span'), b = document.createElement('b'), r = document.createElement('i'); d.title = WEAPONS[w].name; d.innerHTML = SLOT_SVG[w]; b.textContent = w + 1; d.append(b, r); sl.append(d); }); }
   [...sl.children].forEach((d, s) => { const w = MP.loadout[s]; d.classList.toggle('on', w === MP.weapon); d.querySelector('i').textContent = spare(w); d.title = WEAPONS[w].name + ' · запас ' + spare(w) + (boxesOf(w) ? ' (коробок: ' + boxesOf(w) + ')' : ''); });
-  const gunInfo = i => ({ i, name: WEAPONS[i].name, mag: MP.ammo[i], magSize: WEAPONS[i].mag, reserve: spare(i), reserveOnly: MP.reserve[i], on: i === MP.weapon, key: keyName(SET.keys['w' + (i + 1)]), dmg: DMG[i].dmg, head: DMG[i].head, pellets: WEAPONS[i].pellets, gapMs: WEAPONS[i].gapMs, range: WEAPONS[i].range, reloadMs: WEAPONS[i].reloadMs, auto: WEAPONS[i].auto, scope: !!WEAPONS[i].scope, launcher: !!WEAPONS[i].launcher, attach: MP.attach[i] });
+  const gunInfo = i => ({ i, name: WEAPONS[i].name, mag: MP.ammo[i], magSize: WEAPONS[i].mag, reserve: spare(i), reserveOnly: MP.reserve[i], on: i === MP.weapon, key: keyName(SET.keys['w' + (i + 1)]), dmg: DMG[i].dmg, head: DMG[i].head, pellets: WEAPONS[i].pellets, gapMs: WEAPONS[i].gapMs, range: WEAPONS[i].range, reloadMs: MP.reloadAt && MP.reloadW === i ? MP.reloadMs : WEAPONS[i].reloadMs, auto: WEAPONS[i].auto, scope: !!WEAPONS[i].scope, launcher: !!WEAPONS[i].launcher, attach: MP.attach[i] });
   renderInv({ issued: MP.issued, weapons: MP.loadout.map(gunInfo), pack: MP.pack.map(w => w == null ? null : typeof w === 'number' ? gunInfo(w) : { kind: w, name: itemName(w) }), nades: MP.nades, smokes: MP.smokes, napalms: MP.napalms, nadeMax: NADE_MAX, meds: MP.meds, medMax: MED_MAX, sights: MP.sights, hp: MP.hp, medKey: keyName(SET.keys.med), nadeKey: keyName(SET.keys.grenade), smokeKey: keyName(SET.keys.smoke), napalmKey: keyName(SET.keys.napalm), reloadKey: keyName(SET.keys.reload), reloadW: MP.reloadAt ? MP.loadout.indexOf(MP.reloadW) : -1, reloadAt: MP.reloadAt, name: MP.name, kills: MP.kills, deaths: MP.deaths });
   el('mpScore').textContent = MP.kills + ' · ' + MP.deaths; el('mpFps').textContent = PERF.fps + ' кадр/с';
   el('mpMeName').textContent = MP.name ? (MP.tag ? '[' + MP.tag + '] ' : '') + MP.name : 'Вы'; el('mpMeDot').className = 'dot tf';
@@ -913,7 +992,7 @@ function leaveGame() {
   el('mpChatLog').textContent = ''; el('mpFeed').textContent = '';
   Object.assign(MP, { on: false, started: false, dead: false, arena: null, match: null, board: [], id: 0, spec: 0, clan: '', tag: '', server: '', kills: 0, deaths: 0, firing: false, scope: false, zoom: 0, reloadAt: 0, kick: 0, rtt: 0, rtts: [] });
   STATE.mp = false; STATE.started = false; STATE.mpDead = false; STATE.warmView = false; lampRush(false);
-  P.fly = false; P.crouch = false; P.speedMul = 1; STATE.aimK = 1;
+  P.fly = false; P.crouch = false; P.speedMul = 1; P.steady = false; STATE.aimK = 1;
   gun.visible = false; nadeHand.visible = false; if (vm) vm.update(0, { show: false });
   if (camera.fov !== SET.fov) { camera.fov = SET.fov; camera.updateProjectionMatrix(); }
   document.body.classList.remove('mp', 'dead', 'ffa', 'storm', 'storm-out', 'match-soon');   // without 'mp' the city fades out behind the card (src/ui/startfx.js)
@@ -1229,9 +1308,16 @@ function onMsg(m) {
       else { const s = spot(m.at[0], m.at[1], m.at[2]); if (s.d < 40) try { nadeBounce(ac(), actx.master, 'wall', 0.5 * (1 - s.d / 40), s.d, s.pan); } catch (e) {} }
       break;
     }
-    case 'bhit': { const body = m.v && m.v !== MP.id; hitTracer(m.bid, m.d, body);
+    case 'bhit': { const body = m.v && m.v !== MP.id; hitTracer(m.bid, m.d, body, !!m.thru);
       if (body) { const rv = remotes.get(m.v); if (rv) { rv.flinchT = performance.now(); rv.flinchZone = m.zone; const rs = remotes.get(m.by), bp = rs && rs.buf.length ? rs.buf[rs.buf.length - 1] : null; let dx = m.bd ? m.bd[0] : (bp ? m.at[0] - bp.x : Math.random() - 0.5), dz = m.bd ? m.bd[2] : (bp ? m.at[2] - bp.z : Math.random() - 0.5); const l = Math.hypot(dx, dz) || 1; rv.flinchDX = dx / l; rv.flinchDZ = dz / l; } }   // the victim jolts along the bullet's own way (bd), not merely away from the shooter
       if (body && m.by !== MP.id) { const s = spot(m.at[0], m.at[1], m.at[2]); if (s.d < 40) try { hitSound(ac(), actx.master, 'body', 0.6 * 4 / (4 + s.d) * (1 - s.d / 40), s.d, s.pan); } catch (e) {} } break; }   // the bullet reached a body: cut the tracer, bleed there; a bystander hears the impact (the shooter gets 'hit')
+    case 'rl': {   // somebody near changes his magazine: you hear it, and know he cannot fire
+      const rr = remotes.get(m.id), b = rr && rr.buf[rr.buf.length - 1]; if (!b || MP.dead) break;
+      const s = spot(b.x, b.y, b.z), v = 0.5 * Math.max(0, 1 - s.d / 24) ** 1.5, T = reloadMs(m.w, m.dry ? 0 : 1) / 1000;
+      if (byRound(m.w)) { for (let i = 0; i < 3; i++) hand('shell', v, s.d, s.pan, T + i * FEED[m.w].each / 1000); break; }
+      for (const [k, kind] of m.w === 4 ? RL_BELT : m.dry ? RL_DRY : RL_MAG) hand(kind, v, s.d, s.pan, k * T);
+      break;
+    }
     case 'hit': statEvent('hit', m); hitT = performance.now(); if (m.kill) { tone(880, 880, 0.12, 0.25, 'triangle'); tone(1320, 1320, 0.25, 0.25, 'triangle', 0.1); } else tone(m.head ? 2600 : 1700, m.head ? 2200 : 1400, 0.07, 0.2, 'square'); { const r = remotes.get(m.id), g = r && r.group.visible ? r.group.position : null; if (g) { const s = spot(g.x, g.y + 1.2, g.z); try { hitSound(ac(), actx.master, m.head ? 'head' : 'body', 0.75 * 6 / (6 + s.d), s.d, s.pan); } catch (e) {} if (m.dmg > 0) dmgFloat(g.x, g.y + 1.9, g.z, String(m.dmg), m.head ? 'head' : m.kill ? 'kill' : ''); } } if (SET.crossHit) { const hm = el('mpHit'); hm.className = m.head ? 'head' : m.kill ? 'kill' : ''; hm.hidden = false; hm.style.animation = 'none'; void hm.offsetWidth; hm.style.animation = ''; hitDur = m.kill ? 260 : 180; } break;   // every hit pops the marker afresh, even in a long burst
     case 'hurt': {
       const dmg = Math.max(0, MP.hp - m.hp);
@@ -1258,7 +1344,8 @@ function onMsg(m) {
         const kick = ul > 0.05 ? (-m.bd[0] / ul * Math.cos(P.yaw) + m.bd[2] / ul * Math.sin(P.yaw)) * 0.03 : -Math.sign(rel || Math.random() - 0.5) * 0.011;
         punch.y = Math.max(-0.045, Math.min(0.045, punch.y + kick * s + (Math.random() - 0.5) * 0.008));
         punch.r = Math.max(-0.025, Math.min(0.025, punch.r + (Math.random() - 0.5) * 0.02 * s));
-        MP.kick = Math.max(MP.kick, 0.45 + 0.25 * s); hurtBloom = Math.min(26, hurtBloom + 7 * s);
+        MP.kick = Math.max(MP.kick, 0.45 + 0.25 * s); hurtBloom = Math.min(26, hurtBloom + 7 * s); MP.supp = Math.min(1, MP.supp + 0.25 * s);
+        slowed.at = performance.now(); slowed.leg = m.z === 2;   // the blow breaks the stride, one in the leg longest (mpTick)
       }
       hurtAmp = Math.min(1, 0.5 + dmg / 70); el('mpHurt').style.opacity = String(hurtAmp);
       el('mpHurt').hidden = false; updatePanel();
@@ -1342,7 +1429,8 @@ function onMsg(m) {
     case 'bagTook': feed('+ ' + itemsLine(m.items) + (m.own ? ' — из вашего рюкзака' : ' — из рюкзака ' + m.name), 'sys'); tone(520, 880, 0.1, 0.24, 'triangle'); tone(880, 1180, 0.14, 0.2, 'triangle', 0.08); break;
     case 'coins': MP.coins = m.coins; feed((m.add < 0 ? '' : '+') + m.add + ' Ls ' + ({ kill: 'за убийство', cargo: 'за груз', win: 'за победу в раунде', holy: '— приз «Царя горы»', siege: '— приз штурма', drone: 'за сбитый дрон', admin: 'от администрации', petrol: 'за бензин' }[m.why] || '') + ' · на складе ' + m.coins.toLocaleString('ru-RU') + ' Ls', 'coin'); break;   // the coins go straight into the stash of the account (server/stash.mjs)
     case 'took': itemTook(m.id); if (m.to === MP.id) { feed('+ ' + pickupName(m) + (m.where === 'pack' ? ' · в рюкзак' : ''), 'sys'); tone(660, 990, 0.09, 0.22, 'triangle'); } break;
-    case 'inv': if (m.issued) MP.issued = m.issued; MP.ammo = m.mag.slice(); MP.reserve = m.reserve.slice(); MP.nades = m.nades; MP.smokes = m.smokes ?? MP.smokes; MP.napalms = m.napalms ?? MP.napalms; MP.meds = m.meds; if (m.sights) MP.sights = { ...m.sights }; if (Array.isArray(m.attach)) { MP.attach = m.attach.slice(); syncVm(); } if (Array.isArray(m.loadout)) MP.loadout = m.loadout.slice(); if (Array.isArray(m.pack)) MP.pack = m.pack.slice(); if (!MP.loadout.includes(MP.weapon)) { MP.weapon = MP.loadout[0]; models.forEach((mm, k) => { mm.visible = k === MP.weapon; }); if (vm) { vm.setWeapon(MP.weapon); vm.equip(); } } updatePanel(); break;
+    case 'inv': if (m.issued) MP.issued = m.issued; if (performance.now() - MP.lastShot > 400) MP.ammo = m.mag.slice();   // in the middle of a burst the page's own count is ahead of the message
+      MP.reserve = m.reserve.slice(); MP.nades = m.nades; MP.smokes = m.smokes ?? MP.smokes; MP.napalms = m.napalms ?? MP.napalms; MP.meds = m.meds; if (m.sights) MP.sights = { ...m.sights }; if (Array.isArray(m.attach)) { MP.attach = m.attach.slice(); syncVm(); } if (Array.isArray(m.loadout)) MP.loadout = m.loadout.slice(); if (Array.isArray(m.pack)) MP.pack = m.pack.slice(); if (!MP.loadout.includes(MP.weapon)) { MP.weapon = MP.loadout[0]; models.forEach((mm, k) => { mm.visible = k === MP.weapon; }); if (vm) { vm.setWeapon(MP.weapon); vm.equip(); } } updatePanel(); break;
     case 'attach': if (m.id === MP.id) { MP.attach = m.attach.slice(); syncVm(); updatePanel(); } else { const r = remotes.get(m.id); if (r) { r.attach = m.attach; if (r.av) m.attach.forEach((k, w) => r.av.setAttach(w, k)); } } break;
     case 'heal': { const got = m.hp - MP.hp; MP.hp = m.hp; MP.meds = m.meds; if (!m.quiet) { const auto = autoMedAt && performance.now() - autoMedAt < 2000; autoMedAt = 0; feed((auto ? 'Автоаптечка' : 'Аптечка') + ': +' + got + ' HP', 'sys'); tone(440, 660, 0.16, 0.25, 'sine'); } updatePanel(); break; }   // quiet: the race's regen and the prize top-up, no kit fanfare
     case 'boom': blastFx(m, m.k === 'gl' ? 0.75 : 1); break;   // the RG-6's round: a smaller blast — quieter, a shorter reach of the flash and the deafness
@@ -1488,7 +1576,7 @@ canvas.addEventListener('wheel', e => {
 }, { passive: false });
 canvas.addEventListener('contextmenu', e => { if (MP.on) e.preventDefault(); });
 canvas.addEventListener('mousedown', e => {
-  if (MP.on && e.button === 2 && !P.swim && rideAim()) { if (NAIM.on) { nadeCancel(); return; } if ((W().scope || MP.attach[MP.weapon]) && !MP.dead && !MP.reloadAt) MP.scope = SET.aimToggle ? !MP.scope : true; if (W().launcher && !MP.dead) MP.glAim = SET.aimToggle ? !MP.glAim : true; }   // right button: the sniper's own scope, or the sight mounted on any weapon; held, or a click in and a click out (Настройки → Оптика). The RG-6: the arc of its round (glAimTick)
+  if (MP.on && e.button === 2 && !P.swim && rideAim()) { if (NAIM.on) { nadeCancel(); return; } if (aimMode() && !MP.dead) MP.scope = SET.aimToggle ? !MP.scope : true; if (W().launcher && !MP.dead) MP.glAim = SET.aimToggle ? !MP.glAim : true; }   // right button: the sights of the gun in hand — its own or the mounted one (gunplay.mjs sightOf); held, or a click in and a click out (Настройки → Оптика). Pressed during a reload it brings them up when the gun is ready. The RG-6: the arc of its round (glAimTick)
   if (!MP.on || e.button !== 0) return;
   if (MP.dead) {   // the follow views: the click takes the next player; the free camera: it takes the mouse back
     if (MP.specMode === 2) { if (!STATE.touch && !STATE.locked && canvas.requestPointerLock) { try { const pr = canvas.requestPointerLock(); if (pr && pr.catch) pr.catch(() => {}); } catch (err) {} } }
@@ -1524,7 +1612,7 @@ window.addEventListener('keydown', e => {
   else if (e.code === SET.keys.smoke) { closeInv(); nadePrep('smoke'); }
   else if (e.code === SET.keys.napalm) { closeInv(); nadePrep('napalm'); }
   else if (e.code === SET.keys.reload) { closeInv(); nadeCancel(); reload(performance.now()); }
-  else if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') { const t = performance.now(); if (MP.scope && isDot(MP.attach[MP.weapon]) && !MP.dead && !MP.reloadAt && MP.zoom > 0.6 && !MP.dotBoostAt && t >= MP.dotBoostCd) { MP.dotBoostAt = t; tone(680, 920, 0.06, 0.14, 'sine'); } }   // the red dot's brief extra zoom on Shift, only while aiming through it (a press starts one peek; holding does not extend it)
+  else if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') { const t = performance.now(); if (MP.scope && aimMode() === 'dot' && !MP.dead && !MP.reloadAt && MP.zoom > 0.6 && !MP.dotBoostAt && t >= MP.dotBoostCd) { MP.dotBoostAt = t; tone(680, 920, 0.06, 0.14, 'sine'); } }   // the red dot's brief extra zoom on Shift, only while aiming through it (a press starts one peek; holding does not extend it)
   else if (e.code === SET.keys.w1) switchWeapon(0); else if (e.code === SET.keys.w2) switchWeapon(1); else if (e.code === SET.keys.w3) switchWeapon(2); else if (e.code === SET.keys.w4) switchWeapon(3); else if (e.code === SET.keys.w5) switchWeapon(4); else if (e.code === SET.keys.w6) switchWeapon(5); else if (e.code === SET.keys.w7) switchWeapon(6); else if (e.code === SET.keys.w8) switchWeapon(7); else if (e.code === SET.keys.w9) switchWeapon(8);
   else if (e.code === SET.keys.board) { e.preventDefault(); el('mpBoard').hidden = false; drawBoard(); }
   else if ((e.code === 'Enter' || (e.code === 'Space' && MP.specMode !== 2)) && MP.dead) { e.preventDefault(); respawn(); }   // in the free camera Space is up, Enter respawns
@@ -1561,7 +1649,7 @@ function applySights() {
 onChange(applySights); applySights();
 function crossTick(dt, now) {
   const cfg = CROSS[MP.weapon], w = W();
-  const show = !MP.dead && MP.zoom <= 0.6;
+  const show = !MP.dead && MP.zoom <= 0.5;
   const vis = show ? '' : 'hidden'; if (crossEl.style.visibility !== vis) crossEl.style.visibility = vis;
   if (show && crossEl.hidden) crossEl.hidden = false;   // whatever hid it (a lock release), the fight crosshair comes back
   if (!show) return;
@@ -1573,7 +1661,7 @@ function crossTick(dt, now) {
   const col = NAIM.on || !SET.crossAmmo ? SET.crossCol : MP.reloadAt ? '#ffc24d' : mag === 0 ? '#ff5a4d' : mag <= w.mag * 0.25 ? '#ffc24d' : SET.crossCol;   // the player's own colour while the grenade is aimed (the arcs round it tell the mode)
   const g = Math.round(crossGap * 2) / 2, key = MP.weapon + '|' + g + '|' + col;
   if (key !== crossKey) { crossKey = key; crossLook(crossEl, cfg, g, col); }   // the shape, the lines and the outline of Настройки → Прицел
-  if (MP.reloadAt && SET.crossReload) { const p = Math.min(1, (now - MP.reloadAt) / WEAPONS[MP.reloadW].reloadMs); crossRe.style.strokeDashoffset = (106.81 * (1 - p)).toFixed(1); crossEl.classList.add('reloading'); }
+  if (MP.reloadAt && SET.crossReload) { const p = Math.min(1, (now - MP.reloadAt) / MP.reloadMs); crossRe.style.strokeDashoffset = (106.81 * (1 - p)).toFixed(1); crossEl.classList.add('reloading'); }
   else crossEl.classList.remove('reloading');
 }
 
@@ -1603,6 +1691,12 @@ onFencePass((x, y, z, mat) => {
   if (!MP.on) return;
   const s = spot(x, y, z); if (s.d > 45) return;
   try { hitSound(ac(), actx.master, 'wall', 0.4 * 4 / (4 + s.d) * (1 - s.d / 45), s.d, s.pan, FENCE_SND[mat] || 'wood'); } catch (e) {}
+});
+// a bullet thrown off a hard face (impacts.js): the whine of it going away
+onRico((x, y, z) => {
+  if (!MP.on) return;
+  const s = spot(x, y, z); if (s.d > 90) return;
+  try { ricoSound(ac(), actx.master, 0.5 * 12 / (12 + s.d) * (1 - s.d / 90), s.d, s.pan); } catch (e) {}
 });
 // a window struck (glass.js): the snap of a hole, the crash of the pane, and the tinkle of its pieces landing — a few at a time
 let glassSndT = 0;
@@ -1658,52 +1752,54 @@ function nadeWarnTick() {
 
 // the mounted 8× optic: the wheel changes its magnification while scoped (4×–8×). The red dot's Shift peek is a brief
 // extra zoom (~3×) that ends on its own, then a short cooldown before the next press — it cannot be held indefinitely.
-const OPTIC_MIN = 4, OPTIC_MAX = 8, DOT_BOOST_MS = 1300, DOT_BOOST_CD = 700, DOT_BOOST_FOV = 26;
+const OPTIC_MIN = 4, OPTIC_MAX = 8, DOT_BOOST_MS = 1300, DOT_BOOST_CD = 700, DOT_BOOST_FOV = 26, IRON_FOV = 54, ACOG_MAG = 3;
+// the stride broken by a hit: for a third of a second, a leg for longer and more (P.speedMul)
+const slowed = { at: 0, leg: false };
+function slowedK(now) { const t = (now - slowed.at) / (slowed.leg ? 1100 : 380); return !slowed.at || t >= 1 ? 1 : 1 - (slowed.leg ? 0.5 : 0.3) * (1 - t * t); }
 /* ---------- every frame ---------- */
 function mpTick(dt) {
   if (!MP.on) return;
   const now = performance.now(), t = now - 120;
   if (voice) voice.update(dt); ambTick(dt); statEvent('tick', { dt }); if (stormState.on) stormTick(dt, now);
-  P.speedMul = holySpeedMul();   // the Lutheran bell hastens the holding side (the server judges the same speed)
+  reloadTick(now); recoilTick(dt, now); swayTick(dt); MP.supp = Math.max(0, MP.supp - dt / 2.4);
+  P.steady = MP.scope && !MP.dead && !MP.reloadAt && !!aimMode();   // the sights are coming up or at the eye: no sprint (player.js step)
+  { const dim = $('mpSupp'), k = MP.supp > 0.04 && !MP.dead ? MP.supp : 0; if (dim.hidden === k > 0) dim.hidden = !k; if (k) dim.style.opacity = (0.85 * k).toFixed(2); }
+  P.speedMul = holySpeedMul() * (1 - (1 - GUN[MP.weapon].walk) * MP.zoom) * slowedK(now);   // slower over the sights and for a moment after a hit; the Lutheran bell hastens the holding side (the server judges the same speed)
   if (MP.arena && !MP.dead) { const A = MP.arena, dx = P.x - A.cx, dz = P.z - A.cz, d = Math.hypot(dx, dz); if (d > A.r - 1) { P.x = A.cx + dx / d * (A.r - 1); P.z = A.cz + dz / d * (A.r - 1); edgeNotice(); } }   // the edge of the arena
   if ((MP.fpsT = (MP.fpsT || 0) - dt) <= 0) { MP.fpsT = 1; updatePanel(); }
-  el('mpReloadFill').style.width = (MP.reloadAt ? Math.min(1, (now - MP.reloadAt) / WEAPONS[MP.reloadW].reloadMs) * 100 : 0).toFixed(1) + '%';   // the reload bar under the rounds, every frame (the crosshair ring keeps its own)
+  el('mpReloadFill').style.width = (MP.reloadAt ? Math.min(1, (now - MP.reloadAt) / MP.reloadMs) * 100 : 0).toFixed(1) + '%';   // the reload bar under the rounds, every frame (the crosshair ring keeps its own)
   invTick(now);   // the reload bar of the inventory panel, if it is open
   if (!el('mpBurn').hidden && now - MP.burnAt > 700) el('mpBurn').hidden = true;   // the orange edge of the burn fades once out of the fire
   el('mpSlots').classList.toggle('show', now < slotsT);   // the belt of weapons: shown by a switch or the wheel, hidden once the choice settles
   const nv = nadeView(now);   // the arms with the grenade, or null
-  // the scope: the picture closes in and the gun goes out of sight. The mounted 8× optic zooms by its magnification
+  // the sights: the gun comes up to the eye (viewmodel.js) and the picture closes in. The mounted 8× optic zooms by its magnification
   // (the wheel changes it, 4×–8×); the red dot holds ~1.5× and Shift gives it a brief extra peek (~3×) that fades back.
-  { const at = MP.attach[MP.weapon], mode = at || (W().scope ? 'optic' : null), red = isDot(mode);   // the mounted sight, or the sniper's own scope
-    const want = MP.scope && mode && !MP.dead && !MP.reloadAt ? 1 : 0;
-    MP.zoom += (want - MP.zoom) * Math.min(1, dt * (red ? 18 : 14)); if (Math.abs(MP.zoom - want) < 0.01) MP.zoom = want;   // the red dot comes up quicker than the long scope
+  { const mode = aimMode(), G = GUN[MP.weapon], red = mode === 'dot', far = !!mode && farSight(mode), long = mode === 'scope';
+    const want = MP.scope && mode && !MP.dead && !MP.reloadAt && now >= MP.drawT ? 1 : 0;
+    MP.zoom = want ? Math.min(1, MP.zoom + dt * 1000 / G.raise) : Math.max(0, MP.zoom - dt * 1000 / (G.raise * 0.75));   // a heavy gun comes up slower (gunplay.mjs raise)
     const dotAim = red && want === 1;
     if (!dotAim) MP.dotBoostAt = 0;
     if (MP.dotBoostAt && now - MP.dotBoostAt >= DOT_BOOST_MS) { MP.dotBoostAt = 0; MP.dotBoostCd = now + DOT_BOOST_CD; }   // the peek ends on its own, then a cooldown before the next press
     const boostWant = dotAim && MP.dotBoostAt ? 1 : 0;
     MP.dotBoost += (boostWant - MP.dotBoost) * Math.min(1, dt * (boostWant ? 16 : 10)); if (Math.abs(MP.dotBoost - boostWant) < 0.01) MP.dotBoost = boostWant;
-    const fovDot = 50 - (50 - DOT_BOOST_FOV) * MP.dotBoost;   // the red dot ~1.5×, up to ~3× for the Shift peek
-    const fovOptic = 2 * Math.atan(Math.tan(SET.fov * Math.PI / 360) / MP.opticMag) * 180 / Math.PI;   // true optical magnification of the mounted 8×
-    const fovT = red ? fovDot : at === 'optic' ? fovOptic : 20;   // red dot, the wheel-adjustable 8×, the sniper's own ~3.5×
-    const fov = SET.fov - (SET.fov - fovT) * MP.zoom; if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = fov; camera.updateProjectionMatrix(); }
+    const mag = x => 2 * Math.atan(Math.tan(SET.fov * Math.PI / 360) / x) * 180 / Math.PI;   // the field of view of a true optical magnification x
+    const own = long && !MP.attach[MP.weapon];   // the СВД's own scope, ~3.5×; the mounted 8× goes by the wheel
+    const fovT = red ? 50 - (50 - DOT_BOOST_FOV) * MP.dotBoost : mode === 'iron' ? Math.min(SET.fov, IRON_FOV) : mode === 'acog' ? mag(ACOG_MAG) : own ? 20 : mag(MP.opticMag);
+    const e = MP.zoom * MP.zoom * (3 - 2 * MP.zoom), fov = SET.fov - (SET.fov - fovT) * e; if (Math.abs(camera.fov - fov) > 0.05 || (camera.fov !== fov && (e === 0 || e === 1))) { camera.fov = fov; camera.updateProjectionMatrix(); }
     STATE.aimK = 1 + (SET.adsSens - 1) * MP.zoom;   // the mouse while aiming (input.js look), on top of the slowing by the zoom
-    const scoped = MP.zoom > 0.6, dot = scoped && red;
+    const dot = red && MP.zoom > 0.85, scoped = far && MP.zoom > 0.8;   // the gun has come to the eye: the dot lights in its window, the picture of the scope takes the screen
     if (el('mpDot').hidden === dot) el('mpDot').hidden = !dot;   // the red dot of the collimator; the crosshair hides itself in crossTick
-    if (el('mpScope').hidden === (scoped && !dot)) el('mpScope').hidden = !(scoped && !dot);
-    if (scoped && !dot) { scopeBdc(fov); if (at === 'optic') { scopeMag.hidden = false; const lbl = MP.opticMag + '×'; if (scopeMag.textContent !== lbl) scopeMag.textContent = lbl; } else scopeMag.hidden = true; }
+    if (el('mpScope').hidden === scoped) el('mpScope').hidden = !scoped;
+    if (scoped) { scopeBdc(fov); const lbl = own ? '' : (long ? MP.opticMag : ACOG_MAG) + '×'; scopeMag.hidden = !lbl; if (scopeMag.textContent !== lbl) scopeMag.textContent = lbl; }
     if (dot) { dotHint.hidden = !!MP.dotBoostAt; dotHint.classList.toggle('cd', !MP.dotBoostAt && now < MP.dotBoostCd); }   // the hint dims while the peek recharges
-    gun.visible = !MP.dead && !nv && armed() && !P.swim && (red || MP.zoom < 0.5); }   // the grenade in hand (and the throw) replaces the gun; the long zoom hides the arms, the red dot keeps them
+    gun.visible = !MP.dead && !nv && armed() && !P.swim && !scoped; }   // the grenade in hand (and the throw) replaces the gun; the picture of a long sight hides the arms
   if (P.swim && !swimSaid) { swimSaid = true; feed('Вы плывёте: оружие убрано, Shift — быстрее. На берег — где он пологий, на набережную — по ступеням', 'sys'); }   // once a game
   if (P.swim && (NAIM.on || MP.scope || MP.glAim)) { if (NAIM.on) nadeCancel(); MP.scope = false; MP.glAim = false; }   // into the water: the grenade put away, the sight down
   if (!armed() && (NAIM.on || MP.scope || MP.glAim)) { if (NAIM.on) nadeCancel(); MP.scope = false; MP.glAim = false; }   // a passenger looks at the car from outside: no sight, no grenade there
   if (!driving()) ownSteps(dt); carTick(dt); tickNades(dt); zoneSoundTick(); roomTick(now); nadeWarnTick(); tickItems(dt, now); cargoTick(dt); holyTick(dt); siegeTick(dt); dronesTick(dt); spectate(dt, now); nadeAimTick(now); glAimTick(); nadeHandTick(nv);
   if (marks.size) MARK_MAT.opacity = 0.26 + 0.1 * Math.sin(now * 0.006);   // the mark's pillar breathes
   if (P.landH > 0) { const h = P.landH; P.landH = 0; if (h > FALL.safe && !MP.dead && MP.ws.readyState === 1) MP.ws.send(gamePacket({ t: 'fall', h: +h.toFixed(2) })); }   // a hard landing: the height goes to the server, which owns the damage
-  if (MP.reloadAt && now - MP.reloadAt >= WEAPONS[MP.reloadW].reloadMs) {   // the local picture of the reload; the server's 'inv' message is the truth. It finishes on the weapon that started it, even if another is in hand now
-    const rw = MP.reloadW; MP.reloadAt = 0; const k = Math.min(WEAPONS[rw].mag - MP.ammo[rw], MP.reserve[rw]);
-    MP.ammo[rw] += k; MP.reserve[rw] -= k; updatePanel();
-  }
-  MP.burst = Math.max(0, MP.burst - dt * 0.03); recoverRecoil(dt); crossTick(dt, now); autoHealTick(now);
+  MP.burst = Math.max(0, MP.burst - dt * DECAY); heatTick(dt, now); crossTick(dt, now); autoHealTick(now);
   { const pk = Math.exp(-dt * 8); punch.p *= pk; punch.y *= pk; punch.r *= pk; if (punch.p < 1e-4) punch.p = 0; if (Math.abs(punch.y) < 1e-4) punch.y = 0; if (Math.abs(punch.r) < 1e-4) punch.r = 0; }   // the aim punch springs back
   if ((MP.pingT -= dt) <= 0 && MP.ws.readyState === 1) { MP.pingT = MP.rtts.length < 5 ? 0.5 : 2; MP.ws.send(gamePacket({ t: 'ping', c: performance.now(), rtt: MP.rtt })); }   // the first five come fast, to fill the window
   if (MP.firing && W().auto) fire(now);
@@ -1749,14 +1845,22 @@ function mpTick(dt) {
   BODIES.length = nb; burnBodies(BODIES, dt, sparedBy); transitSelf(now);
   tickFx(dt);
   MP.kick = Math.max(0, MP.kick - dt * 9); gun.position.z = -0.45 + MP.kick * 0.05; gun.rotation.x = MP.kick * 0.06; gun.rotation.z = punch.r * 1.6;   // the gun tilts with the flinch of the view
-  if (MP.reloadAt) gun.rotation.x = -0.5 * Math.sin(Math.min(1, (now - MP.reloadAt) / WEAPONS[MP.reloadW].reloadMs) * Math.PI);
+  if (MP.reloadAt) gun.rotation.x = -0.5 * Math.sin(Math.min(1, (now - MP.reloadAt) / MP.reloadMs) * Math.PI);
   if (vm) {   // the arms with the weapon in hand: your speed over the ground chooses the clip of the steps; the reload follows its progress
     vmSpeed += (Math.hypot(P.x - vmX, P.z - vmZ) / Math.max(dt, 1e-3) - vmSpeed) * Math.min(1, dt * 8); vmX = P.x; vmZ = P.z; if (vmSpeed > 40 || driving()) vmSpeed = 0;
-    vm.update(dt, { show: gun.visible && vm.has(MP.weapon), nade: nv, speed: vmSpeed, reload: MP.reloadAt && MP.reloadW === MP.weapon ? (now - MP.reloadAt) / WEAPONS[MP.weapon].reloadMs : -1, yaw: P.yaw, pitch: P.pitch, kick: MP.kick, climb: P.vault ? 1 : 0, ads: isDot(MP.attach[MP.weapon]) ? MP.zoom : 0 });
+    vm.update(dt, { show: gun.visible && vm.has(MP.weapon), nade: nv, speed: vmSpeed, reload: reloadClip(now), yaw: P.yaw, pitch: P.pitch, kick: MP.kick, climb: P.vault ? 1 : 0, ads: MP.zoom });
   }
   flashLit(dt);
   if (hitT && now - hitT > hitDur) { hitT = 0; el('mpHit').hidden = true; }
   if (hurtT) { const ha = now - hurtT; if (ha > 600) { hurtT = 0; el('mpHurt').hidden = true; } else el('mpHurt').style.opacity = (hurtAmp * (1 - ha / 600)).toFixed(3); }   // the red vignette flares, then fades
+}
+// a barrel fired hot smokes on after the burst: thin wisps from the muzzle while the gun hangs still in the hands
+let heatT = 0;
+function heatTick(dt, now) {
+  MP.heat = Math.max(0, MP.heat - dt * 0.22);
+  if (MP.heat < 0.45 || now - MP.lastShot < 120 || !gun.visible || (heatT -= dt) > 0) return;
+  heatT = 0.09; if (vm && vm.has(MP.weapon)) vm.muzzle(MV); else ownFlash().group.getWorldPosition(MV);
+  muzzleSmoke(MV.x, MV.y, MV.z, null, Math.min(1, MP.heat));
 }
 /* ---------- the BDC ladder of the long scope ----------
    The three lower marks are holdover hashes calibrated against the bullet's real fall (BULLET_G, the weapon's vel):
@@ -1770,6 +1874,7 @@ function scopeBdc(fov) {
   const key = w + ':' + fov.toFixed(2) + ':' + window.innerHeight;
   if (key === bdcKey) return; bdcKey = key;
   const pxPerRad = (window.innerHeight / 2) / Math.tan(fov * Math.PI / 360);
+  el('mpScope').classList.toggle('tight', bulletDrop(range, vel, WSRV[w].drag || 0) / range * pxPerRad < 26);   // a flat shot over a short range: the marks would lie on the cross
   const marks = el('mpScope').querySelectorAll('s.b1, s.b2, s.b3');
   [0.5, 0.75, 1].forEach((k, i) => {
     const L = range * k, px = bulletDrop(L, vel, WSRV[w].drag || 0) / L * pxPerRad;

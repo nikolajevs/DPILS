@@ -40,7 +40,23 @@ const SIGHT_MOUNT = [
 /* Looking through a red dot: eye — the middle of its window in its own file, d — how far ahead of the eye the window
    comes (metres). The models are at their true size, so the window (2.5–3.5 cm) is brought close, the same on every gun,
    and takes about a fifth of the height of the screen, the picture round it left free. */
-const DOT_VIEW = { sight: { eye: [0, 0.0415, 0.02], d: 0.17 }, mro: { eye: [0.00155, 0.0495, -0.03], d: 0.13 } };
+const DOT_VIEW = { sight: { eye: [0, 0.0415, 0.02], d: 0.17 }, mro: { eye: [0.00155, 0.0495, -0.03], d: 0.13 }, optic: { eye: [-0.0076, 0.0365, -0.17], d: 0.1 } };
+/* Looking over the sights the gun comes with, in the frame of its file: rear — the notch, the ring or the window the eye
+   looks through, front — the top of the post; the line from one to the other is laid along the view, so the post stands
+   in the notch at the middle of the screen, where the bullet goes. d: how far ahead of the eye the rear one comes; up:
+   which way is up for the sights (the AK of the file is held tilted). Measured off the models (an orthographic view of
+   each along and across the bore, by millimetres). The СВД has none here: its scope and the ACOG fill the screen. */
+const OWN_AIM = [
+  { rear: [-0.1174, 1.5169, 0.434], front: [-0.1161, 1.5159, 0.785], d: 0.17, up: [0.14, 0.99, 0] },   // АК: the notch of the leaf, the post between its ears
+  { rear: [0, 0.0905, 0.101], front: [0, 0.0747, 0.74], d: 0.12 },   // Remington: the ring, the bead at the end of the barrel
+  null,
+  { rear: [0.0092, 0.0763, 0.008], front: [0.0092, 0.0763, 0.2], d: 0.19 },   // Makarov: the window of its micro dot
+  { rear: [0, 0.1285, -0.02], front: [0, 0.1285, 0.43], d: 0.12 },   // Minimi: the aperture, the post in its ring
+  { rear: [0.001, 0.1455, 0.03], front: [0.001, 0.1455, 0.3], d: 0.16 },   // M4A1: the window of its EOTech
+  { rear: [0, 0.1265, 0.015], front: [0, 0.126, 0.42], d: 0.065 },   // SCAR-L: the aperture, the post
+  { rear: [0, 0.117, 0], front: [0, 0.117, 0.2], d: 0.1 },   // AR-15: the eyepiece of its ACOG
+  null,
+];
 /* The 8× optic (item_optic.glb) is 36 cm long: its rings stand 7.5 cm apart (their feet 5.5 cm behind and 2 cm ahead of
    the origin of the file, at y=0), and its tube is not in the middle of the box — the side turret pushes the box out, so
    the tube's axis is 7.6 mm to the right of the origin (x −0.0076) and 3.65 cm above the feet. Where the red dot's spot
@@ -144,7 +160,7 @@ function drawOver(m) {
 const OFFSET = new THREE.Vector3(0, 0.035, -0.015);   // the rifle a touch higher and farther than the file holds it: more of it in sight
 function makeViewmodel(parent) {
   if (!ak) return null;
-  const g = ak.gltf, rig = g.scene, holder = new THREE.Group(), sway = new THREE.Group();
+  const g = ak.gltf, rig = g.scene, jolt = new THREE.Group(), holder = new THREE.Group(), sway = new THREE.Group();   // jolt: the push of a shot, over everything the arms do
   rig.rotation.y = Math.PI; rig.position.set(-EYE.x, -EYE.y, EYE.z).add(OFFSET);   // the eyes on the camera, +z of the file along −z of the camera
   rig.traverse(o => {
     if (!o.isMesh) return;
@@ -153,7 +169,7 @@ function makeViewmodel(parent) {
     if (o.material.map) o.material.map.anisotropy = 4;
   });
   const akMeshes = []; rig.traverse(o => { if (o.isMesh && /^Material\.00[07]/.test(o.material.name)) akMeshes.push(o); });   // the rifle itself, hidden under the other weapons
-  sway.add(rig); holder.add(sway); holder.visible = false; parent.add(holder);
+  sway.add(rig); holder.add(sway); holder.visible = false; jolt.add(holder); parent.add(jolt);
   // the bones of the arms (the twist bones between them follow) and the middle knuckles, that tell where a palm is
   const B = re => { let f = null; rig.traverse(o => { if (!f && o.isBone && re.test(o.name)) f = o; }); return f; };
   const arm = s => [B(new RegExp('^DEF-upper_arm' + s + '_')), B(new RegExp('^DEF-forearm' + s + '_')), B(new RegExp('^DEF-hand' + s + '_'))];
@@ -165,6 +181,8 @@ function makeViewmodel(parent) {
   for (const c of g.animations) { const a = mixer.clipAction(c); a.play(); a.weight = 0; act[c.name] = a; }
   if (act.idle) act.idle.weight = 1;
   for (const k of ['fire', 'reload', 'equip']) if (act[k]) act[k].timeScale = 0;   // driven by hand: their time is set every frame
+  const akFile = new THREE.Object3D();   // a point of the AK's own file rides the rifle's bone under this (its sights)
+  if (ak.root) { restInv.decompose(akFile.position, akFile.quaternion, akFile.scale); ak.root.add(akFile); }
   const muzzle = new THREE.Object3D(), flash = makeFlash({ wrap: drawOver });
   if (ak.root) {   // the muzzle rides the bone of the rifle; its flash points along the barrel (+z of the file) in metres
     rig.updateMatrixWorld(true); muzzle.position.copy(ak.root.worldToLocal(rig.localToWorld(ak.muzzle.clone()))); ak.root.add(muzzle);
@@ -183,7 +201,7 @@ function makeViewmodel(parent) {
     inner.position.copy(V3(sp.grip)).negate(); inner.add(model); box.add(inner); mz.position.copy(muzzleOf(src)).sub(V3(sp.grip)); box.add(mz); ak.root.add(box);
     FL.set(mz, { q: new THREE.Quaternion(), s: 1 });
     guns[i] = { box, muzzle: mz, shift, own: ownSight(i, model), dL: ak.palm.R.clone().add(shift).add(V3(sp.fore)).sub(V3(sp.grip)).sub(ak.palm.L) };
-    if (attachK[i]) placeScope(i);   // a sight mounted before the model came
+    if (attachK[i] || i === 2) placeScope(i);   // a sight mounted before the model came
     setWeapon(cur); return true;
   }
   function setWeapon(i) {
@@ -200,7 +218,7 @@ function makeViewmodel(parent) {
   const keep = o => o.traverse(c => { if (c.isMesh) { c.frustumCulled = false; c.castShadow = false; c.receiveShadow = true; c.material = drawOver(worldSpace(c.material.clone())); } });
   function placeScope(i) {
     if (scopes[i]) { scopes[i].removeFromParent(); scopes[i].traverse(o => { if (o.isMesh) o.material.dispose(); }); scopes[i] = null; }
-    const kind = attachK[i];
+    const kind = attachK[i] || (i === 2 ? 'optic' : null);   // the СВД's own scope: its model has none, so it wears the same tube
     if (guns[i]) showOwn(i, guns[i].own, kind);
     if (!kind) return;
     const n = prop(kind); if (!n) return;
@@ -220,7 +238,7 @@ function makeViewmodel(parent) {
   }
   // every weapon of the game (WEAPONS, mp.js) has its own: the M4, the SCAR and the AR-15 were once folded onto the Minimi
   function attach(i, kind) { i = Math.max(0, Math.min(HOLD.length - 1, i | 0)); kind = kind || null; if (attachK[i] === kind && (!kind || scopes[i])) return; attachK[i] = kind; placeScope(i); }
-  onProps(() => { for (let i = 0; i < HOLD.length; i++) if (attachK[i]) placeScope(i); });
+  onProps(() => { for (let i = 0; i < HOLD.length; i++) if (attachK[i] || i === 2) placeScope(i); });
   // after the clip: the right wrist out with the pistol, the left onto the handguard of the weapon in hand while the
   // clip has it on the rifle's (not while it fetches a magazine); each hand keeps the turn the clip gave it
   const G = new THREE.Matrix4(), G3 = new THREE.Matrix3(), T = new THREE.Vector3(), D = new THREE.Vector3(), P1 = new THREE.Vector3(), P2 = new THREE.Vector3(), Qh = new THREE.Quaternion(), Qa = new THREE.Quaternion();
@@ -391,22 +409,52 @@ function makeViewmodel(parent) {
       swX += (Math.max(-0.05, Math.min(0.05, dy * 0.6)) - swX) * Math.min(1, dt * 10); swY += (Math.max(-0.04, Math.min(0.04, (s.pitch - lastPitch) * 0.6)) - swY) * Math.min(1, dt * 10);
     }
     swX *= Math.max(0, 1 - dt * 6); swY *= Math.max(0, 1 - dt * 6);
-    // aiming through a red dot: the sway and the kick die away, and the window of the sight comes to the centre of
-    // the camera (the holder slides against the bone's place of this frame); the optic hides the arms entirely (mp.js)
-    adsT += ((s.ads || 0) - adsT) * Math.min(1, dt * 12);
+    // aiming: the sway dies away and the sights come to the eye — the line from the rear one to the front one along the
+    // view, whatever the clip does with the bone in this frame; the long scopes then hide the arms entirely (mp.js)
+    adsT = s.ads || 0;
     const calm = 1 - 0.85 * adsT;
     climbT += ((s.climb || 0) - climbT) * Math.min(1, dt * (s.climb ? 14 : 8));   // over a fence (player.js vaultTry): the gun goes down and aside, the hands busy
-    sway.rotation.set((-swY + (s.kick || 0) * 0.035) * calm - 0.55 * climbT, -swX * calm + 0.25 * climbT, 0.45 * climbT); sway.position.z = (s.kick || 0) * 0.03 * calm; sway.position.y = -0.12 * climbT; lastYaw = s.yaw; lastPitch = s.pitch;   // and kicks back at a shot (kick 1 → 0, mp.js)
-    const sc = scopes[cur];
-    const dv = sc && DOT_VIEW[attachK[cur]];
-    if (dv && adsT > 0.001) {
-      T.fromArray(dv.eye); sc.localToWorld(T); holder.worldToLocal(T);
-      holder.position.set(-T.x * adsT, -T.y * adsT, (-dv.d - T.z) * adsT);
-    } else holder.position.set(0, 0, 0);
+    sway.rotation.set((-swY + (s.kick || 0) * 0.014) * calm - 0.55 * climbT, -swX * calm + 0.25 * climbT, 0.45 * climbT); sway.position.z = (s.kick || 0) * 0.01 * calm; sway.position.y = -0.12 * climbT; lastYaw = s.yaw; lastPitch = s.pitch;   // and kicks back at a shot (kick 1 → 0, mp.js)
+    holder.quaternion.identity(); holder.position.set(0, 0, 0);
+    const d = !nd && adsT > 0.001 ? sightLine() : 0;
+    if (d) {
+      const e = adsT * adsT * (3 - 2 * adsT);
+      AZ.copy(AR).sub(AF).normalize(); AX.crossVectors(AU.sub(AR), AZ).normalize(); AY.crossVectors(AZ, AX);
+      AQ.setFromRotationMatrix(AM.makeBasis(AX, AY, AZ)).invert(); holder.quaternion.slerp(AQ, e);
+      holder.position.set(0, 0, -d * e).addScaledVector(AR.applyQuaternion(holder.quaternion), -e);
+      holder.position.y -= 0.03 * Math.sin(Math.PI * e);   // on the way it comes up from below, not across the view
+    }
+    pushTick(dt, adsT);
+  }
+  // the rear sight, the front one and a point over the rear one in the frame of the holder (AR, AF, AU): of the mounted
+  // sight, or the gun's own; gives how far ahead of the eye the rear one belongs, 0: nothing to aim by
+  const AR = new THREE.Vector3(), AF = new THREE.Vector3(), AU = new THREE.Vector3(), AX = new THREE.Vector3(), AY = new THREE.Vector3(), AZ = new THREE.Vector3(), AM = new THREE.Matrix4(), AQ = new THREE.Quaternion();
+  function sightLine() {
+    const sc = scopes[cur], dv = sc && DOT_VIEW[sc.userData.sight], own = OWN_AIM[cur];
+    let node, d;
+    if (dv) { node = sc; AR.fromArray(dv.eye); AF.copy(AR); AF.z += 0.2; AU.copy(AR); AU.y += 0.05; d = dv.d; }
+    else if (own && (cur === 0 ? ak.root : guns[cur])) {
+      node = cur === 0 ? akFile : guns[cur].box; AR.fromArray(own.rear); AF.fromArray(own.front); AU.fromArray(own.up || [0, 1, 0]).multiplyScalar(0.05).add(AR); d = own.d;
+      if (cur) { T.fromArray(HOLD[cur].grip); AR.sub(T); AF.sub(T); AU.sub(T); }
+    } else return 0;
+    node.updateWorldMatrix(true, false); holder.updateWorldMatrix(true, false); AM.copy(holder.matrixWorld).invert().multiply(node.matrixWorld);
+    AR.applyMatrix4(AM); AF.applyMatrix4(AM); AU.applyMatrix4(AM); return d;
+  }
+  // the push of a shot: the gun goes back into the shoulder, its muzzle up and a little aside, and comes back as a
+  // damped spring — turned about the shoulder, behind and under the eye. Over the sights it is held tighter.
+  const PIVOT = V3([0.05, -0.16, 0.08]), PK = { z: 0, vz: 0, r: 0, vr: 0, y: 0, vy: 0 };
+  function pushTick(dt, aimed) {
+    for (let left = Math.min(dt, 0.1); left > 1e-5;) {   // short steps: a stiff spring at a low frame rate would ring
+      const h = Math.min(left, 0.008); left -= h;
+      for (const [x, v, k, c] of [['z', 'vz', 420, 30], ['r', 'vr', 340, 25], ['y', 'vy', 260, 22]]) { PK[v] += (-k * PK[x] - c * PK[v]) * h; PK[x] += PK[v] * h; }
+    }
+    const a = 1 - 0.55 * aimed;
+    jolt.rotation.set(PK.r * a, PK.y * a, -PK.y * 0.6 * a);
+    jolt.position.copy(PIVOT).applyEuler(jolt.rotation).negate().add(PIVOT); jolt.position.z += PK.z * (1 - 0.3 * aimed);
   }
   return {
     group: holder, update, act,
-    fire(scale) { fireT = 0; flash.fire(1, scale); },
+    fire(scale, push = 1) { fireT = 0; flash.fire(1, scale); PK.vz += 0.95 * push; PK.vr += 1.25 * push; PK.vy += (Math.random() - 0.5) * 0.9 * push; },   // push: how hard this gun kicks (gunplay.mjs GUN)
     get glow() { return glow; },   // the brightness of the flash now, for its light (mp.js)
     equip() { equipT = 0; },
     muzzle(v) { return (guns[cur] ? guns[cur].muzzle : muzzle).getWorldPosition(v); },
