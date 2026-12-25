@@ -21,7 +21,7 @@ import './game/mobile.js';
 import './ui/auth.js';
 import './ui/hud.js';
 import './ui/map.js';
-import { PP, askShaders, renderFrame, warmUp } from './render/post.js';
+import { PP, askShaders, renderFrame, updateLod, warmUp } from './render/post.js';
 import { captureProbes, probeState } from './render/cityprobe.js';
 import { MIRROR_CITY } from './render/mirror-city.js';
 import { MIRROR } from './render/mirror.js';
@@ -114,6 +114,11 @@ const W = { materials: 2800, ground: 600, lines: 1600, houses: 1300, blocks: 300
    weight that no step took by the end, would make the bar stand or jump at the end: both are told in the console. */
 const WSUM = Object.values(W).reduce((a, b) => a + b, 0), wLeft = new Set(Object.keys(W));
 let wDone = 0;
+/* A page opened by the tools that look at the city without a screen (tools/quick.mjs) carries window.__tool; a player's
+   has none, and loads as if this were not here. crop (src/boot.js): the data cut to the places looked at; lean: without
+   what no view of a place shows (the players and the guns, the pictures of the inventory, the lobby); look: the camera
+   put at its first view before the shaders are asked for; sees(object): whether that view can need its shaders. */
+const TOOL = window.__tool || {};
 const step = (key, text, share = 1, reported = false) => {
   if (!(key in W)) console.error(`loading bar: the step «${key}» has no weight in W (src/main.js)`);
   const w = (W[key] || 0) * share, [a, b] = PHASE.build, f0 = a + (b - a) * Math.min(1, wDone / WSUM); wDone += w; wLeft.delete(key);
@@ -124,12 +129,12 @@ const step = (key, text, share = 1, reported = false) => {
     const before = new Set(scene.children);   // the lights, the sky and the pools of the game: not the city (src/render/batch.js)
     // the players and the guns of the game: their files come while the city is built (src/game/mp.js loadModels)
     let modelsF = 0, modelsStep = false;
-    const models = loadModels(f => { modelsF = f; if (modelsStep) loading.part(f); });
+    const models = TOOL.lean ? Promise.resolve() : loadModels(f => { modelsF = f; if (modelsStep) loading.part(f); });
     // the lobby has a context of its own (src/ui/lobby.js): made ready beside the build once those files are here; on a
     // phone after it, when the arrays of the city are let go
     let stage = null;
     const lobby = () => (stage ||= (async () => { prepareUi(); await warmLobby(); })().catch(e => console.error(e)));
-    if (!TOUCH) models.then(lobby);
+    if (!TOUCH && !TOOL.lean) models.then(lobby);
     // the heights first: the helpers beside the page cut the ground to them (src/world/ground-jobs.js) while the page
     // paints the textures and plans the houses, which do not stand on it
     openHelpers();
@@ -169,11 +174,12 @@ const step = (key, text, share = 1, reported = false) => {
     await Promise.race([models, new Promise(r => setTimeout(r, 60000))]); modelsStep = false; await warmSamples(true);
     // the pictures of the inventory (src/game/inv-icons.js): shot 5 s into the fight, they compiled ~25 programs there and
     // stopped it for a second and a half
-    await makePics();
+    if (!TOOL.lean) await makePics();
     // the shaders of every material, a few at a time, compiled beside the page (src/render/programs.js) before anything
     // draws the city: the cubes of the reflections, then the first frame (shadow map, environment, post-processing)
     shrinkCanvases(scene);   // a touch screen: the big canvases of the city at half their size, before they are uploaded (src/render/shrink.js)
-    await step('shaders', 'Готовлю шейдеры…', 1, true); await warmUp(f => loading.part(f), loading.frame); firstMap();
+    if (TOOL.look) { TOOL.look({ P, STATE, camera, scene, terrainH }); updateLod(); }
+    await step('shaders', 'Готовлю шейдеры…', 1, true); await warmUp(f => loading.part(f), loading.frame, TOOL.sees); firstMap();
     await step('probes', 'Снимаю отражения города…'); await captureProbes();   // the city cubes for water and glass, once per time of day
     await step('frame', 'Рисую первый кадр…'); frame(performance.now(), false);
     await warmSamples(false);
@@ -184,7 +190,7 @@ const step = (key, text, share = 1, reported = false) => {
     // the lobby opens only now (src/ui/start.js): its stage and the chosen figure made ready first, so it opens at once
     // (src/ui/lobby.js warmLobby; 15 s at most — a lobby that cannot come keeps its silhouette, the game goes on)
     await step('lobby', 'Готовлю лобби…');
-    await Promise.race([lobby(), new Promise(r => setTimeout(r, 15000))]);
+    if (!TOOL.lean) await Promise.race([lobby(), new Promise(r => setTimeout(r, 15000))]);
     if (wLeft.size) console.error(`loading bar: weights in W (src/main.js) that no step took: ${[...wLeft].join(', ')}`);
     await loading.done();
     if (document.body.classList.contains('mp')) $('view').classList.add('shown');   // the city fades in only in a fight; src/ui/startfx.js owns the rule

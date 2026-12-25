@@ -544,12 +544,12 @@ const sceneTarget = () => { if (!POST) return; renderer.getDrawingBufferSize(PXV
 const PASSES = POST ? [[matAO, () => PP.ao], [matAoBlur, () => PP.ao2], [matSSR, () => PP.ssr], [matGlowIn, () => PP.bl[0]], [matGlowDown, () => PP.bl[1]], [matGlowUp, () => PP.bl[0]], [matRays, () => PP.ao2], [matFinal, () => PP.end], [matEdge, () => null]] : [];
 function compilePass([m, t]) { fsQuad.material = m; renderer.setRenderTarget(t()); renderer.compile(fsScene, fsCam); renderer.setRenderTarget(null); }
 const askShaders = (before, nextFrame, more = []) => askEarly([scene, ...more], before, camera, sceneTarget, nextFrame, PASSES.map(p => () => compilePass(p)));
-async function warmUp(report, nextFrame) {
+async function warmUp(report, nextFrame, only) {
   endEarly();
-  const objs = combos(), batch = 12, until = performance.now() + 60000;
+  const objs = combos(only), batch = 12, until = performance.now() + 60000;
   const target = sceneTarget;
   target();
-  try { compileShadows(renderer, scene, camera); } finally { renderer.setRenderTarget(null); }
+  try { compileShadows(renderer, scene, camera, only); } finally { renderer.setRenderTarget(null); }
   let ready = renderer.info.programs.length;
   for (let i = 0; i < objs.length;) {
     target();
