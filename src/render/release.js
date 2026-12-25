@@ -14,7 +14,8 @@ import { renderer, scene } from './renderer.js';
    – the big canvases of the signs and atlases (≥ 512², not in the page itself): once every texture drawn from one has
      been uploaded, the canvas is cut to 1×1 and its pixels are freed. A canvas texture updated again later (the
      clock of the landmarks is far smaller and stays) keeps its picture on the video card and warns in the console
-     instead of uploading a blank pixel; one whose image is swapped for a loaded file updates as usual.
+     instead of uploading a blank pixel; one whose image is swapped for a loaded file updates as usual. The atlases of
+     the facades lie in arrays of textures (src/render/array-texture.js) and go the moment they are drawn there.
 
    Not here: the decoded pictures of the models (ImageBitmap): the lobby draws the same textures with its own renderer
    (src/ui/lobby.js) and the characters of other players come into the fight later, so they still need them.
@@ -79,9 +80,13 @@ function releaseCanvases() {
     tryFree();
   }
 }
+// a canvas whose picture is on the video card for good: its pixels go
+function freeCanvas(cv) {
+  if (OFF) return;
+  RELEASE.canvases++; RELEASE.canvasBytes += cv.width * cv.height * 4; cv.width = cv.height = 1;
+}
 function free(cv, ts) {
-  RELEASE.canvases++; RELEASE.canvasBytes += cv.width * cv.height * 4;
-  cv.width = cv.height = 1;
+  freeCanvas(cv);
   for (const t of ts) {
     if (t.image !== cv) continue;
     // an update of the freed canvas would upload one pixel: keep the picture on the video card and say so; a texture
@@ -99,4 +104,4 @@ renderer.domElement.addEventListener('webglcontextrestored', () => {
   location.reload();
 });
 
-export { RELEASE, itemsOf, releaseCanvases, releaseOnUpload };
+export { RELEASE, freeCanvas, itemsOf, releaseCanvases, releaseOnUpload };

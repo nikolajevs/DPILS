@@ -18,6 +18,7 @@ import { RING_AREAS } from './roundabouts.js';
 import { scene } from '../render/renderer.js';
 import { due, pause, rest } from '../core/pause.js';
 import { GB, polyA } from '../core/geometry.js';
+import { mainAxis } from '../core/paving.js';
 import { bbox, dec, hb, pip, rnd, sh, triangulate } from '../core/util.js';
 import { C, HX, HY, WL } from '../core/env.js';
 
@@ -318,7 +319,8 @@ async function buildGround() {
     land.ensure(flat.length / 2);
     if (grpN.length < v0 + flat.length / 2) { const g2 = new Uint8Array(Math.max(grpN.length * 2, v0 + flat.length / 2)); g2.set(grpN); grpN = g2; }
     grpN.fill(AREA_GRP[cls] || 0, v0, v0 + flat.length / 2);
-    for (let i = 0; i < flat.length; i += 2) land.vert(flat[i], 0, flat[i + 1], 0, 1, 0, col);
+    const lay = AREA_GRP[cls] === 8 ? mainAxis(a.rings) : [0, 0];   // a square: the direction of its paving, in the normal (its shader takes that of the terrain)
+    for (let i = 0; i < flat.length; i += 2) land.vert(flat[i], 0, flat[i + 1], lay[0], 1, lay[1], col);
     for (let i = 0; i < tris.length; i += 3) land.triUp(v0 + tris[i], v0 + tris[i + 1], v0 + tris[i + 2]);
   }
   const nv = land.v;

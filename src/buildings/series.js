@@ -3,7 +3,10 @@ import { STATE } from '../core/state.js';
 import { lr } from '../landmarks/tiles.js';
 import { band, farDoor, flatRoof, gableTrim, roofFace, vband } from './walls.js';
 import { OPEN_R, ROOM_LIGHT_GLSL, SAMPLE_GLSL, WEAR_GLSL, std } from '../render/materials.js';
-import { bakeAO, bakeNormals, mkCanvas, toTex } from '../render/textures.js';
+import { BRICK_GREY, bakeAO, bakeNormals, mkCanvas } from '../render/textures.js';
+import { canvasArray } from '../render/array-texture.js';
+import { GRAIN, loadGrain } from '../render/grain.js';
+import { SUN_DIR, WALL_GLSL, WALL_NORMAL, WALL_X, linGrey, wallSun } from '../render/wall-grain.js';
 import { U } from '../render/renderer.js';
 import { PU } from '../render/cityprobe.js';
 import { GLASS_GLSL, MU, addMirrorWall, glassLights } from '../render/mirror.js';
@@ -19,7 +22,7 @@ import { plinthFace, plinthLedge, plinthOf, plinthOpenings } from './plinths.js'
 import { walkSlab } from '../world/walkgrid.js';
 import { addLight } from '../world/lamp-light.js';
 import { lmBar } from '../landmarks/helpers.js';
-import { kimEnt, kimOf, kimType } from './houses.mjs';
+import { SET_BACK, kimEnt, kimOf, kimType } from './houses.mjs';
 import { SER, serSections, serType } from './series-axes.mjs';
 import { mieraBuild, mieraOf } from './miera.js';
 import { kandBuild, kandOf } from './kandavas.js';
@@ -85,6 +88,11 @@ function seriesAtlas() {
   const pk = mkCanvas(CW * SER_COLS, CH * SER_ROWS), p = pk.getContext('2d', { willReadFrequently: true });
   p.fillStyle = 'rgb(230,0,128)'; p.fillRect(0, 0, pk.width, pk.height);
   const kinds = [];   // the wall material of each cell, for the grain of the baked normal map
+  /* The windows of each cell for the shader (recess, src/render/wall-grain.js): over every texel along the storey the
+     opening that covers it, [left, bottom, right, top] in cells, apart for the lower half of the storey and the upper (the
+     landings have two over each other); nothing: right = 0. + 1 to the left: the wall of the cell is of brick */
+  const WX = 512, wins = new Float32Array(WX * SER_COLS * SER_ROWS * 2 * 4);
+  const opening = (k, x0, y0, x1, y1) => { for (let h = 0; h < 2; h++) if (y0 < (h + 1) / 2 && y1 > h / 2) for (let i = Math.max(0, Math.floor(x0 * WX)); i <= Math.min(WX - 1, Math.floor(x1 * WX)); i++) wins.set([Math.max(0, x0), y0, x1, y1], ((k * 2 + h) * WX + i) * 4); };
   const cell = (k, Wm, Hm, wall, draw, pj = 4) => {
     kinds[k] = wall === 'brick' ? 'brick' : 'concrete';
     const ox = (k % SER_COLS) * CW, oy = Math.floor(k / SER_COLS) * CH, sx = CW / Wm, sy = CH / Hm;
@@ -95,10 +103,7 @@ function seriesAtlas() {
     g.save(); m.save(); p.save(); for (const c of [g, m, p]) { c.beginPath(); c.rect(ox, oy, CW, CH); c.clip(); }
     // the wall: silicate brick in stretcher courses, or concrete panels with their joints; red in the mask takes the tint
     m.fillStyle = 'rgb(255,0,0)'; m.fillRect(ox, oy, CW, CH);
-    if (wall === 'brick') { const ch = 0.077 * sy, bl = 0.26 * sx;
-      for (let r = 0, y = 0; y < CH; r++, y += ch) { for (let x = -((r % 2) * bl / 2); x < CW; x += bl) { const t = 205 + Math.floor(lr() * 30); g.fillStyle = `rgb(${t},${t},${t})`; g.fillRect(ox + x + 1, oy + y + 1, bl - 1.2, ch - 1);
-          p.fillStyle = `rgb(217,0,${Math.max(0, Math.min(255, 148 + Math.round((t - 220) * 0.6)))})`; p.fillRect(ox + x + 1, oy + y + 1, bl - 1.2, ch - 1); }
-        g.fillStyle = 'rgb(236,236,236)'; g.fillRect(ox, oy + y, CW, 0.9); p.fillStyle = 'rgb(242,0,82)'; p.fillRect(ox, oy + y, CW, 0.9); }
+    if (wall === 'brick') { g.fillStyle = BRICK_GREY; g.fillRect(ox, oy, CW, CH); pset(ox, oy, CW, CH, { r: 0.86, m: 0, h: 0.5 });   // the shader lays the bricks (src/render/wall-grain.js)
     } else { g.fillStyle = 'rgb(214,214,214)'; g.fillRect(ox, oy, CW, CH); pset(ox, oy, CW, CH, WM);
       for (let i = 0; i < 2000; i++) { const t = 195 + Math.floor(lr() * 40), px = lr() * CW, py = lr() * CH, pw = 2 + lr() * 6, phh = 1 + lr() * 3;
         g.fillStyle = `rgba(${t},${t},${t},0.5)`; g.fillRect(ox + px, oy + py, pw, phh);
@@ -109,11 +114,11 @@ function seriesAtlas() {
       gr.addColorStop(0, '#34424d'); gr.addColorStop(0.45, '#5c6e7c'); gr.addColorStop(0.5, '#3e4d59'); gr.addColorStop(1, '#2b353d'); g.fillStyle = gr; g.fillRect(a, b, w, h);
       m.fillStyle = `rgb(0,255,${id * 16})`; m.fillRect(a, b, w, h); pset(a, b, w, h, GLASSP); };
     const FR = 'rgb(236,233,226)', FRT = 0.055;
-    const win = (c, w, y0, h, panes, id) => { const x0 = c - w / 2, x1 = c + w / 2; rect(x0 - 0.04, y0 - 0.04, x1 + 0.04, y0 + h + 0.03, 'rgb(118,116,112)', 'rgb(0,0,0)', { r: 0.85, m: 0, h: 0.44 });
+    const win = (c, w, y0, h, panes, id) => { const x0 = c - w / 2, x1 = c + w / 2; opening(k, x0 / Wm, y0 / Hm, x1 / Wm, (y0 + h) / Hm);
       rect(x0, y0, x1, y0 + h, FR, 'rgb(0,0,0)'); const tr = h * 0.3, pw = (w - FRT * (panes + 1)) / panes;
       for (let q = 0; q < panes; q++) { const a = x0 + FRT + q * (pw + FRT); glass(a, y0 + FRT, a + pw, y0 + h - tr - FRT * 0.5, id); glass(a, y0 + h - tr + FRT * 0.5, a + pw, y0 + h - FRT, id); }
       rect(x0 - 0.06, y0 - 0.1, x1 + 0.06, y0 - 0.02, 'rgb(150,148,143)', 'rgb(0,0,0)', { r: 0.75, m: 0, h: 0.7 }); };
-    const door = (c, w, y0, h, id) => { const x0 = c - w / 2, x1 = c + w / 2; rect(x0, y0, x1, y0 + h, FR, 'rgb(0,0,0)'); glass(x0 + FRT, y0 + h * 0.42, x1 - FRT, y0 + h - FRT, id); rect(x0 + FRT, y0 + FRT, x1 - FRT, y0 + h * 0.4, 'rgb(205,202,195)', 'rgb(0,0,0)', { r: 0.6, m: 0, h: 0.6 }); };
+    const door = (c, w, y0, h, id) => { const x0 = c - w / 2, x1 = c + w / 2; opening(k, x0 / Wm, y0 / Hm, x1 / Wm, (y0 + h) / Hm); rect(x0, y0, x1, y0 + h, FR, 'rgb(0,0,0)'); glass(x0 + FRT, y0 + h * 0.42, x1 - FRT, y0 + h - FRT, id); rect(x0 + FRT, y0 + FRT, x1 - FRT, y0 + h * 0.4, 'rgb(205,202,195)', 'rgb(0,0,0)', { r: 0.6, m: 0, h: 0.6 }); };
     draw({ Wm, Hm, rect, win, door, glass, id: () => ++wid % 16 });
     g.restore(); m.restore(); p.restore();
   };
@@ -132,20 +137,23 @@ function seriesAtlas() {
   }
   entranceAtlas(g);
   bakeAO(p, pk.width, pk.height, CW, CH);
-  const nk = bakeNormals(p, m, pk.width, pk.height, CW, CH, (c, r) => kinds[r * SER_COLS + c] || 'concrete', 9);
-  const mkT = (c, srgb) => { const t = toTex(c, srgb, false); t.minFilter = THREE.LinearMipmapLinearFilter; return t; };
-  return [mkT(cv, true), mkT(mk, false), mkT(pk, false), mkT(nk, false)];
+  const nk = bakeNormals(p, m, pk.width, pk.height, CW, CH, () => 'concrete', 9);
+  kinds.forEach((w, k) => { if (w === 'brick') for (let i = k * 2 * WX * 4; i < (k + 1) * 2 * WX * 4; i += 4) wins[i]++; });
+  const wt = new THREE.DataTexture(wins, WX, SER_COLS * SER_ROWS * 2, THREE.RGBAFormat, THREE.FloatType); wt.needsUpdate = true;   // nearest, no mips: read by texelFetch
+  return { atlas: canvasArray([cv, mk, pk, nk]), wins: wt };
 }
 function seriesMaterial() {
+  loadGrain();
   const m = std({ roughness: 0.9, metalness: 0 }, 'series', s => {
-    s.uniforms.uAtlas = { value: STATE.serTex }; s.uniforms.uMask = { value: STATE.serMask }; s.uniforms.uPbr = { value: STATE.serPbr }; s.uniforms.uNrm = { value: STATE.serNrm }; s.uniforms.uNight = U.night; s.uniforms.uLit = U.lit;
-    Object.assign(s.uniforms, PU, MU, BRK);   // the glass mirrors the city cubes and the wall in view, as the facades do (src/render/mirror.js)
-    s.vertexShader = 'attribute vec2 aUv; attribute vec3 aInfo; attribute vec3 aTint;\nvarying vec2 vCellUv; varying vec3 vInfo; varying vec3 vTint; varying vec3 vBrkP;\n' +
-      s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvCellUv = aUv; vInfo = aInfo; vTint = pow(aTint, vec3(2.2));')
+    s.uniforms.uFac = { value: STATE.serAtlas }; s.uniforms.uWin = { value: STATE.serWins }; s.uniforms.uNight = U.night; s.uniforms.uLit = U.lit;
+    Object.assign(s.uniforms, PU, MU, BRK, GRAIN);   // the glass mirrors the city cubes and the wall in view, as the facades do (src/render/mirror.js)
+    s.vertexShader = 'attribute vec2 aUv; attribute vec3 aInfo; attribute vec3 aTint;\nvarying vec2 vCellUv; varying vec3 vInfo; varying vec3 vTint; varying vec3 vBrkP; varying float vWy; varying float vWx;\n' +
+      s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvCellUv = aUv; vInfo = aInfo; vTint = pow(aTint, vec3(2.2)); vWy = (modelMatrix * vec4(transformed, 1.0)).y;' + WALL_X)
         .replace('#include <project_vertex>', '#include <project_vertex>' + BRK_VERT);
-    s.fragmentShader = 'uniform sampler2D uAtlas; uniform sampler2D uMask; uniform sampler2D uPbr; uniform sampler2D uNrm; uniform float uNight; uniform float uLit;\nvarying vec2 vCellUv; varying vec3 vInfo; varying vec3 vTint; varying vec3 vBrkP;\n' + SAMPLE_GLSL + WEAR_GLSL + ROOM_LIGHT_GLSL + GLASS_GLSL + BRK_GLSL +
+    s.fragmentShader = 'uniform mediump sampler2DArray uFac; uniform highp sampler2D uWin; uniform float uNight; uniform float uLit;\nvarying vec2 vCellUv; varying vec3 vInfo; varying vec3 vTint; varying vec3 vBrkP; varying float vWy; varying float vWx;\n' + SAMPLE_GLSL + WEAR_GLSL + ROOM_LIGHT_GLSL + GLASS_GLSL + BRK_GLSL + WALL_GLSL +
       s.fragmentShader.replace('#include <map_fragment>', `
-        vec2 cell = floor(vCellUv), f = fract(vCellUv), dX = dFdx(vCellUv), dY = dFdy(vCellUv); ${BRK_POINT}
+        vec2 cell = floor(vCellUv), f = fract(vCellUv), dX = dFdx(vCellUv), dY = dFdy(vCellUv); ${BRK_POINT} ${SUN_DIR}
+        wallAxes(normalize(vNormal), -vViewPosition, sunV);
         vec3 inf = floor(vInfo + 0.5);   // interpolated constants drift by an ulp, and the hashes below would turn that into speckle
         // x the cell; y the seed (5 bits) and the flags: 1 red-brick bands, 2 the stairs glazed, 4 a hollow block (its glass
         // open near the eye: src/buildings/houses.mjs, OPEN_R of materials.js); z the storeys (5 bits) and
@@ -154,19 +162,34 @@ function seriesMaterial() {
         float sw = idx < 9.5 ? 16.1 : idx < 16.5 ? 12.9 : idx < 23.5 ? 19.0 : 25.9, pj = mod(idx + 5.0, 7.0) < 0.5 ? 4.0 : floor(sw / 3.2 + 0.5);   // the section's width and its panels (an end: 4)
         if (nf > 0.5) idx += cell.y < 0.5 ? 0.0 : (cell.y > nf - 1.5 ? 2.0 : 1.0);
         vec2 org = vec2(mod(idx, ${SER_COLS}.0), floor(idx / ${SER_COLS}.0 + 0.01)), sc = vec2(1.0 / ${SER_COLS}.0, 1.0 / ${SER_ROWS}.0);
+        // the windows stand back in the wall (src/render/wall-grain.js): from here on f is the point of the frame, the glass or
+        // the jamb seen through this one, q the same in metres along the wall and up it
+        vec2 q = vec2(vWx, vWy), un = unitOf(dX, dY), am = abs(un), sg = vec2(sign(un.x), 1.0); vec4 op = vec4(0.0); bool brick = false;
+        if (inf.x < 30.5) {
+          op = texelFetch(uWin, ivec2(int(f.x * 512.0), int(idx) * 2 + (f.y < 0.5 ? 0 : 1)), 0); brick = op.x >= 1.0; op.x = fract(op.x);
+          float fade = 1.0 - smoothstep(0.05, 0.09, wPx);
+          if (op.z > 0.0) {
+            op *= am.xyxy;
+            if (fade > 0.0) {
+              wE.xy *= sg; wL.xy *= sg; vec2 p0 = f * am, p1 = recess(p0, op, false, ${SET_BACK.ser.toFixed(2)} * fade); wE.xy *= sg; wL.xy *= sg; rN *= sg; rSky = mix(1.0, rSky, fade);
+              f = p1 / am; p1 = (p1 - p0) * sg; q += p1 - rN * rIn * rJamb; brkP += vec3(-brkN.z, 0.0, brkN.x) * p1.x + vec3(0.0, p1.y, 0.0);
+            }
+          }
+        }
         vec2 auv = (vec2(org.x, ${SER_ROWS - 1}.0 - org.y) + clamp(f, vec2(0.002, 0.004), vec2(0.998, 0.996))) * sc;
-        vec3 tcol = pow(ATLAS(uAtlas, auv, dX * sc, dY * sc).rgb, vec3(2.2));
-        vec4 fm = ATLAS(uMask, auv, dX * sc, dY * sc);
+        vec3 tcol = pow(ATLAS(uFac, vec3(auv, 0.0), dX * sc, dY * sc).rgb, vec3(2.2));
+        vec4 fm = ATLAS(uFac, vec3(auv, 1.0), dX * sc, dY * sc);
         // the window of the pane: its id is the blue of the mask, which the frame round the glass has 0 — at the edge of
         // the pane the filtering blends it with that 0, and the id read straight (a different window, lit or not) drew
         // a glowing line along the inside of the frame. The frame is 0 in green as well, so blue over green is the id of
         // the glass itself, wherever the pane takes part in the filter
         float wid = floor(fm.b / max(fm.g, 0.004) * 255.0 / 16.0 + 0.5);
-        vec4 pb = ATLAS(uPbr, auv, dX * sc, dY * sc);   // R roughness, G metalness, B height, A occlusion
+        if (rJamb > 0.0) { bool sill = rN.y > 0.5; tcol = mix(tcol, vec3(sill ? 0.5 : ${linGrey(BRICK_GREY)}), rJamb); fm = mix(fm, vec4(sill ? 0.0 : 1.0, 0.0, 0.0, 1.0), rJamb); }   // a jamb is of the wall itself; below, the sill
+        vec4 pb = mix(ATLAS(uFac, vec3(auv, 2.0), dX * sc, dY * sc), vec4(0.9, 0.0, 0.5, 1.0), rJamb);   // R roughness, G metalness, B height, A occlusion
         float wall = step(0.5, fm.r), yv = f.y * 2.8;
         vec3 wtint = vTint;
         if (wm > 1.5) {   // pebble-finish panels: grains fading out with distance, the joints of the panels
-          vec2 g = vCellUv * vec2(sw * 45.0, 126.0); float amp = clamp(1.4 - max(fwidth(g.x), fwidth(g.y)) * 0.8, 0.0, 1.0);
+          vec2 g = vCellUv * vec2(sw * 45.0, 126.0); float amp = clamp(1.4 - max(fwidth(g.x), fwidth(g.y)) * 0.8, 0.0, 1.0) * smoothstep(0.004, 0.012, pixelOf(wDx, wDy));   // nearer than that the stones themselves show (pebbles)
           float px = vCellUv.x * pj, jx = abs(fract(px + 0.5) - 0.5), jy = abs(fract(vCellUv.y + 0.5) - 0.5);
           float joint = smoothstep(0.004, 0.004 + fwidth(px), jx) * smoothstep(0.006, 0.006 + fwidth(vCellUv.y), jy);
           tcol = mix(tcol, vec3(0.6) * (0.86 + 0.28 * (h12(floor(g)) - 0.5) * amp + 0.14) * mix(0.62, 1.0, joint), wall);
@@ -185,15 +208,20 @@ function seriesMaterial() {
         float hw = h12(cell * vec2(1.0, 1.7) + vec2(wid * 3.7, floor(sd * 41.0)));
         tcol = mix(tcol, tcol * (0.75 + 0.5 * hw), fm.g);
         diffuseColor.rgb = tcol * mix(vec3(1.0), wtint, wall);
+        if (wall > 0.5) {
+          if (brick && wm < 0.5) { vec3 m = brickTone(wtint, step(wtint.r, 2.0 * wtint.b)); bricks(m, q, wDx, wDy, 1.0); diffuseColor.rgb = m * tcol.g / ${linGrey(BRICK_GREY)}; }
+          else diffuseColor.rgb *= wm > 1.5 ? pebbles(q, wDx, wDy) : plaster(q, wDx, wDy, wm > 0.5 ? 0.45 : 0.6).x;
+        }
         // weathered patches and rain streaks on the wall (a section is sw metres, a storey 2.8 m), not on the glass
         diffuseColor.rgb = mix(diffuseColor.rgb, wallWear(diffuseColor.rgb, vCellUv * vec2(sw, 2.8), sd, length(vec2(dX.x, dY.x)) * sw), wall * (1.0 - fm.g));
       `).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(pb.r, 0.06, fm.g);')
         .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = pb.g * (1.0 - fm.g);')
         .replace('#include <lights_fragment_maps>', glassLights('fm.g', 'paneTilt(cell * vec2(1.0, 1.7) + vec2(wid * 3.7, floor(sd * 41.0)), canOpen) + brkTilt'))   // each pane turned its own way
+        .replace('#include <lights_fragment_begin>', () => wallSun(THREE.ShaderChunk.lights_fragment_begin))
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        {   // the baked tangent-space normal map (Sobel of the PBR height + brick pores / concrete sand), on a tangent
+        {   // the baked tangent-space normal map (Sobel of the PBR height + the sand of the concrete), on a tangent
             // frame from the wall's uv; none on glass, fading out with distance (the blocks are read from farther away)
-          vec3 nm = ATLAS(uNrm, auv, dX * sc, dY * sc).rgb * 2.0 - 1.0;
+          vec3 nm = ATLAS(uFac, vec3(auv, 3.0), dX * sc, dY * sc).rgb * 2.0 - 1.0;
           vec3 pp = -vViewPosition, dp1 = dFdx(pp), dp2 = dFdy(pp); vec2 du1 = dFdx(vCellUv), du2 = dFdy(vCellUv);
           vec3 p2 = cross(dp2, normal), p1 = cross(normal, dp1);
           vec3 tT = p2 * du1.x + p1 * du2.x, tB = p2 * du1.y + p1 * du2.y;
@@ -201,7 +229,7 @@ function seriesMaterial() {
           if (wm > 0.5) {   // insulated or pebble-finished: the wall is redrawn in the shader, the atlas relief under it is not
             nm.xy = mix(nm.xy, vec2(0.0), wall);
             vec2 gg = vCellUv * vec2(sw * 45.0, 126.0);
-            float am = clamp(1.4 - max(fwidth(gg.x), fwidth(gg.y)) * 0.8, 0.0, 1.0);
+            float am = clamp(1.4 - max(fwidth(gg.x), fwidth(gg.y)) * 0.8, 0.0, 1.0) * smoothstep(0.004, 0.012, pixelOf(wDx, wDy));
             vec2 gc = floor(gg);
             float ga = wm > 1.5 ? 0.35 : 0.10;   // the pebble grains, or a faint sand of the insulation plaster
             nm.x -= (h12(gc + vec2(1.0, 0.0)) - h12(gc)) * ga * am * wall;
@@ -215,6 +243,7 @@ function seriesMaterial() {
           }
           float bw = (1.0 - step(0.1, fm.g)) * (1.0 - smoothstep(20.0, 120.0, length(vViewPosition)));
           normal = normalize(normal + (nm.x * tT + nm.y * tB) * im * bw);
+          ${WALL_NORMAL}
         }`)
         .replace('#include <emissivemap_fragment>', `
         // A little light bounced off the porch onto the white enamel letters.
@@ -234,7 +263,7 @@ function seriesMaterial() {
           totalEmissiveRadiance += (fm.g + brkRoom) * uNight * emit;
         }
       `).replace('#include <aomap_fragment>', `
-        float aoF = mix(1.0, pb.a, 0.9);
+        float aoF = mix(1.0, pb.a, 0.9) * rSky;
         reflectedLight.indirectDiffuse *= aoF;
         reflectedLight.directDiffuse *= 1.0 - 0.7 * fm.g;   // the sun on a pane lights the room, not the glass (as the facades, materials.js)
 #if defined( USE_ENVMAP ) && defined( STANDARD )

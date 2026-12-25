@@ -6,7 +6,7 @@ import { PIECE, SPECK, lazyLod, speck } from '../landmarks/lazy-tiles.js';
 import { flatPlain } from './walls.js';
 import { wallSegment } from './roofs.js';
 import { WALL_T } from './warehouses.mjs';
-import { houseBarriers, houseOpen } from './houses.mjs';
+import { frameBack, houseBarriers, houseOpen } from './houses.mjs';
 import { floorAdd } from './wh-floor.js';
 import { SURF, roomsOf, setRoom } from './house-rooms.js';
 import { windowDepth, windowMaterial, windowPane } from './house-windows.js';
@@ -126,14 +126,14 @@ function* houseBody(plan, G, gb, b, fa, B, seed, panes) {
   }
   // the reveals of the windows: their jambs, the sill, the head through the thickness of the wall (of a house inside the
   // fortress from the sashes in: src/fortress/town.js draws the outer part)
-  const RV = plan.deep ? -plan.deep : 0.02;
-  const reveal = (x1, z1, tx, tz, nx, nz, s0, s1, y0, y1, bottom) => {
-    if (!draws) return;
+  // the outer part of the depth of a window is drawn by its facade (recess, src/render/wall-grain.js), from the frame in it is here
+  const reveal = (x1, z1, tx, tz, nx, nz, s0, s1, y0, y1, bottom, back = plan.deep || 0) => {
+    if (!draws) return; const RV = back ? -back : 0.02;
     const P = (s, v, y) => [x1 + tx * s + nx * v, y, z1 + tz * s + nz * v];
     polyA(B, [P(s0, RV, y0), P(s0, -WALL_T, y0), P(s0, -WALL_T, y1), P(s0, RV, y1)], REVEAL, tx, 0, tz);
     polyA(B, [P(s1, RV, y0), P(s1, -WALL_T, y0), P(s1, -WALL_T, y1), P(s1, RV, y1)], REVEAL, -tx, 0, -tz);
     polyA(B, [P(s0, RV, y1), P(s1, RV, y1), P(s1, -WALL_T, y1), P(s0, -WALL_T, y1)], REVEAL, 0, -1, 0);
-    if (bottom) polyA(B, [P(s0, plan.deep ? RV : 0.06, y0), P(s1, plan.deep ? RV : 0.06, y0), P(s1, -WALL_T - 0.04, y0), P(s0, -WALL_T - 0.04, y0)], bottom, 0, 1, 0);
+    if (bottom) polyA(B, [P(s0, back ? RV : 0.06, y0), P(s1, back ? RV : 0.06, y0), P(s1, -WALL_T - 0.04, y0), P(s0, -WALL_T - 0.04, y0)], bottom, 0, 1, 0);
   };
   if (draws) for (const w of plan.wins) {
     const sm = (w.s0 + w.s1) / 2, room = use(stOf(w.y0 - fy), w.x1 + w.tx * sm - w.nx * (WALL_T + 0.35), w.z1 + w.tz * sm - w.nz * (WALL_T + 0.35), 'plain');
@@ -142,7 +142,7 @@ function* houseBody(plan, G, gb, b, fa, B, seed, panes) {
       if (!plan.indus && w.cw !== 15) casing(B, w.x1 + w.tx * sm - w.nx * WALL_T, w.z1 + w.tz * sm - w.nz * WALL_T,
         w.tx, w.tz, -w.nx, -w.nz, (w.s1 - w.s0) / 2, w.y0, w.y1, room.trim || WHITE, true);
     }
-    reveal(w.x1, w.z1, w.tx, w.tz, w.nx, w.nz, w.s0, w.s1, w.y0, w.y1, SILL);
+    reveal(w.x1, w.z1, w.tx, w.tz, w.nx, w.nz, w.s0, w.s1, w.y0, w.y1, SILL, frameBack(w, plan));
     // a landing window of a standard block straddles a slab: its edge behind the glass
     for (let f = 1; f < plan.floors; f++) { const y = fy + f * fh, a = Math.max(w.y0, y - plan.slab), e = Math.min(w.y1, y); if (e - a < 0.01) continue;
       const P = (s, h) => [w.x1 + w.tx * s - w.nx * WALL_T, h, w.z1 + w.tz * s - w.nz * WALL_T]; polyA(B, [P(w.s0, a), P(w.s1, a), P(w.s1, e), P(w.s0, e)], REVEAL, w.nx, 0, w.nz); }

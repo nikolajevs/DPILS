@@ -13,6 +13,7 @@ import { kitMesh } from '../buildings/kit-material.js';
 import { nearParts } from '../buildings/near-parts.js';
 import { scene } from '../render/renderer.js';
 import { GB, box, polyA } from '../core/geometry.js';
+import { LAY } from '../core/paving.js';
 import { area2, bbox, edgeN, hb, pip, sh } from '../core/util.js';
 import { NAMES } from '../core/env.js';
 
@@ -58,9 +59,9 @@ function lmRigas(K) {
 function lmRigasPaving() {
   const b = new GB(false), lines = LINES.filter(l => l.name === RIG_NAME && l.cls === 5 && l.pts.length >= 4 && Math.hypot(l.pts[0] + 1438, l.pts[1] - 1260) > 30);
   const RED = hb('#8f5d4a'), GRAN = hb('#a7a49e'), MID = hb('#7f7d79');
-  for (const l of lines) { ribbon(b, l.pts, 0, 4.2, RED); ribbon(b, l.pts, 6.6, 2.4, GRAN); ribbon(b, l.pts, -6.6, 2.4, GRAN); }
+  for (const l of lines) { b.paves = LAY.HERRING; ribbon(b, l.pts, 0, 4.2, RED); b.paves = LAY.SLAB; ribbon(b, l.pts, 6.6, 2.4, GRAN); ribbon(b, l.pts, -6.6, 2.4, GRAN); }
   const m = b.mesh(M_PAVE); if (m) { m.renderOrder = -36.8; m.frustumCulled = false; m.receiveShadow = true; scene.add(m); }
-  const c = new GB(false); for (const l of lines) ribbon(c, l.pts, 0, 0.18, MID);
+  const c = new GB(false); c.paves = LAY.SLAB; for (const l of lines) ribbon(c, l.pts, 0, 0.18, MID);
   const cm = c.mesh(M_PAVE); if (cm) { cm.renderOrder = -36.7; cm.frustumCulled = false; cm.receiveShadow = true; scene.add(cm); }
 }
 function lmStreetHouse(K, ring, S, R) {

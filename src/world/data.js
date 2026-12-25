@@ -5,6 +5,7 @@ import { seriesAtlas, seriesMaterial } from '../buildings/series.js';
 import { facadeMaterial, groundMaterial, roofMaterial, std } from '../render/materials.js';
 import { detailTex, facadeAtlas, facadePhotos } from '../render/textures.js';
 import { roofAtlas } from '../render/roof-atlas.js';
+import { skinned } from '../render/wall-grain.js';
 import { hook } from '../render/renderer.js';
 import { SegGrid } from '../core/geometry.js';
 import { lin, pip } from '../core/util.js';
@@ -58,19 +59,19 @@ function onCarriage(x, z, r = 0) { let on = false; CARROAD.near(x, z, 16, (id, d
 function onRoad(x, z, margin) { let ok = false; ROAD.near(x, z, 14, (id, d) => { if (d < ROAD.s[id * 6 + 4] + margin) ok = true; }); return ok; }
 let matFac, matRoof, matPlain, matGold, matBank, M_LAND, M_STREAM, M_PAVE, M_DIRT, M_BALLAST, M_ASPH, M_MARK;   // the water's material: src/world/water.js
 async function makeMaterials() {
-  [STATE.facTex, STATE.facMask, STATE.facPbr, STATE.facNrm, STATE.facPanes] = facadeAtlas(await facadePhotos()); await rest(); [STATE.roofTex, STATE.roofNrm] = await roofAtlas(); await rest();
-  const dGrass = detailTex(0), dAsph = detailTex(1), dPave = detailTex(2), dGravel = detailTex(3); await rest();
-  matFac = facadeMaterial(); matRoof = roofMaterial(); [STATE.serTex, STATE.serMask, STATE.serPbr, STATE.serNrm] = seriesAtlas(); await rest(); STATE.matSer = seriesMaterial();
-  matPlain = std({ vertexColors: true, roughness: 0.85, metalness: 0 }, 'plain');
+  { const f = facadeAtlas(await facadePhotos()); STATE.facAtlas = f.atlas; STATE.facPanes = f.panes; STATE.facWins = f.wins; } await rest(); [STATE.roofTex, STATE.roofNrm] = await roofAtlas(); await rest();
+  const dGrass = detailTex(0), dAsph = detailTex(1), dPave = detailTex(2), dGravel = detailTex(3), dEarth = detailTex(4); await rest();
+  matFac = facadeMaterial(); matRoof = roofMaterial(); { const f = seriesAtlas(); STATE.serAtlas = f.atlas; STATE.serWins = f.wins; } await rest(); STATE.matSer = seriesMaterial();
+  matPlain = std({ vertexColors: true, roughness: 0.85, metalness: 0 }, 'plain', s => skinned(s));
   matGold = hook(new THREE.MeshStandardMaterial({ color: lin('#e0b048'), metalness: 1, roughness: 0.25 }));
   // the bank writes depth and is drawn before the ground layers (src/world/ground.js): a hill drawn over it then hides
   // the bank behind it, instead of the bank showing through the slope (it used to be a decal tested only against the
   // deep grid, which lies ~0.9 m under the ground). The offset lets the grass win the coincident top edge.
   matBank = std({ vertexColors: true, roughness: 1, metalness: 0, side: THREE.DoubleSide, depthWrite: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }, 'bank');
-  M_LAND = groundMaterial(dGrass, 1 / 7, 0.55, 'land'); M_PAVE = groundMaterial(dPave, 1 / 4, 0.5, 'pave'); M_DIRT = groundMaterial(dGrass, 1 / 3, 0.7, 'dirt');
+  M_LAND = groundMaterial(dGrass, 1 / 7, 0.55, 'land'); M_PAVE = groundMaterial(dPave, 1 / 4, 0.5, 'pave'); M_DIRT = groundMaterial(dEarth, 1, 0.5, 'dirt');
   M_STREAM = groundMaterial(dGrass, 1 / 7, 0.55, 'land-stream');   // the streams drawn as lines: no macro field of the grass on them (it would lay straw and earth over the water)
   M_BALLAST = groundMaterial(dGravel, 1 / 2, 0.6, 'ballast'); M_ASPH = groundMaterial(dAsph, 1 / 4, 0.45, 'asph');
-  M_MARK = std({ vertexColors: true, roughness: 0.8, metalness: 0, depthWrite: false }, 'mark'); M_MARK.userData.nearOnly = 1;   // a touch screen draws the markings only as far as the detail of the houses (src/render/near.js)
+  M_MARK = groundMaterial({ userData: { hard: 'paint' } }, 1, 1, 'mark'); M_MARK.userData.nearOnly = 1;   // a touch screen draws the markings only as far as the detail of the houses (src/render/near.js)
 }
 
 export { AREAS, BGRID, BLD, CARROAD, COL, LINES, M_ASPH, M_BALLAST, M_DIRT, M_LAND, M_MARK, M_PAVE, M_STREAM, ROAD, STREAM, TRAMLINES, WATER, WMASK, buildingAt, inBuilding, inWater, makeMaterials, matBank, matFac, matGold, matPlain, matRoof, onCarriage, onRoad, POLE_DOWN, POLE_TAG, waterAt, waterMask, wetTree };

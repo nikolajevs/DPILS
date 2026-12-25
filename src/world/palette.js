@@ -2,7 +2,7 @@ import { PB } from '../core/util.js';
 import { ROAD_W } from './road-widths.mjs';
 
 /* ---------- colours ---------- */
-const AREA_HEX = { 0: '#4b6670', 1: '#3f5636', 2: '#536b3e', 3: '#5d7042', 4: '#566c3e', 5: '#586a46', 6: '#b3a37a', 7: '#827f55', 8: '#6c7254', 9: '#7d7a72', 10: '#4f7a3f', 11: '#62724a', 12: '#8e877c', 13: '#a08d68' };
+const AREA_HEX = { 0: '#4b6670', 1: '#3f5636', 2: '#536b3e', 3: '#5d7042', 4: '#566c3e', 5: '#586a46', 6: '#b3a37a', 7: '#827f55', 8: '#6c7254', 9: '#7d7a72', 10: '#4f7a3f', 11: '#62724a', 12: '#8b8780', 13: '#a08d68' };
 const AREA_ORDER = [8, 7, 9, 11, 3, 2, 1, 4, 5, 6, 12, 13, 10, 0];
 // the kind of ground of each area class for its macro field (src/render/materials.js MACRO_GLSL): 0 grass, 1 forest
 // floor, 2 fields, 3 a yard, 4 industrial ground, 5 sand, 6 a pitch, 8 paving
@@ -10,7 +10,7 @@ const AREA_GRP = { 1: 1, 2: 1, 3: 0, 4: 0, 5: 0, 6: 5, 7: 2, 8: 3, 9: 4, 10: 6, 
 // line classes: width (m), colour, paint group (0 water, 1 paving, 2 dirt, 3 ballast, 4 asphalt)
 const LINE = {
   0: [ROAD_W[0], '#47484a', 4], 1: [ROAD_W[1], '#4a4b4d', 4], 2: [ROAD_W[2], '#4d4e50', 4], 3: [ROAD_W[3], '#525355', 4], 4: [ROAD_W[4], '#58595a', 4],
-  5: [6, '#968e82', 1], 6: [2, '#9a9386', 1], 15: [2, '#8d877c', 1], 7: [2.8, '#857659', 2],
+  5: [6, '#928e86', 1], 6: [2, '#96928a', 1], 15: [2, '#8b8780', 1], 7: [2.8, '#857659', 2],
   8: [3.8, '#8a847c', 3], 9: [2.6, '#6a645c', 3], 10: [1.8, '#4b6670', 0], 11: [7, '#4b6670', 0]
 };
 const WALLPAL = {

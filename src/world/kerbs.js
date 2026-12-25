@@ -99,10 +99,11 @@ function kerbMaterial() {
         // the grain: sand and fine gravel in the cement, a pore or a pebble here and there, faded by its size on the screen
         float g1 = h12(floor(st * 300.0)), g2 = h12(floor(st * 110.0) + 7.0);
         c *= 1.0 + ((g1 - 0.5) * 0.24 + (g2 - 0.5) * 0.14 + step(0.975, g1) * -0.45 + step(0.99, g2) * 0.25) * nr;
-        // the road face: grime gathered at the foot, black rubber where the wheels rubbed a stone
+        // the road face: grime gathered at the foot, black rubber where the wheels rubbed a stone, in thin scratches along it
         float face = 1.0 - smoothstep(0.15, 0.19, pp);
         c *= mix(1.0, mix(0.5, 1.0, smoothstep(0.0, 0.12, pp)), face);
-        float rub = step(0.8, hs3) * smoothstep(0.02, 0.05, pp) * (1.0 - smoothstep(0.07, 0.12, pp)) * smoothstep(0.3, 0.7, kn1(vK.x * 3.0 + hs * 31.0));
+        float rub = step(0.8, hs3) * smoothstep(0.02, 0.05, pp) * (1.0 - smoothstep(0.07, 0.12, pp)) * smoothstep(0.3, 0.7, kn1(vK.x * 3.0 + hs * 31.0))
+          * mix(0.45, smoothstep(0.42, 0.6, kn2(vec2(vK.x * 5.0 + hs * 9.0, pp * 240.0 + vK.x * 3.0))), nr);
         c = mix(c, vec3(0.03, 0.029, 0.028), rub * face * 0.7);
         // the rounded arris worn smooth and a little lighter; the top lighter along the middle where people step
         float arr = smoothstep(0.155, 0.17, pp) * (1.0 - smoothstep(0.185, 0.2, pp));

@@ -44,6 +44,7 @@ import { layTracks } from './tracks.js';
 import { KL, KerbB, PROF_N, kerbMaterial, kerbProfile, profileP } from './kerbs.js';
 import { scene } from '../render/renderer.js';
 import { GB, SegGrid, box, polyA } from '../core/geometry.js';
+import { LAY } from '../core/paving.js';
 import { area2, bbox, dec, hb, reversed, rnd, sh } from '../core/util.js';
 import { C, HX, HY, NAMES, WL } from '../core/env.js';
 
@@ -61,12 +62,22 @@ function frame(p, i, n, E) {
   else if (e || (i > 0 && i < n - 1)) { const j = i > 0 ? i : 1, k = j - 1, sx = p[2 * j] - p[2 * k], sz = p[2 * j + 1] - p[2 * k + 1], sl = Math.hypot(sx, sz) || 1; m = 1 / Math.max(0.5, (sx * tx + sz * tz) / sl); }
   FR[0] = tx; FR[1] = tz; FR[2] = m; return FR;
 }
+/* The pattern of the paving of a street (its name) or of a path (by where it starts: the paths of a quarter are of one
+   kind): the rounded stones, the bricks in courses or in herringbone, as they are met in the city */
+function pavingOf(name, x, z) {
+  const h = name >= 0 ? rnd(name, 71) : rnd(Math.floor(x / 350) * 211 + Math.floor(z / 350), 73);
+  return h < 0.3 ? LAY.OLD : h < 0.62 ? LAY.BRICK : LAY.HERRING;
+}
 function ribbon(b, p, off, hw, col, y = 0, E = null) {
   const n = p.length >> 1; if (n < 2) return; const v0 = b.v; b.ensure(n * 2);
+  const lay = b.paves === undefined ? -1 : b.paves < 0 ? pavingOf(-1, p[0], p[1]) : b.paves; let u = 0;
   for (let i = 0; i < n; i++) {
     const [tx, tz, m] = frame(p, i, n, E), nx = -tz, nz = tx;
-    b.vert(p[2 * i] + nx * (off - hw) * m, y, p[2 * i + 1] + nz * (off - hw) * m, 0, 1, 0, col);
-    b.vert(p[2 * i] + nx * (off + hw) * m, y, p[2 * i + 1] + nz * (off + hw) * m, 0, 1, 0, col);
+    const a = b.vert(p[2 * i] + nx * (off - hw) * m, y, p[2 * i + 1] + nz * (off - hw) * m, 0, 1, 0, col);
+    const c = b.vert(p[2 * i] + nx * (off + hw) * m, y, p[2 * i + 1] + nz * (off + hw) * m, 0, 1, 0, col);
+    if (lay < 0) continue;
+    if (i) u += Math.hypot(p[2 * i] - p[2 * i - 2], p[2 * i + 1] - p[2 * i - 1]);   // the courses run along the path
+    b.laid(a, u, 0, lay); b.laid(c, u, 2 * hw, lay);
   }
   for (let i = 0; i < n - 1; i++) { const k = v0 + 2 * i; b.triUp(k, k + 1, k + 3); b.triUp(k, k + 3, k + 2); }
 }
@@ -240,12 +251,13 @@ const LAMPS = [];
 async function buildLines() {
   if (TERR.on) ovPrep();
   const groups = [0, 1, 2, 3, 4, 5].map(() => new GB(false)), lineCol = {}; for (const k in LINE) lineCol[k] = hb(LINE[k][1]);
-  const walk = new GB(false), marks = groups[5], extra = new GB(false), wear = new GB(false);
+  const walk = new GB(false), marks = groups[5], extra = new GB(false), skirts = new GB(false), wear = new GB(false);
+  groups[1].paves = -1;   // the paths: ribbon says how their pavers lie, in the pattern of the quarter
   const vbMedian = [];   // the two inner kerbs at the nose of the island beyond the bridge
   /* an asphalt walk set back behind a grass verge (Miera iela, src/world/street-tags.js walk): its own group so the top
      takes the asphalt texture, not the paving one, and stays out of the carriageway index buildRoadSurf reads */
   const walkAsph = new GB(false);
-  const PAVE = hb('#8f897e'), ASPH_WALK = hb('#83847f'), CURB = hb('#a9a69e'), WHITE = hb('#e8e6df'), GRAVEL = hb('#8b8475');
+  const PAVE = hb('#8c8881'), ASPH_WALK = hb('#83847f'), CURB = hb('#a9a69e'), WHITE = hb('#e8e6df'), GRAVEL = hb('#8b8475');
   const GUT = hb('#0a0a0a');   // the gutter shadow at the kerb foot: a transparent ribbon over the asphalt (src/world/streetwear.js)
   const sorted = C.l.map((l, id) => ({ id, cls: l[0], name: l[1], pts: dec(l[2]), bridge: !!l[3] }));
   for (const l of sorted) {
@@ -753,7 +765,7 @@ async function buildLines() {
   function exposedSkirt(piece, edge, col, flip) {
     const iv = [], q = [], y = [], feet = [];
     const flush = () => {
-      if (q.length >= 4) skirt(extra, q, y, col, flip, feet);
+      if (q.length >= 4) skirt(skirts, q, y, col, flip, feet);
       q.length = y.length = feet.length = 0;
     };
     for (let i = 1; i < edge.length; i++) {
@@ -824,6 +836,16 @@ async function buildLines() {
     let lo = 0, hi = m - 1; while (hi - lo > 1) { const h = (lo + hi) >> 1; if (P[h].s <= s) lo = h; else hi = h; }
     const a = P[lo], b = P[hi], t = (s - a.s) / ((b.s - a.s) || 1);
     return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, y: a.y + (b.y - a.y) * t, s }; }
+  /* Where a point q of the edges A, B of a piece of sidewalk along the line p lies in its paving: the metres along the
+     middle of the piece, and out from its side by the road, square to the line — so the courses bend with the street */
+  function layWalk(p, A, B) {
+    const n = p.length >> 1, along = new Map(), S = new Set(); for (const q of A) S.add(q.s); for (const q of B) S.add(q.s);
+    let u = 0, x0 = NaN, z0 = 0;
+    for (const s of [...S].sort((a, b) => a - b)) { const a = atS(A, s), b = atS(B, s), x = (a.x + b.x) / 2, z = (a.z + b.z) / 2; if (x0 === x0) u += Math.hypot(x - x0, z - z0); along.set(s, u); x0 = x; z0 = z; }
+    const out = q => { const i = 2 * Math.max(0, Math.min(n - 2, Math.floor(q.s))), dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1]; return Math.abs((q.x - p[i]) * dz - (q.z - p[i + 1]) * dx) / (Math.hypot(dx, dz) || 1); };
+    let o = Infinity; for (const q of A) o = Math.min(o, out(q)); for (const q of B) o = Math.min(o, out(q));
+    return q => [along.get(q.s), out(q) - o];
+  }
   /* The pieces of a slab, from the runs r0, r1 of its two edges q0, q1: a piece lies wherever at least one edge is free.
      Where the other edge is cut, that side follows the first cut across from the free edge, cross-section by
      cross-section: a slab ends along the edge of the carriageway that crosses it at any angle, round the arc of a
@@ -1625,6 +1647,7 @@ async function buildLines() {
          grids sank under them and the hills around showed through. */
       const na = A.length, nb = B.length, v0 = topG.v; topG.ensure(na + nb);
       for (const q of A) topG.vert(q.x, q.y, q.z, 0, 1, 0, S.col); for (const q of B) topG.vert(q.x, q.y, q.z, 0, 1, 0, S.col);
+      if (topG === walk) { const lay = pavingOf(sorted[S.li].name, p[0], p[1]), at = layWalk(p, A, B); A.forEach((q, k) => topG.laid(v0 + k, ...at(q), lay)); B.forEach((q, k) => topG.laid(v0 + na + k, ...at(q), lay)); }
       const tri = (a, b, c) => { topG.triUp(v0 + a, v0 + b, v0 + c); const P = j => j < na ? A[j] : B[j - na];
         const u = P(a), v = P(b), w = P(c); paving.add(sides.length, u.x, u.z, v.x, v.z, w.x, w.z); };
       for (let i = 0, j = 0; i < na - 1 || j < nb - 1;)
@@ -1675,6 +1698,9 @@ async function buildLines() {
   }
   drawSmallBridges(extra, sorted);
   const em = extra.mesh(matPlain); if (em) { em.castShadow = em.receiveShadow = true; scene.add(em); }
+  // the sides of the slabs cast no shadow: the one towards a house, its back to the sun, stood right at the foot of the
+  // wall and of the steps, and the soft edge of the shadow map laid a dirty band on them over the paving
+  const sm = skirts.mesh(matPlain); if (sm) { sm.receiveShadow = true; scene.add(sm); }
   const km = kerbs.mesh(kerbMaterial()); if (km) { km.castShadow = km.receiveShadow = true; scene.add(km); }   // the kerb stones (src/world/kerbs.js)
   const wm = wear.mesh(wearMat()); if (wm) { wm.renderOrder = -33.6; wm.frustumCulled = false; wm.receiveShadow = true; scene.add(wm); }
   await buildStreetWear(sorted);   // covers, patches, stains and the weeds of the kerbs (src/world/streetwear.js)

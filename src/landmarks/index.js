@@ -46,13 +46,15 @@ import { builders, mark, openFronts } from './carve.js';
 import { SHOPS, farPatch } from '../buildings/shop-draw.js';
 import { lmUnityHouse } from './unity-house.js';
 import { lmRigasArch } from './rigas-arch.js';
-import { lmOCFacade, lmSigns, lmTiles, lmWallTex } from './tiles.js';
+import { LMWS, lmOCFacade, lmSigns, lmTiles, lmWallTex } from './tiles.js';
 import { LMB } from './core.js';
 import { lmTramWires, lmVienibas } from '../world/tram-wires.js';
 import { lmUnderpass } from '../world/underpass.js';
 import { lmOverpass } from '../world/overpass.js';
 import { lmSmilsu } from '../world/smilsu-overpass.js';
 import { allMats, std } from '../render/materials.js';
+import { bricked, skinned } from '../render/wall-grain.js';
+import { LAYER } from '../render/grain.js';
 import { PU } from '../render/cityprobe.js';
 import { GLASS_GLSL, MU, glassLights } from '../render/mirror.js';
 import { BRK, BRK_GLSL, BRK_POINT } from '../render/broken-glass.js';
@@ -99,6 +101,7 @@ const LM_GLASS = s => { Object.assign(s.uniforms, PU, MU, BRK); s.fragmentShader
       roughnessFactor = mix(roughnessFactor, 1.0, max(brk.x, 0.85 * brk.y)); metalnessFactor *= 1.0 - max(brk.x, brk.y);
     }`)
   .replace('#include <lights_fragment_maps>', glassLights('1.0 - smoothstep(0.16, 0.24, roughnessFactor)', 'brkTilt')); };
+const plastered = s => skinned(s, LAYER.plaster, 2.6, 0.7);   // the plain and the rendered walls of the landmarks near the eye
 const lmStd = (opts, key, patch) => std(opts, key, s => { LM_SAFE(s); if (opts.roughnessMap) LM_GLASS(s); if (patch) patch(s); });
 async function buildLandmarks() {
   const [dc, dorm, dglow] = lmTiles(); await rest(); const [sc, sglow] = lmSigns(), WT = []; const [ocf, ocg] = lmOCFacade();
@@ -108,14 +111,14 @@ async function buildLandmarks() {
     s.vertexShader = 'attribute float aLit; varying float vLit;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvLit = aLit;');
     s.fragmentShader = 'varying float vLit;\n' + s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= vLit;');
   };
-  LMM.ash = lmStd({ vertexColors: true, map: ashT, roughness: 0.92, metalness: 0, emissive: new THREE.Color(1, 0.84, 0.64), emissiveMap: ashT, emissiveIntensity: 0 }, 'lm-ash');
-  LMM.ren = lmStd({ vertexColors: true, map: renT, roughness: 0.9, metalness: 0 }, 'lm-ren');
-  LMM.duw = lmStd({ vertexColors: true, map: WT[2], roughness: 0.9, metalness: 0, emissive: new THREE.Color(1, 0.84, 0.64), emissiveMap: WT[2], emissiveIntensity: 0 }, 'lm-duw');
-  LMM.brick = lmStd({ vertexColors: true, map: WT[3], roughness: 0.88, metalness: 0 }, 'lm-brick');
+  LMM.ash = lmStd({ vertexColors: true, map: ashT, roughness: 0.92, metalness: 0, emissive: new THREE.Color(1, 0.84, 0.64), emissiveMap: ashT, emissiveIntensity: 0 }, 'lm-ash', plastered);
+  LMM.ren = lmStd({ vertexColors: true, map: renT, roughness: 0.9, metalness: 0 }, 'lm-ren', plastered);
+  LMM.duw = lmStd({ vertexColors: true, map: WT[2], roughness: 0.9, metalness: 0, emissive: new THREE.Color(1, 0.84, 0.64), emissiveMap: WT[2], emissiveIntensity: 0 }, 'lm-duw', plastered);
+  LMM.brick = lmStd({ vertexColors: true, map: WT[3], roughness: 0.88, metalness: 0 }, 'lm-brick', s => bricked(s, [140, 82, 66], 0, LMWS[3]));
   LMM.tile = lmStd({ vertexColors: true, map: WT[4], roughness: 0.55, metalness: 0 }, 'lm-tile');
   LMM.panel = lmStd({ vertexColors: true, map: WT[5], roughness: 0.7, metalness: 0 }, 'lm-panel');
-  LMM.buff = lmStd({ vertexColors: true, map: WT[6], roughness: 0.88, metalness: 0 }, 'lm-buff');
-  LMM.sil = lmStd({ vertexColors: true, map: WT[7], roughness: 0.9, metalness: 0 }, 'lm-sil');
+  LMM.buff = lmStd({ vertexColors: true, map: WT[6], roughness: 0.88, metalness: 0 }, 'lm-buff', s => bricked(s, [178, 152, 118], 0.4, LMWS[6]));
+  LMM.sil = lmStd({ vertexColors: true, map: WT[7], roughness: 0.9, metalness: 0 }, 'lm-sil', s => bricked(s, [208, 203, 191], 1, LMWS[7]));
   LMM.det = lmStd({ vertexColors: true, map: dc, roughnessMap: dorm, metalnessMap: dorm, roughness: 1, metalness: 1, emissive: new THREE.Color(1, 1, 1), emissiveMap: dglow, emissiveIntensity: 0 }, 'lm-det', litPatch);
   LMM.detFar = lmStd({ vertexColors: true, map: dc, roughnessMap: dorm, metalnessMap: dorm, roughness: 1, metalness: 1, emissive: new THREE.Color(1, 1, 1), emissiveMap: dglow, emissiveIntensity: 0 }, 'lm-det-far', s => { litPatch(s); farPatch(s); });   // the glass of a shop that stands open near the eye (carve.js)
   LMM.txt = lmStd({ vertexColors: true, map: sc, alphaTest: 0.5, roughness: 0.35, metalness: 0.45, emissive: new THREE.Color(1, 1, 1), emissiveMap: sglow, emissiveIntensity: 0 }, 'lm-txt', litPatch);
@@ -124,8 +127,8 @@ async function buildLandmarks() {
   LMM.ocF = lmStd({ vertexColors: true, map: ocf, alphaTest: 0.5, roughness: 0.25, metalness: 0.35, emissive: new THREE.Color(1, 1, 1), emissiveMap: ocg, emissiveIntensity: 0 }, 'lm-ocf', litPatch);
   // its aluminium wave: the same atlas, brushed metal, the LED dots glowing in the colour of the moment (ocLedTick)
   LMM.ocB = lmStd({ vertexColors: true, map: ocf, roughness: 0.42, metalness: 0.45, emissive: new THREE.Color(1, 0.1, 0.08), emissiveMap: ocg, emissiveIntensity: 0 }, 'lm-ocb', litPatch);
-  LMM.plain = lmStd({ vertexColors: true, roughness: 0.85, metalness: 0 }, 'lm-plain');
-  LMM.stone = lmStd({ vertexColors: true, roughness: 0.85, metalness: 0, emissive: new THREE.Color(1, 0.84, 0.64), emissiveIntensity: 0 }, 'lm-stone');
+  LMM.plain = lmStd({ vertexColors: true, roughness: 0.85, metalness: 0 }, 'lm-plain', plastered);
+  LMM.stone = lmStd({ vertexColors: true, roughness: 0.85, metalness: 0, emissive: new THREE.Color(1, 0.84, 0.64), emissiveIntensity: 0 }, 'lm-stone', plastered);
   const ccv = mkCanvas(256, 80); lmClk = { cv: ccv, g: ccv.getContext('2d'), m: -1, tex: toTex(ccv, true, false) };
   LMM.clk = hook(new THREE.MeshStandardMaterial({ map: lmClk.tex, emissive: new THREE.Color(1, 1, 1), emissiveMap: lmClk.tex, roughness: 0.5, metalness: 0 }), 'lm-clk', LM_SAFE); allMats.push(LMM.clk); lmTick();
   const K = { far: new LMB(), ash: new LMB(), ren: new LMB(), det: new LMB(), txt: new LMB(), ocF: new LMB(), ocB: new LMB(), clk: new LMB(), plain: new GB(false), stone: new GB(false), globe: new GB(false), ground: TERR.on ? terrainH : null };

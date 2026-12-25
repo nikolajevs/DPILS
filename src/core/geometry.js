@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { layOut } from './paving.js';
 import { SegGrid } from './seg-grid.mjs';
 import { STATE } from './state.js';
 import { sh } from './util.js';
@@ -44,6 +45,11 @@ class GB {
     }
     return this.v++;
   }
+  // paving: where the vertex k lies in the pattern of its pavers — metres along the course, across it, the pattern (src/core/paving.js)
+  laid(k, u, v, kind) {
+    if (!this.lay || this.lay.length < this.cap * 3) { const a = new Float32Array(this.cap * 3).fill(NaN); if (this.lay) a.set(this.lay); this.lay = a; }
+    this.lay[3 * k] = u; this.lay[3 * k + 1] = v; this.lay[3 * k + 2] = kind;
+  }
   tri(a, b, c) { if (this.ni + 3 > this.idx.length) { const n = new Uint32Array(this.idx.length * 2); n.set(this.idx); this.idx = n; } this.idx[this.ni++] = a; this.idx[this.ni++] = b; this.idx[this.ni++] = c; }
   triUp(a, b, c) { const p = this.pos; const ax = p[3 * a], az = p[3 * a + 2]; const s = (p[3 * b + 2] - az) * (p[3 * c] - ax) - (p[3 * b] - ax) * (p[3 * c + 2] - az); if (s >= 0) this.tri(a, b, c); else this.tri(a, c, b); }
   triDown(a, b, c) { const p = this.pos; const ax = p[3 * a], az = p[3 * a + 2]; const s = (p[3 * b + 2] - az) * (p[3 * c] - ax) - (p[3 * b] - ax) * (p[3 * c + 2] - az); if (s >= 0) this.tri(a, c, b); else this.tri(a, b, c); }
@@ -51,7 +57,7 @@ class GB {
   // lit are unused — it is just polyA — so landmark code can draw simple quads into a GB without switching buffers.
   q(A, B, Cc, D, n, uv, c) { polyA(this, [A, B, Cc, D], c, n[0], n[1], n[2]); }
   mesh(mat) {
-    const m = this.take(mat); if (m) this.pos = this.nrm = this.col = this.uv = this.inf = this.idx = this.lp = this.rm = null;
+    const m = this.take(mat); if (m) this.pos = this.nrm = this.col = this.uv = this.inf = this.idx = this.lp = this.rm = this.lay = null;
     return m;
   }
   // the mesh of what is drawn so far (null: nothing); the builder goes on empty, in the same buffers: what is built near
@@ -71,6 +77,7 @@ class GB {
       const ib = new THREE.InterleavedBuffer(this.rm.slice(0, v * 8), 8);
       g.setAttribute('aRm', new THREE.InterleavedBufferAttribute(ib, 4, 0)); g.setAttribute('aRm2', new THREE.InterleavedBufferAttribute(ib, 4, 4));
     }
+    if (mat && mat.userData.lay) { g.setAttribute('aLay', new THREE.BufferAttribute(layOut(this.pos, v, this.idx, this.ni, this.lay, this.layKind), 3)); this.lay = null; }
     g.setIndex(new THREE.BufferAttribute(this.idx.slice(0, this.ni), 1));
     this.v = this.ni = 0;
     return new THREE.Mesh(g, mat);

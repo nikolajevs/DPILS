@@ -163,7 +163,7 @@ function walls(K, f, poly, y0, y1, st, win, open) {
 }
 // a moulding along the edges from y0 to y1, standing proj out of the wall
 const band = (K, edges, y0, y1, proj, col) => { for (const { Fw } of edges) lmBoxW(K.plain, Fw, -proj, Fw.L + proj, y0, y1, -proj, 0, col); };
-const pier = (K, e, s, w, y0, y1, d, col) => lmBoxW(K.plain, e.Fw, s - w / 2, s + w / 2, y0, y1, -d, 0, col);
+const pier = (K, e, s, w, y0, y1, d, col, b = K.plain) => lmBoxW(b, e.Fw, s - w / 2, s + w / 2, y0, y1, -d, 0, col);
 // a flat lid over a convex polygon of the frame
 const lid = (G, f, poly, y, col) => { for (let k = 1; k < poly.length - 1; k++) polyA(G, [W3(f, ...poly[0], y), W3(f, ...poly[k], y), W3(f, ...poly[k + 1], y)], col, 0, 1, 0); };
 // points of a frame Fw moved by d out of the wall (the depth of a projection)
@@ -318,16 +318,16 @@ function cathedralBG(K) {
 
 /* ---- Martin Luther Cathedral ---- */
 function cathedralLu(K) {
-  const f = F.lu, G = K.plain, a = ang(f), BR = { tex: 3, col: LMWHITE }, BRC = [138, 64, 48], STN = hb('#d9d2c4'), ROOF = hb('#9a9894'), SP = hb('#86888a');
+  const f = F.lu, G = K.plain, BP = K.walls[3].pen(LMWS[3]), a = ang(f), BR = { tex: 3, col: LMWHITE }, BRC = [138, 64, 48], STN = hb('#d9d2c4'), ROOF = hb('#9a9894'), SP = hb('#86888a');
   STATE.GBC = standOn(f, [[0, 3.5], [27.2, 3.5], [29.1, 0], [33.8, 1.6], [36.6, 11.3], [33.9, 20.6], [32.4, 22.5], [6.7, 22.8], [1.5, 16.5], [0, 16.5]]);
   const H = 11, west = e => e.nu < -0.9, gw = (s, y, w, h, o) => Object.assign({ s, w, y, h, head: 'pointed', tile: CT.goth, trim: STN }, o);
-  const pinnacle = (x, z, y, h, r = 0.45) => lmLathe(G, x, z, y, [[r, 0], [r, h - 2.4], [0.02, h]], 6, BRC);
+  const pinnacle = (x, z, y, h, r = 0.45) => lmLathe(BP, x, z, y, [[r, 0], [r, h - 2.4], [0.02, h]], 6, LMWHITE);
   // the nave between buttresses, a pointed window on each side of the tower on its west end
   const nave = walls(K, f, [[0, 3.5], [27.2, 3.5], [27.2, 20.6], [0, 20.6]], 0, H, BR, e => Math.abs(e.nv) > 0.9 ? [0, 1, 2, 3, 4].map(k => gw(e.s(4.1 + k * 5, e.Pl[1]), 3.0, 1.9, 4.4))
     : west(e) ? [gw(e.s(0, 6.1), 3, 1.4, 4.4), gw(e.s(0, 18), 3, 1.4, 4.4)] : []);
   band(K, nave, 0, 0.7, 0.1, STN); band(K, nave, H - 0.55, H, 0.22, STN);
   for (const e of nave) if (Math.abs(e.nv) > 0.9) for (let k = 0; k <= 5; k++) { const s = Math.max(0.4, Math.min(e.L - 0.4, e.s(1.6 + k * 5, e.Pl[1])));
-    pier(K, e, s, 0.8, 0, 6.5, 1.0, BRC); pier(K, e, s, 0.8, 6.5, 8.6, 0.55, BRC); pier(K, e, s, 0.9, 6.35, 6.55, 1.05, STN); pier(K, e, s, 0.9, 8.45, 8.65, 0.6, STN); }
+    pier(K, e, s, 0.8, 0, 6.5, 1.0, LMWHITE, BP); pier(K, e, s, 0.8, 6.5, 8.6, 0.55, LMWHITE, BP); pier(K, e, s, 0.9, 6.35, 6.55, 1.05, STN); pier(K, e, s, 0.9, 8.45, 8.65, 0.6, STN); }
   gable(K, f, 0, 33.8, 3.5, 20.6, H, 9.5, ROOF, BR, 'u', 0.4);
   // the transept with steep gables, rose windows over pairs of pointed windows
   const tr = walls(K, f, [[27.2, 1.4], [33.8, 1.4], [33.8, 21], [27.2, 21]], 0, H, BR, e => Math.abs(e.nv) > 0.9 ? [gw(e.L / 2 - 1.3, 2.6, 1.5, 4.2), gw(e.L / 2 + 1.3, 2.6, 1.5, 4.2)] : []);
@@ -350,7 +350,7 @@ function cathedralLu(K) {
   const tw = walls(K, f, TW, 0, HT, BR, e => [gw(e.L / 2 - 0.75, 22.4, 0.95, 3.6, bell), gw(e.L / 2 + 0.75, 22.4, 0.95, 3.6, bell),
     ...(west(e) ? [gw(e.L / 2, 0.15, 2.3, 3.0, { tile: CT.door, lit: false, tw: 0.3 }), gw(e.L / 2, 7.2, 1.6, 4.0), gw(e.L / 2, 15.2, 1.0, 2.6)] : Math.abs(e.nv) > 0.9 ? [gw(e.L / 2, 15.2, 1.0, 2.6)] : [])]);
   band(K, tw, 0, 0.7, 0.1, STN); band(K, tw, 13.2, 13.6, 0.15, STN); band(K, tw, 20.6, 21.0, 0.15, STN);
-  for (const e of tw) { const Fw = e.Fw; for (const s of [0.4, e.L - 0.4]) pier(K, e, s, 0.8, 0, 20.6, 0.35, BRC);
+  for (const e of tw) { const Fw = e.Fw; for (const s of [0.4, e.L - 0.4]) pier(K, e, s, 0.8, 0, 20.6, 0.35, LMWHITE, BP);
     const A = Fw.at(0, HT, -0.05), B = Fw.at(e.L, HT, -0.05), C = Fw.at(e.L / 2, HT + 3.8, -0.05); gableEnd(K, BR, A, B, HT + 3.8, BRC); lmBar(G, A, C, 0.25, STN); lmBar(G, C, B, 0.25, STN);
     opening(K, Fw, { s: e.L / 2, w: 1.1, y: HT + 0.5, h: 0.7, head: 'pointed', tile: CT.bell, lit: false, d: -0.07 }); }
   lid(G, f, TW, HT, ROOF);

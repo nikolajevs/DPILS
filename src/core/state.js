@@ -2,9 +2,10 @@
    as fields of one shared object instead of module variables:
    - GBC: the vertex height compensation (x, y, z) => dy applied by the geometry builders to what is being built now
      (null when none); set around each bridge, overpass, landmark or fortress part.
-   - facTex, facMask, facPbr, facNrm, roofTex, roofNrm, serTex, serMask, serPbr, serNrm, matSer, goldGB, envRT: textures, materials
-     and builders made while the city is being built (facPbr/serPbr: roughness/metalness/height/occlusion atlases of the
-     facades; facNrm/serNrm: their baked tangent-space normal maps; facPanes: the panes of each cell of the facade atlas).
+   - facAtlas, serAtlas, roofTex, roofNrm, matSer, goldGB, envRT: textures, materials and builders made while the city is
+     being built (facAtlas, serAtlas: the atlases of the facades and of the standard blocks, each an array of textures —
+     colour, mask, roughness/metalness/height/occlusion, normals; facPanes: the panes of each cell of the first; facWins,
+     serWins: the openings of their cells and how deep they are, for the shader).
    - started, locked, night, introT: the state of the session (walk started, pointer locked, time of day, intro flight).
    - lodTimer, hudTimer, mapTimer, shadowDirty: countdowns and flags of the frame loop; setting a timer to 0 makes the
      next frame refresh that part.
