@@ -24,6 +24,7 @@ import { createRaid } from './drones.mjs';
 import { lootWeapon, mapLoot } from './loot.mjs';
 import { DAY_MS, dayPhase } from './daycycle.mjs';
 import { PETROL, pumpAt } from './petrol.mjs';
+import { BODY, REPAIR, jobPrice, jobTime, nextJob, serviceAt, wearOf } from './repair.mjs';
 import { blastWear, crashWear, fireWear, kept, packWear, readWear, shotWear, worsen, WEAR } from './breakdown.mjs';
 import { brokenFences } from './fences.mjs';
 import { CAR_SPEC, RUN, bodyRay, SLOW, carDrowned, carImpulse, carRay, carsMeet, carVel, flatSag, freeSeats, hitBody, inBody, isCarKind, nearDoor, newRiders, occupied, pushOut, seatOf, settleParkedCar, toLocal, toWorld, waterStep, wheelShot, wheelSpots, wheelStroke } from './vehicles.mjs';
@@ -182,6 +183,26 @@ export function createGame(opts) {
       const was = sagOf(c);
       if (fireWear(c, CAR_SPEC[c.kind], (lx, lz) => { const [x, zz] = toWorld(c, lx, lz), k = fireUnder(z.cells, age, x, c.y + 0.1, zz); return k < NAPALM.hot ? 0 : k; })) { hurtCar(c); resettle(c, was); }
     }
+  }
+  /* the car services (server/repair.mjs): the car stands in a bay with its driver at the wheel, the parts are mended one after
+     another, and he pays when it is over — all of it done, or he drove off — for what was done, with what he has */
+  function repairStep(c, t, dt) {
+    const p = players.get(c.driver), job = nextJob(c), say = (o = {}) => sendAll({ t: 'wear', id: c.id, w: packWear(c), dmg: +(c.dmg || 0).toFixed(3), set: 1, fix: c.fix.job, k: +c.fix.k.toFixed(2), cost: Math.round(c.fix.cost), ...o });
+    if (p && !p.bot && job >= 0 && Math.hypot(c.v || 0, c.vl || 0) < REPAIR.still && serviceAt(c)) {
+      if (!c.fix) { c.fix = { t: t + REPAIR.wait, job: -1, k: 0, cost: 0, said: t }; say(); return; }
+      const f = c.fix; if (t < f.t) return;
+      if (f.job !== job) { f.job = job; f.from = wearOf(c, job); f.said = 0; }
+      const w = wearOf(c, job), d = Math.min(w, dt / jobTime(job)), left = w - d; f.cost += d * jobPrice(job); f.k = f.from ? 1 - left / f.from : 1; let whole;
+      if (job === BODY) { c.dmg = left > 0.001 ? left : 0; if (!c.dmg) { c.dents = []; whole = 1; } }
+      else c.wear[job] = left > 0.004 ? Math.sign(c.wear[job]) * left : 0;
+      if (whole || t - f.said > 200) { f.said = t; say({ whole }); }
+      if (nextJob(c) >= 0) return;
+    }
+    const f = c.fix; if (!f) return;
+    if (nextJob(c) < 0) c.wear = null;
+    const cost = Math.round(f.cost), had = stash && p?.acct ? stash.coinsOf(p.acct) : 0, add = -Math.min(had, cost);
+    say({ done: 1, whole: c.wear || c.dmg ? undefined : 1, cost: stash && p?.acct ? -add : cost }); c.fix = null; c.fixedAt = t;
+    if (add) send(p, { t: 'coins', coins: stash.earn(p.acct, add), add, why: 'repair' });
   }
   const inCar = p => p.drive || p.ride || null;   // the car he sits in, at the wheel or not
   const together = (a, b) => !!inCar(a) && inCar(a) === inCar(b);   // in one car: their shots out of its windows pass each other by
@@ -2064,7 +2085,7 @@ export function createGame(opts) {
   function stepBots(dt) { for (const p of [...players.values()]) if (p.bot) brain.think(p, dt); }
   clock(() => {
     const t = now(), dt = Math.min(0.2, (t - last) / 1000); last = t; stepBots(dt);
-    for (const c of cars.values()) { if (c.driver || c.fill) fillStep(c, t, dt); wearStep(c, t); }
+    for (const c of cars.values()) { if (c.driver || c.fill) fillStep(c, t, dt); if (c.driver || c.fix) repairStep(c, t, dt); wearStep(c, t); }
     for (const c of cars.values()) if (!c.driver) {   // a car left without a driver: held by a page till it stops, then it settles; in the water it goes down onto the bed
       if (c.by) { if (t - c.byT < 1500 && players.has(c.by)) continue; letStand(c); }   // the page that held it is gone
       else if (!c.wy) continue;
