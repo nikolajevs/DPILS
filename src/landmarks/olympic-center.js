@@ -5,6 +5,7 @@ import { lmBar, lmBoxL, lmLathe, lmLit } from './helpers.js';
 import { OCF } from './tiles.js';
 import { lmFlag } from './university.js';
 import { GB, polyA } from '../core/geometry.js';
+import { LAY } from '../core/paving.js';
 import { area2, hb, pip, reversed, sh, triangulate } from '../core/util.js';
 import { addLight } from '../world/lamp-light.js';
 import { COL, M_PAVE } from '../world/data.js';
@@ -300,7 +301,7 @@ function lmOlympic(K) {
   // under it from showing through. Walked on as a deck.
   const ground = (ring, col, order, level = false) => {
     let r = new Float32Array(ring.flatMap(([u, v]) => lmW(f, u, v))); if (area2(r) < 0) r = reversed(r);
-    const t0 = triangulate([r]), { flat, tris } = TERR.on && !level ? subTris(t0.flat, t0.tris, 0.25) : t0, b = new GB(false); b.ensure(flat.length / 2); const v = b.v;
+    const t0 = triangulate([r]), { flat, tris } = TERR.on && !level ? subTris(t0.flat, t0.tris, 0.25) : t0, b = new GB(false); b.ensure(flat.length / 2); const v = b.v; if (level) b.layKind = LAY.SLAB;
     if (level && TERR.on) STATE.GBC = (x, y, z) => base - terrainH(x, z);
     for (let k = 0; k < flat.length; k += 2) b.vert(flat[k], 0, flat[k + 1], 0, 1, 0, col);
     STATE.GBC = null;

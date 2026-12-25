@@ -416,32 +416,24 @@ function loadInto(file, tex, tries = 3, wait = 2000) {
   });
   return tex;
 }
-const DETAIL_FILES = ['grass', 'asph', 'pave', 'gravel'], DETAIL_NORMAL = [false, true, false, false], detailCache = [];
-// Photographic detail (ambientCG CC0, textures/detail_*.webp, grey ≈ 128 means "no change"). The procedural noise below stands in
-// until the photograph has come; the texture object is kept, only its image swaps. One texture per kind is shared by all materials.
-// The asphalt (Road012A) also has the normal map of its scan (detail_asph_n.webp, OpenGL green-up) in userData.nrm, flat
-// until it has come, and userData.hex: groundMaterial lays it in hexagons turned at random, so its 4 m tile never shows a
-// grid of repeats (src/render/materials.js HEX_GLSL). The grey is the scan's luminance × AO in three bands (models/README.md).
+/* What a ground looks like near the eye, by its kind: 0 grass, 1 asphalt, 2 paving, 3 gravel, 4 earth. The grass and the
+   gravel are photographs (ambientCG CC0, textures/detail_*.webp, grey ≈ 128 means "no change"): the procedural noise below
+   stands in until the photograph has come; the texture object is kept, only its image swaps. One texture per kind is shared
+   by all materials. The hard ones have no picture of their own, only a mark (userData.hard): their grain comes from the
+   array of src/render/ground-grain.js. */
+const DETAIL_FILES = { 0: 'grass', 3: 'gravel' }, HARD = { 1: 'asph', 2: 'pave', 4: 'earth' }, detailCache = [];
 function detailTex(kind) {
   if (detailCache[kind]) return detailCache[kind];
-  const t = detailCache[kind] = detailNoise(kind);
-  loadInto(`textures/detail_${DETAIL_FILES[kind]}.webp`, t);
-  if (DETAIL_NORMAL[kind]) {
-    const cv = mkCanvas(4, 4), g = cv.getContext('2d'); g.fillStyle = 'rgb(128,128,255)'; g.fillRect(0, 0, 4, 4);
-    t.userData.nrm = toTex(cv, false, true); t.userData.hex = true;
-    loadInto(`textures/detail_${DETAIL_FILES[kind]}_n.webp`, t.userData.nrm);
-  }
-  return t;
+  if (HARD[kind]) return detailCache[kind] = { userData: { hard: HARD[kind] } };
+  return detailCache[kind] = loadInto(`textures/detail_${DETAIL_FILES[kind]}.webp`, detailNoise(kind));
 }
 function detailNoise(kind) {
   const S = 256, cv = mkCanvas(S, S), g = cv.getContext('2d'), id = g.createImageData(S, S), d = id.data;
   const n1 = fbm(S, [4, 8, 16, 32], kind * 17 + 3), n2 = valueNoise(S, 64, kind * 5 + 1);
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
     const i = y * S + x, r = Math.random(); let v;
-    if (kind === 0) v = 128 + (n1[i] - 0.5) * 70 + (r - 0.5) * 34 + (n2[i] - 0.5) * 20;            // grass / soil
-    else if (kind === 1) v = 128 + (n1[i] - 0.5) * 30 + (r - 0.5) * 46 + (n2[i] > 0.8 ? -18 : 0);  // asphalt
-    else if (kind === 2) { const a = x % 32, b = (y + (Math.floor(x / 32) % 2) * 16) % 32; v = 136 + (n1[i] - 0.5) * 30 + (r - 0.5) * 20 - (a < 2 || b < 2 ? 46 : 0); } // paving
-    else v = 128 + (r - 0.5) * 90 + (n1[i] - 0.5) * 30;                                            // gravel ballast
+    if (kind === 0) v = 128 + (n1[i] - 0.5) * 70 + (r - 0.5) * 34 + (n2[i] - 0.5) * 20;   // grass / soil
+    else v = 128 + (r - 0.5) * 90 + (n1[i] - 0.5) * 30;                                    // gravel ballast
     v = Math.max(0, Math.min(255, v)); d[4 * i] = d[4 * i + 1] = d[4 * i + 2] = v; d[4 * i + 3] = 255;
   }
   g.putImageData(id, 0, 0); return toTex(cv, false, true);

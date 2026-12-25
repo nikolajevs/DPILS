@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { STATE } from '../core/state.js';
-import { AREAS, COL, M_ASPH, M_DIRT, M_LAND, M_PAVE, ROAD, inBuilding } from '../world/data.js';
+import { AREAS, COL, M_ASPH, M_DIRT, M_LAND, M_MARK, M_PAVE, ROAD, inBuilding } from '../world/data.js';
 import { carProbes } from '../world/car-hit.js';
 import { LAMPS } from '../world/streets.js';
 import { walkH } from '../world/walkgrid.js';
@@ -204,7 +204,7 @@ function lmParking(K) {
     AREAS.push({ cls: 14, rings: L.rings, bb: L.bb });   // on the map
   }
   GR.forEach((b, k) => { const [mat] = SURF[k](), m = b.mesh(mat); if (m) { m.renderOrder = -34.4; m.frustumCulled = false; m.receiveShadow = true; scene.add(m); } });
-  { const m = lines.mesh(M_PAVE); if (m) { m.renderOrder = -34.3; m.frustumCulled = false; m.receiveShadow = true; scene.add(m); } }
+  { const m = lines.mesh(M_MARK); if (m) { m.renderOrder = -34.3; m.frustumCulled = false; m.receiveShadow = true; scene.add(m); } }
 
   // the P sign at the way in (the point of the outline nearest a street or an aisle), the lift gates
   const BLUE = hb('#1f56b5'), STEEL = hb('#8a8f94'), RED = hb('#c8312a');

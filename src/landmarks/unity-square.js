@@ -7,7 +7,7 @@ import { lmBar, lmBoxL, lmLathe } from './helpers.js';
 import { LM_FLOWERS, bedSpecies, lmFlowerAtlas, lr } from './tiles.js';
 import { LMF, LM_BEDS, bedDist, lmL, lmW } from './core.js';
 import { band, vband } from '../buildings/walls.js';
-import { COL, M_ASPH, M_PAVE } from '../world/data.js';
+import { COL, M_ASPH, M_MARK, M_PAVE } from '../world/data.js';
 import { mkCanvas, toTex } from '../render/textures.js';
 import { TERR, subTris } from '../world/terrain.js';
 import { scene } from '../render/renderer.js';
@@ -63,7 +63,7 @@ function lmSquare(K) {
       { const vl = v - 1.45, A = lmW(f, uc - dl[0] * 2.5, vl - dl[1] * 2.5), B = lmW(f, uc + dl[0] * 2.5, vl + dl[1] * 2.5), n = [-dir[1] * 0.06, dir[0] * 0.06];   // the line between two stalls
         const k = [[A[0] + n[0], A[1] + n[1]], [B[0] + n[0], B[1] + n[1]], [B[0] - n[0], B[1] - n[1]], [A[0] - n[0], A[1] - n[1]]].map(([x, z]) => lines.vert(x, 0, z, 0, 1, 0, WHT)); lines.triUp(k[0], k[1], k[2]); lines.triUp(k[0], k[2], k[3]); }
       if (lr() < 0.8) { const [x, z] = lmW(f, uc, v); fortCar(G, x, z, dir[0], dir[1], hb(COLS[Math.floor(lr() * COLS.length)]), false); } }
-    const lm = lines.mesh(M_PAVE); if (lm) { lm.renderOrder = -33.9; lm.frustumCulled = false; lm.receiveShadow = true; scene.add(lm); } }
+    const lm = lines.mesh(M_MARK); if (lm) { lm.renderOrder = -33.9; lm.frustumCulled = false; lm.receiveShadow = true; scene.add(lm); } }
   // round concrete planters: a row along the car park by the hotel, smaller ones along the tram line
   const CONC = hb('#b4b0a7'), SOIL = hb('#4a3a2c'), KINDS = [[4, 6], [5, 2], [0, 1], [6, 4], [2, 3]];
   const bowl = (u, v, r, k) => { const [x, z] = lmW(f, u, v), h = 0.5;

@@ -5,6 +5,7 @@ import { PU } from './cityprobe.js';
 import { GLASS_GLSL, MU, glassLights } from './mirror.js';
 import { wetGround, wetUniforms } from './wet.js';
 import { PAVE_GLSL, PAVING, pavingOf } from './fort-paving.js';
+import { GRAIN, GRAIN_GLSL, PAVERS_GLSL, loadGrain } from './ground-grain.js';
 import { LITE } from './device.js';
 import { ATLAS_ROWS, macroTex } from './textures.js';
 import { BRK, BRK_GLSL, BRK_POINT, BRK_VERT } from './broken-glass.js';
@@ -331,40 +332,7 @@ function roofMaterial() {
   m.extensions = { derivatives: true }; return m;
 }
 const RELIEF = 0.05;   // depth of the ground relief in metres at colour amount 1
-const NRM_K = 2.0;    // how strongly the scanned normal map of a detail photograph (the asphalt) tilts the light
-/* Hex tiling (Mikkelsen, «Practical Real-Time Hex-Tiling», JCGT 2022, after Heitz & Neyret 2018): the plane is cut into
-   hexagons, each shows the photograph shifted and turned at random, and the three hexagons round a point blend at their
-   rims, weighted toward the brighter grain so the seams keep their contrast. A photograph of a few metres then never
-   shows a grid of repeats. Three reads instead of one, with the derivatives of the turned coordinates (no seams of the
-   mipmaps). The normal map is read through the same hexagons and turned back into the world. One arithmetic hash per
-   hexagon gives its shift and its angle (no sine hashes), the falloff power is multiplied out. */
-const HEX_GLSL = `
-struct HexT { vec2 uv1, uv2, uv3; mat2 r1, r2, r3; vec3 w; };
-vec3 hexRnd(vec2 v) { vec3 p = fract(vec3(v.xyx) * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.xxy + p.yzz) * p.zyx); }
-void hexCell(vec2 st, vec2 v, out vec2 uv, out mat2 r) {
-  vec3 h = hexRnd(v); float a = h.z * 6.2831853, c = cos(a), s = sin(a); r = mat2(c, -s, s, c);
-  vec2 cen = vec2(v.x + 0.5 * v.y, 0.8660254 * v.y) / 3.4641016;
-  uv = r * (st - cen) + cen + h.xy;
-}
-HexT hexTiles(vec2 st) {
-  vec2 sk = st * 3.4641016; sk = vec2(sk.x - 0.57735027 * sk.y, 1.15470054 * sk.y);
-  vec2 b = floor(sk); vec3 t = vec3(fract(sk), 0.0); t.z = 1.0 - t.x - t.y;
-  float s = step(0.0, -t.z), s2 = 2.0 * s - 1.0;
-  HexT h; h.w = vec3(-t.z * s2, s - t.y * s2, s - t.x * s2);
-  hexCell(st, b + vec2(s), h.uv1, h.r1); hexCell(st, b + vec2(s, 1.0 - s), h.uv2, h.r2); hexCell(st, b + vec2(1.0 - s, s), h.uv3, h.r3);
-  return h;
-}
-float hexGrey(sampler2D t, HexT h, vec2 dx, vec2 dy, out vec3 W) {
-  vec3 g = vec3(ATLAS(t, h.uv1, h.r1 * dx, h.r1 * dy).r, ATLAS(t, h.uv2, h.r2 * dx, h.r2 * dy).r, ATLAS(t, h.uv3, h.r3 * dx, h.r3 * dy).r);
-  vec3 w2 = h.w * h.w; W = mix(vec3(1.0), g, 0.6) * w2 * w2 * w2 * h.w; W /= W.x + W.y + W.z;   // falloff power 7
-  return dot(W, g);
-}
-vec2 hexNormal(sampler2D t, HexT h, vec2 dx, vec2 dy, vec3 W) {   // the slope of the normal map along the plane's own axes
-  return W.x * (transpose(h.r1) * (ATLAS(t, h.uv1, h.r1 * dx, h.r1 * dy).xy * 2.0 - 1.0))
-       + W.y * (transpose(h.r2) * (ATLAS(t, h.uv2, h.r2 * dx, h.r2 * dy).xy * 2.0 - 1.0))
-       + W.z * (transpose(h.r3) * (ATLAS(t, h.uv3, h.r3 * dx, h.r3 * dy).xy * 2.0 - 1.0));
-}
-`;
+const NRM_K = 1.25;    // how strongly the scanned slopes of the asphalt, the pavers and the earth tilt the light
 /* The macro field of the ground: one colour per area and a photograph of a few metres made every lawn, yard and forest
    one even green, the same from the eye and from the air. A field of tileable noise in world metres (macroTex, src/render/textures.js:
    four even-spread channels, read at three scales turned against each other so nothing repeats within a kilometre)
@@ -384,6 +352,7 @@ uniform sampler2D uMacro;
 // and its thresholds would rarely be crossed
 float mStr(float a, float b, float w) { return clamp((mix(a, b, w) - 0.5) * inversesqrt(w * w + (1.0 - w) * (1.0 - w)) + 0.5, 0.0, 1.0); }
 float mGreen = 1.0;   // of groundMacro: the share of the ground that is overgrown (src/world/grass.js grows its blades by it)
+float mOld = 0.3;   // the asphalt: how old the stretch is (its cracks show by it)
 vec3 groundMacro(vec3 c, vec2 w, float grp, float dt) {
   vec4 s1 = texture2D(uMacro, w * 0.00288);
   vec4 s2 = texture2D(uMacro, mat2(0.866, 0.5, -0.5, 0.866) * w * 0.0103 + 0.31);
@@ -425,7 +394,8 @@ vec3 groundMacro(vec3 c, vec2 w, float grp, float dt) {
   } else if (grp < 6.5) {
     c *= 0.95 + 0.1 * small;
   } else if (grp < 7.5) {
-    c *= (0.88 + 0.24 * mStr(big, mid, 0.5)) * (0.96 + 0.08 * fine);
+    float pale = mStr(big, mid, 0.5); mOld = smoothstep(0.45, 0.85, pale);
+    c *= (0.88 + 0.24 * pale) * (0.96 + 0.08 * fine);
   } else if (grp < 8.5) {
     c *= (0.88 + 0.22 * mid) * (1.0 - 0.12 * smoothstep(0.7, 0.92, small));
   } else {
@@ -439,11 +409,7 @@ const macroOf = key => key === 'land' ? 'vGrp' : /^fort/.test(key) ? -1 : /pitch
   : /pave|esplanade/.test(key) ? 8 : /sand/.test(key) ? 5 : /dirt|ground|track|ballast/.test(key) ? 9 : -1;
 /* The ground is dry and matte: the grain of the detail varies the roughness slightly, nothing more. The damp asphalt
    patches that mirrored the lamps and the sky are gone — at eye level their sheen shimmered and hid the far players.
-   Wet it is only beyond the wall of the storm, where it rains (src/render/wet.js).
-   A detail photograph with a scanned normal map (tex.userData.nrm: the asphalt, src/render/textures.js detailTex) tilts
-   the light by it instead of the bump guessed from the grey; with tex.userData.hex it is laid in hexagons (HEX_GLSL) — on
-   a computer with a video card of its own only: a touch screen and the built-in Intel graphics (LITE) read it once, as
-   before. */
+   Wet it is only beyond the wall of the storm, where it rains (src/render/wet.js). */
 /* The map of the grass round the eye (src/world/grass.js draws it): tGrassC — the colour of the ground and the height of its
    grass, tGrassP — the height of the drawn ground, how dense the grass is, how wild; uGrassM — the eye from the middle of
    the map (x, z), 1 / its side, the zero of its heights from the eye; uGrassL — full density out to, the end of the grass,
@@ -456,32 +422,55 @@ const GRASS_KEYS = /^(land|base|park-lawn|spw-lawn|fort-lawn)$/, GRASS_SHADE = `
         vec2 gUv = 0.5 + (vWxz - cameraPosition.xz + uGrassM.xy) * vec2(uGrassM.z, -uGrassM.z);
         diffuseColor.rgb *= 1.0 - 0.5 * smoothstep(0.02, 0.3, textureLod(tGrassC, gUv, 0.0).a) * textureLod(tGrassP, gUv, 0.0).y * (1.0 - smoothstep(0.8, 3.0, gNear));
       }`;
+/* What a ground is made of near the eye. The asphalt, the pavers and the earth (tex.userData.hard, detailTex in
+   src/render/textures.js) take their grain at its true size from the array of src/render/ground-grain.js, with the slopes
+   of the scan; the grass and the rest take their photograph (tex) and the bump guessed from its grey. The land of the city
+   is all of them: its kind of ground comes with the vertex (vGrp). dt: how bright the grain is against its mean, dN: its
+   slope in the world plane. */
+const HARD_GLSL = {
+  // K: how much of the grain the ground takes
+  asph: K => `{ vec4 g = asphaltGrain(vWxz, gdx, gdy); dt = g.z; dN = g.xy * ${K}; diffuseColor.rgb *= mix(vec3(1.0), g.z * (1.0 + g.w * vec3(0.5, 0.0, -0.5)), ${K}); }`,
+  earth: K => `{ vec4 g = earthGrain(vWxz, gdx, gdy); dt = g.z; dN = g.xy * ${K}; diffuseColor.rgb *= mix(vec3(1.0), g.z * (1.0 + g.w * vec3(0.5, 0.0, -0.5)), ${K}); }`,
+  // q: where the point lies in the pattern of the paving, k: the pattern
+  pave: (q, k) => `{ vec2 q = ${q}, qx = dFdx(q), qy = dFdy(q); vec4 a = texture2D(uMacro, vWxz * 0.021 + 0.13), b = texture2D(uMacro, vWxz * 0.19);
+        vec3 n = pavers(diffuseColor.rgb, q, ${k}, qx, qy, smoothstep(0.62, 0.85, mStr(b.b, a.b, 0.45))); dt = n.z; dN = pvTurn(n.xy, qx, qy, gdx, gdy);
+        diffuseColor.rgb *= mix(1.0, streetWear(vWxz.yx + 1.7, gdx.yx, gdy.yx).x, 0.7); }`
+};
 /* extra: GLSL that may change diffuseColor at the world point vWxz. own: a ground with a shape and normals of its own
    (the works of the fortress, src/fortress/ground.js), which writes depth like any solid: { uniforms, attrs: its own vertex
    attributes, vert: GLSL that takes them into vars, the varyings; pars: what extra needs declared (after uDetail) } */
 function groundMaterial(tex, scale, amt, key, extra = '', own = null) {
-  const wet = wetGround(key), nrm = amt > 0 && tex.userData.nrm, hex = !!(nrm && tex.userData.hex && !LITE), sc = scale.toFixed(4);
-  const pv = pavingOf(key), pave = pv < 0 ? '' : `\n      diffuseColor.rgb = fortPaving(diffuseColor.rgb, vWxz, length(vViewPosition), ${pv.toFixed(1)});${nrm ? ' dN *= 1.0 - pvM;' : ''}`;   // the streets, squares and walks of the fortress
-  const grp = macroOf(key), mac = grp === -1 ? '' : `\n      diffuseColor.rgb = groundMacro(diffuseColor.rgb, vWxz, ${typeof grp === 'number' ? grp.toFixed(1) : grp}, dt);`;
+  const wet = wetGround(key), hard = tex.userData.hard || '', land = key === 'land', grain = hard || land;
+  const pv = pavingOf(key), pave = pv < 0 ? '' : `\n      diffuseColor.rgb = fortPaving(diffuseColor.rgb, vWxz, length(vViewPosition), ${pv.toFixed(1)});${grain ? ' dN *= 1.0 - pvM;' : ''}`;   // the streets, squares and walks of the fortress
+  const grp = macroOf(key), mac = grp === -1 ? '' : `\n      diffuseColor.rgb = groundMacro(diffuseColor.rgb, vWxz, ${typeof grp === 'number' ? grp.toFixed(1) : grp}, min(dt, 1.5));`;
   // the land of the city brings its kind per vertex (0…9, normalised bytes); a mesh of it without one reads 0, grass —
-  // and whatever else a stray generic attribute value says is taken for grass as well
-  const grpV = grp === 'vGrp' ? ['attribute float aGrp; varying float vGrp;\n', '\nvGrp = floor(aGrp * 255.0 + 0.5); if (vGrp > 9.5) vGrp = 0.0;', 'varying float vGrp;\n'] : ['', '', ''];
-  const grass = GRASS_KEYS.test(key);
-  // the normal map is read only where it still tilts the light (it fades out from 20 to 90 m)
-  const detail = hex ? `
-      vec2 hq = vWxz * ${sc}, hdx = dFdx(hq), hdy = dFdy(hq); HexT ht = hexTiles(hq); vec3 hW;
-      float dt = hexGrey(uDetail, ht, hdx, hdy, hW) * 2.0;
-      float nFade = 1.0 - smoothstep(20.0, 90.0, length(vViewPosition)); vec2 dN = vec2(0.0);
-      if (nFade > 0.0) dN = hexNormal(uDetailN, ht, hdx, hdy, hW) * nFade;` : nrm ? `
-      vec2 nq = vWxz * ${sc}, ndx = dFdx(nq), ndy = dFdy(nq);   // derivatives outside the branch below
-      float dt = texture2D(uDetail, nq).r * 2.0;
-      float nFade = 1.0 - smoothstep(20.0, 90.0, length(vViewPosition)); vec2 dN = vec2(0.0);
-      if (nFade > 0.0) dN = (ATLAS(uDetailN, nq, ndx, ndy).xy * 2.0 - 1.0) * nFade;` : `
-      float dt = texture2D(uDetail, vWxz * ${sc}).r * 2.0;`;
-  return std({ vertexColors: true, roughness: 0.96, metalness: 0, depthWrite: !!own }, 'ground-' + key + (hex ? '-hex' : ''), s => {
-    s.uniforms.uDetail = { value: tex }; if (nrm) s.uniforms.uDetailN = { value: nrm }; if (mac) s.uniforms.uMacro = { value: macroTex() }; if (pave) Object.assign(s.uniforms, PAVING); if (grass) Object.assign(s.uniforms, GRASS_U); wetUniforms(s);
+  // and whatever else a stray generic attribute value says is taken for grass as well. Its normal is that of the
+  // terrain, so the squares carry in theirs the direction their paving lies in (src/core/paving.js)
+  const inn = land ? ['attribute float aGrp; varying float vGrp; varying vec2 vLay;\n', '\nvGrp = floor(aGrp * 255.0 + 0.5); if (vGrp > 9.5) vGrp = 0.0; vLay = normal.xz;', 'varying float vGrp; varying vec2 vLay;\n']
+    : hard === 'pave' ? ['attribute vec3 aLay; varying vec3 vLay;\n', '\nvLay = aLay;', 'varying vec3 vLay;\n'] : ['', '', ''];
+  const grass = GRASS_KEYS.test(key), k = Math.min(1, amt * 2).toFixed(3), crack = `\n      diffuseColor.rgb *= mix(1.0, gCrack, 0.2 + 0.8 * mOld);`;
+  const photo = `diffuseColor.rgb *= mix(1.0, dt, ${amt.toFixed(3)}) * mix(1.0, texture2D(uDetail, vWxz * ${(scale * 0.137).toFixed(4)} + 0.37).r * 2.0, ${(amt * 0.6).toFixed(3)});`;
+  const detail = (grain ? '\n      vec2 gdx = dFdx(vWxz), gdy = dFdy(vWxz), dN = vec2(0.0);' : '') + (hard ? '' : `\n      float dt = texture2D(uDetail, vWxz * ${scale.toFixed(4)}).r * 2.0;`) + (land ? `
+      if (vGrp > 6.5 && vGrp < 7.5) ${HARD_GLSL.asph('0.9')}
+      else if (vGrp > 7.5 && vGrp < 8.5) { vec2 d = floor(vLay * 127.0 + 0.5); d = dot(d, d) < 1.0 ? vec2(1.0, 0.0) : normalize(d); ${HARD_GLSL.pave('vec2(dot(vWxz, d), dot(vWxz, vec2(-d.y, d.x)))', '1.0')} }
+      else if (vGrp > 8.5 || vGrp > 3.5 && vGrp < 4.5) ${HARD_GLSL.earth('0.8')}
+      else { ${photo} }` : !hard ? '\n      ' + photo : `
+      float dt = 1.0; ${hard === 'pave' ? HARD_GLSL.pave('vLay.xy', 'floor(vLay.z + 0.5)') : HARD_GLSL[hard](k)}`);
+  // bump from the photograph: its grey is the height (RELIEF metres × colour amount). The slope comes from texture
+  // differences along the world axes (the ground is flat), not from screen derivatives, so it is smooth; it fades out with distance
+  const bump = `{
+        float e = 1.5 / 512.0, k = ${(RELIEF * amt * 512 * scale / 3).toFixed(4)};
+        vec2 q = vWxz * ${scale.toFixed(4)};
+        float gx = texture2D(uDetail, q + vec2(e, 0.0)).r - texture2D(uDetail, q - vec2(e, 0.0)).r;
+        float gz = texture2D(uDetail, q + vec2(0.0, e)).r - texture2D(uDetail, q - vec2(0.0, e)).r;
+        vec3 slope = mat3(viewMatrix) * vec3(-gx, 0.0, -gz) * k * (1.0 - smoothstep(20.0, 90.0, length(vViewPosition)))${pave ? ' * (1.0 - pvM)' : ''};
+        normal = normalize(normal + slope);
+      }`;
+  if (grain) loadGrain();
+  const m = std({ vertexColors: true, roughness: 0.96, metalness: 0, depthWrite: !!own }, 'ground-' + key, s => {
+    if (!hard) s.uniforms.uDetail = { value: tex }; if (grain) Object.assign(s.uniforms, GRAIN); if (mac || hard === 'pave') s.uniforms.uMacro = { value: macroTex() }; if (pave) Object.assign(s.uniforms, PAVING); if (grass) Object.assign(s.uniforms, GRASS_U); wetUniforms(s);
     if (own) Object.assign(s.uniforms, own.uniforms);
-    s.vertexShader = 'varying vec2 vWxz;\n' + grpV[0] + (own ? own.attrs + own.vars : '') + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvWxz = (modelMatrix * vec4(transformed, 1.0)).xz;' + grpV[1] + (own ? own.vert : ''));
+    s.vertexShader = 'varying vec2 vWxz;\n' + inn[0] + (own ? own.attrs + own.vars : '') + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvWxz = (modelMatrix * vec4(transformed, 1.0)).xz;' + inn[1] + (own ? own.vert : ''));
     if (!own) s.vertexShader = s.vertexShader.replace('#include <beginnormal_vertex>', `vec2 tW = (modelMatrix * vec4(position, 1.0)).xz;   // ground lies flat in its geometry: its normal is that of the terrain
         // the smooth slope of the height grid (terrSlope: its bilinear cells would light in facets), that of the 1 m
         // detail and the fine patches over 1.5 m: ditches, banks and embankments light as slopes (src/world/terrain.js)
@@ -492,29 +481,15 @@ function groundMaterial(tex, scale, amt, key, extra = '', own = null) {
         float gX = -sl.x + (tf[0] - tf[1]) / 1.5;
         float gZ = -sl.y + (tf[2] - tf[3]) / 1.5;
         vec3 objectNormal = normalize(vec3(gX, 1.0, gZ));`);
-    s.fragmentShader = 'uniform sampler2D uDetail; varying vec2 vWxz;\n' + grpV[2] + (own ? own.vars + own.pars : '') + (nrm ? 'uniform sampler2D uDetailN;\n' : '') + SAMPLE_GLSL + (hex ? HEX_GLSL : '') + (mac ? MACRO_GLSL : '') + (pave ? PAVE_GLSL : '') + (grass ? 'uniform sampler2D tGrassC; uniform sampler2D tGrassP; uniform vec4 uGrassM; uniform vec4 uGrassL;\n' : '') + wet.pars +
-      s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>${detail}
-      float dt2 = texture2D(uDetail, vWxz * ${(scale * 0.137).toFixed(4)} + 0.37).r * 2.0;
-      diffuseColor.rgb *= mix(1.0, dt, ${amt.toFixed(3)}) * mix(1.0, dt2, ${(amt * 0.6).toFixed(3)});${extra}${mac}${pave}${grass ? GRASS_SHADE : ''}${wet.color}`)
-      .replace('#include <roughnessmap_fragment>', `float roughnessFactor = roughness * (0.9 + 0.1 * dt);${wet.rough}`)
+    s.fragmentShader = (hard ? '' : 'uniform sampler2D uDetail; ') + 'varying vec2 vWxz;\n' + inn[2] + (own ? own.vars + own.pars : '') + SAMPLE_GLSL + (mac || hard === 'pave' ? MACRO_GLSL : '') + (grain ? GRAIN_GLSL : '') + (land || hard === 'pave' ? PAVERS_GLSL : '') + (pave ? PAVE_GLSL : '') + (grass ? 'uniform sampler2D tGrassC; uniform sampler2D tGrassP; uniform vec4 uGrassM; uniform vec4 uGrassL;\n' : '') + wet.pars +
+      s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>${detail}${extra}${mac}${mac && (land || hard === 'asph') ? crack : ''}${pave}${grass ? GRASS_SHADE : ''}${wet.color}`)
+      .replace('#include <roughnessmap_fragment>', `float roughnessFactor = roughness * (0.9 + 0.1 * min(dt, 1.1));${wet.rough}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-      #if ${nrm ? 1 : 0}
-      {   // the scanned normal map (OpenGL, green up): its u runs along world x and its v along world z, so its slope tilts
-          // the normal in the world plane; dN has already faded out with distance (nFade), like the bump below
-        normal = normalize(normal + mat3(viewMatrix) * vec3(dN.x, 0.0, dN.y) * ${NRM_K.toFixed(3)});
-      }
-      #elif ${amt > 0 ? 1 : 0}
-      {   // bump from the detail photograph: its grey is the height (relief ${(RELIEF).toFixed(2)} m × colour amount). The slope comes from texture
-          // differences along the world axes (the ground is flat), not from screen derivatives, so it is smooth; it fades out with distance
-        float e = 1.5 / 512.0, k = ${(RELIEF * amt * 512 * scale / 3).toFixed(4)};
-        vec2 q = vWxz * ${scale.toFixed(4)};
-        float gx = texture2D(uDetail, q + vec2(e, 0.0)).r - texture2D(uDetail, q - vec2(e, 0.0)).r;
-        float gz = texture2D(uDetail, q + vec2(0.0, e)).r - texture2D(uDetail, q - vec2(0.0, e)).r;
-        vec3 slope = mat3(viewMatrix) * vec3(-gx, 0.0, -gz) * k * (1.0 - smoothstep(20.0, 90.0, length(vViewPosition)))${pave ? ' * (1.0 - pvM)' : ''};
-        normal = normalize(normal + slope);
-      }
-      #endif${pave ? '\n      normal = normalize(normal + mat3(viewMatrix) * vec3(pvN.x, 0.0, pvN.y));' : ''}${wet.normal}`);
+      ${grain ? `normal = normalize(normal + mat3(viewMatrix) * vec3(dN.x, 0.0, dN.y) * ${NRM_K.toFixed(3)});` : ''}
+      ${hard || amt <= 0 ? '' : (land ? 'if (vGrp < 3.5 || vGrp > 4.5 && vGrp < 6.5) ' : '') + bump}${pave ? '\n      normal = normalize(normal + mat3(viewMatrix) * vec3(pvN.x, 0.0, pvN.y));' : ''}${wet.normal}`);
   });
+  if (hard === 'pave') m.userData.lay = true;   // its geometry says where every vertex lies in the pattern (src/core/paving.js)
+  return m;
 }
 
 /* The insides of the homes near the eye (src/buildings/house-draw.js, its builder carries aLamp, aRm, aRm2: see
