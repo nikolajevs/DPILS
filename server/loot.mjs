@@ -44,7 +44,7 @@ export function mapLoot(world, area, arena, hubs, count = INV.itemCount) {
       const left = scatter(x, z, 1, 9, 24, pick(['med', 'ammo']));
       scatter(x, z, 2 + left, 25, 78);
     }
-    for (const h of hubs) if (Math.hypot(h.cx - area.cx, h.cz - area.cz) >= area.r) scatter(h.cx, h.cz, 8, 0, h.r - 25);
+    for (const h of hubs) if (Math.hypot(h.cx - area.cx, h.cz - area.cz) >= area.r) scatter(h.cx, h.cz, h.loot ?? 8, 0, h.r - 25);
   }
   if ((arena || hubs) && world.lootRooms) {
     const { warehouses, upstairs } = world.lootRooms();
