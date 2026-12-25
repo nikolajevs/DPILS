@@ -37,6 +37,7 @@ function ownerColor(owner) {   // no sides: an altar is yours (your team's) in g
 }
 const myBuffs = () => { const b = {}; if (S.on) for (const pt of S.points) if (pt.owner === ME.unit) b[HOLY.temples[pt.i].buff] = true; return b; };
 export function holySpeedMul() { return myBuffs().speed ? S.buffs.speed : 1; }
+export function holyReloadMul() { return myBuffs().reload ? S.buffs.reload : 1; }   // as the server counts it (game.mjs reloadMul)
 // the confession of each temple decides the roof of its altar (the order of HOLY.temples)
 const STYLE = ['orth', 'cath', 'luth', 'old'];
 const ICO = { dmg: 'M6 3l12 12M18 3L6 15M4 17l3 3M17 4l3 3', regen: 'M12 5v14M5 12h14', speed: 'M13 2 4.5 13.5H11L9.5 22 19 10h-6.5z', reload: 'M4 12a8 8 0 1 1 2.3 5.7M4 12V7m0 5h5' };

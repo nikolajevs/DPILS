@@ -5,6 +5,7 @@
    the grenades bounce off, and top(x, z): a height the ground round the point does not rise over, cheaper to ask than
    the ground: a look flies above it nearly all the way, and the server takes hundreds of looks a tick. */
 import { NADE, RICO, bulletAt, bulletDir, bulletDrop, bulletSpeed, canRicochet, ricochetDir, segToSegment } from './combat.mjs';
+import { wallCost } from './gunplay.mjs';
 import { pip } from '../src/buildings/warehouses.mjs';
 export function makePhysics(buildingAt, ground, water = null, fences = null, top = null, ramp = null) {
   const foot = ramp ? (x, z, y = null) => Math.max(ground(x, z, y), ramp(x, z)) : ground;   // ramp(x, z): the ramp before the door of a shop, or −Infinity — a grenade lies and rolls on it
@@ -19,7 +20,8 @@ export function makePhysics(buildingAt, ground, water = null, fences = null, top
   // blast rays pass no v and no budget: for them any wall is solid.
   // pen (m, shotPath only): the weapon's penetration budget. A building is not a solid column — the chord the arc cuts
   // through its outline is measured (walk the contour until buildingAt lets go), and a chord under the budget is punched
-  // through: the bullet flies on, its speed cut by (1 − chords/pen). Too thick a chord dies at the entry face; the ground
+  // through: the bullet flies on, its speed cut by (1 − chords/pen). A metre of brick or concrete costs more than a metre
+  // of it, boards and sheet steel less (gunplay.mjs wallCost, by the facade of the house at the entry face). Too thick a chord dies at the entry face; the ground
   // always stops. Returns { dist, spent, walls: [{ at, f }] } — at: the exit face, f: the speed factor left after it.
   // The fences (fences.hits: every crossing along the arc that does something) are met in their order among the walls:
   // a shot (mode 1) stops at concrete, brick or stone, punches sheet and boards at their cost of the budget (a fence
@@ -52,10 +54,11 @@ export function makePhysics(buildingAt, ground, water = null, fences = null, top
       return -1;
     };
     const done = dist => fence && fence.t === dist ? { dist, spent, walls, fence, hit: 'fence' } : { dist, spent, walls, hit: 'range' };
+    let met = null;   // the house of the last blocked step
     const block = t => {
       const x = o[0] + d[0] * t, y = o[1] + d[1] * t - dropAt(t), z = o[2] + d[2] * t, over = mode === 2 && top && y > top(x, z);
       if (!over && y < ground(x, z, y)) return 1;   // the ground itself, a hill slope included
-      const b = buildingAt(x, z, y);   // solid at this height: a canopy on posts is open under its plate
+      const b = met = buildingAt(x, z, y);   // solid at this height: a canopy on posts is open under its plate
       return (b && y < (b.wh ? b.wh.top : b.y != null ? b.y : ground(x, z, y) + (b.top || 12) - (b.prop ? 0 : 1))) ? 2 : 0;   // a hollow hall (warehouses.mjs) or home (houses.mjs) answers exactly: its room, gates, windows, slabs and crates (b.y: the absolute top of a thing in it); a crate has no roof margin
     };
     if (block(0)) return { dist: 0, spent, walls, hit: 'wall' };
@@ -67,6 +70,7 @@ export function makePhysics(buildingAt, ground, water = null, fences = null, top
       for (let i = 0; i < 6; i++) { const m = (lo + hi) / 2; if (block(m)) hi = m; else lo = m; }
       { const f = through(hi); if (f >= 0) return done(f); }   // a fence before the face
       if (bl === 1 || !budget || mode !== 1) return { dist: hi, spent, walls, hit: bl === 1 ? 'ground' : 'wall' };   // the ground, or no budget: dies at the face
+      const per = block(hi) === 2 ? wallCost(met) : 1;
       // the chord: walk the arc through the outline until it lets go (a touching neighbour is one thick wall)
       let exit = -1, gHit = -1;
       for (let s = hi + 0.25; s < len; s += 0.25) {
@@ -82,9 +86,9 @@ export function makePhysics(buildingAt, ground, water = null, fences = null, top
       if (exit < 0) return { dist: hi, spent, walls, hit: 'wall' };   // the outline holds past the range: no confirmed exit, no punch
       let lo2 = exit - 0.25, hi2 = exit;
       for (let i = 0; i < 6; i++) { const m = (lo2 + hi2) / 2; if (block(m)) lo2 = m; else hi2 = m; }
-      const chord = hi2 - hi;
-      if (chord >= budget - 1e-6) return { dist: hi, spent, walls, hit: 'wall' };   // too thick: the bullet dies at the entry face
-      spent += chord; budget -= chord;
+      const cost = (hi2 - hi) * per;
+      if (cost >= budget - 1e-6) return { dist: hi, spent, walls, hit: 'wall' };   // too thick: the bullet dies at the entry face
+      spent += cost; budget -= cost;
       walls.push({ at: hi2, f: 1 - spent / pen });
       refresh(hi2);
       prev = hi2; t = hi2 + 0.2;   // out of the wall: scan on, the budget carries to the next house

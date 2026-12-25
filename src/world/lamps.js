@@ -37,8 +37,8 @@ import { wireMoved, wirePost } from './wires.js';
    model at any distance.
    No lamp stands on a carriageway: one that its street put on the asphalt of another (the mouth of a side street, a
    service road) is slid along its own street to the first spot off it, or left out (src/world/poles.js poleSpot). A
-   car knocks a lamp down: it falls away from the car, its arm turned flat, its light and halo out, and stands up
-   again minutes later (poles.js). */
+   car bends a lamp or brings it down: it falls, its arm turned flat, its light and halo out, and stands up again
+   minutes later (poles.js). */
 const LTILE = LITE ? 300 : 1000, LAMP_NEAR = 1.5, NEAR_R = LITE ? 55 : 100, NEAR_N = LITE ? 48 : 128;
 let lampHalos = null, matLamp = null;
 /* The kind of a lamp (0 steel, 1 concrete, 2 that of the fortress) by the street it stands on: steel by the main streets and wherever there is no
@@ -128,7 +128,7 @@ async function buildLamps() {
       const hx = x + Math.cos(-a) * at.u, hz = z + Math.sin(-a) * at.u;
       const j = addLight(hx, by + at.y, hz, 0, -a, at.y + walkH(x, z));   // the light under the glass, its arm towards the road
       grow(x, z, cx, cz, by); if (kind[i] >= 1 && !fort) wirePost(i, x, z, a, by + terrainH(x, z));   // the concrete posts carry the wires
-      const id = addPole(x, z, 0.15, lampFall(lamps, k, x - cx, by, z - cz, a, at.h, () => j, () => haloOf[i], i));
+      const id = addPole(x, z, 0.15, lampFall(['steel', 'concrete', 'iron'][Math.floor(kind[i])], lamps, k, x - cx, by, z - cz, a, at.h, () => j, () => haloOf[i], i));
       if (by > 0) wallBottomSet(id, terrainH(x, z) + by);
     });
     lamps.position.set(cx, 0, cz); lamps.boundingSphere = bx.getBoundingSphere(new THREE.Sphere()); lamps.instanceMatrix.needsUpdate = true; lamps.castShadow = lamps.receiveShadow = true; scene.add(lamps);
@@ -154,22 +154,23 @@ async function buildLamps() {
   await buildLampLight();   // the park lamps and the lamps of the landmarks are registered by now (buildLandmarks)
   return ok.length;
 }
-/* lamp k of the tile `lamps`, h high, its foot at (x, by, z) in the tile's frame, its arm at angle a: knocked down
-   (src/world/poles.js) it turns th off the upright towards (fx, fz) about its foot (moved s metres that way), its arm
-   turning flat on the way (along the axis it falls about, the nearer way round); off the upright its light and its
-   halo are out. light(): the index of its light, halo(): [the halos of its tile, its instance]; id: the lamp */
-function lampFall(lamps, k, x, by, z, a, h, light, halo, id) {
+/* lamp k of the tile `lamps`, h high, its foot at (x, by, z) in the tile's frame, its arm at angle a: struck by a car
+   (src/world/poles.js) it turns th off the upright towards (fx, fz) about its foot (moved by ox, oy, oz), its arm
+   turning flat on the way (along the axis it falls about, the nearer way round; kept to that side as the fall turns);
+   dark: its light and its halo are out. light(): the index of its light, halo(): [the halos of its tile, its instance]; id: the lamp */
+function lampFall(kind, lamps, k, x, by, z, a, h, light, halo, id) {
   const M = new THREE.Matrix4(), q = new THREE.Quaternion(), qf = new THREE.Quaternion(), qy = new THREE.Quaternion(), ax = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), p = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1);
-  let dark = false, grown = false;
-  return { h, set(th, fx, fz, s = 0) {
-    let d = Math.atan2(fx, fz) - a; d = Math.atan2(Math.sin(d), Math.cos(d)); if (d > Math.PI / 2) d -= Math.PI; else if (d < -Math.PI / 2) d += Math.PI;
+  let dark = false, grown = false, turn = 0;
+  return { h, kind, set(pose, out) {
+    const { th, fx, fz, ox, oy, oz } = pose; if (th < 0.05) turn = 0;
+    const e = Math.atan2(fx, fz) - a, d = turn = e + Math.PI * Math.round((turn - e) / Math.PI);
     const t = Math.min(1, th / 1.2), yaw = a + d * t * t * (3 - 2 * t);
     qf.setFromAxisAngle(ax.set(fz, 0, -fx).normalize(), th); qy.setFromAxisAngle(up, yaw); q.multiplyQuaternions(qf, qy);
-    M.compose(p.set(x + fx * s, by + 0.11 * Math.sin(th), z + fz * s), q, S); lamps.setMatrixAt(k, M);
-    lamps.instanceMatrix.addUpdateRange(k * 16, 16); lamps.instanceMatrix.needsUpdate = true; nearMoved(id); wireMoved(id, th, fx, fz, s);
-    if (!grown && th > 0) { grown = true; const bs = lamps.boundingSphere, r = p.set(x, by, z).distanceTo(bs.center) + 26; if (r > bs.radius) bs.radius = r; }
-    if (dark !== th > 0) {
-      dark = th > 0; lampDark(light(), dark);
+    M.compose(p.set(x + ox, by + oy, z + oz), q, S); lamps.setMatrixAt(k, M);
+    lamps.instanceMatrix.addUpdateRange(k * 16, 16); lamps.instanceMatrix.needsUpdate = true; nearMoved(id); wireMoved(id, pose);
+    if (!grown && th > 0) { grown = true; const bs = lamps.boundingSphere, r = p.set(x, by, z).distanceTo(bs.center) + 40; if (r > bs.radius) bs.radius = r; }
+    if (dark !== out) {
+      dark = out; lampDark(light(), dark);
       const hl = halo(); if (hl) { const [m, i] = hl; if (dark) { m.getMatrixAt(i, M); hl.m = M.clone(); M.makeScale(0, 0, 0); } else M.copy(hl.m); m.setMatrixAt(i, M); m.instanceMatrix.needsUpdate = true; }
     }
   } };

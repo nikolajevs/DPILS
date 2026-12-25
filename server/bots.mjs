@@ -17,6 +17,7 @@
    for a while and climbs down; and a bot of the normal and hard levels fires the RG-6 grenade launcher at an enemy on
    a roof, in a bunch, sitting still or gone behind cover — aimed by the launcher's own flight. */
 import { AMMO_BOX, FALL, GL, HIT, INV, NADE, NADE_STEP, NAPALM, SIEGE, SMOKE, ammoKey, bulletDrop, fireHeat, smokeCore, smokeDepth } from './combat.mjs';
+import { byRound } from './gunplay.mjs';
 const NAMES = ['Андрис', 'Янис', 'Артур', 'Лиена', 'Виктор', 'Ольга', 'Эдгар', 'Дайна', 'Максим', 'Илзе', 'Роман', 'Кристап', 'Анна', 'Игорь', 'Мартиньш', 'Светлана'];
 // sigma: the aim error in radians — tuned for the small hitboxes (a torso 0.42 m wide, a head 0.26 m), so the
 // error is about half of what it was against the old metre-wide capsule; head: the share of shots aimed at the head —
@@ -579,7 +580,7 @@ export function createBrain(g) {
     if (p.wep !== w) { if (!p.loadout.includes(w)) g.equip(p, w); p.wep = w; b.switchAt = now + 650; }
     const S0 = G.sol;   // a flat shot is touchy: aimed anew when the target or the bot's own eye has moved
     if (!S0 || Math.hypot(S0.tx - tx, S0.tz - tz) > 1.5 || Math.hypot(S0.px - p.x, S0.pz - p.z) > 0.4 || Math.abs(S0.py - p.y) > 0.1 || now - S0.at > 1500) { G.sol = glAim(p, tx, ty, tz); if (!G.sol) { glDone(p, now); return false; } }
-    if (now < b.switchAt || now < b.nextShot || p.reloadDone > now) return true;
+    if (now < b.switchAt || now < b.nextShot || (p.reloadDone > now && !(byRound(p.wep) && p.mag[p.wep] > 1))) return true;   // a tube half filled is broken off for an enemy (game.mjs shoot)
     if (p.mag[w] <= 0) { g.reload && g.reload(p, w, now); G.until = Math.max(G.until, now + 4500); return true; }
     // the lift is set by the sight's ladder, steadier than the turn
     const s = G.sol, a = s.a + gauss() * L.sigma * 0.8, yw = gauss() * L.sigma * 1.5, cy = Math.cos(yw), sy = Math.sin(yw);

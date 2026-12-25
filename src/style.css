@@ -341,7 +341,15 @@ button:focus-visible, a:focus-visible, .mini:focus-visible { outline: 2px solid 
 .mp-scope[data-ret="green"] { --ret: #46f05a; --ret-glow: rgba(70, 240, 90, .7); }
 .mp-scope[data-ret="red"] i, .mp-scope[data-ret="red"] s, .mp-scope[data-ret="green"] i, .mp-scope[data-ret="green"] s, .mp-scope[data-ret="green"] em { background: var(--ret); box-shadow: 0 0 3px var(--ret-glow); }
 .mp-scope[data-ret="red"] s.b1::after, .mp-scope[data-ret="red"] s.b3::after, .mp-scope[data-ret="green"] s.b1::after, .mp-scope[data-ret="green"] s.b3::after { color: var(--ret); text-shadow: 0 0 3px var(--ret-glow); }
-.mp-scope.nobdc s.b1, .mp-scope.nobdc s.b2, .mp-scope.nobdc s.b3 { display: none; }
+.mp-scope.nobdc s.b1, .mp-scope.nobdc s.b2, .mp-scope.nobdc s.b3, .mp-scope.tight s.b1, .mp-scope.tight s.b2, .mp-scope.tight s.b3 { display: none; }
+/* the breath behind a long sight (mp.js swayTick): what is left of it, and the key that holds it */
+.mp-breath { position: fixed; left: 50%; bottom: 9vh; width: 132px; height: 3px; margin-left: -66px; z-index: 5; pointer-events: none; border-radius: 2px; background: rgba(255, 255, 255, .16); }
+.mp-breath i { display: block; height: 100%; border-radius: 2px; background: rgba(230, 238, 245, .8); }
+.mp-breath span { position: absolute; left: 50%; top: 9px; transform: translateX(-50%); white-space: nowrap; font: 600 11px/1 'Segoe UI', system-ui, sans-serif; letter-spacing: .3px; color: rgba(255, 255, 255, .6); text-shadow: 0 1px 3px rgba(0, 0, 0, .9); transition: opacity .2s; }
+.mp-breath[data-st="on"] i { background: #8fd0ff; } .mp-breath[data-st="on"] span { opacity: 0; }
+.mp-breath[data-st="out"] i { background: #ff7a5a; } .mp-breath[data-st="out"] span { opacity: .3; }
+/* bullets close by: the edges of the picture go dark (mp.js nearMiss) */
+.mp-supp { position: fixed; inset: 0; z-index: 3; pointer-events: none; background: radial-gradient(ellipse at center, transparent 38%, rgba(6, 8, 10, .78)); }
 .mp-scope .sc-mag { left: 50%; top: calc(50% + 30vmin); transform: translateX(-50%); background: none; font: 600 12px/1 'Segoe UI', system-ui, sans-serif; letter-spacing: .5px; color: rgba(225, 230, 235, .8); text-shadow: 0 1px 2px rgba(0, 0, 0, .8); }
 .mp-settings { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; background: rgba(0, 0, 0, .45); padding: 12px; }
 .mp-settings[hidden] { display: none; }
@@ -2479,6 +2487,17 @@ body:not(.mp) .car-speed-fx, body.dead .car-speed-fx { display: none; }
 .car-hud .car-rpm { position: absolute; left: 12px; right: 12px; bottom: 4px; height: 3px; border-radius: 2px; background: rgba(255, 255, 255, .14); overflow: hidden; }
 .car-hud .car-rpm u { position: absolute; inset: 0; background: #e8e2d4; transform-origin: 0 50%; transform: scaleX(0); }
 .car-hud .car-rpm.red u { background: #e0533c; }   /* the red line: the gearbox is about to change up, or the limiter cuts */
+.car-hud .car-fuel { position: absolute; right: 0; bottom: calc(100% + 6px); display: flex; align-items: center; gap: 6px; padding: 5px 10px 5px 8px; border-radius: 9px; font: 600 12px/1 var(--f-body); background: var(--hud-glass, rgba(14, 19, 24, .62)); border: 1px solid var(--hud-line, rgba(255, 255, 255, .14)); }
+.car-hud .car-fuel[hidden] { display: none; }
+.car-hud .car-fuel svg { width: 14px; height: 14px; }
+.car-hud .car-fuel i { position: relative; width: 62px; height: 5px; border-radius: 3px; background: rgba(255, 255, 255, .18); overflow: hidden; }
+.car-hud .car-fuel u { position: absolute; inset: 0; background: #e8e2d4; transform-origin: 0 50%; }
+.car-hud .car-fuel em { font-style: normal; font-variant-numeric: tabular-nums; min-width: 4ch; text-align: right; }
+.car-hud .car-fuel.low { color: #ffb347; border-color: #ffb347; animation: car-fuel-low 1s steps(2, jump-none) infinite; }
+.car-hud .car-fuel.low u { background: #ffb347; }
+.car-hud .car-fuel.fill u { background: #7ed391; }
+@keyframes car-fuel-low { from { opacity: 1; } to { opacity: .55; } }
+@media (prefers-reduced-motion: reduce) { .car-hud .car-fuel.low { animation: none; } }
 .car-tip { position: fixed; left: 50%; bottom: calc(var(--hud-b, 16px) + 136px); transform: translateX(-50%); z-index: 6; padding: 6px 12px; border-radius: 9px; color: #fff; font: 500 12.5px/1.3 var(--f-body); pointer-events: none; white-space: nowrap;
   background: var(--hud-glass, rgba(14, 19, 24, .62)); border: 1px solid var(--hud-line, rgba(255, 255, 255, .14)); backdrop-filter: var(--hud-blur, blur(8px)); -webkit-backdrop-filter: var(--hud-blur, blur(8px)); }
 /* at the wheel the hands are off the gun: its panel, the grenades, the crosshair and the walking key hints give way to the speedometer (in the gun's place) and the car tip */

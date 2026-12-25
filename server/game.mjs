@@ -16,12 +16,14 @@ import { movement, correction, fell, repeated } from './ac-movement.mjs';
 import { fire, validRay, observeHit, settle } from './ac-aim.mjs';
 import { visible } from './ac-visibility.mjs';
 import { PING, honestPing, validPacket } from './ac-network.mjs';
-import { AMMO_BOX, CARGO, DRONES, ECON, FALL, GL, HIT, HOLY, INV, ITEMS, LOADOUT, NADE, NADE_KINDS, NADE_STEP, NAPALM, PACK, RELOAD_MS, RESERVE, RULES as R, SIEGE, SIGHT_KEYS, SMOKE, SPAWN, TRANSIT_HIT as TH, WEAPONS, W_BUS, W_CAR, W_DRONE, W_FALL, W_TRAIN, W_TRAM, W_FIRE, W_GL, W_NADE, W_STORM, ammoKey, ammoOf, bulletAt, bulletDir, domeFront, dragDist, dragTime, fireUnder, isSightKey, napalmCells, rayHit, rayToSegment, smokeCore, zoneDmg } from './combat.mjs';
+import { AMMO_BOX, CARGO, DRONES, ECON, FALL, GL, HIT, HOLY, INV, ITEMS, LOADOUT, NADE, NADE_KINDS, NADE_STEP, NAPALM, PACK, RESERVE, RULES as R, SIEGE, SIGHT_KEYS, SMOKE, SPAWN, THRU, TRANSIT_HIT as TH, WEAPONS, W_BUS, W_CAR, W_DRONE, W_FALL, W_TRAIN, W_TRAM, W_FIRE, W_GL, W_NADE, W_STORM, ammoKey, ammoOf, bulletAt, bulletDir, domeFront, dragDist, dragTime, fireUnder, isSightKey, napalmCells, rayHit, rayToSegment, smokeCore, zoneDmg } from './combat.mjs';
+import { FEED, byRound, magMost, reloadMs } from './gunplay.mjs';
 import { MATCH as MATCHC, STORM as STORMC, matchAt, pickFinal, stageCircle, stormField, stormPlan } from './storm.mjs';
 import { LEVELS, botName, createBrain } from './bots.mjs';
 import { createRaid } from './drones.mjs';
 import { lootWeapon, mapLoot } from './loot.mjs';
 import { DAY_MS, dayPhase } from './daycycle.mjs';
+import { PETROL, pumpAt } from './petrol.mjs';
 import { CAR_SPEC, RUN, bodyRay, SLOW, carDrowned, carImpulse, carsMeet, carVel, freeSeats, hitBody, inBody, isCarKind, nearDoor, newRiders, occupied, pushOut, seatOf, settleParkedCar, toLocal, waterStep, wheelSpots, wheelStroke } from './vehicles.mjs';
 
 const HX = 3500, HY = 3500;   // the city: a square of 7 × 7 km round the origin (hx, hy of citydata.js, cut by tools/crop-city.js)
@@ -29,6 +31,7 @@ const num = (v, lim) => (typeof v === 'number' && isFinite(v) ? Math.max(-lim, M
 const okWeapon = w => Number.isInteger(w) && w >= 0 && w < WEAPONS.length;
 // how far the bots hear (bots.mjs SEE): a gunshot, the launcher's thump, a blast
 const SEE_HEAR = { shot: 150, gl: 110, blast: 220 };
+const RELOAD_HEAR = 22;   // how far a magazine is heard going in (the 'rl' message)
 export const MUZZLE = 0.6;   // the barrel stands this far along the ray from the eye; a wall nearer rests the muzzle on it (keep src/game/mp.js in step)
 // the metres a bullet covers in dt seconds of flight from the geometric distance s0: the drag slows it (v(s) = v0·e^(−k·s),
 // combat.mjs), and every punched wall cuts the speed by its factor at the exit face (the chord spent of the budget).
@@ -86,7 +89,7 @@ export function createGame(opts) {
      dies; it goes when its owner leaves the fight — with somebody in it, once the last of them is out (c.orphan). */
   const cars = new Map();   // the owner's id → his car: { id, kind, x, y, z, yaw, pitch, roll, v, steer, driver, riders }
   // dmg, dents: the damage the pages reported ('dent', src/game/car-damage.js) — a page that comes later dents the car alike
-  const carPub = c => [c.id, c.kind, +c.x.toFixed(2), +c.y.toFixed(2), +c.z.toFixed(2), +c.yaw.toFixed(3), +(c.pitch || 0).toFixed(3), +(c.roll || 0).toFixed(3), c.driver || 0, c.dmg || 0, c.dents || [], c.riders, +(c.v || 0).toFixed(2), +(c.vl || 0).toFixed(2), +(c.r || 0).toFixed(3), c.by || 0];
+  const carPub = c => [c.id, c.kind, +c.x.toFixed(2), +c.y.toFixed(2), +c.z.toFixed(2), +c.yaw.toFixed(3), +(c.pitch || 0).toFixed(3), +(c.roll || 0).toFixed(3), c.driver || 0, c.dmg || 0, c.dents || [], c.riders, +(c.v || 0).toFixed(2), +(c.vl || 0).toFixed(2), +(c.r || 0).toFixed(3), c.by || 0, +(c.fuel ?? 0).toFixed(2)];
   /* two driven cars that met here: each page sees the other's car a moment in the past, so of two that cross only one may
      notice the meeting. Both are told the knock of the two bodies ('bump': the change of the speed and of the turn), and
      a page that has already taken it by itself lets it pass (src/game/vehicles.js carBump). Nobody is moved from here:
@@ -107,6 +110,25 @@ export function createGame(opts) {
     }
   }
   const carMsg = c => sendAll({ t: 'car', c: carPub(c) });
+  /* the petrol (server/petrol.mjs): the driver's page burns it and says what is left ('gas'), only downwards; a car that stands
+     by a pump with its driver in it is filled here, and he pays when the filling ends (with what he has: nobody is left
+     without petrol for his last coins). What is left in the car of an account waits for its next arrival (tanks) */
+  const tanks = new Map(), tankKey = p => (p.acct || p.name || p.id) + '|' + p.car;
+  function setFuel(c, l) { c.fuel = Math.max(0, Math.min(CAR_SPEC[c.kind].tank, l)); if (c.tank) tanks.set(c.tank, c.fuel); }
+  function fillStep(c, t, dt) {
+    const p = players.get(c.driver), room = CAR_SPEC[c.kind].tank - c.fuel;
+    if (p && !p.bot && Math.hypot(c.v || 0, c.vl || 0) < PETROL.still && room > 0.02 && (c.fill || room > 1) && pumpAt(c)) {
+      if (!c.fill) { c.fill = { t: t + 700, l: 0 }; return; }   // the hose first
+      if (t < c.fill.t) return;
+      const l = Math.min(room, PETROL.flow * dt); c.fill.l += l; setFuel(c, c.fuel + l);
+      if (t - (c.fill.said || 0) > 240 && room - l > 0.02) { c.fill.said = t; send(p, { t: 'gas', id: c.id, l: +c.fuel.toFixed(2), cost: Math.round(c.fill.l * PETROL.price) }); }
+      return;
+    }
+    const f = c.fill; if (!f) return; c.fill = null; if (!p || !f.l) return;
+    const cost = Math.round(f.l * PETROL.price), had = stash && p.acct ? stash.coinsOf(p.acct) : 0, add = -Math.min(had, cost);
+    send(p, { t: 'gas', id: c.id, l: +c.fuel.toFixed(2), cost: stash && p.acct ? -add : cost, done: 1 });
+    if (add) send(p, { t: 'coins', coins: stash.earn(p.acct, add), add, why: 'petrol' });
+  }
   const inCar = p => p.drive || p.ride || null;   // the car he sits in, at the wheel or not
   const together = (a, b) => !!inCar(a) && inCar(a) === inCar(b);   // in one car: their shots out of its windows pass each other by
   const seatNo = p => p.ride ? p.ride.riders.indexOf(p.id) + 1 : 0;
@@ -363,7 +385,7 @@ export function createGame(opts) {
   function hurt(p, v, dmg, zone, w, from, bd, vf) {
     if (!v.alive || dmg <= 0) return; const t0 = now(), head = zone === 1;
     if (v.bot && p !== v) v.bot.hurtFrom = { x: p.x, z: p.z, at: t0, id: p.id };   // the bot turns on an attacker it cannot see (think in bots.mjs)
-    v.hp -= dmg; if (p !== v) { v.hurtAt = t0; const d = dmg + Math.min(0, v.hp); p.st.dmg += d; if (p.prof) p.prof.add('dmg', d); } const side = bd && v.dac && p !== v && !v.dac.seen.has(p.id) ? bearing(from[0] - v.x, from[2] - v.z) : null; send(v, { t: 'hurt', by: p.id, hp: Math.max(0, v.hp), dx: side ? side[0] : from[0] - v.x, dz: side ? side[1] : from[2] - v.z, bd: side ? [-side[0], 0, -side[1]] : r3(bd), vf: vf == null ? undefined : +vf.toFixed(3), fall: w === W_FALL ? 1 : undefined, fire: w === W_FIRE ? 1 : undefined, storm: w === W_STORM ? 1 : undefined, drone: w === W_DRONE ? 1 : undefined }); if (p !== v) send(p, { t: 'hit', id: v.id, head, zone, kill: v.hp <= 0, dmg: Math.min(dmg, dmg + Math.min(0, v.hp)) });
+    v.hp -= dmg; if (p !== v) { v.hurtAt = t0; const d = dmg + Math.min(0, v.hp); p.st.dmg += d; if (p.prof) p.prof.add('dmg', d); } const side = bd && v.dac && p !== v && !v.dac.seen.has(p.id) ? bearing(from[0] - v.x, from[2] - v.z) : null; send(v, { t: 'hurt', by: p.id, hp: Math.max(0, v.hp), dx: side ? side[0] : from[0] - v.x, dz: side ? side[1] : from[2] - v.z, bd: side ? [-side[0], 0, -side[1]] : r3(bd), vf: vf == null ? undefined : +vf.toFixed(3), fall: w === W_FALL ? 1 : undefined, fire: w === W_FIRE ? 1 : undefined, storm: w === W_STORM ? 1 : undefined, drone: w === W_DRONE ? 1 : undefined, z: bd ? zone : undefined }); if (p !== v) send(p, { t: 'hit', id: v.id, head, zone, kill: v.hp <= 0, dmg: Math.min(dmg, dmg + Math.min(0, v.hp)) });
     if (v.hp > 0) return;
     if (v.dac) {
       v.dac.killer = p.id;
@@ -699,17 +721,41 @@ export function createGame(opts) {
   // the boxes of a gun's rounds riding in the pack are opened into its reserve when a reload needs them: as many as
   // fill the magazine (the rest stay boxed — things to drop, bank or sell). true: a box was opened
   function openAmmo(p, wi) {
-    const need = WEAPONS[wi].mag - p.mag[wi], k = ammoKey(wi);
+    const need = magMost(wi, p.mag[wi]) - p.mag[wi], k = ammoKey(wi);
     let opened = false;
     for (let i = 0; i < p.pack.length && p.reserve[wi] < need; i++) if (p.pack[i] === k) { p.pack[i] = null; p.reserve[wi] += AMMO_BOX[wi]; opened = true; }
     return opened;
   }
+  /* The reload (gunplay.mjs FEED): a gun changed before it is empty keeps the round in its chamber and is quick, one run
+     dry takes longer; the shotgun and the drum of the RG-6 take their rounds one by one, and a shot breaks that off.
+     reloadDone: when the next rounds are in the gun (0: no reload on). */
   function beginReload(p, wi, t0) {
-    if (!p.alive || p.reloadDone > t0 || p.mag[wi] >= WEAPONS[wi].mag) return false;
+    dropReload(p, wi, t0);
+    if (!p.alive || p.reloadDone > t0 || p.mag[wi] >= magMost(wi, p.mag[wi])) return false;
     if (p.conn && !held(p, wi)) return false;   // a human reloads only an equipped gun
     if (openAmmo(p, wi) && p.conn) invMsg(p);   // the page hears the opened box: its reserve and its pack
     if (p.reserve[wi] <= 0) return false;
-    p.reloadDone = t0 + RELOAD_MS[wi] * reloadMul(p); p.reloadW = wi; return true;
+    p.reloadDone = t0 + reloadMs(wi, p.mag[wi]) * reloadMul(p); p.reloadW = wi;
+    const m = { t: 'rl', id: p.id, w: wi, dry: p.mag[wi] ? undefined : 1 };   // who stands near and sees him hears the magazine
+    for (const q of players.values()) if (q.conn && q !== p && Math.hypot(q.x - p.x, q.z - p.z) < RELOAD_HEAR && (!opts.dac || q.dac?.seen.has(p.id) || ally(p, q))) send(q, m);
+    return true;
+  }
+  function settleReload(p, t) {   // the rounds whose time has come go from the reserve into the gun
+    if (!p.reloadDone || t < p.reloadDone) return;
+    const wi = p.reloadW;
+    if (byRound(wi)) while (p.reloadDone && t >= p.reloadDone) {
+      if (p.reserve[wi] > 0 && p.mag[wi] < WEAPONS[wi].mag) { p.mag[wi]++; p.reserve[wi]--; }
+      p.reloadDone = p.mag[wi] < WEAPONS[wi].mag && p.reserve[wi] > 0 ? p.reloadDone + FEED[wi].each * reloadMul(p) : 0;
+    } else {
+      const k = Math.min(magMost(wi, p.mag[wi]) - p.mag[wi], p.reserve[wi]);
+      p.mag[wi] += k; p.reserve[wi] -= k; p.reloadDone = 0;
+    }
+    if (p.conn && !p.reloadDone) invMsg(p);
+  }
+  // the hands went to another gun (wi) in the middle of a reload: it is off, only the rounds already in stay
+  function dropReload(p, wi, t) {
+    settleReload(p, t);
+    if (p.reloadDone && p.reloadW !== wi) { p.reloadDone = 0; if (p.conn) invMsg(p); }
   }
   function useMed(p, t0) {
     if (!p.alive || p.meds <= 0 || p.hp >= R.hp || t0 - p.lastMed < INV.medGapMs) return false;
@@ -766,7 +812,7 @@ export function createGame(opts) {
         let best = null;
         if (!roundOver) {
           for (const { v, pose } of b.shot.poses) {   // the poses the shooter saw at the click, frozen
-            if (!v.alive || nt <= v.protectUntil || (shooter.bot && v.bot && spares(shooter, v))) continue;   // the event may have ended in flight
+            if (!v.alive || nt <= v.protectUntil || b.pierced === v || (shooter.bot && v.bot && spares(shooter, v))) continue;   // the event may have ended in flight
             const h = rayHit(o, dir, reach + grace, pose);
             if (h && h.t <= reach + grace && (!best || h.t < best.t)) best = { t: Math.min(h.t, reach), zone: h.zone, v };
           }
@@ -809,10 +855,21 @@ export function createGame(opts) {
           const h = s.hits.get(best.v.id) || { v: best.v, dmg: 0, head: false, zone: 0, top: 0, bd: null, vf: 1 };
           h.dmg += dmg; h.head = h.head || best.zone === 1; if (dmg > h.top) { h.top = dmg; h.zone = best.zone; h.bd = bd; h.vf = vf; } s.hits.set(best.v.id, h);
           const bhit = { t: 'bhit', bid: b.bid, by: b.by, d: +total.toFixed(2), v: best.v.id, zone: best.zone, at, bd: [+bd[0].toFixed(3), +bd[1].toFixed(3), +bd[2].toFixed(3)], vf: +vf.toFixed(3) };
+          // a rifle's bullet goes on through the first body, slower and tumbling, and may meet whoever stands behind it
+          const thru = W.thru && !b.pierced && !b.bounce && vf >= THRU.minF && b.max - along > 0.6;
+          if (thru) bhit.thru = 1;
           if (!opts.dac) all(bhit);
           else for (const q of players.values()) if (q === shooter || q.dac?.seen.has(best.v.id) || q.dac?.seen.has(b.by) || (q !== best.v && Math.hypot(q.x - at[0], q.z - at[2]) < 40)) send(q, bhit);   // where a body was hit is for who sees it, or stands near enough to hear the blow (40 m, mp.js): the rest would read hidden players off it
           // the page cuts the tracer here, shows the blood and flinches the body along bd
-          gone = true;
+          if (!thru) gone = true;
+          else {
+            const at0 = along + 0.02;
+            b.pierced = best.v; s.report = true;   // the first body's blow is told at once, not when the bullet lands
+            b.walls = [...b.walls.filter(w => w.at <= along), { at: along, f: f * THRU.keep }, ...b.walls.filter(w => w.at > along).map(w => ({ at: w.at, f: w.f * THRU.keep }))];
+            b.max = Math.min(b.max, along + THRU.far); touched.add(s);
+            t += (nt - t) * Math.min(1, best.t / seg); dist = at0;
+            continue;
+          }
         } else if (shield) {
           const along = dist + reach, total = (b.base || 0) + along, at = bulletAt(b.o, b.d, along, b.speed, b.k, [0, 0, 0], b.walls);
           all({ t: 'domeHit', bid: b.bid, by: b.by, d: +total.toFixed(2), at: at.map(x => +x.toFixed(3)) });
@@ -830,13 +887,13 @@ export function createGame(opts) {
       }
       if (gone) { b.shot.pending--; touched.add(b.shot); bullets.delete(b.bid); } else { b.last = to; b.dist = dist; }
     }
-    for (const s of touched) if (s.pending <= 0 && s.hits.size) {   // every pellet of the shot has landed: report the summed blow
+    for (const s of touched) if ((s.pending <= 0 || s.report) && s.hits.size) {   // every pellet of the shot has landed: report the summed blow
       const shooter = players.get(s.by);
       if (shooter) for (const { v, dmg, zone, bd, vf, head } of s.hits.values()) {
         if (s.aim) observeHit(shooter, v, s, head, now());
         hurt(shooter, v, Math.round(dmg), zone, s.w, s.o, bd, vf);
       }
-      s.hits.clear();
+      s.hits.clear(); s.report = false;
     }
   }
   // a shot of p with weapon wi: rays [[dx, dy, dz], ...] (the page no longer claims a hit — the bullet judges for itself);
@@ -851,7 +908,12 @@ export function createGame(opts) {
     if (p.conn && !held(p, wi)) return;   // a human fires only an equipped gun
     if (p.drive) return;   // the driver's hands are on the wheel; the passengers shoot (fire in src/game/mp.js)
     if (t0 - p.lastShot < W.gapMs * rateMul(p)) return;
-    if (t0 < p.reloadDone) return;   // still reloading
+    dropReload(p, wi, t0);
+    let broke = false;
+    if (t0 < p.reloadDone) {   // still reloading; a gun filled round by round fires what it has
+      if (!byRound(wi) || p.mag[wi] <= 0) return;
+      p.reloadDone = 0; broke = true;
+    }
     if (p.mag[wi] <= 0) { if (p.bot) beginReload(p, wi, t0); return; }   // a bot reloads by itself; a player asks with 'reload'
     let aim;
     if (p.dac) {
@@ -859,7 +921,7 @@ export function createGame(opts) {
       aim = fire(p, wi, rays[0], t0);
       rays = aim.rays; stops = null;
     }
-    p.mag[wi]--; p.lastShot = t0;
+    p.mag[wi]--; p.lastShot = t0; if (broke && p.conn) invMsg(p);
     brain.noise(p, p.x, p.y, p.z, W.launcher ? SEE_HEAR.gl : SEE_HEAR.shot);   // the bots round about hear it (bots.mjs)
     if (W.launcher) { launch(p, rays[0], t0); return; }   // the grenade launcher: a round, not a bullet
     advanceBullets(t0);   // land the bullets already in the air before loosing new ones
@@ -1231,6 +1293,7 @@ export function createGame(opts) {
           // what the state tells besides the place: the look, the crouch, the gun in the hands
           const look = () => {
             p.yaw = num(m.yaw, 100); p.pitch = num(m.pitch, 1.6); p.eye = Math.max(0.9, Math.min(1.8, num(m.h, 1.8) || 1.7)); p.wep = okWeapon(m.w) && held(p, m.w) ? m.w : p.loadout[0];   // the gun in hand must be one of the two equipped
+            if (p.reloadDone) dropReload(p, p.wep, t0);
             if (p.dac) { p.dac.record(t0); settle(p, t0); }
             p.hist.push([t0, p.x, p.y, p.z, p.eye, p.yaw, p.pitch]); while (p.hist.length > 2 && t0 - p.hist[0][0] > 1000) p.hist.shift();
           };
@@ -1287,7 +1350,8 @@ export function createGame(opts) {
           if (Math.hypot(x - p.x, z - p.z) > 30 || (p.dac && Math.abs(m.y - p.y) > 8)) return;
           if (c0 && (occupied(c0) || (Math.hypot(c0.x - p.x, c0.z - p.z) < 120 && !drowned(c0)))) return;   // it stands near already: no car out of thin air for a wall — unless it lies under the water
           const c = c0 || { id: p.id, driver: 0, riders: newRiders(p.car) };
-          Object.assign(c, { kind: p.car, x, z, y: Math.max(-50, Math.min(400, num(m.y, 400))), yaw: num(m.yaw, 100), pitch: num(m.pitch, 1.2), roll: num(m.roll, 1.2), v: 0, vl: 0, r: 0, by: 0, steer: 0, wy: null, dmg: 0, dents: [] });   // brought anew: whole again
+          Object.assign(c, { kind: p.car, x, z, y: Math.max(-50, Math.min(400, num(m.y, 400))), yaw: num(m.yaw, 100), pitch: num(m.pitch, 1.2), roll: num(m.roll, 1.2), v: 0, vl: 0, r: 0, by: 0, steer: 0, wy: null, dmg: 0, dents: [], tank: tankKey(p) });   // brought anew: whole again
+          { const T = CAR_SPEC[c.kind].tank; setFuel(c, Math.max(T * PETROL.spare, tanks.get(c.tank) ?? T * PETROL.start)); }
           cars.set(p.id, c); carMsg(c);
         }
         else if (m.t === 'enter' && p.alive && !inCar(p)) {   // into any car from beside it: the seat he asks for, or the first free one if somebody was quicker (id left out: the own car)
@@ -1298,11 +1362,12 @@ export function createGame(opts) {
           const c = inCar(p); if ((p.drive && Math.abs(c.v) > SLOW) || !freeSeats(c).includes(m.s)) return;
           sitDown(p, c, m.s);
         }
-        else if (m.t === 'knock' && p.drive) {   // his car knocked a pole of the street down (src/world/poles.js): the others' pages knock the same one; nothing of the fight depends on it
+        else if (m.t === 'gas' && p.drive) { if (Number.isFinite(m.l) && !p.drive.fill) setFuel(p.drive, Math.min(p.drive.fuel, m.l)); }   // the petrol his engine has burnt
+        else if (m.t === 'knock' && p.drive) {   // his car struck a pole of the street (src/world/poles.js; e: the energy it took, v: how fast it was broken off, −1: only bent): the others' pages bend or fell the same one; nothing of the fight depends on it
           if (t0 - (p.knockT || 0) > 1000) { p.knockT = t0; p.knockN = 0; }
           const k = String(m.k || '');
           if (p.knockN++ < 20 && /^-?\d{1,6},-?\d{1,6}$/.test(k)) {
-            const s = JSON.stringify({ t: 'knock', k, dx: +num(m.dx, 1).toFixed(2), dz: +num(m.dz, 1).toFixed(2), v: +Math.max(0, num(m.v, 60)).toFixed(1) });
+            const s = JSON.stringify({ t: 'knock', k, dx: +num(m.dx, 1).toFixed(2), dz: +num(m.dz, 1).toFixed(2), v: +Math.max(-1, num(m.v, 60)).toFixed(1), e: Number.isFinite(m.e) ? +Math.max(0, num(m.e, 1000)).toFixed(1) : undefined });
             for (const q of players.values()) if (q !== p && q.conn) q.conn.send(s);
           }
         }
@@ -1411,11 +1476,7 @@ export function createGame(opts) {
     }
     for (const p of players.values()) {
       if (p.bot && p.alive && p.hp < 45 && p.meds > 0) useMed(p, t);   // a bot heals itself when hurt and having a kit
-      if (p.reloadDone && t >= p.reloadDone) {   // the reload is over: fill the magazine from the reserve
-        const wi = p.reloadW, k = Math.min(WEAPONS[wi].mag - p.mag[wi], p.reserve[wi]);
-        p.mag[wi] += k; p.reserve[wi] -= k; p.reloadDone = 0;
-        if (p.conn) invMsg(p);
-      }
+      settleReload(p, t);
     }
   }
   timers.push(setInterval(() => tickItems(now()), 100));
@@ -1927,6 +1988,7 @@ export function createGame(opts) {
   function stepBots(dt) { for (const p of [...players.values()]) if (p.bot) brain.think(p, dt); }
   clock(() => {
     const t = now(), dt = Math.min(0.2, (t - last) / 1000); last = t; stepBots(dt);
+    for (const c of cars.values()) if (c.driver || c.fill) fillStep(c, t, dt);
     for (const c of cars.values()) if (!c.driver) {   // a car left without a driver: held by a page till it stops, then it settles; in the water it goes down onto the bed
       if (c.by) { if (t - c.byT < 1500 && players.has(c.by)) continue; letStand(c); }   // the page that held it is gone
       else if (!c.wy) continue;

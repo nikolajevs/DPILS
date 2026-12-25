@@ -238,7 +238,7 @@ function step(dt) {
   if (keys.has(SET.keys.right)) s += 1; if (keys.has(SET.keys.left)) s -= 1;
   if (keys.has('ArrowLeft')) P.yaw += 1.9 * dt; if (keys.has('ArrowRight')) P.yaw -= 1.9 * dt;
   f += touch.mz; s += touch.mx;
-  const run = keys.has(SET.keys.run) || keys.has('ShiftRight');
+  const run = !P.steady && (keys.has(SET.keys.run) || keys.has('ShiftRight'));   // steady: over the sights nobody sprints, Shift holds the breath (mp.js)
   const l = Math.hypot(f, s); if (l > 1) { f /= l; s /= l; }
   const sy = Math.sin(P.yaw), cy = Math.cos(P.yaw), wx = -sy * f + cy * s, wz = -cy * f - sy * s;   // where the keys point, in the plane
   if (P.ladCool > 0) P.ladCool -= dt;

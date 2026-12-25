@@ -8,6 +8,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
+| Claude (машины) | `claude/project-thread-nwjtdj` | Машина ломает заборы, люди отскакивают от машин | `src/game/vehicles.js`, `server/vehicles.mjs`, `server/bots.mjs`, `src/landmarks/fences.js`, `src/landmarks/industry.js`, `src/world/fence-shots.mjs` |
 
 ## Автономный цикл улучшений
 
