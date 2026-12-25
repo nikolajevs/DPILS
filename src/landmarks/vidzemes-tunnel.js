@@ -175,7 +175,7 @@ function lmVidzemesTunnel(K) {
   } finally { STATE.GBC = saved; }
   solids();
   const deep = new THREE.MeshBasicMaterial({ colorWrite: false });
-  for (const M of MOUTHS) for (const [gap, order] of [[0.4, -60], [0.04, -32]]) { const m = sheet(M, gap, order === -60).mesh(deep); m.renderOrder = order; add(m, false); }   // -60: with the grid under the ground (src/world/ground.js); -32: after its last layer
+  for (const M of MOUTHS) for (const [gap, order] of [[0.55, -60], [0.04, -32]]) { const m = sheet(M, gap, order === -60).mesh(deep); m.renderOrder = order; add(m, false); }   // -60: with the grid under the ground (src/world/ground.js); -32: after its last layer
 }
 
 export { lmVidzemesTunnel };
