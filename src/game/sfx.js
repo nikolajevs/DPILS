@@ -367,6 +367,16 @@ function boomSound(ctx, out, vol = 1, d = 0, pan = 0, surf = 'ground') {
   }
   return true;
 }
+/* a bay of a fence gives way to a car (src/world/fence-fall.js): boards crack and clatter down one after another, sheet and
+   bars ring and boom, a mesh jangles off its posts, thin concrete breaks up. o: vol, pan, lp */
+const CRASH = { wood: ['debris-wood', 'debris-wood', 7, 0.8], metal: ['debris-metal', 'debris-soft', 4, 0.7], mesh: ['debris-metal', 'debris-metal', 6, 1.35], conc: ['debris-concrete', 'debris-stone', 6, 0.7] };
+function fenceCrash(ctx, out, mat, { vol = 0.6, pan = 0, lp = 14000 } = {}) {
+  const [a, b, n, rate] = CRASH[mat] || CRASH.wood, r = (x, y) => x + Math.random() * (y - x);
+  snd(ctx, out, pick(FAM[a]), { vol, pan, lp, delay: 0, rate: rate * r(0.7, 0.85) });
+  snd(ctx, out, pick(FAM[b]), { vol: vol * 0.8, pan, lp, delay: 0.015, rate: rate * r(0.55, 0.7) });
+  snd(ctx, out, pick(FAM['debris-soft']), { vol: vol * 0.7, pan, lp: Math.min(lp, 900), delay: 0, rate: r(0.6, 0.75) });   // the weight of it
+  for (let i = 0; i < n; i++) snd(ctx, out, pick(FAM[i % 3 ? a : b]), { vol: vol * r(0.12, 0.4) * (1 - i / n * 0.5), pan: Math.max(-1, Math.min(1, pan + r(-0.25, 0.25))), lp: lp * r(0.5, 1), delay: r(0.06, 0.2) + i * r(0.05, 0.13), rate: rate * r(0.9, 1.4) });
+}
 // a grenade touching down: the clink of its body on what it met — a dull tick and a thud on the earth, a sharper ring on
 // a roof or a wall. vol carries the impact speed and the distance; the sound arrives at the speed of sound (d / 340).
 // A fence (kind 'fence') sounds by mat (src/world/fence-shots.mjs NADE_MAT): a knock on concrete and brick, a hollow
@@ -841,4 +851,4 @@ function sirenSound(ctx, out, vol = 1) {
     return { stop() { try { const n = ctx.currentTime; g.gain.cancelScheduledValues(n); g.gain.setTargetAtTime(0, n, 0.3); } catch (e) {} } };
   } catch (e) { return null; }
 }
-export { snd as playSound, handSound, breathSound, ricoSound, soundBuf, waterSound, glassSound, arcCrackle, bellSound, boomSound, splashSound, burnSound, crackSound, domeDownSound, domeHitSound, domeHum, domeUpSound, droneBuzz, fireBed, fireSound, hitSound, loadSounds, nadeBounce, rungSound, setRoom, shellTink, shotSound, sirenSound, smokeHiss, steamHiss, stepSound, stormBed, stormZap, thunderSound };
+export { snd as playSound, handSound, breathSound, fenceCrash, ricoSound, soundBuf, waterSound, glassSound, arcCrackle, bellSound, boomSound, splashSound, burnSound, crackSound, domeDownSound, domeHitSound, domeHum, domeUpSound, droneBuzz, fireBed, fireSound, hitSound, loadSounds, nadeBounce, rungSound, setRoom, shellTink, shotSound, sirenSound, smokeHiss, steamHiss, stepSound, stormBed, stormZap, thunderSound };

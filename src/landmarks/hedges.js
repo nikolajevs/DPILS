@@ -5,6 +5,11 @@ import { hb, rnd } from '../core/util.js';
 import { mkCanvas, toTex } from '../render/textures.js';
 import { COL } from '../world/data.js';
 import { HEDGE_TAG } from '../world/climb-tags.mjs';
+import { SegGrid } from '../core/seg-grid.mjs';
+import { toLocal } from '../../server/vehicles.mjs';
+import { shadowsChanged } from '../render/sun-cascades.js';
+import { POLE_DOWN } from '../world/data.js';
+import { inBox } from '../world/fence-break.mjs';
 import { terrainH } from '../world/terrain.js';
 import { LMB } from './core.js';
 import { lmStd } from './index.js';
@@ -24,8 +29,8 @@ import { PIECE, lazyLod, lmSpeck } from './lazy-tiles.js';
    painted here (leaves in layers over the dark inside, a normal map from them), tinted by the vertex colours: the
    green of the kind, darker down to the foot, patches along the line. The shader lifts every vertex by the ground
    under it (src/world/terrain.js): the hedge follows the slope.
-   The body meets both faces and the ends up to the top and vaults a hedge up to 1.9 m (src/game/player.js); a car is
-   stopped by it. Bullets pass (leaves stop none), a grenade is caught by the leaves (src/world/fence-shots.mjs nade):
+   The body meets both faces and the ends up to the top and vaults a hedge up to 1.9 m (src/game/player.js); a car goes
+   through it, slowed by the branches, and leaves it pressed down where it went (hedgeUnder, pressHedge below). Bullets pass (leaves stop none), a grenade is caught by the leaves (src/world/fence-shots.mjs nade):
    the bots see through it by the optical depth of server/foliage.mjs
    and walk round it (src/buildings/houses.mjs yardObstacles). Tiles of TILE metres, built near the eye only
    (src/landmarks/lazy-tiles.js, hedgesLod from updateLod in src/render/post.js); the walk is set up at the load. */
@@ -188,10 +193,10 @@ function offsetLine(P, closed, d) {
   return out;
 }
 
-/* ---- the walk: both faces FACE_R inside the leaves, and across the ends, each piece up to 3 m long with its own top
+/* ---- the walk: both faces FACE_R inside the leaves, and across the ends, each piece up to 1.5 m long with its own top
    (the ground under it and the height: a long hedge on a slope stops the body at its top everywhere) ---- */
 function wall(ax, az, bx, bz, top) {
-  const L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.ceil(L / 3));
+  const L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.ceil(L / 1.5));
   for (let j = 0; j < n; j++) {
     const x0 = ax + (bx - ax) * j / n, z0 = az + (bz - az) * j / n, x1 = ax + (bx - ax) * (j + 1) / n, z1 = az + (bz - az) * (j + 1) / n, k = COL.s.length / 6;
     COL.add(x0, z0, x1, z1, FACE_R, HEDGE_TAG);
@@ -200,9 +205,48 @@ function wall(ax, az, bx, bz, top) {
 }
 function walk(e) {
   const [kind, h, pts, w] = E[e], { P, closed } = line(pts); if (P.length < 2) return;
+  for (let i = 0; i + 1 < P.length + (closed ? 1 : 0); i++) ROWS.add(...P[i], ...P[(i + 1) % P.length], w / 2, h);
   const off = Math.max(0.05, w / 2 - FACE_R), top = h * (kind === 'free' ? 1.12 : 1.03), sides = [offsetLine(P, closed, off), offsetLine(P, closed, -off)];
   for (const q of sides) for (let i = 0; i + 1 < q.length; i++) wall(q[i][0], q[i][1], q[i + 1][0], q[i + 1][1], top);
   if (!closed) for (const i of [0, P.length - 1]) wall(sides[0][i][0], sides[0][i][1], sides[1][i][0], sides[1][i][1], top);
+}
+
+/* ---- a car in a hedge ---- */
+const ROWS = new SegGrid(8);   // the middle lines: half the width for the radius, the height for the tag
+/* how high a hedge the car c (its box B: bodyBox) stands in, metres; 0: in none. y: how high the car is over the ground */
+function hedgeUnder(c, B, y = 0) {
+  let top = 0; const s = ROWS.s;
+  ROWS.near(c.x, c.z, 3.5, id => { const o = id * 6; if (s[o + 5] > Math.max(top, y + 0.2) && inBox(c, B, s[o], s[o + 1], s[o + 2], s[o + 3], s[o + 4])) top = s[o + 5]; });
+  return top;
+}
+const BENT = new Map();   // the geometry of a tile → its heights as they grew
+const TRODDEN = [];       // the walls of the faces out of the walk
+/* the hedge under the car pressed down to PRESS of its height: the leaves drawn there, and the walk is open there too.
+   It stays so till raiseHedges (a new round), or till its tile is drawn anew */
+const PRESS = 0.3;
+function pressHedge(c, B, S) {
+  COL.near(c.x, c.z, 3.2, id => { const o = id * 6, s = COL.s; if (s[o + 5] === HEDGE_TAG && inBox(c, B, s[o], s[o + 1], s[o + 2], s[o + 3], 0)) { s[o + 5] = POLE_DOWN; TRODDEN.push(id); } });
+  let any = false;
+  for (const t of LIST) {
+    if (!t.m || c.x < t.x0 - 60 || c.x > t.x0 + TILE + 60 || c.z < t.z0 - 60 || c.z > t.z0 + TILE + 60) continue;   // a tile holds a hedge by its middle
+    for (const m of t.m.children) {
+      const A = m.geometry.attributes.position, P = A.array; let k0 = Infinity, k1 = -1, was = BENT.get(m.geometry);
+      for (let k = 0; k < P.length; k += 3) {
+        if (Math.abs(P[k] - c.x) > 3.2 || Math.abs(P[k + 2] - c.z) > 3.2) continue;
+        const [lx, lz] = toLocal(c, P[k], P[k + 2]); if (lx > S.x1 || lx < S.x0 || Math.abs(lz - B.off) > B.hw + 0.08) continue;
+        if (!was) { was = new Float32Array(P.length / 3); for (let i = 0; i < was.length; i++) was[i] = P[3 * i + 1]; BENT.set(m.geometry, was); m.geometry.addEventListener('dispose', () => BENT.delete(m.geometry)); }
+        const y = was[k / 3] * PRESS; if (P[k + 1] <= y + 0.01) continue;
+        P[k + 1] = y; k0 = Math.min(k0, k); k1 = k;
+      }
+      if (k1 >= 0) { A.addUpdateRange(k0, k1 + 3 - k0); A.needsUpdate = any = true; }
+    }
+  }
+  if (any) shadowsChanged(0);
+  return any;
+}
+function raiseHedges() {
+  for (const [g, was] of BENT) { const A = g.attributes.position; for (let i = 0; i < was.length; i++) A.array[3 * i + 1] = was[i]; A.addUpdateRange(0, A.array.length); A.needsUpdate = true; }
+  BENT.clear(); for (const id of TRODDEN) COL.s[id * 6 + 5] = HEDGE_TAG; TRODDEN.length = 0;
 }
 
 /* ---- the drawing ---- */
@@ -395,4 +439,4 @@ async function lmHedges() {
   };
 }
 
-export { hedge, HEDGE_TAG, hedgesLod, lmHedges, shrub };
+export { hedge, HEDGE_TAG, hedgeUnder, hedgesLod, lmHedges, pressHedge, raiseHedges, shrub };
