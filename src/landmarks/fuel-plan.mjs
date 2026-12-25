@@ -173,6 +173,15 @@ function furnish(sp, { L, P, inn, uv, ux, uz, vx, vz, doors, navs, furn }) {
   const rows = D > 6.6 ? [v0 + 2.3, v0 + 4.6] : [v0 + Math.min(2.5, D / 2 - 0.1)], from = right ? s0 + 0.7 : s0 + 3.6, to = right ? s1 - 3.6 : s1 - 0.7;
   for (const v of rows) for (let s = from + 0.4; s < to - 1.4;) { let ok = false; for (const l of [2.4, 1.8, 1.4]) if (s + l <= to && put('rack', [s, v - 0.42, s + l, v + 0.42], 1.45, 'v-', 1.3)) { s += l + 1.4; ok = true; break; } if (!ok) s += 0.3; }
   if (s1 - s0 > 13) for (const s of right ? [s0 + 2.4, s0 + 4.2] : [s1 - 2.4, s1 - 4.2]) put('table', [s - 0.35, v0 + 0.75, s + 0.35, v0 + 1.45], 1.08, 'v+', 0.9);
+  // the store behind the partitions: shelves along its outer walls
+  let n = 0; const e = 0.03, stock = (q, face) => {   // q as in put
+    const C = [[q[0] + e, q[1] + e], [q[2] - e, q[1] + e], [q[2] - e, q[3] - e], [q[0] + e, q[3] - e]]; if (n > 3 || (q[2] > s0 && q[0] < s1 && q[1] < v1) || C.some(([s, v]) => !inn(s, v)) || ways.some(w => hit(q, w, 0)) || taken.some(w => hit(q, w, 1.2))) return false;
+    const al = face[0] === 'v', sg = face[1] === '+' ? 1 : -1, [cx, cz] = P((q[0] + q[2]) / 2, (q[1] + q[3]) / 2), [fx, fz] = al ? [vx * sg, vz * sg] : [ux * sg, uz * sg]; taken.push(q); n++;
+    furn.push({ kd: 'stock', cx, cz, ux: al ? ux : vx, uz: al ? uz : vz, ha: 0.85, hb: 0.22, y0: 0, ht: 1.95, fx, fz }); return true;
+  };
+  const at0 = sp.tun != null ? sp.tun + 2.45 : WALL_T;
+  for (let s = at0 + 0.1; s < L - 2; s += 0.3) stock([s, sp.dep - WALL_T - 0.44, s + 1.7, sp.dep - WALL_T], 'v-');
+  for (let v = WALL_T + 0.1; v < sp.dep - 2; v += 0.3) { stock([L - WALL_T - 0.44, v, L - WALL_T, v + 1.7], 's-'); stock([at0, v, at0 + 0.44, v + 1.7], 's+'); }
 }
 
 /* The roof of a self-service wash: bays across it, a partition between two, open at both ends */
