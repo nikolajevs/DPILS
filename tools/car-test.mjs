@@ -677,7 +677,7 @@ const seat = (g, c) => { c.handle = g.attach(c); return c; };
 // the seats: as many people as the car has places, everybody in anybody's car
 for (const kind of CAR_KINDS) {
   const S = CAR_SPEC[kind], c = { kind, x: 3, y: 1, z: -7, yaw: 0.7, pitch: 0, roll: 0 };
-  const seats = { car_quattro: 2, car_impreza: 2, car_outlander: 2 }[kind] || 5;   // the rally cars have a cage behind, a quad is sat on astride, one behind the other
+  const seats = { car_m3: 4, car_quattro: 2, car_impreza: 2, car_outlander: 2 }[kind] || 5;   // the M3 is a coupe of four, the rally cars have a cage behind, a quad is sat on astride, one behind the other
   const all = Array.from({ length: S.pass.length + 1 }, (_, i) => seatOf(c, i));
   ok(S.pass.length === seats - 1 && all.every(([x, y, z]) => { const [lx, lz] = toLocal(c, x, z); return lx > S.x0 + 0.5 && lx < 0.2 && Math.abs(lz) < S.hw - 0.2 && y - c.y > S.belt && (S.saddle ? y - c.y > S.h + 0.4 && y - c.y < S.h + 0.6 : y - c.y < S.h - 0.2); })
     && all.every((a, i) => all.every((b, k) => i === k || Math.hypot(a[0] - b[0], a[2] - b[2]) > 0.3)), kind + ': ' + seats + ' seats apart from each other, the eyes ' + (S.saddle ? 'over the handlebar' : 'in the windows under the roof'));

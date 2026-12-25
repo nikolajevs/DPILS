@@ -2288,17 +2288,17 @@ body.cardrift #touch .t-word { text-decoration: line-through; }
 .gar .gar-sell:hover:not(:disabled) { color: #ff9a8b; background: #ff85661a; border-color: transparent; }
 
 .gar-list {
-  grid-column: 1 / -1; position: relative; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 10px;
+  grid-column: 1 / -1; position: relative; display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 10px;
   padding: 17px var(--sk-pad); background: #091b25; border-block: 1px solid var(--sk-line);
 }
 .gar-list .gar-car {
   display: flex; flex-direction: column; gap: 4px; padding: 6px 6px 10px; background: #112b39; border: 1px solid #c1e6f425; border-radius: 10px;
 }
 .gar-list .gar-car[aria-pressed="true"] { border-color: var(--sk-gold); background: linear-gradient(180deg, #463729, #212c2f); box-shadow: inset 0 0 0 1px var(--sk-gold); }
-.gar-car b { font-size: 15px; font-weight: 600; }
+.gar-car b { font-size: 14px; font-weight: 600; }
 .gar-car span:last-child { font-size: 13px; color: var(--sk-gold); }
 .gar-car.own span:last-child { color: var(--sk-green); }
-.gar-thumb { display: block; width: min(94%, 164px); aspect-ratio: 352 / 166; background-position: var(--pos) center; background-size: 800% 100%; background-repeat: no-repeat; filter: drop-shadow(0 4px 3px #0008); }
+.gar-thumb { display: block; width: min(94%, 164px); aspect-ratio: 352 / 166; background-position: var(--pos) center; background-size: 900% 100%; background-repeat: no-repeat; filter: drop-shadow(0 4px 3px #0008); }
 .gar-note .gar-thumb { width: min(64%, 440px); max-width: none; }
 .gar-tips, .gar-tips span { display: flex; align-items: center; gap: 9px; }
 .gar-tips { grid-column: 1 / -1; justify-content: space-between; padding: 12px var(--sk-pad); color: var(--sk-muted); font-size: 13px; }
@@ -2326,10 +2326,14 @@ body.cardrift #touch .t-word { text-decoration: line-through; }
   .gar-spec { padding-block: 11px; }
   .gar-info dl { margin-bottom: 12px; padding-block: 10px; }
   .gar-list { padding-block: 12px; gap: 8px; }
+  .gar-car b { font-size: 13px; }
   .gar-thumb { max-width: 135px; }
   .gar-tips { padding-block: 9px; }
   .gar-tools { inset: auto 10px 10px; }
   .gar-tools > span { font-size: 12px; }
+}
+@media (min-width: 781px) and (max-width: 940px) {   /* nine cards too narrow for their names: the row scrolls */
+  .gar-list { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(98px, 1fr); overflow-x: auto; scrollbar-width: thin; scrollbar-color: #3d5a69 transparent; }
 }
 @media (max-width: 780px) {
   .garage-open .panel { height: 100dvh; }
@@ -2389,7 +2393,7 @@ body.cardrift #touch .t-word { text-decoration: line-through; }
   .gar-info .gar-status { position: static; }
   .gar-info .gar-spec { padding-block: 7px; }
   .gar-info dl { margin-bottom: 6px; padding-block: 6px; }
-  .gar-list { grid-template-columns: repeat(8, minmax(0, 1fr)); padding: 9px; }
+  .gar-list { grid-template-columns: repeat(9, minmax(0, 1fr)); padding: 9px; }
   .gar-list .gar-car { font-size: 12px; }
   .gar-car b { font-size: 12px; }
   .gar-list .gar-thumb { max-width: 92px; }
