@@ -16,7 +16,6 @@ for (const p of shops.values()) {
   assert.ok(gates.length && p.doors.length >= 2, `${name}: a way in and a way out`);
   assert.ok(gates.every(d => d.w >= 4 && d.ht >= 2.9), `${name}: a gate too small for a car`);
   assert.ok(p.lanes.length, `${name}: no lane`);
-const dry = world.ground(p.doors[0].x + p.doors[0].nx, p.doors[0].z + p.doors[0].nz) > -2;   // (what lies lower than two metres under the square is water to the bots, server/physics.mjs walkable)
   for (const l of p.lanes) {
     // from a step before the building to a step behind it
     const run = l.map(q => q.slice()); for (const [i, j] of [[0, 1], [l.length - 1, l.length - 2]]) { const d = p.doors.find(q => Math.hypot(q.x - l[i][0], q.z - l[i][1]) < 0.3); if (d) run[i] = [d.x + d.nx * 1.2, d.z + d.nz * 1.2]; else if (Math.hypot(l[i][0] - l[j][0], l[i][1] - l[j][1]) > 0) run[i] = l[i]; }
@@ -24,7 +23,7 @@ const dry = world.ground(p.doors[0].x + p.doors[0].nx, p.doors[0].z + p.doors[0]
     for (const [x, z, tx, tz] of line(run)) {
       const y = world.floorAt(x, z), at = `${name} at ${x.toFixed(1)}, ${z.toFixed(1)}`;
       for (const s of [-CAR, 0, CAR]) for (const h of [0.45, 1.5]) assert.ok(!world.buildingAt(x - tz * s, z + tx * s, y + h), `${at}: the lane is shut ${s} m aside at ${h} m`);
-      if (dry) assert.ok(world.walkable(x, z), `${at}: a bot cannot stand in the lane`);
+      assert.ok(world.walkable(x, z), `${at}: a bot cannot stand in the lane`);
       if (was != null) assert.ok(Math.abs(y - was) < 0.2, `${at}: a step of ${(y - was).toFixed(2)} m in the lane`);
       was = y; stat.metres += 0.25;
     }

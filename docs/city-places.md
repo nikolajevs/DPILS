@@ -529,7 +529,7 @@ node tools/schools.js schools.js maps/*.osm
 - **Рисование** — [shop-draw.js](../src/buildings/shop-draw.js) (стены, пол, лампы, двери, пандусы, плитки по расстоянию), [shop-things.js](../src/buildings/shop-things.js) (по функции на каждый вид вещи), [shop-walls.js](../src/buildings/shop-walls.js) (цвет магазина над полками, плакаты на свободных стенах и над улицей), [shop-goods.js](../src/buildings/shop-goods.js) (товары, вывески и плакаты, нарисованные кодом; марки выдуманные). Материал описан в [graphics.md](graphics.md#магазины-товары-пол-и-лампы).
 - **Проверка**: `node tools/shop-test.mjs` проходит по каждому проезду шириной с машину, по каждой двери, стреляет вдоль проезда и бросает гранату внутрь. Она входит в `npm test`.
 
-Не сделано: mini Rimi на автовокзале, Mego на Viestura iela 60 и Beta на Ventspils iela внутри остаются обычными домами. У Lidl на Cietokšņa iela 74 земля ниже −2 м, для ботов это вода, поэтому туда заходят только люди.
+Не сделано: mini Rimi на автовокзале, Mego на Viestura iela 60 и Beta на Ventspils iela внутри остаются обычными домами. Lidl и Rimi на Cietokšņa iela стоят на земле около −2 м; воду от суши там сервер отличает по карте вод (`lowLand` в `server/world.mjs`), поэтому боты ходят и туда.
 
 ## Стоянки
 
