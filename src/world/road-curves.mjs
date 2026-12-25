@@ -16,25 +16,27 @@ import { CURVE_CAPS } from './road-curve-caps.mjs';
      cut, for the mitre of jointEnds in streets.js).
    - a node the lines share stays one node: it moves with the main street, and the other lines are drawn after it, the
      shift fading out over EASE metres. The network of the buses (src/transit/route-match.js) hangs on that.
-   - left as they were: bridges, roundabouts, the lines with a drawing of their own (fixed) and the places whose ground,
-     walls or barriers follow the old axis (still(x, z)); a line ending there still ends at the same point.
+   - left as they were (or nearly): bridges, roundabouts, the lines with a drawing of their own (fixed) and the places whose ground,
+     walls or barriers follow the old axis (still(x, z, class): how far a line may leave its corner by there, 0 where not at
+     all); a line ending there still ends at the same point.
    Pure: no page, so that tools can run it. lines: [{ cls, name, pts (flat x, z), bridge, ring }], changed in place;
    a generator, so that the page can pause on the way. */
 const REACH = [26, 24, 20, 16, 9, 9, 4, 9], CAP = [0.8, 0.8, 1, 1.2, 1.1, 0.9, 0.4, 0.9], DEV = [1.6, 1.6, 2, 2.4, 1.8, 1.5, 0.6, 1.2];
-const ROOM = 1.5, ROOM_MIN = 0.9, EASE = 12, GROW = 0.3, TOP = 7;   // TOP: the last class rounded (0–4 the streets and service roads, 5 squares, 6 footways, 7 tracks)
+const ROOM = 1.5, ROOM_MIN = 0.55, EASE = 12, GROW = 0.3, TOP = 7;   // TOP: the last class rounded (0–4 the streets and service roads, 5 squares, 6 footways, 7 tracks)
 const FLAT = [0.02, 0.02, 0.02, 0.02, 0.025, 0.025, 0.05, 0.05];   // m: how far the pieces of the curve may cut it
+const FINE = [0.1, 0.17];   // how far one piece of the curve may turn from the next: 6° on a street or in a yard, 10° on a path (a tight bend was a row of facets)
 const key = (x, z) => Math.round(x * 10) * 1048576 + Math.round(z * 10);
 const CAPS = new Map(); for (let i = 0; i < CURVE_CAPS.length; i += 3) CAPS.set(key(CURVE_CAPS[i] / 10, CURVE_CAPS[i + 1] / 10), CURVE_CAPS[i + 2] / 10);
 
 // the half width of the carriageway of a class with its tags
 const halfOf = (cls, t) => t && t.lanes >= 4 ? 6.5 : t && t.hw ? t.hw : cls <= 4 ? ROAD_W[cls] / 2 : cls === 5 ? 3 : cls === 7 ? 1.4 : 1;
 
-function* roundRoads(lines, { tagsOf = () => null, keepTags = () => {}, still = () => false, caps = CAPS, report = null } = {}) {
+function* roundRoads(lines, { tagsOf = () => null, keepTags = () => {}, still = () => Infinity, caps = CAPS, report = null } = {}) {
   const N = lines.length, on = new Uint8Array(N), half = new Float32Array(N);   // on: 1 rounded, 2 kept as it is, its nodes too
   for (let li = 0; li < N; li++) {
     const l = lines[li], p = l.pts; if (l.cls > TOP && l.cls !== 15 || p.length < 4) continue;
     const t = l.cls <= 3 && !l.ring ? tagsOf(p) : null;
-    on[li] = l.cls > TOP || l.bridge || l.ring || t && (t.oneway || t.apron || t.smRamp || t.paved || t.walk) ? 2 : 1;
+    on[li] = l.cls > TOP || l.bridge || l.ring || t && (t.apron || t.smRamp || t.paved || t.walk) ? 2 : 1;
     half[li] = halfOf(l.cls, t);
   }
   // the nodes: per place the lines through it, [line, point …]
@@ -108,11 +110,11 @@ function bendChain(ch, lines, nodes, moved, half, caps, still, keepTags, report,
   for (let i = 1; i < n - 1; i++) T[i] = Math.abs(Math.atan2(DX[i - 1] * DZ[i] - DZ[i - 1] * DX[i], DX[i - 1] * DX[i] + DZ[i - 1] * DZ[i]));
   for (let i = 0; i < n; i++) {
     const c = CL[i], cap = caps.get(key(X[i], Z[i])); let a = Math.min(REACH[c], cap ?? 99, L);
-    if (still(X[i], Z[i])) a = 0;
+    const near = still(X[i], Z[i], c); if (near === 0) a = 0;   // how far the line may leave its corner by here
     if (a > 0 && T[i] > 0.035) {
       const off = b => { mean(S[i], b); return Math.hypot(V[0] - X[i], V[1] - Z[i]); };
-      const top = a, need = HW[i] + ROOM; let b = a; while (b > 0.3 && off(b) > CAP[c]) b *= 0.88;
-      if (radius(S[i], b) < need) while (b < top && radius(S[i], b) < need && off(b * 1.06) < DEV[c]) b = Math.min(top, b * 1.06);
+      const top = a, need = HW[i] + ROOM, far = Math.min(CAP[c], near); let b = a; while (b > 0.3 && off(b) > far) b *= 0.88;
+      if (near > CAP[c] && radius(S[i], b) < need) while (b < top && radius(S[i], b) < need && off(b * 1.06) < DEV[c]) b = Math.min(top, b * 1.06);
       a = b; if (KERB[i] && radius(S[i], a) < HW[i] + ROOM_MIN) a = 0;
       if (a > 0) bent = true;
     }
@@ -153,9 +155,9 @@ function bendChain(ch, lines, nodes, moved, half, caps, still, keepTags, report,
 
   // the points: close together where the line bends or shifts, then only as many as the curve needs. AT: where along the
   // line, ID: the node there that has to stay a point (the end of a way, a node other lines share), or -1
-  const AT = [], ends = new Set(cut), step = CL[0] > 5 ? 3 : 5; let far = -1;
+  const AT = [], ends = new Set(cut), step = CL[0] > 5 ? 3 : 5, fine = FINE[Math.min(...CL) > 5 ? 1 : 0]; let far = -1;
   const span = (a, b, d) => { a = Math.max(0, a, far); b = Math.min(L, b); if (b <= a) return; const m = Math.ceil((b - a) / d); for (let k = 0; k <= m; k++) AT.push(a + (b - a) * k / m); far = b; };
-  for (let i = 1; i < n - 1; i++) { if (T[i] < 0.004) continue; const a = soft(S[i]); if (a < 0.05) AT.push(S[i]); else span(S[i] - 1.6 * a - 1, S[i] + 1.6 * a + 1, Math.max(0.4, Math.min(1.4, a / step))); }
+  for (let i = 1; i < n - 1; i++) { if (T[i] < 0.004) continue; const a = soft(S[i]); if (a < 0.05) AT.push(S[i]); else span(S[i] - 1.6 * a - 1, S[i] + 1.6 * a + 1, Math.max(0.3, Math.min(1.4, a / step, 2 * a * fine / T[i]))); }
   if (shift) { far = -1; for (const p of pins) if (p.on) span(p.s - EASE, p.s + EASE, 1.5); }
   AT.sort((u, v) => u - v);
   const P = [], SS = [], ID = [], CLOSE = 0.3;
@@ -167,7 +169,7 @@ function bendChain(ch, lines, nodes, moved, half, caps, still, keepTags, report,
   }
   const m = P.length, keep = new Uint8Array(m), tol = FLAT[Math.min(...CL)];
   { const st = []; let a = 0; for (let k = 0; k < m; k++) if (ID[k] >= 0) { keep[k] = 1; if (k > a) st.push(a, k); a = k; }
-    while (st.length) { const e = st.pop(), b = st.pop(); if (e - b < 2) continue; const [ax, az] = P[b], dx = P[e][0] - ax, dz = P[e][1] - az, l = Math.hypot(dx, dz) || 1e-9; let w = tol * l, q = -1;
+    while (st.length) { const e = st.pop(), b = st.pop(); if (e - b < 2) continue; const [ax, az] = P[b], dx = P[e][0] - ax, dz = P[e][1] - az, l = Math.hypot(dx, dz) || 1e-9; let w = Math.min(tol, fine / 8 * l) * l, q = -1;
       for (let k = b + 1; k < e; k++) { const d = Math.abs((P[k][0] - ax) * dz - (P[k][1] - az) * dx); if (d > w) { w = d; q = k; } }
       if (q > 0) { keep[q] = 1; st.push(b, q, q, e); } } }
   // back into the ways, each node where the curve has it
