@@ -11,6 +11,9 @@
    under the railway bridge by the Vidzemes roundabout, along the outer edges of both carriageways and round the grass
    median under the pier (Mapillary 2020–2021: W-beams on posts, as here), and the corner of Smilšu iela and Liepājas
    iela at Smilšu iela 73/75 (2020–2021: short W-beams round the grass of the corner).
+   On the small bridges over the Šuņupe (Mapillary 2014–2023): Daugavas iela by the pumping station, on the side of the
+   stream, open at the crossing; both bridges of Kārklu iela, a beam between the carriageway and each walk; Cietokšņa
+   iela, its north side. deck: such a rail stands on the deck of a bridge, not on the ground under it.
    f: the side the beam faces, along the normal (-dz, dx) of the line: towards the road. Flat x, z. The same beam as in
    the cutting of Latgales iela (src/landmarks/junction.js). */
 const GUARD_RAILS = [
@@ -44,6 +47,16 @@ const GUARD_RAILS = [
   { f: 1, osm: 1021120071, p: [-1098.9, -579.8, -1133.6, -580.3, -1141.9, -577.5] },
   { f: 1, osm: 1021120072, p: [-1157.7, -588.7, -1099.5, -589.2] },
   { f: 1, osm: 1021120073, p: [-1098.1, -597.1, -1108, -594.2, -1117.8, -592.4, -1129.6, -591.3, -1152.6, -590.8, -1157.7, -588.7] },
+  // the small bridges over the Šuņupe: Daugavas iela by the pumping station, south of the crossing and over the stream
+  { f: -1, deck: true, p: [-2297.4, 656.8, -2302.9, 639.2, -2305.8, 630.9] },
+  { f: -1, deck: true, p: [-2309.8, 620.5, -2312.5, 613.6, -2319.1, 598.1, -2325.9, 581.6] },
+  // Kārklu iela over the stream and over the railway: the north side, the south side
+  { f: 1, deck: true, p: [-1554.5, -763.2, -1546.3, -764.2, -1531.8, -765.7, -1523.7, -766.3] },
+  { f: -1, deck: true, p: [-1553, -755, -1545.3, -756, -1531, -757.5, -1523.1, -758.1] },
+  { f: -1, deck: true, p: [-1895.2, -547.3, -1889.9, -553.2, -1835.9, -608.3, -1830.5, -613.9] },
+  { f: 1, deck: true, p: [-1901.3, -552.9, -1895.9, -558.8, -1841.9, -614.1, -1836.4, -619.7] },
+  // Cietokšņa iela, the north side
+  { f: 1, deck: true, p: [-1980.1, 464.7, -1966.2, 466.2, -1952.8, 467.5, -1935.9, 469.7] },
   // the corner of Smilšu iela and Liepājas iela
   { f: 1, osm: 1450417703, p: [542.7, -174.7, 547.8, -180.1] },
   { f: 1, osm: 1450417704, p: [534.9, -172.8, 536.5, -172.3, 538.2, -172.2, 540, -172.6, 541.1, -173.3] },

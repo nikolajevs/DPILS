@@ -34,6 +34,7 @@ import { karkluPatch } from '../src/world/karklu-profile.mjs';
 import { latgalesPatch } from '../src/world/latgales-profile.mjs';
 import { detailKeep, levelGround } from '../src/world/terrain-level.mjs';
 import { northPatch } from '../src/world/vidzemes-north.mjs';
+import { SIDES, covered, nearTunnel, sideBy, tunnelWays, tunnelY } from '../src/world/vidzemes-tunnel.mjs';
 import { vidzemesPatch } from '../src/world/vidzemes-profile.mjs';
 import { RA, archPatchOffset as patchOffset, archTraceGround, makeRigasArchPatch } from '../src/world/rigas-arch-profile.mjs';
 
@@ -118,7 +119,9 @@ export function loadWorld() {
   const north = northPatch(baseGround), latgales = latgalesPatch(baseGround, ref);
   const site = (x, z) => baseGround(x, z) + patchOffset(arch, x, z) + patchOffset(vidzemes, x, z)
     + patchOffset(karklu, x, z) + patchOffset(north, x, z) + patchOffset(latgales, x, z);
-  const works = fortressGround(gates, LAND, site, head.base + ref), ground = works.ground;   // site: without the works of the fortress
+  const works = fortressGround(gates, LAND, site, head.base + ref);   // site: without the works of the fortress
+  // with y, the height one asks from, the floor of the tunnel by Vidzemes iela or the embankment over it, as in the gates of the fortress
+  const ground = (x, z, y = null) => nearTunnel(x, z) ? tunnelY(x, z, y, site(x, z)) : works.ground(x, z, y);
   // the water: the polygons of the page (areas of class 0) in the page's own raster (src/world/water-mask.mjs). The lidar
   // grid lies flat on the water's surface, so the ground there is the surface a grenade plunges through (physics.mjs)
   const wpolys = C.a.filter(a => a[0] === 0 && !(LAND && fortPond(dec(a[1])))).map(a => { const rings = a.slice(1).map(dec), r = rings[0]; let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (let i = 0; i < r.length; i += 2) { x0 = Math.min(x0, r[i]); x1 = Math.max(x1, r[i]); z0 = Math.min(z0, r[i + 1]); z1 = Math.max(z1, r[i + 1]); } return { rings, bb: [x0, z0, x1, z1] }; });
@@ -167,11 +170,12 @@ export function loadWorld() {
   }
   // the walls of the fortress and its gates, for the bots (walkable, wallCross); the passages of the gates among the openings
   const fortStops = new SegGrid(20); for (const w of works.stops) fortStops.add(w[0], w[1], w[2], w[3], w[4], 0);
-  navDoors.push(...works.ways, ...GARDEN_WAYS, ...yardWays());
-  const wallBy = (x, z, r) => { let hit = false; if (inFort(x, z, r)) fortStops.near(x, z, r, () => { hit = true; }); return hit; };   // a wall of the fortress within r: a cell of a route is no way through it
+  navDoors.push(...works.ways, ...GARDEN_WAYS, ...yardWays(), ...tunnelWays());
+  const wallBy = (x, z, r) => { let hit = sideBy(x, z, r); if (inFort(x, z, r)) fortStops.near(x, z, r, () => { hit = true; }); return hit; };   // a wall of the fortress or a side of the tunnel within r: a cell of a route is no way through it
   const segX = (ax, az, bx, bz, cx, cz, dx, dz) => { const d1x = bx - ax, d1z = bz - az, d2x = dx - cx, d2z = dz - cz, den = d1x * d2z - d1z * d2x; if (Math.abs(den) < 1e-12) return false; const t = ((cx - ax) * d2z - (cz - az) * d2x) / den, u = ((cx - ax) * d1z - (cz - az) * d1x) / den; return t >= 0 && t <= 1 && u >= 0 && u <= 1; };
   function wallCross(x0, z0, x1, z1) {
     if (!plans.size) return false;
+    for (const w of SIDES) if (segX(x0, z0, x1, z1, ...w)) return true;
     const seen = new Set(), L = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.ceil(L / 30));
     if (inFort((x0 + x1) / 2, (z0 + z1) / 2, L / 2)) {
       const S = fortStops.s, m = Math.max(1, Math.ceil(L / 12)); let hit = false;
@@ -190,6 +194,7 @@ export function loadWorld() {
   // passage are open; a canopy on posts does not count), null under the open sky. The drones of the «Горячие небеса»
   // (drones.mjs) keep above it and tell a body in a room from one in the street by it
   function roofOver(x, z) {
+    if (covered(x, z)) return site(x, z);   // the tunnel under the railway
     if (works.over(x, z)) { const y = works.top(x, z); if (y > ground(x, z) + 1) return y; }   // the passage of a gate, under the rampart
     if (inFort(x, z)) { const up = rampUp(x, z); if (up != null) return ground(x, z) + up + 0.3; }   // the steps and the terraces of the arsenals
     const l = grid.get(cell(x, z)); if (!l) return null; let top = null;
@@ -308,6 +313,7 @@ export function loadWorld() {
     fences.near(x, z, 0.55, () => { free = false; });
     if (free) hallSegs.near(x, z, 0.35, () => { free = false; });   // the walls of a hall: as wide a berth as the bot's body
     if (free && inFort(x, z)) { fortStops.near(x, z, 0.8, (i, d) => { if (d < fortStops.s[i * 6 + 4] + 0.4) free = false; }); if (free && works.solid(x, z)) free = false; }
+    if (free && sideBy(x, z, 0.55)) free = false;
     if (free) yard.near(x, z, 2, (i, d) => { if (d < yard.s[i * 6 + 4] + 0.45) free = false; });
     return free;
   }
