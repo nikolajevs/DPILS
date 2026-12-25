@@ -1,5 +1,6 @@
 import { STATE } from '../core/state.js';
 import { TERR, terrainH } from '../world/terrain.js';
+import { unglaze } from './glazing.js';
 
 /* ---------- openings cut through what is drawn already ----------
    The fronts of the shops are drawn in a dozen ways of their own (shops.js, latgola.js), as closed walls with glass painted
@@ -70,4 +71,9 @@ function shopHoles(plan, fa, gb) {
   return out;
 }
 
-export { builders, carve, mark, shopHoles };
+// opens every store of plans in what the builders of list hold since from; the doors take the glass with them too, seen from afar
+function openFronts(list, from, plans, keep) {
+  for (const p of plans) { if (p.fa == null) continue; const holes = shopHoles(p, p.fa, p.gb); for (const h of holes) h.glass = true; carve(list, from, holes, keep); unglaze(holes); }
+}
+
+export { builders, mark, openFronts };

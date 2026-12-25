@@ -47,4 +47,9 @@ function glazedRound(x, z, R) {
   const out = new Set(); for (let i = Math.floor((x - R) / CELL); i <= Math.floor((x + R) / CELL); i++) for (let j = Math.floor((z - R) / CELL); j <= Math.floor((z + R) / CELL); j++) for (const g of GRID.get(key(i, j)) || []) out.add(g);
   return out;
 }
-export { glaze, glazedAt, glazedPanes, glazedRound, paneBar, paneMark, raise, tilePanes };
+// the tiles that lie in the openings [{ x, z, tx, tz, nx, nz, s0, s1 }] of a shop are gone: real glass stands there (src/buildings/shop-draw.js)
+function unglaze(holes) {
+  const gone = new Set(); for (const o of holes) for (const g of glazedRound(o.x + o.tx * (o.s0 + o.s1) / 2, o.z + o.tz * (o.s0 + o.s1) / 2, (o.s1 - o.s0) / 2 + 2)) { const m = g.mid; if (!m || g.nx * o.nx + g.nz * o.nz < 0.9) continue; const s = (m[0] - o.x) * o.tx + (m[1] - o.z) * o.tz, d = (m[0] - o.x) * o.nx + (m[1] - o.z) * o.nz; if (s > o.s0 && s < o.s1 && Math.abs(d) < 0.9) gone.add(g); }
+  if (gone.size) for (const [k, l] of GRID) if (l.some(g => gone.has(g))) GRID.set(k, l.filter(g => !gone.has(g)));
+}
+export { glaze, glazedAt, glazedPanes, glazedRound, paneBar, paneMark, raise, tilePanes, unglaze };

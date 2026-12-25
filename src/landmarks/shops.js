@@ -8,12 +8,18 @@ import { lmRegisterOutline } from './tv-tower.js';
 import { lmBench } from './heat-plant.js';
 import { band, flatPlain, flatRoof, roofFace, tileOf } from '../buildings/walls.js';
 import { ROOFPAL } from '../world/palette.js';
-import { BLD, ROAD, inBuilding, onRoad } from '../world/data.js';
+import { BLD, COL, ROAD, inBuilding, onRoad } from '../world/data.js';
 import { box, polyA } from '../core/geometry.js';
 import { area2, bbox, edgeN, hb, insetOk, obb, offsetRing, pick, pip, reversed, rnd } from '../core/util.js';
 import { TERR, terrainH } from '../world/terrain.js';
 import { mkCanvas, toTex } from '../render/textures.js';
 import { glaze, paneBar, paneMark, tilePanes } from './glazing.js';
+import { builders, mark, openFronts } from './carve.js';
+import { SHOPS as PLANS, farPatch, openShop } from '../buildings/shop-draw.js';
+import { shopBase } from '../buildings/shops-plan.mjs';
+import { floorLevel, hallWalls } from '../buildings/warehouses.mjs';
+import { hallCollision } from '../buildings/warehouse-draw.js';
+import { roofSet } from '../buildings/roofs.js';
 
 /* ---------- supermarkets: Rimi, Maxima, Mego, Lidl and Beta; the Ditton nams and Solo shopping centres ----------
    Every store of the five chains in Daugavpils that OpenStreetMap knows (shop=supermarket|convenience with their
@@ -1325,7 +1331,8 @@ function stradMall(K, S, part) {
 function lmShops(K, litPatch) {
   const [dc, dorm, dglow] = shAtlas();
   LMM.shDet = lmStd({ vertexColors: true, map: dc, alphaTest: 0.5, roughnessMap: dorm, metalnessMap: dorm, roughness: 1, metalness: 1, emissive: new THREE.Color(1, 1, 1), emissiveMap: dglow, emissiveIntensity: 0 }, 'lm-sh-det', litPatch);
-  KS.det = new LMB();
+  LMM.shFar = lmStd({ vertexColors: true, map: dc, alphaTest: 0.5, roughnessMap: dorm, metalnessMap: dorm, roughness: 1, metalness: 1, emissive: new THREE.Color(1, 1, 1), emissiveMap: dglow, emissiveIntensity: 0 }, 'lm-sh-far', s => { litPatch(s); farPatch(s); });
+  KS.det = new LMB(); const far = new LMB(), all = [KS.det, ...builders(K)], was = mark(all);
   for (const S of SHOPS) {
     if (S.k === 'box') { const p = SH.own.get(S.id); if (!p) console.warn('shops: no building for', S.n, S.a); else if (S.style === 'betaGlass') betaGlass(K, S, p); else if (S.model === 'topArodu') topArodu(K, S, p); else storeBox(K, S, p.outer, p.H, p.gbc); }
     else if (S.k === 'osm') {
@@ -1333,14 +1340,16 @@ function lmShops(K, litPatch) {
       let lo = 1e9, hi = -1e9; if (TERR.on) for (const [x, z] of S.o) { const t = terrainH(x, z); lo = Math.min(lo, t); hi = Math.max(hi, t); }
       const base = Math.min(hi - 0.15, lo + 2.5), gbc = TERR.on ? (x, y, z) => { const t = terrainH(x, z); return y <= 0.05 ? Math.min(base, t) - 0.25 - t - y : base - t; } : null, H = H_OF(S);
       if (S.model === 'magistr') { magistrComplex(K, S, gbc); continue; }
-      lmRegisterOutline([0, 0, 1, 0], S.o, 4);
+      lmRegisterOutline([0, 0, 1, 0], S.o, 4, false);
+      { const p = [...PLANS.values()].find(q => q.osm && pip(S.p[0], S.p[1], q.outer)), b = BLD[BLD.length - 1]; if (p) { const fa = floorLevel(p, base, TERR.on ? terrainH : null), c0 = COL.s.length / 6; hallCollision(p); openShop(p, b, shopBase(p, base, fa), fa, PLANS); roofSet(BLD.length - 1, { k: 0, y: H - 0.45, wt: H }, base, c0, c0 + hallWalls(p).length, [r]); } else console.warn('shops: no plan for', S.a); }
       STATE.GBC = gbc; flatPlain(K.plain, [r], H - 0.45, hb('#8d9194'), false);
       storeBox(K, S, r, H, gbc);
     } else if (S.k === 'in') { if (S.model === 'jyskCentre') jyskCentre(K, S, SH.custom.get(S.id)); else if (S.model === 'stradMall') stradMall(K, S, SH.custom.get(S.id)); else tenant(K, S, SH.host.get(S.id)); }
   }
   ditton(K); solo(K);
   STATE.GBC = null;
-  KS.det.mesh(LMM.shDet); KS.det = null;
+  openFronts(all, was, PLANS.values(), new Map([[KS.det, far], [K.det, K.far]]));   // their doors and windows stand open (src/buildings/shop-draw.js draws the inside)
+  KS.det.mesh(LMM.shDet); far.mesh(LMM.shFar, false); KS.det = null;
 }
 
 export { SHOP_TREES, SHV, lmShops, shopClaim };

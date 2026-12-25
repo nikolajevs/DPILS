@@ -10,6 +10,7 @@ import { wiresNear } from '../world/wires.js';
 import { nearLod } from './near.js';
 import { interiorLod } from '../buildings/house-draw.js';
 import { hallLod } from '../fortress/halls.js';
+import { shopLod } from '../buildings/shop-draw.js';
 import { floraLod } from '../landmarks/flora.js';
 import { gardensLod } from '../landmarks/gardens.js';
 import { fencesLod } from '../landmarks/fences.js';
@@ -565,6 +566,7 @@ function updateLod() {
   fencesLod(x, z, y, q.det * 1.6);   // their fences and gates as far as the rest of the yards (src/landmarks/fences.js)
   interiorLod(x, z, y);   // the insides of the homes, near only (src/buildings/house-draw.js)
   hallLod(x, z, y);   // and the halls of the arsenals (src/fortress/halls.js)
+  shopLod(x, z, y);   // the shops (src/buildings/shop-draw.js)
   nearLod(x, z, y, q.det);   // LITE: the markings and the lamp posts only near (src/render/near.js)
   lampsNear(x, z, y);   // the full models of the lamps round the eye (src/world/lamps.js)
   wiresNear(x, z, y);   // the wires of the side streets round it (src/world/wires.js)

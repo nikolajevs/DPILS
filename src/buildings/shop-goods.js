@@ -10,7 +10,8 @@ import { TOUCH } from '../render/device.js';
 const AW = 2048, AH = 4096, ROW = 146, CELL = 0.36, SW = 2048, SH = 1024;   // px; metres of height a row stands for
 const REG = {}, RECTS = [];
 let seed = 7; const R = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }, pick = a => a[Math.floor(R() * a.length)], span = (a, b) => a + (b - a) * R();
-const hsl = (h, s, l) => `hsl(${Math.round(h)} ${Math.round(s)}% ${Math.round(l)}%)`;
+// print on a package is never neon: the greens and the pinks are held back
+const hsl = (h, s, l) => { h = ((h % 360) + 360) % 360; const green = h > 72 && h < 172, pink = h > 268 && h < 338; return `hsl(${Math.round(h)} ${Math.round(s * (green ? 0.6 : pink ? 0.62 : 0.86))}% ${Math.round(l * (green ? 0.82 : 0.95))}%)`; };
 const WORDS = ['LATGALE', 'DAUGAVA', 'SAULE', 'PĒRLE', 'RĪTS', 'ZEME', 'AUSMA', 'VIĻŅI', 'MEDUS', 'OGA', 'KLASIKA', 'EKO', 'ZIEDS', 'SPĒKS', 'NAKTS', 'PĻAVA', 'LIEPA', 'KRASTS', 'VĒJŠ', 'SALA'];
 const FONT = '"Golos Text", Arial, sans-serif';
 
@@ -86,7 +87,7 @@ function crates(s, long) {
   }
 }
 function frozen(s) { for (let x = 0; x < s.W - 0.01; x += s.W / 18) for (let j = 0; j < 4; j++) { const w = s.W / 18, h = s.H / 4, hue = pick([205, 215, 190, 0, 130, 45]), y = j * h; s.round(x + 0.004, y + 0.004, w - 0.008, h - 0.008, 0.02, hsl(hue, 65, span(35, 62))); s.oval(x + w * 0.5, y + h * 0.4, w * 0.3, h * 0.22, pick(['#e8c070', '#c84a3a', '#6aa04a', '#f2e6c8'])); s.text(pick(WORDS), x + w / 2, y + h * 0.76, w * 0.8, h * 0.18, '#fff', 900); } }
-function deli(s) { s.rect(0, 0, s.W, s.H, '#d9dee1'); const n = 12; for (let i = 0; i < n; i++) { const w = s.W / n, x = i * w, k = i % 4; s.round(x + 0.012, 0.02, w - 0.024, s.H - 0.06, 0.015, '#f4f6f7'); for (let q = 0; q < 16; q++) { const u = x + span(0.18, 0.82) * w, v = span(0.12, 0.78) * s.H; if (k === 0) { s.oval(u, v, 0.045, 0.03, hsl(span(-2, 12), 60, span(38, 52))); s.oval(u, v, 0.02, 0.008, 'rgba(255,235,225,0.55)'); } else if (k === 1) { s.round(u - 0.05, v - 0.015, 0.1, 0.03, 0.015, hsl(span(8, 20), 55, span(32, 48))); } else if (k === 2) { s.poly([[u - 0.05, v - 0.02], [u + 0.05, v - 0.02], [u + 0.02, v + 0.03]], hsl(46, 85, span(58, 72))); } else { s.oval(u, v, 0.06, 0.018, '#aeb9c2'); s.poly([[u + 0.05, v], [u + 0.08, v + 0.018], [u + 0.08, v - 0.018]], '#8f9ba5'); } } s.rect(x + w * 0.35, s.H - 0.075, w * 0.3, 0.05, '#fffbe6'); s.text(pick(['2,49', '3,99', '5,79', '7,20', '1,85']), x + w / 2, s.H - 0.05, w * 0.26, 0.035, '#c01a20', 900); } }
+function deli(s) { s.rect(0, 0, s.W, s.H, '#d9dee1'); const n = 12; for (let i = 0; i < n; i++) { const w = s.W / n, x = i * w, k = i % 4; s.round(x + 0.012, 0.02, w - 0.024, s.H - 0.06, 0.015, '#f4f6f7'); for (let q = 0; q < 16; q++) { const u = x + span(0.36, 0.64) * w, v = span(0.12, 0.78) * s.H; if (k === 0) { s.oval(u, v, 0.045, 0.03, hsl(span(-2, 12), 60, span(38, 52))); s.oval(u, v, 0.02, 0.008, 'rgba(255,235,225,0.55)'); } else if (k === 1) { s.round(u - 0.05, v - 0.015, 0.1, 0.03, 0.015, hsl(span(8, 20), 55, span(32, 48))); } else if (k === 2) { s.poly([[u - 0.05, v - 0.02], [u + 0.05, v - 0.02], [u + 0.02, v + 0.03]], hsl(46, 85, span(58, 72))); } else { s.oval(u, v, 0.06, 0.018, '#aeb9c2'); s.poly([[u + 0.05, v], [u + 0.08, v + 0.018], [u + 0.08, v - 0.018]], '#8f9ba5'); } } s.rect(x + w * 0.35, s.H - 0.075, w * 0.3, 0.05, '#fffbe6'); s.text(pick(['2,49', '3,99', '5,79', '7,20', '1,85']), x + w / 2, s.H - 0.05, w * 0.26, 0.035, '#c01a20', 900); } }
 function prices(s) { s.rect(0, 0, s.W, s.H, '#c9ced2'); s.rect(0, 0, s.W, s.H * 0.1, '#8f969b'); for (let x = 0.02; x < s.W - 0.08; x += span(0.085, 0.17)) { const red = R() < 0.22, w = 0.062; s.rect(x, s.H * 0.12, w, s.H * 0.8, red ? '#ffe23a' : '#fdfdfb'); s.text(`${Math.floor(span(0, 9))},${Math.floor(span(10, 99))}`, x + w * 0.62, s.H * 0.52, w * 0.62, s.H * 0.62, red ? '#c8141c' : '#1c1e20', 900); s.rect(x + w * 0.05, s.H * 0.6, w * 0.2, s.H * 0.08, '#555'); s.rect(x + w * 0.05, s.H * 0.36, w * 0.24, s.H * 0.08, '#777'); } }
 
 /* name: [painter, how many of them, rows of the atlas (2: a taller strip), the height in metres it stands for] */
@@ -108,10 +109,11 @@ const SIGN = {
 let made = null;
 function paintGoods() {
   if (made) return made; seed = 7;
-  const cv = mkCanvas(AW, AH), g = cv.getContext('2d'); let x = 0, y = 0; const put = (name, n, rows, H, draw) => { for (let i = 0; i < n; i++) { const h = Math.round(ROW * rows) - 4; const W = H * 1024 / h; g.save(); g.beginPath(); g.rect(x, y, 1024, h); g.clip(); draw(new Shelf(g, x, y, 1024, h, W, H)); g.restore(); (REG[name] ||= []).push({ i: RECTS.length, w: W, h: H }); RECTS.push([x / AW, 1 - (y + h) / AH, 1024 / AW, h / AH]); if (x) { x = 0; y += Math.round(ROW * rows); } else x = 1024; } };
-  for (const [name, [f, n, rows = 1, H = CELL]] of Object.entries(STRIPS).sort((a, b) => (b[1][2] || 1) - (a[1][2] || 1))) {
-    if (x && rows !== 1) { x = 0; y += ROW * (rows < 1 ? 1 : 2); }
-    put(name, n, rows, H, s => { if (rows === 1 || name === 'coat') fill(s, f(s.H), name === 'coat' ? 0.012 : 0.006); else f(s, seed % 7); }); if (rows === 2 && x && name === 'deli') { x = 0; y += ROW * 2; }
+  const cv = mkCanvas(AW, AH), g = cv.getContext('2d'), y = [0, 0];   // two columns of strips, how far down each is filled
+  for (const [name, [f, n, rows = 1, H = CELL]] of Object.entries(STRIPS).sort((a, b) => (b[1][2] || 1) - (a[1][2] || 1))) for (let i = 0; i < n; i++) {
+    const c = y[1] < y[0] ? 1 : 0, h = Math.round(ROW * rows) - 4, W = H * 1024 / h, s = new Shelf(g, c * 1024, y[c], 1024, h, W, H);
+    g.save(); g.beginPath(); g.rect(c * 1024, y[c], 1024, h); g.clip(); if (rows === 1 || name === 'coat') fill(s, f(H), name === 'coat' ? 0.012 : 0.006); else f(s, i); g.restore();
+    (REG[name] ||= []).push({ i: RECTS.length, w: W, h: H }); RECTS.push([c / 2, 1 - (y[c] + h) / AH, 0.5, h / AH]); y[c] += h + 4;
   }
   // the signs: boards of 512 × 96, then posters and screens
   const sv = mkCanvas(SW, SH), h = sv.getContext('2d'); let k = 0; const at = () => [(k % 4) * 512, Math.floor(k / 4) * 96];
@@ -120,7 +122,8 @@ function paintGoods() {
   for (let i = 0; i < 8; i++) { const a = i * 256, w = 252, H = Math.min(py, 192) - 4, hue = [355, 215, 45, 130, 285, 20, 190, 330][i], screen = i > 4, G = h.createLinearGradient(a, y1, a + w, y1 + H); G.addColorStop(0, hsl(hue, 75, 52)); G.addColorStop(1, hsl(hue + 50, 80, 34)); h.fillStyle = G; h.fillRect(a, y1, w, H); h.textAlign = 'center'; h.textBaseline = 'middle'; h.fillStyle = '#fff'; if (screen) { h.fillStyle = 'rgba(255,255,255,0.35)'; h.beginPath(); h.arc(a + w * 0.7, y1 + H * 0.4, H * 0.3, 0, 7); h.fill(); h.fillStyle = 'rgba(0,0,0,0.25)'; h.fillRect(a, y1 + H * 0.72, w, H * 0.28); } else { h.font = `900 ${H * 0.42}px ${FONT}`; h.fillText(['−30%', '−50%', '1+1', '−25%', 'JAUNS'][i], a + w / 2, y1 + H * 0.42, w * 0.9); h.font = `700 ${H * 0.13}px ${FONT}`; h.fillText(['AKCIJA', 'IZPĀRDOŠANA', 'DĀVANĀ', 'ŠONEDĒĻ', 'KOLEKCIJA'][i], a + w / 2, y1 + H * 0.8); } (REG[screen ? 'screen' : 'poster'] ||= []).push({ i: RECTS.length, w: 1, h: H / w }); RECTS.push([a / SW, 1 - (y1 + H) / SH, w / SW, H / SH]); }
   const small = c => { if (!TOUCH) return c; const d = mkCanvas(c.width / 2, c.height / 2); d.getContext('2d').drawImage(c, 0, 0, d.width, d.height); return d; };
   const goods = toTex(small(cv), true, false), signs = toTex(small(sv), true, false); goods.anisotropy = 8;
-  return made = { goods, signs, rects: RECTS, canvas: [cv, sv], rows: y };
+  const sizes = []; for (const l of Object.values(REG)) for (const r of [l].flat()) sizes[r.i] = [r.w, r.h, 0, 0];
+  return made = { goods, signs, rects: RECTS, sizes, canvas: [cv, sv], rows: Math.max(...y) };
 }
 
 export { REG, paintGoods };

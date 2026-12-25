@@ -150,7 +150,7 @@ export function loadWorld() {
       }
       const fa = planFloor(p);
       b.wh = houseOpen(p, fa, fa - p.yb); b.walls = houseWalls(p, hallWalls);
-    } else if (p.shop) { const fa = planFloor(p); b.wh = whOpen(p, fa, p.h, shopBase(p, level(p.outer), fa)); b.wh.ways = shopRamps(p, fa, site); b.walls = hallWalls(p); }
+    } else if (p.shop) { const fa = planFloor(p); b.wh = whOpen(p, fa, p.h, shopBase(p, level(p.outer), fa)); b.wh.ways = shopRamps(p, fa, site, plans); b.walls = hallWalls(p); }
     else { b.wh = whOpen(p, site(cx, cz) + 0.05, p.h); b.walls = hallWalls(p); }
     for (const w of b.walls) hallSegs.add(w[0], w[1], w[2], w[3], 0, 0);
     for (const d of p.doors) navDoors.push({ x: d.x - d.nx * 0.2, z: d.z - d.nz * 0.2, nx: d.nx, nz: d.nz, w: d.w });
@@ -196,8 +196,9 @@ export function loadWorld() {
   // height of its feet, where one ground lies over another (the gates of the fortress)
   function floorAt(x, z, y = null) {
     const g = ground(x, z, y);
-    for (const b of hallGrid.get(cell(x, z)) || []) { const w = b.wh, ib = w.ib; if (w.ways) for (const r of w.ways) if (ringPip(x, z, r.ring)) return rampY(r, x, z);   // the steps in the doorway of an arsenal
-      if (x >= ib[0] && x <= ib[2] && z >= ib[1] && z <= ib[3] && w.floor > g && ringPip(x, z, w.inner)) {
+    const near = hallGrid.get(cell(x, z)) || [];
+    for (const b of near) if (b.wh.ways) for (const r of b.wh.ways) if (ringPip(x, z, r.ring)) return rampY(r, x, z);   // the steps in the doorway of an arsenal, the ramps of a shop, also of one into the hall next door
+    for (const b of near) { const w = b.wh, ib = w.ib; if (x >= ib[0] && x <= ib[2] && z >= ib[1] && z <= ib[3] && w.floor > g && ringPip(x, z, w.inner)) {
       if (w.ramps) for (const r of w.ramps) if (r.entry && ringPip(x, z, r.ring)) return rampY(r, x, z);   // the steps inside the door of a standard block
       return w.floor; } }
     if (inFort(x, z)) { const up = doorSteps(x, z); if (up != null && up > g) return up; }   // the steps before the doors of the artillery arsenal

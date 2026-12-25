@@ -12,7 +12,7 @@
      house stands at (gb), as the landmark lays its glass;
    - lane [[x, z], …] from the entrance to the gate;
    - props and zones: shop-layout.mjs. Heights over the floor. */
-import { WALL_T, area2, bboxOf, edgeDist, footprints, insetOk, offsetRing, pip } from './warehouses.mjs';
+import { WALL_T, area2, bboxOf, edgeDist, floorLevel, footprints, insetOk, offsetRing, pip } from './warehouses.mjs';
 import { layoutMall, layoutMarket } from './shop-layout.mjs';
 import { WINS } from './shop-wins.mjs';
 
@@ -193,17 +193,27 @@ function innerRing(outer) {
 // itself on the slope of a hill (osm, low) goes down to its floor fa
 const shopBase = (plan, gb, fa) => plan.osm && plan.low ? fa - 0.1 : gb;
 /* The ramps before the openings: where the ground outside lies lower than the floor fa, one no steeper than a car takes.
+   A door into the part of the centre next door goes down to the floor there. plans: all of them
    → [{ d, out: how far it runs, w: half its width, y0: the ground at its foot, y1, … }] */
-function shopRamps(plan, fa, ground) {
+function shopRamps(plan, fa, ground, plans) {
   const out = [];
   for (const d of plan.doors) {
-    if (d.joint) continue; const g = v => { let y = 1e9; for (const s of [-0.4, 0, 0.4]) y = Math.min(y, ground(d.x + d.nx * v + d.tx * d.w * s, d.z + d.nz * v + d.tz * d.w * s)); return y; };
+    const next = d.joint ? floorAt(plans, ground, d.x + d.nx * 1.5, d.z + d.nz * 1.5) : null; if (d.joint && next == null) continue;
+    const g = next != null ? () => next : v => { let y = 1e9; for (const s of [-0.4, 0, 0.4]) y = Math.min(y, ground(d.x + d.nx * v + d.tx * d.w * s, d.z + d.nz * v + d.tz * d.w * s)); return y; };
     if (fa - g(0.35) < 0.07) continue; let v = 0.5; while (v < 16 && fa - g(v) > v * (d.gate || d.w > 4 ? 0.19 : 0.24)) v += 0.25;
     // for rampY of warehouses.mjs: its foot away from the wall, its head at it; the ring goes on through the doorway
     const w = d.w / 2 + 0.3, ring = []; for (const [a, b] of [[-w, v], [w, v], [w, 0], [d.w / 2, 0], [d.w / 2, -WALL_T - 0.05], [-d.w / 2, -WALL_T - 0.05], [-d.w / 2, 0], [-w, 0]]) ring.push(d.x + d.tx * a + d.nx * b, d.z + d.tz * a + d.nz * b);
     out.push({ d, out: v, w, y0: Math.min(fa, g(v)), y1: fa, ring, bb: bboxOf(ring), cx: d.x + d.nx * v / 2, cz: d.z + d.nz * v / 2, ux: -d.nx, uz: -d.nz, ha: v / 2 });
   }
   return out;
+}
+// the floor of the hall over (x, z), null outside them all: as the page and the server lay it (floorLevel over the level of the house)
+function floorAt(plans, ground, x, z) {
+  for (const p of plans.values()) {
+    if (!p.shop || !pip(x, z, p.inner)) continue; let lo = 1e9, hi = -1e9; for (let i = 0; i < p.outer.length; i += 2) { const t = ground(p.outer[i], p.outer[i + 1]); lo = Math.min(lo, t); hi = Math.max(hi, t); }
+    return floorLevel(p, Math.min(hi - 0.15, lo + 2.5), ground);
+  }
+  return null;
 }
 const mid = r => { let x = 0, z = 0; const n = r.length >> 1; for (let i = 0; i < n; i++) { x += r[2 * i] / n; z += r[2 * i + 1] / n; } return [x, z]; };
 

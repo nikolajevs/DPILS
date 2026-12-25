@@ -29,13 +29,14 @@ function floorAdd(ring, y, doors, fy, gb, pits = [], steps = null) {
     ramp(d, d.w / 2, 0.02, -WALL_T, steps ? top : gb + Math.min(0.06, fy), top);
   }
 }
-// the floor at (x, z), absolute, or −Infinity outside every hall
+// the floor at (x, z), absolute, or −Infinity outside every hall. A flight or a ramp wins over the floor under it, also one
+// that comes down into the hall next door (the parts of Ditton nams)
 function whFloor(x, z) {
-  const l = GRID.get(key(x, z)); if (!l) return -Infinity;
-  for (const e of l) { const bb = e.bb; if (x < bb[0] || x > bb[2] || z < bb[1] || z > bb[3] || !pip(x, z, e.r)) continue;
+  const l = GRID.get(key(x, z)); if (!l) return -Infinity; let y = -Infinity;
+  for (const e of l) { const bb = e.bb; if (x < bb[0] || x > bb[2] || z < bb[1] || z > bb[3] || y > -Infinity && !e.ramp || !pip(x, z, e.r)) continue;
     if (e.ramp) return rampY(e.ramp, x, z);
-    if (!e.d) return e.y; const v = (x - e.d.x) * e.d.nx + (z - e.d.z) * e.d.nz, t = Math.max(0, Math.min(1, (e.out - v) / (e.out - e.end))); return e.y0 + (e.y1 - e.y0) * t; }
-  return -Infinity;
+    if (!e.d) { y = e.y; continue; } const v = (x - e.d.x) * e.d.nx + (z - e.d.z) * e.d.nz, t = Math.max(0, Math.min(1, (e.out - v) / (e.out - e.end))); y = e.y0 + (e.y1 - e.y0) * t; }
+  return y;
 }
 
 export { floorAdd, whFloor };
