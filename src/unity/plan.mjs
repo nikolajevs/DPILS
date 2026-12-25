@@ -319,7 +319,7 @@ function solid(c, u, v, y) {   // the masonry at (u, v, y)
   if (best) return best.hit; const top = roofAt(u, v); return { slab: true, y0: top - 1, y: top, base: 0, prop: true, kind: 6 };
 }
 function at(b, x, z, y) {
-  const [u, v] = lmL(F, x, z), c = cellAt(u, v), h = y == null ? FL[0] + 1 : y; if (h >= roofAt(u, v)) return null; if (!c) return { slab: true, y0: -9, y: roofAt(u, v), base: 0, prop: true, kind: 6 };
+  const [u, v] = lmL(F, x, z), c = cellAt(u, v), h = y == null ? FL[0] + 1 : y; if (h >= roofAt(u, v) || inRing(COURT, u, v)) return null; if (!c) return { slab: true, y0: -9, y: roofAt(u, v), base: 0, prop: true, kind: 6 };
   for (const t of c.things) if (u > t.u0 && u < t.u1 && v > t.v0 && v < t.v1 && (y == null ? !t.low && !t.plate && t.y0 < FL[0] + 1.6 && t.y1 > FL[0] + 0.5 : h >= t.y0 && h < t.y1) && (t.ring.length === 4 || inRing(t.ring, u, v))) return t.hit;
   for (const r of c.ramps) if (u > r.u0 && u < r.u1 && v > r.v0 && v < r.v1) { const ry = slopeY(r, u, v); if (y == null ? r.th && r.y0 < FL[0] + 1.6 : h < ry && (r.th ? h >= ry - r.th : h > r.y0 - 0.1)) return { ring: r.ring ||= world(boxRing(r.u0, r.u1, r.v0, r.v1)), y0: ry - (r.th || 1), y: ry, prop: true, base: 0, kind: 6 }; }
   for (const a of c.voids) if ((y != null || a.kind !== 'win') && h >= a.y0 && h < a.y1 && holds(a, u, v)) return null;
@@ -349,12 +349,13 @@ function pane(w) {
   for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const cw = (w.w - 2 * e) / n, ch = (w.y1 - w.y0 - 2 * e) / m; sash.push([s0 + e + cw * i + (i ? b : 0), s0 + e + cw * (i + 1) - (i < n - 1 ? b : 0), w.y0 + e + ch * j + (j ? b : 0), w.y0 + e + ch * (j + 1) - (j < m - 1 ? b : 0)]); }
   return { x1, z1, tx, tz, nx, nz, s0, s1, y0: w.y0, y1: w.y1, wt: w.t, deep: w.deep, panes: 1, rail: 0, bar: 2, sash, w };
 }
-const rec = d => { const m = (d.lo + d.hi) / 2, s = d.out || 1, face = s > 0 ? d.hi : d.lo, [u, v] = d.ax === 'u' ? [d.out ? face : m, d.c] : [d.c, d.out ? face : m], [nx, nz] = d.ax === 'u' ? dir(s, 0) : dir(0, s), [x, z] = lmW(F, u, v); return { x, z, nx, nz, tx: -nz, tz: nx, w: d.w, t: d.hi - d.lo, ht: d.y1 - d.y0, d }; };
+const rec = d => { const m = (d.lo + d.hi) / 2, s = d.out || 1, face = s > 0 ? d.hi : d.lo, [u, v] = d.ax === 'u' ? [d.out ? face : m, d.c] : [d.c, d.out ? face : m], [nx, nz] = d.ax === 'u' ? dir(s, 0) : dir(0, s), [x, z] = lmW(F, u, v); return { x, z, nx, nz, tx: -nz, tz: nx, w: d.w, tight: true, t: d.hi - d.lo, ht: d.y1 - d.y0, d }; };
 const ground = d => d.y0 < STAGE + 0.1;
-const PLAN = { id: ID, key: 'unity', house: true, hand: true, f: F, floor: FL[0], yb: 0, h: 18.2, ceil: CE[0], fh: 3.5, floors: 4, outer, inner: outer, holes2: [world(COURT)], doors: doors.filter(d => d.out && ground(d)).map(rec), navs: doors.filter(d => !d.out && ground(d)).map(rec).concat([{ ...rec({ ax: 'u', lo: 0, hi: 0.1, c: 14.65, w: 2.4, y0: 0, y1: 0 }) }, { ...rec({ ax: 'v', lo: 36, hi: 39, c: 64, w: 3.6, y0: 0, y1: 0 }) }]), wins: wins.filter(w => w.room).map(pane), parts: [], furn: [], flights: [], rails: [], pits: [] };
-PLAN.walls = () => stops().filter(w => w[6] < FL[0] + 1.6 && w[5] > FL[0] + 0.45).map(w => w.slice(0, 4));
+const PLAN = { id: ID, key: 'unity', house: true, hand: true, landmark: true, tight: true, f: F, floor: FL[0], yb: 0, h: 18.2, ceil: CE[0], fh: 3.5, floors: 4, outer, inner: outer, doors: doors.filter(d => d.out && ground(d)).map(rec), navs: doors.filter(d => !d.out && ground(d)).map(rec).concat([{ ...rec({ ax: 'u', lo: 0, hi: 0.1, c: 14.65, w: 2.4, y0: 0, y1: 0 }) }, { ...rec({ ax: 'v', lo: 36, hi: 39, c: 64, w: 3.6, y0: 0, y1: 0 }) }]), wins: wins.filter(w => w.room).map(pane), parts: [], furn: [], flights: [], rails: [], pits: [] };
+PLAN.botWalls = () => stops().filter(w => w[6] < FL[0] + 1.6 && w[5] > FL[0] + 0.45).map(w => w.slice(0, 4));
 PLAN.ways = [...ways.map(wayRamp), rampRec([(FRONT.u0 + 0.1) / 2, 14.7], [1, 0], (0.1 - FRONT.u0) / 2, 15.1, 0.1, FL[0])];
 PLAN.wh = () => ({ inner: outer, ib: bboxOf(outer), rooms: [outer], ceil: CE[0], doors: [], props: [], pf: null, fh: 3.5, slabs: [], ramps: PLAN.ways, ways: PLAN.ways, top: 18.2, floor: FL[0], house: true, at, stand, over, roof, wins: PLAN.wins, gb: 0, ser: true });
-const unityPlan = () => PLAN;
+// the plan of the house in the data (records: those of citydata.js), or null when they have another one there
+function unityPlan(records, dec) { const r = records && records[ID]; if (records && !(r && r[7])) return null; const p = r && dec(r[7]); return p && !(Math.abs(p[0] - outer[0]) < 160 && Math.abs(p[1] - outer[1]) < 160) ? null : PLAN; }
 
 export { CE, COURT, DEEP, F, FL, FRONT, ID, OUTER, PIT, ROOFS, STAGE, STEP, TC, TH, doors, edges, faces, holds, indoors, isOpen, pane, porches, ramps, roofAt, rooms, slopeY, stops, stuff, things, treads, unityPlan, voids, walks, wins, world };
