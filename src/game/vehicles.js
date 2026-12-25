@@ -420,7 +420,7 @@ const VIEW_KEY = () => (CAR.ride ? 'dpils.rideView' : 'dpils.carView');
 function setView(v) { CAR.view = v; document.body.classList.toggle('ridegun', !!CAR.ride && !!v); }
 function keptView() { let v = null; try { v = localStorage.getItem(VIEW_KEY()); } catch (e) {} setView(v == null ? +!!CAR.ride : +(v === '1')); }
 // the look of who has just got in: along the car
-function lookAhead(c) { P.yaw = c.yaw; P.pitch = CAR.view ? 0 : -0.15; CAR.lastYaw = P.yaw; CAR.lastPitch = P.pitch; CAR.lookT = 0; CAR.camD = CAR.lag = CAR.pull = 0; CAR.camY = CAR.camYaw = null; CAR.tipT = performance.now(); }
+function lookAhead(c) { P.yaw = c.yaw; P.pitch = CAR.view ? 0 : CAM.rest; CAR.lastYaw = P.yaw; CAR.lastPitch = P.pitch; CAR.lookT = 0; CAR.camD = CAR.lag = CAR.pull = 0; CAR.camY = CAR.camYaw = null; CAR.tipT = performance.now(); }
 function takeRide(c, i) {
   const over = CAR.me === c || CAR.ride === c;   // moved over inside: no door, the look stays
   if (over && CAR.seat === i) return;
@@ -526,7 +526,7 @@ function carSeat(i) {
 function carView() {
   if (!CAR.me && !CAR.ride) return;
   setView(CAR.view ? 0 : 1); try { localStorage.setItem(VIEW_KEY(), String(CAR.view)); } catch (e) {}
-  P.pitch = CAR.view ? 0 : -0.15; CAR.lastPitch = P.pitch; CAR.camD = 0;
+  P.pitch = CAR.view ? 0 : CAM.rest; CAR.lastPitch = P.pitch; CAR.camD = 0;
 }
 
 // X: the electronics on (the car grips, server/vehicles.mjs DSC) or off (the drift, DRIFT); the choice is kept
@@ -823,7 +823,7 @@ const clamp1 = v => Math.max(-1, Math.min(1, v)), clampG = v => Math.max(-9, Mat
 function lookBack(c, dt, now) {
   if (!CAR.view && now - CAR.lookT > 1100 && Math.abs(c.v) > 2) {
     const aim = c.yaw + (c.v > 3 ? 0.6 * Math.atan2(c.vl || 0, c.v) : 0), off = Math.atan2(Math.sin(P.yaw - aim), Math.cos(P.yaw - aim)); P.yaw -= off * Math.min(1, dt * 2.2);
-    P.pitch += (-0.15 - P.pitch) * Math.min(1, dt * 1.2);
+    P.pitch += (CAM.rest - P.pitch) * Math.min(1, dt * 1.2);
   }
   P.pitch = CAR.view ? Math.max(-1.1, Math.min(0.9, P.pitch)) : Math.max(-0.8, Math.min(0.3, P.pitch));
   CAR.lastYaw = P.yaw; CAR.lastPitch = P.pitch;
@@ -855,7 +855,8 @@ function carDrive(dt) {
   if (!CAR.home || c.tumble || Math.hypot(c.x - CAR.home[0], c.z - CAR.home[1]) > 1.2) { CAR.home = [c.x, c.z]; CAR.stuck = 0; }
   else if (Math.abs(input.thr) > 0.4 && !input.hand) CAR.stuck += dt;
   c.crew = 1 + (c.riders ? c.riders.filter(Boolean).length : 0);
-  const yaw0 = c.yaw; let knock = driveStep(c, input, dt, carEnv());
+  const yaw0 = c.yaw, off0 = c.wy?.off; let knock = driveStep(c, input, dt, carEnv());
+  if (off0 && c.wy?.off) wheelThud(Math.max(...c.wy.off.map((y, i) => Math.abs(y - off0[i]))) / dt, now);
   tellFuel(c, H.send, now);
   carWater(c, dt, true); carHedge(c, dt, true);
   for (const b of H.bodies?.() || []) if (b && inBody(c, b.x, b.y, b.z, 0.3)) hitBodyOnce(c, b.id, b.x, b.z, now);
@@ -882,13 +883,15 @@ function carDrive(dt) {
    It is the player's own view of his drive, turned by his mouse. It hangs behind the car as on a rope and not on a rod:
    the car turns in first and the view comes round after it (CAM.lag seconds), the car pulls away from it under the gas
    and nears it under the brake (CAM.pull), in the seat the head goes with the weight (CAM.head). Bolted to the car it
-   kept the car still in the middle of the screen, and the city seemed to turn round it (reduceMotion: bolted) */
-const CAM = { lag: 0.26, max: 0.4, aim: 0.65, pull: 0.09, head: 0.007 };
+   kept the car still in the middle of the screen, and the city seemed to turn round it (reduceMotion: bolted).
+   It stands low and far with a longer lens (rest, up, tilt; fov: the share of the player's own): from 2.8 m up through a
+   wide one the bumper hid the tyres, a body with no wheels hung over the road, and near to the lens it looked a toy */
+const CAM = { rest: -0.09, up: 0.2, tilt: 0.045, fov: 0.85, lag: 0.26, max: 0.4, aim: 0.65, pull: 0.09, head: 0.007 };
 function carCam(cam, dt) {
   const c = CAR.me || CAR.ride; if (!c) return false;
   const S = CAR_SPEC[c.kind];
   // the speed widens the view (the street rushes past at the edges); the mp.js zoom sets the fov back each frame, this comes after it
-  const sp = Math.hypot(c.v, c.vl || 0), fovT = SET.fov + (reduceMotion ? 0 : Math.max(0, Math.min(13, (sp - 8) * 0.38))) * (CAR.view ? 0.6 : 1);
+  const sp = Math.hypot(c.v, c.vl || 0), fovT = SET.fov * (CAR.view ? 1 : CAM.fov) + (reduceMotion ? 0 : Math.max(0, Math.min(13, (sp - 8) * 0.38))) * (CAR.view ? 0.6 : 1);
   CAR.fov = CAR.fov ? CAR.fov + (fovT - CAR.fov) * Math.min(1, dt * 3) : fovT;
   if (armed()) CAR.fov = 0;   // a passenger with his gun: the zoom of his sight rules (mp.js)
   else if (Math.abs(cam.fov - CAR.fov) > 0.05) { cam.fov = CAR.fov; cam.updateProjectionMatrix(); }
@@ -906,7 +909,7 @@ function carCam(cam, dt) {
     cam.rotation.set(P.pitch + c.pitch * q - c.roll * t + sp0 * 0.7, P.yaw, c.roll * q + c.pitch * t + sr0 * 0.7); return true;
   }
   // the camera follows the car up and down with a little lag: a landing sinks the car under it, the camera catches up
-  const up = c.y + S.h + (S.camUp || 0.45); CAR.camY = CAR.camY == null || Math.abs(up - CAR.camY) > 3 ? up : CAR.camY + (up - CAR.camY) * Math.min(1, dt * 7);
+  const up = c.y + S.h + (S.camUp ?? CAM.up); CAR.camY = CAR.camY == null || Math.abs(up - CAR.camY) > 3 ? up : CAR.camY + (up - CAR.camY) * Math.min(1, dt * 7);
   const pitch = P.pitch, tx = c.x, ty = CAR.camY, tz = c.z;
   const from = P.yaw - CAR.lag, aim = P.yaw - CAR.lag * CAM.aim;   // where it stands, and where it looks: a little into the bend, the car goes to its outside
   const dist = S.cam + Math.min(2.5, Math.abs(c.v) * 0.06) + CAR.pull, dx = Math.sin(from) * Math.cos(pitch), dy = -Math.sin(pitch), dz = Math.cos(from) * Math.cos(pitch);
@@ -921,7 +924,7 @@ function carCam(cam, dt) {
   }
   CAR.camD = !CAR.camD || d < CAR.camD ? d : CAR.camD + (d - CAR.camD) * Math.min(1, dt * 2.5);   // in at once before a wall, out again smoothly
   const x = tx + dx * CAR.camD, z = tz + dz * CAR.camD; let y = ty + dy * CAR.camD; y = Math.max(y, groundH(x, z, y) + 0.35);
-  cam.position.set(x + sx * Math.cos(aim), y + sy, z - sx * Math.sin(aim)); cam.rotation.set(pitch + sp0, aim, sr0);
+  cam.position.set(x + sx * Math.cos(aim), y + sy, z - sx * Math.sin(aim)); cam.rotation.set(pitch + CAM.tilt + sp0, aim, sr0);
   return true;
 }
 // what the state message carries for the driver: the car's pose and motion
@@ -1280,6 +1283,13 @@ poleFx.land = (p, blow) => {   // it struck the ground at `blow` m/s: the dust a
 // another driver struck a pole ('knock' of the server)
 function carKnock(m) { const p = knockByKey(m.k, +m.dx || 0, +m.dz || 0, +m.v || 0, m.e); if (p) poleClang(p.x, p.z, Math.min(25, 3 + Math.sqrt((m.e || 50) * 1.4)), false, m.v >= 0); }
 
+// a wheel over a patch or a sunken lid of the street (SURF.hole; k: how fast it throws the wheel, m/s): the dull thud of the tyre and the spring
+let thudAt = 0;
+function wheelThud(k, now) {
+  if (k < 0.35 || now - thudAt < 110) return;
+  const A = H.audio(); if (!A) return;
+  thudAt = now; playSound(A.ctx, A.out, 'car-thud', { vol: Math.min(0.16, 0.03 + k * 0.06) * (CAR.view ? 1 : 0.7), rate: 0.8 + Math.random() * 0.25, lp: 320 + Math.min(500, k * 200) });
+}
 // a knock of the own car (k: m/s into a wall, or of a landing): a thud of the springs, the clank of the body, a crash
 function crash(k) {
   const now = performance.now(); if (now - CAR.crashAt < 300) return; CAR.crashAt = now;

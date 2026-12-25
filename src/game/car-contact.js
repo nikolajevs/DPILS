@@ -117,11 +117,11 @@ function layShade(geo, g, c, angle) {
 
   const pos = geo.attributes.position.array, uv = geo.attributes.uv.array, rgba = geo.attributes.color.array;
   let n = 0, visible = false;
-  const put = (x, z, h) => {
+  const put = (x, z, h, face = 1) => {
     pos[3 * n] = x; pos[3 * n + 1] = h - y0 + LIFT; pos[3 * n + 2] = z;
     uv[2 * n] = (x - x0) / L; uv[2 * n + 1] = (z - z0) / W;
     const shade = 1 - THREE.MathUtils.smoothstep(y0 + x * pitch + z * roll - h, 0.18, 0.65);
-    rgba[4 * n + 3] = shade;   // fade the lifted end while the other axle still casts contact shade
+    rgba[4 * n + 3] = shade * face;   // fade the lifted end while the other axle still casts contact shade
     if (shade > 0.02) visible = true;
     n++;
   };
@@ -162,8 +162,9 @@ function layShade(geo, g, c, angle) {
     fan(low); fan(high);
     const [p, q] = lowOne ? [high[hs], high[0]] : [high[0], high[hs]];   // the upper ends at A and at B
     const pl = lowOne ? low[0] : low[low.length - 1], ql = lowOne ? low[low.length - 1] : low[0];
-    put(p[0], p[1], p[2]); put(q[0], q[1], q[2]); put(q[0], q[1], ql[2]);
-    put(p[0], p[1], p[2]); put(q[0], q[1], ql[2]); put(p[0], p[1], pl[2]);
+    // half as dark: it stands in front of the lower shade, and the two together drew a black line along a low step
+    put(p[0], p[1], p[2], 0.5); put(q[0], q[1], q[2], 0.5); put(q[0], q[1], ql[2], 0.5);
+    put(p[0], p[1], p[2], 0.5); put(q[0], q[1], ql[2], 0.5); put(p[0], p[1], pl[2], 0.5);
   }
   geo.setDrawRange(0, n);
   geo.attributes.position.needsUpdate = geo.attributes.uv.needsUpdate = geo.attributes.color.needsUpdate = true;

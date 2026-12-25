@@ -44,38 +44,38 @@
    seat — the driver's eyes, pass — the passengers' (seats 1, 2, …): as many as the model has seats, the one beside the
    driver, then the rear ones by the left door, by the right one and in the middle; the rally cars have a cage and spare
    wheels instead of a rear seat, the quad (saddle: people sit astride, in the open, over its roof line h) takes one
-   behind the driver. camUp — how high over h the chase camera looks from (0.45): over the heads of a quad's riders */
+   behind the driver. camUp — how high over h the chase camera's own middle is (CAM.up of src/game/vehicles.js): over the heads of a quad's riders */
 export const CAR_SPEC = {
   car_vaz2107: { mass: 1030, tank: 39, x0: -2.28, x1: 1.857, hw: 0.81, h: 1.41, belt: 0.95, clear: 0.2, wb: 2.424, track: 1.39, wheelR: 0.285, seat: [-0.18, 1.1, -0.33], pass: [[-0.18, 1.1, 0.33], [-0.95, 1.08, -0.36], [-0.95, 1.08, 0.36], [-0.95, 1.08, 0]],
     droop: 0.125, bump: 0.16, brakeBias: 0.64, abs: false, drive: 'rwd', lsd: 0.1, pre: 0, vlock: 0, rg: 1.07, cg: 0.45, hcg: 0.52, mu: 0.8, muOff: 0.5, gears: [3.67, 2.1, 1.36, 1.0], fin: 4.1, idle: 850, red: 6200,
-    accel: 5.0, maxV: 41, brake: 7.6, rev: 8, shift: 0.45, hand: 2.8, damp: 0.72, steer: 0.62, lock: 0.8, beta: 0.9, roll: 0.15, rollOff: 0.72, offK: 0.07, step: 0.32, cam: 6.2 },
+    accel: 5.0, maxV: 41, brake: 7.6, rev: 8, shift: 0.45, hand: 2.8, damp: 0.72, steer: 0.62, lock: 0.8, beta: 0.9, roll: 0.15, rollOff: 0.72, offK: 0.07, step: 0.32, cam: 7.3 },
   car_gaz24: { mass: 1420, tank: 55, x0: -2.609, x1: 2.188, hw: 0.94, h: 1.51, belt: 1.0, clear: 0.2, wb: 2.8, track: 1.48, wheelR: 0.33, seat: [-0.2, 1.18, -0.42], pass: [[-0.2, 1.18, 0.42], [-1.02, 1.16, -0.42], [-1.02, 1.16, 0.42], [-1.02, 1.16, 0]],
     droop: 0.14, bump: 0.17, brakeBias: 0.64, abs: false, drive: 'rwd', lsd: 0.1, pre: 0, vlock: 0, rg: 1.07, cg: 0.47, hcg: 0.56, mu: 0.76, muOff: 0.48, gears: [3.5, 2.26, 1.45, 1.0], fin: 4.1, idle: 750, red: 5000,
-    accel: 5.2, maxV: 40, brake: 7.0, rev: 8, shift: 0.55, hand: 2.3, damp: 0.62, steer: 0.56, lock: 0.75, beta: 0.85, roll: 0.15, rollOff: 0.7, offK: 0.08, step: 0.32, cam: 6.8 },
+    accel: 5.2, maxV: 40, brake: 7.0, rev: 8, shift: 0.55, hand: 2.3, damp: 0.62, steer: 0.56, lock: 0.75, beta: 0.85, roll: 0.15, rollOff: 0.7, offK: 0.08, step: 0.32, cam: 8 },
   car_uaz469: { mass: 1540, tank: 78, x0: -2.177, x1: 1.845, hw: 0.89, h: 1.93, belt: 1.18, clear: 0.32, wb: 2.38, track: 1.498, wheelR: 0.371, seat: [-0.3, 1.5, -0.42], pass: [[-0.3, 1.5, 0.36], [-1.05, 1.5, -0.48], [-1.05, 1.5, 0.47], [-1.05, 1.5, 0]],
     droop: 0.19, bump: 0.23, brakeBias: 0.62, abs: false, drive: '4wd', lsd: 0.1, pre: 0, vlock: 0, rg: 1.15, cg: 0.46, hcg: 0.78, mu: 0.72, muOff: 0.64, gears: [4.12, 2.64, 1.58, 1.0], fin: 5.13, idle: 750, red: 4500,
-    accel: 5.7, maxV: 31, brake: 6.8, rev: 7, shift: 0.6, hand: 2.4, damp: 0.7, steer: 0.6, lock: 0.7, beta: 0.7, roll: 0.18, rollOff: 0.35, offK: 0.012, step: 0.48, cam: 6.6 },
+    accel: 5.7, maxV: 31, brake: 6.8, rev: 7, shift: 0.6, hand: 2.4, damp: 0.7, steer: 0.6, lock: 0.7, beta: 0.7, roll: 0.18, rollOff: 0.35, offK: 0.012, step: 0.48, cam: 7.8 },
   // the two BMW M5: the weight split half and half, wide tyres that grip, the E39's six-speed box and V8, the E60's
   // seven-speed SMG and V10 revving to 8250; the quickest of the garage, the E60 a little more than the E39. The E39's
   // limited-slip differential locks 25 %, the E60's M Variable Differential Lock more, and harder the more one wheel slips
   car_e39: { mass: 1720, tank: 70, x0: -2.497, x1: 2.265, hw: 0.9, h: 1.43, belt: 0.98, clear: 0.15, wb: 2.83, track: 1.506, wheelR: 0.333, seat: [-0.2, 1.12, -0.38], pass: [[-0.2, 1.12, 0.38], [-1.05, 1.12, -0.38], [-1.05, 1.12, 0.38], [-1.05, 1.12, 0]],
     droop: 0.095, bump: 0.14, brakeBias: 0.64, abs: true, drive: 'rwd', lsd: 0.25, pre: 0.3, vlock: 0, rg: 1.07, cg: 0.5, hcg: 0.5, mu: 1.02, muOff: 0.5, gears: [4.23, 2.53, 1.67, 1.23, 1.0, 0.83], fin: 3.15, idle: 750, red: 7000,
-    accel: 10.8, maxV: 52, brake: 10, rev: 8, shift: 0.3, hand: 3.6, damp: 1, steer: 0.58, lock: 0.85, beta: 0.95, roll: 0.15, rollOff: 0.75, offK: 0.075, step: 0.3, cam: 6.8 },
+    accel: 10.8, maxV: 52, brake: 10, rev: 8, shift: 0.3, hand: 3.6, damp: 1, steer: 0.58, lock: 0.85, beta: 0.95, roll: 0.15, rollOff: 0.75, offK: 0.075, step: 0.3, cam: 7.9 },
   car_e60: { mass: 1830, tank: 70, x0: -2.525, x1: 2.288, hw: 0.92, h: 1.45, belt: 0.98, clear: 0.14, wb: 2.888, track: 1.601, wheelR: 0.33, seat: [-0.2, 1.13, -0.37], pass: [[-0.2, 1.13, 0.37], [-1.03, 1.13, -0.38], [-1.03, 1.13, 0.38], [-1.03, 1.13, 0]],
     droop: 0.09, bump: 0.14, brakeBias: 0.65, abs: true, drive: 'rwd', lsd: 0.45, pre: 0.3, vlock: 3, rg: 1.07, cg: 0.5, hcg: 0.5, mu: 1.05, muOff: 0.5, gears: [3.985, 2.652, 1.806, 1.392, 1.159, 1.0, 0.833], fin: 3.62, idle: 800, red: 8250,
-    accel: 11.4, maxV: 55, brake: 10.4, rev: 8, shift: 0.12, hand: 3.8, damp: 1.05, steer: 0.57, lock: 0.9, beta: 1.0, roll: 0.15, rollOff: 0.75, offK: 0.075, step: 0.3, cam: 6.9 },
+    accel: 11.4, maxV: 55, brake: 10.4, rev: 8, shift: 0.12, hand: 3.8, damp: 1.05, steer: 0.57, lock: 0.9, beta: 1.0, roll: 0.15, rollOff: 0.75, offK: 0.075, step: 0.3, cam: 8 },
   // the two rally cars: all four wheels pull, long springs and knobbly tyres. The Quattro of 1981 with its five cylinders
   // and a heavy nose runs wide sooner; the Impreza WRC with the low flat four is lighter on its feet and quicker
   car_quattro: { mass: 1290, tank: 90, x0: -2.219, x1: 2.203, hw: 0.84, h: 1.314, belt: 0.9, clear: 0.2, wb: 2.524, track: 1.386, wheelR: 0.317, seat: [-0.1, 1.11, -0.33], pass: [[-0.1, 1.11, 0.33]],
     droop: 0.13, bump: 0.17, brakeBias: 0.64, abs: false, drive: '4wd', lsd: 0.3, pre: 0.2, vlock: 1, rg: 1.12, cg: 0.45, hcg: 0.5, mu: 0.95, muOff: 0.66, gears: [3.6, 2.125, 1.458, 1.071, 0.857], fin: 4.5, idle: 900, red: 6800,
-    accel: 9.6, maxV: 47, brake: 9, rev: 8, shift: 0.28, hand: 3.5, damp: 0.9, steer: 0.6, lock: 0.85, beta: 0.95, roll: 0.15, rollOff: 0.55, offK: 0.035, step: 0.36, cam: 6.5 },
+    accel: 9.6, maxV: 47, brake: 9, rev: 8, shift: 0.28, hand: 3.5, damp: 0.9, steer: 0.6, lock: 0.85, beta: 0.95, roll: 0.15, rollOff: 0.55, offK: 0.035, step: 0.36, cam: 7.6 },
   car_impreza: { mass: 1230, tank: 75, x0: -2.132, x1: 2.144, hw: 0.89, h: 1.389, belt: 0.93, clear: 0.2, wb: 2.52, track: 1.6, wheelR: 0.335, seat: [-0.17, 1.15, -0.39], pass: [[-0.17, 1.15, 0.39]],
     droop: 0.13, bump: 0.17, brakeBias: 0.63, abs: false, drive: '4wd', lsd: 0.4, pre: 0.3, vlock: 2, rg: 1.1, cg: 0.47, hcg: 0.48, mu: 1.05, muOff: 0.68, gears: [3.166, 1.882, 1.296, 0.972, 0.78], fin: 4.8, idle: 900, red: 7400,
-    accel: 14, maxV: 50, brake: 10.3, rev: 8, shift: 0.12, hand: 4.2, damp: 1, steer: 0.6, lock: 0.9, beta: 1.0, roll: 0.15, rollOff: 0.55, offK: 0.035, step: 0.36, cam: 6.5 },
+    accel: 14, maxV: 50, brake: 10.3, rev: 8, shift: 0.12, hand: 4.2, damp: 1, steer: 0.6, lock: 0.9, beta: 1.0, roll: 0.15, rollOff: 0.55, offK: 0.035, step: 0.36, cam: 7.6 },
   // the quad bike: a V-twin of 0.8 l under a third of a ton, balloon tyres that do not mind the ground
   car_outlander: { mass: 330, tank: 20, x0: -1.096, x1: 1.096, hw: 0.57, h: 1.12, belt: 0.88, clear: 0.3, wb: 1.3, track: 0.943, wheelR: 0.331, saddle: true, seat: [-0.02, 1.6, 0], pass: [[-0.5, 1.66, 0]],
     droop: 0.15, bump: 0.19, brakeBias: 0.58, abs: false, drive: '4wd', lsd: 0.3, pre: 0.2, vlock: 1, rg: 1.05, cg: 0.48, hcg: 0.42, mu: 0.78, muOff: 0.68, gears: [2.7, 1.85, 1.35, 1.02, 0.8], fin: 9.6, idle: 1100, red: 7800,
-    accel: 13.5, maxV: 31, brake: 7.5, rev: 6, shift: 0.06, hand: 4, damp: 0.9, steer: 0.62, lock: 0.75, beta: 0.8, roll: 0.18, rollOff: 0.3, offK: 0.012, step: 0.46, cam: 4.6, camUp: 0.85 },
+    accel: 13.5, maxV: 31, brake: 7.5, rev: 6, shift: 0.06, hand: 4, damp: 0.9, steer: 0.62, lock: 0.75, beta: 0.8, roll: 0.18, rollOff: 0.3, offK: 0.012, step: 0.46, cam: 5.6, camUp: 0.65 },
 };
 export const CAR_KINDS = Object.keys(CAR_SPEC);
 export const isCarKind = k => Object.prototype.hasOwnProperty.call(CAR_SPEC, k);
