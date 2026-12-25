@@ -8,7 +8,6 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
-| cursor | cursor/combat-ballistics-a1ca | Физика выстрелов, полёта пуль, рикошета и отдачи | server/combat.mjs, server/physics.mjs, server/game.mjs, src/game/mp.js, src/game/impacts.js |
 
 ## Автономный цикл улучшений
 
