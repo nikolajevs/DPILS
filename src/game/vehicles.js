@@ -29,6 +29,7 @@ import { inSolid, solidPush } from './solids.js';
 import { makeCarContact, placeCarContact } from './car-contact.js';
 import { damageSmoke, dentCar, dentModel, dropDents, hurtCar, readyDents, syncDamage } from './car-damage.js';
 import { beamOff, carLights, disposeCarLights } from './car-lights.js';
+import { dry, filling, fuelMsg, gaugeTick, tellFuel } from './petrol.js';
 import { steerTurn } from './car-crew.js';
 import { tyrePuff, waterSplash } from './nades.js';
 import { playSound, soundBuf, splashSound } from './sfx.js';
@@ -209,7 +210,7 @@ function carRiders(m) {
   const was = c.riders.filter(Boolean).length, mine = CAR.ride === c; setRiders(c, m.r);
   if (mine === (CAR.ride === c) && was !== c.riders.filter(Boolean).length && c.g.visible) doors(c, false);
 }
-// a car placed, taken or let go: [id, kind, x, y, z, yaw, pitch, roll, driver, damage, dents, riders]
+// a car placed, taken or let go: [id, kind, x, y, z, yaw, pitch, roll, driver, damage, dents, riders, v, vl, r, by, petrol]
 function carMsg(a) {
   if (!Array.isArray(a) || !isCarKind(a[1])) return;
   const [id, kind, x, y, z, yaw, pitch, roll, d] = a, c = carOf(id, kind), me = H.me();
@@ -221,6 +222,7 @@ function carMsg(a) {
   }
   c.driver = d || 0; setRiders(c, a[11]);
   if (CAR.me === c) { if (c.driver === me) return; leaveSeat(true); }   // the server let go of me (a death, a respawn): out of the seat
+  c.fuel = Number.isFinite(a[16]) ? a[16] : undefined;
   if (localPark) { takeSeat(c); return; }   // retain the parked suspension pose the driver is looking at
   if (d) { c.shove = 0; c.coast = 0; }
   const cv = a[12], cvl = a[13], cr = a[14], by = a[15] || 0;
@@ -426,7 +428,7 @@ function seatFor(c) {
 }
 // out of the car onto (x, z), told to the server; the car goes on without him
 function stepOut(c, x, z, y) {
-  if (CAR.me) { leaveSeat(); c.driver = 0; } else { c.riders = c.riders.map(id => id === H.me() ? 0 : id); leaveRide(); }
+  if (CAR.me) { tellFuel(c, H.send, performance.now(), true); leaveSeat(); c.driver = 0; } else { c.riders = c.riders.map(id => id === H.me() ? 0 : id); leaveRide(); }
   CAR.outAt = performance.now(); rebuildCrew();
   P.x = x; P.z = z; P.eye = 1.7; P.y = y + 1.7; P.pitch = Math.max(-0.4, Math.min(0.4, P.pitch));
   H.send({ t: 'exit', x: +x.toFixed(2), y: +P.y.toFixed(2), z: +z.toFixed(2) });
@@ -745,6 +747,7 @@ function carDrive(dt) {
   else if (Math.abs(input.thr) > 0.4 && !input.hand) CAR.stuck += dt;
   c.crew = 1 + (c.riders ? c.riders.filter(Boolean).length : 0);
   const yaw0 = c.yaw; let knock = driveStep(c, input, dt, carEnv());
+  tellFuel(c, H.send, now);
   carWater(c, dt, true);
   for (const b of H.bodies?.() || []) if (b && inBody(c, b.x, b.y, b.z, 0.3)) hitBodyOnce(c, b.id, b.x, b.z, now);
   knock = Math.max(knock, c.hit?.[4] || 0);   // another car met (carMeet) is not in driveStep's own knock
@@ -1275,7 +1278,7 @@ function carTick(dt) {
     speedFxSet(k);
   }
   if (c) {
-    if (c.sub > AQUA.stall) { if (CAR.eng) { engineStop(CAR.eng, true); CAR.eng = null; } CAR.stalled = true; }   // the water in the engine: it dies
+    if (c.sub > AQUA.stall || dry(c) || filling(now)) { if (CAR.eng) { engineStop(CAR.eng, true); CAR.eng = null; } CAR.stalled = true; }   // the water in the engine: it dies; so it does with the tank dry, and by the pump it is shut off
     else if (!CAR.eng) {
       CAR.eng = engineMake(true, c);
       if (CAR.stalled && CAR.eng) CAR.eng.start = CAR.eng.ctx.currentTime + 0.2;   // out of the water: the starter turns it over again
@@ -1292,10 +1295,11 @@ function carTick(dt) {
     dscEl.classList.toggle('work', CAR.dsc && c.esc > 0.5 && now % 260 < 150);
     const held = !c.up && (c.tumble ? c.over > 1.5 && Math.hypot(c.v, c.vl || 0) < 3 : CAR.stuck >= STUCK && !(c.sub > 0));
     document.body.classList.toggle('carstuck', held);
+    const petrol = gaugeTick(hud, c, now);
     if (now > CAR.sayT) {
-      const show = held || now - CAR.tipT < 6000;
+      const show = held || petrol || now - CAR.tipT < 6000;
       if (show) {
-        const txt = held ? (TOUCH ? '↻' : keyName(SET.keys.reload)) + (c.tumble ? ' — поставить на колёса' : ' — вытащить машину')
+        const txt = !held && petrol ? petrol : held ? (TOUCH ? '↻' : keyName(SET.keys.reload)) + (c.tumble ? ' — поставить на колёса' : ' — вытащить машину')
           : keyName(SET.keys.use) + ' — выйти · ' + keyName(SET.keys.carView) + ' — вид · ' + keyName(SET.keys.jump) + ' — ручник · ' + keyName(SET.keys.dsc) + ' — DSC / дрифт' + SEAT_KEYS();
         if (tip.textContent !== txt) tip.textContent = txt;
       }
@@ -1321,4 +1325,6 @@ const SEAT_KEYS = () => TOUCH ? '' : ' · ' + keyName(SET.keys.w1) + '–' + key
 const overPole = (x, z, y) => carGround(x, z, y) + poleBump(x, z, y, 0.32);   // the wheels roll over the poles that lie there
 const carEnv = () => ({ ground: polesDown() ? overPole : carGround, road: tyrePaved, wet: tyreWet, rail: (x, z) => Math.max(railTop(x, z, 8), railTop(x, z, 9)), bumps: true, collide: carCollide, blocked: inHouse, free: carFree });
 const carNow = () => CAR.me;   // the driven car, for the tools
-export { carEnv, carNow, carInit, carHello, carKnock, carBump, carMsg, carRiders, carGone, carDent, carSnap, carCorrect, carDied, carClear, carSpawned, carOwned, carUse, carSeat, carView, carDsc, carRescue, carDrive, carCam, carState, carTick, driving, atWheel, armed, rideAim, rideSpeed, carSeatOf, carSelf, carOutside };
+// 'gas' of the server: the petrol in a car (petrol.js)
+function carGas(m) { const c = cars.get(m.id); if (c) fuelMsg(c, m, c === CAR.me, performance.now()); }
+export { carEnv, carGas, carNow, carInit, carHello, carKnock, carBump, carMsg, carRiders, carGone, carDent, carSnap, carCorrect, carDied, carClear, carSpawned, carOwned, carUse, carSeat, carView, carDsc, carRescue, carDrive, carCam, carState, carTick, driving, atWheel, armed, rideAim, rideSpeed, carSeatOf, carSelf, carOutside };
