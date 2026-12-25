@@ -169,7 +169,7 @@ drop('honest', 0, 11); drop('quiet', 0, 0); drop('liar', 0, 3.1); drop('river', 
 // the shots aside of the view; the flick of a hand passes through the target
 for (const honest of [true, false]) field((enter, g) => {
   const a = enter('shooter', 0, 0), b = enter('target', 0, -30);
-  now += 3000; a.state(); b.state();
+  now += 3000; a.state({ ads: true }); b.state();   // over the sights: the scatter must not lose the hits
   const aside = 0.5;   // the view stands half a radian off the target
   for (let i = 0; i < 6; i++) {
     b.p.hp = 1000;
@@ -234,7 +234,7 @@ field(enter => {
 // a hidden shooter: the victim learns the side to ten degrees, not the place; the far third learns nothing of the hit
 field((enter, g) => {
   const a = enter('hidden', 7, 0), b = enter('victim', 0, -40), far = enter('far', 300, 300);
-  now += 3000; for (const q of [a, b, far]) q.state();
+  now += 3000; for (const q of [a, b, far]) q.state({ ads: true });   // over the sights: from the hip the scatter alone may miss at 40 m
   const d = [-7, -0.3, -40], l = Math.hypot(...d);
   a.send({ t: 'shoot', w: 0, aim: d.map(x => x / l) }); now += 200; g.stepBullets();
   const hurt = b.out.find(m => m.t === 'hurt');
