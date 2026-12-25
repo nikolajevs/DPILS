@@ -2,6 +2,7 @@
 // relative to the floor, so this needs neither a renderer nor the terrain map.
 import assert from 'node:assert/strict';
 import { FUEL_DROP } from '../src/landmarks/fuel-plan.mjs';
+import { SERVICE_DROP } from '../src/landmarks/service-plan.mjs';
 import { loadBuildingPlans, loadWorld } from '../server/world.mjs';
 import { SegGrid } from '../src/core/seg-grid.mjs';
 import { CAGE_W, WIN, houseBarriers, houseOpen } from '../src/buildings/houses.mjs';
@@ -147,7 +148,7 @@ console.log(`houses: ${homes.size} plans, ${windows} windows, ${doors} entrances
 const world = loadWorld(), ring = d => { let x = 0, z = 0; return d.map((v, i) => (i % 2 ? z += v : x += v) / 10); };
 let solid = 0, low = 0, canopies = 0; const dropped = new Set([...shops.values()].flatMap(p => p.drop));   // the canopies the shops draw themselves
 C.b.forEach((rec, id) => {
-  const rings = rec.slice(7).filter(r => r.length >= 6); if (!rings.length || rings.length > 1 || halls.has(id) || homes.has(id) || shops.has(id) || dropped.has(id) || FUEL_DROP.has(id)) return;   // FUEL_DROP: a filling station stands there (tools/fuel-test.mjs)
+  const rings = rec.slice(7).filter(r => r.length >= 6); if (!rings.length || rings.length > 1 || halls.has(id) || homes.has(id) || shops.has(id) || dropped.has(id) || FUEL_DROP.has(id) || SERVICE_DROP.has(id)) return;   // a filling station or a car service stands there (tools/fuel-test.mjs, tools/service-test.mjs)
   const r = ring(rings[0]), bb = bboxOf(r), x = (bb[0] + bb[2]) / 2, z = (bb[1] + bb[3]) / 2; if (!pip(x, z, r) || noHouse(FS.gates, x, z)) return;   // (a gate or a casemate of the fortress: its rampart stands there)
   const g = world.ground(x, z), at = world.buildingAt(x, z, g + 1.6);
   if (rec[0] === 12) {

@@ -12,6 +12,7 @@ import { interiorLod } from '../buildings/house-draw.js';
 import { hallLod } from '../fortress/halls.js';
 import { shopLod } from '../buildings/shop-draw.js';
 import { fuelLod } from '../landmarks/fuel.js';
+import { serviceLod } from '../landmarks/service.js';
 import { floraLod } from '../landmarks/flora.js';
 import { gardensLod } from '../landmarks/gardens.js';
 import { fencesLod } from '../landmarks/fences.js';
@@ -592,6 +593,7 @@ function updateLod() {
   hallLod(x, z, y);   // and the halls of the arsenals (src/fortress/halls.js)
   shopLod(x, z, y);   // the shops (src/buildings/shop-draw.js)
   fuelLod(x, z, y);   // the shops and the small things of the filling stations (src/landmarks/fuel.js)
+  serviceLod(x, z, y);   // the insides of the car services (src/landmarks/service-room.js)
   nearLod(x, z, y, q.det);   // LITE: the markings and the lamp posts only near (src/render/near.js)
   lampsNear(x, z, y);   // the full models of the lamps round the eye (src/world/lamps.js)
   wiresNear(x, z, y);   // the wires of the side streets round it (src/world/wires.js)

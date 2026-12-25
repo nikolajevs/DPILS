@@ -149,8 +149,8 @@ export function createGame(opts) {
   const resettle = (c, was) => { if (!c.driver && !c.by && !c.wy && (flatSag(c) || []).join() !== was) c.wy = standing(c); };
   const sagOf = c => (flatSag(c) || []).join();
   function wearStep(c, t) {
-    if (!c.wearNew || t - (c.wearT || 0) < 150) return;
-    c.wearNew = false; c.wearT = t; sendAll({ t: 'wear', id: c.id, w: packWear(c), dmg: +(c.dmg || 0).toFixed(3) });
+    if (!c.wearNew || t - (c.wearSaid || 0) < 150) return;
+    c.wearNew = false; c.wearSaid = t; sendAll({ t: 'wear', id: c.id, w: packWear(c), dmg: +(c.dmg || 0).toFixed(3) });
   }
   // a bullet of p from o along d, stopped by the city at len: the car whose metal or wheel it strikes first
   function woundCar(p, o, d, len, W) {

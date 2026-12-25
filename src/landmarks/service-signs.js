@@ -6,15 +6,10 @@ import { SG } from './fuel-signs.js';
    One picture for all of them, drawn after the photographs: the names cut out by their alpha, the boards, the faces of the
    totems, what hangs in the workshops. The pictures go into SG of fuel-signs.js, so that the pen (fuel-mesh.js) finds
    them; their names begin with s_, and only a mesh with the picture of serviceSigns() may use them (service.js). */
-const W = 2048, H = 1024, SANS = 'Arial, "Helvetica Neue", Helvetica, sans-serif', HEAVY = `"Arial Black", ${SANS}`;
+const W = 2048, H = 1800, SANS = 'Arial, "Helvetica Neue", Helvetica, sans-serif', HEAVY = `"Arial Black", ${SANS}`;
 
 function serviceSigns() {
-  const cv = mkCanvas(W, H), g = cv.getContext('2d'); let x = 0, y = 0, row = 0;
-  const add = (name, w, h, draw) => {
-    if (x + w > W) { x = 0; y += row + 6; row = 0; } if (y + h > H) console.warn('service signs: no room for', name);
-    g.save(); g.translate(x, y); g.beginPath(); g.rect(0, 0, w, h); g.clip(); g.textAlign = 'center'; g.textBaseline = 'middle'; draw(w, h); g.restore();
-    SG['s_' + name] = { u0: (x + 1) / W, u1: (x + w - 1) / W, v0: 1 - (y + h - 1) / H, v1: 1 - (y + 1) / H, a: w / h }; x += w + 6; row = Math.max(row, h);
-  };
+  const cv = mkCanvas(W, H), g = cv.getContext('2d'), all = [], add = (name, w, h, draw) => all.push({ name, w, h, draw });
   const box = (c, a, b, w, h, r = 0) => { g.fillStyle = c; g.beginPath(); if (r) g.roundRect(a, b, w, h, r); else g.rect(a, b, w, h); g.fill(); };
   const text = (t, a, b, px, c, w = 1e4, font = SANS, wt = 900, st = '') => { g.font = `${st} ${wt} 100px ${font}`; const k = Math.min(px, 100 * w / g.measureText(t).width); g.font = `${st} ${wt} ${k}px ${font}`; g.fillStyle = c; g.fillText(t, a, b + k * 0.04); };
   const word = (name, t, w, h, font = SANS, wt = 900, st = '') => add(name, w, h, () => text(t, w / 2, h / 2, h, '#fff', w * 0.96, font, wt, st));
@@ -63,6 +58,13 @@ function serviceSigns() {
   add('oil', 200, 260, (w, h) => { box('#17191c', 0, 0, w, h); text('MOTOREĻĻAS', w / 2, 30, 30, '#f0c419', 184, HEAVY); [['#c3202a', '5W-30'], ['#1f56a8', '5W-40'], ['#2f8f43', '10W-40']].forEach(([c, t], i) => { box(c, 24, 62 + i * 62, 40, 50, 5); box('#e8eaeb', 30, 78 + i * 62, 28, 22); g.textAlign = 'left'; text(t, 80, 88 + i * 62, 34, '#fff', 110, SANS, 700); g.textAlign = 'center'; }); });
   add('exit', 160, 70, (w, h) => { box('#0d8a43', 0, 0, w, h, 5); text('IZEJA', w * 0.58, h / 2, 34, '#fff', 96); line('#fff', 7, [[44, 35], [16, 35], [28, 22]]); line('#fff', 7, [[16, 35], [28, 48]]); });
   add('prices', 260, 260, (w, h) => { box('#f3f4f2', 0, 0, w, h, 6); box('#1f56a8', 0, 0, w, 48); text('CENRĀDIS', w / 2, 25, 34, '#fff', 230, HEAVY); [['Dzinējs', '90'], ['Virsbūve', '70'], ['Stūre', '40'], ['Radiators', '35'], ['Bremzes', '30'], ['Bāka', '25'], ['Riepa', '12']].forEach(([a, b], i) => { g.textAlign = 'left'; text(a, 16, 68 + i * 28, 24, '#1c2024', 150, SANS, 700); g.textAlign = 'right'; text('līdz ' + b + ' Ls', w - 14, 68 + i * 28, 24, '#b8141d', 100, SANS, 700); }); });
+  // side by side in rows, the tall ones first
+  let x = 0, y = 0, row = 0;
+  for (const { name, w, h, draw } of all.sort((a, b) => b.h - a.h)) {
+    if (x + w > W) { x = 0; y += row + 6; row = 0; } if (y + h > H) console.warn('service signs: no room for', name);
+    g.save(); g.translate(x, y); g.beginPath(); g.rect(0, 0, w, h); g.clip(); g.textAlign = 'center'; g.textBaseline = 'middle'; draw(w, h); g.restore();
+    SG['s_' + name] = { u0: (x + 1) / W, u1: (x + w - 1) / W, v0: 1 - (y + h - 1) / H, v1: 1 - (y + 1) / H, a: w / h }; x += w + 6; row = Math.max(row, h);
+  }
   const t = toTex(cv, true, false); t.minFilter = THREE.LinearMipmapLinearFilter; return t;
 }
 

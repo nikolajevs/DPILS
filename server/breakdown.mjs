@@ -63,9 +63,9 @@ export function crashWear(c, S, [pu, pq, nu, nl, k]) {
   add(c, STEERING, side * q * front * (0.2 + 0.65 * corner));   // the corner pushed back: the car pulls to that side
   add(c, BRAKES, 0.4 * q * Math.max(front, rear) * (0.3 + 0.7 * corner));
   add(c, TANK, 0.75 * q * rear * into + 0.2 * q * rear * across);
-  // the metal cuts the tyre beside it
+  // the metal cuts the tyre beside it, or behind the corner that was driven in
   for (let i = 0; i < 4; i++) {
-    const wx = i < 2 ? half : -half, ws = i % 2 ? -1 : 1, near = Math.abs(pu - wx) < S.wheelR + 0.45 && pq * ws > 0.3 * S.hw;
+    const wx = i < 2 ? half : -half, ws = i % 2 ? -1 : 1, off = (pu - wx) * Math.sign(wx), near = off > -S.wheelR - 0.45 && (off < S.wheelR + 0.45 || into > 0.5) && pq * ws > 0.3 * S.hw;
     if (near && k * (0.55 * into + across) > 13) add(c, TYRE + i, 1);
   }
 }

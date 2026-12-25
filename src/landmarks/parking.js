@@ -13,6 +13,7 @@ import { lmClear, lmL } from './core.js';
 import { HF, RF } from './hospital.js';
 import { spwNoTree } from './speedway.js';
 import { fuelNoTree } from './fuel.js';
+import { serviceNoTree } from './service.js';
 import { addPole, rangeFall } from '../world/poles.js';
 
 /* ---- the car parks of the city (parking.js, from OpenStreetMap: every amenity=parking with its aisles and spaces) ----
@@ -72,12 +73,12 @@ class RectHash {
 }
 
 // where no stall goes: on a carriageway or an aisle (CARROAD), on a narrow way (a path, a track, a rail: ROAD), in a
-// house, on the forecourt of a fuel station, on the flower beds of Vienības laukums
+// house, on the forecourt of a fuel station or of a car service, on the flower beds of Vienības laukums
 function blocked(x, z) {
   let b = false;
   CARROAD.near(x, z, 12, (id, d) => { if (d < CARROAD.s[id * 6 + 4] + 0.25) b = true; }); if (b) return true;
   ROAD.near(x, z, 3, (id, d) => { const hw = ROAD.s[id * 6 + 4]; if (hw <= 1.95 && d < hw + 0.15) b = true; }); if (b) return true;
-  return fuelNoTree(x, z) || lmClear(x, z);
+  return fuelNoTree(x, z) || serviceNoTree(x, z) || lmClear(x, z);
 }
 const inLot = (L, x, z) => x >= L.bb[0] && x <= L.bb[2] && z >= L.bb[1] && z <= L.bb[3] && pip(x, z, L.rings[0]) && !L.rings.slice(1).some(h => pip(x, z, h));
 function fits(R, L, H) {

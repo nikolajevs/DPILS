@@ -42,7 +42,7 @@ function hall(B, FARS, p, lamp) {
     const W = ringPen(B, r, i); if (W.L < 0.03) continue; const H = holesOf(p, i);
     // of boards that lie level the pattern turns with them
     const F = Q.turn ? Object.assign(Object.create(Pen.prototype), W, { face(P4, nn, k, T, g) { return Pen.prototype.face.call(this, P4, nn, k, k === Q.wall && T ? T.map(([a, b]) => [b * 0.8, a]) : T, g); } }) : W;
-    wallFace(F, W.L, -1.6, top, H, (s, y) => (y < 0.35 ? Q.plinth : Q.wall), [], 1); W.box(0, W.L, 0, 0.03, -1.6, 0.35, Q.plinth, 'bt');
+    wallFace(F, W.L, -1.6, top, H, (s, y) => (y < 0.35 ? Q.plinth : Q.wall), [], 1); { let s = 0; for (const h of [...H.filter(h => h.y0 < 0.3), { a: W.L, b: W.L }]) { if (h.a - s > 0.02) W.box(s, h.a, 0, 0.03, -1.6, 0.35, Q.plinth, 'blrt'); s = Math.max(s, h.b); } }
     for (const h of H) {
       reveal(W, h, 0, h.gate ? -WALL_T : -GLASS_IN, h.gate ? CONC : Q.frame, h.w && h.y0 > 0.3 ? Q.frame : null);
       const f = new Pen(FARS, W.x, W.z, W.ux, W.uz, W.vx, W.vz); f.face([[h.a, -GLASS_IN + 0.02, h.y0], [h.b, -GLASS_IN + 0.02, h.y0], [h.b, -GLASS_IN + 0.02, h.y1], [h.a, -GLASS_IN + 0.02, h.y1]], [0, 1, 0], FAR, [[h.a, h.y0], [h.b, h.y0], [h.b, h.y1], [h.a, h.y1]]);

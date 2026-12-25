@@ -64,6 +64,7 @@ import './landmarks/junction.js';
 import './landmarks/heat-plant.js';
 import './landmarks/culture-palace.js';
 import './landmarks/fuel.js';
+import './landmarks/service.js';
 import './landmarks/speedway.js';
 import './landmarks/station.js';
 import './landmarks/tv-tower.js';

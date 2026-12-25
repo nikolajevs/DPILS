@@ -18,8 +18,8 @@ const SITES = [
   { k: 'renault', name: 'Renault Center', addr: 'Cietokšņa 72', drop: [869],
     halls: [{ k: 'main', f: [-1718.1, 535.9, -1709.8, 529.9], h: 6.2, ceil: 5.2,
       r: [-1764, 523.7, -1767.1, 518.5, -1767.9, 514.3, -1757.9, 510.8, -1755.4, 499.2, -1742.6, 501.7, -1732.5, 495.5, -1709.8, 529.9, -1718.1, 535.9, -1723.8, 534.6, -1724.1, 536.4, -1728.7, 536.4, -1728.8, 538.5, -1736.5, 540.4, -1737.9, 543.8, -1751.4, 536.1],
-      gates: [['F', 2.45, 3.5], ['F', 7.6, 3.5]], doors: [[12, 4.3, 1.8], [15, 1.7, 1.8]],
-      glass: [[12, 1.1, 7.2, 0.1, 3.2], [14, 0.7, 12.3, 0.35, 4.9], [15, 0.4, 17.3, 0.35, 4.9], [0, 0.4, 5.6, 0.35, 4.9], [3, 2, 10, 1, 3.2], [4, 2, 11, 1, 3.2]],
+      gates: [['F', 2.45, 3.5], ['F', 7.6, 3.5]], doors: [[12, 4.3, 1.8], [14, 13.95, 1.8]],
+      glass: [[12, 1.1, 7.2, 0.1, 3.2], [14, 0.7, 12.3, 0.35, 4.9], [14, 12.9, 15, 0.35, 4.9], [15, 0.4, 17.3, 0.35, 4.9], [0, 0.4, 5.6, 0.35, 4.9], [3, 2, 10, 1, 3.2], [4, 2, 11, 1, 3.2]],
       cuts: [[-0.1, 0.1, -0.1, 18, 15.5], [-0.1, 18, 10.2, 18, null]],
       things: [['bench', 5, 17.4, 'B'], ['rack', 1.6, 17.4, 'B'], ['tool', 9.3, 12, 'R'], ['drum', 9.5, 16.6, 'R'], ['changer', 0.75, 11, 'L'],
         ['desk', -11, 10, 'B'], ['sofa', -5.4, 7.4, 'R'], ['shelf', -2, 19.6, 'R'], ['tyres', -21, 13.5, 'B'], ['rack', -16, 30, 'B'], ['desk', -24, 27, 'B'], ['plant', -13.6, 6.6, 'F'], ['plant', -24, 17.5, 'F']] }],
@@ -181,7 +181,8 @@ function hallOf(S, H) {
 let ALL = null;
 /* Every service: { S, halls: the plans, stands: what else stops a body and a bullet } */
 function services() {
-  return ALL ??= SITES.map(S => ({ S, halls: S.halls.map(H => hallOf(S, H)), stands: S.stands.map(o => ({ ux: 1, uz: 0, ha: 0.06, hb: 0.06, ht: o.k === 'flag' ? 8 : 2, ...o, cx: o.x, cz: o.z })) }));
+  // the plot reaches a little under the walls, no strip of grass is left between them
+  return ALL ??= SITES.map(S => ({ S, plot: offsetRing(turned(S.plot), 0.8), halls: S.halls.map(H => hallOf(S, H)), stands: S.stands.map(o => ({ ux: 1, uz: 0, ha: 0.06, hb: 0.06, ht: o.k === 'flag' ? 8 : 2, ...o, cx: o.x, cz: o.z })) }));
 }
 /* The services over the ground: ground(x, z) the level of the land. Sets floor of every hall, base and y of what stands
    in the yards; { halls, solids: { ring, bb, y, ht, … } } */
