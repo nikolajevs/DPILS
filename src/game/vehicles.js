@@ -163,7 +163,11 @@ function shadeBody(m, S) {
       } else {
         k = 0.34 + 0.66 * low(0.12, 0.72, v.y);
         if (v.y < 0.55) k *= 1 - 0.7 * low(0.3, 0.9, -n.y);   // the floor
-        for (const x of [S.wb / 2, -S.wb / 2]) if (Math.hypot(v.x - x, v.y - S.wheelR) < S.wheelR * 1.5) k *= 0.18 + 0.82 * low(S.hw - 0.1, S.hw - 0.04, Math.abs(v.z));   // an arch
+        for (const x of [S.wb / 2, -S.wb / 2]) {   // an arch: what is under the wing, not the wing itself, which narrows to the nose
+          const r = Math.hypot(v.x - x, v.y - S.wheelR), z = Math.abs(v.z); if (r > S.wheelR * 1.5) continue;
+          const skin = z > S.hw - 0.35 ? Math.max((n.x * (v.x - x) + n.y * (v.y - S.wheelR)) / r, n.z * Math.sign(v.z)) : 0;
+          k *= 0.18 + 0.82 * Math.max(low(S.hw - 0.1, S.hw - 0.04, z), low(0.15, 0.5, skin));
+        }
       }
       c[3 * i] = c[3 * i + 1] = c[3 * i + 2] = Math.round(255 * k);
     }
