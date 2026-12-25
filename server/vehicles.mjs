@@ -10,12 +10,15 @@
      (cos, −sin)), the base at the ground under the middle of the wheelbase;
    - the bullet stopped by the metal (bodyRay), the body that pushes a walker out (pushOut), the body met by a walker
      (inBody) — the server and the page judge the same box;
-   - the drive itself (driveStep): an arcade car on four wheels that the page runs for the one at the wheel — the
-     engine and the brakes, the steering by the bicycle model, the ground under each wheel (the walk's own ground:
-     sidewalks, bridge decks, ramparts), a kerb climbed and a wall stopped, the flight off a ledge. The server does not
-     run it: it checks the speed of the car the driver reports and judges the run-over and the bullets against it.
-   The numbers are a game's, not a test bench's: the "семёрка" quick and nimble, the Volga long, heavy and the fastest
-   on a straight, the UAZ slower on the asphalt but the one that keeps its speed on the grass and climbs a high kerb, the
+   - the drive itself (driveStep): a car on four wheels that the page runs for the one at the wheel — the
+     engine and the brakes, the steering, the ground under each wheel (the walk's own ground:
+     sidewalks, bridge decks, ramparts), a kerb climbed and a wall stopped, the flight off a ledge. Each wheel
+     pulls along and across its own patch; the axle forces of the bicycle model stay the mean of those pulls,
+     and the left-right difference adds a yaw moment. The server does not run the driven car: it checks the
+     speed and the body the driver reports and judges the run-over and the bullets against it. A car whose
+     driver has left keeps its speed and coasts (coastParkedCar) until the tyres stop it.
+   The numbers are a game's, not a test bench's: the "семёрка" quick and nimble, the Volga long and heavy, the
+   UAZ slower on the asphalt but the one that keeps its speed on the grass and climbs a high kerb, the
    two BMW M5 the quickest of all on the asphalt and the worst off it, the two rally cars (the Quattro, the Impreza) sure of
    foot on both, the quad bike small, light and at home where there is no road at all. */
 /* the drive (driveStep below): drive — the driven axle ('rwd': the rear, the "семёрка" and the Volga drift; '4wd': the
@@ -83,6 +86,7 @@ export function carsOverlapY(a, b) {
   return a.y + A.hi > b.y + B.lo && b.y + B.hi > a.y + A.lo;
 }
 export const RUN = { minV: 4, k: 7, max: 200, gapMs: 900 };   // the run-over: from 4 m/s, (v − 3)·7 hp, the same body once in 0.9 s
+export const CREW_KG = 80;   // one person in the car: the kerb mass grows by this for each occupied seat
 
 const ax = c => [-Math.sin(c.yaw), -Math.cos(c.yaw), Math.cos(c.yaw), -Math.sin(c.yaw)];   // forward x, z, right x, z
 // a point of the car's own frame (lx forward, lz right) on the map
@@ -124,6 +128,33 @@ export function applyImpulse(c, [dx, dz, dr]) {
 export function carVel(c) {
   const fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw), lx = -Math.cos(c.yaw), lz = Math.sin(c.yaw), v = c.v || 0, vl = c.vl || 0;
   return [fx * v + lx * vl, fz * v + lz * vl, c.r || 0];
+}
+// how many people sit in the car (the driver and the passengers)
+export function crewCount(c) {
+  if (c.crew != null) return c.crew;
+  return (c.driver ? 1 : 0) + (c.riders ? c.riders.filter(Boolean).length : 0);
+}
+// the laden mass: kerb weight plus the people in it
+export function ladenMass(c) {
+  const S = CAR_SPEC[c.kind];
+  return (S ? S.mass : 1000) + CREW_KG * Math.max(0, crewCount(c));
+}
+// the corners of the body on the map, for a wall or a house the seat itself may still stand clear of
+export function carCorners(c) {
+  const S = CAR_SPEC[c.kind], B = bodyBox(c), l = B.off - B.hw, r = B.off + B.hw;
+  return [[S.x1, l], [S.x1, r], [S.x0, l], [S.x0, r], [S.x1, B.off], [S.x0, B.off], [(S.x0 + S.x1) / 2, l], [(S.x0 + S.x1) / 2, r]].map(([lx, lz]) => toWorld(c, lx, lz));
+}
+/* a body the car ran over: the car loses the share of its speed a person of BODY_KG takes, along its own way.
+   The page of the driver and the server both call it, so the slowdown is the same on both */
+export const BODY_KG = 80;
+export function hitBody(c, x, z) {
+  const S = CAR_SPEC[c.kind]; if (!S) return 0;
+  const sp = Math.hypot(c.v || 0, c.vl || 0); if (sp < RUN.minV) return 0;
+  const share = BODY_KG / (ladenMass(c) + BODY_KG), k = Math.max(0.55, 1 - share * Math.min(1.4, sp / 12));
+  c.v = (c.v || 0) * k; c.vl = (c.vl || 0) * k;
+  const [lx, lz] = toLocal(c, x, z);
+  c.r = (c.r || 0) + clamp(-lz * sp * share * 0.08, -0.6, 0.6);
+  return sp * (1 - k);
 }
 /* the seats: 0 — the wheel (c.driver), 1… — the passengers' (c.riders, one id or 0 for each place of the spec's pass).
    Anybody may take any free one, in anybody's car */
@@ -356,7 +387,9 @@ function standStep(c, S, dt, env) {
   const u = c.up, p = u.to, hc = S.hcg; u.t += dt;
   const q = clamp(u.t / TUMBLE.up, 0, 1), k = q * q * (3 - 2 * q), turn = wrapPi(p.yaw - u.yaw);
   c.v = c.vl = c.r = c.vy = c.rollW = 0; c.steer *= 0.9; c.rpm = S.idle; c.cut = false; c.air = false;
+  const roll0 = c.roll || 0;
   c.yaw = u.yaw + turn * k; c.pitch = u.pitch + (p.pitch - u.pitch) * k; c.roll = u.roll + (p.roll - u.roll) * k;
+  c.rollRate = dt > 0 ? (c.roll - roll0) / dt : 0;
   const cr = Math.cos(c.roll), sr = Math.sin(c.roll), rx = Math.cos(c.yaw), rz = -Math.sin(c.yaw);
   const ex = p.x - Math.cos(p.yaw) * hc * Math.sin(p.roll), ez = p.z + Math.sin(p.yaw) * hc * Math.sin(p.roll);
   c.x = u.x + (ex - u.x) * k + rx * hc * sr; c.z = u.z + (ez - u.z) * k + rz * hc * sr;
@@ -476,8 +509,9 @@ function suspensionStep(c, s, heights, h, roadSpeed = null) {
   // Applying tyre forces below the centre of mass lifts the nose under power and loads the outer tyres in a turn.
   const supported = Math.min(1, total / GT);
   c.pitchRate += (pitchMoment + supported * clamp(c.ax, -5, 5) * s.hcg) * h / pitchInertia;
-  // The side force alone never lifts the inner wheels off (the tall UAZ would lie down in a hard bend): a car goes over by a trip or a drop.
-  const lean = 0.7 * GT * halfTrack / s.hcg;
+  // The side force lifts the inner wheels once it passes the roll threshold of the track and the centre of mass.
+  // Below that the car stays on its wheels; past it the roll grows and tumbleStep takes over (driveStep).
+  const lean = 0.88 * GT * halfTrack / s.hcg;
   c.rollRate += (rollMoment - supported * clamp(c.ay, -lean, lean) * s.hcg) * h / rollInertia;
   c.vy += (total - GT) * h;
   let cgY = c.y + cgOffset * pitch + c.vy * h, nextPitch = pitch + c.pitchRate * h, nextRoll = roll + c.rollRate * h;
@@ -545,6 +579,26 @@ export function waterStep(c, dt, surf, own = false) {
 
 // On exit the server parks the car at its last reported pose. Let a compressed or airborne body
 // settle on those four stationary contact points, then sleep until the car moves again.
+/* a car whose driver has left: it keeps the speed it had, the tyres and the slope take it from there.
+   env.ground is required; collide and blocked keep it out of walls and houses when the page has them */
+export function coastParkedCar(c, dt, env) {
+  if (!c || c.driver || !(dt > 0) || !env?.ground) return false;
+  const S = CAR_SPEC[c.kind]; if (!S) return false;
+  c.v = c.v || 0; c.vl = c.vl || 0; c.r = c.r || 0;
+  const moving = Math.hypot(c.v, c.vl) > 0.04 || Math.abs(c.r) > 0.03;
+  if (!c.wy) c.wy = wheelSpots(c).map(([x, z]) => env.ground(x, z, c.y));
+  if (!moving) {
+    const grade = (c.wy[0] + c.wy[1] - c.wy[2] - c.wy[3]) / (2 * S.wb);
+    if (Math.abs(grade) <= 0.012) return false;
+  }
+  c.ax = c.ax || 0; c.ay = c.ay || 0;
+  driveStep(c, { thr: 0, str: 0, hand: false, dsc: true }, dt, env);
+  const grade = c.wy ? (c.wy[0] + c.wy[1] - c.wy[2] - c.wy[3]) / (2 * S.wb) : 0;
+  if (Math.abs(grade) < 0.02) { const k = Math.exp(-0.55 * dt); c.v *= k; c.vl = (c.vl || 0) * k; c.r = (c.r || 0) * k; }
+  if (Math.hypot(c.v || 0, c.vl || 0) < 0.25 && Math.abs(grade) < 0.02) { c.v = 0; c.vl = 0; c.r = 0; }
+  return Math.hypot(c.v || 0, c.vl || 0) > 0.04 || Math.abs(c.r || 0) > 0.03 || !!c.air || !!c.tumble;
+}
+
 export function settleParkedCar(c, dt) {
   if (!c.wy || !(dt > 0)) return false;
   const s = CAR_SPEC[c.kind], n = Math.ceil(dt * 120);
@@ -552,7 +606,7 @@ export function settleParkedCar(c, dt) {
   if (!(Math.abs(c.roll) < TUMBLE.at) || !(Math.abs(c.pitch) < 1)) {
     Object.assign(c, { roll: 0, pitch: 0, rollRate: 0, pitchRate: 0, vy: 0, y: Math.max(...c.wy), tumble: false, up: null });
   }
-  c.loads ??= [0, 0, 0, 0];
+  c.loads ??= [0, 0, 0, 0]; c.ax = c.ax || 0; c.ay = c.ay || 0;
   for (let i = 0; i < n; i++) suspensionStep(c, s, c.wy, dt / n);
   return !c.air && Math.abs(c.vy) + Math.abs(c.pitchRate) + Math.abs(c.rollRate) < 0.001 &&
     Math.abs(c.loads[0] + c.loads[1] + c.loads[2] + c.loads[3] - GT) < 0.02;
@@ -610,13 +664,14 @@ export function driveStep(c, inp, dt, env) {
   if (!c.wy) c.wy = contacts.map(([x, z]) => env.ground(x, z, c.y));
   if (!c.loads) { c.loads = [0, 0, 0, 0]; suspensionStep(c, S, c.wy, 0); }
   const thr = clamp(inp.thr || 0, -1, 1), str = clamp(inp.str || 0, -1, 1), hand = !!inp.hand, dsc = inp.dsc !== false;
+  const dmg = clamp(c.dmg || 0, 0, 1), wear = 1 - 0.28 * dmg, massK = S.mass / ladenMass(c);
   const lat = dsc ? [DSC.lat, DSC.lat] : [DRIFT.front, DRIFT.rear];   // how much of the side the front and the rear tyres hold
   c.key += clamp(str - c.key, -7 * dt, 7 * dt);   // the steering asked of the electronics: a key pressed comes in over 0.15 s
   const L = S.wb, a = L * S.cg, b = L - a;
   const surf = env.road ? contacts.map(([x, z], i) => +env.road(x, z, c.wy[i]) || 0) : [1, 1, 1, 1];
   const paved = surf.map(k => Number(k > 0));
   const wet = env.wet ? contacts.map(([x, z]) => env.wet(x, z)) : null;
-  const mu = surf.map((k, i) => (k ? S.mu * (k === 2 ? SURF.setts : 1) : S.muOff) * (wet ? 1 - wet[i] * (k === 2 ? SURF.wetSetts : k ? SURF.wet : SURF.wetOff) : 1));
+  const mu = surf.map((k, i) => (k ? S.mu * (k === 2 ? SURF.setts : 1) : S.muOff) * (wet ? 1 - wet[i] * (k === 2 ? SURF.wetSetts : k ? SURF.wet : SURF.wetOff) : 1) * wear);
   if (!c.tumble && Math.abs(c.roll) > 1.2) startTumble(c, S, 0);   // taken over on its side (put back there by the server)
   if (c.tumble) return tumbleStep(c, S, inp, dt, env);
   c.calm = Math.min(9, (c.calm ?? 9) + dt);
@@ -626,7 +681,7 @@ export function driveStep(c, inp, dt, env) {
   // Self-align the front wheels progressively as the front axle slips (below highway speed, or in a slide). Releasing the steering unwinds a slide.
   const bf = u0 > 1.5 ? Math.atan2(c.vl + c.r * a, u0) * Math.min(1, (u0 - 1.5) / 2.5) : 0;   // where the front axle goes, off the nose (faded in from a crawl)
   // Full lock for parking. At speed a held key asks for a radius the tyres can actually follow (v² / lateral acceleration).
-  const sMax = Math.atan(1 / (1 / Math.tan(S.steer) + u0 * u0 / (L * GT * frontMu * lat[0] * 1.15)));
+  const sMax = Math.atan(1 / (1 / Math.tan(S.steer * (1 - 0.22 * dmg)) + u0 * u0 / (L * GT * frontMu * lat[0] * 1.15)));
   const hs = clamp((Math.abs(u0) - HS0) / HSW, 0, 1);
   const tail = u0 > 3 ? Math.abs(Math.atan2(c.vl - c.r * b, u0)) : 0;   // how far the rear axle goes off the nose: 0 while it rolls, the tight circle of a full lock too
   const sl = clamp((dsc ? tail - 0.12 : Math.abs(bf) - 0.05 - SLT * hs) / 0.15, 0, 1);   // 0: the tyres grip, 1: the car slides
@@ -676,7 +731,7 @@ export function driveStep(c, inp, dt, env) {
       else if (c.gear < 0 && thr < -0.05) f = thr * S.accel * 0.8 * Math.max(0, 1 - (u0 / S.rev) ** 2);
       f *= c.clutch + (1 - c.clutch) * couple;
       if (c.gear >= 0) f = Math.min(f * ease, most);
-      f *= 1 - 0.45 * (c.dmg || 0);   // a broken car pulls weaker (the page's damage, src/game/car-damage.js)
+      f *= (1 - 0.45 * dmg) * massK;   // a broken car pulls weaker; people in the seats add mass
     }
     return [rpm, f];
   };
@@ -697,7 +752,7 @@ export function driveStep(c, inp, dt, env) {
     let Fu = 0, Fl = 0;
     rearSlip = null;
     c.brakePedal += clamp(brakeDemand - c.brakePedal, -12 * h, 7 * h);
-    const brake = c.brakePedal * S.brake;
+    const brake = c.brakePedal * S.brake * (1 - 0.38 * dmg) * massK;
     const drive = brake ? 0 : engine((u + c.ws) * kr)[1];
     for (let k = 0; k < 4; k++) grip[k] = k < 2 ? tyreGrip(c.loads[k], staticFront, mu[k]) : S.rg * tyreGrip(c.loads[k], staticRear, mu[k]);
     // A locked wheel still has to spin back up after pedal release. Apply gas through the same contact until it rolls.
@@ -719,8 +774,15 @@ export function driveStep(c, inp, dt, env) {
       // the front axle: its own frame turned by the steering
       const fu = u * cd + (vl + r * a) * sd, fl = -u * sd + (vl + r * a) * cd;
       let fx = four ? drive * 0.5 : 0;
-      if (Math.abs(fx) > Ff * 0.95) fx = Math.sign(fx) * Ff * 0.95;   // the front wheels are not locked: the driver eases off at the edge
-      const capF = lat[0] * Math.sqrt(Math.max(0, Ff * Ff - fx * fx));
+      if (four) {   // the front axle turns by its own: more pull than grip spins the front wheels, and they hold the side worse
+        c.wsF = c.wsF || 0;
+        if (Math.abs(fx) > Ff) { c.wsF = Math.min(8, c.wsF + (Math.abs(fx) - Ff) * 2 * h); fx = Math.sign(fx) * Ff * 0.95; }
+        else { c.wsF -= clamp(c.wsF, -14 * h, 14 * h); if (Math.abs(fx) > Ff * 0.95) fx = Math.sign(fx) * Ff * 0.95; }
+      } else {
+        c.wsF = 0;
+        if (Math.abs(fx) > Ff * 0.95) fx = Math.sign(fx) * Ff * 0.95;   // the front wheels are not locked: the driver eases off at the edge
+      }
+      const capF = lat[0] * Math.sqrt(Math.max(0, Ff * Ff - fx * fx)) * (four && c.wsF > 1.2 ? 0.94 : 1);
       const fy = clamp(-Ff * lat[0] * tyre(Math.atan2(fl, Math.max(Math.abs(fu), 1.5))), -capF, capF);
       // the rear axle
       const rl = vl - r * b;
@@ -794,7 +856,14 @@ export function driveStep(c, inp, dt, env) {
       slip = Math.max(slip, clamp((Math.abs(fl) - Math.max(2.5, 0.14 * Math.abs(fu))) / 9, 0, 0.6));   // the front scrubbing wide squeals too
       Fu = braked ? braked.forward : rx + fx * cd - fy * sd;
       Fl = braked ? braked.lateral : ry + fy * cd + fx * sd;
-      const yawMoment = braked ? braked.moment : a * (fy * cd + fx * sd) - b * ry;
+      let yawMoment = braked ? braked.moment : a * (fy * cd + fx * sd) - b * ry;
+      if (!braked && u > 1) {   // the four patches: the left and the right wheels pull the side apart, and that turns the car
+        const t2s = S.track / 2, gL = grip[0] + grip[2], gR = grip[1] + grip[3], split = (gR - gL) / Math.max(0.4, gL + gR);
+        yawMoment += split * Fl * t2s * 0.08;
+        const fyL = grip[0] * tyre(Math.atan2(vl + r * a, Math.max(Math.abs(u), 1.5))) + grip[2] * tyre(Math.atan2(vl - r * b, Math.max(Math.abs(u), 1.5)));
+        const fyR = grip[1] * tyre(Math.atan2(vl + r * a, Math.max(Math.abs(u), 1.5))) + grip[3] * tyre(Math.atan2(vl - r * b, Math.max(Math.abs(u), 1.5)));
+        yawMoment += (fyR - fyL) * t2s * 0.012;
+      }
       let rolling = 0;
       for (let k = 0; k < 4; k++) rolling += loads[k] / GT * (paved[k] ? S.roll : S.rollOff + S.offK * Math.abs(u));
       const grade = Ff && Fr ? (c.wy[0] + c.wy[1] - c.wy[2] - c.wy[3]) / (2 * L) : 0, pull = GT * Math.sin(Math.atan(grade)) * 0.9;
@@ -941,6 +1010,10 @@ export function driveStep(c, inp, dt, env) {
     knock = Math.max(knock, suspensionStep(c, S, hs, h, rise));
     // past TUMBLE.at of roll and still rolling over: on its side (the springs' model holds only the wheels' sway)
     if (Math.abs(c.roll) > TUMBLE.at && c.rollRate * c.roll > 0) { startTumble(c, S, c.rollRate * Math.cos(c.roll) ** 2); return knock; }
+    // a hard bend that lifts the inner wheels past the lean cap starts a roll of its own
+    if (!c.air && Math.abs(c.ay) > 1.05 * GT * (S.track / 2) / S.hcg && Math.abs(c.roll) > 0.45 && c.rollRate * c.roll > 0) {
+      startTumble(c, S, c.rollRate); return knock;
+    }
     c.bc = betaOf(c);
   }
   c.bc = betaOf(c);

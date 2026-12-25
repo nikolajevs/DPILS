@@ -1,4 +1,4 @@
-import { CAR_SPEC, bodyBox, toLocal, toWorld } from '../../server/vehicles.mjs';
+import { CAR_SPEC, applyImpulse, bodyBox, carVel, toLocal, toWorld } from '../../server/vehicles.mjs';
 import { TTILE } from '../core/env.js';
 import { TX } from '../transit/transit.js';
 import { tileKey, treeTiles } from '../world/trees.js';
@@ -90,6 +90,12 @@ export function solidPush(c, met) {
     }
     if (!hn) { const [l, w] = toLocal(c, c.x - wx, c.z - wz); hl = Math.max(S.x0, Math.min(S.x1, l)); hs = Math.max(zl, Math.min(zr, w)); hn = 1; }
     c.x += wx; c.z += wz; met(hl / hn, hs / hn, m); moved = true;
+    if ((b.v || 0) > 0.4) {   // a moving bus, tram or train: the knock of two bodies, the transit counted as a heavy mass
+      const mass = b.k === 2 ? 40000 : b.k ? 12000 : 18000, share = mass / (mass + (CAR_SPEC[c.kind].mass || 1000));
+      const nx = wx / (Math.hypot(wx, wz) || 1), nz = wz / (Math.hypot(wx, wz) || 1);
+      const cv = carVel(c), vn = (cv[0] - b.fx * b.v) * nx + (cv[1] - b.fz * b.v) * nz;
+      if (vn < -0.3) applyImpulse(c, [-(1.15) * vn * nx * share, -(1.15) * vn * nz * share, 0]);
+    }
   }
   return moved;
 }

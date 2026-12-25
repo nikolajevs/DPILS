@@ -22,7 +22,7 @@ import { LEVELS, botName, createBrain } from './bots.mjs';
 import { createRaid } from './drones.mjs';
 import { lootWeapon, mapLoot } from './loot.mjs';
 import { DAY_MS, dayPhase } from './daycycle.mjs';
-import { CAR_SPEC, RUN, bodyRay, SLOW, carDrowned, freeSeats, inBody, isCarKind, nearDoor, newRiders, occupied, pushOut, seatOf, settleParkedCar, toLocal, waterStep, wheelStroke } from './vehicles.mjs';
+import { CAR_SPEC, RUN, bodyRay, SLOW, carCorners, carDrowned, coastParkedCar, freeSeats, hitBody, inBody, isCarKind, nearDoor, newRiders, occupied, pushOut, seatOf, settleParkedCar, toLocal, waterStep, wheelStroke } from './vehicles.mjs';
 
 const HX = 3500, HY = 3500;   // the city: a square of 7 × 7 km round the origin (hx, hy of citydata.js, cut by tools/crop-city.js)
 const num = (v, lim) => (typeof v === 'number' && isFinite(v) ? Math.max(-lim, Math.min(lim, v)) : 0);
@@ -91,12 +91,12 @@ export function createGame(opts) {
   const inCar = p => p.drive || p.ride || null;   // the car he sits in, at the wheel or not
   const together = (a, b) => !!inCar(a) && inCar(a) === inCar(b);   // in one car: their shots out of its windows pass each other by
   const seatNo = p => p.ride ? p.ride.riders.indexOf(p.id) + 1 : 0;
-  // his place in it is free again; the car whose driver is out of it (stepped out, killed, gone) stops where it is
+  // his place in it is free again; the car whose driver is out of it (stepped out, killed, gone) keeps its speed and coasts
   function vacate(p) {
     const c = inCar(p), wheel = !!p.drive;
     p.drive = p.ride = null;
     if (!wheel) { c.riders = c.riders.map(id => id === p.id ? 0 : id); return; }
-    Object.assign(c, { driver: 0, v: 0, vl: 0, steer: 0, slip: 0, brakeCode: null, spinCode: null, vy: 0, pitchRate: 0, rollRate: 0, ax: 0, ay: 0, air: false, loads: null });
+    Object.assign(c, { driver: 0, steer: 0, slip: 0, brakeCode: null, spinCode: null, coast: 1, ax: 0, ay: 0 });
   }
   // the seats changed: a new driver (or none) comes with the car's pose, the passengers alone leave a moving car's motion as it is
   const seatsMsg = (c, wheel) => (wheel ? carMsg(c) : sendAll({ t: 'riders', id: c.id, r: c.riders }));
@@ -132,6 +132,7 @@ export function createGame(opts) {
       if (!inBody(c, q.x, q.y - q.eye + 0.3, q.z, 0.3)) continue;
       q.runAt = t0;
       hurt(p, q, Math.round(Math.min(RUN.max, (sp - 3) * RUN.k)), 0, W_CAR, [c.x, c.y + 0.6, c.z], [fx, 0, fz]);
+      hitBody(c, q.x, q.z);
       if (!q.alive) continue;
       const side = Math.sign(toLocal(c, q.x, q.z)[1] || 1);   // thrown along the car and off the side it was met by, a little up
       const vx = (fx * 0.7 + rx * side * 0.5) * sp, vz = (fz * 0.7 + rz * side * 0.5) * sp, vy = Math.min(7, 2 + sp * 0.2);
@@ -1192,7 +1193,7 @@ export function createGame(opts) {
           if (car) {   // at the wheel: the state carries the car, and the driver sits where his car is (not where his page says he is)
             if (!Array.isArray(m.c)) return;   // a state sent before the page knew it was driving
             const speedLimit = CAR_SPEC[car.kind].maxV * 1.3;
-            nc = { kind: car.kind, x: num(m.c[0], HX), y: Math.max(-50, Math.min(400, num(m.c[1], 400))), z: num(m.c[2], HY), yaw: num(m.c[3], 100), pitch: num(m.c[4], 1.2), roll: num(m.c[5], 3.15), v: Math.max(-15, num(m.c[6], speedLimit)), steer: num(m.c[7], 1), slip: Math.max(0, Math.min(1, num(m.c[8], 1))) };   // slip: how hard the tyres slide (the smoke and the squeal for the others)
+            nc = { kind: car.kind, x: num(m.c[0], HX), y: Math.max(-50, Math.min(400, num(m.c[1], 400))), z: num(m.c[2], HY), yaw: num(m.c[3], 100), pitch: num(m.c[4], 1.2), roll: num(m.c[5], 3.15), v: Math.max(-15, num(m.c[6], speedLimit)), steer: num(m.c[7], 1), slip: Math.max(0, Math.min(1, num(m.c[8], 1))), vl: Math.max(-speedLimit, Math.min(speedLimit, num(m.c[12], 0))), r: Math.max(-8, Math.min(8, num(m.c[13], 0))) };   // slip: how hard the tyres slide (the smoke and the squeal for the others); vl, r: the side speed and the yaw, for a meeting of two cars
             // These are the rendered road/deck heights at this exact pose. Older clients omit them.
             const hs = m.c[9], spec = CAR_SPEC[car.kind];
             nc.brakeCode = Number.isInteger(m.c[10]) && m.c[10] >= 0 && m.c[10] <= 0xffff ? m.c[10] : null;
@@ -1213,6 +1214,7 @@ export function createGame(opts) {
             if ((d0 < SIEGE.domeR) !== (d1 < SIEGE.domeR)) { back({ dome: true }); return; }
           }
           const far = Math.hypot(x - p.x, z - p.z), first = p.free && far < 80;   // right after a spawn the client may nudge itself off a wall or out of the water
+          if (car && nc && world.buildingAt && carCorners(nc).some(([cx, cz]) => world.buildingAt(cx, cz, nc.y + 0.6))) { back({ wall: true }); return; }   // a corner of the body in a house, even if the seat is still outside
           const cap = car ? CAR_SPEC[car.kind].maxV * 1.3 : R.runSpeed * speedMul(p) * 1.6;   // the car's own top speed for a driver
           if (p.dac) {
             const eye = Math.max(0.9, Math.min(1.8, num(m.h, 1.8) || 1.7));
@@ -1820,10 +1822,11 @@ export function createGame(opts) {
   clock(() => {
     const list = [...players.values()].filter(p => p.alive).map(p => [p.id, +p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2), +p.yaw.toFixed(3), +p.pitch.toFixed(3), +p.eye.toFixed(2), p.wep]);
     const cl = [], crews = [];   // the cars on the move and who sits in each
-    for (const c of cars.values()) if (c.driver) {
+    for (const c of cars.values()) if (c.driver || Math.hypot(c.v || 0, c.vl || 0) > 0.15 || Math.abs(c.r || 0) > 0.05) {
       const pose = [c.id, +c.x.toFixed(2), +c.y.toFixed(2), +c.z.toFixed(2), +c.yaw.toFixed(3), +c.pitch.toFixed(3), +c.roll.toFixed(3), +c.v.toFixed(2), +c.steer.toFixed(3), +(c.slip || 0).toFixed(2)];
-      if (c.brakeCode != null || c.spinCode != null) pose.push(c.brakeCode);
-      if (c.spinCode != null) pose.push(c.spinCode);
+      if (c.brakeCode != null || c.spinCode != null || c.vl || c.r) pose.push(c.brakeCode ?? null);
+      if (c.spinCode != null || c.vl || c.r) pose.push(c.spinCode ?? null);
+      if (c.vl || c.r) { pose.push(+(c.vl || 0).toFixed(2)); pose.push(+(c.r || 0).toFixed(3)); }
       cl.push(pose); crews.push([c.driver, ...c.riders]);
     }
     const t = now(), smoke = smokeCoresAt(t), d = raid.snap();
@@ -1841,7 +1844,7 @@ export function createGame(opts) {
         else if (!a.seen.has(id)) a.seen.set(id, t);
         return ok;
       });
-      const moving = cl.filter((_, i) => crews[i].some(id => id && a.seen.has(id)));   // seen with anybody in it, whoever owns it
+      const moving = cl.filter((_, i) => !crews[i] || crews[i].some(id => id && a.seen.has(id)));   // seen with anybody in it, whoever owns it; a coasting empty car stays in the snap
       send(p, { t: 'snap', now: t, p: rows, c: moving.length ? moving : undefined, d: raid.near(d, p.x, p.z) });
     }   // d: the drones of the raid in the air (near the player)
   }, 1000 / R.tickHz);
@@ -1874,10 +1877,14 @@ export function createGame(opts) {
   function stepBots(dt) { for (const p of [...players.values()]) if (p.bot) brain.think(p, dt); }
   clock(() => {
     const t = now(), dt = Math.min(0.2, (t - last) / 1000); last = t; stepBots(dt);
-    for (const c of cars.values()) if (!c.driver && c.wy) {   // a car left in the water goes down onto the bed its wheels last stood on (vehicles.mjs waterStep)
-      const rest = settleParkedCar(c, dt), ws = world.water ? world.water(c.x, c.z) : null;
+    for (const c of cars.values()) if (!c.driver) {   // a car left without a driver coasts, then settles; in the water it goes down onto the bed
+      const env = { ground: (x, z) => world.ground(x, z), road: () => 1 };
+      if (!c.wy) c.wy = [0, 1, 2, 3].map(() => world.ground(c.x, c.z));
+      const coasting = Math.hypot(c.v || 0, c.vl || 0) > 0.12 || Math.abs(c.r || 0) > 0.04 ? coastParkedCar(c, dt, env) : false;
+      const rest = coasting ? false : settleParkedCar(c, dt), ws = world.water ? world.water(c.x, c.z) : null;
       const still = (waterStep(c, dt, ws) ? !c.air && Math.abs(c.vy) + Math.abs(c.pitchRate) + Math.abs(c.rollRate) < 0.003 : rest);
-      if (still) { c.wy = null; carMsg(c); }   // sleeping pose for collisions, spectators and late joins
+      if (coasting) { carryRiders(c); if ((c.coastN = (c.coastN || 0) + 1) % 4 === 0) carMsg(c); }
+      else if (still) { c.wy = null; c.coast = 0; c.v = 0; c.vl = 0; c.r = 0; carMsg(c); }   // sleeping pose for collisions, spectators and late joins
     }
   }, 50);
   if (MATCH) { tickMatch(); timers.push(setInterval(tickMatch, STORMC.tickMs)); }
