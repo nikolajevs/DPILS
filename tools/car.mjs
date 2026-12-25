@@ -74,7 +74,7 @@ const CFG = {
     dark: [/^INT_HEADLINER/, 0.3], flat: /^(INT_(HEADLINER|REAR|SEATBELTS|SW_STITCH|VENTS|SOFT|GLOSS|ZERO|FLOOR|METAL|LEATHER|STITCH)|EXT_(BLACK_METAL|PLASTIC|HEADLIGHTS|TAILLIGHTS_CHROME|TAILLIGHTS_SQUARE\.|TAILLIGHTS_RELIEF\.|PLATE|RADIATOR|CARPAINT|CHROME)|GLASS_PATTERN|CALIPERS_CIRCLES|ZERO_BLACK|red$)/,
     tint: /^EXT_TAILLIGHTS_(SQUARE_RED|RELIEF_RED|GLASS_RED)/,
     atlas: [[/^TYRE/, 1024, 1024, null, 0, 0.82], [/^INT_SYMBOLS(\.001)?$/, 640, 640, '#060606', 0, 0.6], [/^INT_SYMBOLS2$/, 640, 640, '#060606', 0, 0.6], [/^INT_GAUGE$/, 1000, 500, null, 0, 0.6],
-      [/^DISC_BRAKE/, 512, 512, null, 1, 0.35], [/^INT_PEDALS$/, 384, 384, null, 0, 0.8], [/^Badges-material$/, 512, 256, '#818181', 1, 0.36], [/^bmw badge exterior$/, 256, 256, null, 0.3, 0.2],
+      [/^DISC_BRAKE/, 512, 512, null, 1, 0.35], [/^INT_PEDALS$/, 384, 384, null, 0, 0.8], [/^Badges-material$/, 512, 256, '#818181', 1, 0.36], [/^bmw badge exterior$/, 256, 256, null, 0, 0.55],
       [/^bmw emblems$/, 256, 256, null, 0.3, 0.2], [/^shifter pattern$/, 192, 192, '#060606', 0, 0.4], [/^INT_AIRBAG_WARNING$/, 256, 128, null, 0, 0.6], [/^INT_GAUGE_MEANINGS$/, 384, 96, null, 0, 0.6],
       [/^EXT_M3_BADGE/, 384, 96, '#d0d0d0', 1, 0.25], [/^INT_SW_M_BADGE$/, 256, 64, null, 0, 0.4], [/^INT_(SW|AIRBAG)_BADGES$/, 192, 192, null, 0, 0.6]],
     slim: [[/^int_(plastic_smooth_dash|leather$)/, 0.22, 0.0015], [/^int_sw_/, 0.5, 0.002], [/^int_(hard|headliner|plastic|speakers|metal|carpet)/, 0.2, 0.0015], [/^int_/, 0.4, 0.003],
