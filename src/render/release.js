@@ -23,7 +23,7 @@ import { renderer, scene } from './renderer.js';
    A lost WebGL context would come back with the city's buffers and canvases empty: the page reloads instead (three
    uploads everything anew from the arrays, which are gone). localStorage 'dpils-norelease' set to 1 keeps every copy
    (to compare). */
-const RELEASE = { bytes: 0, attrs: 0, canvases: 0, canvasBytes: 0, readBacks: 0 };
+const RELEASE = { bytes: 0, attrs: 0, canvases: 0, canvasBytes: 0, data: 0, readBacks: 0 };
 const gl = renderer.getContext();
 const GLBUF = new WeakMap();   // a dropped attribute → its WebGL buffer
 let OFF = false; try { OFF = localStorage.getItem('dpils-norelease') === '1'; } catch (e) {}
@@ -80,6 +80,11 @@ function releaseCanvases() {
     tryFree();
   }
 }
+// the numbers of a data texture that nobody reads or changes again: let go once they are on the video card
+function releaseData(t) {
+  if (!OFF) t.onUpdate = () => { RELEASE.data += t.image.data ? t.image.data.byteLength : 0; t.image.data = null; };
+  return t;
+}
 // a canvas whose picture is on the video card for good: its pixels go
 function freeCanvas(cv) {
   if (OFF) return;
@@ -91,8 +96,9 @@ function free(cv, ts) {
     if (t.image !== cv) continue;
     // an update of the freed canvas would upload one pixel: keep the picture on the video card and say so; a texture
     // whose image was swapped (a loaded file instead of its stand-in) updates as usual
+    const was = Object.getOwnPropertyDescriptor(t, 'needsUpdate');   // of a packed picture (src/render/pack-city.js)
     Object.defineProperty(t, 'needsUpdate', { configurable: true, set(v) {
-      if (t.image !== cv) { delete t.needsUpdate; t.needsUpdate = v; return; }
+      if (t.image !== cv) { delete t.needsUpdate; if (was) Object.defineProperty(t, 'needsUpdate', was); t.needsUpdate = v; return; }
       if (v) console.warn('release: a texture of a freed canvas was updated, its picture stays as it was (src/render/release.js)', t.name || t.uuid);
     } });
   }
@@ -104,4 +110,4 @@ renderer.domElement.addEventListener('webglcontextrestored', () => {
   location.reload();
 });
 
-export { RELEASE, freeCanvas, itemsOf, releaseCanvases, releaseOnUpload };
+export { RELEASE, freeCanvas, itemsOf, releaseCanvases, releaseData, releaseOnUpload };

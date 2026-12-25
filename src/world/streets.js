@@ -1916,6 +1916,7 @@ async function buildLines() {
   const km = kerbs.mesh(kerbMaterial()); if (km) { km.castShadow = km.receiveShadow = true; scene.add(km); }   // the kerb stones (src/world/kerbs.js)
   const wm = wear.mesh(wearMat()); if (wm) { wm.renderOrder = -33.6; wm.frustumCulled = false; wm.receiveShadow = true; scene.add(wm); }
   await buildStreetWear(sorted);   // covers, patches, stains and the weeds of the kerbs (src/world/streetwear.js)
+  zCache.clear(); JOBS.length = HATCH.length = 0;   // the callbacks of the walk keep all of this function alive: 45 MB of what only the drawing needs
 }
 export { LAMPS, buildLines, ribbon };
 

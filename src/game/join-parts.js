@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { onePass } from '../render/world-space.js';
+import { glassDone, lookAt } from '../render/pack.js';
 
 /* ---------- the models of a fight in few pieces ----------
    The model files come in the pieces their authors made them of: the M4 is 32 meshes of 5 materials, the Minimi 33 of
@@ -65,7 +66,7 @@ const PIX = 1024, SOLID = 240; let pen = null;   // the pictures of the guns are
 function pictureOf(t, seen) {
   if (!seen.has(t.image)) {
     if (!pen) { const c = document.createElement('canvas'); c.width = c.height = PIX; pen = c.getContext('2d', { willReadFrequently: true }); }
-    pen.clearRect(0, 0, PIX, PIX); pen.drawImage(t.image, 0, 0, PIX, PIX); seen.set(t.image, pen.getImageData(0, 0, PIX, PIX).data);
+    pen.clearRect(0, 0, PIX, PIX); pen.drawImage(lookAt(t, true), 0, 0, PIX, PIX); seen.set(t.image, pen.getImageData(0, 0, PIX, PIX).data);
   }
   return seen.get(t.image);
 }
@@ -102,6 +103,7 @@ function partGlass(root, apart) {
     }
     if (glass.length) o.geometry = piece(glass); else o.removeFromParent();
   }
+  for (const o of list) if (o.material.map) glassDone(o.material.map);
 }
 function joinParts(root, apart = []) {
   const own = new Set(apart); partGlass(root, own); root.updateMatrixWorld(true);

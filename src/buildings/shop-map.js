@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { TOUCH } from '../render/device.js';
+import { releaseData } from '../render/release.js';
 import { pip } from '../core/util.js';
 import { KIND } from './shop-layout.mjs';
 
@@ -30,7 +31,7 @@ function mapShops(list) {   // [{ plan, L: { o, la, lb }, look: { wall } }]
     }
     for (let k = 0; k < 2; k++) blur(occ, W, H, Math.max(1, Math.round(0.3 / STEP))); for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) shade[(Y + j) * SIZE + X + i] = 255 * (1 - Math.min(1, occ[j * W + i]));
   }
-  const tex = (d, f) => { const t = new THREE.DataTexture(d, SIZE, SIZE, f); t.magFilter = t.minFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true; return t; };
+  const tex = (d, f) => { const t = new THREE.DataTexture(d, SIZE, SIZE, f); t.magFilter = t.minFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true; return releaseData(t); };
   SMAP.tMap.value = tex(map, THREE.RGBAFormat); SMAP.tShade.value = tex(shade, THREE.RedFormat);
 }
 function blur(d, W, H, r) {   // the mean over 2r + 1 pixels, along and across

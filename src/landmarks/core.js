@@ -42,6 +42,10 @@ function bedDist(b, u, v) { const qx = Math.abs(u - b.cu) - (b.hu - b.r), qy = M
 function lmClear(x, z) { const [u, v] = lmL(LMF.vn, x, z); for (const b of LM_BEDS) if (bedDist(b, u, v) < 1.2) return true; return false; }
 
 /* textured geometry with sRGB vertex colour and a per-vertex "lights on at night" flag */
+// the builders whose meshes are made, till the city stands: a landmark that keeps its builder in a callback kept the
+// numbers of all its walls with it (40 MB, 2026-12-25). buildersDone (src/main.js) empties them
+let MADE = [];
+function buildersDone() { for (const b of MADE) b.clear(); MADE = null; }
 class LMB {
   constructor() { this.p = []; this.n = []; this.t = []; this.c = []; this.l = []; this.i = []; }
   q(A, B, Cc, D, n, uv, c, lit = 0) {
@@ -76,12 +80,13 @@ class LMB {
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(this.t, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3));
     g.setAttribute('aLit', new THREE.Float32BufferAttribute(this.l, 1)); g.setIndex(this.i);
-    const m = new THREE.Mesh(g, mat); m.castShadow = shadow; m.receiveShadow = true; scene.add(m); return m;
+    const m = new THREE.Mesh(g, mat); m.castShadow = shadow; m.receiveShadow = true; scene.add(m); if (MADE) MADE.push(this); return m;
   }
   get size() { return this.p.length / 3; }
   // the mesh of what is drawn so far (null: nothing); the builder goes on empty: what is built near the eye comes in pieces (lazy-tiles.js)
-  take(mat) { const m = this.mesh(mat); this.p = []; this.n = []; this.t = []; this.c = []; this.l = []; this.i = []; return m; }
+  take(mat) { const m = this.mesh(mat); this.clear(); return m; }
+  clear() { this.p = []; this.n = []; this.t = []; this.c = []; this.l = []; this.i = []; }
 }
 const LMWHITE = [255, 255, 255];
 
-export { LMB, LMF, LMWHITE, LM_BEDS, LM_KEYS, LM_TREES, bedDist, lmClear, lmDrops, lmL, lmOwns, lmW };
+export { buildersDone, LMB, LMF, LMWHITE, LM_BEDS, LM_KEYS, LM_TREES, bedDist, lmClear, lmDrops, lmL, lmOwns, lmW };
