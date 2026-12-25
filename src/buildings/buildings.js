@@ -29,6 +29,8 @@ import { addHoledCollision, passageHolesOf } from './passages.js';
 import { footprintHoles } from './passage-holes.mjs';
 import { CANOPY_SKIP, canopyPlate, edgeGaps, floorLevel, footprints, pip, solidParts, warehousePlans } from './warehouses.mjs';
 import { buildingRecords, housePlans, yardObstacles } from './houses.mjs';
+import { handPlans } from '../fortress/hall-plans.mjs';
+import { finishHalls, openHalls } from '../fortress/halls.js';
 import { drawHouse, finishInteriors } from './house-draw.js';
 import { drawHall, hallCollision } from './warehouse-draw.js';
 import { drawShop, drawTenantShop } from './shop-draw.js';
@@ -89,7 +91,7 @@ async function planHalls() {
   const fp = footprints(records, dec), obstacles = yardObstacles(window.GARDENS, window.FENCES, window.YARDS); await rest();
   const halls = warehousePlans(records, dec, footprintHoles, fp); await rest();
   const homes = housePlans(records, dec, footprintHoles, darbaOf, fp, obstacles); shopDoors(homes, records, dec, fp); await rest();
-  HALLS = new Map([...halls, ...homes, ...shopPlans(records, dec, footprintHoles, fp)]); await rest();
+  HALLS = new Map([...halls, ...homes, ...shopPlans(records, dec, footprintHoles, fp), ...handPlans(records, dec)]); await rest();   // the last: the arsenals of the fortress and its smithy
 }
 const hallOf = id => HALLS.get(id);
 
@@ -142,7 +144,7 @@ function building(id, late = null) {
     if (!late && (lmDrops(outer, bb) || fort && fortVoid(bb) || spwDrops(outer, bb) || fuelDrops(outer, bb, style) || ovDrops(outer, bb) || rbDrops(outer, bb))) { lmWarn(id, hallOf(id)); if (style === 12 && !CANOPY_SKIP.has(id)) console.warn(`canopy ${id} is drawn by a landmark: add it to CANOPY_SKIP in warehouses.mjs`); return; }   // drawn by buildLandmarks or buildFortress
     // on a slope a house stands level at the height of its upper side (no more than 2.5 m over its lowest point, the
     // rest goes into the ground), and the foot of its walls reaches down to the ground on the lower side: a plinth
-    const hall = hallOf(id), sq = hall && hall.ser ? hall.outer : null;
+    const hall = hallOf(id), sq = hall && (hall.ser || hall.hand) ? hall.outer : null;
     let gb = 0;
     if (TERR.on) { let lo = 1e9, hi = -1e9; for (let i = 0; i < outer.length; i += 2) { const t = terrainH(outer[i], outer[i + 1]); lo = Math.min(lo, t); hi = Math.max(hi, t); }
       gb = Math.min(hi - 0.15, lo + 2.5);
@@ -161,7 +163,7 @@ function building(id, late = null) {
       BLD.push({ ring: sq || outer, bb: sq ? bbox(sq) : bb, kind: style, top: h, base: 0, holes: footprintHoles(id, rings), shut: !(flags & 4) && mh === 0 }); bid = BLD.length - 1;   // shut: walls from the ground up, drawn at any distance (src/render/occlusion.js)
       if (style === 12) Object.assign(BLD[bid], canopyPlate(h, gb));   // a canopy on posts, open at the ground
       { const bq = BLD[bid].bb; for (let i = Math.floor(bq[0] / 60); i <= Math.floor(bq[2] / 60); i++) for (let j = Math.floor(bq[1] / 60); j <= Math.floor(bq[3] / 60); j++) { const k = (i + 2000) * 4096 + j + 2000; let l = BGRID.get(k); if (!l) BGRID.set(k, l = []); l.push(bid); } }
-      if (fort) { BLD[bid].shut = false; lmHall(); return; }   // an arsenal, a magazine: solid for the bullets and on the map, its walls for the body are those of the model
+      if (fort) { BLD[bid].shut = false; if (hall?.hand) openHalls(hall, BLD[bid]); else lmHall(); return; }   // a magazine: solid for the bullets and on the map, its walls for the body are those of the model; an arsenal: open (src/fortress/halls.js)
       ph = passageHolesOf(id, outer); c0 = COL.s.length / 6;   // through-passages (проезды): the openings their model cuts in the footprint
       // a hollow warehouse: its walls round a room, open at the gates (warehouses.mjs); a home, at its doors (houses.mjs)
       if (hall) hallCollision(hall);
@@ -438,6 +440,7 @@ function finishBuildings() {
     polyA(B, SPECK, [255, 255, 255], 0, 1, 0); const m = mat ? B.mesh(mat) : kitMesh(B); m.castShadow = m.receiveShadow = true; speck(m);
   }
   finishInteriors();   // the insides of the homes, drawn near only (house-draw.js)
+  finishHalls();   // and the halls of the arsenals (src/fortress/halls.js)
 }
 
 export { buildBuildings, detailLod, finishBuildings, planHalls };
