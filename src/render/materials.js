@@ -9,6 +9,7 @@ import { LITE } from './device.js';
 import { ATLAS_ROWS, macroTex } from './textures.js';
 import { BRK, BRK_GLSL, BRK_POINT, BRK_VERT } from './broken-glass.js';
 import { plinthGLSL } from './plinth-glsl.js';
+import { MOUTH_GLSL } from '../world/vidzemes-tunnel.mjs';
 
 /* ---------- materials ---------- */
 // vertex colours are given in sRGB: they are made linear as they are read. Since three.js r15x vColor is a vec4 and
@@ -466,7 +467,7 @@ function groundMaterial(tex, scale, amt, key, extra = '', own = null) {
   // the land of the city brings its kind per vertex (0…9, normalised bytes); a mesh of it without one reads 0, grass —
   // and whatever else a stray generic attribute value says is taken for grass as well
   const grpV = grp === 'vGrp' ? ['attribute float aGrp; varying float vGrp;\n', '\nvGrp = floor(aGrp * 255.0 + 0.5); if (vGrp > 9.5) vGrp = 0.0;', 'varying float vGrp;\n'] : ['', '', ''];
-  const grass = GRASS_KEYS.test(key);
+  const grass = GRASS_KEYS.test(key), holes = !own && (key === 'base' || key === 'land');   // the slopes are open at the mouths of the tunnel by Vidzemes iela
   // the normal map is read only where it still tilts the light (it fades out from 20 to 90 m)
   const detail = hex ? `
       vec2 hq = vWxz * ${sc}, hdx = dFdx(hq), hdy = dFdy(hq); HexT ht = hexTiles(hq); vec3 hW;
@@ -492,8 +493,8 @@ function groundMaterial(tex, scale, amt, key, extra = '', own = null) {
         float gX = -sl.x + (tf[0] - tf[1]) / 1.5;
         float gZ = -sl.y + (tf[2] - tf[3]) / 1.5;
         vec3 objectNormal = normalize(vec3(gX, 1.0, gZ));`);
-    s.fragmentShader = 'uniform sampler2D uDetail; varying vec2 vWxz;\n' + grpV[2] + (own ? own.vars + own.pars : '') + (nrm ? 'uniform sampler2D uDetailN;\n' : '') + SAMPLE_GLSL + (hex ? HEX_GLSL : '') + (mac ? MACRO_GLSL : '') + (pave ? PAVE_GLSL : '') + (grass ? 'uniform sampler2D tGrassC; uniform sampler2D tGrassP; uniform vec4 uGrassM; uniform vec4 uGrassL;\n' : '') + wet.pars +
-      s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>${detail}
+    s.fragmentShader = 'uniform sampler2D uDetail; varying vec2 vWxz;\n' + grpV[2] + (own ? own.vars + own.pars : '') + (nrm ? 'uniform sampler2D uDetailN;\n' : '') + SAMPLE_GLSL + (hex ? HEX_GLSL : '') + (mac ? MACRO_GLSL : '') + (pave ? PAVE_GLSL : '') + (holes ? MOUTH_GLSL + '\n' : '') + (grass ? 'uniform sampler2D tGrassC; uniform sampler2D tGrassP; uniform vec4 uGrassM; uniform vec4 uGrassL;\n' : '') + wet.pars +
+      s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>${holes ? '\n      if (inMouth(vWxz)) discard;' : ''}${detail}
       float dt2 = texture2D(uDetail, vWxz * ${(scale * 0.137).toFixed(4)} + 0.37).r * 2.0;
       diffuseColor.rgb *= mix(1.0, dt, ${amt.toFixed(3)}) * mix(1.0, dt2, ${(amt * 0.6).toFixed(3)});${extra}${mac}${pave}${grass ? GRASS_SHADE : ''}${wet.color}`)
       .replace('#include <roughnessmap_fragment>', `float roughnessFactor = roughness * (0.9 + 0.1 * dt);${wet.rough}`)

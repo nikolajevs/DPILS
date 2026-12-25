@@ -11,6 +11,7 @@ import { clearGlass, glassEvents, glassHit, glassSamples, onSpray, passGlass, ti
 import { pageFences } from '../world/fence-index.js';
 import { markPool } from './marks.js';
 import { groundH } from '../fortress/ground-height.js';
+import { shellNormal } from '../world/vidzemes-tunnel.mjs';
 
 /* ---------- realistic shots: flying tracers, bullet marks, dust, sparks, shells ----------
    The game (mp.js) knows where every bullet stops: a wall, the ground or a body. This module draws the consequences.
@@ -158,6 +159,8 @@ function refine(o, d, len, v, k, ev = fenceEvents(o, d, len, v, k)) {
     const nx = x - car.px, nz = z - car.pz, L = Math.hypot(nx, nz) || 1;
     return { x, y, z, n: [nx / L, 0, nz / L], kind: 'car' };
   }
+  const steel = !b && g - y > 0.2 ? shellNormal(x, y, z) : null;   // the pipe of the tunnel by Vidzemes iela, from inside
+  if (steel) return { x, y, z, n: steel, kind: 'fence', mat: 'metal' };
   if (!b || y < g + 0.08) {   // the ground: its normal is the slope of the terrain
     const e = 0.6, hx = (groundH(x + e, z, y) - groundH(x - e, z, y)) / (2 * e), hz = (groundH(x, z + e, y) - groundH(x, z - e, y)) / (2 * e), L = Math.hypot(hx, 1, hz);
     return { x, y: Math.max(y, g), z, n: [-hx / L, 1 / L, -hz / L], kind: 'ground' };

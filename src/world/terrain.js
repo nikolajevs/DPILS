@@ -10,6 +10,7 @@ import { latgalesPatch } from './latgales-profile.mjs';
 import { cutY } from './cutting.js';
 import { karkluPatch } from './karklu-profile.mjs';
 import { northPatch } from './vidzemes-north.mjs';
+import { tunnelY } from './vidzemes-tunnel.mjs';
 import { vidzemesPatch } from './vidzemes-profile.mjs';
 import { upPatch, upUnder } from './underpass.js';
 import { rbPatches } from './underpass-rail.js';
@@ -359,7 +360,9 @@ function vbLift(x, z) {
 function vbComp(x, y, z) { if (y <= WL + 0.5) return 0; const [s, d] = vbLocal(x, z); if (y <= 0.05 && Math.abs(d) > VB.HW + 0.01) return 0; return vbLine(s) - terrainH(x, z); }
 // the height a walker stands at above the level city
 function walkLift(x, z, prev = null) {
-  const floor = terrainH(x, z), bridge = bridgeY(x, z, 0, 0, prev);
+  const floor = terrainH(x, z), under = tunnelY(x, z, prev, floor);
+  if (under !== floor) return under;   // in the tunnel under the railway by Vidzemes iela
+  const bridge = bridgeY(x, z, 0, 0, prev);
   // The sidewalks above the Rīgas iela passage have no raised edge on the lower ramp.
   const underArch = prev !== null && prev <= floor + 1 && rigasArchRoadLift(x, z, 0, 0, null) > 1.2 && !bridge;
   const y = fortGround(x, z, prev) + (upUnder(x, z, 0, 0, prev) ? 0 : vbGround(x, z) + vbLift(x, z))

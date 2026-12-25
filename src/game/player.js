@@ -1,7 +1,7 @@
 import { STATE } from '../core/state.js';
 import { COL, POLE_DOWN, inBuilding, inWater, onRoad } from '../world/data.js';
 import { WB, overhead, wet, wetGround } from '../world/water-body.js';
-import { terrainH, walkLift } from '../world/terrain.js';
+import { walkLift } from '../world/terrain.js';
 import { upLow } from '../world/underpass.js';
 import { rbLow } from '../world/bridge-railway.js';
 import { archWallBlocks } from '../world/rigas-arch-profile.mjs';
@@ -228,7 +228,7 @@ function flyStep(dt, base = 28) {
   const sp = (base + P.y * 0.45) * (run ? 4 : 1), cp = Math.cos(P.pitch);
   P.x += (-sy * cp * f + cy * s) * sp * dt; P.z += (-cy * cp * f - sy * s) * sp * dt; P.y += Math.sin(P.pitch) * f * sp * dt;
   if (keys.has('KeyE') || keys.has('Space')) P.y += sp * 0.6 * dt; if (keys.has('KeyQ')) P.y -= sp * 0.6 * dt;
-  P.y = Math.max(terrainH(P.x, P.z) + 2, Math.min(1500, P.y));
+  P.y = Math.max(groundH(P.x, P.z, P.y) + 2, Math.min(1500, P.y));
   P.x = Math.max(-HX, Math.min(HX, P.x)); P.z = Math.max(-HY, Math.min(HY, P.z));
 }
 function step(dt) {
