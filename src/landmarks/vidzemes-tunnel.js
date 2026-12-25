@@ -65,7 +65,7 @@ function quad(W, P, n, uv, c) {
   for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) W.c[3 * (k + i) + j] = c[i][j] / 255;
 }
 function floor(W) {
-  const N = 26, lanes = [[-FOOT - 0.03, -1.72, DIRT, 0.012], [-1.72, -1.47, EDGE, 0.03], [-1.47, 1.47, ASPHALT, 0.02], [1.47, 1.72, EDGE, 0.03], [1.72, FOOT + 0.03, DIRT, 0.012]];
+  const N = 26, lanes = [[-FOOT - 0.03, -1.69, DIRT, 0.012], [-1.72, -1.47, EDGE, 0.03], [-1.5, 1.5, ASPHALT, 0.02], [1.47, 1.72, EDGE, 0.03], [1.69, FOOT + 0.03, DIRT, 0.012]];   // each a little under the next, higher one
   for (const [v0, v1, col, up] of lanes) for (let i = 0; i < N; i++) {
     // from the path to the path: the ends askew, along the foot of the slope
     const U = (k, v) => { const a = cutU(SOUTH, v, 0) - 0.7, b = cutU(NORTH, v, 0) + 0.7; return a + (b - a) * k / N; };
@@ -75,7 +75,7 @@ function floor(W) {
 }
 // the ring of concrete round the cut end, lying on the slope, and the low walls at its foot
 function collar(W, G, M) {
-  const k = inward(M), S = [[-FOOT, -0.12, -1, 0], ...section(28), [FOOT, -0.12, 1, 0]].map(([v, h, a, b]) => [v - a * 0.035, h - b * 0.035, a, b]), wide = 0.37, proud = 0.07;
+  const k = inward(M), S = [[-FOOT, -0.12, -1, 0], ...section(30), [FOOT, -0.12, 1, 0]].map(([v, h, a, b]) => [v - a * 0.045, h - b * 0.045, a, b]), wide = 0.37, proud = 0.07;
   const L = Math.hypot(1, M.K), n = dir(-k * Math.abs(M.K) / L, 0, 1 / L);   // out of the slope
   const on = (v, h, up) => { const u = cutU(M, v, h), p = at(u, v, floorY(u) + h); return p.map((c, i) => c + n[i] * up); };
   const col = v => sh(CONCRETE, 0.94 + 0.06 * Math.sin(v * 9));
