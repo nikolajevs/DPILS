@@ -7,6 +7,8 @@ const AREA_ORDER = [8, 7, 9, 11, 3, 2, 1, 4, 5, 6, 12, 13, 10, 0];
 // the kind of ground of each area class for its macro field (src/render/materials.js MACRO_GLSL): 0 grass, 1 forest
 // floor, 2 fields, 3 a yard, 4 industrial ground, 5 sand, 6 a pitch, 8 paving
 const AREA_GRP = { 1: 1, 2: 1, 3: 0, 4: 0, 5: 0, 6: 5, 7: 2, 8: 3, 9: 4, 10: 6, 11: 2, 12: 8, 13: 5 };
+// how wide the soft edge of each area class is, metres (src/world/soft-edge.mjs); a square and a pitch end on their line
+const AREA_SOFT = { 1: 10, 2: 8, 3: 6, 4: 6, 5: 6, 6: 4, 7: 5, 8: 6, 9: 6, 11: 4, 13: 1.6 };
 // line classes: width (m), colour, paint group (0 water, 1 paving, 2 dirt, 3 ballast, 4 asphalt)
 const LINE = {
   0: [ROAD_W[0], '#47484a', 4], 1: [ROAD_W[1], '#4a4b4d', 4], 2: [ROAD_W[2], '#4d4e50', 4], 3: [ROAD_W[3], '#525355', 4], 4: [ROAD_W[4], '#58595a', 4],
@@ -34,4 +36,4 @@ const ROUGH = [235, 240, 130, 225, 240, 215, 20, 245];
 const BAY = [3.6, 3.4, 3.1, 3.2, 3.4, 3.0, 6.0, 4.0];
 const PLINTH_H = [0.9, 0.8, 0.6, 0.7, 0.45, 0.5, 0.3, 0.15];
 
-export { AREA_GRP, AREA_HEX, AREA_ORDER, BAY, LINE, LOGPAL, PLINTH_H, ROOFPAL, ROUGH, SHEDPAL, WALLPAL };
+export { AREA_GRP, AREA_HEX, AREA_ORDER, AREA_SOFT, BAY, LINE, LOGPAL, PLINTH_H, ROOFPAL, ROUGH, SHEDPAL, WALLPAL };

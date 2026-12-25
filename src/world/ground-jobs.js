@@ -20,13 +20,14 @@ function giveGround() {
 let local = null;
 const byPage = m => (local ||= groundWork(TERR, PATCHES))(m);
 // one mesh cut by the page, answering in between
-async function cutHere({ flat, tris, tol, dips, closer }) {
+async function cutHere({ flat, tris, tol, dips, closer, soft }) {
   const job = groundShape(TERR, PATCHES).subTrisJob(flat, tris, tol, closer); while (!job.run(1024)) if (due()) await pause();
-  if (due()) await pause(); return { ...job.out, dip: dips ? byPage({ do: 'dips', ...job.out }).dip : null };
+  if (due()) await pause(); return { ...job.out, dip: dips ? byPage({ do: 'dips', ...job.out }).dip : null, rim: soft ? byPage({ do: 'rim', ...job.out, tol, dips, soft }).rim : null };
 }
 
-/* The meshes parts: [{ flat, tris, tol, dips }] cut until they lie on the ground → a function that gives the promise of
-   the i-th: { flat, tris, dip } (dip: [node of the height grid, metres …], how much the deep grid goes down under it).
+/* The meshes parts: [{ flat, tris, tol, dips, soft }] cut until they lie on the ground → a function that gives the promise
+   of the i-th: { flat, tris, dip, rim } (dip: [node of the height grid, metres …], how much the deep grid goes down under
+   it; rim: the soft rim round it, soft metres wide, src/world/soft-edge.mjs).
    They go to the helpers in bundles of about the same ground */
 function cutMeshes(parts) {
   const out = []; let from = 0, sum = 0;

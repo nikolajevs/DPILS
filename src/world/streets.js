@@ -91,6 +91,20 @@ function ribbonV(b, p, A, B, col, E = null) {
   }
   for (let i = 0; i < n - 1; i++) { const k = v0 + 2 * i; b.triUp(k, k + 1, k + 3); b.triUp(k, k + 3, k + 2); }
 }
+/* A way of earth or gravel: ribbon, its sides run out over the grass (sides: 1 the one at off − hw, 2 the other). Beside
+   the whole part lies a strip from IN inside its edge to OUT beyond it, across which the ground shader lets the earth end
+   where the noise says (GB.soft). None on a deck, where it would hang over the edge. */
+const IN = 0.3, OUT = 0.55;
+function earthRibbon(b, p, off, hw, col, E = null, sides = 3) {
+  if (STATE.GBC) sides = 0;
+  const a = off - hw + (sides & 1 ? IN : 0), e = off + hw - (sides & 2 ? IN : 0);
+  ribbon(b, p, (a + e) / 2, (e - a) / 2, col, 0, E);
+  if (sides & 1) runOut(b, p, a, a - IN - OUT, col, E); if (sides & 2) runOut(b, p, e, e + IN + OUT, col, E);
+}
+function runOut(b, p, from, to, col, E = null) {
+  const n = p.length >> 1, v0 = b.v; ribbonV(b, p, new Array(n).fill(from), new Array(n).fill(to), col, E);
+  for (let v = v0; v < b.v; v++) b.soft(v, (v - v0) % 2);
+}
 /* The asphalt of a carriageway: ribbonV (A and B numbers or arrays) with points across it too where the ground between
    its edges leaves the straight line from one to the other by more than BULGE. With the edges alone it ran under a
    crowned ground — up to 1 m under it on Daugavas iela by Vienības tilts, where another street runs lower beside it —
@@ -1100,7 +1114,7 @@ async function buildLines() {
         mark(li, dp, -si * (hw - 0.02), 0.09, GUT, 'g'); JOBS[JOBS.length - 1].ro = R;
         if (R.lanes > 1) mark(li, dp, 0, 0.07, WHITE, 'c', [2, 5]);
       }
-      else if (rural) { if (!tags.gravel) { ribbon(groups[2], dp, hw + 0.6, 0.6, GRAVEL, 0, je); ribbon(groups[2], dp, -hw - 0.6, 0.6, GRAVEL, 0, je); } }   // a country road: gravel shoulders, no kerb or sidewalk
+      else if (rural) { if (!tags.gravel) { earthRibbon(groups[2], dp, hw + 0.6, 0.6, GRAVEL, je, 2); earthRibbon(groups[2], dp, -hw - 0.6, 0.6, GRAVEL, je, 1); } }   // a country road: gravel shoulders, no kerb or sidewalk
       else if (paved) { /* a shared street paved wall to wall (OSM surface=paved, motor_vehicle=destination): the landmark lays the floor, no kerb, sidewalk or line */ }
       else if (cls <= 3 && !paved) { const ws = tags && tags.walkSide, wp = tags && tags.walk;   // OSM sidewalk=right/left: a raised walk and kerb on one side only; walk: an asphalt walk set back behind a grass verge (Miera iela, Mapillary)
         const wo = wp ? hw + wp.verge + wp.hw : hw + 1.4, whw = wp ? wp.hw : 1.3, wg = wp ? walkAsph : walk, wcol = wp ? ASPH_WALK : PAVE;
@@ -1112,7 +1126,8 @@ async function buildLines() {
       else if (cls !== 9 && !paved && !l.ring) { const [rp, c0, c1] = cls <= 3 ? vrTrim(dp) : [dp, false, false];   // cut back where it runs out under a paved floor (src/landmarks/vienibas-paving.js)
         const re = je && (c0 || c1) ? [c0 ? null : je[0], c1 ? null : je[1]] : je, dirt = rural && tags.gravel;   // an unpaved lane (gravel): no asphalt, the gravel of a shoulder over its whole width
         const g = groups[dirt ? 2 : def[2]], col = dirt ? GRAVEL : lineCol[cls];
-        if (cls <= 5) carriage(g, rp, -hw, hw, col, re); else ribbon(g, rp, 0, hw, col, 0, re); }
+        if (cls <= 5) { carriage(g, rp, -hw, hw, col, re); if (dirt && !STATE.GBC) for (const s of [-1, 1]) runOut(g, rp, s * (hw - 0.05), s * (hw + OUT), col, re); }
+        else if (def[2] === 2) earthRibbon(g, rp, 0, hw, col, re); else ribbon(g, rp, 0, hw, col, 0, re); }
       if (!l.ring && !paved && cls <= 2 && !(tags && tags.noCentre)) mark(li, dp, 0, 0.07, WHITE, 'c', [3, 9]);   // no centre line where OSM says lane_markings=no
       if (!l.ring && cls === 0 && !(tags && tags.noEdge)) { mark(li, dp, hw - 0.45, 0.07, WHITE, 'e'); mark(li, dp, -hw + 0.45, 0.07, WHITE, 'e'); }
       if (cls <= 3 && !rural && !paved && !l.ring) { const ws = tags && tags.walkSide; for (const sg of [1, -1]) if (!ws || ws === sg) mark(li, dp, sg * (hw - 0.02), 0.09, GUT, 'g'); }   // the gutter shadow where a kerb stands

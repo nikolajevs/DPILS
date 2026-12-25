@@ -112,6 +112,7 @@ function groundShape(S, PATCHES) {
      is then in out: { flat: Float64Array of x, z, tris: Uint32Array }. A big mesh can be cut in bands side by side
      (src/world/ground-work.mjs): between the two parts each band takes over from its neighbours which sides on the
      line between them they have split (marks, mark), and the result is the one of the whole mesh.
+     parents(n0) says what the points it added lie between: a value given with the first ones goes on over them.
      closer: [x, z, r, t] — within r metres of (x, z) the triangles lie on the ground to within t instead (the town inside
      the fortress, whose paving shows what grass hides), or null. */
   function subTrisJob(flat, tris, tol, closer = null) {
@@ -254,6 +255,8 @@ function groundShape(S, PATCHES) {
         job.out = { flat: F.slice(0, 2 * nv), tris: O.slice(0, no) }; return true;
       },
       run: n => job.cut(n) && job.close(n),
+      // of the points added after the first n0: the two each lies halfway between (made before it), one pair after another
+      parents(n0) { const o = new Int32Array(2 * (nv - n0)); for (let i = 0; i < ns; i++) if (SM[i] >= 0) { o[2 * (SM[i] - n0)] = SL[i]; o[2 * (SM[i] - n0) + 1] = SU[i]; } return o; },
     };
     return job;
   }
