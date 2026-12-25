@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GRASS_U, MACRO_GLSL, std } from '../render/materials.js';
+import { EDGE_VERT, GRASS_U, MACRO_GLSL, SOFT, std } from '../render/materials.js';
 import { PAVED_GLSL, PAVING } from '../render/fort-paving.js';
 import { macroTex } from '../render/textures.js';
 import { POST, U, camera, renderer, scene, terrUniforms } from '../render/renderer.js';
@@ -42,10 +42,10 @@ const uY0 = { value: 0 }, uAside = { value: new THREE.Vector2() }, uBare = { val
 // own: what a ground with a colour of its own adds { attrs, vars, vert, pars, late, colour }: late — after the noises
 const VERT = own => `
 #include <common>
-${own ? own.attrs + own.vars : ''}attribute float aGrp; varying vec3 vC; varying vec3 vP; varying float vK; uniform float uKind; uniform vec2 uAside;
+${own ? own.attrs + own.vars : ''}attribute float aGrp; attribute float aEdge; varying float vE; varying vec3 vC; varying vec3 vP; varying float vK; uniform float uKind; uniform vec2 uAside;
 void main() {
   vec4 p = modelMatrix * vec4(position, 1.0); p.xz += uAside; p.y += terrainH(p.xz);
-  vP = p.xyz; vK = 0.0;
+  vP = p.xyz; vK = 0.0; vE = ${EDGE_VERT};
 #ifdef GROWS
   vC = pow(color, vec3(2.2)); vK = uKind < 0.0 ? floor(aGrp * 255.0 + 0.5) : uKind; if (vK > 9.5) vK = 0.0;${own ? own.vert : ''}
 #endif
@@ -53,10 +53,11 @@ void main() {
 }`;
 const FRAG = own => `
 layout(location = 0) out vec4 oC; layout(location = 1) out vec4 oP;
-varying vec3 vC; varying vec3 vP; varying float vK; uniform float uY0; uniform float uBare; uniform vec4 uLook; uniform vec3 uTint;
+varying vec3 vC; varying vec3 vP; varying float vK; varying float vE; uniform float uY0; uniform float uBare; uniform float uSoft; uniform vec4 uLook; uniform vec3 uTint;
 #include <common>
+${MACRO_GLSL}
 #ifdef GROWS
-${own ? own.vars + own.pars : ''}${MACRO_GLSL}${PAVED_GLSL}${own && own.late || ''}
+${own ? own.vars + own.pars : ''}${PAVED_GLSL}${own && own.late || ''}
 // the kinds of the land: the height of its grass (m), how dense it stands, how wild it grows
 vec3 kindOf(float k) {
   if (k < 0.5) return vec3(0.13, 1.0, 0.35);    // grass
@@ -69,6 +70,8 @@ vec3 kindOf(float k) {
 }
 #endif
 void main() {
+  // the soft edge of a ground: the blades of the two mix there, more of one towards it
+  if (uSoft > 0.0 && vE > 0.0 && softEdge(vP.xz, vE, uSoft, dFdx(vP.xz), dFdy(vP.xz)) < 0.25 + 0.5 * fract(52.9829189 * fract(dot(floor(vP.xz * 6.0), vec2(0.06711056, 0.00583715))))) discard;
 #ifdef MOW
   float m = ${own && own.mow || '1.0'}; oC = vec4(1.0, 1.0, 1.0, m); oP = vec4(1.0, m, 1.0, 1.0);
 #elif defined(GROWS)
@@ -82,9 +85,9 @@ void main() {
   oC = oP = vec4(0.0);
 #endif
 }`;
-function topMat(grows, look, kind, tint = [1, 1, 1], own = null) {
+function topMat(grows, look, kind, tint = [1, 1, 1], own = null, soft = 0) {
   const m = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VERT(own), fragmentShader: FRAG(own), vertexColors: grows, defines: grows ? { GROWS: 1 } : {},
-    uniforms: { uY0, uAside, uBare, uKind: { value: kind }, uLook: { value: new THREE.Vector4(...look) }, uTint: { value: new THREE.Vector3(...tint) }, uMacro: { value: macroTex() }, uPavMap: PAVING.uPavMap, uPavBox: PAVING.uPavBox, ...(own ? own.uniforms : {}) }, depthTest: false, depthWrite: false, side: THREE.DoubleSide });
+    uniforms: { uY0, uAside, uBare, uSoft: { value: soft }, uKind: { value: kind }, uLook: { value: new THREE.Vector4(...look) }, uTint: { value: new THREE.Vector3(...tint) }, uMacro: { value: macroTex() }, uPavMap: PAVING.uPavMap, uPavBox: PAVING.uPavBox, ...(own ? own.uniforms : {}) }, depthTest: false, depthWrite: false, side: THREE.DoubleSide });
   terrUniforms(m);
   if (own && own.mow) { m.defines.MOW = 1; Object.assign(m, { blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.SrcAlphaFactor }); }
   else if (!grows) Object.assign(m, { transparent: false, blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.ZeroFactor });
@@ -95,7 +98,8 @@ let NONE = null;
 function layerMat(key, own) {
   if (own) return topMat(true, own.look, 0, [1, 1, 1], own);
   const k = key.replace(/^ground-/, '').replace(/-hex$/, '');
-  if (k === 'land') return topMat(true, [-1, 0, 0, 1], -1);
+  if (k === 'land') return topMat(true, [-1, 0, 0, 1], -1, [1, 1, 1], null, SOFT.land);
+  if (k === 'dirt') return topMat(false, [0, 0, 0, 0], 0, [1, 1, 1], null, SOFT.dirt);
   if (k === 'base') return topMat(true, [0.14, 1, 0.6, 1], 0);
   if (k === 'park-lawn') return topMat(true, [0.07, 1, 0.1, 1], 0, [0.27, 0.32, 0.16]);
   if (k === 'spw-lawn') return topMat(true, [0.05, 1, 0, 1], 0);
