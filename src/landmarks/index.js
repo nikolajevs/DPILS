@@ -42,6 +42,8 @@ import { lmRigas } from './rigas.js';
 import { lmRenesanse } from './renesanse.js';
 import { lmDULab, lmDUMain, lmDUParades } from './university.js';
 import { lmLatgola } from './latgola.js';
+import { builders, mark, openFronts } from './carve.js';
+import { SHOPS, farPatch } from '../buildings/shop-draw.js';
 import { lmUnityHouse } from './unity-house.js';
 import { lmRigasArch } from './rigas-arch.js';
 import { lmOCFacade, lmSigns, lmTiles, lmWallTex } from './tiles.js';
@@ -63,12 +65,12 @@ import { GB } from '../core/geometry.js';
 const LMM = {}; let lmClk = null;
 function lmNight(n) {
   if (!LMM.det) return;
-  LMM.det.emissiveIntensity = n * 1.7; LMM.txt.emissiveIntensity = n * 1.5; if (LMM.ocF) LMM.ocF.emissiveIntensity = n * 2.0; if (LMM.ocB) LMM.ocB.emissiveIntensity = n * 2.6; LMM.ash.emissiveIntensity = n * 0.16; LMM.duw.emissiveIntensity = n * 0.06; LMM.stone.emissiveIntensity = n * 0.13; LMM.globe.emissiveIntensity = n * 3.2; LMM.clk.emissiveIntensity = 0.9 + n * 1.3;
+  LMM.det.emissiveIntensity = LMM.detFar.emissiveIntensity = n * 1.7; LMM.txt.emissiveIntensity = n * 1.5; if (LMM.ocF) LMM.ocF.emissiveIntensity = n * 2.0; if (LMM.ocB) LMM.ocB.emissiveIntensity = n * 2.6; LMM.ash.emissiveIntensity = n * 0.16; LMM.duw.emissiveIntensity = n * 0.06; LMM.stone.emissiveIntensity = n * 0.13; LMM.globe.emissiveIntensity = n * 3.2; LMM.clk.emissiveIntensity = 0.9 + n * 1.3;
   if (LMM.spwLamp) LMM.spwLamp.emissiveIntensity = n * 3.4; if (LMM.spwSheet) LMM.spwSheet.emissiveIntensity = 0.32 * (1 - n); if (SPW.pools) SPW.pools.visible = n > 0.5;   // the speedway: lamps, roof sheets
   if (LMM.schDet) LMM.schDet.emissiveIntensity = n * 1.7;   // schools: the lit windows
   if (LMM.m57) LMM.m57.emissiveIntensity = n * 0.7;   // Miera 57: the shop fascia under the canopy
   if (LMM.chDet) LMM.chDet.emissiveIntensity = n * 1.7;   // Church Hill: the lit windows
-  if (LMM.shDet) LMM.shDet.emissiveIntensity = n * 1.05;   // supermarkets: shop windows and boards
+  if (LMM.shDet) LMM.shDet.emissiveIntensity = LMM.shFar.emissiveIntensity = n * 1.05;   // supermarkets: shop windows and boards
   parksNight(n);   // the parks: the light under the lamps, the lit fountains
   if (SS_POOLS) SS_POOLS.visible = n > 0.5;   // the 330 kV switchyard: floodlight spill on the gravel
 }
@@ -115,6 +117,7 @@ async function buildLandmarks() {
   LMM.buff = lmStd({ vertexColors: true, map: WT[6], roughness: 0.88, metalness: 0 }, 'lm-buff');
   LMM.sil = lmStd({ vertexColors: true, map: WT[7], roughness: 0.9, metalness: 0 }, 'lm-sil');
   LMM.det = lmStd({ vertexColors: true, map: dc, roughnessMap: dorm, metalnessMap: dorm, roughness: 1, metalness: 1, emissive: new THREE.Color(1, 1, 1), emissiveMap: dglow, emissiveIntensity: 0 }, 'lm-det', litPatch);
+  LMM.detFar = lmStd({ vertexColors: true, map: dc, roughnessMap: dorm, metalnessMap: dorm, roughness: 1, metalness: 1, emissive: new THREE.Color(1, 1, 1), emissiveMap: dglow, emissiveIntensity: 0 }, 'lm-det-far', s => { litPatch(s); farPatch(s); });   // the glass of a shop that stands open near the eye (carve.js)
   LMM.txt = lmStd({ vertexColors: true, map: sc, alphaTest: 0.5, roughness: 0.35, metalness: 0.45, emissive: new THREE.Color(1, 1, 1), emissiveMap: sglow, emissiveIntensity: 0 }, 'lm-txt', litPatch);
   LMM.globe = lmStd({ vertexColors: true, roughness: 0.3, metalness: 0, emissive: new THREE.Color(1, 0.82, 0.58), emissiveIntensity: 0 }, 'lm-globe');
   // the Olympic centre facade: its own atlas (glass bays, LED dots, the name letters), lit bays/dots/letters glow at night
@@ -125,15 +128,16 @@ async function buildLandmarks() {
   LMM.stone = lmStd({ vertexColors: true, roughness: 0.85, metalness: 0, emissive: new THREE.Color(1, 0.84, 0.64), emissiveIntensity: 0 }, 'lm-stone');
   const ccv = mkCanvas(256, 80); lmClk = { cv: ccv, g: ccv.getContext('2d'), m: -1, tex: toTex(ccv, true, false) };
   LMM.clk = hook(new THREE.MeshStandardMaterial({ map: lmClk.tex, emissive: new THREE.Color(1, 1, 1), emissiveMap: lmClk.tex, roughness: 0.5, metalness: 0 }), 'lm-clk', LM_SAFE); allMats.push(LMM.clk); lmTick();
-  const K = { ash: new LMB(), ren: new LMB(), det: new LMB(), txt: new LMB(), ocF: new LMB(), ocB: new LMB(), clk: new LMB(), plain: new GB(false), stone: new GB(false), globe: new GB(false), ground: TERR.on ? terrainH : null };
+  const K = { far: new LMB(), ash: new LMB(), ren: new LMB(), det: new LMB(), txt: new LMB(), ocF: new LMB(), ocB: new LMB(), clk: new LMB(), plain: new GB(false), stone: new GB(false), globe: new GB(false), ground: TERR.on ? terrainH : null };
   K.walls = [K.ash, K.ren, new LMB(), new LMB(), new LMB(), new LMB(), new LMB(), new LMB()];
   // one landmark at a time, with a pause between them when the slice is used up (src/core/pause.js)
-  for (const f of [lmUnityHouse, lmLatgola, lmSquare, lmGrounds, lmVienibasRigas, lmDUMain, lmDUParades, lmDULab, lmRenesanse, lmRigas, lmRigasArch, lmVesma, lmTVTower, lmStation, lmStationYard, lmAutoosta, lmSpeedway, lmKP, lmSC]) { await rest(); f(K); }
+  const solo = builders(K), was = mark(solo);
+  for (const f of [lmLatgola, lmUnityHouse, lmSquare, lmGrounds, lmVienibasRigas, lmDUMain, lmDUParades, lmDULab, lmRenesanse, lmRigas, lmRigasArch, lmVesma, lmTVTower, lmStation, lmStationYard, lmAutoosta, lmSpeedway, lmKP, lmSC]) { await rest(); f(K); if (f === lmLatgola) openFronts(solo, was, SHOPS.values(), new Map([[K.det, K.far]])); }
   for (const f of [lmFuel, lmOverpass, lmSmilsu, lmTramWires, lmAirBridge, lmRailBridge, lmJunction, lmSchools, lmChurchHill, lmShops, lmOlympic]) { await rest(); f(K, litPatch); }
   await rest(); STATE.GBC = TERR.on ? vbComp : null; lmVienibas(K); STATE.GBC = null;
   for (const f of [lmParking, lmYards, lmCourtyardNorth, lmDarba, lmFences, lmWorks, lmHedges, lmGardens, lmGubisce, lmSubstation, lmHospital, lmPrison, lmVarpa, lmGriva, lmParks, lmUnderpass, lmGuardRails, lmVidzemesTunnel]) { await rest(); await f(K); }
   await rest();
-  [LMM.ash, LMM.ren, LMM.duw, LMM.brick, LMM.tile, LMM.panel, LMM.buff, LMM.sil].forEach((m, k) => K.walls[k].mesh(m)); K.det.mesh(LMM.det); K.txt.mesh(LMM.txt, false); K.ocF.mesh(LMM.ocF); K.ocB.mesh(LMM.ocB); K.clk.mesh(LMM.clk, false);
+  [LMM.ash, LMM.ren, LMM.duw, LMM.brick, LMM.tile, LMM.panel, LMM.buff, LMM.sil].forEach((m, k) => K.walls[k].mesh(m)); K.det.mesh(LMM.det); K.far.mesh(LMM.detFar, false); K.txt.mesh(LMM.txt, false); K.ocF.mesh(LMM.ocF); K.ocB.mesh(LMM.ocB); K.clk.mesh(LMM.clk, false);
   for (const [b, m] of [[K.plain, LMM.plain], [K.stone, LMM.stone]]) { const pm = b.mesh(m); if (pm) { pm.castShadow = pm.receiveShadow = true; scene.add(pm); } }
   serLamps(K.globe);   // the glass of the lit entrance lamps of the standard blocks (src/buildings/series.js)
   const gm = K.globe.mesh(LMM.globe); if (gm) { gm.receiveShadow = true; scene.add(gm); }

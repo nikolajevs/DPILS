@@ -6,7 +6,8 @@
    the ground: a look flies above it nearly all the way, and the server takes hundreds of looks a tick. */
 import { NADE, bulletDrop, segToSegment } from './combat.mjs';
 import { pip } from '../src/buildings/warehouses.mjs';
-export function makePhysics(buildingAt, ground, water = null, fences = null, top = null) {
+export function makePhysics(buildingAt, ground, water = null, fences = null, top = null, ramp = null) {
+  const foot = ramp ? (x, z, y = null) => Math.max(ground(x, z, y), ramp(x, z)) : ground;   // ramp(x, z): the ramp before the door of a shop, or −Infinity — a grenade lies and rolls on it
   // how far from o along d (unit) a shot flies before the ground, a hill slope or a roof line stops it; len if it does
   // not. The scan steps 0.2 m all the way (the old 1.5 m coarse step jumped clean over a half-metre shed at distance,
   // and a wall the shooter leans on must stop the shot too); 0.2 m is the smallest penetration budget, so no punchable
@@ -196,7 +197,7 @@ export function makePhysics(buildingAt, ground, water = null, fences = null, top
       }
       if (c.top) on = 'roof';   // on the top of a wall, a pier, a hedge: rolls and lies there as on a roof
     }
-    const b = buildingAt(x, z, y), gr = ground(x, z, y);
+    const b = buildingAt(x, z, y), gr = foot(x, z, y);
     if (b) {
       const top = b.y != null ? b.y : gr + (b.top || 12);   // a thing in a hall or a home, the slab of a storey: its own top
       if (py >= top - 0.05) {   // lands on the roof (and rolls on it, and off its edge)
@@ -227,8 +228,8 @@ export function makePhysics(buildingAt, ground, water = null, fences = null, top
           v[0] *= K; v[1] *= K; v[2] *= K; n.s[0] = n.s[1] = n.s[2] = 0;
           n.wet = true; n.ws = ws; y = Math.min(y, ws); n.touch = true; n.bounce = { sp, kind: 'water' };
         }
-      } else if (gr - y > VAULT && ground(px, pz, py) <= py) {   // the ground far over a step that was open: the vault or a side of a passage under an embankment (a tunnel, the gate of a rampart)
-        const open = (a, c, e) => ground(a, e, c) <= c, back = Math.hypot(v[0], v[2]) || 1;
+      } else if (gr - y > VAULT && foot(px, pz, py) <= py) {   // the ground far over a step that was open: the vault or a side of a passage under an embankment (a tunnel, the gate of a rampart)
+        const open = (a, c, e) => foot(a, e, c) <= c, back = Math.hypot(v[0], v[2]) || 1;
         const N = open(x, py, z) ? [0, -1, 0] : open(px, y, z) ? [-Math.sign(v[0]) || 1, 0, 0] : open(x, y, pz) ? [0, 0, -Math.sign(v[2]) || 1] : [-v[0] / back, 0, -v[2] / back];
         if (N[1]) y = py; else { if (N[0]) x = px; if (N[2]) z = pz; }
         if (!open(x, y, z)) { x = px; y = py; z = pz; }
@@ -237,7 +238,7 @@ export function makePhysics(buildingAt, ground, water = null, fences = null, top
       } else if (y < gr + 0.12) {   // the ground: about its normal, so a slope throws it the way it should and a rampart rolls it down
         y = gr + 0.12; on = 'ground';
         // asked from the height of the grenade (a floor under an embankment or the grass over it); the foot of a wall beside it is no slope
-        const e = 0.5, at = (a, c) => { const s = ground(a, c, y); return Math.abs(s - gr) > VAULT ? gr : s; };
+        const e = 0.5, at = (a, c) => { const s = foot(a, c, y); return Math.abs(s - gr) > VAULT ? gr : s; };
         const hx = (at(x + e, z) - at(x - e, z)) / (2 * e), hz = (at(x, z + e) - at(x, z - e)) / (2 * e), L = Math.hypot(hx, 1, hz);
         const sp = touch(n, -hx / L, 1 / L, -hz / L, NADE.bounce, h);
         if (sp) n.touch = true; if (sp > 1.2) n.bounce = { sp, kind: 'ground' };

@@ -182,14 +182,17 @@ function warehousePlans(B, dec, holesOf, fp = footprints(B, dec)) {
 /* The open parts of a hall for buildingAt: groundRef — the absolute level of its floor, h — the height of its walls
    (the page's drawn one, the server's cadastre one), top — the absolute top of the walls. The physics of a prop is a
    small building of its own (prop: no roof margin in the line of fire, server/physics.mjs). */
-function whOpen(plan, groundRef, h) {
-  const rooms = [plan.inner], ceil = groundRef + (plan.ceil ?? h - CEIL), ib = bboxOf(plan.inner);
-  const doors = plan.doors.map(d => {
-    const W = d.w / 2, r = []; for (const [a, b] of [[-W, 0.3], [W, 0.3], [W, -WALL_T - 0.3], [-W, -WALL_T - 0.3]]) r.push(d.x + d.tx * a + d.nx * b, d.z + d.tz * a + d.nz * b);
-    return { r, y: groundRef + d.ht };
-  });
-  const props = plan.props.map(p => { const ring = rect(p.cx, p.cz, p.ux, p.uz, p.ha, p.hb); return { ring, bb: bboxOf(ring), top: p.ht, y: groundRef + p.ht, kind: p.kind === 0 ? 6 : 5, prop: true, base: 0 }; });
-  return { inner: plan.inner, ib, rooms, ceil, doors, props, top: groundRef + h, floor: groundRef };
+function whOpen(plan, groundRef, h, gb = groundRef) {   // gb: the level the walls of a shop and its glass are counted from
+  const top = gb + h, rooms = [plan.inner], ceil = plan.shop ? Math.min(groundRef + plan.ceil, top - 0.45) : groundRef + (plan.ceil ?? h - CEIL), ib = bboxOf(plan.inner);
+  const slot = (x, z, tx, tz, nx, nz, s0, s1, out) => { const r = []; for (const [a, b] of [[s0, 0.3], [s1, 0.3], [s1, -out], [s0, -out]]) r.push(x + tx * a + nx * b, z + tz * a + nz * b); return { r, bb: bboxOf(r) }; };
+  const doors = plan.doors.map(d => ({ ...slot(d.x, d.z, d.tx, d.tz, d.nx, d.nz, -d.w / 2, d.w / 2, (d.t ?? WALL_T) + 0.3), y: groundRef + d.ht }));
+  for (const w of plan.wins || []) doors.push({ ...slot(w.x1, w.z1, w.tx, w.tz, w.nx, w.nz, w.s0, w.s1, (w.t ?? WALL_T) + 0.3), y0: gb + w.y0, y: gb + w.y1 });
+  const props = plan.props.map(p => { const ring = rect(p.cx, p.cz, p.ux, p.uz, p.ha, p.hb); return { ring, bb: bboxOf(ring), top: p.ht, y: groundRef + p.ht, y0: p.y0 ? groundRef + p.y0 : undefined, kind: p.kind === 0 ? 6 : 5, prop: true, base: 0 }; });
+  return { inner: plan.inner, ib, rooms, ceil, doors, props, near: plan.shop && nearLists([props]), slabs: plan.shop ? [{ y0: -1e3, y: groundRef, slab: true }] : undefined, top, floor: groundRef };   // the floor of a shop is solid: a grenade lies on it, a bullet does not go in under it
+}
+// the things of each storey by squares of 4 m: a shopping centre holds hundreds, the arches of an arsenal are hundreds of pieces
+function nearLists(pf) {
+  return pf.map(list => { const m = new Map(); for (const p of list) for (let i = Math.floor(p.bb[0] / 4); i <= Math.floor(p.bb[2] / 4); i++) for (let j = Math.floor(p.bb[1] / 4); j <= Math.floor(p.bb[3] / 4); j++) { const k = i * 65536 + j; let l = m.get(k); if (!l) m.set(k, l = []); l.push(p); } return m; });
 }
 /* a point (x, z) inside the outline of the hall b at the height y (absolute; null: a body standing on the floor): the
    prop that stands there, the hall itself where it is solid (the walls, the roof over the room), or null where it is open */
@@ -224,7 +227,7 @@ const canopyPlate = (h, gb) => ({ base: h - 0.25, y0: gb + h - 0.25, y: gb + h }
 // grid inside. A house stands on its plinth, a warehouse on a thin slab.
 function floorLevel(plan, gb, ground) {
   if (plan.floor != null) return plan.floor;   // measured (src/fortress/hall-plans.mjs)
-  const floor = gb + (plan.yb ?? 0.06);
+  const floor = plan.low && ground ? -Infinity : gb + (plan.yb ?? 0.06);   // low: on the ground inside, however high the hill behind the house
   if (!ground || plan.ser) return floor;
   const r = plan.inner, [x0, z0, x1, z1] = bboxOf(r);
   let hi = -Infinity;
@@ -233,4 +236,4 @@ function floorLevel(plan, gb, ground) {
   return Math.max(hi + 0.03, floor);
 }
 
-export { CANOPY_SKIP, CEIL, WALL_T, area2, bboxOf, canopyPlate, edgeDist, edgeGaps, edgeN, floorLevel, footprints, hallWalls, hash, insetOk, obb, offsetRing, pip, rampY, rect, solidParts, warehousePlans, whAt, whOpen };
+export { CANOPY_SKIP, CEIL, WALL_T, area2, bboxOf, canopyPlate, edgeDist, edgeGaps, edgeN, floorLevel, footprints, hallWalls, hash, insetOk, nearLists, obb, offsetRing, pip, rampY, rect, solidParts, warehousePlans, whAt, whOpen };

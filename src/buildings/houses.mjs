@@ -12,7 +12,7 @@
 
    Heights in the plan are over the floor (the top of the plinth: yb over the level the house stands at), the windows
    over that level (they follow the facade's storeys). houseOpen makes them absolute for buildingAt (whAt). */
-import { WALL_T, area2, bboxOf, edgeDist, edgeN, footprints, hash, insetOk, obb, offsetRing, pip, rect } from './warehouses.mjs';
+import { WALL_T, area2, bboxOf, edgeDist, edgeN, footprints, hash, insetOk, nearLists, obb, offsetRing, pip, rect } from './warehouses.mjs';
 import { SegGrid } from '../core/seg-grid.mjs';
 import { GATE, gatePlan } from '../landmarks/fence-gates.mjs';
 import { worksGate } from '../landmarks/works-plan.mjs';
@@ -828,11 +828,6 @@ function houseOpen(plan, fa, gb) {
   for (let k = 1; k < plan.floors; k++) slabs.push({ y0: fa + k * fh - plan.slab, y: fa + k * fh, holes: plan.holes[k].length ? plan.holes[k] : null, slab: true });
   const up = [...plan.flights, ...(plan.entries || []).map(s => ({ ...s, entry: true }))], ramps = up.length ? up.map(s => ({ ring: s.ring, bb: bboxOf(s.ring), cx: s.cx, cz: s.cz, ux: s.ux, uz: s.uz, ha: s.ha, y0: fa + s.y0, y1: fa + s.y1, prop: true, kind: 6, base: 0, top: s.y1, entry: s.entry })) : null;
   return { inner: plan.inner, ib: bboxOf(plan.inner), rooms: [plan.inner], ceil: fa + plan.ceil, doors, props, pf, fh, slabs, ramps, ways: plan.entries && ramps.filter(r => r.entry), vault: plan.vault, near: plan.hand && nearLists(pf), top: gb + plan.h, floor: fa, house: true };
-}
-
-// the things of each storey by squares of 4 m: the arches of an arsenal are hundreds of pieces
-function nearLists(pf) {
-  return pf.map(list => { const m = new Map(); for (const p of list) for (let i = Math.floor(p.bb[0] / 4); i <= Math.floor(p.bb[2] / 4); i++) for (let j = Math.floor(p.bb[1] / 4); j <= Math.floor(p.bb[3] / 4); j++) { const k = i * 65536 + j; let l = m.get(k); if (!l) m.set(k, l = []); l.push(p); } return m; });
 }
 
 // Walking barriers inside a house, in absolute metres. The facade itself is
