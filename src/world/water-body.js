@@ -6,8 +6,8 @@ import { bedDepth, shoreDist, shoreGrid } from './water-depth.mjs';
    The surface is the one the page draws (src/world/ground.js: waterLevel less 0.1), the bed the modelled one of
    src/world/water-depth.mjs: the further from the bank, the deeper, down to 4.5 m. The page draws the water over the
    whole outline of OSM, also where its edge runs a few metres up the bank (the ground there writes no depth and the
-   water fades in over 3.5 m from the outline, src/world/water.js) — so the water is the outline's, and its shelf starts
-   at the outline. Not water: the dry ground of a fine patch that lays out its own bed (the pond of Olimpiskais centrs:
+   water fades in from a line a few metres off the outline, src/world/water.js) — so the water is the outline's, and its
+   shelf starts at the outline. Not water: the dry ground of a fine patch that lays out its own bed (the pond of Olimpiskais centrs:
    there the triangles over the bank are not drawn, src/world/ground.js), and a road across the water at its own level —
    a dam, a culvert, a ford, a footbridge in a park a hand over the pond (the walk went over them before, the banks held
    only the deep water off): no room under it to swim. Under a bridge 2 m and more over the water the water is water;

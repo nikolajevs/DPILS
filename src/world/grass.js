@@ -98,13 +98,13 @@ let NONE = null;
 function layerMat(key, own) {
   if (own) return topMat(true, own.look, 0, [1, 1, 1], own);
   const k = key.replace(/^ground-/, '').replace(/-hex$/, '');
-  if (k === 'land') return topMat(true, [-1, 0, 0, 1], -1, [1, 1, 1], null, SOFT.land);
-  if (k === 'dirt') return topMat(false, [0, 0, 0, 0], 0, [1, 1, 1], null, SOFT.dirt);
+  const soft = SOFT[k] || 0;
+  if (k === 'land') return topMat(true, [-1, 0, 0, 1], -1, [1, 1, 1], null, soft);
   if (k === 'base') return topMat(true, [0.14, 1, 0.6, 1], 0);
-  if (k === 'park-lawn') return topMat(true, [0.07, 1, 0.1, 1], 0, [0.27, 0.32, 0.16]);
+  if (k === 'park-lawn') return topMat(true, [0.07, 1, 0.1, 1], 0, [0.27, 0.32, 0.16], null, soft);
   if (k === 'spw-lawn') return topMat(true, [0.05, 1, 0, 1], 0);
   if (k === 'sch-pitch') return topMat(true, [0.04, 1, 0, 1], 6);
-  return NONE;
+  return soft ? topMat(false, [0, 0, 0, 0], 0, [1, 1, 1], null, soft) : NONE;
 }
 function findLayers() {
   layers = []; stones = []; NONE = topMat(false, [0, 0, 0, 0], 0); const mats = new Map();

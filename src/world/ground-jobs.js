@@ -25,6 +25,15 @@ async function cutHere({ flat, tris, tol, dips, closer, soft }) {
   if (due()) await pause(); return { ...job.out, dip: dips ? byPage({ do: 'dips', ...job.out }).dip : null, rim: soft ? byPage({ do: 'rim', ...job.out, tol, dips, soft }).rim : null };
 }
 
+/* The soft edge of a mesh { flat, tris } the page has laid into the builder b itself, soft metres wide (src/world/soft-edge.mjs),
+   laid right after it; col: its colour, or a function of x, z. The key of its material must be in SOFT (src/render/materials.js) */
+function layEdge(b, { flat, tris }, soft, tol, col) {
+  const r = TERR.on && byPage({ do: 'rim', flat, tris, tol, soft }).rim; if (!r) return;
+  const v0 = b.v; b.ensure(r.t.length);
+  for (let i = 0; i < r.t.length; i++) { const x = r.flat[2 * i], z = r.flat[2 * i + 1]; b.soft(b.vert(x, 0, z, 0, 1, 0, typeof col === 'function' ? col(x, z) : col), r.t[i]); }
+  for (let i = 0; i < r.tris.length; i += 3) b.triUp(v0 + r.tris[i], v0 + r.tris[i + 1], v0 + r.tris[i + 2]);
+}
+
 /* The meshes parts: [{ flat, tris, tol, dips, soft }] cut until they lie on the ground → a function that gives the promise
    of the i-th: { flat, tris, dip, rim } (dip: [node of the height grid, metres …], how much the deep grid goes down under
    it; rim: the soft rim round it, soft metres wide, src/world/soft-edge.mjs).
@@ -97,4 +106,4 @@ async function sagOf(meshes, base, rings) {
   }
 }
 
-export { cutGrid, cutMeshes, giveGround, sagOf };
+export { cutGrid, cutMeshes, giveGround, layEdge, sagOf };

@@ -4,7 +4,7 @@ import { fortCut } from '../fortress/ground-height.js';
 import { FORT_TOWN } from '../fortress/fort-circle.mjs';
 import { fortPond } from '../fortress/works.mjs';
 import { AREAS, M_ASPH, M_LAND, M_MARK, WATER, WMASK, matBank, waterMask } from './data.js';
-import { SMALL_WATER, prepShore, waterDeep, waterDepth, waterMat } from './water.js';
+import { bankAt, bankOf, prepShore, waterDepth, waterMat } from './water.js';
 import { AREA_GRP, AREA_HEX, AREA_ORDER, AREA_SOFT } from './palette.js';
 import { groundMaterial } from '../render/materials.js';
 import { detailTex } from '../render/textures.js';
@@ -17,7 +17,7 @@ import { UP } from './underpass.js';
 import { RING_AREAS } from './roundabouts.js';
 import { scene } from '../render/renderer.js';
 import { due, pause, rest } from '../core/pause.js';
-import { EDGE_MAX, GB, polyA } from '../core/geometry.js';
+import { GB, polyA } from '../core/geometry.js';
 import { mainAxis } from '../core/paving.js';
 import { bbox, dec, hb, pip, rnd, sh, triangulate } from '../core/util.js';
 import { C, HX, HY, WL } from '../core/env.js';
@@ -140,6 +140,29 @@ async function terrainDepth(dip) {
     for (let j = Math.max(0, Math.floor((z0 - W.Z0) / W.S)), j1 = Math.min(W.NZ - 1, Math.floor((z1 - W.Z0) / W.S)); j <= j1; j++)
       for (let i = Math.max(0, Math.floor((x0 - W.X0) / W.S)), i1 = Math.min(W.NX - 1, Math.floor((x1 - W.X0) / W.S)); i <= i1; i++) if (W.o[j * W.NX + i]) return true;
     return false; };
+  /* The triangles tris of a grid (b, its vertices F, their heights y) without the water: cut along the outline of the
+     water, in pieces of some 5 m. Whole triangles were kept or left out by their middle, and the tips of those kept lay
+     over the water of every bank as sharp teeth, bare of water. */
+  const dryLand = (b, F, y, tris) => {
+    const X = [], Z = [], Y = [], D = [], v0 = b.v, n0 = F.length / 2;   // the points added
+    const px = k => k < n0 ? F[2 * k] : X[k - n0], pz = k => k < n0 ? F[2 * k + 1] : Z[k - n0], py = k => k < n0 ? y(k) : Y[k - n0], pd = k => k < n0 ? bankAt(F[2 * k], F[2 * k + 1]) : D[k - n0];
+    const between = (p, q, t) => { const x = px(p) + (px(q) - px(p)) * t, z = pz(p) + (pz(q) - pz(p)) * t; X.push(x); Z.push(z); Y.push(py(p) + (py(q) - py(p)) * t); D.push(bankAt(x, z)); return n0 + X.length - 1; };
+    const out = [], cut = (p, q, r) => {
+      const x = [px(p), px(q), px(r)], z = [pz(p), pz(q), pz(r)];
+      if (!touchesWater(Math.min(...x), Math.min(...z), Math.max(...x), Math.max(...z))) { out.push(p, q, r); return; }
+      const l = [Math.hypot(x[1] - x[0], z[1] - z[0]), Math.hypot(x[2] - x[1], z[2] - z[1]), Math.hypot(x[0] - x[2], z[0] - z[2])], L = Math.max(...l), V = [p, q, r], d = V.map(pd);
+      if (Math.max(...d) > L) return;   // the open water
+      if (L > 5) { const i = l.indexOf(L), A = V[i], B = V[(i + 1) % 3], E = V[(i + 2) % 3], m = between(A, B, 0.5); cut(A, m, E); cut(m, B, E); return; }
+      const land = d.map(v => v <= 0), n = land.filter(Boolean).length;
+      if (n === 3) out.push(p, q, r); if (n === 3 || !n) return;
+      const i = land.indexOf(n === 1), A = V[i], B = V[(i + 1) % 3], E = V[(i + 2) % 3], e = between(A, B, d[i] / (d[i] - d[(i + 1) % 3])), f = between(A, E, d[i] / (d[i] - d[(i + 2) % 3]));   // A alone on its side
+      if (n === 1) out.push(A, e, f); else out.push(e, B, E, e, E, f);
+    };
+    for (let t = 0; t < tris.length; t += 3) cut(tris[t], tris[t + 1], tris[t + 2]);
+    b.ensure(n0 + X.length);
+    for (let k = 0; k < n0 + X.length; k++) b.vert(px(k), py(k), pz(k), 0, 1, 0, C0);
+    for (let t = 0; t < out.length; t += 3) b.triUp(v0 + out[t], v0 + out[t + 1], v0 + out[t + 2]);
+  };
   await rest(); const cell = (b, k, tw) => { if (tw) { b.triUp(k, k + 1, k + nx); b.triUp(k + 1, k + nx + 1, k + nx); } else { b.triUp(k, k + 1, k + nx + 1); b.triUp(k, k + nx + 1, k + nx); } };
   /* The deep grid hugs the ground too (it is the base ground lowered offAt), so a crest hides the streets and land use
      behind it: they are drawn after this grid and depth-test against it. The coarse 20 m grid sat metres under the ground
@@ -149,12 +172,10 @@ async function terrainDepth(dip) {
     for (let t = 0; t < T.length; t += 3) {
       const a = T[t], b = T[t + 1], c = T[t + 2];
       const cx = (F[2 * a] + F[2 * b] + F[2 * c]) / 3, cz = (F[2 * a + 1] + F[2 * b + 1] + F[2 * c + 1]) / 3;
-      if (touchesWater(cx, cz, cx, cz) || inPatch(cx, cz, cx, cz)) continue;
+      if (inPatch(cx, cz, cx, cz)) continue;
       keep.push(a, b, c);
     }
-    g.ensure(F.length / 2);
-    for (let i = 0; i < F.length; i += 2) g.vert(F[i], y(i >> 1), F[i + 1], 0, 1, 0, C0);
-    for (let t = 0; t < keep.length; t += 3) g.triUp(keep[t], keep[t + 1], keep[t + 2]);
+    dryLand(g, F, y, keep); await rest();
   } else {
     g.ensure(nx * nz);
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) g.vert(TERR.x0 + i * s, -OFF[j * nx + i], TERR.z0 + j * s, 0, 1, 0, C0);
@@ -185,7 +206,6 @@ async function terrainDepth(dip) {
     for (let t = 0; t < T.length; t += 3) {
       const a = T[t], b = T[t + 1], c = T[t + 2];
       const cx = (F[2 * a] + F[2 * b] + F[2 * c]) / 3, cz = (F[2 * a + 1] + F[2 * b + 1] + F[2 * c + 1]) / 3;
-      if (touchesWater(cx, cz, cx, cz)) continue;
       const lat = cutTouches([cx, cz, cx, cz]);
       if (inPatch(cx, cz, cx, cz) && !topPatch(cx, cz)) {
         if (!lat) continue;
@@ -195,9 +215,7 @@ async function terrainDepth(dip) {
       } else if (lat && cutInward(cx, cz)[2] < CUT.BLEND + s) continue;
       keep.push(a, b, c);
     }
-    top.ensure(F.length / 2);
-    for (let i = 0; i < F.length; i += 2) top.vert(F[i], y(i >> 1), F[i + 1], 0, 1, 0, C0);
-    for (let t = 0; t < keep.length; t += 3) top.triUp(keep[t], keep[t + 1], keep[t + 2]);
+    dryLand(top, F, y, keep); await rest();
   } else {
     top.ensure(nx * nz);
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) top.vert(TERR.x0 + i * s, (DEEP + 0.4) - OFF[j * nx + i] - TOP_CLEAR, TERR.z0 + j * s, 0, 1, 0, C0);
@@ -286,16 +304,15 @@ async function buildGround() {
   for (let t = 0; t < bs.tris.length; t += 3) base.triUp(bs.tris[t], bs.tris[t + 1], bs.tris[t + 2]);
   const gm0 = base.mesh(matBase); gm0.renderOrder = -50; gm0.frustumCulled = false; gm0.receiveShadow = true; scene.add(gm0);
   if (TERR.on) { BASESUB = bs; DIP = new Float32Array(TERR.nx * TERR.nz); dig(bs.dip); }
-  await prepShore();   // the distance from the banks that waterDeep and the water read, in parts (src/world/water.js)
+  await prepShore();   // the distance from the banks that bankOf and the water read, in parts (src/world/water.js)
   const colors = {}; for (const k in AREA_HEX) colors[k] = hb(AREA_HEX[k]);
-  const land = new GB(false), wet = [[[], []], [[], []]], bank = new GB(false);   // the water: [positions, indices] with the field of src/world/water.js, then the small ponds
-  // of each vertex of the land: its kind of ground, for its macro field (AREA_GRP), and how far across the soft edge of its area it lies (EDGE, src/render/materials.js)
-  let grpN = new Uint8Array(1 << 16), edgeN = new Uint8Array(1 << 16);
+  const land = new GB(false), wp = [], wi = [], wk = [], bank = new GB(false);   // the water: positions, indices, how wide its soft bank is (bankOf, src/world/water.js)
+  let grpN = new Uint8Array(1 << 16);   // the kind of ground of each vertex of the land, for its macro field (AREA_GRP)
   for (let n = 0; n < AREAS.length; n++) {
     if (due()) await pause();
     const a = AREAS[n], { flat, tris, dip, rim } = await areaCut(n);
     if (a.cls === 0) {
-      const [wp, wi] = wet[waterDeep(a) ? 0 : 1], v0 = wp.length / 3; for (let i = 0; i < flat.length; i += 2) { if ((i & 4095) === 0 && due()) await pause(); wp.push(flat[i], TERR.on ? waterLevel(flat[i], flat[i + 1]) - 0.1 - terrainH(flat[i], flat[i + 1]) : WL, flat[i + 1]); }
+      const v0 = wp.length / 3, soft = bankOf(a); for (let i = 0; i < flat.length; i += 2) { if ((i & 4095) === 0 && due()) await pause(); wp.push(flat[i], TERR.on ? waterLevel(flat[i], flat[i + 1]) - 0.1 - terrainH(flat[i], flat[i + 1]) : WL, flat[i + 1]); wk.push(soft); }
       // in a fine patch that lays out the bed (bed) the outline of OSM runs up the banks here and there: no water where all
       // of a triangle stands on ground 0.2 m or more over the surface (the bank, which then shows as one)
       const onBed = (x, z) => PATCHES.some(P => P.bed && x >= P.bb[0] && x <= P.bb[2] && z >= P.bb[1] && z <= P.bb[3]);
@@ -318,7 +335,7 @@ async function buildGround() {
     const yard = (a.cls === 3 || a.cls === 8) && inFortTown(a.rings[0]), cls = yard ? 3 : a.cls;
     const v0 = land.v, col = yard ? FORT_GRASS : sh(colors[cls], 0.94 + rnd(n, 3) * 0.12);
     const nv = (flat.length + (rim ? rim.flat.length : 0)) / 2; land.ensure(nv);
-    if (grpN.length < v0 + nv) { const more = a => { const b = new Uint8Array(Math.max(a.length * 2, v0 + nv)); b.set(a); return b; }; grpN = more(grpN); edgeN = more(edgeN); }
+    if (grpN.length < v0 + nv) { const g2 = new Uint8Array(Math.max(grpN.length * 2, v0 + nv)); g2.set(grpN); grpN = g2; }
     grpN.fill(AREA_GRP[cls] || 0, v0, v0 + nv);
     const lay = AREA_GRP[cls] === 8 ? mainAxis(a.rings) : [0, 0];   // a square: the direction of its paving, in the normal (its shader takes that of the terrain)
     for (let i = 0; i < flat.length; i += 2) land.vert(flat[i], 0, flat[i + 1], lay[0], 1, lay[1], col);
@@ -326,24 +343,23 @@ async function buildGround() {
     if (!rim) continue;
     // its soft edge, painted right after it: under the areas that come later, over those before it
     const F = rim.flat, T = rim.tris, r0 = land.v;
-    for (let i = 0; i < F.length; i += 2) { edgeN[land.v] = Math.round(rim.t[i >> 1] * EDGE_MAX); land.vert(F[i], 0, F[i + 1], lay[0], 1, lay[1], col); }
+    for (let i = 0; i < F.length; i += 2) land.soft(land.vert(F[i], 0, F[i + 1], lay[0], 1, lay[1], col), rim.t[i >> 1]);
     for (let i = 0; i < T.length; i += 3) land.triUp(r0 + T[i], r0 + T[i + 1], r0 + T[i + 2]);
   }
   const nv = land.v;
-  await rest(); const lm = land.mesh(M_LAND); if (lm) { lm.geometry.setAttribute('aGrp', new THREE.BufferAttribute(grpN.slice(0, nv), 1, true)); lm.geometry.setAttribute('aEdge', new THREE.BufferAttribute(edgeN.slice(0, nv), 1, true)); lm.renderOrder = -40; lm.frustumCulled = false; lm.receiveShadow = true; scene.add(lm); }
+  await rest(); const lm = land.mesh(M_LAND); if (lm) { lm.geometry.setAttribute('aGrp', new THREE.BufferAttribute(grpN.slice(0, nv), 1, true)); lm.renderOrder = -40; lm.frustumCulled = false; lm.receiveShadow = true; scene.add(lm); }
   baseCut = areaCut = null;
   if (BASESUB) baseSurf = surfaceIndex(BASESUB, terrainH, HX, HY);
   if (LANDSUB) landSurf = surfaceIndex(LANDSUB, terrainH, HX, HY);
   // before the ground colour layers: the bank writes depth, so the grass drawn over it hides the bank behind a hummock
   const bm = bank.mesh(matBank); if (bm) { bm.renderOrder = -55; bm.frustumCulled = false; scene.add(bm); }
-  wet.forEach(([wp, wi], k) => {
-    if (!wp.length) return;
+  if (wp.length) {
     const water = new THREE.BufferGeometry(), uv = [], nrm = [];
     for (let i = 0; i < wp.length; i += 3) { uv.push(wp[i] / 24, wp[i + 2] / 24); nrm.push(0, 1, 0); }
-    water.setAttribute('position', new THREE.Float32BufferAttribute(wp, 3)); water.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); water.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    water.setIndex(wi); const wm = new THREE.Mesh(water, k ? waterMat(SMALL_WATER) : waterMat()); wm.renderOrder = -38; wm.frustumCulled = false; wm.userData.noProbe = true; scene.add(wm);   // the water does not mirror itself in the city cubes
+    water.setAttribute('position', new THREE.Float32BufferAttribute(wp, 3)); water.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); water.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); water.setAttribute('aBank', new THREE.Float32BufferAttribute(wk, 1));
+    water.setIndex(wi); const wm = new THREE.Mesh(water, waterMat()); wm.renderOrder = -38; wm.frustumCulled = false; wm.userData.noProbe = true; scene.add(wm);   // the water does not mirror itself in the city cubes
     scene.add(waterDepth(water));   // the depth of its surface, for the screen-space mirror (src/world/water.js)
-  });
+  }
 }
 
 /* After the streets, sidewalks, rails and paved grounds (src/world/streets.js, src/landmarks/), the depth grids: lowered

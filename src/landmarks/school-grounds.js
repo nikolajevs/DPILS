@@ -5,6 +5,7 @@ import { groundMaterial } from '../render/materials.js';
 import { detailTex } from '../render/textures.js';
 import { scene } from '../render/renderer.js';
 import { TERR, subTris } from '../world/terrain.js';
+import { layEdge } from '../world/ground-jobs.js';
 
 /* ---------- the sports grounds of the schools ----------
    From schools.js (OpenStreetMap): every pitch with its surface (artificial turf mown in stripes, grass, tartan, asphalt,
@@ -20,11 +21,12 @@ const SURF = { artificial_turf: '#447834', grass: '#587a3c', tartan: '#a5493b', 
 const WHITE = [244, 244, 240], YEL = hb('#e8c43a');
 
 function groundMesh(b, mat, order) { const m = b.mesh(mat); if (m) { m.renderOrder = order; m.frustumCulled = false; m.receiveShadow = true; scene.add(m); } }
-// a polygon on the ground in one colour, subdivided to follow the terrain
-function fillPoly(b, rings, col) {
+// a polygon on the ground in one colour, subdivided to follow the terrain; soft: the width of its soft edge, metres
+function fillPoly(b, rings, col, soft = 0) {
   const t0 = triangulate(rings), { flat, tris } = TERR.on ? subTris(t0.flat, t0.tris, 0.25) : t0, v0 = b.v; b.ensure(flat.length / 2);
   for (let i = 0; i < flat.length; i += 2) b.vert(flat[i], 0, flat[i + 1], 0, 1, 0, col);
   for (let i = 0; i < tris.length; i += 3) b.triUp(v0 + tris[i], v0 + tris[i + 1], v0 + tris[i + 2]);
+  if (soft) layEdge(b, { flat, tris }, soft, 0.25, col);
 }
 // a rectangle in the frame of a pitch (u along it, v across), cut into pieces of about 4 m so it follows the terrain
 function rectUV(b, o, u0, u1, v0, v1, col) {
