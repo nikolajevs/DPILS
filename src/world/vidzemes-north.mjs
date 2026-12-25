@@ -1,5 +1,8 @@
 // Vidzemes between the Kārklu and Latgales roundabouts. Two parallel tracks,
 // mapped in opposite directions, share a formation and a single pair of abutments.
+// East of the bridge the walk and cycle tunnel goes under the same embankment; its mouths are laid in the same patch.
+import { mouthGround, mouthSkip } from './vidzemes-tunnel.mjs';
+
 const X = -1085.68, Z = -1027.25, angle = Math.atan2(-0.418, 1);
 const tx = Math.cos(angle), tz = Math.sin(angle), half = 10.25;
 const along = (x, z) => (x - X) * tx + (z - Z) * tz;
@@ -52,9 +55,10 @@ function northPatch(ground) {
     const h = ground(x, z), floor = roadH(z), crest = railH(along(x, z));
     const verge = floor + (h - floor) * ease(edge / 6);
     const bank = floor + (crest - floor) * ease((edge - 0.1) / 1.05);
-    d[j * nx + i] = w * (verge + (bank - verge) * shoulder(across(x, z)) - h);
+    const g = h + w * (verge + (bank - verge) * shoulder(across(x, z)) - h);
+    d[j * nx + i] = mouthGround(x, z, g) - h;
   }
-  return { x0, z0, nx, nz, s, d, ds: 1, dm: 0.25 };
+  return { x0, z0, nx, nz, s, d, ds: 1, dm: 0.25, mt: 0.7, skip: mouthSkip };
 }
 
 export { across, along, face, northGrade, northPatch, northTrack, northWalkJoint, railH, roadH, shoulder };
