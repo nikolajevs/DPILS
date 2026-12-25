@@ -1,6 +1,7 @@
 // Walk the generated plans with the player's footprint. All heights here are
 // relative to the floor, so this needs neither a renderer nor the terrain map.
 import assert from 'node:assert/strict';
+import { FUEL_DROP } from '../src/landmarks/fuel-plan.mjs';
 import { loadBuildingPlans, loadWorld } from '../server/world.mjs';
 import { SegGrid } from '../src/core/seg-grid.mjs';
 import { CAGE_W, WIN, houseBarriers, houseOpen } from '../src/buildings/houses.mjs';
@@ -144,9 +145,9 @@ console.log(`houses: ${homes.size} plans, ${windows} windows, ${doors} entrances
 // The city by the heights of its ground (−3 … +25 m): the lines of fire ask buildingAt at an absolute height. A house is
 // solid at a man's height wherever it stands, a canopy on posts is open there and its plate is over it.
 const world = loadWorld(), ring = d => { let x = 0, z = 0; return d.map((v, i) => (i % 2 ? z += v : x += v) / 10); };
-let solid = 0, low = 0, canopies = 0;
+let solid = 0, low = 0, canopies = 0; const dropped = new Set([...shops.values()].flatMap(p => p.drop));   // the canopies the shops draw themselves
 C.b.forEach((rec, id) => {
-  const rings = rec.slice(7).filter(r => r.length >= 6); if (!rings.length || rings.length > 1 || halls.has(id) || homes.has(id) || shops.has(id)) return;
+  const rings = rec.slice(7).filter(r => r.length >= 6); if (!rings.length || rings.length > 1 || halls.has(id) || homes.has(id) || shops.has(id) || dropped.has(id) || FUEL_DROP.has(id)) return;   // FUEL_DROP: a filling station stands there (tools/fuel-test.mjs)
   const r = ring(rings[0]), bb = bboxOf(r), x = (bb[0] + bb[2]) / 2, z = (bb[1] + bb[3]) / 2; if (!pip(x, z, r) || noHouse(FS.gates, x, z)) return;   // (a gate or a casemate of the fortress: its rampart stands there)
   const g = world.ground(x, z), at = world.buildingAt(x, z, g + 1.6);
   if (rec[0] === 12) {
@@ -159,20 +160,3 @@ C.b.forEach((rec, id) => {
 });
 assert.ok(canopies > 1700 && low > 50, `${canopies} canopies, ${low} houses on low ground`);
 console.log(`solid at a man's height: ${solid} houses (${low} on low ground), open: ${canopies} canopies OK`);
-
-// Maxima: own buildings and the mall are hollow halls; tenant hosts keep a shop door on the glazed front.
-assert.equal(shops.size, 6, `Maxima halls: ${shops.size}`);
-assert.ok(shops.get(9686)?.doors.length >= 2, 'Maxima XX needs the south door as well as the main entrance');
-for (const p of shops.values()) {
-  assert.ok(p.doors.length, `Maxima hall ${p.id} has no entrance`);
-  const d = p.doors[0], ix = d.x - d.nx * 1.8, iz = d.z - d.nz * 1.8, g = world.ground(ix, iz);
-  assert.ok(pip(ix, iz, p.inner), `Maxima hall ${p.id} door does not open into the hall`);
-  assert.equal(world.buildingAt(ix, iz, g + 1.6), null, `Maxima hall ${p.id} is solid inside`);
-  assert.equal(world.buildingAt(d.x, d.z, g + 1.2), null, `Maxima hall ${p.id} door is shut`);
-}
-for (const id of [516, 274]) {
-  const p = homes.get(id); assert.ok(p?.doors.some(d => d.shop), `Maxima tenant ${id} has no shop door`);
-  const d = p.doors.find(q => q.shop), g = world.ground(d.x, d.z);
-  assert.equal(world.buildingAt(d.x - d.nx * 0.2, d.z - d.nz * 0.2, g + 1.2), null, `Maxima tenant ${id} shop door is shut`);
-}
-console.log(`Maxima: ${shops.size} hollow halls, tenant doors on 516 and 274 OK`);

@@ -12,7 +12,7 @@
 
    Heights in the plan are over the floor (the top of the plinth: yb over the level the house stands at), the windows
    over that level (they follow the facade's storeys). houseOpen makes them absolute for buildingAt (whAt). */
-import { WALL_T, area2, bboxOf, edgeDist, edgeN, footprints, hash, insetOk, obb, offsetRing, pip, rect } from './warehouses.mjs';
+import { WALL_T, area2, bboxOf, edgeDist, edgeN, footprints, hash, insetOk, nearLists, obb, offsetRing, pip, rect } from './warehouses.mjs';
 import { SegGrid } from '../core/seg-grid.mjs';
 import { GATE, gatePlan } from '../landmarks/fence-gates.mjs';
 import { worksGate } from '../landmarks/works-plan.mjs';
@@ -40,7 +40,7 @@ const HSKIP = new Set([
   608, 671, 728, 752, 987, 1000, 1012, 1142, 1164, 1169, 1178, 1206, 1233, 1235, 1237, 1267, 1269, 1447, 1477,
   1710, 1739, 1802, 1803, 1848, 2317, 2346, 2443, 2446, 2848, 3034, 3310, 3367, 3408, 3712, 4067, 4347, 4355,
   4368, 4394, 4546, 4559, 4695, 4725, 4797, 4935, 5025, 5026, 5027, 5029, 5030, 5206, 5220, 5349, 5350, 6015, 6017,
-  6222, 7927, 9078, 9240, 9583, 9598, 9599, 9600, 9605, 9606, 9608, 9611, 9624, 9625, 9638, 9639, 9642, 9643, 9644,
+  6222, 6615, 7927, 9078, 9240, 9583, 9598, 9599, 9600, 9605, 9606, 9608, 9611, 9624, 9625, 9638, 9639, 9642, 9643, 9644,
   9645, 9646, 9647, 9655, 9663, 9686, 16623, 17794
 ]);
 
@@ -834,11 +834,6 @@ function houseOpen(plan, fa, gb) {
   for (let k = 1; k < plan.floors; k++) slabs.push({ y0: fa + k * fh - plan.slab, y: fa + k * fh, holes: plan.holes[k].length ? plan.holes[k] : null, slab: true });
   const up = [...plan.flights, ...(plan.entries || []).map(s => ({ ...s, entry: true }))], ramps = up.length ? up.map(s => ({ ring: s.ring, bb: bboxOf(s.ring), cx: s.cx, cz: s.cz, ux: s.ux, uz: s.uz, ha: s.ha, y0: fa + s.y0, y1: fa + s.y1, prop: true, kind: 6, base: 0, top: s.y1, entry: s.entry })) : null;
   return { inner: plan.inner, ib: bboxOf(plan.inner), rooms: [plan.inner], ceil: fa + plan.ceil, doors, props, pf, fh, slabs, ramps, ways: plan.entries && ramps.filter(r => r.entry), vault: plan.vault, near: plan.hand && nearLists(pf), top: gb + plan.h, floor: fa, house: true };
-}
-
-// the things of each storey by squares of 4 m: the arches of an arsenal are hundreds of pieces
-function nearLists(pf) {
-  return pf.map(list => { const m = new Map(); for (const p of list) for (let i = Math.floor(p.bb[0] / 4); i <= Math.floor(p.bb[2] / 4); i++) for (let j = Math.floor(p.bb[1] / 4); j <= Math.floor(p.bb[3] / 4); j++) { const k = i * 65536 + j; let l = m.get(k); if (!l) m.set(k, l = []); l.push(p); } return m; });
 }
 
 // Walking barriers inside a house, in absolute metres. The facade itself is

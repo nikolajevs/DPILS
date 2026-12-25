@@ -8,12 +8,18 @@ import { lmRegisterOutline } from './tv-tower.js';
 import { lmBench } from './heat-plant.js';
 import { band, flatPlain, flatRoof, roofFace, tileOf } from '../buildings/walls.js';
 import { ROOFPAL } from '../world/palette.js';
-import { BLD, ROAD, inBuilding, onRoad } from '../world/data.js';
+import { BLD, COL, ROAD, inBuilding, onRoad } from '../world/data.js';
 import { box, polyA } from '../core/geometry.js';
 import { area2, bbox, edgeN, hb, insetOk, obb, offsetRing, pick, pip, reversed, rnd } from '../core/util.js';
 import { TERR, terrainH } from '../world/terrain.js';
 import { mkCanvas, toTex } from '../render/textures.js';
 import { glaze, paneBar, paneMark, tilePanes } from './glazing.js';
+import { builders, mark, openFronts } from './carve.js';
+import { SHOPS as PLANS, farPatch, openShop } from '../buildings/shop-draw.js';
+import { shopBase } from '../buildings/shops-plan.mjs';
+import { floorLevel, hallWalls } from '../buildings/warehouses.mjs';
+import { hallCollision } from '../buildings/warehouse-draw.js';
+import { roofSet } from '../buildings/roofs.js';
 
 /* ---------- supermarkets: Rimi, Maxima, Mego, Lidl and Beta; the Ditton nams and Solo shopping centres ----------
    Every store of the five chains in Daugavpils that OpenStreetMap knows (shop=supermarket|convenience with their
@@ -234,7 +240,7 @@ function shAtlas() {
     // the cut-out letters on the drum of Ditton nams (alpha), the board of the Solo trade park with its logo
     ['ditton', 13.0, 2.4, () => { text('DITTON NAMS', 0, 0.1, 13, 2.2, '#e9bb3a', { font: 'Georgia, "Times New Roman", serif', wt: 700, glow: '#ffd25a', outline: '#5a4410' }); }],
     ['dittonGallery', 5.4, 1.0, () => { R(0, 0, 5.4, 1.0, '#eceeed'); text('GALERIJA', 0.12, 0.05, 5.16, 0.9, '#303a40', { wt: 900, glow: '#303a40' }); }],
-    ['dittonGallery2', 7.2, 1.0, () => { R(0, 0, 7.2, 1.0, '#eceeed'); text('GALERIJA · 2. STĀVS', 0.12, 0.05, 6.96, 0.9, '#303a40', { wt: 800, glow: '#303a40' }); }],
+    ['dittonGallery2', 7.2, 1.0, () => { R(0, 0, 7.2, 1.0, '#eceeed'); text('GALERIJA', 0.12, 0.05, 6.96, 0.9, '#303a40', { wt: 800, glow: '#303a40' }); }],
     ['dittonPassaza', 5.2, 1.0, () => { R(0, 0, 5.2, 1.0, '#eceeed'); text('PASĀŽA', 0.12, 0.05, 4.96, 0.9, '#303a40', { wt: 900, glow: '#303a40' }); }],
     ['dittonHanza', 4.8, 1.0, () => { R(0, 0, 4.8, 1.0, '#eceeed'); text('HANZA', 0.12, 0.05, 4.56, 0.9, '#303a40', { wt: 900, glow: '#303a40' }); }],
     ['dittonMarket', 6.4, 1.0, () => { R(0, 0, 6.4, 1.0, '#eceeed'); text('ZAĻAIS TIRGUS', 0.12, 0.05, 6.16, 0.9, '#303a40', { wt: 900, glow: '#303a40' }); }],
@@ -465,7 +471,7 @@ function maximaDress(K, S, r, H, front, st) {
     flat(Fw, s - w / 2, s + w / 2, y, y + h, -0.1, t);
     if (st.bikes) {
       const GR = hb('#8b9095');
-      for (const q of [-1.55, 0.45]) {
+      for (const q of [-3.3, -1.9]) {   // beside the door
         const s0 = Math.max(0.3, Math.min(L - 1.15, sc + q));
         lmBar(G, Fw.at(s0, 0.12, -1.4), Fw.at(s0, 0.82, -1.4), 0.045, GR);
         lmBar(G, Fw.at(s0 + 0.7, 0.12, -1.4), Fw.at(s0 + 0.7, 0.82, -1.4), 0.045, GR);
@@ -498,7 +504,7 @@ function maximaDress(K, S, r, H, front, st) {
   }
   if (st.bikes) {
     const GR = hb('#8b9095');
-    for (const q of [-1.55, 0.45]) {
+    for (const q of [-3.3, -1.9]) {   // beside the door
       const s0 = Math.max(0.3, Math.min(L - 1.15, sc + q));
       lmBar(G, Fw.at(s0, 0.12, -1.4), Fw.at(s0, 0.82, -1.4), 0.045, GR);
       lmBar(G, Fw.at(s0 + 0.7, 0.12, -1.4), Fw.at(s0 + 0.7, 0.82, -1.4), 0.045, GR);
@@ -524,7 +530,7 @@ function maximaXX(K, S, r, H, front, gbc) {
   lmBoxW(G, Fw, c0, c1, cy, cy + 0.65, -cd, 0, NB);
   for (let s = c0 + 0.8; s < c1 - 0.5; s += 1.6) lmBoxW(G, Fw, s - 0.12, s + 0.12, cy - 0.03, cy, -cd + 0.5, -cd + 0.74, hb('#fff6e0'));
   for (let d = 0.2; d < cd - 0.3; d += 0.34) lmBoxW(G, Fw, c1 - 3.4, c1, cy + 0.65, cy + 0.75, -d - 0.14, -d, hb('#1b2d5e'), false);
-  for (const q of [-2.2, 2.2]) { const [x, z] = freeAt(Fw, sc + q, -cd - 0.5); box(G, x, z, Fw.tx, Fw.tz, 0.12, 0.12, 0, 0.9, hb('#e0b020')); }
+  for (const q of [-2.9, 2.9]) { const [x, z] = freeAt(Fw, sc + q, -cd - 0.5); box(G, x, z, Fw.tx, Fw.tz, 0.12, 0.12, 0, 0.9, hb('#e0b020')); }
   // the shelter for the trolleys on the plain wall beside the glazing (the side with more room), the trolleys nested in a row; a bin and a rack for bikes by the vestibule
   { const room1 = L - (sc + gw / 2) - 1.5, room0 = sc - gw / 2 - 1.5, up = room1 >= room0, w = Math.min(7.5, Math.max(room0, room1)), a = up ? sc + gw / 2 + 0.7 : sc - gw / 2 - 0.7 - w, b = a + w;
     if (w > 3.5) {
@@ -949,7 +955,7 @@ function ditton(K) {
     for (const s of [1, 6.5, 12]) lmBar(G, Fw.at(s, Y + 0.75, 0.2), Fw.at(s, Y + 3.4, 0.2), 0.12, hb('#6d7276'));
     flat(Fw, 0, w, Y + 0.85, Y + 0.85 + 2.4, 0, CT.ditton, 1); }
   // The entrance list and placement follow the centre's 2021 visitor notice and OSM's mapped Hanza/Passāža doors.
-  // Each sign sits on the wall, with a glazed door, a shallow canopy, a paved apron and (at the Kandavas upper door) stairs.
+  // Each sign sits on the wall, with a glazed door, a shallow canopy and a paved apron.
   const part = key => SH.mall.ditton.find(p => p.key[0] === key);
   const wallAt = (r, q, minL) => {
     const n = r.length >> 1; let best = null;
@@ -961,27 +967,20 @@ function ditton(K) {
     }
     return best;
   };
-  const portal = (Fw, s, label, { width = 4.2, floor = 0, height = 3.15, signHeight = 0.9, stairs = false, beige = true } = {}) => {
+  const portal = (Fw, s, label, { width = 4.2, height = 3.15, signHeight = 0.9, beige = true } = {}) => {
+    const q = Fw.at(s, 0, 0); let near = 7;   // it frames the opening of the plan (src/buildings/shops-plan.mjs) that it stands at
+    for (const p of PLANS.values()) for (const e of p.doors) { const dd = Math.hypot(e.x - q[0], e.z - q[2]); if (!e.joint && dd < near && e.nx * Fw.nx + e.nz * Fw.nz > 0.9) { near = dd; s = (e.x - Fw.P[0]) * Fw.tx + (e.z - Fw.P[1]) * Fw.tz; width = e.w + 0.3; height = Math.max(2.9, e.ht + 0.1); } }
     s = Math.max(width / 2 + 0.15, Math.min(Fw.L - width / 2 - 0.15, s));
     const s0 = s - width / 2, s1 = s + width / 2, frameCol = beige ? BEIGE : hb('#aeb4b7');
-    flat(Fw, s0 + 0.12, s1 - 0.12, floor + 0.05, floor + height, -0.17, CT.door, 1);
-    frame(G, Fw, s0, s1, floor, floor + height + 0.1, 0.2, 0.3, frameCol);
-    lmBoxW(G, Fw, s0, s1, floor + height, floor + height + 0.18, -0.35, 0.15, hb('#b7bdc0'));
-    const canopyY = floor + height + 0.2;
+    flat(Fw, s0 + 0.12, s1 - 0.12, 0.05, height, -0.17, CT.door, 1);
+    frame(G, Fw, s0, s1, 0, height + 0.1, 0.2, 0.3, frameCol);
+    lmBoxW(G, Fw, s0, s1, height, height + 0.18, -0.35, 0.15, hb('#b7bdc0'));
+    const canopyY = height + 0.2;
     lmBoxW(G, Fw, s0 - 0.9, s1 + 0.9, canopyY, canopyY + 0.24, -2.15, 0.2, hb('#c6c9ca'));
     for (const q of [s0 - 0.48, s1 + 0.48]) { const [x, , z] = Fw.at(q, 0, -1.7); lmLathe(G, x, z, 0, [[0.12, 0], [0.12, canopyY]], 8, frameCol); }
-    board(K, Fw, label, s, canopyY + 0.32, signHeight, 0.32, '#e9ebea');
+    board(K, Fw, label, s, canopyY + 0.26, signHeight, 2.2, '#e9ebea');   // over the edge of the canopy, seen from under it
     const apron = [Fw.at(s0 - 0.7, 0, -0.5), Fw.at(s1 + 0.7, 0, -0.5), Fw.at(s1 + 0.7, 0, -3.8), Fw.at(s0 - 0.7, 0, -3.8)].map(p => [p[0], p[2]]);
     flatPlain(G, [new Float32Array(apron.flat())], 0.035, hb('#b5b4ae'), false);
-    if (stairs) {
-      const n = Math.ceil(floor / 0.19), tread = 0.31, stepW = width + 0.8, stairCol = hb('#aaa9a3');
-      for (let k = 0; k < n; k++) { const y = k * floor / n, d = -(n - k) * tread, [x, , z] = Fw.at(s, 0, d); box(G, x, z, Fw.tx, Fw.tz, stepW / 2, tread * 0.58, y, y + 0.16, stairCol); }
-      for (const edge of [-stepW / 2, stepW / 2]) {
-        const A = Fw.at(s + edge, 0.85, -n * tread), B = Fw.at(s + edge, floor + 0.9, -0.55);
-        lmBar(G, A, B, 0.09, hb('#73797c'));
-        for (let k = 1; k < 6; k++) { const t = k / 6, x = A[0] + (B[0] - A[0]) * t, y = A[1] + (B[1] - A[1]) * t, z = A[2] + (B[2] - A[2]) * t; lmBar(G, [x, y - 0.75, z], [x, y, z], 0.065, hb('#73797c')); }
-      }
-    }
   };
   // Main Galerija entrance on the rounded Cietokšņa face, centred with the DITTON NAMS drum and sign.
   {
@@ -989,13 +988,13 @@ function ditton(K) {
     const d = [Math.cos(a0), Math.sin(a0)], t = [-d[1], d[0]], rr = RC + 0.1, P = [cx + d[0] * rr - t[0] * 6.2, cz + d[1] * rr - t[1] * 6.2], Q = [cx + d[0] * rr + t[0] * 6.2, cz + d[1] * rr + t[1] * 6.2], Fw = lmWF(P, Q);
     portal(Fw, Fw.L / 2, 'dittonGallery', { width: 5.4 });
   }
-  // Upper Galerija access from Kandavas; a short exterior stair and rail make the second-floor door legible from the street.
+  // The Galerija entrance from Kandavas: the end of the street through the hall, open for people and cars.
   {
-    const p = part(-1400), w = p && wallAt(p.outer, [-1428, 900], 8); if (p && w) { STATE.GBC = p.gbc; portal(w.Fw, w.s, 'dittonGallery2', { width: 4.6, floor: 4.35, height: 2.8, stairs: true }); }
+    const p = part(-1400), w = p && wallAt(p.outer, [-1428, 900], 8); if (p && w) { STATE.GBC = p.gbc; portal(w.Fw, w.s, 'dittonGallery2', { width: 4.6 }); }
   }
   // Separate public entrances into Pasāža and Hanza, plus the outdoor Green Market entrance facing Cietokšņa.
   for (const [key, q, label, width] of [
-    [-1268, [-1265.3, 996.5], 'dittonPassaza', 3.5],
+    [-1268, [-1254.2, 979.9], 'dittonPassaza', 3.5],
     [-1210, [-1187.1, 897.4], 'dittonHanza', 3.7],
     [-1400, [-1428.8, 966.0], 'dittonMarket', 4.1],
   ]) {
@@ -1325,7 +1324,8 @@ function stradMall(K, S, part) {
 function lmShops(K, litPatch) {
   const [dc, dorm, dglow] = shAtlas();
   LMM.shDet = lmStd({ vertexColors: true, map: dc, alphaTest: 0.5, roughnessMap: dorm, metalnessMap: dorm, roughness: 1, metalness: 1, emissive: new THREE.Color(1, 1, 1), emissiveMap: dglow, emissiveIntensity: 0 }, 'lm-sh-det', litPatch);
-  KS.det = new LMB();
+  LMM.shFar = lmStd({ vertexColors: true, map: dc, alphaTest: 0.5, roughnessMap: dorm, metalnessMap: dorm, roughness: 1, metalness: 1, emissive: new THREE.Color(1, 1, 1), emissiveMap: dglow, emissiveIntensity: 0 }, 'lm-sh-far', s => { litPatch(s); farPatch(s); });
+  KS.det = new LMB(); const far = new LMB(), all = [KS.det, ...builders(K)], was = mark(all);
   for (const S of SHOPS) {
     if (S.k === 'box') { const p = SH.own.get(S.id); if (!p) console.warn('shops: no building for', S.n, S.a); else if (S.style === 'betaGlass') betaGlass(K, S, p); else if (S.model === 'topArodu') topArodu(K, S, p); else storeBox(K, S, p.outer, p.H, p.gbc); }
     else if (S.k === 'osm') {
@@ -1333,14 +1333,16 @@ function lmShops(K, litPatch) {
       let lo = 1e9, hi = -1e9; if (TERR.on) for (const [x, z] of S.o) { const t = terrainH(x, z); lo = Math.min(lo, t); hi = Math.max(hi, t); }
       const base = Math.min(hi - 0.15, lo + 2.5), gbc = TERR.on ? (x, y, z) => { const t = terrainH(x, z); return y <= 0.05 ? Math.min(base, t) - 0.25 - t - y : base - t; } : null, H = H_OF(S);
       if (S.model === 'magistr') { magistrComplex(K, S, gbc); continue; }
-      lmRegisterOutline([0, 0, 1, 0], S.o, 4);
+      lmRegisterOutline([0, 0, 1, 0], S.o, 4, false);
+      { const p = [...PLANS.values()].find(q => q.osm && pip(S.p[0], S.p[1], q.outer)), b = BLD[BLD.length - 1]; if (p) { const fa = floorLevel(p, base, TERR.on ? terrainH : null), c0 = COL.s.length / 6; hallCollision(p); openShop(p, b, shopBase(p, base, fa), fa, PLANS); roofSet(BLD.length - 1, { k: 0, y: H - 0.45, wt: H }, base, c0, c0 + hallWalls(p).length, [r]); } else console.warn('shops: no plan for', S.a); }
       STATE.GBC = gbc; flatPlain(K.plain, [r], H - 0.45, hb('#8d9194'), false);
       storeBox(K, S, r, H, gbc);
     } else if (S.k === 'in') { if (S.model === 'jyskCentre') jyskCentre(K, S, SH.custom.get(S.id)); else if (S.model === 'stradMall') stradMall(K, S, SH.custom.get(S.id)); else tenant(K, S, SH.host.get(S.id)); }
   }
   ditton(K); solo(K);
   STATE.GBC = null;
-  KS.det.mesh(LMM.shDet); KS.det = null;
+  openFronts(all, was, PLANS.values(), new Map([[KS.det, far], [K.det, K.far]]));   // their doors and windows stand open (src/buildings/shop-draw.js draws the inside)
+  KS.det.mesh(LMM.shDet); far.mesh(LMM.shFar, false); KS.det = null;
 }
 
 export { SHOP_TREES, SHV, lmShops, shopClaim };

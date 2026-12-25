@@ -17,7 +17,7 @@ import { fenceIndex } from '../src/world/fence-shots.mjs';
 import { footprintHoles } from '../src/buildings/passage-holes.mjs';
 import { CANOPY_SKIP, bboxOf, canopyPlate, floorLevel, footprints, hallWalls, pip as ringPip, rampY, warehousePlans, whAt, whOpen } from '../src/buildings/warehouses.mjs';
 import { CAGE_W, LANDING, buildingRecords, houseOpen, housePlans, houseWalls, yardObstacles } from '../src/buildings/houses.mjs';
-import { shopDoors, shopPlans } from '../src/buildings/shops-plan.mjs';
+import { shopBase, shopDoors, shopPlans, shopRamps } from '../src/buildings/shops-plan.mjs';
 import { darbaOf } from '../src/buildings/darba-houses.mjs';
 import { SegGrid } from '../src/core/seg-grid.mjs';
 import { FS, fortPond, fortPrep, fortStops, fortY, gateWays, gatesOf, inFort, inGateHouse, noHouse } from '../src/fortress/works.mjs';
@@ -26,6 +26,7 @@ import { OC_RAIL, PARK_WALL, parkWalls } from '../src/world/landmark-fences.mjs'
 import { fortYardWalls } from '../src/fortress/yard-plan.mjs';
 import { handPlans } from '../src/fortress/hall-plans.mjs';
 import { doorSteps, rampFeet, rampUp, underRamp, yardWays } from '../src/fortress/ramps.mjs';
+import { FUEL_DROP, fuelFences, fuelWorld } from '../src/landmarks/fuel-plan.mjs';
 import { detailAt, detailTiles, terrainDetail, terrainHeights } from '../src/world/terrain-code.mjs';
 import { waterAtRaster, waterRaster } from '../src/world/water-mask.mjs';
 import { bedDepth, shoreDist, shoreGrid } from '../src/world/water-depth.mjs';
@@ -53,7 +54,7 @@ export function loadBuildingPlans() {
   const fp = footprints(C.b, dec), halls = warehousePlans(C.b, dec, footprintHoles, fp), homes = housePlans(C.b, dec, footprintHoles, darbaOf, fp, obstacles);
   for (const [id, p] of handPlans(C.b, dec)) homes.set(id, p);   // the arsenals of the fortress and its smithy
   shopDoors(homes, C.b, dec, fp);
-  const shops = shopPlans(C.b, dec, footprintHoles, fp);
+  const shops = shopPlans(C.b, dec, footprintHoles, fp, obstacles);
   return { C, Y: YD, FN, obstacles, halls, homes, shops, other: fp.other };
 }
 
@@ -94,14 +95,16 @@ function fortressGround(gates, LAND, site, zero) {
 export function loadWorld() {
   const t0 = Date.now(), { C, Y: YD, FN, obstacles, halls, homes, shops } = loadBuildingPlans();
   const B = [], byId = [], grid = new Map(), FT = glob('fortress.js', 'FORTRESS'), LAND = glob('fortress-relief.js', 'FORT_LAND'), gates = FT && FT.rings && LAND ? gatesOf(FT) : null; let nHoles = 0;
+  const file = b => { const bb = b.bb; B.push(b); for (let i = Math.floor(bb[0] / 60); i <= Math.floor(bb[2] / 60); i++) for (let j = Math.floor(bb[1] / 60); j <= Math.floor(bb[3] / 60); j++) { const k = (i + 2000) * 4096 + j + 2000; let l = grid.get(k); if (!l) grid.set(k, l = []); l.push(b); } return b; };
+  const dropped = new Set([...shops.values()].flatMap(p => p.drop));   // the canopies in the data that a store draws itself: the page has nothing solid there
   for (let id = 0; id < C.b.length; id++) {
-    const rec = C.b[id], rings = rec.slice(7).filter(r => r && r.length >= 6).map(dec); if (!rings.length || CANOPY_SKIP.has(id)) continue;
+    const rec = C.b[id], rings = rec.slice(7).filter(r => r && r.length >= 6).map(dec); if (!rings.length || CANOPY_SKIP.has(id) || dropped.has(id) || FUEL_DROP.has(id)) continue;
     const ring = rings[0], holes = footprintHoles(id, rings);
     let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (let i = 0; i < ring.length; i += 2) { x0 = Math.min(x0, ring[i]); x1 = Math.max(x1, ring[i]); z0 = Math.min(z0, ring[i + 1]); z1 = Math.max(z1, ring[i + 1]); }
     if (gates && noHouse(gates, (x0 + x1) / 2, (z0 + z1) / 2)) continue; nHoles += holes.length;   // a gate or a casemate of the fortress: its works say what stands there
-    const top = rec[1] / 10, b = { ring, bb: [x0, z0, x1, z1], top, base: 0, holes: holes.length ? holes : null, canopy: rec[0] === 12 }; B.push(b); byId[id] = b;
-    for (let i = Math.floor(x0 / 60); i <= Math.floor(x1 / 60); i++) for (let j = Math.floor(z0 / 60); j <= Math.floor(z1 / 60); j++) { const k = (i + 2000) * 4096 + j + 2000; let l = grid.get(k); if (!l) grid.set(k, l = []); l.push(b); }
+    const top = rec[1] / 10, b = { ring, bb: [x0, z0, x1, z1], top, base: 0, holes: holes.length ? holes : null, canopy: rec[0] === 12 }; byId[id] = file(b);
   }
+  for (const [id, p] of shops) if (p.osm) byId[id] = file({ ring: p.outer, bb: bboxOf(p.outer), top: p.h, base: 0, holes: null, canopy: false });   // a store built after the cadastre extract
   const ts = read('terrain.js'), head = JSON.parse(ts.match(/window\.TERRAIN\s*=\s*(\{.*?\});/)[1]), str = k => { const m = ts.match(new RegExp(`window\\.TERRAIN\\.${k}\\s*=\\s*'([^']*)'`)); return m ? m[1] : null; };
   const T = { ...head, h: str('h'), dm: str('dm'), dh: str('dh') }, q = terrainHeights(T);   // the text of src/world/terrain-code.mjs, as the page reads it
   // the ground the page levels before it builds on it (the railways, the dams, the fortress, the speedway, the cutting of
@@ -142,6 +145,16 @@ export function loadWorld() {
   }
   const planFloor = p => floorLevel(p, level(p.ring || p.outer), site);   // on the ground of the city, as in the page, also at the foot of a rampart
   for (const b of B) if (b.canopy) Object.assign(b, canopyPlate(b.top, level(b.ring)));   // a canopy on posts, open at the ground
+  // the filling stations (src/landmarks/fuel-plan.mjs) as the page builds them: the plates of the canopies, the shops, the
+  // pumps and the columns; their numbers come after those of the data
+  const fuel = fuelWorld(site), addB = b => {
+    B.push(b); const bb = b.bb ||= bboxOf(b.ring);
+    for (let i = Math.floor(bb[0] / 60); i <= Math.floor(bb[2] / 60); i++) for (let j = Math.floor(bb[1] / 60); j <= Math.floor(bb[3] / 60); j++) { const k = (i + 2000) * 4096 + j + 2000; let l = grid.get(k); if (!l) grid.set(k, l = []); l.push(b); }
+    return b;
+  };
+  for (const p of fuel.plates) addB({ ring: p.ring, top: p.y - p.y0 + p.H, base: p.base, y0: p.y0, y: p.y, holes: null, canopy: true });
+  for (const o of fuel.solids) addB({ ring: o.ring, bb: o.bb, top: o.ht, y: o.y, base: 0, holes: null, prop: true });
+  for (const p of fuel.shops) { const id = C.b.length + plans.size; byId[id] = addB({ ring: p.outer, top: p.h, base: 0, holes: null }); plans.set(id, p); }
   for (const [id, p] of plans) {
     const b = byId[id]; if (!b) continue; let cx = 0, cz = 0; const n = p.inner.length >> 1; for (let i = 0; i < n; i++) { cx += p.inner[2 * i] / n; cz += p.inner[2 * i + 1] / n; }
     if (p.house) {
@@ -151,11 +164,13 @@ export function loadWorld() {
       }
       const fa = planFloor(p);
       b.wh = houseOpen(p, fa, fa - p.yb); b.walls = houseWalls(p, hallWalls);
-    } else { b.wh = whOpen(p, (p.shop ? planFloor(p) : site(cx, cz) + 0.05), p.h); b.walls = hallWalls(p); }
+    } else if (p.shop) { const fa = planFloor(p); b.wh = whOpen(p, fa, p.h, shopBase(p, level(p.outer), fa)); b.wh.ways = shopRamps(p, fa, site, plans); b.shop = true; b.walls = hallWalls(p); }
+    else { b.wh = whOpen(p, site(cx, cz) + 0.05, p.h); b.walls = hallWalls(p); }
     for (const w of b.walls) hallSegs.add(w[0], w[1], w[2], w[3], 0, 0);
     for (const d of p.doors) navDoors.push({ x: d.x - d.nx * 0.2, z: d.z - d.nz * 0.2, nx: d.nx, nz: d.nz, w: d.w });
     if (p.navs) navDoors.push(...p.navs);   // the arches between its halls
-    const bb = b.bb; for (let i = Math.floor(bb[0] / 60); i <= Math.floor(bb[2] / 60); i++) for (let j = Math.floor(bb[1] / 60); j <= Math.floor(bb[3] / 60); j++) { const k = (i + 2000) * 4096 + j + 2000; let l = hallGrid.get(k); if (!l) hallGrid.set(k, l = []); l.push(b); }
+    const m = p.shop ? 16 : 0, bb = [b.bb[0] - m, b.bb[1] - m, b.bb[2] + m, b.bb[3] + m];   // the ramps before a shop
+    for (let i = Math.floor(bb[0] / 60); i <= Math.floor(bb[2] / 60); i++) for (let j = Math.floor(bb[1] / 60); j <= Math.floor(bb[3] / 60); j++) { const k = (i + 2000) * 4096 + j + 2000; let l = hallGrid.get(k); if (!l) hallGrid.set(k, l = []); l.push(b); }
   }
   // the walls of the fortress and its gates, for the bots (walkable, wallCross); the passages of the gates among the openings
   const fortStops = new SegGrid(20); for (const w of works.stops) fortStops.add(w[0], w[1], w[2], w[3], w[4], 0);
@@ -197,8 +212,9 @@ export function loadWorld() {
   // height of its feet, where one ground lies over another (the gates of the fortress)
   function floorAt(x, z, y = null) {
     const g = ground(x, z, y);
-    for (const b of hallGrid.get(cell(x, z)) || []) { const w = b.wh, ib = w.ib; if (w.ways) for (const r of w.ways) if (ringPip(x, z, r.ring)) return rampY(r, x, z);   // the steps in the doorway of an arsenal
-      if (x >= ib[0] && x <= ib[2] && z >= ib[1] && z <= ib[3] && w.floor > g && ringPip(x, z, w.inner)) {
+    const near = hallGrid.get(cell(x, z)) || [];
+    for (const b of near) if (b.wh.ways) for (const r of b.wh.ways) if (ringPip(x, z, r.ring)) return rampY(r, x, z);   // the steps in the doorway of an arsenal, the ramps of a shop, also of one into the hall next door
+    for (const b of near) { const w = b.wh, ib = w.ib; if (x >= ib[0] && x <= ib[2] && z >= ib[1] && z <= ib[3] && w.floor > g && ringPip(x, z, w.inner)) {
       if (w.ramps) for (const r of w.ramps) if (r.entry && ringPip(x, z, r.ring)) return rampY(r, x, z);   // the steps inside the door of a standard block
       return w.floor; } }
     if (inFort(x, z)) { const up = doorSteps(x, z); if (up != null && up > g) return up; }   // the steps before the doors of the artillery arsenal
@@ -259,7 +275,8 @@ export function loadWorld() {
     }
     topKey = k; return topY = y;
   }
-  const phys = makePhysics(buildingAt, traceGround, water, fenceIdx, groundTop);
+  const rampAt = (x, z) => { for (const b of hallGrid.get(cell(x, z)) || []) if (b.shop && b.wh.ways) for (const r of b.wh.ways) if (ringPip(x, z, r.ring)) return rampY(r, x, z); return -Infinity; };
+  const phys = makePhysics(buildingAt, traceGround, water, fenceIdx, groundTop, rampAt);
   // the greenery the bots look through (foliage.mjs) and the fire ladders they climb (ladders.js, tools/ladders.js)
   const foliage = foliageFromData(C, glob('lidar-trees.js', 'LIDAR_TREES'), PK, ground, YD);
   const { fences, yard, yards } = obstacles;
@@ -270,6 +287,8 @@ export function loadWorld() {
   // what stands in the yards of the fortress: the tram, the crane truck, the horse (src/fortress/yard-plan.mjs)
   for (const [ax, az, bx, bz, , half, , foot = 0] of fortYardWalls()) if (foot < 1.9) yard.add(ax, az, bx, bz, half, 0);   // under an arch the way is free
   for (const [ax, az, bx, bz] of rampFeet()) yard.add(ax, az, bx, bz, 0.2, 0);   // a bot does not climb the ramps of the arsenals
+  for (const o of fuel.solids) yard.add(o.cx - o.ux * o.ha, o.cz - o.uz * o.ha, o.cx + o.ux * o.ha, o.cz + o.uz * o.ha, o.hb, 0);   // the pumps and the columns of the filling stations
+  for (const [ax, az, bx, bz] of fuelFences()) yard.add(ax, az, bx, bz, 0.05, 0);
   // Keep bots and spawns clear of the beams along Daugavas, including the space between posts.
   for (const rail of GUARD_RAILS) {
     const posts = guardRailPosts(rail);
@@ -289,11 +308,13 @@ export function loadWorld() {
   let poles = 0;
   const PL = glob('poles.js', 'POLES') || [];
   for (let k = 0; k + 2 < PL.length; k += 3) { yard.add(PL[k], PL[k + 1], PL[k], PL[k + 1], PL[k + 2], 0); poles++; }
+  // a filling station on land below the -2 m that tell water elsewhere (Intergaz near the fortress): the map of the water decides there
+  const lowFuel = fuel.stations.filter(st => ground(...st.S.at) < -1).map(st => st.S.at);
   function walkable(x, z) {
     // The dry moats of the fortress lie under the -2 m that tell water elsewhere: there the map of the water says what is
     // water, and the river beside them is 5.6 m under the zero
     if (inFort(x, z, 260)) { if (buildingAt(x, z) || waterAt(x, z) || ground(x, z) <= -5 || rampUp(x, z) != null && !underRamp(x, z) && doorSteps(x, z) == null) return false; }
-    else if (!phys.walkable(x, z)) return false;
+    else if (!phys.walkable(x, z) && (buildingAt(x, z) || !lowFuel.some(([a, b]) => Math.hypot(x - a, z - b) < 90) || waterAt(x, z))) return false;
     let free = true;
     fences.near(x, z, 0.55, () => { free = false; });
     if (free) hallSegs.near(x, z, 0.35, () => { free = false; });   // the walls of a hall: as wide a berth as the bot's body
@@ -312,7 +333,7 @@ export function loadWorld() {
       const { x, z } = L.spot, y = L.yr;
       if (!waterAt(x, z) && buildingAt(x, z, y - 0.05)?.slab) upstairs.push({ x, z, y, rise: y - bld.wh.floor });
     }
-    for (const p of [...halls.values(), ...shops.values()]) {
+    for (const p of [...halls.values(), ...shops.values(), ...fuel.shops]) {
       // The page raises the entire floor to the high side. Skip a steep hall if the item would be buried.
       const high = planFloor(p);
       for (const d of p.doors) {
