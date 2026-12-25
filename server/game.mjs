@@ -701,7 +701,7 @@ export function createGame(opts) {
   // the boxes of a gun's rounds riding in the pack are opened into its reserve when a reload needs them: as many as
   // fill the magazine (the rest stay boxed — things to drop, bank or sell). true: a box was opened
   function openAmmo(p, wi) {
-    const need = WEAPONS[wi].mag - p.mag[wi], k = ammoKey(wi);
+    const need = magMost(wi, p.mag[wi]) - p.mag[wi], k = ammoKey(wi);
     let opened = false;
     for (let i = 0; i < p.pack.length && p.reserve[wi] < need; i++) if (p.pack[i] === k) { p.pack[i] = null; p.reserve[wi] += AMMO_BOX[wi]; opened = true; }
     return opened;
@@ -710,7 +710,7 @@ export function createGame(opts) {
      dry takes longer; the shotgun and the drum of the RG-6 take their rounds one by one, and a shot breaks that off.
      reloadDone: when the next rounds are in the gun (0: no reload on). */
   function beginReload(p, wi, t0) {
-    settleReload(p, t0);
+    dropReload(p, wi, t0);
     if (!p.alive || p.reloadDone > t0 || p.mag[wi] >= magMost(wi, p.mag[wi])) return false;
     if (p.conn && !held(p, wi)) return false;   // a human reloads only an equipped gun
     if (openAmmo(p, wi) && p.conn) invMsg(p);   // the page hears the opened box: its reserve and its pack
@@ -731,6 +731,11 @@ export function createGame(opts) {
       p.mag[wi] += k; p.reserve[wi] -= k; p.reloadDone = 0;
     }
     if (p.conn && !p.reloadDone) invMsg(p);
+  }
+  // the hands went to another gun (wi) in the middle of a reload: it is off, only the rounds already in stay
+  function dropReload(p, wi, t) {
+    settleReload(p, t);
+    if (p.reloadDone && p.reloadW !== wi) { p.reloadDone = 0; if (p.conn) invMsg(p); }
   }
   function useMed(p, t0) {
     if (!p.alive || p.meds <= 0 || p.hp >= R.hp || t0 - p.lastMed < INV.medGapMs) return false;
@@ -883,10 +888,10 @@ export function createGame(opts) {
     if (p.conn && !held(p, wi)) return;   // a human fires only an equipped gun
     if (p.drive) return;   // the driver's hands are on the wheel; the passengers shoot (fire in src/game/mp.js)
     if (t0 - p.lastShot < W.gapMs * rateMul(p)) return;
-    settleReload(p, t0);
+    dropReload(p, wi, t0);
     let broke = false;
     if (t0 < p.reloadDone) {   // still reloading; a gun filled round by round fires what it has
-      if (p.reloadW !== wi || !byRound(wi) || p.mag[wi] <= 0) return;
+      if (!byRound(wi) || p.mag[wi] <= 0) return;
       p.reloadDone = 0; broke = true;
     }
     if (p.mag[wi] <= 0) { if (p.bot) beginReload(p, wi, t0); return; }   // a bot reloads by itself; a player asks with 'reload'
@@ -1268,6 +1273,7 @@ export function createGame(opts) {
           // what the state tells besides the place: the look, the crouch, the gun in the hands
           const look = () => {
             p.yaw = num(m.yaw, 100); p.pitch = num(m.pitch, 1.6); p.eye = Math.max(0.9, Math.min(1.8, num(m.h, 1.8) || 1.7)); p.wep = okWeapon(m.w) && held(p, m.w) ? m.w : p.loadout[0];   // the gun in hand must be one of the two equipped
+            if (p.reloadDone) dropReload(p, p.wep, t0);
             if (p.dac) { p.dac.record(t0); settle(p, t0); }
             p.hist.push([t0, p.x, p.y, p.z, p.eye, p.yaw, p.pitch]); while (p.hist.length > 2 && t0 - p.hist[0][0] > 1000) p.hist.shift();
           };

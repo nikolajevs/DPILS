@@ -14,6 +14,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { AMMO_BOX, ECON, INV, ITEMS, ITEM_KEYS, PACK, RELOAD_MS, RESERVE, WEAPONS } from '../server/combat.mjs';
+import { reloadMs } from '../server/gunplay.mjs';
 import { cleanKit, createStash, kitCounts } from '../server/stash.mjs';
 import { createGame } from '../server/game.mjs';
 import { makePhysics } from '../server/physics.mjs';
@@ -226,7 +227,7 @@ console.log('the rounds of each gun:');
   msg(A, { t: 'reload', w: 5 });
   ok(boxes('a5') === 1 && boxes('a3') === 1 && p.reserve[5] === AMMO_BOX[5], 'a dry reload opens one box of its own gun', p.reserve[5] + ' ' + JSON.stringify(p.pack));
   ok(A.last('inv') && A.last('inv').reserve[5] === AMMO_BOX[5] && A.last('inv').pack.filter(x => x === 'a5').length === 1, 'the page hears the opened box');
-  clock += RELOAD_MS[5] + 50; g.stepItems();
+  clock += reloadMs(5, 0) + 50; g.stepItems();
   ok(p.mag[5] === WEAPONS[5].mag && p.reserve[5] === AMMO_BOX[5] - WEAPONS[5].mag, 'the magazine fills from the opened box', p.mag[5] + ' / ' + p.reserve[5]);
   // a reload with rounds enough in the reserve opens nothing
   p.mag[5] = 20; msg(A, { t: 'reload', w: 5 });

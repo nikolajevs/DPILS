@@ -49,6 +49,7 @@ import { DRONE_KINDS, RAID_FORMS, RAID_PLANS, BOT_HUBS, BULLET_G, CARGO, DOME_RI
 import { fromText, planRaid } from '../server/drones.mjs';
 import { createGame, MUZZLE } from '../server/game.mjs';
 import { makePhysics } from '../server/physics.mjs';
+import { FEED, GUN, coneOf, kickOf, magMost, reloadAll, reloadMs, sightOf, wallCost } from '../server/gunplay.mjs';
 import { fenceIndex } from '../src/world/fence-shots.mjs';
 import { OC_RAIL, OC_RAIL_H } from '../src/world/landmark-fences.mjs';
 import { canopyPlate } from '../src/buildings/warehouses.mjs';
@@ -319,7 +320,7 @@ console.log('server rules (createGame, controlled clock):');
   g.stop();
 }
 {
-  // the flight time: nothing lands at the click; the bhit and the damage come when the bullet arrives (55.4 m from the barrel at 560 m/s ≈ 100 ms)
+  // the flight time: nothing lands at the click; the bhit and the damage come when the bullet arrives (55.4 m from the barrel at 715 m/s ≈ 80 ms)
   let clock = 1e6;
   const g = createGame({ world: flatWorld(), area: { cx: 0, cz: 0 }, now: () => clock, name: 'flight' });
   const A = seat(g, conn()), B = seat(g, conn());
@@ -331,9 +332,9 @@ console.log('server rules (createGame, controlled clock):');
   const L = Math.hypot(0.6, 56), d = [0, -0.6 / L, -56 / L];   // aim at the chest, not the head
   msg(A, { t: 'shoot', w: 0, rays: [d] });
   ok(A.all('hit').length === 0 && B.all('hurt').length === 0 && A.all('bhit').length === 0, 'at the click nothing has landed yet');
-  clock += 50; g.stepBullets();   // halfway: 28 m of the 56
-  ok(A.all('hit').length === 0 && A.all('bhit').length === 0, 'halfway (50 ms) the bullet is still in the air');
-  clock += 60; g.stepBullets();   // past the 100 ms of flight
+  clock += 50; g.stepBullets();   // 36 m of the 56
+  ok(A.all('hit').length === 0 && A.all('bhit').length === 0, 'at 50 ms the bullet is still in the air');
+  clock += 60; g.stepBullets();   // past the 80 ms of flight
   const h = A.last('hit'), b = A.last('bhit');
   const dFly = dmgAt(0, L - MUZZLE);
   ok(h && h.dmg === dFly && B.handle.player.hp === 100 - dFly, 'the damage lands when the bullet arrives, weakened by the drag', JSON.stringify(h));
@@ -343,7 +344,7 @@ console.log('server rules (createGame, controlled clock):');
 /* ---------- 2a. the bullet's fall: gravity on the arc, holdover, the ground catching a long flat shot ---------- */
 console.log('bullet drop (gravity, holdover, determinism):');
 {
-  // the arc itself: a 7.62 at 400 m (820 m/s, 0.49 s) sinks ~1.17 m, and the tangent bends down with it
+  // the arc itself: a bullet at 400 m (820 m/s, 0.49 s) sinks ~1.17 m, and the tangent bends down with it
   ok(near(bulletDrop(400, 820), 0.5 * BULLET_G * (400 / 820) ** 2, 1e-9) && near(bulletDrop(400, 820), 1.167, 0.01), 'the sniper bullet falls ~1.17 m at 400 m', String(bulletDrop(400, 820)));
   const p = bulletAt([0, 1.7, 0], [0, 0, -1], 400, 820);
   ok(near(p[1], 1.7 - 1.167, 0.01) && p[2] === -400, 'bulletAt rides the arc, not the straight line', JSON.stringify(p));
@@ -368,13 +369,13 @@ console.log('bullet drop (gravity, holdover, determinism):');
   const wall = A.last('shot').rays[0][3];
   ok(wall < 400, 'the fallen bullet meets the ground before 400 m', String(wall));
   clock += 1400;   // past the sniper's gapMs
-  const hold = bulletDrop(400, 820, WEAPONS[2].drag);
+  const hold = bulletDrop(400, WEAPONS[2].vel, WEAPONS[2].drag);
   const b = fly(aim(0, 1.1 + hold, -400), 2, 600);
   ok(b && b.v === bid && near(b.d, 400, 1) && near(b.at[1], 1.1, 0.06), 'the holdover aim hits the chest at 400 m', JSON.stringify(b));
   const h = A.last('hit');
   ok(h && h.dmg === dmgAt(2, 400 - MUZZLE), 'the sniper body damage at 400 m: ~90 % left after the drag', JSON.stringify(h));
   clock += 1400;
-  const hb = fly(aim(0, 1.6 + bulletDrop(400, 820, WEAPONS[2].drag), -400), 2, 600);
+  const hb = fly(aim(0, 1.6 + bulletDrop(400, WEAPONS[2].vel, WEAPONS[2].drag), -400), 2, 600);
   ok(hb && hb.zone === 1 && A.last('hit').kill, 'the head holdover at 400 m kills', JSON.stringify(hb));
   g.stop();
 }
@@ -388,7 +389,7 @@ console.log('bullet drop (gravity, holdover, determinism):');
   clock += 3000;
   msg(A, { t: 'state', x: 0, y: 1.7, z: 0, yaw: 0, pitch: 0 });
   msg(B, { t: 'state', x: 0, y: 1.7, z: -130, yaw: 0, pitch: 0 });
-  const aimY = 1.7 - 0.56, dy2 = aimY - 1.7, d3 = Math.hypot(130, dy2), hold = bulletDrop(d3, 820, WEAPONS[2].drag);
+  const aimY = 1.7 - 0.56, dy2 = aimY - 1.7, d3 = Math.hypot(130, dy2), hold = bulletDrop(d3, WEAPONS[2].vel, WEAPONS[2].drag);
   const pitch = Math.asin((dy2 + hold) / d3), cp = Math.cos(pitch);
   arm(A, 2);
   msg(A, { t: 'shoot', w: 2, rays: [[0, Math.sin(pitch), -cp]] });
@@ -415,7 +416,7 @@ console.log('bullet drop (gravity, holdover, determinism):');
     clock += 3000;
     msg(A, { t: 'state', x: 0, y: 1.7, z: 0, yaw: 0, pitch: 0 });
     msg(B, { t: 'state', x: 2, y: 1.7, z: -300, yaw: 0.4, pitch: 0 });
-    const ty = 1.2 + bulletDrop(300, 820, WEAPONS[2].drag), l = Math.hypot(2, ty - 1.7, 300);
+    const ty = 1.2 + bulletDrop(300, WEAPONS[2].vel, WEAPONS[2].drag), l = Math.hypot(2, ty - 1.7, 300);
     arm(A, 2);
     msg(A, { t: 'shoot', w: 2, rays: [[2 / l, (ty - 1.7) / l, -300 / l]] });
     for (let i = 0; i < 12; i++) { clock += 50; g.stepBullets(); }   // the same 30 Hz-ish stepping both times
@@ -1240,7 +1241,7 @@ console.log('bullet drag (v(s), damage, flight time):');
   ok(near(Math.exp(-2 * WEAPONS[4].drag * 140), 0.75, 0.02), 'the machine gun keeps ~75 % at 140 m');
 }
 {
-  // the flight time: the 56 m rifle shot lands after ~102 ms now, not the 99 ms of the constant speed
+  // the flight time: the drag makes the 56 m rifle shot land later than a constant speed would
   let clock = 1e6;
   const g = createGame({ world: flatWorld(), area: { cx: 0, cz: 0 }, now: () => clock, name: 'dragtime' });
   const A = seat(g, conn()), B = seat(g, conn());
@@ -1251,11 +1252,69 @@ console.log('bullet drag (v(s), damage, flight time):');
   msg(B, { t: 'state', x: 0, y: 1.7, z: -56, yaw: 0, pitch: 0 });
   const L = Math.hypot(0.6, 56), d = [0, -0.6 / L, -56 / L];
   msg(A, { t: 'shoot', w: 0, rays: [d] });
-  clock += 90; g.stepBullets();
-  ok(A.all('bhit').length === 0, 'at 90 ms the dragged bullet has not reached 56 m yet');
+  const plain = (56 - MUZZLE) / WEAPONS[0].vel * 1000, slowed = flightTime(56 - MUZZLE, WEAPONS[0].vel, WEAPONS[0].drag) * 1000;
+  clock += (plain + slowed) / 2; g.stepBullets();
+  ok(slowed > plain && A.all('bhit').length === 0, 'when a bullet of a constant speed would be there the dragged one has not reached 56 m yet');
   clock += 30; g.stepBullets();
-  ok(A.all('bhit').length === 1, 'by 120 ms it has');
+  ok(A.all('bhit').length === 1, 'a moment later it has');
   g.stop();
+}
+
+/* ---------- 2j2. the handling of the guns (server/gunplay.mjs): the scatter, the kick, the reload, a bullet through a body ---------- */
+console.log('the handling of the guns:');
+{
+  for (let w = 0; w < WEAPONS.length; w++) {
+    if (WEAPONS[w].launcher) continue;
+    const mode = sightOf(w, null), still = { bloom: 0 }, name = WEAPONS[w].name;
+    ok(mode && coneOf(w, { ...still, mode }) < coneOf(w, still), name + ': tighter over the sights than from the hip');
+    ok(coneOf(w, { ...still, mode, move: 1 }) > coneOf(w, { ...still, mode }) && coneOf(w, { ...still, mode, crouch: true }) < coneOf(w, { ...still, mode }), name + ': a step spreads the shots, a crouch gathers them');
+    let up = 0, side = 0; for (let n = 0; n < 12; n++) { const k = kickOf(w, n, {}, () => 0.5); up += k.p; side = Math.max(side, Math.abs(k.y)); }
+    ok(up > 0 && side <= GUN[w].side && kickOf(w, 9, {}, () => 0.5).p < kickOf(w, 1, {}, () => 0.5).p, name + ': the view climbs, less after the eighth shot');
+  }
+  ok(wallCost({ kind: 5 }) < wallCost({ kind: 1 }) && wallCost({ kind: 1 }) < wallCost({ kind: 0 }) && wallCost({ kind: 0, prop: true }) === 1, 'boards cost a bullet less than brick, brick less than concrete panels, a crate its size');
+}
+{
+  // the chamber: a gun changed before it is empty holds one more and is ready sooner than one run dry
+  let clock = 1e6;
+  const g = createGame({ world: flatWorld(), area: { cx: 0, cz: 0 }, now: () => clock, name: 'chamber' });
+  const A = seat(g, conn()); msg(A, { t: 'join', name: 'Стрелок', x: 0, z: 0, yaw: 0 }); clock += 3000;
+  const p = A.handle.player; arm(A, 0); p.reserve[0] = 200;
+  p.mag[0] = 10; msg(A, { t: 'reload', w: 0 }); clock += reloadMs(0, 10) + 5; g.stepItems();
+  ok(p.mag[0] === WEAPONS[0].mag + 1 && p.reserve[0] === 200 - 21, 'a changed magazine keeps the round in the chamber: 31 in the gun', p.mag[0] + ' / ' + p.reserve[0]);
+  p.mag[0] = 0; msg(A, { t: 'reload', w: 0 }); clock += reloadMs(0, 10) + 5; g.stepItems();
+  ok(p.mag[0] === 0, 'run dry, the bolt takes longer');
+  clock += FEED[0].empty - reloadMs(0, 10); g.stepItems();
+  ok(p.mag[0] === WEAPONS[0].mag, 'and the full magazine is all there is');
+  // the hands go to the other gun: the reload is off
+  p.mag[0] = 5; msg(A, { t: 'reload', w: 0 }); clock += 300;
+  const other = p.loadout.find(w => w !== 0); msg(A, { t: 'state', x: 0, y: 1.7, z: 0, yaw: 0, pitch: 0, w: other });
+  clock += 5000; g.stepItems();
+  ok(p.wep === other && p.mag[0] === 5 && !p.reloadDone, 'a switch of the gun breaks the reload off', p.mag[0] + ' ' + p.reloadDone);
+  // the shotgun: round by round, a shot breaks the filling off
+  arm(A, 1); p.mag[1] = 1; p.reserve[1] = 20; msg(A, { t: 'reload', w: 1 });
+  clock += FEED[1].first + FEED[1].each + 5; g.stepItems();
+  ok(p.mag[1] === 3 && p.reserve[1] === 18, 'the shotgun takes its rounds one by one', p.mag[1] + ' / ' + p.reserve[1]);
+  msg(A, { t: 'shoot', w: 1, rays: Array.from({ length: WEAPONS[1].pellets }, () => [0, 0, -1]) });
+  ok(p.mag[1] === 2 && !p.reloadDone, 'a shot breaks the filling off and fires what is in');
+  clock += 1500; msg(A, { t: 'reload', w: 1 }); clock += reloadAll(1, 2) + 5; g.stepItems();
+  ok(p.mag[1] === WEAPONS[1].mag && !p.reloadDone, 'left alone it is filled to the last', String(p.mag[1]));
+  g.stop();
+}
+{
+  // a bullet through a body strikes the one behind, weaker; a pistol's stays in
+  const line = w => {
+    let clock = 1e6;
+    const g = createGame({ world: flatWorld(), area: { cx: 0, cz: 0 }, now: () => clock, name: 'thru' });
+    const [A, B, C] = [0, -20, -24].map(z => { const c = seat(g, conn()); msg(c, { t: 'join', name: 'Б' + -z, x: 0, z, yaw: 0 }); return c; });
+    clock += 3000; [A, B, C].forEach((c, i) => msg(c, { t: 'state', x: 0, y: 1.7, z: [0, -20, -24][i], yaw: 0, pitch: 0 }));
+    arm(A, w); const l = Math.hypot(0.6, 20); msg(A, { t: 'shoot', w, rays: [[0, -0.5 / l, -20 / l]] }); clock += 300; g.stepBullets();
+    const r = [100 - B.handle.player.hp, 100 - C.handle.player.hp, A.all('bhit')]; g.stop(); return r;
+  };
+  const [b, c, hits] = line(0);
+  ok(b > 0 && c > 0 && c < b, 'a rifle bullet goes through the first and hurts the second less', b + ' ' + c);
+  ok(hits.length === 2 && hits[0].thru === 1 && !hits[1].thru, 'the pages hear that it flew on, and where it stopped', JSON.stringify(hits));
+  const [pb, pc] = line(3);
+  ok(pb > 0 && pc === 0, 'the pistol bullet stays in the first', pb + ' ' + pc);
 }
 
 /* ---------- 2k. the loadout: two equipped guns, a 30-cell backpack, swapping ---------- */
@@ -1868,8 +1927,8 @@ for (const [role, distance] of [28, 8, 90, 14, 55, 26, 32, 45].entries()) {
   bot.mag[w] = 1; bot.reserve[w] = 100;
   clock += 3000; g.stepBots(0.05);
   ok(bot.reloadW === w && bot.reloadDone > clock, 'a bot reloads when safe with a nearly empty magazine');
-  clock += RELOAD_MS[w]; g.stepItems();
-  ok(bot.mag[w] === WEAPONS[w].mag, 'the safe reload fills the magazine');
+  clock += reloadAll(w, 1); g.stepItems();
+  ok(bot.mag[w] === magMost(w, 1), 'the safe reload fills the magazine');
   g.stop();
 }
 {
@@ -2602,7 +2661,7 @@ console.log('siege dome ballistics (createGame, controlled clock):');
   const g = createGame({ world: flatWorld(), now: () => clock, name: 'dome', itemCount: 4 });
   const tick = ms => { const n = Math.max(1, Math.ceil(ms / 200)); for (let k = 0; k < n; k++) { clock += ms / n; g.stepSiege(); } };
   const outside = seat(g, conn()), highOutside = seat(g, conn()), inside = seat(g, conn());
-  const zOut = SIEGE.cz + 510, zIn = SIEGE.cz + 400;
+  const zOut = SIEGE.cz + 510, zIn = SIEGE.cz + 400, CHEST = [0, -0.004, -0.999992];   // at the chest over the 110 m between them: a bullet in the head would end the test
   msg(outside, { t: 'join', name: 'Снаружи', x: SIEGE.cx, z: zOut, yaw: Math.PI });
   msg(highOutside, { t: 'join', name: 'Высота', x: SIEGE.cx + 35, z: zOut, yaw: Math.PI });
   msg(inside, { t: 'join', name: 'Внутри', x: SIEGE.cx, z: zIn, yaw: 0 });
@@ -2618,25 +2677,25 @@ console.log('siege dome ballistics (createGame, controlled clock):');
   at(0.5); g.stepBullets();
   ok(Math.abs(g.siegeState().dome.age - 500) < 1, 'the dome snapshot carries its age: a late joiner sees the rise where it stands');
   // the fuse and the ribs: no plate has locked yet, a round passes the shell
-  msg(outside, { t: 'shoot', w: 0, rays: [[0, 0, -1]] }); at(0.8); g.stepBullets();
+  msg(outside, { t: 'shoot', w: 0, rays: [CHEST] }); at(0.8); g.stepBullets();
   ok(!outside.all('domeHit').length && inside.handle.player.hp < 100, 'before the first plates lock a round passes the shell');
   inside.handle.player.hp = 100;
   // the plates lock from the foot up (domeFront): the low round meets the locked foot, the high one crosses the shell
   // higher than the front and passes the still-open crown
   at(DOME_RISE.t0 + DOME_RISE.jit + 0.15);
-  msg(outside, { t: 'shoot', w: 0, rays: [[0, 0, -1]] });
+  msg(outside, { t: 'shoot', w: 0, rays: [CHEST] });
   msg(highOutside, { t: 'shoot', w: 0, rays: [[0, 0.25, -0.96825]] }); clock += 500; g.stepBullets();
   ok(inside.handle.player.hp === 100 && outside.all('domeHit').length === 1 && inside.all('domeHit').length === 1, 'a low round is stopped by the locked foot of the rising shell, while the high round passes through the still-open crown');
-  msg(outside, { t: 'shoot', w: 0, rays: [[0, 0, -1]] }); clock += 500; g.stepBullets();
+  msg(outside, { t: 'shoot', w: 0, rays: [CHEST] }); clock += 500; g.stepBullets();
   ok(inside.handle.player.hp === 100 && outside.all('domeHit').length === 2 && inside.all('domeHit').length === 2, 'an outside shot ends in a shield ripple, not on the defender');
-  msg(inside, { t: 'shoot', w: 0, rays: [[0, 0, 1]] }); clock += 500; g.stepBullets();
+  msg(inside, { t: 'shoot', w: 0, rays: [[0, CHEST[1], -CHEST[2]]] }); clock += 500; g.stepBullets();
   ok(outside.handle.player.hp === 100 && outside.all('domeHit').length === 3 && inside.all('domeHit').length === 3, 'the same shield stops a shot from the inside');
   at(DOME_RISE.t0 + DOME_RISE.span + DOME_RISE.jit + 0.2);
   msg(highOutside, { t: 'shoot', w: 0, rays: [[0, 0.25, -0.96825]] }); clock += 500; g.stepBullets();
   ok(outside.all('domeHit').length === 4 && inside.all('domeHit').length === 4, 'the fully raised shell now stops fire aimed over the ramparts');
   tick(SIEGE.prepMs + 100);
   ok(g.siege && g.siege.phase === 'assault', 'the shield drops at the start of the assault');
-  msg(outside, { t: 'shoot', w: 0, rays: [[0, 0, -1]] }); clock += 500; g.stepBullets();
+  msg(outside, { t: 'shoot', w: 0, rays: [CHEST] }); clock += 500; g.stepBullets();
   ok(inside.handle.player.hp < 100, 'the same line of fire reaches the defender after the dome falls');
   g.stop();
 }
