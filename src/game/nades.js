@@ -16,6 +16,7 @@ import { lazyFences } from '../world/fence-index.js';
 import { GL, NADE_STEP, NAPALM as NPM, SMOKE as SMK, fireHeat, fireUnder, smokeCore, smokeDepth } from '../../server/combat.mjs';
 import { nadeWater, nadeWaterMp } from './nade-water.js';
 import { groundH } from '../fortress/ground-height.js';
+import { BALL, HAZE, FLAME, FLAME_N, drop as dropFlame, fireClear, fireSamples, fireTick, layGlow, put, turn } from './fire.js';
 
 /* ---------- grenades ----------
    The server flies every grenade and says where and when it goes off (server/game.mjs, damage and all). Each page
@@ -226,26 +227,6 @@ const FIRE_TEX = paint(2, (i, x, y, out) => {
   const e = clamp((R - r) / 0.45), I = clamp(e * e * (0.35 + 0.65 * lump) + Math.max(0, 1 - r / 0.3) * 0.5);
   out[0] = 0.55 + 0.45 * I; out[1] = I;
 });
-// the napalm's flame: two tongues (a round burning root at the bottom of the quad, a body that narrows and sways, the
-// tip torn into licks; white-hot down the middle of the root), a low sheet of short tongues for the burning carpet, a glow
-const FLAME_TEX = paint(2, (i, x, y, out) => {
-  const v = (1 - y) / 2;   // 0 at the root (the bottom of the quad), 1 at the tip
-  if (i === 3) { const r = Math.hypot(x, y); out[0] = 1; out[1] = Math.exp(-r * r * 5) * clamp((1 - r) * 4); return; }
-  if (i === 2) {   // the carpet: a low sheet of fire, a row of short tongues off one burning base
-    const ph = 0.5 + 0.5 * Math.cos(x * 10 + 6 * fbm(x * 1.5 + 3, 0.5, 29)), top = (0.32 + 0.4 * ph * (0.55 + 0.45 * fbm(x * 3 + 1, 1.7, 31))) * (1 - x * x * 0.6);
-    const wob = (fbm(x * 4 + 7, v * 3, 37) - 0.5) * 0.2 * v, e = clamp((top - v + wob) / 0.3) * clamp((1 - Math.abs(x)) / 0.25) * clamp((v - 0.02) / 0.1);
-    out[0] = 0.5 + 0.5 * clamp(1.15 - v / top); out[1] = e * (0.85 + 0.15 * fbm(x * 6, v * 6, 41)); return;
-  }
-  // a tongue of flame: a round burning root, a body that narrows and sways, a tip torn into two or three licks
-  const s = i * 31 + 5, cx = (fbm(v * 2.2 + s, s * 0.3, s + 1) - 0.5) * 1.1 * v * v, vb = 0.22, W = 0.82;
-  let w = v < vb ? W * Math.sqrt(Math.max(0, 1 - ((vb - v) / vb) ** 2)) : W * (1 - (v - vb) / (1 - vb)) ** 0.5;
-  w *= 0.82 + 0.36 * fbm((x - cx) * 2.5 + s, v * 4 - s, s + 2);
-  const d = Math.abs(x - cx) / Math.max(w, 1e-3);
-  let a = clamp((1 - d) / (0.3 + 0.35 * v));
-  if (v > 0.5) { const lick = fbm((x - cx) * 3 + s * 2, v * 2 - s, s + 7); a *= clamp((lick - (v - 0.5) * 1.2) / 0.2 + 0.55); }   // the tip tears into licks
-  const core = Math.exp(-(((x - cx) / (0.45 * Math.max(w, 0.05))) ** 2)) * (1 - v) ** 0.7;
-  out[0] = 0.58 + 0.42 * clamp(core * 1.25 + (1 - v) * 0.15); out[1] = a * (0.88 + 0.12 * fbm(x * 7 + s, v * 7, s + 9));
-});
 // the scorch: black soot at the heart, grey ash towards a ragged rim, rays of soot thrown out past it
 const SCORCH_TEX = paint(1, (i, x, y, out) => {
   const r = Math.hypot(x, y), ca = r ? x / r : 1, sa = r ? y / r : 0;
@@ -309,10 +290,6 @@ const smokeMat = particleMat(new THREE.MeshLambertMaterial({ map: SMOKE_TEX, tra
 const fireMat = particleMat(new THREE.MeshBasicMaterial({ map: FIRE_TEX, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }), 'nade-fire');
 const SMOKE = cloud(bentQuad(), smokeMat, 900, 1), FIRE = cloud(new THREE.PlaneGeometry(1, 1), fireMat, 320, 2);
 const TYRE = cloud(bentQuad(), smokeMat, 420, 1);   // the smoke of the cars' tyres and the dust off their wheels (vehicles.js): the same lit puffs, a pool of their own so a drift takes nothing from a smoke screen
-// the napalm's carpet of flame: ordinary blending, not additive — added light washes out on a sunlit street, while
-// solid flame quads read by day as well as by night; the additive FIRE on top of them gives the bloom its glow
-const flameMat = particleMat(new THREE.MeshBasicMaterial({ map: FLAME_TEX, transparent: true, depthWrite: false, fog: false }), 'nade-flame');
-const FLAME = cloud(new THREE.PlaneGeometry(1, 1), flameMat, 760, 2);
 function emit(sys, o) {
   const p = sys.free.pop() || sys.list.shift();
   if (p.body && p.zone) p.zone.n--;   // the oldest taken from a screen: the screen makes it up
@@ -461,7 +438,7 @@ function scorch(x, y, z, roof, s = rnd(3.2, 4.2), fade = 0) {
    last 3.5 s the canister is spent and the screen thins from the edge in, gone when the server says. Inside it the
    camera is wrapped in smoke (the veil below), so a screen is as blind from within as from without. */
 const zones = new Map();
-const fireLight = new THREE.PointLight(0xff7a2a, 0, 24, 1.8); fireLight.userData.noProbe = true; scene.add(fireLight);
+const fireLight = new THREE.PointLight(0xff7a2a, 0, 45, 1.7); fireLight.userData.noProbe = true; scene.add(fireLight);
 const SMOKE_C0 = [0.86, 0.86, 0.84], SMOKE_C1 = [0.76, 0.76, 0.74], JET_C = [0.93, 0.93, 0.91];
 const SCREEN_N = 90;   // the billows a screen keeps in its body (the pool holds 900: two screens and a fight fit)
 const FADE = SMK.fadeMs / 1000, GROW = SMK.growMs / 1000;
@@ -487,7 +464,7 @@ function addZone(m) {
   const durMs = m.durMs != null ? m.durMs : m.left != null ? m.left : 8000, age = m.left != null && m.durMs != null ? Math.max(0, m.durMs - m.left) : 0;
   // born: the zone's clock runs by the wall clock, not by the sum of the frames: a tab left in the background (its
   // frames held back) or a hitch would leave it behind the server's, and the server's zoneEnd would cut it off unfaded
-  const z = { kind: m.kind, x: m.x, y: m.y, z: m.z, r: m.r || 4, t: age / 1000, born: performance.now() - age, dur: durMs / 1000, acc: 0, acc2: 0, acc3: 0, n: 0, fk: 1, core: null, can: null, nx: m.x, ny: m.y + 0.1, nz: m.z, hx: 1, hz: 0, by: m.by || 0, cells: null, heat: 0, hx0: m.x, hy0: m.y, hz0: m.z, charred: false };
+  const z = { kind: m.kind, x: m.x, y: m.y, z: m.z, r: m.r || 4, t: age / 1000, born: performance.now() - age, dur: durMs / 1000, acc: 0, acc2: 0, acc3: 0, acc4: 0, n: 0, fk: 1, core: null, can: null, nx: m.x, ny: m.y + 0.1, nz: m.z, hx: 1, hz: 0, by: m.by || 0, cells: null, heat: 0, hx0: m.x, hy0: m.y, hz0: m.z, charred: false };
   zones.set(m.id, z);
   if (m.kind === 'fire') { lightFire(z, m, n); return; }
   if (m.kind === 'beacon') {   // the cargo's signal smoke: a red-orange plume rising tall over the landing
@@ -505,28 +482,52 @@ function addZone(m) {
 // when it is fresh the burst — the pop, the whoomp of flame, the gobs flung out over the patch, the first black cloud
 function lightFire(z, m, n) {
   const rel = Array.isArray(m.cells) && m.cells.length ? m.cells : discCells(z.r);
-  z.cells = rel.map(([dx, dy, dz, on, off]) => { const d = Math.hypot(dx, dz); return { x: m.x + dx, y: m.y + dy, z: m.z + dz, on, off, w: Math.max(0, 1 - d / z.r), d, acc: Math.random(), acc2: Math.random(), was: false, doused: false }; });
+  z.cells = rel.map(([dx, dy, dz, on, off]) => { const d = Math.hypot(dx, dz); return { x: m.x + dx, y: m.y + dy, z: m.z + dz, on, off, w: Math.max(0, 1 - d / z.r), d, k: 0, fl: null, was: false, doused: false }; });
   layCanister(z, n, 'napalm');
   if (z.t > 2.8 && z.can) { charCan(z.can); z.charred = true; }
   const roof = onRoof(m.x, m.y, m.z);
-  scorch(m.x, m.y, m.z, roof, rnd(4.2, 5), 2.5);   // the ground blackens under the fire: the heart, and two patches of the rest
-  const mid = z.cells.filter(c => c.d > 1.8 && c.d < 3.2 && Math.abs(c.y - m.y) < 0.3);
-  for (let i = 0; i < 2 && mid.length; i++) { const c = mid.splice((Math.random() * mid.length) | 0, 1)[0]; scorch(c.x, c.y, c.z, roof, rnd(2.6, 3.3), 3 + i); }
+  if (!roof) for (const c of [z.cells[0], ...z.cells.filter(c => c.d > 2 && c.d < 3.4)].slice(0, 5)) grassCut('scorch' + (burnt = (burnt + 1) % 32), c.x, c.z, c.d ? 1.3 : 2.4, SCORCH_LIFE * 1000);   // the grass burns away
+  // the filler burning on the ground: as high as the ground, or as the nearest cell where the ground is not what burns (a roof, a bridge)
+  layGlow(m.x, m.z, z.r, z.cells, (x, zz) => { let b = null, bd = 1e9; for (const c of z.cells) { const d = (c.x - x) ** 2 + (c.z - zz) ** 2; if (d < bd) { bd = d; b = c; } } const g = roof ? -1e9 : gnd(x, zz); return Math.abs(g - b.y) < 0.8 ? g : b.y; });
   if (z.t > 0.3) return;   // joined late: the burst is over, the patch burns on (tickFire)
-  emit(FIRE, { x: m.x, y: m.y + 0.4, z: m.z, life: 0.12, s0: 2.5, s1: 4, grow: 1, c0: [5, 3, 1.2], c1: [2.5, 1, 0.3], fout: 0, frame: 2 });   // the pop of ignition
-  for (let i = 0; i < 9; i++) {   // the whoomp: the filler bursting up in billows of flame
-    emit(FIRE, { x: m.x + rnd(-0.4, 0.4), y: m.y + 0.3, z: m.z + rnd(-0.4, 0.4), vx: rnd(-2.2, 2.2), vy: rnd(2, 5.5), vz: rnd(-2.2, 2.2), drag: 3, life: rnd(0.35, 0.65), s0: rnd(0.7, 1), s1: rnd(2.2, 3.4), grow: 2.5, roll: rnd(0, 6.28), spin: rnd(-2, 2), c0: [4.5, 2.2, 0.7], c1: [1.4, 0.3, 0.05], op: 0.9, fout: 0.3, frame: i & 1 });
+  // the pop of ignition: a white flash and a wide glow
+  emit(FIRE, { x: m.x, y: m.y + 0.5, z: m.z, life: 0.12, s0: 3, s1: 5, grow: 1, c0: [6, 4, 1.8], c1: [3, 1.3, 0.35], fout: 0, frame: 2 });
+  emit(FIRE, { x: m.x, y: m.y + 1, z: m.z, life: 0.55, s0: 8, s1: 12, c0: [1.5, 0.6, 0.16], c1: [0.7, 0.18, 0.03], op: 0.5, fout: 0, frame: 2 });
+  // the fireball: the filler blown up burning, a ball of petrol fire that swells, rolls up and chokes in its own black smoke
+  put({ kind: BALL, x: m.x, y: m.y + 1.2, z: m.z, vy: 3.2, drag: 1.1, rise: 1.5, wind: 0.7, life: 2.6, s0: 6.4, s1: 9.4, grow: 1.4, f0: 0, f1: 31, fp: 0.72, mir: coin(), roll: rnd(-0.4, 0.4), spin: rnd(-0.1, 0.1), op: 0.98, fout: 0.45, under: 0.5 });
+  for (let i = 0; i < 3; i++) put({ kind: BALL, x: m.x + rnd(-0.7, 0.7), y: m.y + rnd(0.9, 1.8), z: m.z + rnd(-0.7, 0.7), vx: rnd(-1.6, 1.6), vy: rnd(2, 4.5), vz: rnd(-1.6, 1.6), drag: 1.3, rise: 1.6, wind: 0.7, life: rnd(1.7, 2.4), s0: rnd(3.6, 4.6), s1: rnd(5.5, 7), f0: rnd(0, 4), f1: 31, fp: rnd(0.7, 0.9), mir: coin(), roll: rnd(-0.9, 0.9), spin: rnd(-0.3, 0.3), op: 0.95, fout: 0.45, under: 0.5 });
+  // and low rolls of it thrown out over the ground
+  for (let i = 0, n = 7, a0 = rnd(0, 6.283); i < n; i++) {
+    const a = a0 + (i + rnd(-0.3, 0.3)) / n * 6.283, ca = Math.cos(a), sa = Math.sin(a), sp = rnd(4.5, 8);
+    put({ kind: BALL, x: m.x + ca * 0.4, y: m.y + 0.7, z: m.z + sa * 0.4, vx: ca * sp, vy: rnd(0.4, 1.6), vz: sa * sp, drag: 2.6, rise: rnd(1.2, 2), wind: 0.8, life: rnd(1.3, 2), s0: rnd(2.4, 3.2), s1: rnd(3.6, 4.8), f0: rnd(0, 3), f1: 31, fp: rnd(0.75, 0.95), mir: coin(), roll: rnd(-0.6, 0.6), spin: rnd(-0.5, 0.5), op: 0.95, fout: 0.45, under: 0.6 });
   }
+  // the gobs: burning filler flung out in arcs, each falling about where its cell will catch, dripping fire (stepGobs)
   const far = z.cells.filter(c => c.d > 0.8);
-  for (let i = 0; i < 22 && far.length; i++) {   // the gobs: burning filler flung out, each falling about where its cell will catch
-    const c = far[(Math.random() * far.length) | 0], tf = rnd(0.35, 0.55), vy = 9.8 * tf / 2 + (c.y - m.y) / tf;
-    emit(FIRE, { x: m.x, y: m.y + 0.25, z: m.z, vx: (c.x - m.x) / tf + rnd(-0.5, 0.5), vy, vz: (c.z - m.z) / tf + rnd(-0.5, 0.5), grav: -9.8, life: tf, len: rnd(0.3, 0.6), w: rnd(0.05, 0.09), c0: [4.5, 2.4, 0.9], c1: [2.4, 0.8, 0.15], fout: 0.7, frame: 3 });
+  for (let i = 0; i < 16 && far.length; i++) {
+    const c = far[(Math.random() * far.length) | 0], tf = rnd(0.4, 0.8), over = i < 5 ? rnd(1.05, 1.3) : 1;
+    GOBS.push({ x: m.x, y: m.y + 0.35, z: m.z, vx: (c.x - m.x) * over / tf, vy: 9.8 * tf / 2 + (c.y - m.y - 0.3) / tf, vz: (c.z - m.z) * over / tf, t: 0, tf, acc: 0, y1: c.y, s: rnd(0.35, 0.6) });
   }
-  for (let i = 0; i < 10; i++) {   // the first black cloud off the burst
-    const a = rnd(0, 6.283), sp = rnd(0.6, 1.8);
-    emit(SMOKE, { x: m.x, y: m.y + 0.6, z: m.z, vx: Math.cos(a) * sp, vy: rnd(2, 3.5), vz: Math.sin(a) * sp, drag: 1.6, rise: rnd(1.4, 2.2), wind: 0.8, life: rnd(2.5, 4), s0: rnd(0.6, 0.9), s1: rnd(2.6, 3.8), grow: 2.5, roll: rnd(0, 6.28), spin: rnd(-0.5, 0.5), c0: SOOT0, c1: SOOT1, op: 0.75, fin: 0.06, fout: 0.35, floor: m.y, frame: i % 3 });
+  for (let i = 0; i < 26; i++) {   // hot drops, faster and smaller
+    const [dx, dy, dz] = dir(false, 0.15), sp = rnd(5, 14);
+    emit(FIRE, { x: m.x, y: m.y + 0.4, z: m.z, vx: dx * sp, vy: dy * sp + 1.5, vz: dz * sp, drag: 0.6, grav: -9.8, life: rnd(0.35, 0.9), len: rnd(0.2, 0.5), w: rnd(0.03, 0.06), c0: [5, 2.6, 0.9], c1: [2.6, 0.7, 0.12], fout: 0.6, frame: 3 });
   }
   glow.x = m.x; glow.y = m.y + 0.6; glow.z = m.z; glow.t = 0;   // the ignition lights the street for a moment (blastGlow)
+}
+const coin = () => (Math.random() < 0.5 ? -1 : 1), fr = () => (Math.random() < 0.5 ? 64 : 0) + rnd(0, FLAME_N);   // a mirror, a frame of one of the two loops of flame
+/* the gobs of burning filler in the air: each drags a tail of flame and a thread of soot, and splashes into fire where it falls */
+const GOBS = [];
+function stepGobs(dt) {
+  for (let i = GOBS.length - 1; i >= 0; i--) {
+    const g = GOBS[i]; g.t += dt; g.vy -= 9.8 * dt; g.x += g.vx * dt; g.y += g.vy * dt; g.z += g.vz * dt;
+    for (g.acc += 42 * dt; g.acc >= 1; g.acc--) {
+      const b = Math.random() * dt, s0 = g.s * rnd(0.7, 1.1);
+      put({ kind: FLAME, x: g.x - g.vx * b, y: g.y - g.vy * b - s0 * 0.4, z: g.z - g.vz * b, vx: g.vx * 0.15, vy: g.vy * 0.15 + 0.3, vz: g.vz * 0.15, drag: 2, rise: 0.7, life: rnd(0.25, 0.45), s0, s1: s0 * 0.7, asp: rnd(1.5, 2), f0: fr(), f1: 0, mir: coin(), lx: -g.vx * 0.06, lz: -g.vz * 0.06, op: 1, fout: 0.25, heat: 1.7 });
+    }
+    if (g.t < g.tf && g.y > g.y1) continue;
+    GOBS.splice(i, 1);
+    for (let k = 0; k < 3; k++) { const h = rnd(1, 1.7); put({ kind: FLAME, x: g.x + rnd(-0.35, 0.35), y: g.y1 - 0.1, z: g.z + rnd(-0.35, 0.35), life: rnd(0.45, 0.8), s0: h * 0.7, s1: h, asp: rnd(1.2, 1.7), grow: 3, f0: fr(), mir: coin(), lx: rnd(-0.3, 0.3), lz: rnd(-0.3, 0.3), op: 1, fin: 0.05, fout: 0.35, floor: g.y1, heat: 1.9 }); }
+    for (let k = 0; k < 4; k++) emit(FIRE, { x: g.x, y: g.y1 + 0.15, z: g.z, vx: rnd(-2.5, 2.5), vy: rnd(1.5, 4), vz: rnd(-2.5, 2.5), grav: -9.8, life: rnd(0.25, 0.5), len: rnd(0.1, 0.25), w: 0.03, c0: [4.5, 2.2, 0.7], c1: [2.2, 0.6, 0.1], fout: 0.5, frame: 3 });
+  }
 }
 // a patch with no cells from its server: a disc of them, the spread by the distance
 function discCells(r) {
@@ -555,6 +556,7 @@ const spent = [], SPENT_LIFE = 20;
 function dropZone(id) {
   const z = zones.get(id); if (!z) return;
   zones.delete(id); z.fk = 0; z.core = null;   // its last puffs go with it
+  if (z.cells) for (const c of z.cells) { c.k = 0; darkCell(c); }
   if (z.can) { if (z.kind === 'fire' && !z.charred) charCan(z.can); spent.push({ m: z.can, t: 0 }); z.can = null; }
 }
 const endZone = id => dropZone(id);
@@ -601,44 +603,54 @@ function tickSmoke(z, dt) {
     }
   }
 }
-// the napalm's patch, cell by cell at the server's heat: flame (taller in the heart, low at the rim), the glow the bloom
-// takes and a glow on the ground under it; sparks and black soot off the burning cells; a cell burnt out smoulders a
-// moment, one the smoke put out hisses off in steam. The canister's thermite spits white sparks for the first seconds.
+/* the napalm's patch, cell by cell at the server's heat. Each burning cell holds three flames as long as it burns: a tall
+   one (man-high and more in the heart, knee-high at the rim) and two low ones that close the gaps between them at the
+   ground. They breathe, bend with the gusts and lean into the heart, as a pool of fire draws the air in from all sides.
+   Off the top roll burning puffs that turn to black soot, embers fly up and swirl; the soot climbs in a column, lit
+   from below. A cell burnt out smoulders a moment, one the smoke put out hisses off in steam. The canister's thermite
+   spits white sparks for the first seconds. */
 const LIT = [];
+function lightCell(c, z) {
+  const a = Math.atan2(c.z - z.z, c.x - z.x), tall = 1.15 + 2.5 * c.w ** 1.15;
+  c.fl = [];
+  for (let i = 0; i < 3; i++) {
+    const big = i === 0, r = big ? rnd(0, 0.25) : rnd(0.3, 0.65), b = rnd(0, 6.283), h = big ? tall * rnd(0.85, 1.25) : rnd(0.8, 1.3) * (0.8 + 0.7 * c.w), w = big ? rnd(0.95, 1.2) * h ** 0.62 : rnd(1.2, 1.6);
+    const p = put({ kind: FLAME, x: c.x + Math.cos(b) * r, y: c.y - 0.06 * h, z: c.z + Math.sin(b) * r, w: 0.01, h: 0.01, f: fr(), mir: coin(), floor: c.y, heat: big ? 1.6 : 1.3 });
+    if (p) c.fl.push({ p, h, w, ph: rnd(0, 6.283), sp: rnd(30, 38) / Math.sqrt(h / 1.4), w1: rnd(3, 5), w2: rnd(7, 11), inx: -Math.cos(a) * 0.3 * (1 - c.w), inz: -Math.sin(a) * 0.3 * (1 - c.w) });
+  }
+}
+function darkCell(c) { if (c.fl) { for (const q of c.fl) dropFlame(q.p); c.fl = null; } }
 function tickFire(z, dt) {
-  const ms = z.t * 1000; let sum = 0, sx = 0, sy = 0, sz = 0;
+  const ms = z.t * 1000, gx = 0.13 + 0.1 * Math.sin(clock * 1.1) + 0.06 * Math.sin(clock * 2.7 + 1), gz = 0.05 + 0.09 * Math.sin(clock * 0.9 + 2) + 0.05 * Math.sin(clock * 2.2); let sum = 0, sx = 0, sy = 0, sz = 0;
   LIT.length = 0;
   for (const c of z.cells) {
-    const k = fireHeat(c, ms);
-    if (!k) { if (c.was) { c.was = false; smoulder(c); } continue; }
+    const k = c.k = fireHeat(c, ms);
+    if (!k) { darkCell(c); if (c.was) { c.was = false; smoulder(c); } continue; }
     if (!c.doused) c.was = true; sum += k; sx += c.x * k; sy += c.y * k; sz += c.z * k; LIT.push(c);
-    const tall = (0.45 + 1.05 * c.w) * (0.45 + 0.55 * k);   // the heart burns higher, and a cell catching or dying lower
-    c.acc += (2.4 + 2 * c.w) * k * dt;
-    while (c.acc >= 1) {   // the tongues: rooted in the burning filler, they grow up out of it, sway and tear off at the tip —
-      // white-yellow at the root, deep orange at the licks; big enough to merge into one body of fire, not a spray of sparks
-      c.acc--; const a = rnd(0, 6.283), r = Math.sqrt(Math.random()) * 0.6, x = c.x + Math.cos(a) * r, zz = c.z + Math.sin(a) * r;
-      emit(FLAME, { x, y: c.y, z: zz, vx: rnd(-0.12, 0.12), vy: rnd(0.25, 0.6) * tall, vz: rnd(-0.12, 0.12), drag: 1.5, rise: 0.35, wind: 0.25, life: rnd(0.7, 1.1), s0: rnd(0.95, 1.25), s1: rnd(1.3, 2.3) * tall, sy: rnd(1.05, 1.6), grow: 1.4, roll: rnd(-0.1, 0.1), spin: rnd(-0.12, 0.12), c0: [1.65, 0.86, 0.2], c1: [1.3, 0.3, 0.04], op: 0.92, fin: 0.08, fout: 0.5, floor: c.y, frame: (Math.random() * 2) | 0 });
-      if (Math.random() < 0.2) emit(FIRE, { x, y: c.y + 0.4, z: zz, vy: rnd(1, 2), life: rnd(0.2, 0.4), s0: rnd(0.5, 0.9), s1: rnd(1, 1.6), grow: 2, c0: [2.5, 1.2, 0.4], c1: [1.2, 0.4, 0.1], op: 0.5, fout: 0.3, frame: 2 });   // the glow the bloom takes
-    }
-    c.acc2 += 2.5 * k * dt;
-    while (c.acc2 >= 1) {   // the carpet: a low sheet of short tongues lying over the burning filler between the big ones, and its glow
-      c.acc2--; const a = rnd(0, 6.283), r = Math.sqrt(Math.random()) * 0.5;
-      emit(FLAME, { x: c.x + Math.cos(a) * r, y: c.y, z: c.z + Math.sin(a) * r, vy: rnd(0.05, 0.2), drag: 2, rise: 0.1, life: rnd(0.7, 1.1), s0: rnd(1.5, 1.8), s1: rnd(2.1, 2.6) * (0.6 + 0.4 * k), sy: rnd(0.5, 0.6), grow: 2, roll: rnd(-0.05, 0.05), spin: 0, c0: [1.65, 0.85, 0.18], c1: [1.3, 0.34, 0.05], op: 0.95, fin: 0.08, fout: 0.45, floor: c.y, frame: 2 });
-      if (Math.random() < 0.4) emit(FIRE, { x: c.x + rnd(-0.3, 0.3), y: c.y + 0.15, z: c.z + rnd(-0.3, 0.3), life: rnd(0.5, 0.8), s0: 1.3, s1: 1.8, grow: 1, c0: [1.4, 0.5, 0.12], c1: [0.9, 0.25, 0.05], op: 0.3, fin: 0.15, fout: 0.4, frame: 2 });   // the ground glowing under the flames
+    if (!c.fl) lightCell(c, z);
+    const up = 0.3 + 0.7 * k;
+    for (const q of c.fl) {   // a cell catching or dying lower: its flames shrink and are eaten from their edges
+      const p = q.p, br = 1 + 0.15 * Math.sin(clock * q.w1 + q.ph) + 0.09 * Math.sin(clock * q.w2 + q.ph * 2);
+      p.h = q.h * up * br; p.w = q.w * (0.6 + 0.4 * k) * (1.06 - 0.06 * br); p.op = 1 - 0.5 * (1 - k) ** 1.5;
+      p.lx = gx + q.inx + 0.1 * Math.sin(clock * 1.7 + q.ph); p.lz = gz + q.inz + 0.1 * Math.cos(clock * 1.4 + q.ph);
+      p.f = turn(p.f, q.sp * dt);
     }
   }
   z.heat = sum / z.cells.length;
   if (sum) { z.hx0 = sx / sum; z.hy0 = sy / sum; z.hz0 = sz / sum; }
   if (LIT.length) {
-    z.acc += 7 * Math.min(1, z.heat * 2) * dt;   // the sparks
-    while (z.acc >= 1) {
-      z.acc--; const c = LIT[(Math.random() * LIT.length) | 0];
-      emit(FIRE, { x: c.x + rnd(-0.5, 0.5), y: c.y + 0.2, z: c.z + rnd(-0.5, 0.5), vx: rnd(-1.5, 1.5), vy: rnd(2, 5), vz: rnd(-1.5, 1.5), grav: -9.8, life: rnd(0.2, 0.5), s0: 0.04, s1: 0.07, c0: [4, 2.6, 1], c1: [2, 0.8, 0.2], fout: 0.3, frame: 2 });
+    const hot = Math.min(1, z.heat * 1.6);
+    for (z.acc += 20 * hot * dt; z.acc >= 1; z.acc--) {   // the embers, carried up by the draught
+      const c = LIT[(Math.random() * LIT.length) | 0];
+      emit(FIRE, { x: c.x + rnd(-0.6, 0.6), y: c.y + rnd(0.3, 1.4), z: c.z + rnd(-0.6, 0.6), vx: rnd(-1.4, 1.4), vy: rnd(1.5, 4.5), vz: rnd(-1.4, 1.4), drag: 0.9, rise: rnd(1.2, 2.8), wind: rnd(0.8, 2.2), life: rnd(0.7, 2.2), s0: rnd(0.035, 0.06), s1: 0.02, grow: 1, c0: [5, 2.2, 0.55], c1: [2.4, 0.5, 0.06], fout: 0.7, frame: 2 });
     }
-    z.acc2 += (z.t < 2.5 ? 15 : 8) * Math.min(1, z.heat * 1.6) * dt;   // the soot: thick at first, then a steady column
-    while (z.acc2 >= 1) {
-      z.acc2--; const c = LIT[(Math.random() * LIT.length) | 0];
-      emit(SMOKE, { x: c.x + rnd(-0.4, 0.4), y: c.y + rnd(0.9, 1.6), z: c.z + rnd(-0.4, 0.4), vx: rnd(-0.3, 0.3), vy: rnd(1.2, 2.2), vz: rnd(-0.3, 0.3), drag: 1.2, rise: rnd(1, 1.8), wind: 0.85, life: rnd(2.8, 5), s0: rnd(0.7, 1), s1: rnd(2.6, 4.2), grow: 2.5, roll: rnd(0, 6.28), spin: rnd(-0.5, 0.5), c0: SOOT0, c1: SOOT1, op: 0.68, fin: 0.1, fout: 0.3, floor: c.y, frame: (Math.random() * 3) | 0 });
+    for (z.acc4 += 5 * hot * dt; z.acc4 >= 1; z.acc4--) {   // the burning puffs that roll off the top and choke
+      const c = LIT[(Math.random() * LIT.length) | 0], top = 1.5 + 1.9 * c.w; if (c.w < 0.3) continue;
+      put({ kind: BALL, x: c.x * 0.7 + z.hx0 * 0.3, y: c.y + top * rnd(0.9, 1.15), z: c.z * 0.7 + z.hz0 * 0.3, vx: rnd(-0.4, 0.4), vy: rnd(1.6, 2.8), vz: rnd(-0.4, 0.4), drag: 0.8, rise: 2.2, wind: 0.7, life: rnd(1.1, 1.7), s0: rnd(1.1, 1.6), s1: rnd(2.2, 3.2), f0: rnd(11, 14), f1: 31, mir: coin(), roll: rnd(-0.8, 0.8), spin: rnd(-0.8, 0.8), op: 0.75, fin: 0.25, fout: 0.4, heat: 0.9, under: 0.7 });
+    }
+    for (z.acc2 += (z.t < 2.5 ? 9 : 7) * hot * dt; z.acc2 >= 1; z.acc2--) {   // the soot: a black column that swells, leans with the wind and thins
+      const c = LIT[(Math.random() * LIT.length) | 0], top = 1.3 + 2 * c.w;
+      put({ kind: BALL, x: c.x * 0.6 + z.hx0 * 0.4 + rnd(-0.3, 0.3), y: c.y + top * rnd(0.9, 1.3), z: c.z * 0.6 + z.hz0 * 0.4 + rnd(-0.3, 0.3), vx: rnd(-0.3, 0.3), vy: rnd(1.4, 2.4), vz: rnd(-0.3, 0.3), drag: 0.7, rise: rnd(1.8, 2.6), wind: 1, life: rnd(3, 4.6), s0: rnd(1.1, 1.5), s1: rnd(4, 5.6), grow: 1.5, f0: rnd(17, 21), f1: 31, mir: coin(), roll: rnd(-0.9, 0.9), spin: rnd(-0.35, 0.35), op: 0.85, fin: 0.3, fout: 0.35, heat: 0, under: 1 });
     }
   }
   if (z.can && !z.charred) {
@@ -654,7 +666,7 @@ function tickFire(z, dt) {
 }
 // a cell burnt out: a wisp of grey smoke off the embers
 function smoulder(c) {
-  emit(SMOKE, { x: c.x + rnd(-0.3, 0.3), y: c.y + 0.2, z: c.z + rnd(-0.3, 0.3), vy: rnd(0.4, 0.9), drag: 1, rise: rnd(0.5, 0.9), wind: 0.8, life: rnd(2, 3.5), s0: 0.3, s1: rnd(1.2, 1.8), grow: 2, roll: rnd(0, 6.28), spin: rnd(-0.4, 0.4), c0: [0.4, 0.39, 0.37], c1: [0.55, 0.54, 0.52], op: 0.35, fin: 0.2, fout: 0.4, floor: c.y, frame: (Math.random() * 3) | 0 });
+  for (let i = 0; i < 2; i++) emit(SMOKE, { x: c.x + rnd(-0.4, 0.4), y: c.y + 0.15, z: c.z + rnd(-0.4, 0.4), vy: rnd(0.4, 0.9), drag: 1, rise: rnd(0.6, 1.1), wind: 0.9, life: rnd(2.5, 4.5), s0: 0.4, s1: rnd(1.8, 2.8), grow: 1.5, roll: rnd(0, 6.28), spin: rnd(-0.4, 0.4), c0: [0.16, 0.155, 0.15], c1: [0.34, 0.335, 0.33], op: 0.3, fin: 0.7, fout: 0.3, floor: c.y, frame: (Math.random() * 3) | 0 });
 }
 // a cell the smoke put out: puffs of white steam, a last couple of sparks
 function steam(c) {
@@ -679,26 +691,39 @@ function burnBodies(list, dt, spared) {
       k = Math.max(k, fireUnder(z.cells, z.t * 1000, b.x, b.y, b.z));
     }
     let s = burning.get(b.id);
-    if (k >= NPM.hot) { if (!s) burning.set(b.id, s = { t: 0, acc: 0 }); s.t = NPM.stickMs / 1000; s.in = true; }
+    if (k >= NPM.hot) { if (!s) burning.set(b.id, s = { t: 0, fl: null, px: b.x, pz: b.z, vx: 0, vz: 0 }); s.t = NPM.stickMs / 1000; s.in = true; }
     if (s) { s.x = b.x; s.y = b.y; s.z = b.z; s.h = b.h || 1.7; s.seen = true; }
   }
   for (const [id, s] of burning) {
     if (!s.seen) s.t = Math.min(s.t, 0.3);
-    s.t -= dt; if (s.t <= 0) { burning.delete(id); continue; }
-    const f = Math.min(1, s.t / 0.5) * (s.in ? 1 : 0.7);   // lower once out of the fire, dying down at the end
-    s.acc += 24 * f * dt;
-    while (s.acc >= 1) {
-      s.acc--; const a = rnd(0, 6.283), r = rnd(0.05, 0.24), hy = rnd(0.05, s.h * 0.85);
-      emit(FLAME, { x: s.x + Math.cos(a) * r, y: s.y + hy, z: s.z + Math.sin(a) * r, vy: rnd(0.8, 1.6), drag: 1.5, life: rnd(0.3, 0.5), s0: rnd(0.22, 0.32), s1: rnd(0.5, 0.8) * (1.1 - 0.5 * hy / s.h), sy: rnd(1.3, 1.6), grow: 2, roll: rnd(-0.12, 0.12), spin: rnd(-0.3, 0.3), c0: [1.5, 0.98, 0.36], c1: [1.1, 0.3, 0.04], op: 0.95, fin: 0.05, fout: 0.4, frame: (Math.random() * 2) | 0 });
-      if (Math.random() < 0.22) emit(FIRE, { x: s.x, y: s.y + hy, z: s.z, vy: rnd(0.8, 1.6), life: rnd(0.2, 0.35), s0: 0.5, s1: 0.9, grow: 2, c0: [2.4, 1.1, 0.35], c1: [1.1, 0.35, 0.08], op: 0.45, fout: 0.3, frame: 2 });
+    s.t -= dt; if (s.t <= 0) { darkBody(s); burning.delete(id); continue; }
+    const f = Math.min(1, s.t / 0.5) * (s.in ? 1 : 0.8);   // lower once out of the fire, dying down at the end
+    if (!s.fl) lightBody(s);
+    const e = Math.min(1, dt * 8), idt = dt > 0 ? 1 / dt : 0;   // the flames stream back off a running body
+    s.vx += (Math.max(-9, Math.min(9, (s.x - s.px) * idt)) - s.vx) * e; s.vz += (Math.max(-9, Math.min(9, (s.z - s.pz) * idt)) - s.vz) * e; s.px = s.x; s.pz = s.z;
+    for (const q of s.fl) {
+      const p = q.p, br = 1 + 0.2 * Math.sin(clock * q.w1 + q.ph);
+      p.x = s.x + q.dx; p.y = s.y + q.dy * s.h; p.z = s.z + q.dz; p.h = q.h * (0.35 + 0.65 * f) * br; p.w = q.w * (0.6 + 0.4 * f); p.op = 1 - 0.45 * (1 - f);
+      p.lx = 0.08 - s.vx * 0.13 + 0.12 * Math.sin(clock * 3 + q.ph); p.lz = 0.04 - s.vz * 0.13 + 0.12 * Math.cos(clock * 2.6 + q.ph);
+      p.f = turn(p.f, q.sp * dt);
     }
-    if (Math.random() < 3 * f * dt) emit(SMOKE, { x: s.x, y: s.y + s.h, z: s.z, vy: rnd(1, 1.8), drag: 1.2, rise: 1.2, wind: 0.8, life: rnd(1.5, 2.5), s0: 0.3, s1: rnd(1, 1.6), grow: 2.2, roll: rnd(0, 6.28), spin: rnd(-0.5, 0.5), c0: SOOT0, c1: SOOT1, op: 0.4, fin: 0.1, fout: 0.35, frame: (Math.random() * 3) | 0 });
+    if (Math.random() < 9 * f * dt) emit(FIRE, { x: s.x + rnd(-0.25, 0.25), y: s.y + rnd(0.3, 1.5), z: s.z + rnd(-0.25, 0.25), vx: rnd(-0.6, 0.6), vy: rnd(1, 2.5), vz: rnd(-0.6, 0.6), drag: 1, rise: 1.8, wind: 1, life: rnd(0.5, 1.3), s0: 0.04, s1: 0.02, c0: [5, 2.2, 0.55], c1: [2.4, 0.5, 0.06], fout: 0.7, frame: 2 });   // its embers
+    if (Math.random() < 5 * f * dt) put({ kind: BALL, x: s.x, y: s.y + s.h * rnd(0.9, 1.15), z: s.z, vx: s.vx * 0.2, vy: rnd(0.8, 1.6), vz: s.vz * 0.2, drag: 1.2, rise: 1.5, wind: 0.9, life: rnd(1.3, 2.2), s0: 0.6, s1: rnd(1.6, 2.4), f0: rnd(16, 20), f1: 31, mir: coin(), roll: rnd(-0.9, 0.9), spin: rnd(-0.5, 0.5), op: 0.6, fin: 0.12, fout: 0.3, heat: 0, under: 0.8 });
   }
 }
+// the flames of a burning body: up the legs, the back and the arms, over the head
+function lightBody(s) {
+  s.fl = []; s.px = s.x; s.pz = s.z; s.vx = s.vz = 0;
+  for (const [dy, r, h, w] of [[0, 0.2, 1.15, 0.62], [0.03, 0.22, 1.05, 0.6], [0.28, 0.2, 1.15, 0.68], [0.4, 0.24, 1.05, 0.62], [0.52, 0.2, 1.25, 0.72], [0.64, 0.25, 1, 0.58], [0.78, 0.08, 1.2, 0.62]]) {
+    const a = rnd(0, 6.283), p = put({ kind: FLAME, x: s.x, y: s.y, z: s.z, w: 0.01, h: 0.01, f: fr(), mir: coin(), floor: s.y - 0.3, heat: 1 });
+    if (p) s.fl.push({ p, dx: Math.cos(a) * r, dy, dz: Math.sin(a) * r, h: h * rnd(0.9, 1.15), w, ph: rnd(0, 6.283), w1: rnd(5, 9), sp: rnd(40, 52) });
+  }
+}
+function darkBody(s) { if (s.fl) { for (const q of s.fl) dropFlame(q.p); s.fl = null; } }
 // the server put a burning body out (the water, a smoke): the flames go in a puff of steam
 function quench(id) {
   const s = burning.get(id); if (!s) return null;
-  burning.delete(id);
+  darkBody(s); burning.delete(id);
   steam({ x: s.x, y: s.y + 0.6, z: s.z }); steam({ x: s.x, y: s.y + 1.1, z: s.z });
   return s;
 }
@@ -759,12 +784,15 @@ function tickZones(dt) {
   }
   if (lit) {   // at the heart of the burning cells, as bright as the patch burns; whiter while the thermite flares
     const th = lit.t < 2.8 && !lit.charred ? 1 - lit.t / 2.8 : 0;
-    fireLight.position.set(lit.hx0, lit.hy0 + 1.1, lit.hz0); fireLight.color.setRGB(1, 0.48 + 0.3 * th, 0.16 + 0.4 * th);
-    fireLight.intensity = (26 + 10 * Math.sin(clock * 31) * Math.sin(clock * 17 + 1)) * Math.min(1, 0.25 + lit.heat * 1.5) + 14 * th;
+    const fl = 0.8 + 0.1 * Math.sin(clock * 11.3) + 0.09 * Math.sin(clock * 17.9 + 1) + 0.07 * Math.sin(clock * 29 + 2) + 0.06 * Math.sin(clock * 4.1);   // the flicker, and the shadows of the light swaying with it
+    fireLight.position.set(lit.hx0 + 0.25 * Math.sin(clock * 7.3), lit.hy0 + 2.3 + 0.25 * Math.sin(clock * 9.1 + 1), lit.hz0 + 0.25 * Math.cos(clock * 6.1)); fireLight.color.setRGB(1, 0.45 + 0.3 * th, 0.13 + 0.4 * th);
+    fireLight.intensity = 130 * fl * Math.min(1, 0.25 + lit.heat * 1.5) + 14 * th;
+    HAZE.x = lit.hx0; HAZE.y = lit.hy0 + 2.6; HAZE.z = lit.hz0; HAZE.r = lit.r + 1.2;
   }
   else fireLight.intensity = 0;
+  HAZE.k += ((lit ? Math.min(1, lit.heat * 1.6) : 0) - HAZE.k) * Math.min(1, dt * 2.5);
   for (let i = spent.length - 1; i >= 0; i--) { const c = spent[i]; if ((c.t += dt) > SPENT_LIFE) { scene.remove(c.m); spent.splice(i, 1); } }
-  drawVeil(dt);
+  stepGobs(dt); drawVeil(dt);
 }
 // the screens now, for the page's own judgements: whether a sight line is blind (the name tags, mp.js — the bots of the
 // server judge theirs by the same smokeCore), how deep the camera is in one (the sounds), and where they lie (the map)
@@ -885,7 +913,7 @@ function tickNades(dt) {
   tickSpoons(dt);
   tickZones(dt);
   glow.t += dt; shake.t += dt;
-  stepCloud(SMOKE, dt); stepCloud(FIRE, dt); stepCloud(FLAME, dt); stepCloud(TYRE, dt); drawCloud(TYRE, true); drawCloud(SMOKE, true); drawCloud(FIRE, false); drawCloud(FLAME, false);
+  stepCloud(SMOKE, dt); stepCloud(FIRE, dt); stepCloud(TYRE, dt); drawCloud(TYRE, true); drawCloud(SMOKE, true); drawCloud(FIRE, false); fireTick(dt);
   for (let i = SCORCHES.list.length - 1; i >= 0; i--) {
     const d = SCORCHES.list[i], op = d.op; d.t += dt;
     if (d.t >= SCORCH_LIFE) { SCORCHES.drop(i); continue; }
@@ -912,11 +940,11 @@ function camShake(cam) {
 function clearNades() { for (const n of list.values()) { scene.remove(n.mesh); freeTrail(n.trail); } list.clear(); for (const s of spoons) { s.on = false; s.g.visible = false; } }
 // a new game: no smoke, fire or scorch of the last one
 function clearBlasts() {
-  for (const s of [SMOKE, FIRE, FLAME, TYRE]) { s.free.push(...s.list); s.list.length = 0; s.mesh.count = 0; }
+  for (const s of [SMOKE, FIRE, TYRE]) { s.free.push(...s.list); s.list.length = 0; s.mesh.count = 0; }
   SCORCHES.clear(); SCORCHES.flush();
   for (const z of zones.values()) if (z.can) scene.remove(z.can);
   for (const c of spent) scene.remove(c.m); spent.length = 0;
-  zones.clear(); burning.clear(); fireLight.intensity = 0; veil = 0; VEIL.mesh.count = 0;
+  zones.clear(); burning.clear(); GOBS.length = 0; fireClear(); fireLight.intensity = 0; veil = 0; VEIL.mesh.count = 0;
   glow.t = shake.t = 9;
 }
 
@@ -1066,7 +1094,7 @@ function hideNadePreview() { aimGroup.visible = false; discAt[0] = 1e9; }
 function nadeSamples() {
   const cloudSample = sys => { const m = new THREE.InstancedMesh(sys.mesh.geometry, sys.mesh.material, 1); m.setColorAt(0, new THREE.Color(1, 1, 1)); return m; };
   const aim = [arcLine, arcGhost, disc].map(o => new THREE.Mesh(o.geometry, o.material));   // the aim, the streak and the spoon too
-  return [flyNade() || new THREE.Mesh(GEO, MAT), flyNade('smoke'), flyNade('napalm'), cloudSample(SMOKE), cloudSample(FIRE), cloudSample(FLAME), SCORCHES.sample(), new THREE.Mesh(GEO, charMat), ...aim, new THREE.Mesh(trails[0].geo, trailMat), new THREE.Mesh(spoonLong, spoonMat), glRound()];   // glRound: the RG-6's round
+  return [flyNade() || new THREE.Mesh(GEO, MAT), flyNade('smoke'), flyNade('napalm'), cloudSample(SMOKE), cloudSample(FIRE), ...fireSamples(), SCORCHES.sample(), new THREE.Mesh(GEO, charMat), ...aim, new THREE.Mesh(trails[0].geo, trailMat), new THREE.Mesh(spoonLong, spoonMat), glRound()];   // glRound: the RG-6's round
 }
 
 // a jolt with its own amplitude (the siege dome's collapse, siege.js): the blast's shake reaches 32 m, but the fall
