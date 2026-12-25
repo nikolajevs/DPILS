@@ -749,10 +749,10 @@ export function createGame(opts) {
       while (t < to - 1e-4 && !gone) {   // the 1e-4 ms slack eats the float residual of the last substep, so it is not mistaken for the wall
         const nt = Math.min(to, t + 1000 / 60), seg = flightSeg(b, dist, (nt - t) / 1000), rawReach = Math.min(seg, b.max - dist);
         if (rawReach <= 1e-6) { gone = true; break; }
-        const o = bulletAt(b.o, b.d, dist, b.speed, b.k), dir = bulletDir(b.d, dist, b.speed, b.k);   // where the arc is now, and the way it goes
+        const o = bulletAt(b.o, b.d, dist, b.speed, b.k, [0, 0, 0], b.walls), dir = bulletDir(b.d, dist, b.speed, b.k, [0, 0, 0], b.walls);   // where the arc is now, and the way it goes
         const shieldStart = siege && siege.phase === 'prep' && t < siege.t0 ? flightSeg(b, dist, Math.max(0, (Math.min(nt, siege.t0) - t) / 1000)) : 0;
         const shield = shieldStart < rawReach ? siegeDomeHit(
-          bulletAt(b.o, b.d, dist + shieldStart, b.speed, b.k), bulletAt(b.o, b.d, dist + rawReach, b.speed, b.k),
+          bulletAt(b.o, b.d, dist + shieldStart, b.speed, b.k, [0, 0, 0], b.walls), bulletAt(b.o, b.d, dist + rawReach, b.speed, b.k, [0, 0, 0], b.walls),
           t + (nt - t) * shieldStart / seg, t + (nt - t) * rawReach / seg,
         ) : null;
         const reach = shield ? shieldStart + (rawReach - shieldStart) * shield.t : rawReach, grace = shield ? 0 : HIT.grace;
@@ -777,15 +777,15 @@ export function createGame(opts) {
           }
         }
         if (best && best.drone) {   // the drone is down: it blows up where it was hit, the shooter's hitmarker and coins
-          const total = dist + best.t, at = bulletAt(b.o, b.d, total, b.speed, b.k), s = b.shot;
+          const along = dist + best.t, total = (b.base || 0) + along, at = bulletAt(b.o, b.d, along, b.speed, b.k, [0, 0, 0], b.walls), s = b.shot;
           if (!s.hit) { s.hit = true; shooter.st.hitShots++; if (shooter.prof) shooter.prof.add('hits'); }
-          let f = 1; for (const w of b.walls) if (w.at <= total + 1e-6) f = w.f;
-          const vf = Math.exp(-b.k * total) * f;
+          let f = 1; for (const w of b.walls) if (w.at <= along + 1e-6) f = w.f;
+          const vf = (b.speed / (b.vMuzzle || b.speed)) * Math.exp(-b.k * along) * f;
           all({ t: 'dshot', bid: b.bid, by: b.by, d: +total.toFixed(2), at });   // the page cuts the tracer here and strikes sparks; the blast ('dboom') follows at once, if it was enough (the heavy one stands a few)
           send(shooter, { t: 'hit', id: 0, head: false, zone: 0, kill: raid.shot(best.drone, at, shooter, W.dmg * vf * vf), dmg: 0, drone: true });
           gone = true;
         } else if (best && best.nade) {
-          const total = dist + best.t, at = bulletAt(b.o, b.d, total, b.speed, b.k), s = b.shot;
+          const along = dist + best.t, total = (b.base || 0) + along, at = bulletAt(b.o, b.d, along, b.speed, b.k, [0, 0, 0], b.walls), s = b.shot;
           if (!s.hit) { s.hit = true; shooter.st.hitShots++; if (shooter.prof) shooter.prof.add('hits'); }
           all({ t: 'nshot', bid: b.bid, by: b.by, id: best.nade.id, d: +total.toFixed(2), at });   // the page cuts the tracer here and strikes sparks
           send(shooter, { t: 'hit', id: 0, head: false, zone: 0, kill: false, dmg: 0, nade: true });   // the shooter's hitmarker: the grenade is down
@@ -793,11 +793,11 @@ export function createGame(opts) {
           explode(best.nade);   // the blast stays the thrower's: the bullet only lit the fuse early
           gone = true;
         } else if (best) {
-          const total = dist + best.t;
-          let f = 1; for (const w of b.walls) if (w.at <= total + 1e-6) f = w.f;   // the walls punched before this body
-          const vf = Math.exp(-b.k * total) * f;   // the speed fraction left: the air and the stone; damage goes as its square
+          const along = dist + best.t, total = (b.base || 0) + along;
+          let f = 1; for (const w of b.walls) if (w.at <= along + 1e-6) f = w.f;   // the walls punched before this body
+          const vf = (b.speed / (b.vMuzzle || b.speed)) * Math.exp(-b.k * along) * f;   // the speed fraction left: the air, the stone and a ricochet; damage goes as its square
           const dmg = zoneDmg(W, best.zone) * vf * vf * dmgMul(shooter);
-          const at = bulletAt(b.o, b.d, total, b.speed, b.k), bd = bulletDir(b.d, total, b.speed, b.k), s = b.shot;
+          const at = bulletAt(b.o, b.d, along, b.speed, b.k, [0, 0, 0], b.walls), bd = bulletDir(b.d, along, b.speed, b.k, [0, 0, 0], b.walls), s = b.shot;
           if (!s.hit) { s.hit = true; shooter.st.hitShots++; if (shooter.prof) shooter.prof.add('hits'); }
           const h = s.hits.get(best.v.id) || { v: best.v, dmg: 0, head: false, zone: 0, top: 0, bd: null, vf: 1 };
           h.dmg += dmg; h.head = h.head || best.zone === 1; if (dmg > h.top) { h.top = dmg; h.zone = best.zone; h.bd = bd; h.vf = vf; } s.hits.set(best.v.id, h);
@@ -807,10 +807,18 @@ export function createGame(opts) {
           // the page cuts the tracer here, shows the blood and flinches the body along bd
           gone = true;
         } else if (shield) {
-          const total = dist + reach, at = bulletAt(b.o, b.d, total, b.speed, b.k);
+          const along = dist + reach, total = (b.base || 0) + along, at = bulletAt(b.o, b.d, along, b.speed, b.k, [0, 0, 0], b.walls);
           all({ t: 'domeHit', bid: b.bid, by: b.by, d: +total.toFixed(2), at: at.map(x => +x.toFixed(3)) });
           gone = true;
-        } else { dist += seg; if (dist >= b.max) gone = true; }
+        } else {
+          dist += seg;
+          if (dist >= b.max) {
+            if (b.bounce) {   // the first leg ended on a hard face: the ricochet flies the second
+              const nx = b.bounce;
+              b.base = (b.base || 0) + b.max; b.o = nx.o; b.d = nx.d; b.speed = nx.speed; b.walls = nx.walls; b.max = nx.dist; b.bounce = null; dist = 0;
+            } else gone = true;
+          }
+        }
         t = nt;
       }
       if (gone) { b.shot.pending--; touched.add(b.shot); bullets.delete(b.bid); } else { b.last = to; b.dist = dist; }
@@ -857,19 +865,29 @@ export function createGame(opts) {
     for (const [ri, ray] of rays.slice(0, W.pellets).entries()) {   // a rifle shot is one ray, a shotgun shot is up to eight pellets
       if (!Array.isArray(ray)) continue;
       const d = [num(ray[0], 1), num(ray[1], 1), num(ray[2], 1)], l = Math.hypot(...d); if (l < 0.5) continue; d.forEach((x, i) => d[i] = x / l);
-      const sp = world.shotPath(eye, d, W.range, W.vel || 560, W.drag || 0, W.pen || 0);   // the wall along the falling arc, thin walls punched by the budget; pressed to a wall the barrel rests on it, the flight is zero
-      let wallEye = world.trunkPath?.(eye, d, sp.dist, W.vel || 560, W.drag || 0) ?? sp.dist;
+      const vel = W.vel || 560, drag = W.drag || 0;
+      const sp = world.shotFlight ? world.shotFlight(eye, d, W.range, vel, drag, W.pen || 0) : world.shotPath(eye, d, W.range, vel, drag, W.pen || 0);   // the wall along the falling arc, thin walls punched, one ricochet off a hard glance
+      let wallEye = world.trunkPath?.(eye, d, sp.dist, vel, drag) ?? sp.dist;
       const stop = Array.isArray(stops) ? stops[ri] : 0; if (typeof stop === 'number' && stop > 0 && stop < wallEye) wallEye = stop;   // a parked car or a tree trunk the shooter's page met first (src/game/mp.js fire): the server knows neither; a page can only shorten its own shot
       for (const c of cars.values()) if (c !== inCar(p)) { const t = bodyRay(c, eye, d, wallEye); if (t < wallEye) wallEye = t; }   // the metal of a car below its beltline stops the bullet as a wall does (the glass lets it through)
       const mz = Math.min(MUZZLE, wallEye);
       const o = [eye[0] + d[0] * mz, eye[1] + d[1] * mz, eye[2] + d[2] * mz], wall = wallEye - mz, bid = nextBid++;
       const walls = sp.walls.filter(w => w.at < wallEye).map(w => ({ at: w.at - mz, f: w.f }));   // the exit faces from the barrel, and the speed left after each
+      let bounce = null;
+      if (sp.bounce && wallEye >= sp.dist - 0.05 && sp.bounce.at > mz) {
+        const bnc = sp.bounce; let len2 = bnc.dist;
+        for (const c of cars.values()) if (c !== inCar(p)) { const t = bodyRay(c, bnc.o, bnc.d, len2); if (t < len2) len2 = t; }
+        bounce = { o: bnc.o, d: bnc.d, speed: bnc.speed, walls: bnc.walls || [], dist: len2, keep: bnc.speed / Math.max(1, vel) };
+      }
       // the grenade's copy on the page flies without the interpolation buffer the bodies have, so it is seen a whole rtt
       // in the past: lagMs is 120 + rtt/2, and 2·(lagMs − 120) gives that rtt back (0 for a bot, which sees the live world)
       const nadeLag = lagMs > 0 ? Math.min(600, Math.max(0, 2 * (lagMs - 120))) : 0;
-      bullets.set(bid, { bid, by: p.id, w: wi, o, d, speed: W.vel || 560, k: W.drag || 0, walls, last: t0, dist: 0, max: wall, shot, nadeLag, lag: lagMs });
+      bullets.set(bid, { bid, by: p.id, w: wi, o, d, speed: vel, vMuzzle: vel, k: drag, walls, last: t0, dist: 0, max: wall, base: 0, bounce, shot, nadeLag, lag: lagMs });
       shot.pending++;
-      out.push([+d[0].toFixed(4), +d[1].toFixed(4), +d[2].toFixed(4), +wall.toFixed(1), bid]);
+      const pack = [+d[0].toFixed(4), +d[1].toFixed(4), +d[2].toFixed(4), +wall.toFixed(1), bid];
+      if (walls.length) pack.push(walls.map(w => [+w.at.toFixed(2), +w.f.toFixed(3)])); else if (bounce) pack.push([]);
+      if (bounce) pack.push([+bounce.d[0].toFixed(4), +bounce.d[1].toFixed(4), +bounce.d[2].toFixed(4), +bounce.dist.toFixed(1), +bounce.speed.toFixed(1), bounce.o.map(x => +x.toFixed(2)), (bounce.walls || []).map(w => [+w.at.toFixed(2), +w.f.toFixed(3)])]);
+      out.push(pack);
     }
     if (!out.length) return;
     p.st.shots++; if (p.prof) p.prof.add('shots');

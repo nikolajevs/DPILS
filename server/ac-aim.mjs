@@ -65,9 +65,8 @@ export function fire(p, w, d, now, random = Math.random) {
   for (const [id, seen] of a.seen) if (now >= seen && now - seen < 100) recent.add(id);
   return { turn, at: now, recent, look, rays: Array.from({ length: WEAPONS[w].pellets }, () => {
     const angle = random() * Math.PI * 2, r = Math.sqrt(random()) * cone;
-    // Residual climb from the preceding burst is independent of camera animation.
-    const recoil = Math.min(0.006, bloom * 0.4) * (crouch ? 0.5 : 1);
-    const y = yaw + Math.cos(angle) * r, t = pitch + recoil + Math.sin(angle) * r;
+    // the page already aims where the kicked view looks; a second climb here would send the bullet off the crosshair
+    const y = yaw + Math.cos(angle) * r, t = pitch + Math.sin(angle) * r;
     return [-Math.sin(y) * Math.cos(t), Math.sin(t), -Math.cos(y) * Math.cos(t)];
   }) };
 }
