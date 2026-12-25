@@ -1,24 +1,34 @@
 import * as THREE from 'three';
-import { renderer } from '../render/renderer.js';
 import { worldSpace } from '../render/world-space.js';
 import { shadeGround, shadeKind } from '../world/road-surface.js';
 
-// Diffuse light is occluded underneath the chassis even on graphics levels without shadow maps.
-// The directional silhouette of the car is drawn separately by the sun and street lamps.
-let mask;
-function contactMask() {
-  if (mask) return mask;
-  const size = 64, rgba = new Uint8Array(size * size * 4);
-  for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
-    const x = 2 * i / (size - 1) - 1, z = 2 * j / (size - 1) - 1;
-    const r = (x ** 4 + z ** 4) ** 0.25;
-    rgba[(j * size + i) * 4 + 3] = 255 * (1 - THREE.MathUtils.smoothstep(r, 0.28, 1));
+/* The light the car takes from the ground it stands on (the silhouette in the sun and under the lamps is the shadow
+   maps'). Without it a car hangs over the road: the owner said it "floats". Three parts, one picture a kind, laid out on
+   the ground round the body: under the floor (SHADE of the light gone, half of that at the edge of the body and dark
+   within its own clearance), a tight fringe outside of it, and a black patch where each tyre meets the road. */
+const SHADE = 0.88, FRINGE = 0.11, MARGIN = 0.42, MW = 192, MH = 96;
+const masks = new Map();
+function contactMask(s) {
+  if (masks.has(s)) return masks.get(s);
+  const rgba = new Uint8Array(MW * MH * 4), { x0, z0, L, W } = area(s), cx = (s.x0 + s.x1) / 2, hx = (s.x1 - s.x0) / 2, R = 0.22, tw = s.wheelR * 0.3;
+  for (let j = 0; j < MH; j++) for (let i = 0; i < MW; i++) {
+    const x = x0 + (i + 0.5) / MW * L, z = z0 + (j + 0.5) / MH * W;
+    const qx = Math.abs(x - cx) - hx + R, qz = Math.abs(z) - s.hw + R, d = R - Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) - Math.min(Math.max(qx, qz), 0);   // into the body's outline, metres; below 0 outside it
+    const edge = 1 - THREE.MathUtils.smoothstep(-d, MARGIN * 0.5, MARGIN);
+    const floor = SHADE * (d > 0 ? 0.5 + 0.5 * d / Math.hypot(d, s.clear) : 0.5 * Math.exp(d / FRINGE) * edge);
+    let tyre = 0;
+    for (const wx of [s.wb / 2, -s.wb / 2]) for (const wz of [s.track / 2, -s.track / 2]) {
+      const a = Math.min(Math.abs(x - wx), s.wheelR), gap = s.wheelR - Math.sqrt(s.wheelR * s.wheelR - a * a), out = Math.max(0, Math.abs(z - wz) - tw);
+      tyre = Math.max(tyre, 0.95 * Math.exp(-gap / 0.045 - out / 0.05));   // the gap between the tread and the road, and the way from its side
+    }
+    rgba[(j * MW + i) * 4 + 3] = 255 * (1 - (1 - floor) * (1 - tyre));
   }
-  mask = new THREE.DataTexture(rgba, size, size);
+  const mask = new THREE.DataTexture(rgba, MW, MH);
   mask.magFilter = mask.minFilter = THREE.LinearFilter;
   mask.needsUpdate = true;
-  return mask;
+  masks.set(s, mask); return mask;
 }
+const area = s => ({ x0: s.x0 - MARGIN, z0: -s.hw - MARGIN, L: s.x1 - s.x0 + 2 * MARGIN, W: 2 * (s.hw + MARGIN) });
 
 /* The shade lies on the drawn ground (shadeGround: the asphalt, the pavements, the tops of the kerb stones) as a grid of
    cells about 35 cm across in the car's own frame (x along the car, z across). A cell whose corners differ by more than
@@ -32,16 +42,15 @@ const CELL = 0.35, STEP = 0.04, BAND = 0.12, LIFT = 0.012, FACE = 0.01, KERB_FAC
 const ROAD = 1, WALK = 2, KERB = 3;
 
 export function makeCarContact(s) {
-  const L = s.x1 - s.x0 + 0.32, W = 2 * s.hw + 0.38, nx = Math.ceil(L / CELL), nz = Math.ceil(W / CELL);
+  const { x0, z0, L, W } = area(s), nx = Math.ceil(L / CELL), nz = Math.ceil(W / CELL);
   const verts = nx * nz * PER_CELL, geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(verts * 3), 3).setUsage(THREE.DynamicDrawUsage));
   geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(verts * 2), 2).setUsage(THREE.DynamicDrawUsage));
   geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(verts * 4).fill(1), 4).setUsage(THREE.DynamicDrawUsage));
   geo.setDrawRange(0, 0);
-  const x0 = (s.x1 + s.x0) / 2 - L / 2, z0 = -W / 2;
   geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(x0 + L / 2, 0, 0), Math.hypot(L / 2, W / 2, 2));
   const mat = worldSpace(new THREE.MeshBasicMaterial({
-    map: contactMask(), vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+    map: contactMask(s), vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
     side: THREE.DoubleSide, forceSinglePass: true,   // the strips down the steps face either way; one layer: no second pass for the back faces
   }));
   const mesh = new THREE.Mesh(geo, mat);
@@ -67,7 +76,6 @@ export function placeCarContact(mesh, c, near) {
     mesh.rotation.y = angle;
     cache.pitch = c.pitch; cache.roll = c.roll;
   }
-  mesh.material.opacity = renderer.shadowMap.enabled ? 0.22 : 0.44;
   mesh.visible = cache.contact;
 }
 
@@ -109,11 +117,11 @@ function layShade(geo, g, c, angle) {
 
   const pos = geo.attributes.position.array, uv = geo.attributes.uv.array, rgba = geo.attributes.color.array;
   let n = 0, visible = false;
-  const put = (x, z, h) => {
+  const put = (x, z, h, face = 1) => {
     pos[3 * n] = x; pos[3 * n + 1] = h - y0 + LIFT; pos[3 * n + 2] = z;
     uv[2 * n] = (x - x0) / L; uv[2 * n + 1] = (z - z0) / W;
     const shade = 1 - THREE.MathUtils.smoothstep(y0 + x * pitch + z * roll - h, 0.18, 0.65);
-    rgba[4 * n + 3] = shade;   // fade the lifted end while the other axle still casts contact shade
+    rgba[4 * n + 3] = shade * face;   // fade the lifted end while the other axle still casts contact shade
     if (shade > 0.02) visible = true;
     n++;
   };
@@ -154,8 +162,9 @@ function layShade(geo, g, c, angle) {
     fan(low); fan(high);
     const [p, q] = lowOne ? [high[hs], high[0]] : [high[0], high[hs]];   // the upper ends at A and at B
     const pl = lowOne ? low[0] : low[low.length - 1], ql = lowOne ? low[low.length - 1] : low[0];
-    put(p[0], p[1], p[2]); put(q[0], q[1], q[2]); put(q[0], q[1], ql[2]);
-    put(p[0], p[1], p[2]); put(q[0], q[1], ql[2]); put(p[0], p[1], pl[2]);
+    // half as dark: it stands in front of the lower shade, and the two together drew a black line along a low step
+    put(p[0], p[1], p[2], 0.5); put(q[0], q[1], q[2], 0.5); put(q[0], q[1], ql[2], 0.5);
+    put(p[0], p[1], p[2], 0.5); put(q[0], q[1], ql[2], 0.5); put(p[0], p[1], pl[2], 0.5);
   }
   geo.setDrawRange(0, n);
   geo.attributes.position.needsUpdate = geo.attributes.uv.needsUpdate = geo.attributes.color.needsUpdate = true;
