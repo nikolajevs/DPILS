@@ -72,7 +72,13 @@ function* draw(p, B, panes) {
   yield;
   p.bays.forEach((b, i) => bay(new Pen(B, b.d.x, b.d.z, b.d.tx, b.d.tz, b.ux, b.uz), p, b, i, H.flat, acc)); yield;
   let k = 0; for (const f of p.furn) { const G = new Pen(B, f.cx, f.cz, f.ux, f.uz, f.fx, f.fz); THINGS[f.kd](G, f, acc, Math.abs(Math.round(f.cx * 7 + f.cz * 13)) % 97 + ++k); yield; }
-  posters(p, B, work, uv, I); yield;
+  posters(p, B, work, uv, I);
+  for (const [name, s, v, to, y, h, o] of Q.inner || []) { const G = 'FB'.includes(to) ? F.at(s, v) : F.at(s, v, 1); G.sign('s_' + name, 0, y - h / 2, y + h / 2, 0, to === 'F' || to === 'R' ? -1 : 1, o); }
+  for (const [s, v, r] of Q.discs || []) {
+    F.lathe(s, v, [[r, 0], [r, 0.012], [r - 0.12, 0.014]], STEEL, 40); F.lathe(s, v, [[r - 0.12, 0.014], [0.001, 0.014]], paint('#3a3f44', 0.15), 40);
+    F.lathe(s, v, [[r * 0.8, H0 - 0.5], [r * 0.8, H0 - 0.4], [r * 0.8 - 0.12, H0 - 0.4], [r * 0.8 - 0.12, H0 - 0.5]], WHITE, 36); F.lathe(s, v, [[r * 0.8 - 0.12, H0 - 0.5], [r * 0.8, H0 - 0.5]], LAMP, 36); for (let j = 0; j < 4; j++) { const a = Math.PI * (j / 2 + 0.25), c = Math.cos(a) * (r * 0.8 - 0.06), d = Math.sin(a) * (r * 0.8 - 0.06); F.rod([s + c, v + d, H0 - 0.4], [s + c, v + d, H0], 0.006, DARK, 4); }
+  }
+  yield;
 }
 
 /* ---- a bay: s across it, v in through the gate: the lines on the floor, the plate over the cables between the posts of the
@@ -131,6 +137,12 @@ const THINGS = {
   shelf(G, f, acc, sd) {
     const { ha, hb, ht } = f; G.box(-ha, ha, -hb, -hb + 0.03, 0, ht, SHELF, 'fb'); for (const s of [-ha, ha - 0.03]) G.box(s, s + 0.03, -hb, hb, 0, ht, SHELF, 'fblrt'); G.box(-ha, ha, -hb, hb, ht - 0.22, ht, acc, 'fblrtd'); G.box(-ha, ha, -hb, hb - 0.04, 0, 0.12, DARK, 'bt');
     for (let k = 0; k < 4; k++) { const y = 0.12 + k * 0.4, L = 2 * ha - 0.08, d = hb - 0.05; if (k) G.box(-ha + 0.03, ha - 0.03, -hb + 0.03, hb - 0.02, y - 0.025, y, SHELF, 'btd'); if ((k + sd) % 4 === 1) { for (let s = -ha + 0.18; s < ha - 0.12; s += 0.235) can(G, s, 0.02, y, 0.09, 0.27, [RED, YEL, DARK, acc, WHITE][Math.floor((s + ha) / 0.47 + sd) % 5]); continue; } G.face([[-ha + 0.04, d, y], [ha - 0.04, d, y], [ha - 0.04, d, y + 0.31], [-ha + 0.04, d, y + 0.31]], [0, 1, 0], goods(sd, k), [[0, 0], [L, 0], [L, 0.31], [0, 0.31]]); }
+  },
+  // an engine on a stand, cut out of its car to be looked at: the block, the head and its cover, the pulleys and the belt, the pipes
+  motor(G, f, acc) {
+    const { ha, hb } = f, a = ha - 0.14, w = hb - 0.18; G.box(-ha, ha, -hb, hb, 0, 0.12, BLACK, 'fblrt'); G.box(-ha + 0.12, ha - 0.12, -hb + 0.12, hb - 0.12, 0.12, 0.5, WHITE, 'fblrt'); G.box(-a, a, -w, w, 0.5, 0.6, IRON, 'fblr'); G.box(-a, a, -w + 0.03, w - 0.03, 0.6, 0.92, STEEL, 'fblrt'); G.box(-a, a, -w + 0.06, w - 0.06, 0.92, 1.08, IRON, 'fblrt'); G.box(-a + 0.02, a - 0.02, -w + 0.09, w - 0.09, 1.08, 1.2, acc, 'fblrt'); G.lathe(-a + 0.16, 0, [[0.05, 1.2], [0.05, 1.24], [0.001, 1.24]], BLACK, 12);
+    for (let j = 0; j < 4; j++) { const s = -a + 0.13 + j * (2 * a - 0.26) / 3; G.rod([s, w - 0.06, 1.0], [s, w + 0.1, 0.94], 0.03, STEEL, 8); G.rod([s, w + 0.1, 0.94], [s, w + 0.12, 0.72], 0.03, STEEL, 8); G.rod([s, -w + 0.06, 1.0], [s, -w - 0.08, 1.06], 0.034, DARK, 8); } G.rod([-a + 0.06, w + 0.12, 0.7], [a - 0.06, w + 0.12, 0.7], 0.045, STEEL, 10, true); G.rod([-a + 0.06, -w - 0.09, 1.08], [a - 0.06, -w - 0.09, 1.08], 0.055, DARK, 10, true);
+    for (const [v, y, r] of [[0, 0.66, 0.1], [-0.02, 1.02, 0.12], [w - 0.02, 0.86, 0.06]]) G.rod([a, v, y], [a + 0.06, v, y], r, STEEL, 16, true); G.rod([a - 0.24, w + 0.02, 0.86], [a - 0.04, w + 0.02, 0.86], 0.08, STEEL, 14, true); for (const [p, q] of [[[-0.1, 0.66], [-0.14, 1.02]], [[0.1, 0.66], [w + 0.04, 0.86]], [[0.09, 1.08], [w + 0.03, 0.9]]]) G.rod([a + 0.03, ...p], [a + 0.03, ...q], 0.014, BLACK, 4);
   },
   tyres(G, f) { tyrePile(G, f.ha, f.hb, f.ht); },
   plant(G, f, acc, sd) { G.lathe(0, 0, [[0.14, 0], [0.2, 0.34], [0.17, 0.34], [0.16, 0.3], [0.001, 0.3]], paint('#d9d5cc', 0.6), 14); const k = [paint('#3d6b34', 0.6), paint('#4f8040', 0.6)]; for (let j = 0; j < 16; j++) { const a = j * 2.4 + sd, c = Math.cos(a), s = Math.sin(a), h = 0.55 + 0.95 * rnd(sd + j), r = 0.14 + 0.24 * rnd(j * 3 + sd); G.rod([0, 0, 0.3], [c * r * 0.4, s * r * 0.4, h * 0.8], 0.008, k[0], 4); const t = [-s * 0.055, c * 0.055], P0 = [c * r * 0.35, s * r * 0.35, h * 0.72], M = [c * r * 0.8, s * r * 0.8, h], E = [c * r * 1.3, s * r * 1.3, h - 0.12]; for (const q of [1, -1]) G.face([P0, [M[0] + t[0], M[1] + t[1], M[2]], E, [M[0] - t[0], M[1] - t[1], M[2]]], [-c * 0.4 * q, -s * 0.4 * q, 0.9 * q], k[j % 2]); } }
