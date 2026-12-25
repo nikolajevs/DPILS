@@ -1,4 +1,5 @@
 import { TOUCH } from './device.js';
+import { packModel } from './pack.js';
 
 /* ---------- smaller pictures on a touch screen ----------
    The pictures were the largest part of what a phone could not hold: the models of the players, their guns and the
@@ -17,7 +18,7 @@ import { TOUCH } from './device.js';
      the size of a texture's picture, so only the sharpness changes. A canvas redrawn later would not reach its texture;
      the big canvases of the city are drawn once (the clock of the landmarks is far smaller), and release.js frees them
      after the upload anyway.
-   A computer keeps every picture as it is. STAT: counters for window.__city.shrink. */
+   A computer keeps their size and packs them (pack.js). STAT: counters for window.__city.shrink. */
 const MODEL_CAP = 512, CANVAS_AREA = 1024 * 1024;
 const STAT = { models: 0, modelBytes: 0, canvases: 0, canvasBytes: 0 };
 
@@ -63,9 +64,10 @@ async function shrinkModel(result) {
     if (img.close) img.close();
   }));
 }
-// register it on a loader of the page; a computer gets the loader as it is
-function modelTextures(loader) {
-  if (TOUCH) loader.register(() => ({ name: 'dpils_shrink', afterRoot: shrinkModel }));
+// register it on a loader of the page; a computer keeps the size of the pictures and packs them (pack.js). looks: the page
+// reads their pixels later (join-parts.js, far-models.js); once: only the renderer of the city draws them
+function modelTextures(loader, how = {}) {
+  loader.register(() => (TOUCH ? { name: 'dpils_shrink', afterRoot: shrinkModel } : { name: 'dpils_pack', afterRoot: r => packModel(r, how) }));
   return loader;
 }
 

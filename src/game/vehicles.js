@@ -6,6 +6,7 @@ import { CAR_SPEED, POST, U, scene } from '../render/renderer.js';
 import { onePass, worldSpace } from '../render/world-space.js';
 import { carBody } from '../render/metal.js';
 import { modelTextures } from '../render/shrink.js';
+import { packing } from '../render/pack.js';
 import { addMover } from '../render/lamp-shadows.js';
 import { CARS } from '../../server/combat.mjs';
 import { CAR_SPEC, SLOW, WATER_CAR as AQUA, applyImpulse, bodyBox, carDrowned, carImpulse, carsMeet, carsOverlapY, carVel, driveStep, exitSpots, freeSeats, gearRpm, groundPose, hitBodyOnce, hitPoint, inBody, isCarKind, nearDoor, ladenMass, newRiders, occupied, pushOut, roadUnder, seatOf, settleParkedCar, standUp, toLocal, toWorld, waterStep, wheelSpots, wheelStroke } from '../../server/vehicles.mjs';
@@ -96,8 +97,8 @@ const FILES = Object.fromEntries(CARS.map(c => [c.key, c.file]));
 export function carSample() {
   const g = new THREE.Group(), geo = new THREE.PlaneGeometry(), map = new THREE.Texture(), tint = new THREE.PlaneGeometry();
   tint.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(12).fill(255), 3, true));   // shadeBody
-  const metal = { metalnessMap: map, roughnessMap: map };
-  for (const maps of [{ map }, { map, ...metal }, { map, normalMap: map }, { map, ...metal, normalMap: map }, { map, emissiveMap: map }]) {
+  const metal = { metalnessMap: map, roughnessMap: map }, normalMap = new THREE.Texture(); if (packing()) normalMap.format = THREE.RED_GREEN_RGTC2_Format;   // a packed one is another program (src/render/pack.js)
+  for (const maps of [{ map }, { map, ...metal }, { map, normalMap }, { map, ...metal, normalMap }, { map, emissiveMap: map }]) {
     for (const transparent of maps.normalMap || maps.emissiveMap ? [false] : [false, true]) {
       const m = new THREE.MeshStandardMaterial({ ...maps, transparent, side: THREE.DoubleSide, vertexColors: !transparent });
       g.add(new THREE.Mesh(transparent ? geo : tint, carBody(onePass(worldSpace(m)))));
@@ -111,7 +112,7 @@ const tpl = new Map();
 let loaderP = null;
 function loader() {
   return loaderP || (loaderP = import('three/addons/libs/meshopt_decoder.module.js').then(({ MeshoptDecoder }) => {
-    const L = modelTextures(new GLTFLoader()); L.setMeshoptDecoder(MeshoptDecoder); return L;   // smaller pictures on a touch screen (src/render/shrink.js)
+    const L = modelTextures(new GLTFLoader(), { once: true }); L.setMeshoptDecoder(MeshoptDecoder); return L;   // smaller pictures on a touch screen (src/render/shrink.js), packed ones on a computer (pack.js)
   }));
 }
 function model(kind) {

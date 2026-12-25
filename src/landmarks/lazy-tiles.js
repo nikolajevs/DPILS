@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { STATE } from '../core/state.js';
 import { cover } from '../render/culling.js';
+import { releaseOnUpload } from '../render/release.js';
 import { scene } from '../render/renderer.js';
 import { shadowsChanged } from '../render/sun-cascades.js';
 import { LMB } from './core.js';
@@ -20,6 +21,9 @@ import { LMB } from './core.js';
    millisecond or two a piece, and tens of them for a tile in one mesh. The walk (COL) is not its business: the load sets it
    up for the whole city. A step must leave the globals it has set as it found them (STATE.GBC, the builder of fences.js):
    other tiles, and all the game, run between two steps.
+
+   The arrays of a mesh are let go once the video card has them: a fight had 250 MB of them (measured 2026-12-25). What is
+   changed after it is drawn (a fence a car breaks, a hedge it treads down) says so before it is handed over: userData.edited.
 
    How much of a frame: AHEAD while all that should be seen stands and the tiles ahead of the eye are being built (a drive
    of 40 m/s through the city asks for 0.6 ms a frame on average); LATE while something nearer than its r is missing;
@@ -66,6 +70,7 @@ function work({ t, d, r, reach, build }, until) {
 function add(t, m, d, r, reach) {
   if (!t.m) { t.m = new THREE.Group(); t.m.name = 'lazy tile'; t.m.matrixAutoUpdate = false; t.m.visible = d < r; scene.add(t.m); }
   t.m.add(m); m.updateMatrixWorld(true); m.matrixAutoUpdate = false; cover(m);   // it stands still: its matrix once (as src/render/static-world.js), and the boxes of its parts (src/render/culling.js)
+  if (!m.userData.edited) for (const o of m.isMesh ? [m] : m.children) if (o.isMesh) releaseOnUpload(o.geometry);   // its arrays go once the video card has them (src/render/release.js)
   if (t.m.visible) shadowsChanged(d, reach);
 }
 function lazyTick() {

@@ -14,9 +14,10 @@ let left = Object.keys(FILES).length;
 const done = () => { if (--left <= 0) for (const w of waiters.splice(0)) w(); };
 
 import('three/addons/libs/meshopt_decoder.module.js').then(({ MeshoptDecoder }) => {
-  const L = modelTextures(new GLTFLoader());   // smaller pictures on a touch screen (src/render/shrink.js)
-  L.setMeshoptDecoder(MeshoptDecoder);
-  for (const [kind, f] of Object.entries(FILES)) L.load(f, g => {
+  const inLobby = ['sight', 'mro', 'optic'];   // on the gun of the figure in the lobby too: a renderer of its own
+  // smaller pictures on a touch screen (src/render/shrink.js), packed ones on a computer (src/render/pack.js)
+  const [La, Lb] = [false, true].map(once => modelTextures(new GLTFLoader(), { looks: true, once }).setMeshoptDecoder(MeshoptDecoder));
+  for (const [kind, f] of Object.entries(FILES)) (inLobby.includes(kind) ? La : Lb).load(f, g => {
     // геометрия и материалы общие на все клоны: пометка, чтобы чистка предметов их не диспоузила
     g.scene.traverse(o => { if (o.isMesh) { metalSky(onePass(worldSpace(o.material))); o.userData.shared = true; } });
     templates[kind] = g.scene;

@@ -204,6 +204,7 @@ function railMaterial() {
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
       normal = normalize(mat3(viewMatrix) * vec3(vAcross.x * rN.x, rN.y, vAcross.z * rN.x));`);
   });
+  m.userData.fine = 0.1;   // the thickness of a rail, metres: not drawn where that is nothing (src/render/batch.js THIN)
   return metalSky(m);
 }
 
