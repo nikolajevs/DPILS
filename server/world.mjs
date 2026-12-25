@@ -76,7 +76,7 @@ function fortressGround(gates, LAND, site, zero) {
   fortPrep(LAND, gates, zero);
   const L = FS.land, X0 = Math.floor(L.x0) - 1, Z0 = Math.floor(L.z0) - 1, NX = Math.ceil(L.x1) + 2 - X0, NZ = Math.ceil(L.z1) + 2 - Z0, H = new Float32Array(NX * NZ).fill(NaN), steep = new Map();
   const exact = (x, z, y = null) => { const h = fortY(x, z, y); return h === h ? h : site(x, z); }, node = (i, j) => H[j * NX + i] = exact(X0 + i, Z0 + j);
-  const over = (x, z) => inFort(x, z, 60) && gates.some(g => { const dx = x - g.f[0], dz = z - g.f[1]; if (dx * dx + dz * dz > g.far * g.far) return false; const u = dx * g.f[2] + dz * g.f[3], s = Math.abs(dz * g.f[2] - dx * g.f[3]); return u > (g.deck ? g.deck[0][0] - 1 : -g.a - 0.5) && u < g.a2 + 0.5 && s < (u < 0 && g.deck ? 9 : g.W + 1); });
+  const over = (x, z) => inFort(x, z, 60) && gates.some(g => { const dx = x - g.f[0], dz = z - g.f[1]; if (dx * dx + dz * dz > g.far * g.far) return false; const u = dx * g.f[2] + dz * g.f[3], s = Math.abs(dz * g.f[2] - dx * g.f[3]); return u > (g.deck ? g.deck[0][0] - 5 : -g.a - 0.5) && u < g.a2 + 0.5 && s < (u < 0 && g.deck ? 10 : g.W + 1); });
   function ground(x, z, y = null) {
     if (!(x > X0 && z > Z0 && x < X0 + NX - 2 && z < Z0 + NZ - 2)) return site(x, z);
     if (y != null && over(x, z)) return exact(x, z, y);
