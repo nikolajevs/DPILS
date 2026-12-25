@@ -2170,6 +2170,28 @@ const nearest = (p, list) => Math.min(...list.filter(q => q !== p && q.alive).ma
   g.stop();
 }
 
+/* ---------- 3d. the roaming bots keep apart (APART in bots.mjs): no heaps, and only a few after one player ---------- */
+console.log('the roaming bots keep apart (APART):');
+{
+  let seed = 7, clock = 1e6;
+  withRandom(() => (seed = Math.imul(1664525, seed) + 1013904223 >>> 0) / 2 ** 32, () => {
+    const g = createGame({ world: flatWorld(), area: { cx: 0, cz: 0, r: 450 }, now: () => clock, name: 'apart' });
+    const bots = []; for (let i = 0; i < 24; i++) bots.push(g.addBot('normal'));
+    const S = seat(g, conn()); msg(S, { t: 'join', name: 'Игрок', x: 0, z: 0, yaw: 0 }); const me = S.handle.player;
+    let n = 0, close = 0, most = 0, hunted = 0;
+    for (let i = 0; i < 90 * 20; i++) {
+      clock += 50; me.protectUntil = clock + 1000; g.stepBots(0.05);   // nobody notices the player: only the hunt leads to him
+      const live = [...g.players.values()].filter(q => q.bot), after = live.filter(q => q.bot.path && q.bot.pathTarget === me.id).length; most = Math.max(most, after); if (after) hunted++;
+      if (i > 400 && i % 20 === 0) for (const b of live) { n++; if (nearest(b, live) < 20) close++; }
+    }
+    ok(hunted > 0 && most <= 3, 'no more than three bots at once go looking for one player, the rest roam on', most + ' at most');
+    ok(close / n < 0.1, 'the roaming bots do not gather: few have another within 20 m (a heap round the player: a quarter of them)', (close / n * 100).toFixed(1) + '%');
+    g.stop();
+  });
+  const sum = BOT_HUBS.reduce((a, h) => a + h.w, 0), most = Math.max(...BOT_HUBS.map(h => h.w / sum * 64));
+  ok(most < 8 && BOT_HUBS.length > 40 && new Set(BOT_HUBS.map(h => h.name)).size === BOT_HUBS.length, 'of 64 bots no district of the city holds eight', most.toFixed(1));
+}
+
 /* ---------- 2m. the match and its «Шторм»: two hours, the door of the first half hour, the storm of the last twenty minutes ---------- */
 console.log('the match and the storm (createGame match, controlled clock):');
 {
