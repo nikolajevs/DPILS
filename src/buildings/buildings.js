@@ -91,7 +91,7 @@ async function planHalls() {
   const fp = footprints(records, dec), obstacles = yardObstacles(window.GARDENS, window.FENCES, window.YARDS); await rest();
   const halls = warehousePlans(records, dec, footprintHoles, fp); await rest();
   const homes = housePlans(records, dec, footprintHoles, darbaOf, fp, obstacles); shopDoors(homes, records, dec, fp); await rest();
-  HALLS = new Map([...halls, ...homes, ...shopPlans(records, dec, footprintHoles, fp), ...handPlans(records, dec)]); await rest();   // the last: the arsenals of the fortress and its smithy
+  HALLS = new Map([...halls, ...homes, ...shopPlans(records, dec, footprintHoles, fp, obstacles), ...handPlans(records, dec)]); await rest();   // the last: the arsenals of the fortress and its smithy
 }
 const hallOf = id => HALLS.get(id);
 
