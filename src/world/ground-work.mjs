@@ -1,13 +1,16 @@
 /* The long sums of the ground, apart from three and from the page, so that the helpers beside the page can do them
    (src/core/helpers.js) and the page itself where it has no helpers (src/world/ground-jobs.js). Each piece of
    work is a message { do: its name, … } and gives an answer:
-   cut    parts: [{ flat, tris, tol, dips }] — meshes cut until they lie on the ground (terrain-tris.mjs), each
-          → { flat, tris, dip } (dip: what the deep grid must go down under it, if dips says so)
+   cut    parts: [{ flat, tris, tol, dips, soft }] — meshes cut until they lie on the ground (terrain-tris.mjs), each
+          → { flat, tris, dip, rim } (dip: what the deep grid must go down under it, if dips says so; rim: with soft)
+   rim    flat, tris, tol, dips, soft: the soft rim of a mesh cut already, soft metres wide (soft-edge.mjs), cut to the
+          ground too → { rim: { flat, tris, dip, t } or null }, t: per point, 0 at the outline … 1 outside
    band   flat, tris, tol, lines: a band of a big mesh cut up to its joining, kept here under key → { marks }: the sides
           it split on each of the lines (the z of its edges)
    close  key, marks: of the neighbours, on the same lines → { flat, tris, dip }, the band joined to them
    dips   flat, tris → { dip } alone
    sag    how deep the streets and the paved grounds sag under the ground: see below */
+import { softRim } from './soft-edge.mjs';
 import { groundShape } from './terrain-tris.mjs';
 
 /* The ground layers are drawn without writing depth; a grid DEEP under the ground writes it first, a second one TOP_CLEAR
@@ -158,8 +161,16 @@ function groundWork(S, patches) {
     return { dip, vlow };
   }
   const whole = (job, dips) => { const { flat, tris } = job.out; return { flat, tris, dip: dips ? dipsOf(flat, tris) : null }; };
+  function rim({ flat, tris, tol, dips, soft }) {
+    const r = softRim(flat, tris, soft); if (!r) return null;
+    const job = subTrisJob(r.flat, r.tris, tol), n0 = r.t.length; while (!job.run(1e9));
+    const up = job.parents(n0), t = new Float32Array(job.out.flat.length >> 1); t.set(r.t);
+    for (let i = n0; i < t.length; i++) t[i] = (t[up[2 * (i - n0)]] + t[up[2 * (i - n0) + 1]]) / 2;
+    return { ...whole(job, dips), t };
+  }
   const DO = {
-    cut: ({ parts }) => parts.map(({ flat, tris, tol, dips }) => { const job = subTrisJob(flat, tris, tol); while (!job.run(1e9)); return whole(job, dips); }),
+    cut: ({ parts }) => parts.map(({ flat, tris, tol, dips, soft }) => { const job = subTrisJob(flat, tris, tol); while (!job.run(1e9)); const out = whole(job, dips); if (soft) out.rim = rim({ ...out, tol, dips, soft }); return out; }),
+    rim: m => ({ rim: rim(m) }),
     band: ({ key, flat, tris, tol, closer, lines }) => { const job = subTrisJob(flat, tris, tol, closer); job.cut(Infinity); held.set(key, { job, lines }); return { marks: lines.map(z => job.marks(z)) }; },
     close: ({ key, marks }) => { const { job, lines } = held.get(key); held.delete(key); lines.forEach((z, i) => job.mark(z, marks[i])); job.close(Infinity); return whole(job, true); },
     dips: ({ flat, tris }) => ({ dip: dipsOf(flat, tris) }),

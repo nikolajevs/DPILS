@@ -5,7 +5,7 @@ import { FORT_TOWN } from '../fortress/fort-circle.mjs';
 import { fortPond } from '../fortress/works.mjs';
 import { AREAS, M_ASPH, M_LAND, M_MARK, WATER, WMASK, matBank, waterMask } from './data.js';
 import { SMALL_WATER, prepShore, waterDeep, waterDepth, waterMat } from './water.js';
-import { AREA_GRP, AREA_HEX, AREA_ORDER } from './palette.js';
+import { AREA_GRP, AREA_HEX, AREA_ORDER, AREA_SOFT } from './palette.js';
 import { groundMaterial } from '../render/materials.js';
 import { detailTex } from '../render/textures.js';
 import { PATCHES, TERR, densify, inPatch, terrainH, waterLevel } from './terrain.js';
@@ -17,7 +17,7 @@ import { UP } from './underpass.js';
 import { RING_AREAS } from './roundabouts.js';
 import { scene } from '../render/renderer.js';
 import { due, pause, rest } from '../core/pause.js';
-import { GB, polyA } from '../core/geometry.js';
+import { EDGE_MAX, GB, polyA } from '../core/geometry.js';
 import { mainAxis } from '../core/paving.js';
 import { bbox, dec, hb, pip, rnd, sh, triangulate } from '../core/util.js';
 import { C, HX, HY, WL } from '../core/env.js';
@@ -262,7 +262,7 @@ async function startGround() {
   if (TERR.on) { giveGround(); baseCut = cutGrid(BX, BZ, 0.35, FORT.ok ? [FORT.cx, FORT.cz, TOWN, FINE] : null); }
   for (const a of C.a) { const rings = a.slice(1).map(dec); if (a[0] === 0 && FORT.ok && fortPond(rings[0])) continue; const o = { cls: a[0], rings, bb: bbox(rings[0]) }; AREAS.push(o); if (o.cls === 0) WATER.push(o); }
   AREAS.sort((p, q) => AREA_ORDER.indexOf(p.cls) - AREA_ORDER.indexOf(q.cls));
-  const parts = []; for (const a of AREAS) { if (due()) await pause(); parts.push({ ...triangulate(a.rings), tol: a.cls === 0 ? 0.4 : inTown(a.bb) ? FINE : 0.35, dips: a.cls !== 0 }); }
+  const parts = []; for (const a of AREAS) { if (due()) await pause(); parts.push({ ...triangulate(a.rings), tol: a.cls === 0 ? 0.4 : inTown(a.bb) ? FINE : 0.35, dips: a.cls !== 0, soft: AREA_SOFT[a.cls] || 0 }); }
   areaCut = TERR.on ? cutMeshes(parts) : i => parts[i];
 }
 const FORT_GRASS = hb('#626e47');
@@ -289,10 +289,11 @@ async function buildGround() {
   await prepShore();   // the distance from the banks that waterDeep and the water read, in parts (src/world/water.js)
   const colors = {}; for (const k in AREA_HEX) colors[k] = hb(AREA_HEX[k]);
   const land = new GB(false), wet = [[[], []], [[], []]], bank = new GB(false);   // the water: [positions, indices] with the field of src/world/water.js, then the small ponds
-  let grpN = new Uint8Array(1 << 16);   // the kind of ground of each vertex of the land, for its macro field (AREA_GRP)
+  // of each vertex of the land: its kind of ground, for its macro field (AREA_GRP), and how far across the soft edge of its area it lies (EDGE, src/render/materials.js)
+  let grpN = new Uint8Array(1 << 16), edgeN = new Uint8Array(1 << 16);
   for (let n = 0; n < AREAS.length; n++) {
     if (due()) await pause();
-    const a = AREAS[n], { flat, tris, dip } = await areaCut(n);
+    const a = AREAS[n], { flat, tris, dip, rim } = await areaCut(n);
     if (a.cls === 0) {
       const [wp, wi] = wet[waterDeep(a) ? 0 : 1], v0 = wp.length / 3; for (let i = 0; i < flat.length; i += 2) { if ((i & 4095) === 0 && due()) await pause(); wp.push(flat[i], TERR.on ? waterLevel(flat[i], flat[i + 1]) - 0.1 - terrainH(flat[i], flat[i + 1]) : WL, flat[i + 1]); }
       // in a fine patch that lays out the bed (bed) the outline of OSM runs up the banks here and there: no water where all
@@ -310,21 +311,26 @@ async function buildGround() {
         polyA(bank, [[x1, 0, z1], [x2, 0, z2], [x2, b2, z2], [x1, b1, z1]], sh(bcol, 0.9 + rnd(n, i) * 0.2), 0, 0, 1); } }
       continue;
     }
-    if (TERR.on) { dig(dip); const w0 = LANDSUB ? LANDSUB.flat.length / 2 : 0; if (!LANDSUB) LANDSUB = { flat: [], tris: [] };
+    if (TERR.on) { dig(dip); if (rim) dig(rim.dip); const w0 = LANDSUB ? LANDSUB.flat.length / 2 : 0; if (!LANDSUB) LANDSUB = { flat: [], tris: [] };
       for (let i = 0; i < flat.length; i += 2) LANDSUB.flat.push(flat[i], flat[i + 1]);
       for (let i = 0; i < tris.length; i += 3) LANDSUB.tris.push(tris[i] + w0, tris[i + 1] + w0, tris[i + 2] + w0); }
     // the lawns and the yards of the town in the fortress are one worn grass: OSM maps some of it, and its outlines showed as straight borders
     const yard = (a.cls === 3 || a.cls === 8) && inFortTown(a.rings[0]), cls = yard ? 3 : a.cls;
     const v0 = land.v, col = yard ? FORT_GRASS : sh(colors[cls], 0.94 + rnd(n, 3) * 0.12);
-    land.ensure(flat.length / 2);
-    if (grpN.length < v0 + flat.length / 2) { const g2 = new Uint8Array(Math.max(grpN.length * 2, v0 + flat.length / 2)); g2.set(grpN); grpN = g2; }
-    grpN.fill(AREA_GRP[cls] || 0, v0, v0 + flat.length / 2);
+    const nv = (flat.length + (rim ? rim.flat.length : 0)) / 2; land.ensure(nv);
+    if (grpN.length < v0 + nv) { const more = a => { const b = new Uint8Array(Math.max(a.length * 2, v0 + nv)); b.set(a); return b; }; grpN = more(grpN); edgeN = more(edgeN); }
+    grpN.fill(AREA_GRP[cls] || 0, v0, v0 + nv);
     const lay = AREA_GRP[cls] === 8 ? mainAxis(a.rings) : [0, 0];   // a square: the direction of its paving, in the normal (its shader takes that of the terrain)
     for (let i = 0; i < flat.length; i += 2) land.vert(flat[i], 0, flat[i + 1], lay[0], 1, lay[1], col);
     for (let i = 0; i < tris.length; i += 3) land.triUp(v0 + tris[i], v0 + tris[i + 1], v0 + tris[i + 2]);
+    if (!rim) continue;
+    // its soft edge, painted right after it: under the areas that come later, over those before it
+    const F = rim.flat, T = rim.tris, r0 = land.v;
+    for (let i = 0; i < F.length; i += 2) { edgeN[land.v] = Math.round(rim.t[i >> 1] * EDGE_MAX); land.vert(F[i], 0, F[i + 1], lay[0], 1, lay[1], col); }
+    for (let i = 0; i < T.length; i += 3) land.triUp(r0 + T[i], r0 + T[i + 1], r0 + T[i + 2]);
   }
   const nv = land.v;
-  await rest(); const lm = land.mesh(M_LAND); if (lm) { lm.geometry.setAttribute('aGrp', new THREE.BufferAttribute(grpN.slice(0, nv), 1, true)); lm.renderOrder = -40; lm.frustumCulled = false; lm.receiveShadow = true; scene.add(lm); }
+  await rest(); const lm = land.mesh(M_LAND); if (lm) { lm.geometry.setAttribute('aGrp', new THREE.BufferAttribute(grpN.slice(0, nv), 1, true)); lm.geometry.setAttribute('aEdge', new THREE.BufferAttribute(edgeN.slice(0, nv), 1, true)); lm.renderOrder = -40; lm.frustumCulled = false; lm.receiveShadow = true; scene.add(lm); }
   baseCut = areaCut = null;
   if (BASESUB) baseSurf = surfaceIndex(BASESUB, terrainH, HX, HY);
   if (LANDSUB) landSurf = surfaceIndex(LANDSUB, terrainH, HX, HY);
