@@ -25,7 +25,7 @@ import { IGPU, MEM, TOUCH } from './device.js';
    the saturation, shade and light = the tints of the dark and of the bright parts of the picture. The tools can also
    select a fixed time. */
 const TIMES = [
-  { name: 'день', dir: [-0.55, 0.62, 0.56], top: '#1f5fbf', hor: '#b9d0e6', glow: [0.9, 0.78, 0.55], gnd: '#737868', sun: '#fff0da', sunI: 3.0, disc: 60, hemi: 0.24, exp: 1.0, con: 1.42, sat: 1.12, shade: [0.985, 1, 1.02], light: [1.02, 1, 0.965],
+  { name: 'день', dir: [-0.55, 0.62, 0.56], top: '#1f5fbf', hor: '#b9d0e6', glow: [0.9, 0.78, 0.55], gnd: '#737868', sun: '#fff0da', sunI: 3.0, disc: 60, hemi: 0.3, exp: 1.0, con: 1.4, sat: 1.13, shade: [1, 1, 1], light: [1.02, 1, 0.965],
     lit: 0, cover: 0.42, cloudLit: [1.35, 1.3, 1.22], cloudDark: [0.36, 0.43, 0.56], stars: 0, haze: 1 / 9000, thresh: 3.2, bloom: 0.5, rays: 0.23, lamps: 0, nt: 0, probe: 0 },
   { name: 'вечер', dir: [-0.9, 0.17, -0.4], top: '#2f5596', hor: '#e2b189', glow: [1.7, 0.72, 0.26], gnd: '#6a6052', sun: '#ffaf68', sunI: 2.5, disc: 50, hemi: 0.18, exp: 1.12, con: 1.4, sat: 1.12, shade: [0.95, 0.985, 1.07], light: [1.035, 1, 0.94],
     lit: 0.3, cover: 0.5, cloudLit: [1.5, 0.9, 0.55], cloudDark: [0.3, 0.3, 0.42], stars: 0, haze: 1 / 5500, thresh: 2.4, bloom: 0.62, rays: 0.6, lamps: 0.55, nt: 0.8, probe: 1 },
@@ -89,14 +89,14 @@ function skyLook(s, T, env) {
    night — the sunlit pavement throws a warm light up a wall in the shade, five times that of a grey "ground" colour, and
    without it every such wall was a black cut-out. And its blue is a third paler: half of the light of a clear sky comes
    to a wall by way of other walls and the haze. */
-const ALBEDO = [0.2, 0.185, 0.155], BOUNCE = 0.62, PALE = 0.33;
+const ALBEDO = [0.2, 0.185, 0.155], BOUNCE = 0.62, PALE = 0.6;
 function surroundings(s, K) {
   const u = s.material.uniforms, y = Math.max(0, K.dir[1] / Math.hypot(...K.dir)), sunC = K.c.sun.toArray(), top = K.c.top.toArray(), hor = K.c.hor.toArray();
   const g = ALBEDO.map((a, i) => a * (BOUNCE * K.sunI * y * sunC[i] + 0.55 * top[i] + 0.15 * hor[i] + 0.3 * (0.5 * K.cloudLit[i] + 0.5 * K.cloudDark[i])) + K.lamps * [0.016, 0.011, 0.006][i]);
   u.uSkyGnd.value.fromArray(g);
   for (const c of [u.uSkyTop.value, u.uSkyHor.value]) { const y0 = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b; c.r += (y0 - c.r) * PALE; c.g += (y0 - c.g) * PALE; c.b += (y0 - c.b) * PALE; }
 }
-const SKY_FILL = new THREE.Color(0.8, 0.9, 1), GROUND_FILL = new THREE.Color(0.46, 0.39, 0.32);
+const SKY_FILL = new THREE.Color(1, 0.98, 0.94), GROUND_FILL = new THREE.Color(0.3, 0.26, 0.22);
 // TOD onto the scene: the sky (the water takes the same uniforms), the haze, the sun or the moon, the windows, the lamps
 let shownN = -1, shownL = -1;
 function apply(force) {

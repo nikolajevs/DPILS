@@ -16,6 +16,10 @@ const MAT = new THREE.ShaderMaterial({
 void main() { vec3 d = normalize( vWorldDirection ); gl_FragColor = vec4( mix( textureLod( tA, d, uLod ).rgb, textureLod( tB, d, uLod ).rgb, uMix ), 1.0 ); }`,
   side: THREE.BackSide, blending: THREE.NoBlending, depthTest: false, depthWrite: false
 });
+// The box stands round the camera, not on the ground of the city: lifted by the terrain (project_vertex, src/world/terrain.js)
+// it rose over the camera, and five of the six faces came out black — no light of the sky on any wall, kerb or car door,
+// and a black street in the windows.
+MAT.userData.noTerr = true;
 const box = new THREE.Mesh(new THREE.BoxGeometry(5, 5, 5), MAT), cam = new THREE.CubeCamera(1, 10, null);
 // target = a·(1−k) + b·k over `lods` mip levels (1: the base level only, a target that makes its own mipmaps makes the rest)
 function mixCube(target, a, b, k, lods = 1) {
