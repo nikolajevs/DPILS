@@ -144,15 +144,18 @@ function shopOf(S, sp, no) {
   };
   if (sp.tun != null) wall('s', sp.tun + 2.3, null);
   for (const [ax, at, dc] of sp.cuts || []) wall(ax, at, dc);
-  furnish(sp, { L, P, inn, uv, ux, uz, vx, vz, doors, navs, furn });
+  furnish(sp, { L, P, inn, uv, ux, uz, vx, vz, doors, navs, wins, furn });
   return { key: S.k + (no ? no + 1 : ''), S, sp, house: true, hand: true, outer, inner, floors: 1, fh: SHOP.h, slab: 0.3, ceil: SHOP.ceil, h: SHOP.h, yb: 0, doors, wins, gaps: wins, parts, furn, flights: [], holes: [[]], rails: [], pits: [], navs, frame: { A, ux, uz, vx, vz, L, dep: sp.dep }, tun: sp.tun };
 }
 
 /* The sales room: the till at one side with its shelf behind, the refrigerators along the back, the coffee opposite the
    till, low racks between them. Simple and wide: 1.4 m free round everything, more before a door. */
-function furnish(sp, { L, P, inn, uv, ux, uz, vx, vz, doors, navs, furn }) {
+function furnish(sp, { L, P, inn, uv, ux, uz, vx, vz, doors, navs, wins, furn }) {
   const [s0, s1, v1] = sp.room, v0 = WALL_T, taken = [], ways = [];
   for (const d of [...doors, ...navs]) { const [s, v] = uv(d.x, d.z), k = Math.abs(d.nx * ux + d.nz * uz) > 0.7; const w = d.w / 2 + 0.25, l = d.main ? 2.1 : 1.6; ways.push(k ? [s - l, v - w, s + l, v + w] : [s - w, v - l, s + w, v + l]); }
+  for (const w of wins) if (w.y0 < 1) {   // nothing stands with its back to the glass
+    const [a, b] = uv(w.x1 + w.tx * w.s0, w.z1 + w.tz * w.s0), [c, d] = uv(w.x1 + w.tx * w.s1, w.z1 + w.tz * w.s1), e = WALL_T + 0.2; ways.push([Math.min(a, c) - (Math.abs(a - c) < 0.2 ? e : 0), Math.min(b, d) - (Math.abs(b - d) < 0.2 ? e : 0), Math.max(a, c) + (Math.abs(a - c) < 0.2 ? e : 0), Math.max(b, d) + (Math.abs(b - d) < 0.2 ? e : 0)]);
+  }
   const hit = (a, b, g) => a[0] < b[2] + g && a[2] > b[0] - g && a[1] < b[3] + g && a[3] > b[1] - g;
   // [sa, va, sb, vb] in the frame; face: the way it looks, 's+', 's-', 'v+', 'v-'; gap: how far from the other things
   const put = (kd, q, ht, face, gap = 1.35, more) => {
