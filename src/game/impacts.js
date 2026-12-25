@@ -8,6 +8,7 @@ import { worldSpace } from '../render/world-space.js';
 import { carAt } from '../world/car-hit.js';
 import { THRU, WEAPONS, bulletAt, bulletDir, bulletDrop, flightDist, flightTime } from '../../server/combat.mjs';
 import { domeCross, domeHit } from './siege.js';
+import { carGlassEvents, passCarGlass } from './car-glass.js';
 import { clearGlass, glassEvents, glassHit, glassSamples, onSpray, passGlass, tickGlass } from './glass.js';
 import { pageFences } from '../world/fence-index.js';
 import { markPool } from './marks.js';
@@ -336,13 +337,14 @@ function armLeg(tr, o, d, len, speed, walls) {
   tr.ev = fenceEvents(o, d, len, speed, tr.k, tr.walls); tr.pass = tr.ev.filter(e => !e.stop && e.t < len - 0.1);
   tr.out = (tr.walls || []).map(x => x.at).filter(at => at < len - 0.3 && !tr.ev.some(e => Math.abs(e.t - at) < 0.2));   // the far faces of the houses it punches (a fence draws its own)
   tr.glass = glassEvents(o, d, len, t => o[1] + d[1] * t - bulletDrop(t, speed, tr.k, tr.walls));
+  tr.cars = carGlassEvents(o, d, len, tr.leg ? 0 : tr.back);
 }
-function tracerShot(o, d, len, w, kind, color, onArrive, walls, bounce) {
+function tracerShot(o, d, len, w, kind, color, onArrive, walls, bounce, back = 0) {   // back: the shooter's eye is in a car, so far behind the muzzle (car-glass.js)
   if (tracers.length >= TRACER_MAX) dropTracer(tracers.shift());
   const speed = SPEED[w] ?? 560, k = DRAG[w] ?? 0;
   const bnc = bounce && Array.isArray(bounce) ? { d: [bounce[0], bounce[1], bounce[2]], len: bounce[3], speed: bounce[4] || speed, o: bounce[5], walls: wallsOf(bounce[6]) } : null;
   const w0 = wallsOf(walls);
-  const tr = { c: new THREE.Color(color), op: 0.85, tail: o, head: o, o, d, o0: o, d0: d, len: bnc ? len + bnc.len : len, leg1: len, w, kind, onArrive, t: 0, speed, speed0: speed, k, trail: w === 1 ? 2.5 : 7, start: 0.9, done: false, fade: 0, bid: 0, bounce: bnc, walls: w0, walls0: w0, base: 0 };
+  const tr = { c: new THREE.Color(color), op: 0.85, tail: o, head: o, o, d, o0: o, d0: d, len: bnc ? len + bnc.len : len, leg1: len, w, kind, onArrive, t: 0, speed, speed0: speed, k, trail: w === 1 ? 2.5 : 7, start: 0.9, done: false, fade: 0, bid: 0, bounce: bnc, walls: w0, walls0: w0, base: 0, back };
   armLeg(tr, o, d, len, speed, w0);
   tracers.push(tr); return tr;
 }
@@ -507,9 +509,9 @@ function tickFx(dt) {
       for (let n = 0; n < 9; n++) { const v = rnd(2, 9); puff(at[0], at[1], at[2], bd[0] * v + rnd(-1.2, 1.2), bd[1] * v + rnd(0.2, 1.8), bd[2] * v + rnd(-1.2, 1.2), rnd(0.1, 0.26), 0.032, 0.008, 0xffc873, 0.95, -9); }
       for (let n = 0; n < 3; n++) puff(at[0], at[1], at[2], bd[0] * rnd(0.5, 2) + rnd(-0.4, 0.4), rnd(0.2, 0.8), bd[2] * rnd(0.5, 2) + rnd(-0.4, 0.4), rnd(0.3, 0.5), 0.05, 0.28, 0xa8a29a, 0.4, -1);
       if (ricoFn) ricoFn(at[0], at[1], at[2]);
-      armLeg(tr, tr.bounce.o, tr.bounce.d, tr.bounce.len, tr.bounce.speed, tr.bounce.walls); tr.leg = 1;
+      tr.leg = 1; armLeg(tr, tr.bounce.o, tr.bounce.d, tr.bounce.len, tr.bounce.speed, tr.bounce.walls);
     }
-    if (!tr.done) { const local = tr.leg === 1 ? head - tr.leg1 : head; passFences(tr, local); while (tr.out && tr.out.length && tr.out[0] <= local) wallExit(tr, onPath(tr, head), tr.out.shift()); if (tr.glass.length) passGlass(tr, local, dirAt(tr)); }
+    if (!tr.done) { const local = tr.leg === 1 ? head - tr.leg1 : head; passFences(tr, local); while (tr.out && tr.out.length && tr.out[0] <= local) wallExit(tr, onPath(tr, head), tr.out.shift()); if (tr.glass.length) passGlass(tr, local, dirAt(tr)); if (tr.cars.length) passCarGlass(tr.cars, local, tr.w, tr.d, tr.len); }
     if (!tr.done && head >= tr.len) {
       tr.done = true;
       const pane = showImpact(tr);

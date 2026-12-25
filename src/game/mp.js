@@ -48,6 +48,7 @@ import { carInit, carGas, carHello, carKnock, carBump, carMsg, carRiders, carGon
 import { seatGroup, seatPose } from './car-crew.js';
 import { transitHit } from '../transit/transit.js';   // the timetable's trams, buses and trains knock the bodies down (transitTick)
 import { setWhere } from './social.js';
+import { carGlassBlast } from './car-glass.js';
 import { glassBlast, glassUnder, onGlass } from './glass.js';
 import { fxSamples, tracerShot, bindTracer, hitTracer, tickFx, clearFx, dmgFloat, ejectShell, onShellBounce, onFencePass, onRico, WALL_MAT, hardGround, fenceSight, fenceStop, muzzleSmoke } from './impacts.js';
 import { WEAPONS as WSRV, AMMO_BOX, AMMO_NAME, DRONE_KINDS, GL, NAPALM, SMOKE, W_BUS, W_CAR, W_DRONE, W_TRAIN, W_TRAM, ammoKey, bulletAt, bulletDrop, bulletSpeed, flightTime } from '../../server/combat.mjs';   // the server's own ballistics: the muzzle velocities, the drag and the bullet's fall
@@ -568,7 +569,7 @@ function otherShot(m, rs) {
     const bounce = Array.isArray(r[6]) ? r[6] : null, walls = Array.isArray(r[5]) ? r[5] : null;
     const endO = bounce ? bounce[5] : o, endD = bounce ? bounce : r, endLen = bounce ? bounce[3] : len;
     const cb = kind === 'surface' && heard < 2 ? (heard++, () => wallHit(endO, endD, endLen, 45, bounce ? bounce[4] : vel, drag)) : null;   // of a shotgun's pellets, two are heard
-    bindTracer(r[4], tracerShot(o, r, len, m.w, kind, 0xffb060, cb, walls, bounce));
+    bindTracer(r[4], tracerShot(o, r, len, m.w, kind, 0xffb060, cb, walls, bounce, carSeatOf(m.id) ? MUZZLE : 0));
     if (MP.dead) continue;
     const t = (P.x - m.o[0]) * r[0] + (P.y - m.o[1]) * r[1] + (P.z - m.o[2]) * r[2];   // the point of the bullet's path nearest to your head
     if (t < 6 || t > mz + len + 1) continue;
@@ -643,7 +644,7 @@ function ownShot(m) {
     const bounce = Array.isArray(r[6]) ? r[6] : null, walls = Array.isArray(r[5]) ? r[5] : null;
     const endO = bounce ? bounce[5] : o, endD = bounce ? bounce : d, endLen = bounce ? bounce[3] : len;
     const impact = kind === 'surface' && i < 2 ? () => wallHit(endO, endD, endLen, 45, bounce ? bounce[4] : w.vel, w.drag) : null;
-    bindTracer(r[4], tracerShot(o, d, len, m.w, kind, 0xffe9a0, impact, walls, bounce));
+    bindTracer(r[4], tracerShot(o, d, len, m.w, kind, 0xffe9a0, impact, walls, bounce, rideSpeed() != null ? MUZZLE : 0));
   });
 }
 const W = () => WEAPONS[MP.weapon];
@@ -1010,7 +1011,7 @@ let bannerT = 0;
 function blastFx(m, K) {
   const surf = boomNade(m), dd = Math.hypot(m.x - P.x, m.z - P.z), hear = 300; if (dd < hear) { const v = Math.min(1.2, (1 - dd / hear) * K); let real = false; try { real = boomSound(ac(), actx.master, 1.1 * v, dd, spot(m.x, P.y, m.z).pan, surf); } catch (e) {} if (!real) { bang(1.1 * v, true); tone(80, 35, 0.6, 0.5 * v, 'sine'); } }
   if (m.w != null) { if (dd < 6 && !MP.dead) deafen(0.4 * (1 - dd / 6), dd / 340); return; }   // under water: no flash, a dull thump
-  glassBlast(m.x, m.y, m.z, K < 1 ? 6 : 9 * K);   // the windows round it go (glass.js)
+  glassBlast(m.x, m.y, m.z, K < 1 ? 6 : 9 * K); carGlassBlast(m.x, m.y, m.z, 7 * K);   // the windows round it go (glass.js)
   if (dd < 14 * K && !MP.dead) {   // the white of the flash: full when you look at it, a little from the side or behind
     const look = dd < 1 ? 1 : Math.max(0, -(Math.sin(P.yaw) * (m.x - P.x) + Math.cos(P.yaw) * (m.z - P.z)) / dd);
     el('mpFlash').hidden = false; el('mpFlash').style.opacity = String(0.8 * (1 - dd / (14 * K)) * (0.3 + 0.7 * look)); setTimeout(() => { el('mpFlash').hidden = true; }, 220);
