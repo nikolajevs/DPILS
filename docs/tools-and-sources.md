@@ -9,7 +9,6 @@
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
 | Claude (тред «Сделать графику игры дорогой») | `claude/project-thread-cn818h` | Асфальт, плитка и фасады вблизи | `src/render/materials.js`, `textures.js`, `ground-grain.js`, `src/core/geometry.js`, `paving.js`, `src/world/streets.js` |
-| Claude (тред «Проработать все магазины города») | `claude/project-thread-0hkk40` | Магазины и торговые центры внутри, сквозной проезд | `src/buildings/shop*.js`, `shops-plan.mjs`, `src/landmarks/shops.js`, `carve.js` |
 
 ## Автономный цикл улучшений
 
