@@ -197,15 +197,23 @@ function nearLists(pf) {
 /* a point (x, z) inside the outline of the hall b at the height y (absolute; null: a body standing on the floor): the
    prop that stands there, the hall itself where it is solid (the walls, the roof over the room), or null where it is open */
 const NONE = [];
+/* The storey a height h over the floor lies in: storeys of one height (w.fh), or each of its own (w.lv: the level of the
+   floor of each; the hotel of src/landmarks/latgola-plan.mjs). w: a wh or a plan */
+function storeyOf(w, h, n = w.lv ? w.lv.length : w.pf ? w.pf.length : w.floors) {
+  let k; if (w.lv) { k = 0; while (k + 1 < n && h >= w.lv[k + 1]) k++; } else k = Math.floor(h / w.fh);
+  return Math.max(0, Math.min(n - 1, k));
+}
+// whether the slab s lies over or under (x, z): over all the room, or its own outline (s.ring), less its holes
+const slabAt = (s, x, z) => (!s.ring || x >= s.bb[0] && x <= s.bb[2] && z >= s.bb[1] && z <= s.bb[3] && pip(x, z, s.ring)) && !(s.holes && s.holes.some(h => pip(x, z, h)));
 function whAt(b, x, z, y) {
   const w = b.wh, ib = w.ib, low = w.floor + 0.5;
   if (x >= ib[0] && x <= ib[2] && z >= ib[1] && z <= ib[3] && pip(x, z, w.inner)) {
     // y0: the underside of a thing on an upper storey of a house (src/buildings/houses.mjs) — a body on the ground floor
     // (y null) is not stopped by it
-    const st = w.pf ? y == null ? 0 : Math.max(0, Math.min(w.pf.length - 1, Math.floor((y - w.floor) / w.fh))) : 0, list = w.near ? w.near[st].get(Math.floor(x / 4) * 65536 + Math.floor(z / 4)) || NONE : w.pf ? w.pf[st] : w.props;   // a home: the things of the storey of y
+    const st = w.pf && y != null ? storeyOf(w, y - w.floor) : 0, list = w.near ? w.near[st].get(Math.floor(x / 4) * 65536 + Math.floor(z / 4)) || NONE : w.pf ? w.pf[st] : w.props;   // a home: the things of the storey of y
     for (const p of list) { const bb = p.bb; if (x >= bb[0] && x <= bb[2] && z >= bb[1] && z <= bb[3] && (y == null ? !(p.y0 > low) : y < p.y && !(y < p.y0)) && pip(x, z, p.ring)) return p; }
-    if (w.ramps) for (const r of w.ramps) { const bb = r.bb; if (x >= bb[0] && x <= bb[2] && z >= bb[1] && z <= bb[3] && pip(x, z, r.ring)) { const ry = rampY(r, x, z); if (y == null ? !(r.y0 > low) && !r.entry : y < ry && y >= r.y0 - 0.05) return { ...r, y: ry }; } }
-    if (y != null && w.slabs) for (const s of w.slabs) if (y < s.y && y >= s.y0 && !(s.holes && s.holes.some(h => pip(x, z, h)))) return s;
+    if (w.ramps) for (const r of w.ramps) { const bb = r.bb; if (x >= bb[0] && x <= bb[2] && z >= bb[1] && z <= bb[3] && pip(x, z, r.ring)) { const ry = rampY(r, x, z); if (y == null ? !(r.y0 > low) && !r.entry : y < ry && y >= (r.th ? ry - r.th : r.y0 - 0.05)) return { ...r, y: ry }; } }   // th: a flight as thick as that, one walks under it
+    if (y != null && w.slabs) for (const s of w.slabs) if (y < s.y && y >= s.y0 && slabAt(s, x, z)) return s;
     return y == null || y < w.ceil && !(w.vault && w.vault(x, z, y - w.floor)) ? null : b;   // (a hall of an arsenal: the masonry over its vault)
   }
   // the openings: a door is open below its lintel; a window (y0: its sill) only between its sill and its head, and never
@@ -236,4 +244,4 @@ function floorLevel(plan, gb, ground) {
   return Math.max(hi + 0.03, floor);
 }
 
-export { CANOPY_SKIP, CEIL, WALL_T, area2, bboxOf, canopyPlate, edgeDist, edgeGaps, edgeN, floorLevel, footprints, hallWalls, hash, insetOk, nearLists, obb, offsetRing, pip, rampY, rect, solidParts, warehousePlans, whAt, whOpen };
+export { CANOPY_SKIP, CEIL, WALL_T, area2, bboxOf, canopyPlate, edgeDist, edgeGaps, edgeN, floorLevel, footprints, hallWalls, hash, insetOk, nearLists, obb, offsetRing, pip, rampY, rect, slabAt, solidParts, storeyOf, warehousePlans, whAt, whOpen };

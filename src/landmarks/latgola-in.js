@@ -1,0 +1,2 @@
+function openLatgola() {}
+export { openLatgola };

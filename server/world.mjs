@@ -25,6 +25,7 @@ import { GUARD_RAILS, RAIL_RADIUS, guardRailPosts } from '../src/world/guard-rai
 import { OC_RAIL, PARK_WALL, parkWalls } from '../src/world/landmark-fences.mjs';
 import { fortYardWalls } from '../src/fortress/yard-plan.mjs';
 import { handPlans } from '../src/fortress/hall-plans.mjs';
+import { landmarkPlans } from '../src/landmarks/hand-plans.mjs';
 import { doorSteps, rampFeet, rampUp, underRamp, yardWays } from '../src/fortress/ramps.mjs';
 import { FUEL_DROP, fuelFences, fuelWorld } from '../src/landmarks/fuel-plan.mjs';
 import { detailAt, detailTiles, terrainDetail, terrainHeights } from '../src/world/terrain-code.mjs';
@@ -54,6 +55,7 @@ export function loadBuildingPlans() {
   const fp = footprints(C.b, dec), halls = warehousePlans(C.b, dec, footprintHoles, fp), homes = housePlans(C.b, dec, footprintHoles, darbaOf, fp, obstacles);
   for (const [id, p] of handPlans(C.b, dec)) homes.set(id, p);   // the arsenals of the fortress and its smithy
   shopDoors(homes, C.b, dec, fp);
+  for (const [id, p] of landmarkPlans(C.b, dec)) { halls.delete(id); homes.set(id, p); }   // the landmarks one can walk into
   const shops = shopPlans(C.b, dec, footprintHoles, fp, obstacles);
   return { C, Y: YD, FN, obstacles, halls, homes, shops, other: fp.other };
 }
@@ -96,7 +98,7 @@ export function loadWorld() {
   const t0 = Date.now(), { C, Y: YD, FN, obstacles, halls, homes, shops } = loadBuildingPlans();
   const B = [], byId = [], grid = new Map(), FT = glob('fortress.js', 'FORTRESS'), LAND = glob('fortress-relief.js', 'FORT_LAND'), gates = FT && FT.rings && LAND ? gatesOf(FT) : null; let nHoles = 0;
   const file = b => { const bb = b.bb; B.push(b); for (let i = Math.floor(bb[0] / 60); i <= Math.floor(bb[2] / 60); i++) for (let j = Math.floor(bb[1] / 60); j <= Math.floor(bb[3] / 60); j++) { const k = (i + 2000) * 4096 + j + 2000; let l = grid.get(k); if (!l) grid.set(k, l = []); l.push(b); } return b; };
-  const dropped = new Set([...shops.values()].flatMap(p => p.drop));   // the canopies in the data that a store draws itself: the page has nothing solid there
+  const dropped = new Set([...shops.values(), ...homes.values()].flatMap(p => p.drop || []));   // the canopies in the data that a store or a landmark draws itself: the page has nothing solid there
   for (let id = 0; id < C.b.length; id++) {
     const rec = C.b[id], rings = rec.slice(7).filter(r => r && r.length >= 6).map(dec); if (!rings.length || CANOPY_SKIP.has(id) || dropped.has(id) || FUEL_DROP.has(id)) continue;
     const ring = rings[0], holes = footprintHoles(id, rings);
@@ -137,7 +139,7 @@ export function loadWorld() {
   // line of a route must not cross (wallCross: the walls are thinner than the samples of a line)
   // the homes (src/buildings/houses.mjs) the same way: their floor on the plinth over the level the house stands at
   // (the page's: the upper side of its outline, at most 2.5 m over its lowest point), their windows and storeys open
-  const plans = new Map([...halls, ...homes, ...shops]), hallSegs = new SegGrid(20), navDoors = [], hallGrid = new Map();
+  const plans = new Map([...halls, ...homes, ...shops]), hallSegs = new SegGrid(20), navDoors = [], hallGrid = new Map(), tightSegs = new SegGrid(20);   // tightSegs: the walls of a house whose ways are all in its navs (hand-plans.mjs tight): no cell of a route holds one
   function level(ring) {
     let lo = 1e9, hi = -1e9;
     for (let i = 0; i < ring.length; i += 2) { const t = site(ring[i], ring[i + 1]); lo = Math.min(lo, t); hi = Math.max(hi, t); }
@@ -163,10 +165,10 @@ export function loadWorld() {
         for (let i = Math.floor(b.bb[0] / 60); i <= Math.floor(b.bb[2] / 60); i++) for (let j = Math.floor(b.bb[1] / 60); j <= Math.floor(b.bb[3] / 60); j++) { const k = (i + 2000) * 4096 + j + 2000; let l = grid.get(k); if (!l) grid.set(k, l = []); if (!l.includes(b)) l.push(b); }
       }
       const fa = planFloor(p);
-      b.wh = houseOpen(p, fa, fa - p.yb); b.walls = houseWalls(p, hallWalls);
+      b.wh = p.wh ? p.wh(fa) : houseOpen(p, fa, fa - p.yb); b.walls = p.botWalls ? p.botWalls() : houseWalls(p, hallWalls);
     } else if (p.shop) { const fa = planFloor(p); b.wh = whOpen(p, fa, p.h, shopBase(p, level(p.outer), fa)); b.wh.ways = shopRamps(p, fa, site, plans); b.shop = true; b.walls = hallWalls(p); }
     else { b.wh = whOpen(p, site(cx, cz) + 0.05, p.h); b.walls = hallWalls(p); }
-    for (const w of b.walls) hallSegs.add(w[0], w[1], w[2], w[3], 0, 0);
+    for (const w of b.walls) { hallSegs.add(w[0], w[1], w[2], w[3], 0, 0); if (p.tight) tightSegs.add(w[0], w[1], w[2], w[3], 0, 0); }
     for (const d of p.doors) navDoors.push({ x: d.x - d.nx * 0.2, z: d.z - d.nz * 0.2, nx: d.nx, nz: d.nz, w: d.w });
     if (p.navs) navDoors.push(...p.navs);   // the arches between its halls
     const m = p.shop ? 16 : 0, bb = [b.bb[0] - m, b.bb[1] - m, b.bb[2] + m, b.bb[3] + m];   // the ramps before a shop
@@ -175,7 +177,7 @@ export function loadWorld() {
   // the walls of the fortress and its gates, for the bots (walkable, wallCross); the passages of the gates among the openings
   const fortStops = new SegGrid(20); for (const w of works.stops) fortStops.add(w[0], w[1], w[2], w[3], w[4], 0);
   navDoors.push(...works.ways, ...GARDEN_WAYS, ...yardWays(), ...tunnelWays());
-  const wallBy = (x, z, r) => { let hit = sideBy(x, z, r); if (inFort(x, z, r)) fortStops.near(x, z, r, () => { hit = true; }); return hit; };   // a wall of the fortress or a side of the tunnel within r: a cell of a route is no way through it
+  const wallBy = (x, z, r) => { let hit = sideBy(x, z, r); if (inFort(x, z, r)) fortStops.near(x, z, r, () => { hit = true; }); tightSegs.near(x, z, r, () => { hit = true; }); return hit; };   // a wall of the fortress, of a tight house or a side of the tunnel within r: a cell of a route is no way through it
   const segX = (ax, az, bx, bz, cx, cz, dx, dz) => { const d1x = bx - ax, d1z = bz - az, d2x = dx - cx, d2z = dz - cz, den = d1x * d2z - d1z * d2x; if (Math.abs(den) < 1e-12) return false; const t = ((cx - ax) * d2z - (cz - az) * d2x) / den, u = ((cx - ax) * d1z - (cz - az) * d1x) / den; return t >= 0 && t <= 1 && u >= 0 && u <= 1; };
   function wallCross(x0, z0, x1, z1) {
     if (!plans.size) return false;
@@ -204,7 +206,7 @@ export function loadWorld() {
     const l = grid.get(cell(x, z)); if (!l) return null; let top = null;
     for (const b of l) {
       const bb = b.bb; if (x < bb[0] || x > bb[2] || z < bb[1] || z > bb[3] || b.base > 0 || !pip(x, z, b.ring) || (b.holes && b.holes.some(h => pip(x, z, h)))) continue;
-      const y = b.wh ? b.wh.top : ground(x, z) + b.top; if (top == null || y > top) top = y;
+      const y = b.wh ? b.wh.roof ? b.wh.roof(x, z) : b.wh.top : ground(x, z) + b.top; if (y != null && (top == null || y > top)) top = y;   // wh.roof: a house of parts of different heights (null: open sky)
     }
     return top;
   }
@@ -228,7 +230,13 @@ export function loadWorld() {
   function stairPosts() {
     if (POSTS) return POSTS; POSTS = [];
     for (const [id, p] of plans) {
-      const b = byId[id]; if (!p.house || !p.block || p.floors < 2 || !b || !b.wh) continue;
+      const b = byId[id];
+      if (p.posts && b?.wh) for (const q of p.posts) {   // a landmark knows its stairs: the path from its door, heights over its floor
+        const fa = b.wh.floor, path = q.path.map(([x, z, y], i) => [x, z, i ? fa + y : floorAt(x, z)]), [x, z, g] = path[0], y = fa + q.y, L = Math.hypot(path[1][0] - x, path[1][1] - z) || 1;
+        const nx = (x - path[1][0]) / L, nz = (z - path[1][1]) / L;
+        POSTS.push({ L: { stairs: true, path, x: x - nx * 1.3, z: z - nz * 1.3, nx, nz, g, yr: y, wt: y, spot: q.spot }, bld: b });
+      }
+      if (!p.house || !p.block || p.floors < 2 || !b || !b.wh) continue;
       const fa = b.wh.floor, gb = fa - p.yb, fh = p.fh;
       for (let di = 0; di < p.doors.length; di++) {
         const d = p.doors[di], o = d.o || p.o, XZ = (u, v) => [o.cx + o.ux * u - o.uz * v, o.cz + o.uz * u + o.ux * v],   // (d.o: the frame of a wing of a block, houses.mjs kimWings)
