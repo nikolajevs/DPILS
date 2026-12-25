@@ -52,6 +52,19 @@ class LMB {
     if ((uy * vz - uz * vy) * n[0] + (uz * vx - ux * vz) * n[1] + (ux * vy - uy * vx) * n[2] >= 0) this.i.push(k, k + 1, k + 2, k, k + 2, k + 3);
     else this.i.push(k, k + 2, k + 1, k, k + 3, k + 2);
   }
+  /* these walls as a builder of plain faces (vert and tri, all that polyA, box and lmLathe draw with): a point gets its place
+     in the picture of the wall by itself, size metres to a tile. The buttresses and pinnacles of a brick church go here */
+  pen(size) {
+    const w = this;
+    return {
+      vert(x, y, z, nx, ny, nz, c) {
+        const l = Math.hypot(nx, nz), up = l > 0.3;
+        w.t.push((up ? (z * nx - x * nz) / l : x) / size, (up ? y : z) / size); if (STATE.GBC) y += STATE.GBC(x, y, z);
+        w.p.push(x, y, z); w.n.push(nx, ny, nz); w.c.push(c[0] / 255, c[1] / 255, c[2] / 255); return w.l.push(0) - 1;
+      },
+      tri(a, b, c) { w.i.push(a, b, c); }
+    };
+  }
   mesh(mat, shadow = true) {
     if (!this.i.length) return null;
     const g = new THREE.BufferGeometry();

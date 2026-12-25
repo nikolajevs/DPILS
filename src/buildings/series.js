@@ -189,7 +189,7 @@ function seriesMaterial() {
         float wall = step(0.5, fm.r), yv = f.y * 2.8;
         vec3 wtint = vTint;
         if (wm > 1.5) {   // pebble-finish panels: grains fading out with distance, the joints of the panels
-          vec2 g = vCellUv * vec2(sw * 45.0, 126.0); float amp = clamp(1.4 - max(fwidth(g.x), fwidth(g.y)) * 0.8, 0.0, 1.0);
+          vec2 g = vCellUv * vec2(sw * 45.0, 126.0); float amp = clamp(1.4 - max(fwidth(g.x), fwidth(g.y)) * 0.8, 0.0, 1.0) * smoothstep(0.004, 0.012, pixelOf(wDx, wDy));   // nearer than that the stones themselves show (pebbles)
           float px = vCellUv.x * pj, jx = abs(fract(px + 0.5) - 0.5), jy = abs(fract(vCellUv.y + 0.5) - 0.5);
           float joint = smoothstep(0.004, 0.004 + fwidth(px), jx) * smoothstep(0.006, 0.006 + fwidth(vCellUv.y), jy);
           tcol = mix(tcol, vec3(0.6) * (0.86 + 0.28 * (h12(floor(g)) - 0.5) * amp + 0.14) * mix(0.62, 1.0, joint), wall);
@@ -210,7 +210,7 @@ function seriesMaterial() {
         diffuseColor.rgb = tcol * mix(vec3(1.0), wtint, wall);
         if (wall > 0.5) {
           if (brick && wm < 0.5) { vec3 m = brickTone(wtint, step(wtint.r, 2.0 * wtint.b)); bricks(m, q, wDx, wDy, 1.0); diffuseColor.rgb = m * tcol.g / ${linGrey(BRICK_GREY)}; }
-          else { vec2 g = plaster(q, wDx, wDy, wm > 1.5 ? 0.5 : 1.0); diffuseColor.rgb *= g.x; }
+          else diffuseColor.rgb *= wm > 1.5 ? pebbles(q, wDx, wDy) : plaster(q, wDx, wDy, wm > 0.5 ? 0.45 : 0.6).x;
         }
         // weathered patches and rain streaks on the wall (a section is sw metres, a storey 2.8 m), not on the glass
         diffuseColor.rgb = mix(diffuseColor.rgb, wallWear(diffuseColor.rgb, vCellUv * vec2(sw, 2.8), sd, length(vec2(dX.x, dY.x)) * sw), wall * (1.0 - fm.g));
@@ -229,7 +229,7 @@ function seriesMaterial() {
           if (wm > 0.5) {   // insulated or pebble-finished: the wall is redrawn in the shader, the atlas relief under it is not
             nm.xy = mix(nm.xy, vec2(0.0), wall);
             vec2 gg = vCellUv * vec2(sw * 45.0, 126.0);
-            float am = clamp(1.4 - max(fwidth(gg.x), fwidth(gg.y)) * 0.8, 0.0, 1.0);
+            float am = clamp(1.4 - max(fwidth(gg.x), fwidth(gg.y)) * 0.8, 0.0, 1.0) * smoothstep(0.004, 0.012, pixelOf(wDx, wDy));
             vec2 gc = floor(gg);
             float ga = wm > 1.5 ? 0.35 : 0.10;   // the pebble grains, or a faint sand of the insulation plaster
             nm.x -= (h12(gc + vec2(1.0, 0.0)) - h12(gc)) * ga * am * wall;

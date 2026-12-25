@@ -1,4 +1,5 @@
-import { GRAIN_GLSL, LAYER } from './grain.js';
+import * as THREE from 'three';
+import { GRAIN, GRAIN_GLSL, HASH_GLSL, LAYER, loadGrain } from './grain.js';
 
 /* ---------- the walls near the eye ----------
    What a wall is made of at its true size, and the depth of its windows: for the shaders of the bays (facadeMaterial,
@@ -13,11 +14,12 @@ import { GRAIN_GLSL, LAYER } from './grain.js';
              other way round, so the edge of the opening throws its shadow on the frame, the glass and the jamb.
    bricks    masonry, brick by brick: no picture, so no repeat and sharp edges at any distance. The joints lie deeper than
              the bricks: they are in the shade when the sun stands high or aside.
-   plaster, fibres  the skin of a plastered wall and the grain of a board, from the array of src/render/grain.js. */
+   plaster, pebbles, fibres  the skin of a plastered wall, the crushed stone on a panel and the grain of a board, from
+             the array of src/render/grain.js. */
 const WALL_GLSL = GRAIN_GLSL + `
 vec3 wT, wB, wN, wE, wL; vec2 wDx, wDy; float wPx;   // along the wall, up, out of it; the look and the way to the sun in these axes; the pixel, metres
 void wallAxes(vec3 N, vec3 P, vec3 sunL) {
-  wN = N; wB = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz; wT = normalize(cross(wN, wB)); mat3 M = mat3(wT, wB, wN);
+  wN = N; wB = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz; wT = cross(wN, wB); wT = dot(wT, wT) > 1e-3 ? normalize(wT) : vec3(1.0, 0.0, 0.0); mat3 M = mat3(wT, wB, wN);
   wDx = (dFdx(P) * M).xy; wDy = (dFdy(P) * M).xy; wPx = max(length(wDx), length(wDy)); wE = normalize(P) * M; wL = sunL * M;
 }
 // a coordinate over the wall (cells of the atlas) that changes by dX, dY from pixel to pixel: metres to its unit; negative: it runs the other way
@@ -54,7 +56,7 @@ vec2 recess(vec2 p, vec4 r, bool arch, float D) {
 }
 
 // the colour of the bricks of a house painted c on the map: the red of the palette is that of a drawing, fired clay is greyer
-vec3 brickTone(vec3 c, float white) { return mix(mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, 0.78) * 0.85, c * 0.74, white); }
+vec3 brickTone(vec3 c, float white) { return mix(mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, 0.74) * 0.68, c * 0.74, white); }
 vec2 wSlope = vec2(0.0);   // the relief of the wall at this point, in its axes: added to the normal (wallNormal)
 /* One brick: hs its half size with the joint, r the point from its middle, id its number, q the point on the wall. c comes
    in as the colour of the masonry and goes out as that of the point; white: silicate brick, 0: red. */
@@ -62,8 +64,9 @@ void brickAt(inout vec3 c, vec2 id, vec2 r, vec2 hs, vec2 q, vec2 dx, vec2 dy, f
   vec2 fw = abs(dx) + abs(dy) + 1e-5, z = fw / (2.0 * hs); float wide = max(fw.x, fw.y);
   float h1 = h12(id + 3.7), h2 = h12(id * 1.9 + 17.0), h3 = h12(id * 2.7 + 5.1), each = 1.0 / (1.0 + dot(z, z)), arris = 1.0 - smoothstep(0.003, 0.014, wide), near = 1.0 - smoothstep(0.003, 0.012, pixelOf(dx, dy));
   vec2 g = hs - abs(r) - vec2(h2, h3) * vec2(0.004, 0.0022) * arris;   // each a little off its place
-  vec3 red = c * mix(1.0, 0.74 + 0.52 * h1, each) * (1.0 + vec3(0.14, -0.03, -0.16) * (h2 - 0.5) * each); red = mix(red, red * vec3(0.5, 0.52, 0.66), step(0.9, h3) * each);   // burnt darker, now and then nearly black
-  vec3 b = mix(red, c * mix(1.0, 0.9 + 0.2 * h1, each) * (1.0 + vec3(0.03, 0.0, -0.04) * (h2 - 0.5) * each), white);
+  white = smoothstep(0.0, 0.5, white);
+  vec3 red = c * mix(1.0, 0.74 + 0.52 * h1, each) * (1.0 + vec3(0.14, -0.03, -0.16) * (h2 - 0.5) * each); red = mix(red, red * vec3(0.56, 0.52, 0.58), step(0.92, h3) * each);   // burnt darker, now and then nearly black
+  vec3 b = mix(red, c * mix(1.0, 0.93 + 0.14 * h1, each) * (1.0 + vec3(0.03, 0.0, -0.04) * (h2 - 0.5) * each), white);
   vec2 n = (vec2(h2, h3) - 0.5) * 0.06 * each;
   if (near > 0.0) {
     vec4 t = grainOf(textureGrad(uGrain, vec3((q + vec2(h1, h2)) / 0.8, ${LAYER.concrete}.0), dx / 0.8, dy / 0.8));
@@ -72,12 +75,12 @@ void brickAt(inout vec3 c, vec2 id, vec2 r, vec2 hs, vec2 q, vec2 dx, vec2 dy, f
   float jw = 0.0052, jx = seamOf(g.x, jw, 2.0 * hs.x, fw.x), jy = seamOf(g.y, jw, 2.0 * hs.y, fw.y), j = jx + jy - jx * jy;
   j = max(j, clamp((length(max(0.0095 - g, 0.0)) - 0.0043) / wide + 0.5, 0.0, 1.0) * arris);   // the corners knocked off
   n += sign(r) * (1.0 - smoothstep(vec2(jw), vec2(jw + 0.007), g)) * 0.7 * arris * (1.0 - j);
-  vec3 m = mix(vec3(0.33, 0.29, 0.245), vec3(0.4, 0.385, 0.36), white) * (0.86 + 0.28 * h12(floor(q * vec2(9.0, 26.0))) * arris);
+  vec3 m = mix(vec3(0.285, 0.255, 0.22), vec3(0.4, 0.385, 0.36), white) * (0.86 + 0.28 * h12(floor(q * vec2(9.0, 26.0))) * arris);
   c = mix(b, m, j); wSlope += n;
   rSun *= 1.0 - 0.8 * j * clamp(max(abs(wL.x) * 0.7, wL.y) / max(wL.z, 0.05), 0.0, 1.0);   // the joint lies in the shade of the brick beside it
 }
-/* A wall of it. white 0: the old red brick, 27 × 7.7 cm with its joint, a course of stretchers and one of headers in turn;
-   1: the silicate brick of the Soviet blocks, 26 × 10 cm, every sixth course of headers. */
+/* A wall of it. white 0: the old red brick, 27 × 7.7 cm with its joint, a course of stretchers and one of headers in turn
+   (0.4: laid so, but as even as the silicate one: the buff brick of the 1970s); 1: the silicate brick of the Soviet blocks, 26 × 10 cm, every sixth course of headers. */
 void bricks(inout vec3 c, vec2 q, vec2 dx, vec2 dy, float white) {
   vec2 s = white > 0.5 ? vec2(0.26, 0.1) : vec2(0.27, 0.0775); float row = floor(q.y / s.y);
   bool head = white > 0.5 ? mod(row, 6.0) > 4.5 : mod(row, 2.0) > 0.5; float len = head ? 0.5 * s.x : s.x;
@@ -97,8 +100,14 @@ vec2 plaster(vec2 q, vec2 dx, vec2 dy, float relief) {
   float near = 1.0 - smoothstep(0.006, 0.03, pixelOf(dx, dy)); if (near <= 0.0) return vec2(1.0, 0.0);
   const vec2 S = vec2(0.3846, 0.7692); const vec2 S2 = S * 0.27;
   vec4 a = grainOf(textureGrad(uGrain, vec3(q * S, ${LAYER.plaster}.0), dx * S, dy * S)), b = grainOf(textureGrad(uGrain, vec3(vec2(q.y, -q.x) * S2 + 0.37, ${LAYER.plaster}.0), vec2(dx.y, -dx.x) * S2, vec2(dy.y, -dy.x) * S2));
-  wSlope += (a.xy + 0.8 * vec2(-b.y, b.x)) * near * relief;
-  return vec2(mix(1.0, a.z * mix(1.0, b.z, 0.7), near), (a.w + b.w) * near);
+  wSlope += (a.xy + 0.35 * vec2(-b.y, b.x)) * near * relief;
+  return vec2(mix(1.0, a.z * mix(1.0, b.z, 0.5), near), (a.w + b.w) * near);
+}
+// the crushed stone a panel was faced with. → how bright
+float pebbles(vec2 q, vec2 dx, vec2 dy) {
+  float near = 1.0 - smoothstep(0.004, 0.012, pixelOf(dx, dy)); if (near <= 0.0) return 1.0;
+  vec4 a = grainOf(textureGrad(uGrain, vec3(q * 1.25, ${LAYER.asphalt}.0), dx * 1.25, dy * 1.25)); wSlope += a.xy * 1.2 * near;
+  return mix(1.0, a.z, near * 0.8);
 }
 // boards: q.x along the grain
 vec2 fibres(vec2 q, vec2 dx, vec2 dy, float relief, bool upright) {
@@ -108,6 +117,42 @@ vec2 fibres(vec2 q, vec2 dx, vec2 dy, float relief, bool upright) {
   return vec2(mix(1.0, a.z, near), a.w * near);
 }
 `;
+/* What has no picture of its own — the steps and the canopy of an entrance, posts, boxes, the plain walls and cornices of
+   the landmarks — was one flat colour near the eye, as if of plastic. skin() gives it the unevenness of a cast or painted
+   thing: the grey ones that of concrete (or of the layer of the grain named), the coloured ones a third of it, and over it
+   stains a hand wide. The grain lies on the object (vSkin: its own axes, so it stays on a tram that moves), seen along the
+   axis the face looks to. */
+const SKIN_GLSL = (layer, size, k) => GRAIN_GLSL + `
+varying vec3 vSkin; vec3 skinN = vec3(0.0);
+void skin(inout vec3 c) {
+  vec3 dx = dFdx(vSkin), dy = dFdy(vSkin), n = abs(cross(dx, dy)); bool lv = n.y > max(n.x, n.z), ex = n.x > n.z;
+  vec2 q = lv ? vSkin.xz : ex ? vSkin.zy : vSkin.xy, qx = lv ? dx.xz : ex ? dx.zy : dx.xy, qy = lv ? dy.xz : ex ? dy.zy : dy.xy;
+  float near = 1.0 - smoothstep(0.012, 0.045, pixelOf(qx, qy)); if (near <= 0.0) return;
+  float hi = max(c.r, max(c.g, c.b)), lo = min(c.r, min(c.g, c.b)), k = near * mix(1.0, 0.33, smoothstep(0.25, 0.55, (hi - lo) / max(hi, 0.01))) * smoothstep(0.02, 0.1, hi);
+  const float S = ${(1 / size).toFixed(4)}, S2 = 0.23;
+  vec4 a = grainOf(textureGrad(uGrain, vec3(q * S, ${layer}.0), qx * S, qy * S)); float b = grainOf(textureLod(uGrain, vec3(q * S2 + 0.37, ${layer}.0), 4.5)).z;
+  c *= mix(1.0, mix(1.0, a.z, ${k.toFixed(2)}) * mix(1.0, b, 0.8), k); vec2 s = a.xy * k * ${k.toFixed(2)};
+  skinN = lv ? vec3(s.x, 0.0, s.y) : ex ? vec3(0.0, s.y, s.x) : vec3(s, 0.0);
+}
+`;
+/* into the shader s of a material without a grain of its own; layer: whose grain, size: the metres its tile covers, k: how strong */
+function skinned(s, layer = LAYER.concrete, size = 1.1, k = 0.6) {
+  loadGrain(); Object.assign(s.uniforms, GRAIN);
+  s.vertexShader = 'varying vec3 vSkin;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvSkin = position;');
+  s.fragmentShader = SKIN_GLSL(layer, size, k) + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\nskin(diffuseColor.rgb);')
+    .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(normal + (viewMatrix * vec4(skinN, 0.0)).xyz);');
+}
+/* into the shader s of a landmark's wall of bricks, in place of its map (its uv runs along the wall and up it, size metres
+   to a tile): rgb the colour of the bricks, white as in bricks() */
+function bricked(s, rgb, white, size) {
+  loadGrain(); Object.assign(s.uniforms, GRAIN);
+  s.fragmentShader = HASH_GLSL + WALL_GLSL + s.fragmentShader.replace('#include <map_fragment>', `
+    ${SUN_DIR} wallAxes(normalize(vNormal), -vViewPosition, sunV);
+    vec2 bQ = vMapUv * ${size.toFixed(1)}, bX = dFdx(bQ), bY = dFdy(bQ); vec3 bC = vec3(${rgb.map(v => Math.pow(v / 255, 2.2).toFixed(4)).join(', ')});
+    bricks(bC, bQ, bX, bY, ${white.toFixed(1)}); diffuseColor.rgb *= bC; if (bX.x * wDx.x + bY.x * wDy.x < 0.0) wSlope.x = -wSlope.x;`)
+    .replace('#include <lights_fragment_begin>', () => wallSun(THREE.ShaderChunk.lights_fragment_begin))
+    .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(normal + wT * wSlope.x + wB * wSlope.y);');
+}
 // after the normal of the material is known: the relief of the wall, and the jamb turned its own way
 const WALL_NORMAL = 'normal = normalize(mix(normal + wT * wSlope.x + wB * wSlope.y, wT * rN.x + wB * rN.y, rJamb));';
 // the sun of this pixel, as src/render/lamp-shadows.js leaves it: in the shade of the opening and of the joints there is none
@@ -120,4 +165,4 @@ const SUN_DIR = '\n#if NUM_DIR_LIGHTS > 0\nvec3 sunV = directionalLights[ 0 ].di
 const WALL_X = '\nvWx = dot((modelMatrix * vec4(transformed, 1.0)).xz, normalize(vec2(-normal.z, normal.x) + vec2(1e-6, 0.0)));';
 const linGrey = hex => Math.pow(parseInt(hex.slice(1, 3), 16) / 255, 2.2).toFixed(4);   // a grey of the atlas as the shader reads it
 
-export { SUN_DIR, WALL_GLSL, WALL_NORMAL, WALL_X, linGrey, wallSun };
+export { SUN_DIR, WALL_GLSL, WALL_NORMAL, WALL_X, bricked, linGrey, skinned, wallSun };

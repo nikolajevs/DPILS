@@ -5,6 +5,7 @@ import { seriesAtlas, seriesMaterial } from '../buildings/series.js';
 import { facadeMaterial, groundMaterial, roofMaterial, std } from '../render/materials.js';
 import { detailTex, facadeAtlas, facadePhotos } from '../render/textures.js';
 import { roofAtlas } from '../render/roof-atlas.js';
+import { skinned } from '../render/wall-grain.js';
 import { hook } from '../render/renderer.js';
 import { SegGrid } from '../core/geometry.js';
 import { lin, pip } from '../core/util.js';
@@ -61,7 +62,7 @@ async function makeMaterials() {
   { const f = facadeAtlas(await facadePhotos()); STATE.facAtlas = f.atlas; STATE.facPanes = f.panes; STATE.facWins = f.wins; } await rest(); [STATE.roofTex, STATE.roofNrm] = await roofAtlas(); await rest();
   const dGrass = detailTex(0), dAsph = detailTex(1), dPave = detailTex(2), dGravel = detailTex(3), dEarth = detailTex(4); await rest();
   matFac = facadeMaterial(); matRoof = roofMaterial(); { const f = seriesAtlas(); STATE.serAtlas = f.atlas; STATE.serWins = f.wins; } await rest(); STATE.matSer = seriesMaterial();
-  matPlain = std({ vertexColors: true, roughness: 0.85, metalness: 0 }, 'plain');
+  matPlain = std({ vertexColors: true, roughness: 0.85, metalness: 0 }, 'plain', s => skinned(s));
   matGold = hook(new THREE.MeshStandardMaterial({ color: lin('#e0b048'), metalness: 1, roughness: 0.25 }));
   // the bank writes depth and is drawn before the ground layers (src/world/ground.js): a hill drawn over it then hides
   // the bank behind it, instead of the bank showing through the slope (it used to be a decal tested only against the

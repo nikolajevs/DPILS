@@ -5,7 +5,7 @@ import { PU } from './cityprobe.js';
 import { GLASS_GLSL, MU, glassLights } from './mirror.js';
 import { wetGround, wetUniforms } from './wet.js';
 import { PAVE_GLSL, PAVING, pavingOf } from './fort-paving.js';
-import { GRAIN, loadGrain } from './grain.js';
+import { GRAIN, HASH_GLSL, loadGrain } from './grain.js';
 import { GROUND_GLSL, PAVERS_GLSL } from './ground-grain.js';
 import { LITE } from './device.js';
 import { ATLAS_ROWS, BRICK_GREY, macroTex } from './textures.js';
@@ -29,7 +29,7 @@ const SAMPLE_GLSL = `
 #else
 #define ATLAS(t, uv, dx, dy) texture2D(t, uv)
 #endif
-float h12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+${HASH_GLSL}
 `;
 /* The weathering of walls and roofs: a smooth value noise of the hash above (no texture unit: the facades use all 16).
    wallWear: big faded and dirtier patches a few storeys across, and rain streaks — narrow across, long down — that fade
@@ -167,9 +167,9 @@ function facadeMaterial() {
         } else if (wall) {   // render, concrete, blocks; the grain of the boards
           vec2 g = vec2(1.0, 0.0), id = vec2(0.0);
           if (timber) { id.y = floor(f.y * (row < 6.0 ? 16.0 : 10.0)); g = fibres(q + h12(id + sd) * vec2(7.3, 3.1), wDx, wDy, 0.5, false); }
-          else if (shed) { if (row > 7.5) { id.x = floor(f.x * 16.0); g = fibres(q.yx + h12(id + sd) * vec2(7.3, 3.1), wDx.yx, wDy.yx, 0.6, true); } else g = plaster(q, wDx, wDy, 1.0); }
-          else if (!indus || row > 9.5) g = plaster(q, wDx, wDy, row > 3.5 && row < 4.5 ? 0.7 : 1.0);
-          float k = (1.0 - fm.g) * mix(0.35, 1.0, fm.r); diffuseColor.rgb *= mix(1.0, g.x, k) * (1.0 + g.y * k * vec3(0.3, 0.0, -0.3)); wSlope *= k;
+          else if (shed) { if (row > 7.5) { id.x = floor(f.x * 16.0); g = fibres(q.yx + h12(id + sd) * vec2(7.3, 3.1), wDx.yx, wDy.yx, 0.6, true); } else g = plaster(q, wDx, wDy, 0.8); }
+          else if (!indus || row > 9.5) g = plaster(q, wDx, wDy, row > 2.5 ? 0.45 : 0.75);   // the panels and the new render are smoother than the old plaster
+          float k = (1.0 - fm.g) * mix(0.16 * (1.0 - step(0.05, pb.g)), 1.0, fm.r); diffuseColor.rgb *= mix(1.0, g.x, k) * (1.0 + g.y * k * vec3(0.3, 0.0, -0.3)); wSlope *= k;
         }
         if (row > 19.5) {
           diffuseColor.rgb = mix(vTint * 0.78, mix(vTint * 0.7, diffuseColor.rgb, open.y) * open.z, open.x);

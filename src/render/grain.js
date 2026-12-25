@@ -45,6 +45,8 @@ function loadGrain() {
 }
 renderer.domElement.addEventListener('webglcontextrestored', () => { if (pics) setTimeout(pack, 0); });
 
+// a number 0…1 for a point: the shaders of the city tell one window, one brick from the next by it
+const HASH_GLSL = 'float h12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }';
 const GRAIN_GLSL = `
 uniform mediump sampler2DArray uGrain;
 vec4 grainOf(vec4 g) { return vec4(g.xy * 2.0 - 1.0, g.z * g.z * 4.0, g.w * 2.0 - 1.0); }   // the slope, how bright against the mean, how warm
@@ -54,4 +56,4 @@ float pixelOf(vec2 dx, vec2 dy) { return abs(dx.x * dy.y - dx.y * dy.x) / max(ma
 float seamOf(float d, float w, float per, float fw) { return mix(clamp((w - d) / fw + 0.5, 0.0, 1.0) * min(1.0, 2.0 * w / fw), 2.0 * w / per, smoothstep(0.3, 0.9, fw / per)); }
 `;
 
-export { GRAIN, GRAIN_GLSL, LAYER, loadGrain };
+export { GRAIN, GRAIN_GLSL, HASH_GLSL, LAYER, loadGrain };

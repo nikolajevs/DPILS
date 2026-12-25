@@ -6,15 +6,17 @@ import { paneBar, paneMark, tilePanes } from './glazing.js';
 /* ---- textures ---- */
 let lmRand = 7; const lr = () => (lmRand = (lmRand * 16807) % 2147483647) / 2147483647;
 // wall surfaces, repeating: 0 Vitands' terrazzite render cut into large ashlar blocks, 1 plain render
+/* The walls of the landmarks: what is larger than a hand, the shade of a block and its joints. The skin of the render near
+   the eye is laid by the shader (skinned, src/render/wall-grain.js), the bricks of 3, 6 and 7 as well, one by one. */
 function lmWallTex(kind) {
+  if (kind === 3 || kind === 6 || kind === 7) { const t = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); t.needsUpdate = true; return t; }
   if (kind >= 2) return lmWallTex2(kind);
   const S = 512, cv = mkCanvas(S, S), g = cv.getContext('2d'), id = g.createImageData(S, S), d = id.data, n1 = fbm(S, [4, 16, 64], 31 + kind), n2 = valueNoise(S, 128, 77 + kind);
   const PXM = kind === 0 ? S / 6 : S / 8;                    // 6 m or 8 m per tile
   const bw = 3 * PXM, bh = 1.5 * PXM, tone = [];
   for (let k = 0; k < 64; k++) tone.push(0.97 + lr() * 0.06);
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
-    const i = y * S + x; let v = 0.9 + (n1[i] - 0.5) * 0.09 + (Math.random() - 0.5) * 0.07;
-    if (Math.random() < 0.06) v -= 0.12 + Math.random() * 0.1; else if (Math.random() < 0.03) v += 0.08;   // grains of crushed stone
+    const i = y * S + x; let v = 0.9 + (n1[i] - 0.5) * 0.09 + (Math.random() - 0.5) * 0.02;
     if (kind === 0) {
       const row = Math.floor(y / bh), off = row % 2 ? bw / 2 : 0, col = Math.floor((x + off) / bw), bx = (x + off) % bw, by = y % bh;
       v *= tone[(row * 7 + col * 3) % 64];
@@ -26,37 +28,23 @@ function lmWallTex(kind) {
 }
 
 /* more wall surfaces, metres per tile in LMWS: 2 the university's ochre render scored into 1.5 × 0.75 m ashlar,
-   3 red facing brick (colour baked in, laid in stretcher bond), 4 small beige ceramic tiles of the 1980s slabs with a
+   3 red facing brick (its colour in the material, LMM.brick), 4 small beige ceramic tiles of the 1980s slabs with a
    panel joint every 3 m, 5 white precast panels, 6 buff brick, 7 the pale grey sand-lime (silicate) brick of the
    Soviet schools and blocks */
 const LMWS = [6, 8, 6, 3, 6, 6, 3, 3];
 function lmWallTex2(kind) {
   const S = 512, cv = mkCanvas(S, S), g = cv.getContext('2d'), id = g.createImageData(S, S), d = id.data, n1 = fbm(S, [4, 16, 64], 41 + kind);
   const tone = []; for (let k = 0; k < 4096; k++) tone.push(lr());
-  const BR = kind === 6   // 6: the buff brick of the 1970s cinema, pale yellow to ochre with a few pinkish bricks
-    ? [[206, 172, 116], [196, 160, 104], [214, 184, 132], [186, 148, 96], [200, 164, 110], [192, 140, 100], [218, 190, 140], [180, 142, 92]]
-    : kind === 7 ? [[222, 218, 206], [214, 209, 196], [228, 224, 213], [206, 201, 189], [218, 213, 200], [200, 196, 186], [232, 228, 218], [210, 205, 194]]
-    : [[178, 74, 46], [168, 66, 42], [188, 88, 54], [158, 60, 40], [182, 80, 50], [146, 56, 40], [194, 96, 60], [172, 72, 48]];
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
-    const i = y * S + x, grain = (Math.random() - 0.5) * 0.06 + (n1[i] - 0.5) * 0.08;
-    let r, gg, b;
-    if (kind === 3 || kind === 6 || kind === 7) {
-      const row = Math.floor(y * 40 / S), off = row % 2 ? S / 24 : 0, xx = (x + off) % S, col = Math.floor(xx * 12 / S) % 12, bx = xx - col * S / 12, by = y - row * S / 40;
-      if (bx < 2.2 || by < 2.0) { const m = 0.72 + grain; r = 184 * m; gg = 176 * m; b = 166 * m; }
-      else { const c = BR[Math.floor(tone[(row * 13 + col * 7) % 4096] * 8)], m = 0.9 + tone[(row * 31 + col * 17 + 5) % 4096] * 0.16 + grain * 1.3 - (by < 3.5 || bx < 4 ? 0.06 : 0); r = c[0] * m; gg = c[1] * m; b = c[2] * m; }
-    } else {
-      let v = 0.9 + grain;
-      if (Math.random() < 0.04) v -= 0.08;
-      if (kind === 2) {
-        const row = Math.floor(y / 64), off = row % 2 ? 64 : 0, bx = (x + off) % 128, by = y % 64;
-        v *= 0.97 + tone[(row * 7 + Math.floor((x + off) / 128) * 3) % 4096] * 0.06; if (bx < 2 || by < 2) v *= 0.8;
-      } else if (kind === 4) {
-        const tx = x % 12.8, ty = y % 12.8;
-        v = 0.86 + tone[(Math.floor(y / 12.8) * 40 + Math.floor(x / 12.8)) % 4096] * 0.09 + grain * 0.5; if (tx < 1.3 || ty < 1.3) v *= 0.84; if (x % 256 < 3) v *= 0.7;
-      } else { v = 0.94 + grain * 0.6; if (x % 256 < 2) v *= 0.82; if (y % 128 < 1) v *= 0.93; }
-      v = Math.max(0, Math.min(1, v)) * 255; r = v; gg = v * 0.995; b = v * 0.985;
-    }
-    d[4 * i] = Math.max(0, Math.min(255, r)); d[4 * i + 1] = Math.max(0, Math.min(255, gg)); d[4 * i + 2] = Math.max(0, Math.min(255, b)); d[4 * i + 3] = 255;
+    const i = y * S + x, grain = (Math.random() - 0.5) * 0.02 + (n1[i] - 0.5) * 0.08; let v = 0.9 + grain;
+    if (kind === 2) {
+      const row = Math.floor(y / 64), off = row % 2 ? 64 : 0, bx = (x + off) % 128, by = y % 64;
+      v *= 0.97 + tone[(row * 7 + Math.floor((x + off) / 128) * 3) % 4096] * 0.06; if (bx < 2 || by < 2) v *= 0.8;
+    } else if (kind === 4) {
+      const tx = x % 12.8, ty = y % 12.8;
+      v = 0.86 + tone[(Math.floor(y / 12.8) * 40 + Math.floor(x / 12.8)) % 4096] * 0.09 + grain * 0.5; if (tx < 1.3 || ty < 1.3) v *= 0.84; if (x % 256 < 3) v *= 0.7;
+    } else { v = 0.94 + grain * 0.6; if (x % 256 < 2) v *= 0.82; if (y % 128 < 1) v *= 0.93; }
+    v = Math.max(0, Math.min(1, v)) * 255; d[4 * i] = v; d[4 * i + 1] = v * 0.995; d[4 * i + 2] = v * 0.985; d[4 * i + 3] = 255;
   }
   g.putImageData(id, 0, 0); const t = toTex(cv, true, true); t.minFilter = THREE.LinearMipmapLinearFilter; return t;
 }
