@@ -10,6 +10,7 @@ import { loadInto } from '../render/textures.js';
 import { addLight } from '../world/lamp-light.js';
 import { scene } from '../render/renderer.js';
 import { TERR, subTris, terrainH } from '../world/terrain.js';
+import { AREA_SOFT } from '../world/palette.js';
 import { inBuilding, inWater, onRoad } from '../world/data.js';
 import { WALL_TAG } from '../world/climb-tags.mjs';
 import { PARK_WALL, parkWalls } from '../world/landmark-fences.mjs';
@@ -281,7 +282,7 @@ function lmParks(K) {
   // the lawn under everything: above the city land (-40), below the footways (-37…-33) — the paths stay on top of it;
   // the photograph of grass colours it (the red-channel detail of groundMaterial is switched off, the extra takes the RGB)
   const lawn = new GB(false);
-  for (const r of PARK_RINGS) fillPoly(lawn, [r], hb('#9ab86a'));
+  for (const r of PARK_RINGS) fillPoly(lawn, [r], hb('#9ab86a'), AREA_SOFT[1]);   // its edge as wide as that of the wood a park is mapped with: the two run out together
   groundMesh(lawn, groundMaterial(groundTex('textures/ground_grass.webp', '#4a4d34'), 1 / 6, 0, 'park-lawn',
     'diffuseColor.rgb *= texture2D(uDetail, vWxz * 0.1667).rgb * 1.7;'), -39.5);
   initFlora();   // the tufts of grass and the flowers of ez-tree (MIT), instanced over the lawn

@@ -252,11 +252,11 @@ void main() {
   if (nw.y < 0.6) return;   // the mirror lies flat: water, not walls, roofs or boats' sides
   vec3 w = uCamPos + vec3(P.x, P.y, -P.z) * mat3(uView);
   float th = terrainH(w.xz);
-  float shore = texture2D(uShore, (w.xz - uShoreA.xy) * uShoreA.zw).r;
+  float shore = outline(uShore, uShoreA, w.xz);
   vec3 Vw = normalize(uCamPos - w);
   vec3 col = vec3(0.0); float conf = 0.0;
-  if (shore > 0.005 && w.y - th < 1.2) {   // water (the depth there is its surface: waterDepth in src/world/water.js); dry ground mirrors nothing
-    vec3 wn; float F, rough, sm = shore * 64.0;
+  if (shore > 0.3 && w.y - th < 1.2) {   // water (the depth there is its surface: waterDepth in src/world/water.js); dry ground mirrors nothing
+    vec3 wn; float F, rough, sm = waterline(w.xz, shore, 1.0);
     surface(w.xz, Vw, sm, 0.0, wn, F, rough);
     if (F < 0.03) return;   // seen from high above (a flight), the water mirrors next to nothing: no march
     vec3 Rw = reflect(-Vw, wn); Rw.y = abs(Rw.y);

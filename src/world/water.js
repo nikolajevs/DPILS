@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { WATER, WMASK, waterMask } from './data.js';
 import { rest } from '../core/pause.js';
 import { pip } from '../core/util.js';
+import { FIELD, shoreField } from './shore-field.mjs';
 import { sky } from './terrain.js';
 import { U, hook } from '../render/renderer.js';
 import { PU } from '../render/cityprobe.js';
@@ -13,13 +14,13 @@ import { WAVES_GLSL, WAVE_TEX } from './waves.js';
    of the sky of the city; the path of the sun; the dark water of a river that comes through the peat, its bed seen in
    the shallows. No breakers, no swell and no blue-green of a southern sea: that is what it had from the game it came
    from (nikolajevs/game, public/js/gfx/water.js), and at noon the Daugava was a white and turquoise ripple all over.
-   Depth here is the distance from the bank: a distance field on an 8 m grid over the water mask, up to 64 m. The water
-   lies at the height of the terrain plus its own small offset, like every other layer of ground. */
-const VERT = `varying vec3 vWorld;
+   Depth here is the distance from the bank: a signed distance field on the 4 m grid of the water mask, exact by the
+   outline (src/world/shore-field.mjs). The water lies at the height of the terrain plus its own small offset, like every other layer of ground. */
+const VERT = `attribute float aBank; varying float vBank; varying vec3 vWorld;
 #include <common>
 #include <fog_pars_vertex>
 void main() {
-  vec4 wp = modelMatrix * vec4(position, 1.0); wp.y += terrainH(wp.xz); vWorld = wp.xyz;
+  vec4 wp = modelMatrix * vec4(position, 1.0); wp.y += terrainH(wp.xz); vWorld = wp.xyz; vBank = aBank;
   vec4 mvPosition = viewMatrix * wp; gl_Position = projectionMatrix * mvPosition;
   #include <fog_vertex>
 }`;
@@ -33,6 +34,10 @@ ${WAVES_GLSL}
 float wh21(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 float wnoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(wh21(i), wh21(i + vec2(1.0, 0.0)), f.x), mix(wh21(i + vec2(0.0, 1.0)), wh21(i + vec2(1.0, 1.0)), f.x), f.y); }
 float wfbm(vec2 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 4; i++) { s += a * wnoise(p); p = p * 2.03 + vec2(17.1, 9.2); a *= 0.5; } return s; }
+// metres from the outline of the water (less than 0: on the land), and from the waterline one sees. That one leaves the
+// straight sides of the outline: coves and tongues of the bank, up to 4.3 m into the water, k times less in a small pond
+float outline(sampler2D field, vec4 a, vec2 p) { return texture2D(field, (p - a.xy) * a.zw).r * ${FIELD.span.toFixed(1)} - ${FIELD.land.toFixed(1)}; }
+float waterline(vec2 p, float d, float k) { return d / k - 0.3 - 1.9 * wnoise(p / (23.0 * k) + 3.7) - 1.5 * wnoise(p / (7.1 * k)) - 0.6 * wnoise(p / 2.2); }
 vec3 surface(vec2 p, vec3 V, float shore, float calm, out vec3 n, out float F, out float rough) {
   // the wind lies down in lanes: ruffled water between smooth water that mirrors; it is calmer under the bank
   float gust = wnoise(p / 52.0 + uTime * vec2(0.020, 0.013)) * 0.6 + wnoise(p / 19.0 - uTime * vec2(0.016, -0.019)) * 0.4;
@@ -57,16 +62,21 @@ vec3 waterSky(vec3 R, float rough) {
   return mix(skyc, mix(uCloudDark, uCloudLit, 0.55 + 0.45 * pow(sd, 4.0)), dn * 0.85);
 }`;
 const waterSkyU = () => { const su = sky.material.uniforms; return { uSunDir: U.sunDir, uSkyTop: su.uSkyTop, uSkyHor: su.uSkyHor, uSkyGlow: su.uSkyGlow, uCloudLit: su.uCloudLit, uCloudDark: su.uCloudDark, uCover: su.uCover }; };
+const SMALL_WATER = 6;   // metres from the bank, for a water without the field: the ditches of the fortress, the tiniest ponds
 const FRAG = `uniform float uTime; uniform sampler2D uShore; uniform vec4 uShoreA;
 uniform vec3 uSunCol; uniform float uNight; uniform float uShoreFix; uniform vec4 uMurk;
 uniform samplerCube uProbeA; uniform samplerCube uProbeB; uniform float uProbeMix; uniform float uProbeOn;
-varying vec3 vWorld;
+varying vec3 vWorld; varying float vBank;
 #include <common>
 #include <fog_pars_fragment>
 ${WATER_SKY}
 void main() {
   vec2 p = vWorld.xz;
-  float shore = uShoreFix >= 0.0 ? uShoreFix : texture2D(uShore, (p - uShoreA.xy) * uShoreA.zw).r * 64.0;   // metres from the bank
+  bool field = uShoreFix < 0.0 && vBank > 0.0;
+  float d = field ? outline(uShore, uShoreA, p) : 0.0, shore = field ? waterline(p, d, vBank) : max(uShoreFix, ${SMALL_WATER.toFixed(1)});   // metres from the bank
+  // the ground the water has left bare, wet and dark, up to the outline
+  float mud = field ? 0.5 * smoothstep(-2.4, 0.4, shore) * smoothstep(0.0, 0.8, d) : 0.0;
+  if (field && shore <= 0.0 && mud < 0.004) discard;
   vec3 V = normalize(cameraPosition - vWorld), n; float F, rough;
   vec3 w = surface(p, V, shore, uMurk.a, n, F, rough);
   vec3 R = reflect(-V, n); R.y = abs(R.y);   // the far side of a steep ripple mirrors what the next one throws back to it
@@ -95,64 +105,56 @@ void main() {
   // a faint wet line where the water begins, broken by the ripples
   float foam = smoothstep(0.6, 2.4, shore) * (1.0 - smoothstep(2.4, 5.0, shore)) * smoothstep(-0.02, 0.08, w.x + w.y) * 0.10 * (1.0 - uMurk.a);
   col = mix(col, vec3(0.62, 0.64, 0.60) * dark, foam);
-  // fading in over the first metres from the bank: the edge one sees is the smooth line of the distance field, not the
-  // straight sides and corners of the OSM outline
-  gl_FragColor = vec4(col, alpha * (uShoreFix >= 0.0 ? 1.0 : smoothstep(0.0, 3.5, shore)));
+  // fading in over the first metres from the waterline, over the wet ground
+  alpha *= field ? smoothstep(0.0, 3.5, shore) : 1.0;
+  float bare = (1.0 - alpha) * mud, cover = alpha + bare;
+  gl_FragColor = vec4((col * alpha + vec3(0.036, 0.031, 0.021) * dark * bare) / max(cover, 1e-4), cover);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
   #include <fog_fragment>
 }`;
 
-/* metres from the nearest bank on an 8 m grid (two-pass chamfer distance), as a texture. A cell is water when its centre
-   lies in a water polygon: the 4 m mask also marks the cells on both sides of every shore as "by a shore", and counting
-   only its open water had moved the edge 4-6 m out into the water and left the ponds under about 40 m across without
-   any water at all */
+// the metres from the banks (src/world/shore-field.mjs) as a texture
 function shoreTexture() {
   if (!WMASK) waterMask();
-  const W = WMASK, NX = W.NX >> 1, NZ = W.NZ >> 1, S = W.S * 2, n = NX * NZ, d = new Float32Array(n), INF = 1e6;
-  for (const a of WATER) {
-    const bb = a.bb, j0 = Math.max(0, Math.ceil((bb[1] - W.Z0) / S - 0.5)), j1 = Math.min(NZ - 1, Math.floor((bb[3] - W.Z0) / S - 0.5));
-    for (let j = j0; j <= j1; j++) {
-      const z = W.Z0 + (j + 0.5) * S, xs = [];
-      for (const r of a.rings) { const m = r.length >> 1; for (let i = 0, k = m - 1; i < m; k = i++) { const zi = r[2 * i + 1], zk = r[2 * k + 1]; if ((zi > z) !== (zk > z)) xs.push(r[2 * i] + (r[2 * k] - r[2 * i]) * (z - zi) / (zk - zi)); } }
-      xs.sort((p, q) => p - q);
-      for (let q = 0; q + 1 < xs.length; q += 2) for (let i = Math.max(0, Math.ceil((xs[q] - W.X0) / S - 0.5)), i1 = Math.min(NX - 1, Math.floor((xs[q + 1] - W.X0) / S - 0.5)); i <= i1; i++) d[j * NX + i] = INF;
-    }
-  }
-  const D1 = S, D2 = S * Math.SQRT2;
-  for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { const k = j * NX + i; if (!d[k]) continue; let v = d[k];
-    if (i > 0) v = Math.min(v, d[k - 1] + D1); if (j > 0) { v = Math.min(v, d[k - NX] + D1); if (i > 0) v = Math.min(v, d[k - NX - 1] + D2); if (i < NX - 1) v = Math.min(v, d[k - NX + 1] + D2); } d[k] = v; }
-  for (let j = NZ - 1; j >= 0; j--) for (let i = NX - 1; i >= 0; i--) { const k = j * NX + i; if (!d[k]) continue; let v = d[k];
-    if (i < NX - 1) v = Math.min(v, d[k + 1] + D1); if (j < NZ - 1) { v = Math.min(v, d[k + NX] + D1); if (i < NX - 1) v = Math.min(v, d[k + NX + 1] + D2); if (i > 0) v = Math.min(v, d[k + NX - 1] + D2); } d[k] = v; }
-  // smoothed twice over 3 × 3 cells, so the line the water fades in along has no steps of the grid
-  for (let pass = 0; pass < 2; pass++) { const e = Float32Array.from(d);
-    for (let j = 1; j < NZ - 1; j++) for (let i = 1; i < NX - 1; i++) { const k = j * NX + i; if (e[k] >= INF / 2) continue; let s = 0, c = 0;
-      for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const v = e[k + b * NX + a]; if (v < INF / 2) { s += v; c++; } } d[k] = s / c; } }
-  const data = new Uint8Array(n); for (let k = 0; k < n; k++) data[k] = Math.round(Math.max(0, Math.min(64, d[k] - S / 2)) / 64 * 255);
+  const { NX, NZ, S, X0, Z0 } = WMASK, data = shoreField(WATER, WMASK);
   const t = new THREE.DataTexture(data, NX, NZ, THREE.RedFormat, THREE.UnsignedByteType);
-  t.magFilter = t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; t.needsUpdate = true;
-  return { tex: t, a: new THREE.Vector4(W.X0, W.Z0, 1 / (NX * S), 1 / (NZ * S)), data, NX, NZ, S, X0: W.X0, Z0: W.Z0 };
+  t.magFilter = t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; t.unpackAlignment = 1; t.needsUpdate = true;
+  return { tex: t, a: new THREE.Vector4(X0, Z0, 1 / (NX * S), 1 / (NZ * S)), data, NX, NZ, S, X0, Z0 };
+}
+// the same on the page: metres from the outline of the nearest water at (x, z), less than 0 on the land, down to -6
+function bankAt(x, z) {
+  if (!SHORE) SHORE = shoreTexture();
+  const s = SHORE, u = Math.min(s.NX - 1.001, Math.max(0, (x - s.X0) / s.S - 0.5)), v = Math.min(s.NZ - 1.001, Math.max(0, (z - s.Z0) / s.S - 0.5)), i = Math.floor(u), j = Math.floor(v), k = j * s.NX + i, a = u - i, b = v - j, D = s.data;
+  return ((D[k] * (1 - a) + D[k + 1] * a) * (1 - b) + (D[k + s.NX] * (1 - a) + D[k + s.NX + 1] * a) * b) / 255 * FIELD.span - FIELD.land;
 }
 // the texture made ahead, the 4 m mask and the distances apart, with pauses between them (src/core/pause.js); the
 // build calls it once all the water areas are known
 async function prepShore() { await rest(); if (!WMASK) waterMask(); await rest(); if (!SHORE) SHORE = shoreTexture(); await rest(); }
 
-/* is water area a wide enough for the field? Its water has to fade in fully (3.5 m from the bank) over at least half of
-   it, in a sample of at most about 400 cells of the grid. A pond too small or too narrow for the 8 m grid would show
-   little or no water: it is drawn as the ditches of the fortress are, 6 m from the bank everywhere */
-const SMALL_WATER = 6;
-function waterDeep(a) {
+/* how wide the soft bank of water area a is: 1 a river or a lake, less in a narrow pond, whose coves and shallows would
+   leave little water in the middle (by the distance from the bank that 40% of its water lies beyond, in a sample of at
+   most some 400 cells). 0: a hard edge, the water SMALL_WATER from the bank all over — what is built has one (a round
+   tank of the water works, a rectangular basin), and the 4 m field does not reach the tiniest ponds and those beyond it */
+function built(r) {
+  const n = r.length >> 1; let A = 0, L = 0;
+  for (let i = 0, k = n - 1; i < n; k = i++) { A += r[2 * k] * r[2 * i + 1] - r[2 * i] * r[2 * k + 1]; L += Math.hypot(r[2 * i] - r[2 * k], r[2 * i + 1] - r[2 * k + 1]); }
+  return n < 5 || 2 * Math.PI * Math.abs(A) > 0.93 * L * L;
+}
+function bankOf(a) {
+  if (built(a.rings[0])) return 0;
   if (!SHORE) SHORE = shoreTexture();
-  const s = SHORE, bb = a.bb, lim = 3.5 / 64 * 255;
+  const s = SHORE, bb = a.bb, ds = [];
   const i0 = Math.max(0, Math.ceil((bb[0] - s.X0) / s.S - 0.5)), i1 = Math.min(s.NX - 1, Math.floor((bb[2] - s.X0) / s.S - 0.5));
   const j0 = Math.max(0, Math.ceil((bb[1] - s.Z0) / s.S - 0.5)), j1 = Math.min(s.NZ - 1, Math.floor((bb[3] - s.Z0) / s.S - 0.5));
-  const step = Math.max(1, Math.ceil(Math.sqrt((i1 - i0 + 1) * (j1 - j0 + 1) / 400))); let n = 0, full = 0;
+  const step = Math.max(1, Math.ceil(Math.sqrt((i1 - i0 + 1) * (j1 - j0 + 1) / 400)));
   for (let j = j0; j <= j1; j += step) for (let i = i0; i <= i1; i += step) {
-    const x = s.X0 + (i + 0.5) * s.S, z = s.Z0 + (j + 0.5) * s.S;
-    if (!pip(x, z, a.rings[0]) || a.rings.some((h, k) => k && pip(x, z, h))) continue;
-    n++; if (s.data[j * s.NX + i] >= lim) full++;
+    const d = s.data[j * s.NX + i] / 255 * FIELD.span - FIELD.land, x = s.X0 + (i + 0.5) * s.S, z = s.Z0 + (j + 0.5) * s.S;
+    if (d > 0 && pip(x, z, a.rings[0]) && !a.rings.some((h, k) => k && pip(x, z, h))) ds.push(d);
   }
-  return n > 0 && full * 2 >= n;
+  if (!ds.length) return 0;
+  const d = ds.sort((p, q) => p - q)[Math.floor(ds.length * 0.6)];
+  return d < 0.6 ? 0 : Math.min(1, Math.max(0.15, d / 6));
 }
 
 let SHORE = null; const MATS = new Map();
@@ -185,4 +187,4 @@ function waterDepth(geometry) {
 // depth buffer; it appears while the city is built. wet: some water is there to be drawn
 const waterSsr = () => ({ shoreTex: SHORE && SHORE.tex, shoreA: SHORE && SHORE.a });
 
-export { SMALL_WATER, WATER_SKY, prepShore, waterDeep, waterDepth, waterMat, waterSkyU, waterSsr };
+export { SMALL_WATER, WATER_SKY, bankAt, bankOf, prepShore, waterDepth, waterMat, waterSkyU, waterSsr };

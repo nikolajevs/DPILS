@@ -2,10 +2,11 @@ import * as THREE from 'three';
 import { lmBar } from './helpers.js';
 import { COL, M_LAND, M_PAVE, inWater } from '../world/data.js';
 import { TERR, subTris, terrainH, waterLevel } from '../world/terrain.js';
+import { layEdge } from '../world/ground-jobs.js';
 import { camera, hook, scene } from '../render/renderer.js';
 import { due, pause } from '../core/pause.js';
 import { GB, box, polyA } from '../core/geometry.js';
-import { area2, bbox, hash, hb, pip, reversed, sh, triangulate } from '../core/util.js';
+import { area2, bbox, hash, hb, noise2, pip, reversed, sh, triangulate } from '../core/util.js';
 
 /* ---- Gubiščes ezers and Aizpilsētas parks on its northern shore ----
    The lake (relation 6865444) is a chain of three basins half grown over with reeds: OSM maps 17 reed beds, fens and
@@ -75,6 +76,10 @@ function tuftGeo() {
   for (let i = 0; i < g.attributes.normal.count; i++) g.attributes.normal.setXYZ(i, 0, 1, 0);   // lit as a soft clump, the same from both sides
   return g;
 }
+// the edge of a bed: the tuft at (x, z) stands if the point it is moved to lies in the outline, so the bed ends in coves
+// and tongues of some 6 m with stray tufts, not along the straight sides of OSM
+const REED_EDGE = 9;   // the farthest a point is moved, metres
+const moved = (x, z, k) => 12 * (noise2(x / 19 + k, z / 19) - 0.5) + 3 * (noise2(x / 4.3, z / 4.3 + k) - 0.5) + 1.6 * (hash(x * 12.9 + z * 78.2 + k) - 0.5);
 async function reeds() {
   // matte (Lambert): with the normals up, a standard material seen along the ground mirrors the sky (Fresnel) and the
   // blades turn white; both faces of a blade lit alike
@@ -85,12 +90,14 @@ async function reeds() {
   for (const [kind, pts] of GUB_WET) {
     const r = ringOf(pts), bb = bbox(r), tall = kind === 'reedbed', step = tall ? 1.0 : 1.2, col = hb(tall ? '#4d5a2c' : '#566535');
     const t0 = triangulate([r]), { flat, tris } = TERR.on ? subTris(t0.flat, t0.tris, 0.25) : t0, v0 = fillB.v; fillB.ensure(flat.length / 2);
-    for (let i = 0; i < flat.length; i += 2) fillB.vert(flat[i], 0, flat[i + 1], 0, 1, 0, sh(col, 0.93 + hash(flat[i] * 0.3 + flat[i + 1]) * 0.12));
+    const colAt = (x, z) => sh(col, 0.93 + hash(x * 0.3 + z) * 0.12);
+    for (let i = 0; i < flat.length; i += 2) fillB.vert(flat[i], 0, flat[i + 1], 0, 1, 0, colAt(flat[i], flat[i + 1]));
     for (let i = 0; i < tris.length; i += 3) fillB.triUp(v0 + tris[i], v0 + tris[i + 1], v0 + tris[i + 2]);
-    for (let x = bb[0] + step / 2; x < bb[2]; x += step) {
+    layEdge(fillB, { flat, tris }, 4, 0.25, colAt);
+    for (let x = bb[0] - REED_EDGE + step / 2; x < bb[2] + REED_EDGE; x += step) {
       if (due()) await pause();
-      for (let z = bb[1] + step / 2; z < bb[3]; z += step) {
-        const px = x + (hash(x * 7.3 + z * 1.9) - 0.5) * step * 0.9, pz = z + (hash(x * 2.1 + z * 5.7) - 0.5) * step * 0.9; if (!pip(px, pz, r)) continue;
+      for (let z = bb[1] - REED_EDGE + step / 2; z < bb[3] + REED_EDGE; z += step) {
+        const px = x + (hash(x * 7.3 + z * 1.9) - 0.5) * step * 0.9, pz = z + (hash(x * 2.1 + z * 5.7) - 0.5) * step * 0.9; if (!pip(px + moved(px, pz, 0), pz + moved(px, pz, 50), r)) continue;
         const h = tall ? 1.5 + hash(px * 3.3 + pz * 9.1) * 1.1 : 0.6 + hash(px * 3.3 + pz * 9.1) * 0.5; add(px, pz, 0.9 + hash(px + pz * 3) * 0.4, h);
       }
     }

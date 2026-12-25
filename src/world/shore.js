@@ -11,10 +11,10 @@ import { addLight } from './lamp-light.js';
 import { groundMaterial, std } from '../render/materials.js';
 import { detailTex } from '../render/textures.js';
 import { GB, polyA } from '../core/geometry.js';
-import { hb, sh, hash } from '../core/util.js';
+import { hb, sh, hash, noise2 } from '../core/util.js';
 import { scene } from '../render/renderer.js';
 import { rest } from '../core/pause.js';
-import { HX } from '../core/env.js';
+import { HX, HY } from '../core/env.js';
 
 /* ---------- the shore of the Daugava ----------
    The river used to meet a flat lawn: the water faded in over the grass and the bank stood bare. This gives the
@@ -27,7 +27,7 @@ import { HX } from '../core/env.js';
    built absolute with STATE.GBC cancelling that lift — ABS at the waterline, groundGBC level on the bank. */
 
 const IRON = hb('#2b2e30'), WOOD = hb('#8a5a35'), GRANITE = hb('#9d9488'), GRANITE_D = hb('#5c5852'), BRONZE = hb('#4d5a4a'), STEEL = hb('#b9bec2');
-const SAND_DRY = hb('#c8b489'), SAND_WET = hb('#8d7c5c'), REED = [hb('#3f5a26'), hb('#557030'), hb('#8a8c4c'), hb('#ab9f66')], PLUME = hb('#4a3426'), ROCK = hb('#7d7a72');
+const SAND_DRY = hb('#c8b489'), SAND_WET = hb('#8d7c5c'), SAND_MID = hb('#ab9973'), REED = [hb('#3f5a26'), hb('#557030'), hb('#8a8c4c'), hb('#ab9f66')], PLUME = hb('#4a3426'), ROCK = hb('#7d7a72');
 const WLEAF = [hb('#7d9166'), hb('#8fa377'), hb('#6b8054'), hb('#9aab82')], WSTEM = hb('#6e5a44'), DRIFT = [hb('#8a7a66'), hb('#77675a'), hb('#9a8a74')];
 const PINK_ROCK = [hb('#a8786a'), hb('#b08878'), hb('#9a7064')], BOAT = hb('#7a5236'), BOAT_IN = hb('#9a7250');
 const ABS = (X, y, Z) => -terrainH(X, Z);
@@ -79,22 +79,33 @@ function shoal(ring) {
     N.push([nx, nz]);
   }
   STATE.GBC = null;
+  // points every 6 m or so along the bank: [x, z, nx, nz, k], k — how much of a beach there is: 1, 0 where the bank is
+  // steep, under a bridge or on a road, running out over some 24 m before it
+  const P = [];
   for (let i = 0; i < n; i++) {
-    const j = (i + 1) % n, x = ring[2 * i], z = ring[2 * i + 1], x2 = ring[2 * j], z2 = ring[2 * j + 1];
-    if (Math.hypot(x2 - x, z2 - z) < 0.05) continue;
-    const [nx, nz] = N[i], [nx2, nz2] = N[j];
-    if (!gentleShore(x, z, nx, nz) || nearBridge(x, z) || onRoad(x, z, 1.5)) continue;
-    const iw = 2.4, ow = 4.0;
-    const ix = x - nx * iw, iz = z - nz * iw, ox = x + nx * ow, oz = z + nz * ow;
-    const ix2 = x2 - nx2 * iw, iz2 = z2 - nz2 * iw, ox2 = x2 + nx2 * ow, oz2 = z2 + nz2 * ow;
-    const wy = waterLevel(x, z), yIn = wy - 0.32, yOut = Math.min(terrainH(ox, oz) + 0.09, wy + 1.0);
-    const yIn2 = waterLevel(x2, z2) - 0.32, yOut2 = Math.min(terrainH(ox2, oz2) + 0.09, waterLevel(x2, z2) + 1.0);
-    const v0 = sand.v, t = hash(x * 1.7 + z * 2.3) * 0.12, cIn = sh(SAND_WET, 0.95 + t), cOut = sh(SAND_DRY, 0.95 + t);
-    sand.vert(ix, yIn - terrainH(ix, iz), iz, 0, 1, 0, cIn);
-    sand.vert(ix2, yIn2 - terrainH(ix2, iz2), iz2, 0, 1, 0, cIn);
-    sand.vert(ox2, yOut2 - terrainH(ox2, oz2), oz2, 0, 1, 0, cOut);
-    sand.vert(ox, yOut - terrainH(ox, oz), oz, 0, 1, 0, cOut);
-    sand.triUp(v0, v0 + 1, v0 + 2); sand.triUp(v0, v0 + 2, v0 + 3);
+    const j = (i + 1) % n, x = ring[2 * i], z = ring[2 * i + 1], dx = ring[2 * j] - x, dz = ring[2 * j + 1] - z, L = Math.hypot(dx, dz), m = Math.ceil(L / 6);
+    for (let q = 0; q < m && L >= 0.05; q++) {
+      const t = q / m, px = x + dx * t, pz = z + dz * t, ax = N[i][0] * (1 - t) + N[j][0] * t, az = N[i][1] * (1 - t) + N[j][1] * t, l = Math.hypot(ax, az) || 1, nx = ax / l, nz = az / l;
+      P.push([px, pz, nx, nz, Math.abs(px) < HX && Math.abs(pz) < HY && gentleShore(px, pz, nx, nz) && !nearBridge(px, pz) && !onRoad(px, pz, 1.5) ? 1 : 0]);
+    }
+  }
+  const m = P.length, RUN = 0.25; if (!m) return N;
+  for (let i = 1; i < 2 * m; i++) P[i % m][4] = Math.min(P[i % m][4], P[(i - 1) % m][4] + RUN);
+  for (let i = 2 * m - 1; i > 0; i--) P[(i - 1) % m][4] = Math.min(P[(i - 1) % m][4], P[i % m][4] + RUN);
+  /* Five points across: from under the shallows (the waterline comes up to 4.3 m off the outline, src/world/water.js) to
+     the outline and up the bank, wider here and narrower there; the first and the last run out into the bed and into the
+     grass (GB.soft). On the land the sand hugs the ground: as one plane up to the bank it dived under it along a
+     straight line. */
+  let last = -1;
+  for (let i = 0; i <= m; i++) {
+    const [x, z, nx, nz, k] = P[i % m];
+    if (!k && !(P[(i + 1) % m][4] || i && P[i - 1][4])) { last = -1; continue; }
+    const up = k * (2.2 + 2.6 * noise2(x / 21, z / 21)), t = 0.95 + 0.12 * noise2(x / 9, z / 9), v = sand.v, bed = waterLevel(x, z) - 0.32;
+    for (const [d, col, soft] of [[-10 * k, SAND_WET, 1], [-6 * k, SAND_WET, 0], [0, SAND_MID, 0], [up, SAND_DRY, 0], [up + 2.6 * k, SAND_DRY, 1]]) {
+      const px = x + nx * d, pz = z + nz * d; sand.soft(sand.vert(px, d < 0 ? bed - terrainH(px, pz) : 0.05, pz, 0, 1, 0, sh(col, t)), soft);
+    }
+    if (last >= 0) for (let c = 0; c < 4; c++) { sand.triUp(last + c, last + c + 1, v + c + 1); sand.triUp(last + c, v + c + 1, v + c); }
+    last = v;
   }
   groundMesh(sand, groundMaterial(detailTex(3), 1 / 2.2, 0.55, 'shore-sand'), -39);
   return N;

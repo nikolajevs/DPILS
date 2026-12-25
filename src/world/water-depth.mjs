@@ -1,12 +1,14 @@
 /* The depth of the rivers and ponds, as the page and the server both read it. The data has no bed under the water: the
    lidar lays its ground flat on the surface, and the water polygons (src/world/water-mask.mjs) only say where the water
-   is. The bed is modelled from the distance to the nearest bank: DEPTH.edge at the waterline, deeper by DEPTH.slope for
-   every metre out, down to DEPTH.max — a shelf of about two metres a swimmer wades over, then deep water. The page
+   is. The bed is modelled from the distance to the nearest bank: DEPTH.edge at the outline, a shelf DEPTH.shelf wide that
+   falls only DEPTH.beach a metre — the water is drawn some 2 m off the outline, along coves and tongues of the bank
+   (waterline, src/world/water.js), and on the bare wet ground before it one walks — then deeper by DEPTH.slope for every
+   metre out, down to DEPTH.max: some two metres a swimmer wades over, then deep water. The page
    swims the player and sinks the cars by it (src/world/water-body.js), the server judges a drowned car by it
    (server/world.mjs, game.mjs 'park').
    polys: the water areas [{ rings: [Float32Array of x, z, …] (the outline, then its islands) }] */
-export const DEPTH = { edge: 0.3, slope: 0.45, max: 4.5 };
-const REACH = (DEPTH.max - DEPTH.edge) / DEPTH.slope + 0.5;   // farther from a bank than this the bed is at its deepest
+export const DEPTH = { edge: 0.04, shelf: 2.5, beach: 0.1, slope: 0.45, max: 4.5 };
+const REACH = DEPTH.shelf + (DEPTH.max - DEPTH.edge - DEPTH.shelf * DEPTH.beach) / DEPTH.slope + 0.5;   // farther from a bank than this the bed is at its deepest
 const CELL = 16;
 const key = (i, j) => (i + 4096) * 8192 + (j + 4096);
 
@@ -38,4 +40,4 @@ export function shoreDist(G, x, z) {
   return Math.sqrt(best);
 }
 // how far the bed lies under the surface d metres out from the bank
-export const bedDepth = d => Math.min(DEPTH.max, DEPTH.edge + DEPTH.slope * d);
+export const bedDepth = d => Math.min(DEPTH.max, DEPTH.edge + DEPTH.beach * Math.min(d, DEPTH.shelf) + DEPTH.slope * Math.max(0, d - DEPTH.shelf));

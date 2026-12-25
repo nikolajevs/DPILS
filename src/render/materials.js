@@ -375,12 +375,12 @@ function roofMaterial() {
 }
 const RELIEF = 0.05;   // depth of the ground relief in metres at colour amount 1
 const NRM_K = 1.25;    // how strongly the scanned slopes of the asphalt, the pavers and the earth tilt the light
-/* The soft edge of a ground that lies on another one: the rim round the areas of the map (src/world/soft-edge.mjs) and
-   along the dirt tracks (src/world/streets.js). t runs across it from 0, where the ground is whole, to 1; where it ends in
+/* The soft edge of a ground that lies on another one: the rim round the areas of the map and the lawns of the parks
+   (src/world/soft-edge.mjs), along the dirt tracks (src/world/streets.js) and the sand of the banks (src/world/shore.js). t runs across it from 0, where the ground is whole, to 1; where it ends in
    between is up to the noises of the world: bays and tongues as long as the rim is wide a few times over (s metres), and
    tufts of half a metre that thin out, no line. A vertex brings t as a byte, 0…EDGE_MAX; what lies above is no edge at
    all — the stray value of a mesh that brings none (as with aGrp, below). */
-const SOFT = { land: 6, dirt: 0.9 };   // SOFT: s by the key of the material
+const SOFT = { land: 6, dirt: 0.9, 'park-lawn': 6, 'shore-sand': 2 };   // SOFT: s by the key of the material
 const EDGE_VERT = 'aEdge * 255.0 > 200.5 ? 0.0 : aEdge * 1.275';
 const EDGE_GLSL = `
 float softEdge(vec2 w, float t, float s, vec2 dx, vec2 dy) {
@@ -518,7 +518,7 @@ function groundMaterial(tex, scale, amt, key, extra = '', own = null) {
   // holes: the slopes are open at the mouths of the tunnel by Vidzemes iela
   const grass = GRASS_KEYS.test(key), holes = !own && (key === 'base' || land), k = Math.min(1, amt * 2).toFixed(3), crack = `\n      diffuseColor.rgb *= mix(1.0, gCrack, 0.2 + 0.8 * mOld);`;
   const photo = `diffuseColor.rgb *= mix(1.0, dt, ${amt.toFixed(3)}) * mix(1.0, texture2D(uDetail, vWxz * ${(scale * 0.137).toFixed(4)} + 0.37).r * 2.0, ${(amt * 0.6).toFixed(3)});`;
-  const detail = (grain ? '\n      vec2 gdx = dFdx(vWxz), gdy = dFdy(vWxz), dN = vec2(0.0);' : '') + (holes ? '\n      if (inMouth(vWxz)) discard;' : '') + (soft ? `\n      float soft = softEdge(vWxz, vEdge, ${soft.toFixed(1)}, gdx, gdy); if (soft < 0.004) discard; diffuseColor.a = soft;` : '') + (hard ? '' : `\n      float dt = texture2D(uDetail, vWxz * ${scale.toFixed(4)}).r * 2.0;`) + (land ? `
+  const detail = (grain || soft ? '\n      vec2 gdx = dFdx(vWxz), gdy = dFdy(vWxz), dN = vec2(0.0);' : '') + (holes ? '\n      if (inMouth(vWxz)) discard;' : '') + (soft ? `\n      float soft = softEdge(vWxz, vEdge, ${soft.toFixed(1)}, gdx, gdy); if (soft < 0.004) discard; diffuseColor.a = soft;` : '') + (hard ? '' : `\n      float dt = texture2D(uDetail, vWxz * ${scale.toFixed(4)}).r * 2.0;`) + (land ? `
       if (vGrp > 6.5 && vGrp < 7.5) ${HARD_GLSL.asph('0.9')}
       else if (vGrp > 7.5 && vGrp < 8.5) { vec2 d = floor(vLay * 127.0 + 0.5); d = dot(d, d) < 1.0 ? vec2(1.0, 0.0) : normalize(d); ${HARD_GLSL.pave('vec2(dot(vWxz, d), dot(vWxz, vec2(-d.y, d.x)))', '1.0')} }
       else if (vGrp > 8.5 || vGrp > 3.5 && vGrp < 4.5) ${HARD_GLSL.earth('0.8')}
@@ -558,7 +558,7 @@ function groundMaterial(tex, scale, amt, key, extra = '', own = null) {
   });
   // blended over what is drawn already, among the layers of the ground: the paint over the asphalt, a soft edge over the ground it runs out on; the alpha of the frame is not its own (post.js)
   if (hard === 'paint' || soft) { m.blending = THREE.CustomBlending; m.blendSrc = THREE.SrcAlphaFactor; m.blendDst = THREE.OneMinusSrcAlphaFactor; m.blendSrcAlpha = THREE.ZeroFactor; m.blendDstAlpha = THREE.OneFactor; }
-  if (key === 'dirt') m.userData.soft = true;   // its geometry says how far across its soft edge every vertex lies (GB.soft)
+  if (soft) m.userData.soft = true;   // its geometry says how far across its soft edge every vertex lies (GB.soft)
   if (hard === 'pave') m.userData.lay = true;   // its geometry says where every vertex lies in the pattern (src/core/paving.js)
   return m;
 }
