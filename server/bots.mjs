@@ -16,7 +16,7 @@
    fire ladder (ladders.js at the root) onto a flat roof, holds its edge crouched
    for a while and climbs down; and a bot of the normal and hard levels fires the RG-6 grenade launcher at an enemy on
    a roof, in a bunch, sitting still or gone behind cover — aimed by the launcher's own flight. */
-import { AMMO_BOX, FALL, GL, HIT, INV, NADE, NADE_STEP, NAPALM, SIEGE, SMOKE, ammoKey, bulletDrop, fireHeat, smokeCore, smokeDepth } from './combat.mjs';
+import { AMMO_BOX, FALL, GL, HIT, HOLY, INV, NADE, NADE_STEP, NAPALM, SIEGE, SMOKE, ammoKey, bulletDrop, fireHeat, smokeCore, smokeDepth } from './combat.mjs';
 import { byRound } from './gunplay.mjs';
 import { CAR_SPEC, carVel } from './vehicles.mjs';
 const NAMES = ['Андрис', 'Янис', 'Артур', 'Лиена', 'Виктор', 'Ольга', 'Эдгар', 'Дайна', 'Максим', 'Илзе', 'Роман', 'Кристап', 'Анна', 'Игорь', 'Мартиньш', 'Светлана'];
@@ -86,6 +86,14 @@ const SWIM = { sub: 1.4, speed: 2.2, fast: 3.3 }, SWIM_COST = 3.4;
 const JUMP_V = 6.4;   // the dodge hop lifts the bot at the player's own jump speed (JUMP.v), gravity FALL.g brings it down
 const ROUTE_GAP = 700;   // ms: a bot plans its next roaming route no sooner than this after its last one (the slot is shared)
 const POST_GAP = 6000;   // ms: the garrison on its post by the altar looks about for a kit or ammo this often: at ROUTE_GAP twenty of them took every slot, and the attackers stood without a route
+/* The bots keep apart (they spare one another outside the events, so nothing else would part a heap). way: a place to roam
+   to is the best of so many, the farthest from the other bots and from where they are going, `far` metres are far enough;
+   hunt: so many at once go looking for the same enemy, hear: and to the same noise (within `spot` metres of it); the rest
+   roam on; ring: those that hunt come from [from, to] metres round him; side: in a fight a bot nearer than this to another
+   steps aside from it; file: one that walks this close behind another falls back; crate, altar: so many go to the crate
+   and to an altar of the race itself, the others keep the ground round it. The siege keeps its own order: spread out
+   round the one altar, the attackers took it in three minutes in 3 trials of 6, against 1 of 6 without it */
+const APART = { way: 6, far: 160, hunt: 3, hear: 2, spot: 40, ring: [30, 85], side: 14, file: 16, crate: 4, altar: 4 };
 const LEG = 400;   // m: in the storm a bot plans no farther ahead than this; the next leg is planned where this one ends
 // a planning turn stops after so many nodes of the searches, and one search after so many cells judged for the first time
 // (~5 µs each): whoever is cut short tries again at his next turn, and the cells judged so far are kept
@@ -252,38 +260,79 @@ export function createBrain(g) {
   // is short, a smoke when it has none to cover a retreat with, a napalm when it has none to smoke a camper out with.
   // The nearest within 45 m.
   function needItem(p) {
-    if (!g.items) return null; let best = null, bd = 45 ** 2;
+    if (!g.items) return null; let best = null, bd = 45 ** 2; const others = rest(p);
     for (const it of g.items.values()) {
       if (!it.active || it.rise) continue;   // ground routes cannot lead to a window upstairs
       const d = (it.x - p.x) ** 2 + (it.z - p.z) ** 2;
       if (d >= bd) continue;   // only count ammo for crates within reach
       const want = (it.kind === 'med' && p.hp < 65 && p.meds < INV.medMax) || (it.kind === 'ammo' && lowAmmo(p) && !(g.WEAPONS[it.w] || {}).launcher) || (it.kind === 'nade' && p.nades < INV.nadeMax) || (it.kind === 'smoke' && !(p.smokes > 0)) || (it.kind === 'napalm' && !(p.napalms > 0));
       if (!want) continue;
-      if (inArea(it.x, it.z) && world.walkable(it.x, it.z)) { bd = d; best = [it.x, it.z]; }
+      if (inArea(it.x, it.z) && world.walkable(it.x, it.z) && !bound(others, it.x, it.z, 2)) { bd = d; best = [it.x, it.z]; }   // one bot to a pickup
     }
     return best;
   }
-  function waypoint(p) {   // somewhere to walk: mostly towards the enemy half of the arena, sometimes anywhere
-    const sz = g.storm;
+  // ---- keeping apart (APART)
+  // the other living bots (fellows: those it has no fight with), and how many of a list are on their way to within r of (x, z)
+  const rest = p => [...g.players.values()].filter(q => q !== p && q.bot && q.alive);
+  const fellows = p => rest(p).filter(q => g.spares(p, q));
+  const bound = (list, x, z, r) => { let n = 0; for (const q of list) { const t = q.bot.path && q.bot.goal; if (t && Math.hypot(t[0] - x, t[1] - z) < r) n++; } return n; };
+  // how free of the others a place is: the distance to the nearest of them, or to where one is going
+  function freeOf(list, x, z) {
+    let m = APART.far;
+    for (const q of list) { m = Math.min(m, Math.hypot(q.x - x, q.z - z)); const t = q.bot.path && q.bot.goal; if (t) m = Math.min(m, Math.hypot(t[0] - x, t[1] - z)); }
+    return m;
+  }
+  // a spot of its own in the ring of an altar or round the crate: by the number of the bot, not all in the middle
+  const ringSpot = (p, x, z, r0, r1) => { const a = (p.id * 2.399) % 6.283, r = r0 + (r1 - r0) * ((p.id * 0.618) % 1); for (let k = r; k > 1; k -= 2) { const px = x + Math.cos(a) * k, pz = z + Math.sin(a) * k; if (inArea(px, pz) && world.walkable(px, pz)) return [px, pz]; } return [x + rnd(-1.5, 1.5), z + rnd(-1.5, 1.5)]; };
+  // the push away from the bots close by (not from a foe): the sum of the ways off them, 1 for one at arm's length
+  function pushOff(p, r) {
+    let x = 0, z = 0; if (g.siege) return [0, 0];
+    for (const q of g.players.values()) {
+      if (q === p || !q.bot || !q.alive || !g.spares(p, q)) continue;
+      const dx = p.x - q.x, dz = p.z - q.z, d = Math.hypot(dx, dz); if (d >= r) continue;
+      const a = d > 0.01 ? 1 / d : 0; x += dx * a * (1 - d / r); z += dz * a * (1 - d / r);
+    }
+    return [x, z];
+  }
+  // somebody walks the same way close ahead: the one behind falls back, so two on one street do not go as a pair
+  function inFile(p, hx, hz) {
+    const d = Math.hypot(hx - p.x, hz - p.z) || 1, ux = (hx - p.x) / d, uz = (hz - p.z) / d;
+    for (const q of g.players.values()) {
+      if (q === p || !q.bot || !q.alive || !q.bot.moving || !g.spares(p, q)) continue;
+      const dx = q.x - p.x, dz = q.z - p.z, l = Math.hypot(dx, dz); if (l >= APART.file) continue;
+      const nx = q.bot.path && q.bot.path[q.bot.pi]; if (!nx) continue;
+      const ql = Math.hypot(nx[0] - q.x, nx[1] - q.z) || 1, same = ((nx[0] - q.x) * ux + (nx[1] - q.z) * uz) / ql; if (same < 0.5) continue;
+      const ahead = dx * ux + dz * uz; if (ahead > 0.5 || (ahead > -0.5 && q.id < p.id)) return true;
+    }
+    return false;
+  }
+  // somewhere to walk: mostly towards the enemy half of the arena, sometimes anywhere — the place freest of the others
+  function waypoint(p) {
+    const sz = g.storm, others = fellows(p); let best = null, bs = -1, n = 0;
+    const offer = (x, z, id) => { const s = freeOf(others, x, z) + Math.random() * 20; if (s > bs) { bs = s; best = [x, z, id]; } return ++n >= (g.siege ? 1 : APART.way); };
     if (sz) {   // the storm: roam inside the next circle (it lies inside the safe one), towards its middle — the fight comes to you
       const c = sz.next || sz;
       for (let k = 0; k < 24; k++) {
         const a = rnd(0, 6.283), r = Math.sqrt(Math.random()) * Math.max(8, c.r * 0.75); let x = c.x + Math.cos(a) * r, z = c.z + Math.sin(a) * r;
         const d = Math.hypot(x - p.x, z - p.z); if (d > LEG) { x = p.x + (x - p.x) / d * LEG; z = p.z + (z - p.z) / d * LEG; }   // far: a leg of the way there
-        if (inArea(x, z) && world.walkable(x, z)) return [x, z];
+        if (inArea(x, z) && world.walkable(x, z) && offer(x, z)) break;
       }
+      if (best) return best;
       const d = Math.hypot(c.x - p.x, c.z - p.z), k = d > LEG ? LEG / d : 1;
       return [p.x + (c.x - p.x) * k, p.z + (c.z - p.z) * k];
     }
+    // no bases: go where an enemy is — one that not too many are after already
+    const prey = !g.enemyBase(p) && Math.random() < 0.7 ? [...g.players.values()].filter(q => q !== p && q.alive && !g.spares(p, q) && (g.siege || others.filter(o => o.bot.target === q.id || (o.bot.path && o.bot.pathTarget === q.id)).length < APART.hunt)) : [];
+    const hunted = prey.length ? prey[Math.floor(Math.random() * prey.length)] : null;
     for (let k = 0; k < 24; k++) {
       let x, z, id;
-      const hunt = !g.enemyBase(p) && Math.random() < 0.7 && [...g.players.values()].filter(q => q !== p && q.alive && !g.spares(p, q));   // no bases: go where an enemy is
-      if (hunt && hunt.length) { const q = hunt[Math.floor(Math.random() * hunt.length)]; id = q.id; x = q.x + rnd(-50, 50); z = q.z + rnd(-50, 50); }
+      if (hunted && k < 12) { const a = rnd(0, 6.283), r = rnd(APART.ring[0], APART.ring[1]); id = hunted.id; x = hunted.x + Math.cos(a) * r; z = hunted.z + Math.sin(a) * r; }
       else if (Math.random() < 0.6 && g.enemyBase(p)) { const b = g.enemyBase(p); x = b[0] + rnd(-90, 90); z = b[1] + rnd(-90, 90); }
       else { const ar = cur || g.area, a = rnd(0, 6.283), r = Math.sqrt(Math.random()) * (ar.r - 30); x = ar.cx + Math.cos(a) * r; z = ar.cz + Math.sin(a) * r; }
-      if (inArea(x, z) && world.walkable(x, z)) return [x, z, id];
+      if (inArea(x, z) && world.walkable(x, z) && offer(x, z, id)) break;
+      if (hunted && k === 11 && best) break;   // the way to the enemy: no place elsewhere beats it
     }
-    return [p.x, p.z];
+    return best || [p.x, p.z];
   }
   // a walkable spot near the bot that the threat at (tx, tz) cannot see: a wall between. The nearest ring first, so the
   // bot ducks behind the closest cover rather than running far. null when nothing hides it (an open square).
@@ -764,7 +813,7 @@ export function createBrain(g) {
       if ((b.path ? b.pi >= b.path.length || fresh : fresh) && now - lastRoute >= 45) {
         lastRoute = now; b.stormRouteAt = now; b.pi = 0;
         const far = d > 600, tx = far ? p.x + dx / d * 500 : gx, tz = far ? p.z + dz / d * 500 : gz;
-        b.path = route(p.x, p.z, tx, tz); b.pathTarget = 0;
+        b.path = route(p.x, p.z, tx, tz); b.pathTarget = 0; b.goal = null;
       }
       const nx = b.path && b.path[b.pi];
       const hx = nx ? nx[0] : gx, hz = nx ? nx[1] : gz;
@@ -814,18 +863,18 @@ export function createBrain(g) {
         b.crouch = false; b.moving = false;
       } else {
         b.cover = null;   // back in the fight: the cover is left behind
-        const want = WANT[p.wep] ?? 40;
+        const want = WANT[p.wep] ?? 40, [ox, oz] = pushOff(p, APART.side);   // and step aside from the others that shoot at him from here
         if (dist > want + 8) {   // close in — from an angle when far, so a squad spreads round the target instead of conga-lining into it
           b.crouch = false;
           let hx = q.x, hz = q.z;
           if (dist > want + 22) {
-            if ((b.flankT -= dt) <= 0) { b.flankT = rnd(3, 6); b.flankSide = Math.random() < 0.5 ? 1 : -1; }
-            const px = -dz / dist, pz = dx / dist, off = Math.min(20, dist * 0.3) * b.flankSide;
+            if ((b.flankT -= dt) <= 0) { b.flankT = rnd(3, 6); b.flankSide = Math.random() < 0.5 ? 1 : -1; const s = ox * -dz + oz * dx; if (Math.abs(s) > 0.2 * dist) b.flankSide = Math.sign(s); }   // round the side the others leave free
+            const px = -dz / dist, pz = dx / dist, off = (g.siege ? Math.min(20, dist * 0.3) : Math.min(30, dist * 0.4)) * b.flankSide;
             hx = q.x + px * off; hz = q.z + pz * off;
             if (!lineFree(p.x, p.z, hx, hz) && now - lastRoute >= 45) { lastRoute = now; const r = route(p.x, p.z, hx, hz); if (r && r.length) { hx = r[0][0]; hz = r[0][1]; } }
           }
-          walk(p, hx, hz, SPD.approach, dt);
-        } else if (dist < want - 8) { b.crouch = false; walk(p, p.x - dx, p.z - dz, SPD.approach, dt); }
+          const hd = Math.hypot(hx - p.x, hz - p.z) || 1; walk(p, p.x + ((hx - p.x) / hd + ox) * 10, p.z + ((hz - p.z) / hd + oz) * 10, SPD.approach, dt);
+        } else if (dist < want - 8) { b.crouch = false; walk(p, p.x - dx / dist * 10 + ox * 10, p.z - dz / dist * 10 + oz * 10, SPD.approach, dt); }
         else {   // at the gun's distance: dance. The sniper and the gunner hold and crouch to steady the aim, the rest juke
           const hold = p.wep === 2 || p.wep === 4;
           b.crouch = hold && dist > (p.wep === 2 ? 45 : 48);
@@ -843,7 +892,7 @@ export function createBrain(g) {
           if (b.dance === 3 && !b.crouch) b.moving = false;   // a planted shot: still, and steadier for it
           else {
             const radial = b.dance === 1 ? 5 : b.dance === 2 ? -5 : 0;
-            walk(p, p.x + px * b.strafe * 10 + rx * radial, p.z + pz * b.strafe * 10 + rz * radial, sv, dt);
+            walk(p, p.x + px * b.strafe * 10 + rx * radial + ox * 12, p.z + pz * b.strafe * 10 + rz * radial + oz * 12, sv, dt);
           }
           // a dodge hop now and then — sooner when just hit, rarely for a planted sniper: the player's own jump, the
           // gravity below brings it down, the page shows the air pose. A crouched gunner stands up into the hop.
@@ -888,7 +937,8 @@ export function createBrain(g) {
           h.gone = true; const d = Math.hypot(h.x - p.x, h.z - p.z);
           if (d < 130 && Math.random() < (b.role === 2 ? 0.25 : 0.5) && (!ls || lsAge > 6000) && now - (b.investAt || 0) > 8000) {
             let gx = h.x, gz = h.z; for (let k = 0; k < 12 && !(world.walkable(gx, gz) && inArea(gx, gz)); k++) { gx += (p.x - h.x) / d * 3; gz += (p.z - h.z) / d * 3; }
-            if (world.walkable(gx, gz) && inArea(gx, gz)) { b.investAt = now; b.lastSeen = { id: h.id, x: gx, y: h.y, z: gz, at: now, heard: true }; b.path = null; if (b.lad && b.lad.ph === 'go') b.lad = null; }
+            const going = fellows(p).filter(q => q.bot.lastSeen && q.bot.lastSeen.heard && now - q.bot.lastSeen.at < 6000 && Math.hypot(q.bot.lastSeen.x - gx, q.bot.lastSeen.z - gz) < APART.spot).length;   // a couple go and see, not all who heard it
+            if ((g.siege || going < APART.hear) && world.walkable(gx, gz) && inArea(gx, gz)) { b.investAt = now; b.lastSeen = { id: h.id, x: gx, y: h.y, z: gz, at: now, heard: true }; b.path = null; if (b.lad && b.lad.ph === 'go') b.lad = null; }
           }
         }
       } else {
@@ -919,22 +969,27 @@ export function createBrain(g) {
             else goal = post;
           }
           if (!goal && hl) {   // the bell towers draw in the bots whose field holds them (the pilgrims): take what is not ours, hold what is, spread round the hill
-            const my = g.holyUnit(p); let best = null, bs = -1e9;
+            const my = g.holyUnit(p), others = rest(p); let best = null, bs = -1e9;
             for (const pt of hl.points) {
               if (!inArea(pt.x, pt.z)) continue;   // a bot of the city does not set out across it
+              const away = Math.hypot(pt.x - p.x, pt.z - p.z); if (others.filter(q => q.bot.altar === pt.i && Math.hypot(q.x - pt.x, q.z - pt.z) < away).length >= APART.altar) continue;   // enough of them are nearer: this one takes another, or roams the hill
               const d = Math.hypot(pt.x - p.x, pt.z - p.z);
               let s = -d * 0.01 + (pt.owner !== my ? 3 : 1) + (pt.owner && pt.owner !== my ? 1.5 : 0) + ((p.id * 7 + pt.i * 3) % 5) * 0.3;
               if (s > bs) { bs = s; best = pt; }
             }
-            if (best) goal = [best.x + rnd(-3, 3), best.z + rnd(-3, 3)];
+            b.altar = best ? best.i : -1;
+            if (best) goal = ringSpot(p, best.x, best.z, 3, HOLY.capR - 3);
           }
           const cg = g.cargo;
-          if (!goal && g.nearCargo(p)) goal = [cg.x + rnd(-1.5, 1.5), cg.z + rnd(-1.5, 1.5)];
+          if (!goal && g.nearCargo(p)) {   // the nearest few go for the crate, the others keep the ground round it
+            const d = Math.hypot(cg.x - p.x, cg.z - p.z), nearer = rest(p).filter(q => Math.hypot(cg.x - q.x, cg.z - q.z) < d).length;
+            goal = nearer < APART.crate ? [cg.x + rnd(-1.5, 1.5), cg.z + rnd(-1.5, 1.5)] : ringSpot(p, cg.x, cg.z, 20, 70);
+          }
           if (!goal && b.lastSeen && now - b.lastSeen.at < 6000) goal = [b.lastSeen.x, b.lastSeen.z, b.lastSeen.id];   // then where the enemy went (or the shot was heard)
           if (!goal && !b.lad) b.lad = pickLadder(p, now);   // a marksman: up onto a roof
           const ladGoal = !goal && b.lad ? foot(b.lad.L) : null; if (ladGoal) goal = ladGoal;
           spent = 0;
-          for (let k = 0; k < 4 && !b.path && spent < TURN_NODES; k++) { const t = k === 0 && goal ? goal : waypoint(p); b.path = route(p.x, p.z, t[0], t[1]); b.pathTarget = t[2]; }
+          for (let k = 0; k < 4 && !b.path && spent < TURN_NODES; k++) { const t = k === 0 && goal ? goal : waypoint(p); b.path = route(p.x, p.z, t[0], t[1]); b.pathTarget = t[2]; b.goal = t; }
           if (ladGoal) {   // the route ends in the cell by the foot: the last steps to it straight, or the ladder is given up
             const last = b.path && b.path[b.path.length - 1];
             if (last && Math.hypot(last[0] - ladGoal[0], last[1] - ladGoal[1]) < 6 && lineFree(last[0], last[1], ladGoal[0], ladGoal[1])) b.path.push(ladGoal); else b.lad = null;
@@ -943,7 +998,7 @@ export function createBrain(g) {
         }
         const speed = now - b.threatAt > 5000 ? SPD.sprint : SPD.roam;   // a clear coast: a sprint; near a fight: a jog
         const nx = b.path && b.path[b.pi];
-        if (nx) { walk(p, nx[0], nx[1], b.lad ? Math.min(speed, SPD.roam) : speed, dt); if (Math.hypot(nx[0] - p.x, nx[1] - p.z) < (b.lad && b.pi === b.path.length - 1 ? 0.5 : 3)) b.pi++; if (b.moving) aimYaw = Math.atan2(-(nx[0] - p.x), -(nx[1] - p.z)); }
+        if (nx) { walk(p, nx[0], nx[1], (b.lad ? Math.min(speed, SPD.roam) : speed) * (!sg && inFile(p, nx[0], nx[1]) ? 0.45 : 1), dt); if (Math.hypot(nx[0] - p.x, nx[1] - p.z) < (b.lad && b.pi === b.path.length - 1 ? 0.5 : 3)) b.pi++; if (b.moving) aimYaw = Math.atan2(-(nx[0] - p.x), -(nx[1] - p.z)); }
         // the glance: walking, it looks about now and then — to the side for a moment, then ahead again
         if ((b.glanceT -= dt) <= 0) { b.glanceT = rnd(2.2, 5.5); b.glanceOff = (Math.random() < 0.5 ? -1 : 1) * rnd(0.5, 1.3); b.glanceUntil = now + rnd(500, 1200); }
         if (now < b.glanceUntil) aimYaw += b.glanceOff;
@@ -1055,7 +1110,7 @@ export function createBrain(g) {
     const lv = LEVELS[level] ? level : 'normal', role = pickRole(lv);
     g.equip(p, role); p.wep = role;   // born with the favourite gun equipped and in hand, so the variety shows from the first step
     p.bot = { level: lv, role, target: 0, react: 0, look: rnd(0, 0.25), nextShot: 0, pauseUntil: 0, burstLeft: 3, path: null, pi: 0, wpAt: 0, strafe: Math.random() < 0.5 ? 1 : -1, strafeT: 1, dance: 0, danceT: rnd(0.2, 1), stuckT: 1.5, sx: 0, sz: 0, moving: false, retreatUntil: 0, retreatAt: 0, respawnExtra: rnd(0, 2000), kx: 0, kz: 0, vy: 0, fallTop: 0, crouch: false, cover: null, alertCover: null, lastSeen: null, alert: null, hurtFrom: null, hurtAt: -1e9, lastHp: null, threatAt: -1e9, jumpAt: 0, flankSide: Math.random() < 0.5 ? 1 : -1, flankT: rnd(1, 4), switchAt: 0,
-      aware: new Map(), unseen: new Map(), heard: null, suspect: null, tExpo: 1, glanceT: rnd(1, 4), glanceOff: 0, glanceUntil: 0, lad: null, ladCool: 0, gl: null, glAt: 0, glCheck: 0 };
+      aware: new Map(), unseen: new Map(), heard: null, suspect: null, tExpo: 1, glanceT: rnd(1, 4), glanceOff: 0, glanceUntil: 0, lad: null, ladCool: 0, gl: null, glAt: 0, glCheck: 0, goal: null, altar: -1 };
   };
   return { think, make, route, reachFrom, noise };
 }
