@@ -6,7 +6,7 @@ import { ATLAS_ROWS } from '../render/textures.js';
 import { BRK, BRK_GLSL } from '../render/broken-glass.js';
 import { GLASS_GLSL, MU } from '../render/mirror.js';
 import { PU } from '../render/cityprobe.js';
-import { WIN } from './houses.mjs';
+import { WIN, glassBack } from './houses.mjs';
 import { setRoom } from './house-rooms.js';
 
 // One quad per opening, facing in. From the street it is the glass of the window: the facade leaves its own out near the
@@ -21,7 +21,7 @@ function windowPane(b, plan, w, room) {
   const rect = w.panes != null ? null : WIN[row][w.col];
   const tint = w.tint || (plan.indus || (row === 4 && w.col === 1) ? STEEL : row === 5 || row === 9 ? WOOD : PAINT);
   const point = (i, j) => {
-    const s = i ? s1 : s0, d = w.deep ?? plan.deep ?? (plan.ser ? 0.035 : 0.08);
+    const s = i ? s1 : s0, d = glassBack(w, plan);
     return b.vert(x1 + tx * s - nx * d, j ? y1 : y0, z1 + tz * s - nz * d, -nx, 0, -nz,
       tint, (i - 0.5) * (s1 - s0), (j - 0.5) * (y1 - y0), cell,
       rect ? Math.min(255, rect[i * 2]) : w.rail || 0, rect ? rect[3 - j * 2] : w.bar || 0);
@@ -40,7 +40,7 @@ varying vec4 vBulb;
 `;
 // The same frame clips the light in the sun shadow map. Transparent glass never casts a shadow.
 const FRAME = `
-uniform sampler2D uMask;
+uniform mediump sampler2DArray uFac;
 float sash(float fw, out float rim) {
   vec2 p = vPane.xy, halfSize = vPane.zw, gap = halfSize - abs(p);
   float edge = min(gap.x, gap.y);
@@ -48,7 +48,7 @@ float sash(float fw, out float rim) {
   if (cell < 3.5 && vAtlas.z > 1.5) { rim = edge; return 0.0; }   // glass alone: its bars are drawn with the wall (src/fortress/halls.js)
   vec2 at = vec2(mod(cell, 4.0), floor(cell / 4.0) - 1.0) + vAtlas.yz / 256.0;
   at = vec2(at.x * 0.25, 1.0 - at.y / ${ATLAS_ROWS}.0);
-  float mask = textureLod(uMask, at, max(0.0, log2(fw * 70.0))).g;
+  float mask = textureLod(uFac, vec3(at, 1.0), max(0.0, log2(fw * 70.0))).g;
   if (cell < 3.5) {
     // Match seriesAtlas: 55 mm rails, transom at 70%, door glass in one piece.
     if (cell < 0.5) edge = min(edge, abs(mod(p.y + halfSize.y + 1.8 + 0.434, 0.933) - 0.4665) - 0.032);
@@ -119,7 +119,7 @@ uniform highp usampler2D tLamp;
 uvec4 lampT(int t) { return texelFetch(tLamp, ivec2(t & 4095, t >> 12), 0); }
 `;
 function frameShader(s) {
-  s.uniforms.uMask = { value: STATE.facMask };
+  s.uniforms.uFac = { value: STATE.facAtlas };
   s.vertexShader = PANE + 'attribute vec2 aUv; attribute vec3 aInfo;\n' +
     s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvPane = vec4(aUv, abs(aUv)); vAtlas = aInfo;');
   s.fragmentShader = PANE + FRAME + s.fragmentShader;

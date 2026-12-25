@@ -5,9 +5,11 @@ import { PU } from './cityprobe.js';
 import { GLASS_GLSL, MU, glassLights } from './mirror.js';
 import { wetGround, wetUniforms } from './wet.js';
 import { PAVE_GLSL, PAVING, pavingOf } from './fort-paving.js';
-import { GRAIN, GRAIN_GLSL, PAVERS_GLSL, loadGrain } from './ground-grain.js';
+import { GRAIN, loadGrain } from './grain.js';
+import { GROUND_GLSL, PAVERS_GLSL } from './ground-grain.js';
 import { LITE } from './device.js';
-import { ATLAS_ROWS, macroTex } from './textures.js';
+import { ATLAS_ROWS, BRICK_GREY, macroTex } from './textures.js';
+import { SUN_DIR, WALL_GLSL, WALL_NORMAL, WALL_X, linGrey, wallSun } from './wall-grain.js';
 import { BRK, BRK_GLSL, BRK_POINT, BRK_VERT } from './broken-glass.js';
 import { plinthGLSL } from './plinth-glsl.js';
 
@@ -71,15 +73,17 @@ function std(opts, key, patch) {
 }
 
 function facadeMaterial() {
+  loadGrain();
   const m = std({ roughness: 0.9, metalness: 0 }, 'facade', s => {
-    s.uniforms.uAtlas = { value: STATE.facTex }; s.uniforms.uMask = { value: STATE.facMask }; s.uniforms.uPbr = { value: STATE.facPbr }; s.uniforms.uNrm = { value: STATE.facNrm }; s.uniforms.uNight = U.night; s.uniforms.uLit = U.lit; s.uniforms.uTime = U.time;
-    Object.assign(s.uniforms, PU, MU, BRK);   // the city cubes and the mirror of the wall in view: the glass mirrors the street, not the filtered sky
-    s.vertexShader = 'attribute vec2 aUv; attribute vec3 aInfo; attribute vec3 aTint;\nvarying vec2 vCellUv; varying vec3 vInfo; varying vec3 vTint; varying float vWy; varying vec3 vBrkP;\n' +
-      s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvCellUv = aUv; vInfo = aInfo; vTint = pow(aTint, vec3(2.2)); vWy = (modelMatrix * vec4(transformed, 1.0)).y;')
+    s.uniforms.uFac = { value: STATE.facAtlas }; s.uniforms.uWin = { value: STATE.facWins }; s.uniforms.uNight = U.night; s.uniforms.uLit = U.lit; s.uniforms.uTime = U.time;
+    Object.assign(s.uniforms, PU, MU, BRK, GRAIN);   // the city cubes and the mirror of the wall in view: the glass mirrors the street, not the filtered sky
+    s.vertexShader = 'attribute vec2 aUv; attribute vec3 aInfo; attribute vec3 aTint;\nvarying vec2 vCellUv; varying vec3 vInfo; varying vec3 vTint; varying float vWy; varying float vWx; varying vec3 vBrkP;\n' +
+      s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvCellUv = aUv; vInfo = aInfo; vTint = pow(aTint, vec3(2.2)); vWy = (modelMatrix * vec4(transformed, 1.0)).y;' + WALL_X)
         .replace('#include <project_vertex>', '#include <project_vertex>' + BRK_VERT);
-    s.fragmentShader = 'uniform sampler2D uAtlas; uniform sampler2D uMask; uniform sampler2D uPbr; uniform sampler2D uNrm; uniform float uNight; uniform float uLit; uniform float uTime;\nvarying vec2 vCellUv; varying vec3 vInfo; varying vec3 vTint; varying float vWy; varying vec3 vBrkP;\n' + SAMPLE_GLSL + WEAR_GLSL + ROOM_LIGHT_GLSL + GLASS_GLSL + BRK_GLSL + plinthGLSL(ATLAS_ROWS) +
+    s.fragmentShader = `uniform mediump sampler2DArray uFac; uniform vec4 uWin[${ATLAS_ROWS * 8}]; uniform float uNight; uniform float uLit; uniform float uTime;\nvarying vec2 vCellUv; varying vec3 vInfo; varying vec3 vTint; varying float vWy; varying float vWx; varying vec3 vBrkP;\n` + SAMPLE_GLSL + WEAR_GLSL + ROOM_LIGHT_GLSL + GLASS_GLSL + BRK_GLSL + WALL_GLSL + plinthGLSL(ATLAS_ROWS) +
       s.fragmentShader.replace('#include <map_fragment>', `
-        vec2 dX = dFdx(vCellUv), dY = dFdy(vCellUv); ${BRK_POINT}
+        vec2 dX = dFdx(vCellUv), dY = dFdy(vCellUv); ${BRK_POINT} ${SUN_DIR}
+        wallAxes(normalize(vNormal), -vViewPosition, sunV);
         // interpolated constants drift by an ulp, and the hashes below (the window cell, the lit column, the stairwell,
         // the room colours, the television) would turn that into speckle: whole columns of panes flickered pixel by pixel
         // like TV static where a hash sat on its threshold (the series round them the same way)
@@ -117,22 +121,56 @@ function facadeMaterial() {
         // a blank wall: the plain cell of a material laid as it is; a style with no plain cell takes a strip of wall
         if (blank && row > 4.5) col = timber ? 2.0 : (indus ? 1.0 : 0.0);
         else if (blank) { col = 0.0; f.x = 0.04 + fract(vCellUv.x * 4.0) * 0.12; sc.x = 0.48; }
+        // the windows stand back in the wall (src/render/wall-grain.js): from here on f is the point of the frame, the glass or
+        // the jamb seen through this one, q the same in metres along the wall and up it
+        bool wall = row < 11.5, brick = (row > 0.5 && row < 2.5) || (row > 10.5 && wall) || (row > 5.5 && row < 6.5 && col > 1.5 && col < 2.5);
+        vec2 q = vec2(vWx, vWy), un = unitOf(dX, dY), am = abs(un), sg = vec2(sign(un.x), 1.0); vec4 op = vec4(0.0);
+        if (wall && !blank) {
+          vec4 wr = uWin[(int(row) * 4 + int(col)) * 2 + (f.x > 0.5 ? 1 : 0)];
+          float deep = floor(wr.x) * 0.01, kind = floor(wr.y), fade = 1.0 - smoothstep(0.05, 0.09, wPx);
+          if (deep > 0.0) {
+            op = vec4(fract(wr.xy), wr.zw); if (kind > 1.5) op.xz = vec2(-9.0, 10.0); op *= am.xyxy;
+            if (fade > 0.0) {
+              wE.xy *= sg; wL.xy *= sg; vec2 p0 = f * am, p1 = recess(p0, op, kind > 0.5 && kind < 1.5, deep * fade); wE.xy *= sg; wL.xy *= sg; rN *= sg; rSky = mix(1.0, rSky, fade);
+              f = p1 / am; if (kind > 1.5) f.x = fract(f.x); p1 = (p1 - p0) * sg; q += p1 - rN * rIn * rJamb;
+              brkP += vec3(-brkN.z, 0.0, brkN.x) * p1.x + vec3(0.0, p1.y, 0.0);
+            }
+          }
+        }
         const vec2 AT = vec2(0.25, 1.0 / ${ATLAS_ROWS}.0);
         vec2 auv = (vec2(col, ${ATLAS_ROWS - 1}.0 - row) + clamp(f, 0.003, 0.997)) * AT;
         vec2 gx = dX * sc * AT, gy = dY * sc * AT;
         vec3 open = vec3(1.0);
         if (row > 19.5) open = openAt(row - 20.0, inf.z, vCellUv, dX, dY, normalize(vNormal), -vViewPosition, auv, gx, gy);
         else if (row > 11.5) plinthAt(row, vCellUv, dX, dY, sd, auv, gx, gy);
-        vec3 tcol = pow(ATLAS(uAtlas, auv, gx, gy).rgb, vec3(2.2));
-        vec4 fm = ATLAS(uMask, auv, gx, gy);
+        vec3 tcol = pow(ATLAS(uFac, vec3(auv, 0.0), gx, gy).rgb, vec3(2.2));
+        vec4 fm = ATLAS(uFac, vec3(auv, 1.0), gx, gy);
+        if (rJamb > 0.0) {   // a jamb: of the wall itself; of a timber house, a painted board; below, the sill
+          bool sill = rN.y > 0.5; tcol = mix(tcol, vec3(sill ? 0.5 : timber ? 0.78 : ${linGrey(BRICK_GREY)}), rJamb); fm = mix(fm, vec4(sill || timber ? 0.0 : 1.0, 0.0, 0.0, 1.0), rJamb);
+        }
         // a home's window near the eye: no glass, the room behind it is drawn (src/buildings/house-draw.js, within its NEAR)
         if (openG && fm.g > 0.5 && distance(vBrkP, cameraPosition) < ${OPEN_R}.0) discard;
         fm.g *= open.x * open.y;
-        vec4 pb = ATLAS(uPbr, auv, gx, gy);   // R roughness, G metalness, B height, A occlusion (src/render/textures.js)
+        vec4 pb = mix(ATLAS(uFac, vec3(auv, 2.0), gx, gy), vec4(0.9, 0.0, 0.5, 1.0), rJamb);   // R roughness, G metalness, B height, A occlusion (src/render/textures.js)
         if (fm.g > 0.02 && uBrk.z > 0.0) brokenLook(brokenGlass(brkP, brkN, brkFw), tcol, fm, pb);   // a pane shot or blown out (src/render/broken-glass.js)
         float hc2 = h12(cell * 1.7 + sd * 31.0 + 3.0);
         tcol = mix(tcol, tcol * (0.7 + 0.6 * hc2) + vec3(0.02, 0.015, 0.0) * step(0.7, hc2), fm.g);
         diffuseColor.rgb = tcol * mix(vec3(1.0), vTint, fm.r);
+        if (brick) {   // the atlas tells only how light or dark it is here (BRICK_GREY: as the masonry)
+          float white = row > 10.5 ? step(vTint.r, 2.0 * vTint.b) : step(1.5, row), k = smoothstep(0.5, 0.9, fm.r), sun = rSun; vec3 m = brickTone(vTint, white);
+          if (k > 0.0) {
+            vec2 l = vec2(f.x * am.x - 0.5 * (op.x + op.z), f.y * am.y - op.w), hw = vec2(0.5 * (op.z - op.x), 0.0); bool head = op.w > 0.0 && rJamb < 0.5 && hw.x < 4.0;
+            if (white > 0.5 && head && l.y > 0.0 && l.y < 0.14 && abs(l.x) < hw.x + 0.13) m = vec3(0.36, 0.35, 0.325);   // a concrete lintel
+            else if (!(white < 0.5 && head && fan(m, l, hw.x, q, wDx, wDy))) bricks(m, q, wDx, wDy, white);
+            diffuseColor.rgb = mix(diffuseColor.rgb, m * tcol.g / ${linGrey(BRICK_GREY)}, k); wSlope *= k; rSun = mix(sun, rSun, k);
+          }
+        } else if (wall) {   // render, concrete, blocks; the grain of the boards
+          vec2 g = vec2(1.0, 0.0), id = vec2(0.0);
+          if (timber) { id.y = floor(f.y * (row < 6.0 ? 16.0 : 10.0)); g = fibres(q + h12(id + sd) * vec2(7.3, 3.1), wDx, wDy, 0.5, false); }
+          else if (shed) { if (row > 7.5) { id.x = floor(f.x * 16.0); g = fibres(q.yx + h12(id + sd) * vec2(7.3, 3.1), wDx.yx, wDy.yx, 0.6, true); } else g = plaster(q, wDx, wDy, 1.0); }
+          else if (!indus || row > 9.5) g = plaster(q, wDx, wDy, row > 3.5 && row < 4.5 ? 0.7 : 1.0);
+          float k = (1.0 - fm.g) * mix(0.35, 1.0, fm.r); diffuseColor.rgb *= mix(1.0, g.x, k) * (1.0 + g.y * k * vec3(0.3, 0.0, -0.3)); wSlope *= k;
+        }
         if (row > 19.5) {
           diffuseColor.rgb = mix(vTint * 0.78, mix(vTint * 0.7, diffuseColor.rgb, open.y) * open.z, open.x);
           pb = mix(vec4(0.92, 0.0, 0.5, 1.0), pb, open.x * open.y);
@@ -148,17 +186,19 @@ function facadeMaterial() {
         // the glass: the sky, the city cubes where they reach, the houses round the eye, the mirror of the wall in view;
         // each sash of a window turned its own way, a shop window never open (src/render/mirror.js)
         .replace('#include <lights_fragment_maps>', glassLights('fm.g', 'paneTilt(cell + sd * 97.0 + vec2(step(0.5, f.x) * 0.5, 0.0), col > 2.5 ? 0.0 : 1.0) + brkTilt'))
+        .replace('#include <lights_fragment_begin>', () => wallSun(THREE.ShaderChunk.lights_fragment_begin))
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         {   // the baked tangent-space normal map (Sobel of the PBR height + the micro-grain of the material, see
             // bakeNormals): one fetch, laid on a tangent frame taken from the wall's uv; none on glass, fading out
             // with distance (the mip chain flattens the grain on its own as well)
-          vec3 nm = ATLAS(uNrm, auv, gx, gy).rgb * 2.0 - 1.0;
+          vec3 nm = ATLAS(uFac, vec3(auv, 3.0), gx, gy).rgb * 2.0 - 1.0;
           vec3 pp = -vViewPosition, dp1 = dFdx(pp), dp2 = dFdy(pp); vec2 du1 = dFdx(vCellUv), du2 = dFdy(vCellUv);
           vec3 p2 = cross(dp2, normal), p1 = cross(normal, dp1);
           vec3 tT = p2 * du1.x + p1 * du2.x, tB = p2 * du1.y + p1 * du2.y;
           float im = inversesqrt(max(max(dot(tT, tT), dot(tB, tB)), 1e-12));
           float bw = (1.0 - step(0.1, fm.g)) * (blank && row < 4.5 ? 0.0 : 1.0) * open.x * open.y * (1.0 - smoothstep(15.0, 80.0, length(vViewPosition)));
           normal = normalize(normal + (nm.x * tT + nm.y * tB) * im * bw);
+          ${WALL_NORMAL}
         }`).replace('#include <emissivemap_fragment>', `
         // the evening reads in columns and floors, not random cells: a column with the curtains drawn stays dark,
         // a floor gone to bed dims, the stairwell column of some houses is lit whole; uLit is the share of lit windows
@@ -185,7 +225,7 @@ function facadeMaterial() {
         emit += vec3(0.5, 0.66, 0.95) * tv * flick * 0.2;
         totalEmissiveRadiance += (fm.g + brkRoom) * uNight * emit;   // the room is lit behind a hole in its window too
       `).replace('#include <aomap_fragment>', `
-        float aoF = mix(1.0, pb.a, 0.9);   // the crevices baked from the height take less indirect light
+        float aoF = mix(1.0, pb.a, 0.9) * rSky;   // the crevices baked from the height take less indirect light, and so does the depth of a window
         reflectedLight.indirectDiffuse *= aoF;
         // the sun on a pane lights the room behind it, not the glass: a sunlit window is hardly lighter than one in the
         // shade, and what it mirrors reads over the room (the colour of the glass in the atlas is that room)
@@ -423,7 +463,7 @@ const GRASS_KEYS = /^(land|base|park-lawn|spw-lawn|fort-lawn)$/, GRASS_SHADE = `
         diffuseColor.rgb *= 1.0 - 0.5 * smoothstep(0.02, 0.3, textureLod(tGrassC, gUv, 0.0).a) * textureLod(tGrassP, gUv, 0.0).y * (1.0 - smoothstep(0.8, 3.0, gNear));
       }`;
 /* What a ground is made of near the eye. The asphalt, the pavers and the earth (tex.userData.hard, detailTex in
-   src/render/textures.js) take their grain at its true size from the array of src/render/ground-grain.js, with the slopes
+   src/render/textures.js) take their grain at its true size from the array of src/render/grain.js, with the slopes
    of the scan; the grass and the rest take their photograph (tex) and the bump guessed from its grey. The land of the city
    is all of them: its kind of ground comes with the vertex (vGrp). dt: how bright the grain is against its mean, dN: its
    slope in the world plane. */
@@ -487,7 +527,7 @@ function groundMaterial(tex, scale, amt, key, extra = '', own = null) {
         float gX = -sl.x + (tf[0] - tf[1]) / 1.5;
         float gZ = -sl.y + (tf[2] - tf[3]) / 1.5;
         vec3 objectNormal = normalize(vec3(gX, 1.0, gZ));`);
-    s.fragmentShader = (hard ? '' : 'uniform sampler2D uDetail; ') + 'varying vec2 vWxz;\n' + inn[2] + (own ? own.vars + own.pars : '') + SAMPLE_GLSL + (mac || field ? MACRO_GLSL : '') + (grain ? GRAIN_GLSL : '') + (land || hard === 'pave' ? PAVERS_GLSL : '') + (pave ? PAVE_GLSL : '') + (grass ? 'uniform sampler2D tGrassC; uniform sampler2D tGrassP; uniform vec4 uGrassM; uniform vec4 uGrassL;\n' : '') + wet.pars +
+    s.fragmentShader = (hard ? '' : 'uniform sampler2D uDetail; ') + 'varying vec2 vWxz;\n' + inn[2] + (own ? own.vars + own.pars : '') + SAMPLE_GLSL + (mac || field ? MACRO_GLSL : '') + (grain ? GROUND_GLSL : '') + (land || hard === 'pave' ? PAVERS_GLSL : '') + (pave ? PAVE_GLSL : '') + (grass ? 'uniform sampler2D tGrassC; uniform sampler2D tGrassP; uniform vec4 uGrassM; uniform vec4 uGrassL;\n' : '') + wet.pars +
       s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>${detail}${extra}${mac}${mac && (land || hard === 'asph') ? crack : ''}${pave}${grass ? GRASS_SHADE : ''}${wet.color}`)
       .replace('#include <roughnessmap_fragment>', `float roughnessFactor = roughness * (0.9 + 0.1 * min(dt, 1.1));${wet.rough}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>

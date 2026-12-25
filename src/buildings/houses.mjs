@@ -185,6 +185,12 @@ const WIN = {
   10: [[0, 74, 256, 118], null, [28, 74, 228, 186], null]   // concrete panels: a ribbon, plain, a tall window of small panes, a gate
 };
 const S = 256;
+/* How far back the frames stand in the wall, metres: by the row of the facade atlas (src/render/textures.js draws their
+   openings, the shader gives them the depth: src/render/wall-grain.js), of a shop window and of the standard blocks. The
+   glass of a hollow house stands just behind the frame its facade draws. w: a window of the plan h. */
+const SET_BACK = { 0: 0.13, 1: 0.13, 2: 0.12, 3: 0.1, 4: 0.14, 5: 0.05, 6: 0.09, 7: 0.08, 8: 0.04, 9: 0.05, 10: 0.09, 11: 0.08, shop: 0.16, ser: 0.1 };
+const frameBack = (w, h) => w.deep ?? h.deep ?? (h.ser ? SET_BACK.ser : h.arow === 4 && w.col === 2 ? 0 : w.col === 3 ? SET_BACK.shop : SET_BACK[h.arow] ?? 0);
+const glassBack = (w, h) => w.deep ?? h.deep ?? (frameBack(w, h) ? frameBack(w, h) + 0.012 : 0.08);
 
 // the frame of the box o: (u, v) of a world point and back
 const toUV = (o, x, z) => [(x - o.cx) * o.ux + (z - o.cz) * o.uz, -(x - o.cx) * o.uz + (z - o.cz) * o.ux];
@@ -876,4 +882,4 @@ function houseWalls(plan, hallWalls) {
   return out;
 }
 
-export { CAGE_W, HSKIP, LANDING, SLAB, WIN, buildingRecords, cellCol, h12, houseBarriers, houseOpen, housePlans, houseWalls, kimEnt, kimOf, kimType, yardObstacles };
+export { CAGE_W, HSKIP, LANDING, SET_BACK, SLAB, WIN, buildingRecords, cellCol, frameBack, glassBack, h12, houseBarriers, houseOpen, housePlans, houseWalls, kimEnt, kimOf, kimType, yardObstacles };

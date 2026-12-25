@@ -1,60 +1,11 @@
-import * as THREE from 'three';
 import { LITE } from './device.js';
-import { ANISO, renderer } from './renderer.js';
+import { GRAIN_GLSL, LAYER } from './grain.js';
 
 /* ---------- the grain of the ground near the eye ----------
-   The asphalt, the pavers and the trodden earth of the city at their true size: every stone of the wearing course, the
-   washed sand of a paver, the pebbles of a path. The photographs they replaced covered 4 m with 512 or 1024 texels:
-   under one's feet a texel was the width of a finger, and the street looked like smeared clay.
-
-   One array of textures for all of them (uGrain), so a ground shader pays one sampler for any of its kinds, the land of
-   the city included (src/render/materials.js, groundMaterial). A layer holds in x, y the slope of the scan (its normal
-   map), in z how bright the point is against the mean, sqrt(ratio / 4), in w how warm (red against blue): one read brings
-   it all. Layers: 0 asphalt, 1 the concrete of the pavers, 2 earth, 3 what is larger than they: z the stains of an old
-   street, w its fine cracks. They come as two pictures (tools/gen-ground-textures.py), and the video card itself packs
-   them into the array, drawing a layer at a time: no pixel passes through the page's own memory. Until they have come
-   every layer is flat and of the mean brightness.
-
-   The asphalt and the earth are laid in hexagons, each with the picture shifted and turned at random (HEX_GLSL): no
-   repeat shows, near or from the air. The pavers need no picture of their joints: the shader draws each stone
-   (PAVERS_GLSL), sharp at any distance, no two the same. */
-const LAYERS = 4, TILE = 1024, SIZE = LITE ? 512 : TILE;
-const flat = new THREE.DataArrayTexture(new Uint8Array([128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 255]), 1, 1, LAYERS);
-flat.needsUpdate = true;
-const GRAIN = { uGrain: { value: flat } };
-
-let pics = null, rt = null;
-function pack() {
-  const mat = new THREE.ShaderMaterial({
-    uniforms: { tA: { value: pics[0] }, tB: { value: pics[1] }, uL: { value: 0 } }, depthTest: false, depthWrite: false, blending: THREE.NoBlending,
-    vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }',
-    fragmentShader: `uniform sampler2D tA; uniform sampler2D tB; uniform float uL;
-void main() {
-  const int N = ${TILE / SIZE}; ivec2 o = ivec2(gl_FragCoord.xy) * N + ivec2(int(uL) * ${TILE}, 0); vec4 g = vec4(0.0);
-  for (int j = 0; j < N; j++) for (int i = 0; i < N; i++) {
-    vec3 a = texelFetch(tA, o + ivec2(i, j), 0).rgb, b = texelFetch(tB, o + ivec2(i, j), 0).rgb, r = a * a;
-    g += uL > 2.5 ? vec4(0.5, 0.5, a.g, b.g) : vec4(b.xy, sqrt(dot(r, vec3(0.2126, 0.7152, 0.0722))), 0.5 + 0.5 * (r.r - r.b) / max(r.r + r.b, 1e-3));
-  }
-  gl_FragColor = g / float(N * N);
-}` });
-  const scene = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat); quad.frustumCulled = false; scene.add(quad);
-  if (!rt) rt = new THREE.WebGLArrayRenderTarget(SIZE, SIZE, LAYERS, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: ANISO });
-  const was = renderer.getRenderTarget(), nu = renderer.shadowMap.needsUpdate; renderer.shadowMap.needsUpdate = false;
-  for (let l = 0; l < LAYERS; l++) { mat.uniforms.uL.value = l; renderer.setRenderTarget(rt, l); renderer.render(scene, cam); }
-  renderer.setRenderTarget(was); renderer.shadowMap.needsUpdate = nu;
-  for (const p of pics) p.dispose();   // the array has them now; the pictures stay with the browser, for a lost context
-  mat.dispose(); quad.geometry.dispose(); GRAIN.uGrain.value = rt.texture;
-}
-let asked = false;
-/* Asks for the pictures, once; a request that fails is tried again after 2, 6 and 18 s (as loadInto of textures.js) */
-function loadGrain() {
-  if (asked) return; asked = true;
-  const load = (f, tries = 3, wait = 2000) => new Promise((ok, no) => new THREE.TextureLoader().load(f, t => {
-    t.generateMipmaps = false; t.minFilter = t.magFilter = THREE.NearestFilter; const img = t.image; (img.decode ? img.decode().catch(() => {}) : Promise.resolve()).then(() => ok(t));   // unpacked off the page's thread
-  }, undefined, () => { if (tries > 0) setTimeout(() => load(f, tries - 1, wait * 3).then(ok, no), wait); else no(f); }));
-  Promise.all([load('textures/ground_grain.webp'), load('textures/ground_grain_n.webp')]).then(p => { pics = p; pack(); }, f => console.warn(`${f} did not load: the ground stays without its grain`));
-}
-renderer.domElement.addEventListener('webglcontextrestored', () => { if (pics) setTimeout(pack, 0); });
+   How the asphalt, the pavers and the trodden earth take their grain from the array of src/render/grain.js (the shader:
+   groundMaterial, src/render/materials.js). The asphalt and the earth are laid in hexagons, each with the picture shifted
+   and turned at random (HEX_GLSL): no repeat shows, near or from the air. The pavers need no picture of their joints: the
+   shader draws each stone (PAVERS_GLSL), sharp at any distance, no two the same. */
 
 /* Hex tiling without repeats (Mikkelsen, "Practical Real-Time Hex-Tiling", JCGT 2022): the plane is cut into hexagons,
    each takes the picture at a random shift and turn, and the three round a point blend by how near their centres are
@@ -82,12 +33,8 @@ vec3 hexSharp(HexT h, vec3 v) { vec3 w2 = h.w * h.w, W = mix(vec3(1.0), v, 0.4) 
 /* What every ground takes from the array. p: metres of the world, dx, dy: how it changes from pixel to pixel (taken
    before any branch). The stones show where the narrow side of a pixel is under two centimetres: by the size of the
    pixel, not by the distance, so a scope brings them back. */
-const GRAIN_GLSL = HEX_GLSL + `
-uniform mediump sampler2DArray uGrain;
+const GROUND_GLSL = GRAIN_GLSL + HEX_GLSL + `
 float gCrack = 1.0;   // the cracks of the asphalt at this point, for the old stretches (groundMaterial)
-vec4 grainOf(vec4 g) { return vec4(g.xy * 2.0 - 1.0, g.z * g.z * 4.0, g.w * 2.0 - 1.0); }   // the slope, how bright against the mean, how warm
-// the narrow side of the pixel on the ground, metres
-float pixelOf(vec2 dx, vec2 dy) { return abs(dx.x * dy.y - dx.y * dy.x) / max(max(length(dx), length(dy)), 1e-6); }
 vec4 hexGrain(vec2 st, float L, vec2 gx, vec2 gy) {
 #if ${LITE ? 1 : 0}
   return grainOf(textureGrad(uGrain, vec3(st, L), gx, gy));
@@ -102,22 +49,22 @@ vec4 hexGrain(vec2 st, float L, vec2 gx, vec2 gy) {
 vec2 streetWear(vec2 p, vec2 dx, vec2 dy) {
   vec2 st = p / 4.6, gx = dx / 4.6, gy = dy / 4.6;
 #if ${LITE ? 1 : 0}
-  vec2 m = textureGrad(uGrain, vec3(st, 3.0), gx, gy).zw;
+  vec2 m = textureGrad(uGrain, vec3(st, ${LAYER.wear}.0), gx, gy).zw;
 #else
   HexT h = hexTiles(st); vec3 w = hexSharp(h, vec3(1.0));
-  vec2 m = w.x * textureGrad(uGrain, vec3(h.uv1, 3.0), h.r1 * gx, h.r1 * gy).zw + w.y * textureGrad(uGrain, vec3(h.uv2, 3.0), h.r2 * gx, h.r2 * gy).zw + w.z * textureGrad(uGrain, vec3(h.uv3, 3.0), h.r3 * gx, h.r3 * gy).zw;
+  vec2 m = w.x * textureGrad(uGrain, vec3(h.uv1, ${LAYER.wear}.0), h.r1 * gx, h.r1 * gy).zw + w.y * textureGrad(uGrain, vec3(h.uv2, ${LAYER.wear}.0), h.r2 * gx, h.r2 * gy).zw + w.z * textureGrad(uGrain, vec3(h.uv3, ${LAYER.wear}.0), h.r3 * gx, h.r3 * gy).zw;
 #endif
   return vec2(m.x * m.x * 4.0, m.y);
 }
 vec4 asphaltGrain(vec2 p, vec2 dx, vec2 dy) {
   vec2 m = streetWear(p, dx, dy); gCrack = m.y;
   float near = 1.0 - smoothstep(0.012, 0.03, pixelOf(dx, dy)); vec4 g = vec4(0.0, 0.0, m.x, 0.0);
-  if (near > 0.0) { vec4 s = hexGrain(p * 0.8, 0.0, dx * 0.8, dy * 0.8); g = vec4(s.xy * near, m.x * mix(1.0, s.z, near), s.w * near); }
+  if (near > 0.0) { vec4 s = hexGrain(p * 0.8, ${LAYER.asphalt}.0, dx * 0.8, dy * 0.8); g = vec4(s.xy * near, m.x * mix(1.0, s.z, near), s.w * near); }
   return g;
 }
 vec4 earthGrain(vec2 p, vec2 dx, vec2 dy) {
   float near = 1.0 - smoothstep(0.025, 0.07, pixelOf(dx, dy)); vec4 g = vec4(0.0, 0.0, 1.0, 0.0);
-  if (near > 0.0) { vec4 s = hexGrain(p * 0.625, 2.0, dx * 0.625, dy * 0.625); g = vec4(s.xy * near, mix(1.0, s.z, near), s.w * near); }
+  if (near > 0.0) { vec4 s = hexGrain(p * 0.625, ${LAYER.earth}.0, dx * 0.625, dy * 0.625); g = vec4(s.xy * near, mix(1.0, s.z, near), s.w * near); }
   return g;
 }
 `;
@@ -134,7 +81,6 @@ vec4 earthGrain(vec2 p, vec2 dx, vec2 dy) {
    colour; nothing shimmers. c comes in as the colour of the paving and goes out as its surface; the result: the slope in
    the axes of q, the grey of the grain. */
 const PAVERS_GLSL = `
-float pvSeam(float d, float w, float per, float fw) { return mix(clamp((w - d) / fw + 0.5, 0.0, 1.0) * min(1.0, 2.0 * w / fw), 2.0 * w / per, smoothstep(0.3, 0.9, fw / per)); }
 vec3 pavers(inout vec3 c, vec2 q, float kind, vec2 dx, vec2 dy, float moss) {
   vec2 fw = abs(dx) + abs(dy) + 1e-5, id, r, hs; float R = 0.003, jw = 0.0021;
   if (kind < 0.5) {
@@ -152,10 +98,10 @@ vec3 pavers(inout vec3 c, vec2 q, float kind, vec2 dx, vec2 dy, float moss) {
   vec3 s = c * mix(1.0, 0.86 + 0.28 * h1, each) * (1.0 + vec3(0.09, 0.0, -0.1) * (h2 - 0.5) * each) * (1.0 - 0.2 * step(0.92, h3) * each);
   vec2 n = (vec2(h2, h3) - 0.5) * 0.07 * each; float grey = 1.0;
   if (near > 0.0) {
-    vec4 t = grainOf(textureGrad(uGrain, vec3((q + vec2(h1, h2) * 1.1) / 1.1, 1.0), dx / 1.1, dy / 1.1));
+    vec4 t = grainOf(textureGrad(uGrain, vec3((q + vec2(h1, h2) * 1.1) / 1.1, ${LAYER.concrete}.0), dx / 1.1, dy / 1.1));
     grey = mix(1.0, t.z, near); s *= mix(1.0, grey, 0.62) * (1.0 + t.w * near * vec3(0.25, 0.0, -0.25)); n += t.xy * near * 0.8;
   }
-  float jx = pvSeam(g.x, jw, 2.0 * hs.x, fw.x), jy = pvSeam(g.y, jw, 2.0 * hs.y, fw.y), j = jx + jy - jx * jy;
+  float jx = seamOf(g.x, jw, 2.0 * hs.x, fw.x), jy = seamOf(g.y, jw, 2.0 * hs.y, fw.y), j = jx + jy - jx * jy;
   j = max(j, clamp((length(max(R - g, 0.0)) - R) / wide + 0.5, 0.0, 1.0) * arris);   // the corners rounded off
   float e = min(g.x, g.y); s *= 1.0 - 0.2 * (1.0 - smoothstep(jw, jw + 0.012, e)) * arris;
   n += sign(r) * (1.0 - smoothstep(vec2(jw), vec2(jw + 0.009), g)) * 0.75 * arris * (1.0 - j);
@@ -170,4 +116,4 @@ vec2 pvTurn(vec2 n, vec2 qx, vec2 qy, vec2 px, vec2 py) {
 }
 `;
 
-export { GRAIN, GRAIN_GLSL, HEX_GLSL, PAVERS_GLSL, loadGrain };
+export { GROUND_GLSL, PAVERS_GLSL };

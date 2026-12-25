@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { ANISO } from './renderer.js';
+import { canvasArray } from './array-texture.js';
+import { SET_BACK } from '../buildings/houses.mjs';
 import { hash, hb } from '../core/util.js';
 
 /* ---------- procedural textures ---------- */
@@ -29,17 +31,16 @@ function toTex(cv, srgb, repeat) {
    buildings.js): 8 the board sheds (small timber buildings), 9 log houses, 10 Soviet concrete panels of the industry,
    11 brick garages. Rows 12 and 13 are the plinths: their materials and the openings in them (src/render/plinth-glsl.js).
    Colour atlas is near-neutral; the mask says what the building tint applies to (R), where glass is (G). */
-const ATLAS_ROWS = 14;
-// The brick photographs (ambientCG CC0, grey: the building tint colours them) and the material tiles of the most common
-// facades (tools/gen-facade-textures.py: R albedo, G height, B the share of the tint), loaded before the atlas is drawn;
-// each is null if its file is missing, and the row falls back to its drawn material
+const ATLAS_ROWS = 14, BRICK_GREY = '#d8d8d8';
+// The material tiles of the most common facades (tools/gen-facade-textures.py: R albedo, G height, B the share of the
+// tint), loaded before the atlas is drawn; each is null if its file is missing, and the row falls back to its drawn material
 const loadImg = url => new Promise(res => new THREE.ImageLoader().load(url, res, undefined, () => res(null)));
 const MAT_TILES = ['wood', 'boards', 'logs', 'metal', 'concrete', 'block'];
 const tilePixels = img => { const c = mkCanvas(256, 256), x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(img, 0, 0, 256, 256); return x.getImageData(0, 0, 256, 256).data; };
 async function facadePhotos() {
-  const imgs = await Promise.all(['textures/brick_red.webp', 'textures/brick_white.webp', ...MAT_TILES.map(n => `textures/facade_${n}.webp`), 'textures/facade_plinth.webp', 'textures/facade_plinth_n.webp'].map(loadImg));
-  const out = { red: imgs[0], white: imgs[1], plinth: imgs[MAT_TILES.length + 2], plinthN: imgs[MAT_TILES.length + 3] };
-  MAT_TILES.forEach((n, i) => { out[n] = imgs[i + 2] ? tilePixels(imgs[i + 2]) : null; });
+  const imgs = await Promise.all([...MAT_TILES.map(n => `textures/facade_${n}.webp`), 'textures/facade_plinth.webp', 'textures/facade_plinth_n.webp'].map(loadImg));
+  const out = { plinth: imgs[MAT_TILES.length], plinthN: imgs[MAT_TILES.length + 1] };
+  MAT_TILES.forEach((n, i) => { out[n] = imgs[i] ? tilePixels(imgs[i]) : null; });
   return out;
 }
 function facadeAtlas(photos) {
@@ -53,6 +54,11 @@ function facadeAtlas(photos) {
   const pk = mkCanvas(S * 4, S * ATLAS_ROWS), p = pk.getContext('2d', { willReadFrequently: true });
   p.fillStyle = 'rgb(230,0,128)'; p.fillRect(0, 0, pk.width, pk.height);
   let WM = { r: 0.9, m: 0, h: 0.5 }, TM = { r: 0.6, m: 0, h: 0.66 };
+  /* the openings of each cell, in pixels, and how far back the frame or the door stands in them, in metres (IN: that of
+     the row, SET_BACK in src/buildings/houses.mjs): the shader gives them their depth (recess, src/render/wall-grain.js). kind 1: the head is half a circle,
+     2: a ribbon running on over the bays */
+  const openings = []; let IN = 0;
+  const open = (x, y, w, h, deep = IN, kind = 0) => { if (deep) (openings[oy / S * 4 + ox / S] ||= []).push([x, y, x + w, y + h, deep, kind]); };
   const GLASSP = { r: 0.06, m: 0, h: 0.5 };
   const ph = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };   // a hash of the position: the PBR jitter must not consume the seeded R of the colours
   const pset = (x, y, w, h, o) => { p.fillStyle = `rgb(${Math.round(o.r * 255)},${Math.round(o.m * 255)},${Math.round(o.h * 255)})`; p.fillRect(ox + x, oy + y, w, h); };
@@ -69,7 +75,7 @@ function facadeAtlas(photos) {
   }
   // window: frame colour, frame width, layout ('soviet' | 'cross' | 'two' | 'one' | 'grid'), sill colour
   function win(x, y, w, h, o) {
-    shade(x - 3, y - 2, w + 6, h + 4, 0.22);
+    shade(x - 3, y - 2, w + 6, h + 4, 0.12); open(x, y, w, h);
     rect(x, y, w, h, o.frame, TRIM);
     const f = o.ft || 6; glass(x + f, y + f, w - 2 * f, h - 2 * f);
     const bar = (bx, by, bw, bh) => rect(bx, by, bw, bh, o.frame, TRIM);
@@ -80,30 +86,12 @@ function facadeAtlas(photos) {
     else if (o.lay === 'grid') { for (let k = 1; k < 3; k++) bar(x + f + iw * k / 3, y + f, bw, ih); bar(x + f, y + f + ih * 0.3, iw, bw); }
     if (o.sill) { rect(x - 7, y + h, w + 14, 6, o.sill, TRIM, { r: 0.72, m: 0, h: 0.72 }); shade(x - 7, y + h + 6, w + 14, 5, 0.28); }
   }
-  function bricks(x0, y0, w, h, bw, bh, base, mortar, vary, mortarMask, photo, pp) {
-    if (photo) {   // a photographed course, wall tint all over; the relief comes from the photograph's own grey
-      rect(x0, y0, w, h, mortar, WALL); g.save(); g.beginPath(); g.rect(ox + x0, oy + y0, w, h); g.clip(); g.drawImage(photo, ox + x0, oy + y0, S, S); g.restore();
-      // mortar is the lighter grey in the red brick and the darker one in the silicate: each photo brings the signs of
-      // its height/roughness fit (pp: h = hb + hs·lum, r = rb + rs·lum), so the joints sit lower in both
-      const tc2 = mkCanvas(S, S), tg = tc2.getContext('2d', { willReadFrequently: true }); tg.drawImage(photo, 0, 0, S, S);
-      const pd = tg.getImageData(0, 0, S, S).data, id2 = p.createImageData(w, h), d2 = id2.data;
-      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-        const k4 = (Math.min(S - 1, y * S / h | 0) * S + Math.min(S - 1, x * S / w | 0)) * 4;
-        const lum = (pd[k4] * 0.299 + pd[k4 + 1] * 0.587 + pd[k4 + 2] * 0.114) / 255, o4 = (y * w + x) * 4;
-        d2[o4] = Math.max(0, Math.min(255, (pp.rb + pp.rs * lum) * 255)); d2[o4 + 1] = 0;
-        d2[o4 + 2] = Math.max(0, Math.min(255, (pp.hb + pp.hs * lum) * 255)); d2[o4 + 3] = 255;
-      }
-      p.putImageData(id2, ox + x0, oy + y0); return;
-    }
-    rect(x0, y0, w, h, mortar, mortarMask, { r: 0.95, m: 0, h: 0.32 });
-    for (let r = 0, y = y0; y < y0 + h; r++, y += bh) for (let x = x0 - (r % 2 ? bw / 2 : 0); x < x0 + w; x += bw) {
-      const v = 1 + (R() - 0.5) * vary; const xx = Math.max(x0, x + 1), ww = Math.min(x0 + w, x + bw - 1) - xx; if (ww <= 0) continue;
-      rect(xx, y + 1, ww, Math.min(bh - 1.6, y0 + h - y - 1), scale(base, v), WALL, { r: 0.78 + 0.14 * ph(xx, y), m: 0, h: 0.56 + 0.12 * (ph(xx * 1.3, y * 2.1) - 0.5) });
-    }
-  }
+  // masonry: the shader lays its bricks (src/render/wall-grain.js) and takes from here only how light or dark the point is against BRICK_GREY
+  const masonry = () => rect(0, 0, S, S, BRICK_GREY, WALL);
   const cell = (c, r, fn) => { ox = c * S; oy = r * S; g.save(); m.save(); p.save(); g.beginPath(); g.rect(ox, oy, S, S); g.clip(); m.beginPath(); m.rect(ox, oy, S, S); m.clip(); p.beginPath(); p.rect(ox, oy, S, S); p.clip(); fn(); g.restore(); m.restore(); p.restore(); };
   const floorBand = (col) => { rect(0, S - 12, S, 12, col, TRIM); shade(0, S - 12, S, 2, 0.25); shade(0, S - 1, S, 1, 0.2); };
   function shop(frame) {
+    open(16, 60, S - 32, S - 60, SET_BACK.shop);
     rect(16, 18, S - 32, 34, '#2d3a33', TRIM, { r: 0.5, m: 0.1, h: 0.62 }); light(28, 30, 90, 8, 0.5); light(130, 30, 60, 8, 0.35);
     rect(16, 60, S - 32, S - 60, frame, TRIM, { r: 0.45, m: 0.4, h: 0.64 }); glass(24, 68, S - 48, S - 76); rect(S / 2 - 2, 68, 4, S - 76, frame, TRIM, { r: 0.45, m: 0.4, h: 0.66 });
     rect(16, S - 10, S - 32, 10, '#55524c', TRIM, { r: 0.8, m: 0, h: 0.6 });
@@ -131,7 +119,7 @@ function facadeAtlas(photos) {
   const tiled = new Set();   // the rows drawn from material tiles: they carry their own grain (no plaster grain over them)
 
   // row 0 — plaster, 19th-century eclectic
-  WM = { r: 0.92, m: 0, h: 0.5 }; TM = { r: 0.62, m: 0, h: 0.68 };
+  WM = { r: 0.92, m: 0, h: 0.5 }; TM = { r: 0.62, m: 0, h: 0.68 }; IN = SET_BACK[0];
   for (let c = 0; c < 4; c++) cell(c, 0, () => {
     plaster(); light(0, 0, 10, S, 0.12); light(S - 10, 0, 10, S, 0.12);
     if (c === 3) { shop('#3a3a36'); return; }
@@ -141,42 +129,39 @@ function facadeAtlas(photos) {
     if (c === 1) path((q, X, Y) => { q.moveTo(X + x - 12, Y + y + 30); q.arc(X + x + w / 2, Y + y + 30, w / 2 + 12, Math.PI, 0); q.lineTo(X + x + w + 12, Y + y + 40); q.lineTo(X + x - 12, Y + y + 40); }, '#f3f0ea', TRIM);
     if (c === 2) { path((q, X, Y) => { q.moveTo(X + x - 20, Y + y - 12); q.lineTo(X + x + w / 2, Y + y - 40); q.lineTo(X + x + w + 20, Y + y - 12); }, '#f3f0ea', TRIM); shade(x - 20, y - 12, w + 40, 4, 0.3); }
     else { rect(x - 20, y - 24, w + 40, 12, '#f5f2ec', TRIM); shade(x - 20, y - 12, w + 40, 4, 0.3); }
-    if (c === 1) { path((q, X, Y) => { q.moveTo(X + x, Y + y + 30); q.arc(X + x + w / 2, Y + y + 30, w / 2, Math.PI, 0); q.lineTo(X + x + w, Y + y + h); q.lineTo(X + x, Y + y + h); }, '#efece5', TRIM); glass(x + 6, y + 30, w - 12, h - 36); rect(x + w / 2 - 2, y + 10, 4, h - 10, '#efece5', TRIM); rect(x + 6, y + 70, w - 12, 4, '#efece5', TRIM); rect(x - 8, y + h, w + 16, 6, '#f3f0ea', TRIM); shade(x - 8, y + h + 6, w + 16, 4, 0.25); }
+    if (c === 1) { open(x, y - 18, w, h + 18, IN, 1); path((q, X, Y) => { q.moveTo(X + x, Y + y + 30); q.arc(X + x + w / 2, Y + y + 30, w / 2, Math.PI, 0); q.lineTo(X + x + w, Y + y + h); q.lineTo(X + x, Y + y + h); }, '#efece5', TRIM); glass(x + 6, y + 30, w - 12, h - 36); rect(x + w / 2 - 2, y + 10, 4, h - 10, '#efece5', TRIM); rect(x + 6, y + 70, w - 12, 4, '#efece5', TRIM); rect(x - 8, y + h, w + 16, 6, '#f3f0ea', TRIM); shade(x - 8, y + h + 6, w + 16, 4, 0.25); }
     else win(x, y, w, h, { frame: '#efece5', ft: 6, lay: 'cross', sill: '#f3f0ea' });
   });
   // row 1 — red brick (Daugavpils fortress and old town)
-  WM = { r: 0.85, m: 0, h: 0.58 }; TM = { r: 0.6, m: 0, h: 0.66 };
+  WM = { r: 0.9, m: 0, h: 0.5 }; TM = { r: 0.6, m: 0, h: 0.62 }; IN = SET_BACK[1];
   for (let c = 0; c < 4; c++) cell(c, 1, () => {
-    bricks(0, 0, S, S, 16, 6, '#e6dad2', '#d9d3cb', 0.22, HALF, photos && photos.red, { hb: 0.72, hs: -0.52, rb: 0.7, rs: 0.28 });
-    if (c === 3) { shop('#2f2c28'); return; }
-    rect(0, S - 10, S, 10, '#cfc6bc', HALF); shade(0, S - 10, S, 2, 0.3);
-    if (c === 1) { for (let x = 0; x < S; x += 16) { rect(x + 2, 6, 10, 10, '#cfc5bd', WALL); shade(x + 2, 16, 10, 2, 0.35); } rect(0, 0, 14, S, '#ddd1c8', WALL); rect(S - 14, 0, 14, S, '#ddd1c8', WALL); shade(14, 0, 3, S, 0.2); }
+    const proud = { r: 0.9, m: 0, h: 0.72 };   // what stands out of the wall by a brick
+    masonry(); if (c === 3) { shop('#2f2c28'); return; }
+    rect(0, S - 12, S, 12, '#dcdcdc', WALL, proud); shade(0, 0, S, 5, 0.3);   // two courses between the storeys and the shade under them
+    if (c === 1) { for (let x = 0; x < S; x += 16) { rect(x + 2, 5, 10, 10, '#dcdcdc', WALL, proud); shade(x + 2, 15, 10, 3, 0.4); } rect(0, 0, 14, S, '#dcdcdc', WALL, proud); rect(S - 14, 0, 14, S, '#dcdcdc', WALL, proud); shade(14, 0, 4, S, 0.22); }
     const x = c === 2 ? 70 : 82, w = c === 2 ? 116 : 92, y = 52, h = 150;
-    path((q, X, Y) => { q.moveTo(X + x - 12, Y + y + 26); q.quadraticCurveTo(X + x + w / 2, Y + y - 14, X + x + w + 12, Y + y + 26); q.lineTo(X + x + w + 12, Y + y + 34); q.lineTo(X + x - 12, Y + y + 34); }, '#b9aba2', WALL);
-    for (let k = 0; k <= 10; k++) { const t = k / 10, ax = x - 12 + (w + 24) * t; shade(ax, y + 2 + Math.abs(t - 0.5) * 34, 1.5, 22, 0.35); }
     if (c === 2) { win(x, y + 26, w / 2 - 4, h - 26, { frame: '#e9e6df', ft: 6, lay: 'one' }); win(x + w / 2 + 4, y + 26, w / 2 - 4, h - 26, { frame: '#e9e6df', ft: 6, lay: 'one' }); rect(x - 6, y + h, w + 12, 6, '#a39890', HALF); }
     else win(x, y + 26, w, h - 26, { frame: '#e9e6df', ft: 6, lay: 'cross', sill: '#a39890' });
   });
   // row 2 — silicate (white) brick, Soviet 1960–80s
-  WM = { r: 0.82, m: 0, h: 0.58 }; TM = { r: 0.6, m: 0, h: 0.66 };
+  WM = { r: 0.86, m: 0, h: 0.5 }; TM = { r: 0.6, m: 0, h: 0.62 }; IN = SET_BACK[2];
   for (let c = 0; c < 4; c++) cell(c, 2, () => {
-    bricks(0, 0, S, S, 16, 6, '#f0eee8', '#d6d3cc', 0.1, WALL, photos && photos.white, { hb: -0.15, hs: 0.95, rb: 0.98, rs: -0.22 });
-    rect(0, S - 6, S, 6, '#c9c6bf', WALL);
-    if (c === 3) { rect(92, 70, 72, S - 70, '#5c4a3c', TRIM); light(98, 76, 60, 2, 0.2); rect(84, 52, 88, 14, '#9a978f', TRIM); shade(84, 66, 88, 4, 0.4); glass(104, 24, 48, 22); return; }
+    masonry();
+    if (c === 3) { rect(92, 70, 72, S - 70, '#5c4a3c', TRIM); open(92, 70, 72, S - 70); light(98, 76, 60, 2, 0.2); rect(84, 52, 88, 14, '#9a978f', TRIM); shade(84, 66, 88, 4, 0.4); glass(104, 24, 48, 22); return; }
     if (c === 1) { win(78, 66, 100, 134, { frame: '#ece9e2', ft: 7, lay: 'cross', sill: '#b9b6ae' }); return; }   // a narrow one, of a kitchen
     win(56, 66, 144, 134, c === 2 ? { frame: '#f7f7f5', ft: 5, lay: 'two', sill: '#e3e3e0' } : { frame: '#e9e6dd', ft: 7, lay: 'soviet', sill: '#b9b6ae' });
   });
   // row 3 — concrete panel blocks
-  WM = { r: 0.9, m: 0, h: 0.55 }; TM = { r: 0.55, m: 0, h: 0.64 };
+  WM = { r: 0.9, m: 0, h: 0.55 }; TM = { r: 0.55, m: 0, h: 0.64 }; IN = SET_BACK[3];
   for (let c = 0; c < 4; c++) cell(c, 3, () => {
     rect(0, 0, S, S, '#dedad2', WALL);
     if (c === 1) { for (let y = 0; y < S; y += 9) for (let x = (y / 9 % 2) * 4; x < S; x += 9) rect(x + 1, y + 1, 7, 7, scale('#e6e2da', 0.94 + R() * 0.1), WALL, { r: 0.88, m: 0, h: 0.55 + 0.1 * (ph(x, y) - 0.5) }); }
     rect(0, 0, 3, S, '#8b8880', TRIM, { r: 0.92, m: 0, h: 0.24 }); rect(0, 0, S, 3, '#8b8880', TRIM, { r: 0.92, m: 0, h: 0.24 }); light(3, 3, S, 2, 0.25);
-    if (c === 3) { rect(96, 64, 64, S - 64, '#4a4038', TRIM); rect(84, 48, 88, 12, '#a7a49c', TRIM); shade(84, 60, 88, 5, 0.4); return; }
+    if (c === 3) { rect(96, 64, 64, S - 64, '#4a4038', TRIM); open(96, 64, 64, S - 64); rect(84, 48, 88, 12, '#a7a49c', TRIM); shade(84, 60, 88, 5, 0.4); return; }
     win(64, 76, 128, 120, c === 2 ? { frame: '#f7f7f5', ft: 5, lay: 'two', sill: '#e3e3e0' } : { frame: '#dcd8cc', ft: 7, lay: 'soviet', sill: '#a9a69e' });
   });
   // row 4 — renovated / modern plaster
-  WM = { r: 0.78, m: 0, h: 0.5 }; TM = { r: 0.5, m: 0, h: 0.62 };
+  WM = { r: 0.78, m: 0, h: 0.5 }; TM = { r: 0.5, m: 0, h: 0.62 }; IN = SET_BACK[4];
   for (let c = 0; c < 4; c++) cell(c, 4, () => {
     rect(0, 0, S, S, '#efede8', WALL);
     if (c === 3) { shop('#3b3e42'); return; }
@@ -193,7 +178,7 @@ function facadeAtlas(photos) {
   // the windows, the shutters and the door of a timber house (rows 5 and 9)
   const timberCell = c => {
     if (c === 2) return;
-    if (c === 3) { rect(90, 40, 76, S - 40, '#efe9de', TRIM); rect(98, 50, 60, S - 50, '#8c6a4c', HALF, { r: 0.65, m: 0, h: 0.58 }); for (let x = 104; x < 156; x += 12) { shade(x, 50, 2, S - 50, 0.3); pset(x, 50, 2, S - 50, { r: 0.75, m: 0, h: 0.36 }); } return; }
+    if (c === 3) { open(98, 50, 60, S - 50); rect(90, 40, 76, S - 40, '#efe9de', TRIM); rect(98, 50, 60, S - 50, '#8c6a4c', HALF, { r: 0.65, m: 0, h: 0.58 }); for (let x = 104; x < 156; x += 12) { shade(x, 50, 2, S - 50, 0.3); pset(x, 50, 2, S - 50, { r: 0.75, m: 0, h: 0.36 }); } return; }
     const x = 92, y = 70, w = 72, h = 118;
     if (c === 1) { for (const sx of [x - 44, x + w + 8]) { rect(sx, y, 36, h, '#c9c2b6', HALF, { r: 0.7, m: 0, h: 0.6 }); for (let yy = y + 6; yy < y + h; yy += 12) { shade(sx + 3, yy, 30, 2, 0.35); pset(sx + 3, yy, 30, 2, { r: 0.78, m: 0, h: 0.4 }); } } }
     rect(x - 12, y - 10, w + 24, h + 22, '#f1ede5', TRIM);
@@ -204,55 +189,55 @@ function facadeAtlas(photos) {
     win(x, y, w, h, { frame: '#f6f3ed', ft: 6, lay: 'cross' });
   };
   // row 5 — wooden houses: painted lap siding (tile 'wood'), carved window trims
-  WM = { r: 0.68, m: 0, h: 0.56 }; TM = { r: 0.55, m: 0, h: 0.72 };
+  WM = { r: 0.68, m: 0, h: 0.56 }; TM = { r: 0.55, m: 0, h: 0.72 }; IN = SET_BACK[5];
   for (let c = 0; c < 4; c++) cell(c, 5, () => { if (photos.wood) material('wood', { r: 0.72, rb: 0.9, m: 0 }, c * 64); else planks('#e8e2d8'); timberCell(c); });
   if (photos.wood) tiled.add(5);
   // row 9 — log houses (tile 'logs'): the same windows on round logs with caulking between them
-  WM = { r: 0.8, m: 0, h: 0.5 };
+  WM = { r: 0.8, m: 0, h: 0.5 }; IN = SET_BACK[9];
   for (let c = 0; c < 4; c++) cell(c, 9, () => { if (photos.logs) material('logs', { r: 0.8, rb: 0.92, m: 0 }, c * 85); else planks('#d9cfc0'); timberCell(c); });
   if (photos.logs) tiled.add(9);
   // row 6 — industrial halls of trapezoidal steel sheet (tile 'metal'): ribbon windows, plain sheet, blocks, a sectional door
-  WM = { r: 0.6, m: 0.35, h: 0.5 }; TM = { r: 0.45, m: 0.5, h: 0.62 };
+  WM = { r: 0.6, m: 0.35, h: 0.5 }; TM = { r: 0.45, m: 0.5, h: 0.62 }; IN = SET_BACK[6];
   for (let c = 0; c < 4; c++) cell(c, 6, () => {
-    if (c === 2) { rect(0, 0, S, S, '#d4d1ca', HALF, { r: 0.95, m: 0, h: 0.34 }); for (let y = 0; y < S; y += 32) for (let x = (y / 32 % 2) * 32; x < S; x += 64) rect(x + 1, y + 1, 62, 30, scale('#e2dfd8', 0.95 + R() * 0.08), WALL, { r: 0.88, m: 0, h: 0.56 + 0.08 * (ph(x, y) - 0.5) }); glass(40, 24, 176, 40); for (let x = 40; x <= 216; x += 44) rect(x - 2, 24, 4, 40, '#55595d', TRIM, { r: 0.4, m: 0.6, h: 0.62 }); return; }
+    if (c === 2) { masonry(); open(38, 24, 180, 40); glass(40, 24, 176, 40); for (let x = 40; x <= 216; x += 44) rect(x - 2, 24, 4, 40, '#55595d', TRIM, { r: 0.4, m: 0.6, h: 0.62 }); return; }   // silicate brick
     if (photos.metal) material('metal', { r: 0.6, rb: 0.92, m: 0.35 }, c * 64);
     else { for (let x = 0; x < S; x++) { const v = 0.86 + 0.14 * Math.sin(x / 16 * Math.PI * 2); g.fillStyle = scale('#e9e9e6', v); g.fillRect(ox + x, oy, 1, S); pset(x, 0, 1, S, { r: 0.42 + 0.12 * (1 - v), m: 0.85, h: 0.5 + 0.16 * Math.sin(x / 16 * Math.PI * 2) }); } m.fillStyle = WALL; m.fillRect(ox, oy, S, S); }
-    if (c === 0) { rect(0, 28, S, 46, '#4d5256', TRIM, { r: 0.4, m: 0.6, h: 0.62 }); glass(0, 32, S, 38); for (let x = 0; x < S; x += 32) rect(x, 28, 3, 46, '#4d5256', TRIM, { r: 0.4, m: 0.6, h: 0.64 }); }
-    if (c === 3) { rect(28, 40, 200, S - 40, '#9a9c9e', HALF, { r: 0.5, m: 0.75, h: 0.55 }); for (let y = 44; y < S; y += 8) { shade(28, y, 200, 2, 0.25); pset(28, y, 200, 2, { r: 0.55, m: 0.7, h: 0.32 }); } }
+    if (c === 0) { open(0, 28, S, 46, IN, 2); rect(0, 28, S, 46, '#4d5256', TRIM, { r: 0.4, m: 0.6, h: 0.62 }); glass(0, 32, S, 38); for (let x = 0; x < S; x += 32) rect(x, 28, 3, 46, '#4d5256', TRIM, { r: 0.4, m: 0.6, h: 0.64 }); }
+    if (c === 3) { open(28, 40, 200, S - 40); rect(28, 40, 200, S - 40, '#9a9c9e', HALF, { r: 0.5, m: 0.75, h: 0.55 }); for (let y = 44; y < S; y += 8) { shade(28, y, 200, 2, 0.25); pset(28, y, 200, 2, { r: 0.55, m: 0.7, h: 0.32 }); } }
   });
   if (photos.metal) tiled.add(6);
   // row 10 — Soviet industry of concrete wall panels (tile 'concrete', four panels a storey): a ribbon of steel-framed
   // glazing, plain panels, a tall window of small panes, a steel gate
-  WM = { r: 0.9, m: 0, h: 0.5 }; TM = { r: 0.45, m: 0.5, h: 0.62 };
+  WM = { r: 0.9, m: 0, h: 0.5 }; TM = { r: 0.45, m: 0.5, h: 0.62 }; IN = SET_BACK[10];
   for (let c = 0; c < 4; c++) cell(c, 10, () => {
     if (photos.concrete) material('concrete', { r: 0.9, rb: 0.8, m: 0 });
     else { rect(0, 0, S, S, '#d8d5ce', WALL); for (let y = 0; y < S; y += 64) rect(0, y, S, 2, '#77746e', TRIM, { r: 0.8, m: 0, h: 0.3 }); rect(0, 0, 2, S, '#77746e', TRIM, { r: 0.8, m: 0, h: 0.3 }); }
     const steel = { r: 0.45, m: 0.55, h: 0.6 };
-    if (c === 0) { rect(0, 70, S, 52, '#4a5258', TRIM, steel); glass(0, 74, S, 44); for (let x = 0; x < S; x += 32) rect(x, 70, 3, 52, '#4a5258', TRIM, steel); rect(0, 94, S, 3, '#4a5258', TRIM, steel); shade(0, 122, S, 4, 0.3); }
-    if (c === 2) { rect(24, 70, 208, 120, '#465058', TRIM, steel); glass(28, 74, 200, 112); for (let x = 28; x <= 228; x += 25) rect(x - 1, 74, 3, 112, '#465058', TRIM, steel); for (let y = 74; y <= 186; y += 28) rect(28, y - 1, 200, 3, '#465058', TRIM, steel); shade(24, 190, 208, 4, 0.3); }
+    if (c === 0) { open(0, 70, S, 52, IN, 2); rect(0, 70, S, 52, '#4a5258', TRIM, steel); glass(0, 74, S, 44); for (let x = 0; x < S; x += 32) rect(x, 70, 3, 52, '#4a5258', TRIM, steel); rect(0, 94, S, 3, '#4a5258', TRIM, steel); shade(0, 122, S, 4, 0.3); }
+    if (c === 2) { open(24, 70, 208, 120); rect(24, 70, 208, 120, '#465058', TRIM, steel); glass(28, 74, 200, 112); for (let x = 28; x <= 228; x += 25) rect(x - 1, 74, 3, 112, '#465058', TRIM, steel); for (let y = 74; y <= 186; y += 28) rect(28, y - 1, 200, 3, '#465058', TRIM, steel); shade(24, 190, 208, 4, 0.3); }
     if (c === 3) {
-      rect(40, 46, 176, S - 46, '#8d8a84', TRIM, { r: 0.85, m: 0, h: 0.62 }); shade(40, 46, 176, 3, 0.3);
+      open(48, 54, 160, S - 54); rect(40, 46, 176, S - 46, '#8d8a84', TRIM, { r: 0.85, m: 0, h: 0.62 }); shade(40, 46, 176, 3, 0.3);
       if (photos.metal) material('metal', { r: 0.6, rb: 0.92, m: 0.3 }, 16, 48, 54, 160, S - 54, '#5f7366'); else rect(48, 54, 160, S - 54, '#5f7366', TRIM, steel);
       rect(127, 54, 3, S - 54, '#3a3f3c', TRIM, steel); rect(140, 140, 60, 116, '#3d4440', TRIM, steel); rect(143, 143, 54, 113, '#5b6e62', TRIM, steel);
     }
   });
   if (photos.concrete) tiled.add(10);
   // row 7 — small sheds of cinder blocks under worn whitewash (tile 'block'): plain walls, a small window, a board door
-  WM = { r: 0.92, m: 0, h: 0.5 }; TM = { r: 0.6, m: 0, h: 0.64 };
+  WM = { r: 0.92, m: 0, h: 0.5 }; TM = { r: 0.6, m: 0, h: 0.64 }; IN = SET_BACK[7];
   for (let c = 0; c < 4; c++) cell(c, 7, () => {
     if (photos.block) material('block', { r: 0.9, rb: 0.95, m: 0 }, c === 2 ? 128 : 0);
     else { rect(0, 0, S, S, '#e4e0d8', WALL); for (let y = 0; y < S; y += 24) { shade(0, y, S, 1, 0.08); pset(0, y, S, 1, { r: 0.9, m: 0, h: 0.38 }); } }
     if (c === 1) { win(98, 62, 60, 54, { frame: '#d9d4ca', ft: 6, lay: 'two', sill: '#9a978f' }); }
     if (c === 3) {
       rect(92, 48, 74, 12, '#9c9991', TRIM, { r: 0.9, m: 0, h: 0.62 }); shade(92, 60, 74, 3, 0.35);   // the concrete lintel
-      rect(98, 60, 62, S - 60, '#3c3631', TRIM, { r: 0.9, m: 0, h: 0.3 });
+      open(98, 60, 62, S - 60); rect(98, 60, 62, S - 60, '#3c3631', TRIM, { r: 0.9, m: 0, h: 0.3 });
       if (photos.boards) material('boards', { r: 0.8, rb: 0.92, m: 0 }, 40, 101, 62, 56, S - 62, '#6d5a47'); else rect(101, 62, 56, S - 62, '#6d5a47', TRIM);
       rect(147, 150, 6, 10, '#2e2b28', TRIM, { r: 0.5, m: 0.6, h: 0.62 });
     }
   });
   if (photos.block) tiled.add(7);
   // row 8 — board sheds, the small timber buildings (tile 'boards'): plain walls, a small window, a door braced outside
-  WM = { r: 0.86, m: 0, h: 0.5 }; TM = { r: 0.7, m: 0, h: 0.62 };
+  WM = { r: 0.86, m: 0, h: 0.5 }; TM = { r: 0.7, m: 0, h: 0.62 }; IN = SET_BACK[8];
   for (let c = 0; c < 4; c++) cell(c, 8, () => {
     if (photos.boards) material('boards', { r: 0.86, rb: 0.95, m: 0 }, [0, 96, 160, 40][c]); else vplanks();
     if (c === 1) { rect(94, 52, 68, 76, '#cbc3b5', HALF, { r: 0.8, m: 0, h: 0.6 }); win(102, 60, 52, 60, { frame: '#d8d2c6', ft: 5, lay: 'cross' }); shade(94, 128, 68, 4, 0.3); }
@@ -268,11 +253,11 @@ function facadeAtlas(photos) {
   });
   if (photos.boards) tiled.add(8);
   // row 11 — garages of silicate brick: plain walls, and in the front a steel gate in every bay, each painted its own colour
-  WM = { r: 0.82, m: 0, h: 0.58 }; TM = { r: 0.55, m: 0.4, h: 0.6 };
+  WM = { r: 0.86, m: 0, h: 0.5 }; TM = { r: 0.55, m: 0.4, h: 0.56 }; IN = SET_BACK[11];
   const GATE = [null, '#56704f', '#6b4b34', '#56687a'];
   for (let c = 0; c < 4; c++) cell(c, 11, () => {
-    bricks(0, 0, S, S, 16, 6, '#f0eee8', '#d6d3cc', 0.1, WALL, photos.white, { hb: -0.15, hs: 0.95, rb: 0.98, rs: -0.22 });
-    if (c === 0) return;
+    masonry(); if (c === 0) return;
+    open(34, 38, 188, S - 38);
     rect(26, 22, 204, 16, '#a19e97', TRIM, { r: 0.9, m: 0, h: 0.62 }); shade(26, 38, 204, 3, 0.35);   // the concrete lintel
     rect(34, 38, 188, S - 38, '#3f3e3b', TRIM, { r: 0.6, m: 0.5, h: 0.56 });   // the frame of angle steel
     if (photos.metal) material('metal', { r: 0.58, rb: 0.92, m: 0.3 }, c * 48, 38, 42, 180, S - 42, GATE[c]); else rect(38, 42, 180, S - 42, GATE[c], TRIM, { r: 0.6, m: 0.3, h: 0.55 });
@@ -284,10 +269,10 @@ function facadeAtlas(photos) {
   // granite slabs, red brick, the openings: a cellar window over its iron cover, then a louvre and a perforated
   // plate over a barred hole. The colour of the plinth tints them all but the openings
   const PLN = [[0, 12, 256], [1, 12, 256], [2, 12, 512], [0, 13, 256]];
-  WM = { r: 0.93, m: 0, h: 0.5 }; TM = { r: 0.6, m: 0.3, h: 0.62 };
+  WM = { r: 0.93, m: 0, h: 0.5 }; TM = { r: 0.6, m: 0.3, h: 0.62 }; IN = 0;
   { let u = 0; for (const [c, r, w] of PLN) { cell(c, r, () => rect(0, 0, S, S, '#c8c4bc', WALL, r === 13 ? { r: 0.55, m: 0, h: 0.5 } : null)); if (w > S) cell(c + 1, r, () => rect(0, 0, S, S, '#b0a89e', WALL)); if (photos.plinth) g.drawImage(photos.plinth, u, 0, w, S, c * S, r * S, w, S); u += w; } }
   tiled.add(12);
-  WM = { r: 0.85, m: 0, h: 0.58 }; cell(1, 13, () => bricks(0, 0, S, S, 16, 6, '#e6dad2', '#d9d3cb', 0.22, HALF, photos.red, { hb: 0.72, hs: -0.52, rb: 0.7, rs: 0.28 }));
+  WM = { r: 0.9, m: 0, h: 0.5 }; cell(1, 13, masonry);
   cell(2, 13, () => {
     const H2 = S / 2; win(0, 0, S, H2, { frame: '#8d8878', ft: 9, lay: 'two' });   // the window: old paint on wood, a dirty pane mended with board
     for (let k = 0; k < 26; k++) { g.fillStyle = `rgba(150,142,122,${0.05 + 0.06 * ph(k, 3)})`; g.fillRect(ox + 9 + ph(k, 1) * 225, oy + 70 + ph(k, 2) * 44, 14, 9); }
@@ -321,13 +306,14 @@ function facadeAtlas(photos) {
   }
   g.putImageData(id, 0, 0); p.putImageData(pid, 0, 0);
   bakeAO(p, pk.width, pk.height, S, S);
-  const nk = bakeNormals(p, m, pk.width, pk.height, S, S, (c, r) => ['plaster', 'brick', 'brick', 'concrete', 'plaster', 'wood', 'metal', 'plaster', 'wood', 'wood', 'concrete', 'brick', 'concrete', 'metal'][r], 12);
+  const nk = bakeNormals(p, m, pk.width, pk.height, S, S, (c, r) => ['plaster', 'plaster', 'plaster', 'concrete', 'plaster', 'wood', 'metal', 'plaster', 'wood', 'wood', 'concrete', 'plaster', 'concrete', 'metal'][r], 12);
   if (photos.plinthN) { const n = nk.getContext('2d'); let u = 0; for (const [c, r, w] of PLN) { n.drawImage(photos.plinthN, u, 0, w, S, c * S, r * S, w, S); u += w; } }
   const panes = glassPanes(m, mk.width, mk.height, S, S);
-  const tc = toTex(cv, false, false), tm = toTex(mk, false, false), tp = toTex(pk, false, false), tn = toTex(nk, false, false);
-  tc.generateMipmaps = tm.generateMipmaps = tp.generateMipmaps = tn.generateMipmaps = true;
-  tc.minFilter = tm.minFilter = tp.minFilter = tn.minFilter = THREE.LinearMipmapLinearFilter;
-  return [tc, tm, tp, tn, panes];
+  /* the openings for the shader, two to a cell — of its left half and of its right one: [left + the depth in cm, bottom +
+     the kind, right, top] in cells, up from the bottom of the cell */
+  const wins = new Float32Array(ATLAS_ROWS * 4 * 2 * 4);
+  openings.forEach((l, k) => { for (const h of [0, 1]) { const o = l.length > 1 ? l.find(q => (q[0] + q[2] > S) === (h === 1)) : l[0]; if (o) wins.set([Math.min(o[0] / S, 0.999) + Math.round(o[4] * 100), 1 - o[3] / S + o[5], o[2] / S, 1 - o[1] / S], (k * 2 + h) * 4); } });
+  return { atlas: canvasArray([cv, mk, pk, nk]), panes, wins };
 }
 /* Ambient occlusion from the height channel of a PBR atlas: a pixel lower than the average of its neighbourhood sits in
    a joint, a groove or a recess and takes less indirect light. Samples stay inside the cell (the neighbours across a
@@ -420,7 +406,7 @@ function loadInto(file, tex, tries = 3, wait = 2000) {
    gravel are photographs (ambientCG CC0, textures/detail_*.webp, grey ≈ 128 means "no change"): the procedural noise below
    stands in until the photograph has come; the texture object is kept, only its image swaps. One texture per kind is shared
    by all materials. The hard ones have no picture of their own, only a mark (userData.hard): their grain comes from the
-   array of src/render/ground-grain.js. */
+   array of src/render/grain.js. */
 const DETAIL_FILES = { 0: 'grass', 3: 'gravel' }, HARD = { 1: 'asph', 2: 'pave', 4: 'earth' }, detailCache = [];
 function detailTex(kind) {
   if (detailCache[kind]) return detailCache[kind];
@@ -460,4 +446,4 @@ function macroTex() {
 }
 function glowTex() { const cv = mkCanvas(128, 128), g = cv.getContext('2d'), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.4, 'rgba(255,255,255,0.45)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); return toTex(cv, false, false); }
 
-export { ATLAS_ROWS, R, bakeAO, bakeNormals, detailTex, facadeAtlas, facadePhotos, fbm, glowTex, loadInto, macroTex, mkCanvas, toTex, valueNoise };
+export { ATLAS_ROWS, BRICK_GREY, R, bakeAO, bakeNormals, detailTex, facadeAtlas, facadePhotos, fbm, glowTex, loadInto, macroTex, mkCanvas, toTex, valueNoise };
