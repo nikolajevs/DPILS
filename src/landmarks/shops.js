@@ -978,7 +978,7 @@ function ditton(K) {
     const canopyY = height + 0.2;
     lmBoxW(G, Fw, s0 - 0.9, s1 + 0.9, canopyY, canopyY + 0.24, -2.15, 0.2, hb('#c6c9ca'));
     for (const q of [s0 - 0.48, s1 + 0.48]) { const [x, , z] = Fw.at(q, 0, -1.7); lmLathe(G, x, z, 0, [[0.12, 0], [0.12, canopyY]], 8, frameCol); }
-    board(K, Fw, label, s, canopyY + 0.32, signHeight, 0.32, '#e9ebea');
+    board(K, Fw, label, s, canopyY + 0.26, signHeight, 2.2, '#e9ebea');   // over the edge of the canopy, seen from under it
     const apron = [Fw.at(s0 - 0.7, 0, -0.5), Fw.at(s1 + 0.7, 0, -0.5), Fw.at(s1 + 0.7, 0, -3.8), Fw.at(s0 - 0.7, 0, -3.8)].map(p => [p[0], p[2]]);
     flatPlain(G, [new Float32Array(apron.flat())], 0.035, hb('#b5b4ae'), false);
   };

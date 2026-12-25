@@ -141,14 +141,16 @@ function* zones(B, plan, fy, L) {
   if (plan.ceil > 4 && reg('s:' + plan.brand)) { const d = plan.doors[0], q = new Pen(B, { cx: d.x, cz: d.z, ux: d.nz, uz: -d.nx }, fy, 1); q.sign('s:' + plan.brand, 0, Math.min(plan.ceil - 0.65, d.ht + 1.35), 3.6, -(d.t ?? WALL_T) - 0.02, -1, 0.5); }
 }
 
-const inShop = B => { const m = B.take(MAT ||= shopMaterial()); if (m) { m.name = 'shop-in'; m.castShadow = m.receiveShadow = true; m.userData.noProbe = true; } return m; };
+// cast: the walls and the ceiling keep the sun out of the hall; what stands in it is lit by the lamps and throws no shadow into the map of the sun
+const inShop = (B, cast = false) => { const m = B.take(MAT ||= shopMaterial()); if (m) { m.name = 'shop-in'; m.castShadow = cast; m.receiveShadow = true; m.userData.noProbe = true; } return m; };
 const NAMES = Object.entries(KIND).reduce((o, [n, k]) => { o[k] = n; return o; }, []);
 function* build(t) {
   const B = new GB(true, true), { plan, fy, gb, fa } = t, L = lightOf(plan, fa), look = LOOK[plan.mall ? 'mall' : plan.brand] || LOOK.mall, gbc = lift(gb), panes = new GB(true, true), LK = { ceil: plan.ceil, accent: K(look.accent, SHOP.paint, 0.4) }; MAT ||= shopMaterial();
   // runs a generator with the heights counted from the level of the house, whatever else is drawn between two of its steps
-  const run = function* (it) { let done = false; while (!done) { const was = STATE.GBC; STATE.GBC = gbc; setLight(B, L); try { done = it.next().done; } finally { STATE.GBC = was; } yield B.v > PIECE ? inShop(B) : undefined; } };
+  const run = function* (it, cast) { let done = false; while (!done) { const was = STATE.GBC; STATE.GBC = gbc; setLight(B, L); try { done = it.next().done; } finally { STATE.GBC = was; } yield B.v > PIECE ? inShop(B, cast) : undefined; } };
   if (!t.only) {
-    yield* run(shell(B, plan, fy, L, look)); yield* run(lamps(B, plan, fy, L)); yield* run(zones(B, plan, fy, L)); yield* run(dressWalls(B, plan, fy, edgesOf(plan.inner), e => holesOn(e, plan, fy)));
+    yield* run(shell(B, plan, fy, L, look), true); { const m = inShop(B, true); if (m) yield m; }
+    yield* run(lamps(B, plan, fy, L)); yield* run(zones(B, plan, fy, L)); yield* run(dressWalls(B, plan, fy, edgesOf(plan.inner), e => holesOn(e, plan, fy)));
     yield* run((function* () { for (const d of plan.doors) { door(B, panes, plan, d, fy, look); yield; } for (const r of t.ramps) { ramp(B, r, fy, gb); yield; } for (const w of plan.wins) mullions(B, w, gb); })());
     yield* run((function* () { for (const w of plan.wins) windowPane(panes, plan, w, null); yield; })()); { const m = glazing(panes); if (m) yield m; }
   }
