@@ -12,7 +12,8 @@ import { WALL_T, area2, bboxOf, edgeN, offsetRing, pip, rect } from '../building
    its own outline r. s runs along the front, v into the house. A place on a wall: F the front, B the back (by s), L and R the
    sides (by v), a number: that edge of the outline r, by the metres from its start.
    gates [wall, middle, width]; doors [wall, middle, width]; glass [wall, from, to, y0, y1]; cuts: the partitions inside
-   [s, v, s, v, the middle of the doorway from the start]; things: [kind, s, v, the wall its back is turned to]. */
+   [s, v, s, v, the middle of the doorway from the start]; flat: the
+   lifts lie in the floor, there is no room for posts; things: [kind, s, v, the wall its back is turned to]. */
 const SITES = [
   { k: 'renault', name: 'Renault Center', addr: 'Cietokšņa 72', drop: [869],
     halls: [{ k: 'main', f: [-1718.1, 535.9, -1709.8, 529.9], h: 6.2, ceil: 5.2,
@@ -21,7 +22,7 @@ const SITES = [
       glass: [[12, 1.1, 7.2, 0.1, 3.2], [14, 0.7, 12.3, 0.35, 4.9], [15, 0.4, 17.3, 0.35, 4.9], [0, 0.4, 5.6, 0.35, 4.9], [3, 2, 10, 1, 3.2], [4, 2, 11, 1, 3.2]],
       cuts: [[-0.1, 0.1, -0.1, 18, 15.5], [-0.1, 18, 10.2, 18, null]],
       things: [['bench', 5, 17.4, 'B'], ['rack', 1.6, 17.4, 'B'], ['tool', 9.3, 12, 'R'], ['drum', 9.5, 16.6, 'R'], ['changer', 0.75, 11, 'L'],
-        ['desk', -11, 10, 'B'], ['sofa', -7, 5.6, 'R'], ['shelf', -2, 19.6, 'R'], ['tyres', -21, 13.5, 'B'], ['rack', -16, 30, 'B'], ['desk', -27, 25, 'B'], ['plant', -13.6, 6.6, 'F'], ['plant', -24, 17.5, 'F']] }],
+        ['desk', -11, 10, 'B'], ['sofa', -5.4, 7.4, 'R'], ['shelf', -2, 19.6, 'R'], ['tyres', -21, 13.5, 'B'], ['rack', -16, 30, 'B'], ['desk', -24, 27, 'B'], ['plant', -13.6, 6.6, 'F'], ['plant', -24, 17.5, 'F']] }],
     stands: [{ k: 'totem', x: -1717.2, z: 549.6, ux: 0.86, uz: -0.5, ha: 0.95, hb: 0.22, ht: 8.6 }, { k: 'pier', x: -1728.5, z: 546.7, ux: 0.42, uz: -0.91, ha: 1.05, hb: 0.3, ht: 8.4 }, { k: 'pier', x: -1773.4, z: 523.4, ux: 0.8, uz: -0.6, ha: 1.0, hb: 0.3, ht: 8.4 },
       { k: 'flag', x: -1779.6, z: 526.2 }, { k: 'flag', x: -1777.2, z: 528.4 }, { k: 'flag', x: -1774.6, z: 530.7 }],
     plot: [-1717.6, 536.8, -1709, 530.6, -1702.5, 526.6, -1697, 535, -1692, 553.5, -1703, 558.4, -1713.5, 553.4, -1719.6, 540.6] },
@@ -40,7 +41,7 @@ const SITES = [
     halls: [{ k: 'main', f: [-1154.3, 670.2, -1130.6, 673.3], r: [-1128.8, 659.2, -1130.6, 673.3, -1154.3, 670.2, -1152.2, 653.7, -1128.5, 656.7], h: 5.3, ceil: 4.1,
       gates: [['F', 2.6, 3.5], ['F', 6.9, 3.5]], doors: [['F', 14.4, 1.4]], glass: [['F', 10.2, 23.2, 0.5, 2.9]],
       cuts: [[9.4, 0, 9.4, 16.6, 12]],
-      things: [['bench', 2.4, 15.9, 'B'], ['rack', 5.4, 15.9, 'B'], ['tool', 8.5, 10, 'R'], ['compressor', 8.2, 15.8, 'B'], ['desk', 15.5, 9, 'B'], ['shelf', 20.6, 15.8, 'B'], ['shelf', 17.6, 15.8, 'B'], ['shelf', 22.8, 9.6, 'R'], ['tyres', 11, 15, 'B'], ['plant', 22.7, 1.2, 'F']] }],
+      things: [['bench', 2.4, 15.5, 'B'], ['rack', 5.4, 15.5, 'B'], ['tool', 8.5, 10, 'R'], ['compressor', 8.2, 15.5, 'B'], ['desk', 15.5, 9, 'B'], ['shelf', 20.6, 15.8, 'B'], ['shelf', 17.6, 15.8, 'B'], ['shelf', 22.8, 9.6, 'R'], ['tyres', 11, 15, 'B'], ['plant', 22.7, 1.2, 'F']] }],
     stands: [], plot: [-1155.4, 670.8, -1130.4, 674, -1128, 679, -1120, 681.5, -1127.4, 697, -1144.6, 686, -1158, 684] },
 
   { k: 'riepu', name: 'Riepu centrs', addr: '18. novembra 133', drop: [655],
@@ -77,11 +78,11 @@ const SITES = [
       gates: [['F', 2.7, 3.6], ['F', 7.4, 3.6], ['F', 12.1, 3.6]], doors: [['F', 16.8, 1.1]], glass: [['R', 4, 7, 1.1, 2.4]],
       cuts: [[14.8, 0, 14.8, 10.1, 7.4]],
       things: [['bench', 3, 9.4, 'B'], ['rack', 6.2, 9.4, 'B'], ['tool', 9, 9.4, 'B'], ['compressor', 11, 9.4, 'B'], ['drum', 12.8, 9.4, 'B'], ['desk', 17.4, 5.6, 'B'], ['shelf', 17.4, 9.4, 'B']] }],
-    stands: [{ k: 'portal', x: -107.7, z: 1933.4, ux: 1, uz: -0.06, ha: 0.12, hb: 0.12, ht: 3.4 }, { k: 'leaf', x: -139.2, z: 1934.2, ux: 1, uz: -0.04, ha: 2.6, hb: 0.05, ht: 2.6 }],
+    stands: [{ k: 'boards', x: -107.2, z: 1933.2, ux: 1, uz: -0.07, ha: 1.6, hb: 0.07, ht: 3 }, { k: 'leaf', x: -109.2, z: 1931, ux: 0.12, uz: 1, ha: 2.1, hb: 0.05, ht: 2.5 }, { k: 'leaf', x: -139.2, z: 1934.1, ux: 1, uz: -0.04, ha: 2.7, hb: 0.05, ht: 2.5 }],
     plot: [-107, 1934.6, -115, 1934.4, -116, 1921.6, -137.4, 1923.2, -138, 1910.4, -96, 1908.8, -96, 1914, -107.4, 1916] },
 
   { k: 'malu', name: 'Autocentrs', addr: 'Malu 2C', drop: [2504],
-    halls: [{ k: 'work', f: [-988.4, 254.6, -980.4, 257.0], dep: 15.4, h: 4.6, ceil: 3.9,
+    halls: [{ k: 'work', f: [-988.4, 254.6, -980.4, 257.0], dep: 15.4, h: 4.6, ceil: 3.9, flat: true,
       gates: [['F', 2.2, 3.3], ['F', 6.15, 3.3]], doors: [], glass: [['L', 6, 12, 1.9, 2.9]],
       things: [['bench', 2, 14.7, 'B'], ['rack', 5, 14.7, 'B'], ['tool', 7.6, 11, 'R'], ['drum', 0.8, 12.4, 'L'], ['compressor', 7.4, 14.6, 'B']] },
     { k: 'shop', f: [-968.7, 270.4, -961.6, 246.4], dep: 14.9, h: 7, ceil: 3.2, doors: [['F', 6.2, 1.3], ['F', 13.2, 1.3]], glass: [['F', 9, 10.4, 1, 2.2], ['F', 17.5, 18.9, 1, 2.2], ['F', 21.3, 22.7, 1, 2.2], ['F', 2, 3.4, 1, 2.2], ['L', 3, 4.6, 1, 2.2], ['L', 9, 10.6, 1, 2.2]],
@@ -91,19 +92,21 @@ const SITES = [
     plot: [-988.6, 255.2, -980.8, 257.6, -983.6, 267, -968.6, 271.6, -961.4, 247, -957.4, 249.4, -962, 276, -968, 284, -992, 276, -991.6, 262] },
 
   { k: 'autodoms', name: 'Autodoms', addr: 'Dunduru 9A', drop: [26045],
-    halls: [{ k: 'main', f: [2353.3, 932.0, 2362.0, 935.5], dep: 23.6, h: 6.4, ceil: 5.4,
+    halls: [{ k: 'main', f: [2353.3, 932.0, 2362.0, 935.5], dep: 23.6, h: 6.4, ceil: 5.4, flat: true,
       gates: [['F', 2.4, 3.5], ['F', 6.95, 3.5]], doors: [['L', 11.6, 1.1]], glass: [['L', 1.4, 10, 3.2, 4.2], ['L', 13.4, 22.4, 3.2, 4.2]],
       cuts: [[0, 14.6, 9.4, 14.6, 7.6]],
       things: [['bench', 2.6, 13.9, 'B'], ['rack', 5.4, 13.9, 'B'], ['tool', 8.5, 10, 'R'], ['drum', 0.85, 10, 'L'], ['desk', 3, 19, 'B'], ['rack', 3, 22.9, 'B'], ['rack', 6.4, 22.9, 'B'], ['shelf', 8.5, 18, 'R']] }],
-    stands: [{ k: 'board', x: 2351, z: 937.4, ux: 0.93, uz: 0.37, ha: 1.2, hb: 0.06, ht: 2.2 }],
+    stands: [{ k: 'board', x: 2347.4, z: 936.2, ux: 0.93, uz: 0.37, ha: 1.2, hb: 0.06, ht: 2.2 }],
     plot: [2352.6, 932.4, 2362.6, 936.4, 2361, 946, 2356, 953, 2342, 947, 2345.6, 934] },
 
   { k: 'pitstop', name: 'PitStop', addr: 'Vidzemes 134I', drop: [2373],
-    halls: [{ k: 'main', f: [-1576.3, -2672.7, -1556.6, -2672.0], h: 5.2, ceil: 4.2,
-      r: [-1568.8, -2690.8, -1568, -2713.7, -1561.3, -2713.4, -1560.7, -2728.2, -1578.5, -2728.9, -1579.9, -2690.8, -1575.6, -2690.6, -1576.3, -2672.7, -1556.6, -2672, -1555.9, -2690.4],
+    halls: [{ k: 'main', f: [-1576.3, -2672.7, -1556.6, -2672.0], dep: 18, h: 5.2, ceil: 4.2,
       gates: [['F', 2.8, 3.6], ['F', 7.6, 3.6], ['F', 12.4, 3.6]], doors: [['F', 17, 1.2]], glass: [['R', 3, 9, 1.2, 2.8], ['R', 11, 16, 1.2, 2.8]],
-      cuts: [[14.8, 0, 14.8, 18, 9], [0, 18.1, 20.4, 18.1, 4]],
-      things: [['bench', 7.4, 17.4, 'B'], ['rack', 11, 17.4, 'B'], ['tool', 14, 12, 'R'], ['compressor', 13.6, 17.3, 'B'], ['drum', 0.9, 11, 'L'], ['changer', 1.2, 14, 'L'], ['desk', 17.4, 7, 'B'], ['shelf', 17.6, 17.4, 'B'], ['tyres', 19, 13, 'R']] }],
+      cuts: [[14.8, 0, 14.8, 18, 9]],
+      things: [['bench', 7.4, 17.4, 'B'], ['rack', 11, 17.4, 'B'], ['tool', 14, 12, 'R'], ['compressor', 13.6, 17.3, 'B'], ['drum', 0.9, 11, 'L'], ['changer', 1.2, 14, 'L'], ['desk', 17.4, 7, 'B'], ['shelf', 17.2, 17.4, 'B'], ['tyres', 19, 13, 'R']] },
+    { k: 'store', f: [-1578.5, -2728.9, -1579.9, -2690.9], h: 5, ceil: 3.4, r: [-1568.8, -2690.9, -1568, -2713.7, -1561.3, -2713.4, -1560.7, -2728.2, -1578.5, -2728.9, -1579.9, -2690.9],
+      doors: [['F', 30, 1.2]], glass: [['F', 3, 26, 1.5, 2.7]], cuts: [[15.2, 0, 15.2, 11.4, 6]],
+      things: [['rack', 22, 10, 'B'], ['rack', 26, 10, 'B'], ['rack', 34, 9.9, 'B'], ['shelf', 6, 8, 'B'], ['desk', 20, 5, 'B']] }],
     stands: [{ k: 'board', x: -1551.4, z: -2670, ux: 0.98, uz: -0.2, ha: 1.2, hb: 0.06, ht: 2.2 }],
     plot: [-1577, -2672.2, -1555.6, -2671.4, -1555, -2690, -1544, -2690, -1536, -2676, -1540, -2662, -1562, -2660, -1575, -2664] }
 ];
@@ -136,13 +139,19 @@ function hallOf(S, H) {
     for (let i = 0; i < n; i++) { const e = edge(i, 0), s = Math.max(0, Math.min(e.L, (x - e.x1) * e.tx + (z - e.z1) * e.tz)), d = Math.hypot(x - e.x1 - e.tx * s, z - e.z1 - e.tz * s); if (d < bd) { bd = d; best = { ...e, s }; } }
     return best;
   };
+  // a wall as one draws on it: its start, the way along it, the way out of it, its length
+  const wall = w => {
+    if (typeof w === 'number') { const a = on(w, 0), k = a.s ? -1 : 1; return { x: a.x1 + a.tx * a.s, z: a.z1 + a.tz * a.s, ux: a.tx * k, uz: a.tz * k, nx: a.nx, nz: a.nz, L: a.L }; }
+    const [x, z] = w === 'B' ? P(0, dep) : w === 'R' ? P(L, 0) : A, end = w === 'F' || w === 'B', q = w === 'F' || w === 'L' ? -1 : 1;
+    return { x, z, ux: end ? ux : vx, uz: end ? uz : vz, nx: q * (end ? vx : ux), nz: q * (end ? vz : uz), L: end ? L : dep };
+  };
   const doors = [], wins = [], parts = [], navs = [], furn = [], bays = [];
   const door = (e, w, ht, more) => { const d = { x: e.x1 + e.tx * e.s, z: e.z1 + e.tz * e.s, tx: e.tx, tz: e.tz, nx: e.nx, nz: e.nz, w, ht, edge: e.edge, s: e.s, ...more }; doors.push(d); return d; };
   const put = (kd, cx, cz, bx, bz, more) => { const [ha, hb, ht] = THING[kd]; furn.push({ kd, cx, cz, ux: -bz, uz: bx, fx: -bx, fz: -bz, ha, hb, ht, y0: 0, ...more }); };
   for (const [w, t, wd = GATE.w] of H.gates || []) {
     const d = door(on(w, t), wd, GATE.h, { gate: true, wall: w }), mid = (BAY.in - BAY.out) / 2;
     bays.push({ x: d.x - d.nx * mid, z: d.z - d.nz * mid, ux: -d.nx, uz: -d.nz, hl: (BAY.in + BAY.out) / 2, hw: wd / 2 + 0.2, d });
-    for (const q of [-1, 1]) put('post', d.x - d.nx * POST.in + d.tx * q * POST.off, d.z - d.nz * POST.in + d.tz * q * POST.off, d.tx * q, d.tz * q, { bay: bays.length - 1 });
+    if (!H.flat) for (const q of [-1, 1]) put('post', d.x - d.nx * POST.in + d.tx * q * POST.off, d.z - d.nz * POST.in + d.tz * q * POST.off, d.tx * q, d.tz * q, { bay: bays.length - 1 });
   }
   for (const [i, [w, t, wd]] of (H.doors || []).entries()) door(on(w, t), wd, DOOR, { main: i === 0 });
   // the glass: panes of 2.4 m at the most between thin posts; over a door one more, up to the top of the run
@@ -161,8 +170,12 @@ function hallOf(S, H) {
     seg(c0, dc - DW / 2, 0); seg(dc + DW / 2, c1, 0); seg(dc - DW / 2, dc + DW / 2, 2.2); navs.push({ x: a[0] + px * dc, z: a[1] + pz * dc, nx: -pz, nz: px, w: DW });
   }
   const BACK = { F: [-vx, -vz], B: [vx, vz], L: [-ux, -uz], R: [ux, uz] };
-  for (const [kd, s, v, back] of H.things || []) put(kd, ...P(s, v), ...BACK[back]);
-  return { key: S.k + '-' + H.k, S, H, house: true, hand: true, outer, inner, floors: 1, fh: H.h, slab: 0.3, ceil: H.ceil, h: H.h, yb: 0, doors, wins, gaps: wins, parts, furn, flights: [], holes: [[]], rails: [], pits: [], navs, bays, frame: { A, ux, uz, vx, vz, L, dep } };
+  // against the walls of a plain box a thing stands with its back a hand's breadth from them
+  for (const [kd, s, v, back] of H.things || []) {
+    const [ha, hb] = THING[kd], a = 'LR'.includes(back) ? hb : ha, b = 'LR'.includes(back) ? ha : hb, clamp = (t, l, e) => Math.max(WALL_T + e + 0.04, Math.min(l - WALL_T - e - 0.04, t));
+    put(kd, ...(H.r ? P(s, v) : P(clamp(s, L, a), clamp(v, dep, b))), ...BACK[back]);
+  }
+  return { key: S.k + '-' + H.k, S, H, house: true, hand: true, outer, inner, floors: 1, fh: H.h, slab: 0.3, ceil: H.ceil, h: H.h, yb: 0, doors, wins, gaps: wins, parts, furn, flights: [], holes: [[]], rails: [], pits: [], navs, bays, wall, frame: { A, ux, uz, vx, vz, L, dep } };
 }
 
 let ALL = null;

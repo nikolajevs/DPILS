@@ -98,12 +98,8 @@ const ax = c => [-Math.sin(c.yaw), -Math.cos(c.yaw), Math.cos(c.yaw), -Math.sin(
 export function toWorld(c, lx, lz) { const [fx, fz, rx, rz] = ax(c); return [c.x + fx * lx + rx * lz, c.z + fz * lx + rz * lz]; }
 // a point of the map in the car's own frame
 export function toLocal(c, x, z) { const [fx, fz, rx, rz] = ax(c), dx = x - c.x, dz = z - c.z; return [dx * fx + dz * fz, dx * rx + dz * rz]; }
-/* the bullet from o along d (unit) in the car's own frame ([forward, up, right]; the roll of a car lying over counted), and
-   the wheel it strikes within len metres: -1 none, else 0…3 (front left, front right, rear left, rear right) and how far */
-export function carRay(c, o, d) {
-  const [fx, fz, rx, rz] = ax(c), dx = o[0] - c.x, dz = o[2] - c.z;
-  return { p: [dx * fx + dz * fz, ...rolled(c, o[1] - c.y, dx * rx + dz * rz)], v: [d[0] * fx + d[2] * fz, ...rolled(c, d[1], d[0] * rx + d[2] * rz)] };
-}
+/* the wheel a ray in the car's own frame (carRay) strikes within len metres: hit -1 none, else 0…3 (front left, front right,
+   rear left, rear right), at how far */
 export function wheelShot(c, { p, v }, len) {
   const S = CAR_SPEC[c.kind], R = S.wheelR; let at = len, hit = -1;
   for (let i = 0; i < 4; i++) {

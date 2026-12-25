@@ -121,4 +121,4 @@ function lmFuel(K0) {
   shopTiles(null, sign);
 }
 
-export { fuelCen, fuelDrops, fuelLod, fuelNoTree, lmFuel };
+export { fuelCen, fuelDrops, fuelLod, fuelNoTree, lmFuel, openShop, record };

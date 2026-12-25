@@ -281,4 +281,4 @@ function shopDetails(B, p, A) {
 }
 const k0 = P('#8a9195', 0.42);
 
-export { GLASS_IN, board, boxOf, canopy, details, fence, fill, glassRuns, holesOf, island, reveal, ringPen, shop, stand, wallFace, wash };
+export { GLASS_IN, aprons, board, boxOf, canopy, details, fence, fill, glassRuns, holesOf, hoop, island, reveal, rim, ringPen, shop, stand, wallFace, wash };
