@@ -8,7 +8,7 @@ import { carBody } from '../render/metal.js';
 import { modelTextures } from '../render/shrink.js';
 import { addMover } from '../render/lamp-shadows.js';
 import { CARS } from '../../server/combat.mjs';
-import { CAR_SPEC, SLOW, WATER_CAR as AQUA, applyImpulse, bodyBox, carDrowned, carImpulse, carsOverlapY, carVel, coastParkedCar, driveStep, exitSpots, freeSeats, gearRpm, groundPose, hitBody, hitPoint, inBody, isCarKind, nearDoor, newRiders, occupied, pushOut, seatOf, settleParkedCar, standUp, toLocal, toWorld, waterStep, wheelSpots, wheelStroke } from '../../server/vehicles.mjs';
+import { CAR_SPEC, SLOW, WATER_CAR as AQUA, applyImpulse, bodyBox, carDrowned, carImpulse, carsMeet, carsOverlapY, carVel, coastParkedCar, driveStep, exitSpots, freeSeats, gearRpm, groundPose, hitBodyOnce, hitPoint, inBody, isCarKind, nearDoor, newRiders, occupied, pushOut, seatOf, settleParkedCar, standUp, toLocal, toWorld, waterStep, wheelSpots, wheelStroke } from '../../server/vehicles.mjs';
 import { railTop } from '../world/tracks.js';
 import { AREAS, CARROAD, COL, POLE_DOWN, POLE_TAG, buildingAt, inWater, onCarriage, onRoad } from '../world/data.js';
 import { WB, wet, wetGround } from '../world/water-body.js';
@@ -221,10 +221,18 @@ function carMsg(a) {
   c.driver = d || 0; setRiders(c, a[11]);
   if (CAR.me === c) { if (c.driver === me) return; leaveSeat(); }   // the server let go of me (a death, a respawn): out of the seat
   if (localPark) { takeSeat(c); return; }   // retain the parked suspension pose the driver is looking at
-  if (d) c.shove = 0;
+  if (d) { c.shove = 0; c.coast = 0; }
+  const cv = a[12], cvl = a[13], cr = a[14];
+  // a car whose driver has left keeps the speed the server sends and follows the snapshots while it coasts
+  if (!d && (Math.hypot(cv || 0, cvl || 0) > 0.08 || Math.abs(cr || 0) > 0.04 || c.coast)) {
+    const still = Math.hypot(cv || 0, cvl || 0) < 0.08 && Math.abs(cr || 0) < 0.04;
+    Object.assign(c, { x, y, z, yaw, pitch, roll, v: cv || 0, vl: cvl || 0, r: cr || 0, coast: still ? 0 : 1, settled: false, pyaw: yaw });
+    if (still) c.buf.length = 0;
+    return;
+  }
   // an empty car shoved by another's car (his page moves it, 'shove'): it glides to each place reported, not jumps
   else if (!c.driver && c.g.visible && !c.shove && Math.hypot(x - c.x, z - c.z) < 5) { c.glide = { x, y, z, yaw, pitch, roll }; if (Math.hypot(c.v || 0, c.vl || 0) < 0.2) Object.assign(c, { v: 0, vl: 0, r: 0, slip: 0, rearSlip: null }); resetBrakes(c); return; }   // a shove glides; a coasting car keeps its own speed
-  Object.assign(c, { x, y, z, yaw, pitch, roll, v: c.driver ? c.v : 0, vl: c.driver ? c.vl : 0, r: c.driver ? c.r : 0, steer: 0, slip: 0, rearSlip: null, wy: null, loads: null, air: false, settled: false, vy: 0, pitchRate: 0, rollRate: 0, ax: 0, ay: 0, pyaw: yaw, tumble: false, up: null, rollW: 0 }); c.buf.length = 0;
+  Object.assign(c, { x, y, z, yaw, pitch, roll, v: c.driver ? c.v : 0, vl: c.driver ? c.vl : 0, r: c.driver ? c.r : 0, steer: 0, slip: 0, rearSlip: null, wy: null, loads: null, air: false, settled: false, vy: 0, pitchRate: 0, rollRate: 0, ax: 0, ay: 0, pyaw: yaw, tumble: false, up: null, rollW: 0, coast: 0 }); c.buf.length = 0;
   resetBrakes(c);
   if (c.driver && c.driver === me && CAR.wantIn) takeSeat(c);   // the server put me behind the wheel
 }
@@ -251,7 +259,9 @@ function carCorrect(m) {
   const c = CAR.me; if (!c) return false;
   if (Array.isArray(m.c)) { const [, , x, y, z, yaw, pitch, roll] = m.c; Object.assign(c, { x, y, z, yaw, pitch, roll }); }
   else { const [sx, , sz] = seatOf(c); c.x += m.x - sx; c.z += m.z - sz; }
-  c.v = 0; c.vl = 0; c.r = 0; c.ws = 0; c.wd = 0; c.clutch = 0; c.key = 0; c.esc = 0; c.bc = 0; c.tumble = false; c.up = null; c.vy = c.pitchRate = c.rollRate = c.ax = c.ay = 0; c.air = false; c.wy = c.loads = null; seat(c);
+  if (m.keep && Array.isArray(m.c) && m.c.length > 14) { c.v = m.c[12] || 0; c.vl = m.c[13] || 0; c.r = m.c[14] || 0; }
+  else { c.v = 0; c.vl = 0; c.r = 0; }
+  c.ws = 0; c.wd = 0; c.clutch = 0; c.key = 0; c.esc = 0; c.bc = 0; c.tumble = false; c.up = null; c.vy = c.pitchRate = c.rollRate = c.ax = c.ay = 0; c.air = false; c.wy = c.loads = null; seat(c);
   resetBrakes(c);
   return true;
 }
@@ -578,21 +588,15 @@ function carCollide(c) {
     });
     if (px || pz) { met(lx, px, pz); c.x += px; c.z += pz; }
   }
-  /* the other cars: the circles of the two bodies apart, and the knock of two bodies shared by their masses (carMeet) —
-     not a wall's: rx, rz, their push, is left out of what driveStep knocks the car by */
+  /* the other cars: the two boxes apart, and the knock of two bodies shared by their masses (carMeet) —
+     not a wall's: rx, rz, their push, is left out of what driveStep knocks the car by.
+     Two driven cars are settled again by the server, so both pages take the same knock */
   let rx = 0, rz = 0;
   for (const o of VEH) {
-    if (o === c || Math.abs(o.x - c.x) > 10 || Math.abs(o.z - c.z) > 10 || !carsOverlapY(c, o)) continue;
-    const So = CAR_SPEC[o.kind], Bo = bodyBox(o); let deep = 0, touch = null;
-    for (const lx of L) for (const ox of [So.x1 - Bo.hw, (So.x0 + So.x1) / 2, So.x0 + Bo.hw]) {
-      const [cx, cz] = toWorld(c, lx, B.off), [qx, qz] = toWorld(o, ox, Bo.off), d = Math.hypot(cx - qx, cz - qz), R = r + Bo.hw;
-      if (d < R && d > 1e-5) {
-        const k = (R - d) / d, nx = (cx - qx) / d, nz = (cz - qz) / d;
-        c.x += (cx - qx) * k; c.z += (cz - qz) * k; rx += (cx - qx) * k; rz += (cz - qz) * k;
-        if (R - d > deep) { deep = R - d; touch = [nx, nz, cx - nx * r, cz - nz * r]; }
-      }
-    }
-    if (touch) carMeet(c, o, touch);
+    if (o === c || Math.abs(o.x - c.x) > 10 || Math.abs(o.z - c.z) > 10) continue;
+    const hit = carsMeet(c, o); if (!hit) continue;
+    c.x += hit.nx * hit.gap; c.z += hit.nz * hit.gap; rx += hit.nx * hit.gap; rz += hit.nz * hit.gap;
+    carMeet(c, o, [hit.nx, hit.nz, hit.px, hit.pz]);
   }
   // the buses, the trams, the trains and the tree trunks: the box of the body out of them (src/game/solids.js)
   solidPush(c, (lx, lz, m) => { hx += lx * m; hz += lz * m; mw += m; });
@@ -719,7 +723,7 @@ function carDrive(dt) {
   c.crew = 1 + (c.riders ? c.riders.filter(Boolean).length : 0);
   const yaw0 = c.yaw; let knock = driveStep(c, input, dt, carEnv());
   carWater(c, dt, true);
-  for (const b of H.bodies?.() || []) if (b && inBody(c, b.x, b.y, b.z, 0.3)) hitBody(c, b.x, b.z);
+  for (const b of H.bodies?.() || []) if (b && inBody(c, b.x, b.y, b.z, 0.3)) hitBodyOnce(c, b.id, b.x, b.z, now);
   knock = Math.max(knock, c.hit?.[4] || 0);   // another car met (carMeet) is not in driveStep's own knock
   carHurt(c, now);
   /* the camera feels the knock (up to a whole shake at 12 m/s), the landing and the kerbs (the sudden change of the body's
@@ -1189,8 +1193,8 @@ function carTick(dt) {
       }
       if (c.shove && !c.driver) shoveStep(c, dt, now);
       else if (c.glide && !c.driver) glideStep(c, dt);
-      else if (!c.driver && (c.coast || Math.hypot(c.v || 0, c.vl || 0) > 0.08 || Math.abs(c.r || 0) > 0.04)) {
-        c.coast = coastParkedCar(c, dt, carEnv()) ? 1 : 0;
+      else if (!c.driver && c.coast) {
+        if (!c.buf.length) c.coast = coastParkedCar(c, dt, carEnv()) ? 1 : 0;   // no snapshots yet, or a fight without a server: this page coasts
         carWater(c, dt, false);
       }
       else if (!near) c.wy = null;
@@ -1279,6 +1283,6 @@ const SEAT_KEYS = () => TOUCH ? '' : ' · ' + keyName(SET.keys.w1) + '–' + key
 
 // the ground, the asphalt, the walls and the houses exactly as the driver's car meets them, for the road swarm of the
 // tools (tools/road-swarm-page.mjs), which drives many cars over the city with this very physics
-const carEnv = () => ({ ground: carGround, road: tyrePaved, wet: tyreWet, bumps: true, collide: carCollide, blocked: inHouse, free: carFree });
+const carEnv = () => ({ ground: carGround, road: tyrePaved, wet: tyreWet, rail: (x, z) => Math.max(railTop(x, z, 8), railTop(x, z, 9)), bumps: true, collide: carCollide, blocked: inHouse, free: carFree });
 const carNow = () => CAR.me;   // the driven car, for the tools
 export { carEnv, carNow, carInit, carHello, carKnock, carMsg, carRiders, carGone, carDent, carSnap, carCorrect, carDied, carClear, carSpawned, carOwned, carUse, carSeat, carView, carDsc, carRescue, carDrive, carCam, carState, carTick, driving, atWheel, armed, rideAim, rideSpeed, carSeatOf, carSelf, carOutside };

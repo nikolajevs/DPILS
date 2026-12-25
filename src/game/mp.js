@@ -457,7 +457,7 @@ carInit({   // the cars of the garage (vehicles.js): the socket, the living play
   audio: () => { try { return { ctx: ac(), out: actx.master }; } catch (e) { return null; } },
   spot: (x, y, z) => spot(x, y, z),
   onEnter: () => { nadeCancel(); closeInv(); MP.firing = false; MP.scope = false; MP.glAim = false; },   // the hands go to the wheel
-  bodies: () => [...remotes.values()].filter(r => r.group.visible).map(r => ({ x: r.group.position.x, y: r.group.position.y, z: r.group.position.z })),
+  bodies: () => [...remotes.values()].filter(r => r.group.visible).map(r => ({ id: r.id, x: r.group.position.x, y: r.group.position.y, z: r.group.position.z })),
 });
 // a blast close by (k: 1 at the heart, 0 at the edge): after its bang the world goes dull and the ears ring, the closer the longer
 function deafen(k, delay) {

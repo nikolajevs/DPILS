@@ -356,5 +356,14 @@ export function loadWorld() {
   console.log(`world: ${B.length} buildings (${nHoles} courtyards and passages open, ${halls.size} hollow warehouses, ${homes.size} hollow homes, ${shops.size} hollow shops), ${wpolys.length} waters, ${q.length} ground points${D ? ` and ${D.n} tiles of 1 m detail` : ''}, ${foliage.count} crowns, ${foliage.hedges} hedges, ${fenceIdx.lines} fence lines and ${fenceIdx.piers} piers, ${foliage.areas} green areas, ${ladders.length} ladders, ${yards} yard things, ${trunks} trunks, ${poles} poles, ${Date.now() - t0} ms`);
   // open water a bot may swim (bots.mjs): not a house, not a hall's wall
   const swimmable = (x, z) => waterAt(x, z) && !buildingAt(x, z);
-  return { ...phys, fences: fenceIdx, trunkPath: trunkIndex(TK, ground), walkable, swimmable, wallCross, wallBy, navDoors, stairPosts, lootRooms, halls: plans.size, ground, floorAt, roofOver, buildingAt, water, waterAt, waterDepth, foliage, ladders, count: B.length };
+  // a car's corner in a fence, a hall wall, a trunk or a pole: the walker's berth is wider, the body of the car is not
+  function carBlocked(x, z) {
+    if (buildingAt(x, z)) return true;
+    let hit = false;
+    fences.near(x, z, 0.18, () => { hit = true; });
+    if (!hit) hallSegs.near(x, z, 0.18, () => { hit = true; });
+    if (!hit) yard.near(x, z, 2, (i, d) => { if (d < yard.s[i * 6 + 4] + 0.08) hit = true; });
+    return hit;
+  }
+  return { ...phys, fences: fenceIdx, trunkPath: trunkIndex(TK, ground), walkable, carBlocked, swimmable, wallCross, wallBy, navDoors, stairPosts, lootRooms, halls: plans.size, ground, floorAt, roofOver, buildingAt, water, waterAt, waterDepth, foliage, ladders, count: B.length };
 }

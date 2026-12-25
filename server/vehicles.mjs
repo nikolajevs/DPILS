@@ -14,9 +14,10 @@
      engine and the brakes, the steering, the ground under each wheel (the walk's own ground:
      sidewalks, bridge decks, ramparts), a kerb climbed and a wall stopped, the flight off a ledge. Each wheel
      pulls along and across its own patch; the axle forces of the bicycle model stay the mean of those pulls,
-     and the left-right difference adds a yaw moment. The server does not run the driven car: it checks the
-     speed and the body the driver reports and judges the run-over and the bullets against it. A car whose
-     driver has left keeps its speed and coasts (coastParkedCar) until the tyres stop it.
+     and each patch's own slip adds the left-right yaw. The server does not run the driven car: it checks the
+     speed and the body the driver reports, puts two driven cars apart when they still close, and judges the
+     run-over and the bullets against it. A car whose driver has left keeps its speed and coasts on the server
+     (coastParkedCar) until the tyres stop it.
    The numbers are a game's, not a test bench's: the "семёрка" quick and nimble, the Volga long and heavy, the
    UAZ slower on the asphalt but the one that keeps its speed on the grass and climbs a high kerb, the
    two BMW M5 the quickest of all on the asphalt and the worst off it, the two rally cars (the Quattro, the Impreza) sure of
@@ -155,6 +156,31 @@ export function hitBody(c, x, z) {
   const [lx, lz] = toLocal(c, x, z);
   c.r = (c.r || 0) + clamp(-lz * sp * share * 0.08, -0.6, 0.6);
   return sp * (1 - k);
+}
+// the same body is struck once in RUN.gapMs, as the server's run-over
+export function hitBodyOnce(c, id, x, z, now) {
+  c.hitAt ??= {};
+  if (now - (c.hitAt[id] || 0) < RUN.gapMs) return 0;
+  const lost = hitBody(c, x, z); if (lost) c.hitAt[id] = now;
+  return lost;
+}
+// two car boxes overlap on the map: a cheap separating test of the two oriented rectangles
+export function carsMeet(a, b) {
+  if (!carsOverlapY(a, b)) return null;
+  const A = CAR_SPEC[a.kind], B = CAR_SPEC[b.kind], Ba = bodyBox(a), Bb = bodyBox(b);
+  const [acx, acz] = toWorld(a, (A.x0 + A.x1) / 2, Ba.off), [bcx, bcz] = toWorld(b, (B.x0 + B.x1) / 2, Bb.off);
+  const af = [-Math.sin(a.yaw), -Math.cos(a.yaw)], ar = [Math.cos(a.yaw), -Math.sin(a.yaw)];
+  const bf = [-Math.sin(b.yaw), -Math.cos(b.yaw)], br = [Math.cos(b.yaw), -Math.sin(b.yaw)];
+  const axes = [af, ar, bf, br], halfA = [(A.x1 - A.x0) / 2, Ba.hw], halfB = [(B.x1 - B.x0) / 2, Bb.hw];
+  let best = Infinity, nx = 0, nz = 0;
+  for (const [ux, uz] of axes) {
+    const ra = Math.abs(ux * af[0] + uz * af[1]) * halfA[0] + Math.abs(ux * ar[0] + uz * ar[1]) * halfA[1];
+    const rb = Math.abs(ux * bf[0] + uz * bf[1]) * halfB[0] + Math.abs(ux * br[0] + uz * br[1]) * halfB[1];
+    const d = (bcx - acx) * ux + (bcz - acz) * uz, gap = ra + rb - Math.abs(d);
+    if (gap <= 0) return null;
+    if (gap < best) { best = gap; nx = d < 0 ? ux : -ux; nz = d < 0 ? uz : -uz; }   // from b to a
+  }
+  return { nx, nz, px: (acx + bcx) / 2, pz: (acz + bcz) / 2, gap: best };
 }
 /* the seats: 0 — the wheel (c.driver), 1… — the passengers' (c.riders, one id or 0 for each place of the spec's pass).
    Anybody may take any free one, in anybody's car */
@@ -310,7 +336,7 @@ const KNOCK_R = 2.6, AIR_R = 1.6, AIR_PR = 2, CAR_E = 0.2;   // CAR_E: the bounc
    (rear), the gas breaks the rear wheels loose, the UAZ drives its rear axle alone; the steering key asks for the angle of the
    slide (S.beta × (angle + gas·angleK)) and the car is brought to it (beta 1/s, yaw, cap), so the slide is held, narrowed and
    swung over by the keys and the car does not spin round; push keeps the speed of the slide up (m/s² along its way) */
-export const DSC = { lat: 1.42, yaw: 7, cap: 7, hold: 0.09, pull: 2.2 };
+export const DSC = { lat: 1.4, yaw: 6.4, cap: 6.6, hold: 0.09, pull: 2.2 };
 export const DRIFT = { front: 1.4, rear: 1.05, angle: 0.3, angleK: 0.5, beta: 2.6, yaw: 6, cap: 9, push: 2.5 };
 const pk = s => (s > 1e-6 ? Math.sin(1.5 * Math.atan(1.732 * s)) / s : 2.598);
 // Two evenly loaded tyres have slightly more grip than the same axle riding on one tyre.
@@ -385,7 +411,8 @@ export function standUp(c, env, to = null) {
 }
 function standStep(c, S, dt, env) {
   const u = c.up, p = u.to, hc = S.hcg; u.t += dt;
-  const q = clamp(u.t / TUMBLE.up, 0, 1), k = q * q * (3 - 2 * q), turn = wrapPi(p.yaw - u.yaw);
+  const up = Math.abs(u.roll) > 2.2 ? TUMBLE.up * 1.35 : TUMBLE.up;
+  const q = clamp(u.t / up, 0, 1), k = q * q * (3 - 2 * q), turn = wrapPi(p.yaw - u.yaw);
   c.v = c.vl = c.r = c.vy = c.rollW = 0; c.steer *= 0.9; c.rpm = S.idle; c.cut = false; c.air = false;
   const roll0 = c.roll || 0;
   c.yaw = u.yaw + turn * k; c.pitch = u.pitch + (p.pitch - u.pitch) * k; c.roll = u.roll + (p.roll - u.roll) * k;
@@ -594,8 +621,7 @@ export function coastParkedCar(c, dt, env) {
   c.ax = c.ax || 0; c.ay = c.ay || 0;
   driveStep(c, { thr: 0, str: 0, hand: false, dsc: true }, dt, env);
   const grade = c.wy ? (c.wy[0] + c.wy[1] - c.wy[2] - c.wy[3]) / (2 * S.wb) : 0;
-  if (Math.abs(grade) < 0.02) { const k = Math.exp(-0.55 * dt); c.v *= k; c.vl = (c.vl || 0) * k; c.r = (c.r || 0) * k; }
-  if (Math.hypot(c.v || 0, c.vl || 0) < 0.25 && Math.abs(grade) < 0.02) { c.v = 0; c.vl = 0; c.r = 0; }
+  if (Math.hypot(c.v || 0, c.vl || 0) < 0.12 && Math.abs(grade) < 0.02) { c.v = 0; c.vl = 0; c.r = 0; }
   return Math.hypot(c.v || 0, c.vl || 0) > 0.04 || Math.abs(c.r || 0) > 0.03 || !!c.air || !!c.tumble;
 }
 
@@ -629,7 +655,7 @@ function serviceBrakes(c, s, grip, lat, abs, brake, drive, hand, h) {
     const sideSlip = across / (AP * scale), rimScale = KP * scale;
     const stiffness = grip[i] * pk(Math.hypot((initial - along) / rimScale, sideSlip)) / rimScale;
     const inertia = wheelMass + h * stiffness;
-    const pull = drive * (s.drive === '4wd' && abs ? 0.25 : front ? 0 : 0.5);
+    const pull = drive * (s.drive === '4wd' ? 0.25 : front ? 0 : 0.5);
     const freeRim = (wheelMass * initial + h * (stiffness * along + pull)) / inertia;
     const torque = brake * (front ? s.brakeBias : 1 - s.brakeBias) / 2;
     let rim = Math.sign(freeRim) * Math.max(0, Math.abs(freeRim) - h * torque / inertia);
@@ -671,7 +697,8 @@ export function driveStep(c, inp, dt, env) {
   const surf = env.road ? contacts.map(([x, z], i) => +env.road(x, z, c.wy[i]) || 0) : [1, 1, 1, 1];
   const paved = surf.map(k => Number(k > 0));
   const wet = env.wet ? contacts.map(([x, z]) => env.wet(x, z)) : null;
-  const mu = surf.map((k, i) => (k ? S.mu * (k === 2 ? SURF.setts : 1) : S.muOff) * (wet ? 1 - wet[i] * (k === 2 ? SURF.wetSetts : k ? SURF.wet : SURF.wetOff) : 1) * wear);
+  c.rail = env.rail ? contacts.map(([x, z]) => env.rail(x, z) > 0.02) : null;
+  const mu = surf.map((k, i) => (k ? S.mu * (k === 2 ? SURF.setts : 1) : S.muOff) * (wet ? 1 - wet[i] * (k === 2 ? SURF.wetSetts : k ? SURF.wet : SURF.wetOff) : 1) * wear * (i % 2 ? 1 : 1 - 0.08 * dmg) * (c.rail?.[i] ? 0.82 : 1));
   if (!c.tumble && Math.abs(c.roll) > 1.2) startTumble(c, S, 0);   // taken over on its side (put back there by the server)
   if (c.tumble) return tumbleStep(c, S, inp, dt, env);
   c.calm = Math.min(9, (c.calm ?? 9) + dt);
@@ -738,7 +765,8 @@ export function driveStep(c, inp, dt, env) {
   const brakeDemand = thr < -0.05 && u0 > 0.5 && c.gear >= 0 ? -thr : thr > 0.05 && u0 < -0.5 && c.gear < 0 ? thr : 0;
   // the engine brakes with the gas off, once the clutch is in (above the idle revs in the gear)
   const eb = Math.abs(thr) < 0.05 && c.gear >= 0 && Math.abs(u0) > 1 ? (0.25 + 0.1 * gr) * clamp((gearRpm(S, u0, c.gear) - S.idle) / 600, 0, 1) : 0;
-  const four = S.drive === '4wd' && dsc;
+  const four = S.drive === '4wd', slideAsk = !dsc && Math.abs(c.key) > 0.35 && thr > 0.35;
+  const frontShare = four ? (dsc ? 0.5 : slideAsk ? 0.06 : 0.32) : 0;
   const staticFront = GT * (1 - S.cg) / 2, staticRear = GT * S.cg / 2;
   const grip = [0, 0, 0, 0];
   const hadFootBrake = !!c.brakeRim;
@@ -773,7 +801,7 @@ export function driveStep(c, inp, dt, env) {
       const sd = Math.sin(c.steer), cd = Math.cos(c.steer);
       // the front axle: its own frame turned by the steering
       const fu = u * cd + (vl + r * a) * sd, fl = -u * sd + (vl + r * a) * cd;
-      let fx = four ? drive * 0.5 : 0;
+      let fx = drive * frontShare;
       if (four) {   // the front axle turns by its own: more pull than grip spins the front wheels, and they hold the side worse
         c.wsF = c.wsF || 0;
         if (Math.abs(fx) > Ff) { c.wsF = Math.min(8, c.wsF + (Math.abs(fx) - Ff) * 2 * h); fx = Math.sign(fx) * Ff * 0.95; }
@@ -821,7 +849,7 @@ export function driveStep(c, inp, dt, env) {
            counts less and less, one on the grass beside a wheel on the asphalt hardly at all — the driver keeps his foot
            down and it spins by itself, several times the launch slip; the engine's revs (the cage, ws) are kept from
            running away all the same */
-        let f0 = four ? drive * 0.5 : drive;
+        let f0 = drive * (1 - frontShare);
         if (rearLoad > 0 && f0 > 0) {
           const wL = loads[2] * (paved[2] ? 1 : 0.25), wR = loads[3] * (paved[3] ? 1 : 0.25);
           const tilt = wL + wR > 0 ? (wL - wR) / (wL + wR) : 0, held = c.ws + tilt * e, guard = Math.max(2.5 * wsMax, 3), gband = 0.25 * guard;
@@ -843,7 +871,7 @@ export function driveStep(c, inp, dt, env) {
         rearSlip = rearS;
         slip = Math.max(slip, rearS[0], rearS[1]);
       } else {   // reverse: the wheels roll with the road, up to their grip
-        const wantX = four ? drive * 0.5 : drive;
+        const wantX = drive * (1 - frontShare);
         let cap;
         if (drive && Math.abs(wantX) > Fr) c.ws = Math.min(10, c.ws + (Math.abs(wantX) - Fr) * 5 * h);   // more pull than grip: the wheels spin up
         else c.ws -= clamp(c.ws, -16 * h, 16 * h);
@@ -857,12 +885,19 @@ export function driveStep(c, inp, dt, env) {
       Fu = braked ? braked.forward : rx + fx * cd - fy * sd;
       Fl = braked ? braked.lateral : ry + fy * cd + fx * sd;
       let yawMoment = braked ? braked.moment : a * (fy * cd + fx * sd) - b * ry;
-      if (!braked && u > 1) {   // the four patches: the left and the right wheels pull the side apart, and that turns the car
-        const t2s = S.track / 2, gL = grip[0] + grip[2], gR = grip[1] + grip[3], split = (gR - gL) / Math.max(0.4, gL + gR);
-        yawMoment += split * Fl * t2s * 0.08;
-        const fyL = grip[0] * tyre(Math.atan2(vl + r * a, Math.max(Math.abs(u), 1.5))) + grip[2] * tyre(Math.atan2(vl - r * b, Math.max(Math.abs(u), 1.5)));
-        const fyR = grip[1] * tyre(Math.atan2(vl + r * a, Math.max(Math.abs(u), 1.5))) + grip[3] * tyre(Math.atan2(vl - r * b, Math.max(Math.abs(u), 1.5)));
-        yawMoment += (fyR - fyL) * t2s * 0.012;
+      if (!braked && u > 1) {   // each patch pulls across its own slip; the left-right difference turns the car
+        const t2s = S.track / 2; let yawW = 0, FlW = 0;
+        for (let k = 0; k < 4; k++) {
+          const front = k < 2, arm = front ? a : -b, side = k % 2 ? t2s : -t2s;
+          const uk = u + side * r, vk = vl + arm * r, sd = front ? Math.sin(c.steer) : 0, cd = front ? Math.cos(c.steer) : 1;
+          const along = uk * cd + vk * sd, across = -uk * sd + vk * cd;
+          const fy = -grip[k] * lat[front ? 0 : 1] * tyre(Math.atan2(across, Math.max(Math.abs(along), 1.5)));
+          const bodyY = fy * cd, bodyX = -fy * sd;
+          FlW += bodyY; yawW += arm * bodyY + side * bodyX;
+        }
+        const w = dsc ? 0.18 : 0.02;
+        Fl = Fl * (1 - w) + FlW * w;
+        yawMoment = yawMoment * (1 - w * 1.2) + yawW * (w * 1.2);
       }
       let rolling = 0;
       for (let k = 0; k < 4; k++) rolling += loads[k] / GT * (paved[k] ? S.roll : S.rollOff + S.offK * Math.abs(u));
@@ -925,7 +960,7 @@ export function driveStep(c, inp, dt, env) {
     } else {
       // Momentum keeps its world direction when the chassis turns in flight.
       c.r *= Math.exp(-AIR_R * h);
-      const pr = Math.exp(-AIR_PR * h); c.pitchRate = c.pitchRate * pr - 2 * c.pitch * h; c.rollRate = c.rollRate * pr - 6 * c.roll * h;   // and it levels out: it comes down on its wheels
+      const pr = Math.exp(-AIR_PR * h); c.pitchRate = c.pitchRate * pr - 0.7 * c.pitch * h; c.rollRate = c.rollRate * pr - 2.2 * c.roll * h;   // the air steadies it; the wheels catch the landing
       const angle = c.r * h, cos = Math.cos(angle), sin = Math.sin(angle);
       c.v = u * cos + vl * sin; c.vl = vl * cos - u * sin;
       const direction = c.gear < 0 ? -1 : 1, rim = u + direction * c.ws;
