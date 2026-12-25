@@ -1320,14 +1320,17 @@ async function buildLines() {
   /* ---------- rounded corners ----------
      The kerbs of two streets used to end at a junction in a sharp corner, each running on into the other's stone, and
      the sidewalk slabs met there square: every block of the city had right-angled corners of stone. A real corner is
-     rounded. Where the kerb runs of two streets end within 0.9 m of each other at the corner of a block (the sidewalk
-     inside the angle, 35-145°), both are cut back to the tangent points of an arc — 6 m at a primary or secondary street,
-     5 m at a tertiary, 4 m between residential ones (by the smaller street), less where a run is too short, 3 m at least
-     — and a kerb is laid round the arc; the asphalt of the main street fills the corner outside it, with its gutter
-     shadow, and the sidewalk slabs of both streets are cut along the arc (clipEdge, filInt: inside the kite of the corner
-     and outside the circle). Not on bridges or in the cutting, not at roundabouts or on the one-way ramps, not where a
-     tram track or a landmark's paved floor runs through the corner. Lamps and signal posts that stood on the corner are
-     moved back onto the sidewalk (outFil). */
+     rounded. Where the kerb runs of two streets end within 0.9 m of each other at the corner of a block (1.7 m on a
+     second pass; the sidewalk inside the angle, 15-165°), both are cut back to the tangent points of an arc — 6 m at a
+     primary or secondary street, 5 m at a tertiary, 4 m between residential ones (by the smaller street), wider at a
+     shallow bend, less where a run is too short, down to 0.8 m — and a kerb is laid round the arc. The arc is found
+     between the two kerbs as they run, bends and all (corner-arcs.mjs). The asphalt fills the corner outside it, with
+     its gutter shadow, and the sidewalk slabs of both streets are cut along the arc (clipEdge, filInt: inside the kite
+     of the corner and outside the circle). In the same way: the ways into the yards (driveways), the outer side of a
+     bend no curve fits into (bends), the lanes and the country roads where they meet (lanes), the ends of the kerbs at
+     a roundabout (rings). Not on the real slope of an overpass or the cutting, not where a tram track on a bed of its
+     own or a landmark's paved floor runs through the corner. Lamps and signal posts that stood on the corner are moved
+     back onto the sidewalk (outFil). */
   const KR = [6, 6, 5, 4], kerbs = new KerbB(); let kSeq = 0;
   if (vbMedian.length === 2) {
     // Close the island with a half round kerb and pave the wedge between the two white lines.
