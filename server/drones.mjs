@@ -235,9 +235,10 @@ export function createRaid(g) {
       if (!v.alive || t <= v.protectUntil || v.siege) continue;
       const c = [v.x, v.y - 0.41 * (v.eye || 1.7), v.z], dx = c[0] - o[0], dy = c[1] - o[1], dz = c[2] - o[2], dist = Math.hypot(dx, dy, dz);
       if (dist >= R) continue;
-      const cover = (blocked(o, c) ? 1 : 0) + (blocked(o, [v.x, v.y - 0.1, v.z]) ? 1 : 0);
-      if (cover === 2) continue;
-      const k = (1 - dist / R) * (cover ? 0.5 : 1);
+      const head = [v.x, v.y - 0.1, v.z], through = g.through || (() => 1);   // through: the metal of the car he sits in (crew.mjs)
+      const open = ((blocked(o, c) ? 0 : through(v, o, c)) + (blocked(o, head) ? 0 : through(v, o, head))) / 2;
+      if (!open) continue;
+      const k = (1 - dist / R) * open;
       g.hurt(v, Math.round(DRONES.dmg * d.K.dmg * k), o);
       if (!v.alive) { if (raid) raid.kills++; continue; }
       let ux, uy, uz;

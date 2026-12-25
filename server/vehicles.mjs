@@ -236,11 +236,15 @@ export function inMetal(c, x, y, z) {
   const S = CAR_SPEC[c.kind], [lx, across] = toLocal(c, x, z), [up, lz] = rolled(c, y - c.y, across);
   return up >= S.clear && up <= S.belt && lx > S.x0 && lx < S.x1 && Math.abs(lz) < S.hw;
 }
+// the ray from o along d in the car's own frame [forward, up, right]: p its start, v its way
+export function carRay(c, o, d) {
+  const [fx, fz, rx, rz] = ax(c), dx = o[0] - c.x, dz = o[2] - c.z;
+  return { p: [dx * fx + dz * fz, ...rolled(c, o[1] - c.y, dx * rx + dz * rz)], v: [d[0] * fx + d[2] * fz, ...rolled(c, d[1], d[0] * rx + d[2] * rz)] };
+}
 /* the bullet from o along d (unit) against the metal of the body: the distance to it, or Infinity. A slab test in the
    car's own frame (its yaw; the roll of a car lying over, not the few degrees of one on a slope) */
 export function bodyRay(c, o, d, len = Infinity) {
-  const S = CAR_SPEC[c.kind], [fx, fz, rx, rz] = ax(c), dx = o[0] - c.x, dz = o[2] - c.z;
-  const p = [dx * fx + dz * fz, ...rolled(c, o[1] - c.y, dx * rx + dz * rz)], v = [d[0] * fx + d[2] * fz, ...rolled(c, d[1], d[0] * rx + d[2] * rz)];
+  const S = CAR_SPEC[c.kind], { p, v } = carRay(c, o, d);
   const lo = [S.x0, S.clear, -S.hw], hi = [S.x1, S.belt, S.hw];
   let t0 = 0, t1 = len;
   for (let i = 0; i < 3; i++) {

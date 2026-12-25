@@ -278,6 +278,14 @@ function fencePass(tr, e) {
   else { out(4, 1.5, 4, 0.5, 0.03, 0.022, lit(fx.chips || 0x6e5034), 0.95, -9); out(2, 0.4, 1, 0.5, 0.05, 0.22, lit(fx.dust), 0.4, -1); }
   if (fencePassFn) fencePassFn(x, y, z, e.mat);
 }
+// a bullet through the door of a car (server/crew.mjs platesOn): sparks and flakes of paint thrown back and on along the flight,
+// the knock of sheet steel. No hole: the marks lie on the city, a car drives away from them
+function platePass(tr, at) {
+  const [x, y, z] = bulletAt(tr.o, tr.d, at, tr.speed, tr.k, [0, 0, 0], tr.walls), d = bulletDir(tr.d, at, tr.speed, tr.k, [0, 0, 0], tr.walls);
+  for (let i = 0; i < 8; i++) { const v = i < 5 ? -rnd(0.6, 2.4) : rnd(1.5, 4.5); puff(x, y, z, d[0] * v + rnd(-1.1, 1.1), d[1] * v + rnd(-0.2, 1.4), d[2] * v + rnd(-1.1, 1.1), rnd(0.12, 0.26), 0.032, 0.008, 0xffc873, 0.95, -9); }
+  puff(x, y, z, -d[0] * 0.5, 0.25, -d[2] * 0.5, 0.4, 0.04, 0.16, lit(FX.metal.dust), 0.35, -0.6);
+  if (fencePassFn) fencePassFn(x, y, z, 'metal');
+}
 // the crossings the streak has passed by its head h: their holes; before the end of the path only (a body may cut it)
 function passFences(tr, h) {
   const q = tr.pass;
@@ -331,13 +339,14 @@ function drawStreaks() {
   STREAKS.geometry.setDrawRange(0, 2 * n);
   for (const a of [p, c]) { a.clearUpdateRanges(); a.addUpdateRange(0, 2 * n * a.itemSize); a.needsUpdate = true; }
 }
-const wallsOf = raw => Array.isArray(raw) ? raw.map(w => Array.isArray(w) ? { at: w[0], f: w[1] } : w) : null;
+const wallsOf = raw => Array.isArray(raw) ? raw.map(w => Array.isArray(w) ? { at: w[0], f: w[1], car: w[2] } : w) : null;
 const dirAt = tr => t => bulletDir(tr.d, t, tr.speed, tr.k, [0, 0, 0], tr.walls);
 function dropTracer(tr) { if (tr.bid) byBid.delete(tr.bid); }
 function armLeg(tr, o, d, len, speed, walls) {
   tr.o = o; tr.d = d; tr.legLen = len; tr.speed = speed; tr.walls = walls || null;
   tr.ev = fenceEvents(o, d, len, speed, tr.k, tr.walls); tr.pass = tr.ev.filter(e => !e.stop && e.t < len - 0.1);
-  tr.out = (tr.walls || []).map(x => x.at).filter(at => at < len - 0.3 && !tr.ev.some(e => Math.abs(e.t - at) < 0.2));   // the far faces of the houses it punches (a fence draws its own)
+  tr.plates = (tr.walls || []).filter(x => x.car && x.at < len - 0.05).map(x => x.at);   // the doors of the cars it goes through
+  tr.out = (tr.walls || []).filter(x => !x.car).map(x => x.at).filter(at => at < len - 0.3 && !tr.ev.some(e => Math.abs(e.t - at) < 0.2));   // the far faces of the houses it punches (a fence draws its own)
   tr.glass = glassEvents(o, d, len, t => o[1] + d[1] * t - bulletDrop(t, speed, tr.k, tr.walls));
   tr.cars = carGlassEvents(o, d, len, tr.leg ? 0 : tr.back);
 }
@@ -513,7 +522,7 @@ function tickFx(dt) {
       if (ricoFn) ricoFn(at[0], at[1], at[2]);
       tr.leg = 1; armLeg(tr, tr.bounce.o, tr.bounce.d, tr.bounce.len, tr.bounce.speed, tr.bounce.walls);
     }
-    if (!tr.done) { const local = tr.leg === 1 ? head - tr.leg1 : head; passFences(tr, local); while (tr.out && tr.out.length && tr.out[0] <= local) wallExit(tr, onPath(tr, head), tr.out.shift()); if (tr.glass.length) passGlass(tr, local, dirAt(tr)); if (tr.cars.length) passCarGlass(tr.cars, local, tr.w, tr.d, tr.len); }
+    if (!tr.done) { const local = tr.leg === 1 ? head - tr.leg1 : head; passFences(tr, local); while (tr.out && tr.out.length && tr.out[0] <= local) wallExit(tr, onPath(tr, head), tr.out.shift()); while (tr.plates.length && tr.plates[0] <= local) platePass(tr, tr.plates.shift()); if (tr.glass.length) passGlass(tr, local, dirAt(tr)); if (tr.cars.length) passCarGlass(tr.cars, local, tr.w, tr.d, tr.len); }
     if (!tr.done && head >= tr.len) {
       tr.done = true;
       const pane = showImpact(tr);

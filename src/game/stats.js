@@ -1,5 +1,5 @@
 import { $ } from '../core/env.js';
-import { WEAPONS, W_NADE, W_FIRE, W_CAR } from '../../server/combat.mjs';
+import { WEAPONS, W_NADE, W_FIRE, W_CAR, W_CRASH } from '../../server/combat.mjs';
 import { setPic } from './inventory.js';
 import { onPic } from './inv-icons.js';
 import { keys } from './player.js';
@@ -63,12 +63,13 @@ const weapons = [
   { id: W_NADE, name: 'Граната', key: 'nade' },
   { id: W_FIRE, name: 'Напалм', key: 'napalm' },
   { id: W_CAR, name: 'Наезд', key: '' },
+  { id: W_CRASH, name: 'Таран', key: '' },
 ];
 onPic(key => {
   if (panel.open) for (const pic of panel.querySelectorAll('.inv-pic')) if (pic.dataset.pic === key) setPic(pic, key);
 });
 function breakdown(T) {
-  const rows = weapons.map(w => ({ ...w, n: T.by[w.id] || 0 })).filter(w => w.id !== W_CAR || w.n);
+  const rows = weapons.map(w => ({ ...w, n: T.by[w.id] || 0 })).filter(w => (w.id !== W_CAR && w.id !== W_CRASH) || w.n);
   // Old totals may lack part of the weapon breakdown.
   const rest = T.kills - rows.reduce((sum, w) => sum + w.n, 0);
   if (rest > 0) rows.push({ name: 'Другое', n: rest, key: '' });
@@ -115,7 +116,7 @@ function weaponList(T, rows) {
     const row = el('li', w.n ? '' : 'unused'), pic = el('span', 'inv-pic');
     pic.setAttribute('aria-hidden', 'true');
     if (w.key) setPic(pic, w.key);
-    else if (w.id === W_CAR) pic.append($('stCar').content.cloneNode(true));
+    else if (w.id === W_CAR || w.id === W_CRASH) pic.append($('stCar').content.cloneNode(true));
     const track = el('span', 'st-track'), fill = el('i');
     fill.style.width = (T.kills ? w.n * 100 / T.kills : 0) + '%';
     track.append(fill);

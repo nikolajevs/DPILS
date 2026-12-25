@@ -123,6 +123,7 @@ export const W_CAR = 13;   // the kill feed: run over by a player's car (the car
 // the kill feed: knocked down by the public transport of the timetable — a tram, a bus (a coach too), a train
 export const W_TRAM = 14, W_BUS = 15, W_TRAIN = 16;
 export const W_DRONE = 17;   // the kill feed: an FPV kamikaze drone of the «Горячие небеса» raid (DRONES below) — nobody's
+export const W_CRASH = 18;   // the kill feed: killed in a car by its crash (crew.mjs) — nobody's, or the driver's who rammed it
 /* the public transport hits: the timetable's vehicles run on the pages (src/transit), the page that sees one meet a
    body reports it ('traffic'), the server hurts. From 1.5 m/s on: (v − 1)·30 hp — a tram pulling off at 3 m/s takes 60,
    at a walking run of 4.5 m/s and more it kills; the report's speed is capped at vMax (a train at full speed), the body
