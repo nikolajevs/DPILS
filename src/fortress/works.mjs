@@ -25,7 +25,7 @@ const OUTWORK = { lvl: 92.05, h: 4.75, face: [[-2799.6, -50.7], [-2797.1, -61.6]
    of the portal; h: the height of the portal over the floor; lvl: the floor, [u, metres above sea level], level across;
    cut: behind the town end of a postern, buried in the slope of the rampart, an open cut as far as u. The Nicholas gate has
    a house of its own behind the rampart (house: u from, to, half its width; roof: its ridge and its eaves above sea level)
-   and its bridge (deck: the middle of its two ends [u, v], the far one first; rail: half its width); from hall[0] on its
+   and its bridge (deck: the middle of its two ends [u, v], the far one first; rail: half its width; deckLine below); from hall[0] on its
    passage is wider: hall: u, pw, ys, rise. wings: the walls that go on from a portal and curve away as the slope behind
    them falls, [u, v] from the portal outwards. */
 const GATES = [
@@ -43,7 +43,8 @@ function gatesOf(FT) {
     const k = GATES.find(q => Math.hypot(q.x - o.cx, q.z - o.cz) < 6); if (!k) continue;
     let ux = o.ux, uz = o.uz; if (k.turn) { ux = -o.uz; uz = o.ux; }          // the Nicholas gate is crossed along its short side
     if ((FORT_CIRCLE.cx - o.cx) * ux + (FORT_CIRCLE.cz - o.cz) * uz < 0) { ux = -ux; uz = -uz; }
-    FG.push({ ...k, f: [o.cx, o.cz, ux, uz], far: Math.max(k.a, k.a2, k.deck ? -k.deck[0][0] : 0, k.W) + 5 });
+    const g = { ...k, f: [o.cx, o.cz, ux, uz], far: Math.max(k.a, k.a2, k.deck ? -k.deck[0][0] : 0, k.W) + 8 }; FG.push(g);
+    if (k.deck) g.quay = OUTWORK.quay.map(p => deckAt(g, ...lmL(g.f, ...p))).sort((a, b) => a[1] - b[1]);
   }
   return FG;
 }
@@ -52,8 +53,28 @@ function gateLevel(g, u) { const L = g.lvl; if (u <= L[0][0]) return L[0][1]; fo
 // half the width of its passage at u, and its vault at v over the floor
 const gateHalf = (g, u) => g.hall && u > g.hall[0] ? g.hall[1] : g.pw;
 const gateVault = (g, u, v) => { const [pw, ys, rise] = g.hall && u > g.hall[0] ? g.hall.slice(1) : [g.pw, g.ys, g.rise]; return ys + rise * Math.sqrt(Math.max(0, 1 - (v / pw) ** 2)); };
-// the bridge of the Nicholas gate: how far a point is along it (0 at the field, 1 at the gate) and to the side of its middle
-function deckAt(g, u, v) { const [[u0, v0], [u1, v1]] = g.deck, du = u1 - u0, dv = v1 - v0, l2 = du * du + dv * dv, t = ((u - u0) * du + (v - v0) * dv) / l2; return [t, ((v - v0) * du - (u - u0) * dv) / Math.sqrt(l2)]; }
+/* The bridge of the Nicholas gate, along its axis: s from the middle of its far end towards the gate, d to the right of one
+   who walks there. It lands on the yard of the outwork, whose edge (quay) runs aslant 2–3.6 m before s = 0, behind a sill
+   of flagstones SILL wide, LIP over the planks; from s = TURN on its left side spreads to the corner of the yard (the photographs of 2020; the
+   outline in OpenStreetMap). Between the edge of the yard and a deck cut off square at s = 0 the wheels fell in. On both
+   sides a walk WALK wide lies STEP over the planks of the middle. */
+const BRIDGE = { SILL: 0.55, TURN: 2.2, SPREAD: 0.685, WALK: 1.1, STEP: 0.14, LIP: 0.045 };
+function deckAt(g, u, v) { const [[u0, v0], [u1, v1]] = g.deck, du = u1 - u0, dv = v1 - v0, l = Math.hypot(du, dv); return [((u - u0) * du + (v - v0) * dv) / l, ((v - v0) * du - (u - u0) * dv) / l]; }
+const deckUV = (g, s, d) => { const [[u0, v0], [u1, v1]] = g.deck, l = Math.hypot(u1 - u0, v1 - v0), a = (u1 - u0) / l, b = (v1 - v0) / l; return [u0 + a * s - b * d, v0 + b * s + a * d]; };   // back into the frame of the gate
+// the edge of the yard at d, and the left edge of the deck at s
+const quayAt = (g, d) => { const Q = g.quay, k = Q.length > 2 && d > Q[1][1] ? 1 : 0, [a, b] = [Q[k], Q[k + 1]]; return a[0] + (b[0] - a[0]) * (d - a[1]) / (b[1] - a[1]); };
+const deckLeft = (g, s) => -g.rail - Math.max(0, BRIDGE.TURN - s) * BRIDGE.SPREAD;
+// the rails of the bridge, [s, d] from one end to the other; they meet those of the yard (OUTWORK.rails)
+const deckRails = g => { const l = Math.hypot(g.deck[1][0] - g.deck[0][0], g.deck[1][1] - g.deck[0][1]), q = quayAt(g, g.quay[0][1]); return [[[g.quay[2][0] - 0.4, g.rail], [l, g.rail]], [[q, deckLeft(g, q)], [BRIDGE.TURN, -g.rail]], [[BRIDGE.TURN, -g.rail], [l, -g.rail]]]; };
+// what the deck and its sill carry at (u, v), metres over the page's zero; NaN beside them
+function deckY(g, u, v) {
+  const [s, d] = deckAt(g, u, v), L = deckLeft(g, s); if (d > g.rail + 0.1 || d < L - 0.1) return NaN;
+  const q = quayAt(g, d); if (s < q - BRIDGE.SILL) return NaN;
+  const walk = s > q && (d > g.rail - BRIDGE.WALK || d < L + BRIDGE.WALK * (s < BRIDGE.TURN ? Math.hypot(1, BRIDGE.SPREAD) : 1));
+  return gateLevel(g, u) - FS.zero + (walk ? BRIDGE.STEP : s < q ? BRIDGE.LIP : 0);
+}
+// a point on the deck, asked from the height y (a wheel, a foot)
+const onBridge = (x, z, y) => FS.gates.some(g => { if (!g.deck) return false; const [u, v] = lmL(g.f, x, z); return u < -g.a && Math.abs(y - deckY(g, u, v)) < 0.6; });
 
 /* What the cadastre and OpenStreetMap have as houses and the page builds in another way: the blocks of the gates, the
    buildings modelled by hand (houses.mjs) and the casemates — vaults under the earth of the works, whose tops are ground
@@ -89,7 +110,7 @@ function fortY(x, z, y = null) {
     if (u >= -g.a && u <= g.a2) {
       if (s < gateHalf(g, u)) { const h = gateLevel(g, u) - FS.zero; if (y == null || y < h + gateVault(g, u, v)) return h; }
       if (g.house && u > g.house[0] && s < g.house[2]) return g.roof[0] - (g.roof[0] - g.roof[1]) * s / g.house[2] - FS.zero;
-    } else if (g.deck && u < 0) { const [t, d] = deckAt(g, u, v); if (t >= 0 && t <= 1 && Math.abs(d) < g.rail + 0.1) { const h = gateLevel(g, u) - FS.zero; if (y == null || y > h - 0.6) return h; } }
+    } else if (g.deck && u < 0) { const h = deckY(g, u, v); if (h === h && (y == null || y > h - 0.6)) return h; }
   }
   return L.at(x, z) - FS.zero;
 }
@@ -98,6 +119,13 @@ function fortY(x, z, y = null) {
    The retaining walls in pieces of 3 m or so: ax, az, bx, bz, the line; la, lb its foot and ha, hb its top at the two ends;
    nx, nz the unit normal to the low side; s: how far along its wall the piece begins; kon: how far along a wing of the
    Konstantin gate (0 … 1), else null. The openings of the gates are left out: portal, of the pieces beside one, the gate. */
+// a piece whose top falls under its foot before its end: there it is a wall of the other side, as a piece of its own
+function uncross(p) {
+  const a = p.ha - p.la, b = p.hb - p.lb; if (a * b >= 0 || Math.min(a, b) > -0.1) return [p];
+  const t = a / (a - b), x = p.ax + (p.bx - p.ax) * t, z = p.az + (p.bz - p.az) * t, h = p.la + (p.lb - p.la) * t, one = { ...p, bx: x, bz: z, lb: h, hb: h, len: p.len * t }, two = { ...p, ax: x, az: z, la: h, ha: h, len: p.len * (1 - t) };
+  const turned = q => ({ ...q, ax: q.bx, az: q.bz, bx: q.ax, bz: q.az, la: q.hb, lb: q.ha, ha: q.lb, hb: q.la, nx: -q.nx, nz: -q.nz });
+  return a < 0 ? [turned(one), two] : [one, turned(two)];
+}
 function fortWallPieces() {
   const out = [], from = new Map(), key = (x, z) => Math.round(x * 16) * 1e6 + Math.round(z * 16);
   for (const w of FS.land.walls) {
@@ -105,7 +133,7 @@ function fortWallPieces() {
     for (const g of FS.gates) { const [u, v] = lmL(g.f, mx, mz), s = Math.abs(v), out = Math.abs(u + g.a) < 0.4, inn = Math.abs(u - g.a2) < 0.4; if ((out || inn) && s < g.W + 0.6) { portal = g; if (s < g.pw + 0.1) open = true; } }
     if (open) continue;
     const q = konWing(mx, mz), p = { ax: w.ax, az: w.az, bx: w.bx, bz: w.bz, la: w.la - FS.zero, lb: w.lb - FS.zero, ha: w.ha - FS.zero, hb: w.hb - FS.zero, nx: w.nx, nz: w.nz, len: Math.hypot(w.bx - w.ax, w.bz - w.az), s: -1, kon: q ? q.t : null, portal };
-    out.push(p); const k = key(p.ax, p.az); if (!from.has(k)) from.set(k, []); from.get(k).push(p);
+    for (const w of uncross(p)) { out.push(w); const k = key(w.ax, w.az); if (!from.has(k)) from.set(k, []); from.get(k).push(w); }
   }
   const next = p => (from.get(key(p.bx, p.bz)) || []).find(q => q.s < 0 && q.nx * p.nx + q.nz * p.nz > 0.5), has = new Set();
   for (const p of out) for (const q of from.get(key(p.bx, p.bz)) || []) if (q.nx * p.nx + q.nz * p.nz > 0.5) has.add(q);
@@ -125,10 +153,10 @@ function fortStops() {
     for (let i = 0; i + 1 < U.length; i++) { const w = s * gateHalf(g, U[i] + 0.1), n = Math.ceil((U[i + 1] - U[i]) / 3); for (let k = 0; k < n; k++) { const a = U[i] + (U[i + 1] - U[i]) * k / n, b = U[i] + (U[i + 1] - U[i]) * (k + 1) / n; add(f, a, w, b, w, 0.1, over(f, (a + b) / 2, w + s * 0.3)); } }
     if (g.hall) add(f, g.hall[0], s * g.pw, g.hall[0], s * g.hall[1], 0.1, over(f, g.hall[0], s * g.pw));
     if (!g.house) continue;
-    const eaves = g.roof[1] - FS.zero - 0.2, [h0, h1, hw] = g.house, [[d0, e0], [d1, e1]] = g.deck, dy = gateLevel(g, 0) - FS.zero;
+    const eaves = g.roof[1] - FS.zero - 0.2, [h0, h1, hw] = g.house;
     const w = gateHalf(g, h1); add(f, h0, s * w, h1, s * w, 0.1, eaves); add(f, h1 - 0.1, s * w, h1 - 0.1, s * hw, 0.2, eaves); add(f, h0, s * (hw - 0.1), h1, s * (hw - 0.1), 0.2, eaves);
-    add(f, d0, e0 + s * g.rail, d1, e1 + s * g.rail, 0.15, dy + 1.2, dy - 0.4);
   }
+  for (const g of FS.gates) if (g.deck) { const dy = gateLevel(g, 0) - FS.zero; for (const [a, b] of deckRails(g)) add(g.f, ...deckUV(g, ...a), ...deckUV(g, ...b), 0.15, dy + 1.2, dy - 0.4); }
   { const { at, dir: [ux, uz], half, lvl } = OUTWORK.gate, y = lvl - FS.zero, P = (u, v) => [at[0] + ux * u - uz * v, at[1] + uz * u + ux * v];   // the piers and the open leaves of the yard at the end of the bridge, its rails
     for (const q of [-1, 1]) { out.push([...P(-0.05, q * half), ...P(0.05, q * half), 0.74, y + 4.4, -Infinity], [...P(0.6, q * (half - 0.86)), ...P(1.7, q * (half - 0.86)), 0.06, y + 2.5, -Infinity]); }
     for (const R of OUTWORK.rails) for (let i = 0; i + 1 < R.length; i++) out.push([...R[i], ...R[i + 1], 0.1, landY(...R[i]) + 1.2, -Infinity]); }
@@ -149,4 +177,4 @@ function gateWays() {
   return out;
 }
 
-export { FS, OUTWORK, dropsOf, fortPond, fortPrep, fortStops, fortWallPieces, fortY, fss, gateLevel, gateWays, gatesOf, inFort, inGateHouse, isCasemate, isGate, landY, noHouse };
+export { BRIDGE, FS, OUTWORK, deckAt, deckLeft, deckRails, dropsOf, fortPond, fortPrep, fortStops, fortWallPieces, fortY, fss, gateLevel, gateWays, gatesOf, inFort, inGateHouse, isCasemate, isGate, landY, noHouse, onBridge, quayAt };

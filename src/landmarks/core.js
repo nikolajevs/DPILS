@@ -49,7 +49,12 @@ class LMB {
     const k = this.p.length / 3;
     for (const [j, Q] of [A, B, Cc, D].entries()) { this.p.push(Q[0], Q[1], Q[2]); this.n.push(n[0], n[1], n[2]); this.t.push(uv[2 * j], uv[2 * j + 1]); this.c.push(c[0] / 255, c[1] / 255, c[2] / 255); this.l.push(lit); }
     const ux = B[0] - A[0], uy = B[1] - A[1], uz = B[2] - A[2], vx = D[0] - A[0], vy = D[1] - A[1], vz = D[2] - A[2];
-    if ((uy * vz - uz * vy) * n[0] + (uz * vx - ux * vz) * n[1] + (ux * vy - uy * vx) * n[2] >= 0) this.i.push(k, k + 1, k + 2, k, k + 2, k + 3);
+    let s = (uy * vz - uz * vy) * n[0] + (uz * vx - ux * vz) * n[1] + (ux * vy - uy * vx) * n[2];
+    if (Math.abs(s) < 1e-6) {   // a wedge, D on A or on the line AB: the diagonals tell its side (the ends of the walls of the fortress, turned away from the eye, were holes)
+      const px = Cc[0] - A[0], py = Cc[1] - A[1], pz = Cc[2] - A[2], qx = D[0] - B[0], qy = D[1] - B[1], qz = D[2] - B[2];
+      s = (py * qz - pz * qy) * n[0] + (pz * qx - px * qz) * n[1] + (px * qy - py * qx) * n[2];
+    }
+    if (s >= 0) this.i.push(k, k + 1, k + 2, k, k + 2, k + 3);
     else this.i.push(k, k + 2, k + 1, k, k + 3, k + 2);
   }
   /* these walls as a builder of plain faces (vert and tri, all that polyA, box and lmLathe draw with): a point gets its place
