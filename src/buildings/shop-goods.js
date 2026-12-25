@@ -7,7 +7,7 @@ import { TOUCH } from '../render/device.js';
    in groups of the same thing side by side, as on a shelf: bottles, jars, boxes, bags, loaves, toys, shoes, coats on a
    rail. No name on them is a real one. SIGNS: the boards over the departments, the fronts of the shops of a centre, posters
    and screens. REG names each strip or sign: { i: its number for the shader, w, h: metres it is drawn for }. */
-const AW = 2048, AH = 4096, ROW = 146, CELL = 0.36, SW = 2048, SH = 1024;   // px; metres of height a row stands for
+const AW = 2048, AH = 4096, ROW = 146, CELL = 0.36, SW = 2048, SH = 2048;   // px; metres of height a row stands for
 const REG = {}, RECTS = [];
 let seed = 7; const R = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }, pick = a => a[Math.floor(R() * a.length)], span = (a, b) => a + (b - a) * R();
 // print on a package is never neon: the greens and the pinks are held back
@@ -106,6 +106,34 @@ const SIGN = {
   fashion: ['MODE', '#17181b'], shoes: ['APAVI', '#7a4a22'], tech: ['ELEKTRONIKA', '#12427a'], home: ['MĀJA UN MĒBELES', '#3a5a4a'], toys: ['ROTAĻLIETAS', '#d8562a'], pharmacy: ['APTIEKA', '#1f8a3b'], cafe: ['KAFEJNĪCA', '#5a3420'], books: ['GRĀMATAS', '#6a2430'], sport: ['SPORTS', '#1c3f8a'], beauty: ['SKAISTUMS', '#a83a72'], pets: ['ZOO', '#3f7a2c'], phones: ['TELEFONI', '#2a2f36'], market: ['PĀRTIKA', '#b0282c'],
   rimi: ['Rimi', '#d8202c'], maxima: ['MAXIMA', '#1d3d8f'], mego: ['mego', '#23408e', '#f6d10f'], jysk: ['JYSK', '#174b91'], lidl: ['LIDL', '#0a50a8', '#fff100'], beta: ['beta', '#ffffff', '#2445b8'], top: ['top!', '#d8262c'], fixprice: ['FIX price', '#1f62b8', '#ffe01c'], open: ['8–22', '#1d3d8f'], out: ['NOLIKTAVA', '#5a5f63', '#ffd23a'],
 };
+/* The posters: [the ground above, the ground below, the words, the line under them, the price or null, what stands there:
+   [thing, how high, its hue], …]. Four wide ones, then six upright. */
+const ADS = [
+  ['#f4d9a0', '#b8712a', 'KARSTA MAIZE', 'no rīta līdz vakaram', '0,89', [['loaf', 0.9], ['loaf', 0.8], ['loaf', 1.0], ['loaf', 0.85]]],
+  ['#cfe6f4', '#2f6fae', 'BROKASTIS', 'viss vienā plauktā', '1,29', [['carton', 0.75, 210], ['cup', 1.0, 200], ['box', 0.7, 35], ['jar', 1.0, 30], ['carton', 0.7, 130]]],
+  ['#e9e4dc', '#8f8577', 'JAUNĀ KOLEKCIJA', 'rudens un ziema', null, [['shoe', 1.5], ['shoe', 1.5], ['shoe', 1.5]]],
+  ['#2a2024', '#6d1a2c', 'VĪNA NEDĒĻA', 'desmit valstis', '−25%', [['wine', 0.95], ['wine', 0.9], ['wine', 0.95], ['cup', 0.5, 45]]],
+  ['#d9efc4', '#3f8a3a', 'SVAIGI', 'katru dienu', '0,99', 'fruit'],
+  ['#ffd75a', '#e88a1a', 'ROTAĻLIETAS', 'lieliem un maziem', null, [['toy', 0.7], ['toy', 0.6]]],
+  ['#e8ecf2', '#27466e', 'TEHNIKA', 'bez pirmās iemaksas', '−15%', [['gadget', 0.75], ['gadget', 0.55]]],
+  ['#f6dbe4', '#a8476f', 'SKAISTUMS', 'maija cenas', '1+1', [['tube', 1.0, 330], ['tube', 0.8, 300], ['tube', 1.1, 350]]],
+  ['#e0202c', '#7c0c14', 'IZPĀRDOŠANA', 'visās nodaļās', null, 'half'],
+  ['#5a3b26', '#1d120b', 'RĪTA KAFIJA', 'līdz 11:00', '1,50', 'cup'],
+];
+function ad(s, [c0, c1, title, sub, price, what]) {
+  const { g, W, H } = s, G = g.createLinearGradient(0, s.Y - H * s.k, 0, s.Y), dark = parseInt(c0.slice(1, 3), 16) < 128 || c0 === '#e0202c', ink = dark ? '#fff' : '#22262a'; G.addColorStop(0, c0); G.addColorStop(1, c1); g.fillStyle = G; g.fillRect(s.X, s.Y - H * s.k, W * s.k, H * s.k);
+  s.oval(W * 0.5, H * 0.34, W * 0.62, H * 0.34, 'rgba(255,255,255,0.13)'); s.rect(0, 0, W, H * 0.15, 'rgba(0,0,0,0.22)');   // the light behind, the table
+  if (what === 'half') { s.text('−50%', W / 2, H * 0.42, W * 0.94, H * 0.5, '#fff', 900); }
+  else if (what === 'cup') { const x = W * 0.42, y = H * 0.12, r = W * 0.24; s.oval(x, y, r * 1.5, r * 0.3, '#e9e4da'); s.poly([[x - r, y + r * 1.5], [x + r, y + r * 1.5], [x + r * 0.62, y + r * 0.08], [x - r * 0.62, y + r * 0.08]], '#f7f4ec'); s.oval(x, y + r * 1.5, r, r * 0.26, '#fffdf6'); s.oval(x, y + r * 1.49, r * 0.88, r * 0.2, '#4a2a16'); s.oval(x + r * 0.1, y + r * 1.5, r * 0.4, r * 0.08, '#c99a68'); s.oval(x + r * 1.05, y + r * 0.9, r * 0.34, r * 0.36, '#f7f4ec'); s.oval(x + r * 1.02, y + r * 0.9, r * 0.19, r * 0.22, c1); for (let i = -1; i < 2; i++) s.poly([[x + i * r * 0.45, y + r * 1.8], [x + i * r * 0.45 + 0.03, y + r * 2.2], [x + i * r * 0.45 - 0.02, y + r * 2.6], [x + i * r * 0.45 - 0.05, y + r * 2.2]], 'rgba(255,255,255,0.18)'); }
+  else if (what === 'fruit') { for (let j = 0; j < 6; j++) for (let i = 0; i < 8 - j; i++) { const [c, d] = FR[(i * 3 + j * 5) % FR.length], r = W * 0.075, x = W * (0.12 + 0.052 * j + 0.108 * i), y = H * 0.09 + j * r * 1.35; s.oval(x, y + r * 0.5, r, r * 0.97, d); s.oval(x - r * 0.08, y + r * 0.58, r * 0.86, r * 0.82, c); s.oval(x - r * 0.3, y + r * 0.9, r * 0.26, r * 0.17, 'rgba(255,255,255,0.55)'); } }
+  else {   // the things side by side on the table, painted apart: their shading keeps to them
+    const L = what.map(([k, h, hue]) => THINGS[k](k === 'loaf' ? h * W * 0.55 : h * H * 0.62, hue ?? R() * 360)), gap = 0.05, w = L.reduce((a, t) => a + t.w + gap, -gap), z = Math.min(what[0][0] === 'loaf' || what[0][0] === 'shoe' ? 1.7 : 1.15, W * 0.86 / w), c = mkCanvas(Math.round(W * s.k), Math.round(H * s.k)), q = new Shelf(c.getContext('2d'), 0, 0, c.width, c.height, W / z, H / z); q.Y -= H * 0.09 * s.k;
+    let x = (W / z - w) / 2; for (const t of L) { s.oval((x + t.w / 2) * z, H * 0.092, t.w * z * 0.56, 0.022, 'rgba(0,0,0,0.38)'); t.draw(q, x); x += t.w + gap; } g.drawImage(c, s.X, s.Y - H * s.k);
+  }
+  s.text(title, W / 2, H * 0.89, W * 0.92, H * 0.13, ink, 900); s.text(sub, W / 2, H * 0.785, W * 0.8, H * 0.06, ink, 600);
+  if (price) { const r = W * (W > 1.2 ? 0.115 : 0.17); s.oval(W - r * 1.15, H * 0.62, r, r, '#e0202c'); s.oval(W - r * 1.15, H * 0.62, r * 0.93, r * 0.93, '#ffe03a'); s.text(price, W - r * 1.15, H * 0.62, r * 1.65, r * 0.75, '#c8141c', 900); }
+  s.text(pick(WORDS), W * 0.13, H * 0.045, W * 0.2, H * 0.045, 'rgba(255,255,255,0.85)', 800);
+}
 let made = null;
 function paintGoods() {
   if (made) return made; seed = 7;
@@ -118,8 +146,10 @@ function paintGoods() {
   // the signs: boards of 512 × 96, then posters and screens
   const sv = mkCanvas(SW, SH), h = sv.getContext('2d'); let k = 0; const at = () => [(k % 4) * 512, Math.floor(k / 4) * 96];
   for (const [name, [t, bg, fg = '#ffffff']] of Object.entries(SIGN)) { const [a, b] = at(); k++; h.fillStyle = bg; h.fillRect(a, b, 512, 92); let z = 62; h.font = `800 ${z}px ${FONT}`; const m = h.measureText(t).width; if (m > 460) z *= 460 / m; h.font = `${name === 'rimi' ? 'italic ' : ''}900 ${z}px ${FONT}`; h.fillStyle = fg; h.textAlign = 'center'; h.textBaseline = 'middle'; h.fillText(t, a + 256, b + 50); REG['s:' + name] = { i: RECTS.length, w: 2.4, h: 0.43 }; RECTS.push([a / SW, 1 - (b + 92) / SH, 512 / SW, 92 / SH]); }
-  const y1 = Math.ceil(k / 4) * 96, py = 1024 - y1;
-  for (let i = 0; i < 8; i++) { const a = i * 256, w = 252, H = Math.min(py, 192) - 4, hue = [355, 215, 45, 130, 285, 20, 190, 330][i], screen = i > 4, G = h.createLinearGradient(a, y1, a + w, y1 + H); G.addColorStop(0, hsl(hue, 75, 52)); G.addColorStop(1, hsl(hue + 50, 80, 34)); h.fillStyle = G; h.fillRect(a, y1, w, H); h.textAlign = 'center'; h.textBaseline = 'middle'; h.fillStyle = '#fff'; if (screen) { h.fillStyle = 'rgba(255,255,255,0.35)'; h.beginPath(); h.arc(a + w * 0.7, y1 + H * 0.4, H * 0.3, 0, 7); h.fill(); h.fillStyle = 'rgba(0,0,0,0.25)'; h.fillRect(a, y1 + H * 0.72, w, H * 0.28); } else { h.font = `900 ${H * 0.42}px ${FONT}`; h.fillText(['−30%', '−50%', '1+1', '−25%', 'JAUNS'][i], a + w / 2, y1 + H * 0.42, w * 0.9); h.font = `700 ${H * 0.13}px ${FONT}`; h.fillText(['AKCIJA', 'IZPĀRDOŠANA', 'DĀVANĀ', 'ŠONEDĒĻ', 'KOLEKCIJA'][i], a + w / 2, y1 + H * 0.8); } (REG[screen ? 'screen' : 'poster'] ||= []).push({ i: RECTS.length, w: 1, h: H / w }); RECTS.push([a / SW, 1 - (y1 + H) / SH, w / SW, H / SH]); }
+  const y1 = Math.ceil(k / 4) * 96, py = 192;
+  for (let i = 0; i < 8; i++) { const a = i * 256, w = 252, H = py - 4, hue = [355, 215, 45, 130, 285, 20, 190, 330][i], screen = i > 4, G = h.createLinearGradient(a, y1, a + w, y1 + H); G.addColorStop(0, hsl(hue, 75, 52)); G.addColorStop(1, hsl(hue + 50, 80, 34)); h.fillStyle = G; h.fillRect(a, y1, w, H); h.textAlign = 'center'; h.textBaseline = 'middle'; h.fillStyle = '#fff'; if (screen) { h.fillStyle = 'rgba(255,255,255,0.35)'; h.beginPath(); h.arc(a + w * 0.7, y1 + H * 0.4, H * 0.3, 0, 7); h.fill(); h.fillStyle = 'rgba(0,0,0,0.25)'; h.fillRect(a, y1 + H * 0.72, w, H * 0.28); } else { h.font = `900 ${H * 0.42}px ${FONT}`; h.fillText(['−30%', '−50%', '1+1', '−25%', 'JAUNS'][i], a + w / 2, y1 + H * 0.42, w * 0.9); h.font = `700 ${H * 0.13}px ${FONT}`; h.fillText(['AKCIJA', 'IZPĀRDOŠANA', 'DĀVANĀ', 'ŠONEDĒĻ', 'KOLEKCIJA'][i], a + w / 2, y1 + H * 0.8); } (REG[screen ? 'screen' : 'poster'] ||= []).push({ i: RECTS.length, w: 1, h: H / w }); RECTS.push([a / SW, 1 - (y1 + H) / SH, w / SW, H / SH]); }
+  // the posters: boards of 512 × 446 along the walls and over the street, upright ones of 341 × 446 in the frames with a light
+  for (const [i, a] of ADS.entries()) { const up = i >= 4, w = up ? 341 : 512, H = 446, x = (up ? i - 4 : i) * w, y = y1 + py + (up ? H + 2 : 0), W = up ? 1.0 : 1.5; h.save(); h.beginPath(); h.rect(x, y, w - 2, H); h.clip(); ad(new Shelf(h, x, y, w - 2, H, W, W * H / w), a); h.restore(); (REG[up ? 'light' : 'ad'] ||= []).push({ i: RECTS.length, w: 1, h: H / (w - 2) }); RECTS.push([x / SW, 1 - (y + H) / SH, (w - 2) / SW, H / SH]); }
   const small = c => { if (!TOUCH) return c; const d = mkCanvas(c.width / 2, c.height / 2); d.getContext('2d').drawImage(c, 0, 0, d.width, d.height); return d; };
   const goods = toTex(small(cv), true, false), signs = toTex(small(sv), true, false); goods.anisotropy = 8;
   const sizes = []; for (const l of Object.values(REG)) for (const r of [l].flat()) sizes[r.i] = [r.w, r.h, 0, 0];

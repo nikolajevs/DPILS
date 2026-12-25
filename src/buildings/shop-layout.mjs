@@ -14,7 +14,7 @@
 import { area2, bboxOf, edgeDist, hash, pip } from './warehouses.mjs';
 
 const LANE = 2.45;   // metres on either side of the line of a lane
-const KIND = { gondola: 0, till: 2, wall: 3, header: 4, column: 5, fridge: 6, freezer: 7, produce: 8, counter: 9, bakery: 10, pallet: 11, rack: 12, shelf: 13, trolleys: 14, self: 15, rail: 16, table: 17, dummy: 18, bed: 19, sofa: 20, desk: 21, show: 22, bench: 23, plant: 24, cafe: 25, kiosk: 26, flowers: 27, gate: 28, wine: 29 };
+const KIND = { gondola: 0, till: 2, wall: 3, header: 4, column: 5, fridge: 6, freezer: 7, produce: 8, counter: 9, bakery: 10, pallet: 11, rack: 12, shelf: 13, trolleys: 14, self: 15, rail: 16, table: 17, dummy: 18, bed: 19, sofa: 20, desk: 21, show: 22, bench: 23, plant: 24, cafe: 25, kiosk: 26, flowers: 27, gate: 28, wine: 29, stand: 30 };
 // the trades of a shopping centre: what stands in the middle, along the walls, the look (shop-draw.js SIGNS)
 const TRADES = ['fashion', 'shoes', 'tech', 'home', 'toys', 'pharmacy', 'cafe', 'books', 'sport', 'beauty', 'pets', 'phones'];
 
@@ -125,7 +125,7 @@ function layoutMarket(H) {
     const u = s * (LANE + hb + 0.05 + k * pitch); if (u > u1 || u < u0) break;
     if (Math.abs(u) > (s === side ? LANE + 2.6 + tills * 2.7 : LANE + (small ? 5 : 8.5))) row(F, v => at(u, v), nx, nz, 2.6, sales - 2.4, hb, ht, (k + 3) % 10, 1.35, 1.6, 99);   // beside the tills
     for (let b = 0; b <= cross; b++) {
-      const a = sales + b * (block + 3), kind = s === side && b === 0 && k < 3 ? K.produce : b === cross && s !== side && k < 3 && !small ? K.freezer : K.gondola, L = kind === K.produce ? 1.5 : 2.5, dep = kind === K.freezer ? 0.85 : 0.75;
+      const a = sales + b * (block + 3), kind = s === side && b === 0 && k < 3 ? K.produce : b === cross && s !== side && k < (A < 1500 ? 1 : 3) && !small ? K.freezer : K.gondola, L = kind === K.produce ? 1.5 : 2.5, dep = kind === K.freezer ? 0.85 : 0.75;
       const c = (k * 2 + b + (s > 0 ? 5 : 0)) % 10;
       if (kind === K.gondola) { row(F, v => at(u, v), nx, nz, a, a + block, hb, ht, c, 1.35, 1.6, 99); continue; }
       const step = L + (kind === K.produce ? 1.4 : 0.9), n = Math.floor((block + (step - L) + 1e-6) / step), pad = (block + step - L - n * step) / 2;
@@ -184,10 +184,11 @@ function layoutMall(H) {
         fit(at, p0, p1, STREET, STREET + dep, far, trade, tx, tz, nx, nz, s, no);
       }
     }
-    // the street: benches and plants beside the lane, a kiosk now and then
+    // the street: benches, plants and stands with a poster beside the lane
     for (let p = 9, k = 0; p < L - 8; p += 7.5, k++) for (const s of [-1, 1]) {
       const c = [a[0] + tx * p - tz * s * 3.15, a[1] + tz * p + tx * s * 3.15]; if ((k + (s > 0 ? 1 : 0)) % 2) continue;
-      if (k % 4 < 2) F.put(c[0], c[1], tx * -s, tz * -s, 0.95, 0.26, 0.46, K.bench, 0, 0.35, 0.3); else F.put(c[0], c[1], tx, tz, 0.36, 0.36, 1.7, K.plant, k % 3, 0.35, 0.3);
+const what = [K.bench, K.stand, K.plant, K.bench, K.plant, K.stand][(k + (s > 0 ? 2 : 0)) % 6];
+      if (what === K.bench) F.put(c[0], c[1], tx * -s, tz * -s, 0.95, 0.26, 0.46, K.bench, 0, 0.35, 0.3); else if (what === K.stand) F.put(c[0] - tz * s * 0.05, c[1] + tx * s * 0.05, -tz, tx, 0.55, 0.09, 2.05, K.stand, k % 6, 0.35, 0.3); else F.put(c[0], c[1], tx, tz, 0.36, 0.36, 1.7, K.plant, k % 3, 0.35, 0.3);
     }
   }
   // what stands in a shop from p0 to p1 along the street, q0 to q1 away from it
@@ -217,4 +218,4 @@ function layoutMall(H) {
   return F;
 }
 
-export { KIND, LANE, STREET, TRADES, layoutMall, layoutMarket };
+export { KIND, LANE, STREET, TRADES, layoutMall, layoutMarket, touch };

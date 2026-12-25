@@ -150,7 +150,7 @@ export function loadWorld() {
       }
       const fa = planFloor(p);
       b.wh = houseOpen(p, fa, fa - p.yb); b.walls = houseWalls(p, hallWalls);
-    } else if (p.shop) { const fa = planFloor(p); b.wh = whOpen(p, fa, p.h, shopBase(p, level(p.outer), fa)); b.wh.ways = shopRamps(p, fa, site, plans); b.walls = hallWalls(p); }
+    } else if (p.shop) { const fa = planFloor(p); b.wh = whOpen(p, fa, p.h, shopBase(p, level(p.outer), fa)); b.wh.ways = shopRamps(p, fa, site, plans); b.shop = true; b.walls = hallWalls(p); }
     else { b.wh = whOpen(p, site(cx, cz) + 0.05, p.h); b.walls = hallWalls(p); }
     for (const w of b.walls) hallSegs.add(w[0], w[1], w[2], w[3], 0, 0);
     for (const d of p.doors) navDoors.push({ x: d.x - d.nx * 0.2, z: d.z - d.nz * 0.2, nx: d.nx, nz: d.nz, w: d.w });
@@ -259,7 +259,8 @@ export function loadWorld() {
     }
     topKey = k; return topY = y;
   }
-  const phys = makePhysics(buildingAt, traceGround, water, fenceIdx, groundTop);
+  const rampAt = (x, z) => { for (const b of hallGrid.get(cell(x, z)) || []) if (b.shop && b.wh.ways) for (const r of b.wh.ways) if (ringPip(x, z, r.ring)) return rampY(r, x, z); return -Infinity; };
+  const phys = makePhysics(buildingAt, traceGround, water, fenceIdx, groundTop, rampAt);
   // the greenery the bots look through (foliage.mjs) and the fire ladders they climb (ladders.js, tools/ladders.js)
   const foliage = foliageFromData(C, glob('lidar-trees.js', 'LIDAR_TREES'), PK, ground, YD);
   const { fences, yard, yards } = obstacles;

@@ -12,6 +12,7 @@ import { prop, onProps } from './props.js';
 import { markPool } from './marks.js';
 import { glassThrough } from './glass.js';
 import { makePhysics } from '../../server/physics.mjs';
+import { shopRampAt } from '../buildings/wh-floor.js';
 import { lazyFences } from '../world/fence-index.js';
 import { GL, NADE_STEP, NAPALM as NPM, SMOKE as SMK, fireHeat, fireUnder, smokeCore, smokeDepth } from '../../server/combat.mjs';
 import { nadeWater, nadeWaterMp } from './nade-water.js';
@@ -41,7 +42,7 @@ const gnd3 = (x, z, y = null) => archTraceGround(x, z, y, STATE.mp ? groundH(x, 
 const wat = (x, z) => STATE.mp ? nadeWaterMp(x, z) : nadeWater(x, z);
 // the fences too (src/world/fence-index.js: the index the server's grenades bounce off); nadeStart: where a throw leaves
 // the hand, short of a fence it is thrown from against (the server's throw starts there too)
-const PHYS = makePhysics(buildingAt, gnd3, wat, lazyFences), nadeStart = PHYS.nadeStart;
+const PHYS = makePhysics(buildingAt, gnd3, wat, lazyFences, null, shopRampAt), nadeStart = PHYS.nadeStart;
 const stepNade = (n, dt) => PHYS.stepNade(n, dt, n.g || NADE.g, bodiesFn && !n.wet ? bodiesFn(n) : undefined);   // n.g, n.drag, n.impact: the launcher's round (GL) carries its own
 let bounceCb = null;
 const onNadeBounce = cb => { bounceCb = cb; };   // mp.js plays the clink of a touch it can hear

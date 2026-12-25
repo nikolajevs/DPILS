@@ -105,9 +105,9 @@ const DRAW = {
     q.box(0.1, 0.95, -w, -w * 0.86, 0, 1.0, acc, 'fblrt'); q.box(0.42, 0.84, b0 - 0.04, b0 + 0.02, 1.0, 1.34, BLACK, 'fblrt'); q.face(0.45, 0.81, 1.04, 1.31, b0 - 0.042, -1, K('#8fb8d8', SHOP.screen, q.r(1))); q.box(0.6, 0.66, b0 - 0.02, b0, 0.86, 1.02, BLACK, 'fblr'); q.box(1.02, 1.12, b1 - 0.2, b1 - 0.14, 0.86, 1.16, BLACK, 'fblrt'); q.face(1.025, 1.115, 1.0, 1.14, b1 - 0.139, 1, LEDC);
     q.turn(0.2, -w * 0.5, [[0.17, 0], [0.17, 0.03], [0.03, 0.05], [0.03, 0.48], [0.2, 0.5], [0.2, 0.56], [0.001, 0.57]], BLACK, 10);
     for (const [y0, y1] of [[0.2, 0.52], [0.54, 0.86], [0.88, 1.2]]) q.goods('sweet', q.r(y0 * 9), b0, b1, y0, y1, -ha - 0.012, -1, 0.18, { end: true, back: 0.6 }); q.box(-ha - 0.01, -ha + 0.02, b0, b1, 0.86, 1.24, SHELF, 'fbrt');
-    q.box(-0.02, 0.02, b0 + 0.0, b0 + 0.04, 0.86, 2.32, STEEL, 'fblr'); q.box(-0.16, 0.2, b0 - 0.02, b0 + 0.06, 2.1, 2.44, c % 3 === 2 ? K('#b0b5b8', SHOP.paint, 0.4) : K('#54c878', SHOP.lamp, 0.12), 'fblrtu');
+    q.box(-0.02, 0.02, b0 + 0.0, b0 + 0.04, 0.86, 2.32, STEEL, 'fblr'); q.box(-0.36, 0.4, b0 - 0.02, b0 + 0.06, 2.16, 2.34, acc, 'lrtu'); q.sign('s:tills', 0.02, 2.25, 0.76, b0 + 0.062, 1, 0.3); q.sign('s:tills', 0.02, 2.25, 0.76, b0 - 0.022, -1, 0.3); q.box(-0.05, 0.09, b0 - 0.01, b0 + 0.05, 2.34, 2.4, c % 3 === 2 ? K('#b0b5b8', SHOP.paint, 0.4) : K('#54c878', SHOP.lamp, 0.12), 'fblrt');
   },
-  self(q, { ha, hb: w, ht }) { q.box(-ha, ha, -w, w - 0.05, 0, 0.88, WHITE, 'fblr'); q.box(-ha, ha, -w, w, 0.88, 0.93, STEEL, 'fblrt'); q.box(-0.2, 0.2, -w + 0.02, -w + 0.09, 0.98, ht - 0.05, BLACK, 'fblrt'); q.face(-0.175, 0.175, 1.02, ht - 0.09, -w + 0.095, 1, K('#7fc0e8', SHOP.screen, q.r(1))); q.flat(-0.16, 0.16, 0.0, w - 0.06, 0.934, 1, BLACK); q.box(ha - 0.05, ha - 0.02, -w + 0.02, -w + 0.05, 0.93, 1.95, STEEL, 'fblr'); q.turn(ha - 0.035, -w + 0.035, [[0.04, 1.95], [0.04, 2.06], [0.001, 2.07]], K('#58d078', SHOP.lamp, 0.35), 8); },
+  self(q, { ha, hb: w, ht }, L) { q.box(-ha, ha, -w, w - 0.05, 0.08, 0.88, WHITE, 'fblr'); q.box(-ha + 0.03, ha - 0.03, -w + 0.03, w - 0.08, 0, 0.08, BLACK, 'fblr'); for (const s of [-1, 1]) q.face(-ha, ha, 0.46, 0.74, s > 0 ? w - 0.046 : -w - 0.004, s, L.accent); q.face(-0.2, 0.2, 0.98, ht - 0.05, -w + 0.016, -1, L.accent); q.box(-ha, ha, -w, w, 0.88, 0.93, STEEL, 'fblrt'); q.box(-0.2, 0.2, -w + 0.02, -w + 0.09, 0.98, ht - 0.05, BLACK, 'fblrt'); q.face(-0.175, 0.175, 1.02, ht - 0.09, -w + 0.095, 1, K('#7fc0e8', SHOP.screen, q.r(1))); q.flat(-0.16, 0.16, 0.0, w - 0.06, 0.934, 1, BLACK); q.box(ha - 0.05, ha - 0.02, -w + 0.02, -w + 0.05, 0.93, 1.95, STEEL, 'fblr'); q.turn(ha - 0.035, -w + 0.035, [[0.04, 1.95], [0.04, 2.06], [0.001, 2.07]], K('#58d078', SHOP.lamp, 0.35), 8); },
   trolleys(q, { ha, hb: w }, L) {   // a row of them, one pushed into another, between two rails
     const red = L.accent, n = Math.max(3, Math.floor((2 * ha - 0.9) / 0.23)); for (const s of [-1, 1]) for (const y of [0.3, 0.55]) q.box(-ha, ha, s * w - 0.015, s * w + 0.015, y, y + 0.03, STEEL, 'fbtu');
     for (let i = 0; i <= n; i++) {
@@ -156,6 +156,10 @@ const DRAW = {
     }
     q.box(-ha, ha, -w, w, 0, ht - 0.32, c === 3 ? K('#f4e6ea', SHOP.paint, 0.35) : WHITE, 'fblr'); q.box(-ha - 0.01, ha + 0.01, -w - 0.01, w + 0.01, ht - 0.32, ht - 0.28, OAK, 'fblrt'); for (const s of [-1, 1]) q.cut(c === 3 ? 'beauty' : 'gadget', q.r(s + 3), -ha + 0.04, ha - 0.04, ht - 0.28, ht + 0.02, s * w * 0.45, s); q.box(-ha, ha, -0.02, 0.02, ht - 0.28, ht + 0.12, c === 3 ? K('#d8a8b8', SHOP.paint, 0.4) : SHELF, 'fblrt');
   },
+  stand(q, { ha, hb: w, ht, c }) {   // a poster on either side of a box of light on a foot
+    q.box(-ha - 0.03, ha + 0.03, -w * 1.9, w * 1.9, 0, 0.06, DARK, 'fblrt'); q.box(-ha * 0.8, ha * 0.8, -w * 0.5, w * 0.5, 0.06, 0.5, DARK, 'fblr'); const y1 = ht - 0.03, y0 = 0.5; q.box(-ha, ha, -w, w, y0, y1, STEEL, 'fblrtu');
+    for (const s of [-1, 1]) { const r = (c * 0.17 + (s > 0 ? 0.5 : 0)) % 1; q.sign('light', 0, (y0 + y1) / 2, Math.min(2 * ha - 0.08, (y1 - y0 - 0.08) / reg('light', r).h), s * (w + 0.004), s, 0.75, r); }
+  },
   bench(q, { ha, hb: w, ht, c }) { if (c) { q.box(-ha, ha, -w, w, 0.12, ht, K('#8a6f58', SHOP.cloth), 'fblrt'); q.box(-ha + 0.05, ha - 0.05, -w + 0.05, w - 0.05, 0, 0.12, BLACK, 'fblr'); return; } for (let i = 0; i < 4; i++) { const b = -w + (i + 0.5) * w / 2; q.box(-ha, ha, b - w * 0.21, b + w * 0.21, ht - 0.04, ht, OAK, 'fblrtu'); } for (const s of [-1, 1]) { q.box(s * ha * 0.75 - 0.03, s * ha * 0.75 + 0.03, -w + 0.03, w - 0.03, 0, 0.03, STEEL, 'fblrt'); q.box(s * ha * 0.75 - 0.03, s * ha * 0.75 + 0.03, -0.05, 0.05, 0.03, ht - 0.04, STEEL, 'fblr'); } },
   plant(q, { ha, ht, c }) { const h = 0.5; q.turn(0, 0, [[ha * 0.62, 0], [ha * 0.95, h], [ha * 0.95, h + 0.02], [ha * 0.82, h + 0.02], [ha * 0.8, h - 0.06], [0.001, h - 0.06]], c === 1 ? K('#3a3f43', SHOP.rough, 0) : K('#e4e2dc', SHOP.paint, 0.5), 14); const g = K(['#3e6b34', '#4d7f3a', '#2f5c3a'][c % 3], SHOP.cloth); for (let j = 0; j < 4; j++) leaves(q, 0, 0, h + 0.05 + (ht - h) * (0.2 + 0.22 * j), 0.42 - 0.07 * j, 9, g, j); },
   cafe(q, { ht, c }) {
@@ -200,4 +204,4 @@ function mannequin(q, a, b, y, seed) {
   T(0, 0, [[0.16, 0.74], [0.165, 0.88], [0.14, 1.06], [0.185, 1.28], [0.17, 1.4], [0.06, 1.46]], top, 12, 0.62); T(0, 0, [[0.05, 1.44], [0.048, 1.54]], skin); T(0, 0.015, [[0.05, 1.52], [0.082, 1.6], [0.092, 1.68], [0.075, 1.77], [0.03, 1.81], [0.001, 1.815]], skin, 10, 1.12);
 }
 
-export { AISLE, DRAW, K, Pen, reg };
+export { AISLE, DRAW, FRONTS, K, Pen, reg };

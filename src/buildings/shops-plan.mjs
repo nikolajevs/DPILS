@@ -19,11 +19,12 @@ import { WINS } from './shop-wins.mjs';
 const FRONT = { w: 4.2, h: 2.9 }, GATE = { w: 4.6, h: 3.6 }, SIDE = { w: 2.6, h: 2.6 }, CEIL = 5.2;
 /* a: the address; p: a point inside; e: the entrance, or pk: the car park the front faces; h: the height the walls are drawn
    to at least (src/landmarks/shops.js STY); glaze, gW: how much of the front is glass, as a share or in metres, gT: up to
-   what height; brand: the chain, whose colours and signs hang inside; at: the entrance by hand, gate: the other end of the
+   what height; brand: the chain, whose colours and signs hang inside; at: the entrance by hand, reach: how far before the wall the
+   landmark's vestibule is cut open with the door; gate: the other end of the
    lane by hand, more: further ways in [x, z, width]; via: the turns of the lane; core: the outline without its small steps, where
    the walls cannot be drawn in along it, or the part of the house that is hollow, where its other end stands in a hill: with
    low the floor lies on the ground inside the core and not as high as the hill; lanes: the lanes by hand, for the shopping centres with a street of shops along each
-   (kind 'mall'), lw: how wide their openings, joint: those into the part next door; anchors: which shop is where */
+   (kind 'mall'), lw: how wide their openings, porch: no landmark draws its entrances, they get a canopy with the name of the chain, joint: those into the part next door; anchors: which shop is where */
 const STORES = [
   { a: 'Šaurā iela 31', brand: 'beta', p: [384, -1289.4], pk: [402.8, -1285], h: 4.2, glaze: 0.85, gT: 2.8 },
   { a: 'Puškina iela 14', brand: 'beta', p: [-93.6, 1068], at: [-102.5, 1069.5], h: 4.2, glaze: 0.85, gT: 2.8 },
@@ -32,25 +33,25 @@ const STORES = [
     osm: [825.4, 453.8, 847.7, 475.7, 811.7, 512.7, 811.7, 516.7, 796.6, 532.5, 795.5, 533.5, 770.7, 509.7, 771.7, 508.6, 772.9, 507.4] },
   { a: 'Cietokšņa iela 74', brand: 'lidl', p: [-1847.5, 430.6], pk: [-1890, 440], h: 7.2, glaze: 1, gT: 4.2 },
   { a: 'Piekrastes iela 29', brand: 'maxima', p: [-529, -1895], e: [-533.7, -1877.7], drop: [[-524.3, -1908.6]], h: 5.0, gW: 5.6, gT: 2.65 },
-  { a: 'Smilšu iela 98A', brand: 'maxima', p: [824.7, -760.3], pk: [811.9, -776.6], h: 4.8, gW: 7.2, gT: 2.85 },
+  { a: 'Smilšu iela 98A', brand: 'maxima', gate: [833.4, -755.6], p: [824.7, -760.3], pk: [811.9, -776.6], h: 4.8, gW: 7.2, gT: 2.85 },
   { a: 'Aveņu iela 35B', brand: 'maxima', p: [-867.7, -2435.4], e: [-865.1, -2447.6], h: 5.4, gW: 6.4, gT: 3.25 },
   { a: 'Arhitektu iela 3', brand: 'maxima', p: [1230.9, -1012.4], e: [1257.4, -1029.1], h: 6.2, gW: 8.4, gT: 3.45 },
-  { a: 'Cietokšņa iela 60', brand: 'maximaXX', p: [-1183.7, 844.8], e: [-1224.4, 804.6], pk: [-1151.2, 829.1], h: 6.6 },
-  { a: 'Strādnieku iela 103', brand: 'maxima', kind: 'mall', p: [1215.2, 153.3], h: 9.3, ceil: 4.2, lanes: [[[1211, 143.7], [1232.8, 181.9]], [[1203.5, 165.5], [1218.6, 156.9]]], anchors: [{ p: [1213, 173], trade: 'market', brand: 'maxima' }] },
+  { a: 'Cietokšņa iela 60', brand: 'maximaXX', at: [-1215.4, 796.6], reach: 3.2, p: [-1183.7, 844.8], e: [-1224.4, 804.6], pk: [-1151.2, 829.1], h: 6.6 },
+  { a: 'Strādnieku iela 103', brand: 'maxima', kind: 'mall', porch: true, p: [1215.2, 153.3], h: 9.3, ceil: 4.2, lanes: [[[1211, 143.7], [1232.8, 181.9]], [[1203.5, 165.5], [1218.6, 156.9]]], anchors: [{ p: [1213, 173], trade: 'market', brand: 'maxima' }] },
   { a: 'Inženieru iela 3', brand: 'mego', p: [1332.6, -1149.9], pk: [1358, -1134], h: 7.6, glaze: 0.5, gT: 3.6 },
   { a: 'Valkas iela 1A', brand: 'mego', p: [1295.4, 316.8], pk: [1280, 310.4], h: 7.6, glaze: 0.5, gT: 3.6 },
   { a: 'Aveņu iela 26', brand: 'mego', p: [-791.3, -2082.8], pk: [-823.8, -2101.3], h: 7.6, glaze: 0.5, gT: 3.6, osm: [-789.6, -2118, -792.7, -2113.4, -793.8, -2111.7, -815.2, -2080.1, -823.6, -2067.8, -821.8, -2066.5, -820.1, -2065.1, -818.5, -2063.9, -816.1, -2051, -812, -2048.4, -802.1, -2063.5, -786.7, -2053.8, -757.9, -2096.5, -781.2, -2112.2, -784.9, -2114.8, -787.3, -2116.4] },
   { a: 'Kandavas iela 19', brand: 'fixprice', p: [-1330, 775], h: 6.2, ceil: 3.6, w: 4.2, lanes: [[[-1314.8, 781.3], [-1347.7, 766.7]]] },
   { a: 'Vaļņu iela 27A', brand: 'mego', p: [-2071.9, -482.2], pk: [-2051.2, -488.9], h: 7.6, glaze: 0.5, gT: 3.6 },
   { a: 'Rīgas iela 9', brand: 'mego', kind: 'mall', p: [-1382.5, 1183.3], h: 9.8, lanes: [[[-1367, 1205.5], [-1400, 1140.3]], [[-1343, 1184.6], [-1379, 1177.5]]], lw: [0, 4.2] },
-  { a: 'Raipoles iela 11A', brand: 'mego', kind: 'mall', p: [-864.6, -1984.2], h: 6.6, low: true, core: [-851, -2006.5, -834.7, -1996, -849.5, -1977, -850.5, -1953, -861, -1945, -876, -1923, -897.5, -1937.5, -902.5, -1944, -869, -1995, -861, -2006.5],
+  { a: 'Raipoles iela 11A', brand: 'mego', kind: 'mall', porch: true, p: [-864.6, -1984.2], h: 6.6, low: true, core: [-851, -2006.5, -834.7, -1996, -849.5, -1977, -850.5, -1953, -861, -1945, -876, -1923, -897.5, -1937.5, -902.5, -1944, -869, -1995, -861, -2006.5],
     lanes: [[[-846, -2001], [-886.6, -1929.6]]], anchors: [{ p: [-866, -1985], trade: 'market', brand: 'mego' }] },
   { a: 'Cietokšņa iela 72A', brand: 'rimi', p: [-1687.9, 483.9], pk: [-1630, 460], h: 6.2, glaze: 0.5, gT: 3.4, drop: [[-1671.0, 520.9]], more: [[-1673.7, 516.9, 3]] },
   { a: '18. novembra iela 136', brand: 'rimi', p: [691, 622.1], e: [698.3, 594.6], h: 6.2, glaze: 0.5, gT: 3.4 },
   { a: 'Smilšu iela 92B', brand: 'rimi', p: [884.7, -488.5], e: [861.9, -482.1], h: 6.2, glaze: 0.5, gT: 3.4 },
-  { a: 'Stadiona iela 3G', brand: 'jysk', kind: 'mall', p: [-1401.46, 530.05], h: 9.6, lanes: [[[-1404, 555], [-1404, 498.5]], [[-1470, 530], [-1404, 530]]], more: [[-1388, 551]], anchors: [{ p: [-1396, 520], trade: 'home', brand: 'jysk' }] },
+  { a: 'Stadiona iela 3G', brand: 'jysk', kind: 'mall', p: [-1401.46, 530.05], h: 9.6, lanes: [[[-1401, 555], [-1401, 498.5]], [[-1470, 530], [-1401, 530]]], more: [[-1388, 551]], anchors: [{ p: [-1396, 520], trade: 'home', brand: 'jysk' }] },
   { a: 'Arodu iela 21', brand: 'top', p: [54, 478], h: 9.0, at: [66.7, 495.2], gate: [32, 460.5] },
-  { a: 'Ditton nams', brand: 'rimi', kind: 'mall', p: [-1400, 980], h: 9, lanes: [[[-1432, 903.5], [-1341.7, 1061.5]], [[-1321, 995], [-1386.5, 1037]]], joint: [[-1321, 995]], anchors: [{ p: [-1335.5, 1006.1], trade: 'market', brand: 'rimi' }] },
+  { a: 'Ditton nams', brand: 'rimi', kind: 'mall', p: [-1400, 980], h: 9, lanes: [[[-1432, 903.5], [-1341.7, 1061.5]], [[-1321, 995], [-1386.5, 1037]]], joint: [[-1321, 995]], more: [[-1357.9, 1071.8, 2.1], [-1428.8, 966, 4.2], [-1321.6, 1047.4, 4.2]], anchors: [{ p: [-1335.5, 1006.1], trade: 'market', brand: 'rimi' }] },
   { a: 'Ditton nams, Pasāža', brand: 'ditton', kind: 'mall', p: [-1290, 960], h: 9, lanes: [[[-1232.5, 929], [-1321, 995]], [[-1283, 936], [-1254.5, 979.5]]], joint: [[-1232.5, 929], [-1321, 995]] },
   { a: 'Ditton nams, Hanza', brand: 'ditton', kind: 'mall', p: [-1210, 915], h: 9, lanes: [[[-1187, 897], [-1232.5, 929]]], joint: [[-1232.5, 929]] },
 ];
@@ -171,13 +172,21 @@ function shopPlans(B, dec, holesOf, fp = footprints(B, dec), obstacles = null) {
       if (g) { X.doors.push(g.d); lanes = [g.lane]; } else lanes = [[[D.x, D.z], [D.x - D.nx * 6, D.z - D.nz * 6]]];
     }
     for (const [x, z, w] of S.more || []) { const e = nearestEdge(E, [x, z]), d = place(X, e, along(e, [x, z]), w || SIDE.w, Math.min(SIDE.h, ceil - 0.5), {}); if (d) X.doors.push(d); }
-    if (!X.doors.length) return;
+    if (!X.doors.length) return; if (S.lanes) X.doors.forEach((d, k) => { d.front = S.kind === 'mall' ? !d.joint : k === 0; });   // front: a gate the visitors go in by, a glass door
     const F = (S.kind === 'mall' ? layoutMall : layoutMarket)({ id, inner, doors: X.doors, lanes, ceil, anchors: S.anchors });
     const wins = windows(S, E, X.doors[0], gw, sc, X.doors);
-    plans.set(id, { id, shop: true, mall: S.kind === 'mall', a: S.a, brand: S.brand, outer, inner, h, ceil, doors: X.doors, wins, lanes, props: F.props, zones: F.zones, drop, osm: !!S.osm, low: !!S.low,
+    // t: how thick the wall is at an opening, where the hall is drawn in from the outline or a step of it was left out
+    for (const d of X.doors) d.t = thick(inner, d.x, d.z, d); for (const w of wins) { const s = (w.s0 + w.s1) / 2; w.t = thick(inner, w.x1 + w.tx * s, w.z1 + w.tz * s, w); }
+    plans.set(id, { id, shop: true, mall: S.kind === 'mall', a: S.a, brand: S.brand, outer, inner, h, ceil, doors: X.doors, wins, lanes, props: F.props, zones: F.zones, drop, osm: !!S.osm, low: !!S.low, reach: S.reach, porch: S.porch,
       navs: lanes.flatMap(l => l.slice(1).flatMap((b, i) => { const a = l[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]), out = []; for (let s = 9; s < L - 7; s += 9) out.push({ x: a[0] + (b[0] - a[0]) * s / L, z: a[1] + (b[1] - a[1]) * s / L, nx: (b[0] - a[0]) / L, nz: (b[1] - a[1]) / L, w: 4 }); return out; })) });
   });
   return plans;
+}
+// from (x, z) on the outer face along −n to the inner one
+function thick(inner, x, z, { nx, nz }) {
+  let best = Infinity; const n = inner.length >> 1;
+  for (let i = 0; i < n; i++) { const j = (i + 1) % n, ax = inner[2 * i] - x, az = inner[2 * i + 1] - z, dx = inner[2 * j] - x - ax, dz = inner[2 * j + 1] - z - az, k = dx * nz - dz * nx; if (Math.abs(k) < 1e-9) continue; const u = (az * nx - ax * nz) / k, t = -((ax + dx * u) * nx + (az + dz * u) * nz); if (u >= 0 && u <= 1 && t > 0) best = Math.min(best, t); }
+  return best < 3 ? best : WALL_T;
 }
 // the inner faces of the walls: the outline drawn in by WALL_T, its small steps (a drainpipe's, a pier's) left out where they do not fit
 function innerRing(outer) {
@@ -202,8 +211,8 @@ function shopRamps(plan, fa, ground, plans) {
     const g = next != null ? () => next : v => { let y = 1e9; for (const s of [-0.4, 0, 0.4]) y = Math.min(y, ground(d.x + d.nx * v + d.tx * d.w * s, d.z + d.nz * v + d.tz * d.w * s)); return y; };
     if (fa - g(0.35) < 0.07) continue; let v = 0.5; while (v < 16 && fa - g(v) > v * (d.gate || d.w > 4 ? 0.19 : 0.24)) v += 0.25;
     // for rampY of warehouses.mjs: its foot away from the wall, its head at it; the ring goes on through the doorway
-    const w = d.w / 2 + 0.3, ring = []; for (const [a, b] of [[-w, v], [w, v], [w, 0], [d.w / 2, 0], [d.w / 2, -WALL_T - 0.05], [-d.w / 2, -WALL_T - 0.05], [-d.w / 2, 0], [-w, 0]]) ring.push(d.x + d.tx * a + d.nx * b, d.z + d.tz * a + d.nz * b);
-    out.push({ d, out: v, w, y0: Math.min(fa, g(v)), y1: fa, ring, bb: bboxOf(ring), cx: d.x + d.nx * v / 2, cz: d.z + d.nz * v / 2, ux: -d.nx, uz: -d.nz, ha: v / 2 });
+    const w = d.w / 2 + 0.3, ring = []; for (const [a, b] of [[-w, v], [w, v], [w, 0], [d.w / 2, 0], [d.w / 2, -d.t - 0.05], [-d.w / 2, -d.t - 0.05], [-d.w / 2, 0], [-w, 0]]) ring.push(d.x + d.tx * a + d.nx * b, d.z + d.tz * a + d.nz * b);
+    out.push({ d, shop: true, out: v, w, y0: Math.min(fa, g(v)), y1: fa, ring, bb: bboxOf(ring), cx: d.x + d.nx * v / 2, cz: d.z + d.nz * v / 2, ux: -d.nx, uz: -d.nz, ha: v / 2 });
   }
   return out;
 }

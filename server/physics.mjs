@@ -6,7 +6,8 @@
    the ground: a look flies above it nearly all the way, and the server takes hundreds of looks a tick. */
 import { NADE, bulletDrop, segToSegment } from './combat.mjs';
 import { pip } from '../src/buildings/warehouses.mjs';
-export function makePhysics(buildingAt, ground, water = null, fences = null, top = null) {
+export function makePhysics(buildingAt, ground, water = null, fences = null, top = null, ramp = null) {
+  const foot = ramp ? (x, z, y = null) => Math.max(ground(x, z, y), ramp(x, z)) : ground;   // ramp(x, z): the ramp before the door of a shop, or −Infinity — a grenade lies and rolls on it
   // how far from o along d (unit) a shot flies before the ground, a hill slope or a roof line stops it; len if it does
   // not. The scan steps 0.2 m all the way (the old 1.5 m coarse step jumped clean over a half-metre shed at distance,
   // and a wall the shooter leans on must stop the shot too); 0.2 m is the smallest penetration budget, so no punchable
@@ -195,7 +196,7 @@ export function makePhysics(buildingAt, ground, water = null, fences = null, top
       }
       if (c.top) on = 'roof';   // on the top of a wall, a pier, a hedge: rolls and lies there as on a roof
     }
-    const b = buildingAt(x, z, y), gr = ground(x, z, y);
+    const b = buildingAt(x, z, y), gr = foot(x, z, y);
     if (b) {
       const top = b.y != null ? b.y : gr + (b.top || 12);   // a thing in a hall or a home, the slab of a storey: its own top
       if (py >= top - 0.05) {   // lands on the roof (and rolls on it, and off its edge)
@@ -228,7 +229,7 @@ export function makePhysics(buildingAt, ground, water = null, fences = null, top
         }
       } else if (y < gr + 0.12) {   // the ground: about its normal, so a slope throws it the way it should and a rampart rolls it down
         y = gr + 0.12; on = 'ground';
-        const e = 0.5, hx = (ground(x + e, z) - ground(x - e, z)) / (2 * e), hz = (ground(x, z + e) - ground(x, z - e)) / (2 * e), L = Math.hypot(hx, 1, hz);
+        const e = 0.5, hx = (foot(x + e, z) - foot(x - e, z)) / (2 * e), hz = (foot(x, z + e) - foot(x, z - e)) / (2 * e), L = Math.hypot(hx, 1, hz);
         const sp = touch(n, -hx / L, 1 / L, -hz / L, NADE.bounce, h);
         if (sp) n.touch = true; if (sp > 1.2) n.bounce = { sp, kind: 'ground' };
       }

@@ -188,7 +188,7 @@ function whOpen(plan, groundRef, h, gb = groundRef) {   // gb: the level the wal
   const doors = plan.doors.map(d => ({ ...slot(d.x, d.z, d.tx, d.tz, d.nx, d.nz, -d.w / 2, d.w / 2, (d.t ?? WALL_T) + 0.3), y: groundRef + d.ht }));
   for (const w of plan.wins || []) doors.push({ ...slot(w.x1, w.z1, w.tx, w.tz, w.nx, w.nz, w.s0, w.s1, (w.t ?? WALL_T) + 0.3), y0: gb + w.y0, y: gb + w.y1 });
   const props = plan.props.map(p => { const ring = rect(p.cx, p.cz, p.ux, p.uz, p.ha, p.hb); return { ring, bb: bboxOf(ring), top: p.ht, y: groundRef + p.ht, y0: p.y0 ? groundRef + p.y0 : undefined, kind: p.kind === 0 ? 6 : 5, prop: true, base: 0 }; });
-  return { inner: plan.inner, ib, rooms, ceil, doors, props, near: plan.shop && nearLists([props]), top, floor: groundRef };
+  return { inner: plan.inner, ib, rooms, ceil, doors, props, near: plan.shop && nearLists([props]), slabs: plan.shop ? [{ y0: -1e3, y: groundRef, slab: true }] : undefined, top, floor: groundRef };   // the floor of a shop is solid: a grenade lies on it, a bullet does not go in under it
 }
 // the things of each storey by squares of 4 m: a shopping centre holds hundreds, the arches of an arsenal are hundreds of pieces
 function nearLists(pf) {

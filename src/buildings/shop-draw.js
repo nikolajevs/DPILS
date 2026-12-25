@@ -13,6 +13,7 @@ import { KIND } from './shop-layout.mjs';
 import { SCALE, mapShops } from './shop-map.js';
 import { LINES, SHOP, shopMaterial } from './shop-material.js';
 import { DRAW, K, Pen, reg } from './shop-things.js';
+import { dressWalls } from './shop-walls.js';
 import { shopRamps } from './shops-plan.mjs';
 import { WALL_T, rect, whOpen } from './warehouses.mjs';
 import { floorAdd } from './wh-floor.js';
@@ -46,7 +47,7 @@ const lift = gb => { if (!TERR.on) return null; let x0 = NaN, z0 = 0, t = 0; ret
 
 // what an edge { x1, z1, tx, tz, nx, nz, L } of a ring is open for: [{ s0, s1, y0, y1 }], heights over the floor
 function holesOn(e, plan, up) {
-  const out = [], put = (x, z, q, s0, s1, y0, y1, w) => { if (q.nx * e.nx + q.nz * e.nz < 0.98) return; const off = (x - e.x1) * e.nx + (z - e.z1) * e.nz; if (Math.abs(off - WALL_T) > 0.3) return; const s = (x - e.x1) * e.tx + (z - e.z1) * e.tz, a = Math.max(0, s + s0), b = Math.min(e.L, s + s1); if (b - a > 0.05) out.push({ s0: a, s1: b, y0, y1, w }); };
+  const out = [], put = (x, z, q, s0, s1, y0, y1, w) => { if (q.nx * e.nx + q.nz * e.nz < 0.98) return; const off = (x - e.x1) * e.nx + (z - e.z1) * e.nz; if (Math.abs(off - (w.t ?? WALL_T)) > 0.3) return; const s = (x - e.x1) * e.tx + (z - e.z1) * e.tz, a = Math.max(0, s + s0), b = Math.min(e.L, s + s1); if (b - a > 0.05) out.push({ s0: a, s1: b, y0, y1, w }); };
   for (const d of plan.doors) put(d.x, d.z, d, -d.w / 2, d.w / 2, 0, d.ht, d);
   for (const w of plan.wins || []) { const q = (w.x1 - e.x1) * e.tx + (w.z1 - e.z1) * e.tz; if (q > -40) put(w.x1, w.z1, w, w.s0 * (w.tx * e.tx + w.tz * e.tz), w.s1 * (w.tx * e.tx + w.tz * e.tz), Math.max(0, w.y0 - up), Math.min(plan.ceil, w.y1 - up), w); }
   return out;
@@ -66,7 +67,7 @@ function* shell(B, plan, fy, L, look) {
     const H = holesOn(e, plan, up), P = (s, d, y) => [e.x1 + e.tx * s + e.nx * d, fy + y, e.z1 + e.tz * s + e.nz * d];
     for (const [y0, y1, k] of f) if (y1 > y0) for (const [a, b, c, d] of solid(e.L, y0, y1, H)) quad(B, [P(a, 0, c), P(b, 0, c), P(b, 0, d), P(a, 0, d)], [-e.nx, 0, -e.nz], [[-a, c], [-b, c], [-b, d], [-a, d]], k);
     for (const h of H) {   // the reveals: a door through the whole wall, a window up to its glass
-      const door = h.w.ht != null, D = door ? WALL_T + 0.015 : WALL_T - 0.09, k = door ? (h.w.gate ? CONCRETE : ALU) : wall, y0 = h.y0;
+      const door = h.w.ht != null, T = h.w.t ?? WALL_T, D = door ? T + 0.015 : T - 0.09, k = door ? (h.w.gate && !h.w.front ? CONCRETE : ALU) : wall, y0 = h.y0;
       for (const [s, q] of [[h.s0, 1], [h.s1, -1]]) quad(B, [P(s, 0, y0), P(s, D, y0), P(s, D, h.y1), P(s, 0, h.y1)], [e.tx * q, 0, e.tz * q], [[0, y0], [D, y0], [D, h.y1], [0, h.y1]], k);
       quad(B, [P(h.s0, 0, h.y1), P(h.s1, 0, h.y1), P(h.s1, D, h.y1), P(h.s0, D, h.y1)], [0, -1, 0], [[h.s0, 0], [h.s1, 0], [h.s1, D], [h.s0, D]], k); quad(B, [P(h.s0, 0, y0), P(h.s1, 0, y0), P(h.s1, D, y0), P(h.s0, D, y0)], [0, 1, 0], [[h.s0, 0], [h.s1, 0], [h.s1, D], [h.s0, D]], door ? CONCRETE : HOUSING);
     }
@@ -102,13 +103,18 @@ function round(q, a0, a1, b, y, r, k, n) { for (let i = 0; i < n; i++) { const t
 
 /* A door from both its sides: the frame, the leaves of glass slid aside, the shutter of a gate rolled up over it, a mat, a sign */
 function door(B, panes, plan, d, fy, look) {
+  const T = d.t ?? WALL_T, back = d.gate && !d.front;   // back: the gate of the store room
   const q = new Pen(B, { cx: d.x, cz: d.z, ux: d.nz, uz: -d.nx }, fy, plan.id + 9), W = d.w / 2, H = d.ht;   // a along the wall, b out of it
   if (d.joint) return;
-  for (const s of [-1, 1]) q.box(s > 0 ? W - 0.07 : -W, s > 0 ? W : -W + 0.07, -0.16, 0.03, 0, H, d.gate ? HAZARD : FRAME, 'fblr'); q.box(-W, W, -0.16, 0.03, H - 0.08, H, FRAME, 'fbu');
-  if (d.gate) { q.box(-W - 0.1, W + 0.1, -WALL_T - 0.42, -WALL_T - 0.02, H + 0.02, H + 0.46, SHUTTER, 'fblrtu'); for (let y = H - 0.02; y > H - 0.3; y -= 0.09) q.box(-W + 0.07, W - 0.07, -WALL_T + 0.06, -WALL_T + 0.09, y - 0.08, y, SHUTTER, 'fbu'); for (const s of [-1, 1]) q.box(s > 0 ? W : -W - 0.08, s > 0 ? W + 0.08 : -W, -WALL_T - 0.1, -WALL_T - 0.01, 0, H + 0.02, SHUTTER, 'blr'); if (!plan.mall) q.sign('s:out', 0, H + 0.42, 2.2, 0.035, 1, 0.2); }
-  else { q.box(-W, W, -WALL_T - 0.3, -WALL_T - 0.02, H + 0.02, H + 0.26, HOUSING, 'fblrtu'); q.flat(-W + 0.1, W - 0.1, -WALL_T - 1.9, -WALL_T - 0.1, 0.007, 1, MAT_); }
-  if (!d.gate || plan.mall) { q.sign('s:exit', 0, H + 0.52, 1.3, -WALL_T - (d.gate ? 0.43 : 0.31), -1, 0.7); const lw = Math.min(W * 0.5, 1.15); if (!d.gate) for (const s of [-1, 1]) { const a0 = s > 0 ? W - 0.02 : -W - lw + 0.02, a1 = a0 + lw, b = -WALL_T - 0.09; for (const [x0, x1, y0, y1] of [[a0, a1, 0.02, 0.1], [a0, a1, H - 0.12, H - 0.05], [a0, a0 + 0.05, 0.1, H - 0.12], [a1 - 0.05, a1, 0.1, H - 0.12]]) q.box(x0, x1, b - 0.025, b + 0.025, y0, y1, FRAME, 'fblrt'); } }
-  { const [x, y, z] = q.at(0, -WALL_T - 0.05, 0); if (y !== y || x !== x || z !== z) console.warn('shops: a door without a place', plan.a); }
+  for (const s of [-1, 1]) q.box(s > 0 ? W - 0.07 : -W, s > 0 ? W : -W + 0.07, -0.16, 0.03, 0, H, back ? HAZARD : FRAME, 'fblr'); q.box(-W, W, -0.16, 0.03, H - 0.08, H, FRAME, 'fbu');
+  if (back) { q.box(-W - 0.1, W + 0.1, -T - 0.42, -T - 0.02, H + 0.02, H + 0.46, SHUTTER, 'fblrtu'); for (let y = H - 0.02; y > H - 0.3; y -= 0.09) q.box(-W + 0.07, W - 0.07, -T + 0.06, -T + 0.09, y - 0.08, y, SHUTTER, 'fbu'); for (const s of [-1, 1]) q.box(s > 0 ? W : -W - 0.08, s > 0 ? W + 0.08 : -W, -T - 0.1, -T - 0.01, 0, H + 0.02, SHUTTER, 'blr'); q.sign('s:out', 0, H + 0.42, 2.2, 0.035, 1, 0.2); }
+  else { q.box(-W, W, -T - 0.3, -T - 0.02, H + 0.02, H + 0.26, HOUSING, 'fblrtu'); q.flat(-W + 0.1, W - 0.1, -T - 1.9, -T - 0.1, 0.007, 1, MAT_); }
+  if (plan.porch && !back) {   // the canopy of an entrance nobody else draws: a slab on two posts, the name in light on its face, lamps in its underside
+    const y = H + 0.18, o = 2.3, band = K(look.accent, SHOP.paint, 0.35); q.box(-W - 0.9, W + 0.9, 0, o, y, y + 0.16, HOUSING, 'lrtu'); q.box(-W - 0.95, W + 0.95, o, o + 0.08, y - 0.06, y + 0.72, band, 'fblrtu'); q.sign('s:' + plan.brand, 0, y + 0.33, 2.9, o + 0.085, 1, 0.9); q.sign('s:open', -W - 0.05, y + 0.33, 1.2, o + 0.085, 1, 0.5);
+    for (const s of [-1, 1]) { q.box(s * (W + 0.7) - 0.07, s * (W + 0.7) + 0.07, o - 0.35, o - 0.21, -0.6, y, FRAME, 'fblr'); for (const b of [0.6, 1.5]) q.flat(s * W * 0.5 - 0.16, s * W * 0.5 + 0.16, b - 0.16, b + 0.16, y - 0.004, -1, LED); }
+  }
+  if (!back) { q.sign('s:exit', 0, H + 0.52, 1.3, -T - 0.31, -1, 0.7); const lw = Math.min(W * 0.5, 1.15); for (const s of [-1, 1]) { const a0 = s > 0 ? W - 0.02 : -W - lw + 0.02, a1 = a0 + lw, b = -T - 0.09; for (const [x0, x1, y0, y1] of [[a0, a1, 0.02, 0.1], [a0, a1, H - 0.12, H - 0.05], [a0, a0 + 0.05, 0.1, H - 0.12], [a1 - 0.05, a1, 0.1, H - 0.12]]) q.box(x0, x1, b - 0.025, b + 0.025, y0, y1, FRAME, 'fblrt'); } }
+  { const [x, y, z] = q.at(0, -T - 0.05, 0); if (y !== y || x !== x || z !== z) console.warn('shops: a door without a place', plan.a); }
 }
 // the slab before a door: its top a hand over the ground it lies on, a striped kerb along either side
 function ramp(B, r, fy, gb) {
@@ -132,7 +138,7 @@ function* zones(B, plan, fy, L) {
   if (plan.mall) return;
   const over = { [KIND.fridge]: ['milk', 'meat', 'milk'], [KIND.counter]: ['meat'], [KIND.bakery]: ['bread'], [KIND.wine]: ['wine'], [KIND.shelf]: ['bread'] };
   for (const p of plan.props) { const o = over[p.kind]; if (!o || p.ha < 1.2 || plan.ceil < 3.2 || p.kind === KIND.shelf && p.c !== 5) continue; new Pen(B, p, fy, plan.id).sign('s:' + o[(p.c || 0) % o.length], 0, 2.7, Math.min(2.9, 2 * p.ha), -p.hb + 0.012, 1, 0.45); }
-  if (plan.ceil > 4 && reg('s:' + plan.brand)) { const d = plan.doors[0], q = new Pen(B, { cx: d.x, cz: d.z, ux: d.nz, uz: -d.nx }, fy, 1); q.sign('s:' + plan.brand, 0, Math.min(plan.ceil - 0.65, d.ht + 1.35), 3.6, -WALL_T - 0.02, -1, 0.5); }
+  if (plan.ceil > 4 && reg('s:' + plan.brand)) { const d = plan.doors[0], q = new Pen(B, { cx: d.x, cz: d.z, ux: d.nz, uz: -d.nx }, fy, 1); q.sign('s:' + plan.brand, 0, Math.min(plan.ceil - 0.65, d.ht + 1.35), 3.6, -(d.t ?? WALL_T) - 0.02, -1, 0.5); }
 }
 
 const inShop = B => { const m = B.take(MAT ||= shopMaterial()); if (m) { m.name = 'shop-in'; m.castShadow = m.receiveShadow = true; m.userData.noProbe = true; } return m; };
@@ -142,7 +148,7 @@ function* build(t) {
   // runs a generator with the heights counted from the level of the house, whatever else is drawn between two of its steps
   const run = function* (it) { let done = false; while (!done) { const was = STATE.GBC; STATE.GBC = gbc; setLight(B, L); try { done = it.next().done; } finally { STATE.GBC = was; } yield B.v > PIECE ? inShop(B) : undefined; } };
   if (!t.only) {
-    yield* run(shell(B, plan, fy, L, look)); yield* run(lamps(B, plan, fy, L)); yield* run(zones(B, plan, fy, L));
+    yield* run(shell(B, plan, fy, L, look)); yield* run(lamps(B, plan, fy, L)); yield* run(zones(B, plan, fy, L)); yield* run(dressWalls(B, plan, fy, edgesOf(plan.inner), e => holesOn(e, plan, fy)));
     yield* run((function* () { for (const d of plan.doors) { door(B, panes, plan, d, fy, look); yield; } for (const r of t.ramps) { ramp(B, r, fy, gb); yield; } for (const w of plan.wins) mullions(B, w, gb); })());
     yield* run((function* () { for (const w of plan.wins) windowPane(panes, plan, w, null); yield; })()); { const m = glazing(panes); if (m) yield m; }
   }
@@ -170,7 +176,7 @@ function openShop(plan, b, gb, fa, plans) {
   floorAdd(plan.inner, fa, plan.doors, fy, gb, ramps, []); stop(plan.props, fa);
   tile({ plan, fy, gb, fa, ramps, props: plan.props.slice().sort((p, q) => cell(p) - cell(q)) }, plan.outer);
   const was = STATE.GBC; STATE.GBC = lift(gb);   // shut from afar: a sheet within the wall of every door
-  for (const d of plan.doors) { const P = (s, y) => [d.x + d.tx * s - d.nx * 0.12, y, d.z + d.tz * s - d.nz * 0.12], c = d.gate ? [96, 102, 106] : [30, 35, 40]; const v = [[-1, 0], [1, 0], [1, 1], [-1, 1]].map(([s, y]) => { const p = P(s * (d.w / 2 + 0.03), fy + y * d.ht); return FAR.vert(p[0], p[1], p[2], d.nx, 0, d.nz, c); }); FAR.tri(v[0], v[1], v[2]); FAR.tri(v[0], v[2], v[3]); }
+  for (const d of plan.doors) { const P = (s, y) => [d.x + d.tx * s - d.nx * 0.12, y, d.z + d.tz * s - d.nz * 0.12], c = d.gate && !d.front ? [96, 102, 106] : [30, 35, 40]; const v = [[-1, 0], [1, 0], [1, 1], [-1, 1]].map(([s, y]) => { const p = P(s * (d.w / 2 + 0.03), fy + y * d.ht); return FAR.vert(p[0], p[1], p[2], d.nx, 0, d.nz, c); }); FAR.tri(v[0], v[1], v[2]); FAR.tri(v[0], v[2], v[3]); }
   STATE.GBC = was;
 }
 // with the load: a speck of the material, so that its programs are there before the first shop, and what shuts the openings from afar
