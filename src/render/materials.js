@@ -380,7 +380,7 @@ const NRM_K = 1.25;    // how strongly the scanned slopes of the asphalt, the pa
    between is up to the noises of the world: bays and tongues as long as the rim is wide a few times over (s metres), and
    tufts of half a metre that thin out, no line. A vertex brings t as a byte, 0…EDGE_MAX; what lies above is no edge at
    all — the stray value of a mesh that brings none (as with aGrp, below). */
-const SOFT = { land: 6, dirt: 0.9, 'park-lawn': 6, 'shore-sand': 2 };   // SOFT: s by the key of the material
+const SOFT = { land: 6, dirt: 0.9, 'park-lawn': 6, 'shore-sand': 2, 'fort-verge': 6 };   // SOFT: s by the key of the material
 const EDGE_VERT = 'aEdge * 255.0 > 200.5 ? 0.0 : aEdge * 1.275';
 const EDGE_GLSL = `
 float softEdge(vec2 w, float t, float s, vec2 dx, vec2 dy) {
@@ -474,7 +474,7 @@ const macroOf = key => key === 'land' ? 'vGrp' : /^fort/.test(key) ? -1 : /pitch
    the least width of a blade at 1 m, the density. Under the blades the ground is in their shade (GRASS_SHADE): seen from
    above, near the eye, it shows between them. */
 const GRASS_U = { tGrassC: { value: null }, tGrassP: { value: null }, uGrassM: { value: new THREE.Vector4() }, uGrassL: { value: new THREE.Vector4(0, 1, 0, 1) } };
-const GRASS_KEYS = /^(land|base|park-lawn|spw-lawn|fort-lawn)$/, GRASS_SHADE = `
+const GRASS_KEYS = /^(land|base|park-lawn|spw-lawn|fort-lawn|fort-verge)$/, GRASS_SHADE = `
       float gNear = length(vViewPosition) / max(uGrassL.x, 1e-3);
       if (gNear < 4.0) {
         vec2 gUv = 0.5 + (vWxz - cameraPosition.xz + uGrassM.xy) * vec2(uGrassM.z, -uGrassM.z);
@@ -502,7 +502,8 @@ const HARD_GLSL = {
 };
 /* extra: GLSL that may change diffuseColor at the world point vWxz. own: a ground with a shape and normals of its own
    (the works of the fortress, src/fortress/ground.js), which writes depth like any solid: { uniforms, attrs: its own vertex
-   attributes, vert: GLSL that takes them into vars, the varyings; pars: what extra needs declared (after uDetail) } */
+   attributes, vert: GLSL that takes them into vars, the varyings; pars: what extra needs declared (after uDetail) };
+   sheet: it lies flat on the ground after all, like the rest */
 function groundMaterial(tex, scale, amt, key, extra = '', own = null) {
   const wet = wetGround(key), hard = tex.userData.hard || '', land = key === 'land', grain = hard || land, field = hard === 'pave' || hard === 'paint';
   const pv = pavingOf(key), pave = pv < 0 ? '' : `\n      diffuseColor.rgb = fortPaving(diffuseColor.rgb, vWxz, length(vViewPosition), ${pv.toFixed(1)});${grain ? ' dN *= 1.0 - pvM;' : ''}`;   // the streets, squares and walks of the fortress
@@ -535,11 +536,11 @@ function groundMaterial(tex, scale, amt, key, extra = '', own = null) {
         normal = normalize(normal + slope);
       }`;
   if (grain) loadGrain();
-  const m = std({ vertexColors: true, roughness: 0.96, metalness: 0, depthWrite: !!own }, 'ground-' + key, s => {
-    if (!hard) s.uniforms.uDetail = { value: tex }; if (grain) Object.assign(s.uniforms, GRAIN); if (mac || field) s.uniforms.uMacro = { value: macroTex() }; if (pave) Object.assign(s.uniforms, PAVING); if (grass) Object.assign(s.uniforms, GRASS_U); wetUniforms(s);
+  const m = std({ vertexColors: true, roughness: 0.96, metalness: 0, depthWrite: !!own && !own.sheet }, 'ground-' + key, s => {
+    if (!hard) s.uniforms.uDetail = { value: tex }; if (grain) Object.assign(s.uniforms, GRAIN); if (mac || field || soft) s.uniforms.uMacro = { value: macroTex() }; if (pave) Object.assign(s.uniforms, PAVING); if (grass) Object.assign(s.uniforms, GRASS_U); wetUniforms(s);
     if (own) Object.assign(s.uniforms, own.uniforms);
     s.vertexShader = 'varying vec2 vWxz;\n' + inn[0] + (own ? own.attrs + own.vars : '') + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvWxz = (modelMatrix * vec4(transformed, 1.0)).xz;' + inn[1] + (own ? own.vert : ''));
-    if (!own) s.vertexShader = s.vertexShader.replace('#include <beginnormal_vertex>', `vec2 tW = (modelMatrix * vec4(position, 1.0)).xz;   // ground lies flat in its geometry: its normal is that of the terrain
+    if (!own || own.sheet) s.vertexShader = s.vertexShader.replace('#include <beginnormal_vertex>', `vec2 tW = (modelMatrix * vec4(position, 1.0)).xz;   // ground lies flat in its geometry: its normal is that of the terrain
         // the smooth slope of the height grid (terrSlope: its bilinear cells would light in facets), that of the 1 m
         // detail and the fine patches over 1.5 m: ditches, banks and embankments light as slopes (src/world/terrain.js)
         // the four samples in a loop: written out, terrFine (the detail and ten patches) was inlined four times, and
@@ -549,7 +550,7 @@ function groundMaterial(tex, scale, amt, key, extra = '', own = null) {
         float gX = -sl.x + (tf[0] - tf[1]) / 1.5;
         float gZ = -sl.y + (tf[2] - tf[3]) / 1.5;
         vec3 objectNormal = normalize(vec3(gX, 1.0, gZ));`);
-    s.fragmentShader = (hard ? '' : 'uniform sampler2D uDetail; ') + 'varying vec2 vWxz;\n' + inn[2] + (own ? own.vars + own.pars : '') + SAMPLE_GLSL + (mac || field ? MACRO_GLSL : '') + (grain ? GROUND_GLSL : '') + (land || hard === 'pave' ? PAVERS_GLSL : '') + (pave ? PAVE_GLSL : '') + (holes ? MOUTH_GLSL + '\n' : '') + (grass ? 'uniform sampler2D tGrassC; uniform sampler2D tGrassP; uniform vec4 uGrassM; uniform vec4 uGrassL;\n' : '') + wet.pars +
+    s.fragmentShader = (hard ? '' : 'uniform sampler2D uDetail; ') + 'varying vec2 vWxz;\n' + inn[2] + (own ? own.vars + own.pars : '') + SAMPLE_GLSL + (mac || field || soft ? MACRO_GLSL : '') + (grain ? GROUND_GLSL : '') + (land || hard === 'pave' ? PAVERS_GLSL : '') + (pave ? PAVE_GLSL : '') + (holes ? MOUTH_GLSL + '\n' : '') + (grass ? 'uniform sampler2D tGrassC; uniform sampler2D tGrassP; uniform vec4 uGrassM; uniform vec4 uGrassL;\n' : '') + wet.pars +
       s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>${detail}${extra}${mac}${mac && (land || hard === 'asph') ? crack : ''}${pave}${grass ? GRASS_SHADE : ''}${wet.color}`)
       .replace('#include <roughnessmap_fragment>', `float roughnessFactor = roughness * (0.9 + 0.1 * min(dt, 1.1));${wet.rough}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>

@@ -27,14 +27,20 @@ function softRim(flat, tris, W) {
   }
   const from = new Map(); let left = 0;
   for (const s of sides.values()) if (s) { left++; const l = from.get(s[0]); if (l) l.push(s[1]); else from.set(s[0], [s[1]]); }
-  const F = [], T = [], t = [], put = (x, z, v) => { F.push(x, z); t.push(v); return t.length - 1; }; put.F = F;
+  const rings = [];
   for (const [start, l0] of from) while (l0.length) {
     // one outline, from point to point until it closes
     const P = []; let i = start;
     for (;;) { const l = from.get(i); if (!l || !l.length) break; const x = flat[2 * i], z = flat[2 * i + 1], q = P[P.length - 1]; if (!q || Math.hypot(x - q[0], z - q[1]) > 0.02) P.push([x, z]); i = l.pop(); if (i === start) break; }
     if (P.length > 1 && Math.hypot(P[0][0] - P[P.length - 1][0], P[0][1] - P[P.length - 1][1]) < 0.02) P.pop();
-    if (i === start && P.length > 2) rimOf(P, W, put, T);
+    if (i === start && P.length > 2) rings.push(P);
   }
+  return ringRim(rings, W);
+}
+// the same round outlines [[x, z], …] that are known already, each run so that the area lies on its left
+function ringRim(rings, W) {
+  const F = [], T = [], t = [], put = (x, z, v) => { F.push(x, z); t.push(v); return t.length - 1; }; put.F = F;
+  for (const P of rings) rimOf(P, W, put, T);
   return T.length ? { flat: new Float64Array(F), tris: new Uint32Array(T), t } : null;
 }
 function rimOf(P, W, put, T) {
@@ -60,4 +66,4 @@ function rimOf(P, W, put, T) {
   });
 }
 
-export { softRim };
+export { ringRim, softRim };

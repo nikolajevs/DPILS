@@ -5,10 +5,11 @@ import { KON } from './konstantin.mjs';
 import { REACH, trailTex } from './ways.js';
 import { lmL } from '../landmarks/core.js';
 import { LMWS } from '../landmarks/tiles.js';
-import { SegGrid } from '../core/geometry.js';
+import { GB, SegGrid } from '../core/geometry.js';
 import { AREAS } from '../world/data.js';
 import { AREA_HEX } from '../world/palette.js';
 import { SMALL_WATER, waterMat } from '../world/water.js';
+import { layEdge } from '../world/ground-jobs.js';
 import { groundMaterial } from '../render/materials.js';
 import { groundTex } from '../landmarks/parks.js';
 import { terrainH } from '../world/terrain.js';
@@ -20,6 +21,7 @@ import { hash, hb, pip, rnd, sh, triangulate } from '../core/util.js';
    The city draws its ground as sheets without depth that end at the edge of the works (ground-cut.mjs); from there on the
    ground is a solid of its own, with depth, shadows and vertical walls. Every vertex the page draws is lifted by terrainH
    in its shader: over() turns a height above sea level into the height over that. */
+const AT_EDGE = hb('#5d7042');
 const over = (x, h, z) => h - FS.zero - terrainH(x, z);
 const CREASE = Math.cos(34 * Math.PI / 180), LAND = { x0: -3412, z0: -1020, w: 1280, h: 1152 };   // LAND: what textures/fort_land.webp covers
 
@@ -74,12 +76,13 @@ vec3 fortLawn(vec3 c, vec2 p, float own, vec3 blade, out vec2 rub) {
 `, LAWN = `
       vec3 blade = texture2D(uDetail, vWxz * 0.1667).rgb * vec3(14.4, 13.4, 29.0); vec2 rub;   // the photograph over its own mean, #4a4d34
       diffuseColor.rgb = fortLawn(diffuseColor.rgb, vWxz, vOwn, blade, rub); diffuseColor.rgb *= mix(vec3(1.0), blade, 0.75 - 0.4 * rub.x);`;
-function lawnMaterial() {
+// verge: the strip of it that lies on the ground of the city round the works (fortVerge)
+function lawnMaterial(verge = false) {
   const photo = groundTex('textures/ground_grass.webp', '#4a4d34'), own = {
     uniforms: { uFort: { value: groundTex('textures/fort_land.webp', '#5d7042') }, uFortA: { value: new THREE.Vector4(LAND.x0, LAND.z0, 1 / LAND.w, -1 / LAND.h) }, uTrail: { value: trailTex(LAND) } },
-    attrs: 'attribute float aOwn;\n', vars: 'varying float vOwn;\n', pars: PARS, vert: '\nvOwn = aOwn;' };
-  const m = groundMaterial(photo, 1 / 6, 0, 'fort-lawn', LAWN, own);
-  m.userData.grows = { ...own, uniforms: { ...own.uniforms, uDetail: { value: photo } }, pars: 'uniform sampler2D uDetail;\n' + PARS, look: [0.2, 1, 0.7, 0], bb: [LAND.x0, LAND.z0, LAND.x0 + LAND.w, LAND.z0 + LAND.h],
+    ...(verge ? { attrs: '', vars: '', pars: 'const float vOwn = 0.0;\n' + PARS, vert: '', sheet: true } : { attrs: 'attribute float aOwn;\n', vars: 'varying float vOwn;\n', pars: PARS, vert: '\nvOwn = aOwn;' }) };
+  const m = groundMaterial(photo, 1 / 6, 0, verge ? 'fort-verge' : 'fort-lawn', LAWN, own);
+  m.userData.grows = { ...own, inOrder: verge, uniforms: { ...own.uniforms, uDetail: { value: photo } }, pars: 'uniform sampler2D uDetail;\n' + own.pars, look: [0.2, 1, 0.7, 0], bb: [LAND.x0, LAND.z0, LAND.x0 + LAND.w, LAND.z0 + LAND.h],
     colour: '\nvec2 rub; c = fortLawn(c, vP.xz, vOwn, vec3(1.0), rub); green = (1.0 - rub.x) * (1.0 - 0.5 * rub.y);' };
   return m;
 }
@@ -97,7 +100,7 @@ function byPlace(L, RUN = 256) {
 async function fortField() {
   const L = FS.land, { of, nrm, idx } = cornersOf(L), n = of.length; if (due()) await pause();
   const near = new SegGrid(12); for (let k = 0; k < L.rim.length; k += 2) { const a = L.rim[k], b = L.rim[k + 1]; near.add(L.X[a], L.Z[a], L.X[b], L.Z[b], a, b); }
-  const edge = rimColours(L), grass = hb('#5d7042'), RC = new Map(); if (due()) await pause();
+  const edge = rimColours(L), grass = AT_EDGE, RC = new Map(); if (due()) await pause();
   // a hem of HEM metres over the sheets of the city, level with the edge: no light comes through the joint
   const HEM = 0.08, { out, pieces } = edgeOut(L), first = new Map(), hem = new Map(); for (let i = 0; i < n; i++) if (out.has(of[i]) && !first.has(of[i])) first.set(of[i], i);
   for (const v of out.keys()) hem.set(v, n + hem.size); const N = n + hem.size;
@@ -121,6 +124,19 @@ async function fortField() {
   g.setIndex(new THREE.BufferAttribute(all, 1));
   const mat = lawnMaterial(); mat.side = THREE.DoubleSide; mat.shadowSide = THREE.BackSide;
   const m = new THREE.Mesh(g, mat); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; scene.add(m);
+  if (due()) await pause(); fortVerge(L, edge, pieces);
+}
+/* The grass of the works ended on that of the city along their edge, a line of straight steps between two greens. So it
+   runs on over the sheets of the city in a soft rim (src/world/soft-edge.mjs) where the works are level with them
+   (pieces), in the colour of the edge beside it, under the streets and the ways */
+function fortVerge(L, edge, pieces) {
+  const WIDE = 8, P = v => [L.X[v], L.Z[v]], key = v => Math.round(L.X[v] * 100) + ',' + Math.round(L.Z[v] * 100), next = new Map(), rings = [];
+  for (let k = 0; k < L.rim.length; k += 2) next.set(key(L.rim[k]), [L.rim[k], L.rim[k + 1]]);
+  while (next.size) { const start = next.keys().next().value, R = []; let k = start; for (let s; (s = next.get(k)); k = key(s[1])) { next.delete(k); R.push(P(s[0])); } if (k === start && R.length > 2) rings.push(R); }
+  const flat = new Set(pieces.map(([a, b]) => a + ',' + b)), near = new SegGrid(12); for (let k = 0; k < L.rim.length; k += 2) { const a = L.rim[k], b = L.rim[k + 1]; near.add(...P(a), ...P(b), a, flat.has(a + ',' + b) ? 1 : 0); }
+  const at = (x, z) => { let d0 = 1e9, i = -1; near.near(x, z, WIDE + 4, (id, d) => { if (d < d0) { d0 = d; i = id; } }); return i; }, b = new GB(false);
+  layEdge(b, { rings }, WIDE, 0.25, (x, z) => edge.get(near.s[at(x, z) * 6 + 4]) || AT_EDGE, (x, z) => { const i = at(x, z); return i >= 0 && near.s[i * 6 + 5] === 1; });
+  const m = b.mesh(lawnMaterial(true)); if (m) { m.renderOrder = -39.4; m.frustumCulled = false; m.receiveShadow = true; scene.add(m); }
 }
 
 /* The edge of the works where they run out level with the ground of the city: for each of its vertices the way out, mitred

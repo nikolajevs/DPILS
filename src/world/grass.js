@@ -96,9 +96,8 @@ function topMat(grows, look, kind, tint = [1, 1, 1], own = null, soft = 0) {
 }
 let NONE = null;
 function layerMat(key, own) {
-  if (own) return topMat(true, own.look, 0, [1, 1, 1], own);
-  const k = key.replace(/^ground-/, '').replace(/-hex$/, '');
-  const soft = SOFT[k] || 0;
+  const k = key.replace(/^ground-/, '').replace(/-hex$/, ''), soft = SOFT[k] || 0;
+  if (own) return topMat(true, own.look, 0, [1, 1, 1], own, soft);
   if (k === 'land') return topMat(true, [-1, 0, 0, 1], -1, [1, 1, 1], null, soft);
   if (k === 'base') return topMat(true, [0.14, 1, 0.6, 1], 0);
   if (k === 'park-lawn') return topMat(true, [0.07, 1, 0.1, 1], 0, [0.27, 0.32, 0.16], null, soft);
