@@ -44,8 +44,9 @@ import { trunkPath } from './solids.js';
 // a bullet's way to the first car or tree trunk: the server does not know them, the shooter's page tells it (fire, ray[3])
 const carPath = (o, d, len, v, k) => trunkPath(o, d, carOnly(o, d, len, v, k), v, k);
 import { fuelMap } from './petrol.js';
-import { carInit, carGas, carHello, carKnock, carBump, carMsg, carRiders, carGone, carDent, carSnap, carCorrect, carDied, carClear, carSpawned, carOwned, carUse, carSeat, carView, carDsc, carRescue, carState, carTick, driving, atWheel, armed, rideAim, rideSpeed, carSeatOf, carSelf, carSample } from './vehicles.js';
+import { carInit, carGas, carHello, carFence, carKnock, carBump, carMsg, carRiders, carGone, carDent, carSnap, carCorrect, carDied, carClear, carSpawned, carOwned, carUse, carSeat, carView, carDsc, carRescue, carState, carTick, driving, atWheel, armed, rideAim, rideSpeed, carSeatOf, carSelf, carSample } from './vehicles.js';
 import { seatGroup, seatPose } from './car-crew.js';
+import { breakBay, mendFences } from '../world/fence-fall.js';
 import { transitHit } from '../transit/transit.js';   // the timetable's trams, buses and trains knock the bodies down (transitTick)
 import { setWhere } from './social.js';
 import { carGlassBlast } from './car-glass.js';
@@ -1269,6 +1270,7 @@ function onMsg(m) {
       if (m.cargo) { cargoDrop(m.cargo); if (m.cargo.state === 'landed') cargoLand(m.cargo); }
       for (const mk of m.marks || []) { marks.set(mk.id, mk.until); if (mk.id === MP.id) cargoSelf(mk.until); else markRemote(mk.id, true); }
       for (const [id, a] of Object.entries(m.attach || {})) { const r = remotes.get(+id); if (r && Array.isArray(a)) { r.attach = a; if (r.av) a.forEach((k, w) => r.av.setAttach(w, k)); } } clearHoly(); hillChoice(false); holyMe(holyUnit()); if (m.holy) setHoly(m.holy); P.speedMul = holySpeedMul(); clearSiege(); if (m.siege) setSiege(m.siege, m.mySide); if (MP.arena) { arenaChoices(); feed('Арена: ' + MP.arena.name, 'sys'); }
+      mendFences(); for (const k of m.fences || []) breakBay(k, 0, 1, 0, 0, false);   // the fences the cars have broken (src/world/fence-fall.js)
       carHello(m);   // the cars on the field, and the own car of the garage (vehicles.js)
       break;
     case 'reportReady': reportButtons('Пожаловаться на убийство'); break;
@@ -1368,6 +1370,7 @@ function onMsg(m) {
     case 'bump': carBump(m); break;   // the server saw his car meet another driven one
     case 'car': carMsg(m.c); break;   // a car parked, taken or let go (vehicles.js)
     case 'knock': carKnock(m); break;
+    case 'fence': carFence(m); break;   // another's car went through a fence, or fences stand again (src/world/fence-fall.js)
     case 'gas': carGas(m); break;   // the pump fills the tank (src/game/petrol.js)
     case 'dent': carDent(m); break;   // a car dented by the page that moves it (src/game/car-damage.js)   // another's car knocked a pole down (vehicles.js, src/world/poles.js)
     case 'riders': carRiders(m); break;   // a passenger got in, out or over to another seat
@@ -1438,7 +1441,7 @@ function onMsg(m) {
     case 'say': addLine(m, MP.id); if (m.id !== MP.id) tone(900, 700, 0.05, 0.08, 'sine'); break;
     case 'rtc': if (voice) voice.signal(m.from, m.d); break;
     case 'win': { nadeCancel(); const mine = m.mode === 'storm' ? stormWon(m) : m.mvp === MP.id, row = m.rows.find(r => r.id === MP.id); statEvent('round', { win: mine, kills: row ? row.kills : 0 }); showSummary(m); break; }
-    case 'round': setItems(m.items); el('mpEnd').hidden = true; el('stormDead').hidden = true; clearInterval(endTimer); stopStormAuto(); clearCargo(); clearHoly(); clearSiege(); clearDrones(); P.speedMul = 1; for (const id of [...marks.keys()]) markRemote(id, false); marks.clear(); cargoSelf(0); break;
+    case 'round': mendFences(); setItems(m.items); el('mpEnd').hidden = true; el('stormDead').hidden = true; clearInterval(endTimer); stopStormAuto(); clearCargo(); clearHoly(); clearSiege(); clearDrones(); P.speedMul = 1; for (const id of [...marks.keys()]) markRemote(id, false); marks.clear(); cargoSelf(0); break;
     case 'match': setMatch(m); break;
     case 'storm': {
       if (m.phase === 'off') { clearStorm(); document.body.classList.remove('storm', 'storm-out'); setWhere('game'); updatePanel(); break; }   // the new match: the storm is gone

@@ -8,13 +8,14 @@ import { carBody } from '../render/metal.js';
 import { modelTextures } from '../render/shrink.js';
 import { addMover } from '../render/lamp-shadows.js';
 import { CARS } from '../../server/combat.mjs';
-import { CAR_SPEC, SLOW, WATER_CAR as AQUA, applyImpulse, bodyBox, carDrowned, carImpulse, carsMeet, carsOverlapY, carVel, driveStep, exitSpots, freeSeats, gearRpm, groundPose, hitBodyOnce, hitPoint, inBody, isCarKind, nearDoor, newRiders, occupied, pushOut, seatOf, settleParkedCar, standUp, toLocal, toWorld, waterStep, wheelSpots, wheelStroke } from '../../server/vehicles.mjs';
+import { CAR_SPEC, SLOW, WATER_CAR as AQUA, applyImpulse, bodyBox, carDrowned, carImpulse, carsMeet, carsOverlapY, carVel, driveStep, exitSpots, freeSeats, gearRpm, groundPose, hitBodyOnce, hitPoint, inBody, isCarKind, nearDoor, ladenMass, newRiders, occupied, pushOut, seatOf, settleParkedCar, standUp, toLocal, toWorld, waterStep, wheelSpots, wheelStroke } from '../../server/vehicles.mjs';
 import { railTop } from '../world/tracks.js';
 import { AREAS, CARROAD, COL, POLE_DOWN, POLE_TAG, buildingAt, inWater, onCarriage, onRoad } from '../world/data.js';
 import { WB, wet, wetGround } from '../world/water-body.js';
 import { pip } from '../core/util.js';
 import { parkingPaved } from '../landmarks/parking.js';
 import { hitPole, knockByKey, poleBump, poleFx, polesDown, raisePoles, tickPoles } from '../world/poles.js';
+import { breakBay, breakable, hitFence, mendBay, mendFences, tickFences } from '../world/fence-fall.js';
 import { walkLift } from '../world/terrain.js';
 import { roadHeightAt, wheelGround } from '../world/road-surface.js';
 import { walkH } from '../world/walkgrid.js';
@@ -33,7 +34,7 @@ import { beamOff, carLights, disposeCarLights } from './car-lights.js';
 import { dry, filling, fuelMsg, gaugeTick, tellFuel } from './petrol.js';
 import { steerTurn } from './car-crew.js';
 import { tyrePuff, waterSplash } from './nades.js';
-import { playSound, soundBuf, splashSound } from './sfx.js';
+import { fenceCrash, playSound, soundBuf, splashSound } from './sfx.js';
 import { ENGINES, engineFails, engineNode, engineReady } from './engine-sound.js';
 import { groundH } from '../fortress/ground-height.js';
 
@@ -267,6 +268,17 @@ function carCorrect(m) {
 }
 /* the server saw this car meet another driven one ('bump': the other's id, the change of the speed and the turn, the point
    and the normal of the knock). The page may have taken the same knock by itself (carMeet), or be about to: once is enough */
+// a bay of a fence of `mat` gives way at (x, z) to a car going into it at k m/s
+function fenceBang(x, z, mat, k, own) {
+  const A = H.audio(); if (!A) return; const s = own ? { d: 0, pan: 0 } : H.spot(x, 1, z); if (s.d > 90) return;
+  try { fenceCrash(A.ctx, A.out, mat, { vol: Math.min(0.75, 0.25 + k * 0.03) * (1 - s.d / 90) ** 2, pan: s.pan, lp: Math.max(900, 14000 - 150 * s.d) }); } catch (e) {}
+}
+/* 'fence' of the server: another's car went through a bay (k: its name), or bays stand again (up) */
+function carFence(m) {
+  if (Array.isArray(m.up)) { for (const k of m.up) mendBay(k); return; }
+  const b = breakBay(m.k, +m.dx || 0, +m.dz || 0, Math.max(0, +m.v || 0), +m.at || 0); if (b) fenceBang(b.x, b.z, b.mat, 4 + (+m.v || 0), false);
+}
+
 const MET_MS = 450;
 function carBump(m) {
   const c = CAR.me, now = performance.now(); if (!c || !Array.isArray(m.d) || !Array.isArray(m.h) || c.tumble) return;
@@ -277,7 +289,7 @@ function carDied() { if (CAR.me) leaveSeat(true); if (CAR.ride) leaveRide(); }
 function carClear() {
   for (const id of [...cars.keys()]) removeCar(id);
   beamOff();   // the last cars may all have been other players' when the match ended
-  raisePoles();   // the poles knocked down in the fight stand again
+  raisePoles(); mendFences();   // the poles and the fences knocked down in the fight stand again
   CAR.kind = ''; CAR.me = null; CAR.wantIn = 0; VEH.length = 0; crew.clear();
   engineStop(CAR.eng); CAR.eng = null;
   hud.hidden = true; tip.hidden = true; document.body.classList.remove('driving', 'carnear', 'carstuck');
@@ -567,6 +579,16 @@ function carCollide(c) {
   // where the body met the walls (the car's own frame), each point weighted by its push: driveStep knocks the car there
   let mw = 0, hx = 0, hz = 0;
   const met = (lx, dx, dz) => { const m = Math.hypot(dx, dz); if (m < 1e-6) return; const [px, pz] = hitPoint(c, lx, -dx, -dz); hx += px * m; hz += pz * m; mw += m; };
+  // the poles and the light fences near: the fences first, so that one the car goes through is no wall to it (src/world/fence-fall.js)
+  const poles = [], light = [];
+  COL.near(c.x, c.z, Math.max(S.x1, -S.x0) + 1, id => { const l = COL.s[id * 6 + 5] === POLE_TAG ? poles : breakable(id) ? light : null; if (l && !l.includes(id)) l.push(id); });
+  for (const id of light) {
+    if (feet + B.lo >= wallTop(id)) continue;
+    const h = hitFence(id, c, B); if (!h) continue;
+    markHit(c, h.px, h.pz, -h.dx, -h.dz, Math.min(h.k, 0.7 * Math.sqrt(2000 * h.e / ladenMass(c))));
+    fenceBang(h.px, h.pz, h.mat, h.k, true);
+    H.send({ t: 'fence', k: h.key, dx: r2(h.dx), dz: r2(h.dz), v: +h.v.toFixed(1), at: +h.at.toFixed(1) });
+  }
   for (let it = 0; it < 2; it++) for (const lx of L) {
     const [cx, cz] = toWorld(c, lx, B.off); let px = 0, pz = 0;
     COL.near(cx, cz, r + 0.6, (id, d, qx, qz) => {
@@ -597,7 +619,6 @@ function carCollide(c) {
      of two bodies that share it by their masses (carMeet) — is no wall's: rx, rz, their push, is left out of what
      driveStep knocks the car by. Two driven cars are settled again by the server, so both pages take the same knock */
   let rx = 0, rz = 0;
-  const poles = []; COL.near(c.x, c.z, Math.max(S.x1, -S.x0) + 1, id => { if (COL.s[id * 6 + 5] === POLE_TAG && !poles.includes(id)) poles.push(id); });
   for (const id of poles) {
     if (feet + B.lo >= wallTop(id) || feet + B.hi <= wallBottom(id)) continue;
     const got = hitPole(id, c); if (!got) continue;
@@ -1217,7 +1238,7 @@ function follow(c, t, dt) {
 // every frame of a fight (mp.js mpTick): the cars drawn where they are, their wheels, the engines, the hints
 function carTick(dt) {
   const now = performance.now(), t = now - 120;
-  tickPoles(dt, P.x, P.z);   // the knocked poles fall, lie and stand up again (src/world/poles.js)
+  tickFences(dt); tickPoles(dt, P.x, P.z);   // the knocked poles fall, lie and stand up again (src/world/poles.js)
   if (CAR.wantIn && now - CAR.wantIn > 2000) CAR.wantIn = 0;   // the server said no (the car taken, too far): forget the ask
   if (CAR.ride && !CAR.rode) rideStep(dt);   // the map open over the fight: the ride goes on
   CAR.rode = false;
@@ -1329,4 +1350,4 @@ const carEnv = () => ({ ground: polesDown() ? overPole : carGround, road: tyrePa
 const carNow = () => CAR.me;   // the driven car, for the tools
 // 'gas' of the server: the petrol in a car (petrol.js)
 function carGas(m) { const c = cars.get(m.id); if (c) fuelMsg(c, m, c === CAR.me, performance.now()); }
-export { carEnv, carGas, carNow, carInit, carHello, carKnock, carBump, carMsg, carRiders, carGone, carDent, carSnap, carCorrect, carDied, carClear, carSpawned, carOwned, carUse, carSeat, carView, carDsc, carRescue, carDrive, carCam, carState, carTick, driving, atWheel, armed, rideAim, rideSpeed, carSeatOf, carSelf, carOutside };
+export { carEnv, carGas, carNow, carInit, carHello, carKnock, carBump, carMsg, carRiders, carGone, carDent, carFence, carSnap, carCorrect, carDied, carClear, carSpawned, carOwned, carUse, carSeat, carView, carDsc, carRescue, carDrive, carCam, carState, carTick, driving, atWheel, armed, rideAim, rideSpeed, carSeatOf, carSelf, carOutside };

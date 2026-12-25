@@ -24,6 +24,7 @@ import { createRaid } from './drones.mjs';
 import { lootWeapon, mapLoot } from './loot.mjs';
 import { DAY_MS, dayPhase } from './daycycle.mjs';
 import { PETROL, pumpAt } from './petrol.mjs';
+import { brokenFences } from './fences.mjs';
 import { CAR_SPEC, RUN, bodyRay, SLOW, carDrowned, carImpulse, carsMeet, carVel, freeSeats, hitBody, inBody, isCarKind, nearDoor, newRiders, occupied, pushOut, seatOf, settleParkedCar, toLocal, waterStep, wheelSpots, wheelStroke } from './vehicles.mjs';
 
 const HX = 3500, HY = 3500;   // the city: a square of 7 × 7 km round the origin (hx, hy of citydata.js, cut by tools/crop-city.js)
@@ -55,7 +56,7 @@ function flightSeg(b, s0, dt) {
 export function createGame(opts) {
   const history = opts.history, serverId = opts.id || 1;
   const sessions = opts.sessions || new Map(), archive = new Map();
-  const world = opts.world, MODE = 'ffa', NAME = opts.name || 'Даугавпилс', MAX = opts.maxPlayers || R.maxPlayers, BOT_MAX = opts.maxBots || MAX;
+  const world = opts.world.own ? opts.world.own() : opts.world, MODE = 'ffa', NAME = opts.name || 'Даугавпилс', MAX = opts.maxPlayers || R.maxPlayers, BOT_MAX = opts.maxBots || MAX;
   // the match of the server (storm.mjs): its length (the day of the game), the door of its first half hour, the grace of
   // a restart; no kill target — the storm of the last twenty minutes decides it. null: endless rounds (MATCH=off)
   // off: the shift of the schedule — the servers of one process start their matches one after another (index.mjs SERVERS)
@@ -88,6 +89,7 @@ export function createGame(opts) {
      in c.riders) goes where the car goes, whatever place his page tells. The car stays where it stood when its driver
      dies; it goes when its owner leaves the fight — with somebody in it, once the last of them is out (c.orphan). */
   const cars = new Map();   // the owner's id → his car: { id, kind, x, y, z, yaw, pitch, roll, v, steer, driver, riders }
+  const broken = brokenFences(world, players, now);   // the fences the cars went through (fences.mjs)
   // dmg, dents: the damage the pages reported ('dent', src/game/car-damage.js) — a page that comes later dents the car alike
   const carPub = c => [c.id, c.kind, +c.x.toFixed(2), +c.y.toFixed(2), +c.z.toFixed(2), +c.yaw.toFixed(3), +(c.pitch || 0).toFixed(3), +(c.roll || 0).toFixed(3), c.driver || 0, c.dmg || 0, c.dents || [], c.riders, +(c.v || 0).toFixed(2), +(c.vl || 0).toFixed(2), +(c.r || 0).toFixed(3), c.by || 0, +(c.fuel ?? 0).toFixed(2)];
   /* two driven cars that met here: each page sees the other's car a moment in the past, so of two that cross only one may
@@ -1276,7 +1278,7 @@ export function createGame(opts) {
           if (players.size >= botTarget) detachBot();
           p.char = cleanChar(m.char); p.joined = true; p.joinedAt = t0; players.set(p.id, p);
           newKit(p); if (stash && p.acct) { wearKit(p, stash.take(p.acct)); p.car = stash.car(p.acct); } else if (!stash && isCarKind(m.car)) p.car = m.car;   // Servers with STASH=off accept a valid car from the client.
-          send(p, { t: 'hello', mode: MODE, id: p.id, car: p.car || undefined, cars: [...cars.values()].map(carPub), server: NAME, srv: opts.id || 1, name: p.name, win: WIN, clan: p.clan || undefined, now: now(), arena: arenaPub(fieldArena()), holy: holyPublic() || undefined, siege: siegePublic() || undefined, drones: raid.pub() || undefined, mySide: p.siege || undefined, rules: { hp: R.hp, range: R.range }, day: dayNow() || undefined, board: board(), items: activeItems(), zones: [...zones.values()].map(z => ({ ...zoneMsg(z), left: Math.max(0, z.until - now()) })), bags: [...bags.values()].map(bagMsg), cargo: cargoMsg(), marks: marks(), attach: Object.fromEntries([...players.values()].map(q => [q.id, q.attach])), match: matchPublic() || undefined, storm: stormPublic() || undefined });
+          send(p, { t: 'hello', mode: MODE, id: p.id, car: p.car || undefined, cars: [...cars.values()].map(carPub), fences: broken.list(), server: NAME, srv: opts.id || 1, name: p.name, win: WIN, clan: p.clan || undefined, now: now(), arena: arenaPub(fieldArena()), holy: holyPublic() || undefined, siege: siegePublic() || undefined, drones: raid.pub() || undefined, mySide: p.siege || undefined, rules: { hp: R.hp, range: R.range }, day: dayNow() || undefined, board: board(), items: activeItems(), zones: [...zones.values()].map(z => ({ ...zoneMsg(z), left: Math.max(0, z.until - now()) })), bags: [...bags.values()].map(bagMsg), cargo: cargoMsg(), marks: marks(), attach: Object.fromEntries([...players.values()].map(q => [q.id, q.attach])), match: matchPublic() || undefined, storm: stormPublic() || undefined });
           const mate = besideMate(p);   // a team appears together: next to a living teammate (in an arena the base decides)
           if (stormFight()) { const [sx, sz, syaw] = mate || stormSpawnPoint(); spawn(p, sx, sz, syaw, true); }   // a join in the storm appears inside the circle
           else if (mate && !fieldArena()) spawn(p, mate[0], mate[1], mate[2]); else spawn(p, m.x, m.z, m.yaw);
@@ -1371,6 +1373,15 @@ export function createGame(opts) {
             for (const q of players.values()) if (q !== p && q.conn) q.conn.send(s);
           }
         }
+        else if (m.t === 'fence') {   // a car his page moves went through a bay of a fence (server/fences.mjs): the others see it fall, the bullets pass there
+          if (t0 - (p.fenceT || 0) > 1000) { p.fenceT = t0; p.fenceN = 0; }
+          const k = String(m.k || ''), up = (p.fenceN = (p.fenceN || 0) + 1) <= 30 ? broken.hit(k, [...cars.values()].filter(c => c === p.drive || c.by === p.id)) : null;
+          if (up) {
+            const s = JSON.stringify({ t: 'fence', k, dx: +num(m.dx, 1).toFixed(2), dz: +num(m.dz, 1).toFixed(2), v: +Math.max(0, num(m.v, 60)).toFixed(1), at: +num(m.at, 2).toFixed(1) });
+            for (const q of players.values()) if (q !== p && q.conn) q.conn.send(s);
+            if (up.length) all({ t: 'fence', up });
+          }
+        }
         /* a car near the driver's own, shoved by it ('shove': an empty car — his page moves it till it stops and reports
            where it is and how it goes; the car he let go on the move the same way, c.by) or dented ('dent': his own or
            the one it met). A few metres a report, only cars within 15 m of his */
@@ -1445,7 +1456,7 @@ export function createGame(opts) {
   const itemPub = it => ({ id: it.id, kind: it.kind, w: it.w, x: +it.x.toFixed(2), z: +it.z.toFixed(2), rise: it.rise && +it.rise.toFixed(2) });
   const activeItems = () => [...items.values()].filter(it => it.active).map(itemPub);
   function newRound() {
-    items = scatterItems();
+    items = scatterItems(); broken.clear();   // the fences stand again (the pages: 'round')
     all({ t: 'round', items: activeItems() });
   }
   function tickItems(t) {
@@ -1984,6 +1995,7 @@ export function createGame(opts) {
   }
   const tickNades = () => { stepNades(); stepZones(); };   // the grenades in the air and the zones they left, one clock
   clock(tickNades, 1000 / 30);
+  clock(() => { const up = broken.tick(); if (up.length) all({ t: 'fence', up }); }, 5000);
   clock(() => advanceBullets(now()), 1000 / 30);   // the bullets in the air fly on the same clock
   function stepBots(dt) { for (const p of [...players.values()]) if (p.bot) brain.think(p, dt); }
   clock(() => {

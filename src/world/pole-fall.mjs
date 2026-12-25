@@ -47,13 +47,15 @@ export function poleInCar(c, x, z, r) {
 }
 /* the car c strikes a pole with the energy `left` (kJ) still in its foot (Infinity: nothing breaks it) at the point (px, pz),
    the normal (nx, nz) from the pole into the car. The car takes the knock. Returns { k: the speed into the pole,
-   e: the energy it took (kJ), torn, v: the speed the car goes on with into where it stood }; null — it does not go into it */
-export function strikePole(c, px, pz, nx, nz, left) {
+   e: the energy it took (kJ), torn, v: the speed the car goes on with into where it stood }; null — it does not go into it.
+   light: only a knock that breaks it is given to the car (a fence that holds is a wall: fence-break.mjs) */
+export function strikePole(c, px, pz, nx, nz, left, light = false) {
   const S = CAR_SPEC[c.kind], m = ladenMass(c), K = S.wb * S.wb * S.cg * (1 - S.cg);
   const [ux, uz, r] = carVel(c), ax = px - c.x, az = pz - c.z, vx = ux + r * az, vz = uz - r * ax;   // of the body at that point, on the map
   const vn = vx * nx + vz * nz; if (vn > -0.05) return null;
   const rn = az * nx - ax * nz, w = 1 / (1 + rn * rn / K);   // the share of the car's mass at that point
   const have = 0.5 * m * w * vn * vn / 1000, torn = have > left, on = torn ? Math.sqrt((have - left) / have) * -vn : 0;
+  if (light && !torn) return { k: -vn, e: have, torn, v: 0 };
   const back = torn ? 0 : -vn > 0.5 ? BACK : 0, jn = (-vn - on) * (1 + back) * w;   // the impulse over the car's mass
   const tx = -nz, tz = nx, rt = az * tx - ax * tz, jt = clamp(-(vx * tx + vz * tz) / (1 + rt * rt / K), -SCRAPE * jn, SCRAPE * jn);
   applyImpulse(c, [jn * nx + jt * tx, jn * nz + jt * tz, (jn * rn + jt * rt) / K]);

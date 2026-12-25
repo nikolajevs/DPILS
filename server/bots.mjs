@@ -97,7 +97,7 @@ const CELL = 4, SIDE = 2048, HALF = SIDE / 2, DRY = 1, WET = 2, SHUT = 3, DOOR =
 const cellKey = (i, j) => (i + HALF) * SIDE + j + HALF;
 const inGrid = (i, j) => i >= -HALF && i < HALF && j >= -HALF && j < HALF;
 const GRIDS = new WeakMap();   // world → its judged cells
-const gridOf = world => { let c = GRIDS.get(world); if (!c) GRIDS.set(world, c = new Uint8Array(SIDE * SIDE)); return c; };
+const gridOf = w => { const world = w.city || w; let c = GRIDS.get(world); if (!c) GRIDS.set(world, c = new Uint8Array(SIDE * SIDE)); return c; };
 let NODE_AT = null, nodeBase = 1;
 
 // g: the game's own tools: players, now(), world (freePath, ground, walkable), area { cx, cz, r }, bases, spares(a, b), WEAPONS,
