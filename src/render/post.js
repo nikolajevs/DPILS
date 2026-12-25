@@ -55,12 +55,17 @@ const NOZ = '6e4';
    centre of the texel it actually reads (posT). */
 const AO_FRAG = `${DEPTH_GLSL}
 uniform vec2 uPx; uniform float uAoRes; varying vec2 vUv;
-uniform vec3 uLightView; uniform float uSunContact; uniform sampler2D tScene; uniform float uGrass;
+uniform vec3 uLightView; uniform vec3 uUp; uniform float uSunContact; uniform sampler2D tScene; uniform float uGrass;
 #define NS 12
 float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
 vec3 posT(vec2 uv) { return posAt((floor(uv / uPx) + 0.5) * uPx); }
 // a blade of grass (alpha under 0: src/world/grass.js): too thin and too many to shade what is beside them tap by tap
 bool blade(vec2 uv) { return uGrass > 0.5 && textureLod(tScene, uv, 0.0).a < 0.0; }
+/* What lies under a point hides from it no more than the light has counted already: the lower half of the surroundings
+   is the ground as the sun falls on it (surroundings, src/render/lighting.js). Without this every wall, step and kerb
+   stood in the shade on a black foot, dark three times over, once by each of the spirals below, for the pavement that
+   in truth throws the light up. A quarter stays: the crease itself. */
+float under(vec3 v, float vv) { return 1.0 - 0.75 * clamp(-2.5 * dot(v, uUp) * inversesqrt(vv + 1e-4), 0.0, 1.0); }
 // Trace the last half metre to the sun where back-face shadow maps miss the foot of a prop.
 // In this pass +Z points into the scene. Require a blocker above the receiver plane and close
 // to the ray, so a sloping pavement or a foreground silhouette cannot shadow a distant wall.
@@ -100,7 +105,7 @@ void main() {
       float a = (float(i) + 0.5) / float(NS), ang = float(i) * 2.3999632 + phi;
       vec3 v = posT(uv0 + vec2(cos(ang), sin(ang)) * (sqrt(a) * rPix) * uPx * 2.0) - P;
       float vv = dot(v, v), f = max(R * R - vv, 0.0);
-      sum += f * f * f * max((dot(v, n) - 0.004 * P.z - 0.015) / (vv + 0.02), 0.0);
+      sum += f * f * f * max((dot(v, n) - 0.004 * P.z - 0.015) / (vv + 0.02), 0.0) * under(v, vv);
     }
     ao = max(0.0, 1.0 - sum * 5.0 * (R / 18.0) / (float(NS) * R * R * R * R * R * R));
   }
@@ -118,7 +123,7 @@ void main() {
       float a = (float(i) + 0.5) / 8.0, ang = float(i) * 2.3999632 + phiM;
       vec3 v = posT(uv0 + vec2(cos(ang), sin(ang)) * (sqrt(a) * rPixM) * uPx * 2.0) - P;
       float vv = dot(v, v), f = max(Rm * Rm - vv, 0.0);
-      sumM += f * f * f * max((dot(v, n) - 0.003 * P.z - 0.01) / sqrt(vv + 0.01), 0.0);
+      sumM += f * f * f * max((dot(v, n) - 0.003 * P.z - 0.01) / sqrt(vv + 0.01), 0.0) * under(v, vv);
     }
     aoM = max(0.0, 1.0 - sumM * 2.0 / (8.0 * Rm * Rm * Rm * Rm * Rm * Rm));
     if (badF(aoM) || !(aoM >= 0.0)) aoM = 1.0;
@@ -135,7 +140,7 @@ void main() {
       vec2 uv = uv0 + vec2(cos(ang), sin(ang)) * (sqrt(a) * rPixC) * uPx * 2.0; if (blade(uv)) { grass += 0.3; continue; }
       vec3 v = posT(uv) - P;
       float vv = dot(v, v), f = max(Rc * Rc - vv, 0.0);
-      sumC += f * f * f * max((dot(v, n) - 0.002 * P.z - 0.006) / (vv + 0.005), 0.0);
+      sumC += f * f * f * max((dot(v, n) - 0.002 * P.z - 0.006) / (vv + 0.005), 0.0) * under(v, vv);
     }
     contact = max(0.0, 1.0 - sumC * 6.5 / (8.0 * Rc * Rc * Rc * Rc * Rc * Rc));
     if (badF(contact) || !(contact >= 0.0)) contact = 1.0;
@@ -395,7 +400,7 @@ const PP = { rt: null, ao: null, ao2: null, ssr: null, pic: null, end: null, bl:
 let matAO, matAoBlur, matSSR, matGlowIn, matGlowDown, matGlowUp, matRays, matFinal, matEdge;
 if (POST) {
   const t = () => ({ value: null }), v2 = () => ({ value: new THREE.Vector2() });
-  matAO = fsMat(AO_FRAG, { tDepth: t(), uProj: { value: PROJ }, uPx: v2(), uAoRes: { value: 1 }, uLightView: { value: LIGHT_VIEW }, uSunContact: { value: 0 }, tScene: t(), uGrass: { value: 0 } });
+  matAO = fsMat(AO_FRAG, { tDepth: t(), uProj: { value: PROJ }, uPx: v2(), uAoRes: { value: 1 }, uLightView: { value: LIGHT_VIEW }, uUp: { value: new THREE.Vector3() }, uSunContact: { value: 0 }, tScene: t(), uGrass: { value: 0 } });
   matAoBlur = fsMat(AO_BLUR_FRAG, { tSrc: t(), uDir: v2() });
   matSSR = fsMat(SSR_FRAG, Object.assign({ tDepth: t(), tScene: t(), uProj: { value: PROJ }, uPx: v2(), uSsrPx: v2(), uShore: t(), uShoreA: { value: new THREE.Vector4() }, uWaves: WAVE_TEX, uTime: U.time, uView: { value: camera.matrixWorldInverse }, uCamPos: { value: new THREE.Vector3() } }, PU, waterSkyU()));
   matGlowIn = fsMat(GLOW_IN_FRAG, { tSrc: t(), uPx: v2(), uThresh: { value: 2 }, uExposure: { value: 1 } });
@@ -457,6 +462,7 @@ function renderFrame() {
   if (q.ao) {
     const u = matAO.uniforms; u.tDepth.value = PP.rt.depthTexture; u.uPx.value.set(1 / PP.w, 1 / PP.h); u.uAoRes.value = PP.ao.height;
     u.tScene.value = PP.rt.texture; u.uGrass.value = GRASS.tiles ? 1 : 0;
+    { const m = camera.matrixWorldInverse.elements; u.uUp.value.set(m[4], m[5], -m[6]); }   // in these passes +z points into the scene
     u.uSunContact.value = q.shadow ? THREE.MathUtils.smoothstep(sun.intensity / Math.PI, 0.35, 1.5) : 0;
     fsPass(matAO, PP.ao);
     const b = matAoBlur.uniforms;   // the noise of the spiral turns blurred away: across, then down, back into PP.ao
