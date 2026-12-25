@@ -44,8 +44,9 @@ import { trunkPath } from './solids.js';
 // a bullet's way to the first car or tree trunk: the server does not know them, the shooter's page tells it (fire, ray[3])
 const carPath = (o, d, len, v, k) => trunkPath(o, d, carOnly(o, d, len, v, k), v, k);
 import { fuelMap } from './petrol.js';
-import { carInit, carGas, carHello, carFence, carKnock, carBump, carMsg, carRiders, carGone, carDent, carSnap, carCorrect, carDied, carClear, carSpawned, carOwned, carUse, carSeat, carView, carDsc, carRescue, carState, carTick, driving, atWheel, armed, rideAim, rideSpeed, carSeatOf, carSelf, carSample } from './vehicles.js';
+import { carInit, carGas, carHello, carFence, carHorn, carHorned, carKnock, carBump, carMsg, carRiders, carGone, carDent, carSnap, carCorrect, carDied, carClear, carSpawned, carOwned, carUse, carSeat, carView, carDsc, carRescue, carState, carTick, driving, atWheel, armed, rideAim, rideSpeed, carSeatOf, carSelf, carSample } from './vehicles.js';
 import { seatGroup, seatPose } from './car-crew.js';
+import { raiseHedges } from '../landmarks/hedges.js';
 import { breakBay, mendFences } from '../world/fence-fall.js';
 import { transitHit } from '../transit/transit.js';   // the timetable's trams, buses and trains knock the bodies down (transitTick)
 import { setWhere } from './social.js';
@@ -1370,6 +1371,7 @@ function onMsg(m) {
     case 'bump': carBump(m); break;   // the server saw his car meet another driven one
     case 'car': carMsg(m.c); break;   // a car parked, taken or let go (vehicles.js)
     case 'knock': carKnock(m); break;
+    case 'horn': carHorned(m); break;
     case 'fence': carFence(m); break;   // another's car went through a fence, or fences stand again (src/world/fence-fall.js)
     case 'gas': carGas(m); break;   // the pump fills the tank (src/game/petrol.js)
     case 'dent': carDent(m); break;   // a car dented by the page that moves it (src/game/car-damage.js)   // another's car knocked a pole down (vehicles.js, src/world/poles.js)
@@ -1441,7 +1443,7 @@ function onMsg(m) {
     case 'say': addLine(m, MP.id); if (m.id !== MP.id) tone(900, 700, 0.05, 0.08, 'sine'); break;
     case 'rtc': if (voice) voice.signal(m.from, m.d); break;
     case 'win': { nadeCancel(); const mine = m.mode === 'storm' ? stormWon(m) : m.mvp === MP.id, row = m.rows.find(r => r.id === MP.id); statEvent('round', { win: mine, kills: row ? row.kills : 0 }); showSummary(m); break; }
-    case 'round': mendFences(); setItems(m.items); el('mpEnd').hidden = true; el('stormDead').hidden = true; clearInterval(endTimer); stopStormAuto(); clearCargo(); clearHoly(); clearSiege(); clearDrones(); P.speedMul = 1; for (const id of [...marks.keys()]) markRemote(id, false); marks.clear(); cargoSelf(0); break;
+    case 'round': mendFences(); raiseHedges(); setItems(m.items); el('mpEnd').hidden = true; el('stormDead').hidden = true; clearInterval(endTimer); stopStormAuto(); clearCargo(); clearHoly(); clearSiege(); clearDrones(); P.speedMul = 1; for (const id of [...marks.keys()]) markRemote(id, false); marks.clear(); cargoSelf(0); break;
     case 'match': setMatch(m); break;
     case 'storm': {
       if (m.phase === 'off') { clearStorm(); document.body.classList.remove('storm', 'storm-out'); setWhere('game'); updatePanel(); break; }   // the new match: the storm is gone
@@ -1606,6 +1608,7 @@ window.addEventListener('keydown', e => {
   else if (!MP.dead && atWheel() && SEATS.some(k => SET.keys[k] === e.code)) carSeat(SEATS.findIndex(k => SET.keys[k] === e.code));   // at the wheel the keys of the guns choose the seat; a passenger has his guns on them
   else if (!MP.dead && atWheel() && e.code === SET.keys.dsc) carDsc();
   else if (!MP.dead && atWheel() && e.code === SET.keys.reload) carRescue();   // no gun to reload at the wheel: R sets the car free
+  else if (!MP.dead && atWheel() && e.code === SET.keys.grenade) carHorn(true);   // nor a grenade to throw: G is the horn
   else if (!MP.dead && atWheel() && e.code !== SET.keys.inv && e.code !== SET.keys.med && e.code !== SET.keys.board) {}   // at the wheel the hands are on it: no gun, no grenade, no reload
   else if (MP.dead && MP.specMode !== 2 && (e.code === 'ArrowRight' || e.code === 'KeyE')) specNext(1);   // in the free camera E / Q are up / down
   else if (MP.dead && MP.specMode !== 2 && (e.code === 'ArrowLeft' || e.code === 'KeyQ')) specNext(-1);
@@ -1621,7 +1624,8 @@ window.addEventListener('keydown', e => {
   else if (e.code === SET.keys.board) { e.preventDefault(); el('mpBoard').hidden = false; drawBoard(); }
   else if ((e.code === 'Enter' || (e.code === 'Space' && MP.specMode !== 2)) && MP.dead) { e.preventDefault(); respawn(); }   // in the free camera Space is up, Enter respawns
 });
-window.addEventListener('keyup', e => { if (e.code === SET.keys.board) el('mpBoard').hidden = true; if (e.code === SET.keys.voice && voice) voice.talk(false); });
+window.addEventListener('blur', () => carHorn(false));
+window.addEventListener('keyup', e => { if (e.code === SET.keys.grenade) carHorn(false); if (e.code === SET.keys.board) el('mpBoard').hidden = true; if (e.code === SET.keys.voice && voice) voice.talk(false); });
 
 /* ---------- the crosshair ----------
    Four lines and a dot (a ring for the shotgun) whose gap follows the real angular spread of the shots, projected to

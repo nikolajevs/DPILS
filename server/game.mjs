@@ -31,7 +31,7 @@ const HX = 3500, HY = 3500;   // the city: a square of 7 × 7 km round the origi
 const num = (v, lim) => (typeof v === 'number' && isFinite(v) ? Math.max(-lim, Math.min(lim, v)) : 0);
 const okWeapon = w => Number.isInteger(w) && w >= 0 && w < WEAPONS.length;
 // how far the bots hear (bots.mjs SEE): a gunshot, the launcher's thump, a blast
-const SEE_HEAR = { shot: 150, gl: 110, blast: 220 };
+const SEE_HEAR = { shot: 150, gl: 110, blast: 220, horn: 60 };
 const RELOAD_HEAR = 22;   // how far a magazine is heard going in (the 'rl' message)
 export const MUZZLE = 0.6;   // the barrel stands this far along the ray from the eye; a wall nearer rests the muzzle on it (keep src/game/mp.js in step)
 // the metres a bullet covers in dt seconds of flight from the geometric distance s0: the drag slows it (v(s) = v0·e^(−k·s),
@@ -1159,7 +1159,7 @@ export function createGame(opts) {
   const enemyBase = () => { const A = fieldArena(); if (!A) return null; const pts = A.bases.flat(); return pts[Math.floor(Math.random() * pts.length)]; };   // any base point: the spawns are everybody's
   // a players' car at (x, z) for a bot's step (radius 0.45 m, its feet below the roof): it walks round, as a player is pushed out (src/game/veh-col.js vehPush)
   const carAt = (x, z, p) => { for (const c of cars.values()) if (Math.abs(c.x - x) < 6 && Math.abs(c.z - z) < 6 && pushOut(c, x, z, 0.45, p ? p.y - (p.eye || 1.7) : null)) return true; return false; };
-  const brain = createBrain({ players, now, world, carAt, get area() { return siegeFight() ? SIEGE_AREA : (fieldArena() || area); }, areaOf: p => (siegeFight() ? SIEGE_AREA : fieldArena() || (onHill(p) ? HILL_AREA : (p.bot && p.bot.hub) || area)), get field() { return !fieldArena(); }, get areaRev() { return areaRev; }, WEAPONS, R, shoot, throwNade, spawn, fall, roundOver: () => roundOver, enemyBase, reload: beginReload, equip, light: () => lightNow(), get items() { return items; }, get zones() { return zones; }, get cargo() { return cargo; }, get holy() { return holy; }, holyUnit: p => unitOf(p), speedMul: p => speedMul(p), spares, nearCargo, get siege() { return siegeFight() ? siege : null; }, get dome() { return siege && siege.phase === 'prep' ? { cx: SIEGE.cx, cz: SIEGE.cz, r: SIEGE.domeR } : null; }, get storm() { return stormFight() ? { ...storm.cur, next: storm.phase === 'play' ? storm.to : null } : null; } });   // the safe circle and the next one: the bots roam towards where the storm is going   // items and cargo are declared below: getters read them once the game is built; storm: the safe circle the bots run into
+  const brain = createBrain({ players, now, world, carAt, cars, get area() { return siegeFight() ? SIEGE_AREA : (fieldArena() || area); }, areaOf: p => (siegeFight() ? SIEGE_AREA : fieldArena() || (onHill(p) ? HILL_AREA : (p.bot && p.bot.hub) || area)), get field() { return !fieldArena(); }, get areaRev() { return areaRev; }, WEAPONS, R, shoot, throwNade, spawn, fall, roundOver: () => roundOver, enemyBase, reload: beginReload, equip, light: () => lightNow(), get items() { return items; }, get zones() { return zones; }, get cargo() { return cargo; }, get holy() { return holy; }, holyUnit: p => unitOf(p), speedMul: p => speedMul(p), spares, nearCargo, get siege() { return siegeFight() ? siege : null; }, get dome() { return siege && siege.phase === 'prep' ? { cx: SIEGE.cx, cz: SIEGE.cz, r: SIEGE.domeR } : null; }, get storm() { return stormFight() ? { ...storm.cur, next: storm.phase === 'play' ? storm.to : null } : null; } });   // the safe circle and the next one: the bots roam towards where the storm is going   // items and cargo are declared below: getters read them once the game is built; storm: the safe circle the bots run into
   let botN = 0, botTarget = 0;   // population to fill with bots when there are fewer humans
   function addBot(level) {
     if (players.size >= BOT_MAX) return null;
@@ -1372,6 +1372,11 @@ export function createGame(opts) {
             const s = JSON.stringify({ t: 'knock', k, dx: +num(m.dx, 1).toFixed(2), dz: +num(m.dz, 1).toFixed(2), v: +Math.max(-1, num(m.v, 60)).toFixed(1), e: Number.isFinite(m.e) ? +Math.max(0, num(m.e, 1000)).toFixed(1) : undefined });
             for (const q of players.values()) if (q !== p && q.conn) q.conn.send(s);
           }
+        }
+        else if (m.t === 'horn' && p.drive) {   // the driver sounds the horn, or lets it go: all hear it, the bots before the car jump aside (bots.mjs carDodge)
+          const c = p.drive, on = !!m.on; if (on && t0 - (p.hornT || 0) < 80) return; if (on) p.hornT = t0;
+          c.hornOn = on ? t0 : 0; if (on) { c.hornAt = t0; brain.noise(p, c.x, c.y + 1, c.z, SEE_HEAR.horn); }
+          const s = JSON.stringify({ t: 'horn', id: c.id, on: on ? 1 : 0 }); for (const q of players.values()) if (q !== p && q.conn) q.conn.send(s);
         }
         else if (m.t === 'fence') {   // a car his page moves went through a bay of a fence (server/fences.mjs): the others see it fall, the bullets pass there
           if (t0 - (p.fenceT || 0) > 1000) { p.fenceT = t0; p.fenceN = 0; }

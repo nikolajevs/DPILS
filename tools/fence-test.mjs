@@ -11,15 +11,15 @@ import { createGame } from '../server/game.mjs';
 import { makePhysics } from '../server/physics.mjs';
 import { finish } from '../src/landmarks/fence-finish.mjs';
 import { GATE } from '../src/landmarks/fence-gates.mjs';
-import { FENCE_KINDS, bayEnergy, bayKey, inBox, pieces, pose, strikeBay } from '../src/world/fence-break.mjs';
+import { FENCE_KINDS, SKIN, bayEnergy, bayKey, inBox, pieces, pose, strikeBay } from '../src/world/fence-break.mjs';
 import { fenceIndex } from '../src/world/fence-shots.mjs';
 
 let n = 0, bad = 0;
 const ok = (what, cond, got) => { n++; if (!cond) { bad++; console.log('FAIL', what, got ?? ''); } };
 
 // the car drives at v m/s, turned by yaw, into a row of bays of the kind along x at z = 0 (the page's own order: the fences, then the wall)
-function run(kind, v, { car = 'car_gaz24', yaw = 0, T = 2, thr = 0 } = {}) {
-  const c = { kind: car, x: 0.3, y: 0, z: 0, yaw, v, crew: 1, gear: v > 20 ? 3 : v > 10 ? 2 : 0 }; c.x += Math.sin(yaw) * 5; c.z = Math.cos(yaw) * 5 + 0.4;
+function run(kind, v, { car = 'car_gaz24', yaw = 0, T = 2, thr = 0, from = 0 } = {}) {
+  const c = { kind: car, x: 0.3, y: 0, z: 0, yaw, v, crew: 1, gear: v > 20 ? 3 : v > 10 ? 2 : 0 }; c.x += Math.sin(yaw) * 5; c.z = Math.cos(yaw) * 5 + 0.4 + from;
   const bays = Array.from({ length: 12 }, (_, i) => ({ x0: (i - 6) * 2.5, x1: (i - 5) * 2.5, e: FENCE_KINDS[kind].e, took: 0, at: -1 })), R = { c, bays, broken: 0, first: null }; let t = 0;
   const collide = () => {
     const B = bodyBox(c); let px = 0, pz = 0;
@@ -27,7 +27,7 @@ function run(kind, v, { car = 'car_gaz24', yaw = 0, T = 2, thr = 0 } = {}) {
       if (b.down) continue; const h = strikeBay(c, B, b.x0, 0, b.x1, 0, 0.09, b.e - b.took, [!i || !!bays[i - 1].down, i === 11 || !!bays[i + 1].down]);
       if (h && h.torn) { b.down = true; R.broken++; R.first ??= { v, after: Math.hypot(c.v, c.vl || 0), e: h.e }; continue; }
       if (h && h.k > 1.2 && t - b.at > 0.3) { b.took = Math.min(0.85 * b.e, b.took + 0.6 * h.e); b.at = t; }
-      if (inBox(c, B, b.x0, 0, b.x1, 0, 0.09)) { const S = CAR_SPEC[car], deep = S.x1 * Math.cos(yaw) + S.hw * Math.abs(Math.sin(yaw)) + 0.09 - c.z; if (deep > 0) pz = Math.max(pz, deep); }
+      if (inBox(c, B, b.x0, 0, b.x1, 0, 0.09 + SKIN)) { const S = CAR_SPEC[car], deep = S.x1 * Math.cos(yaw) + S.hw * Math.abs(Math.sin(yaw)) + 0.09 + SKIN - c.z; if (deep > 0) pz = Math.max(pz, deep); }
     }
     if (!pz) return null; c.z += pz; return [px, pz];
   };
@@ -41,6 +41,7 @@ for (const kind of Object.keys(FENCE_KINDS)) {
   ok(kind + ': no more bays fall than it meets', fast.broken <= 2, fast.broken);
   ok(kind + ': the first takes its energy', Math.abs(0.5 * m * (fast.first.v ** 2 - fast.first.after ** 2) / 1000 - fast.first.e) < 0.35 * fast.first.e + 1, fast.first);
 }
+{ const held = []; for (let from = 0; from < 0.3; from += 0.02) if (!run('boards', 12, { from }).broken) held.push(from.toFixed(2)); ok('it breaks wherever the step of the car ends before it', !held.length, held); }   // a wall is met SKIN before the body
 { const a = run('boards', 14), b = run('bars', 14); ok('boards at 50 km/h cost little speed', a.first.after > 12.8, a.first); ok('bars far more', b.first.after < 11.5, b.first); }
 { const r = run('boards', 12, { yaw: 1.45, T: 1.5 }); ok('along the fence it is scraped, not cut', r.broken === 0, r.broken); }
 { const c = { kind: 'car_gaz24', x: 20, y: 0, z: 0.3, yaw: Math.PI / 2, v: 14 }, B = bodyBox(c); c.x = 10 + CAR_SPEC.car_gaz24.x1 - 0.2; const h = strikeBay(c, B, 7.5, 0, 10, 0, 0.09, 11), v = c.v; ok('into its end it breaks too, for more', h?.torn && h.e === 16.5 && h.dx < -0.99, h); ok('not where the next bay goes on', !strikeBay({ ...c, v: 14 }, B, 7.5, 0, 10, 0, 0.09, 11, [true, false]), v); }

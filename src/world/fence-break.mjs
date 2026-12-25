@@ -41,8 +41,10 @@ function inBox(c, B, x0, z0, x1, z1, r) {
    its end, so that a car may run into it there. null — it does not touch it, or only rubs along it;
    else { k: the speed into it, e: the energy it took, torn, v: the speed the car goes on with, px, pz: where, dx, dz: the way
    it was pushed }. Only a knock that breaks it slows the car here: from one that holds the car is stopped as from any wall */
+// how far from its body a car already meets a wall (carCollide): a fence is struck from a hair farther, or it would be a wall first
+const SKIN = 0.12;
 function strikeBay(c, B, x0, z0, x1, z1, r, left, open = [true, true]) {
-  const at = inBox(c, B, x0, z0, x1, z1, r); if (!at) return null;
+  const at = inBox(c, B, x0, z0, x1, z1, r + SKIN + 0.01); if (!at) return null;
   const L = Math.hypot(x1 - x0, z1 - z0); if (L < 0.1) return null;
   let m = (at[0] + at[1]) / 2, nx, nz, e = left;
   const tx = (x1 - x0) / L, tz = (z1 - z0) / L, [ux, uz, w] = carVel(c), vx = ux + w * (z0 + (z1 - z0) * m - c.z), vz = uz - w * (x0 + (x1 - x0) * m - c.x);
@@ -93,4 +95,4 @@ function pose(p, t, o) {
   return t > 1.6 && o.th === flat;
 }
 
-export { FENCE_KINDS, bayEnergy, bayKey, inBox, pieces, pose, range, strikeBay };
+export { FENCE_KINDS, SKIN, bayEnergy, bayKey, inBox, pieces, pose, range, strikeBay };

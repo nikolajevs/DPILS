@@ -28,6 +28,7 @@ function addBay(id, kind, { solid = false, gate = false, joined = false } = {}) 
   KIND.set(id, T);
 }
 const breakable = id => KIND.has(id);
+const kindOf = id => KIND.get(id)?.kind;   // what its infill is; undefined: a car does not break it
 
 // a mesh of a tile is built: where its bays lie in it. Those already broken are folded away at once
 function bayMarks(mesh, marks) {
@@ -204,4 +205,4 @@ function tickFences(dt) {
   shade += dt; if (shade > 0.15 || !MOVING.size) { shade = 0; shadowsChanged(0); }
 }
 
-export { addBay, bayMarks, breakBay, breakable, hitFence, mendBay, mendFences, tickFences };
+export { addBay, bayMarks, breakBay, breakable, hitFence, kindOf, mendBay, mendFences, tickFences };

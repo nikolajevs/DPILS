@@ -45,6 +45,7 @@ if (COARSE) {
   };
   ICON.seat = svg('<path d="M7 4.5v8h7l2.5 7M7 12.5v7"/><path d="M13 5.5h7M17.5 3l2.5 2.5L17.5 8"/>');   // a seat and the way to the next one
   ICON.dsc = '<span class="t-word">DSC</span>';
+  ICON.horn = svg('<path d="M4 10v4h3l6 4V6L7 10z"/><path d="M16 9.5a4 4 0 0 1 0 5M18.5 7a8 8 0 0 1 0 10"/>');
   const nmHint = document.querySelector('.nm-hint'); if (nmHint) nmHint.textContent = 'касание — выбор';
   const layer = document.createElement('div'); layer.id = 'touch';
   const mk = (act, label, cls) => {
@@ -61,7 +62,7 @@ if (COARSE) {
   layer.append(mk('lfire', 'Огонь (левая рука)', 't-lfire'),
     mk('crouch', 'Присесть', 't-crouch'), mk('reload', 'Перезарядка', 't-reload'), mk('aim', 'Прицел', 't-aim'), mk('jump', 'Прыжок', 't-jump'),
     mk('med', 'Аптечка', 't-med'), mk('nade', 'Граната', 't-nade'), mk('fire', 'Огонь', 't-fire'),
-    mk('use', 'Машина: сесть / выйти', 't-use'), mk('dsc', 'DSC: выключить — режим дрифта', 't-dsc'), mk('seat', 'Пересесть на свободное место', 't-seat'));   // shown by a car and in it (body.carnear, body.driving, a passenger body.riding: src/game/vehicles.js)
+    mk('use', 'Машина: сесть / выйти', 't-use'), mk('dsc', 'DSC: выключить — режим дрифта', 't-dsc'), mk('seat', 'Пересесть на свободное место', 't-seat'), mk('horn', 'Сигнал (удерживать)', 't-horn'));   // shown by a car and in it (body.carnear, body.driving, a passenger body.riding: src/game/vehicles.js)
   // the counts on the grenade and the med kit (the chips of the HUD stay hidden on a touch screen)
   const cnt = b => { const c = document.createElement('b'); c.className = 't-cnt'; b.append(c); return c; };
   const nadeBtn = layer.querySelector('.t-nade'), medBtn = layer.querySelector('.t-med'), nadeCnt = cnt(nadeBtn), medCnt = cnt(medBtn);
@@ -78,6 +79,7 @@ if (COARSE) {
     aim: [() => mouse(2, true), () => mouse(2, false)],
     jump: [() => key(SET.keys.jump, true), () => key(SET.keys.jump, false)],
     board: [() => key(SET.keys.board, true), () => key(SET.keys.board, false)],
+    horn: [() => key(SET.keys.grenade, true), () => key(SET.keys.grenade, false)],
     mic: [() => key(SET.keys.voice, true), () => key(SET.keys.voice, false)],
   };
   const TOGGLE = { crouch: () => SET.keys.crouch };   // a tap in, a tap out

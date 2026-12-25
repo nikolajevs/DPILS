@@ -15,8 +15,11 @@ import { WB, wet, wetGround } from '../world/water-body.js';
 import { pip } from '../core/util.js';
 import { parkingPaved } from '../landmarks/parking.js';
 import { hitPole, knockByKey, poleBump, poleFx, polesDown, raisePoles, tickPoles } from '../world/poles.js';
+import { hedgeUnder, pressHedge, raiseHedges } from '../landmarks/hedges.js';
+import { HEDGE_TAG } from '../world/climb-tags.mjs';
+import { SKIN } from '../world/fence-break.mjs';
 import { breakBay, breakable, hitFence, mendBay, mendFences, tickFences } from '../world/fence-fall.js';
-import { walkLift } from '../world/terrain.js';
+import { terrainH, walkLift } from '../world/terrain.js';
 import { roadHeightAt, wheelGround } from '../world/road-surface.js';
 import { walkH } from '../world/walkgrid.js';
 import { archWallBlocks } from '../world/rigas-arch-profile.mjs';
@@ -34,7 +37,7 @@ import { beamOff, carLights, disposeCarLights } from './car-lights.js';
 import { dry, filling, fuelMsg, gaugeTick, tellFuel } from './petrol.js';
 import { steerTurn } from './car-crew.js';
 import { tyrePuff, waterSplash } from './nades.js';
-import { fenceCrash, playSound, soundBuf, splashSound } from './sfx.js';
+import { fenceCrash, nadeBounce, playSound, soundBuf, splashSound } from './sfx.js';
 import { ENGINES, engineFails, engineNode, engineReady } from './engine-sound.js';
 import { groundH } from '../fortress/ground-height.js';
 
@@ -51,6 +54,7 @@ import { groundH } from '../fortress/ground-height.js';
      Space — the handbrake; T (SET.keys.carView) — the view from behind the car or from the driver's seat;
      X (SET.keys.dsc) — the electronics: on, the car grips and goes where it is steered; off, it drifts (carDsc);
      R (SET.keys.reload) — a stuck or overturned car set free (carRescue);
+     G (SET.keys.grenade) — the horn while it is held (carHorn);
    - the page drives the car itself (driveStep: the ground under each wheel, the kerbs, the walls, the flight off a
      ledge) and reports it in its state (c); the server checks its speed, seats the driver in it, judges the run-over
      (a body met at speed is hurt and thrown) and stops the bullets at its metal below the beltline — the glass above
@@ -160,7 +164,7 @@ function removeCar(id) {
   const c = cars.get(id); if (!c) return;
   if (CAR.me === c) leaveSeat();
   if (CAR.ride === c) leaveRide();
-  disposeCarLights(c); dropDents(c);
+  disposeCarLights(c); dropDents(c); hornOff(c); if (CAR.horn === c) CAR.horn = null;
   scene.remove(c.g, c.contact); c.contact.geometry.dispose(); c.contact.material.dispose();
   engineStop(c.eng); c.eng = null; cars.delete(id); rebuildCrew();
 }
@@ -289,7 +293,7 @@ function carDied() { if (CAR.me) leaveSeat(true); if (CAR.ride) leaveRide(); }
 function carClear() {
   for (const id of [...cars.keys()]) removeCar(id);
   beamOff();   // the last cars may all have been other players' when the match ended
-  raisePoles(); mendFences();   // the poles and the fences knocked down in the fight stand again
+  raisePoles(); mendFences(); raiseHedges();   // the poles, the fences and the hedges broken in the fight stand again
   CAR.kind = ''; CAR.me = null; CAR.wantIn = 0; VEH.length = 0; crew.clear();
   engineStop(CAR.eng); CAR.eng = null;
   hud.hidden = true; tip.hidden = true; document.body.classList.remove('driving', 'carnear', 'carstuck');
@@ -494,6 +498,36 @@ function carView() {
 }
 
 // X: the electronics on (the car grips, server/vehicles.mjs DSC) or off (the drift, DRIFT); the choice is kept
+/* the horn: held at the wheel (the key of the grenades, idle there), heard by all 200 m round; the bots before the car jump
+   aside (server/bots.mjs carDodge). A car of its own kind has its own pair of notes (Hz), the quad one */
+const HORN = { car_vaz2107: [405, 490], car_gaz24: [350, 440], car_uaz469: [330, 415], car_outlander: [470] }, HORN_D = [420, 525], HORN_R = 200, HORN_MS = 6000;
+function carHorn(on) {
+  const c = CAR.horn || CAR.me; if (!c || on === !!CAR.horn || (on && drowned(c))) return;
+  CAR.horn = on ? c : null; if (on) hornOn(c, true); else hornOff(c);
+  H.send({ t: 'horn', on: on ? 1 : 0 });
+}
+function hornOn(c, own) {
+  hornOff(c); const A = H.audio(); if (!A) return;
+  try {
+    const ctx = A.ctx, t = ctx.currentTime, g = ctx.createGain(), f = ctx.createBiquadFilter(), body = ctx.createBiquadFilter(), pan = ctx.createStereoPanner(), osc = [];
+    g.gain.setValueAtTime(0, t); f.type = 'lowpass'; f.frequency.value = own ? 3200 : 2600; body.type = 'peaking'; body.frequency.value = 1500; body.Q.value = 1.2; body.gain.value = 9;
+    for (const hz of HORN[c.kind] || HORN_D) { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(hz * 0.94, t); o.frequency.exponentialRampToValueAtTime(hz, t + 0.05); o.connect(body); o.start(t); osc.push(o); }   // the membrane runs up to its note
+    body.connect(f); f.connect(g); g.connect(pan); pan.connect(A.out); c.horn = { g, f, pan, osc, ctx, at: performance.now(), own }; hornStep(c);
+  } catch (e) { c.horn = null; }
+}
+// each frame: as loud as it is far; let go by itself if its end was lost
+function hornStep(c) {
+  const h = c.horn; if (!h) return; if (performance.now() - h.at > HORN_MS) { if (CAR.horn === c) carHorn(false); else hornOff(c); return; }
+  const s = h.own ? { d: 0, pan: 0 } : H.spot(c.x, 1, c.z), t = h.ctx.currentTime, k = Math.max(0, 1 - s.d / HORN_R);
+  h.g.gain.setTargetAtTime(0.16 / h.osc.length ** 0.5 * k * k * (h.own ? 0.8 : 1), t, 0.012); h.pan.pan.setTargetAtTime(s.pan, t, 0.03); if (!h.own) h.f.frequency.setTargetAtTime(700 + 2200 * k * k, t, 0.05);
+}
+function hornOff(c) {
+  const h = c.horn; if (!h) return; c.horn = null; const t = h.ctx.currentTime, end = Math.max(t, t + 0.14 - (performance.now() - h.at) / 1000);   // the shortest tap still sounds
+  try { h.g.gain.setTargetAtTime(0, end, 0.02); for (const o of h.osc) o.stop(end + 0.15); } catch (e) {}
+}
+// 'horn' of the server: another driver's
+function carHorned(m) { const c = cars.get(m.id); if (!c || c === CAR.me) return; if (m.on) hornOn(c, c === CAR.ride); else hornOff(c); }
+
 function carDsc() {
   if (!CAR.me) return;
   CAR.dsc = !CAR.dsc; try { localStorage.setItem('dpils.carDsc', CAR.dsc ? '1' : '0'); } catch (e) {}
@@ -554,6 +588,26 @@ function carWater(c, dt, own) {
   if (sub && !was) waterEntry(c);
   return sub;
 }
+/* a car in a hedge (src/landmarks/hedges.js): the branches brake it, the more the higher the hedge and the faster it goes, but
+   never hold it — in first gear it creeps out; it leaves the hedge pressed down. own: this page drives or shoves it */
+function carHedge(c, dt, own) {
+  const now = performance.now(), sp = Math.hypot(c.v || 0, c.vl || 0); if (sp < 0.15 && !c.inHedge) return;
+  const B = bodyBox(c), h = hedgeUnder(c, B, c.y + B.lo - terrainH(c.x, c.z)); c.inHedge = h > 0; if (!h) return;
+  if (own && sp > 0.05) { const k = Math.max(0, 1 - HEDGE_DRAG[0] * Math.min(1.7, h) * (1 + HEDGE_DRAG[1] * sp) * dt / sp); c.v *= k; c.vl = (c.vl || 0) * k; c.r = (c.r || 0) * (0.5 + 0.5 * k); }
+  if (sp < 0.4 || now - (c.hedgeAt || 0) < 70) return; c.hedgeAt = now;
+  const S = CAR_SPEC[c.kind]; if (!pressHedge(c, B, S)) return;
+  const [vx, vz] = carVel(c), n = Math.min(6, 1 + sp / 3);
+  for (let i = 0; i < n; i++) { const [x, z] = toWorld(c, rnd(0.2, S.x1), rnd(-S.hw, S.hw)); leaves(x, c.y + rnd(0.3, Math.min(1.3, h)), z, vx * rnd(0.1, 0.6), vz * rnd(0.1, 0.6)); }
+  if (now - (c.rustleAt || 0) < 160) return; c.rustleAt = now;
+  const A = H.audio(), s = c === CAR.me || c === CAR.ride ? { d: 0, pan: 0 } : H.spot(c.x, 1, c.z);
+  if (A && s.d < 60) try { nadeBounce(A.ctx, A.out, 'fence', Math.min(1.2, 0.35 + sp * 0.06) * (1 - s.d / 60) ** 2, s.d, s.pan, 'hedge'); } catch (e) {}
+}
+const HEDGE_DRAG = [1.6, 0.28];   // m/s² a metre of its height, and how much more of it a m/s
+// a leaf or two torn off a hedge
+function leaves(x, y, z, vx, vz) {
+  tyrePuff({ x, y, z, vx: vx + rnd(-1.2, 1.2), vy: rnd(0.4, 2.2), vz: vz + rnd(-1.2, 1.2), drag: 1.6, rise: -1.6, wind: 0.6, life: rnd(0.7, 1.3), s0: 0.1, s1: rnd(0.2, 0.4), grow: 2,
+    roll: rnd(0, 6.28), spin: rnd(-4, 4), c0: LEAF[0], c1: LEAF[1], op: 0.75, fin: 0.02, fout: 0.5, frame: (Math.random() * 3) | 0, floor: y - 1.2 });
+}
 // the car meets the water: a splash round the body as hard as it came in, heard 80 m off
 function waterEntry(c) {
   const sp = Math.hypot(c.v || 0, c.vl || 0, (c.vy || 0) * 1.5); if (sp < 1.5) return;
@@ -592,7 +646,7 @@ function carCollide(c) {
   for (let it = 0; it < 2; it++) for (const lx of L) {
     const [cx, cz] = toWorld(c, lx, B.off); let px = 0, pz = 0;
     COL.near(cx, cz, r + 0.6, (id, d, qx, qz) => {
-      const tg = COL.s[id * 6 + 5]; if (tg === 1 && (low || (c.sub || 0) > 0) || tg === 2 && !low || tg === 3 && !rlow || tg === POLE_DOWN || tg === POLE_TAG) return;   // under the deck of Vienības only its walls, on it only its own; the poles: below
+      const tg = COL.s[id * 6 + 5]; if (tg === 1 && (low || (c.sub || 0) > 0) || tg === 2 && !low || tg === 3 && !rlow || tg === POLE_DOWN || tg === POLE_TAG || tg === HEDGE_TAG) return;   // under the deck of Vienības only its walls, on it only its own; the poles: below
       if (!archWallBlocks(tg, qx, qz, feet + B.lo)) return;
       if (feet + B.lo >= wallTop(id)) return;   // a wall lower than the bottom of the car
       if (feet + B.hi <= wallBottom(id)) return;   // the parapet of a bridge over the car
@@ -607,10 +661,10 @@ function carCollide(c) {
   for (const [lx, lz] of box) {
     const [cx, cz] = toWorld(c, lx, lz); let px = 0, pz = 0;
     COL.near(cx, cz, 0.28, (id, d, qx, qz) => {
-      const tg = COL.s[id * 6 + 5]; if (tg === 1 && (low || (c.sub || 0) > 0) || tg === 2 && !low || tg === 3 && !rlow || tg === POLE_DOWN || tg === POLE_TAG) return;
+      const tg = COL.s[id * 6 + 5]; if (tg === 1 && (low || (c.sub || 0) > 0) || tg === 2 && !low || tg === 3 && !rlow || tg === POLE_DOWN || tg === POLE_TAG || tg === HEDGE_TAG) return;
       if (!archWallBlocks(tg, qx, qz, feet + B.lo)) return;
       if (feet + B.lo >= wallTop(id) || feet + B.hi <= wallBottom(id)) return;
-      const R = 0.12 + COL.s[id * 6 + 4]; if (d >= R || d < 1e-5) return;
+      const R = SKIN + COL.s[id * 6 + 4]; if (d >= R || d < 1e-5) return;
       const k = (R - d) / d; px += (cx - qx) * k; pz += (cz - qz) * k;
     });
     if (px || pz) { met(lx, px, pz); c.x += px; c.z += pz; }
@@ -673,7 +727,7 @@ function carHurt(c, now) {
    second (the others see it by the snapshots) and once more where it stopped */
 function shoveStep(c, dt, now) {
   driveStep(c, { thr: 0, hand: !c.free }, dt, carEnv());
-  carWater(c, dt, false);
+  carWater(c, dt, false); carHedge(c, dt, true);
   carHurt(c, now);
   if (Math.hypot(c.v, c.vl || 0) + Math.abs(c.r || 0) > 0.08 || c.air || c.tumble) c.still = now;   // over: till it stands on its wheels again
   if (c.free && now - c.shove > 6000) c.free = false;   // not away down a long hill
@@ -771,7 +825,7 @@ function carDrive(dt) {
   c.crew = 1 + (c.riders ? c.riders.filter(Boolean).length : 0);
   const yaw0 = c.yaw; let knock = driveStep(c, input, dt, carEnv());
   tellFuel(c, H.send, now);
-  carWater(c, dt, true);
+  carWater(c, dt, true); carHedge(c, dt, true);
   for (const b of H.bodies?.() || []) if (b && inBody(c, b.x, b.y, b.z, 0.3)) hitBodyOnce(c, b.id, b.x, b.z, now);
   knock = Math.max(knock, c.hit?.[4] || 0);   // another car met (carMeet) is not in driveStep's own knock
   carHurt(c, now);
@@ -1107,7 +1161,7 @@ function skidQuad(t, x, y, z, a, hw) {
   P.addUpdateRange(i * 12, 12); C.addUpdateRange(i * 16, 16); P.needsUpdate = true; C.needsUpdate = true;
 }
 const rnd = (a, b) => a + Math.random() * (b - a);
-const SMK = [[0.86, 0.86, 0.85], [0.76, 0.76, 0.76]], DUST = [[0.6, 0.53, 0.42], [0.52, 0.47, 0.39]];
+const SMK = [[0.86, 0.86, 0.85], [0.76, 0.76, 0.76]], DUST = [[0.6, 0.53, 0.42], [0.52, 0.47, 0.39]], LEAF = [[0.24, 0.34, 0.12], [0.3, 0.38, 0.16]];
 function wheelFx(c, dt) {
   const sp = Math.hypot(c.v, c.vl || 0);
   if (!c.g.visible || c.air || sp < 1.5 || Math.abs(c.x - P.x) > 150 || Math.abs(c.z - P.z) > 150) { for (const t of c.trk) t.on = false; return; }
@@ -1243,12 +1297,15 @@ function carTick(dt) {
   if (CAR.ride && !CAR.rode) rideStep(dt);   // the map open over the fight: the ride goes on
   CAR.rode = false;
   VEH.length = 0;
+  if (CAR.horn && CAR.horn !== CAR.me) carHorn(false);   // he has left the wheel
   for (const c of cars.values()) {
+    if (c.horn) hornStep(c);
     const near = Math.abs(c.x - P.x) < 80 && Math.abs(c.z - P.z) < 80;
     if (c !== CAR.me) {
       if ((c.driver || c.coast) && !c.shove && c.buf.length) {
         if (c !== CAR.ride) follow(c, t, dt);   // the passenger's own has been taken along already (rideStep)
       } else c.ox = null;
+      if (near && c.driver && !c.shove) carHedge(c, dt, false);
       // each wheel rolls its own path (the inner ones slower in a turn); a driven rear one spins on as hard as it slips
       const R = CAR_SPEC[c.kind].wheelR, t2 = CAR_SPEC[c.kind].track / 2;
       for (let i = 0; i < 4; i++) {
@@ -1323,7 +1380,7 @@ function carTick(dt) {
       const show = held || petrol || now - CAR.tipT < 6000;
       if (show) {
         const txt = !held && petrol ? petrol : held ? (TOUCH ? '↻' : keyName(SET.keys.reload)) + (c.tumble ? ' — поставить на колёса' : ' — вытащить машину')
-          : keyName(SET.keys.use) + ' — выйти · ' + keyName(SET.keys.carView) + ' — вид · ' + keyName(SET.keys.jump) + ' — ручник · ' + keyName(SET.keys.dsc) + ' — DSC / дрифт' + SEAT_KEYS();
+          : keyName(SET.keys.use) + ' — выйти · ' + keyName(SET.keys.carView) + ' — вид · ' + keyName(SET.keys.jump) + ' — ручник · ' + keyName(SET.keys.grenade) + ' — сигнал · ' + keyName(SET.keys.dsc) + ' — DSC / дрифт' + SEAT_KEYS();
         if (tip.textContent !== txt) tip.textContent = txt;
       }
       tip.hidden = !show;
@@ -1350,4 +1407,4 @@ const carEnv = () => ({ ground: polesDown() ? overPole : carGround, road: tyrePa
 const carNow = () => CAR.me;   // the driven car, for the tools
 // 'gas' of the server: the petrol in a car (petrol.js)
 function carGas(m) { const c = cars.get(m.id); if (c) fuelMsg(c, m, c === CAR.me, performance.now()); }
-export { carEnv, carGas, carNow, carInit, carHello, carKnock, carBump, carMsg, carRiders, carGone, carDent, carFence, carSnap, carCorrect, carDied, carClear, carSpawned, carOwned, carUse, carSeat, carView, carDsc, carRescue, carDrive, carCam, carState, carTick, driving, atWheel, armed, rideAim, rideSpeed, carSeatOf, carSelf, carOutside };
+export { carEnv, carGas, carNow, carInit, carHello, carKnock, carBump, carMsg, carRiders, carGone, carDent, carFence, carHorn, carHorned, carSnap, carCorrect, carDied, carClear, carSpawned, carOwned, carUse, carSeat, carView, carDsc, carRescue, carDrive, carCam, carState, carTick, driving, atWheel, armed, rideAim, rideSpeed, carSeatOf, carSelf, carOutside };

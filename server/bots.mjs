@@ -18,11 +18,16 @@
    a roof, in a bunch, sitting still or gone behind cover — aimed by the launcher's own flight. */
 import { AMMO_BOX, FALL, GL, HIT, INV, NADE, NADE_STEP, NAPALM, SIEGE, SMOKE, ammoKey, bulletDrop, fireHeat, smokeCore, smokeDepth } from './combat.mjs';
 import { byRound } from './gunplay.mjs';
+import { CAR_SPEC, carVel } from './vehicles.mjs';
 const NAMES = ['Андрис', 'Янис', 'Артур', 'Лиена', 'Виктор', 'Ольга', 'Эдгар', 'Дайна', 'Максим', 'Илзе', 'Роман', 'Кристап', 'Анна', 'Игорь', 'Мартиньш', 'Светлана'];
 // sigma: the aim error in radians — tuned for the small hitboxes (a torso 0.42 m wide, a head 0.26 m), so the
 // error is about half of what it was against the old metre-wide capsule; head: the share of shots aimed at the head —
 // cut by ~0.6 when a rifle headshot became lethal (combat.mjs: the heads at ~5× the body), so a bot kills as fast as before
 // notice: how quickly it takes in what it sees (SEE); gl: its will to fire the grenade launcher; roof: to climb onto one
+/* A car coming at a bot (carDodge): seen from `far` metres and `t` seconds away, from `horn` and `tHorn` when its driver
+   sounds the horn; the bot takes `slow` of its reaction time (none after a horn) and runs out of its way at v, unless it
+   has not noticed it (miss: by level the share of the cars that catch it unaware; a horn wakes everyone) */
+export const DODGE = { far: 16, horn: 45, t: 1.8, tHorn: 3, slow: 1, v: 5.5, minV: 4, wide: 0.75, miss: { easy: 0.45, normal: 0.25, hard: 0.1 } };
 export const LEVELS = {
   easy: { react: 0.75, sigma: 0.018, turn: 3.2, burst: [2, 3], pause: 0.9, sight: 70, nades: 0, head: 0.3, notice: 0.6, gl: 0, roof: 0.4 },
   normal: { react: 0.4, sigma: 0.008, turn: 6, burst: [3, 5], pause: 0.55, sight: 100, nades: 0.003, head: 0.12, notice: 1, gl: 0.6, roof: 1 },
@@ -328,7 +333,7 @@ export function createBrain(g) {
       const dx = p.x - q.x, dz = p.z - q.z, d2 = dx * dx + dz * dz;
       if (d2 < 1.44 && d2 > 1e-6) { const d = Math.sqrt(d2); sx += dx / d * (1.2 - d); sz += dz / d * (1.2 - d); }
     }
-    hx += sx * 2; hz += sz * 2;
+    if (b.dodge) { hx = p.x + b.dodge[0] * 10; hz = p.z + b.dodge[1] * 10; v = Math.max(v, DODGE.v); b.stepped = true; } else { hx += sx * 2; hz += sz * 2; }   // out of the way of a car first
     const want = Math.atan2(hz - p.z, hx - p.x);
     const dm = g.dome;   // the siege's dome: no step across it, in or out (the players are held by the server's 'state' check)
     const dSide = dm ? Math.hypot(p.x - dm.cx, p.z - dm.cz) < dm.r : false;
@@ -530,6 +535,26 @@ export function createBrain(g) {
     }
     return best || { x: rx, z: rz, yaw: Math.atan2(L.nx, L.nz) + Math.PI };
   }
+  // the way out from under a car that comes at the bot: [x, z] (unit, across the car's way), or null
+  function carDodge(p, b, L, now) {
+    if (!g.cars || p.drive || p.ride) return null;
+    let best = null, bt = 1e9;
+    for (const c of g.cars.values()) {
+      const [vx, vz] = carVel(c), sp = Math.hypot(vx, vz), honk = now - (c.hornAt || -1e9) < 1500 || !!c.hornOn && now - c.hornOn < 6000; if (sp < DODGE.minV) continue;
+      const dx = p.x - c.x, dz = p.z - c.z, along = (dx * vx + dz * vz) / sp, S = CAR_SPEC[c.kind], front = along - S.x1;
+      if (along < -S.x1 || front > (honk ? DODGE.horn : DODGE.far) || Math.abs(p.y - (p.eye || 1.7) - c.y) > 2.5) continue;
+      const t = Math.max(0, front) / sp, off = (dx * -vz + dz * vx) / sp; if (t > (honk ? DODGE.tHorn : DODGE.t) || Math.abs(off) > S.hw + DODGE.wide || t >= bt) continue;   // off: how far beside its middle line, to the right of its way
+      // noticed once for each time it comes: who has missed it stands there till the horn
+      const k1 = Math.min(along, S.x1) / sp; if (!lineFree(c.x + vx * k1, c.z + vz * k1, p.x, p.z)) continue;   // a house or a fence stands between them
+      let w = b.carW; if (!w || w.id !== c.id || now - w.at > 2500) w = b.carW = { id: c.id, t0: now, miss: Math.random() < (DODGE.miss[b.level] ?? 0.25), react: L.react * DODGE.slow * 1000 * rnd(0.7, 1.3), side: 0 };
+      w.at = now; if (!honk && (w.miss || now - w.t0 < w.react)) continue;
+      if (!w.side) {   // to the nearer edge of its way; a wall there — the other one
+        const s = Math.abs(off) > 0.25 ? Math.sign(off) : Math.random() < 0.5 ? 1 : -1, open = k => lineFree(p.x, p.z, p.x - vz / sp * 2.6 * k, p.z + vx / sp * 2.6 * k); w.side = open(s) || !open(-s) ? s : -s;
+      }
+      bt = t; best = [-vz / sp * w.side, vx / sp * w.side];
+    }
+    return best;
+  }
   // a step on the roof: kept 0.7 m in from its edge where it can be, else anywhere on the roof (by the ladder's top)
   function roofWalk(p, hx, hz, v, dt) {
     const b = p.bot, bld = b.lad.bld, want = Math.atan2(hz - p.z, hx - p.x), d = Math.hypot(hx - p.x, hz - p.z);
@@ -660,6 +685,7 @@ export function createBrain(g) {
       if (roof) p.y = lad.L.yr + p.eye;
       return;
     }
+    b.dodge = lad ? null : carDodge(p, b, L, now); b.stepped = false;
     // the storm outside the safe circle: run in before anything else — the fight waits (the «Шторм» event, storm.mjs)
     const sz = g.storm;
     const stormRun = !!sz && !lad && Math.hypot(p.x - sz.x, p.z - sz.z) > sz.r * 0.9;
@@ -925,6 +951,7 @@ export function createBrain(g) {
         if ((b.stuckT -= dt) <= 0) { b.stuckT = 1.5; if (Math.hypot(p.x - b.sx, p.z - b.sz) < 0.6 && !(b.lad && b.lad.ph !== 'go')) b.path = null; b.sx = p.x; b.sz = p.z; }
       }
     }
+    if (b.dodge && !b.stepped) { b.crouch = false; walk(p, p.x, p.z, DODGE.v, dt); }   // it stood
     // turn towards where we look, at the speed of the level
     let dy = aimYaw - p.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
     if (!(lad && !roof)) { const step = L.turn * dt; p.yaw += Math.max(-step, Math.min(step, dy)); }
