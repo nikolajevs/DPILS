@@ -766,7 +766,7 @@ function shoveStep(c, dt, now) {
   const end = now - (c.still || now) > 500 || now - c.shove > (c.tumble ? 20000 : 14000);
   if (end) c.v = c.vl = c.r = 0;
   if (end || now - (c.shoveSent || 0) > 100) {
-    const pose = [r2(c.x), r2(c.y), r2(c.z), r3(Math.atan2(Math.sin(c.yaw), Math.cos(c.yaw))), r3(c.pitch), r3(c.roll), r2(c.v), r2(c.vl || 0), r3(c.r || 0), wheelsY(c)];
+    const pose = [r2(c.x), r2(c.y), r2(c.z), r3(Math.atan2(Math.sin(c.yaw), Math.cos(c.yaw))), r3(c.pitch), r3(c.roll), r2(c.v), r2(c.vl || 0), r3(c.r || 0), wheelsY(c), r2(c.vy || 0)];
     H.send({ t: 'shove', id: c.id, c: pose, take: c.take || undefined }); c.shoveSent = now; c.take = false;
   }
   if (end) { c.shove = 0; c.still = 0; c.settled = false; }
@@ -836,6 +836,7 @@ function rideStep(dt) {
   turnedLook(now);
   if ((c.driver || c.coast) && !c.shove && c.buf.length) follow(c, now - 120, dt);
   P.yaw += Math.atan2(Math.sin(c.yaw - yaw0), Math.cos(c.yaw - yaw0));
+  CAR.shake *= Math.exp(-dt * 6);   // a crash shakes him too (carShake): the car is not his, only the server's word tells him of it
   lookBack(c, dt, now); seat(c);
   if (carSub(c) > 0 && P.y < WB.surf + 0.05) { if ((CAR.under += dt) > 1.2) drownOut(c); } else CAR.under = 0;
 }
@@ -934,11 +935,15 @@ function carState() {
   const pose = [r2(c.x), r2(c.y), r2(c.z), r3(Math.atan2(Math.sin(c.yaw), Math.cos(c.yaw))), r3(c.pitch), r3(c.roll), r2(c.v), r3(c.steer), r2(c.slip || 0), wheelsY(c)];
   const brake = c.brakeSlip ? c.brakeSlip.reduce((bits, ratio, i) => bits | (Math.round(ratio * 15) << (4 * i)), 0) : null;
   const spin = c.rearSlip ? Math.round(c.rearSlip[0] * 15) | Math.round(c.rearSlip[1] * 15) << 4 : null;
-  if (brake !== null || spin !== null || c.vl || c.r) pose.push(brake);
-  if (spin !== null || c.vl || c.r) pose.push(spin);
-  if (c.vl || c.r) { pose.push(r2(c.vl || 0)); pose.push(r3(c.r || 0)); }
+  const rise = Math.abs(c.vy || 0) > 0.5, side = c.vl || c.r || rise;   // rise: in flight or landing, the server judges what it does to those inside (server/crew.mjs)
+  if (brake !== null || spin !== null || side) pose.push(brake);
+  if (spin !== null || side) pose.push(spin);
+  if (side) { pose.push(r2(c.vl || 0)); pose.push(r3(c.r || 0)); }
+  if (rise) pose.push(r2(c.vy));
   return pose;
 }
+// the crash hurt the one inside (mp.js): the camera takes it, k 0…1
+const carShake = k => { if (CAR.me || CAR.ride) CAR.shake = Math.max(CAR.shake, Math.min(1, k)); };
 const driving = () => !!(CAR.me || CAR.ride);   // in a car, at the wheel or not: no walk
 const atWheel = () => !!CAR.me;   // the hands are on the wheel: no gun, no grenade, no sight
 const armed = () => !CAR.me && !(CAR.ride && !CAR.view);   // the gun is in the hands: on foot, or in a passenger's seat seen from it
@@ -1458,4 +1463,4 @@ const carEnv = () => ({ ground: polesDown() ? overPole : carGround, road: tyrePa
 const carNow = () => CAR.me;   // the driven car, for the tools
 // 'gas' of the server: the petrol in a car (petrol.js)
 function carGas(m) { const c = cars.get(m.id); if (c) fuelMsg(c, m, c === CAR.me, performance.now()); }
-export { carEnv, carGas, carNow, carInit, carHello, carKnock, carBump, carMsg, carRiders, carGone, carDent, carFence, carHorn, carHorned, carSnap, carCorrect, carDied, carClear, carSpawned, carOwned, carUse, carSeat, carView, carDsc, carRescue, carDrive, carCam, carState, carTick, driving, atWheel, armed, rideAim, rideSpeed, carSeatOf, carSelf, carOutside };
+export { carEnv, carGas, carNow, carInit, carHello, carKnock, carBump, carMsg, carRiders, carGone, carDent, carFence, carHorn, carHorned, carSnap, carCorrect, carDied, carClear, carSpawned, carOwned, carUse, carSeat, carView, carDsc, carRescue, carDrive, carCam, carState, carTick, driving, atWheel, armed, rideAim, rideSpeed, carSeatOf, carSelf, carShake, carOutside };

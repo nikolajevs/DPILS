@@ -6,8 +6,8 @@
       that the UAZ climbs, the flight off a ledge.
    3. The server (server/game.mjs): the training's car named by the page, parked beside the player and only there, the
       driver in at the door and not from afar, the car reported by the driver's state and put back when too fast, the
-      run-over (the damage, the throw, the pause, the kill in the feed), the bullet stopped by the door and not by the
-      window, the driver out, the car released by his death and gone with him.
+      run-over (the damage, the throw, the pause, the kill in the feed), the bullet weakened by the door and not by
+      the window, the driver out, the car released by his death and gone with him.
    4. The water (waterStep, src/world/water-depth.mjs, game.mjs drowned): the bed deepens off the bank; a car in deep
       water floats with the water at its sills, fills, sinks no faster than a sinking car does and comes to rest on
       the bed; its engine is dead once the water is over the intake; a car lying under the water may be replaced by a
@@ -568,7 +568,8 @@ const seat = (g, c) => { c.handle = g.attach(c); return c; };
   for (let i = 0; i < 6; i++) { clock += 300; msg(A, { t: 'state', x: 0, y: 1.1, z: 0, yaw: 0, pitch: 0, h: 1.1, c: [14, 0, -21, 0, 0, 0, 0, 0] }); msg(C, { t: 'state', x: 3, y: 1.7, z: -20.8, yaw: 0, pitch: 0 }); }
   const [dx, dy, dz] = seatOf(car0), aim = (ty) => { const v = [dx - 3, ty - 1.7, dz + 20.8], l = Math.hypot(...v); return [v[0] / l, v[1] / l, v[2] / l, +l.toFixed(2), a.id]; };
   const shoot = ty => { const n = C.all('hit').length; msg(C, { t: 'shoot', w: 0, rays: [aim(ty)] }); clock += 120; g.stepBullets(); return C.all('hit').length > n; };
-  ok(!shoot(dy - 0.45) && a.hp === 100, 'the door stops a bullet at the driver\'s chest', String(a.hp));
+  a.hp = 100;   // he stood on from 54 km/h between two states: a crash (tools/crew-test.mjs)
+  ok(shoot(dy - 0.45) && a.hp < 100 && a.hp > 80, 'the door takes half of a bullet at the driver\'s chest', String(a.hp));
   a.hp = 1000;   // a headshot kills now (combat.mjs: the heads ~5× the body): a tough driver, so the drive goes on
   ok(shoot(dy - 0.05) && a.hp < 1000 && C.last('hit').head, 'the side window lets one through to his head', String(a.hp));
   a.hp = 100;
