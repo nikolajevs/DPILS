@@ -8,6 +8,7 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
+| Claude (тред «Проработать все заправки города») | `claude/project-thread-2r47rp` | Заправки: проезды, магазины, внешний вид | `src/landmarks/fuel*.js`, `fuel-plan.mjs`, `tools/fuel-test.mjs` |
 | Claude (тред «Сделать графику игры дорогой») | `claude/project-thread-cn818h` | Асфальт, плитка и фасады вблизи | `src/render/materials.js`, `textures.js`, `ground-grain.js`, `src/core/geometry.js`, `paving.js`, `src/world/streets.js` |
 | Claude (тред «Проработать все магазины города») | `claude/project-thread-0hkk40` | Магазины и торговые центры внутри, сквозной проезд | `src/buildings/shop*.js`, `shops-plan.mjs`, `src/landmarks/shops.js`, `carve.js` |
 
@@ -48,6 +49,7 @@ npm test        # node tools/combat-test.mjs, ~15 с
 
 - [tools/horizon-test.mjs](../tools/horizon-test.mjs) — что считается закрытым домами ([src/render/horizon.mjs](../src/render/horizon.mjs)): призмы и запасы, случайные сцены против настоящих лучей. Ошибка здесь — это дыра в картинке.
 - [tools/fort-test.mjs](../tools/fort-test.mjs) — крепость на сервере ([src/fortress/works.mjs](../src/fortress/works.mjs)): земля как на странице, проезды ворот открыты и видны насквозь, над ними вал, бойцы штурма стоят на земле и могут дойти до алтаря (~8 с, загружает город).
+- [tools/fuel-test.mjs](../tools/fuel-test.mjs) — заправки на сервере ([src/landmarks/fuel-plan.mjs](../src/landmarks/fuel-plan.mjs)): полоса с машину по обе стороны каждого островка, путь от колонок к каждой двери магазина и в подсобку, сквозные мойки, пуля и граната.
 - [tools/tunnel-test.mjs](../tools/tunnel-test.mjs) — тоннель под железной дорогой у Vidzemes iela на сервере ([src/world/vidzemes-tunnel.mjs](../src/world/vidzemes-tunnel.mjs)): два уровня земли, стены, пули, гранаты и дорога ботов насквозь (~8 с, загружает город).
 - [tools/far-test.mjs](../tools/far-test.mjs) — лёгкие модели далёких бойцов ([src/game/far-work.mjs](../src/game/far-work.mjs)): модель не уходит от исходной дальше своего куба, держит цвет, обе стороны и кости, дырки остаются дырками.
 
