@@ -40,11 +40,14 @@ export const BOT_HUBS = [
 // drag: the air brakes the bullet, v(t) = v0/(1 + drag·v0·t) — one coefficient per cartridge, the same in the server's
 // flight, the page's tracer and the bots' aim. In distance it reads v(s) = v0·e^(−drag·s), and the damage goes as v²/v0²
 // (the old linear falloff is gone): the shotgun keeps ~40 % at 45 m, the pistol ~70 % at 90 m, the machine gun ~75 % at
-// 140 m as before, the rifle now loses ~30 % by 160 m and the sniper ~10 % by 400 m — distance costs damage, not only arc.
-// pen: the penetration budget in metres of wall chord (physics.mjs shotPath): a corner clip or a thin shed is punched
-// through and the bullet flies on at v·(1 − chord/pen); a twelve-metre panel house stays solid. The shotgun punches nothing.
+// 140 m, the rifle loses ~30 % by 160 m and the sniper ~35 % by 400 m — distance costs damage, not only arc. The speeds
+// are those of the real guns; the Makarov's round alone is slower than sound (it does not crack past the ear, it hisses).
+// pen: the penetration budget in metres of wall chord (physics.mjs shotPath), of ordinary wall: brick and concrete cost
+// more of it, boards and sheet steel less (gunplay.mjs wallCost). A corner clip or a thin shed is punched through and the
+// bullet flies on at v·(1 − cost/pen); a twelve-metre panel house stays solid. The shotgun punches nothing.
+// thru: the bullet goes through a body and may hit whoever stands behind (THRU below): the rifles, not the pistol or the pellets.
 // The bullet falls while it flies: BULLET_G below, the same arc on the server, in the page's tracer and in the bots' aim.
-// Real gravity with the drag's longer flight time: a 7.62 (820 m/s) at 400 m is ~0.50 s in the air and sinks ~1.23 m —
+// Real gravity with the drag's longer flight time: a 7.62 (830 m/s) at 400 m is ~0.54 s in the air and sinks ~1.4 m —
 // long shots need holdover, and the scope's lower marks are calibrated against exactly this arc (src/game/mp.js).
 // head: a rifle bullet in the head kills — there are no helmets — while the drag still leaves it enough: the AK to
 // ~110 m, the M4A1 to ~80 m, the SCAR-L to ~150 m, the AR-15 to ~140 m, the sniper anywhere in its 400 m, the pistol
@@ -52,22 +55,25 @@ export const BOT_HUBS = [
 // The old heads (40 for the AK, under 2× the body) left a headshot at 39 — five times the body is what makes it pay.
 const GL_VEL = 76;   // the launcher's muzzle velocity (m/s), the RG-6's real one: WEAPONS[8].vel and GL.speed
 export const WEAPONS = [
-  { name: 'Автомат', mag: 30, gapMs: 85, pellets: 1, dmg: 22, head: 130, range: 160, vel: 560, drag: 0.0012, pen: 0.45 },
-  { name: 'Дробовик', mag: 6, gapMs: 750, pellets: 8, dmg: 9, head: 24, range: 45, vel: 380, drag: 0.01, pen: 0 },
-  { name: 'Снайперская', mag: 5, gapMs: 1300, pellets: 1, dmg: 70, head: 150, range: 400, vel: 820, drag: 0.00013, pen: 1.2 },
-  { name: 'Пистолет', mag: 12, gapMs: 150, pellets: 1, dmg: 20, head: 110, range: 90, vel: 430, drag: 0.002, pen: 0.2 },
-  { name: 'Пулемёт', mag: 100, gapMs: 60, pellets: 1, dmg: 16, head: 80, range: 140, vel: 560, drag: 0.001, pen: 0.6 },
+  { name: 'Автомат', mag: 30, gapMs: 85, pellets: 1, dmg: 22, head: 130, range: 160, vel: 715, drag: 0.0012, pen: 0.45, thru: true },
+  { name: 'Дробовик', mag: 6, gapMs: 750, pellets: 8, dmg: 9, head: 24, range: 45, vel: 400, drag: 0.01, pen: 0 },
+  { name: 'Снайперская', mag: 5, gapMs: 1300, pellets: 1, dmg: 79, head: 160, range: 400, vel: 830, drag: 0.00055, pen: 1.2, thru: true },
+  { name: 'Пистолет', mag: 12, gapMs: 150, pellets: 1, dmg: 20, head: 110, range: 90, vel: 315, drag: 0.002, pen: 0.2 },
+  { name: 'Пулемёт', mag: 100, gapMs: 60, pellets: 1, dmg: 16, head: 80, range: 140, vel: 915, drag: 0.001, pen: 0.6, thru: true },
   // the three assault rifles (models fp_m4 / fp_scar / fp_ar15, CC BY 4.0, models/README.md): the M4A1 is the quick
   // one (fast cycle, light 5.56), the SCAR-L the heavy hitter (slower, harder, punches a little more), the AR-15 the
   // flat-shooting marksman's rifle (the fastest bullet, the least drag, the longest reach of the three)
-  { name: 'M4A1', mag: 30, gapMs: 75, pellets: 1, dmg: 20, head: 120, range: 170, vel: 620, drag: 0.0011, pen: 0.45 },
-  { name: 'SCAR-L', mag: 30, gapMs: 95, pellets: 1, dmg: 24, head: 135, range: 180, vel: 590, drag: 0.001, pen: 0.55 },
-  { name: 'AR-15', mag: 30, gapMs: 90, pellets: 1, dmg: 22, head: 125, range: 200, vel: 700, drag: 0.0008, pen: 0.4 },
+  { name: 'M4A1', mag: 30, gapMs: 75, pellets: 1, dmg: 20, head: 120, range: 170, vel: 880, drag: 0.0011, pen: 0.45, thru: true },
+  { name: 'SCAR-L', mag: 30, gapMs: 95, pellets: 1, dmg: 24, head: 135, range: 180, vel: 870, drag: 0.001, pen: 0.55, thru: true },
+  { name: 'AR-15', mag: 30, gapMs: 90, pellets: 1, dmg: 22, head: 125, range: 200, vel: 975, drag: 0.0008, pen: 0.4, thru: true },
   // the hand automatic grenade launcher (model fp_rg6, the RG-6 drum, CC BY 4.0, models/README.md): it fires no bullets —
   // each pull of the held trigger lobs a small grenade (GL below) that flies the grenade's own step and goes off where
   // it strikes. pellets 0: the bullet code has nothing to fly for it (game.mjs shoot hands it to launch)
   { name: 'РГ-6', mag: 6, gapMs: 300, pellets: 0, dmg: 0, head: 0, range: 0, vel: GL_VEL, drag: 0, pen: 0, launcher: true },
 ];   // mag: the magazine size (keep src/game/mp.js in step); the reserve and the reload time are below
+// a bullet through a body: it keeps `keep` of its speed (times 0.62: ~38 % of the damage), tumbles and is spent `far`
+// metres on; one slower than `minF` of its muzzle speed stays in the first body
+export const THRU = { keep: 0.62, far: 25, minF: 0.45 };
 // the grenade (keep src/game/nades.js in step): thrown along the aim lifted by `loft`, falls with `g`, bounces on the
 // ground, off walls and off players (bodyR + r is the capsule it meets), goes off after `fuseMs`; damage falls linearly
 // from `dmg` at the blast to 0 at `radius`. A bullet that meets it in the air detonates it: hitR is the radius the

@@ -1,11 +1,12 @@
 import * as THREE from 'three';
-import { buildingAt, waterAt } from '../world/data.js';
+import { AREAS, buildingAt, onRoad, waterAt } from '../world/data.js';
+import { parkingPaved } from '../landmarks/parking.js';
 import { pip } from '../core/util.js';
 import { walkH } from '../world/walkgrid.js';
 import { LIGHTDIR, U, camera, scene } from '../render/renderer.js';
 import { worldSpace } from '../render/world-space.js';
 import { carAt } from '../world/car-hit.js';
-import { WEAPONS, bulletAt, bulletDir, bulletDrop, flightDist, flightTime } from '../../server/combat.mjs';
+import { THRU, WEAPONS, bulletAt, bulletDir, bulletDrop, flightDist, flightTime } from '../../server/combat.mjs';
 import { domeCross, domeHit } from './siege.js';
 import { carGlassEvents, passCarGlass } from './car-glass.js';
 import { clearGlass, glassEvents, glassHit, glassSamples, onSpray, passGlass, tickGlass } from './glass.js';
@@ -25,7 +26,10 @@ import { shellNormal } from '../world/vidzemes-tunnel.mjs';
    minute and fade; the pools are capped so a long firefight cannot grow without bound.
    The fences are the server's own index (src/world/fence-shots.mjs): a bullet stopped by concrete, brick or stone
    leaves its mark on the face with grey or red dust; one through profiled sheet or close boards leaves a hole in each
-   face as the streak passes, sparks or splinters thrown out of the back, and flies on. */
+   face as the streak passes, sparks or splinters thrown out of the back, and flies on.
+   What a bullet throws up is the stuff it struck (FX): asphalt chips and grey dust, clods of earth, plaster, red brick
+   dust, splinters, sparks off steel. A wall punched through breaks out on its far side; a glancing bullet leaves a
+   streak of sparks and whines away (onRico); behind a body hit close to a wall there is a spatter on the wall. */
 
 const V = new THREE.Vector3(), V2 = new THREE.Vector3();
 
@@ -35,7 +39,7 @@ function canvasTex(size, ...draws) {   // several pictures: side by side
   draws.forEach((draw, i) => { g.setTransform(1, 0, 0, 1, i * size, 0); draw(g, size); });
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
-const HOLE = 0, PIERCE = 1;   // the two pictures of the marks
+const HOLE = 0, PIERCE = 1, CLOD = 2, SPLAT = 3;   // the pictures of the marks
 function drawHole(g, s) {   // a dark punched hole with a rim of dust and short cracks
   const c = s / 2;
   let r = g.createRadialGradient(c, c, 0, c, c, 26);
@@ -61,6 +65,16 @@ function drawPierce(g, s) {   // a hole through sheet steel or a board: a dark c
   r.addColorStop(0, 'rgba(5,5,5,1)'); r.addColorStop(0.75, 'rgba(10,10,10,1)'); r.addColorStop(1, 'rgba(20,18,16,0)');
   g.fillStyle = r; g.beginPath(); g.arc(c, c, 9, 0, 6.283); g.fill();
 }
+function drawClod(g, s) {   // a pit in the ground: a soft dark middle, crumbs of earth thrown round it
+  const c = s / 2, r = g.createRadialGradient(c, c, 0, c, c, 22);
+  r.addColorStop(0, 'rgba(70,64,56,0.95)'); r.addColorStop(0.4, 'rgba(110,102,92,0.75)'); r.addColorStop(1, 'rgba(150,142,130,0)');
+  g.fillStyle = r; g.fillRect(0, 0, s, s);
+  for (let i = 0; i < 40; i++) { const a = Math.random() * 6.283, l = 8 + Math.random() * 20, v = 70 + Math.random() * 90 | 0; g.fillStyle = `rgba(${v},${v - 6},${v - 14},${0.3 + Math.random() * 0.5})`; g.beginPath(); g.arc(c + Math.cos(a) * l, c + Math.sin(a) * l, 0.6 + Math.random() * 1.6, 0, 6.283); g.fill(); }
+}
+function drawSplat(g, s) {   // a few drops and their runs
+  const c = s / 2;
+  for (let i = 0; i < 26; i++) { const a = Math.random() * 6.283, l = Math.random() ** 1.6 * 27, q = 0.8 + Math.random() * 3.2 * (1 - l / 34); g.fillStyle = `rgba(255,255,255,${0.55 + Math.random() * 0.4})`; g.beginPath(); g.ellipse(c + Math.cos(a) * l, c + Math.sin(a) * l, q * (1 + l / 18), q, a, 0, 6.283); g.fill(); }
+}
 let TEX_PUFF = null;
 function puffTex() {   // a soft round blob: dust, smoke, sparks
   if (TEX_PUFF) return TEX_PUFF;
@@ -68,7 +82,7 @@ function puffTex() {   // a soft round blob: dust, smoke, sparks
   return TEX_PUFF;
 }
 /* ---------- bullet marks ---------- */
-const DECAL_LIFE = 30, HOLES = markPool(canvasTex(64, drawHole, drawPierce), 140, -2, { cells: 2 });
+const DECAL_LIFE = 30, HOLES = markPool(canvasTex(64, drawHole, drawPierce, drawClod, drawSplat), 180, -2, { cells: 4 });
 // cell: the hole of a wall, or one through sheet and boards
 const addDecal = (x, y, z, n, size, tint, cell = HOLE) => HOLES.put(x + n[0] * 0.03, y + n[1] * 0.03, z + n[2] * 0.03, n, size * (0.8 + Math.random() * 0.5), tint, 1, cell);
 
@@ -76,7 +90,7 @@ const addDecal = (x, y, z, n, size, tint, cell = HOLE) => HOLES.put(x + n[0] * 0
    One InstancedMesh for the whole pool (as the effects of the donor game do): a soft quad per particle, turned to the
    camera every frame, its own colour and opacity. The opacity rides an instanced attribute aOp into the fragment —
    three has no per-instance opacity of its own. No sprite materials are created or disposed during a firefight. */
-const PART_MAX = 240;
+const PART_MAX = 420;
 const partGeo = new THREE.PlaneGeometry(1, 1);
 const partOp = new THREE.InstancedBufferAttribute(new Float32Array(PART_MAX), 1);
 partOp.setUsage(THREE.DynamicDrawUsage);
@@ -151,7 +165,8 @@ function refine(o, d, len, v, k, ev = fenceEvents(o, d, len, v, k), walls) {
     const b = buildingAt(x, z, y); return b && y < (b.y ?? g + (b.top || 12)) ? 2 : carAt(x, y, z) ? 3 : 0;
   };
   let lo = Math.max(0, len - 1.6), hi = len;
-  if (!block(hi)) hi = len; else for (let i = 0; i < 9; i++) { const mid = (lo + hi) / 2; if (block(mid)) hi = mid; else lo = mid; }
+  if (!block(hi)) for (const q of [0.03, 0.1, 0.25]) if (block(len + q)) { hi = len + q; break; }   // a length rounded short of the face still means the face, not the ground under it
+  if (block(hi)) for (let i = 0; i < 9; i++) { const mid = (lo + hi) / 2; if (block(mid)) hi = mid; else lo = mid; }
   const [x, y, z] = bulletAt(o, d, hi, v, k, [0, 0, 0], walls), g = groundH(x, z, y), b = buildingAt(x, z, y);
   d = bulletDir(d, hi, v, k, [0, 0, 0], walls);   // the way the bullet was going when it met the surface: the roof and the wall face read it
   const car = carAt(x, y, z);
@@ -181,15 +196,37 @@ function refine(o, d, len, v, k, ev = fenceEvents(o, d, len, v, k), walls) {
   return { x, y, z, n: [nx, 0, nz], kind: 'wall', b, e };   // b, e: the house and the edge struck (the window there: glass.js)
 }
 const HOLE_SIZE = [0.1, 0.055, 0.14, 0.08, 0.1];   // by weapon: the sniper leaves a bigger mark, a pellet a small one
-/* A fence by its material: the tint of the mark, the dust (its colour, how many puffs), the sparks, a wisp of smoke.
-   Concrete greys like a wall; brick throws red dust; sheet steel sparks and rings, with a fleck of its paint; wood
-   throws splinters and pale sawdust, no sparks. */
-const FENCE_FX = {
-  conc: { tint: 0xc9c5bc, dust: 0xa8a29a, n: 6, sparks: 5, smoke: true },
-  brick: { tint: 0xd09a84, dust: 0x9c5c48, n: 6, sparks: 2, smoke: true },
-  metal: { tint: 0xd2d6da, dust: 0x8c9095, n: 1, sparks: 9, smoke: false, pierce: true },
-  wood: { tint: 0xe2c696, dust: 0xa8895f, n: 3, sparks: 0, smoke: false, chips: 0x6e5034, pierce: true },
+/* What a bullet throws up, by the stuff it struck: the tint of the mark, the dust (its colour, how many puffs), the
+   sparks, the chips (their colour, how many — they fall), a wisp of smoke. Concrete greys and spits a few sparks; brick
+   throws red dust; sheet steel sparks and rings, with a fleck of its paint; wood throws splinters and pale sawdust, no
+   sparks; asphalt throws dark chips; earth a fountain of clods and nothing that glows. */
+const FX = {
+  conc: { tint: 0xc9c5bc, dust: 0xa8a29a, n: 6, sparks: 4, chips: 0x8f8a82, nc: 4, smoke: true },
+  brick: { tint: 0xd09a84, dust: 0x9c5c48, n: 6, sparks: 2, chips: 0x8a4a38, nc: 5, smoke: true },
+  metal: { tint: 0xd2d6da, dust: 0x8c9095, n: 1, sparks: 10, smoke: false, pierce: true },
+  wood: { tint: 0xe2c696, dust: 0xa8895f, n: 3, sparks: 0, smoke: false, chips: 0x6e5034, nc: 5, pierce: true },
+  road: { tint: 0x8f8d89, dust: 0x85817b, n: 5, sparks: 3, chips: 0x3c3a38, nc: 6, smoke: true },
+  soil: { tint: 0x8a7a62, dust: 0x8a7658, n: 7, sparks: 0, chips: 0x4e3f2c, nc: 9, smoke: false, pit: true },
+  car: { tint: 0x6a6a70, dust: 0x9a9a9a, n: 0, sparks: 10, smoke: true },
 };
+// the wall of a house by its facade style in the cadastre (tools/process.js); mp.js knocks by the same table
+const WALL_MAT = { 0: 'concrete', 1: 'stone', 2: 'stone', 3: 'concrete', 4: 'concrete', 5: 'wood', 6: 'metal', 12: 'metal', 13: 'metal', 14: 'concrete' };
+const FX_OF = { concrete: 'conc', stone: 'brick', wood: 'wood', metal: 'metal' };
+// ground a bullet chips and does not dig: a street with its walks, a slab, a car park, a paved square (area class 12)
+let squares = null;
+function hardGround(x, z) {
+  if (onRoad(x, z, 1.5) || walkH(x, z) > 0.03 || parkingPaved(x, z) === true) return true;
+  squares ??= AREAS.filter(a => a.cls === 12);
+  return squares.some(a => x >= a.bb[0] && x <= a.bb[2] && z >= a.bb[1] && z <= a.bb[3] && pip(x, z, a.rings[0]) && !a.rings.slice(1).some(h => pip(x, z, h)));
+}
+// what was struck at s (refine), a key of FX
+function stuffOf(s) {
+  if (s.kind === 'fence') return FX[s.mat] ? s.mat : 'conc';
+  if (s.kind === 'car') return 'car';
+  if (s.kind === 'ground') return hardGround(s.x, s.z) ? 'road' : 'soil';
+  const b = s.b; if (!b) return 'conc';   // a roof, a floor, a ceiling
+  return b.prop ? (b.kind === 5 ? 'wood' : 'conc') : FX_OF[WALL_MAT[b.kind]] || 'conc';
+}
 // the bright ring of a hole through sheet or boards, as lit as the face it is on: the marks are unlit, and a ring of
 // bare metal shining on the shaded back of a fence, or at night, would glow
 const SHADE = new THREE.Color();
@@ -197,32 +234,46 @@ const shaded = (hex, n) => {
   const sun = Math.max(0, n[0] * LIGHTDIR.x + n[1] * LIGHTDIR.y + n[2] * LIGHTDIR.z);
   return SHADE.setHex(hex).multiplyScalar((0.4 + 0.6 * sun) * (1 - 0.75 * (U.night.value || 0))).getHex();
 };
-// a bullet stopped on a fence: the mark on its face, what it throws back towards the shooter
-function fenceImpact(s, w) {
-  const fx = FENCE_FX[s.mat] || FENCE_FX.conc, n = s.n, pel = w === 1;
-  addDecal(s.x, s.y, s.z, n, (HOLE_SIZE[w] ?? 0.1) * (fx.pierce ? 0.7 : 1), fx.pierce ? shaded(fx.tint, n) : fx.tint, fx.pierce ? PIERCE : HOLE);
-  for (let i = 0, k = pel ? Math.ceil(fx.n / 2) : fx.n; i < k; i++)
-    puff(s.x + n[0] * 0.05, s.y, s.z + n[2] * 0.05, n[0] * rnd(0.6, 2) + rnd(-0.7, 0.7), rnd(0.1, 0.9), n[2] * rnd(0.6, 2) + rnd(-0.7, 0.7), rnd(0.3, 0.6), 0.06, rnd(0.25, 0.4), fx.dust, 0.5, -1.2);
+// the dust and the crumbs are unlit too: by night they are as dark as the street, only the sparks glow
+const lit = hex => SHADE.setHex(hex).multiplyScalar(1 - 0.72 * (U.night.value || 0)).getHex();
+// a bullet stopped at s: the mark on the face, and what it throws back towards the shooter
+function strike(s, w) {
+  const fx = FX[stuffOf(s)], n = s.n, pel = w === 1, big = w === 2 ? 1.35 : 1, up = n[1] > 0.6, dust = lit(fx.dust), chips = fx.chips && lit(fx.chips);
+  addDecal(s.x, s.y, s.z, n, (HOLE_SIZE[w] ?? 0.1) * (fx.pierce ? 0.7 : fx.pit ? 1.7 : 1), fx.pierce ? shaded(fx.tint, n) : lit(fx.tint), fx.pierce ? PIERCE : fx.pit ? CLOD : HOLE);
+  for (let i = 0, k = pel ? Math.ceil(fx.n / 2) : fx.n; i < k; i++)   // dust thrown off the surface
+    puff(s.x + n[0] * 0.05, s.y + n[1] * 0.05, s.z + n[2] * 0.05, n[0] * rnd(0.6, 2.2) + rnd(-0.7, 0.7), n[1] * rnd(0.6, 2.4) + rnd(0.1, 0.9), n[2] * rnd(0.6, 2.2) + rnd(-0.7, 0.7), rnd(0.35, 0.75), 0.06, rnd(0.26, 0.46) * big, dust, 0.5, -1.2);
   for (let i = 0; i < fx.sparks; i++)
-    puff(s.x + n[0] * 0.04, s.y, s.z + n[2] * 0.04, n[0] * rnd(1.5, 4) + rnd(-2, 2), rnd(-0.5, 2), n[2] * rnd(1.5, 4) + rnd(-2, 2), rnd(0.12, 0.28), 0.035, 0.008, 0xffc873, 0.95, -9);
-  if (fx.chips) for (let i = 0, k = pel ? 2 : 4; i < k; i++)   // splinters, falling
-    puff(s.x + n[0] * 0.03, s.y, s.z + n[2] * 0.03, n[0] * rnd(1, 3) + rnd(-1, 1), rnd(0.3, 1.8), n[2] * rnd(1, 3) + rnd(-1, 1), rnd(0.35, 0.6), 0.03, 0.022, fx.chips, 0.95, -9);
-  if (fx.smoke) puff(s.x + n[0] * 0.1, s.y + 0.03, s.z + n[2] * 0.1, n[0] * 0.3 + rnd(-0.15, 0.15), 0.45, n[2] * 0.3 + rnd(-0.15, 0.15), 0.8, 0.12, 0.55, 0x9a9a9a, 0.28, 0.2);
+    puff(s.x + n[0] * 0.04, s.y + n[1] * 0.04, s.z + n[2] * 0.04, n[0] * rnd(1.5, 4) + rnd(-2, 2), n[1] * rnd(1.5, 4) + rnd(-0.5, 2), n[2] * rnd(1.5, 4) + rnd(-2, 2), rnd(0.12, 0.28), 0.035, 0.008, 0xffc873, 0.95, -9);
+  if (chips) for (let i = 0, k = pel ? Math.ceil(fx.nc / 3) : Math.round(fx.nc * big); i < k; i++)   // splinters, crumbs, clods: they fall
+    puff(s.x + n[0] * 0.03, s.y + n[1] * 0.03, s.z + n[2] * 0.03, n[0] * rnd(1, 3.2) + rnd(-1.1, 1.1), up ? rnd(1.4, 3.8) * big : rnd(0.3, 2), n[2] * rnd(1, 3.2) + rnd(-1.1, 1.1), rnd(0.35, 0.75), fx.pit ? 0.045 : 0.03, 0.022, chips, 0.95, -9);
+  if (fx.pit) puff(s.x, s.y + 0.08, s.z, rnd(-0.15, 0.15), rnd(1.1, 1.8), rnd(-0.15, 0.15), 0.8, 0.1, 0.5 * big, dust, 0.42, -1.6);   // the column of dust over the pit
+  if (fx.smoke) puff(s.x + n[0] * 0.1, s.y + n[1] * 0.1 + 0.03, s.z + n[2] * 0.1, n[0] * 0.3 + rnd(-0.15, 0.15), 0.45, n[2] * 0.3 + rnd(-0.15, 0.15), 0.8, 0.12, 0.55, lit(0x9a9a9a), 0.28, 0.2);
+}
+// a bullet through the wall of a house comes out of its far side: a ragged hole there, dust and crumbs along the flight
+function wallExit(tr, L, at) {
+  const p = bulletAt(L.o, L.d, at + 0.25, L.speed, tr.k, [0, 0, 0], L.walls), d = bulletDir(L.d, at, L.speed, tr.k, [0, 0, 0], L.walls), s = refine(p, [-d[0], -d[1], -d[2]], 0.35, 900, 0, []);
+  if (s.kind !== 'wall' && s.kind !== 'roof') return;
+  const fx = FX[stuffOf(s)], n = s.n, dust = lit(fx.dust), chips = fx.chips && lit(fx.chips);
+  addDecal(s.x, s.y, s.z, n, (HOLE_SIZE[tr.w] ?? 0.1) * (fx.pierce ? 1 : 1.5), fx.pierce ? shaded(fx.tint, n) : lit(fx.tint), fx.pierce ? PIERCE : HOLE);
+  for (let i = 0; i < 5; i++) puff(s.x + n[0] * 0.05, s.y, s.z + n[2] * 0.05, d[0] * rnd(0.8, 3) + rnd(-0.6, 0.6), d[1] * rnd(0.8, 3) + rnd(0, 0.7), d[2] * rnd(0.8, 3) + rnd(-0.6, 0.6), rnd(0.35, 0.7), 0.07, rnd(0.3, 0.5), dust, 0.5, -1);
+  if (chips) for (let i = 0; i < 5; i++) puff(s.x + n[0] * 0.04, s.y, s.z + n[2] * 0.04, d[0] * rnd(1.5, 4.5) + rnd(-0.9, 0.9), rnd(0, 1.8), d[2] * rnd(1.5, 4.5) + rnd(-0.9, 0.9), rnd(0.4, 0.7), 0.032, 0.022, chips, 0.95, -9);
 }
 // a bullet through profiled sheet or boards (e: the crossing): a neat hole in the near face, a torn one in the far
 // face, sparks or splinters thrown out of the back along the flight; mp.js plays the knock of it (onFencePass)
+let ricoFn = null;
+const onRico = fn => { ricoFn = fn; };   // a bullet glanced off a hard face (x, y, z): mp.js plays its whine
 let fencePassFn = null;
 const onFencePass = fn => { fencePassFn = fn; };
 function fencePass(tr, e) {
-  const [x, y, z] = bulletAt(tr.o, tr.d, e.t, tr.speed, tr.k), fx = FENCE_FX[e.mat] || FENCE_FX.wood, size = (HOLE_SIZE[tr.w] ?? 0.1) * 0.7;
+  const [x, y, z] = bulletAt(tr.o, tr.d, e.t, tr.speed, tr.k), fx = FX[e.mat] || FX.wood, size = (HOLE_SIZE[tr.w] ?? 0.1) * 0.7;
   const n = [e.nx, 0, e.nz], b = [-e.nx, 0, -e.nz], d = bulletDir(tr.d, e.t, tr.speed, tr.k);
   addDecal(x, y, z, n, size, shaded(fx.tint, n), PIERCE);
   addDecal(x, y, z, b, size * (e.mat === 'wood' ? 1.5 : 1.25), shaded(fx.tint, b), PIERCE);
   const out = (k, v0, v1, life, s0, s1, c, op, grav) => {
     for (let i = 0; i < k; i++) puff(x + b[0] * 0.04, y, z + b[2] * 0.04, d[0] * rnd(v0, v1) + rnd(-0.8, 0.8), d[1] * rnd(v0, v1) + rnd(-0.2, 1.2), d[2] * rnd(v0, v1) + rnd(-0.8, 0.8), life, s0, s1, c, op, grav);
   };
-  if (e.mat === 'metal') { out(5, 2, 5, 0.18, 0.03, 0.008, 0xffc873, 0.95, -9); out(1, 0.5, 1.2, 0.4, 0.04, 0.16, fx.dust, 0.35, -0.8); }
-  else { out(4, 1.5, 4, 0.5, 0.03, 0.022, fx.chips || 0x6e5034, 0.95, -9); out(2, 0.4, 1, 0.5, 0.05, 0.22, fx.dust, 0.4, -1); }
+  if (e.mat === 'metal') { out(5, 2, 5, 0.18, 0.03, 0.008, 0xffc873, 0.95, -9); out(1, 0.5, 1.2, 0.4, 0.04, 0.16, lit(fx.dust), 0.35, -0.8); }
+  else { out(4, 1.5, 4, 0.5, 0.03, 0.022, lit(fx.chips || 0x6e5034), 0.95, -9); out(2, 0.4, 1, 0.5, 0.05, 0.22, lit(fx.dust), 0.4, -1); }
   if (fencePassFn) fencePassFn(x, y, z, e.mat);
 }
 // the crossings the streak has passed by its head h: their holes; before the end of the path only (a body may cut it)
@@ -237,20 +288,19 @@ function surfaceImpact(o, d, len, w, ev, walls) {
     puff(s.x, s.y + 0.1, s.z, 0, 1.4, 0, 0.7, 0.16, 0.55, 0xe7f1f4, 0.55, -2);
     return;
   }
-  const car = s.kind === 'car';
-  if (s.kind === 'fence') { fenceImpact(s, w); return; }
-  if (glassHit(s, w, bulletDir(d, len, SPEED[w] ?? 560, DRAG[w] ?? 0))) return true;   // a window: the pane breaks, the shards fall (glass.js) — no mark, no dust, no knock of the wall
-  addDecal(s.x, s.y, s.z, s.n, HOLE_SIZE[w] ?? 0.1, ground ? 0x9a8f7a : car ? 0x6a6a70 : 0xc9c5bc);
-  const n = s.n;
-  for (let i = 0, k = car ? 0 : w === 1 ? 3 : 6; i < k; i++)   // dust thrown off the surface
-    puff(s.x + n[0] * 0.05, s.y + n[1] * 0.05, s.z + n[2] * 0.05, n[0] * rnd(0.6, 2) + rnd(-0.7, 0.7), n[1] * rnd(0.6, 2) + rnd(0.1, 0.9), n[2] * rnd(0.6, 2) + rnd(-0.7, 0.7), rnd(0.3, 0.6), 0.06, rnd(0.25, 0.4), ground ? 0x9a8a70 : 0xa8a29a, 0.5, -1.2);
-  if (!ground) for (let i = 0, k = car ? 9 : 5; i < k; i++)   // sparks off stone and concrete
-    puff(s.x + n[0] * 0.04, s.y + n[1] * 0.04, s.z + n[2] * 0.04, n[0] * rnd(1.5, 4) + rnd(-2, 2), n[1] * rnd(1.5, 4) + rnd(-0.5, 2), n[2] * rnd(1.5, 4) + rnd(-2, 2), rnd(0.12, 0.28), 0.035, 0.008, 0xffc873, 0.95, -9);
-  puff(s.x + n[0] * 0.1, s.y + n[1] * 0.1 + 0.03, s.z + n[2] * 0.1, n[0] * 0.3 + rnd(-0.15, 0.15), 0.45, n[2] * 0.3 + rnd(-0.15, 0.15), 0.8, 0.12, 0.55, 0x9a9a9a, 0.28, 0.2);   // a wisp of smoke
+  if (s.kind !== 'fence' && glassHit(s, w, bulletDir(d, len, SPEED[w] ?? 560, DRAG[w] ?? 0))) return true;   // a window: the pane breaks, the shards fall (glass.js) — no mark, no dust, no knock of the wall
+  strike(s, w);
 }
-function bodyImpact(o, d, len, w) {
-  const [x, y, z] = bulletAt(o, d, len, SPEED[w] ?? 560, DRAG[w] ?? 0);
+// a bullet into a body at (x, y, z), going along d: a dark puff at the wound and a finer one out behind; a wall within
+// two and a half metres behind it takes a spatter
+function bodyImpact(x, y, z, d) {
   for (let i = 0; i < 5; i++) puff(x, y, z, rnd(-1.2, 1.2) + d[0] * 0.6, rnd(-0.4, 1.2), rnd(-1.2, 1.2) + d[2] * 0.6, rnd(0.18, 0.3), 0.05, rnd(0.12, 0.2), 0x7a1f1f, 0.7, -3);
+  for (let i = 0; i < 4; i++) puff(x + d[0] * 0.25, y + d[1] * 0.25, z + d[2] * 0.25, d[0] * rnd(1.5, 4) + rnd(-0.6, 0.6), d[1] * 2 + rnd(-0.3, 0.8), d[2] * rnd(1.5, 4) + rnd(-0.6, 0.6), rnd(0.2, 0.4), 0.03, rnd(0.06, 0.14), 0x6a1818, 0.6, -5);
+  for (let t = 0.5; t <= 2.5; t += 0.25) {
+    const px = x + d[0] * t, py = y + d[1] * t - 0.06 * t * t, pz = z + d[2] * t, b = buildingAt(px, pz, py); if (!b || py > (b.y ?? groundH(px, pz, py) + (b.top || 12))) continue;
+    const s = refine([x, y, z], d, t, 200, 0, []); if (s.kind === 'wall') addDecal(s.x, s.y, s.z, s.n, 0.42 * (1.1 - t / 5), 0x5a1212, SPLAT);
+    return;
+  }
 }
 // the bullet met a grenade in the air ('nshot'): a strike of sparks and olive fragments where they crossed — no decal,
 // there is no surface; the blast itself follows at once (the server's 'boom')
@@ -285,6 +335,7 @@ function dropTracer(tr) { if (tr.bid) byBid.delete(tr.bid); }
 function armLeg(tr, o, d, len, speed, walls) {
   tr.o = o; tr.d = d; tr.legLen = len; tr.speed = speed; tr.walls = walls || null;
   tr.ev = fenceEvents(o, d, len, speed, tr.k, tr.walls); tr.pass = tr.ev.filter(e => !e.stop && e.t < len - 0.1);
+  tr.out = (tr.walls || []).map(x => x.at).filter(at => at < len - 0.3 && !tr.ev.some(e => Math.abs(e.t - at) < 0.2));   // the far faces of the houses it punches (a fence draws its own)
   tr.glass = glassEvents(o, d, len, t => o[1] + d[1] * t - bulletDrop(t, speed, tr.k, tr.walls));
   tr.cars = carGlassEvents(o, d, len, tr.leg ? 0 : tr.back);
 }
@@ -312,14 +363,20 @@ function pathFlown(tr) {
 function showImpact(tr) {
   const L = onPath(tr, tr.len);
   if (tr.kind === 'surface' && !tr.domed) return surfaceImpact(L.o, L.d, L.s, tr.w, tr.leg1 != null && tr.len > tr.leg1 ? fenceEvents(L.o, L.d, L.s, L.speed, tr.k, L.walls) : tr.ev, L.walls);
-  if (tr.kind === 'body') { const [x, y, z] = pointOn(tr, tr.len); for (let i = 0; i < 5; i++) puff(x, y, z, rnd(-1.2, 1.2) + L.d[0] * 0.6, rnd(-0.4, 1.2), rnd(-1.2, 1.2) + L.d[2] * 0.6, rnd(0.18, 0.3), 0.05, rnd(0.12, 0.2), 0x7a1f1f, 0.7, -3); }
+  if (tr.kind === 'body') { const [x, y, z] = pointOn(tr, tr.len); bodyImpact(x, y, z, L.d); }
   else if (tr.kind === 'nade') nadeImpact(L.o, L.d, L.s, tr.w);
 }
 function bindTracer(bid, tr) { if (bid && tr) { tr.bid = bid; byBid.set(bid, tr); } }
 // the bullet reached a body (the server's 'bhit') or a grenade ('nshot', body = 'nade'): cut the tracer at the hit
 // distance and show the impact there. If the streak already flew past (our own shot, drawn a round-trip early), show it at once.
-function hitTracer(bid, dist, body) {
-  const tr = byBid.get(bid); byBid.delete(bid);
+// thru: the bullet went on out of the body (combat.mjs THRU): the streak flies on for the metres it has left
+function hitTracer(bid, dist, body, thru = false) {
+  const tr = byBid.get(bid); if (thru && tr && !tr.done) {
+    const L = onPath(tr, Math.min(dist, tr.len)), [x, y, z] = pointOn(tr, Math.min(dist, tr.len)); if (body) bodyImpact(x, y, z, L.d);
+    if (dist + THRU.far < tr.len) { tr.len = dist + THRU.far; tr.kind = 'air'; tr.onArrive = null; }
+    return;
+  }
+  byBid.delete(bid);
   if (!tr) return;
   tr.len = Math.min(tr.len, dist);
   if (body === 'dome') {
@@ -387,6 +444,9 @@ const CASE = [
   { p: POOL_RIFLE, back: 0.52, side: 0.05, lift: 0.03, delay: 0.42, sx: 1.27, sy: 1.38, r: 0.0072, v: 0.95 }, // СВД: 7.62×54R, the bolt
   { p: POOL_PISTOL, back: 0.1, side: 0.032, lift: 0.035, delay: 0, sx: 1, sy: 1, r: 0.0048, v: 1.15 },    // Макаров: 9×18
   { p: POOL_RIFLE, back: 0.36, side: 0.05, lift: 0.02, delay: 0, sx: 0.85, sy: 1.16, r: 0.0048, v: 1.05 }, // Minimi: 5.56×45
+  { p: POOL_RIFLE, back: 0.5, side: 0.045, lift: 0.025, delay: 0, sx: 0.85, sy: 1.16, r: 0.0048, v: 1.1 },   // M4A1, SCAR-L, AR-15: 5.56×45
+  { p: POOL_RIFLE, back: 0.55, side: 0.045, lift: 0.025, delay: 0, sx: 0.85, sy: 1.16, r: 0.0048, v: 1.15 },
+  { p: POOL_RIFLE, back: 0.55, side: 0.045, lift: 0.025, delay: 0, sx: 0.85, sy: 1.16, r: 0.0048, v: 1.1 },
 ];
 const pending = [];   // the pump and the bolt: their cases leave when the action opens
 let shellBounceFn = null;
@@ -417,8 +477,12 @@ function ejectShell(w, muzzle, right, up, back) {
   if (c.delay > 0) pending.push({ t: c.delay, w, port, right, up, back });
   else spawnCase(w, port, right, up, back);
 }
-// a wisp of powder smoke at the muzzle of your own gun (mp.js gives the world point and the aim)
-function muzzleSmoke(x, y, z, d) { puff(x, y, z, d[0] * 0.7 + rnd(-0.1, 0.1), 0.35, d[2] * 0.7 + rnd(-0.1, 0.1), 0.5, 0.05, 0.22, 0xb9b9b9, 0.22, 0.15); }
+// a wisp of powder smoke at the muzzle of your own gun (mp.js gives the world point and the aim); no aim: the thin smoke
+// rising from a barrel fired hot, by its heat
+function muzzleSmoke(x, y, z, d, heat = 0) {
+  if (!d) { puff(x, y, z, rnd(-0.05, 0.05), rnd(0.25, 0.45), rnd(-0.05, 0.05), rnd(0.7, 1.2), 0.015, 0.12, 0xc4c4c4, 0.13 * heat, 0.12); return; }
+  puff(x, y, z, d[0] * 0.7 + rnd(-0.1, 0.1), 0.35, d[2] * 0.7 + rnd(-0.1, 0.1), 0.5, 0.05, 0.22, 0xb9b9b9, 0.22, 0.15);
+}
 
 /* ---------- the frame ---------- */
 function tickFx(dt) {
@@ -441,10 +505,13 @@ function tickFx(dt) {
     tr.lastHead = head;
     if (!tr.done && tr.bounce && head > tr.leg1 && tr.leg !== 1) {   // the glance: sparks at the face, then the second streak
       const at = pointOn(tr, tr.leg1);
-      for (let n = 0; n < 6; n++) puff(at[0], at[1], at[2], rnd(-2, 2), rnd(0.4, 2.4), rnd(-2, 2), rnd(0.1, 0.22), 0.03, 0.008, 0xffc873, 0.9, -9);
+      const bd = tr.bounce.d;   // sparks along the way it goes off, a scuff of dust
+      for (let n = 0; n < 9; n++) { const v = rnd(2, 9); puff(at[0], at[1], at[2], bd[0] * v + rnd(-1.2, 1.2), bd[1] * v + rnd(0.2, 1.8), bd[2] * v + rnd(-1.2, 1.2), rnd(0.1, 0.26), 0.032, 0.008, 0xffc873, 0.95, -9); }
+      for (let n = 0; n < 3; n++) puff(at[0], at[1], at[2], bd[0] * rnd(0.5, 2) + rnd(-0.4, 0.4), rnd(0.2, 0.8), bd[2] * rnd(0.5, 2) + rnd(-0.4, 0.4), rnd(0.3, 0.5), 0.05, 0.28, 0xa8a29a, 0.4, -1);
+      if (ricoFn) ricoFn(at[0], at[1], at[2]);
       tr.leg = 1; armLeg(tr, tr.bounce.o, tr.bounce.d, tr.bounce.len, tr.bounce.speed, tr.bounce.walls);
     }
-    if (!tr.done) { const local = tr.leg === 1 ? head - tr.leg1 : head; passFences(tr, local); if (tr.glass.length) passGlass(tr, local, dirAt(tr)); if (tr.cars.length) passCarGlass(tr.cars, local, tr.w, tr.d, tr.len); }
+    if (!tr.done) { const local = tr.leg === 1 ? head - tr.leg1 : head; passFences(tr, local); while (tr.out && tr.out.length && tr.out[0] <= local) wallExit(tr, onPath(tr, head), tr.out.shift()); if (tr.glass.length) passGlass(tr, local, dirAt(tr)); if (tr.cars.length) passCarGlass(tr.cars, local, tr.w, tr.d, tr.len); }
     if (!tr.done && head >= tr.len) {
       tr.done = true;
       const pane = showImpact(tr);
@@ -550,4 +617,4 @@ function fxSamples() {
   return [...glassSamples(), HOLES.sample(), new THREE.LineSegments(streak, STREAKS.material), ...shells];
 }
 
-export { fxSamples, tracerShot, bindTracer, hitTracer, tickFx, clearFx, dmgFloat, ejectShell, onShellBounce, onFencePass, fenceSight, fenceStop, muzzleSmoke };
+export { fxSamples, tracerShot, bindTracer, hitTracer, tickFx, clearFx, dmgFloat, ejectShell, onShellBounce, onFencePass, onRico, WALL_MAT, hardGround, fenceSight, fenceStop, muzzleSmoke };
