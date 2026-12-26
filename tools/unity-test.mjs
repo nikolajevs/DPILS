@@ -25,7 +25,7 @@ while (queue.length) {
   const [u, v, y] = queue.pop(); steps++;
   for (const [du, dv] of [[Q, 0], [-Q, 0], [0, Q], [0, -Q]]) {
     const a = u + du, c = v + dv; if (a < U0 || a > 94 || c < V0 || c > 51) continue; const h = floorOf(a, c, y + STEP); if (h < y - 1.2 && h < -5) continue;
-    const key = k2(Math.round((a - U0) / Q), Math.round((c - V0) / Q)), l = seen.get(key) || []; if (l.some(q => Math.abs(q - h) < 0.35) || !free(a, c, Math.max(h, y - 0.01 < h ? h : h))) continue;
+    const key = k2(Math.round((a - U0) / Q), Math.round((c - V0) / Q)), l = seen.get(key) || []; if (l.some(q => Math.abs(q - h) < 0.35) || !free(a, c, y) || !free(a, c, h)) continue;
     l.push(h); seen.set(key, l); queue.push([a, c, h]);
   }
 }

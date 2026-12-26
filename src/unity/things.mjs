@@ -99,7 +99,7 @@ function furnish({ FL, CE, TH, PIT, STAGE, block, post, thing, slope, walks, roo
   put('counter', 81, 0, 0, FL[0], { w: 3, look: 'info' }); put('shelf', 78, 5.6, 0, FL[0], { look: 'leaflets', w: 2.6 }); put('board', 82.4, 7.25, 3, FL[0], { look: 'map', w: 3 }); put('sofa', 85.6, 6.7, 3, FL[0], { look: 'red' }); put('plant', 86.7, -1.9, 0, FL[0]);
   put('counter', 79.6, 9.6, 0, FL[0], { w: 2.6, look: 'shop' }); for (const v of [10, 15]) for (const u of [82.6, 85]) put('hanger', u, v, 1, FL[0], { look: 'costume', h: 1.45 }); put('mirror', 78, 15.8, 0, FL[0]); put('hanger', 82, 17.2, 3, FL[0], { look: 'costume' });
   put('counter', 80.4, 21, 0, FL[0], { w: 3, look: 'library' }); for (const v of [19, 30.6]) for (const u of [82.6, 85]) put('low', u, v, 1, FL[0], { look: 'books' }); for (const v of [23, 29]) party(83, v, FL[0], 4, 'round'); put('shelf', 78, 28.4, 0, FL[0], { look: 'books', w: 3.6 });
-  for (const u of [80.6, 83.4]) for (const v of [35, 39]) put('rack', u, v, 0, FL[0], { look: 'goods', w: 2.6, h: 1.7 }); put('counter', 85.6, 33.2, 2, FL[0], { w: 1.9, look: 'shop' }); put('fridge', 76.4, 44.2, 3, FL[0]); put('fridge', 78.4, 44.2, 3, FL[0]); put('rack', 77, 36.6, 0, FL[0], { look: 'goods', w: 3, h: 1.7 });
+  for (const u of [80.6, 83.4]) for (const v of [35, 39]) put('rack', u, v, 0, FL[0], { look: 'goods', w: 2.6, h: 1.7 }); put('counter', 85.6, 33.2, 2, FL[0], { w: 1.9, look: 'shop' }); put('fridge', 74.2, 42.4, 0, FL[0]); put('fridge', 74.2, 36.4, 0, FL[0]); put('rack', 77, 36.6, 0, FL[0], { look: 'goods', w: 3, h: 1.7 });
   for (const [u, v] of [[48.2, 42.8], [51.4, 42.8], [48.2, 39.8], [51.4, 39.8]]) party(u, v, FL[0], 4, 'round', { look: 'dark' }); put('counter', 47.9, 36, 0, FL[0], { w: 3, look: 'bar' }); put('shelf', 46.7, 36, 0, FL[0], { w: 2.8, look: 'bar' });
   party(55.6, 41, FL[0], 4, 'table', { d: 1.2, w: 1.2 }); party(59.2, 41, FL[0], 4, 'table', { d: 1.2, w: 1.2 }); put('sofa', 60.8, 37, 2, FL[0], { look: 'red' }); put('low', 54.6, 34.1, 1, FL[0], { look: 'books' });
 
@@ -124,7 +124,7 @@ function furnish({ FL, CE, TH, PIT, STAGE, block, post, thing, slope, walks, roo
   for (const y of [y1, y2, y3]) { put('desk', 71.4, 40.4, 3, y, { look: 'pc' }); put('chair', 71.4, 41.2, 3, y); put('cabinet', 73.1, 43.6, 2, y); }
   // the south-west wing, the café on the terrace
   for (const [u, v] of [[29, 34.6], [29, 38.4], [29, 42], [33, 42], [36.8, 42]]) party(u, v, FL[0], 4, 'table', { d: 0.9, w: 0.9 }); put('counter', 35.4, 37.6, 2, FL[0], { w: 4.4, look: 'bar' }); put('fridge', 38.4, 37.6, 2, FL[0]);
-  for (let i = 0; i < 3; i++) row('small', 29 + i, 35.6, 41.4, y1, 1, 0.56); put('piano', 36.6, 41.6, 2, y1); put('loom', 36.6, 38, 2, y1); put('cabinet', 37.4, 43.6, 3, y1, { look: 'folk' });
+  for (let i = 0; i < 3; i++) row('small', 29 + i, 35.6, 41.4, y1, 1, 0.56); put('piano', 36.6, 41.6, 2, y1); put('loom', 36.6, 38, 2, y1); put('cabinet', 35.8, 43.6, 3, y1, { look: 'folk' });
   for (const [u, v, r] of [[29.4, 35, 0], [32.6, 38, 1], [29.6, 41.4, 0], [35.8, 41, 2]]) { put('easel', u, v, r, y2); put('chair', u + DIR[r][0] * 0.9, v + DIR[r][1] * 0.9, (r + 2) % 4, y2); } put('table', 35.8, 35.4, 1, y2, { w: 2.4 }); put('low', 38.6, 39.6, 2, y2, { look: 'cloth' });
   put('counter', 36.6, 40.4, 2, y3, { w: 2.2, look: 'bar' }); for (const [u, v] of [[33.4, 36], [33.4, 40.2]]) party(u, v, y3, 4, 'round', { look: 'dark' }); for (const [u, v] of [[28.4, 34.4], [28.4, 37.6], [28.4, 41.4]]) party(u, v, y3, 4, 'round');
   // the terrace: its parapet with an iron rail

@@ -2,6 +2,7 @@ import { hb } from '../core/util.js';
 import { SAMPLE_GLSL, WEAR_GLSL, std } from '../render/materials.js';
 import { U } from '../render/renderer.js';
 import { SURF } from '../fortress/hall-material.js';
+import { F } from './plan.mjs';
 
 /* ---- the material of the rooms of Vienības nams ----
    One for the walls, the floors and all that stands in them: aUv metres (0 … 1 on a picture), aTint the colour, aInfo [the
@@ -12,7 +13,10 @@ const KIN = { paint: 0, parquet: 1, boards: 2, tiles: 3, cloth: 4, wood: 5, lamp
 // a look: the colour, the kind of surface, how much of it
 const S = (c, kind = 'paint', much = 0.5) => ({ c: hb(c), i: KIN[kind], m: Math.round(255 * much) });
 
+const g = x => x.toFixed(4), [X0, Z0, UX, UZ] = F;
 const ROOM = `
+// the eye in the street by day has got used to its light: the rooms are dimmer to it than to one who stands in them. 1 indoors, 0 from 6 m before the walls
+float uIndoors() { vec2 w = cameraPosition.xz - vec2(${g(X0)}, ${g(Z0)}), p = vec2(w.x * ${g(UX)} + w.y * ${g(UZ)}, w.y * ${g(UX)} - w.x * ${g(UZ)}); vec2 a = abs(p - vec2(44.0, 14.0)) - vec2(44.0, 17.0), b = abs(p - vec2(59.0, 14.2)) - vec2(29.0, 31.0); return 1.0 - smoothstep(0.0, 6.0, min(length(max(a, 0.0)), length(max(b, 0.0)))); }
 float uLine(float x, float w, float fw) { return (1.0 - smoothstep(w, w + fw, x)) * (1.0 - smoothstep(w * 6.0, w * 40.0, fw)); }
 // blocks of oak in a herringbone, 0.42 × 0.07 m
 vec3 uParquet(vec2 p, float fw, vec3 c) {
@@ -92,8 +96,8 @@ function roomMaterial() {
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>
       {
         vec2 lit = vRm.xy / 255.0; lit *= lit * 4.0; vec3 ind = reflectedLight.indirectDiffuse, tone = mix(vec3(1.0, 0.97, 0.93), vec3(1.0, 0.76, 0.50), vRm.z / 255.0); ind = mix(ind, vec3(dot(ind, vec3(0.3333))), 0.5);
-        vec3 E = tone * lit.y * mix(0.68, 0.9, uNight);
-        reflectedLight.indirectDiffuse = ind * (0.05 + 1.25 * lit.x) + material.diffuseColor * vec3(0.05, 0.045, 0.04) * (0.3 + lit.x) * (1.0 - uNight);
+        float eye = mix(mix(0.5, 1.0, uIndoors()), 1.0, uNight); vec3 E = tone * lit.y * mix(0.68, 0.9, uNight) * eye;
+        reflectedLight.indirectDiffuse = ind * (0.05 + 1.25 * lit.x) * eye + material.diffuseColor * vec3(0.05, 0.045, 0.04) * (0.3 + lit.x) * (1.0 - uNight);
         reflectedLight.indirectSpecular *= 0.05 + 0.55 * min(1.0, lit.x) * (1.0 - 0.8 * uNight);
         #if !defined(USE_SHADOWMAP) || NUM_SUN_LIGHT_SHADOWS == 0
           reflectedLight.directDiffuse *= 0.05; reflectedLight.directSpecular *= 0.05;   // nothing keeps the sun out of the rooms

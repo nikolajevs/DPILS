@@ -145,12 +145,12 @@ function ring(P, at, w, In, wall) {
 const LEAVES = { bronze: [S('#4a3626', 'wood', 0.6), BRASS], street: [S('#4e3524', 'wood', 0.4), BRASS], wood: [S('#8a5a30', 'wood', 0.5), BRASS], velvet: [S('#5c2320', 'wood', 0.5), GILT], dark: [S('#2c1712', 'wood', 0.6), BRASS], glass: [S('#3d4043', 'metal', 0.45), S('#b9bcbe', 'metal', 0.25)] };
 const free = (a0, a1, b0, b1, y) => !things.some(t => !t.soft && t.u0 < a1 && t.u1 > a0 && t.v0 < b1 && t.v1 > b0 && t.y0 < y + 2 && t.y1 > y + 0.05);
 function door1(P, panes, d, lightAt) {
-  const X = (s, c) => (d.ax === 'u' ? [s, c] : [c, s]), h = d.w / 2, look = LEAVES[d.leaf], from = d.out < 0 ? d.lo + 0.3 : d.lo, to = d.out > 0 ? d.hi - 0.3 : d.hi, inner = d.out < 0 ? 1 : d.out > 0 ? -1 : 0;
+  const X = (s, c) => (d.ax === 'u' ? [s, c] : [c, s]), h = d.w / 2, look = LEAVES[d.leaf], out = d.leaf === 'bronze' ? -1 : d.out, from = out < 0 ? d.lo + 0.3 : d.lo, to = out > 0 ? d.hi - 0.3 : d.hi, inner = -out;   // out: the side of the street, drawn with the facade (the bronze doors stand under the columns)
   const box = (s0, s1, c0, c1, y0, y1, k, no) => { const [a, b] = [X(Math.min(s0, s1), Math.min(c0, c1)), X(Math.max(s0, s1), Math.max(c0, c1))]; P.box(a[0], b[0], a[1], b[1], y0, y1, k, no); }, mid = (from + to) / 2, sides = inner ? [inner] : [-1, 1], face = s => (s > 0 ? d.hi : d.lo);
   P.room(lightAt(inner || 1)); P.small(...X(face(inner || 1) + 0.4 * (inner || 1), d.c), d.y0 + 1.3, 5);
   const jamb = look ? look[0] : S('#ddd6c4'), T = [[0, 0], [1, 0], [1, 1], [0, 1]]; if (d.y0 < 0.9 || to - from > 0.02) {
     for (const s of [-1, 1]) { const c = d.c + s * h; P.face([[...X(from, c), d.y0], [...X(to, c), d.y0], [...X(to, c), d.y1], [...X(from, c), d.y1]], [...X(0, -s), 0], T, jamb); }
-    P.face([[...X(from, d.c - h), d.y1], [...X(to, d.c - h), d.y1], [...X(to, d.c + h), d.y1], [...X(from, d.c + h), d.y1]], [0, 0, -1], T, jamb); P.face([[...X(from, d.c - h), d.y0], [...X(to, d.c - h), d.y0], [...X(to, d.c + h), d.y0], [...X(from, d.c + h), d.y0]], [0, 0, 1], T, S('#7d7468', 'terrazzo'));
+    P.face([[...X(from, d.c - h), d.y1], [...X(to, d.c - h), d.y1], [...X(to, d.c + h), d.y1], [...X(from, d.c + h), d.y1]], [0, 0, -1], T, jamb); const y = d.y0 + 0.003; P.face([[...X(d.lo, d.c - h), y], [...X(d.hi, d.c - h), y], [...X(d.hi, d.c + h), y], [...X(d.lo, d.c + h), y]], [0, 0, 1], T, S('#7d7468', 'terrazzo'));
   }
   if (!look) { P.free(); return; }
   // the frame round it on the face of the wall

@@ -281,10 +281,10 @@ function stops() {
   const put = (p, q, y0, y1, r = 0) => STOPS.push([...lmW(F, ...p), ...lmW(F, ...q), r, y1, y0]), along = ([p, q], a) => { const L = Math.hypot(q[0] - p[0], q[1] - p[1]), P = s => [p[0] + (q[0] - p[0]) * s / L, p[1] + (q[1] - p[1]) * s / L]; return [P(a.s0), P(a.s1)]; };
   for (const a of voids) if (a.kind !== 'win') for (const e of edges(a.ring)) for (const f of faces(e[0], e[1], e[2], a.y0, a.y1, false)) put(...along(e, f), f.y0, f.y1);
   // the outer walls, from the street and from the courtyard: the ways in left open; over the roof nothing stops it
-  for (const [R, k] of [[OUTER, -1], [COURT, 1]]) for (const [p, q, n] of edges(R)) for (const f of faces(p, q, [n[0] * k, n[1] * k], -4, 24, false)) put(...along([p, q], f), f.y0 < -3.9 ? -Infinity : f.y0, f.y1);
+  for (const [R, k] of [[OUTER, -1], [COURT, 1]]) for (const [p, q, n] of edges(R)) for (const f of faces(p, q, [n[0] * k, n[1] * k], -4, 24, false)) put(...along([p, q], f), f.y0 < -3.9 ? -Infinity : f.y0, f.y1 <= FL[0] + 0.01 ? f.y1 - 0.42 : f.y1);   // (the plinth under a door is a step up for the body at the foot of it, no wall)
   for (const t of things) {
     if (t.soft || t.low || t.plate) continue; if (t.round) { put([t.round[0], t.round[1]], [t.round[0], t.round[1]], t.y0, t.y1, t.round[2]); continue; }
-    if (t.line) { put(...t.line, t.y0, t.y1); continue; } for (const [p, q] of edges(t.ring)) put(p, q, t.y0, t.y1);
+    if (t.line) { put(...t.line, t.y0, t.y1); continue; } for (const [p, q] of edges(t.ring)) put(p, q, t.y0, t.panel ? t.y1 - 0.42 : t.y1);   // (over the wall under a landing the last treads lead)
   }
   for (const [u0, v0, u1, v1, y0, y1] of walks) put([u0, v0], [u1, v1], y0, y1);
   return STOPS;

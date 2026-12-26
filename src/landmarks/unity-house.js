@@ -58,7 +58,7 @@ function house(K) {
     const list = Math.abs(w.u - 3) < 0.01 && w.nu < 0 && w.v > 5 ? back : ops, sill = !w.round && w.look !== 'shop' && w.look !== 'bronze' ? TRIM : null;
     lmOp(list, w.u, w.v, w.w, w.y0, w.y1, tileOf(w), { d: DEEP, det: w.room ? K.far : K.det, lit: w.room ? 1 : lmLit(0.35), sill });
   }
-  for (const d of doors) if (d.out) { const e = d.out > 0 ? d.hi : d.lo, [u, v] = d.ax === 'u' ? [e, d.c] : [d.c, e]; lmOp(u === 3 ? back : ops, u, v, d.w, d.y0, d.y1, d.w > 3 ? 'vnKonc' : LEAF[d.leaf] || 'vnSideDoor', { d: 0.3, det: K.far, lit: d.leaf !== 'street' }); }
+  for (const d of doors) if (d.out || d.leaf === 'bronze') { const e = d.out > 0 ? d.hi : d.lo, [u, v] = d.ax === 'u' ? [e, d.c] : [d.c, e]; lmOp(u === 3 ? back : ops, u, v, d.w, d.y0, d.y1, d.w > 3 ? 'vnKonc' : LEAF[d.leaf] || 'vnSideDoor', { d: 0.3, det: K.far, lit: d.leaf !== 'street' }); }
   // the loggia, 3 m deep, between two pylons; the gateway to the courtyard
   lmOp(ops, 0, 14.7, 18.3, FL[0], 14.6, null, { d: 3.0, noFloor: true }); for (const v of [45.2, 30.4]) lmOp(ops, 64, v, 4, FOOT, 4.2, null, { d: 0 });
   // what has no room behind it: the vents over the columns, the cellar windows, the row of windows under the cornice of the stage tower
