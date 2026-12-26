@@ -155,5 +155,14 @@ void brokenLook(vec2 brk, inout vec3 tcol, inout vec4 fm, inout vec4 pb) {
 }
 `;
 // the point and the size of the pixel for brokenGlass, in a lit material: at the top of its code (derivatives)
-const BRK_POINT = 'vec3 brkP = cameraPosition - vViewPosition * mat3(viewMatrix), brkN = normalize(vNormal * mat3(viewMatrix)); float brkFw = max(length(dFdx(vViewPosition)), length(dFdy(vViewPosition)));';
+const BRK_POINT = `
+vec3 brkP = cameraPosition - vViewPosition * mat3(viewMatrix);
+#ifdef FLAT_SHADED
+  // Three omits vNormal when preparing a landmark mesh without vertex normals.
+  vec3 brkN = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)) * mat3(viewMatrix));
+#else
+  vec3 brkN = normalize(vNormal * mat3(viewMatrix));
+#endif
+float brkFw = max(length(dFdx(vViewPosition)), length(dFdy(vViewPosition)));
+`;
 export { BRK, BRK_GLSL, BRK_POINT, BRK_VERT, BROKEN_ROWS, addPane, bindBroken, mendPanes, setPane };
