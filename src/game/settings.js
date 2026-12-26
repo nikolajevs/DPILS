@@ -492,4 +492,4 @@ $('bSet').onclick = openSettings; $('bSetStart').onclick = openSettings;
 window.addEventListener('keydown', e => { if (e.code === 'KeyO' && box.hidden && !(e.target instanceof HTMLInputElement) && !e.ctrlKey && !e.metaKey && !e.altKey && document.body.classList.contains('mp')) { e.preventDefault(); openSettings(); } });
 box.addEventListener('click', e => { if (e.target === box) closeSettings(); });
 
-export { ACTIONS, SET, check, closeSettings, crossLook, keyName, onBuild, onChange, onReset, openSettings, rgba, save, showRange };
+export { ACTIONS, SET, check, closeSettings, crossLook, keyName, onBuild, onChange, onReset, openSettings, rgba, save, selectTab, showRange };

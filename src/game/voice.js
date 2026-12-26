@@ -69,11 +69,12 @@ function prepare(ctx) {
   return p;
 }
 
-/* audio(): the audio context of the game; send(bytes); jam(): the bytes still waiting in the socket;
+/* audio(): the audio context of the game; send(bytes); jam(): the bytes still waiting in the socket; muted(id): the
+   player switched this voice off (hush.js);
    onState(state): 'ask' (the browser asks for the microphone), 'ready' (allowed, the key is no longer held), 'wait'
    (talking, the server has not answered yet), 'air' (on the air, voice.mates hear), 'mute' (closed by the admin), 'off',
    or what is wrong: 'denied', 'none', 'busy', 'unsupported'; onSpeaking(ids) */
-function createVoice({ audio, send, jam, onState, onSpeaking }) {
+function createVoice({ audio, send, jam, muted, onState, onSpeaking }) {
   const heard = new Map();   // id → { node, radio, near, at: when the last frame came, over: the radio, on }
   let master = null, vol = 1, held = false, live = false, closed = false, opening = null, mic = null, hang = 0, rest = 0, said = '', state = 'off', mates = [];
   const set = s => { if (closed) return; state = s; onState(s); };
@@ -140,7 +141,7 @@ function createVoice({ audio, send, jam, onState, onSpeaking }) {
     s.buffer = b; g.gain.value = 0.12; chain(s, filter(ctx, 'bandpass', 1800), g, out(ctx)); s.start();
   }
   async function hear(buf) {
-    const f = decode(buf); if (!f || !window.AudioWorkletNode) return;
+    const f = decode(buf); if (!f || muted(f.id) || !window.AudioWorkletNode) return;
     const ctx = audio(); try { await prepare(ctx); } catch (e) { return; } if (closed) return;
     const p = heard.get(f.id) || speaker(ctx, f.id), t = ctx.currentTime;
     p.radio.gain.setTargetAtTime(f.radio ? 1.5 : 0, t, 0.03); p.near.gain.setTargetAtTime(f.radio ? 0 : f.gain, t, 0.03);

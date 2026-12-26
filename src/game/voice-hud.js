@@ -3,6 +3,7 @@
 import { $ } from '../core/env.js';
 import { STATE } from '../core/state.js';
 import { SET, keyName, onChange } from './settings.js';
+import { openHush } from './hush.js';
 import { HEAR } from '../../server/voice.mjs';
 
 const some = names => names.slice(0, 3).join(', ') + (names.length > 3 ? ' и ещё ' + (names.length - 3) : '');
@@ -32,5 +33,6 @@ function showSpeakers(names) { $('mpVoiceList').textContent = some(names); }
 
 const label = () => { $('mpVoiceKey').textContent = keyName(SET.keys.voice) + ' — рация'; };
 label(); onChange(label);
+$('mpVoiceList').onclick = openHush;   // a phone only: with a mouse the line takes no clicks (style.css)
 
 export { showRadio, showSpeakers };
