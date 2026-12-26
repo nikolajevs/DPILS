@@ -34,6 +34,8 @@
    2l. The ready belt and the backpack stores: three kits and two grenades of a kind are ready, the surplus rides
       in the pack and refills the belt as it is spent (also on respawn); the sights live in the pack — mounting
       frees the cell, a swap returns the old sight to it, a full pack refuses the take-off.
+   2l'. The health comes back by itself (g.stepRegen by the test clock): nothing before the wait is over, then point by
+      point up to the full; new damage starts the wait again; a bot heals the same, the dead do not.
    2m. The match of the server and its «Шторм» (opts.match, storm.mjs): two hours from a whole multiple, the door
       open for 30 minutes (then only the players of the match come back), the storm in the last 20 — its first
       circle holds the whole field, nine nested stages and the sudden death fit the window, the final point is
@@ -45,7 +47,7 @@
    3d. The bots' eyes: noticing takes a moment (field of view, distance, stillness, a crouch), a shot is heard, leaves
       hide (server/foliage.mjs); a marksman climbs a fire ladder onto a roof and down; the RG-6 at a man on a roof and
       behind a wall. */
-import { DRONE_KINDS, RAID_FORMS, RAID_PLANS, BOT_HUBS, BULLET_G, CARGO, DOME_RISE, DRONES, FALL, GL, HIT, HOLY, INV, WEAPONS, NADE, NADE_STEP, NAPALM, RELOAD_MS, RESERVE, RICO, SIEGE, SMOKE, SPAWN, TRANSIT_HIT, W_BUS, W_DRONE, W_FALL, W_GL, W_TRAIN, W_TRAM, bulletAt, bulletDir, bulletDrop, canRicochet, dragDist, dragTime, dragVel, fireHeat, fireUnder, flightDist, flightTime, napalmCells, rayHit, ricochetDir, smokeCore, smokeDepth, zoneDmg } from '../server/combat.mjs';
+import { DRONE_KINDS, RAID_FORMS, RAID_PLANS, BOT_HUBS, BULLET_G, CARGO, DOME_RISE, DRONES, FALL, GL, HIT, HOLY, INV, WEAPONS, NADE, NADE_STEP, NAPALM, REGEN, RELOAD_MS, RESERVE, RICO, SIEGE, SMOKE, SPAWN, TRANSIT_HIT, W_BUS, W_DRONE, W_FALL, W_GL, W_TRAIN, W_TRAM, bulletAt, bulletDir, bulletDrop, canRicochet, dragDist, dragTime, dragVel, fireHeat, fireUnder, flightDist, flightTime, napalmCells, rayHit, ricochetDir, smokeCore, smokeDepth, zoneDmg } from '../server/combat.mjs';
 import { fromText, planRaid } from '../server/drones.mjs';
 import { createGame, MUZZLE } from '../server/game.mjs';
 import { makePhysics } from '../server/physics.mjs';
@@ -1448,6 +1450,42 @@ console.log('the ready belt and the backpack stores:');
   ok(p.pack.includes('optic') && p.pack.filter(k => k === 'sight').length === 2 && p.meds === 3 && !p.pack.includes(null), 'walking over the backpack gives back what fits', JSON.stringify(p.pack));
   ok(g.bags.size === 1 && Object.keys(bag.items).length > 0 && A.last('bag').id === bag.id, 'what does not fit stays in the backpack', JSON.stringify(bag.items));
   ok(A.last('bagTook') && A.last('bagTook').own === 1, 'the pickup of the own backpack is reported');
+  g.stop();
+}
+
+/* ---------- 2l'. the health comes back by itself ---------- */
+console.log('the health comes back by itself:');
+{
+  let clock = 1e6;
+  const g = createGame({ world: flatWorld(), area: { cx: 0, cz: 0 }, now: () => clock, name: 'regen' });
+  const A = seat(g, conn());
+  msg(A, { t: 'join', name: 'Раненый', x: 0, z: 0, yaw: 0 });
+  const p = A.handle.player, bot = g.addBot('easy');
+  // a fall the server has seen: up at once (the ramparts are the page's knowledge), then down in steps
+  const drop = h => { const st = y => msg(A, { t: 'state', x: 0, y, z: 0, yaw: 0, pitch: 0 }); st(1.7 + h); for (const k of [0.7, 0.3, 0]) { clock += 120; st(1.7 + h * k); } msg(A, { t: 'fall', h }); };
+  const run = ms => { for (let t = 0; t < ms; t += 200) { clock += 200; g.stepRegen(); } };
+  clock += 3000; g.stepRegen();
+  drop(10);
+  const hurt = p.hp;
+  ok(hurt < 60 && hurt > 0, 'a fall wounds', String(hurt));
+  run(REGEN.delayMs);
+  ok(p.hp === hurt && !A.last('heal'), 'nothing heals while the wait lasts', String(p.hp));
+  run(2000);
+  ok(near(p.hp, hurt + 2 * REGEN.perSec, 1), 'then the health grows by its rate', p.hp + ' from ' + hurt);
+  ok(A.last('heal')?.hp === p.hp && A.last('heal').quiet === 1 && A.last('heal').regen === 1, 'and the page is told', JSON.stringify(A.last('heal')));
+  drop(5);
+  const again = p.hp;
+  ok(again > 0 && again < hurt + 2 * REGEN.perSec, 'new damage takes some of it back', String(again));
+  run(REGEN.delayMs);
+  ok(p.hp === again, 'and starts the wait again', String(p.hp));
+  bot.hp = 50; bot.woundAt = clock;
+  run(REGEN.delayMs + 1000);
+  ok(near(bot.hp, 50 + REGEN.perSec, 1), 'a bot heals the same', String(bot.hp));
+  run(30000);
+  ok(p.hp === 100 && bot.hp === 100, 'up to the full and not over', p.hp + ' / ' + bot.hp);
+  drop(30);
+  run(REGEN.delayMs + 2000);
+  ok(!p.alive && p.hp <= 0, 'the dead do not heal', String(p.hp));
   g.stop();
 }
 
