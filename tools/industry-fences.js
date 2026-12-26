@@ -180,7 +180,7 @@ module.exports = function industry({ cityFile, outFile, ways, nodes, nodeTags, r
   const area = p => { let a = 0; for (let i = 0, j = p.length - 1; i < p.length; j = i++) a += (p[j][0] + p[i][0]) * (p[j][1] - p[i][1]); return Math.abs(a / 2); };
   const LOOKS = ['panel', 'panel', 'panel', 'panel', 'panel', 'panel', 'mesh', 'mesh', 'bars', 'panel'];
   // the stretches of an outline that a photo shows: [x, z on it, look]
-  const SEEN = [[52, -1287.7, ['chain', 1.7, '#e4e6e4', ['block', '#e4e6e4']]]];   // 497630974617036 (2020): Višķu 15, white frames of chain-link between white posts along the street
+  const SEEN = [[52, -1287.7, ['chain', 1.7, '#e4e6e4', ['block', '#e4e6e4']]]];   // 497630974617030 (2020): Višķu 15, white frames of chain-link between white posts along the street
   let outline = 0, outRuns = 0, outGates = 0;
   zones.forEach((z, zi) => {
     if (z.length < 4 || area(z) < 2000) return;
