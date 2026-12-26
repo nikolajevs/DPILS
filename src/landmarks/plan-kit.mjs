@@ -28,6 +28,7 @@ function cut(s0, s1, y0, y1, ops, extra = []) {
 
 const box4 = (a0, a1, d0, d1) => [[a0, d0], [a1, d0], [a1, d1], [a0, d1]];
 
+const WALL = 0.102;   // half the thickness of a wall inside: the shots are followed in steps of 0.2 m (server/physics.mjs), a thinner one lets some through
 function planKit(F, LV, slabT) {
   const P = { parts: [], stops: [], wins: [], walls: [], rooms: [], furn: [], slabs: [], flights: [], entries: [], rails: [], navs: [], posts: [], lows: [], pits: [], decks: [], trims: [], halves: [] };
   const W = p => lmW(F, p[0], p[1]), ring = pts => pts.flatMap(W);
@@ -78,7 +79,7 @@ function planKit(F, LV, slabT) {
     const at = p => W(M(p)), pts = list => list.map(M);
     const dir = (p, q) => { const A = at(p), B = at(q), L = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1; return { A, B, L, ux: (B[0] - A[0]) / L, uz: (B[1] - A[1]) / L }; };
     // a wall inside from p to q (its middle), as thick as 2 t; k: the storey its openings are counted from
-    function wall(p, q, y0, y1, ops = [], t = 0.08, more = {}) {
+    function wall(p, q, y0, y1, ops = [], t = WALL, more = {}) {
       const { A, L, ux, uz } = dir(p, q), w = { ...more, A, ux, uz, nx: uz, nz: -ux, L, t, y0, y1, s0: 0, s1: L, ops: ops.filter(Boolean) };
       if (L < 0.05) return null; P.walls.push(w); solid(w, A[0], A[1]); panes(w, A[0] + w.nx * t, A[1] + w.nz * t); return w;
     }
@@ -147,4 +148,4 @@ const gap = (a, b, y = 0, h = 2.5) => ({ a, b, y0: y, y1: y + h, pass: true });
 const pane = (a, b, y0, y1, win = {}) => ({ a, b, y0, y1, win });
 const inRing = (list, x, z) => { for (const q of list) { let c = false; const r = q.ring, n = r.length; for (let i = 0, j = n - 2; i < n; j = i, i += 2) if ((r[i + 1] > z) !== (r[j + 1] > z) && x < (r[j] - r[i]) * (z - r[i + 1]) / (r[j + 1] - r[i + 1]) + r[i]) c = !c; if (c) return q; } return null; };
 
-export { box4, cut, door, gap, inRing, pane, planKit };
+export { WALL, box4, cut, door, gap, inRing, pane, planKit };

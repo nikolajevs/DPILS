@@ -1,7 +1,7 @@
 import { pip } from '../buildings/warehouses.mjs';
 import { furnish, parse, rowOf } from './du-rooms.mjs';
 import { lmL, lmW } from './frame.mjs';
-import { box4, door, gap, inRing, pane, planKit } from './plan-kit.mjs';
+import { WALL, box4, door, gap, inRing, pane, planKit } from './plan-kit.mjs';
 
 /* ---------- the main building of the university, Vienības iela 13, from the inside ----------
    One plan for the page (src/buildings/buildings.js, du-main.js, du-in.js) and for the game server (server/world.mjs), through
@@ -51,7 +51,7 @@ function build() {
   // ======== the landing before the doors and its steps, the steps at the back ========
   P.lows.push({ ring: kit.ring(PORCH), y: 0 }); U.slab(-3, 0, PORCH); U.steps(-2.6, FRONT.mid, -1, 0, 18.3, 2.1, -1);
   for (const v of [28.95, 47.75]) U.stopAt([-4.7, v], [0.2, v], GROUND, 0.3, 0.25);
-  U.steps(31.6, 17.2, 0, 1, 2, 1.2, YARD - 0.45, YARD); U.steps(31.9, 57.9, 0, -1, 2, 1.2, YARD - 0.45, YARD);
+  U.steps(31.6, 17.2, 0, 1, 2, 1.2, YARD - 0.45, YARD); U.steps(31.9, 57.9, 0, -1, 2, 1.2, YARD - 0.45, YARD); U.low(YARD, box4(30.9, 32.3, 16.6, 17.2)); U.low(YARD, box4(31.2, 32.6, 57.9, 58.5));   // and the way through the wall there
 
   // ======== the stairs, the slabs ========
   const main = { a0: 34.5, a1: 41.5, foot: 11.7, head: 15.3, end: 17.35 };
@@ -69,21 +69,21 @@ function build() {
     // the wing towards Lāčplēša iela and the one towards Saules iela, each with its stairs
     bank(U, k, 0.5, 5.85, 7.3, LEFT[k], { bare: [1, 1], high }); bank(U, k, 14.1, 8.35, 15.98, LEFT_IN[k], { bare: [1, 1], high });
     bank(U, k, 76.2, 70.3, 7.3, RIGHT[k], { bare: [1, 1], high }); bank(U, k, 61.1, 67.9, 17.08, RIGHT_IN[k], { bare: [1, 1], high });
-    U.wall([15.98, 8.35], [15.98, 14.35], y0, y1, [], 0.07); U.wall([17.08, 60.85], [17.08, 67.9], y0, y1, [], 0.07);
-    U.wall([29.1, 8.35], [29.1, 14.35], k ? y0 : YARD, y1, [], 0.08); U.wall([29.22, 60.85], [29.22, 67.9], k ? y0 : YARD, y1, [], 0.08);
-    U.wall([29.1, 8.35], [34, 8.35], y0, y1, [gap(1.2, 3.6, y0, 2.6)], 0.08); U.wall([29.22, 67.9], [34.5, 67.9], y0, y1, [gap(1.3, 3.7, y0, 2.6)], 0.08);
+    U.wall([15.98, 8.35], [15.98, 14.35], y0, y1, [], WALL); U.wall([17.08, 60.85], [17.08, 67.9], y0, y1, [], WALL);
+    U.wall([29.1, 8.35], [29.1, 14.35], k ? y0 : YARD, y1, [], WALL); U.wall([29.22, 60.85], [29.22, 67.9], k ? y0 : YARD, y1, [], WALL);
+    U.wall([29.1, 8.35], [34, 8.35], y0, y1, [gap(1.2, 3.6, y0, 2.6)], WALL); U.wall([29.22, 67.9], [34.5, 67.9], y0, y1, [gap(1.3, 3.7, y0, 2.6)], WALL);
     U.room(k, box4(29.18, 34, 8.43, 16.7), 'cage', { ch, full, land: [[29.18, 10.7], [34, 10.7], [34, 8.43], [29.18, 8.43]], down: !k }); U.room(k, box4(29.3, 34.5, 58.4, 67.82), 'cage', { ch, full, land: [[29.3, 65], [34.5, 65], [34.5, 67.82], [29.3, 67.82]], down: !k });
     U.room(k, box4(7.38, 9.9, 5.93, 70.22), 'cor', { ch }); U.room(k, box4(9.9, 34, 5.93, 8.27), 'cor', { ch }); U.room(k, box4(9.9, 34.5, 70.22, 67.98), 'cor', { ch });
     // round the main stairs, before the doors of the middle wing
     U.room(k, box4(9.9, 17.37, 30.13, 45.87), 'grand', { ch, n: 0, well: k ? wells[0] : null, up: k < 3 ? wells[0] : null });
-    U.wall([17.45, 30.3], [17.45, 45.7], y0, y1, [door(1.2, y0, 1.6, 'oak', 2.5), door(12.6, y0, 1.6, 'oak', 2.5)], 0.08);
+    U.wall([17.45, 30.3], [17.45, 45.7], y0, y1, [door(1.2, y0, 1.6, 'oak', 2.5), door(12.6, y0, 1.6, 'oak', 2.5)], WALL);
     U.thing(k, 'sign', 10.1, 10.16, 36, 40, 0.42, { up: 2.75, face: [-1, 0] }); U.thing(k, 'lift', 12.2, 13.4, 45.82, 45.87, 2.2, { face: [0, -1] });
     for (const [u, v, f] of [[9.45, 24.9, -1], [7.75, 34.6, 1], [9.45, 50.6, -1], [9.45, 57.6, -1]]) if (k || v !== 34.6) U.thing(k, 'chairs', u - 0.25, u + 0.25, v - 1.1, v + 1.1, 0.46, { face: [f, 0] });
     U.thing(k, 'chairs', 20.6, 22.8, 5.98, 6.44, 0.46, { face: [0, 1] }); U.thing(k, 'chairs', 20.6, 22.8, 69.7, 70.16, 0.46, { face: [0, -1] }); U.thing(k, 'plant', 16.4, 17, 30.6, 31.2, 1.6); U.thing(k, 'plant', 33.3, 33.8, 7.7, 8.2, 1.5); U.thing(k, 'plant', 33.8, 34.3, 68.05, 68.55, 1.5);
   }
 
   // ======== the vestibule behind the three doors ========
-  U.wall([7.3, 30.18], [7.3, 46.52], 0, top(0), [4, 5, 6].map(k => door(bay(k) - 30.18 - 1.1, 0, 2.2, 'glass', 2.7)), 0.08); U.room(0, box4(0.9, 7.22, 30.25, 46.45), 'vest', {});
+  U.wall([7.3, 30.18], [7.3, 46.52], 0, top(0), [4, 5, 6].map(k => door(bay(k) - 30.18 - 1.1, 0, 2.2, 'glass', 2.7)), WALL); U.room(0, box4(0.9, 7.22, 30.25, 46.45), 'vest', {});
   for (const v of [35.62, 41.08]) U.thing(0, 'column', 3.7, 4.2, v - 0.25, v + 0.25, top(0)); U.thing(0, 'counter', 3, 5.4, 31.2, 31.9, 1.1, { face: [0, 1], desk: true }); U.thing(0, 'notice', 2.6, 5.6, 45.7, 45.9, 2.1, { face: [0, -1] });
 
   // ======== the middle wing: the library; the great hall with its stage and gallery; two lecture rooms over it ========
@@ -96,7 +96,7 @@ function build() {
   for (const [p, q] of [[30.3, 30.5], [45.5, 45.7]]) U.stopAt([29.6, p], [29.6, q], h0, h0 + 0.9, 0.02); for (const v of [32, 44]) U.stopAt([28, v], [29.6, v], h0, h0 + 0.9, 0.02);
   for (let i = 0; i < 4; i++) for (const [a, b] of [[32.9, 37.4], [38.6, 43.1]]) U.thing(1, 'seats', 21.6 + i * 1.45, 22.1 + i * 1.45, a, b, 0.92, { face: [1, 0] });
   U.thing(1, 'piano', 30.6, 32, 41.6, 43.1, 1.05, { y: h0 + 0.9 }); U.thing(1, 'lectern', 30.2, 30.7, 35.4, 36, 1.15, { y: h0 + 0.9, face: [-1, 0] });
-  { const k = 3, y0 = LV[3], y1 = CEIL; U.room(k, box4(17.53, 20.3, 30.3, 45.7), 'cor', {}); U.wall([20.38, 30.3], [20.38, 45.7], y0, y1, [door(6, y0, 1.1, 'oak', high), door(8.3, y0, 1.1, 'oak', high)], 0.08); U.wall([20.38, 38], [33.5, 38], y0, y1, [], 0.07);
+  { const k = 3, y0 = LV[3], y1 = CEIL; U.room(k, box4(17.53, 20.3, 30.3, 45.7), 'cor', {}); U.wall([20.38, 30.3], [20.38, 45.7], y0, y1, [door(6, y0, 1.1, 'oak', high), door(8.3, y0, 1.1, 'oak', high)], WALL); U.wall([20.38, 38], [33.5, 38], y0, y1, [], WALL);
     for (const [w, e, n] of [[30.3, 1, 401], [45.7, -1, 402]]) furnish(U, U.room(k, box4(20.46, 33.5, w, 38), 'class', { n, ch: y1 - y0 }), { a0: 20.38, a1: 33.5, w, c: 38, e, flip: true, k }); }
 
   // ======== the bots ========

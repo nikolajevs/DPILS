@@ -87,7 +87,7 @@ function openDU(plan, b, zones) {
   houseBarriers(plan, fa, wallSegment);
   for (const q of plan.lows || []) floorAdd(q.ring, fa + q.y, [], 0, fa);
   floorAdd(plan.inner, fa, [], 0, fa, b.wh.ways);
-  for (const [i, [x, z]] of zones.entries()) lateInside(x, z, (B, panes) => draw(plan, B, panes, (px, pz) => { let k = 0, d = 1e9; zones.forEach((q, j) => { const e = Math.hypot(q[0] - px, q[1] - pz); if (e < d) { d = e; k = j; } }); return k === i; }), 0);
+  for (const [i, [x, z]] of zones.entries()) lateInside(x, z, (B, panes) => draw(plan, B, panes, (px, pz) => { let k = 0, d = 1e9; zones.forEach((q, j) => { const e = Math.hypot(q[0] - px, q[1] - pz); if (e < d) { d = e; k = j; } }); return k === i; }), 0, -Infinity);   // its own level all the way down: the gym lies under the street
 }
 
 function* draw(plan, B, panes, here) {
@@ -131,7 +131,7 @@ function* draw(plan, B, panes, here) {
       const ox = A[0] + nx * (d + e * 0.12), oz = A[1] + nz * (d + e * 0.12), br = [];
       for (const r of rg.by[k]) { if (r.top < w.y0 || r.y > w.y1) continue; for (let i = 0, j = r.ring.length - 2; i < r.ring.length; j = i, i += 2) { const px = r.ring[j] - ox, pz = r.ring[j + 1] - oz, qx = r.ring[i] - ox, qz = r.ring[i + 1] - oz, a = px * nx + pz * nz, b = qx * nx + qz * nz; if (a > 0 !== b > 0) { const f = a / (a - b), s = (px + (qx - px) * f) * ux + (pz + (qz - pz) * f) * uz; if (s > s0 && s < s1) br.push(s - s0); } } }
       for (const [a, b, y0, y1] of cut(s1 - s0, lo, hi, holes, br).flatMap(q => (q[2] < -0.05 && q[3] > 0.05 ? [[q[0], q[1], q[2], 0], [q[0], q[1], 0, q[3]]] : [q]))) {   // a wall that goes down under the ground floor: both parts
-        const m = s0 + (a + b) / 2, r = rg.at(k, ox + ux * m, oz + uz * m, 0.12, y1 < 0.01 ? Math.min(-0.1, y1) : Math.max(y0, lo + 0.02)); if (!r || r.ghost) continue;
+        const m = s0 + (a + b) / 2, r = rg.at(k, ox + ux * m, oz + uz * m, 0.12, y1 < 0.01 ? Math.min(-0.1, y1) : Math.max(y0, lo) + 0.03); if (!r || r.ghost) continue;
         const p = Math.max(y0, r.y - 0.02), q = Math.min(y1, r.top); if (q < p + 0.01) continue; const c0 = s0 + a, c1 = s0 + b, face = (h0, h1, c, off = 0) => quad([P(c0, d + e * off, Y(h0)), P(c1, d + e * off, Y(h0)), P(c1, d + e * off, Y(h1)), P(c0, d + e * off, Y(h1))], c, nx * e, 0, nz * e);
         const oak = w.skin === 'oak', [sf, st] = oak ? [S.plain, null] : wallOf(r); room(r, sf, st); face(p, q, oak ? PAL.oak : r.wall[1]);
         if (p < r.y + 0.01 && !['wc', 'kitchen'].includes(r.kind)) { room(r); face(p, Math.min(q, p + 0.1), r.L.brick ? PAL.dark : PAL.oak, 0.012); if (r.L.dado && q > r.y + 1.2) face(r.y + 0.86, r.y + 0.98, PAL.oak, 0.014); if (r.L.band && q > r.y + 1.5) chevrons(P, c0, c1, d, e, Y(r.y + 1.02), nx, nz); }
@@ -203,7 +203,7 @@ function* draw(plan, B, panes, here) {
   for (const q of plan.bars) {
     const look = RAIL[q.style]; if (!look) continue; const [p0, p1] = q.slope || [[q.r[0], q.r[1]], [q.r[2], q.r[3]]], ya = Y(q.ya ?? q.y), yb = Y(q.yb ?? q.y), mx = (p0[0] + p1[0]) / 2, mz = (p0[1] + p1[1]) / 2; if (!here(mx, mz)) continue;
     const L = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]), m = Math.max(2, Math.round(L / look[2])), k = rg.storey(q.ya ?? q.y), r = rg.at(k, mx, mz, 1.5) || rg.at(Math.max(0, k - 1), mx, mz, 1.5), at = t => [p0[0] + (p1[0] - p0[0]) * t, ya + (yb - ya) * t, p0[1] + (p1[1] - p0[1]) * t], up = (p, h) => [p[0], p[1] + h, p[2]]; if (!r) continue; room(r);
-    bar(up(at(0), 0.95), up(at(1), 0.95), 0.065, look[0]); bar(up(at(0), 0.12), up(at(1), 0.12), 0.035, look[1]); for (let i = 0; i <= m; i++) { const p = at(i / m), post = i % 5 === 0 || i === m; bar(up(p, post ? 0 : 0.12), up(p, 0.93), post ? 0.05 : q.style === 'white' ? 0.075 : 0.022, look[1]); }
+    bar(up(at(0), 0.95), up(at(1), 0.95), 0.065, look[0]); bar(up(at(0), 0.12), up(at(1), 0.12), 0.035, look[1]); for (let i = 0; i <= m; i++) { const p = at(i / m), post = i % 5 === 0 || i === m; bar(up(p, post ? 0 : 0.12), up(p, 0.93), post ? 0.05 : q.style === 'white' ? 0.045 : 0.022, look[1]); }
     if (++steps % 6 === 0) yield;
   }
   yield;

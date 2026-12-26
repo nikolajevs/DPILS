@@ -1,9 +1,7 @@
 import { vband } from '../buildings/walls.js';
 import { polyA } from '../core/geometry.js';
 import { hb, sh } from '../core/util.js';
-import { COL } from '../world/data.js';
 import { LMF, LMWHITE, lmW } from './core.js';
-import { sphereProf } from './culture-palace.js';
 import { BODY, DU_CEIL, DU_FLOOR as FLOOR, FRONT, bay, mainBuilding } from './du-main-plan.mjs';
 import { DEEP, level, outerSteps, planWalls, ringOf } from './du-parades.js';
 import { lmBoxL, lmBoxW, lmLathe, lmWF, lmWall } from './helpers.js';
@@ -19,7 +17,7 @@ import { lmDisc, lmFlag } from './university.js';
    absolute: measured on Mapillary's and Commons' photographs of the front against the lidar of 2021, which also gives the
    roofs: they fall from the outer cornice to the low eaves of the two yards, the middle wing has a hip of its own. Every
    window and door is cut through the walls; behind the glass stand the rooms (du-in.js). */
-const WALL = hb('#a58e70'), PIL = sh(WALL, 0.88), PLINTH = hb('#6b5f54'), TRIM = sh(WALL, 0.92), ROOF = hb('#6d6f70'), GRAN = hb('#77706a'), STEP = hb('#9a7f76'), FRAME = hb('#4a3a2c'), CORN = hb('#9c876c');
+const WALL = hb('#9a8670'), PIL = sh(WALL, 0.88), PLINTH = hb('#6b5f54'), TRIM = sh(WALL, 0.92), ROOF = hb('#6d6f70'), GRAN = hb('#77706a'), STEP = hb('#9a7f76'), FRAME = hb('#4a3a2c'), CORN = hb('#937f69');
 const EAVE = 18.1, FRIEZE = 17.55, CORNICE = 19.95, TOP = 21.1, RIM = 21.5, SLOPE = 0.21;   // the eaves of the yards, the architrave, the cornice from and to, the edge of the roof behind it and how it falls
 const LOW = new Set([4, 5, 9, 10]);   // the sides of BODY that look on the yards
 
@@ -92,13 +90,9 @@ function house(K) {
   outerSteps(S, P, FLOOR, STEP); for (const v of [28.95, 47.75]) L(-4.8, 0.2, v - 0.25, v + 0.25, -0.3, FLOOR + 0.28, GRAN);
 }
 
-// what stands on the ground before the front: columnar thujas in a row, the bust of Rainis (1967) on a red granite pedestal
+// a row of columnar thujas on the ground before the front (the bust of Rainis stands with the park: parks.js)
 function garden(K) {
-  const f = LMF.du, G = K.plain, S = K.stone, m = FRONT.mid;
-  for (let v = 1.6; v < 75.5; v += 2.72) { if (v > 27 && v < 49.7) continue; const [x, z] = lmW(f, -1.7, v), s = 0.95 + lr() * 0.45, c = sh(hb('#36572f'), 0.85 + lr() * 0.3); lmLathe(G, x, z, 0, [[0.06, 0], [0.4 * s, 0.25], [0.52 * s, 1.0 * s], [0.46 * s, 2.0 * s], [0.3 * s, 2.9 * s], [0.12 * s, 3.5 * s], [0, 3.85 * s]], 8, c); }
-  const [x, z] = lmW(f, -12, m), BRONZE = hb('#3c352b'); lmBoxL(S, f, -12.55, -11.45, m - 0.55, m + 0.55, 0, 0.3, GRAN); lmBoxL(S, f, -12.4, -11.6, m - 0.4, m + 0.4, 0.3, 2.35, hb('#6a514a'));
-  lmLathe(G, x, z, 2.35, [[0, 0], [0.36, 0.02], [0.42, 0.22], [0.32, 0.42], [0.13, 0.52], [0.1, 0.62]], 10, BRONZE); lmLathe(G, x, z, 2.86, sphereProf(0.17), 10, BRONZE);
-  const c = [[-12.6, m - 0.6], [-11.4, m - 0.6], [-11.4, m + 0.6], [-12.6, m + 0.6]].map(p => lmW(f, ...p)); c.forEach((p, i) => COL.add(...p, ...c[(i + 1) % 4], 0, 0));
+  for (let v = 1.6; v < 75.5; v += 2.72) { if (v > 27 && v < 49.7) continue; const [x, z] = lmW(LMF.du, -1.7, v), s = 0.95 + lr() * 0.45, c = sh(hb('#36572f'), 0.85 + lr() * 0.3); lmLathe(K.plain, x, z, 0, [[0.06, 0], [0.4 * s, 0.25], [0.52 * s, 1.0 * s], [0.46 * s, 2.0 * s], [0.3 * s, 2.9 * s], [0.12 * s, 3.5 * s], [0, 3.85 * s]], 8, c); }
 }
 
 export { lmDUMain };
