@@ -8,7 +8,6 @@
 
 | Кто | Ветка | Задача | Файлы |
 |---|---|---|---|
-| Claude (тред «Latgola») | `claude/project-thread-36b52l` | Гостиница Latgola: фасады и вход внутрь | `src/landmarks/latgola*.{js,mjs}`, `hand-plans.mjs`, `open-hand.js`, общие `warehouses.mjs`, `houses.mjs`, `roofs.js`, `buildings.js`, `server/world.mjs` |
 
 ## Автономный цикл улучшений
 

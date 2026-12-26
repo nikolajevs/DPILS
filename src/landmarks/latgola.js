@@ -127,7 +127,8 @@ function hotel(K) {
     const y = wave(49.75); polyA(G, [at(u0, 49.75, y - 0.3), at(u1, 49.75, y - 0.3), at(u1, 49.75, y + 0.06), at(u0, 49.75, y + 0.06)], EDGE, V[0], 0, V[1]);
     for (let v = 6; v < 41; v += 2.09) { const t = LMT.latLight, h = wave(v) - 0.31; K.det.q(at(4.4, v - 0.15, h), at(4.7, v - 0.15, h), at(4.7, v + 0.15, h), at(4.4, v + 0.15, h), [0, -1, 0], [t.u0, t.v0, t.u1, t.v0, t.u1, t.v1, t.u0, t.v1], LMWHITE, 1); }
     bx(u0, u1, -4.3, 5.35, NW_ROOF - 0.4, NW_ROOF, EDGE);
-    bx(T.u0, 11.4, 41, T.v1, 33, PLANT - 0.3, hb('#c9cdc9')); bx(4.25, 12, 40.4, 49.6, PLANT - 0.35, PLANT, EDGE); for (let v = 42; v < 48.5; v += 1.6) bx(T.u0 - 0.05, T.u0, v, v + 1.1, 34.4, 35.5, hb('#7d858a'));
+    bx(T.u0, 11.4, 41, T.v1, 33, PLANT - 0.3, hb('#c9cdc9')); bx(4.25, 12, 40.4, 49.6, PLANT - 0.35, PLANT, EDGE); for (const v of [41.6, 47.6]) bx(T.u0 - 0.05, T.u0, v, v + 1.1, 34.4, 35.5, hb('#7d858a'));
+    bx(T.u0 - 0.06, T.u0, 43.05, 47.25, 34.1, 35.9, hb('#2a2c2e')); lmSign(K, f, [T.u0 - 0.08, 43.15], [T.u0 - 0.08, 47.15], Y(34.2), Y(35.8), null, 0, K.clk, { u0: 0, u1: 1, v0: 0, v1: 1 });   // the clock of the city
     for (const v of [42.5, 47.5]) { bar([10, v, PLANT], [10, v, PLANT + 3.4], 0.07, STEEL); bar([9.4, v, PLANT + 2.6], [10.6, v, PLANT + 2.6], 0.04, STEEL); }
     bar([18.8, 46, wave(46)], [18.8, 46, wave(46) + 2.6], 0.16, hb('#d8dad8')); bar([18.8, 43.5, wave(43.5)], [18.8, 43.5, wave(43.5) + 2.6], 0.16, hb('#d8dad8'));
   }
