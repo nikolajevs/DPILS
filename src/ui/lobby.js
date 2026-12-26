@@ -19,8 +19,8 @@ import { countMemory } from '../render/vram.js';
    scene), so the choice is a face, not a name in a list. The portraits of the late characters (late: true in CHARS) are
    ready pictures of the same kind (models/portraits, tools/portraits.mjs): their models come only when they are chosen. The cards update #mpChar, which mp.js reads on join.
    There are no sides to choose: everybody
-   fights for himself (the only allies are the own team of the players), so the pedestal ring and the chip over the
-   stage are amber, the colour of the free-for-all.
+   fights for himself (the only allies are the own team of the players), so the pedestal ring and the chip in the
+   header are amber, the colour of the free-for-all.
    Every material here is worldSpace: the page lifts all shaders by the terrain height (world/terrain.js), and the
    lobby scene stands at its own origin, not in the city. If the models or WebGL cannot come, the cards and the
    settings still work; a silhouette stands in for the figure.
@@ -47,7 +47,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 let open = false;
 let renderer = null, scene = null, camera = null, spin = null, ring = null, glow = null;
-let av = null, avKey = '', want = 0, yaw = Math.PI, dist = 4.6, raf = 0, lastT = 0;
+let av = null, avKey = '', want = 0, yaw = Math.PI, dist = 4.35, raf = 0, lastT = 0;
 let dragging = false, lastX = 0, idleAt = 0, cardsBuilt = false, shots = null;   // shots: the promise of the portraits, once begun
 const cards = {}, figs = {};   // figs: key → the promise of its figure (null if it cannot be made), each built once
 
@@ -74,21 +74,34 @@ function ensureRenderer() {
   const sc = key.shadow.camera; sc.left = -2.2; sc.right = 2.2; sc.top = 2.6; sc.bottom = -1; sc.near = 1; sc.far = 12;
   key.shadow.bias = -0.0004; key.shadow.normalBias = 0.02;
   scene.add(key);
-  const rim = new THREE.DirectionalLight(0x95c6ff, 3.2); rim.position.set(-3.2, 2.6, -3.0); scene.add(rim);
+  const rim = new THREE.DirectionalLight(0xffbf79, 4.2); rim.position.set(-3.2, 2.6, -3.0); scene.add(rim);
   const fill = new THREE.DirectionalLight(0xffffff, 1.2); fill.position.set(-2, 1.2, 2.6); scene.add(fill);
   // the pedestal: a dark metal disc with a team-coloured ring and a soft glow on the floor
   const ped = new THREE.Group();
-  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.92, 1.0, 0.1, 48), worldSpace(new THREE.MeshStandardMaterial({ color: 0x1c232e, roughness: 0.5, metalness: 0.75 })));
-  base.position.y = 0.05; base.receiveShadow = true; ped.add(base);
-  const top = new THREE.Mesh(new THREE.CylinderGeometry(0.86, 0.92, 0.03, 48), worldSpace(new THREE.MeshStandardMaterial({ color: 0x2a3340, roughness: 0.4, metalness: 0.6 })));
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.76, 0.8, 0.055, 80), worldSpace(new THREE.MeshLambertMaterial({ color: 0x0c1820, toneMapped: false })));
+  base.position.y = 0.0725; base.receiveShadow = true; ped.add(base);
+  // Paint the graduations once, on the top itself. No separate meshes or textures to download.
+  const dial = document.createElement('canvas'); dial.width = dial.height = 512;
+  const face = dial.getContext('2d');
+  face.translate(256, 256);
+  face.fillStyle = '#192c38'; face.fillRect(-256, -256, 512, 512);
+  face.strokeStyle = '#486171'; face.lineWidth = 2;
+  face.beginPath(); face.arc(0, 0, 211, 0, Math.PI * 2); face.stroke();
+  for (let i = 0; i < 72; i++) {
+    face.fillStyle = i % 6 ? '#527080' : '#f0b429';
+    face.fillRect(-2, 222, 4, i % 6 ? 10 : 24);
+    face.rotate(Math.PI / 36);
+  }
+  const map = new THREE.CanvasTexture(dial); map.colorSpace = THREE.SRGBColorSpace;
+  const top = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.76, 0.03, 80), worldSpace(new THREE.MeshLambertMaterial({ map, toneMapped: false })));
   top.position.y = 0.115; top.receiveShadow = true; ped.add(top);
-  ring = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.016, 10, 72), worldSpace(new THREE.MeshBasicMaterial({ color: 0xf0b429 })));
+  ring = new THREE.Mesh(new THREE.TorusGeometry(0.763, 0.009, 8, 80), worldSpace(new THREE.MeshBasicMaterial({ color: 0xf0b429, toneMapped: false })));
   ring.rotation.x = Math.PI / 2; ring.position.y = 0.105; ped.add(ring);
   const gc = document.createElement('canvas'); gc.width = gc.height = 256;
   const g = gc.getContext('2d'), grad = g.createRadialGradient(128, 128, 10, 128, 128, 128);
   grad.addColorStop(0, 'rgba(255,255,255,.85)'); grad.addColorStop(0.4, 'rgba(255,255,255,.28)'); grad.addColorStop(1, 'rgba(255,255,255,0)');
   g.fillStyle = grad; g.fillRect(0, 0, 256, 256);
-  glow = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 4.2), worldSpace(new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(gc), transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false, color: 0xf0b429 })));
+  glow = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 2.8), worldSpace(new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(gc), transparent: true, opacity: 0.26, blending: THREE.AdditiveBlending, depthWrite: false, color: 0xf0b429 })));
   glow.rotation.x = -Math.PI / 2; glow.position.y = 0.002; ped.add(glow);
   scene.add(ped);
   spin = new THREE.Group(); spin.position.y = 0.13; scene.add(spin);   // the figure stands on the pedestal's top
@@ -101,7 +114,10 @@ function resize() {
   const box = $('lobbyStageView').getBoundingClientRect();
   const w = Math.max(1, box.width), h = Math.max(1, box.height);
   renderer.setSize(w, h, false);
-  camera.aspect = w / h; camera.updateProjectionMatrix();
+  camera.aspect = w / h;
+  // Keep the platform inside a narrow column on portrait tablets.
+  camera.zoom = Math.min(1, camera.aspect / .7);
+  camera.updateProjectionMatrix();
 }
 function bindStageInput() {
   const cv = $('lobbyView');
@@ -180,7 +196,7 @@ function showChar(key) {
   figure(key).then(a => {
     if (my !== want) return;   // another character was chosen meanwhile
     if (!a) { put(null); avKey = ''; fallback('Модель не загрузилась — в бою будет запасная фигура.'); return; }
-    if (av !== a) { yaw = Math.PI + .35; idleAt = performance.now(); }
+    if (av !== a) { yaw = Math.PI + .96; idleAt = performance.now(); }
     put(a); $('lobbyFallback').hidden = true;
     portraits();
   });
@@ -261,13 +277,20 @@ function buildCards() {
   for (const key of CHAR_KEYS) {
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'char-card'; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', 'false');
-    b.innerHTML = `<span class="char-img"><span class="char-ph">${SIL}</span><img alt="" hidden></span><b></b><span class="char-check" aria-hidden="true">✓</span>`;
-    b.querySelector('b').textContent = CHARS[key].name;
+    b.innerHTML = `<span class="char-img"><span class="char-ph">${SIL}</span><img alt="" hidden></span><span class="char-check" aria-hidden="true">✓</span>`;
+    b.title = CHARS[key].name;
+    b.setAttribute('aria-label', b.title);
     b.addEventListener('click', () => select(key));
     box.append(b);
     cards[key] = { el: b, img: b.querySelector('img'), ph: b.querySelector('.char-ph') };
     if (CHARS[key].late) { const c = cards[key]; c.img.onload = () => { c.img.hidden = false; c.ph.hidden = true; }; c.img.src = `models/portraits/${key}.webp`; }
   }
+  new ResizeObserver(revealPortrait).observe(box);
+}
+// Only scroll the portrait strip, including after rotating a phone. Keep the rest of the form in place.
+function revealPortrait() {
+  const strip = $('lobbyChars'), card = cards[curKey()]?.el;
+  if (card && strip.scrollWidth > strip.clientWidth) strip.scrollLeft = card.offsetLeft - (strip.clientWidth - card.offsetWidth) / 2;
 }
 function select(key) {
   const sel = $('mpChar');
@@ -286,7 +309,8 @@ function refresh() {
   $('lobbyCharName').textContent = CHARS[key].name;
   $('lobbyCharDesc').textContent = lore.desc || '';
   $('lobbyCharMeta').textContent = `${lore.role || 'Боец'} · рост ${CHARS[key].height.toFixed(2).replace('.', ',')} м`;
-  $('lobbyCount').textContent = `0${i + 1} / 0${CHAR_KEYS.length}`;
+  $('lobbyCount').textContent = `${String(i + 1).padStart(2, '0')} / ${String(CHAR_KEYS.length).padStart(2, '0')}`;
+  revealPortrait();
   showChar(key);
 }
 function cycle(d) {
@@ -336,7 +360,7 @@ function tick(t) {
   if (!dragging && !reduceMotion && t - idleAt > 2600) yaw += dt * 0.28;
   spin.rotation.y = yaw;
   if (av) av.update(dt, IDLE);
-  camera.position.set(0, 1.32, dist); camera.lookAt(0, 1.0, 0);
+  camera.position.set(0, 1.32, dist); camera.lookAt(0, .97, 0);
   renderer.render(scene, camera);
 }
 
@@ -465,7 +489,7 @@ async function warmLobby() {
   await whenReady(null, later, 15000, renderer);
   if (fighting()) return;
   if (av) av.update(0.016, IDLE);
-  spin.rotation.y = yaw; camera.position.set(0, 1.32, dist); camera.lookAt(0, 1.0, 0);
+  spin.rotation.y = yaw; camera.position.set(0, 1.32, dist); camera.lookAt(0, .97, 0);
   renderer.render(scene, camera);
   await shots;
 }
@@ -516,7 +540,7 @@ function wakeLobby() {
     let t0 = performance.now();
     for (const t of tex) { if (performance.now() - t0 > 50) { await later(); t0 = performance.now(); } renderer.initTexture(t); }
     if (av) av.update(0.016, IDLE);
-    spin.rotation.y = yaw; camera.position.set(0, 1.32, dist); camera.lookAt(0, 1.0, 0);
+    spin.rotation.y = yaw; camera.position.set(0, 1.32, dist); camera.lookAt(0, .97, 0);
     renderer.render(scene, camera);
   })().catch(e => console.error(e)).finally(() => {
     waking = null; $('lobbyStageView').classList.remove('waking');
