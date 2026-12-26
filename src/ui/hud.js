@@ -4,12 +4,14 @@ import { P } from '../game/player.js';
 import { ROAD, inWater } from '../world/data.js';
 import { $, C, NAMES } from '../core/env.js';
 import { SET } from '../game/settings.js';
+import { TOUCH } from '../render/device.js';
 import { debugPanel } from './debug-panel.js';
 
 /* ---------- HUD ----------
    The street plate over the corner, the compass, the coordinates and the performance line of the status, or the full
-   panel in its place (F3: src/ui/debug-panel.js). */
-const elStreet = $('street'), stHead = $('stHead'), stPos = $('stPos'), stPerf = $('stPerf'); STATE.hudTimer = 0;
+   panel in its place (F3: src/ui/debug-panel.js). The frame rate of the fight beside the ping is all a touch screen
+   shows of them: it has no room for the status. */
+const elStreet = $('street'), stHead = $('stHead'), stPos = $('stPos'), stPerf = $('stPerf'), mpFps = $('mpFps'); STATE.hudTimer = 0;
 const WIND = ['С', 'СВ', 'В', 'ЮВ', 'Ю', 'ЮЗ', 'З', 'СЗ'];
 // The map stays north-up. The server numbers the raid sides clockwise from north, just like the heading.
 const compass = $('miniCompass');
@@ -34,6 +36,7 @@ function updateHud() {
   stHead.textContent = 'курс ' + String(Math.round(deg) % 360).padStart(3, '0') + '° ' + WIND[Math.round(deg / 45) % 8];
   const lat = C.lat0 - P.z / C.ky, lon = C.lon0 + P.x / C.kx;
   stPos.textContent = lat.toFixed(4) + '° с. ш., ' + lon.toFixed(4) + '° в. д.';
+  mpFps.textContent = PERF.fps + (TOUCH ? ' FPS' : ' кадр/с');
   if (SET.perfHud === 2) debugPanel();
   if (SET.perfHud !== 1) return;
   // the performance line (settings or F3): frame rate, draw calls of the last frame, average CPU and GPU frame time

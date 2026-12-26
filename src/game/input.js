@@ -4,6 +4,7 @@ import { big, closeMap, openMap } from '../ui/map.js';
 import { P, keys, touch } from './player.js';
 import { SET, onChange, save } from './settings.js';
 import { camera, canvas } from '../render/renderer.js';
+import { TOUCH } from '../render/device.js';
 import { $ } from '../core/env.js';
 import { onAway } from '../core/away.js';
 import './gfx-panel.js';   // the «Графика» tab of the settings: the level, the single things over it, the performance line
@@ -86,8 +87,9 @@ window.addEventListener('blur', letGo); onAway(letGo);
 $('bResume').onclick = resumeGame;   // «Продолжить» of the Esc menu: the mouse back to the fight
 $('bMap').onclick = openMap; $('bMapClose').onclick = closeMap; $('mini').onclick = openMap;
 $('mini').onkeydown = e => { if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); openMap(); } };
-/* SET.perfHud: 1 — the performance line, 2 — the panel; the settings and F3 both save, so onChange applies it */
-const applyPerfHud = () => { $('stPerf').hidden = SET.perfHud !== 1; $('stFull').hidden = SET.perfHud !== 2; STATE.hudTimer = 0; };
+/* SET.perfHud: 1 — the performance line, 2 — the panel; the settings and F3 both save, so onChange applies it. A touch
+   screen shows neither: its counter of the frame rate (hud.js) goes with 0 */
+const applyPerfHud = () => { $('stPerf').hidden = SET.perfHud !== 1; $('stFull').hidden = SET.perfHud !== 2; $('mpFps').hidden = TOUCH && !SET.perfHud; STATE.hudTimer = 0; };
 onChange(applyPerfHud); applyPerfHud();
 big.addEventListener('click', e => { if (e.target === big) closeMap(); });
 /* «Вернуться в игру» on the card the «?» button opens: the fight goes on from the same spot */
