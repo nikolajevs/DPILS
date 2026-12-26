@@ -34,6 +34,7 @@ import { big, closeMap, drawMini, mapTick } from '../ui/map.js';
 import { CH, addLine, openChat } from './chat.js';
 import { createVoice } from './voice.js';
 import { showRadio, showSpeakers } from './voice-hud.js';
+import { hushButton, hushNet, hushed, onHush } from './hush.js';
 import { ambQuiet, ambStart, ambTick } from './ambience.js';
 import { statEvent } from './stats.js';
 import { playerKey, account } from './identity.js';
@@ -917,6 +918,7 @@ function drawBoard() {
     const nm = document.createElement('b'); nm.textContent = e.name; nm.title = label(e);
     if (e.tag) { const tg = document.createElement('em'); tg.className = 'bd-tag'; tg.textContent = e.tag; tg.title = 'Команда игрока'; n.append(st, tg, nm); } else n.append(st, nm);
     if (e.id === MP.id) { const you = document.createElement('em'); you.className = 'bd-you'; you.textContent = 'вы'; n.append(you); }
+    if (e.id !== MP.id && !e.bot) n.append(hushButton(e.name));   // his voice on the radio, off and on (hush.js)
     if (e.mark) { const mk = document.createElement('em'); mk.className = 'bd-mark'; mk.textContent = '🎯 груз'; mk.title = 'Носитель груза — помечен для всех'; n.append(mk); }
     r.append(n);
     r.append(cell('c-k', e.kills), cell('c-d', e.deaths));
@@ -2119,11 +2121,13 @@ function mpLabels() {
 // the radio of this fight (voice.js): it lives in its socket
 function radio() {
   if (voice) voice.close(); const ws = MP.ws, me = voice = createVoice({
-    audio: ac, send: b => { if (ws.readyState === 1) ws.send(b); }, jam: () => ws.bufferedAmount,
+    audio: ac, send: b => { if (ws.readyState === 1) ws.send(b); }, jam: () => ws.bufferedAmount, muted: id => { const b = MP.board.find(e => e.id === id); return !!b && hushed(b.name); },
     onState: s => { showRadio(s, me.mates.map(nameOf)); if (s === 'air') tone(1500, 1500, 0.05, 0.07); },   // the beep: talk
     onSpeaking: ids => { showSpeakers(ids.map(nameOf)); for (const [id, r] of remotes) r.speaking = ids.includes(id); } });   // mpLabels shows it
   voice.setVolume(SET.voiceVol);
 }
+hushNet.players = () => (MP.on ? MP.board.filter(e => !e.bot && e.id !== MP.id).map(e => e.name) : []);
+onHush((nick, on) => { if (on && voice) for (const e of MP.board) if (e.name === nick) voice.drop(e.id); drawBoard(); });
 // teammates on the maps; an enemy shows for two seconds after it fires
 STATE.mapOverlay = (ctx, cx, cz, ppm, w, h) => {
   if (!MP.on) return; const now = performance.now();

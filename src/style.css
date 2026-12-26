@@ -723,6 +723,16 @@ body.mp .bar { background: var(--glass); border-color: var(--glass-line); color:
 .bd-row.me .c-name b { font-weight: 700; }
 .bd-st { flex: none; width: 7px; height: 7px; border-radius: 50%; background: #7fd98f; box-sizing: border-box; }
 .bd-row.dead .bd-st { background: transparent; border: 1.5px solid rgba(255, 255, 255, .65); }
+/* a player's voice off and on (src/game/hush.js): on the scoreboard and in the settings, «Звук» */
+.bd-hush { flex: none; display: grid; place-items: center; width: 26px; height: 22px; margin: -3px 0; padding: 0; border: 0; border-radius: 5px; background: none; color: rgba(255, 255, 255, .55); cursor: pointer; }
+.bd-hush:hover { background: rgba(255, 255, 255, .14); color: #fff; } .bd-hush[aria-pressed="true"] { color: #ff8b80; }
+.bd-hush svg { width: 17px; height: 17px; pointer-events: none; }
+.bd-hush[aria-pressed="false"] .silent, .bd-hush[aria-pressed="true"] .volume { display: none; }
+.hush-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 48px; padding: 4px 0; }
+.hush-row + .hush-row { border-top: 1px solid var(--line); }
+.hush-row span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.hush-row small { margin-left: 8px; font-weight: 400; color: var(--muted); } .hush-row[data-off="1"] span { color: var(--muted); }
+.hush-row .btn { flex: none; }
 .bd-you { flex: none; font: 700 9px/1 var(--f-body); font-style: normal; letter-spacing: .06em; text-transform: uppercase; padding: 2.5px 5px; border-radius: 4px; }
 .bd-you { background: var(--brick); color: var(--brick-ink); }
 .bd-row .c-k, .bd-row .c-d, .bd-row .c-dmg, .bd-row .c-acc, .bd-row .c-ping { text-align: right; font-variant-numeric: tabular-nums; }
@@ -866,6 +876,7 @@ body.dead .mp-slots { display: none; }
 .mp-voice { left: var(--hud-l); top: 60px; text-shadow: var(--hud-shade); }
 .mp-voice .mic, #mpVoiceMsg, #mpVoiceList { padding: 4px 9px; border-radius: 7px; }
 #mpVoiceMsg, #mpVoiceList { background: var(--hud-glass); }
+#mpVoiceList { border: 0; color: inherit; font: inherit; text-align: left; text-shadow: inherit; }
 .mp-feed { left: var(--hud-l); right: auto; top: 96px; justify-items: start; gap: 4px; max-width: min(380px, 60vw); font: 500 12.5px/1.25 var(--f-body); }
 .mp-feed div { padding: 5px 10px; border-radius: 8px; border-left-width: 2px; animation: feed-in-l .22s ease-out; }
 .mp-feed .mine, .mp-feed .dead { background: var(--hud-glass); }
@@ -2149,6 +2160,8 @@ body.cardrift #touch .t-word { text-decoration: line-through; }
   body.mp .mp-feed { top: calc(56px + env(safe-area-inset-top, 0px)); max-width: min(300px, 40vw); }
   body.mp .mp-feed div:nth-last-child(n+4) { display: none; }
   body.mp .mp-voice { max-width: min(300px, 40vw); flex-wrap: wrap; gap: 4px; }
+  #mpVoiceList { pointer-events: auto; }   /* a touch on who is speaking: the list of the voices, to switch him off */
+  .bd-hush { width: 34px; height: 28px; }
   body.mp:has(#mpVoiceMsg:not(:empty), #mpVoiceList:not(:empty)) .mp-feed { translate: 0 44px; }   /* the feed makes room while the radio has something to say */
   body.mp .mp-chat { bottom: calc(var(--hud-b) + 96px); width: min(360px, 46vw); }
   .mp-it, .mp-nd { pointer-events: auto; cursor: pointer; }
