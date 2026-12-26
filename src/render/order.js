@@ -4,7 +4,7 @@ import { OCC } from './occlusion.js';
 import { LITE } from './device.js';
 import { FAR_GLSL } from '../world/vidzemes-tunnel.mjs';
 import { EDGE_VERT } from './materials.js';
-import { AGAIN, EMPTY, LAYER, MARK, NONE, OVER, arrange } from './order-list.mjs';
+import { AGAIN, EMPTY, LAYER, MARK, NONE, OVER, SHUT, arrange } from './order-list.mjs';
 
 /* ---------- each point of the picture is worked out once ----------
    The ground of the city is painted in layers, the lower first (renderOrder −51 … −30: the fields, the lawns, the
@@ -18,7 +18,8 @@ import { AGAIN, EMPTY, LAYER, MARK, NONE, OVER, arrange } from './order-list.mjs
    after the ground 255), and a layer of the ground is drawn only where nothing that used to be drawn after it stands.
      1. the arms and the gun in the hands (children of the camera), over everything
      2. what puts down the depth the ground is tested against: the decks, the banks and the two depth grids, as before
-     3. the houses, the cars, the people; the grass blades after them
+     3. the houses, the cars, the people; the grass blades after them. Then the sheets of depth that came after the last
+        street: they take away the things they hide (SHUT, src/render/order-list.mjs)
      4. the streets, the paving: the layers over the upper grid (groundDepth, src/world/ground.js), from the top one down
      5. the fields, the lawns, the verges under them, from the top one down. In the old order these came before the upper
         grid, which on a steep bank or a crest stands a little out of them: so where nothing is painted yet its depth is
@@ -36,7 +37,7 @@ import { AGAIN, EMPTY, LAYER, MARK, NONE, OVER, arrange } from './order-list.mjs
 const ORDER = { able: LITE, off: false, on: false, without: '' };   // without: the part left out while the frame is measured (src/game/gpu-test.js)
 try { ORDER.off = localStorage.getItem('dpils-oldorder') === '1'; } catch (e) {}
 
-const FUNC = { [MARK]: THREE.AlwaysStencilFunc, [LAYER]: THREE.GreaterEqualStencilFunc, [EMPTY]: THREE.EqualStencilFunc, [AGAIN]: THREE.GreaterEqualStencilFunc, [OVER]: THREE.GreaterEqualStencilFunc };
+const FUNC = { [MARK]: THREE.AlwaysStencilFunc, [LAYER]: THREE.GreaterEqualStencilFunc, [EMPTY]: THREE.EqualStencilFunc, [AGAIN]: THREE.GreaterEqualStencilFunc, [OVER]: THREE.GreaterEqualStencilFunc, [SHUT]: THREE.EqualStencilFunc };
 // a triangle over the whole screen at the farthest depth, made in the shader: it never goes through the scene, so three uploads no vertices for it
 const WIPE = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.ShaderMaterial({ vertexShader: 'void main() { gl_Position = vec4(vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4.0 - 1.0, 1.0, 1.0); }', fragmentShader: 'void main() { gl_FragColor = vec4(0.0); }', colorWrite: false, depthFunc: THREE.AlwaysDepth, side: THREE.DoubleSide }));
 WIPE.geometry.setDrawRange(0, 3);
@@ -68,15 +69,16 @@ if (ORDER.able) {
       while (i < q.length && !(q[i].object === object && q[i].material === material && q[i].group === group)) i++;
       if (i < q.length) { ({ mark, place } = q[i]); at = i + 1; }
     }
-    const color = material.colorWrite;
+    const color = material.colorWrite, deep = material.depthWrite;
     if (mark === NONE) material.stencilWrite = false;
     else {
       material.stencilWrite = true; material.stencilRef = place; material.stencilFunc = FUNC[mark];
-      material.stencilZPass = mark === MARK || mark === LAYER ? THREE.ReplaceStencilOp : THREE.KeepStencilOp;
+      material.stencilZPass = mark === MARK || mark === LAYER ? THREE.ReplaceStencilOp : mark === SHUT ? THREE.ZeroStencilOp : THREE.KeepStencilOp;
       if (mark === AGAIN) material.colorWrite = false;
+      if (mark === SHUT) material.depthWrite = false;   // the depth of the thing it takes away stays: farther than the sheet, so the streets a finger under the sheet are not cut
     }
     draw.call(this, cam, sc, geometry, material, object, group);
-    material.colorWrite = color;
+    material.colorWrite = color; material.depthWrite = deep;
   };
 }
 // the depth of the scene's target: with the stencil beside it where the order needs one
