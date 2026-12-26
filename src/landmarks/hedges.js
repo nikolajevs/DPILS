@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { wallTopSet } from '../buildings/roofs.js';
 import { due, pause } from '../core/pause.js';
 import { hb, rnd } from '../core/util.js';
-import { mkCanvas, toTex } from '../render/textures.js';
+import { READ, mkCanvas, toTex } from '../render/textures.js';
 import { COL } from '../world/data.js';
 import { HEDGE_TAG } from '../world/climb-tags.mjs';
 import { SegGrid } from '../core/seg-grid.mjs';
@@ -72,7 +72,7 @@ const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a
    fuller, each with its shade on what is behind it and the light on its upper half; pale greens the vertex colours
    tint. The normal map takes the brightness for the height: the front leaves stand out of the gaps. */
 function leafCanvas() {
-  const N = 512, cv = mkCanvas(N, N), g = cv.getContext('2d');
+  const N = 512, cv = mkCanvas(N, N), g = cv.getContext('2d', READ);
   g.fillStyle = '#28331f'; g.fillRect(0, 0, N, N);
   const LAYERS = [[800, 0.42, 26], [1100, 0.58, 28], [1200, 0.74, 29], [1000, 0.9, 30], [520, 1.06, 29]];
   const leaf = (L, W) => { g.beginPath(); g.moveTo(-L / 2, 0); g.quadraticCurveTo(0, -W, L / 2, 0); g.quadraticCurveTo(0, W, -L / 2, 0); g.fill(); };
@@ -96,7 +96,7 @@ function leafCanvas() {
    nothing, the back ones darker, of the colours of leafCanvas; the see-through texels get the mean colour of the
    leaves, so the mip levels grow no dark fringes */
 function sprayTex() {
-  const S = 256, cv = mkCanvas(S * 2, S), g = cv.getContext('2d');
+  const S = 256, cv = mkCanvas(S * 2, S), g = cv.getContext('2d', READ);
   const leaf = (L, W) => { g.beginPath(); g.moveTo(-L / 2, 0); g.quadraticCurveTo(0, -W, L / 2, 0); g.quadraticCurveTo(0, W, -L / 2, 0); g.fill(); };
   for (let c = 0; c < 2; c++) {
     g.save(); g.beginPath(); g.rect(c * S, 0, S, S); g.clip();

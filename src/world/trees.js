@@ -54,11 +54,19 @@ const STEP = 5;   // how far (m) the eye goes before the sets are filled anew; t
 const SUN_ONLY = 1;   // the layer of what the sun alone sees: its shadow camera has it (three then asks its layers, not the eye's)
 const tileKey = (i, j) => (i + 100) * 1000 + j + 100;
 const LIDAR_STATS = { moved: 0, narrower: 0, out: 0 };   // what treeRoom did to the lidar trees (for checks: window.__city.treeStats)
+/* The shapes of the trees and their pictures: none of it knows the city. Before the city's shaders are asked for
+   (src/main.js): the first drawing of the pictures waits for whatever stands in that line by then. The materials are not
+   made here but with the trees, after those of the houses: three draws in the order the materials were made, and the leaves,
+   full of holes, go behind what is whole. */
+let shapes = null;
+async function treeShapes() {
+  const leaf = leafAtlas(); await rest();
+  const hi = [0, 1, 2, 3, SHRUB].map(k => treeGeo(k)); await rest(); const geos = [LOD.near, LOD.full, LOD.light, LOD.shade].map(l => (l === LOD.full ? hi : LITE && l === LOD.near ? [] : hi.map((g, k) => treeGeo(k, l)))); await rest(); const imp = bakeImpostors(hi, leaf); await rest();
+  shapes = { leaf, hi, geos, imp };
+}
 async function buildTrees() {
-  const leaf = leafAtlas(); treeMaterials(leaf); await rest();
-  const hi = [0, 1, 2, 3, SHRUB].map(k => treeGeo(k)); await rest(); const geos = [LOD.near, LOD.full, LOD.light, LOD.shade].map(l => (l === LOD.full ? hi : LITE && l === LOD.near ? [] : hi.map((g, k) => treeGeo(k, l)))); await rest(); const imp = bakeImpostors(hi, leaf), gl = renderer.getContext(); await rest();
-  const matTreeFar = farMaterial(imp, hi);
-  const farGeo = farQuad();
+  const { leaf, hi, geos, imp } = shapes, gl = renderer.getContext(); shapes = null;
+  treeMaterials(leaf); const matTreeFar = farMaterial(imp, hi), farGeo = farQuad();
   // a tree: its kind, the scale of the model across (sc) and up (sy), and a variation v for its tint and turn
   const add = (x, z, type, sc, v, sy = sc * (0.88 + (v * 7 % 1) * 0.3)) => {
     if (Math.abs(x) > HX || Math.abs(z) > HY || lmClear(x, z) || ssNoTree(x, z) || wetTree(x, z) || fortNoTree(x, z) || vbNoTree(x, z) || spwNoTree(x, z) || fuelNoTree(x, z) || serviceNoTree(x, z) || ovNoTree(x, z) || smNoTree(x, z) || parkNoTree(x, z) || upNoTree(x, z)) return;
@@ -267,4 +275,4 @@ function treesNear(x, z, h, r, shade) {
   if (jump) STATE.shadowDirty = true;   // on foot the trees that come and go do so past the edge of the sun's maps
 }
 
-export { ITILE, LIDAR_STATS, buildTrees, impTiles, tileKey, treeTiles, treesNear };
+export { ITILE, LIDAR_STATS, buildTrees, impTiles, tileKey, treeShapes, treeTiles, treesNear };

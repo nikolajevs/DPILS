@@ -24,7 +24,7 @@ let step = null;            // the running step: { a, b, w, t0, cal }
 let speed = 1;              // real milliseconds per reference millisecond on this machine (refined as steps finish)
 let spentW = 0, spentT = 0;
 let pctShown = -1;          // the percent written beside the bar
-const took = new Map();     // the steps done → how long each took, ms (the panel of F3)
+const took = new Map();     // the steps done → [how long each took, how much of it in the pauses], ms (the panel of F3)
 let began = 0, whole = 0;   // when the first step began; how long the loading took
 let ticking = false;        // the percent follows the bar at every frame (from the first step to done or fail)
 
@@ -60,7 +60,7 @@ function tick() { if (!ticking) return; percent(at()); requestAnimationFrame(tic
 function finishStep() {
   if (!step) return;
   const t = performance.now() - step.t0;
-  const name = step.text.replace(/[:…].*$/, ''); took.set(name, (took.get(name) || 0) + t);
+  const name = step.text.replace(/[:…].*$/, ''); const [a, b] = took.get(name) || [0, 0]; took.set(name, [a + t, b + loading.aside() - step.aside]);
   if (step.cal) { spentW += step.w; spentT += t; speed = spentT / spentW; }
   step = null;
 }
@@ -76,7 +76,7 @@ const loading = {
     finishStep();
     label.textContent = text; percent(at());
     if (!ticking) { ticking = true; requestAnimationFrame(tick); }
-    began ||= performance.now(); step = { text, a, b, w: reported ? 0 : w, t0: performance.now(), cal: !reported && w > 0 && a >= PHASE.build[0] };
+    began ||= performance.now(); step = { text, a, b, w: reported ? 0 : w, t0: performance.now(), aside: loading.aside(), cal: !reported && w > 0 && a >= PHASE.build[0] };
     if (reported || !(b > a)) move([[0, a]]);
     else { const E = Math.max(0.15, w * speed / 1000); move([[E, a + K1 * (b - a)], [(T2 - 1) * E, a + 0.99 * (b - a)]]); }
     step.t0 = performance.now();
@@ -100,8 +100,10 @@ const loading = {
     box.classList.add('failed');
   },
   frame,
-  /** How long the loading took and its longest steps, ms (the panel of F3). */
-  times: n => ({ whole, longest: [...took].sort((a, b) => b[1] - a[1]).slice(0, n) }),
+  /** ms in the pauses of the build so far: main.js gives it (src/core/pause.js), nothing here waits for the city's modules. */
+  aside: () => 0,
+  /** How long the loading took and its steps, in turn: [name, ms, ms of it in the pauses] (the panel of F3). */
+  times: () => ({ whole, steps: [...took].map(([name, t]) => [name, ...t]) }),
 };
 
 export { PHASE, loading };

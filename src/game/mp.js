@@ -260,7 +260,14 @@ function loadModels(onPart) {
   }).catch(e => console.error(e)).finally(() => { modelsDone = true; });
   return modelsP;
 }
-const modelSamples = () => (samples ? [samples] : []);   // for their shaders, asked for before they join the scene
+let extras = null, cars = null;   // the altars, the dome and the cars: compiled with the samples, never drawn
+/* For their shaders, asked for before they join the scene. The altars and the dome wait for no file; how the pictures of
+   the cars are packed is known once a model has come (src/render/pack.js packing) */
+function modelSamples() {
+  if (!extras) { extras = new THREE.Group(); extras.visible = false; extras.add(holySample(), domeSample()); }
+  if (samples && !cars) extras.add(cars = carSample());
+  return samples ? [samples, extras] : [extras];
+}
 // on: the samples into the scene just before its warm-up, their textures (and those of the arms) to the GPU, one at a
 // time with a pause between them when the slice is used up (src/core/pause.js); off: out again
 async function warmSamples(on) {
@@ -275,9 +282,7 @@ async function warmSamples(on) {
   const tex = new Set();
   camera.traverse(o => { for (const m of Array.isArray(o.material) ? o.material : o.material ? [o.material] : []) for (const v of Object.values(m)) if (v && v.isTexture) tex.add(v); });
   for (const t of tex) { await rest(); renderer.initTexture(t); }
-  // Compile only: these samples must never be drawn.
-  const extra = new THREE.Group(); extra.visible = false;
-  extra.add(carSample(), holySample(), domeSample()); samples.add(extra);
+  samples.add(modelSamples()[1]);
 }
 // the ready animated model instead of the simple figure (the chosen character; the boxes remain if the file did not come)
 function attachAvatar(r) {

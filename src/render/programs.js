@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { renderer, scene } from './renderer.js';
 import { isStandIn, toBatch } from './batch.js';
+import { SLICE } from '../core/pause.js';
 
 /* ---------- shader programs compiled beside the page ----------
    The first draw with a new shader program waits until the GPU has compiled and linked it: three reads its info log
@@ -25,20 +26,30 @@ const STAT = { early: 0, all: 0, left: 0, wait: 0 };   // how many programs were
    programs one after another (a Mali-G76, 2026-12-26). But asking alone never stops the page: the request goes to that
    process and is compiled there, in turn. Only a question about the program waits — and a fence set behind the request
    can be looked at without waiting: once it has passed, so has all that was asked for before it.
-   settle(target): a fence behind the programs asked for since the last call; what stands before a passed one is done. */
+   settle(target): a fence behind the programs asked for since the last call; what stands before a passed one is done.
+   A finished program still has to be put together at the first question about it, and the page stood still for that,
+   30 ms for each of 273 on the same phone. validateProgram asks for the same and never waits, so it goes before the fence. */
 const beside = target => target.extensions.has('KHR_parallel_shader_compile');
 const asked = new WeakSet(), linked = new WeakSet(), fences = new WeakMap();   // fences: renderer → [{ sync, list }], the oldest first
 function settle(target) {
   const gl = target.getContext(), lost = gl.isContextLost(); let q = fences.get(target); if (!q) fences.set(target, q = []);
   const list = (target.info.programs || []).filter(p => !asked.has(p));
-  if (list.length) { for (const p of list) asked.add(p); q.push({ sync: lost ? null : gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), list }); gl.flush(); }
+  if (list.length) { for (const p of list) { asked.add(p); if (!lost) gl.validateProgram(p.program); } q.push({ sync: lost ? null : gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), list }); gl.flush(); }
   while (q.length && (lost || !q[0].sync || gl.getSyncParameter(q[0].sync, gl.SYNC_STATUS) === gl.SIGNALED)) { const f = q.shift(); if (f.sync) gl.deleteSync(f.sync); for (const p of f.list) linked.add(p); }
 }
 const isDone = (p, target) => (beside(target) ? p.isReady() : linked.has(p));
-function touch(list, n, ms) {
+function touch(list, n, ms, target) {
   const t0 = performance.now();
-  for (let i = 0; i < n && performance.now() - t0 < ms; i++) { const p = list[i]; if (!touched.has(p)) { touched.add(p); p.getUniforms(); p.getAttributes(); } }
+  for (let i = 0; i < n && performance.now() - t0 < ms; i++) if (!touched.has(list[i])) read(list[i], target);
   STAT.wait += performance.now() - t0;
+}
+/* three asks for the logs of a program and of both its shaders too, three more questions; and after validateProgram the log
+   tells of samplers that have no texture yet. So where that went before, only whether the program has been linked. */
+function read(p, target) {
+  touched.add(p); const all = beside(target), gl = target.getContext();
+  target.debug.checkShaderErrors = all;
+  try { p.getUniforms(); p.getAttributes(); } finally { target.debug.checkShaderErrors = true; }
+  if (!all && !gl.isContextLost() && !gl.getProgramParameter(p.program, gl.LINK_STATUS)) console.error(`shaders: ${p.type} ${p.name} was not linked: ${gl.getProgramInfoLog(p.program)}`);
 }
 async function whenReady(report, nextFrame, limit = 60000, target = renderer) {
   const t0 = performance.now();
@@ -46,7 +57,7 @@ async function whenReady(report, nextFrame, limit = 60000, target = renderer) {
     if (!beside(target)) settle(target);
     const list = target.info.programs || [];
     let ready = 0; while (ready < list.length && isDone(list[ready], target)) ready++;
-    if (beside(target) || ready >= list.length) touch(list, ready, 8);   // (compiled one after another, a question about a program that is done waits for those behind it too)
+    if (beside(target) || ready >= list.length) touch(list, ready, beside(target) ? 8 : SLICE, target);   // (compiled one after another, a question about a program that is done waits for those behind it too)
     if (report) report(list.length ? ready / list.length : 1);
     if ((ready >= list.length && list.every(p => touched.has(p))) || performance.now() - t0 > limit) return;
     await nextFrame();
@@ -58,7 +69,8 @@ async function whenDone(materials, limit = 20000) {
   const t0 = performance.now(), list = [...materials].map(m => renderer.properties.get(m).currentProgram).filter(Boolean);
   for (;;) {
     if (!beside(renderer)) settle(renderer);
-    if (list.every(p => isDone(p, renderer)) || performance.now() - t0 > limit) return;
+    if (list.every(p => isDone(p, renderer))) { if (!beside(renderer)) touch(list, list.length, Infinity, renderer); return; }
+    if (performance.now() - t0 > limit) return;
     await new Promise(r => setTimeout(r, 10));
   }
 }
@@ -158,7 +170,7 @@ function askEarly(roots, before, cam, target, nextFrame, first) {
   const batched = toBatch(before);
   for (const root of roots) root.traverse(o => {
     if (!o.layers.mask || isStandIn(o) || !o.material) return;
-    const b = batched.get(o); if (b === -1) return;
+    const b = o.userData.batched ? 1 : batched.get(o); if (b === -1) return;
     const s = Object.create(o); s.children = []; s.geometry = shell(o.geometry);
     if (b === 1) { s.isBatchedMesh = true; s._colorsTexture = null; }
     let fresh = false; for (const m of materialsOf(o)) { const k = comboKey(s, m); if (!early.seen.has(k)) { early.seen.add(k); fresh = true; } }
@@ -166,6 +178,14 @@ function askEarly(roots, before, cam, target, nextFrame, first) {
     if (o.isMesh && renderer.shadowMap.enabled) for (const d of shadowSamples(s, early.shadows)) early.queue.push(() => compileSamples(renderer, scene, cam, [d]));
   });
   early.run = () => pumpEarly(cam, target, nextFrame).catch(e => console.warn('shaders: ' + e.message)); pump();
+}
+/* Materials that a phone draws in batches alone (src/render/batch.js singles), asked for before the first mesh of them
+   stands: a root for askEarly. Of a geometry a program wants to know only what is here. */
+function inBatches(materials) {
+  const g = new THREE.BufferGeometry(), root = new THREE.Group();
+  for (const [n, k] of [['position', 3], ['normal', 3], ['color', 3], ['uv', 2]]) g.setAttribute(n, new THREE.BufferAttribute(NONE, k));
+  for (const m of materials) { const o = new THREE.Mesh(g, m); o.receiveShadow = o.userData.batched = true; root.add(o); }
+  return root;
 }
 const pump = () => { if (!early.on && early.run) { early.on = true; early.run(); } };
 // programs of something that is not in the scene, asked for in the same line: f() compiles a few of them. Once the line is closed (warmUp) it does nothing
@@ -176,7 +196,7 @@ async function pumpEarly(cam, target, nextFrame) {
     await nextFrame(); if (early.over) break;
     if (!side) settle(renderer);
     const list = renderer.info.programs; let ready = 0; while (ready < list.length && isDone(list[ready], renderer)) ready++;
-    if (side) touch(list, ready, 4);
+    if (side) touch(list, ready, 4, renderer);
     if (!early.queue.length) { if (ready >= list.length && (!side || list.every(p => touched.has(p)))) break; continue; }
     const t0 = performance.now();
     try { while (early.queue.length && list.length < ready + most && performance.now() - t0 < 8) { target(); early.queue.shift()(); if (!side) settle(renderer); } }
@@ -204,4 +224,4 @@ async function finishFirstDraw(nextFrame) {
   } finally { gl.deleteSync(sync); }
 }
 
-export { STAT as SHADERS, askEarly, askMore, combos, compileShadows, compileSome, endEarly, finishFirstDraw, whenDone, whenReady };
+export { STAT as SHADERS, askEarly, askMore, combos, compileShadows, compileSome, endEarly, finishFirstDraw, inBatches, whenDone, whenReady };

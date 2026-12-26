@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 
-import { loadInto, mkCanvas, toTex } from '../render/textures.js';
+import { READ, loadInto, mkCanvas, toTex } from '../render/textures.js';
 
 /* ---- textures of the fortress, drawn: granite dressings (1), sandstone (2), planks (3), steel roofs (4), render (5, 6);
    the fieldstone (0) is a photograph (fortPhoto) ---- */
 function fortTex(kind) {
-  const S = 512, cv = mkCanvas(S, S), g = cv.getContext('2d');
+  const S = 512, cv = mkCanvas(S, S), g = cv.getContext('2d', READ);
   let seed = 911 + kind * 77; const rr = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   if (kind === 1 || kind === 2) {              // dressed granite (1, grey, 2 m per tile) or sandstone (2, beige, 3 m)
     const base = kind === 1 ? [184, 182, 176] : [206, 184, 140], bh = kind === 1 ? 64 : 85;
