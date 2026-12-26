@@ -18,7 +18,7 @@ import { ocPondPatch } from './olympic-pond.js';
 import { smPatch } from './smilsu-overpass.js';
 import { rigasArchPatch, rigasArchRoadLift } from './rigas-arch.js';
 import { MAXTEX, U, noCity, renderer, scene, terrUniforms } from '../render/renderer.js';
-import { NO_LIFT } from '../render/world-space.js';
+import { BAKED, BAKED_GLSL, NO_LIFT } from '../render/world-space.js';
 import { SegGrid } from '../core/geometry.js';
 import { walkH } from './walkgrid.js';
 import { whFloor } from '../buildings/wh-floor.js';
@@ -61,9 +61,10 @@ for (let k = 0; k < NPATCH; k++) { U['uPatchA' + k] = { value: new THREE.Vector4
    the detail ends, 1 / the length of its fade (detailEye, each frame). */
 const DET_FAR = [300, 450];
 U.tDet = { value: null }; U.uDetA = { value: new THREE.Vector4(0, 0, 1, 0) }; U.uDetB = { value: new THREE.Vector4(1, 1, 1, 0) }; U.uDetC = { value: new THREE.Vector4(0, 1, 0, 0) }; U.uDetE = { value: new THREE.Vector4(0, 0, 1e9, 1) };
-const detailEye = p => U.uDetE.value.set(p.x, p.z, DET_FAR[1], 1 / (DET_FAR[1] - DET_FAR[0]));
+// (where the still city has its heights in its vertices, all of the detail among them, nothing may fade under what stands on it: src/world/bake.js)
+const detailEye = p => { if (!BAKED) U.uDetE.value.set(p.x, p.z, DET_FAR[1], 1 / (DET_FAR[1] - DET_FAR[0])); };
 THREE.ShaderChunk.common += `
-uniform sampler2D tTerr; uniform vec4 uTerrA; uniform vec4 uTerrB; uniform sampler2D tPatch; uniform vec2 uPatchS;${Array.from({ length: NPATCH }, (_, k) => ` uniform vec4 uPatchA${k}; uniform vec4 uPatchB${k};`).join('')}
+${BAKED_GLSL}uniform sampler2D tTerr; uniform vec4 uTerrA; uniform vec4 uTerrB; uniform sampler2D tPatch; uniform vec2 uPatchS;${Array.from({ length: NPATCH }, (_, k) => ` uniform vec4 uPatchA${k}; uniform vec4 uPatchB${k};`).join('')}
 uniform highp sampler2DArray tDet; uniform vec4 uDetA; uniform vec4 uDetB; uniform vec4 uDetC; uniform vec4 uDetE;
 float terrTexel(vec2 i) { vec4 t = texture2D(tTerr, (i + 0.5) / uTerrB.xy); return (t.r * 65280.0 + t.g * 255.0) * 0.1; }
 float terrDetail(vec2 p) {   // the fine detail alone
@@ -126,7 +127,7 @@ THREE.ShaderChunk.project_vertex = `vec4 mvPosition = vec4( transformed, 1.0 );
   mvPosition = instanceMatrix * mvPosition;
 #endif
 mvPosition = modelMatrix * mvPosition;
-#ifndef NO_TERRAIN
+#if !defined( NO_TERRAIN ) && !defined( TERR_BAKED )
 mvPosition.y += terrainH(mvPosition.xz);
 #endif
 vec4 terrWorld = mvPosition;
@@ -145,7 +146,7 @@ THREE.ShaderChunk.worldpos_vertex = `#if defined( USE_ENVMAP ) || defined( DISTA
     worldPosition = instanceMatrix * worldPosition;
   #endif
   worldPosition = modelMatrix * worldPosition;
-  #ifndef NO_TERRAIN
+  #if !defined( NO_TERRAIN ) && !defined( TERR_BAKED )
   worldPosition.y += terrainH(worldPosition.xz);
   #endif
   #endif
@@ -176,7 +177,7 @@ THREE.Material.prototype.onBeforeCompile = function (s, r) {
 const PATCHES = [];
 /* The heights of the ground and the cutting of what lies on it: src/world/terrain-tris.mjs, on TERR and PATCHES as they
    are at each call; the helpers beside the page (src/world/ground-jobs.js) run the same code on a copy of them. */
-const { gridH, groundH, detAmp, detIn, inPatch, lineGap, subTrisJob } = groundShape(TERR, PATCHES);
+const { gridH, groundH, fineH, detAmp, detIn, inPatch, lineGap, subTrisJob } = groundShape(TERR, PATCHES);
 // the height of the ground at a point, metres over the zero of the page: the grid, the detail and the fine patches
 function terrainH(x, z) { return TERR.on ? groundH(x, z) : 0; }
 // STATE.GBC for a house that stands level: the heights its builder draws are over the level gb, whatever the ground does (the same few points come again and again)
@@ -456,4 +457,4 @@ sky.renderOrder = -100; sky.frustumCulled = false; scene.add(sky);
 const envScene = new THREE.Scene(); const envSky = new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), skyMaterial()); envScene.add(envSky);
 const pmrem = new THREE.PMREMGenerator(renderer); STATE.envRT = null;
 
-export { BRIDGES, BRSEG, PATCHES, TERR, railEndH, bridgeDeck, bridgeLevel, bridgeOf, bridgeY, densify, detAmp, detailEye, envScene, envSky, inPatch, levelled, pmrem, sky, subTris, terrainH, terrainInit, vbComp, vbLift, walkLift, waterLevel };
+export { BRIDGES, BRSEG, PATCHES, TERR, railEndH, bridgeDeck, bridgeLevel, bridgeOf, bridgeY, densify, detAmp, detailEye, envScene, envSky, fineH, inPatch, levelled, pmrem, sky, subTris, terrainH, terrainInit, vbComp, vbLift, walkLift, waterLevel };

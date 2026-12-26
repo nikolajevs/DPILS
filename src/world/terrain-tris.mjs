@@ -40,6 +40,8 @@ function groundShape(S, PATCHES) {
   }
   // the same bilinear height as the shaders, from the same decimetres (and the same steps of the detail)
   const groundH = (x, z) => PATCHES.length ? baseH(x, z) + patchAt(x, z) : baseH(x, z);
+  // what is finer than the grid: the detail and the patches
+  const fineH = (x, z) => (S.det ? detailAt(S.det, x, z) : 0) + (PATCHES.length ? patchAt(x, z) : 0);
   /* the largest value of the tiles of the fine detail in the box, 0 where it has none (superblocks of 8 × 8 blocks
      first, each with the largest value of its tiles: most of a long side's box is empty) */
   function detAmp(x0, z0, x1, z1) {
@@ -260,7 +262,7 @@ function groundShape(S, PATCHES) {
     };
     return job;
   }
-  return { gridH, baseH, groundH, detAmp, detIn, inPatch, patchMt, lineGap, subTrisJob };
+  return { gridH, baseH, groundH, fineH, detAmp, detIn, inPatch, patchMt, lineGap, subTrisJob };
 }
 
 export { groundShape };

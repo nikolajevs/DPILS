@@ -1,3 +1,5 @@
+import { LITE } from './device.js';
+
 /* A material of an object placed in true world coordinates (a player, a shot, a grenade, the gun in hand): the page
    lifts the vertices of every material by the height of the terrain, which is right for the city built level and wrong
    for what is positioned by the camera's own height (that already has the terrain in it). The mark takes the lift off
@@ -23,4 +25,16 @@ function onePass(m) {
 }
 // the mark on the program cache key of a material without the lift: its program leaves the lift out (src/world/terrain.js)
 const NO_LIFT = '|NO_TERRAIN';
-export { NO_LIFT, onePass, worldSpace };
+/* The still city with the heights already in it (BAKED: a phone and Intel's built-in graphics, LITE in ./device.js). The
+   shaders worked out the height of the ground under every vertex of the city every frame, the same numbers each time;
+   there it is added to the vertices once, when they go into the batches (src/world/bake.js, ./batch.js), and the
+   programs of the batches leave the lift out (TERR_BAKED, src/world/terrain.js). A vertex shader that asks for more than
+   the place of its vertex takes one of these before anything else of its own:
+   OWN_Y: OWN_Y(y) → y as the geometry had it, metres over the ground (a material with userData.overGround);
+   SLOPE_ATTR: aSlope, x and z of the normal of the ground (a material with userData.slope).
+   localStorage 'dpils-nobake' set to 1 leaves the lift in the shaders, as on any other computer (to compare). */
+let BAKED = LITE; try { if (localStorage.getItem('dpils-nobake') === '1') BAKED = false; } catch (e) {}
+const BAKED_GLSL = BAKED ? '#if defined( USE_BATCHING ) && !defined( TERR_BAKED )\n#define TERR_BAKED\n#endif\n' : '';
+const OWN_Y = BAKED_GLSL + '#ifdef TERR_BAKED\nattribute float aLift;\n#define OWN_Y(y) ((y) - aLift)\n#else\n#define OWN_Y(y) (y)\n#endif\n';
+const SLOPE_ATTR = BAKED_GLSL + '#ifdef TERR_BAKED\nattribute vec2 aSlope;\n#endif\n';
+export { BAKED, BAKED_GLSL, NO_LIFT, OWN_Y, SLOPE_ATTR, onePass, worldSpace };
