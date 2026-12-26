@@ -2,7 +2,7 @@
 // it again to the street, a body finds the way through every door and into every room, a lift, a rack or a wall stops it;
 // one sees and shoots through the glass; the bays of the repair (server/repair.mjs) lie where the gates are.
 import assert from 'node:assert/strict';
-import { loadWorld } from '../server/world.mjs';
+import { loadWorld } from './city-world.mjs';
 import { serviceAt, serviceStops } from '../server/repair.mjs';
 import { CAR_SPEC } from '../server/vehicles.mjs';
 import { BAY, services } from '../src/landmarks/service-plan.mjs';

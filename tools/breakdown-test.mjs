@@ -14,6 +14,7 @@ import { BODY, REPAIR, estimate, nearestService, serviceStops } from '../server/
 import { createGame } from '../server/game.mjs';
 import { createStash } from '../server/stash.mjs';
 import { makePhysics } from '../server/physics.mjs';
+import { wait } from './clock.mjs';
 
 let n = 0, bad = 0;
 const ok = (what, cond, got = '') => { n++; if (!cond) { bad++; console.log('  FAIL ' + what, got); } };
@@ -53,7 +54,7 @@ for (const kind of CAR_KINDS) {
 }
 
 const conn = () => { const msgs = []; return { msgs, send: m => msgs.push(JSON.parse(m)), close() {}, last: t => [...msgs].reverse().find(m => m.t === t) }; };
-const world = { ...makePhysics(() => null, () => 0, null), ground: () => 0, buildingAt: () => null, walkable: () => true }, wait = ms => new Promise(r => setTimeout(r, ms));
+const world = { ...makePhysics(() => null, () => 0, null), ground: () => 0, buildingAt: () => null, walkable: () => true };
 {
   const s = serviceStops().find(q => q.k === 'renault'), b = s.bays[0], X = b.x, Z = b.z, yaw = Math.atan2(-b.ux, -b.uz); ok('10 services', serviceStops().length === 10); ok('the nearest one', nearestService(X + 20, Z).k === 'renault');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dpils-repair-')), stash = createStash({ file: path.join(dir, 's.json') });

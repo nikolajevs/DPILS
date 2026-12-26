@@ -13,6 +13,7 @@ import { stations } from '../src/landmarks/fuel-plan.mjs';
 import { createGame } from '../server/game.mjs';
 import { createStash } from '../server/stash.mjs';
 import { makePhysics } from '../server/physics.mjs';
+import { wait } from './clock.mjs';
 
 let n = 0, bad = 0;
 const ok = (what, cond, got = '') => { n++; if (!cond) { bad++; console.log('  FAIL ' + what, got); } };
@@ -37,7 +38,7 @@ for (const st of stations()) for (const i of st.islands) for (const o of i.items
 ok('17 stations', fuelStops().length === 17 && fuelStops().every(s => s.pumps.length)); ok('the nearest one', nearestStop(150, 300).name === 'Neste');
 
 const conn = () => { const msgs = []; return { msgs, send: m => msgs.push(JSON.parse(m)), close() {}, last: t => [...msgs].reverse().find(m => m.t === t) }; };
-const world = { ...makePhysics(() => null, () => 0, null), ground: () => 0, buildingAt: () => null, walkable: () => true }, wait = ms => new Promise(r => setTimeout(r, ms));
+const world = { ...makePhysics(() => null, () => 0, null), ground: () => 0, buildingAt: () => null, walkable: () => true };
 {
   const st = stations().find(s => s.S.k === 'mini'), o = st.islands[0].items.find(q => q.k === 'pump'), off = 0.62 + 0.45 + 0.81, X = o.cx - o.uz * off, Z = o.cz + o.ux * off, yaw = Math.atan2(-o.ux, -o.uz);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dpils-petrol-')), stash = createStash({ file: path.join(dir, 's.json') });

@@ -2,7 +2,7 @@
 // pumps and through every car wash, a bot finds the way from the forecourt into every shop and back out of every door, a
 // shot passes over the forecourt and not through a pump, a grenade stays in the shop it was thrown in.
 import assert from 'node:assert/strict';
-import { loadWorld } from '../server/world.mjs';
+import { loadWorld } from './city-world.mjs';
 import { SHOP, fuelWorld, stations } from '../src/landmarks/fuel-plan.mjs';
 import { pip } from '../src/buildings/warehouses.mjs';
 

@@ -1,7 +1,7 @@
 // The shops of the city (src/buildings/shops-plan.mjs): every one is a hall with a way through it. A man, a car, a
 // bullet, a look and a grenade go in at one end of a lane and out at the other; the walls and what stands on the floor stop them.
 import assert from 'node:assert/strict';
-import { loadBuildingPlans, loadWorld } from '../server/world.mjs';
+import { loadBuildingPlans, loadWorld } from './city-world.mjs';
 import { pip } from '../src/buildings/warehouses.mjs';
 
 const { homes, shops } = loadBuildingPlans(), world = loadWorld();

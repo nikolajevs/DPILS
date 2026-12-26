@@ -2,7 +2,7 @@
 // walls and gates are in the way of the bots, and the attackers have a way to the altar. The bots stood by the raw lidar
 // grid there, to the waist in the grass of the ramparts or over the moats.
 import assert from 'node:assert/strict';
-import { loadWorld } from '../server/world.mjs';
+import { loadWorld } from './city-world.mjs';
 import { createGame } from '../server/game.mjs';
 import { SIEGE } from '../server/combat.mjs';
 import { driveStep } from '../server/vehicles.mjs';
@@ -129,4 +129,4 @@ for (const p of game.players.values()) {
 }
 assert.ok(side.a > 10 && side.d > 10, `the sides: ${side.a} and ${side.d}`);
 console.log(`fort-test: ${PAGE.length} heights of the page, ${FS.gates.length} gates, ${RAMPS.length} ramps, a way to the altar from ${led} of ${open} places, ${side.a + side.d} fighters on the ground OK`);
-process.exit(0);
+game.stop();
