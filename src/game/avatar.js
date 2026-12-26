@@ -48,10 +48,11 @@ const MODEL = {
 // the characters: turn — the y turn of the file so it faces the game's −z; the textures stay as the file has them
 const CHARS = {
   soldier: { file: 'models/Soldier.glb', name: 'Оператор SWAT', height: 1.8, turn: Math.PI },
-  spartan: { file: 'models/Spartan.glb', name: 'Спартанец MKV', height: 2.0, turn: Math.PI },
-  alien: { file: 'models/Alien.glb', name: 'Пришелец', height: 1.9, turn: Math.PI },
-  '2b': { file: 'models/2B.glb', name: '2B — NieR', height: 1.68, turn: Math.PI },
-  // late: the file is asked for only when somebody wears the figure (wardrobe.js, the lobby), not with the city
+  // late: the file is asked for only when somebody wears the figure (wardrobe.js, the lobby), not with the city.
+  // soon: a computer asks for it by itself once the lobby stands (wardrobe.js wearSoon)
+  spartan: { file: 'models/Spartan.glb', name: 'Спартанец MKV', height: 2.0, turn: Math.PI, late: true, soon: true },
+  alien: { file: 'models/Alien.glb', name: 'Пришелец', height: 1.9, turn: Math.PI, late: true, soon: true },
+  '2b': { file: 'models/2B.glb', name: '2B — NieR', height: 1.68, turn: Math.PI, late: true, soon: true },
   stalker: { file: 'models/Stalker.glb', name: 'Сталкер', height: 1.8, turn: Math.PI, late: true },
   gunslinger: { file: 'models/Gunslinger.glb', name: 'Стрелок', height: 1.92, turn: Math.PI, late: true },
   ninja: { file: 'models/Ninja.glb', name: 'Ниндзя', height: 1.8, turn: Math.PI, late: true },
@@ -69,9 +70,9 @@ const assets = {};
 const charWait = {};
 for (const key of ALL_CHARS) { let res; charWait[key] = { p: new Promise(r => { res = r; }), res }; }
 let gunsP = null, loaderP = null; const asked = {};   // asked: the characters whose files are on their way (loadChar1)
-/* The files of the players are many megabytes (the first four characters 8.6 MB, the guns 2.9, the AK of viewmodel.js 3.9)
-   and come while the city is built. The lobby needs only the chosen character and the AK in its hands, so these are
-   asked for first; the other characters and the guns only once both have come (or 12 s later at most). Asked for all at
+/* The files of the players are many megabytes (the operator 2.5 MB, the two figures of the bots 3.8, the guns 2.9, the AK of
+   viewmodel.js 3.9) and come while the city is built. The lobby needs only the chosen character and the AK in its hands, so
+   these are asked for first; the operator, the bots' figures and the guns only once both have come (or 12 s later at most). Asked for all at
    once, they shared the line and the chosen figure came with the last of them, after all ~17 MB.
    first: the key of the chosen character (the one kept in the browser, src/game/mp.js), the soldier by default. */
 function loadAvatar(first) {

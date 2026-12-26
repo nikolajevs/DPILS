@@ -15,9 +15,9 @@ import { countMemory } from '../render/vram.js';
    draws (makeAvatar of src/game/avatar.js), idle on a lit pedestal in its own small WebGL scene — a second renderer
    over the city's, created only when the lobby first opens and paused whenever the card is away. The figure turns
    by itself, the pointer turns it by hand, the wheel brings it closer. The characters are chosen on cards under
-   the stage; each card carries a portrait rendered once from its own model (a 2× supersampled shot of the same
-   scene), so the choice is a face, not a name in a list. The portraits of the late characters (late: true in CHARS) are
-   ready pictures of the same kind (models/portraits, tools/portraits.mjs): their models come only when they are chosen. The cards update #mpChar, which mp.js reads on join.
+   the stage; each card carries a portrait of its model (a 2× supersampled shot of the same scene), so the choice is a
+   face, not a name in a list. The portraits are ready pictures (models/portraits), taken beforehand by the code below
+   (tools/portraits.mjs): the models of most characters come only when they are chosen. The cards update #mpChar, which mp.js reads on join.
    There are no sides to choose: everybody
    fights for himself (the only allies are the own team of the players), so the pedestal ring and the chip in the
    header are amber, the colour of the free-for-all.
@@ -203,12 +203,14 @@ function showChar(key) {
 }
 
 /* ---------- the portraits: one supersampled shot of each model in the same scene ----------
+   Only for tools/portraits.mjs, which keeps them as the files of the cards. Until 2026-12-26 every visit took the four of
+   the characters that came with the city.
    Taken after the first figure stands on the pedestal, one at a time as the files come: each model prepared for the
    portrait's target beforehand, the shot itself in one task (the figure of the stage steps off the pedestal for it and
    is back before the next frame), its pixels read back without waiting for the GPU. Taken all at once before the first
    figure, they stopped the page for about three seconds. A fight that begins stops the run (none is taken under it);
    the lobby the player comes back to takes the rest (openLobby): the page is not reloaded for it any more. */
-const LIVE = CHAR_KEYS.filter(k => !CHARS[k].late);   // whose portraits are taken here
+const LIVE = window.__portraits ? CHAR_KEYS : [];   // whose portraits are taken here: everybody's for the tool, nobody's in the game
 const posed = new Set();   // the characters done with: the portrait on the card, or no file to take it from
 let shooting = false;
 function portraits() {
@@ -283,7 +285,7 @@ function buildCards() {
     b.addEventListener('click', () => select(key));
     box.append(b);
     cards[key] = { el: b, img: b.querySelector('img'), ph: b.querySelector('.char-ph') };
-    if (CHARS[key].late) { const c = cards[key]; c.img.onload = () => { c.img.hidden = false; c.ph.hidden = true; }; c.img.src = `models/portraits/${key}.webp`; }
+    if (!LIVE.length) { const c = cards[key]; c.img.onload = () => { c.img.hidden = false; c.ph.hidden = true; }; c.img.src = `models/portraits/${key}.webp`; }
   }
   new ResizeObserver(revealPortrait).observe(box);
 }

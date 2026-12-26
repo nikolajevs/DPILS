@@ -9,7 +9,7 @@ import { PERF, netSample } from './perf.js';
 import { worldSpace } from '../render/world-space.js';
 import { addMover, lampRush } from '../render/lamp-shadows.js';
 import { ALL_CHARS, CHARS, CHAR_KEYS, dropMaterials, gunModel, gunSource, hasChar, loadAvatar, loadFar, makeAvatar, parseChar } from './avatar.js';
-import { wear, wearable } from './wardrobe.js';
+import { wear, wearable, worn } from './wardrobe.js';
 import { farLevel } from './far-models.js';
 import { drawOver, loadAK, makeViewmodel } from './viewmodel.js';
 import { onProps, prop } from './props.js';
@@ -233,7 +233,7 @@ function addRemote(id, name, char) {   // no sides: every player wears a hue of 
    ready models from its first frame, without a pause at the first player or the first shot. The samples leave the
    scene after the first hidden frame; their materials are not disposed, so the programs stay compiled for the players
    to come. The boxes of makeFigure and of the gun in hand remain for a file that did not come. */
-let modelsP = null, modelsDone = false, samples = null;
+let modelsP = null, modelsDone = false, samples = null, farP = null, warmed = null;   // warmed: the characters among the samples
 // the character chosen on an earlier visit (initUi puts it in #mpChar later): its file is asked for first (avatar.js loadAvatar)
 const savedChar = () => { try { return parseChar(JSON.parse(localStorage.getItem('dpils.mp') || '{}').char); } catch (e) { return ''; } };
 // onPart(f): the share of the files that have come (the loading bar)
@@ -244,9 +244,10 @@ function loadModels(onPart) {
   modelsP = Promise.all(files).then(([k, a]) => {
     if (k) upgradeAK(); if (a) upgradeViewmodels();
     samples = new THREE.Group(); samples.visible = false;
-    for (const key of ALL_CHARS) if (hasChar(key)) { const av = makeAvatar(key, { fight: true, every: true }); if (av) samples.add(av.root); }   // the bots' figures too: their shaders and textures warm with the rest
+    samples.userData.chars = ALL_CHARS.filter(hasChar);   // the bots' figures too: their shaders and textures warm with the rest
+    for (const key of samples.userData.chars) { const av = makeAvatar(key, { fight: true, every: true }); if (av) samples.add(av.root); }
     for (const o of [...fxSamples(), ...nadeSamples(), vm && vm.handSamples(), prop('ammo'), prop('med'), prop('sight'), prop('mro'), prop('optic'), cargoSample(), dronesSample(), ringSample()]) if (o) samples.add(o);
-    loadFar().then(() => { const av = samples && makeAvatar('bw', { fight: true }); if (av) { av.setFar(1); samples.add(av.root); } });   // worked out beside the page; the load does not wait for them
+    farP = loadFar().then(() => { const av = samples && makeAvatar('bw', { fight: true }); if (av) { av.setFar(1); samples.add(av.root); } });   // worked out beside the page; the load does not wait for them
   }).catch(e => console.error(e)).finally(() => { modelsDone = true; });
   return modelsP;
 }
@@ -255,7 +256,8 @@ const modelSamples = () => (samples ? [samples] : []);   // for their shaders, a
 // time with a pause between them when the slice is used up (src/core/pause.js); off: out again
 async function warmSamples(on) {
   if (!samples) return;
-  if (!on) { samples.removeFromParent(); samples = null; if (vm) vm.group.visible = false; return; }
+  if (!on) { samples.removeFromParent(); samples = null; if (vm) vm.group.visible = false; if (warmed) farP.then(() => worn(warmed)); return; }
+  warmed = samples.userData.chars;
   // ANGLE still builds input layouts on the first actual draw. Draw the samples and their moving shadows
   // in front of the camera in the hidden first frame, before the player connects to a server.
   samples.position.set(0, -1.7, -5); samples.visible = true; samples.userData.noProbe = true;

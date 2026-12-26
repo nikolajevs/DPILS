@@ -37,7 +37,7 @@ function open() {
   t.ready = new Promise(res => {
     const off = (why, late) => { want = !!late && able; if (why) console.warn('pack: the pictures of the models stay as they are: ' + why); res(false); for (const r of t.wait.values()) r(null); t.wait.clear(); if (t.w) t.w.terminate(); if (team === t) team = null; };
     try {
-      t.w = new Worker(new URL('./pack-worker.mjs', import.meta.url), { type: 'module', name: ONLY });
+      t.w = new Worker(new URL('./pack-worker.mjs', import.meta.url), { type: 'module', name: able ? kind + ' sure' : ONLY });   // one opened again, often in a fight, does not test the card again
       t.w.onmessage = ({ data: m }) => {
         if ('ready' in m) { clearTimeout(t.timer); if (m.ready) { kind = m.kind; able = true; res(true); rest(t); } else off(''); return; }
         const r = t.wait.get(m.id); t.wait.delete(m.id); if (r) r(m);
