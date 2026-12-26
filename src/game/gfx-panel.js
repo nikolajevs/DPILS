@@ -12,7 +12,8 @@ import { IGPU, MEM, TOUCH } from '../render/device.js';
    in the browser; a level picked anew drops the single changes. The sun's shadows switched on or off wait for the next
    load of the page (the shaders of the whole city are compiled with them): the tab says so and offers the reload.
    What this browser cannot draw (no HDR post passes; software WebGL without the city cubes and the mirror) is not
-   offered. The measurements under the minimap (F3: none, the performance line, the full panel) are here too. */
+   offered. The measurements under the minimap (F3: none, the performance line, the full panel) are here too;
+   a touch screen has only the counter of the frame rate. */
 const SOFT = /SwiftShader|llvmpipe|Software/i.test(GPU);
 const LEVELS = [['auto', 'Авто'], [0, 'Высокая'], [1, 'Средняя'], [2, 'Низкая'], [3, 'Минимум']];
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -65,9 +66,9 @@ function flag(label, k) {
 let perfSync = () => {};   // F3 changes it too while the tab is built
 onChange(() => perfSync());
 function perfSeg() {
-  const row = el('div', 'set-row swatches'), box = el('div', 'set-seg'), label = 'Замеры на экране (F3)';
+  const row = el('div', 'set-row swatches'), box = el('div', 'set-seg'), label = 'Замеры на экране' + (TOUCH ? '' : ' (F3)');
   box.setAttribute('role', 'group'); box.setAttribute('aria-label', label);
-  for (const [v, name] of [[0, 'Нет'], [1, 'Строка'], [2, 'Подробно']]) {
+  for (const [v, name] of [[0, 'Нет'], [1, TOUCH ? 'FPS' : 'Строка'], [2, 'Подробно']]) {
     const b = el('button', null, name); b.type = 'button'; b.dataset.v = String(v);
     b.onclick = () => { SET.perfHud = v; save(); };
     box.append(b);
@@ -148,7 +149,8 @@ function fill(p) {
     glass ? el('p', 'set-hint', 'Первая загрузка отражений города занимает несколько секунд. Зеркальные стёкла отражают улицу в ближайших витринах.') : null,
     el('h3', null, 'Производительность'),
     group(perfSeg()),
-    el('p', 'set-hint', '«Строка» показывает под картой города FPS, число вызовов отрисовки и время кадра для процессора и видеокарты. «Подробно» добавляет память, настройки графики, место, сеть и ошибки. Включите этот режим перед скриншотом о проблеме.')].filter(Boolean));
+    el('p', 'set-hint', TOUCH ? '«FPS» показывает в бою число кадров в секунду рядом с картой города. Подробные замеры в бою видны только на компьютере.' :
+      '«Строка» показывает под картой города FPS, число вызовов отрисовки и время кадра для процессора и видеокарты. «Подробно» добавляет память, настройки графики, место, сеть и ошибки. Включите этот режим перед скриншотом о проблеме.')].filter(Boolean));
   p.append(top, picture, light);
   sync();
 }

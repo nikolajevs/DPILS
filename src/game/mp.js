@@ -5,7 +5,7 @@ import { spawnSpot } from './spawn-spot.js';
 import { WB, wet } from '../world/water-body.js';
 import { PLACES } from '../ui/places.mjs';
 import { buildingAt, onRoad, waterAt } from '../world/data.js';
-import { PERF, netSample } from './perf.js';
+import { netSample } from './perf.js';
 import { worldSpace } from '../render/world-space.js';
 import { addMover, lampRush } from '../render/lamp-shadows.js';
 import { ALL_CHARS, CHARS, CHAR_KEYS, dropMaterials, gunModel, gunSource, hasChar, loadAvatar, loadFar, makeAvatar, parseChar } from './avatar.js';
@@ -873,7 +873,7 @@ function updatePanel() {
   [...sl.children].forEach((d, s) => { const w = MP.loadout[s]; d.classList.toggle('on', w === MP.weapon); d.querySelector('i').textContent = spare(w); d.title = WEAPONS[w].name + ' · запас ' + spare(w) + (boxesOf(w) ? ' (коробок: ' + boxesOf(w) + ')' : ''); });
   const gunInfo = i => ({ i, name: WEAPONS[i].name, mag: MP.ammo[i], magSize: WEAPONS[i].mag, reserve: spare(i), reserveOnly: MP.reserve[i], on: i === MP.weapon, key: keyName(SET.keys['w' + (i + 1)]), dmg: DMG[i].dmg, head: DMG[i].head, pellets: WEAPONS[i].pellets, gapMs: WEAPONS[i].gapMs, range: WEAPONS[i].range, reloadMs: MP.reloadAt && MP.reloadW === i ? MP.reloadMs : WEAPONS[i].reloadMs, auto: WEAPONS[i].auto, scope: !!WEAPONS[i].scope, launcher: !!WEAPONS[i].launcher, attach: MP.attach[i] });
   renderInv({ issued: MP.issued, weapons: MP.loadout.map(gunInfo), pack: MP.pack.map(w => w == null ? null : typeof w === 'number' ? gunInfo(w) : { kind: w, name: itemName(w) }), nades: MP.nades, smokes: MP.smokes, napalms: MP.napalms, nadeMax: NADE_MAX, meds: MP.meds, medMax: MED_MAX, sights: MP.sights, hp: MP.hp, medKey: keyName(SET.keys.med), nadeKey: keyName(SET.keys.grenade), smokeKey: keyName(SET.keys.smoke), napalmKey: keyName(SET.keys.napalm), reloadKey: keyName(SET.keys.reload), reloadW: MP.reloadAt ? MP.loadout.indexOf(MP.reloadW) : -1, reloadAt: MP.reloadAt, name: MP.name, kills: MP.kills, deaths: MP.deaths });
-  el('mpScore').textContent = MP.kills + ' · ' + MP.deaths; el('mpFps').textContent = PERF.fps + ' кадр/с';
+  el('mpScore').textContent = MP.kills + ' · ' + MP.deaths;
   el('mpMeName').textContent = MP.name ? (MP.tag ? '[' + MP.tag + '] ' : '') + MP.name : 'Вы'; el('mpMeDot').className = 'dot tf';
   const tm = el('mpTeams'); tm.textContent = '';
   const lead = [...players()].sort((a, b) => b.kills - a.kills)[0], me = document.createElement('b'), ld = document.createElement('b'), lim = document.createElement('small'); me.className = 'me'; me.textContent = 'Вы ' + MP.kills; ld.className = 'lead'; ld.textContent = lead ? lead.name + ' ' + lead.kills : ''; lim.textContent = matchLim(); tm.append(me, ld, lim);

@@ -2189,8 +2189,16 @@ body.cardrift #touch .t-word { text-decoration: line-through; }
 @media (max-height: 500px) and (pointer: coarse) {   /* a phone held sideways: a smaller minimap, the corner texts yield */
   :root { --mm: 90px; }
   .mini canvas { width: 90px; height: 90px; }
-  body.mp .where, body.mp .mp-sys { display: none; }
+  body.mp .where { display: none; }
 }
+/* the frame rate of a phone (src/ui/hud.js; «Замеры на экране» of the settings turns it off): held upright under the
+   street plate, held sideways left of the minimap. No blur behind it: that would cost the frames it counts */
+@media (max-width: 560px) and (pointer: coarse), (max-height: 500px) and (pointer: coarse) {
+  .mp-sys { display: flex; }
+  #mpPing { display: none; }
+  #mpFps { padding: 4px 7px; border-radius: 7px; background: rgba(12, 16, 22, .5); color: #fff; font: 600 12px/1 var(--f-body); font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+}
+@media (max-height: 500px) and (pointer: coarse) { .mp-sys { top: calc(12px + env(safe-area-inset-top, 0px)); right: calc(var(--hud-r) + var(--mm) + 16px); } }
 @media (prefers-reduced-motion: reduce) { #touch, #touch .t-btn, .joy .joy-run { transition: none; } }
 
 /* ---------- the stash, the shop and the garage (src/game/stash.js, garage-view.js) ---------- */
