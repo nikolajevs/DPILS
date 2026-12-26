@@ -5,6 +5,7 @@ import { KEPT } from '../core/phone-cache.js';
 import { loading } from './loading.js';
 import { MEM, TOUCH } from '../render/device.js';
 import { GPU, VIEW, camera, renderer } from '../render/renderer.js';
+import { SHADERS } from '../render/programs.js';
 import { GFX, QUALITY, dayInfo, gfxState } from '../render/lighting.js';
 import { vram } from '../render/vram.js';
 import { buildingAt, waterAt } from '../world/data.js';
@@ -116,8 +117,9 @@ function debugPanel() {
   put('Игра', line(day.clock || day.name, stormState.on ? 'шторм' : '', doing(), `людей ${f.people}, ботов ${f.bots}, видно ${f.seen}`));
   const spread = MP.rtts.length ? Math.round(Math.max(...MP.rtts) - Math.min(...MP.rtts)) : 0;
   put('Сеть', line(MP.server, `пинг ${MP.rtt} мс (разброс ${spread})`, `${p.snaps} снимков/с`, `пауза до ${Math.round(p.gap)} мс`, NET.delay ? `другие с задержкой ${NET.delay} мс` : '', p.kbs.toFixed(0) + ' КБ/с'));
-  const load = loading.times(TOUCH ? 2 : 4), sec = ms => (ms / 1000).toFixed(1);
+  const load = loading.times(4), sec = ms => (ms / 1000).toFixed(1);
   put('Загрузка', load.whole ? line(sec(load.whole) + ' с', ...load.longest.map(([name, ms]) => `${name} ${sec(ms)}`), KEPT.asked ? `из памяти телефона ${KEPT.given} из ${KEPT.asked} первых файлов` : '') : '');
+  if (TOUCH && load.whole) put('Шейдеры', line(`${SHADERS.early} из ${SHADERS.all} собраны во время стройки`, SHADERS.left ? `${SHADERS.left} ждали очереди` : '', `страница стояла ${sec(SHADERS.wait)} с`));
   put('Версия', line(build, `открыта ${Math.round(performance.now() / 60000)} мин`));
   put('Ошибки', ERRORS.n ? ERRORS.n + ', последняя: ' + ERRORS.last : '', true);
 }
