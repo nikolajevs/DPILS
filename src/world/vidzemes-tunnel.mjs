@@ -60,6 +60,8 @@ function shellNormal(x, y, z) {
 }
 // the same opening in the shaders of the ground: p, a point of the plan
 const f = n => { const s = String(+n.toFixed(7)); return /[.e]/.test(s) ? s : s + '.0'; };
+// true only outside the square with the mouths, a metre to spare: nothing of the ground is open there
+const FAR_GLSL = `bool offMouth(vec2 p) { return abs(p.x - ${f(MX)}) > 21.0 || abs(p.y - ${f(MZ)}) > 21.0; }`;
 const MOUTH_GLSL = `
 bool inMouth(vec2 p) {
   if (abs(p.x - ${f(MX)}) > 20.0 || abs(p.y - ${f(MZ)}) > 20.0) return false;
@@ -134,4 +136,4 @@ function tunnelWays() {
   return out;
 }
 
-export { BELLY, CROWN, FOOT, HALF, L as LENGTH, MOUTHS, MOUTH_GLSL, NORTH, SHEET, SIDE, SIDES, SOUTH, TX, TZ, WALL, covered, cutU, cutY, floorY, halfAt, inMouth, local, mouthBare, mouthGround, mouthSkip, near as nearTunnel, point, section, shellNormal, sideBy, tunnelWays, tunnelY, vault, wingTop };
+export { BELLY, CROWN, FAR_GLSL, FOOT, HALF, L as LENGTH, MOUTHS, MOUTH_GLSL, NORTH, SHEET, SIDE, SIDES, SOUTH, TX, TZ, WALL, covered, cutU, cutY, floorY, halfAt, inMouth, local, mouthBare, mouthGround, mouthSkip, near as nearTunnel, point, section, shellNormal, sideBy, tunnelWays, tunnelY, vault, wingTop };

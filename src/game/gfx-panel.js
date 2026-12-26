@@ -4,6 +4,7 @@ import { KNOBS, QUALITY, gfxState, setGfx } from '../render/lighting.js';
 import { GPU, POST } from '../render/renderer.js';
 import { IGPU, MEM, TOUCH } from '../render/device.js';
 import { debugReport } from '../ui/debug-panel.js';
+import { gpuTest } from './gpu-test.js';
 
 /* ---------- the «Графика» tab of the settings ----------
    The level of the graphics («авто» is the device's: src/render/lighting.js says which and why) and, over it, each thing
@@ -98,6 +99,14 @@ function copyMeasurements() {
   block.append(button, status, field);
   return block;
 }
+// a phone's browser does not time its video card: the page finds out by itself what holds it (gpu-test.js)
+function gpuButton() {
+  if (!TOUCH) return null;
+  const block = el('div', 'set-measures'), button = el('button', 'btn', 'Проверить видеокарту'), status = el('p', 'set-hint'); button.type = 'button'; status.setAttribute('role', 'status');
+  button.onclick = () => { if (STATE.started) { status.textContent = ''; gpuTest(); } else status.textContent = 'Проверка идёт в бою: войдите в бой и откройте настройки там.'; };
+  block.append(button, status, el('p', 'set-hint', 'В бою, полминуты: игра по очереди убирает части картинки и показывает, какая из них сколько времени берёт. Встаньте там, где тормозит, в укрытии.'));
+  return block;
+}
 const group = (...rows) => { const g = el('div', 'set-group'); g.append(...rows.filter(Boolean)); return g; };
 
 function fill(p) {
@@ -171,6 +180,7 @@ function fill(p) {
     el('h3', null, 'Производительность'),
     group(perfSeg()),
     copyMeasurements(),
+    gpuButton(),
     el('p', 'set-hint', TOUCH ? '«Подробно» показывает средний FPS за первую и пятую минуты боя. Замеры можно скопировать и после боя, даже если панель была выключена.' :
       '«Строка» показывает под картой города FPS, число вызовов отрисовки и время кадра для процессора и видеокарты. «Подробно» добавляет память, настройки графики, место, сеть и ошибки.')].filter(Boolean));
   p.append(top, picture, light);

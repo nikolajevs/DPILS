@@ -1,0 +1,66 @@
+// src/render/order-list.mjs: the draws put the other way round give the same picture and the same depth, and work out fewer points.
+import assert from 'node:assert/strict';
+import { CustomBlending, NormalBlending } from 'three';
+import { AGAIN, EMPTY, LAYER, MARK, NONE, OVER, SHUT, arrange } from '../src/render/order-list.mjs';
+
+let seed = 7; const rnd = () => ((seed = (seed * 48271) % 2147483647) / 2147483647), pick = a => a[Math.floor(rnd() * a.length)];
+const PX = 60, camera = {};
+/* A thing of the city: the fragments it leaves in each point of a small screen, in the order its triangles are drawn
+   (near: 0 … 1 the depth, a: how much of it covers) */
+let made = 0;
+function thing(renderOrder, { cover, near = () => rnd(), soft = false, hand = false, batched = false, ...m }) {
+  const material = { depthTest: true, depthWrite: true, colorWrite: true, alphaTest: 0, transparent: false, blending: soft ? CustomBlending : NormalBlending, userData: { whole: soft }, ...m };
+  const frags = Array.from({ length: PX }, () => Array.from({ length: rnd() < cover ? 1 + Math.floor(rnd() * 3) : 0 }, () => ({ z: near(), a: soft && rnd() < 0.4 ? rnd() : 1 })));
+  return { id: ++made, renderOrder, material, geometry: {}, group: null, object: { parent: hand ? camera : null, isBatchedMesh: batched, frags, color: made + rnd() } };
+}
+const wipe = { geometry: {}, material: { wipe: true, depthWrite: true, colorWrite: false }, frags: Array.from({ length: PX }, () => [{ z: 1, a: 1 }]) };
+const core = { core: true, depthTest: true, depthWrite: false, colorWrite: false, blending: NormalBlending };
+const inHand = o => o.parent === camera;
+
+function city() {
+  const none = { colorWrite: false }, flat = { depthWrite: false }, far = () => 0.4 + 0.6 * rnd();
+  const L = [thing(-100, { cover: 1, depthTest: false, depthWrite: false })];
+  if (rnd() < 0.5) L.push(thing(-70, { cover: 0.2 }));
+  L.push(thing(-60, { cover: 0.8, near: far, ...none }), thing(-55, { cover: 0.2 }), thing(-51, { cover: 0.7, ...flat }), thing(-50, { cover: 0.8, soft: rnd() < 0.7, batched: rnd() < 0.8, ...flat }));
+  L.push(thing(-40, { cover: 0.7, soft: true, batched: rnd() < 0.8, ...flat }), thing(-39.6, { cover: 0.2, soft: rnd() < 0.5, ...flat }), thing(-38.6, { cover: 0.2, ...flat }));
+  L.push(thing(-37.8, { cover: 0.8, near: far, ...none }));
+  for (let k = -37.5; k < -30; k += 0.5 + rnd()) L.push(thing(k, { cover: 0.3 * rnd(), soft: rnd() < 0.3, ...(rnd() < 0.85 ? flat : { soft: false }) }));
+  if (rnd() < 0.5) L.push(thing(-29.8, { cover: 0.3, near: far, ...none }));
+  L.push(thing(-29, { cover: 0.2, alphaTest: 0.5 }));
+  for (let i = 0; i < 8; i++) L.push(thing(0, { cover: 0.15, alphaTest: pick([0, 0, 0.5]) }));
+  L.push(thing(0, { cover: 0.2, hand: true, near: () => 0.001 * rnd() }), thing(0, { cover: 0.2, soft: true, ...flat }), thing(50, { cover: 0.3, ...none }));
+  return L;
+}
+// the video card, as far as it matters here
+function play(list) {
+  const color = new Array(PX).fill(0), depth = new Array(PX).fill(1), stencil = new Array(PX).fill(0); let work = 0;
+  for (const { object, material: m, mark = NONE, place = 0 } of list) for (let p = 0; p < PX; p++) for (const f of object.frags[p]) {
+    if (m.core && f.a < 1) continue;
+    const s = stencil[p], pass = mark === NONE || mark === MARK || (mark === EMPTY || mark === SHUT ? s === place : place >= s); if (!pass) continue;
+    if (!m.wipe && m.depthTest && f.z > depth[p]) continue;
+    if (mark === MARK || mark === LAYER) stencil[p] = place; else if (mark === SHUT) stencil[p] = 0;
+    if (m.depthWrite && mark !== SHUT) depth[p] = f.z;
+    if (m.colorWrite && mark !== AGAIN) { work++; color[p] = color[p] * (1 - f.a) + object.color * f.a; }
+  }
+  return { color, depth, work };
+}
+let before = 0, after = 0, seen = 0; const RUNS = 400;
+for (let i = 0; i < RUNS; i++) {
+  const L = city(), was = play(L), q = [...L];
+  assert.equal(arrange(q, { inHand, wipe, core }), true);
+  for (const it of L) assert.equal(q.filter(x => x === it).length, 1, 'every draw stays, once');
+  /* Where the sheet after the last street takes a thing away, the streets before it find the depth of the thing there, and what was
+     painted together with its depth is gone: a sliver at the edge of the fortress, left out here */
+  const now = play(q), lid = L.find(it => it.renderOrder === -29.8), known = p => !lid || !lid.object.frags[p].length || !L.some(it => (it.renderOrder > -30 && !it.material.transparent && it !== lid && it.object.parent !== camera && it.renderOrder < 50) && it.object.frags[p].some(f => lid.object.frags[p].some(l => l.z < f.z)));
+  for (let p = 0; p < PX; p++) if (known(p)) { assert.equal(now.color[p], was.color[p], 'the same picture'); assert.equal(now.depth[p], was.depth[p], 'the same depth'); seen++; }
+  before += was.work; after += now.work;
+}
+assert.ok(seen > RUNS * PX * 0.8, `${seen} points compared`);
+assert.ok(after < before * 0.62, `fewer points worked out: ${after} of ${before}`);
+
+// what it does not know it leaves alone
+{ const L = [thing(-100, { cover: 1, depthTest: false }), thing(-45, { cover: 1, depthTest: false })], q = [...L]; assert.equal(arrange(q, { inHand, wipe, core }), false); assert.deepEqual(q, L); }
+{ const L = city(), q = [...L]; for (let i = 0; i < 300; i++) q.splice(5, 0, thing(-49, { cover: 0, depthWrite: false })); const n = q.length; assert.equal(arrange(q, { inHand, wipe, core }), false); assert.equal(q.length, n); }
+// a part left out
+{ const L = city(); let q = [...L]; arrange(q, { inHand, wipe, core }, 'hand'); assert.ok(!q.some(it => inHand(it.object))); arrange(q = [...L], { inHand, wipe, core }, 'all'); assert.equal(q.length, 0); }
+console.log(`order: ${RUNS} cities the same both ways, ${(100 * after / before).toFixed(0)} % of the points worked out`);

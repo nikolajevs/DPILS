@@ -1,0 +1,98 @@
+import * as THREE from 'three';
+import { POST, camera, renderer, scene } from './renderer.js';
+import { OCC } from './occlusion.js';
+import { LITE } from './device.js';
+import { FAR_GLSL } from '../world/vidzemes-tunnel.mjs';
+import { EDGE_VERT } from './materials.js';
+import { AGAIN, EMPTY, LAYER, MARK, NONE, OVER, SHUT, arrange } from './order-list.mjs';
+
+/* ---------- each point of the picture is worked out once ----------
+   The ground of the city is painted in layers, the lower first (renderOrder −51 … −30: the fields, the lawns, the
+   verges, the asphalt, the paving), over a sky that fills the whole screen; the houses, then the arms and the gun
+   cover what they cover. So a point of the screen was worked out three times and more, the sky under all of them, and
+   on a phone it is the points that hold the frame (docs/mobile/findings.md, «Что держит видеокарту телефона, M8»).
+
+   Here the same draws go the other way round: first what is nearest, the lowest layer and the sky last, and every point
+   that is taken is passed over before its shader runs. The picture stays as it was: who is above whom is kept in the
+   stencil. A thing leaves there the place it had in the old order (2 … 254; the arms, the houses and all that comes
+   after the ground 255), and a layer of the ground is drawn only where nothing that used to be drawn after it stands.
+     1. the arms and the gun in the hands (children of the camera), over everything
+     2. what puts down the depth the ground is tested against: the decks, the banks and the two depth grids, as before
+     3. the houses, the cars, the people; the grass blades after them. Then the sheets of depth that came after the last
+        street: they take away the things they hide (SHUT, src/render/order-list.mjs)
+     4. the streets, the paving: the layers over the upper grid (groundDepth, src/world/ground.js), from the top one down
+     5. the fields, the lawns, the verges under them, from the top one down. In the old order these came before the upper
+        grid, which on a steep bank or a crest stands a little out of them: so where nothing is painted yet its depth is
+        wiped and the lower one put down again (WIPE), and after them the upper one returns
+     6. the sky, where nothing is
+   A layer that is blended over what lies under it, for a soft edge (EDGE_GLSL, src/render/materials.js) or a hole, has to
+   wait for that: it is drawn after the others of its kind, in the old order. The two that cover most of the ground leave
+   their places in the stencil first, where they are whole (CORE), so what lies under them is not worked out for nothing.
+   What is transparent comes after all this, as before. What is put down twice is depth and stencil alone, a few draws
+   of the cheapest kind.
+
+   The order itself: arrange, src/render/order-list.mjs (tools/order-test.mjs holds it against the old one).
+   Only for the light page (LITE, src/render/device.js) that draws into a target of its own (POST: the canvas has no
+   stencil), only while the city is drawn for the eye (OCC.main).
+   localStorage 'dpils-oldorder' set to 1, or __city.ORDER.off = true, draws in the old order (to compare). */
+const ORDER = { able: LITE && POST, off: false, on: false, without: '' };   // without: the part left out while the frame is measured (src/game/gpu-test.js)
+try { ORDER.off = localStorage.getItem('dpils-oldorder') === '1'; } catch (e) {}
+
+const FUNC = { [MARK]: THREE.AlwaysStencilFunc, [LAYER]: THREE.GreaterEqualStencilFunc, [EMPTY]: THREE.EqualStencilFunc, [AGAIN]: THREE.GreaterEqualStencilFunc, [OVER]: THREE.GreaterEqualStencilFunc, [SHUT]: THREE.EqualStencilFunc };
+// a triangle over the whole screen at the farthest depth, made in the shader: it never goes through the scene, so three uploads no vertices for it
+const WIPE = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.ShaderMaterial({ vertexShader: 'void main() { gl_Position = vec4(vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4.0 - 1.0, 1.0, 1.0); }', fragmentShader: 'void main() { gl_FragColor = vec4(0.0); }', colorWrite: false, depthFunc: THREE.AlwaysDepth, side: THREE.DoubleSide }));
+WIPE.geometry.setDrawRange(0, 3);
+const CORE = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, fog: false });
+{ const base = CORE.onBeforeCompile;   // the page's own patch (src/world/terrain.js) stays
+  CORE.onBeforeCompile = function (s, r) {   // the ground between the areas has no aEdge: read as 0, whole. Round the tunnel, whose mouths are holes, no word is given
+    base.call(this, s, r);
+    s.vertexShader = 'attribute float aEdge; varying vec3 vCore;\n' + s.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>\nvCore = vec3((modelMatrix * vec4(transformed, 1.0)).xz, ${EDGE_VERT});`);
+    s.fragmentShader = `varying vec3 vCore;\n${FAR_GLSL}\n` + s.fragmentShader.replace('void main() {', 'void main() {\n  if (vCore.z > 0.0 || !offMouth(vCore.xy)) discard;');
+  };
+  CORE.customProgramCacheKey = () => 'ground-core'; }
+const inHand = o => { for (let p = o.parent; p; p = p.parent) if (p === camera) return true; return false; };
+const means = { inHand, wipe: WIPE, core: CORE };
+let list = null, at = 0;
+// Before the city is drawn: its list of draws (three makes one a scene and keeps it) sorts itself our way
+function orderFrame() {
+  if (!ORDER.able) return;
+  const l = renderer.renderLists.get(scene, 0); if (l === list) return;
+  list = l; const sort = l.sort;
+  l.sort = function (a, b) { sort(a, b); if (OCC.main) { at = 0; ORDER.on = !ORDER.off && arrange(l.opaque, means, ORDER.without); if (ORDER.without === 'all') l.transparent.length = 0; } };
+}
+if (ORDER.able) {
+  const draw = renderer.renderBufferDirect;
+  // the materials are shared, the places are not: the stencil is set draw by draw, walking along the list with three
+  renderer.renderBufferDirect = function (cam, sc, geometry, material, object, group) {
+    let mark = NONE, place = 0;
+    if (ORDER.on && OCC.main && sc === scene && cam === camera) {
+      const q = list.opaque; let i = at;
+      while (i < q.length && !(q[i].object === object && q[i].material === material && q[i].group === group)) i++;
+      if (i < q.length) { ({ mark, place } = q[i]); at = i + 1; }
+    }
+    const color = material.colorWrite, deep = material.depthWrite;
+    if (mark === NONE) material.stencilWrite = false;
+    else {
+      material.stencilWrite = true; material.stencilRef = place; material.stencilFunc = FUNC[mark];
+      material.stencilZPass = mark === MARK || mark === LAYER ? THREE.ReplaceStencilOp : mark === SHUT ? THREE.ZeroStencilOp : THREE.KeepStencilOp;
+      if (mark === AGAIN) material.colorWrite = false;
+      if (mark === SHUT) material.depthWrite = false;   // the depth of the thing it takes away stays: farther than the sheet, so the streets a finger under the sheet are not cut
+    }
+    draw.call(this, cam, sc, geometry, material, object, group);
+    material.colorWrite = color; material.depthWrite = deep;
+  };
+}
+// the depth of the scene's target: with the stencil beside it where the order needs one
+function depthOf(w, h) {
+  const t = new THREE.DepthTexture(w, h, ORDER.able ? THREE.UnsignedInt248Type : THREE.UnsignedIntType);
+  if (ORDER.able) t.format = THREE.DepthStencilFormat;
+  return t;
+}
+/* Nobody reads the depth of this frame: say so, or a video card that draws in tiles (every phone) writes it out to
+   memory, screen by screen, each frame. Called with the scene's target still bound. */
+function dropDepth() {
+  const gl = renderer.getContext();
+  gl.invalidateFramebuffer(gl.FRAMEBUFFER, [ORDER.able ? gl.DEPTH_STENCIL_ATTACHMENT : gl.DEPTH_ATTACHMENT]);
+}
+
+export { ORDER, depthOf, dropDepth, orderFrame };

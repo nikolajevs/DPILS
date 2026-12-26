@@ -1,0 +1,78 @@
+import { NoBlending, NormalBlending } from 'three';
+
+/* The order of the draws of src/render/order.js: takes the list of what is opaque as three sorted it (by renderOrder,
+   the ground from the lowest layer up, then the houses), puts it the other way round where it stands and tells each draw
+   what to do with the stencil. No WebGL here: tools/order-test.mjs plays the list through both ways. */
+const NONE = 0;    // nothing
+const MARK = 1;    // leaves its place there
+const LAYER = 2;   // a layer of the ground: over what had a place before it, and leaves its own
+const EMPTY = 3;   // the sky: where nobody left any
+const AGAIN = 4;   // depth alone, once more, where nothing stands that had a place after this one
+const OVER = 5;    // a layer blended over what is there: as LAYER, but it leaves nothing, all that comes after it lay over it before too
+const SHUT = 6;    // depth alone: where a thing stands behind it, that thing and its place go
+
+const TAKEN = 255, FIRST = 2;                     // the places: the ground 2 … 254, all that comes after it 255
+const UPPER = -37.85, GROUND = -29.5, LAST = 49;  // renderOrder: the upper depth grid and what is tested against it from UPPER, the end of the ground, the helpers of the later passes (the depth of the water)
+const MOST = [-50, -40];                          // the ground between the areas of the map and the areas (src/world/ground.js): each covers most of what lies under it
+
+const hand = [], deep = [], upper = [], solid = [], pierced = [], blades = [], streets = [], fields = [], softStreets = [], softFields = [], cores = [], lids = [], late = [];
+const ALL = [hand, deep, upper, solid, pierced, blades, streets, fields, softStreets, softFields, cores, lids, late];
+const extra = []; let n = 0, more = 0;
+const blends = m => m.transparent || m.blending !== NormalBlending && m.blending !== NoBlending;
+function put(q, object, geometry, material, group, mark, place) {   // one more draw than three asked for
+  const c = extra[more++] ||= {}; c.object = object; c.geometry = geometry; c.material = material; c.group = group; c.mark = mark; c.place = place; q[n++] = c;
+}
+const again = (q, list, place) => { for (const it of list) put(q, it.object, it.geometry, it.material, it.group, AGAIN, place); };
+
+/* q: the list; inHand(object): the arms and the gun; wipe: the mesh that puts the farthest depth on the whole screen;
+   core: the material that draws a layer only where it is whole (userData.whole); without: a part to leave out ('hand', 'solid',
+   'ground', 'sky', 'all').
+   A sheet of depth alone after the last street (the edge of the fortress, the mouths of the tunnel) hides the things
+   behind it, and the streets were painted without asking it: it is put down after the things and takes away what it hides
+   (SHUT). Before them it would cut the streets that lie a finger under it. → false: something in the ground this order does not know, the list is as it was. */
+function arrange(q, { inHand, wipe, core }, without = '') {
+  for (const a of ALL) a.length = 0;
+  let sky = null, place = FIRST, floor = 0;
+  for (const it of q) {
+    const m = it.material, k = it.renderOrder, soft = blends(m);
+    it.mark = MARK; it.place = TAKEN;
+    if (k < -99 && !m.depthTest) { if (sky) return false; sky = it; it.mark = EMPTY; it.place = 0; continue; }
+    if (k < GROUND) {
+      if (!m.depthTest || place === TAKEN || soft && m.depthWrite) return false;
+      const low = k < UPPER;
+      if (!m.colorWrite) it.mark = NONE; else it.place = place++;
+      if (!low && upper.length && m.depthWrite && !m.colorWrite) { lids.push(it); continue; }
+      if (lids.length) { for (const l of lids) upper.push(l); lids.length = 0; }   // a street comes after them: not the last
+      if (m.depthWrite) { (low ? deep : upper).push(it); if (low && m.colorWrite) floor = it.place; continue; }
+      it.mark = soft ? OVER : LAYER; (low ? soft ? softFields : fields : soft ? softStreets : streets).push(it);
+      if (m.userData.whole && MOST.includes(k) && it.object.isBatchedMesh) cores.push(it);
+    } else if (k >= LAST || soft || !m.colorWrite) { it.mark = NONE; late.push(it); }
+    else if (inHand(it.object)) hand.push(it);
+    else if (k < 0) blades.push(it);
+    else if (m.alphaTest > 0 || !m.depthWrite) pierced.push(it);
+    else solid.push(it);
+  }
+  if (without === 'all') { q.length = 0; return true; }
+  if (without === 'hand') hand.length = 0;
+  if (without === 'solid') solid.length = pierced.length = blades.length = 0;
+  if (without === 'ground') { streets.length = fields.length = softStreets.length = softFields.length = cores.length = 0; }
+  if (without === 'sky') sky = null;
+  n = more = 0;
+  const all = a => { for (const it of a) q[n++] = it; }, down = a => { for (let i = a.length; i--;) q[n++] = a[i]; };
+  all(hand); all(deep); all(upper); all(solid); all(pierced); all(blades);
+  for (const it of lids) { it.mark = SHUT; it.place = TAKEN; q[n++] = it; }
+  down(streets);
+  const low = fields.length + softFields.length > 0;
+  if (low) {
+    put(q, wipe, wipe.geometry, wipe.material, null, AGAIN, floor); again(q, deep, floor);
+    for (let i = cores.length; i--;) { const it = cores[i]; put(q, it.object, it.geometry, core, it.group, LAYER, it.place); }
+    down(fields);
+  }
+  if (sky) q[n++] = sky;
+  if (low) { all(softFields); again(q, upper, TAKEN); }
+  all(softStreets); again(q, lids, TAKEN); all(late);
+  q.length = n;
+  return true;
+}
+
+export { AGAIN, EMPTY, LAYER, MARK, NONE, OVER, SHUT, arrange };
