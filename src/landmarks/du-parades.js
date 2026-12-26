@@ -34,7 +34,8 @@ function planWalls(K, P, FL, look, far) {
 const ringOf = (f, pts) => { const r = Float32Array.from(pts.flatMap(p => lmW(f, p[0], p[1]))); return area2(r) > 0 ? r : reversed(r); };
 // a flat roof behind a low parapet: the felt, the cap of the wall, the wall's inner side
 function flatRoof(G, r, y, top, col, cap) {
-  const q = offsetRing(r, -0.3), hole = reversed(q); flatPlain(G, [r], y, col, false); flatPlain(G, [r, hole], top, cap, false); vband(G, q, y, top, sh(cap, 0.9), -1); vband(G, offsetRing(r, 0.03), top - 0.1, top + 0.005, cap);
+  const q = offsetRing(r, -0.3), hole = reversed(q); flatPlain(G, [r], y - 0.03, col, true);   // its underside keeps the sun from the seam of the ceiling and the walls
+  flatPlain(G, [r], y, col, false); flatPlain(G, [r, hole], top, cap, false); vband(G, q, y, top, sh(cap, 0.9), -1); vband(G, offsetRing(r, 0.03), top - 0.1, top + 0.005, cap);
 }
 // the steps before the doors of a plan, down to the ground
 function outerSteps(G, P, FL, col) {

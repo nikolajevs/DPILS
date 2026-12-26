@@ -104,16 +104,27 @@ function planKit(F, LV, slabT) {
     }
     /* Stairs of two flights a storey round a half landing, between a0 and a1: the landings of the storeys lie before the
        line d = foot, the flights go to d = head and back, the half landing from there to d = end. lv: the levels, one after
-       another; first: the side of the flight that leaves a landing (1: towards a1) */
-    function stairs({ a0, a1, foot, head, end, lv, first = 1, style = 'stone' }) {
+       another; first: the side of the flight that leaves a landing (1: towards a1); down: the level of a landing under
+       the first half landing, a flight goes down to it (a door to the yard); open: rails at the sides, no walls stand there */
+    function stairs({ a0, a1, foot, head, end, lv, first = 1, style = 'stone', down = null, open = false }) {
       const m = (a0 + a1) / 2, hi = lv[lv.length - 1], A = first > 0 ? [m + 0.05, a1] : [a0, m - 0.05], B = first > 0 ? [a0, m - 0.05] : [m + 0.05, a1], o = { th: 0.2, stair: true, style };
       for (let k = 0; k + 1 < lv.length; k++) {
         const y = (lv[k] + lv[k + 1]) / 2; slab(y - 0.2, y, pts(box4(a0, a1, head, end))); P.halves.push({ ring: ring(pts(box4(a0, a1, head, end))), y, edge: [at([a0, head]), at([a1, head])] });
-        ramp(A[0], A[1], foot, head, lv[k], y, o); ramp(B[0], B[1], head, foot, y, lv[k + 1], o);
+        ramp(A[0], A[1], foot, head, lv[k], y, k || down == null ? o : { ...o, full: true }); ramp(B[0], B[1], head, foot, y, lv[k + 1], o);
         P.rails.push({ style, slope: [at([m, foot]), at([m, head])], ya: lv[k], yb: y }, { style, slope: [at([m, head]), at([m, foot])], ya: y, yb: lv[k + 1] });
       }
-      stopAt([m, foot], [m, head], lv[0], hi + 1, 0.05); rail([A[0], foot], [A[1], foot], hi, style);
-      const e = Math.sign(head - foot); wall([B[0], foot + e * 0.06], [B[1], foot + e * 0.06], lv[0], (lv[0] + lv[1]) / 2 + 1.3, [], 0.06);   // the cupboard under the second flight
+      stopAt([m, foot], [m, head], down ?? lv[0], hi + 1, 0.05); rail([A[0], foot], [A[1], foot], hi, style);
+      const e = Math.sign(head - foot), half = (lv[0] + lv[1]) / 2;
+      if (open) for (const a of [a0, a1]) {
+        stopAt([a, foot], [a, end], lv[0], hi + 1, 0.04); const up = (a === a1) === (first > 0);   // the flight at this side: the one that leaves the landing, or the one that comes to the next
+        for (let k = 0; k + 1 < lv.length; k++) { const y = (lv[k] + lv[k + 1]) / 2; P.rails.push({ style, slope: [at([a, foot]), at([a, head])], ya: up ? lv[k] : lv[k + 1], yb: y }, { style, r: [...at([a, head]), ...at([a, end])], y }); }
+      }
+      if (down != null) {
+        const bo = first > 0 ? a0 : a1, ao = first > 0 ? a1 : a0, box = box4(a0, a1, head, end);
+        low(down, pts([[bo, foot], [m, foot], [m, head], [ao, head], [ao, end], [bo, end]])); ramp(B[0], B[1], head, foot, down, lv[0], { stair: true, style });
+        P.halves.push({ ring: ring(pts(box)), y: down, edge: [at([a0, head]), at([a1, head])] }); wall([m, foot], [m, head], down, lv[0], [], 0.05); wall([m, head - e * 0.05], [ao, head - e * 0.05], down, half - 0.2, [], 0.05);
+        room(0, [[bo, foot], [m, foot], [m, head], [ao, head], [ao, end], [bo, end]], 'cage', { y: down, ch: lv[0] - down, bare: true });
+      } else wall([B[0], foot + e * 0.06], [B[1], foot + e * 0.06], lv[0], (lv[0] + lv[1]) / 2 + 1.3, [], 0.06);   // the cupboard under the second flight
       return pts(box4(a0, a1, foot, end));   // its hole in the slabs
     }
     const stopAt = (p, q, y0, y1, hb = 0) => { const A = at(p), B = at(q); P.stops.push({ r: [...A, ...B], hb, y0, y1 }); };
@@ -123,7 +134,7 @@ function planKit(F, LV, slabT) {
     const post = (path, look) => { const e = path[path.length - 1], { A, ux, uz } = dir([e[0], e[1]], [e[0] + look[0], e[1] + look[1]]); P.posts.push({ path: path.map(([a, d, y]) => [...at([a, d]), y]), y: e[2], spot: { x: A[0], z: A[1], yaw: Math.atan2(-ux, -uz) } }); };
     // a solid thing of any outline from y0 to y1, a body stopped at its sides
     const mass = (y0, y1, list) => { slab(y0, y1, pts(list)); list.forEach((p, i) => stopAt(p, list[(i + 1) % list.length], y0, y1)); };
-    const deck = (y0, y, list, look = 'wood') => { slab(-3, y, pts(list)); P.decks.push({ pts: pts(list), ring: ring(pts(list)), y0, y, look }); };   // a raised floor inside, drawn with its sides
+    const deck = (y0, y, list, look = 'wood') => { slab(y0 > 0.5 ? y0 : -3, y, pts(list)); P.decks.push({ pts: pts(list), ring: ring(pts(list)), y0, y, look }); };   // a raised floor inside, drawn with its sides
     const trim = (p, q, y0, y1, look, w = 0.1) => P.trims.push({ r: [...at(p), ...at(q)], y0, y1, look, w });   // the edge of a floor, a beam: drawn alone
     return { M, at, pts, wall, room, thing, ramp, steps, stairs, stopAt, rail, way, post, mass, deck, trim, face: (p, q, o, y0, y1, ops, more) => face(M(p), M(q), M(o), y0, y1, ops, more), slab: (y0, y, list, holes) => slab(y0, y, pts(list), holes), low: (y, list) => low(y, pts(list)), shell: (list, y0, y1, o) => shell(pts(list), y0, y1, o) };
   }

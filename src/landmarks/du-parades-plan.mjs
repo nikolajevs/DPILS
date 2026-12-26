@@ -1,7 +1,7 @@
 import { pip } from '../buildings/warehouses.mjs';
 import { lmL, lmW } from './frame.mjs';
 import { box4, door, gap, inRing, pane, planKit } from './plan-kit.mjs';
-import { furnish } from './du-rooms.mjs';
+import { furnish, parse, rowOf } from './du-rooms.mjs';
 
 /* ---------- the new building of the university, Parādes iela 1, from the inside ----------
    One plan for the page (src/buildings/buildings.js, university.js, du-in.js) and for the game server (server/world.mjs),
@@ -22,7 +22,7 @@ const Q = Math.SQRT1_2, C0 = 6.9, C1 = 10.3;   // the two walls of the corridor
 const V = ([v, d]) => [13.5 + d, v], D = ([a, d]) => [13.5 + (a + d) * Q, 53.5 + (d - a) * Q], H = ([u, d]) => [u, 17.5 + d];
 const TV = ([n, e]) => [13.5 + (e + n) * Q, 102 + (e - n) * Q], TH = ([n, e]) => [96.1 + (e - n) * Q, 17.5 + (e + n) * Q];   // the end towers: e along the slanting front, n into the house
 const TOP = { eave: 14.35, flat: 17.2, hall: 7.5, low: 6.05, strip: 4.2, halls: 6.45, service: 4.1, ent: 2.35, gym: 3.35, dome: 21.4 };
-const PIT = -1.35, YARD = -5;   // the floor of the gym; under the open sky
+const PIT = -1, YARD = -5;   // the floor of the gym; under the open sky
 const SILL = 1, HEAD = 2.4, WIDE = 2.1;   // the windows of the wings
 
 // ---- the outlines of the parts, in the frame of the house
@@ -47,7 +47,6 @@ const COLUMNS = [...[13, 19, 25, 31, 37].map(a => [a, 0.2]), ...[7.2, 13, 19, 25
 const POSTS = [[51.4, 73.4], [56.4, 73.4], ...[0.4, 4.8, 9.2, 13.6, 18, 22.4].map(s => [61.2 + s * 0.711 + 0.25, 73.7 + s * 0.703 - 0.25])];
 
 /* ---- the rooms along the corridors, storey by storey: what each is and the coordinate it ends at (metres along the wing) */
-const parse = s => s.split(' ').map(q => { const [kind, end] = q.split(':'); return [kind, +end]; });
 const VW = ['cloak:69.6 class:78.6 office:81.6 class:90.6 office:96.6', 'class:69.6 class:75.6 office:78.6 class:87.6 class:96.6', 'class:66.6 lab:78.6 office:81.6 class:90.6 class:96.6', 'class:69.6 office:72.6 class:81.6 pc:90.6 office:96.6'].map(parse);
 const VE = ['wc:66.6 shop:73.8 class:81.6 office:84.6 class:93.6 office:96.6 wc:102.7', 'wc:66.6 gate:73.8 class:81.6 office:84.6 class:93.6 class:102.7', 'wc:66.6 class:75.6 office:78.6 class:87.6 pc:96.6 office:102.7', 'wc:66.6 lab:75.6 lab:84.6 office:87.6 class:96.6 office:102.7'].map(parse);
 const DO = [null, 'class:9 office:12 class:21 pc:27 office:30 class:39 class:48', 'class:12 class:21 office:24 office:27 class:36 class:48', 'lab:12 office:15 lab:24 class:33 office:36 class:48'].map(q => q && parse(q));
@@ -116,7 +115,10 @@ function build() {
   d.steps(25.72, 73.75, 0, 1, 1.7, 3, PIT, 0, { inside: true, stair: true, style: 'brick' });   // down to the gym
 
   // ======== the stairs, the lifts, the slabs, the roofs ========
-  for (const q of LIFTS) U.mass(0, 18, q);
+  for (const [i, q] of LIFTS.entries()) {
+    U.mass(0, 18, q);
+    for (const k of storeys) { q.forEach((p, j) => U.wall(p, q[(j + 1) % 4], LV[k], top(k), [], 0.06)); if (i) U.thing(k, 'lift', 54.45, 55.65, 27.68, 27.73, 2.2, { face: [0, -1] }); else U.thing(k, 'lift', 23.68, 23.73, 58.35, 59.55, 2.2, { face: [-1, 0] }); }
+  }
   const cage = { foot: 15.7, head: 12.1, end: 10.6, a0: 0.35, a1: 4.4 }, small = { foot: 5.3, head: 1.9, end: 0.3, lv: LV.slice(0, 4) };
   const wells = [tv.stairs({ ...cage, lv: LV }), th.stairs({ ...cage, lv: LV.slice(0, 4) }), v.stairs({ ...small, a0: 56.58, a1: 60.42, first: -1 }), h.stairs({ ...small, a0: 52.58, a1: 56.42 })];
   for (const k of upper) U.slab(LV[k] - SLAB, LV[k], WING, wells);
@@ -136,22 +138,7 @@ function build() {
 
   // ======== the rooms along the corridors ========
   const EDGE = 0.3, INNER = 15.7;
-  /* A row of rooms of the storey k along the corridor wall c, the windows at w; from: where it starts; ends: outlines of
-     the first and the last room where they are no rectangles; bare: no wall at its start, at its end */
-  const bank = (view, k, w, c, from, list, { first, last, bare = [], tail = 0, more = [] } = {}) => {
-    const y0 = LV[k], y1 = top(k), ops = more.slice(); let a = from;
-    list.forEach(([kind, b], i) => {
-      const e = Math.sign(c - w), flip = (i + k) % 2 === 1, n = k * 100 + P.rooms.length % 90 + 1, at = flip ? b - 0.45 - 1.1 : a + 0.45;
-      if (i ? true : !bare[0]) view.wall([a, w], [a, c], y0, y1, [], 0.07);
-      if (kind === 'pass') ops.push(gap(a + 0.9 - from, a + 2.5 - from, y0, 2.4)); else if (kind === 'gate') ops.push(gap((a + b) / 2 - 1.1 - from, (a + b) / 2 + 1.1 - from, y0, 2.4)); else if (kind === 'cloak') ops.push(gap(a + 0.6 - from, a + 1.8 - from, y0, 2.4), { a: a + 2.6 - from, b: b - 0.8 - from, y0: y0 + 1.05, y1: y0 + 2.4 });
-      else ops.push(door(at - from, y0, 1.1, kind === 'wc' ? 'plain' : 'oak'));
-      const pts = i === 0 && first ? first(b) : i === list.length - 1 && last ? last(a) : box4(a, b, w, c), r = view.room(k, pts, kind, { n, ch: y1 - y0 });
-      furnish(view, r, { a0: a, a1: b, w, c, e, flip, k }); a = b;
-    });
-    if (!bare[1]) view.wall([a, w], [a, c], y0, y1, [], 0.07);
-    view.wall([from, c], [a + tail, c], y0, y1, ops, 0.08);
-    return a;
-  };
+  const bank = rowOf(P, LV, top);
   for (const k of storeys) {
     const y0 = LV[k], y1 = top(k);
     // the wing towards Parādes iela, its end tower
@@ -208,7 +195,7 @@ function build() {
   d.wall([0.6, 0.15], [7.15, 0.15], 0, 3.95, [], 0.15); d.wall([43.6, 0.15], [49.3, 0.15], 0, 3.95, [], 0.15); d.wall([7.15, 0.15], [43.6, 0.15], 3.05, 3.95, [], 0.15);
   d.wall([7, 0], [7, -7.35], 0, 3.95, [door(1.6, 0, 1.2, 'oak')], 0.1); d.wall([7, -7.65], [7, -13.6], 0, 3.95, [], 0.15); d.wall([43.75, 0], [43.75, -7.35], 0, 3.95, [door(2.4, 0, 1.4, 'oak')], 0.1); d.wall([43.75, -7.65], [43.75, -13.7], 0, 3.95, [], 0.15);
   d.wall([6.9, -7.5], [43.85, -7.5], 0, 3.95, [door(1.1, 0, 1.4, 'oak'), door(10.4, 0, 1.4, 'oak'), door(13.2, 0, 1.4, 'oak'), door(22.4, 0, 1.4, 'oak'), door(25.4, 0, 1.4, 'oak'), door(34.8, 0, 1.4, 'oak')], 0.15);
-  d.room(0, [[7.1, -7.4], [43.65, -7.4], [43.65, 0], [7.1, 0]], 'foyer', { ch: 3.95 }); d.room(0, [[0.7, 0], [1.3, -11], [3.6, -13.4], [6.9, -13.45], [6.9, 0]], 'class', { n: 111, ch: 3.95 }); d.room(0, [[43.85, 0], [43.85, -13.5], [46.3, -13.4], [49, -11.7], [49.1, 0]], 'cor', { n: 120, ch: 3.95 });
+  d.room(0, [[7.1, -7.4], [43.65, -7.4], [43.65, 0.15], [7.1, 0.15]], 'foyer', { ch: 3.95 }); d.room(0, [[0.7, 0], [1.3, -11], [3.6, -13.4], [6.9, -13.45], [6.9, 0]], 'class', { n: 111, ch: 3.95 }); d.room(0, [[43.85, 0], [43.85, -13.5], [46.3, -13.4], [49, -11.7], [49.1, 0]], 'cor', { n: 120, ch: 3.95 });
   for (let i = 0; i < 4; i++) for (const a of [1.6, 3.9]) TD('desk', a, a + 1.3, -4.6 - i * 1.6, -4.05 - i * 1.6, 0.75, { face: [0, 1], chairs: 2, n: 5 }); TD('board', 2, 5, -0.12, -0.02, 1.2, { up: 0.9, face: [0, -1] }); TD('case', 44, 44.5, -11.6, -8.4, 2, { face: [1, 0] });
   for (const [a0, a1, e0, e1, end, rise, n] of [[7.15, 19.15, -11, -19.6, -21.5, 2.2, 112], [19.45, 31.15, -11, -22.2, -24.5, 2.8, 115], [31.45, 43.6, -11, -19.6, -21.6, 2.2, 118]]) {
     if (n > 112) d.wall([a0 - 0.15, -7.65], [a0 - 0.15, -21.55], 0, TOP.halls - 0.25, [], 0.12);

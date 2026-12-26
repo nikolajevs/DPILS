@@ -1,3 +1,5 @@
+import { box4, door, gap } from './plan-kit.mjs';
+
 /* ---------- the furniture of the rooms along the corridors of the university ----------
    For the plans of its buildings (du-main-plan.mjs, du-parades-plan.mjs). A room lies between a0 and a1 along the wing, from
    its window wall w to the wall of the corridor c (e: the way from one to the other, 1 or −1). flip: its door and its
@@ -28,4 +30,25 @@ function furnish(view, room, { a0, a1, w, c, e, flip, k }) {
   else if (kind === 'gate') { put('sofa', 0.3, 1.1, 1.2, 3.4, 0.8, [1, 0]); put('plant', L - 0.8, L - 0.2, 0.4, 1, 1.6); }
 }
 
-export { furnish };
+/* A row of rooms along a corridor, for a plan with the lists P, the levels LV, the ceilings top(k): of the storey k along the
+   corridor wall c, the windows at w; from: where it starts; list: [kind, end, flip]; first, last: outlines of the first and
+   the last room where they are no rectangles; bare: no wall at its start, at its end; tail: the corridor wall goes on; high:
+   the height of its doors */
+const rowOf = (P, LV, top) => (view, k, w, c, from, list, { first, last, bare = [], tail = 0, high = 2.12 } = {}) => {
+  const y0 = LV[k], y1 = top(k), ops = []; let a = from;
+  list.forEach(([kind, b, turn], i) => {
+    const e = Math.sign(c - w), flip = turn ?? (i + k) % 2 === 1, n = k * 100 + P.rooms.length % 90 + 1, at = flip ? b - 0.45 - 1.1 : a + 0.45;
+    if (i ? true : !bare[0]) view.wall([a, w], [a, c], y0, y1, [], 0.07);
+    if (kind === 'pass') ops.push(gap(a + 0.9 - from, a + 2.5 - from, y0, 2.4)); else if (kind === 'gate') ops.push(gap((a + b) / 2 - 1.1 - from, (a + b) / 2 + 1.1 - from, y0, 2.4)); else if (kind === 'cloak') ops.push(gap(a + 0.6 - from, a + 1.8 - from, y0, 2.4), { a: a + 2.6 - from, b: b - 0.8 - from, y0: y0 + 1.05, y1: y0 + 2.4 });
+    else ops.push(door(at - from, y0, 1.1, kind === 'wc' ? 'plain' : 'oak', high));
+    const pts = i === 0 && first ? first(b) : i === list.length - 1 && last ? last(a) : box4(a, b, w, c), r = view.room(k, pts, kind, { n, ch: y1 - y0 });
+    furnish(view, r, { a0: a, a1: b, w, c, e, flip, k }); a = b;
+  });
+  if (!bare[1]) view.wall([a, w], [a, c], y0, y1, [], 0.07);
+  view.wall([from, c], [a + tail, c], y0, y1, ops, 0.08);
+  return a;
+};
+// 'class:9 office!:12 lab=:15': the rooms of a row and where each ends; ! its door at that end, = at the other one
+const parse = s => s.split(' ').map(q => { const [kind, end] = q.split(':'); return /[!=]$/.test(kind) ? [kind.slice(0, -1), +end, kind.endsWith('!')] : [kind, +end]; });
+
+export { furnish, parse, rowOf };

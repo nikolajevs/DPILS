@@ -1,3 +1,4 @@
+import { duPlan } from './du-main-plan.mjs';
 import { paradesPlan } from './du-parades-plan.mjs';
 import { latgolaPlan } from './latgola-plan.mjs';
 
@@ -21,7 +22,7 @@ import { latgolaPlan } from './latgola-plan.mjs';
    The rest is what houseOpen and houseWalls (src/buildings/houses.mjs) read; or the plan answers itself:
 
      wh(fa)   its open parts for buildingAt (warehouses.mjs whAt), botWalls(): what the bots keep off [[x0, z0, x1, z1], …] */
-const MAKERS = [latgolaPlan, paradesPlan];
+const MAKERS = [latgolaPlan, paradesPlan, duPlan];
 function landmarkPlans(records, dec) {
   const out = new Map();
   for (const make of MAKERS) { const p = make(records, dec); if (p) out.set(p.id, p); else console.warn(`${make.name}: no such house in citydata.js`); }
