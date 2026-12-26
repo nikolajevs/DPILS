@@ -56,7 +56,7 @@ const LINE = [], CREW = [];   // the meshes that wait, the biggest last; what th
 let lost = null;   // the error of a helper that did not give back what it had
 const own = a => (a.byteLength === a.buffer.byteLength ? a : a.slice());   // a part of a buffer is sent with all of it
 
-// the big meshes of the scene that span more than two tiles, into the line; returns how many
+// the big meshes of the scene that span more than two tiles, into the line
 function lineUp(scene) {
   const todo = [], alone = new Map();
   scene.traverse(o => { const m = o.material; if (o.isMesh && m && !Array.isArray(m) && layered(m)) { const s = alone.get(o.renderOrder) || new Set(); s.add(m); alone.set(o.renderOrder, s); } });
@@ -73,16 +73,15 @@ function lineUp(scene) {
   for (const o of todo) {
     // does the material lift its vertices by the terrain (all built-in ones do, through project_vertex)?
     const m = o.material, g = o.geometry, as = Object.entries(g.attributes), lifts = TERR.on && !m.userData.noTerr && (!m.isShaderMaterial || /terrainH|project_vertex/.test(m.vertexShader));
-    LINE.push({ o, g, size: chunkOf(o, alone), lifts, names: as, R: as.map(([, a]) => mine(a.array)), S: as.map(([, a]) => a.itemSize), PQ: as.findIndex(([n]) => n === 'position'), index: mine(g.index.array) });
+    LINE.push({ o, g, size: chunkOf(o, alone), lifts, as, R: as.map(([, a]) => mine(a.array)), S: as.map(([, a]) => a.itemSize), PQ: as.findIndex(([n]) => n === 'position'), index: mine(g.index.array) });
     o.geometry = EMPTY; o.layers.disableAll();
   }
   LINE.sort((a, b) => a.index.length - b.index.length);
-  return todo.length;
 }
 // the tiles in the place of their mesh
-function putTiles({ o, g, names }, tiles, baked) {
+function putTiles({ o, g, as }, tiles, baked) {
   for (const { A, index, L, N, runs, box } of tiles) {
-    const t = new THREE.BufferGeometry(); names.forEach(([n, a], q) => t.setAttribute(n, new THREE.BufferAttribute(A[q], a.itemSize, a.normalized)));
+    const t = new THREE.BufferGeometry(); as.forEach(([n, a], q) => t.setAttribute(n, new THREE.BufferAttribute(A[q], a.itemSize, a.normalized)));
     t.setIndex(new THREE.BufferAttribute(index, 1)); t.userData = g.userData; if (runs) READY.set(t, { baked, L, N, runs, box });
     const c = new THREE.Mesh(t, o.material);
     c.renderOrder = o.renderOrder; c.castShadow = o.castShadow; c.receiveShadow = o.receiveShadow; c.customDepthMaterial = o.customDepthMaterial; c.customDistanceMaterial = o.customDistanceMaterial;
