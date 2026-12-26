@@ -298,9 +298,10 @@ button:focus-visible, a:focus-visible, .mini:focus-visible { outline: 2px solid 
 .mp-voice { position: fixed; left: 14px; top: 62px; z-index: 5; display: none; gap: 8px; align-items: center; font: 600 12px/1.2 var(--f-body); color: #fff; text-shadow: 0 1px 3px #000; pointer-events: none; }
 .mp .mp-voice { display: flex; }
 .mp-voice .mic { background: rgba(0, 0, 0, .45); padding: 3px 8px; border-radius: 4px; }
-.mp-voice[data-mic="on"] .mic::before { content: "● "; color: #6c6; } .mp-voice[data-talk="1"] .mic { background: #2f9e44; }
-.mp-voice .denied { display: none; color: #ff9b8f; } .mp-voice[data-mic="denied"] .denied { display: inline; }
-.mp-voice #mpVoiceList::before { content: "🔊 "; } .mp-voice #mpVoiceList:empty::before { content: ""; }
+.mp-voice[data-talk="1"] .mic { background: #2f9e44; }
+#mpVoiceMsg:empty, #mpVoiceList:empty { display: none; }
+.mp-voice[data-talk="1"] #mpVoiceMsg { color: #9ff0b1; } .mp-voice[data-bad="1"] #mpVoiceMsg { color: #ff9b8f; }
+.mp-voice #mpVoiceList::before { content: "🔊 "; }
 /* the sniper scope: a duplex reticle — thick outer posts, fine inner wires with mil dots, a red centre dot —
    behind a faint glass tint and the shadow of the tube rim */
 .mp-scope { position: fixed; inset: 0; z-index: 4; pointer-events: none; background: radial-gradient(circle at center, transparent 0, transparent 36vmin, #000 36.4vmin); }
@@ -863,7 +864,8 @@ body.dead .mp-slots { display: none; }
 .mp-me .kd { font: 600 12px/1 var(--f-body); font-variant-numeric: tabular-nums; color: var(--hud-dim); border-left: 1px solid var(--hud-line); padding-left: 9px; }
 .mp-me .kd small { display: block; font: 500 8px/1 var(--f-body); letter-spacing: .1em; opacity: .7; margin-bottom: 3px; }
 .mp-voice { left: var(--hud-l); top: 60px; text-shadow: var(--hud-shade); }
-.mp-voice .mic { padding: 4px 9px; border-radius: 7px; }
+.mp-voice .mic, #mpVoiceMsg, #mpVoiceList { padding: 4px 9px; border-radius: 7px; }
+#mpVoiceMsg, #mpVoiceList { background: var(--hud-glass); }
 .mp-feed { left: var(--hud-l); right: auto; top: 96px; justify-items: start; gap: 4px; max-width: min(380px, 60vw); font: 500 12.5px/1.25 var(--f-body); }
 .mp-feed div { padding: 5px 10px; border-radius: 8px; border-left-width: 2px; animation: feed-in-l .22s ease-out; }
 .mp-feed .mine, .mp-feed .dead { background: var(--hud-glass); }
@@ -2140,6 +2142,8 @@ body.cardrift #touch .t-word { text-decoration: line-through; }
   body.mp .mp-voice { top: calc(56px + env(safe-area-inset-top, 0px)); }
   body.mp .mp-feed { top: calc(56px + env(safe-area-inset-top, 0px)); max-width: min(300px, 40vw); }
   body.mp .mp-feed div:nth-last-child(n+4) { display: none; }
+  body.mp .mp-voice { max-width: min(300px, 40vw); flex-wrap: wrap; gap: 4px; }
+  body.mp:has(#mpVoiceMsg:not(:empty), #mpVoiceList:not(:empty)) .mp-feed { translate: 0 44px; }   /* the feed makes room while the radio has something to say */
   body.mp .mp-chat { bottom: calc(var(--hud-b) + 96px); width: min(360px, 46vw); }
   .mp-it, .mp-nd { pointer-events: auto; cursor: pointer; }
   .mp-it kbd, .mp-nadeset kbd { display: none; }

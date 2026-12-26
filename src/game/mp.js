@@ -30,6 +30,7 @@ import { setCycle } from '../render/lighting.js';
 import { big, closeMap, drawMini, mapTick } from '../ui/map.js';
 import { CH, addLine, openChat } from './chat.js';
 import { createVoice } from './voice.js';
+import { showRadio, showSpeakers } from './voice-hud.js';
 import { ambQuiet, ambStart, ambTick } from './ambience.js';
 import { statEvent } from './stats.js';
 import { playerKey, account } from './identity.js';
@@ -1293,7 +1294,7 @@ function respawn() {
 /* ---------- messages from the server ---------- */
 function onMsg(m) {
   switch (m.t) {
-    case 'hello': dayOf(m); if (m.drones) setDrones(m.drones); document.body.classList.add('ffa'); MP.match = null; if (m.match) setMatch(m.match); if (m.storm) { setStorm(m.storm); document.body.classList.toggle('storm', stormOn()); feed('Идёт шторм: одна жизнь, зона сужается — последний выживший побеждает', 'sys'); } else if (m.match) feed('Раунд ' + span(m.match.len) + ': вход открыт ' + span(m.match.joinMs) + ', последние ' + span(m.match.stormMs) + ' — шторм', 'sys'); MP.clan = m.clan ? m.clan.id : ''; MP.tag = m.clan ? m.clan.tag : ''; setWhere(stormOn() ? 'storm' : 'game'); voice = createVoice({ myId: () => MP.id, send: (to, d) => MP.ws.send(gamePacket({ t: 'rtc', to, d })), info: voiceInfo, onSpeaking: showSpeaking }); voice.setVolume(SET.voiceVol); CH.send = (text, team) => MP.ws.send(gamePacket({ t: 'chat', text, team })); MP.id = m.id; STATE.mpId = m.id; MP.name = m.name; MP.win = m.win; MP.server = m.server || ''; MP.board = m.board; mateChoice(); if (m.match) noteServer(m.srv || serverPick(), m.match.n); for (const e of m.board) addRemote(e.id, e.name, e.char);
+    case 'hello': dayOf(m); if (m.drones) setDrones(m.drones); document.body.classList.add('ffa'); MP.match = null; if (m.match) setMatch(m.match); if (m.storm) { setStorm(m.storm); document.body.classList.toggle('storm', stormOn()); feed('Идёт шторм: одна жизнь, зона сужается — последний выживший побеждает', 'sys'); } else if (m.match) feed('Раунд ' + span(m.match.len) + ': вход открыт ' + span(m.match.joinMs) + ', последние ' + span(m.match.stormMs) + ' — шторм', 'sys'); MP.clan = m.clan ? m.clan.id : ''; MP.tag = m.clan ? m.clan.tag : ''; setWhere(stormOn() ? 'storm' : 'game'); radio(); CH.send = (text, team) => MP.ws.send(gamePacket({ t: 'chat', text, team })); MP.id = m.id; STATE.mpId = m.id; MP.name = m.name; MP.win = m.win; MP.server = m.server || ''; MP.board = m.board; mateChoice(); if (m.match) noteServer(m.srv || serverPick(), m.match.n); for (const e of m.board) addRemote(e.id, e.name, e.char);
       MP.arena = m.arena || null; clearFx(); clearBlasts(); stopZoneSounds(); setItems(m.items); setBags(m.bags); for (const z of m.zones || []) { addZone(z); zoneSound(z); }   // the screens and patches already burning when we joined, the backpacks lying on the field
       cargoClock(m.now || Date.now()); clearCargo(); for (const id of [...marks.keys()]) markRemote(id, false); marks.clear();
       if (m.cargo) { cargoDrop(m.cargo); if (m.cargo.state === 'landed') cargoLand(m.cargo); }
@@ -1400,8 +1401,8 @@ function onMsg(m) {
     case 'kill': { feed(m.w === 12 ? labelOf(m.victim, m.vn) + '  ⚡ поглощён штормом' : m.w === W_CRASH && m.killer === m.victim ? labelOf(m.victim, m.vn) + '  🚗 авария' : TRANSIT_FEED[m.w] ? labelOf(m.victim, m.vn) + TRANSIT_FEED[m.w] : labelOf(m.killer, m.kn) + '  ➜  ' + labelOf(m.victim, m.vn) + (m.w === W_CAR ? '  (сбит машиной)' : m.w === W_CRASH ? '  (таран)' : m.w === 9 ? '  (граната)' : m.w === 8 ? '  (РГ-6)' : m.w === 11 ? '  (напалм)' : m.w === 10 ? '  (падение)' : m.head ? '  (в голову)' : ''), m.killer === MP.id ? 'mine' : m.victim === MP.id ? 'dead' : ''); if (m.killer === MP.id) { MP.kills++; if (m.victim !== MP.id) statEvent('kill', m); } if (m.victim === MP.id) { MP.deaths++; statEvent('death'); if (!MP.dead) die(m.w === 10 || TRANSIT_FEED[m.w] ? '' : m.kn, m.killer); if (!stormOn()) deadHow(m); } else { const rv = remotes.get(m.victim); if (rv && rv.buf.length) { rv.fallT = performance.now(); rv.corpse = corpseOf(rv, m); } } updatePanel(); break; }
     case 'alive': { const r = remotes.get(m.id); if (r) { r.buf.length = 0; r.fallT = 0; } break; }
     case 'board': MP.board = m.board; { const me = m.board.find(e => e.id === MP.id); if (me) { MP.clan = me.clan || ''; MP.tag = me.tag || ''; holyMe(holyUnit()); P.speedMul = holySpeedMul(); } mateChoice(); }   // the own team first: the others' tags are read against it
-      for (const e of m.board) { const r = addRemote(e.id, e.name, e.char); if (r) { r.bot = !!e.bot; r.name = label(e); r.clan = e.clan || ''; if (r.nm.textContent !== r.name) r.nm.textContent = r.name; const char = parseChar(e.char); if (char !== r.char) { r.char = char; rebuildAvatar(r); } } if (e.id === MP.id) { MP.kills = e.kills; MP.deaths = e.deaths; } } for (const id of [...remotes.keys()]) if (!m.board.some(e => e.id === id)) dropRemote(id); drawBoard(); updatePanel(); if (voice) voice.setPeers(m.board.filter(e => e.id !== MP.id && !e.bot).map(e => e.id)); break;
-    case 'left': dropRemote(m.id); break;
+      for (const e of m.board) { const r = addRemote(e.id, e.name, e.char); if (r) { r.bot = !!e.bot; r.name = label(e); r.clan = e.clan || ''; if (r.nm.textContent !== r.name) r.nm.textContent = r.name; const char = parseChar(e.char); if (char !== r.char) { r.char = char; rebuildAvatar(r); } } if (e.id === MP.id) { MP.kills = e.kills; MP.deaths = e.deaths; } } for (const id of [...remotes.keys()]) if (!m.board.some(e => e.id === id)) dropRemote(id); drawBoard(); updatePanel(); break;
+    case 'left': dropRemote(m.id); if (voice) voice.drop(m.id); break;
     case 'bump': carBump(m); break;   // the server saw his car meet another driven one
     case 'car': carMsg(m.c); break;   // a car parked, taken or let go (vehicles.js)
     case 'knock': carKnock(m); break;
@@ -1476,7 +1477,7 @@ function onMsg(m) {
     case 'heal': { const got = m.hp - MP.hp; MP.hp = m.hp; MP.meds = m.meds; if (!m.quiet) { const auto = autoMedAt && performance.now() - autoMedAt < 2000; autoMedAt = 0; feed((auto ? 'Автоаптечка' : 'Аптечка') + ': +' + got + ' HP', 'sys'); tone(440, 660, 0.16, 0.25, 'sine'); } if (m.regen) regenMark(); updatePanel(); break; }   // quiet: the health that comes back by itself, the race's regen and the prize top-up, no kit fanfare
     case 'boom': blastFx(m, m.k === 'gl' ? 0.75 : 1); break;   // the RG-6's round: a smaller blast — quieter, a shorter reach of the flash and the deafness
     case 'say': addLine(m, MP.id); if (m.id !== MP.id) tone(900, 700, 0.05, 0.08, 'sine'); break;
-    case 'rtc': if (voice) voice.signal(m.from, m.d); break;
+    case 'air': if (voice) voice.answer(m); break;
     case 'win': { nadeCancel(); const mine = m.mode === 'storm' ? stormWon(m) : m.mvp === MP.id, row = m.rows.find(r => r.id === MP.id); statEvent('round', { win: mine, kills: row ? row.kills : 0 }); showSummary(m); break; }
     case 'round': mendFences(); raiseHedges(); setItems(m.items); el('mpEnd').hidden = true; el('stormDead').hidden = true; clearInterval(endTimer); stopStormAuto(); clearCargo(); clearHoly(); clearSiege(); clearDrones(); P.speedMul = 1; for (const id of [...marks.keys()]) markRemote(id, false); marks.clear(); cargoSelf(0); break;
     case 'match': setMatch(m); break;
@@ -1589,7 +1590,8 @@ function join() {
   let ws; try { ws = new WebSocket(gameUrl()); } catch (e) { msg.textContent = 'Неверный адрес сервера.'; el('goPlay').disabled = false; return; }
   MP.ws = ws; MP.started = false;
   ws.onopen = () => { const s = takeNext(MP.spawn); ws.send(JSON.stringify({ t: 'join', dac: 1, name, char: el('mpChar').value || undefined, key: playerKey() || undefined, ...s })); };
-  ws.onmessage = e => { try { const m = JSON.parse(e.data); netSample(e.data.length, m.t === 'snap'); onMsg(m); } catch (err) { console.error(err); } };
+  ws.binaryType = 'arraybuffer';
+  ws.onmessage = e => { if (typeof e.data !== 'string') { netSample(e.data.byteLength, false); if (voice) voice.hear(e.data); return; } try { const m = JSON.parse(e.data); netSample(e.data.length, m.t === 'snap'); onMsg(m); } catch (err) { console.error(err); } };
   ws.onerror = () => { if (!MP.started) msg.textContent = 'Не удалось подключиться к ' + url; };
   ws.onclose = () => { setWhere('lobby'); nadeCancel(); stopZoneSounds(); el('nadeWarn').hidden = true; clearStorm(); clearSiege(); clearDrones(); document.body.classList.remove('storm', 'storm-out', 'match-soon'); if (MP.started) { el('mpDead').hidden = true; el('stormDead').hidden = true; el('mpOver').hidden = false; if (document.pointerLockElement) document.exitPointerLock(); } else { el('goPlay').disabled = false; if (!/^(Этот аккаунт|Обновите страницу|На сервере|Не удалось|Сервер пускает|Шторм|Раунд|Такого|Вас исключил|Аккаунт заблокирован)/.test(msg.textContent)) msg.textContent = 'Соединение закрыто.'; } };
 }
@@ -1663,7 +1665,7 @@ const SEATS = ['w1', 'w2', 'w3', 'w4', 'w5'];   // in a car: the wheel, then the
 window.addEventListener('keydown', e => {
   if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;   // typing in the chat box
   if (!MP.on || e.repeat) return;
-  if (e.code === SET.keys.voice && voice) { if (!voice.hasMic) { voice.enableMic().then(ok => { el('mpVoice').dataset.mic = ok ? 'on' : 'denied'; }); } else voice.talk(true); }
+  if (e.code === SET.keys.voice && voice) voice.press();
   else if (!MP.dead && (e.code === SET.keys.chat || e.code === SET.keys.teamChat || e.code === 'Enter')) { e.preventDefault(); nadeCancel(); openChat(e.code === SET.keys.teamChat && !!MP.clan); }
   else if (!MP.dead && e.code === SET.keys.use) carUse();   // a car of the garage, anybody's: in at its door, out of it (vehicles.js)
   else if (!MP.dead && driving() && e.code === SET.keys.carView) carView();
@@ -1687,8 +1689,8 @@ window.addEventListener('keydown', e => {
   else if (e.code === SET.keys.board) { e.preventDefault(); el('mpBoard').hidden = false; drawBoard(); }
   else if ((e.code === 'Enter' || (e.code === 'Space' && MP.specMode !== 2)) && MP.dead) { e.preventDefault(); respawn(); }   // in the free camera Space is up, Enter respawns
 });
-window.addEventListener('blur', () => carHorn(false));
-window.addEventListener('keyup', e => { if (e.code === SET.keys.grenade) carHorn(false); if (e.code === SET.keys.board) el('mpBoard').hidden = true; if (e.code === SET.keys.voice && voice) voice.talk(false); });
+window.addEventListener('blur', () => { carHorn(false); if (voice) voice.release(); });   // the release of a held key goes to another window: nobody stays on the air
+window.addEventListener('keyup', e => { if (e.code === SET.keys.grenade) carHorn(false); if (e.code === SET.keys.board) el('mpBoard').hidden = true; if (e.code === SET.keys.voice && voice) voice.release(); });
 
 /* ---------- the crosshair ----------
    Four lines and a dot (a ring for the shotgun) whose gap follows the real angular spread of the shots, projected to
@@ -1831,7 +1833,7 @@ function slowedK(now) { const t = (now - slowed.at) / (slowed.leg ? 1100 : 380);
 function mpTick(dt) {
   if (!MP.on) return;
   const now = performance.now(), t = now - 120;
-  if (voice) voice.update(dt); ambTick(dt); statEvent('tick', { dt }); if (stormState.on) stormTick(dt, now);
+  if (voice) voice.update(); ambTick(dt); statEvent('tick', { dt }); if (stormState.on) stormTick(dt, now);
   reloadTick(now); recoilTick(dt, now); swayTick(dt); MP.supp = Math.max(0, MP.supp - dt / 2.4);
   P.steady = MP.scope && !MP.dead && !MP.reloadAt && !!aimMode();   // the sights are coming up or at the eye: no sprint (player.js step)
   { const dim = $('mpSupp'), k = MP.supp > 0.04 && !MP.dead ? MP.supp : 0; if (dim.hidden === k > 0) dim.hidden = !k; if (k) dim.style.opacity = (0.85 * k).toFixed(2); }
@@ -2067,15 +2069,13 @@ function mpLabels() {
     r.tag.hidden = false; r.tag.style.transform = 'translate(' + x.toFixed(0) + 'px,' + y.toFixed(0) + 'px) translate(-50%,-100%) scale(' + k.toFixed(2) + ')';
   }
 }
-// the voice chat: how audible a player is (a teammate always, an enemy within 30 m) and who is speaking now
-function voiceInfo(id) {
-  const r = remotes.get(id); if (!r) return null; const p = r.buf[r.buf.length - 1];
-  return { mate: isMate(r), dist: p ? Math.hypot(p.x - P.x, p.y - P.y, p.z - P.z) : 1e9 };
-}
-function showSpeaking(ids, me) {
-  const box = el('mpVoice'); box.dataset.talk = me ? '1' : '0';
-  const names = ids.map(id => nameOf(id)).join(', '); const list = el('mpVoiceList'); if (list.textContent !== names) list.textContent = names;
-  for (const [id, r] of remotes) r.speaking = ids.includes(id);   // mpLabels shows it
+// the radio of this fight (voice.js): it lives in its socket
+function radio() {
+  if (voice) voice.close(); const ws = MP.ws, me = voice = createVoice({
+    audio: ac, send: b => { if (ws.readyState === 1) ws.send(b); }, jam: () => ws.bufferedAmount,
+    onState: s => { showRadio(s, me.mates.map(nameOf)); if (s === 'air') tone(1500, 1500, 0.05, 0.07); },   // the beep: talk
+    onSpeaking: ids => { showSpeakers(ids.map(nameOf)); for (const [id, r] of remotes) r.speaking = ids.includes(id); } });   // mpLabels shows it
+  voice.setVolume(SET.voiceVol);
 }
 // teammates on the maps; an enemy shows for two seconds after it fires
 STATE.mapOverlay = (ctx, cx, cz, ppm, w, h) => {
