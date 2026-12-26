@@ -42,6 +42,7 @@ export function wearMsg(c, m, mine, now) {
 // the driver's page tells what its own drive broke: a second and a half apart, at once when he gets out (at)
 export function tellWear(c, send, now, at = false) {
   if (c.land) { const was = flats(c); if (landWear(c, c.land) && flats(c) !== was) loosen(c, was); c.land = 0; }
+  if (c.strike) { const was = flats(c); if (landWear(c, c.strike[1], c.strike[0]) && flats(c) !== was) loosen(c, was); c.strike = null; }   // a kerb
   if (!c.wear || repairing(now) || !(at || now - B.sent > 1500)) return;
   B.sent = now; const w = packWear(c), s = JSON.stringify(w); if (!w || s === B.told) return;
   B.told = s; send({ t: 'worn', w });
