@@ -42,7 +42,7 @@ import { P } from './game/player.js';
 import './ui/places.mjs';
 import { TX, buildTransit, setClock, startRoutes } from './transit/transit.js';
 import { LIDAR_STATS, buildTrees } from './world/trees.js';
-import { GRASS, buildGrass, firstMap } from './world/grass.js';
+import { GRASS, askGrass, buildGrass, firstMap } from './world/grass.js';
 import { PSTAT } from './landmarks/parking.js';
 import { SER_STAT } from './buildings/series.js';
 import { GUB_STAT } from './landmarks/gubisce.js';
@@ -183,7 +183,7 @@ const step = (key, text, share = 1, reported = false) => {
     // draws the city: the cubes of the reflections, then the first frame (shadow map, environment, post-processing)
     shrinkCanvases(scene);   // a touch screen: the big canvases of the city at half their size, before they are uploaded (src/render/shrink.js)
     if (TOOL.look) { TOOL.look({ P, STATE, camera, scene, terrainH }); updateLod(); }
-    await step('shaders', 'Готовлю шейдеры…', 1, true); await warmUp(f => loading.part(f), loading.frame, TOOL.sees); firstMap();
+    await step('shaders', 'Готовлю шейдеры…', 1, true); if (!TOOL.sees) askGrass(); await warmUp(f => loading.part(f), loading.frame, TOOL.sees); firstMap();
     await step('probes', 'Снимаю отражения города…'); await captureProbes();   // the city cubes for water and glass, once per time of day
     await step('frame', 'Рисую первый кадр…'); frame(performance.now(), false);
     await warmSamples(false);

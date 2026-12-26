@@ -12,7 +12,7 @@ import { camShake } from './nades.js';
 import { perfSample, perfTick } from './perf.js';
 import { updateTags, updateTransit } from '../transit/transit.js';
 import { lmTick } from '../landmarks/index.js';
-import { lazyTick } from '../landmarks/lazy-tiles.js';
+import { aheadLeft, lazyTick } from '../landmarks/lazy-tiles.js';
 import { ladTick } from '../buildings/ladders.js';
 import { detailEye, sky, terrainH } from '../world/terrain.js';
 import { U, camera, renderer, scene } from '../render/renderer.js';
@@ -65,7 +65,10 @@ function frame(now, loop = true) {
      drawn all the same: the shadow maps and the uploads are done before the fight). perf.js leaves these frames out. */
   hiddenFor = view.classList.contains('shown') ? 0 : hiddenFor + dt;
   STATE.cityHidden = hiddenFor > 1.5 && !STATE.warmView;   // the place of the spawn is drawn behind the card before the fight (mp.js enterFight)
-  if (STATE.cityHidden) return;
+  if (STATE.cityHidden) {   // but the place the player will come to is built meanwhile (lookAhead, src/landmarks/lazy-tiles.js)
+    if (aheadLeft()) { if ((STATE.lodTimer -= dt) <= 0) { STATE.lodTimer = 0.3; updateLod(); } lazyTick(); }
+    return;
+  }
   const bob = (!P.fly && STATE.started && !reduceMotion) ? Math.sin(P.walked * 2.1) * 0.035 : 0;
   if (!carCam(camera, dt)) { camera.position.set(P.x, P.y + bob - (reduceMotion ? 0 : P.land), P.z); camera.rotation.set(P.pitch, P.yaw, 0); } aimPunch(camera); camShake(camera);   // carCam: behind the car or from its seat (vehicles.js)   // the flinch of a hit on you, then the jolt of a grenade's blast near you; P.land: the dip of a hard landing
   const far = GFX.far + Math.max(0, P.y - 2) * 9; scene.fog.far = far;

@@ -52,13 +52,24 @@ const bindInv = f => { cb = f; };
 const GEO = { box: new THREE.BoxGeometry(1, 1, 1), sph: new THREE.SphereGeometry(0.12, 10, 8), ring: new THREE.CylinderGeometry(0.45, 0.45, 0.02, 20), tube: new THREE.CylinderGeometry(0.045, 0.045, 0.34, 14) };
 const mat = c => worldSpace(new THREE.MeshLambertMaterial({ color: c }));
 const gunRing = new THREE.RingGeometry(0.53, 0.56, 48).rotateX(-Math.PI / 2);
+/* The ring under an item: one material for each kind, never disposed. Each item had its own, and it went with the item
+   when the player was 185 m away: with the last ring its shader program went too. A respawn took all the rings of the old
+   place away at once, and the first ring of the new one had its program compiled and linked anew in the very frame of
+   the spawn, the page waiting for it. */
+const RINGS = new Map();
+function ringMat(kind) {
+  let m = RINGS.get(kind);
+  if (!m) { m = worldSpace(new THREE.MeshBasicMaterial({ color: KINDS[kind].color, transparent: true, opacity: kind === 'gun' ? 0.9 : 0.35, depthWrite: false })); m.userData.pooled = true; RINGS.set(kind, m); }
+  return m;
+}
+const ringSample = () => new THREE.Mesh(gunRing, ringMat('gun'));   // for the warm-up of the shaders (mp.js loadModels)
 function makeMesh(it) {
   const { kind } = it;
   const g = new THREE.Group();
   const body = new THREE.Group();
   g.userData.body = body; g.add(body);
   fillBody(body, it);
-  const ring = new THREE.Mesh(kind === 'gun' ? gunRing : GEO.ring, worldSpace(new THREE.MeshBasicMaterial({ color: KINDS[kind].color, transparent: true, opacity: kind === 'gun' ? 0.9 : 0.35, depthWrite: false })));
+  const ring = new THREE.Mesh(kind === 'gun' ? gunRing : GEO.ring, ringMat(kind));
   ring.position.y = 0.02; g.add(ring);
   g.userData.item = kind;
   return g;
@@ -610,4 +621,4 @@ window.addEventListener('blur', () => { escDown = false; });
 $('mpInvClose').onclick = () => closeInv();
 box.addEventListener('click', e => { if (e.target === box) closeInv(); });
 
-export { KINDS, pickupName, SLOT_SVG, ITEM_SVG, ABOUT, SHORT, KEY_ORDER, gunTag, setPic, itemName, sightName, itemsLine, bindInv, setItems, itemBack, itemTook, clearItems, tickItems, renderInv, invTick, openInv, closeInv, toggleInv, invOpen, addBag, setBags, bagEnd, bagOf, clearBags };
+export { KINDS, pickupName, SLOT_SVG, ITEM_SVG, ABOUT, SHORT, KEY_ORDER, gunTag, setPic, itemName, sightName, itemsLine, bindInv, setItems, itemBack, itemTook, clearItems, ringSample, tickItems, renderInv, invTick, openInv, closeInv, toggleInv, invOpen, addBag, setBags, bagEnd, bagOf, clearBags };

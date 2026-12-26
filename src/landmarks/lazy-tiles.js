@@ -27,29 +27,34 @@ import { LMB } from './core.js';
 
    How much of a frame: AHEAD while all that should be seen stands and the tiles ahead of the eye are being built (a drive
    of 40 m/s through the city asks for 0.6 ms a frame on average); LATE while something nearer than its r is missing;
-   RUSH while something is missing nearer than soon, after a jump across the city (a respawn): a few frames then, unnoticed,
-   against a stall of a tenth of a second and more. Only what stands right at the eye (now) is built at once then, all of
-   it together for no longer than STALL; and behind the card of a fight that is about to begin (STATE.warmView,
-   src/game/mp.js) nobody sees the frames wait. */
-const MARGIN = 300, NOW = 30, SOON = 150, PIECE = 24000;   // metres, metres, metres, vertices
-const AHEAD = 2, LATE = 4, RUSH = 10, STALL = 25, HIDDEN = 20;   // milliseconds
-let QUEUE = [], stall = STALL;   // stall: what is left of it in this frame
+   RUSH while something is missing nearer than soon. While the place of a spawn is covered (STATE.warmView, src/game/mp.js)
+   nobody sees the frames wait: HIDDEN. No frame gives more: what stood right at the eye used to be built at once, for up to
+   25 ms, with every LOD — and beside a big house (Vienības nams, 1–2 s of work) the picture jerked three times a second
+   for as long as it was being built.
+
+   lookAhead(x, z): the place the player is about to come to — chosen while he lies dead or stands in the lobby. Its tiles
+   are built then, from the same queue, unseen, and are there when he comes; without it a respawn began with seconds of
+   building at RUSH a frame. lookAhead() forgets it. */
+const MARGIN = 300, SOON = 150, PIECE = 24000;   // metres, metres, vertices
+const AHEAD = 2, LATE = 4, RUSH = 8, NEXT = 6, HIDDEN = 20;   // milliseconds; NEXT: for the place looked ahead to
+let QUEUE = [], next = null, asked = false;   // the place looked ahead to, [x, z]; asked: no LOD has seen it yet
+const lookAhead = (x, z) => { next = x === undefined ? null : [x, z]; asked = !!next; STATE.lodTimer = 0; };
 
 /* The tiles of one kind { x0, z0, s: the size, … } about the eye at (x, z), h above the ground (counted half).
-   now, soon, margin, keep: metres, as above; reach: how far the shadows of what is in a tile go (-Infinity: it throws none) */
-function lazyLod(tiles, x, z, h, r, build, { now = NOW, soon = SOON, margin = MARGIN, keep = 2 * MARGIN, reach } = {}) {
+   soon, margin, keep: metres, as above; reach: how far the shadows of what is in a tile go (-Infinity: it throws none) */
+function lazyLod(tiles, x, z, h, r, build, { soon = SOON, margin = MARGIN, keep = 2 * MARGIN, reach } = {}) {
   QUEUE = QUEUE.filter(q => q.tiles !== tiles);
   for (const t of tiles) {
-    const dx = Math.max(t.x0 - x, 0, x - t.x0 - t.s), dz = Math.max(t.z0 - z, 0, z - t.z0 - t.s), d = Math.hypot(dx, dz, h * 0.5);
-    if (d > r + keep) { if (t.m || t.it) free(t); continue; }
+    const d = Math.hypot(off(t, x, z), h * 0.5), e = next ? off(t, ...next) : Infinity;   // e: from the place looked ahead to
+    if (d > r + keep && e > r + keep) { if (t.m || t.it) free(t); continue; }
     if (t.m) { const on = d < r; if (on !== t.m.visible) { t.m.visible = on; shadowsChanged(d, reach); } }
-    if (t.whole || d > r + margin) continue;
-    const q = { t, d, r, soon, reach, build, tiles };
-    if (d < Math.min(now, r * 0.5) && stall > 0) { const t0 = performance.now(), done = work(q, t0 + stall); stall -= performance.now() - t0; if (done) continue; }
-    QUEUE.push(q);
+    if (t.whole || (d > r + margin && e > r)) continue;
+    QUEUE.push({ t, d, e, r, soon, reach, build, tiles });
   }
-  QUEUE.sort((p, q) => p.d - q.d);
+  QUEUE.sort((p, q) => Math.min(p.d, p.e) - Math.min(q.d, q.e));
 }
+// metres from (x, z) to the square of a tile
+const off = (t, x, z) => Math.hypot(Math.max(t.x0 - x, 0, x - t.x0 - t.s), Math.max(t.z0 - z, 0, z - t.z0 - t.s));
 function free(t) {
   if (t.m) { scene.remove(t.m); t.m.traverse(o => { if (o.isMesh) o.geometry.dispose(); }); }
   t.m = t.it = null; t.whole = false;
@@ -74,13 +79,15 @@ function add(t, m, d, r, reach) {
   if (t.m.visible) shadowsChanged(d, reach);
 }
 function lazyTick() {
-  stall = STALL; if (!QUEUE.length) return;
-  const ms = STATE.warmView ? HIDDEN : QUEUE.some(q => q.d < q.soon) ? RUSH : QUEUE.some(q => q.d < q.r) ? LATE : AHEAD, until = performance.now() + ms;
+  const ms = STATE.warmView ? HIDDEN : QUEUE.some(q => q.d < q.soon) ? RUSH : QUEUE.some(q => q.e < q.r) ? NEXT : QUEUE.some(q => q.d < q.r) ? LATE : AHEAD, until = performance.now() + ms;
+  asked = false;
   while (QUEUE.length && performance.now() < until && work(QUEUE[0], until)) QUEUE.shift();
 }
 
-// for the tools (tools/quick.mjs): how many tiles wait to be built round the eye
-const lazyLeft = () => QUEUE.length;
+// how many tiles wait to be built round the eye: all of them (tools/quick.mjs), or those that should be seen near it by now
+const lazyLeft = (near = false) => (near ? QUEUE.filter(q => q.d < Math.min(q.r, q.soon)).length : QUEUE.length);
+// whether the place looked ahead to still waits for some of its tiles
+const aheadLeft = () => !!next && (asked || QUEUE.some(q => q.e < q.r));
 
 /* A material that only such tiles use: the scene holds a speck of it from the load on, deep under the ground, so that its
    programs — of its shadow too — are compiled with those of the city (src/render/programs.js), not when the first tile of
@@ -97,4 +104,4 @@ const SPECK = [[0, -400, 0], [0.001, -400, 0], [0.001, -400, 0.001], [0, -400, 0
 // one drawn as the landmarks are (core.js LMB)
 function lmSpeck(mat) { const b = new LMB(); b.q(...SPECK, [0, 1, 0], [0, 0, 1, 0, 1, 1, 0, 1], [255, 255, 255]); return speck(b.mesh(mat)); }
 
-export { PIECE, SPECK, lazyLeft, lazyLod, lazyTick, lmSpeck, speck };
+export { PIECE, SPECK, aheadLeft, lazyLeft, lazyLod, lazyTick, lmSpeck, lookAhead, speck };

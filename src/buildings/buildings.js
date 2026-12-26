@@ -131,7 +131,7 @@ function* detailBuild(t) {
   for (let i = 0; i < kinds.length; i++) { yield* done[i]; yield take(kinds[i]); }
 }
 function drawLate(r, set, K, N) { r.set = set; r.K = K; r.N = N; building(r.id, r); r.set = r.K = r.N = null; }
-function detailLod(x, z, h, r) { lazyLod(DLIST ||= [...DTILES.values()], x, z, h, r, detailBuild, { now: 0 }); nearLod(x, z, h, r); }
+function detailLod(x, z, h, r) { lazyLod(DLIST ||= [...DTILES.values()], x, z, h, r, detailBuild); nearLod(x, z, h, r); }
 
 async function buildBuildings(from, to) {
   for (let id = from; id < to; id++) { if (due()) await pause(); building(id); }

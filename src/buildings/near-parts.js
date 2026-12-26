@@ -29,6 +29,6 @@ function* build(t) {
   yield take();
 }
 // with the LOD (src/buildings/buildings.js, detailLod): r how far the details of the houses are drawn on this device
-function nearLod(x, z, h, r) { lazyLod(LIST ||= [...TILES.values()], x, z, h, Math.min(NEAR_R, r * 0.4), build, { now: 0, soon: 0, margin: AHEAD, keep: 2 * AHEAD, reach: -Infinity }); }
+function nearLod(x, z, h, r) { lazyLod(LIST ||= [...TILES.values()], x, z, h, Math.min(NEAR_R, r * 0.4), build, { soon: 0, margin: AHEAD, keep: 2 * AHEAD, reach: -Infinity }); }
 
 export { nearLod, nearParts };
