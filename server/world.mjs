@@ -220,7 +220,7 @@ export function loadWorld() {
     for (const b of near) if (b.wh.ways) for (const r of b.wh.ways) if (ringPip(x, z, r.ring)) return rampY(r, x, z);   // the steps in the doorway of an arsenal, the ramps of a shop, also of one into the hall next door
     for (const b of near) { const w = b.wh, ib = w.ib; if (x >= ib[0] && x <= ib[2] && z >= ib[1] && z <= ib[3] && w.floor > g && ringPip(x, z, w.inner)) {
       if (w.ramps) for (const r of w.ramps) if (r.entry && ringPip(x, z, r.ring)) return rampY(r, x, z);   // the steps inside the door of a standard block
-      return w.floor; } }
+      const low = w.lows?.find(q => ringPip(x, z, q.ring)); return low ? Math.max(g, low.y) : w.floor; } }   // lows: a part of the ground floor lower than the rest, a yard within the outline (the gym and the recess of src/landmarks/du-parades-plan.mjs)
     if (inFort(x, z)) { const up = doorSteps(x, z); if (up != null && up > g) return up; }   // the steps before the doors of the artillery arsenal
     return g;
   }

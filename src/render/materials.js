@@ -642,7 +642,12 @@ vec3 iWood(vec3 c, float id, float u, float v, float len, float width, float fw,
   return wood * (1.0 + (grain - 0.725) * 0.27 * iNear(0.045, fw)) * (1.0 - 0.46 * iLine(d, 0.0015, fw));
 }
 vec3 insideSurf(vec3 c, float s, float sd, float style, vec2 p, float hy, float fw, inout float rough) {
-  if (s < 0.5) return c;
+  if (s < 0.5) {
+    if (style < 2.5) return c;
+    vec2 q = p / vec2(0.26, 0.077); q.x += 0.5 * mod(floor(q.y), 2.0);   // facing brick (src/landmarks/du-in.js)
+    float jt = max(iJoint(q.x, 0.022, fw / 0.26), iJoint(q.y, 0.075, fw / 0.077)); rough = 0.9;
+    return mix(c * mix(1.0, 0.84 + 0.3 * h12(floor(q) + sd * 31.0), iNear(0.16, fw)), vec3(0.52, 0.49, 0.45), jt * 0.8);
+  }
   if (s < 1.5) return iJoinery(c, style, vec2(p.x, hy), fw, rough);
   if (s < 2.5) { rough = 0.95; return c * (0.97 + 0.05 * wvn(p * 1.7 + sd * 23.0)); }
   vec3 white = vec3(0.82, 0.8, 0.74) * (0.96 + 0.06 * wvn(p * 1.9 + sd * 40.0));
