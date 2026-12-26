@@ -13,7 +13,7 @@
    answer made while it went to the page (clone), or its bytes read here, cost the tab 100 MB on the first visit, just
    before the city is built.
 
-   Not touched at all: the page itself and its code (index.html, assets/), the server of the game (/auth, /stash, /health,
+   Not touched at all: the page itself and its code (index.html, assets/ but for the finished parts of the city), the server of the game (/auth, /stash, /health,
    /leaderboard, /admin, the WebSockets), other addresses, requests of a part of a file. If anything here fails — no list,
    no room, no storage — the request goes to the server as if there were no worker.
 
@@ -24,7 +24,7 @@
 'use strict';
 const CACHE = 'dpils-files', LIST = 'assets/files.json', LIST_MS = 5 * 60000;
 const LIST_WAIT = 8000, READ_WAIT = 5000;   // how long the files wait for the list, and for the storage, before they go to the server
-const KEPT = /^(?:(?:models|textures|sounds)\/.+|(?!sw\.js$)[\w-]+\.js)$/;   // the folders of the build and the city data beside the page
+const KEPT = /^(?:(?:models|textures|sounds)\/.+|assets\/ready-[\w-]+\.bin|(?!sw\.js$)[\w-]+\.js)$/;   // the folders of the build, the finished parts of the city (tools/ready.mjs) and the city data beside the page
 const ROOT = new URL('./', self.location.href);
 
 // the path of an address inside the site ('' is the page), or null for another address and for one with a query

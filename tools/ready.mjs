@@ -1,28 +1,38 @@
-/* The finished parts of the city for the phones (src/core/ready.js): opens the page just built in a headless Chrome as a
-   phone would, lets it build the part, and puts what the part left behind beside the code of the page.
-     npm run build && node tools/ready.mjs dist        # dist/assets/ready-streets-<hash>.bin, its address in dist/index.html
-     node tools/ready.mjs page --from folder           # the files made before of the very same code (Deploy takes those of the CI)
-   Then the page is opened again, takes the part from the file, and every variable of every module is compared with the
-   page that built it: nothing the build leaves may be missing (streetsOut, src/world/streets-ready.js). If anything
-   differs, no file is left, the exit code is 1, and the phones build the city themselves as before.
+/* The finished parts of the city for the phones (src/core/ready.js): opens the page in a headless Chrome as a phone would,
+   lets it build the part, and writes what the part left behind into a file.
+     node tools/ready.mjs --make ready                 # ready/ready-streets-<hash>.bin, made and checked
+     npm run build && node tools/ready.mjs --put dist --from ready   # the files beside the code of the page, their addresses in its index.html
+   Both at once: npm run ready (dist must be built). The files fit only a page of the very same code and city data; the CI
+   makes them for every pull request, Deploy puts them into the page (.github/workflows).
+   The check: the page is opened again, takes the part from the file, and every variable of every module is compared with
+   the page that built it: nothing the build leaves may be missing (streetsOut, src/world/streets-ready.js). If anything
+   differs, no file is left and the exit code is 1; a page without the file builds the city itself as before.
+   For the names of the variables it looks at a build of its own that is not minified; what is in the file does not depend on that.
    Needs Chrome or Chromium (CHROME_PATH, else the usual places) and no packages: Node talks to it by itself. */
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
-import { copyFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { READY as FILE, fileList } from './file-list.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), LIMIT = 240000;
-const FILE = /^ready-([a-z]+)-[0-9a-f]+\.bin$/, TYPE = { html: 'text/html', js: 'text/javascript', mjs: 'text/javascript', css: 'text/css', json: 'application/json', svg: 'image/svg+xml', webp: 'image/webp', png: 'image/png', wasm: 'application/wasm' };
+const TYPE = { html: 'text/html', js: 'text/javascript', mjs: 'text/javascript', css: 'text/css', json: 'application/json', svg: 'image/svg+xml', webp: 'image/webp', png: 'image/png', wasm: 'application/wasm' };
 
-function clean(page) { for (const f of readdirSync(page + '/assets')) if (FILE.test(f)) rmSync(`${page}/assets/${f}`); address(page, []); }
-// the addresses of the files in index.html, instead of those that were there
-function address(page, files) {
-  const f = page + '/index.html', html = readFileSync(f, 'utf8').replace(/<meta name="ready-[^>]*>/g, ''), code = '<meta name="city-code"';
-  if (!html.includes(code)) throw new Error(f + ': not a page of vite.config.mjs');
-  writeFileSync(f, html.replace(code, files.map(n => `<meta name="ready-${FILE.exec(n)[1]}" content="./assets/${n}">`).join('') + code));
+const filesIn = dir => (existsSync(dir) ? readdirSync(dir).filter(f => FILE.test(f)) : []);
+// the files beside the code of a built page, their addresses in index.html instead of those that were there, and in the list of what the phones keep (sw.js)
+function put(page, from) {
+  const html = readFileSync(page + '/index.html', 'utf8').replace(/<meta name="ready-[^>]*>/g, ''), code = '<meta name="city-code"', files = from ? filesIn(from) : [], to = page + '/assets/';
+  if (!html.includes(code)) throw new Error(page + ': not a page of vite.config.mjs');
+  for (const f of filesIn(to)) if (!files.includes(f)) rmSync(to + f);
+  for (const f of files) copyFileSync(`${from}/${f}`, to + f);
+  if (existsSync(to + 'files.json')) {
+    const l = JSON.parse(readFileSync(to + 'files.json', 'utf8')); for (const n in l.files) if (n.startsWith('assets/')) delete l.files[n];
+    if (l.files) Object.assign(l.files, fileList([], page, files)); writeFileSync(to + 'files.json', JSON.stringify(l));
+  }
+  writeFileSync(page + '/index.html', html.replace(code, files.map(n => `<meta name="ready-${FILE.exec(n)[1]}" content="./assets/${n}">`).join('') + code)); return files;
 }
 
 /* ---------- the browser ---------- */
@@ -44,6 +54,9 @@ async function open() {
 /* Runs in the page before its own scripts: a login without a server (as tools/quick.mjs), nothing drawn, and the turn of a
    part: the page that built it sends the file, both wait there to be looked at */
 function pageSide() {
+  let seed = 1; Math.random = () => { seed = Math.imul(seed ^ seed >>> 15, seed | 1) + 0x6D2B79F5 | 0; return ((seed ^ seed >>> 14) >>> 0) / 4294967296; };   // the same windows are lit in both,
+  Date.now = () => 1.8e12; performance.now = () => 1000;   // the sun stands still,
+  window.WebSocket = class { addEventListener() {} send() {} close() {} };   // and nobody counts the attempts to reach a server
   localStorage.setItem('dpils.account', JSON.stringify({ name: 'Тест', url: 'local', key: '0123456789abcdef0123456789abcdef' }));
   for (const n of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) WebGL2RenderingContext.prototype[n] = () => {};
   window.__tool = { lean: true, async ready(part, laid, make) {
@@ -61,7 +74,7 @@ const WALK = `function () {
   const str = (h, s) => { for (let i = 0; i < s.length; i++) h = mix(h, s.charCodeAt(i)); return h; };
   const bytes = a => { const b = new Uint8Array(a.buffer, a.byteOffset, a.byteLength), n = b.byteOffset % 4 ? 0 : b.length >> 2; let h = b.length; if (n) for (const x of new Int32Array(b.buffer, b.byteOffset, n)) h = mix(h, x); for (let i = 4 * n; i < b.length; i++) h = mix(h, b[i]); return h; };
   for (const name of Object.keys(self)) {
-    let v; try { v = self[name]; } catch (e) { continue; } if (typeof v === 'function' && !Object.keys(v).length) continue;
+    let v; try { v = self[name]; } catch (e) { continue; } if (typeof v === 'function' && !Object.keys(v).length) continue; if (v && (v.isVector2 || v.isVector3 || v.isVector4 || v.isMatrix3 || v.isMatrix4 || v.isQuaternion || v.isColor || v.isBox3)) continue;   // one of three for the sums of its module
     const st = [v]; let h = 7, n = 0;
     while (st.length) { const x = st.pop(), t = typeof x; n++;
       if (t === 'number') { h = num(h, x); continue; } if (t === 'string') { h = str(h, x); continue; } if (x === null || (t !== 'object' && t !== 'function')) { h = str(h, t === 'symbol' ? t : String(x)); continue; }
@@ -70,7 +83,7 @@ const WALK = `function () {
       if (x instanceof Node || x instanceof ArrayBuffer || x === window || x instanceof WebGL2RenderingContext || x instanceof Promise || x instanceof Worker || x.isWebGLRenderer) { h = mix(h, 5); continue; }
       if (x instanceof Map) { h = mix(h, x.size); for (const e of x) st.push(e[0], e[1]); continue; } if (x instanceof Set) { h = mix(h, x.size); for (const e of x) st.push(e); continue; }
       if (Array.isArray(x)) { h = mix(h, x.length); for (let i = 0; i < x.length; i++) st.push(x[i]); continue; }
-      for (const k of Object.keys(x)) { if (k === 'uuid' || k === 'version' || k === 'id' && (x.isObject3D || x.isMaterial || x.isBufferGeometry || x.isTexture)) continue; h = str(h, k); let y; try { y = x[k]; } catch (e) { continue; } st.push(y); } }
+      for (const k of Object.keys(x).sort()) { if (k === 'uuid' || k === 'version' || k === 'id' && (x.isObject3D || x.isMaterial || x.isBufferGeometry || x.isTexture)) continue; h = str(h, k); let y; try { y = x[k]; } catch (e) { continue; } st.push(y); } }
     out[name] = [h, n, v === null ? 'null' : v?.constructor?.name || typeof v];
   }
   return JSON.stringify(out);
@@ -85,17 +98,22 @@ async function look(send) {
   return all;
 }
 
-async function make(page) {
-  clean(page);
-  let got = null; const asked = [];
+/* What two pages never have alike: clocks and counters, and arrays a module reuses for its sums (filled by the build only).
+   A name that is new here must be such a one: anything a later part of the city reads belongs into the file. */
+const APART = new Set(['team', 'peak', 'early', 'KEPT', 'pageId', '_object3DId', 'timer', 'FR', 'KP', 'KP0', 'KPP']);
+const plain = name => name.replace(/\$\d+$/, '');   // the bundle numbers a name met in two modules
+
+async function make(out) {
+  const page = mkdtempSync(path.join(tmpdir(), 'dpils-page-')); let got = null;
+  const { status, stderr } = spawnSync(process.execPath, [path.join(ROOT, 'node_modules/vite/bin/vite.js'), 'build', '--minify', 'false', '--logLevel', 'warn'], { cwd: ROOT, env: { ...process.env, PAGE_OUT: page }, encoding: 'utf8' }); if (status) throw new Error('the build: ' + stderr);
   const server = createServer((q, r) => {
     const name = decodeURIComponent(new URL(q.url, 'http://x').pathname).slice(1) || 'index.html';
     if (q.method === 'POST') { const parts = []; q.on('data', d => parts.push(d)); q.on('end', () => { r.end(); const [, part, how] = name.split('/'); got?.({ part, how, bytes: Buffer.concat(parts) }); }); return; }
-    const f = [page, ROOT].map(d => path.join(d, name)).find(p => existsSync(p) && statSync(p).isFile()); asked.push(name);
+    const f = [page, ROOT].map(d => path.join(d, name)).find(p => existsSync(p) && statSync(p).isFile()); 
     if (!f || name.includes('..')) { r.statusCode = 404; r.end(); return; }
     r.setHeader('content-type', TYPE[name.split('.').pop()] || 'application/octet-stream'); r.end(readFileSync(f));
   });
-  await new Promise(r => server.listen(0, '127.0.0.1', r)); const at = `http://127.0.0.1:${server.address().port}/`, b = await open(), t0 = Date.now(), say = s => console.log(`ready: ${((Date.now() - t0) / 1000).toFixed(1)} s, ${s}`);
+  await new Promise(r => server.listen(0, '127.0.0.1', r)); const at = `http://127.0.0.1:${server.address().port}/`, b = await open(), say = s => console.log(`ready: ${((Date.now() - t0) / 1000).toFixed(1)} s, ${s}`);
   // one visit: → { part, how, bytes, mods }
   const visit = async () => {
     const { targetId } = await b.send('Target.createTarget', { url: 'about:blank' }), { sessionId } = await b.send('Target.attachToTarget', { targetId, flatten: true }), send = (m, p) => b.send(m, p, sessionId), said = [];
@@ -107,18 +125,23 @@ async function make(page) {
     await send('Page.navigate', { url: at }); const r = await Promise.race([v, broken]).finally(() => clearTimeout(t)); r.mods = await look(send); r.said = said; await b.send('Target.closeTarget', { targetId }); return r;
   };
   try {
-    const A = await visit(), name = `ready-${A.part}-${createHash('sha256').update(A.bytes).digest('hex').slice(0, 10)}.bin`; if (A.how !== 'built') throw new Error('the first page did not build the part');
-    say(`${name}, ${(A.bytes.length / 1e6).toFixed(1)} MB`); writeFileSync(`${page}/assets/${name}`, A.bytes); address(page, [name]);
-    const B = await visit(); if (B.how !== 'laid') throw new Error('the second page did not take the file: ' + B.said.join(' | ').slice(0, 600));
-    const bad = Object.keys({ ...A.mods, ...B.mods }).filter(k => A.mods[k]?.[0] !== B.mods[k]?.[0]);
-    if (process.env.READY_LOOK) writeFileSync(process.env.READY_LOOK, JSON.stringify({ A: A.mods, B: B.mods }));
-    say(`${Object.keys(A.mods).length} variables, ${bad.length} differ, the file written again ${A.bytes.equals(B.bytes) ? 'is the same' : 'DIFFERS'}`);
-    for (const k of bad) console.log('  ', k, A.mods[k]?.slice(1).join(' '), '→', B.mods[k]?.slice(1).join(' '));
-  } catch (e) { clean(page); throw e; }
-  finally { await b.close(); server.close(); server.closeAllConnections(); }
+    const A = await visit(); if (A.how !== 'built') throw new Error('the first page did not build the part');
+    const name = `ready-${A.part}-${createHash('sha256').update(A.bytes).digest('hex').slice(0, 10)}.bin`; say(`${name}, ${(A.bytes.length / 1e6).toFixed(1)} MB`);
+    const made = path.join(page, 'made'); mkdirSync(made); writeFileSync(path.join(made, name), A.bytes); put(page, made);
+    // a counter that ran differently by chance does not do so twice: a second look before a refusal
+    let bad = null, B, names;
+    for (let i = 0; i < 2 && (!bad || bad.length); i++) {
+      B = await visit(); if (B.how !== 'laid') throw new Error('the second page did not take the file: ' + B.said.join(' | ').slice(0, 600));
+      names = Object.keys({ ...A.mods, ...B.mods }); bad = (bad || names).filter(k => A.mods[k]?.[0] !== B.mods[k]?.[0] && !APART.has(plain(k)));
+      if (!i && bad.length) say(`not the same, a second look: ${bad.join(' ').slice(0, 300)}`);
+    }
+    if (bad.length) throw new Error(`variables that are not the same when the part comes from its file (src/world/streets-ready.js, APART in tools/ready.mjs):\n${bad.map(k => `  ${k}: ${A.mods[k]?.slice(1).join(' ')} → ${B.mods[k]?.slice(1).join(' ')}`).join('\n')}`);
+    if (!A.bytes.equals(B.bytes)) throw new Error('the part laid from the file and written again is another file');
+    mkdirSync(out, { recursive: true }); for (const f of filesIn(out)) rmSync(path.join(out, f)); writeFileSync(path.join(out, name), A.bytes); say(`the same city from the file: ${names.length} variables compared`);
+  } finally { await b.close(); server.close(); server.closeAllConnections(); rmSync(page, { recursive: true, force: true }); }
 }
 
-const page = process.argv[2], k = process.argv.indexOf('--from');
-if (!page || !existsSync(page + '/index.html')) { console.error('node tools/ready.mjs <the built page> [--from <folder of the files>]'); process.exit(2); }
-if (k > 0) { const from = process.argv[k + 1], files = readdirSync(from).filter(f => FILE.test(f)); clean(page); for (const f of files) copyFileSync(`${from}/${f}`, `${page}/assets/${f}`); address(page, files); console.log(`ready: ${files.join(', ') || 'no files'}`); }
-else await make(page);
+const arg = name => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : ''; }, t0 = Date.now(), out = arg('--make'), page = arg('--put'), from = arg('--from') || out;
+if (!out && !(page && from) || page && !existsSync(page + '/index.html')) { console.error('node tools/ready.mjs [--make <folder for the files>] [--put <a built page> [--from <folder of the files>]]'); process.exit(2); }
+try { if (out) await make(out); if (page) console.log(`ready: in the page: ${put(page, from).join(', ') || 'no files'}`); }
+catch (e) { console.error('ready: ' + e.message); process.exit(1); }

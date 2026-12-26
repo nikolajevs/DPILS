@@ -79,6 +79,7 @@ jobs:
           echo "page=1" >> "$GITHUB_OUTPUT"
           # отметка из этого репозитория, не из форка: там её мог бы поставить кто угодно
           tree="$(git rev-parse 'HEAD^{tree}')"
+          echo "tree=$tree" >> "$GITHUB_OUTPUT"
           n="$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=checked-$tree" \
             --jq '[.artifacts[] | select((.expired | not) and .workflow_run.head_repository_id == .workflow_run.repository_id)] | length')" || n=0
           if [ "$n" -gt 0 ]; then echo "Этот код уже проверен в PR"; else echo "Такого кода PR не проверял: тесты идут здесь"; echo "test=1" >> "$GITHUB_OUTPUT"; fi
@@ -97,6 +98,18 @@ jobs:
       - name: Собрать страницу
         if: steps.what.outputs.page
         run: PAGE_OUT="$RUNNER_TEMP/deploy/page" npm run build
+      # их сделал и проверил CI этого же кода; main ушёл вперёд — делаются здесь. Не вышло — телефоны строят город сами
+      - name: Готовые части города для телефонов
+        if: steps.what.outputs.page
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TREE: ${{ steps.what.outputs.tree }}
+        run: |
+          ready="$RUNNER_TEMP/ready"; page="$RUNNER_TEMP/deploy/page"; api="repos/$GITHUB_REPOSITORY/actions/artifacts"
+          id="$(gh api "$api?name=ready-$TREE" --jq '[.artifacts[] | select((.expired | not) and .workflow_run.head_repository_id == .workflow_run.repository_id)][0].id // empty')" || id=""
+          if [ -n "$id" ] && gh api "$api/$id/zip" > "$ready.zip" && unzip -q "$ready.zip" -d "$ready" && node tools/ready.mjs --put "$page" --from "$ready"; then exit 0; fi
+          timeout 300 node tools/ready.mjs --make "$ready.made" --put "$page" ||
+            echo "::warning title=Нет готовых частей города::Телефоны строят город сами, загрузка у них дольше (tools/ready.mjs)."
 
       - name: Обновить VPS
         if: steps.ssh.outputs.on

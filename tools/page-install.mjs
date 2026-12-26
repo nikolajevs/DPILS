@@ -25,12 +25,12 @@ function syncFile(src, dest) {
   mkdirSync(dirname(dest), { recursive: true }); copyFileSync(src, dest); return 1;
 }
 // the files that go beside the bundle as they are, then the versions of those the phones keep (sw.js): while the list
-// is not there, the phones ask the server. PHONE_CACHE=off: nothing is kept
-function placeStatic(names, dist) {
+// is not there, the phones ask the server. code: the files of the bundle. PHONE_CACHE=off: nothing is kept
+function placeStatic(names, dist, code = []) {
   rmSync(dist + '/assets/files.json', { force: true });
   const copied = names.reduce((n, f) => n + syncFile(f, dist + '/' + f), 0);
   mkdirSync(dist + '/assets', { recursive: true });
-  writeFileSync(dist + '/assets/files.json', JSON.stringify(process.env.PHONE_CACHE === 'off' ? { off: true } : { files: fileList(names, dist) }));
+  writeFileSync(dist + '/assets/files.json', JSON.stringify(process.env.PHONE_CACHE === 'off' ? { off: true } : { files: fileList(names, dist, code) }));
   return copied;
 }
 
@@ -51,7 +51,7 @@ async function installPage(page, dist, names, { warm = '', now = Date.now() } = 
   }
   writeFileSync(to + '/bundle.json', JSON.stringify({ files, old }));
 
-  const copied = placeStatic(names, dist);
+  const copied = placeStatic(names, dist, files);
   copyFileSync(page + '/index.html', dist + '/index.html.new'); renameSync(dist + '/index.html.new', dist + '/index.html');
   return { files: files.length, old: Object.keys(old).length, copied };
 }

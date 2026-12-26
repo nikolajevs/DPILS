@@ -176,7 +176,7 @@ const step = (key, text, share = 1, reported = false) => {
     await buildShore();   // the Daugava shore: shoal, reeds, boulders and the fortress promenade (src/world/shore.js)
     buildersDone(true);   // the walls of the landmarks are meshes now
     await startDepth();   // the depth grids under the ground layers, now that all of them are drawn: how deep, worked out beside the page (src/world/ground.js)
-    shaders(); cutEarly(scene);   // from here on nothing is added to the ground, the streets and the landmarks: the helpers cut them into tiles
+    shaders(); if (!TOUCH) cutEarly(scene);   // from here on nothing is added to the ground, the streets and the landmarks: the helpers cut them into tiles (a phone gained nothing by it and held 90 MB more, docs/mobile/findings.md)
     keepHouses(400);   // the lamps ask for the rooms of every house near them, once each
     await rest(); await buildLamps(); buildWires(); relight(); shaders();
     await buildLadders();   // the fire ladders up to the roofs, once every wall, fence and lamp they must keep clear of stands
