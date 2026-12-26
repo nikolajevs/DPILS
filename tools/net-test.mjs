@@ -3,16 +3,20 @@
       page of before gets it whole.
    2. The clock of the snapshots (src/game/net-clock.mjs): on an uneven line a body walks evenly, on an even one it is
       drawn no later than before; the picture never goes back.
-   3. The shot (ac-network.mjs lookBack): the target is where the page drew it, whatever the ping; a page that lies about
+   3. The even step (server/even.mjs): who walks evenly is seen so — a player, one with a slow phone or an uneven line, a
+      bot, a car; the passenger sits in the car as it is told.
+   4. The shot (ac-network.mjs lookBack): the target is where the page drew it, whatever the ping; a page that lies about
       it is believed only as far as the server's own measures go.
-   4. A line slower than the snapshots: they do not queue, the page gets the newest; an even line loses none; a hidden
+   5. A line slower than the snapshots: they do not queue, the page gets the newest; an even line loses none; a hidden
       page gets one a second; a voice does not go where the snapshots cannot. */
 import { wait } from './clock.mjs';
 import { createGame } from '../server/game.mjs';
 import { PING, lookBack } from '../server/ac-network.mjs';
+import { MAX as HELD, evenPath, sentClock } from '../server/even.mjs';
 import { makePhysics } from '../server/physics.mjs';
 import { FIRST, FRAME, encoder } from '../server/voice.mjs';
 import { LATE, snapFlow, tableAfter, tableChanges } from '../server/wire.mjs';
+import { seatOf } from '../server/vehicles.mjs';
 import { BASE, MAX, createNetClock } from '../src/game/net-clock.mjs';
 
 let pass = 0, fail = 0;
@@ -97,13 +101,44 @@ console.log('the clock of the snapshots:');
   ok(Math.abs(c.view(2060) - (500 - BASE)) < 2 && c.count === 31, 'the clock of the server set back: the picture follows, the count goes on', String(c.view(2060)));
 }
 
+console.log('the even step:');
+{
+  // a walker (6 m/s) makes a state every `every` ms, his line is uneven by `up`; how evenly the page of another draws him
+  const watch = async ({ every = () => 50, up = 0, said = true, car = false }) => {
+    const rnd = seeded(23), g = createGame({ world: flat(), area: { cx: 0, cz: 0 }, name: 'step' }), W = page(g, 'walks', { way: 0, at: { x: -60, z: -10, ...(car && { car: 'car_vaz2107' }) } }), A = page(g, 'looks'), v = car ? 20 : 6, x = t => -60 + v * t / 1000;
+    if (car) { W.h.message(JSON.stringify({ t: 'park', x: -60, y: 0, z: -8, yaw: 0 })); W.h.message(JSON.stringify({ t: 'enter' })); }
+    let next = 0, prev = 0, x0 = null, bad = 0, n = 0, late = 0, before = 0;
+    for (let t = 0; t < (car ? 6000 : 16000); t += 10) {
+      if (t >= next) { const made = t, m = { t: 'state', n: said ? 5e6 + made : undefined, x: x(made), y: 1.7, z: -10, yaw: 0, pitch: 0, c: car ? [x(made), 0, -8, -Math.PI / 2, 0, 0, v, 0] : undefined }; next += every(rnd); prev = Math.max(prev, t + 20 - up * 0.7 * Math.log(1 - rnd())); setTimeout(() => W.h.message(JSON.stringify(m)), prev - t); }
+      if (t % 50 === 0) A.state(); await wait(10);
+      if (t % 20 === 0) { const w = A.where(W.id); if (t > 3000 && x0 !== null) { const k = (w - x0) / (v * 0.02); n++; if (k < 0.5 || k > 1.5) bad++; late += t + 10 - (w + 60) / v * 1000; } x0 = w; }
+    }
+    before = A.msgs.filter(m => m.t === 'snap').slice(-20); const row = before.map(m => [m.p.find(r => r[0] === W.id), m.c?.[0]]), moved = W.p.x; g.stop();
+    return { bad: 100 * bad / n, late: Math.round(late / n), row, moved };
+  };
+  const f60 = rnd => 50 + (rnd() < 0.3 ? 16 : 0), f7 = rnd => 130 + 26 * rnd();
+  const even = await watch({ every: f60 }), slow = await watch({ every: f7 }), rough = await watch({ every: f60, up: 54 }), old = await watch({ every: f60, up: 54, said: false });
+  ok(!even.bad && even.late < 215, `a player at 60 frames a second walks evenly, ${even.late} ms behind`, JSON.stringify([even.bad, even.late]));
+  ok(slow.bad < 1, `one at 7 frames a second too: ${slow.bad.toFixed(1)} % of the frames jerk, ${slow.late} ms behind`);
+  ok(rough.bad < 10 && rough.bad < old.bad, `one on a line uneven by 54: ${rough.bad.toFixed(1)} %, a page of before that does not say its time ${old.bad.toFixed(1)} %`);
+  const drive = await watch({ car: true }), sits = drive.row.every(([p, c]) => p && c && Math.hypot(...seatOf({ kind: 'car_vaz2107', x: c[1], y: c[2], z: c[3], yaw: c[4], pitch: c[5], roll: c[6] }).map((q, i) => q - p[i + 1])) < 0.03);
+  ok(drive.row.length && drive.row.every(([, c]) => c), 'a car on the move is in the snapshots');
+  ok(sits, 'and who sits in it is in his seat of the car as it is told', JSON.stringify(drive.row[0]));
+  { const s = drive.row.map(([, c]) => c[1]), d = s.slice(1).map((q, i) => q - s[i]); ok(Math.max(...d) / Math.min(...d) < 1.1, 'it goes evenly', Math.min(...d).toFixed(2) + '–' + Math.max(...d).toFixed(2) + ' m a snapshot'); }
+  // a page that lies about the time of its states: the server takes no moment to come, and none longer past than HELD
+  const c = sentClock(); let out = 0; const rnd = seeded(3); for (let t = 1000; t < 9000; t += 50) { const m = c(t, rnd() * 1e5); if (m > t || m < t - HELD) out++; }
+  ok(!out && sentClock()(5000, undefined) === 5000, 'a false time of a state moves nobody by more than ' + HELD + ' ms');
+  const p = evenPath([1]); for (let t = 0; t <= 500; t += 50) p.add(t, [t, Math.PI - 0.1 + t / 1000]); const a = p.at(520);
+  ok(Math.abs(a[0] - (520 - p.hold)) < 1 && p.at(2000) === null, 'between two states by the time; of who has been silent for long the last place stands'); p.clear(); ok(p.at(520) === null, 'a spawn: nothing leads there from the old place');
+}
+
 console.log('the shot:');
 {
-  const duel = async (o, seconds = 8.2) => {   // B runs along x at 11 m/s 25 m away, A shoots at where his page draws B's chest
+  const duel = async (o, every = 50, seconds = 8.2) => {   // B (a state every `every` ms) runs along x at 11 m/s 25 m away, A shoots at where his page draws B's chest
     const g = createGame({ world: flat(), area: { cx: 0, cz: 0 }, name: 'duel' }), B = page(g, 'runner', { way: 10, at: { x: -30, z: -25 } }), A = page(g, 'shooter', o);
     A.p.protectUntil = B.p.protectUntil = 0; let hits = 0, shots = 0, x = -30, dir = 1;
     for (let t = 0; t < seconds * 1000; t += 50) {
-      x += dir * 0.55; if (Math.abs(x) > 30) dir = -dir; B.p.hp = 100; B.p.protectUntil = 0; B.state({ x, z: -25 }); A.state();
+      x += dir * 0.55; if (Math.abs(x) > 30) dir = -dir; B.p.hp = 100; B.p.protectUntil = 0; if (t % every === 0) B.state({ x, z: -25, n: t }); A.state();
       if (t > 3000 && t % 500 === 0) {
         const tx = A.where(B.p.id), d = [tx - A.p.x, 1.2 - 1.7, -25], l = Math.hypot(...d); A.p.mag[0] = 30; shots++;
         A.say({ t: 'shoot', w: 0, at: o.net === 0 ? undefined : A.clock.drawn, rays: [d.map(v => v / l)] });
@@ -113,9 +148,9 @@ console.log('the shot:');
     }
     await wait(500); hits = A.msgs.filter(m => m.t === 'hit').length; g.stop(); return hits + '/' + shots;
   };
-  const near = await duel({ way: 10 }), far = await duel({ way: 83 }), rough = await duel({ way: 83, uneven: 60 }), before = await duel({ way: 83, net: 0 });
+  const near = await duel({ way: 10 }), far = await duel({ way: 83 }), rough = await duel({ way: 83, uneven: 60 }), before = await duel({ way: 83, net: 0 }), phone = await duel({ way: 83, uneven: 60 }, 150);
   ok(near === '10/10' && far === '10/10', 'a runner at 11 m/s is hit where he is drawn, ping 20 and 167', near + ', ' + far);
-  ok(rough === '10/10', 'on an uneven line too', rough); console.log('       a page of before with ping 167: ' + before);
+  ok(rough === '10/10', 'on an uneven line too', rough); ok(phone === '10/10', 'and a runner whose phone draws 7 frames a second', phone); console.log('       a page of before with ping 167: ' + before);
   const t = 1e6, line = (rtt, spread = 0) => ({ rtt, spread });
   ok(lookBack(t - 310, t, 170, line(167)) === 310, 'the word of the page is taken');
   ok(lookBack(t - 5000, t, 100, line(20)) === PING.view + 20 + PING.frames, 'a page that names a moment long past gets no more than its measured ping allows', String(lookBack(t - 5000, t, 100, line(20))));

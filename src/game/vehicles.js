@@ -777,7 +777,7 @@ function shoveStep(c, dt, now) {
   if (end) c.v = c.vl = c.r = 0;
   if (end || now - (c.shoveSent || 0) > 100) {
     const pose = [r2(c.x), r2(c.y), r2(c.z), r3(Math.atan2(Math.sin(c.yaw), Math.cos(c.yaw))), r3(c.pitch), r3(c.roll), r2(c.v), r2(c.vl || 0), r3(c.r || 0), wheelsY(c), r2(c.vy || 0)];
-    H.send({ t: 'shove', id: c.id, c: pose, take: c.take || undefined }); c.shoveSent = now; c.take = false;
+    H.send({ t: 'shove', n: Math.round(now), id: c.id, c: pose, take: c.take || undefined }); c.shoveSent = now; c.take = false;
   }
   if (end) { c.shove = 0; c.still = 0; c.settled = false; }
 }
