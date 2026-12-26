@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /* What the game costs a phone (docs/mobile/): how much it downloads, how much memory of the video card and of the tab it
-   takes in the lobby and in a fight, how many triangles and calls a frame has. The built game in a headless Chromium that
+   takes while it loads, in the lobby and in a fight, how many triangles and calls a frame has. The built game in a headless Chromium that
    says it is a phone: a touch screen of 844 × 390, 3 pixels to a CSS pixel, so the page takes its «низкая» by itself.
 
    Usage: npm run build && node tools/phone.mjs        about two minutes without a video card
@@ -57,6 +57,10 @@ try {
   const errs = new Set();
   await phone.addInitScript(({ acc, pack, cache, soft, skip }) => {
     localStorage.setItem('dpils.account', JSON.stringify({ name: acc.name, url: location.origin, key: acc.key })); localStorage.setItem('dpils-pack', pack); localStorage.setItem('dpils-cache', cache);
+    addEventListener('DOMContentLoaded', () => {   // the steps of the loading screen: [when, its text]
+      const el = document.getElementById('progress'), steps = window.__steps = []; if (!el) return;
+      new MutationObserver(() => { const t = el.textContent.replace(/[:…].*$/, ''); if (t !== steps.at(-1)?.[1]) steps.push([Date.now(), t]); }).observe(el, { childList: true, characterData: true, subtree: true });
+    });
     window.__skip = soft && skip; if (!soft) return;
     const P = WebGL2RenderingContext.prototype, big = 3000;   // the packing of the pictures is small calls and stays
     const wrap = (n, size) => { const f = P[n]; P[n] = function (...a) { if (!window.__skip || size(a) <= big) return f.apply(this, a); }; };
@@ -64,29 +68,38 @@ try {
     const get = P.getExtension; P.getExtension = function (n) { const e = get.call(this, n); if (e && n === 'WEBGL_multi_draw') { const f = e.multiDrawElementsWEBGL.bind(e); Object.defineProperty(e, 'multiDrawElementsWEBGL', { value(...a) { if (!window.__skip) f(...a); }, configurable: true }); } return e; };
   }, { acc, pack: PACK, cache: CACHE, soft: !gpu, skip: !SHOT });
 
-  // the page opened up to the lobby → { page, load: seconds, sum: what came over the network }
-  const open = async name => {
-    const page = await phone.newPage(), t0 = Date.now(); wire = {};
-    page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') errs.add(m.text().slice(0, 300)); }); page.on('pageerror', e => errs.add(String(e.stack || e).slice(0, 600)));
-    await page.goto(BASE + '/', { waitUntil: 'load' });
-    await page.waitForFunction(() => window.__city || /Ошибка/.test(document.getElementById('progress')?.textContent || ''), null, { timeout: 1500000, polling: 500 });
-    const all = Object.entries(wire).sort((a, b) => b[1][1] - a[1][1]), sum = i => all.reduce((a, [, v]) => a + v[i], 0);
-    console.log(`${name}: ${mb(sum(1))} (${sum(0)} запросов): ${all.filter(([, v]) => v[1] > 1e4).map(([k, v]) => k + ' ' + mb(v[1])).join(', ')}`);
-    return { page, load: (Date.now() - t0) / 1000 };
-  };
-  const { page, load } = await open('скачано до лобби');
-  if (AGAIN) {
-    await sleep(2000);   // the last files are being written
-    await (await phone.newCDPSession(page)).send('Network.clearBrowserCache'); await page.close();
-    const second = await open('второй вход, кэш браузера пуст'); console.log(`на этой машине: первый вход ${load.toFixed(0)} с, второй ${second.load.toFixed(0)} с`);
-    await stop(0);
-  }
   // the memory of the tab: its process without the files it shares (Linux only)
   const cdp = await b.newBrowserCDPSession(), tab = async () => {
     const { processInfo } = await cdp.send('SystemInfo.getProcessInfo'); let most = 0;
     for (const { type, id } of processInfo) if (type === 'renderer') { try { most = Math.max(most, 1024 * /RssAnon:\s*(\d+)/.exec(readFileSync(`/proc/${id}/status`, 'utf8'))[1]); } catch (e) { /* another system */ } }
     return most;
   };
+  // the most it took while the page loaded, and in which step of the loading screen: { most, step }
+  const loadPeak = page => {
+    const got = []; let on = true;
+    (async () => { while (on) { got.push([Date.now(), await tab().catch(() => 0)]); await sleep(100); } })();
+    return async () => {
+      on = false; const steps = await page.evaluate(() => window.__steps), [at, most] = got.reduce((a, b) => (b[1] > a[1] ? b : a), [0, 0]);
+      return { most, step: (steps.filter(s => s[0] <= at).pop() || [0, ''])[1] };
+    };
+  };
+  // the page opened up to the lobby → { page, load: seconds, peak: of the tab till then }
+  const open = async name => {
+    const page = await phone.newPage(), t0 = Date.now(); wire = {};
+    page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') errs.add(m.text().slice(0, 300)); }); page.on('pageerror', e => errs.add(String(e.stack || e).slice(0, 600)));
+    const peakOf = loadPeak(page); await page.goto(BASE + '/', { waitUntil: 'load' });
+    await page.waitForFunction(() => window.__city || /Ошибка/.test(document.getElementById('progress')?.textContent || ''), null, { timeout: 1500000, polling: 500 }); const load = (Date.now() - t0) / 1000;
+    const peak = await peakOf(), all = Object.entries(wire).sort((a, b) => b[1][1] - a[1][1]), sum = i => all.reduce((a, [, v]) => a + v[i], 0);
+    console.log(`${name}: ${mb(sum(1))} (${sum(0)} запросов): ${all.filter(([, v]) => v[1] > 1e4).map(([k, v]) => k + ' ' + mb(v[1])).join(', ')}`);
+    return { page, load, peak };
+  };
+  const { page, load, peak } = await open('скачано до лобби');
+  if (AGAIN) {
+    await sleep(2000);   // the last files are being written
+    await (await phone.newCDPSession(page)).send('Network.clearBrowserCache'); await page.close();
+    const second = await open('второй вход, кэш браузера пуст'); console.log(`на этой машине: первый вход ${load.toFixed(0)} с, второй ${second.load.toFixed(0)} с`);
+    await stop(0);
+  }
   const memory = async () => ({ ...await page.evaluate(() => window.__city.vram()), tab: await tab() });
   const lobby = await memory();
   const began = await page.evaluate(async soft => {
@@ -105,7 +118,7 @@ try {
   });
   const mln = v => (v / 1e6).toFixed(2).replace('.', ',') + ' млн';
   console.log(`видеопамять, картинки: лобби ${mb(lobby.tex)}, бой ${mb(fight.tex)}; геометрия: лобби ${mb(lobby.buf)}, бой ${mb(fight.buf)}; всего на пике ${mb(fight.peak)}`);
-  if (fight.tab) console.log(`вкладка: лобби ${mb(lobby.tab)}, бой ${mb(fight.tab)}`);
+  if (fight.tab) console.log(`вкладка: на пике загрузки ${mb(peak.most)} («${peak.step}»), лобби ${mb(lobby.tab)}, бой ${mb(fight.tab)}`);
   console.log(`кадр (${frame.level}, бой у ${frame.at.join(', ')}): ${mln(frame.tris)} треугольников, до ${mln(frame.most)}; ${Math.round(frame.calls)} вызовов; программ ${frame.programs}`);
   console.log(`сжатие ${PACK}: картинок моделей ${frame.pack.packed} (${mb(frame.pack.before)} → ${mb(frame.pack.after)}), города ${frame.city.packed} (${mb(frame.city.before)} → ${mb(frame.city.after)})`);
   console.log(`на этой машине: загрузка ${load.toFixed(0)} с, процессор ${frame.cpu.toFixed(1)} мс на кадр`);
