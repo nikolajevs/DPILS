@@ -239,7 +239,7 @@ wss.on('connection', (ws, req) => {
   const accept = budget(160, 400, Date.now());
   ws.ip = addressOf(req);
   ws.since = Date.now(); ws.live = true;
-  const where = req.url.split('?')[0], conn = { send: s => { if (ws.readyState === 1) ws.send(s); }, close: () => ws.close() };
+  const where = req.url.split('?')[0], conn = { send: s => { if (ws.readyState === 1) ws.send(s); }, close: () => ws.close(), get lag() { return ws.bufferedAmount; } };   // lag: bytes still on their way out
   ws.where = where;   // the admin panel's socket list shows which door each connection came through
   // the social side has its own door, /social: the teams and who is online (social.mjs); without teams it says so and closes
   if (where === '/social' && !social) { ws.h = { joined: false }; conn.send(JSON.stringify({ t: 'off' })); ws.close(); return; }
@@ -257,12 +257,12 @@ wss.on('connection', (ws, req) => {
     if (trips.length > 5) trips.shift();
     conn.rtt = Math.min(...trips);
   });
-  ws.on('message', raw => {
+  ws.on('message', (raw, binary) => {
     if (!accept(Date.now(), 1 + raw.length / 2048)) {
       h.player?.dac?.flag('packet', Date.now());
       ws.terminate(); return;
     }
-    h.message(raw.toString());
+    if (binary) h.voice?.(raw); else h.message(raw.toString());   // the only binary message is the radio's (voice.mjs)
   });
   ws.on('close', () => h.close());
 });

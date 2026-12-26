@@ -15,7 +15,8 @@ import { monitor } from './anticheat.mjs';
 import { movement, correction, fell, repeated } from './ac-movement.mjs';
 import { fire, validRay, observeHit, settle } from './ac-aim.mjs';
 import { visible } from './ac-visibility.mjs';
-import { PING, honestPing, validPacket } from './ac-network.mjs';
+import { PING, budget, honestPing, validPacket } from './ac-network.mjs';
+import { FIRST, FLOW, isFrame, loudness, relay } from './voice.mjs';
 import { AMMO_BOX, CARGO, DRONES, ECON, FALL, GL, HIT, HOLY, INV, ITEMS, LOADOUT, NADE, NADE_KINDS, NADE_STEP, NAPALM, PACK, REGEN, RESERVE, RULES as R, SIEGE, SIGHT_KEYS, SMOKE, SPAWN, THRU, TRANSIT_HIT as TH, WEAPONS, W_BUS, W_CAR, W_CRASH, W_DRONE, W_FALL, W_TRAIN, W_TRAM, W_FIRE, W_GL, W_NADE, W_STORM, ammoKey, ammoOf, bulletAt, bulletDir, domeFront, dragDist, dragTime, fireUnder, isSightKey, napalmCells, rayHit, rayToSegment, smokeCore, zoneDmg } from './combat.mjs';
 import { FEED, byRound, magMost, reloadMs } from './gunplay.mjs';
 import { MATCH as MATCHC, STORM as STORMC, matchAt, pickFinal, stageCircle, stormField, stormPlan } from './storm.mjs';
@@ -331,6 +332,8 @@ export function createGame(opts) {
     if (siegeFight()) { const sa = a.siege, sb = b.siege; if (sa && sb) return sa === sb; if (sa || sb) return true; }
     return sameClan(a, b);
   };
+  // who is on one radio wave: the own team; in the siege the own side, whatever the teams
+  const onAir = (a, b) => (siegeFight() && a.siege && b.siege ? a.siege === b.siege : sameClan(a, b));
   const clanOf = p => { const c = clans && p.acct ? clans(p.acct) : null; return c ? { id: c.id, tag: c.tag, name: c.name } : null; };
   // the chosen character rides the board: a key of CHARS in src/game/avatar.js; empty — the operator
   const CHARS = ['soldier', 'spartan', 'alien', '2b', 'stalker', 'gunslinger', 'ninja', 'striker', 'fox'];
@@ -359,7 +362,7 @@ export function createGame(opts) {
     }
     if (changed) sendBoard();
   }
-  const newPlayer = () => ({ id: nextId++, conn: null, bot: null, name: '', char: '', joined: false, joinedAt: 0, x: 0, y: 1.7, z: 0, yaw: 0, pitch: 0, hp: 0, alive: false, kills: 0, deaths: 0, st: { shots: 0, hitShots: 0, dmg: 0, heads: 0 }, wep: 0, lastShot: 0, lastNade: 0, nades: 0, smokes: 0, napalms: 0, lastChat: 0, rwin: 0, rmsgs: 0, eye: 1.7, rtt: 80, hist: [], diedAt: 0, protectUntil: 0, t: 0, msgs: 0, win: now(),
+  const newPlayer = () => ({ id: nextId++, conn: null, bot: null, name: '', char: '', joined: false, joinedAt: 0, x: 0, y: 1.7, z: 0, yaw: 0, pitch: 0, hp: 0, alive: false, kills: 0, deaths: 0, st: { shots: 0, hitShots: 0, dmg: 0, heads: 0 }, wep: 0, lastShot: 0, lastNade: 0, nades: 0, smokes: 0, napalms: 0, lastChat: 0, eye: 1.7, rtt: 80, hist: [], diedAt: 0, protectUntil: 0, t: 0, msgs: 0, win: now(),
     mag: WEAPONS.map(w => w.mag), reserve: RESERVE.slice(), meds: 0, reloadDone: 0, reloadW: 0, lastMed: 0, markUntil: 0,
     attach: WEAPONS.map(() => null),
     loadout: LOADOUT.slice(), pack: PACK.slice(),   // two equipped guns + the backpack (guns and stored items); one sight mounted per weapon
@@ -1361,13 +1364,30 @@ export function createGame(opts) {
         if (p.alive) { if (now() - p.hurtAt < ECON.logoutMs) dropBag(p, now(), false); else bank(p); }
         all({ t: 'left', id: p.id }); if (!storm) fillBots(); sendBoard(); all({ t: 'chat', text: p.name + ' вышел' });
       },
+      // a frame of the radio (voice.mjs): to the own team at any distance, to everybody else within HEAR metres, quieter
+      // with the distance. The first frame of a transmission is answered with who of the team is there to hear it
+      voice(raw) {
+        if (closed || !p.joined || !isFrame(raw)) return;
+        const t0 = now(); if (!(p.air ||= budget(FLOW.rate, FLOW.burst, t0))(t0)) return;
+        const start = raw[1] & FIRST;
+        if (p.acct && opts.mod && opts.mod.silenced(p.acct)) { if (start) send(p, { t: 'air', mute: 1 }); return; }   // the closed chat closes the radio too
+        const mates = []; let radio = null;
+        for (const q of players.values()) {
+          if (q === p || q.bot || !q.conn) continue;
+          const mate = onAir(p, q), gain = mate ? 1 : loudness(Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z));
+          if (mate) mates.push(q.id);
+          if (gain < 0.01 || q.conn.lag > FLOW.lag) continue;
+          q.conn.send(mate ? radio ||= relay(raw, p.id, true, 1) : relay(raw, p.id, false, gain));
+        }
+        if (start) send(p, { t: 'air', mates });
+      },
       message(raw) {
         if (closed) return;
         const t0 = now(); if (t0 - p.win > 1000) { p.win = t0; p.msgs = 0; }
         let m; try { m = typeof raw === 'string' ? JSON.parse(raw) : JSON.parse(String(raw)); } catch { return; }
         if (p.dac && !validPacket(p, m)) { p.dac.flag('packet', t0); return; }
         if (!m || typeof m !== 'object') return;
-        if (m.t !== 'rtc' && ++p.msgs > 90) { p.dac?.flag('packet', t0); return; }   // the handshake of the voice chat has its own, larger limit
+        if (++p.msgs > 90) { p.dac?.flag('packet', t0); return; }
         if (m.t === 'join' && !p.joined) {
           const who = acc ? acc.byKey(m.key) : null;
           if (acc && !who) { send(p, { t: 'auth-required' }); conn.close(); return; }   // an account is mandatory: the key must belong to an account of this server
@@ -1561,10 +1581,6 @@ export function createGame(opts) {
           const say = { t: 'say', id: p.id, name: p.name, tag: p.clan ? p.clan.tag : undefined, text, teamOnly: !!m.team };
           if (m.team && p.clan) { for (const q of players.values()) if (q === p || ally(p, q)) send(q, say); } else all(say);   // the team chat: the own team of the players (without a team the line goes to everybody)
           chatOut(m.team && p.clan ? 'team' : 'say', { id: p.id, name: p.name, acct: p.acct || '', tag: p.clan ? p.clan.tag : '', text });
-        } else if (m.t === 'rtc') {   // voice chat: the game only passes the WebRTC handshake between two players
-          const q = players.get(+m.to); if (!q || q === p || q.bot || !m.d || typeof m.d !== 'object') return;
-          if (t0 - p.rwin > 1000) { p.rwin = t0; p.rmsgs = 0; } if (++p.rmsgs > 400) return;
-          send(q, { t: 'rtc', from: p.id, d: m.d });
         } else if (m.t === 'ping') { p.rtt = Math.max(0, Math.min(1000, num(m.rtt, 1000))); if (p.dac) p.rtt = honestPing(p.rtt, conn.rtt); send(p, { t: 'pong', c: m.c });
         } else if (m.t === 'respawn' && !p.alive && !stormFight() && t0 - p.diedAt >= R.respawnMs) {   // the storm does not respawn: one life, the dead watch the end of the match
           const mates = m.mate ? [...players.values()].filter(q => q.alive && ally(p, q)) : [], own = mates.filter(q => sameClan(p, q)), mate = own.length ? own : mates;   // the own team first
