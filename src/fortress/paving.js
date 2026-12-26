@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { FORT, FT } from './index.js';
 import { LITE } from '../render/device.js';
 import { PAVING, REACH, setPaving } from '../render/fort-paving.js';
+import { releaseData } from '../render/release.js';
 import { std } from '../render/materials.js';
 import { scene } from '../render/renderer.js';
 import { GB } from '../core/geometry.js';
@@ -93,7 +94,7 @@ async function pavingMap() {
   for (const [kind, over, ...p] of YARDS) { if (due()) await pause(); field(M, paint(kind, 0, 6)).area(p); if (over) field(M, paint(kind, N * N * 8, 4)).area(p); }
   for (const p of FT.lawns || []) field(M, paint(NONE, 0, 6)).area(p.slice(0, -2));
   const t = new THREE.DataArrayTexture(D, N, N, 3); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true;
-  PAVING.uPavMap.value = t; return M;
+  PAVING.uPavMap.value = releaseData(t); return M;
 }
 /* The bays of the car park: a row of pavers every 2.6 m across each row of bays, and along the middle of a double one */
 function bayLines() {

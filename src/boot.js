@@ -2,6 +2,7 @@
    SCHOOLS, PARKS, LIDAR, LIDAR_TREES, TRAINS, INTERCITY, PARKING, YARDS and FENCES (written by the tools in tools/). They are
    downloaded first, with the megabytes shown on the loading bar, run in their old order, and only then are the modules
    that build the city loaded: they read the data while they are evaluated. */
+import './core/errors.js';   // first: it counts the errors of all that follows (the panel of F3)
 import { PHASE, loading } from './ui/loading.js';
 // the login gate is the first stage of the page: it opens here, before the city data are downloaded, so a new visitor
 // sees the login screen first and the loading screen only after a successful login.
@@ -76,6 +77,10 @@ async function download() {
     await authReady;   // the login gate (src/ui/auth.js): not one file of the city is asked for before it passes
     // the code of the city (main.js), fetched and compiled beside the data: its address in the build is in the page (vite.config.mjs)
     const code = document.querySelector('meta[name="city-code"]'); if (code) { const l = document.createElement('link'); l.rel = 'modulepreload'; l.href = code.content; document.head.appendChild(l); }
+    // the pictures the first step of the build waits for (the facades, the railings and gates): asked for with the data too
+    const early = (as, name) => { const l = document.createElement('link'); l.rel = 'preload'; l.as = as; l.crossOrigin = 'anonymous'; l.href = `textures/${name}.webp`; document.head.appendChild(l); };
+    for (const n of ['wood', 'boards', 'logs', 'metal', 'concrete', 'block', 'plinth', 'plinth_n']) early('image', 'facade_' + n);
+    early('fetch', 'kit'); early('fetch', 'kit_n');
     const fonts = loadFonts();   // the parts of the font the canvases use, asked for with the data
     await loading.step('Загружаю данные города…', PHASE.data[0], PHASE.data[1], 0, true);
     let texts;

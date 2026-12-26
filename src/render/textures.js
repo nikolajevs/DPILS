@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ANISO } from './renderer.js';
 import { canvasArray } from './array-texture.js';
+import { picture, uploaded } from './picture.js';
 import { SET_BACK } from '../buildings/houses.mjs';
 import { hash, hb } from '../core/util.js';
 
@@ -10,11 +11,12 @@ const mkCanvas = (w, h) => { const c = document.createElement('canvas'); c.width
 function valueNoise(size, period, seed) { // tileable smooth noise in [0,1]
   const g = new Float32Array(period * period); for (let i = 0; i < g.length; i++) g[i] = hash(i * 131 + seed * 7919);
   const out = new Float32Array(size * size), k = period / size;
-  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-    const fx = x * k, fy = y * k, ix = Math.floor(fx), iy = Math.floor(fy), tx = fx - ix, ty = fy - iy;
-    const sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty);
-    const a = g[(iy % period) * period + ix % period], b = g[(iy % period) * period + (ix + 1) % period], c = g[((iy + 1) % period) * period + ix % period], d = g[((iy + 1) % period) * period + (ix + 1) % period];
-    out[y * size + x] = (a + (b - a) * sx) * (1 - sy) + (c + (d - c) * sx) * sy;
+  // where each column lies in the grid, once for all the rows
+  const i0 = new Int32Array(size), i1 = new Int32Array(size), S = new Float64Array(size);
+  for (let x = 0; x < size; x++) { const f = x * k, i = Math.floor(f), t = f - i; i0[x] = i % period; i1[x] = (i + 1) % period; S[x] = t * t * (3 - 2 * t); }
+  for (let y = 0; y < size; y++) {
+    const r0 = i0[y] * period, r1 = i1[y] * period, sy = S[y], o = y * size;
+    for (let x = 0; x < size; x++) { const a = g[r0 + i0[x]], c = g[r1 + i0[x]], sx = S[x]; out[o + x] = (a + (g[r0 + i1[x]] - a) * sx) * (1 - sy) + (c + (g[r1 + i1[x]] - c) * sx) * sy; }
   }
   return out;
 }
@@ -319,15 +321,16 @@ function facadeAtlas(photos) {
    a joint, a groove or a recess and takes less indirect light. Samples stay inside the cell (the neighbours across a
    cell border are another material, not a crevice). Writes the A channel; the RGB is left as drawn. */
 function bakeAO(ctx, W, H, CW, CH) {
-  const id = ctx.getImageData(0, 0, W, H), d = id.data;
-  const hAt = (x, y) => d[(y * W + x) * 4 + 2];
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    const cx = Math.floor(x / CW) * CW, cy = Math.floor(y / CH) * CH, k = (y * W + x) * 4;
-    const x0 = Math.max(cx, x - 3), x1 = Math.min(cx + CW - 1, x + 3), y0 = Math.max(cy, y - 3), y1 = Math.min(cy + CH - 1, y + 3);
-    const x2 = Math.max(cx, x - 6), x3 = Math.min(cx + CW - 1, x + 6), y2 = Math.max(cy, y - 6), y3 = Math.min(cy + CH - 1, y + 6);
-    const avg = (hAt(x0, y) + hAt(x1, y) + hAt(x, y0) + hAt(x, y1) + hAt(x2, y) + hAt(x3, y) + hAt(x, y2) + hAt(x, y3)) / 8;
-    const cav = Math.max(0, (avg - d[k + 2]) / 255);
-    d[k + 3] = Math.round((1 - Math.min(0.42, cav * 1.9)) * 255);
+  const id = ctx.getImageData(0, 0, W, H), d = id.data, w = 4 * W;
+  for (let cy = 0; cy < H; cy += CH) for (let cx = 0; cx < W; cx += CW) {   // cell by cell: none looks over its edge
+    const ex = Math.min(W, cx + CW) - 1, ey = Math.min(H, cy + CH) - 1;
+    for (let y = cy; y <= ey; y++) {
+      const r = y * w + 2, a = Math.max(cy, y - 3) * w + 2, b = Math.min(ey, y + 3) * w + 2, a2 = Math.max(cy, y - 6) * w + 2, b2 = Math.min(ey, y + 6) * w + 2;   // the height: the third number of a pixel
+      for (let x = cx; x <= ex; x++) {
+        const o = 4 * x, sum = d[r + 4 * Math.max(cx, x - 3)] + d[r + 4 * Math.min(ex, x + 3)] + d[a + o] + d[b + o] + d[r + 4 * Math.max(cx, x - 6)] + d[r + 4 * Math.min(ex, x + 6)] + d[a2 + o] + d[b2 + o];
+        d[r + o + 1] = Math.round((1 - Math.min(0.42, Math.max(0, (sum / 8 - d[r + o]) / 255) * 1.9)) * 255);
+      }
+    }
   }
   ctx.putImageData(id, 0, 0);
 }
@@ -359,29 +362,31 @@ function glassPanes(ctx, W, H, CW, CH) {
 function bakeNormals(pctx, mctx, W, H, CW, CH, kindAt, strength) {
   const pd = pctx.getImageData(0, 0, W, H).data, md = mctx.getImageData(0, 0, W, H).data;
   const grain = valueNoise(256, 64, 77), fine = valueNoise(256, 128, 91);
-  const hf = new Float32Array(W * H);
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    const k = y * W + x, kind = kindAt(Math.floor(x / CW), Math.floor(y / CH)), tx = x & 255, ty = y & 255;
-    let g = 0;
-    if (md[k * 4 + 1] < 128) {   // no grain on the glass
-      if (kind === 'wood') g = (grain[ty * 256 + ((x >> 2) & 255)] - 0.5) * 0.07 + (fine[ty * 256 + tx] - 0.5) * 0.014;   // fibres run along the plank
-      else if (kind === 'brick') g = (fine[ty * 256 + tx] - 0.5) * 0.034 + (grain[ty * 256 + tx] - 0.5) * 0.014;          // pores and sand
-      else if (kind === 'metal') g = (grain[((y >> 1) & 255) * 256 + ((x >> 3) & 255)] - 0.5) * 0.012;                    // a light brush along the sheet
-      else g = (fine[ty * 256 + tx] - 0.5) * 0.022 + (grain[ty * 256 + tx] - 0.5) * 0.016;                                // plaster / concrete sand
-      if (md[k * 4] < 13) g *= 0.35;   // frames, sills and trim are painted smoother than the wall
+  const hf = new Float32Array(W * H), nk = mkCanvas(W, H), n = nk.getContext('2d'), id = n.createImageData(W, H), d = id.data;
+  for (let cy = 0; cy < H; cy += CH) for (let cx = 0; cx < W; cx += CW) {   // cell by cell: one material, and no gradient over its edge
+    const kind = kindAt(cx / CW, cy / CH), ex = Math.min(W, cx + CW) - 1, ey = Math.min(H, cy + CH) - 1;
+    for (let y = cy; y <= ey; y++) for (let x = cx; x <= ex; x++) {
+      const k = y * W + x, o = (y & 255) * 256, t = o + (x & 255);
+      let g = 0;
+      if (md[k * 4 + 1] < 128) {   // no grain on the glass
+        if (kind === 'wood') g = (grain[o + ((x >> 2) & 255)] - 0.5) * 0.07 + (fine[t] - 0.5) * 0.014;   // fibres run along the plank
+        else if (kind === 'brick') g = (fine[t] - 0.5) * 0.034 + (grain[t] - 0.5) * 0.014;          // pores and sand
+        else if (kind === 'metal') g = (grain[((y >> 1) & 255) * 256 + ((x >> 3) & 255)] - 0.5) * 0.012;                    // a light brush along the sheet
+        else g = (fine[t] - 0.5) * 0.022 + (grain[t] - 0.5) * 0.016;                                // plaster / concrete sand
+        if (md[k * 4] < 13) g *= 0.35;   // frames, sills and trim are painted smoother than the wall
+      }
+      hf[k] = pd[k * 4 + 2] / 255 + g;
     }
-    hf[k] = pd[k * 4 + 2] / 255 + g;
-  }
-  const nk = mkCanvas(W, H), n = nk.getContext('2d'), id = n.createImageData(W, H), d = id.data;
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    const cx = Math.floor(x / CW) * CW, cy = Math.floor(y / CH) * CH;
-    const x0 = Math.max(cx, x - 1), x1 = Math.min(cx + CW - 1, x + 1), y0 = Math.max(cy, y - 1), y1 = Math.min(cy + CH - 1, y + 1);
-    const sx = (hf[y0 * W + x1] + 2 * hf[y * W + x1] + hf[y1 * W + x1] - hf[y0 * W + x0] - 2 * hf[y * W + x0] - hf[y1 * W + x0]) / 8;
-    const sy = (hf[y1 * W + x0] + 2 * hf[y1 * W + x] + hf[y1 * W + x1] - hf[y0 * W + x0] - 2 * hf[y0 * W + x] - hf[y0 * W + x1]) / 8;
-    let nx = -sx * strength, ny = sy * strength;   // canvas y goes down, texture v goes up
-    const l = Math.hypot(nx, ny, 1); nx /= l; ny /= l;
-    const k = (y * W + x) * 4;
-    d[k] = (nx * 0.5 + 0.5) * 255; d[k + 1] = (ny * 0.5 + 0.5) * 255; d[k + 2] = (1 / l * 0.5 + 0.5) * 255; d[k + 3] = 255;
+    for (let y = cy; y <= ey; y++) {
+      const r = y * W, a = y > cy ? r - W : r, b = y < ey ? r + W : r;   // the rows: this one, the one over it, the one under it
+      for (let x = cx; x <= ex; x++) {
+        const x0 = x > cx ? x - 1 : x, x1 = x < ex ? x + 1 : x;
+        const sx = (hf[a + x1] + 2 * hf[r + x1] + hf[b + x1] - hf[a + x0] - 2 * hf[r + x0] - hf[b + x0]) / 8;
+        const sy = (hf[b + x0] + 2 * hf[b + x] + hf[b + x1] - hf[a + x0] - 2 * hf[a + x] - hf[a + x1]) / 8;
+        const nx = -sx * strength, ny = sy * strength, l = 1 / Math.sqrt(nx * nx + ny * ny + 1), k = (r + x) * 4;   // canvas y goes down, texture v goes up
+        d[k] = (nx * l * 0.5 + 0.5) * 255; d[k + 1] = (ny * l * 0.5 + 0.5) * 255; d[k + 2] = (l * 0.5 + 0.5) * 255; d[k + 3] = 255;
+      }
+    }
   }
   n.putImageData(id, 0, 0);
   return nk;
@@ -396,7 +401,7 @@ function bakeNormals(pctx, mctx, W, H, CW, CH, kindAt, strength) {
    the white pixel of its photograph, a pale mint field (docs/city-places.md). After the last try it warns and the
    stand-in stays (the ground photographs stand in with their average colour, src/landmarks/parks.js). */
 function loadInto(file, tex, tries = 3, wait = 2000) {
-  new THREE.TextureLoader().load(file, img => { tex.dispose(); tex.image = img.image; tex.needsUpdate = true; }, undefined, () => {
+  picture(file).then(im => { tex.dispose(); tex.image = im; tex.needsUpdate = true; uploaded(tex); }, () => {
     if (tries > 0) setTimeout(() => loadInto(file, tex, tries - 1, wait * 3), wait);
     else console.warn(`${file} did not load: its stand-in stays`);
   });

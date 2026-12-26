@@ -76,15 +76,15 @@ window.addEventListener('keydown', e => {
   keys.add(e.code);
   if (e.repeat) return;
   if (e.code === 'KeyM') { big.hidden ? openMap() : closeMap(); }
-  else if (e.code === 'F3') { SET.perfHud = !SET.perfHud; save(); }   // the performance line of the status
+  else if (e.code === 'F3') { SET.perfHud = (SET.perfHud + 1) % 3; save(); }   // the performance line of the status, the full panel, neither
 });
 window.addEventListener('keyup', e => keys.delete(e.code));
 window.addEventListener('blur', () => { keys.clear(); JOY.run = false; stopTouchMove(); });
 $('bResume').onclick = resumeGame;   // «Продолжить» of the Esc menu: the mouse back to the fight
 $('bMap').onclick = openMap; $('bMapClose').onclick = closeMap; $('mini').onclick = openMap;
 $('mini').onkeydown = e => { if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); openMap(); } };
-/* the performance line is shown while SET.perfHud is on; the checkbox and F3 both save, so onChange applies it */
-const applyPerfHud = () => { $('stPerf').hidden = !SET.perfHud; };
+/* SET.perfHud: 1 — the performance line, 2 — the panel; the settings and F3 both save, so onChange applies it */
+const applyPerfHud = () => { $('stPerf').hidden = SET.perfHud !== 1; $('stFull').hidden = SET.perfHud !== 2; STATE.hudTimer = 0; };
 onChange(applyPerfHud); applyPerfHud();
 big.addEventListener('click', e => { if (e.target === big) closeMap(); });
 /* «Вернуться в игру» on the card the «?» button opens: the fight goes on from the same spot */

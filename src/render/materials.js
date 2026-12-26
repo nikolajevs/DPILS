@@ -519,21 +519,25 @@ function groundMaterial(tex, scale, amt, key, extra = '', own = null) {
   // holes: the slopes are open at the mouths of the tunnel by Vidzemes iela
   const grass = GRASS_KEYS.test(key), holes = !own && (key === 'base' || land), k = Math.min(1, amt * 2).toFixed(3), crack = `\n      diffuseColor.rgb *= mix(1.0, gCrack, 0.2 + 0.8 * mOld);`;
   const photo = `diffuseColor.rgb *= mix(1.0, dt, ${amt.toFixed(3)}) * mix(1.0, texture2D(uDetail, vWxz * ${(scale * 0.137).toFixed(4)} + 0.37).r * 2.0, ${(amt * 0.6).toFixed(3)});`;
-  const detail = (grain || soft ? '\n      vec2 gdx = dFdx(vWxz), gdy = dFdy(vWxz), dN = vec2(0.0);' : '') + (holes ? '\n      if (inMouth(vWxz)) discard;' : '') + (soft ? `\n      float soft = softEdge(vWxz, vEdge, ${soft.toFixed(1)}, gdx, gdy); if (soft < 0.004) discard; diffuseColor.a = soft;` : '') + (hard ? '' : `\n      float dt = texture2D(uDetail, vWxz * ${scale.toFixed(4)}).r * 2.0;`) + (land ? `
+  const detail = '\n      vec2 gdx = dFdx(vWxz), gdy = dFdy(vWxz), dN = vec2(0.0);' + (holes ? '\n      if (inMouth(vWxz)) discard;' : '') + (soft ? `\n      float soft = softEdge(vWxz, vEdge, ${soft.toFixed(1)}, gdx, gdy); if (soft < 0.004) discard; diffuseColor.a = soft;` : '') + (hard ? '' : `\n      float dt = texture2D(uDetail, vWxz * ${scale.toFixed(4)}).r * 2.0;`) + (land ? `
       if (vGrp > 6.5 && vGrp < 7.5) ${HARD_GLSL.asph('0.9')}
       else if (vGrp > 7.5 && vGrp < 8.5) { vec2 d = floor(vLay * 127.0 + 0.5); d = dot(d, d) < 1.0 ? vec2(1.0, 0.0) : normalize(d); ${HARD_GLSL.pave('vec2(dot(vWxz, d), dot(vWxz, vec2(-d.y, d.x)))', '1.0')} }
       else if (vGrp > 8.5 || vGrp > 3.5 && vGrp < 4.5) ${HARD_GLSL.earth('0.8')}
       else { ${photo} }` : !hard ? '\n      ' + photo : `
       float dt = 1.0; ${hard === 'pave' ? HARD_GLSL.pave('vLay.xy', 'floor(vLay.z + 0.5)') : HARD_GLSL[hard](k)}`);
   // bump from the photograph: its grey is the height (RELIEF metres × colour amount). The slope comes from texture
-  // differences along the world axes (the ground is flat), not from screen derivatives, so it is smooth; it fades out with distance
+  // differences along the world axes (the ground is flat), not from screen derivatives, so it is smooth; it fades out with
+  // distance, and where it is gone it is not read (from the air that is all of the ground)
   const bump = `{
-        float e = 1.5 / 512.0, k = ${(RELIEF * amt * 512 * scale / 3).toFixed(4)};
-        vec2 q = vWxz * ${scale.toFixed(4)};
-        float gx = texture2D(uDetail, q + vec2(e, 0.0)).r - texture2D(uDetail, q - vec2(e, 0.0)).r;
-        float gz = texture2D(uDetail, q + vec2(0.0, e)).r - texture2D(uDetail, q - vec2(0.0, e)).r;
-        vec3 slope = mat3(viewMatrix) * vec3(-gx, 0.0, -gz) * k * (1.0 - smoothstep(20.0, 90.0, length(vViewPosition)))${pave ? ' * (1.0 - pvM)' : ''};
-        normal = normalize(normal + slope);
+        float near = 1.0 - smoothstep(20.0, 90.0, length(vViewPosition));
+        if (near > 0.0) {
+          float e = 1.5 / 512.0, k = ${(RELIEF * amt * 512 * scale / 3).toFixed(4)};
+          vec2 q = vWxz * ${scale.toFixed(4)}, qx = gdx * ${scale.toFixed(4)}, qy = gdy * ${scale.toFixed(4)};
+          float gx = textureGrad(uDetail, q + vec2(e, 0.0), qx, qy).r - textureGrad(uDetail, q - vec2(e, 0.0), qx, qy).r;
+          float gz = textureGrad(uDetail, q + vec2(0.0, e), qx, qy).r - textureGrad(uDetail, q - vec2(0.0, e), qx, qy).r;
+          vec3 slope = mat3(viewMatrix) * vec3(-gx, 0.0, -gz) * k * near${pave ? ' * (1.0 - pvM)' : ''};
+          normal = normalize(normal + slope);
+        }
       }`;
   if (grain) loadGrain();
   const m = std({ vertexColors: true, roughness: 0.96, metalness: 0, depthWrite: !!own && !own.sheet }, 'ground-' + key, s => {
