@@ -2909,6 +2909,9 @@ body.driving:not(.ridegun) .mp-gun, body.driving:not(.ridegun) .mp-items, body.d
 .set-row.off, .set-row.off input, .set-row.off button { cursor: not-allowed; }
 .set-hint { margin: 9px 0 0; font-size: 13px; line-height: 1.5; color: var(--muted); }
 .set-hint.bad { color: #ffab92; }
+.set-measures { margin-top: 12px; }
+.set-measures .set-hint:empty { display: none; }
+.set-measures textarea { margin-top: 8px; width: 100%; box-sizing: border-box; padding: 8px; color: inherit; background: rgba(0, 0, 0, .35); border: 1px solid var(--line); border-radius: 6px; font-size: 16px; user-select: text; }
 .set-row input[type="range"] {
   grid-column: 1 / -1; grid-row: 2; width: 100%; height: 26px; min-width: 0; margin: 0; padding: 0;
   appearance: none; border: 0; cursor: inherit;

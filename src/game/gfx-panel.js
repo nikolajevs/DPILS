@@ -3,6 +3,7 @@ import { SET, onBuild, onChange, onReset, save, showRange } from './settings.js'
 import { KNOBS, QUALITY, gfxState, setGfx } from '../render/lighting.js';
 import { GPU, POST } from '../render/renderer.js';
 import { IGPU, MEM, TOUCH } from '../render/device.js';
+import { debugReport } from '../ui/debug-panel.js';
 
 /* ---------- the «Графика» tab of the settings ----------
    The level of the graphics («авто» is the device's: src/render/lighting.js says which and why) and, over it, each thing
@@ -77,6 +78,26 @@ function perfSeg() {
   perfSync(); row.append(el('span', null, label), box);
   return row;
 }
+// Clipboard access can be unavailable in an embedded browser. Keep a selectable copy in the dialog.
+function copyMeasurements() {
+  const block = el('div', 'set-measures'), button = el('button', 'btn', 'Скопировать замеры');
+  const status = el('p', 'set-hint'), field = el('textarea');
+  button.type = 'button'; status.setAttribute('role', 'status');
+  field.hidden = true; field.readOnly = true; field.rows = 5; field.setAttribute('aria-label', 'Текст замеров');
+  button.onclick = async () => {
+    const report = debugReport();
+    field.hidden = true; button.disabled = true; status.textContent = '';
+    try {
+      await navigator.clipboard.writeText(report);
+      status.textContent = 'Замеры скопированы.';
+    } catch (e) {
+      status.textContent = 'Выделите и скопируйте текст ниже.';
+      field.value = report; field.hidden = false; field.focus(); field.select();
+    } finally { button.disabled = false; }
+  };
+  block.append(button, status, field);
+  return block;
+}
 const group = (...rows) => { const g = el('div', 'set-group'); g.append(...rows.filter(Boolean)); return g; };
 
 function fill(p) {
@@ -149,9 +170,9 @@ function fill(p) {
     glass ? el('p', 'set-hint', 'Первая загрузка отражений города занимает несколько секунд. Зеркальные стёкла отражают улицу в ближайших витринах.') : null,
     el('h3', null, 'Производительность'),
     group(perfSeg()),
-    el('p', 'set-hint', (TOUCH ? '«FPS» показывает в бою число кадров в секунду рядом с картой города.' :
-      '«Строка» показывает под картой города FPS, число вызовов отрисовки и время кадра для процессора и видеокарты.') +
-      ' «Подробно» добавляет память, настройки графики, место, сеть и ошибки. Включите этот режим перед скриншотом о проблеме.')].filter(Boolean));
+    copyMeasurements(),
+    el('p', 'set-hint', TOUCH ? '«Подробно» показывает средний FPS за первую и пятую минуты боя. Замеры можно скопировать и после боя, даже если панель была выключена.' :
+      '«Строка» показывает под картой города FPS, число вызовов отрисовки и время кадра для процессора и видеокарты. «Подробно» добавляет память, настройки графики, место, сеть и ошибки.')].filter(Boolean));
   p.append(top, picture, light);
   sync();
 }

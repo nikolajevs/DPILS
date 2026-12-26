@@ -61,7 +61,7 @@ function frame(now, loop = true) {
     due = (now - due > iv ? now : due) + iv;
   }
   const t0 = performance.now();   // CPU frame time: everything below, up to perfSample
-  const dt = Math.min(0.05, (now - last) / 1000); perfTick(Math.min(5, (now - last) / 1000)); last = now; clock += dt;
+  const dt = Math.min(0.05, (now - last) / 1000); perfTick(Math.min(5, (now - last) / 1000), now); last = now; clock += dt;
   if (STATE.started) { if ($('start').hidden && big.hidden && !(MP.on && MP.dead)) { if (driving()) carDrive(dt); else step(dt); } }   // at the wheel the car moves the player (vehicles.js)
   else if (!STATE.warmView) { STATE.introT += reduceMotion ? 0 : dt; P.yaw = 0.6 + STATE.introT * 0.05; P.x = -1350 + Math.sin(P.yaw) * 420; P.z = 1250 + Math.cos(P.yaw) * 420; P.y = 150 + terrainH(P.x, P.z); P.pitch = -0.33; }
   mpTick(dt); selfTick(); updateTransit(dt);   // selfTick: yourself in the car, seen from behind it (mirror-self.js)
