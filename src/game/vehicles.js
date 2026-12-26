@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { HX, HY, reduceMotion } from '../core/env.js';
+import { HX, HY, hide, reduceMotion } from '../core/env.js';
 import { TOUCH } from '../render/device.js';
 import { CAR_SPEED, POST, U, scene } from '../render/renderer.js';
 import { onePass, worldSpace } from '../render/world-space.js';
@@ -196,7 +196,8 @@ function carOf(id, kind) {
     const spec = CAR_SPEC[kind];
     c.contact = makeCarContact(spec);
     c.g.visible = false; c.g.name = 'car-' + kind; c.g.userData.noProbe = true;
-    scene.add(c.g, c.contact); addMover(c.g, Math.hypot(-spec.x0, spec.hw, spec.h)); cars.set(id, c);
+    const reach = Math.hypot(-spec.x0, spec.hw, spec.h); c.g.userData.round = reach + 1.5; c.g.userData.placed = true;   // behind the houses it is not drawn (src/render/out-of-view.js)
+    scene.add(c.g, c.contact); addMover(c.g, reach); cars.set(id, c);
     model(kind).then(t => { if (!t || cars.get(id) !== c) return; const m = t.clone(true); c.g.add(m); c.parts = partsOf(m); dentModel(c, m); });
   }
   return c;
@@ -1451,14 +1452,14 @@ function carTick(dt) {
           : keyName(SET.keys.use) + ' — выйти · ' + keyName(SET.keys.carView) + ' — вид · ' + keyName(SET.keys.jump) + ' — ручник · ' + keyName(SET.keys.grenade) + ' — сигнал · ' + keyName(SET.keys.dsc) + ' — DSC / дрифт' + SEAT_KEYS();
         if (tip.textContent !== txt) tip.textContent = txt;
       }
-      tip.hidden = !show;
+      hide(tip, !show);
     }
     return;
   }
   const hint = (txt, show) => {
     if (now <= CAR.sayT) return;
     if (show && tip.textContent !== txt) tip.textContent = txt;
-    tip.hidden = !show;
+    hide(tip, !show);
   };
   if (CAR.ride) { hint((TOUCH ? '' : 'ЛКМ — огонь · ') + keyName(SET.keys.use) + ' — выйти · ' + keyName(SET.keys.carView) + ' — вид' + (TOUCH ? '' : ' · ' + keyName(SET.keys.carSeat) + ' — пересесть'), now - CAR.tipT < 6000); return; }
   // on foot: the hint by a car

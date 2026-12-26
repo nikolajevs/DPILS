@@ -4,6 +4,7 @@ import { letGo, letGoGeometry, sharedBuffers } from '../core/let-go.mjs';
 import { due, pause } from '../core/pause.js';
 import { MIN_TRIS } from './chunks.js';
 import { depthOf, frustumOf, inView, moving, planes, runBoxes, sides } from './culling.js';
+import { runStarts } from './runs.mjs';
 import { LITE } from './device.js';
 import { OCC, addBoxes } from './occlusion.js';
 import { itemsOf, releaseOnUpload, sendGeometry } from './release.js';
@@ -102,7 +103,7 @@ function toBatch(before) {
 
 /* What of a batch is drawn, run by run. A tile that just touches the view, or stands behind a row of houses with one
    corner out, would go out with hundreds of thousands of triangles. Consecutive triangles mostly belong to one building
-   or one stretch of street, so the box of every RUN of them is kept (world metres with the lift of the terrain:
+   or one stretch of street, so the box of every RUN of them (fewer where they lie far apart: src/render/runs.mjs) is kept (world metres with the lift of the terrain:
    src/render/culling.js), without rearranging the indices: a run is drawn when its box reaches into the view, and for
    the eye itself only when the houses do not hide it (src/render/occlusion.js). Runs that follow one another go out as
    one range; the pieces come nearest first, their triangles in their old order.
@@ -116,6 +117,10 @@ function toBatch(before) {
    as early as three asks whether the batch is in view at all (intersectsFrustum), into arrays of the batch's own (the
    shadow maps are drawn in between): a batch with nothing in view costs no call and no change of the program. */
 const RUN = 3 * 256;   // indices
+/* Under OpenGL ES a call with many ranges is as many calls for the driver of a phone. So on the light page a gap of so many
+   indices between two ranges goes out with them: what lies in it is out of the view or behind a house, and shows nowhere.
+   (Not what is left out for being too thin, below.) */
+const BRIDGE = LITE ? 2 * RUN : 0;
 /* What is thinner than THIN of a pixel is not drawn for the eye. A stone of a kerb is 15 cm across: 700 m away it is a
    seventh of a pixel, and a flight over the city (2026-12-25: 12.8 million triangles, 36 frames a second
    on the page of the owner) drew every kerb and every rail of it, each triangle shading four pixels to change none.
@@ -148,10 +153,11 @@ function fill(B, hidden, S, C, eye = false, near = null) {
   }
   if (m > 1) KEYS.subarray(0, m).sort();
   for (let j = 0; j < m; j++) {
-    const i = KEYS[j] % PIECES, c = CUT[i]; let open = false;
+    const i = KEYS[j] % PIECES, c = CUT[i]; let gap = Infinity;   // gap: how much was left out since the last run drawn of this piece
     for (let r = run[i], e = run[i + 1]; r < e; r++) {
-      if (hidden !== null && hidden[occ + r] === 1 || c !== 0 && !inView(box, 6 * r, c) || far && away(box, 6 * r) > far) { open = false; continue; }
-      if (open) C[k - 1] += cnt[r]; else { S[k] = at[r]; C[k++] = cnt[r]; open = true; }
+      if (far && away(box, 6 * r) > far) { gap = Infinity; continue; }
+      if (hidden !== null && hidden[occ + r] === 1 || c !== 0 && !inView(box, 6 * r, c)) { gap += cnt[r]; continue; }
+      if (gap <= BRIDGE) C[k - 1] += gap + cnt[r]; else { S[k] = at[r]; C[k++] = cnt[r]; } gap = 0;
       if (near && away(box, 6 * r) < reach) { if (last === r - 1 && r > run[i]) near.counts[q - 1] += cnt[r]; else { near.starts[q] = at[r]; near.counts[q++] = cnt[r]; } last = r; }
     }
   }
@@ -246,7 +252,7 @@ async function batchStatic(before) {
     const m = G.list[0].material, o0 = G.list[0], bakes = BAKED && !m.userData.noTerr;
     // the geometries in the order they are added: each lies after the previous one in the buffers of the batch
     const geos = new Map(); let nv = 0, ni = 0;
-    for (const o of G.list) { const g = o.geometry; if (geos.has(g)) continue; geos.set(g, { id: -1, v0: nv, vn: g.attributes.position.count, i0: ni, in: g.index.count, box: null }); nv += g.attributes.position.count; ni += g.index.count; }
+    for (const o of G.list) { const g = o.geometry; if (geos.has(g)) continue; geos.set(g, { id: -1, v0: nv, vn: g.attributes.position.count, i0: ni, in: g.index.count, runs: null, box: null }); nv += g.attributes.position.count; ni += g.index.count; }
     const bm = new THREE.BatchedMesh(G.list.length, nv, ni, layered(m) ? m : twin(m));   // (the same material under another number; what is painted without depth keeps its number: three sorts by it)
     bm.setGeometryAt = putGeometry;
     bm.name = 'batch ' + (m.name || m.type) + ' ×' + G.list.length;
@@ -259,10 +265,10 @@ async function batchStatic(before) {
       const g = o.geometry, at = geos.get(g), n = at.in, i = B.px.length;
       if (at.id < 0) {
         const mine = uses.get(g) === 1 && !keep.has(g), P = g.attributes.position.array, own = mine && !shared.has(P.buffer), t = performance.now(), b = bakes ? bakeTerrain(g, m, own) : g; STAT.bake += performance.now() - t;
-        at.box = runBoxes(b, Math.min(step, n), !bakes); at.id = bm.addGeometry(b); STAT.geometries++;
+        at.runs = step === Infinity ? Int32Array.of(0, n) : runStarts(b.attributes.position.array, b.index.array, step); at.box = runBoxes(b, at.runs, !bakes); at.id = bm.addGeometry(b); STAT.geometries++;
         if (mine) letGoGeometry(b, shared); if (bakes && !own) letGo(b.attributes.position.array);   // it lies in the batch now
       }
-      runs.push(at.box); for (let a = 0; a < n; a += step) { B.at.push((at.i0 + a) * bytes); B.cnt.push(Math.min(step, n - a)); } B.run.push(B.at.length);
+      runs.push(at.box); for (let r = 0; r + 1 < at.runs.length; r++) { B.at.push((at.i0 + at.runs[r]) * bytes); B.cnt.push(at.runs[r + 1] - at.runs[r]); } B.run.push(B.at.length);
       around(at.box, B.own, 6 * i);
       const id = bm.addInstance(at.id); B.px.push(o); B.vis.push(true);
       if (id !== i || i >= PIECES || bm.geometry.index.array.BYTES_PER_ELEMENT !== bytes) throw new Error('batch: unexpected instance id or index');
@@ -287,12 +293,13 @@ async function batchStatic(before) {
 
 // the batches take the visibility of their stand-ins and of the stand-ins' parents (one out of the scene is hidden)
 function sync() {
+  let last = null, up = false;   // the parent asked last and whether it is shown: the tiles of one mesh follow one another
   for (const B of BATCHES) {
     const px = B.px, vis = B.vis;
     for (let i = 0; i < px.length; i++) {
       if (vis[i] === null) continue;
-      let o = px[i]; while (o && o !== scene && o.visible) o = o.parent;
-      const v = o === scene;
+      const o = px[i], p = o.parent; if (p !== last) { let q = last = p; while (q && q !== scene && q.visible) q = q.parent; up = q === scene; }
+      const v = up && o.visible;
       if (vis[i] !== v) { vis[i] = v; B.bm.setVisibleAt(i, v); }
     }
   }

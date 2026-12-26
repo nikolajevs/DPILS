@@ -3,7 +3,7 @@ import { P } from './player.js';
 import { camera, renderer, scene } from '../render/renderer.js';
 import { worldSpace } from '../render/world-space.js';
 import { terrainH } from '../world/terrain.js';
-import { $ } from '../core/env.js';
+import { $, hide, write } from '../core/env.js';
 import { fxClear, fxTick, fxWall } from './storm-fx.js';
 
 /* ---------- the «Шторм»: the shrinking zone of the last twenty minutes of a match, drawn over the city ----------
@@ -198,22 +198,22 @@ export function stormTick(dt, now) {
   const ph = $('stormPhase');
   const label = S.phase === 'end' ? 'РАУНД ЗАВЕРШЁН' : S.phase === 'sudden' ? 'ФИНАЛ · ЗОНА ИСЧЕЗАЕТ' : S.kind === 'shrink' ? 'ЗОНА СУЖАЕТСЯ' : 'ЗОНА СТАБИЛЬНА';
   if (ph.textContent !== label) { ph.textContent = label; ph.dataset.kind = S.phase === 'sudden' ? 'sudden' : S.kind; }
-  $('stormTimer').textContent = fmt(left);
+  write($('stormTimer'), fmt(left));
   const sub = S.phase === 'play' ? 'этап ' + (S.pi + 1) + '/' + S.stages + ' · до конца ' + fmt(roundLeft) : S.phase === 'sudden' ? 'последний выживший побеждает' : 'до следующего раунда';
   const subEl = $('stormSub'); if (subEl.textContent !== sub) subEl.textContent = sub;
   const al = $('stormAlive'); if (al.textContent !== String(S.alive)) al.textContent = String(S.alive);
-  $('stormHud').dataset.phase = S.phase;
+  { const d = $('stormHud').dataset; if (d.phase !== S.phase) d.phase = S.phase; }
   // the way in: the arrow to the middle and the distance to the edge while you stand outside
   const distEl = $('stormDist');
   if (outside) {
     V.set(c.x, P.y + 30, c.z).project(camera);
     let sx = V.x, sy = V.y; if (V.z > 1) { sx = -sx; sy = -sy; }   // the middle behind the back: the arrow turns around
     $('stormArrow').style.transform = 'rotate(' + Math.atan2(sx, sy).toFixed(3) + 'rad)';
-    $('stormDistN').textContent = Math.round(dist - c.r) + ' м';
-    distEl.hidden = false;
-  } else distEl.hidden = true;
-  $('stormHurt').hidden = !outside;
-  $('stormTint').hidden = !outside;
+    write($('stormDistN'), Math.round(dist - c.r) + ' м');
+    hide(distEl, false);
+  } else hide(distEl);
+  hide($('stormHurt'), !outside);
+  hide($('stormTint'), !outside);
   document.body.classList.toggle('storm-out', outside);
   // the radar: the whole circle at a glance, the next one, the final point and you
   if ((radarT -= dt) <= 0) { radarT = 0.2; drawRadar(c, fight); }
