@@ -151,6 +151,9 @@ function autoHealTick(now) {
   if (now - lastHurtAt < SET.autoHealDelay * 1000 || now - autoMedAt < 1500) return;
   if (useMed()) autoMedAt = now;
 }
+// the health bar glows green while the health comes back by itself (REGEN, server/combat.mjs): the server sends every point of it
+let regenOff = 0;
+function regenMark() { const s = el('mpStat'); s.dataset.regen = 1; clearTimeout(regenOff); regenOff = setTimeout(() => { delete s.dataset.regen; }, 600); }
 // the HUD's med kit chip carries a small «авто» while the kit is spent by itself
 function medsBadge() { const b = el('mpMedsBox'); if (!b) return; b.dataset.auto = SET.autoHeal ? 1 : 0; b.title = 'Аптечки (' + keyName(SET.keys.med) + ')' + (SET.autoHeal ? ' · автоаптечка при ≤ ' + SET.autoHealAt + ' HP' : ''); }
 STATE.mp = false;
@@ -1468,7 +1471,7 @@ function onMsg(m) {
     case 'inv': if (m.issued) MP.issued = m.issued; if (performance.now() - MP.lastShot > 400) MP.ammo = m.mag.slice();   // in the middle of a burst the page's own count is ahead of the message
       MP.reserve = m.reserve.slice(); MP.nades = m.nades; MP.smokes = m.smokes ?? MP.smokes; MP.napalms = m.napalms ?? MP.napalms; MP.meds = m.meds; if (m.sights) MP.sights = { ...m.sights }; if (Array.isArray(m.attach)) { MP.attach = m.attach.slice(); syncVm(); } if (Array.isArray(m.loadout)) MP.loadout = m.loadout.slice(); if (Array.isArray(m.pack)) MP.pack = m.pack.slice(); if (!MP.loadout.includes(MP.weapon)) { MP.weapon = MP.loadout[0]; models.forEach((mm, k) => { mm.visible = k === MP.weapon; }); if (vm) { vm.setWeapon(MP.weapon); vm.equip(); } } updatePanel(); break;
     case 'attach': if (m.id === MP.id) { MP.attach = m.attach.slice(); syncVm(); updatePanel(); } else { const r = remotes.get(m.id); if (r) { r.attach = m.attach; if (r.av) m.attach.forEach((k, w) => r.av.setAttach(w, k)); } } break;
-    case 'heal': { const got = m.hp - MP.hp; MP.hp = m.hp; MP.meds = m.meds; if (!m.quiet) { const auto = autoMedAt && performance.now() - autoMedAt < 2000; autoMedAt = 0; feed((auto ? 'Автоаптечка' : 'Аптечка') + ': +' + got + ' HP', 'sys'); tone(440, 660, 0.16, 0.25, 'sine'); } updatePanel(); break; }   // quiet: the race's regen and the prize top-up, no kit fanfare
+    case 'heal': { const got = m.hp - MP.hp; MP.hp = m.hp; MP.meds = m.meds; if (!m.quiet) { const auto = autoMedAt && performance.now() - autoMedAt < 2000; autoMedAt = 0; feed((auto ? 'Автоаптечка' : 'Аптечка') + ': +' + got + ' HP', 'sys'); tone(440, 660, 0.16, 0.25, 'sine'); } if (m.regen) regenMark(); updatePanel(); break; }   // quiet: the health that comes back by itself, the race's regen and the prize top-up, no kit fanfare
     case 'boom': blastFx(m, m.k === 'gl' ? 0.75 : 1); break;   // the RG-6's round: a smaller blast — quieter, a shorter reach of the flash and the deafness
     case 'say': addLine(m, MP.id); if (m.id !== MP.id) tone(900, 700, 0.05, 0.08, 'sine'); break;
     case 'rtc': if (voice) voice.signal(m.from, m.d); break;
