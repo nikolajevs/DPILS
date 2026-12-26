@@ -26,6 +26,7 @@ import { CAR_SPEED, GPU, LIGHTDIR, POST, U, VIEW, camera, renderer, scene, sun }
 import { PU, updateProbes } from './cityprobe.js';
 import { mirrorPass } from './mirror.js';
 import { OCC, occFrame } from './occlusion.js';
+import { ORDER, depthOf, dropDepth, orderFrame } from './order.js';
 import { sunReach, updateMaps } from './sun-cascades.js';
 import { askEarly, combos, compileShadows, compileSome, endEarly, whenReady } from './programs.js';
 import { EDGE_FRAG, FILM_GLSL, GLOW_DOWN_FRAG, GLOW_IN_FRAG, GLOW_UP_FRAG, GRADE_GLSL, UPSCALE_FRAG, VEIL, filmOf } from './film.js';
@@ -441,8 +442,8 @@ function allocateTargets(w, h, msaa) {
   for (const t of [PP.rt, PP.ao, PP.ao2, PP.ssr, PP.pic, ...PP.bl]) if (t) t.dispose();
   PP.w = w; PP.h = h; PP.msaa = msaa;
   const o = { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, stencilBuffer: false };
-  PP.rt = new THREE.WebGLRenderTarget(w, h, Object.assign({ samples: Math.max(0, msaa) }, o));
-  PP.rt.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType);
+  PP.rt = new THREE.WebGLRenderTarget(w, h, Object.assign({ samples: Math.max(0, msaa) }, o, { stencilBuffer: ORDER.able, resolveStencilBuffer: false }));
+  PP.rt.depthTexture = depthOf(w, h);
   const small = k => new THREE.WebGLRenderTarget(Math.max(1, w >> k), Math.max(1, h >> k), Object.assign({ depthBuffer: false }, o));
   PP.ao = small(1); PP.ao2 = small(1); PP.ssr = small(1); PP.bl = [2, 3, 4, 5, 6].map(small);
   PP.pic = new THREE.WebGLRenderTarget(w, h, { depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });   // the finished picture, 8 bits, for the last pass (EDGE_FRAG)
@@ -467,6 +468,7 @@ function renderCity() {
     drawList.push(o);
   }
   occFrame();   // what the houses hide from the eye is left out (src/render/occlusion.js)
+  orderFrame();   // and what covers the most is drawn first (src/render/order.js)
   try { scene.children = drawList; OCC.main = true; renderer.render(scene, camera); }
   finally { scene.children = all; OCC.main = false; }
 }
@@ -481,6 +483,7 @@ function renderFrame() {
   mirrorPass(MIRROR[q.mirror], PP.w, PP.h, (STATE.started || STATE.warmView) && !SOFT, terrainH);   // the glass of the wall in view: its mirror, drawn before the scene that samples it (src/render/mirror.js)
   grassFrame(q.grass);
   renderer.setRenderTarget(PP.rt); renderCity();
+  if (TOUCH && !q.ao && !q.ssr && !q.bloom && !(HAZE.k > 0.02) && !PP.rt.samples) dropDepth();   // no pass after this one reads it
   const th = Math.tan(camera.fov * Math.PI / 360); PROJ.set(camera.near, camera.far, th * camera.aspect, th);
   LIGHT_VIEW.copy(LIGHTDIR).transformDirection(camera.matrixWorldInverse);
   if (q.ao) {

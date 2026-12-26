@@ -518,10 +518,12 @@ function groundMaterial(tex, scale, amt, key, extra = '', own = null) {
   // soft: it may run out over what lies under it (EDGE_GLSL); the width of the rim, metres
   const soft = SOFT[key] || 0;
   if (soft) { inn[0] += 'attribute float aEdge; varying float vEdge;\n'; inn[1] += `\nvEdge = ${EDGE_VERT};`; inn[2] += 'varying float vEdge;\n'; }
-  // holes: the slopes are open at the mouths of the tunnel by Vidzemes iela
-  const grass = GRASS_KEYS.test(key), holes = !own && (key === 'base' || land), k = Math.min(1, amt * 2).toFixed(3), crack = `\n      diffuseColor.rgb *= mix(1.0, gCrack, 0.2 + 0.8 * mOld);`;
+  // holes: the slopes are open at the mouths of the tunnel by Vidzemes iela. clear: open by an alpha of 0 and blending, not
+  // by a discard: many a video card gives up on passing over the covered points of a shader that has one, and this ground
+  // is most of what lies covered (src/render/order.js)
+  const grass = GRASS_KEYS.test(key), holes = !own && (key === 'base' || land), clear = LITE && holes, k = Math.min(1, amt * 2).toFixed(3), crack = `\n      diffuseColor.rgb *= mix(1.0, gCrack, 0.2 + 0.8 * mOld);`;
   const photo = `diffuseColor.rgb *= mix(1.0, dt, ${amt.toFixed(3)}) * mix(1.0, texture2D(uDetail, vWxz * ${(scale * 0.137).toFixed(4)} + 0.37).r * 2.0, ${(amt * 0.6).toFixed(3)});`;
-  const detail = '\n      vec2 gdx = dFdx(vWxz), gdy = dFdy(vWxz), dN = vec2(0.0);' + (holes ? '\n      if (inMouth(vWxz)) discard;' : '') + (soft ? `\n      float soft = softEdge(vWxz, vEdge, ${soft.toFixed(1)}, gdx, gdy); if (soft < 0.004) discard; diffuseColor.a = soft;` : '') + (hard ? '' : `\n      float dt = texture2D(uDetail, vWxz * ${scale.toFixed(4)}).r * 2.0;`) + (land ? `
+  const detail = '\n      vec2 gdx = dFdx(vWxz), gdy = dFdy(vWxz), dN = vec2(0.0);' + (holes && !clear ? '\n      if (inMouth(vWxz)) discard;' : '') + (soft ? `\n      float soft = softEdge(vWxz, vEdge, ${soft.toFixed(1)}, gdx, gdy); ${LITE ? '' : 'if (soft < 0.004) discard; '}diffuseColor.a = soft;` : '') + (clear ? '\n      if (inMouth(vWxz)) diffuseColor.a = 0.0;' : '') + (hard ? '' : `\n      float dt = texture2D(uDetail, vWxz * ${scale.toFixed(4)}).r * 2.0;`) + (land ? `
       if (vGrp > 6.5 && vGrp < 7.5) ${HARD_GLSL.asph('0.9')}
       else if (vGrp > 7.5 && vGrp < 8.5) { vec2 d = floor(vLay * 127.0 + 0.5); d = dot(d, d) < 1.0 ? vec2(1.0, 0.0) : normalize(d); ${HARD_GLSL.pave('vec2(dot(vWxz, d), dot(vWxz, vec2(-d.y, d.x)))', '1.0')} }
       else if (vGrp > 8.5 || vGrp > 3.5 && vGrp < 4.5) ${HARD_GLSL.earth('0.8')}
@@ -570,8 +572,9 @@ function groundMaterial(tex, scale, amt, key, extra = '', own = null) {
       ${hard || amt <= 0 ? '' : (land ? 'if (vGrp < 3.5 || vGrp > 4.5 && vGrp < 6.5) ' : '') + bump}${pave ? '\n      normal = normalize(normal + mat3(viewMatrix) * vec3(pvN.x, 0.0, pvN.y));' : ''}${wet.normal}`);
   });
   // blended over what is drawn already, among the layers of the ground: the paint over the asphalt, a soft edge over the ground it runs out on; the alpha of the frame is not its own (post.js)
-  if (hard === 'paint' || soft) { m.blending = THREE.CustomBlending; m.blendSrc = THREE.SrcAlphaFactor; m.blendDst = THREE.OneMinusSrcAlphaFactor; m.blendSrcAlpha = THREE.ZeroFactor; m.blendDstAlpha = THREE.OneFactor; }
+  if (hard === 'paint' || soft || clear) { m.blending = THREE.CustomBlending; m.blendSrc = THREE.SrcAlphaFactor; m.blendDst = THREE.OneMinusSrcAlphaFactor; m.blendSrcAlpha = THREE.ZeroFactor; m.blendDstAlpha = THREE.OneFactor; }
   if (!own || own.sheet) m.userData.slope = 'fine';   // its batches bring the normal of the ground (src/world/bake.js), with what is finer than the grid
+  if (clear) m.userData.whole = true;   // nearly all of it covers what lies under it: src/render/order.js says so to the layers below before they are drawn
   if (soft) m.userData.soft = true;   // its geometry says how far across its soft edge every vertex lies (GB.soft)
   if (hard === 'pave') m.userData.lay = true;   // its geometry says where every vertex lies in the pattern (src/core/paving.js)
   return m;
