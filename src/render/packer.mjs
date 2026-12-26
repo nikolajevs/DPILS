@@ -15,8 +15,8 @@
    How near they come (measured on the pictures of the models, whole pictures compared): colours 48–51 dB, roughness and metal 37–50 dB,
    normals within half a degree. ASTC and EAC come as near or nearer on each of them.
 
-   packer(gl, only) → { ok, kind, encode, store }. ok: this card can, and a test picture came back as it was. only: 'bc' or
-   'astc', no other format. It runs in a worker for the models (pack-worker.mjs) and in the renderer of the city for its own
+   packer(gl, only, sure) → { ok, kind, encode, store }. ok: this card can, and a test picture came back as it was. only:
+   'bc' or 'astc', no other format. sure: the test has been passed on this page, it is not done again. It runs in a worker for the models (pack-worker.mjs) and in the renderer of the city for its own
    pictures (pack-city.js). */
 import { ASTC, EAC } from './pack-astc.mjs';
 
@@ -122,7 +122,7 @@ function formats(gl, only) {
   if (as && et && only !== 'bc') return { kind: 'astc', colour: ASTC, half: EAC, plain: as.COMPRESSED_RGBA_ASTC_4x4_KHR, srgb: as.COMPRESSED_SRGB8_ALPHA8_ASTC_4x4_KHR, normal: et.COMPRESSED_RG11_EAC };
   return null;
 }
-function packer(gl, only = '') {
+function packer(gl, only = '', sure = false) {
   const F = formats(gl, only); if (!F) return { ok: false };
   const progs = {}; let fb = null;
   function program(kind) {   // 0: a picture, 1: layers of them, 2: a normal map
@@ -188,8 +188,8 @@ function packer(gl, only = '') {
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);   // the renderer of the city leaves them as its last picture had them
     const o = { w: S, h: S, n: 1 }; return back(px, o) <= 24 && back(nm, { ...o, normal: true }) <= 12 && !gl.getError();   // here they come within 13 and 2; a wrong block is off by far more
   }
-  let ok = false; while (gl.getError()) if (gl.isContextLost()) return { ok };
-  try { ok = test(); } catch (e) { console.warn(e.message); }
+  let ok = sure; while (gl.getError()) if (gl.isContextLost()) return { ok: false };
+  if (!sure) try { ok = test(); } catch (e) { console.warn(e.message); }
   return { ok, kind: F.kind, encode, store };
 }
 

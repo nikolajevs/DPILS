@@ -3,17 +3,21 @@ import { POST, renderer, scene, camera } from '../render/renderer.js';
 import { whenReady } from '../render/programs.js';
 import { rest } from '../core/pause.js';
 import { closeHelpers, helpers, openHelpers } from '../core/helpers.js';
-import { CHARS, loadChar, loadFarChar, makeAvatar } from './avatar.js';
+import { STATE } from '../core/state.js';
+import { TOUCH } from '../render/device.js';
+import { CHARS, CHAR_KEYS, loadChar, loadFarChar, makeAvatar } from './avatar.js';
 
 /* ---------- the characters that come on demand ----------
    Nine characters are to choose from, and the files of all of them with their pictures would only make the entrance
-   longer: in a fight there are seldom more than a few. The first four come with the city (avatar.js loadAvatar); the late
+   longer: in a fight there are seldom more than a few. Only the operator comes with the city (avatar.js loadAvatar), and the
+   one chosen on an earlier visit, which is warmed with it and needs nothing more (worn: mp.js warmSamples); the late
    ones (late: true in CHARS) when somebody wears them: the lobby asks for the file of the one chosen, a fight for those on
    its board and for your own in the glass (mirror-self.js). Until such a figure is ready the operator stands in.
    Ready is more than its file: its shaders are compiled beside the page and read once they are done (whenReady: left to
    the first draw, one of the gunslinger's took 0.12 s of it), its pictures sent to the video card one a frame, and its far
    models worked out by a helper, so putting it on does not stop the fight.
-   One figure at a time. */
+   One figure at a time. A computer gets some of them (soon) while the player is still in the lobby, so nobody stands in for
+   them in a fight; a phone, its line and its memory do without until somebody wears them. */
 const frame = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
 const done = new Set(), wait = new Map(); let line = Promise.resolve(), probe = null;
 const wearable = key => !(CHARS[key] && CHARS[key].late) || done.has(key);
@@ -40,4 +44,10 @@ async function fit(key) {
   for (const t of pics) { await frame(); renderer.initTexture(t); }
 }
 
-export { wear, wearable };
+// the late ones that came with the city: ready as they are
+const worn = keys => { for (const k of keys) done.add(k); };
+async function wearSoon() {
+  if (!TOUCH) for (const k of CHAR_KEYS) if (CHARS[k].soon && !STATE.mp && !STATE.warmView) await wear(k);   // a fight has begun: only what it asks for
+}
+
+export { wear, wearSoon, wearable, worn };
