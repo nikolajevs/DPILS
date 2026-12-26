@@ -9,6 +9,9 @@ import { AREAS, COL, M_ASPH, M_MARK, M_PAVE, matPlain } from '../world/data.js';
 import { groundMaterial } from '../render/materials.js';
 import { detailTex, glowTex } from '../render/textures.js';
 import { scene } from '../render/renderer.js';
+import { LITE } from '../render/device.js';
+import { nearOnly } from '../render/near.js';
+import { drawBaked, standBaked } from '../world/bake.js';
 import { GB, polyA } from '../core/geometry.js';
 import { bbox, hash, hb, lin, pip, sh, triangulate } from '../core/util.js';
 
@@ -26,6 +29,7 @@ import { bbox, hash, hb, lin, pip, sh, triangulate } from '../core/util.js';
    blue roofs. Frame sp: origin in the middle of the track, u along its axis towards Puškina iela (south-east), v across
    it towards Jelgavas iela and stand A (south-west). The site is levelled in terrainInit and the stands can be climbed. */
 const SPW = { ...SPW_AXIS, pools: null };
+const SEAT_R = 80;   // metres: a seat is two pixels of a phone wide there
 const spwP = (u, v, y) => { const w = lmW(SPW.f, u, v); return [w[0], y, w[1]]; };
 const spwN = (nu, nv) => [nu * SPW.f[2] - nv * SPW.f[3], nu * SPW.f[3] + nv * SPW.f[2]];   // a direction of the frame in the world
 // OSM in the frame: the outer edge of the track, the edge of the infield grass, the lighting masts
@@ -310,7 +314,14 @@ function lmSpeedway(K) {
     im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true; im.receiveShadow = true;
     // culled by the sphere of all the seats, grown as src/main.js grows the city's for the terrain the shader adds
     // (unculled, its ≈ 6 000 seats were ≈ 150 thousand triangles of every frame anywhere in the city)
-    im.computeBoundingSphere(); im.boundingSphere.radius += 70; scene.add(im); }
+    standBaked(im, 0.2); im.computeBoundingSphere(); im.boundingSphere.radius += 70; scene.add(im);
+    // a phone from SEAT_R metres on: the top of the seat and the two faces of its back, 6 triangles for 24 in the same places
+    if (LITE) {
+      const lg = new GB(false), E = 0.22; polyA(lg, [[-E, 0.43, 0.1], [E, 0.43, 0.1], [E, 0.43, 0.5], [-E, 0.43, 0.5]], sh(LMWHITE, 1.06), 0, 1, 0);
+      for (const [z, s] of [[0.03, -1], [0.09, 1]]) polyA(lg, [[-E, 0.43, z], [E, 0.43, z], [E, 0.84, z], [-E, 0.84, z]], LMWHITE, 0, 0, s);
+      const far = new THREE.InstancedMesh(lg.mesh(matPlain).geometry, mat, 0); far.instanceMatrix = im.instanceMatrix; far.instanceColor = im.instanceColor; far.count = cnt;
+      drawBaked(far); far.boundingSphere = im.boundingSphere; far.receiveShadow = true; scene.add(far); nearOnly(im, Infinity, null, far, SEAT_R);
+    } }
 
   // ---- the lamps: lenses that glow in the evening and at night, pools of light on the track
   { const m = L.mesh(LMM.spwLamp); if (m) scene.add(m); }

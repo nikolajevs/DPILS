@@ -3,6 +3,7 @@ import { std } from '../render/materials.js';
 import { loadInto, mkCanvas } from '../render/textures.js';
 import { U, renderer, terrUniforms } from '../render/renderer.js';
 import { LITE } from '../render/device.js';
+import { BAKED } from '../render/world-space.js';
 import { THICK } from './tree-models.js';
 
 /* ---------- the materials of the trees ----------
@@ -63,7 +64,7 @@ const TREE_VERT = `
   #ifdef USE_INSTANCING
     mvPosition = instanceMatrix * mvPosition;
   #endif
-  vec4 tWorld = modelMatrix * mvPosition; mvPosition.y += terrainH(tWorld.xz);
+  vec4 tWorld = modelMatrix * mvPosition; ${BAKED ? '' : 'mvPosition.y += terrainH(tWorld.xz);'}
   mvPosition.xz += vec2(0.8, 0.45) * ((sin(uTime * 0.45 + tWorld.x * 0.05 + tWorld.z * 0.07) + 0.5 * sin(uTime * 0.9 + tWorld.x * 0.13)) * max(transformed.y - 1.2, 0.0) * 0.006 * tSy);
   mvPosition = modelViewMatrix * mvPosition;
   vCard = vec3(0.5, 0.5, 0.0); vBark = aCard.w > 0.5 ? vec3(0.0) : aCard.xyz;
@@ -221,7 +222,7 @@ function farMaterial({ col, nrm }, hi) {
     s.vertexShader = 'attribute float aType; uniform float uWide[' + hi.length + ']; uniform vec3 uTreeEye; uniform vec3 uTreeLod; varying vec4 vImp; varying vec3 vImpUp; varying vec3 vCrown; varying float vFade;\n' + `
       float treeTall(float h, float r, float k) { return (k > 0.5 ? ${EDGE.toFixed(2)} : 1.0) * (h * cos(k * ${TILT.toFixed(5)}) + r * sin(k * ${TILT.toFixed(5)})); }
       ` + s.vertexShader.replace('#include <project_vertex>', `
-      vec3 iC = (modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xyz; iC.y += terrainH(iC.xz); float iW = instanceMatrix[0].x, iH = 0.5 * instanceMatrix[1].y;   // half the width and the height of the tree
+      vec3 iC = (modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xyz; ${BAKED ? '' : 'iC.y += terrainH(iC.xz);'} float iW = instanceMatrix[0].x, iH = 0.5 * instanceMatrix[1].y;   // half the width and the height of the tree
       vFade = smoothstep(${IN[2].toFixed(2)}, ${MID.toFixed(2)}, length(vec3(iC.xz - uTreeEye.xy, uTreeEye.z)) / uTreeLod.z); if (vFade == 0.0) { iW = 0.0; iH = 0.0; }
       iC.y += iH; vec3 iTo = cameraPosition - iC; iTo = normalize(vec3(iTo.x + 1e-4, max(iTo.y, 0.0), iTo.z));
       vec3 iR = normalize(vec3(iTo.z, 0.0, -iTo.x)), iU = cross(iTo, iR);

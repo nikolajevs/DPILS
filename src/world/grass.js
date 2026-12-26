@@ -4,6 +4,7 @@ import { PAVED_GLSL, PAVING } from '../render/fort-paving.js';
 import { macroTex } from '../render/textures.js';
 import { POST, U, camera, renderer, scene, terrUniforms } from '../render/renderer.js';
 import { NO_LIFT } from '../render/world-space.js';
+import { LITE } from '../render/device.js';
 import { offsetRing, triangulate } from '../core/util.js';
 import { yardRects } from '../landmarks/gardens.js';
 import { BGRID, BLD, COL } from './data.js';
@@ -400,7 +401,9 @@ vec4 mvPosition = vec4(mat3(viewMatrix) * gRel, 1.0); gl_Position = projectionMa
   mat.userData.sways = true; return mat;
 }
 function build() {
-  const list = blades(), g3 = bladeGeo(list, 3), g2 = bladeGeo(list.slice(0, NB >> 1), 2), g1 = bladeGeo(list.slice(0, NB >> 3), 1);
+  // the parts of a blade: three by the feet, two farther, then one. On a phone and on Intel's built-in graphics (LITE) two by
+  // the feet and one from four metres on: looking down there, ten tiles at full density were 180 thousand triangles
+  const one = LITE ? 2 : 3, list = blades(), g3 = bladeGeo(list, LITE ? 2 : 3), g2 = bladeGeo(list.slice(0, NB >> 1), 2), g1 = bladeGeo(list.slice(0, NB >> one), 1);   // one: the first level of blades of one part
   const mat = material('grass', BLADE);
   const add = (s, name, count, m, cap) => {   // cap: the most tiles
     const g = new THREE.InstancedBufferGeometry();
@@ -410,7 +413,7 @@ function build() {
     o.frustumCulled = false; o.receiveShadow = true; o.castShadow = false; o.userData.moves = o.userData.noProbe = o.userData.grass = true;
     o.visible = false; g.instanceCount = 0; scene.add(o); return { m: o, g, it, n: 0, cap, tris: count / 3 };
   };
-  LV = Array.from({ length: LVN }, (_, k) => { const s = k === 0 ? g3 : k < 3 ? g2 : g1; return add(s, 'grass ' + k, (NB >> k) * s.per, mat, 1200); });
+  LV = Array.from({ length: LVN }, (_, k) => { const s = k === 0 ? g3 : k < one ? g2 : g1; return add(s, 'grass ' + k, (NB >> k) * s.per, mat, 1200); });
   FL = add(flowerGeo(), 'flowers', FN * 21, material('grass-flowers', FLOWER), 200); LV.push(FL);
 }
 const FR = new THREE.Frustum(), M4 = new THREE.Matrix4(), BX = new THREE.Box3(), NEAR = [];

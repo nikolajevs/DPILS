@@ -87,7 +87,8 @@ function instanceBoxes(o, run, lifted) {
    instances — and is drawn when one of them is in view and, for the eye, not hidden by the houses. All or nothing: a
    part more or less of so little is not worth ranges.
 
-   Not what puts its vertices elsewhere in its shader: a ShaderMaterial, the trees (userData.sways, src/world/trees.js).
+   Not what puts its vertices elsewhere in its shader: a ShaderMaterial (but one that only lifts them by the ground says
+   so: userData.stays, the water), the trees (userData.sways, src/world/trees.js).
    One that is changed after all — moved, given other instances — goes back to how three culled it. */
 const PARTS = 48, STILL = { objects: 0, parts: 0, left: 0 };
 // what does not stand still, and what hangs on it: the sky round the eye, the lights, the camera, the movers (src/render/lamp-shadows.js)
@@ -97,7 +98,7 @@ const lifts = m => !m.userData.noTerr && !m.baked;   // its shader adds the heig
 function cover(o) {
   const g = o.geometry, ms = list(o.material), inst = o.isInstancedMesh, p = g && g.attributes.position;
   if (!p || !p.count || o.isSkinnedMesh || o.isBatchedMesh || g.morphAttributes.position || g.drawRange.start !== 0 || g.drawRange.count !== Infinity) return false;
-  if (ms.some(m => !m || m.isShaderMaterial || m.userData.sways) || inst && (!o.count || o.instanceMatrix.usage !== THREE.StaticDrawUsage) || p.usage !== THREE.StaticDrawUsage) return false;
+  if (ms.some(m => !m || m.isShaderMaterial && !m.userData.stays || m.userData.sways) || inst && (!o.count || o.instanceMatrix.usage !== THREE.StaticDrawUsage) || p.usage !== THREE.StaticDrawUsage) return false;
   const lifted = lifts(ms[0]); if (ms.some(m => lifts(m) !== lifted)) return false;
   o.updateWorldMatrix(true, false);
   const n = inst ? o.count : g.index ? g.index.count : p.count, run = inst ? Math.ceil(n / PARTS) : 3 * Math.max(8, Math.ceil(n / 3 / PARTS));

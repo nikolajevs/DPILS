@@ -4,6 +4,7 @@ import { scene } from '../render/renderer.js';
 import { std } from '../render/materials.js';
 import { mkCanvas, toTex } from '../render/textures.js';
 import { hash, rnd } from '../core/util.js';
+import { standBaked } from './bake.js';
 
 /* ---------- the wear of the streets ----------
    A road that is used is not one flat colour: iron covers sit in the carriageway near the kerb, patches of newer
@@ -55,7 +56,7 @@ function instanced(geo, mat, list, tint) {
   const attr = new THREE.InstancedBufferAttribute(new Float32Array(list.length * 16), 16);
   const c = new THREE.Color();
   list.forEach((m, i) => { attr.array.set(m.elements, i * 16); if (tint) im.setColorAt(i, tint(i, c)); });
-  im.instanceMatrix = attr; im.frustumCulled = false;
+  im.instanceMatrix = attr; im.frustumCulled = false; standBaked(im, 0.5);
   if (im.instanceColor) im.instanceColor.needsUpdate = true;
   scene.add(im); return im;
 }
