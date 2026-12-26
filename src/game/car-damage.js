@@ -39,6 +39,9 @@ export function dentModel(c, m) {
   glassModel(c, m);
 }
 
+// a piece that joins the model later (its far models, src/game/car-far.js): the same dents
+export function dentPiece(c, o) { for (const d of c.dents || []) deform(c, d, o); }
+
 // whole again (a car service has done with it): the metal as it was, the panes in
 export function repairCar(c) {
   c.dmg = 0; c.dents = [];
@@ -69,13 +72,13 @@ export function syncDamage(c, dmg, dents) {
    All this is done in the frame of the knock, and a model has up to 270 000 vertices: the arrays are read straight, the
    vertices out of reach are told by their distance in the mesh's own frame, and only the changed part goes to the GPU */
 const crumple = (x, y, z, s) => { const h = Math.sin(x * 12.9898 + y * 78.233 + z * 37.719 + s) * 43758.5453; return 2 * (h - Math.floor(h)) - 1; };
-function deform(c, [pu, pq, nu, nl, k, up]) {
+function deform(c, [pu, pq, nu, nl, k, up], root = c.model) {
   const S = CAR_SPEC[c.kind], R = Math.min(0.85, 0.32 + k * 0.022), depth = Math.min(0.2, 0.011 * k);
   const cx = pu, cy = up ?? S.belt * 0.55, sag = up > S.belt ? 0.9 : 0.2, cz = -pq, dx = nu, dz = -nl;   // the group's own frame: x forward, y up, z right
   const wheels = new Set((c.parts?.wheels || []).filter(Boolean));
   c.g.updateMatrixWorld(true);
   GI.copy(c.g.matrixWorld).invert();
-  c.model.traverse(o => {
+  root.traverse(o => {
     if (!o.isMesh) return;
     for (let p = o; p && p !== c.model; p = p.parent) if (wheels.has(p)) return;
     M.multiplyMatrices(GI, o.matrixWorld);

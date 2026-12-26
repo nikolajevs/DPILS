@@ -1,5 +1,7 @@
 import * as THREE from 'three';
-import { scene } from './renderer.js';
+import { camera, renderer, scene } from './renderer.js';
+import { LITE } from './device.js';
+import { faceRuns, facesAway } from './facing.mjs';
 import { OCC, addBoxes, hiddenBox } from './occlusion.js';
 import { runStarts } from './runs.mjs';
 import { liftRange } from '../world/lift-range.js';
@@ -105,6 +107,7 @@ function cover(o) {
   if (ms.some(m => !m || m.isShaderMaterial && !m.userData.stays || m.userData.sways) || inst && (!o.count || o.instanceMatrix.usage !== THREE.StaticDrawUsage) || p.usage !== THREE.StaticDrawUsage) return false;
   const lifted = lifts(ms[0]); if (ms.some(m => lifts(m) !== lifted)) return false;
   o.updateWorldMatrix(true, false);
+  const ways = LITE && !lifted && !inst ? turnRuns(o) : null;   // before all that reads the order of its triangles
   const n = inst ? o.count : g.index ? g.index.count : p.count, run = inst ? Math.ceil(n / PARTS) : 3 * Math.max(8, Math.ceil(n / 3 / PARTS));
   const runs = !inst && g.index && p.itemSize === 3 && !p.normalized && !p.isInterleavedBufferAttribute && p.array instanceof Float32Array ? runStarts(p.array, g.index.array, run, 2 * PARTS) : run;   // cut at the gaps too
   const B = inst ? instanceBoxes(o, run, lifted) : runBoxes(g, runs, lifted, same(o.matrixWorld, IDENT) ? null : o.matrixWorld), parts = B.length / 6, tested = ms.every(m => m.depthTest), occ = tested ? addBoxes(B) : -1;
@@ -116,15 +119,47 @@ function cover(o) {
   const hid = (k, b) => { if (!told) return OCC.hidden[occ + k] === 1; if (!told[k]) told[k] = hiddenBox(B[b], B[b + 2], B[b + 3], B[b + 5], B[b + 4]) ? 1 : 2; return told[k] === 1; };
   o.frustumCulled = true;
   o.intersectsFrustum = f => {
-    if (A.version !== version || o.count !== count || o.geometry !== g || !same(o.matrixWorld, at)) { delete o.intersectsFrustum; o.frustumCulled = was; return true; }
+    if (A.version !== version || o.count !== count || o.geometry !== g || !same(o.matrixWorld, at)) { delete o.intersectsFrustum; if (ways) { delete o.onBeforeRender; delete o.onAfterRender; } o.frustumCulled = was; return true; }
     if (!up) { up = true; return true; }   // its first time it goes to the video card, in view or not: not in the middle of a game
-    planes(f); if (!inView(all, 0, 63)) return false; const hide = OCC.main && OCC.on && tested; if (hide && told && stamp !== OCC.stamp) { stamp = OCC.stamp; told.fill(0); }
+    planes(f); if (!inView(all, 0, 63) || ways && OCC.main && !ways()) return false; const hide = OCC.main && OCC.on && tested; if (hide && told && stamp !== OCC.stamp) { stamp = OCC.stamp; told.fill(0); }
     for (let k = 0, b = 0; k < parts; k++, b += 6) if (inView(B, b, 63) && !(hide && hid(k, b))) return true;
     return false;
   };
   const s = inst ? o : g; if (!s.boundingSphere && same(at, IDENT)) s.boundingSphere = new THREE.Box3().setFromArray(B).getBoundingSphere(new THREE.Sphere());   // three sorts by its middle
   STILL.objects++; STILL.parts += parts; return true;
 }
+/* On the light page a mesh of some size goes out without what faces away from the eye (src/render/facing.mjs) or is out of
+   its view: the rooms of the houses round a square were 191 thousand triangles of a frame, 56 thousand of them faced the
+   eye in its view (2026-12-26). Its indices are put in the order of where the triangles face, and for the eye it is drawn
+   by ranges: the first by three itself, the others by one call more, right after, while the program and the buffers are
+   still set. Only where the order of its triangles shows nowhere and three leaves their backs out by itself: not glass,
+   not leaves. For any other camera (the sun's, the mirrors') it goes out whole.
+   Returns what lists the ranges for the eye: false when there are none. */
+const LEAST = 3 * 400, BRIDGE = 3 * 128;   // indices: the smallest mesh worth it; a gap so short goes out with the ranges beside it (as in src/render/batch.js)
+const O3 = THREE.Object3D.prototype, plainDraw = m => m.side === THREE.FrontSide && !m.transparent && m.depthTest && m.depthWrite && !m.wireframe;
+function turnRuns(o) {
+  const g = o.geometry, p = g.attributes.position, ix = g.index, m = o.material, multi = renderer.extensions.get('WEBGL_multi_draw');
+  if (!multi || !ix || ix.count < LEAST || Array.isArray(m) || !plainDraw(m) || g.groups.length || o.userData.edited || !same(o.matrixWorld, IDENT)) return null;
+  if (!(p.array instanceof Float32Array) || p.isInterleavedBufferAttribute || p.itemSize !== 3 || !p.array.length || !ix.array.length || o.onBeforeRender !== O3.onBeforeRender || o.onAfterRender !== O3.onAfterRender) return null;
+  const { at, cone } = faceRuns(p.array, ix.array), n = at.length - 1, box = runBoxes(g, at, false), gl = renderer.getContext(), size = ix.array.BYTES_PER_ELEMENT, type = size === 4 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT;
+  ix.needsUpdate = true;
+  const from = new Int32Array(n), count = new Int32Array(n); let k = 0, ready = false;   // from: in bytes
+  o.onBeforeRender = (r, sc, cam) => { ready = k > 0 && OCC.main && cam === camera; if (ready) g.setDrawRange(from[0] / size, count[0]); };
+  o.onAfterRender = () => {
+    if (!ready) return; g.setDrawRange(0, Infinity); if (k < 2) return;
+    multi.multiDrawElementsWEBGL(gl.TRIANGLES, count, 1, type, from, 1, k - 1);
+    const seen = renderer.info.render; seen.calls++; for (let i = 1; i < k; i++) seen.triangles += count[i] / 3;
+  };
+  return () => {
+    const { x, y, z } = EYE.setFromMatrixPosition(camera.matrixWorld); let gap = Infinity; k = 0;
+    for (let r = 0; r < n; r++) {
+      const c = at[r + 1] - at[r]; if (facesAway(cone, 9 * r, x, y, z) || !inView(box, 6 * r, 63)) { gap += c; continue; }
+      if (gap <= BRIDGE) count[k - 1] += gap + c; else { from[k] = at[r] * size; count[k++] = c; } gap = 0;
+    }
+    return k > 0;
+  };
+}
+const EYE = new THREE.Vector3();
 const IDENT = new THREE.Matrix4(), same = (a, b) => { const p = a.elements, q = b.elements; return p[12] === q[12] && p[13] === q[13] && p[14] === q[14] && p[0] === q[0] && p[2] === q[2] && p[5] === q[5]; };
 // all that came with the city (not in before) and stands still
 function coverStill(before) {

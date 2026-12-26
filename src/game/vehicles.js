@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { HX, HY, hide, reduceMotion } from '../core/env.js';
-import { TOUCH } from '../render/device.js';
-import { CAR_SPEED, POST, U, scene } from '../render/renderer.js';
+import { LITE, TOUCH } from '../render/device.js';
+import { CAR_SPEED, POST, U, camera, renderer, scene } from '../render/renderer.js';
 import { onePass, worldSpace } from '../render/world-space.js';
 import { carBody } from '../render/metal.js';
 import { modelTextures } from '../render/shrink.js';
@@ -40,6 +40,7 @@ import { beamOff, carLights, disposeCarLights } from './car-lights.js';
 import { dry, filling, fuelMsg, gaugeTick, tellFuel } from './petrol.js';
 import { BASE, NET } from './net-clock.mjs';
 import { steerTurn } from './car-crew.js';
+import { farCar, farCarSample, farKind } from './car-far.js';
 import { endRoll, rollFx, rollInit, slamHit } from './car-roll.js';
 import { tyrePuff, waterSplash } from './nades.js';
 import { fenceCrash, nadeBounce, playSound, soundBuf, splashSound } from './sfx.js';
@@ -109,14 +110,14 @@ export function carSample() {
       if (transparent) g.add(glassSample(geo, m));
     }
   }
-  g.add(makeCarContact(CAR_SPEC[CARS[0].key]));
+  g.add(makeCarContact(CAR_SPEC[CARS[0].key])); const far = farCarSample(); if (far) g.add(far);
   return g;
 }
 const tpl = new Map();
 let loaderP = null;
 function loader() {
   return loaderP || (loaderP = import('three/addons/libs/meshopt_decoder.module.js').then(({ MeshoptDecoder }) => {
-    const L = modelTextures(new GLTFLoader(), { once: true }); L.setMeshoptDecoder(MeshoptDecoder); return L;   // smaller pictures on a touch screen (src/render/shrink.js), packed ones on a computer (pack.js)
+    const L = modelTextures(new GLTFLoader(), { looks: LITE, once: true }); L.setMeshoptDecoder(MeshoptDecoder); return L;   // smaller pictures on a touch screen (src/render/shrink.js), packed ones where the card can (pack.js); looks: the far models read them (car-far.js)
   }));
 }
 function model(kind) {
@@ -198,7 +199,7 @@ function carOf(id, kind) {
     c.g.visible = false; c.g.name = 'car-' + kind; c.g.userData.noProbe = true;
     const reach = Math.hypot(-spec.x0, spec.hw, spec.h); c.g.userData.round = reach + 1.5; c.g.userData.placed = true;   // behind the houses it is not drawn (src/render/out-of-view.js)
     scene.add(c.g, c.contact); addMover(c.g, reach); cars.set(id, c);
-    model(kind).then(t => { if (!t || cars.get(id) !== c) return; const m = t.clone(true); c.g.add(m); c.parts = partsOf(m); dentModel(c, m); });
+    model(kind).then(t => { if (!t || cars.get(id) !== c) return; const m = t.clone(true); c.g.add(m); c.parts = partsOf(m); dentModel(c, m); farKind(kind, t, partsOf(t).wheels); });
   }
   return c;
 }
@@ -1365,6 +1366,7 @@ function carTick(dt) {
   if (CAR.ride && !CAR.rode) rideStep(dt);   // the map open over the fight: the ride goes on
   CAR.rode = false;
   VEH.length = 0;
+  const eye = camera.position, sharp = renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360));   // the pixels a metre takes a metre away (mp.js)
   if (CAR.horn && CAR.horn !== CAR.me) carHorn(false);   // he has left the wheel
   for (const c of cars.values()) {
     if (c.horn) hornStep(c);
@@ -1418,6 +1420,7 @@ function carTick(dt) {
     tickCarGlass(c, dt); if (near) { wearFx(c, dt, tyrePuff, now); rollFx(c, dt, tyrePuff); } else endRoll(c);
     place(c);
     placeCarContact(c.contact, c, near);
+    farCar(c, sharp / Math.max(1, Math.hypot(c.x - eye.x, c.y - eye.y, c.z - eye.z)), c === CAR.me || c === CAR.ride);
   }
   carLights(cars, CAR.me);
   const c = CAR.me, inside = c || CAR.ride;

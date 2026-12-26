@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { POST, renderer, scene, camera } from '../render/renderer.js';
 import { whenReady } from '../render/programs.js';
 import { rest } from '../core/pause.js';
-import { closeHelpers, helpers, openHelpers } from '../core/helpers.js';
+import { withHelper } from '../core/helpers.js';
 import { STATE } from '../core/state.js';
 import { TOUCH } from '../render/device.js';
 import { CHARS, CHAR_KEYS, loadChar, loadFarChar, makeAvatar } from './avatar.js';
@@ -32,8 +32,7 @@ function wear(key) {
   return p;
 }
 async function fit(key) {
-  const mine = !helpers(); if (mine) openHelpers(1);   // those of the build are gone by now (helpers.js)
-  try { await loadFarChar(key); } finally { if (mine) closeHelpers(); }
+  await withHelper(() => loadFarChar(key));
   await rest(); const root = makeAvatar(key, { fight: true }).root;
   if (POST && !probe) probe = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType });   // a target like the one the scene is drawn into: it is a part of a program
   const was = renderer.getRenderTarget();
