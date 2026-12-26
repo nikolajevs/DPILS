@@ -26,7 +26,7 @@ const again = (q, list, place) => { for (const it of list) put(q, it.object, it.
 
 /* q: the list; inHand(object): the arms and the gun; wipe: the mesh that puts the farthest depth on the whole screen;
    core: the material that draws a layer only where it is whole (userData.whole); without: a part to leave out ('hand', 'solid',
-   'ground', 'sky', 'all').
+   'pierced' (the leaves, the lattices and the blades of grass alone), 'ground', 'sky', 'all').
    A sheet of depth alone after the last street (the edge of the fortress, the mouths of the tunnel) hides the things
    behind it, and the streets were painted without asking it: it is put down after the things and takes away what it hides
    (SHUT). Before them it would cut the streets that lie a finger under it. → false: something in the ground this order does not know, the list is as it was. */
@@ -55,6 +55,7 @@ function arrange(q, { inHand, wipe, core }, without = '') {
   if (without === 'all') { q.length = 0; return true; }
   if (without === 'hand') hand.length = 0;
   if (without === 'solid') solid.length = pierced.length = blades.length = 0;
+  if (without === 'pierced') pierced.length = blades.length = 0;
   if (without === 'ground') { streets.length = fields.length = softStreets.length = softFields.length = cores.length = 0; }
   if (without === 'sky') sky = null;
   n = more = 0;

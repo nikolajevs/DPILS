@@ -29,6 +29,7 @@ import { OCC, occFrame } from './occlusion.js';
 import { awake } from './awake.js';
 import { look, unseen } from './out-of-view.js';
 import { ORDER, depthOf, dropDepth, orderFrame } from './order.js';
+import { unitsFrame } from './units.js';
 import { sunReach, updateMaps } from './sun-cascades.js';
 import { askEarly, combos, compileShadows, compileSome, endEarly, whenReady } from './programs.js';
 import { EDGE_FRAG, FILM_GLSL, GLOW_DOWN_FRAG, GLOW_IN_FRAG, GLOW_UP_FRAG, GRADE_GLSL, UPSCALE_FRAG, VEIL, filmOf } from './film.js';
@@ -475,7 +476,7 @@ function renderCity() {
   finally { scene.children = all; OCC.main = false; }
 }
 function renderFrame() {
-  renderer.info.reset();
+  renderer.info.reset(); unitsFrame();   // a picture many materials share keeps its place (src/render/units.js)
   updateProbes(camera.position.x, camera.position.z);   // the two nearest city cubes for the water and the glass
   wavesFrame(!GFX.ssr);   // the ripples of the water for this moment (src/world/waves.js)
   waterDepthOn(!!(GFX.ssr || GFX.ao || GFX.bloom));   // the mirror, the shade in the corners and the glare of the sun read it

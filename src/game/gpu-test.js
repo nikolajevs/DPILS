@@ -3,8 +3,9 @@ import { onAway } from '../core/away.js';
 import { GPU, U, VIEW, camera, renderer } from '../render/renderer.js';
 import { GFX, dayInfo } from '../render/lighting.js';
 import { ORDER } from '../render/order.js';
+import { UNITS } from '../render/units.js';
+import { gpuBehind } from '../render/gputime.js';
 import { PP } from '../render/post.js';
-import { sky } from '../world/terrain.js';
 import { PERF } from './perf.js';
 import { ask } from './quiet.js';
 import { closeSettings } from './settings.js';
@@ -14,8 +15,10 @@ import { debugReport } from '../ui/debug-panel.js';
    A phone does not say how long its video card worked (no timer queries in its browser), only how long the frame took.
    So the page finds it out by leaving things out: it draws the same view without one part, then without another, and the
    time that goes away is the time the part took. Fewer points against all of them tells the work of the points; the same
-   calls with one triangle each, the work of the vertices. The sky and the light of the street lamps are the two dearest
-   things a point of the screen can ask for at night, so each has a row of its own.
+   calls with one triangle each, the work of the vertices. The light of the street lamps is the dearest thing a point of
+   the screen asks for at night, so it has a row of its own; so have the places of the pictures (src/render/units.js).
+   Beside the time of a frame stands how long the card was still at it after the last call (gputime.js): nearly nothing
+   says that the processor holds the frame, nearly the whole of it, the card.
    A frame of a phone jumps by a third from one second to the next (the fight, the heat, the city still being built). So
    every part is left out for a few frames only, in several rounds, and is held against the picture drawn as usual in
    the same round; the table says how far the rounds were apart. The first try (one long turn for each part, 2026-12-26)
@@ -51,9 +54,10 @@ const PARTS = [
   ['без интерфейса', css('gpu-bare')],
   ['в 4 раза меньше точек', points(0.5)],
   ['вызовы без треугольников', on => { lean = on; }],
-  ['без неба', on => { sky.visible = !on; }],
+  ['прежние места картинок', on => { UNITS.off = on; }],
   ['без света фонарей', noLamps],
   ['без домов и деревьев', without('solid')],
+  ['без листвы и решёток', without('pierced')],
   ['без земли', without('ground')],
   ['без рук и оружия', without('hand')],
   ['пустой город', without('all')],
@@ -70,10 +74,10 @@ const mid = a => { const b = [...a].sort((x, y) => x - y), n = b.length; return 
 const mean = a => { const b = [...a].sort((x, y) => x - y), n = b.length - (b.length >> 3); let s = 0; for (let i = 0; i < n; i++) s += b[i]; return n ? s / n : 0; };
 // the frames drawn now: the time from one to the next and the work of the processor in each
 const measure = () => new Promise(done => {
-  let seen = 0, from = 0, last = 0; const ms = [], cpu = [];
+  let seen = 0, from = 0, last = 0; const ms = [], cpu = [], gpu = []; gpuBehind(v => { if (from) gpu.push(v); });
   const step = now => {
     if (++seen > SKIP) { if (from) { ms.push(now - last); cpu.push(PERF.last); } else from = now; last = now; }
-    if (running && (ms.length < TAKE || now - from < SPAN)) requestAnimationFrame(step); else done({ ms: mean(ms), cpu: mean(cpu), frames: seen });
+    if (running && (ms.length < TAKE || now - from < SPAN)) requestAnimationFrame(step); else { gpuBehind(null); done({ ms: mean(ms), cpu: mean(cpu), gpu: mean(gpu), frames: seen }); }
   };
   requestAnimationFrame(step);
 });
@@ -88,7 +92,7 @@ async function gpuTest() {
   if (running || !STATE.started) return;
   const report = debugReport();   // of the fight before the check: at its end the numbers of the last second are those of the emptied pictures
   running = true; closeSettings();
-  const box = el('div'), usual = [], parts = PARTS.map(([name]) => ({ name, ms: [], cpu: [], off: [] })); box.id = 'gpuTest'; box.setAttribute('role', 'status'); document.body.append(box);
+  const box = el('div'), usual = [], parts = PARTS.map(([name]) => ({ name, ms: [], cpu: [], gpu: [], off: [] })); box.id = 'gpuTest'; box.setAttribute('role', 'status'); document.body.append(box);
   let undo = null, whole = true, scene = null; stop = () => { whole = false; running = false; };
   box.textContent = 'Проверка видеокарты: включаю защиту';
   const safe = await ask(true);
@@ -108,15 +112,15 @@ async function gpuTest() {
       }
       if (!running) break;
       const base = mid(same.map(m => m.ms)); usual.push(...same);
-      took.forEach((m, i) => { parts[i].ms.push(m.ms); parts[i].cpu.push(m.cpu); parts[i].off.push(m.ms - base); });
+      took.forEach((m, i) => { parts[i].ms.push(m.ms); parts[i].cpu.push(m.cpu); parts[i].gpu.push(m.gpu); parts[i].off.push(m.ms - base); });
     }
   } finally { if (undo) undo(false); if (unwatch) unwatch(); running = false; stop = null; }
   if (whole) show(box, { usual, parts, scene, report }); else { ask(false); say(box, fell() ? 'Проверка прервана: вас убили. Встаньте в укрытие и запустите её ещё раз.' : 'Проверка прервана: страница была скрыта. Запустите её ещё раз.'); }
 }
 const round = v => (Math.abs(v) < 20 ? v.toFixed(1) : Math.round(v)) + '', signed = v => (v > 0 ? '+' : '−') + round(Math.abs(v));
 function table({ usual, parts }) {
-  const all = usual.map(m => m.ms), rows = [['как в игре', round(mid(all)) + ' мс', `от ${round(Math.min(...all))} до ${round(Math.max(...all))}, процессор ${round(mid(usual.map(m => m.cpu)))}`]];
-  for (const p of parts) rows.push([p.name, signed(mid(p.off)) + ' мс', `круги ${p.off.map(signed).join(', ')}; кадр ${round(mid(p.ms))}, процессор ${round(mid(p.cpu))}`]);
+  const all = usual.map(m => m.ms), rows = [['как в игре', round(mid(all)) + ' мс', `от ${round(Math.min(...all))} до ${round(Math.max(...all))}, процессор ${round(mid(usual.map(m => m.cpu)))}, видеокарта после него ещё ${round(mid(usual.map(m => m.gpu)))}`]];
+  for (const p of parts) rows.push([p.name, signed(mid(p.off)) + ' мс', `круги ${p.off.map(signed).join(', ')}; кадр ${round(mid(p.ms))}, процессор ${round(mid(p.cpu))} и ещё ${round(mid(p.gpu))}`]);
   return rows;
 }
 const closer = (box, then) => { const b = el('button', 'btn', 'Закрыть'); b.type = 'button'; b.onclick = () => { box.remove(); then?.(); }; return b; };

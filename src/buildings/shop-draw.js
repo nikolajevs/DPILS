@@ -132,7 +132,7 @@ function* zones(B, plan, fy, L) {
   for (const l of plan.lanes) for (let i = 0; i + 1 < l.length; i++) { const [a, b] = [l[i], l[i + 1]], m = Math.hypot(b[0] - a[0], b[1] - a[1]), tx = (b[0] - a[0]) / m, tz = (b[1] - a[1]) / m, k = K('#77736c', SHOP.floor, 0.02); for (const s of [-1, 1]) lay([[0.4, s * 2.3 - 0.09], [m - 0.4, s * 2.3 - 0.09], [m - 0.4, s * 2.3 + 0.09], [0.4, s * 2.3 + 0.09]].map(([u, v]) => [a[0] + tx * u - tz * v, a[1] + tz * u + tx * v]), 0.006, k); }
   for (const z of plan.zones) {
     if (z.kind !== 'shop') continue; const [ox, oz] = z.o, P = (p, q) => [ox + z.t[0] * p + z.n[0] * q, oz + z.t[1] * p + z.n[1] * q], n = Math.max(1, Math.round(z.w / 1.2)), k = K(ROOM_FLOOR[z.trade] || '#cbc5b8', WOODEN.has(z.trade) ? SHOP.parquet : SHOP.floor, 0);
-    for (let i = 0; i < n; i++) { const p0 = z.w * i / n, p1 = z.w * (i + 1) / n; let d = 0; while (d < z.d && [p0 + 0.02, p1 - 0.02].every(p => pip(...P(p, d + 0.3), plan.inner))) d += 0.3; d = Math.min(d, z.d); if (d > 0.3) lay([[p0, 0], [p1, 0], [p1, d], [p0, d]].map(q => P(...q)), 0.008, k); }
+    for (let i = 0; i < n; i++) { const p0 = z.w * i / n, p1 = z.w * (i + 1) / n; let d = 0; while (d < z.d && [p0 + 0.02, p1 - 0.02].every(p => pip(...P(p, d + 0.3), plan.inner))) d += 0.3; d = Math.min(d, z.d); if (d > 0.3) lay([[p0, 0], [p1, 0], [p1, d], [p0, d]].map(q => P(...q)), 0.008, k); if (i % 6 === 5) yield; }
     yield;
   }
   if (plan.mall) return;

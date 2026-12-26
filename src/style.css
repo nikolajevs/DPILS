@@ -3205,6 +3205,12 @@ body.driving:not(.ridegun) .mp-gun, body.driving:not(.ridegun) .mp-items, body.d
   .mp-settings { background: rgba(8, 12, 18, .72); }
   body.driving .car-speed-fx { display: none; }   /* the blur at the edges of a fast drive, over the whole screen */
   .hp-medal { filter: none; } .hp-runes, .hp-wave { animation: none; }   /* the runes and the waves of the way to the hill, inside a picture with a blurred glow: painted anew every frame */
+  /* The numbers and the buttons of a fight stood on three clear layers of the whole screen: the browser laid 2340 × 1078
+     points over the city three times a frame, and painted a whole layer anew when a number on it changed. On layers of
+     their own they take an eighth of that (docs/mobile/findings.md, «Пятый замер»). One thing left out brings the whole
+     layer back: a new part of the HUD that shows in a fight belongs in this list. */
+  #cross, #mini, .mp-top, .mp-me, .mp-slots, .mp-stat, .mp-sys, .mp-feed > div, #mpTags > *, .ev-stack > *, .mp-chat, .mp-voice, .mp-hints, .mp-itemhint,
+  .car-tip, .car-hud, #joy, .t-util, #touch > .t-btn { will-change: transform; }
 }
 
 /* the check of the video card (src/game/gpu-test.js): the line while it runs, the table after it */
