@@ -154,4 +154,4 @@ function hallMaterial() {
   m.extensions = { derivatives: true }; return m;
 }
 
-export { HALL, LAMPS, hallMaterial };
+export { HALL, LAMPS, SURF, hallMaterial };

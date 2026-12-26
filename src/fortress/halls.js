@@ -11,7 +11,7 @@ import { lmL, lmW } from '../landmarks/frame.mjs';
 import { SPECK, lazyLod, speck } from '../landmarks/lazy-tiles.js';
 import { OPEN_R } from '../render/materials.js';
 import { COL } from '../world/data.js';
-import { terrainH } from '../world/terrain.js';
+import { levelled } from '../world/terrain.js';
 import { FORM } from './arsenal-bays.mjs';
 import { exhibits, pictures } from './exhibits.js';
 import { HALL, LAMPS, hallMaterial } from './hall-material.js';
@@ -236,11 +236,9 @@ function handrail(R, a, at, n) {
   }
 }
 
-// heights over the floor of the house as the ground lifts what the builder draws: the same few points come again and again
-const lift = gb => { let x0 = NaN, z0 = 0, t = 0; return (x, y, z) => { if (x !== x0 || z !== z0) { x0 = x; z0 = z; t = terrainH(x, z); } return gb - t; }; };
 const inHall = B => { const m = B.take(MAT); if (m) { m.name = 'fort-hall'; m.castShadow = m.receiveShadow = true; m.userData.noProbe = true; } return m; };
 function* build(t) {
-  const B = new GB(true, true), panes = new GB(true, true), { plan } = t, gbc = lift(plan.floor);
+  const B = new GB(true, true), panes = new GB(true, true), { plan } = t, gbc = levelled(plan.floor);
   for (const r of t.rooms) for (let st = 0; st < plan.floors; st++) {
     const R = new Room(plan, r, st, B, panes), it = drawRoom(R); let done = false; while (!done) { const was = STATE.GBC; STATE.GBC = gbc; try { done = it.next().done; } finally { STATE.GBC = was; } yield; }
     { const was = STATE.GBC; STATE.GBC = gbc; for (const w of plan.wins) if (w.st === st && R.find(w.u - w.nu * w.wt, w.v - w.nv * w.wt)) windowPane(panes, plan, w, null); STATE.GBC = was; }

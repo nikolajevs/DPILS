@@ -206,7 +206,7 @@ function storeyOf(w, h, n = w.lv ? w.lv.length : w.pf ? w.pf.length : w.floors) 
 // whether the slab s lies over or under (x, z): over all the room, or its own outline (s.ring), less its holes
 const slabAt = (s, x, z) => (!s.ring || x >= s.bb[0] && x <= s.bb[2] && z >= s.bb[1] && z <= s.bb[3] && pip(x, z, s.ring)) && !(s.holes && s.holes.some(h => pip(x, z, h)));
 function whAt(b, x, z, y) {
-  const w = b.wh, ib = w.ib, low = w.floor + 0.5;
+  const w = b.wh, ib = w.ib, low = w.floor + 0.5; if (w.at) return w.at(b, x, z, y);   // a house that knows itself what is solid in it (src/unity/plan.mjs)
   if (x >= ib[0] && x <= ib[2] && z >= ib[1] && z <= ib[3] && pip(x, z, w.inner)) {
     // y0: the underside of a thing on an upper storey of a house (src/buildings/houses.mjs) — a body on the ground floor
     // (y null) is not stopped by it

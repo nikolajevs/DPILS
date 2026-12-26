@@ -1,7 +1,9 @@
+import { unityPlan } from '../unity/plan.mjs';
 import { latgolaPlan } from './latgola-plan.mjs';
 
 /* ---------- the landmarks one can walk into ----------
-   A house of the cadastre that a landmark draws by hand and whose inside is planned by hand too: the hotel «Latgola».
+   A house of the cadastre that a landmark draws by hand and whose inside is planned by hand too: the Unity House (src/unity/plan.mjs),
+   the hotel «Latgola» (latgola-plan.mjs).
    The page (src/buildings/buildings.js) and the game server (server/world.mjs) take the same plans from here. A maker gets
    the records of citydata.js (C.b) and dec, and gives a plan or null (its record is not in the data):
 
@@ -17,7 +19,7 @@ import { latgolaPlan } from './latgola-plan.mjs';
    The rest is what houseOpen and houseWalls (src/buildings/houses.mjs) read; or the plan answers itself:
 
      wh(fa)   its open parts for buildingAt (warehouses.mjs whAt), botWalls(): what the bots keep off [[x0, z0, x1, z1], …] */
-const MAKERS = [latgolaPlan];
+const MAKERS = [unityPlan, latgolaPlan];
 function landmarkPlans(records, dec) {
   const out = new Map();
   for (const make of MAKERS) { const p = make(records, dec); if (p) out.set(p.id, p); else console.warn(`${make.name}: no such house in citydata.js`); }

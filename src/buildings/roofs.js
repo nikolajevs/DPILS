@@ -99,6 +99,7 @@ function roofLift(x, z, alt) {
   const l = BGRID.get((Math.floor(x / 60) + 2000) * 4096 + Math.floor(z / 60) + 2000); if (!l) return best;
   for (let q = 0; q < l.length; q++) {
     const b = BLD[l[q]], r = b.rf, bb = b.bb; if (x < bb[0] || x > bb[2] || z < bb[1] || z > bb[3]) continue;
+    if (b.wh?.stand) { const y = b.wh.stand(x, z, lim); if (y > best) best = y; continue; }   // a house that knows its own floors (src/unity/plan.mjs)
     if (b.wh) for (const p of b.wh.pf ? thingsAt(b.wh, x, z, alt) : b.wh.props) { const pb = p.bb; if (p.y <= lim && p.y > best && x >= pb[0] && x <= pb[2] && z >= pb[1] && z <= pb[3] && pip(x, z, p.ring)) best = p.y; }   // the crates and racks in a hall (warehouses.mjs)
     if (b.wh && b.wh.house) {   // a home (houses.mjs): the slab of the upper storey round the hole of its stairs, the stairs
       const w = b.wh, ib = w.ib;
@@ -125,6 +126,7 @@ function headroom(x, z, feet) {
   for (let q = 0; q < l.length; q++) {
     const w = BLD[l[q]].wh; if (!w || !w.house) continue; const ib = w.ib;
     if (x < ib[0] || x > ib[2] || z < ib[1] || z > ib[3] || !pip(x, z, w.inner)) continue;
+    if (w.over) { best = Math.min(best, w.over(x, z, feet)); continue; }
     if (w.ceil > feet + 0.3 && w.ceil < best) best = w.ceil;
     for (const s of w.slabs) if (s.y0 > feet + 0.3 && s.y0 < best && slabAt(s, x, z)) best = s.y0;
     if (w.ramps) for (const r of w.ramps) if (r.th && r.y1 > feet && x >= r.bb[0] && x <= r.bb[2] && z >= r.bb[1] && z <= r.bb[3] && pip(x, z, r.ring)) { const y = rampY(r, x, z) - r.th; if (y > feet + 0.3 && y < best) best = y; }   // a flight of stairs over the head
