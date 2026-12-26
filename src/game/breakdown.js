@@ -88,13 +88,13 @@ function fault(c) {
 // the lamps of the driven car for this frame; returns the hint under it (null: nothing to say)
 export function wearTick(hud, c, now) {
   if (row.parentNode !== hud) hud.append(row);
-  let any = false; const fix = repairing(now);
+  let any = false; const fix = repairing(now), job = fix && B.part >= 0 && B.part < BODY;   // the body has no lamp of its own
   for (const [k, e] of lamps) {
     const v = lampOf(c, k), st = v > 0.65 ? 'bad' : v > 0.15 ? 'mid' : ''; if (st) any = true;
     if (e.dataset.st !== st) e.dataset.st = st;
     e.classList.toggle('fix', fix && (B.part === k || (k === TYRE && B.part >= TYRE && B.part < BODY)));
   }
-  row.hidden = !any && !fix;
+  row.hidden = !any && !job;
   if (fix) return B.part < 0 ? 'Заезд в бокс: мотор заглушён' : 'Ремонт: ' + partName(B.part) + ' ' + Math.round(100 * B.k) + ' % · ' + B.cost + ' Ls';
   if (now - B.was < 3000) return B.done + ' · ' + B.cost + ' Ls';
   if ((worn(c) || c.dmg > 0.005 || c.dents?.length) && Math.abs(c.v) < 5) {
