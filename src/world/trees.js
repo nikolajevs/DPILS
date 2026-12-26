@@ -205,7 +205,7 @@ async function buildTrees() {
     const w = t.w = { n, xz: new Float32Array(2 * n), kind: new Uint8Array(n), mat: new Float32Array(16 * n), col: new Float32Array(3 * n) };
     for (let i = 0; i < n; i++) {
       const x = l[6 * i], z = l[6 * i + 1], sc = l[6 * i + 3], v = l[6 * i + 4], sy = l[6 * i + 5]; q.setFromAxisAngle(up, v * 6.283);
-      M.compose(bp.set(x, fortLift(x, z), z), q, new THREE.Vector3(sc, sy, sc)); onGround(M.elements, 0, x, z); M.toArray(w.mat, 16 * i); tint(v).toArray(w.col, 3 * i); w.xz[2 * i] = x; w.xz[2 * i + 1] = z; w.kind[i] = l[6 * i + 2];
+      M.compose(bp.set(x, fortLift(x, z), z), q, new THREE.Vector3(sc, sy, sc)); onGround(M.elements, 0, x, z, 2.5); M.toArray(w.mat, 16 * i); tint(v).toArray(w.col, 3 * i); w.xz[2 * i] = x; w.xz[2 * i + 1] = z; w.kind[i] = l[6 * i + 2];
     }
   }
   // the instanced meshes of the levels, as large as they had to be so far (cap)

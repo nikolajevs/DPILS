@@ -163,7 +163,7 @@ function waterMat(shoreFix = -1, murk = false) {
   if (!SHORE) SHORE = shoreTexture();
   const m = hook(new THREE.ShaderMaterial({ uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog]), vertexShader: VERT, fragmentShader: FRAG, fog: true, transparent: true, depthWrite: false }), 'water');
   Object.assign(m.uniforms, PU, waterSkyU(), { uTime: U.time, uWaves: WAVE_TEX, uShore: { value: SHORE.tex }, uShoreA: { value: SHORE.a }, uShoreFix: { value: shoreFix }, uMurk: { value: new THREE.Vector4(0.030, 0.042, 0.022, murk ? 1 : 0) }, uSunCol: U.sunCol, uNight: U.night });
-  MATS.set(key, m);
+  m.userData.stays = true; MATS.set(key, m);   // its shader only lifts it (src/render/culling.js)
   return m;
 }
 
@@ -173,18 +173,21 @@ function waterMat(shoreFix = -1, murk = false) {
    triangles, lifted by the same shader, writes that depth and no colour, after everything opaque (renderOrder): what
    lies under the surface (piers, hulls, the bed) is already drawn and stays seen through the water. Pushed a hair back
    (polygonOffset), so the water drawn over it always passes the depth test, at any distance and angle. Not in the city
-   cubes (userData.noProbe, as the water) and not in the shadows. */
+   cubes (userData.noProbe, as the water) and not in the shadows, and not at the levels that read no depth (waterDepthOn,
+   each frame): all the water of the city twice, wherever the eye was, for nothing. */
 const DEPTH_VERT = `#include <common>
 void main() { vec4 wp = modelMatrix * vec4(position, 1.0); wp.y += terrainH(wp.xz); gl_Position = projectionMatrix * (viewMatrix * wp); }`;
-let DEPTH_MAT = null;
+let DEPTH_MAT = null, DEPTH = null;
 function waterDepth(geometry) {
   if (!DEPTH_MAT) DEPTH_MAT = new THREE.ShaderMaterial({ vertexShader: DEPTH_VERT, fragmentShader: 'void main() { gl_FragColor = vec4(0.0); }', colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 });
-  const m = new THREE.Mesh(geometry, DEPTH_MAT); m.renderOrder = 50; m.frustumCulled = false; m.userData.noProbe = true;
+  DEPTH_MAT.userData.stays = true;
+  const m = DEPTH = new THREE.Mesh(geometry, DEPTH_MAT); m.renderOrder = 50; m.frustumCulled = false; m.userData.noProbe = true;
   return m;
 }
+const waterDepthOn = on => { if (DEPTH) DEPTH.visible = on; };
 
 // what the screen-space mirror of the water reads (src/render/post.js): the shore field that marks the water in the
 // depth buffer; it appears while the city is built. wet: some water is there to be drawn
 const waterSsr = () => ({ shoreTex: SHORE && SHORE.tex, shoreA: SHORE && SHORE.a });
 
-export { SMALL_WATER, WATER_SKY, bankAt, bankOf, prepShore, waterDepth, waterMat, waterSkyU, waterSsr };
+export { SMALL_WATER, WATER_SKY, bankAt, bankOf, prepShore, waterDepth, waterDepthOn, waterMat, waterSkyU, waterSsr };
