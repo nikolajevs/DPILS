@@ -26,6 +26,7 @@ void plinthAt(float row, vec2 m, vec2 dX, vec2 dY, float sd, inout vec2 auv, ino
    render, the seams of the panels, cracks, the runs of water under the ledge, and at the foot the dirt the rain throws
    up and moss. soft: how much of it the material takes. */
 vec3 plinthLook(vec3 col, float row, vec2 m, float h, float sd, float px) {
+  m.y = min(m.y, 0.0);   // kilometres away a pixel is metres wide: its samples lie past the top edge, and the exp() of the runs below blew up there — white flares over the night city
   float k = row - 12.0, soft = k < 1.5 ? 1.0 : k < 2.5 ? 0.45 : k < 3.5 ? 0.35 : 0.7; vec2 o = vec2(m.x + sd * 97.0, m.y);
   float n1 = wvn(o * vec2(0.6, 1.0)), n2 = wvn(o * vec2(2.3, 3.1) + 9.0), n3 = mix(0.5, wvn(o * vec2(9.0, 11.0) + 3.0), clamp(2.0 - px * 24.0, 0.0, 1.0));
   col *= 1.0 + soft * (0.46 * (n1 - 0.5) + 0.26 * (n2 - 0.5));

@@ -34,6 +34,8 @@ import { SUN_MAPS } from './render/sun-cascades.js';
 import { OCC, openOcclusion } from './render/occlusion.js';
 import { RELEASE, releaseCanvases } from './render/release.js';
 import { SHRINK, shrinkCanvases } from './render/shrink.js';
+import { PACK } from './render/pack.js';
+import { PACK_CITY, packCity } from './render/pack-city.js';
 import { splitBigMeshes } from './render/chunks.js';
 import { GFX, QUALITY, TIMES, applyGfx, dayInfo, gfxState, relight, setCycle, setGfx, setQuality, setTime } from './render/lighting.js';
 import { P } from './game/player.js';
@@ -76,7 +78,7 @@ import './landmarks/latgola.js';
 import './landmarks/unity-house.js';
 import './landmarks/helpers.js';
 import './landmarks/tiles.js';
-import './landmarks/core.js';
+import { buildersDone } from './landmarks/core.js';
 import './buildings/walls.js';
 import './buildings/series.js';
 import './world/tram-wires.js';
@@ -85,7 +87,8 @@ import './world/bridge-vienibas.js';
 import { buildLines } from './world/streets.js';
 import { buildGround, groundDepth, startDepth, startGround } from './world/ground.js';
 import { buildShore } from './world/shore.js';
-import { makeMaterials } from './world/data.js';
+import { COL, makeMaterials } from './world/data.js';
+import { keepHouses } from './buildings/houses.mjs';
 import { kitMaterials } from './buildings/kit-material.js';
 import './world/palette.js';
 import './render/materials.js';
@@ -186,7 +189,9 @@ const step = (key, text, share = 1, reported = false) => {
     await warmSamples(false);
     await finishFirstDraw(loading.frame);
     freezeWorld();   // the built city keeps its matrices: three stops recomputing ~6600 of them every frame (src/render/static-world.js)
-    releaseCanvases();   // the pixels of the big canvases go once the video card has them (src/render/release.js)
+    buildersDone(); COL.trim(); keepHouses(400);   // what only the building of the city needed (docs/graphics.md «Память»)
+    await packCity();   // the video card packs the pictures of the city into a quarter of their size (src/render/pack-city.js)
+    releaseCanvases();   // the pixels of the big canvases go now that the video card has them (src/render/release.js)
     requestAnimationFrame(frame);
     // the lobby opens only now (src/ui/start.js): its stage and the chosen figure made ready first, so it opens at once
     // (src/ui/lobby.js warmLobby; 15 s at most — a lobby that cannot come keeps its silhouette, the game goes on)
@@ -196,6 +201,6 @@ const step = (key, text, share = 1, reported = false) => {
     await loading.done();
     if (document.body.classList.contains('mp')) $('view').classList.add('shown');   // the city fades in only in a fight; src/ui/startfx.js owns the rule
     enablePlay();
-    window.__city = { glass: glassState, GRASS, WIRES, OCC, STILL, SUN_MAPS, PERF, ambProbe, ambStatus, statEvent, statsOf, MP, STATE, storm: stormState, SB, SHV, TX, treeStats: LIDAR_STATS, parking: PSTAT, series: SER_STAT, gubisce: GUB_STAT, setClock, P, setTime, setCycle, dayInfo, showTime: t => (/^h/i.test(String(t)) ? setCycle(+String(t).slice(1) / 24, Infinity) : setTime(+t)), fortGround, walkLift, terrainH, setNight: on => setTime(on ? 2 : 0), setQuality, GFX, gfx: gfxState, setGfx, scene, renderer, camera, renderFrame, U, PP, TIMES, QUALITY, GPU, probeState, mirror: MIRROR, mirrorCity: MIRROR_CITY, staticWorld: STATIC_WORLD, batch: BATCH, release: RELEASE, shrink: SHRINK, lobby: lobbyState, stash: stashState, garage: garageState, ladders: LSTAT, rainCover: RAIN_COVER };
+    window.__city = { glass: glassState, GRASS, WIRES, OCC, STILL, SUN_MAPS, PERF, ambProbe, ambStatus, statEvent, statsOf, MP, STATE, storm: stormState, SB, SHV, TX, treeStats: LIDAR_STATS, parking: PSTAT, series: SER_STAT, gubisce: GUB_STAT, setClock, P, setTime, setCycle, dayInfo, showTime: t => (/^h/i.test(String(t)) ? setCycle(+String(t).slice(1) / 24, Infinity) : setTime(+t)), fortGround, walkLift, terrainH, setNight: on => setTime(on ? 2 : 0), setQuality, GFX, gfx: gfxState, setGfx, scene, renderer, camera, renderFrame, U, PP, TIMES, QUALITY, GPU, probeState, mirror: MIRROR, mirrorCity: MIRROR_CITY, staticWorld: STATIC_WORLD, batch: BATCH, release: RELEASE, shrink: SHRINK, pack: PACK, packCity: PACK_CITY, lobby: lobbyState, stash: stashState, garage: garageState, ladders: LSTAT, rainCover: RAIN_COVER };
   } catch (e) { console.error(e); loading.fail('Ошибка при сборке города: ' + e.message); }
 })();

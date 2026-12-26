@@ -91,7 +91,7 @@ const showOwn = (i, list, kind) => { const off = !!kind && !!OWN_SIGHT[i]; for (
 let loading = null, ak = null, settled = false;
 function loadAK() {
   if (!loading) loading = new Promise(res => import('three/addons/libs/meshopt_decoder.module.js').then(({ MeshoptDecoder }) => {   // the decoder of the packed geometry comes only with the game
-    const L = modelTextures(new GLTFLoader()); L.setMeshoptDecoder(MeshoptDecoder);   // smaller pictures on a touch screen (src/render/shrink.js)
+    const L = modelTextures(new GLTFLoader(), { looks: true }); L.setMeshoptDecoder(MeshoptDecoder);   // smaller pictures on a touch screen (src/render/shrink.js)
     L.load(FILE, g => {
       const gun = g.scene.getObjectByName('AK47_static'); if (gun) { gun.removeFromParent(); joinParts(gun); }
       joinParts(oneSkeleton(g.scene));

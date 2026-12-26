@@ -42,4 +42,4 @@ let liteOwn = null; try { liteOwn = localStorage.getItem('dpils-lite'); } catch 
 const IGPU = liteOwn === '1' ? true : liteOwn === '0' ? false : !TOUCH && intelGpu(GPU_NAME);
 const LITE = TOUCH || IGPU;
 
-export { FLOAT_RT, GPU_NAME, IGPU, LITE, MEM, TOUCH };
+export { FLOAT_RT, GPU_NAME, IGPU, LITE, MEM, SOFT_GPU, TOUCH };

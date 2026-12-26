@@ -78,10 +78,12 @@ function frame(now, loop = true) {
   // STATE.still: only the tools set it (tools/quick.mjs), a frame then costs seconds and is drawn when a picture is asked for
   const gpuMeasure = STATE.started;   // GPU frame time (gputime.js): only while the HUD is live — during the build and the intro three streams textures, and the counter is hidden anyway
   if (gpuMeasure) gpuBegin();
+  const d0 = performance.now();
   try { if (!STATE.still) renderFrame(); } finally { if (gpuMeasure) gpuEnd(); }
+  const drawMs = performance.now() - d0;
   camera.updateMatrixWorld(); updateTags(); mpLabels();
   if (STATE.started) { if ((STATE.hudTimer -= dt) <= 0) { STATE.hudTimer = 0.25; updateHud(); } if ((STATE.mapTimer -= dt) <= 0) { STATE.mapTimer = 0.15; drawMini(); } if (big.hidden) mapTick(2); }
-  perfSample(performance.now() - t0);
+  perfSample(performance.now() - t0, drawMs);
 }
 
 export { clock, frame, resize };

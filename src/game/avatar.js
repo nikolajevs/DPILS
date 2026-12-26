@@ -90,12 +90,13 @@ function loadAvatar(first) {
   return gunsP;
 }
 const loader = () => loaderP || (loaderP = import('three/addons/libs/meshopt_decoder.module.js').then(({ MeshoptDecoder }) => {
-  const L = modelTextures(new GLTFLoader()); L.setMeshoptDecoder(MeshoptDecoder); return L;   // the character files are packed with EXT_meshopt_compression
+  const make = once => modelTextures(new GLTFLoader(), { looks: true, once }).setMeshoptDecoder(MeshoptDecoder), L = make(false);   // the character files are packed with EXT_meshopt_compression
+  L.bots = make(true); return L;   // the lobby never draws the bots' figures (src/render/pack.js)
 }));
 // one character's file: its asset ready for makeAvatar, null if it did not come
 function loadChar1(L, key) {
   return asked[key] || (asked[key] = new Promise(res => {
-    L.load(CHARS[key].file, g => {
+    (CHARS[key].bot ? L.bots : L).load(CHARS[key].file, g => {
       joinParts(oneSkeleton(g.scene));
       const clips = Object.fromEntries(g.animations.map(c => [c.name, c])), probe = clone(g.scene), mixer = new THREE.AnimationMixer(probe);
       if (clips[MODEL.clips.idle]) { mixer.clipAction(clips[MODEL.clips.idle]).play(); mixer.update(0.01); }

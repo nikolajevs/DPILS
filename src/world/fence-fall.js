@@ -33,6 +33,7 @@ const kindOf = id => KIND.get(id)?.kind;   // what its infill is; undefined: a c
 // a mesh of a tile is built: where its bays lie in it. Those already broken are folded away at once
 function bayMarks(mesh, marks) {
   if (!mesh || !marks.length) return;
+  mesh.userData.edited = true;   // its arrays stay on the page (src/landmarks/lazy-tiles.js)
   const g = mesh.geometry, M = Int32Array.from(marks); LIVE.set(g, M); g.addEventListener('dispose', () => LIVE.delete(g));
   if (DOWN.size) for (let o = 0; o < M.length; o += 5) {
     const b = DOWN.get(M[o]); if (b) b.cut = fold(g, M[o + 1], M[o + 2]);

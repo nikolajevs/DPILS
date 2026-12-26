@@ -195,7 +195,7 @@ function atlas() {
   const cv = mkCanvas(512, AH), g = cv.getContext('2d');
   ROWS.forEach((kind, k) => paintRow(g, kind, k * RH));
   g.fillStyle = '#fff'; g.fillRect(0, ROWS.length * RH, 512, AH - ROWS.length * RH);
-  const t = toTex(cv, true, false); t.wrapS = THREE.RepeatWrapping; return t;
+  const t = toTex(cv, true, false); t.wrapS = THREE.RepeatWrapping; t.userData.whole = true; return t;   // whole: not packed (src/render/pack-city.js)
 }
 
 const TILES = new Map(), LIST = [];

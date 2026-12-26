@@ -9,7 +9,9 @@
            x, z    the camera in the frame of the city (metres, x east, z south, Vienības laukums ≈ −1487, 1263);
            tx, tz  the point it looks at;
            h, th   heights of the camera and of that point above the ground AT THAT POINT (tx, tz), so both follow
-                   the terrain; fov in degrees (60 by default).
+                   the terrain; fov in degrees (60 by default). With an @ a height is over the sea, as the panel of
+                   F3 shows it: the view of a player's screenshot is «name:x,z,@y:x,z,@y:обзор» from its rows
+                   «Камера» and «Прицел» (src/ui/debug-panel.js).
    Example: node tools/shots.js shots 0 square:-1440,1300,25:-1487,1263,0:60 bridge:-1760,1640,15:-1690,1712,0
    From the latitude and longitude the page shows in the corner: x = (lon − 26.54) · 62438.48, z = (55.8825 − lat) · 111292.73,
    and a heading c (degrees, 0 north, 90 east) looks along (sin c, −cos c) in x, z.
@@ -43,7 +45,7 @@ async function warmRun(out, t, views) {
   await fetch(WARM + '/__warm/errs');   // drop the errors of previous runs
   const w = +(process.env.VW || 1100), vh = +(process.env.VH || 700);
   for (const v of views) {
-    const [name, pos, tgt, fov] = v.split(':'), [x, z, h] = pos.split(',').map(Number), [tx, tz, th] = tgt.split(',').map(Number);
+    const [name, pos, tgt, fov] = v.split(':'), [x, z, h] = pos.split(','), [tx, tz, th] = tgt.split(',');
     const q = new URLSearchParams({ t, x, z, h, tx, tz, th, fov: +fov || 60, w, vh });
     const r = await fetch(WARM + '/__warm/shot?' + q, { signal: AbortSignal.timeout(600000) });
     if (!r.ok) { console.log('WARM SHOT FAIL ' + name + ': ' + (await r.text()).slice(0, 300)); process.exit(2); }

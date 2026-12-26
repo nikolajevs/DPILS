@@ -61,6 +61,11 @@ export const ENGINES = {
   car_e39: { cyl: 8, fire: [0, 630, 450, 180, 90, 360, 540, 270], bank: [0, 0, 0, 0, 1, 1, 1, 1], run: [0.42, 0.48, 0.48, 0.42, 0.42, 0.48, 0.48, 0.42],
     pipe: [2.9, 2.9], cross: 0.3, tail: 0.75, muf: 1300, boom: [78, 3, 1.0], W: 115, rasp: 0.22, rough: 0.07, imb: 0.04, tick: 0.1, tickF: 6200,
     intake: [520, 0.5], carb: 0.3, pop: 0.6, gearT: 19, axleT: 41, gearW: 0, axleW: 0.08, idle: 750, crank: 0.45, block: 0.14, gain: 1.15 },
+  // S65: 4.0 l 90° V8, the S85 less two cylinders, a cross-plane crank to 8400 rpm, the firing order 1-5-4-8-7-2-6-3 (1–4
+  // one bank, 5–8 the other): eight throttles, short runners, higher and harder than the S62
+  car_m3: { cyl: 8, fire: [0, 450, 630, 180, 90, 540, 360, 270], bank: [0, 0, 0, 0, 1, 1, 1, 1], run: [0.38, 0.45, 0.45, 0.38, 0.38, 0.45, 0.45, 0.38],
+    pipe: [2.5, 2.5], cross: 0.28, tail: 0.6, muf: 1600, boom: [84, 2.5, 1.0], W: 108, rasp: 0.26, rough: 0.07, imb: 0.04, tick: 0.09, tickF: 6800,
+    intake: [640, 0.6], carb: 0.34, pop: 0.9, gearT: 19, axleT: 41, gearW: 0, axleW: 0.08, idle: 800, crank: 0.42, block: 0.13, gain: 1.15 },
   // S85: 5.0 l 90° V10 to 8250 rpm, the firing order 1-6-5-10-2-7-3-8-4-9 (1–5 one bank, 6–10 the other): each
   // bank's five fire 144° apart, the banks 72° from each other; ten throttles; a bright, thin muffler
   car_e60: { cyl: 10, fire: [0, 288, 432, 576, 144, 72, 360, 504, 648, 216], bank: [0, 0, 0, 0, 0, 1, 1, 1, 1, 1], run: [0.38, 0.45, 0.5, 0.45, 0.38, 0.38, 0.45, 0.5, 0.45, 0.38],

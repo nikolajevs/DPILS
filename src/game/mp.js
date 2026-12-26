@@ -5,7 +5,7 @@ import { spawnSpot } from './spawn-spot.js';
 import { WB, wet } from '../world/water-body.js';
 import { PLACES } from '../ui/places.mjs';
 import { buildingAt, onRoad, waterAt } from '../world/data.js';
-import { PERF } from './perf.js';
+import { PERF, netSample } from './perf.js';
 import { worldSpace } from '../render/world-space.js';
 import { addMover, lampRush } from '../render/lamp-shadows.js';
 import { ALL_CHARS, CHARS, CHAR_KEYS, dropMaterials, gunModel, gunSource, hasChar, loadAvatar, loadFar, makeAvatar, parseChar } from './avatar.js';
@@ -872,6 +872,11 @@ function updatePanel() {
    accuracy and ping, the fallen are dimmed, your own row is lit. The server resends the board
    every couple of seconds, so the numbers keep moving while the key is held. Only people count towards the list and the lead. */
 const players = () => MP.board.filter(e => !e.bot);
+// for the panel of F3 (src/ui/debug-panel.js): the people and the bots of the round, and how many others the server shows this player now
+function fighters() {
+  let seen = 0; for (const r of remotes.values()) if (r.buf.length) seen++;
+  const people = players().length; return { people, bots: MP.board.length - people, seen };
+}
 const BD_COLS = [['c-k', 'убийств'], ['c-d', 'смертей'], ['c-dmg', 'урон'], ['c-acc', 'точн.'], ['c-ping', 'пинг']];
 const bdPlural = (n, one, few, many) => { const a = n % 10, b = n % 100; return n + ' ' + (a === 1 && b !== 11 ? one : a >= 2 && a <= 4 && (b < 12 || b > 14) ? few : many); };
 function drawBoard() {
@@ -1534,7 +1539,7 @@ function join() {
   let ws; try { ws = new WebSocket(gameUrl()); } catch (e) { msg.textContent = 'Неверный адрес сервера.'; el('goPlay').disabled = false; return; }
   MP.ws = ws; MP.started = false;
   ws.onopen = () => { const s = spawnPoint(); ws.send(JSON.stringify({ t: 'join', dac: 1, name, char: el('mpChar').value || undefined, key: playerKey() || undefined, ...s })); };
-  ws.onmessage = e => { try { onMsg(JSON.parse(e.data)); } catch (err) { console.error(err); } };
+  ws.onmessage = e => { try { const m = JSON.parse(e.data); netSample(e.data.length, m.t === 'snap'); onMsg(m); } catch (err) { console.error(err); } };
   ws.onerror = () => { if (!MP.started) msg.textContent = 'Не удалось подключиться к ' + url; };
   ws.onclose = () => { setWhere('lobby'); nadeCancel(); stopZoneSounds(); el('nadeWarn').hidden = true; clearStorm(); clearSiege(); clearDrones(); document.body.classList.remove('storm', 'storm-out', 'match-soon'); if (MP.started) { el('mpDead').hidden = true; el('stormDead').hidden = true; el('mpOver').hidden = false; if (document.pointerLockElement) document.exitPointerLock(); } else { el('goPlay').disabled = false; if (!/^(Этот аккаунт|Обновите страницу|На сервере|Не удалось|Сервер пускает|Шторм|Раунд|Такого|Вас исключил|Аккаунт заблокирован)/.test(msg.textContent)) msg.textContent = 'Соединение закрыто.'; } };
 }
@@ -2059,4 +2064,4 @@ STATE.mapOverlay = (ctx, cx, cz, ppm, w, h) => {
 };
 function enablePlay() { initUi(); el('goPlay').disabled = false; window.dispatchEvent(new Event('dpils-ready')); }   // the lobby's match card repaints its door
 
-export { MP, initUi as prepareUi, enablePlay, loadModels, modelSamples, mpLabels, mpTick, warmSamples, aimPunch };
+export { MP, fighters, initUi as prepareUi, enablePlay, loadModels, modelSamples, mpLabels, mpTick, warmSamples, aimPunch };

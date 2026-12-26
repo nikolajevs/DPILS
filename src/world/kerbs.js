@@ -130,7 +130,7 @@ function kerbMaterial() {
         normal = normalize(abs(det) * normal - sign(det) * (dhx * r1 + dhy * r2));
       }`);
   });
-  m.extensions = { derivatives: true };
+  m.extensions = { derivatives: true }; m.userData.fine = 0.15;   // metres across: not drawn where that is nothing (src/render/batch.js THIN)
   return m;
 }
 

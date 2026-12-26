@@ -96,6 +96,15 @@ function lampFar() {
   return s.geometry();
 }
 
+/* From afar (src/world/lamps.js THIN_R) a post is a third of a pixel and its head a pixel: the post of three faces, the back
+   and the sides of the head, the glass under it, 16 triangles for either kind instead of 130 */
+function lampThin() {
+  const s = new Solid();
+  s.tube([[0, -0.3, 0.125], [0, 7.55, 0.062]], 3, sh(CONC, 0.98), M_CONC);
+  s.tilt(TILT, 1.08, 7.955); s.box(1.165, 1.735, 7.902, 7.968, -0.112, 0.112, HEAD, M_PAINT, 'XYzZ'); s.box(1.2, 1.62, 7.886, 7.9, -0.095, 0.095, GLASS, M_GLOW, 'y'); s.tilt(0);
+  return s.geometry();
+}
+
 function lampNear(kind) {
   const s = new Solid();
   if (kind === 0) {
@@ -159,4 +168,4 @@ function lampFort() {
 }
 const ringAt = (r, y, n, x = 0, z = 0) => Array.from({ length: n }, (_, j) => { const t = (j + 0.5) / n * 2 * Math.PI; return [x + r * Math.cos(t), y, z + r * Math.sin(t)]; });
 
-export { FORT_LAMP, lampFar, lampFort, lampNear };
+export { FORT_LAMP, lampFar, lampFort, lampNear, lampThin };

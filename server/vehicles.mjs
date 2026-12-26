@@ -20,7 +20,7 @@
    The numbers are near the real cars' (a game's quick ones made every car a toy: a "семёрка" to 100 km/h in 7.8 s, round
    a bend at 1.3 g, on its full lock in 0.15 s): the "семёрка" light and lazy, the Volga long, heavy and soft, the
    UAZ slower on the asphalt but the one that keeps its speed on the grass and climbs a high kerb, the
-   two BMW M5 the quickest of all on the asphalt and the worst off it, the two rally cars (the Quattro, the Impreza) sure of
+   three BMW (two M5, an M3) the quickest of all on the asphalt and the worst off it, the two rally cars (the Quattro, the Impreza) sure of
    foot on both, the quad bike small, light and at home where there is no road at all. */
 import { TYRE, WEAR, driveWear, heatStep } from './breakdown.mjs';
 
@@ -42,7 +42,7 @@ import { TYRE, WEAR, driveWear, heatStep } from './breakdown.mjs';
    wheel that slips to the one that grips, the torque it moves with no drive at all (m/s² per kilogram of the car) and
    the torque it adds per m/s of the slip between them (a speed-sensing lock). mass — the kerb weight (kg): two cars
    that meet share the knock by it (carImpulse). tank — the petrol it holds (litres; server/petrol.mjs). The bevel gears of an open differential
-   rub a little (lsd 0.1: the wheel on the grass still spins alone); the M5 have a limited-slip one.
+   rub a little (lsd 0.1: the wheel on the grass still spins alone); the BMWs have a limited-slip one.
    seat — the driver's eyes, pass — the passengers' (seats 1, 2, …): as many as the model has seats, the one beside the
    driver, then the rear ones by the left door, by the right one and in the middle; the rally cars have a cage and spare
    wheels instead of a rear seat, the quad (saddle: people sit astride, in the open, over its roof line h) takes one
@@ -66,6 +66,11 @@ export const CAR_SPEC = {
   car_e60: { mass: 1830, tank: 70, x0: -2.525, x1: 2.288, hw: 0.92, h: 1.45, belt: 0.98, clear: 0.14, wb: 2.888, track: 1.601, wheelR: 0.33, seat: [-0.2, 1.13, -0.37], pass: [[-0.2, 1.13, 0.37], [-1.03, 1.13, -0.38], [-1.03, 1.13, 0.38], [-1.03, 1.13, 0]],
     droop: 0.09, bump: 0.14, brakeBias: 0.65, abs: true, drive: 'rwd', lsd: 0.45, pre: 0.3, vlock: 3, rg: 1.07, cg: 0.5, hcg: 0.5, mu: 1.05, muOff: 0.5, gears: [3.985, 2.652, 1.806, 1.392, 1.159, 1.0, 0.833], fin: 3.62, idle: 800, red: 8250,
     accel: 11.4, maxV: 55, brake: 10.4, rev: 8, shift: 0.12, hand: 3.8, damp: 1.05, steer: 0.57, lock: 0.9, beta: 1.0, roll: 0.15, rollOff: 0.75, offK: 0.075, step: 0.3, cam: 8 },
+  // the M3 E92: 4.0 l V8 to 8400 rpm in a coupe lighter than either M5, a six-speed manual changed by hand, a differential
+  // like the E60's; low on its springs, a wing and wide tyres: the best grip of the garage on the asphalt. Four seats
+  car_m3: { mass: 1655, tank: 63, x0: -2.423, x1: 2.217, hw: 0.9, h: 1.371, belt: 0.92, clear: 0.13, wb: 2.761, track: 1.532, wheelR: 0.31, seat: [-0.24, 1.08, -0.36], pass: [[-0.24, 1.08, 0.36], [-1.04, 1.06, -0.34], [-1.04, 1.06, 0.34]],
+    droop: 0.085, bump: 0.13, brakeBias: 0.65, abs: true, drive: 'rwd', lsd: 0.45, pre: 0.3, vlock: 3, rg: 1.07, cg: 0.5, hcg: 0.47, mu: 1.08, muOff: 0.48, gears: [4.055, 2.396, 1.582, 1.192, 1.0, 0.872], fin: 3.846, idle: 800, red: 8400,
+    accel: 13.2, maxV: 54, brake: 10.6, rev: 8, shift: 0.24, hand: 4, damp: 1.1, steer: 0.58, lock: 0.9, beta: 1.0, roll: 0.15, rollOff: 0.78, offK: 0.08, step: 0.29, cam: 7.7 },
   // the two rally cars: all four wheels pull, long springs and knobbly tyres. The Quattro of 1981 with its five cylinders
   // and a heavy nose runs wide sooner; the Impreza WRC with the low flat four is lighter on its feet and quicker
   car_quattro: { mass: 1290, tank: 90, x0: -2.219, x1: 2.203, hw: 0.84, h: 1.314, belt: 0.9, clear: 0.2, wb: 2.524, track: 1.386, wheelR: 0.317, seat: [-0.1, 1.11, -0.33], pass: [[-0.1, 1.11, 0.33]],
