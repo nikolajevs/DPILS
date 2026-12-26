@@ -54,7 +54,8 @@ export function kept(wear) {
 
 /* a knock, as the dent tells it: d = [the point along the car, to its left, the normal into the body along and to the
    left, the speed]. S: CAR_SPEC of the car */
-export function crashWear(c, S, [pu, pq, nu, nl, k]) {
+export function crashWear(c, S, [pu, pq, nu, nl, k, up]) {
+  if (up != null) return;   // the roof or a door on the ground as the car rolled over: sheet, no working part under it
   const q = clamp((k - WEAR.min) / WEAR.span, 0, 1.2) ** 2; if (!(q > 0)) return;
   const corner = clamp((Math.abs(pq) / S.hw - 0.35) / 0.4, 0, 1), side = Math.sign(pq) || 1, half = S.wb / 2;
   const front = clamp((pu - half + 0.35) / 0.5, 0, 1), rear = clamp((-pu - half + 0.35) / 0.5, 0, 1), into = Math.abs(nu), across = Math.abs(nl);
@@ -69,9 +70,10 @@ export function crashWear(c, S, [pu, pq, nu, nl, k]) {
     if (near && k * (0.55 * into + across) > 13) add(c, TYRE + i, 1);
   }
 }
-// the car came down hard on its wheels (k: what suspensionStep says of the landing)
-export function landWear(c, k) {
+// the car came down hard on its wheels (k: what suspensionStep says of the landing), or drove one of them (wheel) into a kerb (kerbStrike)
+export function landWear(c, k, wheel = -1) {
   const q = clamp((k - 4.2) / 5, 0, 1) ** 2; if (!(q > 0)) return false;
+  if (wheel >= 0) { if (wheel < 2) add(c, STEERING, (wheel ? -1 : 1) * 0.35 * q); if (q > 0.3) add(c, TYRE + wheel, 1); return true; }
   add(c, STEERING, (c.roll > 0 ? 1 : -1) * 0.35 * q); add(c, RADIATOR, 0.25 * q); add(c, BRAKES, 0.15 * q);
   if (q > 0.3) for (const i of [0, 1]) if (!c.loads || c.loads[i] >= c.loads[1 - i]) add(c, TYRE + i, 1);
   return true;

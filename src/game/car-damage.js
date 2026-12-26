@@ -26,7 +26,7 @@ export function hurtCar(c, hit, now) {
   return d;
 }
 
-// a dent [pu, pq, nu, nl, k] on the car (kept in c.dents: a model that loads later takes them all)
+// a dent [pu, pq, nu, nl, k] on the car, or with the height of a blow that is not a wall's (car-roll.js: the roof is pressed down) (kept in c.dents: a model that loads later takes them all)
 export function dentCar(c, d) {
   (c.dents ??= []).push(d);
   if (c.model) { deform(c, d); glassDent(c, d); }
@@ -58,7 +58,7 @@ export function repairCar(c) {
 export function syncDamage(c, dmg, dents) {
   if (!Array.isArray(dents)) return;
   if (!dmg && !dents.length) { if (c.dents?.length || c.dmg) repairCar(c); return; }
-  for (let i = (c.dents || []).length; i < dents.length; i++) if (Array.isArray(dents[i]) && dents[i].length === 5) dentCar(c, dents[i]);
+  for (let i = (c.dents || []).length; i < dents.length; i++) if (Array.isArray(dents[i]) && dents[i].length >= 5) dentCar(c, dents[i]);
   c.dmg = Math.max(c.dmg || 0, +dmg || 0);
 }
 
@@ -69,9 +69,9 @@ export function syncDamage(c, dmg, dents) {
    All this is done in the frame of the knock, and a model has up to 270 000 vertices: the arrays are read straight, the
    vertices out of reach are told by their distance in the mesh's own frame, and only the changed part goes to the GPU */
 const crumple = (x, y, z, s) => { const h = Math.sin(x * 12.9898 + y * 78.233 + z * 37.719 + s) * 43758.5453; return 2 * (h - Math.floor(h)) - 1; };
-function deform(c, [pu, pq, nu, nl, k]) {
+function deform(c, [pu, pq, nu, nl, k, up]) {
   const S = CAR_SPEC[c.kind], R = Math.min(0.85, 0.32 + k * 0.022), depth = Math.min(0.2, 0.011 * k);
-  const cx = pu, cy = S.belt * 0.55, cz = -pq, dx = nu, dz = -nl;   // the group's own frame: x forward, y up, z right
+  const cx = pu, cy = up ?? S.belt * 0.55, sag = up > S.belt ? 0.9 : 0.2, cz = -pq, dx = nu, dz = -nl;   // the group's own frame: x forward, y up, z right
   const wheels = new Set((c.parts?.wheels || []).filter(Boolean));
   c.g.updateMatrixWorld(true);
   GI.copy(c.g.matrixWorld).invert();
@@ -94,7 +94,7 @@ function deform(c, [pu, pq, nu, nl, k]) {
       if (q >= R * R) continue;
       const r = Math.sqrt(q), w = 1 - r / R, f = w * w * depth, nx = crumple(V.x, V.y, V.z, 1), ny = crumple(V.x, V.y, V.z, 2), nz = crumple(V.x, V.y, V.z, 3);
       const g = f * (1 + 0.35 * nx);
-      V.x += dx * g; V.z += dz * g; V.y -= 0.2 * g;
+      V.x += dx * g; V.z += dz * g; V.y -= sag * g;
       V.applyMatrix4(MI).toArray(P, 3 * i); if (i0 < 0) i0 = i; i1 = i + 1;
       if (!nor) continue;
       // the normal (to the group's frame): tilted towards the dent's middle by the slope of the bowl, and crumpled
