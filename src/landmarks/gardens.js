@@ -406,7 +406,7 @@ async function lmGardens() {
   }
   walk = false; drawRec = draw;
   MAT = lmStd({ map: atlas(), vertexColors: true, side: THREE.DoubleSide, alphaTest: 0.45, roughness: 0.82 }, 'garden-fences');
-  lmSpeck(MAT);
+  lmSpeck(MAT, true);   // one program with the fences (fences.js)
   NEAR_L.push(...TILES.near.values()); FAR_L.push(...TILES.far.values());
 }
 

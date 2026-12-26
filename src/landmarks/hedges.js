@@ -427,7 +427,7 @@ async function lmHedges() {
   const map = toTex(leafCanvas(), true, true), normalMap = toTex(normalCanvas(map.image, 3.2), false, true);
   const mat = lmStd({ map, normalMap, normalScale: new THREE.Vector2(0.9, 0.9), vertexColors: true, roughness: 0.88, metalness: 0 }, 'hedges');
   const spr = lmStd({ map: sprayTex(), vertexColors: true, alphaTest: 0.5, roughness: 0.85, metalness: 0 }, 'hedge-sprays');
-  lmSpeck(mat); lmSpeck(spr);
+  lmSpeck(mat, true); lmSpeck(spr, true);   // a car treads them down
   buildTile = function* (t) {   // (lazy-tiles.js)
     const T = new LMB(), F = new LMB(), take = (b, m) => { const o = b.take(m); if (o) { o.name = 'hedges'; o.userData.edited = true; } return o; };
     for (const e of t.recs) for (const seam of drawHedge(T, F, e)) {

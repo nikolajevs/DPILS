@@ -331,7 +331,7 @@ async function lmWorks() {
     tileOf(x, z).recs.push({ gate: g, id });
   }
   const mat = lmStd({ map: atlas(), vertexColors: true, side: THREE.DoubleSide, alphaTest: 0.45, roughness: 0.85 }, 'works-fences');
-  lmSpeck(mat);
+  lmSpeck(mat, true);   // a car breaks them
   buildTile = function* (t) {   // (lazy-tiles.js)
     const T = new LMB(), G = plain(T), marks = [], take = () => { const m = T.take(mat); if (m) { m.name = 'works'; bayMarks(m, marks); } marks.length = 0; return m; };
     for (const r of t.recs) {

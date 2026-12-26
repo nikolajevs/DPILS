@@ -6,7 +6,7 @@ import { MIN_TRIS } from './chunks.js';
 import { depthOf, frustumOf, inView, moving, planes, runBoxes, sides } from './culling.js';
 import { OCC, addBoxes } from './occlusion.js';
 import { itemsOf, releaseOnUpload, sendGeometry } from './release.js';
-import { BAKED } from './world-space.js';
+import { BAKED, twin } from './world-space.js';
 import { bakeTerrain, unbakeTerrain } from '../world/bake.js';
 
 /* ---------- the still city in few draw calls ----------
@@ -82,6 +82,9 @@ function fits(o) {
 
 // what is drawn by one batch: one material and one set of draw settings
 const groupKey = o => { const m = o.material; return [m.id, o.renderOrder, o.castShadow, o.receiveShadow, o.customDepthMaterial ? o.customDepthMaterial.id : 0, o.customDistanceMaterial ? o.customDistanceMaterial.id : 0, sig(o.geometry)].join('|'); };
+/* Where the heights of the ground go into the vertices, a mesh alone of its material is a batch too: only a batch has them
+   (and its runs are culled finer than the parts of src/render/culling.js, if the browser draws many ranges in one call) */
+const singles = () => BAKED && renderer.extensions.has('WEBGL_multi_draw');
 /* The meshes of the city standing so far that batchStatic could take once it is built → Map(mesh → 1: it will be (a second
    piece of its group stands already, or it is big enough to be cut into tiles), 0: alone so far, drawn as it is, -1: not
    known before the end (a layer painted without depth)). For the shaders asked for early (src/render/programs.js
@@ -91,7 +94,7 @@ function toBatch(before) {
   const groups = new Map(), out = new Map();
   const walk = o => { if (moving(o)) return; if (o.material && fits(o)) { const k = groupKey(o); let l = groups.get(k); if (!l) groups.set(k, l = []); l.push(o); } for (const c of o.children) walk(c); };
   for (const o of scene.children) if (!before.has(o)) walk(o);
-  for (const l of groups.values()) for (const o of l) out.set(o, l.length < 2 && o.geometry.index.count < 3 * MIN_TRIS ? 0 : layered(o.material) ? -1 : 1);
+  for (const l of groups.values()) for (const o of l) out.set(o, l.length > 1 || o.geometry.index.count >= 3 * MIN_TRIS ? (layered(o.material) ? -1 : 1) : singles() && !o.material.transparent ? 1 : 0);
   return out;
 }
 
@@ -163,13 +166,6 @@ function byRuns(B) {
   };
 }
 
-/* The material of a batch: the same material under another number. Some materials of the city draw both batches and
-   meshes of their own (the yards and the details built near the eye). three keeps one program per material: at every
-   change from a batch to a mesh and back it worked the program out anew, a score of times a frame. The twin reads
-   everything from its material (its prototype), so a change of colour or light reaches both, and three keeps the
-   program of each. The version is counted on the material itself, whichever of the two is asked for a new program. */
-const twin = m => Object.create(m, { id: { value: new THREE.Material().id }, version: { get: () => m.version, set: v => { m.version = v; } } });
-
 // the box round all the boxes of B, into R at o
 function around(B, R, o) {
   R[o] = R[o + 1] = R[o + 2] = Infinity; R[o + 3] = R[o + 4] = R[o + 5] = -Infinity;
@@ -228,8 +224,8 @@ async function batchStatic(before) {
   const taken = [], uses = new Map(), shared = sharedBuffers(scene);   // uses: a geometry → how many batches take it, or meshes that keep it
   for (const G of groups.values()) {
     const m = G.list[0].material, order = orders.get(G.list[0].renderOrder);
-    const alone = G.list.length < 2 && G.list[0].geometry.index.count < 3 * MIN_TRIS;   // alone, only a big one: for its runs
-    const over = !alone && layered(m) && (order.get(m).size > 1 || (order.size > 1 && !separateLayer(G.list)));
+    const one = G.list.length < 2, alone = one && !singles() && G.list[0].geometry.index.count < 3 * MIN_TRIS;   // alone, only a big one: for its runs
+    const over = !alone && layered(m) && (order.get(m).size > 1 || (order.size > 1 && !(one && singles() ? !m.transparent && !m.transmission : separateLayer(G.list))));   // (one mesh keeps its place in the order: its material keeps its number)
     if (over) STAT.left += G.list.length;
     if (!alone && !over) taken.push(G);
     for (const g of new Set(G.list.map(o => o.geometry))) uses.set(g, (uses.get(g) || 0) + 1);
@@ -239,7 +235,7 @@ async function batchStatic(before) {
     // the geometries in the order they are added: each lies after the previous one in the buffers of the batch
     const geos = new Map(); let nv = 0, ni = 0;
     for (const o of G.list) { const g = o.geometry; if (geos.has(g)) continue; geos.set(g, { id: -1, v0: nv, vn: g.attributes.position.count, i0: ni, in: g.index.count, box: null }); nv += g.attributes.position.count; ni += g.index.count; }
-    const bm = new THREE.BatchedMesh(G.list.length, nv, ni, layered(m) ? m : twin(m));   // (what is painted without depth keeps its number: three sorts by it)
+    const bm = new THREE.BatchedMesh(G.list.length, nv, ni, layered(m) ? m : twin(m));   // (the same material under another number; what is painted without depth keeps its number: three sorts by it)
     bm.setGeometryAt = putGeometry;
     bm.name = 'batch ' + (m.name || m.type) + ' ×' + G.list.length;
     bm.renderOrder = o0.renderOrder; bm.castShadow = o0.castShadow; bm.receiveShadow = o0.receiveShadow;

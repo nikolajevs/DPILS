@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { TERR, fineH, terrainH } from './terrain.js';
+import { BAKED, bakedDepth, bakedTwin } from '../render/world-space.js';
 
 /* ---------- the heights of the ground put into the still city, once ----------
    The city is built level, and the shaders lift every vertex by the ground under it: four texels of the height grid, two
@@ -15,8 +16,9 @@ import { TERR, fineH, terrainH } from './terrain.js';
      aLift  (userData.overGround) the height that was added: the dirt at the foot of a wall lies by the height over the ground;
      aSlope (userData.slope) x and z of the normal of the ground, in 16 bits each: 'grid' — of the height grid alone, 'fine' —
             with the detail and the patches too, as the ground layers are lit.
-   What is not in a batch (the trees, the lamps, what is built near the eye) is lifted by its shader as before. For the two
-   to agree far from the eye as well, the fine detail does not fade out there any more (detailEye). */
+   What is built near the eye takes the heights too (bakeMesh). The trees, the lamps, the cars at the kerbs — one shape in
+   hundreds of places — and what moves are lifted by their shaders as before. For the two to agree far from the eye as
+   well, the fine detail does not fade out there any more (detailEye). */
 const N = 8, X = new Float64Array(N), Z = new Float64Array(N), H = new Float64Array(N);   // the last points asked for: the corners of a wall come in twos and fours
 let last = 0;
 function heightAt(x, z) {
@@ -31,24 +33,63 @@ function gridSlope(x, z) {
   S[0] = (((e - c) * (1 - f) + (h - d) * f) * (1 - g) + ((m - k) * (1 - f) + (n - l) * f) * g) * w;
   S[1] = (((l - a) * (1 - f) + (m - b) * f) * (1 - g) + ((r - d) * (1 - f) + (t - e) * f) * g) * w;
 }
-/* A piece on its way into a batch, with the heights in it → the geometry to put there. own: nothing else draws the arrays
-   of g, so its positions are changed where they are; otherwise it is left alone and the copy has positions of its own. */
-function bakeTerrain(g, material, own) {
-  const { overGround, slope } = material.userData, was = g.attributes.position, n = was.count, P = own ? was.array : was.array.slice();
-  const out = new THREE.BufferGeometry(); for (const k in g.attributes) out.setAttribute(k, g.attributes[k]); out.setIndex(g.index);
-  if (!own) out.setAttribute('position', new THREE.BufferAttribute(P, 3));
-  const L = overGround ? new Float32Array(n) : null, A = slope ? new Int16Array(2 * n) : null, fine = slope === 'fine', D = 0.75;   // D: half the step the fine slope is taken over
-  if (TERR.on) for (let i = 0, o = 0; i < n; i++, o += 3) {
+/* The heights put into the vertices from … to of P; L, A: of the material's attributes, null where it asks for none.
+   fine: the slope with what is finer than the grid; D: half the step it is taken over */
+const D = 0.75;
+function lift(P, L, A, fine, from, to) {
+  for (let i = from, o = 3 * from; i < to; i++, o += 3) {
     const x = P[o], z = P[o + 2], h = heightAt(x, z); P[o + 1] += h; if (L) L[i] = h;
     if (A) {
       gridSlope(x, z); let a = -S[0], b = -S[1]; if (fine) { a += (fineH(x - D, z) - fineH(x + D, z)) / (2 * D); b += (fineH(x, z - D) - fineH(x, z + D)) / (2 * D); }
       const k = 32767 / Math.sqrt(a * a + 1 + b * b); A[2 * i] = Math.round(a * k); A[2 * i + 1] = Math.round(b * k);
     }
   }
-  if (L) out.setAttribute('aLift', new THREE.BufferAttribute(L, 1)); if (A) out.setAttribute('aSlope', new THREE.BufferAttribute(A, 2, true));
+}
+// what a material asks for beside the heights, of n vertices of the geometry g: [aLift, aSlope]
+function asked(g, { overGround, slope }, n) {
+  const L = overGround ? new Float32Array(n) : null, A = slope ? new Int16Array(2 * n) : null;
+  if (L) g.setAttribute('aLift', new THREE.BufferAttribute(L, 1)); if (A) g.setAttribute('aSlope', new THREE.BufferAttribute(A, 2, true));
+  return [L, A];
+}
+/* A piece on its way into a batch, with the heights in it → the geometry to put there. own: nothing else draws the arrays
+   of g, so its positions are changed where they are; otherwise it is left alone and the copy has positions of its own. */
+function bakeTerrain(g, material, own) {
+  const was = g.attributes.position, n = was.count, P = own ? was.array : was.array.slice();
+  const out = new THREE.BufferGeometry(); for (const k in g.attributes) out.setAttribute(k, g.attributes[k]); out.setIndex(g.index);
+  if (!own) out.setAttribute('position', new THREE.BufferAttribute(P, 3));
+  const [L, A] = asked(out, material.userData, n); if (TERR.on) lift(P, L, A, material.userData.slope === 'fine', 0, n);
   return out;
 }
 // the heights taken out again, of a piece that is given back to be drawn on its own
 function unbakeTerrain(P) { for (let o = 0; o < P.length; o += 3) P[o + 1] -= terrainH(P[o], P[o + 2]); return P; }
 
-export { bakeTerrain, unbakeTerrain };
+
+/* ---------- the same for what is built near the eye ----------
+   The rooms of the houses, their details, the shops (src/landmarks/lazy-tiles.js) are half of the triangles round the
+   player, and no batch has them. Such a mesh takes the heights as it is handed over, before the video card has it: STEP
+   vertices at a time (a fraction of a millisecond), as everything of a tile is done, and draws with the twin of its
+   material that does not lift.
+   Not what is changed after it is drawn, by heights over the ground: the fences and the hedges (userData.edited; of
+   their materials userData.lifted, so that a tile with nothing to break has no program of its own). */
+const STEP = 1500;
+const IDENT = new THREE.Matrix4();
+function bakes(o) {
+  const m = o.material, p = o.geometry && o.geometry.attributes.position;
+  if (!BAKED || !o.isMesh || o.isInstancedMesh || o.isBatchedMesh || o.isSkinnedMesh || Array.isArray(m) || m.isShaderMaterial || m.baked || m.userData.noTerr || m.userData.lifted) return false;
+  return !o.userData.edited && !!p && !p.isInterleavedBufferAttribute && p.itemSize === 3 && p.array instanceof Float32Array;
+}
+// the mesh o drawn by the twins of its materials
+function drawBaked(o) { o.customDepthMaterial = bakedDepth(o.material, o.customDepthMaterial); o.material = bakedTwin(o.material); }
+function* bakeMesh(m) {
+  m.updateMatrixWorld(true);
+  for (const o of m.isMesh ? [m] : m.children) {
+    if (!bakes(o) || !o.matrixWorld.equals(IDENT)) continue;
+    const g = o.geometry, P = g.attributes.position.array, n = P.length / 3, u = o.material.userData, [L, A] = asked(g, u, n);
+    if (TERR.on) for (let i = 0; i < n; i += STEP) { lift(P, L, A, u.slope === 'fine', i, Math.min(n, i + STEP)); yield; }
+    drawBaked(o);
+  }
+}
+// what builds a tile, with the heights in each mesh it hands over
+function* bakeTile(build) { for (const m of build) { if (m) yield* bakeMesh(m); yield m; } }
+
+export { bakeTerrain, bakeTile, bakes, drawBaked, unbakeTerrain };

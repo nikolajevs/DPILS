@@ -93,11 +93,12 @@ const PARTS = 48, STILL = { objects: 0, parts: 0, left: 0 };
 // what does not stand still, and what hangs on it: the sky round the eye, the lights, the camera, the movers (src/render/lamp-shadows.js)
 const moving = o => o === sky || o.isLight || o.isCamera || o.userData.moves || o.userData.moverR !== undefined;
 const list = m => (Array.isArray(m) ? m : [m]);
+const lifts = m => !m.userData.noTerr && !m.baked;   // its shader adds the height of the ground (baked: it is in the vertices, src/render/world-space.js)
 function cover(o) {
   const g = o.geometry, ms = list(o.material), inst = o.isInstancedMesh, p = g && g.attributes.position;
   if (!p || !p.count || o.isSkinnedMesh || o.isBatchedMesh || g.morphAttributes.position || g.drawRange.start !== 0 || g.drawRange.count !== Infinity) return false;
   if (ms.some(m => !m || m.isShaderMaterial || m.userData.sways) || inst && (!o.count || o.instanceMatrix.usage !== THREE.StaticDrawUsage) || p.usage !== THREE.StaticDrawUsage) return false;
-  const lifted = !ms[0].userData.noTerr; if (ms.some(m => !m.userData.noTerr !== lifted)) return false;
+  const lifted = lifts(ms[0]); if (ms.some(m => lifts(m) !== lifted)) return false;
   o.updateWorldMatrix(true, false);
   const n = inst ? o.count : g.index ? g.index.count : p.count, run = inst ? Math.ceil(n / PARTS) : 3 * Math.max(8, Math.ceil(n / 3 / PARTS));
   const B = inst ? instanceBoxes(o, run, lifted) : runBoxes(g, run, lifted, same(o.matrixWorld, IDENT) ? null : o.matrixWorld), parts = B.length / 6, tested = ms.every(m => m.depthTest), occ = tested ? addBoxes(B) : -1;
@@ -130,7 +131,7 @@ function coverStill(before) {
    in view and not hidden: r metres round its middle, lo … hi metres over it. */
 const V = new Float32Array(6);
 function coverMovers(o, r, lo, hi) {
-  let up = false; const lifted = !list(o.material)[0].userData.noTerr;
+  let up = false; const lifted = lifts(list(o.material)[0]);
   o.frustumCulled = true;
   o.intersectsFrustum = f => {
     if (!up && o.count) { up = true; return true; }
