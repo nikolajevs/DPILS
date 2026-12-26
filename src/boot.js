@@ -13,6 +13,7 @@ import { authReady } from './ui/auth.js';
 // the start screen's living backdrop: the interactive grid behind the card, and the rule that the 3D city
 // stays hidden until a fight is running (src/ui/startfx.js). The grid runs only in the lobby.
 import './ui/startfx.js';
+import { cacheReady, countKept, forget } from './core/phone-cache.js';   // a phone keeps the files below for the next visit (sw.js)
 
 /* The files of the city data, in the order they run. Their sizes are not written here: the total of the bar is the sum
    of what the answers tell. The page kept its own guesses of the sizes for the compressed answers, and they fell
@@ -54,7 +55,7 @@ async function download() {
     const f = FILES.reduce((s, _, k) => s + (done[k] ? 1 : size[k] > 0 ? Math.min(1, got[k] / size[k]) : 0), 0) / n;
     loading.part(f, `Загружаю данные города: ${mb(g)} МБ`);
   };
-  const texts = await Promise.all(FILES.map(async (name, k) => {
+  const one = async (name, k) => {
     const r = await fetch(name);
     if (!r.ok) throw new Error(`${name}: HTTP ${r.status}`);
     size[k] = sizeOf(r);
@@ -68,13 +69,14 @@ async function download() {
     size[k] = got[k]; done[k] = true; update(true);
     const all = new Uint8Array(got[k]); let o = 0; for (const p of parts) { all.set(p, o); o += p.length; }
     return new TextDecoder().decode(all);
-  }));
-  return texts;
+  };
+  return Promise.all(FILES.map((name, k) => one(name, k).catch(async e => { await forget(name); throw e; })));
 }
 
 (async () => {
   try {
     await authReady;   // the login gate (src/ui/auth.js): not one file of the city is asked for before it passes
+    await cacheReady;
     // the code of the city (main.js), fetched and compiled beside the data: its address in the build is in the page (vite.config.mjs)
     const code = document.querySelector('meta[name="city-code"]'); if (code) { const l = document.createElement('link'); l.rel = 'modulepreload'; l.href = code.content; document.head.appendChild(l); }
     // the pictures the first step of the build waits for (the facades, the railings and gates): asked for with the data too
@@ -84,7 +86,7 @@ async function download() {
     const fonts = loadFonts();   // the parts of the font the canvases use, asked for with the data
     await loading.step('Загружаю данные города…', PHASE.data[0], PHASE.data[1], 0, true);
     let texts;
-    try { texts = await download(); }
+    try { texts = await download(); countKept(); }
     catch (e) { console.error(e); loading.fail('Не удалось загрузить данные города — проверьте подключение к интернету и обновите страницу.'); return; }
     await Promise.race([fonts, new Promise(r => setTimeout(r, 3000))]);
     await loading.step('Читаю данные и загружаю код…', PHASE.code[0], PHASE.code[1], 400);

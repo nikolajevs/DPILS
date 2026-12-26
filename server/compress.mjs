@@ -25,6 +25,8 @@ function encodingFor(file, accept) {
   return ok.br ? 'br' : ok.gzip ? 'gzip' : '';
 }
 const compressible = file => PACK.test(file);
+// the version of a file, the heart of its ETag (index.mjs serveFile) and what the phones know it by (sw.js, tools/file-list.mjs)
+const versionOf = st => st.size.toString(16) + '-' + Math.floor(st.mtimeMs).toString(16);
 
 // the file compressed in this encoding; null if that is not worth it (under 1 KB, or less than 5 % smaller)
 function packed(file, st, enc) {
@@ -53,4 +55,4 @@ async function warm(dir) {
   console.log(`static: ${files.length} files compressed, ${(raw / 1e6).toFixed(1)} → ${(out / 1e6).toFixed(1)} MB in ${((Date.now() - t) / 1000).toFixed(1)} s`);
 }
 
-export { compressible, encodingFor, packed, warm };
+export { compressible, encodingFor, packed, versionOf, warm };

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ERRORS } from '../core/errors.js';
 import { $ } from '../core/env.js';
+import { KEPT } from '../core/phone-cache.js';
 import { loading } from './loading.js';
 import { MEM } from '../render/device.js';
 import { GPU, VIEW, camera, renderer } from '../render/renderer.js';
@@ -105,7 +106,7 @@ function debugPanel() {
   const spread = MP.rtts.length ? Math.round(Math.max(...MP.rtts) - Math.min(...MP.rtts)) : 0;
   put('Сеть', line(MP.server, `пинг ${MP.rtt} мс (разброс ${spread})`, `${p.snaps} снимков/с`, `пауза до ${Math.round(p.gap)} мс`, p.kbs.toFixed(0) + ' КБ/с'));
   const load = loading.times(4), sec = ms => (ms / 1000).toFixed(1);
-  put('Загрузка', load.whole ? line(sec(load.whole) + ' с', ...load.longest.map(([name, ms]) => `${name} ${sec(ms)}`)) : '');
+  put('Загрузка', load.whole ? line(sec(load.whole) + ' с', ...load.longest.map(([name, ms]) => `${name} ${sec(ms)}`), KEPT.asked ? `из памяти телефона ${KEPT.given} из ${KEPT.asked} первых файлов` : '') : '');
   put('Версия', line(build, `открыта ${Math.round(performance.now() / 60000)} мин`));
   put('Ошибки', ERRORS.n ? ERRORS.n + ', последняя: ' + ERRORS.last : '', true);
 }
