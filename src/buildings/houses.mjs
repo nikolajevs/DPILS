@@ -824,7 +824,8 @@ function furnish(id, o, inner, doors, wins, floors, fh, block, hall = false, ind
    level it stands at (its windows are over it), groundRef: the server's guess of fa when it differs. The openings and the
    things of the rooms are worked out when somebody asks for them (a bullet, a body, a lamp at the load): the city has
    6300 such houses, and all at once they were 160 MB of the page (measured 2026-12-25). keepHouses(n): of n houses at most,
-   the first asked for are forgotten first; without it all are kept (the server, whose bots walk the whole city) */
+   the first asked for are forgotten first; without it all are kept (the server, whose bots walk the whole city).
+   lv: storeys of different heights, the level of each floor */
 let most = Infinity, asked = [];
 function keepHouses(n) { most = n; forget(); }
 function forget() { if (asked.length <= most) return; const k = asked.length - (most >> 1); for (let i = 0; i < k; i++) asked[i].sets = null; asked = asked.slice(k); }

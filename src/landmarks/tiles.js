@@ -33,8 +33,8 @@ function lmWallTex(kind) {
 /* more wall surfaces, metres per tile in LMWS: 2 the university's ochre render scored into 1.5 × 0.75 m ashlar,
    3 red facing brick (its colour in the material, LMM.brick), 4 small beige ceramic tiles of the 1980s slabs with a
    panel joint every 3 m, 5 white precast panels, 6 buff brick, 7 the pale grey sand-lime (silicate) brick of the
-   Soviet schools and blocks */
-const LMWS = [6, 8, 6, 3, 6, 6, 3, 3];
+   Soviet schools and blocks, 8 the picture of 0 on walls that no floodlight reaches */
+const LMWS = [6, 8, 6, 3, 6, 6, 3, 3, 6];
 function lmWallTex2(kind) {
   const S = 512, cv = mkCanvas(S, S), g = cv.getContext('2d'), id = g.createImageData(S, S), d = id.data, n1 = fbm(S, [4, 16, 64], 41 + kind);
   const tone = []; for (let k = 0; k < 4096; k++) tone.push(lr());
@@ -129,13 +129,15 @@ function lmTiles() {
     for (let j = 0; j < 4; j++) for (let i = 0; i < 6; i++) { const [a, b] = pr(0.1 + i * 0.235, 0.62 + j * 0.58, 0, 0); g.strokeStyle = 'rgba(140,135,125,0.55)'; g.lineWidth = 2; g.beginPath(); g.arc(a + 0.117 * PX, b, 0.11 * PX, 0, Math.PI); g.stroke(); }
   });
   T('vnWinTop', 1.85, 1.7, () => sash(0, 0, 1.85, 1.7, '#2f2b27', 0.06, 3, 2, 0));
-  T('vnStrip', 0.95, 14.2, () => { R(0, 0, 0.95, 14.2, '#2c2a27', 1); for (let j = 0; j < 26; j++) for (let i = 0; i < 2; i++) glass(0.06 + i * 0.43, 0.06 + j * 0.544, 0.37, 0.49, 0, j % 9 === 4 ? '#fff2dc' : '#ffcf94'); });
-  T('vnWin', 1.45, 2.15, () => { R(0, 0, 1.45, 2.15, '#3f342b', 1); glass(0.07, 0.07, 1.31, 0.5, 0); glass(0.07, 0.64, 0.62, 1.44, 0); glass(0.76, 0.64, 0.62, 1.44, 0); R(0.07, 0.64, 0.1, 1.44, 'rgba(220,215,205,0.55)', 0, '#e8c48c'); R(1.28, 0.64, 0.1, 1.44, 'rgba(220,215,205,0.55)', 0, '#e8c48c'); });
+  T('vnStrip', 0.95, 11.2, () => sash(0, 0, 0.95, 11.2, '#2c2a27', 0.05, 2, 20, 0, '#ffcf94'));
+  T('vnWin', 1.45, 2.15, () => sash(0, 0, 1.45, 2.15, '#38302a', 0.06, 2, 3, 0));
   T('vnTall', 1.7, 7.8, () => sash(0, 0, 1.7, 7.8, '#2d2b29', 0.05, 3, 13, 0, '#ffd7a0'));
-  for (const [k, c] of [['vnShopA', '#7a1f25'], ['vnShopB', '#1f4f7a'], ['vnShopC', '#2f6b3c']]) T(k, 3.6, 3.6, () => {
-    R(0, 0, 3.6, 0.55, c, 0, shadeHex(c, 0.9)); R(0.5, 0.18, 2.6, 0.18, '#f4f1e8', 0, '#ffffff'); R(0, 0.55, 3.6, 3.05, '#4f5254', 1);
-    glass(0.08, 0.63, 0.95, 2.9, 0, '#fff1d6'); glass(1.11, 0.63, 2.41, 2.3, 0, '#fff1d6'); R(1.11, 2.98, 2.41, 0.55, '#3f4244', 1);
-  });
+  T('vnTri', 1.75, 2.1, () => sash(0, 0, 1.75, 2.1, '#38302a', 0.06, 3, 3, 0));
+  T('vnTrio', 1.9, 1.1, () => sash(0, 0, 1.9, 1.1, '#38302a', 0.06, 3, 1, 0));
+  // the shop fronts under the canopy: two sheets of glass in thin dark frames, a light over them
+  for (const [k, c] of [['vnShopA', '#fff1d6'], ['vnShopB', '#eaf2ff'], ['vnShopC', '#ffe6bd']]) T(k, 2.85, 2.52, () => { R(0, 0, 2.85, 2.52, '#3d4043', 1); for (const x of [0.06, 1.455]) { glass(x, 0.06, 1.335, 0.62, 0, c); glass(x, 0.73, 1.335, 1.73, 0, c); } });
+  T('vnShopOne', 1.5, 2.52, () => { R(0, 0, 1.5, 2.52, '#3d4043', 1); glass(0.06, 0.06, 1.38, 0.62, 0, '#fff1d6'); glass(0.06, 0.73, 1.38, 1.73, 0, '#fff1d6'); });
+  T('vnGlass', 1.5, 2.6, () => { R(0, 0, 1.5, 2.6, '#3d4043', 1); for (const x of [0.07, 0.78]) { glass(x, 0.07, 0.65, 2.36, 0, '#fff1d6'); R(x === 0.78 ? 0.81 : 0.65, 1.1, 0.04, 0.4, '#b9bcbe', 1); } });
   T('vnPort', 1.1, 1.1, () => {
     R(0, 0, 1.1, 1.1, '#a39f97'); const [a, b] = pr(0.55, 0.55, 0, 0);
     for (const [ctx, c] of [[g, '#2e2b28'], [o, ORM[1]], [e, '#000']]) { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(a, b, 0.52 * PX, 0, 6.3); ctx.fill(); }
@@ -144,7 +146,7 @@ function lmTiles() {
     line(0.11, 0.55, 0.99, 0.55, 0.04, '#2e2b28'); line(0.55, 0.11, 0.55, 0.99, 0.04, '#2e2b28');
   });
   T('vnSideDoor', 1.5, 2.9, () => { R(0, 0, 1.5, 2.9, BRONZE, 1); glass(0.08, 0.08, 1.34, 0.42, 0); for (const lx of [0.08, 0.77]) { R(lx, 0.58, 0.65, 2.32, '#4a3020', 4); glass(lx + 0.1, 0.72, 0.45, 0.7, 0); } });
-  T('vnKonc', 3.4, 3.4, () => { R(0, 0, 3.4, 3.4, '#5a4a32', 1); glass(0.08, 0.08, 3.24, 0.6, 0, '#ffe6bd'); for (let k = 0; k < 3; k++) { glass(0.08 + k * 1.1, 0.78, 1.0, 2.62, 0, '#ffe6bd'); R(0.12 + k * 1.1 + 0.44, 1.9, 0.12, 0.04, '#c9a24a', 1); } });
+  T('vnKonc', 3.4, 2.75, () => { R(0, 0, 3.4, 2.75, '#2b1a14', 1); for (let k = 0; k < 4; k++) { const x = 0.05 + k * 0.835; R(x, 0.05, 0.8, 2.7, '#6a2c1c', 4); for (const [y, h] of [[0.16, 0.5], [0.76, 0.5], [1.36, 0.5]]) glass(x + 0.16, y, 0.48, h, 0, '#ffe6bd'); R(x + (k % 2 ? 0.05 : 0.7), 1.15, 0.05, 0.34, '#c9a24a', 1); } });
   T('vnVent', 0.6, 0.6, () => { R(0, 0, 0.6, 0.6, '#3a3a38', 1); for (let k = 0; k < 6; k++) R(0.06, 0.06 + k * 0.08, 0.48, 0.04, '#585856', 1); });
   T('vnBase', 0.9, 0.55, () => sash(0, 0, 0.9, 0.55, '#3a3631', 0.05, 2, 1, 3, '#7a6040'));
   T('vnSmall', 0.8, 0.8, () => sash(0, 0, 0.8, 0.8, '#34312d', 0.05, 2, 2, 0, '#c8a070'));
@@ -343,7 +345,7 @@ function lmTiles() {
 /* signs: letters cut out of a transparent canvas; the second canvas is what they show when lit */
 const LMS = {};
 function lmSigns() {
-  const W = 2048, H = 2048, cv = mkCanvas(W, H), g = cv.getContext('2d'), gm = mkCanvas(W, H), e = gm.getContext('2d');
+  const W = 2048, H = 2304, cv = mkCanvas(W, H), g = cv.getContext('2d'), gm = mkCanvas(W, H), e = gm.getContext('2d');
   e.fillStyle = '#000'; e.fillRect(0, 0, W, H);
   let x = 0, y = 0, rowH = 0;   // shelves: left to right, a new row when the next sign does not fit
   const add = (name, w, h, draw) => { if (x + w > W) { x = 0; y += rowH + 8; rowH = 0; } for (const c of [g, e]) { c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip(); } draw(x, y, w, h); g.restore(); e.restore(); LMS[name] = { u0: x / W, u1: (x + w) / W, v0: 1 - (y + h) / H, v1: 1 - y / H }; x += w + 8; rowH = Math.max(rowH, h); if (y + h > H) console.warn('sign atlas overflow'); };
@@ -386,6 +388,16 @@ function lmSigns() {
     g.font = font(92, '700'); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#f3e7c8'; g.fillText('KONCERTZĀLE', x0 + w / 2, y0 + h / 2);
     e.font = g.font; e.textAlign = 'center'; e.textBaseline = 'middle'; e.fillStyle = '#ffe9bc'; e.fillText('KONCERTZĀLE', x0 + w / 2, y0 + h / 2);
   });
+  // Vienības nams: the museum of the moonshine, the bank, the library, the drugstore, the visitors' centre
+  const plate = (name, w, h, s, px, bg, fg, glow, o = {}) => add(name, w, h, (x0, y0) => {
+    for (const [c, a, b] of [[g, bg, fg], [e, o.dark ? '#000' : bg, glow]]) {
+      if (a) { c.fillStyle = a; c.beginPath(); if (o.oval) c.ellipse(x0 + w / 2, y0 + h / 2, w / 2 - 2, h / 2 - 2, 0, 0, 6.3); else c.rect(x0, y0, w, h); c.fill(); }
+      c.font = o.font || font(px, '700', '"Golos Text", "Trebuchet MS", sans-serif'); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = b; s.split('|').forEach((t, i, l) => c.fillText(t, x0 + w / 2, y0 + h / 2 + (i - (l.length - 1) / 2) * px * 1.15 + 2));
+    }
+  });
+  plate('vnMoon', 300, 116, 'Šmakovkas|muzejs', 40, '#efe3c0', '#4a3420', '#3a2a18', { oval: true, font: 'italic 700 40px Georgia, "DejaVu Serif", serif' });
+  plate('vnBank', 460, 80, 'Swedbank', 58, '#2f3133', '#f0822a', '#ff9a45', { dark: true }); plate('vnLib', 620, 84, 'BIBLIOTĒKA', 70, null, '#2c2a28', '#8a7a60', { dark: true });
+  plate('vnVita', 190, 110, 'Vita', 80, null, '#c3252b', '#ff4a40', { dark: true, font: 'italic 800 84px "Trebuchet MS", sans-serif' }); plate('vnInf', 90, 90, 'i', 72, '#2f9a4e', '#ffffff', '#ffffff');
   // the frieze of the old university building: widely spaced roman capitals, cast in light bronze
   add('duName', 2048, 120, (x0, y0, w, h) => {
     const s = 'DAUGAVPILS UNIVERSITĀTE', step = w / s.length; g.font = font(96, '600', '"Times New Roman", Georgia, "DejaVu Serif", serif'); g.textBaseline = 'middle'; g.textAlign = 'center';

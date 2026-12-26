@@ -117,6 +117,7 @@ async function buildLandmarks() {
   LMM.ash = lmStd({ vertexColors: true, map: ashT, roughness: 0.92, metalness: 0, emissive: new THREE.Color(1, 0.84, 0.64), emissiveMap: ashT, emissiveIntensity: 0 }, 'lm-ash', plastered);
   LMM.ren = lmStd({ vertexColors: true, map: renT, roughness: 0.9, metalness: 0 }, 'lm-ren', plastered);
   LMM.duw = lmStd({ vertexColors: true, map: WT[2], roughness: 0.9, metalness: 0, emissive: new THREE.Color(1, 0.84, 0.64), emissiveMap: WT[2], emissiveIntensity: 0 }, 'lm-duw', plastered);
+  LMM.dim = lmStd({ vertexColors: true, map: ashT, roughness: 0.92, metalness: 0 }, 'lm-ren', plastered);
   LMM.brick = lmStd({ vertexColors: true, map: WT[3], roughness: 0.88, metalness: 0 }, 'lm-brick', s => bricked(s, [140, 82, 66], 0, LMWS[3]));
   LMM.tile = lmStd({ vertexColors: true, map: WT[4], roughness: 0.55, metalness: 0 }, 'lm-tile');
   LMM.panel = lmStd({ vertexColors: true, map: WT[5], roughness: 0.7, metalness: 0 }, 'lm-panel');
@@ -135,7 +136,7 @@ async function buildLandmarks() {
   const ccv = mkCanvas(256, 80); lmClk = { cv: ccv, g: ccv.getContext('2d'), m: -1, tex: toTex(ccv, true, false) };
   LMM.clk = hook(new THREE.MeshStandardMaterial({ map: lmClk.tex, emissive: new THREE.Color(1, 1, 1), emissiveMap: lmClk.tex, roughness: 0.5, metalness: 0 }), 'lm-clk', LM_SAFE); allMats.push(LMM.clk); lmTick();
   const K = { far: new LMB(), ash: new LMB(), ren: new LMB(), det: new LMB(), txt: new LMB(), ocF: new LMB(), ocB: new LMB(), clk: new LMB(), plain: new GB(false), stone: new GB(false), globe: new GB(false), ground: TERR.on ? terrainH : null };
-  K.walls = [K.ash, K.ren, new LMB(), new LMB(), new LMB(), new LMB(), new LMB(), new LMB()];
+  K.walls = [K.ash, K.ren, new LMB(), new LMB(), new LMB(), new LMB(), new LMB(), new LMB(), new LMB()];
   // one landmark at a time, with a pause between them when the slice is used up (src/core/pause.js)
   const solo = builders(K), was = mark(solo);
   for (const f of [lmLatgola, lmUnityHouse, lmSquare, lmGrounds, lmVienibasRigas, lmDUMain, lmDUParades, lmDULab, lmRenesanse, lmRigas, lmRigasArch, lmVesma, lmTVTower, lmStation, lmStationYard, lmAutoosta, lmSpeedway, lmKP, lmSC]) { await rest(); f(K); if (f === lmLatgola) openFronts(solo, was, SHOPS.values(), new Map([[K.det, K.far]])); }
@@ -143,7 +144,7 @@ async function buildLandmarks() {
   await rest(); STATE.GBC = TERR.on ? vbComp : null; lmVienibas(K); STATE.GBC = null;
   for (const f of [lmParking, lmYards, lmCourtyardNorth, lmDarba, lmFences, lmWorks, lmHedges, lmGardens, lmGubisce, lmSubstation, lmHospital, lmPrison, lmVarpa, lmGriva, lmParks, lmUnderpass, lmGuardRails, lmVidzemesTunnel]) { await rest(); await f(K); }
   await rest();
-  [LMM.ash, LMM.ren, LMM.duw, LMM.brick, LMM.tile, LMM.panel, LMM.buff, LMM.sil].forEach((m, k) => K.walls[k].mesh(m)); K.det.mesh(LMM.det); K.far.mesh(LMM.detFar, false); K.txt.mesh(LMM.txt, false); K.ocF.mesh(LMM.ocF); K.ocB.mesh(LMM.ocB); K.clk.mesh(LMM.clk, false);
+  [LMM.ash, LMM.ren, LMM.duw, LMM.brick, LMM.tile, LMM.panel, LMM.buff, LMM.sil, LMM.dim].forEach((m, k) => K.walls[k].mesh(m)); K.det.mesh(LMM.det); K.far.mesh(LMM.detFar, false); K.txt.mesh(LMM.txt, false); K.ocF.mesh(LMM.ocF); K.ocB.mesh(LMM.ocB); K.clk.mesh(LMM.clk, false);
   for (const [b, m] of [[K.plain, LMM.plain], [K.stone, LMM.stone]]) { const pm = b.mesh(m); if (pm) { pm.castShadow = pm.receiveShadow = true; scene.add(pm); } }
   serLamps(K.globe);   // the glass of the lit entrance lamps of the standard blocks (src/buildings/series.js)
   const gm = K.globe.mesh(LMM.globe); if (gm) { gm.receiveShadow = true; scene.add(gm); }

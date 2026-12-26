@@ -179,6 +179,8 @@ const PATCHES = [];
 const { gridH, groundH, detAmp, detIn, inPatch, lineGap, subTrisJob } = groundShape(TERR, PATCHES);
 // the height of the ground at a point, metres over the zero of the page: the grid, the detail and the fine patches
 function terrainH(x, z) { return TERR.on ? groundH(x, z) : 0; }
+// STATE.GBC for a house that stands level: the heights its builder draws are over the level gb, whatever the ground does (the same few points come again and again)
+const levelled = gb => { let x0 = NaN, z0 = 0, t = 0; return (x, y, z) => { if (x !== x0 || z !== z0) { x0 = x; z0 = z; t = terrainH(x, z); } return gb - t; }; };
 /* Fine patches over the grid: offsets in metres on a 1 m grid over a small box, added to the heights, for places the
    height grid cannot draw (laid out on the old 20 m grid; being offsets from terrainH, they fit any grid): Daugavas
    iela under the end of Vienības tilts (src/world/underpass.js); Lielā iela under the
@@ -454,4 +456,4 @@ sky.renderOrder = -100; sky.frustumCulled = false; scene.add(sky);
 const envScene = new THREE.Scene(); const envSky = new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), skyMaterial()); envScene.add(envSky);
 const pmrem = new THREE.PMREMGenerator(renderer); STATE.envRT = null;
 
-export { BRIDGES, BRSEG, PATCHES, TERR, railEndH, bridgeDeck, bridgeLevel, bridgeOf, bridgeY, densify, detAmp, detailEye, envScene, envSky, inPatch, pmrem, sky, subTris, terrainH, terrainInit, vbComp, vbLift, walkLift, waterLevel };
+export { BRIDGES, BRSEG, PATCHES, TERR, railEndH, bridgeDeck, bridgeLevel, bridgeOf, bridgeY, densify, detAmp, detailEye, envScene, envSky, inPatch, levelled, pmrem, sky, subTris, terrainH, terrainInit, vbComp, vbLift, walkLift, waterLevel };
