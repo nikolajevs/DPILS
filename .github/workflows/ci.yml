@@ -1,6 +1,8 @@
 name: CI
+# Ветку проверяет её PR (уже вместе с main), main — каждый пуш: после него идёт Deploy.
 on:
   push:
+    branches: [main]
   pull_request:
 jobs:
   build:
