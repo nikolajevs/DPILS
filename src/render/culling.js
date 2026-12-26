@@ -65,6 +65,8 @@ function runBoxes(g, run, lifted = true, m = null) {
   }
   return B;
 }
+// the boxes of boxesOf (src/render/runs.mjs), worked out by a helper, as runBoxes gives them
+function liftBoxes(B, lifted) { for (let o = 0; o < B.length; o += 6) put(B, o, B[o], B[o + 1], B[o + 2], B[o + 3], B[o + 4], B[o + 5], lifted); return B; }
 function put(B, o, x0, y0, z0, x1, y1, z1, lifted) {
   let lo = 0, hi = 0; if (lifted) [lo, hi] = liftRange(x0, z0, x1, z1);
   B[o] = x0 - PAD; B[o + 1] = y0 + lo - PAD; B[o + 2] = z0 - PAD; B[o + 3] = x1 + PAD; B[o + 4] = y1 + hi + PAD; B[o + 5] = z1 + PAD;
@@ -153,4 +155,4 @@ function coverMovers(o, r, lo, hi) {
   };
 }
 
-export { STILL, cover, coverMovers, coverStill, depthOf, frustumOf, inView, moving, planes, runBoxes, sides };
+export { STILL, cover, coverMovers, coverStill, depthOf, frustumOf, inView, liftBoxes, moving, planes, runBoxes, sides };

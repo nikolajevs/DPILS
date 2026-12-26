@@ -25,9 +25,10 @@ let models = null;   // the flowers of the files, once loaded (null: not asked f
 const FLORA = [];   // the quarters: { pts: x, z of their flowers, ms: their meshes, on }
 const KINDS = [];   // LITE: the kinds of flowers instead: { all: the matrices of the city, at: which of them the buffer holds, attr: the buffer, ms: their meshes }
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), S = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
-/* The files are asked for early (while the landmarks are built); the flowers are planted by plantFlora, a step of its
-   own in the build (src/main.js), so that the work is on the loading bar and never falls into another step, nor after
-   the city is ready. */
+/* The files are asked for at the start of the build, with the models of the players: their pictures are packed by the video
+   card (src/render/pack.js), and asked for with the parks they waited behind the shaders of the city, 7 s on a phone
+   (Mali-G76, 2026-12-26). The flowers are planted by plantFlora, a step of its own in the build (src/main.js), so that the
+   work is on the loading bar and never falls into another step, nor after the city is ready. */
 function initFlora() {
   if (models || !PARK_RINGS.length) return;
   const L = modelTextures(new GLTFLoader()), grab = f => new Promise(r => L.load(f, g => r(g.scene), undefined, () => r(null)));

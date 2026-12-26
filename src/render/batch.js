@@ -2,9 +2,9 @@ import * as THREE from 'three';
 import { VIEW, camera, renderer, scene } from './renderer.js';
 import { letGo, letGoGeometry, sharedBuffers } from '../core/let-go.mjs';
 import { due, pause } from '../core/pause.js';
-import { MIN_TRIS } from './chunks.js';
-import { depthOf, frustumOf, inView, moving, planes, runBoxes, sides } from './culling.js';
-import { runStarts } from './runs.mjs';
+import { MIN_TRIS, READY } from './chunks.js';
+import { depthOf, frustumOf, inView, liftBoxes, moving, planes, runBoxes, sides } from './culling.js';
+import { RUN, runStarts } from './runs.mjs';
 import { LITE } from './device.js';
 import { OCC, addBoxes } from './occlusion.js';
 import { itemsOf, releaseOnUpload, sendGeometry } from './release.js';
@@ -108,7 +108,7 @@ function toBatch(before) {
    the eye itself only when the houses do not hide it (src/render/occlusion.js). Runs that follow one another go out as
    one range; the pieces come nearest first, their triangles in their old order.
 
-   256 triangles a run: measured on Iris Xe under Direct3D (2026-12-22), a range costs the browser ≈ 0.4 µs and the video
+   256 triangles a run (RUN): measured on Iris Xe under Direct3D (2026-12-22), a range costs the browser ≈ 0.4 µs and the video
    card nothing, 256 triangles of the plainest shader 1.1 µs, of the ground three times that. Runs of 1024 with boxes
    70 m up and down (the margin of the spheres in src/main.js) left twice as much standing behind the houses.
 
@@ -116,7 +116,6 @@ function toBatch(before) {
    a frame looks at tens of thousands of runs, twice more when the sun's shadows are drawn. For the eye they are filled
    as early as three asks whether the batch is in view at all (intersectsFrustum), into arrays of the batch's own (the
    shadow maps are drawn in between): a batch with nothing in view costs no call and no change of the program. */
-const RUN = 3 * 256;   // indices
 /* Under OpenGL ES a call with many ranges is as many calls for the driver of a phone. So on the light page a gap of so many
    indices between two ranges goes out with them: what lies in it is out of the view or behind a house, and shows nowhere.
    (Not what is left out for being too thin, below.) */
@@ -206,11 +205,18 @@ function putGeometry(id, g) {
   info.boundingBox = g.boundingBox && g.boundingBox.clone(); info.boundingSphere = g.boundingSphere && g.boundingSphere.clone();
   this._visibilityChanged = true; return id;
 }
+// a tile cut by a helper (src/render/chunks.js), with what its material asks of the ground beside the heights
+function tileOf(g, { L, N }) {
+  if (L) g.setAttribute('aLift', new THREE.BufferAttribute(L, 1)); if (N) g.setAttribute('aSlope', new THREE.BufferAttribute(N, 2, true));
+  return g;
+}
+// such tiles that no batch took: their own programs lift them
+function onTheirOwn() { for (const [g, r] of READY) if (r.baked) { unbakeTerrain(g.attributes.position.array); g.boundingBox = null; } READY.clear(); }
 const box3 = (b, o) => new THREE.Box3(new THREE.Vector3(b[o], b[o + 1], b[o + 2]), new THREE.Vector3(b[o + 3], b[o + 4], b[o + 5]));
 // before: the objects that were in the scene before the city was built (src/main.js). localStorage 'dpils-nobatch'
 // set to 1 leaves every piece on its own (to compare)
 async function batchStatic(before) {
-  try { if (localStorage.getItem('dpils-nobatch') === '1') return 0; } catch (e) {}
+  try { if (localStorage.getItem('dpils-nobatch') === '1') { onTheirOwn(); return 0; } } catch (e) {}
   const t0 = performance.now(); let seg = t0, work = 0;
   scene.updateMatrixWorld(true);
   // what stands still, by material and draw settings; and the renderOrders of what is painted without depth
@@ -264,8 +270,8 @@ async function batchStatic(before) {
       if (due()) { work += performance.now() - seg; await pause(); seg = performance.now(); }
       const g = o.geometry, at = geos.get(g), n = at.in, i = B.px.length;
       if (at.id < 0) {
-        const mine = uses.get(g) === 1 && !keep.has(g), P = g.attributes.position.array, own = mine && !shared.has(P.buffer), t = performance.now(), b = bakes ? bakeTerrain(g, m, own) : g; STAT.bake += performance.now() - t;
-        at.runs = step === Infinity ? Int32Array.of(0, n) : runStarts(b.attributes.position.array, b.index.array, step); at.box = runBoxes(b, at.runs, !bakes); at.id = bm.addGeometry(b); STAT.geometries++;
+        const mine = uses.get(g) === 1 && !keep.has(g), P = g.attributes.position.array, own = mine && !shared.has(P.buffer), t = performance.now(), r = READY.get(g), b = r ? tileOf(g, r) : bakes ? bakeTerrain(g, m, own) : g; STAT.bake += performance.now() - t; READY.delete(g);
+        at.runs = r ? r.runs : step === Infinity ? Int32Array.of(0, n) : runStarts(b.attributes.position.array, b.index.array, step); at.box = r ? liftBoxes(r.box, !bakes) : runBoxes(b, at.runs, !bakes); at.id = bm.addGeometry(b); STAT.geometries++;
         if (mine) letGoGeometry(b, shared); if (bakes && !own) letGo(b.attributes.position.array);   // it lies in the batch now
       }
       runs.push(at.box); for (let r = 0; r + 1 < at.runs.length; r++) { B.at.push((at.i0 + at.runs[r]) * bytes); B.cnt.push(at.runs[r + 1] - at.runs[r]); } B.run.push(B.at.length);
@@ -286,7 +292,7 @@ async function batchStatic(before) {
     scene.add(bm); BATCHES.push(B);
     STAT.batches++; STAT.pieces += G.list.length;
   }
-  sync();
+  onTheirOwn(); sync();
   STAT.ms = Math.round(work + performance.now() - seg); STAT.wall = Math.round(performance.now() - t0);
   return STAT.batches;
 }
