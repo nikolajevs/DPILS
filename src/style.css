@@ -2199,6 +2199,23 @@ body.cardrift #touch .t-word { text-decoration: line-through; }
   #mpFps { padding: 4px 7px; border-radius: 7px; background: rgba(12, 16, 22, .5); color: #fff; font: 600 12px/1 var(--f-body); font-variant-numeric: tabular-nums; letter-spacing: .02em; }
 }
 @media (max-height: 500px) and (pointer: coarse) { .mp-sys { top: calc(12px + env(safe-area-inset-top, 0px)); right: calc(var(--hud-r) + var(--mm) + 16px); } }
+/* the panel of F3 on a touch screen (body.f3-on: «Подробно» of the settings, src/game/input.js). It stands on the left, under
+   the small buttons and clear of the thumbs' ones; touches go through it. The kill feed, whose place it takes, waits */
+@media (pointer: coarse), (pointer: none) {
+  body.mp.f3-on #status { display: block; left: var(--hud-l); right: auto; top: calc(56px + env(safe-area-inset-top, 0px)); white-space: normal; }
+  body.mp.f3-on #status > span, body.mp.f3-on .mp-feed { display: none; }
+  .f3 { margin: 0; text-shadow: none; }
+}
+@media (max-width: 700px) and (min-height: 501px) and (pointer: coarse), (max-height: 500px) and (pointer: coarse) {   /* a phone: the rows run on as one text, a line each would take the whole height */
+  .f3 { display: block; width: auto; max-width: none; padding: 5px 8px; font-size: 10px; line-height: 1.25; }
+  .f3 b { margin-right: 4px; color: var(--hud-mid); }
+  .f3 span + b { margin-left: 10px; }
+}
+@media (max-width: 700px) and (min-height: 501px) and (pointer: coarse), (max-height: 380px) and (pointer: coarse) { .f3 { font-size: 9px; } }   /* small print, so the crosshair stays clear */
+@media (max-width: 700px) and (min-height: 501px) and (pointer: coarse) { body.mp.f3-on #status { top: calc(200px + env(safe-area-inset-top, 0px)); right: var(--hud-r); } }
+@media (max-height: 500px) and (pointer: coarse) { body.mp.f3-on #status { top: calc(50px + env(safe-area-inset-top, 0px)); left: calc(var(--hud-l) + 72px); right: calc(var(--hud-r) + 156px); } }   /* sideways: a band over the crosshair, between the thumbs' buttons */
+@media (pointer: coarse), (pointer: none) { body.mp.f3-on.ev-on #status { top: calc(var(--ev-top) + var(--evh) + 6px); } }   /* under the event panels */
+@media (max-height: 500px) and (pointer: coarse) { body.mp.f3-on.ev-on #status { right: calc(var(--hud-r) + 208px); } body.ev-on .f3 { font-size: 9px; } }   /* and then left of the grenade button */
 @media (prefers-reduced-motion: reduce) { #touch, #touch .t-btn, .joy .joy-run { transition: none; } }
 
 /* ---------- the stash, the shop and the garage (src/game/stash.js, garage-view.js) ---------- */

@@ -13,7 +13,7 @@ import { IGPU, MEM, TOUCH } from '../render/device.js';
    load of the page (the shaders of the whole city are compiled with them): the tab says so and offers the reload.
    What this browser cannot draw (no HDR post passes; software WebGL without the city cubes and the mirror) is not
    offered. The measurements under the minimap (F3: none, the performance line, the full panel) are here too;
-   a touch screen has only the counter of the frame rate. */
+   a touch screen has the counter of the frame rate for the line. */
 const SOFT = /SwiftShader|llvmpipe|Software/i.test(GPU);
 const LEVELS = [['auto', 'Авто'], [0, 'Высокая'], [1, 'Средняя'], [2, 'Низкая'], [3, 'Минимум']];
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -149,8 +149,9 @@ function fill(p) {
     glass ? el('p', 'set-hint', 'Первая загрузка отражений города занимает несколько секунд. Зеркальные стёкла отражают улицу в ближайших витринах.') : null,
     el('h3', null, 'Производительность'),
     group(perfSeg()),
-    el('p', 'set-hint', TOUCH ? '«FPS» показывает в бою число кадров в секунду рядом с картой города. Подробные замеры в бою видны только на компьютере.' :
-      '«Строка» показывает под картой города FPS, число вызовов отрисовки и время кадра для процессора и видеокарты. «Подробно» добавляет память, настройки графики, место, сеть и ошибки. Включите этот режим перед скриншотом о проблеме.')].filter(Boolean));
+    el('p', 'set-hint', (TOUCH ? '«FPS» показывает в бою число кадров в секунду рядом с картой города.' :
+      '«Строка» показывает под картой города FPS, число вызовов отрисовки и время кадра для процессора и видеокарты.') +
+      ' «Подробно» добавляет память, настройки графики, место, сеть и ошибки. Включите этот режим перед скриншотом о проблеме.')].filter(Boolean));
   p.append(top, picture, light);
   sync();
 }

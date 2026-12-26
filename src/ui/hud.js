@@ -9,8 +9,8 @@ import { debugPanel } from './debug-panel.js';
 
 /* ---------- HUD ----------
    The street plate over the corner, the compass, the coordinates and the performance line of the status, or the full
-   panel in its place (F3: src/ui/debug-panel.js). The frame rate of the fight beside the ping is all a touch screen
-   shows of them: it has no room for the status. */
+   panel in its place (F3: src/ui/debug-panel.js). A touch screen has no room for the status: it shows the frame rate
+   of the fight beside the ping, and the panel when it is asked for. */
 const elStreet = $('street'), stHead = $('stHead'), stPos = $('stPos'), stPerf = $('stPerf'), mpFps = $('mpFps'); STATE.hudTimer = 0;
 const WIND = ['С', 'СВ', 'В', 'ЮВ', 'Ю', 'ЮЗ', 'З', 'СЗ'];
 // The map stays north-up. The server numbers the raid sides clockwise from north, just like the heading.
