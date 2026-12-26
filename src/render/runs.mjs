@@ -6,6 +6,7 @@
    Valdemāra iela at the phone's settings (2026-12-26) 45 such calls of a frame, each with a program of its own, drew not
    one point. So a run ends too where the next triangle stands more than GAP metres off, or makes it wider than WIDE, once
    it has 1 / few of all the triangles. tools/runs-test.mjs checks it. */
+const RUN = 3 * 256;   // the indices of a run (why so many: src/render/batch.js)
 const GAP = 25, WIDE = 160, FEW = 512;
 function runStarts(A, ix, most, few = FEW) {
   const n = ix.length, least = 3 * Math.ceil(n / 3 / few), out = [0];
@@ -22,4 +23,18 @@ function runStarts(A, ix, most, few = FEW) {
   out.push(n); return Int32Array.from(out);
 }
 
-export { FEW, GAP, WIDE, runStarts };
+// the box round each of the runs `at`: x0, y0, z0, x1, y1, z1
+function boxesOf(A, ix, at) {
+  const B = new Float32Array(6 * (at.length - 1));
+  for (let r = 0, o = 0; o < B.length; r++, o += 6) {
+    let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+    for (let j = at[r], e = at[r + 1]; j < e; j++) {
+      const k = 3 * ix[j], x = A[k], y = A[k + 1], z = A[k + 2];
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z;
+    }
+    B[o] = x0; B[o + 1] = y0; B[o + 2] = z0; B[o + 3] = x1; B[o + 4] = y1; B[o + 5] = z1;
+  }
+  return B;
+}
+
+export { FEW, GAP, RUN, WIDE, boxesOf, runStarts };

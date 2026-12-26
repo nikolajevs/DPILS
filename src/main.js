@@ -40,7 +40,7 @@ import { SHRINK, shrinkCanvases } from './render/shrink.js';
 import { PACK } from './render/pack.js';
 import { vram } from './render/vram.js';
 import { PACK_CITY, askPack, packCity } from './render/pack-city.js';
-import { splitBigMeshes } from './render/chunks.js';
+import { cutEarly, cutting, splitBigMeshes } from './render/chunks.js';
 import { GFX, QUALITY, TIMES, applyGfx, dayInfo, gfxState, relight, setCycle, setGfx, setQuality, setTime } from './render/lighting.js';
 import { P } from './game/player.js';
 import './ui/places.mjs';
@@ -63,7 +63,7 @@ import { WIRES, buildWires } from './world/wires.js';
 import { buildBuildings, finishBuildings, planHalls } from './buildings/buildings.js';
 import { LSTAT, buildLadders } from './buildings/ladders.js';
 import { buildLandmarks } from './landmarks/index.js';
-import { plantFlora } from './landmarks/flora.js';
+import { initFlora, plantFlora } from './landmarks/flora.js';
 import './landmarks/unity-square.js';
 import './landmarks/air-bridge.js';
 import './landmarks/junction.js';
@@ -139,6 +139,7 @@ const step = (key, text, share = 1, reported = false) => {
     // the players and the guns of the game: their files come while the city is built (src/game/mp.js loadModels)
     let modelsF = 0, modelsStep = false;
     const models = TOOL.lean ? Promise.resolve() : loadModels(f => { modelsF = f; if (modelsStep) loading.part(f); });
+    initFlora();   // the flowers of the parks: with the models, whose packer (src/render/pack.js) stops when nothing comes for a while
     // the lobby has a context of its own (src/ui/lobby.js): made ready beside the build once those files are here; on a
     // phone after it, when the arrays of the city are let go
     if (!TOOL.lean) models.then(askPics);
@@ -171,15 +172,16 @@ const step = (key, text, share = 1, reported = false) => {
     await buildShore();   // the Daugava shore: shoal, reeds, boulders and the fortress promenade (src/world/shore.js)
     buildersDone(true);   // the walls of the landmarks are meshes now
     await startDepth();   // the depth grids under the ground layers, now that all of them are drawn: how deep, worked out beside the page (src/world/ground.js)
+    shaders(); cutEarly(scene);   // from here on nothing is added to the ground, the streets and the landmarks: the helpers cut them into tiles
     keepHouses(400);   // the lamps ask for the rooms of every house near them, once each
     await rest(); await buildLamps(); buildWires(); relight(); shaders();
     await buildLadders();   // the fire ladders up to the roofs, once every wall, fence and lamp they must keep clear of stands
     await step('trees', 'Сажаю деревья…'); await buildTrees(); shaders();
-    await step('flora', 'Сажаю цветы в парках…'); await plantFlora();   // their files were asked for with the parks
+    await step('flora', 'Сажаю цветы в парках…'); await plantFlora();   // their files were asked for with the models
     await step('transit', 'Выпускаю трамваи и автобусы на линии…'); await buildTransit();
-    await groundDepth(closeHelpers); shaders();
+    await groundDepth(() => { if (!cutting()) closeHelpers(); }); shaders();   // their copies of the heights (75 MB each) go before the grids come, if they are done
     buildersDone(); COL.trim();   // what only the building of the city needed (docs/graphics.md «Память»)
-    await step('split', 'Делю землю и улицы на участки…'); await splitBigMeshes(scene);   // the meshes over the whole city, cut into tiles that can be culled (src/render/chunks.js)
+    await step('split', 'Делю землю и улицы на участки…'); await splitBigMeshes(scene); closeHelpers();   // the meshes over the whole city, cut into tiles that can be culled (src/render/chunks.js)
     await batchStatic(before);   // the still pieces of one material drawn by one call each (src/render/batch.js)
     coverStill(before);   // what stands still outside the batches: drawn when some of it is in view (src/render/culling.js)
     if (TERR.on) {   // what is left is culled by its sphere, which knows nothing of the lift of the terrain

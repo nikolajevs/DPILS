@@ -15,7 +15,6 @@ import { inBuilding, inWater, onRoad } from '../world/data.js';
 import { WALL_TAG } from '../world/climb-tags.mjs';
 import { PARK_WALL, parkWalls } from '../world/landmark-fences.mjs';
 import { wallSegment } from '../buildings/roofs.js';
-import { initFlora } from './flora.js';
 
 /* ---------- the parks and squares ----------
    From parks.js (OpenStreetMap, built by tools/parks.js): 21 parks and squares of the city with what is mapped in them.
@@ -285,7 +284,6 @@ function lmParks(K) {
   for (const r of PARK_RINGS) fillPoly(lawn, [r], hb('#9ab86a'), AREA_SOFT[1]);   // its edge as wide as that of the wood a park is mapped with: the two run out together
   groundMesh(lawn, groundMaterial(groundTex('textures/ground_grass.webp', '#4a4d34'), 1 / 6, 0, 'park-lawn',
     'diffuseColor.rgb *= texture2D(uDetail, vWxz * 0.1667).rgb * 1.7;'), -39.5);
-  initFlora();   // the tufts of grass and the flowers of ez-tree (MIT), instanced over the lawn
   // beds, walls, reed beds, rows of trees (the hedges: src/landmarks/hedges.js)
   PD.beds.forEach(([, pts], i) => bed(G, ring(pts), i));
   lowWalls(G);
