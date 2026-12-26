@@ -29,6 +29,7 @@ npm run server     # игровой сервер (порт 8787) для онла
 | [docs/city-districts.md](docs/city-districts.md) | Дома, районы и природа: крыши по лидару, типовые серии, Химия и дворы, деревья, вода, берег Даугавы, рельеф |
 | [docs/graphics.md](docs/graphics.md) | Графика: сутки, тени, фонари, отражения, SSAO, материалы земли, асфальта, стен, крыш и фасадов |
 | [docs/development.md](docs/development.md) | Разработка и архитектура: команды, проверки, модули `src/`, загрузка и производительность |
+| [docs/mobile/](docs/mobile/README.md) | Мобильная версия: замеры на телефоне, план и задачи, кто что взял |
 | [docs/data.md](docs/data.md) | Данные города: источники и авторы, границы карты, как пересобрать `citydata.js`, стоянки, дворы и расписания |
 | [docs/tools-and-sources.md](docs/tools-and-sources.md) | Инструменты (рендер видов без экрана, координаты LKS-92), где брать данные и фото, таблица «Кто чем занят» |
 | [docs/autoloop.md](docs/autoloop.md), [docs/improvement-backlog.md](docs/improvement-backlog.md) | Автономный цикл улучшений и его очередь задач |
