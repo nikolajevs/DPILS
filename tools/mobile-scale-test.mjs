@@ -1,6 +1,6 @@
 // The resolution slider, LOD and mirrors must all see the same scene with either presentation mode.
 import assert from 'node:assert/strict';
-import { frameSize } from '../src/render/film.js';
+import { frameSize } from '../src/render/frame-size.mjs';
 
 const sizes = (w, h, dpr, pr) => {
   const { w: x, h: y, ratio } = frameSize(w, h, dpr, pr, true);

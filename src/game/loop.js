@@ -16,7 +16,7 @@ import { aheadLeft, lazyTick } from '../landmarks/lazy-tiles.js';
 import { ladTick } from '../buildings/ladders.js';
 import { detailEye, sky, terrainH } from '../world/terrain.js';
 import { U, VIEW, camera, renderer, scene } from '../render/renderer.js';
-import { frameSize } from '../render/film.js';
+import { frameSize } from '../render/frame-size.mjs';
 import { gpuBegin, gpuEnd } from '../render/gputime.js';
 import { staticTick } from '../render/static-world.js';
 import { $, reduceMotion } from '../core/env.js';
