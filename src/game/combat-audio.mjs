@@ -1,0 +1,74 @@
+import { byRound, reloadMs } from '../../server/gunplay.mjs';
+
+// Stages of the first-person arm clip, as a fraction of the full reload time.
+const MAG = [[0.3, 'magOut'], [0.74, 'magIn']];
+const DRY = [[0.22, 'magOut'], [0.54, 'magIn'], [0.72, 'bolt']];
+const PISTOL = [[0.22, 'magOut'], [0.54, 'magIn'], [0.76, 'slide']];
+const BELT = [[0.1, 'cover'], [0.26, 'magOut'], [0.52, 'magIn'], [0.7, 'belt'], [0.88, 'cover']];
+const FIRST = [[1, 'shell']];
+function reloadCues(w, dry) {
+  if (byRound(w)) return FIRST;
+  if (w === 4) return BELT;
+  return dry ? w === 3 ? PISTOL : DRY : MAG;
+}
+
+// 'rl' tells us a reload began, never the number of rounds left. Only the first
+// insertion is known for a tube/drum. Do not book future clicks on the audio thread:
+// the shooter can switch, fire, go out of sight or die before the next stage.
+function hearReload(w, dry, start, duration = reloadMs(w, dry ? 0 : 1)) {
+  return { w, start, duration, cues: reloadCues(w, dry), next: 0 };
+}
+function reloadStage(event, now, weapon) {
+  if (event.w !== weapon) {
+    // The last snapshot can predate the reload message. Allow one update before
+    // treating an initial mismatch as an interruption.
+    if (event.next || now - event.start >= 150) event.next = event.cues.length;
+    return null;
+  }
+  let stage = null;
+  while (event.next < event.cues.length) {
+    const [fraction, kind] = event.cues[event.next];
+    const age = now - event.start - event.duration * fraction;
+    if (age < 0) break;
+    event.next++;
+    if (age < 180) stage = kind;   // never replay a backlog on returning to the tab
+  }
+  return stage;
+}
+
+const clamp = x => Math.max(-1, Math.min(1, x));
+// The bow shock belongs at the closest point. The much softer wake travels beyond
+// it, across the listener's field when the trajectory crosses the camera's right axis.
+// A slow projectile can be heard approaching. A supersonic one must never hiss first.
+function passEnvelope(miss, time, speed, pan, across, remaining) {
+  const shock = speed >= 343, near = Math.max(0, 1 - miss / 6);
+  const at = time + miss / 343, lead = shock ? 0 : Math.min(time, 0.045);
+  const tail = Math.min(0.13, Math.max(0, remaining) / Math.max(1, speed) + 0.018);
+  const width = Math.min(1, Math.max(0, remaining) / 8) * 0.85;
+  return {
+    at, lead, tail, shock, pan: clamp(pan),
+    start: clamp(shock ? pan : pan * 0.58 - across * 0.8),
+    end: clamp(pan * (1 - 0.6 * width) + across * width),
+    level: near * (0.32 + 0.42 * Math.max(0, 1 - miss / 2.5)),
+    high: (shock ? 4900 : 2800) * (0.6 + 0.4 * near),
+  };
+}
+
+// A sling takes up the load on acceleration and the pack settles on stopping.
+// Use measured ground speed, so a held run key against a wall makes no noise.
+function strideGear(state, speed, dt) {
+  if (speed > 8) {
+    state.running += dt;
+    if (state.running >= 0.22 && !state.loaded) {
+      state.loaded = true;
+      return 'sling';
+    }
+  } else if (speed < 6.8) {
+    const settle = state.loaded && state.running > 0.75;
+    state.running = 0; state.loaded = false;
+    if (settle) return 'settle';
+  }
+  return null;
+}
+
+export { hearReload, passEnvelope, reloadCues, reloadStage, strideGear };

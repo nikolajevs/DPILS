@@ -60,11 +60,16 @@ function pl(ctx, out, buf, o = {}) {
   tail.connect(out);
   if (o.send) echo(ctx, out, g, o.send);
   const t = ctx.currentTime + (o.delay ?? 0);
+  const peak = g.gain.value;
   if (o.attack) {
-    const peak = g.gain.value;
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(peak, t + o.attack);
   }
+  if (o.cut) {
+    g.gain.setValueAtTime(peak, t + o.cut * 0.42);
+    g.gain.linearRampToValueAtTime(0, t + o.cut);
+  }
   s.start(t);
+  if (o.cut) s.stop(t + o.cut);
 }
 const lpFor = d => Math.min(18000, 16000 / (1 + d * 0.06));   // the air eats the highs with distance
 const snd = (ctx, out, name, o) => { const b = BUF.get(name); if (!b) return false; pl(ctx, out, b, o); return true; };
@@ -100,7 +105,7 @@ const VOICE = [
   // СВД, 7.62×54R: the Tikka's .30-06 — the loudest blast — with the snap of its bullet; the carrier of a gas gun
   { body: 'sn', rate: 1, eq: [['peaking', 1400, 1.5, 0.8]], crack: [0.4, 2800], act: 'svd', thump: [78, 28, 0.2, 0.28], far: 'sn', wet: 1.4 },
   // ПМ, 9×18: the PPQ's 9 mm a little higher and drier (a weaker round); the slide back and home
-  { body: 'pi', rate: 1.05, eq: [['lowshelf', 200, -2], ['peaking', 2600, 2.5, 1]], act: 'slide', thump: [120, 60, 0.05, 0.08], far: 'pi', farRate: 1.05, wet: 0.8 },
+  { body: 'pi', rate: 1.05, eq: [['lowshelf', 200, -2], ['peaking', 2600, 2.5, 1]], act: 'cycle', thump: [120, 60, 0.05, 0.08], far: 'pi', farRate: 1.05, wet: 0.8 },
   // FN Minimi, 5.56: the AR-15 lower and heavier (a heavy barrel, a heavy gun); the open bolt and the links of the belt
   { body: 'mg', rate: 0.93, eq: [['lowshelf', 200, 4], ['peaking', 1000, 2, 0.8]], crack: [0.22, 3200], act: 'belt', thump: [82, 38, 0.11, 0.18], far: 'mg', farRate: 0.94, wet: 1.1 },
   // M4A1, 5.56 from a 14.5″ barrel: the AR-15 shorter and harsher — less body, more blast and snap; the buffer spring
@@ -127,7 +132,7 @@ const ACT = {
   pump: [['s', 0.265, 0.35, 1200, 0.8, 0.012, 0.075], ['c', 0.3, 0.45, 2600, [[1500, 1, 0.02], [3400, 0.5, 0.012]]], ['c', 0.345, 0.85, 1700, [[820, 1, 0.04], [1960, 0.6, 0.03], [3100, 0.3, 0.02]]],
     ['s', 0.425, 0.3, 1500, 0.8, 0.01, 0.06], ['c', 0.475, 1, 2100, [[1050, 1, 0.05], [2480, 0.6, 0.03], [3900, 0.3, 0.02]]]],
   svd: [['c', 0.02, 0.6, 1800, [[900, 1, 0.04], [2100, 0.55, 0.03], [3500, 0.3, 0.02]]], ['c', 0.075, 0.85, 1600, [[800, 1, 0.05], [1900, 0.5, 0.035], [3200, 0.25, 0.02]]]],
-  slide: [['c', 0.006, 0.6, 3600, [[2400, 1, 0.015], [5100, 0.5, 0.01]]], ['c', 0.032, 0.7, 3200, [[2100, 1, 0.02], [4600, 0.5, 0.012]]]],
+  cycle: [['c', 0.006, 0.6, 3600, [[2400, 1, 0.015], [5100, 0.5, 0.01]]], ['c', 0.032, 0.7, 3200, [[2100, 1, 0.02], [4600, 0.5, 0.012]]]],
   belt: [['c', 0.03, 1, 1300, [[620, 1, 0.05], [1500, 0.6, 0.035], [2600, 0.3, 0.02]]], ['s', 0.022, 0.25, 2400, 1, 0.005, 0.035],
     ['c', 0.045, 0.28, 5200, [[4300, 1, 0.02], [6900, 0.5, 0.012]]], ['c', 0.07, 0.22, 4700, [[3900, 1, 0.018], [6200, 0.5, 0.01]]]],
   buffer: [['c', 0.012, 0.45, 3000, [[1600, 1, 0.02], [3800, 0.5, 0.012]]], ['r', 0.016, 0.4, 2100, 1750, 0.04, 0.075], ['c', 0.05, 0.6, 2500, [[1350, 1, 0.03], [3100, 0.5, 0.02]]]],
@@ -150,7 +155,7 @@ Object.assign(ACT, {
   dry: [['c', 0.004, 1, 3100, [[2300, 1, 0.014], [4700, 0.4, 0.008]]], ['c', 0.03, 0.25, 1500, [[900, 1, 0.012]]]],
   draw: [['s', 0.0, 0.55, 700, 0.6, 0.06, 0.2], ['c', 0.12, 0.35, 1600, [[880, 1, 0.025], [2100, 0.4, 0.015]]], ['c', 0.2, 0.22, 2400, [[1500, 1, 0.016]]]],
 });
-const ACT_VOL = { ak: 0.1, pump: 0.18, svd: 0.1, slide: 0.09, belt: 0.12, buffer: 0.08, buffer2: 0.065, piston: 0.1, drum: 0.25 };
+const ACT_VOL = { ak: 0.1, pump: 0.18, svd: 0.1, cycle: 0.09, belt: 0.12, buffer: 0.08, buffer2: 0.065, piston: 0.1, drum: 0.25 };
 const ACT_HEAR = 18;   // m: another's action is heard this near
 const ACTS = new Map();   // kind → its three takes
 function actBuf(ctx, kind) {
@@ -164,14 +169,26 @@ function writeAct(ctx, ev) {
   for (const [k, t0, lv, ...a] of ev) {
     const t = Math.max(0, t0 + (Math.random() - 0.5) * 0.008);
     if (k === 'c') {   // the click, the part's body ringing as noise in a narrow band (steel, not a bell), and its modes, short
-      band(o, sr, t, 0.006, j(a[0], 0.16), 1.2, lv, 0.0004);
-      band(o, sr, t, 0.028, j(a[1][0][0], 0.1), 5, lv * 0.7, 0.001);
-      for (const [f, am, dec] of a[1]) { const fj = j(f, 0.1); ring(o, sr, t, fj, fj, 0, dec * 0.7, lv * am * 0.2); }
-    } else if (k === 's') band(o, sr, t, a[3], j(a[0], 0.16), a[1], lv, a[2]);
-    else {   // the spring: two modes a breath apart (they beat), an overtone, the zing of its coils in a band of noise
+      // Several small contacts as a part seats and rebounds. A hand on the
+      // receiver damps the pure modes well before they turn into a pitched note.
+      const body = j(a[1][0][0], 0.12);
+      band(o, sr, t, 0.009, j(a[0], 0.16), 0.85, lv, 0.0003);
+      band(o, sr, t, 0.039, body, 2.8, lv * 0.9, 0.001);
+      band(o, sr, t + j(0.005, 0.75), 0.015, j(a[0] * 1.65, 0.3), 1.6, lv * 0.42, 0.0003);
+      band(o, sr, t + j(0.014, 0.65), 0.024, body * 0.68, 1.3, lv * 0.36, 0.0008);
+      for (const [f, am, dec] of a[1]) { const fj = j(f, 0.1); ring(o, sr, t, fj, fj, 0, dec * 0.19, lv * am * 0.115); }
+    } else if (k === 's') {
+      band(o, sr, t, a[3], j(a[0], 0.16), a[1], lv * 0.65, a[2]);
+      // Rough travel along the rail is broken up by the edges of the guide.
+      for (let i = 0; i < 6; i++) {
+        const pos = (i + Math.random()) / 6;
+        band(o, sr, t + pos * a[3] * 0.86, 0.016, j(a[0] * 1.7, 0.6), 1.6, lv * j(0.44, 1.1), 0.0006);
+      }
+    } else {   // spring noise, with a short beating resonance under it
       const f = j(a[0], 0.08), g = a[1] / a[0];
-      ring(o, sr, t, f, f * g, a[2], a[3], lv * 0.6); ring(o, sr, t, f * 1.017, f * 1.017 * g, a[2], a[3] * 0.8, lv * 0.45); ring(o, sr, t, f * 2.43, f * 2.43 * g, a[2], a[3] * 0.5, lv * 0.25);
-      band(o, sr, t, a[3] * 0.6, f * 1.6, 3, lv * 0.8, 0.002);
+      ring(o, sr, t, f, f * g, a[2], a[3] * 0.21, lv * 0.13);
+      ring(o, sr, t, f * 1.017, f * 1.017 * g, a[2], a[3] * 0.15, lv * 0.09);
+      band(o, sr, t, a[3], f * 1.6, 2, lv * 0.9, 0.002);
     }
   }
   let m = 0; for (const x of o) m = Math.max(m, Math.abs(x));
@@ -326,10 +343,103 @@ function launcherSound(ctx, out, vol = 1, d = 0, pan = 0, occ = 0) {
   if (d < 1) thump(ctx, mix, t, VOICE[8].thump);
   return voiceOut(ctx, out, air, vol, d, pan, occ, VOICE[8].wet);
 }
-// a sound of the hands on a gun: kind — one of the ACT above; d metres away
-function handSound(ctx, out, kind, vol = 0.5, d = 0, pan = 0, delay = 0) {
+// The steel latch and action stay in lockstep with the hands. The lower knock under
+// them and the scrape of a glove give each weapon a different apparent mass.
+const HAND_RATE = [0.92, 0.88, 0.81, 1.27, 0.74, 1.1, 0.97, 1.04, 0.72];
+function handSound(ctx, out, kind, vol = 0.5, d = 0, pan = 0, w = 0, blocked = false) {
   if (!ACT[kind] || vol < 0.01) return false;
-  pl(ctx, out, actBuf(ctx, kind), { vol: vol * 0.42, pan, send: 0.19, lp: d > 2 ? lpFor(d) : 0, rate: 0.96 + Math.random() * 0.08, delay: delay + d / 340 }); return true;
+  const rate = (HAND_RATE[w] || 1) * (0.96 + Math.random() * 0.08);
+  const local = d === 0, delay = d / 340, gain = blocked ? vol * 0.38 : vol;
+  const lp = blocked ? 720 : Math.min(lpFor(d), 9200 * rate);
+  const side = local ? (kind === 'magOut' ? -0.15 : kind === 'magIn' ? -0.09 : 0.1) : pan;
+  pl(ctx, out, actBuf(ctx, kind), { vol: gain * 0.36, pan: side, send: 0.19, lp, rate, delay });
+  if (d > 12 || blocked || kind === 'dry') return true;
+  const seats = kind === 'magIn' || kind === 'cover' || kind === 'shell';
+  if (seats || kind === 'bolt' || kind === 'rack' || kind === 'slide') {
+    const at = seats ? (kind === 'cover' ? 0.15 : 0.085) : kind === 'slide' ? 0.17 : 0.23;
+    // A very short latch transient under the moving steel, pitched for the mass of the part.
+    snd(ctx, out, seats ? 'car-door-close' : 'car-door-open',
+      { vol: gain * (seats ? 0.19 : 0.16), rate: rate * (seats ? 2.05 : 2.85), lp: seats ? 1850 : 3900,
+        delay: delay + at / rate, pan: side, cut: 0.083 });
+  }
+  if (local) brush(ctx, out, gain * 0.32, kind === 'draw' || kind === 'magOut' ? 0.25 : 0.13, side, 0, 1300);
+  return true;
+}
+
+// The irregular grit of the existing tyre recording, isolated in a moving band:
+// a short brush of cloth, a longer zip or the pull of a strap. Pick a fresh grain
+// inside the clean part of the recording on every gesture.
+function brush(ctx, out, gain, length, pan, delay, hz) {
+  const grit = BUF.get('car-gravel'), buf = grit || noise(ctx);
+  const s = src(ctx, buf, 0.69 + Math.random() * 0.48), f = biquad(ctx, 'bandpass', hz, 0, 0.62);
+  const t = ctx.currentTime + delay, g = ctx.createGain(), peak = grit ? gain : gain * 0.21;
+  const zip = length > 0.3, pull = hz > 2000;
+  f.frequency.setValueAtTime(hz * (pull ? 0.8 : 1.1), t);
+  f.frequency.exponentialRampToValueAtTime(hz * (zip ? 1.65 : pull ? 1.2 : 0.72), t + length);
+  // A zip catches on successive teeth. A short grab catches once, then slips.
+  const grains = zip ? 17 : Math.ceil(length * 20);
+  g.gain.setValueAtTime(0, t);
+  for (let i = 0; i < grains; i++) {
+    const k = (i + 0.5) / grains, at = t + k * length;
+    const strength = peak * Math.sin(Math.PI * k) * (0.55 + Math.random() * 0.55);
+    g.gain.linearRampToValueAtTime(strength, at);
+    g.gain.linearRampToValueAtTime(strength * (zip ? 0.12 : 0.42), at + 0.42 * length / grains);
+  }
+  g.gain.linearRampToValueAtTime(0, t + length);
+  s.connect(f); f.connect(g); toOut(ctx, out, g, pan);
+  s.start(t, buf.duration * (0.21 + Math.random() * 0.44)); s.stop(t + length);
+}
+
+// Local inventory/gesture sounds. The latch, zip and ring occupy slightly different
+// positions on the player. No world echo or remote event for a private interaction.
+function kitSound(ctx, out, kind) {
+  const cloth = (gain, length, side, hz, delay = 0) => brush(ctx, out, gain, length, side, delay, hz);
+  const touch = (family, vol, rate, lp, delay, pan = 0, cut = 0.085) => {
+    const clip = BUF.get(pick(FAM['debris-' + family])) || actBuf(ctx, 'dry');
+    pl(ctx, out, clip, { vol, rate: rate * (0.945 + Math.random() * 0.11), lp, delay, pan, cut, attack: 0.0007 });
+  };
+  switch (kind) {
+    case 'sling': cloth(0.105, 0.23, -0.22, 1250); touch('metal', 0.047, 1.54, 3900, 0.13, 0.17); break;
+    case 'settle': cloth(0.08, 0.19, 0.21, 740); touch('soft', 0.083, 0.72, 610, 0.061);
+      touch('metal', 0.033, 1.24, 3050, 0.129, 0.14); break;
+    case 'shoulder': cloth(0.071, 0.1, 0.13, 1210); touch('soft', 0.077, 0.76, 860, 0.063, 0.12); break;
+    case 'grab': cloth(0.22, 0.25, -0.27, 1350); touch('soft', 0.105, 0.87, 870, 0.1, -0.18); break;
+    case 'pin':   // pull, then two brief contacts of the ring
+      cloth(0.13, 0.085, -0.19, 3400);
+      pl(ctx, out, actBuf(ctx, 'slide'), { vol: 0.147, rate: 1.42, pan: -0.19, cut: 0.091 });
+      touch('metal', 0.092, 2.05, 9600, 0.051, -0.18, 0.058);
+      touch('metal', 0.047, 1.81, 8500, 0.084, -0.21, 0.048); break;
+    case 'ready': pl(ctx, out, actBuf(ctx, 'dry'), { vol: 0.138, rate: 0.79 });
+      touch('metal', 0.075, 1.56, 4900, 0.028); break;
+    case 'throw': cloth(0.28, 0.24, 0.19, 2100); touch('metal', 0.1, 1.24, 4800, 0.043, 0.21); break;
+    case 'empty': touch('wood', 0.11, 0.67, 1200, 0); touch('wood', 0.08, 0.59, 950, 0.071); break;
+    case 'attach': touch('metal', 0.096, 1.38, 5100, 0);
+      pl(ctx, out, actBuf(ctx, 'cycle'), { vol: 0.132, rate: 0.71, delay: 0.047 }); break;
+    case 'detach': touch('metal', 0.11, 1.14, 4200, 0); cloth(0.17, 0.15, -0.14, 1900, 0.03); break;
+    case 'pick': cloth(0.18, 0.17, -0.13, 1650); touch('soft', 0.154, 0.92, 1450, 0.09);
+      touch('metal', 0.051, 1.25, 4400, 0.121); break;
+    case 'bag': cloth(0.24, 0.32, -0.23, 2350); touch('metal', 0.081, 1.16, 3200, 0.018, -0.22);
+      touch('soft', 0.14, 0.86, 830, 0.245, -0.1); break;
+    case 'med':   // tear the wrapper and press the dressing
+      cloth(0.27, 0.19, -0.21, 3200); cloth(0.21, 0.29, 0.1, 1740, 0.126);
+      touch('soft', 0.13, 1.03, 1250, 0.214, 0.08); break;
+  }
+}
+
+// A centred confirmation independent of the actual impact heard in the world.
+// A pellet cluster should give one contact, without swallowing its head or kill accent.
+const feedback = new WeakMap();
+function hitCue(ctx, out, head, kill) {
+  const t = ctx.currentTime, rank = kill ? 2 : head ? 1 : 0, last = feedback.get(ctx);
+  if (last && t - last.t < 0.048 && rank <= last.rank) return;
+  feedback.set(ctx, { t, rank });
+  const click = (kind, vol, rate, lp, delay, cut) => pl(ctx, out, actBuf(ctx, kind), { vol, rate, lp, delay, cut });
+  if (!last || t - last.t >= 0.048) click('dry', 0.21, 0.83, 4800, 0, 0.052);
+  if (head) click('cycle', 0.235, 1.24, 8400, 0.009, 0.075);
+  if (kill) {
+    snd(ctx, out, 'car-door-close', { vol: 0.128, rate: 1.51, lp: 970, delay: 0.014, cut: 0.135 });
+    click('belt', 0.29, 1.18, 4600, 0.061, 0.133);
+  }
 }
 // the breath behind a scope: drawn in and held, let out, or gasped for
 function breathSound(ctx, out, kind, vol = 0.4) {
@@ -340,11 +450,29 @@ function breathSound(ctx, out, kind, vol = 0.4) {
 function ricoSound(ctx, out, vol = 0.5, d = 0, pan = 0) {
   return snd(ctx, out, 'ricochet', { vol, pan, lp: lpFor(d), delay: d / 340, rate: 0.8 + Math.random() * 0.45 });
 }
-// a bullet past the head: the crack of the shock wave, born at the ear when the bullet gets there (delay, s). slow: a
-// bullet slower than sound carries no shock wave — only the hiss of the air it cuts
-function crackSound(ctx, out, vol = 1, pan = 0, delay = 0, slow = false) {
-  if (slow) { noisePlay(ctx, out, { type: 'bandpass', freq: 2300 + Math.random() * 900, q: 2.4, vol: vol * 0.5, dur: 0.16, attack: 0.05, delay: Math.max(0, delay - 0.05), pan }); return true; }
-  return snd(ctx, out, 'crack-' + (1 + Math.floor(Math.random() * 2)), { vol, pan, delay, rate: 0.9 + Math.random() * 0.25 });
+// The crack is fixed at the nearest point of the trajectory. The wake sweeps
+// in the direction of travel, growing duller and weaker as it recedes.
+function crackSound(ctx, out, pass, blocked = false) {
+  const { at, lead, tail, shock, pan, start, end, level, high } = pass;
+  if (level <= 0) return;
+  const clip = shock && BUF.get('crack-' + (1 + Math.floor(Math.random() * 2)));
+  if (clip) pl(ctx, out, clip, { vol: level * (blocked ? 0.21 : 0.9), pan, delay: at,
+    lp: blocked ? 820 : 14500, rate: 0.94 + Math.random() * 0.14, send: 0.12 });
+  if (blocked && clip) return;
+  const t = ctx.currentTime + at, source = src(ctx, noise(ctx)), g = ctx.createGain();
+  const bright = blocked ? 650 : high, band = biquad(ctx, 'bandpass', bright, 0, shock ? 1.15 : 2);
+  const p = ctx.createStereoPanner(), peak = level * (blocked ? 0.11 : clip ? 0.39 : 0.78);
+  const crest = t + (shock ? 0.0015 : 0.005);
+  p.pan.setValueAtTime(start, t - lead); p.pan.linearRampToValueAtTime(pan, crest);
+  p.pan.linearRampToValueAtTime(end, t + tail * 0.72);
+  band.frequency.setValueAtTime(bright, t - lead);
+  band.frequency.exponentialRampToValueAtTime(bright * 0.85, crest);
+  band.frequency.exponentialRampToValueAtTime(bright * 0.26, t + tail);
+  g.gain.setValueAtTime(0, t - lead); g.gain.linearRampToValueAtTime(peak, crest);
+  g.gain.exponentialRampToValueAtTime(Math.max(0.000001, peak * 0.004), t + tail);
+  g.gain.linearRampToValueAtTime(0, t + tail + 0.003);
+  source.connect(band); band.connect(g); g.connect(p); p.connect(out);
+  source.start(t - lead, Math.random()); source.stop(t + tail + 0.004);
 }
 // a hit: kind 'body' | 'head' | 'wall' | 'ground' | 'metal' (a car); mat tells what the bullet met — 'wood', 'stone', 'concrete',
 // 'metal' for a wall, 'grass' or 'road' for the ground: the recorded thud gets a layer of the debris of that material
@@ -925,4 +1053,4 @@ function sirenSound(ctx, out, vol = 1) {
     return { stop() { try { const n = ctx.currentTime; g.gain.cancelScheduledValues(n); g.gain.setTargetAtTime(0, n, 0.3); } catch (e) {} } };
   } catch (e) { return null; }
 }
-export { gameLimiter, snd as playSound, handSound, breathSound, fenceCrash, ricoSound, soundBuf, waterSound, glassSound, arcCrackle, bellSound, boomSound, splashSound, burnSound, crackSound, domeDownSound, domeHitSound, domeHum, domeUpSound, droneBuzz, fireBed, fireSound, hitSound, loadSounds, nadeBounce, rungSound, setRoom, shellTink, shotSound, sirenSound, smokeHiss, steamHiss, stepSound, stormBed, stormZap, thunderSound };
+export { hitCue, kitSound, gameLimiter, snd as playSound, handSound, breathSound, fenceCrash, ricoSound, soundBuf, waterSound, glassSound, arcCrackle, bellSound, boomSound, splashSound, burnSound, crackSound, domeDownSound, domeHitSound, domeHum, domeUpSound, droneBuzz, fireBed, fireSound, hitSound, loadSounds, nadeBounce, rungSound, setRoom, shellTink, shotSound, sirenSound, smokeHiss, steamHiss, stepSound, stormBed, stormZap, thunderSound };
