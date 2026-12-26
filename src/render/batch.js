@@ -4,10 +4,12 @@ import { letGo, letGoGeometry, sharedBuffers } from '../core/let-go.mjs';
 import { due, pause } from '../core/pause.js';
 import { MIN_TRIS } from './chunks.js';
 import { depthOf, frustumOf, inView, moving, planes, runBoxes, sides } from './culling.js';
+import { LITE } from './device.js';
 import { OCC, addBoxes } from './occlusion.js';
 import { itemsOf, releaseOnUpload, sendGeometry } from './release.js';
 import { BAKED, twin } from './world-space.js';
 import { bakeTerrain, unbakeTerrain } from '../world/bake.js';
+import { terrainH } from '../world/terrain.js';
 
 /* ---------- the still city in few draw calls ----------
    After the city is built (and its big meshes cut into tiles, src/render/chunks.js) it is a few thousand meshes that
@@ -129,9 +131,16 @@ function away(B, o) {
 const EYE = new THREE.Vector3();
 let starts = new Int32Array(0), counts = new Int32Array(0);   // the ranges of a batch for any other camera, drawn at once
 const PIECES = 8192, KEYS = new Float64Array(PIECES), CUT = new Uint8Array(PIECES);   // the pieces in view: their depth and number in one number, to sort; the planes that cut each
-function fill(B, hidden, S, C, eye = false) {
+/* The two layers of the ground that cover most of it (userData.whole, src/render/materials.js groundMaterial) are drawn
+   once more for their places alone (CORE, src/render/order.js). Far away the ground is a few rows of the screen and the
+   most of the triangles, so that goes for what is near only: down to a fortieth of a radian under the horizon. near: the
+   ranges of those runs. */
+const FLAT = 40;
+const nearest = () => (Math.max(1.7, EYE.y - terrainH(EYE.x, EYE.z)) * FLAT * camera.projectionMatrix.elements[5] / 1.54) ** 2;
+function fill(B, hidden, S, C, eye = false, near = null) {
   const { vis, run, own, box, at, cnt, occ, back } = B, n = vis.length, far = eye ? farthest(B.bm.material) ** 2 : 0; let m = 0, k = 0;
-  if (far) EYE.setFromMatrixPosition(camera.matrixWorld);
+  if (far || near) EYE.setFromMatrixPosition(camera.matrixWorld);
+  const reach = near ? nearest() : 0; let q = 0, last = -1;   // last: the run of the last near range
   for (let i = 0; i < n; i++) {
     if (!vis[i]) continue;   // hidden, or given back
     const c = sides(own, 6 * i); if (c < 0 || far && away(own, 6 * i) > far) continue;
@@ -143,20 +152,23 @@ function fill(B, hidden, S, C, eye = false) {
     for (let r = run[i], e = run[i + 1]; r < e; r++) {
       if (hidden !== null && hidden[occ + r] === 1 || c !== 0 && !inView(box, 6 * r, c) || far && away(box, 6 * r) > far) { open = false; continue; }
       if (open) C[k - 1] += cnt[r]; else { S[k] = at[r]; C[k++] = cnt[r]; open = true; }
+      if (near && away(box, 6 * r) < reach) { if (last === r - 1 && r > run[i]) near.counts[q - 1] += cnt[r]; else { near.starts[q] = at[r]; near.counts[q++] = cnt[r]; } last = r; }
     }
   }
+  if (near) near.count = q;
   return k;
 }
 // the batch bm asks for its ranges itself
 function byRuns(B) {
   const bm = B.bm, S = new Int32Array(B.at.length), C = new Int32Array(B.at.length); let n = 0, up = false;
+  const near = LITE && bm.material.userData.whole ? bm.userData.near = { starts: new Int32Array(S.length), counts: new Int32Array(S.length), count: 0 } : null;
   if (starts.length < S.length) { starts = new Int32Array(S.length); counts = new Int32Array(S.length); }
   const use = (s, c, k) => { bm._multiDrawStarts = s; bm._multiDrawCounts = c; bm._multiDrawCount = k; };
   bm.frustumCulled = true;
   bm.intersectsFrustum = f => {
     if (!OCC.main && !OCC.shadow) return true;   // the mirror, the city cubes: filled when it is drawn
     planes(f);
-    if (OCC.main) n = fill(B, OCC.on && B.occ >= 0 ? OCC.hidden : null, S, C, true); else use(starts, counts, fill(B, null, starts, counts));
+    if (OCC.main) n = fill(B, OCC.on && B.occ >= 0 ? OCC.hidden : null, S, C, true, near); else use(starts, counts, fill(B, null, starts, counts));
     if (!up) { up = true; return true; }   // its first time it goes to the video card, in view or not: not in the middle of a game
     return (OCC.main ? n : bm._multiDrawCount) > 0;
   };

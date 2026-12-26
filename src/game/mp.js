@@ -28,6 +28,7 @@ import { pickupName, SLOT_SVG, itemName, bindInv, setItems, clearItems, itemBack
 import { cargoDrop, cargoLand, cargoTook, cargoEnd, cargoSelf, cargoTick, cargoMap, cargoClock, cargoSample, clearCargo } from './cargo.js';
 import { setHoly, clearHoly, holyBell, holyWin, holyTick, holyMap, holyMe, holyReloadMul, holySpeedMul, holyState, holyAudio, holyEnlist, holyEnlisted, holySample } from './holy.js';
 import { domeSample } from './siege-dome.js';
+import { quietNet } from './quiet.js';
 import { setSiege, siegeYou, siegeOut, siegeWin, clearSiege, siegeTick, siegeMap, siegeNet, siegeAudio, domeHit } from './siege.js';
 import { setDrones, dronesSnap, droneGone, clearDrones, dronesTick, dronesMap, dronesSample, dronesAudio } from './drones.js';
 import { camera, canvas, renderer, scene } from '../render/renderer.js';
@@ -462,6 +463,7 @@ siegeAudio.hit = (vol, pan) => domeHitSound(ac(), actx.master, vol, pan);
 siegeAudio.hum = () => domeHum(ac(), actx.master);   // the field's hum while the dome stands: loud by the glass
 dronesAudio.buzz = () => droneBuzz(ac(), actx.master);   // the drones of the raid whine through the same audio, the siren of its warning too
 dronesAudio.siren = () => sirenSound(ac(), actx.master, 1);
+quietNet.send = on => { if (MP.dead || !MP.ws || MP.ws.readyState !== 1) return false; MP.ws.send(gamePacket({ t: 'measure', on })); return true; };   // the check of the video card (gpu-test.js)
 siegeNet.join = side => { if (MP.ws) MP.ws.send(gamePacket({ t: 'siegeJoin', side })); };   // the siege registration buttons send through the socket
 carInit({   // the cars of the garage (vehicles.js): the socket, the living player, the arena's edge and the game's own audio
   send: m => { if (MP.ws && MP.ws.readyState === 1) MP.ws.send(gamePacket(m)); },
@@ -1326,6 +1328,7 @@ function onMsg(m) {
       if (!STATE.touch && canvas.requestPointerLock) { canvas.focus(); try { const pr = canvas.requestPointerLock(); if (pr && pr.catch) pr.catch(() => {}); } catch (e) {} }   // the touch fight has no pointer lock (src/game/mobile.js)
       break;
     }
+    case 'measure': quietNet.got?.(m); break;
     case 'pong': {   // the pong waits for the page's thread, so a long frame only adds to a sample: the least of the last five is the network's own delay
       const s = MP.rtts; s.push(performance.now() - m.c); if (s.length > 5) s.shift();
       MP.rtt = Math.round(Math.min(...s)); el('mpPing').textContent = 'пинг ' + MP.rtt + ' мс'; updatePanel(); if (!el('mpBoard').hidden) drawBoard(); break;

@@ -70,6 +70,10 @@ if (ORDER.able) {
       while (i < q.length && !(q[i].object === object && q[i].material === material && q[i].group === group)) i++;
       if (i < q.length) { ({ mark, place } = q[i]); at = i + 1; }
     }
+    if (material === CORE && object.userData.near) {   // what is near only (src/render/batch.js)
+      const { starts, counts, count } = object.userData.near; if (!count) return;
+      object._multiDrawStarts = starts; object._multiDrawCounts = counts; object._multiDrawCount = count;
+    }
     const color = material.colorWrite, deep = material.depthWrite;
     if (mark === NONE) material.stencilWrite = false;
     else {

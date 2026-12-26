@@ -9,6 +9,8 @@ export const RULES = {
 // starts again. Slower than a med kit (50 hp at once), so the kit still decides a fight; the wait is longer than the
 // longest pause of the page's auto kit (autoHealDelay, 5 s), or that kit would never be spent
 export const REGEN = { delayMs: 6000, perSec: 5 };
+// the check of the video card on a player's page (quiet, server/game.mjs): protected for ms at most, once in againMs, if he neither fought nor was hurt for calmMs; a step of so many metres ends it; afterMs: what is left of it at a proper end
+export const QUIET = { ms: 120000, againMs: 180000, calmMs: 5000, step: 1.5, afterMs: 3000 };
 // where somebody appears (spawnPick in server/game.mjs), metres. human: a fresh body keeps this far from a living foe
 // when a human is in the pair (a bot from the player, the player from a bot); gap: two bots keep this far apart;
 // far: past it every spot is as good — the pick among them is random, so the bots spread rather than heap in the one

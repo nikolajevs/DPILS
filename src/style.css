@@ -2157,7 +2157,7 @@ body.ev-on .t-tip { top: max(40%, calc(var(--ev-top) + var(--evh) + 10px)); }   
 #touch { position: fixed; inset: 0; z-index: 7; pointer-events: none; opacity: 0; transition: opacity .18s; }
 body.mp:not(.dead) #touch { opacity: 1; }
 body.tmenu #touch, body.mp:has(.mp-settings:not([hidden]), .bigmap:not([hidden]), .mp-dead:not([hidden]), .mp-end:not([hidden]), .start:not([hidden]), .auth:not([hidden]), .credits:not([hidden]), .mp-chat.open) :is(#touch, .joy) { opacity: 0; }
-#touch .t-btn { position: absolute; display: grid; place-items: center; width: calc(52px * var(--tk)); height: calc(52px * var(--tk)); padding: 0; border-radius: 50%; border: 1.5px solid rgba(255, 255, 255, .3); background: rgba(12, 16, 22, .3); color: #fff; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; cursor: pointer; pointer-events: none; transition: background-color .12s, border-color .12s, transform .08s, opacity .15s; }
+#touch .t-btn { position: absolute; display: grid; place-items: center; width: calc(52px * var(--tk)); height: calc(52px * var(--tk)); padding: 0; border-radius: 50%; border: 1.5px solid rgba(255, 255, 255, .3); background: rgba(12, 16, 22, .44); color: #fff; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; cursor: pointer; pointer-events: none; transition: background-color .12s, border-color .12s, transform .08s, opacity .15s; }
 body.mp:not(.dead) #touch .t-btn { pointer-events: auto; }
 #touch .t-btn svg { width: 48%; height: 48%; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .35)); }
 #touch .t-btn.held { background: rgba(255, 255, 255, .28); border-color: rgba(255, 255, 255, .75); transform: scale(.93); }
@@ -2165,7 +2165,7 @@ body.mp:not(.dead) #touch .t-btn { pointer-events: auto; }
 #touch .t-btn.on svg { filter: none; }
 #touch .t-btn[data-empty="1"] { opacity: .42; }
 /* the right thumb */
-#touch .t-fire { width: calc(80px * var(--tk)); height: calc(80px * var(--tk)); right: calc(var(--hud-r) + 22px * var(--tk)); bottom: calc(var(--hud-b) + 38px * var(--tk)); border: 2px solid rgba(255, 255, 255, .55); background: rgba(12, 16, 22, .38); }
+#touch .t-fire { width: calc(80px * var(--tk)); height: calc(80px * var(--tk)); right: calc(var(--hud-r) + 22px * var(--tk)); bottom: calc(var(--hud-b) + 38px * var(--tk)); border: 2px solid rgba(255, 255, 255, .55); background: rgba(12, 16, 22, .5); }
 #touch .t-fire svg { width: 42%; height: 42%; }
 #touch .t-fire.held, #touch .t-lfire.held { background: rgba(232, 76, 61, .42); border-color: #ff9285; }
 #touch .t-jump { width: calc(54px * var(--tk)); height: calc(54px * var(--tk)); right: calc(var(--hud-r) + 20px * var(--tk)); bottom: calc(var(--hud-b) + 138px * var(--tk)); }
@@ -2199,7 +2199,7 @@ body.cardrift #touch .t-word { text-decoration: line-through; }
 #touch .t-lfire svg { width: 44%; height: 44%; }
 /* the top left: the small buttons of the fight */
 #touch .t-util { position: absolute; left: var(--hud-l); top: calc(10px + env(safe-area-inset-top, 0px)); display: flex; gap: 6px; pointer-events: none; }
-#touch .t-util .t-btn { position: static; width: calc(36px * var(--tk)); height: calc(36px * var(--tk)); border-radius: 10px; border-width: 1px; background: rgba(12, 16, 22, .34); }
+#touch .t-util .t-btn { position: static; width: calc(36px * var(--tk)); height: calc(36px * var(--tk)); border-radius: 10px; border-width: 1px; background: rgba(12, 16, 22, .48); }
 #touch .t-util .t-btn svg { width: 52%; height: 52%; stroke-width: 1.9; }
 #touch .t-mic.held { background: #2f9e44; border-color: #7ddc92; }
 /* the walking joystick: floating in the left half, resting dim in its place bottom-left during a fight; over it the
@@ -3191,9 +3191,23 @@ body.driving:not(.ridegun) .mp-gun, body.driving:not(.ridegun) .mp-items, body.d
   #setDone { min-height: 36px; }
 }
 
+/* A phone does not blur what lies behind the panes. For each of them (some twenty in a fight) the browser stops the
+   picture of the screen, reads back what is drawn so far and blurs it, every frame, at the full resolution of the screen:
+   60 ms of 170 on a Mali-G76 (docs/mobile/findings.md, «Замер с телефона после M8»). The panes are darker instead, so
+   the text on them reads as well. The grey of the death screen stays: nobody aims then. */
+@media (pointer: coarse) {
+  *, ::before, ::after { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+  .mp-dead::before { -webkit-backdrop-filter: saturate(.5) !important; backdrop-filter: saturate(.5) !important; }
+  :root { --glass: rgba(14, 19, 24, .76); --hud-glass: rgba(16, 20, 26, .46); }
+  .ev-stack .panel, .cargo-banner, .cargo-self { background: rgba(16, 20, 26, .6); }
+  .mp-dead .panel { background: rgba(16, 20, 26, .72); }
+  .mp-end .panel, .mp-board .panel { background: rgba(16, 20, 26, .84); }
+  .mp-settings { background: rgba(8, 12, 18, .72); }
+  body.driving .car-speed-fx { display: none; }   /* the blur at the edges of a fast drive, over the whole screen */
+}
+
 /* the check of the video card (src/game/gpu-test.js): the line while it runs, the table after it */
 .gpu-bare body > :not(#view, #gpuTest), .gpu-bare body > :not(#view, #gpuTest) * { visibility: hidden !important; }
-.gpu-noblur *, .gpu-noblur ::before, .gpu-noblur ::after { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
 #gpuTest {
   position: fixed; z-index: 200; left: 50%; top: calc(8px + env(safe-area-inset-top, 0px)); transform: translateX(-50%); box-sizing: border-box;
   padding: 7px 14px; border-radius: 8px; color: #ebe7de; background: #141a1f; font-size: 14px; line-height: 1.3; font-variant-numeric: tabular-nums; pointer-events: none;
