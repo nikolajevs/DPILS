@@ -17,6 +17,7 @@ function lines(plan, edges, holes) {
 }
 function* dressWalls(B, plan, fy, edges, holes) {
   const shops = plan.zones.filter(z => z.kind === 'shop'), store = plan.zones.find(z => z.kind === 'store'), door = plan.doors[0], things = plan.props.filter(p => !(p.y0 > 2)); let no = 0;
+  let work = 0; const pause = n => { work += n; if (work < 24) return false; work = 0; return true; };   // a step of a few milliseconds on a phone, not a whole wall
   for (const l of lines(plan, edges, holes)) {
     const at = (s, d) => [l.x + l.ux * s + l.vx * d, l.z + l.uz * s + l.vz * d], pen = s => { const [cx, cz] = at(s, 0); return new Pen(B, { cx, cz, ux: l.ux, uz: l.uz }, fy, plan.id + ++no); };
     const zone = s => { const [x, z] = at(s, 0.5); return pip(x, z, plan.inner) ? shops.find(z2 => pip(x, z, z2.ring)) || null : undefined; };
@@ -27,14 +28,14 @@ function* dressWalls(B, plan, fy, edges, holes) {
         const p = pen((c + d) / 2), w = (d - c) / 2; p.face(-w, w, LOW, HIGH, 0.012, 1, K(FRONTS[z.trade] || '#2a2f36', SHOP.paint, 0.5)); p.box(-w, w, 0.012, 0.03, LOW - 0.03, LOW, LED, 'fut');
         if (w > 1.9) p.sign('s:' + (reg('s:' + (z.brand || z.trade)) ? z.brand || z.trade : 'sale'), 0, (LOW + HIGH) / 2, 2.6, 0.02, 1, 0.35);
       }
-      a = b; z = q; if (end) break;
+      a = b; z = q; if (end) break; if (pause(6)) yield;
     }
     // the posters
     for (let s = 1.5; s < l.L - 1.4;) {
       const [cx, cz] = at(s, 0.5), [ix, iz] = at(s, 0.6), wide = rnd(plan.id + 3, no + Math.round(s * 7)) < 0.6, w = wide ? 1.05 : 0.62, me = { cx, cz, ux: l.ux, uz: l.uz, ha: w + 0.12, hb: 0.42 };
       const back = store && (cx - door.x) * -door.nx + (cz - door.z) * -door.nz > store.v;
-      if (back || !pip(ix, iz, plan.inner) || l.H.some(h => h.s1 > s - w - 0.2 && h.s0 < s + w + 0.2) || things.some(q => q !== l.own && touch(me, q, 0))) { s += 0.6; continue; }
-      const p = pen(s), y = 1.62, r = rnd(plan.id + 5, no), n = wide ? 'ad' : 'light', h = w * reg(n, r).h; p.box(-w - 0.04, w + 0.04, 0, 0.05, y - h - 0.04, y + h + 0.04, FRAME, 'fblrtu'); p.sign(n, 0, y, 2 * w, 0.054, 1, wide ? 0.12 : 0.5, r); s += wide ? 3.6 : 2.4;
+      if (back || !pip(ix, iz, plan.inner) || l.H.some(h => h.s1 > s - w - 0.2 && h.s0 < s + w + 0.2) || things.some(q => q !== l.own && touch(me, q, 0))) { s += 0.6; if (pause(1)) yield; continue; }
+      const p = pen(s), y = 1.62, r = rnd(plan.id + 5, no), n = wide ? 'ad' : 'light', h = w * reg(n, r).h; p.box(-w - 0.04, w + 0.04, 0, 0.05, y - h - 0.04, y + h + 0.04, FRAME, 'fblrtu'); p.sign(n, 0, y, 2 * w, 0.054, 1, wide ? 0.12 : 0.5, r); s += wide ? 3.6 : 2.4; if (pause(6)) yield;
     }
     yield;
   }

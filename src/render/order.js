@@ -35,7 +35,7 @@ import { AGAIN, EMPTY, LAYER, MARK, NONE, OVER, SHUT, arrange } from './order-li
    Only for the light page (LITE, src/render/device.js) that draws into a target of its own (POST: the canvas has no
    stencil), only while the city is drawn for the eye (OCC.main).
    localStorage 'dpils-oldorder' set to 1, or __city.ORDER.off = true, draws in the old order (to compare). */
-const ORDER = { able: LITE && POST, off: false, on: false, without: '' };   // without: the part left out while the frame is measured (src/game/gpu-test.js)
+const ORDER = { able: LITE && POST, off: false, on: false, without: '', chosen: 0 };   // without: the part left out while the frame is measured (src/game/gpu-test.js); chosen: when three had chosen what to draw, before the first call
 try { ORDER.off = localStorage.getItem('dpils-oldorder') === '1'; } catch (e) {}
 
 const FUNC = { [MARK]: THREE.AlwaysStencilFunc, [LAYER]: THREE.GreaterEqualStencilFunc, [EMPTY]: THREE.EqualStencilFunc, [AGAIN]: THREE.GreaterEqualStencilFunc, [OVER]: THREE.GreaterEqualStencilFunc, [SHUT]: THREE.EqualStencilFunc };
@@ -58,7 +58,7 @@ function orderFrame() {
   if (!ORDER.able) return;
   const l = renderer.renderLists.get(scene, 0); if (l === list) return;
   list = l; const sort = l.sort;
-  l.sort = function (a, b) { sort(a, b); if (OCC.main) { at = 0; ORDER.on = !ORDER.off && arrange(l.opaque, means, ORDER.without); if (ORDER.without === 'all') l.transparent.length = 0; } };
+  l.sort = function (a, b) { sort(a, b); if (OCC.main) { at = 0; ORDER.on = !ORDER.off && arrange(l.opaque, means, ORDER.without); if (ORDER.without === 'all') l.transparent.length = 0; ORDER.chosen = performance.now(); } };
 }
 if (ORDER.able) {
   const draw = renderer.renderBufferDirect;

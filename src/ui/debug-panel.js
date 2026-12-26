@@ -102,7 +102,7 @@ function debugPanel() {
   const p = PERF, g = gfxState(), v = vram(), js = performance.memory && performance.memory.usedJSHeapSize, c = camera.position, day = dayInfo();
   put('Кадр', line(p.fps + ' кадр/с', p.ms.toFixed(1) + ' мс', 'худший ' + Math.round(p.worst) + ' мс', `рывков ${p.slow} за 10 с`), p.slow > 0);
   if (minutes) put('FPS', minuteLine());
-  put('Упор', line(bottleneck(p, GFX.fps) || 'не процессор', 'GPU ' + (p.gpuSeen ? p.gpu.toFixed(1) + ' мс' : 'н/д'), `CPU ${p.cpu.toFixed(1)} мс (рисование ${p.draw.toFixed(1)})`));
+  put('Упор', line(bottleneck(p, GFX.fps) || 'не процессор', 'GPU ' + (p.gpuSeen ? p.gpu.toFixed(1) + ' мс' : 'н/д'), `CPU ${p.cpu.toFixed(1)} мс (рисование ${p.draw.toFixed(1)}${p.pick ? ', из них отбор ' + p.pick.toFixed(1) : ''}; достройка ${p.build.toFixed(1)})`));
   put('Сцена', line(p.calls + ' вызовов', count(p.tris) + ' треугольников', lazyLeft() ? 'достраивается ' + lazyLeft() : ''));
   put('Память', line(`видео ≈ ${size(v.tex + v.buf)} (картинки ${size(v.tex)})`, js ? 'вкладка ≈ ' + size(js) : ''));
   renderer.getDrawingBufferSize(PX);

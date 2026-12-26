@@ -18,12 +18,13 @@ import { FightMinutes } from './fight-minutes.mjs';
    same recompile. Those were the worst stalls of the first minute online. */
 // calls, tris: draw calls and triangles of the last frame (scene, shadows, post-processing — renderer.info is reset by
 // renderFrame); ms: the mean time from frame to frame; cpu/gpu: the average frame time of the last second, ms — CPU is
-// the whole frame on the processor (simulation, draw submission, HUD), draw — the part of it inside renderFrame, last —
-// the whole of the last frame (gpu-test.js), GPU is
+// the whole frame on the processor (simulation, draw submission, HUD), draw — the part of it inside renderFrame, pick —
+// the part of draw before the first call: what is in view (0 where src/render/order.js does not work), build — the houses
+// near the eye being finished (lazy-tiles.js), last — the whole of the last frame (gpu-test.js), GPU is
 // the video card's work measured by gputime.js (0 and gpuOk false when it cannot). Over the last SPAN seconds: worst —
 // the longest frame, slow — how many took over 50 ms, gap — the longest wait for a snapshot of the server. snaps — the
 // snapshots of the last second, kbs — what the server sent in it, KB
-const PERF = { fps: 60, ms: 0, worst: 0, slow: 0, calls: 0, tris: 0, cpu: 0, draw: 0, last: 0, gpu: 0, gpuOk, gpuSeen: false, snaps: 0, gap: 0, kbs: 0 };
+const PERF = { fps: 60, ms: 0, worst: 0, slow: 0, calls: 0, tris: 0, cpu: 0, draw: 0, pick: 0, build: 0, last: 0, gpu: 0, gpuOk, gpuSeen: false, snaps: 0, gap: 0, kbs: 0 };
 // Start when the spawn cover lifts. Respawns keep the same fight. Keep the results in the lobby
 // so the player can copy them after leaving the server, even if the HUD was never opened.
 let minutes = null;
@@ -34,7 +35,7 @@ if (TOUCH) {
 }
 const SPAN = 10, HITCH = 0.05, past = [];   // past: { worst, slow, gap } of the last seconds, the current one first
 const second = () => ({ worst: 0, slow: 0, gap: 0 });
-let cur = second(), fpsFrames = 0, fpsSpan = 0, cpuSum = 0, drawSum = 0, cpuN = 0, gpuSum = 0, gpuN = 0, snaps = 0, snapAt = 0, chars = 0;
+let cur = second(), fpsFrames = 0, fpsSpan = 0, cpuSum = 0, drawSum = 0, pickSum = 0, buildSum = 0, cpuN = 0, gpuSum = 0, gpuN = 0, snaps = 0, snapAt = 0, chars = 0;
 let away = false; document.addEventListener('visibilitychange', () => { away = true; snapAt = 0; });   // a hidden page draws no frames: the wait is no hitch
 function perfTick(rdt, now) {   // rdt: seconds, now: the frame timestamp in ms, after the FPS cap
   if (minutes && STATE.mp) {
@@ -46,17 +47,17 @@ function perfTick(rdt, now) {   // rdt: seconds, now: the frame timestamp in ms,
   if (fpsSpan < 1) return;
   PERF.fps = Math.round(fpsFrames / fpsSpan); PERF.ms = fpsSpan * 1000 / fpsFrames; PERF.snaps = Math.round(snaps / fpsSpan); PERF.kbs = chars / 1024 / fpsSpan;
   fpsFrames = 0; fpsSpan = 0; snaps = 0; chars = 0;
-  PERF.cpu = cpuN ? cpuSum / cpuN : 0; PERF.draw = cpuN ? drawSum / cpuN : 0; PERF.gpu = gpuN ? gpuSum / gpuN : 0; PERF.gpuSeen = gpuN > 0; cpuSum = drawSum = cpuN = gpuSum = gpuN = 0;
+  PERF.cpu = cpuN ? cpuSum / cpuN : 0; PERF.draw = cpuN ? drawSum / cpuN : 0; PERF.pick = cpuN ? pickSum / cpuN : 0; PERF.build = cpuN ? buildSum / cpuN : 0; PERF.gpu = gpuN ? gpuSum / gpuN : 0; PERF.gpuSeen = gpuN > 0; cpuSum = drawSum = pickSum = buildSum = cpuN = gpuSum = gpuN = 0;
   waited(); past.unshift(cur); past.length = Math.min(past.length, SPAN); cur = second();
   PERF.worst = Math.max(...past.map(s => s.worst)); PERF.gap = Math.max(...past.map(s => s.gap)); PERF.slow = past.reduce((n, s) => n + s.slow, 0);
 }
 
 /* Called at the end of the frame (loop.js): the draw calls it issued and the CPU time it took, drawMs of it in
-   renderFrame; the GPU result of an earlier frame, if one is ready. The averages are published by perfTick with the
+   renderFrame, pickMs of that before the first call, buildMs on the houses near the eye; the GPU result of an earlier frame, if one is ready. The averages are published by perfTick with the
    frame rate, once a second. */
-function perfSample(cpuMs, drawMs = 0) {
+function perfSample(cpuMs, drawMs = 0, pickMs = 0, buildMs = 0) {
   PERF.calls = renderer.info.render.calls; PERF.tris = renderer.info.render.triangles;
-  PERF.last = cpuMs; cpuSum += cpuMs; drawSum += drawMs; cpuN++;
+  PERF.last = cpuMs; cpuSum += cpuMs; drawSum += drawMs; pickSum += pickMs; buildSum += buildMs; cpuN++;
   const g = gpuPoll(); if (g >= 0) { gpuSum += g; gpuN++; }
 }
 
