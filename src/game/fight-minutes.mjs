@@ -18,15 +18,15 @@ export class FightMinutes {
   pause() { this.last = null; }
   frame(now, enlarged) {
     if (this.elapsed >= 300000) return;
-    const last = this.last;
+    if (this.last === null) { this.last = now; return; }
+    if (now <= this.last) return;
+    const a = this.elapsed, b = a + (now - this.last);
     this.last = now;
-    if (last === null || now <= last) return;
-    const a = this.elapsed, b = a + (now - last);
     add(this.first, a, b, enlarged);
     add(this.fifth, a, b, enlarged);
     this.elapsed = Math.min(300000, b);
   }
   fps(m) {
-    return this.elapsed >= m.start + 60000 ? Math.round(m.frames / 6) / 10 : null;
+    return this.elapsed >= m.start + 60000 ? Math.round(m.frames / 60 * 10) / 10 : null;
   }
 }

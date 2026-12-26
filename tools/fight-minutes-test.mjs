@@ -22,6 +22,8 @@ const paused = new FightMinutes();
 for (let i = 0; i <= 1500; i++) paused.frame(i * 20, false);
 paused.pause();
 paused.frame(630000, true);
+paused.frame(630000, true);
+paused.frame(629000, true);
 assert.equal(paused.elapsed, 30000);
 paused.frame(640000, true);
 for (let i = 1; i <= 1000; i++) paused.frame(640000 + i * 20, true);
