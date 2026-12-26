@@ -7,7 +7,8 @@
       bot, a car; the passenger sits in the car as it is told.
    4. The shot (ac-network.mjs lookBack): the target is where the page drew it, whatever the ping; a page that lies about
       it is believed only as far as the server's own measures go.
-   5. A line slower than the snapshots: they do not queue, the page gets the newest; an even line loses none; a hidden
+   5. The shot out of a car on the move (src/game/ride-shot.mjs): each page draws it from the seat where it has the car.
+   6. A line slower than the snapshots: they do not queue, the page gets the newest; an even line loses none; a hidden
       page gets one a second; a voice does not go where the snapshots cannot. */
 import { wait } from './clock.mjs';
 import { createGame } from '../server/game.mjs';
@@ -18,6 +19,7 @@ import { FIRST, FRAME, encoder } from '../server/voice.mjs';
 import { LATE, snapFlow, tableAfter, tableChanges } from '../server/wire.mjs';
 import { seatOf } from '../server/vehicles.mjs';
 import { BASE, MAX, createNetClock } from '../src/game/net-clock.mjs';
+import { MEET, rideAt, ridePast, rideShift } from '../src/game/ride-shot.mjs';
 
 let pass = 0, fail = 0;
 const ok = (cond, name, extra = '') => { if (cond) { pass++; console.log('  ok   ' + name); } else { fail++; console.log('  FAIL ' + name + (extra ? ' — ' + extra : '')); } };
@@ -38,6 +40,7 @@ function page(g, name, o = {}) {
     const t = Date.now(); p.msgs.push(m);
     if (m.t === 'hello') { p.id = m.id; p.table = m.board; }
     if (m.t === 'board') p.table = tableAfter(p.table, m);
+    p.on?.(m);
     if (m.t === 'snap') { p.clock.snap(m.now, t); p.ages.push(t - m.now); for (const [id, x, y, z] of m.p) { const b = p.bodies.get(id) || []; b.push({ t: m.now, x, z }); if (b.length > 12) b.shift(); p.bodies.set(id, b); } }
   }
   p.say = m => { const s = JSON.stringify(m); setTimeout(() => h.message(s), p.way); };
@@ -156,6 +159,33 @@ console.log('the shot:');
   ok(lookBack(t - 5000, t, 100, line(20)) === PING.view + 20 + PING.frames, 'a page that names a moment long past gets no more than its measured ping allows', String(lookBack(t - 5000, t, 100, line(20))));
   ok(lookBack(t - 5000, t, 100, line(20, 60)) === PING.view + 20 + PING.frames + 60 && lookBack(t - 5000, t, 1000, line(900, 900)) === PING.view + PING.rewind + PING.uneven, 'more only on a line that is uneven by the measure of the server, and never past ' + (PING.view + PING.rewind + PING.uneven) + ' ms');
   ok(lookBack(t + 5000, t, 100, line(20)) === 0 && lookBack('x', t, 100, line(20)) === 170 && lookBack(undefined, t, 60, null) === 150, 'a moment to come is now; without a moment the rule is the old one');
+}
+
+console.log('the shot out of a car:');
+{
+  // A drives along x at v, B beside him fires to the right; how far from the seat of B on each page the server's shot begins
+  const ride = async (way, v) => {
+    const g = createGame({ world: flat(), area: { cx: 0, cz: 0 }, name: 'ride' }), kind = 'car_vaz2107', A = page(g, 'drives', { way, at: { x: -90, z: -10, car: kind } }), B = page(g, 'fires', { way, at: { x: -90, z: -10 } }), C = page(g, 'looks', { way });
+    A.h.message(JSON.stringify({ t: 'park', x: -90, y: 0, z: -8, yaw: 0 })); A.h.message(JSON.stringify({ t: 'enter' })); B.h.message(JSON.stringify({ t: 'enter', id: A.p.id, s: 1 }));
+    const t0 = Date.now(), x = () => -90 + v * (Date.now() - t0) / 1000, seat = () => seatOf({ kind, x: x(), y: 0, z: -8, yaw: -Math.PI / 2 }, 1), far = { A: [], C: [], B: [] };
+    let aimed = null;
+    B.on = m => { if (m.t === 'shot') far.B.push(m.o[0] - aimed); };
+    A.on = m => { if (m.t === 'shot') far.A.push([m.o, seat(), m.rays[0]]); };
+    C.on = m => { if (m.t === 'shot') far.C.push(m.o[0] - C.where(B.p.id)); };
+    for (let t = 0; t < 6000; t += 50) {
+      A.state({ n: t, x: x(), z: -10, h: 1.1, c: [x(), 0, -8, -Math.PI / 2, 0, 0, v, 0] }); B.state({ n: t, h: 1.1 }); C.state();
+      if (t > 3000 && t % 500 === 0) { aimed = B.where(B.p.id); B.p.mag[0] = 30; B.say({ t: 'shoot', w: 0, at: B.clock.drawn, rays: [[0, 0, 1]] }); }
+      if (t % 1000 === 0) for (const p of [A, B, C]) p.say({ t: 'ping', c: 1, rtt: 2 * way });
+      await wait(50);
+    }
+    await wait(500); g.stop(); return far;
+  };
+  const far = await ride(40, 17), len = a => Math.hypot(...a), shift = far.A.map(([o, seat]) => rideShift(o, seat)), most = Math.max(...shift.map(len));
+  ok(far.B.length === 5 && far.B.every(d => Math.abs(d) < 0.3), 'the server fires from where the passenger saw himself', JSON.stringify(far.B));
+  ok(far.A.length === 5 && Math.min(...shift.map(len)) > 3, `at 60 km/h and a ping of 80 that is ${most.toFixed(1)} m behind the car of its driver, ${Math.max(...far.C.map(d => -d)).toFixed(1)} m behind the one a bystander sees`);
+  ok(far.A.every(([o, seat], i) => len(rideAt(o, shift[i], 0, MEET).map((q, k) => q - seat[k])) < 1e-9 && len(rideAt([o[0], o[1], o[2] + MEET], shift[i], MEET, MEET).map((q, k) => q - [o[0], o[1], o[2] + MEET][k])) < 1e-9), 'the streak leaves his seat and is on the true way ' + MEET + ' m on');
+  const still = await ride(40, 0); ok(still.A.length === 5 && still.A.every(([o, seat]) => len(rideShift(o, seat)) < 0.02), 'in a standing car it is moved nowhere');
+  ok(len(rideShift([0, 0, 0], [90, 0, 0])) === 0 && ridePast([8, 0, 0], [1, 0, 0], 5) && !ridePast([8, 0, 0], [1, 0, 0], 40) && !ridePast([8, 0, 0], [0, 0, 1], 5), 'a car whose place has not come moves nothing; past the end of the way no streak is drawn');
 }
 
 console.log('a slow line:');

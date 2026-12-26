@@ -201,12 +201,14 @@ export function glassDent(c, [pu, pq, , , k, up], done = false) {
   });
   if (loud > 0.05 && !done) noise(c, li, 'crack', Math.min(1.2, 0.4 + loud));
 }
-/* a bullet from o along d (unit) for len metres: the panes it crosses, [{ t, c, i, u, v }] by the distance. back: the
-   shooter sits in a car, his eye so many metres behind o, the muzzle — the glass before him is between them */
-export function carGlassEvents(o, d, len, back = 0) {
-  const out = []; if (back) { o = [o[0] - d[0] * back, o[1] - d[1] * back, o[2] - d[2] * back]; len += back; }
+/* a bullet from way along d (unit) for far metres: the panes it crosses, [{ t, c, i, u, v }] by the distance. ride: the
+   shooter sits in the car ride.c — its own panes are met from his seat as it is drawn now (ride.off from the way of the
+   bullet, ride-shot.mjs), his eye ride.back metres behind the muzzle: the glass before him is between them */
+export function carGlassEvents(way, d, far, ride = null) {
+  const out = [];
   for (const c of CARS()) {
     const g = c.glass; if (!g || !c.g.visible) continue;
+    const own = ride?.c === c, back = own ? ride.back : 0, len = far + back, o = own ? way.map((v, i) => v + ride.off[i] - d[i] * back) : way;
     const wx = c.x - o[0], wz = c.z - o[2], s = Math.max(0, Math.min(len, wx * d[0] + wz * d[2])); if (Math.hypot(wx - d[0] * s, wz - d[2] * s) > 3.2) continue;
     MI.copy(c.g.matrixWorld).invert(); O.set(o[0], o[1], o[2]).applyMatrix4(MI); D.set(d[0], d[1], d[2]).transformDirection(MI);
     KINDS.get(c.kind).forEach((P, i) => {
