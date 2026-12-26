@@ -4,6 +4,11 @@ export const RULES = {
   maxPlayers: 64, hp: 100, bodyDmg: 22, headDmg: 130, range: 160, fireGapMs: 85, respawnMs: 3000, protectMs: 2500,
   runSpeed: 11, tickHz: 15,
 };
+// the health comes back by itself, to people and bots alike: delayMs after the last damage of any kind (a bullet, a fall, the
+// fire, the storm outside the circle) it grows by perSec hp a second up to RULES.hp; new damage stops it and the wait
+// starts again. Slower than a med kit (50 hp at once), so the kit still decides a fight; the wait is longer than the
+// longest pause of the page's auto kit (autoHealDelay, 5 s), or that kit would never be spent
+export const REGEN = { delayMs: 6000, perSec: 5 };
 // where somebody appears (spawnPick in server/game.mjs), metres. human: a fresh body keeps this far from a living foe
 // when a human is in the pair (a bot from the player, the player from a bot); gap: two bots keep this far apart;
 // far: past it every spot is as good — the pick among them is random, so the bots spread rather than heap in the one
