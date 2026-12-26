@@ -12,7 +12,7 @@ import { carAt } from '../world/car-hit.js';
 import { pageFences } from '../world/fence-index.js';
 import { groundH } from '../fortress/ground-height.js';
 import { lazyLeft } from '../landmarks/lazy-tiles.js';
-import { PERF, bottleneck } from '../game/perf.js';
+import { PERF, bottleneck, minutes } from '../game/perf.js';
 import { P } from '../game/player.js';
 import { MP, fighters } from '../game/mp.js';
 import { carNow, driving, rideSpeed } from '../game/vehicles.js';
@@ -87,9 +87,19 @@ function doing() {
   return (P.swim ? 'плывёт' : P.lad ? 'на лестнице' : P.crouch ? 'присел' : 'пешком') + ' ' + Math.hypot(P.vx, P.vz).toFixed(1) + ' м/с';
 }
 const PX = new THREE.Vector2();
+function minuteLine(detail = false) {
+  const show = m => {
+    const fps = minutes.fps(m);
+    if (fps === null) return MP.started ? '…' : 'нет замера';
+    const mode = ['', 'выкл.', 'вкл.', 'менялось'][m.modes];
+    return fps.toFixed(1) + (detail ? ' FPS (увеличение ' + mode + ')' : '');
+  };
+  return line('1-я мин ' + show(minutes.first), '5-я мин ' + show(minutes.fifth));
+}
 function debugPanel() {
   const p = PERF, g = gfxState(), v = vram(), js = performance.memory && performance.memory.usedJSHeapSize, c = camera.position, day = dayInfo();
   put('Кадр', line(p.fps + ' кадр/с', p.ms.toFixed(1) + ' мс', 'худший ' + Math.round(p.worst) + ' мс', `рывков ${p.slow} за 10 с`), p.slow > 0);
+  if (minutes) put('FPS', minuteLine());
   put('Упор', line(bottleneck(p, GFX.fps) || 'не процессор', 'GPU ' + (p.gpuSeen ? p.gpu.toFixed(1) + ' мс' : 'н/д'), `CPU ${p.cpu.toFixed(1)} мс (рисование ${p.draw.toFixed(1)})`));
   put('Сцена', line(p.calls + ' вызовов', count(p.tris) + ' треугольников', lazyLeft() ? 'достраивается ' + lazyLeft() : ''));
   put('Память', line(`видео ≈ ${size(v.tex + v.buf)} (картинки ${size(v.tex)})`, js ? 'вкладка ≈ ' + size(js) : ''));
@@ -111,4 +121,17 @@ function debugPanel() {
   put('Ошибки', ERRORS.n ? ERRORS.n + ', последняя: ' + ERRORS.last : '', true);
 }
 
-export { debugPanel };
+// Refresh even if F3 is off. Keep raw error messages (which can include URLs) on the player's screen.
+function debugReport() {
+  debugPanel();
+  const out = [MP.started ? 'DPILS · бой' : 'DPILS · лобби'];
+  for (const [name, row] of rows) {
+    if (!row.text) continue;
+    if (name === 'FPS') out.push((MP.started ? 'Бой' : 'Последний бой') + ' — ' + minuteLine(true));
+    else if (name === 'Ошибки') out.push('Ошибки — ' + ERRORS.n);
+    else out.push(name + ' — ' + row.text);
+  }
+  return out.join('\n').replace(/\u00a0/g, ' ');
+}
+
+export { debugPanel, debugReport };
