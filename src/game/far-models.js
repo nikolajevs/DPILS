@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ask } from '../core/helpers.js';
+import { ask, withHelper } from '../core/helpers.js';
 import { rest } from '../core/pause.js';
 import { worldSpace } from '../render/world-space.js';
 import { metalSky } from '../render/metal.js';
@@ -20,8 +20,8 @@ import { lookAt } from '../render/pack.js';
    on the screen: through a sight a far fighter is whole again), so what it leaves out is smaller than a pixel. */
 const CELLS = [0.022, 0.045, 0.09];   // metres: a man is 65, 32 and 16 pixels tall where they begin (on a screen 1080 pixels high 23, 47 and 93 m away)
 // the far model for something of which a metre takes ppm pixels: 1–3, 0 the whole one; was: the one it has now (kept a little past the border, so it does not flicker there)
-function farLevel(ppm, was) {
-  for (let k = CELLS.length; k > 0; k--) if (ppm * CELLS[k - 1] < (was >= k ? 0.9 : 0.8)) return k;
+function farLevel(ppm, was, cells = CELLS) {
+  for (let k = cells.length; k > 0; k--) if (ppm * cells[k - 1] < (was >= k ? 0.9 : 0.8)) return k;
   return 0;
 }
 
@@ -44,7 +44,7 @@ function part(o, m, bone, seen) {
   const glow = mt.emissive ? [mt.emissive.r, mt.emissive.g, mt.emissive.b].map(v => v * mt.emissiveIntensity) : [0, 0, 0], skin = o.isSkinnedMesh;
   return {
     p: read(A.position, 3), n: read(A.normal, 3), m: m.elements.slice(), nm: new THREE.Matrix3().getNormalMatrix(m).elements, index: g.index ? g.index.array : null, flip: m.determinant() < 0, j: skin ? read(A.skinIndex, 4) : null, w: skin ? read(A.skinWeight, 4) : null, bone,
-    uv, maps, col: [mt.color.r, mt.color.g, mt.color.b], glow, rough: mt.roughness ?? 1, metal: mt.metalness ?? 0, spec: mt.specularIntensity ?? 1, ao: mt.aoMapIntensity ?? 1, rm: !!mt.roughnessMap, mm: !!mt.metalnessMap,
+    vc: mt.vertexColors && A.color ? read(A.color, 3) : null, uv, maps, col: [mt.color.r, mt.color.g, mt.color.b], glow, rough: mt.roughness ?? 1, metal: mt.metalness ?? 0, spec: mt.specularIntensity ?? 1, ao: mt.aoMapIntensity ?? 1, rm: !!mt.roughnessMap, mm: !!mt.metalnessMap,
     cut: mt.alphaTest || (mt.transparent ? 0.5 : 0), opacity: mt.opacity,
   };
 }
@@ -72,6 +72,19 @@ function geometry(a) {
   if (a.glow) set('aGlow', a.glow, 3); else set('aGlow', new Uint8Array(a.surf.length), 4, true);
   if (a.skinIndex) { set('skinIndex', a.skinIndex, 4); set('skinWeight', a.skinWeight, 4, true); }
   g.setIndex(new THREE.BufferAttribute(a.index, 1)); g.computeBoundingSphere(); return g;
+}
+/* The far models of a thing of stiff parts that turn by themselves (a car: its body, its wheels). groups: [the node each
+   turns with, its meshes]; cells: as CELLS; hold(): awaited between the meshes, reading one takes milliseconds. By a
+   helper alone: without one the page would stand for a second in the middle of a fight. → for each group a geometry per
+   cell */
+async function farStiff(groups, cells, hold) {
+  const jobs = [], seen = new Map();
+  for (const [node, list] of groups) {
+    const back = node.matrixWorld.clone().invert(), parts = [];
+    for (const o of list) { parts.push(part(o, new THREE.Matrix4().multiplyMatrices(back, o.matrixWorld), -1, seen)); await hold(); }
+    jobs.push({ do: 'far', cells, unit: 1, skinned: false, parts });
+  }
+  return withHelper(async () => { const out = []; for (const j of jobs) { out.push((await ask(j)).out.map(geometry)); await hold(); } return out; });
 }
 let own = Promise.resolve();   // without helpers the page works them out itself, one at a time, with pauses between
 // the far models of a model, one geometry per cell; null if there is nothing to make them of
@@ -119,4 +132,4 @@ function farBody(list, geos, root, inner) {
 }
 
 const FARTHEST = CELLS.length;
-export { FARTHEST, farBody, farLevel, farModels, withFar };
+export { FARTHEST, farBody, farLevel, farMaterial, farModels, farStiff, withFar };
