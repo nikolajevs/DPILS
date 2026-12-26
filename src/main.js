@@ -35,6 +35,7 @@ import { OCC, openOcclusion } from './render/occlusion.js';
 import { RELEASE, releaseCanvases } from './render/release.js';
 import { SHRINK, shrinkCanvases } from './render/shrink.js';
 import { PACK } from './render/pack.js';
+import { vram } from './render/vram.js';
 import { PACK_CITY, packCity } from './render/pack-city.js';
 import { splitBigMeshes } from './render/chunks.js';
 import { GFX, QUALITY, TIMES, applyGfx, dayInfo, gfxState, relight, setCycle, setGfx, setQuality, setTime } from './render/lighting.js';
@@ -184,6 +185,7 @@ const step = (key, text, share = 1, reported = false) => {
     shrinkCanvases(scene);   // a touch screen: the big canvases of the city at half their size, before they are uploaded (src/render/shrink.js)
     if (TOOL.look) { TOOL.look({ P, STATE, camera, scene, terrainH }); updateLod(); }
     await step('shaders', 'Готовлю шейдеры…', 1, true); if (!TOOL.sees) askGrass(); await warmUp(f => loading.part(f), loading.frame, TOOL.sees); firstMap();
+    if (TOUCH) await packCity(true);   // a phone packs them before the first frame sends them all (src/render/pack-city.js)
     await step('probes', 'Снимаю отражения города…'); await captureProbes();   // the city cubes for water and glass, once per time of day
     await step('frame', 'Рисую первый кадр…'); frame(performance.now(), false);
     await warmSamples(false);
@@ -201,6 +203,6 @@ const step = (key, text, share = 1, reported = false) => {
     await loading.done();
     if (document.body.classList.contains('mp')) $('view').classList.add('shown');   // the city fades in only in a fight; src/ui/startfx.js owns the rule
     enablePlay();
-    window.__city = { glass: glassState, GRASS, WIRES, OCC, STILL, SUN_MAPS, PERF, ambProbe, ambStatus, statEvent, statsOf, MP, STATE, storm: stormState, SB, SHV, TX, treeStats: LIDAR_STATS, parking: PSTAT, series: SER_STAT, gubisce: GUB_STAT, setClock, P, setTime, setCycle, dayInfo, showTime: t => (/^h/i.test(String(t)) ? setCycle(+String(t).slice(1) / 24, Infinity) : setTime(+t)), fortGround, walkLift, terrainH, setNight: on => setTime(on ? 2 : 0), setQuality, GFX, gfx: gfxState, setGfx, scene, renderer, camera, renderFrame, U, PP, TIMES, QUALITY, GPU, probeState, mirror: MIRROR, mirrorCity: MIRROR_CITY, staticWorld: STATIC_WORLD, batch: BATCH, release: RELEASE, shrink: SHRINK, pack: PACK, packCity: PACK_CITY, lobby: lobbyState, stash: stashState, garage: garageState, ladders: LSTAT, rainCover: RAIN_COVER };
+    window.__city = { glass: glassState, GRASS, WIRES, OCC, STILL, SUN_MAPS, PERF, ambProbe, ambStatus, statEvent, statsOf, MP, STATE, storm: stormState, SB, SHV, TX, treeStats: LIDAR_STATS, parking: PSTAT, series: SER_STAT, gubisce: GUB_STAT, setClock, P, setTime, setCycle, dayInfo, showTime: t => (/^h/i.test(String(t)) ? setCycle(+String(t).slice(1) / 24, Infinity) : setTime(+t)), fortGround, walkLift, terrainH, setNight: on => setTime(on ? 2 : 0), setQuality, GFX, gfx: gfxState, setGfx, scene, renderer, camera, renderFrame, U, PP, TIMES, QUALITY, GPU, probeState, mirror: MIRROR, mirrorCity: MIRROR_CITY, staticWorld: STATIC_WORLD, batch: BATCH, release: RELEASE, shrink: SHRINK, pack: PACK, packCity: PACK_CITY, vram, lobby: lobbyState, stash: stashState, garage: garageState, ladders: LSTAT, rainCover: RAIN_COVER };
   } catch (e) { console.error(e); loading.fail('Ошибка при сборке города: ' + e.message); }
 })();

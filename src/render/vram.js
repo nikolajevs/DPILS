@@ -7,7 +7,7 @@
 
    countMemory(gl): from now on; called right after a renderer is made — the city's, the lobby's and the garage's have a
    context each. A lost context (the lobby gives its own away for the time of a fight) holds nothing.
-   vram(): { tex, buf }, bytes of all the contexts. */
+   vram(): { tex, buf, peak }, bytes of all the contexts; peak: the most of both at once since the page opened. */
 const BPP = {   // bytes a pixel, by the internal format; 4 for the rest
   0x8229: 1, 0x8232: 1, 0x8231: 1, 0x1909: 1, 0x1906: 1, 0x1903: 1,   // R8, R8UI, R8I; luminance, alpha, red
   0x822B: 2, 0x822D: 2, 0x8D62: 2, 0x8056: 2, 0x8057: 2, 0x81A5: 2, 0x8234: 2, 0x8233: 2,   // RG8, R16F, 565, 4444, 5551, DEPTH16, R16UI, R16I
@@ -23,12 +23,13 @@ const BUF_BIND = { 0x8892: 0x8894, 0x8893: 0x8895, 0x8A11: 0x8A28, 0x88EB: 0x88E
 const isFace = t => t >= 0x8515 && t <= 0x851A;   // one side of a cube
 const pixels = (fmt, w, h, d = 1) => w * h * d * (BPP[fmt] ?? 4);
 const all = [];
+let peak = 0;
 
 function countMemory(gl) {
   const M = { gl, tex: 0, buf: 0 }; all.push(M);
   let had = new WeakMap();   // the texture, buffer or renderbuffer → its bytes: a number, or of a texture given level by level a Map
   const sum = v => { if (typeof v === 'number') return v; let s = 0; if (v) for (const n of v.values()) s += n; return s; };
-  const wrap = (name, after) => { const f = gl[name]; if (typeof f === 'function') gl[name] = function (...a) { const r = f.apply(gl, a); try { after(...a); } catch (e) { /* a count, no more */ } return r; }; };
+  const wrap = (name, after) => { const f = gl[name]; if (typeof f === 'function') gl[name] = function (...a) { const r = f.apply(gl, a); try { after(...a); vram(); } catch (e) { /* a count, no more */ } return r; }; };
   const whole = (o, kind, bytes) => { if (!o) return; M[kind] += bytes - sum(had.get(o)); had.set(o, bytes); };
   const boundTex = t => gl.getParameter(TEX_BIND[isFace(t) ? 0x8513 : t]);
   const storage = (t, levels, fmt, w, h, d) => {   // every level at once; an array keeps its layers down the levels, a volume does not
@@ -60,7 +61,7 @@ function countMemory(gl) {
 function vram() {
   let tex = 0, buf = 0;
   for (const M of all) if (!M.gl.isContextLost()) { tex += M.tex; buf += M.buf; }
-  return { tex, buf };
+  peak = Math.max(peak, tex + buf); return { tex, buf, peak };
 }
 
 export { countMemory, vram };
