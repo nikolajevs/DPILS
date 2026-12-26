@@ -179,6 +179,8 @@ module.exports = function industry({ cityFile, outFile, ways, nodes, nodeTags, r
   for (const [, , q] of works) for (let i = 0; i + 3 < q.length; i += 2) addSeg(q[i], q[i + 1], q[i + 2], q[i + 3], 4, 'other');
   const area = p => { let a = 0; for (let i = 0, j = p.length - 1; i < p.length; j = i++) a += (p[j][0] + p[i][0]) * (p[j][1] - p[i][1]); return Math.abs(a / 2); };
   const LOOKS = ['panel', 'panel', 'panel', 'panel', 'panel', 'panel', 'mesh', 'mesh', 'bars', 'panel'];
+  // the stretches of an outline that a photo shows: [x, z on it, look]
+  const SEEN = [[52, -1287.7, ['chain', 1.7, '#e4e6e4', ['block', '#e4e6e4']]]];   // 497630974617030 (2020): Višķu 15, white frames of chain-link between white posts along the street
   let outline = 0, outRuns = 0, outGates = 0;
   zones.forEach((z, zi) => {
     if (z.length < 4 || area(z) < 2000) return;
@@ -204,7 +206,9 @@ module.exports = function industry({ cityFile, outFile, ways, nodes, nodeTags, r
     for (const run of runs) {
       let L = 0; for (let i = 1; i < run.pts.length; i++) L += Math.hypot(run.pts[i][0] - run.pts[i - 1][0], run.pts[i][1] - run.pts[i - 1][1]);
       if (L < 6) { prev = null; continue; }
-      works.push([kind, HEIGHT[kind], run.pts.flatMap(s => [r1(s[0]), r1(s[1])])]); outline += L; outRuns++;
+      const seen = run.pts.slice(1).map((s, i) => SEEN.find(([x, z]) => segDist(x, z, [run.pts[i][0], run.pts[i][1], s[0], s[1]]) < 1.5)?.[2]);
+      for (let i = 0, j; i < seen.length; i = j) { for (j = i + 1; j < seen.length && seen[j] === seen[i];) j++; const [k, h, ...more] = seen[i] || [kind, HEIGHT[kind]]; works.push([k, h, run.pts.slice(i, j + 1).flatMap(s => [r1(s[0]), r1(s[1])]), ...more]); }
+      outline += L; outRuns++;
       // a gate across a road between this run and the last one
       const g = run.gap;
       if (prev && g && g.length >= 3 && g.length <= 14 && g.some(s => s[3] === 'road') && g.every(s => s[3] === 'road' || s[3] === 'path')) {

@@ -5,6 +5,7 @@ import { FORT_PAL, fortDrops, fortIn, fortVoid } from '../fortress/index.js';
 import { townOf } from '../fortress/town-houses.mjs';
 import { townHouse, townRoof } from '../fortress/town.js';
 import { fuelDrops } from '../landmarks/fuel.js';
+import { serviceDrops } from '../landmarks/service.js';
 import { spwDrops } from '../landmarks/speedway.js';
 import { LM_OWNED } from '../landmarks/rigas.js';
 import { lmDrops, lmOwns } from '../landmarks/core.js';
@@ -145,7 +146,7 @@ function building(id, late = null) {
     if (!rings.length || SHOP_DROPS.has(id)) return;
     const outer = rings[0], bb = bbox(outer), cx = (bb[0] + bb[2]) / 2, cz = (bb[1] + bb[3]) / 2;
     const fort = !late && fortDrops(outer, bb);   // drawn by buildFortress
-    if (!late && (lmDrops(outer, bb) || fort && fortVoid(bb) || spwDrops(outer, bb) || fuelDrops(id) || ovDrops(outer, bb) || rbDrops(outer, bb))) { lmWarn(id, hallOf(id)); if (style === 12 && !CANOPY_SKIP.has(id) && !fuelDrops(id)) console.warn(`canopy ${id} is drawn by a landmark: add it to CANOPY_SKIP in warehouses.mjs`); return; }   // drawn by buildLandmarks or buildFortress
+    if (!late && (lmDrops(outer, bb) || fort && fortVoid(bb) || spwDrops(outer, bb) || fuelDrops(id) || serviceDrops(id) || ovDrops(outer, bb) || rbDrops(outer, bb))) { lmWarn(id, hallOf(id)); if (style === 12 && !CANOPY_SKIP.has(id) && !fuelDrops(id) && !serviceDrops(id)) console.warn(`canopy ${id} is drawn by a landmark: add it to CANOPY_SKIP in warehouses.mjs`); return; }   // drawn by buildLandmarks or buildFortress
     // on a slope a house stands level at the height of its upper side (no more than 2.5 m over its lowest point, the
     // rest goes into the ground), and the foot of its walls reaches down to the ground on the lower side: a plinth
     const hall = hallOf(id), sq = hall && (hall.ser || hall.hand) ? hall.outer : null;

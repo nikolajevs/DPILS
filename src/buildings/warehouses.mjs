@@ -16,7 +16,7 @@ const WALL_T = 0.4;                         // the walls: metres of brick, concr
 const GATE = { w: 4.6, h: 4.2 }, DOOR = { w: 1.4, h: 2.3 };
 const CEIL = 0.35;                          // the roof's slab over the room: the room is open up to top − CEIL
 // the cadastre ids a landmark draws in its own way (the page drops or claims the house): never hollowed
-const SKIP = new Set([181, 266, 1719, 4119, 4697, 9075, 9077]);   // the fortress, landmarks, schools, shops
+const SKIP = new Set([181, 266, 655, 976, 1463, 1719, 1892, 2373, 4119, 4697, 9075, 9077, 26045]);   // the fortress, landmarks, schools, shops, car services
 
 function hash(n) { n = (n ^ 61) ^ (n >>> 16); n = n + (n << 3); n ^= n >>> 4; n = Math.imul(n, 0x27d4eb2d); n ^= n >>> 15; return (n >>> 0) / 4294967296; }
 const rnd = (i, k) => hash(i * 7919 + k * 104729 + 31);
