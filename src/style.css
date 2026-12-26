@@ -1310,7 +1310,7 @@ body.dead .mp-hints, body.dead .mp-itemhint { display: none; }
 .kit-pack svg, .kit-car svg { color: var(--lb-dim); }
 .kit-pack b { color: var(--lb-gold); margin-left: auto; font-size: 13px; font-variant-numeric: tabular-nums; }
 .kit-row .kit-car > span:not(.gar-thumb) { display: grid; min-width: 0; gap: 2px; }
-.kit-row .kit-car .gar-thumb { width: 39%; flex: none; }
+.kit-row .kit-car .gar-thumb { width: 37%; flex: none; }
 .kit-row .kit-car svg:last-child { margin-left: auto; width: 15px; }
 .lobby-launch { margin-top: auto; position: sticky; bottom: env(safe-area-inset-bottom); z-index: 1; border-radius: 12px; background: #05131e; box-shadow: 0 8px 17px 7px #05131e; }
 .lobby .go { display: flex; align-items: center; justify-content: center; gap: 16px; min-height: clamp(58px, 7.6vh, 78px); font: 600 16px/1.2 var(--f-body);
@@ -1345,6 +1345,10 @@ body.dead .mp-hints, body.dead .mp-itemhint { display: none; }
   .kit-row .kit-gun { padding-block: 8px; }
   .kit-gun .inv-pic { height: clamp(42px, 6.7vh, 58px); margin: 0; }
   .kit-row .kit-car, .kit-row .kit-pack { min-height: 52px; }
+}
+@media (max-width: 1270px) {
+  .kit-row .kit-car svg:last-child { display: none; }
+  .kit-row .kit-car { padding-inline: 9px; }
 }
 @media (max-width: 1100px) {
   .lobby-grid { gap: 24px; }
@@ -1407,7 +1411,6 @@ body.dead .mp-hints, body.dead .mp-itemhint { display: none; }
   .kit-row .kit-gun { grid-template-columns: 1fr; }
   .kit-gun .inv-pic { height: 46px; }
   .kit-row .kit-pack, .kit-row .kit-car { min-height: 58px; gap: 6px; font-size: 13px; }
-  .kit-row .kit-car svg:last-child { display: none; }
   .lobby .go { font-size: 14px; gap: 10px; }
   .lobby .go b { font-size: 17px; }
   #goServer { padding-left: 10px; }
@@ -1447,9 +1450,13 @@ body.dead .mp-hints, body.dead .mp-itemhint { display: none; }
   .char-cards { grid-auto-columns: minmax(46px, 1fr); gap: 5px; }
   .lobby .char-img { height: 54px; }
   .lobby-side { --pad: 12px; }
-  .kit-row .kit-car svg:last-child { display: none; }
   .lobby .go { min-height: 48px; padding-block: 10px; }
   .lobby .go b { font-size: 17px; }
+}
+@media (min-width: 700px) and (max-width: 765px) and (max-height: 620px) {
+  .lobby .step-head { gap: 8px; }
+  .lobby .lobby-team { flex: none; max-width: 110px; }
+  .lobby-team svg { display: none; }
 }
 
 /* Home. The menu and lobby each have their own illustration, independent of the 3D canvas. */
