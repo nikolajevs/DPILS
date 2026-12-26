@@ -392,19 +392,19 @@ function badges() {
 }
 function rows() {
   const t = SOC.team, text = $('teamRowText'), lob = $('lobbyTeamText');
-  text.textContent = ''; lob.textContent = '';
-  if (!account()) { text.textContent = 'Команды: войдите, чтобы играть вместе с друзьями'; lob.textContent = 'Команда: нужен аккаунт'; }
-  else if (SOC.off) { text.textContent = 'Команды на этом сервере выключены'; lob.textContent = ''; }
-  else if (!SOC.on) { text.textContent = 'Команды: подключаюсь…'; lob.textContent = 'Команда: подключаюсь…'; }
+  text.textContent = ''; lob.textContent = t ? t.name : 'Команда';
+  $('bTeamLobby').title = t ? 'Команда «' + t.name + '» · в сети ' + t.members.filter(m => m.where).length + ' из ' + t.members.length
+    : SOC.invites.length ? 'Приглашения в команду' : 'Создать команду или присоединиться';
+  if (!account()) { text.textContent = 'Команды: войдите, чтобы играть вместе с друзьями'; }
+  else if (SOC.off) { text.textContent = 'Команды на этом сервере выключены'; }
+  else if (!SOC.on) { text.textContent = 'Команды: подключаюсь…'; }
   else if (t) {
     const on = t.members.filter(m => m.where).length;
     text.append(tagChip(t.tag), ' ', h('b', { text: t.name }), ' · в сети ' + on + ' из ' + t.members.length);
-    lob.append(tagChip(t.tag), ' ', h('b', { text: t.name }), ' · в сети ' + on + ' из ' + t.members.length + ' — в бою каждый сам за себя, а вы союзники');
   } else if (SOC.invites.length) {
     const i = SOC.invites[0];
     text.append('Вас пригласили в команду ', tagChip(i.tag), ' ', h('b', { text: i.name }));
-    lob.append('Вас пригласили в команду ', tagChip(i.tag), ' ', h('b', { text: i.name }));
-  } else { text.textContent = 'Вы не в команде — создайте свою и пригласите друзей'; lob.textContent = 'Без команды вы сами за себя: соберите друзей, чтобы воевать вместе'; }
+  } else { text.textContent = 'Вы не в команде — создайте свою и пригласите друзей'; }
   $('bTeamStartL').textContent = SOC.team ? 'Моя команда' : 'Команда';
 }
 function refresh() { rows(); badges(); render(); }
