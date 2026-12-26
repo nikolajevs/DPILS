@@ -27,7 +27,7 @@ function openHelpers(most = 4) {
       const h = { w: new Worker(new URL('./helper-worker.mjs', import.meta.url), { type: 'module' }), busy: 0 }; t.crew.push(h);
       h.w.onmessage = ({ data: m }) => {
         const p = t.wait.get(m.id); if (!p) return; t.wait.delete(m.id); h.busy--;
-        if (!m.error) p.done({ out: m.out, by: h }); else { p.no(Object.assign(new Error(m.error), { back: m.back })); fail(t, m.error); }
+        if (!m.error) p.done({ out: m.out, by: h }); else { p.no(Object.assign(new Error(m.error), { back: m.back })); if (!m.own) fail(t, m.error); }   // own: a file that did not come (src/core/ready.js), nothing wrong with the helper
         if (t.crew.length) feed(t); else if (!holds(t, h)) h.w.terminate();
       };
       h.w.onerror = h.w.onmessageerror = e => { if (e.preventDefault) e.preventDefault(); fail(t, e.message || 'it did not start', h); };

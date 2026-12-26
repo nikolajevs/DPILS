@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { SIGNALS } from './street-tags.js';
 import { inBuilding, matPlain } from './data.js';
-import { addPole, poleSpot, rangeFall } from './poles.js';
+import { POLE_STAT, addPole, poleSpot, rangeFall, standPole } from './poles.js';
+import { geoIn, geoOut, snapGeo } from '../core/ready.js';
 import { STATE } from '../core/state.js';
 import { U, hook, scene } from '../render/renderer.js';
 import { GB, box, lathe, polyA } from '../core/geometry.js';
@@ -216,18 +217,31 @@ function buildSignals(sorted, ZR, ZB, marks, WHITE, N18, outFil, reserve, tracks
   });
   roundabouts(sorted, ZB, quad, reserve);
   // both meshes keep their own geometry (not batched: userData.moves), so a knocked post can turn its vertices
-  const pm = post.mesh(matPlain); if (pm) { pm.castShadow = pm.receiveShadow = true; pm.userData.moves = true; scene.add(pm); }
-  const lm = lens.mesh(hook(new THREE.MeshBasicMaterial({ vertexColors: true }), 'signal-lens', sh => {
-    sh.uniforms.uSigTime = U.time;
-    sh.vertexShader = 'uniform float uSigTime;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n' + CYCLE);
-  }));
-  if (lm) { lm.userData.moves = true; scene.add(lm); }
-  if (pm) for (const [bx, bz, lift, top, p0, p1, l0, l1] of posts) {
-    const parts = [{ geo: pm.geometry, v0: p0, v1: p1, nrm: true }]; if (lm && l1 > l0) parts.push({ geo: lm.geometry, v0: l0, v1: l1 });   // the lenses' normals carry their roles
-    addPole(bx, bz, 0.12, rangeFall('signal', parts, bx, lift, bz, top - lift));
-  }
+  layPosts(...[post, lens].map(b => { const m = b.mesh(null); return m && snapGeo(m.geometry); }), posts, addPole);
   return groups.size;
 }
+// the meshes of the posts and of the lenses, and each post as a pole a car can knock down: pole(x, z, its radius, how it falls), or its number of before (signalsReady)
+let laid = null;
+function layPosts(postGeo, lensGeo, posts, pole) {
+  const pm = postGeo && new THREE.Mesh(postGeo, matPlain); if (pm) { pm.castShadow = pm.receiveShadow = true; pm.userData.moves = true; scene.add(pm); }
+  const lensMat = hook(new THREE.MeshBasicMaterial({ vertexColors: true }), 'signal-lens', sh => {
+    sh.uniforms.uSigTime = U.time;
+    sh.vertexShader = 'uniform float uSigTime;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n' + CYCLE);
+  }), lm = lensGeo && new THREE.Mesh(lensGeo, lensMat);
+  if (lm) { lm.userData.moves = true; scene.add(lm); }
+  const ids = [];
+  if (pm) posts.forEach(([bx, bz, lift, top, p0, p1, l0, l1], k) => {
+    const parts = [{ geo: pm.geometry, v0: p0, v1: p1, nrm: true }]; if (lm && l1 > l0) parts.push({ geo: lm.geometry, v0: l0, v1: l1 });   // the lenses' normals carry their roles
+    ids.push(pole(bx, bz, 0.12, rangeFall('signal', parts, bx, lift, bz, top - lift), k));
+  });
+  laid = { postGeo, lensGeo, posts, ids };
+}
+// for the finished streets (src/world/streets-ready.js): the circles of the posts lie in COL already
+const signalsReady = {
+  out: () => ({ post: laid.postGeo && geoOut(laid.postGeo), lens: laid.lensGeo && geoOut(laid.lensGeo), posts: laid.posts, ids: laid.ids, stat: { ...POLE_STAT } }),
+  lay(v) { layPosts(v.post && geoIn(v.post), v.lens && geoIn(v.lens), v.posts, (x, z, r, fall, k) => { standPole(v.ids[k], x, z, fall); return v.ids[k]; }); Object.assign(POLE_STAT, v.stat); },
+  done() { laid = null; },
+};
 /* Give way at the roundabouts: the traffic on the ring goes first. The rings are those streets.js found and drew as one
    closed circle each (src/world/roundabouts.js, L.ring): the two of Latgales iela, the fortress, Vidzemes, Smiltenes
    iela and the rest. Every street that ends on it gets the broken transverse line across the lanes coming in, 0.8 m
@@ -288,4 +302,4 @@ const CYCLE = `{
   if (!on) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
 }`;
 
-export { buildSignals };
+export { buildSignals, signalsReady };

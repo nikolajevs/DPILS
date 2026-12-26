@@ -44,4 +44,7 @@ function eachSlab(x0, z0, x1, z1, fn) {
   }
 }
 
-export { WH, eachSlab, walkH, walkSlab };
+// for the finished streets (src/world/streets-ready.js)
+const slabsReady = { settle(on) { const all = SLABS.splice(0); SG.clear(); for (const { r, h, lift } of all) walkSlab(on(r), h, lift); }, out: () => SLABS.map(({ r, h, lift }) => [r, h, lift]), lay(v) { for (const [r, h, lift] of v) walkSlab(r, h, lift); } };
+
+export { WH, eachSlab, slabsReady, walkH, walkSlab };

@@ -8,7 +8,7 @@ import { BAKED } from '../render/world-space.js';
 import { drawBaked, onGround } from '../world/bake.js';
 import { due, pause } from '../core/pause.js';
 import { GB, box, polyA } from '../core/geometry.js';
-import { area2, bbox, hash, hb, noise2, pip, reversed, sh, triangulate } from '../core/util.js';
+import { area2, bbox, hash, hb, inside, noise2, reversed, sh, triangulate } from '../core/util.js';
 
 /* ---- Gubiščes ezers and Aizpilsētas parks on its northern shore ----
    The lake (relation 6865444) is a chain of three basins half grown over with reeds: OSM maps 17 reed beds, fens and
@@ -90,7 +90,7 @@ async function reeds() {
   const tiles = new Map(), add = (x, z, s, h) => { const k = Math.floor(x / 120) * 1000 + Math.floor(z / 120); let t = tiles.get(k); if (!t) tiles.set(k, t = { cx: (Math.floor(x / 120) + 0.5) * 120, cz: (Math.floor(z / 120) + 0.5) * 120, l: [] }); t.l.push(x, z, s, h); };
   const fillB = new GB(false);
   for (const [kind, pts] of GUB_WET) {
-    const r = ringOf(pts), bb = bbox(r), tall = kind === 'reedbed', step = tall ? 1.0 : 1.2, col = hb(tall ? '#4d5a2c' : '#566535');
+    const r = ringOf(pts), bb = bbox(r), within = inside(r), tall = kind === 'reedbed', step = tall ? 1.0 : 1.2, col = hb(tall ? '#4d5a2c' : '#566535');
     const t0 = triangulate([r]), { flat, tris } = TERR.on ? subTris(t0.flat, t0.tris, 0.25) : t0, v0 = fillB.v; fillB.ensure(flat.length / 2);
     const colAt = (x, z) => sh(col, 0.93 + hash(x * 0.3 + z) * 0.12);
     for (let i = 0; i < flat.length; i += 2) fillB.vert(flat[i], 0, flat[i + 1], 0, 1, 0, colAt(flat[i], flat[i + 1]));
@@ -99,7 +99,7 @@ async function reeds() {
     for (let x = bb[0] - REED_EDGE + step / 2; x < bb[2] + REED_EDGE; x += step) {
       if (due()) await pause();
       for (let z = bb[1] - REED_EDGE + step / 2; z < bb[3] + REED_EDGE; z += step) {
-        const px = x + (hash(x * 7.3 + z * 1.9) - 0.5) * step * 0.9, pz = z + (hash(x * 2.1 + z * 5.7) - 0.5) * step * 0.9; if (!pip(px + moved(px, pz, 0), pz + moved(px, pz, 50), r)) continue;
+        const px = x + (hash(x * 7.3 + z * 1.9) - 0.5) * step * 0.9, pz = z + (hash(x * 2.1 + z * 5.7) - 0.5) * step * 0.9; if (!within(px + moved(px, pz, 0), pz + moved(px, pz, 50))) continue;
         const h = tall ? 1.5 + hash(px * 3.3 + pz * 9.1) * 1.1 : 0.6 + hash(px * 3.3 + pz * 9.1) * 0.5; add(px, pz, 0.9 + hash(px + pz * 3) * 0.4, h);
       }
     }

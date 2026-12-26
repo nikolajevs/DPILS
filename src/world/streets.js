@@ -1,9 +1,12 @@
-﻿import { STATE } from '../core/state.js';
+﻿import * as THREE from 'three';
+import { STATE } from '../core/state.js';
+import { maker } from '../core/made.mjs';
+import { fineOf, geoIn, geoOut, snap, snapGeo } from '../core/ready.js';
 import { due, pause } from '../core/pause.js';
 import { CARROAD, TRAMGRID } from '../transit/transit.js';
 import { fortBridgeLine, fortSkipLine, fortYardLine } from '../fortress/index.js';
 import { gfSkipLine } from '../landmarks/griva-fortress.js';
-import { worksSkipLine } from '../landmarks/industry.js';
+import { worksLinesDone, worksSkipLine } from '../landmarks/industry.js';
 import { airOnLine } from '../landmarks/air-bridge.js';
 import { gubOnLine } from '../landmarks/gubisce.js';
 import { deckOver, jnFix, jnOf } from '../landmarks/junction.js';
@@ -268,6 +271,24 @@ function joinVienibas(dp, ends, hw) {
   }
   return null;
 }
+
+// the drop of a kerb at a crossing (kerbDrop and slabRamp in buildLines): KDROP over it, back to CH from KD0 to KD1 metres along the street
+const KDROP = 0.02, KD0 = 2.2, KD1 = 3.7;
+const zAlong = (Z, x, z) => (x - Z.x) * Z.tx + (z - Z.z) * Z.tz;
+const dropZ = (Z, x, z) => { const d = Math.abs(zAlong(Z, x, z)); return d <= KD0 ? KDROP : d >= KD1 ? CH : KDROP + (CH - KDROP) * (d - KD0) / (KD1 - KD0); };
+/* The walk height of a slab piece ramped down at the zebras Zs: WH, less the drop of the kerb at its road edge, which
+   fades out across the slab of width w to its back edge — the surface the ramp is drawn with, so the feet go down the
+   ramp to the road instead of stepping off a ledge the eye does not see. */
+const rampWalk = maker('rampWalk', (Zs, w) => (x, z) => {
+  let h = WH;
+  for (const Z of Zs) { const c = Math.abs((x - Z.x) * -Z.tz + (z - Z.z) * Z.tx) - Z.hw, t = c < 0 ? 0 : c > w ? 1 : c / w;
+    const hz = WH - (CH - dropZ(Z, x, z)) * (1 - t); if (hz < h) h = hz; }
+  return h > 0 ? h : 0; });
+
+/* What of a line is read once the streets stand: the map (src/ui/map.js), the routes and the trains (src/transit), the
+   bots (src/game/spawn-spot.js), Rīgas iela (src/landmarks/rigas.js). The rest, the heights of its deck and the cuts of its
+   ends, goes with the build */
+const lineOf = ({ cls, name, pts, bridge, bb, w, zone, side, one, ring, raw, isDual, dp }) => ({ cls, name, pts, bridge, bb, w, zone: zone || 0, side: side || 0, one: !!one, ring: !!ring, raw: !!raw, isDual: !!isDual, dp: isDual ? dp : null });
 
 const LAMPS = [];
 async function buildLines() {
@@ -1300,29 +1321,18 @@ async function buildLines() {
      back to CH over 1.5 m either side, and the road edge of the sidewalk slab comes down with it — the ramps of the
      crossings of the city. A kerb run or a slab edge gets points where the drop starts and ends, so the stones step
      down and the slab slopes where they should (kerbDrop, slabRamp). */
-  const KDROP = 0.02, KD0 = 2.2, KD1 = 3.7;
   // the zebras of street li near the points P ({x, z}); null where there are none
   function zebrasOf(li, P) {
     let near = null;
     for (let i = 0; i < P.length - 1; i++) { const a = P[i], b = P[i + 1];
       ZEB.near((a.x + b.x) / 2, (a.z + b.z) / 2, Math.hypot(b.x - a.x, b.z - a.z) / 2 + KD1 + 1, id => { const Z = ZB[id]; if (Z && Z.li === li) (near || (near = new Set())).add(Z); }); }
     return near ? [...near] : null; }
-  const zAlong = (Z, x, z) => (x - Z.x) * Z.tx + (z - Z.z) * Z.tz;
   // the height of the kerb at (x, z) by the zebras Zs: KDROP across them, CH past the ramps
-  const dropZ = (Z, x, z) => { const d = Math.abs(zAlong(Z, x, z)); return d <= KD0 ? KDROP : d >= KD1 ? CH : KDROP + (CH - KDROP) * (d - KD0) / (KD1 - KD0); };
   function dropH(Zs, x, z) {
     let h = CH;
     for (const Z of Zs) { if (Math.abs((x - Z.x) * -Z.tz + (z - Z.z) * Z.tx) > Z.hw + 1.5) continue;
       const hz = dropZ(Z, x, z); if (hz < h) h = hz; }
     return h; }
-  /* The walk height of a slab piece ramped down at the zebras Zs: WH, less the drop of the kerb at its road edge, which
-     fades out across the slab of width w to its back edge — the surface the ramp is drawn with, so the feet go down the
-     ramp to the road instead of stepping off a ledge the eye does not see. */
-  const rampWalk = (Zs, w) => (x, z) => {
-    let h = WH;
-    for (const Z of Zs) { const c = Math.abs((x - Z.x) * -Z.tz + (z - Z.z) * Z.tx) - Z.hw, t = c < 0 ? 0 : c > w ? 1 : c / w;
-      const hz = WH - (CH - dropZ(Z, x, z)) * (1 - t); if (hz < h) h = hz; }
-    return h > 0 ? h : 0; };
   // the points P with points added where a drop starts and ends, made by lerp(a, b, t, i) between P[i] and P[i + 1]
   function dropSplit(Zs, P, lerp) {
     const out = [];
@@ -1825,6 +1835,7 @@ async function buildLines() {
   }
   STATE.GBC = null; zSeen = new Int32Array(ZR.s.length / 6);   // clipRuns (corners) needs it before the slabs
   corners();
+  snap(groups[4].pos, fineOf('position')); roadTris = groups[4].ni;
   buildRoadSurf(groups[4]);   // the carriageways the skirt feet must meet (src/world/streets.js, footAt)
   // Meet both streets at the kerb. Cutting one top against a sampled edge of the other left triangular gaps.
   if (TERR.on) for (let k = SLABS.length - 1; k >= 0; k--) { const cut = offBank(SLABS[k]); if (cut) SLABS.splice(k, 1, ...cut); }
@@ -1845,7 +1856,7 @@ async function buildLines() {
     }
     let wH = WH;   // the walk height: WH, or a function of (x, z) down the ramps of the crossings
     { const a0 = S.v ? S.A[0] : S.off - S.hw, b0 = S.v ? S.B[0] : S.off + S.hw, fr = Math.abs(a0) < Math.abs(b0), q = fr ? q0 : q1, r = slabRamp(S.li, q);   // the ramps of the crossings on the road edge
-      if (r !== q) { if (fr) q0 = r; else q1 = r; const Zs = zebrasOf(S.li, q); if (Zs) wH = rampWalk(Zs, Math.max(0.5, Math.abs(b0 - a0))); } }
+      if (r !== q) { if (fr) q0 = r; else q1 = r; const Zs = zebrasOf(S.li, q); if (Zs) wH = rampWalk(Zs.map(({ x, z, tx, tz, hw }) => ({ x, z, tx, tz, hw })), Math.max(0.5, Math.abs(b0 - a0))); } }
     q0 = unfold(q0, p, S.E); q1 = unfold(q1, p, S.E); if (q0.length < 2 || q1.length < 2) continue;
     for (const [A, B] of slabPieces(S.li, p, q0, q1, clipEdge(S.li, p, q0), clipEdge(S.li, p, q1))) {
       let ring = []; for (const q of A) ring.push(q.x, q.z); for (let j = B.length - 1; j >= 0; j--) ring.push(B[j].x, B[j].z);
@@ -1900,24 +1911,41 @@ async function buildLines() {
   asphalt = null;
   for (const Hh of HATCH) { if (due()) await pause(); STATE.GBC = Hh.gbc; hatch(marks, Hh.p, Hh.A, Hh.B, Hh.s, WHITE, (x, z, tx, tz, ex, ez) => inZones(zonesNear(Hh.li, x, z, 0.2, tx, tz), 'e', x, z) || inZones(zonesNear(Hh.li, ex, ez, 0.2, tx, tz), 'e', ex, ez) || (sorted[Hh.li].isDual && overMid(Hh.li, x, z))); }
   STATE.GBC = null;
-  const orders = [-37, -37, -36, -35, -34, -33], mats = [M_STREAM, M_PAVE, M_DIRT, M_BALLAST, M_ASPH, M_MARK];
-  groups.forEach((g, k) => { const m = g.mesh(mats[k]); if (m) { m.renderOrder = orders[k] + (k === 0 ? -0.5 : 0); m.frustumCulled = false; m.receiveShadow = true; scene.add(m); } });
-  // The ground layers have no depth writes. Parking lots must not paint over a raised
-  // walk, leaving just its vertical faces across the driveway. Keep flat paths below lots.
-  for (const [g, mat] of [[walk, M_PAVE], [walkAsph, M_ASPH]]) {
-    const m = g.mesh(mat); if (!m) continue;
-    m.renderOrder = -34.2; m.frustumCulled = false; m.receiveShadow = true; scene.add(m);
-  }
+  const drawn = b => mat => { const m = b.mesh(mat); return m && snapGeo(m.geometry); };
+  [...groups, walk, walkAsph].forEach((b, k) => laySheet(k, drawn(b)));
   drawSmallBridges(extra, sorted);
-  const em = extra.mesh(matPlain); if (em) { em.castShadow = em.receiveShadow = true; scene.add(em); }
-  // the sides of the slabs cast no shadow: the one towards a house, its back to the sun, stood right at the foot of the
-  // wall and of the steps, and the soft edge of the shadow map laid a dirty band on them over the paving
-  const sm = skirts.mesh(matPlain); if (sm) { sm.receiveShadow = true; scene.add(sm); }
-  const km = kerbs.mesh(kerbMaterial()); if (km) { km.castShadow = km.receiveShadow = true; scene.add(km); }   // the kerb stones (src/world/kerbs.js)
-  const wm = wear.mesh(wearMat()); if (wm) { wm.renderOrder = -33.6; wm.frustumCulled = false; wm.receiveShadow = true; scene.add(wm); }
+  [extra, skirts, kerbs, wear].forEach((b, k) => laySheet(DEPTH_AT + k, drawn(b)));
   await buildStreetWear(sorted);   // covers, patches, stains and the weeds of the kerbs (src/world/streetwear.js)
   zCache.clear(); JOBS.length = HATCH.length = 0;   // the callbacks of the walk keep all of this function alive: 45 MB of what only the drawing needs
+  LINES.forEach((l, i) => { LINES[i] = lineOf(l); });
+  worksLinesDone();
 }
-export { LAMPS, buildLines, ribbon };
+
+/* The meshes of the streets over the whole city, in the order they join the scene, whether they were drawn just now or come
+   finished (src/world/streets-ready.js): the material, the place in the order of drawing, casts and gets a shadow, culled.
+   The ground layers have no depth writes. Parking lots must not paint over a raised walk, leaving just its vertical faces
+   across the driveway: the walks lie at −34.2, over the lots, flat paths below them.
+   The sides of the slabs (skirts) cast no shadow: the one towards a house, its back to the sun, stood right at the foot of
+   the wall and of the steps, and the soft edge of the shadow map laid a dirty band on them over the paving. */
+const SHEETS = [
+  [() => M_STREAM, -37.5], [() => M_PAVE, -37], [() => M_DIRT, -36], [() => M_BALLAST, -35], [() => M_ASPH, -34], [() => M_MARK, -33],
+  [() => M_PAVE, -34.2], [() => M_ASPH, -34.2],
+  [() => matPlain, 0, true, true], [() => matPlain, 0, false, true], [() => kerbMaterial(), 0, true, true], [() => wearMat(), -33.6]];   // extra, skirts, the kerb stones (src/world/kerbs.js), the wear
+const DEPTH_AT = 8;   // the small bridges lay their copy in the depth buffer before this one
+let laid = [], roadTris = 0;   // the geometries laid, till the streets stand; the indices of the carriageways when their surface was read
+function laySheet(k, geo) {   // geo(the material): its geometry, null: nothing drawn
+  const [mat, order, casts, culled] = SHEETS[k], M = mat(), g = laid[k] = geo(M); if (!g) return;
+  const m = new THREE.Mesh(g, M); m.renderOrder = order; m.frustumCulled = !!culled; m.castShadow = !!casts; m.receiveShadow = true; scene.add(m);
+}
+const sheetsReady = {
+  out: () => ({ geos: laid.map(g => g && geoOut(g)), roadTris, LAMPS }),
+  lay(v, decks) {
+    LAMPS.push(...v.LAMPS); roadTris = v.roadTris;
+    v.geos.forEach((o, k) => { if (k === DEPTH_AT) decks(); laySheet(k, () => o && geoIn(o)); });
+    const a = laid[4]; if (a) buildRoadSurf({ ni: roadTris, pos: a.attributes.position.array, idx: a.index.array });
+  },
+  done() { laid = []; },
+};
+export { LAMPS, buildLines, ribbon, sheetsReady };
 
 

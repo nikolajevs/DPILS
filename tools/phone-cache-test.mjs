@@ -3,6 +3,7 @@
    is not kept, everything of the game's server passes by, and without a list, room or storage the page gets its files as
    before. Run by npm test. */
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileList } from './file-list.mjs';
@@ -80,7 +81,7 @@ const FILES = { 'citydata.js': 'city 1', 'models/small/ak.glb': 'gun 1', 'textur
 }
 {   // what is not the worker's
   const w = world({ ...FILES }); await w.open();
-  for (const u of ['assets/main-abc.js', 'auth/me?key=1', 'health', 'stash', 'leaderboard?period=all', 'admin', 'sw.js', 'index.html', 'citydata.js?x=1', 'https://fonts.test/citydata.js', 'manifest.webmanifest']) ok(`${u} is not touched`, (await w.get(u)).passed);
+  for (const u of ['assets/main-abc.js', 'assets/helper-worker-abc.js', 'auth/me?key=1', 'health', 'stash', 'leaderboard?period=all', 'admin', 'sw.js', 'index.html', 'citydata.js?x=1', 'https://fonts.test/citydata.js', 'manifest.webmanifest']) ok(`${u} is not touched`, (await w.get(u)).passed);
   ok('a post is not touched', (await w.get('citydata.js', { method: 'POST' })).passed);
   ok('a part of a file is not touched', (await w.get('sounds/shot.mp3', { headers: { range: 'bytes=0-1' } })).passed);
   const r = await w.get('models/none.glb'); ok('a missing file is missing', r.text === 'no' && w.store.size === 0);
@@ -103,6 +104,10 @@ const FILES = { 'citydata.js': 'city 1', 'models/small/ak.glb': 'gun 1', 'textur
   ok('the city data are in the list', boot.length > 10 && boot.every(f => list[f]));
   let left = ''; for (const n in list) if ((await w.get(encodeURI(n))).passed) left = n;
   ok(`${left} is in the list, and the worker does not take it`, !left);
+  // the finished parts of the city: those of the page of now, by the names the build gives them
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dpils-list-')), part = 'ready-streets-0123456789.bin'; fs.mkdirSync(dir + '/assets'); fs.writeFileSync(`${dir}/assets/${part}`, 'x'); fs.writeFileSync(dir + '/assets/main-abc.js', 'x');
+  const l2 = fileList([], dir, ['main-abc.js', part]); fs.rmSync(dir, { recursive: true });
+  ok('a finished part is in the list, the code is not', Object.keys(l2).join() === 'assets/' + part); ok('and the worker takes it', !(await w.get('assets/' + part)).passed);
   ok('sw.js is built', STATIC.includes('sw.js') && !list['sw.js']);
 }
 console.log(`phone cache: ${passed} passed, ${failed} failed`);

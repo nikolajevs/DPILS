@@ -89,6 +89,9 @@ import './world/tram-wires.js';
 import './world/overpass.js';
 import './world/bridge-vienibas.js';
 import { buildLines } from './world/streets.js';
+import { streetNames, streetsDone, streetsIn, streetsOut, streetsSettle } from './world/streets-ready.js';
+import { askReady, takeReady } from './core/ready.js';
+import { pack } from './core/ready-pack.mjs';
 import { buildGround, groundDepth, startDepth, startGround } from './world/ground.js';
 import { buildShore } from './world/shore.js';
 import { COL, M_ASPH, M_BALLAST, M_DIRT, M_LAND, M_MARK, M_PAVE, M_STREAM, makeMaterials, matFac, matPlain, matRoof } from './world/data.js';
@@ -148,7 +151,7 @@ const step = (key, text, share = 1, reported = false) => {
     if (!TOUCH && !TOOL.lean) models.then(lobby);
     // the heights first: the helpers beside the page cut the ground to them (src/world/ground-jobs.js) while the page
     // paints the textures and plans the houses, which do not stand on it
-    openHelpers();
+    openHelpers(); askReady('streets', streetNames);   // the streets come finished, if the site has them (src/core/ready.js)
     await step('materials', 'Рисую фасады и крыши…'); await terrainInit(); await startGround();
     await makeMaterials(); await kitMaterials(); STATE.goldGB = new GB(false); await rest();
     setCycle(); await rest();
@@ -162,7 +165,8 @@ const step = (key, text, share = 1, reported = false) => {
     if (TOUCH) ask([inBatches([matFac, STATE.matSer, matRoof, matKit, matPlain, M_ASPH, M_PAVE, M_LAND, M_DIRT, M_MARK, M_STREAM, M_BALLAST])]);
     await planHalls();
     await step('ground', 'Заливаю Даугаву и озёра…'); await buildGround(); shaders();
-    await step('lines', 'Прокладываю улицы, тротуары и рельсы…'); await buildLines(); shaders();
+    await step('lines', 'Прокладываю улицы, тротуары и рельсы…'); const laid = await takeReady('streets', streetsIn); if (!laid) { await buildLines(); streetsSettle(); }
+    await TOOL.ready?.('streets', laid, () => pack(streetsOut())); streetsDone(); shaders();   // ready: tools/ready.mjs
     startRoutes();   // the routes of the buses and trams on the streets laid now, found beside the page (src/transit/transit.js)
     const N = C.b.length;
     for (let i = 0; i < N; i += 4000) { const j = Math.min(N, i + 4000); await step('houses', 'Строю дома: ' + j.toLocaleString('ru') + ' из ' + N.toLocaleString('ru') + '…', (j - i) / N); await buildBuildings(i, j); }
@@ -172,7 +176,7 @@ const step = (key, text, share = 1, reported = false) => {
     await buildShore();   // the Daugava shore: shoal, reeds, boulders and the fortress promenade (src/world/shore.js)
     buildersDone(true);   // the walls of the landmarks are meshes now
     await startDepth();   // the depth grids under the ground layers, now that all of them are drawn: how deep, worked out beside the page (src/world/ground.js)
-    shaders(); cutEarly(scene);   // from here on nothing is added to the ground, the streets and the landmarks: the helpers cut them into tiles
+    shaders(); if (!TOUCH) cutEarly(scene);   // from here on nothing is added to the ground, the streets and the landmarks: the helpers cut them into tiles (a phone gained nothing by it and held 90 MB more, docs/mobile/findings.md)
     keepHouses(400);   // the lamps ask for the rooms of every house near them, once each
     await rest(); await buildLamps(); buildWires(); relight(); shaders();
     await buildLadders();   // the fire ladders up to the roofs, once every wall, fence and lamp they must keep clear of stands

@@ -18,6 +18,12 @@ function area2(r) { let s = 0; const n = r.length >> 1; for (let i = 0, j = n - 
 function reversed(r) { const n = r.length >> 1, o = new Float32Array(r.length); for (let i = 0; i < n; i++) { o[2 * i] = r[2 * (n - 1 - i)]; o[2 * i + 1] = r[2 * (n - 1 - i) + 1]; } return o; }
 function bbox(r) { let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (let i = 0; i < r.length; i += 2) { const x = r[i], z = r[i + 1]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; } return [x0, z0, x1, z1]; }
 function pip(x, z, r) { let c = false; const n = r.length >> 1; for (let i = 0, j = n - 1; i < n; j = i++) { const xi = r[2 * i], zi = r[2 * i + 1], xj = r[2 * j], zj = r[2 * j + 1]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; }
+/* pip for a ring asked thousands of times: r's edges once in an array of one kind, → (x, z) => is it inside. pip meets lists and
+   arrays of every kind, and the browser then reads each number of them four times slower */
+function inside(r) {
+  const n = r.length >> 1, e = new Float64Array(4 * n); for (let i = 0, j = n - 1; i < n; j = i++) e.set([r[2 * i], r[2 * i + 1], r[2 * j], r[2 * j + 1]], 4 * i);
+  return (x, z) => { let c = false; for (let k = 0; k < e.length; k += 4) { const zi = e[k + 1], zj = e[k + 3]; if ((zi > z) !== (zj > z) && x < (e[k + 2] - e[k]) * (z - zi) / (zj - zi) + e[k]) c = !c; } return c; };
+}
 function obb(r) {
   const n = r.length >> 1; let best = null;
   for (let i = 0; i < n; i++) {
@@ -64,4 +70,4 @@ function insetOk(r, q) {
   return true;
 }
 
-export { PB, area2, bbox, dec, edgeN, hash, hb, insetOk, lin, noise2, obb, offsetRing, pick, pip, reversed, rnd, sh, triangulate };
+export { PB, area2, bbox, dec, edgeN, hash, hb, inside, insetOk, lin, noise2, obb, offsetRing, pick, pip, reversed, rnd, sh, triangulate };

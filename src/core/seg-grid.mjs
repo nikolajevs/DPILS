@@ -6,6 +6,12 @@ class SegGrid {
     const i0 = Math.floor(Math.min(x1, x2) / c), i1 = Math.floor(Math.max(x1, x2) / c), j0 = Math.floor(Math.min(z1, z2) / c), j1 = Math.floor(Math.max(z1, z2) / c);
     for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const k = (i + 2000) * 4096 + (j + 2000); let l = this.m.get(k); if (!l) this.m.set(k, l = []); l.push(id); }
   }
+  /* The segments as four lists for a file (src/core/ready-pack.mjs): the x of both ends, one after the other, their z, a, b;
+     and back; redo(on): every coordinate put through on */
+  columns() { const s = this.s, X = [], Z = [], A = [], B = []; for (let o = 0; o < s.length; o += 6) { X.push(s[o], s[o + 2]); Z.push(s[o + 1], s[o + 3]); A.push(s[o + 4]); B.push(s[o + 5]); } return [X, Z, A, B]; }
+  clear() { this.m.clear(); this.s = []; }
+  fill(X, Z, A, B) { for (let i = 0; i < A.length; i++) this.add(X[2 * i], Z[2 * i], X[2 * i + 1], Z[2 * i + 1], A[i], B[i]); }
+  redo(on) { const [X, Z, A, B] = this.columns(); this.clear(); this.fill(X.map(on), Z.map(on), A, B); }
   // the lists cut to what they hold (a list grows by half more than it needs): once the city stands
   trim() { this.s = this.s.slice(); for (const [k, l] of this.m) this.m.set(k, l.slice()); }
   near(x, z, r, fn) {

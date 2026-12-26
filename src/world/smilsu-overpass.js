@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { GB, box, polyA } from '../core/geometry.js';
 import { lmStd } from '../landmarks/index.js';
 import { scene } from '../render/renderer.js';
+import { maker } from '../core/made.mjs';
 import { dec, hb, sh } from '../core/util.js';
 import { C } from '../core/env.js';
 
@@ -73,10 +74,12 @@ function smPatch() {
 }
 // a line of the city data on the deck (the carriageway, the walkway): a bridge with the deck's profile
 function smOnLine(pts) { if (!SM.on) return false; for (let i = 0; i < pts.length; i += 2) if (!smIn(pts[i], pts[i + 1], 1.5)) return false; return true; }
+const smProf = maker('smProf', (pts, cum) => { const n = pts.length >> 1, xAt = s => { let i = 0; while (i < n - 2 && cum[i + 1] < s) i++; const t = Math.max(0, Math.min(1, (s - cum[i]) / Math.max(cum[i + 1] - cum[i], 1e-6))); return pts[2 * i] + (pts[2 * i + 2] - pts[2 * i]) * t; };
+  return s => smH(xAt(s)); });
 function smBridge(pts, hw) {
   const n = pts.length >> 1, cum = [0]; for (let i = 1; i < n; i++) cum.push(cum[i - 1] + Math.hypot(pts[2 * i] - pts[2 * i - 2], pts[2 * i + 1] - pts[2 * i - 1]));
-  const L = Math.max(cum[n - 1], 0.01), xAt = s => { let i = 0; while (i < n - 2 && cum[i + 1] < s) i++; const t = Math.max(0, Math.min(1, (s - cum[i]) / Math.max(cum[i + 1] - cum[i], 1e-6))); return pts[2 * i] + (pts[2 * i + 2] - pts[2 * i]) * t; };
-  const B = { pts, cum, L, H0: smH(pts[0]), H1: smH(pts[2 * n - 2]), hw, prof: s => smH(xAt(s)) }, id = BRIDGES.length; BRIDGES.push(B);
+  const L = Math.max(cum[n - 1], 0.01);
+  const B = { pts, cum, L, H0: smH(pts[0]), H1: smH(pts[2 * n - 2]), hw, prof: smProf(pts, cum) }, id = BRIDGES.length; BRIDGES.push(B);
   for (let i = 0; i < n - 1; i++) BRSEG.add(pts[2 * i], pts[2 * i + 1], pts[2 * i + 2], pts[2 * i + 3], id, i);
   return B;
 }

@@ -7,8 +7,9 @@
 import { readdirSync, statSync } from 'node:fs';
 import { versionOf } from '../server/compress.mjs';
 
-const FOLDERS = /^(models|textures|sounds)(\/|$)/, DATA = /^[\w-]+\.js$/;   // what sw.js keeps (KEPT there); the page, the icons and sw.js itself are not in the list
-function fileList(names, dir = '.') {
+const FOLDERS = /^(models|textures|sounds)(\/|$)/, DATA = /^[\w-]+\.js$/, READY = /^ready-([a-z]+)-[0-9a-f]+\.bin$/;   // what sw.js keeps (KEPT there), READY: the finished parts of the city in assets/ (tools/ready.mjs); the page, the icons and sw.js itself are not in the list
+// code: the files of the bundle, of which the finished parts are kept
+function fileList(names, dir = '.', code = []) {
   const files = {};
   const add = name => {
     const st = statSync(dir + '/' + name);
@@ -16,7 +17,8 @@ function fileList(names, dir = '.') {
     if (!name.endsWith('.md')) files[name] = versionOf(st);
   };
   for (const n of names) if (n !== 'sw.js' && (FOLDERS.test(n) || DATA.test(n))) add(n);
+  for (const f of code) if (READY.test(f)) add('assets/' + f);
   return files;
 }
 
-export { fileList };
+export { READY, fileList };

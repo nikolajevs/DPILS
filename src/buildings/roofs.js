@@ -31,6 +31,8 @@ function wallBottomSet(id, y) {
   if (id >= WB.length) { const n = new Float32Array(Math.max(id + 1, WB.length * 2, 1 << 12)).fill(-Infinity); n.set(WB); WB = n; }
   WB[id] = y;
 }
+// for the finished streets (src/world/streets-ready.js): the walls of its fences and parapets
+const wallsReady = { out: () => ({ WT, WB }), lay(v) { WT = v.WT; WB = v.WB; } };
 const wallBottom = id => id < WB.length ? WB[id] : -Infinity;
 // Absolute vertical bounds for one collision segment. Deck edges have a bottom, supports end below the road. tag: its
 // COL tag (a fence the body climbs over: src/world/climb-tags.mjs)
@@ -133,4 +135,4 @@ function headroom(x, z, feet) {
   }
   return best;
 }
-export { RISE, headroom, roofLift, roofSet, roofY, topSet, wallBottom, wallBottomSet, wallSegment, wallTop, wallTopSet };
+export { RISE, headroom, roofLift, roofSet, roofY, topSet, wallBottom, wallBottomSet, wallSegment, wallTop, wallTopSet, wallsReady };

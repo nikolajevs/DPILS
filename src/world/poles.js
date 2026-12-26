@@ -44,8 +44,11 @@ function poleSpot(x, z, r, ux, uz, ok = null, reach = 8) {
    about its foot, the foot moved by (ox, oy, oz) }, dark: its light out */
 function addPole(x, z, r, fall = null) {
   const id = COL.s.length / 6; COL.add(x, z, x + 0.01, z, r, POLE_TAG); STAT.poles++;
-  if (fall) { const key = keyOf(x, z); POLES.set(id, { id, key, x, z, h: fall.h, kind: fall.kind, set: fall.set, fall: null, at: 0 }); BYKEY.set(key, id); STAT.knockable++; }
+  if (fall) stand(id, x, z, fall);
   return id;
+}
+function stand(id, x, z, fall) {
+  const key = keyOf(x, z); POLES.set(id, { id, key, x, z, h: fall.h, kind: fall.kind, set: fall.set, fall: null, at: 0 }); BYKEY.set(key, id); STAT.knockable++;
 }
 
 /* the car c is at pole id. null — clear of it; else { push: [x, z] — the way out of the standing pole (null: it is down, the
@@ -124,4 +127,4 @@ function rangeFall(kind, parts, x, y0, z, h) {
   } };
 }
 
-export { STAT as POLE_STAT, addPole, hitPole, knockByKey, poleBump, poleFx, poleSpot, polesDown, raisePoles, rangeFall, tickPoles };
+export { STAT as POLE_STAT, addPole, stand as standPole, hitPole, knockByKey, poleBump, poleFx, poleSpot, polesDown, raisePoles, rangeFall, tickPoles };

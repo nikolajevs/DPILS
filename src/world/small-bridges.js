@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { wallSegment } from '../buildings/roofs.js';
 import { GB, polyA } from '../core/geometry.js';
+import { maker } from '../core/made.mjs';
+import { geoIn, geoOut, snapGeo } from '../core/ready.js';
 import { STATE } from '../core/state.js';
 import { hb, sh } from '../core/util.js';
 import { lmBar } from '../landmarks/helpers.js';
@@ -57,15 +59,22 @@ function boardwalk(F) {
   const joins = (x, z) => SMALL.some(O => { if (O === F || !O.small.wood) return false; const l = local(O, x, z); return Math.abs(l.q) < 1.5 && l.out < 1.5; }), e0 = joins(p[0], p[1]), e1 = joins(p[n - 2], p[n - 1]);
   const run = (a, r, max) => a.map((_, k) => { let v = max ? -1e9 : 0, c = 0; for (let j = Math.max(0, k - r); j <= Math.min(m, k + r); j++) { v = max ? Math.max(v, a[j]) : v + a[j]; c++; } return max ? v : v / c; });
   const h = run(run(g, 3, true), 3, false), y = h.map((v, k) => { const s = F.L * k / m, w = Math.min(e0 ? 1 : ease(s / 2.5), e1 ? 1 : ease((F.L - s) / 2.5)); return g[k] * (1 - w) + (v + 0.22) * w; });
-  F.prof = s => { const k = Math.max(0, Math.min(m - 1e-3, s / F.L * m)), j = Math.floor(k); return y[j] + (y[j + 1] - y[j]) * (k - j); }; F.lean = false;
+  F.prof = bogProf(y, F.L); F.lean = false;
 }
+const bogProf = maker('bogProf', (y, L) => { const m = y.length - 1; return s => { const k = Math.max(0, Math.min(m - 1e-3, s / L * m)), j = Math.floor(k); return y[j] + (y[j + 1] - y[j]) * (k - j); }; });
+// the point of the axis of a deck s metres along it
+function axisAt(F, s) { let i = 0; while (i < F.cum.length - 2 && F.cum[i + 1] < s) i++; const t = (s - F.cum[i]) / Math.max(1e-6, F.cum[i + 1] - F.cum[i]); return [F.pts[2 * i] + (F.pts[2 * i + 2] - F.pts[2 * i]) * t, F.pts[2 * i + 1] + (F.pts[2 * i + 3] - F.pts[2 * i + 1]) * t]; }
+// the profile of the deck F beside the deck R of a street, lift over it; flat: all along, else easing to its own ends
+const besideProf = maker('besideProf', (F, R, lift, flat) => { const own = F.H0, own1 = F.H1, L = F.L;
+  return flat ? s => { const l = local(R, ...axisAt(F, s)); return bridgeLevel(R, l.x, l.z) + lift * ease(s / 3); }
+    : s => { const l = local(R, ...axisAt(F, s)), w = ease(Math.min(s, L - s) / 3); return (own + (own1 - own) * s / L) * (1 - w) + (bridgeLevel(R, l.x, l.z) + lift) * w; }; });
 /* A footbridge along a street bridge, or tram tracks on it, goes at its level: the paving flush with the sidewalk, easing
    to the ground at its own ends. flat (street-tags.js deck): a walkway off the side of a street bridge, level all along */
 function joinDecks() {
   for (const F of SMALL) if (F.small.wood) boardwalk(F);
   for (const F of SMALL) {
     const f = F.small; if (f.wood || f.cls <= 4 || f.cls === 8) continue;
-    const at = s => { let i = 0; while (i < F.cum.length - 2 && F.cum[i + 1] < s) i++; const t = (s - F.cum[i]) / Math.max(1e-6, F.cum[i + 1] - F.cum[i]); return [F.pts[2 * i] + (F.pts[2 * i + 2] - F.pts[2 * i]) * t, F.pts[2 * i + 1] + (F.pts[2 * i + 3] - F.pts[2 * i + 1]) * t]; };
+    const at = s => axisAt(F, s);
     let R = null, best = 0; const m = Math.max(4, Math.ceil(F.L));
     for (const O of SMALL) { if (O.small.cls > 4) continue; let k = 0, on = 0;
       for (let j = 0; j <= m; j++) { const [x, z] = at(F.L * j / m), l = local(O, x, z), g = gapTo(O, l); if (l.out < 2 && g < f.q1 + 2.5) k++; if (g < 0) on++; }
@@ -73,9 +82,7 @@ function joinDecks() {
     if (!R) continue;
     // a footway drawn on the deck of the street: the street has the edges and the railings
     if (!f.flat && f.cls !== 9) { let all = true; for (let j = 0; j <= m && all; j++) { const [x, z] = at(F.L * j / m), l = local(R, x, z); all = l.out > 0.5 || gapTo(R, l) + f.q1 < 0.3; } if (all) f.hidden = true; }
-    const lift = f.flat ? WALK : f.up, own = F.H0, own1 = F.H1, L = F.L;
-    F.prof = f.flat ? s => { const l = local(R, ...at(s)); return bridgeLevel(R, l.x, l.z) + lift * ease(s / 3); }
-      : s => { const l = local(R, ...at(s)), w = ease(Math.min(s, L - s) / 3); return (own + (own1 - own) * s / L) * (1 - w) + (bridgeLevel(R, l.x, l.z) + lift) * w; };
+    F.prof = besideProf(F, R, f.flat ? WALK : f.up, f.flat);
     f.of = R; if (f.flat) F.lean = false;
   }
 }
@@ -197,8 +204,12 @@ function drawSmallBridges(G, sorted) {
   const lines = []; for (const l of sorted) if (!l.bridge && l.cls <= 9) for (let i = 0; i + 3 < l.pts.length; i += 2) if (SMALL.some(B => B.L > 24 && !B.small.wood && Math.hypot(l.pts[i] - B.pts[0], l.pts[i + 1] - B.pts[1]) < 250)) lines.push([l.pts[i], l.pts[i + 1], l.pts[i + 2], l.pts[i + 3], l.cls === 8 || l.cls === 9 ? 2 : l.hw || 2]);
   const D = new GB(false);
   SMALL.forEach((B, id) => { if (B.small.hidden) return; drawDeck(G, B, id, lines); depthDeck(D, B); });
-  const m = D.mesh(new THREE.MeshBasicMaterial({ colorWrite: false })); if (m) { m.renderOrder = -36; m.frustumCulled = false; scene.add(m); }
+  const m = D.mesh(null); depthMesh = m && layDepth(snapGeo(m.geometry));
   STATE.GBC = gbc;
 }
+let depthMesh = null;
+function layDepth(g) { const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ colorWrite: false })); m.renderOrder = -36; m.frustumCulled = false; scene.add(m); return m; }
+// for the finished streets (src/world/streets-ready.js): the decks are the entries of BRIDGES
+const smallReady = { out: () => ({ SMALL, depth: depthMesh && geoOut(depthMesh.geometry) }), decks(v) { SMALL.push(...v.SMALL); }, draw(v) { if (v.depth) depthMesh = layDepth(geoIn(v.depth)); } };
 
-export { SMALL, drawSmallBridges, joinDecks, lapEnds, smallDeck };
+export { SMALL, drawSmallBridges, joinDecks, lapEnds, smallDeck, smallReady };

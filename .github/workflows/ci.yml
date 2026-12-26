@@ -1,11 +1,14 @@
 name: CI
 # Ветку проверяет её PR, уже вместе с main. После мержа main проверяет Deploy (deploy.yml), и только если код
 # не тот, что проверен здесь: зелёный прогон оставляет отметку checked-<дерево git>, по ней Deploy узнаёт его.
+# Рядом с тестами делаются готовые части города для телефонов (tools/ready.mjs): Deploy кладёт на сайт их же.
 on:
   pull_request:
 jobs:
-  build:   # имя обязательной проверки main: job идёт и для PR с одной документацией, но без тестов и сборки
+  tests:   # идёт и для PR с одной документацией, но без тестов и сборки
     runs-on: ubuntu-latest
+    outputs:
+      tree: ${{ steps.what.outputs.tree }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -33,13 +36,54 @@ jobs:
         if: steps.what.outputs.code
       - run: npm run build
         if: steps.what.outputs.code
+  ready:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Что изменилось
+        id: what
+        run: |
+          changed="$(git diff --no-renames --name-only HEAD^1 HEAD)"
+          if [ -z "$changed" ] || grep -qvE '\.md$' <<< "$changed"; then
+            echo "code=1" >> "$GITHUB_OUTPUT"
+            echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
+          else
+            echo "Только документация: тесты и сборка не нужны"
+          fi
+      - uses: actions/setup-node@v4
+        if: steps.what.outputs.code
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+        if: steps.what.outputs.code
+      - name: Готовые части города и их проверка
+        if: steps.what.outputs.code
+        run: node tools/ready.mjs --make "$RUNNER_TEMP/ready"
+      - uses: actions/upload-artifact@v4
+        if: steps.what.outputs.code
+        with:
+          name: ready-${{ steps.what.outputs.tree }}
+          path: ${{ runner.temp }}/ready
+          retention-days: 7
+          compression-level: 0
+          overwrite: true
+  build:   # имя обязательной проверки main: зелёная, только если зелёные обе
+    needs: [tests, ready]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: '[ "${{ needs.tests.result }}" = success ] && [ "${{ needs.ready.result }}" = success ]'
       - run: echo '${{ github.event.pull_request.number }}' > "$RUNNER_TEMP/checked.txt"
-        if: steps.what.outputs.code
+        if: needs.tests.outputs.tree
       - name: Отметка «этот код проверен»
-        if: steps.what.outputs.code
+        if: needs.tests.outputs.tree
         uses: actions/upload-artifact@v4
         with:
-          name: checked-${{ steps.what.outputs.tree }}
+          name: checked-${{ needs.tests.outputs.tree }}
           path: ${{ runner.temp }}/checked.txt
           retention-days: 7
           overwrite: true
