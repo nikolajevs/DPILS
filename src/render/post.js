@@ -22,13 +22,14 @@ import { hedgesLod } from '../landmarks/hedges.js';
 import { tiles } from '../buildings/walls.js';
 import { detailLod } from '../buildings/buildings.js';
 import { terrainH } from '../world/terrain.js';
-import { CAR_SPEED, GPU, LIGHTDIR, POST, U, camera, renderer, scene, sun } from './renderer.js';
+import { CAR_SPEED, GPU, LIGHTDIR, POST, U, VIEW, camera, renderer, scene, sun } from './renderer.js';
 import { PU, updateProbes } from './cityprobe.js';
 import { mirrorPass } from './mirror.js';
 import { OCC, occFrame } from './occlusion.js';
 import { sunReach, updateMaps } from './sun-cascades.js';
 import { askEarly, combos, compileShadows, compileSome, endEarly, whenReady } from './programs.js';
-import { EDGE_FRAG, FILM_GLSL, GLOW_DOWN_FRAG, GLOW_IN_FRAG, GLOW_UP_FRAG, GRADE_GLSL, VEIL, filmOf } from './film.js';
+import { EDGE_FRAG, FILM_GLSL, GLOW_DOWN_FRAG, GLOW_IN_FRAG, GLOW_UP_FRAG, GRADE_GLSL, UPSCALE_FRAG, VEIL, filmOf } from './film.js';
+import { TOUCH } from './device.js';
 import { WATER_SKY, waterSkyU, waterSsr } from '../world/water.js';
 import { WAVE_TEX, wavesFrame } from '../world/waves.js';
 import { GRASS, grassFrame } from '../world/grass.js';
@@ -408,12 +409,11 @@ void main() {
 const fsCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), fsScene = new THREE.Scene();
 const fsQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), null); fsQuad.frustumCulled = false; fsScene.add(fsQuad);
 const fsMat = (frag, uniforms) => new THREE.ShaderMaterial({ vertexShader: FS_VERT, fragmentShader: frag, uniforms, depthTest: false, depthWrite: false });
-const PROJ = new THREE.Vector4(), PXV = new THREE.Vector2(), LIGHT_VIEW = new THREE.Vector3(), HZ = new THREE.Vector3();
+const PROJ = new THREE.Vector4(), LIGHT_VIEW = new THREE.Vector3(), HZ = new THREE.Vector3();
 const SOFT = /SwiftShader|llvmpipe|Software/i.test(GPU);   // software WebGL: no mirror in the glass, as no city cubes (cityprobe.js)
-// scale: the share of the drawing buffer the scene is drawn at (set by the frame rate, see src/game/perf.js); the
-// last pass draws it up to the full canvas
-const PP = { rt: null, ao: null, ao2: null, ssr: null, pic: null, end: null, bl: [], w: 0, h: 0, msaa: -1, scale: 1 };
-let matAO, matAoBlur, matSSR, matGlowIn, matGlowDown, matGlowUp, matRays, matFinal, matEdge;
+// All targets stay at the scene's resolution or below. Only the last pass goes to the larger canvas.
+const PP = { rt: null, ao: null, ao2: null, ssr: null, pic: null, smooth: null, end: null, bl: [], w: 0, h: 0, msaa: -1 };
+let matAO, matAoBlur, matSSR, matGlowIn, matGlowDown, matGlowUp, matRays, matFinal, matEdge, matUpscale;
 if (POST) {
   const t = () => ({ value: null }), v2 = () => ({ value: new THREE.Vector2() });
   matAO = fsMat(AO_FRAG, { tDepth: t(), uProj: { value: PROJ }, uPx: v2(), uAoRes: { value: 1 }, uLightView: { value: LIGHT_VIEW }, uUp: { value: new THREE.Vector3() }, uSunContact: { value: 0 }, tScene: t(), uGrass: { value: 0 } });
@@ -426,10 +426,18 @@ if (POST) {
   matFinal = fsMat(FINAL_FRAG, { tDepth: t(), uProj: { value: PROJ }, tScene: t(), tAO: t(), tSSR: t(), tGlow: t(), uAoPx: v2(), uSsrPx: v2(), uExposure: { value: 1 }, uBloom: { value: 0 }, uAo: { value: 0 }, uContact: { value: 0 }, uSsr: { value: 0 }, uSeed: { value: 0 }, uCarSpeed: CAR_SPEED, tRays: t(), uLightView: { value: LIGHT_VIEW }, uRayMode: { value: 0 }, uRayC: { value: new THREE.Color() },
     uHaze: { value: new THREE.Vector4() }, uHazeZT: { value: new THREE.Vector2() }, uFilm: { value: new THREE.Vector3() }, uSat: { value: 1 }, uShade: { value: new THREE.Vector3(1, 1, 1) }, uLight: { value: new THREE.Vector3(1, 1, 1) }, uLuma: { value: 0 } });
   matEdge = fsMat(EDGE_FRAG, { tSrc: t(), uPx: v2(), uSharp: { value: 0.12 } });
+  if (TOUCH) matUpscale = fsMat(UPSCALE_FRAG, { tSrc: t(), uPx: v2() });
 }
-function ppTargets(w, h, msaa, edge) {
-  w = Math.max(1, Math.round(w * PP.scale)); h = Math.max(1, Math.round(h * PP.scale));
-  if (PP.rt && PP.w === w && PP.h === h && PP.msaa === msaa) { PP.end = edge ? PP.pic : null; return; }
+function ppTargets() {
+  const { w, h, upscale } = VIEW, { msaa, edge } = GFX;
+  const changed = !PP.rt || PP.w !== w || PP.h !== h || PP.msaa !== msaa;
+  // Only the combination of FXAA and enlargement needs a second 8-bit picture.
+  if (PP.smooth && (changed || !edge || !upscale)) { PP.smooth.dispose(); PP.smooth = null; }
+  if (changed) allocateTargets(w, h, msaa);
+  if (edge && upscale && !PP.smooth) PP.smooth = PP.pic.clone();
+  PP.end = edge || upscale ? PP.pic : null;
+}
+function allocateTargets(w, h, msaa) {
   for (const t of [PP.rt, PP.ao, PP.ao2, PP.ssr, PP.pic, ...PP.bl]) if (t) t.dispose();
   PP.w = w; PP.h = h; PP.msaa = msaa;
   const o = { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, stencilBuffer: false };
@@ -438,7 +446,6 @@ function ppTargets(w, h, msaa, edge) {
   const small = k => new THREE.WebGLRenderTarget(Math.max(1, w >> k), Math.max(1, h >> k), Object.assign({ depthBuffer: false }, o));
   PP.ao = small(1); PP.ao2 = small(1); PP.ssr = small(1); PP.bl = [2, 3, 4, 5, 6].map(small);
   PP.pic = new THREE.WebGLRenderTarget(w, h, { depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });   // the finished picture, 8 bits, for the last pass (EDGE_FRAG)
-  PP.end = edge ? PP.pic : null;
 }
 function fsPass(mat, target) { fsQuad.material = mat; renderer.setRenderTarget(target); renderer.render(fsScene, fsCam); }
 // Avoid visiting hidden objects, batch stand-ins and empty instance pools for the main camera and each shadow pass.
@@ -469,7 +476,7 @@ function renderFrame() {
   wavesFrame(!GFX.ssr);   // the ripples of the water for this moment (src/world/waves.js)
   if (!POST) { mirrorPass(0); renderCity(); return; }
   const q = GFX, T = TOD;   // the light of this moment: a fixed time or the running day (lighting.js)
-  renderer.getDrawingBufferSize(PXV); ppTargets(PXV.x, PXV.y, q.msaa, q.edge);
+  ppTargets();
   mirrorPass(MIRROR[q.mirror], PP.w, PP.h, (STATE.started || STATE.warmView) && !SOFT, terrainH);   // the glass of the wall in view: its mirror, drawn before the scene that samples it (src/render/mirror.js)
   grassFrame(q.grass);
   renderer.setRenderTarget(PP.rt); renderCity();
@@ -531,8 +538,14 @@ function renderFrame() {
   }
   fsPass(matFinal, PP.end);   // onto the screen, or into PP.pic for the last pass
   if (!PP.end) return;
-  const e = matEdge.uniforms; e.tSrc.value = PP.pic.texture; e.uPx.value.set(1 / PP.w, 1 / PP.h);
-  fsPass(matEdge, null);
+  if (q.edge) {
+    const e = matEdge.uniforms; e.tSrc.value = PP.pic.texture; e.uPx.value.set(1 / PP.w, 1 / PP.h);
+    fsPass(matEdge, PP.smooth);
+  }
+  if (VIEW.upscale) {
+    const s = matUpscale.uniforms; s.tSrc.value = (PP.smooth || PP.pic).texture; s.uPx.value.set(1 / PP.w, 1 / PP.h);
+    fsPass(matUpscale, null);
+  }
 }
 /* Compiles the shaders of everything in the scene before the first frame, a slice of about 40 ms at a time with a
    frame between them, so the page stays responsive and the loading bar can follow: one object of each combination of
@@ -540,10 +553,11 @@ function renderFrame() {
    for the browser to finish them (whenReady): asked for and not waited for, the programs were finished by the first
    frame, which stopped the page for 5–13 s. On ANGLE even COMPLETION_STATUS_KHR occasionally blocked for
    the entire queue (30 s with 240 programs). Bound the queue as well as the time spent submitting it. */
-const sceneTarget = () => { if (!POST) return; renderer.getDrawingBufferSize(PXV); ppTargets(PXV.x, PXV.y, GFX.msaa, GFX.edge); renderer.setRenderTarget(PP.rt); };
+const sceneTarget = () => { if (!POST) return; ppTargets(); renderer.setRenderTarget(PP.rt); };
 // after a step of the build: the programs of what it has drawn, asked for at once
 // (src/render/programs.js askEarly); more: groups that join the scene later
-const PASSES = POST ? [[matAO, () => PP.ao], [matAoBlur, () => PP.ao2], [matSSR, () => PP.ssr], [matGlowIn, () => PP.bl[0]], [matGlowDown, () => PP.bl[1]], [matGlowUp, () => PP.bl[0]], [matRays, () => PP.ao2], [matFinal, () => PP.end], [matEdge, () => null]] : [];
+const PASSES = POST ? [[matAO, () => PP.ao], [matAoBlur, () => PP.ao2], [matSSR, () => PP.ssr], [matGlowIn, () => PP.bl[0]], [matGlowDown, () => PP.bl[1]], [matGlowUp, () => PP.bl[0]], [matRays, () => PP.ao2], [matFinal, () => PP.end], [matEdge, () => PP.smooth]] : [];
+if (matUpscale) PASSES.push([matUpscale, () => null]);
 function compilePass([m, t]) { fsQuad.material = m; renderer.setRenderTarget(t()); renderer.compile(fsScene, fsCam); renderer.setRenderTarget(null); }
 const askShaders = (before, nextFrame, more = []) => askEarly([scene, ...more], before, camera, sceneTarget, nextFrame, PASSES.map(p => () => compilePass(p)));
 async function warmUp(report, nextFrame, only) {
