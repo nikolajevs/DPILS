@@ -209,6 +209,7 @@ function removeCar(id) {
 }
 function rebuildCrew() { crew.clear(); for (const c of cars.values()) { if (c.driver) crew.set(c.driver, [c, 0]); c.riders.forEach((id, k) => { if (id) crew.set(id, [c, k + 1]); }); } }
 function resetBrakes(c) {
+  c.gas = c.rev = c.held = c.shaft = c.shaftV = c.boost = 0; c.stood = undefined; c.load = undefined; c.slam = c.strike = null; c.scrape = 0;   // the engine and its shafts at rest, nothing left of a knock
   c.brakePedal = 0; c.brakeRim = c.brakeSlip = null;
   for (const t of c.trk) { t.on = false; t.puffs = 0; }
 }

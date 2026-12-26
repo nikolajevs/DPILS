@@ -486,6 +486,7 @@ function standStep(c, S, dt, env) {
    with friction; along the car its metal scrapes the ground (mu), its wheels roll. The walls meet the body as it lies
    (bodyBox). Lying still it stands up by itself (standUp); it is handed back to the springs when it stands on its wheels */
 function tumbleStep(c, S, inp, dt, env) {
+  c.rollW ||= 0; c.rest ||= 0; c.gap ||= 0;
   if (c.up) { standStep(c, S, dt, env); return 0; }
   const n = Math.max(1, Math.ceil(dt * 120)), h = dt / n, hc = S.hcg, outline = outlineOf(S);
   const I = (S.hw * S.hw + (S.h / 2) ** 2) / 3 + (S.h / 2 - hc) ** 2;   // the roll inertia about the centre of mass, per kg

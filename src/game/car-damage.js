@@ -1,7 +1,7 @@
 /* ---------- the damage of the cars: the dents of the body and its glass ----------
    A knock harder than DMG.min m/s (into a wall, a house, a tree or another car: driveStep and carCollide leave it in
    c.hit — [the point along the car, to its left, the normal into the body along and to the left, the speed]) dents
-   the metal there and adds to c.dmg (0 whole … 1 a wreck): ~0.01 at 30 km/h, ~0.17 at 60, ~0.5 at 90. The same knock
+   the metal there and adds to c.dmg (0 whole … 1 a wreck): ~0.01 at 30 km/h, ~0.08 at 60, ~0.22 at 90. The same knock
    breaks the parts under the metal there (crashWear of server/breakdown.mjs; what comes of it: src/game/breakdown.js); the
    glass cracks and falls out pane by pane (src/game/car-glass.js). The page that drives the car (or shoves an empty one) dents it and tells
    the server ('dent'); the others dent their copy alike; a car service makes the body whole again (server/repair.mjs). */
@@ -10,7 +10,7 @@ import { CAR_SPEC } from '../../server/vehicles.mjs';
 import { crashWear } from '../../server/breakdown.mjs';
 import { glassDent, glassDrop, glassModel, glassWhole } from './car-glass.js';
 
-export const DMG = { min: 5, span: 22, k: 0.6, gapMs: 250 };
+export const DMG = { min: 5, span: 30, k: 0.5, gapMs: 250 };
 
 const M = new THREE.Matrix4(), MI = new THREE.Matrix4(), GI = new THREE.Matrix4(), V = new THREE.Vector3(), N = new THREE.Vector3(), SPH = new THREE.Sphere();
 
