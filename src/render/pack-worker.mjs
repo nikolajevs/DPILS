@@ -1,10 +1,11 @@
 import { levelsOf, packer } from './packer.mjs';
 
 /* The packer beside the page (pack.js): a small WebGL 2 context of its own in a worker. In: a decoded picture; out: its
-   blocks, every level, in one buffer. Where the context fails, the picture goes back as it came. */
+   blocks, every level, in one buffer. Where the context fails, the picture goes back as it came. The name of the worker:
+   the format to take ('' the one the card has). */
 let gl = null, P = null;
-try { gl = new OffscreenCanvas(4, 4).getContext('webgl2', { antialias: false, depth: false, stencil: false, alpha: false, powerPreference: 'high-performance' }); P = gl && packer(gl); } catch (e) { /* no such canvas here */ }
-self.postMessage({ ready: !!(P && P.ok) });
+try { gl = new OffscreenCanvas(4, 4).getContext('webgl2', { antialias: false, depth: false, stencil: false, alpha: false, powerPreference: 'high-performance' }); P = gl && packer(gl, self.name); } catch (e) { /* no such canvas here */ }
+self.postMessage({ ready: !!(P && P.ok), kind: P && P.kind });
 
 const rest = ms => new Promise(r => setTimeout(r, ms));
 async function pack({ id, bmp, srgb, normal }) {
