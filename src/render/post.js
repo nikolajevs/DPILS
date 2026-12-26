@@ -460,17 +460,17 @@ function fsPass(mat, target) { fsQuad.material = mat; renderer.setRenderTarget(t
 const drawList = [];
 function renderCity() {
   const all = scene.children;
-  drawList.length = 0; look();
+  drawList.length = 0; look(); occFrame();   // what the houses hide from the eye is left out (src/render/occlusion.js)
   for (const o of awake(all)) {   // what batches and tiles draw instead is not even looked at (src/render/awake.js)
     if (!o.visible) continue;
     if (o.isMesh && !o.children.length) {
       if (!o.matrixAutoUpdate && !o.layers.mask) continue;
       if (o.isInstancedMesh && o.count === 0) continue;
-    } else if (unseen(o)) continue;   // src/render/out-of-view.js
+    }
+    if (unseen(o)) { if (o.userData.placed) o.updateMatrixWorld(); continue; }   // src/render/out-of-view.js
     drawList.push(o);
   }
-  occFrame();   // what the houses hide from the eye is left out (src/render/occlusion.js)
-  orderFrame();   // and what covers the most is drawn first (src/render/order.js)
+  orderFrame();   // what covers the most is drawn first (src/render/order.js)
   try { scene.children = drawList; OCC.main = true; renderer.render(scene, camera); }
   finally { scene.children = all; OCC.main = false; }
 }

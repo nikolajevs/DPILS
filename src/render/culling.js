@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { scene } from './renderer.js';
 import { OCC, addBoxes, hiddenBox } from './occlusion.js';
+import { runStarts } from './runs.mjs';
 import { liftRange } from '../world/lift-range.js';
 import { sky } from '../world/terrain.js';
 
@@ -84,7 +85,7 @@ function instanceBoxes(o, run, lifted) {
    Some 200 calls of a frame draw what no batch took: a layer of pavement alone in its place, the flowers of the parks,
    the lamps by their tiles, the reeds, the wires' brackets. three knew one sphere of each, 70 m larger than the thing
    for the terrain, or nothing at all (frustumCulled off: the layers over the whole city), and most of them went out
-   from anywhere, for nothing. Here each keeps the boxes of up to PARTS parts of it — runs of its triangles, or of its
+   from anywhere, for nothing. Here each keeps the boxes of some PARTS parts of it — runs of its triangles, or of its
    instances — and is drawn when one of them is in view and, for the eye, not hidden by the houses. All or nothing: a
    part more or less of so little is not worth ranges.
 
@@ -103,15 +104,20 @@ function cover(o) {
   const lifted = lifts(ms[0]); if (ms.some(m => lifts(m) !== lifted)) return false;
   o.updateWorldMatrix(true, false);
   const n = inst ? o.count : g.index ? g.index.count : p.count, run = inst ? Math.ceil(n / PARTS) : 3 * Math.max(8, Math.ceil(n / 3 / PARTS));
-  const B = inst ? instanceBoxes(o, run, lifted) : runBoxes(g, run, lifted, same(o.matrixWorld, IDENT) ? null : o.matrixWorld), parts = B.length / 6, tested = ms.every(m => m.depthTest), occ = tested ? addBoxes(B) : -1;
+  const runs = !inst && g.index && p.itemSize === 3 && !p.normalized && !p.isInterleavedBufferAttribute && p.array instanceof Float32Array ? runStarts(p.array, g.index.array, run, 2 * PARTS) : run;   // cut at the gaps too
+  const B = inst ? instanceBoxes(o, run, lifted) : runBoxes(g, runs, lifted, same(o.matrixWorld, IDENT) ? null : o.matrixWorld), parts = B.length / 6, tested = ms.every(m => m.depthTest), occ = tested ? addBoxes(B) : -1;
   const all = Float32Array.from(B.subarray(0, 6)); for (let k = 6; k < B.length; k++) all[k % 6] = k % 6 < 3 ? Math.min(all[k % 6], B[k]) : Math.max(all[k % 6], B[k]);   // all of it in one box: most of the city is out of the view
   const at = o.matrixWorld.clone(), was = o.frustumCulled, A = inst ? o.instanceMatrix : p, version = A.version, count = o.count; let up = false;
+  /* What came after the worker got its boxes (the tiles built near the eye) is asked about here, each part once for an
+     answer of the worker: 1 hidden, 2 seen, 0 not asked yet */
+  const told = tested && occ < 0 ? new Uint8Array(parts) : null; let stamp = -1;
+  const hid = (k, b) => { if (!told) return OCC.hidden[occ + k] === 1; if (!told[k]) told[k] = hiddenBox(B[b], B[b + 2], B[b + 3], B[b + 5], B[b + 4]) ? 1 : 2; return told[k] === 1; };
   o.frustumCulled = true;
   o.intersectsFrustum = f => {
     if (A.version !== version || o.count !== count || o.geometry !== g || !same(o.matrixWorld, at)) { delete o.intersectsFrustum; o.frustumCulled = was; return true; }
     if (!up) { up = true; return true; }   // its first time it goes to the video card, in view or not: not in the middle of a game
-    planes(f); if (!inView(all, 0, 63)) return false; const hide = OCC.main && OCC.on && tested;
-    for (let k = 0, b = 0; k < parts; k++, b += 6) if (inView(B, b, 63) && !(hide && (occ >= 0 ? OCC.hidden[occ + k] === 1 : hiddenBox(B[b], B[b + 2], B[b + 3], B[b + 5], B[b + 4])))) return true;
+    planes(f); if (!inView(all, 0, 63)) return false; const hide = OCC.main && OCC.on && tested; if (hide && told && stamp !== OCC.stamp) { stamp = OCC.stamp; told.fill(0); }
+    for (let k = 0, b = 0; k < parts; k++, b += 6) if (inView(B, b, 63) && !(hide && hid(k, b))) return true;
     return false;
   };
   const s = inst ? o : g; if (!s.boundingSphere && same(at, IDENT)) s.boundingSphere = new THREE.Box3().setFromArray(B).getBoundingSphere(new THREE.Sphere());   // three sorts by its middle

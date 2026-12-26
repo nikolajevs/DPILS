@@ -304,15 +304,19 @@ function buildPoint(pt) {
   // the four banner poles at the diagonals of the ring, each on its own ground
   const poles = [0, 1, 2, 3].map(k => { const a = Math.PI / 4 + k * Math.PI / 2, x = Math.cos(a) * (R + 0.6), z = Math.sin(a) * (R + 0.6); return { x, z, y: terrainH(pt.x + x, pt.z + z) - gy, a }; });
   const body = altarBody(style, poles);
-  for (const m of body.meshes) g.add(m);
-  const bell = makeBell(); g.add(bell.pivot);
+  /* What stands on the ground is a group of its own, to be left out behind the houses and the haze: the column over it
+     shows across the city (userData.round, rise, tall: src/render/out-of-view.js) */
+  const base = new THREE.Group(); base.position.copy(g.position); Object.assign(base.userData, { noProbe: true, round: Math.hypot(R + 3, body.top / 2 + 3), rise: body.top / 2, tall: body.top + 1 });
+  Object.assign(g.userData, { round: (body.top + BEAM_H) / 2 + 80, rise: (body.top + BEAM_H) / 2 });
+  for (const m of body.meshes) base.add(m);
+  const bell = makeBell(); base.add(bell.pivot);
   // the lanterns: small glowing lamps in the holder's colour
   const lampMat = new THREE.MeshBasicMaterial({ color: NEUTRAL.clone() });
   const lampGeo = mergeGeometries([[2.4, 0], [-2.4, 0], [0, 2.4], [0, -2.4]].map(([x, z]) => new THREE.BoxGeometry(0.26, 0.34, 0.26).translate(x, 1.12, z)));
-  const lamps = new THREE.Mesh(lampGeo, lampMat); lamps.userData.noProbe = true; g.add(lamps);
+  const lamps = new THREE.Mesh(lampGeo, lampMat); lamps.userData.noProbe = true; base.add(lamps);
   // the banners
   const clothMat = worldSpace(new THREE.MeshStandardMaterial({ color: CLOTH.clone(), roughness: 0.85, side: THREE.DoubleSide, emissive: 0x000000 }));
-  const banners = poles.map(pl => { const b = makeBanner(clothMat); b.position.set(pl.x, pl.y + 5.6, pl.z); b.rotation.y = -pl.a + Math.PI / 2; g.add(b); return b; });
+  const banners = poles.map(pl => { const b = makeBanner(clothMat); b.position.set(pl.x, pl.y + 5.6, pl.z); b.rotation.y = -pl.a + Math.PI / 2; base.add(b); return b; });
   // the column of light from the cross into the sky (see the shaders): the core, the veil, the ribbons, the sparks and
   // the star. Depth-tested: what stands in front of it hides it
   const beamU = core => ({ uColor: { value: NEUTRAL.clone() }, uTime: { value: 0 }, uOpacity: { value: 0.3 }, uFlash: { value: 0 }, uSpeed: { value: 2.2 }, uH: { value: BEAM_H }, uCore: { value: core } });
@@ -334,15 +338,15 @@ function buildPoint(pt) {
     uniforms: { uC: { value: new THREE.Vector2(pt.x, pt.z) }, uColor: { value: NEUTRAL.clone() }, uProgColor: { value: NEUTRAL.clone() }, uProg: { value: 0 }, uTime: { value: 0 }, uContest: { value: 0 }, uOwner: { value: 0 }, uR: { value: R }, uWave: { value: 0 } },
     vertexShader: RING_VS, fragmentShader: RING_FS, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
   }));
-  ring.position.set(pt.x, 0, pt.z); ring.renderOrder = 3; ring.frustumCulled = false; ring.userData.noProbe = true;
+  ring.position.set(pt.x, 0, pt.z); ring.renderOrder = 3; ring.frustumCulled = false; Object.assign(ring.userData, { noProbe: true, round: half * 1.5, rise: gy, tall: gy + 40 });
   // the motes: a fixed spot each inside the ring, their base on the slope
   const N = 80, seed = new Float32Array(N * 4);
   for (let k = 0; k < N; k++) { const a = Math.random() * 6.283, r = Math.sqrt(Math.random()) * R * 0.92, x = Math.cos(a) * r, z = Math.sin(a) * r; seed.set([x, z, terrainH(pt.x + x, pt.z + z) - gy + 0.2, Math.random()], k * 4); }
   const moteGeo = new THREE.BufferGeometry(); moteGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 3), 3)); moteGeo.setAttribute('aSeed', new THREE.BufferAttribute(seed, 4));
   const motes = new THREE.Points(moteGeo, glow(MOTE_VS, MOTE_FS, { uColor: { value: NEUTRAL.clone() }, uTime: { value: 0 }, uSpeed: { value: 0.9 }, uSize: { value: 0.55 }, uH: { value: 9 }, uOpacity: { value: 0.7 } }));
-  motes.frustumCulled = false; motes.userData.noProbe = true; g.add(motes);
+  motes.frustumCulled = false; motes.userData.noProbe = true; base.add(motes);
   const label = document.createElement('div'); label.className = 'holy-label'; label.hidden = true;
-  return { group: g, ring, core, halo, helix, sparks, flare, bell: bell.pivot, bellMat: bell.mat, lamps, lampMat, clothMat, banners, motes, label, gy, top: body.top, col: NEUTRAL.clone(), cloth: CLOTH.clone(), dispProg: 0, swing: 0, flash: 0, wave: 0, burst: 0, ph: Math.random() * 100 };
+  return { group: g, base, ring, core, halo, helix, sparks, flare, bell: bell.pivot, bellMat: bell.mat, lamps, lampMat, clothMat, banners, motes, label, gy, top: body.top, col: NEUTRAL.clone(), cloth: CLOTH.clone(), dispProg: 0, swing: 0, flash: 0, wave: 0, burst: 0, ph: Math.random() * 100 };
 }
 /* ---------- the crown over the hill and the arcs to it ---------- */
 function crownGeo() {
@@ -358,14 +362,14 @@ function crownGeo() {
 function buildCrown(points) {
   const H = S.hill, cy = terrainH(H.cx, H.cz) + CROWN_H;
   const crown = new THREE.Mesh(crownGeo(), tint(HOLO_VS, CROWN_FS, { uColor: { value: NEUTRAL.clone() }, uTime: { value: 0 }, uGlow: { value: 0.6 }, uFill: { value: 0 } }, { side: THREE.DoubleSide }));
-  crown.position.set(H.cx, cy, H.cz); crown.scale.setScalar(CROWN_S); crown.renderOrder = 21; crown.frustumCulled = false; crown.userData.noProbe = true;
+  crown.position.set(H.cx, cy, H.cz); crown.scale.setScalar(CROWN_S); crown.renderOrder = 21; crown.frustumCulled = false; Object.assign(crown.userData, { noProbe: true, round: 14 * CROWN_S });
   const arcs = points.map(pt => {
     const vis = pt.vis, ax = pt.x, az = pt.z, ay = vis.gy + vis.top + ARC_H;
     const dx = ax - H.cx, dz = az - H.cz, l = Math.hypot(dx, dz) || 1;
     const end = new THREE.Vector3(H.cx + dx / l * 9.2 * CROWN_S, cy - 1.6 * CROWN_S, H.cz + dz / l * 9.2 * CROWN_S), start = new THREE.Vector3(ax, ay, az);
     const mid = start.clone().add(end).multiplyScalar(0.5); mid.y = Math.max(start.y, end.y) + 22;
     const tube = new THREE.Mesh(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(start, mid, end), 48, 0.8, 8, false), tint(HOLO_VS, ARC_FS, { uColor: { value: NEUTRAL.clone() }, uTime: { value: 0 }, uOn: { value: 0 } }, { side: THREE.DoubleSide }));
-    tube.renderOrder = 21; tube.frustumCulled = false; tube.userData.noProbe = true;
+    tube.renderOrder = 21; tube.userData.noProbe = true;
     return tube;
   });
   return { crown, arcs, col: NEUTRAL.clone(), glow: 0.6, fill: 0 };
@@ -376,7 +380,7 @@ export function holySample() {
   const pt = { ...HOLY.temples[0], i: 0 };
   pt.vis = buildPoint(pt);
   const { crown, arcs } = buildCrown([pt]);
-  return new THREE.Group().add(pt.vis.group, pt.vis.ring, crown, ...arcs);
+  return new THREE.Group().add(pt.vis.group, pt.vis.base, pt.vis.ring, crown, ...arcs);
 }
 /* The shaders of the race are compiled beside the page (compileAsync: KHR_parallel_shader_compile) before the altars
    are first drawn: drawn at once, the call to the hill stopped the game while the browser compiled them. They are
@@ -391,13 +395,13 @@ function reveal(roots) {
     renderer.setRenderTarget(POST ? probe : null);
     try { done = Promise.all(roots.map(r => renderer.compileAsync(r, camera, scene))); } finally { renderer.setRenderTarget(prev); }
   } catch (e) { done = Promise.resolve(); }
-  done.catch(() => {}).then(() => { for (const r of roots) r.visible = true; });
+  done.catch(() => {}).then(() => { for (const r of roots) r.visible = r.userData.ready = true; });
 }
 function build() {
   const fresh = [];
   for (const pt of S.points) if (!pt.vis) {
     pt.vis = buildPoint(pt); $('mpTags').append(pt.vis.label);
-    fresh.push(pt.vis.group, pt.vis.ring);
+    fresh.push(pt.vis.group, pt.vis.base, pt.vis.ring);
   }
   if (!S.crown && S.points.length && S.points.every(pt => pt.vis)) {
     S.crown = buildCrown(S.points); fresh.push(S.crown.crown, ...S.crown.arcs);
@@ -409,7 +413,7 @@ function drop(o) {
   o.traverse(x => { if (x.geometry) x.geometry.dispose(); const ms = x.material ? (Array.isArray(x.material) ? x.material : [x.material]) : []; for (const m of ms) if (!m.userData.shared) m.dispose(); });
 }
 function clearHoly() {
-  for (const pt of S.points) if (pt.vis) { drop(pt.vis.group); drop(pt.vis.ring); pt.vis.label.remove(); pt.vis = null; }
+  for (const pt of S.points) if (pt.vis) { drop(pt.vis.group); drop(pt.vis.base); drop(pt.vis.ring); pt.vis.label.remove(); pt.vis = null; }
   if (S.crown) { drop(S.crown.crown); for (const a of S.crown.arcs) drop(a); S.crown = null; }
   S.on = false; S.points = []; S.hold = null; S.flashes = []; S.enlisted = 0;
   $('holyHud').hidden = true; $('holyFlash').hidden = true; $('holyPoint').hidden = true; $('holyIn').hidden = true;
@@ -547,7 +551,7 @@ function tickCrown(dt, t) {
   C.crown.position.y = terrainH(H.cx, H.cz) + CROWN_H + (reduceMotion ? 0 : Math.sin(t * 0.8) * 1.2);
   S.points.forEach((pt, k) => {
     const a = C.arcs[k]; if (!a) return; const u = a.material.uniforms;
-    u.uColor.value.copy(pt.vis ? pt.vis.col : NEUTRAL); u.uTime.value = t; u.uOn.value += ((pt.owner ? (hold ? 1 : 0.65) : 0) - u.uOn.value) * Math.min(1, dt * 3);
+    u.uColor.value.copy(pt.vis ? pt.vis.col : NEUTRAL); u.uTime.value = t; u.uOn.value += ((pt.owner ? (hold ? 1 : 0.65) : 0) - u.uOn.value) * Math.min(1, dt * 3); if (a.userData.ready) a.visible = u.uOn.value > 0.004;   // its shader draws nothing below that
   });
 }
 export function holyTick(dt) {
@@ -582,7 +586,7 @@ export function holyTick(dt) {
       buffBox.append(s);
     }
   }
-  paintChips();
+  if (show) paintChips();
   // the altars and their labels
   const w = window.innerWidth, h = window.innerHeight;
   for (const pt of S.points) {

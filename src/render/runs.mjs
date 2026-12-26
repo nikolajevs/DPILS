@@ -1,14 +1,14 @@
-/* The runs a big mesh is culled by (src/render/batch.js): where each begins, and where the last one ends, in its indices.
+/* The runs a mesh is culled by (src/render/batch.js; cover, src/render/culling.js): where each begins, and where the last one ends, in its indices.
    A: the positions, x y z of each vertex; ix: the indices; most: the indices of a run, as a rule.
 
    But what is rare — the panes of one shop, the kerbs of one kind — is one material for the whole city, a few hundred
    triangles in all: its only run was a box kilometres wide, in view from everywhere and hidden by no house. On Kr.
    Valdemāra iela at the phone's settings (2026-12-26) 45 such calls of a frame, each with a program of its own, drew not
    one point. So a run ends too where the next triangle stands more than GAP metres off, or makes it wider than WIDE, once
-   it has 1 / FEW of all the triangles. tools/runs-test.mjs checks it. */
+   it has 1 / few of all the triangles. tools/runs-test.mjs checks it. */
 const GAP = 25, WIDE = 160, FEW = 512;
-function runStarts(A, ix, most) {
-  const n = ix.length, least = 3 * Math.ceil(n / 3 / FEW), out = [0];
+function runStarts(A, ix, most, few = FEW) {
+  const n = ix.length, least = 3 * Math.ceil(n / 3 / few), out = [0];
   if (least >= most) { for (let a = most; a < n; a += most) out.push(a); out.push(n); return Int32Array.from(out); }
   let from = 0, x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
   for (let j = 0; j + 2 < n; j += 3) {

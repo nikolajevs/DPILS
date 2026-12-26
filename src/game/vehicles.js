@@ -196,7 +196,8 @@ function carOf(id, kind) {
     const spec = CAR_SPEC[kind];
     c.contact = makeCarContact(spec);
     c.g.visible = false; c.g.name = 'car-' + kind; c.g.userData.noProbe = true;
-    scene.add(c.g, c.contact); addMover(c.g, Math.hypot(-spec.x0, spec.hw, spec.h)); cars.set(id, c);
+    const reach = Math.hypot(-spec.x0, spec.hw, spec.h); c.g.userData.round = reach + 1.5; c.g.userData.placed = true;   // behind the houses it is not drawn (src/render/out-of-view.js)
+    scene.add(c.g, c.contact); addMover(c.g, reach); cars.set(id, c);
     model(kind).then(t => { if (!t || cars.get(id) !== c) return; const m = t.clone(true); c.g.add(m); c.parts = partsOf(m); dentModel(c, m); });
   }
   return c;
