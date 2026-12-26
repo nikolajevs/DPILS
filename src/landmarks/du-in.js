@@ -31,6 +31,12 @@ const LOOKS = {
     lib: { wall: [[S.wash, '#efece2']], floor: [[S.parq, '#b78f62']], lamp: 'panel', even: true, profile: 2 }, hall: { wall: [[S.wash, '#e9e2d2']], floor: [[S.parq, '#a37a50']], lamp: 'panel', even: true }, aula: { wall: [[S.wash, '#d9c7a4']], floor: [[S.parq, '#8f6440']], lamp: 'panel', even: true, profile: 1 }, stage: { wall: [[S.wash, '#8b8076']], floor: [[S.parq, '#7a5637']], lamp: 'strip', even: true },
     cafe: { wall: [[S.wash, '#f3dfb4']], floor: [[S.ftile, '#c49a72']], lamp: 'pend', even: true }, kitchen: { wall: [[S.tile, '#eceeea']], floor: [[S.ftile, '#a9a49a']], lamp: 'strip', even: true }, ent: { wall: [[S.wash, '#e6e4da']], floor: [[S.ftile, '#a9a598']], lamp: 'panel', even: true }, change: { wall: [[S.paint, '#7fa3b4']], floor: [[S.ftile, '#9fa6a6']], lamp: 'strip' },
     gym: { wall: [[S.wash, '#e4dcc4']], floor: [[S.parq, '#c08c55']], lamp: 'panel', even: true, profile: 2 }, obs: { wall: [[S.wash, '#d6dce4']], floor: [[S.lino, '#6d7682']], lamp: 'panel', even: true }
+  },
+  du: {
+    cor: { wall: [[S.wash, '#ecebe6']], floor: [[S.terr, '#a5a49f']], lamp: 'strip', even: true, band: true }, grand: { wall: [[S.wash, '#ece9e0']], floor: [[S.terr, '#a5a49f']], lamp: 'panel', even: true, band: true }, vest: { wall: [[S.wash, '#e9e4d6']], floor: [[S.terr, '#b3aea4']], lamp: 'pend', even: true }, cage: { wall: [[S.wash, '#e9e6dc']], floor: [[S.terr, '#a5a49f']], lamp: 'dome', even: true },
+    class: { wall: [[S.wash, '#efe6cf'], [S.wash, '#dfe5de'], [S.wash, '#e9ddcd']], floor: [[S.parq, '#a9794d'], [S.parq, '#96683f']], lamp: 'pend' }, office: { wall: [[S.wash, '#e9e2cf'], [S.wash, '#d9dfe0']], floor: [[S.parq, '#9c6f45'], [S.lino, '#93846c']], lamp: 'dome' }, pc: { wall: [[S.wash, '#dde5ea']], floor: [[S.lino, '#8b949a']], lamp: 'strip' }, lab: { wall: [[S.wash, '#e6ebe6']], floor: [[S.lino, '#a0a59c']], lamp: 'strip' },
+    wc: { wall: [[S.tile, '#71697a']], floor: [[S.ftile, '#6b6468']], lamp: 'dome' }, store: { wall: [[S.wash, '#d9d8d0']], floor: [[S.lino, '#96938a']], lamp: 'dome' }, cloak: { wall: [[S.wash, '#e6e0d2']], floor: [[S.terr, '#a5a49f']], lamp: 'strip' }, shop: { wall: [[S.wash, '#f0e2c6']], floor: [[S.ftile, '#c2bbab']], lamp: 'pend' }, gate: { wall: [[S.wash, '#e4dccb']], floor: [[S.parq, '#a9794d']], lamp: 'pend', even: true },
+    lib: { wall: [[S.wash, '#efe8d6']], floor: [[S.parq, '#a9794d']], lamp: 'pend', even: true }, great: { wall: [[S.wash, '#efe2c4']], floor: [[S.parq, '#9c6b40']], lamp: 'pend', even: true, profile: 1 }
   }
 };
 const hash = (a, b = 0) => { let h = Math.imul(a * 73856093 ^ b * 19349663 ^ 0x5bd1e995, 0x27d4eb2d); h ^= h >>> 15; return (h >>> 0) / 4294967296; };
@@ -60,11 +66,12 @@ function regions(plan) {
     o.room = at(k, x, z, 0.6, o.y0 + 0.2) || at(Math.max(0, k - 1), x, z, 0.6); if (o.room && !o.room.win) o.room.win = { w, o };
   }
   for (const l of by) for (const r of l) {
+    // fl 1 with wd 0: light everywhere alike (the lamps of the halls and corridors burn by day too), 2: a room without a window
     const n = r.pts.length; let x = 0, z = 0, A = 0;   // the middle of its area
     for (let i = 0, j = n - 1; i < n; j = i++) { const a = r.ring, q = a[2 * j] * a[2 * i + 1] - a[2 * i] * a[2 * j + 1]; A += q; x += (a[2 * j] + a[2 * i]) * q; z += (a[2 * j + 1] + a[2 * i + 1]) * q; }
     x /= 3 * A; z /= 3 * A; r.area = Math.abs(A) / 2;
     let e = 0, L0 = 0; for (let i = 0; i < n; i++) { const j = (i + 1) % n, L = Math.hypot(r.ring[2 * j] - r.ring[2 * i], r.ring[2 * j + 1] - r.ring[2 * i + 1]); if (L > L0) { L0 = L; e = Math.atan2(r.ring[2 * j + 1] - r.ring[2 * i + 1], r.ring[2 * j] - r.ring[2 * i]); } }
-    let ang = e, wd = 0, fl = 2; if (r.win) { const { w } = r.win; ang = Math.atan2(-w.nz, -w.nx); fl = 0; wd = Math.abs((x - w.A[0]) * w.nx + (z - w.A[1]) * w.nz); }
+    let ang = e, wd = 0, fl = r.L.even ? 1 : 2; if (r.win) { const { w } = r.win; ang = Math.atan2(-w.nz, -w.nx); fl = r.L.even && r.area > 150 ? 1 : 0; wd = fl ? 0 : Math.abs((x - w.A[0]) * w.nx + (z - w.A[1]) * w.nz); }
     const a = ((Math.round(ang / (2 * Math.PI) * 65536) % 65536) + 65536) % 65536, even = r.L.even || r.area > 70, h = r.top - r.y;
     Object.assign(r, { lx: x, lz: z, ax: Math.cos(e), az: Math.sin(e), ly: plan.floor + r.y, occ: even || hash(r.n ?? r.i, 14) > 0.4 ? 255 : 0, tone: byte(120 + hash(r.n ?? r.i, 15) * 100), ah: a >> 8, al: a & 255, wd: byte(wd * 10), fl, lh: even ? 0 : Math.max(1, Math.min(15, Math.round((h - 1.6) / 0.2))) });
   }
@@ -93,10 +100,10 @@ function* draw(plan, B, panes, here) {
 
   // ---- the floors, the ceilings and the lamps, room by room
   for (const l of rg.by) for (const r of l) {
-    if (!here(r.lx, r.lz)) continue; const y = Y(r.y), land = r.land && ccw(r.land.flat()), ring = ccw(r.ring);
-    room(r, r.floor[0]); flat([r.land && r.k ? land : ring, ...(r.well ? [holeOf(r.well)] : [])], y, r.floor[1], false);
-    room(r, r.L.ceil && r.area < 400 ? S.grid : S.wash); flat([r.full ? land : ring], y + r.ch, PAL.ceil, true);
-    if (r.land && r.k) { room(r); const [p, q] = r.land; quad([[p[0], y - 0.25, p[1]], [q[0], y - 0.25, q[1]], [q[0], y, q[1]], [p[0], y, p[1]]], PAL.stone, p[0] - r.lx, 0, p[1] - r.lz); }
+    if (!here(r.lx, r.lz) || r.bare) continue; const y = Y(r.y), land = r.land && ccw(r.land.flat()), ring = ccw(r.ring);
+    room(r, r.floor[0]); flat([r.land && (r.k || r.down) ? land : ring, ...(r.well ? [holeOf(r.well)] : [])], y, r.floor[1], false);
+    room(r, r.L.ceil && r.area < 400 ? S.grid : S.wash); flat([r.full ? land : ring, ...(r.up ? [holeOf(r.up)] : [])], y + r.ch, PAL.ceil, true);
+    if (r.land && (r.k || r.down)) { room(r); const [p, q] = r.land; quad([[p[0], y - 0.25, p[1]], [q[0], y - 0.25, q[1]], [q[0], y, q[1]], [p[0], y, p[1]]], PAL.stone, p[0] - r.lx, 0, p[1] - r.lz); }
     if (!r.land) lamps(r, y + r.ch); else { room(r, S.shade); const [p, , q] = r.land, m = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]; lathe(B, m[0], m[1], y + r.ch - 0.12, [[0, 0], [0.13, 0.02], [0.17, 0.12]], 8, 0, PAL.shade); }
     if (++steps % 6 === 0) yield;
   }
@@ -105,7 +112,7 @@ function* draw(plan, B, panes, here) {
     for (let i = 0; i < r.ring.length; i += 2) { const dx = r.ring[i] - lx, dz = r.ring[i + 1] - lz, a = dx * ax + dz * az, b = dz * ax - dx * az; a0 = Math.min(a0, a); a1 = Math.max(a1, a); b0 = Math.min(b0, b); b1 = Math.max(b1, b); }
     const na = Math.max(1, Math.round((a1 - a0) / gap)), nb = Math.max(1, Math.round((b1 - b0) / 2.9)); room(r, S.shade);
     for (let i = 0; i < na; i++) for (let j = 0; j < nb; j++) {
-      const a = a0 + (i + 0.5) * (a1 - a0) / na, b = b0 + (j + 0.5) * (b1 - b0) / nb, x = lx + ax * a - az * b, z = lz + az * a + ax * b; if (!pip(x, z, r.ring) || edgeDist(r.ring, x, z) < 0.55) continue;
+      const a = a0 + (i + 0.5) * (a1 - a0) / na, b = b0 + (j + 0.5) * (b1 - b0) / nb, x = lx + ax * a - az * b, z = lz + az * a + ax * b; if (!pip(x, z, r.ring) || edgeDist(r.ring, x, z) < 0.55 || r.up && pip(x, z, r.up)) continue;
       if (kind === 'dome') lathe(B, x, z, y - 0.12, [[0, 0], [0.13, 0.02], [0.17, 0.12]], 8, 0, PAL.shade);
       else if (kind === 'pend') { lathe(B, x, z, y - 0.95, [[0.19, 0], [0.12, 0.13], [0.03, 0.2]], 9, 0, PAL.shade); room(r); bar([x, y - 0.76, z], [x, y, z], 0.015, PAL.black); room(r, S.shade); }
       else bx(x, z, ax, az, kind === 'strip' ? 0.62 : 0.3, kind === 'strip' ? 0.09 : 0.3, y - (kind === 'strip' ? 0.07 : 0.02), y, PAL.shade, false), quad([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([p, q]) => { const h = kind === 'strip' ? [0.62, 0.09, 0.07] : [0.3, 0.3, 0.02]; return [x + ax * p * h[0] - az * q * h[1], y - h[2], z + az * p * h[0] + ax * q * h[1]]; }), PAL.shade, 0, -1, 0);
@@ -123,13 +130,14 @@ function* draw(plan, B, panes, here) {
       const lo = Math.max(w.y0, k ? LV[k] : -9), hi = Math.min(w.y1, LV[k] + 8); if (hi < lo + 0.05 || !rg.by[k].length) continue;
       const ox = A[0] + nx * (d + e * 0.12), oz = A[1] + nz * (d + e * 0.12), br = [];
       for (const r of rg.by[k]) { if (r.top < w.y0 || r.y > w.y1) continue; for (let i = 0, j = r.ring.length - 2; i < r.ring.length; j = i, i += 2) { const px = r.ring[j] - ox, pz = r.ring[j + 1] - oz, qx = r.ring[i] - ox, qz = r.ring[i + 1] - oz, a = px * nx + pz * nz, b = qx * nx + qz * nz; if (a > 0 !== b > 0) { const f = a / (a - b), s = (px + (qx - px) * f) * ux + (pz + (qz - pz) * f) * uz; if (s > s0 && s < s1) br.push(s - s0); } } }
-      for (const [a, b, y0, y1] of cut(s1 - s0, lo, hi, holes, br)) {
-        const m = s0 + (a + b) / 2, r = rg.at(k, ox + ux * m, oz + uz * m, 0.12, Math.max(y0, lo + 0.02)); if (!r) continue;
+      for (const [a, b, y0, y1] of cut(s1 - s0, lo, hi, holes, br).flatMap(q => (q[2] < -0.05 && q[3] > 0.05 ? [[q[0], q[1], q[2], 0], [q[0], q[1], 0, q[3]]] : [q]))) {   // a wall that goes down under the ground floor: both parts
+        const m = s0 + (a + b) / 2, r = rg.at(k, ox + ux * m, oz + uz * m, 0.12, y1 < 0.01 ? Math.min(-0.1, y1) : Math.max(y0, lo + 0.02)); if (!r || r.ghost) continue;
         const p = Math.max(y0, r.y - 0.02), q = Math.min(y1, r.top); if (q < p + 0.01) continue; const c0 = s0 + a, c1 = s0 + b, face = (h0, h1, c, off = 0) => quad([P(c0, d + e * off, Y(h0)), P(c1, d + e * off, Y(h0)), P(c1, d + e * off, Y(h1)), P(c0, d + e * off, Y(h1))], c, nx * e, 0, nz * e);
         const oak = w.skin === 'oak', [sf, st] = oak ? [S.plain, null] : wallOf(r); room(r, sf, st); face(p, q, oak ? PAL.oak : r.wall[1]);
-        if (p < r.y + 0.01 && !['wc', 'kitchen'].includes(r.kind)) { room(r); face(p, Math.min(q, p + 0.1), r.L.brick ? PAL.dark : PAL.oak, 0.012); if (r.L.dado && q > r.y + 1.2) { face(r.y + 0.86, r.y + 0.98, PAL.oak, 0.014); } }
+        if (p < r.y + 0.01 && !['wc', 'kitchen'].includes(r.kind)) { room(r); face(p, Math.min(q, p + 0.1), r.L.brick ? PAL.dark : PAL.oak, 0.012); if (r.L.dado && q > r.y + 1.2) face(r.y + 0.86, r.y + 0.98, PAL.oak, 0.014); if (r.L.band && q > r.y + 1.5) chevrons(P, c0, c1, d, e, Y(r.y + 1.02), nx, nz); }
       }
     }
+    if (!w.ext && w.y0 > 0.3 && !LV.some(y => Math.abs(y - w.y0) < 0.1)) { const r = rg.at(rg.storey(w.y0 - 0.5), ...at2(P(L / 2, 0, 0)), 1); if (r) { room(r); quad([P(0, -t, Y(w.y0)), P(L, -t, Y(w.y0)), P(L, t, Y(w.y0)), P(0, t, Y(w.y0))], PAL.ceil, 0, -1, 0); } }   // the underside of a wall that starts over an opening
     // the ends of a wall that stands free, the upper side of a low one
     if (!w.ext) for (const [s, e] of [[0, -1], [L, 1]]) { const k = rg.storey(Math.max(0, w.y0)), r = rg.at(k, ...at2(P(s + e * 0.12, 0, 0)), 0.05, w.y0 + 0.5); if (!r) continue; const [sf, st] = wallOf(r); room(r, sf, st); quad([P(s, -t, Y(w.y0)), P(s, t, Y(w.y0)), P(s, t, Y(Math.min(w.y1, r.top))), P(s, -t, Y(Math.min(w.y1, r.top)))], r.wall[1], ux * e, 0, uz * e); }
     for (const o of w.ops) {
@@ -144,6 +152,11 @@ function* draw(plan, B, panes, here) {
     if (++steps % 5 === 0) yield;
   }
   function at2(p) { return [p[0], p[2]]; }
+  // the band of orange chevrons along the corridors of the main building
+  function chevrons(P, c0, c1, d, e, y, nx, nz) {
+    const q = (a, b, o, c) => quad([P(a, d + e * o, y), P(b, d + e * o, y), P(b, d + e * o, y + 0.26), P(a, d + e * o, y + 0.26)], c, nx * e, 0, nz * e), step = 0.52, w = 0.05; if (c1 - c0 < 0.05) return; q(c0, c1, 0.006, PAL.orange);
+    for (let s = Math.ceil(c0 / step) * step; s + step <= c1; s += step) for (const [a, b] of [[s, s + step / 2], [s + step, s + step / 2]]) quad([P(a, d + e * 0.01, y), P(a + (b > a ? w : -w), d + e * 0.01, y), P(b + (b > a ? w : -w) * 0.2, d + e * 0.01, y + 0.26), P(b - (b > a ? w : -w) * 0.8, d + e * 0.01, y + 0.26)], PAL.white, nx * e, 0, nz * e);
+  }
   function holeOf(r) { const q = ccw(r), o = []; for (let i = q.length - 2; i >= 0; i -= 2) o.push(q[i], q[i + 1]); return Float32Array.from(o); }
   /* a way through a wall: its casing, the leaves open into the room (not into the corridor); the glass ones stand open too */
   function door(w, o, r, { P, look, lo, hi }) {
@@ -154,7 +167,7 @@ function* draw(plan, B, panes, here) {
     for (const s of two ? [-1, 1] : [hash(r.i, 5) > 0.5 ? 1 : -1]) {   // hinged at the side s, turned back by 95°
       const x = s < 0 ? o.a + 0.02 : o.b - 0.02, m = e * (h / 2), [cx, cz] = at2(P(x, d + m, 0)); room(q);
       if (o.leaf === 'glass') { for (const [y0, y1] of [[lo + 0.01, lo + 0.22], [hi - 0.14, hi - 0.02]]) bx(cx, cz, nx, nz, h / 2 - 0.01, 0.022, y0, y1, wood); for (const g of [0.02, h - 0.02]) { const [gx, gz] = at2(P(x, d + e * g, 0)); bx(gx, gz, nx, nz, 0.035, 0.022, lo + 0.01, hi - 0.02, wood); } const [px, pz] = at2(P(x, d + e * (h / 2), 0)); windowPane(panes, { ser: true }, { x1: px, z1: pz, tx: nx, tz: nz, nx: nz, nz: -nx, s0: -h / 2 + 0.03, s1: h / 2 - 0.03, y0: lo + 0.2, y1: hi - 0.12, panes: 1, bar: 2, deep: 0 }, q); }
-      else { bx(cx, cz, nx, nz, h / 2 - 0.01, 0.022, lo + 0.01, hi - 0.02, o.leaf === 'plain' ? PAL.white : wood); for (const [y0, y1] of [[0.2, 0.9], [1.06, 1.92]]) bx(cx, cz, nx, nz, h / 2 - 0.13, 0.028, lo + y0, lo + y1, sh(o.leaf === 'plain' ? PAL.white : wood, o.leaf === 'out' ? 1.25 : 0.9)); }
+      else { bx(cx, cz, nx, nz, h / 2 - 0.01, 0.022, lo + 0.01, hi - 0.02, o.leaf === 'plain' ? PAL.white : wood); for (const [y0, y1] of [[0.2, 0.9], [1.06, Math.min(hi - lo - 0.2, 2.1)], ...(hi - lo > 2.8 ? [[2.24, hi - lo - 0.16]] : [])]) bx(cx, cz, nx, nz, h / 2 - 0.13, 0.028, lo + y0, lo + y1, sh(o.leaf === 'plain' ? PAL.white : wood, o.leaf === 'out' ? 1.25 : 0.9)); }
       const [gx, gz] = at2(P(x, d + e * (h - 0.09), 0)); bx(gx, gz, nx, nz, 0.05, 0.065, lo + 0.98, lo + 1.02, PAL.steel);
     }
     if (r.n && !w.ext && !open(look(e)) && look(-e)) { const s = o.b + 0.32, [px, pz] = at2(P(s, -e * (t + 0.012), 0)); room(look(-e)); bx(px, pz, ux, uz, 0.13, 0.012, lo + 1.5, lo + 1.68, PAL.plate); }   // the plate with its number
@@ -183,7 +196,7 @@ function* draw(plan, B, panes, here) {
   }
   for (const s of plan.halves || []) {   // the half landings
     const b = bboxOf(s.ring), x = (b[0] + b[2]) / 2, z = (b[1] + b[3]) / 2; if (!here(x, z)) continue; const r = rg.at(rg.storey(s.y - 1), x, z, 2) || rg.at(rg.storey(s.y), x, z, 2); if (!r) continue;
-    room(r, S.terr); flat([ccw(s.ring)], Y(s.y), r.floor[1], false); room(r, S.wash); flat([ccw(s.ring)], Y(s.y - 0.2), PAL.ceil, true); room(r); const [p, q] = s.edge; quad([[p[0], Y(s.y - 0.2), p[1]], [q[0], Y(s.y - 0.2), q[1]], [q[0], Y(s.y), q[1]], [p[0], Y(s.y), p[1]]], PAL.stone, p[0] - x, 0, p[1] - z);
+    const th = s.th || 0.2; room(r, s.wood ? r.floor[0] : S.terr); flat([ccw(s.ring)], Y(s.y), r.floor[1], false); room(r, S.wash); flat([ccw(s.ring)], Y(s.y - th), PAL.ceil, true); room(r); const [p, q] = s.edge; quad([[p[0], Y(s.y - th), p[1]], [q[0], Y(s.y - th), q[1]], [q[0], Y(s.y), q[1]], [p[0], Y(s.y), p[1]]], PAL.stone, p[0] - x, 0, p[1] - z);
   }
   yield;
   const RAIL = { green: [PAL.oak, PAL.green, 0.32], brick: [PAL.oak, PAL.rust, 0.3], white: [PAL.oak, PAL.white, 0.2] };

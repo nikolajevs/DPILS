@@ -21,13 +21,14 @@ const Y = y => y + FLOOR, WHITE = hb('#e9e9e4'), DARK = hb('#4b5055'), PLINTH = 
 const DEEP = 0.14;   // the glass behind the face of the wall, as in the plan
 
 // the outer walls of a plan of the university with their openings; look(w): how a wall is drawn; far(w, o): the painted tile
-function planWalls(K, P, FL, look, far) {
+function planWalls(K, P, FL, look, far, each = null) {
   for (const w of P.plan) {
     if (!w.ext) continue; const st = look(w); if (!st) continue; const at = s => [w.A[0] + w.ux * s, w.A[1] + w.uz * s], A = at(0), B = at(w.L), F = lmWF(A, B);
     lmWall(K, A, B, FL + (w.y0 <= 0 ? w.y0 - 2.4 : w.y0), FL + w.y1, w.ops.map(o => ({ s0: o.a, s1: o.b, y0: FL + o.y0, y1: FL + o.y1, d: DEEP, rcol: st.rcol })), st);
     for (const o of w.ops) {
       const t = LMT[far(w, o)], lit = o.win ? litOp(P, o) : 1; if (st.sill && o.win) lmBoxW(K.plain, F, o.a - 0.05, o.b + 0.05, FL + o.y0 - 0.05, FL + o.y0 + 0.005, -0.06, DEEP, st.sill);
       const n = o.win && o.b - o.a > 2.4 ? 2 : 1; for (let i = 0; i < n; i++) { const a = o.a + (o.b - o.a) * i / n, b = o.a + (o.b - o.a) * (i + 1) / n; K.far.q(F.at(a, FL + o.y0, DEEP), F.at(b, FL + o.y0, DEEP), F.at(b, FL + o.y1, DEEP), F.at(a, FL + o.y1, DEEP), [F.nx, 0, F.nz], [t.u1, t.v0, t.u0, t.v0, t.u0, t.v1, t.u1, t.v1], LMWHITE, lit ? 1 : 0); }
+      each?.(F, o, w);
     }
   }
 }
@@ -37,18 +38,18 @@ function flatRoof(G, r, y, top, col, cap) {
   const q = offsetRing(r, -0.3), hole = reversed(q); flatPlain(G, [r], y - 0.03, col, true);   // its underside keeps the sun from the seam of the ceiling and the walls
   flatPlain(G, [r], y, col, false); flatPlain(G, [r, hole], top, cap, false); vband(G, q, y, top, sh(cap, 0.9), -1); vband(G, offsetRing(r, 0.03), top - 0.1, top + 0.005, cap);
 }
-// the steps before the doors of a plan, down to the ground
+// the landings before the doors, the steps from them down to the ground
 function outerSteps(G, P, FL, col) {
+  for (const q of P.lows) if (q.y === 0) { const r = area2(q.ring) > 0 ? Float32Array.from(q.ring) : reversed(Float32Array.from(q.ring)); vband(G, r, FL - 2, FL, col); flatPlain(G, [r], FL, col, false); }
   for (const e of P.entries) {
     if (e.inside) continue; const n = Math.max(2, Math.round((e.y1 - e.y0) / 0.16)), d = 2 * e.ha / n, h = (e.y1 - e.y0) / n, at = (a, s, y) => [e.cx + e.ux * a - e.uz * s * e.hb, FL + y, e.cz + e.uz * a + e.ux * s * e.hb];
     for (let i = 0; i < n; i++) { const a = -e.ha + i * d, b = a + d, y = e.y0 + i * h, y1 = y + h, c = sh(col, i % 2 ? 1.04 : 0.98); polyA(G, [at(a, -1, y1), at(b, -1, y1), at(b, 1, y1), at(a, 1, y1)], c, 0, 1, 0); polyA(G, [at(a, -1, y), at(a, 1, y), at(a, 1, y1), at(a, -1, y1)], sh(col, 0.86), -e.ux, 0, -e.uz); for (const s of [-1, 1]) polyA(G, [at(a, s, e.y0 - 1), at(b, s, e.y0 - 1), at(b, s, y1), at(a, s, y1)], sh(col, 0.9), -e.uz * s, 0, e.ux * s); }
   }
 }
 
-function lmDUParades(K) {
-  const was = STATE.GBC; STATE.GBC = TERR.on ? (x, y, z) => -terrainH(x, z) : null;   // the building stands level, all its heights are absolute
-  try { house(K); } finally { STATE.GBC = was; }
-}
+// draws what stands level: its heights are absolute, not over the ground at each point
+function level(draw) { const was = STATE.GBC; STATE.GBC = TERR.on ? (x, y, z) => -terrainH(x, z) : null; try { draw(); } finally { STATE.GBC = was; } }
+const lmDUParades = K => level(() => house(K));
 function house(K) {
   const f = LMF.p1, G = K.plain, P = parades(), ring = pts => ringOf(f, pts);
   const white = { tex: 1, col: WHITE, plinth: Y(0.42), pcol: PLINTH, sill: SILL, rcol: WHITE }, dark = { tex: 5, col: DARK, rcol: DARK }, dome = { tex: 1, col: BAY, rcol: BAY };
@@ -66,7 +67,7 @@ function house(K) {
   const wing = ring(WING), [low, high] = [ATTIC[0], ATTIC[ATTIC.length - 1]].map(([q]) => ring(q)); flatPlain(G, [wing, reversed(low)], Y(TOP.eave), ROOF, false); vband(G, offsetRing(wing, 0.05), Y(TOP.eave - 0.22), Y(TOP.eave) + 0.01, CAP); vband(G, low, Y(TOP.eave), Y(ATTIC[0][1]), ATTIC_C); vband(G, offsetRing(low, 0.06), Y(ATTIC[0][1] - 0.12), Y(ATTIC[0][1]), CAP);
   { const m = low.length >> 1; for (let i = 0; i < m; i++) { const j = (i + 1) % m, p = [low[2 * i], low[2 * i + 1]], q = [low[2 * j], low[2 * j + 1]], a = [high[2 * i], high[2 * i + 1]], b = [high[2 * j], high[2 * j + 1]]; if (Math.hypot(a[0] - p[0], a[1] - p[1]) < 0.1) continue; polyA(G, [[p[0], Y(ATTIC[0][1]), p[1]], [q[0], Y(ATTIC[0][1]), q[1]], [b[0], Y(TOP.flat), b[1]], [a[0], Y(TOP.flat), a[1]]], ATTIC_C, 0, 1, 0); } }
   flatPlain(G, [high], Y(TOP.flat), FELT, false);
-  for (const [q, solid] of [[TOWER_V, false], [TOWER_H, true]]) { const r = ring(q); flatPlain(G, [r], Y(TOP.flat), FELT, false); vband(G, offsetRing(r, 0.05), Y(TOP.flat - 0.22), Y(TOP.flat) + 0.01, CAP); if (solid) { const m = r.length >> 1; for (let i = 0; i < m; i++) { const j = (i + 1) % m; lmWall(K, [r[2 * i], r[2 * i + 1]], [r[2 * j], r[2 * j + 1]], Y(TOP.eave), Y(TOP.flat), [], dark); } } }
+  for (const [q, solid] of [[TOWER_V, false], [TOWER_H, true]]) { const r = ring(q); flatPlain(G, [r], Y(TOP.flat), FELT, false); flatPlain(G, [r], Y(TOP.flat) - 0.03, FELT, true); vband(G, offsetRing(r, 0.05), Y(TOP.flat - 0.22), Y(TOP.flat) + 0.01, CAP); if (solid) { const m = r.length >> 1; for (let i = 0; i < m; i++) { const j = (i + 1) % m; lmWall(K, [r[2 * i], r[2 * i + 1]], [r[2 * j], r[2 * j + 1]], Y(TOP.eave), Y(TOP.flat), [], dark); } } }
   for (const q of LIFTS) { const r = ring(q); vband(G, r, Y(TOP.eave), Y(18), ATTIC_C); flatPlain(G, [r], Y(18), CAP, false); }
   // the roofs of the low parts, the assembly hall between them
   for (const [q, y, top] of [[HALL, TOP.hall, TOP.hall + 0.25], [LOW, TOP.low, TOP.low + 0.4], [SERVICE, TOP.service, TOP.service + 0.25], [STRIP, TOP.strip, TOP.strip + 0.2], [HALLS, TOP.halls, TOP.halls + 0.2], [ENT, TOP.ent, TOP.ent + 0.25], [GYM, TOP.gym, TOP.gym + 0.25]]) flatRoof(G, ring(q), Y(y), Y(top), q === HALL ? FELT : ROOF, CAP);
@@ -81,11 +82,10 @@ function house(K) {
   // ---- the entrance: the floor of the library over the recess, its columns, the landing and the steps; the name on the wall at the end
   flatPlain(G, [ring(RECESS)], Y(3.05), hb('#dcdcd6'), true);
   for (const [u, v] of POSTS) { const s = 0.2, r = ring([[u - s, v - s], [u + s, v - s], [u + s, v + s], [u - s, v + s]]); vband(G, r, Y(-2.2), Y(3.05), BAY); }
-  for (const q of P.lows) if (q.y === 0) { const r = area2(q.ring) > 0 ? Float32Array.from(q.ring) : reversed(Float32Array.from(q.ring)); vband(G, r, Y(-2), Y(0), CONC); flatPlain(G, [r], Y(0), CONC, false); }
   outerSteps(G, P, FLOOR, CONC);
   for (const [T, L, n0, n1] of [[TV, 17.96, 0.7, 3.3], [TH, 19.94, 0.4, 2.45]]) { const r = ring([[n0, L], [n1, L], [n1, L + 1.3], [n0, L + 1.3]].map(T)); vband(G, r, Y(2.62), Y(2.78), CAP); flatPlain(G, [r], Y(2.78), CAP, false); flatPlain(G, [r], Y(2.62), BAY, true); }
   { const a = [78.3, 90.5], b = [89.6, 84.6], p = t => [a[0] + (b[0] - a[0]) * t + 0.02, a[1] + (b[1] - a[1]) * t + 0.04]; lmSign(K, f, p(0.24), p(0.8), Y(3.65), Y(5.55), 'p1Name', 1); }
   { const [x, z] = lmW(f, 58, 71); lmFlag(G, x, z, Y(TOP.low), Y(13), [f[2], f[3]], 2.2); }
 }
 
-export { flatRoof, lmDUParades, outerSteps, planWalls, ringOf };
+export { DEEP, level, lmDUParades, outerSteps, planWalls, ringOf };
